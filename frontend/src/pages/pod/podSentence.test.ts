@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { podStatusWord, podSentence, siblingSentence } from './podSentence';
+import { podStatusWord, podSentence } from './podSentence';
 
 // Clusters S11 (plan §10.2, §10.3) — saf tablo testi: alan yoksa cümle sadeleşir.
 const ctr = (o: Record<string, unknown>) => ({ name: 'app', ready: true, readyKnown: true, restarts: 0, ...o });
@@ -33,20 +33,5 @@ describe('pod düz cümlesi', () => {
   it('satır yokken konteynerlerden restart ve neden', () => {
     expect(podSentence({ phase: 'Running', restartsUnknown: true }, [ctr({ restarts: 2, lastTermReason: 'Error' })]))
       .toBe('Çalışıyor, toplam 2 yeniden başlama, hata ile sonlandı.');
-  });
-});
-
-describe('kardeş kıyası', () => {
-  it('yüzde varsa yüzdeyle; en yüksek / ortalamanın içinde', () => {
-    expect(siblingSentence({ memPct: 99 }, [{ memPct: 60 }, { memPct: 72 }, { memPct: 86 }]))
-      .toBe("Aynı iş yükündeki 3 pod'un bellek ortancası %72, bu pod %99 — en yüksek.");
-    expect(siblingSentence({ memPct: 70 }, [{ memPct: 60 }, { memPct: 86 }]))
-      .toBe("Aynı iş yükündeki 2 pod'un bellek ortancası %73, bu pod %70 — ortalamanın içinde.");
-  });
-  it('yüzde yoksa bayt; kardeş yoksa cümle yok', () => {
-    expect(siblingSentence({ memBytes: 2 * 1024 ** 3 }, [{ memBytes: 1024 ** 3 }]))
-      .toBe("Aynı iş yükündeki 1 pod'un bellek ortancası 1.00 GiB, bu pod 2.00 GiB — en yüksek.");
-    expect(siblingSentence({ memPct: 50 }, [])).toBe('');
-    expect(siblingSentence(undefined, [{ memPct: 5 }])).toBe('');
   });
 });

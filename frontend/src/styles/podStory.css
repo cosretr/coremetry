@@ -1,0 +1,31 @@
+/* Pod sayfasının ortak parçaları (pages/pod/PodHeader.tsx, PodUsage.tsx): yol,
+   cümle, karolar, kaynak grafikleri. Klasik /pod, yeni görünüm ve yeri
+   bilinmeyen pod'un host sayfası kullanır; yalnız o parçalarla yüklenir. */
+@layer legacy {
+.podst-path ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 0; font-size: var(--fs-sm); }
+.podst-path li + li::before { content: '›'; margin: 0 8px; color: var(--text-faint); }
+.podst-path__k { color: var(--text3); margin-right: 4px; }
+.podst-path__v { overflow-wrap: anywhere; }
+.podst-head { font-size: var(--fs-sm); color: var(--text2); }
+.podst-head b { color: var(--text); font-weight: 600; }
+.podst-head b.is-warn { color: var(--warn); }
+.podst-head b.is-err { color: var(--err); }
+.podst-lead { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
+.pod-status + .podst-lead { margin-bottom: var(--sp-4); }
+.podst-lead__pl { color: var(--text2); font-size: var(--fs-sm); }
+.podst-tiles { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); }
+.podst-tile { padding: 8px 14px; min-width: 0; }
+.podst-tile + .podst-tile { border-left: 1px solid var(--divider); }
+.podst-tile dt { color: var(--text3); font-size: var(--fs-sm); }
+.podst-tile dd { margin: 0; }
+.podst-tile__v { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.podst-tile__s { color: var(--text2); font-size: var(--fs-xs); }
+.podst-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6); }
+.podst-charts__sum { margin-top: var(--sp-3); font-size: var(--fs-sm); color: var(--text2); }
+.podst-faint { color: var(--text3); }
+.podst-line { font-size: var(--fs-sm); color: var(--text2); margin-top: var(--sp-4); }
+.podst-card { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px 12px; min-width: 0; }
+.podst-name { margin: 0; font-size: var(--fs-xl); font-weight: 650; overflow-wrap: anywhere; }
+.podst-unplaced { display: flex; flex-direction: column; gap: var(--sp-5); margin-bottom: var(--sp-5); }
+@media (max-width: 1024px) { .podst-charts { grid-template-columns: minmax(0, 1fr); } }
+}

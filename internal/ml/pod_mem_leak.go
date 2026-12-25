@@ -82,11 +82,6 @@ const (
 	leakMiB    = 1 << 20
 )
 
-// leakRule — trend.Steady eşikleri (R² ayardan).
-func leakRule(c chstore.MLMemLeakSettings) trend.SteadyRule {
-	return trend.SteadyRule{MinR2: c.MinR2, MinCoverage: 0.8, MaxStepFrac: 0.5, MinLastThirdFrac: 0.2}
-}
-
 // ── sorgular (SAF) ────────────────────────────────────────────────────────
 
 func leakMemSel(nsm, extra string) string {
@@ -292,14 +287,14 @@ func evalLeakPod(s *leakSeries, c chstore.MLMemLeakSettings, start, end int64) l
 		xs[i] = float64(t-start) / 3600
 	}
 	expected := int((end-start)/leakStepSec) + 1
-	st := trend.Steady(xs, s.V, expected, leakRule(c))
+	st := trend.Steady(xs, s.V, expected, c.TrendLimits().Rule())
 	v.SlopeBPerH, v.R2, v.SlopeH, v.IcptH = st.Slope, st.R2, st.Slope, st.Icpt
 	v.FitEndB = st.Slope*float64(end-start)/3600 + st.Icpt
 	if !st.OK {
 		v.Reason = st.Reason
 		return v
 	}
-	if g := v.ToB - v.FromB; g < c.MinGrowthMiB*leakMiB || v.ToB < v.FromB*(1+c.MinGrowthPct/100) {
+	if !c.TrendLimits().Grown(v.FromB, v.ToB) {
 		v.Reason = leakReasonGrowth
 		return v
 	}

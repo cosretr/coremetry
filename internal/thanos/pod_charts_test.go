@@ -68,6 +68,8 @@ func podChartsRespond(fail string) func(q string) (int, string) {
 		case strings.Contains(q, "container_cpu_usage"):
 			return 200, `{"metric":{"container":"sidecar"},"values":[[1784271015,"0.1"]]},` +
 				`{"metric":{"container":"app"},"values":[[1784271015,"0.5"],[1784271030,"NaN"],[1784271045,"0.7"]]}`
+		case strings.Contains(q, MetricMemWorkingSet):
+			return 200, `{"metric":{"container":"app"},"values":[[1784271015,"512"]]}`
 		case strings.Contains(q, MetricContainerLimits):
 			// İkinci seri pencere içinde bitiyor (pod silindi): son değer yine kullanılır.
 			return 200, `{"metric":{"container":"app","resource":"cpu"},"values":[[1784271000,"1"],[1784271030,"2"]]},` +
@@ -94,6 +96,7 @@ func TestPodResources(t *testing.T) {
 				{Name: "app", Points: []ValuePoint{{Bucket: 1784271015, Value: 0.5}, {Bucket: 1784271045, Value: 0.7}}},
 				{Name: "sidecar", Points: []ValuePoint{{Bucket: 1784271015, Value: 0.1}}},
 			},
+			Mem:     []NamedSeries{{Name: "app", Points: []ValuePoint{{Bucket: 1784271015, Value: 512}}}},
 			Running: []string{"app", "sidecar"},
 			Containers: []PodContainerResources{
 				{Container: "app", CPULimitCores: 2, MemLimitBytes: 1024, CPURequestCores: 0.5},
@@ -203,7 +206,7 @@ func TestPodCPUWindowFollowsStep(t *testing.T) {
 }
 
 // Geniş pencerede yeni bitmiş init container'ın hızı son kovada hâlâ değer üretir; çalışan listesi
-// bellek ölçümünden gelir. Dar pencerede ek sorgu yok.
+// bellek ölçümünden gelir. Dar pencerede CPU'dan.
 func TestPodResourcesRunningInWideWindow(t *testing.T) {
 	to := time.Unix(1784271000, 0)
 	last, prev := strconv.FormatInt(to.Unix(), 10), strconv.FormatInt(to.Unix()-7200, 10)
@@ -236,8 +239,8 @@ func TestPodResourcesRunningInWideWindow(t *testing.T) {
 	if got := get(true, month); !reflect.DeepEqual(got.Running, []string{"app", "init"}) || !got.RunningFailed || !got.Partial() {
 		t.Errorf("bellek okunamadı: %+v", got)
 	}
-	if got := get(true, to.Add(-time.Hour)); !reflect.DeepEqual(got.Running, []string{"app", "init"}) || got.Partial() {
-		t.Errorf("1 saat bellek sorgusu istememeli: %+v", got)
+	if got := get(true, to.Add(-time.Hour)); !reflect.DeepEqual(got.Running, []string{"app", "init"}) || got.RunningFailed || !got.MemFailed || !got.Partial() {
+		t.Errorf("1 saat, bellek okunamadı: çalışanlar CPU'dan bilinir: %+v", got)
 	}
 }
 

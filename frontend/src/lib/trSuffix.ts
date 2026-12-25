@@ -35,3 +35,9 @@ export function trPossLoc(n: number): string {
   const back = p.endsWith('ı') || p.endsWith('u'); // kalın ünlü → -da
   return `${Math.trunc(n)}'${p}n${back ? 'da' : 'de'}`;
 }
+
+/** "6'sının", "2'sinin", "9'unun" — iyelik + tamlayan ("6'sının kendi sorunu var"). */
+export function trPossGen(n: number): string {
+  const p = possSuffix(n);
+  return `${Math.trunc(n)}'${p}n${p[p.length - 1]}n`;
+}

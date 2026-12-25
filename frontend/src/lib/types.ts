@@ -2739,6 +2739,37 @@ export interface ClusterNodeRow {
   /** v0.10.2566 — cordon (kube_node_spec_unschedulable == 1); yok = zamanlanabilir ya da seri yok. */
   unschedulable?: boolean;
 }
+// GET /api/clusters/nodes/top-pods (thanos.NodeTopPods): CPU'da ya da bellekte
+// ilk 5'e giren pod'lar. null = ölçülemedi; sınır null = yok (limitsFailed değilse).
+export interface NodePodUsage {
+  namespace: string;
+  pod: string;
+  cpuCores: number | null;
+  memBytes: number | null;
+  cpuLimitCores: number | null;
+  memLimitBytes: number | null;
+  /** Sınır yalnız bazı konteynerlerde tanımlı: podun sınırı değil. */
+  cpuLimitPartial?: boolean;
+  memLimitPartial?: boolean;
+}
+export interface NodeTopPods {
+  pods: NodePodUsage[];
+  measured: number;
+  cpuFailed?: boolean;
+  memFailed?: boolean;
+  limitsFailed?: boolean;
+}
+// GET /api/clusters/nodes/disk (thanos.NodeDisk): kök disk, kullanılan yüzde.
+// recent = sayfanın aralığından bağımsız son 6 saat, 5 dk adım.
+export interface NodeDisk {
+  sizeBytes?: number;
+  freeBytes?: number;
+  trend: { bucket: number; value: number }[];
+  recent: { bucket: number; value: number }[];
+  sizeFailed?: boolean;
+  trendFailed?: boolean;
+  recentFailed?: boolean;
+}
 export interface ClusterNodesResponse {
   cluster: string;
   nodes: ClusterNodeRow[] | null;
@@ -2958,10 +2989,42 @@ export interface ClusterPodResources {
   containers: ClusterPodContainerResources[] | null;
   /** Pencerenin sonunda hâlâ ölçülen container'lar. */
   running?: string[] | null;
+  /** Container başına bellek (working set). */
+  mem?: ClusterNamedSeries[] | null;
   cpuFailed?: boolean;
+  memFailed?: boolean;
   limitsFailed?: boolean;
   requestsFailed?: boolean;
 }
+// GET /api/clusters/pods/memory-trend (thanos.PodMemoryTrend): SABİT son 6 saat.
+export interface ClusterPodMemoryTrend {
+  kind: 'growing' | 'cycling' | 'steady' | 'changed' | 'unknown';
+  reason?: 'restart' | 'young' | 'gone' | 'gap' | 'rising-floor';
+  windowSec: number;
+  fromBytes?: number;
+  toBytes?: number;
+  lowBytes?: number;
+  highBytes?: number;
+  /** yok = düzensiz */
+  periodSec?: number;
+  limitBytes?: number;
+  etaHours?: number | null;
+  /** yok = pod toplamı */
+  etaContainer?: string;
+  etaLimitBytes?: number;
+}
+// GET /api/clusters/pods/siblings-memory: aynı iş yükünün öteki pod'ları.
+export interface ClusterPodSiblingsMemory {
+  /** '' = iş yükü bilinmiyor, karşılaştırma yok */
+  workload: string;
+  pods: number;
+  count: number;
+  /** Tavana çarptı: ortalama öteki pod'ların yalnız bir kısmından. */
+  truncated?: boolean;
+  avg: { bucket: number; value: number }[];
+}
+// GET /api/clusters/pods/network: bayt/sn, adlar 'in' | 'out'.
+export interface ClusterPodNetwork { series: ClusterNamedSeries[] | null }
 // GET /api/clusters/pods/throttle: container başına kısıtlama (%), query = sunucunun koştuğu PromQL.
 export interface ClusterPodThrottle {
   series: ClusterNamedSeries[] | null;
@@ -11758,9 +11821,30 @@ export interface HostRow {
   memBytes: number; // 0 = no memory metric
   memPct: number; // 0 when no memory limit is reported
   memTotalBytes?: number; // host physical memory (system.memory.usage); absent = no host-level reading
+  memLimitBytes?: number; // memPct's denominator when it is not the machine
+  memLimitKind?: 'heap' | 'container';
   up: boolean;
   lastSeen: number; // unix ns
+  hostLevel?: boolean; // cpu / mem are the whole machine's (system.*)
+  app?: HostAppUsage; // what the processes measured, when hostLevel replaced it
 }
+export interface HostAppUsage {
+  cpuPct: number; hasCpu: boolean; memBytes: number; memPct: number;
+  memLimitBytes?: number; memLimitKind?: 'heap' | 'container';
+}
+// GET /api/hosts (internal/api/hosts_list.go HostList).
+export type HostListGap = 'series_cap' | 'older_unread' | 'keep_unread';
+export interface HostList {
+  hosts: HostRow[];
+  /** Kesmeden önceki host sayısı; series_cap varsa alt sınır. */
+  total: number;
+  truncated: boolean;
+  gaps?: HostListGap[];
+}
+// GET /api/hosts/problems (internal/api/hosts_problems.go): açık servis
+// problemleri. pod doluysa problem yalnız o pod'undur.
+export interface HostProblem { id: string; service: string; pod?: string; rule: string; severity: string; description?: string }
+export interface HostProblems { items: HostProblem[]; truncated: boolean }
 
 export interface HostServiceRow {
   service: string;
@@ -11788,6 +11872,8 @@ export interface HostNow {
   memBytes?: number;
   memPct?: number;
   memTotalBytes?: number;
+  /** Sunucunun KENDİ ölçümünün son noktası (unix sn); servis süreçleri sayılmaz. */
+  lastSeen?: number;
 }
 
 export interface HostDetail {
@@ -11827,7 +11913,8 @@ export interface HostIIS {
   rejectedPerMin: SpanMetricSeries[];
   network: SpanMetricSeries[];
 }
-export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number }
+/** readMs / writeMs: son 15 dk'da işlem başına süre; yoksa ölçülemedi ya da işlem olmadı. */
+export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number; readMs?: number; writeMs?: number }
 export interface HostWindows { processorQueue: SpanMetricSeries[]; pageFilePct: SpanMetricSeries[]; committedBytes: SpanMetricSeries[] }
 export interface HostStack {
   host: string;
@@ -11839,7 +11926,14 @@ export interface HostStack {
   disks: HostDisk[];
   diskIO: SpanMetricSeries[];
   network: SpanMetricSeries[];
+  /** Ajanın bildirdiği işletim sistemi metni. */
+  osText?: string;
+  /** Doluysa bu ad bir pod; ref yalnız tek kesin eşleşmede. */
+  pod?: { matches: number; ref?: HostPodRef };
+  /** Okunamayan aileler; boş gelen bölüm bunlardaysa "yok" değil "denetlenemedi". */
+  failed?: HostStackPart[];
 }
+export type HostStackPart = 'iis' | 'disks' | 'diskIO' | 'network' | 'windows' | 'diskLatency';
 /** GET /api/hosts/logs — /api/logs biçimi + satırların kaynağı. Go: internal/api/host_logs.go. */
 export interface HostLogsResponse extends LogsResponse {
   /** server_logs = ayrı sunucu logları tablosu; logs = ana log deposu. */
@@ -11851,7 +11945,8 @@ export interface HostLogsResponse extends LogsResponse {
   neverSeen?: boolean;
 }
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
-export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[] }
+/** diskRead false = disk temiz değil, okunmadı. */
+export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }
 // GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız
 // bildirilen değer; boş alan = bilinmiyor. pod yalnız tek kesin eşleşmede dolar.
 export interface HostPodRef { clusterId: string; cluster: string; namespace: string; name: string; node?: string }
@@ -11867,6 +11962,32 @@ export interface HostKind {
 }
 export interface HostKindsGap { source: 'pods' | 'os' | 'jboss' | 'agents'; cluster?: string; reason: 'timeout' | 'error' | 'empty' }
 export interface HostKinds { hosts: HostKind[]; missing: HostKindsGap[] }
+// GET /api/hosts/app-usage (internal/api/host_app.go HostAppUsage): sürecin kendi
+// ölçümü, son 1 saatin son değeri. null = uygulama o ölçümü göndermiyor.
+export interface HostAppService {
+  service: string;
+  runtime?: 'jvm' | 'dotnet' | 'process';
+  cpuPct: number | null;
+  /** cpuPct'in paydası: uygulamanın gördüğü çekirdek. */
+  cpuCount: number | null;
+  memBytes: number | null;
+  heapBytes: number | null;
+  nonHeapBytes: number | null;
+  heapLimitBytes: number | null;
+  lastSeen: number; // unix ns
+}
+export interface HostAppReading {
+  host: string;
+  services: HostAppService[];
+  /** Bu adı taşıyan ayrı pod sayısı (yalnız 1'den çoksa). */
+  places?: number;
+  /** Hangisinin sorulduğu ayırt edilemedi: services boş döner. */
+  ambiguous?: boolean;
+  /** Okunamayan parçalar. */
+  failed?: ('cpu' | 'memory' | 'limits' | 'cores' | 'place')[];
+}
+// GET /api/hosts/place (HostPlace): bu ad bir pod mu, hangi cluster'da.
+export interface HostPlace { host: string; matches: number; pod: HostPodRef | null; reported: boolean; /** Pod listesi okunamayan cluster'lar. */ unread?: string[] }
 
 // GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün
 // okuduğu alanlar. hosts = servisi koşturan K8s dışı host'lar (host: id'leri).

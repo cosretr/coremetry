@@ -76,14 +76,18 @@ export function PodTable({ rows, storageKey, ctx, nowMs, of }: { rows: PodRowT[]
   );
 }
 
-export function RedTable({ kind, rows, storageKey, withRatio, ctx, detail }: {
+export function RedTable({ kind, rows, storageKey, withRatio, ctx, detail, omit, extra }: {
   kind: 'endpoint' | 'service'; rows: RedRowT[]; storageKey: string; withRatio: boolean; ctx: TableCtx<RedRowT>;
   /** pod sayfası: servis satırı yerinde açılır (endpoint tablosu). */
   detail?: { isOpen: (r: RedRowT) => boolean; render: (r: RedRowT) => React.ReactNode; toggle: (r: RedRowT) => React.ReactNode };
+  /** Bu sayfada kaynağı olmayan sütunlar (pod: eğilim serisi yok). */
+  omit?: readonly string[];
+  /** Sayfaya özgü sütunlar, sona eklenir (pod: uygulamanın ölçtükleri, trace'ler). */
+  extra?: { columns: ColumnDef<RedRowT>[]; cell: (r: RedRowT, id: string) => React.ReactNode };
 }) {
   const s = useS();
   const lang = useLang();
-  const columns = redColumns(kind, s, withRatio);
+  const columns = [...redColumns(kind, s, withRatio).filter(c => !omit?.includes(c.id)), ...(extra?.columns ?? [])];
   const cell = (r: RedRowT, c: ColumnDef<RedRowT>) => {
     switch (c.id) {
       case 'name': return <>{detail?.toggle(r)}<RowLink to={ctx.hrefOf(r)} className="trio-el" title={r.name}>{r.name}</RowLink></>;
@@ -94,7 +98,7 @@ export function RedTable({ kind, rows, storageKey, withRatio, ctx, detail }: {
       // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
       case 'trend': return r.trend && r.trend.some(v => v != null) ? <Sparkline values={r.trend} width={90} height={18} unit="ms" /> : <span className="trio-faint">{NO_DATA}</span>;
       case 'ratio': return <RatioBadge r={r.ratio ?? null} />;
-      default: return null;
+      default: return extra?.cell(r, c.id) ?? null;
     }
   };
   return (
