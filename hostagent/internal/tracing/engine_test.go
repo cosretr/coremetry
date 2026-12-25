@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -621,8 +622,8 @@ func TestTakeBackAll(t *testing.T) {
 		names(left, true) != "OrdersPool" || names(left, false) != "Payments Api,DefaultAppPool" {
 		t.Fatalf("done %q left %+v err %v", done, left, err)
 	}
-	if has(string(f.file), "COR_PROFILER") {
-		t.Fatalf("%s", f.file)
+	if has(string(f.file), "COR_PROFILER") || slices.ContainsFunc(left, func(l Left) bool { return l.Variables }) {
+		t.Fatalf("%s\n%+v", f.file, left)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	var told []string
@@ -661,7 +662,7 @@ func TestTakeBackAll(t *testing.T) {
 	round(t, f.engine())
 	f.file = []byte(strings.Replace(string(f.file), `<recycling disallowRotationOnConfigChange="true" />`, `<recycling disallowRotationOnConfigChange="false" />`, 1))
 	_, left, err = f.engine().TakeBackAll(context.Background(), nil)
-	if err != nil || len(left) != 1 || left[0].Pool != "OrdersPool" || !has(string(f.file), "COR_PROFILER") {
+	if err != nil || len(left) != 1 || left[0].Pool != "OrdersPool" || !left[0].Variables || !has(string(f.file), "COR_PROFILER") {
 		t.Fatalf("%v %+v", err, left)
 	}
 
@@ -675,7 +676,7 @@ func TestTakeBackAll(t *testing.T) {
 	f = newIIS(t, "OrdersPool")
 	round(t, f.engine())
 	f.facts.SharedConfig = true
-	if _, left, err := f.engine().TakeBackAll(context.Background(), nil); err == nil || len(left) != 1 {
+	if _, left, err := f.engine().TakeBackAll(context.Background(), nil); err == nil || len(left) != 1 || !left[0].Variables {
 		t.Fatalf("%v %v", left, err)
 	}
 }

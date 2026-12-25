@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
+	"github.com/cilcenk/coremetry/hostagent/internal/dotnetauto"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 )
@@ -233,11 +235,12 @@ func placeBinary(src, dst string) error {
 }
 
 // uninstallService stops the service first (its Collector exits with it),
-// then deletes it. Without the stop the SCM only marks it for deletion and
-// the agent keeps running until the next reboot. Operator requirement
-// (2026-12-15): the agent can always be switched off or removed. Faz 3
-// adds "revert every injection" in front of this.
-func uninstallService() ([]string, error) {
+// runs takeBack, which undoes what the agent wrote into IIS, and then deletes
+// the service. Without the stop the SCM only marks it for deletion and the
+// agent keeps running until the next reboot; it would also write the IIS
+// pools again. Operator requirement (2026-12-15): the agent can always be
+// switched off or removed, so only takeBack's own error stops the removal.
+func uninstallService(takeBack func() error) ([]string, error) {
 	m, s, err := openAgentService()
 	if err != nil {
 		return nil, err
@@ -245,6 +248,9 @@ func uninstallService() ([]string, error) {
 	defer func() { s.Close(); _ = m.Disconnect() }()
 	kept := leftDirs(s)
 	if err := stopAndWait(s); err != nil {
+		return nil, err
+	}
+	if err := takeBack(); err != nil {
 		return nil, err
 	}
 	if err := s.Delete(); err != nil {
@@ -267,6 +273,10 @@ func leftDirs(s *mgr.Service) []string {
 		return nil
 	}
 	out := []string{"install dir: " + filepath.Dir(args[0])}
+	if pkg := dotnetauto.New(filepath.Dir(args[0])).Root(); isDir(pkg) {
+		// A running application may still have it loaded.
+		out = append(out, ".NET instrumentation: "+pkg+" (its assemblies are also in the global assembly cache)")
+	}
 	cfgPath := configFromArgs(args[1:])
 	out = append(out, "data dir: "+filepath.Dir(cfgPath))
 	if cfg, err := config.Load(cfgPath); err == nil {
@@ -275,10 +285,52 @@ func leftDirs(s *mgr.Service) []string {
 	return out
 }
 
+func isDir(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
+}
+
+// installedAgent reads the registered service with the least rights; nil = it
+// is not installed.
+func installedAgent() (*agentInfo, error) {
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = windows.CloseServiceHandle(scm) }()
+	name, err := windows.UTF16PtrFromString(ServiceName)
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.OpenService(scm, name, windows.SERVICE_QUERY_CONFIG|windows.SERVICE_QUERY_STATUS)
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("service %s: %w", ServiceName, err)
+	}
+	s := &mgr.Service{Name: ServiceName, Handle: h}
+	defer s.Close()
+	c, err := s.Config()
+	if err != nil {
+		return nil, err
+	}
+	args, err := windows.DecomposeCommandLine(c.BinaryPathName)
+	if err != nil || len(args) == 0 {
+		return nil, fmt.Errorf("service %s: command line %q: %w", ServiceName, c.BinaryPathName, err)
+	}
+	st, err := s.Query()
+	if err != nil {
+		return nil, err
+	}
+	return &agentInfo{Exe: args[0], Config: configFromArgs(args[1:]), Disabled: c.StartType == mgr.StartDisabled, Running: st.State == svc.Running}, nil
+}
+
 // disableService — local kill switch that needs no Coremetry: stop the
 // agent (and its Collector) and keep it from starting again, including
-// after a reboot or an SCM recovery restart. enable undoes it.
-func disableService() error {
+// after a reboot or an SCM recovery restart; then takeBack undoes what the
+// agent wrote into IIS. enable undoes it.
+func disableService(takeBack func() error) error {
 	m, s, err := openAgentService()
 	if err != nil {
 		return err
@@ -293,7 +345,10 @@ func disableService() error {
 	if err := s.UpdateConfig(c); err != nil {
 		return fmt.Errorf("set start type disabled: %w", err)
 	}
-	return stopAndWait(s)
+	if err := stopAndWait(s); err != nil {
+		return err
+	}
+	return takeBack()
 }
 
 // enableService restores automatic (delayed) start and starts the agent.
@@ -326,6 +381,9 @@ func openAgentService() (*mgr.Mgr, *mgr.Service, error) {
 	s, err := m.OpenService(ServiceName)
 	if err != nil {
 		_ = m.Disconnect()
+		if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+			err = fmt.Errorf("%w: %w", errNoService, err)
+		}
 		return nil, nil, fmt.Errorf("service %s: %w", ServiceName, err)
 	}
 	return m, s, nil

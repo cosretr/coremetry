@@ -322,7 +322,7 @@ type scene struct {
 	rep   Report
 }
 
-func (s *scene) done() bool { return !s.rep.Server.none() }
+func (s *scene) done() bool { return !s.rep.Server.None() }
 
 func (s *scene) decide() []decision {
 	ds := make([]decision, len(s.pools))
@@ -354,7 +354,7 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, look bool) (*sce
 			s.w.server = cfg.HostName
 		}
 	}
-	if why := closed(s.w.facts); !why.none() {
+	if why := closed(s.w.facts); !why.None() {
 		s.rep.Server = why
 		return s, nil
 	}
@@ -650,21 +650,21 @@ func (w world) report(rs records, ds []decision, failed map[string]Reason, all b
 			p.State, p.Reason = Blocked, bad
 		case p.Written:
 			st, why := evidence(ws, r.Written, r.Replaced, w.now)
-			if p.State = st; p.Reason.none() {
+			if p.State = st; p.Reason.None() {
 				p.Reason = why
 			}
 		case p.Selected && r != nil && r.Halt != nil:
 			p.State, p.Reason = TakenBack, *r.Halt
 		case d.chosen && d.why.Code == codePackage:
 			p.State = Failed
-		case d.chosen && !d.why.none():
+		case d.chosen && !d.why.None():
 			p.State = Blocked
 		case running:
 			p.State, p.Reason = Waiting, Reason{"geri-alındı", "geri alındı; havuz yeniden başlayınca izleme biter"}
 		case all && !p.Selected:
-			if why := w.against(d.pool, &record{}, d.foreign); !why.none() && why.Code != codeUnknown {
+			if why := w.against(d.pool, &record{}, d.foreign); !why.None() && why.Code != codeUnknown {
 				p.State, p.Reason = Blocked, why
-			} else if why := w.apps(d.pool); !why.none() {
+			} else if why := w.apps(d.pool); !why.None() {
 				p.State, p.Reason = Blocked, why
 			}
 		}
@@ -716,7 +716,7 @@ func (e *Engine) note(rep Report, err error) {
 		if p.Written {
 			text += " (service.name " + p.Service + ")"
 		}
-		if !p.Reason.none() {
+		if !p.Reason.None() {
 			text += ": " + p.Reason.Text
 		}
 		line("/"+p.Name, text)
@@ -765,7 +765,7 @@ func summarize(rep Report, err error, selected bool) (Summary, bool) {
 	}
 	s.Text = strings.Join(parts, ", ")
 	switch {
-	case !rep.Server.none():
+	case !rep.Server.None():
 		s.Text = rep.Server.Text
 	case n == 0 && err != nil:
 		s.Text = "durum okunamadı"

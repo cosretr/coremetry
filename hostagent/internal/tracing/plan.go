@@ -74,7 +74,7 @@ func (w world) decide(p iispool.Pool) decision {
 	selected := w.tracing.Selects(p.Name)
 	d.chosen = selected
 	if w.known && w.intent.PoolOff(p.Name) {
-		d.chosen, d.why = false, Reason{"coremetry-kapattı", "izleme Coremetry'den kapatıldı"}
+		d.chosen, d.why = false, Reason{CodeRemoteOff, "izleme Coremetry'den kapatıldı"}
 	}
 	d.resume = r.Halt != nil && !selected
 	if r.written() {
@@ -96,10 +96,10 @@ func (w world) decide(p iispool.Pool) decision {
 			return d
 		}
 	default:
-		if d.why = w.against(p, r, d.foreign); d.why.none() {
+		if d.why = w.against(p, r, d.foreign); d.why.None() {
 			switch {
 			case !r.written():
-				if d.why = w.apps(p); d.why.none() {
+				if d.why = w.apps(p); d.why.None() {
 					d.step = add
 					return d
 				}
@@ -136,6 +136,10 @@ func (w world) name(p iispool.Pool, r *record) (string, bool) {
 	return ownName(p, w.server), true
 }
 
+// CodeRemoteOff — Coremetry switched the pool off; selecting it here again
+// does not change that.
+const CodeRemoteOff = "coremetry-kapattı"
+
 const (
 	codeProfiler = "başka-profiler"
 	codeUnknown  = "niyet-bilinmiyor"
@@ -144,7 +148,7 @@ const (
 // against — why the pool cannot be traced, as far as it can be told without
 // looking into its applications.
 func (w world) against(p iispool.Pool, r *record, foreign string) Reason {
-	if why := unfit(w.facts, w.defaultsEnv); !why.none() {
+	if why := unfit(w.facts, w.defaultsEnv); !why.None() {
 		return why
 	}
 	if !strings.EqualFold(p.Runtime, "v4.0") {

@@ -48,7 +48,8 @@ type Reason struct {
 	Text string `json:"text"`
 }
 
-func (r Reason) none() bool { return r.Code == "" }
+// None — nothing stands in the way.
+func (r Reason) None() bool { return r.Code == "" }
 
 // Facts about the server. What cannot be read is an error of System.Facts,
 // never a guess here.
@@ -120,7 +121,7 @@ func closed(f Facts) Reason {
 
 // unfit — a server on which no pool can be traced.
 func unfit(f Facts, defaultsEnv bool) Reason {
-	if r := closed(f); !r.none() {
+	if r := closed(f); !r.None() {
 		return r
 	}
 	switch {

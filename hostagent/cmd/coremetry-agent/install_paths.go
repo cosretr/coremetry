@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/control"
 )
 
 // Install layout (operator 2026-12-16): on the organisation's Windows
@@ -160,25 +162,23 @@ func withLogDir(b []byte, dir string) []byte {
 	return append(out, line...)
 }
 
-// writeLogDir appends log_dir to the config file (temp file + rename).
+// writeLogDir appends log_dir to the config file.
 func writeLogDir(cfgPath, dir string) error {
 	b, err := os.ReadFile(cfgPath)
 	if err != nil {
 		return err
 	}
+	return replaceConfig(cfgPath, withLogDir(b, dir))
+}
+
+// replaceConfig puts new content into a config file that is there (temp file
+// + rename; the running service may read it at any moment).
+func replaceConfig(cfgPath string, b []byte) error {
 	st, err := os.Stat(cfgPath)
 	if err != nil {
 		return err
 	}
-	tmp := cfgPath + ".new"
-	if err := os.WriteFile(tmp, withLogDir(b, dir), st.Mode().Perm()); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, cfgPath); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
+	return control.WriteAtomic(cfgPath, b, st.Mode().Perm())
 }
 
 // hardenDirs — SAF: the dirs that get the data-dir DACL, in order, without

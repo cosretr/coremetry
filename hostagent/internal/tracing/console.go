@@ -18,6 +18,8 @@ type Left struct {
 	// Restart — the variables are gone; only the recycle setting stays, until
 	// the pool has restarted and TakeBackAll runs again.
 	Restart bool
+	// Variables — not even they are gone: the pool is still set up for tracing.
+	Variables bool
 }
 
 // TakeBackAll undoes everything in applicationHost.config, without
@@ -86,7 +88,7 @@ func (e *Engine) takeBack(ctx context.Context) (b back, err error) {
 	if s.done() {
 		for _, r := range s.w.records {
 			if r.Change != nil {
-				b.left = append(b.left, Left{Pool: r.Pool, Reason: s.rep.Server.Text})
+				b.left = append(b.left, Left{Pool: r.Pool, Reason: s.rep.Server.Text, Variables: r.written()})
 			}
 		}
 		if b.left == nil && !e.used() {
@@ -114,7 +116,7 @@ func (e *Engine) takeBack(ctx context.Context) (b back, err error) {
 	}
 	for _, d := range ds {
 		if why, bad := failed[iispool.Key(d.pool.Name)]; bad {
-			b.left = append(b.left, Left{Pool: d.pool.Name, Reason: why.Text})
+			b.left = append(b.left, Left{Pool: d.pool.Name, Reason: why.Text, Variables: s.w.records[iispool.Key(d.pool.Name)].written()})
 		} else {
 			b.done = append(b.done, d.pool.Name)
 		}
