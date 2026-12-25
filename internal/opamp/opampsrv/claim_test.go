@@ -147,6 +147,25 @@ func TestCloneWithSameMachineGUIDIsSeparated(t *testing.T) {
 	}
 }
 
+// HTTP'de klon ayrılana dek iki süreç aynı satıra yazar; ayrıldıktan sonra
+// ilk ajanın satırı klonun description'ında kalmamalı (her host bir satır).
+func TestHTTPCloneDoesNotLeaveItsDescriptionOnTheOwner(t *testing.T) {
+	h := newHarness(t, Options{ConfigEvery: 20 * time.Millisecond})
+	w := startWin(t, h.hs.URL, winOpts{proc: "p1", host: "guid-1", name: "host-1", http: true})
+	h.connected(w.uid)
+	c := startWin(t, h.hs.URL, winOpts{uid: w.uid, proc: "p2", host: "guid-1", name: "host-2", http: true})
+	h.waitFor("klon ayrıldı", func() bool { return len(c.renamed())+len(w.renamed()) > 0 })
+	ids := append(c.renamed(), w.renamed()...)
+	next, _ := uuid.Parse(ids[0])
+	stays, moves := "host-1", "host-2"
+	if len(w.renamed()) > 0 {
+		stays, moves = moves, stays
+	}
+	h.waitFor("iki satır kendi host adıyla", func() bool {
+		return h.state(w.uid).HostName == stays && h.state(next).HostName == moves
+	})
+}
+
 // Host katmanı yazılamıyorsa yeni kimlik de verilmez.
 func TestCloneNotRenamedWhenLayerCannotBeCopied(t *testing.T) {
 	h := newHarness(t, Options{ConfigEvery: 20 * time.Millisecond})

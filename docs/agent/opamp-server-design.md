@@ -231,7 +231,7 @@ ve Collector'lar önceki davranışta kalır. Kod: `internal/opamp/opampsrv/clai
 | son 30 sn'de konuştu | süreç farklı, makine aynı ya da bilinmiyor | yoklama (makine ya da servis yeniden başlamış olabilir) |
 
 *Yoklama:* sahibinden tam durum istenir (`ReportFullState`). 10 sn içinde yanıt gelirse iki ajan da canlıdır, gelen yeni UID alır;
-gelmezse eski bağlantı ölüdür, gelen devralır. HTTP sahibi yoklanamaz: süreç değişimi kabul edilir, eski süreç yeniden sorarsa
+gelmezse eski bağlantı ölüdür, gelen devralır. HTTP sahibi yoklanamaz: süreç değişimi kabul edilir ve tam durum yeniden istenir (satır öbür sürecin description'ında kalmasın), eski süreç yeniden sorarsa
 ikisi de canlıdır ve sonraki yeni UID alır. Devreden bağlantının geç mesajı ve geç kapanışı satıra yazılmaz.
 
 *Başka pod:* satırı başka pod'da WS ile bağlı görünen ajan burada kaydolursa bu Redis'le duyurulur; eski pod aynı tabloyu uygular,

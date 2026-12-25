@@ -264,6 +264,11 @@ func (s *Server) httpCloneLocked(cs *connState, a *agentState, now time.Time) bo
 		a.mu.Unlock()
 	}
 	a.proc, a.hostID = cs.proc, cs.hostID
+	// Satır öbür sürecin (klon olabilir) description'ını taşıyor olabilir ve
+	// HTTP ajanı yalnız değişeni yollar: tam durum yeniden istenir.
+	a.mu.Lock()
+	a.registered = false
+	a.mu.Unlock()
 	return false
 }
 

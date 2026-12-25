@@ -147,6 +147,7 @@ type winOpts struct {
 	noCaps bool
 	proc   string // HeaderProcess
 	host   string // host.id (başlık + description)
+	name   string // host.name; boş = agentDescription'daki
 	// answer — alınan konfige bildirilecek durum; nil = APPLIED + aynı hash.
 	answer func(hash []byte) *protobufs.RemoteConfigStatus
 	status *protobufs.RemoteConfigStatus // ajanın saklı durumu (yeniden bağlanma)
@@ -185,6 +186,11 @@ func startWin(t *testing.T, base string, o winOpts) *winAgent {
 			if a.Key == "host.id" {
 				a.Value = kv("", o.host).Value
 			}
+		}
+	}
+	for _, a := range d.NonIdentifyingAttributes {
+		if a.Key == "host.name" && o.name != "" {
+			a.Value = kv("", o.name).Value
 		}
 	}
 	if o.fleet != "" {
