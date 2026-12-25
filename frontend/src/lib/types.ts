@@ -47,6 +47,17 @@ export interface Service {
   // (tail sampling / trace'lenmiyor). Yalnız /api/services-metric-rank sıralı
   // yolunda; span alanları 0 — hücreler metrik değerini /services-red-metric'ten alır.
   metricOnly?: boolean;
+  // 2026-12-25 — yalnız sunucu metriği gönderen servis (ajanlı sunucunun kendi
+  // adı): ne span ne istek metriği var. metricOnly da true gelir.
+  serverOnly?: boolean;
+}
+
+// GET /api/services/{name}/servers — bu adı kendi servis adı olarak kullanan
+// ajanlı sunucular. total > hosts.length = liste kesik.
+export interface ServiceServers {
+  service: string;
+  hosts: string[];
+  total: number;
 }
 
 // OTel-native service graph (v0.8.10 — topology rebuild). One compact
@@ -11791,6 +11802,8 @@ export interface HostDisk { name: string; usedPct: number; freeBytes: number; to
 export interface HostWindows { processorQueue: SpanMetricSeries[]; pageFilePct: SpanMetricSeries[] }
 export interface HostStack {
   host: string;
+  /** Sunucunun kendi servis adı (olay günlüğü bu adla yazılır); yoksa host adı. */
+  service?: string;
   kind: 'iis' | 'windows' | '';
   iis?: HostIIS;
   windows?: HostWindows;

@@ -18994,3 +18994,23 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - Ajan bugüne dek `service.name` göndermiyordu; alıcı taraf kendi varsayılanını yazıyordu ("otelcol", "unknown").
 - `resource` işlemcisinde `insert`: uygulamanın kendi `service.name` değeri ezilmez, yalnız eksikse dolar.
 - `collector.path` ile ayrı Collector kullanan eski kurulumlar da aynı adı gönderir.
+
+## 2026-12-25 — Sunucu sayfası gelen metriğe göre; servis sayfasında "Sunucu" sekmesi
+
+- **Sunucu sayfası (operatör onayı 2026-12-25, mockup `docs/frontend/mockups/windows-sunucu-metrikleri.html`):** yalnız gelen metriğin bölümü
+  çizilir: IIS (site, uygulama havuzu), diskler, ağ, Windows sayaçları, olay günlüğü. Üstte düz cümleyle durmuş havuz ve dolan disk.
+  Olay günlüğü yalnız tıklayınca okunur (log deposuna açılışta yük binmez).
+- **İstek (operatör):** "Windows'ta kurulu agent'tan geldiğinde servis kısmında bu bütün verileri görmek isterim." Servis sayfasına en sona
+  "Sunucu" sekmesi (`?tab=server`) eklendi; gövde sunucu sayfasıyla AYNI bileşen (`coremetry/host/HostServerView`). Aynı servis adını birden çok
+  sunucu kullanıyorsa üstte seçici (`?server=`).
+- **Kim sunucu servisi:** ad karşılaştırılmaz. `windows.system.processor_queue_length`, `iis.application_pool.state` ya da
+  `system.filesystem.usage{state=used}` metriğini gönderen `service.name`. `system.cpu.*` / `system.memory.*` / `system.network.*` ölçüt değildir: uygulama
+  kitaplıkları da bunları kendi servis adlarıyla gönderir, sıradan servise sekme çıkardı.
+- **Bedel:** `GET /api/services/{name}/servers`, filo eşlemesi 60 sn ortak önbellekte; servis sayfası açılışında tek küçük istek. Pencere sayfa
+  aralığı değil, aralık bitişinden geriye 6 saat: yakınlaştırınca sekme kaybolmaz.
+- **Açılış sekmesi:** trace'i olmayan sunucu servisi "Sunucu"da, trace'i olan her servis Overview'da açılır. Karar servis başına bir kez verilir;
+  eşleme gecikirse sayfa beklemez, Overview gösterir.
+- **Liste ve arama:** bu servislerin span'i yok, hiçbir listede çıkmıyordu. `/api/services` son span satırından sonra, metrik sıralaması RED'li
+  satırlardan sonra ekler; ad araması (`/api/service-names`, genel arama) bulur. İstek, hata ve süre "—" gösterir, 0 değil.
+- **Olay günlüğü** ajanın `service_name` değeriyle yazılır; sayfa bunu host adıyla arıyordu, ad farklıysa boş geliyordu. Artık metrikle gelen servis
+  adı sorulur; ad host adından farklıysa host süzgeci eklenir (aynı adı kullanan öteki sunucunun olayı karışmaz).

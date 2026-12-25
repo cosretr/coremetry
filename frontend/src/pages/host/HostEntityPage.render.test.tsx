@@ -150,7 +150,24 @@ describe('HostEntityPage', () => {
     await act(async () => { show!.click(); });
     await wait();
     expect(m.logs).toHaveLength(1);
+    // no own service name reported: the host name is the service
+    expect(m.logs[0]).toMatchObject({ service: 'win-host-01', severity: 17 });
+    expect((m.logs[0] as { search?: string }).search).toBeUndefined();
     expect(el.textContent).toContain('low space');
+  });
+
+  it('own service name differs from the host name: events are read under the service, scoped to this host', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.stack = { ...NO_STACK, service: 'branch-web', kind: 'windows', windows: { processorQueue: [ser('', 3)], pageFilePct: [] } } satisfies HostStack;
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(m.logs).toHaveLength(0);
+    const all = el.querySelector('[data-testid="host-windows"] a[href^="/logs"]')!.getAttribute('href')!;
+    expect(new URLSearchParams(all.split('?')[1]).get('service')).toBe('branch-web');
+    expect(new URLSearchParams(all.split('?')[1]).get('q')).toBe('host:"win-host-01"');
+    await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === 'Show')!.click(); });
+    await wait();
+    expect(m.logs[0]).toMatchObject({ service: 'branch-web', search: 'host:"win-host-01"', severity: 17 });
   });
 
   it('host without IIS or Windows counters: no extra sections', async () => {

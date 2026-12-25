@@ -101,3 +101,16 @@ export function eventLine(row: Pick<LogRow, 'body' | 'attributes'>): { source: s
   } catch { /* düz metin gövde */ }
   return { source: row.attributes?.['provider.name'] ?? '', message: row.body };
 }
+
+/** Olay günlüğü satırlarının log süzgeci. */
+export interface EventScope { service: string; search?: string }
+
+/**
+ * Olay günlüğü ajanın kendi servis adıyla yazılır (service_name; verilmezse
+ * bilgisayar adı). Servis adı host adından farklıysa aynı adı birden çok sunucu
+ * kullanabilir: host süzgeci eklenir, başka sunucunun olayı görünmez.
+ */
+export function eventScope(host: string, service: string | undefined): EventScope {
+  if (!service || service === host) return { service: host };
+  return { service, search: `host:"${host.replace(/"/g, '')}"` };
+}

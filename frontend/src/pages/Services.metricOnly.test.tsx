@@ -16,6 +16,7 @@ const zero = { spanCount: 0, errorCount: 0, errorRate: 0, avgDurationMs: 0, p99D
 const rows: Service[] = [
   { name: 'svc-traced', spanCount: 100, errorCount: 0, errorRate: 0, avgDurationMs: 10, p50DurationMs: 8, p99DurationMs: 20, apdex: 0.99, apdexThresholdMs: 200 },
   { name: 'svc-metric', ...zero, metricOnly: true },
+  { name: 'branch-web', ...zero, metricOnly: true, serverOnly: true },
 ];
 // Kaynak geçişi testi span sayfasını askıda tutar (yavaş /api/services).
 const gate: { hold: boolean } = { hold: false };
@@ -41,7 +42,7 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/SavedViewsBar', () => ({ SavedViewsBar: () => null }));
 
 import ServicesPage from './Services';
-import { loadCatalog, t } from '@/lib/i18n';
+import { loadCatalog, t, tf } from '@/lib/i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -97,6 +98,22 @@ describe('/services — metrik-yalnız servis satırı (v0.10.2451)', () => {
     act(() => { row.click(); });
     expect(window.location.pathname).toBe('/service');
     expect(new URLSearchParams(window.location.search).get('name')).toBe('svc-metric');
+  });
+
+  it('sunucu servisi: istek / hata / süre 0 değil "—", ipucu nedenini söyler, span kaynağında da listede', async () => {
+    window.history.replaceState(null, '', '/services');
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => {
+      root = createRoot(host!);
+      root.render(<QueryClientProvider client={qc}><BrowserRouter><ServicesPage /></BrowserRouter></QueryClientProvider>);
+    });
+    await act(async () => { await new Promise(r => setTimeout(r, 40)); });
+    const row = [...host.querySelectorAll('table tbody tr[data-row-idx]')].find(tr => tr.textContent?.includes('branch-web'))!;
+    const name = [...row.querySelectorAll('span')].find(s => s.textContent === 'branch-web')!;
+    expect(name.getAttribute('title')).toBe(tf('services.serverOnly.tip', 'en', { name: 'branch-web' }));
+    expect(row.textContent).not.toMatch(/0\.0ms|0\.00%/);
   });
 
   it('Metrik → Span geçişinde metrik sayfasının satırları yeni etiketle görünmez', async () => {

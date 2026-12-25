@@ -60,6 +60,9 @@ func memServiceNames(all []string) serviceNameFetch {
 func (s *Server) cachedServiceNames(ctx context.Context, q string, limit int) ([]string, int, bool) {
 	fetch := func(p string, lim int) ([]string, int, bool) { return s.autocomplete.GetServices(ctx, p, lim) }
 	names, total, hit := fetch(q, limit)
+	if hit {
+		names, total = withServerNames(serverServiceNames(s.serverServicesLive()), q, limit, names, total)
+	}
 	if !hit || q == "" {
 		return names, total, hit
 	}
@@ -76,8 +79,12 @@ func (s *Server) cachedServiceNames(ctx context.Context, q string, limit int) ([
 // eşleşmeleri yalnız ilk sayfaya eklenir.
 func (s *Server) storedServiceNames(ctx context.Context, q string, limit, offset int) ([]string, int, error) {
 	names, total, err := s.store.ListServiceNames(ctx, q, limit, offset)
-	if err != nil || offset > 0 || chstore.ServiceNameFuzzyPattern(q) == "" {
+	if err != nil || offset > 0 {
 		return names, total, err
+	}
+	names, total = withServerNames(serverServiceNames(s.serverServicesLive()), q, limit, names, total)
+	if chstore.ServiceNameFuzzyPattern(q) == "" {
+		return names, total, nil
 	}
 	names, total = appendFuzzyServiceNames(memServiceNames(s.knownServiceNames(ctx)), q, limit, names, total)
 	return names, total, nil
@@ -105,7 +112,7 @@ func (s *Server) resolveServiceListName(ctx context.Context, q string) string {
 	if chstore.ServiceNameFuzzyPattern(q) == "" {
 		return q
 	}
-	return serviceListNameMatch(s.knownServiceNames(ctx), q)
+	return serviceListNameMatch(append(serverServiceNames(s.serverServicesLive()), s.knownServiceNames(ctx)...), q)
 }
 
 // getServiceNames is the lookup endpoint behind every service-name picker

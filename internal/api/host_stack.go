@@ -4,8 +4,9 @@ package api
 // 2026-12-25; docs/frontend/mockups/windows-sunucu-metrikleri.html).
 //
 //	GET /api/hosts/stack?host=     — tek sunucu: IIS (site / havuz), disk, ağ,
-//	                                 Windows sayaçları. Gelmeyen ailenin
-//	                                 bölümü yanıtta yoktur (ayar yok).
+//	                                 Windows sayaçları + sunucunun kendi servis
+//	                                 adı. Gelmeyen ailenin bölümü yanıtta
+//	                                 yoktur (ayar yok).
 //	GET /api/hosts/attention       — liste: tür (iis / windows) + dikkat
 //	                                 (durmuş havuz, dolu disk).
 //
@@ -112,7 +113,8 @@ type HostWindows struct {
 // HostStack — GET /api/hosts/stack.
 type HostStack struct {
 	Host    string                     `json:"host"`
-	Kind    string                     `json:"kind"` // iis | windows | ""
+	Service string                     `json:"service,omitempty"` // sunucunun kendi servis adı; olay günlüğü bu adla okunur
+	Kind    string                     `json:"kind"`              // iis | windows | ""
 	IIS     *HostIIS                   `json:"iis,omitempty"`
 	Windows *HostWindows               `json:"windows,omitempty"`
 	Disks   []HostDisk                 `json:"disks"`
@@ -169,6 +171,7 @@ func (s *Server) getHostAttention(w http.ResponseWriter, r *http.Request) {
 type hostStackReader struct {
 	src      metricSource
 	hostKey  string
+	svcKey   string
 	resource string // kaynak özniteliği öneki: CH "resource.", VM ""
 	from, to time.Time
 	step     int
@@ -177,7 +180,7 @@ type hostStackReader struct {
 // newHostStackReader — VM'de host etiketi hosts_system_metric.go'nun
 // çözümünden gelir (instance'a düşen kurulumlar aynı adı kullanır).
 func newHostStackReader(ctx context.Context, src metricSource, from, to time.Time, step int) (*hostStackReader, error) {
-	rd := &hostStackReader{src: src, hostKey: "host.name", from: from, to: to, step: step}
+	rd := &hostStackReader{src: src, hostKey: "host.name", svcKey: metricServiceKey(src), from: from, to: to, step: step}
 	if src.Name() == metricSourceCH {
 		rd.resource, rd.hostKey = "resource.", "resource.host.name"
 		return rd, nil
@@ -242,8 +245,8 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 		{&fs, hostFilesystem, "last", []string{"mountpoint", "state"}},
 		{&disk, hostDiskIO, "rate", []string{"direction"}},
 		{&net, hostNetIO, "rate", []string{"direction"}},
-		{&procQ, winProcQueue, "avg", nil},
-		{&page, winPageFile, "avg", nil},
+		{&procQ, winProcQueue, "avg", []string{rd.svcKey}},
+		{&page, winPageFile, "avg", []string{rd.svcKey}},
 	} {
 		g.Go(func() error {
 			out, err := rd.query(gctx, q.names, q.agg, q.groupBy, flt)
@@ -260,8 +263,8 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 
 	st := &HostStack{Host: host, Disks: foldHostDisks(fs), DiskIO: nonNilSeries(disk), Network: nonNilSeries(net)}
 	if hasPoints(procQ) || hasPoints(page) {
-		st.Kind = "windows"
-		st.Windows = &HostWindows{ProcessorQueue: nonNilSeries(procQ), PageFilePct: nonNilSeries(page)}
+		st.Kind, st.Service = "windows", latestService(procQ, page)
+		st.Windows = &HostWindows{ProcessorQueue: singleSeries(procQ), PageFilePct: singleSeries(page)}
 	}
 	if hasPoints(state) || hasPoints(requests) || hasPoints(conns) {
 		st.Kind = "iis"
@@ -398,6 +401,41 @@ func hasPoints(set []chstore.SpanMetricSeries) bool {
 		}
 	}
 	return false
+}
+
+// latestService — SAF: GroupKey [servis] serilerinden en son örneği gelenin adı
+// (service_name değiştirilince eski ad pencerede bir süre daha görünür).
+func latestService(sets ...[]chstore.SpanMetricSeries) string {
+	name, at := "", int64(0)
+	for _, set := range sets {
+		for _, ser := range set {
+			n := ownServiceName(groupKeyAt(ser, 0))
+			if p, ok := latestPoint(ser); ok && n != "" && p.Time > at {
+				name, at = n, p.Time
+			}
+		}
+	}
+	return name
+}
+
+// singleSeries — SAF: servis adına bölünmüş sunucu sayacını tek seriye indirir.
+// Ad değişiminde iki ad aynı dilimde olabilir; sonraki yazar, toplanmaz.
+func singleSeries(set []chstore.SpanMetricSeries) []chstore.SpanMetricSeries {
+	at := map[int64]float64{}
+	for _, ser := range set {
+		for _, p := range ser.Points {
+			at[p.Time] = p.Value
+		}
+	}
+	if len(at) == 0 {
+		return []chstore.SpanMetricSeries{}
+	}
+	out := chstore.SpanMetricSeries{GroupKey: []string{}, Points: make([]chstore.SpanMetricPoint, 0, len(at))}
+	for t, v := range at {
+		out.Points = append(out.Points, chstore.SpanMetricPoint{Time: t, Value: v})
+	}
+	sort.Slice(out.Points, func(i, j int) bool { return out.Points[i].Time < out.Points[j].Time })
+	return []chstore.SpanMetricSeries{out}
 }
 
 // sumSeriesBy — SAF: serileri GroupKey[idx] üzerinde nokta nokta toplar.

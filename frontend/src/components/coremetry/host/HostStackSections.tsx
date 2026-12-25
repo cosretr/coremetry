@@ -18,7 +18,7 @@ import { MultiLineChart } from '@/components/MultiLineChart';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { HostDisk, HostIIS, HostWindows, IISPool, IISSite, SpanMetricSeries, TimeRange } from '@/lib/types';
-import { DISK_WARN_PCT, directionSeries, eventLine, namedSeries, poolSince } from '@/pages/host/hostStackView';
+import { DISK_WARN_PCT, directionSeries, eventLine, namedSeries, poolSince, type EventScope } from '@/pages/host/hostStackView';
 
 export interface ChartFrame {
   xRange: { from: number; to: number };
@@ -185,12 +185,12 @@ export function HostDiskTable({ disks }: { disks: HostDisk[] }) {
 
 // Olay günlüğü yalnız istenince okunur: sayfa açılışı log deposuna yük
 // bindirmez (kural: ölçülmemiş ES yükü varsayılan açılışa girmez).
-function HostEvents({ host, range, fromNs, toNs }: { host: string; range: TimeRange; fromNs: number; toNs: number }) {
+function HostEvents({ scope, range, fromNs, toNs }: { scope: EventScope; range: TimeRange; fromNs: number; toNs: number }) {
   const lang = useLang();
   const [open, setOpen] = useState(false);
   const q = useQuery({
-    queryKey: ['host-events', host, fromNs, toNs],
-    queryFn: ({ signal }) => api.logs({ service: host, severity: SEVERITY_ERROR, from: fromNs, to: toNs, limit: EVENT_LIMIT, skipTotal: true }, signal),
+    queryKey: ['host-events', scope.service, scope.search ?? '', fromNs, toNs],
+    queryFn: ({ signal }) => api.logs({ ...scope, severity: SEVERITY_ERROR, from: fromNs, to: toNs, limit: EVENT_LIMIT, skipTotal: true }, signal),
     staleTime: 60_000,
     enabled: open,
   });
@@ -203,7 +203,7 @@ function HostEvents({ host, range, fromNs, toNs }: { host: string; range: TimeRa
       <div className="field-hint flex items-center gap-2">
         {t('hoststack.events', lang)}
         {!open && <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>{t('hoststack.events.show', lang)}</Button>}
-        <Link to={logsHref({ service: host, severity: SEVERITY_ERROR, window: range })} className="sec">{t('hoststack.events.all', lang)}</Link>
+        <Link to={logsHref({ service: scope.service, q: scope.search, severity: SEVERITY_ERROR, window: range })} className="sec">{t('hoststack.events.all', lang)}</Link>
       </div>
       {open && !shown && <Spinner />}
       {note && <div className="pod-cap" data-testid="host-events-note">{note}</div>}
@@ -235,8 +235,8 @@ function HostEvents({ host, range, fromNs, toNs }: { host: string; range: TimeRa
   );
 }
 
-export function HostWindowsSection({ host, windows, range, fromNs, toNs, frame }: {
-  host: string; windows: HostWindows; range: TimeRange; fromNs: number; toNs: number; frame: ChartFrame;
+export function HostWindowsSection({ scope, windows, range, fromNs, toNs, frame }: {
+  scope: EventScope; windows: HostWindows; range: TimeRange; fromNs: number; toNs: number; frame: ChartFrame;
 }) {
   const lang = useLang();
   const name = t('hostpage.series.host', lang);
@@ -252,7 +252,7 @@ export function HostWindowsSection({ host, windows, range, fromNs, toNs, frame }
           { id: 'win-page', title: t('hoststack.chart.pageFile', lang), series: page, unit: 'percent' },
         ]} />
       </div>
-      <HostEvents host={host} range={range} fromNs={fromNs} toNs={toNs} />
+      <HostEvents scope={scope} range={range} fromNs={fromNs} toNs={toNs} />
     </div>
   );
 }

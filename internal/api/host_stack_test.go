@@ -128,7 +128,7 @@ func TestBuildHostStackWithoutIIS(t *testing.T) {
 	src := stackSource()
 	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
 		if q.Name == "windows.system.processor_queue_length" {
-			return []chstore.SpanMetricSeries{minuteSer([]float64{3})}, nil
+			return []chstore.SpanMetricSeries{minuteSer([]float64{3}, "branch-web")}, nil
 		}
 		return nil, nil
 	}
@@ -138,6 +138,9 @@ func TestBuildHostStackWithoutIIS(t *testing.T) {
 	}
 	if st.Kind != "windows" || st.IIS != nil || st.Windows == nil || st.Disks == nil || st.DiskIO == nil {
 		t.Fatalf("%+v", st)
+	}
+	if st.Service != "branch-web" || len(st.Windows.ProcessorQueue) != 1 { // olay günlüğü bu adla okunur
+		t.Errorf("servis %q, kuyruk %+v", st.Service, st.Windows.ProcessorQueue)
 	}
 }
 
