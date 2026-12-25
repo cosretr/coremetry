@@ -1124,22 +1124,12 @@ func TestTakingBackAPoolThatWantsRestarts(t *testing.T) {
 	if _, err := e.Reconcile(context.Background()); err != nil || f.pool("OrdersPool").Env["COR_PROFILER"] == "" {
 		t.Fatalf("%v\n%s", err, f.file)
 	}
-	// It crashes: one more restart is the cure.
+	// It crashes: the agent restarts nothing on its own, not even now
+	// (operator). The next moment without a process is enough.
 	f, e = traced()
 	f.start("OrdersPool", true)
 	crashes(f, "OrdersPool", 3, time.Minute)
 	f.forward(4 * time.Minute)
-	want(t, round(t, e), "OrdersPool", TakenBack, "çöktü")
-	clean(f)
-	if len(f.recycled) != 1 {
-		t.Fatalf("%q", f.recycled)
-	}
-	f.recycled = nil
-	// It has crashed, but that is over: left alone until it stops.
-	f, e = traced()
-	f.start("OrdersPool", true)
-	crashes(f, "OrdersPool", 3, time.Minute)
-	f.forward(time.Hour)
 	want(t, round(t, e), "OrdersPool", Failed, "koruma-reddi")
 	if len(f.sink.got) != 1 || !has(f.sink.got[0], "Stop the pool") {
 		t.Fatalf("%q", f.sink.got)

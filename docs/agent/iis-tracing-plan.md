@@ -2,7 +2,7 @@
 
 Üst belge: `windows-agent-design.md` K4–K8, K13. Bu dilim yalnız **.NET Framework (CLR v4) IIS havuzları**dır.
 Operatör kararları (2026-12-25): havuzlar kurulumda sorulur (tek tek numara ya da hepsi, adlarıyla); seçilmeyene hiçbir
-şey yazılmaz (K6'daki "varsayılan hepsi" bu dilimde kalktı); kurulum "bekle / şimdi yeniden başlat" diye sorar,
+şey yazılmaz, sorunun varsayılanı hepsidir (sessiz kurulumda bayrak yoksa hiçbiri); kurulum "bekle / şimdi yeniden başlat" diye sorar,
 varsayılan bekle; ajan arka planda ya da uzaktan gelen ayarla hiçbir zaman recycle etmez; servis adı havuz adıdır,
 sunucu adı eklenmez, kurulumda değiştirilebilir. .NET Core havuzları listelenir, izlenmez. Profiling sonraki dilim.
 
@@ -102,7 +102,7 @@ Bu sunucudaki IIS havuzları:
    3  ReportsPool    durmuş     Reports              reportspool
    -  LegacyPool     izlenemez: başka bir izleme aracı var (OneAgent)
 
-Hangileri izlensin? (örnek: 1,3 ya da 1-3; hepsi; boş = hiçbiri): 1,2
+Hangileri izlensin? (Enter = hepsi; seçmek için: 1,3 ya da 1-3; hiçbiri): 1,2
 
   OrdersPool    -> orderspool
   Payments Api  -> payments-api
@@ -151,7 +151,8 @@ Kod `hostagent/cmd/coremetry-agent/pools*.go`, `internal/config/tracing_edit.go`
 - **Soru servis kurulduktan sonra, başlamadan önce sorulur.** `-iis-pools` adları ise kurulumdan önce denetlenir: olmayan ad varsa
   hiçbir şey kurulmaz. Blok varken bu seçenekler reddedilir (`-endpoint` ile aynı kural); değiştirmenin yolu `pools select`.
 - **`hepsi` = `all`:** sonradan açılan havuzlar da izlenir; ekran bunu seçimden hemen sonra yazar.
-- **Boş cevap `iis_pools: []` yazar**, sonraki kurulum yeniden sormaz. Sessiz kurulumda bayrak yoksa blok yazılmaz.
+- **Boş cevap hepsidir** (operatör, 2026-12-25: OneAgent gibi); yeniden seçimde boş cevap bugünkü seçimi korur. `hiçbiri` `iis_pools: []` yazar,
+  sonraki kurulum yeniden sormaz. Sessiz kurulumda bayrak yoksa blok yazılmaz.
 - **`pools select` eski seçimin yerine geçer;** seçimden çıkacak havuz varsa adıyla sorulur, Enter = hayır. Şu an izlenemeyen ama
   seçili havuz numarasını korur. `geri-alındı` havuzun nedeni listenin altında yazar: yeniden seçmek yeniden denemektir.
 - **Yeniden başlatılan** yalnız ekranda (ya da bayrakla) adı geçen, seçili, değişkeni yazılmış ve eski süreçle çalışan havuzdur. Seçimden
@@ -174,9 +175,8 @@ Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
   yazışı okuyamadığını (5053/5172) bildirmişse yazılır. Aynı kural, son anda araya giren başka bir programın dosyası geri konurken de
   geçerlidir. Dosya her denemede, değiştirmeden hemen önce yeniden karşılaştırılır.
 - **İzlenen havuzda koruma sonradan açıkça `false` yapılırsa** koruma yazılamaz. Değişkenler yalnız geri alınır ve yalnız: havuzun süreci
-  yoksa (yazıdan hemen önce yeniden bakılır), ya da son 10 dakikada emniyet sınırını aşacak kadar çöktüyse. İkinci durumda havuz bir kez daha
-  yeniden başlar: ajanın kendiliğinden yeniden başlattığı TEK durum budur; havuz zaten çöküp yeniden açılmaktadır ve sahibi her ayar
-  değişikliğinde yeniden başlamasını istemiştir. **Operatör onayı bekliyor;** istenmezse `plan.go` `one` içindeki `d.dying` koşulu silinir. Sağlıklı çalışan havuza dokunulmaz: havuz durdurulunca ya da ayar kaldırılınca geri alınır.
+  yoksa (yazıdan hemen önce yeniden bakılır). Çöken havuz için de istisna yoktur: ajan hiçbir havuzu kendiliğinden yeniden başlatmaz.
+  Süreci olan havuza dokunulmaz, adı ve nedeni yazılır; havuz durunca ya da ayar kaldırılınca geri alınır.
 - **Değişkenlerimizden biri bile elle silinmişse** (yalnız `COR_ENABLE_PROFILING` de olabilir) hepsi silinmiş sayılır: kalanlar geri alınır,
   havuz `elle-silindi` olur. Uzaktan ad, port ya da yükseltme geri getirmez. Değeri değiştirilen değişkenin üstüne yazılmaz.
 - **Durum dosyası kaybolursa** duran korumanın kimin olduğu bilinemez: durur ve `disable`/`uninstall` onu her seferinde adıyla yazar.

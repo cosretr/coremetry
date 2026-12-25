@@ -33,7 +33,7 @@ Start-Service coremetry-agent
 - `-service-name <ad>` isteğe bağlıdır; yazılmazsa servis adı bilgisayarın adıdır.
 - Kurulum başarısız olursa oluşturduğu dosyaları geri alır.
 - Ayar dosyası zaten varsa bu dört seçenek kabul edilmez; dosya değişmeden kullanılır.
-- Sunucuda IIS varsa hangi uygulama havuzlarının izleneceğini sorar; boş cevap hiçbiridir. Ayrıntı:
+- Sunucuda IIS varsa hangi uygulama havuzlarının izleneceğini sorar; Enter hepsidir, istemezseniz `hiçbiri` yazın. Ayrıntı:
   [IIS uygulamalarını izleme](windows-agent-iis-izleme.md).
 - Hiç seçenek yazmadan `install` çalıştırırsanız ve dosya yoksa doldurulacak bir `agent.yaml` oluşturur, yerini yazar ve durur.
   Adresi yazıp aynı komutu yeniden çalıştırın.

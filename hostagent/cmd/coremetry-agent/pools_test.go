@@ -61,7 +61,7 @@ func TestScreen(t *testing.T) {
    3  ReportsPool   durmuş     Reports            reportspool
    -  LegacyPool    izlenemez: başka bir izleme aracı var (OneAgent)
 
-Hangileri izlensin? (örnek: 1,3 ya da 1-3; hepsi; boş = hiçbiri): 
+Hangileri izlensin? (Enter = hepsi; seçmek için: 1,3 ya da 1-3; hiçbiri): 
   OrdersPool    -> orderspool
   Payments Api  -> payments-api
 Adlar doğru mu? (Enter = evet, h = değiştir): 
@@ -89,7 +89,9 @@ func TestChoose(t *testing.T) {
 		says        []string
 		silent      []string // must not appear
 	}{
-		{"nothing", "\n", plain, false, poolPick{}, nil, []string{"Adlar", "Seçiminiz"}},
+		{"nothing", "HİÇBİRİ\n", plain, false, poolPick{}, nil, []string{"Adlar", "Seçiminiz"}},
+		{"Enter is all, and restarts nothing", "\n\n\n", plain, false, poolPick{all: true, pools: names("OrdersPool", "Payments Api", "ReportsPool")},
+			[]string{"(Enter = hepsi; ", "Bundan sonra açılan havuzlar da izlenir."}, nil},
 		{"now", "1-2\n\n2\n", plain, false, poolPick{pools: names("OrdersPool", "Payments Api"), restart: names("OrdersPool", "Payments Api")}, nil, nil},
 		{"-recycle-pools answers the last question", "1\n\n", plain, true, poolPick{pools: names("OrdersPool"), restart: names("OrdersPool")}, nil, []string{"Seçiminiz"}},
 		{"a stopped pool has nothing to restart", "3\n\n", plain, false, poolPick{pools: names("ReportsPool")}, nil, []string{"Seçiminiz"}},
@@ -111,9 +113,11 @@ func TestChoose(t *testing.T) {
 			poolPick{pools: names("OrdersPool"), names: map[string]string{"OrdersPool": "orders"}, restart: names("OrdersPool")}, nil, nil},
 		{"taking one out is confirmed", "2\n\n2\ne\n\n\n", with(plain, "OrdersPool", active), false, poolPick{pools: names("Payments Api")},
 			[]string{"İzlemeden çıkacak: OrdersPool. Devam edilsin mi?"}, nil},
-		{"Enter alone takes nothing out", "\n\n1\n\n", with(plain, "OrdersPool", active), false, poolPick{pools: names("OrdersPool")},
+		{"Enter keeps an earlier choice", "\n\n", with(plain, "OrdersPool", active), false, poolPick{pools: names("OrdersPool")},
+			[]string{"(Enter = 1; ", "; hepsi; hiçbiri)"}, []string{"İzlemeden çıkacak", "Seçiminiz"}},
+		{"none after an earlier choice is confirmed", "hiçbiri\n\n1\n\n", with(plain, "OrdersPool", active), false, poolPick{pools: names("OrdersPool")},
 			[]string{"İzlemeden çıkacak: OrdersPool."}, []string{"Seçiminiz"}},
-		{"after crashes", "\nh\n1\n\n\n", with(plain, "OrdersPool", func(p *tracing.PoolStatus) {
+		{"after crashes", "hiçbiri\nh\n1\n\n\n", with(plain, "OrdersPool", func(p *tracing.PoolStatus) {
 			p.Selected, p.State, p.Reason = true, tracing.TakenBack, tracing.Reason{Code: "çöktü", Text: "havuz 3 kez çöktü"}
 		}), false, poolPick{pools: names("OrdersPool")}, []string{"OrdersPool: havuz 3 kez çöktü. Seçerseniz izleme yeniden denenir."}, nil},
 		{"chosen earlier, blocked now", "4\n\n", with(with(plain, "LegacyPool", func(p *tracing.PoolStatus) { p.Selected = true }), "x", nil), false,
@@ -157,7 +161,7 @@ func TestChooseNeedsEveryAnswer(t *testing.T) {
 
 func TestParseNumbers(t *testing.T) {
 	for in, want := range map[string][]int{
-		"": nil, "  ": nil, "2": {2}, "1,3": {1, 3}, "3, 1 ,1": {1, 3}, "1-3": {1, 2, 3}, "1 - 2, 5": {1, 2, 5}, "2 4": {2, 4}, "1;2": {1, 2}, "2–3": {2, 3}, "3-3": {3}, "1-3,2-4": {1, 2, 3, 4},
+		"hiçbiri": nil, " HİÇBİRİ ": nil, "Hicbiri": nil, "2": {2}, "1,3": {1, 3}, "3, 1 ,1": {1, 3}, "1-3": {1, 2, 3}, "1 - 2, 5": {1, 2, 5}, "2 4": {2, 4}, "1;2": {1, 2}, "2–3": {2, 3}, "3-3": {3}, "1-3,2-4": {1, 2, 3, 4},
 	} {
 		if got, all, err := parseNumbers(in, 5); err != nil || all || !slices.Equal(got, want) {
 			t.Errorf("%q: %v %v %v", in, got, all, err)
@@ -168,7 +172,7 @@ func TestParseNumbers(t *testing.T) {
 			t.Errorf("%q: %v %v %v", in, got, all, err)
 		}
 	}
-	for _, in := range []string{"0", "6", "1-6", "-1", "1-", "3-1", "1-2-3", "a", "1,a", "hepsi,1", ",", "1.5", "99999999999999999999", "OrdersPool"} {
+	for _, in := range []string{"", "  ", "0", "6", "1-6", "-1", "1-", "3-1", "1-2-3", "a", "1,a", "hepsi,1", ",", "1.5", "99999999999999999999", "OrdersPool"} {
 		if got, all, err := parseNumbers(in, 5); err == nil {
 			t.Errorf("%q accepted: %v %v", in, got, all)
 		}
@@ -385,9 +389,16 @@ func TestInstallAsksAndApplies(t *testing.T) {
 
 	// None: written down, so that the next install does not ask again.
 	f = poolsAt(t, "")
-	c, _ = newPrompt("\n")
+	c, _ = newPrompt("hiçbiri\n")
 	if err := installPools(background, f, f.file, stepAsk, poolFlags{}, c); err != nil || !strings.Contains(f.config(t), "iis_pools: []") {
 		t.Errorf("%v\n%s", err, f.config(t))
+	}
+
+	// Enter all the way: every pool, also later ones, and nothing restarts.
+	f = poolsAt(t, "")
+	c, _ = newPrompt("\n\n\n")
+	if err := installPools(background, f, f.file, stepAsk, poolFlags{}, c); err != nil || !strings.Contains(f.config(t), "iis_pools: all") || f.recycled != nil {
+		t.Errorf("%v %q\n%s", err, f.recycled, f.config(t))
 	}
 }
 

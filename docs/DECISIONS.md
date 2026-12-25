@@ -19006,7 +19006,8 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 ## 2026-12-25 — Windows ajanı: IIS havuzlarında otomatik izleme
 
 **Kararlar (operatör, 2026-12-25):**
-- Havuzlar kurulumda adlarıyla sorulur (numara, aralık ya da hepsi). Seçilmeyene hiçbir şey yazılmaz; tasarımdaki "varsayılan hepsi" kalktı.
+- Havuzlar kurulumda adlarıyla sorulur (numara, aralık ya da hepsi). Enter hepsidir (OneAgent gibi); yeniden seçimde
+  Enter bugünkü seçimi korur. Sessiz kurulumda bayrak yoksa hiçbiri seçilmez. Seçilmeyene hiçbir şey yazılmaz.
 - Kurulum "bekle / şimdi yeniden başlat" diye sorar, varsayılan bekle. Ajan arka planda ya da uzaktan gelen ayarla havuz yeniden başlatmaz.
 - Servis adı havuz adıdır, sunucu adı eklenmez, kurulumda değiştirilebilir.
 - İlk dilim yalnız .NET Framework (CLR v4). .NET Core havuzları listelenir, izlenmez.

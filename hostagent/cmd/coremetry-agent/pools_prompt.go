@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -140,18 +141,21 @@ func lower(s string) string {
 	return strings.ToLower(strings.NewReplacer("İ", "i", "I", "i").Replace(strings.TrimSpace(s)))
 }
 
-// parseNumbers reads "1,3", "1-3", "hepsi" or nothing; n is the last number of
-// the list. The numbers come back in order, each once.
+// parseNumbers reads "1,3", "1-3", "hepsi" or "hiçbiri"; n is the last number
+// of the list. The numbers come back in order, each once.
 func parseNumbers(s string, n int) (nums []int, all bool, err error) {
 	s = lower(s)
-	if s == "hepsi" {
+	switch s {
+	case "hepsi":
 		return nil, true, nil
+	case "hiçbiri", "hicbiri":
+		return nil, false, nil
 	}
 	seen := map[int]bool{}
 	for _, f := range strings.FieldsFunc(dashRE.ReplaceAllString(s, "-"), func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\t' }) {
 		m := rangeRE.FindStringSubmatch(f)
 		if m == nil {
-			return nil, false, fmt.Errorf("%q anlaşılmadı: numara, aralık ya da hepsi yazın", f)
+			return nil, false, fmt.Errorf("%q anlaşılmadı: numara, aralık, hepsi ya da hiçbiri yazın", f)
 		}
 		from, _ := strconv.Atoi(m[1])
 		to := from
@@ -170,8 +174,8 @@ func parseNumbers(s string, n int) (nums []int, all bool, err error) {
 			seen[i] = true
 		}
 	}
-	if len(seen) == 0 && s != "" {
-		return nil, false, fmt.Errorf("%q anlaşılmadı: numara, aralık ya da hepsi yazın", s)
+	if len(seen) == 0 {
+		return nil, false, fmt.Errorf("%q anlaşılmadı: numara, aralık, hepsi ya da hiçbiri yazın", s)
 	}
 	return slices.Sorted(maps.Keys(seen)), false, nil
 }
@@ -215,19 +219,26 @@ func (c *prompt) choose(rep tracing.Report, restartNow bool) (poolPick, error) {
 			before = append(before, strconv.Itoa(i+1))
 		}
 	}
+	// Enter: every pool (operator 2026-12-25, as OneAgent does), or what is
+	// chosen already. Restarting stays a question of its own.
+	enter, words := "hepsi", "hiçbiri"
 	if before != nil {
 		c.say("  Şu an seçili: %s. Yeni cevap bu seçimin yerine geçer.\n", strings.Join(before, ","))
+		if len(before) < len(list) {
+			enter, words = strings.Join(before, ","), "hepsi; hiçbiri"
+		}
 	}
 	c.say("\n")
+	question := fmt.Sprintf("Hangileri izlensin? (Enter = %s; seçmek için: 1,3 ya da 1-3; %s): ", enter, words)
 
 	var pick poolPick
 	var chosen []tracing.PoolStatus
 	for {
-		s, err := c.ask("Hangileri izlensin? (örnek: 1,3 ya da 1-3; hepsi; boş = hiçbiri): ")
+		s, err := c.ask(question)
 		if err != nil {
 			return poolPick{}, err
 		}
-		nums, all, err := parseNumbers(s, len(list))
+		nums, all, err := parseNumbers(cmp.Or(s, enter), len(list))
 		if err != nil {
 			c.say("  %v\n", err)
 			continue

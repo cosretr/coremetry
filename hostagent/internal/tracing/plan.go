@@ -60,9 +60,6 @@ type decision struct {
 	// halt — remember why, and do not try again. resume forgets that.
 	halt, resume bool
 	foreign      string // see record.Foreign
-	// dying — the pool has just crashed again and again; its processes end
-	// with or without us.
-	dying bool
 	// idle — its variables go without the recycle setting, because it has no
 	// process. It must still have none when the file is written.
 	idle bool
@@ -85,8 +82,8 @@ func (w world) decide(p iispool.Pool) decision {
 	}
 	d.resume = r.Halt != nil && !selected
 	if r.written() {
-		if why, last, bad := tripped(w.events, p.Name, r.Written, r.Old); bad {
-			d.step, d.why, d.halt, d.dying = takeBack, why, selected, w.now.Sub(last) < crashWindow
+		if why, bad := tripped(w.events, p.Name, r.Written, r.Old); bad {
+			d.step, d.why, d.halt = takeBack, why, selected
 			return d
 		}
 	}
@@ -342,8 +339,8 @@ func (w world) one(src []byte, r *record, d *decision) ([]byte, error) {
 	out, c, err := iispool.Add(bare, d.pool.Name, vars, true)
 	if err != nil {
 		idle := !w.hidden && len(of(w.workers, d.pool.Name)) == 0
-		if errors.Is(err, iispool.ErrTaken) && d.step == takeBack && (idle || d.dying) {
-			d.idle, r.Change = idle, nil
+		if errors.Is(err, iispool.ErrTaken) && d.step == takeBack && idle {
+			d.idle, r.Change = true, nil
 			return bare, nil
 		}
 		return nil, err

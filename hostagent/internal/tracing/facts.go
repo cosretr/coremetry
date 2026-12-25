@@ -243,7 +243,7 @@ func missed(events []Event, t time.Time) bool {
 // tripped — did the pool get into trouble since the write at t? old are the
 // processes that ran before it: their end is not the fault of the change.
 // last is the time of the newest crash, zero for a pool that IIS has closed.
-func tripped(events []Event, pool string, t time.Time, old []uint32) (why Reason, last time.Time, bad bool) {
+func tripped(events []Event, pool string, t time.Time, old []uint32) (why Reason, bad bool) {
 	what := map[uint32]string{}
 	for _, e := range events {
 		if e.ID == evAppError && e.What != "" {
@@ -279,12 +279,12 @@ func tripped(events []Event, pool string, t time.Time, old []uint32) (why Reason
 		}
 	}
 	if disabled {
-		return Reason{"havuz-kapandı", "izleme açıldıktan sonra IIS havuzu kapattı" + in + "; havuzu siz başlatmalısınız"}, last, true
+		return Reason{"havuz-kapandı", "izleme açıldıktan sonra IIS havuzu kapattı" + in + "; havuzu siz başlatmalısınız"}, true
 	}
 	for i := crashLimit - 1; i < len(crashes); i++ {
 		if crashes[i].at.Sub(crashes[i-crashLimit+1].at) <= crashWindow {
-			return Reason{"çöktü", fmt.Sprintf("izleme açıldıktan sonra havuz 10 dakikada en az %d kez çöktü%s", crashLimit, in)}, crashes[len(crashes)-1].at, true
+			return Reason{"çöktü", fmt.Sprintf("izleme açıldıktan sonra havuz 10 dakikada en az %d kez çöktü%s", crashLimit, in)}, true
 		}
 	}
-	return Reason{}, last, false
+	return Reason{}, false
 }
