@@ -2019,17 +2019,17 @@ func main() {
 	log.Println("┌──────────────────────────────────────────────┐")
 	log.Printf("│         Coremetry APM    — ready (%s)        │", mode.name)
 	if mode.ingest {
-		log.Printf("│  OTLP/gRPC ingest:    localhost%s         │", cfg.Listen.GRPC)
+		log.Printf("│  OTLP/gRPC ingest:    %s         │", bannerAddr(cfg.Listen.GRPC))
 	}
 	if mode.opamp && opampRun != nil {
-		log.Printf("│  OpAMP:               ws://localhost%s/v1/opamp │", cfg.Listen.OpAMP)
+		log.Printf("│  OpAMP:               ws://%s/v1/opamp │", bannerAddr(cfg.Listen.OpAMP))
 	}
 	if mode.api {
-		log.Printf("│  Web UI + REST API:   http://localhost%s   │", cfg.Listen.HTTP)
+		log.Printf("│  Web UI + REST API:   http://%s   │", bannerAddr(cfg.Listen.HTTP))
 	} else if mode.headless() {
-		log.Printf("│  Health-only HTTP:    http://localhost%s   │", cfg.Listen.HTTP)
+		log.Printf("│  Health-only HTTP:    http://%s   │", bannerAddr(cfg.Listen.HTTP))
 	} else {
-		log.Printf("│  Health-only HTTP:    http://localhost%s   │", cfg.Listen.HTTP)
+		log.Printf("│  Health-only HTTP:    http://%s   │", bannerAddr(cfg.Listen.HTTP))
 	}
 	log.Println("└──────────────────────────────────────────────┘")
 

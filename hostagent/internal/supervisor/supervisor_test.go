@@ -68,6 +68,9 @@ func TestRestartsCrashingChild(t *testing.T) {
 	if s.Starts() < 3 {
 		t.Fatalf("starts %d, want ≥ 3", s.Starts())
 	}
+	if st := s.Status(); st.Running || st.Exits < 2 || !strings.Contains(st.LastErr, "exit status 3") {
+		t.Fatalf("status %+v", st)
+	}
 	if !bytes.Contains([]byte(out.String()), []byte("fake collector: exiting")) {
 		t.Fatalf("child stderr not captured: %q", out.String())
 	}
@@ -144,11 +147,11 @@ func TestVerifyRefusesStart(t *testing.T) {
 	}
 }
 
-// State follows the child: running, then down with the reason, then refused.
-func TestState(t *testing.T) {
+// Status follows the child: running, then down with the reason, then refused.
+func TestStatusFollowsChild(t *testing.T) {
 	out := &syncBuf{}
 	s := New(helper("exit", out), nil, nil)
-	if st := s.State(); st.Running || st.Starts != 0 || st.LastError != "" {
+	if st := s.Status(); st.Running || st.Exits != 0 || st.LastErr != "" {
 		t.Fatalf("before start: %+v", st)
 	}
 	s.Backoff = &Backoff{Initial: time.Hour, Max: time.Hour, ResetAfter: time.Hour}
@@ -156,10 +159,10 @@ func TestState(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.Run(ctx) }()
 	deadline := time.Now().Add(20 * time.Second)
-	for s.State().LastError == "" && time.Now().Before(deadline) {
+	for s.Status().LastErr == "" && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if st := s.State(); st.Running || st.Starts != 1 || st.LastError != "exit status 3" || st.StartedAt.IsZero() {
+	if st := s.Status(); st.Running || st.Exits != 1 || s.Starts() != 1 || st.LastErr != "exit status 3" || st.Since.IsZero() {
 		t.Fatalf("after exit: %+v", st)
 	}
 	cancel()
@@ -168,20 +171,20 @@ func TestState(t *testing.T) {
 	run := New(helper("sleep", out), nil, nil)
 	ctx, cancel = context.WithCancel(context.Background())
 	go func() { done <- run.Run(ctx) }()
-	for !run.State().Running && time.Now().Before(deadline) {
+	for !run.Status().Running && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if !run.State().Running {
+	if !run.Status().Running {
 		t.Fatal("not reported running")
 	}
 	cancel()
 	<-done
-	if run.State().Running {
+	if run.Status().Running {
 		t.Fatal("still reported running after stop")
 	}
 
 	run.refused(errors.New("sha256 mismatch"), 0)
-	if st := run.State(); !st.Refused || st.Running || st.LastError != "sha256 mismatch" {
+	if st := run.Status(); !st.Refused || st.Running || st.LastErr != "sha256 mismatch" {
 		t.Fatalf("refused: %+v", st)
 	}
 }

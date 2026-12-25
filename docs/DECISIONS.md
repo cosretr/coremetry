@@ -18920,3 +18920,22 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Telemetri ayrı yoldan gider** (Collector → gateway): Coremetry'ye hiç ulaşılamasa da metrik, log ve trace akışı sürer.
 - **Token config'e yazılmaz**, dosya ya da ortam değişkeni; Collector sürecine geçmez.
 - **Sözleşme iki modülde tek dosyayla sınanır:** `hostagent/internal/opampclient/testdata/description.json`.
+
+## 2026-12-25 — v0.10.2701 — Windows ajanının iki istemcisi tek tasarımda
+
+- **Temel yönetilen ajan** (`internal/control`, `internal/intent`, `internal/opampclient`), v0.10.2698'in yalnız bildiren
+  istemcisinin davranışları ona eklendi. Kabul ölçütü: 2698 kurulu host `agent.yaml`'a dokunulmadan yükselir ve aynı ajan kalır.
+- **Kimlik** `state_dir/opamp-instance-uid` (3 satır: UID, host id, makine adı) aynen. Makine değişmişse yeni kimlik.
+- **Adres** `https://` / `wss://`, yol yoksa `/v1/opamp`; düz metin yalnız `insecure` ile. **Proxy** `gateway.proxy`'den alınmaz:
+  `opamp.proxy`, yoksa makinenin `HTTPS_PROXY`'si; `none` ve `no_proxy` eklendi. **Token** 2698'deki gibi.
+- **Sunucu:** kimlik başlığı göndermeyen ajan (2698–2700) son 30 sn'de konuşmuş kendi bağlantısına takılınca hemen klon
+  sayılmaz, eski bağlantı yoklanır. HTTP'ye inince ölü WebSocket kaydının yerini alır.
+- **Eski sunucu:** ajan "bu kimlik kullanımda" cevabını ilkinde kabul etmez, ~40 sn sonra yeniden sorar (2698 kuralı).
+- **`opamp` bloğu yoksa** davranış aynıdır.
+- **v0.10.2699'dan alınanlar** (yayımlanmadı; o sürümün `internal/remotecfg` paketi alınmadı, davranışı `internal/control`'e yazıldı): saklanan
+  ayar makineye bağlı, klon onu kullanmaz; host kaynaklı hata ayarın suçu değil, 5 dk'da bir denenir; ayarın hatası o çalışmada
+  kesin, yeniden başlayınca bir kez denenir; kaybolan durum, aynı ayar yine sunulunca yeniden gönderilir;
+  `opamp.remote_config: off`; Event Log 102 / 121; `check` son ayarın durumunu yazar.
+- **Kademeli yayılma** (operatör onayı): genel / ortam / fleet yayını ajanlara 60 sn'ye yayılır; host yayını, "Ajanı kapat / aç", "Geri al",
+  `agent: off` sonucu ve bağlantının ilk ayarı beklemez. Bekletme sunucuda (`internal/opamp/opampsrv/rollout.go`): ajanda olsaydı
+  yeni bir ara durum ve eski ajanlar için ayrı yol gerekirdi.

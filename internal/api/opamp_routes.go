@@ -314,7 +314,9 @@ func (s *Server) getOpampAgent(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		return buildOpampAgentDetail(row, evs, time.Now()), nil
+		d := buildOpampAgentDetail(row, evs, time.Now())
+		d["config"] = s.opampAgentConfig(ctx, row)
+		return d, nil
 	})
 }
 

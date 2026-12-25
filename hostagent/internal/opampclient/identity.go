@@ -10,9 +10,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/open-telemetry/opamp-go/protobufs"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/control"
+	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 )
 
 // uidFile — under state_dir; one UID per host installation (contract S1).
+// Name and format are published (v0.10.2698): an upgraded host keeps its UID.
 const uidFile = "opamp-instance-uid"
 
 // Package and attribute names of the contract (S2, S6).
@@ -23,28 +27,33 @@ const (
 	pkgCollector = "otelcol"
 )
 
-// Host is what the agent knows about the machine it runs on.
-type Host struct {
-	Name          string // host.name, same value the Collector sends
-	ID            string // host.id (MachineGuid)
-	Machine       string // OS hostname, also when host_name overrides Name
-	OSType        string
-	OSDescription string
-	Arch          string
+// Identity is what S2 asks for, apart from the instance UID.
+type Identity struct {
+	Version          string // agent version
+	Environment      string
+	Fleet            string // optional
+	HostName         string // same value the Collector sends
+	HostID           string // Windows: MachineGuid
+	Machine          string // OS hostname, also when host_name overrides HostName; not sent
+	OSType           string
+	OSDescription    string
+	Arch             string
+	CollectorVersion string // "" = not known
 }
 
 // loadUID returns the persisted instance UID, or creates and stores a
 // UUIDv7. Next to the UID the file names the machine it was created on: a
 // server built from an image that already ran the agent gets its own UID,
 // because Coremetry can tell two agents with one UID apart only when both
-// are on WebSocket and reach the same pod. A UID that cannot be stored is
-// still usable for this run; the error says so.
-func loadUID(dir string, h Host) (uuid.UUID, error) {
+// are connected at the same time. A UID that cannot be stored is still
+// usable for this run; the error says so.
+func loadUID(dir string, id Identity) (uuid.UUID, error) {
 	b, err := os.ReadFile(filepath.Join(dir, uidFile))
 	if err == nil {
 		f := strings.Split(strings.ReplaceAll(string(b), "\r", ""), "\n")
 		f = append(f, "", "")
-		if u, perr := uuid.Parse(strings.TrimSpace(f[0])); perr == nil && u != uuid.Nil && sameHost(f[1], h.ID) && sameHost(f[2], h.Machine) {
+		if u, perr := uuid.Parse(strings.TrimSpace(f[0])); perr == nil && u != uuid.Nil &&
+			platform.SameHost(f[1], id.HostID) && platform.SameHost(f[2], id.Machine) {
 			return u, nil
 		}
 	}
@@ -56,26 +65,12 @@ func loadUID(dir string, h Host) (uuid.UUID, error) {
 		// Unreadable is not "missing": do not replace a UID we cannot see.
 		return u, fmt.Errorf("instance uid: %w", err)
 	}
-	return u, saveUID(dir, u, h)
+	return u, saveUID(dir, u, id)
 }
 
-// sameHost — unknown on either side is no evidence of a different machine.
-func sameHost(stored, now string) bool {
-	stored, now = strings.TrimSpace(stored), strings.TrimSpace(now)
-	return stored == "" || now == "" || strings.EqualFold(stored, now)
-}
-
-func saveUID(dir string, u uuid.UUID, h Host) error {
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fmt.Errorf("instance uid: %w", err)
-	}
-	p := filepath.Join(dir, uidFile)
-	tmp := p + ".new"
-	if err := os.WriteFile(tmp, []byte(u.String()+"\n"+h.ID+"\n"+h.Machine+"\n"), 0o600); err != nil {
-		return fmt.Errorf("instance uid: %w", err)
-	}
-	if err := os.Rename(tmp, p); err != nil {
-		_ = os.Remove(tmp)
+func saveUID(dir string, u uuid.UUID, id Identity) error {
+	b := []byte(u.String() + "\n" + id.HostID + "\n" + id.Machine + "\n")
+	if err := control.WriteAtomic(filepath.Join(dir, uidFile), b, 0o600); err != nil {
 		return fmt.Errorf("instance uid: %w", err)
 	}
 	return nil
@@ -84,8 +79,8 @@ func saveUID(dir string, u uuid.UUID, h Host) error {
 var semverRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+`)
 
 // describe — SAF: the AgentDescription of contract S2.
-func describe(uid uuid.UUID, version, env, fleet, collectorVersion string, h Host) *protobufs.AgentDescription {
-	version = strings.TrimPrefix(version, "v")
+func describe(uid uuid.UUID, id Identity) *protobufs.AgentDescription {
+	version := strings.TrimPrefix(id.Version, "v")
 	d := &protobufs.AgentDescription{
 		IdentifyingAttributes: []*protobufs.KeyValue{
 			kv("service.name", serviceName),
@@ -93,11 +88,11 @@ func describe(uid uuid.UUID, version, env, fleet, collectorVersion string, h Hos
 			kv("service.instance.id", uid.String()),
 		},
 		NonIdentifyingAttributes: []*protobufs.KeyValue{
-			kv("os.type", h.OSType),
-			kv("os.description", h.OSDescription),
-			kv("host.arch", h.Arch),
-			kv("host.name", h.Name),
-			kv("deployment.environment.name", env),
+			kv("os.type", id.OSType),
+			kv("os.description", id.OSDescription),
+			kv("host.arch", id.Arch),
+			kv("host.name", id.HostName),
+			kv("deployment.environment.name", id.Environment),
 			kv("coremetry.agent.kind", agentKind),
 		},
 	}
@@ -106,12 +101,12 @@ func describe(uid uuid.UUID, version, env, fleet, collectorVersion string, h Hos
 			d.NonIdentifyingAttributes = append(d.NonIdentifyingAttributes, kv(k, v))
 		}
 	}
-	add("host.id", h.ID)
-	add("coremetry.fleet", fleet)
+	add("host.id", id.HostID)
+	add("coremetry.fleet", id.Fleet)
 	if semverRE.MatchString(version) { // a "dev" build is not a package version (S6)
 		add("coremetry.package."+pkgAgent+".version", version)
 	}
-	add("coremetry.package."+pkgCollector+".version", collectorVersion)
+	add("coremetry.package."+pkgCollector+".version", id.CollectorVersion)
 	return d
 }
 

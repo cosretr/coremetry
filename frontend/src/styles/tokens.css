@@ -184,6 +184,9 @@
 @layer utilities {
   [data-slot="sheet-overlay"]:has(+ .cm-detail-sheet) { z-index: var(--z-drawer); background: var(--backdrop); }
   .cm-detail-sheet[data-modal="true"] { z-index: var(--z-drawer-panel); }
+  /* Modal çekmecenin İÇİNDEN açılan diyalog / onay penceresi çekmecenin
+     üstünde durur (üretilen z-50 panelin altında kalıyordu). */
+  body:has(.cm-detail-sheet[data-modal="true"]) :is([data-slot="dialog-overlay"], [data-slot="dialog-content"], [data-slot="alert-dialog-overlay"], [data-slot="alert-dialog-content"]) { z-index: var(--z-modal); }
   .cm-detail-sheet[data-modal="false"] { z-index: var(--z-nav); }
   .cm-detail-sheet { background: var(--bg); border-color: var(--border); box-shadow: var(--shadow-pop); }
 }

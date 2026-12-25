@@ -15,13 +15,12 @@
 //   - Pod kirası (`opamp:<db>:pod:<id>`, TTL 30 sn) + lider kilitli süpürücü:
 //     kirası düşen pod'un WS ajanları ve sessiz HTTP ajanları çevrimdışı.
 //
-// Remote config GÖNDERİLMEZ (operatör kararı 1: OpenShift Collector'larının
-// konfigi GitOps'ta kalır; OpAMP yalnız gözler). Remote config dilim 2a'dır.
+// Remote config (dilim 2a, config.go) YALNIZ Coremetry ajanına gider
+// (operatör kararı 1: Collector'ların konfigi GitOps'ta kalır, OpAMP gözler).
 package opampsrv
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"math/rand/v2"
 	"net/http"
@@ -44,6 +43,9 @@ const Path = "/v1/opamp"
 
 // Store — sunucunun ClickHouse yüzeyi (chstore.Store bunu karşılar).
 type Store interface {
+	ConfigStore
+	LayerWriter
+	LoadOpampAgents(ctx context.Context, uids []string) (map[string]chstore.OpampAgentRow, error)
 	OpampTablesReady(ctx context.Context) (bool, error)
 	ActiveOpampTokens(ctx context.Context) ([]chstore.OpampToken, error)
 	LoadOpampAgent(ctx context.Context, uid string) (chstore.OpampAgentRow, bool, error)
@@ -83,6 +85,9 @@ type Options struct {
 	LeaseTTL     time.Duration // pod kirası TTL'i (K3, 30 sn)
 	LeaseEvery   time.Duration // kira yenileme
 	SweepEvery   time.Duration // süpürücü / bekçi aralığı
+	ConfigEvery  time.Duration // katman okuma + uzlaştırma (K3: ≤ 60 sn yakınsama)
+	ConfigSpread time.Duration // ortam / fleet yayınının ajanlara yayıldığı süre (60 sn); < 0 → yayılma yok
+	ProbeWait    time.Duration // aynı UID: eski bağlantının yoklamaya yanıt süresi (claim.go)
 	RejectHold   time.Duration // reddedilen WS'nin açık tutulma süresi (yeniden bağlanma döngüsü freni)
 }
 
@@ -112,6 +117,12 @@ func (o Options) Defaults() Options {
 	def(&o.LeaseTTL, 30*time.Second)
 	def(&o.LeaseEvery, 10*time.Second)
 	def(&o.SweepEvery, 10*time.Second)
+	def(&o.ConfigEvery, 30*time.Second) // 30 + HTTP poll 30 = 60 sn
+	if o.ConfigSpread == 0 {
+		o.ConfigSpread = time.Minute
+	}
+	o.ConfigSpread = max(o.ConfigSpread, 0)
+	def(&o.ProbeWait, 10*time.Second)
 	def(&o.RejectHold, time.Minute)
 	return o
 }
@@ -126,26 +137,32 @@ func LeaseKey(db, pod string) string { return "opamp:" + db + ":pod:" + pod }
 // Redis'te iki ortamın süpürücüsü birbirini kilitlemesin.
 func SweeperLockKey(db string) string { return "coremetry:lock:opamp-sweeper:" + db }
 
-// notice — kanal mesajı. Dilim 1b yalnız token olaylarını işler; 2a
-// "config" / "restart" türlerini ekler.
+// notice — kanal mesajı.
 type notice struct {
-	Kind    string `json:"kind"` // "revoke" | "tokens"
-	TokenID string `json:"token_id,omitempty"`
+	Kind     string `json:"kind"` // "revoke" | "tokens" | "config" | "claim" | "clone"
+	TokenID  string `json:"token_id,omitempty"`
+	LayerID  string `json:"layer_id,omitempty"`
+	Revision uint32 `json:"rev,omitempty"`
+
+	// claim / clone (claim.go): kimliği alan bağlantı.
+	UID    string `json:"uid,omitempty"`
+	Proc   string `json:"proc,omitempty"`
+	HostID string `json:"host_id,omitempty"`
+	Pod    string `json:"pod,omitempty"`
+	At     int64  `json:"at,omitempty"` // unix ns
 }
 
 // PublishRevoke — token iptalinden SONRA (CH'ye tombstone yazıldıktan sonra)
 // çağrılır; her opamp pod'u doğrulayıcısını tazeler ve o token'ın
 // bağlantılarını düşürür. 1d'nin token API'si kullanır.
 func PublishRevoke(ctx context.Context, c cache.Cache, db, tokenID string) error {
-	b, _ := json.Marshal(notice{Kind: "revoke", TokenID: tokenID})
-	return c.Publish(ctx, Channel(db), b)
+	return publish(ctx, c, db, notice{Kind: "revoke", TokenID: tokenID})
 }
 
 // PublishTokens — yeni token yazıldıktan sonra (dilim 1d): her opamp pod'u
 // doğrulayıcısını hemen tazeler, yeni token 30 sn'lik tik'i beklemez.
 func PublishTokens(ctx context.Context, c cache.Cache, db string) error {
-	b, _ := json.Marshal(notice{Kind: "tokens"})
-	return c.Publish(ctx, Channel(db), b)
+	return publish(ctx, c, db, notice{Kind: "tokens"})
 }
 
 // Server — tek pod'un OpAMP sunucusu.
@@ -173,6 +190,10 @@ type Server struct {
 	rejMu      sync.Mutex
 	rejectedAt map[string]time.Time // UID → son "rejected" olayı
 
+	config  atomic.Pointer[configSnapshot] // yayındaki katmanlar; nil = henüz okunmadı
+	waits   configWaits
+	notices chan notice // Redis'siz süreç içi bildirim (notify.go)
+
 	draining atomic.Bool
 	stats    Stats
 
@@ -198,6 +219,8 @@ func New(store Store, c cache.Cache, leader Leader, opt Options) *Server {
 		http:     map[string]*agentState{},
 
 		rejectedAt: map[string]time.Time{},
+		notices:    make(chan notice, 64),
+		waits:      configWaits{want: map[string]uint32{}, kick: make(chan struct{}, 1)},
 	}
 	s.w = newWriter(store, opt.FlushEvery)
 	srv := opampserver.New(nil)
@@ -239,11 +262,14 @@ func (s *Server) HTTPServer(addr string) *http.Server {
 // Start — arka plan döngüleri. ctx bitince döngüler durur; yazıcının son
 // boşaltması Shutdown'dadır.
 func (s *Server) Start(ctx context.Context) {
+	s.joinLocal(ctx)
+	go s.localLoop(ctx)
 	go s.w.run(ctx)
 	go s.leaseLoop(ctx)
 	go s.tokenLoop(ctx)
 	go s.subscribeLoop(ctx)
 	go s.sweepLoop(ctx)
+	go s.configLoop(ctx)
 }
 
 // Shutdown — yeni bağlantı alınmaz; açık WS bağlantıları DrainSpread'e
@@ -318,7 +344,7 @@ func (s *Server) onConnecting(r *http.Request) types.ConnectionResponse {
 		}
 	}
 	s.stats.Accepted.Add(1)
-	cs := &connState{token: info, transport: transport}
+	cs := &connState{token: info, transport: transport, proc: headerID(r, HeaderProcess), hostID: headerID(r, HeaderHostID)}
 	return types.ConnectionResponse{
 		Accept: true,
 		ConnectionCallbacks: types.ConnectionCallbacks{
@@ -427,35 +453,6 @@ func (s *Server) enforceTokens() {
 	}
 	for _, a := range httpGone {
 		s.markClosed(a, "token_revoked", now)
-	}
-}
-
-func (s *Server) subscribeLoop(ctx context.Context) {
-	for ctx.Err() == nil {
-		ch, err := s.cache.Subscribe(ctx, Channel(s.opt.DB))
-		if err != nil {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(5 * time.Second):
-				continue
-			}
-		}
-		for msg := range ch {
-			var n notice
-			if json.Unmarshal(msg, &n) != nil {
-				continue
-			}
-			switch n.Kind {
-			case "revoke", "tokens":
-				if err := s.refreshTokens(ctx); err != nil {
-					log.Printf("[opamp] iptal sonrası token tazeleme: %v", err)
-				}
-			}
-		}
-		if ctx.Err() == nil {
-			time.Sleep(time.Second) // abonelik koptu; yeniden bağlan
-		}
 	}
 }
 

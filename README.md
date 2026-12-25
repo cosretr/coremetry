@@ -427,6 +427,16 @@ The UI reads these resource attributes:
 
 Profiles are accepted from Pyroscope-compatible agents at `POST /ingest`.
 
+### Windows servers
+
+`coremetry-agent` is an optional Windows service. It runs an OpenTelemetry Collector on the server and
+sends host, IIS and Event Log telemetry to your central Collector. The server can then be listed and
+configured in Settings → Agents. `coremetry-agent.exe` is attached to each
+[release](https://github.com/cosretr/coremetry/releases).
+
+- [Install, upgrade and remove](docs/agent/windows-agent-kurulum.md) (Turkish)
+- [Manage from Coremetry](docs/agent/windows-agent-uzaktan-yonetim.md) (Turkish)
+
 ---
 
 ## Development

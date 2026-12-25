@@ -23,6 +23,12 @@ func TestOpAMPDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := c.OpAMP
+	if !o.RemoteAllowed() || (*OpAMP)(nil).RemoteAllowed() {
+		t.Error("remote_config default")
+	}
+	if off, err := Parse([]byte(opampYAML+"  remote_config: off\n"), "/base"); err != nil || off.OpAMP.RemoteAllowed() {
+		t.Errorf("remote_config off: %v", err)
+	}
 	if o.Transport != OpAMPAuto || o.CAFile != c.Gateway.CAFile || o.Proxy != "" {
 		t.Fatalf("defaults: %+v", o)
 	}
@@ -37,6 +43,52 @@ func TestOpAMPDefaults(t *testing.T) {
 	}
 	if ws, web, _ := c.OpAMP.URLs(); ws != "ws://127.0.0.1:4320/v1/opamp" || web != "http://127.0.0.1:4320/v1/opamp" {
 		t.Fatalf("lab urls: %s %s", ws, web)
+	}
+}
+
+// Every address form 2698 accepts keeps working, and only those.
+func TestOpAMPEndpointForms(t *testing.T) {
+	const h = "coremetry-opamp.example.internal"
+	for in, want := range map[string]string{
+		"https://" + h: "wss://" + h + "/v1/opamp", "https://" + h + "/": "wss://" + h + "/v1/opamp",
+		"wss://" + h: "wss://" + h + "/v1/opamp", "wss://" + h + ":4320/v1/opamp": "wss://" + h + ":4320/v1/opamp",
+		"https://" + h + "/mgmt/v1/opamp": "wss://" + h + "/mgmt/v1/opamp",
+	} {
+		c, err := Parse([]byte(strings.Replace(opampYAML, "https://"+h, in, 1)), "/base")
+		if err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		ws, web, err := c.OpAMP.URLs()
+		if err != nil || ws != want || web != strings.Replace(want, "wss:", "https:", 1) {
+			t.Errorf("%s → %s %s %v", in, ws, web, err)
+		}
+	}
+	for _, in := range []string{"ws://", "http://"} {
+		y := strings.Replace(opampYAML, "https://", in, 1)
+		if _, err := Parse([]byte(y), "/base"); err == nil {
+			t.Errorf("%s accepted without insecure", in)
+		}
+		if _, err := Parse([]byte(y+"  insecure: true\n"), "/base"); err != nil {
+			t.Errorf("%s with insecure: %v", in, err)
+		}
+	}
+}
+
+// The gateway's proxy is never used for the management connection.
+func TestOpAMPProxySettings(t *testing.T) {
+	if !strings.Contains(validYAML, "proxy:") {
+		t.Fatal("the base config must have a gateway proxy")
+	}
+	for add, want := range map[string][2]string{
+		"":                   {"", ""},
+		"  proxy: none\n":    {ProxyNone, ""},
+		"  no_proxy: .x.y\n": {"", ".x.y"},
+		"  proxy: http://p.example.internal:3128\n  no_proxy: a,b\n": {"http://p.example.internal:3128", "a,b"},
+	} {
+		c, err := Parse([]byte(opampYAML+add), "/base")
+		if err != nil || c.OpAMP.Proxy != want[0] || c.OpAMP.NoProxy != want[1] {
+			t.Errorf("%q: %+v %v", add, c.OpAMP, err)
+		}
 	}
 }
 
@@ -55,7 +107,11 @@ func TestOpAMPRejects(t *testing.T) {
 		{"relative token file", sub(tf, "token_file: opamp-token"), "opamp.token_file"},
 		{"token pasted as env name", sub(tf, "token_env: cma_ab-cd"), "NAME of an environment variable"},
 		{"real token pasted as env name", sub(tf, "token_env: cma_"+strings.Repeat("0a", 32)), "NAME of an environment variable"},
-		{"token inline", opampYAML + "  token: x\n", "field token not found"},
+		{"token inline", sub(tf, "token: cma_generated-in-test"), "opamp.token: a plain-text token is not accepted"},
+		{"token inline next to a file", opampYAML + "  token: cma_generated-in-test\n", "plain-text token"},
+		{"remote config", opampYAML + "  remote_config: maybe\n", "opamp.remote_config"},
+		{"unknown key", opampYAML + "  interval: 5s\n", "field interval not found"},
+		{"query", sub(ep, ep+"/v1/opamp?token=cma_x"), "query"},
 		{"relative ca", opampYAML + "  ca_file: ca.pem\n", "opamp.ca_file"},
 		{"proxy credentials", opampYAML + "  proxy: http://u:pw@proxy.example.internal:8080\n", "opamp.proxy"},
 		{"fleet", opampYAML + "  fleet: Web_1\n", "opamp.fleet"},

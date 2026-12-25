@@ -19,20 +19,22 @@ import { urlSpec, useUrlParams, z, zInt, zParam } from '@/lib/urlSchema';
 import type { Status } from '@/lib/statusTone';
 import type { OpampAgent, OpampAgentEvent, OpampAgentKind, OpampHealth, OpampToken } from '@/lib/types';
 import { humanize } from './shared';
+import { ConfigsSection } from './AgentConfigs';
+import { AgentConfigPanel, runningHash } from './AgentConfigPanel';
 
 // AgentsTab — OpAMP dilim 1d (docs/agent/opamp-server-design.md K8): OpAMP ile
 // bağlanan ajanların envanteri (Collector'lar ve Coremetry Windows ajanı) ve
 // cma_ kayıt token'ları. Liste SUNUCU-SAYFALI (süzgeçler sunucuda) →
 // DataTable resize-only. Viewer / editor listeyi ve çekmeceyi salt-okunur
-// görür (Settings kabuğu bu sekmeyi rol kapısı dışında tutar); token'lar
-// yalnız admin. Süzgeçler, sayfa ve çekmece URL'de. Settings ekranları
+// görür (Settings kabuğu bu sekmeyi rol kapısı dışında tutar); konfig
+// katmanları AgentConfigs.tsx'te (yazma yalnız admin); token'lar yalnız admin. Süzgeçler, sayfa ve çekmece URL'de. Settings ekranları
 // çevrilmez (yalnız TR).
 
 const TXT = {
-  title: 'Agents', readOnly: 'Salt okunur · token yönetimi yalnız yönetici',
+  title: 'Agents', readOnly: 'Salt okunur · konfig ve token yönetimi yalnız yönetici',
   search: 'Ajan ara', searchPh: 'host, pod, uid ya da servis ara…', clear: 'Aramayı temizle',
   prev: '← Önceki', next: 'Sonraki →', sub: 'Agents bölümü',
-  tokens: "Token'lar", agents: 'Ajanlar',
+  tokens: "Token'lar", agents: 'Ajanlar', configs: 'Konfigler',
 } as const;
 
 const PAGE_SIZE = 50;
@@ -58,7 +60,7 @@ function zPick<const T extends string>(values: readonly T[]) {
 }
 
 type Conn = 'all' | '1' | '0';
-type Sub = 'agents' | 'tokens';
+type Sub = 'agents' | 'configs' | 'tokens';
 
 interface UrlVals {
   aq: string; aenv: string; akind: '' | OpampAgentKind; ahealth: '' | OpampHealth;
@@ -73,7 +75,7 @@ const URL_SPEC = urlSpec<UrlVals>({
   aconn: zParam(zPick<Conn>(['all', '1', '0']), 'all'),
   aforgot: zParam(zInt({ min: 0, max: 1 }), 0),
   apage: zParam(zInt({ min: 0, max: 400 }), 0),
-  asub: zParam(zPick<Sub>(['agents', 'tokens']), 'agents'),
+  asub: zParam(zPick<Sub>(['agents', 'configs', 'tokens']), 'agents'),
 });
 
 const CONN_OPTS = [
@@ -103,24 +105,25 @@ export function AgentsTab() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [u, setU] = useUrlParams(URL_SPEC);
-  const sub: Sub = isAdmin ? u.asub : 'agents';
+  const sub: Sub = !isAdmin && u.asub === 'tokens' ? 'agents' : u.asub;
+  const subs: { value: Sub; label: string }[] = [{ value: 'agents', label: TXT.agents }, { value: 'configs', label: TXT.configs }];
+  if (isAdmin) subs.push({ value: 'tokens', label: TXT.tokens });
   return (
     <div className="flex flex-col gap-3" data-testid="settings-agents">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="m-0 text-[length:var(--fs-md)] font-semibold">{TXT.title}</h3>
         {!isAdmin && <span className="text-[length:var(--fs-sm)] text-(--text3)" data-testid="agents-readonly">{TXT.readOnly}</span>}
-        {isAdmin && (
-          <SegmentedControl<Sub> className="ml-auto" aria-label={TXT.sub} size="sm" value={sub}
-            options={[{ value: 'agents', label: TXT.agents }, { value: 'tokens', label: TXT.tokens }]}
-            onChange={v => setU({ asub: v })} />
-        )}
+        <SegmentedControl<Sub> className="ml-auto" aria-label={TXT.sub} size="sm" value={sub} options={subs}
+          onChange={v => setU({ asub: v })} />
       </div>
-      {sub === 'tokens' ? <TokensSection /> : <AgentsSection u={u} setU={setU} />}
+      {sub === 'tokens' ? <TokensSection />
+        : sub === 'configs' ? <ConfigsSection isAdmin={isAdmin} />
+        : <AgentsSection u={u} setU={setU} isAdmin={isAdmin} />}
     </div>
   );
 }
 
-function AgentsSection({ u, setU }: { u: UrlVals; setU: (p: Partial<UrlVals>) => void }) {
+function AgentsSection({ u, setU, isAdmin }: { u: UrlVals; setU: (p: Partial<UrlVals>) => void; isAdmin: boolean }) {
   const [q, setQ] = useState(u.aq);
   const [env, setEnv] = useState(u.aenv);
   const [openId, setOpenId] = useSheetParam('agent');
@@ -217,7 +220,7 @@ function AgentsSection({ u, setU }: { u: UrlVals; setU: (p: Partial<UrlVals>) =>
           <Button variant="outline" size="sm" disabled={!hasMore} onClick={() => setU({ apage: page + 1 })}>{TXT.next}</Button>
         </div>
       )}
-      {openId && <AgentSheet id={openId} onClose={() => setOpenId(null)} />}
+      {openId && <AgentSheet id={openId} isAdmin={isAdmin} onClose={() => setOpenId(null)} />}
     </>
   );
 }
@@ -228,7 +231,7 @@ const EVENT_COLS: ColumnDef<OpampAgentEvent>[] = [
   { id: 'detail', label: 'Ayrıntı', flex: true, minWidth: 140, priority: 2 },
 ];
 
-function AgentSheet({ id, onClose }: { id: string; onClose: () => void }) {
+function AgentSheet({ id, isAdmin, onClose }: { id: string; isAdmin: boolean; onClose: () => void }) {
   const q = useOpampAgent(id);
   const d = q.data;
   const a = d?.agent;
@@ -275,9 +278,10 @@ function AgentSheet({ id, onClose }: { id: string; onClose: () => void }) {
                 { k: 'Son hata', v: d.lastError ?? '', title: d.lastError },
                 { k: 'Konfig durumu', v: a.configStatus ?? '' },
                 { k: 'Efektif konfig', v: a.effectiveHash ? a.effectiveHash.slice(0, 12) : '', mono: true, title: a.effectiveHash },
-                { k: 'Uygulanan hash', v: d.appliedHash ? d.appliedHash.slice(0, 12) : '', mono: true, title: d.appliedHash },
+                { k: 'Uygulanan hash', v: runningHash(a.configStatus, d.appliedHash).slice(0, 12), mono: true, title: runningHash(a.configStatus, d.appliedHash) },
               ]} />
             </SheetSection>
+            {d.config && <AgentConfigPanel agent={a} config={d.config} desiredHash={d.desiredHash} appliedHash={d.appliedHash} isAdmin={isAdmin} />}
             <SheetSection title={`Sorunlar (${count(d.issues?.length ?? 0, 'tr')})`}>
               {(d.issues?.length ?? 0) === 0
                 ? <div className="text-[length:var(--fs-sm)] text-(--text3)">Sözleşme sorunu yok.</div>

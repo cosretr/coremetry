@@ -63,6 +63,19 @@ func opampListenerState(m runMode) string {
 	return api.OpAMPListenerUnknown
 }
 
+// bannerAddr — SAF: açılış afişindeki adres. Yalnız port ya da "her arayüz"
+// dinleniyorsa localhost, belirli bir host dinleniyorsa o host.
+func bannerAddr(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return listen
+	}
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		host = "localhost"
+	}
+	return net.JoinHostPort(host, port)
+}
+
 // opampRunner — :4320 dinleyicisi + sunucu. nil-safe Shutdown / Ready.
 type opampRunner struct {
 	hs     *http.Server

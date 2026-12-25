@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"golang.org/x/net/http/httpproxy"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/config"
 )
 
 // The WebSocket library's own proxy code panics on a CONNECT answer without
@@ -20,17 +23,29 @@ import (
 // (opamp-go copies DefaultDialer) and dialer() below speaks to the proxy.
 func init() { websocket.DefaultDialer.Proxy = nil }
 
-// proxyFor returns the proxy for target: opamp.proxy, else the one of the
-// machine's environment (HTTPS_PROXY / NO_PROXY); nil = direct.
-func proxyFor(configured, target string) (*url.URL, error) {
-	if configured != "" {
-		return url.Parse(configured)
+// proxyFor returns the proxy for target; nil = direct. An opamp.proxy is used
+// for every address no_proxy does not name. Without one the machine's
+// environment decides (HTTPS_PROXY / NO_PROXY); none = direct in any case.
+// gateway.proxy is never used here.
+func proxyFor(o *config.OpAMP, target string) (*url.URL, error) {
+	if o.Proxy == config.ProxyNone {
+		return nil, nil
 	}
-	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if o.Proxy != "" && o.NoProxy == "" {
+		return url.Parse(o.Proxy)
+	}
+	u, err := url.Parse(target)
 	if err != nil {
 		return nil, err
 	}
-	return http.ProxyFromEnvironment(req)
+	pc := httpproxy.FromEnvironment()
+	if o.Proxy != "" {
+		pc = &httpproxy.Config{HTTPProxy: o.Proxy, HTTPSProxy: o.Proxy}
+	}
+	if o.NoProxy != "" {
+		pc.NoProxy = o.NoProxy
+	}
+	return pc.ProxyFunc()(u)
 }
 
 // dialer connects through proxy (nil = direct). Every step ends with ctx.

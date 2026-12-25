@@ -51,30 +51,30 @@ type Supervisor struct {
 	starts  atomic.Int64
 	now     func() time.Time
 
-	mu    sync.Mutex
-	state State
+	mu sync.Mutex
+	st Status
 }
 
-// State is a snapshot of the child for status reporting (OpAMP health).
-type State struct {
-	Running   bool
-	Refused   bool // Verify rejected the binary; nothing is running
-	StartedAt time.Time
-	Starts    int64
-	LastError string // why the last run ended or the start failed; "" = never
+// Status is a snapshot of the child for the health report.
+type Status struct {
+	Running bool
+	Since   time.Time // start of the running child
+	Exits   int       // unexpected exits and refused starts so far
+	LastErr string    // of the last exit or refusal
+	Refused bool      // the last failure was Verify, nothing was started
 }
 
-// State returns the current snapshot.
-func (s *Supervisor) State() State {
+// Status — safe from any goroutine.
+func (s *Supervisor) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.state
+	return s.st
 }
 
-func (s *Supervisor) setState(f func(*State)) {
+func (s *Supervisor) setStatus(f func(*Status)) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	f(&s.state)
+	f(&s.st)
+	s.mu.Unlock()
 }
 
 // New — logger and events may be nil.
@@ -94,6 +94,7 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		t0 := s.now()
 		err := s.runOnce(ctx)
 		if ctx.Err() != nil {
+			s.setStatus(func(st *Status) { st.Running = false })
 			return nil
 		}
 		ran := s.now().Sub(t0)
@@ -102,7 +103,10 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		if errors.As(err, &refused) {
 			s.refused(refused.err, d)
 		} else {
-			s.setState(func(st *State) { st.Running, st.Refused, st.LastError = false, false, err.Error() })
+			s.setStatus(func(st *Status) {
+				st.Running, st.Refused, st.LastErr = false, false, err.Error()
+				st.Exits++
+			})
 			s.Log.Printf("collector exited after %s: %v; restarting in %s", ran.Round(time.Second), err, d)
 			s.Events.Error("collector-exit", evlog.IDFatal,
 				fmt.Sprintf("Collector exited (%v); the agent restarts it with backoff. Details: agent.log / otelcol.log. Further repeats are suppressed for an hour.", err))
@@ -116,7 +120,10 @@ func (s *Supervisor) Run(ctx context.Context) error {
 }
 
 func (s *Supervisor) refused(err error, retry time.Duration) {
-	s.setState(func(st *State) { st.Running, st.Refused, st.LastError = false, true, err.Error() })
+	s.setStatus(func(st *Status) {
+		st.Running, st.Refused, st.LastErr = false, true, err.Error()
+		st.Exits++
+	})
 	s.Log.Printf("collector start refused: %v; retrying in %s", err, retry)
 	s.Events.Error("collector-refused", evlog.IDFatal,
 		fmt.Sprintf("coremetry-agent refused to start the Collector: %v. Check collector.path / collector.sha256 in agent.yaml. Further repeats are suppressed for an hour.", err))
@@ -157,8 +164,8 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start: %w", err)
 	}
-	n := s.starts.Add(1)
-	s.setState(func(st *State) { st.Running, st.Refused, st.StartedAt, st.Starts = true, false, s.now(), n })
+	s.starts.Add(1)
+	s.setStatus(func(st *Status) { st.Running, st.Refused, st.Since = true, false, s.now() })
 	release := attach(cmd, s.Log)
 	defer release()
 	s.Log.Printf("collector started pid=%d", cmd.Process.Pid)
@@ -174,7 +181,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	case <-ctx.Done():
 		s.Log.Printf("stopping collector pid=%d", cmd.Process.Pid)
 		stop(cmd, done, StopGrace)
-		s.setState(func(st *State) { st.Running = false })
+		s.setStatus(func(st *Status) { st.Running = false })
 		return ctx.Err()
 	}
 }
@@ -188,6 +195,9 @@ func Validate(ctx context.Context, collector, cfgPath string) error {
 	cmd.Stdout, cmd.Stderr = &out, &out
 	prepare(cmd)
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil { // killed by the time limit: no verdict on the config
+			return fmt.Errorf("collector validate: %w", ctx.Err())
+		}
 		msg := out.String()
 		if len(msg) > 2000 {
 			msg = msg[:2000]

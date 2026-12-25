@@ -225,7 +225,8 @@ jobs:
           args: --max-issues-per-linter 0 --max-same-issues 0 --timeout 15m
 
   # Windows ajanı (docs/agent/windows-agent-design.md K10/K11): ayrı Go modülü
-  # hostagent/. Windows işi yalnız hostagent/** ya da bu dosya değişince koşar.
+  # hostagent/. Windows işi yalnız hostagent/**, sözleşme belgesi ya da bu
+  # dosya değişince koşar.
   hostagent-changes:
     name: hostagent paths
     runs-on: ubuntu-latest
@@ -239,6 +240,7 @@ jobs:
           filters: |
             hostagent:
               - 'hostagent/**'
+              - 'docs/agent/opamp-server-design.md' # sözleşme: ajanın testleri okur
               - '.github/workflows/ci.yml'
 
   hostagent-windows:

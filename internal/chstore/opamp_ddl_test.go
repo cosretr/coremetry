@@ -1,4 +1,4 @@
-// OpAMP dilim 1a — dört tablonun DDL sözleşmesi (docs/agent/opamp-server-design.md
+// OpAMP dilim 1a — altı tablonun DDL sözleşmesi (docs/agent/opamp-server-design.md
 // K5): `tables` diliminde satır içi, motor ve ORDER BY = dedup anahtarı, RMT'de
 // PARTITION yok (P1), olay tablosunda TTL tek sabitten.
 package chstore
@@ -19,9 +19,13 @@ func TestOpampTablesDDL(t *testing.T) {
 		"opamp_agent_events": {"MergeTree", "(instance_uid, time)", true},
 		"opamp_config_blobs": {"ReplacingMergeTree(version)", "hash", false},
 		"opamp_agent_tokens": {"ReplacingMergeTree(version)", "id", false},
+
+		"opamp_config_layers":    {"ReplacingMergeTree(version)", "layer_id", false},
+		"opamp_config_revisions": {"MergeTree", "(layer_id, revision)", false},
 	}
-	if len(want) != len(OpampTables) {
-		t.Fatalf("OpampTables %d tablo, test %d", len(OpampTables), len(want))
+	all := append(append([]string{}, OpampTables...), OpampConfigTables...)
+	if len(want) != len(all) {
+		t.Fatalf("OpampTables + OpampConfigTables %d tablo, test %d", len(all), len(want))
 	}
 	found := map[string]string{}
 	for _, stmt := range migrateDDLSlice(t, "tables") {
@@ -31,7 +35,7 @@ func TestOpampTablesDDL(t *testing.T) {
 		}
 	}
 	ws := regexp.MustCompile(`\s+`)
-	for _, name := range OpampTables {
+	for _, name := range all {
 		w, ok := want[name]
 		if !ok {
 			t.Fatalf("%s test tablosunda yok", name)

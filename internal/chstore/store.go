@@ -2730,6 +2730,37 @@ func canonicalTables(sd, ld, md int) []string {
 			version      UInt64 DEFAULT toUnixTimestamp64Nano(now64(9))
 		) ENGINE = ReplacingMergeTree(version)
 		ORDER BY id`,
+		// Remote config (dilim 2a, K5/K6): katmanın geçerli işaretçisi. Gövde
+		// opamp_config_blobs'ta; pending_json ikinci onayı bekleyen değişiklik.
+		`CREATE TABLE IF NOT EXISTS opamp_config_layers (
+			layer_id       String,
+			name           String,
+			scope          LowCardinality(String),
+			selector_json  String,
+			file_key       String,
+			revision       UInt32 DEFAULT 0,
+			body_hash      String DEFAULT '',
+			active         UInt8 DEFAULT 0,
+			updated_by     String DEFAULT '',
+			updated_at     DateTime64(3),
+			pending_json   String DEFAULT '',
+			last_action    LowCardinality(String) DEFAULT '',
+			version        UInt64 DEFAULT toUnixTimestamp64Nano(now64(9))
+		) ENGINE = ReplacingMergeTree(version)
+		ORDER BY layer_id`,
+		// Değişmez yayın geçmişi, TTL yok: geri alma da yeni satırdır.
+		`CREATE TABLE IF NOT EXISTS opamp_config_revisions (
+			layer_id     String,
+			revision     UInt32,
+			action       LowCardinality(String),
+			body_hash    String DEFAULT '',
+			source_rev   UInt32 DEFAULT 0,
+			author       String,
+			approved_by  String DEFAULT '',
+			comment      String DEFAULT '',
+			created_at   DateTime64(3)
+		) ENGINE = MergeTree
+		ORDER BY (layer_id, revision)`,
 		// v0.10.599 — Oracle Aşama 2: ERROR_LOG satırları (idempotent RMT);
 		// DDL oracle_error_log.go'da, /clickhouse-schema §1 state yolu.
 		oracleErrorLogDDL,

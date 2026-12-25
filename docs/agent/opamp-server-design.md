@@ -114,6 +114,14 @@ Redis yoksa en geç 60 sn'de yakınsar. Pod kirası Redis'te tutulur: `opamp:<db
 (`LeaderHolder`, anahtar `opamp-sweeper`) kirası düşen pod'un ajanlarını "bağlantı yok" yapar ve HTTP ajanlarında
 `last_seen > 3×poll` olanları çevrimdışı işaretler. Reddedilen: ajan→pod eşlemesi tutup hedefli yayın yapmak
 (konfig değişikliği seyrek, yayın ucuz, eşleme ek bir bayat durum kaynağı olurdu).
+*Uygulama (2a):* tik 30 sn'dir (30 + 30 sn HTTP poll = 60 sn). Pod CH'den ajan satırı değil yalnız katmanları okur;
+karşılaştırma bellekteki satırdandır, çünkü satırın tek yazarı o poddur. Redis yoksa bildirim aynı süreçteki sunucuya
+doğrudan verilir (`notify.go`). Aynı hash bir bağlantıda en çok 3 kez, 60 sn arayla gönderilir.
+*Kademeli yayılma* (operatör, 2026-12-25; `rollout.go`): genel, ortam ve fleet değişikliği her ajana UID'sinden türeyen sabit bir
+gecikmeyle (0–60 sn; HTTP ajanında 0–30 sn + poll) gider. Beklemeyenler: bağlantının ilk konfigi, host katmanındaki değişiklik,
+geri alma (katman satırında `last_action = rollback`), sonucu `agent: off` olan konfig. Bekletme sunucudadır: gövde saklanmaz, süre dolunca o anki katmanlar yeniden çözülür; araya giren
+yayın eskisinin yerini alır ama süreyi baştan başlatmaz, kopan ajan yeniden bağlanınca güncel konfigi hemen alır. Beklerken
+`desired_hash` değişmez, durum `pending` kalır. Ajanın kendi geri dönüşü yereldir, gecikmesi yoktur.
 
 **K4 — Kimlik: ayrı kayıt token'ı (`cma_`), `internal/auth`'a dokunulmaz.** `internal/opamp/token.go`
 `api_tokens` desenini kopyalar: sha256, 30 sn tazeleme, iptalde pub/sub ile anında invalidate. `OnConnecting`
@@ -146,6 +154,8 @@ bağlıdır. Tablo yoksa (küme kipi DDL ertelemesi) sunucu ajanlara `503 + Retr
 | `opamp_config_layers` | RMT, `ORDER BY layer_id` | Katmanın geçerli işaretçisi: `scope`, `selector_json`, `file_key`, `revision`, `body_hash`, `active` |
 | `opamp_config_revisions` | MergeTree, `ORDER BY (layer_id, revision)`, TTL yok | Değişmez geçmiş: yazar, zaman, yorum, `body_hash` |
 | `opamp_agent_tokens` | RMT, `ORDER BY id` | `api_tokens` şekli + `scope_env`, `scope_fleet`, `expires_at` |
+
+İki konfig tablosunun var-yok kapısı diğerlerinden ayrıdır (`OpampConfigTables`): DDL gecikirse envanter çalışmaya devam eder.
 
 Faz 3'te `opamp_packages` (RMT, `ORDER BY (package, platform, version)`) eklenir. Tam satır değişimi kuralı
 (invariant 4) geçerlidir: bağlantının sahibi olan pod satırı bellekte tutar ve tek yazar odur. HTTP ajanında
@@ -191,6 +201,8 @@ eklenmez. `GET /api/opamp/agents`, `GET /api/opamp/agents/{id}`, `…/{id}/event
 `GET /api/opamp/summary` (viewer, `serveCached` 10 sn, anahtar tüm süzgeçlerin fnv'si);
 `GET|POST /api/opamp/configs`, `POST /api/opamp/configs/{id}/revisions`, `POST …/{id}/rollback` (admin);
 `GET|POST|DELETE /api/admin/opamp/tokens` (admin, düz token yalnız oluşturma yanıtında bir kez);
+2a'da eklenenler: `GET /api/opamp/configs/{id}` (viewer), `POST …/configs/preview`, `POST …/configs/{id}/approval|approve|reject`,
+`POST /api/opamp/agents/{id}/switch` (admin). Denetim: `opamp.config.publish|rollback|request|reject`;
 `POST /api/opamp/agents/{id}/restart` (admin, Faz 4). Protokol ucu `/v1/opamp` yalnız `:4320`'dedir.
 
 **Ölçek [V, Faz 1'de ölçülecek].** 5000 ajan ve 30 sn heartbeat ile toplam yaklaşık 167 mesaj/sn düşer. CH'ye
@@ -204,10 +216,41 @@ N+1 kalınır.
 **S1 — Instance UID.** 16 bayt UUIDv7, kanonik 36 karakterlik metin (X1, X5). Ajan ilk kurulumda üretir ve
 kalıcı saklar. Supervisor'da depolama dizinindedir (Windows: `%ProgramData%/Otelcol/Supervisor`), extension'da
 `instance_uid` ayarındadır, Coremetry ajanında ajanın durum dizinindedir (`%ProgramData%\Coremetry\Agent\state`;
-ajanın alt süreç olarak koşturduğu Collector'ın ayrı bir OpAMP kimliği yoktur, host başına tek UID). Sunucu UID üretmez ve değiştirmez. Aynı UID iki eşzamanlı bağlantıda görülürse
-sonraki bağlantıya `AgentIdentification.new_instance_uid` gönderilir ve `duplicate_uid` olayı yazılır. K8s
+ajanın alt süreç olarak koşturduğu Collector'ın ayrı bir OpAMP kimliği yoktur, host başına tek UID). Sunucu, klon dışında UID üretmez ve değiştirmez. Aynı UID'yi iki canlı ajan
+kullanıyorsa sonrakine `AgentIdentification.new_instance_uid` gönderilir ve `duplicate_uid` olayı yazılır. K8s
 pod'larında UID pod ömrüne bağlıdır (kalıcı disk yok). Envanter pod başına bir satır tutar ve gruplama iş yükü
 entity'si üzerinden yapılır. Çevrimdışı pod satırları 7 gün sonra `forgotten` olarak işaretlenir.
+
+*Yeniden bağlanma mı, klon mu (2026-12-25).* Aradaki aracı (NetScaler, OpenShift Route) bağlantıyı sunucuya haber vermeden
+düşürebilir. Ajan bu yüzden WebSocket yükseltmesine ve her HTTP isteğine iki başlık koyar: `Coremetry-Agent-Process` (süreç
+başına bir kez üretilen rasgele kimlik) ve `Coremetry-Host-Id` (S2 `host.id`; Windows: MachineGuid, okunamazsa gönderilmez).
+Taşıyıcı başlıktır, çünkü opamp-go aynı oturumda yeniden bağlanınca ilk mesajda description göndermez. Başlık göndermeyen
+(v0.10.2698–2700 ajanı, düz Collector) yoklamayla ayrılır. Kod: `internal/opamp/opampsrv/claim.go`.
+
+| UID'nin sahibi | Gelen bağlantı | Karar |
+|---|---|---|
+| 1×heartbeat'ten (30 sn) uzun sessiz ya da `AgentDisconnect` gönderdi | herhangi | devralır |
+| son 30 sn'de konuştu | başlık yok | WebSocket: yoklama. HTTP: karşılaştırılmaz, ayrı kayıt |
+| son 30 sn'de konuştu | aynı süreç kimliği | yeniden bağlanma: hemen devralır |
+| 2 dk'dan sık aralıklarla üst üste 3 kez devralındı | aynı süreç kimliği | yoklama (bellekle kopyalanmış makine olabilir) |
+| son 30 sn'de konuştu | süreç farklı, iki makine kimliği de biliniyor ve farklı | klon: yeni UID |
+| son 30 sn'de konuştu | süreç farklı, makine aynı ya da bilinmiyor | yoklama (makine ya da servis yeniden başlamış olabilir) |
+
+*Yoklama:* sahibinden tam durum istenir (`ReportFullState`). 10 sn içinde yanıt gelirse iki ajan da canlıdır, gelen yeni UID alır;
+gelmezse eski bağlantı ölüdür, gelen devralır. HTTP sahibi yoklanamaz: süreç değişimi kabul edilir ve tam durum yeniden istenir (satır öbür sürecin description'ında kalmasın), eski süreç yeniden sorarsa
+ikisi de canlıdır ve sonraki yeni UID alır. Devreden bağlantının geç mesajı ve geç kapanışı satıra yazılmaz.
+
+*Başka pod:* satırı başka pod'da WS ile bağlı görünen ajan burada kaydolursa bu Redis'le duyurulur; eski pod aynı tabloyu uygular,
+bağlantısını bırakır ya da klonu bildirir. Bildirim kaybolursa klon ayrılmaz (önceki davranış), ama eski pod'un geç kapanışı yeni
+bağlantıyı çevrimdışı göstermez: kopma satırı yazılmadan önce CH'deki sahibine bakılır.
+
+*Kapatma UID ile kaybolmaz:* eski UID'nin yayındaki host katmanında `agent: off` ya da `instrumentation: off` varsa sunucu aynı
+gövdeyi yeni UID'nin host katmanı olarak **önce** yayınlar (yazan `coremetry (yeni kimlik)`), sonra yeni UID'yi verir. Yazamazsa yeni
+UID de vermez, sonraki mesajda yeniden dener. İkinci onay istenmez: yeni bir karar değil, onaylı kapatmanın sürmesidir;
+açmak normal onay yolundan geçer. Kapatmayan host katmanı taşınmaz.
+
+*Kalan sınırlar:* başlıkları silen bir aracıda ajan başlıksız sayılır; başka pod'a bağlanan başlıksız klon ayrılmaz. Yalnız HTTP kullanan, bellekle
+kopyalanmış iki makine ayırt edilemez.
 
 **S2 — Agent description öznitelikleri.**
 
@@ -270,6 +313,77 @@ YAML'ı gönderilmez.
   Collector'ı durdurur; host, ortam ya da fleet kapsamındaki bir katmanla verilir. Ayrıntı ve yerel yollar
   `windows-agent-design.md` K13 (operatör gereksinimi, 2026-12-15).
 
+**S4 — Niyet belgesi: alan sözleşmesi (kesin adlar, 2026-12-25).** Sunucu (`internal/opamp/intent.go`) ve ajan
+(`hostagent/`) aynı tabloyu uygular; ikisinin testi de aşağıdaki `intent-cases` bloğunu bu dosyadan okur.
+
+| Alan | Tip / değer | Kural | Yoksa |
+|---|---|---|---|
+| `agent` | `on` \| `off` | `off`: Collector durur, enjeksiyonlar geri alınır, ajan bağlı kalır | `on` |
+| `instrumentation` | `auto` \| `off` | `off`: enjeksiyonlar geri alınır | `auto` |
+| `collection_interval` | metin `^[1-9][0-9]{0,3}(s\|m\|h)$` | 10 sn – 1 sa (uçlar dahil); hostmetrics, windowsperfcounters ve iis için ortak | yerel yapılandırma |
+| `receivers.hostmetrics` | `on` \| `off` | | yerel yapılandırma |
+| `receivers.windowsperfcounters` | `on` \| `off` | | yerel yapılandırma |
+| `receivers.iis` | `on` \| `off` | `auto` yalnız yerel yapılandırmada vardır | yerel yapılandırma |
+| `receivers.windowseventlog` | kanal adı listesi | en çok 32; `^[A-Za-z0-9][A-Za-z0-9 ._/()-]{0,254}$`; büyük/küçük harf ayrımsız tekrar yok; `[]` = kapalı | yerel yapılandırma |
+| `exclude` | `process_key` listesi | en çok 500; `^(iis\|svc\|proc):[^*[:cntrl:]]{1,256}\*?$`; sondaki tek `*` grup demektir; eşleşme harf ayrımsız | hariç tutma yok |
+| `service_names` | `process_key` → `service.name` | en çok 500; anahtar yukarıdaki desen, `*` yok; değer `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` | geçersiz kılma yok |
+
+Belge kuralları: tek YAML belgesi, UTF-8, en çok 64 KiB; kök bir map'tir ve en az bir alan içerir. Bilinmeyen anahtar
+(her düzeyde), yinelenen anahtar, `null` değer, yanlış tip (`true`, `1`, tırnaksız sayı dahil), YAML çapası / takma adı ya da
+ikinci belge bütün niyeti geçersiz kılar. `on`/`off` YAML 1.2 metnidir, bool değildir. Boş `receivers: {}` geçerli,
+etkisizdir. Birleştirme: anahtar sırasıyla, `receivers` ve `service_names` derin; `exclude` ve `windowseventlog` son katmanınki.
+`agent: off` uygulanınca kök sağlık `healthy=true` kalır (istenen durum), Collector bileşeni durumunu `disabled` bildirir.
+Geçersiz niyette ajan çalışanı değiştirmez, `FAILED` + neden bildirir. Uygulama başlarken `APPLYING`, bitince `APPLIED`.
+Aynı `config_hash` yeniden gelirse ajan yeniden uygulamaz, son durumunu bir kez daha gönderir (cevap kaybolmuştur). Yeniden
+başlayan ajan son iyi hash'i `APPLIED` bildirir (yoksa boş hash, `UNSET`); sunucu istenen hash'i yine sunar ve ayar bir kez daha denenir.
+Neden host'taysa ajan 5 dk'da bir kendisi dener ve `FAILED` sonradan `APPLIED`'a dönebilir.
+
+Anahtarlar bu sınıfta: `10-base-<ad>.yaml`, `20-env-<ortam>.yaml`, `40-fleet-<fleet>.yaml`, `80-host-<instance_uid>.yaml`
+(`<ad>` `[a-z0-9-]{1,63}`; ortam adı küçük harfe çevrilir, diğer karakterler `-` olur). `20-env` K13'ün "ortam" kapsamı için eklendi.
+`60-service` bu sınıfta kullanılmaz (`service.name` her ajanda aynıdır). Ajan anahtarın kapsamına bakmaz, yalnız sıralar.
+Son katman da kalkınca boş map yerine `00-base-default.yaml` gövdesi gider: `agent: on` + `instrumentation: auto`.
+Hiç konfig almamış, hiçbir katmanın da eşleşmediği ajana hiçbir şey gönderilmez.
+
+```intent-cases
+{"name":"tam belge","ok":true,"body":"agent: on\ninstrumentation: auto\ncollection_interval: 30s\nreceivers:\n  hostmetrics: on\n  windowsperfcounters: off\n  iis: on\n  windowseventlog: [Application, System]\nexclude: ['iis:DefaultAppPool', 'svc:Legacy*']\nservice_names:\n  'svc:OrderService': order-service\n"}
+{"name":"varsayılan niyet","ok":true,"body":"agent: on\ninstrumentation: auto\n"}
+{"name":"ajan kapalı","ok":true,"body":"agent: off\n"}
+{"name":"olay günlüğü kapalı","ok":true,"body":"receivers:\n  windowseventlog: []\n"}
+{"name":"boş receivers","ok":true,"body":"receivers: {}\n"}
+{"name":"tırnaklı on","ok":true,"body":"agent: \"on\"\n"}
+{"name":"aralık alt uç","ok":true,"body":"collection_interval: 10s\n"}
+{"name":"aralık üst uç","ok":true,"body":"collection_interval: 1h\n"}
+{"name":"aralık çok kısa","ok":false,"body":"collection_interval: 9s\n"}
+{"name":"aralık çok uzun","ok":false,"body":"collection_interval: 61m\n"}
+{"name":"aralık birimsiz","ok":false,"body":"collection_interval: 60\n"}
+{"name":"aralık bileşik","ok":false,"body":"collection_interval: 1m30s\n"}
+{"name":"boş gövde","ok":false,"body":""}
+{"name":"boş map","ok":false,"body":"{}\n"}
+{"name":"kök liste","ok":false,"body":"- agent\n"}
+{"name":"bilinmeyen kök anahtar","ok":false,"body":"agent: on\nexporters: {}\n"}
+{"name":"dışa aktarım ucu niyette yok","ok":false,"body":"gateway:\n  endpoint: example.invalid:4317\n"}
+{"name":"bilinmeyen alıcı","ok":false,"body":"receivers:\n  filelog: on\n"}
+{"name":"bool","ok":false,"body":"agent: true\n"}
+{"name":"null","ok":false,"body":"agent:\n"}
+{"name":"büyük harf","ok":false,"body":"agent: On\n"}
+{"name":"iis auto niyette yok","ok":false,"body":"receivers:\n  iis: auto\n"}
+{"name":"instrumentation on yok","ok":false,"body":"instrumentation: on\n"}
+{"name":"yinelenen anahtar","ok":false,"body":"agent: on\nagent: off\n"}
+{"name":"ikinci belge","ok":false,"body":"agent: on\n---\nagent: off\n"}
+{"name":"çapa ve takma ad","ok":false,"body":"exclude: &x ['svc:A']\nreceivers:\n  windowseventlog: *x\n"}
+{"name":"kanal metin","ok":false,"body":"receivers:\n  windowseventlog: Application\n"}
+{"name":"kanal tekrarı","ok":false,"body":"receivers:\n  windowseventlog: [System, system]\n"}
+{"name":"kanal enjeksiyonu","ok":false,"body":"receivers:\n  windowseventlog: [\"System\\nexporters:\"]\n"}
+{"name":"kanal ${env}","ok":false,"body":"receivers:\n  windowseventlog: ['${env:SECRET}']\n"}
+{"name":"kanal sayı","ok":false,"body":"receivers:\n  windowseventlog: [1]\n"}
+{"name":"exclude öneksiz","ok":false,"body":"exclude: ['DefaultAppPool']\n"}
+{"name":"exclude ortada yıldız","ok":false,"body":"exclude: ['svc:A*B']\n"}
+{"name":"exclude yalnız yıldız","ok":false,"body":"exclude: ['svc:*']\n"}
+{"name":"service_names yıldızlı","ok":false,"body":"service_names:\n  'svc:A*': a\n"}
+{"name":"service_names boş ad","ok":false,"body":"service_names:\n  'svc:A': ''\n"}
+{"name":"service_names boşluklu ad","ok":false,"body":"service_names:\n  'svc:A': 'order service'\n"}
+```
+
 **S5 — Sağlık modeli.** Ham veriler `ComponentHealth` (kök `healthy`, `last_error`, `component_health_map`),
 `RemoteConfigStatus` ve bağlantıdır. UI'daki tek durum şu öncelikle türetilir: **Çevrimdışı** (bağlantı yok ve
 `last_seen > 3×heartbeat`) > **Konfig hatası** (FAILED ya da "geri döndü") > **Sağlıksız** (`healthy=false`) >
@@ -328,6 +442,16 @@ servis adı `coremetry-agent` paket adı olarak kullanılmaz.
 
 Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. Her dilim tek sürümdür.
 
+**Dilim durumu (2026-12-25).** 1a, 1b, 1c, 1d: çıktı. 2a ve 2b'nin önizleme + ikinci onay parçası: kod dalda, sürüm yok.
+
+- Hedef yalnız Coremetry ajanıdır (`windows-agent`). 2a satırındaki supervisor'lı Collector ölçütleri bu yüzden
+  **karşılanmadı**; o sınıf ayrı bir dilim ister (gövde Collector YAML'ı, `60-service` katmanı, kimlik bilgisi taşıma riski).
+- Gerçek ikiliyle denendi (macOS'ta `coremetry-agent run` + sahte Collector, yerel ClickHouse, Redis yok): `all` modunda yayın
+  ajana 0,5 sn'de; ayrık `api` + `opamp` rolünde 19 sn'de; `opamp` süreci yayın öncesi `kill -9` edilince yeniden başlayan
+  sürece bağlanan ajan yeni konfigi alıyor. `APPLIED` ajanın 2 dakikalık deneme penceresinden sonra gelir.
+- Denenmedi: gerçek Redis ile iki pod arasında itme (yalnız bellek içi pub/sub testi), gerçek Windows sunucusu, küme kipi.
+- Kalan 2b: kanarya. Kalan K9: `effective-config` rotası (Collector konfigi sır taşıyabilir, önce maskeleme kararı).
+
 ## Operatör kararları
 
 1. **OpenShift Collector'larında konfig sahibi kim?** (a) GitOps/Helm kalır, OpAMP yalnız gözler; (b) OpAMP Bridge
@@ -349,7 +473,9 @@ Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. He
    sha256 (önerilmez). **Öneri: (a).** Bekleyen: 3.
 6. **Konfig yayın onayı.** (a) Tek admin; (b) prod'da ikinci kişi onayı (mevcut onay jetonu deseni,
    `internal/auth/approval_token.go:3-11`); (c) değişiklik kaydı numarası zorunlu. **Öneri: (b) + isteğe bağlı
-   (c) alanı.** Bekleyen: 2b.
+   (c) alanı.** Operatör kararı hâlâ **AÇIK**; 2a öneri (b)'yi temkinli varsayılan olarak uygular: ortamı üretim olan ya da
+   ortamı boş bırakılan (dolayısıyla üretime ulaşabilen) her katman ikinci bir yöneticinin onayını bekler, tek host
+   kapatması dahil. Karar değişirse tek yer: `opamp.NeedsSecondApproval` (`internal/opamp/layers.go`).
 7. **Ölçek ve saklama.** Hedef ajan sayısı (≤ 5k / ≤ 20k / daha fazla) ve olay geçmişi saklaması (30 / 90 /
    400 gün, denetim gereği). **KARAR (operatör, 2026-12-15): ≤ 20k tasarım hedefi, 90 gün.** Bekleyen: 1c replika sayısı.
 

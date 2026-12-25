@@ -41,6 +41,7 @@ var cacheGenPrefixes = []string{
 	"exc-groups:",
 	"cases-pending:",
 	"announcement",
+	"opamp:agent:",
 }
 
 const (

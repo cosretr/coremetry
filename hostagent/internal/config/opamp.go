@@ -24,15 +24,38 @@ const OpAMPPath = "/v1/opamp"
 // agent runs on its local file only. It never carries telemetry: that goes
 // from the Collector to the gateway, whether or not this connection works.
 type OpAMP struct {
-	Endpoint  string `yaml:"endpoint"`   // https://host[:port][/v1/opamp]
-	Transport string `yaml:"transport"`  // auto (default) | ws | http
-	TokenFile string `yaml:"token_file"` // file holding the cma_… token; never the token itself
+	Endpoint  string `yaml:"endpoint"`  // https://host[:port][/v1/opamp]
+	Transport string `yaml:"transport"` // auto (default) | ws | http
+	// Token exists only to be refused with a clear message: the token never
+	// stands in the configuration file.
+	Token     string `yaml:"token"`
+	TokenFile string `yaml:"token_file"` // file holding the cma_… token; read again for every connection
 	TokenEnv  string `yaml:"token_env"`  // or: name of the environment variable holding it
 	CAFile    string `yaml:"ca_file"`    // default: gateway.ca_file, else system roots
-	Proxy     string `yaml:"proxy"`      // http(s)://host:port; not taken from gateway.proxy
-	Fleet     string `yaml:"fleet"`      // coremetry.fleet; optional
-	Insecure  bool   `yaml:"insecure"`   // plaintext; lab only
+	// Proxy: http(s)://host:port, none = direct. Unset: the machine's
+	// HTTPS_PROXY / NO_PROXY. Never taken from gateway.proxy: the way to
+	// Coremetry and the way to the gateway are different.
+	Proxy    string `yaml:"proxy"`
+	NoProxy  string `yaml:"no_proxy"` // hosts that go direct, NO_PROXY syntax
+	Fleet    string `yaml:"fleet"`    // coremetry.fleet; optional
+	Insecure bool   `yaml:"insecure"` // plaintext; lab only
+	// RemoteConfig: on (default) lets Coremetry change what is collected and
+	// stop the Collector (package intent, an allow-list). off = report only;
+	// settings received earlier are ignored too.
+	RemoteConfig string `yaml:"remote_config"`
 }
+
+// Values of opamp.remote_config.
+const (
+	RemoteOn  = "on"
+	RemoteOff = "off"
+)
+
+// RemoteAllowed — may Coremetry change settings on this host?
+func (o *OpAMP) RemoteAllowed() bool { return o != nil && o.RemoteConfig != RemoteOff }
+
+// ProxyNone — opamp.proxy value for "direct, also when the machine has HTTPS_PROXY set".
+const ProxyNone = "none"
 
 var (
 	fleetRE   = regexp.MustCompile(`^[a-z0-9-]{1,63}$`) // same rule as the server (S2)
@@ -42,6 +65,9 @@ var (
 func (o *OpAMP) applyDefaults(gw Gateway) {
 	if o.Transport == "" {
 		o.Transport = OpAMPAuto
+	}
+	if o.RemoteConfig == "" {
+		o.RemoteConfig = RemoteOn
 	}
 	if o.CAFile == "" && !o.Insecure {
 		o.CAFile = gw.CAFile
@@ -91,7 +117,12 @@ func (o *OpAMP) validate(add func(string, ...any)) {
 	default:
 		add("opamp.transport: %q (want auto, ws or http)", o.Transport)
 	}
+	if o.RemoteConfig != RemoteOn && o.RemoteConfig != RemoteOff {
+		add("opamp.remote_config: %q (want on or off)", o.RemoteConfig)
+	}
 	switch {
+	case o.Token != "":
+		add("opamp.token: a plain-text token is not accepted in the configuration file; put it into a file only Administrators and SYSTEM can read and set opamp.token_file, or name an environment variable in opamp.token_env")
 	case (o.TokenFile == "") == (o.TokenEnv == ""):
 		add("opamp: set exactly one of token_file and token_env")
 	case o.TokenFile != "" && !isAbs(o.TokenFile):
@@ -107,7 +138,7 @@ func (o *OpAMP) validate(add func(string, ...any)) {
 	if o.CAFile != "" && o.Insecure {
 		add("opamp: ca_file and insecure are mutually exclusive")
 	}
-	if o.Proxy != "" {
+	if o.Proxy != "" && o.Proxy != ProxyNone {
 		if err := validateProxy(o.Proxy); err != nil {
 			add("opamp.proxy: %v", err)
 		}

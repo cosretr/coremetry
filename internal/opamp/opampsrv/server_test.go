@@ -22,6 +22,7 @@ import (
 // ─── sahteler ───
 
 type fakeStore struct {
+	fakeConfig
 	mu      sync.Mutex
 	ready   bool
 	tokens  []chstore.OpampToken
@@ -58,6 +59,17 @@ func (f *fakeStore) LoadOpampAgent(_ context.Context, uid string) (chstore.Opamp
 	defer f.mu.Unlock()
 	r, ok := f.rows[uid]
 	return r, ok, nil
+}
+func (f *fakeStore) LoadOpampAgents(_ context.Context, uids []string) (map[string]chstore.OpampAgentRow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]chstore.OpampAgentRow{}
+	for _, u := range uids {
+		if r, ok := f.rows[u]; ok {
+			out[u] = r
+		}
+	}
+	return out, nil
 }
 func (f *fakeStore) InsertOpampAgents(_ context.Context, rows []chstore.OpampAgentRow) error {
 	f.mu.Lock()
@@ -218,6 +230,9 @@ func newHarness(t *testing.T, opt Options) *harness {
 	opt.DB = "testdb"
 	if opt.FlushEvery == 0 {
 		opt.FlushEvery = 20 * time.Millisecond
+	}
+	if opt.ConfigSpread == 0 {
+		opt.ConfigSpread = -1 // yayılmayı rollout_test.go sınar
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := New(st, c, staticLeader(true), opt)

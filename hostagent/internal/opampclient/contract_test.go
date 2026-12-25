@@ -15,7 +15,9 @@ import (
 // (it maps without a single issue). Changing an attribute breaks one of them.
 func TestDescriptionContract(t *testing.T) {
 	uid := uuid.MustParse("01990000-0000-7000-8000-000000000001")
-	d := describe(uid, "v1.2.3", "prep", "web", "0.167.0", testHost())
+	id := testHost()
+	id.CollectorVersion = "0.167.0"
+	d := describe(uid, id)
 	flat := func(kvs []*protobufs.KeyValue) map[string]string {
 		m := map[string]string{}
 		for _, x := range kvs {
@@ -41,7 +43,7 @@ func TestDescriptionContract(t *testing.T) {
 
 	// A dev build is not a package version (S6: SemVer), and unknown
 	// optional values are left out instead of sent empty.
-	d = describe(uid, "dev", "prep", "", "", Host{Name: "h", OSType: "windows", OSDescription: "x", Arch: "amd64"})
+	d = describe(uid, Identity{Version: "dev", Environment: "prep", HostName: "h", OSType: "windows", OSDescription: "x", Arch: "amd64"})
 	for _, k := range []string{"coremetry.package.coremetry-windows-agent.version", "coremetry.package.otelcol.version", "coremetry.fleet", "host.id"} {
 		if v, ok := flat(d.NonIdentifyingAttributes)[k]; ok {
 			t.Errorf("%s = %q sent", k, v)

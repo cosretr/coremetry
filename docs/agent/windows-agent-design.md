@@ -337,7 +337,7 @@ Sıra: 1 → 2 → 3 → 4; 5 Faz 1'den sonra paralel başlayabilir; 6 en son. H
 | 5 | MSI (sessiz: `ENDPOINT`, `ENVIRONMENT`, `TOKEN`/`TOKEN_FILE`, `PROXY`, `CA_FILE`), imza, yükseltme/geri alma, SCCM/Intune dönüş kodları; `agent-release.yml` | S4, S5 | `msiexec /qn` kur/yükselt/kaldır; MSI kaldırma servisi silmeden önce enjeksiyonları geri alır, geri alamadıklarını listeler (K13); `signtool verify /pa` geçer | MSI duman testi CI'da | imza altyapısı |
 | 6 (ops.) | Profiling opt-in → `POST /ingest` | Faz 3/4 | .NET'te OTel ile aynı süreçte çalışabilen profiling yolu kanıtlanmadan başlanmaz (CLR tek profiler) | — | profiler çakışması |
 
-**Faz 1 durumu (2026-12-15, yerel commit'ler, push yok).** S6 için (a) varsayıldı: upstream `otelcol-contrib`,
+**Faz 1 durumu (2026-12-15).** S6 için (a) varsayıldı: upstream `otelcol-contrib`,
 yolu yerel config'ten, ajanla gelmez.
 - *Yapıldı — ajan* (`hostagent/`, ayrı modül): `coremetry-agent run|check|render|install|uninstall|version`;
   Windows servisi (`svc.Run`, SCM yeniden başlatma eylemleri 10/30/60 sn, gecikmeli otomatik başlatma);
@@ -366,32 +366,42 @@ yolu yerel config'ten, ajanla gelmez.
   durdurur; entegrasyon testi disable → başlatılamaz → enable → çalışırken uninstall adımlarını kapsıyor
   (enjeksiyon geri alma Faz 3).
 
-**Faz 2 durumu (2026-12-25).** Dilimler: A (ajan OpAMP istemcisi) yapıldı; B (niyet katmanları + uygulama/geri dönüş + K13
-uzaktan kapatma, sunucu dilimi 2a ile birlikte) ve C (Collector paket yükseltme; S7 ve paket imzası kararı bekler) yapılmadı.
-- *Dilim A — yapıldı* (`hostagent/internal/opampclient`): yerel config'te isteğe bağlı `opamp:` bloğu; blok yoksa davranış aynı.
-  Ajan kimliğini (S2), Collector sağlığını (S5), etkin Collector config'ini (S4) ve paket sürümlerini bildirir. Yalnız
-  bildirim: `AcceptsRemoteConfig` ilan edilmez, sunucu host'ta hiçbir şey değiştiremez.
+**Faz 2 durumu, ajan tarafı (2026-12-25).** Kullanım: `windows-agent-uzaktan-yonetim.md`. v0.10.2698'in yalnız bildiren
+istemcisi ile yönetilen ajan tek istemcide birleşti; 2698 kurulu host `agent.yaml`'a dokunulmadan yükseltilir ve aynı kimlikle
+listede kalır.
+- *Yapıldı:* isteğe bağlı `opamp` bloğu (yoksa Faz 1 davranışı aynen); opamp-go v0.25.0 istemcisi (`internal/opampclient`: §S1
+  kimlik, §S2 açıklama, §S3 yetenekler, §S5 sağlık); niyet belgesi (`internal/intent`, §S4 ortak vaka tablosu ve hash altın
+  değerleri); uygulama motoru (`internal/control`: birleştir, üret, `validate`, atomik değiştir, 2 dk içinde sağlıksızsa geri
+  dön); uzaktan `agent: off` / `on`; son geçerli niyet bağlantısız da uygulanır.
 - *Taşıma kendiliğinden seçilir* (`transport: auto`, operatör 2026-12-25: aradaki yük dengeleyici WebSocket'i geçirmeyebilir):
-  30 sn içinde WebSocket'ten sunucu cevabı gelmezse aynı adreste 30 sn'lik HTTPS poll'a geçer. Ölçüt bağlantının açılması
-  değil cevabın gelmesidir: yükseltmeyi kabul edip çerçeveleri yutan ya da hemen kapatan ara katman da yakalanır. HTTPS'te
-  tüm durum 30 sn'de bir yeniden gönderilir (5xx alan rapor kaybolmasın); opamp-go bunu çoğunlukla iki isteğe böler, istekler
-  ayrı pod'lara düşerse bir pod birkaç tur eski sağlığı tutabilir. WebSocket saatte bir yeniden denenir; daha önce çalışmışsa
-  ~5 dk sonra bir kez denenir, geçmezse saatliğe dönülür.
-- *Telemetri bu bağlantıya bağlı değildir:* Collector → gateway yolu ayrıdır; OpAMP hatası yalnız `agent.log`'a (tür başına
-  saatte ≤ 1 satır) yazılır, Event Log'a yazılmaz, Collector'ı durdurmaz.
+  üç başarısız denemede ya da 30 sn cevapsızlıkta aynı adreste 30 sn'lik HTTPS poll'a geçer. Ölçüt bağlantının açılması değil
+  cevabın gelmesidir: yükseltmeyi kabul edip çerçeveleri yutan ya da hemen kapatan ara katman da yakalanır. HTTPS'te tüm durum
+  30 sn'de bir, WebSocket'te 5 dk'da bir yeniden gönderilir; opamp-go bunu çoğunlukla iki isteğe böler, istekler ayrı pod'lara
+  düşerse bir pod birkaç tur eski sağlığı tutabilir. WebSocket 1 dk sonra yeniden denenir, bekleme 30 dk'ya kadar katlanır.
+- *Telemetri bu bağlantıya bağlı değildir:* Collector → gateway yolu ayrıdır; OpAMP hatası Collector'ı durdurmaz. Hata
+  `agent.log`'a (neden başına 15 dk'da ≤ 1 satır), 10 dk'dan uzun kesinti Event Log'a (130, saatte ≤ 1) yazılır.
 - *Token* dosyadan ya da ortam değişkeninden okunur, config'e yazılamaz; dosya her bağlanışta yeniden okunur (döndürme yeniden
   başlatma istemez), yönetici olmayanlar okuyabiliyorsa uyarı verilir, Collector'a miras kalmaz, yönlendirme izlenmez.
 - *Kimlik* `state_dir/opamp-instance-uid` (UUIDv7), yanında MachineGuid ve makine adı. İkisinden biri değişmişse (klonlanan
   imaj, adı değiştirilen sunucu) ajan yeni kimlik üretir. Sunucu "bu kimlik kullanımda" derse verdiği yeni
-  kimlik saklanır; ajan bu çalışmada zaten bağlanmışsa ilkinde almaz (çoğunlukla kendi yarı açık kalmış bağlantısıdır), ~40 sn
-  sonra eski kimlikle döner ve ancak aynı cevap yine gelirse değiştirir.
-- *Proxy:* `opamp.proxy`, yoksa makinenin `HTTPS_PROXY`/`NO_PROXY` değişkenleri; http:// ve https:// proxy iki taşımada da.
+  kimlik saklanır; ajan bu çalışmada zaten bağlanmışsa ilkinde almaz (2700 ve öncesi sunucuda çoğunlukla kendi yarı açık kalmış
+  bağlantısıdır), ~40 sn sonra eski kimlikle döner ve ancak aynı cevap yine gelirse değiştirir.
+- *Proxy:* `opamp.proxy` (+ `no_proxy`; `none` = doğrudan), yoksa makinenin `HTTPS_PROXY`/`NO_PROXY` değişkenleri; `gateway.proxy`
+  kullanılmaz. http:// ve https:// proxy iki taşımada da.
 - *Sağlık:* yeniden başlayan Collector 30 sn sağlıksız sayılır (çökme döngüsü sağlıklı/sağlıksız titremez).
-- *Ölçüldü* (macOS, gerçek sunucu kodu + derlenmiş ajan + sahte Collector): WebSocket açıkken 0,5 sn, kesikken 30,5 sn'de
-  listede; TLS + özel CA ile 0,2 ve 30,2 sn; Collector öldürülünce 5 sn'de sağlıksız. Gerçek Windows sunucuda ölçülmedi; Windows CI entegrasyon testi
-  kayıt, `host.id` = MachineGuid ve "sha256 mismatch" nedenini denetler.
-- *Bilinen sınır:* HTTPS poll'da duran ajan sunucuda en çok ~6,5 dk "bağlı" görünür (düz HTTP'de veda mesajı yok). İlk kurulumda
-  Collector config'i doğrulanamazsa ajan süreci çıkar ve bu hata sunucuya ulaşmayabilir; `agent.log` ve Event Log'dadır.
+- *Sınandı (macOS):* gerçek opamp-go sunucusuyla süreç içi sözleşme testleri ve sahte Collector'la uçtan uca akış.
+  *Sınanmadı:* gerçek Windows ve gerçek Collector; `integration_windows_test.go` yalnız derlendi.
+- *Kimin hatası:* Collector'ın ya da beyaz listenin reddettiği ayar o çalışmada bir daha denenmez, servis yeniden başlayınca bir
+  kez denenir. Sunucudan (host) gelen neden (reddedilen Collector dosyası, kilitli dosya, dolu disk, zaman aşımı, Collector'ın
+  önceden de çalışmaması) hüküm sayılmaz, 5 dk'da bir yeniden denenir. Eski dosya geri yazılamazsa 10 sn'de bir denenir.
+- *Durum dosyası* `state_dir/remote.json` MachineGuid + makine adı taşır; başka makinede yok sayılır. Son iyi niyet ile son sonuç
+  ayrı tutulur: yeniden başlayan ajan son iyi hash'i bildirir, sunucu yenisini yine sunar.
+- *`opamp.remote_config: off`:* `AcceptsRemoteConfig` ve `ReportsRemoteConfig` ilan edilmez, saklanan niyet kullanılmaz.
+- *Event Log:* 102 uygulandı / kapatıldı, 121 uygulanamadı.
+- *Kabul ediliyor, bu sürümde etkisiz:* `instrumentation`, `exclude`, `service_names` (Faz 3). Reddedilmez, sağlıktaki
+  `remote-config` bileşeninde bildirilir.
+- *Bilinen sınır:* HTTPS poll'da duran ajan sunucuda en çok ~6,5 dk "bağlı" görünür (düz HTTP'de veda mesajı yok).
+- *Yapılmadı:* K7 paket yükseltme, restart komutu, süreç envanteri (sunucu belgesi açık kararları S5, S7).
 
 ## Operatör kararları
 1. **S1 — OneAgent'lı .NET (Core) süreçte startup-hook kipi (risk kabulü).** (a) Hayır: OneAgent'lı her süreç

@@ -67,9 +67,13 @@ func main() {
 		for _, f := range app.AuditPermissions(abs, cfg, log.New(io.Discard, "", 0), nil) {
 			fmt.Println("warning:", f.String())
 		}
+		// Not an error either: the agent runs without Coremetry.
 		if cfg.OpAMP != nil {
 			if err := opampclient.Check(cfg.OpAMP); err != nil {
 				fmt.Println("warning: opamp:", err)
+			}
+			if s := app.DescribeRemote(cfg); s != "" {
+				fmt.Println("settings from Coremetry:", s)
 			}
 		}
 	case "render":

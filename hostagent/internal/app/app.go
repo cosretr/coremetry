@@ -4,21 +4,20 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"time"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
+	"github.com/cilcenk/coremetry/hostagent/internal/control"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 	"github.com/cilcenk/coremetry/hostagent/internal/logrotate"
-	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 	"github.com/cilcenk/coremetry/hostagent/internal/supervisor"
 )
@@ -45,12 +44,16 @@ func OpenLogger(dir string, extra io.Writer) (*log.Logger, io.Closer, error) {
 
 // RenderFor resolves IIS and renders the Collector config.
 func RenderFor(cfg *config.Config, logger *log.Logger) ([]byte, string, error) {
+	return collectorcfg.Render(collectorcfg.Input{Cfg: cfg, IIS: resolveIIS(cfg, logger)})
+}
+
+func resolveIIS(cfg *config.Config, logger *log.Logger) bool {
 	installed, perr := platform.IISInstalled()
 	iis := platform.ResolveIIS(cfg.Receivers.IIS, installed, perr)
 	if logger != nil {
 		logger.Printf("iis receiver: mode=%s installed=%v probe_err=%v → %v", cfg.Receivers.IIS, installed, perr, iis)
 	}
-	return collectorcfg.Render(collectorcfg.Input{Cfg: cfg, IIS: iis})
+	return iis
 }
 
 // WriteCollectorConfig renders, validates (unless disabled) and atomically
@@ -69,39 +72,44 @@ func WriteCollectorConfig(ctx context.Context, cfg *config.Config, logger *log.L
 		logger.Printf("collector config unchanged sha256=%s", sum)
 		return final, nil
 	}
-	tmp := final + ".new"
-	if err := os.WriteFile(tmp, b, 0o640); err != nil {
-		return "", err
-	}
-	if !cfg.Collector.SkipValidate {
-		if verr := supervisor.Validate(ctx, cfg.Collector.Path, tmp); verr != nil {
-			_ = os.Remove(tmp)
-			if _, err := os.Stat(final); err == nil {
-				logger.Printf("new collector config rejected, keeping previous: %v", verr)
-				return final, nil
-			}
-			return "", verr
+	if err := installCollectorConfig(ctx, cfg, final, b); err != nil {
+		if _, serr := os.Stat(final); serr == nil && errors.As(err, new(rejectedConfig)) {
+			logger.Printf("new collector config rejected, keeping previous: %v", err)
+			return final, nil
 		}
-	}
-	if err := replaceFile(tmp, final); err != nil {
 		return "", err
 	}
 	logger.Printf("collector config written sha256=%s path=%s", sum, final)
 	return final, nil
 }
 
-// replaceFile — os.Rename that waits out a reader. On Windows a file that
-// is open for reading (the OpAMP client reports it, a virus scanner looks
-// at it) cannot be replaced; failing here would keep the Collector down.
-func replaceFile(tmp, final string) error {
-	var err error
-	for range 20 {
-		if err = os.Rename(tmp, final); err == nil {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
+// rejectedConfig — "<collector> validate" did not pass (or did not run).
+type rejectedConfig struct{ err error }
+
+func (e rejectedConfig) Error() string { return e.err.Error() }
+func (e rejectedConfig) Unwrap() error { return e.err }
+
+// installCollectorConfig validates b (unless disabled) and swaps it in; on
+// an error the file in use is untouched.
+func installCollectorConfig(ctx context.Context, cfg *config.Config, file string, b []byte) error {
+	if old, err := os.ReadFile(file); err == nil && string(old) == string(b) {
+		return nil
 	}
-	return err
+	tmp := file + ".new"
+	if err := os.WriteFile(tmp, b, 0o640); err != nil {
+		return err
+	}
+	if !cfg.Collector.SkipValidate {
+		if err := supervisor.Validate(ctx, cfg.Collector.Path, tmp); err != nil {
+			_ = os.Remove(tmp)
+			return rejectedConfig{err}
+		}
+	}
+	if err := control.Replace(tmp, file); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // CollectorVerifier — the pre-start check for collector.sha256 (nil when
@@ -160,27 +168,18 @@ func AuditPermissions(cfgPath string, cfg *config.Config, logger *log.Logger, ev
 func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *evlog.Log) error {
 	logger.Printf("coremetry-agent %s starting: gateway=%s protocol=%s environment=%s", Version,
 		cfg.Gateway.Endpoint, cfg.Gateway.Protocol, cfg.Environment)
+	if cfg.OpAMP != nil {
+		return runManaged(ctx, cfg, logger, events, tuning{})
+	}
 	sup := supervisor.New(supervisor.Spec{
 		Path:   cfg.Collector.Path,
 		Env:    cfg.ChildEnv(),
 		Verify: CollectorVerifier(cfg),
 	}, logger, events)
-	oa, stopOpAMP := startOpAMP(ctx, cfg, sup, logger)
-	defer stopOpAMP()
 	// "<collector> validate" executes the binary too: verify it first.
 	if !sup.WaitVerified(ctx) {
 		logger.Printf("coremetry-agent stopped")
 		return nil
-	}
-	if oa != nil {
-		go func() { // reported only; the Collector does not wait for it
-			v, err := supervisor.Version(ctx, cfg.Collector.Path)
-			if err != nil {
-				logger.Printf("opamp: collector version unknown: %v", err)
-				return
-			}
-			oa.SetCollectorVersion(v)
-		}()
 	}
 	cfgPath, err := WriteCollectorConfig(ctx, cfg, logger)
 	if err != nil {
@@ -199,46 +198,4 @@ func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *ev
 	logger.Printf("coremetry-agent stopped")
 	events.Info("stopped", evlog.IDStopped, "coremetry-agent stopped.")
 	return err
-}
-
-// opampStopWait — how long stopping waits for the goodbye to the server;
-// well inside the service's own stop budget.
-const opampStopWait = 6 * time.Second
-
-// startOpAMP starts the optional management connection. Whatever goes wrong
-// there is logged and the Collector runs as if it were not configured.
-func startOpAMP(ctx context.Context, cfg *config.Config, sup *supervisor.Supervisor, logger *log.Logger) (*opampclient.Agent, func()) {
-	if cfg.OpAMP == nil {
-		return nil, func() {}
-	}
-	host := opampclient.Host{Name: cfg.HostName, OSType: runtime.GOOS, Arch: runtime.GOARCH, OSDescription: platform.OSDescription()}
-	host.Machine, _ = os.Hostname()
-	if host.Name == "" {
-		host.Name = host.Machine
-	}
-	id, err := platform.HostID()
-	if err != nil {
-		logger.Printf("opamp: host.id unknown: %v", err)
-	}
-	host.ID = id
-	oa, err := opampclient.New(opampclient.Options{
-		Config: cfg.OpAMP, Environment: cfg.Environment, Version: Version, Host: host,
-		StateDir: cfg.StateDir, ConfigFile: filepath.Join(cfg.StateDir, CollectorConfigName),
-		State: sup.State, Log: logger,
-	})
-	if err != nil {
-		logger.Printf("opamp: not started: %v", err)
-		return nil, func() {}
-	}
-	octx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() { defer close(done); oa.Run(octx) }()
-	return oa, func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(opampStopWait):
-			logger.Printf("opamp: still disconnecting after %s; stopping anyway", opampStopWait)
-		}
-	}
 }
