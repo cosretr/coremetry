@@ -329,5 +329,10 @@ func (s *Store) GetBareVerbRouteOperations(ctx context.Context, service string, 
 	if err := rows.Err(); err != nil {
 		return nil, true, err
 	}
-	return assembleRouteRows(raw, p.n), true, nil
+	out := assembleRouteRows(raw, p.n)
+	grid := sparkGridFor(p.start, p.bucketSec, to, time.Now())
+	for i := range out {
+		out[i].SparkGrid = grid
+	}
+	return out, true, nil
 }

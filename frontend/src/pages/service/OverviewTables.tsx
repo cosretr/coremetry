@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { encodeRange } from '@/lib/urlState';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import { Sparkline } from '@/components/Sparkline';
+import { settledSlots } from '@/lib/sparkline';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { OperationSummary, DBQueryStat, TimeRange } from '@/lib/types';
 import { operationTracesHref } from '@/lib/pivotHref';
@@ -106,7 +107,7 @@ export function OpsCard({ service, range, operations, state }: {
                 <td className="num">{r.spanCount >= 1000 ? `${(r.spanCount / 1000).toFixed(1)}K` : r.spanCount}</td>
                 <td className="num"><span className={errBadge(r.errorRate)}>{r.errorRate.toFixed(2)}%</span></td>
                 <td className="num">{r.p99DurationMs.toFixed(0)} ms</td>
-                <td><div style={{ width: 84, marginLeft: 'auto' }}><Sparkline values={r.sparkline ?? []} width={84} height={22} /></div></td>
+                <td><div style={{ width: 84, marginLeft: 'auto' }}><Sparkline values={settledSlots(r, r.sparkline ?? [])} width={84} height={22} /></div></td>
               </tr>
             ))}
           </tbody>

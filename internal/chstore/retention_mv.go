@@ -26,7 +26,6 @@ package chstore
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -98,53 +97,20 @@ func (s *Store) enforceMVRetention(ctx context.Context, spansDays int) {
 		}
 		cutoff := time.Now().AddDate(0, 0, -t.days)
 		for _, inner := range inners {
-			parts, err := s.mvOldPartitions(ctx, stripBackticks(inner), cutoff)
+			parts, err := s.oldPartitions(ctx, stripBackticks(inner), cutoff)
 			if err != nil {
 				log.Printf("[retention] %s (%s): parts: %v", t.mv, inner, err)
 				continue
 			}
 			for _, p := range parts {
-				stmt := mvDropPartitionSQL(inner, p, s.onCluster())
+				stmt := mvDropPartitionSQL(inner, p.id, s.onCluster())
 				if err := s.conn.Exec(ctx, stmt); err != nil {
 					// Ayrışmış uuid'de sahibi olmayan host code 60 verir — beklenen.
-					log.Printf("[retention] %s DROP PARTITION %s: %v", t.mv, p, err)
+					log.Printf("[retention] %s DROP PARTITION %s: %v%s", t.mv, p.id, err, dropLimitHint(err))
 					continue
 				}
-				log.Printf("[retention] dropped %s partition=%s (>%dd, %s)", t.mv, p, t.days, inner)
+				log.Printf("[retention] dropped %s partition=%s (>%dd, %s)", t.mv, p.id, t.days, inner)
 			}
 		}
 	}
-}
-
-// mvOldPartitions — max_time'ı cutoff'un altında kalan partition ID'leri; küme
-// kipinde tüm host'lar taranır (inner uuid yalnız sahibinde olabilir).
-func (s *Store) mvOldPartitions(ctx context.Context, table string, cutoff time.Time) ([]string, error) {
-	src := "system.parts"
-	if s.clusterMode() {
-		src = fmt.Sprintf("clusterAllReplicas('%s', system.parts)", s.cfg.ClusterName)
-	}
-	// v0.10.355 — partition_id (`20260816`), partition değeri (`2026-08-16`) değil:
-	// DROP PARTITION ID '…' her anahtar tipinde geçerli.
-	rows, err := s.conn.Query(ctx, `
-		SELECT partition_id
-		FROM `+src+`
-		WHERE database = currentDatabase() AND table = ? AND active = 1
-		GROUP BY partition_id
-		HAVING toUnixTimestamp64Nano(toDateTime64(max(max_time), 9)) < ?
-		ORDER BY partition_id ASC
-		LIMIT 400
-		SETTINGS max_execution_time = 5`, table, cutoff.UnixNano())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, rows.Err()
 }

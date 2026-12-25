@@ -1,7 +1,6 @@
 package chstore
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -119,14 +118,6 @@ func TestMVRetentionTargets(t *testing.T) {
 	}
 	if got := mvDropPartitionSQL(".inner_id.abc", "2026-08-16'", ""); got != "ALTER TABLE `.inner_id.abc` DROP PARTITION ID '2026-08-16'" {
 		t.Errorf("id tırnaklı, içindeki tırnak temizlenir: %s", got)
-	}
-	// mvOldPartitions partition_id okur (partition DEĞERİ değil) — kaynak pini.
-	src, rerr := readRepoFile("retention_mv.go")
-	if rerr != nil {
-		t.Fatal(rerr)
-	}
-	if !strings.Contains(src, "SELECT partition_id") || strings.Contains(src, "SELECT partition\n") {
-		t.Error("mvOldPartitions partition_id okumalı")
 	}
 	if stripBackticks("`.inner_id.abc`") != ".inner_id.abc" {
 		t.Error("backtick temizliği")
