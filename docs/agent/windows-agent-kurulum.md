@@ -131,6 +131,9 @@ istek izleri bu satırdan etkilenmez. Coremetry'den olay günlüğü kanalı se�
 Önce ajanı güncelleyin: eski ajan bu satırı tanımaz ve başlamaz. Önceki sürümlerde olay günlükleri açıktı; güncellemeden sonra
 sürmesini istiyorsanız bu satırı ekleyin.
 
+Ajanın log hattından çıkan her kayıt `coremetry.agent.kind = windows-agent` etiketini taşır; Coremetry sunucu loglarını bu etiketle tanır.
+Ölçümlere ve istek izlerine bu etiket eklenmez.
+
 ## Ajan kapalıyken yazılan olaylar
 
 Bu bölüm loglar açıkken geçerlidir.
