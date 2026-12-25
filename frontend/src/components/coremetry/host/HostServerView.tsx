@@ -1,8 +1,10 @@
-// HostServerView — bir sunucunun bütün verisi: durum, not, "şu an", IIS, işlemci /
-// bellek / disk / ağ, diskler, Windows sayaçları, olay günlüğü, servisler. İki yerde
-// aynı gövde: host sayfası (/entity?id=host:<ad>) ve servis sayfasının "Sunucu"
-// sekmesi (`embedded`: liste kırıntısı yerine host sayfasına bağlantı). Aralık ve
-// yakınlaştırma çağıran sayfanındır; burada ikinci bir zaman durumu yok.
+// HostServerView — bir sunucunun sayfası, operatörün onayladığı sırayla
+// (2026-12-25, docs/frontend/mockups/hostlar-sayfasi.html): ilk cümle, açık
+// problem satırı, karolar, IIS, sunucunun CPU / belleği, diskler, servisler,
+// sonra kapalı bölümler. Verisi gelmeyen bölüm çizilmez, en altta adıyla yazılır.
+// İki yerde aynı gövde: host sayfası (/entity?id=host:<ad>) ve servis sayfasının
+// "Sunucu" sekmesi (`embedded`). Aralık ve yakınlaştırma çağıran sayfanındır.
+// Linux sunucusu (system.*) da aynı gövdeyi kullanır; IIS / Windows bölümü yoktur.
 import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router';
 import { navHref } from '@/lib/navHref';
@@ -16,33 +18,40 @@ import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import { bytes } from '@/lib/format/bytes';
 import { decimal, count } from '@/lib/format/number';
+import { agoTime } from '@/lib/format/time';
 import { SectionHead } from '@/components/coremetry/SectionHead';
 import { Spinner, Empty } from '@/components/Spinner';
-import { MultiLineChart } from '@/components/MultiLineChart';
 import { Stat } from '@/features/dependencies/panels/shared';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef,
 } from '@/components/ui/DataTable';
+import { KeyValue } from '@/components/coremetry/KeyValue';
 import type { HostDetail, HostStack, TimeRange } from '@/lib/types';
-import { directionSeries, eventScope, hostNotes, lastSum } from '@/pages/host/hostStackView';
+import { directionSeries, eventScope } from '@/pages/host/hostStackView';
+import { attentionNotes, usageTone } from '@/pages/host/hostAttention';
+import { currentSum, failedParts, hasData, joinAnd, missingParts, serverSentence } from '@/pages/host/serverPage';
 import {
-  hostTrendSeries, seriesList, hostState, hostLastSeenMs, hostServiceItems, hostHasData,
+  hostTrendSeries, seriesList, hostState, hostLastSeenMs, hostServiceItems, hostHasData, lastMetricBucket, staleProcess,
   type HostServiceItem, type HostState,
 } from '@/pages/host/hostPage';
-import { HostChartCards, HostDiskTable, HostIISSection, HostNotes, HostWindowsSection, type ChartFrame } from './HostStackSections';
+import { ClosedSection, HostChartCards, ProblemLine, SentenceLine, type ChartFrame } from './HostPageParts';
+import { useOpenProblems } from './openProblems';
+import { HostDiskTable, HostEventsSection, HostIISMore, HostIISSection, HostWindowsSection } from './HostStackSections';
 
-const svcCols = (lang: Lang): ColumnDef<HostServiceItem>[] => [
+const svcCols = (lang: Lang, toNs: number): ColumnDef<HostServiceItem>[] => [
   { id: 'service', label: t('hostpage.col.service', lang), sortValue: s => s.service, naturalDir: 'asc', flex: true, minWidth: 180 },
-  { id: 'cpu', label: t('hostpage.col.procCpu', lang), sortValue: s => s.cpuPct ?? -1, numeric: true, width: 130 },
-  { id: 'mem', label: t('hostpage.col.procMem', lang), sortValue: s => s.memBytes ?? -1, numeric: true, width: 140 },
+  { id: 'cpu', label: t('hostpage.col.procCpu', lang), sortValue: s => (staleProcess(s, toNs) ? -1 : s.cpuPct ?? -1), numeric: true, width: 180 },
+  { id: 'mem', label: t('hostpage.col.procMem', lang), sortValue: s => (staleProcess(s, toNs) ? -1 : s.memBytes ?? -1), numeric: true, width: 180 },
 ];
 
 const STATE_CLS: Record<HostState, string> = {
   up: 'b-gray', stale: 'b-warn', gone: 'b-err', unknown: 'b-gray',
 };
+const STATE_WORD: Record<HostState, string> = {
+  up: 'hosts.st.up0', stale: 'hosts.st.silent0', gone: 'hostpage.state.gone', unknown: 'hostpage.state.unknown',
+};
 const DASH = '—'; // i18n-exempt: boş değer işareti
-const ROW = 'flex flex-wrap items-center gap-2';
 
 export interface HostServerViewProps {
   name: string;
@@ -54,9 +63,11 @@ export interface HostServerViewProps {
   onZoomReset: () => void;
   /** Servis sayfasının sekmesinde: kırıntı yok, ad host sayfasına bağlanır. */
   embedded?: boolean;
+  /** "Bu ad bir pod" sözünü saran sayfa söyledi (pages/pod/PodUnplacedHost): burada yinelenmez. */
+  podSaid?: boolean;
 }
 
-export function HostServerView({ name, at, range, windowNs, onZoom, onZoomReset, embedded }: HostServerViewProps) {
+export function HostServerView({ name, at, range, windowNs, onZoom, onZoomReset, embedded, podSaid }: HostServerViewProps) {
   const lang = useLang();
   const { search } = useLocation();
   const { from, to } = windowNs;
@@ -90,11 +101,11 @@ export function HostServerView({ name, at, range, windowNs, onZoom, onZoomReset,
   }
   return (
     <HostBody name={name} detail={detail} stack={stackQ.data} stackFailed={stackQ.isError} fromNs={from} ent={ent}
-      services={services} range={range} toNs={to} onZoom={onZoom} onZoomReset={onZoomReset} embedded={embedded} />
+      services={services} range={range} toNs={to} onZoom={onZoom} onZoomReset={onZoomReset} embedded={embedded} podSaid={podSaid} />
   );
 }
 
-function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, range, toNs, onZoom, onZoomReset, embedded }: {
+function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, range, toNs, onZoom, onZoomReset, embedded, podSaid }: {
   name: string;
   detail: HostDetail | null | undefined;
   stack: HostStack | undefined;
@@ -107,18 +118,23 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
   onZoom: (fromSec: number, toSec: number) => void;
   onZoomReset: () => void;
   embedded?: boolean;
+  podSaid?: boolean;
 }) {
   const lang = useLang();
   const { search } = useLocation();
-  const trend = detail?.trend ?? [];
+  const trend = useMemo(() => detail?.trend ?? [], [detail]);
   const sys = detail?.trendSource === 'system';
   const state = hostState(trend, toNs, ent ? entityLiveness(ent.entity) : undefined);
   const lastSeen = hostLastSeenMs(trend, ent?.entity.lastSeen);
+  const lastBucket = lastMetricBucket(trend);
+  const lastMetricMs = lastBucket == null ? undefined : (lastBucket + 60) * 1000;
   // OS — host üstündeki ilk servisin runtime parmak izi (os.type); servis
   // ilişkisi entity modelinden geldiği için ad eşleştirmesi değil.
   const rtQ = useServiceRuntime(services[0]?.service ?? '');
-  const os = rtQ.data?.os;
-  const now = detail?.now;
+  const osType = rtQ.data?.os;
+  // Pod'da işletim sistemi yazılmaz: node'un ya da imajın adıdır, pod'un değil.
+  const os = stack?.pod ? undefined : stack?.osText || osType;
+  const role = stack?.pod ? 'pod' : stack?.kind || (osType === 'linux' ? 'linux' : 'host');
   const hostLbl = t('hostpage.series.host', lang);
   const procLbl = t('hostpage.series.proc', lang);
   const cpuSeries = useMemo(() => seriesList(
@@ -129,127 +145,185 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
     hostTrendSeries(trend, 'memBytes', sys ? hostLbl : procLbl),
     sys ? hostTrendSeries(trend, 'procMemBytes', procLbl) : null,
   ), [trend, sys, hostLbl, procLbl]);
-  const memPctSeries = useMemo(() => seriesList(hostTrendSeries(trend, 'memPct', hostLbl)), [trend, hostLbl]);
-  const xRange = useMemo(() => ({ from: trend.length ? trend[0].bucket : 0, to: toNs / 1e9 }), [trend, toNs]);
-  const syncKey = `entity-host:${name}`;
-  const frame: ChartFrame = { xRange, syncKey, onZoom, onZoomReset };
-  const notes = useMemo(() => (stack ? hostNotes(stack, lang) : []), [stack, lang]);
+  // CPU verisi olmayan sunucuda da disk / ağ grafiği seçili aralığı çizer.
+  const xRange = useMemo(() => ({ from: trend.length ? trend[0].bucket : fromNs / 1e9, to: toNs / 1e9 }), [trend, fromNs, toNs]);
+  const frame: ChartFrame = { xRange, syncKey: `entity-host:${name}`, onZoom, onZoomReset };
   const diskIO = useMemo(() => directionSeries(stack?.diskIO ?? [], lang), [stack, lang]);
   const network = useMemo(() => directionSeries(stack?.network ?? [], lang), [stack, lang]);
   const iis = stack?.iis;
-  const reqNow = iis ? lastSum(iis.requests) : null;
-  const connNow = iis ? lastSum(iis.connections) : null;
-  const rejNow = iis ? lastSum(iis.rejectedPerMin) : null;
-  const cols = useMemo(() => svcCols(lang), [lang]);
+  const totalMem = detail?.now?.memTotalBytes;
+  const hasTrend = cpuSeries.length > 0 || memSeries.length > 0;
+  const hasIO = hasData(diskIO) || hasData(network);
+
+  const settled = !!stack || stackFailed;
+  const sentence = settled ? serverSentence({
+    stack, now: detail?.now, detailFailed: detail === null, hostLevel: sys, hasProcess: !sys && hasTrend, lastMetricMs, toMs: toNs / 1e6,
+  }, lang) : null;
+  const notes = attentionNotes({ pools: iis?.pools, disks: stack?.disks, nowMs: toNs / 1e6 });
+  const problemNote = notes[0]?.kind === 'pool_stopped' ? t('hostsrv.prob.poolNote', lang) : notes.length ? t('hostsrv.prob.diskNote', lang) : undefined;
+  const problems = useOpenProblems();
+  const own = stack?.service;
+  const problemServices = useMemo(() => [...new Set([...services.map(s => s.service), ...(own ? [own] : [])])], [services, own]);
+  const pods = useMemo(() => [name], [name]);
+
+  const cols = useMemo(() => svcCols(lang, toNs), [lang, toNs]);
   const svcDt = useDataTable<HostServiceItem>({
     storageKey: 'host-page-services', columns: cols, rows: services,
     initialSort: { id: 'cpu', dir: 'desc' },
   });
-  const sources = [ent?.entity.source, detail?.trendSource === 'system' ? 'system.*' : detail?.trendSource === 'process' ? 'process.*' : '']
+  const sources = [ent?.entity.source, sys ? 'system.*' : detail?.trendSource === 'process' ? 'process.*' : '']
     .filter(Boolean).join(' · ');
+  const lastSeenAt = lastSeen != null ? fmtDateTime(new Date(lastSeen)) : undefined;
+  const podRef = stack?.pod?.ref;
 
   return (
     <div data-testid="host-page">
-      <div className={ROW}>
-        {embedded ? (
-          <EntityLink to={{ kind: 'record', rec: { type: 'host', id: `host:${name}`, name, clusterId: '(host)' }, opts: { range } }} className="mono">{name}</EntityLink>
-        ) : (
-          <>
-            <Link to={navHref('/hosts', search)} className="sec">{t('hostpage.backToList', lang)}</Link>
-            <span className="field-hint">›</span>
-            <span className="badge b-info mono" title={ent?.entity.id ?? `host:${name}`}>{name}</span>
-          </>
-        )}
-        {stack?.kind && <span className="badge b-info" data-testid="host-kind">{t(`hoststack.kind.${stack.kind}`, lang)}</span>}
-        {/* i18n-exempt: OTel öznitelik adı (os.type) */}
-        {os && <span className="badge b-gray" title="os.type">{os}</span>}
-        {/* i18n-exempt: OTel öznitelik adı (cloud.availability_zone) */}
-        {detail?.zone && <span className="badge b-gray" title="cloud.availability_zone">{detail.zone}</span>}
-        <span className={`badge ${STATE_CLS[state]}`} data-testid="host-state">{t(`hostpage.state.${state}`, lang)}</span>
+      {!embedded && <Link to={navHref('/hosts', search)} className="sec">{t('hostpage.backToList', lang)}</Link>}
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 className="mono" title={ent?.entity.id ?? `host:${name}`}>
+          {embedded
+            ? <EntityLink to={{ kind: 'record', rec: { type: 'host', id: `host:${name}`, name, clusterId: '(host)' }, opts: { range } }} className="mono">{name}</EntityLink>
+            : name}
+        </h2>
+        <span data-testid="host-kind">{t(`hostsrv.kind.${role}`, lang)}</span>
+        <span className={`badge ${STATE_CLS[state]}`} data-testid="host-state">{t(STATE_WORD[state], lang)}</span>
       </div>
       <div className="pod-cap">
-        {lastSeen != null ? tf('hostpage.lastSeen', lang, { at: fmtDateTime(new Date(lastSeen)) }) : t('hostpage.neverSeen', lang)}
-        {sources && <>{' · '}{tf('entityD.source', lang, { source: sources })}</>}
+        {/* i18n-exempt: OTel öznitelik adı (os.type) */}
+        {os && <><span title="os.type">{os}</span>{' · '}</>}
+        {/* i18n-exempt: OTel öznitelik adı (cloud.availability_zone) */}
+        {detail?.zone && <><span title="cloud.availability_zone">{tf('hostsrv.zone', lang, { zone: detail.zone })}</span>{' · '}</>}
+        <span title={lastSeenAt}>{lastSeen != null ? tf('hostsrv.lastData', lang, { ago: agoTime(lastSeen * 1e6, lang) }) : t('hostpage.neverSeen', lang)}</span>
       </div>
 
-      <HostNotes notes={notes} />
-      {stackFailed && <div className="pod-cap">{t('hostpage.loadErr', lang)}</div>}
+      {stack?.pod && !podSaid && (
+        <div className="pod-cap" data-testid="host-pod">
+          {podRef ? (
+            <EntityLink to={{ kind: 'record', rec: { type: 'pod', id: `pod:${podRef.clusterId}/${podRef.namespace}/${podRef.name}`, name: podRef.name, namespace: podRef.namespace, clusterId: podRef.clusterId }, opts: { range, clusterName: podRef.cluster } }} className="sec">
+              {tf('hostsrv.pod.open', lang, { pod: `${podRef.cluster} / ${podRef.namespace} / ${podRef.name}` })}
+            </EntityLink>
+          ) : stack.pod.matches > 1 ? tf('hostsrv.pod.many', lang, { n: stack.pod.matches }) : t('hostsrv.pod.unknown', lang)}
+        </div>
+      )}
+      <SentenceLine sentence={sentence} />
+      <ProblemLine problems={problems} pods={pods} services={problemServices} known={problemServices.length > 0} note={problemNote}
+        noneText={t('hostsrv.prob.none', lang)} unknownText={t('hostsrv.prob.noService', lang)} />
 
-      {(iis || (now && (now.cpuPct != null || now.memPct != null || now.memBytes != null || now.memTotalBytes != null))) && (
+      <ServerTiles detail={detail} stack={stack} toNs={toNs} stale={state === 'stale' ? lastMetricMs : undefined} />
+
+      {iis && <HostIISSection iis={iis} frame={frame} connections={currentSum(iis.connections, toNs)} />}
+
+      {(hasTrend || detail === null || !hasIO) && (
         <div className="pod-sec">
-          <SectionHead id="host-now" title={t('hosts.now.title', lang)} />
-          <div className="flex flex-wrap items-center gap-3">
-            {reqNow != null && <Stat label={t('hoststack.stat.req', lang)} value={decimal(reqNow, lang)} />}
-            {connNow != null && <Stat label={t('hoststack.stat.conn', lang)} value={count(connNow, lang)} />}
-            {rejNow != null && <Stat label={t('hoststack.stat.rejected', lang)} value={decimal(rejNow, lang)} tone={rejNow >= 1 ? 'err' : undefined} />}
-            {now?.cpuPct != null && <Stat label={t('hosts.now.cpu', lang)} value={percent(now.cpuPct, lang, { from: 'pct' })} tone={now.cpuPct > 85 ? 'err' : now.cpuPct > 60 ? 'warn' : undefined} />}
-            {now?.memPct != null && <Stat label={t('hosts.now.memPct', lang)} value={percent(now.memPct, lang, { from: 'pct' })} tone={now.memPct > 85 ? 'err' : now.memPct > 60 ? 'warn' : undefined} />}
-            {now?.memBytes != null && <Stat label={t('hosts.now.memUsed', lang)} value={bytes(now.memBytes, lang)} />}
-            {now?.memTotalBytes != null && <Stat label={t('hosts.now.memTotal', lang)} value={bytes(now.memTotalBytes, lang)} />}
-          </div>
+          <SectionHead id="host-trend" title={t('hostsrv.sec.server', lang)}
+            meta={!hasTrend ? undefined : sys ? tf('hostsrv.sec.serverMeta', lang, { proc: procLbl }) : t('hostsrv.sec.procMeta', lang)} />
+          {detail === null && <Empty icon="!" title={t('hostpage.loadErr', lang)} compact />}
+          {detail !== null && !hasTrend && (
+            <div className="pod-cap" data-testid="host-no-metrics">{t(hasData(iis?.requests ?? []) || stack?.disks.length ? 'hostsrv.noCpuMem' : 'hostpage.trend.empty', lang)}</div>
+          )}
+          {hasTrend && (
+            <div className="grid-2 ov-mb">
+              <HostChartCards frame={frame} items={[
+                { id: 'cpu', title: t('hostpage.trend.cpu', lang), series: cpuSeries, unit: 'percent' },
+                { id: 'mem', title: t('hostpage.trend.mem', lang), series: memSeries, unit: 'bytes',
+                  line: totalMem ? { value: totalMem, label: tf('hostsrv.memTotalLine', lang, { total: bytes(totalMem, lang) }) } : undefined },
+              ]} />
+            </div>
+          )}
         </div>
       )}
 
-      {iis && <HostIISSection iis={iis} frame={frame} />}
+      {stack && <HostDiskTable disks={stack.disks} />}
 
       <div className="pod-sec">
-        <SectionHead id="host-trend" title={t('hostpage.trend.title', lang)}
-          source={detail?.trendSource === 'system' ? 'system.* · process.*' : detail?.trendSource === 'process' ? 'process.*' : undefined} />
-        {detail === null ? (
-          <Empty icon="!" title={t('hostpage.loadErr', lang)} compact />
-        ) : cpuSeries.length === 0 && memSeries.length === 0 ? (
-          <div className="pod-cap" data-testid="host-no-metrics">{t('hostpage.trend.empty', lang)}</div>
-        ) : (
-          <div className="ov-grid ov-charts-3 ov-mb">
-            <div className="card">
-              <div className="field-hint">{t('hostpage.trend.cpu', lang)}</div>
-              {cpuSeries.length === 0 ? <div className="pod-cap">{DASH}</div>
-                : <MultiLineChart series={cpuSeries} height={180} unit="percent" xRange={xRange} syncKey={syncKey} legendStorageKey="host-page-cpu" onZoom={onZoom} onZoomReset={onZoomReset} />}
-            </div>
-            <div className="card">
-              <div className="field-hint">{t('hostpage.trend.mem', lang)}</div>
-              {memSeries.length === 0 ? <div className="pod-cap">{DASH}</div>
-                : <MultiLineChart series={memSeries} height={180} unit="bytes" xRange={xRange} syncKey={syncKey} legendStorageKey="host-page-mem" onZoom={onZoom} onZoomReset={onZoomReset} />}
-            </div>
-            {memPctSeries.length > 0 && (
-              <div className="card">
-                <div className="field-hint">{t('hosts.trend.memPct', lang)}</div>
-                <MultiLineChart series={memPctSeries} height={180} unit="percent" xRange={xRange} syncKey={syncKey} legendStorageKey="host-page-mempct" onZoom={onZoom} onZoomReset={onZoomReset} />
-              </div>
-            )}
+        <SectionHead id="host-services" title={t('hostsrv.svc.title', lang)} meta={tf('hostsrv.svc.sub', lang, { n: services.length })} />
+        <div className="table-wrap">
+          <table {...svcDt.tableProps} aria-label={t('hostsrv.svc.title', lang)}>
+            <DataTableColgroup dt={svcDt} />
+            <DataTableHead dt={svcDt} />
+            <tbody>
+              {svcDt.sortedRows.length === 0 ? (
+                <DataTableState dt={svcDt} kind="empty" message={t('hostsrv.svc.empty', lang)} />
+              ) : svcDt.sortedRows.map(s => {
+                const old = staleProcess(s, toNs) && s.lastSeenMs != null
+                  ? { text: tf('hostsrv.old', lang, { ago: agoTime(s.lastSeenMs * 1e6, lang) }), title: fmtDateTime(new Date(s.lastSeenMs)) } : null;
+                return (
+                  <tr key={s.service}>
+                    <td>
+                      <EntityLink to={{ kind: 'service', name: s.service, opts: { range } }} className="mono">{s.service}</EntityLink>
+                    </td>
+                    <td className={s.cpuPct == null || old ? 'num cell-faint' : 'num'} title={old?.title}>{s.cpuPct != null && old ? old.text : percent(s.cpuPct, lang, { from: 'pct' })}</td>
+                    <td className={s.memBytes == null || old ? 'num cell-faint' : 'num'} title={old?.title}>{s.memBytes != null && old ? old.text : bytes(s.memBytes, lang)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {stack?.kind && <HostEventsSection scope={eventScope(name, stack.service)} range={range} fromNs={fromNs} toNs={toNs} />}
+      {iis && <HostIISMore iis={iis} frame={frame} />}
+      {hasIO && (
+        <ClosedSection id="host-io" title={t('hostsrv.io', lang)} summary={t('hostsrv.io.sum', lang)} defaultOpen={!hasTrend}>
+          <div className="grid-2 ov-mb">
             <HostChartCards frame={frame} items={[
               { id: 'disk', title: t('hoststack.chart.disk', lang), series: diskIO, unit: 'bytes' },
               { id: 'net', title: t('hoststack.chart.hostNet', lang), series: network, unit: 'bytes' },
             ]} />
           </div>
-        )}
-      </div>
+        </ClosedSection>
+      )}
+      {stack?.windows && <HostWindowsSection windows={stack.windows} frame={frame} />}
+      <ClosedSection id="host-tech" title={t('hostsrv.tech', lang)} summary={t('hostsrv.tech.sum', lang)}>
+        <KeyValue items={[
+          { k: t('hostsrv.tech.id', lang), v: ent?.entity.id ?? `host:${name}`, mono: true },
+          { k: t('hostsrv.tech.os', lang), v: os },
+          { k: t('hostsrv.tech.zone', lang), v: detail?.zone },
+          { k: t('hostsrv.tech.service', lang), v: stack?.service },
+          { k: t('hostsrv.tech.lastSeen', lang), v: lastSeenAt },
+          { k: t('hostsrv.tech.source', lang), v: sources },
+        ]} />
+      </ClosedSection>
 
-      {stack && <HostDiskTable disks={stack.disks} />}
-      {stack?.kind && <HostWindowsSection scope={eventScope(name, stack.service)} windows={stack.windows} range={range} fromNs={fromNs} toNs={toNs} frame={frame} />}
+      {stack && failedParts(stack, lang).length > 0 && (
+        <div className="pod-cap" data-testid="host-failed">{tf('hostsrv.failed', lang, { names: joinAnd(failedParts(stack, lang), lang) })}</div>
+      )}
+      {stack && !stack.pod && <div className="pod-cap" data-testid="host-missing">{tf('hostsrv.missing', lang, { names: missingParts(stack, { hostLevel: sys }, lang).join(', ') })}</div>}
+    </div>
+  );
+}
 
-      <div className="pod-sec">
-        <SectionHead id="host-services" title={t('hostpage.svc.title', lang)} meta={tf('hostpage.svc.sub', lang, { n: services.length })} />
-        <div className="table-wrap">
-          <table {...svcDt.tableProps} aria-label={t('hostpage.svc.title', lang)}>
-            <DataTableColgroup dt={svcDt} />
-            <DataTableHead dt={svcDt} />
-            <tbody>
-              {svcDt.sortedRows.length === 0 ? (
-                <DataTableState dt={svcDt} kind="empty" message={t('hostpage.svc.empty', lang)} />
-              ) : svcDt.sortedRows.map(s => (
-                <tr key={s.service}>
-                  <td>
-                    <EntityLink to={{ kind: 'service', name: s.service, opts: { range } }} className="mono">{s.service}</EntityLink>
-                  </td>
-                  <td className={s.cpuPct == null ? 'num cell-faint' : 'num'}>{percent(s.cpuPct, lang, { from: 'pct' })}</td>
-                  <td className={s.memBytes == null ? 'num cell-faint' : 'num'}>{bytes(s.memBytes, lang)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+/** Karolar: her sayı paydasıyla. Ölçülmeyen karo çizilmez; ölçülüp eskiyen "—" ve son veri zamanıyla. */
+function ServerTiles({ detail, stack, toNs, stale }: { detail: HostDetail | null | undefined; stack: HostStack | undefined; toNs: number; stale: number | undefined }) {
+  const lang = useLang();
+  const now = detail?.now;
+  const iis = stack?.iis;
+  const old = stale == null ? undefined : tf('hostsrv.tile.old', lang, { ago: agoTime(stale * 1e6, lang) });
+  const pct = (v: number) => percent(v, lang, { from: 'pct', digits: 0 });
+  const rejected = iis ? currentSum(iis.rejectedPerMin, toNs) : null;
+  const requests = iis ? currentSum(iis.requests, toNs) : null;
+  const disk = stack?.disks.reduce<HostStack['disks'][number] | undefined>((a, d) => (!a || d.usedPct > a.usedPct ? d : a), undefined);
+  const tiles = [
+    rejected != null && { id: 'rejected', label: t('hostsrv.tile.rejected', lang), value: tf('hostsrv.perMin', lang, { v: decimal(rejected, lang) }), sub: t('hostsrv.tile.rejectedSub', lang), tone: rejected >= 1 ? 'err' as const : undefined },
+    requests != null && { id: 'req', label: t('hostsrv.tile.req', lang), value: tf('hostsrv.perSec', lang, { v: decimal(requests, lang) }), sub: tf('hostsrv.tile.reqSub', lang, { n: count(iis?.sites.length ?? 0, lang) }) },
+    now?.cpuPct != null && { id: 'cpu', label: t('hosts.now.cpu', lang), value: old ? DASH : pct(now.cpuPct), sub: old ?? t('hostsrv.tile.cpuSub', lang), tone: old ? undefined : usageTone(now.cpuPct) },
+    (now?.memPct != null || now?.memBytes != null) && {
+      id: 'mem', label: t('hostsrv.tile.mem', lang),
+      value: old ? DASH : now.memPct != null ? pct(now.memPct) : bytes(now.memBytes, lang),
+      sub: old ?? (now.memBytes == null ? t('hostsrv.tile.cpuSub', lang)
+        : now.memTotalBytes != null ? tf('hostsrv.tile.memSub', lang, { total: bytes(now.memTotalBytes, lang), used: bytes(now.memBytes, lang) })
+          : tf('hostsrv.tile.memNoTotal', lang, { used: bytes(now.memBytes, lang) })),
+      tone: old || now.memPct == null ? undefined : usageTone(now.memPct),
+    },
+    disk && { id: 'disk', label: t('hostsrv.tile.disk', lang), value: old ? DASH : pct(disk.usedPct), sub: old ?? tf('hostsrv.tile.diskSub', lang, { disk: disk.name, free: bytes(disk.freeBytes, lang) }), tone: !old && attentionNotes({ disks: [disk], nowMs: 0 }).length ? 'warn' as const : undefined },
+  ].filter(x => !!x);
+  if (tiles.length === 0) return null;
+  // Reddedilen istek yalnız gerçekten varken başa geçer.
+  const ordered = rejected != null && rejected < 1 ? [...tiles.filter(x => x.id !== 'rejected'), ...tiles.filter(x => x.id === 'rejected')] : tiles;
+  return (
+    <div className="flex flex-wrap items-stretch gap-3" id="host-now" data-testid="host-tiles">
+      {ordered.map(x => <Stat key={x.id} label={x.label} value={x.value} sub={x.sub} tone={x.tone} />)}
     </div>
   );
 }

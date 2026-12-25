@@ -7,6 +7,7 @@
 //   endpoint → Problem'de endpoint alanı yok: servisinde açık Problem varsa
 //              'inherited' (endpoint'e bağlanması audit'e kalır), yoksa 'none'
 import type { Problem } from '@/lib/types';
+import { indexProblems, problemsAt } from '@/pages/host/hostAttention';
 import { parseEpId, parsePodId, type Kind } from './model';
 
 export type HealthState = 'open' | 'inherited' | 'none' | 'unknown';
@@ -25,10 +26,10 @@ export function healthFromProblems(problems: Problem[] | null | undefined, kind:
   }
   if (kind === 'pod') {
     const name = parsePodId(id)?.pod ?? '';
-    const own = open.filter(p => !!p.pod && p.pod === name);
+    // Host'lar listesi ve node sayfasıyla aynı kural: servis Problem'i pod'u yazılıysa yalnız o pod'undur.
+    const { own, inherited } = problemsAt(indexProblems(problems), { pods: [name], services });
     if (own.length) return { state: 'open', problems: own };
-    const inh = svcOpen(services);
-    return { state: inh.length ? 'inherited' : 'none', problems: inh };
+    return { state: inherited.length ? 'inherited' : 'none', problems: inherited };
   }
   const svc = parseEpId(id)?.service ?? '';
   const inh = svcOpen([svc]);

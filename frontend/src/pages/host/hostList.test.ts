@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import type { HostKind, HostRow } from '@/lib/types';
 import { readUrlParams, writeUrlParams } from '@/lib/urlParams';
 import { buildHostRows } from './hostRows';
-import { indexProblems, rowAttention } from './hostAttention';
+import { indexProblems } from './hostAttention';
+import { rowAttention } from './hostListAttention';
 import { activeFilters, filterHosts, holdOrder, hostFacets, HOSTS_URL_SPEC, NO_FILTER, sortHosts, type HostFilter } from './hostList';
 
 const TO = 1_000_000e9;

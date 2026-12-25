@@ -41,7 +41,7 @@ export function HostOrPodView(p: HostServerViewProps) {
           <PodLeadCard lead={{ bold: t('podpage.unplaced.known', lang), tail: '' }}
             after={<EntityLink to={{ kind: 'pod', ref: { pod: name, cluster: cluster || clusterId, namespace, range: encodeRange(p.range) } }} className="mono">{name}</EntityLink>} />
         </div>
-        <HostServerView {...p} />
+        <HostServerView {...p} podSaid />
       </>
     );
   }
@@ -77,7 +77,7 @@ function UnplacedPod({ place, ...p }: HostServerViewProps & { place: HostPlace }
       </div>
       <section className="podst-card">
         <CollapsedSection id="host-today" title={t('podpage.unplaced.today', lang)} summary={t('podpage.unplaced.todaySum', lang)} open={open} onOpenChange={setOpen}>
-          <HostServerView {...p} />
+          <HostServerView {...p} podSaid />
         </CollapsedSection>
       </section>
     </>

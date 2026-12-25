@@ -1,10 +1,10 @@
 // HostListSentence — /hosts sayfasının ilk satırı: ne dikkat istiyor ve neye
 // bakıldı (Host'lar planı §3, operatör onayı 2026-12-25). Metin ve sayılar
-// pages/host/hostAttention.ts hostSentence'tan; burada yalnız çizim.
+// pages/host/hostListAttention.ts hostSentence'tan; burada yalnız çizim.
 import { Fragment } from 'react';
 import { Link } from 'react-router';
 import { t, useLang } from '@/lib/i18n';
-import type { HostSentence } from '@/pages/host/hostAttention';
+import type { HostSentence } from '@/pages/host/hostListAttention';
 import type { HostListRow } from '@/pages/host/hostRows';
 
 /** sentence null = okumalar sürüyor; sayı ancak hepsi bitince yazılır. */

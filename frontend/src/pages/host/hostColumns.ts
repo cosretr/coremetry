@@ -4,7 +4,7 @@
 // `?s_hosts=` linkleri aynı sıralamayı açar.
 import type { ColumnDef } from '@/components/coremetry/DataTable';
 import { t, type Lang } from '@/lib/i18n';
-import type { RowAttention } from './hostAttention';
+import type { RowAttention } from './hostListAttention';
 import { cpuSort } from './hostList';
 import { hostStatus, isSilent, serverSort, type HostListRow } from './hostRows';
 

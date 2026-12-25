@@ -11,6 +11,8 @@
 import type { ClusterNodeRow, HostAttention, HostAttentionItem, HostKind, HostPodRef, HostRow, TimeRange } from '@/lib/types';
 import { t, tf, type Lang } from '@/lib/i18n';
 import { durationCoarse } from '@/lib/format/duration';
+import { attentionNotes } from './hostAttention';
+import { noteTexts } from './hostAttentionText';
 import { isPod, rowKinds } from './hostKinds';
 import { nodeUsage, usageOf, type HostUsage } from './hostUsage';
 
@@ -150,7 +152,7 @@ export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead,
 /** Son verinin yaşı (sn), pencere sonuna göre. */
 export const lastAge = (r: Pick<HostRow, 'lastSeen'>, toNs: number): number => Math.max(0, (toNs - r.lastSeen) / 1e9);
 
-/** Susmuş host: aralıkta görüldü, veri kesildi. Yalnız node olarak bilinen satırın son görülmesi yoktur. */
+/** Susmuş host: aralıkta görüldü, veri kesildi (`up`: sunucunun isStale ile aynı 5 dk'lık kararı). Yalnız node olarak bilinen satırın son görülmesi yoktur. */
 export const isSilent = (r: Pick<HostListRow, 'up' | 'nodeOnly'>): boolean => !r.nodeOnly && !r.up;
 
 export interface HostStatus {
@@ -162,26 +164,12 @@ export interface HostStatus {
   rank: 0 | 1 | 2;
 }
 
-const PRESSURE: readonly (readonly [string, string])[] = [
-  ['MemoryPressure', 'hosts.node.memPressure'], ['DiskPressure', 'hosts.node.diskPressure'], ['PIDPressure', 'hosts.node.pidPressure'],
-];
-
-/** Node'un kendi durumu: tek sözcük + dikkat notları. Aynı kural "Durum" ve "Dikkat"te. */
-export function nodeIssues(n: Pick<ClusterNodeRow, 'ready' | 'pressure' | 'unschedulable'>, lang: Lang): { text: string; tone: 'err' | 'warn' }[] {
-  const out: { text: string; tone: 'err' | 'warn' }[] = [];
-  if (n.ready === 'false') out.push({ text: t('hosts.node.notReady', lang), tone: 'err' });
-  if (n.ready === 'unknown') out.push({ text: t('hosts.node.unknown', lang), tone: 'warn' });
-  for (const [k, key] of PRESSURE) if (n.pressure?.includes(k)) out.push({ text: t(key, lang), tone: 'warn' });
-  if (n.unschedulable) out.push({ text: t('hosts.node.cordon', lang), tone: 'warn' });
-  return out;
-}
-
 /** Durum hücresi. Node'un hazır olmaması / baskı / cordon host'un "ayakta"sını ezer: metrik gelmesi node'un sağlıklı olduğunu göstermez. */
 export function hostStatus(r: Pick<HostListRow, 'up' | 'lastSeen' | 'node' | 'nodeOnly'>, toNs: number, lang: Lang): HostStatus {
   const silent = isSilent(r);
   const since = r.lastSeen > 0 ? durationCoarse(lastAge(r, toNs), lang) : '';
   const silentWord = since ? tf('hosts.st.silent', lang, { since }) : t('hosts.st.silent0', lang);
-  const issues = r.node ? nodeIssues(r.node, lang) : [];
+  const issues = r.node ? noteTexts(attentionNotes({ node: r.node, nowMs: 0 }), lang) : [];
   if (issues.length) {
     return { word: issues[0].text, tone: issues[0].tone, title: [...issues.map(i => i.text), ...(silent ? [silentWord] : [])].join(', '), rank: 0 };
   }

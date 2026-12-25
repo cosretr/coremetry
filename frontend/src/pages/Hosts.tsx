@@ -17,7 +17,8 @@ import {
   buildHostRows, hostStatus, isSilent, lastAge, rangeEndsNow, type HostListRow,
 } from './host/hostRows';
 import { cpuCell, memCell, type UsageCell } from './host/hostUsage';
-import { hostSentence, indexProblems, rowAttention, type RowAttention } from './host/hostAttention';
+import { indexProblems } from './host/hostAttention';
+import { hostSentence, rowAttention, type RowAttention } from './host/hostListAttention';
 import { activeFilters, filterHosts, holdOrder, hostFacets, HOSTS_URL_SPEC, NO_FILTER, sortHosts } from './host/hostList';
 import { DEFAULT_SORT, hostCols, memTotalOf, netBps, SORT_IDS, type AttMap } from './host/hostColumns';
 import { createLimiter, NODE_READS_MAX } from './host/nodeReads';
@@ -43,7 +44,7 @@ const MAX_WINDOW_NS = 6 * 3600e9; // sunucu sınırı (chstore.ClampHostWindow)
 // operatör onayı 2026-12-25, mockup docs/frontend/mockups/hostlar-sayfasi.html).
 // Sayfa önce neyin dikkat istediğini VE neye bakıldığını söyler; her sayının
 // yanında paydası ya da kaynağı yazar. Kurallar SAF dosyalarda: satır
-// host/hostRows, sayı host/hostUsage, dikkat + cümle host/hostAttention,
+// host/hostRows, sayı host/hostUsage, dikkat kuralı host/hostAttention, hücre + cümle host/hostListAttention,
 // süzgeç + sıra host/hostList.
 //
 // Satır hedefi: yeri kesin bilinen pod → /pod, node → node sayfası, gerisi

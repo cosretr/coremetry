@@ -2721,6 +2721,34 @@ export interface ClusterNodeRow {
   /** v0.10.2566 — cordon (kube_node_spec_unschedulable == 1); yok = zamanlanabilir ya da seri yok. */
   unschedulable?: boolean;
 }
+// GET /api/clusters/nodes/top-pods (thanos.NodeTopPods): CPU'da ya da bellekte
+// ilk 5'e giren pod'lar. null = ölçülemedi; sınır null = yok (limitsFailed değilse).
+export interface NodePodUsage {
+  namespace: string;
+  pod: string;
+  cpuCores: number | null;
+  memBytes: number | null;
+  cpuLimitCores: number | null;
+  memLimitBytes: number | null;
+}
+export interface NodeTopPods {
+  pods: NodePodUsage[];
+  measured: number;
+  cpuFailed?: boolean;
+  memFailed?: boolean;
+  limitsFailed?: boolean;
+}
+// GET /api/clusters/nodes/disk (thanos.NodeDisk): kök disk, kullanılan yüzde.
+// recent = sayfanın aralığından bağımsız son 6 saat, 5 dk adım.
+export interface NodeDisk {
+  sizeBytes?: number;
+  freeBytes?: number;
+  trend: { bucket: number; value: number }[];
+  recent: { bucket: number; value: number }[];
+  sizeFailed?: boolean;
+  trendFailed?: boolean;
+  recentFailed?: boolean;
+}
 export interface ClusterNodesResponse {
   cluster: string;
   nodes: ClusterNodeRow[] | null;
@@ -11852,7 +11880,8 @@ export interface HostIIS {
   rejectedPerMin: SpanMetricSeries[];
   network: SpanMetricSeries[];
 }
-export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number }
+/** readMs / writeMs: son 15 dk'da işlem başına süre; yoksa ölçülemedi ya da işlem olmadı. */
+export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number; readMs?: number; writeMs?: number }
 export interface HostWindows { processorQueue: SpanMetricSeries[]; pageFilePct: SpanMetricSeries[]; committedBytes: SpanMetricSeries[] }
 export interface HostStack {
   host: string;
@@ -11864,7 +11893,14 @@ export interface HostStack {
   disks: HostDisk[];
   diskIO: SpanMetricSeries[];
   network: SpanMetricSeries[];
+  /** Ajanın bildirdiği işletim sistemi metni. */
+  osText?: string;
+  /** Doluysa bu ad bir pod; ref yalnız tek kesin eşleşmede. */
+  pod?: { matches: number; ref?: HostPodRef };
+  /** Okunamayan aileler; boş gelen bölüm bunlardaysa "yok" değil "denetlenemedi". */
+  failed?: HostStackPart[];
 }
+export type HostStackPart = 'iis' | 'disks' | 'diskIO' | 'network' | 'windows' | 'diskLatency';
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
 /** diskRead false = disk temiz değil, okunmadı. */
 export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }

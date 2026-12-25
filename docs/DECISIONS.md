@@ -19084,3 +19084,16 @@ yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:
 - **Seri tavanı:** bu okumalar 8.000 seri alır (genel tavan 1.000 kalır). Eskiden 1.000'i geçen host'lar sessizce düşüyordu; şimdi 8.000 de
   aşılırsa yanıtın not başlığı söyler.
 - Metrikleri ClickHouse'tan okuyan yol havuzları hâlâ toplamaz (metrikler yalnız VictoriaMetrics'te).
+
+## 2026-12-25 — Host'lar listesi, sunucu, node ve pod sayfası yeni düzende
+
+- **Operatör:** "Host'lar sayfasını örnekteki gibi yap". Mockup `docs/frontend/mockups/hostlar-sayfasi.html`, plan
+  `docs/frontend/hosts-page-plan.md`. Karar 1, 3, 4, 5 ve 7 yürürlükte.
+- **Karar 2 ertelendi:** listedeki pod CPU / bellek sayıları Thanos'tan OKUNMAZ; prod maliyeti ölçülmedi. Liste uygulamanın kendi
+  ölçümünü "uygulamadan" diye yazar. Pod sayfası tek pod için önce Thanos'u okur, yoksa uygulamanın ölçümüne düşer ve bunu söyler.
+- **Karar 6 ayrı iş:** durmuş IIS havuzu ve dolu disk Problem açmaz, bildirim göndermez; sayfa bunu yazar. "Bellek artıyor" da yalnız ekranda.
+- **Dikkat kuralı tek yerde:** `frontend/src/pages/host/hostAttention.ts` (liste, sunucu, node, pod). Pod'u yazılı Problem yalnız o
+  pod'undur; servis Problem'i servisi çalıştıran host'larındır. Pod sayfası eskiden başka pod'a yazılmış Problem'i de "servisinde" sayıyordu.
+  Kısa sözcükler `hostAttentionText.ts`. %85 ve 5 dakika sunucuda da uygulanır; test iki tarafı karşılaştırır.
+- **Boş hücre denetlendi demektir, "—" denetlenemedi** (nedeni ipucunda). Açık problem listesi kesikse boş hücre yazılmaz.
+- **Bilinen sınır:** Problem'in cluster'ı kurala girmez; aynı adlı pod iki cluster'da varsa ikisi de işaretlenir.

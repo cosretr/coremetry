@@ -5,7 +5,7 @@ import { sortRows, type DataTableColumn, type SortState } from '@/lib/dataTable'
 import { boolParam, enumParam } from '@/lib/urlParams';
 import { urlSpec, zParam, zText } from '@/lib/urlSchema';
 import { isSilent, type HostClass, type HostListRow } from './hostRows';
-import type { RowAttention } from './hostAttention';
+import type { RowAttention } from './hostListAttention';
 
 export type KindFilter = HostClass | '';
 export const HOST_CLASSES: readonly HostClass[] = ['pod', 'node', 'server', 'unk'];

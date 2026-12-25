@@ -12,7 +12,7 @@ package api
 //
 // Kaynak metricSource seam'i (CH ya da VM, /hosts'un geri kalanıyla aynı).
 // Maliyet: önce varlık yoklaması; tek sunucu ≤ 14 QueryMetric (4 paralel),
-// ≤ 6 sa, ≤ 60 nokta; Windows sayaçları kapalıysa servis adı için ≤ 3 okuma daha. Liste 15 dk pencere, 5 dk adım; disk yalnız Windows
+// Windows'ta disk gecikmesi için 2 daha, ≤ 6 sa, ≤ 60 nokta; Windows sayaçları kapalıysa servis adı için ≤ 3 okuma daha. Liste 15 dk pencere, 5 dk adım; disk yalnız Windows
 // sunucuları için okunur (≤ hostAttentionHostCap ad).
 
 import (
@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -104,6 +105,10 @@ type HostDisk struct {
 	UsedPct    float64 `json:"usedPct"`
 	FreeBytes  float64 `json:"freeBytes"`
 	TotalBytes float64 `json:"totalBytes"`
+	// ReadMs / WriteMs — son 15 dk'nın ortalaması, yalnız Windows. nil = ölçü
+	// yok ya da o yönde işlem olmadı.
+	ReadMs  *float64 `json:"readMs,omitempty"`
+	WriteMs *float64 `json:"writeMs,omitempty"`
 }
 
 // HostWindows — Windows sayaçları.
@@ -123,6 +128,11 @@ type HostStack struct {
 	Disks   []HostDisk                 `json:"disks"`
 	DiskIO  []chstore.SpanMetricSeries `json:"diskIO"`  // read | write, bayt/sn
 	Network []chstore.SpanMetricSeries `json:"network"` // receive | transmit, bayt/sn
+	OSText  string                     `json:"osText,omitempty"`
+	Pod     *HostStackPod              `json:"pod,omitempty"`
+	// Failed — okunamayan aileler (iis | disks | diskIO | network | windows |
+	// diskLatency). Boş bölüm "yok" demektir, buradaki "bilinmiyor".
+	Failed []string `json:"failed,omitempty"`
 }
 
 // HostAttentionItem — listedeki tek uyarı.
@@ -154,9 +164,19 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	key := fmt.Sprintf("hosts-stack:%s:%s:%s", src.Name(), host, cacheBucket(from, to))
+	ids := s.entityClusterIDs() // pod kanıtı kayıtlı cluster'larda aranır
+	slices.Sort(ids)
+	key := fmt.Sprintf("hosts-stack2:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
-		return buildHostStack(ctx, src, host, from, to)
+		st, err := buildHostStack(ctx, src, host, from, to)
+		if err != nil {
+			return nil, err
+		}
+		s.addHostIdentity(ctx, src, st, to)
+		if len(st.Failed) > 0 {
+			return uncacheable(st), nil
+		}
+		return st, nil
 	})
 }
 
@@ -245,40 +265,61 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 	flt := []chstore.FilterExpr{{Key: rd.hostKey, Op: "=", Values: []string{host}}}
 
 	var state, uptime, queue, age, rejected, requests, conns, siteNet, fs, disk, net, procQ, page, committed []chstore.SpanMetricSeries
-	g, gctx := errgroup.WithContext(ctx)
+	// Düşen okuma yalnız kendi ailesini boş bırakır; hepsi düşerse hata.
+	var mu sync.Mutex
+	var firstErr error
+	failed, errs, reads := map[string]bool{}, 0, 0
+	fail := func(family string, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		failed[family] = true
+		errs++
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	var g errgroup.Group
 	g.SetLimit(hostStackParallel)
 	for _, q := range []struct {
+		family  string
 		dst     *[]chstore.SpanMetricSeries
 		names   []string
 		agg     string
 		groupBy []string
 	}{
-		{&state, iisPoolState, "last", []string{pool}},
-		{&uptime, iisPoolUptime, "last", []string{pool}},
-		{&queue, iisQueueCount, "last", []string{pool}},
-		{&age, iisQueueAge, "last", []string{pool}},
-		{&rejected, iisRejected, "rate", []string{pool}},
-		{&requests, iisRequests, "rate", []string{site, "request"}},
-		{&conns, iisConnections, "avg", []string{site}},
-		{&siteNet, iisNetwork, "rate", []string{site, "direction"}},
-		{&fs, hostFilesystem, "last", []string{"mountpoint", "state"}},
-		{&disk, hostDiskIO, "rate", []string{"direction"}},
-		{&net, hostNetIO, "rate", []string{"direction"}},
-		{&procQ, winProcQueue, "avg", []string{rd.svcKey}},
-		{&page, winPageFile, "avg", []string{rd.svcKey}},
-		{&committed, winCommitted, "avg", []string{rd.svcKey}},
+		{"iis", &state, iisPoolState, "last", []string{pool}},
+		{"iis", &uptime, iisPoolUptime, "last", []string{pool}},
+		{"iis", &queue, iisQueueCount, "last", []string{pool}},
+		{"iis", &age, iisQueueAge, "last", []string{pool}},
+		{"iis", &rejected, iisRejected, "rate", []string{pool}},
+		{"iis", &requests, iisRequests, "rate", []string{site, "request"}},
+		{"iis", &conns, iisConnections, "avg", []string{site}},
+		{"iis", &siteNet, iisNetwork, "rate", []string{site, "direction"}},
+		{"disks", &fs, hostFilesystem, "last", []string{"mountpoint", "state"}},
+		{"diskIO", &disk, hostDiskIO, "rate", []string{"direction"}},
+		{"network", &net, hostNetIO, "rate", []string{"direction"}},
+		{"windows", &procQ, winProcQueue, "avg", []string{rd.svcKey}},
+		{"windows", &page, winPageFile, "avg", []string{rd.svcKey}},
+		{"windows", &committed, winCommitted, "avg", []string{rd.svcKey}},
 	} {
+		reads++
 		g.Go(func() error {
-			out, err := rd.query(gctx, q.names, q.agg, q.groupBy, flt)
+			qf := flt
+			if q.family == "disks" {
+				qf = append(slices.Clone(flt), pseudoFS)
+			}
+			out, err := rd.query(ctx, q.names, q.agg, q.groupBy, qf)
 			if err != nil {
-				return fmt.Errorf("host stack %s: %w", q.names[0], err)
+				fail(q.family, fmt.Errorf("host stack %s: %w", q.names[0], err))
+				return nil
 			}
 			*q.dst = out
 			return nil
 		})
 	}
-	if err := g.Wait(); err != nil {
-		return nil, err
+	_ = g.Wait() // hatalar fail'e yazıldı
+	if errs == reads {
+		return nil, firstErr
 	}
 
 	st := &HostStack{Host: host, Disks: foldHostDisks(fs), DiskIO: nonNilSeries(disk), Network: nonNilSeries(net)}
@@ -305,10 +346,19 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 		m := serverMetrics[i]
 		out, err := rd.query(ctx, m.names, "last", []string{rd.svcKey}, append(slices.Clone(m.filter), flt...))
 		if err != nil {
-			return nil, fmt.Errorf("host stack service %s: %w", m.names[0], err)
+			break // ad bilinmiyorsa olay günlüğü host adıyla aranır
 		}
 		st.Service = latestService(out)
 	}
+	if hasDriveLetter(st.Disks) {
+		if err := readDiskLatency(ctx, rd, flt, st.Disks); err != nil {
+			fail("diskLatency", err)
+		}
+	}
+	for f := range failed {
+		st.Failed = append(st.Failed, f)
+	}
+	sort.Strings(st.Failed)
 	return st, nil
 }
 

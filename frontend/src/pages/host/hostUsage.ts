@@ -10,6 +10,7 @@ import { bytesShort } from '@/lib/format/bytes';
 import { decimal } from '@/lib/format/number';
 import { durationCoarse } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
+import { usageTone } from './hostAttention';
 
 export interface HostUsage {
   cpuPct: number | null;
@@ -86,7 +87,6 @@ export interface UsageCell {
 }
 
 const pctText = (v: number, lang: Lang) => percent(v, lang, { from: 'pct', digits: v > 0 && v < 1 ? 1 : 0 });
-const pctTone = (v: number | null): UsageCell['tone'] => (v == null ? undefined : v > 85 ? 'err' : v > 60 ? 'warn' : undefined);
 
 /** lastSec: susmuş satırda son verinin yaşı (sn); eski değer güncelmiş gibi yazılmaz. */
 function silentCell(value: string, lastSec: number, lang: Lang): UsageCell {
@@ -105,7 +105,7 @@ export function cpuCell(u: HostUsage, lastSec: number | null, lang: Lang): Usage
     main,
     rest: u.cores != null ? `/ ${tf('hosts.cores', lang, { n: decimal(u.cores, lang) })}` : u.cpuApp ? `· ${t('hosts.fromApp', lang)}` : '',
     title: u.cpuApp ? t('hosts.fromApp.title', lang) : undefined,
-    tone: pctTone(u.cpuPct),
+    tone: usageTone(u.cpuPct),
   };
 }
 
@@ -121,5 +121,5 @@ export function memCell(u: HostUsage, lastSec: number | null, lang: Lang): Usage
         : u.memApp ? `· ${t('hosts.fromApp', lang)}` : '';
   const title = u.memOfKind === 'heap' ? tf('hosts.heap.title', lang, { used })
     : [used && u.memPct != null ? tf('hosts.used', lang, { used }) : '', u.memApp ? t('hosts.fromApp.title', lang) : ''].filter(Boolean).join(' ');
-  return { main, rest, title: title || undefined, tone: pctTone(u.memPct) };
+  return { main, rest, title: title || undefined, tone: u.memPct == null ? undefined : usageTone(u.memPct) };
 }

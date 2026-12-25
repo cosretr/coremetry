@@ -16,10 +16,9 @@ import { trPoss } from '@/lib/trSuffix';
 import { CPU_THROTTLE_THRESHOLD_PCT } from '@/features/anomalies/cpuThrottleChart';
 import { podContainerNames, type PodLine, type ThrottleState } from '@/pages/clusters/podCharts';
 import { podReadyText } from '@/pages/clusters/podUsage';
+import { isStale } from '@/pages/host/hostAttention';
 import { podSentence, podStatusWord, type PodStatusWord } from './podSentence';
 
-/** Uygulamanın son ölçümü bundan eskiyse değer değil yaşı yazılır. */
-export const APP_STALE_MS = 5 * 60_000;
 /** Bir şey sınırın bu payını geçince "Dikkat" (podStatusWord ile aynı eşik). */
 const NEAR_LIMIT_PCT = 90;
 const HOSTNAME_MAX = 63;
@@ -175,8 +174,9 @@ export function podLead(i: PodStoryInput, lang: Lang): PodLead {
 }
 
 // ── uygulamanın kendi ölçümü ──
+/** Son ölçümü eski mi (liste ve sunucu sayfasıyla aynı sınır): değer değil yaşı yazılır. */
 export function appStale(s: Pick<HostAppService, 'lastSeen'>, nowMs: number): boolean {
-  return nowMs - s.lastSeen / 1e6 > APP_STALE_MS;
+  return isStale(s.lastSeen / 1e6, nowMs);
 }
 
 const heapPct = (s: HostAppService): number => (s.heapBytes && s.heapLimitBytes ? (s.heapBytes / s.heapLimitBytes) * 100 : 0);

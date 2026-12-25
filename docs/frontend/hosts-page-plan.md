@@ -1,6 +1,16 @@
 # Host'lar listesi ve host sayfası: plan (2026-12-25)
 
-Durum: **onay bekliyor**, kod yazılmadı. Mockup: `docs/frontend/mockups/hostlar-sayfasi.html` (çift tıkla açılır).
+Durum: **onaylandı** (operatör, 2026-12-25). Mockup: `docs/frontend/mockups/hostlar-sayfasi.html` (çift tıkla açılır).
+
+| Dilim | Durum |
+|---|---|
+| 1 bellek toplamı, tek tazelik sınırı · 2 pod satırı → pod sayfası, yedeğiyle · 3 pod cümlesi | yapıldı |
+| 4 liste: cümle, arama, süzgeç, birleşik hücre, Kolonlar | yapıldı; "dikkat isteyenler üstte" (karar 3) dilim 7'den buraya alındı |
+| 5 node sayfası · 8 sunucu sayfası · 9 pod ayrıntıları | yapıldı; node cümlesindeki pod sayısı dilim 7'de |
+| 6 listede pod sayıları Thanos'tan (karar 2) | **ertelendi**: prod maliyeti ölçülmedi |
+| 7 listede yeniden başlama, CPU sınırı, bellek artışı, Linux sunucu diski | **yapılmadı**; cümle ve "?" bunu söyler |
+| Karar 6 (durmuş havuz ve dolu disk Problem açsın) | bu planın dışında, ayrı iş |
+
 Kaynak: kod okuması. Prod'daki metrik adları, seri sayıları ve Thanos süresi **ölçülmedi**; mockup tarayıcıda bakılmadı.
 
 **Hedef:** sayfa önce "sorun var mı, ne, ne zamandır" der; her sayının kime ait olduğu (pod, node, sunucu) yanında yazar.

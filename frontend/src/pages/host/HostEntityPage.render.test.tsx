@@ -13,10 +13,11 @@ const m = vi.hoisted(() => ({
   entity: null as unknown,
   detail: null as unknown,
   stack: null as unknown,
+  problems: { items: [], total: 0, truncated: false } as unknown,
   logs: [] as unknown[],
   place: null as unknown,
   app: [] as unknown[],
-  charts: [] as { unit?: string; names: string[]; n: number[] }[],
+  charts: [] as { unit?: string; names: string[]; n: number[]; lines?: string[] }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -24,6 +25,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...mod,
     api: {
       ...(mod.api as Record<string, unknown>),
+      problems: async () => m.problems,
       entity: async () => { if (!m.entity) throw new Error('404 not found'); return m.entity; },
       hostDetail: async () => m.detail,
       hostStack: async () => m.stack,
@@ -36,8 +38,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
 });
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'en' as const }));
 vi.mock('@/components/MultiLineChart', () => ({
-  MultiLineChart: ({ series, unit }: { series: { groupKey: string[]; points: unknown[] }[]; unit?: string }) => {
-    m.charts.push({ unit, names: series.map(s => s.groupKey[0]), n: series.map(s => s.points.length) });
+  MultiLineChart: ({ series, unit, thresholds }: { series: { groupKey: string[]; points: unknown[] }[]; unit?: string; thresholds?: { label?: string }[] }) => {
+    m.charts.push({ unit, names: series.map(s => s.groupKey[0]), n: series.map(s => s.points.length), lines: thresholds?.map(x => x.label ?? '') });
     return null;
   },
 }));
@@ -53,7 +55,7 @@ const ENT = (lastSeen: string): EntityDetailResponse => ({
 const SYS: HostDetail = {
   host: 'win-host-01', trendSource: 'system',
   now: { cpuPct: 53, memPct: 61, memBytes: 9 * 2 ** 30, memTotalBytes: 16 * 2 ** 30 },
-  services: [{ service: 'svc-orders', cpuPct: 3, memBytes: 300 * 2 ** 20, lastSeen: 1 }],
+  services: [{ service: 'svc-orders', cpuPct: 3, memBytes: 300 * 2 ** 20, lastSeen: NOW_S * 1e9 }],
   trend: [
     { bucket: NOW_S - 180, cpuPct: 50, memBytes: 8e9, memPct: 50, procCpuPct: 2, procMemBytes: 3e8 },
     { bucket: NOW_S - 120, cpuPct: null, memBytes: null, memPct: null, procCpuPct: null, procMemBytes: null },
@@ -86,7 +88,15 @@ async function mount(url: string): Promise<HTMLElement> {
   return host;
 }
 
-beforeEach(() => { m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = []; m.place = { host: 'win-host-01', matches: 0, pod: null, reported: false }; m.app = []; });
+async function openSection(el: HTMLElement, title: string) {
+  await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === title)!.click(); });
+  await wait();
+}
+
+beforeEach(() => {
+  m.problems = { items: [], total: 0, truncated: false }; m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = [];
+  m.place = { host: 'win-host-01', matches: 0, pod: null, reported: false }; m.app = [];
+});
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
 
 describe('HostEntityPage', () => {
@@ -99,12 +109,17 @@ describe('HostEntityPage', () => {
     expect(el.textContent).toContain('windows');
     expect(el.querySelector('[data-testid="host-state"]')?.textContent).toBe('up');
     expect(el.querySelector('a[href="/hosts"]')).toBeTruthy();
-    expect(el.textContent).toContain('Host now');
+    // every tile names what it is a share of
+    const tiles = el.querySelector('[data-testid="host-tiles"]')?.textContent ?? '';
+    expect(tiles).toContain('53%');
+    expect(tiles).toContain('9.00 GiB of the 16.0 GiB on the server');
+    // total memory is a line in the memory chart, not a chart of its own
+    expect(m.charts.find(c => c.unit === 'bytes')?.lines).toEqual(['Server total 16.0 GiB']);
+    expect([...el.querySelectorAll('[data-testid^="host-chart-"]')].map(x => x.getAttribute('data-testid'))).toEqual(['host-chart-cpu', 'host-chart-mem']);
     const cpu = m.charts.find(c => c.unit === 'percent' && c.names.includes('processes'));
     expect(cpu?.names).toEqual(['host', 'processes']);
     expect(cpu?.n).toEqual([2, 2]); // null minute is a gap, not a 0 point
-    expect(m.charts.some(c => c.unit === 'bytes')).toBe(true);
-    const rows = [...el.querySelectorAll('table[aria-label="Services on this host"] tbody tr')].map(r => r.textContent);
+    const rows = [...el.querySelectorAll('table[aria-label="Services on this server"] tbody tr')].map(r => r.textContent);
     expect(rows).toHaveLength(2);
     expect(el.querySelector('a[href^="/service"]')).toBeTruthy();
     expect(el.textContent).not.toContain('Agent');
@@ -117,7 +132,7 @@ describe('HostEntityPage', () => {
     expect(el.querySelector('[data-testid="host-no-metrics"]')).toBeTruthy();
     expect(m.charts).toHaveLength(0);
     expect(el.querySelector('[data-testid="host-state"]')?.textContent).toBe('up');
-    expect(el.querySelectorAll('table[aria-label="Services on this host"] tbody tr')).toHaveLength(2);
+    expect(el.querySelectorAll('table[aria-label="Services on this server"] tbody tr')).toHaveLength(2);
   });
 
   it('IIS host: IIS section with pools and sites, notes, disks; the event log is read only on request', async () => {
@@ -137,16 +152,25 @@ describe('HostEntityPage', () => {
       },
     } satisfies HostStack;
     const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
-    expect(el.querySelector('[data-testid="host-kind"]')?.textContent).toBe('IIS server');
-    expect(el.querySelector('[data-testid="host-notes"]')?.textContent).toContain('Application pool pay is stopped (16 min)');
+    expect(el.querySelector('[data-testid="host-kind"]')?.textContent).toBe('Windows server · IIS');
+    expect(el.querySelector('[data-testid="host-sentence"]')?.textContent).toMatch(/^Application pool pay has been stopped for 16 min; 612 requests were rejected in the selected range\. Disk E: is 88% full/);
+    expect(el.querySelector('[data-testid="host-problems"]')?.textContent).toBe('No open problem on the services of this server. A stopped pool does not open a problem or send a notification; it shows only here and in the list.');
+    expect(el.querySelector('[data-testid="host-tiles"]')?.textContent).toMatch(/^Rejected requests39\/min/);
     const pools = [...el.querySelectorAll('table[aria-label="Application pools"] tbody tr')].map(r => r.textContent);
     expect(pools).toHaveLength(2);
     expect(pools[0]).toContain('pay');
     expect(el.querySelectorAll('table[aria-label="Sites"] tbody tr')).toHaveLength(1);
     expect(el.querySelectorAll('table[aria-label="Disks"] tbody tr')).toHaveLength(1);
     // the classic parts stay
-    expect(el.querySelectorAll('table[aria-label="Services on this host"] tbody tr')).toHaveLength(2);
+    expect(el.querySelectorAll('table[aria-label="Services on this server"] tbody tr')).toHaveLength(2);
     expect(m.charts.some(c => c.unit === 'percent' && c.names.includes('processes'))).toBe(true);
+    // detail charts wait in closed sections
+    for (const id of ['iis-conn', 'iis-net', 'disk', 'net', 'win-committed']) expect(el.querySelector(`[data-testid="host-chart-${id}"]`)).toBeNull();
+    for (const id of ['iis-req', 'iis-rejected']) expect(el.querySelector(`[data-testid="host-chart-${id}"]`)).toBeTruthy();
+    await openSection(el, 'IIS detail charts');
+    await openSection(el, 'Disk and network traffic');
+    await openSection(el, 'Windows counters');
+    for (const id of ['iis-conn', 'iis-net', 'disk', 'net']) expect(el.querySelector(`[data-testid="host-chart-${id}"]`)).toBeTruthy();
     expect(el.querySelector('[data-testid="host-chart-win-committed"]')?.textContent).toContain('Committed memory');
     // page file has no data: no empty chart
     expect(el.querySelector('[data-testid="host-chart-win-page"]')).toBeNull();
@@ -166,7 +190,8 @@ describe('HostEntityPage', () => {
     m.detail = SYS;
     m.stack = { ...NO_STACK, service: 'branch-web', kind: 'windows' } satisfies HostStack;
     const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
-    expect(el.querySelector('[data-testid^="host-chart-win-"]')).toBeNull();
+    expect(el.querySelector('[data-testid="host-windows"]')).toBeNull();
+    expect(el.querySelector('[data-testid="host-missing"]')?.textContent).toContain('Windows counters');
     await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === 'Show')!.click(); });
     await wait();
     expect(m.logs[0]).toMatchObject({ service: 'branch-web' });
@@ -178,7 +203,7 @@ describe('HostEntityPage', () => {
     m.stack = { ...NO_STACK, service: 'branch-web', kind: 'windows', windows: { processorQueue: [ser('', 3)], pageFilePct: [], committedBytes: [ser('', 8e9)] } } satisfies HostStack;
     const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
     expect(m.logs).toHaveLength(0);
-    const all = el.querySelector('[data-testid="host-windows"] a[href^="/logs"]')!.getAttribute('href')!;
+    const all = el.querySelector('[data-testid="host-events"] a[href^="/logs"]')!.getAttribute('href')!;
     expect(new URLSearchParams(all.split('?')[1]).get('service')).toBe('branch-web');
     expect(new URLSearchParams(all.split('?')[1]).get('q')).toBe('host:"win-host-01"');
     await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === 'Show')!.click(); });
@@ -190,7 +215,61 @@ describe('HostEntityPage', () => {
     m.entity = ENT(new Date().toISOString());
     m.detail = SYS;
     const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
-    for (const id of ['host-iis', 'host-windows', 'host-kind', 'host-notes']) expect(el.querySelector(`[data-testid="${id}"]`)).toBeNull();
+    expect(el.querySelector('[data-testid="host-kind"]')?.textContent).toBe('Server');
+    for (const id of ['host-iis', 'host-iis-more', 'host-windows', 'host-events', 'host-io', 'host-failed']) expect(el.querySelector(`[data-testid="${id}"]`)).toBeNull();
+  });
+
+  it('no CPU data: disk and network charts are open, on the selected range', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = { host: 'win-host-01', services: [], trend: [] } satisfies HostDetail;
+    m.stack = { ...NO_STACK, diskIO: [ser('write', 5)], network: [ser('transmit', 7)], disks: [{ name: '/', usedPct: 40, freeBytes: 1, totalBytes: 2 }] };
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    for (const id of ['disk', 'net']) expect(el.querySelector(`[data-testid="host-chart-${id}"]`)).toBeTruthy();
+    expect(el.querySelector('[data-testid="host-no-metrics"]')).toBeNull();
+    expect(el.querySelector('[data-testid="host-missing"]')?.textContent).toContain('total CPU and memory of the server');
+  });
+
+  it('an old process value is not shown as current', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = { ...SYS, services: [{ service: 'svc-pay', cpuPct: 7, memBytes: 2 ** 30, lastSeen: (Date.now() - 16 * 60_000) * 1e6 }] };
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    const row = [...el.querySelectorAll('table[aria-label="Services on this server"] tbody tr')].find(r => r.textContent?.startsWith('svc-pay'));
+    expect(row?.textContent).toBe('svc-pay— last data 16 min ago— last data 16 min ago');
+  });
+
+  it('a source that fails is named; it is not listed as "not collected"', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.stack = { ...NO_STACK, failed: ['disks'] } satisfies HostStack;
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('[data-testid="host-failed"]')?.textContent).toContain('disks');
+    expect(el.querySelector('[data-testid="host-missing"]')?.textContent).not.toMatch(/: disks|, disks/);
+    expect(el.querySelector('[data-testid="host-sentence"]')?.textContent).toContain('not checked: disks');
+  });
+
+  it('open problems: a service problem is linked, a problem written to another pod is not', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.problems = { items: [
+      { id: 'p1', status: 'open', service: 'svc-orders', ruleName: 'error rate' },
+      { id: 'p2', status: 'open', service: 'svc-orders', ruleName: 'restart', pod: 'other-pod' },
+    ], total: 2, truncated: false };
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    const links = [...el.querySelectorAll('[data-testid="host-problems"] a')];
+    expect(links.map(a => a.getAttribute('href'))).toEqual(['/problems?problem=p1']);
+    expect(links[0].textContent).toBe('svc-orders, error rate →');
+  });
+
+  it('the name is a pod: link when the place is known, plain words when not', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.stack = { ...NO_STACK, pod: { matches: 1, ref: { clusterId: 'c1', cluster: 'cluster-a', namespace: 'shop', name: 'win-host-01' } } } satisfies HostStack;
+    let el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('[data-testid="host-pod"] a')?.getAttribute('href')).toContain('/pod');
+    act(() => root?.unmount()); host?.remove();
+    m.stack = { ...NO_STACK, pod: { matches: 0 } } satisfies HostStack;
+    el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('[data-testid="host-pod"]')?.textContent).toContain('its cluster is not known');
   });
 
   it('unknown host: proper empty state with a way back to the list', async () => {
@@ -221,9 +300,13 @@ describe('HostEntityPage', () => {
   it('host is a pod with a known place: link to the pod page, host view as before', async () => {
     m.entity = ENT(new Date().toISOString());
     m.detail = SYS;
+    m.stack = { ...NO_STACK, pod: { matches: 1, ref: { clusterId: 'c-1', cluster: 'kume-a', namespace: 'shop', name: 'win-host-01' } } } satisfies HostStack;
     m.place = { host: 'win-host-01', matches: 1, reported: true, pod: { clusterId: 'c-1', cluster: 'kume-a', namespace: 'shop', name: 'win-host-01' } };
     const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    // söz bir kez söylenir: sunucu görünümü kendi satırını yinelemez
+    expect(el.querySelectorAll('a[href^="/pod?"]')).toHaveLength(1);
     expect(el.querySelector('a[href^="/pod?"]')?.getAttribute('href')).toContain('cluster=kume-a');
     expect(el.querySelector('[data-testid="host-page"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="host-pod"]')).toBeNull();
   });
 });

@@ -6,6 +6,7 @@
 // (system.* / process.* trendi, "şimdi" bloğu, servis başına süreç CPU /
 // bellek). Hepsi tablo testli (hostPage.test.ts).
 import type { HostDetail, HostTrendPoint, SpanMetricSeries } from '@/lib/types';
+import { isStale } from './hostAttention';
 
 const HOST_PREFIX = 'host:';
 
@@ -48,7 +49,7 @@ export type HostState = 'up' | 'stale' | 'gone' | 'unknown';
  */
 export function hostState(trend: readonly HostTrendPoint[], toNs: number, entityLive?: 'live' | 'stale' | 'gone'): HostState {
   const last = lastMetricBucket(trend);
-  if (last != null) return (last + 60) * 1e9 > toNs - 300e9 ? 'up' : 'stale';
+  if (last != null) return isStale((last + 60) * 1000, toNs / 1e6) ? 'stale' : 'up';
   if (entityLive === 'live') return 'up';
   if (entityLive === 'stale') return 'stale';
   if (entityLive === 'gone') return 'gone';
@@ -82,6 +83,8 @@ export interface HostServiceItem {
   /** Servisin bu host'taki süreç CPU %'si — metrik yoksa null (0 uydurulmaz). */
   cpuPct: number | null;
   memBytes: number | null;
+  /** Süreç ölçümünün son görülmesi (ms); ölçüm yoksa null. */
+  lastSeenMs: number | null;
 }
 
 /**
@@ -93,7 +96,7 @@ export interface HostServiceItem {
 export function hostServiceItems(entityServices: readonly string[] | undefined, detailServices: HostDetail['services'] | undefined): HostServiceItem[] {
   const by = new Map<string, HostServiceItem>();
   for (const s of entityServices ?? []) {
-    if (s) by.set(s, { service: s, cpuPct: null, memBytes: null });
+    if (s) by.set(s, { service: s, cpuPct: null, memBytes: null, lastSeenMs: null });
   }
   for (const r of detailServices ?? []) {
     if (!r.service) continue;
@@ -101,9 +104,16 @@ export function hostServiceItems(entityServices: readonly string[] | undefined, 
       service: r.service,
       cpuPct: r.cpuPct > 0 ? r.cpuPct : null,
       memBytes: r.memBytes > 0 ? r.memBytes : null,
+      lastSeenMs: r.lastSeen > 0 ? r.lastSeen / 1e6 : null,
     });
   }
   return [...by.values()].sort((a, b) => a.service.localeCompare(b.service));
+}
+
+/** Süreç değeri güncel mi; değilse sayı yerine son görülmesi yazılır (durmuş
+ *  havuzun süreci gibi). Pencere sonuna göre: geçmiş pencerede "şimdi" değil. */
+export function staleProcess(s: Pick<HostServiceItem, 'cpuPct' | 'memBytes' | 'lastSeenMs'>, toNs: number): boolean {
+  return (s.cpuPct != null || s.memBytes != null) && s.lastSeenMs != null && isStale(s.lastSeenMs, toNs / 1e6);
 }
 
 /** Host'un hiçbir izi yok mu (bilinmeyen host → boş durum). */
