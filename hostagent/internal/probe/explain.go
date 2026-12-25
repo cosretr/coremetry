@@ -91,6 +91,14 @@ func explain(err error, addr string, installed bool) (why, next string) {
 			"Sertifikayı ve bu sunucunun saatini denetleyin."
 	case errors.As(err, &rec), has("first record does not look like a TLS handshake"):
 		return "Adres şifreli (TLS) bağlantı beklemiyor.", "Adresi ve portu denetleyin."
+	case has("forcibly closed", "connection reset by peer", "handshake failed: EOF"):
+		// Windows reports a plaintext port this way: the peer closes before the
+		// answer is read. A firewall that cuts TLS looks the same.
+		if has("handshake") {
+			return "Bağlantı, şifreleme (TLS) kurulurken kesildi.",
+				"Portun TLS beklediğini ve aradaki güvenlik duvarının ya da vekil sunucunun bağlantıyı kesmediğini denetleyin."
+		}
+		return "Karşı taraf bağlantıyı kesti.", "Adresi, portu ve aradaki güvenlik duvarını denetleyin."
 	case code == codes.Unimplemented, has("unknown service", "unknown method"):
 		return "Adres yanıt veriyor ama bir Collector değil.", "Collector adresini ve portunu denetleyin."
 	case code == codes.Unauthenticated || code == codes.PermissionDenied:

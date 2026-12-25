@@ -141,8 +141,10 @@ func TestExplainRecorded(t *testing.T) {
 		"name resolver error: produced zero addresses":                            "DNS",
 		"unknown service opentelemetry.proto.collector.metrics.v1.MetricsService": "bir Collector değil",
 		"data refused due to high memory usage":                                   "Collector dolu",
-		`connection error: desc = "transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate signed by unknown authority"`: "tanınmıyor",
-		`connection error: desc = "transport: Error while dialing: dial tcp 192.0.2.1:4317: connect: connection refused"`:                                         "reddedildi",
+		`connection error: desc = "transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate signed by unknown authority"`:                                   "tanınmıyor",
+		`connection error: desc = "transport: Error while dialing: dial tcp 192.0.2.1:4317: connect: connection refused"`:                                                                           "reddedildi",
+		`connection error: desc = "transport: authentication handshake failed: read tcp 127.0.0.1:58423->127.0.0.1:58408: wsarecv: An existing connection was forcibly closed by the remote host."`: "şifreleme (TLS) kurulurken kesildi",
+		"read tcp 192.0.2.5:50000->192.0.2.1:4317: read: connection reset by peer":                                                                                                                  "bağlantıyı kesti",
 		"something new": "Collector veriyi kabul etmedi: something new.",
 	} {
 		why, next := ExplainRecorded(msg, "otel.example.internal:4317")
