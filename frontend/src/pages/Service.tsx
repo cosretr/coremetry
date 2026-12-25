@@ -505,7 +505,7 @@ function ServiceDetailInner() {
   // yalnız burası ayırır. Yükleniyor yok (gövde ilk yüklemede bağlanmaz),
   // yeniden deneme yok (üstteki QueryError'ın ↻'si sayfanın tek denemesi).
   const opsState: Omit<DataTableStateProps<OperationSummary>, 'dt'> =
-    bundleErr ? { kind: 'error' } : { kind: 'empty', message: 'Bu pencerede operasyon yok' };
+    bundleErr ? { kind: 'error' } : { kind: 'empty', message: tr('ops.empty') };
 
   // v0.10.2488 (dilim 4, A2) — başlık sağlık noktası tek tanımdan: yalnız
   // bundle'ın zaten getirdiği AÇIK Problem'ler (ek istek yok). Hata oranı

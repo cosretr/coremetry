@@ -78,6 +78,18 @@ export function useServiceMeta(service: string) {
   return useQuery({ queryKey: ['trio-svc-meta', service], queryFn: () => api.serviceMetadata(service), staleTime: 300_000, enabled: !!service, retry: 1 });
 }
 
+/** v0.10.2720 — başlıktaki "Kronik hata" için oran: Services listesiyle aynı kaynak ve öncelik
+ *  (örneklenmemiş metrik, yoksa span). Yalnız açık Problem yokken okunur. */
+export function useServiceErrorRate(service: string, w: { from: number; to: number; env: string }, enabled: boolean, spanPct: number | undefined): number | null {
+  const q = useQuery({
+    queryKey: ['trio-svc-err-rate', service, w.env, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
+    queryFn: () => api.servicesRedMetric({ from: Math.round(w.from), to: Math.round(w.to) }, [service], { env: w.env }),
+    enabled: enabled && !!service, staleTime: 30_000, retry: 1,
+  });
+  if (!enabled || q.isPending) return null;
+  return q.data?.services?.[service]?.errorRate ?? spanPct ?? null;
+}
+
 // ── VM RED (servis / endpoint) ──
 export interface RedWindow { rps: number | null; errPct: number | null; p95Ms: number | null; avgMs: number | null }
 export interface RedSeries {

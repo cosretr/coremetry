@@ -17,7 +17,7 @@ import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { Spinner } from '@/components/Spinner';
 import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot';
-import { useLang, useT } from '@/lib/i18n';
+import { fmtPctLang, tf, useLang, useT } from '@/lib/i18n';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { absTime, clock } from '@/lib/format/time';
 import { clusterHref, namespaceHref } from '@/lib/entityHref';
@@ -129,7 +129,8 @@ export interface HeadInfo {
  *  başlıkla aynı seviye kuralı) + durum metni. Problem durumu okunamadıysa nokta çizilmez. */
 function HealthLabel({ h }: { h: Health }) {
   const s = useS();
-  const text = h.state === 'open' ? s('hd.open') : h.state === 'inherited' ? s('hd.inherited') : h.state === 'unknown' ? s('hd.unknown') : s('hd.none');
+  const lang = useLang();
+  const text = h.chronicPct != null ? tf('hd.chronic', lang, { pct: fmtPctLang(h.chronicPct, lang) }) : h.state === 'open' ? s('hd.open') : h.state === 'inherited' ? s('hd.inherited') : h.state === 'unknown' ? s('hd.unknown') : s('hd.none');
   const level = h.state === 'unknown' ? undefined : healthFromProblems(h.problems);
   return <span className="trio-hd"><HealthDot level={level} title={text} size={10} />{text}</span>;
 }

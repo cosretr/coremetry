@@ -14,8 +14,9 @@ import { epId, epLabel, parseEpId, parsePodId, scopedClusters, scopeIds, type Tr
 import type { TrioNav } from './nav';
 import {
   podSeenRed, useClusterRef, useEndpointRows, useEndpointSplit, useOpenProblems, usePodSeen, useServiceMeta, useServicePods, useTrioWindow, momentWindow, useEndpointRed, useServiceRed,
+  useServiceErrorRate,
 } from './data';
-import { healthFromProblems } from './health';
+import { healthFromProblems, withErrorRate } from './health';
 import type { PodRowT, RedRowT } from './columns';
 import { podPanel, podRowsFromService, podRowsFromSplit, redPanel, redRowFromEndpoint } from './rows';
 import { Card, Facts, Note, RedMetricPanels, StackList, TrioFrame, momentRegions, type PanelView, type StackLine } from './frame';
@@ -35,7 +36,7 @@ import { ServiceGitOpsTab } from '@/pages/service/ServiceGitOpsTab';
 import { ServiceHttpMetricsTab } from '@/pages/service/ServiceHttpMetricsTab';
 import { ServiceMessagingTab, } from '@/pages/service/ServiceMessagingTab';
 import { ServiceLogsTab } from '@/pages/service/ServiceSignalTabs';
-import { DbCard, OpsCard } from '@/pages/service/OverviewTables';
+import { DbCard } from '@/pages/service/OverviewTables';
 import { TopEndpointsCard } from '@/pages/service/TopEndpointsCard';
 import { useT } from '@/lib/i18n';
 import { ServiceAttentionStrip } from '@/components/ServiceAttentionStrip';
@@ -88,7 +89,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   const pods = useServicePods(service, w);
   const split = useEndpointSplit(ep ? { service, path: ep.path, method: endpointScopeMethod(ep, ep.entry) || undefined } : null, w);
   const problems = useOpenProblems([service]);
-  const health = problems.pending && !problems.items.length ? healthFromProblems(null, 'service', service) : healthFromProblems(problems.items, 'service', service);
+  const healthBase = problems.pending && !problems.items.length ? healthFromProblems(null, 'service', service) : healthFromProblems(problems.items, 'service', service);
   const meta = useServiceMeta(service);
   const ann = useAnnotations([service], w.from, w.to);
   // Klasik Overview chartRegions: deploy işaretleri önce, anomali bantları (?bands=1) sonra.
@@ -99,6 +100,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
   // metrik). Klasik blok kapsamı süzemez: pod / endpoint çipinde prototip şeridi kalır.
   const classicGolden = !podKey && !ep;
   const bundle = useServiceBundle(service, w.from, w.to, w.env);
+  const health = withErrorRate(healthBase, useServiceErrorRate(service, w, healthBase.state === 'none' && !problems.error, bundle.data?.service?.errorRate));
   const windowNs = useMemo(() => ({ from: w.from, to: w.to }), [w.from, w.to]);
   // Klasik blok deploy ▼ + anomali bantlarını kendisi çizer; buradan yalnız rollout'lar + sabit an.
   const goldenExtra = useMemo(() => momentRegions(rolloutRegions(ann.items, s('ev.rollout')), state.t, state.t == null ? '' : s('chip.moment', { t: clock(state.t * 1000) })),
@@ -178,7 +180,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
             <div className="trio-foot"><Link to={nav.href({ tab: 'operasyon', panel: '' })}>{s('card.allOps', { n: (bundle.data?.operations ?? []).length })}</Link></div>
           </section>
           {/* Klasik Overview "Giriş noktaları": Top endpoints (P50 / P99 / süre payı) + Top DB statements AYNEN
-              (aynı bileşenler, aynı koşul: giriş span'i yoksa Operations kartı; satır tıkları klasik hedefler). */}
+              (aynı bileşenler, aynı koşul: giriş span'i yoksa tek cümle; satır tıkları klasik hedefler). */}
           {/* Kapsam çipi varken prototipin kapsamlı endpoint tablosu (klasik kart kapsamı süzemez). */}
           {(podKey || ep) && (
           <Card title={s('card.eps')} count={epRows.length}>
@@ -193,11 +195,10 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
           )}
           <div className="dtl-sech">{tl('ov.sech.entry')}</div>
           <div className="ov-grid ov-cols-2 ov-mb">
-            {(bundle.data?.endpoints ?? []).length > 0
-              ? <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
-                  hrefOf={r => nav.hopHref('endpoint', epId({ service, method: r.family === 'grpc' ? r.method ?? '' : '' /* HTTP satırı bütün method'ların toplamı */, path: r.path, ...(r.family === 'grpc' ? { family: 'grpc' as const } : {}) }))} />
-              : <OpsCard service={service} range={w.range} operations={bundle.data?.operations ?? []}
-                  state={bundle.isPending ? { kind: 'loading' } : bundle.isError ? { kind: 'error' } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
+            {/* v0.10.2720 — endpoint yoksa aynı operasyonlar ikinci kez çizilmez: hemen üstteki tabloda. */}
+            <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
+              state={bundle.isPending ? { kind: 'loading' } : bundle.isError ? { kind: 'error' } : { kind: 'empty', message: tl(bundle.data?.operations?.length ? 'ov.ep.emptyOps' : 'ov.ep.empty') }}
+              hrefOf={r => nav.hopHref('endpoint', epId({ service, method: r.family === 'grpc' ? r.method ?? '' : '' /* HTTP satırı bütün method'ların toplamı */, path: r.path, ...(r.family === 'grpc' ? { family: 'grpc' as const } : {}) }))} />
             <DbCard service={service} range={w.range} from={w.from} to={w.to} />
           </div>
           <ServicePodsCard nav={nav} rows={podRows} hosts={svcHosts} pending={podsPending} error={ep ? split.isError : pods.isError} scoped={!!podKey || !!ep} cluster={podKey ? '' : scopeCluster} unappliedEnv={ep ? '' : w.env} range={w.range} nowMs={nowMs} />

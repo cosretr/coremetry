@@ -19,7 +19,7 @@ import { opDisplayName } from '@/lib/opDisplayName';
 import type { TimeRange, OperationRow, SpanMetricSeries, SpanAgg } from '@/lib/types';
 import { opRowKey, opTraceFilters } from './operationRoutes';
 import { operationCardHref, operationRowOpCardRef } from '../endpoints/links'; // v0.10.1491
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 import { ScopeNote } from './ScopeNote';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
@@ -377,7 +377,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
       // toggle stays visible above so the operator flips back to raw.
       normalized ? {
         kind: 'empty',
-        message: 'Bu pencerede normalize şekil yok — normalize gruplama yeni alınan span\'larla başlar; bu pencerede henüz şekil yok.',
+        message: t('ops.emptyNorm', lang),
       }
       // v0.5.292 — short-window (≤30 min) default hits "no traffic"
       // often enough that operators reported the page as broken: a
@@ -385,10 +385,10 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
       // windows keep the plain empty state ("no ops in 24h" is "no ops").
       : isShortWindow ? {
         kind: 'empty',
-        message: `Son ${preset} içinde ${service} için trafik yok — boşta ya da az trafikli servisler kısa bir pencerede çoğu zaman span üretmez.`,
-        detail: onWiden && <Button variant="primary" onClick={onWiden}>Widen to last 1h</Button>,
+        message: tf('ops.emptyShort', lang, { p: preset, svc: service }),
+        detail: onWiden && <Button variant="primary" onClick={onWiden}>{t('ops.widen', lang)}</Button>,
       }
-      : { kind: 'empty', message: 'Bu pencerede operasyon görülmedi' }
+      : { kind: 'empty', message: t('ops.empty', lang) }
     )
     : { kind: 'no-match', onClearFilters: () => setFilter(''), returnFocusRef: searchRef };
 

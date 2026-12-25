@@ -305,7 +305,7 @@ const CEIL_RAW: Record<string, number> = {
   'pages/service/DownstreamTargetsTable.tsx': 2,
   'pages/service/HeapBaselineCard.tsx': 4,
   'pages/service/Overview.tsx': 15,
-  'pages/service/OverviewTables.tsx': 6,
+  'pages/service/OverviewTables.tsx': 3,
   'pages/service/overviewWindowKpi.ts': 1,
   'pages/service/RuntimeCharts.tsx': 2,
   'pages/service/RuntimePodChart.tsx': 2,

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Problem } from '@/lib/types';
-import { healthFromProblems } from './health';
+import { healthFromProblems, withErrorRate } from './health';
 import { epId, podId } from './model';
 
 const P = (p: Partial<Problem>): Problem => ({
@@ -31,5 +31,18 @@ describe('sağlık noktası yalnız açık Problem\'den', () => {
   });
   it('okunamadı → unknown (nokta "durum okunamadı" der, yeşil değil)', () => {
     expect(healthFromProblems(null, 'service', 'svc-a').state).toBe('unknown');
+  });
+});
+
+describe('kronik hata (v0.10.2720, audit S8)', () => {
+  const none = healthFromProblems([], 'service', 'svc-a');
+  it('açık Problem yokken %5 ve üstü; altı, bilinmeyen oran ve açık Problem değişmez', () => {
+    expect(withErrorRate(none, 12).chronicPct).toBe(12);
+    expect(withErrorRate(none, 4.9)).toBe(none);
+    expect(withErrorRate(none, null)).toBe(none);
+    const open = healthFromProblems([P({})], 'service', 'svc-a');
+    expect(withErrorRate(open, 40)).toBe(open);
+    const unknown = healthFromProblems(null, 'service', 'svc-a');
+    expect(withErrorRate(unknown, 40)).toBe(unknown);
   });
 });

@@ -18,6 +18,7 @@ vi.mock('@/lib/api', async orig => {
   return { ...o, api: { ...o.api, serviceDBQueries: (...a: unknown[]) => { m.db(...a); return Promise.resolve(m.rows); } } };
 });
 
+import { dtSortKey } from '@/lib/storage';
 import { DbCard } from './OverviewTables';
 import { TopEndpointsCard } from './TopEndpointsCard';
 
@@ -71,10 +72,53 @@ describe('sorgu kartı', () => {
   });
 });
 
+describe('sorgu kartı sırası (H10)', () => {
+  const slow = q({ statement: 'SELECT slow', count: 2, avgMs: 3000 });       // 6 s
+  const busy = q({ statement: 'SELECT busy', count: 209_000, avgMs: 148 });  // 516 dk
+  const first = (el: HTMLElement) => el.querySelector('tbody tr td a')!.textContent;
+  it('sık ve hızlı sorgu, seyrek ve yavaş sorgunun üstünde; toplam süre yazar', async () => {
+    m.rows = [slow, busy];
+    const el = await mount(db);
+    expect(first(el)).toBe('SELECT busy');
+    expect([...el.querySelectorAll('tbody tr:first-child td')].slice(1).map(td => td.textContent)).toEqual(['209,0 bin', '148 ms', '2 ms', '8,59 sa']);
+    expect([...el.querySelectorAll('thead th')].map(th => th.textContent?.replace(/[^\p{L}\d. ]/gu, '').trim())).toEqual(['Statement', 'Calls', 'Ort. süre', 'P99', 'Toplam süre']);
+  });
+  it('tarayıcıda kayıtlı eski "time" sırası yeni varsayılanı ezmez', async () => {
+    localStorage.setItem(dtSortKey('svc-ov-db'), JSON.stringify({ id: 'time', dir: 'desc' }));
+    m.rows = [slow, busy];
+    expect(first(await mount(db))).toBe('SELECT busy');
+  });
+  it('tek hata çubuğu sarartmaz, %1 ve üstü sarartır', async () => {
+    const bar = (el: HTMLElement) => el.querySelector<HTMLElement>('.ov-minibar i')!.style.background;
+    m.rows = [q({ count: 1000, errorCount: 1 })];
+    expect(bar(await mount(db))).toBe('var(--teal)');
+    act(() => { root.unmount(); }); host.remove();
+    m.rows = [q({ count: 1000, errorCount: 10 })];
+    expect(bar(await mount(db))).toBe('var(--warn)');
+  });
+  it('bağlantı sayısı: 50 satır "İlk 50", azı "Tümü"', async () => {
+    m.rows = Array.from({ length: 50 }, (_, i) => q({ statement: `SELECT ${i}` }));
+    expect((await mount(db)).querySelector('.ov-right')!.textContent).toBe('İlk 50 sorgu →');
+    act(() => { root.unmount(); }); host.remove();
+    m.rows = [q({})];
+    expect((await mount(db)).querySelector('.ov-right')!.textContent).toBe('Tümü (1) →');
+  });
+  it('boşken cümle seçili dilde', async () => {
+    m.rows = [];
+    expect((await mount(db)).textContent).toContain('Bu aralıkta veritabanı sorgusu görülmedi.');
+  });
+});
+
 describe('endpoint kartı daralamaz, bunu söyler', () => {
   const card = <TopEndpointsCard service="svc-a" range={RANGE} endpoints={[EP]} />;
   it.each([['?env=uat', 'tüm ortamlar'], ['?cluster=c1', "tüm cluster'lar"], ['?env=uat&cluster=c1', "tüm ortamlar · tüm cluster'lar"]])('%s', async (search, text) => {
     expect((await mount(card, search)).querySelector('.ov-card-h')!.textContent).toContain(text);
+  });
+  it('endpoint yoksa başlık durur, cümle tablonun içinde', async () => {
+    const el = await mount(<TopEndpointsCard service="svc-a" range={RANGE} endpoints={[]} state={{ kind: 'empty', message: 'boş cümlesi' }} />);
+    expect(el.querySelectorAll('thead th')).toHaveLength(6);
+    expect(el.querySelector('tr[data-dt-state="empty"]')!.textContent).toBe('boş cümlesi');
+    expect(el.textContent).not.toContain('Tümünü gör');
   });
   it('süzgeç yoksa not yok', async () => {
     expect((await mount(card)).textContent).not.toContain('tüm ');

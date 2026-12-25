@@ -3,12 +3,19 @@
 // v0.10.2451 — span'siz (metrik-yalnız) servis sayfası: boş span bölümleri
 // hata değil, "no traces in window" notuyla ilan edilir; okuma hatası ve
 // yükleme anında not çıkmaz (QueryError / Spinner kendi işini yapar).
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ServiceNoTracesNote } from './ServiceNoTracesNote';
 import { serviceHasNoTraces, type NoTracesInput } from './serviceNoTraces';
 import type { Service } from '@/lib/types';
+
+// v0.10.2720 — not arayüz dilinde.
+const lang = vi.hoisted(() => ({ v: 'tr' as 'tr' | 'en' }));
+vi.mock('@/lib/i18n', async orig => {
+  const o = await orig<typeof import('@/lib/i18n')>();
+  return { ...o, useT: () => (k: string) => o.t(k, lang.v) };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -38,7 +45,7 @@ describe('ServiceNoTracesNote', () => {
     act(() => root!.render(<ServiceNoTracesNote {...base} />));
     const note = host.querySelector('[data-testid="service-no-traces"]')!;
     expect(note.getAttribute('role')).toBe('status');
-    expect(note.textContent).toContain('No traces in this window');
+    expect(note.textContent).toContain('Bu aralıkta trace gelmedi');
     act(() => root!.render(<ServiceNoTracesNote {...base} info={info} />));
     expect(host.querySelector('[data-testid="service-no-traces"]')).toBeNull();
   });
