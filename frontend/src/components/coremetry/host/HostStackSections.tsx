@@ -18,13 +18,13 @@ import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
-import type { HostDisk, HostIIS, HostWindows, IISPool, IISSite, TimeRange } from '@/lib/types';
+import type { HostDisk, HostIIS, HostWindows, IISPool, IISSite, LogRow, TimeRange } from '@/lib/types';
 import { DISK_ATTENTION_PCT } from '@/pages/host/hostAttention';
 import { directionSeries, eventLine, namedSeries, poolSince, type EventScope } from '@/pages/host/hostStackView';
 import { hasData } from '@/pages/host/serverPage';
 import { ClosedSection, HostChartCards, type ChartFrame } from './HostPageParts';
 
-const EVENT_LIMIT = 10;
+const EVENT_STEPS = [10, 100, 500]; // tavan = sunucudaki ServerLogsMaxLimit
 const SEVERITY_ERROR = 17; // OTel ERROR tabanı
 
 const poolCols = (lang: Lang): ColumnDef<IISPool>[] => [
@@ -179,34 +179,31 @@ export function HostDiskTable({ disks }: { disks: HostDisk[] }) {
   );
 }
 
-// Olay günlüğü yalnız istenince okunur: sayfa açılışı log deposuna yük
-// bindirmez (kural: ölçülmemiş ES yükü varsayılan açılışa girmez). Bölüm kapalı
-// gelir; gövde (ve sorgusu) ancak açılınca kurulur.
-export function HostEventsSection({ scope, range, fromNs, toNs }: { scope: EventScope; range: TimeRange; fromNs: number; toNs: number }) {
-  const lang = useLang();
-  const [open, setOpen] = useState(false);
-  const all = <Link to={logsHref({ service: scope.service, q: scope.search, severity: SEVERITY_ERROR, window: range })} className="sec">{t('hoststack.events.all', lang)}</Link>;
-  return (
-    <div className="pod-sec" data-testid="host-events">
-      <CollapsedSection id="host-events" title={t('hoststack.events', lang)} open={open} onOpenChange={setOpen} actions={all}
-        summary={<>{t('hostsrv.ev.summary', lang)}{' '}<Button size="sm" variant="secondary" onClick={() => setOpen(true)}>{t('hoststack.events.show', lang)}</Button>{' '}{all}</>}>
-        <HostEventRows scope={scope} fromNs={fromNs} toNs={toNs} />
-      </CollapsedSection>
-    </div>
-  );
+const eventCols = (lang: Lang): ColumnDef<LogRow>[] => [
+  { id: 'time', label: t('hoststack.col.time', lang), sortValue: r => r.timestamp, width: 170 },
+  { id: 'source', label: t('hoststack.col.source', lang), sortValue: r => eventLine(r).source, naturalDir: 'asc', width: 230 },
+  { id: 'message', label: t('hoststack.col.message', lang), sortValue: r => eventLine(r).message, naturalDir: 'asc', flex: true, minWidth: 240 },
+];
+
+function eventCell(r: LogRow, id: string): ReactNode {
+  switch (id) {
+    case 'time': return fmtDateTime(new Date(r.timestamp / 1e6));
+    case 'source': return eventLine(r).source;
+    default: return <span className="whitespace-normal [overflow-wrap:anywhere]">{eventLine(r).message}</span>;
+  }
 }
 
-function HostEventRows({ scope, fromNs, toNs }: { scope: EventScope; fromNs: number; toNs: number }) {
+function EventTable({ rows }: { rows: LogRow[] }) {
   const lang = useLang();
-  const q = useQuery({
-    queryKey: ['host-events', scope.service, scope.search ?? '', fromNs, toNs],
-    queryFn: ({ signal }) => api.logs({ ...scope, severity: SEVERITY_ERROR, from: fromNs, to: toNs, limit: EVENT_LIMIT, skipTotal: true }, signal),
-    staleTime: 60_000,
-  });
-  if (q.isPending) return <Spinner />;
-  const rows = q.data?.logs ?? [];
-  if (q.isError || q.data?.degraded || rows.length === 0) {
-    return <div className="pod-cap" data-testid="host-events-note">{t(q.isError || q.data?.degraded ? 'hoststack.events.err' : 'hoststack.events.none', lang)}</div>;
+  const columns = useMemo(() => eventCols(lang), [lang]);
+  if (rows.length > EVENT_STEPS[0]) {
+    return (
+      <div className="table-wrap">
+        <DataTable<LogRow> storageKey="host-page-events" columns={columns} rows={rows} contentVisibility
+          sort={{ initial: { id: 'time', dir: 'desc' } }} getRowKey={(r, i) => `${r.timestamp}-${i}`} ariaLabel={t('hoststack.events', lang)}
+          state={{ kind: 'empty' }} renderCell={(r, c) => eventCell(r, c.id)} />
+      </div>
+    );
   }
   return (
     <div className="table-wrap">
@@ -218,18 +215,58 @@ function HostEventRows({ scope, fromNs, toNs }: { scope: EventScope; fromNs: num
           <th>{t('hoststack.col.message', lang)}</th>
         </tr></thead>
         <tbody>
-          {rows.map((r, i) => {
-            const e = eventLine(r);
-            return (
-              <tr key={`${r.timestamp}-${i}`}>
-                <td>{fmtDateTime(new Date(r.timestamp / 1e6))}</td>
-                <td>{e.source}</td>
-                <td className="whitespace-normal [overflow-wrap:anywhere]">{e.message}</td>
-              </tr>
-            );
-          })}
+          {rows.map((r, i) => (
+            <tr key={`${r.timestamp}-${i}`}>
+              <td>{eventCell(r, 'time')}</td>
+              <td>{eventCell(r, 'source')}</td>
+              <td className="whitespace-normal [overflow-wrap:anywhere]">{eventCell(r, 'message')}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+// Olay günlüğü yalnız istenince okunur: sayfa açılışı log deposuna yük
+// bindirmez (kural: ölçülmemiş ES yükü varsayılan açılışa girmez). "Daha fazla"
+// da bu yüzden yalnız ayrı sunucu logları tablosundan okurken var. Bölüm kapalı
+// gelir; sorgu ancak açılınca koşar.
+export function HostEventsSection({ host, scope, range, fromNs, toNs }: { host: string; scope: EventScope; range: TimeRange; fromNs: number; toNs: number }) {
+  const lang = useLang();
+  const [open, setOpen] = useState(false);
+  const [limit, setLimit] = useState(EVENT_STEPS[0]);
+  const q = useQuery({
+    queryKey: ['host-events', host, scope.service, fromNs, toNs, limit],
+    queryFn: ({ signal }) => api.hostLogs({ host, service: scope.service, severity: SEVERITY_ERROR, from: fromNs, to: toNs, limit }, signal),
+    staleTime: 60_000,
+    enabled: open,
+  });
+  const rows = q.data?.logs ?? [];
+  const failed = q.isError || !!q.data?.degraded;
+  const own = q.data?.source === 'server_logs';
+  // Tablo pencerenin başını örtmüyor: o andan eski olaylar eksik olabilir (kararı sunucu verir).
+  const completeFrom = own ? q.data?.completeFrom : undefined;
+  const nextLimit = own && rows.length >= limit ? EVENT_STEPS.find(s => s > limit) : undefined;
+  // Bu satırlar Loglar'da yok: ana depo ClickHouse ve pencere bütünüyle yeni tabloda.
+  const notInLogs = own && q.data?.logsBackend === 'clickhouse' && !completeFrom;
+  const notes = failed ? [t('hoststack.events.err', lang)] : [
+    rows.length === 0 && t('hoststack.events.none', lang),
+    // Yalnız ayrı tablo açıkken ve tabloda bu sunucunun hiç kaydı yokken; boş liste tek başına kanıt değil.
+    rows.length === 0 && !!q.data?.neverSeen && t('hoststack.events.logsOn', lang),
+    !!completeFrom && tf('hoststack.events.since', lang, { since: fmtDateTime(new Date(completeFrom)) }),
+  ].filter(x => x !== false);
+  const all = notInLogs ? null : <Link to={logsHref({ service: scope.service, q: scope.search, severity: SEVERITY_ERROR, window: range })} className="sec">{t('hoststack.events.all', lang)}</Link>;
+  return (
+    <div className="pod-sec" data-testid="host-events">
+      <CollapsedSection id="host-events" title={t('hoststack.events', lang)} open={open} onOpenChange={setOpen} actions={all}
+        summary={<>{t('hostsrv.ev.summary', lang)}{' '}<Button size="sm" variant="secondary" onClick={() => setOpen(true)}>{t('hoststack.events.show', lang)}</Button>{' '}{all}</>}>
+        {q.isPending ? <Spinner /> : <>
+          {notes.length > 0 && <div className="pod-cap" data-testid="host-events-note">{notes.map(n => <div key={n}>{n}</div>)}</div>}
+          {!failed && rows.length > 0 && <EventTable rows={rows} />}
+          {!failed && nextLimit && <Button size="sm" variant="secondary" className="mt-2" onClick={() => setLimit(nextLimit)}>{t('hoststack.events.more', lang)}</Button>}
+        </>}
+      </CollapsedSection>
     </div>
   );
 }

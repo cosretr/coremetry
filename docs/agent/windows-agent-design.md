@@ -154,6 +154,8 @@ satırında `-javaagent`).
 | durum | `izlenmiyor` · `bekleyen-restart` · `aktif` · `hata` (neden kodlu) · `engelli` (ör. `başka-profiler`) · `desteklenmiyor` |
 | resource | `host.id`, `host.name`, `deployment.environment.name` (kurulum parametresi), `service.namespace` (politika); `service.name` yoksa sunucu adı (v0.10.2708) |
 **KARAR (operatör, 2026-12-15): varsayılan `instrumentation: auto`** — OpenShift'teki `opentelemetry.enabled: true` deneyiminin karşılığı. Açıkken bulunan her IIS app pool'u ve .NET/Java servisi otomatik enstrümante edilir; başka CLR profiler'ı (OneAgent) olan süreç atlanır ve `engelli` görünür; süreç ya da grup bazında hariç tutma vardır. Etki sürecin bir sonraki başlayışında (havuz geri dönüşümü / servis restart'ı); ajan restart tetiklemez. Keşif 5 dk'da bir, yalnız fark raporlanır.
+**IIS havuzları için değişti (operatör, 2026-12-25):** "varsayılan hepsi" kalktı. Havuzlar kurulumda adlarıyla sorulur, seçilmeyene hiçbir
+şey yazılmaz; uzaktan `auto` seçimi genişletmez. Yeniden başlatma yalnız konsolda, operatör isterse. Bağlayıcı belge: `iis-tracing-plan.md`.
 
 **K7. Paket uygulama (ajan tarafı).** Sunucunun sunduğu paket için: iç repodan indir (proxy + kurum CA; internete
 çıkış yok), sha256 + Authenticode (jar için ayrık imza) doğrula, yan yana dizine aç (`packages\<ad>\<sürüm>`),
@@ -399,8 +401,8 @@ listede kalır.
   ayrı tutulur: yeniden başlayan ajan son iyi hash'i bildirir, sunucu yenisini yine sunar.
 - *`opamp.remote_config: off`:* `AcceptsRemoteConfig` ve `ReportsRemoteConfig` ilan edilmez, saklanan niyet kullanılmaz.
 - *Event Log:* 102 uygulandı / kapatıldı, 121 uygulanamadı.
-- *Kabul ediliyor, bu sürümde etkisiz:* `instrumentation`, `exclude`, `service_names` (Faz 3). Reddedilmez, sağlıktaki
-  `remote-config` bileşeninde bildirilir.
+- *Kabul ediliyor, bu sürümde etkisiz:* `exclude` ve `service_names` içindeki `svc:` / `proc:` girdileri. Reddedilmez, sağlıktaki
+  `remote-config` bileşeninde bildirilir. `iis:` girdileri ve `instrumentation: off` IIS havuzlarında uygulanır (`iis-tracing-plan.md`).
 - *Bilinen sınır:* HTTPS poll'da duran ajan sunucuda en çok ~6,5 dk "bağlı" görünür (düz HTTP'de veda mesajı yok).
 - *Yapılmadı:* K7 paket yükseltme, restart komutu, süreç envanteri (sunucu belgesi açık kararları S5, S7).
 

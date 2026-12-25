@@ -1275,6 +1275,7 @@ func (s *Store) queryOperationsFromMV(ctx context.Context, service string, winSt
 		return out, nil
 	}
 	defer bucketRows.Close()
+	grid := sparkGridFor(bucketStart, bucketSec, winEnd, time.Now())
 	// Avg serisi için slot başına süre toplamı ayrı birikir; döngü
 	// sonunda count'a bölünür (aynı slota birden çok MV bucket'ı
 	// düşebildiğinden bölme en sonda yapılmalı).
@@ -1298,6 +1299,7 @@ func (s *Store) queryOperationsFromMV(ctx context.Context, service string, winSt
 		// detay modalı onları okur).
 		wantLat := i < latSparkCap
 		if out[i].Sparkline == nil {
+			out[i].SparkGrid = grid
 			out[i].Sparkline = make([]uint64, nBuckets)
 			out[i].ErrorsSparkline = make([]uint64, nBuckets)
 			out[i].P99Sparkline = make([]float64, nBuckets)
@@ -1641,6 +1643,7 @@ func (s *Store) getOperationSummary(ctx context.Context, service string, since t
 		return out, nil
 	}
 	defer sparkRows.Close()
+	grid := sparkGridFor(winStart, bucketSec, winEnd, time.Now())
 	rawSums := map[int][]float64{}
 	for sparkRows.Next() {
 		var name string
@@ -1655,6 +1658,7 @@ func (s *Store) getOperationSummary(ctx context.Context, service string, since t
 			continue
 		}
 		if out[i].Sparkline == nil {
+			out[i].SparkGrid = grid
 			out[i].Sparkline = make([]uint64, nBuckets)
 			out[i].ErrorsSparkline = make([]uint64, nBuckets)
 			out[i].P99Sparkline = make([]float64, nBuckets)

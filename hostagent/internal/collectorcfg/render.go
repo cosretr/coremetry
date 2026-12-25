@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -52,6 +53,11 @@ var EventLogChannels = []string{"Application", "System"}
 const PositionsDir = "eventlog"
 
 const positionsID = "file_storage"
+
+// serverLogID marks what leaves through the logs pipeline as sent by this
+// agent, so Coremetry can keep it in its own table. Logs only: on metrics
+// the extra attribute would give every existing series a new identity.
+const serverLogID = "resource/serverlog"
 
 // perfCounter — the minimal windowsperfcounters set: signals hostmetrics
 // does not already carry on Windows.
@@ -188,7 +194,11 @@ func Render(in Input) ([]byte, string, error) {
 		pipelines["metrics"] = m{"receivers": metricRecv, "processors": procOrder, "exporters": []string{exporterID}}
 	}
 	if len(logRecv) > 0 {
-		pipelines["logs"] = m{"receivers": logRecv, "processors": procOrder, "exporters": []string{exporterID}}
+		// Same key and value as in the OpAMP identity (opampclient.describe).
+		processors[serverLogID] = m{"attributes": []m{{"key": "coremetry.agent.kind", "value": "windows-agent", "action": "upsert"}}}
+		pipelines["logs"] = m{"receivers": logRecv,
+			"processors": slices.Insert(slices.Clone(procOrder), len(procOrder)-1, serverLogID), // before batch
+			"exporters":  []string{exporterID}}
 	}
 	if c.Receivers.OTLP == config.OTLPOn {
 		pipelines["traces"] = m{"receivers": []string{"otlp"}, "processors": procOrder, "exporters": []string{exporterID}}

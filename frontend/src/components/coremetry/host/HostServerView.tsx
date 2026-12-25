@@ -269,7 +269,7 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
         </div>
       </div>
 
-      {stack?.kind && <HostEventsSection scope={eventScope(name, stack.service)} range={range} fromNs={fromNs} toNs={toNs} />}
+      {stack?.kind && <HostEventsSection host={name} scope={eventScope(name, stack.service)} range={range} fromNs={fromNs} toNs={toNs} />}
       {iis && <HostIISMore iis={iis} frame={frame} />}
       {hasIO && (
         <ClosedSection id="host-io" title={t('hostsrv.io', lang)} summary={t('hostsrv.io.sum', lang)} defaultOpen={!hasTrend}>

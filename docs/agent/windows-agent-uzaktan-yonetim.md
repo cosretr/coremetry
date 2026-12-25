@@ -45,7 +45,10 @@ Bu blok uzaktan değiştirilemez.
 
 | Bugün uygulanır | Kabul edilir, saklanır, bu sürümde etkisiz | Hiçbir zaman |
 |---|---|---|
-| `agent: on/off`, `collection_interval`, `receivers` (hostmetrics, windowsperfcounters, iis, windowseventlog kanalları) | `instrumentation`, `exclude`, `service_names` | gateway adresi, proxy, CA, `environment`, Collector yolu, yerel OTLP alıcısı, `opamp` bloğu |
+| `agent: on/off`, `collection_interval`, `receivers` (hostmetrics, windowsperfcounters, iis, windowseventlog kanalları); seçili IIS havuzları için `instrumentation: off`, `exclude: iis:<havuz>`, `service_names: iis:<havuz>` | `exclude` ve `service_names` içindeki `svc:` ve `proc:` girdileri | gateway adresi, proxy, CA, `environment`, Collector yolu, yerel OTLP alıcısı, `opamp` bloğu |
+
+Hangi havuzun izleneceği yalnız sunucuda seçilir ([windows-agent-iis-izleme.md](windows-agent-iis-izleme.md)). Uzaktan ayar bu seçimi
+daraltır ya da adını değiştirir, genişletemez ve hiçbir havuzu yeniden başlatmaz.
 
 Etkisiz alanlar ajanın sağlık bilgisindeki `remote-config` bileşeninde adıyla yazar. Belgede tek bir bilinmeyen anahtar ya da
 yanlış tip varsa belgenin tamamı reddedilir. Belgede olmayan alan yerel yapılandırmadaki değerini korur.
@@ -65,14 +68,14 @@ yalnız YAML değiştiyse yeniden başlar. Bu sırada kısa bir veri boşluğu o
   denenmez; başlayınca bir kez daha denenir. Düzeltip yeni sürüm yayımlayın.
 - **Neden sunucudaysa** (Collector dosyası `sha256` tutmadığı için reddedildi, dosya kilitli, disk dolu, doğrulama zaman aşımına
   uğradı, Collector değişiklikten önce de çalışmıyordu) metinde `not the fault of the settings` yazar. Ajan 5 dakikada bir
-  kendiliğinden yeniden dener; yeni sürüm yayımlamak gerekmez.
+  kendiliğinden yeniden dener; yeni sürüm yayımlamak gerekmez. IIS havuzlarında izlemeyi kapatan ayarlar (`instrumentation: off`, `exclude`) bunu beklemez.
 
 Event Log: 102 ayarlar uygulandı ya da Collector uzaktan kapatıldı, 121 ayarlar uygulanamadı (neden metinde), 130 Coremetry'ye
 bağlanılamıyor. `.\coremetry-agent.exe check` son ayarın durumunu `settings from Coremetry:` satırında yazar.
 
 ## Kapatma
 
-- **Uzaktan:** `agent: off` Collector'ı durdurur. Servis çalışır ve bağlı kalır, `agent: on` ile geri açılır.
+- **Uzaktan:** `agent: off` Collector'ı durdurur ve IIS havuzlarındaki izlemeyi geri alır (havuz yeniden başlatılmaz). Servis çalışır ve bağlı kalır, `agent: on` ile geri açılır.
 - **Yerel:** `.\coremetry-agent.exe disable` servisi durdurur ve devre dışı bırakır. Uzaktan geri açılamaz, yalnız `.\coremetry-agent.exe enable`.
 - **Yalnız bağlantı:** `opamp` bloğunu silip servisi yeniden başlatın. Son uzak ayarlar da bırakılır, yerel yapılandırma geçerli olur.
 

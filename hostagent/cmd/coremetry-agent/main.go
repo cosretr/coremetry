@@ -9,13 +9,20 @@
 //	                          (Windows, admin; copies itself to D:\Coremetry\Agent or Program Files)
 //	                          no config file yet: [-endpoint <host:port> -env <name>] [-service-name <name>]
 //	                          [-ca-file <pem>] writes it; without them a file to fill in is created
-//	coremetry-agent uninstall (Windows, admin; stops first; leaves the folders, prints them)
-//	coremetry-agent disable | enable                                 (Windows, admin; local kill switch)
+//	                          IIS application pools to trace: asked on a console when the config file has no
+//	                          tracing block; without questions: -iis-pools all|none|"A,B" [-recycle-pools]
+//	coremetry-agent pools                        (Windows, admin) list the IIS application pools and their state
+//	coremetry-agent pools select [-iis-pools all|none|"A,B"] [-recycle-pools]
+//	                          (Windows, admin) choose them again; a pool is restarted only when asked for here
+//	coremetry-agent uninstall (Windows, admin; stops, takes the IIS pools back, removes the service; leaves the
+//	                          folders, prints them; once more finishes pools that had not restarted yet)
+//	coremetry-agent disable | enable             (Windows, admin; local kill switch; disable takes the pools back)
 //	coremetry-agent version
 //	coremetry-agent collector …                                      (internal: the built-in Collector)
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -25,6 +32,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
@@ -52,6 +60,13 @@ func main() {
 		os.Exit(2)
 	}
 	cmd, args := os.Args[1], os.Args[2:]
+	sub := ""
+	if cmd == "pools" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		if sub, args = args[0], args[1:]; sub != "select" {
+			usage()
+			os.Exit(2)
+		}
+	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	cfgPath := fs.String("config", config.DefaultPath(), "agent config file")
 	dir := fs.String("dir", "", "install dir (install only); default D:\\Coremetry\\Agent when D: is a fixed disk, else %ProgramFiles%\\Coremetry\\Agent")
@@ -62,7 +77,17 @@ func main() {
 	fs.StringVar(&fresh.Environment, "env", "", "environment, e.g. prep or prod (install only; with -endpoint)")
 	fs.StringVar(&fresh.ServiceName, "service-name", "", "service name of this server's own data (install only; with -endpoint); default: the computer's name")
 	fs.StringVar(&fresh.CAFile, "ca-file", "", "organisation CA certificate, PEM; copied next to the config file (install only; with -endpoint)")
+	var pf poolFlags
+	fs.StringVar(&pf.spec, "iis-pools", "", "IIS application pools to trace: all, none or names separated by commas (install, pools select); no question is asked then")
+	fs.BoolVar(&pf.recycle, "recycle-pools", false, "restart the chosen pools that run, so that tracing starts now (install, pools select); default: wait for their own next restart")
 	_ = fs.Parse(args)
+	cfgGiven := false
+	fs.Visit(func(f *flag.Flag) {
+		pf.given = pf.given || f.Name == "iis-pools"
+		cfgGiven = cfgGiven || f.Name == "config"
+	})
+	talk := &prompt{in: bufio.NewReader(os.Stdin), out: screen(os.Stdout)}
+	interactive := isConsole(os.Stdin) && isConsole(os.Stdout)
 
 	switch cmd {
 	case "version":
@@ -91,6 +116,26 @@ func main() {
 				fmt.Println("settings from Coremetry:", s)
 			}
 		}
+		if cfg.Tracing != nil {
+			ctx, stop := interruptible()
+			defer stop()
+			checkPools(ctx, app.Tracing(abs, installedDir(*dir), nil, nil), cfg.Tracing, talk.out)
+		}
+	case "pools":
+		eng, file, err := poolTarget(*cfgPath, cfgGiven, *dir, sub == "select")
+		if err != nil {
+			fatal(err)
+		}
+		if sub == "select" {
+			err = selectPools(interruptible, eng, file, pf, interactive, talk)
+		} else {
+			ctx, stop := interruptible()
+			defer stop()
+			err = listPools(ctx, eng, talk.out)
+		}
+		if err != nil {
+			fatal(err)
+		}
 	case "render":
 		cfg, err := config.Load(*cfgPath)
 		if err != nil {
@@ -118,7 +163,12 @@ func main() {
 			fatal(err)
 		}
 		fatal := func(err error) { undo(); fatal(err) }
-		if _, err := config.Load(abs); err != nil {
+		cfg, err := config.Load(abs)
+		if err != nil {
+			fatal(err)
+		}
+		step, err := planPools(cfg.Tracing != nil, pf, interactive)
+		if err != nil {
 			fatal(err)
 		}
 		raw, err := os.ReadFile(abs)
@@ -136,6 +186,15 @@ func main() {
 		if err != nil {
 			fatal(err)
 		}
+		eng := app.Tracing(abs, lay.InstallDir, nil, eventLog())
+		if step == stepFlag {
+			ctx, stop := interruptible()
+			err := checkFlag(ctx, eng, pf)
+			stop()
+			if err != nil {
+				fatal(err)
+			}
+		}
 		if err := installService(abs, *account, lay); err != nil {
 			fatal(err)
 		}
@@ -143,8 +202,31 @@ func main() {
 		fmt.Println("config:", abs)
 		fmt.Println("binary:", installedExePath(lay.InstallDir))
 		fmt.Println("logs:", lay.LogDir)
+		// The service does not run yet, and from here on it stays installed:
+		// what goes wrong with the pools is no reason to take the agent away.
+		if err := installPools(interruptible, eng, abs, step, pf, talk); err != nil {
+			fmt.Fprintln(screen(os.Stderr), "error: ajan kuruldu, IIS havuzları için istenen tamamlanmadı:", err)
+			os.Exit(1)
+		}
+		talk.say("Servisi başlatmak için: Start-Service %s\n", ServiceName)
 	case "uninstall":
-		kept, err := uninstallService()
+		var poolErr error
+		kept, err := uninstallService(func() error {
+			poolErr = undoPools(*dir, "uninstall", talk.out)
+			if errors.Is(poolErr, context.Canceled) {
+				return poolErr // told to stop before anything was taken back
+			}
+			return nil
+		})
+		if errors.Is(err, errNoService) {
+			// Removed before, while pools were still waiting for their restart.
+			if found, perr := finishPools(*cfgPath, *dir, talk.out); found {
+				if perr != nil {
+					fatal(perr)
+				}
+				return
+			}
+		}
 		if err != nil {
 			fatal(err)
 		}
@@ -152,8 +234,11 @@ func main() {
 		for _, k := range kept {
 			fmt.Println("left in place (delete by hand if not needed):", k)
 		}
+		if poolErr != nil {
+			fatal(poolErr)
+		}
 	case "disable":
-		if err := disableService(); err != nil {
+		if err := disableService(func() error { return undoPools(*dir, "disable", talk.out) }); err != nil {
 			fatal(err)
 		}
 		fmt.Println("service stopped and disabled:", ServiceName)
@@ -162,6 +247,11 @@ func main() {
 			fatal(err)
 		}
 		fmt.Println("service enabled and started:", ServiceName)
+		if a, err := installedAgent(); err == nil && a != nil {
+			if cfg, err := config.Load(a.Config); err == nil && cfg.Tracing.Any() {
+				talk.say("Seçili IIS havuzlarına izleme yeniden yazılır (%s); havuz yeniden başlayınca devreye girer.\n", choiceText(cfg.Tracing))
+			}
+		}
 	default:
 		usage()
 		os.Exit(2)
@@ -202,10 +292,15 @@ func configFromArgs(args []string) string {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: coremetry-agent run|check|render|install|uninstall|disable|enable|version [-config file] [-account name] [-dir path] [-log-dir path] [-endpoint host:port -env name [-service-name name] [-ca-file pem]]")
+	fmt.Fprintln(os.Stderr, `usage: coremetry-agent run|check|render|install|pools|pools select|uninstall|disable|enable|version [-config file]
+  install       [-account name] [-dir path] [-log-dir path] [-endpoint host:port -env name [-service-name name] [-ca-file pem]]
+                [-iis-pools all|none|"A,B" [-recycle-pools]]
+  pools         list the IIS application pools and whether they are traced
+  pools select  [-iis-pools all|none|"A,B"] [-recycle-pools]
+  disable, uninstall   also take the IIS application pools back; no pool is restarted`)
 }
 
 func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "error:", err)
+	fmt.Fprintln(screen(os.Stderr), "error:", err)
 	os.Exit(1)
 }

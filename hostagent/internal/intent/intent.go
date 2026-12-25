@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,6 +21,8 @@ import (
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
 )
 
 // ContentType of every layer body.
@@ -64,19 +68,63 @@ type Receivers struct {
 func (in Intent) AgentOff() bool { return in.Agent == Off }
 
 // Inactive names the accepted fields this agent version does not act on
-// yet (process discovery and injection are Faz 3).
+// yet: only IIS application pools are traced, no Windows services and no
+// other processes.
 func (in Intent) Inactive() []string {
 	var out []string
-	if in.Instrumentation != "" {
-		out = append(out, "instrumentation")
+	if slices.ContainsFunc(in.Exclude, notPool) {
+		out = append(out, "exclude (svc:, proc:)")
 	}
-	if len(in.Exclude) > 0 {
-		out = append(out, "exclude")
-	}
-	if len(in.ServiceNames) > 0 {
-		out = append(out, "service_names")
+	if slices.ContainsFunc(slices.Collect(maps.Keys(in.ServiceNames)), notPool) {
+		out = append(out, "service_names (svc:, proc:)")
 	}
 	return out
+}
+
+// poolPrefix — process_key of an IIS application pool: iis:<name>.
+const poolPrefix = "iis:"
+
+func notPool(key string) bool { return !strings.HasPrefix(key, poolPrefix) }
+
+// PoolOff — does Coremetry keep this application pool from being traced? An
+// intent can only take pools away: "auto" does not choose any. Without the
+// Collector (agent: off) nobody takes what a traced pool sends.
+func (in Intent) PoolOff(pool string) bool {
+	if in.Instrumentation == Off || in.AgentOff() {
+		return true
+	}
+	return slices.ContainsFunc(in.Exclude, func(k string) bool {
+		if notPool(k) {
+			return false
+		}
+		want, open := strings.CutSuffix(iispool.Key(k[len(poolPrefix):]), "*")
+		name := iispool.Key(pool)
+		return name == want || open && strings.HasPrefix(name, want)
+	})
+}
+
+// Narrowed is in with all that next keeps from being traced as well; nothing
+// else of next counts.
+func (in Intent) Narrowed(next Intent) Intent {
+	if next.Instrumentation == Off || next.AgentOff() {
+		in.Instrumentation = Off
+	}
+	in.Exclude = slices.Concat(in.Exclude, next.Exclude)
+	return in
+}
+
+// PoolServiceName — the service.name Coremetry gives the pool, "" = none.
+// Of two keys that differ only in case the exact one wins, then the first.
+func (in Intent) PoolServiceName(pool string) string {
+	if v := in.ServiceNames[poolPrefix+pool]; v != "" {
+		return v
+	}
+	for _, k := range slices.Sorted(maps.Keys(in.ServiceNames)) {
+		if !notPool(k) && iispool.Key(k[len(poolPrefix):]) == iispool.Key(pool) {
+			return in.ServiceNames[k]
+		}
+	}
+	return ""
 }
 
 var (

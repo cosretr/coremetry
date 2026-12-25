@@ -306,7 +306,12 @@ func TestDuplicateUID(t *testing.T) {
 	}
 	r.srv.Duplicate(old.String())
 	stop := r.run(t, fast)
-	eventually(t, "registered under the new uid", func() bool { a := r.only(); return a != nil && a.Connected && a.Health != nil })
+	// The ending session may still send under the new uid with the old
+	// description; the one after it (uid stored) describes itself with it.
+	eventually(t, "registered under the new uid", func() bool {
+		a, uids := r.only(), r.srv.UIDs()
+		return a != nil && a.Connected && a.Health != nil && a.Description["service.instance.id"] == uids[0]
+	})
 	uid := r.uid(t)
 	if uid == old.String() || r.srv.UIDs()[0] != uid || r.only().Description["service.instance.id"] != uid {
 		t.Fatalf("uid file %s, server %v, description %v", uid, r.srv.UIDs(), r.only().Description)

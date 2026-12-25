@@ -1881,6 +1881,11 @@ export const api = {
       body: JSON.stringify(sp),
     }),
 
+  // Sunucu logları tablosu: anahtar + durum (PUT admin + audit settings.server_logs.update).
+  serverLogsSettings: () => get<import('./types').ServerLogsStatus>(`/api/settings/server-logs`),
+  putServerLogsSettings: (enabled: boolean) =>
+    request<import('./types').ServerLogsStatus>(`/api/settings/server-logs`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+
   // Runtime settings: anomaly auto-promotion thresholds.
   // Server-side defaults match the legacy v0.5.59 constants
   // so an install that never PUTs the endpoint keeps the
@@ -2165,6 +2170,9 @@ export const api = {
       `/api/hosts/app-usage?host=${encodeURIComponent(host)}&cluster=${encodeURIComponent(place.cluster ?? '')}&namespace=${encodeURIComponent(place.namespace ?? '')}&to=${toNs}`, signal),
   hostPlace: (host: string, toNs: number, signal?: AbortSignal) =>
     get<import('./types').HostPlace>(`/api/hosts/place?host=${encodeURIComponent(host)}&to=${toNs}`, signal),
+  // Tek sunucunun son logları; kaynağı (server_logs ya da ana log deposu) sunucu seçer.
+  hostLogs: (p: { host: string; service?: string; from: number; to: number; severity?: number; limit?: number }, signal?: AbortSignal) =>
+    get<import('./types').HostLogsResponse>(`/api/hosts/logs?${qs(p)}`, signal),
   // Bu adı kendi servis adı olarak kullanan sunucular (servis sayfası "Sunucu" sekmesi).
   serviceServers: (service: string, toNs?: number, signal?: AbortSignal) =>
     get<import('./types').ServiceServers>(

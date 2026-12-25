@@ -14,8 +14,10 @@ func installService(string, string, Layout) error { return errWindowsOnly }
 
 func fixedDrive(byte) bool { return false }
 
-func uninstallService() ([]string, error) { return nil, errWindowsOnly }
+func installedAgent() (*agentInfo, error) { return nil, nil }
 
-func disableService() error { return errWindowsOnly }
+func uninstallService(func() error) ([]string, error) { return nil, errWindowsOnly }
+
+func disableService(func() error) error { return errWindowsOnly }
 
 func enableService() error { return errWindowsOnly }

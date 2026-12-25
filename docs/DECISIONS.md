@@ -19025,6 +19025,24 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 **Aynı sürüm, operatör:** `install` ayar klasörünü ve `agent.yaml` dosyasını kendisi oluşturur (`-endpoint`, `-env`, `-service-name`,
 `-ca-file`). Var olan dosyaya dokunmaz; kurulum başarısız olursa kendi oluşturduğunu siler.
 
+## 2026-12-25 — Windows ajanı: IIS havuzlarında otomatik izleme
+
+**Kararlar (operatör, 2026-12-25):**
+- Havuzlar kurulumda adlarıyla sorulur (numara, aralık ya da hepsi). Enter hepsidir (OneAgent gibi); yeniden seçimde
+  Enter bugünkü seçimi korur. Sessiz kurulumda bayrak yoksa hiçbiri seçilmez. Seçilmeyene hiçbir şey yazılmaz.
+- Kurulum "bekle / şimdi yeniden başlat" diye sorar, varsayılan bekle. Ajan arka planda ya da uzaktan gelen ayarla havuz yeniden başlatmaz.
+- Servis adı havuz adıdır, sunucu adı eklenmez, kurulumda değiştirilebilir.
+- İlk dilim yalnız .NET Framework (CLR v4). .NET Core havuzları listelenir, izlenmez.
+
+**Nasıl:** ortam değişkenleri yalnız seçilen havuzun `applicationHost.config` öğesine yazılır. Aynı yazışta geçici
+`disallowRotationOnConfigChange="true"` konur, çünkü onsuz yazış havuzu yeniden başlatıyor (iki Windows sürümünde ölçüldü). Koruma ancak
+havuz yeniden başladıktan sonra kalkar: IIS bir yazışı kaçırabiliyor. Paket (OpenTelemetry .NET 1.21.0) exe'ye gömülüdür, sunucu indirme yapmaz.
+
+**Reddedilenler:** üreticinin `Register-OpenTelemetryForIIS` komutu (bütün IIS'i kapsar ve yeniden başlatır); korumayı
+yalnız süreye bakarak kaldırmak.
+
+**Bedel:** exe yaklaşık 19 MB büyür. Koruma dururken operatörün kendi ayar değişikliği de o havuzu yeniden başlatmaz. `disable` / `uninstall`
+yeniden başlamamış havuzda korumayı bırakır ve adını yazar. Belge: `docs/agent/iis-tracing-plan.md`, `docs/agent/windows-agent-iis-izleme.md`.
 ## 2026-12-25 — /hosts: satırın ne olduğu ve pod'ların sunucuları
 
 - **İstek (operatör):** "Podların da sunucularında metrikleri olsun. Windows Jboss rhel ne işe o gözüksün."
@@ -19074,6 +19092,23 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 yerel OTLP alıcısına gelen uygulama loglarını birlikte açar; ölçüm ve trace etkilenmez. Coremetry'den açıkça seçilen kanal listesi
 yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:** önceki sürümlerde olay günlükleri açıktı.
 
+## 2026-12-25 — Sunucu logları ayrı ClickHouse tablosunda (`server_logs`), varsayılan kapalı
+
+**Karar (operatör, 2026-12-25):** Windows ajanının log hattından gelen her şey (olay günlükleri + uygulama logları), anahtar açıkken
+`logs` yerine ayrı `server_logs` tablosuna yazılır. Saklama 3 gün, kendi anahtarıyla (`retention.server_logs`). Sunucu başına tavan yok.
+Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.md`; operatör adımları: `docs/operator/server-logs.md`.
+
+- **13. ham telemetri tablosu, bilinçli istisna.** `logs` bu okumaya uymuyor (`ORDER BY service_name`), saklaması ve tamponu ortak. Yeni tablo
+  `ORDER BY (host_name, time)`, günlük partition, `ttl_only_drop_parts`.
+- **Tanıma tahminle değil işaretle:** ajan yalnız log hattına `coremetry.agent.kind=windows-agent` ekler. Metriğe eklenmez: bütün serilerin kimliği
+  değişirdi. İşaretsiz (eski ajan) kayıt bugünkü yolda kalır.
+- **Kendi kuyruğu ve işçileri:** dolması yalnız bu kayıtları geri çevirir; span ve metrik alımını yavaşlatmaz, `/api/health`'i 503 yapmaz.
+- **Kayıp yok:** tablo yoksa ya da bütün replikalarda görülmediyse ve kaydın zamanı sınır dışındaysa kayıt `logs`'a gider ve sayılır. Çift yazım yok;
+  tek istisna bir shard'ın tablosu eksikken yarım kalan parti (öbür shard'ların payı iki tabloda da durabilir).
+- **Okuma:** sunucu sayfası `/api/hosts/logs`'u okur; kaynağı sunucu seçer. Tablo pencereyi örtmüyorsa boş sonuç ana depodan cevaplanır. ClickHouse hatasında Elasticsearch'e düşmez, okunamadığını söyler.
+- **Bedel:** ana log deposu ClickHouse olan kurulumda açınca bu loglar `/logs`, trace Loglar sekmesi ve desenlerden çıkar; açma onayı bunu yazar.
+- **Merkezi Collector ayrı hat ister:** Coremetry çıkışı mevcut log hattına eklenirse o hattan geçen bütün loglar ClickHouse'a yazılır.
+- **Doğrulanmadı:** ClickHouse 24.8, birden çok shard, gerçek ajanla uçtan uca, hacim tahmini (ilk beş sunucuda ölçülecek).
 ## 2026-12-25 — /hosts: JVM belleği havuzların toplamı, "stale" 5 dakika
 
 - **Operatör:** host sayfasında bellek grafiği testere dişi ("bir gariplik var memoryde"). `jvm.memory.used` bellek havuzu başına gelir;
