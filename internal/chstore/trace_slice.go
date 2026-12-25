@@ -349,8 +349,11 @@ const (
 // with no error and a perfectly plausible-looking row. Rather than assume a
 // lookback is "enough", Stage 2 returns min(time_bucket) per trace and we widen
 // whenever a returned row sits on the floor.
+//
+// stage2 renders the SQL for an id count: the id-splitting retry binds half
+// the list, so the placeholders must be rebuilt per chunk.
 func (s *Store) runTraceStage2(
-	ctx context.Context, f TraceFilter, stage2 string, idArgs []any,
+	ctx context.Context, f TraceFilter, stage2 func(nIDs int) string, idArgs []any,
 	floor, ceil time.Time, pageLimit int,
 ) ([]TraceRow, bool, error) {
 	from := f.From
@@ -394,7 +397,7 @@ func (s *Store) runTraceStage2(
 	for attempt := 0; ; attempt++ {
 		args := append([]any{}, idArgs...)
 		args = append(args, from, aggTo, pageLimit, f.Offset)
-		rows, err := s.conn.Query(ctx, stage2, args...)
+		rows, err := s.conn.Query(ctx, stage2(len(idArgs)), args...)
 		if err != nil {
 			return nil, false, fmt.Errorf("stage2: %w", err)
 		}

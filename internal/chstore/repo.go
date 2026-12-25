@@ -4345,16 +4345,24 @@ func (s *Store) getTracesFromMV(ctx context.Context, f TraceFilter) ([]TraceRow,
 		holders = chPlaceholders(len(kept))
 	}
 
-	traceIDClause := ""
 	var idArgs []any
 	// v0.10.265 — `trace_id GLOBAL IN (index GROUP BY trace_id)` dalı KALDIRILDI:
 	// servis yolu artık her zaman holders taşır (yukarıdaki dilim).
 	if holders != "" {
-		traceIDClause = "trace_id IN (" + holders + ") AND "
 		idArgs = traceIDs
 	}
 
-	stage2 := `
+	// SQL, id SAYISININ fonksiyonudur: kaynak tükenmesinde runTraceStage2 id
+	// listesini ikiye böler ve her yarının yer tutucuları kendi arg'ları kadar
+	// olmalı. Hazır metin geçilirken yarı arg'lar tam listenin `?`lerine
+	// bağlanıyordu ("have no arg for param ? at last 3000 positions" = 6000
+	// aday / 2) ve kurtarma yolu hiç çalışmıyordu.
+	stage2 := func(nIDs int) string {
+		traceIDClause := ""
+		if nIDs > 0 {
+			traceIDClause = "trace_id IN (" + chPlaceholders(nIDs) + ") AND "
+		}
+		return `
 		SELECT trace_id,
 		       argMaxIfMerge(root_name_state)                              AS root_name,
 		       ` + s.traceDisplaySvcExpr() + `                           AS root_svc,
@@ -4375,6 +4383,7 @@ func (s *Store) getTracesFromMV(ctx context.Context, f TraceFilter) ([]TraceRow,
 		SETTINGS max_execution_time = 12,
 		         optimize_read_in_order = 1,
 		         optimize_aggregation_in_order = 1`
+	}
 
 	// v0.9.278 — Stage 2's floor. `trace_id IN (...)` prunes NOTHING on its
 	// own: trace_summary_5m carries no skip index on trace_id (the "uses the
