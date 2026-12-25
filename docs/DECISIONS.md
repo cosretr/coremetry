@@ -19009,8 +19009,11 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Bedel:** `GET /api/services/{name}/servers`, filo eşlemesi 60 sn ortak önbellekte; servis sayfası açılışında tek küçük istek. Pencere sayfa
   aralığı değil, aralık bitişinden geriye 6 saat: yakınlaştırınca sekme kaybolmaz.
 - **Açılış sekmesi:** trace'i olmayan sunucu servisi "Sunucu"da, trace'i olan her servis Overview'da açılır. Karar servis başına bir kez verilir;
-  eşleme gecikirse sayfa beklemez, Overview gösterir.
+  eşleme gecikirse sayfa beklemez, Overview gösterir. Sayfa içinde sunucu servisine geçişte karar gelene kadar Overview kurulmaz.
+- **Yavaş metrik deposu:** liste ve ad araması sunucu eşlemesini beklemez (okuma arkada; süreç açılınca ilk okuma bitene kadar sunucu satırı yok).
+  Geçmiş aralıkta /services o aralığın bitişini okur, en çok 2 sn bekler.
 - **Liste ve arama:** bu servislerin span'i yok, hiçbir listede çıkmıyordu. `/api/services` son span satırından sonra, metrik sıralaması RED'li
-  satırlardan sonra ekler; ad araması (`/api/service-names`, genel arama) bulur. İstek, hata ve süre "—" gösterir, 0 değil.
+  satırlardan sonra ekler; ad araması (`/api/service-names`, genel arama) bulur, tam adı yazılan sunucu servisi dolu sayfada da başa girer. İstek, hata ve süre "—" gösterir, 0 değil.
 - **Olay günlüğü** ajanın `service_name` değeriyle yazılır; sayfa bunu host adıyla arıyordu, ad farklıysa boş geliyordu. Artık metrikle gelen servis
   adı sorulur; ad host adından farklıysa host süzgeci eklenir (aynı adı kullanan öteki sunucunun olayı karışmaz).
+  Windows sayaçları ajandan kapatılsa da bölüm kalır: servis adı IIS / disk metriğinden okunur.

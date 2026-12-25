@@ -11,14 +11,15 @@ package api
 //	                                 (durmuş havuz, dolu disk).
 //
 // Kaynak metricSource seam'i (CH ya da VM, /hosts'un geri kalanıyla aynı).
-// Maliyet: önce varlık yoklaması; tek sunucu ≤ 13 QueryMetric (4 paralel),
-// ≤ 6 sa, ≤ 60 nokta. Liste 15 dk pencere, 5 dk adım; disk yalnız Windows
+// Maliyet: önce varlık yoklaması; tek sunucu ≤ 14 QueryMetric (4 paralel),
+// ≤ 6 sa, ≤ 60 nokta; Windows sayaçları kapalıysa servis adı için ≤ 3 okuma daha. Liste 15 dk pencere, 5 dk adım; disk yalnız Windows
 // sunucuları için okunur (≤ hostAttentionHostCap ad).
 
 import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -50,6 +51,7 @@ var (
 	hostDiskIO     = []string{"system.disk.io"}
 	hostNetIO      = []string{"system.network.io"}
 	winProcQueue   = []string{"windows.system.processor_queue_length"}
+	winCommitted   = []string{"windows.memory.committed"}
 	winPageFile    = []string{"windows.paging_file.usage", "windows_paging_file_usage_percent"}
 )
 
@@ -108,6 +110,7 @@ type HostDisk struct {
 type HostWindows struct {
 	ProcessorQueue []chstore.SpanMetricSeries `json:"processorQueue"`
 	PageFilePct    []chstore.SpanMetricSeries `json:"pageFilePct"`
+	CommittedBytes []chstore.SpanMetricSeries `json:"committedBytes"`
 }
 
 // HostStack — GET /api/hosts/stack.
@@ -225,7 +228,7 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 	site, pool := rd.resource+"iis.site", rd.resource+"iis.application_pool"
 	flt := []chstore.FilterExpr{{Key: rd.hostKey, Op: "=", Values: []string{host}}}
 
-	var state, uptime, queue, age, rejected, requests, conns, siteNet, fs, disk, net, procQ, page []chstore.SpanMetricSeries
+	var state, uptime, queue, age, rejected, requests, conns, siteNet, fs, disk, net, procQ, page, committed []chstore.SpanMetricSeries
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(hostStackParallel)
 	for _, q := range []struct {
@@ -247,6 +250,7 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 		{&net, hostNetIO, "rate", []string{"direction"}},
 		{&procQ, winProcQueue, "avg", []string{rd.svcKey}},
 		{&page, winPageFile, "avg", []string{rd.svcKey}},
+		{&committed, winCommitted, "avg", []string{rd.svcKey}},
 	} {
 		g.Go(func() error {
 			out, err := rd.query(gctx, q.names, q.agg, q.groupBy, flt)
@@ -262,9 +266,11 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 	}
 
 	st := &HostStack{Host: host, Disks: foldHostDisks(fs), DiskIO: nonNilSeries(disk), Network: nonNilSeries(net)}
-	if hasPoints(procQ) || hasPoints(page) {
-		st.Kind, st.Service = "windows", latestService(procQ, page)
-		st.Windows = &HostWindows{ProcessorQueue: singleSeries(procQ), PageFilePct: singleSeries(page)}
+	if hasPoints(procQ) || hasPoints(page) || hasPoints(committed) {
+		st.Kind, st.Service = "windows", latestService(procQ, page, committed)
+		st.Windows = &HostWindows{ProcessorQueue: singleSeries(procQ), PageFilePct: singleSeries(page), CommittedBytes: singleSeries(committed)}
+	} else if hasDriveLetter(st.Disks) {
+		st.Kind = "windows"
 	}
 	if hasPoints(state) || hasPoints(requests) || hasPoints(conns) {
 		st.Kind = "iis"
@@ -277,7 +283,28 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 			Network:        sumSeriesBy(siteNet, 1),
 		}
 	}
+	// Sayaçlar uzaktan kapatılmışsa ad öteki alıcılardan okunur: olay günlüğü
+	// bu adla yazılmaya devam eder.
+	for i := 0; i < len(serverMetrics) && st.Kind != "" && st.Service == ""; i++ {
+		m := serverMetrics[i]
+		out, err := rd.query(ctx, m.names, "last", []string{rd.svcKey}, append(slices.Clone(m.filter), flt...))
+		if err != nil {
+			return nil, fmt.Errorf("host stack service %s: %w", m.names[0], err)
+		}
+		st.Service = latestService(out)
+	}
 	return st, nil
+}
+
+// hasDriveLetter — SAF: "C:" gibi bağlama noktası yalnız Windows'ta olur.
+func hasDriveLetter(disks []HostDisk) bool {
+	return slices.ContainsFunc(disks, func(d HostDisk) bool {
+		if len(d.Name) < 2 || d.Name[1] != ':' {
+			return false
+		}
+		c := d.Name[0] | 0x20
+		return c >= 'a' && c <= 'z'
+	})
 }
 
 func buildHostAttention(ctx context.Context, src metricSource, to time.Time) ([]HostAttention, error) {

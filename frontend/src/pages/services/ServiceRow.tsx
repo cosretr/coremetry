@@ -95,7 +95,7 @@ export function ServiceRow({
           className="svc-health-dot" />
         {/* Ad ortadan kırpılır (entity türü, 24 kar.); tam ad ipucunda. */}
         <Mid text={s.name} className="svc-name__text cell-strong cell-link-tone"
-          title={s.serverOnly ? tf('services.serverOnly.tip', lang, { name: s.name }) : s.metricOnly ? `${s.name} — ${METRIC_ONLY_TIP}` : undefined} />
+          title={noRed ? tf('services.serverOnly.tip', lang, { name: s.name }) : s.metricOnly ? `${s.name} — ${METRIC_ONLY_TIP}` : undefined} />
         {/* Yalnız dil; runtime sürümü ipucunda ve servis sayfasında. */}
         {rt && (
           <span className="cell-hint" title={formatRuntime(rt)}>

@@ -21,8 +21,9 @@ package api
 // kullanır: ≤ 3 MetricExists + ≤ 3 QueryMetric (serverLookback pencere, 15 dk
 // adım → ≤ 24 nokta, sunucu başına birkaç seri). Ajanı olmayan kurulumda
 // metrikler yoktur, sorgu atılmaz. VM'de sorgu başına 1000 seri tavanı var:
-// daha çok sunucuda sekme servise ayrıca sorar, /services ilk 1000'i ekler. Pencere sayfa aralığı değil, bitişinden
-// geriye 6 saattir: grafikte yakınlaştırınca sekme kaybolmaz.
+// filo okuması kesildiyse sekme servise ayrıca sorar, /services ilk 1000'i ekler.
+// Pencere sayfa aralığı değil, bitişinden geriye 6 saattir: grafikte yakınlaştırınca
+// sekme kaybolmaz. Sekme ve /services aynı bitişi okur.
 
 import (
 	"context"
@@ -54,10 +55,11 @@ const (
 	serverLookbackStep = 900
 	serverServicesTTL  = 60 * time.Second
 	serverServicesErr  = 15 * time.Second
-	serverPairCap      = 10000 // (servis, sunucu) çifti
-	serverSeriesCap    = 1000  // VM istemcisinin sorgu başına seri tavanı
-	serviceServersCap  = 200   // sekmenin sunucu seçicisi
-	serverRowsCap      = 2000  // /services'e eklenen satır
+	serverServicesLoad = 20 * time.Second // refreshKey ile aynı bütçe
+	serverLiveSlack    = 15 * time.Minute // bitişi bundan yeni aralık = canlı eşleme
+	serverPairCap      = 10000            // (servis, sunucu) çifti
+	serviceServersCap  = 200              // sekmenin sunucu seçicisi
+	serverRowsCap      = 2000             // /services'e eklenen satır
 )
 
 // serverMetrics — yalnız sunucu alıcılarının ürettiği aileler (dosya başı).
@@ -77,11 +79,20 @@ type ServerService struct {
 	Envs    []string `json:"envs,omitempty"`
 }
 
-// ServiceServers — GET /api/services/{name}/servers. Total > len(Hosts) = liste kesik.
+// serverFleet — bir okumanın eşlemesi. Cut: depo cevabı satır / seri tavanında
+// kesti, listede olmayan sunucu ya da servis olabilir.
+type serverFleet struct {
+	Services []ServerService `json:"services"`
+	Cut      bool            `json:"cut,omitempty"`
+}
+
+// ServiceServers — GET /api/services/{name}/servers. Total > len(Hosts) ya da
+// More = liste kesik; More: Total alt sınırdır.
 type ServiceServers struct {
 	Service string   `json:"service"`
 	Hosts   []string `json:"hosts"`
 	Total   int      `json:"total"`
+	More    bool     `json:"more,omitempty"`
 }
 
 func (s *Server) getServiceServers(w http.ResponseWriter, r *http.Request) {
@@ -104,36 +115,27 @@ func (s *Server) getServiceServers(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		out := serviceServersOf(all, name)
-		if out.Total == 0 && serverPairs(all) >= serverSeriesCap {
-			// Filo okuması seri tavanına dayanmış olabilir: bu servise ayrıca sorulur.
+		if all.Cut {
+			// Kesik filo okumasında bu servisin sunucuları eksik olabilir (hiç
+			// görünmüyor olması gerekmez): bu servise ayrıca sorulur.
 			if all, err = s.serverServicesAt(ctx, src, name, to); err != nil {
 				return nil, err
 			}
-			out = serviceServersOf(all, name)
 		}
-		return out, nil
+		return serviceServersOf(all, name), nil
 	})
 }
 
 // serviceServersOf — SAF: tek servisin sunucuları; yoksa boş liste.
-func serviceServersOf(all []ServerService, name string) ServiceServers {
+func serviceServersOf(all serverFleet, name string) ServiceServers {
 	out := ServiceServers{Service: name, Hosts: []string{}}
-	for _, sv := range all {
+	for _, sv := range all.Services {
 		if sv.Service == name {
-			out.Total = len(sv.Hosts)
+			out.Total, out.More = len(sv.Hosts), all.Cut
 			out.Hosts = sv.Hosts[:min(len(sv.Hosts), serviceServersCap)]
 		}
 	}
 	return out
-}
-
-func serverPairs(all []ServerService) int {
-	n := 0
-	for _, sv := range all {
-		n += len(sv.Hosts)
-	}
-	return n
 }
 
 // metricServiceKey — servis özniteliğinin bu kaynaktaki yazımı: CH'de kolon,
@@ -163,25 +165,27 @@ func serverServicesKey(src metricSource, service string, to time.Time) string {
 }
 
 // serverServicesAt — filo eşlemesi, önbellekli (L1 + Redis + singleflight).
-func (s *Server) serverServicesAt(ctx context.Context, src metricSource, service string, to time.Time) ([]ServerService, error) {
+func (s *Server) serverServicesAt(ctx context.Context, src metricSource, service string, to time.Time) (serverFleet, error) {
+	var out serverFleet
 	body, _, err := s.cachedJSON(ctx, serverServicesKey(src, service, to), serverServicesTTL, false, func(ctx context.Context) (any, error) {
 		return buildServerServices(ctx, src, service, to)
 	})
 	if err != nil {
-		return nil, err
+		return out, err
 	}
-	var out []ServerService
 	if err := json.Unmarshal(body, &out); err != nil {
-		return nil, fmt.Errorf("server services: %w", err)
+		return serverFleet{}, fmt.Errorf("server services: %w", err)
 	}
 	return out, nil
 }
 
 // buildServerServices — service "" = filo, değilse yalnız o servis.
-func buildServerServices(ctx context.Context, src metricSource, service string, to time.Time) ([]ServerService, error) {
+func buildServerServices(ctx context.Context, src metricSource, service string, to time.Time) (serverFleet, error) {
+	rec := &vmetrics.ResultRecorder{}
+	ctx = vmetrics.WithResultRecorder(ctx, rec)
 	rd, err := newHostStackReader(ctx, src, to.Add(-serverLookback), to, serverLookbackStep)
 	if err != nil {
-		return nil, err
+		return serverFleet{}, err
 	}
 	groupBy := append([]string{rd.svcKey, rd.hostKey}, metricEnvKeys(src)...)
 	sets := make([][]chstore.SpanMetricSeries, len(serverMetrics))
@@ -201,9 +205,29 @@ func buildServerServices(ctx context.Context, src metricSource, service string, 
 		})
 	}
 	if err := g.Wait(); err != nil {
-		return nil, err
+		return serverFleet{}, err
 	}
-	return foldServerServices(sets...), nil
+	return serverFleet{Services: foldServerServices(sets...), Cut: serverReadCut(rec.Records(), sets)}, nil
+}
+
+// serverReadCut — SAF: VM cevabı seri tavanında (promapi.MaxSeriesParsed) ya da
+// CH cevabı satır tavanında kesildi mi.
+func serverReadCut(recs []vmetrics.ResultRecord, sets [][]chstore.SpanMetricSeries) bool {
+	for _, r := range recs {
+		if r.Truncated {
+			return true
+		}
+	}
+	for _, set := range sets {
+		rows := 0
+		for _, ser := range set {
+			rows += len(ser.Points)
+		}
+		if rows >= chstore.SpanMetricRowCap {
+			return true
+		}
+	}
+	return false
 }
 
 // ownServiceName — SAF: "" = ad gönderilmemiş (alıcının ürettiği yer tutucu dahil).
@@ -257,15 +281,16 @@ func foldServerServices(sets ...[]chstore.SpanMetricSeries) []ServerService {
 }
 
 // serverServicesMemo — canlı eşlemenin süreç içi kopyası (known_services.go
-// deseni): liste ve ad araması her tuşta okur. Bayat kopya hemen döner, tazeleme
-// arkada; hata eski kopyayı korur ve 15 sn yeniden denenmez.
+// deseni): liste ve ad araması her tuşta okur. Okuma HER ZAMAN arkada: çağıran
+// eldeki kopyayı alır, metrik deposu yavaşken seçici ve liste beklemez (süreç
+// açılınca ilk okuma bitene kadar boş). Hata eski kopyayı korur ve 15 sn
+// yeniden denenmez.
 var serverServicesMemo struct {
-	mu         sync.Mutex
-	store      *chstore.Store
-	rows       []ServerService
-	loaded     bool
-	refreshing bool
-	exp        time.Time
+	mu      sync.Mutex
+	store   *chstore.Store
+	rows    []ServerService
+	loading bool
+	exp     time.Time
 }
 
 // serverServicesLive — şu anki eşleme (paylaşılan dilim: DEĞİŞTİRME).
@@ -277,40 +302,71 @@ func (s *Server) serverServicesLive() []ServerService {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.store != s.store {
-		m.store, m.rows, m.loaded, m.exp = s.store, nil, false, time.Time{}
+		m.store, m.rows, m.loading, m.exp = s.store, nil, false, time.Time{}
 	}
-	now := time.Now()
-	if now.Before(m.exp) || (m.loaded && m.refreshing) {
+	if m.loading || time.Now().Before(m.exp) {
 		return m.rows
 	}
-	// İsteğin bağlamı kullanılmaz: sonuç bütün isteklerin ortak kopyasıdır.
-	load := func(d time.Duration) ([]ServerService, error) {
-		ctx, cancel := context.WithTimeout(chstore.WithQueryTag(context.Background(), "server-services"), d)
-		defer cancel()
-		return s.serverServicesAt(ctx, s.metricSource(), "", time.Now())
-	}
-	put := func(rows []ServerService, err error) {
+	m.loading = true
+	go func() {
+		all, err := s.serverServicesDetached(time.Now())
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.store != s.store {
+			return
+		}
+		m.loading = false
 		if err != nil {
 			log.Printf("[server-services] %v", err)
 			m.exp = time.Now().Add(serverServicesErr)
 			return
 		}
-		m.rows, m.loaded, m.exp = rows, true, time.Now().Add(serverServicesTTL)
-	}
-	if !m.loaded {
-		put(load(3 * time.Second))
-		return m.rows
-	}
-	m.refreshing = true
-	go func() {
-		rows, err := load(20 * time.Second)
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		m.refreshing = false
-		put(rows, err)
+		m.rows, m.exp = all.Services, time.Now().Add(serverServicesTTL)
 	}()
 	return m.rows
 }
+
+// serverServicesDetached — isteğin bağlamından bağımsız filo okuması. Aynı
+// singleflight'ı sekmenin isteği de paylaşır: kısa süre sınırı konmaz, yoksa
+// sekme o sınırla düşer.
+func (s *Server) serverServicesDetached(to time.Time) (serverFleet, error) {
+	ctx, cancel := context.WithTimeout(chstore.WithQueryTag(context.Background(), "server-services"), serverServicesLoad)
+	defer cancel()
+	return s.serverServicesAt(ctx, s.metricSource(), "", to)
+}
+
+// serverServicesUntil — bitişi `to` olan aralığın eşlemesi (/services satırları).
+// Geçmiş aralık sekmeyle aynı anahtardan okunur; liste en çok serverPastWait
+// bekler, okuma arkada sürer ve sonraki istek önbellekten alır.
+func (s *Server) serverServicesUntil(ctx context.Context, to time.Time) []ServerService {
+	if s == nil || s.store == nil {
+		return nil
+	}
+	if to.IsZero() || time.Since(to) < serverLiveSlack {
+		return s.serverServicesLive()
+	}
+	done := make(chan []ServerService, 1)
+	go func() {
+		all, err := s.serverServicesDetached(to)
+		if err != nil {
+			log.Printf("[server-services] geçmiş aralık: %v", err)
+		}
+		done <- all.Services
+	}()
+	wait := time.NewTimer(serverPastWait)
+	defer wait.Stop()
+	select {
+	case rows := <-done:
+		return rows
+	case <-ctx.Done():
+	case <-wait.C:
+		log.Printf("[server-services] geçmiş aralık %s içinde okunamadı, liste sunucusuz döndü", serverPastWait)
+	}
+	return nil
+}
+
+// serverPastWait — geçmiş aralıkta listenin sunucu eşlemesine ayırdığı süre.
+var serverPastWait = 2 * time.Second
 
 func serverServiceNames(all []ServerService) []string {
 	out := make([]string, len(all))
@@ -321,18 +377,43 @@ func serverServiceNames(all []ServerService) []string {
 }
 
 // withServerNames — SAF: alt-dize sonuçlarının ardına sunucu servisleri
-// (sıralı harf eşleşmelerinden ÖNCE). Dolu sayfada girdi aynen döner.
-func withServerNames(servers []string, q string, limit int, names []string, total int) ([]string, int) {
-	if len(names) >= limit {
-		return names, total
-	}
+// (sıralı harf eşleşmelerinden ÖNCE). Sayfa doluysa yalnız tam adı yazılan
+// sunucu servisi başa girer (son satırın yerine); total sığmayanları da sayar.
+// all = aynı aramanın kesilmemiş span'li adları, yalnız sayfa kesikken okunur:
+// orada da olan ad iki kez sayılmaz.
+func withServerNames(servers []string, q string, limit int, names []string, total int, all func() []string) ([]string, int) {
 	var extra []string
+	exact := ""
 	for _, n := range servers {
-		if (q == "" || acache.MatchName(n, q)) && !slices.Contains(names, n) {
-			extra = append(extra, n)
+		if (q != "" && !acache.MatchName(n, q)) || slices.Contains(names, n) {
+			continue
+		}
+		extra = append(extra, n)
+		if n == q || (exact == "" && strings.EqualFold(n, q)) {
+			exact = n
 		}
 	}
-	return append(slices.Clone(names), extra[:min(len(extra), limit-len(names))]...), total + len(extra)
+	if len(extra) == 0 {
+		return names, total
+	}
+	counted := map[string]bool{}
+	if total > len(names) {
+		for _, n := range all() {
+			counted[n] = true
+		}
+	}
+	for _, n := range extra {
+		if !counted[n] {
+			total++
+		}
+	}
+	if room := limit - len(names); room > 0 {
+		return append(slices.Clone(names), extra[:min(len(extra), room)]...), total
+	}
+	if exact == "" || limit < 1 {
+		return names, total
+	}
+	return append([]string{exact}, names[:limit-1]...), total
 }
 
 // ── /services ────────────────────────────────────────────────────────────
@@ -392,6 +473,12 @@ func rowsOutside(have, rows []chstore.ServiceSummary) []chstore.ServiceSummary {
 	return out
 }
 
+// unmeasuredServers — SAF: istek metriği olmayan sunucu satırları. Ölçüsü olan
+// ad metrik-yalnız servis olarak eklenir (servicesMetricOnlyRows).
+func unmeasuredServers(rows []chstore.ServiceSummary, rank map[string]serviceMetricRankEntry) []chstore.ServiceSummary {
+	return slices.DeleteFunc(rows, func(r chstore.ServiceSummary) bool { return rank[r.Name].Requests > 0 })
+}
+
 // serverTailPage — SAF: span'li servislerin sayfası + ardından gelen sunucu
 // satırları. spanTotal = span'li servis sayısı; < 0 bilinmiyor (ham yol): kuyruk
 // son span sayfasına bütünüyle eklenir, sayfalanmaz.
@@ -418,7 +505,7 @@ func serverTailPage(page []chstore.ServiceSummary, hasMore bool, spanTotal int, 
 // Ek maliyet yalnız ajanlı kurulumda: sunucu adlarının pencerede span'i var mı
 // (service_name IN, birincil anahtar öneki). Okunamazsa sayfa eskisi gibi döner.
 func (s *Server) servicesPageWithServers(ctx context.Context, page []chstore.ServiceSummary, hasMore bool, q serverRowsQuery) ([]chstore.ServiceSummary, bool, *int) {
-	tail := serverRows(s.serverServicesLive(), q)
+	tail := serverRows(s.serverServicesUntil(ctx, q.To), q)
 	if len(tail) > 0 {
 		withSpans, err := s.serverRowsWithSpans(ctx, tail, q)
 		if err != nil {

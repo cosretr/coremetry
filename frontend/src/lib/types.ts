@@ -58,6 +58,8 @@ export interface ServiceServers {
   service: string;
   hosts: string[];
   total: number;
+  /** Depo cevabı kesti: total alt sınır. */
+  more?: boolean;
 }
 
 // OTel-native service graph (v0.8.10 — topology rebuild). One compact
@@ -11799,7 +11801,7 @@ export interface HostIIS {
   network: SpanMetricSeries[];
 }
 export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number }
-export interface HostWindows { processorQueue: SpanMetricSeries[]; pageFilePct: SpanMetricSeries[] }
+export interface HostWindows { processorQueue: SpanMetricSeries[]; pageFilePct: SpanMetricSeries[]; committedBytes: SpanMetricSeries[] }
 export interface HostStack {
   host: string;
   /** Sunucunun kendi servis adı (olay günlüğü bu adla yazılır); yoksa host adı. */

@@ -202,7 +202,12 @@ function ServiceDetailInner() {
     });
     if (decided) setLanding({ svc, tab: decided });
   }
-  const landingTab: LandingTab = landing && landing.svc === svc ? landing.tab : 'overview';
+  // Sayfa içinde sunucu servisine geçiş: yeni bundle gelene kadar Overview
+  // kurulmaz (önceki servisin verisiyle boşuna span sorgusu atardı), sekme
+  // gövdesi yükleniyor gösterir. Sıradan serviste davranış aynı.
+  const landingHeld = !searchParams.get('tab') && landing?.svc !== svc && !loading && !bundleErr
+    && (isServer || (serversQ.isPending && landing?.tab === 'server'));
+  const landingTab: LandingTab = landing && landing.svc === svc ? landing.tab : landingHeld ? 'server' : 'overview';
   const tabParam = searchParams.get('tab');
   const wantedTab: ServiceTab = tabParam === 'operations' ? 'operations'
     : (tabParam === 'details' || tabParam === 'metrics') ? 'details'
@@ -680,7 +685,7 @@ function ServiceDetailInner() {
             {tab === 'messaging' && <ServiceMessagingTab service={svc} range={range} env={env} cluster={scopeCluster} onZoom={handleZoom} onZoomReset={handleZoomReset} />}
             {tab === 'server' && (
               <Suspense fallback={<Spinner />}>
-                <ServiceServerTab servers={serversQ.data} range={range} windowNs={rangeNs}
+                <ServiceServerTab servers={landingHeld ? undefined : serversQ.data} range={range} windowNs={rangeNs}
                   onZoom={handleZoom} onZoomReset={handleZoomReset} />
               </Suspense>
             )}

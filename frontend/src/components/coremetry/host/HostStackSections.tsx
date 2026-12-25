@@ -235,13 +235,16 @@ function HostEvents({ scope, range, fromNs, toNs }: { scope: EventScope; range: 
   );
 }
 
+/** Windows sunucusu: gelen sayaçlar + olay günlüğü. Sayaçlar ajandan kapatılmış
+ *  olabilir (windows yok); olay günlüğü yine gelir, bölüm kalır. */
 export function HostWindowsSection({ scope, windows, range, fromNs, toNs, frame }: {
-  scope: EventScope; windows: HostWindows; range: TimeRange; fromNs: number; toNs: number; frame: ChartFrame;
+  scope: EventScope; windows: HostWindows | undefined; range: TimeRange; fromNs: number; toNs: number; frame: ChartFrame;
 }) {
   const lang = useLang();
   const name = t('hostpage.series.host', lang);
-  const queue = useMemo(() => namedSeries(windows.processorQueue, name), [windows.processorQueue, name]);
-  const page = useMemo(() => namedSeries(windows.pageFilePct, name), [windows.pageFilePct, name]);
+  const queue = useMemo(() => namedSeries(windows?.processorQueue ?? [], name), [windows, name]);
+  const page = useMemo(() => namedSeries(windows?.pageFilePct ?? [], name), [windows, name]);
+  const committed = useMemo(() => namedSeries(windows?.committedBytes ?? [], name), [windows, name]);
   return (
     <div className="pod-sec" data-testid="host-windows">
       {/* i18n-exempt: ürün adı */}
@@ -249,6 +252,7 @@ export function HostWindowsSection({ scope, windows, range, fromNs, toNs, frame 
       <div className="grid-2 ov-mb">
         <HostChartCards frame={frame} items={[
           { id: 'win-queue', title: t('hoststack.chart.procQueue', lang), series: queue },
+          { id: 'win-committed', title: t('hoststack.chart.committed', lang), series: committed, unit: 'bytes' },
           { id: 'win-page', title: t('hoststack.chart.pageFile', lang), series: page, unit: 'percent' },
         ]} />
       </div>

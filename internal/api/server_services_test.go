@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,10 +53,13 @@ func TestServiceServersOf(t *testing.T) {
 		many[i] = fmt.Sprintf("win-%03d", i)
 	}
 	all := []ServerService{{Service: "farm", Hosts: many}, {Service: "win-01", Hosts: []string{"win-01"}}}
-	if got := serviceServersOf(all, "farm"); len(got.Hosts) != serviceServersCap || got.Total != len(many) {
-		t.Errorf("farm %d / %d", len(got.Hosts), got.Total)
+	if got := serviceServersOf(serverFleet{Services: all}, "farm"); len(got.Hosts) != serviceServersCap || got.Total != len(many) || got.More {
+		t.Errorf("farm %d / %d %v", len(got.Hosts), got.Total, got.More)
 	}
-	if got := serviceServersOf(all, "orders-api"); got.Total != 0 || got.Hosts == nil {
+	if got := serviceServersOf(serverFleet{Services: all, Cut: true}, "win-01"); !got.More {
+		t.Error("kesik okuma: toplam alt sınır diye işaretlenmeli")
+	}
+	if got := serviceServersOf(serverFleet{Services: all}, "orders-api"); got.Total != 0 || got.Hosts == nil {
 		t.Errorf("sıradan servis %+v", got)
 	}
 }
@@ -80,7 +84,7 @@ func TestBuildServerServicesClickHouseKeys(t *testing.T) {
 		return []chstore.SpanMetricSeries{minuteSer([]float64{1}, "branch-web", "win-01", "prep")}, nil
 	}
 	got, err := buildServerServices(context.Background(), lockedSource{src, make(chan struct{}, 1)}, "branch-web", stackT0)
-	if err != nil || len(got) != 1 || got[0].Hosts[0] != "win-01" {
+	if err != nil || len(got.Services) != 1 || got.Services[0].Hosts[0] != "win-01" || got.Cut {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if len(src.filters) != 1 {
@@ -261,12 +265,206 @@ func TestWithServerNames(t *testing.T) {
 		{"arama bulur", "WIN", 10, nil, "win-01", 1},
 		{"span'li adla iki kez yok", "web", 10, []string{"branch-web"}, "branch-web", 1},
 		{"boş sorgu: sonda", "", 10, []string{"orders-api"}, "orders-api,branch-web,win-01", 3},
-		{"dolu sayfa aynen", "", 1, []string{"orders-api"}, "orders-api", 1},
+		{"dolu sayfa: sığmayan toplama girer", "", 1, []string{"orders-api"}, "orders-api", 3},
 		{"yer kadar, toplam tam", "", 2, []string{"orders-api"}, "orders-api,branch-web", 3},
 	} {
-		got, total := withServerNames(servers, tc.q, tc.limit, tc.in, len(tc.in))
+		got, total := withServerNames(servers, tc.q, tc.limit, tc.in, len(tc.in), nil)
 		if strings.Join(got, ",") != tc.want || total != tc.total {
 			t.Errorf("%s: %v (%d)", tc.name, got, total)
 		}
+	}
+}
+
+// Span'li adlar sayfayı doldurunca da tam adı yazılan sunucu servisi bulunur;
+// sayfa kesikken span'li tarafta zaten sayılmış ad iki kez sayılmaz.
+func TestWithServerNamesFullPage(t *testing.T) {
+	servers := []string{"branch", "branch-core", "branch-web"}
+	page := []string{"branch-api", "branch-ui"}
+	all := func() []string { return []string{"branch-api", "branch-ui", "branch-web", "branch-x"} }
+	for _, tc := range []struct {
+		name, q, want string
+		total         int
+	}{
+		{"tam ad başta", "branch", "branch,branch-api", 6},
+		{"harf duyarsız tam ad", "BRANCH", "branch,branch-api", 6},
+		{"tam ad değil: sayfa aynen, toplam sayar", "branc", "branch-api,branch-ui", 6},
+		{"span'li tarafta sayılmış tam ad", "branch-web", "branch-web,branch-api", 4},
+	} {
+		got, total := withServerNames(servers, tc.q, 2, page, 4, all)
+		if strings.Join(got, ",") != tc.want || total != tc.total {
+			t.Errorf("%s: %v (%d)", tc.name, got, total)
+		}
+	}
+	if strings.Join(page, ",") != "branch-api,branch-ui" {
+		t.Errorf("girdi değişti: %v", page)
+	}
+}
+
+func TestServerReadCut(t *testing.T) {
+	full := chstore.SpanMetricSeries{Points: make([]chstore.SpanMetricPoint, chstore.SpanMetricRowCap)}
+	for _, tc := range []struct {
+		name string
+		recs []vmetrics.ResultRecord
+		sets [][]chstore.SpanMetricSeries
+		want bool
+	}{
+		{"tam", []vmetrics.ResultRecord{{Total: 1000}}, [][]chstore.SpanMetricSeries{{minuteSer([]float64{1}, "a", "b")}}, false},
+		{"VM seri tavanı", []vmetrics.ResultRecord{{}, {Total: 1200, Truncated: true}}, nil, true},
+		{"CH satır tavanı", nil, [][]chstore.SpanMetricSeries{{full}}, true},
+	} {
+		if got := serverReadCut(tc.recs, tc.sets); got != tc.want {
+			t.Errorf("%s: %v", tc.name, got)
+		}
+	}
+}
+
+func TestUnmeasuredServers(t *testing.T) {
+	rows := serverRows([]ServerService{{Service: "branch-web"}, {Service: "win-01"}, {Service: "win-02"}}, serverRowsQuery{})
+	rank := map[string]serviceMetricRankEntry{"branch-web": {Requests: 12}, "win-01": {}}
+	kept := unmeasuredServers(rows, rank)
+	if names(kept) != "win-01*,win-02*" {
+		t.Fatalf("kalan %s", names(kept))
+	}
+	// Ölçüsü olan ad istek sayan metrik-yalnız satır olur, sunucu işareti taşımaz.
+	extra := servicesMetricOnlyRows(kept, rank, servicesMetricOnlyFilter{})
+	if names(extra) != "branch-web*" || extra[0].ServerOnly {
+		t.Errorf("ek %+v", extra)
+	}
+}
+
+// slowServerVM — sunucu metriği olan, aralık sorgusu `gate` açılana kadar
+// bekleyen sahte VM. rows: (servis, sunucu) çiftlerini döndürür.
+func slowServerVM(t *testing.T, gate <-chan struct{}, rows func(q string) [][2]string) (*fakeVM, *Server) {
+	t.Helper()
+	resetHostSysPlans()
+	vm := newFakeVM(t, func(path string, v url.Values) (int, string) {
+		if strings.Contains(path, "__name__") {
+			if strings.Contains(fmt.Sprint(v), "windows") {
+				return 200, `{"status":"success","data":["windows_system_processor_queue_length"]}`
+			}
+			return 200, `{"status":"success","data":[]}`
+		}
+		if !strings.HasSuffix(path, "/query_range") || !strings.Contains(v.Get("query"), "windows_system_processor_queue_length") {
+			return fakeVMDefault(path, v)
+		}
+		if gate != nil {
+			<-gate
+		}
+		end, _ := strconv.ParseFloat(v.Get("end"), 64)
+		var b strings.Builder
+		for i, p := range rows(v.Get("query")) {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			fmt.Fprintf(&b, `{"metric":{"service_name":%q,"host_name":%q},"values":[[%d,"2"]]}`, p[0], p[1], int64(end)-60)
+		}
+		return 200, `{"status":"success","data":{"resultType":"matrix","result":[` + b.String() + `]}}`
+	})
+	return vm, vm.server()
+}
+
+func waitServers(t *testing.T, s *Server) []ServerService {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if got := s.serverServicesLive(); len(got) > 0 {
+			return got
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("eşleme gelmedi")
+	return nil
+}
+
+// Metrik deposu yavaşken ad araması ve liste beklemez; aynı okumayı paylaşan
+// sekme isteği kısa sınırla düşmez.
+func TestServerServicesLiveNeverWaits(t *testing.T) {
+	defer resetHostSysPlans()
+	gate := make(chan struct{})
+	_, s := slowServerVM(t, gate, func(string) [][2]string { return [][2]string{{"branch-web", "win-01"}} })
+	start := time.Now()
+	for range 5 {
+		if got := s.serverServicesLive(); got != nil {
+			t.Fatalf("okuma bitmeden satır: %+v", got)
+		}
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("çağıran %s bekledi", d)
+	}
+	mux := http.NewServeMux()
+	s.registerServerServiceRoutes(mux)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/services/branch-web/servers", nil))
+		done <- w
+	}()
+	time.Sleep(50 * time.Millisecond)
+	close(gate)
+	if w := <-done; w.Code != 200 || !strings.Contains(w.Body.String(), "win-01") {
+		t.Errorf("sekme %d %s", w.Code, w.Body.String())
+	}
+	if got := waitServers(t, s); got[0].Service != "branch-web" {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Geçmiş aralık o aralığın bitişiyle sorulur ve listeyi en çok serverPastWait tutar.
+func TestServerServicesUntil(t *testing.T) {
+	defer resetHostSysPlans()
+	past := time.Now().Add(-48 * time.Hour)
+	vm, s := slowServerVM(t, nil, func(string) [][2]string { return [][2]string{{"old-server", "win-09"}} })
+	if got := s.serverServicesUntil(context.Background(), past); len(got) != 1 || got[0].Service != "old-server" {
+		t.Fatalf("%+v", got)
+	}
+	qs := vm.requestsTo("/api/v1/query_range")
+	end, _ := strconv.ParseFloat(qs[0].Values.Get("end"), 64)
+	if d := past.Unix() - int64(end); d < -60 || d > 60 {
+		t.Errorf("sorgunun bitişi aralığın bitişi değil: %d sn fark", d)
+	}
+
+	old := serverPastWait
+	serverPastWait = 30 * time.Millisecond
+	defer func() { serverPastWait = old }()
+	gate := make(chan struct{})
+	defer close(gate)
+	_, s = slowServerVM(t, gate, func(string) [][2]string { return nil })
+	start := time.Now()
+	if got := s.serverServicesUntil(context.Background(), past); got != nil || time.Since(start) > time.Second {
+		t.Errorf("%+v, %s", got, time.Since(start))
+	}
+}
+
+// Filo okuması 1000 seride kesilince servisin listesi eksik olabilir: servise
+// ayrıca sorulur, kesikliğin izi yanıtta kalmaz.
+func TestGetServiceServersReadsCutFleetPerService(t *testing.T) {
+	defer resetHostSysPlans()
+	var fleet, own [][2]string
+	for i := range 1200 {
+		svc := "other"
+		if i%3 == 0 {
+			svc = "branch-web"
+			own = append(own, [2]string{svc, fmt.Sprintf("win-%04d", i)})
+		}
+		fleet = append(fleet, [2]string{svc, fmt.Sprintf("win-%04d", i)})
+	}
+	vm, s := slowServerVM(t, nil, func(q string) [][2]string {
+		if strings.Contains(q, `"branch-web"`) {
+			return own
+		}
+		return fleet
+	})
+	mux := http.NewServeMux()
+	s.registerServerServiceRoutes(mux)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/services/branch-web/servers", nil))
+	var out ServiceServers
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Total != 400 || len(out.Hosts) != serviceServersCap || out.More {
+		t.Errorf("toplam %d, liste %d, more %v", out.Total, len(out.Hosts), out.More)
+	}
+	if n := len(vm.requestsTo("/api/v1/query_range")); n != 2 {
+		t.Errorf("%d aralık sorgusu, beklenen 2", n)
 	}
 }

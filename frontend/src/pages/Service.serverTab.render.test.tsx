@@ -20,13 +20,15 @@ const m = vi.hoisted(() => {
     serversGate: null as Promise<void> | null,
     serversCalls: 0,
     bundle: null as unknown,
+    bundleGate: null as Promise<void> | null,
+    overviews: [] as string[],
     hosts: [] as string[],
   };
 });
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
     serviceServers: async () => { m.serversCalls++; if (m.serversGate) await m.serversGate; if (!m.servers) throw new Error('500'); return m.servers; },
-    serviceBundle: async () => m.bundle,
+    serviceBundle: async () => { if (m.bundleGate) await m.bundleGate; return m.bundle; },
     listSLOs: async () => [],
     entity: async () => { throw new Error('404 not found'); },
     hostDetail: async (h: unknown) => { m.hosts.push(h as string); return { host: h, services: [], trend: [] }; },
@@ -42,7 +44,7 @@ vi.mock('@/lib/i18n', async (orig) => ({
   useLang: () => 'en' as const,
 }));
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
-vi.mock('./service/Overview', () => ({ ServiceOverview: () => <div data-testid="overview" /> }));
+vi.mock('./service/Overview', () => ({ ServiceOverview: ({ service }: { service: string }) => { m.overviews.push(service); return <div data-testid="overview" />; } }));
 vi.mock('./service/OperationsTable', () => ({ OperationsTable: () => <div data-testid="operations" /> }));
 vi.mock('@/components/ServiceAttentionStrip', () => ({ ServiceAttentionStrip: () => null }));
 vi.mock('@/components/ServiceCatalogPill', () => ({ ServiceCatalogPill: () => null }));
@@ -84,7 +86,7 @@ const clickTab = async (el: HTMLElement, name: string) => {
   await wait();
 };
 
-beforeEach(() => { m.servers = srv(); m.serversGate = null; m.serversCalls = 0; m.bundle = NO_TRACES; m.hosts = []; });
+beforeEach(() => { m.servers = srv(); m.serversGate = null; m.serversCalls = 0; m.bundle = NO_TRACES; m.bundleGate = null; m.overviews = []; m.hosts = []; });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
 
 describe('Service page: Server tab', () => {
@@ -166,10 +168,61 @@ describe('Service page: Server tab', () => {
     expect(m.hosts).toEqual(['win-host-02']);
   });
 
+  // Sayfa içinde servis değişimi: bileşen yeniden kurulmaz.
+  const switchTo = async (name: string) => {
+    let open = () => {};
+    m.bundleGate = new Promise<void>(r => { open = r; });
+    await act(async () => {
+      window.history.pushState(null, '', `/service?name=${name}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await wait();
+    return async () => { await act(async () => { open(); }); await wait(); };
+  };
+
+  it('switching to another server service never mounts Overview for it', async () => {
+    m.servers = { ...srv('win-01'), service: 'win-01' };
+    const el = await mount('/service?name=win-01');
+    expect(selected(el)).toBe('Server');
+    m.overviews = [];
+    m.servers = { ...srv('win-02'), service: 'win-02' };
+    const open = await switchTo('win-02');
+    expect(selected(el)).toBe('Server');
+    await open();
+    expect(selected(el)).toBe('Server');
+    expect(m.hosts.at(-1)).toBe('win-02');
+    expect(m.overviews).toEqual([]);
+  });
+
+  it('switching to a server service that has traces ends on Overview without reading the server', async () => {
+    m.servers = { ...srv('win-01'), service: 'win-01' };
+    const el = await mount('/service?name=win-01');
+    m.hosts = [];
+    m.servers = srv('win-02');
+    m.bundle = TRACED;
+    await (await switchTo('branch-web'))();
+    expect(selected(el)).toBe('Overview');
+    expect(m.hosts).toEqual([]);
+  });
+
+  it('switching between ordinary services keeps Overview mounted, as before', async () => {
+    m.bundle = TRACED;
+    const el = await mount('/service?name=branch-web');
+    m.servers = { service: 'orders-api', hosts: [], total: 0 };
+    const open = await switchTo('orders-api');
+    expect(el.querySelector('[data-testid="overview"]')).toBeTruthy();
+    await open();
+    expect(selected(el)).toBe('Overview');
+  });
+
   it('cut-off list: says so and still opens a server outside the list', async () => {
     m.servers = { service: 'branch-web', hosts: ['win-host-01'], total: 300 };
     const el = await mount('/service?name=branch-web&tab=server&server=win-host-299');
     expect(m.hosts).toEqual(['win-host-299']);
     expect(el.textContent).toContain('first 1 of 300 servers');
+    act(() => root?.unmount()); host?.remove();
+    // toplam da kesik okumadan: alt sınır
+    m.servers = { service: 'branch-web', hosts: ['win-host-01', 'win-host-02'], total: 1000, more: true };
+    expect((await mount('/service?name=branch-web&tab=server')).textContent).toMatch(/first 2 of 1.?000\+ servers/);
   });
 });

@@ -61,7 +61,10 @@ func (s *Server) cachedServiceNames(ctx context.Context, q string, limit int) ([
 	fetch := func(p string, lim int) ([]string, int, bool) { return s.autocomplete.GetServices(ctx, p, lim) }
 	names, total, hit := fetch(q, limit)
 	if hit {
-		names, total = withServerNames(serverServiceNames(s.serverServicesLive()), q, limit, names, total)
+		names, total = withServerNames(serverServiceNames(s.serverServicesLive()), q, limit, names, total, func() []string {
+			all, _, _ := fetch(q, serviceNameFuzzyPool)
+			return all
+		})
 	}
 	if !hit || q == "" {
 		return names, total, hit
@@ -82,7 +85,7 @@ func (s *Server) storedServiceNames(ctx context.Context, q string, limit, offset
 	if err != nil || offset > 0 {
 		return names, total, err
 	}
-	names, total = withServerNames(serverServiceNames(s.serverServicesLive()), q, limit, names, total)
+	names, total = withServerNames(serverServiceNames(s.serverServicesLive()), q, limit, names, total, func() []string { return s.knownServiceNames(ctx) })
 	if chstore.ServiceNameFuzzyPattern(q) == "" {
 		return names, total, nil
 	}

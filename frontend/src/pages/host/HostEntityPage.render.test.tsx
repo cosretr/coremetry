@@ -122,7 +122,7 @@ describe('HostEntityPage', () => {
     m.stack = {
       host: 'win-host-01', kind: 'iis', diskIO: [ser('write', 5)], network: [ser('transmit', 7)],
       disks: [{ name: 'E:', usedPct: 88, freeBytes: 2 ** 30, totalBytes: 2 ** 33 }],
-      windows: { processorQueue: [ser('', 3)], pageFilePct: [] },
+      windows: { processorQueue: [ser('', 3)], pageFilePct: [], committedBytes: [ser('', 8e9)] },
       iis: {
         sites: [{ name: 'orders-site', requestsPerSec: 42, getPerSec: 31, postPerSec: 11, connections: 121, sentPerSec: 100, recvPerSec: 40 }],
         pools: [
@@ -143,6 +143,7 @@ describe('HostEntityPage', () => {
     // the classic parts stay
     expect(el.querySelectorAll('table[aria-label="Services on this host"] tbody tr')).toHaveLength(2);
     expect(m.charts.some(c => c.unit === 'percent' && c.names.includes('processes'))).toBe(true);
+    expect(el.querySelector('[data-testid="host-chart-win-committed"]')?.textContent).toContain('Committed memory');
     // page file has no data: no empty chart
     expect(el.querySelector('[data-testid="host-chart-win-page"]')).toBeNull();
     expect(m.logs).toHaveLength(0);
@@ -156,10 +157,21 @@ describe('HostEntityPage', () => {
     expect(el.textContent).toContain('low space');
   });
 
+  it('performance counters switched off: the event log stays, under the own service name', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.stack = { ...NO_STACK, service: 'branch-web', kind: 'windows' } satisfies HostStack;
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('[data-testid^="host-chart-win-"]')).toBeNull();
+    await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === 'Show')!.click(); });
+    await wait();
+    expect(m.logs[0]).toMatchObject({ service: 'branch-web' });
+  });
+
   it('own service name differs from the host name: events are read under the service, scoped to this host', async () => {
     m.entity = ENT(new Date().toISOString());
     m.detail = SYS;
-    m.stack = { ...NO_STACK, service: 'branch-web', kind: 'windows', windows: { processorQueue: [ser('', 3)], pageFilePct: [] } } satisfies HostStack;
+    m.stack = { ...NO_STACK, service: 'branch-web', kind: 'windows', windows: { processorQueue: [ser('', 3)], pageFilePct: [], committedBytes: [ser('', 8e9)] } } satisfies HostStack;
     const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
     expect(m.logs).toHaveLength(0);
     const all = el.querySelector('[data-testid="host-windows"] a[href^="/logs"]')!.getAttribute('href')!;

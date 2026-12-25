@@ -515,7 +515,7 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 			case len(universe) > servicesMetricRankUniverseMax:
 				ok, why = false, fmt.Sprintf("%d'den fazla servis eşleşiyor — filo geneli sıra yapılmadı, sıra örneklenmiş span değerinden", servicesMetricRankUniverseMax)
 			case seenSort:
-				ordered, _ := servicesWithMetricOnly(universe, rowsOutside(universe, serverRows(s.serverServicesLive(), serverQ)), servicesMetricRankUniverseMax)
+				ordered, _ := servicesWithMetricOnly(universe, rowsOutside(universe, serverRows(s.serverServicesUntil(ctx, to), serverQ)), servicesMetricRankUniverseMax)
 				if snap, serr := s.serviceSeenCached(ctx); serr == nil && snap != nil && len(snap.byService) > 0 {
 					ordered = servicesLastSeenOrder(ordered, snap.byService, dir)
 					resp.Ranked = true
@@ -529,7 +529,8 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 				ranking, notes, rerr := s.servicesMetricRankingCached(ctx, vm, col, env, cluster, from, to, showInfra)
 				resp.Queries = ranking.Queries
 				// Sunucuların kendi servisleri: ölçüsü 0, sırada öyle yer alır (server_services.go).
-				universe, _ = servicesWithMetricOnly(universe, rowsOutside(universe, serverRows(s.serverServicesLive(), serverQ)), servicesMetricRankUniverseMax)
+				servers := unmeasuredServers(rowsOutside(universe, serverRows(s.serverServicesUntil(ctx, to), serverQ)), ranking.Services)
+				universe, _ = servicesWithMetricOnly(universe, servers, servicesMetricRankUniverseMax)
 				ordered := universe
 				if rerr != nil {
 					resp.Notes = append(notes, "filo geneli metrik sırası okunamadı — sıra örneklenmiş span değerinden")

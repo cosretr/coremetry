@@ -59,7 +59,7 @@ func TestStateSince(t *testing.T) {
 
 func stackSource() *fakeSysSource {
 	exists := map[string]bool{chstore.HostSysMemUse: true, "iis_request_count_total": true, "windows_paging_file_usage_percent": true}
-	for _, set := range [][]string{iisPoolState, iisPoolUptime, iisQueueCount, iisQueueAge, iisRejected, iisConnections, iisNetwork, hostFilesystem, hostDiskIO, hostNetIO, winProcQueue} {
+	for _, set := range [][]string{iisPoolState, iisPoolUptime, iisQueueCount, iisQueueAge, iisRejected, iisConnections, iisNetwork, hostFilesystem, hostDiskIO, hostNetIO, winProcQueue, winCommitted} {
 		exists[set[0]] = true
 	}
 	return &fakeSysSource{
@@ -127,8 +127,11 @@ func TestBuildHostStackWithoutIIS(t *testing.T) {
 	defer resetHostSysPlans()
 	src := stackSource()
 	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
-		if q.Name == "windows.system.processor_queue_length" {
+		switch q.Name {
+		case "windows.system.processor_queue_length":
 			return []chstore.SpanMetricSeries{minuteSer([]float64{3}, "branch-web")}, nil
+		case "windows.memory.committed":
+			return []chstore.SpanMetricSeries{minuteSer([]float64{8e9}, "branch-web")}, nil
 		}
 		return nil, nil
 	}
@@ -142,6 +145,37 @@ func TestBuildHostStackWithoutIIS(t *testing.T) {
 	if st.Service != "branch-web" || len(st.Windows.ProcessorQueue) != 1 { // olay günlüğü bu adla okunur
 		t.Errorf("servis %q, kuyruk %+v", st.Service, st.Windows.ProcessorQueue)
 	}
+	if c := st.Windows.CommittedBytes; len(c) != 1 || c[0].Points[0].Value != 8e9 {
+		t.Errorf("ayrılan bellek %+v", c)
+	}
+}
+
+// Windows sayaçları uzaktan kapatılmış: sunucu yine Windows, servis adı disk
+// metriğinden; olay günlüğü bu adla okunur. Linux diskinde ne tür ne ek okuma.
+func TestBuildHostStackPerfCountersOff(t *testing.T) {
+	for _, tc := range []struct {
+		mount, kind, service string
+	}{{"C:", "windows", "branch-web"}, {"/", "", ""}} {
+		resetHostSysPlans()
+		src := stackSource()
+		src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+			if q.Name != "system.filesystem.usage" {
+				return nil, nil
+			}
+			if q.GroupBy[0] == "mountpoint" {
+				return []chstore.SpanMetricSeries{minuteSer([]float64{10}, tc.mount, "used"), minuteSer([]float64{90}, tc.mount, "free")}, nil
+			}
+			return []chstore.SpanMetricSeries{minuteSer([]float64{10}, "branch-web")}, nil
+		}
+		st, err := buildHostStack(context.Background(), lockedSource{src, make(chan struct{}, 1)}, "win-03", stackT0.Add(-time.Hour), stackT0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Kind != tc.kind || st.Service != tc.service || st.Windows != nil {
+			t.Errorf("%s: tür %q servis %q", tc.mount, st.Kind, st.Service)
+		}
+	}
+	resetHostSysPlans()
 }
 
 func TestBuildHostAttention(t *testing.T) {
