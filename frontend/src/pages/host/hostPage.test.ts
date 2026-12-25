@@ -34,6 +34,8 @@ describe('hostState', () => {
   const to = 1_000_000 * 1e9;
   it.each([
     ['fresh metric → up', [pt(1_000_000 - 60, { cpuPct: 1 })], undefined, 'up'],
+    // Operatör 2026-12-25: son verisi 2 dakikalık pod "stale" yazıyordu.
+    ['3 min old metric → up', [pt(1_000_000 - 240, { cpuPct: 1 })], undefined, 'up'],
     ['old metric → stale (entity live ignored)', [pt(1_000_000 - 600, { cpuPct: 1 })], 'live', 'stale'],
     ['span-only, entity live → up', [], 'live', 'up'],
     ['span-only, entity stale → stale', [], 'stale', 'stale'],

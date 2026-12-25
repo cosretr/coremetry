@@ -19073,3 +19073,14 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 **Karar (operatör, 2026-12-25), aynı sürüm:** ajan logları varsayılan göndermez. `receivers.logs: on` Windows olay günlüklerini ve
 yerel OTLP alıcısına gelen uygulama loglarını birlikte açar; ölçüm ve trace etkilenmez. Coremetry'den açıkça seçilen kanal listesi
 yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:** önceki sürümlerde olay günlükleri açıktı.
+
+## 2026-12-25 — /hosts: JVM belleği havuzların toplamı, "stale" 5 dakika
+
+- **Operatör:** host sayfasında bellek grafiği testere dişi ("bir gariplik var memoryde"). `jvm.memory.used` bellek havuzu başına gelir;
+  VictoriaMetrics yolunda "last" en büyük havuzu alıyordu: Eden dolunca o, boşalınca Old Gen çiziliyordu.
+- **Artık** `jvm.memory.*` ve `process.runtime.jvm.memory.*` havuzlar üzerinden toplanır (heap + heap dışı). Bellek yüzdesi yalnız heap / heap
+  sınırıdır; sınır heap'indir. Java pod'larında gösterilen bellek bu yüzden eskisinden yüksektir.
+- **Durum:** son verisi 5 dakikadan yeni host "up" (eskiden 2 dakika; dakikada bir gelen metrik gecikince çalışan pod "stale" yazıyordu).
+- **Seri tavanı:** bu okumalar 8.000 seri alır (genel tavan 1.000 kalır). Eskiden 1.000'i geçen host'lar sessizce düşüyordu; şimdi 8.000 de
+  aşılırsa yanıtın not başlığı söyler.
+- Metrikleri ClickHouse'tan okuyan yol havuzları hâlâ toplamaz (metrikler yalnız VictoriaMetrics'te).

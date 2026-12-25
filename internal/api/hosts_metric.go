@@ -13,24 +13,29 @@ package api
 //
 // Freshness: the ClickHouse reader knows every row's exact last sample
 // time. Through the seam the resolution is one step, so `Up` = "last
-// non-empty bucket is within 2×step of `to`" (spec open question 3,
-// approved 2026-09-05). Step = window/60 floored at 60 s → ≤60 points
+// non-empty bucket is within max(5 min, 2×step) of `to`" (hostsFresh). Step = window/60 floored at 60 s → ≤60 points
 // per series regardless of window (window itself clamped to ≤6 h).
 
 import (
 	"context"
 	"log"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 const (
 	hostsMetricMaxPoints = 60
 	hostsMetricRowCap    = 2000 // mirrors the ClickHouse LIMIT
-	hostsDetailRowCap    = 100
-	hostsServiceListCap  = 16 // mirrors groupUniqArray(16)
+	// hostsSeriesCap — series of one fleet-wide answer: 2000 hosts, up to four
+	// each (heap and non-heap, memory states). The usual 1000 dropped hosts
+	// without a word.
+	hostsSeriesCap      = 4 * hostsMetricRowCap
+	hostsDetailRowCap   = 100
+	hostsServiceListCap = 16 // mirrors groupUniqArray(16)
 )
 
 // hostsMetricStep — window/60 floored at 60 s, so a 6 h window costs 60
@@ -46,6 +51,7 @@ func hostsMetricStep(from, to time.Time) int {
 type hostSample struct {
 	host, service, zone string
 	cpu, mem, lim       float64
+	memCap              float64 // the part of mem that lim limits (JVM: heap)
 	hasCPU, hasMem      bool
 	hasLim              bool
 	lastSeen            time.Time
@@ -81,6 +87,7 @@ func hostSeriesFor(ctx context.Context, src metricSource, name, agg string, grou
 		To:            to,
 		StepSeconds:   step,
 		MaxDataPoints: hostsMetricMaxPoints,
+		MaxSeries:     hostsSeriesCap,
 	})
 }
 
@@ -91,6 +98,19 @@ func groupKeyAt(ser chstore.SpanMetricSeries, i int) string {
 	return ""
 }
 
+// jvmPoolType — metrics that come once per JVM memory pool, with the label that
+// says heap or not. "last" is the LARGEST pool there: the page drew Eden filling
+// up over a flat Old Gen, a sawtooth no process has (operator, 2026-12-25). They
+// are summed; the limit is the heap's, so only heap counts against it.
+var jvmPoolType = map[string]string{
+	"jvm.memory.used":                  "jvm.memory.type",
+	"jvm.memory.limit":                 "jvm.memory.type",
+	"process.runtime.jvm.memory.usage": "type",
+	"process.runtime.jvm.memory.limit": "type",
+}
+
+func jvmHeap(typ string) bool { return typ == "" || typ == "heap" }
+
 // collectHostSamples walks a candidate list and fills one slot (cpu /
 // mem / lim) per (host, service). First candidate WITH data wins for a
 // given pair — the ClickHouse reader's argMaxIf over the IN-list picks
@@ -98,9 +118,13 @@ func groupKeyAt(ser chstore.SpanMetricSeries, i int) string {
 // pod emits exactly one of the candidates, so the two agree.
 func collectHostSamples(ctx context.Context, src metricSource, names []string, groupBy []string, filters []chstore.FilterExpr, from, to time.Time, step int,
 	samples map[[2]string]*hostSample, fill func(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPoint)) error {
-	filled := map[[2]string]bool{}
+	filled := map[[2]string]string{} // pair → the candidate it took
 	for _, name := range names {
-		series, err := hostSeriesFor(ctx, src, name, "last", groupBy, filters, from, to, step)
+		agg, by := "last", groupBy
+		if typ := jvmPoolType[name]; typ != "" {
+			agg, by = "sum", append(slices.Clone(groupBy), typ)
+		}
+		series, err := hostSeriesFor(ctx, src, name, agg, by, filters, from, to, step)
 		if err != nil {
 			return err
 		}
@@ -110,10 +134,11 @@ func collectHostSamples(ctx context.Context, src metricSource, names []string, g
 				continue
 			}
 			key := [2]string{groupKeyAt(ser, 0), groupKeyAt(ser, 1)}
-			if key[0] == "" || filled[key] {
+			// Of one metric only the parts of a JVM (heap, non-heap) add up.
+			if by, ok := filled[key]; key[0] == "" || ok && (by != name || agg == "last") {
 				continue
 			}
-			filled[key] = true
+			filled[key] = name
 			s := samples[key]
 			if s == nil {
 				s = &hostSample{host: key[0], service: key[1]}
@@ -139,16 +164,26 @@ func fillCPU(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPo
 		s.zone = groupKeyAt(ser, 2)
 	}
 }
-func fillMem(s *hostSample, _ chstore.SpanMetricSeries, p chstore.SpanMetricPoint) {
-	s.mem, s.hasMem = p.Value, true
+
+// fillMem / fillLim add: collectHostSamples calls them once per pair, or once
+// per part of a JVM. The part is the last group key, hostGroupMem has two.
+func fillMem(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPoint) {
+	s.mem, s.hasMem = s.mem+p.Value, true
+	if jvmHeap(groupKeyAt(ser, len(hostGroupMem))) {
+		s.memCap += p.Value
+	}
 }
-func fillLim(s *hostSample, _ chstore.SpanMetricSeries, p chstore.SpanMetricPoint) {
-	s.lim, s.hasLim = p.Value, true
+func fillLim(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPoint) {
+	if jvmHeap(groupKeyAt(ser, len(hostGroupMem))) {
+		s.lim, s.hasLim = s.lim+p.Value, true
+	}
 }
 
 // buildHostsMetric — chstore.GetHosts through the seam.
 func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time) ([]chstore.HostRow, error) {
 	from, to = chstore.ClampHostWindow(from, to)
+	rec := &vmetrics.ResultRecorder{}
+	ctx = vmetrics.WithResultRecorder(ctx, rec)
 	step := hostsMetricStep(from, to)
 	// v0.10.2710 — okuma aralıkla büyümez (hosts_metric_window.go).
 	recent := hostsRecentFrom(from, to)
@@ -176,9 +211,23 @@ func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time)
 	if err != nil {
 		return nil, err
 	}
-	hostsCut.Store(src.Name(), cut || sysCut)
-	fresh := to.Add(-2 * time.Duration(step) * time.Second)
+	note := ""
+	switch {
+	case slices.ContainsFunc(rec.Records(), func(r vmetrics.ResultRecord) bool { return r.Truncated }):
+		note = hostsCapNote
+	case cut || sysCut:
+		note = hostsStoppedNote
+	}
+	hostsCut.Store(src.Name(), note)
+	fresh := hostsFresh(to, step)
 	return chstore.MergeHostSystem(rows, sys, fresh, hostsMetricRowCap), nil
+}
+
+// hostsFresh — a host with a sample after this is up. Metrics leave a process
+// once a minute and take a while to arrive: two minutes called hosts stale that
+// were reporting. The host page has the same rule (hostPage.ts hostState).
+func hostsFresh(to time.Time, step int) time.Time {
+	return to.Add(-max(hostsRecentWindow, 2*time.Duration(step)*time.Second))
 }
 
 type hostAcc struct {
@@ -194,7 +243,7 @@ type hostAcc struct {
 // sums across services, mem% only over services that report a limit,
 // Up from the freshest bucket. Pure; the tests drive it directly.
 func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []chstore.HostRow {
-	fresh := to.Add(-2 * time.Duration(step) * time.Second)
+	fresh := hostsFresh(to, step)
 	acc := map[string]*hostAcc{}
 	for _, s := range samples {
 		a := acc[s.host]
@@ -209,7 +258,7 @@ func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []c
 		if s.hasMem {
 			a.row.MemBytes += s.mem
 			if s.hasLim && s.lim > 0 {
-				a.memCapped += s.mem
+				a.memCapped += s.memCap
 			}
 		}
 		if s.hasLim {
@@ -363,6 +412,10 @@ func hostTrendSamples(ctx context.Context, src metricSource, host string, from, 
 	walk := func(names []string, agg string, apply func(s *chstore.HostTrendSample, v float64)) error {
 		seen := map[string]bool{}
 		for _, name := range names {
+			agg := agg
+			if jvmPoolType[name] != "" {
+				agg = "sum"
+			}
 			series, err := hostSeriesFor(ctx, src, name, agg, []string{"service.name"}, flt, from, to, step)
 			if err != nil {
 				return err

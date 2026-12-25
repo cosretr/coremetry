@@ -102,7 +102,9 @@ func (s *Service) runRangeQueryDetailed(ctx context.Context, cfg Settings, q str
 		"step":  {strconv.Itoa(step) + "s"},
 	}
 	recordQuery(ctx, q) // v0.10.1271 — kanıt çipi (yalnız kaydedici takılıysa)
-	res, err := promapi.QuerySeriesMeta(ctx, s.requestCtx(ctx, "/api/v1/query_range", params, cfg))
+	req := s.requestCtx(ctx, "/api/v1/query_range", params, cfg)
+	req.MaxSeries = f.MaxSeries
+	res, err := promapi.QuerySeriesMeta(ctx, req)
 	if err != nil {
 		return QueryDetail{}, err
 	}
