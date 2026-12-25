@@ -2629,6 +2629,12 @@ export const api = {
   // ── /v0.10.1306 ──
   clusterNodes: (cluster: string) =>
     get<ClusterNodesResponse>(`/api/clusters/nodes?cluster=${encodeURIComponent(cluster)}`),
+  /** Node sayfası: en çok kullanan pod'lar / kök disk. instance = node-exporter host'u (IP ya da node adı). */
+  nodeTopPods: (cluster: string, node: string, signal?: AbortSignal) =>
+    get<import('./types').NodeTopPods>(`/api/clusters/nodes/top-pods?cluster=${encodeURIComponent(cluster)}&node=${encodeURIComponent(node)}`, signal),
+  nodeDisk: (cluster: string, instance: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').NodeDisk>(`/api/clusters/nodes/disk?cluster=${encodeURIComponent(cluster)}` +
+      `&instance=${encodeURIComponent(instance)}&from=${fromNs}&to=${toNs}`, signal),
   clusterSummary: (cluster: string) =>
     get<ClusterSummary>(`/api/clusters/summary?cluster=${encodeURIComponent(cluster)}`),
   /** v0.10.2185 — genel görünümün tüm kartları (sunucu anlık görüntüsü). */
