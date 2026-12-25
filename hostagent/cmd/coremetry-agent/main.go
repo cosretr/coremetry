@@ -7,6 +7,8 @@
 //	coremetry-agent render    [-config <file>]   print the Collector config
 //	coremetry-agent install   [-config <file>] [-account <name>] [-dir <path>] [-log-dir <path>]
 //	                          (Windows, admin; copies itself to D:\Coremetry\Agent or Program Files)
+//	                          no config file yet: [-endpoint <host:port> -env <name>] [-service-name <name>]
+//	                          [-ca-file <pem>] writes it; without them a file to fill in is created
 //	coremetry-agent uninstall (Windows, admin; stops first; leaves the folders, prints them)
 //	coremetry-agent disable | enable                                 (Windows, admin; local kill switch)
 //	coremetry-agent version
@@ -15,6 +17,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -54,6 +57,11 @@ func main() {
 	dir := fs.String("dir", "", "install dir (install only); default D:\\Coremetry\\Agent when D: is a fixed disk, else %ProgramFiles%\\Coremetry\\Agent")
 	logDir := fs.String("log-dir", "", "log dir (install only; written into the config when it sets none); default E:\\Logs\\Coremetry\\Agent when E: is a fixed disk, else <config dir>\\logs")
 	account := fs.String("account", DefaultAccount, "service account (install only); default LocalSystem like OneAgent, or \"NT SERVICE\\coremetry-agent\" for least privilege")
+	var fresh NewConfig
+	fs.StringVar(&fresh.Endpoint, "endpoint", "", "central Collector address, host:port or https://host:port (install only; writes a new config file)")
+	fs.StringVar(&fresh.Environment, "env", "", "environment, e.g. prep or prod (install only; with -endpoint)")
+	fs.StringVar(&fresh.ServiceName, "service-name", "", "service name of this server's own data (install only; with -endpoint); default: the computer's name")
+	fs.StringVar(&fresh.CAFile, "ca-file", "", "organisation CA certificate, PEM; copied next to the config file (install only; with -endpoint)")
 	_ = fs.Parse(args)
 
 	switch cmd {
@@ -100,6 +108,16 @@ func main() {
 		if err != nil {
 			fatal(err)
 		}
+		undo, err := createConfig(abs, fresh)
+		if errors.Is(err, errFillIn) {
+			fmt.Println("config file created:", abs)
+			fmt.Println("not installed yet: set gateway.endpoint in that file, then run the same command again")
+			os.Exit(1)
+		}
+		if err != nil {
+			fatal(err)
+		}
+		fatal := func(err error) { undo(); fatal(err) }
 		if _, err := config.Load(abs); err != nil {
 			fatal(err)
 		}
@@ -122,6 +140,7 @@ func main() {
 			fatal(err)
 		}
 		fmt.Println("service installed:", ServiceName)
+		fmt.Println("config:", abs)
 		fmt.Println("binary:", installedExePath(lay.InstallDir))
 		fmt.Println("logs:", lay.LogDir)
 	case "uninstall":
@@ -183,7 +202,7 @@ func configFromArgs(args []string) string {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: coremetry-agent run|check|render|install|uninstall|disable|enable|version [-config file] [-account name] [-dir path] [-log-dir path]")
+	fmt.Fprintln(os.Stderr, "usage: coremetry-agent run|check|render|install|uninstall|disable|enable|version [-config file] [-account name] [-dir path] [-log-dir path] [-endpoint host:port -env name [-service-name name] [-ca-file pem]]")
 }
 
 func fatal(err error) {

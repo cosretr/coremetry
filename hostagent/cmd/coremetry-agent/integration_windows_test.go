@@ -26,10 +26,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +42,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/control"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/opamptest"
@@ -412,6 +415,65 @@ environment: %s
 			s3.Close()
 			t.Errorf("service %s still registered after uninstall", ServiceName)
 		}
+	}
+}
+
+// One command on a clean server: install creates the config folder and file
+// (operator 2026-12-25), takes them back when it fails, and uses the file
+// that is there the next time.
+func TestWindowsServiceNewConfig(t *testing.T) {
+	agent := os.Getenv("CMA_IT_AGENT")
+	if agent == "" {
+		t.Skip("CMA_IT_AGENT not set")
+	}
+	base := filepath.Join(os.Getenv("SystemDrive")+`\`, "CoremetryITNew")
+	t.Cleanup(func() { forceRemove(t); _ = os.RemoveAll(base) })
+	if err := os.MkdirAll(base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	caFile := filepath.Join(base, "company.pem")
+	ca := httptest.NewTLSServer(nil)
+	defer ca.Close()
+	writeFile(t, caFile, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Certificate().Raw})))
+	run := func(data string, more ...string) (string, error) {
+		args := append([]string{"install", "-config", filepath.Join(base, data, "agent.yaml"), "-dir", filepath.Join(base, "app"), "-log-dir", filepath.Join(base, "logs")}, more...)
+		out, err := exec.Command(agent, args...).CombinedOutput()
+		return string(out), err
+	}
+	flags := []string{"-endpoint", "localhost:4999", "-env", "prep", "-service-name", "orders-web", "-ca-file", caFile}
+
+	// Nothing given: a file to fill in, no service.
+	if out, err := run("starter"); err == nil || !strings.Contains(out, "config file created") {
+		t.Fatalf("starter: %v: %s", err, out)
+	}
+	if out, err := run("data", flags...); err != nil {
+		t.Fatalf("install: %v: %s", err, out)
+	}
+	cfg, err := config.Load(filepath.Join(base, "data", "agent.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ServiceName != "orders-web" || cfg.Gateway.CAFile != filepath.Join(base, "data", "ca.pem") || !samePath(cfg.LogDir, filepath.Join(base, "logs")) {
+		t.Errorf("config %+v", cfg)
+	}
+	if out, _ := exec.Command("icacls.exe", filepath.Join(base, "data")).CombinedOutput(); len(icaclsNonAdminWrite(string(out))) > 0 {
+		t.Errorf("config folder writable by non-admins:\n%s", out)
+	}
+	if out, err := exec.Command(agent, "enable").CombinedOutput(); err != nil {
+		t.Fatalf("start: %v: %s", err, out)
+	}
+	// The service exists: a second install fails and leaves no files behind.
+	if out, err := run("other", flags...); err == nil {
+		t.Errorf("second install accepted: %s", out)
+	} else if _, err := os.Stat(filepath.Join(base, "other", "agent.yaml")); err == nil {
+		t.Errorf("failed install left its config: %s", out)
+	}
+	if out, err := exec.Command(agent, "uninstall").CombinedOutput(); err != nil {
+		t.Fatalf("uninstall: %v: %s", err, out)
+	}
+	time.Sleep(2 * time.Second) // the SCM deletes it once every handle is closed
+	if out, err := run("data"); err != nil {
+		t.Errorf("reinstall with the existing file: %v: %s", err, out)
 	}
 }
 

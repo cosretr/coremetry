@@ -20,14 +20,27 @@ Collector'a (gateway) gönderen Windows servisidir. Bu belge tek sunucuya elle k
 Get-FileHash -Algorithm SHA256 .\coremetry-agent.exe
 ```
 
-## 2. Ayar dosyasını yazın
+## 2. Kurun ve başlatın
+
+Tek komut ayar klasörünü ve dosyasını oluşturur, servisi kaydeder:
 
 ```powershell
-New-Item -ItemType Directory -Force 'C:\ProgramData\Coremetry\Agent'
-notepad 'C:\ProgramData\Coremetry\Agent\agent.yaml'
+.\coremetry-agent.exe install -endpoint otel-gateway.example.internal:4317 -env prep -ca-file .\ca.pem
+Start-Service coremetry-agent
 ```
 
-En kısa hâli:
+- `-ca-file` kurum sertifikasını ayar dosyasının yanına kopyalar; kurum sertifikası yoksa yazılmaz.
+- `-service-name <ad>` isteğe bağlıdır; yazılmazsa servis adı bilgisayarın adıdır.
+- Kurulum başarısız olursa oluşturduğu dosyaları geri alır.
+- Ayar dosyası zaten varsa bu dört seçenek kabul edilmez; dosya değişmeden kullanılır.
+- Hiç seçenek yazmadan `install` çalıştırırsanız ve dosya yoksa doldurulacak bir `agent.yaml` oluşturur, yerini yazar ve durur.
+  Adresi yazıp aynı komutu yeniden çalıştırın.
+
+Bu seçenekler v0.10.2709 ile geldi.
+
+## 3. Ayar dosyası
+
+`C:\ProgramData\Coremetry\Agent\agent.yaml`, en kısa hâliyle:
 
 ```yaml
 gateway:
@@ -39,12 +52,11 @@ environment: prep
 `ca_file` yazılmazsa Windows'un güvendiği sertifikalar kullanılır. Tanınmayan bir anahtar hatadır. Tüm seçenekler (vekil sunucu, HTTP,
 IIS, bellek sınırı) açıklamalarıyla `agent.example.yaml` dosyasındadır.
 
-## 3. Denetleyin, kurun, başlatın
+Dosyayı değiştirdikten sonra:
 
 ```powershell
 .\coremetry-agent.exe check
-.\coremetry-agent.exe install
-Start-Service coremetry-agent
+Restart-Service coremetry-agent
 ```
 
 `check` `config ok` yazmalıdır. `warning:` satırları kurulumu durdurmaz. `install` servisi kaydeder ama başlatmaz; sunucu yeniden
