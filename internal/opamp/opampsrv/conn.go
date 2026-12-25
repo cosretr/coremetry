@@ -246,6 +246,8 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		healthy := h.GetHealthy()
 		col := opamp.HealthColumn(&healthy)
 		if hj, err := protojson.Marshal(h); err == nil {
+			// Veri akışı değişince hemen yazılır: "Sunucu ekle" bunu bekler.
+			changed = changed || opamp.ParseDelivery(string(hj)).State != opamp.ParseDelivery(a.row.HealthJSON).State
 			a.row.HealthJSON = string(hj) // zaman damgaları her raporda değişir; yalnız sonraki yazımla gider
 		}
 		if col != a.row.Health || h.GetLastError() != a.row.LastError {

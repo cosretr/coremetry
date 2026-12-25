@@ -42,7 +42,8 @@ func Read(path string) (Record, bool) {
 	return r, true
 }
 
-// Component is the record as an entry of the health report. The texts change
+// Component is the record as an entry of the health report; Start is the
+// process start, or the first failure while failing. The texts change
 // only with the state, so an unchanged state is not sent again.
 func (r Record) Component(now time.Time) control.Component {
 	c := control.Component{Healthy: true, Status: control.DeliveryWaiting, Start: r.Started}
@@ -50,7 +51,7 @@ func (r Record) Component(now time.Time) control.Component {
 		c.Status = control.DeliveryOK
 	}
 	if !r.Since.IsZero() && now.Sub(r.Since) >= Patience {
-		c.Healthy, c.Status, c.LastError = false, control.DeliveryFailing, r.Error
+		c.Healthy, c.Status, c.LastError, c.Start = false, control.DeliveryFailing, r.Error, r.Since
 	}
 	return c
 }

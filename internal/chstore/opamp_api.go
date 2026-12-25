@@ -27,6 +27,7 @@ type OpampAgentFilter struct {
 	Env              string
 	Kind             string
 	Connected        string // "" | "1" | "0"
+	TokenID          string // bu token / paketle bağlananlar
 	Search           string // host / pod / uid / servis adında alt dize
 	IncludeForgotten bool
 }
@@ -45,6 +46,10 @@ func opampAgentListWhere(f OpampAgentFilter) (string, []any) {
 	if f.Kind != "" {
 		conds = append(conds, "agent_kind = ?")
 		args = append(args, f.Kind)
+	}
+	if f.TokenID != "" {
+		conds = append(conds, "token_id = ?")
+		args = append(args, f.TokenID)
 	}
 	switch f.Connected {
 	case "1":
@@ -235,6 +240,31 @@ func (s *Store) ListOpampTokens(ctx context.Context) ([]OpampTokenRecord, error)
 			return nil, err
 		}
 		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// OpampAgentsByToken — kimliği prefix ile başlayan token başına kayıtlı ajan sayısı.
+func (s *Store) OpampAgentsByToken(ctx context.Context, prefix string) (map[string]uint64, error) {
+	rows, err := s.conn.Query(ctx, `
+		SELECT token_id, count()
+		FROM opamp_agents FINAL
+		WHERE startsWith(token_id, ?)
+		GROUP BY token_id
+		LIMIT 5000
+		SETTINGS max_execution_time = 10`, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]uint64{}
+	for rows.Next() {
+		var id string
+		var n uint64
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
 	}
 	return out, rows.Err()
 }
