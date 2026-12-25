@@ -1382,6 +1382,25 @@ func isClusterUnsupportedAlter(err error) bool {
 		(strings.Contains(msg, "Unknown setting") && strings.Contains(msg, "for storage Distributed"))
 }
 
+// reWrapperRejected — Distributed motorunun her sürümde kod 48 (24.8'de
+// MODIFY SETTING için 36) ile reddettiği ALTER türleri.
+var reWrapperRejected = regexp.MustCompile(`(?i)^\s*ALTER\s+TABLE\s+\S+\s+(ADD\s+INDEX|MODIFY\s+SETTING)\b`)
+
+// wrapperRejectedAlter — SAF: ifade sarmalayıcının kabul etmediği bir ALTER
+// ise hedef tablo, değilse "". Çağıran yalnız tablo dış Distributed ise
+// (tableIsExternalDistributed) göndermekten vazgeçer; yerel tabloda ALTER
+// aynen koşar.
+func wrapperRejectedAlter(sql string) string {
+	if !reWrapperRejected.MatchString(sql) {
+		return ""
+	}
+	name, kind := identifyDDLTarget(sql)
+	if kind != "altertable" {
+		return ""
+	}
+	return name
+}
+
 // identifyDDLTarget pulls the target table/view name out of a DDL
 // string. Returns (name, "table"|"altertable"|"mv") on a match,
 // ("", "") otherwise so the caller can pass through untouched.

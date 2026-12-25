@@ -5190,7 +5190,19 @@ func (s *Store) migrate(ctx context.Context) error {
 	// system-tablosu sorgusunun boot'taki maliyeti ölçülemez.
 	alterPlan, alterObjSkipped, alterColSkipped := planDDL(alters, s.existingObjects(ctx), s.existingColumns(ctx))
 	logDDLPlan("alters", len(alters), alterObjSkipped, alterColSkipped)
+	wrapped := map[string]bool{} // tablo → dış Distributed sarmalayıcı mı (bir kez sorulur)
 	for _, q := range alterPlan {
+		if tbl := wrapperRejectedAlter(q); tbl != "" {
+			ext, seen := wrapped[tbl]
+			if !seen {
+				ext = s.tableIsExternalDistributed(ctx, tbl)
+				wrapped[tbl] = ext
+			}
+			if ext {
+				log.Printf("[chstore] alter not supported on Distributed engine (config.clickhouse.cluster_name not set) — not sent: %.80s", q)
+				continue
+			}
+		}
 		if err := s.execDDL(ctx, q); err != nil {
 			// Skip-index ALTERs against a Distributed engine return
 			// CH error 48 ("Alter of type 'ADD_INDEX' is not
