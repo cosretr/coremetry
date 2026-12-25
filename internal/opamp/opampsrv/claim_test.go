@@ -236,9 +236,9 @@ func TestJudge(t *testing.T) {
 func TestCloneUID(t *testing.T) {
 	k, _ := uuid.NewV7()
 	a, b := cloneUID(k.String(), "p"), cloneUID(k.String(), "p")
-	if a != b || a == k || a.Version() != 7 || a.Variant() != uuid.RFC4122 || cloneUID(k.String(), "q") == a ||
-		cloneUID(k.String(), "") == cloneUID(k.String(), "") {
-		t.Fatal(a, b)
+	r1, r2 := cloneUID(k.String(), ""), cloneUID(k.String(), "") // süreç bilinmiyor: rasgele
+	if a != b || a == k || a.Version() != 7 || a.Variant() != uuid.RFC4122 || cloneUID(k.String(), "q") == a || r1 == r2 {
+		t.Fatal(a, b, r1, r2)
 	}
 }
 
