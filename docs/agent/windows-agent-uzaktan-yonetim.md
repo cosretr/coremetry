@@ -2,7 +2,7 @@
 
 `coremetry-agent` varsayılan olarak Coremetry'ye bağlanmaz. Yerel yapılandırmaya `opamp` bloğu eklenince Settings → Agents
 listesinde görünür ve oradan yayımlanan ayarları uygular. Telemetri yolu değişmez: veri yine kurum gateway'ine gider.
-Sözleşme: `opamp-server-design.md` §S1–S6. Tasarım: `windows-agent-design.md`.
+Ajanın kurulumu: [windows-agent-kurulum.md](windows-agent-kurulum.md). Sözleşme: `opamp-server-design.md` §S1–S6. Tasarım: `windows-agent-design.md`.
 
 ## Kurulum
 
