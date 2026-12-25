@@ -3874,7 +3874,9 @@ export const api = {
     // + çok servisli / regressed muafiyeti; minOccurrences ile birlikte gönderilmez.
     floor?: 'default';
     // v0.10.1092 — "Oracle" çipi: only / exclude; yok = Oracle grupları DAHİL.
-    oracle?: 'only' | 'exclude' }) =>
+    oracle?: 'only' | 'exclude';
+    // Açılış görünümü: yalnız dikkat isteyen gruplar (chstore/exception_focus.go).
+    focus?: 1 }) =>
     get<{
       items: ExceptionGroup[]; total: number; limit: number; offset: number;
       capped?: boolean;

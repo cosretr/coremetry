@@ -1984,6 +1984,7 @@ func (s *Server) computeInboxCountFor(ctx context.Context, env string) (any, err
 	badgeFloor := effectiveDefaultFloor(currentExceptionTriage())
 	badgeExempt := s.exceptionSpread(ctx).ExemptBelow(badgeFloor)
 	g, gctx := errgroup.WithContext(ctx)
+	focusAt := time.Now()
 	g.Go(func() error {
 		// v0.10.1086 — varsayılan görünüm: sayfanın anahtarı, sayfanın
 		// derlemesi. Isıtma döngüsü bu yolu da ısıtır (parametresiz /inbox
@@ -2029,6 +2030,7 @@ func (s *Server) computeInboxCountFor(ctx context.Context, env string) (any, err
 			FloorExempt:    badgeExempt,
 			// v0.10.949 — regressed tabandan muaf (varsayılan listeyle aynı).
 			FloorExemptRegressed: true,
+			Focus:                focusAt, // sayfanın açılış görünümü (chstore/exception_focus.go)
 		})
 		return err
 	})
@@ -2046,6 +2048,7 @@ func (s *Server) computeInboxCountFor(ctx context.Context, env string) (any, err
 			FloorExempt:    badgeExempt,
 			// v0.10.949 — regressed tabandan muaf (varsayılan listeyle aynı).
 			FloorExemptRegressed: true,
+			Focus:                focusAt, // sayfanın açılış görünümü (chstore/exception_focus.go)
 		})
 		return err
 	})

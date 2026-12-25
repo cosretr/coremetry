@@ -283,6 +283,9 @@ type Store struct {
 	// okuma/INSERT kolonu ATLAR; kaynak "" okunur ve resolved_at == last_seen
 	// süpürme kanıtı kullanılır (exceptionAutoResolved).
 	hasExResolveSourceCol atomic.Bool
+	// hasExFocusCols — exception_groups saatlik sayaç kolonları
+	// (exception_focus.go). Aynı iki-boot sözleşmesi: false ⇒ okuma/INSERT atlar.
+	hasExFocusCols atomic.Bool
 
 	// hasAnomalyVerifiedCol — anomaly_events.verified_ratio taşıyor mu
 	// (v0.10.1080, ES log deseni regex doğrulaması). hasAnomalyEpisodeCols ile
@@ -4843,6 +4846,11 @@ func (s *Store) migrate(ctx context.Context) error {
 		// grup. CREATE TABLE'a bilinçli EKLENMEDİ (occurrences_at_resolve
 		// emsali). Probe hasExResolveSourceCol (iki-boot).
 		`ALTER TABLE exception_groups ADD COLUMN IF NOT EXISTS resolve_source LowCardinality(String) DEFAULT ''`,
+		// Exceptions açılış görünümünün saatlik sayacı (exception_focus.go).
+		// Epoch 0 = henüz sayılmadı. Probe hasExFocusCols (iki-boot).
+		`ALTER TABLE exception_groups ADD COLUMN IF NOT EXISTS hour_start DateTime64(9) DEFAULT toDateTime64(0, 9)`,
+		`ALTER TABLE exception_groups ADD COLUMN IF NOT EXISTS hour_count UInt64 DEFAULT 0`,
+		`ALTER TABLE exception_groups ADD COLUMN IF NOT EXISTS focus_until DateTime64(9) DEFAULT toDateTime64(0, 9)`,
 		// v0.8.283 — synthetic monitor types beyond http+heartbeat: tcp,
 		// ssl-cert, keyword. Additive columns on the existing monitors
 		// state table (no new schema). `monitors` isn't a high-volume
@@ -5395,6 +5403,12 @@ func (s *Store) migrate(ctx context.Context) error {
 	s.hasExResolveSourceCol.Store(srcOK)
 	if !srcOK {
 		log.Printf("[chstore] `resolve_source` column not present on exception_groups (err=%v) — read/INSERT omit it; sweep-resolved groups are recognised by resolved_at == last_seen until the deferred-DDL re-probe or the next boot", srcErr)
+	}
+
+	focusOK, focusErr := s.probeExFocusCols(ctx)
+	s.hasExFocusCols.Store(focusOK)
+	if !focusOK {
+		log.Printf("[chstore] exception_groups hourly counter columns not present (err=%v) — read/INSERT omit them until the deferred-DDL re-probe or the next boot", focusErr)
 	}
 
 	// topology_edges_5m.cluster probe (v0.9.1025) — comparator ile birebir

@@ -204,6 +204,9 @@ func (s *Store) reprobePromotedAttrs() {
 		// v0.10.2432 — exception_groups.resolve_source: bayrak false kaldıkça
 		// kaynak yazılmaz (süpürme kanıtı resolved_at == last_seen'e düşer).
 		srcDone := s.reprobeExResolveSourceCol(ctx)
+		// exception_groups saatlik sayacı: bayrak false kaldıkça yazılmaz
+		// (açılış görünümü yoğunluğu ortalamadan okur).
+		focusDone := s.reprobeExFocusCols(ctx)
 		// v0.10.1080 — anomaly_events.verified_ratio: bayrak false kaldıkça
 		// desen doğrulama oranı yazılmaz (grafik notu yok).
 		verifiedDone := s.reprobeAnomalyVerifiedCol(ctx)
@@ -229,7 +232,7 @@ func (s *Store) reprobePromotedAttrs() {
 		// işareti yazılmaz (oy organik sayılır).
 		originDone := s.reprobeVerdictOriginCol(ctx)
 		cancel()
-		if attrsDone && episodeDone && snapDone && srcDone && verifiedDone && subjectDone && promotionDone && dirDone && evalPathDone && mlRecordDone && reasonDone && originDone {
+		if attrsDone && episodeDone && snapDone && srcDone && focusDone && verifiedDone && subjectDone && promotionDone && dirDone && evalPathDone && mlRecordDone && reasonDone && originDone {
 			return
 		}
 	}
@@ -256,6 +259,9 @@ func (s *Store) reprobePromotedAttrs() {
 	}
 	if !s.hasExResolveSourceCol.Load() {
 		log.Printf("[chstore] exception_groups.resolve_source hâlâ doğrulanamadı — resolve kaynağı yazılmıyor (resolved_at == last_seen kanıtı), sonraki boot yeniden deneyecek")
+	}
+	if !s.hasExFocusCols.Load() {
+		log.Printf("[chstore] exception_groups saatlik sayaç kolonları hâlâ doğrulanamadı — sayaç yazılmıyor, sonraki boot yeniden deneyecek")
 	}
 	if !s.hasEvalRunsPathCol.Load() {
 		log.Printf("[chstore] ai_eval_runs.path hâlâ doğrulanamadı — koşu yolu yazılmıyor ('v1' okunur), sonraki boot yeniden deneyecek")

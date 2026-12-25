@@ -77,6 +77,8 @@ export type FloorMeta = {
    * undefined = eski/önbellekteki gövde → "var" sayılır (geri uyum).
    */
   spreadAvailable?: boolean;
+  /** Açılış görünümünün (?focus=1) dışında kalan grup sayısı. */
+  hiddenByFocus?: number;
 };
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -87,6 +89,7 @@ export function readFloorMeta(body: object | null | undefined): FloorMeta {
   const out: FloorMeta = {};
   if ('minOcc' in body) out.minOcc = num(body.minOcc);
   if ('hiddenByMinOcc' in body) out.hiddenByMinOcc = num(body.hiddenByMinOcc);
+  if ('hiddenByFocus' in body) out.hiddenByFocus = num(body.hiddenByFocus);
   if ('keptBySpread' in body) out.keptBySpread = num(body.keptBySpread);
   if ('keptRegressed' in body) out.keptRegressed = num(body.keptRegressed);
   if ('spreadWindowMin' in body) out.spreadWindowMin = num(body.spreadWindowMin);

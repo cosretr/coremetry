@@ -186,6 +186,12 @@ export default function ProblemsPage() {
     const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? n : DEFAULT_MIN_OCC;
   })();
+  const setFocusView = (on: boolean) => setSearchParams(prev => {
+    const next = new URLSearchParams(prev);
+    if (on) next.delete('view'); else next.set('view', 'all');
+    next.delete('page');
+    return next;
+  }, { replace: true });
   const setMinOcc = (v: number) => setSearchParams(prev => {
     const next = new URLSearchParams(prev);
     if (v === DEFAULT_MIN_OCC) next.delete('minOcc'); else next.set('minOcc', String(v));
@@ -279,6 +285,14 @@ export default function ProblemsPage() {
   const defFloor = floorMeta.floorDefault === true ? (floorMeta.minOcc ?? DEFAULT_MIN_OCC) : DEFAULT_MIN_OCC;
   const spreadOff = floorMeta.spreadAvailable === false;
   const PAGE_SIZE = 50;
+  // Açılış görünümü (operatör 2026-12-25: "2-3 bin problem dikkat dağıtıyor"):
+  // yalnız dikkat isteyen gruplar, kural sunucuda (chstore/exception_focus.go).
+  // Bir şey arayan ya da kapsam seçen kullanıcıdan satır saklanmaz: arama,
+  // servis, takım, taban, Oracle çipi, başka sekme, belli bir satıra gelen
+  // bağlantı (?exception=) ya da ?view=all görünümü kapatır.
+  const [rowLinked] = useState(() => ux.exception.length > 0);
+  const focus = tab === EXCEPTION_TAB_DEFAULT && floorDefault && !service && !ownerTeam && !sreTeam
+    && !committedSearch && oracleFacet === 'all' && !rowLinked && searchParams.get('view') !== 'all';
   // Expanded fingerprint(s) — multiple groups can be open at once for compare-and-contrast.
   // Seed with any ?exception=<fingerprint> the URL carries so a
   // deep-link (e.g. from /inbox) lands with the right row open.
@@ -419,6 +433,7 @@ export default function ProblemsPage() {
     minOccurrences: !floorDefault && minOcc > 0 ? minOcc : undefined,
     floor: floorDefault ? 'default' : undefined,
     oracle: oracleFacetParam(oracleFacet), // v0.10.1092
+    focus: focus ? 1 : undefined,
   });
   const refreshExceptionGroups = () => {
     if (dataRef.current && dataRef.current.length) {
@@ -462,7 +477,7 @@ export default function ProblemsPage() {
     // env (v0.9.941) dep listesinde: Topbar'dan ortam değiştirildiğinde
     // liste yeniden okunmalı, yoksa süzgeç bir sonraki başka değişikliğe
     // kadar uygulanmamış görünür.
-  }, [tab, service, ownerTeam, sreTeam, env, page, sortSig, committedSearch, minOcc, floorDefault, oracleFacet]); // v0.10.949 — ?minOcc=5 ↔ param yok aynı minOcc, farklı kip; v0.10.1092 — Oracle çipi
+  }, [tab, service, ownerTeam, sreTeam, env, page, sortSig, committedSearch, minOcc, floorDefault, oracleFacet, focus]); // v0.10.949 — ?minOcc=5 ↔ param yok aynı minOcc, farklı kip; v0.10.1092 — Oracle çipi
 
 
   useEffect(() => {
@@ -559,7 +574,7 @@ export default function ProblemsPage() {
       ...(loadErr ? { message: tf('excl.err', lang, { e: loadErr }) } : {}),
     }
     : excFiltered ? { kind: 'no-match', message: tf('excl.noMatch', lang, { tab }) }
-    : { kind: 'empty', message: excEmptyMessage(tab, lang) };
+    : { kind: 'empty', message: focus ? tl('excl.focus.empty', lang) : excEmptyMessage(tab, lang) };
 
   const userById = useMemo(() => {
     const m = new Map<string, UserRow>();
@@ -711,7 +726,15 @@ export default function ProblemsPage() {
             display: 'flex', alignItems: 'center', gap: 8,
             fontSize: 11.5, color: 'var(--text3)', marginBottom: 8,
           }}>
-            {minOcc > 0 && floorDefault ? (
+            {focus ? (
+              <>
+                <span title={tl('excl.focus.title', lang)}>
+                  {tl('excl.focus.on', lang)}
+                  {(floorMeta.hiddenByFocus ?? 0) > 0 && <> {tf('excl.focus.hidden', lang, { n: fmtNum(floorMeta.hiddenByFocus ?? 0) })}</>}
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => setFocusView(false)}>{tl('excl.focus.showAll', lang)}</Button>
+              </>
+            ) : minOcc > 0 && floorDefault ? (
               // v0.10.949 — varsayılan kip (Inbox ile aynı şerit). Gizlenen
               // sayı sunucudan (tabansız sayım − toplam), yani "tabanın
               // altında, tek serviste" olanlar (v0.10.949 — regressed değil).
@@ -741,6 +764,9 @@ export default function ProblemsPage() {
                 <span>Showing <b style={{ color: 'var(--text2)' }}>every</b> group, including one-off exceptions</span>
                 <Button variant="ghost" size="sm" onClick={() => setMinOcc(DEFAULT_MIN_OCC)}>{tf('inbox.minOcc.default', lang, { n: DEFAULT_MIN_OCC })}</Button>
               </>
+            )}
+            {searchParams.get('view') === 'all' && (
+              <Button variant="ghost" size="sm" onClick={() => setFocusView(true)}>{tl('excl.focus.only', lang)}</Button>
             )}
           </div>
         )}

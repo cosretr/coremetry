@@ -80,6 +80,12 @@ type ExceptionGroup struct {
 	// regressed DEĞİL sıradan açık grup olur (exception_resolve_source.go).
 	// Tam-satır replace: her yazma yolu taşır.
 	ResolveSource string `json:"resolveSource,omitempty"`
+	// HourStart / HourCount / FocusUntil (exception_focus.go) — son görülen
+	// saatin sayacı ve açılış görünümünde kalma sonu (unix ns). JSON'a çıkmaz.
+	// Tam-satır replace: her yazma yolu taşır.
+	HourStart  int64  `json:"-"`
+	HourCount  uint64 `json:"-"`
+	FocusUntil int64  `json:"-"`
 	// Spread / SpreadServices — v0.10.949 — YALNIZ JSON (CH kolonu değil,
 	// Scan/INSERT'e girmez): aynı exception aynı anda kaç serviste (kendisi
 	// dahil) ve ortak servislerin ilk 5'i. api.annotateExceptionSpread
@@ -335,6 +341,7 @@ func normalizeMessageMask(s string, maskQuoted bool) string {
 // taşımak ZORUNDA. Bu mantık bugüne kadar okuma çağrısıyla iç içeydi ve
 // test edilemiyordu; toplu okumaya geçerken ayrıldı.
 func mergeExceptionGroup(g ExceptionGroup, existing *ExceptionGroup) ExceptionGroup {
+	inc := g.Occurrences
 	if existing != nil {
 		// Preserve state/assignee/notes/first_seen; bump last_seen + count.
 		g.State = existing.State
@@ -394,6 +401,7 @@ func mergeExceptionGroup(g ExceptionGroup, existing *ExceptionGroup) ExceptionGr
 			g.FirstSeen = g.LastSeen
 		}
 	}
+	trackExceptionFocus(&g, existing, inc)
 	return g
 }
 
@@ -507,6 +515,9 @@ func (s *Store) writeExceptionGroups(ctx context.Context, gs []ExceptionGroup) e
 	if snap.source {
 		cols += `, resolve_source`
 	}
+	if snap.focus {
+		cols += `, hour_start, hour_count, focus_until`
+	}
 	batch, err := s.conn.PrepareBatch(ctx, `INSERT INTO exception_groups
 		(`+cols+`)`)
 	if err != nil {
@@ -533,6 +544,9 @@ func (s *Store) writeExceptionGroups(ctx context.Context, gs []ExceptionGroup) e
 		}
 		if snap.source {
 			vals = append(vals, g.ResolveSource)
+		}
+		if snap.focus {
+			vals = append(vals, time.Unix(0, g.HourStart).UTC(), g.HourCount, time.Unix(0, g.FocusUntil).UTC())
 		}
 		if err := batch.Append(vals...); err != nil {
 			return fmt.Errorf("append exception_group: %w", err)
@@ -689,6 +703,10 @@ type ExceptionGroupFilter struct {
 	// alanın aynısı. Yalnız MinOccurrences > 0 iken anlamlı; yayılım
 	// okunamasa (FloorExempt boş) da geçerli.
 	FloorExemptRegressed bool
+	// Focus — yalnız dikkat isteyen gruplar (exception_focus.go); sıfır = yok.
+	// focusTracked'i Store doldurur (kolon bayrağı).
+	Focus        time.Time
+	focusTracked bool
 }
 
 // HTTPErrorTypeRe — "HTTP-hata grubu" tanımının TEK kaynağı: çıplak
@@ -776,6 +794,9 @@ func buildExceptionGroupWhere(f ExceptionGroupFilter) whereClause {
 	case "only":
 		wc.add("match(ex_type, ?)", HTTPErrorTypeRe)
 	}
+	if !f.Focus.IsZero() {
+		addExceptionFocus(&wc, f.Focus, f.focusTracked)
+	}
 	switch f.Oracle { // v0.10.1092
 	case "exclude":
 		wc.add(NotOracleGroupSQL)
@@ -826,6 +847,7 @@ func (s *Store) ListExceptionGroups(ctx context.Context, f ExceptionGroupFilter)
 	if f.Offset < 0 {
 		f.Offset = 0
 	}
+	f.focusTracked = s.hasExFocusCols.Load()
 	wc := buildExceptionGroupWhere(f)
 	args := append(wc.args, f.Limit, f.Offset)
 	snap := s.exGroupColFlags() // v0.10.1072 — merdiven (regressed P1) bunu okur
@@ -860,6 +882,7 @@ func (s *Store) ListExceptionGroups(ctx context.Context, f ExceptionGroupFilter)
 // "X of N" indicator on the inbox so the UI can offer a "last
 // page" jump without having to fetch every group.
 func (s *Store) CountExceptionGroups(ctx context.Context, f ExceptionGroupFilter) (int64, error) {
+	f.focusTracked = s.hasExFocusCols.Load()
 	wc := buildExceptionGroupWhere(f)
 	row := s.conn.QueryRow(ctx, `
 		SELECT count() FROM exception_groups FINAL `+wc.sql(), wc.args...)

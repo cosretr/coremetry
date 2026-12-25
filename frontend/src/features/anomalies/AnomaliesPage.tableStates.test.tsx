@@ -137,7 +137,7 @@ describe('Exception kuyruğu — durumlar tablonun içinde (v0.10.967)', () => {
   });
 
   it('boş (inbox, süzgeç yok): sekmeye özgü açıklama; taban şeridi yerinde', async () => {
-    const el = await mount();
+    const el = await mount('/problems?view=all');
     const row = stateRow(el);
     expect(row?.dataset.dtState).toBe('empty');
     expect(row?.textContent).toContain('Inbox boş, ignored dışında hiç grup yok');

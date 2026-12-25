@@ -20,6 +20,7 @@ import (
 	"context"
 	"net/url"
 	"sort"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -112,6 +113,9 @@ type exceptionPage struct {
 	// OracleCount — v0.10.1092: süzgeçlerden (Oracle çipi HARİÇ) geçen Oracle
 	// grubu sayısı; -1 = sayılmadı (Oracle kaynağı tanımlı değil). Çip etiketi.
 	OracleCount int64
+	// FocusHidden — ?focus=1 açılış görünümünün dışında kalan grup sayısı.
+	Focus       bool
+	FocusHidden int64
 	prio        bool
 	dir         string
 }
@@ -142,6 +146,14 @@ func (s *Server) listExceptionGroupsPage(ctx context.Context, f chstore.Exceptio
 		f.FloorExemptRegressed = true // v0.10.949 — regressed tabandan muaf
 	}
 	pg.MinOcc = f.MinOccurrences
+	if pg.Focus = q.Get("focus") == "1"; pg.Focus {
+		all, err := s.store.CountExceptionGroups(ctx, f)
+		if err != nil {
+			return nil, 0, pg, err
+		}
+		pg.FocusHidden = all
+		f.Focus = time.Now()
+	}
 	if pg.prio {
 		f.Limit, f.Offset = exceptionPrioritySortCap, 0
 		f.Sort, f.Dir = "lastSeen", "desc"
@@ -154,7 +166,9 @@ func (s *Server) listExceptionGroupsPage(ctx context.Context, f chstore.Exceptio
 	if err != nil {
 		return nil, 0, pg, err
 	}
-	if f.MinOccurrences > 0 {
+	if pg.Focus {
+		pg.FocusHidden = floorHidden(pg.FocusHidden, total)
+	} else if f.MinOccurrences > 0 {
 		nf := f
 		nf.MinOccurrences, nf.FloorExempt, nf.FloorExemptRegressed = 0, nil, false
 		noFloor, err := s.store.CountExceptionGroups(ctx, nf)
@@ -201,6 +215,8 @@ func (pg *exceptionPage) body(items []chstore.ExceptionGroup, total int64) map[s
 		"spreadWindowMin": spreadWindowMin(),
 		"spreadAvailable": pg.SpreadOK,
 		"oracleCount":     pg.OracleCount, // v0.10.1092 — -1 = Oracle kaynağı yok
+		"focus":           pg.Focus,
+		"hiddenByFocus":   pg.FocusHidden,
 	}
 }
 

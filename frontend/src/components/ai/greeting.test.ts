@@ -92,8 +92,8 @@ describe('greetTooltip', () => {
 
 describe('greetHref', () => {
   it('Exceptions sayfası, ortam taşınır', () => {
-    expect(greetHref('')).toBe('/problems');
-    expect(greetHref('prod')).toBe('/problems?env=prod');
-    expect(greetHref('a b')).toBe('/problems?env=a%20b');
+    expect(greetHref('')).toBe('/problems?view=all');
+    expect(greetHref('prod')).toBe('/problems?view=all&env=prod');
+    expect(greetHref('a b')).toBe('/problems?view=all&env=a%20b');
   });
 });

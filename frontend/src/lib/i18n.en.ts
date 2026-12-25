@@ -4192,6 +4192,12 @@ export const EN: Record<string, string> = {
   'rec.ack': 'Applied',
   'rec.ack.title': 'Mark it if you applied the recommendation — only a label',
   // v0.10.2289 — Exceptions listesi (AnomaliesPage satırları, boş / hata durumları, süzgeçler, Oracle satır metni) arayüz dilinde. Zaten İngilizce olan metin iki dilde de aynı.
+  'excl.focus.on': 'Showing errors that need attention: new, high-volume, returned or assigned.',
+  'excl.focus.title': 'Errors first seen in the last 24 hours, errors that reached 100 or more in one hour during the last 24 hours, errors that came back in the last 7 days after being resolved, and errors someone has taken. 400, 404, 409 and 422 appear only when they reach 3 times their usual rate.',
+  'excl.focus.hidden': '{n} more hidden.',
+  'excl.focus.showAll': 'Show all',
+  'excl.focus.only': 'Only what needs attention',
+  'excl.focus.empty': 'No errors need attention right now',
   'excl.empty.inbox': 'Inbox is empty, no groups besides ignored ones',
   'excl.empty.tab': 'No groups in the "{tab}" tab',
   'excl.empty.why.resolved': 'groups land here when you press Resolve in a group\'s detail or when no new occurrence arrives for 14 days',

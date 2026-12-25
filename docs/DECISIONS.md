@@ -18939,3 +18939,17 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Kademeli yayılma** (operatör onayı): genel / ortam / fleet yayını ajanlara 60 sn'ye yayılır; host yayını, "Ajanı kapat / aç", "Geri al",
   `agent: off` sonucu ve bağlantının ilk ayarı beklemez. Bekletme sunucuda (`internal/opamp/opampsrv/rollout.go`): ajanda olsaydı
   yeni bir ara durum ve eski ajanlar için ayrı yol gerekirdi.
+
+## 2026-12-25 — v0.10.2702 — Exceptions açılışında yalnız dikkat isteyen hatalar
+
+- **İstek (operatör):** "2-3 bin problem dikkat dağıtıyor", "Ağustos, Eylül'den gelenler var". Sayfanın düzeni kalır, yalnız açılışta gelen
+  satırlar azalır. Aynı gün önerilen yeni tasarım (`hatalar-duz-cumle.html`) uygulanmadı.
+- **Kural** (`chstore/exception_focus.go`): son 24 saatte ilk kez görülen, son 24 saatte bir saat içinde ≥100 olan, insan kapattıktan sonra
+  son 7 günde geri gelen, birinin üstlendiği. 400/404/409/422 yalnız olağan saatinin 3 katına çıkınca; 401/403/429 ayrıcalıksız.
+- **Ölçüm:** 25 Aralık prod dökümünde 3.766 açık grup → 74. Eylül ve öncesinden 7 kalır, hepsi bugün yoğun. Eski kayıtların nedeni
+  `regressed` durumunun hiç sönmemesiydi: 149 grup, en yakını 5 hafta önce kapatılmış.
+- **Saklanan söylenir:** şerit kaç hatanın gizlendiğini yazar, "Tümünü göster" (`?view=all`) eski listeyi aynen açar. Arama, servis, takım,
+  taban, Oracle çipi, başka sekme ve `?exception=` bağlantısı görünümü kapatır. Menü sayacı sayfayla aynı kuralı sayar.
+- **Değişmeyenler:** öncelik (P1 yapışkan), bildirimler, Problems, otomatik kapanış, API varsayılanı (`focus=1` yazılmadıkça).
+- **Sayaç** satırın kendisinde üç kolon (`hour_start`, `hour_count`, `focus_until`); yeni tablo ve yeni okuma yok. Kolonlar inene dek yoğunluk
+  ömür boyu ortalamadan okunur.

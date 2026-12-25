@@ -64,9 +64,10 @@ export function greetTooltip(stats: CosreGreeting | undefined): string {
   return lines.join('\n');
 }
 
-/** Durum satırının bağlantısı: Exceptions sayfası, ortam taşınır. */
+/** Durum satırının bağlantısı: Exceptions sayfası, ortam taşınır; satır bütün
+ *  grupları saydığı için liste de tümüyle açılır. */
 export function greetHref(env: string): string {
-  return env ? `/problems?env=${encodeURIComponent(env)}` : '/problems';
+  return `/problems?view=all${env ? `&env=${encodeURIComponent(env)}` : ''}`;
 }
 
 /**

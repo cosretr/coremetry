@@ -107,7 +107,7 @@ async function all() {
   out.push(snap()); close();
   // Boş durumlar, eşleşme yok, hata.
   m.items = [];
-  for (const url of ['/problems', '/problems?tab=resolved', '/problems?tab=ignored', '/problems?tab=acknowledged', '/problems?tab=regressed', '/problems?service=svc-a']) {
+  for (const url of ['/problems?view=all', '/problems?tab=resolved', '/problems?tab=ignored', '/problems?tab=acknowledged', '/problems?tab=regressed', '/problems?service=svc-a']) {
     await mount(url); out.push(snap()); close();
   }
   m.fail = true;
