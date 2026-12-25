@@ -130,11 +130,11 @@ describe('Sunucu ekle', () => {
     focusManager.setFocused(false);
     await tick(35_000);
     expect(polls()).toBe(first);
-    joined = [AGENT, { ...AGENT, uid: 'u2', host: 'win-app-02', health: 'no_data', delivery: 'failing' }];
+    joined = [AGENT, { ...AGENT, uid: 'u2', host: 'win-app-02', health: 'no_data', delivery: 'failing' }, { ...AGENT, uid: 'u3', host: 'win-app-03', health: 'offline' }];
     await act(async () => { focusManager.setFocused(true); });
     await tick(10_100);
-    expect(page()).toContain('2 sunucu bağlandı');
-    expect(document.querySelector('[data-testid="joined-servers"]')?.textContent).toBe('win-app-01Veri geliyorwin-app-02Veri gitmiyorNe yapmalı?');
+    expect(page()).toContain('3 sunucu bağlandı');
+    expect(document.querySelector('[data-testid="joined-servers"]')?.textContent).toBe('win-app-01Veri geliyorwin-app-02Veri gitmiyorNe yapmalı?win-app-03ÇevrimdışıAyrıntı');
     await press('Bitti');
     const n = polls();
     await tick(40_000);

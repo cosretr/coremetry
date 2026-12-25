@@ -79,8 +79,9 @@ type TokenInfo struct {
 	Name       string
 	ScopeEnv   string
 	ScopeFleet string
-	// Closed — kapanmış paket: yalnız bu paketle daha önce eklenmiş sunucu
-	// kabul edilir (opampsrv/conn.go kayıtlı satırın token_id'sine bakar).
+	// Closed — doğrulama anında kapanmış paket: yalnız bu paketle daha önce
+	// eklenmiş sunucu kabul edilir (opampsrv/conn.go kayıtlı satırın token_id'sine
+	// bakar). Açık bağlantıda eskir; orada Verifier.Closed sorulur.
 	Closed bool
 }
 
@@ -163,7 +164,8 @@ func (v *Verifier) Verify(authorization string, now time.Time) (TokenInfo, error
 }
 
 // Active — kimliği id olan token hâlâ geçerli mi (iptal edilmemiş, süresi
-// dolmamış). Dilim 1b: açık bağlantılar her tazelemeden sonra buna karşı
+// dolmamış). Paket kapansa da kaydı durdukça geçerlidir: eklenmiş sunucular
+// bağlı kalır, yenisini Closed durdurur. Dilim 1b: açık bağlantılar her tazelemeden sonra buna karşı
 // yeniden denetlenir; iptal edilen token'ın bağlantısı düşürülür (K4).
 func (v *Verifier) Active(id string, now time.Time) bool {
 	v.mu.RLock()
@@ -175,6 +177,22 @@ func (v *Verifier) Active(id string, now time.Time) bool {
 		}
 	}
 	return false
+}
+
+// Closed — kurulum paketi şu anda kapalı mı (iptal, süre dolumu ya da kayıt
+// yok). Paket olmayan token için hep false; onlara Active bakar.
+func (v *Verifier) Closed(id string, now time.Time) bool {
+	if !PackageToken(id) {
+		return false
+	}
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	for i := range v.recs {
+		if r := &v.recs[i]; r.ID == id {
+			return r.Revoked || (!r.ExpiresAt.IsZero() && !now.Before(r.ExpiresAt))
+		}
+	}
+	return true
 }
 
 // CheckScope — ilk AgentToServer'daki ortam ve fleet token kapsamına uyuyor

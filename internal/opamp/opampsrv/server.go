@@ -192,7 +192,8 @@ type Server struct {
 	http  map[string]*agentState          // bu pod'a son poll eden HTTP ajanları
 
 	rejMu      sync.Mutex
-	rejectedAt map[string]time.Time // UID → son "rejected" olayı
+	rejectedAt map[string]time.Time // UID ya da paket → son "rejected" olayı
+	refused    refusals             // kapanmış paketlerin geri çevrilen sunucuları
 
 	config  atomic.Pointer[configSnapshot] // yayındaki katmanlar; nil = henüz okunmadı
 	waits   configWaits
@@ -336,6 +337,11 @@ func (s *Server) onConnecting(r *http.Request) types.ConnectionResponse {
 		transport = "http"
 	}
 	if transport == "ws" {
+		if info.Closed && !s.refused.allow(info.ID, now) {
+			s.stats.RejectedBusy.Add(1)
+			return types.ConnectionResponse{HTTPStatusCode: http.StatusServiceUnavailable,
+				HTTPResponseHeader: retryAfter(5 + rand.IntN(25))}
+		}
 		s.mu.Lock()
 		n := len(s.conns)
 		s.mu.Unlock()
@@ -437,6 +443,7 @@ func (s *Server) refreshTokens(ctx context.Context) error {
 }
 
 // enforceTokens — geçerliliğini yitirmiş token'la açık bağlantıları düşürür.
+// Kapanmış paketin eklenmiş sunucuları kalır.
 func (s *Server) enforceTokens() {
 	now := s.now()
 	var drop []types.Connection
@@ -446,6 +453,11 @@ func (s *Server) enforceTokens() {
 		if !s.verifier.Active(cs.token.ID, now) {
 			cs.setCloseReason("token_revoked")
 			drop = append(drop, c)
+		} else if cs.agentRef() == nil && s.verifier.Closed(cs.token.ID, now) {
+			// Hiç mesaj göndermemiş bağlantı: kapanmış pakette yer tutmasın.
+			cs.setCloseReason("package_closed")
+			drop = append(drop, c)
+			s.refused.note(cs.token.ID, now)
 		}
 	}
 	for uid, a := range s.http {

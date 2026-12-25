@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -67,6 +68,9 @@ func (s Settings) Normalize() (Settings, error) {
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 			return s, errors.New("merkezi Collector adresi https://sunucu[:port] ya da sunucu:port olmalı")
 		}
+		if !validPort(u.Port()) {
+			return s, errors.New("merkezi Collector adresindeki port " + portRange)
+		}
 		s.CollectorEndpoint = strings.TrimRight(e, "/")
 		s.CollectorProtocol, host = "http", u.Hostname()
 	default:
@@ -74,11 +78,20 @@ func (s Settings) Normalize() (Settings, error) {
 		if err != nil || h == "" || port == "" || strings.ContainsAny(e, "/ @") {
 			return s, errors.New("merkezi Collector adresi https://sunucu[:port] ya da sunucu:port olmalı")
 		}
+		if !validPort(port) {
+			return s, errors.New("merkezi Collector adresindeki port " + portRange)
+		}
 		s.CollectorProtocol, host = "grpc", h
 	}
 	u, err := url.Parse(s.CoremetryEndpoint)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "wss") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return s, errors.New("sunucuların bağlanacağı Coremetry adresi https://sunucu[:port] olmalı")
+	}
+	if !validPort(u.Port()) {
+		return s, errors.New("sunucuların bağlanacağı Coremetry adresindeki port " + portRange)
+	}
+	if u.Path != "" && u.Path != "/" && u.Path != "/v1/opamp" {
+		return s, fmt.Errorf("sunucuların bağlanacağı Coremetry adresinde sayfa yolu olamaz (%s); yalnız https://sunucu[:port] yazın", u.Path)
 	}
 	doms := []string{}
 	for _, d := range s.AllowedDomains {
@@ -107,6 +120,9 @@ func (s Settings) Normalize() (Settings, error) {
 		if err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Host == "" {
 			return s, errors.New("vekil sunucu http://sunucu:port olmalı")
 		}
+		if !validPort(p.Port()) {
+			return s, errors.New("vekil sunucu adresindeki port " + portRange)
+		}
 		if p.User != nil {
 			return s, errors.New("vekil sunucu adresinde kullanıcı adı ve parola desteklenmiyor")
 		}
@@ -121,6 +137,14 @@ func (s Settings) Normalize() (Settings, error) {
 		s.CAPEM += "\n"
 	}
 	return s, nil
+}
+
+const portRange = "1 ile 65535 arasında bir sayı olmalı"
+
+// validPort — boş = şemanın varsayılanı.
+func validPort(p string) bool {
+	n, err := strconv.Atoi(p)
+	return p == "" || (err == nil && n >= 1 && n <= 65535)
 }
 
 // CertInfo — ekrandaki "kurum sertifikası" satırı.

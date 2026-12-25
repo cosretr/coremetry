@@ -19124,6 +19124,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 
 - **Operatör:** kurulum basit olsun; sunucuya Collector kurulmaz, paketi Coremetry verir, exe şimdilik imzasız. Paket yalnız admin'e, 7 gün
   (1 / 30 seçilebilir); süresi dolunca yeni sunucu ekleyemez, eklenenler bağlı kalır.
+- **İstisna (tasarım K4):** paket token'ı iptal edilince bağlantılar kapanmaz, yalnız yeni sunucu engellenir. Bedeli: çalınmış paketle iptalden
+  önce eklenen sahte sunucu bağlı kalır ve o ortam/grubun ayarlarını almayı sürdürür. Paketin sunucularını da kesen ya da tek ajanı
+  engelleyen bir admin işlemi yoktur; gerekip gerekmediği operatöre soruldu.
+- **Kurulu sunucuda** paket adres değiştirmez ve eski sürüme döndürmez; paketle kurulmuş sunucunun kurum sertifikasını, yalnız kurulu olan
+  artık tanınmıyor ve paketteki tanınıyorsa yeniler.
 - **Ajan imajda** (`/app/agent/coremetry-agent.zip`), sürümü imajın `VERSION`'ı. Ayrı indirme yok: Coremetry ile ajan sürümü ayrışmaz, kapalı ağda çalışır.
 - **Bedel:** imaj yaklaşık 38 MB büyür (yarısı gömülü OpenTelemetry .NET paketi). Exe bir kez, derlemede sıkıştırılır; paket isteği onu kopyalar.
 - **İmaj derlemesi** .NET paketini GitHub'dan indirir (sabit sürüm + sha256). İnternetsiz derlemede dosya önceden

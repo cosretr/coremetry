@@ -199,7 +199,7 @@ function JoinedServer({ a, onOpen }: { a: OpampAgent; onOpen: () => void }) {
     <li className="flex flex-wrap items-center gap-2">
       <span className="min-w-0 truncate font-mono" title={a.host || a.uid}>{a.host || a.uid}</span>
       {s ? <StatusBadge status={s.status} dot>{s.label}</StatusBadge> : <HealthBadge h={a.health} />}
-      {!s && <Button type="button" variant="link" size="sm" onClick={onOpen}>Ne yapmalı?</Button>}
+      {!s && <Button type="button" variant="link" size="sm" onClick={onOpen}>{a.health === 'no_data' ? 'Ne yapmalı?' : 'Ayrıntı'}</Button>}
     </li>
   );
 }
