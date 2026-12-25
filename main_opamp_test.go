@@ -182,3 +182,15 @@ func TestOpAMPListenerState(t *testing.T) {
 		}
 	}
 }
+
+// Dinleme adresi host içeriyorsa afiş "localhost127.0.0.1:4320" yazmaz.
+func TestBannerAddr(t *testing.T) {
+	for in, want := range map[string]string{
+		":4320": "localhost:4320", "0.0.0.0:4320": "localhost:4320", "[::]:4320": "localhost:4320",
+		"127.0.0.1:14320": "127.0.0.1:14320", "[::1]:4320": "[::1]:4320", "apm.example.invalid:80": "apm.example.invalid:80", "": "",
+	} {
+		if got := bannerAddr(in); got != want {
+			t.Errorf("%q → %q, beklenen %q", in, got, want)
+		}
+	}
+}
