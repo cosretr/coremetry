@@ -16,7 +16,7 @@ import (
 // sunucuya (all modu) doğrudan verilir, o da yoksa hata döner: çağıran "anında
 // bildirildi" demesin (uzlaştırma ≤ 60 sn'de yakalar).
 
-var errNoBus = errors.New("Redis yok ve bu süreçte OpAMP sunucusu çalışmıyor")
+var errNoBus = errors.New("bildirim yolu yok: ne Redis ne bu süreçte OpAMP sunucusu var")
 
 var local = struct {
 	mu   sync.Mutex
