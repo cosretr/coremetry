@@ -130,7 +130,7 @@ function PackageForm({ d, onClose, onReady }: { d: OpampInstall; onClose: () => 
       {download.isError && <div role="alert" className={`${TEXT} text-status-critical`}>Paket indirilemedi: {humanize(download.error)}</div>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>Vazgeç</Button>
-        <Button type="submit" disabled={!canSubmit}>{download.isPending ? 'Paket iniyor…' : 'Paketi indir'}</Button>
+        <Button type="submit" disabled={!canSubmit} loading={download.isPending}>Paketi indir</Button>
       </DialogFooter>
     </form>
   );
