@@ -43,7 +43,8 @@ const rec = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const m = vi.hoisted(() => ({ calls: [] as { name: string; args: unknown[] }[], entityDisabled: false,
+const m = vi.hoisted(() => ({ calls: [] as { name: string; args: unknown[] }[], entityDisabled: false, app: [] as unknown[],
+  trend: [{ bucket: 1, cpuCores: 0.2, memBytes: 1e8 }, { bucket: 61, cpuCores: 0.2, memBytes: 1e8 }] as unknown[],
   scope: { mode: 'pod', clusterValue: 'prod-a', workload: 'wl:c-1/shop/Deployment/cart' } as { mode: string; clusterValue?: string; service?: string; workload?: string } }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -54,10 +55,16 @@ vi.mock('@/lib/api', async (importOriginal) => {
       cluster, count: 1,
       pods: [{ cluster, namespace: 'shop', pod: 'cart-7d9f-aaaaa', cpuCores: 0.2, memBytes: 1e8, service: 'cart', phase: 'Running' }],
     }),
-    clusterPodDetail: async () => ({ trend: [] }),
+    clusterPodDetail: async () => ({ trend: m.trend }),
     clusterPodResources: async () => ({ cpu: [], containers: [] }),
     clusterPodThrottle: async () => ({ series: [], query: '' }),
     serviceDeploys: async () => [],
+    clusterPodMemoryTrend: async () => ({ kind: 'steady', windowSec: 21600 }),
+    clusterPodSiblingsMemory: async () => ({ workload: 'cart', pods: 0, count: 0, avg: [] }),
+    clusterPodNetwork: async () => ({ series: [] }),
+    hostAppUsage: async () => ({ host: 'cart-7d9f-aaaaa', services: m.app }),
+    hostDetail: async () => ({ host: 'cart-7d9f-aaaaa', services: [], trend: [] }),
+    problems: async () => ({ items: [] }),
     spanMetricBatch: async () => ({ series: {}, stepSeconds: 60 }),
     podTraceScope: async () => m.scope,
     anomalyEvents: async () => ({ items: [], activeTotal: 0, clearedTotal: 0, truncated: false }),
@@ -86,6 +93,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   return { ...mod, api };
 });
 // Grafik STUB (jsdom'da canvas yok) — bu dosya çizimi değil sorguyu ölçer.
+vi.mock('@/components/MultiLineChart', () => ({ MultiLineChart: () => null }));
 vi.mock('@/components/chart/corePanelEntry', () => ({
   CorePanelMulti: (p: { title?: string }) => <div data-cpm={p.title ?? ''} />,
 }));
@@ -163,13 +171,17 @@ describe('Pod S0 — mount\'ta çağrılan uçlar (entity katmanı açık)', () 
     await mount(URL_FULL, 'entityContainers');
     expect(names()).toEqual([
       'clusterPodDetail',
+      'clusterPodMemoryTrend', // bellek cümlesi, sabit son 6 saat
       'clusterPodResources', // v0.10.2696 — container kırılımı + istek / limit
+      'clusterPodSiblingsMemory', // öteki pod'larla kıyas (eski topk 500 listesi yerine)
       'clusterPodThrottle', // v0.10.2696 — CPU kısıtlaması
       'clusterPods',
       'entity',
       'entityClusters',
       'entityContainers',
       'entityServices',
+      'hostAppUsage', // uygulamanın kendi ölçümü (küme metriği yoksa çizilir)
+      'problems', // problem satırı hep yazılır
       'serviceDeploys',
     ]);
   });
@@ -184,11 +196,11 @@ describe('Pod S0 — mount\'ta çağrılan uçlar (entity katmanı açık)', () 
     vi.unstubAllGlobals();
   });
 
-  it('cluster verildiyse kaynak listesi aranmaz; pod satırı tek istekle', async () => {
+  it('cluster verildiyse kaynak listesi aranmaz; yalnız bu pod istenir (ilk 500 listesi değil)', async () => {
     await mount(URL_FULL, 'entityContainers');
     expect(count('clusterSources')).toBe(0);
     expect(count('clusterPods')).toBe(1);
-    expect(m.calls.find(c => c.name === 'clusterPods')!.args[0]).toBe('prod-a');
+    expect(m.calls.find(c => c.name === 'clusterPods')!.args).toEqual(['prod-a', undefined, undefined, POD]);
   });
 
   it('JMX: keşif de trendler de loglar da açılana dek çekilmez; Ağ ve JVM açılınca keşif + jmxTitle', async () => {
@@ -226,7 +238,8 @@ describe('Pod S0 — mount\'ta çizilen bölümler', () => {
     expect(text).not.toContain('İstek metrikleri');
     expect(text).not.toContain('Trace listesi');
     // Clusters S11 — durum cümlesi; kardeş tablosu kapalı bölümde, kardeş yokken kıyas cümlesi yok.
-    expect(el.querySelector('.pod-status')?.textContent).toBe('SağlıklıÇalışıyor.');
+    expect(el.querySelector('.pod-status')?.textContent).toMatch(/^Sağlıklı · çalışıyor · .*ayakta/);
+    expect(el.querySelector('[data-testid="pod-lead"]')?.textContent).toBe("Sorun görünmüyor. Bellek son 6 saatte artmıyor.Bu pod'un servisinde açık problem yok.");
     expect(text).not.toContain('Kardeş pod\'lar');
     expect(text).not.toContain('Aynı iş yükündeki diğer pod');
   });
@@ -249,6 +262,17 @@ describe('Pod S0 — mount\'ta çizilen bölümler', () => {
     await act(async () => { btn.click(); });
     window.removeEventListener('coremetry:ai-prefill', h);
     expect(got).toEqual([`${POD} pod'unun durumu nedir, bir sorun var mı? (cluster prod-a, namespace shop, servis cart)`]);
+  });
+});
+
+describe('Pod — küme metriğinde nokta yok', () => {
+  it('uygulamanın kendi ölçümü çizilir ve bu yazılır', async () => {
+    const keep = m.trend; m.trend = [];
+    const el = await mount(URL_FULL, 'entityContainers');
+    m.trend = keep;
+    expect(el.textContent).toContain('uygulamanın kendi ölçümü, podun toplamı değil');
+    expect(el.textContent).toContain('Küme metriklerinde bu pod için bu aralıkta nokta yok');
+    expect(count('hostDetail')).toBe(1);
   });
 });
 
@@ -314,7 +338,7 @@ describe('Pod — İngilizce arayüz (v0.10.2246)', () => {
     const text = el.textContent ?? '';
     const leaked = TR_LABELS.filter(l => text.includes(l));
     expect(leaked, `Türkçe etiket İngilizce arayüzde: ${leaked.join(' | ')}`).toEqual([]);
-    for (const en of ['Healthy', 'Running.', 'Ask CoSRE', 'CPU / Memory · Thanos', 'Services on this pod', 'Containers',
+    for (const en of ['Healthy', 'running', 'No problem visible', 'Ask CoSRE', 'CPU / Memory · Thanos', 'Services on this pod', 'Containers',
       'Recent traces', 'Network and JVM', 'Labels and history', 'Workload', 'Age', 'Last termination']) {
       expect(text, en).toContain(en);
     }

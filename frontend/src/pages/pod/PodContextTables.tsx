@@ -2,9 +2,8 @@
 // KSM anlık — zaman serisi YOK), kardeş pod'lar (entity siblings ≤50 ×
 // /api/clusters/pods topk 500; listede olmayan pod'da faz/restart/cpu/mem
 // BİLİNMİYOR), etiketler ve ömür tarihçesi. v0.10.135 PodEntityPanel'in çip/
-// link satırları tabloya terfi etti; kardeş tablosunda «Node» sütunu bilinçli
-// YOK (siblings EntityRecord döner, runs_on yalnız hedef pod için çözülür —
-// inceleme must-fix). Konteyner tablosu ≤ ~10 satır ve sıralanmaz → ham
+// link satırları tabloya terfi etti; kardeş tablosunun Node sütunu
+// namespace'in pod listesinden gelir; listede olmayan pod'da '—'. Konteyner tablosu ≤ ~10 satır ve sıralanmaz → ham
 // <table> meşru; kardeşler useDataTable.
 // v0.10.943 (tablo standardı dilim 3, T1) — etiketler bir öznitelik paneli →
 // KeyValue; ömür tarihçesi statik tablo kalır (gerekçe tablonun içinde).
@@ -18,6 +17,7 @@ import { fmtCores, podPhaseBadge } from '@/pages/clusters/thresholds';
 import { entityLiveness } from '@/lib/entityHref';
 import type { EntityContainersResponse, EntityRecord, TimeRange } from '@/lib/types';
 import type { SiblingRow } from './podPage';
+import type { ContainerUsage } from './podStory';
 import { waitingReasonTone } from './waitingReason';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -28,7 +28,7 @@ function containerTone(c: { readyKnown: boolean; ready: boolean; restarts: numbe
   return c.restarts > 0 || c.lastTermReason ? 'warning' : 'neutral';
 }
 
-export function PodContainersTable({ ctr, pending, containerRecs, error }: {
+export function PodContainersTable({ ctr, pending, containerRecs, error, usage }: {
   ctr?: EntityContainersResponse;
   pending: boolean;
   /** entity çocukları — KSM serisi yokken en azından adlar */
@@ -40,6 +40,9 @@ export function PodContainersTable({ ctr, pending, containerRecs, error }: {
    * satırlar hatasız "güncel" görünürdü.
    */
   error?: unknown;
+  /** Konteyner başına bellek / CPU / CPU beklemesi (containerUsage). Verilirse üç
+   *  sütun eklenir; durumu okunamayan konteyner de ölçümüyle satır alır. */
+  usage?: readonly ContainerUsage[];
 }) {
   const lang = useLang(); // v0.10.2246 — metinler arayüz dilinde (podpage.ctr.*)
   const rows = ctr?.containers ?? [];
@@ -53,7 +56,9 @@ export function PodContainersTable({ ctr, pending, containerRecs, error }: {
   // basılmaz, eski satırlar sessizce "güncel" okunmaz.
   const failed = !!ctr?.error || !!error;
   const failText = ctr?.error ?? (error instanceof Error ? error.message : error ? String(error) : '');
-  const showRows = !pending && rows.length > 0;
+  const onlyUsage = (usage ?? []).filter(u => !rows.some(c => c.name === u.name));
+  const showRows = !pending && (rows.length > 0 || onlyUsage.length > 0);
+  const usageCells = (name: string) => usage && <UsageCells u={usage.find(u => u.name === name)} />;
   const state: Omit<DataTableStateStaticProps, 'colSpan'> = pending
     ? { kind: 'loading' }
     : failed
@@ -69,18 +74,27 @@ export function PodContainersTable({ ctr, pending, containerRecs, error }: {
       <div className="table-wrap">
         {/* v0.10.943 — statik tablo (T1): pod başına ≤ ~10 konteyner, sıralanmaz. */}
         <table>
-          <thead><tr><th>{t('podpage.ctr.name', lang)}</th><th>Ready</th><th className="num">Restarts</th><th>Waiting</th><th>{t('podpage.ctr.lastTerm', lang)}</th></tr></thead>
+          <thead><tr><th>{t('podpage.ctr.name', lang)}</th>{usage && <><th className="num">{t('podpage.ctr.mem', lang)}</th><th className="num">{t('podpage.ctr.cpu', lang)}</th><th className="num">{t('podpage.ctr.thr', lang)}</th></>}<th>Ready</th><th className="num">Restarts</th><th>Waiting</th><th>{t('podpage.ctr.lastTerm', lang)}</th></tr></thead>
           <tbody>
-            {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 5 <th>. */}
-            {!showRows ? <DataTableState colSpan={5} {...state} /> : rows.map(c => (
+            {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 5 <th> (+3 kullanım). */}
+            {!showRows ? <DataTableState colSpan={usage ? 8 : 5} {...state} /> : rows.map(c => (
               <tr key={c.name}>
                 <td className="mono">{c.name}</td>
+                {usageCells(c.name)}
                 <td>{c.readyKnown ? <Badge tone={containerTone(c)}>{c.ready ? 'ready' : 'not ready'}</Badge> : <span className="field-hint" title={t('podpage.ctr.noReadySeries', lang)}>?</span>}</td>
                 <td className={c.restarts > 0 ? 'num cell-warn' : 'num'}>{c.restarts}</td>
                 {/* v0.10.929 (K5) — olağan başlangıç geçişi (ContainerCreating /
                     PodInitializing) nötr; kubelet arıza nedenleri kırmızı. */}
                 <td>{c.waitingReason ? <Badge tone={waitingReasonTone(c.waitingReason)}>{c.waitingReason}</Badge> : '—'}</td>
                 <td>{c.lastTermReason ? <Badge tone="warning">{c.lastTermReason}</Badge> : '—'}</td>
+              </tr>
+            ))}
+            {showRows && onlyUsage.map(u => (
+              <tr key={u.name}>
+                <td className="mono">{u.name}</td>
+                <UsageCells u={u} />
+                <td><span className="field-hint" title={failed ? failText : t('podpage.ctr.noReadySeries', lang)}>?</span></td>
+                <td className="num">—</td><td>—</td><td>—</td>
               </tr>
             ))}
           </tbody>
@@ -95,8 +109,16 @@ export function PodContainersTable({ ctr, pending, containerRecs, error }: {
   );
 }
 
+function UsageCells({ u }: { u: ContainerUsage | undefined }) {
+  return <>{(['mem', 'cpu', 'throttle'] as const).map(k => {
+    const c = u?.[k];
+    return <td key={k} className={c?.tone ? `num cell-${c.tone}` : 'num'} title={c?.tip}>{c && !c.faint ? c.text : <span className="field-hint" title={c?.tip}>{c?.text ?? '—'}</span>}</td>;
+  })}</>;
+}
+
 const sibCols = (lang: Lang): ColumnDef<SiblingRow>[] => [
   { id: 'pod', label: 'Pod', width: 280, sortValue: r => r.name, naturalDir: 'asc' },
+  { id: 'node', label: 'Node', width: 150, sortValue: r => r.node ?? '', mono: true, truncate: 'middle' },
   { id: 'status', label: t('podpage.col.status', lang), width: 90, sortValue: r => entityLiveness(r.rec) },
   { id: 'phase', label: t('podpage.col.phase', lang), width: 110, sortValue: r => r.phase ?? '' },
   { id: 'restarts', label: 'Restarts', width: 90, numeric: true, sortValue: r => r.restarts ?? -1, tone: r => ((r.restarts ?? 0) > 0 ? 'warn' : undefined) },
@@ -132,6 +154,7 @@ export function PodSiblingsTable({ rows, pageRange, at, clusterName, truncated }
                     {/* service TAŞINMAZ (inceleme #16): kardeş o servisi çalıştırmıyor olabilir; yanlış RED kapsamı + yanlış geri linki olurdu. */}
                     <EntityLink to={{ kind: 'record', rec: r.rec, opts: { range: pageRange, at: at || undefined, clusterName } }} className="sec">{r.name}</EntityLink>
                   </td>
+                  <DataTableCell dt={dt} col="node" row={r} value={r.node ?? '—'} />
                   <td>{live === 'live' ? <Badge>live</Badge> : live === 'stale' ? <Badge tone="warning">stale</Badge> : <Badge tone="danger">gone</Badge>}</td>
                   <td>{r.known && r.phase ? <span className={`badge ${podPhaseBadge(r.phase)}`}>{r.phase}</span> : <span className="field-hint" title={t('podpage.sib.phaseUnknown', lang)}>—</span>}</td>
                   <DataTableCell dt={dt} col="restarts" row={r} title={r.lastTermReason ? tf('podpage.sib.last', lang, { r: r.lastTermReason }) : undefined} value={r.restarts === null ? '—' : r.restarts} />
