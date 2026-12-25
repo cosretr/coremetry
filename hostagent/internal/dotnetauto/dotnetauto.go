@@ -362,6 +362,9 @@ func same(file string, f *zip.File) error {
 }
 
 func extract(dir string, f *zip.File) error {
+	if strings.Contains(f.Name, "..") { // plan checked the name already; nothing in the package has it
+		return fmt.Errorf("bad path %q in the archive", f.Name)
+	}
 	to := filepath.Join(dir, filepath.FromSlash(f.Name))
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
