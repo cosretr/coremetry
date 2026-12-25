@@ -16,7 +16,7 @@ func baseCfg(otlp string) *config.Config {
 		Gateway:     config.Gateway{Endpoint: "otel-gateway.example.internal:4317", Protocol: config.ProtocolGRPC, Compress: &t},
 		Environment: "prep",
 		Collector:   config.Collector{Path: "/x", MemoryLimitMiB: 256},
-		Receivers:   config.Receivers{IIS: config.IISOff, CollectionInterval: "60s", OTLP: otlp, OTLPGRPCPort: 4317, OTLPHTTPPort: 4318},
+		Receivers:   config.Receivers{IIS: config.IISOff, CollectionInterval: "60s", OTLP: otlp, Logs: config.LogsOn, OTLPGRPCPort: 4317, OTLPHTTPPort: 4318},
 	}
 }
 

@@ -19024,3 +19024,31 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 
 **Aynı sürüm, operatör:** `install` ayar klasörünü ve `agent.yaml` dosyasını kendisi oluşturur (`-endpoint`, `-env`, `-service-name`,
 `-ca-file`). Var olan dosyaya dokunmaz; kurulum başarısız olursa kendi oluşturduğunu siler.
+
+## 2026-12-25 — Windows ajanı kapalıyken yazılan olaylar kaybolmaz
+
+**Karar:** gömülü Collector her olay günlüğünün okunan yerini
+`state_dir/eventlog` altında saklar (contrib `file_storage`) ve sonraki başlangıçta oradan sürer. Yer yoksa `start_at: end`.
+
+- **Eklenti sarmalanır** (`embedcol/positions.go`). Kaynakta: depolama istemcisi alamayan alıcı başlamaz, o zaman Collector da
+  başlamaz. `recreate` yalnız açan goroutine'deki paniği yakalar; bbolt sayfaları ayrı goroutine'de tarar, bozuk bir sayı süreci
+  düşürür ya da sonsuz döngüye sokar (tek bayt bozan testte ikisi de görüldü). Bu yüzden dosya açılmadan denetlenir, bozuksa
+  `.damaged` adıyla kenara alınır. Her kanal ayrı: dosyası açılamayan alıcı en çok 5 saniye (bütün kanallar için toplam) bekler, yersiz
+  başlar; dosya dakikada bir yeniden denenir ve açılınca o ana kadar okunan yer yazılır. Yoksa eski yer kalır, sonraki başlangıç
+  aradaki her olayı ikinci kez gönderirdi.
+- **Eski yer, yalnız bu sunucudaki son Collector onu sakladıysa geçerlidir** (`collectorcfg.StalePositions`). Ajan yeni ayarı yazarken
+  yerindeki `collector.yaml` ile karşılaştırır: orada yeri saklanmayan kanalın (`collector.path`, eski sürüm, Coremetry'den kapatılan
+  kanal) ve başka makineden gelen klasörün (`host_id`, `machine`; `remote.json` ile aynı kural) dosyası silinir, okuma şimdiden başlar.
+- **`fsync` açık, sıkıştırma kapalı:** dosyada tek anahtar vardır, boyu sabit kalır.
+- **`retry_on_failure` açık, `max_elapsed_time: 0s`:** bellek sınırının geri çevirdiği olaylar bekler, okuma durur, kalanı Windows
+  günlüğünde kalır (varsayılan 5 dakika sonra atar). Kuyruğa girmiş veri için gönderim sınırı değişmedi: gateway 5 dakika yanıt
+  vermezse atılır.
+- **`collector.path`:** değişmedi (üretilen ayar bayt bayt aynı). Sürümü bilinmeyen Collector bu anahtarları tanımayabilir ve
+  yukarıdaki korumaya sahip değildir.
+- **Silinen ya da üzerine yazılan kayıt:** alıcı `EvtSubscribeStrict` kullanmaz; Windows en yakın kayıttan sürdürür.
+- **Bedel:** uzun süre kapalı kalan ajan birikmiş olayların tamamını gönderir. Durma anında okunmuş ama gönderilmemiş olaylar
+  (en çok 10 saniye) hâlâ kaybolur, çünkü Windows'ta alt süreç sonlandırılır.
+
+**Karar (operatör, 2026-12-25), aynı sürüm:** ajan logları varsayılan göndermez. `receivers.logs: on` Windows olay günlüklerini ve
+yerel OTLP alıcısına gelen uygulama loglarını birlikte açar; ölçüm ve trace etkilenmez. Coremetry'den açıkça seçilen kanal listesi
+yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:** önceki sürümlerde olay günlükleri açıktı.
