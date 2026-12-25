@@ -11759,6 +11759,48 @@ export interface HostDetail {
   now?: HostNow;
 }
 
+// GET /api/hosts/stack (internal/api/host_stack.go) — sunucudan gelen
+// metriğe göre bölümler; gelmeyen aile yanıtta yok. null = sayaç gelmedi.
+export interface IISSite {
+  name: string;
+  requestsPerSec: number | null;
+  getPerSec: number | null;
+  postPerSec: number | null;
+  connections: number | null;
+  sentPerSec: number | null;
+  recvPerSec: number | null;
+}
+export interface IISPool {
+  name: string;
+  state: 'running' | 'idle' | 'starting' | 'stopping' | 'stopped' | 'unknown';
+  sinceSec: number | null;
+  sinceAtLeast: boolean;
+  queue: number | null;
+  oldestMs: number | null;
+  rejected: number | null;
+}
+export interface HostIIS {
+  sites: IISSite[];
+  pools: IISPool[];
+  requests: SpanMetricSeries[];
+  connections: SpanMetricSeries[];
+  rejectedPerMin: SpanMetricSeries[];
+  network: SpanMetricSeries[];
+}
+export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number }
+export interface HostWindows { processorQueue: SpanMetricSeries[]; pageFilePct: SpanMetricSeries[] }
+export interface HostStack {
+  host: string;
+  kind: 'iis' | 'windows' | '';
+  iis?: HostIIS;
+  windows?: HostWindows;
+  disks: HostDisk[];
+  diskIO: SpanMetricSeries[];
+  network: SpanMetricSeries[];
+}
+export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
+export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[] }
+
 // GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün
 // okuduğu alanlar. hosts = servisi koşturan K8s dışı host'lar (host: id'leri).
 export interface EntityNeighbours {

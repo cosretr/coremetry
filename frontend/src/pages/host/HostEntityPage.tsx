@@ -33,7 +33,10 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef,
 } from '@/components/ui/DataTable';
-import type { HostDetail, TimeRange } from '@/lib/types';
+import { HostChartCards, HostDiskTable, HostIISSection, HostNotes, HostWindowsSection, type ChartFrame } from '@/components/coremetry/host/HostStackSections';
+import { directionSeries, hostNotes, lastSum } from './hostStackView';
+import { decimal, count } from '@/lib/format/number';
+import type { HostDetail, HostStack, TimeRange } from '@/lib/types';
 import {
   hostNameFromId, hostTrendSeries, seriesList, hostState, hostLastSeenMs, hostServiceItems, hostHasData,
   type HostServiceItem, type HostState,
@@ -64,6 +67,13 @@ export function HostEntityPage({ id, at }: { id: string; at: number }) {
     staleTime: 60_000,
     enabled: !!name,
   });
+  // Gelen metriğe göre bölümler (IIS, disk, Windows): ayrı sorgu, sayfayı bekletmez.
+  const stackQ = useQuery({
+    queryKey: ['host-stack', name, from, to],
+    queryFn: () => api.hostStack(name, from, to),
+    staleTime: 60_000,
+    enabled: !!name,
+  });
   const detail: HostDetail | null | undefined = detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
   const ent = entQ.data;
   const services = useMemo(() => hostServiceItems(ent?.services, detail?.services), [ent, detail]);
@@ -83,7 +93,7 @@ export function HostEntityPage({ id, at }: { id: string; at: number }) {
           </Empty>
         )}
         {!!name && !pending && known && (
-          <HostBody name={name} detail={detail} ent={ent} services={services} range={range} toNs={to}
+          <HostBody name={name} detail={detail} stack={stackQ.data} stackFailed={stackQ.isError} fromNs={from} ent={ent} services={services} range={range} toNs={to}
             onZoom={handleZoom} onZoomReset={handleZoomReset} />
         )}
       </PageShell>
@@ -91,9 +101,12 @@ export function HostEntityPage({ id, at }: { id: string; at: number }) {
   );
 }
 
-function HostBody({ name, detail, ent, services, range, toNs, onZoom, onZoomReset }: {
+function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, range, toNs, onZoom, onZoomReset }: {
   name: string;
   detail: HostDetail | null | undefined;
+  stack: HostStack | undefined;
+  stackFailed: boolean;
+  fromNs: number;
   ent: ReturnType<typeof useEntity>['data'];
   services: HostServiceItem[];
   range: TimeRange;
@@ -125,6 +138,14 @@ function HostBody({ name, detail, ent, services, range, toNs, onZoom, onZoomRese
   const memPctSeries = useMemo(() => seriesList(hostTrendSeries(trend, 'memPct', hostLbl)), [trend, hostLbl]);
   const xRange = useMemo(() => ({ from: trend.length ? trend[0].bucket : 0, to: toNs / 1e9 }), [trend, toNs]);
   const syncKey = `entity-host:${name}`;
+  const frame: ChartFrame = { xRange, syncKey, onZoom, onZoomReset };
+  const notes = useMemo(() => (stack ? hostNotes(stack, lang) : []), [stack, lang]);
+  const diskIO = useMemo(() => directionSeries(stack?.diskIO ?? [], lang), [stack, lang]);
+  const network = useMemo(() => directionSeries(stack?.network ?? [], lang), [stack, lang]);
+  const iis = stack?.iis;
+  const reqNow = iis ? lastSum(iis.requests) : null;
+  const connNow = iis ? lastSum(iis.connections) : null;
+  const rejNow = iis ? lastSum(iis.rejectedPerMin) : null;
   const cols = useMemo(() => svcCols(lang), [lang]);
   const svcDt = useDataTable<HostServiceItem>({
     storageKey: 'host-page-services', columns: cols, rows: services,
@@ -139,6 +160,7 @@ function HostBody({ name, detail, ent, services, range, toNs, onZoom, onZoomRese
         <Link to={navHref('/hosts', search)} className="sec">{t('hostpage.backToList', lang)}</Link>
         <span className="field-hint">›</span>
         <span className="badge b-info mono" title={ent?.entity.id ?? `host:${name}`}>{name}</span>
+        {stack?.kind && <span className="badge b-info" data-testid="host-kind">{t(`hoststack.kind.${stack.kind}`, lang)}</span>}
         {/* i18n-exempt: OTel öznitelik adı (os.type) */}
         {os && <span className="badge b-gray" title="os.type">{os}</span>}
         {/* i18n-exempt: OTel öznitelik adı (cloud.availability_zone) */}
@@ -150,17 +172,25 @@ function HostBody({ name, detail, ent, services, range, toNs, onZoom, onZoomRese
         {sources && <>{' · '}{tf('entityD.source', lang, { source: sources })}</>}
       </div>
 
-      {now && (now.cpuPct != null || now.memPct != null || now.memBytes != null || now.memTotalBytes != null) && (
+      <HostNotes notes={notes} />
+      {stackFailed && <div className="pod-cap">{t('hostpage.loadErr', lang)}</div>}
+
+      {(iis || (now && (now.cpuPct != null || now.memPct != null || now.memBytes != null || now.memTotalBytes != null))) && (
         <div className="pod-sec">
           <SectionHead id="host-now" title={t('hosts.now.title', lang)} />
           <div style={{ ...ROW, gap: 12 }}>
-            {now.cpuPct != null && <Stat label={t('hosts.now.cpu', lang)} value={percent(now.cpuPct, lang, { from: 'pct' })} tone={now.cpuPct > 85 ? 'err' : now.cpuPct > 60 ? 'warn' : undefined} />}
-            {now.memPct != null && <Stat label={t('hosts.now.memPct', lang)} value={percent(now.memPct, lang, { from: 'pct' })} tone={now.memPct > 85 ? 'err' : now.memPct > 60 ? 'warn' : undefined} />}
-            {now.memBytes != null && <Stat label={t('hosts.now.memUsed', lang)} value={bytes(now.memBytes, lang)} />}
-            {now.memTotalBytes != null && <Stat label={t('hosts.now.memTotal', lang)} value={bytes(now.memTotalBytes, lang)} />}
+            {reqNow != null && <Stat label={t('hoststack.stat.req', lang)} value={decimal(reqNow, lang)} />}
+            {connNow != null && <Stat label={t('hoststack.stat.conn', lang)} value={count(connNow, lang)} />}
+            {rejNow != null && <Stat label={t('hoststack.stat.rejected', lang)} value={decimal(rejNow, lang)} tone={rejNow >= 1 ? 'err' : undefined} />}
+            {now?.cpuPct != null && <Stat label={t('hosts.now.cpu', lang)} value={percent(now.cpuPct, lang, { from: 'pct' })} tone={now.cpuPct > 85 ? 'err' : now.cpuPct > 60 ? 'warn' : undefined} />}
+            {now?.memPct != null && <Stat label={t('hosts.now.memPct', lang)} value={percent(now.memPct, lang, { from: 'pct' })} tone={now.memPct > 85 ? 'err' : now.memPct > 60 ? 'warn' : undefined} />}
+            {now?.memBytes != null && <Stat label={t('hosts.now.memUsed', lang)} value={bytes(now.memBytes, lang)} />}
+            {now?.memTotalBytes != null && <Stat label={t('hosts.now.memTotal', lang)} value={bytes(now.memTotalBytes, lang)} />}
           </div>
         </div>
       )}
+
+      {iis && <HostIISSection iis={iis} frame={frame} />}
 
       <div className="pod-sec">
         <SectionHead id="host-trend" title={t('hostpage.trend.title', lang)}
@@ -187,9 +217,16 @@ function HostBody({ name, detail, ent, services, range, toNs, onZoom, onZoomRese
                 <MultiLineChart series={memPctSeries} height={180} unit="percent" xRange={xRange} syncKey={syncKey} legendStorageKey="host-page-mempct" onZoom={onZoom} onZoomReset={onZoomReset} />
               </div>
             )}
+            <HostChartCards frame={frame} items={[
+              { id: 'disk', title: t('hoststack.chart.disk', lang), series: diskIO, unit: 'bytes' },
+              { id: 'net', title: t('hoststack.chart.hostNet', lang), series: network, unit: 'bytes' },
+            ]} />
           </div>
         )}
       </div>
+
+      {stack && <HostDiskTable disks={stack.disks} />}
+      {stack?.windows && <HostWindowsSection host={name} windows={stack.windows} range={range} fromNs={fromNs} toNs={toNs} frame={frame} />}
 
       <div className="pod-sec">
         <SectionHead id="host-services" title={t('hostpage.svc.title', lang)} meta={tf('hostpage.svc.sub', lang, { n: services.length })} />

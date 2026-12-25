@@ -11,9 +11,10 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import type { HostRow } from '@/lib/types';
+import type { HostAttentionItem, HostRow } from '@/lib/types';
+import { attentionText, attentionTone } from './host/hostStackView';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, useLang } from '@/lib/i18n';
+import { t, useT, useLang, type Lang } from '@/lib/i18n';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { bytes } from '@/lib/format/bytes';
 
@@ -29,8 +30,14 @@ const HOST_CLUSTER_ID = '(host)';
 
 // v0.10.943 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında:
 // 11px ikincil hücreler tablo boyunda, hiyerarşi renkle (S3); % eşik rengi ton.
-const HOST_COLS: ColumnDef<HostRow>[] = [
+type Row = HostRow & { kind: string; attention: HostAttentionItem[] };
+
+const hostCols = (lang: Lang): ColumnDef<Row>[] => [
   { id: 'host',     label: 'Host',      sortValue: r => r.host,      naturalDir: 'asc', width: 230 },
+  // Operatör 2026-12-25 — tür ve dikkat (/api/hosts/attention): listeyi bekletmez.
+  { id: 'kind', label: t('hoststack.col.kind', lang), sortValue: r => r.kind, naturalDir: 'asc', width: 100 },
+  { id: 'attention', label: t('hoststack.col.attention', lang), sortValue: r => r.attention.length, width: 240,
+    tone: r => attentionTone(r.attention) },
   { id: 'zone',     label: 'Zone',      sortValue: r => r.zone ?? '', naturalDir: 'asc', width: 100, tone: () => 'muted' },
   { id: 'services', label: 'Services',  sortValue: r => r.services.join(','), naturalDir: 'asc', width: 220 },
   { id: 'cpuPct',   label: 'CPU %',     sortValue: r => r.cpuPct,    numeric: true, width: 90,
@@ -67,10 +74,22 @@ export default function HostsPage() {
   const navigate = useNavigate();
   const hostHref = (h: string) => entityHref({ type: 'host', id: `host:${h}`, name: h, clusterId: HOST_CLUSTER_ID }, { range });
 
-  const dt = useDataTable<HostRow>({
+  const attQ = useQuery({
+    queryKey: ['hosts-attention', from, to],
+    queryFn: () => api.hostAttention(from, to),
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const columns = useMemo(() => hostCols(lang), [lang]);
+  const tableRows = useMemo<Row[]>(() => {
+    const by = new Map((attQ.data ?? []).map(a => [a.host, a]));
+    return (q.data ?? []).map(r => ({ ...r, kind: by.get(r.host)?.kind ?? '', attention: by.get(r.host)?.items ?? [] }));
+  }, [q.data, attQ.data]);
+
+  const dt = useDataTable<Row>({
     storageKey: 'hosts',
-    columns: HOST_COLS,
-    rows: rows ?? [],
+    columns,
+    rows: tableRows,
     initialSort: { id: 'cpuPct', dir: 'desc' },
     onOpen: r => navigate(hostHref(r.host)),
   });
@@ -78,7 +97,7 @@ export default function HostsPage() {
   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
   // İÇİNDE, başlık durur. Koşullar eskisiyle aynı (undefined / null / []);
   // hata metni genel olduğundan varsayılan satır.
-  const tableState: Omit<DataTableStateProps<HostRow>, 'dt'> =
+  const tableState: Omit<DataTableStateProps<Row>, 'dt'> =
     rows === undefined ? { kind: 'loading' }
     : rows === null ? { kind: 'error' }
     : {
@@ -116,6 +135,8 @@ export default function HostsPage() {
                         {r.host}
                       </Link>
                     </td>
+                    <DataTableCell dt={dt} col="kind" row={r} value={r.kind ? t(`hoststack.listKind.${r.kind}`, lang) : ''} />
+                    <DataTableCell dt={dt} col="attention" row={r} value={attentionText(r.attention, lang)} />
                     <DataTableCell dt={dt} col="zone" row={r} value={r.zone} />
                     <td onClick={e => e.stopPropagation()}>
                       <span style={{ fontSize: 11, color: 'var(--text2)' }} title={r.services.join(', ')}>
