@@ -1,0 +1,65 @@
+[
+  {
+    "name": "empty map",
+    "files": {},
+    "hash": ""
+  },
+  {
+    "name": "default intent",
+    "files": {
+      "00-base-default.yaml": {
+        "content_type": "application/vnd.coremetry.intent+yaml",
+        "body": "agent: on\ninstrumentation: auto\n"
+      }
+    },
+    "hash": "391a43d52d0fd71103e5afec8dd27752a68b375f8cd78bd2babf88be755c2a25"
+  },
+  {
+    "name": "three layers, key order not insertion order",
+    "files": {
+      "10-base-windows.yaml": {
+        "content_type": "application/vnd.coremetry.intent+yaml",
+        "body": "collection_interval: 30s\n"
+      },
+      "40-fleet-web.yaml": {
+        "content_type": "application/vnd.coremetry.intent+yaml",
+        "body": "receivers:\n  iis: on\n"
+      },
+      "80-host-0190a0b0-1111-7222-8333-444455556666.yaml": {
+        "content_type": "application/vnd.coremetry.intent+yaml",
+        "body": "agent: off\n"
+      }
+    },
+    "hash": "1d4e568d789f82ca148c2e05184a918948e08470a5d14eab9e6f3c938b6453b6"
+  },
+  {
+    "name": "other content type",
+    "files": {
+      "collector.yaml": {
+        "content_type": "text/yaml",
+        "body": "receivers: {}\n"
+      }
+    },
+    "hash": "b764be09cab699449022b5597a5c4029500690428c94477d12d9b0b4a533091c"
+  },
+  {
+    "name": "empty body",
+    "files": {
+      "10-base-a.yaml": {
+        "content_type": "application/vnd.coremetry.intent+yaml",
+        "body": ""
+      }
+    },
+    "hash": "f39b79ab9b5d7ec434eb56e109cb47464bce246f3e903d839660aa49b36498ec"
+  },
+  {
+    "name": "non-ASCII body",
+    "files": {
+      "10-base-a.yaml": {
+        "content_type": "application/vnd.coremetry.intent+yaml",
+        "body": "receivers:\n  windowseventlog: [Uygulama] # günlük\n"
+      }
+    },
+    "hash": "4a606418149875fb5a1c41adc0e37506cb6cd6f083b1befd0fdd2c92048ddec6"
+  }
+]
