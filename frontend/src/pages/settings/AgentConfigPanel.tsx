@@ -40,7 +40,7 @@ export function AgentConfigPanel({ agent, config, desiredHash, appliedHash, isAd
     if (!await confirm({
       title: off ? 'Ajan açılsın mı?' : 'Ajan kapatılsın mı?', danger: !off, confirmLabel: off ? 'Ajanı aç' : 'Ajanı kapat',
       body: off ? <><b>{agent.host}</b> yeniden veri toplamaya başlar.</>
-        : <><b>{agent.host}</b> veri toplamayı durdurur ve enstrümantasyonu geri alır. Ajan bağlı kalır, buradan yeniden açılabilir.</>,
+        : <><b>{agent.host}</b> veri toplamayı durdurur. Ajan bağlı kalır, buradan yeniden açılabilir.</>,
     })) return;
     setMsg('');
     write.mutate(() => api.switchOpampAgent(agent.uid, to), { onSuccess: r => setMsg(resultText(r)) });

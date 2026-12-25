@@ -280,6 +280,9 @@ function ImpactLine({ impact }: { impact: OpampImpact }) {
   );
 }
 
+/** S4 kabul eder ama bugünkü ajan (Windows Faz 1-2) henüz uygulamaz; Faz 3 ajanıyla kalkar. */
+const NOT_YET = <span className="text-[length:var(--fs-xs)] text-(--text3)">ajan henüz uygulamıyor</span>;
+
 type SetForm = (p: Partial<IntentForm>) => void;
 
 function OnOff({ label, value, onChange }: { label: string; value: '' | OpampOnOff; onChange: (v: '' | OpampOnOff) => void }) {
@@ -290,12 +293,12 @@ function OnOff({ label, value, onChange }: { label: string; value: '' | OpampOnO
   );
 }
 
-function ListField({ label, mode, none, text, placeholder, onMode, onText }: {
-  label: string; mode: ListMode; none: string; text: string; placeholder: string; onMode: (m: ListMode) => void; onText: (t: string) => void;
+function ListField({ label, aside, mode, none, text, placeholder, onMode, onText }: {
+  label: string; aside?: ReactNode; mode: ListMode; none: string; text: string; placeholder: string; onMode: (m: ListMode) => void; onText: (t: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <SelectField label={label} value={mode} onChange={e => onMode(e.target.value as ListMode)}>
+      <SelectField label={label} labelAside={aside} value={mode} onChange={e => onMode(e.target.value as ListMode)}>
         <option value="">Olduğu gibi</option><option value="none">{none}</option><option value="list">Liste</option>
       </SelectField>
       {mode === 'list' && <TextareaField label={`${label}, satır başına bir`} rows={3} controlClassName="font-mono" value={text} placeholder={placeholder} onChange={e => onText(e.target.value)} />}
@@ -308,7 +311,7 @@ function IntentFields({ f, set }: { f: IntentForm; set: SetForm }) {
     <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <OnOff label="Ajan" value={f.agent} onChange={agent => set({ agent })} />
-        <SelectField label="Enstrümantasyon" value={f.instrumentation} onChange={e => set({ instrumentation: e.target.value as IntentForm['instrumentation'] })}>
+        <SelectField label="Enstrümantasyon" labelAside={NOT_YET} value={f.instrumentation} onChange={e => set({ instrumentation: e.target.value as IntentForm['instrumentation'] })}>
           <option value="">Olduğu gibi</option><option value="auto">Otomatik</option><option value="off">Kapalı</option>
         </SelectField>
         <Field label="Toplama aralığı" value={f.interval} placeholder="olduğu gibi (ör. 30s)" onChange={e => set({ interval: e.target.value })} />
@@ -319,10 +322,10 @@ function IntentFields({ f, set }: { f: IntentForm; set: SetForm }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ListField label="Olay günlüğü kanalları" none="Kapalı" mode={f.channelMode} text={f.channels} placeholder={'Application\nSystem'}
           onMode={channelMode => set({ channelMode })} onText={channels => set({ channels })} />
-        <ListField label="Hariç tutulan süreçler" none="Hiçbiri" mode={f.excludeMode} text={f.exclude} placeholder={'iis:HavuzAdi\nsvc:ServisAdi*'}
+        <ListField label="Hariç tutulan süreçler" aside={NOT_YET} none="Hiçbiri" mode={f.excludeMode} text={f.exclude} placeholder={'iis:HavuzAdi\nsvc:ServisAdi*'}
           onMode={excludeMode => set({ excludeMode })} onText={exclude => set({ exclude })} />
       </div>
-      <TextareaField label="Servis adları" rows={2} controlClassName="font-mono" value={f.serviceNames} placeholder="svc:ServisAdi = servis-adi"
+      <TextareaField label="Servis adları" labelAside={NOT_YET} rows={2} controlClassName="font-mono" value={f.serviceNames} placeholder="svc:ServisAdi = servis-adi"
         onChange={e => set({ serviceNames: e.target.value })} />
     </>
   );
