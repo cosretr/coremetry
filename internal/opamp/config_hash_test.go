@@ -3,6 +3,8 @@ package opamp
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"os"
 	"testing"
 )
 
@@ -27,5 +29,34 @@ func TestConfigMapHash(t *testing.T) {
 	b := map[string]ConfigFile{"k": {ContentType: "tx", Body: []byte("y")}}
 	if ConfigMapHash(a) == ConfigMapHash(b) {
 		t.Fatal("ayraçsız birleştirme çakışması")
+	}
+}
+
+// Ajan (hostagent/, ayrı modül) aynı altın dosyayı okur: iki tarafın S4 hash'i
+// ayrışırsa hiçbir konfig "uygulandı" sayılmaz.
+func TestConfigMapHashMatchesAgentGolden(t *testing.T) {
+	b, err := os.ReadFile("../../hostagent/internal/intent/testdata/config-hash.golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name  string `json:"name"`
+		Hash  string `json:"hash"`
+		Files map[string]struct {
+			ContentType string `json:"content_type"`
+			Body        string `json:"body"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(b, &cases); err != nil || len(cases) < 5 {
+		t.Fatalf("%d vaka: %v", len(cases), err)
+	}
+	for _, c := range cases {
+		m := map[string]ConfigFile{}
+		for k, f := range c.Files {
+			m[k] = ConfigFile{ContentType: f.ContentType, Body: []byte(f.Body)}
+		}
+		if got := ConfigMapHash(m); got != c.Hash {
+			t.Errorf("%s: %s, beklenen %s", c.Name, got, c.Hash)
+		}
 	}
 }
