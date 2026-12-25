@@ -125,3 +125,32 @@ func TestCoremetry(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The texts delivery/extension.go really records: plain strings, no types.
+func TestExplainRecorded(t *testing.T) {
+	for msg, want := range map[string]string{
+		"context deadline exceeded":                                 "yanıt gelmiyor",
+		"answered 503 Service Unavailable":                          "çalışmıyor (503)",
+		"answered 401 Unauthorized":                                 "kabul etmedi (401)",
+		"answered 429 Too Many Requests":                            "Collector dolu",
+		"answered 400 Bad Request":                                  "kabul etmedi (400)",
+		"answered 404 Not Found":                                    "beklenen servis orada değil",
+		"answered with a web page: this is not a Collector address": "web sayfası",
+		"unexpected HTTP status code received from server: 502 (Bad Gateway); transport: received unexpected content-type \"text/html\"": "çalışmıyor (502)",
+		"dial tcp: lookup x.example.internal: no such host":                       "DNS",
+		"name resolver error: produced zero addresses":                            "DNS",
+		"unknown service opentelemetry.proto.collector.metrics.v1.MetricsService": "bir Collector değil",
+		"data refused due to high memory usage":                                   "Collector dolu",
+		`connection error: desc = "transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate signed by unknown authority"`: "tanınmıyor",
+		`connection error: desc = "transport: Error while dialing: dial tcp 192.0.2.1:4317: connect: connection refused"`:                                         "reddedildi",
+		"something new": "Collector veriyi kabul etmedi: something new.",
+	} {
+		why, next := ExplainRecorded(msg, "otel.example.internal:4317")
+		if !strings.Contains(why, want) || next == "" {
+			t.Errorf("%q: %q / %q", msg, why, next)
+		}
+		if strings.Contains(next, "aynı komutu yeniden") || strings.Contains(why, "10 saniyede") {
+			t.Errorf("%q: speaks of an install: %q / %q", msg, why, next)
+		}
+	}
+}

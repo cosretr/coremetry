@@ -354,6 +354,10 @@ func validateHostPort(s string) error {
 	if h == "" || p == "" {
 		return fmt.Errorf("%q: empty host or port", s)
 	}
+	// What dialing would say later, and there it reads like a network problem.
+	if n, err := net.LookupPort("tcp", p); err != nil || n == 0 {
+		return fmt.Errorf("%q: port %s is not a number from 1 to 65535", s, p)
+	}
 	return nil
 }
 

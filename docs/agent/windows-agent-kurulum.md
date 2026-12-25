@@ -28,9 +28,19 @@ istediğiniz kadar sunucuda kullanılır.
 Paket sunucu ekleme yetkisi taşır: yetkisiz kişilerle paylaşmayın, işi bitince silin. Kurulum ekranından iptal edilebilir. Süresi dolan ya
 da iptal edilen paketle yeni sunucu eklenemez; eklenmiş sunucular bağlı kalır.
 
+**Paket çalınırsa** hemen iptal edin. Paketi ele geçiren kişi:
+
+- iptale ya da süre sonuna kadar listeye sahte sunucu ekleyebilir ve o ortam ile grup için yayınlanan ajan ayarlarını okuyabilir,
+- kimliğini (Instance UID) bildiği, aynı paketle eklenmiş bir sunucunun yerine geçebilir: o sunucu kapalıyken ayarlarını alır, durumunu
+  yanlış gösterir. Bunu iptalden sonra da yapabilir,
+- Coremetry ekranına, API'ye ve toplanan veriye erişemez; ayar yayınlayamaz.
+
+İptal, daha önce eklenmiş sunucuların bağlantısını kesmez; bu sırada eklenmiş sahte sunucu da bağlı kalır. İptalden sonra Ajanlar
+listesinde tanımadığınız sunucu olup olmadığına bakın (ayrıntıdaki `Token` satırı paketi gösterir). Tek bir sunucuyu engelleyen bir işlem henüz yoktur.
+
 ### 3. Sunucuda tek komut
 
-ZIP'in tamamını bir klasöre açın ve o klasörde çalıştırın:
+ZIP'in tamamını geçici bir klasöre açın (ör. `C:\Temp\coremetry`; ajanın kendi klasörü olmaz) ve o klasörde çalıştırın:
 
 ```powershell
 .\coremetry-agent.exe install
@@ -63,18 +73,34 @@ Exe şimdilik imzasızdır. Windows indirilen dosyayı engellerse ZIP'i açmadan
 | `Bu paketin süresi … tarihinde doldu.` / `Coremetry paketi kabul etmedi` | Paketin süresi dolmuş ya da iptal edilmiş. Yeni paket indirin |
 | `Yapılan değişiklikler geri alındı.` | Servis kurulamadı ya da başlamadı; sunucu eski hâlinde |
 | `Veri henüz gitmedi` | Ajan kurulu ve çalışıyor, Collector 2 dakikada veri kabul etmedi. Ajan kendiliğinden yeniden dener; neden ve günlüğün yeri altında yazar |
-| `Coremetry ajanı zaten kurulu ve güncel` | Yapılacak bir şey yok |
+| `Coremetry ajanı zaten kurulu ve güncel` | Yapılacak bir şey yok. Altında `Ajan kapalı` yazıyorsa yazan `enable` komutuyla açın |
+| `Kurulu sürüm daha yeni` | Paket kurulu ajandan eski; hiçbir şey değişmedi |
+| `Coremetry listesinde görünmez` | Ajan çalışıyor ama Coremetry bağlantısı eklenmedi; neden ve yapılacak aynı satırda |
+| `Paketteki şu ayarlar farklı ve uygulanmadı` | Kurulu sunucunun adresleri paketle değişmez. Gerekirse `agent.yaml`'da düzeltip servisi yeniden başlatın |
+| `Paket, ajanın kendi klasörüne … açılmış.` | Paketin dosyalarını oradan silin, ZIP'i başka bir klasöre açın |
+| `Kurulum kesildi` | Ctrl+C'ye basıldı; yapılan değişiklikler geri alındı |
 | `Yükseltilemedi … Eski sürüm ve ayarları geri kondu.` | Sunucu eski sürümle çalışıyor; nedeni düzeltip yeniden deneyin |
 | `… IIS havuzları için istenen tamamlanmadı.` | Ajan çalışıyor, yalnız havuz seçimi yarım kaldı. Yazan `pools select` komutunu çalıştırın |
 
 ### Vekil sunucu ve sertifika
 
 - **Vekil sunucu:** Kurulum ekranındaki adres yalnız Collector'a giden veri içindir. Kullanıcı adı ve parola desteklenmez. Coremetry
-  bağlantısı makinenin `HTTPS_PROXY` / `NO_PROXY` değişkenlerini kullanır; farklıysa kurulumdan sonra
-  [`opamp.proxy`](windows-agent-uzaktan-yonetim.md).
+  bağlantısı makinenin `HTTPS_PROXY` / `NO_PROXY` değişkenlerini kullanır. Sunucu Coremetry'ye yalnız vekil sunucuyla çıkıyorsa bunları
+  kurulumdan **önce** makine genelinde tanımlayın; yalnız açık pencerede tanımlamak yetmez, servis onu görmez:
+
+  ```powershell
+  [Environment]::SetEnvironmentVariable('HTTPS_PROXY', 'http://proxy.example.internal:8080', 'Machine')
+  [Environment]::SetEnvironmentVariable('NO_PROXY', '.example.internal', 'Machine')
+  ```
+
+  Sonra yeni bir yönetici penceresi açıp `install` çalıştırın. Bu değişkenler sunucudaki diğer programları da etkiler; Collector vekilsiz
+  gidiyorsa adını `NO_PROXY`'ye yazın. Windows servisleri yeni değişkeni sunucu yeniden başlayana dek görmeyebilir: kurulan sunucu
+  listede görünmezse `agent.yaml`'a [`opamp.proxy`](windows-agent-uzaktan-yonetim.md) yazıp servisi yeniden başlatın.
 - **Kurum sertifikası:** Kurulum ekranına CA dosyasını (PEM, özel anahtarsız) ekleyin; pakete girer ve iki bağlantıda da kullanılır.
   Eklenmezse Windows'un güvendiği sertifikalar geçerlidir. `Karşı tarafın sertifikası bu sunucuda tanınmıyor` mesajı bunun eksik
   olduğunu gösterir; ekledikten sonra yeni paket indirin.
+- **Sertifika değişirse:** paketle kurulmuş sunucuda yeni paketle aynı komut yeterlidir. Kurulu sertifika artık tanınmıyor, paketteki
+  tanınıyorsa `ca.pem` yenilenir; çalışan sertifikaya dokunulmaz. Elle kurulmuş sunucuda sertifikayı `gateway.ca_file` dosyasına ekleyin.
 
 ### Soru sormadan (SCCM ve benzeri)
 
@@ -94,7 +120,8 @@ Aynı ZIP'i dağıtıp açılan klasörde yönetici ya da SYSTEM hesabıyla çal
 
 Yeni paketi indirip aynı komutu çalıştırın. Ayar dosyası, seçili havuzlar ve ajanın kimliği korunur; sunucu listede aynı sunucu olarak
 kalır. Yeni sürüm çalışmazsa eskisi geri konur. Paketteki ajan, Coremetry'nin kendi sürümüdür. Elle kurulmuş bir sunucuda da çalışır:
-ortam aynıysa, Coremetry bağlantısı yoksa ve paketin süresi dolmamışsa bağlantıyı ekler, başka ayara dokunmaz.
+ortam aynıysa, Coremetry bağlantısı yoksa ve paketin süresi dolmamışsa bağlantıyı ekler, başka ayara dokunmaz. Kurulu ajan paketteki
+sürümden yeniyse hiçbir şey değişmez; eski bir paketi yeniden dağıtmak ajanı geri götürmez.
 
 Kaldırmak ve geçici durdurmak: [Durdurma ve kaldırma](#durdurma-ve-kaldırma).
 

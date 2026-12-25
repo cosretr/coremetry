@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 	"github.com/cilcenk/coremetry/hostagent/internal/setup"
 )
@@ -33,6 +34,12 @@ func newSetupHost(account, dir, logDir string) setup.Host {
 func (h *setupHost) Admin() bool { return windows.GetCurrentProcessToken().IsElevated() }
 
 func (h *setupHost) Name() string { n, _ := os.Hostname(); return n }
+
+func (h *setupHost) InstallDir() (string, error) {
+	lay, err := chooseLayout(LayoutInput{Fixed: fixedDrive, ProgramFiles: programFilesDir(), DataDir: config.DefaultBaseDir(),
+		DirFlag: h.dir, LogDirFlag: h.logDir})
+	return lay.InstallDir, err
+}
 
 func (h *setupHost) Protect(dir string) error { return hardening.Apply(dir, hardening.DataDirACEs()) }
 

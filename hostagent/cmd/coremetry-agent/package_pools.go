@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
+	"github.com/cilcenk/coremetry/hostagent/internal/setup"
 )
 
 // packagePools is the part of a package install about the IIS application
@@ -38,7 +38,7 @@ func (p *packagePools) Plan(ctx context.Context, cfg *config.Config, disabled bo
 	}
 	if disabled {
 		if asked {
-			return errors.New("ajan kapalı (disable), havuz seçilemez: -iis-pools ve -recycle-pools yazmayın ya da önce coremetry-agent enable çalıştırın")
+			return errors.New("ajan kapalı (disable), havuz seçilemez: -iis-pools ve -recycle-pools yazmayın ya da önce ajanı açın")
 		}
 		return nil
 	}
@@ -104,11 +104,5 @@ func (p *packagePools) same(t *config.Tracing) bool {
 }
 
 // poolsCommand is what to type for the pools later. Only the installed exe
-// may change them, and its folder is not in PATH. A path without a space works
-// in cmd as it does in PowerShell, which needs the & for a quoted one.
-func poolsCommand(exe string) string {
-	if strings.ContainsAny(exe, " ()&'") {
-		exe = "& '" + strings.ReplaceAll(exe, "'", "''") + "'"
-	}
-	return exe + " pools select"
-}
+// may change them.
+func poolsCommand(exe string) string { return setup.Command(exe, "pools select") }

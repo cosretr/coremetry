@@ -50,7 +50,7 @@ func TestPackagePlan(t *testing.T) {
 		{name: "chosen before, flag", block: chosen, flags: flag("all")},
 		{name: "chosen before, empty flag", block: chosen, flags: flag(" "), want: "-iis-pools"},
 		{name: "switched off", disabled: true, console: true},
-		{name: "switched off, flag", disabled: true, flags: flag("all"), want: "enable"},
+		{name: "switched off, flag", disabled: true, flags: flag("all"), want: "ajanı açın"},
 	} {
 		f := poolsAt(t, c.block)
 		if c.noIIS {
@@ -137,6 +137,12 @@ func TestPackageChoose(t *testing.T) {
 	}
 }
 
+func TestFillInNamesThePackage(t *testing.T) {
+	if s := fillIn(`C:\x\agent.yaml`); !strings.Contains(s, "ZIP'in tamamını") || !strings.Contains(s, `C:\x\agent.yaml`) {
+		t.Error(s)
+	}
+}
+
 func TestPoolsCommand(t *testing.T) {
 	for exe, want := range map[string]string{
 		`D:\Coremetry\Agent\coremetry-agent.exe`:               `D:\Coremetry\Agent\coremetry-agent.exe pools select`,
@@ -155,6 +161,7 @@ type memHost struct{ running bool }
 func (h *memHost) Admin() bool                          { return true }
 func (h *memHost) Installed() (*setup.Installed, error) { return nil, nil }
 func (h *memHost) Name() string                         { return "app-win-01" }
+func (h *memHost) InstallDir() (string, error)          { return `D:\Coremetry\Agent`, nil }
 func (h *memHost) Protect(string) error                 { return nil }
 func (h *memHost) Install(string) (string, error)       { return `D:\Coremetry\Agent`, nil }
 func (h *memHost) Remove() error                        { return nil }

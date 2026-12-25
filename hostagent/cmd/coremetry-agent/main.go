@@ -167,8 +167,7 @@ func main() {
 		}
 		undo, err := createConfig(abs, fresh)
 		if errors.Is(err, errFillIn) {
-			fmt.Println("config file created:", abs)
-			fmt.Println("not installed yet: set gateway.endpoint in that file, then run the same command again")
+			talk.say("%s", fillIn(abs))
 			os.Exit(1)
 		}
 		if err != nil {
@@ -258,6 +257,14 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
+}
+
+// fillIn — the last lines when a config file was made to be filled in. Whoever
+// has a package and took only the exe out of the ZIP ends up here too.
+func fillIn(cfgPath string) string {
+	return "config file created: " + cfgPath + "\n" +
+		"not installed yet: set gateway.endpoint in that file, then run the same command again\n\n" +
+		"Coremetry'den indirdiğiniz paketi kullanıyorsanız bu dosyayı doldurmayın: ZIP'in tamamını bir klasöre açıp\nkomutu orada çalıştırın.\n"
 }
 
 // installPackage — "install" without -config, started from an unpacked

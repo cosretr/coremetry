@@ -1,7 +1,9 @@
 package setup
 
 import (
+	"cmp"
 	"context"
+	"crypto/x509"
 	"errors"
 	"os"
 	"path/filepath"
@@ -29,11 +31,14 @@ type fake struct {
 	noData    bool
 	log       []string
 	installed string
+	dir       string // InstallDir
+	started   func() // called by Start
 }
 
 func (f *fake) Admin() bool                    { return !f.notAdmin }
 func (f *fake) Installed() (*Installed, error) { return f.inst, nil }
 func (f *fake) Name() string                   { return "app-win-01" }
+func (f *fake) InstallDir() (string, error)    { return cmp.Or(f.dir, `D:\Coremetry\Agent`), nil }
 func (f *fake) Protect(string) error           { f.log = append(f.log, "protect"); return nil }
 func (f *fake) Install(cfg string) (string, error) {
 	f.log = append(f.log, "install")
@@ -45,6 +50,9 @@ func (f *fake) Stop() error   { f.log, f.running = append(f.log, "stop"), false;
 func (f *fake) Running() bool { return f.running }
 func (f *fake) Start() error {
 	f.log = append(f.log, "start")
+	if f.started != nil {
+		defer f.started()
+	}
 	cfgPath, exe := f.installed, ""
 	if f.inst != nil {
 		b, _ := os.ReadFile(f.inst.Exe)
@@ -80,6 +88,7 @@ type world struct {
 	out       strings.Builder
 	collector error
 	coremetry error
+	trusts    string // content of the only certificate file that works; "" = any
 }
 
 func write(t *testing.T, path, body string) {
@@ -107,14 +116,21 @@ func newWorld(t *testing.T) *world {
 	w.o = Options{Dir: pkg, Exe: filepath.Join(pkg, "new.exe"), Version: "0.10.2708", DataDir: data, Host: w.fake, Out: &w.out,
 		Now: func() time.Time { return day }, Steady: 5 * time.Millisecond, Begin: 50 * time.Millisecond, Deliver: 100 * time.Millisecond, Tick: time.Millisecond,
 		Probe: Probes{
-			Collector: func(context.Context, *config.Config) error { return w.collector },
-			Coremetry: func(_ context.Context, _ *config.OpAMP, tok string) error {
+			Collector: func(_ context.Context, c *config.Config) error { return cmp.Or(w.trust(c.Gateway.CAFile), w.collector) },
+			Coremetry: func(_ context.Context, o *config.OpAMP, tok string) error {
 				if tok != token {
 					t.Errorf("token %q", tok)
 				}
-				return w.coremetry
+				return cmp.Or(w.trust(o.CAFile), w.coremetry)
 			}}}
 	return w
+}
+
+func (w *world) trust(caFile string) error {
+	if b, _ := os.ReadFile(caFile); w.trusts == "" || string(b) == w.trusts {
+		return nil
+	}
+	return x509.UnknownAuthorityError{}
 }
 
 // upgradeFrom puts an agent on the server; opamp adds its connection.
@@ -421,3 +437,251 @@ func TestInterruptedWait(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+// installedFrom puts an agent on the server that this package once installed.
+func (w *world) installedFrom(ca string) {
+	w.t.Helper()
+	p, err := Load(w.o.Dir)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if ca == "" {
+		p.ca = nil
+	}
+	b, err := p.agentYAML(w.o.DataDir)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.upgradeFrom(string(b))
+	write(w.t, filepath.Join(w.o.DataDir, TokenFile), token)
+	if ca != "" {
+		write(w.t, filepath.Join(w.o.DataDir, CAFile), ca)
+	}
+	w.o.Now = func() time.Time { return day.AddDate(-1, 0, 0) } // begun before the record
+}
+
+func (w *world) says(not ...string) {
+	w.t.Helper()
+	for _, s := range not {
+		if strings.Contains(w.out.String(), s) {
+			w.t.Fatalf("says %q:\n%s", s, w.out.String())
+		}
+	}
+}
+
+// The organisation has a new CA: the same command with a new package brings it.
+func TestUpgradeRenewsTheCertificate(t *testing.T) {
+	for _, old := range []string{"OLD", ""} { // "" = Windows' own certificates until now
+		for _, exe := range []string{"old", "new"} { // "new" = the package has the same version
+			t.Run(old+"/"+exe, func(t *testing.T) {
+				w := newWorld(t)
+				w.installedFrom(old)
+				write(t, w.inst.Exe, exe)
+				w.trusts = "PEM"
+				w.run(false, "✓ Kurum sertifikası yenilendi", "✓ Veri gidiyor", "aynı sunucu olarak kalır")
+				cfg, err := config.Load(w.inst.Config)
+				if err != nil || w.file(CAFile) != "PEM" || cfg.Gateway.CAFile != filepath.Join(w.o.DataDir, CAFile) || cfg.OpAMP.CAFile != cfg.Gateway.CAFile {
+					t.Fatalf("%v: %s\n%s", err, w.file(CAFile), w.file("agent.yaml"))
+				}
+				w.log = nil
+				w.run(false, "zaten kurulu ve güncel")
+				w.untouched()
+			})
+		}
+	}
+}
+
+func TestUpgradeKeepsTheCertificate(t *testing.T) {
+	// It works: an older package must not bring its own.
+	w := newWorld(t)
+	w.installedFrom("OLD")
+	write(t, w.inst.Exe, "new")
+	w.trusts = "OLD"
+	w.run(false, "zaten kurulu ve güncel", "Kurum sertifikası: sunucudaki korundu")
+	w.untouched()
+
+	// The new one does not help either.
+	w = newWorld(t)
+	w.installedFrom("OLD")
+	w.trusts = "ANOTHER"
+	w.run(true, "sertifikası bu sunucuda tanınmıyor", "hiçbir şey değişmedi")
+	w.untouched()
+
+	// The new version does not run: everything goes back.
+	w = newWorld(t)
+	w.installedFrom("OLD")
+	before := w.file("agent.yaml")
+	w.trusts, w.badExe = "PEM", "new"
+	w.run(true, "Eski sürüm ve ayarları geri kondu")
+	if w.file(CAFile) != "OLD" || w.file("agent.yaml") != before {
+		t.Fatal("not taken back")
+	}
+
+	// Written by hand: its certificate file is not the package's to change.
+	w = newWorld(t)
+	w.upgradeFrom("environment: prep\ngateway:\n  endpoint: old.example.internal:4317\n  ca_file: /mine.pem\n")
+	w.trusts = "PEM"
+	w.run(true, "Kurum sertifikasını sunucuda /mine.pem dosyasına ekleyip")
+	w.untouched()
+}
+
+func TestUpgradeNamesOtherAddresses(t *testing.T) {
+	w := newWorld(t)
+	w.installedFrom("PEM")
+	write(t, w.inst.Exe, "new")
+	write(t, w.inst.Config, strings.Replace(w.file("agent.yaml"), "otel-collector.example.internal", "wrong.example.internal", 1))
+	w.run(false, "zaten kurulu ve güncel", "Collector adresi: sunucuda wrong.example.internal:4317, pakette otel-collector.example.internal:4317", "Restart-Service")
+	w.says("Vekil sunucu:", "Coremetry adresi:", "Kurum sertifikası:")
+	write(t, w.inst.Exe, "old")
+	w.collector = context.DeadlineExceeded
+	w.run(true, "Collector'a ulaşılamadı", "pakette otel-collector.example.internal:4317")
+	w.untouched()
+}
+
+// A hand-written server that did not get the connection is not in the list,
+// and the last lines say why.
+func TestUpgradeSaysWhyTheServerIsNotInTheList(t *testing.T) {
+	for name, c := range map[string]struct {
+		env  string
+		set  func(*world)
+		want string
+		code bool // of the second run, with the same exe
+	}{
+		"environment": {"prod", func(*world) {}, "sunucunun ortamı prod, paketinki prep", false},
+		"expired": {"prep", func(w *world) {
+			b, _ := os.ReadFile(filepath.Join(w.o.Dir, PackageFile))
+			write(w.t, filepath.Join(w.o.Dir, PackageFile), strings.Replace(string(b), "2027-01-01", "2024-01-01", 1))
+		}, "paketin süresi 1 Ocak 2024 tarihinde doldu", false},
+		"unreachable": {"prep", func(w *world) { w.coremetry = context.DeadlineExceeded }, "Coremetry'ye ulaşılamadı", true},
+		"revoked":     {"prep", func(w *world) { w.coremetry = probe.StatusError{Code: 403} }, "paket iptal edilmiş", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.upgradeFrom("environment: " + c.env + "\ngateway:\n  endpoint: old.example.internal:4317\n")
+			w.o.Now = func() time.Time { return day.AddDate(-1, 0, 0) }
+			c.set(w)
+			for i, code := range []bool{false, c.code} {
+				w.run(code, "app-win-01 Coremetry listesinde görünmez: ", c.want)
+				w.says("aynı sunucu olarak kalır", "Agents'ta görünür")
+				if i == 1 && !strings.Contains(w.out.String(), "hiçbir şey değişmedi") {
+					t.Fatal(w.out.String())
+				}
+			}
+		})
+	}
+}
+
+func TestOlderPackageChangesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.upgradeFrom(connected + "later_setting: 1\n") // the newer agent knows it
+	w.inst.Version = "0.10.2720"
+	w.run(false, "Kurulu sürüm daha yeni · 0.10.2720 (paketteki 0.10.2708)")
+	w.untouched()
+	if w.file("agent.exe") != "old" {
+		t.Fatal("downgraded")
+	}
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"0.10.2720", "0.10.2708", true}, {"0.10.999", "0.10.2708", false}, {"0.10.2708", "0.10.2708", false}, {"0.11.1", "0.10.2708", true},
+		{"dev", "0.10.2708", false}, {"0.10.2720", "dev", false}, {"", "0.10.2708", false}} {
+		if newer(c.a, c.b) != c.want {
+			t.Errorf("%s / %s", c.a, c.b)
+		}
+	}
+}
+
+// Ctrl+C is not a fault of the new version, and the old one has to run again.
+func TestInterrupted(t *testing.T) {
+	start := func(w *world, want ...string) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		w.o.Steady, w.o.Begin = 50*time.Millisecond, time.Second
+		n := 0
+		w.started = func() {
+			if n++; n == 1 {
+				cancel()
+			}
+		}
+		if err := Run(ctx, w.o); !errors.Is(err, ErrReported) {
+			t.Fatal(err)
+		}
+		for _, s := range want {
+			if !strings.Contains(w.out.String(), s) {
+				t.Fatalf("no %q in\n%s", s, w.out.String())
+			}
+		}
+		w.says("context", "çalışmadı", "başlamadı")
+	}
+	w := newWorld(t)
+	w.upgradeFrom(connected)
+	start(w, "Yükseltilemedi: kurulum kesildi.", "Eski sürüm ve ayarları geri kondu")
+	if !w.running || w.file("agent.exe") != "old" {
+		t.Fatal("the old agent does not run")
+	}
+	w = newWorld(t)
+	start(w, "Yapılan değişiklikler geri alındı", "Neden: Kurulum kesildi.")
+
+	w = newWorld(t) // while the addresses are tried
+	ctx, cancel := context.WithCancel(context.Background())
+	w.o.Probe.Collector = func(ctx context.Context, _ *config.Config) error { cancel(); return ctx.Err() }
+	if err := Run(ctx, w.o); !errors.Is(err, ErrReported) || !strings.Contains(w.out.String(), "Neden: Kurulum kesildi.") {
+		t.Fatalf("%v\n%s", err, w.out.String())
+	}
+	w.untouched()
+}
+
+func TestSwitchedOffAgentIsNamed(t *testing.T) {
+	for exe, want := range map[string]string{"new": "zaten kurulu ve güncel", "old": "kapalı bırakıldı"} {
+		w := newWorld(t)
+		w.upgradeFrom(connected)
+		write(t, w.inst.Exe, exe)
+		w.inst.Disabled, w.running = true, false
+		w.run(false, want, "Ajan kapalı", "Açmak için: "+Command(w.inst.Exe, "enable"))
+	}
+	if got := Command(`C:\Program Files\Coremetry\Agent\coremetry-agent.exe`, "enable"); got != `& 'C:\Program Files\Coremetry\Agent\coremetry-agent.exe' enable` {
+		t.Error(got)
+	}
+}
+
+func TestPackageInTheAgentsFolder(t *testing.T) {
+	for name, set := range map[string]func(*world){
+		"install dir": func(w *world) { w.dir = w.o.Dir },
+		"above it":    func(w *world) { w.dir = filepath.Join(w.o.Dir, "Agent") },
+		"data dir":    func(w *world) { w.o.DataDir = w.o.Dir },
+		"installed":   func(w *world) { w.upgradeFrom(connected); w.inst.Exe = filepath.Join(w.o.Dir, "agent.exe") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			set(w)
+			w.run(true, "Sunucuda hiçbir şey değişmedi", "başka bir klasöre")
+			if len(w.log) > 0 {
+				t.Fatal(w.log)
+			}
+		})
+	}
+	if within("/a/pkg2", "/a/pkg") || !within(`D:\Coremetry\AGENT\x`, `D:\Coremetry\Agent`) {
+		t.Fatal("within")
+	}
+}
+
+func TestProxyHintForCoremetry(t *testing.T) {
+	w := newWorld(t) // the package has a proxy for the Collector
+	w.coremetry = context.DeadlineExceeded
+	w.run(true, "Coremetry'ye ulaşılamadı", "yalnız Collector içindir", "HTTPS_PROXY")
+	w.coremetry = probe.StatusError{Code: 503}
+	w.run(true, "çalışmıyor (503)")
+	w.says("HTTPS_PROXY")
+}
+
+// What the Collector recorded comes out in Turkish.
+func TestLateDeliveryInTurkish(t *testing.T) {
+	w := newWorld(t)
+	w.upgradeFrom(connected)
+	w.noData = true
+	w.started = func() {
+		write(t, delivery.Path(filepath.Join(w.o.DataDir, "state")), `{"started":"2026-12-25T09:00:01Z","since":"2026-12-25T09:00:02Z","error":"context deadline exceeded"}`)
+	}
+	w.run(true, "Neden: Collector'dan yanıt gelmiyor", "4317 portuna izin verildiğini")
+	w.says("context deadline")
+}

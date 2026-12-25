@@ -34,6 +34,7 @@ func newSetupHost(string, string, string) setup.Host { return setupHost{} }
 func (setupHost) Admin() bool                                       { return true }
 func (setupHost) Installed() (*setup.Installed, error)              { return nil, errWindowsOnly }
 func (setupHost) Name() string                                      { return "" }
+func (setupHost) InstallDir() (string, error)                       { return "", errWindowsOnly }
 func (setupHost) Protect(string) error                              { return errWindowsOnly }
 func (setupHost) Install(string) (string, error)                    { return "", errWindowsOnly }
 func (setupHost) Remove() error                                     { return errWindowsOnly }
