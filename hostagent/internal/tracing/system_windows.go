@@ -45,8 +45,11 @@ func NewSystem() System {
 func (s *server) config(name string) string { return filepath.Join(s.sys32, `inetsrv\config`, name) }
 func (s *server) appcmd() string            { return filepath.Join(s.sys32, `inetsrv\appcmd.exe`) }
 
-// lockName — one for the machine: the service and the console commands.
-const lockName = `Global\CoremetryAgentIISTracing`
+// lockFile — one for the machine: the service and the console commands. It
+// lies next to the file it protects, where only administrators can create or
+// open anything. A named mutex could be created first by any program of any
+// user, who would then keep the agent from taking a pool back.
+const lockFile = "coremetry-agent.lock"
 
 // lockWait — a round takes seconds; the first one, which unpacks and
 // registers the package, a few minutes.
@@ -58,40 +61,52 @@ func (s *server) Locked(ctx context.Context, f func() error) error {
 	if admin, err := isAdmin(); err != nil || !admin {
 		return f() // it will find out itself and write nothing
 	}
-	// A mutex belongs to the thread that took it.
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	// Administrators and SYSTEM only: nobody else may hold the agent up.
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;SY)(A;;GA;;;BA)")
+	unlock, err := takeLock(ctx, s.config(lockFile))
 	if err != nil {
-		return err
-	}
-	sa := &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
-	name, err := windows.UTF16PtrFromString(lockName)
-	if err != nil {
-		return err
-	}
-	h, err := windows.CreateMutex(sa, false, name)
-	if h == 0 {
 		return fmt.Errorf("lock: %w", err)
 	}
-	defer func() { _ = windows.CloseHandle(h) }()
-	for end := time.Now().Add(lockWait); ; {
-		ev, err := windows.WaitForSingleObject(h, 200)
-		if ev == windows.WAIT_OBJECT_0 || ev == windows.WAIT_ABANDONED { // abandoned: the state file tells how far it got
-			break
-		}
+	defer unlock()
+	return f()
+}
+
+// takeLock opens path for itself alone. Windows closes and deletes the file
+// with the handle, also when the process dies.
+func takeLock(ctx context.Context, path string) (unlock func(), err error) {
+	// Not even readable for others: an open file cannot be had alone.
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;SY)(A;;FA;;;BA)")
+	if err != nil {
+		return nil, err
+	}
+	sa := &windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	start, denied := time.Now(), 0
+	for {
+		h, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE|windows.DELETE, 0, sa,
+			windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_DELETE_ON_CLOSE, 0)
 		switch {
-		case ev != uint32(windows.WAIT_TIMEOUT):
-			return fmt.Errorf("lock: %w", err)
-		case ctx.Err() != nil:
-			return ctx.Err()
-		case time.Now().After(end):
-			return errors.New("lock: another coremetry-agent is changing IIS")
+		case err == nil:
+			return func() { _ = windows.CloseHandle(h) }, nil
+		case errors.Is(err, windows.ERROR_PATH_NOT_FOUND):
+			return func() {}, nil // no IIS, nothing to protect
+		case errors.Is(err, windows.ERROR_SHARING_VIOLATION):
+			denied = 0
+		case errors.Is(err, windows.ERROR_ACCESS_DENIED) && denied < 25:
+			denied++ // it is just being deleted; not for five seconds, though
+		default:
+			return nil, err
+		}
+		if time.Since(start) > lockWait {
+			return nil, errors.New("another coremetry-agent is changing IIS")
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
 		}
 	}
-	defer func() { _ = windows.ReleaseMutex(h) }()
-	return f()
 }
 
 func isAdmin() (bool, error) {
@@ -250,15 +265,19 @@ func (s *server) ReadConfig() ([]byte, error) {
 	return b, err
 }
 
-func (s *server) ReplaceConfig(old, next []byte) error {
-	return swap(winFiles{}, s.config("applicationHost.config"), old, next)
+func (s *server) ReplaceConfig(old, next []byte, mend func([]byte) []byte) error {
+	return swap(winFiles{}, s.config("applicationHost.config"), old, next, mend)
 }
 
 type winFiles struct{ osFiles }
 
 var procReplaceFile = windows.NewLazySystemDLL("kernel32.dll").NewProc("ReplaceFileW")
 
-// Replace waits out a reader (IIS itself, a virus scanner).
+func (winFiles) Read(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	return b, orBusy(err)
+}
+
 func (winFiles) Replace(target, with, backup string) error {
 	t, err1 := windows.UTF16PtrFromString(target)
 	w, err2 := windows.UTF16PtrFromString(with)
@@ -266,18 +285,18 @@ func (winFiles) Replace(target, with, backup string) error {
 	if err := errors.Join(err1, err2, err3); err != nil {
 		return err
 	}
-	var err error
-	for range 20 {
-		r, _, e := procReplaceFile.Call(uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(b)), 0, 0, 0)
-		if r != 0 {
-			return nil
+	if r, _, e := procReplaceFile.Call(uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(b)), 0, 0, 0); r == 0 {
+		return fmt.Errorf("replace %s: %w", target, orBusy(e))
+	}
+	return nil
+}
+
+// orBusy marks the errors after which both files are still where they were.
+func orBusy(err error) error {
+	for _, e := range []error{windows.ERROR_SHARING_VIOLATION, windows.ERROR_LOCK_VIOLATION, windows.ERROR_USER_MAPPED_FILE, windows.ERROR_UNABLE_TO_REMOVE_REPLACED} {
+		if errors.Is(err, e) {
+			return fmt.Errorf("%w: %w", errBusy, err)
 		}
-		err = fmt.Errorf("replace %s: %w", target, e)
-		if !errors.Is(e, windows.ERROR_SHARING_VIOLATION) && !errors.Is(e, windows.ERROR_LOCK_VIOLATION) &&
-			!errors.Is(e, windows.ERROR_USER_MAPPED_FILE) && !errors.Is(e, windows.ERROR_UNABLE_TO_REMOVE_REPLACED) {
-			return err // after the others both files are still where they were
-		}
-		time.Sleep(100 * time.Millisecond)
 	}
 	return err
 }

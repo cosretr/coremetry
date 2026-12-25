@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -78,8 +80,9 @@ type fakeIIS struct {
 	checkErr func(n int) error
 	readErr  error
 	eventErr error
-	onWrite  func() error // just before the file is replaced
-	afterErr error        // the file is replaced, then the agent "dies"
+	onWrite  func() error        // just before the file is replaced
+	theirs   func(string) string // somebody commits this in the last moment before
+	afterErr error               // the file is replaced, then the agent "dies"
 	slept    time.Duration
 	slow     func() // while the package is unpacked
 
@@ -208,13 +211,23 @@ func (f *fakeIIS) Facts() (Facts, error)                          { return f.fac
 func (f *fakeIIS) ReadConfig() ([]byte, error)                    { return bytes.Clone(f.file), f.readErr }
 func (f *fakeIIS) Workers() ([]Worker, error)                     { return f.workers, nil }
 
-func (f *fakeIIS) ReplaceConfig(old, next []byte) error {
+func (f *fakeIIS) ReplaceConfig(old, next []byte, mend func([]byte) []byte) error {
 	if f.onWrite != nil {
 		if err := f.onWrite(); err != nil {
 			return err
 		}
 	}
 	if !bytes.Equal(old, f.file) {
+		return ErrChanged
+	}
+	if f.theirs != nil { // our file is there for a moment, then theirs again
+		other := []byte(f.theirs(string(f.file)))
+		f.theirs = nil
+		f.commit(next)
+		if mend != nil {
+			other = mend(other)
+		}
+		f.commit(other)
 		return ErrChanged
 	}
 	if f.replaced++; f.miss > 0 {
@@ -226,18 +239,24 @@ func (f *fakeIIS) ReplaceConfig(old, next []byte) error {
 		f.events = append(f.events, Event{Time: f.now.Add(time.Second), ID: evNoRead}, Event{Time: f.now.Add(time.Second), ID: evUnread})
 		return f.afterErr
 	}
+	f.commit(next)
+	return f.afterErr
+}
+
+// commit — IIS reads next, and restarts what it says is to be restarted.
+func (f *fakeIIS) commit(next []byte) {
 	before, _, err1 := iispool.Pools(f.view())
 	after, _, err2 := iispool.Pools(next)
 	if err1 != nil || err2 != nil {
 		f.t.Fatal(err1, err2)
 	}
-	for i, p := range after {
-		if fmt.Sprint(before[i].Env) != fmt.Sprint(p.Env) && !p.KeepOnChange && len(of(f.workers, p.Name)) > 0 {
+	for _, p := range after {
+		i := slices.IndexFunc(before, func(b iispool.Pool) bool { return b.Name == p.Name })
+		if i >= 0 && !maps.Equal(before[i].Env, p.Env) && !p.KeepOnChange && len(of(f.workers, p.Name)) > 0 {
 			f.recycled = append(f.recycled, p.Name)
 		}
 	}
 	f.file, f.seen = bytes.Clone(next), nil
-	return f.afterErr
 }
 
 func (f *fakeIIS) CheckConfig(context.Context) error {

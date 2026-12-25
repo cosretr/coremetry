@@ -64,6 +64,9 @@ func TestWindowsOwnProcess(t *testing.T) {
 
 // ReplaceFileW: new content, old permissions, nothing left beside it.
 func TestWindowsReplaceKeepsPermissions(t *testing.T) {
+	if ok, err := isAdmin(); err != nil || !ok {
+		t.Skipf("not an administrator (%v)", err)
+	}
 	dir := t.TempDir()
 	file := filepath.Join(dir, "applicationHost.config")
 	if err := os.WriteFile(file, []byte("old"), 0o600); err != nil {
@@ -76,7 +79,7 @@ func TestWindowsReplaceKeepsPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := swap(winFiles{}, file, []byte("old"), []byte("new")); err != nil {
+	if err := swap(winFiles{}, file, []byte("old"), []byte("new"), nil); err != nil {
 		t.Fatal(err)
 	}
 	after, err := hardening.ReadDACL(file)
@@ -93,7 +96,7 @@ func TestWindowsReplaceKeepsPermissions(t *testing.T) {
 			t.Errorf("permission %d: %+v → %+v", i, before[i], after[i])
 		}
 	}
-	if err := swap(winFiles{}, file, []byte("old"), []byte("newer")); err != ErrChanged {
+	if err := swap(winFiles{}, file, []byte("old"), []byte("newer"), nil); err != ErrChanged {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -102,10 +105,19 @@ func TestWindowsLock(t *testing.T) {
 	if ok, err := isAdmin(); err != nil || !ok {
 		t.Skipf("not an administrator (%v)", err)
 	}
+	sys32 := t.TempDir()
+	system := func() *server { return &server{sys32: sys32} }
+	ran := false
+	if err := system().Locked(context.Background(), func() error { ran = true; return nil }); err != nil || !ran {
+		t.Fatalf("without IIS: ran %v, %v", ran, err)
+	}
+	if err := os.MkdirAll(system().config(""), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	var in atomic.Int32
 	done := make(chan error, 4)
 	for range 4 {
-		s := NewSystem() // as if in another process: only the mutex is shared
+		s := system() // as if in another process: only the file is shared
 		go func() {
 			done <- s.Locked(context.Background(), func() error {
 				if in.Add(1) != 1 {
@@ -124,13 +136,22 @@ func TestWindowsLock(t *testing.T) {
 	}
 	held, free := make(chan struct{}), make(chan struct{})
 	go func() {
-		_ = NewSystem().Locked(context.Background(), func() error { close(held); <-free; return nil })
+		done <- system().Locked(context.Background(), func() error { close(held); <-free; return nil })
 	}()
 	<-held
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := NewSystem().Locked(ctx, func() error { return nil }); err == nil {
+	if err := system().Locked(ctx, func() error { return nil }); err == nil {
 		t.Error("got a lock that is taken")
 	}
+	if acl, err := hardening.ReadDACL(system().config(lockFile)); err != nil || len(acl) == 0 || len(hardening.NonAdminReaders(acl)) > 0 {
+		t.Errorf("others can open the lock: %+v %v", acl, err)
+	}
 	close(free)
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if es, err := os.ReadDir(system().config("")); err != nil || len(es) > 0 {
+		t.Errorf("left behind: %v %v", es, err)
+	}
 }

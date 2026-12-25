@@ -20,6 +20,9 @@ type Left struct {
 	Restart bool
 	// Variables — not even they are gone: the pool is still set up for tracing.
 	Variables bool
+	// Hand — the variables are gone; the recycle setting may be the
+	// operator's own, so only the operator can remove it.
+	Hand bool
 }
 
 // TakeBackAll undoes everything in applicationHost.config, without
@@ -71,6 +74,9 @@ func (e *Engine) TakeBackAll(ctx context.Context, waiting func(until time.Time, 
 		return done, b.left, err
 	}
 }
+
+// unsure — see record.Unsure.
+var unsure = Reason{"koruma-kimin", "izleme geri alındı; havuzda disallowRotationOnConfigChange=\"true\" ayarı duruyor. Ajanın kaydı kaybolduğu için kimin yazdığı bilinmiyor: siz yazmadıysanız IIS'ten kaldırın, yoksa havuz ayar değişikliklerinde kendiliğinden yeniden başlamaz"}
 
 // back is one pass of TakeBackAll.
 type back struct {
@@ -124,7 +130,11 @@ func (e *Engine) takeBack(ctx context.Context) (b back, err error) {
 	for _, p := range s.pools {
 		k := iispool.Key(p.Name)
 		r := next[k]
-		if _, bad := failed[k]; bad || !r.guarded() || r.written() {
+		_, bad := failed[k]
+		if !bad && r != nil && r.Unsure && !r.written() {
+			b.left = append(b.left, Left{Pool: p.Name, Reason: unsure.Text, Hand: true})
+		}
+		if bad || !r.guarded() || r.written() {
 			continue
 		}
 		then := s.w

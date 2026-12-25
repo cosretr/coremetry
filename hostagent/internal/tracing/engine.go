@@ -33,8 +33,9 @@ var (
 	ErrUnsupported = errors.New("tracing: not supported on this OS")
 	// ErrNoIIS — applicationHost.config does not exist.
 	ErrNoIIS = errors.New("IIS is not installed")
-	// ErrChanged — somebody else wrote applicationHost.config meanwhile.
-	ErrChanged = errors.New("applicationHost.config was changed by somebody else")
+	// ErrChanged — somebody else wrote applicationHost.config, or started a
+	// pool, meanwhile.
+	ErrChanged = errors.New("IIS was changed by somebody else meanwhile")
 )
 
 // System is the server: every read and write outside the state file.
@@ -45,8 +46,10 @@ type System interface {
 	// ReadConfig returns applicationHost.config, ErrNoIIS without one.
 	ReadConfig() ([]byte, error)
 	// ReplaceConfig puts next in place of old, permissions kept. When the
-	// file is not old any more it changes nothing: ErrChanged.
-	ReplaceConfig(old, next []byte) error
+	// file is not old any more, what somebody else wrote stays: ErrChanged. If
+	// next was in the file for a moment nevertheless, mend (may be nil) says
+	// what is put back for theirs.
+	ReplaceConfig(old, next []byte, mend func(theirs []byte) []byte) error
 	// CheckConfig asks IIS itself to read the application pools.
 	CheckConfig(ctx context.Context) error
 	Workers() ([]Worker, error)
@@ -466,7 +469,7 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 		}
 		msg := "coremetry-agent switched tracing off for the IIS application pool %q and will not try again until the pool is selected again. Reason: %s"
 		if next[iispool.Key(d.pool.Name)].written() {
-			msg = "coremetry-agent wants to switch tracing off for the IIS application pool %q but cannot change the pool without restarting it. Reason: %s"
+			msg = "coremetry-agent wants to switch tracing off for the IIS application pool %q but cannot change the pool without restarting it (disallowRotationOnConfigChange=false). Stop the pool, and it is done within five minutes. Reason: %s"
 		}
 		e.o.Events.Warning("tracing-"+iispool.Key(d.pool.Name), evlog.IDTracing, fmt.Sprintf(msg, d.pool.Name, d.why.Text))
 	}
@@ -528,7 +531,7 @@ func (e *Engine) confirmed(ctx context.Context, st *saved) error {
 			return err
 		}
 		t := e.o.Now()
-		if err := e.o.System.ReplaceConfig(src, src); err != nil {
+		if err := e.o.System.ReplaceConfig(src, src, nil); err != nil {
 			return err
 		}
 		st.rewritten(t)
@@ -581,6 +584,9 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := e.stillIdle(ds); err != nil {
+		return err
+	}
 	// Unpacking the package may have taken minutes since the round began: the
 	// time of the write is now. The pools of an unread write get it as well.
 	before, now := st.Unread, e.o.Now()
@@ -592,7 +598,20 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 	if err := books(s.w.records, next); err != nil {
 		return err
 	}
-	if err := e.o.System.ReplaceConfig(s.src, out); err != nil {
+	mend := func(theirs []byte) []byte {
+		pools, _, err := iispool.Pools(theirs)
+		if err != nil {
+			return theirs
+		}
+		w := s.w
+		w.now = e.o.Now()
+		text, back := w.wayBack(out, theirs, settleState(theirs, pools, saved{Pools: s.w.records}, w.now))
+		if err := books(next, back); err != nil { // the pools must not restart, whatever the books say
+			e.o.Log.Printf("iis-tracing: %v", err)
+		}
+		return text
+	}
+	if err := e.o.System.ReplaceConfig(s.src, out, mend); err != nil {
 		return err // Next stays on the books: the file tells the next round what happened
 	}
 	// From here on it is finished, also when the agent is told to stop.
@@ -608,21 +627,54 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 		s.w.unread = !st.Unread.IsZero()
 		return nil
 	}
-	st.Unread = before
 	e.quiet = e.o.Now().Add(time.Hour) // not again every five minutes
-	if err := e.o.System.ReplaceConfig(out, s.src); err != nil {
-		// Next stays on the books: the next round finds out what is there.
-		e.o.Events.Error("tracing-restore", evlog.IDTracing, fmt.Sprintf(
-			"coremetry-agent: IIS does not accept applicationHost.config after a change (%v) and the previous file could not be put back (%v). Check the file.", bad, err))
-		return fmt.Errorf("IIS refuses the changed file: %w; previous file NOT restored: %w", bad, err)
+	text, back := s.src, s.w.records.clone()
+	if events, err := e.o.System.Events(ctx, now); err == nil && missed(events, now) {
+		st.Unread = before // IIS never read it: for IIS nothing changes
+	} else {
+		// IIS may well have read the file, and only the check failed: a slow
+		// server is enough. Without the recycle setting, taking the variables
+		// out again would restart every pool just written.
+		w := s.w
+		w.now = e.o.Now()
+		text, back = w.wayBack(out, s.src, back)
+		if st.Unread = before; before.IsZero() {
+			st.Unread = now
+		}
+		st.Pools, st.Next = nil, back
+		st.rewritten(w.now)
 	}
-	back := s.w.records.clone()
 	for _, d := range ds {
 		if d.step == add || d.step == update {
 			back.at(d.pool.Name).Halt = &Reason{refused, "IIS değişen ayarı kabul etmedi, eski ayar geri kondu"}
 		}
 	}
-	return errors.Join(fmt.Errorf("IIS refuses the changed file, the previous one is back: %w", bad), books(back, nil))
+	lost := books(next, back)
+	if err := e.o.System.ReplaceConfig(out, text, nil); err != nil {
+		// Next stays on the books: the next round finds out what is there.
+		e.o.Events.Error("tracing-restore", evlog.IDTracing, fmt.Sprintf(
+			"coremetry-agent: IIS does not accept applicationHost.config after a change (%v) and the previous file could not be put back (%v). Check the file.", bad, err))
+		return fmt.Errorf("IIS refuses the changed file: %w; previous file NOT restored: %w", bad, err)
+	}
+	return errors.Join(fmt.Errorf("IIS refuses the changed file, the previous one is back: %w", bad), lost, books(back, nil))
+}
+
+// stillIdle — a pool that loses its variables without the recycle setting
+// has no process, still. Else the round begins anew.
+func (e *Engine) stillIdle(ds []decision) error {
+	if !slices.ContainsFunc(ds, func(d decision) bool { return d.idle }) {
+		return nil
+	}
+	ws, err := e.o.System.Workers()
+	if err != nil {
+		return fmt.Errorf("worker processes: %w", err)
+	}
+	for _, d := range ds {
+		if d.idle && len(of(ws, d.pool.Name)) > 0 {
+			return fmt.Errorf("%w (the pool %q has just started)", ErrChanged, d.pool.Name)
+		}
+	}
+	return nil
 }
 
 // report describes the pools with the books rs. all: also say what stands
@@ -668,6 +720,9 @@ func (w world) report(rs records, ds []decision, failed map[string]Reason, all b
 				p.State, p.Reason = Blocked, why
 			}
 		}
+		if r != nil && r.Unsure && !p.Written && p.State == NotTraced && p.Reason.None() {
+			p.Reason = unsure
+		}
 		p.Restart = r != nil && r.Change != nil && (p.Selected || !p.Written) && p.State != Active && len(ws) > 0 && !restarted(ws, r.Written)
 		rep.Pools = append(rep.Pools, p)
 	}
@@ -709,7 +764,7 @@ func (e *Engine) note(rep Report, err error) {
 	}
 	line("missing", missing)
 	for _, p := range rep.Pools {
-		if !p.Selected && !p.Written && p.State == NotTraced && e.lines["/"+p.Name] == "" {
+		if !p.Selected && !p.Written && p.State == NotTraced && p.Reason.None() && e.lines["/"+p.Name] == "" {
 			continue
 		}
 		text := fmt.Sprintf("%s: %s", p.Name, p.State)

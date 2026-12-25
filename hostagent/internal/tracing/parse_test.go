@@ -118,9 +118,15 @@ type memFiles struct {
 	m       map[string]string
 	replace func(n int, f *memFiles, target, with, backup string) (handled bool, err error)
 	n       int
+	paused  int
+	busy    map[string]int // so many reads fail
 }
 
 func (f *memFiles) Read(p string) ([]byte, error) {
+	if f.busy[p] > 0 {
+		f.busy[p]--
+		return nil, errBusy
+	}
 	if s, ok := f.m[p]; ok {
 		return []byte(s), nil
 	}
@@ -142,6 +148,7 @@ func (f *memFiles) Move(a, b string) error {
 	return nil
 }
 func (f *memFiles) Remove(p string) { delete(f.m, p) }
+func (f *memFiles) Pause()          { f.paused++ }
 func (f *memFiles) Replace(target, with, backup string) error {
 	f.n++
 	if f.replace != nil {
@@ -180,17 +187,51 @@ func TestSwap(t *testing.T) {
 				f.m[target] = "theirs"
 			}
 			return false, nil
+		}, "mended theirs", ErrChanged},
+		"somebody writes while the file is busy": {map[string]string{"c": "old"}, func(n int, f *memFiles, target, _, _ string) (bool, error) {
+			if n == 3 {
+				f.m[target] = "theirs"
+			}
+			return n <= 3, errBusy
 		}, "theirs", ErrChanged},
+		"busy for a while": {map[string]string{"c": "old"}, func(n int, _ *memFiles, _, _, _ string) (bool, error) { return n < busyTries, errBusy }, "new", nil},
+		"busy for good":    {map[string]string{"c": "old"}, func(int, *memFiles, string, string, string) (bool, error) { return true, errBusy }, "old", errBusy},
+		"somebody writes twice": {map[string]string{"c": "old"}, func(n int, f *memFiles, target, _, _ string) (bool, error) {
+			switch n {
+			case 1:
+				f.m[target] = "theirs"
+			case 2:
+				f.m[target] = "newer"
+				return true, errBusy
+			}
+			return false, nil
+		}, "newer", ErrChanged},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &memFiles{m: c.start, replace: c.hook}
-			if err := swap(f, "c", []byte("old"), []byte("new")); !errors.Is(err, c.err) {
+			mend := func(b []byte) []byte {
+				if f.m["c"] != "new" {
+					t.Errorf("mended while %q was there", f.m["c"])
+				}
+				return append([]byte("mended "), b...)
+			}
+			if err := swap(f, "c", []byte("old"), []byte("new"), mend); !errors.Is(err, c.err) {
 				t.Fatalf("err = %v", err)
 			}
 			if len(f.m) != 1 || f.m["c"] != c.want {
 				t.Fatalf("left %q", f.m)
 			}
+			if f.paused >= busyTries {
+				t.Fatalf("%d pauses", f.paused)
+			}
 		})
+	}
+	// What was moved away cannot be read: it may be somebody's change.
+	for reads, bad := range map[int]bool{3: false, 100: true} {
+		f := &memFiles{m: map[string]string{"c": "old"}, busy: map[string]int{"c.coremetry-old": reads}}
+		if err := swap(f, "c", []byte("old"), []byte("new"), nil); (err != nil) != bad || f.m["c"] != "new" || (f.m["c.coremetry-old"] == "old") != bad {
+			t.Fatalf("%d: %v %q", reads, err, f.m)
+		}
 	}
 	if _, err := readHealed(&memFiles{m: map[string]string{}}, "c"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)

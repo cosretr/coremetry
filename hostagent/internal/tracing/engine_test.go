@@ -3,6 +3,7 @@ package tracing
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -520,12 +521,15 @@ func TestIISRefusesTheFile(t *testing.T) {
 	if _, err := e.Reconcile(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
-	f.untouched(t)
+	if has(string(f.file), "COR_PROFILER") || !f.pool("OrdersPool").KeepOnChange {
+		t.Fatalf("%s", f.file)
+	}
 	f.forward(2 * time.Hour)
 	want(t, round(t, e), "OrdersPool", TakenBack, refused)
-	if f.replaced != 2 {
+	if f.replaced != 3 {
 		t.Fatalf("%d writes", f.replaced)
 	}
+	f.untouched(t)
 	if r, err := e.Selected(context.Background(), []string{"OrdersPool"}); err != nil || !func() bool { p, _ := r.Pool("OrdersPool"); return p.Written }() {
 		t.Fatalf("selected again: %+v %v", r, err)
 	}
@@ -659,6 +663,7 @@ func TestTakeBackAll(t *testing.T) {
 
 	// The owner has since asked for a restart on every change: named, not forced.
 	f = newIIS(t, "OrdersPool")
+	f.start("OrdersPool", true)
 	round(t, f.engine())
 	f.file = []byte(strings.Replace(string(f.file), `<recycling disallowRotationOnConfigChange="true" />`, `<recycling disallowRotationOnConfigChange="false" />`, 1))
 	_, left, err = f.engine().TakeBackAll(context.Background(), nil)
@@ -916,5 +921,320 @@ func TestRunListensAndSurvives(t *testing.T) {
 	<-done
 	if !has(f.log.String(), "internal error: defect") {
 		t.Error(f.log.String())
+	}
+}
+
+// The check after a write fails although IIS has read the file. Going back is
+// a change of the variables too, and must not restart a pool either.
+func TestGoingBackRestartsNothing(t *testing.T) {
+	refuse := func(f *fakeIIS) {
+		n := f.checks
+		f.checkErr = func(c int) error {
+			if c >= n+2 && c <= n+4 {
+				return errBoom
+			}
+			return nil
+		}
+	}
+	running := func(f *fakeIIS) {
+		for _, p := range []string{"OrdersPool", "Payments Api", "Calm"} {
+			f.start(p, true)
+		}
+	}
+	for name, c := range map[string]struct {
+		change func(f *fakeIIS) // after the pools were traced for a while; nil = the first write
+		traced bool             // what they are again
+	}{
+		"add": {nil, false},
+		"rename": {func(f *fakeIIS) {
+			f.in.ServiceNames = map[string]string{"iis:OrdersPool": "a", "iis:Payments Api": "b"}
+		}, true},
+		"take back": {func(f *fakeIIS) { f.in.Instrumentation = intent.Off }, true},
+	} {
+		for _, missed := range []bool{false, true} {
+			t.Run(fmt.Sprint(name, " missed ", missed), func(t *testing.T) {
+				f := newIIS(t, "OrdersPool", "Payments Api", "Calm")
+				e := f.engine()
+				running(f)
+				f.forward(time.Minute)
+				if c.change != nil {
+					round(t, e)
+					f.forward(time.Minute)
+					running(f)
+					f.forward(time.Hour)
+					round(t, e) // the recycle setting goes
+					c.change(f)
+				}
+				before := string(f.file)
+				refuse(f)
+				if missed {
+					f.miss = 1
+				}
+				if _, err := e.Reconcile(context.Background()); !errors.Is(err, errBoom) {
+					t.Fatal(err)
+				}
+				if missed && string(f.file) != before { // for IIS nothing has changed
+					t.Fatalf("%s", f.file)
+				}
+				for _, p := range []string{"OrdersPool", "Payments Api", "Calm"} {
+					if x := f.pool(p); (x.Env["COR_PROFILER"] != "") != c.traced || !missed && !x.KeepOnChange {
+						t.Fatalf("%s: %+v", p, x)
+					}
+				}
+				// Nobody restarts them: the setting stays. Then it goes, and in
+				// the end the file is what it was.
+				f.checkErr = nil
+				f.choose()
+				f.in = intent.Intent{}
+				for range 3 {
+					f.forward(2 * time.Hour)
+					round(t, f.engine())
+				}
+				if !missed && !f.pool("OrdersPool").KeepOnChange {
+					t.Fatal("the recycle setting went although nothing has restarted")
+				}
+				running(f)
+				f.forward(time.Hour)
+				round(t, f.engine())
+				f.untouched(t)
+			})
+		}
+	}
+}
+
+// Somebody commits in the last moment before our file goes live: theirs comes
+// back, and that does not restart the pools that saw ours.
+func TestSomebodyWritesInTheLastMoment(t *testing.T) {
+	const newPool = `<add name="NewPool" />`
+	theirs := func(s string) string {
+		return strings.Replace(s, `<add name="CorePool"`, newPool+`<add name="CorePool"`, 1)
+	}
+	for _, change := range []func(f *fakeIIS){
+		nil, // the first write
+		func(f *fakeIIS) { f.name("OrdersPool", "renamed") },
+		func(f *fakeIIS) { f.choose() },
+	} {
+		f := newIIS(t, "OrdersPool", "Payments Api")
+		e := f.engine()
+		f.start("OrdersPool", true)
+		f.start("Payments Api", true)
+		if change != nil {
+			round(t, e)
+			f.forward(time.Minute)
+			f.start("OrdersPool", true)
+			f.start("Payments Api", true)
+			f.forward(time.Hour)
+			round(t, e)
+			change(f)
+		}
+		f.theirs = theirs
+		round(t, e)
+		if f.choose(); !has(string(f.file), newPool) {
+			t.Fatalf("their change is lost\n%s", f.file)
+		}
+		f.forward(time.Hour)
+		round(t, e)
+		f.forward(time.Minute)
+		f.start("OrdersPool", true)
+		f.start("Payments Api", true)
+		f.forward(time.Hour)
+		round(t, e)
+		if got := strings.Replace(string(f.file), newPool, "", 1); got != iisConfig {
+			t.Fatalf("%s", got)
+		}
+	}
+	// The first write, and the agent dies right after.
+	f := newIIS(t, "OrdersPool")
+	f.start("OrdersPool", true)
+	f.theirs = func(s string) string { f.onWrite = func() error { return errBoom }; return theirs(s) }
+	if _, err := f.engine().Reconcile(context.Background()); !errors.Is(err, errBoom) || !f.pool("OrdersPool").KeepOnChange {
+		t.Fatalf("%v\n%s", err, f.file)
+	}
+	f.onWrite = nil
+	f.choose()
+	f.start("OrdersPool", true)
+	f.forward(time.Hour)
+	round(t, f.engine())
+	f.forward(time.Minute)
+	f.start("OrdersPool", true)
+	f.forward(time.Hour)
+	round(t, f.engine())
+	if got := strings.Replace(string(f.file), newPool, "", 1); got != iisConfig {
+		t.Fatalf("the recycle setting is nobody's:\n%s", got)
+	}
+}
+
+// refuseKeep is the operator switching the recycle setting off on the pool.
+func (f *fakeIIS) refuseKeep(t *testing.T, pool string) {
+	t.Helper()
+	old := iispool.Element(f.file, pool)
+	el := strings.Replace(old, `disallowRotationOnConfigChange="true"`, `disallowRotationOnConfigChange="false"`, 1)
+	if el == old {
+		el = strings.Replace(old, `</add>`+"\n            </add>", `</add><recycling disallowRotationOnConfigChange="false" /></add>`, 1)
+	}
+	if f.file = []byte(strings.Replace(string(f.file), old, el, 1)); !f.pool(pool).KeepRefused {
+		t.Fatalf("%s", f.file)
+	}
+}
+
+// The operator has set disallowRotationOnConfigChange to false on a traced
+// pool. Its variables can still be taken back: without a process at once, a
+// crashing pool too, and one that runs well is left alone and named.
+func TestTakingBackAPoolThatWantsRestarts(t *testing.T) {
+	traced := func() (*fakeIIS, *Engine) {
+		f := newIIS(t, "OrdersPool")
+		e := f.engine()
+		round(t, e)
+		f.refuseKeep(t, "OrdersPool")
+		f.forward(time.Hour)
+		return f, e
+	}
+	clean := func(f *fakeIIS) {
+		t.Helper()
+		if p := f.pool("OrdersPool"); len(p.Env) > 0 || !p.KeepRefused {
+			t.Fatalf("%+v", p)
+		}
+	}
+	// disable, uninstall
+	f, e := traced()
+	f.start("OrdersPool", true)
+	_, left, err := e.TakeBackAll(context.Background(), nil)
+	if err != nil || len(left) != 1 || !left[0].Variables || !has(left[0].Reason, "durdurun") {
+		t.Fatalf("%+v %v", left, err)
+	}
+	f.workers = nil // stopped, as it says
+	if done, left, err := e.TakeBackAll(context.Background(), nil); err != nil || len(left) > 0 || len(done) != 1 {
+		t.Fatalf("%q %+v %v", done, left, err)
+	}
+	clean(f)
+	// not selected any more, switched off remotely: the service does it as soon as it can
+	f, e = traced()
+	f.start("OrdersPool", true)
+	f.in.Instrumentation = intent.Off
+	if p := want(t, round(t, e), "OrdersPool", Failed, "koruma-reddi"); !p.Written {
+		t.Fatalf("%+v", p)
+	}
+	f.workers = nil
+	want(t, round(t, e), "OrdersPool", NotTraced, CodeRemoteOff)
+	clean(f)
+	// A process that starts between the look and the write is not restarted.
+	f, e = traced()
+	f.choose()
+	f.checkErr = func(int) error { f.start("OrdersPool", true); return nil }
+	if _, err := e.Reconcile(context.Background()); err != nil || f.pool("OrdersPool").Env["COR_PROFILER"] == "" {
+		t.Fatalf("%v\n%s", err, f.file)
+	}
+	// It crashes: one more restart is the cure.
+	f, e = traced()
+	f.start("OrdersPool", true)
+	crashes(f, "OrdersPool", 3, time.Minute)
+	f.forward(4 * time.Minute)
+	want(t, round(t, e), "OrdersPool", TakenBack, "çöktü")
+	clean(f)
+	if len(f.recycled) != 1 {
+		t.Fatalf("%q", f.recycled)
+	}
+	f.recycled = nil
+	// It has crashed, but that is over: left alone until it stops.
+	f, e = traced()
+	f.start("OrdersPool", true)
+	crashes(f, "OrdersPool", 3, time.Minute)
+	f.forward(time.Hour)
+	want(t, round(t, e), "OrdersPool", Failed, "koruma-reddi")
+	if len(f.sink.got) != 1 || !has(f.sink.got[0], "Stop the pool") {
+		t.Fatalf("%q", f.sink.got)
+	}
+	f.workers = nil
+	want(t, round(t, e), "OrdersPool", TakenBack, "çöktü")
+	clean(f)
+}
+
+// Deleting only the variable that switches the profiler on is a decision too.
+// Nothing brings it back: no rename, no new port, no upgrade.
+func TestOneVariableRemovedByHand(t *testing.T) {
+	remove := func(f *fakeIIS, pool, name string) {
+		el := iispool.Element(f.file, pool)
+		i := strings.Index(el, `<add name="`+name+`"`)
+		f.file = []byte(strings.Replace(string(f.file), el, el[:i]+el[i+strings.Index(el[i:], "/>")+2:], 1))
+	}
+	for _, name := range []string{"COR_ENABLE_PROFILING", "COR_PROFILER", "OTEL_DOTNET_AUTO_HOME"} {
+		for _, lost := range []bool{false, true} { // the state file as well
+			if lost && name == varProfiler {
+				continue // then nothing says that the rest is ours; it is not touched
+			}
+			f := newIIS(t, "OrdersPool")
+			e := f.engine()
+			f.start("OrdersPool", true)
+			round(t, e)
+			remove(f, "OrdersPool", name)
+			if lost {
+				if err := os.Remove(filepath.Join(f.dir, stateFile)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.in.ServiceNames = map[string]string{"iis:OrdersPool": "renamed"}
+			f.forward(time.Hour)
+			want(t, round(t, e), "OrdersPool", TakenBack, haltGone)
+			if len(f.pool("OrdersPool").Env) > 0 {
+				t.Fatalf("%s: the rest stays\n%s", name, f.file)
+			}
+			// uninstall and install
+			if _, _, err := f.engine().TakeBackAll(context.Background(), nil); err != nil {
+				t.Fatal(err)
+			}
+			f.forward(time.Hour)
+			want(t, round(t, f.engine()), "OrdersPool", TakenBack, haltGone)
+			if r, err := f.engine().Selected(context.Background(), []string{"OrdersPool"}); err != nil || !func() bool { p, _ := r.Pool("OrdersPool"); return p.Written }() || len(f.pool("OrdersPool").Env) != 10 {
+				t.Fatalf("%+v %v", r, err)
+			}
+		}
+	}
+	// Selected again before the agent has seen it.
+	f := newIIS(t, "OrdersPool")
+	e := f.engine()
+	round(t, e)
+	remove(f, "OrdersPool", "COR_ENABLE_PROFILING")
+	if _, err := e.Selected(context.Background(), []string{"OrdersPool"}); err != nil || len(f.pool("OrdersPool").Env) != 10 {
+		t.Fatalf("%v\n%s", err, f.file)
+	}
+	f.choose()
+	f.forward(time.Hour)
+	round(t, e)
+	f.forward(time.Hour)
+	round(t, e)
+	if p := f.pool("OrdersPool"); len(p.Env) > 0 || p.KeepOnChange {
+		t.Fatalf("%s", f.file)
+	}
+}
+
+// The books are lost (power loss): whose the recycle setting is cannot be
+// told. It stays, and the operator hears of it, each time.
+func TestLostBooksNameTheRecycleSetting(t *testing.T) {
+	f := newIIS(t, "OrdersPool")
+	f.start("OrdersPool", true)
+	round(t, f.engine())
+	if err := os.WriteFile(filepath.Join(f.dir, stateFile), make([]byte, 400), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		_, left, err := f.engine().TakeBackAll(context.Background(), nil)
+		if err != nil || len(left) != 1 || !left[0].Hand || left[0].Restart || left[0].Variables || !has(left[0].Reason, "disallowRotationOnConfigChange") {
+			t.Fatalf("%+v %v", left, err)
+		}
+		if has(string(f.file), "COR_PROFILER") || !f.pool("OrdersPool").KeepOnChange {
+			t.Fatalf("%s", f.file)
+		}
+		f.start("OrdersPool", true)
+		f.forward(time.Hour)
+	}
+	f.choose()
+	want(t, round(t, f.engine()), "OrdersPool", NotTraced, unsure.Code)
+	f.file = []byte(iisConfig) // done by hand
+	round(t, f.engine())
+	if _, left, err := f.engine().TakeBackAll(context.Background(), nil); err != nil || len(left) > 0 {
+		t.Fatalf("%+v %v", left, err)
+	}
+	if _, err := os.Stat(filepath.Join(f.dir, stateFile)); !os.IsNotExist(err) {
+		t.Errorf("state file left: %v", err)
 	}
 }

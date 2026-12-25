@@ -309,6 +309,27 @@ func Release(src []byte, c Change) ([]byte, Change, error) {
 	return out, c, nil
 }
 
+// Guard is the opposite of Release: it puts the recycle setting into a pool
+// that carries the rest of the change, and the returned change is all of it.
+// A pool that has the setting stays as it is; one that says false there is
+// ErrTaken.
+func Guard(src []byte, c Change) ([]byte, Change, error) {
+	was := Element(src, c.Pool)
+	out, g, err := Add(src, c.Pool, nil, true)
+	if err != nil {
+		return nil, Change{}, err
+	}
+	if !g.Keep {
+		return src, c, nil
+	}
+	if c.Keep = true; was == c.After {
+		c.After = g.After
+	} else { // edited by somebody: not to be taken for untouched
+		c.After = ""
+	}
+	return out, c, nil
+}
+
 // Element is the pool's text in the file, "" when it is not there.
 func Element(src []byte, pool string) string {
 	els, err := scan(src)

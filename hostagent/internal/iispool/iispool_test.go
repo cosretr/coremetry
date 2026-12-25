@@ -142,6 +142,16 @@ func TestReleaseThenRemove(t *testing.T) {
 			if vs != nil && string(free) != string(want) {
 				t.Errorf("%s: after the release\n%s", pool, free)
 			}
+			held, c3, err := Guard(free, c2)
+			if err != nil || !c3.Keep || c3.After != Element(held, pool) {
+				t.Fatalf("%s: %v %+v", pool, err, c3)
+			}
+			if again, c4, err := Guard(held, c3); err != nil || string(again) != string(held) || !reflect.DeepEqual(c3, c4) {
+				t.Fatalf("%s: %v %+v\n%s", pool, err, c4, again)
+			}
+			if back, err := Remove(held, c3); err != nil || string(back) != sample {
+				t.Errorf("%s: not restored from the guarded text (%v)\n%s", pool, err, back)
+			}
 			if back, err := Remove(free, c2); err != nil || string(back) != sample {
 				t.Errorf("%s: not restored (%v)\n%s", pool, err, back)
 			}
@@ -154,7 +164,15 @@ func TestReleaseThenRemove(t *testing.T) {
 	if err != nil || strings.Contains(string(free), "disallow") || !strings.Contains(string(free), `<recycling logEventOnRecycle="Time" />`) {
 		t.Fatalf("%v\n%s", err, free)
 	}
-	back, err := Remove(free, c)
+	held, c, err := Guard(free, c)
+	if err != nil || !c.Keep || !strings.Contains(string(held), keepAttr) {
+		t.Fatalf("%v\n%s", err, held)
+	}
+	back, err := Remove(held, c)
+	if err != nil || strings.Contains(string(back), "disallow") || !strings.Contains(string(back), "logEventOnRecycle=\"Time\"") {
+		t.Fatalf("%v\n%s", err, back)
+	}
+	back, err = Remove(free, c)
 	if err != nil || strings.Contains(string(back), "COR_") || !strings.Contains(string(back), "logEventOnRecycle=\"Time\"") {
 		t.Fatalf("%v\n%s", err, back)
 	}
@@ -204,6 +222,9 @@ func TestAddRefuses(t *testing.T) {
 	no := strings.Replace(sample, `logEventOnRecycle="Time"`, `disallowRotationOnConfigChange="false"`, 1)
 	if _, _, err := Add([]byte(no), "legacy", vars, true); !errors.Is(err, ErrTaken) {
 		t.Errorf("an explicit false: %v", err)
+	}
+	if _, _, err := Guard([]byte(no), Change{Pool: "legacy"}); !errors.Is(err, ErrTaken) {
+		t.Errorf("guard over an explicit false: %v", err)
 	}
 }
 

@@ -545,6 +545,7 @@ IIS'in son ayar değişikliğini okuduğu doğrulanamadı; doğrulanana kadar hi
 func TestTakeBackPools(t *testing.T) {
 	guard := tracing.Left{Pool: "OrdersPool", Reason: "koruma duruyor", Restart: true}
 	stuck := tracing.Left{Pool: "ReportsPool", Reason: "yazılamadı", Variables: true}
+	whose := tracing.Left{Pool: "Calm", Reason: "kimin yazdığı bilinmiyor", Hand: true}
 	for _, c := range []struct {
 		name  string
 		f     fakeEngine
@@ -559,6 +560,7 @@ func TestTakeBackPools(t *testing.T) {
 		{"guard stays", fakeEngine{done: []string{"OrdersPool", "Calm"}, left: []tracing.Left{guard}}, nil, true, false, true,
 			[]string{"İzleme geri alındı: Calm\n", "OrdersPool: koruma duruyor", "yeniden başlatılmadı", "coremetry-agent disable"}},
 		{"variables stay", fakeEngine{left: []tracing.Left{stuck}}, []string{"ReportsPool"}, true, false, true, []string{"ReportsPool: yazılamadı"}},
+		{"nobody knows whose", fakeEngine{done: []string{"Calm"}, left: []tracing.Left{whose}}, nil, true, false, true, []string{"  Calm: kimin yazdığı bilinmiyor\n"}},
 		{"not readable", fakeEngine{backErr: errors.New("boom")}, nil, true, true, false, nil},
 		{"Ctrl+C while waiting", fakeEngine{done: []string{"OrdersPool"}, left: []tracing.Left{guard}, wait: true, backErr: context.Canceled}, nil, true, false, true, []string{"Ctrl+C", "koruma duruyor"}},
 		{"Ctrl+C before anything", fakeEngine{backErr: context.Canceled}, nil, true, true, false, nil},
@@ -573,6 +575,9 @@ func TestTakeBackPools(t *testing.T) {
 			if !strings.Contains(out.String(), s) {
 				t.Errorf("%s: does not say %q:\n%s", c.name, s, &out)
 			}
+		}
+		if again := slices.Contains(c.f.left, guard); strings.Contains(out.String(), "bir kez daha çalıştırın") != again {
+			t.Errorf("%s: run it again = %v\n%s", c.name, !again, &out)
 		}
 		if !c.found && out.Len() > 0 {
 			t.Errorf("%s: says %s", c.name, &out)

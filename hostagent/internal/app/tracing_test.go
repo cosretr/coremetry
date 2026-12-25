@@ -41,7 +41,7 @@ func (f *readOnlyIIS) Workers() ([]tracing.Worker, error) { return nil, nil }
 func (f *readOnlyIIS) Events(context.Context, time.Time) ([]tracing.Event, error) {
 	return nil, nil
 }
-func (f *readOnlyIIS) ReplaceConfig([]byte, []byte) error {
+func (f *readOnlyIIS) ReplaceConfig(_, _ []byte, _ func([]byte) []byte) error {
 	f.t.Error("applicationHost.config written")
 	return tracing.ErrUnsupported
 }
@@ -75,6 +75,10 @@ func TestManagedReportsPools(t *testing.T) {
 	if _, there := a.Health.GetComponentHealthMap()[control.ComponentIntent]; there {
 		t.Error("instrumentation is still called inactive")
 	}
+	x.srv.Publish(map[string]string{"10-base-a.yaml": "instrumentation: auto\n"})
+	x.wait(t, "on again", func(a opamptest.Agent) bool { return status(a) == "1 havuz: 1 engelli" })
+	x.srv.Publish(map[string]string{"10-base-a.yaml": "agent: off\n"})
+	x.wait(t, "agent off", func(a opamptest.Agent) bool { return status(a) == "1 havuz: 1 izlenmiyor" })
 }
 
 func TestNoPoolNoComponent(t *testing.T) {

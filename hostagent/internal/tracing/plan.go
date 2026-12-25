@@ -3,6 +3,7 @@ package tracing
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -59,6 +60,12 @@ type decision struct {
 	// halt — remember why, and do not try again. resume forgets that.
 	halt, resume bool
 	foreign      string // see record.Foreign
+	// dying — the pool has just crashed again and again; its processes end
+	// with or without us.
+	dying bool
+	// idle — its variables go without the recycle setting, because it has no
+	// process. It must still have none when the file is written.
+	idle bool
 }
 
 func (w world) decide(p iispool.Pool) decision {
@@ -73,13 +80,13 @@ func (w world) decide(p iispool.Pool) decision {
 
 	selected := w.tracing.Selects(p.Name)
 	d.chosen = selected
-	if w.known && w.intent.PoolOff(p.Name) {
+	if w.intent.PoolOff(p.Name) { // also while the rest of it is not known
 		d.chosen, d.why = false, Reason{CodeRemoteOff, "izleme Coremetry'den kapatıldı"}
 	}
 	d.resume = r.Halt != nil && !selected
 	if r.written() {
-		if why, bad := tripped(w.events, p.Name, r.Written, r.Old); bad {
-			d.step, d.why, d.halt = takeBack, why, selected
+		if why, last, bad := tripped(w.events, p.Name, r.Written, r.Old); bad {
+			d.step, d.why, d.halt, d.dying = takeBack, why, selected, w.now.Sub(last) < crashWindow
 			return d
 		}
 	}
@@ -281,9 +288,12 @@ func (w world) apply(src []byte, ds []decision) (out []byte, next records, faile
 		if d.resume {
 			r.Halt = nil
 		}
-		if b, err := w.one(out, r, *d); err != nil {
+		if b, err := w.one(out, r, d); err != nil {
 			why := Reason{"yazılamadı", "havuz ayarı değiştirilemedi: " + err.Error()}
-			if errors.Is(err, iispool.ErrTaken) {
+			switch {
+			case errors.Is(err, iispool.ErrTaken) && d.step == takeBack:
+				why = Reason{"koruma-reddi", "havuzda disallowRotationOnConfigChange=\"false\" var: izleme değişkenlerini silmek havuzu hemen yeniden başlatırdı. Havuzu IIS'te durdurun ya da bu ayarı kaldırın, sonra yeniden deneyin"}
+			case errors.Is(err, iispool.ErrTaken):
 				why = Reason{"koruma-reddi", "havuz yeniden başlatılmadan değiştirilemiyor: " + err.Error()}
 			}
 			failed[iispool.Key(d.pool.Name)] = why
@@ -298,8 +308,10 @@ func (w world) apply(src []byte, ds []decision) (out []byte, next records, faile
 }
 
 // one changes one pool. Whatever it writes also tells IIS not to recycle the
-// pool for it. On an error r is unchanged.
-func (w world) one(src []byte, r *record, d decision) ([]byte, error) {
+// pool for it. The exception is a pool whose own setting forbids that: its
+// variables are only taken back, and only when there is no process to restart
+// or the processes crash anyway. On an error r is unchanged.
+func (w world) one(src []byte, r *record, d *decision) ([]byte, error) {
 	if d.step == leave {
 		return src, nil
 	}
@@ -324,10 +336,16 @@ func (w world) one(src []byte, r *record, d decision) ([]byte, error) {
 	}
 	var vars []iispool.Var // none: the recycle setting alone, until IIS has read the file
 	if d.step != takeBack {
-		vars = w.vars(d.pool, d)
+		vars = w.vars(d.pool, *d)
 	}
-	out, c, err := iispool.Add(out, d.pool.Name, vars, true)
+	bare := out
+	out, c, err := iispool.Add(bare, d.pool.Name, vars, true)
 	if err != nil {
+		idle := !w.hidden && len(of(w.workers, d.pool.Name)) == 0
+		if errors.Is(err, iispool.ErrTaken) && d.step == takeBack && (idle || d.dying) {
+			d.idle, r.Change = idle, nil
+			return bare, nil
+		}
 		return nil, err
 	}
 	r.Replaced = d.step == update
@@ -341,4 +359,43 @@ func (w world) one(src []byte, r *record, d decision) ([]byte, error) {
 		}
 	}
 	return out, nil
+}
+
+// wayBack prepares text for being put in the place of ours, which IIS has
+// read. A pool whose variables change by that gets the recycle setting, or IIS
+// would restart it; rs, the books of text, learn of it. The setting goes later
+// by the usual rule.
+func (w world) wayBack(ours, text []byte, rs records) ([]byte, records) {
+	seen, _, err1 := iispool.Pools(ours)
+	pools, _, err2 := iispool.Pools(text)
+	rs = rs.clone()
+	if err1 != nil || err2 != nil {
+		return text, rs
+	}
+	for _, p := range pools {
+		k := iispool.Key(p.Name)
+		i := slices.IndexFunc(seen, func(q iispool.Pool) bool { return iispool.Key(q.Name) == k })
+		if i < 0 || maps.Equal(seen[i].Env, p.Env) {
+			continue
+		}
+		if p.KeepOnChange {
+			if rs[k].guarded() {
+				rs[k].Written = w.now
+			}
+			continue
+		}
+		c := iispool.Change{Pool: p.Name, Before: iispool.Element(text, p.Name)}
+		c.After = c.Before
+		if r := rs[k]; r != nil && r.Change != nil {
+			c = *r.Change
+		}
+		out, c, err := iispool.Guard(text, c)
+		if err != nil { // the pool wants to be restarted
+			continue
+		}
+		text = out
+		r := rs.at(p.Name)
+		r.Change, r.Written = &c, w.now
+	}
+	return text, rs
 }

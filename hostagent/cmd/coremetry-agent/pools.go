@@ -421,9 +421,10 @@ func takeBackPools(ctx context.Context, eng poolEngine, again string, out io.Wri
 	for _, l := range left {
 		all = append(all, l.Pool+": "+l.Reason)
 		fmt.Fprintf(out, "  %s: %s\n", l.Pool, l.Reason)
-		if l.Variables {
+		switch {
+		case l.Variables:
 			still = append(still, l.Pool)
-		} else {
+		case !l.Hand:
 			guard = true
 		}
 	}

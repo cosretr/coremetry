@@ -42,6 +42,9 @@ type record struct {
 	// Foreign — another tracing tool, seen in the pool's last process. A pool
 	// that is idle now would hide it.
 	Foreign string `json:"foreign,omitempty"`
+	// Unsure — the pool has the recycle setting, and the books that knew
+	// whether it is ours are lost. It stays, and TakeBackAll names it.
+	Unsure bool `json:"unsure,omitempty"`
 }
 
 type records map[string]*record // by iispool.Key
@@ -52,7 +55,9 @@ func (r *record) written() bool { return r != nil && r.Change != nil && len(r.Ch
 // guarded — is the recycle setting in the file ours?
 func (r *record) guarded() bool { return r != nil && r.Change != nil && r.Change.Keep }
 
-func (r *record) empty() bool { return r.Change == nil && r.Halt == nil && r.Foreign == "" }
+func (r *record) empty() bool {
+	return r.Change == nil && r.Halt == nil && r.Foreign == "" && !r.Unsure
+}
 
 func (r *record) value(name string) string {
 	if r.written() {
@@ -174,6 +179,10 @@ func save(dir string, s saved) error {
 // haltGone — our variables left the file without us.
 const haltGone = "elle-silindi"
 
+func gone() *Reason {
+	return &Reason{haltGone, "izleme değişkenleri havuzdan elle silinmiş; yeniden seçilince yazılır"}
+}
+
 // settleState makes the books match the file: the file wins. It covers an
 // agent that died in the middle, a renamed or deleted pool, variables removed
 // by hand, and ours without a record.
@@ -219,13 +228,21 @@ func settleState(src []byte, pools []iispool.Pool, s saved, now time.Time) recor
 	for _, p := range pools {
 		k := iispool.Key(p.Name)
 		r := out[k]
+		if r != nil && !p.KeepOnChange {
+			r.Unsure = false // it is gone
+		}
 		switch {
-		case r.written() && matching(r, p) == 0:
-			// By hand, or from a backup. Somebody wanted it so.
-			r.Halt = &Reason{haltGone, "izleme değişkenleri havuzdan elle silinmiş; yeniden seçilince yazılır"}
-			if r.guarded() && p.KeepOnChange {
-				r.Change = &iispool.Change{Pool: p.Name, Before: r.Change.Before, Keep: true}
-			} else {
+		case r.written() && removed(r, p):
+			// By hand, or from a backup, all of them or only the one that
+			// switches the profiler on. Somebody wanted it so: the rest goes.
+			r.Halt = gone()
+			c := *r.Change
+			switch c.Vars = matching(r, p); {
+			case len(c.Vars) > 0:
+				r.Change = &c
+			case r.guarded() && p.KeepOnChange:
+				r.Change = &iispool.Change{Pool: p.Name, Before: c.Before, Keep: true}
+			default:
 				r.Change = nil
 			}
 		case r != nil && r.Change != nil && !r.written() && !p.KeepOnChange:
@@ -233,11 +250,12 @@ func settleState(src []byte, pools []iispool.Pool, s saved, now time.Time) recor
 		case !r.written():
 			if c := adopt(p); c != nil {
 				a := out.at(p.Name)
-				if a.guarded() {
-					c.Keep = true
-				}
+				c.Keep = a.guarded()
+				a.Unsure = p.KeepOnChange && !c.Keep
 				a.Change, a.AutoName, a.Written = c, true, now
-				if a.Halt != nil && a.Halt.Code == haltGone {
+				if len(c.Vars) < len(variables("", "", "", 0)) {
+					a.Halt = gone()
+				} else if a.Halt != nil && a.Halt.Code == haltGone {
 					a.Halt = nil
 				}
 			}
@@ -268,7 +286,7 @@ func happened(old, next *record, p *iispool.Pool, text string) *record {
 		return old
 	}
 	// Edited since, by somebody else.
-	switch a, b := matching(old, *p), matching(next, *p); {
+	switch a, b := len(matching(old, *p)), len(matching(next, *p)); {
 	case a > b:
 		return old
 	case b > a:
@@ -285,30 +303,44 @@ func happened(old, next *record, p *iispool.Pool, text string) *record {
 }
 
 func env(p iispool.Pool, name string) string {
-	for k, v := range p.Env {
-		if strings.EqualFold(k, name) {
-			return v
-		}
-	}
-	return ""
+	v, _ := lookup(p, name)
+	return v
 }
 
-// matching — how many of our variables the pool has as we wrote them.
-func matching(r *record, p iispool.Pool) int {
-	n := 0
+func lookup(p iispool.Pool, name string) (string, bool) {
+	for k, v := range p.Env {
+		if strings.EqualFold(k, name) {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// matching — those of our variables that the pool has as we wrote them.
+func matching(r *record, p iispool.Pool) []iispool.Var {
+	var out []iispool.Var
 	if r.written() {
 		for _, v := range r.Change.Vars {
 			if env(p, v.Name) == v.Value {
-				n++
+				out = append(out, v)
 			}
 		}
 	}
-	return n
+	return out
+}
+
+// removed — is one of our variables gone, or none as we wrote it? One with
+// another value is somebody else's business: it is never overwritten.
+func removed(r *record, p iispool.Pool) bool {
+	return len(matching(r, p)) == 0 || slices.ContainsFunc(r.Change.Vars, func(v iispool.Var) bool {
+		_, there := lookup(p, v.Name)
+		return !there
+	})
 }
 
 // adopt makes a change out of variables that are ours without a record: the
 // state file got lost, or the pool was copied. nil = nothing of ours. Whose
-// the recycle setting is cannot be told, so it stays.
+// the recycle setting is cannot be told, so it stays (record.Unsure).
 func adopt(p iispool.Pool) *iispool.Change {
 	if !strings.EqualFold(env(p, varProfiler), profilerCLSID) || !strings.HasPrefix(env(p, varResource), poolAttr) {
 		return nil
