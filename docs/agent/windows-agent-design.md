@@ -99,7 +99,8 @@ yerel SCM ile koşabilir (sarmalayıcı gerekmez, servis kaydı bizim kurulumumu
 Gerekçe: alfa bileşen, kapalı paket yeteneği ve iki hareketli parça banka değişiklik yönetiminde maliyetli; paket ve
 config kısıtlaması zaten bizde olmak zorunda. Yeniden değerlendirme tetiği: supervisor beta + #47272 kapanması.
 
-**K2. Collector alt süreç, Windows servisi değil.** stdout/stderr ajanın dönen loguna; `service.telemetry.logs`
+**K2. Collector alt süreç, Windows servisi değil.** v0.10.2707'den beri alt süreç ajanın kendi exe'sidir
+(`coremetry-agent collector`); `collector.path` yazılıysa eskisi gibi o `otelcol-contrib`. stdout/stderr ajanın dönen loguna; `service.telemetry.logs`
 dosyaya. Servis kipindeki Event Log yolu (B6) devreye girmez; upstream MSI kullanılmaz. Export hatası gürültüsü
 `sending_queue` + `retry_on_failure` sınırı ve log örneklemesiyle bastırılır; `memory_limiter` zorunlu. Collector
 çökerse üstel geri çekilmeli yeniden başlatma (ajanın kendi Collector'ı; uygulama değil).
@@ -424,7 +425,8 @@ listede kalır.
    yol)**; (b) ücret ödenmez, başka MSI aracı değerlendirilir (Faz 5'te ek iş). Bekleyen: Faz 5.
 6. **S6 — Collector dağıtımı (güvenlik yüzeyi ve sahiplik).** (a) Upstream `otelcol-contrib` ikilisi olduğu gibi,
    üretici imzası + bizim hash listemiz **(öneri Faz 1)**; (b) OCB ile yalnız gerekli bileşenlerden kurum yapısı
-   (daha küçük yüzey; derleme, CVE takibi ve imza bizde). Bekleyen: Faz 1.
+   (daha küçük yüzey; derleme, CVE takibi ve imza bizde). **Karar (operatör 2026-12-25): sunucuya ayrı Collector
+   kurulmaz.** (b)'nin bir adım ötesi: bileşenler ajan exe'sine derlenir (`hostagent/internal/embedcol`).
 7. **S7 — İç artefakt deposu ve erişim (kurum altyapısı).** Paketler (Collector, .NET zip, Java jar, MSI) nereden
    dağıtılır: (a) kurum ikili deposu (Artifactory/Nexus türü) HTTPS, ajan proxy + CA ile çeker **(öneri)**;
    (b) SCCM dağıtım noktası / dosya paylaşımı (OpAMP paket yükseltmesi yerine SCCM); (c) Coremetry API'si paketleri

@@ -10,8 +10,9 @@
 //	→ the agent registers with an in-process OpAMP server (host.id from the
 //	registry) → a wrong collector.sha256 keeps the Collector from starting,
 //	the right one starts it again → the agent applies an intent, refuses a
-//	bad one, is switched off and on from remote → disable (kill switch) →
-//	enable → uninstall while running.
+//	bad one, is switched off and on from remote → collector.path is removed:
+//	the built-in Collector takes over with the same data and host identity →
+//	disable (kill switch) → enable → uninstall while running.
 //
 // Needs (set by CI; the test skips without them):
 //
@@ -111,14 +112,16 @@ service:
 	// 2026-12-16 layout: D:\ apps, E:\ logs); the test keeps both under its
 	// own root on the system drive and does not rely on D: / E:.
 	itInstallDir, itLogDir := filepath.Join(base, "install"), filepath.Join(base, "logs")
+	builtIn := false // step 6d: no collector.path
 	agentCfg := func(pin, logDir string) string {
 		y := fmt.Sprintf(`gateway:
   endpoint: %s
   insecure: true
 environment: %s
-collector:
-  path: %s
-`, itSinkAddr, itEnv, collector)
+`, itSinkAddr, itEnv)
+		if !builtIn {
+			y += "collector:\n  path: " + collector + "\n"
+		}
 		if pin != "" {
 			y += "  sha256: " + pin + "\n"
 		}
@@ -225,7 +228,7 @@ collector:
 	if wantIIS {
 		want = append(want, `"iis.`)
 	}
-	waitSink(t, sinkOut, want, 3*time.Minute)
+	waitSink(t, sinkOut, 0, want, 3*time.Minute)
 
 	// 6. The agent wrote its own "started" event.
 	// The text is matched too: an ID outside EventCreate.exe's 1..1000
@@ -305,6 +308,45 @@ collector:
 		}
 	}
 
+	// 6d. Without collector.path the Collector built into the agent runs: no
+	// second otelcol-contrib, the same kinds of data, the same host identity.
+	// The rest of the test (disable, enable, uninstall) stays on it.
+	builtIn = true
+	writeFile(t, cfgPath, agentCfg("", itLogDir))
+	restartService(t, s)
+	waitCollectors(t, 1, 30*time.Second)
+	a = waitAgent(t, srv, "the built-in Collector runs", 2*time.Minute, func(a opamptest.Agent) bool {
+		return a.Connected && a.Health.GetHealthy() && opampCollector(a) == "running" && !strings.Contains(a.Effective, "resourcedetection")
+	})
+	if a.Description["coremetry.package.otelcol.version"] == "" {
+		t.Errorf("no version of the built-in Collector: %v", a.Description)
+	}
+	if n := processCount(t, "coremetry-agent.exe"); n != 2 { // service + its Collector
+		t.Errorf("coremetry-agent processes = %d, want 2", n)
+	}
+	size, err := os.Stat(sinkOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(15 * time.Second) // let windowseventlog subscribe
+	marker, spanName = marker+"-built-in", spanName+"-built-in"
+	if out, err := exec.Command("eventcreate.exe", "/T", "INFORMATION", "/ID", "999", "/L", "APPLICATION",
+		"/SO", "CoremetryIT", "/D", marker).CombinedOutput(); err != nil {
+		t.Fatalf("eventcreate: %v: %s", err, out)
+	}
+	postSpan(t, "http://127.0.0.1:4318/v1/traces", spanName, 60*time.Second)
+	want = []string{"system.cpu.utilization", "system.memory.utilization", "windows.system.processor_queue_length", marker, spanName}
+	if wantIIS {
+		want = append(want, `"iis.`)
+	}
+	waitSink(t, sinkOut, size.Size(), want, 3*time.Minute)
+	machine, _ := os.Hostname()
+	for _, id := range []string{guid, machine, `"os.type"`, `"deployment.environment.name"`} {
+		if !strings.Contains(sinkLine(t, sinkOut, spanName), id) {
+			t.Errorf("built-in Collector: %q missing next to the span", id)
+		}
+	}
+
 	// 7. Local kill switch (operator requirement 2026-12-15): disable stops
 	// the agent and its Collector and keeps the SCM from starting it again.
 	if out, err := exec.Command(agent, "disable").CombinedOutput(); err != nil {
@@ -313,6 +355,9 @@ collector:
 	waitState(t, s, svc.Stopped, 5*time.Second)
 	if n := collectorCount(t); n != 1 {
 		t.Errorf("otelcol-contrib processes = %d after disable, want 1 (the sink)", n)
+	}
+	if n := processCount(t, "coremetry-agent.exe"); n != 0 {
+		t.Errorf("coremetry-agent processes = %d after disable, want 0", n)
 	}
 	if sc, err := s.Config(); err != nil || sc.StartType != mgr.StartDisabled {
 		t.Errorf("start type after disable = %d (%v), want disabled", sc.StartType, err)
@@ -354,6 +399,9 @@ collector:
 	}
 	if n := collectorCount(t); n != 1 {
 		t.Errorf("otelcol-contrib processes = %d after uninstall, want 1 (the sink)", n)
+	}
+	if n := processCount(t, "coremetry-agent.exe"); n != 0 {
+		t.Errorf("coremetry-agent processes = %d after uninstall, want 0", n)
 	}
 	if s2, err := m.OpenService(ServiceName); err == nil {
 		s2.Close()
@@ -452,8 +500,28 @@ func powershell(t *testing.T, script string) string {
 
 func collectorCount(t *testing.T) int {
 	t.Helper()
-	out, _ := exec.Command("tasklist.exe", "/FI", "IMAGENAME eq otelcol-contrib.exe", "/NH", "/FO", "CSV").CombinedOutput()
-	return strings.Count(strings.ToLower(string(out)), `"otelcol-contrib.exe"`)
+	return processCount(t, "otelcol-contrib.exe")
+}
+
+func processCount(t *testing.T, image string) int {
+	t.Helper()
+	out, _ := exec.Command("tasklist.exe", "/FI", "IMAGENAME eq "+image, "/NH", "/FO", "CSV").CombinedOutput()
+	return strings.Count(strings.ToLower(string(out)), `"`+image+`"`)
+}
+
+// sinkLine — the batch (one JSON line) that contains want.
+func sinkLine(t *testing.T, path, want string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.Contains(l, want) {
+			return l
+		}
+	}
+	return ""
 }
 
 func waitState(t *testing.T, s *mgr.Service, want svc.State, d time.Duration) {
@@ -471,13 +539,15 @@ func waitState(t *testing.T, s *mgr.Service, want svc.State, d time.Duration) {
 	}
 }
 
-func waitSink(t *testing.T, path string, want []string, d time.Duration) {
+// waitSink waits until everything in want was received after offset from.
+func waitSink(t *testing.T, path string, from int64, want []string, d time.Duration) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	var missing []string
 	for {
 		b, _ := os.ReadFile(path)
+		b = b[min(from, int64(len(b))):]
 		missing = missing[:0]
 		for _, w := range want {
 			if !strings.Contains(string(b), w) {

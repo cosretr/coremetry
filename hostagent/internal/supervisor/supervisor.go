@@ -25,9 +25,18 @@ import (
 // (POSIX only; on Windows the child is terminated, see proc_windows.go).
 const StopGrace = 10 * time.Second
 
+// Binary is the Collector's command: an executable and the arguments that
+// come before the Collector's own (the built-in one is a subcommand).
+type Binary struct {
+	Path   string
+	Prefix []string
+}
+
+func (b Binary) args(own ...string) []string { return append(append([]string{}, b.Prefix...), own...) }
+
 // Spec describes the child process.
 type Spec struct {
-	Path   string
+	Binary Binary
 	Args   []string
 	Env    []string  // added to the agent's own environment
 	Output io.Writer // stdout + stderr of the child (rotating otelcol.log)
@@ -157,7 +166,7 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 			return refusedError{err}
 		}
 	}
-	cmd := exec.Command(s.Spec.Path, s.Spec.Args...)
+	cmd := exec.Command(s.Spec.Binary.Path, s.Spec.Binary.args(s.Spec.Args...)...)
 	cmd.Env = append(os.Environ(), s.Spec.Env...)
 	cmd.Stdout, cmd.Stderr = s.Spec.Output, s.Spec.Output
 	prepare(cmd)
@@ -187,11 +196,11 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 }
 
 // Validate runs "<collector> validate --config=<file>" (bounded).
-func Validate(ctx context.Context, collector, cfgPath string) error {
+func Validate(ctx context.Context, collector Binary, cfgPath string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	cmd := exec.CommandContext(ctx, collector, "validate", "--config="+cfgPath)
+	cmd := exec.CommandContext(ctx, collector.Path, collector.args("validate", "--config="+cfgPath)...)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	prepare(cmd)
 	if err := cmd.Run(); err != nil {
@@ -211,11 +220,11 @@ var versionRE = regexp.MustCompile(`version v?([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.
 
 // Version runs "<collector> --version" (bounded) and returns the SemVer
 // without a leading v. Call it only after Verify passed.
-func Version(ctx context.Context, collector string) (string, error) {
+func Version(ctx context.Context, collector Binary) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	cmd := exec.CommandContext(ctx, collector, "--version")
+	cmd := exec.CommandContext(ctx, collector.Path, collector.args("--version")...)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	prepare(cmd)
 	if err := cmd.Run(); err != nil {

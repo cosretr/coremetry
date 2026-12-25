@@ -43,7 +43,7 @@ func (s *syncBuf) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b
 
 func helper(mode string, out *syncBuf) Spec {
 	return Spec{
-		Path:   os.Args[0],
+		Binary: Binary{Path: os.Args[0]},
 		Args:   []string{"-test.run=^TestHelperProcess$"},
 		Env:    []string{"HOSTAGENT_HELPER=" + mode, "HTTPS_PROXY=http://proxy.example.internal:8080"},
 		Output: out,
@@ -108,7 +108,7 @@ func TestStopsChildOnCancel(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	if err := Validate(context.Background(), "/nonexistent/otelcol-contrib", "/x.yaml"); err == nil {
+	if err := Validate(context.Background(), Binary{Path: "/nonexistent/otelcol-contrib"}, "/x.yaml"); err == nil {
 		t.Fatal("want error for missing binary")
 	}
 }

@@ -142,7 +142,7 @@ func installService(cfgPath, account string, lay Layout) error {
 	}
 	c := mgr.Config{
 		DisplayName:      "Coremetry Agent",
-		Description:      "Supervises the OpenTelemetry Collector that sends this host's metrics and event logs to the organisation gateway.",
+		Description:      "Collects this host's metrics and event logs and sends them to the organisation's central OpenTelemetry Collector.",
 		StartType:        mgr.StartAutomatic,
 		DelayedAutoStart: true,
 	}

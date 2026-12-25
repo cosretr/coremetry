@@ -16,12 +16,12 @@ environment: prep           # deployment.environment.name (required)
 service_namespace: payments # service.namespace (optional)
 # host_name: app-host-01    # host.name override; default = OS hostname
 
-collector:
-  # Upstream otelcol-contrib, installed separately (not bundled).
-  path: C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe
+# collector:                # not needed: collection is built into coremetry-agent.exe
   # memory_limit_mib: 256
-  # skip_validate: false    # run "<path> validate" before every start
-  # sha256: <64 hex>        # pin the binary: verified before EVERY start; on a mismatch the
+  # path: C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe
+  #                         # run a separately installed otelcol-contrib instead of the built-in one
+  # skip_validate: false    # check the rendered config before it is used
+  # sha256: <64 hex>        # only with path: pins the binary: verified before EVERY start; on a mismatch the
   #                         # Collector is not started (Event Log error, retried with backoff).
   #                         # Get it with: (Get-FileHash -Algorithm SHA256 '<path>').Hash
 
