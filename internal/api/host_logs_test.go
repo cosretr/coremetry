@@ -98,7 +98,7 @@ func TestHostLogsSourceSelection(t *testing.T) {
 	unconfirmed := state(60*day, func(st *chstore.ServerLogsState) { st.UnconfirmedAt = ago(20 * time.Minute) })
 	row := []chstore.LogRow{{Body: "tablo", SeverityNumber: 17}}
 	recent := hostLogsWindowQuery(ago(time.Hour), now)
-	steady := []time.Time{ago(10 * day), ago(30 * time.Minute)} // eskiden beri yazan sunucu
+	steady := []time.Time{ago(60 * time.Hour), ago(30 * time.Minute)} // eskiden beri yazan sunucu
 	const table, store = "server_logs", "logs"
 	for _, c := range []struct {
 		name       string
