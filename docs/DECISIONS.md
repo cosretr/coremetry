@@ -18953,3 +18953,14 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Değişmeyenler:** öncelik (P1 yapışkan), bildirimler, Problems, otomatik kapanış, API varsayılanı (`focus=1` yazılmadıkça).
 - **Sayaç** satırın kendisinde üç kolon (`hour_start`, `hour_count`, `focus_until`); yeni tablo ve yeni okuma yok. Kolonlar inene dek yoğunluk
   ömür boyu ortalamadan okunur.
+## 2026-12-25 — v0.10.2704 — Coremetry'nin kendi ürettiği hatalar: sorgu, bellek, açılış gürültüsü
+
+- **Servis grafiği sorgusu** `LIMIT`'i `SETTINGS`'ten sonra yazıyordu, tavanlı her çağrı sözdizimi hatasıydı. Sıra düzeldi;
+  CoSRE bağımlılık kanıtı, kök neden kenarları ve servis grafiği ucu artık veri alıyor.
+- **Trace listesi** bellek hatasında aday kümesini bölerken sorguyu yeniden kurar; eskiden yer tutucu sayısı uyuşmuyor ve asıl
+  bellek hatasını gizliyordu.
+- **Topoloji çağıran geçişi** öteki geçişlerin bellek ayarını kullanır. Yalnız kod 241 ve yalnız KAPANMIŞ kova, dört ardışık
+  parçada yeniden yazılır (toplam 4 dk). Parça ekseni üst servis: üç hedefin de tekilleştirme anahtarında olduğu için parçalar
+  birbirini ezmez. Reddedilen: bellek tavanını yükseltmek, zaman aşımını yeniden denemek (CH yükü artar).
+- **Distributed tabloya** `MODIFY SETTING` ve `ADD INDEX` gönderilmez (kod 48); operatör uyarısı kalır.
+- **`coremetry.query_tag`** her `clickhouse.*` span'ında işin sabit adıdır; zaman aşımı değerleri değişmedi.

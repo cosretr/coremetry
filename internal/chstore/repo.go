@@ -1773,6 +1773,41 @@ func (s *Store) GetServiceGraph(ctx context.Context, service string, since time.
 	return s.GetServiceGraphTopN(ctx, service, since, from, to, 0)
 }
 
+// serviceGraphSQL — SAF: GetServiceGraphTopN okuması. Bind sırası: alt kova,
+// üst sınır, (oneService) servis × 2. topN <= 0 → LIMIT yok.
+//
+// LIMIT, SETTINGS'ten ÖNCE gelmek zorunda: tavan eskiden bitmiş sorgunun
+// SONUNA ekleniyordu ve topN'li her çağrı 62 (syntax error) ile düşüyordu
+// (sre bağımlılık kanıtı 20, kök neden kenarları 500, servis grafiği 300).
+//
+// FINAL on the ReplacingMergeTree so the SAME (time_bucket,
+// parent_service, child_node, node_kind, protocol) tuple
+// doesn't double-count across version revisions. The
+// version field deduplicates within bucket; aggregation
+// across buckets (sum / sumIf / sum) yields window totals.
+func serviceGraphSQL(oneService bool, topN int) string {
+	svcWhere, limit := "", ""
+	if oneService {
+		svcWhere = " AND (parent_service = ? OR child_node = ?)"
+	}
+	if topN > 0 {
+		limit = fmt.Sprintf("\n\t\tLIMIT %d", topN)
+	}
+	return `
+		SELECT parent_service                         AS source,
+		       child_node                             AS target,
+		       sum(calls)                             AS call_count,
+		       sum(errors) * 100.0 / nullIf(sum(calls), 0) AS error_rate,
+		       sum(sum_duration_ns) / nullIf(sum(calls), 0) / 1e6 AS avg_ms
+		FROM topology_edges_5m FINAL
+		WHERE time_bucket >= ? AND time_bucket < ?` + svcWhere + `
+		  AND ` + TopoCallEdgeFilterSQL + `
+		  AND parent_service != child_node
+		GROUP BY parent_service, child_node
+		ORDER BY call_count DESC` + limit + `
+		SETTINGS max_execution_time = 10`
+}
+
 // GetServiceGraphTopN returns at most `topN` highest-traffic edges
 // (by call count). topN <= 0 disables the cap. Without a cap, a
 // large fleet (>500 services) regularly produces 5k+ edges, which
@@ -1809,34 +1844,11 @@ func (s *Store) GetServiceGraphTopN(ctx context.Context, service string, since t
 	// alignBucketStart doc bloğu.
 	bucketStart := startTime.Truncate(5 * time.Minute)
 
-	svcWhere := ""
 	args := []any{bucketStart, endTime}
 	if service != "" {
-		svcWhere = " AND (parent_service = ? OR child_node = ?)"
 		args = append(args, service, service)
 	}
-
-	// FINAL on the ReplacingMergeTree so the SAME (time_bucket,
-	// parent_service, child_node, node_kind, protocol) tuple
-	// doesn't double-count across version revisions. The
-	// version field deduplicates within bucket; aggregation
-	// across buckets (sum / sumIf / sum) yields window totals.
-	sql := `
-		SELECT parent_service                         AS source,
-		       child_node                             AS target,
-		       sum(calls)                             AS call_count,
-		       sum(errors) * 100.0 / nullIf(sum(calls), 0) AS error_rate,
-		       sum(sum_duration_ns) / nullIf(sum(calls), 0) / 1e6 AS avg_ms
-		FROM topology_edges_5m FINAL
-		WHERE time_bucket >= ? AND time_bucket < ?` + svcWhere + `
-		  AND ` + TopoCallEdgeFilterSQL + `
-		  AND parent_service != child_node
-		GROUP BY parent_service, child_node
-		ORDER BY call_count DESC
-		SETTINGS max_execution_time = 10`
-	if topN > 0 {
-		sql += fmt.Sprintf("\n\t\tLIMIT %d", topN)
-	}
+	sql := serviceGraphSQL(service != "", topN)
 
 	rows, err := s.telemetryReadConn().Query(ctx, sql, args...)
 	if err != nil {
@@ -4333,16 +4345,24 @@ func (s *Store) getTracesFromMV(ctx context.Context, f TraceFilter) ([]TraceRow,
 		holders = chPlaceholders(len(kept))
 	}
 
-	traceIDClause := ""
 	var idArgs []any
 	// v0.10.265 — `trace_id GLOBAL IN (index GROUP BY trace_id)` dalı KALDIRILDI:
 	// servis yolu artık her zaman holders taşır (yukarıdaki dilim).
 	if holders != "" {
-		traceIDClause = "trace_id IN (" + holders + ") AND "
 		idArgs = traceIDs
 	}
 
-	stage2 := `
+	// SQL, id SAYISININ fonksiyonudur: kaynak tükenmesinde runTraceStage2 id
+	// listesini ikiye böler ve her yarının yer tutucuları kendi arg'ları kadar
+	// olmalı. Hazır metin geçilirken yarı arg'lar tam listenin `?`lerine
+	// bağlanıyordu ("have no arg for param ? at last 3000 positions" = 6000
+	// aday / 2) ve kurtarma yolu hiç çalışmıyordu.
+	stage2 := func(nIDs int) string {
+		traceIDClause := ""
+		if nIDs > 0 {
+			traceIDClause = "trace_id IN (" + chPlaceholders(nIDs) + ") AND "
+		}
+		return `
 		SELECT trace_id,
 		       argMaxIfMerge(root_name_state)                              AS root_name,
 		       ` + s.traceDisplaySvcExpr() + `                           AS root_svc,
@@ -4363,6 +4383,7 @@ func (s *Store) getTracesFromMV(ctx context.Context, f TraceFilter) ([]TraceRow,
 		SETTINGS max_execution_time = 12,
 		         optimize_read_in_order = 1,
 		         optimize_aggregation_in_order = 1`
+	}
 
 	// v0.9.278 — Stage 2's floor. `trace_id IN (...)` prunes NOTHING on its
 	// own: trace_summary_5m carries no skip index on trace_id (the "uses the
