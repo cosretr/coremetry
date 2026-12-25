@@ -14,6 +14,7 @@ import { count, decimal } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { agoTime } from '@/lib/format/time';
 import { fmtDateTime } from '@/lib/utils';
+import { encodeRange } from '@/lib/urlState';
 import { clampThanosWindow, THANOS_MAX_WINDOW_LABEL } from '@/lib/thanosWindow';
 import type { ClusterNamedSeries, ClusterNodeRow, EntityRecord, EntityServicesResponse, NodePodUsage, TimeRange } from '@/lib/types';
 import { namedSeriesToSeries } from '@/pages/clusters/trendSeries';
@@ -47,7 +48,6 @@ export interface NodeViewProps {
 
 /** node-exporter instance host'u: kube_node_info internal_ip ya da (relabel'lı kurulumda) node adı. */
 const nodeInstance = (entity: EntityRecord): string => entity.labels?.internal_ip || entity.name;
-const ZONE_LABEL = 'topology.kubernetes.io/zone';
 
 /** Node satırı + kök disk; üst yarı ve kapalı bölümler aynı sorguyu paylaşır. */
 function useNodeState(entity: EntityRecord, clusterName: string, from: number, to: number) {
@@ -88,14 +88,20 @@ export function NodeServerView({ entity, clusterName, gone, range, from, to, svc
     row, rowFailed: nodesQ.isError, disk, diskFailed: diskQ.isError || !!disk?.sizeFailed, nowSec: diskQ.dataUpdatedAt / 1000,
   }, lang);
   const services = useMemo(() => (svc?.services ?? []).map(s => s.service), [svc]);
-  const pods = useMemo(() => [...new Set([...(svc?.pods ?? []).map(p => p.name), ...(topQ.data?.pods ?? []).map(p => p.pod)])], [svc, topQ.data]);
+  const byPod = useMemo(() => podServices(svc?.rows ?? []), [svc]);
+  const pods = useMemo(() => {
+    const seen = new Set([...byPod.keys()].map(k => k.slice(k.indexOf('/') + 1)));
+    return [
+      ...[...byPod].map(([k, services]) => ({ name: k.slice(k.indexOf('/') + 1), services })),
+      ...[...new Set([...(svc?.pods ?? []).map(p => p.name), ...(topQ.data?.pods ?? []).map(p => p.pod)])].filter(n => !seen.has(n)).map(name => ({ name })),
+    ];
+  }, [byPod, svc, topQ.data]);
   const word = row?.ready === 'true' ? 'hosts.st.ready' : row?.ready === 'false' ? 'hosts.node.notReady' : row?.ready === 'unknown' ? 'hosts.node.unknown' : row ? 'nodepg.word.unknown' : '';
-  const zone = entity.labels?.[ZONE_LABEL];
 
   return (
     <div data-testid="node-page">
       <div className="pod-cap">
-        {[t('nodepg.role', lang), row?.role, zone && tf('hostsrv.zone', lang, { zone }), word && t(word, lang)].filter(Boolean).join(' · ')}
+        {[t('nodepg.role', lang), row?.role, word && t(word, lang)].filter(Boolean).join(' · ')}
       </div>
       <SentenceLine sentence={gone ? { lead: tf('nodepg.gone', lang, { at: fmtDateTime(new Date(entity.lastSeen)) }), rest: [], tone: 'warn' } : sentence} />
       <ProblemLine problems={problems} pods={pods} services={services} known={!!svc && services.length + pods.length > 0}
@@ -111,7 +117,12 @@ export function NodeServerView({ entity, clusterName, gone, range, from, to, svc
         {topQ.data?.cpuFailed && <div className="pod-cap">{t('nodepg.top.cpuFailed', lang)}</div>}
         {topQ.data?.memFailed && <div className="pod-cap">{t('nodepg.top.memFailed', lang)}</div>}
         <TopPods rows={topQ.data?.pods ?? []} limitsFailed={!!topQ.data?.limitsFailed} state={topQ.isPending ? 'loading' : topQ.isError ? 'error' : 'empty'}
-          entity={entity} clusterName={clusterName} range={range} svc={svc} problems={problems} />
+          entity={entity} clusterName={clusterName} range={range} byPod={byPod} svcRead={!!svc} problems={problems} />
+        <div className="pod-cap">
+          <Link to={`/hosts?${new URLSearchParams({ kind: 'pod', q: entity.name, range: encodeRange(range) })}`} className="sec">
+            {row?.pods ? tf('nodepg.top.all', lang, { n: count(row.pods, lang) }) : t('nodepg.top.all0', lang)}
+          </Link>
+        </div>
       </div>
 
       <div className="pod-sec">
@@ -158,27 +169,30 @@ const podCols = (lang: Lang): ColumnDef<NodePodUsage>[] => [
   { id: 'attention', label: t('hoststack.col.attention', lang), width: 200, priority: 1 },
 ];
 
-/** "0,72 / 2 çekirdek"; sınır yoksa ya da okunamadıysa bunu söyler. */
+/** "sınır yok" / "sınır okunamadı" / "sınır bazı konteynerlerde yok". */
+const limitKey = (partial: boolean | undefined, failed: boolean): string => (partial ? 'nodepg.limitPartial' : failed ? 'nodepg.limitUnread' : 'nodepg.noLimit');
+/** "0,72 / 2 çekirdek"; tam sınır yoksa ya da okunamadıysa bunu söyler. */
 function podCpuText(p: NodePodUsage, limitsFailed: boolean, lang: Lang): string {
   if (p.cpuCores == null) return '';
   const used = decimal(p.cpuCores, lang);
-  if (p.cpuLimitCores != null) return tf('nodepg.ofCores', lang, { used, limit: decimal(p.cpuLimitCores, lang) });
-  return tf(limitsFailed ? 'nodepg.limitUnread' : 'nodepg.noLimit', lang, { used: tf('nodepg.cores', lang, { used }) });
+  if (p.cpuLimitCores != null && !p.cpuLimitPartial) return tf('nodepg.ofCores', lang, { used, limit: decimal(p.cpuLimitCores, lang) });
+  return tf(limitKey(p.cpuLimitPartial, limitsFailed), lang, { used: tf('nodepg.cores', lang, { used }) });
 }
 function podMemText(p: NodePodUsage, limitsFailed: boolean, lang: Lang): string {
   if (p.memBytes == null) return '';
   const used = bytes(p.memBytes, lang);
-  if (p.memLimitBytes != null) return `${used} / ${bytes(p.memLimitBytes, lang)}`;
-  return tf(limitsFailed ? 'nodepg.limitUnread' : 'nodepg.noLimit', lang, { used });
+  if (p.memLimitBytes != null && !p.memLimitPartial) return `${used} / ${bytes(p.memLimitBytes, lang)}`;
+  return tf(limitKey(p.memLimitPartial, limitsFailed), lang, { used });
 }
 
-function TopPods({ rows, limitsFailed, state, entity, clusterName, range, svc, problems }: {
+function TopPods({ rows, limitsFailed, state, entity, clusterName, range, byPod, svcRead, problems }: {
   rows: NodePodUsage[]; limitsFailed: boolean; state: 'loading' | 'error' | 'empty';
-  entity: EntityRecord; clusterName: string; range: TimeRange; svc: EntityServicesResponse | undefined; problems: OpenProblems;
+  entity: EntityRecord; clusterName: string; range: TimeRange;
+  /** "namespace/pod" → servisleri. */
+  byPod: ReadonlyMap<string, string[]>; svcRead: boolean; problems: OpenProblems;
 }) {
   const lang = useLang();
   const columns = useMemo(() => podCols(lang), [lang]);
-  const byPod = useMemo(() => podServices(svc?.rows ?? []), [svc]);
   const cell = (p: NodePodUsage, id: string): ReactNode => {
     const services = byPod.get(`${p.namespace}/${p.pod}`) ?? [];
     switch (id) {
@@ -187,7 +201,7 @@ function TopPods({ rows, limitsFailed, state, entity, clusterName, range, svc, p
           className="sec" title={`${p.namespace} / ${p.pod}`}>{p.pod}</EntityLink>
       );
       case 'service': {
-        if (services.length === 0) return svc ? <span title={t('nodepg.noTrace', lang)}>{'—'}</span> : '';
+        if (services.length === 0) return svcRead ? <span title={t('nodepg.noTrace', lang)}>{'—'}</span> : '';
         const [first, ...more] = services;
         return (
           <span title={services.join(', ')}>
@@ -200,8 +214,8 @@ function TopPods({ rows, limitsFailed, state, entity, clusterName, range, svc, p
       case 'mem': return podMemText(p, limitsFailed, lang);
       default: {
         if (problems.state !== 'ok') return <span className="cell-faint" title={problems.state === 'failed' ? t('hosts.miss.problems.failed', lang) : undefined}>{'—'}</span>;
-        const { own, inherited } = problemsAt(problems.index, { pods: [p.pod], services });
-        const note = problemText([...own, ...inherited].map(x => ({ ...x, rule: x.ruleName })), lang);
+        const { own, inherited, nameOnly } = problemsAt(problems.index, { pods: [{ name: p.pod, services }], services });
+        const note = problemText([...own, ...inherited], lang, nameOnly.length > 0);
         if (note) return <Link to={note.href} title={note.title} className={`cell-${note.tone} cell-link`}>{note.text}</Link>;
         if (problems.truncated) return <span className="cell-faint" title={t('hosts.miss.problems.cut', lang)}>{'—'}</span>;
         // Denetlendi, sorun yok: hücre boş görünür; "—" denetlenemedi demektir.

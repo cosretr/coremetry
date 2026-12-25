@@ -39,6 +39,8 @@ describe('nodeSentence', () => {
     ['cordon ve baskı', { row: row({ unschedulable: true, pressure: ['DiskPressure'], cpuPct: undefined, memPct: undefined }), disk: undefined }, "Node'da disk baskısı var. Yeni pod almıyor (cordon). Node hazır."],
     ['satır okunamadı', { row: undefined, rowFailed: true, disk: undefined, diskFailed: true }, "Durumu denetlenemedi. Okunamadı, denetlenmedi: node'un durumu ve kapasitesi ve kök disk."],
     ['yalnız disk okunamadı', { row: row(), disk: undefined, diskFailed: true }, 'Okunabilen ölçümlerde dikkat isteyen bir şey yok. Node hazır, bellek ve CPU rahat. Okunamadı, denetlenmedi: kök disk.'],
+    ['hazır bilgisi gelmiyor: "sorun yok" denmez', { row: row({ ready: undefined, diskUsedPct: 40 }) }, 'Okunabilen ölçümlerde dikkat isteyen bir şey yok. Node\'da bellek, CPU ve kök disk rahat. Gelmiyor, denetlenmedi: hazır bilgisi.'],
+    ['kök disk gelmiyor', { row: row(), disk: disk({ sizeBytes: undefined, freeBytes: undefined }) }, 'Okunabilen ölçümlerde dikkat isteyen bir şey yok. Node hazır, bellek ve CPU rahat. Gelmiyor, denetlenmedi: kök disk.'],
     ['hiç ölçüm yok', { row: undefined, disk: disk({ sizeBytes: undefined, freeBytes: undefined }) }, "Bu node'un ölçümü gelmiyor; durumu denetlenemedi."],
     ['eşiğin altında ama hızla doluyor', { row: row({ diskUsedPct: 80 }), disk: disk({ recent: six(x => 70 + 10 * x) }) }, 'Dikkat isteyen bir şey yok. Kök disk %80 dolu; bu hızla yaklaşık 12 sa sonra dolar. Node hazır, bellek ve CPU rahat.'],
   ])('%s', (_n, o, want) => { expect(say(o)).toBe(want); });

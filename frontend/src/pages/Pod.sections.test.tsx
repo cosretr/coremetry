@@ -43,7 +43,7 @@ const rec = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const m = vi.hoisted(() => ({ calls: [] as { name: string; args: unknown[] }[], entityDisabled: false, app: [] as unknown[],
+const m = vi.hoisted(() => ({ calls: [] as { name: string; args: unknown[] }[], entityDisabled: false, app: [] as unknown[], problems: [] as unknown[],
   trend: [{ bucket: 1, cpuCores: 0.2, memBytes: 1e8 }, { bucket: 61, cpuCores: 0.2, memBytes: 1e8 }] as unknown[],
   scope: { mode: 'pod', clusterValue: 'prod-a', workload: 'wl:c-1/shop/Deployment/cart' } as { mode: string; clusterValue?: string; service?: string; workload?: string } }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -64,7 +64,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     clusterPodNetwork: async () => ({ series: [] }),
     hostAppUsage: async () => ({ host: 'cart-7d9f-aaaaa', services: m.app }),
     hostDetail: async () => ({ host: 'cart-7d9f-aaaaa', services: [], trend: [] }),
-    problems: async () => ({ items: [] }),
+    problems: async () => ({ items: m.problems }),
     spanMetricBatch: async () => ({ series: {}, stepSeconds: 60 }),
     podTraceScope: async () => m.scope,
     anomalyEvents: async () => ({ items: [], activeTotal: 0, clearedTotal: 0, truncated: false }),
@@ -154,7 +154,7 @@ function memoryStorage(): Storage {
 }
 beforeEach(() => {
   m.calls.length = 0;
-  m.entityDisabled = false;
+  m.entityDisabled = false; m.problems = [];
   lang.v = 'tr';
   m.scope = { mode: 'pod', clusterValue: 'prod-a', workload: 'wl:c-1/shop/Deployment/cart' };
   try { localStorage.clear(); } catch { /* jsdom */ }
@@ -242,6 +242,12 @@ describe('Pod S0 — mount\'ta çizilen bölümler', () => {
     expect(el.querySelector('[data-testid="pod-lead"]')?.textContent).toBe("Sorun görünmüyor. Bellek son 6 saatte artmıyor.Bu pod'un servisinde açık problem yok.");
     expect(text).not.toContain('Kardeş pod\'lar');
     expect(text).not.toContain('Aynı iş yükündeki diğer pod');
+  });
+
+  it('öteki pod\'a yazılmış problem bu pod\'un satırına düşmez', async () => {
+    m.problems = [{ id: 'p1', status: 'open', service: 'cart', pod: 'cart-7d9f-bbbbb', ruleName: 'GC', severity: 'warning' }];
+    const el = await mount(URL_FULL, 'entityContainers');
+    expect(el.querySelector('[data-testid="pod-problem-line"]')?.textContent).toBe("Bu pod'un servisinde açık problem yok.");
   });
 
   it('meta satırı: servis, iş yükü (entity modeli, S2), yaş; sürüm etiketi yoksa çizilmez', async () => {

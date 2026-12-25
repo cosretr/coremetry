@@ -39,8 +39,9 @@ export interface ProblemText extends NoteText { href: string; title: string }
 const PROBLEM_NAMES = 5;
 const crit = (p: { severity: string }) => p.severity === 'critical';
 
-/** Açık problemlerin tek notu: adı ya da sayısı, bağlantısı, ipucunda kuralları. Boş liste → null. */
-export function problemText(items: readonly { id: string; service: string; rule: string; severity: string }[], lang: Lang): ProblemText | null {
+/** Açık problemlerin tek notu: adı ya da sayısı, bağlantısı, ipucunda kuralları. Boş liste → null.
+ *  nameOnly: eşleşme yalnız pod adıyla; ipucu bunu söyler. */
+export function problemText(items: readonly { id: string; service: string; rule: string; severity: string }[], lang: Lang, nameOnly = false): ProblemText | null {
   if (!items.length) return null;
   const sorted = [...items].sort((a, b) => Number(crit(b)) - Number(crit(a)));
   const [first] = sorted;
@@ -50,6 +51,6 @@ export function problemText(items: readonly { id: string; service: string; rule:
     tone: crit(first) ? 'err' : 'warn',
     text: sorted.length === 1 ? tf('hosts.att.problem', lang, { rule: first.rule }) : tf('hosts.att.problems', lang, { n: count(sorted.length, lang) }),
     href: sorted.length > 1 && oneService ? subjectProblemsHref(first.service) : problemHref(first.id),
-    title: sorted.length > PROBLEM_NAMES ? `${names}\n+${sorted.length - PROBLEM_NAMES}` : names,
+    title: [names, sorted.length > PROBLEM_NAMES ? `+${sorted.length - PROBLEM_NAMES}` : '', nameOnly ? t('hosts.att.nameOnly', lang) : ''].filter(Boolean).join('\n'),
   };
 }

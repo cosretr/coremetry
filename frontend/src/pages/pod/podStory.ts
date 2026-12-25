@@ -4,7 +4,7 @@
 // "okunamadı" asla aynı yazılmaz; durum sözcüğü ile cümle tek kuraldan çıkar.
 import type {
   ClusterNamedSeries, ClusterPodMemoryTrend, ClusterPodResources, ClusterPodRow, ClusterPodSiblingsMemory,
-  EntityContainerStatus, HostAppService,
+  EntityContainerStatus, HostAppReading, HostAppService,
 } from '@/lib/types';
 import { t, tf, type Lang } from '@/lib/i18n';
 import { bytes } from '@/lib/format/bytes';
@@ -12,12 +12,15 @@ import { NO_DATA } from '@/lib/format/lang';
 import { count, decimal, fixed } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { agoTime } from '@/lib/format/time';
-import { trPoss } from '@/lib/trSuffix';
+import { trPoss, trPossLoc } from '@/lib/trSuffix';
 import { CPU_THROTTLE_THRESHOLD_PCT } from '@/features/anomalies/cpuThrottleChart';
 import { podContainerNames, type PodLine, type ThrottleState } from '@/pages/clusters/podCharts';
 import { podReadyText } from '@/pages/clusters/podUsage';
 import { isStale } from '@/pages/host/hostAttention';
 import { podSentence, podStatusWord, type PodStatusWord } from './podSentence';
+
+/** Podun toplam sınırı yokken kendi sınırına dayanan konteyner. */
+export interface NearContainer { name: string; what: 'mem' | 'cpu'; pct: number }
 
 /** Bir şey sınırın bu payını geçince "Dikkat" (podStatusWord ile aynı eşik). */
 const NEAR_LIMIT_PCT = 90;
@@ -68,6 +71,10 @@ export interface PodStoryInput {
   workloadKind?: string;
   /** Doğrudan bu pod'a yazılmış açık Problem sayısı. */
   ownProblems: number;
+  /** Kendi sınırına dayanan konteyner; yalnız podun toplam sınırı bilinmiyorken bakılır. */
+  nearCtr?: NearContainer;
+  /** Sınırlar okunamadı: "sınıra yakın mı" denetlenmedi. */
+  limitsUnread?: boolean;
 }
 
 const highPct = (tr: ClusterPodMemoryTrend | undefined): number =>
@@ -77,7 +84,7 @@ const highPct = (tr: ClusterPodMemoryTrend | undefined): number =>
 export function podVerdict(i: PodStoryInput): PodStatusWord | null {
   const w = podStatusWord(i.row, i.containers);
   if (w === 'Sorunlu' || i.row?.unschedulable) return 'Sorunlu';
-  if (w === 'Dikkat' || i.ownProblems > 0 || i.trend?.kind === 'growing'
+  if (w === 'Dikkat' || i.ownProblems > 0 || i.trend?.kind === 'growing' || !!i.nearCtr
     || highPct(i.trend) >= NEAR_LIMIT_PCT || (i.row?.cpuPct ?? 0) >= NEAR_LIMIT_PCT) return 'Dikkat';
   return w;
 }
@@ -102,6 +109,25 @@ function etaText(tr: ClusterPodMemoryTrend, lang: Lang): string {
     : tf('podpage.lead.etaPod', lang, { when, limit });
 }
 
+/** Birim aynıysa bir kez: "1,0 ile 2,6 GiB arasında". */
+function betweenText(tr: ClusterPodMemoryTrend, lang: Lang): { low: string; high: string } {
+  const low = memText(tr.lowBytes, lang);
+  const high = memText(tr.highBytes, lang);
+  const [lowNum, lowUnit] = low.split(' ');
+  return { low: high.endsWith(` ${lowUnit}`) ? lowNum : low, high };
+}
+
+/** Değişti ama ne düzenli artış ne inip çıkma: başı ile sonu arasındaki fark
+ *  salınımın yarısını geçiyorsa yönü söylenir. "Artmıyor" denmez. */
+function changedSentence(tr: ClusterPodMemoryTrend, h: number, lang: Lang): string {
+  const net = (tr.toBytes ?? 0) - (tr.fromBytes ?? 0);
+  const swing = (tr.highBytes ?? 0) - (tr.lowBytes ?? 0);
+  if (Math.abs(net) > swing / 2) {
+    return tf(net > 0 ? 'podpage.lead.rose' : 'podpage.lead.fell', lang, { h, from: memText(tr.fromBytes, lang), to: memText(tr.toBytes, lang) });
+  }
+  return tf('podpage.lead.moved', lang, { h, ...betweenText(tr, lang) });
+}
+
 /** Eğilim cümlesi (artış dışı); okunamayan ya da söylenemeyen neden yazılır. */
 function memorySentence(i: PodStoryInput, lang: Lang): string {
   const tr = i.trend;
@@ -109,17 +135,13 @@ function memorySentence(i: PodStoryInput, lang: Lang): string {
   if (!tr) return '';
   const h = Math.round(tr.windowSec / 3600);
   if (tr.kind === 'steady') return tf('podpage.lead.steady', lang, { h });
+  if (tr.kind === 'changed') return changedSentence(tr, h, lang);
   if (tr.kind === 'unknown') return tr.reason ? tf(`podpage.lead.why.${tr.reason}`, lang, { h }) : '';
   if (tr.kind !== 'cycling') return '';
   const min = Math.round((tr.periodSec ?? 0) / 60);
   const every = min < 1 ? t('podpage.lead.everyIrregular', lang)
     : min < 90 ? tf('podpage.lead.everyMin', lang, { n: min }) : tf('podpage.lead.everyHour', lang, { n: decimal(tr.periodSec! / 3600, lang) });
-  const low = memText(tr.lowBytes, lang);
-  const high = memText(tr.highBytes, lang);
-  // Birim aynıysa bir kez: "1,0 ile 2,6 GiB arasında".
-  const [lowNum, lowUnit] = low.split(' ');
-  const range = high.endsWith(` ${lowUnit}`) ? lowNum : low;
-  const out = [tf('podpage.lead.cycle', lang, { h, every, low: range, high })];
+  const out = [tf('podpage.lead.cycle', lang, { h, every, ...betweenText(tr, lang) })];
   const hp = highPct(tr);
   if (hp > 0) out.push(tf('podpage.lead.cycleHigh', lang, { pct: ofLimitText(hp, lang) }));
   return out.join(' ');
@@ -130,7 +152,14 @@ export function siblingsText(i: Pick<PodStoryInput, 'siblings' | 'workloadKind'>
   const s = i.siblings;
   const last = s?.avg.length ? s.avg[s.avg.length - 1].value : 0;
   if (!s || s.count < 1 || last <= 0) return '';
-  return tf('podpage.lead.siblings', lang, { wl: workloadOfText(i.workloadKind, lang), n: s.count, mem: memText(last, lang) });
+  return tf(s.truncated ? 'podpage.lead.siblingsPart' : 'podpage.lead.siblings', lang, { total: s.pods, wl: workloadOfText(i.workloadKind, lang), n: s.count, mem: memText(last, lang) });
+}
+
+/** "app konteyneri kendi bellek sınırının %95'inde" (noktasız). */
+function nearCtrText(n: NearContainer | undefined, lang: Lang): string {
+  if (!n) return '';
+  const r = Math.round(n.pct);
+  return tf(`podpage.lead.nearCtr.${n.what}`, lang, { ctr: n.name, pct: lang === 'tr' ? `%${trPossLoc(r)}` : percent(r, lang, { from: 'pct' }) });
 }
 
 const noDot = (x: string) => x.replace(/\.$/, '');
@@ -143,6 +172,9 @@ export function podLead(i: PodStoryInput, lang: Lang): PodLead {
   const growing = tr?.kind === 'growing';
   const nearLimit = (i.row?.memPct ?? 0) >= NEAR_LIMIT_PCT;
   const state = podSentence(i.row, i.containers, lang);
+  const near = nearCtrText(i.nearCtr, lang);
+  const nearLine = near && `${near}.`;
+  const unread = i.limitsUnread ? t('podpage.lead.limitsUnread', lang) : '';
   const reason = i.row?.unschedulable ? t('podpage.lead.unschedulable', lang)
     : word === 'Sorunlu' ? noDot(state) : '';
   const h = Math.round((tr?.windowSec ?? 0) / 3600);
@@ -151,26 +183,26 @@ export function podLead(i: PodStoryInput, lang: Lang): PodLead {
     ? `: ${tf('podpage.lead.fromTo', lang, { from: memText(tr.fromBytes, lang), to: memText(tr.toBytes, lang) })}${sentence(etaText(tr, lang))}` : '';
   const sib = growing || nearLimit ? siblingsText(i, lang) : '';
   if (reason) {
-    return { bold: reason, tail: `.${sentence(growing ? `${growBold}${growTail}` : memorySentence(i, lang), sib)}` };
+    return { bold: reason, tail: `.${sentence(growing ? `${growBold}${growTail}` : memorySentence(i, lang), sib, nearLine, unread)}` };
   }
   if (growing) {
     const cpu = i.row?.cpuPct ?? 0;
     const cpuText = cpu >= NEAR_LIMIT_PCT ? tf('podpage.lead.cpuNear', lang, { pct: ofLimitText(cpu, lang) })
       : cpu > 0 && cpu < 70 ? tf('podpage.lead.cpuFine', lang, { h }) : tf('podpage.lead.noRestart', lang, { h });
-    return { bold: growBold, tail: `${growTail}${sentence(sib, cpuText, i.ownProblems > 0 ? t('podpage.lead.ownProblemToo', lang) : '')}` };
+    return { bold: growBold, tail: `${growTail}${sentence(sib, nearLine, cpuText, unread, i.ownProblems > 0 ? t('podpage.lead.ownProblemToo', lang) : '')}` };
   }
-  if (highPct(tr) >= NEAR_LIMIT_PCT) return { bold: t('podpage.lead.cycleNear', lang), tail: `.${sentence(memorySentence(i, lang))}` };
+  if (highPct(tr) >= NEAR_LIMIT_PCT) return { bold: t('podpage.lead.cycleNear', lang), tail: `.${sentence(memorySentence(i, lang), nearLine, unread)}` };
   if (word === 'Dikkat') {
     const causes = podStatusWord(i.row, i.containers) === 'Dikkat' || (i.row?.cpuPct ?? 0) >= NEAR_LIMIT_PCT;
     const own = i.ownProblems > 0;
     return {
-      bold: own ? tf('podpage.lead.ownProblem', lang, { n: i.ownProblems }) : noDot(state),
-      tail: `.${sentence(own && causes ? state : '', memorySentence(i, lang), sib)}`,
+      bold: own ? tf('podpage.lead.ownProblem', lang, { n: i.ownProblems }) : causes || !near ? noDot(state) : near,
+      tail: `.${sentence(own && causes ? state : '', own || causes ? nearLine : '', memorySentence(i, lang), sib, unread)}`,
     };
   }
-  if (word === 'Sağlıklı') return { bold: t('podpage.lead.ok', lang), tail: `.${sentence(memorySentence(i, lang))}` };
+  if (word === 'Sağlıklı') return { bold: t('podpage.lead.ok', lang), tail: `.${sentence(memorySentence(i, lang), unread)}` };
   // Faz bilinmiyor (kube-state yok): "sorun yok" denmez.
-  return { bold: t('podpage.lead.noState', lang), tail: `.${sentence(memorySentence(i, lang))}` };
+  return { bold: t('podpage.lead.noState', lang), tail: `.${sentence(memorySentence(i, lang), nearLine, unread)}` };
 }
 
 // ── uygulamanın kendi ölçümü ──
@@ -181,13 +213,29 @@ export function appStale(s: Pick<HostAppService, 'lastSeen'>, nowMs: number): bo
 
 const heapPct = (s: HostAppService): number => (s.heapBytes && s.heapLimitBytes ? (s.heapBytes / s.heapLimitBytes) * 100 : 0);
 
+/** Uygulama okumasının eksikleri (GET /api/hosts/app-usage). */
+export interface AppGaps {
+  /** Aynı addaki pod sayısı; ölçümün hangisinin olduğu ayırt edilemedi. */
+  sameName?: number;
+  /** Okunamayan parçalar: "uygulama göndermiyor" sayılmaz. */
+  lost?: readonly AppPart[];
+}
+export type AppPart = NonNullable<HostAppReading['failed']>[number];
+
+function lostText(lost: readonly AppPart[] | undefined, lang: Lang): string {
+  return (['cpu', 'memory'] as const).filter(p => lost?.includes(p)).map(p => t(`podpage.app.lost.${p}`, lang)).join(' ');
+}
+
 /** Küme metriği olmayan pod'un cümlesi: eldeki sayı ne diyor, ne eksik. */
-export function appLead(o: { services: readonly HostAppService[] | undefined; failed: boolean; source: Exclude<PodSource, 'pending' | 'cluster'>; nodeKnown: boolean; nowMs: number }, lang: Lang): PodLead {
+export function appLead(o: { services: readonly HostAppService[] | undefined; failed: boolean; source: Exclude<PodSource, 'pending' | 'cluster'>; nodeKnown: boolean; nowMs: number } & AppGaps, lang: Lang): PodLead {
   const why = t(`podpage.app.why.${o.source}`, lang);
   if (o.failed) return { bold: t('podpage.app.leadFailed', lang), tail: `: ${why} ${t('podpage.app.failedToo', lang)}` };
+  if (o.sameName) return { bold: tf('podpage.app.leadSameName', lang, { n: o.sameName }), tail: `. ${why}` };
   const all = o.services ?? [];
+  const lost = lostText(o.lost, lang);
+  if (all.length === 0 && lost) return { bold: t('podpage.app.leadFailed', lang), tail: `: ${why} ${lost}` };
   if (all.length === 0) return { bold: t('podpage.app.leadNone', lang), tail: `: ${why} ${t('podpage.app.noneToo', lang)}` };
-  const incomplete = `. ${t('podpage.app.incomplete', lang)} ${why}`;
+  const incomplete = `. ${t('podpage.app.incomplete', lang)} ${why}${lost && ` ${lost}`}`;
   const missing = t(o.nodeKnown ? 'podpage.app.missing' : 'podpage.app.missingNode', lang);
   const live = all.filter(s => !appStale(s, o.nowMs));
   if (live.length === 0) {
@@ -198,7 +246,7 @@ export function appLead(o: { services: readonly HostAppService[] | undefined; fa
   if (heap) return { bold: tf('podpage.app.leadHeap', lang, { pct: pctOf(heapPct(heap), lang) }), tail: `${incomplete} ${missing}` };
   const cpu = live.find(s => (s.cpuPct ?? 0) >= NEAR_LIMIT_PCT);
   if (cpu) return { bold: tf('podpage.app.leadCpu', lang, { pct: pctOf(cpu.cpuPct!, lang) }), tail: `${incomplete} ${missing}` };
-  return { bold: t('podpage.app.leadOk', lang), tail: `${t('podpage.app.leadOkBut', lang)} ${why} ${missing}` };
+  return { bold: t('podpage.app.leadOk', lang), tail: `${t('podpage.app.leadOkBut', lang)} ${why}${lost && ` ${lost}`} ${missing}` };
 }
 
 /** Bellek ölçüsünün adı: JVM / .NET / süreç. */
@@ -228,30 +276,35 @@ export function jvmLine(s: HostAppService | undefined, podMem: number | null | u
 
 // ── servis tablosunun "Uygulamanın ölçtüğü" hücreleri ──
 export interface AppCell { text: string; tip?: string; faint?: boolean; sort: number }
-export interface AppReadState { pending: boolean; failed: boolean; nowMs: number; podMem?: number | null }
+export interface AppReadState extends AppGaps { pending: boolean; failed: boolean; nowMs: number; podMem?: number | null }
+
+export const sameNameText = (n: number, lang: Lang): string => tf('podpage.app.sameName', lang, { n });
 
 function missingCell(s: HostAppService | undefined, st: AppReadState, lang: Lang): AppCell | null {
   if (st.pending) return { text: '…', faint: true, sort: -1 };
   if (st.failed) return { text: NO_DATA, tip: t('podpage.app.readFailed', lang), faint: true, sort: -1 };
+  if (st.sameName) return { text: NO_DATA, tip: sameNameText(st.sameName, lang), faint: true, sort: -1 };
   if (s && appStale(s, st.nowMs)) return { text: tf('podpage.app.stale', lang, { t: agoTime(s.lastSeen, lang, st.nowMs) }), faint: true, sort: -1 };
   return null;
 }
-const notSent = (lang: Lang): AppCell => ({ text: NO_DATA, tip: t('podpage.app.notSent', lang), faint: true, sort: -1 });
+/** Ölçüm yok: uygulama göndermiyor mu, o parça okunamadı mı. */
+const noValue = (part: AppPart, st: AppReadState, lang: Lang): AppCell =>
+  ({ text: NO_DATA, tip: t(st.lost?.includes(part) ? 'podpage.app.readFailed' : 'podpage.app.notSent', lang), faint: true, sort: -1 });
 
 export function appCpuCell(s: HostAppService | undefined, st: AppReadState, lang: Lang): AppCell {
   const miss = missingCell(s, st, lang);
   if (miss) return miss;
-  if (s?.cpuPct == null) return notSent(lang);
+  if (s?.cpuPct == null) return noValue('cpu', st, lang);
   const pct = percent(s.cpuPct, lang, { from: 'pct' });
   return s.cpuCount
     ? { text: tf('podpage.app.cpuOf', lang, { pct, n: count(s.cpuCount, lang) }), sort: s.cpuPct }
-    : { text: pct, tip: t('podpage.app.cpuNoCount', lang), sort: s.cpuPct };
+    : { text: pct, tip: t(st.lost?.includes('cores') ? 'podpage.app.coresFailed' : 'podpage.app.cpuNoCount', lang), sort: s.cpuPct };
 }
 
 export function appMemCell(s: HostAppService | undefined, st: AppReadState, lang: Lang): AppCell {
   const miss = missingCell(s, st, lang);
   if (miss) return miss;
-  if (s?.memBytes == null) return notSent(lang);
+  if (s?.memBytes == null) return noValue('memory', st, lang);
   const text = `${appMemName(s.runtime, lang)} ${memText(s.memBytes, lang)}`;
   const inside = st.podMem && st.podMem >= s.memBytes ? tf('podpage.app.inPod', lang, { pod: memText(st.podMem, lang) }) : '';
   return { text: inside ? `${text} · ${inside}` : text, tip: jvmLine(s, st.podMem, lang) || undefined, sort: s.memBytes };
@@ -334,18 +387,19 @@ export function appTiles(services: readonly HostAppService[], st: AppReadState, 
   const cpu = live.filter(s => s.cpuPct != null).sort((a, b) => b.cpuPct! - a.cpuPct!)[0];
   const old = live.length === 0 && services.length > 0
     ? tf('podpage.app.stale', lang, { t: agoTime(Math.max(...services.map(s => s.lastSeen)), lang, st.nowMs) }).replace(/^— /, '') : '';
-  const none = st.pending ? '' : st.failed ? t('podpage.app.readFailed', lang) : old || t('podpage.app.notSent', lang);
+  const none = (part: AppPart) => (st.pending ? '' : st.failed ? t('podpage.app.readFailed', lang)
+    : st.sameName ? sameNameText(st.sameName, lang) : old || noValue(part, st, lang).tip!);
   const dash = st.pending ? '…' : NO_DATA;
   const runtime = mem.length && mem.every(s => s.runtime === mem[0].runtime) ? mem[0].runtime : undefined;
   return [
     {
       id: 'mem', label: tf('podpage.app.memTile', lang, { name: appMemName(runtime, lang) }),
       value: mem.length ? memText(mem.reduce((a, s) => a + s.memBytes!, 0), lang) : dash,
-      sub: !mem.length ? none : mem.length > 1 ? tf('podpage.app.sumOf', lang, { n: mem.length }) : t('podpage.app.ownMeasure', lang),
+      sub: !mem.length ? none('memory') : mem.length > 1 ? tf('podpage.app.sumOf', lang, { n: mem.length }) : t('podpage.app.ownMeasure', lang),
     },
     {
       id: 'cpu', label: 'CPU', value: cpu ? percent(cpu.cpuPct, lang, { from: 'pct' }) : dash,
-      sub: !cpu ? none : [live.length > 1 ? cpu.service : '', cpu.cpuCount
+      sub: !cpu ? none('cpu') : [live.length > 1 ? cpu.service : '', cpu.cpuCount
         ? tf('podpage.app.cpuShare', lang, { n: count(cpu.cpuCount, lang) }) : t('podpage.app.cpuShareNoCount', lang)].filter(Boolean).join(' · '),
       tone: nearTone(cpu?.cpuPct ?? 0),
     },
@@ -360,10 +414,43 @@ export interface ContainerUsage { name: string; mem: UsageCell; cpu: UsageCell; 
 export function lastValue(s: ClusterNamedSeries | undefined): number | null {
   return s && s.points.length > 0 ? s.points[s.points.length - 1].value : null;
 }
-/** Kısıtlama serilerinin son örneklerinin en büyüğü (%); seri yoksa null. */
-export function lastThrottlePct(series: readonly ClusterNamedSeries[] | null | undefined): number | null {
-  const v = (series ?? []).map(lastValue).filter((x): x is number => x != null);
+type SeriesList = readonly ClusterNamedSeries[] | null | undefined;
+/**
+ * Biten konteynerler (init, yeniden adlandırılan): serisi var ama artık
+ * ölçülmüyor. Son değeri "şimdi" değildir. Sunucunun canlı listesi yoksa
+ * serinin sonu ötekilerden iki adım eskiyse bitmiş sayılır.
+ */
+export function endedContainers(lists: readonly SeriesList[], running: readonly string[] | null | undefined): Set<string> {
+  const end = new Map<string, number>();
+  let step = 0;
+  for (const s of lists.flatMap(l => l ?? [])) {
+    const n = s.points.length;
+    if (n === 0) continue;
+    end.set(s.name, Math.max(end.get(s.name) ?? 0, s.points[n - 1].bucket));
+    if (n > 1) step = Math.max(step, s.points[n - 1].bucket - s.points[n - 2].bucket);
+  }
+  const last = Math.max(...end.values());
+  return new Set([...end].filter(([name, at]) => (running?.length ? !running.includes(name) : step > 0 && last - at > 2 * step)).map(([name]) => name));
+}
+
+/** Kısıtlama serilerinin son örneklerinin en büyüğü (%); biten konteyner sayılmaz, seri yoksa null. */
+export function lastThrottlePct(series: SeriesList, running?: readonly string[] | null): number | null {
+  const ended = endedContainers([series], running);
+  const v = (series ?? []).filter(s => !ended.has(s.name)).map(lastValue).filter((x): x is number => x != null);
   return v.length ? Math.max(...v) : null;
+}
+
+/** Podun toplam sınırı bilinmiyorken: kendi sınırının %90'ını geçen çalışan konteyner (en yükseği). */
+export function nearContainer(res: ClusterPodResources | undefined, what: { mem: boolean; cpu: boolean }): NearContainer | undefined {
+  const ended = endedContainers([res?.mem, res?.cpu], res?.running);
+  const all = (res?.containers ?? []).filter(c => !ended.has(c.container)).flatMap(c => {
+    const pct = (list: SeriesList, limit: number | undefined) => (limit ? ((lastValue((list ?? []).find(s => s.name === c.container)) ?? 0) / limit) * 100 : 0);
+    return [
+      ...(what.mem ? [{ name: c.container, what: 'mem' as const, pct: pct(res?.mem, c.memLimitBytes) }] : []),
+      ...(what.cpu ? [{ name: c.container, what: 'cpu' as const, pct: pct(res?.cpu, c.cpuLimitCores) }] : []),
+    ];
+  });
+  return all.filter(x => x.pct >= NEAR_LIMIT_PCT).sort((a, b) => b.pct - a.pct)[0];
 }
 
 export interface ContainerUsageInput {
@@ -383,7 +470,10 @@ export function containerUsage(o: ContainerUsageInput, lang: Lang): ContainerUsa
     return { text: plain(v), tip: t(d?.limitsFailed ? 'podpage.ctr.limitFailed' : 'podpage.ctr.noLimit', lang) };
   };
   const failed = o.resState === 'failed';
+  const ended = endedContainers([d?.mem, d?.cpu, o.throttle], d?.running);
+  const done: UsageCell = { text: t('podpage.ctr.done', lang), tip: t('podpage.ctr.doneTip', lang), faint: true };
   return names.map(name => {
+    if (ended.has(name)) return { name, mem: done, cpu: done, throttle: done };
     const lim = (d?.containers ?? []).find(c => c.container === name);
     const find = (list: readonly ClusterNamedSeries[] | null | undefined) => lastValue((list ?? []).find(s => s.name === name));
     const cores = (x: number) => decimal(x, lang);

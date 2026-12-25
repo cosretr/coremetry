@@ -28,7 +28,7 @@ import type { EntityDetailResponse, EntityRecord, EntityServiceRow, EntitySeenAg
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
-import { count, fixed } from '@/lib/format/number';
+import { count, decimal, fixed } from '@/lib/format/number';
 import { errorTone } from '@/lib/format/tone';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot';
@@ -36,7 +36,7 @@ import { SectionHead } from '@/components/coremetry/SectionHead';
 import { useOpenProblems } from '@/components/coremetry/host/openProblems';
 import { NodeDetails, NodeServerView } from '@/components/coremetry/host/NodeServerView';
 import { problemsAt } from '@/pages/host/hostAttention';
-import { encodeRange } from '@/lib/urlState';
+import { tracesPivotHref } from '@/lib/pivotHref';
 import { HostEntityPage } from '@/pages/host/HostEntityPage';
 import { isHostEntityId } from '@/pages/host/hostPage';
 
@@ -122,7 +122,15 @@ const svcCols = (lang: Lang): ColumnDef<EntityServiceRow>[] => [
   { id: 'avgMs',   label: t('podpage.col.avgMs', lang), sortValue: s => s.avgMs,   numeric: true, width: 90 },
 ];
 // Node sayfası: servis satırından o servisin trace'lerine (operatör onayı 2026-12-25).
-const nodeSvcCols = (lang: Lang): ColumnDef<EntityServiceRow>[] => [...svcCols(lang), { id: 'traces', label: t('nodepg.col.traces', lang), width: 110 }];
+// Hız ve oran: çıplak sayı aralığın uzunluğuna bağlıydı (sayılar ipucunda).
+const nodeSvcCols = (lang: Lang): ColumnDef<EntityServiceRow>[] => [
+  ...svcCols(lang).slice(0, 2),
+  { id: 'rate', label: t('nodepg.col.rate', lang), sortValue: s => s.spans, numeric: true, width: 100 },
+  { id: 'errPct', label: t('podpage.col.errPct', lang), sortValue: s => errPctOf(s) ?? -1, numeric: true, width: 90 },
+  { id: 'avgMs', label: t('podpage.col.avgMs', lang), sortValue: s => s.avgMs, numeric: true, width: 90 },
+  { id: 'traces', label: t('nodepg.col.traces', lang), width: 110 },
+];
+const errPctOf = (s: EntityServiceRow): number | null => (s.spans > 0 ? (100 * s.errors) / s.spans : null);
 const podSvcCols = (lang: Lang): ColumnDef<EntitySeenAgg>[] => [
   { id: 'pod',       label: t('entityD.col.pod', lang), sortValue: r => r.pod,       naturalDir: 'asc', flex: true, minWidth: 160 },
   { id: 'namespace', label: t('entityD.col.namespace', lang), sortValue: r => r.namespace, naturalDir: 'asc', width: 160 },
@@ -151,6 +159,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
   const rows = svc?.rows ?? [];
   const isNode = entity.type === 'node' && !!cluster;
   const problems = useOpenProblems(isNode);
+  const windowSec = Math.max(1, (to - from) / 1e9);
   const svcColsL = useMemo(() => (isNode ? nodeSvcCols : svcCols)(lang), [lang, isNode]);
   const podColsL = useMemo(() => podSvcCols(lang), [lang]);
   const svcDt = useDataTable<EntityServiceRow>({ storageKey: isNode ? 'entity-node-services' : 'entity-detail-services', columns: svcColsL, rows: svc?.services ?? [] });
@@ -240,17 +249,26 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
             {!svc || svcDt.sortedRows.length === 0 ? <DataTableState dt={svcDt} {...svcState} /> : svcDt.sortedRows.map(s => (
               <tr key={s.service} className={svc.services.length > 100 ? 'cv-row' : undefined}>
                 <DataTableCell dt={svcDt} col="service" row={s} title={s.service}>
-                  {isNode && problems.state === 'ok' && <HealthDot level={healthFromProblems(problemsAt(problems.index, { pods: [], services: [s.service] }).inherited)} />}
+                  {isNode && problems.state === 'ok' && <HealthDot level={healthFromProblems(problemsAt(problems.index, { pods: [], services: [s.service] }).inherited.map(p => ({ status: 'open', severity: p.severity })))} />}
                   {isNode && ' '}
                   <EntityLink to={{ kind: 'service', name: s.service, opts: { range: pageRange } }} className="sec">{s.service}</EntityLink>
                 </DataTableCell>
                 <DataTableCell dt={svcDt} col="pods" row={s} value={s.pods} />
-                <DataTableCell dt={svcDt} col="spans" row={s} value={s.spans} />
-                <DataTableCell dt={svcDt} col="errors" row={s} value={s.errors} />
+                {isNode ? (
+                  <>
+                    <DataTableCell dt={svcDt} col="rate" row={s} title={tf('nodepg.svcSpans', lang, { n: count(s.spans, lang) })} value={decimal(s.spans / windowSec, lang)} />
+                    <DataTableCell dt={svcDt} col="errPct" row={s} title={tf('nodepg.svcErrors', lang, { n: count(s.errors, lang) })} value={percent(errPctOf(s), lang, { from: 'pct' })} />
+                  </>
+                ) : (
+                  <>
+                    <DataTableCell dt={svcDt} col="spans" row={s} value={s.spans} />
+                    <DataTableCell dt={svcDt} col="errors" row={s} value={s.errors} />
+                  </>
+                )}
                 <DataTableCell dt={svcDt} col="avgMs" row={s} value={fixed(s.avgMs, 1, lang)} />
                 {isNode && (
                   <DataTableCell dt={svcDt} col="traces" row={s}>
-                    <Link to={`/traces?service=${encodeURIComponent(s.service)}&range=${encodeURIComponent(encodeRange(pageRange))}`} className="sec">{t('nodepg.traces', lang)}</Link>
+                    <Link to={tracesPivotHref({ window: pageRange, service: s.service, filters: JSON.stringify([{ k: 'k8s.node.name', op: '=', v: [entity.name] }]) })} className="sec">{t('nodepg.traces', lang)}</Link>
                   </DataTableCell>
                 )}
               </tr>

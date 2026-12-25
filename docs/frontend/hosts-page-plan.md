@@ -9,6 +9,7 @@ Durum: **onaylandı** (operatör, 2026-12-25). Mockup: `docs/frontend/mockups/ho
 | 5 node sayfası · 8 sunucu sayfası · 9 pod ayrıntıları | yapıldı; node cümlesindeki pod sayısı dilim 7'de |
 | 6 listede pod sayıları Thanos'tan (karar 2) | **ertelendi**: prod maliyeti ölçülmedi |
 | 7 listede yeniden başlama, CPU sınırı, bellek artışı, Linux sunucu diski | **yapılmadı**; cümle ve "?" bunu söyler |
+| Node: servis başına istek/sn ve p95, başlıkta bölge | **yapılmadı**: pod özeti (`entity_seen_5m`) bütün span'leri sayar ve yüzdelik taşımaz, tabloda span/sn, hata % ve ortalama var. Bölge etiketi node kaydına alınmıyor; "toplanmayanlar"da yazar |
 | Karar 6 (durmuş havuz ve dolu disk Problem açsın) | bu planın dışında, ayrı iş |
 
 Kaynak: kod okuması. Prod'daki metrik adları, seri sayıları ve Thanos süresi **ölçülmedi**; mockup tarayıcıda bakılmadı.

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { HostDisk, HostStack, IISPool, SpanMetricSeries } from '@/lib/types';
+import { t } from '@/lib/i18n';
 import { currentSum, missingParts, serverSentence, type ServerSentenceInput } from './serverPage';
 
 const TO = 1_790_000_000_000;
@@ -23,6 +24,10 @@ describe('serverSentence', () => {
   it.each<[string, Partial<ServerSentenceInput>, string]>([
     ['sorun yok', { stack: stack(null, [disk('/', 40)]) }, 'Dikkat isteyen bir şey yok. Sunucunun işlemcisi, belleği ve diskleri rahat.'],
     ['disk ölçümü yoksa diskten söz edilmez', {}, 'Dikkat isteyen bir şey yok. Sunucunun işlemcisi ve belleği rahat.'],
+    ['ajanlı sunucuda disk gelmiyor: "sorun yok" denmez', { stack: stack(null, [], { kind: 'windows' }) },
+      'Okunabilen ölçümlerde dikkat isteyen bir şey yok. Sunucunun işlemcisi ve belleği rahat. Gelmiyor, denetlenmedi: diskler.'],
+    ['IIS var, havuz gelmiyor', { stack: stack([], [disk('C:', 20)]), now: undefined },
+      `Okunabilen ölçümlerde dikkat isteyen bir şey yok. Sunucunun diskleri rahat. Gelmiyor, denetlenmedi: ${t('hostsrv.part.iis', 'tr')}.`],
     ['ara değere rahat denmez', { now: { cpuPct: 70, memPct: 20 } }, 'Dikkat isteyen bir şey yok. Sunucunun belleği rahat.'],
     ['yüksek CPU', { now: { cpuPct: 91, memPct: 20 } }, 'CPU yüksek: %91. Sunucunun belleği rahat.'],
     ['dolan disk', { stack: stack(null, [disk('E:', 88)]), now: undefined }, 'E: diski %88 dolu, 58,0 GiB boş.'],
@@ -39,6 +44,9 @@ describe('serverSentence', () => {
     const s = serverSentence({ ...base, lastMetricMs: TO - 12 * 60_000, stack: stack(null, [disk('C:', 20)]) }, 'tr');
     expect(s.lead).toMatch(/^Veri gelmiyor: son ölçüm /);
     expect(s.rest).toEqual([]);
+  });
+  it('sunucu ölçümü kesildi, süreçler sürüyor: ikisi ayrı söylenir', () => {
+    expect(say({ lastMetricMs: TO - 12 * 60_000, processLive: true, stack: stack(null, [disk('C:', 20)]) })).toMatch(/^Sunucunun CPU ve bellek ölçümü kesildi: .* Servisler ölçüm göndermeyi sürdürüyor\.$/);
   });
   it('süresi yalnız alt sınır olarak bilinen havuz', () => {
     expect(say({ stack: stack([pool('a', 'stopped', { sinceSec: 3600, sinceAtLeast: true })]), now: undefined })).toBe('a uygulama havuzu en az 1 sa süredir durmuş.');

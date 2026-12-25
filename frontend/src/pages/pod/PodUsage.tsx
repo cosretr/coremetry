@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { t, tf, useLang } from '@/lib/i18n';
-import type { ClusterPodRow, ClusterPodSiblingsMemory, HostAppService } from '@/lib/types';
+import type { ClusterPodRow, ClusterPodSiblingsMemory, HostAppService, TimeRange } from '@/lib/types';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { Spinner } from '@/components/Spinner';
@@ -22,15 +22,17 @@ import { appCpuCell, appMemCell, appMemName, appStale, jvmLine, podHostname, wor
 export interface Zoom { onZoom?: (fromSec: number, toSec: number) => void; onZoomReset?: () => void }
 
 /** Uygulamanın gönderdiği CPU % ve bellek çizgileri (host.name = pod adı). */
-export function PodAppUsage({ pod, fromNs, toNs, services, nowMs, onZoom, onZoomReset }: Zoom & {
+export function PodAppUsage({ pod, fromNs, toNs, services, nowMs, places, onZoom, onZoomReset }: Zoom & {
   pod: string; fromNs: number; toNs: number; services: readonly HostAppService[]; nowMs: number;
+  /** Bu adı taşıyan pod sayısı: 1 değilse çizgi hepsinin karışımı olurdu, çizilmez. */
+  places: number;
 }) {
   const lang = useLang();
   const host = podHostname(pod);
   const q = useQuery({
     queryKey: ['host-detail', host, fromNs, toNs],
     queryFn: () => api.hostDetail(host, fromNs, toNs),
-    staleTime: 60_000, enabled: !!host,
+    staleTime: 60_000, enabled: !!host && places === 1,
   });
   const live = services.filter(s => !appStale(s, nowMs));
   const mems = live.filter(s => s.memBytes != null);
@@ -45,6 +47,7 @@ export function PodAppUsage({ pod, fromNs, toNs, services, nowMs, onZoom, onZoom
       mem: seriesList(hostTrendSeries(trend, sys ? 'procMemBytes' : 'memBytes', memName)),
     };
   }, [q.data, memName]);
+  if (places !== 1) return <div className="cl-trend__empty" role="status">{tf('podpage.app.noChartSameName', lang, { n: places })}</div>;
   if (q.isPending) return <Spinner />;
   if (q.isError) return <div className="cl-trend__empty" role="status">{t('podpage.app.readFailed', lang)}</div>;
   const xRange = { from: fromNs / 1e9, to: toNs / 1e9 };
@@ -71,7 +74,7 @@ export function PodAppUsage({ pod, fromNs, toNs, services, nowMs, onZoom, onZoom
 
 /** Seçim tek yerde: küme metriği mi, uygulamanın ölçümü mü (Genel, Metrik, klasik sayfa). */
 export function PodUsage({ story, chart, row, fromNs, toNs, layout, workloadKind, onZoom, onZoomReset }: Zoom & {
-  story: Pick<PodStory, 'usage' | 'chartFailed' | 'services' | 'nowMs' | 'siblings' | 'source'>;
+  story: Pick<PodStory, 'usage' | 'chartFailed' | 'services' | 'nowMs' | 'siblings' | 'source' | 'appPlaces'>;
   chart: PodChartArgs; row: ClusterPodRow | undefined;
   /** Sayfanın aralığı (uygulama ölçümü Thanos penceresine kelepçelenmez). */
   fromNs: number; toNs: number;
@@ -89,14 +92,14 @@ export function PodUsage({ story, chart, row, fromNs, toNs, layout, workloadKind
     <>
       {/* Pod biliniyor ama grafiği yok: cümle yalnız pod bulunamayınca bunu söyler. */}
       {story.source === 'cluster' && <div className="cl-trend__note">{t(story.chartFailed ? 'podpage.use.chartFailed' : 'podpage.use.chartEmpty', lang)}</div>}
-      <PodAppUsage pod={chart.pod} fromNs={fromNs} toNs={toNs} services={story.services} nowMs={story.nowMs} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <PodAppUsage pod={chart.pod} fromNs={fromNs} toNs={toNs} services={story.services} nowMs={story.nowMs} places={story.appPlaces} onZoom={onZoom} onZoomReset={onZoomReset} />
     </>
   );
 }
 
 function siblingLine(s: ClusterPodSiblingsMemory | undefined, kind: string | undefined, lang: 'tr' | 'en') {
   if (!s || s.count < 1 || s.avg.length === 0) return undefined;
-  return namedSeriesToSeries([{ name: tf('podpage.chart.siblings', lang, { wl: workloadOfText(kind, lang), n: s.count }), points: s.avg }], '');
+  return namedSeriesToSeries([{ name: tf(s.truncated ? 'podpage.chart.siblingsPart' : 'podpage.chart.siblings', lang, { total: s.pods, wl: workloadOfText(kind, lang), n: s.count }), points: s.avg }], '');
 }
 
 /** Pod'un ağı: gelen / giden bayt/sn; bölüm açılınca okunur. */
@@ -129,7 +132,7 @@ export function AppCellText({ c }: { c: AppCell }) {
 }
 
 /** Yeri bilinmeyen pod'un servisleri: uygulamanın ölçtükleri ve trace'leri. */
-export function PodAppServices({ services, state, tracesHref }: { services: readonly HostAppService[]; state: AppReadState; tracesHref: (service: string) => string }) {
+export function PodAppServices({ services, state, range, tracesHref }: { services: readonly HostAppService[]; state: AppReadState; range: TimeRange; tracesHref: (service: string) => string }) {
   const lang = useLang();
   const columns: ColumnDef<HostAppService>[] = [
     { id: 'service', label: t('podpage.path.service', lang), flex: true, minWidth: 180, sortValue: r => r.service, naturalDir: 'asc' },
@@ -143,7 +146,7 @@ export function PodAppServices({ services, state, tracesHref }: { services: read
       state={{ kind: 'empty', message: t('podpage.app.noneToo', lang) }}
       renderCell={(r, c) => {
         switch (c.id) {
-          case 'service': return <EntityLink to={{ kind: 'service', name: r.service }}>{r.service}</EntityLink>;
+          case 'service': return <EntityLink to={{ kind: 'service', name: r.service, opts: { range } }}>{r.service}</EntityLink>;
           case 'cpu': return <AppCellText c={appCpuCell(r, state, lang)} />;
           case 'mem': return <AppCellText c={appMemCell(r, state, lang)} />;
           default: return <Link to={tracesHref(r.service)}>{t('podpage.svc.open', lang)}</Link>;

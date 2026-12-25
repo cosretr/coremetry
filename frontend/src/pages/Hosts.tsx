@@ -199,7 +199,9 @@ export default function HostsPage() {
     return new Map(allRows.map(r => [r.key, rowAttention(r, index, src, toNs, lang)]));
   }, [allRows, problemsQ.data, attQ.data, nowRange, toNs, lang]);
   // Cümle ve sayılar ancak bütün okumalar bitince (ya da düşünce) yazılır.
-  const settled = !!q.data && !attQ.isPending && !kindsQ.isPending
+  // Aralık değişince ekranda kalan eski satırlar tam sayılmaz: sıra onlarla sabitlenirdi.
+  const stalePage = q.isPlaceholderData || attQ.isPlaceholderData || kindsQ.isPlaceholderData;
+  const settled = !!q.data && !stalePage && !attQ.isPending && !kindsQ.isPending
     && (!nowRange || (!problemsQ.isPending && !sourcesQ.isPending && nodesRead.settled));
 
   // Yeri kesin pod /pod'a, yalnız node olarak bilinen satır node sayfasına, gerisi host sayfasına.

@@ -43,8 +43,21 @@ describe('indexProblems + problemsAt', () => {
     ['servis değil, veritabanı', p('5', { kind: 'db' }), null],
     ['kapanmış', p('6', { status: 'resolved' }), null],
   ])('%s', (_n, problem, want) => {
-    const got = problemsAt(indexProblems([problem]), { pods: ['shop-0'], services: ['shop'] });
+    const got = problemsAt(indexProblems([problem]), { pods: [{ name: 'shop-0', services: ['shop'] }], services: ['shop'] });
     expect([got.own.length, got.inherited.length]).toEqual([want === 'own' ? 1 : 0, want === 'inherited' ? 1 : 0]);
+  });
+});
+
+describe('problemsAt: aynı adlı pod', () => {
+  const p = { id: '1', service: 'shop', pod: 'kafka-0' };
+  it.each<[string, { services?: string[]; shared?: boolean }, number, number]>([
+    ['servisi bu pod’da', { services: ['shop'] }, 1, 0],
+    ['servisi bu pod’da değil: başka pod’un', { services: ['pay'] }, 0, 0],
+    ['servisler bilinmiyor: yalnız ad', {}, 1, 1],
+    ['aynı adda başka pod var: yalnız ad', { services: ['shop'], shared: true }, 1, 1],
+  ])('%s', (_n, o, own, nameOnly) => {
+    const got = problemsAt(indexProblems([p]), { pods: [{ name: 'kafka-0', ...o }], services: o.services ?? [] });
+    expect([got.own.length, got.nameOnly.length]).toEqual([own, nameOnly]);
   });
 });
 

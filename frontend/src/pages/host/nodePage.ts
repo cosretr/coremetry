@@ -125,7 +125,14 @@ export function nodeSentence(i: NodeSentenceInput, lang: Lang): PageSentence {
 
   if (said.length) return { lead: said[0], rest: [...said.slice(1), ...rest], tone: notes[0]?.tone ?? 'warn' };
   if (!row && pct == null) return { lead: t(unread.length ? 'hostsrv.notChecked' : 'nodepg.noMetrics', lang), rest };
-  return { lead: t(unread.length ? 'hostsrv.fineRead' : 'hostsrv.fine', lang), rest };
+  // Gelmeyen ölçüm denetlenmemiştir: "sorun yok" kapsamına girmez.
+  const absent = [
+    ...(row && row.ready == null ? [t('nodepg.part.ready', lang)] : []),
+    ...(!row && !i.rowFailed ? [t('nodepg.part.row', lang)] : []),
+    ...(pct == null && !i.diskFailed ? [t('nodepg.part.disk', lang)] : []),
+  ];
+  if (absent.length) rest.push(tf('hostsrv.absent', lang, { names: joinAnd(absent, lang) }));
+  return { lead: t(unread.length + absent.length ? 'hostsrv.fineRead' : 'hostsrv.fine', lang), rest };
 }
 
 /** "namespace/pod" → o pod'un servisleri (trace'ten); çok span'li önce. */
@@ -147,6 +154,7 @@ export function nodeMissing(row: ClusterNodeRow | undefined, disk: NodeDisk | un
   if (row && row.ready == null) out.push(t('nodepg.part.ready', lang));
   if (row && row.netInBps == null && row.netOutBps == null) out.push(t('nodepg.part.net', lang));
   if (disk && !disk.trendFailed && !disk.recentFailed && !disk.sizeFailed && !disk.sizeBytes && disk.trend.length === 0) out.push(t('nodepg.part.disk', lang));
-  out.push(t('nodepg.part.load', lang), t('nodepg.part.diskIO', lang), t('nodepg.part.events', lang));
+  // Bölge etiketi node kaydında taşınmıyor (entity/labels.go izin listesi).
+  out.push(t('nodepg.part.zone', lang), t('nodepg.part.load', lang), t('nodepg.part.diskIO', lang), t('nodepg.part.events', lang));
   return out;
 }

@@ -29,7 +29,7 @@ import {
 import { KeyValue } from '@/components/coremetry/KeyValue';
 import type { HostDetail, HostStack, TimeRange } from '@/lib/types';
 import { directionSeries, eventScope } from '@/pages/host/hostStackView';
-import { attentionNotes, usageTone } from '@/pages/host/hostAttention';
+import { attentionNotes, isStale, usageTone } from '@/pages/host/hostAttention';
 import { currentSum, failedParts, hasData, joinAnd, missingParts, serverSentence } from '@/pages/host/serverPage';
 import {
   hostTrendSeries, seriesList, hostState, hostLastSeenMs, hostServiceItems, hostHasData, lastMetricBucket, staleProcess,
@@ -127,7 +127,12 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
   const state = hostState(trend, toNs, ent ? entityLiveness(ent.entity) : undefined);
   const lastSeen = hostLastSeenMs(trend, ent?.entity.lastSeen);
   const lastBucket = lastMetricBucket(trend);
-  const lastMetricMs = lastBucket == null ? undefined : (lastBucket + 60) * 1000;
+  // Sunucunun kendi ölçümü ile süreçlerinki ayrı kesilir: ajan durunca süreç noktası
+  // gelmeye devam eder, sunucunun eski yüzdesi "şimdi" sayılmaz.
+  const metricMs = (sec: number | null | undefined) => (sec == null ? undefined : (sec + 60) * 1000);
+  const processMs = metricMs(lastBucket);
+  const lastMetricMs = (sys ? metricMs(detail?.now?.lastSeen) : undefined) ?? processMs;
+  const hostStale = lastMetricMs != null && isStale(lastMetricMs, toNs / 1e6);
   // OS — host üstündeki ilk servisin runtime parmak izi (os.type); servis
   // ilişkisi entity modelinden geldiği için ad eşleştirmesi değil.
   const rtQ = useServiceRuntime(services[0]?.service ?? '');
@@ -158,13 +163,15 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
   const settled = !!stack || stackFailed;
   const sentence = settled ? serverSentence({
     stack, now: detail?.now, detailFailed: detail === null, hostLevel: sys, hasProcess: !sys && hasTrend, lastMetricMs, toMs: toNs / 1e6,
+    processLive: processMs != null && !isStale(processMs, toNs / 1e6),
   }, lang) : null;
   const notes = attentionNotes({ pools: iis?.pools, disks: stack?.disks, nowMs: toNs / 1e6 });
   const problemNote = notes[0]?.kind === 'pool_stopped' ? t('hostsrv.prob.poolNote', lang) : notes.length ? t('hostsrv.prob.diskNote', lang) : undefined;
   const problems = useOpenProblems();
   const own = stack?.service;
   const problemServices = useMemo(() => [...new Set([...services.map(s => s.service), ...(own ? [own] : [])])], [services, own]);
-  const pods = useMemo(() => [name], [name]);
+  const shared = (stack?.pod?.matches ?? 0) > 1;
+  const pods = useMemo(() => [{ name, services: problemServices, shared }], [name, problemServices, shared]);
 
   const cols = useMemo(() => svcCols(lang, toNs), [lang, toNs]);
   const svcDt = useDataTable<HostServiceItem>({
@@ -209,7 +216,7 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
       <ProblemLine problems={problems} pods={pods} services={problemServices} known={problemServices.length > 0} note={problemNote}
         noneText={t('hostsrv.prob.none', lang)} unknownText={t('hostsrv.prob.noService', lang)} />
 
-      <ServerTiles detail={detail} stack={stack} toNs={toNs} stale={state === 'stale' ? lastMetricMs : undefined} />
+      <ServerTiles detail={detail} stack={stack} toNs={toNs} stale={hostStale ? lastMetricMs : undefined} />
 
       {iis && <HostIISSection iis={iis} frame={frame} connections={currentSum(iis.connections, toNs)} />}
 

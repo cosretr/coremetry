@@ -74,14 +74,14 @@ export function PodContainersTable({ ctr, pending, containerRecs, error, usage }
       <div className="table-wrap">
         {/* v0.10.943 — statik tablo (T1): pod başına ≤ ~10 konteyner, sıralanmaz. */}
         <table>
-          <thead><tr><th>{t('podpage.ctr.name', lang)}</th>{usage && <><th className="num">{t('podpage.ctr.mem', lang)}</th><th className="num">{t('podpage.ctr.cpu', lang)}</th><th className="num">{t('podpage.ctr.thr', lang)}</th></>}<th>Ready</th><th className="num">Restarts</th><th>Waiting</th><th>{t('podpage.ctr.lastTerm', lang)}</th></tr></thead>
+          <thead><tr><th>{t('podpage.ctr.name', lang)}</th>{usage && <><th className="num">{t('podpage.ctr.mem', lang)}</th><th className="num">{t('podpage.ctr.cpu', lang)}</th><th className="num">{t('podpage.ctr.thr', lang)}</th></>}<th>{t('podpage.ctr.ready', lang)}</th><th className="num">{t('podpage.ctr.restarts', lang)}</th><th>{t('podpage.ctr.waiting', lang)}</th><th>{t('podpage.ctr.lastTerm', lang)}</th></tr></thead>
           <tbody>
             {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 5 <th> (+3 kullanım). */}
             {!showRows ? <DataTableState colSpan={usage ? 8 : 5} {...state} /> : rows.map(c => (
               <tr key={c.name}>
                 <td className="mono">{c.name}</td>
                 {usageCells(c.name)}
-                <td>{c.readyKnown ? <Badge tone={containerTone(c)}>{c.ready ? 'ready' : 'not ready'}</Badge> : <span className="field-hint" title={t('podpage.ctr.noReadySeries', lang)}>?</span>}</td>
+                <td>{c.readyKnown ? <Badge tone={containerTone(c)}>{t(c.ready ? 'podpage.ctr.isReady' : 'podpage.ctr.notReady', lang)}</Badge> : <span className="field-hint" title={t('podpage.ctr.noReadySeries', lang)}>?</span>}</td>
                 <td className={c.restarts > 0 ? 'num cell-warn' : 'num'}>{c.restarts}</td>
                 {/* v0.10.929 (K5) — olağan başlangıç geçişi (ContainerCreating /
                     PodInitializing) nötr; kubelet arıza nedenleri kırmızı. */}
@@ -121,7 +121,7 @@ const sibCols = (lang: Lang): ColumnDef<SiblingRow>[] => [
   { id: 'node', label: 'Node', width: 150, sortValue: r => r.node ?? '', mono: true, truncate: 'middle' },
   { id: 'status', label: t('podpage.col.status', lang), width: 90, sortValue: r => entityLiveness(r.rec) },
   { id: 'phase', label: t('podpage.col.phase', lang), width: 110, sortValue: r => r.phase ?? '' },
-  { id: 'restarts', label: 'Restarts', width: 90, numeric: true, sortValue: r => r.restarts ?? -1, tone: r => ((r.restarts ?? 0) > 0 ? 'warn' : undefined) },
+  { id: 'restarts', label: t('podpage.ctr.restarts', lang), width: 90, numeric: true, sortValue: r => r.restarts ?? -1, tone: r => ((r.restarts ?? 0) > 0 ? 'warn' : undefined) },
   { id: 'cpu', label: 'CPU', width: 90, numeric: true, sortValue: r => r.cpuCores ?? -1 },
   { id: 'mem', label: t('podpage.col.mem', lang), width: 100, numeric: true, sortValue: r => r.memBytes ?? -1 },
 ];

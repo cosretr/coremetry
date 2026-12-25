@@ -2160,8 +2160,9 @@ export const api = {
     get<import('./types').HostStack>(
       `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
   /** Uygulamanın KENDİ ölçtüğü CPU / bellek; pod sayfasının yedeği. */
-  hostAppUsage: (host: string, toNs: number, signal?: AbortSignal) =>
-    get<import('./types').HostAppReading>(`/api/hosts/app-usage?host=${encodeURIComponent(host)}&to=${toNs}`, signal),
+  hostAppUsage: (host: string, toNs: number, place: { cluster?: string; namespace?: string }, signal?: AbortSignal) =>
+    get<import('./types').HostAppReading>(
+      `/api/hosts/app-usage?host=${encodeURIComponent(host)}&cluster=${encodeURIComponent(place.cluster ?? '')}&namespace=${encodeURIComponent(place.namespace ?? '')}&to=${toNs}`, signal),
   hostPlace: (host: string, toNs: number, signal?: AbortSignal) =>
     get<import('./types').HostPlace>(`/api/hosts/place?host=${encodeURIComponent(host)}&to=${toNs}`, signal),
   // Bu adı kendi servis adı olarak kullanan sunucular (servis sayfası "Sunucu" sekmesi).

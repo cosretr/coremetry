@@ -8,7 +8,7 @@ import { count } from '@/lib/format/number';
 import type { SpanMetricSeries } from '@/lib/types';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { MultiLineChart } from '@/components/MultiLineChart';
-import { problemsAt } from '@/pages/host/hostAttention';
+import { problemsAt, type PodAt } from '@/pages/host/hostAttention';
 import { hasData, type PageSentence } from '@/pages/host/serverPage';
 import { problemHref } from '@/pages/messaging/queueProblems';
 import type { OpenProblems } from './openProblems';
@@ -67,7 +67,7 @@ const PROBLEMS_SHOWN = 3;
 /** Üstteki "Açık problem: …" satırı. "yok" yalnız gerçekten bakıldıysa yazılır. */
 export function ProblemLine({ problems, pods, services, known, noneText, unknownText, note }: {
   problems: OpenProblems;
-  pods: readonly string[];
+  pods: readonly PodAt[];
   services: readonly string[];
   /** Aranacak servis ya da pod biliniyor mu; false → unknownText, "yok" değil. */
   known: boolean;
@@ -77,25 +77,27 @@ export function ProblemLine({ problems, pods, services, known, noneText, unknown
 }) {
   const lang = useLang();
   const found = useMemo(() => {
-    const { own, inherited } = problemsAt(problems.index, { pods, services });
+    const { own, inherited, nameOnly } = problemsAt(problems.index, { pods, services });
     // Listedeki "Dikkat" hücresi gibi: kritik olan önce.
-    return [...own, ...inherited].sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'));
+    const items = [...own, ...inherited].sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'));
+    return { items, nameOnly: nameOnly.length > 0 };
   }, [problems, pods, services]);
   let body: ReactNode;
   if (problems.state === 'loading') body = t('hostsrv.checking', lang);
   else if (problems.state === 'failed') body = t('hostsrv.prob.failed', lang);
-  else if (found.length > 0) {
-    const more = found.length - PROBLEMS_SHOWN;
+  else if (found.items.length > 0) {
+    const more = found.items.length - PROBLEMS_SHOWN;
     body = (
       <>
         {t('hostsrv.prob.open', lang)}
-        {found.slice(0, PROBLEMS_SHOWN).map((p, i) => (
+        {found.items.slice(0, PROBLEMS_SHOWN).map((p, i) => (
           <span key={p.id}>
             {i > 0 ? ' · ' : ' '}
-            <Link to={problemHref(p.id)} className="sec" title={p.description || undefined}>{`${p.pod || p.service}, ${p.ruleName} →`}</Link>
+            <Link to={problemHref(p.id)} className="sec" title={p.description || undefined}>{`${p.pod || p.service}, ${p.rule} →`}</Link>
           </span>
         ))}
         {more > 0 && ` · ${tf('hostsrv.prob.more', lang, { n: more })}`}
+        {found.nameOnly && ` · ${t('hosts.att.nameOnly', lang)}`}
       </>
     );
   } else if (!known) body = unknownText;

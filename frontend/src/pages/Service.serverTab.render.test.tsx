@@ -31,6 +31,7 @@ vi.mock('@/lib/api', () => {
     serviceBundle: async () => { if (m.bundleGate) await m.bundleGate; return m.bundle; },
     listSLOs: async () => [],
     problems: async () => ({ items: [], total: 0, truncated: false }),
+    hostProblems: async () => ({ items: [], truncated: false }),
     entity: async () => { throw new Error('404 not found'); },
     hostDetail: async (h: unknown) => { m.hosts.push(h as string); return { host: h, services: [], trend: [] }; },
     hostStack: async (h: unknown) => ({ host: h, kind: 'windows', service: 'branch-web', disks: [{ name: 'E:', usedPct: 88, freeBytes: 1, totalBytes: 8 }], diskIO: [], network: [] }),

@@ -82,13 +82,33 @@ export function indexProblems<P extends ProblemRef>(problems: readonly P[]): Pro
   return ix;
 }
 
+/** Problem pod'un yalnız ADINI taşır; ad başka namespace ya da cluster'da da olabilir. */
+export interface PodAt {
+  name: string;
+  /** Bu pod'da çalıştığı bilinen servisler; bilinmiyorsa boş. */
+  services?: readonly string[];
+  /** Aynı adda başka pod olduğu biliniyor. */
+  shared?: boolean;
+}
+
 /**
- * Bu host'un açık problemleri. `pods` pod'un kendi adı ya da node'daki pod
- * adlarıdır. own = pod'a yazılmış, inherited = servisinde.
+ * Bu host'un açık problemleri. `pods` pod'un kendisi ya da node'daki pod'lardır.
+ * own = pod'a yazılmış, inherited = servisinde. Başka bir servise yazılmış
+ * problem aynı adlı BAŞKA pod'undur, sayılmaz. nameOnly = own içinde yalnız ada
+ * dayananlar; ekran bunu söyler.
  */
-export function problemsAt<P>(ix: ProblemIndex<P>, at: { pods: readonly string[]; services: readonly string[] }): { own: P[]; inherited: P[] } {
+export function problemsAt<P extends ProblemRef>(ix: ProblemIndex<P>, at: { pods: readonly PodAt[]; services: readonly string[] }): { own: P[]; inherited: P[]; nameOnly: P[] } {
+  const own = new Map<P, boolean>();
+  for (const pod of at.pods) {
+    const known = (pod.services?.length ?? 0) > 0;
+    for (const p of ix.byPod.get(pod.name) ?? []) {
+      if (known && p.service && !pod.services!.includes(p.service)) continue;
+      own.set(p, (own.get(p) ?? true) && (!known || !p.service || !!pod.shared));
+    }
+  }
   return {
-    own: [...new Set(at.pods)].flatMap(n => ix.byPod.get(n) ?? []),
+    own: [...own.keys()],
     inherited: [...new Set(at.services)].flatMap(n => ix.byService.get(n) ?? []),
+    nameOnly: [...own].filter(([, only]) => only).map(([p]) => p),
   };
 }

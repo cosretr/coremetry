@@ -2730,6 +2730,9 @@ export interface NodePodUsage {
   memBytes: number | null;
   cpuLimitCores: number | null;
   memLimitBytes: number | null;
+  /** Sınır yalnız bazı konteynerlerde tanımlı: podun sınırı değil. */
+  cpuLimitPartial?: boolean;
+  memLimitPartial?: boolean;
 }
 export interface NodeTopPods {
   pods: NodePodUsage[];
@@ -2977,7 +2980,7 @@ export interface ClusterPodResources {
 }
 // GET /api/clusters/pods/memory-trend (thanos.PodMemoryTrend): SABİT son 6 saat.
 export interface ClusterPodMemoryTrend {
-  kind: 'growing' | 'cycling' | 'steady' | 'unknown';
+  kind: 'growing' | 'cycling' | 'steady' | 'changed' | 'unknown';
   reason?: 'restart' | 'young' | 'gone' | 'gap' | 'rising-floor';
   windowSec: number;
   fromBytes?: number;
@@ -2998,6 +3001,8 @@ export interface ClusterPodSiblingsMemory {
   workload: string;
   pods: number;
   count: number;
+  /** Tavana çarptı: ortalama öteki pod'ların yalnız bir kısmından. */
+  truncated?: boolean;
   avg: { bucket: number; value: number }[];
 }
 // GET /api/clusters/pods/network: bayt/sn, adlar 'in' | 'out'.
@@ -11812,7 +11817,7 @@ export interface HostList {
 }
 // GET /api/hosts/problems (internal/api/hosts_problems.go): açık servis
 // problemleri. pod doluysa problem yalnız o pod'undur.
-export interface HostProblem { id: string; service: string; pod?: string; rule: string; severity: string }
+export interface HostProblem { id: string; service: string; pod?: string; rule: string; severity: string; description?: string }
 export interface HostProblems { items: HostProblem[]; truncated: boolean }
 
 export interface HostServiceRow {
@@ -11841,6 +11846,8 @@ export interface HostNow {
   memBytes?: number;
   memPct?: number;
   memTotalBytes?: number;
+  /** Sunucunun KENDİ ölçümünün son noktası (unix sn); servis süreçleri sayılmaz. */
+  lastSeen?: number;
 }
 
 export interface HostDetail {
@@ -11933,9 +11940,18 @@ export interface HostAppService {
   heapLimitBytes: number | null;
   lastSeen: number; // unix ns
 }
-export interface HostAppReading { host: string; services: HostAppService[] }
+export interface HostAppReading {
+  host: string;
+  services: HostAppService[];
+  /** Bu adı taşıyan ayrı pod sayısı (yalnız 1'den çoksa). */
+  places?: number;
+  /** Hangisinin sorulduğu ayırt edilemedi: services boş döner. */
+  ambiguous?: boolean;
+  /** Okunamayan parçalar. */
+  failed?: ('cpu' | 'memory' | 'limits' | 'cores' | 'place')[];
+}
 // GET /api/hosts/place (HostPlace): bu ad bir pod mu, hangi cluster'da.
-export interface HostPlace { host: string; matches: number; pod: HostPodRef | null; reported: boolean }
+export interface HostPlace { host: string; matches: number; pod: HostPodRef | null; reported: boolean; /** Pod listesi okunamayan cluster'lar. */ unread?: string[] }
 
 // GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün
 // okuduğu alanlar. hosts = servisi koşturan K8s dışı host'lar (host: id'leri).

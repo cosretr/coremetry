@@ -65,8 +65,11 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
   if (stopped) notes.push({ cat: 'silent', tone: stopped.tone, text: r.lastSeen > 0 ? tf('hosts.att.silent', lang, { since: sinceText(lastAge(r, toNs), lang) }) : t('hosts.att.silent0', lang) });
   for (const n of noteTexts(rules.filter(n => n !== stopped), lang)) notes.push({ cat: 'own', ...n });
   if (src.problems !== 'past') {
-    const at = problemsAt(problems, { pods: [r.host, ...(r.pod ? [r.pod.name] : [])], services: r.services });
-    const own = problemText(at.own, lang);
+    const shared = r.podMatches > 1;
+    const at = problemsAt(problems, {
+      pods: [...new Set([r.host, ...(r.pod ? [r.pod.name] : [])])].map(name => ({ name, services: r.services, shared })), services: r.services,
+    });
+    const own = problemText(at.own, lang, at.nameOnly.length > 0);
     if (own) notes.push({ cat: 'own', ...own });
     const service = problemText(at.inherited, lang);
     if (service) notes.push({ cat: 'service', ...service });

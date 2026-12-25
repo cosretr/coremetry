@@ -27,7 +27,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       clusterResourceTrend: async (_c: string, metric: string) => ({ series: [{ name: '10.0.0.7', points: [{ bucket: 1, value: metric === 'cpu' ? 15 : 1e11 }] }] }),
       nodeDisk: async (...a: unknown[]) => { m.diskArgs = a; return m.disk ?? fail(); },
       nodeTopPods: async () => m.top ?? fail(),
-      problems: async () => m.problems ?? fail(),
+      hostProblems: async () => m.problems ?? fail(),
     },
   };
 });
@@ -44,7 +44,7 @@ const ISO = new Date().toISOString();
 const G = 2 ** 30;
 const ENT = {
   entity: { type: 'node', clusterId: 'c1', id: 'node:c1/worker-07', name: 'worker-07', source: 'ksm', validFrom: ISO, firstSeen: ISO, lastSeen: ISO,
-    labels: { internal_ip: '10.0.0.7', 'topology.kubernetes.io/zone': 'z2' } },
+    labels: { internal_ip: '10.0.0.7', role: 'worker' } },
   cluster: { id: 'c1', name: 'kume-a' }, parents: [], children: { pod: 41 }, lifetimes: [], atMatch: true, live: true, stable: true, services: [],
 } as unknown as EntityDetailResponse;
 const seen = (pod: string, service: string) => ({ cluster: 'c1', namespace: 'shop', pod, service, spans: 10, errors: 0, avgMs: 4, firstSeen: ISO, lastSeen: ISO });
@@ -87,13 +87,13 @@ async function mount(): Promise<HTMLElement> {
   return host;
 }
 
-beforeEach(() => { m.row = ROW; m.disk = DISK; m.top = TOP; m.charts = []; m.problems = { items: [{ id: 'p1', status: 'open', severity: 'critical', service: 'orders', ruleName: 'error rate' }], total: 1, truncated: false }; });
+beforeEach(() => { m.row = ROW; m.disk = DISK; m.top = TOP; m.charts = []; m.problems = { items: [{ id: 'p1', severity: 'critical', service: 'orders', rule: 'error rate' }], truncated: false }; });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
 
 describe('node page', () => {
   it('sentence, problem line, tiles with denominators, total lines in the charts', async () => {
     await mount();
-    expect(id('node-page')?.textContent).toMatch(/^Node · worker · zone z2 · ready/);
+    expect(id('node-page')?.textContent).toMatch(/^Node · worker · ready/);
     expect(id('host-sentence')?.textContent).toMatch(/^Root disk is 88% full, 14\.0 GiB free\./);
     expect(id('host-problems')?.textContent).toContain('orders, error rate →');
     const tiles = id('node-tiles')?.textContent ?? '';
@@ -111,17 +111,33 @@ describe('node page', () => {
     expect(rows[2][1]).toBe('—');
   });
 
+  it('all pods link; a limit on some containers only is not the limit of the pod; a same-named pod is not mixed in', async () => {
+    m.top = { measured: 41, pods: [{ namespace: 'shop', pod: 'orders-0', cpuCores: 0.72, memBytes: G, cpuLimitCores: 0.1, memLimitBytes: 2 * G, cpuLimitPartial: true, memLimitPartial: true }] };
+    m.problems = { items: [{ id: 'p2', severity: 'critical', service: 'other-service', pod: 'orders-0', rule: 'gc' }], truncated: false };
+    const el = await mount();
+    const cells = [...el.querySelectorAll('table[aria-label="Pods using this node most"] tbody td')].map(c => c.textContent);
+    expect(cells.slice(2)).toEqual(['0.72 cores · some containers have no limit', '1.00 GiB · some containers have no limit', 'no open problem']);
+    const all = [...el.querySelectorAll('a')].find(a => a.textContent === 'All 41 pods →');
+    expect(all?.getAttribute('href')).toBe('/hosts?kind=pod&q=worker-07&range=1h');
+  });
+
   it('existing content stays: services, latency, pod x service, labels and children (closed), capacity', async () => {
     const el = await mount();
     expect(el.textContent).toContain('Services on this node');
-    expect(el.querySelectorAll('a[href^="/traces?service="]')).toHaveLength(2);
+    const traces = [...el.querySelectorAll('a[href^="/traces?service="]')].map(a => new URLSearchParams(a.getAttribute('href')!.split('?')[1]));
+    expect(traces).toHaveLength(2);
+    // yalnız bu node'un trace'leri
+    expect(traces.map(q => q.get('filters'))).toEqual(Array(2).fill('[{"k":"k8s.node.name","op":"=","v":["worker-07"]}]'));
+    const heads = [...el.querySelectorAll('th')].map(x => x.textContent ?? '');
+    expect(heads.join('|')).toContain('Spans/s');
+    expect(id('host-missing')?.textContent).toContain('zone');
     expect(el.textContent).toContain('80 ms');
     expect(el.textContent).toContain('Pods × services (2)');
     for (const title of ['Reserved capacity', 'Technical detail']) {
       await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === title)!.click(); });
     }
     expect(id('node-capacity')?.textContent).toContain('requested 22 · total limits 48 · open to pods 31 · requested share 71%');
-    for (const x of ['Linux 9', 'v1.30', 'dedicated=batch:NoSchedule', '10.0.0.7', 'topology.kubernetes.io/zone=z2', 'pod × 41']) expect(id('node-tech')?.textContent).toContain(x);
+    for (const x of ['Linux 9', 'v1.30', 'dedicated=batch:NoSchedule', '10.0.0.7', 'role=worker', 'pod × 41']) expect(id('node-tech')?.textContent).toContain(x);
   });
 
   it('failed sources empty only their own part and are said out loud', async () => {

@@ -180,7 +180,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   const chart: PodChartArgs = { cluster: resolved.cluster, namespace: resolvedNs, pod: key.pod, fromNs: cFrom, toNs: cTo };
   const wlKind = workload?.labels?.kind;
   const story = usePodStory({
-    chart, row, rowPending: thanosPending, rowFailed: !row && (sourcesQ.isError || cpQs.some(q => q.isError)),
+    chart, row, rowPending: !row && thanosPending, rowFailed: !row && (sourcesQ.isError || cpQs.some(q => q.isError)),
     containers: ctrQ.data?.containers, workloadKind: wlKind, ownProblems: health.state === 'open' ? health.problems.length : 0,
     gone: liveState === 'gone', goneAtNs: detail ? Date.parse(detail.entity.lastSeen) * 1e6 : undefined, validFrom: podMeta.validFrom,
     lastSpanNs: lastSpan ? lastSpan * 1e6 : undefined, nodeKnown: !!node, toNs: w.to, nowMs,

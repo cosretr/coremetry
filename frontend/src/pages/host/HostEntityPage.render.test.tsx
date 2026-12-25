@@ -13,7 +13,7 @@ const m = vi.hoisted(() => ({
   entity: null as unknown,
   detail: null as unknown,
   stack: null as unknown,
-  problems: { items: [], total: 0, truncated: false } as unknown,
+  problems: { items: [], truncated: false } as unknown,
   logs: [] as unknown[],
   place: null as unknown,
   app: [] as unknown[],
@@ -25,7 +25,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...mod,
     api: {
       ...(mod.api as Record<string, unknown>),
-      problems: async () => m.problems,
+      hostProblems: async () => m.problems,
       entity: async () => { if (!m.entity) throw new Error('404 not found'); return m.entity; },
       hostDetail: async () => m.detail,
       hostStack: async () => m.stack,
@@ -94,7 +94,7 @@ async function openSection(el: HTMLElement, title: string) {
 }
 
 beforeEach(() => {
-  m.problems = { items: [], total: 0, truncated: false }; m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = [];
+  m.problems = { items: [], truncated: false }; m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = [];
   m.place = { host: 'win-host-01', matches: 0, pod: null, reported: false }; m.app = [];
 });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
@@ -237,6 +237,14 @@ describe('HostEntityPage', () => {
     expect(row?.textContent).toBe('svc-pay— last data 16 min ago— last data 16 min ago');
   });
 
+  it('agent stopped, services still sending: the old server value is not shown as current', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = { ...SYS, now: { ...SYS.now, lastSeen: NOW_S - 20 * 60 } };
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('[data-testid="host-tiles"]')?.textContent).not.toContain('53%');
+    expect(el.querySelector('[data-testid="host-sentence"]')?.textContent).toMatch(/^The server's CPU and memory measurement stopped:.*The services keep sending measurements\.$/);
+  });
+
   it('a source that fails is named; it is not listed as "not collected"', async () => {
     m.entity = ENT(new Date().toISOString());
     m.detail = SYS;
@@ -251,9 +259,9 @@ describe('HostEntityPage', () => {
     m.entity = ENT(new Date().toISOString());
     m.detail = SYS;
     m.problems = { items: [
-      { id: 'p1', status: 'open', service: 'svc-orders', ruleName: 'error rate' },
-      { id: 'p2', status: 'open', service: 'svc-orders', ruleName: 'restart', pod: 'other-pod' },
-    ], total: 2, truncated: false };
+      { id: 'p1', service: 'svc-orders', rule: 'error rate', severity: 'warning' },
+      { id: 'p2', service: 'svc-orders', rule: 'restart', pod: 'other-pod', severity: 'warning' },
+    ], truncated: false };
     const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
     const links = [...el.querySelectorAll('[data-testid="host-problems"] a')];
     expect(links.map(a => a.getAttribute('href'))).toEqual(['/problems?problem=p1']);
@@ -295,6 +303,19 @@ describe('HostEntityPage', () => {
     await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Host view')!.click(); });
     await wait();
     expect(el.querySelector('[data-testid="host-page"]')).toBeTruthy();
+  });
+
+  it('unplaced pod: the problem line stays; the unread pod list is named; same-named pods are not charted together', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = { ...SYS, trendSource: 'process' };
+    m.place = { host: 'win-host-01', matches: 2, pod: null, reported: true, unread: ['kume-b'] };
+    m.app = [{ service: 'svc-orders', runtime: 'jvm', cpuPct: 12, cpuCount: 2, memBytes: 3 * 2 ** 28, heapBytes: null, nonHeapBytes: null, heapLimitBytes: null, lastSeen: Date.now() * 1e6 }];
+    m.problems = { items: [{ id: 'p1', service: 'svc-orders', rule: 'error rate', severity: 'warning' }], truncated: false };
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('[data-testid="host-problems"] a')?.getAttribute('href')).toBe('/problems?problem=p1');
+    expect(el.querySelector('[data-testid="host-place-unread"]')?.textContent).toContain('kume-b');
+    expect(el.querySelector('[data-testid="pod-app-usage"]')).toBeNull();
+    expect(el.textContent).toContain('their measurements would mix');
   });
 
   it('host is a pod with a known place: link to the pod page, host view as before', async () => {

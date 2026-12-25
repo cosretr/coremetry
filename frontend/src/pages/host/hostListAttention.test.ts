@@ -51,8 +51,16 @@ describe('rowAttention', () => {
 
   it('63 karakterde kesilmiş host adı podun tam adıyla eşleşir', () => {
     const full = `shop-${'x'.repeat(62)}-1`;
-    const { first } = run({ hosts: [host(full.slice(0, 63))], kinds: [{ host: full.slice(0, 63), podMatches: 1, pod: { clusterId: 'c1', cluster: 'kume-a', namespace: 'shop', name: full } }], problems: [problem({ pod: full })] });
+    const { first } = run({ hosts: [host(full.slice(0, 63), { services: ['shop-orders'] })], kinds: [{ host: full.slice(0, 63), podMatches: 1, pod: { clusterId: 'c1', cluster: 'kume-a', namespace: 'shop', name: full } }], problems: [problem({ pod: full })] });
     expect(first.cat).toBe('own');
+  });
+
+  it('aynı adlı başka pod: servisi farklı problem sayılmaz; yalnız ada dayanan eşleşme ipucunda yazar', () => {
+    const kinds: HostKind[] = [{ host: 'kafka-0', podMatches: 2 }];
+    const other = [problem({ pod: 'kafka-0', service: 'baska-servis' })];
+    expect(run({ hosts: [host('kafka-0', { services: ['shop-orders'] })], kinds, problems: other }).first.notes).toEqual([]);
+    const { first } = run({ hosts: [host('kafka-0', { services: [] })], kinds, problems: other });
+    expect(first.notes[0].title).toContain('Eşleşme yalnız pod adıyla yapıldı');
   });
 
   it('birden çok problem tek not; tek servisse o servisin listesine gider', () => {

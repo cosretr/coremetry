@@ -27,7 +27,7 @@ export function healthFromProblems(problems: Problem[] | null | undefined, kind:
   if (kind === 'pod') {
     const name = parsePodId(id)?.pod ?? '';
     // Host'lar listesi ve node sayfasıyla aynı kural: servis Problem'i pod'u yazılıysa yalnız o pod'undur.
-    const { own, inherited } = problemsAt(indexProblems(problems), { pods: [name], services });
+    const { own, inherited } = problemsAt(indexProblems(problems), { pods: [{ name, services }], services });
     if (own.length) return { state: 'open', problems: own };
     return { state: inherited.length ? 'inherited' : 'none', problems: inherited };
   }

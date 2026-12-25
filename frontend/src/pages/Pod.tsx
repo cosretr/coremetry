@@ -47,6 +47,7 @@ import { PodNetworkPanel, PodUsage } from '@/pages/pod/PodUsage';
 import { useNamespacePods, usePodStory } from '@/pages/pod/usePodStory';
 import { memText, problemLineText, siblingsText, type ProblemLineState } from '@/pages/pod/podStory';
 import { useOpenProblems } from '@/features/entityTrio/data';
+import { indexProblems, problemsAt } from '@/pages/host/hostAttention';
 import { PodServicesTable } from '@/pages/pod/PodServicesTable';
 import { PodTracesTable } from '@/pages/pod/PodTracesTable';
 import { PodLogsSection } from '@/pages/pod/PodLogsSection';
@@ -245,16 +246,16 @@ function PodDetail() {
   const metaServices = svcQ.data?.services ?? [];
   const problemServices = [...new Set([service, ...metaServices.map(x => x.service), row?.service ?? ''].filter(Boolean))];
   const problems = useOpenProblems(problemServices);
-  const openHere = problems.items.filter(p => p.status === 'open' && p.pod === pod);
-  const openSvc = problems.items.filter(p => p.status === 'open' && (!p.kind || p.kind === 'service'));
+  // Liste, node ve yeni görünümle aynı kural: öteki pod'a yazılmış problem buranın değildir.
+  const { own: openHere, inherited: openSvc } = problemsAt(indexProblems(problems.items), { pods: [{ name: pod, services: problemServices }], services: problemServices });
   const shownProblems = openHere.length ? openHere : openSvc;
   const svcPending = entityOn && !!entityId && svcQ.isPending;
   const problemState: ProblemLineState = openHere.length ? 'open' : openSvc.length ? 'inherited'
-    : svcPending || podsPending || problems.pending ? 'pending' : problems.error || (problemServices.length === 0 && svcQ.isError) ? 'failed'
+    : svcPending || (!row && podsPending) || problems.pending ? 'pending' : problems.error || (problemServices.length === 0 && svcQ.isError) ? 'failed'
     : problemServices.length === 0 ? 'noService' : 'none';
   const nodeName = row?.node || (detail?.node ? detail.node.slice(detail.node.lastIndexOf('/') + 1) : undefined);
   const story = usePodStory({
-    chart, row, rowPending: podsPending, rowFailed: !row && (sourcesQ.isError || podsQs.some(q => q.isError)),
+    chart, row, rowPending: !row && podsPending, rowFailed: !row && (sourcesQ.isError || podsQs.some(q => q.isError)),
     containers: ctrQ.data?.containers, workloadKind: metaWorkload?.labels?.kind, ownProblems: openHere.length,
     gone: live === 'gone', goneAtNs: detail ? Date.parse(detail.entity.lastSeen) * 1e6 : undefined, validFrom: detail?.entity.validFrom,
     nodeKnown: !!nodeName, toNs: to, nowMs,

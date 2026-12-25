@@ -150,6 +150,35 @@ describe('pod sayfası — küme metrikleri var', () => {
     expect(el.textContent).not.toMatch(/havuz/i);
   });
 
+  it('uygulamanın ölçümü bu podun yeriyle sorulur (aynı adlı pod karışmaz)', async () => {
+    await mount();
+    expect(m.calls.filter(c => c.name === 'hostAppUsage').at(-1)!.args[2]).toEqual({ cluster: 'c-1', namespace: 'shop' });
+  });
+
+  it('sınırı eksik konteyner varken podun yüzdesi yazılmaz; konteynerin kendi sınırına bakılır', async () => {
+    m.over.clusterPodMemoryTrend = () => ({ kind: 'steady', windowSec: 21600 });
+    const pt = (value: number) => [{ bucket: sec(1), value }];
+    m.over.clusterPodResources = () => ({
+      cpu: [{ name: 'app', points: pt(0.1) }], mem: [{ name: 'app', points: pt(1.6 * GiB) }, { name: 'proxy', points: pt(0.1 * GiB) }],
+      containers: [{ container: 'app', cpuLimitCores: 1, memLimitBytes: 1.7 * GiB }], running: ['app', 'proxy'],
+    });
+    m.over.clusterPods = () => ({ cluster: 'c-1', count: 1, pods: [{ cluster: 'c-1', namespace: 'shop', pod: POD, cpuCores: 0.31, memBytes: 1.7 * GiB, memPct: 100, phase: 'Running', restarts: 0 }] });
+    await mount();
+    expect(text('pod-lead')).toMatch(/^app konteyneri kendi bellek sınırının %94'ünde\./);
+    expect(text('pod-lead')).not.toContain('%100');
+  });
+
+  it('bir cluster hiç cevap vermese de bulunan pod ve çizgisi gelir', async () => {
+    m.over.entityPaths = () => ({ paths: [] });
+    m.over.entityClusters = () => ({ clusters: [] });
+    m.over.clusterSources = () => ({ clusters: ['c-1', 'c-2'] });
+    const found = m.over.clusterPods;
+    m.over.clusterPods = (...a) => (a[0] === 'c-2' ? new Promise(() => {}) : found(...a));
+    await mount();
+    expect(text('pod-lead')).toContain('Bellek en az 6 saattir');
+    expect(m.charts.some(c => c.names.includes('Bu pod'))).toBe(true);
+  });
+
   it('açık problemler okunamazsa "yok" denmez', async () => {
     m.over.problems = () => { throw new Error('boom'); };
     const el = await mount();

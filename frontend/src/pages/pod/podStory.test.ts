@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import type { ClusterPodMemoryTrend, ClusterPodRow, ClusterPodSiblingsMemory, HostAppService } from '@/lib/types';
 import {
   appCpuCell, appLead, appMemCell, appTiles, jvmLine, memText, podHeadParts, podHostname, podLead, podSource,
-  containerUsage, lastThrottlePct, podTiles, podUpText, siblingsText, podVerdict, problemLineText, requestTile, type PodStoryInput, type PodTilesInput,
+  containerUsage, lastThrottlePct, nearContainer, podTiles, podUpText, siblingsText, podVerdict, problemLineText, requestTile, type PodStoryInput, type PodTilesInput,
 } from './podStory';
 
 const GiB = 2 ** 30;
@@ -46,6 +46,12 @@ describe('podLead — cümle', () => {
     ['farklı birim iki kez yazılır', story({ trend: { ...cycling, lowBytes: 700 * MiB } }), /bir 700 MiB ile 2,6 GiB arasında/, 'Sağlıklı'],
     ['en yüksek an sınıra yakınsa "sorun yok" denmez', story({ trend: { ...cycling, highBytes: 3.8 * GiB } }), /^Bellek en yüksek anında sınıra yaklaşıyor\. .*%95'i\.$/, 'Dikkat'],
     ['bakıldı, artmıyor', story({ trend: { kind: 'steady', windowSec: 21600 } }), 'Sorun görünmüyor. Bellek son 6 saatte artmıyor.', 'Sağlıklı'],
+    ['net arttı ama düzenli değil: "artmıyor" denmez', story({ trend: { kind: 'changed', windowSec: 21600, fromBytes: GiB, toBytes: 1.6 * GiB, lowBytes: GiB, highBytes: 1.7 * GiB } }),
+      "Sorun görünmüyor. Bellek son 6 saatte 1,0 GiB'tan 1,6 GiB'a çıktı; düzenli bir artış değil.", 'Sağlıklı'],
+    ['net indi', story({ trend: { kind: 'changed', windowSec: 21600, fromBytes: 1.6 * GiB, toBytes: GiB, lowBytes: GiB, highBytes: 1.7 * GiB } }), /1,6 GiB'tan 1,0 GiB'a indi\.$/, 'Sağlıklı'],
+    ['oynadı, yönü yok', story({ trend: { kind: 'changed', windowSec: 21600, fromBytes: 1.2 * GiB, toBytes: 1.3 * GiB, lowBytes: GiB, highBytes: 1.7 * GiB } }), /1,0 ile 1,7 GiB arasında değişti/, 'Sağlıklı'],
+    ['konteyner kendi sınırında', story({ nearCtr: { name: 'app', what: 'mem', pct: 95 } }), "app konteyneri kendi bellek sınırının %95'inde.", 'Dikkat'],
+    ['sınırlar okunamadı', story({ limitsUnread: true }), /Sınırlar okunamadı; .* denetlenmedi\.$/, 'Sağlıklı'],
     ['yeniden başlamış', story({ trend: { kind: 'unknown', reason: 'restart', windowSec: 21600 } }), /yeniden başladığı için bellek eğilimi söylenemiyor/, 'Sağlıklı'],
     ['dipler yükseliyor', story({ trend: { kind: 'unknown', reason: 'rising-floor', windowSec: 21600 } }), /indiği düzey yükseliyor/, 'Sağlıklı'],
     ['eğilim okunamadı', story({ trendFailed: true }), 'Sorun görünmüyor. Bellek eğilimi okunamadı.', 'Sağlıklı'],
@@ -99,6 +105,8 @@ describe('uygulamanın kendi ölçümü', () => {
     ['uygulama da göndermiyor', { services: [], failed: false, source: 'absent' as const }, /^Bu pod'un CPU ve bellek verisi yok: .* Uygulama da son 1 saatte/],
     ['ikisi de okunamadı', { services: undefined, failed: true, source: 'failed' as const }, /^Bu pod'un CPU ve belleği okunamadı: .* de okunamadı\.$/],
     ['eski değer', { services: [app({ lastSeen: (NOW - 16 * 60_000) * 1e6 })], failed: false, source: 'absent' as const }, /^Uygulamadan son veri 16 dk önce geldi\. Resim eksik:/],
+    ['aynı adda iki pod: sayı kimin belli değil', { services: [], failed: false, source: 'absent' as const, sameName: 2 }, /^Bu adda 2 pod var; .*ayırt edilemiyor\./],
+    ['bellek okunamadı: "göndermedi" denmez', { services: [app({ memBytes: null })], failed: false, source: 'absent' as const, lost: ['memory' as const] }, /Uygulamanın bellek ölçümü okunamadı\./],
     ['heap dolu', { services: [app({ heapBytes: 1.9 * GiB })], failed: false, source: 'absent' as const }, /^Uygulamanın heap sınırının %95'i dolu\./],
     ['CPU dolu', { services: [app({ cpuPct: 97 })], failed: false, source: 'absent' as const }, /^Uygulama, gördüğü CPU'nun %97'si kadarını kullanıyor\./],
   ])('%s', (_n, o, want) => {
@@ -116,6 +124,8 @@ describe('uygulamanın kendi ölçümü', () => {
     expect(appCpuCell(app({ cpuPct: null }), st, 'tr')).toMatchObject({ text: '—', tip: 'uygulama bu ölçümü göndermiyor' });
     expect(appCpuCell(undefined, { ...st, failed: true }, 'tr')).toMatchObject({ text: '—', tip: 'uygulamanın ölçümü okunamadı' });
     expect(appMemCell(undefined, { ...st, pending: true }, 'tr').text).toBe('…');
+    expect(appCpuCell(app({ cpuPct: null }), { ...st, lost: ['cpu'] }, 'tr').tip).toBe('uygulamanın ölçümü okunamadı');
+    expect(appMemCell(undefined, { ...st, sameName: 3 }, 'tr')).toMatchObject({ text: '—', tip: 'bu adda 3 pod var, ölçüm ayırt edilemiyor' });
   });
   it('JVM satırı: yazılan parçalar toplamı tutar', () => {
     expect(jvmLine(app(), 1.7 * GiB, 'tr')).toBe("heap 1,2 + heap dışı 0,2 = JVM 1,4 GiB. Podun geri kalan 0,3 GiB'ı JVM'in dışında.");
@@ -232,11 +242,28 @@ describe('containerUsage — konteyner başına', () => {
     expect(lastThrottlePct([pt('app', 30, 4), pt('proxy', 7)])).toBe(7);
     expect(lastThrottlePct([])).toBeNull();
   });
+  it('biten konteynerin son değeri "şimdi" değildir', () => {
+    const init = { name: 'init', points: [{ bucket: 0, value: 90 }] };
+    const live = pt('app', 1, 1, 1, 1, 4);
+    expect(lastThrottlePct([live, init])).toBe(4);
+    expect(lastThrottlePct([pt('app', 4), pt('init', 90)], ['app'])).toBe(4);
+    const [app, ended] = containerUsage({ res: { ...res, mem: [pt('app', GiB), pt('init', GiB)], cpu: [], containers: [], running: ['app'] }, resState: 'ok', throttle: [], throttleState: 'noSamples' }, 'tr');
+    expect(app.mem.text).toBe('1,0 GiB');
+    expect(ended.mem).toMatchObject({ text: 'bitti', faint: true });
+  });
+  it('nearContainer: kendi sınırının %90\'ı; biten sayılmaz', () => {
+    const r = { ...res, mem: [pt('app', 2.3 * GiB), pt('init', 2 * GiB)], containers: [{ container: 'app', memLimitBytes: 2.4 * GiB }, { container: 'init', memLimitBytes: 2 * GiB }, { container: 'proxy' }], running: ['app', 'proxy'] };
+    expect(nearContainer(r, { mem: true, cpu: true })).toMatchObject({ name: 'app', what: 'mem' });
+    expect(nearContainer(r, { mem: false, cpu: true })).toBeUndefined();
+  });
 });
 
 describe('siblingsText', () => {
   it('yalnız bilinen öteki podlar', () => {
     expect(siblingsText({ siblings: sib, workloadKind: 'Deployment' }, 'tr')).toBe("Aynı deployment'ın öteki 2 pod'u 1,1 GiB civarında.");
     expect(siblingsText({ siblings: { workload: '', pods: 0, count: 0, avg: [] } }, 'tr')).toBe('');
+  });
+  it('kısmi okuma söylenir', () => {
+    expect(siblingsText({ siblings: { ...sib, pods: 120, count: 100, truncated: true }, workloadKind: 'Deployment' }, 'tr')).toBe("Aynı deployment'ın öteki 120 pod'undan okunan 100 tanesi 1,1 GiB civarında.");
   });
 });

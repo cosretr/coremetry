@@ -36,6 +36,8 @@ export interface ServerSentenceInput {
   lastMetricMs?: number;
   /** Pencere sonu (ms). */
   toMs: number;
+  /** Sunucunun ölçümü kesildi ama servis süreçleri ölçüm göndermeyi sürdürüyor. */
+  processLive?: boolean;
 }
 
 const FAIL_IN_SENTENCE: readonly HostStackPart[] = ['iis', 'disks', 'windows'];
@@ -56,7 +58,7 @@ export function serverSentence(i: ServerSentenceInput, lang: Lang): PageSentence
     said.push(tf('hoststack.note.pools', lang, { count: stopped.length, names: shortList(stopped.map(p => p.name)) }));
   }
   const stale = notes.find(n => n.kind === 'data_stopped');
-  if (stale) said.push(tf('hostsrv.dataStopped', lang, { ago: agoTime((stale.lastSeenMs ?? 0) * 1e6, lang) }));
+  if (stale) said.push(tf(i.processLive ? 'hostsrv.hostStopped' : 'hostsrv.dataStopped', lang, { ago: agoTime((stale.lastSeenMs ?? 0) * 1e6, lang) }));
   for (const n of notes) {
     if (n.kind !== 'disk_full') continue;
     const free = disks.find(d => d.name === n.name)?.freeBytes;
@@ -92,7 +94,14 @@ export function serverSentence(i: ServerSentenceInput, lang: Lang): PageSentence
     if (unread.length) return { lead: t('hostsrv.notChecked', lang), rest };
     return i.hasProcess ? { lead: t('hostsrv.processLead', lang), rest: [] } : { lead: t('hostsrv.noMetrics', lang), rest: [] };
   }
-  return { lead: t(unread.length ? 'hostsrv.fineRead' : 'hostsrv.fine', lang), rest };
+  // Ajanlı sunucuda disk ve havuz beklenir: gelmiyorsa denetlenmemiştir, "sorun yok" kapsamına girmez.
+  const failed = i.stack?.failed ?? [];
+  const absent = [
+    ...(i.stack?.kind && disks.length === 0 && !failed.includes('disks') ? [t('hostsrv.part.disks', lang)] : []),
+    ...(i.stack?.kind === 'iis' && pools.length === 0 && !failed.includes('iis') ? [t('hostsrv.part.iis', lang)] : []),
+  ];
+  if (absent.length) rest.push(tf('hostsrv.absent', lang, { names: joinAnd(absent, lang) }));
+  return { lead: t(unread.length + absent.length ? 'hostsrv.fineRead' : 'hostsrv.fine', lang), rest };
 }
 
 /**
