@@ -197,6 +197,9 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 	}
 	if !a.loaded {
 		prior, ok, err := s.store.LoadOpampAgent(ctx, key)
+		if err != nil && cs.token.Closed { // kayıtlı mı bilinmiyor: ajan yeniden dener
+			return s.reject(ctx, cs, c, a, "package_closed", "", now)
+		}
 		if err != nil {
 			log.Printf("[opamp] %s önceki satır okunamadı: %v", key, err)
 			a.row.Health = -1
@@ -209,6 +212,10 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 			a.row.Health = -1 // henüz rapor yok
 		}
 		a.loaded = true
+	}
+	if cs.token.Closed && a.row.TokenID != cs.token.ID {
+		s.stats.RejectedAuth.Add(1)
+		return s.reject(ctx, cs, c, a, "package_closed", "kurulum paketinin süresi dolmuş ya da iptal edilmiş", now)
 	}
 
 	changed := false

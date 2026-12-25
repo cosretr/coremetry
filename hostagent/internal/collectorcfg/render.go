@@ -9,6 +9,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -36,6 +39,12 @@ type Input struct {
 type Host struct {
 	Name, ID, OSType string
 }
+
+// The built-in Collector's note on whether its data arrives (internal/delivery).
+const (
+	DeliveryExtension = "coremetry_delivery"
+	DeliveryFile      = "delivery.json" // under state_dir
+)
 
 // ErrNothingToCollect — every receiver is off; the Collector refuses a
 // config without pipelines.
@@ -158,6 +167,11 @@ func Render(in Input) ([]byte, string, error) {
 	}
 
 	exporterID, exporter := renderExporter(c)
+	extensions := m{}
+	if c.Collector.Embedded() {
+		extensions[DeliveryExtension] = m{"file": filepath.Join(c.StateDir, DeliveryFile)}
+		exporter["middlewares"] = []m{{"id": DeliveryExtension}}
+	}
 
 	if len(metricRecv) > 0 {
 		pipelines["metrics"] = m{"receivers": metricRecv, "processors": procOrder, "exporters": []string{exporterID}}
@@ -193,6 +207,10 @@ func Render(in Input) ([]byte, string, error) {
 			},
 			"pipelines": pipelines,
 		},
+	}
+	if len(extensions) > 0 {
+		out["extensions"] = extensions
+		out["service"].(m)["extensions"] = slices.Sorted(maps.Keys(extensions))
 	}
 	b, err := yaml.Marshal(out)
 	if err != nil {

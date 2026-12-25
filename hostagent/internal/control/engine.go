@@ -62,6 +62,14 @@ func IsRejected(err error) bool { return errors.As(err, new(rejected)) }
 const (
 	ComponentCollector = "otelcol" // published by v0.10.2698
 	ComponentIntent    = "remote-config"
+	// ComponentDelivery — does the central Collector accept the data? Only
+	// with the built-in Collector. Coremetry reads the name, the statuses and
+	// the prefix (internal/opamp/delivery.go).
+	ComponentDelivery = "delivery"
+	DeliveryPrefix    = "delivery: " // of the agent's own last error
+	DeliveryWaiting   = "waiting for the first delivery"
+	DeliveryOK        = "delivering"
+	DeliveryFailing   = "not delivering"
 )
 
 // Component is one entry of the health report.
@@ -115,6 +123,8 @@ type Options struct {
 	Current func() ([]byte, bool)
 	// Start starts the Collector on the installed file.
 	Start func() Collector
+	// Delivery — is the data arriving? nil or false = not known.
+	Delivery func(time.Time) (Component, bool)
 
 	Log    *log.Logger
 	Events *evlog.Log
@@ -782,6 +792,15 @@ func (e *Engine) health() Health {
 		h.Status = "collector disabled by remote config (agent: off)"
 	case !c.Healthy:
 		h.Status = "collector " + c.Status
+	}
+	if c.Healthy && e.o.Delivery != nil {
+		if d, ok := e.o.Delivery(e.o.Now()); ok {
+			d.LastError = clip(collectorcfg.RedactText(d.LastError), 500)
+			h.Components[ComponentDelivery] = d
+			if !d.Healthy {
+				h.Healthy, h.Status, h.LastError = false, d.Status, DeliveryPrefix+d.LastError
+			}
+		}
 	}
 	if later := in.Inactive(); len(later) > 0 {
 		h.Components[ComponentIntent] = Component{Healthy: true,

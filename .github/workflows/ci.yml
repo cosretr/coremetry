@@ -339,7 +339,7 @@ jobs:
           CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
           CMA_IT_COLLECTOR: C:\CoremetryIT\bin\otelcol-contrib.exe
           CMA_IT_IIS: '1'
-        run: go test -tags integration -count=1 -v -timeout 20m -run TestWindowsServiceEndToEnd ./cmd/coremetry-agent
+        run: go test -tags integration -count=1 -v -timeout 20m -run '^TestWindows(Service|Package)' ./cmd/coremetry-agent
       - name: logs (on failure)
         if: failure()
         uses: actions/upload-artifact@v7
@@ -350,6 +350,8 @@ jobs:
             C:\CoremetryIT\logs
             C:\CoremetryIT\agent\agent.yaml
             C:\CoremetryIT\sink\sink.log
+            C:\CoremetryIT\package\logs
+            C:\CoremetryIT\package\sink.log
           retention-days: 7
 
   security:

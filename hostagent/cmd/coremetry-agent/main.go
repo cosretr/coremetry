@@ -7,6 +7,7 @@
 //	coremetry-agent render    [-config <file>]   print the Collector config
 //	coremetry-agent install   [-config <file>] [-account <name>] [-dir <path>] [-log-dir <path>]
 //	                          (Windows, admin; copies itself to D:\Coremetry\Agent or Program Files)
+//	coremetry-agent install                      (from an unpacked Coremetry package: installs or upgrades)
 //	coremetry-agent uninstall (Windows, admin; stops first; leaves the folders, prints them)
 //	coremetry-agent disable | enable                                 (Windows, admin; local kill switch)
 //	coremetry-agent version
@@ -15,6 +16,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -23,12 +25,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/embedcol"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
+	"github.com/cilcenk/coremetry/hostagent/internal/setup"
 )
 
 // ServiceName — the SCM name and Event Log source.
@@ -96,6 +100,9 @@ func main() {
 	case "run":
 		os.Exit(runConsole(*cfgPath))
 	case "install":
+		if done := installPackage(fs, *account, *dir, *logDir); done {
+			return
+		}
 		abs, err := filepath.Abs(*cfgPath)
 		if err != nil {
 			fatal(err)
@@ -103,18 +110,7 @@ func main() {
 		if _, err := config.Load(abs); err != nil {
 			fatal(err)
 		}
-		raw, err := os.ReadFile(abs)
-		if err != nil {
-			fatal(err)
-		}
-		cfgLog, err := configLogDir(raw)
-		if err != nil {
-			fatal(err)
-		}
-		lay, err := chooseLayout(LayoutInput{
-			Fixed: fixedDrive, ProgramFiles: programFilesDir(), DataDir: filepath.Dir(abs),
-			DirFlag: *dir, LogDirFlag: *logDir, ConfigLogDir: cfgLog,
-		})
+		lay, err := serviceLayout(abs, *dir, *logDir)
 		if err != nil {
 			fatal(err)
 		}
@@ -147,6 +143,45 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
+}
+
+// installPackage — "install" without -config, started from an unpacked
+// Coremetry package (internal/setup). false = there is none.
+func installPackage(fs *flag.FlagSet, account, dir, logDir string) bool {
+	explicit := false
+	fs.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "config" })
+	exe, err := os.Executable()
+	if err != nil || explicit || !setup.Present(filepath.Dir(exe)) {
+		return false
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	err = setup.Run(ctx, setup.Options{Dir: filepath.Dir(exe), Exe: exe, Version: app.Version, DataDir: config.DefaultBaseDir(),
+		Host: newSetupHost(account, dir, logDir), Out: os.Stdout, Now: time.Now})
+	if err != nil {
+		if !errors.Is(err, setup.ErrReported) {
+			fatal(err)
+		}
+		stop()
+		os.Exit(1)
+	}
+	return true
+}
+
+// serviceLayout decides where the binary and the logs go for a config file.
+func serviceLayout(cfgPath, dir, logDir string) (Layout, error) {
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return Layout{}, err
+	}
+	cfgLog, err := configLogDir(raw)
+	if err != nil {
+		return Layout{}, err
+	}
+	return chooseLayout(LayoutInput{
+		Fixed: fixedDrive, ProgramFiles: programFilesDir(), DataDir: filepath.Dir(cfgPath),
+		DirFlag: dir, LogDirFlag: logDir, ConfigLogDir: cfgLog,
+	})
 }
 
 func runConsole(cfgPath string) int {

@@ -41,6 +41,10 @@ import (
 // Path — OpAMP protokol ucu (spec varsayılanı, X1).
 const Path = "/v1/opamp"
 
+// HeaderInstall — kurulumdan ÖNCEki yoklama (hostagent/internal/probe): kimlik
+// taşımaz, satır yazılmaz; kapanmış paket burada 403 alır.
+const HeaderInstall = "Coremetry-Agent-Install"
+
 // Store — sunucunun ClickHouse yüzeyi (chstore.Store bunu karşılar).
 type Store interface {
 	ConfigStore
@@ -323,6 +327,9 @@ func (s *Server) onConnecting(r *http.Request) types.ConnectionResponse {
 		s.stats.RejectedAuth.Add(1)
 		return types.ConnectionResponse{HTTPStatusCode: http.StatusUnauthorized,
 			HTTPResponseHeader: map[string]string{"WWW-Authenticate": `Bearer realm="coremetry-opamp"`}}
+	}
+	if info.Closed && r.Header.Get(HeaderInstall) != "" {
+		return types.ConnectionResponse{HTTPStatusCode: http.StatusForbidden}
 	}
 	transport := "ws"
 	if r.Header.Get("Content-Type") == "application/x-protobuf" {

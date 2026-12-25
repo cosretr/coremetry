@@ -47,6 +47,10 @@ type Gateway struct {
 	Proxy    string `yaml:"proxy"`    // http(s)://host:port; passed as HTTPS_PROXY to the Collector
 	NoProxy  string `yaml:"no_proxy"` // passed as NO_PROXY
 	Compress *bool  `yaml:"compress"` // gzip; default true
+	// AllowedDomains: the only names endpoint may have, a domain with
+	// everything below it. Written by a package install and never changed
+	// from Coremetry; empty = no limit.
+	AllowedDomains []string `yaml:"allowed_domains"`
 }
 
 // Collector is the child process that collects and sends. By default it is
@@ -178,6 +182,7 @@ func (c *Config) applyDefaults(baseDir string) {
 // conservative charset so the YAML and the backend stay boring.
 var (
 	attrValueRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\-]{0,62}$`)
+	domainRE    = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?$`)
 	intervalRE  = regexp.MustCompile(`^[1-9][0-9]*(s|m)$`)
 	sha256RE    = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 )
@@ -204,6 +209,14 @@ func (c *Config) Validate() error {
 		}
 	default:
 		add("gateway.protocol: %q (want grpc or http)", c.Gateway.Protocol)
+	}
+	for _, d := range c.Gateway.AllowedDomains {
+		if !domainRE.MatchString(d) {
+			add("gateway.allowed_domains: %q (want example.internal)", d)
+		}
+	}
+	if h := endpointHost(c.Gateway); len(c.Gateway.AllowedDomains) > 0 && h != "" && !domainAllowed(h, c.Gateway.AllowedDomains) {
+		add("gateway.endpoint: %s is not under gateway.allowed_domains", h)
 	}
 	if c.Gateway.CAFile != "" && !isAbs(c.Gateway.CAFile) {
 		add("gateway.ca_file: must be an absolute path")
@@ -271,6 +284,28 @@ func (c *Config) Validate() error {
 		c.OpAMP.validate(add)
 	}
 	return errors.Join(errs...)
+}
+
+// endpointHost — the name in gateway.endpoint; "" when it is not valid.
+func endpointHost(g Gateway) string {
+	if g.Protocol == ProtocolHTTP {
+		if u, err := url.Parse(g.Endpoint); err == nil {
+			return u.Hostname()
+		}
+		return ""
+	}
+	h, _, _ := net.SplitHostPort(g.Endpoint)
+	return h
+}
+
+func domainAllowed(host string, domains []string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, d := range domains {
+		if d = strings.ToLower(d); host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
 }
 
 func validateHostPort(s string) error {

@@ -16,6 +16,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/control"
+	"github.com/cilcenk/coremetry/hostagent/internal/delivery"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/intent"
 	"github.com/cilcenk/coremetry/hostagent/internal/logrotate"
@@ -55,12 +56,13 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 			b, _, err := collectorcfg.Render(renderInput(cfg, in, logger))
 			return b, err
 		},
-		Verify:  verify,
-		Install: func(ctx context.Context, b []byte) error { return installRemote(ctx, cfg, file, b) },
-		Restore: func(b []byte) error { return control.WriteAtomic(file, b, 0o640) },
-		Current: func() ([]byte, bool) { b, err := os.ReadFile(file); return b, err == nil },
-		Start:   func() control.Collector { return control.StartSupervised(spec, logger, events) },
-		Log:     logger, Events: events,
+		Verify:   verify,
+		Install:  func(ctx context.Context, b []byte) error { return installRemote(ctx, cfg, file, b) },
+		Restore:  func(b []byte) error { return control.WriteAtomic(file, b, 0o640) },
+		Current:  func() ([]byte, bool) { b, err := os.ReadFile(file); return b, err == nil },
+		Start:    func() control.Collector { return control.StartSupervised(spec, logger, events) },
+		Delivery: deliveryOf(cfg),
+		Log:      logger, Events: events,
 		Window: tu.window, Settle: tu.settle, Tick: tu.tick, Retry: tu.retry,
 	})
 	conn := opampclient.New(opampclient.Options{
@@ -83,6 +85,19 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 	logger.Printf("coremetry-agent stopped")
 	events.Info("stopped", evlog.IDStopped, "coremetry-agent stopped.")
 	return nil
+}
+
+// deliveryOf reads the built-in Collector's note; a separately installed one
+// writes none.
+func deliveryOf(cfg *config.Config) func(time.Time) (control.Component, bool) {
+	if !cfg.Collector.Embedded() {
+		return nil
+	}
+	path := delivery.Path(cfg.StateDir)
+	return func(now time.Time) (control.Component, bool) {
+		r, ok := delivery.Read(path)
+		return r.Component(now), ok
+	}
 }
 
 // opampStopWait — how long stopping waits for the goodbye to the server;
