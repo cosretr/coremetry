@@ -23,7 +23,6 @@ import { MultiLineChart } from '@/components/MultiLineChart';
 // OverviewChart motoru) CorePanelMulti'ye taşındı; gerekçe grid'in
 // başında. Lazy: sayfa @grafana/data'ya STATİK bağlanmamalı
 // (corePanelEntry.tsx yorumunun ölçümü — 35 KB → 1 MB).
-import { ThanosTrendPanel } from '@/pages/clusters/TrendPanel';
 import { namedSeriesToSeries } from '@/pages/clusters/trendSeries';
 import { PromQLList } from '@/pages/clusters/PromQLList';
 import { HelpTip } from '@/components/coremetry/HelpTip';
@@ -34,6 +33,7 @@ import { resolvePodCluster } from '@/pages/service/podResolve';
 import { workloadOf } from '@/pages/service/podsMerge';
 import { serviceHref } from '@/lib/serviceHref';
 import { logsHref } from '@/lib/logsUrl';
+import { navHref } from '@/lib/navHref';
 import { encodeFiltersParam } from '@/lib/logFilters';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -42,7 +42,11 @@ import { entityHref, entityLiveness } from '@/lib/entityHref';
 import { PodIdentityLine, type PodPivot } from '@/pages/pod/PodIdentityLine';
 import { PodMetaRow, type PodMeta } from '@/pages/pod/PodMetaRow';
 import { podVersion } from '@/pages/pod/podMeta';
-import { podStatusWord, podStatusWordText, podSentence, siblingSentence } from '@/pages/pod/podSentence';
+import { PodHeadLine, PodLeadCard } from '@/pages/pod/PodHeader';
+import { PodNetworkPanel, PodUsage } from '@/pages/pod/PodUsage';
+import { useNamespacePods, usePodStory } from '@/pages/pod/usePodStory';
+import { memText, problemLineText, siblingsText, type ProblemLineState } from '@/pages/pod/podStory';
+import { useOpenProblems } from '@/features/entityTrio/data';
 import { PodServicesTable } from '@/pages/pod/PodServicesTable';
 import { PodTracesTable } from '@/pages/pod/PodTracesTable';
 import { PodLogsSection } from '@/pages/pod/PodLogsSection';
@@ -133,9 +137,10 @@ function PodDetail() {
   );
   const podsQs = useQueries({
     queries: searchClusters.map(c => ({
-      queryKey: ['cluster-pods', c],
-      queryFn: () => api.clusterPods(c),
-      staleTime: 60_000, retry: 1,
+      // TEK pod, tam adıyla: listenin ilk 500'ünde olmayan pod da bulunur.
+      queryKey: ['cluster-pod', c, pod],
+      queryFn: () => api.clusterPods(c, undefined, undefined, pod),
+      staleTime: 60_000, retry: 1, enabled: !!pod,
     })),
   });
   const { cluster, namespace, row } = useMemo(
@@ -146,10 +151,6 @@ function PodDetail() {
   const chart = { cluster, namespace, pod, fromNs: cFrom, toNs: cTo };
   const thrQ = usePodThrottle(chart);
   const cpuQ = usePodDetail(chart, (row?.restarts ?? 0) > 0, false);
-  // v0.9.959 (UX denetimi G8/Ö22) — pod ARAMASI kesik listede yapıldıysa
-  // "bulunamadı" bir KANIT değil: sunucu topk(500) ile en işlek pod'ları
-  // döndürür ve sakin bir pod tam olarak o kuyruğun dışında kalır.
-  const searchTruncated = podsQs.some(q => q.data?.truncated);
   const podsPending = podsQs.some(q => q.isPending) || (!clusterParam && sourcesQ.isPending);
   // v0.10.160 (zor durum) — aynı pod adı birden çok cluster'da (StatefulSet
   // kafka-0 gibi): resolvePodCluster ilk eşleşmeyi seçer; bunu SÖYLE ve
@@ -158,10 +159,6 @@ function PodDetail() {
     clusterParam ? [] : searchClusters.filter((c, i) =>
       (podsQs[i]?.data?.pods ?? []).some(p => p.pod === pod && (!nsParam || p.namespace === nsParam)))
   ), [clusterParam, searchClusters, podsQs, pod, nsParam]);
-  // Kardeş tablosu için bu cluster'ın topk 500 listesi (aynı fetch, ek sorgu yok).
-  const clusterIdx = searchClusters.indexOf(cluster);
-  const clusterPodsList = clusterIdx >= 0 ? podsQs[clusterIdx]?.data : undefined;
-
   // Remote Cluster kaydı (entity katmanının cluster eşlemesi): span cluster
   // değerleri. v0.10.2195 — pod RED bölümü kalktı (operatör).
   const { enabled: entityOn, clusters: entityClusters } = useEntityEnabled();
@@ -212,7 +209,9 @@ function PodDetail() {
   const detail = entQ.data;
   const live = detail ? entityLiveness(detail.entity) : null;
   const ctrQ = useEntityContainers(entityId, entityOn && !!entityId && !!detail && live !== 'gone');
-  const siblingRows = useMemo(() => joinSiblings(detail?.siblings ?? [], clusterPodsList?.pods), [detail, clusterPodsList]);
+  // Öteki pod'ların listesi (aynı namespace) yalnız tablonun bölümü açılınca okunur.
+  const nsPodsQ = useNamespacePods(cluster, namespace, openSecs.has('labels'));
+  const siblingRows = useMemo(() => joinSiblings(detail?.siblings ?? [], nsPodsQ.data?.pods), [detail, nsPodsQ.data]);
   const nearest = detail?.parents[0];
   const siblingLabel = nearest?.type === 'workload'
     ? tf('podpage.sibSame', lang, { wl: `${nearest.labels?.kind ?? 'workload'}/${nearest.name}` })
@@ -241,6 +240,26 @@ function PodDetail() {
   // Meta satırının "Yaş"ı için sabit an (render başına Date.now() yerine).
   const [nowMs] = useState(() => Date.now());
 
+  // Cümle, kaynak seçimi: yeni görünümle aynı kural (usePodStory).
+  const metaWorkload = detail?.parents.find(p => p.type === 'workload');
+  const metaServices = svcQ.data?.services ?? [];
+  const problemServices = [...new Set([service, ...metaServices.map(x => x.service), row?.service ?? ''].filter(Boolean))];
+  const problems = useOpenProblems(problemServices);
+  const openHere = problems.items.filter(p => p.status === 'open' && p.pod === pod);
+  const openSvc = problems.items.filter(p => p.status === 'open' && (!p.kind || p.kind === 'service'));
+  const shownProblems = openHere.length ? openHere : openSvc;
+  const svcPending = entityOn && !!entityId && svcQ.isPending;
+  const problemState: ProblemLineState = openHere.length ? 'open' : openSvc.length ? 'inherited'
+    : svcPending || podsPending || problems.pending ? 'pending' : problems.error || (problemServices.length === 0 && svcQ.isError) ? 'failed'
+    : problemServices.length === 0 ? 'noService' : 'none';
+  const nodeName = row?.node || (detail?.node ? detail.node.slice(detail.node.lastIndexOf('/') + 1) : undefined);
+  const story = usePodStory({
+    chart, row, rowPending: podsPending, rowFailed: !row && (sourcesQ.isError || podsQs.some(q => q.isError)),
+    containers: ctrQ.data?.containers, workloadKind: metaWorkload?.labels?.kind, ownProblems: openHere.length,
+    gone: live === 'gone', goneAtNs: detail ? Date.parse(detail.entity.lastSeen) * 1e6 : undefined, validFrom: detail?.entity.validFrom,
+    nodeKnown: !!nodeName, toNs: to, nowMs,
+  });
+
   if (!pod) {
     return (
       <>
@@ -268,23 +287,16 @@ function PodDetail() {
     { href: tracesHref, label: t('podpage.traces', lang), title: traceScope.podExact ? 'k8s.pod.name = pod' : tf('podpage.svcWide', lang, { svc: traceScope.service }) },
     { href: logsHref({ window: range, service: service || undefined, cluster: traceCluster || undefined, filters: logsPodPill }), label: t('podpage.logs', lang), title: t('podpage.logsTitle', lang) },
   ];
-  // Clusters S11 — durum sözcüğü / cümle (ClusterPodRow + konteynerler) ve
-  // kardeş kıyası (kardeşlerin limit %si aynı topk listesinden; ek sorgu yok).
-  const statusWord = podStatusWord(row, ctrQ.data?.containers);
-  const statusSentence = podSentence(row, ctrQ.data?.containers, lang);
-  const podPctByName = new Map((clusterPodsList?.pods ?? []).map(p => [p.pod, p.memPct]));
-  const siblingText = siblingSentence(row, siblingRows.filter(r => r.known && r.name !== pod)
-    .map(r => ({ memPct: podPctByName.get(r.name), memBytes: r.memBytes })), lang);
-  // Clusters S10 — meta satırı zaten yüklü veriden (ek sorgu yok); olmayan alan çizilmez.
-  const metaServices = svcQ.data?.services ?? [];
-  const metaWorkload = detail?.parents.find(p => p.type === 'workload');
+  // Öteki pod'larla kıyas: aynı iş yükü, aynı cluster ve namespace (siblings-memory).
+  const sibText = siblingsText({ siblings: story.siblings, workloadKind: metaWorkload?.labels?.kind }, lang);
+  const siblingText = sibText && story.memNow ? `${tf('podpage.sibs.now', lang, { mem: memText(story.memNow, lang) })} ${sibText}` : sibText;
   const podMeta: PodMeta = {
     service: service || metaServices[0]?.service || row?.service || undefined,
     serviceCount: metaServices.length || undefined,
     workload: metaWorkload
       ? { label: `${metaWorkload.labels?.kind ?? 'workload'}/${metaWorkload.name}`, href: entityHref(metaWorkload, { range, at: atParam || undefined, clusterName: detail?.cluster?.name ?? cluster }) }
       : deploy ? { label: deploy } : undefined,
-    node: row?.node || (detail?.node ? detail.node.slice(detail.node.lastIndexOf('/') + 1) : undefined),
+    node: nodeName,
     validFrom: detail?.entity.validFrom,
     version: podVersion(detail?.entity.labels) || undefined,
     readySeconds: row?.readySeconds,
@@ -305,19 +317,12 @@ function PodDetail() {
             ))}
           </div>
         )}
-        {!row && !podsPending && searchTruncated && (
-          <div className="pod-cap"><Badge tone="warning">{t('podpage.cut', lang)}</Badge> {t('podpage.cutTail', lang)}</div>
-        )}
-
         {/* Clusters S10 (D8) — KPI şeridi kalktı (RED serilerinden türüyordu,
             RED artık kapalı bölümde); yerine meta satırı + "CoSRE'ye sor". */}
         {/* Clusters S11 (§10.2) — durum sözcüğü + deterministik düz cümle (model yok). */}
-        {(statusWord || statusSentence) && (
-          <p className="pod-status">
-            {statusWord && <span className={statusWord === 'Sorunlu' ? 'pod-status__word pod-status__word--err' : statusWord === 'Dikkat' ? 'pod-status__word pod-status__word--warn' : 'pod-status__word'}>{podStatusWordText(statusWord, lang)}</span>}
-            {statusSentence && <span>{statusSentence}</span>}
-          </p>
-        )}
+        <div className="pod-status"><PodHeadLine word={story.word} parts={story.headParts} /></div>
+        <PodLeadCard lead={story.lead} problem={problemLineText(problemState, shownProblems.length, shownProblems[0]?.ruleName ?? '', lang)}
+          problemHref={shownProblems.length ? navHref(`/problems?problem=${encodeURIComponent(shownProblems[0].id)}`, sp.toString()) : undefined} />
         <PodMetaRow meta={podMeta} cluster={cluster || clusterParam} namespace={namespace || nsParam} pod={pod}
           range={range} nowMs={nowMs} />
 
@@ -326,26 +331,17 @@ function PodDetail() {
             grafikleri span'lerden türer ve span'siz pod'da boştur (görüntü:
             üç «çizilecek nokta yok» kartı, CPU/Mem ekran dışındaydı). */}
         <div className="pod-sec">
-          <PanelTitle sub={cluster ? `${t('podpage.infraSub', lang)}${clamped ? tf('podpage.infraClamp', lang, { w: THANOS_MAX_WINDOW_LABEL }) : ''}` : undefined}>
-            {t('podpage.infraTitle', lang)}{cluster ? <> · <span className="mono">{cluster}</span></> : ''}
+          <PanelTitle sub={cluster && story.usage !== 'app' ? `${t('podpage.infraSub', lang)}${clamped ? tf('podpage.infraClamp', lang, { w: THANOS_MAX_WINDOW_LABEL }) : ''}` : undefined}>
+            {t(story.usage === 'app' ? 'podpage.app.title' : 'podpage.infraTitle', lang)}{cluster && story.usage !== 'app' ? <> · <span className="mono">{cluster}</span></> : ''}
           </PanelTitle>
-          {cluster ? (
+          {live === 'gone' && <div className="pod-cap">{t('podpage.goneInfra', lang)}</div>}
+          {/* Küme metriği yoksa / okunamazsa uygulamanın kendi ölçümü, bunu söyleyerek. */}
+          <PodUsage story={story} chart={chart} row={row} fromNs={from} toNs={to} onZoom={handleZoom} onZoomReset={handleZoomReset} />
+          {cluster && (
             <>
-              {/* Satır (topk 500) yokken de SOR (inceleme #2): TrendPanel adla
-                  sorgular, satırsız modu destekler ve boş pencereyi kendisi
-                  söyler — «seri yok» demek için önce Thanos'a bakılır. */}
-              {!row && !podsPending && (
-                <div className="pod-cap">{t(live === 'gone' ? 'podpage.goneInfra' : 'podpage.notInTopk', lang)}</div>
-              )}
-              {/* Madde 4 sweep — trend drag-zoom sayfa range'ine yazar,
-                  çift-tık geri-yığını pop eder (audit §2.4 kararı güncellendi). */}
-              <ThanosTrendPanel cluster={cluster} namespace={namespace} pod={pod} row={row} fromNs={cFrom} toNs={cTo}
-                onZoom={handleZoom} onZoomReset={handleZoomReset} />
               <h4 className="pod-sub">{t('trio.mt.thr', lang)} <HelpTip text={t('podpage.thr.tip', lang)} /></h4>
               <PodThrottlePanel {...chart} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             </>
-          ) : (
-            <div className="pod-cap">{t(podsPending ? 'podpage.resolving' : 'podpage.unresolved', lang)}</div>
           )}
         </div>
 
@@ -369,7 +365,7 @@ function PodDetail() {
         {entityOn && detail && live !== 'gone' && (
           <div className="pod-sec">
             <PanelTitle sub={t('podpage.ksmSub', lang)}>{t('podpage.containers', lang)}</PanelTitle>
-            <PodContainersTable ctr={ctrQ.data} pending={ctrQ.isPending} containerRecs={detail.containers} />
+            <PodContainersTable ctr={ctrQ.data} pending={ctrQ.isPending} containerRecs={detail.containers} usage={story.containers} />
           </div>
         )}
         {entityOn && detail && live === 'gone' && (
@@ -405,6 +401,7 @@ function PodDetail() {
             {row && (row.netInBps || row.netOutBps) ? (
               <div className="pod-cap">{t('podpage.net', lang)} {[row.netInBps ? tf('podpage.netIn', lang, { v: fmtBps(row.netInBps) }) : '', row.netOutBps ? tf('podpage.netOut', lang, { v: fmtBps(row.netOutBps) }) : ''].filter(Boolean).join(' · ')}</div>
             ) : null}
+            <PodNetworkPanel chart={chart} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             <h4 className="pod-sub">{jmxMetrics.length === 0 ? t('podpage.jmxNoMetrics', lang) : jmxTitle(jmxMetrics, lang)} <span className="field-hint">{tf('podpage.jmxHint', lang, { d: deploy || '—' })}</span></h4>
             {!cluster || !namespace ? <div className="pod-cap">{t('podpage.jmxNeedNs', lang)}</div>
               : jmxMetricsQ.isPending ? <Spinner />
@@ -451,7 +448,7 @@ function PodDetail() {
                 {t('podpage.siblings', lang)}
               </PanelTitle>
               <PodSiblingsTable rows={siblingRows} pageRange={range} at={atParam} clusterName={detail.cluster?.name ?? cluster}
-                truncated={!!clusterPodsList?.truncated} />
+                truncated={!!nsPodsQ.data?.truncated} />
               <div className="pod-two pod-sec">
                 <div>
                   <PanelTitle sub="kube_pod_labels">{t('podpage.labels', lang)}</PanelTitle>

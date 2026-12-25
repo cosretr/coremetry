@@ -2940,10 +2940,40 @@ export interface ClusterPodResources {
   containers: ClusterPodContainerResources[] | null;
   /** Pencerenin sonunda hâlâ ölçülen container'lar. */
   running?: string[] | null;
+  /** Container başına bellek (working set). */
+  mem?: ClusterNamedSeries[] | null;
   cpuFailed?: boolean;
+  memFailed?: boolean;
   limitsFailed?: boolean;
   requestsFailed?: boolean;
 }
+// GET /api/clusters/pods/memory-trend (thanos.PodMemoryTrend): SABİT son 6 saat.
+export interface ClusterPodMemoryTrend {
+  kind: 'growing' | 'cycling' | 'steady' | 'unknown';
+  reason?: 'restart' | 'young' | 'gone' | 'gap' | 'rising-floor';
+  windowSec: number;
+  fromBytes?: number;
+  toBytes?: number;
+  lowBytes?: number;
+  highBytes?: number;
+  /** yok = düzensiz */
+  periodSec?: number;
+  limitBytes?: number;
+  etaHours?: number | null;
+  /** yok = pod toplamı */
+  etaContainer?: string;
+  etaLimitBytes?: number;
+}
+// GET /api/clusters/pods/siblings-memory: aynı iş yükünün öteki pod'ları.
+export interface ClusterPodSiblingsMemory {
+  /** '' = iş yükü bilinmiyor, karşılaştırma yok */
+  workload: string;
+  pods: number;
+  count: number;
+  avg: { bucket: number; value: number }[];
+}
+// GET /api/clusters/pods/network: bayt/sn, adlar 'in' | 'out'.
+export interface ClusterPodNetwork { series: ClusterNamedSeries[] | null }
 // GET /api/clusters/pods/throttle: container başına kısıtlama (%), query = sunucunun koştuğu PromQL.
 export interface ClusterPodThrottle {
   series: ClusterNamedSeries[] | null;
@@ -11853,6 +11883,23 @@ export interface HostKind {
 }
 export interface HostKindsGap { source: 'pods' | 'os' | 'jboss' | 'agents'; cluster?: string; reason: 'timeout' | 'error' | 'empty' }
 export interface HostKinds { hosts: HostKind[]; missing: HostKindsGap[] }
+// GET /api/hosts/app-usage (internal/api/host_app.go HostAppUsage): sürecin kendi
+// ölçümü, son 1 saatin son değeri. null = uygulama o ölçümü göndermiyor.
+export interface HostAppService {
+  service: string;
+  runtime?: 'jvm' | 'dotnet' | 'process';
+  cpuPct: number | null;
+  /** cpuPct'in paydası: uygulamanın gördüğü çekirdek. */
+  cpuCount: number | null;
+  memBytes: number | null;
+  heapBytes: number | null;
+  nonHeapBytes: number | null;
+  heapLimitBytes: number | null;
+  lastSeen: number; // unix ns
+}
+export interface HostAppReading { host: string; services: HostAppService[] }
+// GET /api/hosts/place (HostPlace): bu ad bir pod mu, hangi cluster'da.
+export interface HostPlace { host: string; matches: number; pod: HostPodRef | null; reported: boolean }
 
 // GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün
 // okuduğu alanlar. hosts = servisi koşturan K8s dışı host'lar (host: id'leri).

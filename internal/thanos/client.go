@@ -688,6 +688,13 @@ func (s *Service) PodMetrics(ctx context.Context, c ClusterConfig, podRe string)
 	return s.podMetrics(ctx, c, podRe, c.NamespaceFilter, false)
 }
 
+// PodMetricsNamed — tek pod, tam adıyla (hangi namespace'te olursa olsun).
+// Sorgu başına 1-2 seri: topk 500 ve 1000 seri tavanları bu pod'u kesemez.
+func (s *Service) PodMetricsNamed(ctx context.Context, c ClusterConfig, pod string) ([]PodRow, error) {
+	rows, _, err := s.podMetrics(ctx, c, regexp.QuoteMeta(pod), c.NamespaceFilter, true)
+	return rows, err
+}
+
 // PodMetricsInNamespace — v0.10.2192 (operator-reported: kprod/portal
 // namespace detayı "en az 0/180 pod çalışıyor", pod satırlarında Status /
 // Node / CPU "—"; iş yüklerinin hepsi Ready). Namespace detayı cluster-
@@ -759,7 +766,7 @@ func scopedNamespaceFilter(clusterFilter, namespace string) (string, bool) {
 }
 
 // withReady — Ready kolonu sorguları (2 sabit sorgu); yalnız namespace
-// kapsamında (v0.10.2245).
+// (v0.10.2245) ya da tek pod kapsamında.
 func (s *Service) podMetrics(ctx context.Context, c ClusterConfig, podRe, nsFilter string, withReady bool) ([]PodRow, bool, error) {
 	type acc struct{ cpu, mem, cpuLim, memLim, cpuReq, memReq, netIn, netOut float64 }
 	byKey := map[string]*acc{}
