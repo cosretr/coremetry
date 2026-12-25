@@ -194,6 +194,26 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+// v0.10.2719 — an agent.yaml left by a removed agent was replaced without a copy.
+func TestInstallKeepsOldSettings(t *testing.T) {
+	kept := "agent.yaml.onceki-" + day.Format("20060102-150405")
+	w := newWorld(t)
+	write(t, filepath.Join(w.o.DataDir, "agent.yaml"), "environment: elle\n")
+	w.noData = true
+	w.run(true, "✓ Servis kuruldu", "ayar dosyası saklandı", kept)
+	if w.file(kept) != "environment: elle\n" || !strings.Contains(w.file("agent.yaml"), "prep") {
+		t.Fatalf("kept %q, now %q", w.file(kept), w.file("agent.yaml"))
+	}
+
+	w = newWorld(t)
+	write(t, filepath.Join(w.o.DataDir, "agent.yaml"), "environment: elle\n")
+	w.o.Host = &neverUp{w.fake}
+	w.run(true, "geri alındı")
+	if w.file("agent.yaml") != "environment: elle\n" || w.file(kept) != "" {
+		t.Fatal("a failed install must leave only the old file")
+	}
+}
+
 func TestInstallRefusals(t *testing.T) {
 	for name, c := range map[string]struct {
 		set  func(*world)

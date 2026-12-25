@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -95,7 +96,8 @@ var ErrReported = errors.New("install failed")
 
 type run struct {
 	Options
-	pkg *Package
+	pkg  *Package
+	kept string // copy of an agent.yaml found without an agent
 }
 
 // Run installs or upgrades.
@@ -262,6 +264,9 @@ func (r *run) install(ctx context.Context) error {
 		return r.undone(or(ctx, "Servis başlamadı: "+err.Error()) + ".")
 	}
 	r.step(true, "Servis kuruldu", dir)
+	if r.kept != "" {
+		r.say("  Önceki kurulumdan kalan ayar dosyası saklandı, yeni kurulumda kullanılmıyor: %s", r.kept)
+	}
 	late, err := r.delivered(ctx, path, begun)
 	if err != nil {
 		return err
@@ -381,9 +386,30 @@ func (r *run) write() (undo func(), cfgPath string, err error) {
 		err = put(filepath.Join(r.DataDir, TokenFile), []byte(r.pkg.token+"\n"))
 	}
 	if err == nil {
+		err = r.keepOld(cfgPath, b, put)
+	}
+	if err == nil {
 		err = put(cfgPath, b)
 	}
 	return undo, cfgPath, err
+}
+
+// keepOld copies an agent.yaml left by an earlier, removed agent before the
+// package writes its own: hand-made settings must not be lost.
+func (r *run) keepOld(cfgPath string, b []byte, put func(string, []byte) error) error {
+	old, err := os.ReadFile(cfgPath)
+	if os.IsNotExist(err) || (err == nil && bytes.Equal(old, b)) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	kept := cfgPath + ".onceki-" + r.Now().Format("20060102-150405")
+	if err := put(kept, old); err != nil {
+		return err
+	}
+	r.kept = kept
+	return nil
 }
 
 // files returns put, which writes a file, and undo, which takes it back.

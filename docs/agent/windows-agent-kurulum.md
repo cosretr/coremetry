@@ -72,6 +72,7 @@ Exe şimdilik imzasızdır. Windows indirilen dosyayı engellerse ZIP'i açmadan
 | `Collector'a ulaşılamadı` / `Coremetry'ye ulaşılamadı` | Sunucuda hiçbir şey değişmedi. `Neden:` satırı sebebi yazar (güvenlik duvarı, DNS, sertifika, vekil sunucu); düzeltip aynı komutu yeniden çalıştırın |
 | `Bu paketin süresi … tarihinde doldu.` / `Coremetry paketi kabul etmedi` | Paketin süresi dolmuş ya da iptal edilmiş. Yeni paket indirin |
 | `Yapılan değişiklikler geri alındı.` | Servis kurulamadı ya da başlamadı; sunucu eski hâlinde |
+| `Önceki kurulumdan kalan ayar dosyası saklandı` | Kaldırılmış bir ajanın `agent.yaml` dosyası bulundu. Yazan adla duruyor, yeni kurulum onu kullanmaz; elle yaptığınız ayarları oradan alabilirsiniz |
 | `Veri henüz gitmedi` | Ajan kurulu ve çalışıyor, Collector 2 dakikada veri kabul etmedi. Ajan kendiliğinden yeniden dener; neden ve günlüğün yeri altında yazar |
 | `Coremetry ajanı zaten kurulu ve güncel` | Yapılacak bir şey yok. Altında `Ajan kapalı` yazıyorsa yazan `enable` komutuyla açın |
 | `Kurulu sürüm daha yeni` | Paket kurulu ajandan eski; hiçbir şey değişmedi |
