@@ -61,12 +61,18 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
 |---|---|
 | `pools select`, havuzu seçmeden | O havuzun değişkenleri silinir |
 | `disable` ya da `uninstall` | Önce bütün havuzların değişkenleri silinir, sonra ajan kapanır ya da kaldırılır |
-| Coremetry'de `instrumentation: off` ya da `exclude: iis:<havuz>` | Aynısı, uzaktan |
+| Coremetry'de `instrumentation: off`, `agent: off` ya da `exclude: iis:<havuz>` | Aynısı, uzaktan; Collector çalışmıyorsa da |
 
 - Hiçbiri havuzu yeniden başlatmaz. Çalışan uygulama yeniden başlayana kadar izleme bileşenini yüklü tutar.
 - `disable` ve `uninstall` geçici ayar için en çok 5 dakika bekler. Ctrl+C beklemeyi keser.
 - Henüz yeniden başlamamış havuzda geçici ayar kalır ve komut o havuzun adını yazar. Havuz yeniden başladıktan sonra aynı komutu bir daha
   çalıştırın: ayar kalkar, `applicationHost.config` eski hâline döner. `uninstall` ajan kaldırıldıktan sonra da bunun için çalışır.
+- İzlenen havuzda `disallowRotationOnConfigChange` ayarını siz `false` yaptıysanız, değişkenleri silmek çalışan havuzu yeniden başlatırdı.
+  Ajan bunu yapmaz, adını yazar. Havuzu durdurun (ya da o ayarı kaldırın): ajan çalışıyorsa 5 dakika içinde, `disable` ya da `uninstall`
+  için komutu yeniden çalıştırınca silinir. Tek istisna art arda çöken havuzdur: orada izleme hemen geri alınır, havuz bir kez daha başlar.
+- Ajanın kaydı (`iis-tracing.json`) kaybolduysa geçici ayarın kimin olduğu bilinmez. Ajan ona dokunmaz, adını yazar; siz yazmadıysanız
+  IIS'ten kaldırın.
+- Değişkenlerden birini elle silmek de izlemeyi kapatır: kalanları ajan siler ve havuz yeniden seçilene kadar yazmaz.
 - Paket klasörü ve GAC kayıtları kalır, çünkü çalışan bir uygulama kullanıyor olabilir.
 
 ## Güvenlik önlemleri

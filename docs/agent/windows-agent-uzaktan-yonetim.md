@@ -68,14 +68,14 @@ yalnız YAML değiştiyse yeniden başlar. Bu sırada kısa bir veri boşluğu o
   denenmez; başlayınca bir kez daha denenir. Düzeltip yeni sürüm yayımlayın.
 - **Neden sunucudaysa** (Collector dosyası `sha256` tutmadığı için reddedildi, dosya kilitli, disk dolu, doğrulama zaman aşımına
   uğradı, Collector değişiklikten önce de çalışmıyordu) metinde `not the fault of the settings` yazar. Ajan 5 dakikada bir
-  kendiliğinden yeniden dener; yeni sürüm yayımlamak gerekmez.
+  kendiliğinden yeniden dener; yeni sürüm yayımlamak gerekmez. IIS havuzlarında izlemeyi kapatan ayarlar (`instrumentation: off`, `exclude`) bunu beklemez.
 
 Event Log: 102 ayarlar uygulandı ya da Collector uzaktan kapatıldı, 121 ayarlar uygulanamadı (neden metinde), 130 Coremetry'ye
 bağlanılamıyor. `.\coremetry-agent.exe check` son ayarın durumunu `settings from Coremetry:` satırında yazar.
 
 ## Kapatma
 
-- **Uzaktan:** `agent: off` Collector'ı durdurur. Servis çalışır ve bağlı kalır, `agent: on` ile geri açılır.
+- **Uzaktan:** `agent: off` Collector'ı durdurur ve IIS havuzlarındaki izlemeyi geri alır (havuz yeniden başlatılmaz). Servis çalışır ve bağlı kalır, `agent: on` ile geri açılır.
 - **Yerel:** `.\coremetry-agent.exe disable` servisi durdurur ve devre dışı bırakır. Uzaktan geri açılamaz, yalnız `.\coremetry-agent.exe enable`.
 - **Yalnız bağlantı:** `opamp` bloğunu silip servisi yeniden başlatın. Son uzak ayarlar da bırakılır, yerel yapılandırma geçerli olur.
 

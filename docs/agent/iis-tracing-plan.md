@@ -51,7 +51,7 @@ tracing:
 ```
 Blok yoksa hiçbir havuz izlenmez (2709'dan yükselten sunucuda davranış değişmez). Ajan bu bloğu her turda dosyadan
 yeniden okur; servis yeniden başlatılmaz. Uzaktan niyet yalnız DARALTIR ve adlandırır: `instrumentation: off` hepsini
-geri alır, `exclude: iis:<havuz>` o havuzu çıkarır, `service_names` `iis:<havuz>` adını ezer; `auto` yerel seçimi genişletmez.
+geri alır (`agent: off` da), `exclude: iis:<havuz>` o havuzu çıkarır, `service_names` `iis:<havuz>` adını ezer; `auto` yerel seçimi genişletmez.
 
 ## Servis adı
 Uzaktan ad > `tracing.service_names` > havuz adı (küçük harf; `[a-z0-9._-]` dışı `-`; art arda `-` tek; baş/son `-`
@@ -72,10 +72,10 @@ Her 5 dk'da, niyet değişince ve kurulum/`pools` komutunda, makine çapında te
 2. Fark: istenen − yazılı → ekle; yazılı − istenen → geri al; ad/port/sürüm değiştiyse ikisi TEK yazışta.
 3. Önce durum dosyası (geri alma bilgisi `iispool.Change`), sonra config: okunan baytlar hâlâ aynıysa `ReplaceFileW`
    (ACL korunur); ardından `appcmd list config -section:system.applicationHost/applicationPools` doğrulaması, başarısızsa eski
-   baytlar geri yazılır. Çökmeden sonra durum dosyası ile config karşılaştırılıp gerçeğe göre düzeltilir.
+   ayar geri yazılır (hangi baytlarla: aşağıda "bölüm 3"). Çökmeden sonra durum dosyası ile config karşılaştırılıp gerçeğe göre düzeltilir.
 4. Koruma: yazıyla (geri alma dahil) birlikte konur; yukarıdaki bağlayıcı kurala göre ayrı bir turda, yazıdan en az
    `guardHold` (5 dk) sonra kaldırılır. Operatörün kendi `disallowRotationOnConfigChange`
-   değerine dokunulmaz: `true` ise öyle kalır; açıkça `false` ise havuz izlenmez, neden yazılır.
+   değerine dokunulmaz: `true` ise öyle kalır; açıkça `false` ise havuz izlenmez, neden yazılır (sonradan `false` olursa: bölüm 3).
 5. Kanıt: havuzun w3wp'si (komut satırı `-ap "<ad>"`) yazıdan sonra başlamış ve `OpenTelemetry.AutoInstrumentation.Native.dll`
    yüklü → `aktif`; eski süreç → `bekleyen-restart`; yeni süreç, modül yok → `hata` (CLR istek gelince yüklenir: 10 dk
    beklenir).
@@ -138,7 +138,7 @@ Planın sustuğu ya da yanlış çıktığı yerler; kod `hostagent/internal/tra
 - **İzlenen havuzda sonradan başka araç görülürse** bizimki geri alınır.
 - **Elle silinen değişken** yeniden yazılmaz, havuz yeniden seçilene kadar `elle-silindi`.
 - **Kimsenin seçmediği servis adı** yazıldığı gibi kalır (havuza ikinci site eklenince ad değişmez).
-- **`appcmd` dosyayı kabul etmezse** iki kez daha sorulur, sonra eski baytlar konur; havuzlar yeniden seçilene kadar durur.
+- **`appcmd` dosyayı kabul etmezse** iki kez daha sorulur, sonra eski ayar konur; havuzlar yeniden seçilene kadar durur.
 - **Klonlanan sunucu:** yazılanlar kayıtta kalır (config de klonlandı), geçmiş silinir. Bozuk durum dosyası `.damaged` olur,
   bizim değişkenler config'ten tanınır; korumanın kimin olduğu bilinemeyeceği için o durur.
 - **Blok da durum dosyası da yoksa** IIS'e hiç bakılmaz.
@@ -166,6 +166,32 @@ Kod `hostagent/cmd/coremetry-agent/pools*.go`, `internal/config/tracing_edit.go`
   başlatılsın mı" diye sorsun mu? Motor ikisini de destekler; plan "recycle yok" dediği için sorulmuyor.
 - Windows'ta KOŞMADI: ekran, `pools`, kod sayfası, entegrasyon testi (`hostagent-windows-iis` işi, iki imaj, ~15 dk). Etkileşimli soru
   CI'da da koşmaz (konsol yok); yalnız saf testle doğrulandı.
+
+## Uygulamada netleşenler (bölüm 3: inceleme)
+Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
+- **Eski ayara dönüş de bir yazıştır.** Plan "eski baytlar geri yazılır" diyordu; değişkenler ile koruma aynı yazışta giderse havuz
+  recycle olur. Dönüşte değişkeni değişen her havuza koruma konur, sonra bağlayıcı kurala göre kalkar. Çıplak eski baytlar yalnız WAS o
+  yazışı okuyamadığını (5053/5172) bildirmişse yazılır. Aynı kural, son anda araya giren başka bir programın dosyası geri konurken de
+  geçerlidir. Dosya her denemede, değiştirmeden hemen önce yeniden karşılaştırılır.
+- **İzlenen havuzda koruma sonradan açıkça `false` yapılırsa** koruma yazılamaz. Değişkenler yalnız geri alınır ve yalnız: havuzun süreci
+  yoksa (yazıdan hemen önce yeniden bakılır), ya da son 10 dakikada emniyet sınırını aşacak kadar çöktüyse. İkinci durumda havuz bir kez daha
+  yeniden başlar: ajanın kendiliğinden yeniden başlattığı TEK durum budur; havuz zaten çöküp yeniden açılmaktadır ve sahibi her ayar
+  değişikliğinde yeniden başlamasını istemiştir. **Operatör onayı bekliyor;** istenmezse `plan.go` `one` içindeki `d.dying` koşulu silinir. Sağlıklı çalışan havuza dokunulmaz: havuz durdurulunca ya da ayar kaldırılınca geri alınır.
+- **Değişkenlerimizden biri bile elle silinmişse** (yalnız `COR_ENABLE_PROFILING` de olabilir) hepsi silinmiş sayılır: kalanlar geri alınır,
+  havuz `elle-silindi` olur. Uzaktan ad, port ya da yükseltme geri getirmez. Değeri değiştirilen değişkenin üstüne yazılmaz.
+- **Durum dosyası kaybolursa** duran korumanın kimin olduğu bilinemez: durur ve `disable`/`uninstall` onu her seferinde adıyla yazar.
+  Durum dosyası, config değişmeden önce diske yazdırılır (fsync).
+- **Paket klasörü** yalnız içeriği üretici arşiviyle bayt bayt aynıysa, fazladan dosya yoksa ve her öğenin sahibi yöneticiyse kabul edilir;
+  değilse yeniden açılır. Kurulum klasörünün sahibi kurulumda Administrators yapılır; başkasınınsa hiçbir havuz izlenmez.
+- **Kilit** mutex değil, `inetsrv\config\coremetry-agent.lock` dosyasıdır (yalnız yöneticiler açabilir, tutan süreçle silinir): adlı bir
+  mutex'i herhangi bir kullanıcı önce açıp geri almayı engelleyebilirdi.
+- **Uzaktan kapatma Collector'ı beklemez.** Geçerli bir ayar bu sunucu yüzünden uygulanamazsa (Collector dosyası reddedildi, disk dolu)
+  yalnız kapattıkları (`instrumentation: off`, `exclude`) hemen geçerli olur ve diskte durur; açtıkları ve adlar Collector'la gelir.
+- **`PSModulePath`** GAC kaydını yapan Windows PowerShell'e geçirilmez: PowerShell 7'den başlatılan kurulumda modüller yüklenemezdi.
+- **Kalan risk:** kurulum klasörünün ÜST klasörü (ör. `D:\Coremetry`) denetlenmez; ona yazabilen biri, ajan dururken alt klasörü değiştirebilir.
+  Veri klasörüne kurulumdan önce konmuş dosyaların sahibi de değişmez. İkisi de bu dilimden eskidir ve ajanın exe'si için de geçerlidir.
+- Windows'ta KOŞMADI: kilit dosyası, sahip değiştirme ve okuma, tek denemelik `ReplaceFileW`, 5.1'in ortamı (testleri var, CI koşacak);
+  koruması `false` olan havuzun geri alınması gerçek IIS'te hiç denenmedi.
 
 ## Kabul (Windows entegrasyon testi)
 Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
