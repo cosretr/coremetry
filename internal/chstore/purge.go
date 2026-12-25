@@ -162,6 +162,7 @@ var configPreserveTables = []string{
 	// OpampEventRetentionDays TTL'iyle sınırlı), konfig gövdeleri ve
 	// operatörün ürettiği cma_ token'ları.
 	"opamp_agents", "opamp_agent_events", "opamp_config_blobs", "opamp_agent_tokens",
+	"opamp_config_layers", "opamp_config_revisions",
 	// v0.10.17 (F0.4) — bunlar zaten purge EDİLMİYORDU (allowlist'te
 	// yoklar) ama hiçbir listede de olmadıkları için güvenlik testi
 	// onları KORUMUYORDU. Yani biri yarın allowlist'e eklese, hiçbir
