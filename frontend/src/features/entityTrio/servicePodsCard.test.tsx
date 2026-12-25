@@ -8,11 +8,14 @@ import { MemoryRouter } from 'react-router';
 import type { ServicePodRow } from '@/lib/types';
 import type { TrioNav } from './nav';
 
-vi.mock('@/lib/i18n', async orig => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
-const layer = vi.hoisted(() => ({ enabled: true }));
+vi.mock('@/lib/i18n', async orig => {
+  const o = await orig<typeof import('@/lib/i18n')>();
+  return { ...o, useLang: () => 'tr' as const, useT: () => (k: string) => o.t(k, 'tr') };
+});
+const layer = vi.hoisted(() => ({ enabled: true, clusters: [] as object[] }));
 vi.mock('@/lib/queries', async orig => ({
   ...(await orig<typeof import('@/lib/queries')>()),
-  useEntityEnabled: () => ({ enabled: layer.enabled, loading: false, clusters: [] }),
+  useEntityEnabled: () => ({ enabled: layer.enabled, loading: false, clusters: layer.clusters }),
 }));
 
 import { podPanel, podRowsFromService } from './rows';
@@ -39,11 +42,11 @@ function mount(el: ReactNode): HTMLElement {
   act(() => { root!.render(<MemoryRouter>{el}</MemoryRouter>); });
   return host;
 }
-afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); host = null; root = null; layer.enabled = true; localStorage.clear(); });
+afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); host = null; root = null; layer.enabled = true; layer.clusters = []; localStorage.clear(); });
 
 const card = (rows: ServicePodRow[], over: Partial<Parameters<typeof ServicePodsCard>[0]> = {}) => mount(
   <ServicePodsCard nav={nav} rows={podRowsFromService(rows, 60)} hosts={{ names: [], isPending: false }}
-    pending={false} error={false} scoped={false} range={RANGE} nowMs={Date.parse('2026-12-25T11:01:00Z')} {...over} />);
+    pending={false} error={false} scoped={false} cluster="" unappliedEnv="" range={RANGE} nowMs={Date.parse('2026-12-25T11:01:00Z')} {...over} />);
 const cells = (el: HTMLElement) => [...el.querySelectorAll('tbody tr:first-child td')].map(td => td.textContent ?? '');
 
 describe('pod satırı — gelen istek', () => {
@@ -107,5 +110,27 @@ describe('okuma hatası "yok" demez', () => {
     act(() => { root?.unmount(); }); host?.remove();
     layer.enabled = false;
     expect(card([], { error: true }).textContent).toContain('Bu aralıkta pod görülmedi.');
+  });
+});
+
+describe('kapsam (H8) — cluster süzülür, ortam uygulanamadığını söyler', () => {
+  const two = [pod({}), pod({ pod: 'api-2', cluster: 'c2' })];
+  const names = (el: HTMLElement) => [...el.querySelectorAll('tbody tr td:first-child')].map(td => td.textContent);
+  it('?cluster=c2: yalnız o cluster\'ın pod\'ları, sayı da ona göre', () => {
+    const el = card(two, { cluster: 'c2' });
+    expect(names(el)).toEqual(['api-2']);
+    expect(el.querySelector('h2')!.textContent).toBe("Pod'lar1");
+  });
+  it('kaydın ikinci span değeri seçiliyse birleşmiş satır düşmez', () => {
+    layer.clusters = [{ id: 'cid', name: 'prod', spanClusterValue: 'c1', spanClusterValues: ['c1', 'c1-eski'] }];
+    expect(names(card([pod({ clusterId: 'cid' }), pod({ pod: 'api-2', cluster: 'c2' })], { cluster: 'c1-eski' }))).toEqual(['api-1']);
+  });
+  it('seçili cluster\'da pod yoksa cümle bunu söyler', () => {
+    expect(card(two, { cluster: 'c3' }).textContent).toContain("Seçili cluster'da bu aralıkta pod görülmedi.");
+  });
+  it('ortam seçiliyken başlık "tüm ortamlar"; seçili değilken not yok', () => {
+    expect(card(two, { unappliedEnv: 'uat' }).querySelector('h2')!.textContent).toContain('tüm ortamlar');
+    act(() => { root?.unmount(); }); host?.remove();
+    expect(card(two).textContent).not.toContain('tüm ortamlar');
   });
 });

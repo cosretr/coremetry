@@ -578,6 +578,21 @@ func (s *Store) getSlowQueriesGlobalMV(
 	return out, rows.Err()
 }
 
+// topDBScope — GetTopDBQueries'in isteğe bağlı kapsam koşulları (SAF): cluster
+// (v0.10.717) ve ortam (v0.10.2720). Yeni okuma değil, aynı taramaya koşul.
+func topDBScope(clusterExpr, cluster, env string) (string, []any) {
+	cond, args := "", []any{}
+	if cluster != "" {
+		cond += " AND " + clusterExpr + " = ?"
+		args = append(args, cluster)
+	}
+	if env != "" {
+		cond += " AND deploy_env = ?"
+		args = append(args, env)
+	}
+	return cond, args
+}
+
 // GetTopDBQueries returns the top-N normalized DB statements
 // for the given service in the time window, ordered by total
 // wall-clock time spent in them (count × avgMs).
@@ -605,19 +620,13 @@ func (s *Store) getSlowQueriesGlobalMV(
 // are left as-is — they're not literals, they're already
 // normalised forms.
 func (s *Store) GetTopDBQueries(
-	ctx context.Context, service string, from, to time.Time, limit int, cluster string,
+	ctx context.Context, service string, from, to time.Time, limit int, cluster, env string,
 ) ([]DBQueryStat, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	// v0.10.717 (multi-cluster ilkesi) — isteğe bağlı cluster daraltması:
-	// ham spans yolu zaten koşuyor, endpoints.go emsaliyle aynı türev.
-	clusterCond := ""
-	args := []any{service, from, to}
-	if cluster != "" {
-		clusterCond = " AND " + s.clusterExpr() + " = ?"
-		args = append(args, cluster)
-	}
+	scopeCond, scopeArgs := topDBScope(s.clusterExpr(), cluster, env)
+	args := append([]any{service, from, to}, scopeArgs...)
 	args = append(args, limit)
 	// IMPORTANT: clickhouse-go counts every '?' in the SQL,
 	// including ones inside string literals and regex patterns,
@@ -651,7 +660,7 @@ func (s *Store) GetTopDBQueries(
 		FROM spans
 		WHERE service_name = ?
 		  AND time >= ? AND time <= ?
-		  AND db_statement != ''` + clusterCond + `
+		  AND db_statement != ''` + scopeCond + `
 		GROUP BY norm_stmt
 		ORDER BY (cnt * avg_ms) DESC
 		LIMIT ?

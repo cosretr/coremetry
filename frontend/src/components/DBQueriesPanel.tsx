@@ -380,7 +380,7 @@ function fmtMs(ms: number): string {
 // yorumunda "the exact class pivotHref exists to prevent" diye belgeliyor —
 // bu yüzden pencere artık ZORUNLU argüman.
 export function tracesURL(
-  service: string, r: DBQueryStat & { cluster?: string }, window: { fromNs: number; toNs: number; cluster?: string },
+  service: string, r: DBQueryStat & { cluster?: string }, window: { fromNs: number; toNs: number; cluster?: string; env?: string },
 ): string {
   const filters: FilterExpr[] = [
     { k: 'service.name', op: '=', v: [service] },
@@ -402,6 +402,7 @@ export function tracesURL(
   return tracesPivotHref({
     window,
     cluster: window.cluster || r.cluster || undefined, // v0.10.717 — pivot cluster kapsamını taşır
+    ...(window.env ? { env: window.env } : {}),
     // view=list: /traces aggregate görünümü her eşleşmeyi tek satıra
     // çökertirdi. rootOnly=false: db span'i asla kök değildir.
     view: 'list',

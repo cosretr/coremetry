@@ -200,7 +200,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
                   state={bundle.isPending ? { kind: 'loading' } : bundle.isError ? { kind: 'error' } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
             <DbCard service={service} range={w.range} from={w.from} to={w.to} />
           </div>
-          <ServicePodsCard nav={nav} rows={podRows} hosts={svcHosts} pending={podsPending} error={ep ? split.isError : pods.isError} scoped={!!podKey || !!ep} range={w.range} nowMs={nowMs} />
+          <ServicePodsCard nav={nav} rows={podRows} hosts={svcHosts} pending={podsPending} error={ep ? split.isError : pods.isError} scoped={!!podKey || !!ep} cluster={podKey ? '' : scopeCluster} unappliedEnv={ep ? '' : w.env} range={w.range} nowMs={nowMs} />
         </>
       );
       case 'problem': return (

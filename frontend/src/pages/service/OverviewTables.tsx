@@ -15,6 +15,8 @@ import { tracesURL } from '@/components/DBQueriesPanel';
 import { databasesFilterHref } from '@/pages/databases/databaseParam';
 import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2315 — DbCard boş satırı arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { LazyMount } from '@/components/LazyMount';
+import { useCardScope } from './useCardScope';
 
 // Service Overview tables (v0.7.96) — the compact Operations + Top DB
 // statements pair from the design handoff. Both use the shared
@@ -125,11 +127,19 @@ const DB_COLS: DataTableColumn<DBQueryStat>[] = [
   { id: 'time', label: 'Time/req', sortValue: r => r.avgMs, numeric: true, width: 120 },
 ];
 
-export function DbCard({ service, range, from, to }: { service: string; range: TimeRange; from: number; to: number }) {
+interface DbCardProps { service: string; range: TimeRange; from: number; to: number }
+
+/** v0.10.2720 — sorgu okuması (ham span) kart ekrana gelince başlar. */
+export function DbCard(p: DbCardProps) {
+  return <LazyMount minHeight={300}><DbCardBody {...p} /></LazyMount>;
+}
+
+function DbCardBody({ service, range, from, to }: DbCardProps) {
   const lang = useLang();
+  const { env, cluster } = useCardScope(); // v0.10.2720 (H8) — kart ikisine de daralır
   const dbQ = useQuery({
-    queryKey: ['service-overview-db', service, from, to],
-    queryFn: () => api.serviceDBQueries(service, { from, to, limit: 50 }),
+    queryKey: ['service-overview-db', service, from, to, env, cluster],
+    queryFn: () => api.serviceDBQueries(service, { from, to, limit: 50, env: env || undefined, cluster: cluster || undefined }),
     enabled: !!service,
     staleTime: 30_000,
   });
@@ -148,7 +158,7 @@ export function DbCard({ service, range, from, to }: { service: string; range: T
   // rootOnly=false; db span'leri hiçbir zaman kök değildir). İkinci bir
   // üretici iki yüzeyin sessizce farklı sorular sorması demekti.
   const navigate = useNavigate();
-  const dbHref = (r: DBQueryStat) => tracesURL(service, r, { fromNs: from, toNs: to });
+  const dbHref = (r: DBQueryStat) => tracesURL(service, r, { fromNs: from, toNs: to, env, cluster });
   const dt = useDataTable<DBQueryStat>({
     storageKey: 'svc-ov-db',
     columns: DB_COLS,

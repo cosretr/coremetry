@@ -20,6 +20,7 @@ import type { TimeRange, OperationRow, SpanMetricSeries, SpanAgg } from '@/lib/t
 import { opRowKey, opTraceFilters } from './operationRoutes';
 import { operationCardHref, operationRowOpCardRef } from '../endpoints/links'; // v0.10.1491
 import { t, useLang } from '@/lib/i18n';
+import { ScopeNote } from './ScopeNote';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 
@@ -395,6 +396,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
     <div style={{ marginTop: 18 }}>
       <div style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
         <h3 style={{ fontSize: 13, fontWeight: 700 }}>⊙ Operations</h3>
+        <ScopeNote cluster={pctx.cluster} />{/* ortama daralır, cluster'a daralmaz */}
         {modeToggle}
       </div>
       {/* v0.10.967 — sayaç + süzgeç kutusu eskisi gibi yalnız veri varken

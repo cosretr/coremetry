@@ -8,6 +8,8 @@ import { encodeRange } from '@/lib/urlState';
 import { useDataTable, DataTableHead, DataTableColgroup } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { EndpointRow, TimeRange } from '@/lib/types';
+import { ScopeNote } from './ScopeNote';
+import { useCardScope } from './useCardScope';
 import { t as tl, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2315 — kart metni arayüz dilinde (TR aynı)
 
 // TopEndpointsCard — v0.9.377, redesign D1 (operatör şartı; mockup
@@ -55,6 +57,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf }: {
   // taşıma sınıfı). Bu liste GİRİŞ span'lerinin ham yollarıdır — sig
   // (imza-gruplu) DEĞİL.
   const [params] = useSearchParams();
+  const unapplied = useCardScope(); // bundle'ın endpoint listesi ne ortama ne cluster'a daralır
   const navigate = useNavigate();
   // v0.10.1414 — adres ayrı: satırın birincil hücresi bu adrese GERÇEK
   // <Link> (Ctrl/⌘/orta tık yeni sekme, "bağlantıyı kopyala"); düz tık,
@@ -94,6 +97,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf }: {
           title={tl('ov.ep.badgeTip', lang)}>
           {tl('ov.ep.badge', lang)}
         </span>
+        <ScopeNote {...unapplied} />
         <span className="ov-right">
           <Link className="ov-sub" to={`/endpoints?service=${encodeURIComponent(service)}&range=${rangeParam}`}>
             View all →
