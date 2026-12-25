@@ -28,6 +28,17 @@ export interface PodMeta {
   readySeconds?: number;
 }
 
+/** "CoSRE'ye sor": klasik sayfada meta satırında, yeni görünümde başlıkta. */
+export function PodCosreButton({ cluster, namespace, pod, service }: { cluster: string; namespace: string; pod: string; service?: string }) {
+  const lang = useLang();
+  return (
+    <Button variant="outline" size="sm"
+      onClick={() => emitAiPrefill({ question: podCosreQuestion({ cluster, namespace, pod, service }, lang) })}>
+      <Sparkles aria-hidden="true" /> {t('podpage.meta.ask', lang)}
+    </Button>
+  );
+}
+
 export function PodMetaRow({ meta, cluster, namespace, pod, range, nowMs }: {
   meta: PodMeta;
   cluster: string;
@@ -56,10 +67,7 @@ export function PodMetaRow({ meta, cluster, namespace, pod, range, nowMs }: {
         {readyTime && <div data-testid="pod-meta-ready"><dt title={t('clusters.pod.readyTimeTip', lang)}>{t('podpage.meta.readyTime', lang)}</dt><dd>{readyTime}</dd></div>}
         {meta.version && <div><dt>{t('podpage.meta.version', lang)}</dt><dd className="mono">{meta.version}</dd></div>}
       </dl>
-      <Button variant="outline" size="sm"
-        onClick={() => emitAiPrefill({ question: podCosreQuestion({ cluster, namespace, pod, service: meta.service }, lang) })}>
-        <Sparkles aria-hidden="true" /> {t('podpage.meta.ask', lang)}
-      </Button>
+      <PodCosreButton cluster={cluster} namespace={namespace} pod={pod} service={meta.service} />
     </div>
   );
 }

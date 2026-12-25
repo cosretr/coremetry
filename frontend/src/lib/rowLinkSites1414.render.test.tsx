@@ -121,7 +121,8 @@ const INBOX: InboxItem[] = [
 beforeEach(() => {
   m.stub = {
     endpoints: async () => ({ rows: [EP] }),
-    hosts: async () => [HOST],
+    hosts: async () => ({ hosts: [HOST], total: 1, truncated: false }),
+    hostProblems: async () => ({ items: [], truncated: false }),
     // v0.10.2671 — /api/external tek biçim zarf (çıplak dizi kalktı).
     external: async () => ({ hosts: [EXT], source: 'outbound_summary_1m', bucketSec: 60, scope: 'external' }),
     databases: async () => OVERVIEW,

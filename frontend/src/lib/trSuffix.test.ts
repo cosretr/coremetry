@@ -1,7 +1,7 @@
 // trSuffix.test.ts — Clusters S4 (v0.10.2169). Sözleşme: ek, sayının son
 // SÖYLENEN sözcüğüne göre seçilir; sabit "'i" yazan cümle "3'i", "6'i" üretir.
 import { describe, it, expect } from 'vitest';
-import { trPoss, trPossLoc } from './trSuffix';
+import { trPoss, trPossGen, trPossLoc } from './trSuffix';
 
 describe('trPoss — iyelik', () => {
   it.each([
@@ -42,5 +42,13 @@ describe('trPossLoc — iyelik + bulunma', () => {
     [100, "100'ünde"], [1000, "1000'inde"],
   ])('%i → %s', (n, want) => {
     expect(trPossLoc(n)).toBe(want);
+  });
+});
+
+describe('trPossGen — iyelik + tamlayan', () => {
+  it.each([
+    [1, "1'inin"], [2, "2'sinin"], [3, "3'ünün"], [6, "6'sının"], [9, "9'unun"], [10, "10'unun"], [40, "40'ının"], [100, "100'ünün"], [2000, "2000'inin"],
+  ])('%i → %s', (n, want) => {
+    expect(trPossGen(n)).toBe(want);
   });
 });

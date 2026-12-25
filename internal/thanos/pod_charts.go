@@ -71,9 +71,11 @@ type PodContainerResources struct {
 // PodResources — her parçanın kendi hata bayrağı: "limit yok" ile "limit okunamadı" karışmaz.
 type PodResources struct {
 	CPU            []NamedSeries           `json:"cpu"`
+	Mem            []NamedSeries           `json:"mem"`
 	Containers     []PodContainerResources `json:"containers"`
 	Running        []string                `json:"running"` // pencerenin sonunda hâlâ ölçülen container'lar
 	CPUFailed      bool                    `json:"cpuFailed,omitempty"`
+	MemFailed      bool                    `json:"memFailed,omitempty"`
 	LimitsFailed   bool                    `json:"limitsFailed,omitempty"`
 	RequestsFailed bool                    `json:"requestsFailed,omitempty"`
 	RunningFailed  bool                    `json:"runningFailed,omitempty"`
@@ -81,7 +83,7 @@ type PodResources struct {
 
 // Partial — en az bir parça okunamadı (handler bunu önbelleğe yazmaz).
 func (p PodResources) Partial() bool {
-	return p.CPUFailed || p.LimitsFailed || p.RequestsFailed || p.RunningFailed
+	return p.CPUFailed || p.MemFailed || p.LimitsFailed || p.RequestsFailed || p.RunningFailed
 }
 
 // runningContainers — SAF: ailenin son kovasına ulaşan seriler; başta çalışıp biten init container girmez.
@@ -192,21 +194,18 @@ func mergeContainerResources(limits, requests []promSeries) []PodContainerResour
 	return out
 }
 
-// PodResources — aralık sorguları birlikte (container CPU'su, limit, istek). Biri düşerse bayrağı
-// kalkar, diğerleri döner; hepsi düşerse hata.
+// PodResources — aralık sorguları birlikte (container CPU'su, belleği, limit, istek). Biri düşerse
+// bayrağı kalkar, diğerleri döner; hepsi düşerse hata.
 //
-// Geniş hız penceresinde dördüncü sorgu koşar: rate(...[2h]) iki saat önce bitmiş container için de son
-// kovada değer üretir, "hâlâ çalışıyor" oradan okunamaz; pencere almayan bellek ölçümünden okunur.
+// "Hâlâ çalışıyor" geniş hız penceresinde CPU'dan okunamaz: rate(...[2h]) iki saat önce bitmiş container
+// için de son kovada değer üretir. Orada pencere almayan bellek ölçümüne bakılır.
 func (s *Service) PodResources(ctx context.Context, c ClusterConfig, namespace, pod string, from, to time.Time) (PodResources, error) {
 	step := stepForWindow(from, to)
 	queries := []string{
 		podContainerCPUQuery(namespace, pod, podRateWindow(step)),
 		podContainerResourceQuery(MetricContainerLimits, namespace, pod),
 		podContainerResourceQuery(MetricContainerRequests, namespace, pod),
-	}
-	wide := podRateWindowSec(step) > podRateWindowFloor
-	if wide {
-		queries = append(queries, podContainerMemQuery(namespace, pod))
+		podContainerMemQuery(namespace, pod),
 	}
 	var (
 		wg   sync.WaitGroup
@@ -224,15 +223,15 @@ func (s *Service) PodResources(ctx context.Context, c ClusterConfig, namespace, 
 	if !slices.Contains(errs, nil) {
 		return PodResources{}, errors.Join(errs...)
 	}
-	cpu := containerSeries(res[0], step)
+	cpu, mem := containerSeries(res[0], step), containerSeries(res[3], step)
 	live, liveErr := cpu, errs[0]
-	if wide {
+	if podRateWindowSec(step) > podRateWindowFloor {
 		if liveErr = errs[3]; liveErr == nil { // okunamadıysa CPU serisi kalır: eksik limit notu kaybolmasın
-			live = containerSeries(res[3], step)
+			live = mem
 		}
 	}
 	return PodResources{
-		CPU: cpu, Containers: mergeContainerResources(res[1], res[2]), Running: runningContainers(live, to, step),
+		CPU: cpu, Mem: mem, MemFailed: errs[3] != nil, Containers: mergeContainerResources(res[1], res[2]), Running: runningContainers(live, to, step),
 		CPUFailed: errs[0] != nil, LimitsFailed: errs[1] != nil, RequestsFailed: errs[2] != nil, RunningFailed: liveErr != nil,
 	}, nil
 }
