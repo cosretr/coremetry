@@ -115,7 +115,11 @@ func TestBuildHostStackIIS(t *testing.T) {
 		t.Errorf("disks %+v", st.Disks)
 	}
 	for _, f := range src.filters {
-		if len(f.Filters) != 1 || f.Filters[0].Key != "host_name" || f.Filters[0].Values[0] != "win-01" || !f.PlainSeries {
+		want := 1
+		if f.Name == "system.filesystem.usage" {
+			want = 2 // sahte dosya sistemleri dışarıda
+		}
+		if len(f.Filters) != want || f.Filters[0].Key != "host_name" || f.Filters[0].Values[0] != "win-01" || !f.PlainSeries {
 			t.Errorf("%s: filters %+v plain %v", f.Name, f.Filters, f.PlainSeries)
 		}
 	}
