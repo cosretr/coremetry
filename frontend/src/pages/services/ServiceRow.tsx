@@ -13,7 +13,7 @@ import { encodeRolloutParam, shortRevision } from '@/lib/rolloutRow';
 import { relTime } from '@/lib/format/time';
 import { errorTone } from '@/lib/format/tone';
 import { healthDotTitle } from '@/lib/healthDotTitle';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 import { rowSpark } from '@/lib/servicesMetricRed';
 import { fmtNum, fmtFixed, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
 import type { TableNav } from '@/lib/useTableNav';
@@ -60,6 +60,8 @@ export function ServiceRow({
   const sp = rowSpark(spanSpark, metricSpark);
   const errSeries = sp.err;
   const lang = useLang(); // S4 hata hücresi ipucu + S8 nokta ipucu
+  // Sunucu servisi istek saymaz: 0 değil "—".
+  const noRed = !!s.serverOnly && !rm;
   const isSelected = tableNav.selected === i;
   // Nokta açık Problem'den; ipucu Problem'siz yüksek hatayı "kronik" diye söyler (audit S8).
   const dotLevel = healthFromServer(s.health);
@@ -93,7 +95,7 @@ export function ServiceRow({
           className="svc-health-dot" />
         {/* Ad ortadan kırpılır (entity türü, 24 kar.); tam ad ipucunda. */}
         <Mid text={s.name} className="svc-name__text cell-strong cell-link-tone"
-          title={s.metricOnly ? `${s.name} — ${METRIC_ONLY_TIP}` : undefined} />
+          title={noRed ? tf('services.serverOnly.tip', lang, { name: s.name }) : s.metricOnly ? `${s.name} — ${METRIC_ONLY_TIP}` : undefined} />
         {/* Yalnız dil; runtime sürümü ipucunda ve servis sayfasında. */}
         {rt && (
           <span className="cell-hint" title={formatRuntime(rt)}>
@@ -114,21 +116,21 @@ export function ServiceRow({
         <ServiceOpenProblemsLink service={s.name} worst={s.worstPriority} count={s.openProblems} />
       </td>
       <td {...cellProps(s, 'spanCount')}>
-        <SparkCell value={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)}
+        {noRed ? NO_VALUE : <SparkCell value={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)}
                    title={sp.metric ? `Requests per step for ${s.name} (unsampled metric)` : `Spans/5m for ${s.name} (sampled spans)`}
-                   onClick={() => sparkClick(s.name, 'rate')} />
+                   onClick={() => sparkClick(s.name, 'rate')} />}
       </td>
       <td {...cellProps(s, 'errorRate')}>
-        <SparkCell value={<ErrRateValue pct={rm?.errorRate ?? s.errorRate} />}
+        {noRed ? NO_VALUE : <SparkCell value={<ErrRateValue pct={rm?.errorRate ?? s.errorRate} />}
         spark={errSeries}
         color={errSparkColor(rm?.errorRate ?? s.errorRate)}
         title={`${t(rm?.errorRate == null ? 'err.name.span' : rm.source.startsWith('grpc') ? 'err.name.metricGrpc' : 'err.name.metric', lang)} — ${s.name}`}
-        onClick={() => sparkClick(s.name, 'error_rate')} />
+        onClick={() => sparkClick(s.name, 'error_rate')} />}
       </td>
       <td {...cellProps(s, 'avg')}>
-        <SparkCell value={`${fmtFixed(rm?.avgMs ?? s.avgDurationMs, 1)}ms`}
+        {noRed ? NO_VALUE : <SparkCell value={`${fmtFixed(rm?.avgMs ?? s.avgDurationMs, 1)}ms`}
                    title={`Avg latency (ms) for ${s.name}`}
-                   onClick={() => sparkClick(s.name, 'avg')} />
+                   onClick={() => sparkClick(s.name, 'avg')} />}
       </td>
       {/* P50 yalnız span'den (metrik sorgusu yok); metrik-yalnız ya da alanı olmayan satır "—". */}
       <td {...cellProps(s, 'p50')}>
@@ -137,13 +139,13 @@ export function ServiceRow({
           : <span className="cell-faint">—</span>}
       </td>
       <td {...cellProps(s, 'p99')}>
-        <SparkCell value={`${fmtFixed(rm?.p99Ms ?? s.p99DurationMs, 1)}ms`}
+        {noRed ? NO_VALUE : <SparkCell value={`${fmtFixed(rm?.p99Ms ?? s.p99DurationMs, 1)}ms`}
                    title={`P99 latency (ms) for ${s.name}`}
-                   onClick={() => sparkClick(s.name, 'p99')} />
+                   onClick={() => sparkClick(s.name, 'p99')} />}
       </td>
       {showDelta && (
         <td {...cellProps(s, 'p99Delta')}>
-          <TrendDelta cur={s.p99DurationMs} prior={s.priorP99Ms} kind="lowerBetter" />
+          {noRed ? NO_VALUE : <TrendDelta cur={s.p99DurationMs} prior={s.priorP99Ms} kind="lowerBetter" />}
         </td>
       )}
       <td {...cellProps(s, 'apdex')}>
@@ -245,6 +247,8 @@ function ErrRateValue({ pct }: { pct: number }) {
   const tone = errorTone(pct);
   return <span className={tone ? `cell-${tone}` : undefined}>{fmtFixed(pct, 2)}%</span>;
 }
+
+const NO_VALUE = <span className="cell-faint">—</span>;
 
 // Metrik-yalnız satırın ad ipucu (görünür rozet yok).
 const METRIC_ONLY_TIP = 'No traces in this window — this service is seen only in VictoriaMetrics RED (upstream tail sampling dropped its traces, or it is not traced). Values are unsampled metric; span columns (Apdex, lifecycle) are empty.';

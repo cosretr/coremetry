@@ -59,8 +59,11 @@ describe('NavNewTag', () => {
   });
 });
 
-describe('Sidebar — External girişi "Yeni" taşır', () => {
+describe('Sidebar — External ve Host girişleri "Yeni" taşır', () => {
   const src = readFileSync(resolve(__dirname, '../Sidebar.tsx'), 'utf8');
+  it('Host\'lar menüde, newUntil ile (operatör 2026-12-25)', () => {
+    expect(src).toMatch(/\{ href: '\/hosts',\s+label: 'nav\.hosts',\s+icon: HardDrive, newUntil: '2027-01-25' \}/);
+  });
   it('External menüde, newUntil ile', () => {
     expect(src).toMatch(/\{ href: '\/external',\s+label: 'nav\.external',\s+icon: Globe, newUntil: '2027-01-20' \}/);
   });

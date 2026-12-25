@@ -27,6 +27,7 @@ type HostRow struct {
 	Zone     string   `json:"zone,omitempty"`
 	Services []string `json:"services"`
 	CPUPct   float64  `json:"cpuPct"`
+	HasCPU   bool     `json:"hasCpu"` // false = no CPU metric; CPUPct 0 is not a reading
 	MemBytes float64  `json:"memBytes"`
 	MemPct   float64  `json:"memPct"` // 0 when no limit is reported
 	// MemTotalBytes — host's physical memory from system.memory.usage
@@ -137,7 +138,8 @@ func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, er
 		  sum(lim_s)              AS lim_sum,
 		  anyLast(zone_s)         AS zone,
 		  arraySort(groupUniqArray(16)(service_name)) AS services,
-		  max(last_seen_s)        AS last_seen
+		  max(last_seen_s)        AS last_seen,
+		  sum(cpu_c)              AS cpu_n
 		FROM (
 		  SELECT
 		    host_name, service_name,
@@ -145,7 +147,8 @@ func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, er
 		    argMaxIf(value, time, metric IN (`+inList(InstMemSources)+`)) AS mem_s,
 		    argMaxIf(value, time, metric IN (`+inList(InstLimSources)+`)) AS lim_s,
 		    anyLast(res_values[indexOf(res_keys, 'cloud.availability_zone')]) AS zone_s,
-		    max(time) AS last_seen_s
+		    max(time) AS last_seen_s,
+		    countIf(metric IN (`+inList(InstCPUSources)+`)) AS cpu_c
 		  FROM metric_points
 		  WHERE time >= ? AND time <= ?
 		    AND host_name != ''
@@ -161,7 +164,7 @@ func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, er
 	}
 	defer rows.Close()
 
-	fresh := to.Add(-2 * time.Minute)
+	fresh := to.Add(-5 * time.Minute) // same rule as the metricSource path (hostsFresh)
 	out := []HostRow{}
 	for rows.Next() {
 		var (
@@ -170,11 +173,13 @@ func (s *Store) GetHosts(ctx context.Context, from, to time.Time) ([]HostRow, er
 			memCapped float64
 			limSum    float64
 			lastSeen  time.Time
+			cpuN      uint64
 		)
 		if err := rows.Scan(&h.Host, &cpuRaw, &h.MemBytes, &memCapped, &limSum,
-			&h.Zone, &h.Services, &lastSeen); err != nil {
+			&h.Zone, &h.Services, &lastSeen, &cpuN); err != nil {
 			return nil, err
 		}
+		h.HasCPU = cpuN > 0
 		h.CPUPct = clampPct(cpuRaw * 100)
 		if limSum > 0 && memCapped > 0 {
 			h.MemPct = clampPct(memCapped / limSum * 100)

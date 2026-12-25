@@ -31,7 +31,8 @@ type SeriesResult struct {
 	Series []Series
 	// Total — tavandan ÖNCE backend'in döndürdüğü seri sayısı.
 	Total int
-	// Truncated — Total > MaxSeriesParsed; Series ilk MaxSeriesParsed'dir.
+	// Truncated — Total tavanı aştı (MaxSeriesParsed ya da Request.MaxSeries);
+	// Series ilk tavan kadarıdır.
 	Truncated bool
 	// IsPartial — VM `isPartial:true`: bazı depolama düğümleri cevap
 	// vermedi, sonuç eksik kapsamlı olabilir.
@@ -42,6 +43,10 @@ type SeriesResult struct {
 // testli (meta_test.go). Hata metinleri DecodeSeries ile bayt-aynı (aynı
 // decodeEnvelopeFull gövdesi).
 func DecodeSeriesMeta(label string, body []byte) (SeriesResult, error) {
+	return decodeSeriesUpTo(label, body, MaxSeriesParsed)
+}
+
+func decodeSeriesUpTo(label string, body []byte, limit int) (SeriesResult, error) {
 	env, err := decodeEnvelopeFull(label, body)
 	if err != nil {
 		return SeriesResult{}, err
@@ -55,8 +60,8 @@ func DecodeSeriesMeta(label string, body []byte) (SeriesResult, error) {
 		return SeriesResult{}, fmt.Errorf("%s decode data: %w", label, err)
 	}
 	res.Total = len(sd.Result)
-	if len(sd.Result) > MaxSeriesParsed {
-		sd.Result = sd.Result[:MaxSeriesParsed]
+	if len(sd.Result) > limit {
+		sd.Result = sd.Result[:limit]
 		res.Truncated = true
 	}
 	res.Series = sd.Result
@@ -69,7 +74,7 @@ func QuerySeriesMeta(ctx context.Context, req Request) (SeriesResult, error) {
 	if err != nil {
 		return SeriesResult{}, err
 	}
-	return DecodeSeriesMeta(labelOr(req.Label), body)
+	return decodeSeriesUpTo(labelOr(req.Label), body, max(req.MaxSeries, MaxSeriesParsed))
 }
 
 // StringsResult — v0.10.944 — DecodeStringsMeta'nın sonucu (etiket adları /

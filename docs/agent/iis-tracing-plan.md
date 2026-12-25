@@ -1,0 +1,201 @@
+# IIS havuzlarında otomatik izleme (Faz 3, dilim 1)
+
+Üst belge: `windows-agent-design.md` K4–K8, K13. Bu dilim yalnız **.NET Framework (CLR v4) IIS havuzları**dır.
+Operatör kararları (2026-12-25): havuzlar kurulumda sorulur (tek tek numara ya da hepsi, adlarıyla); seçilmeyene hiçbir
+şey yazılmaz, sorunun varsayılanı hepsidir (sessiz kurulumda bayrak yoksa hiçbiri); kurulum "bekle / şimdi yeniden başlat" diye sorar,
+varsayılan bekle; ajan arka planda ya da uzaktan gelen ayarla hiçbir zaman recycle etmez; servis adı havuz adıdır,
+sunucu adı eklenmez, kurulumda değiştirilebilir. .NET Core havuzları listelenir, izlenmez. Profiling sonraki dilim.
+
+## Ölçülenler (GitHub windows-2022 ve windows-2025, 2026-12-25)
+| Ne | Sonuç |
+|---|---|
+| havuza değişken yazmak, koruma yok | havuz recycle OLUR; komşu havuz etkilenmez |
+| aynı yazışta `recycling/@disallowRotationOnConfigChange="true"` | recycle olmaz (yazma da geri alma da) |
+| yazar yazmaz recycle | havuz ESKİ ayarla açılır: WAS yeni dosyayı henüz okumamıştır |
+| korumayı 3 sn sonra kaldırmak | bir denemede 4 havuzdan 2'sinin süreci yenilendi |
+| 1.21.0, .NET Framework 4.8, 64 ve 32 bit havuz | trace + metrik + giden HTTP geldi; GAC'li ve GAC'siz |
+| 64 bit süreçten 32 bit w3wp modül listesi | `LIST_MODULES_ALL` ister |
+
+### Üçüncü deneme: koruma ve bekleme süresi (10 havuz, iki Windows sürümü)
+| Ne | Sonuç |
+|---|---|
+| koruma 1, 3, 10, 20, 60 sn sonra kaldırıldı | 480 havuz-turunda 0 recycle |
+| yazdıktan 0 sn sonra recycle | 2025 imajında 10/10, 2022'de 0/10 yeni ayarla (iki imajdan biri kaçırıyor) |
+| yazdıktan 1–10 sn sonra recycle | 100/100 yeni ayarla |
+| havuz yeniden başladıktan sonra koruma kaldırma | 0 recycle |
+| WAS 5172 + 5053 ("could not read / process the change") | bir imajda 1 kez: dosya değiştirilirken okuyamadı |
+
+**Bağlayıcı kural (son satırdan):** WAS bir yazışı kaçırabilir. O durumda korumanın kaldırıldığı yazış, WAS'ın gözünde
+"değişken değişti, koruma yok" olur ve havuz recycle olur. Bu yüzden koruma, süreye bakılmaksızın, yalnız havuzun
+süreci yazıdan SONRA başlamışsa (yazma ve geri alma için aynı) ya da havuzun hiç süreci yoksa kaldırılır; `guardHold` ek alt
+sınırdır. Her yazıştan sonra `settle` içinde WAS 5053/5172 aranır; varsa aynı baytlar korumayla bir kez daha yazılır.
+"Şimdi yeniden başlat" ancak bundan sonra çalışır ve sonucu modül kanıtıyla doğrular.
+
+## Sunucuya yazılanlar
+1. Paket: `<kurulum klasörü>\dotnet\1.21.0\` (Users okur). Exe'nin içinden açılır; indirme yok.
+2. GAC: `netfx\*.dll` + `netfx\<fx>\*.dll` + `.dll.link` hedefleri (üretici kuralı: domain-neutral ve strong-named
+   uygulamalar). Yalnız ilk .NET Framework havuzu seçilince. Kaldırmada GAC ve paket yerinde kalır (eski ortamla koşan
+   süreç yüklüyor olabilir), yolları yazılır.
+3. `applicationHost.config`: yalnız seçilen havuzun `environmentVariables` öğesi + geçici koruma.
+
+Değişkenler: `COR_ENABLE_PROFILING=1`, `COR_PROFILER`, `COR_PROFILER_PATH_32/64`, `OTEL_DOTNET_AUTO_HOME`,
+`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:<otlp_http_port>`,
+`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_LOGS_EXPORTER=none`,
+`OTEL_RESOURCE_ATTRIBUTES=iis.application_pool=<yüzde kodlu ad>`. host.name ve ortam ajanın Collector'ında eklenir.
+
+## Ayar (`agent.yaml`)
+```yaml
+tracing:
+  iis_pools: [OrdersPool, "Payments Api"]   # ya da: all (sonradan açılan havuzlar dahil)
+  service_names: { OrdersPool: siparis }     # isteğe bağlı
+```
+Blok yoksa hiçbir havuz izlenmez (2709'dan yükselten sunucuda davranış değişmez). Ajan bu bloğu her turda dosyadan
+yeniden okur; servis yeniden başlatılmaz. Uzaktan niyet yalnız DARALTIR ve adlandırır: `instrumentation: off` hepsini
+geri alır (`agent: off` da), `exclude: iis:<havuz>` o havuzu çıkarır, `service_names` `iis:<havuz>` adını ezer; `auto` yerel seçimi genişletmez.
+
+## Servis adı
+Uzaktan ad > `tracing.service_names` > havuz adı (küçük harf; `[a-z0-9._-]` dışı `-`; art arda `-` tek; baş/son `-`
+atılır; Türkçe harfler ASCII karşılığı). IIS'in hazır havuzları (`DefaultAppPool`, `.NET v4.5`, `.NET v4.5 Classic`,
+`Classic .NET AppPool`): tek sitesi varsa site adı, yoksa `<sunucu>-<havuz>`. Aynı sunucuda iki havuz aynı ada düşerse
+kurulum uyarır, ajan ikisini de olduğu gibi bırakır (aynı uygulamanın iki havuzu olabilir).
+
+## İzlenmeyen durumlar (hiçbir şey yazılmaz, neden gösterilir)
+CLR v4 değil (`v2.0` ya da No Managed Code) · IIS < 10 · .NET Framework < 4.6.2 (`Release` < 394802) · paylaşılan IIS
+ayarı (`redirection.config` `enabled="true"`: yazı bütün çiftliğe giderdi) · havuz varsayılanlarında değişken var ·
+başka profiler: havuz ortamında, `W3SVC`/`WAS` `Environment` değerinde ya da makine ortamında farklı `COR_PROFILER`,
+ya da koşan w3wp'de bilinen izleme modülü (`oneagent*`, Datadog, New Relic, AppDynamics, Instana, Elastic) · uygulamanın
+`bin` klasöründe kendi OpenTelemetry otomatik izlemesi · ajan LocalSystem değil · bu ajan derlemesinde paket yok.
+
+## Akış
+Her 5 dk'da, niyet değişince ve kurulum/`pools` komutunda, makine çapında tek kilitle:
+1. Oku: `applicationHost.config`, `tracing` bloğu, niyet, durum dosyası `state\iis-tracing.json`.
+2. Fark: istenen − yazılı → ekle; yazılı − istenen → geri al; ad/port/sürüm değiştiyse ikisi TEK yazışta.
+3. Önce durum dosyası (geri alma bilgisi `iispool.Change`), sonra config: okunan baytlar hâlâ aynıysa `ReplaceFileW`
+   (ACL korunur); ardından `appcmd list config -section:system.applicationHost/applicationPools` doğrulaması, başarısızsa eski
+   ayar geri yazılır (hangi baytlarla: aşağıda "bölüm 3"). Çökmeden sonra durum dosyası ile config karşılaştırılıp gerçeğe göre düzeltilir.
+4. Koruma: yazıyla (geri alma dahil) birlikte konur; yukarıdaki bağlayıcı kurala göre ayrı bir turda, yazıdan en az
+   `guardHold` (5 dk) sonra kaldırılır. Operatörün kendi `disallowRotationOnConfigChange`
+   değerine dokunulmaz: `true` ise öyle kalır; açıkça `false` ise havuz izlenmez, neden yazılır (sonradan `false` olursa: bölüm 3).
+5. Kanıt: havuzun w3wp'si (komut satırı `-ap "<ad>"`) yazıdan sonra başlamış ve `OpenTelemetry.AutoInstrumentation.Native.dll`
+   yüklü → `aktif`; eski süreç → `bekleyen-restart`; yeni süreç, modül yok → `hata` (CLR istek gelince yüklenir: 10 dk
+   beklenir).
+6. Emniyet: izleme açıldıktan sonra havuz kapanırsa (WAS 5002) ya da w3wp 10 dk içinde ≥3 kez çökerse (WAS 5009/5011,
+   sayılır; Application Error 1000 yalnız çöken modülün adını ekler) o havuzun değişkenleri geri alınır, havuz `geri-alındı` olur ve operatör
+   yeniden seçene kadar bir daha denenmez. Event Log uyarısı yazılır.
+
+## Komutlar
+- `install`: `tracing` yoksa ve ekran etkileşimliyse havuzları sorar. Sessiz: `-iis-pools all|none|"A,B"`; verilmezse
+  hiçbir havuz seçilmez ve bunu söyler. `-recycle-pools` yoksa sessiz kurulum recycle etmez.
+- `pools`: listeyi durumlarıyla gösterir; `pools select` aynı soruyu sonradan sorar (`-iis-pools`, `-recycle-pools` geçer).
+- `check`: seçili havuzları ve engelleri yazar. `disable` ve `uninstall` önce bütün havuzları geri alır (recycle yok);
+  geri alınamayanı adıyla ve nedeniyle yazar.
+- Recycle yalnız bu komutlarda, operatör onayıyla: yazıdan en az `settle` sonra `appcmd recycle apppool`, yalnız çalışan
+  ve seçilen havuzlar, sırayla; sonra kanıt adımı (5) ekrana yazılır.
+
+## Ekran (Türkçe)
+```
+Bu sunucudaki IIS havuzları:
+
+  No  Havuz          Durum      Site                 Coremetry'deki adı
+   1  OrdersPool     çalışıyor  Orders, OrdersApi    orderspool
+   2  Payments Api   çalışıyor  Payments             payments-api
+   3  ReportsPool    durmuş     Reports              reportspool
+   -  LegacyPool     izlenemez: başka bir izleme aracı var (OneAgent)
+
+Hangileri izlensin? (Enter = hepsi; seçmek için: 1,3 ya da 1-3; hiçbiri): 1,2
+
+  OrdersPool    -> orderspool
+  Payments Api  -> payments-api
+Adlar doğru mu? (Enter = evet, h = değiştir):
+
+İzleme, havuz yeniden başlayınca devreye girer.
+  1) Bekle: havuzun kendi yeniden başlamasında devreye girsin
+  2) Şimdi yeniden başlat: OrdersPool, Payments Api
+     (ilk istekler yavaşlar, bellekte tutulan oturumlar düşer)
+Seçiminiz [1]:
+```
+
+## Paket
+`hostagent/internal/dotnetauto`: derleme etiketi `dotnetauto` ile üretici zip'i exe'ye gömülür; etiketsiz derlemede paket
+yoktur. Zip repoya girmez; `hostagent/scripts/fetch-dotnet-auto.sh` sabit sürüm + sabit sha256 ile indirir (release.yml ve
+Windows CI). Açılış: geçici klasör, yol denetimi, sonra yeniden adlandırma; tamamlandı işareti hash taşır.
+
+## Uygulamada netleşenler (bölüm 1: motor)
+Planın sustuğu ya da yanlış çıktığı yerler; kod `hostagent/internal/tracing`.
+- **Geri alma iki yazıştır.** Değişkenler hemen gider, koruma havuz yeniden başlayınca. "Bayt bayt eski hâl" ancak o zaman
+  olur; `disable`/`uninstall` çalışan havuzda korumayı bırakmak zorundadır ve adıyla yazar. Koruma durdukça IIS o havuzu
+  operatörün kendi ayar değişikliğinde de kendiliğinden yeniden başlatmaz. Durum dosyası kalır, sonraki geri alma sürdürür.
+- **Korumanın kalkması kuraldan bir adım sıkıdır.** Yeni süreç tersini gösteriyorsa (izlenende `clr.dll` var, bileşen yok;
+  geri alınanda bileşenimiz hâlâ yüklü), süreç okunamıyorsa ya da IIS'in son yazışı okuduğu doğrulanmadıysa kalkmaz.
+- **Yazış doğrulaması** `settle` (15 sn) sonra olay günlüğünden yapılır, sonucu durum dosyasında durur (ajan o arada
+  durursa sonraki tur sorar). İkinci kez de kaçarsa Event Log uyarısı yazılır, bir saat yeniden yazılmaz, recycle reddedilir.
+- **Yazıdan sonraki `settle` içinde açılan süreç** eski ortamla açılmış sayılır.
+- **.NET Runtime 1026 okunmaz:** ne havuz ne süreç adı taşır; aynı çöküşü WAS ikisiyle birlikte bildirir.
+- **`hata`** yalnız `clr.dll` yüklüyken ve 10 dk sonra; istek almamış havuz `bekleyen-restart` (`istek-bekliyor`) kalır.
+- **Ek engeller:** ajanın OTLP alıcısı kapalı; olay günlüğü, süreç ya da uygulama klasörü okunamıyor (LocalSystem'in
+  erişemediği ağ paylaşımı dahil); son uzaktan ayar bilinmiyor; kurulum klasörü korumalı değil; değişkenlerimizden biri
+  havuzda zaten var. OneAgent varsa duran havuz da izlenmez (yüklenip yüklenmeyeceği görülemez).
+- **İzlenen havuzda sonradan başka araç görülürse** bizimki geri alınır.
+- **Elle silinen değişken** yeniden yazılmaz, havuz yeniden seçilene kadar `elle-silindi`.
+- **Kimsenin seçmediği servis adı** yazıldığı gibi kalır (havuza ikinci site eklenince ad değişmez).
+- **`appcmd` dosyayı kabul etmezse** iki kez daha sorulur, sonra eski ayar konur; havuzlar yeniden seçilene kadar durur.
+- **Klonlanan sunucu:** yazılanlar kayıtta kalır (config de klonlandı), geçmiş silinir. Bozuk durum dosyası `.damaged` olur,
+  bizim değişkenler config'ten tanınır; korumanın kimin olduğu bilinemeyeceği için o durur.
+- **Blok da durum dosyası da yoksa** IIS'e hiç bakılmaz.
+- **Port değişikliği** ajan yeniden başlayınca geçerlidir: havuzun değişkeni ile Collector'ın alıcısı aynı dosyayı okur.
+- Windows'ta KOŞMADI (yalnız derlendi ve vet edildi): `ReplaceFileW`, kilit, `appcmd`/`wevtutil` çıktıları, WAS olay alan
+  adları, modül listesi, GAC kaydı. Entegrasyon testi bunları doğrulayana kadar varsayımdır.
+
+## Uygulamada netleşenler (bölüm 2: ekran, komutlar, paket)
+Kod `hostagent/cmd/coremetry-agent/pools*.go`, `internal/config/tracing_edit.go`; operatör belgesi `windows-agent-iis-izleme.md`.
+- **Soru servis kurulduktan sonra, başlamadan önce sorulur.** `-iis-pools` adları ise kurulumdan önce denetlenir: olmayan ad varsa
+  hiçbir şey kurulmaz. Blok varken bu seçenekler reddedilir (`-endpoint` ile aynı kural); değiştirmenin yolu `pools select`.
+- **`hepsi` = `all`:** sonradan açılan havuzlar da izlenir; ekran bunu seçimden hemen sonra yazar.
+- **Boş cevap hepsidir** (operatör, 2026-12-25: OneAgent gibi); yeniden seçimde boş cevap bugünkü seçimi korur. `hiçbiri` `iis_pools: []` yazar,
+  sonraki kurulum yeniden sormaz. Sessiz kurulumda bayrak yoksa blok yazılmaz.
+- **`pools select` eski seçimin yerine geçer;** seçimden çıkacak havuz varsa adıyla sorulur, Enter = hayır. Şu an izlenemeyen ama
+  seçili havuz numarasını korur. `geri-alındı` havuzun nedeni listenin altında yazar: yeniden seçmek yeniden denemektir.
+- **Yeniden başlatılan** yalnız ekranda (ya da bayrakla) adı geçen, seçili, değişkeni yazılmış ve eski süreçle çalışan havuzdur. Seçimden
+  çıkarılan havuz başlatılmaz.
+- **`pools select` yalnız kurulu exe'den** (başka derleme başka paket taşıyabilir) ve ajan `disable` edilmemişken çalışır.
+- **`agent.yaml` düzenlemesi** yalnız `tracing` satırlarını değiştirir; sonuç geri okunur, başka ayar değişmişse dosyaya dokunulmaz.
+- **`uninstall` ikinci kez,** servis yokken de çalışır: yeniden başlamış havuzlarda kalan korumayı kaldırır. İlk çalıştırmada değişken
+  silinemeyen havuz varsa servis yine kaldırılır (operatör 2026-12-15: ajan her zaman kaldırılabilmeli), adı yazılır, çıkış kodu 1.
+- **Yükseltme** (`uninstall` + `install`) havuzları geri alıp yeniden yazar: süreçler gönderdiği hâlde `bekleyen-restart` görünür.
+- **Yönlendirilen çıktı** konsolun kod sayfasıyla yazılır (PowerShell 5.1 öyle okur); konsol yoksa UTF-8.
+- **Açık soru (operatör):** `uninstall`, yeniden başlamamış havuzda korumayı bırakıp adını yazıyor. Bunun yerine o anda "şimdi yeniden
+  başlatılsın mı" diye sorsun mu? Motor ikisini de destekler; plan "recycle yok" dediği için sorulmuyor.
+- Windows'ta KOŞMADI: ekran, `pools`, kod sayfası, entegrasyon testi (`hostagent-windows-iis` işi, iki imaj, ~15 dk). Etkileşimli soru
+  CI'da da koşmaz (konsol yok); yalnız saf testle doğrulandı.
+
+## Uygulamada netleşenler (bölüm 3: inceleme)
+Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
+- **Eski ayara dönüş de bir yazıştır.** Plan "eski baytlar geri yazılır" diyordu; değişkenler ile koruma aynı yazışta giderse havuz
+  recycle olur. Dönüşte değişkeni değişen her havuza koruma konur, sonra bağlayıcı kurala göre kalkar. Çıplak eski baytlar yalnız WAS o
+  yazışı okuyamadığını (5053/5172) bildirmişse yazılır. Aynı kural, son anda araya giren başka bir programın dosyası geri konurken de
+  geçerlidir. Dosya her denemede, değiştirmeden hemen önce yeniden karşılaştırılır.
+- **İzlenen havuzda koruma sonradan açıkça `false` yapılırsa** koruma yazılamaz. Değişkenler yalnız geri alınır ve yalnız: havuzun süreci
+  yoksa (yazıdan hemen önce yeniden bakılır). Çöken havuz için de istisna yoktur: ajan hiçbir havuzu kendiliğinden yeniden başlatmaz.
+  Süreci olan havuza dokunulmaz, adı ve nedeni yazılır; havuz durunca ya da ayar kaldırılınca geri alınır.
+- **Değişkenlerimizden biri bile elle silinmişse** (yalnız `COR_ENABLE_PROFILING` de olabilir) hepsi silinmiş sayılır: kalanlar geri alınır,
+  havuz `elle-silindi` olur. Uzaktan ad, port ya da yükseltme geri getirmez. Değeri değiştirilen değişkenin üstüne yazılmaz.
+- **Durum dosyası kaybolursa** duran korumanın kimin olduğu bilinemez: durur ve `disable`/`uninstall` onu her seferinde adıyla yazar.
+  Durum dosyası, config değişmeden önce diske yazdırılır (fsync).
+- **Paket klasörü** yalnız içeriği üretici arşiviyle bayt bayt aynıysa, fazladan dosya yoksa ve her öğenin sahibi yöneticiyse kabul edilir;
+  değilse yeniden açılır. Kurulum klasörünün sahibi kurulumda Administrators yapılır; başkasınınsa hiçbir havuz izlenmez.
+- **Kilit** mutex değil, `inetsrv\config\coremetry-agent.lock` dosyasıdır (yalnız yöneticiler açabilir, tutan süreçle silinir): adlı bir
+  mutex'i herhangi bir kullanıcı önce açıp geri almayı engelleyebilirdi.
+- **Uzaktan kapatma Collector'ı beklemez.** Geçerli bir ayar bu sunucu yüzünden uygulanamazsa (Collector dosyası reddedildi, disk dolu)
+  yalnız kapattıkları (`instrumentation: off`, `exclude`) hemen geçerli olur ve diskte durur; açtıkları ve adlar Collector'la gelir.
+- **`PSModulePath`** GAC kaydını yapan Windows PowerShell'e geçirilmez: PowerShell 7'den başlatılan kurulumda modüller yüklenemezdi.
+- **Kalan risk:** kurulum klasörünün ÜST klasörü (ör. `D:\Coremetry`) denetlenmez; ona yazabilen biri, ajan dururken alt klasörü değiştirebilir.
+  Veri klasörüne kurulumdan önce konmuş dosyaların sahibi de değişmez. İkisi de bu dilimden eskidir ve ajanın exe'si için de geçerlidir.
+- Windows'ta KOŞMADI: kilit dosyası, sahip değiştirme ve okuma, tek denemelik `ReplaceFileW`, 5.1'in ortamı (testleri var, CI koşacak);
+  koruması `false` olan havuzun geri alınması gerçek IIS'te hiç denenmedi.
+
+## Kabul (Windows entegrasyon testi)
+Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
+`service.name` ve `iis.application_pool` → seçimden çıkar → pid değişmez, değişkenler yok, koruma var → elle recycle ve
+`guardHold` → config bayt bayt eski hâl. 32 bit havuz.
+Farklı `COR_PROFILER` → yazım yok. Çöken uygulama → otomatik geri alma. `disable`/`uninstall` → değişken kalmaz; yeniden
+başlamamış havuzda yalnız koruma kalır ve adıyla yazılır.

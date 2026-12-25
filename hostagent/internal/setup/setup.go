@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -46,6 +47,18 @@ type Host interface {
 	Swap(src, exe string) (undo func() error, done func(), err error)
 }
 
+// Pools is the step about the IIS application pools, the one "install"
+// without a package has too.
+type Pools interface {
+	// Plan runs before anything is changed: does what the command line asks
+	// for fit this server? cfg is what the agent has, or is about to get.
+	Plan(ctx context.Context, cfg *config.Config, disabled bool) error
+	// Choose asks, or does what the command line says. The agent runs by
+	// now, and it stays whatever happens here; the error says in Turkish what
+	// went wrong and what to do. It ends the context of Run.
+	Choose(cfgPath, installDir string) error
+}
+
 // Options of one run.
 type Options struct {
 	Dir     string // of the package
@@ -53,6 +66,7 @@ type Options struct {
 	Version string
 	DataDir string
 	Host    Host
+	Pools   Pools // nil = not a word about them
 	Out     io.Writer
 	Now     func() time.Time
 
@@ -113,6 +127,7 @@ func Run(ctx context.Context, o Options) error {
 const (
 	newPackage = "Ayarlar › Agents › Sunucu ekle ekranından yeni paket indirin."
 	again      = "Sorun giderildikten sonra aynı komutu yeniden çalıştırın."
+	otherFlags = "Komutu düzeltip yeniden çalıştırın."
 )
 
 func (r *run) say(format string, a ...any) { fmt.Fprintf(r.Out, format+"\n", a...) }
@@ -155,6 +170,9 @@ func (r *run) install(ctx context.Context) error {
 	if err := r.reach(ctx, cfg, true); err != nil {
 		return err
 	}
+	if err := r.planPools(ctx, cfg, false); err != nil {
+		return err
+	}
 	undo, path, err := r.write()
 	if err != nil {
 		undo()
@@ -176,10 +194,40 @@ func (r *run) install(ctx context.Context) error {
 		return r.undone("Servis başlamadı: " + err.Error() + ".")
 	}
 	r.step(true, "Servis kuruldu", dir)
-	if err := r.delivered(ctx, path, begun); err != nil {
+	late, err := r.delivered(ctx, path, begun)
+	if err != nil {
 		return err
 	}
-	r.say("\nKurulum tamam. %s bir dakika içinde Ayarlar › Agents'ta görünür.\nBu klasörü silebilirsiniz.", r.Host.Name())
+	return r.finish(late, "Kurulum tamam. "+r.Host.Name()+" bir dakika içinde Ayarlar › Agents'ta görünür.\nBu klasörü silebilirsiniz.", path, dir)
+}
+
+func (r *run) planPools(ctx context.Context, cfg *config.Config, disabled bool) error {
+	if r.Pools == nil {
+		return nil
+	}
+	if err := r.Pools.Plan(ctx, cfg, disabled); err != nil {
+		return r.refuse(err.Error()+".", otherFlags)
+	}
+	return nil
+}
+
+// finish is the step about the pools and the last lines. The agent runs: what
+// goes wrong with the pools is said and takes nothing back. late says why no
+// data has arrived; done is said when it has.
+func (r *run) finish(late, done, cfgPath, installDir string) error {
+	var err error
+	if r.Pools != nil {
+		err = r.Pools.Choose(cfgPath, installDir)
+	}
+	if last := cmp.Or(late, done); last != "" {
+		r.say("\n%s", last)
+	}
+	if err != nil {
+		r.say("\nAjan kurulu ve çalışıyor, ama IIS havuzları için istenen tamamlanmadı.\nNeden: %v", err)
+	}
+	if err != nil || late != "" {
+		return ErrReported
+	}
 	return nil
 }
 
@@ -297,24 +345,25 @@ func (r *run) wait(ctx context.Context) error {
 }
 
 // delivered waits until the central Collector took data from the new
-// process. Not in time: the agent stays, it keeps trying on its own.
-func (r *run) delivered(ctx context.Context, cfgPath string, begun time.Time) error {
+// process. Not in time: late says why. The agent stays, it keeps trying on
+// its own.
+func (r *run) delivered(ctx context.Context, cfgPath string, begun time.Time) (late string, err error) {
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !cfg.Collector.Embedded() { // it keeps no record
-		return nil
+		return "", nil
 	}
 	path := delivery.Path(cfg.StateDir)
 	var rec delivery.Record
 	for end := time.Now().Add(r.Deliver); time.Now().Before(end); {
 		if rec, _ = delivery.Read(path); rec.OK.After(begun) {
 			r.step(true, "Veri gidiyor", "")
-			return nil
+			return "", nil
 		}
 		if err := r.wait(ctx); err != nil {
-			return err
+			return "", err
 		}
 	}
 	r.step(false, "Veri henüz gitmedi", "")
@@ -323,8 +372,7 @@ func (r *run) delivered(ctx context.Context, cfgPath string, begun time.Time) er
 		w, n := probe.Explain(errors.New(rec.Error), hostPort(cfg.Gateway.Endpoint))
 		why, next = w, n+" Ajan kendiliğinden yeniden dener."
 	}
-	r.say("\nAjan kuruldu ve çalışıyor ama veri gitmiyor.\nNeden: %s\n%s\nGünlük: %s", why, next, filepath.Join(cfg.LogDir, "otelcol.log"))
-	return ErrReported
+	return fmt.Sprintf("Ajan kuruldu ve çalışıyor ama veri gitmiyor.\nNeden: %s\n%s\nGünlük: %s", why, next, filepath.Join(cfg.LogDir, "otelcol.log")), nil
 }
 
 func (r *run) upgrade(ctx context.Context, old *Installed) error {
@@ -338,11 +386,14 @@ func (r *run) upgrade(ctx context.Context, old *Installed) error {
 	same := sameFile(r.Exe, old.Exe)
 	if same && !join {
 		r.say("Coremetry ajanı zaten kurulu ve güncel · %s\nSunucuda hiçbir şey değişmedi.", r.Version)
-		if !old.Disabled && !r.Host.Running() {
+		if old.Disabled {
+			return r.planPools(ctx, cfg, true)
+		}
+		if !r.Host.Running() {
 			r.say("Servis çalışmıyor. Başlatmak için: net start coremetry-agent")
 			return ErrReported
 		}
-		return nil
+		return r.finish("", "", old.Config, filepath.Dir(old.Exe))
 	}
 	from := old.Version
 	if from == "" {
@@ -350,6 +401,9 @@ func (r *run) upgrade(ctx context.Context, old *Installed) error {
 	}
 	r.say("Coremetry ajanı yükseltiliyor · %s → %s\n", from, r.Version)
 	if err := r.reach(ctx, cfg, false); err != nil {
+		return err
+	}
+	if err := r.planPools(ctx, cfg, old.Disabled); err != nil {
 		return err
 	}
 	undoFiles, put := r.files()
@@ -397,15 +451,15 @@ func (r *run) upgrade(ctx context.Context, old *Installed) error {
 	}
 	done()
 	r.step(true, "Yeni sürüm çalışıyor", "")
-	if err := r.delivered(ctx, old.Config, begun); err != nil {
+	late, err := r.delivered(ctx, old.Config, begun)
+	if err != nil {
 		return err
 	}
+	end := "Yükseltme tamam. " + r.Host.Name() + " listede aynı sunucu olarak kalır."
 	if join {
-		r.say("\nYükseltme tamam. %s bir dakika içinde Ayarlar › Agents'ta görünür.", r.Host.Name())
-		return nil
+		end = "Yükseltme tamam. " + r.Host.Name() + " bir dakika içinde Ayarlar › Agents'ta görünür."
 	}
-	r.say("\nYükseltme tamam. %s listede aynı sunucu olarak kalır.", r.Host.Name())
-	return nil
+	return r.finish(late, end, old.Config, filepath.Dir(old.Exe))
 }
 
 // back starts the version that was there again.

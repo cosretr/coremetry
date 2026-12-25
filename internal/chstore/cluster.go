@@ -313,6 +313,9 @@ var tablesWithoutTraceID = map[string]bool{
 	"outbound_summary_5m":         true, // v0.10.2668 — giden çağrı özeti (External)
 	"outbound_summary_1m":         true, // v0.10.2668 — 1 dk ikiz, aynı projeksiyon
 	"outbound_summary_10s":        true, // v0.10.2673 — host düzeyi 10 sn ikiz
+	// server_logs trace_id kolonunu TAŞIR ama sunucu olaylarında boştur:
+	// COREMETRY_CH_SHARD_KEY=cityHash64(trace_id) hepsini tek shard'a yığardı.
+	"server_logs": true,
 }
 
 // defaultShardPolicy — v0.5.419. Per-table shard expressions matching
@@ -344,8 +347,11 @@ var tablesWithoutTraceID = map[string]bool{
 // every trace-id lookup saves N-1 shard hits. Network + CPU +
 // coordinator-memory all drop proportionally.
 var defaultShardPolicy = map[string]string{
-	"spans":         "cityHash64(service_name)",
-	"logs":          "cityHash64(service_name)",
+	"spans": "cityHash64(service_name)",
+	"logs":  "cityHash64(service_name)",
+	// server_logs — ORDER BY host_name ile başlar ve okuma host'a eşitlikle
+	// süzer: bir sunucunun satırları tek shard'da.
+	"server_logs":   "cityHash64(host_name)",
 	"metric_points": "cityHash64(service_name)",
 	// v0.8.396 — co-locate catalog rows with their metric_points shard.
 	"metric_catalog": "cityHash64(service_name)",
@@ -924,6 +930,7 @@ var highVolumeTables = map[string]bool{
 	// Base tables — sharded directly.
 	"spans":         true,
 	"logs":          true,
+	"server_logs":   true, // server_logs.go — sunucu ajanı logları (anahtar açıkken yazılır)
 	"metric_points": true,
 	"profiles":      true,
 	// v0.8.328 — OTLP metric exemplars: written on the ingest path next to

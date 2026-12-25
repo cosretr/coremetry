@@ -16,6 +16,8 @@ const zero = { spanCount: 0, errorCount: 0, errorRate: 0, avgDurationMs: 0, p99D
 const rows: Service[] = [
   { name: 'svc-traced', spanCount: 100, errorCount: 0, errorRate: 0, avgDurationMs: 10, p50DurationMs: 8, p99DurationMs: 20, apdex: 0.99, apdexThresholdMs: 200 },
   { name: 'svc-metric', ...zero, metricOnly: true },
+  { name: 'branch-web', ...zero, metricOnly: true, serverOnly: true },
+  { name: 'win-red', ...zero, metricOnly: true, serverOnly: true },
 ];
 // Kaynak geçişi testi span sayfasını askıda tutar (yavaş /api/services).
 const gate: { hold: boolean } = { hold: false };
@@ -26,7 +28,7 @@ vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
     servicesPage: (...a: unknown[]) => page(...(a as [])),
     servicesMetricRank: page,
-    servicesRedMetric: () => Promise.resolve({ services: { 'svc-metric': { source: 'http', requests: 42, errorRate: 1, p99Ms: 30, avgMs: 12 } } }),
+    servicesRedMetric: () => Promise.resolve({ services: { 'svc-metric': { source: 'http', requests: 42, errorRate: 1, p99Ms: 30, avgMs: 12 }, 'win-red': { source: 'http', requests: 77, errorRate: 1, p99Ms: 30, avgMs: 12 } } }),
     clusters: () => Promise.resolve({ clusters: [] }),
     namespaces: () => Promise.resolve({ namespaces: [] }),
     serviceNames: () => Promise.resolve({ names: [], total: 0 }),
@@ -41,7 +43,7 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/SavedViewsBar', () => ({ SavedViewsBar: () => null }));
 
 import ServicesPage from './Services';
-import { loadCatalog, t } from '@/lib/i18n';
+import { loadCatalog, t, tf } from '@/lib/i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -99,6 +101,22 @@ describe('/services — metrik-yalnız servis satırı (v0.10.2451)', () => {
     expect(new URLSearchParams(window.location.search).get('name')).toBe('svc-metric');
   });
 
+  it('sunucu servisi: istek / hata / süre 0 değil "—", ipucu nedenini söyler, span kaynağında da listede', async () => {
+    window.history.replaceState(null, '', '/services');
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => {
+      root = createRoot(host!);
+      root.render(<QueryClientProvider client={qc}><BrowserRouter><ServicesPage /></BrowserRouter></QueryClientProvider>);
+    });
+    await act(async () => { await new Promise(r => setTimeout(r, 40)); });
+    const row = [...host.querySelectorAll('table tbody tr[data-row-idx]')].find(tr => tr.textContent?.includes('branch-web'))!;
+    const name = [...row.querySelectorAll('span')].find(s => s.textContent === 'branch-web')!;
+    expect(name.getAttribute('title')).toBe(tf('services.serverOnly.tip', 'en', { name: 'branch-web' }));
+    expect(row.textContent).not.toMatch(/0\.0ms|0\.00%/);
+  });
+
   it('Metrik → Span geçişinde metrik sayfasının satırları yeni etiketle görünmez', async () => {
     window.history.replaceState(null, '', '/services?source=metric');
     host = document.createElement('div');
@@ -111,6 +129,10 @@ describe('/services — metrik-yalnız servis satırı (v0.10.2451)', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 40)); });
     const rowText = () => [...host!.querySelectorAll('table tbody tr[data-row-idx]')].map(tr => tr.textContent).join('|');
     expect(rowText()).toContain('svc-metric');
+    // İstek metriği olan sunucu servisi: değer görünür, ipucu "veri yok" demez.
+    const red = [...host.querySelectorAll('table tbody tr[data-row-idx]')].find(tr => tr.textContent?.includes('win-red'))!;
+    expect(red.textContent).toContain('77');
+    expect([...red.querySelectorAll('span')].find(s => s.textContent === 'win-red')!.getAttribute('title')).toContain('No traces in this window');
     gate.hold = true;
     const spans = [...host.querySelectorAll('[role="radiogroup"] button')].find(b => b.textContent === 'Spans') as HTMLButtonElement;
     act(() => { spans.click(); });

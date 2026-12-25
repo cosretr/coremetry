@@ -55,6 +55,9 @@ import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot'
 import { ServiceHealthcheckButton } from '@/components/coremetry/ServiceHealthcheck'; // v0.10.2039
 import { ServiceHttpMetricsTab } from './service/ServiceHttpMetricsTab';
 import { ServiceMessagingTab } from './service/ServiceMessagingTab'; // v0.10.1536
+import { serviceHasNoTraces } from './service/serviceNoTraces';
+import { decideLanding, type LandingTab } from './service/serviceLanding';
+import { useServiceServers } from '@/lib/queries/services';
 import { withPivotCtx, pivotCtxFromSearch, type PivotDim } from '@/lib/pivotContext';
 import { BrushCompare } from '@/components/coremetry/BrushCompare'; // dalga 3 — fırça → karşılaştır
 import { heatmapFilters } from './service/heatmapFilters';
@@ -63,6 +66,9 @@ import { RATE_WINDOW_FLOOR_S } from '@/lib/httpMetrics'; // v0.10.2489 — Overv
 // v0.10.2436 — Metrics sekmesinin ilk bölümü (runtime); uPlot / CorePanel
 // zinciri yalnız sekme açılınca yüklenir.
 const ServiceRuntimeSection = lazy(() => import('./service/ServiceRuntimeSection'));
+
+// "Sunucu" sekmesi — yalnız ajanlı sunucunun kendi servisinde; öteki servislerde chunk inmez.
+const ServiceServerTab = lazy(() => import('./service/ServiceServerTab'));
 
 // v0.10.1231 — servis sayfasından traces/logs/endpoints pivotları ekrandaki
 // env + cluster'ı taşır (önce yalnız endpoints env'i taşıyordu).
@@ -81,7 +87,7 @@ const SERVICE_PIVOT_CARRY: readonly PivotDim[] = ['env', 'cluster'];
 // v0.10.2436 — 'details' sekmesinin etiketi "Metrics" (Elastic APM adı); URL
 // anahtarı `details` kalır (derin link / CoSRE hedefi / #deploys / dtl-*),
 // `?tab=metrics` de aynı sekmeyi açar.
-type ServiceTab = 'overview' | 'operations' | 'details' | 'logs' | 'topology' | 'infra' | 'gitops' | 'http' | 'messaging';
+type ServiceTab = 'overview' | 'operations' | 'details' | 'logs' | 'topology' | 'infra' | 'gitops' | 'http' | 'messaging' | 'server';
 
 // CoSRE Faz E — Details › "CoSRE notları" gövdesi tembel (bölüm açılınca).
 const ServiceCosreNotes = lazy(() => import('./service/ServiceCosreNotes'));
@@ -181,8 +187,29 @@ function ServiceDetailInner() {
   // daily entry point).
   // v0.7.97 — Overview is now the DEFAULT landing tab (the at-a-glance
   // health view). Operations / Details are opt-in via ?tab=.
+  // "Sunucu" sekmesi (operatör 2026-12-25): yalnız servis bir ajanlı sunucunun
+  // KENDİ servisiyse. Eşleme sayfa açılışında tek küçük, önbellekli istektir.
+  const serversQ = useServiceServers(svc, range);
+  const isServer = (serversQ.data?.hosts.length ?? 0) > 0;
+  // Açılış sekmesi servis başına bir kez karara bağlanır (serviceLanding.ts).
+  const [landing, setLanding] = useState<{ svc: string; tab: LandingTab } | null>(null);
+  if (svc && landing?.svc !== svc) {
+    const decided = decideLanding({
+      settled: opsWindow?.svc === svc && !loading && !bundleErr,
+      noTraces: serviceHasNoTraces({ loading, bundleErr, info, operations, endpoints }),
+      serversPending: serversQ.isPending,
+      isServer,
+    });
+    if (decided) setLanding({ svc, tab: decided });
+  }
+  // Sayfa içinde sunucu servisine geçiş: yeni bundle gelene kadar Overview
+  // kurulmaz (önceki servisin verisiyle boşuna span sorgusu atardı), sekme
+  // gövdesi yükleniyor gösterir. Sıradan serviste davranış aynı.
+  const landingHeld = !searchParams.get('tab') && landing?.svc !== svc && !loading && !bundleErr
+    && (isServer || (serversQ.isPending && landing?.tab === 'server'));
+  const landingTab: LandingTab = landing && landing.svc === svc ? landing.tab : landingHeld ? 'server' : 'overview';
   const tabParam = searchParams.get('tab');
-  const tab: ServiceTab = tabParam === 'operations' ? 'operations'
+  const wantedTab: ServiceTab = tabParam === 'operations' ? 'operations'
     : (tabParam === 'details' || tabParam === 'metrics') ? 'details'
     : tabParam === 'logs' ? 'logs'
     : tabParam === 'topology' ? 'topology'
@@ -193,7 +220,10 @@ function ServiceDetailInner() {
     : tabParam === 'gitops' ? 'gitops'
     : tabParam === 'http' ? 'http' // v0.10.1244 — HTTP Metrics (VictoriaMetrics)
     : tabParam === 'messaging' ? 'messaging' // v0.10.1536 — Kafka istemci metrikleri (VictoriaMetrics)
-    : 'overview';
+    : tabParam === 'server' ? 'server'
+    : tabParam ? 'overview' : landingTab;
+  // Sunucusu olmayan serviste ?tab=server Overview'a düşer.
+  const tab: ServiceTab = wantedTab === 'server' && !isServer && !serversQ.isPending ? 'overview' : wantedTab;
   // v0.9.212 — a bookmarked ?tab=traces would otherwise land silently on
   // Overview, which reads as "my link broke". Send it where the tab used to
   // go instead: the service-scoped /traces page, window carried.
@@ -250,7 +280,8 @@ function ServiceDetailInner() {
   const endpointsHead = useEndpointsHeadParts({ service: svc, range });
   const setTab = (next: ServiceTab) => setSearchParams(prev => {
     const p = new URLSearchParams(prev);
-    if (next === 'overview') p.delete('tab'); else p.set('tab', next);
+    // Açılışı "Sunucu" olan serviste Overview seçimi adrese yazılır.
+    if (next === 'overview' && landingTab === 'overview') p.delete('tab'); else p.set('tab', next);
     // v0.9.533 — kaldırılan bağımsız JMX bölümünün paramları (?jcluster
     // /?jds) sekme değişiminde temizlenir: kimse okumuyor, eski
     // paylaşılan linklerden URL'de atıl kalıyorlardı. jpod KALIR —
@@ -612,7 +643,7 @@ function ServiceDetailInner() {
             missing because the read failed — not because the service is idle.
           </QueryError>
         )}
-        <ServiceNoTracesNote loading={loading} bundleErr={bundleErr} info={info} operations={operations} endpoints={endpoints} />
+        {tab !== 'server' && <ServiceNoTracesNote loading={loading} bundleErr={bundleErr} info={info} operations={operations} endpoints={endpoints} />}
         {!loading && (
           <div style={{ opacity: refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}
             aria-busy={refreshing}>
@@ -630,10 +661,11 @@ function ServiceDetailInner() {
             <TabStrip
               tab={tab}
               onChange={setTab}
-              opCount={rawOps.rows.length} />
+              opCount={rawOps.rows.length}
+              server={isServer || tab === 'server'} />
             {/* Dalga 3 — grafikte sürüklenip yakınlaştırılınca: seçili dilim vs
                 operatörün penceresi (zoomBase), servis kapsamında BubbleUp. */}
-            <BrushCompare range={range} zoomBase={zoomDepth > 0 ? zoomBase : null}
+            <BrushCompare range={range} zoomBase={zoomDepth > 0 && tab !== 'server' ? zoomBase : null}
               baseline={heatmapFilters(svc, scopeCluster || undefined, undefined, false, env || undefined)} />
 
             {tab === 'overview' && (
@@ -651,6 +683,12 @@ function ServiceDetailInner() {
             {tab === 'gitops' && <ServiceGitOpsTab service={svc} />}
             {tab === 'http' && <ServiceHttpMetricsTab service={svc} range={range} env={env} cluster={scopeCluster} onZoom={handleZoom} onZoomReset={handleZoomReset} />}
             {tab === 'messaging' && <ServiceMessagingTab service={svc} range={range} env={env} cluster={scopeCluster} onZoom={handleZoom} onZoomReset={handleZoomReset} />}
+            {tab === 'server' && (
+              <Suspense fallback={<Spinner />}>
+                <ServiceServerTab servers={landingHeld ? undefined : serversQ.data} range={range} windowNs={rangeNs}
+                  onZoom={handleZoom} onZoomReset={handleZoomReset} />
+              </Suspense>
+            )}
             {/* v0.9.63 — v0.9.62'nin sekme-tepesi RED üçlüsü OPERATÖR
                 KARARIYLA geri alındı ("gereksiz olmuş"); Operations sekmesi
                 tabloya odaklı kalır. v0.10.2154 — aynı üçlünün Details'teki
@@ -855,10 +893,12 @@ function ServiceSLOChip({ slo }: { slo: SLORow }) {
 // per-tab body. Style mirrors the existing Topology tabs
 // (no separate component yet; both surfaces use a plain
 // button row + active-tab outline).
-function TabStrip({ tab, onChange, opCount }: {
+function TabStrip({ tab, onChange, opCount, server }: {
   tab: ServiceTab;
   onChange: (t: ServiceTab) => void;
   opCount: number;
+  /** Servis bir ajanlı sunucunun kendi servisi: "Sunucu" sekmesi (en sonda, şerit kaymaz). */
+  server: boolean;
 }) {
   'use memo'; // React Compiler pilotu (annotation modu, vite.config.ts)
   // v0.10.2486 dilim 2 — sekme adları katalogdan (tab.*); sıra değişmedi.
@@ -873,6 +913,7 @@ function TabStrip({ tab, onChange, opCount }: {
     { key: 'messaging',  label: tn('tab.messaging') }, // v0.10.1536 — Kafka istemci metrikleri (Grafana panosu paritesi)
     { key: 'topology',   label: tn('tab.topology') },
     { key: 'logs',       label: tn('tab.logs') },
+    ...(server ? [{ key: 'server' as const, label: tn('tab.server') }] : []),
   ];
   // The house `.tab-strip` set — same active colour, underline weight and
   // padding as Settings, Anomalies, Endpoints and the eight other strips

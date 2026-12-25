@@ -1861,6 +1861,8 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 		if deltaSort {
 			rows = sortServicesByP99Delta(rows, limit, dir)
 		}
+		rows, hasMore, total := s.servicesPageWithServers(ctx, rows, hasMore, serverRowsQuery{Since: since, From: from, To: to, Name: nameMatch, ServiceIn: serviceIn,
+			Filtered: filtered, Cluster: cluster, Env: env, Display: display, UseMV: useMV, Limit: limit, Offset: offset, WithTotal: withTotal, NoServers: deltaSort})
 		// v0.10.2488 — health per service from open problems only (A2).
 		// problemHealth; single FINAL scan bounded by status=open.
 		counts, perr := s.openProblemCountsCached(ctx)
@@ -1882,12 +1884,8 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 			"offset":   offset,
 			"limit":    limit,
 		}
-		// v0.7.44 — opt-in distinct-service count for the First/Last pager.
-		// MV path only (cheap uniqExact over service_summary_5m).
-		if withTotal && useMV {
-			if total, terr := s.store.CountServicesEnvAgg(ctx, from, to, nameMatch, serviceIn, cluster, env); terr == nil { // v0.10.882
-				resp["total"] = total
-			}
+		if total != nil { // v0.7.44 — opt-in distinct-service count for the First/Last pager; MV path only
+			resp["total"] = *total
 		}
 		return resp, nil
 	})
@@ -1934,39 +1932,7 @@ func (s *Server) getSystemStats(w http.ResponseWriter, r *http.Request) {
 		if err != nil || st == nil {
 			return st, err
 		}
-		// Augment with the live in-process ingest data-loss counters. Kept
-		// out of GetSystemStats (CH-only) so chstore stays free of any otlp
-		// dependency; the handler has both s.store and s.ing. nil-guarded for
-		// api-only pods that don't run receivers (distributed mode).
-		if s.ing != nil {
-			if s.ing.Spans != nil {
-				st.Drops.SpansQueueFull = s.ing.Spans.Dropped()
-				st.Drops.SpansWriteFailed = s.ing.Spans.WriteFailed()
-			}
-			if s.ing.Logs != nil {
-				st.Drops.LogsQueueFull = s.ing.Logs.Dropped()
-				st.Drops.LogsWriteFailed = s.ing.Logs.WriteFailed()
-			}
-			if s.ing.Metrics != nil {
-				st.Drops.MetricsQueueFull = s.ing.Metrics.Dropped()
-				st.Drops.MetricsWriteFailed = s.ing.Metrics.WriteFailed()
-			}
-			// v0.8.282 — intentional ingest-pipeline drops per signal
-			// (drop / sample rules). Read straight off the Ingester's
-			// atomic counters, not the consumers.
-			st.Drops.SpansPipeline = int64(s.ing.SpansDroppedByPipeline())
-			st.Drops.LogsPipeline = int64(s.ing.LogsDroppedByPipeline())
-			st.Drops.MetricsPipeline = int64(s.ing.MetricsDroppedByPipeline())
-			// v0.8.328 — OTLP exemplar ingest totals (accepted vs dropped by
-			// the require-trace-context gate), same Ingester-atomics pattern.
-			st.Exemplars.Ingested = int64(s.ing.ExemplarsIngested())
-			st.Exemplars.DroppedNoTrace = int64(s.ing.ExemplarsDroppedNoTrace())
-			st.Exemplars.DroppedCapped = int64(s.ing.ExemplarsDroppedCapped())
-			// v0.8.329 — span-link ingest totals (accepted vs dropped for an
-			// empty/all-zero linked trace id), same pattern.
-			st.SpanLinks.Ingested = int64(s.ing.SpanLinksIngested())
-			st.SpanLinks.DroppedInvalid = int64(s.ing.SpanLinksDroppedInvalid())
-		}
+		fillIngestCounters(st, s.ing)         // ingest_counters_stats.go
 		st.Heap = anomaly.HeapObservability() // v0.10.891 — heap bandı fazı, aynı kablo (lider dışı sıfır = doğru cevap)
 		// v0.9.1241 — "Kodu da incele" kod-çekme sonuçları. Aynı kablo:
 		// süreç-içi atomikler, CH yazımı yok. Bu yol FAIL-OPEN olduğu
@@ -6918,26 +6884,6 @@ func (s *Server) putRetention(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	writeJSON(w, sp)
-}
-
-// retentionDetails builds the audit-log detail string for a retention change —
-// only the fields the operator actually set (empty fields preserve the prior
-// value, so they're not part of this mutation).
-func retentionDetails(sp chstore.RetentionSpec) string {
-	var parts []string
-	if sp.Spans != "" {
-		parts = append(parts, "spans="+sp.Spans)
-	}
-	if sp.Logs != "" {
-		parts = append(parts, "logs="+sp.Logs)
-	}
-	if sp.Metrics != "" {
-		parts = append(parts, "metrics="+sp.Metrics)
-	}
-	if sp.Profiles != "" {
-		parts = append(parts, "profiles="+sp.Profiles)
-	}
-	return strings.Join(parts, " ")
 }
 
 // getRuntimeAlerts / putRuntimeAlerts (v0.9.485, operator-reported:

@@ -133,15 +133,53 @@ func TestParseMapRejects(t *testing.T) {
 }
 
 func TestInactive(t *testing.T) {
-	in, err := Parse([]byte("agent: on\ninstrumentation: off\nexclude: []\nservice_names: {'svc:a': x}\n"))
+	in, err := Parse([]byte("agent: on\ninstrumentation: off\nexclude: ['iis:A']\nservice_names: {'svc:a': x, 'iis:b': y}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(in.Inactive(), ","); got != "instrumentation,service_names" {
+	if got := strings.Join(in.Inactive(), ","); got != "service_names (svc:, proc:)" {
 		t.Fatalf("inactive = %s", got)
 	}
-	if got := (Intent{Agent: Off}).Inactive(); len(got) != 0 {
+	if got := (Intent{Agent: Off, Instrumentation: Auto, Exclude: []string{"iis:A"}}).Inactive(); len(got) != 0 {
 		t.Fatalf("inactive = %v", got)
+	}
+}
+
+func TestPools(t *testing.T) {
+	in := Intent{Exclude: []string{"iis:Orders", "iis:Team*", "svc:Billing"},
+		ServiceNames: map[string]string{"iis:Shop": "exact", "iis:SHOP": "upper", "svc:Api": "no"}}
+	for pool, off := range map[string]bool{"orders": true, "Orders2": false, "TEAM-a": true, "Billing": false} {
+		if in.PoolOff(pool) != off {
+			t.Errorf("%s: off = %v", pool, !off)
+		}
+	}
+	for pool, want := range map[string]string{"Shop": "exact", "shop": "upper", "Api": ""} {
+		if got := in.PoolServiceName(pool); got != want {
+			t.Errorf("%s: %q, want %q", pool, got, want)
+		}
+	}
+	if !(Intent{Instrumentation: Off}).PoolOff("x") || (Intent{Instrumentation: Auto}).PoolOff("x") {
+		t.Error("instrumentation switch")
+	}
+	if !(Intent{Agent: Off, Instrumentation: Auto}).PoolOff("x") || (Intent{Agent: On}).PoolOff("x") {
+		t.Error("agent switch")
+	}
+}
+
+func TestNarrowed(t *testing.T) {
+	in := Intent{Instrumentation: Auto, Exclude: []string{"iis:A"}, ServiceNames: map[string]string{"iis:C": "c"}}
+	next := Intent{Exclude: []string{"iis:B"}, ServiceNames: map[string]string{"iis:C": "new"}, CollectionInterval: "1m"}
+	got := in.Narrowed(next)
+	if !got.PoolOff("a") || !got.PoolOff("b") || got.PoolOff("c") || got.PoolServiceName("C") != "c" || got.CollectionInterval != "" || in.PoolOff("b") {
+		t.Errorf("%+v", got)
+	}
+	for _, off := range []Intent{{Instrumentation: Off}, {Agent: Off}} {
+		if !in.Narrowed(off).PoolOff("c") {
+			t.Errorf("%+v does not switch off", off)
+		}
+	}
+	if off := (Intent{Instrumentation: Off}); !off.Narrowed(Intent{Agent: On, Instrumentation: Auto}).PoolOff("c") {
+		t.Error("switched on")
 	}
 }
 

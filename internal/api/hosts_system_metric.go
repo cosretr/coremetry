@@ -121,10 +121,17 @@ func setHostSysNote(ctx context.Context, w http.ResponseWriter, src metricSource
 	if src.Name() == metricSourceCH {
 		return
 	}
+	var notes []string
 	if p, err := hostSysPlanFor(ctx, src); err == nil {
 		if n := p.Note(); n != "" {
-			w.Header().Set(hostSysNoteHeader, n)
+			notes = append(notes, n)
 		}
+	}
+	if n := hostsCutNote(src.Name()); n != "" {
+		notes = append(notes, n)
+	}
+	if len(notes) > 0 {
+		w.Header().Set(hostSysNoteHeader, strings.Join(notes, "; "))
 	}
 }
 
@@ -133,21 +140,27 @@ func hostSystemRowsMetric(ctx context.Context, src metricSource, plan hostSysPla
 	var cpu, mem, util []chstore.SpanMetricSeries
 	var err error
 	if plan.CPU.OK() {
-		if cpu, err = src.QueryMetric(ctx, vmetrics.HostSysCPUFilter(plan.CPU, "", true, from, to, step, hostsMetricMaxPoints)); err != nil {
+		if cpu, err = src.QueryMetric(ctx, fleetWide(vmetrics.HostSysCPUFilter(plan.CPU, "", true, from, to, step, hostsMetricMaxPoints))); err != nil {
 			return nil, err
 		}
 	}
 	if plan.MemUse.OK() {
-		if mem, err = src.QueryMetric(ctx, vmetrics.HostSysMemFilter(plan.MemUse, "", false, from, to, step, hostsMetricMaxPoints)); err != nil {
+		if mem, err = src.QueryMetric(ctx, fleetWide(vmetrics.HostSysMemFilter(plan.MemUse, "", false, from, to, step, hostsMetricMaxPoints))); err != nil {
 			return nil, err
 		}
 	}
 	if plan.MemUtil.OK() {
-		if util, err = src.QueryMetric(ctx, vmetrics.HostSysUtilFilter(plan.MemUtil, from, to, step, hostsMetricMaxPoints)); err != nil {
+		if util, err = src.QueryMetric(ctx, fleetWide(vmetrics.HostSysUtilFilter(plan.MemUtil, from, to, step, hostsMetricMaxPoints))); err != nil {
 			return nil, err
 		}
 	}
 	return foldHostSysSeries(cpu, mem, util), nil
+}
+
+// fleetWide — bütün host'ların okuması: genel 1000 seri tavanı host düşürürdü.
+func fleetWide(f chstore.MetricQueryFilter) chstore.MetricQueryFilter {
+	f.MaxSeries = hostsSeriesCap
+	return f
 }
 
 // foldHostSysSeries — SAF: üç sorgunun serileri → host başına satır.

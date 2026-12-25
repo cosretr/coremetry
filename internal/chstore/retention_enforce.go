@@ -56,13 +56,15 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 		// traversed. Mirrors the SetRetention plan entries.
 		{"span_links", "retention.spans", s.ret.SpansDays},
 		{"span_links_reverse", "retention.spans", s.ret.SpansDays},
+		{ServerLogsTable, ServerLogsRetentionKey, ServerLogsDefaultDays},
 	}
 	overrides, _ := s.GetRetention(ctx)
 	overrideMap := map[string]string{
-		"retention.spans":    overrides.Spans,
-		"retention.logs":     overrides.Logs,
-		"retention.metrics":  overrides.Metrics,
-		"retention.profiles": overrides.Profiles,
+		"retention.spans":      overrides.Spans,
+		"retention.logs":       overrides.Logs,
+		"retention.metrics":    overrides.Metrics,
+		"retention.profiles":   overrides.Profiles,
+		ServerLogsRetentionKey: overrides.ServerLogs,
 	}
 	spansDays := 0
 	for _, t := range tables {

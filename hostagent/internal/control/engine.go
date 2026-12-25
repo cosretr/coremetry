@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"reflect"
 	"runtime/debug"
 	"strings"
@@ -62,6 +63,7 @@ func IsRejected(err error) bool { return errors.As(err, new(rejected)) }
 const (
 	ComponentCollector = "otelcol" // published by v0.10.2698
 	ComponentIntent    = "remote-config"
+	ComponentTracing   = "iis-tracing" // only while an IIS application pool is selected
 	// ComponentDelivery — does the central Collector accept the data? Only
 	// with the built-in Collector. Coremetry reads the name, the statuses and
 	// the prefix (internal/opamp/delivery.go).
@@ -125,6 +127,14 @@ type Options struct {
 	Start func() Collector
 	// Delivery — is the data arriving? nil or false = not known.
 	Delivery func(time.Time) (Component, bool)
+	// OnIntent hears the confirmed intent at the start and whenever it
+	// changes; nil = nobody asks. It is narrowed by a newer one that is valid
+	// but cannot be applied for a reason of this host: switching off does not
+	// wait for the Collector. known is false while a stored one cannot be
+	// read: then nobody can say what Coremetry took away. Must not block.
+	OnIntent func(in intent.Intent, known bool)
+	// Extra adds health components of other parts of the agent; nil = none.
+	Extra func() map[string]Component
 
 	Log    *log.Logger
 	Events *evlog.Log
@@ -145,6 +155,7 @@ type target struct {
 	files map[string]intent.File // nil = local configuration only
 	in    intent.Intent
 	yaml  []byte
+	old   bool // see offered
 }
 
 type trial struct {
@@ -160,6 +171,7 @@ type offered struct {
 	files map[string]intent.File
 	hash  []byte
 	again bool // our own retry; the status stays what it is until the outcome
+	old   bool // the one on disk (kept), not one that was offered since
 }
 
 // Engine — Run owns all fields except the ones under mu.
@@ -171,9 +183,16 @@ type Engine struct {
 	// kept is the intent on disk. It differs from good when it could not be
 	// used at the start; stale = for a reason that passes.
 	kept    map[string]intent.File
-	stale   bool
-	again   *offered // failed for a reason of the host; due at againAt
-	againAt time.Time
+	keptIn  intent.Intent
+	unknown bool // there is one on disk that cannot be read
+	// waiting is a newer one, valid, that this host could not apply; it stays
+	// on disk until an intent is confirmed.
+	waiting   map[string]intent.File
+	waitingIn intent.Intent
+	told      *string
+	stale     bool
+	again     *offered // failed for a reason of the host; due at againAt
+	againAt   time.Time
 	// dirty: a config that failed is still installed and running because the
 	// good one could not be put back; tried again at undoAt.
 	dirty    bool
@@ -308,7 +327,7 @@ func (e *Engine) boot(ctx context.Context) {
 	if e.o.RemoteOff {
 		e.o.Log.Printf("remote config: off in agent.yaml (opamp.remote_config); this agent only reports")
 	} else if files, in := e.stored(); files != nil {
-		e.kept, e.good = files, target{files: files, in: in}
+		e.kept, e.keptIn, e.good = files, in, target{files: files, in: in}
 		e.remote, e.answered = Remote{Hash: hashOf(files), State: Applied}, true
 		e.o.Log.Printf("remote config: running the stored intent %s", short(intent.Hash(files)))
 		if in.AgentOff() {
@@ -328,14 +347,27 @@ func (e *Engine) stored() (map[string]intent.File, intent.Intent) {
 	s, files, err := loadState(e.o.StateDir)
 	switch {
 	case err != nil:
+		e.unknown = true
 		return ignored(err)
-	case files == nil:
+	case files == nil && len(s.Waiting) == 0:
 		return nil, intent.Intent{}
 	case !s.sameHost(e.o.HostID, e.o.Machine):
 		return ignored(otherMachine)
 	}
+	if w := unpacked(s.Waiting); w != nil {
+		if in, err := intent.ParseMap(w); err != nil {
+			e.unknown = true
+			e.o.Log.Printf("remote config: stored intent that waits for this host ignored: %v", err)
+		} else {
+			e.waiting, e.waitingIn = w, in
+		}
+	}
+	if files == nil {
+		return nil, intent.Intent{}
+	}
 	in, err := intent.ParseMap(files)
 	if err != nil {
+		e.unknown = true
 		return ignored(err)
 	}
 	if e.o.HostID == "" { // not readable this time: the file keeps what it knows
@@ -400,7 +432,7 @@ func (e *Engine) startGood(ctx context.Context) {
 		}
 		if e.good.files != nil {
 			// The file in use runs; the stored intent is tried again later.
-			of := offered{files: e.good.files, hash: hashOf(e.good.files)}
+			of := offered{files: e.good.files, hash: hashOf(e.good.files), old: true}
 			e.good, e.stale = target{}, true
 			if e.again == nil { // else something newer waits already
 				e.hostFault(of, "not applied: "+err.Error())
@@ -455,7 +487,7 @@ func (e *Engine) reject(of offered, err error) {
 	if h := hashOf(e.kept); bytes.Equal(h, of.hash) {
 		e.stale = false // a verdict on the stored ones after all
 	} else { // the new ones are no good: back to the ones before
-		e.again, e.againAt = &offered{files: e.kept, hash: h}, e.o.Now().Add(e.o.Retry)
+		e.again, e.againAt = &offered{files: e.kept, hash: h, old: true}, e.o.Now().Add(e.o.Retry)
 	}
 }
 
@@ -488,7 +520,10 @@ func (e *Engine) answer(hash []byte, st State, msg string) {
 // hostFault answers for settings that failed for a reason of this host, and
 // tries them again until something newer is offered.
 func (e *Engine) hostFault(of offered, why string) {
-	e.again, e.againAt = &offered{files: of.files, hash: of.hash}, e.o.Now().Add(e.o.Retry)
+	e.again, e.againAt = &offered{files: of.files, hash: of.hash, old: of.old}, e.o.Now().Add(e.o.Retry)
+	if in, err := intent.ParseMap(of.files); err == nil && !of.old {
+		e.waiting, e.waitingIn = of.files, in
+	}
 	e.answerOffer(of, fmt.Sprintf("%s (not the fault of the settings; tried again every %s)", why, e.o.Retry))
 }
 
@@ -522,7 +557,7 @@ func (e *Engine) handle(ctx context.Context, of offered) {
 		reject(err)
 		return
 	}
-	next := target{files: of.files, in: in}
+	next := target{files: of.files, in: in, old: of.old}
 	if in.AgentOff() {
 		// The kill switch depends on nothing: no rendering, no validation.
 		next.yaml = e.yaml
@@ -597,7 +632,10 @@ func (e *Engine) wasUp() bool {
 }
 
 func (e *Engine) confirm(t target) {
-	e.good, e.kept, e.stale = t, t.files, false
+	e.good, e.kept, e.keptIn, e.stale, e.unknown = t, t.files, t.in, false, false
+	if e.again == nil && !t.old { // else what waits is newer than t
+		e.waiting, e.waitingIn = nil, intent.Intent{}
+	}
 }
 
 func (e *Engine) finishOffer(of offered) {
@@ -640,7 +678,7 @@ func (e *Engine) finish(hash []byte, st State, msg string) {
 }
 
 func (e *Engine) save() {
-	if err := saveState(e.o.StateDir, e.o.HostID, e.o.Machine, e.kept, e.remote); err != nil {
+	if err := saveState(e.o.StateDir, e.o.HostID, e.o.Machine, e.kept, e.waiting, e.remote); err != nil {
 		e.o.Log.Printf("remote config: not stored for the next start: %v", err)
 	}
 }
@@ -708,7 +746,7 @@ func (e *Engine) rollback(ctx context.Context, why string, st supervisor.Status,
 	if e.good.yaml == nil && !e.off { // nothing ever ran: try the local config again
 		e.startGood(ctx)
 	}
-	of := offered{files: tr.files, hash: tr.hash, again: tr.again}
+	of := offered{files: tr.files, hash: tr.hash, again: tr.again, old: tr.old}
 	switch {
 	case !tr.again && !bytes.Equal(e.remote.Hash, tr.hash): // something newer was answered: over with this one
 		e.answer(tr.hash, Failed, back+why)
@@ -742,8 +780,22 @@ func (e *Engine) undo() bool {
 	return true
 }
 
+// tell passes the confirmed intent on. It is the one on disk, also while the
+// Collector cannot use it: what Coremetry switched off elsewhere stays off,
+// and what it switches off now does not wait for the Collector.
+func (e *Engine) tell() {
+	if e.o.OnIntent == nil {
+		return
+	}
+	if k := fmt.Sprint(e.unknown, intent.Hash(e.kept), intent.Hash(e.waiting)); e.told == nil || *e.told != k {
+		e.told = &k
+		e.o.OnIntent(e.keptIn.Narrowed(e.waitingIn), !e.unknown)
+	}
+}
+
 // publish updates the snapshot and signals a difference.
 func (e *Engine) publish() {
+	e.tell()
 	r := Report{Effective: collectorcfg.Redact(e.yaml), Remote: e.remote, Health: e.health()}
 	if e.yaml == nil {
 		r.Effective = nil
@@ -805,6 +857,9 @@ func (e *Engine) health() Health {
 	if later := in.Inactive(); len(later) > 0 {
 		h.Components[ComponentIntent] = Component{Healthy: true,
 			Status: "accepted and stored, not active in this version: " + strings.Join(later, ", ")}
+	}
+	if e.o.Extra != nil {
+		maps.Copy(h.Components, e.o.Extra())
 	}
 	return h
 }

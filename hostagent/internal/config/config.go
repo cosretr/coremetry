@@ -31,6 +31,12 @@ const (
 	OTLPOff = "off"
 )
 
+// Log switch.
+const (
+	LogsOn  = "on"
+	LogsOff = "off"
+)
+
 // Exporter protocols toward the organisation's gateway Collector.
 const (
 	ProtocolGRPC = "grpc"
@@ -78,6 +84,11 @@ type Receivers struct {
 	OTLP         string `yaml:"otlp"`           // on (default) | off
 	OTLPGRPCPort int    `yaml:"otlp_grpc_port"` // default 4317
 	OTLPHTTPPort int    `yaml:"otlp_http_port"` // default 4318
+	// Logs covers every log this host sends: the Application and System event
+	// logs and the logs applications hand to the local OTLP receiver. Off by
+	// default (operator 2026-12-25): log volume is a cost to opt in to. An
+	// event log list set in Coremetry still counts, it is an explicit choice.
+	Logs string `yaml:"logs"` // off (default) | on
 }
 
 // Config is the whole agent configuration file.
@@ -86,11 +97,16 @@ type Config struct {
 	Environment      string    `yaml:"environment"`       // deployment.environment.name
 	ServiceNamespace string    `yaml:"service_namespace"` // service.namespace; optional
 	HostName         string    `yaml:"host_name"`         // host.name override; empty = OS hostname
+	ServiceName      string    `yaml:"service_name"`      // service.name of the host's own data; empty = host name
 	Collector        Collector `yaml:"collector"`
 	Receivers        Receivers `yaml:"receivers"`
 	LogDir           string    `yaml:"log_dir"`
 	StateDir         string    `yaml:"state_dir"`
-	OpAMP            *OpAMP    `yaml:"opamp"` // nil = no management connection
+	OpAMP            *OpAMP    `yaml:"opamp"`   // nil = no management connection
+	Tracing          *Tracing  `yaml:"tracing"` // nil = no IIS application pool is traced
+
+	// File — where Load read this from; "" for a config made in memory. Not a setting.
+	File string `yaml:"-"`
 }
 
 // Log retention: two streams (agent.log, otelcol.log), each one active
@@ -122,7 +138,12 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	return Parse(b, DefaultBaseDir())
+	c, err := Parse(b, DefaultBaseDir())
+	if err != nil {
+		return nil, err
+	}
+	c.File = path
+	return c, nil
 }
 
 // Parse decodes YAML strictly (unknown keys are errors — the file is an
@@ -160,6 +181,9 @@ func (c *Config) applyDefaults(baseDir string) {
 	}
 	if c.Receivers.OTLP == "" {
 		c.Receivers.OTLP = OTLPOn
+	}
+	if c.Receivers.Logs == "" {
+		c.Receivers.Logs = LogsOff
 	}
 	if c.Receivers.OTLPGRPCPort == 0 {
 		c.Receivers.OTLPGRPCPort = 4317
@@ -235,6 +259,9 @@ func (c *Config) Validate() error {
 	if c.ServiceNamespace != "" && !attrValueRE.MatchString(c.ServiceNamespace) {
 		add("service_namespace: [A-Za-z0-9._-], ≤63 chars")
 	}
+	if c.ServiceName != "" && !attrValueRE.MatchString(c.ServiceName) {
+		add("service_name: [A-Za-z0-9._-], ≤63 chars")
+	}
 	if c.HostName != "" && !attrValueRE.MatchString(c.HostName) {
 		add("host_name: [A-Za-z0-9._-], ≤63 chars")
 	}
@@ -260,6 +287,11 @@ func (c *Config) Validate() error {
 	default:
 		add("receivers.otlp: %q (want on or off)", c.Receivers.OTLP)
 	}
+	switch c.Receivers.Logs {
+	case LogsOn, LogsOff:
+	default:
+		add("receivers.logs: %q (want on or off)", c.Receivers.Logs)
+	}
 	for _, p := range []struct {
 		name string
 		v    int
@@ -282,6 +314,9 @@ func (c *Config) Validate() error {
 	}
 	if c.OpAMP != nil {
 		c.OpAMP.validate(add)
+	}
+	if c.Tracing != nil {
+		c.Tracing.validate(add)
 	}
 	return errors.Join(errs...)
 }

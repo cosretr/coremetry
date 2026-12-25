@@ -1,0 +1,2 @@
+# The .NET instrumentation release is fetched (scripts/fetch-dotnet-auto.sh), never committed.
+/internal/dotnetauto/*.zip

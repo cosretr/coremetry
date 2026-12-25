@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 	"github.com/cilcenk/coremetry/hostagent/internal/supervisor"
+	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
 // tuning shortens the times in tests.
@@ -30,6 +32,7 @@ type tuning struct {
 	window, settle, tick, retry time.Duration
 	conn                        opampclient.Timing
 	env                         []string // extra environment of the Collector
+	iis                         tracing.System
 }
 
 // runManaged is Run with an opamp block: the control engine owns the
@@ -50,19 +53,25 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 	spec := supervisor.Spec{Binary: CollectorBinary(cfg), Args: []string{"--config=" + file},
 		Env: append(cfg.ChildEnv(), tu.env...), Output: out, Verify: verify}
 	id := newIdentity(ctx, cfg, verify, logger)
+	pools, stopTracing := startTracing(ctx, cmp.Or(tu.iis, tracing.NewSystem()), cfg, true, logger, events)
+	defer stopTracing()
 	eng := control.New(control.Options{
 		StateDir: cfg.StateDir, HostID: id.base.HostID, Machine: id.base.Machine, RemoteOff: !cfg.OpAMP.RemoteAllowed(),
 		Render: func(in intent.Intent) ([]byte, error) {
 			b, _, err := collectorcfg.Render(renderInput(cfg, in, logger))
 			return b, err
 		},
-		Verify:   verify,
-		Install:  func(ctx context.Context, b []byte) error { return installRemote(ctx, cfg, file, b) },
-		Restore:  func(b []byte) error { return control.WriteAtomic(file, b, 0o640) },
-		Current:  func() ([]byte, bool) { b, err := os.ReadFile(file); return b, err == nil },
-		Start:    func() control.Collector { return control.StartSupervised(spec, logger, events) },
+		Verify:  verify,
+		Install: func(ctx context.Context, b []byte) error { return installRemote(ctx, cfg, file, b, logger) },
+		Restore: func(b []byte) error { return control.WriteAtomic(file, b, 0o640) },
+		Current: func() ([]byte, bool) { b, err := os.ReadFile(file); return b, err == nil },
+		Start:   func() control.Collector { return control.StartSupervised(spec, logger, events) },
+		// Does the central Collector take the data?
 		Delivery: deliveryOf(cfg),
-		Log:      logger, Events: events,
+		// Which pools are traced is chosen on the server; Coremetry can switch
+		// it off and rename.
+		OnIntent: pools.heard, Extra: pools.component,
+		Log: logger, Events: events,
 		Window: tu.window, Settle: tu.settle, Tick: tu.tick, Retry: tu.retry,
 	})
 	conn := opampclient.New(opampclient.Options{
@@ -137,8 +146,8 @@ func renderInput(cfg *config.Config, in intent.Intent, logger *log.Logger) colle
 
 // installRemote — installCollectorConfig, and whose fault an error is: only
 // the Collector's own "no" to the file speaks against the settings.
-func installRemote(ctx context.Context, cfg *config.Config, file string, b []byte) error {
-	err := installCollectorConfig(ctx, cfg, file, b)
+func installRemote(ctx context.Context, cfg *config.Config, file string, b []byte, logger *log.Logger) error {
+	err := installCollectorConfig(ctx, cfg, file, b, logger)
 	var exit *exec.ExitError
 	if errors.As(err, new(rejectedConfig)) && errors.As(err, &exit) && exit.Exited() {
 		return control.Rejected(err)

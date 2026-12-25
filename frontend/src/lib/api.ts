@@ -1881,6 +1881,11 @@ export const api = {
       body: JSON.stringify(sp),
     }),
 
+  // Sunucu logları tablosu: anahtar + durum (PUT admin + audit settings.server_logs.update).
+  serverLogsSettings: () => get<import('./types').ServerLogsStatus>(`/api/settings/server-logs`),
+  putServerLogsSettings: (enabled: boolean) =>
+    request<import('./types').ServerLogsStatus>(`/api/settings/server-logs`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+
   // Runtime settings: anomaly auto-promotion thresholds.
   // Server-side defaults match the legacy v0.5.59 constants
   // so an install that never PUTs the endpoint keeps the
@@ -2153,6 +2158,22 @@ export const api = {
   hostDetail: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostDetail | null>(
       `/api/hosts/detail?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  // Sunucu sayfasının metriğe göre bölümleri + listenin Tür / Dikkat sütunları.
+  hostStack: (host: string, fromNs: number, toNs: number) =>
+    get<import('./types').HostStack>(
+      `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  // Tek sunucunun son logları; kaynağı (server_logs ya da ana log deposu) sunucu seçer.
+  hostLogs: (p: { host: string; service?: string; from: number; to: number; severity?: number; limit?: number }, signal?: AbortSignal) =>
+    get<import('./types').HostLogsResponse>(`/api/hosts/logs?${qs(p)}`, signal),
+  // Bu adı kendi servis adı olarak kullanan sunucular (servis sayfası "Sunucu" sekmesi).
+  serviceServers: (service: string, toNs?: number, signal?: AbortSignal) =>
+    get<import('./types').ServiceServers>(
+      `/api/services/${encodeURIComponent(service)}/servers${toNs ? `?to=${toNs}` : ''}`, signal),
+  hostAttention: (fromNs: number, toNs: number) =>
+    get<import('./types').HostAttention[]>(`/api/hosts/attention?from=${fromNs}&to=${toNs}`),
+  /** Tür (işletim sistemi, JBoss) ve pod'un koştuğu sunucu; listeyi bekletmez. */
+  hostKinds: (fromNs: number, toNs: number) =>
+    get<import('./types').HostKinds>(`/api/hosts/kinds?from=${fromNs}&to=${toNs}`),
   // Detail drawers — per-(service, pod) caller breakdown + top
   // operations for one (system, instance, dbName) TRIPLE. Drives the
   // row-click drawer on /databases and /messaging.

@@ -4,6 +4,8 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,7 +35,55 @@ func mustCfg(t *testing.T, y string) *config.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.Receivers.Logs = config.LogsOn // the default is off: TestRenderLogsOff
 	return c
+}
+
+// receivers.logs is off unless the file says so (operator 2026-12-25): no
+// event log, no application logs, everything else unchanged. A channel list
+// set in Coremetry still counts.
+func TestRenderLogsOff(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	for _, c := range []struct {
+		name, add string
+		channels  []string
+		receivers string // keys() order
+		logs      string // receivers of the logs pipeline, "" = no pipeline
+	}{
+		{"default", "", nil, "hostmetrics windowsperfcounters otlp", ""},
+		{"off", "receivers:\n  logs: off\n", nil, "hostmetrics windowsperfcounters otlp", ""},
+		{"on", "receivers:\n  logs: on\n", nil, "hostmetrics windowsperfcounters otlp windowseventlog/application windowseventlog/system",
+			"windowseventlog/application windowseventlog/system otlp"},
+		{"channel from Coremetry", "", []string{"System"}, "hostmetrics windowsperfcounters otlp windowseventlog/system", "windowseventlog/system"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg, err := config.Parse([]byte(embedded+c.add), "/base")
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc := render(t, Input{Cfg: cfg, Channels: c.channels})
+			if got := keys(doc["receivers"]); got != c.receivers {
+				t.Errorf("receivers %q, want %q", got, c.receivers)
+			}
+			got := ""
+			if v, ok := dig(doc, "service", "pipelines", "logs", "receivers"); ok {
+				for _, r := range v.([]any) {
+					got = strings.TrimSpace(got + " " + r.(string))
+				}
+			}
+			if got != c.logs {
+				t.Errorf("logs pipeline %q, want %q", got, c.logs)
+			}
+			for _, p := range []string{"metrics", "traces"} {
+				if _, ok := dig(doc, "service", "pipelines", p); !ok {
+					t.Errorf("no %s pipeline", p)
+				}
+			}
+			if _, ok := dig(doc, "extensions", "file_storage"); ok != (c.logs != "") {
+				t.Errorf("event log positions rendered = %v", ok)
+			}
+		})
+	}
 }
 
 // TestRenderGolden pins the full sample Collector config (with IIS) —
@@ -95,13 +145,19 @@ func TestRenderEmbedded(t *testing.T) {
 	if strings.Contains(out, "resourcedetection") {
 		t.Error("resourcedetection rendered for the built-in Collector")
 	}
+	if got["service.name"] != "APP-01" {
+		t.Errorf("service.name %q, want the server's name", got["service.name"])
+	}
 	if got["host.name"] != "APP-01" || got["host.id"] != "guid-1" || got["os.type"] != "windows" || got["deployment.environment.name"] != "prep" {
 		t.Errorf("attrs %v", got)
 	}
-	if _, got = render(y+"host_name: web-01\n", Host{Name: "APP-01", OSType: "windows"}); got["host.name"] != "web-01" {
+	if _, got = render(y+"host_name: web-01\n", Host{Name: "APP-01", OSType: "windows"}); got["host.name"] != "web-01" || got["service.name"] != "web-01" {
 		t.Errorf("host_name ignored: %v", got)
 	} else if _, ok := got["host.id"]; ok {
 		t.Error("unknown host.id rendered")
+	}
+	if _, got = render(y+"host_name: web-01\nservice_name: orders-web\n", Host{Name: "APP-01"}); got["service.name"] != "orders-web" || got["host.name"] != "web-01" {
+		t.Errorf("service_name: %v", got)
 	}
 }
 
@@ -213,4 +269,111 @@ func dig(doc map[string]any, path ...string) (any, bool) {
 		}
 	}
 	return cur, true
+}
+
+// Positions of the event log channels: the built-in Collector only. For an
+// installed otelcol-contrib the golden file pins that nothing changed.
+func TestRenderEventLogPositions(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	for _, c := range []struct {
+		name     string
+		yaml     string
+		channels []string
+		want     []string // receivers that keep their position
+	}{
+		{"built-in", embedded, nil, []string{"windowseventlog/application", "windowseventlog/system"}},
+		{"built-in, one channel", embedded, []string{"Setup"}, []string{"windowseventlog/setup"}},
+		{"built-in, no event log", embedded, []string{}, nil},
+		{"collector.path", sample, nil, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := mustCfg(t, c.yaml)
+			b, _, err := Render(Input{Cfg: cfg, Channels: c.channels})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc map[string]any
+			if err := yaml.Unmarshal(b, &doc); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range c.want {
+				if v, _ := dig(doc, "receivers", id, "storage"); v != "file_storage" {
+					t.Errorf("%s storage %v", id, v)
+				}
+				if v, _ := dig(doc, "receivers", id, "start_at"); v != "end" { // a new server starts at now
+					t.Errorf("%s start_at %v", id, v)
+				}
+				if v, _ := dig(doc, "receivers", id, "retry_on_failure", "enabled"); v != true {
+					t.Errorf("%s retry_on_failure %v", id, v)
+				}
+				if v, _ := dig(doc, "receivers", id, "retry_on_failure", "max_elapsed_time"); v != "0s" { // never gives up
+					t.Errorf("%s max_elapsed_time %v", id, v)
+				}
+			}
+			dir, _ := dig(doc, "extensions", "file_storage", "directory")
+			on, _ := dig(doc, "service", "extensions")
+			if len(c.want) == 0 {
+				if strings.Contains(string(b), "storage") {
+					t.Errorf("storage rendered:\n%s", b)
+				}
+				if _, ok := doc["extensions"]; ok != cfg.Collector.Embedded() { // the delivery note
+					t.Errorf("extensions rendered = %v:\n%s", ok, b)
+				}
+				return
+			}
+			if want := filepath.Join(cfg.StateDir, "eventlog"); dir != want {
+				t.Errorf("directory %v, want %s", dir, want)
+			}
+			if l, _ := on.([]any); len(l) != 2 || l[0] != "coremetry_delivery" || l[1] != "file_storage" {
+				t.Errorf("service.extensions %v", on)
+			}
+		})
+	}
+}
+
+// The marker Coremetry routes server logs by is on the logs pipeline only
+// (docs/plans/server-logs-table-spec.md §2); without that pipeline it is not
+// rendered at all, so an agent with logs off keeps its configuration.
+func TestRenderServerLogMarker(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	for name, y := range map[string]string{"built-in": embedded, "collector.path": sample} {
+		for _, on := range []bool{true, false} {
+			cfg := mustCfg(t, y)
+			if !on {
+				cfg.Receivers.Logs = config.LogsOff
+			}
+			b, _, err := Render(Input{Cfg: cfg, IIS: true, Host: Host{Name: "APP-01", OSType: "windows"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc map[string]any
+			if err := yaml.Unmarshal(b, &doc); err != nil {
+				t.Fatal(err)
+			}
+			if !on {
+				if strings.Contains(string(b), "coremetry.agent.kind") || strings.Contains(string(b), serverLogID) {
+					t.Errorf("%s: marker rendered with logs off:\n%s", name, b)
+				}
+				continue
+			}
+			attrs, _ := dig(doc, "processors", serverLogID, "attributes")
+			if l, _ := attrs.([]any); len(l) != 1 || !reflect.DeepEqual(l[0], map[string]any{
+				"key": "coremetry.agent.kind", "value": "windows-agent", "action": "upsert"}) {
+				t.Errorf("%s: marker %v", name, attrs)
+			}
+			for _, p := range []string{"logs", "metrics", "traces"} {
+				procs, _ := dig(doc, "service", "pipelines", p, "processors")
+				l := procs.([]any)
+				if got := slices.Contains(l, any(serverLogID)); got != (p == "logs") {
+					t.Errorf("%s: marker on %s = %v", name, p, got)
+				}
+				if l[len(l)-1] != "batch" {
+					t.Errorf("%s: %s: batch must be last: %v", name, p, l)
+				}
+			}
+			if strings.Count(string(b), "coremetry.agent.kind") != 1 {
+				t.Errorf("%s: marker outside its own processor", name)
+			}
+		}
+	}
 }

@@ -132,7 +132,7 @@ func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time, limit
 		}
 		h := &rows[i]
 		if s.HasCPU {
-			h.CPUPct = clampPct((1 - s.CPUIdle) * 100)
+			h.CPUPct, h.HasCPU = clampPct((1-s.CPUIdle)*100), true
 		}
 		if s.MemUsed > 0 {
 			h.MemBytes = s.MemUsed

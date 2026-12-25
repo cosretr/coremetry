@@ -83,7 +83,8 @@ func (h *setupHost) Install(cfgPath string) (string, error) {
 }
 
 func (h *setupHost) Remove() error {
-	_, err := uninstallService()
+	// No pool has been chosen by now: that comes after the service runs.
+	_, err := uninstallService(func() error { return nil })
 	if err == nil {
 		h.removePlaced()
 	}

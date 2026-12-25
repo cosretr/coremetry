@@ -22,6 +22,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/logrotate"
 	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 	"github.com/cilcenk/coremetry/hostagent/internal/supervisor"
+	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
 // Version is set by -ldflags "-X …/internal/app.Version=…".
@@ -53,13 +54,13 @@ func RenderFor(cfg *config.Config, logger *log.Logger) ([]byte, string, error) {
 // the same values resourcedetection reports, so a server that moves to the
 // built-in one stays the same host in Coremetry.
 func collectorHost(cfg *config.Config, logger *log.Logger) collectorcfg.Host {
-	if !cfg.Collector.Embedded() {
-		return collectorcfg.Host{}
-	}
 	h := collectorcfg.Host{OSType: runtime.GOOS}
 	var err error
 	if h.Name, err = os.Hostname(); err != nil && logger != nil {
 		logger.Printf("host.name unknown: %v", err)
+	}
+	if !cfg.Collector.Embedded() { // the rest comes from its own resourcedetection
+		return collectorcfg.Host{Name: h.Name}
 	}
 	if h.ID, err = platform.HostID(); err != nil && logger != nil {
 		logger.Printf("host.id unknown: %v", err)
@@ -104,7 +105,7 @@ func WriteCollectorConfig(ctx context.Context, cfg *config.Config, logger *log.L
 		logger.Printf("collector config unchanged sha256=%s", sum)
 		return final, nil
 	}
-	if err := installCollectorConfig(ctx, cfg, final, b); err != nil {
+	if err := installCollectorConfig(ctx, cfg, final, b, logger); err != nil {
 		if _, serr := os.Stat(final); serr == nil && errors.As(err, new(rejectedConfig)) {
 			logger.Printf("new collector config rejected, keeping previous: %v", err)
 			return final, nil
@@ -123,8 +124,9 @@ func (e rejectedConfig) Unwrap() error { return e.err }
 
 // installCollectorConfig validates b (unless disabled) and swaps it in; on
 // an error the file in use is untouched.
-func installCollectorConfig(ctx context.Context, cfg *config.Config, file string, b []byte) error {
-	if old, err := os.ReadFile(file); err == nil && string(old) == string(b) {
+func installCollectorConfig(ctx context.Context, cfg *config.Config, file string, b []byte, logger *log.Logger) error {
+	old, oldErr := os.ReadFile(file)
+	if oldErr == nil && string(old) == string(b) {
 		return nil
 	}
 	tmp := file + ".new"
@@ -137,11 +139,34 @@ func installCollectorConfig(ctx context.Context, cfg *config.Config, file string
 			return rejectedConfig{err}
 		}
 	}
+	if oldErr == nil || errors.Is(oldErr, os.ErrNotExist) { // else unknown: keep them
+		dropPositions(filepath.Join(cfg.StateDir, collectorcfg.PositionsDir), collectorcfg.StalePositions(old, b), logger)
+	}
 	if err := control.Replace(tmp, file); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
 	return nil
+}
+
+// dropPositions — these event log channels start at now. No Collector has the
+// files open: the one in use, if any, does not keep these positions. An error
+// is no reason to go without a Collector.
+func dropPositions(dir string, receivers []string, logger *log.Logger) {
+	for _, id := range receivers {
+		file := filepath.Join(dir, collectorcfg.PositionsFile(id))
+		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		// Renamed first: that waits out a virus scanner.
+		err := control.Replace(file, file+".old")
+		if err == nil {
+			_ = os.Remove(file + ".old")
+			logger.Printf("event log position of %s is not from the last run of this server's Collector: it starts at now", id)
+		} else {
+			logger.Printf("warning: old event log position of %s not removed, events may be sent twice: %v", id, err)
+		}
+	}
 }
 
 // CollectorVerifier — the pre-start check for collector.sha256 (nil when
@@ -205,6 +230,8 @@ func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *ev
 	if cfg.OpAMP != nil {
 		return runManaged(ctx, cfg, logger, events, tuning{})
 	}
+	_, stopTracing := startTracing(ctx, tracing.NewSystem(), cfg, false, logger, events)
+	defer stopTracing()
 	sup := supervisor.New(supervisor.Spec{
 		Binary: CollectorBinary(cfg),
 		Env:    cfg.ChildEnv(),

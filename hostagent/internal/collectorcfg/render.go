@@ -5,6 +5,7 @@
 package collectorcfg
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -28,7 +29,7 @@ type Input struct {
 	// zero values render exactly what the local configuration alone gives.
 	HostMetricsOff  bool
 	PerfCountersOff bool
-	Channels        []string // nil = EventLogChannels; empty = no event log
+	Channels        []string // nil = EventLogChannels when receivers.logs is on, else none; empty = no event log
 	// Host is written into the config when the Collector is the built-in one,
 	// which has no resourcedetection processor (it drags in every cloud SDK
 	// and more than doubles the binary).
@@ -50,9 +51,20 @@ const (
 // config without pipelines.
 var ErrNothingToCollect = errors.New("every receiver is off: nothing left to collect (to stop the Collector use agent: off)")
 
-// Event log channels read in Faz 1 (doc: Application, System). Security
+// Event log channels read when receivers.logs is on (doc: Application, System). Security
 // needs extra privileges (doc K8, not verified) and is out of scope.
 var EventLogChannels = []string{"Application", "System"}
+
+// PositionsDir — under state_dir (whose ACL it inherits): how far each event
+// log channel was read.
+const PositionsDir = "eventlog"
+
+const positionsID = "file_storage"
+
+// serverLogID marks what leaves through the logs pipeline as sent by this
+// agent, so Coremetry can keep it in its own table. Logs only: on metrics
+// the extra attribute would give every existing series a new identity.
+const serverLogID = "resource/serverlog"
 
 // perfCounter — the minimal windowsperfcounters set: signals hostmetrics
 // does not already carry on Windows.
@@ -106,7 +118,7 @@ func Render(in Input) ([]byte, string, error) {
 	pipelines := m{}
 	if c.Receivers.OTLP == config.OTLPOn {
 		// Application telemetry from this host only (127.0.0.1). Traces get
-		// their own pipeline; app metrics and logs join the host pipelines
+		// their own pipeline; app metrics (and logs, when on) join the host pipelines
 		// so they get the same resource attributes and the same exporter.
 		receivers["otlp"] = m{"protocols": m{
 			"grpc": m{"endpoint": fmt.Sprintf("127.0.0.1:%d", c.Receivers.OTLPGRPCPort)},
@@ -114,17 +126,28 @@ func Render(in Input) ([]byte, string, error) {
 		}}
 	}
 	channels := in.Channels
-	if channels == nil {
+	if channels == nil && c.Receivers.Logs == config.LogsOn {
 		channels = EventLogChannels
 	}
 	for _, ch := range channels {
 		id := channelID(ch, receivers)
-		receivers[id] = m{"channel": ch, "start_at": "end"}
+		r := m{"channel": ch, "start_at": "end"}
+		if c.Collector.Embedded() {
+			// Go on after the last event read before the stop; start_at counts
+			// only while no position is saved. What the memory limiter refuses
+			// waits here, and the rest of the backlog in the Windows log; the
+			// default gives up and drops it after 5 minutes.
+			r["storage"] = positionsID
+			r["retry_on_failure"] = m{"enabled": true, "max_elapsed_time": "0s"}
+		}
+		receivers[id] = r
 		logRecv = append(logRecv, id)
 	}
 	if c.Receivers.OTLP == config.OTLPOn {
 		metricRecv = append(metricRecv, "otlp")
-		logRecv = append(logRecv, "otlp")
+		if c.Receivers.Logs == config.LogsOn {
+			logRecv = append(logRecv, "otlp")
+		}
 	}
 
 	resAttrs := []m{{"key": "deployment.environment.name", "value": c.Environment, "action": "upsert"}}
@@ -134,6 +157,12 @@ func Render(in Input) ([]byte, string, error) {
 				resAttrs = append(resAttrs, m{"key": a[0], "value": a[1], "action": "upsert"})
 			}
 		}
+	}
+	// What the host itself reports carries service_name, or the server's name
+	// when it is not set (operator 2026-12-25); an application's own name
+	// stays: insert only fills a missing one.
+	if name := cmp.Or(c.ServiceName, c.HostName, in.Host.Name); name != "" {
+		resAttrs = append(resAttrs, m{"key": "service.name", "value": name, "action": "insert"})
 	}
 	if c.ServiceNamespace != "" {
 		resAttrs = append(resAttrs, m{"key": "service.namespace", "value": c.ServiceNamespace, "action": "upsert"})
@@ -177,7 +206,11 @@ func Render(in Input) ([]byte, string, error) {
 		pipelines["metrics"] = m{"receivers": metricRecv, "processors": procOrder, "exporters": []string{exporterID}}
 	}
 	if len(logRecv) > 0 {
-		pipelines["logs"] = m{"receivers": logRecv, "processors": procOrder, "exporters": []string{exporterID}}
+		// Same key and value as in the OpAMP identity (opampclient.describe).
+		processors[serverLogID] = m{"attributes": []m{{"key": "coremetry.agent.kind", "value": "windows-agent", "action": "upsert"}}}
+		pipelines["logs"] = m{"receivers": logRecv,
+			"processors": slices.Insert(slices.Clone(procOrder), len(procOrder)-1, serverLogID), // before batch
+			"exporters":  []string{exporterID}}
 	}
 	if c.Receivers.OTLP == config.OTLPOn {
 		pipelines["traces"] = m{"receivers": []string{"otlp"}, "processors": procOrder, "exporters": []string{exporterID}}
@@ -207,6 +240,13 @@ func Render(in Input) ([]byte, string, error) {
 			},
 			"pipelines": pipelines,
 		},
+	}
+	// Only the built-in Collector: an installed otelcol-contrib may be too old
+	// for these keys, and its file_storage does not start with a damaged,
+	// locked or unwritable file, which would take the metrics down too.
+	if c.Collector.Embedded() && len(channels) > 0 {
+		extensions[positionsID] = m{"directory": filepath.Join(c.StateDir, PositionsDir),
+			"host_id": in.Host.ID, "machine": in.Host.Name}
 	}
 	if len(extensions) > 0 {
 		out["extensions"] = extensions

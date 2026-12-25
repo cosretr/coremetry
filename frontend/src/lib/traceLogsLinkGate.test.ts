@@ -62,7 +62,8 @@ const SPELLINGS: { route: 'trace' | 'logs'; re: RegExp; what: string }[] = [
   { route: 'trace', re: /['"`]\/trace['"`]\s*\+/, what: 'string concatenation ("/trace" + …)' },
   { route: 'trace', re: /`\/trace\$\{/, what: 'template interpolation (`/trace${…}`)' },
   { route: 'trace', re: /['"`]\/trace['"`]\s*\.concat\b/, what: 'concat çağrısı ("/trace".concat(…))' },
-  { route: 'logs', re: /\/logs\?/, what: 'query-string form (/logs?…)' },
+  // `/api/hosts/logs?` bir sayfa bağlantısı değil, API ucu: yalnız `/api/` ile başlayan yol muaf.
+  { route: 'logs', re: /(?<!\/api\/[\w/-]+)\/logs\?/, what: 'query-string form (/logs?…)' },
   { route: 'logs', re: /pathname:\s*['"`]\/logs['"`]/, what: 'router object form ({ pathname: "/logs" })' },
   { route: 'logs', re: /['"`]\/logs['"`]\s*\+/, what: 'string concatenation ("/logs" + …)' },
   { route: 'logs', re: /`\/logs\$\{/, what: 'template interpolation (`/logs${…}`)' },
@@ -254,6 +255,7 @@ describe('kapının yazım kapsaması', () => {
       "navigate('/traces?service=' + s)",
       "navigate('/trace-compare?a=1&b=2')",
       "navigate('/explore?result=repeats')",
+      'get(`/api/hosts/logs?${qs(p)}`)', // API ucu, sayfa değil
       "const label = 'open the trace list';",
     ]) {
       expect(matches(line), `yanlış pozitif: ${line}`).toEqual([]);
