@@ -332,6 +332,12 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusBadRequest, "pod parametresi geçersiz")
 		return
 	}
+	// v0.10.2720 (H19) — cluster seçimi de süzer (service_metric_scope.go).
+	cluster, cluOK := parseMetricCluster(r.URL.Query().Get("cluster"))
+	if !cluOK {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("cluster en çok %d karakter", httpEnvScopeTermMax))
+		return
+	}
 
 	// v0.9.1268 — HANGİ DEPO. Bu satır olmadan aşağıdaki her okuma
 	// ClickHouse'a gidiyordu; operatörün prod'unda metrik VM'de yaşıyor.
@@ -347,9 +353,11 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 	// açık istek gibi ilk VAR OLAN gRPC ailesine oturur (VM'de tam taban —
 	// ms ↔ s aileleri tek alternasyonda toplanmaz); hiçbiri yoksa ilk ailenin
 	// adıyla "metrik yok" + denenenler. ?metric= verilmişse o kazanır.
+	// scopeMetric — ortam etiketinin aranacağı aile ("" = HTTP histogramı).
+	scopeMetric := ""
 	if metric == "" && strings.TrimSpace(r.URL.Query().Get("family")) == redKindGRPC {
-		if _, name, ok, tried := redFamilyIdentity(r.Context(), src); ok {
-			metric = name
+		if fam, name, ok, tried := redFamilyIdentity(r.Context(), src); ok {
+			metric, scopeMetric = name, fam.Probe
 		} else if len(tried) > 0 {
 			metric = tried[0]
 		}
@@ -359,7 +367,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 	// span'leri) taşımaz, client span'leri toplardı — bağ yoluna düşer.
 	if metric == "" && strings.TrimSpace(r.URL.Query().Get("family")) == redFamilyHTTPLegacy {
 		f, _ := redFamilyByID(redFamilyHTTPLegacy)
-		metric = f.metricName(src)
+		metric, scopeMetric = f.metricName(src), f.Probe
 	}
 
 	// mx: dışlama seti özeti — seri QueryMetricRate'ten geliyor ve o yol
@@ -371,14 +379,9 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 	// v0.10.2434 (operatör onaylı) — tesisat rotaları (health / scrape / ping)
 	// varsayılan dışlanır (?infra=1 dahil eder); gRPC kırılımında rota yok.
 	infraOff := r.URL.Query().Get("infra") != "1" && breakdown != "rpc_method"
-	key := metricThroughputCacheKey(name, metric, jobLabel, from, to, mdp, breakdown, rateWin, mx, env, src.Name()) + fmt.Sprintf(":infraOff=%t", infraOff) + podScopeKeySuffix(pod)
+	key := metricThroughputCacheKey(name, metric, jobLabel, from, to, mdp, breakdown, rateWin, mx, env, src.Name()) + fmt.Sprintf(":infraOff=%t", infraOff) + podScopeKeySuffix(pod) +
+		metricScopeKeySuffix(env, cluster, serviceMetricREDLabelDigest(src))
 	pattern := chstore.JobServiceRegex(name)
-	// envApplied: kaynak env kısıtını İFADE EDEBİLİYOR mu (VM edemiyor).
-	// Edemiyorsa cevap daha GENİŞ olur, daha dar değil — ve bunu söylemek
-	// zorundayız, yoksa uat sayfasında prod trafiği sessizce görünür
-	// (v0.9.679'un envAmbiguous'ı tam bu sınıf için var).
-	_, envApplied := src.EnvFilterExpr(env)
-	envWiderThanAsked := env != "" && !envApplied
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		out := map[string]any{
 			"metric":   metric,
@@ -396,6 +399,14 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			"rateWindow": rateWin,
 			"breakdown":  breakdown,
 		}
+		// v0.10.2720 (H6/H19) — ortam ve cluster VM'de de süzülür: karolarla aynı
+		// çözücü, aynı canlı değerler. Uygulanamazsa cevap istenenden GENİŞTİR ve
+		// bu söylenir (envAmbiguous + envScope), yoksa uat sayfasında prod
+		// trafiği sessizce görünür (v0.9.679'un sınıfı).
+		scope := s.resolveMetricPageScope(ctx, src, name, env, cluster, scopeMetric, to)
+		envWiderThanAsked := scope.Wider
+		scopeEmpty := false
+		defer func() { putPageScope(out, scope, scopeEmpty) }()
 		// v0.10.2530 — pod kapsamı yalnız istenince zarfta (kapsamsız gövde aynı);
 		// podLabel = seri döndüren pod etiketi (Response time kartı aynı anahtarla süzer).
 		var podLabel string
@@ -434,7 +445,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 					if b.Instrument == "histogram" {
 						rate = src.QueryMetricCountRate
 					}
-					rate = withInfraRouteRate(withPodScopeRate(rate, pod, &podLabel), infraOff)
+					rate = withPageScopeRate(withInfraRouteRate(withPodScopeRate(rate, pod, &podLabel), infraOff), scope, true, &scopeEmpty)
 					if ser, err := rate(ctx, withEnvFilter(f, env, src), "rate"); err == nil && len(ser) > 0 {
 						out["metric"] = b.Metric
 						out["rtMetric"] = src.LatencyMetricName(b.Metric)
@@ -521,7 +532,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			out["unsupportedInstrument"] = true
 			return out, nil
 		}
-		rate = withInfraRouteRate(withPodScopeRate(rate, pod, &podLabel), infraOff)
+		rate = withPageScopeRate(withInfraRouteRate(withPodScopeRate(rate, pod, &podLabel), infraOff), scope, false, &scopeEmpty)
 		out["infraExcluded"] = infraOff
 
 		// 3) KİMLİK ETİKETİNİ ARA.
@@ -624,7 +635,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		out["triedLabels"] = triedLabels
-		// v0.9.1268 — kaynak env kısıtını İFADE EDEMİYORSA (VM), eşleşen
+		// v0.9.1268 — kapsam uygulanamadıysa (VM'de ortam değeri çözülmedi), eşleşen
 		// seri istenen ortamdan GENİŞ olabilir. Etiket yolu bunu kendi
 		// başına bilemez — svcAttempt'ın EnvAmbiguous'ı yalnız eksiz-ad
 		// düşüşünü kapsıyor — o yüzden işaret burada, iki eşleşme yolunun da
