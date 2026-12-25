@@ -96,7 +96,7 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
 - Ajan yükseltilirken (`uninstall`, `install`) değişkenler silinip yeniden yazılır. Havuzlar bir sonraki yeniden başlamaya kadar
   `bekleyen-restart` görünür; o sırada veri göndermeyi sürdürürler.
 - Ajan dururken uygulama çalışır, gönderemediği izler kaybolur.
-- `tracing` bölümü olan `agent.yaml` dosyasını 2709 ve öncesi ajan kabul etmez. Eski sürüme dönmeden önce bölümü silin.
+- `tracing` bölümü olan `agent.yaml` dosyasını v0.10.2714 ve öncesi ajan kabul etmez. Eski sürüme dönmeden önce bölümü silin.
 - `receivers.otlp_http_port` değişirse servisi yeniden başlatın; havuzlar yeni portu kendi yeniden başlamalarında alır.
 - Uygulama logları bu yolla toplanmaz. Bir havuzdaki bütün uygulamalar aynı adla görünür.
 - Ajan servisi LocalSystem hesabıyla çalışmalıdır.

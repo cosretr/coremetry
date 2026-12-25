@@ -362,7 +362,8 @@ jobs:
   # integration_iis_windows_test.go; docs/agent/iis-tracing-plan.md "Kabul"):
   # seçim → yazış havuzu yeniden başlatmaz → elle recycle → trace doğru adla →
   # çöken uygulama → disable / uninstall → applicationHost.config bayt bayt
-  # eski hâl. İki imajda koşar: IIS yazışı ikisinde farklı hızda okuyor.
+  # eski hâl. Yalnız windows-2022: 2025 operatör kararıyla çıkarıldı (son 2025
+  # koşusu fe2024bcc, geçti).
   # Yaklaşık 15 dk; 10 dakikası iki kez beklenen beş dakikalık koruma.
   hostagent-windows-iis:
     name: hostagent (IIS tracing, ${{ matrix.os }})
@@ -373,7 +374,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        os: [windows-2022]
     defaults:
       run:
         working-directory: hostagent
