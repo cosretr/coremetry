@@ -28,7 +28,7 @@ Ajan aynı repoda ayrı Go modülü (`hostagent/`) olur; Windows derleme/test/im
   yoksa `"unknown"` (`convert.go:306`): hostmetrics serileri servis kırılımında "unknown" görünür.
 - `service.namespace` ve `host.id` ingest/entity/chstore'da hiç okunmuyor (grep `service.namespace|"host.id"`
   `internal/otlp internal/chstore internal/entity`: 0 eşleşme); yalnız `res_keys/res_values`'ta kalır.
-- Pyroscope ingest `POST /ingest` `internal/api/api.go:606` (Faz 6 hedefi).
+- Pyroscope ingest `POST /ingest` `internal/api/api.go:606` (Faz 6 bunu kullanmaz, bkz. `iis-profiling-plan.md`).
 
 ### B2. Host ve entity modeli
 - Entity tipleri `internal/entity/identity.go:62-66` (`TypeHost` `:34`); **süreç tipi yok**.
@@ -338,7 +338,7 @@ Sıra: 1 → 2 → 3 → 4; 5 Faz 1'den sonra paralel başlayabilir; 6 en son. H
 | 3 | Keşif, `process-group` entity, .NET enjeksiyonu (servis + IIS, S2), K5 tespiti; `hostagent-integration` | Faz 2 + S1, S2, S3 | `instrumentation: auto` (varsayılan) ile keşfedilen süreç → `bekleyen-restart`; elle restart → `aktif` + span; hariç tutma → bayt bayt eski hâl; K13 `disable` ve `instrumentation: off` tüm enjeksiyonları geri alır, entegrasyon testinde bayt bayt doğrulanır; farklı CLSID'li süreçte `engelli`, yazım yok; hiçbir adımda restart yok; 2016/2019 laboratuvar kabulü | geri alma testi, restart yapılmadığını doğrulayan sahte SCM testi | IIS, profiler |
 | 4 | Java keşfi + `JAVA_TOOL_OPTIONS` servis bazında | Faz 3 | Mevcut değer korunur; makine geneli env değişmez; restart sonrası span | birleştirme saf testi | JVM farkları |
 | 5 | MSI (sessiz: `ENDPOINT`, `ENVIRONMENT`, `TOKEN`/`TOKEN_FILE`, `PROXY`, `CA_FILE`), imza, yükseltme/geri alma, SCCM/Intune dönüş kodları; `agent-release.yml` | S4, S5 | `msiexec /qn` kur/yükselt/kaldır; MSI kaldırma servisi silmeden önce enjeksiyonları geri alır, geri alamadıklarını listeler (K13); `signtool verify /pa` geçer | MSI duman testi CI'da | imza altyapısı |
-| 6 (ops.) | Profiling opt-in → `POST /ingest` | Faz 3/4 | .NET'te OTel ile aynı süreçte çalışabilen profiling yolu kanıtlanmadan başlanmaz (CLR tek profiler) | — | profiler çakışması |
+| 6 (ops.) | IIS havuzlarında CPU profili, varsayılan kapalı → pprof, HTTPS `POST /v1/agent/profiles` (:4320); plan: `iis-profiling-plan.md` | Faz 3/4 | CLR profiler yuvasını kullanmayan yol (ETW) tek CI koşusunda çalıştı; 32 bitte çağrı ağacı eksik. Dilim 1 kapıdır: yalnız yerel dosya, kabul sınırları geçilmeden gönderim ve arayüz başlamaz | plandaki emniyet sınırları | makine çapında örnekleme, ölçülmemiş yavaşlama, sahipsiz kalan ETW oturumu |
 
 **Faz 1 durumu (2026-12-15).** S6 için (a) varsayıldı: upstream `otelcol-contrib`,
 yolu yerel config'ten, ajanla gelmez.
