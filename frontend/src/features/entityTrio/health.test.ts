@@ -21,6 +21,8 @@ describe('sağlık noktası yalnız açık Problem\'den', () => {
     expect(healthFromProblems([P({ pod: 'p-1' })], 'pod', pod, ['svc-a']).state).toBe('open');
     expect(healthFromProblems([P({})], 'pod', pod, ['svc-a']).state).toBe('inherited');
     expect(healthFromProblems([P({ pod: 'p-2', service: 'svc-z' })], 'pod', pod, ['svc-a']).state).toBe('none');
+    // aynı adlı pod başka namespace'te, başka servis
+    expect(healthFromProblems([P({ pod: 'p-1', service: 'svc-z' })], 'pod', pod, ['svc-a']).state).toBe('none');
   });
   it('endpoint: bağlayan alan yok → servisteki açık Problem "inherited"', () => {
     const ep = epId({ service: 'svc-a', method: 'GET', path: '/x' });

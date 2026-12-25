@@ -51,7 +51,7 @@ func TestHostsListReadDoesNotGrowWithRange(t *testing.T) {
 	for _, window := range []time.Duration{5 * time.Minute, 15 * time.Minute, time.Hour, 6 * time.Hour} {
 		resetHostSysPlans()
 		src := boundedHostSource(to, false)
-		rows, err := buildHostsMetric(context.Background(), src, to.Add(-window), to)
+		rows, gaps, err := buildHostsMetric(context.Background(), src, to.Add(-window), to)
 		if err != nil {
 			t.Fatalf("%s: %v", window, err)
 		}
@@ -71,8 +71,8 @@ func TestHostsListReadDoesNotGrowWithRange(t *testing.T) {
 		if ok && (stopped.Up || stopped.CPUPct != 40 || stopped.MemBytes != 100 || stopped.MemPct != 25 || len(stopped.Services) != 1) {
 			t.Fatalf("%s: stopped host %+v", window, stopped)
 		}
-		if n := hostsCutNote(src.Name()); n != "" {
-			t.Fatalf("%s: unexpected note %q", window, n)
+		if len(gaps) != 0 {
+			t.Fatalf("%s: unexpected gaps %v", window, gaps)
 		}
 	}
 }
@@ -81,15 +81,15 @@ func TestHostsListOpensWhenOlderReadFails(t *testing.T) {
 	resetHostSysPlans()
 	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	src := boundedHostSource(to, true)
-	rows, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to)
+	rows, gaps, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to)
 	if err != nil {
 		t.Fatalf("current hosts must still be listed: %v", err)
 	}
 	if len(rows) != 1 || rows[0].Host != "pod-live" {
 		t.Fatalf("rows %+v", rows)
 	}
-	if hostsCutNote(src.Name()) == "" {
-		t.Fatal("a cut list must carry a note")
+	if len(gaps) != 1 || gaps[0] != hostsGapOlder {
+		t.Fatalf("a cut list must say so: %v", gaps)
 	}
 }
 
@@ -99,7 +99,7 @@ func TestHostsListReportsRecentFailure(t *testing.T) {
 	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	src := boundedHostSource(to, false)
 	src.queryFn = func(chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) { return nil, errTooMuch }
-	if _, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to); !errors.Is(err, errTooMuch) {
+	if _, _, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to); !errors.Is(err, errTooMuch) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func TestHostsMetricNamesOfOlderAgents(t *testing.T) {
 		}
 		return []chstore.SpanMetricSeries{{GroupKey: []string{host, "svc"}, Points: []chstore.SpanMetricPoint{pt(to, v)}}}, nil
 	}
-	rows, err := buildHostsMetric(context.Background(), src, to.Add(-5*time.Minute), to)
+	rows, _, err := buildHostsMetric(context.Background(), src, to.Add(-5*time.Minute), to)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("rows=%+v err=%v", rows, err)
 	}
@@ -190,7 +190,7 @@ func TestHostMemorySumsJVMPools(t *testing.T) {
 		}
 		return []chstore.SpanMetricSeries{one(600, "pod-1", "svc", "heap"), one(200, "pod-1", "svc", "non_heap")}, nil
 	}
-	rows, err := buildHostsMetric(context.Background(), src, to.Add(-5*time.Minute), to)
+	rows, _, err := buildHostsMetric(context.Background(), src, to.Add(-5*time.Minute), to)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("rows=%+v err=%v", rows, err)
 	}
@@ -209,7 +209,7 @@ func TestHostsFleetReadsRaiseTheSeriesCap(t *testing.T) {
 	resetHostSysPlans()
 	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	src := boundedHostSource(to, false)
-	if _, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to); err != nil || len(src.filters) == 0 {
+	if _, _, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to); err != nil || len(src.filters) == 0 {
 		t.Fatalf("%d queries, %v", len(src.filters), err)
 	}
 	for _, f := range src.filters {

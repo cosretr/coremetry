@@ -2149,8 +2149,10 @@ export const api = {
   // /hosts inventory — one row per host/pod emitting metrics in the
   // window (v0.8.449, Wave 3 A4). Window clamped to ≤6h server-side.
   hosts: (fromNs: number, toNs: number) =>
-    get<import('./types').HostRow[] | null>(
+    get<import('./types').HostList>(
       `/api/hosts?from=${fromNs}&to=${toNs}`),
+  /** Açık servis problemleri, ince satır ("Dikkat" sütunu). */
+  hostProblems: () => get<import('./types').HostProblems>('/api/hosts/problems'),
   // Entity neighbours (entity modeli) — servis → host'lar, host → servisler.
   entityNeighbours: (id: string) =>
     get<import('./types').EntityNeighbours>(`/api/entity/neighbours?id=${encodeURIComponent(id)}`),
@@ -2162,6 +2164,12 @@ export const api = {
   hostStack: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostStack>(
       `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  /** Uygulamanın KENDİ ölçtüğü CPU / bellek; pod sayfasının yedeği. */
+  hostAppUsage: (host: string, toNs: number, place: { cluster?: string; namespace?: string }, signal?: AbortSignal) =>
+    get<import('./types').HostAppReading>(
+      `/api/hosts/app-usage?host=${encodeURIComponent(host)}&cluster=${encodeURIComponent(place.cluster ?? '')}&namespace=${encodeURIComponent(place.namespace ?? '')}&to=${toNs}`, signal),
+  hostPlace: (host: string, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').HostPlace>(`/api/hosts/place?host=${encodeURIComponent(host)}&to=${toNs}`, signal),
   // Tek sunucunun son logları; kaynağı (server_logs ya da ana log deposu) sunucu seçer.
   hostLogs: (p: { host: string; service?: string; from: number; to: number; severity?: number; limit?: number }, signal?: AbortSignal) =>
     get<import('./types').HostLogsResponse>(`/api/hosts/logs?${qs(p)}`, signal),
@@ -2637,6 +2645,12 @@ export const api = {
   // ── /v0.10.1306 ──
   clusterNodes: (cluster: string) =>
     get<ClusterNodesResponse>(`/api/clusters/nodes?cluster=${encodeURIComponent(cluster)}`),
+  /** Node sayfası: en çok kullanan pod'lar / kök disk. instance = node-exporter host'u (IP ya da node adı). */
+  nodeTopPods: (cluster: string, node: string, signal?: AbortSignal) =>
+    get<import('./types').NodeTopPods>(`/api/clusters/nodes/top-pods?cluster=${encodeURIComponent(cluster)}&node=${encodeURIComponent(node)}`, signal),
+  nodeDisk: (cluster: string, instance: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').NodeDisk>(`/api/clusters/nodes/disk?cluster=${encodeURIComponent(cluster)}` +
+      `&instance=${encodeURIComponent(instance)}&from=${fromNs}&to=${toNs}`, signal),
   clusterSummary: (cluster: string) =>
     get<ClusterSummary>(`/api/clusters/summary?cluster=${encodeURIComponent(cluster)}`),
   /** v0.10.2185 — genel görünümün tüm kartları (sunucu anlık görüntüsü). */
@@ -2756,10 +2770,12 @@ export const api = {
   // namespace (v0.10.2192, opsiyonel) — namespace detayının kapsamlı
   // envanteri: faz / node / limit sorguları o namespace'e daralır
   // (cluster-geneli seri tavanı detayı "0/180 çalışıyor" bırakıyordu).
-  clusterPods: (cluster: string, podRe?: string, namespace?: string) =>
+  // pod (opsiyonel) — TEK pod, tam adla: pod sayfası listeyi (ilk 500) okumaz.
+  clusterPods: (cluster: string, podRe?: string, namespace?: string, pod?: string) =>
     get<ClusterPodsResponse>(`/api/clusters/pods?cluster=${encodeURIComponent(cluster)}` +
       (podRe ? `&podRe=${encodeURIComponent(podRe)}` : '') +
-      (namespace ? `&namespace=${encodeURIComponent(namespace)}` : '')),
+      (namespace ? `&namespace=${encodeURIComponent(namespace)}` : '') +
+      (pod ? `&pod=${encodeURIComponent(pod)}` : '')),
   // v0.10.2195 — pod → trace kapsamı entity modelinden (pod kenarı / iş yükü servisi).
   // v0.10.2233 (Entity S3) — span k8s alanları → entity yolu (tek cluster çözümü sunucuda).
   entityPaths: (hints: import('./types').EntityPathHint[], at: number, workloads: boolean, signal?: AbortSignal) =>
@@ -2785,6 +2801,16 @@ export const api = {
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
   clusterPodThrottle: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<ClusterPodThrottle>(`/api/clusters/pods/throttle?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
+  // Bellek cümlesi: sabit son 6 saat, sayfanın aralığı gitmez.
+  clusterPodMemoryTrend: (cluster: string, namespace: string, pod: string, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodMemoryTrend>(`/api/clusters/pods/memory-trend?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}`, signal),
+  clusterPodSiblingsMemory: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodSiblingsMemory>(`/api/clusters/pods/siblings-memory?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
+  clusterPodNetwork: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodNetwork>(`/api/clusters/pods/network?cluster=${encodeURIComponent(cluster)}` +
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
   // UI-managed logstore backend (v0.8.232, admin). Test builds +
   // pings a candidate config WITHOUT touching the live backend —

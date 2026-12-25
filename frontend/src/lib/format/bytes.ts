@@ -29,3 +29,11 @@ export function bytes(n: number | null | undefined, lang: Lang, fixed?: number):
   }
   return `${localize(s, lang)} ${UNITS[i]}`;
 }
+
+/** Payda boyu: tam sayıysa ondalıksız, değilse bir hane ("16 GiB", "2,5 GiB"). */
+export function bytesShort(n: number | null | undefined, lang: Lang): string {
+  if (!isNum(n)) return NO_DATA;
+  let v = Math.abs(n);
+  while (v >= 1024) v /= 1024;
+  return bytes(n, lang, Number.isInteger(Math.round(v * 10) / 10) ? 0 : 1);
+}

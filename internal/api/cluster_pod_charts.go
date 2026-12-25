@@ -3,7 +3,7 @@ package api
 // cluster_pod_charts.go — v0.10.2696 (entity denetimi D3): pod grafiklerinin ek katmanı.
 //
 //	GET /api/clusters/pods/resources?cluster=&namespace=&pod=&from=&to=
-//	    container başına CPU serisi + istek / limit
+//	    container başına CPU ve bellek serisi + istek / limit
 //	GET /api/clusters/pods/throttle?…  (aynı parametreler)
 //	    container başına CPU kısıtlaması (%) + koşan sorgunun metni
 //
@@ -74,8 +74,8 @@ func (s *Server) getClusterPodResources(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	// "2": v0.10.2696 kaydında `running` yok; eski biçim okunmasın.
-	key := clusterPodChartKey("resources2", tracePodCfgDigest(a.cfg), a.namespace, a.pod, a.from, a.to)
+	// "3": eski kayıtta `mem` yok; eski biçim okunmasın.
+	key := clusterPodChartKey("resources3", tracePodCfgDigest(a.cfg), a.namespace, a.pod, a.from, a.to)
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		qctx, cancel := context.WithTimeout(ctx, podChartTimeout)
 		defer cancel()

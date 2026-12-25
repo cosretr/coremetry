@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { count, compact, decimal, fixed, localize, sig3Plain } from './number';
-import { duration, durationNs, durationSec } from './duration';
+import { duration, durationNs, durationSec, durationCoarse } from './duration';
 import { percent } from './percent';
-import { bytes } from './bytes';
+import { bytes, bytesShort } from './bytes';
 import { relTime, agoTime, absTime, clock, tsCompact } from './time';
 import { errorTone } from './tone';
 import type { Lang } from './lang';
@@ -147,5 +147,16 @@ describe('errorTone (yüzde)', () => {
     [NaN, undefined], [undefined, undefined], [null, undefined],
   ] as Array<[unknown, string | undefined]>)('errorTone(%s) = %s', (v, want) => {
     expect(errorTone(v as number)).toBe(want);
+  });
+});
+
+describe('bytesShort / durationCoarse (Host\'lar listesi)', () => {
+  it('payda gereksiz ondalık yazmaz', () => {
+    const GiB = 1024 ** 3;
+    expect([bytesShort(16 * GiB, 'tr'), bytesShort(2.5 * GiB, 'tr'), bytesShort(1000 * 1024, 'en'), bytesShort(null, 'tr')]).toEqual(['16 GiB', '2,5 GiB', '1,000 KiB', '—']);
+  });
+  it('yaş kaba birimle', () => {
+    expect([durationCoarse(19.6, 'tr'), durationCoarse(59.7, 'tr'), durationCoarse(2538, 'tr'), durationCoarse(5400, 'tr'), durationCoarse(3580, 'en'), durationCoarse(-3, 'en')])
+      .toEqual(['20 s', '1 dk', '42 dk', '1,5 sa', '1 h', '0 s']);
   });
 });
