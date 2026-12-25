@@ -1,5 +1,6 @@
-// Command coremetry-agent supervises an upstream otelcol-contrib on a
-// Windows server (docs/agent/windows-agent-design.md, Faz 1).
+// Command coremetry-agent collects a Windows server's telemetry with its
+// built-in OpenTelemetry Collector, run as a child process, and sends it to
+// the central Collector (docs/agent/windows-agent-design.md, Faz 1).
 //
 //	coremetry-agent run       [-config <file>]   console or (under SCM) service
 //	coremetry-agent check     [-config <file>]   validate the agent config; warn on writable paths
@@ -9,6 +10,7 @@
 //	coremetry-agent uninstall (Windows, admin; stops first; leaves the folders, prints them)
 //	coremetry-agent disable | enable                                 (Windows, admin; local kill switch)
 //	coremetry-agent version
+//	coremetry-agent collector …                                      (internal: the built-in Collector)
 package main
 
 import (
@@ -24,6 +26,7 @@ import (
 
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
+	"github.com/cilcenk/coremetry/hostagent/internal/embedcol"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 )
@@ -32,6 +35,10 @@ import (
 const ServiceName = evlog.Source
 
 func main() {
+	// The agent's own child process; before the SCM check, which it never is.
+	if len(os.Args) > 1 && os.Args[1] == embedcol.Subcommand {
+		os.Exit(embedcol.Main(os.Args[2:]))
+	}
 	// Under the SCM there are no useful args to parse first: detect it.
 	if isService() {
 		runService(configFromArgs(os.Args[1:]))

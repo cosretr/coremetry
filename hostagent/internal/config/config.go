@@ -49,15 +49,20 @@ type Gateway struct {
 	Compress *bool  `yaml:"compress"` // gzip; default true
 }
 
-// Collector is the upstream otelcol-contrib binary the agent supervises.
+// Collector is the child process that collects and sends. By default it is
+// the one built into the agent; Path names a separately installed
+// otelcol-contrib instead (installs from before v0.10.2707).
 type Collector struct {
-	Path           string `yaml:"path"`             // absolute path to otelcol-contrib(.exe); not bundled
+	Path           string `yaml:"path"`             // absolute path to otelcol-contrib(.exe); empty = built in
 	MemoryLimitMiB int    `yaml:"memory_limit_mib"` // memory_limiter limit; default 256
 	SkipValidate   bool   `yaml:"skip_validate"`    // do not run "<path> validate" before start
 	// SHA256 pins the binary: when set, the agent hashes path before every
 	// start (and before validate) and refuses to run it on a mismatch.
 	SHA256 string `yaml:"sha256"`
 }
+
+// Embedded — use the Collector built into the agent.
+func (c Collector) Embedded() bool { return c.Path == "" }
 
 // Receivers holds the few switches the allow-list template exposes.
 type Receivers struct {
@@ -220,8 +225,11 @@ func (c *Config) Validate() error {
 	if c.HostName != "" && !attrValueRE.MatchString(c.HostName) {
 		add("host_name: [A-Za-z0-9._-], ≤63 chars")
 	}
-	if c.Collector.Path == "" || !isAbs(c.Collector.Path) {
-		add("collector.path: required, absolute path to otelcol-contrib")
+	if c.Collector.Path != "" && !isAbs(c.Collector.Path) {
+		add("collector.path: absolute path to otelcol-contrib, or leave it out to use the built-in Collector")
+	}
+	if c.Collector.SHA256 != "" && c.Collector.Path == "" {
+		add("collector.sha256: only together with collector.path")
 	}
 	if c.Collector.SHA256 != "" && !sha256RE.MatchString(c.Collector.SHA256) {
 		add("collector.sha256: 64 hex characters (sha256 of otelcol-contrib.exe)")

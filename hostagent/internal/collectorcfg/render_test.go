@@ -66,6 +66,45 @@ func TestRenderGolden(t *testing.T) {
 	}
 }
 
+// Without collector.path the built-in Collector runs: host attributes are
+// written by the agent, nothing refers to a component it does not have.
+func TestRenderEmbedded(t *testing.T) {
+	y := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	render := func(y string, h Host) (string, map[string]string) {
+		b, _, err := Render(Input{Cfg: mustCfg(t, y), IIS: true, Host: h})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := yaml.Unmarshal(b, &doc); err != nil {
+			t.Fatal(err)
+		}
+		attrs, _ := dig(doc, "processors", "resource", "attributes")
+		got := map[string]string{}
+		for _, a := range attrs.([]any) {
+			am := a.(map[string]any)
+			if got[am["key"].(string)] != "" {
+				t.Errorf("%v twice", am["key"])
+			}
+			got[am["key"].(string)] = am["value"].(string)
+		}
+		return string(b), got
+	}
+	h := Host{Name: "APP-01", ID: "guid-1", OSType: "windows"}
+	out, got := render(y, h)
+	if strings.Contains(out, "resourcedetection") {
+		t.Error("resourcedetection rendered for the built-in Collector")
+	}
+	if got["host.name"] != "APP-01" || got["host.id"] != "guid-1" || got["os.type"] != "windows" || got["deployment.environment.name"] != "prep" {
+		t.Errorf("attrs %v", got)
+	}
+	if _, got = render(y+"host_name: web-01\n", Host{Name: "APP-01", OSType: "windows"}); got["host.name"] != "web-01" {
+		t.Errorf("host_name ignored: %v", got)
+	} else if _, ok := got["host.id"]; ok {
+		t.Error("unknown host.id rendered")
+	}
+}
+
 func TestRenderShape(t *testing.T) {
 	cases := []struct {
 		name  string

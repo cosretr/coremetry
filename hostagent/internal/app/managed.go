@@ -46,7 +46,7 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 	token := opampclient.TokenSource(cfg.OpAMP) // before the first child process, see there
 	file := filepath.Join(cfg.StateDir, CollectorConfigName)
 	verify := CollectorVerifier(cfg)
-	spec := supervisor.Spec{Path: cfg.Collector.Path, Args: []string{"--config=" + file},
+	spec := supervisor.Spec{Binary: CollectorBinary(cfg), Args: []string{"--config=" + file},
 		Env: append(cfg.ChildEnv(), tu.env...), Output: out, Verify: verify}
 	id := newIdentity(ctx, cfg, verify, logger)
 	eng := control.New(control.Options{
@@ -112,7 +112,7 @@ func renderInput(cfg *config.Config, in intent.Intent, logger *log.Logger) colle
 	if in.Receivers.IIS != "" {
 		c.Receivers.IIS = in.Receivers.IIS
 	}
-	out := collectorcfg.Input{Cfg: &c, IIS: resolveIIS(&c, logger),
+	out := collectorcfg.Input{Cfg: &c, IIS: resolveIIS(&c, logger), Host: collectorHost(&c, logger),
 		HostMetricsOff: in.Receivers.HostMetrics == intent.Off, PerfCountersOff: in.Receivers.PerfCounters == intent.Off}
 	if in.Receivers.EventLogSet {
 		out.Channels = append([]string{}, in.Receivers.EventLog...) // non-nil: [] means none
@@ -146,7 +146,7 @@ func DescribeRemote(cfg *config.Config) string {
 // background, and again when the binary changes.
 type identity struct {
 	base   opampclient.Identity
-	path   string
+	bin    supervisor.Binary
 	verify func() error
 	log    *log.Logger
 	ctx    context.Context
@@ -158,7 +158,7 @@ type identity struct {
 }
 
 func newIdentity(ctx context.Context, cfg *config.Config, verify func() error, logger *log.Logger) *identity {
-	i := &identity{ctx: ctx, path: cfg.Collector.Path, verify: verify, log: logger, base: hostIdentity(cfg, logger)}
+	i := &identity{ctx: ctx, bin: CollectorBinary(cfg), verify: verify, log: logger, base: hostIdentity(cfg, logger)}
 	i.refresh()
 	return i
 }
@@ -195,7 +195,7 @@ func (i *identity) asking() bool {
 }
 
 func (i *identity) refresh() {
-	fi, err := os.Stat(i.path)
+	fi, err := os.Stat(i.bin.Path)
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if err != nil {
@@ -214,7 +214,7 @@ func (i *identity) refresh() {
 			err = i.verify()
 		}
 		if err == nil {
-			v, err = supervisor.Version(i.ctx, i.path)
+			v, err = supervisor.Version(i.ctx, i.bin)
 		}
 		if err != nil && i.ctx.Err() == nil {
 			i.log.Printf("collector version unknown: %v", err)

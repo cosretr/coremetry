@@ -192,8 +192,8 @@ jobs:
 
   # Windows ajanı (hostagent/): imzasız coremetry-agent.exe + sha256 +
   # örnek config, sürüm sayfasına ek olarak yüklenir (operatör 2026-12-16).
-  # İmzalı exe / MSI Faz 5 (agent-release). otelcol-contrib dağıtılmaz:
-  # upstream sürüm sayfasından ayrı indirilir.
+  # İmzalı exe / MSI Faz 5 (agent-release). Collector bileşenleri exe'nin
+  # içindedir (v0.10.2707); SBOM onları da listeler.
   agent-windows:
     name: Windows agent (unsigned exe)
     runs-on: windows-2022

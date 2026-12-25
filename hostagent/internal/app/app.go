@@ -10,11 +10,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/control"
+	"github.com/cilcenk/coremetry/hostagent/internal/embedcol"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 	"github.com/cilcenk/coremetry/hostagent/internal/logrotate"
@@ -44,7 +46,37 @@ func OpenLogger(dir string, extra io.Writer) (*log.Logger, io.Closer, error) {
 
 // RenderFor resolves IIS and renders the Collector config.
 func RenderFor(cfg *config.Config, logger *log.Logger) ([]byte, string, error) {
-	return collectorcfg.Render(collectorcfg.Input{Cfg: cfg, IIS: resolveIIS(cfg, logger)})
+	return collectorcfg.Render(collectorcfg.Input{Cfg: cfg, IIS: resolveIIS(cfg, logger), Host: collectorHost(cfg, logger)})
+}
+
+// collectorHost — host.name / host.id / os.type for the built-in Collector:
+// the same values resourcedetection reports, so a server that moves to the
+// built-in one stays the same host in Coremetry.
+func collectorHost(cfg *config.Config, logger *log.Logger) collectorcfg.Host {
+	if !cfg.Collector.Embedded() {
+		return collectorcfg.Host{}
+	}
+	h := collectorcfg.Host{OSType: runtime.GOOS}
+	var err error
+	if h.Name, err = os.Hostname(); err != nil && logger != nil {
+		logger.Printf("host.name unknown: %v", err)
+	}
+	if h.ID, err = platform.HostID(); err != nil && logger != nil {
+		logger.Printf("host.id unknown: %v", err)
+	}
+	return h
+}
+
+// CollectorBinary — collector.path, or this executable's collector command.
+func CollectorBinary(cfg *config.Config) supervisor.Binary {
+	if !cfg.Collector.Embedded() {
+		return supervisor.Binary{Path: cfg.Collector.Path}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		exe = os.Args[0]
+	}
+	return supervisor.Binary{Path: exe, Prefix: []string{embedcol.Subcommand}}
 }
 
 func resolveIIS(cfg *config.Config, logger *log.Logger) bool {
@@ -100,7 +132,7 @@ func installCollectorConfig(ctx context.Context, cfg *config.Config, file string
 		return err
 	}
 	if !cfg.Collector.SkipValidate {
-		if err := supervisor.Validate(ctx, cfg.Collector.Path, tmp); err != nil {
+		if err := supervisor.Validate(ctx, CollectorBinary(cfg), tmp); err != nil {
 			_ = os.Remove(tmp)
 			return rejectedConfig{err}
 		}
@@ -124,15 +156,17 @@ func CollectorVerifier(cfg *config.Config) func() error {
 
 // PermissionTargets — the paths the agent trusts: its config file, the
 // data dir (the config's folder), the log and state dirs (E:\Logs\… on
-// the organisation layout), the Collector binary and the folder it sits in.
+// the organisation layout), the Collector binary (the agent itself when it is
+// built in) and the folder it sits in.
 func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
+	bin := CollectorBinary(cfg).Path
 	out := []hardening.Target{
 		{What: "config file", Path: cfgPath},
 		{What: "data dir", Path: filepath.Dir(cfgPath), Dir: true},
 		{What: "log dir", Path: cfg.LogDir, Dir: true},
 		{What: "state dir", Path: cfg.StateDir, Dir: true},
-		{What: "collector", Path: cfg.Collector.Path},
-		{What: "collector dir", Path: filepath.Dir(cfg.Collector.Path), Dir: true},
+		{What: "collector", Path: bin},
+		{What: "collector dir", Path: filepath.Dir(bin), Dir: true},
 	}
 	if cfg.OpAMP != nil && cfg.OpAMP.TokenFile != "" {
 		out = append(out, hardening.Target{What: "opamp token file", Path: cfg.OpAMP.TokenFile, Secret: true})
@@ -172,7 +206,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *ev
 		return runManaged(ctx, cfg, logger, events, tuning{})
 	}
 	sup := supervisor.New(supervisor.Spec{
-		Path:   cfg.Collector.Path,
+		Binary: CollectorBinary(cfg),
 		Env:    cfg.ChildEnv(),
 		Verify: CollectorVerifier(cfg),
 	}, logger, events)

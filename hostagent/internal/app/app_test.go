@@ -88,6 +88,15 @@ func TestCollectorVerifier(t *testing.T) {
 	}
 }
 
+func mustExe(t *testing.T) string {
+	t.Helper()
+	p, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func TestPermissionTargets(t *testing.T) {
 	cfg := testCfg(t, true)
 	cfgPath := filepath.Join(t.TempDir(), "agent.yaml")
@@ -107,6 +116,12 @@ func TestPermissionTargets(t *testing.T) {
 		if want[g.What] != g.Path || g.Dir != strings.HasSuffix(g.What, "dir") {
 			t.Errorf("target %+v", g)
 		}
+	}
+	// Built in: the agent's own binary is what must not be writable.
+	embedded := *cfg
+	embedded.Collector.Path = ""
+	if b := CollectorBinary(&embedded); b.Path != mustExe(t) || len(b.Prefix) != 1 || PermissionTargets(cfgPath, &embedded)[4].Path != b.Path {
+		t.Errorf("built-in collector: %+v", b)
 	}
 	cfg.OpAMP = &config.OpAMP{TokenFile: "/x/opamp-token"}
 	got = PermissionTargets(cfgPath, cfg)

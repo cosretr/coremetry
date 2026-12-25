@@ -293,7 +293,8 @@ jobs:
 
   # Uçtan uca Windows testi (cmd/coremetry-agent/integration_windows_test.go):
   # kurulum (sanal hesap + grup/ACL) → SCM start → gerçek otelcol-contrib →
-  # metrik + olay günlüğü yerel OTLP alıcısına → stop → uninstall. IIS
+  # metrik + olay günlüğü yerel OTLP alıcısına → aynısı ajanın kendi
+  # toplamasıyla → stop → uninstall. IIS
   # kurulur, iis.* metrikleri de beklenir. .NET / Java fikstürü Faz 3.
   hostagent-windows-it:
     name: hostagent (Windows integration)

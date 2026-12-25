@@ -51,6 +51,7 @@ func TestParseRejects(t *testing.T) {
 		{"relative ca", strings.Replace(validYAML, `C:\ProgramData\Coremetry\Agent\ca.pem`, "ca.pem", 1), "ca_file"},
 		{"proxy creds", strings.Replace(validYAML, "http://proxy.example.internal:8080", "http://user:pw@proxy.example.internal:8080", 1), "credentials"},
 		{"proxy scheme", strings.Replace(validYAML, "http://proxy.example.internal:8080", "socks5://proxy.example.internal:1080", 1), "gateway.proxy"},
+		{"sha256 without path", strings.Replace(validYAML, "  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "  sha256: "+strings.Repeat("a", 64)+"\n", 1), "collector.sha256"},
 		{"relative collector", strings.Replace(validYAML, `C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe`, "otelcol-contrib.exe", 1), "collector.path"},
 		{"iis value", validYAML + "receivers:\n  iis: maybe\n", "receivers.iis"},
 		{"interval", validYAML + "receivers:\n  collection_interval: 5h\n", "collection_interval"},

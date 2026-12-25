@@ -18974,3 +18974,14 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Endpoint süresi:** çağrısız dilim 0 ms değil değersizdir; kısa boşluk köprülenir (Veritabanı grafiğiyle aynı kural).
 - **External metot süzgeci** seçeneklerini host ya da grubun tamamından okur; eskiden sayfadaki satırlardan türetiyordu.
 - **"n hedefte yüksek hata"** yalnız hata oranı %5 ve üstü hedefi sayar; çağıran tablosunda P99 1 sn'ye kadar renksiz.
+
+## 2026-12-25 — v0.10.2707 — Windows ajanı veriyi kendi toplar
+
+- **Karar (operatör):** "Sunucuya collector kurmayacağız." Toplama bileşenleri `coremetry-agent.exe` içindedir
+  (`hostagent/internal/embedcol`): hostmetrics, windowsperfcounters, windowseventlog, iis, otlp; OTLP gRPC / HTTP gönderici.
+- **Yine alt süreç:** ajan kendi exe'sini `collector` komutuyla başlatır. Reddedilen: aynı süreçte koşturmak; bellek sınırı,
+  çökme ve "Ajanı kapat" o zaman uzaktan yönetimi de düşürürdü. Gözetim, doğrulama ve geri dönüş yolu değişmedi.
+- **`resourcedetection` alınmadı:** bütün bulut SDK'larını getiriyor (117 MB; onsuz 53 MB). `host.name`, `host.id` (MachineGuid) ve
+  `os.type` değerlerini ajan yazar; değerler aynı olduğundan sunucu Coremetry'de aynı kalır.
+- **Eski kurulumlar:** `collector.path` yazılıysa davranış ve üretilen ayar bayt bayt aynıdır. `collector.sha256` yalnız `path` ile geçerli.
+- **Bedel:** Collector sürümü artık ajanın sürümüyle gelir; güvenlik taraması bu bileşenleri de kapsar.

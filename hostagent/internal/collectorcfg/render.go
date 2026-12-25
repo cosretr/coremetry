@@ -26,6 +26,15 @@ type Input struct {
 	HostMetricsOff  bool
 	PerfCountersOff bool
 	Channels        []string // nil = EventLogChannels; empty = no event log
+	// Host is written into the config when the Collector is the built-in one,
+	// which has no resourcedetection processor (it drags in every cloud SDK
+	// and more than doubles the binary).
+	Host Host
+}
+
+// Host — the resource attributes resourcedetection (system) would set.
+type Host struct {
+	Name, ID, OSType string
 }
 
 // ErrNothingToCollect — every receiver is off; the Collector refuses a
@@ -110,6 +119,13 @@ func Render(in Input) ([]byte, string, error) {
 	}
 
 	resAttrs := []m{{"key": "deployment.environment.name", "value": c.Environment, "action": "upsert"}}
+	if c.Collector.Embedded() {
+		for _, a := range [][2]string{{"host.name", in.Host.Name}, {"host.id", in.Host.ID}, {"os.type", in.Host.OSType}} {
+			if a[1] != "" && (a[0] != "host.name" || c.HostName == "") {
+				resAttrs = append(resAttrs, m{"key": a[0], "value": a[1], "action": "upsert"})
+			}
+		}
+	}
 	if c.ServiceNamespace != "" {
 		resAttrs = append(resAttrs, m{"key": "service.namespace", "value": c.ServiceNamespace, "action": "upsert"})
 	}
@@ -123,7 +139,12 @@ func Render(in Input) ([]byte, string, error) {
 			"limit_mib":       c.Collector.MemoryLimitMiB,
 			"spike_limit_mib": c.Collector.MemoryLimitMiB / 4,
 		},
-		"resourcedetection": m{
+		"resource": m{"attributes": resAttrs},
+		"batch":    m{"send_batch_size": 1024, "timeout": "10s"},
+	}
+	procOrder := []string{"memory_limiter", "resource", "batch"}
+	if !c.Collector.Embedded() {
+		processors["resourcedetection"] = m{
 			"detectors": []string{"system"},
 			"system": m{
 				"hostname_sources": []string{"os"},
@@ -132,11 +153,9 @@ func Render(in Input) ([]byte, string, error) {
 					"host.id":   m{"enabled": true},
 				},
 			},
-		},
-		"resource": m{"attributes": resAttrs},
-		"batch":    m{"send_batch_size": 1024, "timeout": "10s"},
+		}
+		procOrder = []string{"memory_limiter", "resourcedetection", "resource", "batch"}
 	}
-	procOrder := []string{"memory_limiter", "resourcedetection", "resource", "batch"}
 
 	exporterID, exporter := renderExporter(c)
 

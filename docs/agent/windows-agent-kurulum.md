@@ -6,8 +6,7 @@ Collector'a (gateway) gönderen Windows servisidir. Bu belge tek sunucuya elle k
 ## Gerekenler
 
 - 64 bit Windows Server ve yönetici PowerShell.
-- Sunucuda kurulu `otelcol-contrib.exe` (OpenTelemetry Collector Contrib, Windows amd64). Ajan onu kendisi başlatır; Collector'ı
-  ayrıca Windows servisi yapmayın.
+- Sunucuya ayrıca Collector kurulmaz; veriyi ajan kendisi toplar ve gönderir.
 - Sunucudan merkezi Collector adresine erişim (gRPC için genellikle 4317).
 - Kurum sertifikası kullanılıyorsa CA dosyası (PEM).
 - Settings → Agents'tan yönetilecekse Coremetry adresine 443 erişimi. İsteğe bağlıdır.
@@ -35,8 +34,6 @@ gateway:
   endpoint: otel-gateway.example.internal:4317
   ca_file: C:\ProgramData\Coremetry\Agent\ca.pem
 environment: prep
-collector:
-  path: C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe
 ```
 
 `ca_file` yazılmazsa Windows'un güvendiği sertifikalar kullanılır. Tanınmayan bir anahtar hatadır. Tüm seçenekler (vekil sunucu, HTTP,
@@ -88,6 +85,19 @@ Start-Service coremetry-agent
 Kurulumda `-dir`, `-account` ya da `-config` kullandıysanız aynı seçenekleri yeniden yazın. Ayar dosyası, token ve ajanın kimliği yerinde
 kalır; sunucu listede aynı sunucu olarak görünür. Bu sırada kısa bir veri boşluğu olur.
 
+### Daha önce ayrı Collector kurulmuş sunucular
+
+Ayar dosyasında `collector.path` duruyorsa yükseltmeden sonra da o program kullanılır, hiçbir şey değişmez. Ajanın kendi toplamasına
+geçmek için `collector:` bölümünden `path` ve varsa `sha256` satırlarını silin (bölüm boş kalıyorsa başlığını da), sonra servisi yeniden
+başlatın:
+
+```powershell
+.\coremetry-agent.exe check
+Restart-Service coremetry-agent
+```
+
+Sunucu Coremetry'de aynı sunucu olarak kalır. Veri geldiğini gördükten sonra `otelcol-contrib.exe` kaldırılabilir.
+
 ## Durdurma ve kaldırma
 
 | Komut | Etkisi |
@@ -105,5 +115,5 @@ Komutları yönetici PowerShell'de, programın kurulu olduğu klasörde çalış
 | `service coremetry-agent already exists` | Ajan zaten kurulu. Yükseltme adımlarını izleyin |
 | `config:` ya da `error: <anahtar>:` ile başlayan hata | Ayar dosyasında yanlış ya da eksik anahtar; mesaj adını yazar |
 | Servis açılıp duruyor | Event Viewer → Windows Logs → Application, kaynak `coremetry-agent` |
-| Collector başlamıyor | `collector.path` doğru mu; `sha256` yazılıysa dosyayla aynı mı |
+| Veri toplama başlamıyor | `otelcol.log`'un son satırları. Ayarda `collector.path` varsa yol doğru mu, `sha256` dosyayla aynı mı |
 | Servis çalışıyor, veri gelmiyor | `otelcol.log`. Zaman aşımı: güvenlik duvarı. `certificate signed by unknown authority`: `ca_file` |
