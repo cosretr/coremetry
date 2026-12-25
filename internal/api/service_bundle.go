@@ -33,7 +33,7 @@ func (s *Server) registerServiceBundleRoutes(mux *http.ServeMux) {
 // serviceBundleReads — paketin dört okuması (*chstore.Store; testte sahte).
 type serviceBundleReads interface {
 	GetServicesQuery(ctx context.Context, q chstore.ServicesQuery) ([]chstore.ServiceSummary, error)
-	GetServicesAggFiltered(ctx context.Context, from, to time.Time, nameMatch, sort, dir string, limit, offset int) ([]chstore.ServiceSummary, error)
+	GetServicesAggFilteredIn(ctx context.Context, from, to time.Time, nameMatch string, serviceIn []string, sort, dir string, limit, offset int) ([]chstore.ServiceSummary, error)
 	ListProblems(ctx context.Context, f chstore.ProblemFilter) ([]chstore.Problem, error)
 	GetOperationSummary(ctx context.Context, service string, since time.Duration, from, to time.Time, normalized bool, env string) ([]chstore.OperationSummary, error)
 	GetEndpoints(ctx context.Context, q chstore.EndpointsQuery) ([]chstore.EndpointRow, error)
@@ -77,13 +77,18 @@ func (s *Server) getServiceBundle(w http.ResponseWriter, r *http.Request) {
 	// yolu); öteki bölümler bütün ortamlardır. Anahtarda her hâlde durur.
 	env := strings.TrimSpace(q.Get("env"))
 
-	key := fmt.Sprintf("svc-bundle:svc=%s:since=%s:from=%s:to=%s:env=%s",
-		svc, q.Get("since"), q.Get("from"), q.Get("to"), env)
-	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
+	s.serveCached(w, r, serviceBundleKey(svc, q.Get("since"), from, to, env), 60*time.Second, func(ctx context.Context) (any, error) {
 		out := buildServiceBundle(ctx, s.store, serviceBundleQuery{Service: svc, Since: since, From: from, To: to, Env: env},
 			func(ctx context.Context) []chstore.Deploy { return s.serviceDeploysNonBlocking(ctx, svc, from, to) })
 		return out.cacheable(), nil
 	})
+}
+
+// serviceBundleKey — SAF. Pencere cacheBucket ile: "son 1 saat" ham başlangıç /
+// bitişle her istekte yeni anahtar üretiyordu ve önbellek (listede üzerine gelince
+// yapılan ön yükleme de) hiç tutmuyordu.
+func serviceBundleKey(svc, since string, from, to time.Time, env string) string {
+	return fmt.Sprintf("svc-bundle:svc=%s:since=%s:w=%s:env=%s", svc, since, cacheBucket(from, to), env)
 }
 
 // cacheable — SAF: eksik yanıt istemciye gider, önbelleğe yazılmaz.
@@ -140,16 +145,17 @@ func buildServiceBundle(ctx context.Context, st serviceBundleReads, q serviceBun
 
 // bundleServiceSummary — servisin özet satırı; pencerede yoksa nil. Özet tablo
 // ortam taşımaz, ortam doluyken ham span yolu okunur (/api/services ile aynı).
+// Ad TAM eşleşir: alt dize araması daha yoğun "x-worker"ı döndürüp "x"i kaçırıyordu.
 func bundleServiceSummary(ctx context.Context, st serviceBundleReads, q serviceBundleQuery) (*chstore.ServiceSummary, error) {
 	var list []chstore.ServiceSummary
 	var err error
 	if q.Env != "" {
 		list, err = st.GetServicesQuery(ctx, chstore.ServicesQuery{
-			From: q.From, To: q.To, NameMatch: q.Service, Env: q.Env,
-			Sort: "spanCount", Dir: "desc", Limit: 50,
+			From: q.From, To: q.To, ServiceIn: []string{q.Service}, Env: q.Env,
+			Sort: "spanCount", Dir: "desc", Limit: 1,
 		})
 	} else {
-		list, err = st.GetServicesAggFiltered(ctx, q.From, q.To, q.Service, "spanCount", "desc", 1, 0)
+		list, err = st.GetServicesAggFilteredIn(ctx, q.From, q.To, "", []string{q.Service}, "spanCount", "desc", 1, 0)
 	}
 	if err != nil {
 		return nil, err

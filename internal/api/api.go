@@ -6246,7 +6246,7 @@ func (s *Server) svcOperationSummary(w http.ResponseWriter, r *http.Request) {
 	// path (deploy_env conjunct) in GetOperationSummary. MUST hash into the
 	// key: env-scoped and all-env row sets differ (v0.5.187 class).
 	env := strings.TrimSpace(q.Get("env"))
-	key := svcOpsCacheKey(svc, q.Get("since"), q.Get("from"), q.Get("to"), normalized, compare, env)
+	key := svcOpsCacheKey(svc, q.Get("since"), cacheBucket(from, to), "", normalized, compare, env)
 	// 30s TTL — operation set changes on deploys (minutes
 	// apart), not seconds. With the SWR tier in cache.go, a
 	// 30s soft TTL still gives 90s of stale-but-usable

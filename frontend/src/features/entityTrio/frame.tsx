@@ -110,6 +110,8 @@ export interface HeadInfo {
   status?: ReactNode;
   health: Health;
   stack: StackLine[];
+  /** "Yığın" menüsü açıldı: yalnız orada görünen sayılar o zaman okunur. */
+  onStackOpen?: () => void;
   /** endpoint sayfasında servis çipi (karar 7-A: sabit). */
   fixedChip?: Ref;
   /** Tür ikonunun yerine (servis: klasik ServiceRuntimeBadge'in LanguageIcon'u); yoksa tür ikonu. */
@@ -190,7 +192,7 @@ export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: 
           <Button type="button" variant="outline" size="icon-sm" aria-label={s('h.info')} title={s('h.info')} aria-pressed={nav.state.panel === 'info'}
             onClick={() => nav.go(nav.href({ panel: nav.state.panel === 'info' ? '' : 'info' }), true)}>ⓘ</Button>
           {/* v0.10.2501 — operatör: gezinme menüleri grubun sağ ucunda, Traces en sağda. */}
-          <Menu label={`${s('h.stack')} ▾`} wide><StackList lines={head.stack} /></Menu>
+          <Menu label={`${s('h.stack')} ▾`} wide onOpen={head.onStackOpen}><StackList lines={head.stack} /></Menu>
           {head.logsHref && <Button asChild variant="outline" size="sm"><Link to={head.logsHref} data-head="logs">{s('h.logs')}</Link></Button>}
           {head.tracesHref && <Button asChild variant="outline" size="sm"><Link to={head.tracesHref} data-head="traces">{s('h.traces')}</Link></Button>}
           {extra.length > 2 ? (
@@ -235,10 +237,10 @@ export function CappedList({ items, href, max = 2 }: { items: string[]; href?: (
   );
 }
 
-function Menu({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+function Menu({ label, wide, onOpen, children }: { label: string; wide?: boolean; onOpen?: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open} onOpenChange={o => { setOpen(o); if (o) onOpen?.(); }}>
       <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">{label}</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={wide ? 'trio-menu-wide' : undefined}>{children}</DropdownMenuContent>
     </DropdownMenu>

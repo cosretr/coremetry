@@ -56,6 +56,7 @@ import { rangeToSince } from '@/lib/utils';
 import { clock } from '@/lib/format/time';
 import { errorTone } from '@/lib/format/tone';
 import { Spinner } from '@/components/Spinner';
+import { LazyMount } from '@/components/LazyMount';
 import { useServerTab } from './serverTab';
 import { failedBundleSections, failedSections } from './failedSections';
 
@@ -88,13 +89,16 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
 
   // Şerit kaynağı: pod çipi > endpoint çipi > servis (hepsi koşulsuz çağrılır, `enabled` ile).
   const epRed = useEndpointRed(!podKey && ep ? ep : null, state.src, w);
-  const svcRed = useServiceRed(service, state.src, w, !podKey && !ep);
+  // Çipsiz sayfada şerit çizilmez; servis RED seti yalnız Metrik sekmesinde görünür.
+  const svcRed = useServiceRed(service, state.src, w, !podKey && !ep && state.tab === 'metrik');
   const vm = ep ? epRed : svcRed;
   const seen = usePodSeen(podKey, service, w, !!podKey && !podRef.loading);
   const red = podKey
     ? podSeenRed(seen.data, seen.isPending, seen.isError, ep ? [`${s('kindl.endpoint')} ${epLabel(epScope!)}`] : undefined, w.to)
     : vm;
-  const eps = useEndpointRows(service, w);
+  // Endpoint listesi (5 rota sorgusu) yalnız çip, Yığın menüsü ya da İlişkiler sekmesi açıkken görünür.
+  const [stackOpened, setStackOpened] = useState(false);
+  const eps = useEndpointRows(service, w, !!podKey || !!ep || stackOpened || state.tab === 'iliski' || state.panel.startsWith('ep:'));
   const pods = useServicePods(service, w);
   const split = useEndpointSplit(ep ? { service, path: ep.path, method: endpointScopeMethod(ep, ep.entry) || undefined } : null, w);
   const problems = useOpenProblems([service]);
@@ -174,7 +178,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const stack: StackLine[] = [
     ...(stackMode === 'host' ? hostStack : stackMode === 'mixed' ? [...k8sStack, hostLine] : k8sStack),
     { kind: 'service', label: s('stack.service'), value: service, here: true },
-    { kind: 'endpoint', label: s('stack.endpoint'), value: ep ? <Link to={nav.hopHref('endpoint', epScope!)} className="mono">{epLabel(epScope!)}</Link> : s('stack.nEps', { n: eps.rows.length }) },
+    { kind: 'endpoint', label: s('stack.endpoint'), value: ep ? <Link to={nav.hopHref('endpoint', epScope!)} className="mono">{epLabel(epScope!)}</Link> : eps.error ? s('stack.unknown') : eps.pending ? '…' : s('stack.nEps', { n: eps.rows.length }) },
   ];
 
   // Klasik Operations tablosu AYNEN (Service.tsx veri yolu); ad / satır tıkı klasik /traces'e (servis + operasyon süzgeci, aralık + ortam).
@@ -220,7 +224,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
               ? <Card title="Top endpoints"><div className="trio-empty" role="status">{s('fail.body')}</div></Card>
               : <OpsCard service={service} range={w.range} operations={bundle.data?.operations ?? []}
                   state={bundle.isPending ? { kind: 'loading' } : bundleFailed.includes('operations') ? { kind: 'error', message: s('fail.body') } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
-            <DbCard service={service} range={w.range} from={w.from} to={w.to} />
+            <LazyMount minHeight={300}><DbCard service={service} range={w.range} from={w.from} to={w.to} /></LazyMount>
           </div>
           <Card title={s('card.pods')} count={podsFailed ? null : podRows.length}>
             <PodTable rows={podRows} storageKey="trio-pods" nowMs={nowMs}
@@ -266,7 +270,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
             <Card title={s('rel.upstream')}><Relations nav={nav} service={service} windowSec={w.windowSec} dir="in" /></Card>
             <Card title={s('rel.downstream')}><Relations nav={nav} service={service} windowSec={w.windowSec} dir="out" /></Card>
           </div>
-          <DbCard service={service} range={w.range} from={w.from} to={w.to} />
+          <LazyMount minHeight={300}><DbCard service={service} range={w.range} from={w.from} to={w.to} /></LazyMount>
         </>
       );
       case 'operasyon': return opsTable();
@@ -346,7 +350,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
           { label: s('m.err'), value: pctText(red.win.errPct, lang), tone: errorTone(red.win.errPct) },
           red.win.p95Ms == null && red.win.avgMs != null ? { label: s('m.avg'), value: durText(red.win.avgMs, lang) } : { label: s('m.p95'), value: durText(red.win.p95Ms, lang) },
         ],
-        stack,
+        stack, onStackOpen: () => setStackOpened(true),
         actions: (
           <>
             <Button type="button" variant="ghost" size="icon-sm" aria-label={s(pinned ? 'h.unpin' : 'h.pin')} title={s(pinned ? 'h.unpin' : 'h.pin')}

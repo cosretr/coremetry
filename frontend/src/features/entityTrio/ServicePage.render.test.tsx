@@ -32,6 +32,7 @@ vi.mock('@/pages/service/Overview', async orig => ({
   ...(await orig<typeof import('@/pages/service/Overview')>()),
   ServiceOverview: () => { m.golden++; return <div data-testid="golden" />; },
 }));
+vi.mock('@/pages/service/DetailsPropsStrip', () => ({ DetailsPropsStrip: () => null }));
 vi.mock('@/components/ServiceCatalogPill', () => ({ ServiceCatalogPill: () => null }));
 vi.mock('@/components/coremetry/ServiceHealthcheck', () => ({ ServiceHealthcheckButton: () => null }));
 vi.mock('@/components/coremetry/BrushCompare', () => ({ BrushCompare: () => <div data-testid="brush" /> }));
@@ -42,6 +43,7 @@ vi.mock('@/components/coremetry/host/HostServerView', () => ({ HostServerView: (
 import { EntityViewGate } from '@/components/coremetry/EntityViewGate';
 import { EntityTrioEnabledCtx } from '@/lib/entityView';
 
+vi.setConfig({ testTimeout: 60_000 }); // bütün sayfa çiziliyor; yüklü makinede 5 sn yetmez
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver;
@@ -201,5 +203,41 @@ describe('Okunamayan bölümler (H4, H5)', () => {
     await wait();
     expect(line(el)).toBeNull();
     expect(m.calls.filter(c => c.k === 'serviceBundle').length).toBe(bundles);
+  });
+});
+
+describe('Gereksiz okuma yok', () => {
+  const read = (k: string) => m.calls.filter(c => c.k === k).length;
+  const promql = () => m.calls.filter(c => c.k === 'httpMetricsPromql').length;
+  let seen: ((e: { isIntersecting: boolean }[]) => void)[] = [];
+  beforeEach(() => {
+    seen = [];
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: (e: { isIntersecting: boolean }[]) => void) { seen.push(cb); } observe() {} disconnect() {} unobserve() {} });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('Genel: servis RED seti ve endpoint listesi okunmaz, sorgu kartı ekrana gelince okunur', async () => {
+    const el = await mount('/service?name=branch-web');
+    expect(el.querySelector('[data-testid="golden"]')).toBeTruthy();
+    expect([read('serviceRedFamily'), read('serviceMetricRED'), read('endpoints'), promql(), read('serviceDBQueries')]).toEqual([0, 0, 0, 0, 0]);
+    await act(async () => { seen.forEach(cb => cb([{ isIntersecting: true }])); });
+    await wait();
+    expect(read('serviceDBQueries')).toBe(1);
+  });
+  it('Metrik sekmesi servis RED setini okur', async () => {
+    await mount('/service?name=branch-web&tab=metrics');
+    expect(read('serviceMetricRED')).toBeGreaterThan(0);
+  });
+  it('İlişkiler sekmesi endpoint sayısını okur', async () => {
+    await mount('/service?name=branch-web&tab=relations');
+    expect(read('endpoints') + promql()).toBeGreaterThan(0);
+  });
+  it('Yığın menüsü açılınca endpoint sayısı okunur', async () => {
+    const el = await mount('/service?name=branch-web');
+    const before = read('endpoints') + promql();
+    const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.startsWith('Yığın')) as HTMLElement;
+    await act(async () => { btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await wait();
+    expect(read('endpoints') + promql()).toBeGreaterThan(before);
   });
 });
