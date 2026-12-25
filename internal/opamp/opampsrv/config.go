@@ -55,8 +55,7 @@ type ConfigStore interface {
 // PublishConfig — katman satırı yazıldıktan SONRA: her opamp pod'u katmanları
 // yeniden okur ve bağlı ajanlarına iter.
 func PublishConfig(ctx context.Context, c cache.Cache, db, layerID string, revision uint32) error {
-	b, _ := json.Marshal(notice{Kind: "config", LayerID: layerID, Revision: revision})
-	return c.Publish(ctx, Channel(db), b)
+	return publish(ctx, c, db, notice{Kind: "config", LayerID: layerID, Revision: revision})
 }
 
 // LayerFromRow — CH satırı → çözümleme katmanı.

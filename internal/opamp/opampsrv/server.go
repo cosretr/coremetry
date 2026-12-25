@@ -21,7 +21,6 @@ package opampsrv
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"math/rand/v2"
 	"net/http"
@@ -141,15 +140,13 @@ type notice struct {
 // çağrılır; her opamp pod'u doğrulayıcısını tazeler ve o token'ın
 // bağlantılarını düşürür. 1d'nin token API'si kullanır.
 func PublishRevoke(ctx context.Context, c cache.Cache, db, tokenID string) error {
-	b, _ := json.Marshal(notice{Kind: "revoke", TokenID: tokenID})
-	return c.Publish(ctx, Channel(db), b)
+	return publish(ctx, c, db, notice{Kind: "revoke", TokenID: tokenID})
 }
 
 // PublishTokens — yeni token yazıldıktan sonra (dilim 1d): her opamp pod'u
 // doğrulayıcısını hemen tazeler, yeni token 30 sn'lik tik'i beklemez.
 func PublishTokens(ctx context.Context, c cache.Cache, db string) error {
-	b, _ := json.Marshal(notice{Kind: "tokens"})
-	return c.Publish(ctx, Channel(db), b)
+	return publish(ctx, c, db, notice{Kind: "tokens"})
 }
 
 // Server — tek pod'un OpAMP sunucusu.
@@ -177,8 +174,9 @@ type Server struct {
 	rejMu      sync.Mutex
 	rejectedAt map[string]time.Time // UID → son "rejected" olayı
 
-	config atomic.Pointer[configSnapshot] // yayındaki katmanlar; nil = henüz okunmadı
-	waits  configWaits
+	config  atomic.Pointer[configSnapshot] // yayındaki katmanlar; nil = henüz okunmadı
+	waits   configWaits
+	notices chan notice // Redis'siz süreç içi bildirim (notify.go)
 
 	draining atomic.Bool
 	stats    Stats
@@ -205,6 +203,7 @@ func New(store Store, c cache.Cache, leader Leader, opt Options) *Server {
 		http:     map[string]*agentState{},
 
 		rejectedAt: map[string]time.Time{},
+		notices:    make(chan notice, 64),
 		waits:      configWaits{want: map[string]uint32{}, kick: make(chan struct{}, 1)},
 	}
 	s.w = newWriter(store, opt.FlushEvery)
@@ -247,6 +246,8 @@ func (s *Server) HTTPServer(addr string) *http.Server {
 // Start — arka plan döngüleri. ctx bitince döngüler durur; yazıcının son
 // boşaltması Shutdown'dadır.
 func (s *Server) Start(ctx context.Context) {
+	s.joinLocal(ctx)
+	go s.localLoop(ctx)
 	go s.w.run(ctx)
 	go s.leaseLoop(ctx)
 	go s.tokenLoop(ctx)
@@ -436,37 +437,6 @@ func (s *Server) enforceTokens() {
 	}
 	for _, a := range httpGone {
 		s.markClosed(a, "token_revoked", now)
-	}
-}
-
-func (s *Server) subscribeLoop(ctx context.Context) {
-	for ctx.Err() == nil {
-		ch, err := s.cache.Subscribe(ctx, Channel(s.opt.DB))
-		if err != nil {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(5 * time.Second):
-				continue
-			}
-		}
-		for msg := range ch {
-			var n notice
-			if json.Unmarshal(msg, &n) != nil {
-				continue
-			}
-			switch n.Kind {
-			case "revoke", "tokens":
-				if err := s.refreshTokens(ctx); err != nil {
-					log.Printf("[opamp] iptal sonrası token tazeleme: %v", err)
-				}
-			case "config":
-				s.waits.add(n.LayerID, n.Revision)
-			}
-		}
-		if ctx.Err() == nil {
-			time.Sleep(time.Second) // abonelik koptu; yeniden bağlan
-		}
 	}
 }
 
