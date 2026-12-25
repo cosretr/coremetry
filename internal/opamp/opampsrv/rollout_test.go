@@ -209,6 +209,59 @@ func TestRolloutUndoIsImmediate(t *testing.T) {
 	}
 }
 
+// İki katman geri alınmışken birine yapılan olağan yayın ya da kaldırma yeni
+// bir geri alma değildir: yayılma atlanmaz.
+func TestRolloutOrdinaryPublishAfterTwoUndos(t *testing.T) {
+	for name, body := range map[string]string{"yayın": "collection_interval: 90s\n", "kaldırma": ""} {
+		t.Run(name, func(t *testing.T) {
+			h := newHeld(t, "ws")
+			h.put(opamp.ScopeFleet, "instrumentation: off\n")
+			h.st.mu.Lock()
+			for id, r := range h.st.layers {
+				r.LastAction = RevisionRollback
+				h.st.layers[id] = r
+			}
+			h.st.mu.Unlock()
+			if h.offer() == nil {
+				t.Fatal("geri alma bekletildi")
+			}
+			h.applied()
+			h.put(opamp.ScopeEnv, body)
+			if h.offer() != nil {
+				t.Fatal("olağan değişiklik yayılmayı atladı")
+			}
+		})
+	}
+}
+
+// Geride kalmış kopyadan okuma eldeki yeni ayarı ezmez; süre dolunca kabul edilir.
+func TestRefreshConfigKeepsNewerRevision(t *testing.T) {
+	h := newHeld(t, "ws")
+	h.st.mu.Lock()
+	old := make(map[string]chstore.OpampConfigLayer, len(h.st.layers))
+	for id, r := range h.st.layers {
+		old[id] = r
+	}
+	h.st.mu.Unlock()
+	h.put(opamp.ScopeEnv, "agent: off\n")
+	if h.offer() == nil {
+		t.Fatal("kapatma gitmedi")
+	}
+	seen := h.s.config.Load()
+	h.st.mu.Lock()
+	h.st.layers = old
+	h.st.mu.Unlock()
+	if err := h.s.refreshConfig(context.Background()); err == nil || h.s.config.Load() != seen {
+		t.Fatalf("eski okuma kabul edildi (err=%v)", err)
+	}
+	aged := *seen
+	aged.at = time.Now().Add(-staleKeep)
+	h.s.config.Store(&aged)
+	if err := h.s.refreshConfig(context.Background()); err != nil {
+		t.Fatalf("süre dolduğu halde reddedildi: %v", err)
+	}
+}
+
 // Pay ajana göre sabit, aralığa yayılmış; HTTP ajanı poll'uyla birlikte de
 // aralığı aşmaz.
 func TestRolloutDelaySpreads(t *testing.T) {

@@ -199,9 +199,21 @@ func (s *Server) refreshConfig(ctx context.Context) error {
 			snap.undone[r.ID] = true
 		}
 	}
+	if old := s.config.Load(); old != nil && at.Sub(old.at) < staleKeep {
+		for id, rev := range old.revs {
+			if snap.revs[id] < rev {
+				return fmt.Errorf("stale read: config layer %s is at revision %d, already saw %d; keeping the newer one", id, snap.revs[id], rev)
+			}
+		}
+	}
 	s.config.Store(snap)
 	return nil
 }
+
+// staleKeep — revizyon yalnız artar; gerisi okunduysa geride kalmış bir
+// ClickHouse kopyasından okunmuştur ve kapatılmış sunucuyu yeniden açabilir.
+// Bu süre boyunca eldeki korunur, sonra (yedekten dönülmüş olabilir) kabul edilir.
+const staleKeep = 10 * time.Minute
 
 // pushConfig — bu pod'daki WS ajanlarını uzlaştırır (HTTP ajanı poll'unda
 // alır). Dönen kanal bekletilen ilk ajanın sırası gelince ateşlenir; nil =

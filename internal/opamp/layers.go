@@ -168,12 +168,12 @@ func DesiredConfig(layers []Layer, t Target, hadConfig bool) (map[string]ConfigF
 }
 
 // IsProdEnv — ortam adı üretim mi (karar 6 önerisi (b)). Ad parçalarına
-// bakılır: "prod-dr" üretimdir, "preprod" ve "non-prod" değildir.
+// bakılır: "prod-dr" ve "prod01" üretimdir, "preprod" ve "non-prod" değildir.
 func IsProdEnv(env string) bool {
 	parts := strings.FieldsFunc(strings.ToLower(env), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	for i, p := range parts {
-		switch p {
-		case "prod", "production", "prd":
+		switch strings.TrimRight(p, "0123456789") {
+		case "prod", "production", "prd", "live", "canli", "canlı":
 			if i > 0 && (parts[i-1] == "pre" || parts[i-1] == "non") {
 				continue
 			}

@@ -2,6 +2,7 @@ package opampsrv
 
 import (
 	"hash/fnv"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,7 +32,7 @@ const holdTick = 250 * time.Millisecond
 // "Ajanı kapat / aç"), geri alma ("Geri al") ve sonucu agent: off olan her ayar.
 func (s *Server) holdLocked(a *agentState, files map[string]opamp.ConfigFile, hash, undone string, now time.Time) bool {
 	first, host := !a.synced, hostBody(files)
-	direct := first || host != a.hostBody || (undone != a.undone && undone != "")
+	direct := first || host != a.hostBody || newUndo(a.undone, undone)
 	a.synced, a.hostBody, a.undone = true, host, undone
 	if direct || hash == "" || hash == a.row.DesiredHash || hash == a.row.AppliedHash || agentOff(files) {
 		a.holdUntil = time.Time{}
@@ -68,8 +69,8 @@ func (s *Server) rolloutDelay(a *agentState) time.Duration {
 	return time.Duration(h.Sum64() % uint64(span))
 }
 
-// undoneFor — ajana giden, geri alınmış katmanlar ve revizyonları. Değişmesi
-// yeni bir geri alma demektir; hatalı yayın ajanlarda bekleyerek kalmasın.
+// undoneFor — ajana giden, geri alınmış katmanlar ve revizyonları. Yeni bir
+// eleman yeni bir geri alma demektir; hatalı yayın ajanlarda bekleyerek kalmasın.
 func (c *configSnapshot) undoneFor(t opamp.Target) string {
 	var ids []string
 	for _, l := range c.layers {
@@ -79,6 +80,18 @@ func (c *configSnapshot) undoneFor(t opamp.Target) string {
 	}
 	sort.Strings(ids)
 	return strings.Join(ids, ",")
+}
+
+// newUndo — cur, prev'de olmayan bir geri alma taşıyor mu? Kümenin küçülmesi
+// (geri alınmış katmana olağan yayın, katmanın kalkması) geri alma değildir.
+func newUndo(prev, cur string) bool {
+	seen := strings.Split(prev, ",")
+	for _, id := range strings.Split(cur, ",") {
+		if id != "" && !slices.Contains(seen, id) {
+			return true
+		}
+	}
+	return false
 }
 
 func hostBody(files map[string]opamp.ConfigFile) string {

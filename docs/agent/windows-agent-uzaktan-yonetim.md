@@ -25,7 +25,7 @@ Ajanın kurulumu: [windows-agent-kurulum.md](windows-agent-kurulum.md). Sözleş
      token_file: C:\ProgramData\Coremetry\Agent\opamp-token
      fleet: web
    ```
-4. `coremetry-agent check -config <dosya>` çalıştırın, ardından `Restart-Service coremetry-agent`. Ajan bir dakika içinde listede olmalıdır.
+4. Ajanın klasöründe `.\coremetry-agent.exe check -config <dosya>` çalıştırın, ardından `Restart-Service coremetry-agent`. Ajan bir dakika içinde listede olmalıdır.
 
 | Anahtar | Anlamı | Varsayılan |
 |---|---|---|
@@ -68,12 +68,12 @@ yalnız YAML değiştiyse yeniden başlar. Bu sırada kısa bir veri boşluğu o
   kendiliğinden yeniden dener; yeni sürüm yayımlamak gerekmez.
 
 Event Log: 102 ayarlar uygulandı ya da Collector uzaktan kapatıldı, 121 ayarlar uygulanamadı (neden metinde), 130 Coremetry'ye
-bağlanılamıyor. `coremetry-agent check` son ayarın durumunu `settings from Coremetry:` satırında yazar.
+bağlanılamıyor. `.\coremetry-agent.exe check` son ayarın durumunu `settings from Coremetry:` satırında yazar.
 
 ## Kapatma
 
 - **Uzaktan:** `agent: off` Collector'ı durdurur. Servis çalışır ve bağlı kalır, `agent: on` ile geri açılır.
-- **Yerel:** `coremetry-agent disable` servisi durdurur ve devre dışı bırakır. Uzaktan geri açılamaz, yalnız `coremetry-agent enable`.
+- **Yerel:** `.\coremetry-agent.exe disable` servisi durdurur ve devre dışı bırakır. Uzaktan geri açılamaz, yalnız `.\coremetry-agent.exe enable`.
 - **Yalnız bağlantı:** `opamp` bloğunu silip servisi yeniden başlatın. Son uzak ayarlar da bırakılır, yerel yapılandırma geçerli olur.
 
 ## Coremetry'ye ulaşılamazsa

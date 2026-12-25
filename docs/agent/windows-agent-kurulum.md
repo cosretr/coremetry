@@ -92,9 +92,9 @@ kalır; sunucu listede aynı sunucu olarak görünür. Bu sırada kısa bir veri
 
 | Komut | Etkisi |
 |---|---|
-| `coremetry-agent disable` | Servisi durdurur, sunucu yeniden başlasa da açılmaz |
-| `coremetry-agent enable` | Yeniden açar |
-| `coremetry-agent uninstall` | Servisi kaldırır. Program, ayar ve log klasörleri kalır; yerlerini yazar |
+| `.\coremetry-agent.exe disable` | Servisi durdurur, sunucu yeniden başlasa da açılmaz |
+| `.\coremetry-agent.exe enable` | Yeniden açar |
+| `.\coremetry-agent.exe uninstall` | Servisi kaldırır. Program, ayar ve log klasörleri kalır; yerlerini yazar |
 
 Komutları yönetici PowerShell'de, programın kurulu olduğu klasörde çalıştırın.
 
@@ -103,7 +103,7 @@ Komutları yönetici PowerShell'de, programın kurulu olduğu klasörde çalış
 | Belirti | Bakılacak yer |
 |---|---|
 | `service coremetry-agent already exists` | Ajan zaten kurulu. Yükseltme adımlarını izleyin |
-| `config` ile başlayan hata | Ayar dosyasında yanlış ya da eksik anahtar; mesaj adını yazar |
+| `config:` ya da `error: <anahtar>:` ile başlayan hata | Ayar dosyasında yanlış ya da eksik anahtar; mesaj adını yazar |
 | Servis açılıp duruyor | Event Viewer → Windows Logs → Application, kaynak `coremetry-agent` |
 | Collector başlamıyor | `collector.path` doğru mu; `sha256` yazılıysa dosyayla aynı mı |
 | Servis çalışıyor, veri gelmiyor | `otelcol.log`. Zaman aşımı: güvenlik duvarı. `certificate signed by unknown authority`: `ca_file` |

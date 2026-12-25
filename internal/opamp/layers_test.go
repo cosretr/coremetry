@@ -106,7 +106,7 @@ func TestManagedAgent(t *testing.T) {
 
 func TestNeedsSecondApproval(t *testing.T) {
 	for env, want := range map[string]bool{
-		"": true, "prod": true, "PROD": true, "production": true, "prd": true, "prod-dr": true, "tr_prod": true,
+		"": true, "prod": true, "PROD": true, "production": true, "prd": true, "prod-dr": true, "prod1": true, "prod01": true, "PRD2": true, "live": true, "canli": true, "canlı": true, "preprod2": false, "non-prod1": false, "delivery": false, "tr_prod": true,
 		"test": false, "preprod": false, "pre-prod": false, "non-prod": false, "nonprod": false, "uat": false, "product-a": false,
 	} {
 		if NeedsSecondApproval(Selector{Env: env}) != want {
