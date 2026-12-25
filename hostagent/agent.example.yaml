@@ -15,6 +15,7 @@ gateway:
 environment: prep           # deployment.environment.name (required)
 service_namespace: payments # service.namespace (optional)
 # host_name: app-host-01    # host.name override; default = OS hostname
+# service_name: orders-web  # service.name of this server's own data; default = host name. Apps keep their own name
 
 # collector:                # not needed: collection is built into coremetry-agent.exe
   # memory_limit_mib: 256

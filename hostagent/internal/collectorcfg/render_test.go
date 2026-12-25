@@ -106,6 +106,9 @@ func TestRenderEmbedded(t *testing.T) {
 	} else if _, ok := got["host.id"]; ok {
 		t.Error("unknown host.id rendered")
 	}
+	if _, got = render(y+"host_name: web-01\nservice_name: orders-web\n", Host{Name: "APP-01"}); got["service.name"] != "orders-web" || got["host.name"] != "web-01" {
+		t.Errorf("service_name: %v", got)
+	}
 }
 
 func TestRenderShape(t *testing.T) {
