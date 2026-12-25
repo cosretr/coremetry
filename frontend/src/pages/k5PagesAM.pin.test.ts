@@ -74,9 +74,10 @@ describe('v0.10.929 — sağlıklı durum yeşil almaz (A–M sayfaları)', () =
   it('Hosts: up nötr, stale bir sapma → amber', () => {
     // v0.10.929 (K5) — incelemesi: bayat host sağlıklı değil; nötr gri onu 'up' ile aynı gösteriyordu.
     // Karar hostStatus'ta (birleşmiş node'un sorunu "up"ı ezer), sınıf eşlemesi sayfada.
-    expect(hostStatus({ up: true }, 'tr')).toEqual({ word: 'up', rank: 2 });
-    expect(hostStatus({ up: false }, 'tr')).toEqual({ word: 'stale', tone: 'warn', rank: 0 });
-    expect(read('./Hosts.tsx')).toContain("st.tone === 'err' ? 'b-err' : st.tone ? 'b-warn' : 'b-gray'");
+    expect(hostStatus({ up: true, lastSeen: 0 }, 0, 'tr')).toEqual({ word: 'ayakta', rank: 2 });
+    expect(hostStatus({ up: false, lastSeen: 0 }, 0, 'tr')).toEqual({ word: 'veri yok', tone: 'warn', rank: 0 });
+    // 2026-12-25 — rozet yerine düz metin; renk yalnız sapmada.
+    expect(read('./Hosts.tsx')).toContain('className={st.tone && `cell-${st.tone}`}');
   });
 
   it('GREEN deseni geri-dönüş ve rgba literal biçimlerini de yakalar', () => {

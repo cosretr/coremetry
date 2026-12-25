@@ -9,11 +9,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
-  return { ...mod, api: { ...(mod.api as Record<string, unknown>), hosts: async () => [] } };
+  return { ...mod, api: { ...(mod.api as Record<string, unknown>), hosts: async () => ({ hosts: [], total: 0, truncated: false }) } };
 });
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 
 import HostsPage from './Hosts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver;
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;

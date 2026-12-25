@@ -8,13 +8,12 @@ package api
 //   - aralıkta görülüp susmuş host'lar ayrı, küçük bir okumayla (yalnız CPU,
 //     kaba adım) bulunur, belleği yalnız o host'lar için sorulur;
 //   - bu ikinci okuma en iyi çabadır: düşerse sayfa güncel listeyle açılır,
-//     neden loga ve hostSysNoteHeader'a yazılır.
+//     neden loga ve yanıtın `gaps` alanına yazılır (hosts_list.go).
 
 import (
 	"context"
 	"log"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -26,8 +25,6 @@ const (
 	hostsStoppedStep   = 300 // sn; yalnız "ne zaman sustu" kaba taraması
 	hostsStoppedCap    = 200 // belleği de okunan susmuş host (en son susan önce)
 	hostsStoppedChunk  = 50  // GET sorgusu: host adları URL'e sığsın
-	hostsStoppedNote   = "older hosts in this range could not be read; showing current hosts only"
-	hostsCapNote       = "too many hosts for one read; some are missing"
 )
 
 // hostsRecentFrom — güncel değer okumasının başlangıcı: aralığın kendisi ya da
@@ -117,14 +114,4 @@ func hostSystemRowsBounded(ctx context.Context, src metricSource, plan hostSysPl
 	log.Printf("[hosts] system.* full range read failed, using last %s: %v", hostsRecentWindow, err)
 	rows, err = hostSystemRowsMetric(ctx, src, plan, recent, to, hostsMetricStep(recent, to))
 	return rows, true, err
-}
-
-// hostsCut — kaynak başına son okumada neyin eksik kaldığı (yanıt gövdesi
-// dizi ve önbellekli olduğundan not başlığı buradan yazılır).
-var hostsCut sync.Map // kaynak adı → not ya da ""
-
-func hostsCutNote(source string) string {
-	v, _ := hostsCut.Load(source)
-	note, _ := v.(string)
-	return note
 }
