@@ -120,6 +120,11 @@ func (e *Engine) takeBack(ctx context.Context) (b back, err error) {
 	if err := e.write(ctx, s, out, next, ds); err != nil {
 		return back{}, err
 	}
+	// The write took a while: the old process of a pool that was just
+	// restarted is gone by now.
+	if ws, err := e.o.System.Workers(); err == nil && !s.w.hidden {
+		s.w.workers = ws
+	}
 	for _, d := range ds {
 		if why, bad := failed[iispool.Key(d.pool.Name)]; bad {
 			b.left = append(b.left, Left{Pool: d.pool.Name, Reason: why.Text, Variables: s.w.records[iispool.Key(d.pool.Name)].written()})

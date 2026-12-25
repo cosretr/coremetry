@@ -686,6 +686,29 @@ func TestTakeBackAll(t *testing.T) {
 	}
 }
 
+// Restarted by hand just before: for some seconds the old process is still
+// there next to the new one.
+func TestTakeBackAllRightAfterARestart(t *testing.T) {
+	f := newIIS(t, "OrdersPool", "Payments Api")
+	f.start("OrdersPool", true)
+	e := f.engine()
+	round(t, e)
+	f.choose("Payments Api")
+	f.forward(time.Hour)
+	round(t, e) // OrdersPool: the variables are gone, the setting stays
+	f.forward(time.Minute)
+	old := f.workers[0]
+	fresh := *f.start("OrdersPool", true)
+	f.workers = []Worker{old, fresh}
+	f.onWrite = func() error { f.workers = []Worker{fresh}; return nil }
+	var told []string
+	_, left, err := e.TakeBackAll(context.Background(), func(_ time.Time, pools []string) { told = append(told, pools...) })
+	if err != nil || len(left) != 0 || !slices.Contains(told, "OrdersPool") {
+		t.Fatalf("%v %+v %q", err, left, told)
+	}
+	f.untouched(t)
+}
+
 func TestRecycleIsOnlyForPoolsThatNeedIt(t *testing.T) {
 	f := newIIS(t, "OrdersPool", "Payments Api", "Calm")
 	f.start("OrdersPool", true)

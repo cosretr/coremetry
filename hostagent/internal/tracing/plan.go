@@ -306,8 +306,8 @@ func (w world) apply(src []byte, ds []decision) (out []byte, next records, faile
 
 // one changes one pool. Whatever it writes also tells IIS not to recycle the
 // pool for it. The exception is a pool whose own setting forbids that: its
-// variables are only taken back, and only when there is no process to restart
-// or the processes crash anyway. On an error r is unchanged.
+// variables are only taken back, and only when there is no process to restart.
+// On an error r is unchanged.
 func (w world) one(src []byte, r *record, d *decision) ([]byte, error) {
 	if d.step == leave {
 		return src, nil
