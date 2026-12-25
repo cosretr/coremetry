@@ -338,11 +338,17 @@ jobs:
   # kurulur, iis.* metrikleri de beklenir. IIS havuzlarında izleme ayrı iştir
   # (hostagent-windows-iis): TestWindowsServiceIISTracing burada atlanır.
   hostagent-windows-it:
-    name: hostagent (Windows integration)
+    name: hostagent (Windows integration, ${{ matrix.part }})
     needs: hostagent-changes
     if: needs.hostagent-changes.outputs.hostagent == 'true'
     runs-on: windows-2022
     timeout-minutes: 40
+    # Ayrı makineler: paket testi hiç ajan kurulmamış makine ister, servis
+    # testi %ProgramData%\Coremetry\Agent klasörünü bırakır. Paralel de koşar.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [Service, Package]
     defaults:
       run:
         working-directory: hostagent
@@ -383,12 +389,12 @@ jobs:
           CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
           CMA_IT_COLLECTOR: C:\CoremetryIT\bin\otelcol-contrib.exe
           CMA_IT_IIS: '1'
-        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestWindows(Service|Package)' ./cmd/coremetry-agent
+        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestWindows${{ matrix.part }}' ./cmd/coremetry-agent
       - name: logs (on failure)
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: hostagent-windows-it-logs
+          name: hostagent-windows-it-logs-${{ matrix.part }}
           path: |
             C:\CoremetryIT\agent\logs
             C:\CoremetryIT\logs
