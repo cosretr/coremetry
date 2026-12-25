@@ -19,8 +19,9 @@ func TestExampleFileParses(t *testing.T) {
 	}
 }
 
-// The commented opamp block works once its first level is uncommented.
-func TestExampleOpAMPBlockParses(t *testing.T) {
+// uncommented — the example with the first level of one commented block on.
+func uncommented(t *testing.T, block string) *Config {
+	t.Helper()
 	b, err := os.ReadFile("../../agent.example.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -28,7 +29,7 @@ func TestExampleOpAMPBlockParses(t *testing.T) {
 	lines := strings.Split(string(b), "\n")
 	in := false
 	for i, l := range lines {
-		if strings.HasPrefix(l, "# opamp:") {
+		if strings.HasPrefix(l, "# "+block+":") {
 			in = true
 		} else if !strings.HasPrefix(l, "#   ") {
 			in = false
@@ -41,7 +42,19 @@ func TestExampleOpAMPBlockParses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return c
+}
+
+func TestExampleOpAMPBlockParses(t *testing.T) {
+	c := uncommented(t, "opamp")
 	if c.OpAMP == nil || c.OpAMP.Endpoint == "" || c.OpAMP.TokenFile == "" {
 		t.Fatalf("opamp block: %+v", c.OpAMP)
+	}
+}
+
+func TestExampleTracingBlockParses(t *testing.T) {
+	c := uncommented(t, "tracing")
+	if !c.Tracing.Selects("OrdersPool") || !c.Tracing.Selects("Payments Api") || c.Tracing.ServiceName("OrdersPool") == "" {
+		t.Fatalf("tracing block: %+v", c.Tracing)
 	}
 }

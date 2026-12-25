@@ -10,7 +10,8 @@ import { MultiLineChart } from '@/components/MultiLineChart';
 import { EventMarkers } from '@/components/EventMarkers';
 import { fmtNum, timeRangeToNs, rowClickHandlers } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
-import { sparkBucketWindow, fmtBucketWindow } from '@/lib/sparkline';
+import { sparkBucketWindow, fmtBucketWindow, sparkGridWindow } from '@/lib/sparkline';
+import { aggregateTrend, operationSeries, settleOperation } from './operationTrend';
 import { encodeFilters, encodeRange, buildQuery } from '@/lib/urlState';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/lib/dataTable';
@@ -112,7 +113,7 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
   // devam edebilir gerekirse.
 ];
 
-export function OperationsTable({ service, rows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, limit }: {
+export function OperationsTable({ service, rows: rawRows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, limit }: {
   service: string;
   // Yeni görünüm (entityTrio): Genel kartında sıralı ilk N satır; verilmezse hepsi.
   limit?: number;
@@ -143,6 +144,8 @@ export function OperationsTable({ service, rows, range, preset, onWiden, normali
 }) {
   const lang = useLang();
   const pctx = usePivotCtx(); // v0.10.1233 — env + cluster pivotlara taşınır
+  // v0.10.2717 — eksik son dilim hiçbir trendde çizilmez (hücre, "All", satır altı grafik).
+  const rows = useMemo(() => rawRows.map(settleOperation), [rawRows]);
   // v0.5.374 — client-side filter. At 500+ operations on a
   // monolith service the scroll-then-eyeball loop fails;
   // typing narrows live with no server round-trip.
@@ -290,49 +293,20 @@ export function OperationsTable({ service, rows, range, preset, onWiden, normali
     };
   }, [rows]);
 
-  // Element-wise sum of every operation's sparkline → service-wide
-  // call-rate trend rendered on the "All" aggregate row. Uses the
-  // longest sparkline as the canvas length; shorter ones (only one
-  // bucket of activity, e.g. a single-call operation) just contribute
-  // zeros to the trailing slots.
-  const aggSparkline = useMemo(() => {
-    let len = 0;
-    for (const r of rows) {
-      if (r.sparkline && r.sparkline.length > len) len = r.sparkline.length;
-    }
-    if (len === 0) return [];
-    const out = new Array(len).fill(0);
-    for (const r of rows) {
-      if (!r.sparkline) continue;
-      for (let i = 0; i < r.sparkline.length; i++) {
-        out[i] += r.sparkline[i];
-      }
-    }
-    return out;
-  }, [rows]);
+  // "All" satırının trendi: dilim dilim toplam çağrı / hata, en yüksek p99
+  // (satırın P99 kolonuyla aynı anlam). Hesap operationTrend.aggregateTrend.
+  const agTrend = useMemo(() => aggregateTrend(rows), [rows]);
 
   // v0.10.1059 (operatör, prod: "üzerine gelince bir şey çıkıyor ama
-  // anlaşılmıyor") — Trend okuması kovanın SAATİNİ söyler: seri pencereye
-  // eşit yayılır (OperationMetricPanel'in seri fabrikasıyla aynı varsayım).
+  // anlaşılmıyor") — Trend okuması kovanın SAATİNİ söyler. v0.10.2717 — saat
+  // sunucunun ızgarasından (sparkGridWindow); ızgarasız yanıtta seçili pencere.
   // timeRangeToNs yalnız memo içinde (CLAUDE.md, v0.5.184).
   const trendWin = useMemo(() => {
     const { from, to } = timeRangeToNs(range);
     return { fromMs: from / 1e6, toMs: to / 1e6 };
   }, [range]);
 
-  // "All" satırının okuması: kovada toplam hata (toplam) ve en yüksek op
-  // p99'u (satırın P99 kolonuyla aynı anlam: işlemler arası maksimum).
-  const aggErrP99 = useMemo(() => {
-    const errs: number[] = new Array(aggSparkline.length).fill(0);
-    const p99: (number | null)[] = new Array(aggSparkline.length).fill(null);
-    for (const r of rows) {
-      r.errorsSparkline?.forEach((v, i) => { if (i < errs.length) errs[i] += v; });
-      r.p99Sparkline?.forEach((v, i) => {
-        if (i < p99.length && Number.isFinite(v)) p99[i] = Math.max(p99[i] ?? 0, v);
-      });
-    }
-    return { errs, p99 };
-  }, [rows, aggSparkline.length]);
+  const aggWin = sparkGridWindow(agTrend.grid, agTrend.calls.length, trendWin);
 
   // Shared sortable + resizable table primitive (v0.7.54). Feed the
   // FILTERED rows so sorting acts on what's visible; default sort
@@ -501,15 +475,15 @@ export function OperationsTable({ service, rows, range, preset, onWiden, normali
                   {/* v0.10.1059 — kova okuması satırlarla AYNI biçimde (saat +
                       calls · errors · p99, SparkReadout); eski yerel <title>
                       ("bucket 3/40: …") basılmaz. Çizim değişmedi. */}
-                  <Sparkline values={aggSparkline} title={`total calls/bucket × ${rows.length} ops`}
+                  <Sparkline values={agTrend.calls} title={`total calls/bucket × ${rows.length} ops`}
                     readout={i => {
-                      const w = sparkBucketWindow(i, aggSparkline.length, aggSparkline.length, trendWin.fromMs, trendWin.toMs);
+                      const w = sparkBucketWindow(i, agTrend.calls.length, agTrend.calls.length, aggWin.fromMs, aggWin.toMs);
                       return {
-                        title: w ? fmtBucketWindow(w.startMs, w.endMs, w.stepSec) : `kova ${i + 1}/${aggSparkline.length}`,
+                        title: w ? fmtBucketWindow(w.startMs, w.endMs, w.stepSec) : `kova ${i + 1}/${agTrend.calls.length}`,
                         rows: [
-                          { label: `Calls (${rows.length} op)`, color: TREND_C.calls, value: fmtNum(aggSparkline[i] ?? 0) },
-                          { label: 'Errors', color: TREND_C.errors, value: fmtNum(aggErrP99.errs[i] ?? 0) },
-                          { label: 'P99 (op maks.)', color: TREND_C.p99, value: fmtSmart(aggErrP99.p99[i], 'ms') },
+                          { label: `Calls (${rows.length} op)`, color: TREND_C.calls, value: fmtNum(agTrend.calls[i] ?? 0) },
+                          { label: 'Errors', color: TREND_C.errors, value: fmtNum(agTrend.errs[i] ?? 0) },
+                          { label: 'P99 (op maks.)', color: TREND_C.p99, value: fmtSmart(agTrend.p99[i], 'ms') },
                         ],
                       };
                     }} />
@@ -649,7 +623,7 @@ export function OperationsTable({ service, rows, range, preset, onWiden, normali
                       aria-expanded={!!opDetail && opRowKey(opDetail) === opRowKey(op)}
                       aria-label={`${opText(op)} — trend grafiğini ${opDetail && opRowKey(opDetail) === opRowKey(op) ? 'kapat' : 'aç'}`}>
                       <TrendSpark calls={op.sparkline ?? []} errors={op.errorsSparkline ?? []} p99={op.p99Sparkline ?? []} width={trendW}
-                        fromMs={trendWin.fromMs} toMs={trendWin.toMs} hint="tıkla: grafik" />
+                        {...sparkGridWindow(op, op.sparkline?.length ?? 0, trendWin)} hint="tıkla: grafik" />
                     </Button>
                   </td>
                   <td className="num">
@@ -766,21 +740,7 @@ export function OperationMetricPanel({
     // boş seri OpMetricTile'ın "no data" boş hâlini düşürür.
     if (!op || opIsStale) return { calls: [] as SpanMetricSeries[], errors: [] as SpanMetricSeries[], p99: [] as SpanMetricSeries[] };
     const { from, to } = timeRangeToNs(range);
-    const calls = op.sparkline ?? [];
-    const errs = op.errorsSparkline ?? [];
-    const p99s = op.p99Sparkline ?? [];
-    const n = Math.max(calls.length, errs.length, p99s.length);
-    if (n === 0 || to <= from) {
-      return { calls: [], errors: [], p99: [] };
-    }
-    const bucketNs = (to - from) / n;
-    const t = (i: number) => from + bucketNs * i + bucketNs / 2;
-    const pts = (arr: number[]) => arr.map((v, i) => ({ time: t(i), value: v }));
-    return {
-      calls: calls.length ? [{ groupKey: ['calls'], points: pts(calls) }] : [],
-      errors: errs.length ? [{ groupKey: ['errors'], points: pts(errs) }] : [],
-      p99: p99s.length ? [{ groupKey: ['p99 ms'], points: pts(p99s) }] : [],
-    };
+    return operationSeries(op, from, to);
   }, [op, opIsStale, range]);
 
   if (!op) return null;

@@ -8,5 +8,12 @@ Versions up to and including v0.10.1371 were released under the MIT
 License. Copies obtained under those versions remain available under
 the MIT License terms they were distributed with.
 
+The Windows agent (coremetry-agent.exe) contains the unmodified release
+package of OpenTelemetry .NET Automatic Instrumentation 1.21.0,
+Copyright The OpenTelemetry Authors, Apache License 2.0
+(https://github.com/open-telemetry/opentelemetry-dotnet-instrumentation).
+Its LICENSE file, which also names the components it carries, is unpacked
+next to it (<install folder>\dotnet\1.21.0\LICENSE).
+
 "Coremetry" and the Coremetry logo are names of this project; the
 Apache License does not grant permission to use them (section 6).

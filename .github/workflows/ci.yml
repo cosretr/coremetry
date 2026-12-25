@@ -271,13 +271,18 @@ jobs:
           path-type: inherit
       - name: msys2 gcc on PATH
         run: echo '${{ steps.msys2.outputs.msys2-location }}\mingw64\bin' >> "$GITHUB_PATH"
+      # .NET izleme paketi exe'ye gömülür (sabit sürüm + sha256; repoda değil).
+      - name: OpenTelemetry .NET package
+        run: bash scripts/fetch-dotnet-auto.sh
       - name: go vet + build
-        run: go vet ./... && go build -o coremetry-agent.exe ./cmd/coremetry-agent
+        run: go vet ./... && go vet -tags dotnetauto ./... && go build -tags dotnetauto -o coremetry-agent.exe ./cmd/coremetry-agent
       - name: go test -race
         env:
           CGO_ENABLED: '1'
           CC: ${{ steps.msys2.outputs.msys2-location }}\mingw64\bin\gcc.exe
         run: go test -race -count=1 ./...
+      - name: go test (with the .NET package)
+        run: go test -tags dotnetauto -count=1 ./internal/dotnetauto ./internal/app
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
@@ -295,7 +300,8 @@ jobs:
   # kurulum (sanal hesap + grup/ACL) → SCM start → gerçek otelcol-contrib →
   # metrik + olay günlüğü yerel OTLP alıcısına → aynısı ajanın kendi
   # toplamasıyla → stop → uninstall. IIS
-  # kurulur, iis.* metrikleri de beklenir. .NET / Java fikstürü Faz 3.
+  # kurulur, iis.* metrikleri de beklenir. IIS havuzlarında izleme ayrı iştir
+  # (hostagent-windows-iis): TestWindowsServiceIISTracing burada atlanır.
   hostagent-windows-it:
     name: hostagent (Windows integration)
     needs: hostagent-changes
@@ -350,6 +356,63 @@ jobs:
             C:\CoremetryIT\logs
             C:\CoremetryIT\agent\agent.yaml
             C:\CoremetryIT\sink\sink.log
+          retention-days: 7
+
+  # IIS havuzlarında otomatik izleme (cmd/coremetry-agent/
+  # integration_iis_windows_test.go; docs/agent/iis-tracing-plan.md "Kabul"):
+  # seçim → yazış havuzu yeniden başlatmaz → elle recycle → trace doğru adla →
+  # çöken uygulama → disable / uninstall → applicationHost.config bayt bayt
+  # eski hâl. Yalnız windows-2022: 2025 operatör kararıyla çıkarıldı (son 2025
+  # koşusu fe2024bcc, geçti).
+  # Yaklaşık 15 dk; 10 dakikası iki kez beklenen beş dakikalık koruma.
+  hostagent-windows-iis:
+    name: hostagent (IIS tracing, ${{ matrix.os }})
+    needs: hostagent-changes
+    if: needs.hostagent-changes.outputs.hostagent == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022]
+    defaults:
+      run:
+        working-directory: hostagent
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: hostagent/go.sum
+      - name: IIS + ASP.NET 4.x
+        shell: pwsh
+        run: |
+          Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools | Out-Null
+          Get-Service W3SVC
+      - name: OpenTelemetry .NET package
+        run: bash scripts/fetch-dotnet-auto.sh
+      - name: build agent
+        run: |
+          mkdir -p /c/CoremetryIT/bin
+          go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+      - name: Windows reads (event log, processes, permissions)
+        run: go test -count=1 -v -run '^TestWindows' ./internal/tracing
+      - name: integration test
+        env:
+          CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
+          CMA_IT_POOLS: '1'
+        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestWindowsServiceIISTracing$' ./cmd/coremetry-agent
+      - name: logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hostagent-windows-iis-logs-${{ matrix.os }}
+          path: |
+            C:\CoremetryIIS\logs
+            C:\CoremetryIIS\data
+            C:\ProgramData\OpenTelemetry .NET AutoInstrumentation\logs
           retention-days: 7
 
   security:

@@ -27,19 +27,19 @@ func TestResolveMaxOpenConns(t *testing.T) {
 		workers    int
 		want       int
 	}{
-		// Unset (0) → derive ingestSignals(5)*workers + 8 headroom.
-		{"default 8 workers", 0, 8, 48},
-		{"bumped 16 workers", 0, 16, 88},
-		{"low 4 workers", 0, 4, 28},
+		// Unset (0) → derive ingestSignals(5)*workers + 2 (server_logs) + 8 headroom.
+		{"default 8 workers", 0, 8, 50},
+		{"bumped 16 workers", 0, 16, 90},
+		{"low 4 workers", 0, 4, 30},
 		// Workers unset/garbage falls back to the 8-worker assumption so the
 		// pool is never derived to a starving size.
-		{"zero workers floors to 8", 0, 0, 48},
-		{"negative workers floors to 8", 0, -3, 48},
+		{"zero workers floors to 8", 0, 0, 50},
+		{"negative workers floors to 8", 0, -3, 50},
 		// Explicit operator override is honored verbatim (may be capping
 		// against CH server max_connections) — even when below the fan-out.
 		{"explicit override honored", 64, 16, 64},
 		{"explicit below fanout still honored", 10, 16, 10},
-		{"explicit equals derived", 48, 8, 48},
+		{"explicit equals derived", 50, 8, 50},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -85,11 +85,11 @@ func TestIngestFanout_WarnThreshold(t *testing.T) {
 		// silently under-provisioned.
 		{"32 conns 8 workers — stale math missed this", 32, 8, true},
 		{"24 conns 8 workers — old threshold exactly", 24, 8, true},
-		{"39 conns 8 workers — one below fan-out", 39, 8, true},
-		{"40 conns 8 workers — meets fan-out", 40, 8, false},
+		{"41 conns 8 workers — one below fan-out", 41, 8, true},
+		{"42 conns 8 workers — meets fan-out", 42, 8, false},
 		{"64 conns 16 workers — stale math missed this", 64, 16, true},
-		{"80 conns 16 workers — meets fan-out", 80, 16, false},
-		// Derived pool (unset → 5w+8) must never trip its own warning.
+		{"82 conns 16 workers — meets fan-out", 82, 16, false},
+		// Derived pool (unset → 5w+2+8) must never trip its own warning.
 		{"derived pool 8 workers", resolveMaxOpenConns(0, 8), 8, false},
 		{"derived pool 16 workers", resolveMaxOpenConns(0, 16), 16, false},
 	}

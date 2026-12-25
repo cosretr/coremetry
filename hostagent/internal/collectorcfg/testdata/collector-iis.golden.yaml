@@ -33,6 +33,11 @@ processors:
             - action: upsert
               key: service.namespace
               value: payments
+    resource/serverlog:
+        attributes:
+            - action: upsert
+              key: coremetry.agent.kind
+              value: windows-agent
     resourcedetection:
         detectors:
             - system
@@ -113,6 +118,7 @@ service:
                 - memory_limiter
                 - resourcedetection
                 - resource
+                - resource/serverlog
                 - batch
             receivers:
                 - windowseventlog/application

@@ -21,3 +21,21 @@ func ChartSettledSec(from, to, now time.Time) int64 {
 	}
 	return to.Unix()
 }
+
+// SparkGrid — satır içi mini grafiğin ızgarası: i. dilim
+// [SparkFromSec + i·SparkStepSec, +SparkStepSec). Bitişi SettledToSec'i aşan
+// dilim eksiktir, çizilmez.
+type SparkGrid struct {
+	SparkFromSec float64 `json:"sparkFromSec,omitempty"`
+	SparkStepSec float64 `json:"sparkStepSec,omitempty"`
+	SettledToSec int64   `json:"settledToSec,omitempty"`
+}
+
+// sparkGridFor — SAF. origin = dilim 0'ın başı (pencere başından önce olabilir).
+func sparkGridFor(origin time.Time, stepSec int64, to, now time.Time) SparkGrid {
+	return SparkGrid{
+		SparkFromSec: float64(origin.UnixNano()) / 1e9,
+		SparkStepSec: float64(stepSec),
+		SettledToSec: ChartSettledSec(origin, to, now),
+	}
+}
