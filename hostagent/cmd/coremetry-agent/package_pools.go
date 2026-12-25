@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
@@ -103,5 +104,11 @@ func (p *packagePools) same(t *config.Tracing) bool {
 }
 
 // poolsCommand is what to type for the pools later. Only the installed exe
-// may change them, and its folder is not in PATH.
-func poolsCommand(exe string) string { return fmt.Sprintf("& '%s' pools select", exe) }
+// may change them, and its folder is not in PATH. A path without a space works
+// in cmd as it does in PowerShell, which needs the & for a quoted one.
+func poolsCommand(exe string) string {
+	if strings.ContainsAny(exe, " ()&'") {
+		exe = "& '" + strings.ReplaceAll(exe, "'", "''") + "'"
+	}
+	return exe + " pools select"
+}

@@ -32,6 +32,19 @@ Soru sormadan (dağıtım aracıyla):
 - `-recycle-pools`: seçilen ve çalışan havuzları hemen yeniden başlatır. Yazılmazsa hiçbir havuz yeniden başlatılmaz.
 - Seçim `agent.yaml` dosyasındaki `tracing` bölümünde durur. Bölüm varken `install` yeniden sormaz.
 
+### Coremetry paketiyle kurulumda
+
+Ayarlar → Agents → Sunucu ekle ile indirilen paketteki tek komut (`.\coremetry-agent.exe install`) önce Collector bağlantısını dener, ajanı
+kurar ve başlatır; aynı soruları en son sorar.
+
+- IIS yoksa bu adım atlanır. Konsol yoksa (dağıtım aracı) soru sorulmaz: `-iis-pools` yazılmadıysa hiçbir havuz izlenmez ve sonradan
+  seçmenin komutu yazılır.
+- `-iis-pools` ile verilen ad sunucuda yoksa hiçbir şey kurulmaz.
+- Soruları Ctrl+C ile bırakmak ya da bu adımdaki bir hata ajanı kaldırmaz; ajan çalışmayı sürdürür, komut neyin tamamlanmadığını yazar.
+  Aynı komutu yeniden çalıştırınca, seçim yapılmamışsa yeniden sorulur.
+- Aynı komut kurulu ajanı yükseltir. `agent.yaml`, seçili havuzlar ve adları olduğu gibi kalır. Seçim varken farklı bir `-iis-pools`
+  uygulanmaz ve hata olarak yazılır; seçim `pools select` ile değişir.
+
 ## Yeniden başlatma
 
 İzleme, havuz yeniden başlayınca devreye girer; o zamana kadar listede `bekleyen-restart` yazar.
@@ -93,7 +106,7 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
 
 ## Bilinen sınırlar
 
-- Ajan yükseltilirken (`uninstall`, `install`) değişkenler silinip yeniden yazılır. Havuzlar bir sonraki yeniden başlamaya kadar
+- Ajan elle yükseltilirken (`uninstall`, `install`) değişkenler silinip yeniden yazılır; Coremetry paketiyle yükseltmede yerlerinde kalır. Havuzlar bir sonraki yeniden başlamaya kadar
   `bekleyen-restart` görünür; o sırada veri göndermeyi sürdürürler.
 - Ajan dururken uygulama çalışır, gönderemediği izler kaybolur.
 - `tracing` bölümü olan `agent.yaml` dosyasını v0.10.2714 ve öncesi ajan kabul etmez. Eski sürüme dönmeden önce bölümü silin.

@@ -299,7 +299,8 @@ jobs:
   # Uçtan uca Windows testi (cmd/coremetry-agent/integration_windows_test.go):
   # kurulum (sanal hesap + grup/ACL) → SCM start → gerçek otelcol-contrib →
   # metrik + olay günlüğü yerel OTLP alıcısına → aynısı ajanın kendi
-  # toplamasıyla → stop → uninstall. IIS
+  # toplamasıyla → stop → uninstall. Ayrıca Coremetry paketinden tek komutla
+  # kurulum, yükseltme ve havuz seçimi (package_windows_test.go). IIS
   # kurulur, iis.* metrikleri de beklenir. IIS havuzlarında izleme ayrı iştir
   # (hostagent-windows-iis): TestWindowsServiceIISTracing burada atlanır.
   hostagent-windows-it:
@@ -307,7 +308,7 @@ jobs:
     needs: hostagent-changes
     if: needs.hostagent-changes.outputs.hostagent == 'true'
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: hostagent
@@ -338,14 +339,17 @@ jobs:
           echo "${OTELCOL_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
           # Göreli ad: GNU tar "D:\..." yolunu uzak host (host:yol) sanıyor.
           cd "$RUNNER_TEMP" && tar -xzf "$f" -C /c/CoremetryIT/bin otelcol-contrib.exe
+      # Paket kurulumu testi IIS havuzu da seçer: izleme paketi gömülü olmalı.
+      - name: OpenTelemetry .NET package
+        run: bash scripts/fetch-dotnet-auto.sh
       - name: build agent
-        run: go build -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+        run: go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
       - name: integration test
         env:
           CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
           CMA_IT_COLLECTOR: C:\CoremetryIT\bin\otelcol-contrib.exe
           CMA_IT_IIS: '1'
-        run: go test -tags integration -count=1 -v -timeout 20m -run '^TestWindows(Service|Package)' ./cmd/coremetry-agent
+        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestWindows(Service|Package)' ./cmd/coremetry-agent
       - name: logs (on failure)
         if: failure()
         uses: actions/upload-artifact@v7

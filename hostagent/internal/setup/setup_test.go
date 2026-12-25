@@ -281,3 +281,143 @@ func TestUpgradeRefusals(t *testing.T) {
 		t.Fatal("started a switched-off agent, or did not upgrade it")
 	}
 }
+
+// fakePools writes down when it is asked and what the server had by then.
+type fakePools struct {
+	f            *fake
+	plan, choose error
+	disabled     bool
+	at           [2]string
+}
+
+func (p *fakePools) Plan(_ context.Context, cfg *config.Config, disabled bool) error {
+	if cfg.Environment != "prep" {
+		p.f.t.Errorf("plan with %+v", cfg)
+	}
+	p.f.log, p.disabled = append(p.f.log, "plan"), disabled
+	return p.plan
+}
+
+func (p *fakePools) Choose(cfgPath, installDir string) error {
+	p.f.log, p.at = append(p.f.log, "choose"), [2]string{cfgPath, installDir}
+	if !p.f.running {
+		p.f.t.Error("asked before the agent runs")
+	}
+	return p.choose
+}
+
+func (w *world) pools() *fakePools {
+	p := &fakePools{f: w.fake}
+	w.o.Pools = p
+	return p
+}
+
+func (w *world) did(want string) {
+	w.t.Helper()
+	if got := strings.Join(w.log, " "); got != want {
+		w.t.Fatalf("did %q, want %q\n%s", got, want, w.out.String())
+	}
+}
+
+// The pools come last, also when no data has arrived yet.
+func TestInstallAsksForPoolsLast(t *testing.T) {
+	w := newWorld(t)
+	p := w.pools()
+	w.noData = true
+	w.run(true, "Ajan kuruldu ve çalışıyor ama veri gitmiyor")
+	w.did("plan protect install start choose")
+	if p.at != [2]string{filepath.Join(w.o.DataDir, "agent.yaml"), `D:\Coremetry\Agent`} {
+		t.Errorf("asked with %q", p.at)
+	}
+}
+
+// What the command line asks for does not fit the server: nothing changes.
+// Without a connection nobody even looks at the pools.
+func TestPoolsPlanRefuses(t *testing.T) {
+	w := newWorld(t)
+	w.pools().plan = errors.New("bu sunucuda olmayan havuz")
+	w.run(true, "✓ Coremetry'ye ulaşıldı", "Kurulmadı. Sunucuda hiçbir şey değişmedi.\nNeden: bu sunucuda olmayan havuz.")
+	w.did("plan")
+	if _, err := os.Stat(w.o.DataDir); !os.IsNotExist(err) {
+		t.Error("data dir left behind")
+	}
+
+	w = newWorld(t)
+	w.pools()
+	w.collector = context.DeadlineExceeded
+	w.run(true, "Kurulmadı")
+	w.untouched()
+
+	w = newWorld(t)
+	w.upgradeFrom(connected)
+	w.pools().plan = errors.New("bu sunucuda olmayan havuz")
+	w.run(true, "hiçbir şey değişmedi")
+	w.did("plan")
+	if w.file("agent.exe") != "old" || !w.running {
+		t.Error("the old agent was touched")
+	}
+}
+
+// A failure with the pools takes nothing back and is said after the good news.
+func TestPoolsFailureKeepsTheAgent(t *testing.T) {
+	w := newWorld(t)
+	w.upgradeFrom(connected + "tracing:\n  iis_pools: [OrdersPool]\n  service_names: {OrdersPool: orders}\n")
+	before := w.file("agent.yaml")
+	w.o.Now = func() time.Time { return day.AddDate(-1, 0, 0) }
+	p := w.pools()
+	p.choose = errors.New("boom")
+	w.run(true, "Yükseltme tamam", "Ajan kurulu ve çalışıyor, ama IIS havuzları için istenen tamamlanmadı.\nNeden: boom")
+	w.did("plan stop swap start choose")
+	if !w.running || w.file("agent.exe") != "new" || w.file("agent.yaml") != before {
+		t.Errorf("running %v, exe %q\n%s", w.running, w.file("agent.exe"), w.file("agent.yaml"))
+	}
+	if p.at != [2]string{w.inst.Config, w.o.DataDir} {
+		t.Errorf("asked with %q", p.at)
+	}
+
+	// The same command again: up to date, and the step is offered once more.
+	w.log, p.choose = nil, nil
+	w.run(false, "zaten kurulu ve güncel")
+	w.did("choose")
+}
+
+func TestDisabledAgentIsNotAskedForPools(t *testing.T) {
+	w := newWorld(t)
+	w.upgradeFrom(connected)
+	w.inst.Disabled, w.running = true, false
+	p := w.pools()
+	w.run(false, "kapalı bırakıldı")
+	w.did("plan stop swap")
+	w.log = nil
+	w.run(false, "zaten kurulu ve güncel")
+	w.did("plan")
+	if !p.disabled {
+		t.Error("the plan does not know that the agent is off")
+	}
+}
+
+// Ctrl+C while the first delivery is awaited: the agent stays.
+func TestInterruptedWait(t *testing.T) {
+	w := newWorld(t)
+	w.pools()
+	w.noData = true
+	w.o.Deliver = time.Minute
+	ctx, cancel := context.WithCancel(context.Background())
+	w.o.Out = writerFunc(func(b []byte) (int, error) {
+		if strings.Contains(string(b), "Servis kuruldu") {
+			cancel()
+		}
+		return w.out.Write(b)
+	})
+	if err := Run(ctx, w.o); !errors.Is(err, ErrReported) {
+		t.Fatal(err)
+	}
+	w.did("plan protect install start")
+	if !w.running || !strings.Contains(w.out.String(), "Ajan kurulu ve çalışıyor") || !strings.Contains(w.out.String(), "aynı komutu yeniden") {
+		t.Errorf("%s", w.out.String())
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(b []byte) (int, error) { return f(b) }

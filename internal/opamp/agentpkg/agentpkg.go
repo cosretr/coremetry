@@ -61,24 +61,24 @@ func (s Settings) Normalize() (Settings, error) {
 	host := ""
 	switch e := s.CollectorEndpoint; {
 	case e == "":
-		return s, errors.New("Collector adresi zorunlu")
+		return s, errors.New("merkezi Collector adresi zorunlu")
 	case strings.Contains(e, "://"):
 		u, err := url.Parse(e)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-			return s, errors.New("Collector adresi https://sunucu[:port] ya da sunucu:port olmalı")
+			return s, errors.New("merkezi Collector adresi https://sunucu[:port] ya da sunucu:port olmalı")
 		}
 		s.CollectorEndpoint = strings.TrimRight(e, "/")
 		s.CollectorProtocol, host = "http", u.Hostname()
 	default:
 		h, port, err := net.SplitHostPort(e)
 		if err != nil || h == "" || port == "" || strings.ContainsAny(e, "/ @") {
-			return s, errors.New("Collector adresi https://sunucu[:port] ya da sunucu:port olmalı")
+			return s, errors.New("merkezi Collector adresi https://sunucu[:port] ya da sunucu:port olmalı")
 		}
 		s.CollectorProtocol, host = "grpc", h
 	}
 	u, err := url.Parse(s.CoremetryEndpoint)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "wss") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return s, errors.New("Coremetry adresi https://sunucu[:port] olmalı")
+		return s, errors.New("sunucuların bağlanacağı Coremetry adresi https://sunucu[:port] olmalı")
 	}
 	doms := []string{}
 	for _, d := range s.AllowedDomains {
@@ -94,12 +94,12 @@ func (s Settings) Normalize() (Settings, error) {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	if len(doms) == 0 {
 		if !domainRE.MatchString(host) {
-			return s, errors.New("Collector adresindeki ad geçersiz")
+			return s, errors.New("merkezi Collector adresindeki ad geçersiz")
 		}
 		doms = []string{host}
 	}
 	if !slices.ContainsFunc(doms, func(d string) bool { return host == d || strings.HasSuffix(host, "."+d) }) {
-		return s, fmt.Errorf("Collector adresi (%s) izinli alan adlarının altında değil", host)
+		return s, fmt.Errorf("merkezi Collector adresi (%s) izinli alan adlarının altında değil", host)
 	}
 	s.AllowedDomains = doms
 	if s.Proxy != "" {
@@ -222,7 +222,10 @@ func Document(s Settings, t Target) ([]byte, error) {
 
 const readme = "Bu klasörde Yönetici olarak açılmış komut penceresinde çalıştırın:\r\n\r\n" +
 	"    .\\coremetry-agent.exe install\r\n\r\n" +
-	"Sunucuya başka bir şey kurulmaz. Aynı komut kurulu ajanı yükseltir.\r\n" +
+	"Sunucuya başka bir şey kurulmaz. Aynı komut kurulu ajanı yükseltir.\r\n\r\n" +
+	"Sunucuda IIS varsa son adımda hangi uygulama havuzlarının izleneceği sorulur.\r\n" +
+	"Soru sorulmasın isterseniz komuta ekleyin: -iis-pools all, -iis-pools none ya da\r\n" +
+	"-iis-pools \"OrdersPool,Payments Api\". Hiçbir havuz siz istemeden yeniden başlatılmaz.\r\n\r\n" +
 	"Paketi yetkisiz kişilerle paylaşmayın: süresi dolana dek bununla sunucu eklenebilir.\r\n"
 
 // Write — paketi yazar. exe, imajdaki hazır sıkıştırılmış girdidir ve yeniden

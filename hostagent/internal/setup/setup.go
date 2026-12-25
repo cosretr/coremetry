@@ -362,8 +362,12 @@ func (r *run) delivered(ctx context.Context, cfgPath string, begun time.Time) (l
 			r.step(true, "Veri gidiyor", "")
 			return "", nil
 		}
-		if err := r.wait(ctx); err != nil {
-			return "", err
+		if r.wait(ctx) != nil { // Ctrl+C
+			r.say("\nBeklemek kesildi. Ajan kurulu ve çalışıyor; verinin gittiği henüz görülmedi.")
+			if r.Pools != nil {
+				r.say("IIS havuzları adımına gelinmedi. Devam etmek için aynı komutu yeniden çalıştırın.")
+			}
+			return "", ErrReported
 		}
 	}
 	r.step(false, "Veri henüz gitmedi", "")

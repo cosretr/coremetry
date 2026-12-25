@@ -99,9 +99,9 @@ func (c *prompt) hint() string {
 	return "Sonradan seçmek için: " + cmp.Or(c.later, "coremetry-agent pools select") + "\n"
 }
 
-// installPools is the last step of install: the service exists. It does not
-// run yet, except when a package was installed. An error means that what was asked for did not happen; the agent
-// itself is installed.
+// installPools is the last step of install: the service exists (after a
+// package install it runs, too). An error means that what was asked for did
+// not happen; the agent itself is installed.
 func installPools(ctx func() (context.Context, func()), eng poolEngine, cfgPath string, step poolStep, f poolFlags, c *prompt) error {
 	switch step {
 	case stepKeep:

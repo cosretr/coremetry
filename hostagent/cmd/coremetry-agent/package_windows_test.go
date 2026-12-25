@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -22,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
@@ -33,6 +35,9 @@ import (
 // TestWindowsPackageInstall — the one command from an unpacked Coremetry
 // package: refused while the Collector is down, installed, unchanged when run
 // again, upgraded from a second package, uninstalled. TLS with an own CA.
+// With CMA_IT_IIS=1 it makes application pools without a process and chooses
+// them with flags; the agent must be built with -tags dotnetauto then. The
+// questions themselves need a console: package_pools_test.go.
 func TestWindowsPackageInstall(t *testing.T) {
 	agent, collector := os.Getenv("CMA_IT_AGENT"), os.Getenv("CMA_IT_COLLECTOR")
 	if agent == "" || collector == "" {
@@ -45,6 +50,52 @@ func TestWindowsPackageInstall(t *testing.T) {
 	}
 	installDir, logDir := filepath.Join(base, "install"), filepath.Join(base, "logs")
 	t.Cleanup(func() { forceRemove(t); _ = os.RemoveAll(data); _ = os.RemoveAll(installDir) })
+
+	// The texts are matched letter for letter: redirected output is in the
+	// code page of the console, if there is one (screen.go).
+	if cp, err := windows.GetConsoleOutputCP(); err == nil && cp != 0 {
+		if err := windows.SetConsoleOutputCP(65001); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = windows.SetConsoleOutputCP(cp) })
+	}
+	const poolA, poolB = "itPackage", "it package b"
+	iis := os.Getenv("CMA_IT_IIS") == "1"
+	if iis {
+		for _, p := range []string{poolA, poolB} {
+			if out, err := exec.Command(appcmdPath(), "add", "apppool", "/name:"+p, "/managedRuntimeVersion:v4.0").CombinedOutput(); err != nil {
+				t.Fatalf("appcmd: %v: %s", err, out)
+			}
+			t.Cleanup(func() { _ = exec.Command(appcmdPath(), "delete", "apppool", "/apppool.name:"+p).Run() })
+		}
+	}
+	pools := &iisIT{t: t}
+	var before []byte
+	if iis {
+		before = pools.config()
+	}
+	agentYAML := filepath.Join(data, "agent.yaml")
+	yaml := func() string {
+		t.Helper()
+		b, err := os.ReadFile(agentYAML)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	// The service or the command writes it within one round.
+	waitName := func(pool, service string) {
+		t.Helper()
+		for end := time.Now().Add(time.Minute); ; time.Sleep(time.Second) {
+			got := pools.pool(pool).Env["OTEL_SERVICE_NAME"]
+			if got == service {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("%s has the service name %q, want %q", pool, got, service)
+			}
+		}
+	}
 
 	ca, cert, key := itCertificate(t)
 	pack := func(name string, extra string) string {
@@ -73,11 +124,11 @@ coremetry:
 `, time.Now().Add(time.Hour).UTC().Format(time.RFC3339), itEnv))
 		return dir
 	}
-	install := func(dir string, code int, want ...string) {
+	installWith := func(dir string, flags []string, code int, want ...string) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, filepath.Join(dir, ExeName), "install", "-dir", installDir, "-log-dir", logDir)
+		cmd := exec.CommandContext(ctx, filepath.Join(dir, ExeName), append([]string{"install", "-dir", installDir, "-log-dir", logDir}, flags...)...)
 		out, _ := cmd.CombinedOutput()
 		t.Logf("install from %s:\n%s", filepath.Base(dir), out)
 		if got := cmd.ProcessState.ExitCode(); got != code {
@@ -92,15 +143,23 @@ coremetry:
 			t.Fatal("the token is on the screen")
 		}
 	}
+	install := func(dir string, code int, want ...string) { t.Helper(); installWith(dir, nil, code, want...) }
+	nothing := func(when string) {
+		t.Helper()
+		if a, err := installedAgent(); err != nil || a != nil {
+			t.Fatalf("%s: service %+v (%v)", when, a, err)
+		}
+		if _, err := os.Stat(data); !os.IsNotExist(err) {
+			t.Fatalf("%s: data dir left behind", when)
+		}
+		if iis && !bytes.Equal(pools.config(), before) {
+			t.Fatalf("%s: applicationHost.config changed", when)
+		}
+	}
 
 	first := pack("first", "")
-	install(first, 1, "✗ Collector'a ulaşılamadı", "Sunucuda hiçbir şey değişmedi")
-	if _, _, err := openAgentService(); err == nil {
-		t.Fatal("service created although the Collector is down")
-	}
-	if _, err := os.Stat(data); !os.IsNotExist(err) {
-		t.Fatal("data dir left behind")
-	}
+	installWith(first, []string{"-iis-pools", "all"}, 1, "✗ Collector'a ulaşılamadı", "Sunucuda hiçbir şey değişmedi")
+	nothing("the Collector is down")
 
 	// The central Collector and Coremetry.
 	sinkOut, sinkCfg := filepath.Join(base, "out.json"), filepath.Join(base, "sink.yaml")
@@ -149,7 +208,21 @@ service:
 		}
 	}
 
-	install(first, 0, "✓ Collector'a ulaşıldı", "✓ Coremetry'ye ulaşıldı", "✓ Servis kuruldu", "✓ Veri gidiyor", "Kurulum tamam")
+	installWith(first, []string{"-iis-pools", "itNoSuchPool"}, 1, "itNoSuchPool", "Sunucuda hiçbir şey değişmedi")
+	nothing("a pool that is not there")
+
+	// No flag and no console: no question, no pool, and how to do it later.
+	says := []string{"✓ Collector'a ulaşıldı", "✓ Coremetry'ye ulaşıldı", "✓ Servis kuruldu", "✓ Veri gidiyor", "Kurulum tamam"}
+	if iis {
+		says = append(says, "hiçbiri izlenmeyecek", "pools select")
+	}
+	install(first, 0, says...)
+	if strings.Contains(yaml(), "tracing:") {
+		t.Errorf("a pool was chosen by itself:\n%s", yaml())
+	}
+	if iis && !bytes.Equal(pools.config(), before) {
+		t.Error("applicationHost.config changed although nobody chose a pool")
+	}
 	waitSink(t, sinkOut, 0, []string{"system.memory.utilization"}, 10*time.Second)
 	delivering := func(a opamptest.Agent) bool {
 		return a.Connected && a.Health.GetHealthy() && a.Health.GetComponentHealthMap()[control.ComponentDelivery].GetStatus() == control.DeliveryOK
@@ -163,9 +236,40 @@ service:
 
 	install(first, 0, "zaten kurulu ve güncel")
 
-	second := pack("second", "\nnext")
-	install(second, 0, "Coremetry ajanı yükseltiliyor", "✓ Mevcut ayarlar korunuyor", "✓ Yeni sürüm çalışıyor", "✓ Veri gidiyor", "Yükseltme tamam")
 	exe := installedExePath(installDir)
+	upgraded := []string{"Coremetry ajanı yükseltiliyor", "✓ Mevcut ayarlar korunuyor", "✓ Yeni sürüm çalışıyor", "✓ Veri gidiyor", "Yükseltme tamam"}
+	if iis {
+		// The same command with a flag chooses, on the running agent. Then the
+		// pool gets a name, as the question about it would write it.
+		installWith(first, []string{"-iis-pools", poolA}, 0, "zaten kurulu ve güncel", poolA+": ")
+		waitName(poolA, "itpackage")
+		if err := os.WriteFile(agentYAML, []byte(strings.TrimRight(yaml(), "\r\n")+"\n  service_names:\n    "+poolA+": it-package\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(exe, "pools", "select", "-iis-pools", poolA+","+poolB).CombinedOutput(); err != nil {
+			t.Fatalf("pools select: %v: %s", err, out)
+		}
+		waitName(poolA, "it-package")
+		upgraded = append(upgraded, "seçim korunuyor ("+poolA+", "+poolB+")")
+	}
+	kept := yaml()
+
+	second := pack("second", "\nnext")
+	install(second, 0, upgraded...)
+	if yaml() != kept {
+		t.Errorf("agent.yaml after the upgrade:\n%s\nwas\n%s", yaml(), kept)
+	}
+	if iis {
+		waitName(poolA, "it-package")
+		if pools.pool(poolB).Env["COR_ENABLE_PROFILING"] != "1" {
+			t.Errorf("%s lost its variables in the upgrade", poolB)
+		}
+		// Another choice is refused aloud, and the agent runs on.
+		installWith(second, []string{"-iis-pools", "none"}, 1, "zaten kurulu ve güncel", "Ajan kurulu ve çalışıyor", "seçim korundu")
+		if yaml() != kept {
+			t.Errorf("agent.yaml after a refused choice:\n%s", yaml())
+		}
+	}
 	if fileSHA256(t, exe) != fileSHA256(t, filepath.Join(second, ExeName)) {
 		t.Error("the service still has the old file")
 	}
@@ -193,6 +297,9 @@ service:
 	}
 	if out, err := exec.Command(agent, "uninstall").CombinedOutput(); err != nil {
 		t.Fatalf("uninstall: %v: %s", err, out)
+	}
+	if iis && !bytes.Equal(pools.config(), before) { // no process: nothing waits for a restart
+		t.Errorf("applicationHost.config is not what it was:\n%s", pools.config())
 	}
 }
 
