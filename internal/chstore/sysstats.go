@@ -226,6 +226,13 @@ type IngestDrops struct {
 	SpansPipeline   int64 `json:"spansPipeline"`
 	LogsPipeline    int64 `json:"logsPipeline"`
 	MetricsPipeline int64 `json:"metricsPipeline"`
+	// server_logs tüketicisi (otlp/server_log_guard.go). QueueFull ve
+	// WriteFailed kayıptır; TooOld / Future kayıp DEĞİL (zaman damgası sınırı
+	// dışındaki kayıt `logs` tablosuna yazılır). Yol kullanılmadıysa alan yok.
+	ServerLogsQueueFull   int64 `json:"serverLogsQueueFull,omitempty"`
+	ServerLogsWriteFailed int64 `json:"serverLogsWriteFailed,omitempty"`
+	ServerLogsTooOld      int64 `json:"serverLogsTooOld,omitempty"`
+	ServerLogsFuture      int64 `json:"serverLogsFuture,omitempty"`
 }
 
 type SystemSnapshot struct {
