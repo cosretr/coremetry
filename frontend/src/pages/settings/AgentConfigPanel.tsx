@@ -24,6 +24,11 @@ const STATE: Record<OpampConfigState, { label: string; status: Status }> = {
   rolled_back: { label: 'Geri döndü', status: 'critical' },
 };
 
+// Sunucudaki applied_hash, ajanın last_remote_config_hash'idir (S5): APPLYING /
+// FAILED iken alınan konfigi gösterir, çalışanı değil.
+export const runningHash = (configStatus?: string, appliedHash?: string): string =>
+  (configStatus === 'applied' && appliedHash) || '';
+
 export function AgentConfigPanel({ agent, config, desiredHash, appliedHash, isAdmin }: {
   agent: OpampAgent; config: OpampAgentConfig; desiredHash?: string; appliedHash?: string; isAdmin: boolean;
 }) {
@@ -34,6 +39,7 @@ export function AgentConfigPanel({ agent, config, desiredHash, appliedHash, isAd
   const off = config.agentSwitch === 'off';
   const st = STATE[config.state] ?? STATE.none;
   const want = config.wantHash || desiredHash || '';
+  const running = runningHash(agent.configStatus, appliedHash);
 
   const toggle = async () => {
     const to: OpampOnOff = off ? 'on' : 'off';
@@ -53,7 +59,7 @@ export function AgentConfigPanel({ agent, config, desiredHash, appliedHash, isAd
         { k: 'Hata', v: config.error ?? '', title: config.error },
         { k: 'Ajan', v: off ? 'Kapalı' : 'Açık' },
         { k: 'Katmanlar', v: config.layers.map(l => `${SCOPE_LABEL[l.scope]}: ${l.name} r${l.revision}`).join(', '), title: config.layers.map(l => l.fileKey).join('\n') },
-        { k: 'İstenen / uygulanan', v: want ? `${want.slice(0, 12)} / ${appliedHash ? appliedHash.slice(0, 12) : 'yok'}` : '', mono: true, title: `${want}\n${appliedHash ?? ''}` },
+        { k: 'İstenen / uygulanan', v: want ? `${want.slice(0, 12)} / ${running ? running.slice(0, 12) : '—'}` : '', mono: true, title: `${want}\n${running}` },
       ]} />
       {isAdmin && (
         <div className="mt-2 flex flex-wrap items-center gap-2">

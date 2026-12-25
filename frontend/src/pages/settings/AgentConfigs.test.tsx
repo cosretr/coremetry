@@ -137,6 +137,21 @@ describe('AgentConfigPanel', () => {
     expect(api.switchOpampAgent).toHaveBeenCalledWith('u1', 'off');
   });
 
+  // S5: applied_hash = last_remote_config_hash; APPLYING / FAILED iken ajanın
+  // aldığı hash'tir, çalışan konfig değil.
+  it('APPLIED olmayan hash "uygulanan" diye gösterilmez', async () => {
+    const want = 'a'.repeat(64);
+    for (const configStatus of ['applying', 'failed']) {
+      mount(<AgentConfigPanel agent={{ ...agent, configStatus }} config={cfg} appliedHash={want} isAdmin={false} />, 'viewer');
+      await tick();
+      expect(text()).toContain(`${'a'.repeat(12)} / —`);
+      act(() => { root?.unmount(); }); host?.remove();
+    }
+    mount(<AgentConfigPanel agent={{ ...agent, configStatus: 'applied' }} config={{ ...cfg, state: 'applied' }} appliedHash={want} isAdmin={false} />, 'viewer');
+    await tick();
+    expect(text()).toContain(`${'a'.repeat(12)} / ${'a'.repeat(12)}`);
+  });
+
   it('viewer düğme görmez; Collector\'da bölüm yok', async () => {
     mount(<><AgentConfigPanel agent={agent} config={cfg} isAdmin={false} /></>, 'viewer');
     await tick();

@@ -20,7 +20,7 @@ import type { Status } from '@/lib/statusTone';
 import type { OpampAgent, OpampAgentEvent, OpampAgentKind, OpampHealth, OpampToken } from '@/lib/types';
 import { humanize } from './shared';
 import { ConfigsSection } from './AgentConfigs';
-import { AgentConfigPanel } from './AgentConfigPanel';
+import { AgentConfigPanel, runningHash } from './AgentConfigPanel';
 
 // AgentsTab — OpAMP dilim 1d (docs/agent/opamp-server-design.md K8): OpAMP ile
 // bağlanan ajanların envanteri (Collector'lar ve Coremetry Windows ajanı) ve
@@ -278,7 +278,7 @@ function AgentSheet({ id, isAdmin, onClose }: { id: string; isAdmin: boolean; on
                 { k: 'Son hata', v: d.lastError ?? '', title: d.lastError },
                 { k: 'Konfig durumu', v: a.configStatus ?? '' },
                 { k: 'Efektif konfig', v: a.effectiveHash ? a.effectiveHash.slice(0, 12) : '', mono: true, title: a.effectiveHash },
-                { k: 'Uygulanan hash', v: d.appliedHash ? d.appliedHash.slice(0, 12) : '', mono: true, title: d.appliedHash },
+                { k: 'Uygulanan hash', v: runningHash(a.configStatus, d.appliedHash).slice(0, 12), mono: true, title: runningHash(a.configStatus, d.appliedHash) },
               ]} />
             </SheetSection>
             {d.config && <AgentConfigPanel agent={a} config={d.config} desiredHash={d.desiredHash} appliedHash={d.appliedHash} isAdmin={isAdmin} />}
