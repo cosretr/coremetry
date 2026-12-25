@@ -440,6 +440,13 @@ export function apiErrorText(e: unknown, fallback = 'Request failed'): string {
   return body || fallback;
 }
 
+/** OpAMP konfig yazmaları (dilim 2a) — hepsi JSON POST. */
+function postOpamp<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(`/api/opamp/${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+}
+
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return request<T>(path, signal ? { signal } : undefined);
 }
@@ -2948,6 +2955,23 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(b),
     }),
+  // Remote config (dilim 2a). Yazmalar admin; prod'a ulaşan yayın ikinci onay bekler.
+  opampConfigs: (signal?: AbortSignal) => get<{ layers: import('./types').OpampLayer[]; ready: boolean }>('/api/opamp/configs', signal),
+  opampConfig: (id: string, signal?: AbortSignal) =>
+    get<import('./types').OpampLayerDetail>(`/api/opamp/configs/${encodeURIComponent(id)}`, signal),
+  previewOpampConfig: (b: import('./types').OpampConfigForm) =>
+    postOpamp<{ impact: import('./types').OpampImpact; body: string; fileKey: string }>('configs/preview', b),
+  createOpampConfig: (b: import('./types').OpampConfigForm) => postOpamp<import('./types').OpampConfigResult>('configs', b),
+  reviseOpampConfig: (id: string, b: Pick<import('./types').OpampConfigForm, 'intent' | 'comment' | 'expectedRevision' | 'remove'>) =>
+    postOpamp<import('./types').OpampConfigResult>(`configs/${encodeURIComponent(id)}/revisions`, b),
+  rollbackOpampConfig: (id: string, b: { expectedRevision: number; toRevision: number; comment: string }) =>
+    postOpamp<import('./types').OpampConfigResult>(`configs/${encodeURIComponent(id)}/rollback`, b),
+  reviewOpampConfig: (id: string) => postOpamp<import('./types').OpampLayerReview>(`configs/${encodeURIComponent(id)}/approval`, {}),
+  approveOpampConfig: (id: string, token: string) =>
+    postOpamp<import('./types').OpampConfigResult>(`configs/${encodeURIComponent(id)}/approve`, { token }),
+  rejectOpampConfig: (id: string) => postOpamp<import('./types').OpampConfigResult>(`configs/${encodeURIComponent(id)}/reject`, {}),
+  switchOpampAgent: (uid: string, agent: import('./types').OpampOnOff) =>
+    postOpamp<import('./types').OpampConfigResult>(`agents/${encodeURIComponent(uid)}/switch`, { agent }),
   revokeOpampToken: (id: string) =>
     request<{ ok: boolean; published: boolean }>(`/api/admin/opamp/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 

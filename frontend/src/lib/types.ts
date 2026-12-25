@@ -14898,7 +14898,60 @@ export interface OpampAgentDetail {
   desiredHash?: string;
   appliedHash?: string;
   events?: OpampAgentEvent[];
+  config?: OpampAgentConfig | null;
 }
+
+// ── OpAMP remote config (dilim 2a) — Go: internal/api/opamp_config*.go ────
+/** opamp.ConfigState aynası. */
+export type OpampConfigState = 'none' | 'pending' | 'applying' | 'stalled' | 'applied' | 'rolled_back';
+export type OpampLayerScope = 'base' | 'env' | 'fleet' | 'host';
+export type OpampOnOff = 'on' | 'off';
+
+/** Ajan çekmecesinin konfig bölümü (opampAgentConfigView). */
+export interface OpampAgentConfig {
+  managed: boolean;
+  state: OpampConfigState;
+  wantHash?: string;
+  agentSwitch?: OpampOnOff;
+  layers: { id: string; name: string; scope: OpampLayerScope; fileKey: string; revision: number }[];
+  hostPending: boolean;
+  error?: string;
+}
+
+/** Niyet belgesi (opamp.Intent). Alan yok = yerel değer; boş liste = açıkça boş. */
+export interface OpampIntent {
+  agent?: OpampOnOff;
+  instrumentation?: 'auto' | 'off';
+  collectionInterval?: string;
+  receivers?: { hostmetrics?: OpampOnOff; windowsperfcounters?: OpampOnOff; iis?: OpampOnOff; windowseventlog?: string[] };
+  exclude?: string[];
+  serviceNames?: Record<string, string>;
+}
+
+export interface OpampImpact { affected: number; connected: number; byEnv: Record<string, number>; hosts: string[]; needsApproval: boolean }
+
+export interface OpampPendingChange {
+  action: 'publish' | 'rollback' | 'remove'; sourceRev?: number; author: string; comment?: string; at: number; mine: boolean; body?: string;
+}
+
+export interface OpampLayer {
+  id: string; name: string; scope: OpampLayerScope; env?: string; fleet?: string; uid?: string; fileKey: string;
+  revision: number; active: boolean; updatedBy?: string; updatedAt: number; impact: OpampImpact; pending?: OpampPendingChange;
+}
+
+export interface OpampRevision {
+  revision: number; action: 'publish' | 'rollback' | 'remove'; sourceRev?: number; author: string; approvedBy?: string;
+  comment?: string; createdAt: number; current: boolean; body: string;
+}
+
+export interface OpampLayerDetail { layer: OpampLayer; revisions: OpampRevision[]; intent: OpampIntent | null }
+export interface OpampLayerReview extends OpampLayerDetail { token: string; expiresAt: number }
+
+export interface OpampConfigForm {
+  scope: OpampLayerScope; name: string; env: string; fleet: string; uid?: string; intent: OpampIntent; comment: string;
+  expectedRevision?: number; remove?: boolean;
+}
+export interface OpampConfigResult { layerId: string; status: 'published' | 'pending' | 'rejected'; revision: number; affected: number; notified: boolean }
 
 /** opampTokenView aynası — sır ya da hash yok. */
 export interface OpampToken {
