@@ -81,6 +81,15 @@ describe('externalTrendSeries — kova genişliği tablosu', () => {
   });
 });
 
+// v0.10.2706 (operatör: "grafiklerin bitiminde çizgi direkt aşağıya iniyor").
+describe('verisi henüz tamamlanmamış son kovalar', () => {
+  it('sunucunun sınırını aşan kova 0 çizilmez; sınır yoksa pencere sonu', () => {
+    const pts = [pt(0, 60), pt(60, 60), pt(120, 3)]; // 180–240 hiç gelmedi
+    expect(externalTrendSeries(pts, 60, 0, 240, 150).calls[0].points.map(p => p.value)).toEqual([1, 1]);
+    expect(externalTrendSeries(pts, 60, 0, 240).calls[0].points.map(p => p.value)).toEqual([1, 1, 0.05, 0]);
+  });
+});
+
 describe('sparkValues', () => {
   it('adım ızgarası: çağrısız adım 0', () => {
     expect(sparkValues([{ t: 0, calls: 3, errors: 0 }, { t: 240, calls: 1, errors: 1 }], 120, 0, 360)).toEqual([3, 0, 1]);

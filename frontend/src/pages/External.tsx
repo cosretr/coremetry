@@ -308,7 +308,7 @@ export default function ExternalPage() {
                 case 'p95Ms': return r.p95Ms ? fixed(r.p95Ms, 0, lang) : null;
                 case 'p99Ms': return fixed(r.p99Ms, 0, lang);
                 case 'trend': {
-                  const v = sparkValues(r.spark, page?.sparkStepSec, fromSec, toSec);
+                  const v = sparkValues(r.spark, page?.sparkStepSec, fromSec, page?.settledToSec ?? toSec);
                   return v.length ? <Sparkline values={v} width={80} height={18} color="var(--text3)" title={t('extd.col.calls', lang)} /> : null;
                 }
                 case 'callers':

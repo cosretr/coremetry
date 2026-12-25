@@ -46,12 +46,14 @@ export function HostStrip({ info = false, help, children }: { info?: boolean; he
  * min / maks / ortalama tablosu düğmeyle açılır.
  * `storageKey` iki kullanım (host / yol odağı) için ayrı panel tercihi.
  */
-export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pending, storageKey, titleSuffix, onZoom, onZoomReset, exploreHref }: {
+export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, settledSec, pending, storageKey, titleSuffix, onZoom, onZoomReset, exploreHref }: {
   points: ReadonlyArray<ExternalTrendPoint> | undefined;
   bucketSec: number | undefined;
   range: TimeRange;
   fromSec: number;
   toSec: number;
+  /** Sunucunun settledToSec'i. */
+  settledSec?: number;
   pending: boolean;
   storageKey: string;
   titleSuffix?: string;
@@ -61,7 +63,7 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, pend
   exploreHref?: (aggs: readonly SpanChartAgg[]) => string;
 }) {
   const lang = useLang();
-  const s = useMemo(() => externalTrendSeries(points, bucketSec, fromSec, toSec), [points, bucketSec, fromSec, toSec]);
+  const s = useMemo(() => externalTrendSeries(points, bucketSec, fromSec, toSec, settledSec), [points, bucketSec, fromSec, toSec, settledSec]);
   // v0.10.2673 — Hata % ve gecikme kısa sessizliği köprüler: en az 5 dk
   // (10 sn kovada 30 kova; 1 dk / 5 dk'da 5) — /database ile aynı kural.
   const bridge = dbTrendBridgeBuckets(bucketSec);

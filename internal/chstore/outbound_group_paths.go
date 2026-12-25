@@ -25,20 +25,22 @@ import (
 // grup bu pencerede yok. GroupIgnored: kaynak grup kuramıyor (MV pencereyi
 // kapsamıyor), satır okunmadı.
 type ExternalGroupPathsPage struct {
-	Key          string                  `json:"key"`
-	Caller       string                  `json:"caller,omitempty"` // "rest"te boş
-	Targets      int                     `json:"targets"`
-	Source       string                  `json:"source"`
-	BucketSec    int                     `json:"bucketSec"`
-	Scope        OutboundScope           `json:"scope"`
-	GroupIgnored bool                    `json:"groupIgnored,omitempty"`
-	Sort         string                  `json:"sort"`
-	Order        string                  `json:"order"`
-	Limit        int                     `json:"limit"`
-	Offset       int                     `json:"offset"`
-	Total        uint64                  `json:"total"`
-	Rows         []ExternalPathRow       `json:"rows"`
-	Focus        *ExternalGroupPathFocus `json:"focus,omitempty"`
+	Key     string `json:"key"`
+	Caller  string `json:"caller,omitempty"` // "rest"te boş
+	Targets int    `json:"targets"`
+	// MethodOptions — grubun bütün metotları (süzgeç seçenekleri).
+	MethodOptions []string                `json:"methodOptions,omitempty"`
+	Source        string                  `json:"source"`
+	BucketSec     int                     `json:"bucketSec"`
+	Scope         OutboundScope           `json:"scope"`
+	GroupIgnored  bool                    `json:"groupIgnored,omitempty"`
+	Sort          string                  `json:"sort"`
+	Order         string                  `json:"order"`
+	Limit         int                     `json:"limit"`
+	Offset        int                     `json:"offset"`
+	Total         uint64                  `json:"total"`
+	Rows          []ExternalPathRow       `json:"rows"`
+	Focus         *ExternalGroupPathFocus `json:"focus,omitempty"`
 }
 
 // ExternalGroupPathFocus — ?path=: yolu çağrılan hedefler (en çok
@@ -165,6 +167,10 @@ func outboundGroupPathHostsSQL(table string, rest, hasMethod, hasEnv bool, scope
 		` + outboundSettings()
 }
 
+func outboundGroupMethodsSQL(table string, rest, hasEnv bool, scopeSQL string) string {
+	return outboundMethodOptionsSelect(outboundGroupKeyWhere(table, rest, hasEnv, false, false, false, scopeSQL))
+}
+
 // GetOutboundGroupPaths — grubun yol sayfası (+ isteğe bağlı odak yolu).
 func (s *Store) GetOutboundGroupPaths(ctx context.Context, plan OutboundPlan, key string, q OutboundReadQuery,
 	srt OutboundPathsSort, limit, offset int, focusPath *string) (*ExternalGroupPathsPage, error) {
@@ -193,6 +199,16 @@ func (s *Store) GetOutboundGroupPaths(ctx context.Context, plan OutboundPlan, ke
 	eg, ectx := errgroup.WithContext(ctx)
 	eg.Go(func() (e error) {
 		page.Rows, page.Total, e = s.outboundGroupPathRows(ectx, plan, key, cl, q, srt, limit, offset)
+		return e
+	})
+	eg.Go(func() (e error) {
+		all := q
+		all.Method, all.Q = "", ""
+		start := q.From.Truncate(time.Duration(plan.BucketSec) * time.Second)
+		scopeSQL, scopeArgs := outboundScopeFilter(q.Scope, q.From, q.To)
+		page.MethodOptions, e = s.outboundMethodOptions(ectx,
+			outboundGroupMethodsSQL(outboundTableOf(plan.Table), key == OutboundGroupRest, q.Env != "", scopeSQL),
+			outboundGroupKeyArgs(key, cl, start, all, scopeArgs, nil))
 		return e
 	})
 	if focusPath != nil {

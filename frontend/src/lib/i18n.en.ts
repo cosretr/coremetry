@@ -6836,7 +6836,7 @@ export const EN: Record<string, string> = {
   'outb.grp.rest': 'Other single-caller targets',
   'outb.grp.targets': '{n} targets',
   'outb.grp.targetsOf': '{m} / {n} targets',
-  'outb.grp.errTargets': 'errors on {n} targets',
+  'outb.grp.errTargets': 'high errors on {n} targets',
   'outb.grp.count': '{n} targets · {m} in {g} groups',
   'outb.grp.capped': 'first {n} single rows',
   'outb.grp.shown': 'Showing {n} / {total} targets.',

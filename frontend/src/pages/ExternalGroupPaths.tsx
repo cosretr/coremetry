@@ -86,11 +86,7 @@ export default function ExternalGroupPathsPage() {
   });
   const page = q.data;
   const focus = page?.focus?.path === path ? page.focus : undefined;
-  const methodOptions = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of page?.rows ?? []) for (const m of r.methods ?? []) if (m) set.add(m);
-    return [...set].sort();
-  }, [page]);
+  const methodOptions = page?.methodOptions ?? [];
 
   const caller = group.startsWith('caller:') ? group.slice('caller:'.length) : '';
   const cols = useMemo(() => hostCols(lang, !caller), [lang, caller]);

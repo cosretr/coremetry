@@ -61,6 +61,8 @@ export function dbTrendGrid(
   bucketSec: number | undefined,
   fromSec: number,
   toSec: number,
+  /** Sunucunun settledToSec'i: bitişi bunu aşan kova eksiktir. */
+  settledSec: number = toSec,
 ): DbTrendGrid {
   const out: DbTrendGrid = { calls: [], errors: [], avg: [], p99: [] };
   const pts = points ?? [];
@@ -81,7 +83,7 @@ export function dbTrendGrid(
     const p = bySec.get(t);
     const time = t * 1e9;
     // Dolmakta olan kova: yalnız ızgara biliniyorsa söylenebilir.
-    const partial = fill && t + step > toSec;
+    const partial = fill && t + step > settledSec;
     out.calls.push({ time, value: partial ? NaN : p ? num(p.rps) : (fill ? 0 : NaN) });
     out.errors.push({ time, value: p ? num(p.errorRate) : NaN });
     out.avg.push({ time, value: p ? num(p.avgMs) : NaN });

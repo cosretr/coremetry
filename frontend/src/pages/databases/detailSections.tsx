@@ -369,7 +369,7 @@ export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset
 }) {
   const lang = useLang();
   const grid = useMemo(
-    () => dbTrendGrid(trend?.points, trend?.bucketSec, xRange.from, xRange.to),
+    () => dbTrendGrid(trend?.points, trend?.bucketSec, xRange.from, xRange.to, trend?.settledToSec),
     [trend, xRange.from, xRange.to]);
   const bucketSec = trend?.bucketSec;
   const panels = useMemo(() => {

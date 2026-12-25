@@ -39,6 +39,11 @@ describe('dbTrendGrid', () => {
     expect([vals(g.avg)[0], vals(g.p99)[0]]).toEqual([12, 40]);
   });
 
+  it('sunucunun settledToSec sınırını aşan kova 0 çizilmez (v0.10.2706)', () => {
+    const g = dbTrendGrid(pts, 60, from, to, T0 + 570);
+    expect(vals(g.calls).slice(-3)).toEqual([0, null, null]);
+  });
+
   it('ızgara pencere başından kova hizasıyla başlar (5 dk)', () => {
     const g = dbTrendGrid([pt(T0 + 600)], 300, T0 + 100, T0 + 1450);
     expect(g.calls.map(x => x.time / 1e9)).toEqual([T0, T0 + 300, T0 + 600, T0 + 900, T0 + 1200]);

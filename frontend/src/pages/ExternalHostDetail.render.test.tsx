@@ -72,7 +72,7 @@ const ROW: ExternalHost = {
 const LIST: ExternalHostsPage = { hosts: [ROW], source: 'outbound_summary_1m', bucketSec: 60, sparkStepSec: 120, scope: 'external' };
 const PATHS: ExternalPathsPage = {
   host: HOST, source: 'outbound_summary_1m', bucketSec: 60, windowS: 3600, scope: 'external',
-  sort: 'calls', order: 'desc', limit: 50, offset: 0, total: 1,
+  sort: 'calls', order: 'desc', limit: 50, offset: 0, total: 1, methodOptions: ['GET', 'POST', 'PUT'],
   rows: [{ path: '/v1/charge/{id}', methods: ['GET', 'POST'], calls: 800, errors: 4, errorRate: 0.5, p99Ms: 200 }],
 };
 const NOW_S = Math.floor(Date.now() / 1000 / 300) * 300;
@@ -218,13 +218,13 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(sec.classList.contains('card')).toBe(true);
   });
 
-  it('?path= + ?method=: odak trendi ve metot süzgeci sunucuya gider; seçici satırın metotlarını sunar', async () => {
+  it('?path= + ?method=: odak trendi ve metot süzgeci sunucuya gider; seçici hostun bütün metotlarını sunar', async () => {
     const h = await mount(`/external/host?host=${HOST}&range=1h&path=${encodeURIComponent('/v1/charge/{id}')}&method=POST`);
     expect(m.calls.paths.at(-1)).toMatchObject({ path: '/v1/charge/{id}', method: 'POST' });
     expect(q(h, 'ext-focus')!.textContent).toContain('/v1/charge/{id}');
     expect(q(h, 'ext-path-charts')).not.toBeNull();
     const sel = q(h, 'ext-paths')!.querySelector('select') as HTMLSelectElement;
-    expect([...sel.options].map(o => o.value)).toEqual(['', 'POST', 'GET']);
+    expect([...sel.options].map(o => o.value)).toEqual(expect.arrayContaining(['', 'GET', 'POST', 'PUT']));
     expect(sel.value).toBe('POST');
     // Odak trace pivotu yola daralır (url.full öneki).
     const ft = decodeURIComponent((q(h, 'ext-focus-traces') as HTMLAnchorElement).getAttribute('href')!);

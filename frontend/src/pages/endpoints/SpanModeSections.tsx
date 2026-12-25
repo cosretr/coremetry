@@ -25,6 +25,7 @@ import { endpointScopeMethod, type EndpointRef } from './endpointParam';
 import { endpointIdentityFilter } from './links';
 import { MetricTile } from './MetricTile';
 import { bucketsToSeries } from './series';
+import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import type { SpanFailKey } from './spanRow';
 
 /** Span kipinin RED şeridi. Satır yoksa nedenini söyler, sayı uydurmaz. Yüzeyi (kart) çağıran verir. */
@@ -82,7 +83,7 @@ export function SpanCharts({ row, pending, fail, refObj, entry, range, env, clus
       <MetricTile label={tf('ep.span.lat', lang, { q: latQ === 'avg' ? t('ep.tile.avg', lang) : latQ.toUpperCase() })} storageKey={latQ}
         chartPicker={<SegmentedControl<LatQ> size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={onLatQ}
           options={LAT_QS.map(value => ({ value, label: value }))} />}
-        series={series[latQ]} unit="ms" exploreHref={href(latQ)} {...common} />
+        series={series[latQ]} bridgeNullRuns={dbTrendBridgeBuckets(row?.sparkStepSec)} unit="ms" exploreHref={href(latQ)} {...common} />
     </div>
   );
 }

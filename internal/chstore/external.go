@@ -118,6 +118,7 @@ type ExternalHostDetail struct {
 	// aksi Source / BucketSec ile aynı. Karolar, çağıranlar, yollar Source'tan.
 	TrendSource    string `json:"trendSource,omitempty"`
 	TrendBucketSec int    `json:"trendBucketSec,omitempty"`
+	SettledToSec   int64  `json:"settledToSec,omitempty"` // chart_settled.go
 }
 
 // GetExternalHosts returns every external destination seen in the

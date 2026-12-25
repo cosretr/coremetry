@@ -90,9 +90,15 @@ type EndpointRow struct {
 	P99Sparkline    []float64 `json:"p99Sparkline,omitempty"`
 	// v0.10.1199 — Endpoint detayının gecikme seçicisi. v0.10.2689 (operatör:
 	// "P50 yerine average olsun") — avg/p95/p99; p50 yeni görünümün şeridinde.
-	AvgSparkline    []float64         `json:"avgSparkline,omitempty"`
-	P50Sparkline    []float64         `json:"p50Sparkline,omitempty"`
-	P95Sparkline    []float64         `json:"p95Sparkline,omitempty"`
+	AvgSparkline []float64 `json:"avgSparkline,omitempty"`
+	P50Sparkline []float64 `json:"p50Sparkline,omitempty"`
+	P95Sparkline []float64 `json:"p95Sparkline,omitempty"`
+	// v0.10.2706 — dizilerin gerçek ızgarası: i. dilim SparkFromSec + i×
+	// SparkStepSec'te başlar; bitişi SettledToSec'i aşan dilim eksiktir
+	// (chart_settled.go) ve grafikte çizilmez.
+	SparkFromSec    float64           `json:"sparkFromSec,omitempty"`
+	SparkStepSec    float64           `json:"sparkStepSec,omitempty"`
+	SettledToSec    int64             `json:"settledToSec,omitempty"`
 	StatusBreakdown map[string]uint64 `json:"statusBreakdown,omitempty"`
 	// v0.5.403 — HTTP status class counts for the (service, path)
 	// over the window. Source: http.status_code attr. Server-side
@@ -728,6 +734,7 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 	}
 	defer rows.Close()
 	windowMin := endpointsWindowMinutes(q.From, q.To)
+	settled := ChartSettledSec(from, q.To, time.Now())
 	out := []EndpointRow{}
 	for rows.Next() {
 		var r EndpointRow
@@ -752,6 +759,7 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 		r.ErrorsSparkline = errorsSparkline
 		r.P99Sparkline = p99Sparkline
 		r.AvgSparkline, r.P50Sparkline, r.P95Sparkline = avgSparkline, p50Sparkline, p95Sparkline
+		r.SparkFromSec, r.SparkStepSec, r.SettledToSec = float64(from.Unix()), float64(bucketSec), settled
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
@@ -1105,6 +1113,7 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 	}
 	defer rows.Close()
 	windowMin := endpointsWindowMinutes(from, to)
+	settled := ChartSettledSec(from, to, time.Now())
 	out := []EndpointRow{}
 	for rows.Next() {
 		var r EndpointRow
@@ -1131,6 +1140,7 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		r.ErrorsSparkline = errorsSparkline
 		r.P99Sparkline = p99Sparkline
 		r.AvgSparkline, r.P50Sparkline, r.P95Sparkline = avgSparkline, p50Sparkline, p95Sparkline
+		r.SparkFromSec, r.SparkStepSec, r.SettledToSec = float64(from.UnixNano())/1e9, float64(bucketNs)/1e9, settled
 		out = append(out, r)
 	}
 	return out, rows.Err()

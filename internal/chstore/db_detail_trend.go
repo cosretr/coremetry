@@ -184,9 +184,10 @@ type DBDetailTrendPoint struct {
 // ızgarayı istemci kurar: frontend pages/databases/trendGrid.ts);
 // Rps = kova çağrısı / BucketSec.
 type DBDetailTrend struct {
-	BucketSec int                  `json:"bucketSec"`
-	Source    string               `json:"source"` // db_summary_10s | db_summary_1m | db_summary_5m
-	Points    []DBDetailTrendPoint `json:"points"`
+	BucketSec    int                  `json:"bucketSec"`
+	Source       string               `json:"source"` // db_summary_10s | db_summary_1m | db_summary_5m
+	Points       []DBDetailTrendPoint `json:"points"`
+	SettledToSec int64                `json:"settledToSec,omitempty"` // chart_settled.go
 }
 
 // GetDBDetailTrend — g'nin tablosundan (system, instance, dbName) kimliğinin
@@ -195,7 +196,8 @@ func (s *Store) GetDBDetailTrend(
 	ctx context.Context, g DBTrendGrain, system, instance, dbName string, from, to time.Time,
 ) (*DBDetailTrend, error) {
 	g = dbTrendGrainOf(g.Table) // tablo beyaz listede, BucketSec tablodan (tek kaynak)
-	out := &DBDetailTrend{BucketSec: g.BucketSec, Source: g.Table, Points: []DBDetailTrendPoint{}}
+	out := &DBDetailTrend{BucketSec: g.BucketSec, Source: g.Table, Points: []DBDetailTrendPoint{},
+		SettledToSec: ChartSettledSec(from, to, time.Now())}
 	if system == "" {
 		return out, nil
 	}

@@ -18964,3 +18964,13 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   birbirini ezmez. Reddedilen: bellek tavanını yükseltmek, zaman aşımını yeniden denemek (CH yükü artar).
 - **Distributed tabloya** `MODIFY SETTING` ve `ADD INDEX` gönderilmez (kod 48); operatör uyarısı kalır.
 - **`coremetry.query_tag`** her `clickhouse.*` span'ında işin sabit adıdır; zaman aşımı değerleri değişmedi.
+
+## 2026-12-25 — v0.10.2706 — Grafik sonundaki sahte düşüş; External metot süzgeci
+
+- **Rapor (operatör):** Endpoint ve External grafiklerinde çizgi bitişte aşağı iniyor. İki neden vardı: sunucunun son dilimi pencereden
+  kısa ama tam dilim gibi bölünüyordu (Endpoint); kapanmış ama span'leri henüz yazılmamış kova 0 sayılıyordu (External, Veritabanı).
+- **Kural** (`chstore/chart_settled.go`): bitişi `min(pencere sonu, şimdi − 60 sn)` sınırını aşan dilimin çağrı ve hata sayısı çizilmez.
+  Sınır sunucuda hesaplanır, çünkü önbellekten dönen yanıtta sorgunun saatini tarayıcı bilmez. Canlı grafik bu yüzden 1-2 dilim önce biter.
+- **Endpoint süresi:** çağrısız dilim 0 ms değil değersizdir; kısa boşluk köprülenir (Veritabanı grafiğiyle aynı kural).
+- **External metot süzgeci** seçeneklerini host ya da grubun tamamından okur; eskiden sayfadaki satırlardan türetiyordu.
+- **"n hedefte yüksek hata"** yalnız hata oranı %5 ve üstü hedefi sayar; çağıran tablosunda P99 1 sn'ye kadar renksiz.

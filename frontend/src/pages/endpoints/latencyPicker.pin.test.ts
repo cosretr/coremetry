@@ -17,6 +17,17 @@ describe('endpoint gecikme seçicisi', () => {
     const row = { sparkline: [1], p99Sparkline: [9] } as unknown as EndpointRow;
     expect(bucketsToSeries(row, { preset: 'custom', fromMs: 0, toMs: 60_000 }).avg).toEqual([]);
   });
+  // v0.10.2706 (operatör: "bitiminde çizgi direkt aşağıya iniyor").
+  it('sunucu ızgarası: yarım son dilim çizilmez, zaman gerçek adımdan, çağrısız dilimin süresi yok', () => {
+    const row = { sparkline: [60, 0, 60, 5], errorsSparkline: [0, 0, 6, 0], p99Sparkline: [90, 0, 99, 70],
+      sparkFromSec: 0, sparkStepSec: 60, settledToSec: 200 } as unknown as EndpointRow;
+    const s = bucketsToSeries(row, { preset: 'custom', fromMs: 20_000, toMs: 200_000 });
+    expect(s.calls[0].points).toEqual([{ time: 30e9, value: 1 }, { time: 90e9, value: 0 }, { time: 150e9, value: 1 }]);
+    expect(s.errors[0].points.map(p => p.value)).toEqual([0, 0, 10]);
+    expect(s.p99[0].points.map(p => p.value)).toEqual([90, NaN, 99]);
+    // Tam dilim hiç yoksa grafik boşalmaz.
+    expect(bucketsToSeries({ ...row, settledToSec: 50 }, { preset: 'custom', fromMs: 0, toMs: 50_000 }).calls[0].points).toHaveLength(4);
+  });
   it('seçici URL\'de (?lat=), varsayılan avg', () => {
     const src = readFileSync(new URL('../EndpointDetail.tsx', import.meta.url), 'utf8');
     expect(src).toContain("params.get('lat')");

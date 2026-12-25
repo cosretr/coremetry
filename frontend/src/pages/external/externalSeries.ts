@@ -47,6 +47,8 @@ export function externalTrendSeries(
   bucketSec: number | undefined,
   fromSec: number,
   toSec: number,
+  /** Sunucunun settledToSec'i: bitişi bunu aşan kovanın sayısı eksiktir, çağrı / hata çizgisine girmez. */
+  settledSec: number = toSec,
 ): ExternalTrendSeries {
   const pts = [...(points ?? [])].sort((a, b) => a.bucket - b.bucket);
   if (pts.length === 0) return { calls: [], errors: [], latency: [] };
@@ -64,7 +66,7 @@ export function externalTrendSeries(
     const ring: { c: number; e: number }[] = [];
     let sc = 0;
     let se = 0;
-    for (let t = Math.floor(fromSec / step) * step; t + step <= toSec; t += step) {
+    for (let t = Math.floor(fromSec / step) * step; t + step <= settledSec; t += step) {
       const p = bySec.get(t);
       const c = p ? p.calls : 0;
       const e = p ? p.errors : 0;
@@ -80,7 +82,7 @@ export function externalTrendSeries(
       smoothErr.set(t, sc > 0 ? (se * 100) / sc : NaN);
     }
   } else if (canFill) {
-    for (let t = Math.floor(fromSec / step) * step; t + step <= toSec; t += step) {
+    for (let t = Math.floor(fromSec / step) * step; t + step <= settledSec; t += step) {
       const p = bySec.get(t);
       callPts.push({ time: ns(t), value: p ? rpsOf(p) : 0 });
     }

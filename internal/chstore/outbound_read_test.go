@@ -384,3 +384,31 @@ func TestOutboundMethodFilter(t *testing.T) {
 		t.Errorf("süzgeçsiz args = %v", a)
 	}
 }
+
+// v0.10.2706 — metot seçenekleri hostun / grubun TAMAMINDAN: metot ve arama
+// yüklemi yok, tavan + süre + zaman sınırı var, yer tutucu sayısı bind sayısıyla eş.
+func TestOutboundMethodOptionsSQL(t *testing.T) {
+	to := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	from := to.Add(-time.Hour)
+	q := OutboundReadQuery{From: from, To: to, Env: "e"}
+	for name, c := range map[string]struct {
+		sql  string
+		args []any
+	}{
+		"host": {outboundHostMethodsSQL(outboundTableFine, true), outboundArgs("h", nil, "", from, to, "e", "")},
+		"grup": {outboundGroupMethodsSQL(outboundTableFine, false, true, ""),
+			outboundGroupKeyArgs("caller:a", outboundGrouping{}, from, q, nil, nil)},
+	} {
+		if strings.Contains(c.sql, "method = ?") || strings.Contains(c.sql, "positionCaseInsensitive") {
+			t.Errorf("%s: seçenekler süzülüyor:\n%s", name, c.sql)
+		}
+		for _, want := range []string{"SELECT DISTINCT", "time_bucket >= ?", "LIMIT 50", "max_execution_time"} {
+			if !strings.Contains(c.sql, want) {
+				t.Errorf("%s: %q yok:\n%s", name, want, c.sql)
+			}
+		}
+		if n := strings.Count(c.sql, "?"); n != len(c.args) {
+			t.Errorf("%s: %d yer tutucu, %d bind", name, n, len(c.args))
+		}
+	}
+}

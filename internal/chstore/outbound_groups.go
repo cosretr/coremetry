@@ -45,6 +45,10 @@ const (
 	outboundMembersLimit = 20000
 	// outboundGroupOwnRowShare — toplamın 1/100'ü ve üstü hedef gruba girmez.
 	outboundGroupOwnRowShare = 100
+	// outboundErrTargetPct — grubun "yüksek hata" saydığı hedefin en az hata
+	// yüzdesi; hedef satırının kırmızı eşiğiyle aynı (lib/format/tone.ts). Tek
+	// hatalı çağrı grubu kırmızı göstermesin.
+	outboundErrTargetPct = 5
 	// outboundGroupCallerNames — grup satırında taşınan çağıran adı.
 	outboundGroupCallerNames = 8
 )
@@ -197,7 +201,7 @@ func newExternalGroup(key string, ms []outboundMember, q string) ExternalGroup {
 	for _, m := range ms {
 		g.Calls += m.Calls
 		g.Errors += m.Errors
-		if m.Errors > 0 {
+		if m.Errors*100 >= m.Calls*outboundErrTargetPct && m.Errors > 0 {
 			g.ErrTargets++
 		}
 		if outboundHostMatches(m.Host, q) {

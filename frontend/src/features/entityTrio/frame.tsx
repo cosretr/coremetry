@@ -326,7 +326,7 @@ export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom
           {shown.map(p => (
             <div key={p.key} className="trio-redrow__cell" {...pick.wrap}>
               <CorePanelMulti title={p.title} storageKey={`trio-red-${p.key}`} height={RED_CHART_HEIGHT} unit={p.unit} syncKey={syncKey} xRange={xRange}
-                items={p.items} loading={loading} emptyReason={empty} regions={regs} onCursorTime={pick.onCursorTime} hideLegend={p.key !== 'dur'}
+                items={p.items} bridgeNullRuns={p.key === 'dur' ? red.bridge : undefined} loading={loading} emptyReason={empty} regions={regs} onCursorTime={pick.onCursorTime} hideLegend={p.key !== 'dur'}
                 onZoom={onZoom} onZoomReset={onZoomReset} onRegionClick={onRegionClick} />
             </div>
           ))}
@@ -352,7 +352,7 @@ export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText,
       <div className="trio-grid2">
         <Suspense fallback={<Spinner />}>
           <div {...pick.wrap}>
-            <CorePanelMulti title={s('mt.pct')} storageKey="trio-mt-pct" height={220} unit="ms" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
+            <CorePanelMulti title={s('mt.pct')} bridgeNullRuns={red.bridge} storageKey="trio-mt-pct" height={220} unit="ms" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
               loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}
               items={red.source === 'pod-seen' ? [{ series: red.p50, name: s('l.avg') }] : [{ series: red.p95, name: s('l.p95') }, { series: red.p50, name: s('l.p50'), role: 'muted' }]} />
           </div>

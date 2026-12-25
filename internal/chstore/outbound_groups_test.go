@@ -85,11 +85,12 @@ func TestClassifyOutboundHosts(t *testing.T) {
 
 func TestNewExternalGroup(t *testing.T) {
 	ms := []outboundMember{
-		{Host: "192.0.2.1", Caller: "b", Calls: 2, Errors: 1}, {Host: "192.0.2.2", Caller: "a", Calls: 5},
+		{Host: "192.0.2.1", Caller: "b", Calls: 100, Errors: 4}, {Host: "192.0.2.2", Caller: "a", Calls: 100, Errors: 5},
 		{Host: "198.51.100.7", Caller: "a", Calls: 1, Errors: 1},
 	}
+	// ErrTargets: %4 sayılmaz, %5 ve üstü sayılır (tek hata grubu kırmızı yapmaz).
 	g := newExternalGroup(OutboundGroupRest, ms, "192.0.2")
-	if g.Caller != "" || g.Targets != 3 || g.Matched != 2 || g.ErrTargets != 2 || g.Calls != 8 || g.Callers != 2 ||
+	if g.Caller != "" || g.Targets != 3 || g.Matched != 2 || g.ErrTargets != 2 || g.Calls != 201 || g.Callers != 2 ||
 		strings.Join(g.CallerNames, ",") != "a,b" {
 		t.Errorf("%+v", g)
 	}

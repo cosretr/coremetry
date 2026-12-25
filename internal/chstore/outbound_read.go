@@ -55,6 +55,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // Outbound MV tabloları — SQL'e YALNIZ bu sabitlerden girer.
@@ -420,6 +422,7 @@ type ExternalHostsPage struct {
 	Source       string         `json:"source"`
 	BucketSec    int            `json:"bucketSec"`
 	SparkStepSec int            `json:"sparkStepSec,omitempty"`
+	SettledToSec int64          `json:"settledToSec,omitempty"` // chart_settled.go
 	Scope        OutboundScope  `json:"scope"`
 	Env          string         `json:"env,omitempty"`
 	EnvIgnored   bool           `json:"envIgnored,omitempty"`
@@ -435,7 +438,7 @@ type ExternalHostsPage struct {
 // newOutboundPage — zarfın istekten gelen alanları.
 func newOutboundPage(plan OutboundPlan, q OutboundReadQuery) *ExternalHostsPage {
 	return &ExternalHostsPage{Hosts: []ExternalHost{}, Source: plan.Source(OutboundSourceTopology),
-		BucketSec: plan.BucketSec, Scope: q.Scope, Env: q.Env}
+		BucketSec: plan.BucketSec, Scope: q.Scope, Env: q.Env, SettledToSec: ChartSettledSec(q.From, q.To, time.Now())}
 }
 
 // GetOutboundHosts — /api/external listesi. MV yolunda iki okuma (liste +
@@ -754,6 +757,7 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 		tg = OutboundGrain{Table: table, BucketSec: plan.BucketSec}
 	}
 	d.TrendSource, d.TrendBucketSec = tg.Table, tg.BucketSec
+	d.SettledToSec = ChartSettledSec(q.From, q.To, time.Now())
 	tStart := q.From.Truncate(time.Duration(tg.BucketSec) * time.Second)
 	targs := outboundArgs(host, nil, "", tStart, q.To, q.Env, "")
 	if d.Trend, err = s.outboundTrend(ctx, tg.Table, tg.BucketSec, targs, false, false, hasEnv, tStart); err != nil {
@@ -912,6 +916,43 @@ func outboundPathsSQL(table string, sort OutboundPathsSort, hasMethod, hasEnv, h
 		` + outboundSettings()
 }
 
+// outboundMethodOptionsMax — metot süzgecinin en çok seçeneği.
+const outboundMethodOptionsMax = 50
+
+// outboundMethodOptionsSelect — SAF: süzgecin seçenekleri. Host ya da grubun
+// TAMAMINDAN okunur (metot ve arama süzgeçsiz): sayfadaki satırlardan türetilen
+// liste, GET seçilince POST'u kaybediyordu.
+func outboundMethodOptionsSelect(fromWhere string) string {
+	return `
+		SELECT DISTINCT toString(method) AS m` + fromWhere + `
+		  AND method != ''
+		ORDER BY m
+		LIMIT ` + fmt.Sprint(outboundMethodOptionsMax) + `
+		` + outboundSettings()
+}
+
+func outboundHostMethodsSQL(table string, hasEnv bool) string {
+	return outboundMethodOptionsSelect(`
+		FROM ` + outboundTableOf(table) + outboundHostWhere(false, false, hasEnv, false))
+}
+
+func (s *Store) outboundMethodOptions(ctx context.Context, sql string, args []any) ([]string, error) {
+	rows, err := s.telemetryReadConn().Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("external metotları: %w", err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 // ExternalPathsPage — /api/external/host/paths yanıtı.
 type ExternalPathsPage struct {
 	Host       string        `json:"host"`
@@ -926,6 +967,7 @@ type ExternalPathsPage struct {
 	// kırılımı taşımaz → süzgeç uygulanamaz ve ilan edilir (MethodIgnored).
 	Method        string             `json:"method,omitempty"`
 	MethodIgnored bool               `json:"methodIgnored,omitempty"`
+	MethodOptions []string           `json:"methodOptions,omitempty"` // hostun bütün metotları
 	Sort          string             `json:"sort"`
 	Order         string             `json:"order"`
 	Limit         int                `json:"limit"`
@@ -933,6 +975,7 @@ type ExternalPathsPage struct {
 	Total         uint64             `json:"total"`
 	Rows          []ExternalPathRow  `json:"rows"`
 	Focus         *ExternalPathFocus `json:"focus,omitempty"`
+	SettledToSec  int64              `json:"settledToSec,omitempty"` // odak trendi (chart_settled.go)
 }
 
 // ExternalPathFocus — ?path= ile tek yol odaklı trend.
@@ -956,7 +999,8 @@ func (s *Store) GetOutboundHostPaths(ctx context.Context, plan OutboundPlan, hos
 	}
 	base := &ExternalPathsPage{Host: host, Source: plan.Source(OutboundSourceSpans), BucketSec: plan.BucketSec,
 		WindowS: int64(q.To.Sub(q.From) / time.Second), Scope: q.Scope, Env: q.Env, Method: q.Method,
-		Sort: srt.Key, Order: order, Limit: limit, Offset: offset, Rows: []ExternalPathRow{}}
+		Sort: srt.Key, Order: order, Limit: limit, Offset: offset, Rows: []ExternalPathRow{},
+		SettledToSec: ChartSettledSec(q.From, q.To, time.Now())}
 	if host == "" {
 		return base, nil
 	}
@@ -972,8 +1016,19 @@ func (s *Store) GetOutboundHostPaths(ctx context.Context, plan OutboundPlan, hos
 		return base, nil
 	}
 	table := outboundTableOf(plan.Table)
-	pg, err := s.outboundPathsMV(ctx, table, plan.BucketSec, host, q, srt, limit, offset)
-	if err != nil {
+	var pg *outboundPathsResult
+	eg, ectx := errgroup.WithContext(ctx)
+	eg.Go(func() (e error) {
+		pg, e = s.outboundPathsMV(ectx, table, plan.BucketSec, host, q, srt, limit, offset)
+		return e
+	})
+	eg.Go(func() (e error) {
+		start := q.From.Truncate(time.Duration(plan.BucketSec) * time.Second)
+		base.MethodOptions, e = s.outboundMethodOptions(ectx, outboundHostMethodsSQL(table, q.Env != ""),
+			outboundArgs(host, nil, "", start, q.To, q.Env, ""))
+		return e
+	})
+	if err := eg.Wait(); err != nil {
 		return nil, err
 	}
 	base.Rows, base.Total = pg.Rows, pg.Total

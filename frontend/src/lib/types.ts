@@ -238,6 +238,8 @@ export interface DBDetailTrend {
   bucketSec: number;
   source: 'db_summary_10s' | 'db_summary_1m' | 'db_summary_5m';
   points: DBDetailTrendPoint[];
+  /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan kova çizilmez. */
+  settledToSec?: number;
 }
 
 // DBTrend — per-row sparkline (#1) + latest-bucket health snapshot
@@ -7333,6 +7335,11 @@ export interface EndpointRow {
   // that had no spans.
   errorsSparkline?: number[];
   p99Sparkline?: number[];
+  /** Dizilerin ızgarası: i. dilim sparkFromSec + i × sparkStepSec'te başlar (yoksa pencere eşit bölünür). */
+  sparkFromSec?: number;
+  sparkStepSec?: number;
+  /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan kova çizilmez. */
+  settledToSec?: number;
   // v0.10.1199 — Endpoint detayı gecikme seçicisi (aynı kovalar).
   avgSparkline?: number[];
   p50Sparkline?: number[];
@@ -11479,6 +11486,8 @@ export interface ExternalHostsPage {
   source: string;
   bucketSec: number;
   sparkStepSec?: number;
+  /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan kova çizilmez. */
+  settledToSec?: number;
   scope: OutboundScope;
   env?: string;
   /** Kaynak ortam süzgecini ifade edemedi (eski kaynak): satırlar TÜM ortamlar. */
@@ -11540,6 +11549,8 @@ export interface ExternalGroupPathsPage {
   source: string;
   bucketSec: number;
   scope: OutboundScope;
+  /** Grubun bütün metotları (süzgeç seçenekleri). */
+  methodOptions?: string[];
   /** Kaynak gruplayamıyor (eski kaynak): satır okunmadı. */
   groupIgnored?: boolean;
   sort: string;
@@ -11654,6 +11665,8 @@ export interface ExternalHostDetail {
    */
   trendSource?: OutboundTrendSource;
   trendBucketSec?: number;
+  /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan kova çizilmez. */
+  settledToSec?: number;
 }
 
 /** v0.10.2673 — host detay trendinin okunduğu outbound MV. */
@@ -11673,6 +11686,8 @@ export interface ExternalPathsPage {
   /** v0.10.2671 — metot süzgeci; ham kaynakta uygulanamaz (methodIgnored). */
   method?: string;
   methodIgnored?: boolean;
+  /** Hostun bütün metotları (süzgeç seçenekleri; ham kaynakta yok). */
+  methodOptions?: string[];
   sort: string;
   order: 'asc' | 'desc';
   limit: number;
@@ -11680,6 +11695,8 @@ export interface ExternalPathsPage {
   total: number;
   rows: ExternalPathRow[];
   focus?: ExternalPathFocus;
+  /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan kova çizilmez. */
+  settledToSec?: number;
 }
 
 /** ?path= ile tek yol odaklı trend. */

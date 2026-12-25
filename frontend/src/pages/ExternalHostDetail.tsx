@@ -79,7 +79,7 @@ const callerCols = (lang: Lang): ColumnDef<ExternalCaller>[] => [
   { id: 'p50Ms',     label: 'P50 ms',                    sortValue: c => c.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 3 },
   { id: 'p95Ms',     label: 'P95 ms',                    sortValue: c => c.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 3 },
   { id: 'p99Ms',     label: t('extd.col.p99', lang),     sortValue: c => c.p99Ms,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 2,
-    tone: c => (c.p99Ms > 1000 ? 'err' : c.p99Ms > 200 ? 'warn' : undefined) },
+    tone: c => (c.p99Ms > 1000 ? 'err' : undefined) },
 ];
 
 export default function ExternalHostDetailPage() {
@@ -136,11 +136,7 @@ export default function ExternalHostDetailPage() {
   const pages = pathsQ.data;
   const pathPage = Math.floor(poff / EXTERNAL_PATHS_PAGE);
   const hasMore = !!pages && poff + pages.rows.length < pages.total;
-  const methodOptions = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of pages?.rows ?? []) for (const m of r.methods ?? []) if (m) set.add(m);
-    return [...set].sort();
-  }, [pages]);
+  const methodOptions = pages?.methodOptions ?? [];
 
   // Entity modeli: dış host `ext:<host>` kaydıdır. Model kapalıysa ya da
   // kayıt yoksa (ext tavanı dışında) rozet çizilmez, sayfa aynı kalır.
@@ -260,7 +256,7 @@ export default function ExternalHostDetailPage() {
         {/* Üç seri — sunucunun kovaları (10 sn / 1 dk / 5 dk; başlıkta). v0.10.2673:
             trendin kendi kovası (trendBucketSec), yoksa detayın kovası. */}
         <HostTrendCharts points={detail?.trend} bucketSec={detail?.trendBucketSec ?? detail?.bucketSec} range={range}
-          fromSec={fromSec} toSec={toSec} pending={detail === undefined} storageKey="ext" exploreHref={chartHref('')}
+          fromSec={fromSec} toSec={toSec} settledSec={detail?.settledToSec} pending={detail === undefined} storageKey="ext" exploreHref={chartHref('')}
           onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
         {detail === null && <Empty icon="⚠" title={t('extd.loadErr', lang)} compact />}
@@ -317,7 +313,7 @@ export default function ExternalHostDetailPage() {
               <HostStrip info>{t('outb.focus.noTrend', lang)}</HostStrip>
             ) : (
               <HostTrendCharts points={pages?.focus?.points} bucketSec={pages?.focus?.bucketSec ?? pages?.bucketSec} range={range}
-                fromSec={fromSec} toSec={toSec} pending={pathsQ.isFetching} storageKey="ext-path"
+                fromSec={fromSec} toSec={toSec} settledSec={pages?.settledToSec} pending={pathsQ.isFetching} storageKey="ext-path"
                 titleSuffix={method || undefined} exploreHref={chartHref(path)} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             )}
           </div>

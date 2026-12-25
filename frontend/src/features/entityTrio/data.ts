@@ -15,7 +15,8 @@ import { httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { pickFamilySection, metricRedFamilyParam, type RedFamilyView } from '@/lib/redFamily';
 import { redHasServiceSeries } from '@/lib/metricRedSeries';
 import { entryLatencyDSL, envDSL } from '@/lib/entrySpans';
-import { bucketsToSeries } from '@/pages/endpoints/series';
+import { bucketsToSeries, settledSlots } from '@/pages/endpoints/series';
+import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import type { EndpointRef } from '@/pages/endpoints/endpointParam';
 import { spanRowOf, spanRowParams } from '@/pages/endpoints/spanRow';
 import type { EndpointRow, EntityClusterInfo, EntityTrioPodResponse, Problem, ServicePodRow, SpanMetricSeries, TimeRange } from '@/lib/types';
@@ -82,6 +83,8 @@ export interface RedSeries {
   state: 'pending' | 'ok' | 'nometric' | 'error';
   rps: SpanMetricSeries[]; errPct: SpanMetricSeries[]; p95: SpanMetricSeries[]; p50: SpanMetricSeries[];
   win: RedWindow;
+  /** Süre çizgisinde köprülenen en çok çağrısız dilim (span kaynağı). */
+  bridge?: number;
   source: 'vm' | 'pod-seen' | 'span';
   /** Klasik kaynak seçiminin sonucu ve nedeni (ⓘ / kaynak seçici). */
   src?: { value: RedSrc; why: RedSrcWhy; forced: boolean; podSel?: string };
@@ -190,7 +193,7 @@ const meanOf = (ss: SpanMetricSeries[] | null | undefined) => { const v = ptsOf(
 function spanEndpointRed(row: EndpointRow | undefined, range: TimeRange, windowSec: number, pending: boolean, error: boolean): RedSeries {
   const ser = row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] };
   return {
-    state: pending ? 'pending' : error ? 'error' : row ? 'ok' : 'nometric', source: 'span',
+    state: pending ? 'pending' : error ? 'error' : row ? 'ok' : 'nometric', source: 'span', bridge: dbTrendBridgeBuckets(row?.sparkStepSec),
     rps: ser.calls, errPct: ser.errors, p95: ser.p95.length ? ser.p95 : ser.p99, p50: ser.p50,
     win: { rps: row ? row.calls / windowSec : null, errPct: row ? row.errorRate : null, p95Ms: row?.p95Ms ?? null, avgMs: row?.avgMs ?? null },
   };
@@ -413,7 +416,7 @@ export function endpointRowFromSpan(service: string, r: EndpointRow, windowSec: 
     method: (r.methods?.length ?? 0) > 1 ? '' : (r.method ?? '').toUpperCase(),
     rps: r.reqPerMin != null ? r.reqPerMin / 60 : r.calls / windowSec,
     errPct: r.errorRate, avgMs: r.avgMs, p95Ms: r.p95Ms ?? null,
-    trend: r.p99Sparkline ?? null, source: 'span',
+    trend: r.p99Sparkline ? settledSlots(r, r.p99Sparkline) : null, source: 'span',
   };
 }
 

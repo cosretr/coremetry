@@ -30,7 +30,7 @@ class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
 
 const PAGE: ExternalGroupPathsPage = {
   key: 'caller:sched', caller: 'sched', targets: 64, source: 'outbound_summary_1m', bucketSec: 60, scope: 'external',
-  sort: 'calls', order: 'desc', limit: 50, offset: 0, total: 2,
+  sort: 'calls', order: 'desc', limit: 50, offset: 0, total: 2, methodOptions: ['GET', 'POST', 'PUT'],
   rows: [
     { path: '/run/{id}', methods: ['POST'], calls: 256, errors: 256, errorRate: 100, avgMs: 4900, p50Ms: 5000, p95Ms: 5011, p99Ms: 5017, targets: 63 },
     { path: '/status', methods: ['GET'], calls: 128, errors: 0, errorRate: 0, avgMs: 9, p50Ms: 8, p95Ms: 20, p99Ms: 30, targets: 12 },
@@ -65,6 +65,8 @@ describe('/external/group', () => {
     const txt = host.querySelector('[data-testid="ext-group-paths"]')!.textContent!;
     for (const s of ['Targets', '/run/{id}', '/status', '63', '12']) expect(txt).toContain(s);
     expect(host.querySelector('[data-testid="ext-group-hosts"]')).toBeNull();
+    // Seçenekler satırlardan değil sunucudan (PUT sayfadaki hiçbir satırda yok).
+    expect([...host.querySelectorAll('option')].map(o => o.value)).toEqual(expect.arrayContaining(['GET', 'POST', 'PUT']));
     const a = [...host.querySelectorAll<HTMLAnchorElement>('a')].find(x => x.getAttribute('href')?.includes('path=%2Frun'))!;
     expect(a.getAttribute('href')).toMatch(/^\/external\/group\?.*scope=all/);
   });

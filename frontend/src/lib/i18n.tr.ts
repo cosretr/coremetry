@@ -6776,7 +6776,7 @@ export const TR: Record<string, string> = {
   'outb.grp.rest': 'Diğer tekil hedefler',
   'outb.grp.targets': '{n} hedef',
   'outb.grp.targetsOf': '{m} / {n} hedef',
-  'outb.grp.errTargets': '{n} hedefte hata',
+  'outb.grp.errTargets': '{n} hedefte yüksek hata',
   'outb.grp.count': '{n} hedef · {g} grupta {m}',
   'outb.grp.capped': 'tekil satırların ilk {n} tanesi',
   'outb.grp.shown': '{n} / {total} hedef gösteriliyor.',

@@ -10,6 +10,15 @@ import type { EndpointRow, SpanMetricSeries, TimeRange } from '@/lib/types';
 // arrays, which the MV produced beside the RED numbers on the same row
 // — so the charts and the score strip can never disagree.
 
+/** Eksik son dilimler atılır (sunucunun settledToSec'i). Izgara yoksa ya da tam
+ *  dilim hiç yoksa (kısa pencere, kaba dilim) dizi aynen döner. */
+export function settledSlots<T>(row: EndpointRow, xs: T[]): T[] {
+  const { sparkFromSec: from, sparkStepSec: step, settledToSec: end } = row;
+  if (from === undefined || !step || !end) return xs;
+  const full = xs.filter((_, i) => from + step * (i + 1) <= end + 1e-3);
+  return full.length ? full : xs;
+}
+
 /**
  * bucketsToSeries converts the row's three 30-bucket sparkline arrays
  * into SpanMetricSeries shape so the chart can plot them on a time
@@ -36,9 +45,16 @@ export function bucketsToSeries(row: EndpointRow, range: TimeRange): {
   if (n === 0 || to <= from) {
     return { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] };
   }
-  const bucketNs = (to - from) / n;
+  // v0.10.2706 (operatör: "bitiminde çizgi direkt aşağıya iniyor") — ızgara
+  // sunucudan: son dilim pencereden kısa ya da verisi henüz yazılmamış olabilir;
+  // tam dilim gibi çizilmez. Izgara yoksa (eski yanıt) pencere eşit bölünür.
+  const step = row.sparkStepSec ?? 0;
+  const gridded = step > 0 && row.sparkFromSec !== undefined;
+  const bucketNs = gridded ? step * 1e9 : (to - from) / n;
+  const startNs = gridded ? row.sparkFromSec! * 1e9 : from;
+  const whole = <T,>(xs: T[]) => settledSlots(row, xs);
   const bucketSec = bucketNs / 1e9;
-  const timeAtBucket = (i: number) => from + bucketNs * i + bucketNs / 2;
+  const timeAtBucket = (i: number) => startNs + bucketNs * i + bucketNs / 2;
   const rpsPoints = calls.map((v, i) => ({
     time: timeAtBucket(i),
     value: bucketSec > 0 ? v / bucketSec : v,
@@ -47,14 +63,16 @@ export function bucketsToSeries(row: EndpointRow, range: TimeRange): {
     time: timeAtBucket(i),
     value: (calls[i] ?? 0) > 0 ? (v / calls[i]) * 100 : 0,
   }));
-  const p99Points = p99s.map((v, i) => ({ time: timeAtBucket(i), value: v }));
+  // Çağrısız dilimin süresi yoktur: 0 ms değil, değersiz (NaN).
+  const lat = (v: number, i: number) => ({ time: timeAtBucket(i), value: calls.length && !(calls[i] > 0) ? NaN : v });
+  const p99Points = p99s.map(lat);
   // v0.10.1199 — gecikme seçicisi: aynı kovalardan ortalama / p95 (eski sunucu boş).
   const qSeries = (vals: number[] | undefined, key: string): SpanMetricSeries[] =>
-    vals && vals.length ? [{ groupKey: [key], points: vals.map((v, i) => ({ time: timeAtBucket(i), value: v })) }] : [];
+    vals && vals.length ? [{ groupKey: [key], points: whole(vals.map(lat)) }] : [];
   return {
-    calls: calls.length ? [{ groupKey: ['calls'], points: rpsPoints }] : [],
-    errors: errs.length ? [{ groupKey: ['errors'], points: errPctPoints }] : [],
-    p99: p99s.length ? [{ groupKey: ['p99 ms'], points: p99Points }] : [],
+    calls: calls.length ? [{ groupKey: ['calls'], points: whole(rpsPoints) }] : [],
+    errors: errs.length ? [{ groupKey: ['errors'], points: whole(errPctPoints) }] : [],
+    p99: p99s.length ? [{ groupKey: ['p99 ms'], points: whole(p99Points) }] : [],
     avg: qSeries(row.avgSparkline, 'avg ms'),
     p50: qSeries(row.p50Sparkline, 'p50 ms'),
     p95: qSeries(row.p95Sparkline, 'p95 ms'),

@@ -70,7 +70,7 @@ export default function ProblemRedRow({ scope, window: win, problemFromNs, probl
           <Suspense fallback={<Spinner />}>
             <CorePanelMultiLazy title="" ariaLabel={spec.title} storageKey={`problem-red-${s}`} height={140} unit={spec.unit}
               zeroBase hideLegend loading={loading} error={error} emptyReason={empty}
-              xRange={xRange} regions={regions} items={spec.items} />
+              xRange={xRange} regions={regions} items={spec.items} bridgeNullRuns={s === 'latency' ? red.bridge : undefined} />
           </Suspense>
           {cap && <div className="pd-pivot-note" data-testid="pd-red-errcap">{cap}</div>}
         </Sect>
