@@ -117,3 +117,33 @@ func TestHostSystemRowsBoundedFallsBack(t *testing.T) {
 		t.Fatalf("rows=%+v cut=%v err=%v", rows, cut, err)
 	}
 }
+
+// 2026-12-25 — operatör: CPU / bellek alınabiliyorsa alınsın. Eski Java ajanı
+// ve .NET 9 adları okunur; CPU metriği olmayan host "ölçüldü, 0" görünmez.
+func TestHostsMetricNamesOfOlderAgents(t *testing.T) {
+	resetHostSysPlans()
+	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	src := &fakeHostSource{name: "vm-names", exists: map[string]bool{
+		"process.runtime.jvm.cpu.utilization": true, "process.runtime.jvm.memory.usage": true, "dotnet.process.memory.working_set": true,
+	}}
+	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+		host, v := "java-1", 0.25
+		switch q.Name {
+		case "process.runtime.jvm.memory.usage":
+			v = 100
+		case "dotnet.process.memory.working_set":
+			host, v = "net-1", 200
+		}
+		return []chstore.SpanMetricSeries{{GroupKey: []string{host, "svc"}, Points: []chstore.SpanMetricPoint{pt(to, v)}}}, nil
+	}
+	rows, err := buildHostsMetric(context.Background(), src, to.Add(-5*time.Minute), to)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rows=%+v err=%v", rows, err)
+	}
+	if j := rows[0]; j.Host != "java-1" || !j.HasCPU || j.CPUPct != 25 || j.MemBytes != 100 {
+		t.Fatalf("java %+v", j)
+	}
+	if n := rows[1]; n.Host != "net-1" || n.HasCPU || n.MemBytes != 200 {
+		t.Fatalf("dotnet %+v", n)
+	}
+}

@@ -204,6 +204,7 @@ func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []c
 		}
 		if s.hasCPU {
 			a.cpuRaw += s.cpu
+			a.row.HasCPU = true
 		}
 		if s.hasMem {
 			a.row.MemBytes += s.mem

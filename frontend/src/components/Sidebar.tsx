@@ -12,7 +12,7 @@ import {
   Inbox, Boxes, Webhook, Workflow, Database, ClipboardList,
   MessageSquare, ListTree, ChartSpline, ScrollText, Compass, BookText,
   LayoutDashboard, Bell, Target, CircleGauge, Hash, Eye,
-  Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, Globe, type LucideIcon,
+  Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, Globe, HardDrive, type LucideIcon,
 } from 'lucide-react';
 import { navHref } from '@/lib/navHref';
 import { useAuth } from './AuthProvider';
@@ -111,6 +111,8 @@ const NAV_GROUPS: NavGroup[] = [
       // v0.8.581 — operatör isteği: Clusters ile Topology yer
       // değiştirdi (Clusters öne, Topology gruba sona).
       { href: '/clusters',    label: 'nav.clusters',   icon: Server }, // v0.8.578 — Thanos pod metrikleri
+      // 2026-12-25 — operatör: Host'lar yan menüde "Yeni" etiketiyle (30 gün).
+      { href: '/hosts',       label: 'nav.hosts',      icon: HardDrive, newUntil: '2027-01-25' },
       { href: '/databases',   label: 'nav.databases',  icon: Database },
       // v0.9.509 — /deploys sidebar'dan GİZLENDİ (operatör: "deploy kısmı
       // sağlıklı çalışmıyor, önümüzden gizleyelim şimdilik; daha sonra
@@ -121,7 +123,7 @@ const NAV_GROUPS: NavGroup[] = [
       // Kaynak değişikliği (Thanos/Argo) gelirse burası aynen açılır,
       // besleyen sorgu değişir.
       { href: '/messaging',   label: 'nav.messaging',  icon: MessageSquare },
-      // v0.8.490 — External + Hosts sidebar'dan gizlenmişti. 2026-12-20
+      // v0.8.490 — External + Hosts sidebar'dan gizlenmişti (Hosts 2026-12-25'te döndü). 2026-12-20
       // (operatör: "menüde external gözüktüğünde new olduğu belli olsun") —
       // External tam host sayfasıyla geri döndü, 30 gün "Yeni" etiketiyle.
       { href: '/external',    label: 'nav.external',   icon: Globe, newUntil: '2027-01-20' },

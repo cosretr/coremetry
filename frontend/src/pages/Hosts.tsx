@@ -40,9 +40,10 @@ const hostCols = (lang: Lang): ColumnDef<Row>[] => [
     tone: r => attentionTone(r.attention) },
   { id: 'zone',     label: 'Zone',      sortValue: r => r.zone ?? '', naturalDir: 'asc', width: 100, tone: () => 'muted' },
   { id: 'services', label: 'Services',  sortValue: r => r.services.join(','), naturalDir: 'asc', width: 220 },
-  { id: 'cpuPct',   label: 'CPU %',     sortValue: r => r.cpuPct,    numeric: true, width: 90,
-    tone: r => (r.cpuPct > 85 ? 'err' : r.cpuPct > 60 ? 'warn' : undefined) },
-  { id: 'memBytes', label: 'Memory',    sortValue: r => r.memBytes,  numeric: true, width: 100 },
+  { id: 'cpuPct',   label: 'CPU %',     sortValue: r => (r.hasCpu === false ? -1 : r.cpuPct), numeric: true, width: 90,
+    tone: r => (r.hasCpu === false ? 'faint' : r.cpuPct > 85 ? 'err' : r.cpuPct > 60 ? 'warn' : undefined) },
+  { id: 'memBytes', label: 'Memory',    sortValue: r => r.memBytes,  numeric: true, width: 100,
+    tone: r => (r.memBytes > 0 ? undefined : 'faint') },
   { id: 'memPct',   label: 'Mem %',     sortValue: r => r.memPct,    numeric: true, width: 80,
     tone: r => (r.memPct > 85 ? 'err' : r.memPct > 60 ? 'warn' : 'faint') },
   // Windows host fikstürü — host'un fiziksel belleği (system.memory.usage).
@@ -149,8 +150,8 @@ export default function HostsPage() {
                         {r.services.length > 2 && ` +${r.services.length - 2}`}
                       </span>
                     </td>
-                    <DataTableCell dt={dt} col="cpuPct" row={r} value={r.cpuPct.toFixed(1)} />
-                    <DataTableCell dt={dt} col="memBytes" row={r} value={fmtBytes(r.memBytes)} />
+                    <DataTableCell dt={dt} col="cpuPct" row={r} value={r.hasCpu === false ? '—' : r.cpuPct.toFixed(1)} />
+                    <DataTableCell dt={dt} col="memBytes" row={r} value={r.memBytes > 0 ? fmtBytes(r.memBytes) : '—'} />
                     <DataTableCell dt={dt} col="memPct" row={r} value={r.memPct > 0 ? r.memPct.toFixed(0) : '—'} />
                     <DataTableCell dt={dt} col="memTotal" row={r} value={bytes(r.memTotalBytes, lang)} />
                     <td>
