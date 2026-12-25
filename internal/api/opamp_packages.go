@@ -134,7 +134,7 @@ func (s *Server) getOpampInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err = openAgentArchive()
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, map[string]any{"settings": toOpampInstallView(c), "packages": pkgs, "ready": ready, "agentIncluded": err == nil})
+	writeJSON(w, map[string]any{"settings": toOpampInstallView(c), "packages": pkgs, "ready": ready, "agentIncluded": err == nil, "listener": opampListener()})
 }
 
 func (s *Server) putOpampInstall(w http.ResponseWriter, r *http.Request) {

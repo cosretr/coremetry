@@ -2976,6 +2976,21 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(b),
     }),
+  // Sunucu ekle: paket POST yanıtı dosya olarak kaydedilir; token yalnız ZIP'in içinde.
+  opampInstall: (signal?: AbortSignal) => get<import('./types').OpampInstall>('/api/admin/opamp/install', signal),
+  putOpampInstall: (b: import('./types').OpampInstallInput) =>
+    request<{ settings: import('./types').OpampInstallSettings }>('/api/admin/opamp/install', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b),
+    }),
+  downloadOpampPackage: async (b: { env: string; fleet: string; days: number }): Promise<{ id: string; fileName: string }> => {
+    const out = { id: '', fileName: '' };
+    await downloadFile('/api/admin/opamp/packages', 'coremetry-agent.zip',
+      (h, fileName) => { out.id = h.get('X-Coremetry-Package') ?? ''; out.fileName = fileName; },
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    return out;
+  },
+  revokeOpampPackage: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/opamp/packages/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // Remote config (dilim 2a). Yazmalar admin; prod'a ulaşan yayın ikinci onay bekler.
   opampConfigs: (signal?: AbortSignal) => get<{ layers: import('./types').OpampLayer[]; ready: boolean }>('/api/opamp/configs', signal),
   opampConfig: (id: string, signal?: AbortSignal) =>
@@ -5182,15 +5197,15 @@ function downloadEvalset(path: string): Promise<void> {
 // downloadFile — v0.10.1646: ek dosya indirme sözleşmesinin tek gövdesi
 // (Content-Disposition dosya adı, 401 → oturum akışı); evalset ve
 // /ai etkileşim CSV'si paylaşır.
-async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers) => void): Promise<void> {
-  const r = await fetch(API_BASE + path, { credentials: 'include' });
+async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers, fileName: string) => void, init?: RequestInit): Promise<void> {
+  const r = await fetch(API_BASE + path, { ...init, credentials: 'include' });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
   const blob = await r.blob();
-  onHeaders?.(r.headers);
   let fname = fallbackName;
   const m = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '');
   if (m) fname = m[1];
+  onHeaders?.(r.headers, fname);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = fname;
