@@ -168,6 +168,24 @@ export interface RetentionSpec {
   logs?: string;
   metrics?: string;
   profiles?: string;
+  /** Sunucu ajanlarının logları (server_logs tablosu); kayıt yoksa 14 gün. */
+  serverLogs?: string;
+}
+
+// ServerLogsStatus — /api/settings/server-logs. Go: api.serverLogsSettingsResponse.
+// `pod` sayaçları yalnız cevap veren podundur.
+export interface ServerLogsStatus {
+  settings: { enabled: boolean; enabledSince?: string; updatedBy?: string; updatedAt?: string };
+  retention: { value: string; isDefault: boolean; defaultDays: number };
+  /** checked=false: okunamadı, "tablo yok" DEĞİL. */
+  table: { ready: boolean; replicas: number; withTable: number; checked: boolean };
+  logsBackend: string;
+  pod: {
+    host: string; ingestRole: boolean; routing: boolean;
+    queued: number; capacity: number; accepted: number; queueFull: number; writeFailed: number;
+    tooOld: number; future: number; fallback: number;
+    topHosts: { host: string; records: number }[]; hostOverflow: number;
+  };
 }
 
 // RepeatedSpanRow — one row of the "N+1 / fan-out finder" view.
@@ -8617,6 +8635,9 @@ export interface SystemStats {
     spansPipeline: number;
     logsPipeline: number;
     metricsPipeline: number;
+    /** Ayrı sunucu logu kuyruğu; yalnız kayıp varsa gelir. */
+    serverLogsQueueFull?: number;
+    serverLogsWriteFailed?: number;
   };
   // Config/boot conditions that silently degrade reads (v0.8.211).
   health: {

@@ -21,20 +21,21 @@ import type { OpampAgent, OpampAgentEvent, OpampAgentKind, OpampHealth, OpampTok
 import { humanize } from './shared';
 import { ConfigsSection } from './AgentConfigs';
 import { AgentConfigPanel, runningHash } from './AgentConfigPanel';
+import { ServerLogsCard } from './ServerLogsCard';
 
 // AgentsTab — OpAMP dilim 1d (docs/agent/opamp-server-design.md K8): OpAMP ile
 // bağlanan ajanların envanteri (Collector'lar ve Coremetry Windows ajanı) ve
 // cma_ kayıt token'ları. Liste SUNUCU-SAYFALI (süzgeçler sunucuda) →
 // DataTable resize-only. Viewer / editor listeyi ve çekmeceyi salt-okunur
 // görür (Settings kabuğu bu sekmeyi rol kapısı dışında tutar); konfig
-// katmanları AgentConfigs.tsx'te (yazma yalnız admin); token'lar yalnız admin. Süzgeçler, sayfa ve çekmece URL'de. Settings ekranları
+// katmanları AgentConfigs.tsx'te (yazma yalnız admin); sunucu logları tablosu ServerLogsCard.tsx'te; token'lar yalnız admin. Süzgeçler, sayfa ve çekmece URL'de. Settings ekranları
 // çevrilmez (yalnız TR).
 
 const TXT = {
   title: 'Agents', readOnly: 'Salt okunur · konfig ve token yönetimi yalnız yönetici',
   search: 'Ajan ara', searchPh: 'host, pod, uid ya da servis ara…', clear: 'Aramayı temizle',
   prev: '← Önceki', next: 'Sonraki →', sub: 'Agents bölümü',
-  tokens: "Token'lar", agents: 'Ajanlar', configs: 'Konfigler',
+  tokens: "Token'lar", agents: 'Ajanlar', configs: 'Konfigler', logs: 'Sunucu logları',
 } as const;
 
 const PAGE_SIZE = 50;
@@ -60,7 +61,7 @@ function zPick<const T extends string>(values: readonly T[]) {
 }
 
 type Conn = 'all' | '1' | '0';
-type Sub = 'agents' | 'configs' | 'tokens';
+type Sub = 'agents' | 'configs' | 'logs' | 'tokens';
 
 interface UrlVals {
   aq: string; aenv: string; akind: '' | OpampAgentKind; ahealth: '' | OpampHealth;
@@ -75,7 +76,7 @@ const URL_SPEC = urlSpec<UrlVals>({
   aconn: zParam(zPick<Conn>(['all', '1', '0']), 'all'),
   aforgot: zParam(zInt({ min: 0, max: 1 }), 0),
   apage: zParam(zInt({ min: 0, max: 400 }), 0),
-  asub: zParam(zPick<Sub>(['agents', 'configs', 'tokens']), 'agents'),
+  asub: zParam(zPick<Sub>(['agents', 'configs', 'logs', 'tokens']), 'agents'),
 });
 
 const CONN_OPTS = [
@@ -106,7 +107,7 @@ export function AgentsTab() {
   const isAdmin = user?.role === 'admin';
   const [u, setU] = useUrlParams(URL_SPEC);
   const sub: Sub = !isAdmin && u.asub === 'tokens' ? 'agents' : u.asub;
-  const subs: { value: Sub; label: string }[] = [{ value: 'agents', label: TXT.agents }, { value: 'configs', label: TXT.configs }];
+  const subs: { value: Sub; label: string }[] = [{ value: 'agents', label: TXT.agents }, { value: 'configs', label: TXT.configs }, { value: 'logs', label: TXT.logs }];
   if (isAdmin) subs.push({ value: 'tokens', label: TXT.tokens });
   return (
     <div className="flex flex-col gap-3" data-testid="settings-agents">
@@ -118,6 +119,7 @@ export function AgentsTab() {
       </div>
       {sub === 'tokens' ? <TokensSection />
         : sub === 'configs' ? <ConfigsSection isAdmin={isAdmin} />
+        : sub === 'logs' ? <ServerLogsCard isAdmin={isAdmin} />
         : <AgentsSection u={u} setU={setU} isAdmin={isAdmin} />}
     </div>
   );

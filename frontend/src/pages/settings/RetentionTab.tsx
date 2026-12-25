@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { humanize } from './shared';
 
 // RetentionTab — per-signal TTL controls. Each signal (spans / logs /
-// metrics / profiles) takes a number + unit (hours / days). Save calls
+// metrics / profiles / server logs) takes a number + unit (hours / days). Save calls
 // PUT /api/settings/retention which runs ALTER TABLE ... MODIFY TTL on
 // the underlying ClickHouse tables. Effect is online — ClickHouse
 // re-evaluates TTL on next merge so deletions catch up within ~10 min.
@@ -28,6 +28,7 @@ export function RetentionTab() {
   const [logs,     setLogs]     = useState<Row>(empty);
   const [metrics,  setMetrics]  = useState<Row>(empty);
   const [profiles, setProfiles] = useState<Row>(empty);
+  const [serverLogs, setServerLogs] = useState<Row>(empty);
   const [busy, setBusy] = useState(false);
   const [msg,  setMsg]  = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -43,6 +44,7 @@ export function RetentionTab() {
       setLogs(decode(sp.logs));
       setMetrics(decode(sp.metrics));
       setProfiles(decode(sp.profiles));
+      setServerLogs(decode(sp.serverLogs));
     }).catch(() => {});
   }, []);
 
@@ -55,6 +57,7 @@ export function RetentionTab() {
         logs:     encode(logs),
         metrics:  encode(metrics),
         profiles: encode(profiles),
+        serverLogs: encode(serverLogs),
       });
       setMsg({ kind: 'ok', text: 'Applied — ClickHouse will re-evaluate TTL on next merge (~10 min).' });
     } catch (err) {
@@ -76,13 +79,15 @@ export function RetentionTab() {
         Per-signal TTL on the underlying ClickHouse tables. Older data is dropped
         on the next merge cycle. Leave a field blank to keep the current value
         (initial defaults come from the config file: spans 30d, logs 30d,
-        metrics 7d, profiles 7d).
+        metrics 7d, profiles 7d; server logs 14d, used only when
+        Settings → Agents → Sunucu logları is on).
       </p>
 
       <RetentionRow label="Spans"    row={spans}    setRow={setSpans} />
       <RetentionRow label="Logs"     row={logs}     setRow={setLogs} />
       <RetentionRow label="Metrics"  row={metrics}  setRow={setMetrics} />
       <RetentionRow label="Profiles" row={profiles} setRow={setProfiles} />
+      <RetentionRow label="Server logs" row={serverLogs} setRow={setServerLogs} />
 
       <div className="mt-3.5 flex items-center gap-2">
         <Button type="submit" loading={busy}>Apply</Button>

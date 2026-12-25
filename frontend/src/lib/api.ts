@@ -1881,6 +1881,11 @@ export const api = {
       body: JSON.stringify(sp),
     }),
 
+  // Sunucu logları tablosu: anahtar + durum (PUT admin + audit settings.server_logs.update).
+  serverLogsSettings: () => get<import('./types').ServerLogsStatus>(`/api/settings/server-logs`),
+  putServerLogsSettings: (enabled: boolean) =>
+    request<import('./types').ServerLogsStatus>(`/api/settings/server-logs`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+
   // Runtime settings: anomaly auto-promotion thresholds.
   // Server-side defaults match the legacy v0.5.59 constants
   // so an install that never PUTs the endpoint keeps the
