@@ -255,6 +255,16 @@ Ders: builder testi girdinin GERÇEK üreticisiyle beslenmeli — "isim sözleş
 ilan eder, kimse zorlamaz" (feedback-names-assert-contracts). Düzeltme:
 builder adı kendisi backtick'ler, `partition_id` + `DROP PARTITION ID '…'`.
 
+### v0.10.2717 — ham tabloların saatlik temizliği hiç çalışmamış
+
+v0.10.355 yalnız MV yolunu düzeltmişti; `dropOldPartitions` aynı iki kusuru taşımaya devam etti. Küme
+kipinde `system.parts`'ta çıplak adı (part'ı olmayan sarmalayıcı) tek düğümde arıyordu, liste hep boştu ve
+hata da yoktu. Tek düğümde partition değeri tırnaksızdı (code 62). Veri yalnız TTL merge'leriyle, geç silindi.
+Yol artık gerçekten sildiği için korumalar eklendi: ayar okunamazsa tur atlanır (varsayılan süreyle silmez),
+partition ADI da ufuktan eski olmalı (part üst verisi 1970 kalabilir), tablonun şekli okunamazsa silinmez.
+ClickHouse'un 50 GB partition koruması (`max_partition_size_to_drop`) aşılmaz; o günler TTL ile gider.
+Ders: bir kusur düzelince aynı işi yapan ikinci yol da aranır; "liste boş" sessiz bir arızadır.
+
 ### v0.10.357 — Traces yatay kaydırma: sığdırma sanal tabloya hiç ulaşmadı
 
 Operator-reported ("bir türlü düzeltemedik"): /traces tablosu yatayda

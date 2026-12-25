@@ -261,3 +261,30 @@ export function fmtBucketWindow(startMs: number, endMs: number, stepSec: number)
   const tail = fmtTooltipTime(endMs / 1000, stepSec);
   return `${head} – ${head.slice(0, 10) === tail.slice(0, 10) ? tail.slice(11) : tail}`;
 }
+
+// Satır içi grafiğin sunucudan gelen ızgarası (Go SparkGrid): i. dilim
+// sparkFromSec + i × sparkStepSec'te başlar; bitişi settledToSec'i aşan dilimin
+// sayısı henüz tamam değildir.
+export interface SparkGrid {
+  sparkFromSec?: number;
+  sparkStepSec?: number;
+  settledToSec?: number;
+}
+
+/** Eksik son dilimler atılır (sunucunun settledToSec'i). Izgara yoksa ya da tam
+ *  dilim hiç yoksa (kısa pencere, kaba dilim) dizi aynen döner. */
+export function settledSlots<T>(grid: SparkGrid, xs: T[]): T[] {
+  const { sparkFromSec: from, sparkStepSec: step, settledToSec: end } = grid;
+  if (from === undefined || !step || !end) return xs;
+  const full = xs.filter((_, i) => from + step * (i + 1) <= end + 1e-3);
+  return full.length ? full : xs;
+}
+
+/** İlk n dilimin kapsadığı aralık (unix ms). Izgara yoksa seçili pencere. */
+export function sparkGridWindow(
+  grid: SparkGrid | undefined, n: number, fallback: { fromMs: number; toMs: number },
+): { fromMs: number; toMs: number } {
+  if (grid?.sparkFromSec === undefined || !grid.sparkStepSec || !(n > 0)) return fallback;
+  const fromMs = grid.sparkFromSec * 1000;
+  return { fromMs, toMs: fromMs + grid.sparkStepSec * 1000 * n };
+}

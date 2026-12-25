@@ -201,6 +201,9 @@ type OperationSummary struct {
 	AvgSparkline []float64 `json:"avgSparkline,omitempty"`
 	P50Sparkline []float64 `json:"p50Sparkline,omitempty"`
 	P95Sparkline []float64 `json:"p95Sparkline,omitempty"`
+	// SparkGrid — serilerin zaman ızgarası (chart_settled.go): istemci saati
+	// buradan okur ve dolmamış son dilimi çizmez.
+	SparkGrid
 	// compare=prior alanları (Endpoints deseninin operations karşılığı):
 	// bir-önceki-eş-pencerenin skalerleri + calls/errors gölge serileri.
 	// HasPrior 0-değer belirsizliğini çözer (yeni operasyon ≠ sıfırlı
