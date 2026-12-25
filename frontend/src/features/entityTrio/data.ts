@@ -71,7 +71,7 @@ export function useOpenProblems(services: string[]) {
     })),
   });
   const items: Problem[] = qs.flatMap(q => q.data?.items ?? []);
-  return { items, pending: qs.some(q => q.isPending), error: qs.some(q => q.isError) };
+  return { items, pending: qs.some(q => q.isPending), error: qs.some(q => q.isError), refetch: () => qs.forEach(q => { void q.refetch(); }) };
 }
 
 export function useServiceMeta(service: string) {

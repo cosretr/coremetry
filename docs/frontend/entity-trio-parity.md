@@ -40,7 +40,7 @@ v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum 
 | Topology sekmesi (Topology v2) | aynı bileşen | ✅ |
 | Infrastructure sekmesi (`?jpod`) | aynı bileşen + Değişiklikler kartı | ✅ |
 | GitOps, HTTP/GRPC, Messaging sekmeleri | aynı bileşenler | ✅ |
-| Sunucu sekmesi (`?tab=server`, `?server=`), trace'i olmayan sunucu servisinde açılış | aynı bileşen, aynı kural (v0.10.2718) | ✅ |
+| Sunucu sekmesi (`?tab=server`, `?server=`), trace'i olmayan sunucu servisinde açılış | aynı bileşen, aynı kural (v0.10.2720) | ✅ |
 | SLO şeridi (her sekmenin altında, kart) | Problemler sekmesinde tablo | ↔ |
 | Topbar örnekleme rozeti | aynı | ✅ |
 | Rehberli tur çapaları (`data-tour="svc-*"`) | yok | ⛔ S2 |
@@ -91,7 +91,7 @@ v0.10.2694: "Klasik görünüm" düğmesi kalktı. Klasik sayfa yalnız kurulum 
 
 ## Açık sorular (operatör kararı)
 
-- **S1** Servis: bundle okuması düşünce tek hata kutusu + "yeniden dene" yeni görünümde yok (her bölüm kendi hatasını gösterir). Eklensin mi, böyle kalsın mı?
+- **S1** KAPANDI (v0.10.2720, operatör evet dedi): okunamayan bölümler sekmelerin üstünde tek satırda, "Yeniden dene" ile.
 - **S2** Rehberli tur adım 3 servis başlığındaki çapaları arar; yeni görünümde çapalar yok. Tur yeni düzene uyarlansın mı, yoksa yeni görünümde bu adım atlansın mı?
 - **E2** Endpoint altındaki açıklama paragrafı taşınmadı. Yardım balonu olarak eklensin mi?
 - **↔ satırları** yer / biçim değişiklikleridir (dikkat şeridi, SLO kartları, anomali tablosu, drill çipleri menüde). Bunlardan klasik yerinde kalması istenen var mı?

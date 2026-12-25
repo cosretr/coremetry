@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Yeni servis sayfası (entityTrio) — v0.10.2718: sayfa EntityViewGate üzerinden, anahtar AÇIK
+// Yeni servis sayfası (entityTrio) — v0.10.2720: sayfa EntityViewGate üzerinden, anahtar AÇIK
 // çizilir. Klasik sayfa da bağlıdır: bir parça tek görünüme eklenirse burada düşer.
 // Sahte olan yalnız AĞ ve ağır gövdeler (grafik / harita). Adlar sentetik.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,10 @@ vi.mock('@/lib/api', async orig => ({
   api: new Proxy({}, { get: (_t, k: string) => async (...a: unknown[]) => { m.calls.push({ k, a }); return m.stub[k] ? m.stub[k](...a) : {}; } }),
 }));
 vi.mock('@/lib/i18n', async orig => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/components/AuthProvider', async orig => ({
+  ...(await orig<typeof import('@/components/AuthProvider')>()),
+  useAuth: () => ({ user: { role: 'viewer' } }), useIncidentsEnabled: () => false,
+}));
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/pages/service/Overview', async orig => ({
   ...(await orig<typeof import('@/pages/service/Overview')>()),
@@ -55,7 +59,7 @@ async function mount(url: string): Promise<HTMLElement> {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   await act(async () => {
     root!.render(<QueryClientProvider client={qc}><EntityTrioEnabledCtx.Provider value><BrowserRouter useTransitions={false}>
       <Suspense fallback={null}><EntityViewGate kind="service"><p>classic</p></EntityViewGate></Suspense>
@@ -136,5 +140,66 @@ describe('Sunucu sekmesi (H1)', () => {
     const el = await mount('/service?name=branch-web');
     expect(selected(el)).toBe('Genel');
     expect(tabs(el)).not.toContain('Sunucu');
+  });
+});
+
+describe('Okunamayan bölümler (H4, H5)', () => {
+  const line = (el: HTMLElement) => el.querySelector('[data-testid="service-failed"]');
+  const boom = () => { throw new Error('500'); };
+
+  it('hepsi okunduysa satır yok; gerçek boş "yok" der', async () => {
+    m.stub.serviceBundle = () => EMPTY;
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)).toBeNull();
+    expect(el.textContent).toContain('Açık Problem yok');
+    expect(el.querySelector('[data-testid="service-no-traces"]')).toBeTruthy();
+  });
+  it('Problem listesi okunamazsa başlık "Açık Problem yok" demez', async () => {
+    m.stub.problems = boom;
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toContain('Problem durumu');
+    expect(el.textContent).not.toContain('Açık Problem yok');
+    expect(el.textContent).toContain('Problem durumu okunamadı');
+  });
+  it('operasyonlar okunamazsa "trafik yok" / "operasyon görülmedi" yazmaz', async () => {
+    m.stub.serviceBundle = () => ({ ...EMPTY, failed: ['operations'] });
+    const el = await mount('/service?name=branch-web&range=15m');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:operasyonlar/);
+    expect(el.textContent).not.toMatch(/trafik yok|operasyon görülmedi|operasyon yok/);
+    expect(el.textContent).toContain('Serviste veri olmadığı anlamına gelmez');
+    expect(el.querySelector('[data-testid="service-no-traces"]')).toBeNull();
+  });
+  it('endpoint okuması düşünce kart "okunamadı" der, operasyonlara düşmez', async () => {
+    m.stub.serviceBundle = () => ({ ...TRACED, failed: ['endpoints'] });
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:endpoint listesi/);
+    expect(el.textContent).toContain('Top endpoints');
+  });
+  it('paket hiç okunamazsa sayfa ayakta kalır, üç bölümü de yazar', async () => {
+    m.stub.serviceBundle = boom;
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toContain('servis özeti, operasyonlar, endpoint listesi');
+  });
+  it('pod listesi okunamazsa "veri yok" demez', async () => {
+    m.stub.servicePods = boom;
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:pod listesi/);
+    expect(el.textContent).not.toContain('Bu aralık ve kapsamda veri yok');
+  });
+  it('anomaliler okunamazsa "anomali yok" demez', async () => {
+    m.stub.anomalyEvents = boom;
+    const el = await mount('/service?name=branch-web&tab=problems');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:anomaliler/);
+    expect(el.textContent).not.toContain('Bu pencerede anomali yok');
+  });
+  it('"Yeniden dene" yalnız düşeni yeniden okur; okununca satır kalkar', async () => {
+    m.stub.servicePods = boom;
+    const el = await mount('/service?name=branch-web');
+    m.stub.servicePods = () => ({ pods: [], total: 0 });
+    const bundles = m.calls.filter(c => c.k === 'serviceBundle').length;
+    await act(async () => { line(el)!.querySelector('button')!.click(); });
+    await wait();
+    expect(line(el)).toBeNull();
+    expect(m.calls.filter(c => c.k === 'serviceBundle').length).toBe(bundles);
   });
 });

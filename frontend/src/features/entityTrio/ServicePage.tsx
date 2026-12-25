@@ -57,6 +57,7 @@ import { clock } from '@/lib/format/time';
 import { errorTone } from '@/lib/format/tone';
 import { Spinner } from '@/components/Spinner';
 import { useServerTab } from './serverTab';
+import { failedBundleSections, failedSections } from './failedSections';
 
 // "Sunucu" sekmesi: klasik sayfayla aynı gövde, yalnız açılınca iner.
 const ServiceServerTab = lazy(() => import('@/pages/service/ServiceServerTab'));
@@ -97,7 +98,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const pods = useServicePods(service, w);
   const split = useEndpointSplit(ep ? { service, path: ep.path, method: endpointScopeMethod(ep, ep.entry) || undefined } : null, w);
   const problems = useOpenProblems([service]);
-  const health = problems.pending && !problems.items.length ? healthFromProblems(null, 'service', service) : healthFromProblems(problems.items, 'service', service);
+  const health = (problems.pending || problems.error) && !problems.items.length ? healthFromProblems(null, 'service', service) : healthFromProblems(problems.items, 'service', service);
   const meta = useServiceMeta(service);
   const ann = useAnnotations([service], w.from, w.to);
   // Klasik Overview chartRegions: deploy işaretleri önce, anomali bantları (?bands=1) sonra.
@@ -120,6 +121,15 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const runtimeQ = useQuery({ queryKey: ['trio-runtime', service], queryFn: () => api.serviceRuntime(service), staleTime: 300_000, retry: 1 });
   const rt = runtimeQ.data;
   const rtLabel = rt ? formatRuntime(rt) : '';
+  // Okunamayan bölümler (v0.10.2720): tek satırda adları; bölüm kendisi de "veri yok" demez.
+  const bundleFailed = failedBundleSections(bundle);
+  const failed = failedSections({ problems: problems.error, bundle, pods: pods.isError, anomalies: bands.failed });
+  const retryFailed = () => {
+    if (problems.error) problems.refetch();
+    if (bundleFailed.length) void bundle.refetch();
+    if (pods.isError) void pods.refetch();
+    if (bands.failed) void bands.refetch();
+  };
   const langIcon = rt && KNOWN_LANGS.has((rt.language || '').toLowerCase())
     ? <span role="img" aria-label={rtLabel} title={rtLabel} style={{ display: 'inline-flex' }}><LanguageIcon lang={rt.language} size={22} /></span>
     : undefined;
@@ -130,6 +140,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
     : podRowsFromService(pods.data?.pods ?? [], w.windowSec), [ep, split.data, pods.data, w.windowSec]);
   const podRows = podKey ? podRowsAll.filter(r => r.name === podKey.pod) : podRowsAll;
   const podsPending = ep ? split.isPending : pods.isPending;
+  const podsFailed = (ep ? split.isError : pods.isError) && !podRowsAll.length;
   const isPodSrc = red.source === 'pod-seen';
 
   // Servisin cluster'ları: sayfanın zaten okuduğu pod listesi (entity_seen_5m, pod → cluster); ad eşleştirme yok.
@@ -158,7 +169,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
         <span className="trio-faint">{' ('}{clusters.slice(1).map((c, i) => <span key={c}>{i > 0 && ', '}{clusterLink(c)}</span>)}{')'}</span></>}</span> },
     { kind: 'node', label: s('stack.node'), value: s('stack.unknown') },
     { kind: 'workload', label: s('stack.workload'), value: meta.data?.deployment ? <span className="mono">{meta.data.deployment}</span> : s('stack.unknown') },
-    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : s('stack.nPods', { n: k8sInstanceCount(instNames, svcHosts.names) }) },
+    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : pods.isError && !pods.data ? s('stack.unknown') : s('stack.nPods', { n: k8sInstanceCount(instNames, svcHosts.names) }) },
   ];
   const stack: StackLine[] = [
     ...(stackMode === 'host' ? hostStack : stackMode === 'mixed' ? [...k8sStack, hostLine] : k8sStack),
@@ -184,7 +195,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
           <section className="trio-card">
             {(podKey || ep) && <Note>{s('card.epNote')}</Note>}
             {opsTable(4)}
-            <div className="trio-foot"><Link to={nav.href({ tab: 'operasyon', panel: '' })}>{s('card.allOps', { n: (bundle.data?.operations ?? []).length })}</Link></div>
+            <div className="trio-foot"><Link to={nav.href({ tab: 'operasyon', panel: '' })}>{s('card.allOps', { n: bundleFailed.includes('operations') ? '—' : (bundle.data?.operations ?? []).length })}</Link></div>
           </section>
           {/* Klasik Overview "Giriş noktaları": Top endpoints (P50 / P99 / süre payı) + Top DB statements AYNEN
               (aynı bileşenler, aynı koşul: giriş span'i yoksa Operations kartı; satır tıkları klasik hedefler). */}
@@ -205,16 +216,18 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
             {(bundle.data?.endpoints ?? []).length > 0
               ? <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
                   hrefOf={r => nav.hopHref('endpoint', epId({ service, method: r.family === 'grpc' ? r.method ?? '' : '' /* HTTP satırı bütün method'ların toplamı */, path: r.path, ...(r.family === 'grpc' ? { family: 'grpc' as const } : {}) }))} />
+              : bundleFailed.includes('endpoints')
+              ? <Card title="Top endpoints"><div className="trio-empty" role="status">{s('fail.body')}</div></Card>
               : <OpsCard service={service} range={w.range} operations={bundle.data?.operations ?? []}
-                  state={bundle.isPending ? { kind: 'loading' } : bundle.isError ? { kind: 'error' } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
+                  state={bundle.isPending ? { kind: 'loading' } : bundleFailed.includes('operations') ? { kind: 'error', message: s('fail.body') } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
             <DbCard service={service} range={w.range} from={w.from} to={w.to} />
           </div>
-          <Card title={s('card.pods')} count={podRows.length}>
+          <Card title={s('card.pods')} count={podsFailed ? null : podRows.length}>
             <PodTable rows={podRows} storageKey="trio-pods" nowMs={nowMs}
               ctx={{
                 hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
                 onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.pods'), range: nav.keep.range,
-                state: podsPending ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
+                state: podsPending ? { kind: 'loading' } : podsFailed ? { kind: 'error', message: s('fail.body') } : { kind: 'empty', message: s('e.nodata') },
               }} />
           </Card>
         </>
@@ -356,7 +369,15 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       }}
       // Klasik düzen: "trace yok" notu sekmelerin üstünde, BrushCompare sekme şeridinin altında; çipsizken
       // golden signals, çipliyken prototip RED şeridi Genel sekmesinin başında (TrioFrame).
-      aboveTabs={noTraces} belowTabs={brush} hideRedStrip={classicGolden}
+      aboveTabs={<>
+        {failed.length > 0 && (
+          <div className="trio-pstrip" role="alert" data-testid="service-failed">
+            <b>{s('fail.title')}</b><span className="trio-pstrip__s">{failed.map(k => s(`fail.${k}`)).join(', ')}</span>
+            <Button type="button" variant="outline" size="sm" onClick={retryFailed}>{s('fail.retry')}</Button>
+          </div>
+        )}
+        {noTraces}
+      </>} belowTabs={brush} hideRedStrip={classicGolden}
       onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}
       tabCounts={{ operasyon: (bundle.data?.operations ?? []).length }}
       hiddenTabs={srv.show ? undefined : NO_SERVER_TAB}

@@ -3894,6 +3894,9 @@ export const api = {
       // span'leri (HTTP + RPC birleşik), calls×avg sıralı top-12.
       // Eski backend'de alan yoktur → UI OpsCard'a düşer.
       endpoints?: import('./types').EndpointRow[] | null;
+      // v0.10.2720 — sunucunun okuyamadığı bölümlerin adları (service, problems,
+      // operations, endpoints); hepsi okunduysa alan yok.
+      failed?: string[];
     }>(`/api/services/${encodeURIComponent(svc)}/bundle?${qs(params)}`);
   },
   // Annotation şeridi — sayfa başına TEK birleşik olay çağrısı
