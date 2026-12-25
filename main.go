@@ -505,6 +505,9 @@ func main() {
 	// machinery + flush cadence as the spans they arrived with; rows land in
 	// span_links and fan into span_links_reverse via its MV.
 	spanLinkConsumer := consumer.NewSized("span_links", opts, chstore.SpanLinkRowApproxBytes, store.InsertSpanLinks)
+	// server_logs — sunucu ajanı loglarının ayrı tüketicisi; anahtar
+	// (ingest.server_logs) kapalıyken boşta durur (otlp/server_log_guard.go).
+	serverLogConsumer := otlp.NewServerLogConsumer(cfg.Ingestion.FlushInterval, config.ServerLogsWorkers, store.InsertServerLogs)
 	// v0.8.336 (HA audit H1) — consumers run on their OWN context, NOT the
 	// signal ctx: the drain must begin only AFTER the OTLP servers stop
 	// accepting. On the signal ctx the loops started draining at SIGTERM
@@ -518,6 +521,7 @@ func main() {
 		metricConsumer.Start(pipeCtx)
 		exemplarConsumer.Start(pipeCtx)
 		spanLinkConsumer.Start(pipeCtx)
+		serverLogConsumer.Start(pipeCtx)
 		// v0.10.767 — ingest_ledger (Faz B): bu podun span sayaç deltaları
 		// dakikada bir CH'ye; Trace hattı sağlığı filo toplamını buradan
 		// okur. Sinyal ctx'i: SIGTERM'de son örnek yazılıp durur — kapanış
@@ -545,6 +549,7 @@ func main() {
 	// v0.8.329 — span links: no policy knob (an empty/all-zero linked trace
 	// id is malformed per OTel spec, always dropped + counted).
 	ing.SetSpanLinks(spanLinkConsumer)
+	ing.SetServerLogs(serverLogConsumer)
 
 	// ── Autocomplete cache (acache, v0.8.80) ──────────────────────────────────
 	// Redis-backed picker facets (service / operation / attribute-value names)
@@ -581,6 +586,12 @@ func main() {
 		log.Printf("[ingest-sampling] load persisted settings: %v", err)
 	}
 	cfgRefresh.Add("ingest-sampling", store.LoadIngestSampling)
+	// Sunucu logları anahtarı — StartGRPC'den ÖNCE (yoksa ilk kayıtlar `logs`'a
+	// gider); ingest podları admin PUT'unu bu yenileyiciden öğrenir.
+	if err := store.LoadServerLogs(ctx); err != nil {
+		log.Printf("[server-logs] load persisted settings: %v", err)
+	}
+	cfgRefresh.Add("server-logs", store.LoadServerLogs)
 	// v0.10.2435 — weighted-MV coverage markers (sampling-weight Phase 2):
 	// readers switch to weighted states only for buckets after them.
 	if err := store.LoadWeightedSince(ctx); err != nil {
@@ -2049,7 +2060,7 @@ func main() {
 	//      SIGTERM Exports into channels nobody drained — and the abrupt
 	//      gRPC cut is the client-side trigger of the otelcol
 	//      zero-addresses wedge.
-	//   2. THEN cancel the pipeline ctx and Stop ALL FIVE consumers —
+	//   2. THEN cancel the pipeline ctx and Stop EVERY consumer —
 	//      exemplars + span_links used to be skipped entirely, racing
 	//      their final flush against process exit.
 	grpcHandle.Shutdown(10 * time.Second)
@@ -2071,6 +2082,7 @@ func main() {
 		exemplarConsumer.Stop()
 		spanLinkConsumer.Stop()
 		vmForward.Stop() // v0.10.293
+		serverLogConsumer.Stop()
 	}
 	// v0.10.1282 — drain'in düzenli kapanışı (uçuştaki işe ≤20 s, bitmeyen iş
 	// queued'a döner) store.Close'tan (defer) ÖNCE bitmeli.

@@ -33,6 +33,8 @@ type RetentionSpec struct {
 	Logs     string `json:"logs,omitempty"`
 	Metrics  string `json:"metrics,omitempty"`
 	Profiles string `json:"profiles,omitempty"`
+	// ServerLogs — server_logs tablosu (varsayılan 14 gün, logs'tan bağımsız).
+	ServerLogs string `json:"serverLogs,omitempty"`
 }
 
 // GetRetention reads the current overrides. Falls back to the
@@ -41,7 +43,7 @@ type RetentionSpec struct {
 //
 // Kaynak settingsAll (nesil sayaçlı, ctlcache.go): eski `key LIKE
 // 'retention.%'` FINAL okumasının yerine aynı tablonun önbellekli kopyası;
-// aşağıdaki switch zaten yalnız dört tam anahtarı okur.
+// aşağıdaki switch zaten yalnız beş tam anahtarı okur.
 func (s *Store) GetRetention(ctx context.Context) (RetentionSpec, error) {
 	all, err := s.settingsAll(ctx)
 	if err != nil {
@@ -59,6 +61,8 @@ func (s *Store) GetRetention(ctx context.Context) (RetentionSpec, error) {
 			sp.Metrics = v
 		case "retention.profiles":
 			sp.Profiles = v
+		case ServerLogsRetentionKey:
+			sp.ServerLogs = v
 		}
 	}
 	return sp, nil
@@ -109,6 +113,9 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 		{"retention.logs", sp.Logs, "logs", "time", true},
 		{"retention.metrics", sp.Metrics, "metric_points", "time", true},
 		{"retention.profiles", sp.Profiles, "profiles", "start_time", true},
+		// EN SONDA: tablo yoksa (dış Distributed'da 0018 koşulmamış) hiçbir
+		// sinyalin TTL'ini engellemesin; ALTER atlanır, değer yine kaydedilir.
+		{ServerLogsRetentionKey, sp.ServerLogs, ServerLogsTable, "time", true},
 	}
 	var probe *retentionProbe
 	if skipCurrent {
@@ -134,6 +141,14 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 		// Ayar satırı zaten kayıtlı (değer oradan okundu) → persist de gerekmez.
 		if probe.tableCurrent(p.table, ttl) {
 			skipped++
+			continue
+		}
+		if p.table == ServerLogsTable && s.serverLogsAltersSkipped(ctx) {
+			if !skipCurrent { // açılışta değer zaten kayıttan okundu
+				if err := s.upsertSetting(ctx, p.key, p.val, actor); err != nil {
+					return fmt.Errorf("persist %s: %w", p.key, err)
+				}
+			}
 			continue
 		}
 		applied++

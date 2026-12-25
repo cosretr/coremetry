@@ -78,7 +78,7 @@ var telemetryPurgeTables = []string{
 	// telemetry, regenerates from new ingest. The reverse table is listed
 	// EXPLICITLY: it's a real MergeTree filled by a TO-form MV, so
 	// truncating span_links alone would leave stale backlinks behind.)
-	"spans", "logs", "metric_points", "profiles", "exemplars",
+	"spans", "logs", "server_logs", "metric_points", "profiles", "exemplars",
 	"span_links", "span_links_reverse",
 	// RED / aggregation MVs
 	"service_summary_5m", "service_env_summary_5m", "operation_summary_5m", "operation_group_summary_5m",

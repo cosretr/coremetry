@@ -1,6 +1,17 @@
 # Spec: Sunucu logları için ayrı ClickHouse tablosu (`server_logs`)
 
-Durum: TASLAK, operatör kararı bekliyor (4 karar, sonda) · koda karşı incelendi · 2026-12-25 · taban: yayınlanmamış v0.10.2710 · yalnız belge.
+Durum: kararlar verildi (14 gün, kapsam = ajanın log hattının tamamı, sunucu başına tavan yok, yalnız Faz 1) · dilim 1 ile dilim 3 ve 4'ün
+arka ucu yazıldı · ajan işareti (dilim 2) ve arayüz ayrı · 2026-12-25 · taban: v0.10.2711.
+
+**Uygulamada spec'ten ayrılanlar (kod esastır):**
+
+- **Zaman damgası sınır dışı kayıt atılmaz:** sayılır ve bugünkü yola (`logs`) gider. "Kuyruk sınırı dışında kayıp yok" kararı §6'daki
+  "yazılmaz" cümlesinin yerine geçer.
+- **Tablo yazım anında yoksa** (CH kodu 60, `PrepareBatch`'te, yani hiçbir satır gönderilmeden) aynı parti `logs`'a yazılır ve yön `logs`'a
+  döner. Çift satır üretmez. Başka hiçbir yazım hatasında yedek yazım yoktur (§2 geçerli).
+- **Kümede yoklama bütün replikaların cevabını ister:** açılışta bir replika kapalıysa loglar o dönene dek `logs`'a yazılır.
+- **`server_logs` CREATE hatası boot'u durdurmaz**, loglanır; yön `logs`'ta kalır.
+- **Veri taşıma** (`internal/chmigrate`) bu tabloyu kopyalamaz.
 İstek (operatör, birebir): "Logları alsak dışarıdaki collector clickhouse'a atsa olur mu" → "Coremetry ingest kodları da
 database ayrı bir tabloda yazabilecek şekilde geliştirme yapalım" → "Varsayılan kapalı olsun tabii".
 

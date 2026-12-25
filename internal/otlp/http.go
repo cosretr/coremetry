@@ -53,6 +53,10 @@ type Ingester struct {
 	// cadence as Spans. nil-safe: addSpanLink no-ops the enqueue (counters
 	// still tick) on pods where main didn't wire it.
 	SpanLinks *consumer.Consumer[*chstore.SpanLinkRow]
+	// ServerLogs — sunucu ajanı loglarının ayrı tüketicisi
+	// (server_log_guard.go). nil ya da anahtar kapalı → bütün loglar Logs'a.
+	ServerLogs *consumer.Consumer[*chstore.Log]
+	serverLogs serverLogRouter
 	// MetricForward (v0.10.293) — OTLP metrik gövdesinin VM'e HAM iletimi
 	// (forward.go). nil-safe; ForwardEnabled false iken kopya alınmaz.
 	MetricForward     *consumer.Consumer[MetricBody]
@@ -198,7 +202,7 @@ func (ing *Ingester) addLog(l *chstore.Log) bool {
 		ing.logsDropped.Add(1)
 		return true
 	}
-	return ing.Logs.Add(l)
+	return ing.routeLog(l) // server_log_guard.go: işaretsiz / anahtar kapalı → ing.Logs.Add
 }
 
 // addMetric runs the optional ingest-time pipeline (drop/enrich/sample) then
