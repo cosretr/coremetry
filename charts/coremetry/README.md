@@ -63,7 +63,7 @@ All knobs and their defaults are documented inline in
 | Autoscaling | `autoscaling.*` (targets the api role in distributed mode) |
 | Destructive reset | `clickhouse.resetSchema` — **pre-install only** since chart 0.9.346; harmless if left `true` on upgrades |
 | Grafana MCP server | `grafanaMcp.*` — see [Grafana MCP](#grafana-mcp) |
-| OpAMP agent management | `deployment.roles.opamp.*` (off by default): `<release>-opamp` Deployment in distributed mode, Service on 4320, optional Route / Ingress for `/v1/opamp` (no default host; the Route `timeout-tunnel` value is unverified until measured), PDB, `terminationGracePeriodSeconds` ≥ `drainSpreadSeconds` + 20 (enforced at render). Agents that cannot keep a WebSocket use HTTP polling on the same URL |
+| OpAMP agent management | `deployment.roles.opamp.*` (off by default): `<release>-opamp` Deployment in distributed mode, Service on 4320, optional Route / Ingress for `/v1/opamp` (no default host; the Route `timeout-tunnel` value is unverified until measured), PDB, `terminationGracePeriodSeconds` ≥ `drainSpreadSeconds` + 20 (enforced at render). Agents that cannot keep a WebSocket use HTTP polling on the same URL. Publishing agent config from Settings → Agents: `docs/agent/konfig-yayini.md`; without Redis, distributed mode delivers it within 60 s instead of at once |
 
 ## Grafana MCP
 

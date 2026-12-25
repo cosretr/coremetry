@@ -113,6 +113,9 @@ Redis yoksa en geç 60 sn'de yakınsar. Pod kirası Redis'te tutulur: `opamp:<db
 (`LeaderHolder`, anahtar `opamp-sweeper`) kirası düşen pod'un ajanlarını "bağlantı yok" yapar ve HTTP ajanlarında
 `last_seen > 3×poll` olanları çevrimdışı işaretler. Reddedilen: ajan→pod eşlemesi tutup hedefli yayın yapmak
 (konfig değişikliği seyrek, yayın ucuz, eşleme ek bir bayat durum kaynağı olurdu).
+*Uygulama (2a):* tik 30 sn'dir (30 + 30 sn HTTP poll = 60 sn). Pod CH'den ajan satırı değil yalnız katmanları okur;
+karşılaştırma bellekteki satırdandır, çünkü satırın tek yazarı o poddur. Redis yoksa bildirim aynı süreçteki sunucuya
+doğrudan verilir (`notify.go`). Aynı hash bir bağlantıda en çok 3 kez, 60 sn arayla gönderilir.
 
 **K4 — Kimlik: ayrı kayıt token'ı (`cma_`), `internal/auth`'a dokunulmaz.** `internal/opamp/token.go`
 `api_tokens` desenini kopyalar: sha256, 30 sn tazeleme, iptalde pub/sub ile anında invalidate. `OnConnecting`
@@ -145,6 +148,8 @@ bağlıdır. Tablo yoksa (küme kipi DDL ertelemesi) sunucu ajanlara `503 + Retr
 | `opamp_config_layers` | RMT, `ORDER BY layer_id` | Katmanın geçerli işaretçisi: `scope`, `selector_json`, `file_key`, `revision`, `body_hash`, `active` |
 | `opamp_config_revisions` | MergeTree, `ORDER BY (layer_id, revision)`, TTL yok | Değişmez geçmiş: yazar, zaman, yorum, `body_hash` |
 | `opamp_agent_tokens` | RMT, `ORDER BY id` | `api_tokens` şekli + `scope_env`, `scope_fleet`, `expires_at` |
+
+İki konfig tablosunun var-yok kapısı diğerlerinden ayrıdır (`OpampConfigTables`): DDL gecikirse envanter çalışmaya devam eder.
 
 Faz 3'te `opamp_packages` (RMT, `ORDER BY (package, platform, version)`) eklenir. Tam satır değişimi kuralı
 (invariant 4) geçerlidir: bağlantının sahibi olan pod satırı bellekte tutar ve tek yazar odur. HTTP ajanında
@@ -190,6 +195,8 @@ eklenmez. `GET /api/opamp/agents`, `GET /api/opamp/agents/{id}`, `…/{id}/event
 `GET /api/opamp/summary` (viewer, `serveCached` 10 sn, anahtar tüm süzgeçlerin fnv'si);
 `GET|POST /api/opamp/configs`, `POST /api/opamp/configs/{id}/revisions`, `POST …/{id}/rollback` (admin);
 `GET|POST|DELETE /api/admin/opamp/tokens` (admin, düz token yalnız oluşturma yanıtında bir kez);
+2a'da eklenenler: `GET /api/opamp/configs/{id}` (viewer), `POST …/configs/preview`, `POST …/configs/{id}/approval|approve|reject`,
+`POST /api/opamp/agents/{id}/switch` (admin). Denetim: `opamp.config.publish|rollback|request|reject`;
 `POST /api/opamp/agents/{id}/restart` (admin, Faz 4). Protokol ucu `/v1/opamp` yalnız `:4320`'dedir.
 
 **Ölçek [V, Faz 1'de ölçülecek].** 5000 ajan ve 30 sn heartbeat ile toplam yaklaşık 167 mesaj/sn düşer. CH'ye
@@ -395,6 +402,16 @@ servis adı `coremetry-agent` paket adı olarak kullanılmaz.
 
 Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. Her dilim tek sürümdür.
 
+**Dilim durumu (2026-12-25).** 1a, 1b, 1c, 1d: çıktı. 2a ve 2b'nin önizleme + ikinci onay parçası: kod dalda, sürüm yok.
+
+- Hedef yalnız Coremetry ajanıdır (`windows-agent`). 2a satırındaki supervisor'lı Collector ölçütleri bu yüzden
+  **karşılanmadı**; o sınıf ayrı bir dilim ister (gövde Collector YAML'ı, `60-service` katmanı, kimlik bilgisi taşıma riski).
+- Gerçek ikiliyle denendi (macOS'ta `coremetry-agent run` + sahte Collector, yerel ClickHouse, Redis yok): `all` modunda yayın
+  ajana 0,5 sn'de; ayrık `api` + `opamp` rolünde 19 sn'de; `opamp` süreci yayın öncesi `kill -9` edilince yeniden başlayan
+  sürece bağlanan ajan yeni konfigi alıyor. `APPLIED` ajanın 2 dakikalık deneme penceresinden sonra gelir.
+- Denenmedi: gerçek Redis ile iki pod arasında itme (yalnız bellek içi pub/sub testi), gerçek Windows sunucusu, küme kipi.
+- Kalan 2b: kanarya. Kalan K9: `effective-config` rotası (Collector konfigi sır taşıyabilir, önce maskeleme kararı).
+
 ## Operatör kararları
 
 1. **OpenShift Collector'larında konfig sahibi kim?** (a) GitOps/Helm kalır, OpAMP yalnız gözler; (b) OpAMP Bridge
@@ -416,7 +433,9 @@ Sıra bağımlılığı: 1a → 1b → (1c ∥ 1d) → 2a → 2b → 3 → 4. He
    sha256 (önerilmez). **Öneri: (a).** Bekleyen: 3.
 6. **Konfig yayın onayı.** (a) Tek admin; (b) prod'da ikinci kişi onayı (mevcut onay jetonu deseni,
    `internal/auth/approval_token.go:3-11`); (c) değişiklik kaydı numarası zorunlu. **Öneri: (b) + isteğe bağlı
-   (c) alanı.** Bekleyen: 2b.
+   (c) alanı.** Operatör kararı hâlâ **AÇIK**; 2a öneri (b)'yi temkinli varsayılan olarak uygular: ortamı üretim olan ya da
+   ortamı boş bırakılan (dolayısıyla üretime ulaşabilen) her katman ikinci bir yöneticinin onayını bekler, tek host
+   kapatması dahil. Karar değişirse tek yer: `opamp.NeedsSecondApproval` (`internal/opamp/layers.go`).
 7. **Ölçek ve saklama.** Hedef ajan sayısı (≤ 5k / ≤ 20k / daha fazla) ve olay geçmişi saklaması (30 / 90 /
    400 gün, denetim gereği). **KARAR (operatör, 2026-12-15): ≤ 20k tasarım hedefi, 90 gün.** Bekleyen: 1c replika sayısı.
 
