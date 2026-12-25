@@ -46,6 +46,7 @@ func TestParseRejects(t *testing.T) {
 		{"unknown key", validYAML + "extra: 1\n", "field extra not found"},
 		{"no env", strings.Replace(base, "%s", `""`, 1), "environment"},
 		{"bad env", strings.Replace(base, "%s", `"a b"`, 1), "environment"},
+		{"bad service_name", validYAML + "service_name: \"a b\"\n", "service_name"},
 		{"grpc with scheme", strings.Replace(validYAML, "otel-gateway.example.internal:4317", "https://otel-gateway.example.internal:4317", 1), "has a scheme"},
 		{"no port", strings.Replace(validYAML, "otel-gateway.example.internal:4317", "otel-gateway.example.internal", 1), "gateway.endpoint"},
 		{"relative ca", strings.Replace(validYAML, `C:\ProgramData\Coremetry\Agent\ca.pem`, "ca.pem", 1), "ca_file"},

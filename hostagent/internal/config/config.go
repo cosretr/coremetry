@@ -82,6 +82,7 @@ type Config struct {
 	Environment      string    `yaml:"environment"`       // deployment.environment.name
 	ServiceNamespace string    `yaml:"service_namespace"` // service.namespace; optional
 	HostName         string    `yaml:"host_name"`         // host.name override; empty = OS hostname
+	ServiceName      string    `yaml:"service_name"`      // service.name of the host's own data; empty = host name
 	Collector        Collector `yaml:"collector"`
 	Receivers        Receivers `yaml:"receivers"`
 	LogDir           string    `yaml:"log_dir"`
@@ -221,6 +222,9 @@ func (c *Config) Validate() error {
 	}
 	if c.ServiceNamespace != "" && !attrValueRE.MatchString(c.ServiceNamespace) {
 		add("service_namespace: [A-Za-z0-9._-], ≤63 chars")
+	}
+	if c.ServiceName != "" && !attrValueRE.MatchString(c.ServiceName) {
+		add("service_name: [A-Za-z0-9._-], ≤63 chars")
 	}
 	if c.HostName != "" && !attrValueRE.MatchString(c.HostName) {
 		add("host_name: [A-Za-z0-9._-], ≤63 chars")

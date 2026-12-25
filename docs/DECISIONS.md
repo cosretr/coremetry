@@ -19017,3 +19017,10 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
 - **Olay günlüğü** ajanın `service_name` değeriyle yazılır; sayfa bunu host adıyla arıyordu, ad farklıysa boş geliyordu. Artık metrikle gelen servis
   adı sorulur; ad host adından farklıysa host süzgeci eklenir (aynı adı kullanan öteki sunucunun olayı karışmaz).
   Windows sayaçları ajandan kapatılsa da bölüm kalır: servis adı IIS / disk metriğinden okunur.
+## 2026-12-25 — v0.10.2709 — Ajan ayarında `service_name`
+
+**Karar (operatör, 2026-12-25):** `agent.yaml` `service_name` kabul eder; sunucunun kendi verisinin `service.name` değeri budur.
+Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı yine ezilmez (`insert`).
+
+**Aynı sürüm, operatör:** `install` ayar klasörünü ve `agent.yaml` dosyasını kendisi oluşturur (`-endpoint`, `-env`, `-service-name`,
+`-ca-file`). Var olan dosyaya dokunmaz; kurulum başarısız olursa kendi oluşturduğunu siler.
