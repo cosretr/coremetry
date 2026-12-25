@@ -19040,3 +19040,9 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 - **Pod'un sunucusu** entity modelinden, tek kesin eşleşmede. Aynı ad iki yerdeyse ya da bir cluster okunamamışken ad sıra numaralıysa yer yazılmaz.
 - **`GET /api/hosts/kinds`** ayrı istek: bölümlerin kendi süresi var (2-3 sn), düşen bölüm `missing`e yazılır, liste beklemez ve bozulmaz. Metrik
   okuması her aralıkta son 5 dakika.
+- **İnceleme düzeltmeleri (aynı gün):** host ile node yalnız BÜTÜN cluster'ların node listesi geldiyse birleşir (okunamayan cluster'da aynı adlı node
+  olabilir). Birleşmiş satır node'un NotReady / baskı / cordon'unu gösterir; Ready serisi olmayan node "—". Pod olup olmadığı bilinmeyen satır (yalnız
+  süreç metriği var, bir cluster okunamadı ya da hiç pod döndürmedi) işletim sistemi yazmaz; konteynerde koşan sürecin (`container.id` /
+  `k8s.pod.name`) metni imajındır, sayılmaz. Kalan sınır: cluster'ı kayıtsız VE bu etiketleri göndermeyen pod sunucudan ayırt edilemez.
+- **Yük:** node okuması liste geldikten sonra başlar, aynı anda en çok 2 cluster; sunucuda cluster başına 60 sn önbellek. Prod maliyeti ÖLÇÜLMEDİ.
+  Eksik `/api/hosts/kinds` yanıtı 60 sn'lik yuvaya yazılmaz (tam yanıtı ezmez), kendi 15 sn'lik yuvasında durur.

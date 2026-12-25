@@ -19,7 +19,7 @@ package api
 //
 // Maliyet (liste yuvası sıcakken, 60 sn'de bir): metrik ≤ 11 QueryMetric
 // (tipik 5: bellek 1 + JVM 1 + JBoss 3), 4 paralel, HER ZAMAN son 5 dk
-// (aralıkla büyümez, v0.10.2710 dersi) ve host başına 1 seri; pod dizini
+// (aralıkla büyümez, v0.10.2710 dersi) ve host × konteyner başına 1 seri; pod dizini
 // bellekte / Redis'te, yoksa entity_seen_5m (LIMIT 5000); OpAMP tek CH okuması.
 //
 // Cluster geneli `{__name__=~"(jboss|wildfly)_.+"}` Thanos sorgusu BİLEREK
@@ -55,7 +55,9 @@ const (
 	hostKindsMetricBudget = 3 * time.Second
 	hostKindsAgentBudget  = 2 * time.Second
 	hostKindsStep         = 300
-	middlewareJBoss       = "jboss"
+	// hostKindsRetryTTL — eksik yanıt bu kadar tutulur (tam yanıt 60 sn).
+	hostKindsRetryTTL = 15 * time.Second
+	middlewareJBoss   = "jboss"
 	// hostnameMax — Kubernetes pod'un hostname'ini 63 karakterde keser.
 	hostnameMax = 63
 )
@@ -84,22 +86,43 @@ type HostKind struct {
 	OSType string `json:"osType,omitempty"`
 	OSText string `json:"osText,omitempty"`
 	// PodMatches — bu adı taşıyan pod sayısı; Pod yalnız tek ve kesin eşleşmede dolar.
+	// PodState yalnız eşleşme yokken: "reported" = metriğin kendi k8s.pod.name'i bu
+	// ad (cluster kayıtsız ya da okunamadı); "unknown" = pod mu sunucu mu belirsiz.
+	// İkisinde de OSType / OSText boştur: konteynerin metni sunucuyu anlatmaz.
 	PodMatches int         `json:"podMatches,omitempty"`
 	Pod        *HostPodRef `json:"pod,omitempty"`
+	PodState   string      `json:"podState,omitempty"`
 	Middleware []string    `json:"middleware,omitempty"`
 }
+
+const (
+	podStateReported = "reported"
+	podStateUnknown  = "unknown"
+	// gapEmpty — kayıtlı cluster hiç pod döndürmedi: hata yok ama orada pod
+	// olmadığı da bilinmiyor (canlı dizin yok, span değeri eşlenmemiş).
+	gapEmpty = "empty"
+)
+
+// errNoPods — readHostPods'un gapEmpty işareti.
+var errNoPods = errors.New("cluster has no pod inventory")
 
 // HostKindsGap — okunamayan bölüm.
 type HostKindsGap struct {
 	Source  string `json:"source"` // pods | os | jboss | agents
 	Cluster string `json:"cluster,omitempty"`
-	Reason  string `json:"reason"` // timeout | error
+	Reason  string `json:"reason"` // timeout | error | empty
 }
 
 // HostKinds — GET /api/hosts/kinds.
 type HostKinds struct {
 	Hosts   []HostKind     `json:"hosts"`
 	Missing []HostKindsGap `json:"missing"`
+}
+
+// transientGap — yeniden denemenin düzeltebileceği bir eksik var. Boş envanter
+// kalıcı durumdur, tam yanıt gibi saklanır.
+func (k *HostKinds) transientGap() bool {
+	return slices.ContainsFunc(k.Missing, func(g HostKindsGap) bool { return g.Reason != gapEmpty })
 }
 
 type hostCluster struct{ ID, Name, digest string }
@@ -123,7 +146,8 @@ func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
 	for _, c := range s.thanosEnabledClusters() {
 		clusters = append(clusters, hostCluster{ID: c.EffectiveID(), Name: c.Name, digest: clusterCfgDigest(c)})
 	}
-	s.serveCached(w, r, hostKindsKey(src.Name(), clusters, from, to), 60*time.Second, func(ctx context.Context) (any, error) {
+	key := hostKindsKey(src.Name(), clusters, from, to)
+	s.serveCached(w, r, key, 60*time.Second, s.hostKindsCached(key, func(ctx context.Context) (*HostKinds, error) {
 		body, _, err := s.cachedJSON(ctx, hostsListKey(src, from, to), hostsListTTL, false, func(ctx context.Context) (any, error) {
 			return s.readHosts(ctx, src, from, to)
 		})
@@ -151,7 +175,36 @@ func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
 			deps.agents = s.store.OpampHostOS
 		}
 		return buildHostKinds(ctx, deps, hosts, to), nil
-	})
+	}))
+}
+
+// hostKindsCached — eksik yanıt 60 sn'lik yuvaya yazılmaz ve oradaki tam (bayat)
+// yanıtı ezmez; yavaş kaynak her istekte yeniden yorulmasın diye kendi kısa
+// yuvasında durur.
+func (s *Server) hostKindsCached(key string, build func(ctx context.Context) (*HostKinds, error)) func(ctx context.Context) (any, error) {
+	return func(ctx context.Context) (any, error) {
+		body, _, err := s.cachedJSON(ctx, key+":try", hostKindsRetryTTL, false, func(ctx context.Context) (any, error) {
+			out, err := build(ctx)
+			if err == nil {
+				err = ctx.Err() // yarıda kesilen isteğin "her şey eksik" yanıtı saklanmaz
+			}
+			if err != nil {
+				return nil, err
+			}
+			return out, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		out := &HostKinds{}
+		if err := json.Unmarshal(body, out); err != nil {
+			return nil, fmt.Errorf("host kinds: %w", err)
+		}
+		if out.transientGap() {
+			return uncacheable(out), nil
+		}
+		return out, nil
+	}
 }
 
 // hostKindsKey — SAF: kaynak, pencere ve cluster kümesi (sıradan bağımsız).
@@ -175,14 +228,16 @@ func buildHostKinds(ctx context.Context, d hostKindsDeps, hosts []string, to tim
 		mu    sync.Mutex
 		out   = &HostKinds{Hosts: []HostKind{}, Missing: []HostKindsGap{}}
 		pods  *hostPodIndex
-		osAt  map[string]chstore.HostOS
-		jboss map[string]bool
+		attrs hostAttrs
 		agent = map[string]chstore.HostOS{}
 	)
 	gap := func(source, cluster string, err error) {
 		reason := "error"
-		if errors.Is(err, context.DeadlineExceeded) {
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
 			reason = "timeout"
+		case errors.Is(err, errNoPods):
+			reason = gapEmpty
 		}
 		mu.Lock()
 		out.Missing = append(out.Missing, HostKindsGap{Source: source, Cluster: cluster, Reason: reason})
@@ -216,7 +271,7 @@ func buildHostKinds(ctx context.Context, d hostKindsDeps, hosts []string, to tim
 	}
 	section(hostKindsMetricBudget, func(ctx context.Context) {
 		var osErr, jbErr error
-		osAt, jboss, osErr, jbErr = readHostAttrs(ctx, d.src, to)
+		attrs, osErr, jbErr = readHostAttrs(ctx, d.src, to)
 		if osErr != nil {
 			gap("os", "", osErr)
 		}
@@ -227,9 +282,10 @@ func buildHostKinds(ctx context.Context, d hostKindsDeps, hosts []string, to tim
 	wg.Wait()
 
 	for _, h := range hosts {
-		k := HostKind{Host: h, OSType: osAt[h].Type, OSText: osAt[h].Text}
+		k := HostKind{Host: h, OSType: attrs.os[h].Type, OSText: attrs.os[h].Text}
 		// Ajanın kaydı sürüm metnini taşır; metrikteki metin çoğu zaman çekirdek dizgisidir.
-		if a, ok := agent[h]; ok && (k.OSType == "" || a.Type == "" || strings.EqualFold(a.Type, k.OSType)) {
+		a, hasAgent := agent[h]
+		if hasAgent && (k.OSType == "" || a.Type == "" || strings.EqualFold(a.Type, k.OSType)) {
 			if a.Type != "" {
 				k.OSType = a.Type
 			}
@@ -238,10 +294,23 @@ func buildHostKinds(ctx context.Context, d hostKindsDeps, hosts []string, to tim
 			}
 		}
 		k.PodMatches, k.Pod = pods.match(h)
-		if jboss[h] {
+		if k.PodMatches == 0 {
+			switch {
+			case attrs.pod[h]:
+				k.PodState = podStateReported
+			// Yalnız süreç metriği var ve bir cluster okunamadı: orada pod olabilir.
+			// Ajan kaydı ve host düzeyi metrik sunucunun kendisidir.
+			case (k.OSType != "" || k.OSText != "") && !hasAgent && !attrs.server[h] && pods.incomplete():
+				k.PodState = podStateUnknown
+			}
+			if k.PodState != "" {
+				k.OSType, k.OSText = "", ""
+			}
+		}
+		if attrs.jboss[h] {
 			k.Middleware = []string{middlewareJBoss}
 		}
-		if k.OSType != "" || k.OSText != "" || k.PodMatches > 0 || len(k.Middleware) > 0 {
+		if k.OSType != "" || k.OSText != "" || k.PodMatches > 0 || k.PodState != "" || len(k.Middleware) > 0 {
 			out.Hosts = append(out.Hosts, k)
 		}
 	}
@@ -262,6 +331,8 @@ type hostPodIndex struct {
 	partial bool
 }
 
+func (i *hostPodIndex) incomplete() bool { return i != nil && i.partial }
+
 // podHostname — kubelet'in pod'a verdiği hostname: adın ilk 63 karakteri,
 // sondaki "-" / "." atılmış (truncatePodHostnameIfNeeded).
 func podHostname(pod string) string {
@@ -281,6 +352,9 @@ func readHostPods(ctx context.Context, d hostKindsDeps, failed func(c hostCluste
 	for _, c := range d.clusters {
 		g.Go(func() error {
 			rows, err := d.pods(ctx, c.ID)
+			if err == nil && len(rows) == 0 {
+				err = errNoPods
+			}
 			if err != nil {
 				failed(c, err)
 			}
@@ -318,12 +392,23 @@ func (i *hostPodIndex) match(host string) (int, *HostPodRef) {
 	return 1, &refs[0]
 }
 
-// readHostAttrs — os.type / os.description ve JBoss kanıtı; seri etiketinden,
-// yalnız son hostsRecentWindow. Etiketi olmayan kurulumda sorgu boş döner.
-func readHostAttrs(ctx context.Context, src metricSource, to time.Time) (osAt map[string]chstore.HostOS, jboss map[string]bool, osErr, jbErr error) {
+// hostAttrs — metriklerin bildirdiği kimlik, host adıyla.
+type hostAttrs struct {
+	os map[string]chstore.HostOS
+	// server — işletim sistemi host düzeyi metrikten geldi (süreçten değil).
+	server map[string]bool
+	// pod — serinin k8s.pod.name'i host adının kendisi.
+	pod   map[string]bool
+	jboss map[string]bool
+}
+
+// readHostAttrs — os.type / os.description, pod ve JBoss kanıtı; seri
+// etiketinden, yalnız son hostsRecentWindow. Etiketi olmayan kurulumda sorgu
+// boş döner.
+func readHostAttrs(ctx context.Context, src metricSource, to time.Time) (at hostAttrs, osErr, jbErr error) {
 	rd, err := newHostStackReader(ctx, src, to.Add(-hostsRecentWindow), to, hostKindsStep)
 	if err != nil {
-		return nil, nil, err, err
+		return at, err, err
 	}
 	// Süreç metrikleri listede host.name ile gruplanır (hosts_metric.go).
 	procHost := rd.resource + "host.name"
@@ -365,7 +450,8 @@ func readHostAttrs(ctx context.Context, src metricSource, to time.Time) (osAt ma
 		if name == chstore.HostSysMemUse {
 			host = rd.hostKey
 		}
-		reads = append(reads, &read{name: name, groupBy: []string{host, rd.resource + "os.type", rd.resource + "os.description"}})
+		reads = append(reads, &read{name: name, groupBy: []string{host,
+			rd.resource + "os.type", rd.resource + "os.description", rd.resource + "k8s.pod.name", rd.resource + "container.id"}})
 		if !jvm {
 			continue
 		}
@@ -384,8 +470,8 @@ func readHostAttrs(ctx context.Context, src metricSource, to time.Time) (osAt ma
 	}
 	_ = g.Wait() // her okuma hatasını kendi satırında taşır
 
-	var osSets [][]chstore.SpanMetricSeries
-	jboss = map[string]bool{}
+	var osSets []hostOSSet
+	jboss := map[string]bool{}
 	for _, q := range reads {
 		switch {
 		case q.err != nil && q.jboss:
@@ -399,25 +485,47 @@ func readHostAttrs(ctx context.Context, src metricSource, to time.Time) (osAt ma
 				}
 			}
 		default:
-			osSets = append(osSets, q.out)
+			osSets = append(osSets, hostOSSet{server: q.name == chstore.HostSysMemUse, series: q.out})
 		}
 	}
-	return foldHostOS(osSets), jboss, osErr, jbErr
+	at = foldHostOS(osSets)
+	at.jboss = jboss
+	return at, osErr, jbErr
 }
 
-// foldHostOS — SAF: GroupKey [host, os.type, os.description] → bildirilen
-// değer, birebir. Sıra önceliktir (host düzeyi metrik önce). Aynı kümede iki
-// farklı os.type bildiren ad (paylaşılan host.name) boş bırakılır: tahmin yok.
-func foldHostOS(sets [][]chstore.SpanMetricSeries) map[string]chstore.HostOS {
-	out := map[string]chstore.HostOS{}
+// hostOSSet — tek metriğin serileri. GroupKey: [host, os.type, os.description,
+// k8s.pod.name, container.id].
+type hostOSSet struct {
+	server bool // host düzeyi metrik
+	series []chstore.SpanMetricSeries
+}
+
+// foldHostOS — SAF: bildirilen değer, birebir. Sıra önceliktir (host düzeyi
+// metrik önce). Aynı kümede iki farklı os.type bildiren ad (paylaşılan
+// host.name) boş bırakılır: tahmin yok. Konteynerde koşan sürecin işletim
+// sistemi metni imajındır, sunucununki değil: sayılmaz.
+func foldHostOS(sets []hostOSSet) hostAttrs {
+	out := hostAttrs{os: map[string]chstore.HostOS{}, server: map[string]bool{}, pod: map[string]bool{}}
 	for _, set := range sets {
 		types := map[string][]string{}
 		texts := map[string]chstore.SpanMetricPoint{}
 		at := map[string]chstore.HostOS{}
-		for _, ser := range set {
+		for _, ser := range set.series {
 			h, typ, text := groupKeyAt(ser, 0), groupKeyAt(ser, 1), groupKeyAt(ser, 2)
+			pod, container := groupKeyAt(ser, 3), groupKeyAt(ser, 4)
 			p, ok := latestPoint(ser)
-			if h == "" || !ok || (typ == "" && text == "") {
+			if h == "" || !ok {
+				continue
+			}
+			if pod != "" && podHostname(pod) == podHostname(h) {
+				out.pod[h] = true
+				continue
+			}
+			// Host düzeyi metrikte bu etiketler toplayıcının kendi pod'udur.
+			if !set.server && (pod != "" || container != "") {
+				continue
+			}
+			if typ == "" && text == "" {
 				continue
 			}
 			if typ != "" && !slices.Contains(types[h], typ) {
@@ -435,8 +543,9 @@ func foldHostOS(sets [][]chstore.SpanMetricSeries) map[string]chstore.HostOS {
 			at[h] = cur
 		}
 		for h, v := range at {
-			if _, done := out[h]; !done && len(types[h]) < 2 {
-				out[h] = v
+			if _, done := out.os[h]; !done && len(types[h]) < 2 {
+				out.os[h] = v
+				out.server[h] = set.server
 			}
 		}
 	}

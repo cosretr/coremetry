@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { entityHref, nodeHref } from '@/lib/entityHref';
@@ -11,10 +11,10 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import type { ClusterNodesResponse, HostRow, TimeRange } from '@/lib/types';
+import type { ClusterNodesResponse, HostKindsGap, HostRow, TimeRange } from '@/lib/types';
 import { attentionText, attentionTone } from './host/hostStackView';
-import { buildHostRows, rangeEndsNow, serverSort, type HostListRow } from './host/hostRows';
-import { nodeStatus } from './clusters/nodeColumns';
+import { buildHostRows, hostStatus, rangeEndsNow, serverSort, type HostListRow } from './host/hostRows';
+import { createLimiter, NODE_READS_MAX } from './host/nodeReads';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { LIVE_META } from '@/lib/autoRefresh';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -55,18 +55,17 @@ const hostCols = (lang: Lang): ColumnDef<Row>[] => [
     tone: r => (r.memPct > 85 ? 'err' : r.memPct > 60 ? 'warn' : 'faint') },
   // Windows host fikstürü — host'un fiziksel belleği (system.memory.usage).
   { id: 'memTotal', label: 'Total mem', sortValue: r => r.memTotalBytes ?? 0, numeric: true, width: 100, tone: () => 'faint' },
-  { id: 'up',       label: 'Status',    sortValue: r => (r.nodeOnly ? (nodeStatus(r.nodeOnly.row, lang).attention ? 0 : 1) : r.up ? 1 : 0), numeric: true, width: 80 },
+  { id: 'up',       label: 'Status',    sortValue: r => hostStatus(r, lang).rank, numeric: true, width: 80 },
   { id: 'lastSeen', label: 'Last seen', sortValue: r => r.lastSeen,  numeric: true, width: 110, tone: () => 'faint' },
 ];
+
+/** "node · cluster": hücrenin ipucu; kırpılınca cluster kaybolmasın. */
+const serverText = (r: Row): string => (r.server ? [r.server.node, r.server.cluster].filter(Boolean).join(' · ') : '');
 
 /** Pod → koştuğu node (+ cluster); node → cluster'ı. */
 function ServerCell({ row, range, lang }: { row: Row; range: TimeRange; lang: Lang }) {
   const sv = row.server;
-  if (!sv) {
-    return row.podMatches > 1
-      ? <span className="cell-empty" title={tf('hoststack.podMatches', lang, { n: row.podMatches })}>—</span>
-      : <span className="cell-empty">—</span>;
-  }
+  if (!sv) return <span className="cell-empty">—</span>;
   if (!sv.node) return <>{sv.cluster}</>;
   const n = sv.nodeRow;
   return (
@@ -112,7 +111,8 @@ export default function HostsPage() {
   });
   // Operatör 2026-12-25 — tür ve pod sunucusu (/api/hosts/kinds) + pod'ların
   // koştuğu node'lar (/api/clusters/nodes, cluster başına ayrı istek; Clusters
-  // ile aynı önbellek). Hiçbiri listeyi bekletmez, düşen yalnız kendi alanını boş bırakır.
+  // ile aynı önbellek; liste gelince başlar, aynı anda en çok 2). Hiçbiri listeyi
+  // bekletmez, düşen yalnız kendi alanını boş bırakır.
   const kindsQ = useQuery({
     queryKey: ['hosts-kinds', from, to],
     queryFn: () => api.hostKinds(from, to),
@@ -121,10 +121,12 @@ export default function HostsPage() {
   });
   const nowRange = useMemo(() => rangeEndsNow(range, Date.now()), [range]);
   const sourcesQ = useQuery({ queryKey: ['cluster-sources'], queryFn: () => api.clusterSources(), staleTime: 60_000 });
+  const [limitNodeRead] = useState(() => createLimiter(NODE_READS_MAX));
+  const readNodes = nowRange && !!q.data;
   const nodesRead = useQueries({
-    queries: (nowRange ? sourcesQ.data?.entries ?? [] : []).map(e => ({
+    queries: (readNodes ? sourcesQ.data?.entries ?? [] : []).map(e => ({
       queryKey: ['cluster-nodes', e.name],
-      queryFn: () => api.clusterNodes(e.name),
+      queryFn: ({ signal }) => limitNodeRead(() => api.clusterNodes(e.name), signal),
       staleTime: 60_000,
       retry: 1,
       meta: LIVE_META,
@@ -134,23 +136,37 @@ export default function HostsPage() {
       return {
         clusters: qs.map((nq, i) => ({ ...entries[i], nodes: nq.data?.nodes ?? [] })),
         failed: qs.flatMap((nq, i) => (nq.isError ? [entries[i].name] : [])),
+        complete: !!sourcesQ.data && qs.length === entries.length && qs.every(nq => nq.data !== undefined),
       };
     }, [sourcesQ.data]),
   });
-  const gapText = useMemo(() => {
-    const names = [
-      ...(sourcesQ.isError ? ['cluster'] : []),
+  // Başlıktaki (?): okunamayan kaynaklar; tür / JBoss / ajan eksikleri yalnız "Tür"de.
+  const gaps = useMemo<Record<string, string>>(() => {
+    const missing = kindsQ.data?.missing ?? [];
+    const label = (m: HostKindsGap) => {
+      const name = t(`hoststack.gap.${m.source}`, lang);
+      return m.cluster ? `${m.cluster} (${name})` : name;
+    };
+    const server = [
+      ...(sourcesQ.isError ? [t('hoststack.gap.clusters', lang)] : []),
       ...nodesRead.failed,
-      ...(kindsQ.data?.missing ?? []).map(m => (m.cluster ? `${m.cluster} (${t(`hoststack.gap.${m.source}`, lang)})` : t(`hoststack.gap.${m.source}`, lang))),
+      ...(kindsQ.isError ? [t('hoststack.gap.kinds', lang)] : []),
+      ...missing.filter(m => m.source === 'pods').map(label),
     ];
-    return names.length ? tf('hoststack.gap', lang, { names: names.join(', ') }) : '';
-  }, [sourcesQ.isError, nodesRead.failed, kindsQ.data, lang]);
+    const kind = [
+      ...server,
+      ...missing.filter(m => m.source !== 'pods').map(label),
+      ...(attQ.isError ? [t('hoststack.gap.attention', lang)] : []),
+    ];
+    const text = (names: string[]) => (names.length ? tf('hoststack.gap', lang, { names: names.join(', ') }) : '');
+    return { server: text(server), kind: text(kind) };
+  }, [sourcesQ.isError, nodesRead.failed, kindsQ.isError, kindsQ.data, attQ.isError, lang]);
   const columns = useMemo(() => hostCols(lang), [lang]);
   const tableRows = useMemo<Row[]>(() => buildHostRows({
     hosts: q.data ?? [], attention: attQ.data ?? [], kinds: kindsQ.data?.hosts ?? [], lang,
     // Liste okunamadıysa node satırları onun yerine geçmez: hata görünür kalır.
-    clusters: q.data ? nodesRead.clusters : [],
-  }), [q.data, attQ.data, kindsQ.data, nodesRead.clusters, lang]);
+    clusters: q.data ? nodesRead.clusters : [], clustersRead: nodesRead.complete,
+  }), [q.data, attQ.data, kindsQ.data, nodesRead.clusters, nodesRead.complete, lang]);
   // Yalnız node olarak bilinen satır node sayfasına, öteki satırlar host sayfasına gider.
   const rowHref = (r: Row) => (r.nodeOnly ? nodeHref(r.nodeOnly.clusterId, r.host, range) : hostHref(r.host));
 
@@ -188,19 +204,20 @@ export default function HostsPage() {
         <div className="table-wrap">
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} />
-            <DataTableHead dt={dt} renderLabel={c => (c.id === 'server' && gapText
-              ? <>{c.label}<span onClick={e => e.stopPropagation()}><HelpTip text={gapText} testId="hosts-gap" /></span></>
+            <DataTableHead dt={dt} renderLabel={c => (gaps[c.id]
+              ? <>{c.label}<span onClick={e => e.stopPropagation()}><HelpTip text={gaps[c.id]} testId={`hosts-gap-${c.id}`} /></span></>
               : c.label)} />
             <tbody>
               {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
                 // v0.10.943 — rowProps'un `row-selected`i ile `cv-row` tek className (§2c).
                 const rp = dt.rowProps(i);
                 const href = rowHref(r);
-                const node = r.nodeOnly ? nodeStatus(r.nodeOnly.row, lang) : undefined;
+                const st = hostStatus(r, lang);
                 return (
                   <tr key={r.key} {...rp}
                     className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}
-                    {...(href ? rowClickHandlers(href, () => navigate(href)) : {})}>
+                    // Hedefi olmayan satır (adı çözülememiş ip:port node) tıklanır görünmez.
+                    {...(href ? rowClickHandlers(href, () => navigate(href)) : { 'data-row-action': undefined })}>
                     <td>
                       {href
                         ? <Link to={href} onClick={stopRowClick} className="mono cell-link cell-link--block" style={{ fontWeight: 500 }} title={r.host}>{r.host}</Link>
@@ -208,7 +225,11 @@ export default function HostsPage() {
                     </td>
                     <DataTableCell dt={dt} col="kind" row={r} value={r.kinds.join(' · ')} title={r.osText || undefined} />
                     <DataTableCell dt={dt} col="attention" row={r} value={attentionText(r.attention, lang)} />
-                    <td onClick={r.server?.node ? e => e.stopPropagation() : undefined}><ServerCell row={r} range={range} lang={lang} /></td>
+                    <DataTableCell dt={dt} col="server" row={r} value={serverText(r)}
+                      title={!r.server && r.podMatches > 1 ? tf('hoststack.podMatches', lang, { n: r.podMatches }) : undefined}
+                      onClick={r.server?.node ? e => e.stopPropagation() : undefined}>
+                      <ServerCell row={r} range={range} lang={lang} />
+                    </DataTableCell>
                     <DataTableCell dt={dt} col="zone" row={r} value={r.zone} />
                     <td onClick={e => e.stopPropagation()}>
                       <span style={{ fontSize: 11, color: 'var(--text2)' }} title={r.services.join(', ')}>
@@ -228,9 +249,9 @@ export default function HostsPage() {
                     <DataTableCell dt={dt} col="memTotal" row={r} value={bytes(r.memTotalBytes, lang)} />
                     <td>
                       {/* v0.10.929 (K5) — 'up' sağlıklı durum: nötr; 'stale' bir sapma → amber. */}
-                      {node
-                        ? <span className={`badge ${node.tone === 'err' ? 'b-err' : node.tone ? 'b-warn' : 'b-gray'}`} title={node.title}>{node.word || 'up'}</span>
-                        : <span className={`badge ${r.up ? 'b-gray' : 'b-warn'}`}>{r.up ? 'up' : 'stale'}</span>}
+                      {st.word
+                        ? <span className={`badge ${st.tone === 'err' ? 'b-err' : st.tone ? 'b-warn' : 'b-gray'}`} title={st.title}>{st.word}</span>
+                        : <span className="cell-empty">—</span>}
                     </td>
                     <DataTableCell dt={dt} col="lastSeen" row={r} value={r.nodeOnly ? '' : fmtAgoNs(r.lastSeen)} />
                   </tr>

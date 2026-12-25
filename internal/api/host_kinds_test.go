@@ -214,13 +214,141 @@ func TestPodHostname(t *testing.T) {
 
 func TestFoldHostOS(t *testing.T) {
 	later := stackT0.Add(time.Minute)
-	got := foldHostOS([][]chstore.SpanMetricSeries{
-		{sysSer(stackT0, 1, "a", "windows", ""), sysSer(stackT0, 1, "shared", "linux", ""), sysSer(stackT0, 1, "shared", "windows", ""), sysSer(stackT0, 1, "", "linux", "")},
-		{sysSer(stackT0, 1, "a", "linux", "x"), sysSer(stackT0, 1, "b", "linux", "eski"), sysSer(later, 1, "b", "linux", "yeni"), sysSer(stackT0, 1, "c", "", "")},
+	got := foldHostOS([]hostOSSet{
+		{server: true, series: []chstore.SpanMetricSeries{
+			sysSer(stackT0, 1, "a", "windows", ""), sysSer(stackT0, 1, "shared", "linux", ""), sysSer(stackT0, 1, "shared", "windows", ""), sysSer(stackT0, 1, "", "linux", ""),
+			// toplayıcı DaemonSet'i: etiketler onun pod'unu anlatır, host node'dur
+			sysSer(stackT0, 1, "worker-1", "linux", "", "otel-agent-x2k9p", "c0ffee"),
+		}},
+		{series: []chstore.SpanMetricSeries{
+			sysSer(stackT0, 1, "a", "linux", "x"), sysSer(stackT0, 1, "b", "linux", "eski"), sysSer(later, 1, "b", "linux", "yeni"), sysSer(stackT0, 1, "c", "", ""),
+			sysSer(stackT0, 1, "web-x", "linux", "Red Hat Enterprise Linux 8.9 (Ootpa)", "web-x", ""),
+			sysSer(stackT0, 1, "box", "linux", "Red Hat Enterprise Linux 8.9 (Ootpa)", "", "c0ffee"),
+			// aynı sunucuda konteynerli ve konteynersiz süreç: sunucununki kalır
+			sysSer(later, 1, "vm", "linux", "Alpine Linux v3.20", "", "c0ffee"), sysSer(stackT0, 1, "vm", "linux", "Linux 5.14.0"),
+		}},
 	})
-	want := map[string]chstore.HostOS{"a": {Host: "a", Type: "windows"}, "b": {Host: "b", Type: "linux", Text: "yeni"}}
+	want := hostAttrs{
+		os: map[string]chstore.HostOS{"a": {Host: "a", Type: "windows"}, "b": {Host: "b", Type: "linux", Text: "yeni"},
+			"worker-1": {Host: "worker-1", Type: "linux"}, "vm": {Host: "vm", Type: "linux", Text: "Linux 5.14.0"}},
+		server: map[string]bool{"a": true, "worker-1": true, "b": false, "vm": false},
+		pod:    map[string]bool{"web-x": true},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// Pod olup olmadığı bilinmeyen satır sunucu gibi etiketlenmez: işletim sistemi
+// yalnız cluster'lar okunduysa ya da sunucunun kendi kanıtı varsa yazılır.
+func TestBuildHostKindsPodUnknown(t *testing.T) {
+	const rhel = "Red Hat Enterprise Linux 8.9 (Ootpa)"
+	src := func() *fakeKindSource {
+		return kindSource(func(_ context.Context, q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+			switch {
+			case q.Name == chstore.HostSysMemUse:
+				return []chstore.SpanMetricSeries{sysSer(stackT0, 1, "vm-01", "linux", "")}, nil
+			case len(q.Filters) == 0:
+				return []chstore.SpanMetricSeries{
+					sysSer(stackT0, 1, "app-x", "linux", rhel),
+					sysSer(stackT0, 1, "vm-02", "linux", "Linux 5.14.0"),
+					sysSer(stackT0, 1, "edge-x", "linux", rhel, "edge-x", "c0ffee"),
+				}, nil
+			case q.Filters[0].Key == "process.command_args":
+				return []chstore.SpanMetricSeries{sysSer(stackT0, 1, "app-x")}, nil
+			}
+			return nil, nil
+		})
+	}
+	agents := func(context.Context) ([]chstore.HostOS, error) {
+		return []chstore.HostOS{{Host: "vm-02", Type: "linux", Text: rhel}}, nil
+	}
+	ok := []entity.ResolvedPod{resolved("c1", "shop", "other", "worker-1")}
+	for _, tc := range []struct {
+		name   string
+		c2     []entity.ResolvedPod
+		err    error
+		reason string
+		app    HostKind
+	}{
+		{"hepsi okundu", ok, nil, "", HostKind{Host: "app-x", OSType: "linux", OSText: rhel, Middleware: []string{"jboss"}}},
+		{"cluster hata verdi", nil, errors.New("down"), "error", HostKind{Host: "app-x", PodState: "unknown", Middleware: []string{"jboss"}}},
+		{"cluster boş döndü", nil, nil, "empty", HostKind{Host: "app-x", PodState: "unknown", Middleware: []string{"jboss"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetHostSysPlans()
+			defer resetHostSysPlans()
+			out := buildHostKinds(context.Background(), hostKindsDeps{src: src(), clusters: kindClusters, agents: agents,
+				pods: func(_ context.Context, cid string) ([]entity.ResolvedPod, error) {
+					if cid == "c1" {
+						return ok, nil
+					}
+					return tc.c2, tc.err
+				}}, []string{"app-x", "vm-01", "vm-02", "edge-x"}, stackT0)
+			for _, want := range []HostKind{
+				tc.app,
+				{Host: "vm-01", OSType: "linux"}, // host düzeyi metrik: sunucu
+				{Host: "vm-02", OSType: "linux", OSText: rhel}, // ajan kaydı: sunucu
+				{Host: "edge-x", PodState: "reported"},         // kayıtsız cluster'ın pod'u, kendi bildirdi
+			} {
+				if got := kindOf(out, want.Host); !reflect.DeepEqual(got, want) {
+					t.Errorf("%s:\n got %+v\nwant %+v", want.Host, got, want)
+				}
+			}
+			if tc.reason == "" {
+				if len(out.Missing) != 0 {
+					t.Errorf("missing %+v", out.Missing)
+				}
+			} else if want := []HostKindsGap{{Source: "pods", Cluster: "cluster-b", Reason: tc.reason}}; !reflect.DeepEqual(out.Missing, want) {
+				t.Errorf("missing %+v", out.Missing)
+			}
+			if out.transientGap() != (tc.reason == "error") {
+				t.Errorf("transientGap %v", out.transientGap())
+			}
+		})
+	}
+}
+
+// Eksik yanıt 60 sn'lik yuvaya yazılmaz, oradaki tam yanıtı ezmez; kısa yuva
+// kaynağı her istekte yormaz.
+func TestHostKindsPartialNotStored(t *testing.T) {
+	s := &Server{cache: &fakeCache{}, l1: newL1Cache(8), stats: newCacheStats()}
+	builds := 0
+	out := &HostKinds{Hosts: []HostKind{}, Missing: []HostKindsGap{{Source: "os", Reason: "timeout"}}}
+	fn := s.hostKindsCached("k", func(context.Context) (*HostKinds, error) { builds++; return out, nil })
+	get := func() string {
+		_, tier, err := s.cachedJSON(context.Background(), "k", time.Minute, false, fn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tier
+	}
+	if a, b := get(), get(); a != "MISS-NOSTORE" || b != "MISS-NOSTORE" || builds != 1 {
+		t.Fatalf("%s %s, okuma %d (want 1)", a, b, builds)
+	}
+	if _, ok := s.l1.get("k"); ok {
+		t.Fatal("eksik yanıt uzun yuvaya yazılmış")
+	}
+	s.l1.set("k", []byte(`"tam"`), time.Minute)
+	s.refreshKey("k", time.Minute, fn, "")
+	if b, _ := s.l1.get("k"); string(b) != `"tam"` {
+		t.Fatalf("eksik tazeleme tam yanıtı ezdi: %s", b)
+	}
+	s.l1.del("k")
+	s.l1.del("k:try")
+	out = &HostKinds{Hosts: []HostKind{}, Missing: []HostKindsGap{{Source: "pods", Cluster: "cluster-b", Reason: "empty"}}}
+	if a := get(); a != "MISS" {
+		t.Fatalf("kalıcı boş envanter saklanmalı: %s", a)
+	}
+
+	// Yarıda kesilen istek kısa yuvaya da yazmaz.
+	ctx, cancel := context.WithCancel(context.Background())
+	cut := s.hostKindsCached("cut", func(context.Context) (*HostKinds, error) { cancel(); return out, nil })
+	if _, err := cut(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v", err)
+	}
+	if _, ok := s.l1.get("cut:try"); ok {
+		t.Fatal("kesilen istek saklanmış")
 	}
 }
 

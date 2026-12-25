@@ -43,12 +43,15 @@ export interface KindInput {
   node?: { osImage?: string };
 }
 
+/** Satır bir pod: entity modelinde o adda pod var ya da metriği pod olduğunu bildirdi. */
+export const isPod = (kind: HostKind | undefined): boolean =>
+  (kind?.podMatches ?? 0) > 0 || kind?.podState === 'reported';
+
 /** Satırın türleri, sabit sırada: Pod | Node, işletim sistemi, ara katman. Boş = bilinmiyor. */
 export function rowKinds({ attention, kind, node }: KindInput, lang: Lang): string[] {
   const out: string[] = [];
   // Pod'un bildirdiği işletim sistemi node'un çekirdeğidir; node satırında durur.
-  const pod = (kind?.podMatches ?? 0) > 0;
-  if (pod) out.push(t('hoststack.listKind.pod', lang));
+  if (isPod(kind)) out.push(t('hoststack.listKind.pod', lang));
   else {
     if (node) out.push(t('hoststack.listKind.node', lang));
     // IIS ve Windows sayaçları yalnız Windows'ta vardır: kanıt metrik ailesi.

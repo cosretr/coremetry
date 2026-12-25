@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import type { ClusterNodeRow, HostRow } from '@/lib/types';
-import { buildHostRows, rangeEndsNow, serverSort, type HostCluster } from './hostRows';
+import { buildHostRows, hostStatus, rangeEndsNow, serverSort, type HostCluster } from './hostRows';
 
 const host = (name: string, p: Partial<HostRow> = {}): HostRow => ({ host: name, services: ['svc'], cpuPct: 5, hasCpu: true, memBytes: 100, memPct: 10, up: true, lastSeen: 1, ...p });
 const node = (cluster: string, name: string, p: Partial<ClusterNodeRow> = {}): ClusterNodeRow => ({ cluster, node: name, cpuCores: 2, memBytes: 8e9, cpuPct: 40, memPct: 50, memCapacityBytes: 16e9, osImage: 'Red Hat Enterprise Linux CoreOS 415', ...p });
-const build = (hosts: HostRow[], clusters: HostCluster[], kinds: Parameters<typeof buildHostRows>[0]['kinds'] = []) =>
-  buildHostRows({ hosts, attention: [], kinds, clusters, lang: 'tr' });
+const build = (hosts: HostRow[], clusters: HostCluster[], kinds: Parameters<typeof buildHostRows>[0]['kinds'] = [], clustersRead = true) =>
+  buildHostRows({ hosts, attention: [], kinds, clusters, clustersRead, lang: 'tr' });
 
 describe('buildHostRows', () => {
   it('node satırı CPU, bellek ve cluster ile gelir; aynı ad iki cluster’da iki satır', () => {
@@ -37,6 +37,23 @@ describe('buildHostRows', () => {
     expect(build([host('worker-1'), host('worker-1.example.internal')], cs)).toHaveLength(4);
   });
 
+  it('bir cluster cevap vermediyse birleşmez: aynı adlı node orada da olabilir', () => {
+    const a = { id: 'c1', name: 'a', nodes: [node('a', 'worker-1', { cpuPct: 91 })] };
+    const rows = build([host('worker-1')], [a, { id: 'c2', name: 'b', nodes: [] }], [], false);
+    expect(rows.map(r => r.key)).toEqual(['host:worker-1', 'node:c1/worker-1']);
+    expect(rows[0]).toMatchObject({ cpuPct: 5, memBytes: 100, kinds: [], server: undefined, node: undefined });
+    // İkisi de cevap verdi ve ad yalnız a'da: birleşir.
+    expect(build([host('worker-1')], [a, { id: 'c2', name: 'b', nodes: [] }]).map(r => r.key)).toEqual(['host:worker-1']);
+  });
+
+  it('pod olduğu bildirilen ad node ile birleşmez; belirsiz satırın ipucu nedenini yazar', () => {
+    const cs = [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1')] }];
+    expect(build([host('worker-1')], cs, [{ host: 'worker-1', podState: 'reported' }])).toHaveLength(2);
+    const [r] = build([host('app-x')], cs, [{ host: 'app-x', podState: 'unknown' }]);
+    expect(r.kinds).toEqual([]);
+    expect(r.osText).toContain('belli değil');
+  });
+
   it('adı çözülememiş ip:port node birleşmez; iki exporter tek satır', () => {
     const cs = [{ id: 'c1', name: 'a', nodes: [node('a', '10.0.0.1:9100'), node('a', 'worker-1'), node('a', 'worker-1')] }];
     expect(build([host('10.0.0.1:9100')], cs).map(r => r.key)).toEqual(['host:10.0.0.1:9100', 'node:c1/10.0.0.1:9100', 'node:c1/worker-1']);
@@ -46,6 +63,31 @@ describe('buildHostRows', () => {
     const rows = build([host('rhel-jboss-windows-01')], []);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ kinds: [], server: undefined, cpuPct: 5 });
+  });
+});
+
+describe('hostStatus', () => {
+  const merged = (n: Partial<ClusterNodeRow>, h: Partial<HostRow> = {}) =>
+    hostStatus(build([host('worker-1', h)], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', n)] }])[0], 'tr');
+  const only = (n: Partial<ClusterNodeRow>) =>
+    hostStatus(build([], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', n)] }])[0], 'tr');
+
+  it('birleşmiş satır node’un sorununu gizlemez', () => {
+    expect(merged({ ready: 'false' })).toMatchObject({ word: 'NotReady', tone: 'err', rank: 0 });
+    expect(merged({ ready: 'true', pressure: ['MemoryPressure'] })).toMatchObject({ tone: 'warn', rank: 0 });
+    expect(merged({ ready: 'true', unschedulable: true })).toMatchObject({ tone: 'warn', rank: 0 });
+    expect(merged({ ready: 'false' }, { up: false })).toMatchObject({ word: 'NotReady', title: 'stale' });
+    expect(merged({ ready: 'true' })).toEqual({ word: 'up', rank: 2 });
+    expect(merged({ ready: 'true' }, { up: false })).toMatchObject({ word: 'stale', rank: 0 });
+  });
+  it('Ready serisi olmayan node satırı "up" değil, bilinmiyor', () => {
+    expect(only({})).toMatchObject({ word: '', rank: 1 });
+    expect(only({ ready: 'true' })).toMatchObject({ word: 'Ready', rank: 2 });
+  });
+  it('pod satırı koştuğu node’un durumunu almaz', () => {
+    const [pod] = build([host('web-x')], [{ id: 'c1', name: 'a', nodes: [node('a', 'worker-1', { ready: 'false' })] }],
+      [{ host: 'web-x', podMatches: 1, pod: { clusterId: 'c1', cluster: 'a', namespace: 'shop', name: 'web-x', node: 'worker-1' } }]);
+    expect(hostStatus(pod, 'tr').word).toBe('up');
   });
 });
 

@@ -11825,9 +11825,11 @@ export interface HostKind {
   osText?: string;
   podMatches?: number;
   pod?: HostPodRef;
+  /** Eşleşme yokken: metrik pod olduğunu bildirdi / pod mu sunucu mu belirsiz (osType, osText boş). */
+  podState?: 'reported' | 'unknown';
   middleware?: 'jboss'[];
 }
-export interface HostKindsGap { source: 'pods' | 'os' | 'jboss' | 'agents'; cluster?: string; reason: 'timeout' | 'error' }
+export interface HostKindsGap { source: 'pods' | 'os' | 'jboss' | 'agents'; cluster?: string; reason: 'timeout' | 'error' | 'empty' }
 export interface HostKinds { hosts: HostKind[]; missing: HostKindsGap[] }
 
 // GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün

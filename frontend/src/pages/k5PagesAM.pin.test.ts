@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { hostStatus } from './host/hostRows';
 
 // k5PagesAM.pin.test.ts — v0.10.929 (K5 artıkları, üst düzey sayfalar A–M).
 //
@@ -72,7 +73,10 @@ describe('v0.10.929 — sağlıklı durum yeşil almaz (A–M sayfaları)', () =
 
   it('Hosts: up nötr, stale bir sapma → amber', () => {
     // v0.10.929 (K5) — incelemesi: bayat host sağlıklı değil; nötr gri onu 'up' ile aynı gösteriyordu.
-    expect(read('./Hosts.tsx')).toContain("<span className={`badge ${r.up ? 'b-gray' : 'b-warn'}`}>{r.up ? 'up' : 'stale'}</span>");
+    // Karar hostStatus'ta (birleşmiş node'un sorunu "up"ı ezer), sınıf eşlemesi sayfada.
+    expect(hostStatus({ up: true }, 'tr')).toEqual({ word: 'up', rank: 2 });
+    expect(hostStatus({ up: false }, 'tr')).toEqual({ word: 'stale', tone: 'warn', rank: 0 });
+    expect(read('./Hosts.tsx')).toContain("st.tone === 'err' ? 'b-err' : st.tone ? 'b-warn' : 'b-gray'");
   });
 
   it('GREEN deseni geri-dönüş ve rgba literal biçimlerini de yakalar', () => {

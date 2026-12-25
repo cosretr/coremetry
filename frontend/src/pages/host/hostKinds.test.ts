@@ -31,6 +31,11 @@ describe('rowKinds', () => {
     expect(rowKinds({ kind: { host: 'p', osType: 'linux', podMatches: 1, middleware: ['jboss'] } }, 'tr')).toEqual(['Pod', 'JBoss']);
     expect(rowKinds({ kind: { host: 'p', podMatches: 3 } }, 'tr')).toEqual(['Pod']);
   });
+  it('pod olduğunu kendi bildiren satır Pod; belirsiz satır sunucu gibi yazılmaz', () => {
+    expect(rowKinds({ kind: { host: 'p', podState: 'reported', middleware: ['jboss'] } }, 'tr')).toEqual(['Pod', 'JBoss']);
+    expect(rowKinds({ kind: { host: 'p', podState: 'unknown' } }, 'tr')).toEqual([]);
+    expect(rowKinds({ kind: { host: 'p', podState: 'unknown', middleware: ['jboss'] } }, 'tr')).toEqual(['JBoss']);
+  });
   it('node os_image ile, bilinmeyen boş', () => {
     expect(rowKinds({ node: { osImage: 'Red Hat Enterprise Linux CoreOS 415' } }, 'tr')).toEqual(['Node', 'RHCOS']);
     expect(rowKinds({ node: {} }, 'tr')).toEqual(['Node']);

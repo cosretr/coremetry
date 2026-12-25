@@ -5,10 +5,13 @@
 // Node satırı Clusters sayfasının verisidir (/api/clusters/nodes, aynı
 // önbellek). Aynı makine iki satır olmaz: host adı TEK cluster'daki bir node
 // adına birebir eşitse satırlar birleşir. Benzetme (FQDN / kısa ad) yok; aynı
-// ad iki cluster'da node ise hangisi olduğu bilinmez, birleşmez.
+// ad iki cluster'da node ise hangisi olduğu bilinmez, birleşmez. "Tek" demek için
+// BÜTÜN cluster'lar cevap vermiş olmalı (clustersRead): okunamayan cluster'da da
+// aynı adlı node olabilir, o zaman host ve node ayrı satır kalır.
 import type { ClusterNodeRow, HostAttention, HostAttentionItem, HostKind, HostRow, TimeRange } from '@/lib/types';
-import type { Lang } from '@/lib/i18n';
-import { rowKinds } from './hostKinds';
+import { t, type Lang } from '@/lib/i18n';
+import { isPod, rowKinds } from './hostKinds';
+import { nodeStatus } from '../clusters/nodeColumns';
 
 export interface HostCluster { id: string; name: string; nodes: readonly ClusterNodeRow[] }
 
@@ -24,11 +27,13 @@ export interface HostServer {
 export interface HostListRow extends HostRow {
   key: string;
   kinds: string[];
-  /** Bildirilen işletim sistemi metni, birebir. */
+  /** Bildirilen işletim sistemi metni, birebir; belirsiz satırda nedeni. */
   osText: string;
   attention: HostAttentionItem[];
   podMatches: number;
   server?: HostServer;
+  /** Satırın kendisi olan node (birleşmiş ya da yalnız node). */
+  node?: ClusterNodeRow;
   /** Yalnız node olarak bilinen satır: hedefi node sayfası. */
   nodeOnly?: { clusterId: string; row: ClusterNodeRow };
 }
@@ -48,11 +53,13 @@ function nodeValues(n: ClusterNodeRow): Pick<HostRow, 'cpuPct' | 'hasCpu' | 'mem
   };
 }
 
-export function buildHostRows({ hosts, attention, kinds, clusters, lang }: {
+export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead, lang }: {
   hosts: readonly HostRow[];
   attention: readonly HostAttention[];
   kinds: readonly HostKind[];
   clusters: readonly HostCluster[];
+  /** Bütün cluster'ların node listesi geldi (düşen ya da bekleyen yok). */
+  clustersRead: boolean;
   lang: Lang;
 }): HostListRow[] {
   const attBy = new Map(attention.map(a => [a.host, a]));
@@ -72,7 +79,8 @@ export function buildHostRows({ hosts, attention, kinds, clusters, lang }: {
     const att = attBy.get(h.host);
     const kind = kindBy.get(h.host);
     const podMatches = kind?.podMatches ?? 0;
-    const same = podMatches === 0 ? byName.get(h.host) ?? [] : [];
+    const pod = isPod(kind);
+    const same = clustersRead && !pod ? byName.get(h.host) ?? [] : [];
     const node = same.length === 1 ? same[0] : undefined;
     if (node) done.add(`${node.cluster.id}/${node.row.node}`);
     let server: HostServer | undefined;
@@ -88,10 +96,12 @@ export function buildHostRows({ hosts, attention, kinds, clusters, lang }: {
       ...(node && h.memTotalBytes == null ? nodeValues(node.row) : {}),
       key: `host:${h.host}`,
       kinds: rowKinds({ attention: att?.kind, kind, node: node ? { osImage: node.row.osImage } : undefined }, lang),
-      osText: podMatches > 0 ? '' : node?.row.osImage || kind?.osText || kind?.osType || '',
+      osText: pod ? '' : node?.row.osImage || kind?.osText || kind?.osType
+        || (kind?.podState === 'unknown' ? t('hoststack.podUnknown', lang) : ''),
       attention: att?.items ?? [],
       podMatches,
       server,
+      node: node?.row,
     };
   });
   for (const c of clusters) {
@@ -105,11 +115,32 @@ export function buildHostRows({ hosts, attention, kinds, clusters, lang }: {
         osText: n.osImage ?? '',
         attention: [], podMatches: 0,
         server: { clusterId: c.id, cluster: c.name },
+        node: n,
         nodeOnly: { clusterId: c.id, row: n },
       });
     }
   }
   return out;
+}
+
+export interface HostStatus {
+  /** '' = bilinmiyor. */
+  word: string;
+  tone?: 'err' | 'warn';
+  title?: string;
+  /** Sıralama: 0 dikkat ister, 1 bilinmiyor, 2 sağlıklı. */
+  rank: 0 | 1 | 2;
+}
+
+/** Durum hücresi. Node'un NotReady / baskı / cordon'u host'un "up"ını ezer: metrik gelmesi node'un sağlıklı olduğunu göstermez. */
+export function hostStatus(r: Pick<HostListRow, 'up' | 'node' | 'nodeOnly'>, lang: Lang): HostStatus {
+  const n = r.node ? nodeStatus(r.node, lang) : undefined;
+  const stale = !r.nodeOnly && !r.up;
+  if (n?.attention) {
+    return { word: n.word, tone: n.tone === 'err' ? 'err' : 'warn', title: [n.title, stale ? 'stale' : ''].filter(Boolean).join(', ') || undefined, rank: 0 };
+  }
+  if (r.nodeOnly) return { word: n?.word ?? '', title: n?.title, rank: n?.word ? 2 : 1 };
+  return stale ? { word: 'stale', tone: 'warn', rank: 0 } : { word: 'up', rank: 2 };
 }
 
 /** "Sunucu · küme" sıralaması: node, pod'larının yanında durur. */
