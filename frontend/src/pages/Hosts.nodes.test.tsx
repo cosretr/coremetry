@@ -12,7 +12,8 @@ const m = vi.hoisted(() => ({ kindsFail: false, sourcesFail: false, hostsFail: f
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
   return { ...mod, api: { ...(mod.api as Record<string, unknown>),
-    hosts: async () => { if (m.hostsFail) throw new Error('502'); return [row('web-x'), row('db-0'), row('vm-01'), row('iis-01')]; },
+    hosts: async () => { if (m.hostsFail) throw new Error('502'); return { hosts: [row('web-x'), row('db-0'), row('vm-01'), row('iis-01')], total: 4, truncated: false }; },
+    hostProblems: async () => ({ items: [], truncated: false }),
     hostAttention: async () => [{ host: 'iis-01', kind: 'iis', items: [] }],
     hostKinds: async () => {
       if (m.kindsFail) throw new Error('down');
@@ -46,6 +47,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 
 import HostsPage from './Hosts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver;
 
 let el: HTMLDivElement | null = null;
 let root: Root | null = null;
@@ -81,30 +86,32 @@ describe('/hosts türler ve pod sunucuları', () => {
     const n = cells('worker-1');
     expect(n[0].querySelector('a')?.getAttribute('href')).toBe('/entity?id=node%3Ac-1%2Fworker-1&range=1h');
     expect(n[3].textContent).toBe('cluster-a');
-    expect(n[6].textContent).toBe('41.0');
-    expect(n[7].textContent).toContain('8');
-    expect(n[8].textContent).toBe('50');
-    expect(n[10].textContent).toBe('NotReady');
-    expect(n[11].textContent).toBe('—');
+    expect(n[5].textContent).toBe('41%');
+    expect(n[6].textContent).toBe('50% / 16 GiB');
+    expect(n[7].textContent).toBe('not ready');
     const p = cells('web-x');
     expect(p[3].textContent).toBe('worker-1 · cluster-a');
     // Uzun node adı cluster'ı kırpar: tam metin ipucunda.
     expect(p[3].title).toBe('worker-1 · cluster-a');
     expect(p[3].querySelector('a')?.getAttribute('href')).toBe('/entity?id=node%3Ac-1%2Fworker-1&range=1h');
-    // Pod ve host satırının hedefi değişmedi.
-    expect(p[0].querySelector('a')?.getAttribute('href')).toBe('/entity?id=host%3Aweb-x&range=1h');
-    // Yeri belirsiz pod: bağlantı yok.
+    // Yeri kesin pod kendi sayfasını açar; yeri belirsiz pod ve sunucu host sayfasında kalır.
+    const podUrl = new URL(p[0].querySelector('a')!.getAttribute('href')!, 'http://x');
+    expect(podUrl.pathname).toBe('/pod');
+    expect(Object.fromEntries(podUrl.searchParams)).toMatchObject({ cluster: 'cluster-a', namespace: 'shop', pod: 'web-x', service: 'svc', range: '1h' });
+    expect(cells('db-0')[0].querySelector('a')?.getAttribute('href')).toBe('/entity?id=host%3Adb-0&range=1h');
+    expect(cells('vm-01')[0].querySelector('a')?.getAttribute('href')).toBe('/entity?id=host%3Avm-01&range=1h');
     expect(cells('db-0')[1].textContent).toBe('Pod');
     expect(cells('db-0')[3].textContent).toBe('—');
     expect(cells('db-0')[3].title).toContain('2 pods');
   });
 
-  it('11 eski kolon + Sunucu; bekleyen ve düşen cluster listeyi bekletmez, adı başlıkta', async () => {
+  it('8 kolon açık, 5 kolon "Kolonlar" menüsünde; bekleyen ve düşen cluster listeyi bekletmez, adı başlıkta', async () => {
     await mount();
     const heads = [...el!.querySelectorAll('thead th')];
-    expect(heads).toHaveLength(12);
-    for (const l of ['Host', 'Zone', 'Services', 'CPU %', 'Memory', 'Mem %', 'Total mem', 'Status', 'Last seen']) {
-      expect(heads.some(h => h.textContent?.includes(l)), l).toBe(true);
+    const shown = ['Host', 'Type', 'Attention', 'Where', 'Services', 'CPU', 'Memory', 'Status'];
+    expect(heads.slice(0, 8).map((h, i) => (h.textContent?.includes(shown[i]) ? shown[i] : h.textContent))).toEqual(shown);
+    for (const l of ['Namespace', 'Memory used', 'Zone', 'Network', 'Total memory']) {
+      expect(heads.some(h => h.textContent?.includes(l)), l).toBe(false);
     }
     expect(hosts()).toEqual(['db-0', 'iis-01', 'vm-01', 'web-x', 'worker-1']);
     // Node okuması sayfada bir kez yeniden denenir (800 ms); sonra adı yazılır.
@@ -123,7 +130,7 @@ describe('/hosts türler ve pod sunucuları', () => {
     expect(hosts()).toEqual(['db-0', 'iis-01', 'vm-01', 'web-x']);
     expect(cells('web-x')[1].textContent).toBe('—');
     expect(cells('iis-01')[1].textContent).toBe('Windows · IIS');
-    expect(cells('web-x')[6].textContent).toBe('5.0');
+    expect(cells('web-x')[5].textContent).toBe('5% · from the app');
     // "—" ile "okunamadı" karışmasın: iki başlık da söyler.
     for (const col of ['server', 'kind']) {
       expect(gap(col)).toContain('types and pod servers');
@@ -149,11 +156,11 @@ describe('/hosts türler ve pod sunucuları', () => {
     expect(m.nodePeak).toBe(2);
     expect(hosts().filter(h => h === 'vm-01')).toHaveLength(1);
     expect(cells('vm-01')[1].textContent).toBe('Node · RHEL · JBoss');
-    expect(cells('vm-01')[10].textContent).toBe('NotReady');
+    expect(cells('vm-01')[7].textContent).toBe('not ready');
     // Hedefi olmayan satır tıklanır görünmez; Ready serisi yoksa durum bilinmiyor.
     expect(tr('10.0.0.1:9100')!.hasAttribute('data-row-action')).toBe(false);
     expect(tr('vm-01')!.hasAttribute('data-row-action')).toBe(true);
-    expect(cells('10.0.0.1:9100')[10].textContent).toBe('—');
+    expect(cells('10.0.0.1:9100')[7].textContent).toBe('—');
   });
 
   it('liste okunamazsa node satırları hatayı örtmez', async () => {

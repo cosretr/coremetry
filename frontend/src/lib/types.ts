@@ -11732,9 +11732,30 @@ export interface HostRow {
   memBytes: number; // 0 = no memory metric
   memPct: number; // 0 when no memory limit is reported
   memTotalBytes?: number; // host physical memory (system.memory.usage); absent = no host-level reading
+  memLimitBytes?: number; // memPct's denominator when it is not the machine
+  memLimitKind?: 'heap' | 'container';
   up: boolean;
   lastSeen: number; // unix ns
+  hostLevel?: boolean; // cpu / mem are the whole machine's (system.*)
+  app?: HostAppUsage; // what the processes measured, when hostLevel replaced it
 }
+export interface HostAppUsage {
+  cpuPct: number; hasCpu: boolean; memBytes: number; memPct: number;
+  memLimitBytes?: number; memLimitKind?: 'heap' | 'container';
+}
+// GET /api/hosts (internal/api/hosts_list.go HostList).
+export type HostListGap = 'series_cap' | 'older_unread' | 'keep_unread';
+export interface HostList {
+  hosts: HostRow[];
+  /** Kesmeden önceki host sayısı; series_cap varsa alt sınır. */
+  total: number;
+  truncated: boolean;
+  gaps?: HostListGap[];
+}
+// GET /api/hosts/problems (internal/api/hosts_problems.go): açık servis
+// problemleri. pod doluysa problem yalnız o pod'undur.
+export interface HostProblem { id: string; service: string; pod?: string; rule: string; severity: string }
+export interface HostProblems { items: HostProblem[]; truncated: boolean }
 
 export interface HostServiceRow {
   service: string;
@@ -11815,7 +11836,8 @@ export interface HostStack {
   network: SpanMetricSeries[];
 }
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
-export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[] }
+/** diskRead false = disk temiz değil, okunmadı. */
+export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }
 // GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız
 // bildirilen değer; boş alan = bilinmiyor. pod yalnız tek kesin eşleşmede dolar.
 export interface HostPodRef { clusterId: string; cluster: string; namespace: string; name: string; node?: string }

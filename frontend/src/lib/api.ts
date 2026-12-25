@@ -2144,8 +2144,10 @@ export const api = {
   // /hosts inventory — one row per host/pod emitting metrics in the
   // window (v0.8.449, Wave 3 A4). Window clamped to ≤6h server-side.
   hosts: (fromNs: number, toNs: number) =>
-    get<import('./types').HostRow[] | null>(
+    get<import('./types').HostList>(
       `/api/hosts?from=${fromNs}&to=${toNs}`),
+  /** Açık servis problemleri, ince satır ("Dikkat" sütunu). */
+  hostProblems: () => get<import('./types').HostProblems>('/api/hosts/problems'),
   // Entity neighbours (entity modeli) — servis → host'lar, host → servisler.
   entityNeighbours: (id: string) =>
     get<import('./types').EntityNeighbours>(`/api/entity/neighbours?id=${encodeURIComponent(id)}`),
