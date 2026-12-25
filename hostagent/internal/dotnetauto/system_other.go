@@ -12,6 +12,7 @@ func windowsSystem() system {
 	return system{
 		trusted:  func(string) error { return no },
 		protect:  func(string) error { return no },
+		own:      func(string) error { return no },
 		register: func(context.Context, string, []string) error { return no },
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -72,6 +73,29 @@ func TestNonAdminWriters(t *testing.T) {
 	}
 	if w := NonAdminWriters([]Entry{{SID: SIDAuthenticatedUsers, Mask: genericWrite}}, false); len(w) != 1 {
 		t.Errorf("generic write not counted: %v", w)
+	}
+}
+
+// The owner can always change the DACL, so a tight DACL is not enough.
+func TestNonAdminControl(t *testing.T) {
+	const someUser = "S-1-5-21-1-2-3-1001"
+	tight := toEntries(InstallDirACEs())
+	for _, c := range []struct {
+		owner string
+		acl   []Entry
+		want  []string
+	}{
+		{SIDAdministrators, tight, nil},
+		{SIDSystem, tight, nil},
+		{"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464", tight, nil},
+		{someUser, tight, []string{someUser}},
+		{"", tight, []string{""}},
+		{someUser, append([]Entry{{SID: someUser, Mask: RightFull}}, tight...), []string{someUser}},
+		{SIDSystem, []Entry{{SID: SIDUsers, Mask: rightWriteDAC}}, []string{SIDUsers}},
+	} {
+		if got := NonAdminControl(c.owner, c.acl, true); !slices.Equal(got, c.want) {
+			t.Errorf("owner %q: %q, want %q", c.owner, got, c.want)
+		}
 	}
 }
 

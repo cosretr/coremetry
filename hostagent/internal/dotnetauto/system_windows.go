@@ -5,6 +5,7 @@ package dotnetauto
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -19,19 +20,27 @@ import (
 )
 
 func windowsSystem() system {
-	return system{trusted: trusted, protect: protect, register: register}
+	return system{trusted: trusted, protect: protect, own: hardening.Own, register: register}
 }
 
-func trusted(dir string) error {
-	entries, err := hardening.ReadDACL(dir)
+func trusted(path string) error {
+	st, err := os.Lstat(path)
 	if err != nil {
-		return fmt.Errorf("permissions of %s: %w", dir, err)
+		return err
 	}
-	if w := hardening.NonAdminWriters(entries, true); len(w) > 0 {
+	owner, err := hardening.ReadOwner(path)
+	if err != nil {
+		return fmt.Errorf("owner of %s: %w", path, err)
+	}
+	entries, err := hardening.ReadDACL(path)
+	if err != nil {
+		return fmt.Errorf("permissions of %s: %w", path, err)
+	}
+	if w := hardening.NonAdminControl(owner, entries, st.IsDir()); len(w) > 0 {
 		for i := range w {
 			w[i] = hardening.AccountName(w[i])
 		}
-		return fmt.Errorf("%s can be changed by %s; only administrators may (install sets that up)", dir, strings.Join(w, ", "))
+		return fmt.Errorf("%s can be changed by %s; only administrators may (install sets that up)", path, strings.Join(w, ", "))
 	}
 	return nil
 }
@@ -48,8 +57,11 @@ const registerLimit = 5 * time.Minute
 func register(ctx context.Context, home string, dlls []string) error {
 	// In the protected folder: whoever can write the list decides what goes
 	// into the cache.
-	list := filepath.Join(home, ".coremetry-gac.txt")
-	if err := os.WriteFile(list, []byte(strings.Join(dlls, "\r\n")), 0o600); err != nil {
+	list := filepath.Join(home, gacList)
+	if err := os.Remove(list); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := writeSynced(list, strings.NewReader(strings.Join(dlls, "\r\n"))); err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(list) }()
@@ -61,7 +73,7 @@ func register(ctx context.Context, home string, dlls []string) error {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(sys, `WindowsPowerShell\v1.0\powershell.exe`),
 		"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", registerScript)
-	cmd.Env = append(os.Environ(), listVar+"="+list)
+	cmd.Env = childEnv(os.Environ(), listVar+"="+list)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out

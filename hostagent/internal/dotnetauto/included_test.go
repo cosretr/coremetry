@@ -14,7 +14,7 @@ func TestIncludedArchive(t *testing.T) {
 	p := New(t.TempDir())
 	n := map[string]int{}
 	fx := ""
-	p.system = system{trusted: func(string) error { return nil }, protect: func(string) error { return nil },
+	p.system = system{trusted: func(string) error { return nil }, protect: func(string) error { return nil }, own: func(string) error { return nil },
 		register: func(_ context.Context, _ string, dlls []string) error { n[fx] = len(dlls); return nil }}
 	for _, r := range []struct {
 		release uint32

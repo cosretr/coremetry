@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -48,10 +49,13 @@ type Package struct {
 // system — the Windows part, replaced in tests.
 type system struct {
 	// trusted fails when somebody other than an administrator could change
-	// dir: IIS would load what they put there.
-	trusted func(dir string) error
-	// protect gives dir its permissions: administrators write, users read.
+	// path, a file or a folder: IIS would load what they put there.
+	trusted func(path string) error
+	// protect gives dir its permissions: administrators own and write it,
+	// users read.
 	protect func(dir string) error
+	// own makes the administrators the owner of path.
+	own func(path string) error
 	// register puts the assemblies into the global assembly cache.
 	register func(ctx context.Context, home string, dlls []string) error
 }
@@ -75,6 +79,7 @@ func (p *Package) Home() string {
 const (
 	doneFile = ".coremetry-complete" // holds the sha256 of the archive
 	gacFile  = ".coremetry-gac-"     // + the framework folder that was registered
+	gacList  = ".coremetry-gac.txt"  // for the PowerShell script, while it runs
 )
 
 // Ensure unpacks and registers the package; what is done already is not done
@@ -209,7 +214,7 @@ func (p *Package) unpack(ctx context.Context) error {
 		return err
 	}
 	home := p.Home()
-	if is(filepath.Join(home, doneFile), p.sum) && whole(home, files) {
+	if p.system.trusted(p.Root()) == nil && is(filepath.Join(home, doneFile), p.sum) && p.whole(home, files) == nil {
 		return nil
 	}
 	if err := os.MkdirAll(p.Root(), 0o755); err != nil {
@@ -232,6 +237,15 @@ func (p *Package) unpack(ctx context.Context) error {
 		}
 	}
 	if err := writeSynced(filepath.Join(fresh, doneFile), strings.NewReader(p.sum)); err != nil {
+		return err
+	}
+	// Whom a new file belongs to depends on a policy of the server.
+	if err := filepath.WalkDir(fresh, func(at string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		return p.system.own(at)
+	}); err != nil {
 		return err
 	}
 	if _, err := os.Stat(home); err == nil {
@@ -277,14 +291,74 @@ func safeName(name string) error {
 	return nil
 }
 
-func whole(home string, files []*zip.File) bool {
+// whole — is home what unpack makes of files: every file with its content,
+// nothing else (assemblies takes what lies there), and nothing that somebody
+// other than an administrator could change? The folder may be older than the
+// agent, so a marker and a size prove nothing.
+func (p *Package) whole(home string, files []*zip.File) error {
+	want := map[string]*zip.File{}
+	dirs := map[string]bool{".": true}
 	for _, f := range files {
-		fi, err := os.Stat(filepath.Join(home, filepath.FromSlash(f.Name)))
-		if err != nil || uint64(fi.Size()) != f.UncompressedSize64 {
-			return false
+		want[f.Name] = f
+		for d := path.Dir(f.Name); !dirs[d]; d = path.Dir(d) {
+			dirs[d] = true
 		}
 	}
-	return true
+	err := filepath.WalkDir(home, func(at string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(home, at)
+		if err != nil {
+			return err
+		}
+		name := filepath.ToSlash(rel)
+		f := want[name]
+		switch {
+		case e.IsDir() && dirs[name]:
+		case e.Type().IsRegular() && (name == doneFile || name == gacList || strings.HasPrefix(name, gacFile)):
+			return nil // says at most that something is done already
+		case e.Type().IsRegular() && f != nil:
+			delete(want, name)
+			if err := same(at, f); err != nil {
+				return err
+			}
+		default: // a link too
+			return fmt.Errorf("%s does not belong there", at)
+		}
+		return p.system.trusted(at)
+	})
+	if err == nil && len(want) > 0 {
+		err = fmt.Errorf("%d files are missing", len(want))
+	}
+	return err
+}
+
+func same(file string, f *zip.File) error {
+	st, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	if uint64(st.Size()) != f.UncompressedSize64 {
+		return fmt.Errorf("%s has another size", file)
+	}
+	is, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	r, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	was, err := io.ReadAll(io.LimitReader(r, int64(f.UncompressedSize64)+1))
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(is, was) {
+		return fmt.Errorf("%s has another content", file)
+	}
+	return nil
 }
 
 func extract(dir string, f *zip.File) error {

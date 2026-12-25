@@ -20,6 +20,8 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/cilcenk/coremetry/hostagent/internal/dotnetauto"
+	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
 )
 
@@ -55,7 +57,10 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	run := func(exe string, args ...string) string {
 		t.Helper()
 		start := time.Now()
-		out, err := exec.Command(exe, args...).CombinedOutput()
+		cmd := exec.Command(exe, args...)
+		// As from a PowerShell 7 prompt, whose modules Windows PowerShell cannot load.
+		cmd.Env = append(os.Environ(), `PSModulePath=C:\Program Files\PowerShell\Modules;C:\program files\powershell\7\Modules;`+os.Getenv("PSModulePath"))
+		out, err := cmd.CombinedOutput()
 		t.Logf("%s (%s):\n%s", strings.Join(args, " "), time.Since(start).Round(time.Second), out)
 		if err != nil {
 			t.Fatalf("%s: %v", args[0], err)
@@ -76,12 +81,30 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	})
 	before, pids := w.config(), w.pids()
 
+	// Somebody without rights has been there first.
+	planted := filepath.Join(base, "app", "dotnet", dotnetauto.Version, "netfx", "Planted.dll")
+	if err := os.MkdirAll(filepath.Dir(planted), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, planted, "x")
+	if out, err := exec.Command("icacls.exe", filepath.Join(base, "app"), "/setowner", "*"+hardening.SIDUsers, "/T").CombinedOutput(); err != nil {
+		t.Fatalf("icacls: %v: %s", err, out)
+	}
+
 	// 1. Chosen at install, the service not started: written, nothing
 	// restarted, the pool with another profiler not touched.
 	out := run(agent, "install", "-config", cfgPath, "-dir", filepath.Join(base, "app"), "-log-dir", filepath.Join(base, "logs"),
 		"-iis-pools", orders+","+pay+","+foreign)
 	if !strings.Contains(out, foreign+": izlenemez") || !strings.Contains(out, orders+": bekleyen-restart") {
 		t.Errorf("install does not say how the pools are")
+	}
+	if _, err := os.Stat(planted); !os.IsNotExist(err) {
+		t.Errorf("the planted file is still there: %v", err)
+	}
+	for _, p := range []string{"", "dotnet", filepath.Join("dotnet", dotnetauto.Version, "win-x64")} {
+		if o, err := hardening.ReadOwner(filepath.Join(base, "app", p)); err != nil || o != hardening.SIDAdministrators {
+			t.Errorf("app\\%s belongs to %s (%v)", p, o, err)
+		}
 	}
 	w.sameProcesses("install", pids)
 	for _, p := range []string{orders, pay} {

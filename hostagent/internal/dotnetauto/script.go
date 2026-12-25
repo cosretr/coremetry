@@ -1,5 +1,21 @@
 package dotnetauto
 
+import (
+	"slices"
+	"strings"
+)
+
+// childEnv is the environment of Windows PowerShell: ours without
+// PSModulePath. An agent started from PowerShell 7 has the module folders of
+// that version in it, and 5.1 would take its cmdlets from there, which it
+// cannot load. Without the variable it finds its own.
+func childEnv(environ []string, more ...string) []string {
+	return append(slices.DeleteFunc(slices.Clone(environ), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		return strings.EqualFold(name, "PSModulePath")
+	}), more...)
+}
+
 // listVar names the file with one assembly path per line.
 const listVar = "COREMETRY_GAC_LIST"
 
