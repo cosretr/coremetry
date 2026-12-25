@@ -2,8 +2,8 @@
 <html lang="tr" data-theme="redhat"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Explore: A ile B karşılaştırması (mockup)</title>
 <style>
-/* Statik mockup; ürün kodu değildir. Belirteç değerleri hostlar-sayfasi.html ile aynı
-   (kaynağı frontend/src/styles/globals.css). Ağ isteği yok. Bütün adlar uydurma. */
+/* Statik mockup; ürün kodu değildir. Belirteç değerleri
+   frontend/src/styles/globals.css ile aynı. Ağ isteği yok. Bütün adlar uydurma. */
 :root{
   --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -172,7 +172,7 @@ details.how{font-size:var(--fs-md);margin-top:12px}details.how summary{cursor:po
 <section id="notlar" class="aid"><span class="aid-l">Mockup notları, ürünün parçası değil</span>
 <h2>Nasıl gezilir</h2><ul><li>Ekran 1: cluster'a bölünmüş liste. Bir satırda <b>A</b>, başka satırda <b>B</b> düğmesine basınca ekran 2 açılır.</li><li>Ekran 2: A ya da B'nin cluster'ı ve bölme özniteliği değişir; tablo, cümle ve grafik birlikte değişir. Grup adına basınca grafik o grubu gösterir. Satır sonundaki <b>A</b> ve <b>B</b> o grubun trace'lerini açar.</li><li>Bütün sayılar ve adlar uydurmadır. Tek bir grubun çizgisi, genel çizginin biçiminden ölçeklenmiştir.</li></ul>
 <h2>Bugünkü Explore'da ne kalır</h2><ul><li>Sorgu satırları A'dan D'ye, formül, metrik kaynağı, gelişmiş süzgeç, görünüm türleri, ısı haritası, adım, log eksen, önceki dönem, kayıtlı görünüm, paylaşma ve CSV aynen kalır. Bu ekran yeni bir sonuç görünümüdür; "Sorguları ayrı düzenle" bugünkü satırları açar.</li></ul>
-<h2>Açık kararlar</h2><ol><li><b>Örnekleme düzeltmesi prod'da açılsın mı?</b> Öneri: önce gölgede ölç, sonra aç. Kapalıyken süre farkı yanıltır; ekran bunu söyler.</li><li><b>Cluster adı yoksa ortam adından alınsın mı?</b> Öneri: evet, yalnız cluster adı boşsa.</li><li><b>Yeni yanıt süresi sorgusu yalnız giriş isteklerini mi ölçsün?</b> Öneri: evet; kayıtlı sorgular değişmez.</li><li><b>Uzun aralıkta önce son bölüm gösterilsin mi?</b> Öneri: evet, üstünde açıkça yazarak.</li></ol></section>
+<h2>Açık kararlar</h2><ol><li><b>Örnekleme düzeltmesi prod'da açılsın mı?</b> Öneri: önce kuralları yaz ve gölgede ölç, sonra aç. Kapalıyken, kural yokken ya da aralık açılıştan önce başlıyorken süre farkı yanıltır; ekran bunu söyler.</li><li><b>Cluster adı yoksa ortam adından alınsın mı?</b> Öneri: evet, yalnız cluster adı boşsa.</li><li><b>Yeni yanıt süresi sorgusu yalnız giriş isteklerini mi ölçsün?</b> Öneri: evet; kayıtlı sorgular değişmez.</li><li><b>Uzun aralıkta önce son bölüm gösterilsin mi?</b> Öneri: evet, üstünde açıkça yazarak.</li></ol></section>
 <script>
 (function(){
 /* Örnek veri: grup → cluster → [p95 ms, istek]. null = o cluster'da yok. */
@@ -218,7 +218,7 @@ var DP={'POST /api/odeme':[[428,7010],[1640,6790]],'GET /api/siparis/{id}':[[183
 var SH={'kume-a':[.98,1.02,.97,1,1.03,.99,.96,1,1.04,1.01,.98,1,1.02,.97,.99,1.03,1,.98,1.01,1.02,.99,1,1.03,1],
 'kume-b':[.72,.7,.74,.71,.73,.7,.72,.75,.71,.73,.72,.74,.78,.96,1.12,1.2,1.24,1.22,1.27,1.31,1.33,1.36,1.38,1.35],
 'kume-c':[1.02,.99,1,1.03,.98,1,1.01,.97,1,1.02,.99,1.01,1,.98,1.03,1,.99,1.02,1,.98,1.01,1,1.02,.99]};
-var X=['09:00','10:30','12:00','13:30','15:00'],MIN=20;
+var X=['09:00','10:30','12:00','13:30','15:00'],MIN=200;
 var $=function(q){return document.querySelector(q)},A=function(q){return Array.prototype.slice.call(document.querySelectorAll(q))},root=document.documentElement;
 var S={v:'split',a:'kume-a',b:'kume-b',dim:'endpoint',g:'',w:'1',sort:'diff',dir:'desc',side:'B',find:'',pa:'',pb:'',how:false};
 function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')}
@@ -247,8 +247,8 @@ function chart(L){/* L: [{k,name,y[]}] */var mx=0;L.forEach(function(l){l.y.forE
  PL=L;return '<div class="plot" id="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="'+esc(L.map(function(l){return l.k+' '+l.name}).join(', '))+' için yanıt süresi çizgisi">'+g+'</svg>'+lab+(part()?'<span class="off" style="width:'+(20/23*100).toFixed(1)+'%">'+(S.v==='slow'?'Bu bölüm okunamadı':'Bu bölüm hesaplanıyor')+'</span>':'')+'<div id="cross" hidden></div><div id="tip" hidden></div></div><div class="xs">'+X.map(function(x){return '<span>'+x+'</span>'}).join('')+'</div><div class="lg">'+L.map(function(l){return '<span><i class="c-'+l.k+'"></i>'+esc(l.name)+'</span>'}).join('')+'</div>'}
 var PL=[];
 function line(k,c,p){return {k:k,name:(k==='C'?'':k+': ')+c,y:SH[c].map(function(m){return m*p})}}
-function how(){return '<details class="how" id="how"'+(S.how?' open':'')+'><summary>Bu sayılar nasıl hesaplandı?</summary><ul><li>p95, seçilen aralığın tamamından tek seferde hesaplanır; dakikalık değerlerin ortalaması değildir.</li><li>Yalnız servise gelen istekler ölçülür; iç çağrılar ve veritabanı çağrıları katılmaz.</li><li>'+(S.w==='1'?'Trace\'ler örneklenmiş gelir: hatalı isteklerin tamamı, başarılıların bir kısmı. Her istek temsil ettiği istek sayısıyla ağırlıklandırıldı; istek sayıları tahmindir.':'Trace\'ler örneklenmiş gelir: hatalı isteklerin tamamı, başarılıların bir kısmı. Düzeltme kapalı olduğu için istek sayıları saklanan isteklerdir.')+'</li><li>Bir tarafta '+MIN+'\'den az isteği olan grup sıralamaya girmez, listenin sonunda durur.</li></ul></details>'}
-function warn(){return S.w==='1'?'':'<div class="band w" role="note"><span><b>Bu farka henüz güvenmeyin.</b> Hatalı isteklerin tamamı, başarılıların yaklaşık %5\'i saklanıyor ve düzeltme kapalı. Hata oranı farklı olan taraf olduğundan yavaş görünür.</span><button type="button" class="lnk" data-msg="Ayarlar, Pipeline, örnekleme ağırlığı kartı açılır (yalnız yönetici).">Düzeltme ayarı</button></div>'}
+function how(){return '<details class="how" id="how"'+(S.how?' open':'')+'><summary>Bu sayılar nasıl hesaplandı?</summary><ul><li>p95, seçilen aralığın tamamından tek seferde hesaplanır; dakikalık değerlerin ortalaması değildir.</li><li>Yalnız servise gelen istekler ölçülür; iç çağrılar ve veritabanı çağrıları katılmaz.</li><li>'+(S.w==='1'?'Trace\'ler örneklenmiş gelir: hatalı isteklerin tamamı, başarılıların bir kısmı. Her istek temsil ettiği istek sayısıyla ağırlıklandırıldı; istek sayıları tahmindir.':'Trace\'ler örneklenmiş gelir: hatalı isteklerin tamamı, başarılıların bir kısmı. Düzeltme kapalı olduğu için istek sayıları saklanan isteklerdir.')+'</li><li>Bir tarafta '+MIN+'\'den az saklanan isteği olan grup sıralamaya girmez, listenin sonunda durur; bu kadar az kayıtla p95 rastgele oynar.</li></ul></details>'}
+function warn(){return S.w==='1'?'':'<div class="band w" role="note"><span><b>Bu farka henüz güvenmeyin.</b> Hatalı isteklerin tamamı, başarılıların yaklaşık %5\'i saklanıyor ve düzeltme kapalı. Hata oranı yüksek olan taraf olduğundan yavaş ya da hızlı görünebilir.</span><button type="button" class="lnk" data-msg="Ayarlar, Pipeline, örnekleme ağırlığı kartı açılır (yalnız yönetici).">Düzeltme ayarı</button></div>'}
 function th(k,n,w,r){var on=S.sort===k&&!(k==='diff'&&S.dim==='pod');return '<th'+(r?' class="num"':'')+' style="width:'+w+'px"'+(on?' aria-sort="'+(S.dir==='asc'?'ascending':'descending')+'"':'')+'><button type="button" class="srt" data-sort="'+k+'"'+(on?' data-dir="'+S.dir+'"':'')+'>'+n+'</button></th>'}
 function vSplit(){var R=CL.slice().sort(function(x,y){return ALL[y][0]-ALL[x][0]}),K={'kume-a':'A','kume-b':'B','kume-c':'C'};
  return '<div class="card">'+measure()+'<div class="q"><span class="l">Böl</span>'+dims()+'</div></div>'+warn()+
