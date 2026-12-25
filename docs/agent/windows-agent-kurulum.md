@@ -132,7 +132,7 @@ istek izleri bu satırdan etkilenmez. Coremetry'den olay günlüğü kanalı se�
 sürmesini istiyorsanız bu satırı ekleyin.
 
 Ajanın log hattından çıkan her kayıt `coremetry.agent.kind = windows-agent` etiketini taşır; Coremetry sunucu loglarını bu etiketle tanır.
-Ölçümlere ve istek izlerine bu etiket eklenmez.
+Ölçümlere ve istek izlerine bu etiket eklenmez. Logları Coremetry'de saklamanın adımları: `docs/operator/server-logs.md`.
 
 ## Ajan kapalıyken yazılan olaylar
 
