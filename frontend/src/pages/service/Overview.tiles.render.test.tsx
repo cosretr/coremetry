@@ -82,7 +82,7 @@ async function mount(search = '', props: Partial<Parameters<typeof ServiceOvervi
 function tile(el: HTMLElement, i: number) {
   const t = el.querySelectorAll<HTMLElement>('.ov-kpi')[i];
   const d = t.querySelector<HTMLElement>('.ov-delta');
-  return { lab: t.querySelector('.ov-lab')!.textContent, val: t.querySelector('.ov-val')!.textContent, why: t.querySelector('.ov-why')?.textContent ?? null, tip: t.title, delta: d?.textContent ?? null, cls: d?.className ?? null };
+  return { lab: t.querySelector('.ov-lab')!.textContent, val: t.querySelector('.ov-val')!.textContent, why: t.querySelector('[data-why]')?.textContent ?? null, tip: t.title, delta: d?.textContent ?? null, cls: d?.className ?? null };
 }
 
 beforeEach(() => {
@@ -105,5 +105,76 @@ describe('D5 — kaynak metrikken çizilmeyen span okumaları', () => {
     m.red = { metricExists: false, series: {} };
     await mount();
     expect(m.spanBatch).toHaveLength(2);
+  });
+});
+
+// Sorgu türü: anlık pencere sorgularının metninden.
+const kind = (q: string) => (/_sum/.test(q) ? 'avg' : /histogram_quantile/.test(q) ? 'q' : /status/.test(q) ? 'err5' : /count\(/.test(q) ? 'other' : 'total');
+const prom = (o: Partial<Record<'avg' | 'q' | 'err5' | 'total', number | null | 'hang'>>) => {
+  m.prom = p => { const k = kind(p.query); return k === 'other' || p.query.includes('offset') ? null : o[k] ?? null; };
+};
+
+describe('D2 — karolar aralığın tamamı, değer yoksa nedeni (H2/H3)', () => {
+  it('öğlen hatalı seri: karo aralık oranını, ipucu son adımı yazar', async () => {
+    m.red = { series: { rate: ser([20, 10, 2]), error_rate: ser([0, 50, 0]) } };
+    prom({ total: 36000, err5: 1800, avg: 0.087 });
+    const el = await mount();
+    expect(tile(el, 0)).toMatchObject({ lab: 'Response time · avg', val: '87 ms', why: null });
+    expect(tile(el, 1)).toMatchObject({ val: '10 req/s' }); // 36000 / 3600, son adım 2 değil
+    expect(tile(el, 1).tip).toContain('Son adım: 2 req/s.');
+    expect(tile(el, 2)).toMatchObject({ lab: 'Hata oranı (5xx, metrik)', val: '%5,00' });
+    expect(tile(el, 2).tip).toContain('Son adım: %0,00.');
+  });
+  it('ölçülmüş sıfır "0"; istek yoksa süre ve hata "—, istek yok"', async () => {
+    prom({ total: 0, err5: 0, avg: null });
+    m.red = { series: { rate: ser([0, 0]), error_rate: ser([]) } };
+    const el = await mount();
+    expect(tile(el, 0)).toMatchObject({ val: '—', why: 'istek yok' });
+    expect(tile(el, 1)).toMatchObject({ val: '0 req/s', why: null });
+    expect(tile(el, 2)).toMatchObject({ val: '—', why: 'istek yok' });
+  });
+  it('istek var, 5xx yok: "%0,00"', async () => {
+    prom({ total: 100, err5: 0, avg: 0.01 });
+    m.red = { series: { rate: ser([1, 1]), error_rate: ser([0, 0]) } };
+    expect(tile(await mount(), 2)).toMatchObject({ val: '%0,00', why: null });
+  });
+  it('hepsi okunamadı: üç karo da "—, okunamadı"; servis özeti metrik adıyla yazılmaz', async () => {
+    m.redFails = true; prom({ total: NaN, err5: NaN, avg: NaN });
+    const info = { spanCount: 7200, errorRate: 3, p99DurationMs: 900 } as Service;
+    const el = await mount('&src=metric', { info });
+    for (const i of [0, 1, 2]) expect(tile(el, i), String(i)).toMatchObject({ val: '—', why: 'okunamadı' });
+  });
+  it('yüklenirken "…": sıfır ya da span sayısı görünmez', async () => {
+    prom({ total: 'hang', err5: 'hang', avg: 'hang' });
+    const el = await mount();
+    for (const i of [0, 1, 2]) expect(tile(el, i), String(i)).toMatchObject({ val: '…', why: null, delta: null });
+    expect(el.textContent).not.toContain('(span)');
+  });
+  it('pencere sorguları düşerse adımların toplamı', async () => {
+    m.red = { series: { rate: ser([20, 10, 0]), error_rate: ser([0, 30, 0]) } };
+    prom({ total: NaN, err5: NaN, avg: NaN });
+    const el = await mount();
+    expect(tile(el, 1).val).toBe('0,5 req/s'); // (20+10)×60 / 3600
+    expect(tile(el, 2).val).toBe('%10,00');
+  });
+  it('durum etiketi yoksa oran yok, Toplam istek karosu', async () => {
+    m.red = { errorsUnknown: true, series: { rate: ser([1, 1]) } }; prom({ total: 123456, avg: 0.01 });
+    expect(tile(await mount(), 2)).toMatchObject({ lab: 'Toplam istek', val: '123,5 bin' });
+  });
+  it('span kaynağı: istek ve hata adımlardan toplanır, P99 "son adım" yazar', async () => {
+    m.span = { p50: ser([1, 1]), p99: ser([600, 777]), rate: ser([30, 30]), error_rate: ser([20, 0]) };
+    const el = await mount('&src=span');
+    expect(tile(el, 0)).toMatchObject({ lab: 'Response time · P99 (span) · son adım', val: '777 ms' });
+    expect(tile(el, 1)).toMatchObject({ lab: 'Throughput (span)', val: '1 req/s' });
+    expect(tile(el, 2)).toMatchObject({ lab: 'Hatalı span payı (4xx dahil)', val: '%10,00' });
+  });
+  it('span kaynağı boş: önce servis özeti, o da yoksa "istek yok"', async () => {
+    const info = { spanCount: 7200, errorRate: 3, p99DurationMs: 900 } as Service;
+    const el = await mount('&src=span', { info });
+    expect([0, 1, 2].map(i => tile(el, i).val)).toEqual(['900 ms', '2 req/s', '%3,00']);
+    expect(tile(el, 1).tip).toContain("bütün span'ler");
+    act(() => { root?.unmount(); }); host?.remove();
+    const el2 = await mount('&src=span');
+    for (const i of [0, 1, 2]) expect(tile(el2, i)).toMatchObject({ val: '—', why: 'istek yok' });
   });
 });

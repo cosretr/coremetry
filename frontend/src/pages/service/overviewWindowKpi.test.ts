@@ -27,21 +27,22 @@ describe('Overview pencere sorguları = windowQueries({ app }, W)', () => {
       { id: 'wP50', expr: w.p50, instant: true },
       { id: 'wP95', expr: w.p95, instant: true },
       { id: 'wP99', expr: w.p99, instant: true },
+      { id: 'wErr5', expr: w.err5Count, instant: true }, // v0.10.2720
     ]);
   });
 
   it('compare açık → önceki pencerenin avg\'ı windowQueries(…, offset) ile', () => {
     const items = overviewWindowItems('cart', 900, 900);
-    expect(items).toHaveLength(5);
-    expect(items[4]).toEqual({ id: 'pAvg', expr: windowQueries({ app: 'cart' }, 900, '', 900).avg, instant: true });
-    expect(items[4].expr).toContain('offset 900s');
+    expect(items).toHaveLength(6);
+    expect(items[5]).toEqual({ id: 'pAvg', expr: windowQueries({ app: 'cart' }, 900, '', 900).avg, instant: true });
+    expect(items[5].expr).toContain('offset 900s');
   });
 
   it('prior kaydırması endpoint sayfasının offset W formülüyle aynı ifadeyi üretir', () => {
     const W = 1800;
     const ov = overviewWindowItems('cart', W, overviewWindowOffsetSec(W * 1e9));
     // endpointHttpQueries compare: windowQueries(sc, W, '', Math.max(60, Math.round(W))).
-    expect(ov[4].expr).toBe(windowQueries({ app: 'cart' }, W, '', Math.max(60, Math.round(W))).avg);
+    expect(ov[5].expr).toBe(windowQueries({ app: 'cart' }, W, '', Math.max(60, Math.round(W))).avg);
   });
 
   it('pencere saniyesi sekmeyle aynı (en az 60 s); prior kaydırması = round(W)', () => {

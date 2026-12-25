@@ -155,12 +155,12 @@ describe('Service Overview metrik karoları — pencere değeri (v0.10.1360)', (
     expect(t.note).toContain('pencere sorgusu başarısız: HTTP 502');
   });
 
-  it('span kipi: pencere sorgusu atılmaz, karo bugünkü gibi', async () => {
+  it('span kipi: pencere sorgusu atılmaz, karo "son adım" yazar', async () => {
     const t = rtTile(await mount('&src=span'));
     for (const e of windowExprs) expect(m.promql).not.toContain(e);
-    expect(t.lab).toBe('Response time · avg');
+    expect(t.lab).toBe('Response time · avg · son adım'); // v0.10.2720 — toplanamayan değer adını söyler
     expect(t.val).toBe('50 ms');
     expect(t.sub).toBe('P99 (span) · 777 ms');
-    expect(t.note).not.toContain('son adım');
+    expect(t.note).toContain('pencere değeri yok');
   });
 });
