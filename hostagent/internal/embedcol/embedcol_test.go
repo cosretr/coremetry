@@ -158,6 +158,10 @@ func TestSendsHostMetrics(t *testing.T) {
 func TestServiceName(t *testing.T) {
 	seen := make(chan pmetric.ResourceMetrics, 100)
 	logKind := make(chan string, 1)
+	// The receiver keeps getting data after the test has read what it needs.
+	// Its sends end with ctx, or a full channel would keep srv.Close waiting.
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		if r.URL.Path == "/v1/logs" {
@@ -167,7 +171,10 @@ func TestServiceName(t *testing.T) {
 			}
 			for _, rl := range req.Logs().ResourceLogs().All() {
 				kind, _ := rl.Resource().Attributes().Get("coremetry.agent.kind")
-				logKind <- kind.AsString()
+				select {
+				case logKind <- kind.AsString():
+				case <-ctx.Done():
+				}
 			}
 			return
 		}
@@ -176,7 +183,11 @@ func TestServiceName(t *testing.T) {
 			t.Error(err)
 		}
 		for _, rm := range req.Metrics().ResourceMetrics().All() {
-			seen <- rm
+			select {
+			case seen <- rm:
+			case <-ctx.Done():
+				return
+			}
 		}
 	}))
 	defer srv.Close()
@@ -197,8 +208,6 @@ func TestServiceName(t *testing.T) {
 	if err := os.WriteFile(file, bytes.ReplaceAll(b, []byte("127.0.0.1:4317"), []byte("127.0.0.1:0")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
 	cmd := child(ctx, "--config="+file)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
