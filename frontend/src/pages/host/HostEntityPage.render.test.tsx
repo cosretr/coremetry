@@ -14,6 +14,8 @@ const m = vi.hoisted(() => ({
   detail: null as unknown,
   stack: null as unknown,
   logs: [] as unknown[],
+  place: null as unknown,
+  app: [] as unknown[],
   charts: [] as { unit?: string; names: string[]; n: number[] }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -25,6 +27,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       entity: async () => { if (!m.entity) throw new Error('404 not found'); return m.entity; },
       hostDetail: async () => m.detail,
       hostStack: async () => m.stack,
+      hostPlace: async () => m.place,
+      hostAppUsage: async () => ({ host: 'x', services: m.app }),
       logs: async (p: unknown) => { m.logs.push(p); return { total: 1, logs: [{ timestamp: 1e18, body: '{"provider":{"name":"Disk"},"message":"low space"}', attributes: {} }] }; },
       serviceRuntime: async () => ({ service: 'svc-orders', language: 'dotnet', os: 'windows' }),
     },
@@ -82,7 +86,7 @@ async function mount(url: string): Promise<HTMLElement> {
   return host;
 }
 
-beforeEach(() => { m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = []; });
+beforeEach(() => { m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = []; m.place = { host: 'win-host-01', matches: 0, pod: null, reported: false }; m.app = []; });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
 
 describe('HostEntityPage', () => {
@@ -196,5 +200,30 @@ describe('HostEntityPage', () => {
     expect(el.querySelector('[data-testid="host-page"]')).toBeNull();
     expect(el.textContent).toContain('No host with this name in this window');
     expect(el.querySelector('a[href="/hosts"]')).toBeTruthy();
+  });
+
+  it('host is a pod with an unknown cluster: the page says so, draws the application\'s own numbers, keeps the host view folded', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = { ...SYS, trendSource: 'process' };
+    m.place = { host: 'win-host-01', matches: 0, pod: null, reported: true };
+    m.app = [{ service: 'svc-orders', runtime: 'jvm', cpuPct: 12, cpuCount: 2, memBytes: 3 * 2 ** 28, heapBytes: 2 ** 29, nonHeapBytes: 2 ** 28, heapLimitBytes: 2 ** 30, lastSeen: Date.now() * 1e6 }];
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    const box = el.querySelector('[data-testid="host-unplaced-pod"]')!;
+    expect(box.querySelector('[data-testid="pod-lead"]')?.textContent).toContain('This is a pod; its cluster is not known');
+    expect(box.querySelector('[data-testid="pod-app-usage"]')).toBeTruthy();
+    expect(box.querySelector('table')?.textContent).toContain('svc-orders');
+    expect(el.querySelector('[data-testid="host-page"]')).toBeNull();
+    await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Host view')!.click(); });
+    await wait();
+    expect(el.querySelector('[data-testid="host-page"]')).toBeTruthy();
+  });
+
+  it('host is a pod with a known place: link to the pod page, host view as before', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.place = { host: 'win-host-01', matches: 1, reported: true, pod: { clusterId: 'c-1', cluster: 'kume-a', namespace: 'shop', name: 'win-host-01' } };
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('a[href^="/pod?"]')?.getAttribute('href')).toContain('cluster=kume-a');
+    expect(el.querySelector('[data-testid="host-page"]')).toBeTruthy();
   });
 });

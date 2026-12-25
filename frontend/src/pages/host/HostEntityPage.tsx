@@ -10,6 +10,8 @@
 // parmak izinden (os.type). Host'a bağlı Problem / olay listesi YOK: problem
 // API'si host entity'siyle süzülemiyor (ad eşleştirmesi yapılmaz).
 // Gövde coremetry/host/HostServerView: servis sayfasının "Sunucu" sekmesiyle ortak.
+// Ad bir pod'a aitse pages/pod/PodUnplacedHost: yeri biliniyorsa /pod bağlantısı,
+// bilinmiyorsa uygulamanın kendi CPU / belleği.
 import { useMemo } from 'react';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
@@ -18,7 +20,7 @@ import { t, useLang } from '@/lib/i18n';
 import { Topbar } from '@/components/Topbar';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { Empty } from '@/components/Spinner';
-import { HostServerView } from '@/components/coremetry/host/HostServerView';
+import { HostOrPodView } from '@/pages/pod/PodUnplacedHost';
 import { hostNameFromId } from './hostPage';
 
 export function HostEntityPage({ id, at }: { id: string; at: number }) {
@@ -31,7 +33,7 @@ export function HostEntityPage({ id, at }: { id: string; at: number }) {
       <Topbar title={`${t('hostpage.kind', lang)} · ${name || id}`} range={range} onRangeChange={setRange} />
       <PageShell>
         {name
-          ? <HostServerView name={name} at={at} range={range} windowNs={windowNs} onZoom={handleZoom} onZoomReset={handleZoomReset} />
+          ? <HostOrPodView name={name} at={at} range={range} windowNs={windowNs} onZoom={handleZoom} onZoomReset={handleZoomReset} />
           : <Empty icon="—" title={t('entityD.noId', lang)} />}
       </PageShell>
     </>
