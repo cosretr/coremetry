@@ -73,14 +73,14 @@ Her 5 dk'da, niyet değişince ve kurulum/`pools` komutunda, makine çapında te
 3. Önce durum dosyası (geri alma bilgisi `iispool.Change`), sonra config: okunan baytlar hâlâ aynıysa `ReplaceFileW`
    (ACL korunur); ardından `appcmd list config -section:system.applicationHost/applicationPools` doğrulaması, başarısızsa eski
    baytlar geri yazılır. Çökmeden sonra durum dosyası ile config karşılaştırılıp gerçeğe göre düzeltilir.
-4. Koruma: yazıyla birlikte konur; havuz yeni ortamla yeniden başladıktan sonra ayrı bir turda, yazıdan en az
-   `guardHold` sonra kaldırılır (süre üçüncü denemede ölçülür). Operatörün kendi `disallowRotationOnConfigChange`
+4. Koruma: yazıyla (geri alma dahil) birlikte konur; yukarıdaki bağlayıcı kurala göre ayrı bir turda, yazıdan en az
+   `guardHold` (5 dk) sonra kaldırılır. Operatörün kendi `disallowRotationOnConfigChange`
    değerine dokunulmaz: `true` ise öyle kalır; açıkça `false` ise havuz izlenmez, neden yazılır.
 5. Kanıt: havuzun w3wp'si (komut satırı `-ap "<ad>"`) yazıdan sonra başlamış ve `OpenTelemetry.AutoInstrumentation.Native.dll`
    yüklü → `aktif`; eski süreç → `bekleyen-restart`; yeni süreç, modül yok → `hata` (CLR istek gelince yüklenir: 10 dk
    beklenir).
 6. Emniyet: izleme açıldıktan sonra havuz kapanırsa (WAS 5002) ya da w3wp 10 dk içinde ≥3 kez çökerse (WAS 5009/5011,
-   Application Error 1000 / .NET Runtime 1026) o havuzun değişkenleri geri alınır, havuz `geri-alındı` olur ve operatör
+   sayılır; Application Error 1000 yalnız çöken modülün adını ekler) o havuzun değişkenleri geri alınır, havuz `geri-alındı` olur ve operatör
    yeniden seçene kadar bir daha denenmez. Event Log uyarısı yazılır.
 
 ## Komutlar
@@ -120,7 +120,35 @@ Seçiminiz [1]:
 yoktur. Zip repoya girmez; `hostagent/scripts/fetch-dotnet-auto.sh` sabit sürüm + sabit sha256 ile indirir (release.yml ve
 Windows CI). Açılış: geçici klasör, yol denetimi, sonra yeniden adlandırma; tamamlandı işareti hash taşır.
 
+## Uygulamada netleşenler (bölüm 1: motor)
+Planın sustuğu ya da yanlış çıktığı yerler; kod `hostagent/internal/tracing`.
+- **Geri alma iki yazıştır.** Değişkenler hemen gider, koruma havuz yeniden başlayınca. "Bayt bayt eski hâl" ancak o zaman
+  olur; `disable`/`uninstall` çalışan havuzda korumayı bırakmak zorundadır ve adıyla yazar. Koruma durdukça IIS o havuzu
+  operatörün kendi ayar değişikliğinde de kendiliğinden yeniden başlatmaz. Durum dosyası kalır, sonraki geri alma sürdürür.
+- **Korumanın kalkması kuraldan bir adım sıkıdır.** Yeni süreç tersini gösteriyorsa (izlenende `clr.dll` var, bileşen yok;
+  geri alınanda bileşenimiz hâlâ yüklü), süreç okunamıyorsa ya da IIS'in son yazışı okuduğu doğrulanmadıysa kalkmaz.
+- **Yazış doğrulaması** `settle` (15 sn) sonra olay günlüğünden yapılır, sonucu durum dosyasında durur (ajan o arada
+  durursa sonraki tur sorar). İkinci kez de kaçarsa Event Log uyarısı yazılır, bir saat yeniden yazılmaz, recycle reddedilir.
+- **Yazıdan sonraki `settle` içinde açılan süreç** eski ortamla açılmış sayılır.
+- **.NET Runtime 1026 okunmaz:** ne havuz ne süreç adı taşır; aynı çöküşü WAS ikisiyle birlikte bildirir.
+- **`hata`** yalnız `clr.dll` yüklüyken ve 10 dk sonra; istek almamış havuz `bekleyen-restart` (`istek-bekliyor`) kalır.
+- **Ek engeller:** ajanın OTLP alıcısı kapalı; olay günlüğü, süreç ya da uygulama klasörü okunamıyor (LocalSystem'in
+  erişemediği ağ paylaşımı dahil); son uzaktan ayar bilinmiyor; kurulum klasörü korumalı değil; değişkenlerimizden biri
+  havuzda zaten var. OneAgent varsa duran havuz da izlenmez (yüklenip yüklenmeyeceği görülemez).
+- **İzlenen havuzda sonradan başka araç görülürse** bizimki geri alınır.
+- **Elle silinen değişken** yeniden yazılmaz, havuz yeniden seçilene kadar `elle-silindi`.
+- **Kimsenin seçmediği servis adı** yazıldığı gibi kalır (havuza ikinci site eklenince ad değişmez).
+- **`appcmd` dosyayı kabul etmezse** iki kez daha sorulur, sonra eski baytlar konur; havuzlar yeniden seçilene kadar durur.
+- **Klonlanan sunucu:** yazılanlar kayıtta kalır (config de klonlandı), geçmiş silinir. Bozuk durum dosyası `.damaged` olur,
+  bizim değişkenler config'ten tanınır; korumanın kimin olduğu bilinemeyeceği için o durur.
+- **Blok da durum dosyası da yoksa** IIS'e hiç bakılmaz.
+- **Port değişikliği** ajan yeniden başlayınca geçerlidir: havuzun değişkeni ile Collector'ın alıcısı aynı dosyayı okur.
+- Windows'ta KOŞMADI (yalnız derlendi ve vet edildi): `ReplaceFileW`, kilit, `appcmd`/`wevtutil` çıktıları, WAS olay alan
+  adları, modül listesi, GAC kaydı. Entegrasyon testi bunları doğrulayana kadar varsayımdır.
+
 ## Kabul (Windows entegrasyon testi)
 Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
-`service.name` ve `iis.application_pool` → seçimden çıkar → config bayt bayt eski hâl, pid değişmez. 32 bit havuz.
-Farklı `COR_PROFILER` → yazım yok. Çöken uygulama → otomatik geri alma. `disable`/`uninstall` → config eski hâl.
+`service.name` ve `iis.application_pool` → seçimden çıkar → pid değişmez, değişkenler yok, koruma var → elle recycle ve
+`guardHold` → config bayt bayt eski hâl. 32 bit havuz.
+Farklı `COR_PROFILER` → yazım yok. Çöken uygulama → otomatik geri alma. `disable`/`uninstall` → değişken kalmaz; yeniden
+başlamamış havuzda yalnız koruma kalır ve adıyla yazılır.

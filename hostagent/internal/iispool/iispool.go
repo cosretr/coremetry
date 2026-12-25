@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
+	"unicode"
 )
 
 // Pool is one application pool as configured.
@@ -22,6 +24,25 @@ type Pool struct {
 	Env     map[string]string // the pool's own variables
 	// KeepOnChange — recycling.disallowRotationOnConfigChange.
 	KeepOnChange bool
+	// KeepRefused — the pool itself says false there: its owner wants a
+	// restart on every configuration change.
+	KeepRefused bool
+	Apps        []App
+}
+
+// App is one application served by the pool.
+type App struct{ Site, Path, Dir string } // Dir as written, may hold %VAR%
+
+// Key is the pool name as IIS compares it: case does not matter. Two names
+// have the same key exactly when strings.EqualFold says so.
+func Key(name string) string {
+	return strings.Map(func(r rune) rune {
+		low := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			low = min(low, f)
+		}
+		return low
+	}, name)
 }
 
 // Var is one environment variable.
@@ -35,7 +56,7 @@ func Pools(src []byte) (pools []Pool, defaultsEnv bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
-	def := Pool{Runtime: "v4.0"}
+	def := Pool{Runtime: "v2.0"} // of the IIS schema; IIS 8 and later write v4.0 into the pool defaults
 	for _, e := range els {
 		switch e.path {
 		case defaultsPath:
@@ -52,12 +73,12 @@ func Pools(src []byte) (pools []Pool, defaultsEnv bool, err error) {
 			p := def
 			p.Name, p.Env = e.attr["name"], map[string]string{}
 			e.applyTo(&p)
-			index[strings.ToLower(p.Name)] = len(pools)
+			index[Key(p.Name)] = len(pools)
 			pools = append(pools, p)
 		}
 	}
 	at := func(name string) *Pool {
-		if i, ok := index[strings.ToLower(name)]; ok {
+		if i, ok := index[Key(name)]; ok {
 			return &pools[i]
 		}
 		return nil
@@ -74,6 +95,7 @@ func Pools(src []byte) (pools []Pool, defaultsEnv bool, err error) {
 			perSite[e.site] = e.attr["applicationPool"]
 		}
 	}
+	var app *App // the application the elements below belong to
 	for _, e := range els {
 		switch e.path {
 		case poolPath + "/environmentVariables/add":
@@ -83,6 +105,7 @@ func Pools(src []byte) (pools []Pool, defaultsEnv bool, err error) {
 		case poolPath + "/recycling":
 			if p := at(e.pool); p != nil {
 				p.KeepOnChange = e.flag("disallowRotationOnConfigChange", p.KeepOnChange)
+				p.KeepRefused = e.attr["disallowRotationOnConfigChange"] != "" && !e.flag("disallowRotationOnConfigChange", false)
 			}
 		case sitesPath + "/site/application":
 			name := e.attr["applicationPool"]
@@ -92,8 +115,17 @@ func Pools(src []byte) (pools []Pool, defaultsEnv bool, err error) {
 			if name == "" {
 				name = siteDefault
 			}
-			if p := at(name); p != nil && !contains(p.Sites, e.site) {
-				p.Sites = append(p.Sites, e.site)
+			app = nil
+			if p := at(name); p != nil {
+				if !slices.Contains(p.Sites, e.site) {
+					p.Sites = append(p.Sites, e.site)
+				}
+				p.Apps = append(p.Apps, App{Site: e.site, Path: e.attr["path"]})
+				app = &p.Apps[len(p.Apps)-1]
+			}
+		case sitesPath + "/site/application/virtualDirectory":
+			if app != nil && e.attr["path"] == "/" {
+				app.Dir = e.attr["physicalPath"]
 			}
 		}
 	}
@@ -119,7 +151,8 @@ var (
 
 // Add writes vars into the pool, and with keep also tells IIS not to recycle
 // the pool when its configuration changes. A variable that is already there
-// is never replaced (ErrTaken).
+// is never replaced (ErrTaken). Without vars only the recycle setting is
+// written.
 func Add(src []byte, pool string, vars []Var, keep bool) ([]byte, Change, error) {
 	els, err := scan(src)
 	if err != nil {
@@ -146,12 +179,19 @@ func Add(src []byte, pool string, vars []Var, keep bool) ([]byte, Change, error)
 	}
 	var eds []edit
 	var kids strings.Builder // new children of the pool element
-	if env, ok := find(els, poolPath+"/environmentVariables", pool); !ok {
+	if env, ok := find(els, poolPath+"/environmentVariables", pool); len(vars) == 0 {
+	} else if !ok {
 		fmt.Fprintf(&kids, "%s    <environmentVariables>%s%s    </environmentVariables>", nl+in, add.String(), nl+in)
 	} else if env.selfClosed {
 		eds = append(eds, edit{lead(src, env.openEnd-2), env.openEnd, ">" + add.String() + nl + in + "    </environmentVariables>"})
 	} else {
-		eds = append(eds, edit{env.openEnd, env.openEnd, add.String()})
+		at := env.openEnd // behind the last entry: a <clear /> in the list drops what stands before it
+		for _, e := range els {
+			if e.start >= env.openEnd && e.end <= env.end {
+				at = max(at, e.end)
+			}
+		}
+		eds = append(eds, edit{at, at, add.String()})
 	}
 	c := Change{Pool: p.attr["name"], Vars: vars}
 	if keep {
@@ -206,15 +246,15 @@ func Remove(src []byte, c Change) ([]byte, error) {
 	}
 	ours := map[string]string{}
 	for _, v := range c.Vars {
-		ours[strings.ToLower(v.Name)] = v.Value
+		ours[Key(v.Name)] = v.Value
 	}
 	var eds []edit
 	left := 0
 	for _, e := range els {
-		if e.path != poolPath+"/environmentVariables/add" || !strings.EqualFold(e.pool, c.Pool) {
+		if !strings.HasPrefix(e.path, poolPath+"/environmentVariables/") || !strings.EqualFold(e.pool, c.Pool) {
 			continue
 		}
-		if v, ok := ours[strings.ToLower(e.attr["name"])]; ok && v == e.attr["value"] {
+		if v, ok := ours[Key(e.attr["name"])]; ok && v == e.attr["value"] && strings.HasSuffix(e.path, "/add") {
 			eds = append(eds, edit{lead(src, e.start), e.end, ""})
 		} else {
 			left++
@@ -224,19 +264,62 @@ func Remove(src []byte, c Change) ([]byte, error) {
 	if env, ok := find(els, poolPath+"/environmentVariables", c.Pool); ok && left == 0 && !hadEnv && len(eds) > 0 {
 		eds = []edit{{lead(src, env.start), env.end, ""}}
 	}
-	if rec, ok := find(els, poolPath+"/recycling", c.Pool); ok && c.Keep {
-		if len(rec.attr) == 1 && rec.selfClosed && !strings.Contains(c.Before, "<recycling") &&
-			rec.flag("disallowRotationOnConfigChange", false) {
-			eds = append(eds, edit{lead(src, rec.start), rec.end, ""})
-		} else if i := bytes.Index(src[rec.start:rec.openEnd], []byte(keepAttr)); i >= 0 {
-			eds = append(eds, edit{rec.start + i, rec.start + i + len(keepAttr), ""})
-		}
-	}
-	out := apply(src, eds)
+	out := apply(src, append(eds, unguard(src, els, c)...))
 	if _, err := scan(out); err != nil {
 		return nil, fmt.Errorf("the changed file does not parse: %w", err)
 	}
 	return out, nil
+}
+
+// unguard — the edits that take our disallowRotationOnConfigChange out.
+func unguard(src []byte, els []element, c Change) []edit {
+	rec, ok := find(els, poolPath+"/recycling", c.Pool)
+	if !ok || !c.Keep {
+		return nil
+	}
+	if len(rec.attr) == 1 && rec.selfClosed && !strings.Contains(c.Before, "<recycling") &&
+		rec.flag("disallowRotationOnConfigChange", false) {
+		return []edit{{lead(src, rec.start), rec.end, ""}}
+	}
+	if i := bytes.Index(src[rec.start:rec.openEnd], []byte(keepAttr)); i >= 0 {
+		return []edit{{rec.start + i, rec.start + i + len(keepAttr), ""}}
+	}
+	return nil
+}
+
+// Release takes only the recycle setting of a change back; the variables
+// stay where they are. The returned change is what is left to take back.
+func Release(src []byte, c Change) ([]byte, Change, error) {
+	els, err := scan(src)
+	if err != nil {
+		return nil, Change{}, err
+	}
+	if _, ok := find(els, poolPath, c.Pool); !ok {
+		return nil, Change{}, fmt.Errorf("%q: %w", c.Pool, ErrNoPool)
+	}
+	was := Element(src, c.Pool)
+	out := apply(src, unguard(src, els, c))
+	if _, err := scan(out); err != nil {
+		return nil, Change{}, fmt.Errorf("the changed file does not parse: %w", err)
+	}
+	c.Keep = false
+	if was == c.After { // else somebody edited the pool: its old bytes are no longer the way back
+		c.After = Element(out, c.Pool)
+	}
+	return out, c, nil
+}
+
+// Element is the pool's text in the file, "" when it is not there.
+func Element(src []byte, pool string) string {
+	els, err := scan(src)
+	if err != nil {
+		return ""
+	}
+	p, ok := find(els, poolPath, pool)
+	if !ok {
+		return ""
+	}
+	return string(src[p.start:p.end])
 }
 
 const (
@@ -377,13 +460,4 @@ func esc(s string) string {
 	var b bytes.Buffer
 	_ = xml.EscapeText(&b, []byte(s))
 	return b.String()
-}
-
-func contains(l []string, s string) bool {
-	for _, x := range l {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }

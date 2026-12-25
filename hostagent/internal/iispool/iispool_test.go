@@ -34,7 +34,10 @@ const sample = "\xef\xbb\xbf" + `<?xml version="1.0" encoding="UTF-8"?>
         </applicationPools>
         <sites>
             <site name="Shop" id="1">
-                <application path="/" applicationPool="orders" />
+                <application path="/" applicationPool="orders">
+                    <virtualDirectory path="/" physicalPath="%SystemDrive%\sites\shop" />
+                    <virtualDirectory path="/img" physicalPath="D:\img" />
+                </application>
                 <application path="/pay" applicationPool="payments api" />
                 <application path="/two" applicationPool="orders" />
             </site>
@@ -56,9 +59,11 @@ func TestPools(t *testing.T) {
 		t.Fatalf("err=%v defaultsEnv=%v", err, defs)
 	}
 	want := []Pool{
-		{Name: "orders", Runtime: "v4.0", Sites: []string{"Shop"}, Env: map[string]string{}},
-		{Name: "Payments Api", Runtime: "", Sites: []string{"Shop"}, Env: map[string]string{}},
-		{Name: "legacy", Runtime: "v4.0", X86: true, Sites: []string{"Old"}, Env: map[string]string{"REGION": "a & b"}},
+		{Name: "orders", Runtime: "v4.0", Sites: []string{"Shop"}, Env: map[string]string{},
+			Apps: []App{{"Shop", "/", `%SystemDrive%\sites\shop`}, {"Shop", "/two", ""}}},
+		{Name: "Payments Api", Runtime: "", Sites: []string{"Shop"}, Env: map[string]string{}, Apps: []App{{"Shop", "/pay", ""}}},
+		{Name: "legacy", Runtime: "v4.0", X86: true, Sites: []string{"Old"}, Env: map[string]string{"REGION": "a & b"},
+			Apps: []App{{"Old", "/", ""}}},
 		{Name: "empty", Runtime: "v4.0", Env: map[string]string{}},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -115,6 +120,77 @@ func TestAddThenRemoveIsByteForByte(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The recycle setting goes first, the variables later: still byte for byte.
+func TestReleaseThenRemove(t *testing.T) {
+	for _, pool := range []string{"orders", "payments api", "legacy", "empty"} {
+		for _, vs := range [][]Var{vars, nil} {
+			out, c, err := Add([]byte(sample), pool, vs, true)
+			if err != nil || !c.Keep {
+				t.Fatalf("%s: %v %+v", pool, err, c)
+			}
+			free, c2, err := Release(out, c)
+			if err != nil || c2.Keep || c2.After != Element(free, pool) {
+				t.Fatalf("%s: %v %+v", pool, err, c2)
+			}
+			want, _, err := Add([]byte(sample), pool, vs, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if vs != nil && string(free) != string(want) {
+				t.Errorf("%s: after the release\n%s", pool, free)
+			}
+			if back, err := Remove(free, c2); err != nil || string(back) != sample {
+				t.Errorf("%s: not restored (%v)\n%s", pool, err, back)
+			}
+		}
+	}
+	// somebody edited the pool in between
+	out, c, _ := Add([]byte(sample), "orders", vars, true)
+	edited := strings.Replace(string(out), "<recycling disallow", "<recycling logEventOnRecycle=\"Time\" disallow", 1)
+	free, c, err := Release([]byte(edited), c)
+	if err != nil || strings.Contains(string(free), "disallow") || !strings.Contains(string(free), `<recycling logEventOnRecycle="Time" />`) {
+		t.Fatalf("%v\n%s", err, free)
+	}
+	back, err := Remove(free, c)
+	if err != nil || strings.Contains(string(back), "COR_") || !strings.Contains(string(back), "logEventOnRecycle=\"Time\"") {
+		t.Fatalf("%v\n%s", err, back)
+	}
+}
+
+// Entries behind a <clear /> count, entries in front of it do not. And what
+// is not ours stays.
+func TestClearInTheList(t *testing.T) {
+	src := strings.Replace(sample, `<environmentVariables />`, `<environmentVariables><clear /></environmentVariables>`, 1)
+	out, c, err := Add([]byte(src), "empty", vars, false)
+	if err != nil || strings.Index(string(out), "<clear />") > strings.Index(string(out), "COR_ENABLE") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	c.After = "" // as if edited
+	if back, err := Remove(out, c); err != nil || string(back) != src {
+		t.Fatalf("%v\n%s", err, back)
+	}
+}
+
+func TestKeyMatchesLikeIIS(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{{"Orders", "oRDERS", true}, {"ŞUBE", "şube", true}, {"İade", "iade", false}, {"ı", "i", false}} {
+		if (Key(c.a) == Key(c.b)) != c.same || strings.EqualFold(c.a, c.b) != c.same {
+			t.Errorf("%q / %q", c.a, c.b)
+		}
+	}
+}
+
+func TestDefaultsAndRefusal(t *testing.T) {
+	src := strings.Replace(strings.Replace(sample, ` managedRuntimeVersion="v4.0"`, "", 1),
+		`logEventOnRecycle="Time"`, `disallowRotationOnConfigChange="False"`, 1)
+	ps, _, err := Pools([]byte(src))
+	if err != nil || ps[0].Runtime == "v4.0" || !ps[2].KeepRefused || ps[0].KeepRefused {
+		t.Fatalf("%v %+v", err, ps)
 	}
 }
 

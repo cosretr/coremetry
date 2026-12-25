@@ -1,0 +1,310 @@
+// Package dotnetauto brings OpenTelemetry .NET Automatic Instrumentation to
+// the server: it carries the upstream release inside the agent (build tag
+// dotnetauto), unpacks it next to the agent and registers its .NET Framework
+// assemblies in the global assembly cache, as the upstream PowerShell module
+// does. It sets no environment variable and restarts nothing.
+package dotnetauto
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+)
+
+// The one release this agent carries. Keep in step with
+// scripts/fetch-dotnet-auto.sh (TestFetchScript).
+const (
+	Version = "1.21.0"
+	SHA256  = "ba158d746e5144c9bf9b25ba1127750dff5b007990ad66aac741850af7e8a901"
+	Asset   = "opentelemetry-dotnet-instrumentation-windows.zip"
+)
+
+// ErrNotIncluded — this agent was built without the package.
+var ErrNotIncluded = errors.New("this build of coremetry-agent has no .NET instrumentation package")
+
+// Included — was this agent built with the package?
+func Included() bool { return len(archive) > 0 }
+
+// Package is the instrumentation below one install folder.
+type Package struct {
+	install string
+	zip     []byte
+	sum     string // of zip, hex
+	// system is what only Windows can do.
+	system system
+}
+
+// system — the Windows part, replaced in tests.
+type system struct {
+	// trusted fails when somebody other than an administrator could change
+	// dir: IIS would load what they put there.
+	trusted func(dir string) error
+	// protect gives dir its permissions: administrators write, users read.
+	protect func(dir string) error
+	// register puts the assemblies into the global assembly cache.
+	register func(ctx context.Context, home string, dlls []string) error
+}
+
+// New — installDir is the folder of the installed agent. Nothing is touched.
+func New(installDir string) *Package {
+	return &Package{install: installDir, zip: archive, sum: SHA256, system: windowsSystem()}
+}
+
+// Root holds one folder per version.
+func (p *Package) Root() string { return filepath.Join(p.install, "dotnet") }
+
+// Home is the folder of this version, "" when it is not included.
+func (p *Package) Home() string {
+	if len(p.zip) == 0 {
+		return ""
+	}
+	return filepath.Join(p.Root(), Version)
+}
+
+const (
+	doneFile = ".coremetry-complete" // holds the sha256 of the archive
+	gacFile  = ".coremetry-gac-"     // + the framework folder that was registered
+)
+
+// Ensure unpacks and registers the package; what is done already is not done
+// again. netRelease is the "Release" value of .NET Framework 4.
+func (p *Package) Ensure(ctx context.Context, netRelease uint32) error {
+	if len(p.zip) == 0 {
+		return ErrNotIncluded
+	}
+	fx, err := framework(netRelease)
+	if err != nil {
+		return err
+	}
+	if err := p.system.trusted(p.install); err != nil {
+		return err
+	}
+	if err := p.unpack(ctx); err != nil {
+		return fmt.Errorf("unpack: %w", err)
+	}
+	mark := filepath.Join(p.Home(), gacFile+fx)
+	if is(mark, p.sum) {
+		return nil
+	}
+	dlls, err := assemblies(p.Home(), fx)
+	if err != nil {
+		return err
+	}
+	if err := p.system.register(ctx, p.Home(), dlls); err != nil {
+		return fmt.Errorf("global assembly cache: %w", err)
+	}
+	return os.WriteFile(mark, []byte(p.sum), 0o644)
+}
+
+func is(file, content string) bool {
+	b, err := os.ReadFile(file)
+	return err == nil && string(b) == content
+}
+
+// framework — the upstream choice of netfx\<folder>.
+func framework(release uint32) (string, error) {
+	switch {
+	case release >= 461808:
+		return "net472", nil // 4.7.2 and everything later
+	case release >= 461308:
+		return "net471", nil
+	case release >= 460798:
+		return "net47", nil
+	case release >= 394802:
+		return "net462", nil
+	}
+	return "", fmt.Errorf(".NET Framework 4.6.2 or later is needed (Release %d)", release)
+}
+
+var linkRE = regexp.MustCompile(`^net4[0-9]{1,2}$`)
+
+// assemblies lists what goes into the global assembly cache: netfx\*.dll,
+// netfx\<fx>\*.dll, and for every netfx\<fx>\X.dll.link the X.dll of the
+// folder the link names.
+func assemblies(home, fx string) ([]string, error) {
+	var out []string
+	netfx := filepath.Join(home, "netfx")
+	for _, dir := range []string{netfx, filepath.Join(netfx, fx)} {
+		es, err := os.ReadDir(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range es {
+			name := e.Name()
+			switch {
+			case e.IsDir() || strings.HasPrefix(name, "grpc_csharp_ext."): // native, upstream skips it too
+			case strings.HasSuffix(name, ".dll"):
+				out = append(out, filepath.Join(dir, name))
+			case strings.HasSuffix(name, ".dll.link"):
+				b, err := os.ReadFile(filepath.Join(dir, name))
+				if err != nil {
+					return nil, err
+				}
+				to := strings.TrimSpace(string(b))
+				if !linkRE.MatchString(to) {
+					return nil, fmt.Errorf("%s: bad link %q", name, to)
+				}
+				dll := filepath.Join(netfx, to, strings.TrimSuffix(name, ".link"))
+				if _, err := os.Stat(dll); err != nil {
+					return nil, err
+				}
+				out = append(out, dll)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("no assembly in the package")
+	}
+	return out, nil
+}
+
+// Limits of what is unpacked; 1.21.0 has 367 entries and 64 MB.
+const (
+	maxFiles = 5000
+	maxBytes = 512 << 20
+)
+
+// checked — the archive in this binary is the pinned one. Asked once.
+var checked = struct {
+	sync.Mutex
+	ok map[*byte]bool
+}{ok: map[*byte]bool{}}
+
+func (p *Package) verify() error {
+	checked.Lock()
+	defer checked.Unlock()
+	if checked.ok[&p.zip[0]] {
+		return nil
+	}
+	if sum := sha256.Sum256(p.zip); hex.EncodeToString(sum[:]) != p.sum {
+		return fmt.Errorf("the archive in this build is not %s %s", Asset, Version)
+	}
+	checked.ok[&p.zip[0]] = true
+	return nil
+}
+
+// unpack puts the version folder in place in one step: a half-written one is
+// never used. A folder that is complete stays; one that is not is replaced.
+func (p *Package) unpack(ctx context.Context) error {
+	if err := p.verify(); err != nil {
+		return err
+	}
+	z, err := zip.NewReader(bytes.NewReader(p.zip), int64(len(p.zip)))
+	if err != nil {
+		return err
+	}
+	files, err := plan(z)
+	if err != nil {
+		return err
+	}
+	home := p.Home()
+	if is(filepath.Join(home, doneFile), p.sum) && whole(home, files) {
+		return nil
+	}
+	if err := os.MkdirAll(p.Root(), 0o755); err != nil {
+		return err
+	}
+	if err := p.system.protect(p.Root()); err != nil {
+		return err
+	}
+	fresh, old := home+".new", home+".old"
+	if err := errors.Join(os.RemoveAll(fresh), os.RemoveAll(old)); err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(fresh) }()
+	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := extract(fresh, f); err != nil {
+			return fmt.Errorf("%s: %w", f.Name, err)
+		}
+	}
+	if err := writeSynced(filepath.Join(fresh, doneFile), strings.NewReader(p.sum)); err != nil {
+		return err
+	}
+	if _, err := os.Stat(home); err == nil {
+		if err := os.Rename(home, old); err != nil { // in use: nothing changes
+			return fmt.Errorf("%s is damaged and cannot be replaced: %w", home, err)
+		}
+		defer func() { _ = os.RemoveAll(old) }()
+	}
+	return os.Rename(fresh, home)
+}
+
+// plan checks every entry of the archive and returns the files.
+func plan(z *zip.Reader) ([]*zip.File, error) {
+	if len(z.File) > maxFiles {
+		return nil, fmt.Errorf("%d entries", len(z.File))
+	}
+	var out []*zip.File
+	var total uint64
+	for _, f := range z.File {
+		if err := safeName(f.Name); err != nil {
+			return nil, err
+		}
+		if strings.HasSuffix(f.Name, "/") {
+			continue
+		}
+		if !f.Mode().IsRegular() {
+			return nil, fmt.Errorf("%q is not a regular file", f.Name)
+		}
+		if total += f.UncompressedSize64; total > maxBytes || f.UncompressedSize64 > maxBytes {
+			return nil, errors.New("too large")
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// safeName — a relative path that stays below the folder, on Windows too.
+func safeName(name string) error {
+	clean := strings.TrimSuffix(name, "/")
+	if clean == "" || strings.ContainsAny(clean, `\:`) || path.IsAbs(clean) || path.Clean(clean) != clean || !filepath.IsLocal(filepath.FromSlash(clean)) {
+		return fmt.Errorf("bad path %q in the archive", name)
+	}
+	return nil
+}
+
+func whole(home string, files []*zip.File) bool {
+	for _, f := range files {
+		fi, err := os.Stat(filepath.Join(home, filepath.FromSlash(f.Name)))
+		if err != nil || uint64(fi.Size()) != f.UncompressedSize64 {
+			return false
+		}
+	}
+	return true
+}
+
+func extract(dir string, f *zip.File) error {
+	to := filepath.Join(dir, filepath.FromSlash(f.Name))
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return err
+	}
+	r, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	return writeSynced(to, io.LimitReader(r, int64(f.UncompressedSize64)+1)) // the reader checks size and CRC
+}
+
+func writeSynced(to string, r io.Reader) error {
+	w, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(w, r)
+	return errors.Join(err, w.Sync(), w.Close())
+}

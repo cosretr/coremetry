@@ -133,15 +133,33 @@ func TestParseMapRejects(t *testing.T) {
 }
 
 func TestInactive(t *testing.T) {
-	in, err := Parse([]byte("agent: on\ninstrumentation: off\nexclude: []\nservice_names: {'svc:a': x}\n"))
+	in, err := Parse([]byte("agent: on\ninstrumentation: off\nexclude: ['iis:A']\nservice_names: {'svc:a': x, 'iis:b': y}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(in.Inactive(), ","); got != "instrumentation,service_names" {
+	if got := strings.Join(in.Inactive(), ","); got != "service_names (svc:, proc:)" {
 		t.Fatalf("inactive = %s", got)
 	}
-	if got := (Intent{Agent: Off}).Inactive(); len(got) != 0 {
+	if got := (Intent{Agent: Off, Instrumentation: Auto, Exclude: []string{"iis:A"}}).Inactive(); len(got) != 0 {
 		t.Fatalf("inactive = %v", got)
+	}
+}
+
+func TestPools(t *testing.T) {
+	in := Intent{Exclude: []string{"iis:Orders", "iis:Team*", "svc:Billing"},
+		ServiceNames: map[string]string{"iis:Shop": "exact", "iis:SHOP": "upper", "svc:Api": "no"}}
+	for pool, off := range map[string]bool{"orders": true, "Orders2": false, "TEAM-a": true, "Billing": false} {
+		if in.PoolOff(pool) != off {
+			t.Errorf("%s: off = %v", pool, !off)
+		}
+	}
+	for pool, want := range map[string]string{"Shop": "exact", "shop": "upper", "Api": ""} {
+		if got := in.PoolServiceName(pool); got != want {
+			t.Errorf("%s: %q, want %q", pool, got, want)
+		}
+	}
+	if !(Intent{Instrumentation: Off}).PoolOff("x") || (Intent{Instrumentation: Auto}).PoolOff("x") {
+		t.Error("instrumentation switch")
 	}
 }
 

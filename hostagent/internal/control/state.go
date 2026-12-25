@@ -116,6 +116,21 @@ func Describe(dir, hostID, machine string) string {
 	return out
 }
 
+// StoredIntent — the last good intent on disk, for a command that runs next
+// to the service. known is false when there is one that cannot be read; no
+// intent, or one of another machine, is the empty one.
+func StoredIntent(dir, hostID, machine string) (in intent.Intent, known bool) {
+	s, good, err := loadState(dir)
+	if err != nil {
+		return in, false
+	}
+	if good == nil || !s.sameHost(hostID, machine) {
+		return in, true
+	}
+	in, err = intent.ParseMap(good)
+	return in, err == nil
+}
+
 // WriteAtomic replaces path through a temp file in the same folder.
 func WriteAtomic(path string, b []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

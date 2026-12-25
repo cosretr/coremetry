@@ -33,6 +33,13 @@ receivers:
   # otlp_http_port: 4318
   # collection_interval: 60s
 
+# tracing:                  # .NET Framework IIS application pools whose applications send traces to Coremetry.
+#   # Without this block no pool is touched. Read again every 5 minutes, the service need not be restarted.
+#   # A pool starts sending after its own next restart: the agent never restarts one.
+#   iis_pools: [OrdersPool, "Payments Api"]   # or: all (also pools created later); [] = none
+#   # service.name of a pool; default: the pool's name in lower case
+#   service_names: { OrdersPool: orders }
+
 # opamp:                    # management connection to Coremetry: lists this host in Settings -> Agents
 #   # (version, health, effective Collector config) and takes receiver settings and on/off from there.
 #   # How-to: docs/agent/windows-agent-uzaktan-yonetim.md. Telemetry does not use this connection:

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"reflect"
 	"runtime/debug"
 	"strings"
@@ -62,6 +63,7 @@ func IsRejected(err error) bool { return errors.As(err, new(rejected)) }
 const (
 	ComponentCollector = "otelcol" // published by v0.10.2698
 	ComponentIntent    = "remote-config"
+	ComponentTracing   = "iis-tracing" // only while an IIS application pool is selected
 )
 
 // Component is one entry of the health report.
@@ -115,6 +117,12 @@ type Options struct {
 	Current func() ([]byte, bool)
 	// Start starts the Collector on the installed file.
 	Start func() Collector
+	// OnIntent hears the confirmed intent at the start and whenever it
+	// changes; nil = nobody asks. known is false while a stored one cannot be
+	// read: then nobody can say what Coremetry took away. Must not block.
+	OnIntent func(in intent.Intent, known bool)
+	// Extra adds health components of other parts of the agent; nil = none.
+	Extra func() map[string]Component
 
 	Log    *log.Logger
 	Events *evlog.Log
@@ -161,6 +169,9 @@ type Engine struct {
 	// kept is the intent on disk. It differs from good when it could not be
 	// used at the start; stale = for a reason that passes.
 	kept    map[string]intent.File
+	keptIn  intent.Intent
+	unknown bool // there is one on disk that cannot be read
+	told    *string
 	stale   bool
 	again   *offered // failed for a reason of the host; due at againAt
 	againAt time.Time
@@ -298,7 +309,7 @@ func (e *Engine) boot(ctx context.Context) {
 	if e.o.RemoteOff {
 		e.o.Log.Printf("remote config: off in agent.yaml (opamp.remote_config); this agent only reports")
 	} else if files, in := e.stored(); files != nil {
-		e.kept, e.good = files, target{files: files, in: in}
+		e.kept, e.keptIn, e.good = files, in, target{files: files, in: in}
 		e.remote, e.answered = Remote{Hash: hashOf(files), State: Applied}, true
 		e.o.Log.Printf("remote config: running the stored intent %s", short(intent.Hash(files)))
 		if in.AgentOff() {
@@ -318,6 +329,7 @@ func (e *Engine) stored() (map[string]intent.File, intent.Intent) {
 	s, files, err := loadState(e.o.StateDir)
 	switch {
 	case err != nil:
+		e.unknown = true
 		return ignored(err)
 	case files == nil:
 		return nil, intent.Intent{}
@@ -326,6 +338,7 @@ func (e *Engine) stored() (map[string]intent.File, intent.Intent) {
 	}
 	in, err := intent.ParseMap(files)
 	if err != nil {
+		e.unknown = true
 		return ignored(err)
 	}
 	if e.o.HostID == "" { // not readable this time: the file keeps what it knows
@@ -587,7 +600,7 @@ func (e *Engine) wasUp() bool {
 }
 
 func (e *Engine) confirm(t target) {
-	e.good, e.kept, e.stale = t, t.files, false
+	e.good, e.kept, e.keptIn, e.stale, e.unknown = t, t.files, t.in, false, false
 }
 
 func (e *Engine) finishOffer(of offered) {
@@ -732,8 +745,21 @@ func (e *Engine) undo() bool {
 	return true
 }
 
+// tell passes the confirmed intent on. It is the one on disk, also while the
+// Collector cannot use it: what Coremetry switched off elsewhere stays off.
+func (e *Engine) tell() {
+	if e.o.OnIntent == nil {
+		return
+	}
+	if k := fmt.Sprint(e.unknown, intent.Hash(e.kept)); e.told == nil || *e.told != k {
+		e.told = &k
+		e.o.OnIntent(e.keptIn, !e.unknown)
+	}
+}
+
 // publish updates the snapshot and signals a difference.
 func (e *Engine) publish() {
+	e.tell()
 	r := Report{Effective: collectorcfg.Redact(e.yaml), Remote: e.remote, Health: e.health()}
 	if e.yaml == nil {
 		r.Effective = nil
@@ -786,6 +812,9 @@ func (e *Engine) health() Health {
 	if later := in.Inactive(); len(later) > 0 {
 		h.Components[ComponentIntent] = Component{Healthy: true,
 			Status: "accepted and stored, not active in this version: " + strings.Join(later, ", ")}
+	}
+	if e.o.Extra != nil {
+		maps.Copy(h.Components, e.o.Extra())
 	}
 	return h
 }
