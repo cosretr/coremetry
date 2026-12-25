@@ -118,7 +118,11 @@ func TestBuildHostsMetricFoldsCandidatesPerHost(t *testing.T) {
 		t.Fatalf("present candidate not queried: %s", joined)
 	}
 	for _, f := range src.filters {
-		if f.GroupBy[0] != "host.name" || f.GroupBy[1] != "service.name" || f.StepSeconds != 60 {
+		wantStep := 60
+		if f.To.Before(to) && len(f.Filters) == 0 {
+			wantStep = hostsStoppedStep // v0.10.2710 — susmuş host taraması kaba adımlı
+		}
+		if f.GroupBy[0] != "host.name" || f.GroupBy[1] != "service.name" || f.StepSeconds != wantStep {
 			t.Fatalf("group/step: %+v", f)
 		}
 	}
