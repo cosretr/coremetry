@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+// /hosts (operatör 2026-12-25): her satır ne olduğunu söyler, pod'ların
+// koştuğu node'lar CPU / bellekle listelenir; düşen kaynak listeyi bozmaz.
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const row = (host: string, p: object = {}) => ({ host, services: ['svc'], cpuPct: 5, hasCpu: true, memBytes: 1024, memPct: 10, up: true, lastSeen: 1, ...p });
+const m = vi.hoisted(() => ({ kindsFail: false, sourcesFail: false, hostsFail: false, nodeCalls: [] as string[] }));
+vi.mock('@/lib/api', async (importOriginal) => {
+  const mod = await importOriginal<Record<string, unknown>>();
+  return { ...mod, api: { ...(mod.api as Record<string, unknown>),
+    hosts: async () => { if (m.hostsFail) throw new Error('502'); return [row('web-x'), row('db-0'), row('vm-01'), row('iis-01')]; },
+    hostAttention: async () => [{ host: 'iis-01', kind: 'iis', items: [] }],
+    hostKinds: async () => {
+      if (m.kindsFail) throw new Error('down');
+      return { hosts: [
+        { host: 'web-x', podMatches: 1, middleware: ['jboss'], pod: { clusterId: 'c-1', cluster: 'cluster-a', namespace: 'shop', name: 'web-x', node: 'worker-1' } },
+        { host: 'db-0', podMatches: 2 },
+        { host: 'vm-01', osType: 'linux', osText: 'Red Hat Enterprise Linux 8.9 (Ootpa)', middleware: ['jboss'] },
+      ], missing: [{ source: 'pods', cluster: 'cluster-b', reason: 'timeout' }] };
+    },
+    clusterSources: async () => {
+      if (m.sourcesFail) throw new Error('down');
+      return { clusters: ['cluster-a', 'cluster-b', 'cluster-c'], entries: [{ id: 'c-1', name: 'cluster-a' }, { id: 'c-2', name: 'cluster-b' }, { id: 'c-3', name: 'cluster-c' }] };
+    },
+    // cluster-b hiç cevap vermez, cluster-c hata verir.
+    clusterNodes: (name: string) => {
+      m.nodeCalls.push(name);
+      if (name === 'cluster-b') return new Promise(() => {});
+      if (name === 'cluster-c') return Promise.reject(new Error('timeout'));
+      return Promise.resolve({ cluster: name, count: 1, nodes: [{ cluster: name, node: 'worker-1', cpuCores: 2, cpuPct: 41, memBytes: 8 * 1024 ** 3, memPct: 50, memCapacityBytes: 16 * 1024 ** 3, ready: 'false', osImage: 'Red Hat Enterprise Linux CoreOS 415.92' }] });
+    } } };
+});
+vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
+
+import HostsPage from './Hosts';
+
+let el: HTMLDivElement | null = null;
+let root: Root | null = null;
+beforeEach(() => { m.kindsFail = m.sourcesFail = m.hostsFail = false; m.nodeCalls = []; localStorage.clear(); });
+afterEach(() => { act(() => root?.unmount()); el?.remove(); });
+
+async function mount(url = '/hosts?range=1h') {
+  el = document.createElement('div');
+  document.body.appendChild(el);
+  root = createRoot(el);
+  await act(async () => {
+    root!.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[url]}><HostsPage /></MemoryRouter></QueryClientProvider>);
+  });
+  for (let i = 0; i < 4; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+}
+const tr = (h: string) => [...el!.querySelectorAll('tbody tr')].find(x => x.querySelector('td')?.textContent === h);
+const cells = (h: string) => [...tr(h)!.querySelectorAll('td')];
+const hosts = () => [...el!.querySelectorAll('tbody tr')].map(x => x.querySelector('td')?.textContent).sort();
+
+describe('/hosts türler ve pod sunucuları', () => {
+  it('her satır ne olduğunu yazar; ikisi birden olan ikisini de', async () => {
+    await mount();
+    expect(cells('web-x')[1].textContent).toBe('Pod · JBoss');
+    expect(cells('vm-01')[1].textContent).toBe('RHEL · JBoss');
+    expect(cells('vm-01')[1].title).toBe('Red Hat Enterprise Linux 8.9 (Ootpa)');
+    expect(cells('iis-01')[1].textContent).toBe('Windows · IIS');
+    expect(cells('worker-1')[1].textContent).toBe('Node · RHCOS');
+  });
+
+  it('node satırı CPU ve bellekle gelir, node sayfasını açar; pod koştuğu sunucuya bağlanır', async () => {
+    await mount();
+    const n = cells('worker-1');
+    expect(n[0].querySelector('a')?.getAttribute('href')).toBe('/entity?id=node%3Ac-1%2Fworker-1&range=1h');
+    expect(n[3].textContent).toBe('cluster-a');
+    expect(n[6].textContent).toBe('41.0');
+    expect(n[7].textContent).toContain('8');
+    expect(n[8].textContent).toBe('50');
+    expect(n[10].textContent).toBe('NotReady');
+    expect(n[11].textContent).toBe('—');
+    const p = cells('web-x');
+    expect(p[3].textContent).toBe('worker-1 · cluster-a');
+    expect(p[3].querySelector('a')?.getAttribute('href')).toBe('/entity?id=node%3Ac-1%2Fworker-1&range=1h');
+    // Pod ve host satırının hedefi değişmedi.
+    expect(p[0].querySelector('a')?.getAttribute('href')).toBe('/entity?id=host%3Aweb-x&range=1h');
+    // Yeri belirsiz pod: bağlantı yok.
+    expect(cells('db-0')[1].textContent).toBe('Pod');
+    expect(cells('db-0')[3].textContent).toBe('—');
+  });
+
+  it('11 eski kolon + Sunucu; bekleyen ve düşen cluster listeyi bekletmez, adı başlıkta', async () => {
+    await mount();
+    const heads = [...el!.querySelectorAll('thead th')];
+    expect(heads).toHaveLength(12);
+    for (const l of ['Host', 'Zone', 'Services', 'CPU %', 'Memory', 'Mem %', 'Total mem', 'Status', 'Last seen']) {
+      expect(heads.some(h => h.textContent?.includes(l)), l).toBe(true);
+    }
+    expect(hosts()).toEqual(['db-0', 'iis-01', 'vm-01', 'web-x', 'worker-1']);
+    // Node okuması sayfada bir kez yeniden denenir (800 ms); sonra adı yazılır.
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+      const tip = el!.querySelector('[data-testid="hosts-gap"]')?.getAttribute('aria-label') ?? '';
+      expect(tip).toContain('cluster-c');
+      expect(tip).toContain('cluster-b');
+    }, { timeout: 4000 });
+  });
+
+  it('tür ve cluster uçları düşünce liste tam kalır', async () => {
+    m.kindsFail = m.sourcesFail = true;
+    await mount();
+    expect(hosts()).toEqual(['db-0', 'iis-01', 'vm-01', 'web-x']);
+    expect(cells('web-x')[1].textContent).toBe('—');
+    expect(cells('iis-01')[1].textContent).toBe('Windows · IIS');
+    expect(cells('web-x')[6].textContent).toBe('5.0');
+  });
+
+  it('liste okunamazsa node satırları hatayı örtmez', async () => {
+    m.hostsFail = true;
+    await mount();
+    expect(tr('worker-1')).toBeUndefined();
+  });
+
+  it('geçmiş aralıkta node okunmaz (değerler anlık)', async () => {
+    const to = Date.now() - 86400_000;
+    await mount(`/hosts?range=custom:${to - 3600_000}-${to}`);
+    expect(m.nodeCalls).toEqual([]);
+    expect(tr('worker-1')).toBeUndefined();
+  });
+});

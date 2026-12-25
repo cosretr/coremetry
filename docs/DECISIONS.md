@@ -19024,3 +19024,19 @@ Sıra: `service_name` > `host_name` > bilgisayar adı. Uygulamanın kendi adı y
 
 **Aynı sürüm, operatör:** `install` ayar klasörünü ve `agent.yaml` dosyasını kendisi oluşturur (`-endpoint`, `-env`, `-service-name`,
 `-ca-file`). Var olan dosyaya dokunmaz; kurulum başarısız olursa kendi oluşturduğunu siler.
+
+## 2026-12-25 — /hosts: satırın ne olduğu ve pod'ların sunucuları
+
+- **İstek (operatör):** "Podların da sunucularında metrikleri olsun. Windows Jboss rhel ne işe o gözüksün."
+- **Tür birden çok olabilir** ("RHEL · JBoss", "Windows · IIS", "Pod · JBoss", "Node · RHCOS") ve yalnız BİLDİRİLEN değerden gelir: `os.type` /
+  `os.description`, ajanın OpAMP kaydı, `kube_node_info` `os_image`, IIS / Windows metrik ailesi, entity modeli. Host adına bakılmaz, bilinmeyen "—".
+  Çekirdek dizgisindeki `.el8` RHEL sayılmaz (CentOS, Rocky ve Oracle da taşır): "Linux" yazar. Pod satırında işletim sistemi yazılmaz; o node'undur.
+- **JBoss kanıtı:** JVM metriğinin `process.command_args` / `process.command_line` (jboss-modules.jar, standalone / domain betiğinin anahtarları) ya da
+  `webengine.name` etiketi. Cluster geneli `{__name__=~"(jboss|wildfly)_.+"}` Thanos sorgusu EKLENMEDİ: maliyeti ölçülmedi, ölçülmemiş yük açılışa
+  girmez. Etiketi olmayan JBoss bu yüzden görünmez.
+- **Node satırları** mevcut `/api/clusters/nodes`'tan (cluster başına ayrı istek, Clusters ile aynı 60 sn önbellek; yeni Thanos sorgusu yok) ve node
+  sayfasını açar. Değerler anlıktır: geçmiş aralıkta node satırı yok. Host adı tek cluster'da bir node adına birebir eşitse tek satır; hedefi host
+  sayfası kalır, node "Sunucu · küme" hücresinden açılır. Host düzeyi okuması yoksa CPU / bellek node'dan gelir (süreç toplamı makinenin değeri değildir).
+- **Pod'un sunucusu** entity modelinden, tek kesin eşleşmede. Aynı ad iki yerdeyse ya da bir cluster okunamamışken ad sıra numaralıysa yer yazılmaz.
+- **`GET /api/hosts/kinds`** ayrı istek: bölümlerin kendi süresi var (2-3 sn), düşen bölüm `missing`e yazılır, liste beklemez ve bozulmaz. Metrik
+  okuması her aralıkta son 5 dakika.
