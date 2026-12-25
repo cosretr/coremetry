@@ -63,12 +63,52 @@ func (e *Evaluator) vmGCSamples(ctx context.Context) ([]chstore.CapacitySample, 
 // yani eski bir kurulumdan kalan açık GC problemi yeni değerlendirmede
 // AYNI kimlikle bulunur ve doğal resolve kolundan kapanır).
 
+// gcBreach — bir pod'un süren GC ihlali: başlangıç ve son görüldüğü tik.
+type gcBreach struct{ start, last time.Time }
+
+// gcSustained — SAF: açılış kapısı. İhlal kesintisiz sustainMin dakika
+// sürdüyse true; açık Problem'e ve kapanışa dokunmaz. Pencere 10 dakikalık
+// ortalama olduğundan tek bir uzun duraklama (açılış, node takılması) bir tik
+// eşiği geçip düşüyordu. İki ihlal arası maxGap'i aşarsa (lider değişimi, VM
+// okunamayan tikler) saat baştan başlar: arada ne olduğu bilinmiyor.
+func gcSustained(since map[string]gcBreach, id string, open, hasOpen bool, now time.Time, sustainMin int, maxGap time.Duration) bool {
+	if !open || hasOpen {
+		delete(since, id)
+		return open
+	}
+	b, ok := since[id]
+	if !ok || now.Sub(b.last) > maxGap {
+		b.start = now
+	}
+	b.last = now
+	since[id] = b
+	if sustainMin > 1 && now.Sub(b.start) < time.Duration(sustainMin)*time.Minute {
+		return false
+	}
+	delete(since, id)
+	return true
+}
+
+// pruneGCSince — SAF: bu tikte örneği gelmeyen pod'un saati silinir (kapanan
+// pod bellekte kalmasın, boşluktan sonra ihlal baştan sayılsın).
+func pruneGCSince(since map[string]gcBreach, seen map[string]bool) {
+	for id := range since {
+		if !seen[id] {
+			delete(since, id)
+		}
+	}
+}
+
 func (e *Evaluator) reconcileRuntimeGC(ctx context.Context, s chstore.CapacitySample, cfg chstore.RuntimeAlertConfig, snap *chstore.OpenProblems) {
 	const ruleID = "runtime:jvm-gc"
 	service := runtimeService(s.Instance, s.Subkey)
 	existing := snap.ByID(runtimeProblemID("jvm-gc", s.Instance, s.Subkey))
 	hasOpen := existing != nil && existing.ID != ""
 	open, sev := jvmGCPauseDecision(s.Usage, hasOpen, cfg)
+	if e.gcSince == nil {
+		e.gcSince = map[string]gcBreach{}
+	}
+	open = gcSustained(e.gcSince, runtimeProblemID("jvm-gc", s.Instance, s.Subkey), open, hasOpen, time.Now(), cfg.GCPauseSustainMin, 3*e.interval)
 	reason := fmt.Sprintf("JVM GC pause avg %.0fms on %s · pod %s", s.Usage, service, s.Subkey)
 	thr := cfg.GCPauseWarnMs
 	if sev == "critical" {

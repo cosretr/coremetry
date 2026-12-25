@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -34,6 +35,7 @@ const (
 	RightFull        uint32 = 0x001F01FF // FILE_ALL_ACCESS
 	RightReadExecute uint32 = 0x001200A9 // FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
 
+	fileReadData    uint32 = 0x00000001
 	fileWriteData   uint32 = 0x00000002 // dir: FILE_ADD_FILE
 	fileAppendData  uint32 = 0x00000004 // dir: FILE_ADD_SUBDIRECTORY
 	fileDeleteChild uint32 = 0x00000040 // dir only (on a file this bit is FILE_EXECUTE)
@@ -42,6 +44,7 @@ const (
 	rightWriteOwner uint32 = 0x00080000
 	genericAll      uint32 = 0x10000000
 	genericWrite    uint32 = 0x40000000
+	genericRead     uint32 = 0x80000000
 )
 
 // ACE — one allow entry, inherited by sub-folders and files.
@@ -96,6 +99,16 @@ func NonAdminWriters(entries []Entry, isDir bool) []string {
 	if isDir {
 		mask |= fileDeleteChild
 	}
+	return nonAdminWith(entries, mask)
+}
+
+// NonAdminReaders — SAF: same rules, for the right to read a file's
+// content. Only secrets (the OpAMP token file) are checked for it.
+func NonAdminReaders(entries []Entry) []string {
+	return nonAdminWith(entries, fileReadData|genericRead|genericAll)
+}
+
+func nonAdminWith(entries []Entry, mask uint32) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, e := range entries {
@@ -111,18 +124,22 @@ func NonAdminWriters(entries []Entry, isDir bool) []string {
 
 // Target — one path the agent trusts.
 type Target struct {
-	What string
-	Path string
-	Dir  bool
+	What   string
+	Path   string
+	Dir    bool
+	Secret bool // reading it is already a finding (token file)
 }
 
-// Finding — a target writable by non-admin principals.
+// Finding — a target writable by non-admin principals (a secret: readable).
 type Finding struct {
 	Target
 	Writers []string // SIDs, or names when the reader resolved them
 }
 
 func (f Finding) String() string {
+	if f.Secret {
+		return fmt.Sprintf("%s %s is readable or writable by non-admin principals: %s", f.What, f.Path, strings.Join(f.Writers, ", "))
+	}
 	return fmt.Sprintf("%s %s is writable by non-admin principals: %s", f.What, f.Path, strings.Join(f.Writers, ", "))
 }
 
@@ -139,6 +156,13 @@ func Audit(targets []Target, read func(path string) ([]Entry, error), name func(
 			continue
 		}
 		w := NonAdminWriters(entries, t.Dir)
+		if t.Secret {
+			for _, r := range NonAdminReaders(entries) {
+				if !slices.Contains(w, r) {
+					w = append(w, r)
+				}
+			}
+		}
 		if len(w) == 0 {
 			continue
 		}

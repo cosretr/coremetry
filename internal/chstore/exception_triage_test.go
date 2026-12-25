@@ -35,7 +35,7 @@ func TestNormalizeExceptionTriage(t *testing.T) {
 		{
 			name: "kısmi PUT — yalnız P1 verilmiş",
 			in:   ExceptionTriageConfig{P1FreshHours: 8},
-			want: ExceptionTriageConfig{P1FreshHours: 8, P2SameDayHours: 24, StaleResolveHours: 24, BurstMinRate: 100, BurstMinTotal: 1000, P1MinOccurrences: 500, StormWindowMinutes: 10, StormMinServices: 5, OracleP1MinOccurrences: 30},
+			want: ExceptionTriageConfig{P1FreshHours: 8, P2SameDayHours: 24, StaleResolveHours: 24, BurstMinRate: 100, BurstMinTotal: 1000, P1MinOccurrences: 500, StormWindowMinutes: 10, StormMinServices: 8, OracleP1MinOccurrences: 30},
 		},
 		{
 			// Ters basamak: P2 penceresi P1'den darsa taze bir
@@ -43,12 +43,12 @@ func TestNormalizeExceptionTriage(t *testing.T) {
 			// v0.9.699'un düzelttiği uçurumun ta kendisi.
 			name: "ters basamak kelepçelenir",
 			in:   ExceptionTriageConfig{P1FreshHours: 12, P2SameDayHours: 4, StaleResolveHours: 24},
-			want: ExceptionTriageConfig{P1FreshHours: 12, P2SameDayHours: 12, StaleResolveHours: 24, BurstMinRate: 100, BurstMinTotal: 1000, P1MinOccurrences: 500, StormWindowMinutes: 10, StormMinServices: 5, OracleP1MinOccurrences: 30},
+			want: ExceptionTriageConfig{P1FreshHours: 12, P2SameDayHours: 12, StaleResolveHours: 24, BurstMinRate: 100, BurstMinTotal: 1000, P1MinOccurrences: 500, StormWindowMinutes: 10, StormMinServices: 8, OracleP1MinOccurrences: 30},
 		},
 		{
 			name: "geçerli ayar aynen geçer",
 			in:   ExceptionTriageConfig{P1FreshHours: 2, P2SameDayHours: 48, StaleResolveHours: 72},
-			want: ExceptionTriageConfig{P1FreshHours: 2, P2SameDayHours: 48, StaleResolveHours: 72, BurstMinRate: 100, BurstMinTotal: 1000, P1MinOccurrences: 500, StormWindowMinutes: 10, StormMinServices: 5, OracleP1MinOccurrences: 30},
+			want: ExceptionTriageConfig{P1FreshHours: 2, P2SameDayHours: 48, StaleResolveHours: 72, BurstMinRate: 100, BurstMinTotal: 1000, P1MinOccurrences: 500, StormWindowMinutes: 10, StormMinServices: 8, OracleP1MinOccurrences: 30},
 		},
 	}
 	for _, c := range cases {
@@ -156,6 +156,16 @@ func TestOracleP1MinOccurrencesDefault(t *testing.T) {
 	} {
 		if n := NormalizeExceptionTriage(ExceptionTriageConfig{OracleP1MinOccurrences: c.in}); n.OracleP1MinOccurrences != c.want {
 			t.Errorf("Normalize(oracleP1MinOccurrences=%d) = %d, beklenen %d", c.in, n.OracleP1MinOccurrences, c.want)
+		}
+	}
+}
+
+// Kayıtlı 5 eski kod varsayılanıdır (Settings PUT bütün bloğu yazar) → 8;
+// operatörün seçtiği başka değer korunur.
+func TestStormMinServicesLegacyDefault(t *testing.T) {
+	for in, want := range map[int]int{0: 8, 5: 8, 4: 4, 6: 6, 12: 12} {
+		if got := NormalizeExceptionTriage(ExceptionTriageConfig{StormMinServices: in}).StormMinServices; got != want {
+			t.Errorf("StormMinServices %d → %d, beklenen %d", in, got, want)
 		}
 	}
 }

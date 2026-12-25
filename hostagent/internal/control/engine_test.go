@@ -370,3 +370,41 @@ func TestBootKeepsPreviousFile(t *testing.T) {
 		t.Fatalf("running %+v", h.running)
 	}
 }
+
+type stillCollector struct{ st supervisor.Status }
+
+func (c stillCollector) Status() supervisor.Status { return c.st }
+func (stillCollector) Stop()                       {}
+func (stillCollector) Tail() string                { return "" }
+
+// What the first published client (v0.10.2698) reported about the Collector:
+// component "otelcol", unhealthy with the reason until a restarted Collector
+// has run for a while.
+func TestHealthOfCollector(t *testing.T) {
+	h := newHost()
+	ago := func(d time.Duration) time.Time { return h.now.Add(-d) }
+	for _, c := range []struct {
+		name    string
+		st      supervisor.Status
+		healthy bool
+		text    string
+		err     string
+	}{
+		{"before the first start", supervisor.Status{}, false, "restarting", ""},
+		{"first run", supervisor.Status{Running: true, Since: ago(0)}, true, "running", ""},
+		{"first run after a refusal", supervisor.Status{Running: true, Since: ago(0), Exits: 1, LastErr: "sha256 mismatch"}, false, "restarting", "sha256 mismatch"},
+		{"just restarted", supervisor.Status{Running: true, Since: ago(time.Second), Exits: 1, LastErr: "exit status 3"}, false, "restarting", "exit status 3"},
+		{"settled", supervisor.Status{Running: true, Since: ago(30 * time.Second), Exits: 1, LastErr: "exit status 3"}, true, "running", ""},
+		{"down", supervisor.Status{Exits: 2, LastErr: "exit status 3"}, false, "restarting", "exit status 3"},
+		{"refused", supervisor.Status{Refused: true, Exits: 1, LastErr: "sha256 mismatch"}, false, "not started", "sha256 mismatch"},
+		{"long error, character on the cut", supervisor.Status{LastErr: "x" + strings.Repeat("ş", 400)}, false, "restarting", "x" + strings.Repeat("ş", 249) + "…"},
+	} {
+		e := New(h.options(t.TempDir()))
+		e.col = stillCollector{c.st}
+		he := e.health()
+		got := he.Components["otelcol"]
+		if got.Healthy != c.healthy || got.Status != c.text || got.LastError != c.err || he.Healthy != c.healthy || he.LastError != c.err {
+			t.Errorf("%s: %+v", c.name, he)
+		}
+	}
+}

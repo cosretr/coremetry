@@ -8281,6 +8281,8 @@ export interface RuntimeSignalReport {
 export interface RuntimeAlertConfig {
   gcPauseWarnMs: number;
   gcPauseCritMs: number;
+  /** İhlal bu kadar dakika sürmeden GC Problem'i açılmaz (varsayılan 5). */
+  gcPauseSustainMin?: number;
   gcShareWarnPct: number;
   gcShareCritPct: number;
   heapPostGCWarnPct: number;

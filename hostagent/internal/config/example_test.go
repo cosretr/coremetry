@@ -2,7 +2,6 @@ package config
 
 import (
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -20,25 +19,29 @@ func TestExampleFileParses(t *testing.T) {
 	}
 }
 
-// The commented opamp block is valid once its "# " is removed.
-func TestExampleOpAMPBlock(t *testing.T) {
+// The commented opamp block works once its first level is uncommented.
+func TestExampleOpAMPBlockParses(t *testing.T) {
 	b, err := os.ReadFile("../../agent.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := strings.ReplaceAll(string(b), "\r\n", "\n")
-	i := strings.Index(s, "# opamp:\n")
-	j := strings.Index(s, "# log_dir:")
-	if i < 0 || j < i {
-		t.Fatal("no opamp block in the example")
+	lines := strings.Split(string(b), "\n")
+	in := false
+	for i, l := range lines {
+		if strings.HasPrefix(l, "# opamp:") {
+			in = true
+		} else if !strings.HasPrefix(l, "#   ") {
+			in = false
+		}
+		if in {
+			lines[i] = strings.TrimPrefix(l, "# ")
+		}
 	}
-	on := s[:i] + regexp.MustCompile(`(?m)^# `).ReplaceAllString(s[i:j], "") + s[j:]
-	on = regexp.MustCompile(`token_file: [^\s]+`).ReplaceAllString(on, "token_file: '"+t.TempDir()+"/tok'")
-	c, err := Parse([]byte(on), t.TempDir())
+	c, err := Parse([]byte(strings.Join(lines, "\n")), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.OpAMP == nil || c.OpAMP.Fleet != "web" || c.OpAMP.Proxy != c.Gateway.Proxy {
-		t.Fatalf("%+v", c.OpAMP)
+	if c.OpAMP == nil || c.OpAMP.Endpoint == "" || c.OpAMP.TokenFile == "" {
+		t.Fatalf("opamp block: %+v", c.OpAMP)
 	}
 }

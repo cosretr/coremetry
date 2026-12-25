@@ -147,6 +147,68 @@ func TestCloneWithSameMachineGUIDIsSeparated(t *testing.T) {
 	}
 }
 
+// v0.10.2698–2700 ajanı kimlik başlığı göndermez ve uzak ayar istemez.
+// Listelenir, ayar almaz; sessizce kopan kendi bağlantısı onu klon yapmaz.
+func TestPublishedAgentWithoutHeaders(t *testing.T) {
+	first := func(t *testing.T) (*harness, *cutProxy, *winAgent, *agentState) {
+		h := newHarness(t, Options{ConfigEvery: 20 * time.Millisecond, ProbeWait: 200 * time.Millisecond})
+		h.store.put(t, opamp.ScopeBase, "std", opamp.Selector{}, "collection_interval: 30s\n")
+		h.store.put(t, opamp.ScopeEnv, "", opamp.Selector{Env: testEnv}, "agent: off\n")
+		px := h.proxy()
+		w := startWin(t, px.url(), winOpts{noCaps: true})
+		h.connected(w.uid)
+		return h, px, w, h.srv.byUIDForTest(w.uid.String())
+	}
+	check := func(h *harness, ws ...*winAgent) {
+		h.t.Helper()
+		h.stillMine(ws[0].uid, 300*time.Millisecond)
+		for _, w := range ws {
+			if len(w.renamed()) != 0 || w.received() != 0 {
+				h.t.Fatalf("yeni kimlik %v, konfig %d", w.renamed(), w.received())
+			}
+		}
+		if r := h.state(ws[0].uid); h.rowCount() != 1 || r.DesiredHash != "" || r.HostName == "" {
+			h.t.Fatalf("%d satır, %+v", h.rowCount(), r)
+		}
+	}
+	took := func(h *harness, old *agentState) func() bool {
+		return func() bool { a := h.srv.byUIDForTest(old.uid); return a != nil && a != old }
+	}
+	t.Run("sessiz kopma, aynı süreç", func(t *testing.T) {
+		h, px, w, old := first(t)
+		px.cut()
+		h.waitFor("devralma", took(h, old))
+		check(h, w)
+	})
+	t.Run("süreç yeniden başladı", func(t *testing.T) {
+		h, px, w, old := first(t)
+		px.kill()
+		w2 := startWin(t, h.hs.URL, winOpts{uid: w.uid, noCaps: true})
+		h.waitFor("devralma", took(h, old))
+		check(h, w, w2)
+	})
+	t.Run("yeni ajana yükseltildi", func(t *testing.T) {
+		h, px, w, old := first(t)
+		px.kill()
+		w2 := startWin(t, h.hs.URL, winOpts{uid: w.uid, proc: "p1", host: h.state(w.uid).HostID})
+		h.waitFor("devralma", took(h, old))
+		h.waitFor("ayar", func() bool { return w2.received() > 0 })
+		if len(w2.renamed()) != 0 || h.rowCount() != 1 {
+			t.Fatalf("yeni kimlik %v, %d satır", w2.renamed(), h.rowCount())
+		}
+	})
+	t.Run("WebSocket sustu, HTTP'ye indi", func(t *testing.T) {
+		h, px, w, old := first(t)
+		px.kill()
+		old.mu.Lock()
+		old.lastMsg = time.Now().Add(-time.Hour) // ajan ancak 100 sn sessizlikten sonra iner
+		old.mu.Unlock()
+		p := startWin(t, h.hs.URL, winOpts{uid: w.uid, noCaps: true, http: true})
+		h.waitFor("http", func() bool { return h.state(w.uid).Transport == "http" })
+		check(h, w, p)
+	})
+}
+
 // HTTP'de klon ayrılana dek iki süreç aynı satıra yazar; ayrıldıktan sonra
 // ilk ajanın satırı klonun description'ında kalmamalı (her host bir satır).
 func TestHTTPCloneDoesNotLeaveItsDescriptionOnTheOwner(t *testing.T) {
@@ -241,7 +303,8 @@ func TestJudge(t *testing.T) {
 		{"süreç yeni, makine aynı", "p2", "g1", owner(nil), verdictProbe},
 		{"süreç yeni, makine bilinmiyor", "p2", "", owner(nil), verdictProbe},
 		{"makine farklı", "p2", "g2", owner(nil), verdictClone},
-		{"kimliksiz", "", "", owner(nil), verdictClone},
+		{"kimliksiz", "", "", owner(nil), verdictProbe},
+		{"ikisi de kimliksiz", "", "", owner(func(a *agentState) { a.proc, a.hostID = "", "" }), verdictProbe},
 		{"kimliksiz, sahip sessiz", "", "", owner(func(a *agentState) { a.lastMsg = now.Add(-31 * time.Second) }), verdictTake},
 		{"sahip vedalaştı", "p2", "g1", owner(func(a *agentState) { a.left = true }), verdictTake},
 		{"sahip kimliksiz, makine description'dan", "p2", "g2", owner(func(a *agentState) { a.proc, a.hostID, a.row.HostID = "", "", "g1" }), verdictClone},

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,11 @@ type podLatency struct {
 	P95 float64
 }
 
+// podP95MinGapMs — pod p95'inin medyandan en az bu kadar uzak olması gerekir.
+// Prod (30 gün): 1.860 olayın 1.418'inde fark 50 ms'nin altındaydı, çoğu tek
+// histogram kovası (5 ms → 10 ms); kullanıcının hissettiği bir yavaşlık değil.
+const podP95MinGapMs = 50
+
 // latencyOutliers — SAF: pod'lar arası p95 aykırıları (ms).
 func latencyOutliers(pods []podLatency, cfg chstore.MLConfig) []podJudgement {
 	if len(pods) < podMinPods {
@@ -51,7 +57,7 @@ func latencyOutliers(pods []podLatency, cfg chstore.MLConfig) []podJudgement {
 	var out []podJudgement
 	for _, p := range pods {
 		z := (p.P95 - med) / eff
-		if z >= cfg.CriticalZ && p.P95 >= 1.5*med {
+		if z >= cfg.CriticalZ && p.P95 >= 1.5*med && p.P95-med >= podP95MinGapMs {
 			out = append(out, podJudgement{Pod: p.Pod, Ratio: p.P95, Median: med, Z: z, Pods: len(pods)})
 		}
 	}
@@ -73,12 +79,15 @@ type podFamLabels struct {
 	svc, pod, status string
 	at               time.Time
 	ok               bool
+	err              string // keşif hatası; saklanmaz (sonraki tik yeniden dener)
 }
 
 // TracePods — trace_pod_outlier + trace_change_point.
 type TracePods struct {
 	mu     sync.Mutex
 	labels map[string]podFamLabels
+	// miss — aile → son tikte ölçülemeyişinin nedeni (Unmeasured, runBlind).
+	miss map[string]string
 	capper
 }
 
@@ -94,21 +103,56 @@ func (d *TracePods) Enabled(cfg chstore.MLConfig) bool {
 
 func (d *TracePods) famLabels(ctx context.Context, deps Deps, pin anomaly.REDFamilyPin, from, to time.Time) podFamLabels {
 	d.mu.Lock()
-	l, ok := d.labels[pin.ID]
+	cached, have := d.labels[pin.ID]
 	d.mu.Unlock()
-	if ok && time.Since(l.at) < time.Hour {
+	if have && time.Since(cached.at) < time.Hour {
+		return cached
+	}
+	l := podFamLabels{at: time.Now()}
+	names, _, err := deps.VM.MetricLabelNamesIn(ctx, REDDiscoveryMetric(pin), from, to)
+	if err != nil {
+		// Hata bir saat "etiket yok" diye saklanmaz: bayat ama iyi sonuç sürer,
+		// yoksa aile bu tik ölçülemedi sayılır.
+		if cached.ok {
+			return cached
+		}
+		l.err = truncRunes("etiket keşfi: "+err.Error(), 120)
 		return l
 	}
-	l = podFamLabels{at: time.Now()}
-	if names, _, err := deps.VM.MetricLabelNamesIn(ctx, REDDiscoveryMetric(pin), from, to); err == nil {
-		// v0.10.2055 — seçim detay grafiğiyle ortak (PickTracePodLabels).
-		tl, ok := PickTracePodLabels(names, deps.VM.MetricLabelMap().Service, pin)
-		l.svc, l.pod, l.status, l.ok = tl.Svc, tl.Pod, tl.Status, ok
-	}
+	// v0.10.2055 — seçim detay grafiğiyle ortak (PickTracePodLabels).
+	tl, ok := PickTracePodLabels(names, deps.VM.MetricLabelMap().Service, pin)
+	l.svc, l.pod, l.status, l.ok = tl.Svc, tl.Pod, tl.Status, ok
 	d.mu.Lock()
 	d.labels[pin.ID] = l
 	d.mu.Unlock()
 	return l
+}
+
+// Unmeasured — son tikte düşen aileler (unmeasuredReporter).
+func (d *TracePods) Unmeasured() map[string]string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.miss) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(d.miss))
+	for id, why := range d.miss {
+		parts = append(parts, famEmptyLabel(id)+": "+why)
+	}
+	sort.Strings(parts)
+	return map[string]string{detTracePodOutlier: "kısmen ölçülüyor: " + strings.Join(parts, "; ")}
+}
+
+// runBlind — recorder kancası: açık koşunun ailesi son tikte ölçülemedi mi.
+func (d *TracePods) runBlind(ev chstore.MLEvent) bool {
+	if ev.Detector != detTracePodOutlier {
+		return false
+	}
+	fam, _ := evidenceMap(ev.Evidence)["family"].(string)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	_, ok := d.miss[fam]
+	return ok
 }
 
 func (d *TracePods) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, now time.Time) ([]chstore.MLEvent, error) {
@@ -142,8 +186,28 @@ func (d *TracePods) pods(ctx context.Context, deps Deps, cfg chstore.MLConfig, n
 	win := cfg.DwellBuckets * cfg.BucketSec
 	fams := 0
 	var evs []chstore.MLEvent
+	// Aile yalıtımı (trace_red_isolation.go ile aynı kural): düşen aile yalnız
+	// kendini susturur; tik hatası hiçbir aile ölçülemezse döner. Önceden son
+	// ailenin hatası bütün dedektörü kör sayıyordu, açık koşular düzelse de
+	// 3 saat "veri yok" diye açık kalıyordu.
+	miss := map[string]string{}
+	var firstErr error
+	defer func() {
+		d.mu.Lock()
+		d.miss = miss
+		d.mu.Unlock()
+	}()
+families:
 	for _, pin := range anomaly.REDFamilyPins() {
 		l := d.famLabels(ctx, deps, pin, to.Add(-time.Hour), to)
+		if l.err != "" {
+			fams++
+			miss[pin.ID] = l.err
+			if firstErr == nil {
+				firstErr = fmt.Errorf("vm pod %s: %s", pin.ID, l.err)
+			}
+			continue
+		}
 		if !l.ok {
 			continue
 		}
@@ -157,7 +221,11 @@ func (d *TracePods) pods(ctx context.Context, deps Deps, cfg chstore.MLConfig, n
 			rows, err := deps.VM.QueryPromQLInstant(ctx, q, to)
 			deps.ObserveVM(time.Since(t0))
 			if err != nil {
-				return evs, fmt.Errorf("vm pod %s: %w", pin.ID, err)
+				if firstErr == nil {
+					firstErr = fmt.Errorf("vm pod %s: %w", pin.ID, err)
+				}
+				miss[pin.ID] = truncRunes(err.Error(), 120)
+				continue families
 			}
 			for _, r := range rows {
 				lb := groupKeyLabels(r.GroupKey)
@@ -202,6 +270,9 @@ func (d *TracePods) pods(ctx context.Context, deps Deps, cfg chstore.MLConfig, n
 	}
 	if fams == 0 {
 		return nil, fmt.Errorf("VM RED ailelerinde pod etiketi yok (%v): trace pod ML sessiz", podLabelCandidates)
+	}
+	if len(miss) == fams {
+		return nil, firstErr
 	}
 	return evs, nil
 }

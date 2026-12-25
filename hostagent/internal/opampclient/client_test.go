@@ -99,6 +99,9 @@ type rig struct {
 	token string
 }
 
+var testID = Identity{Version: "1.2.3", Environment: "prep", Fleet: "web", HostName: "app-host-01", Machine: "APP-HOST-01",
+	HostID: "guid-1", OSType: "windows", OSDescription: "Test OS", Arch: "amd64", CollectorVersion: "0.167.0"}
+
 func newToken() string { return "cma_" + strings.ReplaceAll(uuid.NewString(), "-", "") }
 
 // newRig — a TLS server with its own CA file, like the bank's edge.
@@ -116,8 +119,8 @@ func newRig(t *testing.T) *rig {
 	if err := os.WriteFile(ca, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.cfg = &config.OpAMP{Endpoint: strings.Replace(r.http.URL, "https:", "wss:", 1) + opamptest.Path,
-		TokenFile: filepath.Join(r.dir, "token"), CAFile: ca, Transport: config.TransportAuto}
+	r.cfg = &config.OpAMP{Endpoint: r.http.URL,
+		TokenFile: filepath.Join(r.dir, "token"), CAFile: ca, Transport: config.OpAMPAuto}
 	r.writeToken(t, r.token)
 	return r
 }
@@ -133,8 +136,7 @@ func (r *rig) run(t *testing.T, tm Timing) (stop func()) {
 	t.Helper()
 	c := New(Options{Config: r.cfg, StateDir: r.dir, Agent: r.agent, Timing: tm,
 		Identity: func() Identity {
-			return Identity{Version: "1.2.3", Environment: "prep", Fleet: "web", HostName: "app-host-01",
-				HostID: "guid-1", OSDescription: "Test OS", Packages: map[string]string{PackageAgent: "1.2.3", PackageCollector: "0.167.0"}}
+			return testID
 		},
 		Log: log.New(r.log, "", 0), Events: evlog.New(r.sink, nil)})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -164,7 +166,7 @@ func (r *rig) uid(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimSpace(string(b))
+	return strings.SplitN(string(b), "\n", 2)[0]
 }
 
 func eventually(t *testing.T, what string, f func() bool) {
@@ -189,7 +191,7 @@ func (r *rig) only() *opamptest.Agent {
 }
 
 func TestContractReport(t *testing.T) {
-	for _, tr := range []string{config.TransportAuto, config.TransportHTTP} {
+	for _, tr := range []string{config.OpAMPAuto, config.OpAMPHTTP} {
 		t.Run(tr, func(t *testing.T) {
 			r := newRig(t)
 			r.cfg.Transport = tr
@@ -225,7 +227,7 @@ func TestContractReport(t *testing.T) {
 			if a.EffectiveCT != envCT || !a.Health.GetHealthy() || a.Health.GetComponentHealthMap()[control.ComponentCollector].GetStatus() != "running" {
 				t.Errorf("effective %q health %v", a.EffectiveCT, a.Health)
 			}
-			if wantTr := map[string]string{config.TransportAuto: "ws", config.TransportHTTP: "http"}[tr]; a.Transport != wantTr {
+			if wantTr := map[string]string{config.OpAMPAuto: "ws", config.OpAMPHTTP: "http"}[tr]; a.Transport != wantTr {
 				t.Errorf("transport %s, want %s", a.Transport, wantTr)
 			}
 			// Heartbeats keep coming, changes arrive without a reconnect.
@@ -298,7 +300,7 @@ func TestRevokedToken(t *testing.T) {
 
 func TestDuplicateUID(t *testing.T) {
 	r := newRig(t)
-	old, err := loadUID(r.dir)
+	old, err := loadUID(r.dir, testID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +340,7 @@ func TestFallbackToHTTP(t *testing.T) {
 // ws and http are fixed: no fallback.
 func TestFixedTransport(t *testing.T) {
 	r := newRig(t)
-	r.cfg.Transport = config.TransportWS
+	r.cfg.Transport = config.OpAMPWS
 	r.srv.CutWS(true)
 	r.run(t, fast)
 	eventually(t, "several attempts", func() bool { _, _, n, _ := r.srv.Counts(); return n > 8 })
@@ -377,9 +379,9 @@ func TestRedirectNotFollowed(t *testing.T) {
 		http.Redirect(w, q, other.URL+"/v1/opamp", http.StatusTemporaryRedirect)
 	}))
 	defer redir.Close()
-	for _, tr := range []string{config.TransportWS, config.TransportHTTP} {
+	for _, tr := range []string{config.OpAMPWS, config.OpAMPHTTP} {
 		r := newRig(t)
-		r.cfg.Endpoint, r.cfg.Transport = strings.Replace(redir.URL, "http:", "ws:", 1)+"/v1/opamp", tr
+		r.cfg.Endpoint, r.cfg.CAFile, r.cfg.Insecure, r.cfg.Transport = redir.URL, "", true, tr
 		stop := r.run(t, fast)
 		time.Sleep(200 * time.Millisecond)
 		stop()
@@ -389,28 +391,31 @@ func TestRedirectNotFollowed(t *testing.T) {
 	}
 }
 
-func TestProxy(t *testing.T) {
-	r := newRig(t)
-	var mu sync.Mutex
-	var connects []string
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-		mu.Lock()
-		connects = append(connects, q.Method+" "+q.Host)
-		mu.Unlock()
-		w.WriteHeader(http.StatusForbidden)
-	}))
-	defer proxy.Close()
-	// httpproxy never uses a proxy for localhost, so name another host.
-	r.cfg.Endpoint, r.cfg.Proxy = "wss://opamp.example.internal/v1/opamp", proxy.URL
-	stop := r.run(t, fast)
-	eventually(t, "CONNECT over both transports", func() bool { mu.Lock(); defer mu.Unlock(); return len(connects) > fallbackAfter+1 })
-	stop()
-	if connects[0] != "CONNECT opamp.example.internal:443" {
-		t.Fatalf("connects %q", connects)
-	}
-	r.cfg.NoProxy = ".example.internal"
-	if p, err := proxyFor(r.cfg); err != nil || p != "" {
-		t.Fatalf("no_proxy: %q %v", p, err)
+// Which way out: opamp.proxy, else the machine's environment; none and
+// no_proxy go direct.
+func TestProxyFor(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://env.example.internal:3128")
+	t.Setenv("NO_PROXY", ".direct.example.internal")
+	const own = "http://own.example.internal:8080"
+	for _, c := range []struct{ proxy, noProxy, host, want string }{
+		{"", "", "coremetry.example.internal", "http://env.example.internal:3128"},
+		{"", "", "coremetry.direct.example.internal", ""},
+		{"", ".example.internal", "coremetry.example.internal", ""},
+		{"none", "", "coremetry.example.internal", ""},
+		{own, "", "coremetry.example.internal", own},
+		{own, "", "coremetry.direct.example.internal", own}, // NO_PROXY belongs to HTTPS_PROXY
+		{own, "", "127.0.0.1", own},
+		{own, "coremetry.example.internal", "coremetry.example.internal", ""},
+		{own, "other.example.internal", "coremetry.example.internal", own},
+	} {
+		u, err := proxyFor(&config.OpAMP{Proxy: c.proxy, NoProxy: c.noProxy}, "https://"+c.host+"/v1/opamp")
+		got := ""
+		if u != nil {
+			got = u.String()
+		}
+		if err != nil || got != c.want {
+			t.Errorf("%+v → %q %v", c, got, err)
+		}
 	}
 }
 
@@ -428,24 +433,6 @@ func TestStopWhileUnreachable(t *testing.T) {
 	}
 }
 
-func TestUIDFile(t *testing.T) {
-	dir := t.TempDir()
-	a, err := loadUID(dir)
-	if err != nil || a.Version() != 7 {
-		t.Fatal(a, err)
-	}
-	if b, err := loadUID(dir); err != nil || a != b {
-		t.Fatal("not stable")
-	}
-	if err := os.WriteFile(filepath.Join(dir, uidFile), []byte("garbage"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	b, err := loadUID(dir)
-	if err != nil || b == a || b == uuid.Nil {
-		t.Fatal("damaged file", b, err)
-	}
-}
-
 // S1: the process id and host.id travel as headers on both transports, and
 // survive a reconnect; a new process has another id.
 func TestIdentityHeaders(t *testing.T) {
@@ -458,7 +445,7 @@ func TestIdentityHeaders(t *testing.T) {
 			t.Errorf("%s is not in the contract", h)
 		}
 	}
-	for _, tr := range []string{config.TransportWS, config.TransportHTTP} {
+	for _, tr := range []string{config.OpAMPWS, config.OpAMPHTTP} {
 		r := newRig(t)
 		r.cfg.Transport = tr
 		stop := r.run(t, fast)
@@ -467,7 +454,7 @@ func TestIdentityHeaders(t *testing.T) {
 		if first.Process == "" || first.HostID != "guid-1" {
 			t.Fatalf("%s: process %q host %q", tr, first.Process, first.HostID)
 		}
-		if tr == config.TransportWS {
+		if tr == config.OpAMPWS {
 			r.srv.Drop()
 			eventually(t, "gone", func() bool { return !r.only().Connected })
 			eventually(t, "back", func() bool { return r.only().Connected })

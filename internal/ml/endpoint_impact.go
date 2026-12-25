@@ -367,6 +367,9 @@ type epWindow struct {
 	end   int64
 	min   map[int64]map[epKey]epPick
 	blind bool // en az bir (dakika, aile) alınamadı
+	// blindFam — ölçülemeyen aileler (aile sırası): count düşerse o aile ve
+	// sonrakiler (epPickFirst orada durur), err / yüzdelik düşerse yalnız o aile.
+	blindFam map[int]bool
 	// pool — v0.10.2577: aile → uç nokta → pencerenin 5 dakikalık havuz
 	// yüzdelikleri [p50, p90] (ms); alınamayan aile yok.
 	pool map[int]map[epKey][2]float64
@@ -380,7 +383,13 @@ type epWindow struct {
 func (d *TraceRED) epMinutes(ctx context.Context, deps Deps, fams []impFam, want map[epKey]bool, end, now time.Time) (epWindow, error) {
 	deps.meter = nil
 	first := end.Unix() - impactWindow*impactStepSec
-	w := epWindow{end: end.Unix(), min: map[int64]map[epKey]epPick{}}
+	w := epWindow{end: end.Unix(), min: map[int64]map[epKey]epPick{}, blindFam: map[int]bool{}}
+	cut := func(at int) { // count alınamadı: sıradaki aileler de bu dakikada okunmaz
+		w.blind = true
+		for _, f := range fams[at:] {
+			w.blindFam[f.idx] = true
+		}
+	}
 	d.mu.Lock()
 	if d.epMin == nil {
 		d.epMin = map[int64]map[int]epFamMin{}
@@ -408,18 +417,18 @@ func (d *TraceRED) epMinutes(ctx context.Context, deps Deps, fams []impFam, want
 	}
 	for m := first; m < end.Unix(); m += impactStepSec {
 		at := time.Unix(m+impactStepSec, 0)
-		for _, f := range fams {
+		for i, f := range fams {
 			cq, eq, qq := epQueries(f, impactStepSec)
 			e, ok := have[m][f.idx]
 			if !ok {
 				if failed["count"+f.pin.ID] {
-					w.blind = true
+					cut(i)
 					break
 				}
 				rows, skip, err := vmInstant(ctx, deps, epBackoff+f.pin.ID, cq, at, now)
 				if err != nil || skip {
 					fail("count", f, err)
-					w.blind = true
+					cut(i)
 					break
 				}
 				e = epFamMin{cnt: epSums(rows, f, want)}
@@ -439,7 +448,7 @@ func (d *TraceRED) epMinutes(ctx context.Context, deps Deps, fams []impFam, want
 				}
 			}
 			if !e.errOK || !e.rtOK {
-				w.blind = true
+				w.blind, w.blindFam[f.idx] = true, true
 			}
 			have[m][f.idx] = e
 		}
@@ -460,13 +469,13 @@ func (d *TraceRED) epMinutes(ctx context.Context, deps Deps, fams []impFam, want
 			continue
 		}
 		if failed["count"+f.pin.ID] || failed["rt"+f.pin.ID] {
-			w.blind = true
+			w.blind, w.blindFam[f.idx] = true, true
 			continue
 		}
 		_, _, qq := epQueries(f, impactWindow*impactStepSec)
 		rows, skip, err := vmInstant(ctx, deps, epRTBackoff+f.pin.ID, qq, end, now)
 		if err != nil || skip {
-			w.blind = true
+			w.blind, w.blindFam[f.idx] = true, true
 			if err != nil && ferr == nil {
 				ferr = fmt.Errorf("vm %s/ep_rt_pool: %w", f.pin.ID, err)
 			}
@@ -720,7 +729,7 @@ func (d *TraceRED) epTick(ctx context.Context, deps Deps, fams []impFam, base ma
 		keep[k] = bases[k]
 	}
 	d.mu.Lock()
-	d.epCands, d.epCandsAt = keep, now
+	d.epCands, d.epCandsAt, d.epBlind = keep, now, nil
 	d.mu.Unlock()
 	if baseErr != nil {
 		log.Printf("[ml] endpoint_impact taban sorgusu düştü (bu kovanın yanıt süresi taban örneği yok): %v", baseErr)
@@ -730,6 +739,7 @@ func (d *TraceRED) epTick(ctx context.Context, deps Deps, fams []impFam, base ma
 		return nil
 	}
 	w, err := d.epMinutes(ctx, deps, fams, epWant(keep), end, now)
+	d.setEPBlind(w, fams)
 	var out []chstore.MLEvent
 	for _, k := range cands {
 		isOpen := open(k)
@@ -804,7 +814,7 @@ func (d *TraceRED) setEPNote(note string) {
 // clearEP — dedektör kapalı: saklı dakikalar, adaylar ve not silinir.
 func (d *TraceRED) clearEP() {
 	d.mu.Lock()
-	d.epMin, d.epCands, d.epNote, d.epPool, d.epPoolEnd = nil, nil, "", nil, 0
+	d.epMin, d.epCands, d.epNote, d.epPool, d.epPoolEnd, d.epBlind = nil, nil, "", nil, 0, nil
 	d.mu.Unlock()
 }
 

@@ -1,137 +1,141 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 )
 
-// OpAMP transports.
+// OpAMP transports. auto starts with WebSocket and changes to plain HTTPS
+// polling on the same address when nothing answers over it (a load
+// balancer or proxy that does not pass WebSocket).
 const (
-	TransportAuto = "auto" // WebSocket; HTTP polling where WebSocket is cut
-	TransportWS   = "ws"
-	TransportHTTP = "http"
+	OpAMPAuto = "auto"
+	OpAMPWS   = "ws"
+	OpAMPHTTP = "http"
 )
 
-// OpAMP is the optional connection to Coremetry's management endpoint
-// (Settings → Agents). Without the block the agent opens no connection and
-// behaves as it did before the block existed. Nothing here can be changed
-// from remote.
+// OpAMPPath — the server's only agent path; used when endpoint has none.
+const OpAMPPath = "/v1/opamp"
+
+// OpAMP is the management connection to Coremetry (Settings → Agents;
+// docs/agent/opamp-server-design.md S1–S6). Optional: without the block the
+// agent runs on its local file only. It never carries telemetry: that goes
+// from the Collector to the gateway, whether or not this connection works.
 type OpAMP struct {
-	Endpoint string `yaml:"endpoint"` // wss://host[:port]/v1/opamp
+	Endpoint  string `yaml:"endpoint"`  // https://host[:port][/v1/opamp]
+	Transport string `yaml:"transport"` // auto (default) | ws | http
 	// Token exists only to be refused with a clear message: the token never
 	// stands in the configuration file.
 	Token     string `yaml:"token"`
-	TokenFile string `yaml:"token_file"` // absolute path; read again for every connection
-	TokenEnv  string `yaml:"token_env"`  // name of an environment variable
-	Fleet     string `yaml:"fleet"`      // coremetry.fleet; optional
-	CAFile    string `yaml:"ca_file"`    // default: gateway.ca_file
-	Proxy     string `yaml:"proxy"`      // default: gateway.proxy; "none" = direct
-	NoProxy   string `yaml:"no_proxy"`   // default: gateway.no_proxy
-	Transport string `yaml:"transport"`  // auto (default) | ws | http
-	Insecure  bool   `yaml:"insecure"`   // allows ws:// (plaintext); lab only
+	TokenFile string `yaml:"token_file"` // file holding the cma_… token; read again for every connection
+	TokenEnv  string `yaml:"token_env"`  // or: name of the environment variable holding it
+	CAFile    string `yaml:"ca_file"`    // default: gateway.ca_file, else system roots
+	// Proxy: http(s)://host:port, none = direct. Unset: the machine's
+	// HTTPS_PROXY / NO_PROXY. Never taken from gateway.proxy: the way to
+	// Coremetry and the way to the gateway are different.
+	Proxy    string `yaml:"proxy"`
+	NoProxy  string `yaml:"no_proxy"` // hosts that go direct, NO_PROXY syntax
+	Fleet    string `yaml:"fleet"`    // coremetry.fleet; optional
+	Insecure bool   `yaml:"insecure"` // plaintext; lab only
 }
 
-// ProxyNone — opamp.proxy value for "do not use the gateway's proxy".
+// ProxyNone — opamp.proxy value for "direct, also when the machine has HTTPS_PROXY set".
 const ProxyNone = "none"
 
 var (
-	fleetRE   = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
-	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
-	tokenRE   = regexp.MustCompile(`^cma_[A-Za-z0-9_-]{1,256}$`)
+	fleetRE   = regexp.MustCompile(`^[a-z0-9-]{1,63}$`) // same rule as the server (S2)
+	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-func (o *OpAMP) applyDefaults(g Gateway) {
+func (o *OpAMP) applyDefaults(gw Gateway) {
 	if o.Transport == "" {
-		o.Transport = TransportAuto
+		o.Transport = OpAMPAuto
 	}
-	if o.CAFile == "" {
-		o.CAFile = g.CAFile
-	}
-	switch o.Proxy {
-	case "":
-		o.Proxy = g.Proxy
-		if o.NoProxy == "" {
-			o.NoProxy = g.NoProxy
-		}
-	case ProxyNone:
-		o.Proxy, o.NoProxy = "", ""
+	if o.CAFile == "" && !o.Insecure {
+		o.CAFile = gw.CAFile
 	}
 }
 
+// URLs returns the WebSocket and the HTTP form of the endpoint.
+func (o *OpAMP) URLs() (ws, http string, err error) {
+	u, err := url.Parse(strings.TrimSpace(o.Endpoint))
+	if err != nil || u.Host == "" {
+		return "", "", fmt.Errorf("not a URL (want https://host[:port])")
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", "", fmt.Errorf("credentials, query and fragment are not allowed")
+	}
+	secure := false
+	switch u.Scheme {
+	case "https", "wss":
+		secure = true
+	case "http", "ws":
+	default:
+		return "", "", fmt.Errorf("scheme %q not allowed", u.Scheme)
+	}
+	if !secure && !o.Insecure {
+		return "", "", fmt.Errorf("%s:// needs opamp.insecure: true", u.Scheme)
+	}
+	if secure && o.Insecure {
+		return "", "", fmt.Errorf("opamp.insecure is only for http://")
+	}
+	if u.Path == "" || u.Path == "/" {
+		u.Path = OpAMPPath
+	}
+	w, h := *u, *u
+	w.Scheme, h.Scheme = "ws", "http"
+	if secure {
+		w.Scheme, h.Scheme = "wss", "https"
+	}
+	return w.String(), h.String(), nil
+}
+
 func (o *OpAMP) validate(add func(string, ...any)) {
-	// Messages never repeat the endpoint or proxy: a mistyped value may
-	// carry a credential.
-	u, err := url.Parse(o.Endpoint)
-	switch {
-	case err != nil || u.Host == "" || (u.Scheme != "wss" && u.Scheme != "ws"):
-		add("opamp.endpoint: want wss://host[:port]/v1/opamp")
-	case u.User != nil || u.RawQuery != "" || u.Fragment != "":
-		add("opamp.endpoint: no credentials, query or fragment allowed")
-	case u.Path == "" || u.Path == "/":
-		add("opamp.endpoint: the path is missing (Coremetry listens on /v1/opamp)")
-	case u.Scheme == "ws" && !o.Insecure:
-		add("opamp.endpoint: ws:// sends the token in plain text and needs opamp.insecure: true (lab only)")
+	if _, _, err := o.URLs(); err != nil {
+		add("opamp.endpoint: %v", err)
+	}
+	switch o.Transport {
+	case OpAMPAuto, OpAMPWS, OpAMPHTTP:
+	default:
+		add("opamp.transport: %q (want auto, ws or http)", o.Transport)
 	}
 	switch {
 	case o.Token != "":
 		add("opamp.token: a plain-text token is not accepted in the configuration file; put it into a file only Administrators and SYSTEM can read and set opamp.token_file, or name an environment variable in opamp.token_env")
-	case o.TokenFile == "" && o.TokenEnv == "":
-		add("opamp: set opamp.token_file or opamp.token_env")
-	case o.TokenFile != "" && o.TokenEnv != "":
-		add("opamp: set token_file or token_env, not both")
+	case (o.TokenFile == "") == (o.TokenEnv == ""):
+		add("opamp: set exactly one of token_file and token_env")
 	case o.TokenFile != "" && !isAbs(o.TokenFile):
 		add("opamp.token_file: must be an absolute path")
-	case o.TokenEnv != "" && !envNameRE.MatchString(o.TokenEnv):
+	case o.TokenEnv != "" && (!envNameRE.MatchString(o.TokenEnv) || strings.HasPrefix(strings.ToLower(o.TokenEnv), "cma_")):
+		// The value is not echoed: it may be a token pasted by mistake
+		// (a real one is a valid variable name, hence the prefix).
 		add("opamp.token_env: want the NAME of an environment variable")
-	}
-	if o.Fleet != "" && !fleetRE.MatchString(o.Fleet) {
-		add("opamp.fleet: lower case letters, digits and -, ≤63 chars")
 	}
 	if o.CAFile != "" && !isAbs(o.CAFile) {
 		add("opamp.ca_file: must be an absolute path")
 	}
-	if o.Proxy != "" {
-		p, err := url.Parse(o.Proxy)
-		if err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Host == "" || p.User != nil {
-			add("opamp.proxy: want http://host:port without credentials, or none")
+	if o.CAFile != "" && o.Insecure {
+		add("opamp: ca_file and insecure are mutually exclusive")
+	}
+	if o.Proxy != "" && o.Proxy != ProxyNone {
+		if err := validateProxy(o.Proxy); err != nil {
+			add("opamp.proxy: %v", err)
 		}
 	}
-	switch o.Transport {
-	case TransportAuto, TransportWS, TransportHTTP:
-	default:
-		add("opamp.transport: %q (want auto, ws or http)", o.Transport)
+	if o.Fleet != "" && !fleetRE.MatchString(o.Fleet) {
+		add("opamp.fleet: [a-z0-9-], ≤63 chars")
 	}
 }
 
-// ReadToken resolves the reference. Called for every connection, so a
-// rotated token file is picked up without a restart. Errors never contain
-// the token.
-func (o *OpAMP) ReadToken() (string, error) {
-	var raw, from string
-	if o.TokenFile != "" {
-		from = "opamp.token_file"
-		b, err := os.ReadFile(o.TokenFile)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", from, err)
-		}
-		if len(b) > 4096 {
-			return "", errors.New(from + ": the file is too big for a token")
-		}
-		raw = strings.TrimPrefix(string(b), "\ufeff")
-	} else {
-		from = "opamp.token_env " + o.TokenEnv
-		raw = os.Getenv(o.TokenEnv)
+func validateProxy(s string) error {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("want http://host:port")
 	}
-	tok := strings.TrimSpace(raw)
-	switch {
-	case tok == "":
-		return "", errors.New(from + ": empty")
-	case !tokenRE.MatchString(tok):
-		return "", errors.New(from + ": not a Coremetry agent token (one line, starts with cma_)")
+	if u.User != nil {
+		return fmt.Errorf("credentials in the proxy URL are not supported")
 	}
-	return tok, nil
+	return nil
 }

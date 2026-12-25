@@ -42,7 +42,7 @@ type Remote struct {
 
 // Health component names.
 const (
-	ComponentCollector = "collector"
+	ComponentCollector = "otelcol" // published by v0.10.2698
 	ComponentIntent    = "remote-config"
 )
 
@@ -174,6 +174,12 @@ func (e *Engine) Report() Report {
 	return e.report
 }
 
+// Settled — the first start of the Collector has been tried.
+func (e *Engine) Settled() bool {
+	h := e.Report().Health.Components[ComponentCollector]
+	return h.Start != (time.Time{}) || h.LastError != "" || h.Status == "disabled"
+}
+
 // Changed is signalled (coalesced) when Report has a new value.
 func (e *Engine) Changed() <-chan struct{} { return e.changed }
 
@@ -255,7 +261,11 @@ func (e *Engine) startGood(ctx context.Context) {
 	fail := func(what string, err error) {
 		d := e.retry.Next(0)
 		e.problem, e.retryAt = what+": "+err.Error(), e.o.Now().Add(d)
-		e.o.Log.Printf("collector not started: %s; retrying in %s", e.problem, d)
+		if what == "refused" { // the line of the unmanaged agent
+			e.o.Log.Printf("collector start refused: %v; retrying in %s", err, d)
+		} else {
+			e.o.Log.Printf("collector not started: %s; retrying in %s", e.problem, d)
+		}
 		e.o.Events.Error("collector-refused", evlog.IDFatal,
 			"coremetry-agent cannot start the Collector: "+e.problem+". It keeps trying. Further repeats are suppressed for an hour.")
 	}

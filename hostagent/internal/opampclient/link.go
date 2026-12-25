@@ -14,6 +14,8 @@ type Timing struct {
 	RetryMin   time.Duration // first delay after a loss
 	RetryMax   time.Duration // cap while Coremetry is unreachable
 	RefusedMax time.Duration // cap while it refuses the token or the identity
+	Grace      time.Duration // no answer to a dial, or on a new WebSocket, for this long = it does not get through
+	ClashWait  time.Duration // pause before asking again whether the instance uid is really taken
 	Stable     time.Duration // a connection this old clears the failure count
 	WSSoon     time.Duration // auto: first look at WebSocket from HTTP polling, and after polling recovers
 	WSRetry    time.Duration // auto: the wait doubles up to this while WebSocket keeps failing
@@ -30,6 +32,10 @@ func (t Timing) defaults() Timing {
 	def(&t.RetryMin, 2*time.Second)
 	def(&t.RetryMax, time.Minute)
 	def(&t.RefusedMax, 5*time.Minute)
+	def(&t.Grace, 30*time.Second)
+	// Longer than the server's own limit (1 × heartbeat) for calling a silent
+	// connection half-open; then it gives the uid back.
+	def(&t.ClashWait, t.Heartbeat+10*time.Second)
 	def(&t.Stable, time.Minute)
 	def(&t.WSRetry, 30*time.Minute)
 	def(&t.WSSoon, time.Minute)
@@ -143,8 +149,8 @@ func (l *link) connected() {
 
 // failed — an attempt failed; code is the HTTP status, 0 = not known.
 // opamp-go reports a refused upgrade twice: first without the status, then
-// (not for a redirect) again after it logged the status. The first call
-// counts, the second one only adds what the status means.
+// (not for a redirect, see redirected) again after it logged the status. The
+// first call counts, the second one only adds what the status means.
 func (l *link) failed(err string, code int, retryAfter time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -167,6 +173,13 @@ func (l *link) failed(err string, code int, retryAfter time.Duration) {
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		l.sessFails-- // busy; says nothing about the way
 	}
+}
+
+// redirected names the reason of the upgrade that just failed.
+func (l *link) redirected() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lastErr = errRedirect.Error()
 }
 
 // polled — an HTTP request got a proper OpAMP answer; refusal is the error
@@ -204,6 +217,18 @@ func (l *link) rejected(err string) {
 	l.refused, l.lastErr = true, err
 }
 
+// hung — an attempt that got no answer at all: a dial somebody swallowed, or a
+// WebSocket that was accepted on the way and leads nowhere. No callback ever
+// comes for it.
+func (l *link) hung() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.fails++
+	l.sessFails++
+	l.up, l.dialing, l.heard, l.refused = false, false, false, false
+	l.lastErr = "no answer from the server"
+}
+
 // recycle — the session ends on our side (new identity, silence, other
 // transport). Counting it keeps a server that renames us for ever slow.
 func (l *link) recycle(count bool) {
@@ -223,6 +248,7 @@ type linkState struct {
 	refused    bool
 	silent     time.Duration // since the last message of the open connection
 	idle       time.Duration // without a connection: since the last attempt
+	mute       time.Duration // since the dial, or the upgrade, that nothing answered yet
 	lastErr    string
 }
 
@@ -236,6 +262,12 @@ func (l *link) state() linkState {
 	}
 	if !l.up {
 		s.idle = l.now().Sub(l.lastTry)
+	}
+	switch {
+	case l.dialing:
+		s.mute = l.now().Sub(l.lastTry)
+	case l.up && !l.heard && !l.refused:
+		s.mute = l.now().Sub(l.upAt)
 	}
 	return s
 }

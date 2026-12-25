@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
+	"github.com/cilcenk/coremetry/hostagent/internal/control"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 	"github.com/cilcenk/coremetry/hostagent/internal/logrotate"
@@ -70,25 +72,44 @@ func WriteCollectorConfig(ctx context.Context, cfg *config.Config, logger *log.L
 		logger.Printf("collector config unchanged sha256=%s", sum)
 		return final, nil
 	}
-	tmp := final + ".new"
-	if err := os.WriteFile(tmp, b, 0o640); err != nil {
-		return "", err
-	}
-	if !cfg.Collector.SkipValidate {
-		if verr := supervisor.Validate(ctx, cfg.Collector.Path, tmp); verr != nil {
-			_ = os.Remove(tmp)
-			if _, err := os.Stat(final); err == nil {
-				logger.Printf("new collector config rejected, keeping previous: %v", verr)
-				return final, nil
-			}
-			return "", verr
+	if err := installCollectorConfig(ctx, cfg, final, b); err != nil {
+		if _, serr := os.Stat(final); serr == nil && errors.As(err, new(rejectedConfig)) {
+			logger.Printf("new collector config rejected, keeping previous: %v", err)
+			return final, nil
 		}
-	}
-	if err := os.Rename(tmp, final); err != nil {
 		return "", err
 	}
 	logger.Printf("collector config written sha256=%s path=%s", sum, final)
 	return final, nil
+}
+
+// rejectedConfig — "<collector> validate" did not pass (or did not run).
+type rejectedConfig struct{ err error }
+
+func (e rejectedConfig) Error() string { return e.err.Error() }
+func (e rejectedConfig) Unwrap() error { return e.err }
+
+// installCollectorConfig validates b (unless disabled) and swaps it in; on
+// an error the file in use is untouched.
+func installCollectorConfig(ctx context.Context, cfg *config.Config, file string, b []byte) error {
+	if old, err := os.ReadFile(file); err == nil && string(old) == string(b) {
+		return nil
+	}
+	tmp := file + ".new"
+	if err := os.WriteFile(tmp, b, 0o640); err != nil {
+		return err
+	}
+	if !cfg.Collector.SkipValidate {
+		if err := supervisor.Validate(ctx, cfg.Collector.Path, tmp); err != nil {
+			_ = os.Remove(tmp)
+			return rejectedConfig{err}
+		}
+	}
+	if err := control.Replace(tmp, file); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // CollectorVerifier — the pre-start check for collector.sha256 (nil when
@@ -105,7 +126,7 @@ func CollectorVerifier(cfg *config.Config) func() error {
 // data dir (the config's folder), the log and state dirs (E:\Logs\… on
 // the organisation layout), the Collector binary and the folder it sits in.
 func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
-	ts := []hardening.Target{
+	out := []hardening.Target{
 		{What: "config file", Path: cfgPath},
 		{What: "data dir", Path: filepath.Dir(cfgPath), Dir: true},
 		{What: "log dir", Path: cfg.LogDir, Dir: true},
@@ -114,9 +135,9 @@ func PermissionTargets(cfgPath string, cfg *config.Config) []hardening.Target {
 		{What: "collector dir", Path: filepath.Dir(cfg.Collector.Path), Dir: true},
 	}
 	if cfg.OpAMP != nil && cfg.OpAMP.TokenFile != "" {
-		ts = append(ts, hardening.Target{What: "opamp token file", Path: cfg.OpAMP.TokenFile})
+		out = append(out, hardening.Target{What: "opamp token file", Path: cfg.OpAMP.TokenFile, Secret: true})
 	}
-	return ts
+	return out
 }
 
 // AuditPermissions warns (agent log + one Event Log warning) when a
@@ -137,7 +158,7 @@ func AuditPermissions(cfgPath string, cfg *config.Config, logger *log.Logger, ev
 		logger.Printf("warning: %s", msgs[i])
 	}
 	events.Warning("permissions", evlog.IDWarning,
-		"coremetry-agent: a path it trusts is writable by non-admin principals; whoever can write it controls what this service (LocalSystem by default) runs or sends. Restrict it to Administrators and SYSTEM.\r\n"+
+		"coremetry-agent: a path it trusts is open to non-admin principals; whoever can write it controls what this service (LocalSystem by default) runs or sends, and whoever can read the token file can register agents. Restrict it to Administrators and SYSTEM.\r\n"+
 			strings.Join(msgs, "\r\n"))
 	return findings
 }

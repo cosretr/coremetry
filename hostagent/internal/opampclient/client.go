@@ -8,12 +8,16 @@ package opampclient
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
-	"maps"
+	"math/rand/v2"
+	"net"
 	"net/http"
 	"reflect"
+	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -57,9 +61,11 @@ type Options struct {
 	// Identity is asked for at every session and every minute; it may
 	// change when the Collector binary is replaced.
 	Identity func() Identity
-	Log      *log.Logger
-	Events   *evlog.Log
-	Timing   Timing
+	// Token returns the agent token; nil = TokenSource(Config).
+	Token  func() (string, error)
+	Log    *log.Logger
+	Events *evlog.Log
+	Timing Timing
 }
 
 // Client keeps one connection.
@@ -69,6 +75,10 @@ type Client struct {
 	link *link
 	uid  uuid.UUID
 	proc string // S1: this process, for Coremetry to tell a reconnect from a clone
+	// onWS — Coremetry accepted this uid over WebSocket in this run; clashes —
+	// how often in a row it then called the uid taken (keepUID).
+	onWS    atomic.Bool
+	clashes int
 	// wsWait — auto: how long the next HTTP polling lasts before the next
 	// look at WebSocket. Short after an outage, doubled by every failed look.
 	wsWait time.Duration
@@ -109,6 +119,9 @@ func New(o Options) *Client {
 	if o.Log == nil {
 		o.Log = log.New(io.Discard, "", 0)
 	}
+	if o.Token == nil {
+		o.Token = TokenSource(o.Config)
+	}
 	t := o.Timing.defaults()
 	return &Client{o: o, t: t, link: newLink(t, time.Now), proc: uuid.NewString(), wsWait: t.WSSoon}
 }
@@ -116,14 +129,40 @@ func New(o Options) *Client {
 // Run keeps the connection until ctx ends. It has no error to return:
 // whatever happens here must not stop the agent.
 func (c *Client) Run(ctx context.Context) {
-	uid, err := loadUID(c.o.StateDir)
+	for ctx.Err() == nil {
+		c.guarded(ctx)
+		sleep(ctx, c.t.RefusedMax) // only after an internal error
+	}
+}
+
+// guarded — management must never take the Collector down with it.
+func (c *Client) guarded(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			c.o.Log.Printf("opamp: internal error, trying again in %s: %v\n%s", c.t.RefusedMax, r, debug.Stack())
+		}
+	}()
+	c.run(ctx)
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
+}
+
+func (c *Client) run(ctx context.Context) {
+	uid, err := loadUID(c.o.StateDir, c.o.Identity())
 	if err != nil {
 		c.o.Log.Printf("opamp: instance uid not stored: %v", err)
 	}
 	c.uid = uid
 	n := &notices{log: c.o.Log, events: c.o.Events, alertAfter: c.t.AlertAfter, since: time.Now()}
-	ws := c.o.Config.Transport != config.TransportHTTP
-	auto := c.o.Config.Transport == config.TransportAuto
+	ws := c.o.Config.Transport != config.OpAMPHTTP
+	auto := c.o.Config.Transport == config.OpAMPAuto
 	wsWorked := true // the first WebSocket try gets all its attempts
 	for ctx.Err() == nil {
 		limit := 0 // sessions of a fixed transport never give up
@@ -134,6 +173,10 @@ func (c *Client) Run(ctx context.Context) {
 			}
 		}
 		why, ok := c.session(ctx, ws, limit, n)
+		if why == endClash {
+			sleep(ctx, c.t.ClashWait+rand.N(c.t.ClashWait/8+1))
+			continue
+		}
 		if !auto || ctx.Err() != nil {
 			continue
 		}
@@ -164,7 +207,24 @@ const (
 	endOther   endReason = iota // stop, new identity, silence
 	endGiveUp                   // the transport failed too often
 	endRetryWS                  // HTTP polling had its time
+	endClash                    // Coremetry calls our uid taken; asked again after a pause
 )
+
+// keepUID: is a new uid from Coremetry to be refused for now? When this run
+// was already connected over WebSocket, the first one usually means our own
+// previous connection, lost on this side only, which the server has not given
+// up yet (a server before the headers of S1 cannot tell); taking the new uid
+// would list this host twice. Without such a connection (a clone starting up)
+// it is taken at once.
+func (c *Client) keepUID() bool {
+	c.clashes++
+	if c.onWS.Load() && c.clashes == 1 {
+		return true
+	}
+	c.onWS.Store(false)
+	c.clashes = 0
+	return false
+}
 
 // opampClient — both transports of opamp-go.
 type opampClient = client.OpAMPClient
@@ -199,6 +259,15 @@ func (c *Client) session(ctx context.Context, ws bool, giveUpAfter int, n *notic
 	defer tick.Stop()
 	identity := time.NewTicker(time.Minute)
 	defer identity.Stop()
+	// Everything is reported again, changed or not: over HTTP each poll may
+	// reach another server pod with an older copy; over WebSocket it is a slow
+	// safety net.
+	every := 10 * c.t.Heartbeat
+	if !ws {
+		every = c.t.Heartbeat
+	}
+	refresh := time.NewTicker(every)
+	defer refresh.Stop()
 	var retryWS *time.Timer
 	var retryC <-chan time.Time
 	var retryAt time.Time
@@ -207,7 +276,7 @@ func (c *Client) session(ctx context.Context, ws bool, giveUpAfter int, n *notic
 		retryWS.Reset(d)
 		c.wsWait = min(2*d, c.t.WSRetry)
 	}
-	if !ws && c.o.Config.Transport == config.TransportAuto {
+	if !ws && c.o.Config.Transport == config.OpAMPAuto {
 		retryWS = time.NewTimer(c.wsWait)
 		defer retryWS.Stop()
 		retryC = retryWS.C
@@ -219,9 +288,14 @@ func (c *Client) session(ctx context.Context, ws bool, giveUpAfter int, n *notic
 		case <-ctx.Done():
 			return endOther, ok
 		case u := <-renamed:
+			if c.keepUID() {
+				c.o.Log.Printf("opamp: Coremetry still counts an earlier connection of this host as open; connecting again in about %s", c.t.ClashWait)
+				count = false
+				return endClash, ok
+			}
 			c.o.Log.Printf("opamp: Coremetry assigned a new instance uid %s (another agent uses %s)", u, c.uid)
 			c.uid = u
-			if err := saveUID(c.o.StateDir, u); err != nil {
+			if err := saveUID(c.o.StateDir, u, c.o.Identity()); err != nil {
 				c.o.Log.Printf("opamp: instance uid not stored: %v", err)
 			}
 			return endOther, ok
@@ -229,6 +303,8 @@ func (c *Client) session(ctx context.Context, ws bool, giveUpAfter int, n *notic
 			c.push(ctx, cl, sent)
 		case <-identity.C:
 			c.push(ctx, cl, sent)
+		case <-refresh.C:
+			c.resend(ctx, cl, sent)
 		case <-retryC:
 			count = false
 			return endRetryWS, ok
@@ -236,7 +312,7 @@ func (c *Client) session(ctx context.Context, ws bool, giveUpAfter int, n *notic
 			st := c.link.state()
 			ok = ok || st.ok
 			if ws && st.stable {
-				c.wsWait = c.t.WSSoon
+				c.wsWait, c.clashes = c.t.WSSoon, 0
 			}
 			if st.recoveries != recoveries {
 				// Polling failed and works again: the server was away, so the
@@ -250,6 +326,15 @@ func (c *Client) session(ctx context.Context, ws bool, giveUpAfter int, n *notic
 			if giveUpAfter > 0 && !st.refused && st.sessFails >= giveUpAfter {
 				count = false
 				return endGiveUp, ok
+			}
+			if ws && st.mute > c.t.Grace {
+				c.link.hung()
+				n.see(false, ws, c.link.state())
+				count = false
+				if giveUpAfter > 0 {
+					return endGiveUp, ok
+				}
+				return endOther, ok
 			}
 			if ws && st.idle > 2*c.t.RefusedMax {
 				return endOther, ok // the server asked for an absurd Retry-After
@@ -274,49 +359,68 @@ type lastSent struct {
 
 func (c *Client) start(ctx context.Context, ws bool, renamed chan<- uuid.UUID) (opampClient, *lastSent, error) {
 	oc := c.o.Config
+	wsURL, webURL, err := oc.URLs()
+	if err != nil {
+		return nil, nil, fmt.Errorf("opamp.endpoint: %w", err)
+	}
+	if _, err := c.o.Token(); err != nil {
+		return nil, nil, err // nothing to say without one
+	}
 	tc, err := tlsConfig(oc)
 	if err != nil {
 		return nil, nil, err
 	}
-	proxy, err := proxyFor(oc)
+	proxy, err := proxyFor(oc, webURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("opamp.proxy: %w", err)
 	}
 	lg := &quietLogger{}
+	beat := c.t.Heartbeat
+	if !ws {
+		beat *= 2 // the refresh in session is the poll; this only backs it up
+	}
 	set := types.StartSettings{
-		OpAMPServerURL:    oc.Endpoint,
+		OpAMPServerURL:    wsURL,
 		InstanceUid:       types.InstanceUid(c.uid),
 		MaxMessageSize:    maxMessage,
-		HeartbeatInterval: &c.t.Heartbeat,
+		HeartbeatInterval: &beat,
 		// The pace is link's; opamp-go's own backoff would come on top.
 		BackoffPolicy: func() types.BackoffPolicy { return noDelay{} },
 	}
 	var cl opampClient
 	if ws {
 		cl = client.NewWebSocket(lg)
-		set.TLSConfig, set.ProxyURL = tc, proxy
+		var noToken atomic.Pointer[error] // of the dial that is about to start
+		dial := dialer(proxy, tc)
+		set.TLSConfig = tc
+		set.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if err := noToken.Load(); err != nil {
+				return nil, *err
+			}
+			return dial(ctx, network, addr)
+		}
 		// Called right before every dial (also after a lost connection).
 		set.HeaderFunc = func(h http.Header) http.Header {
 			lg.reset()
+			noToken.Store(nil)
 			c.identityHeaders(h)
 			if !c.link.before(ctx, false) {
 				return h
 			}
-			tok, err := oc.ReadToken()
+			tok, err := c.o.Token()
 			if err != nil {
-				lg.note(err.Error())
-				return h // no header: the server refuses, the next try reads again
+				noToken.Store(&err)
+				return h
 			}
 			h.Set("Authorization", "Bearer "+tok)
 			return h
 		}
 	} else {
 		cl = client.NewHTTP(lg)
-		set.OpAMPServerURL = httpURL(oc.Endpoint)
-		if set.Client, err = newHTTPClient(c.link, oc.ReadToken, c.identityHeaders, tc, proxy); err != nil {
-			return nil, nil, err
-		}
+		set.OpAMPServerURL = webURL
+		set.Client = newHTTPClient(c.link, c.o.Token, c.identityHeaders, tc, proxy)
 	}
+	var over atomic.Bool
 	set.Callbacks = types.Callbacks{
 		OnConnect: func(context.Context) {
 			if ws {
@@ -334,11 +438,23 @@ func (c *Client) start(ctx context.Context, ws bool, renamed chan<- uuid.UUID) (
 				c.link.rejected(refusal(e))
 			}
 		},
-		CheckRedirect: func(*http.Request, []*http.Request, []*http.Response) error { return errRedirect },
+		CheckRedirect: func(*http.Request, []*http.Request, []*http.Response) error {
+			c.link.redirected()
+			return errRedirect
+		},
 		GetEffectiveConfig: func(context.Context) (*protobufs.EffectiveConfig, error) {
 			return effectiveConfig(c.o.Agent.Report().Effective), nil
 		},
-		OnMessage: func(_ context.Context, m *types.MessageData) { c.onMessage(m, renamed) },
+		OnMessage: func(_ context.Context, m *types.MessageData) {
+			if over.Load() {
+				return // opamp-go already uses the new uid, this session does not
+			}
+			if c.onMessage(m, renamed) {
+				over.Store(true)
+			} else if ws && c.link.state().ok {
+				c.onWS.Store(true)
+			}
+		},
 	}
 	r, id := c.o.Agent.Report(), c.o.Identity()
 	set.RemoteConfigStatus = remoteStatus(r.Remote)
@@ -356,7 +472,9 @@ func (c *Client) start(ctx context.Context, ws bool, renamed chan<- uuid.UUID) (
 	return cl, &lastSent{id: id, health: r.Health, remote: r.Remote, effective: string(r.Effective)}, nil
 }
 
-func (c *Client) onMessage(m *types.MessageData, renamed chan<- uuid.UUID) {
+// onMessage returns true when Coremetry assigned a new uid; the rest of that
+// message is about somebody else and is dropped.
+func (c *Client) onMessage(m *types.MessageData, renamed chan<- uuid.UUID) bool {
 	c.link.received()
 	if id := m.AgentIdentification; id != nil {
 		if u, err := uuid.FromBytes(id.GetNewInstanceUid()); err == nil && u != uuid.Nil {
@@ -364,6 +482,7 @@ func (c *Client) onMessage(m *types.MessageData, renamed chan<- uuid.UUID) {
 			case renamed <- u:
 			default:
 			}
+			return true
 		}
 	}
 	if rc := m.RemoteConfig; rc != nil {
@@ -373,6 +492,7 @@ func (c *Client) onMessage(m *types.MessageData, renamed chan<- uuid.UUID) {
 		}
 		c.o.Agent.Offer(files, rc.GetConfigHash())
 	}
+	return false
 }
 
 // push sends what changed since the last time.
@@ -383,7 +503,7 @@ func (c *Client) push(ctx context.Context, cl opampClient, sent *lastSent) {
 			c.o.Log.Printf("opamp: %s not reported: %v", what, err)
 		}
 	}
-	if !sameIdentity(id, sent.id) {
+	if id != sent.id {
 		sent.id = id
 		fail("description", cl.SetAgentDescription(describe(c.uid, id)))
 	}
@@ -403,10 +523,26 @@ func (c *Client) push(ctx context.Context, cl opampClient, sent *lastSent) {
 	}
 }
 
-func sameIdentity(a, b Identity) bool {
-	pa, pb := a.Packages, b.Packages
-	a.Packages, b.Packages = nil, nil
-	return reflect.DeepEqual(a, b) && maps.Equal(pa, pb)
+// resend reports everything again, changed or not.
+func (c *Client) resend(ctx context.Context, cl opampClient, sent *lastSent) {
+	r, id := c.o.Agent.Report(), c.o.Identity()
+	*sent = lastSent{id: id, health: r.Health, remote: r.Remote, effective: string(r.Effective)}
+	err := errors.Join(cl.SetAgentDescription(describe(c.uid, id)), cl.SetHealth(healthMessage(r.Health)),
+		cl.UpdateEffectiveConfig(ctx), repeatStatus(cl, r.Remote))
+	if err != nil {
+		c.o.Log.Printf("opamp: not reported: %v", err)
+	}
+}
+
+// repeatStatus sends the config status also when it is the last one sent:
+// opamp-go drops an unchanged one, so a changed one goes first.
+func repeatStatus(cl opampClient, r control.Remote) error {
+	if len(r.Hash) == 0 {
+		return nil
+	}
+	pad := remoteStatus(r)
+	pad.ErrorMessage += " "
+	return errors.Join(cl.SetRemoteConfigStatus(pad), cl.SetRemoteConfigStatus(remoteStatus(r)))
 }
 
 func effectiveConfig(yaml []byte) *protobufs.EffectiveConfig {
@@ -511,17 +647,20 @@ type notices struct {
 	events     *evlog.Log
 	alertAfter time.Duration
 	up         bool
-	since      time.Time // start of the current outage
-	good       int       // checks in a row with a connection
-	lastReason string
+	since      time.Time            // start of the current outage
+	good       int                  // checks in a row with a connection
+	logged     map[string]time.Time // reason → last line about it
 	lastLog    time.Time
 }
+
+// longNumber — client ports and the like, which would make every line new.
+var longNumber = regexp.MustCompile(`\d{4,}`)
 
 func (n *notices) see(ok, ws bool, st linkState) {
 	if ok {
 		// Two checks in a row: an error response may follow the message.
 		if n.good++; n.good >= 2 && !n.up {
-			n.up, n.lastReason = true, ""
+			n.up, n.logged = true, nil
 			n.log.Printf("opamp: connected to Coremetry over %s", map[bool]string{true: "WebSocket", false: "HTTP polling"}[ws])
 		}
 		return
@@ -535,9 +674,15 @@ func (n *notices) see(ok, ws bool, st linkState) {
 	if reason == "" {
 		return // still connecting for the first time
 	}
-	if reason != n.lastReason && (n.lastReason == "" || now.Sub(n.lastLog) >= time.Minute) || now.Sub(n.lastLog) >= logEvery {
+	// Every reason has its line (a 502 must not hide a later 401), but a text
+	// that is new each time does not fill the log.
+	key := longNumber.ReplaceAllString(reason, "#")
+	if last, ok := n.logged[key]; now.Sub(last) >= logEvery && (ok || len(n.logged) < 5 || now.Sub(n.lastLog) >= time.Minute) {
 		n.log.Printf("opamp: no connection to Coremetry since %s: %s. The Collector is not affected.", n.since.UTC().Format(time.RFC3339), reason)
-		n.lastReason, n.lastLog = reason, now
+		if n.logged == nil || len(n.logged) > 50 {
+			n.logged = map[string]time.Time{}
+		}
+		n.logged[key], n.lastLog = now, now
 	}
 	if now.Sub(n.since) >= n.alertAfter {
 		n.events.Warning("opamp", evlog.IDOpAMP, "coremetry-agent has no connection to Coremetry (opamp.endpoint) since "+

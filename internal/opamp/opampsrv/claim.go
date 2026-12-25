@@ -64,9 +64,7 @@ func (s *Server) judge(proc, hostID string, o *agentState, now time.Time) verdic
 	switch {
 	case left, !last.IsZero() && now.Sub(last) > s.opt.Heartbeat:
 		return verdictTake // vedalaştı ya da yarı açık
-	case proc == "":
-		return verdictClone // kimlik bildirmeyen ajan / Collector: ayırt edilemez
-	case proc == o.proc:
+	case proc != "" && proc == o.proc:
 		if o.takeovers < maxTakeovers {
 			return verdictTake
 		}
@@ -74,6 +72,9 @@ func (s *Server) judge(proc, hostID string, o *agentState, now time.Time) verdic
 	case hostID != "" && oHost != "" && hostID != oHost:
 		return verdictClone
 	}
+	// Kimlik bildirmeyen istemci de buraya düşer (v0.10.2698–2700 ajanı, düz
+	// Collector): eski bağlantı yaşıyorsa klondur, yaşamıyorsa kendi sessizce
+	// kopmuş bağlantısıdır.
 	return verdictProbe
 }
 
@@ -210,11 +211,13 @@ func (s *Server) claimHTTP(cs *connState, key string) (*agentState, claimed) {
 	for {
 		now := s.now()
 		s.mu.Lock()
-		if ws := s.byUID[key]; ws != nil && cs.proc != "" {
-			v := verdictTake
-			if ws != dead {
-				v = s.judge(cs.proc, cs.hostID, ws, now)
-			}
+		ws, v := s.byUID[key], verdictTake
+		if ws != nil && ws != dead {
+			v = s.judge(cs.proc, cs.hostID, ws, now)
+		}
+		// Kimlik bildirmeyen istemci yalnız ölü WS'in yerini alır; yaşayanla
+		// karşılaştırılmaz (ayrı bir HTTP kaydı olarak kalır).
+		if ws != nil && (cs.proc != "" || v == verdictTake) {
 			switch v {
 			case verdictClone:
 				s.mu.Unlock()

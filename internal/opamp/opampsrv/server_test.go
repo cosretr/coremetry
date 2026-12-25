@@ -389,6 +389,29 @@ func TestHTTPTransportRegisters(t *testing.T) {
 	h.waitFor("http satırı", func() bool { r, ok := h.store.row(uid.String()); return ok && r.Connected && r.Transport == "http" })
 }
 
+// Windows ajanı taşımayı kendisi seçer: HTTP → WS → (WS kesildi) → HTTP.
+// Dönüşte satır hemen yeniden "bağlı, http" olmalı; eski HTTP kaydı kalırsa
+// bir sonraki last_seen kovasına (5 dk) dek çevrimdışı görünür.
+func TestTransportSwitchReregisters(t *testing.T) {
+	h := newHarness(t, Options{})
+	is := func(connected bool, tr string, uid uuid.UUID) func() bool {
+		return func() bool {
+			r, ok := h.store.row(uid.String())
+			return ok && r.Connected == connected && r.Transport == tr
+		}
+	}
+	c, uid := h.startAgent(agentOpts{http: true})
+	h.waitFor("http satırı", is(true, "http", uid))
+	_ = c.Stop(context.Background())
+	c, _ = h.startAgent(agentOpts{uid: uid})
+	h.waitFor("ws satırı", is(true, "ws", uid))
+	_ = c.Stop(context.Background())
+	h.waitFor("ws kapandı", is(false, "ws", uid))
+	c, _ = h.startAgent(agentOpts{http: true, uid: uid})
+	defer func() { _ = c.Stop(context.Background()) }()
+	h.waitFor("yeniden http", is(true, "http", uid))
+}
+
 func TestBadTokenRejected(t *testing.T) {
 	h := newHarness(t, Options{})
 	c, uid := h.startAgent(agentOpts{token: "cma_ffff"})

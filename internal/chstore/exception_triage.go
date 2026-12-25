@@ -99,7 +99,9 @@ type ExceptionTriageConfig struct {
 	// fırtına kanıtı değildir). Varsayılan 10.
 	StormWindowMinutes int `json:"stormWindowMinutes"`
 	// StormMinServices — eşik: pencerede yeni grup açan FARKLI servis
-	// sayısı bunu bulunca tek bir P1 fırtına problemi açılır. Varsayılan 5.
+	// sayısı bunu bulunca tek bir P1 fırtına problemi açılır. Varsayılan 8
+	// (önceden 5): prod'un 30 gününde 28 fırtınanın 19'u 5-7 serviste, çoğu
+	// gece bakımında birer olaylık gruplardı; bildirilen asıl olay 9 servisti.
 	StormMinServices int `json:"stormMinServices"`
 
 	// OracleP1MinOccurrences — v0.10.1092 (operatör: "Oracle hataları
@@ -118,6 +120,10 @@ type ExceptionTriageConfig struct {
 // yeni varsayılana taşır (v0.10.1803).
 const legacyOracleP1Default = 5000
 
+// legacyStormDefault — v0.9.1194'ten beri kod varsayılanı. Settings PUT bütün
+// bloğu yazdığı için kayıtlı 5 operatör seçimi değildir; Normalize taşır.
+const legacyStormDefault = 5
+
 // DefaultExceptionTriage — v0.9.775'in gemiye giren davranışı.
 func DefaultExceptionTriage() ExceptionTriageConfig {
 	return ExceptionTriageConfig{
@@ -135,11 +141,10 @@ func DefaultExceptionTriage() ExceptionTriageConfig {
 		// "her şey patlama olur" riskini taşımıyor.
 		BurstMinRate:  100,
 		BurstMinTotal: 1000,
-		// v0.9.1194 — fırtına varsayılanları: 10 dk / 5 servis. Bildirilen
-		// olay 25 saniyede 9 servisti; 5, tek bir paylaşılan bağımlılığın
-		// tipik patlama genişliğinin altında, iki bağımsız kazanın üstünde.
+		// Fırtına varsayılanları: 10 dk / 8 servis. Bildirilen olay (v0.9.1194)
+		// 25 saniyede 9 servisti; 8 onu yakalar.
 		StormWindowMinutes: 10,
-		StormMinServices:   5,
+		StormMinServices:   8,
 		// v0.9.1189 — eski gömülü değerin aynısı; değişen sabitin DEĞERİ
 		// değil, arkasındaki PENCERE (5dk → P1FreshHours).
 		P1MinOccurrences: 500,
@@ -207,7 +212,7 @@ func NormalizeExceptionTriage(c ExceptionTriageConfig) ExceptionTriageConfig {
 	if c.StormWindowMinutes <= 0 {
 		c.StormWindowMinutes = d.StormWindowMinutes
 	}
-	if c.StormMinServices <= 0 {
+	if c.StormMinServices <= 0 || c.StormMinServices == legacyStormDefault {
 		c.StormMinServices = d.StormMinServices
 	}
 	// v0.10.1092 — eski blob (alan yok) varsayılana. v0.10.1803 — 5000 eski

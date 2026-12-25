@@ -366,17 +366,34 @@ yolu yerel config'ten, ajanla gelmez.
   durdurur; entegrasyon testi disable → başlatılamaz → enable → çalışırken uninstall adımlarını kapsıyor
   (enjeksiyon geri alma Faz 3).
 
-**Faz 2 durumu, ajan tarafı (2026-12-25, yerel commit'ler, push yok).** Kullanım: `windows-agent-uzaktan-yonetim.md`.
-- *Yapıldı:* `opamp` yapılandırma bloğu (yoksa Faz 1 davranışı aynen); opamp-go v0.25.0 istemcisi
-  (`internal/opampclient`: §S1 kimlik, §S2 açıklama, §S3 yetenekler, §S5 sağlık, 30 sn heartbeat, WebSocket → HTTP
-  yoklama); niyet belgesi (`internal/intent`, §S4 ortak vaka tablosu ve hash altın değerleri); uygulama motoru
-  (`internal/control`: birleştir, üret, `validate`, atomik değiştir, 2 dk içinde sağlıksızsa geri dön); uzaktan
-  `agent: off` / `on`; son geçerli niyet bağlantısız da uygulanır. State klasörü: `collector.yaml`, `instance_uid`,
-  `remote.json`. Event Log kimliği 130 = Coremetry bağlantısı.
+**Faz 2 durumu, ajan tarafı (2026-12-25).** Kullanım: `windows-agent-uzaktan-yonetim.md`. v0.10.2698'in yalnız bildiren
+istemcisi ile yönetilen ajan tek istemcide birleşti; 2698 kurulu host `agent.yaml`'a dokunulmadan yükseltilir ve aynı kimlikle
+listede kalır.
+- *Yapıldı:* isteğe bağlı `opamp` bloğu (yoksa Faz 1 davranışı aynen); opamp-go v0.25.0 istemcisi (`internal/opampclient`: §S1
+  kimlik, §S2 açıklama, §S3 yetenekler, §S5 sağlık); niyet belgesi (`internal/intent`, §S4 ortak vaka tablosu ve hash altın
+  değerleri); uygulama motoru (`internal/control`: birleştir, üret, `validate`, atomik değiştir, 2 dk içinde sağlıksızsa geri
+  dön); uzaktan `agent: off` / `on`; son geçerli niyet bağlantısız da uygulanır.
+- *Taşıma kendiliğinden seçilir* (`transport: auto`, operatör 2026-12-25: aradaki yük dengeleyici WebSocket'i geçirmeyebilir):
+  üç başarısız denemede ya da 30 sn cevapsızlıkta aynı adreste 30 sn'lik HTTPS poll'a geçer. Ölçüt bağlantının açılması değil
+  cevabın gelmesidir: yükseltmeyi kabul edip çerçeveleri yutan ya da hemen kapatan ara katman da yakalanır. HTTPS'te tüm durum
+  30 sn'de bir, WebSocket'te 5 dk'da bir yeniden gönderilir; opamp-go bunu çoğunlukla iki isteğe böler, istekler ayrı pod'lara
+  düşerse bir pod birkaç tur eski sağlığı tutabilir. WebSocket 1 dk sonra yeniden denenir, bekleme 30 dk'ya kadar katlanır.
+- *Telemetri bu bağlantıya bağlı değildir:* Collector → gateway yolu ayrıdır; OpAMP hatası Collector'ı durdurmaz. Hata
+  `agent.log`'a (neden başına 15 dk'da ≤ 1 satır), 10 dk'dan uzun kesinti Event Log'a (130, saatte ≤ 1) yazılır.
+- *Token* dosyadan ya da ortam değişkeninden okunur, config'e yazılamaz; dosya her bağlanışta yeniden okunur (döndürme yeniden
+  başlatma istemez), yönetici olmayanlar okuyabiliyorsa uyarı verilir, Collector'a miras kalmaz, yönlendirme izlenmez.
+- *Kimlik* `state_dir/opamp-instance-uid` (UUIDv7), yanında MachineGuid ve makine adı. İkisinden biri değişmişse (klonlanan
+  imaj, adı değiştirilen sunucu) ajan yeni kimlik üretir. Sunucu "bu kimlik kullanımda" derse verdiği yeni
+  kimlik saklanır; ajan bu çalışmada zaten bağlanmışsa ilkinde almaz (2700 ve öncesi sunucuda çoğunlukla kendi yarı açık kalmış
+  bağlantısıdır), ~40 sn sonra eski kimlikle döner ve ancak aynı cevap yine gelirse değiştirir.
+- *Proxy:* `opamp.proxy` (+ `no_proxy`; `none` = doğrudan), yoksa makinenin `HTTPS_PROXY`/`NO_PROXY` değişkenleri; `gateway.proxy`
+  kullanılmaz. http:// ve https:// proxy iki taşımada da.
+- *Sağlık:* yeniden başlayan Collector 30 sn sağlıksız sayılır (çökme döngüsü sağlıklı/sağlıksız titremez).
 - *Sınandı (macOS):* gerçek opamp-go sunucusuyla süreç içi sözleşme testleri ve sahte Collector'la uçtan uca akış.
-  *Sınanmadı:* gerçek Windows ve gerçek Collector; `integration_windows_test.go` 6c adımı yalnız derlendi.
+  *Sınanmadı:* gerçek Windows ve gerçek Collector; `integration_windows_test.go` yalnız derlendi.
 - *Kabul ediliyor, bu sürümde etkisiz:* `instrumentation`, `exclude`, `service_names` (Faz 3). Reddedilmez, sağlıktaki
   `remote-config` bileşeninde bildirilir.
+- *Bilinen sınır:* HTTPS poll'da duran ajan sunucuda en çok ~6,5 dk "bağlı" görünür (düz HTTP'de veda mesajı yok).
 - *Yapılmadı:* K7 paket yükseltme, restart komutu, süreç envanteri (sunucu belgesi açık kararları S5, S7).
 
 ## Operatör kararları

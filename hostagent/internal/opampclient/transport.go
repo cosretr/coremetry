@@ -13,11 +13,9 @@ import (
 	"net/url"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/open-telemetry/opamp-go/protobufs"
-	"golang.org/x/net/http/httpproxy"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
@@ -30,49 +28,28 @@ const maxMessage = 4 << 20
 // requestTimeout covers one HTTP poll including the body.
 const requestTimeout = 30 * time.Second
 
-// tlsConfig — own CA file or the system roots; nil for ws://.
+// tlsConfig — the system roots plus opamp.ca_file; nil for a plaintext
+// connection (opamp-go turns any non-nil config into wss).
 func tlsConfig(o *config.OpAMP) (*tls.Config, error) {
-	if !strings.HasPrefix(o.Endpoint, "wss:") {
+	if o.Insecure {
 		return nil, nil
 	}
 	c := &tls.Config{MinVersion: tls.VersionTLS12}
-	if o.CAFile != "" {
-		b, err := os.ReadFile(o.CAFile)
+	if p := o.CAFile; p != "" {
+		b, err := os.ReadFile(p)
 		if err != nil {
-			return nil, fmt.Errorf("opamp.ca_file: %w", err)
+			return nil, fmt.Errorf("ca_file: %w", err)
 		}
-		c.RootCAs = x509.NewCertPool()
-		if !c.RootCAs.AppendCertsFromPEM(b) {
-			return nil, errors.New("opamp.ca_file: no certificate in the file")
+		pool, err := x509.SystemCertPool()
+		if err != nil {
+			pool = x509.NewCertPool()
 		}
+		if !pool.AppendCertsFromPEM(b) {
+			return nil, fmt.Errorf("ca_file %s: no PEM certificate in it", p)
+		}
+		c.RootCAs = pool
 	}
 	return c, nil
-}
-
-// proxyFor resolves proxy and no_proxy for the endpoint with the same
-// library the Collector's HTTPS_PROXY / NO_PROXY go through; "" = direct.
-func proxyFor(o *config.OpAMP) (string, error) {
-	if o.Proxy == "" {
-		return "", nil
-	}
-	u, err := url.Parse(httpURL(o.Endpoint))
-	if err != nil {
-		return "", err
-	}
-	pc := httpproxy.Config{HTTPProxy: o.Proxy, HTTPSProxy: o.Proxy, NoProxy: o.NoProxy}
-	p, err := pc.ProxyFunc()(u)
-	if err != nil || p == nil {
-		return "", err
-	}
-	return p.String(), nil
-}
-
-// httpURL — the plain HTTP transport uses the same path (K1).
-func httpURL(ws string) string {
-	if rest, ok := strings.CutPrefix(ws, "wss:"); ok {
-		return "https:" + rest
-	}
-	return "http:" + strings.TrimPrefix(ws, "ws:")
 }
 
 // errRedirect — following a redirect would hand the token to another host.
@@ -142,23 +119,19 @@ func (p *pollTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-func newHTTPClient(l *link, token func() (string, error), ident func(http.Header), tc *tls.Config, proxy string) (*http.Client, error) {
+func newHTTPClient(l *link, token func() (string, error), ident func(http.Header), tc *tls.Config, proxy *url.URL) *http.Client {
 	tr := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
+		Proxy:                 http.ProxyURL(proxy), // nil = direct
 		DialContext:           (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
-		TLSClientConfig:       tc,
+		TLSClientConfig:       tc.Clone(),
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: requestTimeout,
 		IdleConnTimeout:       90 * time.Second,
 		MaxIdleConns:          2,
-		ForceAttemptHTTP2:     true,
+		// HTTP/1.1 only: net/http would offer h2 to an https:// proxy too and
+		// then send it an HTTP/1.1 CONNECT.
+		Protocols: new(http.Protocols),
 	}
-	if proxy != "" {
-		u, err := url.Parse(proxy)
-		if err != nil {
-			return nil, err
-		}
-		tr.Proxy = http.ProxyURL(u)
-	}
-	return &http.Client{Transport: &pollTransport{l: l, next: tr, token: token, ident: ident}}, nil
+	tr.Protocols.SetHTTP1(true)
+	return &http.Client{Transport: &pollTransport{l: l, next: tr, token: token, ident: ident}}
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
+	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 )
 
 // ServiceName — the SCM name and Event Log source.
@@ -68,8 +69,8 @@ func main() {
 		}
 		// Not an error either: the agent runs without Coremetry.
 		if cfg.OpAMP != nil {
-			if _, err := cfg.OpAMP.ReadToken(); err != nil {
-				fmt.Println("warning: no connection to Coremetry possible:", err)
+			if err := opampclient.Check(cfg.OpAMP); err != nil {
+				fmt.Println("warning: opamp:", err)
 			}
 		}
 	case "render":

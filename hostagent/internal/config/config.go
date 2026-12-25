@@ -79,9 +79,9 @@ type Config struct {
 	HostName         string    `yaml:"host_name"`         // host.name override; empty = OS hostname
 	Collector        Collector `yaml:"collector"`
 	Receivers        Receivers `yaml:"receivers"`
-	OpAMP            *OpAMP    `yaml:"opamp"` // nil = not managed by Coremetry
 	LogDir           string    `yaml:"log_dir"`
 	StateDir         string    `yaml:"state_dir"`
+	OpAMP            *OpAMP    `yaml:"opamp"` // nil = no management connection
 }
 
 // Log retention: two streams (agent.log, otelcol.log), each one active
@@ -207,11 +207,8 @@ func (c *Config) Validate() error {
 		add("gateway: ca_file and insecure are mutually exclusive")
 	}
 	if c.Gateway.Proxy != "" {
-		u, err := url.Parse(c.Gateway.Proxy)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			add("gateway.proxy: %q (want http://host:port)", c.Gateway.Proxy)
-		} else if u.User != nil {
-			add("gateway.proxy: credentials in the proxy URL are not supported")
+		if err := validateProxy(c.Gateway.Proxy); err != nil {
+			add("gateway.proxy: %v", err)
 		}
 	}
 	if !attrValueRE.MatchString(c.Environment) {

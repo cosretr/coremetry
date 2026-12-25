@@ -32,20 +32,23 @@ receivers:
   # otlp_http_port: 4318
   # collection_interval: 60s
 
-# Management from Coremetry (Settings -> Agents). Without this block the agent opens no such
-# connection. How-to: docs/agent/windows-agent-uzaktan-yonetim.md
-# opamp:
-#   endpoint: wss://coremetry.example.internal/v1/opamp
-#   token_file: C:\ProgramData\Coremetry\Agent\opamp-token   # one line, cma_...; only Administrators + SYSTEM
-#   # token_env: COREMETRY_AGENT_TOKEN   # instead of token_file; a token in this file is rejected
-#   fleet: web                           # optional; lower case letters, digits, -
-#   # ca_file: C:\...\ca.pem             # default: gateway.ca_file
-#   # proxy: none                        # default: gateway.proxy; none = direct
-#   # no_proxy: .example.internal        # default: gateway.no_proxy (when proxy is not set here)
-#   # transport: auto                    # auto (WebSocket, else HTTP polling every 30 s) | ws | http
+# opamp:                    # management connection to Coremetry: lists this host in Settings -> Agents
+#   # (version, health, effective Collector config) and takes receiver settings and on/off from there.
+#   # How-to: docs/agent/windows-agent-uzaktan-yonetim.md. Telemetry does not use this connection:
+#   # without this block, or while Coremetry is unreachable, the Collector keeps sending to the gateway above.
+#   endpoint: https://coremetry-opamp.example.internal     # path defaults to /v1/opamp; wss:// works too
+#   token_file: C:\ProgramData\Coremetry\Agent\opamp-token  # holds the cma_ token (Settings -> Agents); its
+#   #                         # environment must equal `environment` above. Readable by Administrators and SYSTEM only.
+#   # token_env: NAME         # instead of token_file: name of an environment variable. A token in this file is rejected
+#   # transport: auto         # auto: WebSocket, and HTTPS polling (30 s) when it does not pass | ws | http
+#   # ca_file:                # default: gateway.ca_file
+#   # proxy: http://proxy.example.internal:8080           # default: HTTPS_PROXY / NO_PROXY of the machine; none = direct.
+#   #                         # gateway.proxy is not used for this connection
+#   # no_proxy: .example.internal                         # hosts that go direct
+#   # fleet: web              # optional group, [a-z0-9-]
 
 # log_dir: E:\Logs\Coremetry\Agent    # agent.log + otelcol.log, 5 MB x (1+4) each.
 #   Unset: install appends one to this file — -log-dir, else E:\Logs\Coremetry\Agent when E: is a
 #   fixed disk, else <this file's folder>\logs. A value you set is never overwritten.
 #   The binary goes to -dir, else D:\Coremetry\Agent (D: fixed), else %ProgramFiles%\Coremetry\Agent.
-# state_dir: C:\ProgramData\Coremetry\Agent\state  # collector.yaml, instance_uid, remote.json
+# state_dir: C:\ProgramData\Coremetry\Agent\state  # rendered collector.yaml, opamp-instance-uid, remote.json

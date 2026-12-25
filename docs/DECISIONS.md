@@ -18884,3 +18884,51 @@ dışına itiyor. Mockup `docs/frontend/mockups/external-gruplu.html`, seçenek 
   aralıkta `pods/resources` bunun için dördüncü bir sorgu koşar (container başına bellek).
 - **Kapsam:** pod toplamı, container kırılımı, kısıtlama ve kopyalanan sorgu tek pencereden (`podRateWindow`). `PodTrend` ortak
   olduğundan MCP ve CoSRE'nin uzun aralıklı pod CPU'su da böyle hesaplanır. Namespace, iş yükü ve node grafikleri 5 dakikada.
+
+## 2026-12-25 — v0.10.2700 — Tespit ayarları 30 günlük prod dışa aktarımıyla kuruldu; ML aile yalıtımı
+
+- **Operatör:** iki triage ZIP'i ve "Optimum ayarları yap". İki paketin verisi birebir aynı (15 sn arayla alınmış).
+- **Asıl bulgu, ayar değil hata:** `op_latency`, `throughput_drop`, `svc_response_time`, `endpoint_impact`, `svc_error_rate`,
+  `metric_http_client` 5-8 Aralık'tan beri hiç olay üretmemiş; `configHash` 6-16 Aralık'ta aynı, yani kapatılmamışlar. Kodda
+  neden: `TraceRED` / `MetricML` tiki tek ailenin tek sorgusu düşünce bütünüyle hata dönüyordu ve ucuz count sorgusunun
+  başarısı pahalı sorgunun backoff sayacını sıfırlıyordu. v0.10.2596 büyük ailelerin etiket keşfini çalıştırınca bu yol açıldı.
+  Prod günlüğü görülmedi: hangi ailenin düştüğü bilinmiyor, Settings › ML notu söyleyecek.
+- **Düzeltme:** düşen ölçü yalnız kendini susturur, backoff anahtarı ölçü başına (`trace_red_isolation.go`; metrik ifadelerinde
+  `metric_isolation.go`: `client_p95` düşünce `client_5xx` de susuyordu), geçmiş doldurma aynı anahtarları okur. Settings › ML
+  "kısmen ölçülüyor" der. `trace_pods`'ta 1.434 kapanışın 1.434'ü "veri yok" idi; orada da aile başına yalıtım.
+- **Açık koşu:** ölçülemeyen ailenin (sorgu ya da etiket keşfi) koşusu "banda döndü" diye kapanmaz; `endpoint_impact`,
+  `svc_downstream`, `endpoint_tail` dahil. Bedel: ölçü sürekli düşerse koşu en çok 3 saat açık kalır, "veri gelmedi" diye kapanır.
+- **GC duraklaması:** Problem için ihlal 5 dk sürmeli (`gcPauseSustainMin`, 1 = eski davranış; 3 tikten uzun boşluk saati sıfırlar). 737 Problem'in 646'sı 5 dk'dan
+  kısaydı. Bedel: 24 Aralık 05:51'de 125 serviste 235 pod'u etkileyen kısa toplu duraklama tek tek Problem'lerin çoğunu açmaz.
+- **Exception fırtınası:** en az servis 5 → 8 (28 fırtına → 9). Kayıtlı 5 eski kod varsayılanı sayılır ve 8'e taşınır;
+  bu yüzden 5 artık seçilemez.
+- **Pod aykırısı:** p95 medyandan en az 50 ms uzak olmalı (1.860 olay → 442).
+- **Değişmedi (operatör kararı, 2026-12-25):** Kafka lag tabanı 1.000'de kalır. 3.000 olsaydı eşleşen 253 Problem'in 85'i
+  açılmazdı, 34'ü critical.
+- **Operatör ayar girmez** ("Ayarları da default yap"): üç değer de kod varsayılanıdır; kayıtlı ayarda alan yoksa ya da eski
+  varsayılan duruyorsa yükseltmede kendiliğinden geçer.
+- **Bilinen sınır:** `svc_response_time` / `endpoint_impact` bir aile düşünce sıradaki aileleri güvenilmez sayar (bilinçli kural).
+
+## 2026-12-25 — v0.10.2698 — Windows ajanı Settings → Agents'ta (Faz 2, dilim A)
+
+- **Operatör: "Windows ajanının eksiklerini hallet, Faz 2'den başla".** Ajan OpAMP istemcisi kazandı: kimlik, Collector sağlığı,
+  etkin config, sürümler. Yerel config'teki `opamp:` bloğu isteğe bağlı; yoksa hiçbir şey değişmez.
+- **Yalnız bildirim.** Uzaktan config ve kapatma (dilim B) ile paket yükseltme (dilim C, S7 kararı bekler) yok; sunucu host'ta bir
+  şey değiştiremez.
+- **WebSocket geçmiyorsa** (operatör sorusu: yük dengeleyici arkası) ajan kendiliğinden aynı adrese 30 saniyelik HTTPS poll'a
+  geçer. Reddedilen: elle `transport` seçtirmek (hangi segmentte kesildiği önceden bilinmiyor); seçenek yine var.
+- **Telemetri ayrı yoldan gider** (Collector → gateway): Coremetry'ye hiç ulaşılamasa da metrik, log ve trace akışı sürer.
+- **Token config'e yazılmaz**, dosya ya da ortam değişkeni; Collector sürecine geçmez.
+- **Sözleşme iki modülde tek dosyayla sınanır:** `hostagent/internal/opampclient/testdata/description.json`.
+
+## 2026-12-25 — (sürüm verilmedi) — Windows ajanının iki istemcisi tek tasarımda
+
+- **Temel yönetilen ajan** (`internal/control`, `internal/intent`, `internal/opampclient`), v0.10.2698'in yalnız bildiren
+  istemcisinin davranışları ona eklendi. Kabul ölçütü: 2698 kurulu host `agent.yaml`'a dokunulmadan yükselir ve aynı ajan kalır.
+- **Kimlik** `state_dir/opamp-instance-uid` (3 satır: UID, host id, makine adı) aynen. Makine değişmişse yeni kimlik.
+- **Adres** `https://` / `wss://`, yol yoksa `/v1/opamp`; düz metin yalnız `insecure` ile. **Proxy** `gateway.proxy`'den alınmaz:
+  `opamp.proxy`, yoksa makinenin `HTTPS_PROXY`'si; `none` ve `no_proxy` eklendi. **Token** 2698'deki gibi.
+- **Sunucu:** kimlik başlığı göndermeyen ajan (2698–2700) son 30 sn'de konuşmuş kendi bağlantısına takılınca hemen klon
+  sayılmaz, eski bağlantı yoklanır. HTTP'ye inince ölü WebSocket kaydının yerini alır.
+- **Eski sunucu:** ajan "bu kimlik kullanımda" cevabını ilkinde kabul etmez, ~40 sn sonra yeniden sorar (2698 kuralı).
+- **`opamp` bloğu yoksa** davranış aynıdır.

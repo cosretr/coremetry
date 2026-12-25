@@ -7,11 +7,11 @@
 //	install / data / -log-dir DACLs locked down) → SCM start → the agent
 //	starts the real otelcol-contrib → metrics and event logs reach a local
 //	OTLP sink (plus one app span sent to the agent's local OTLP receiver)
-//	→ a wrong collector.sha256 keeps the Collector from starting, the right
-//	one starts it again → with an opamp block it connects to an in-process
-//	OpAMP server, applies an intent, refuses a bad one, is switched off and
-//	on from remote → disable (kill switch) → enable → uninstall while
-//	running.
+//	→ the agent registers with an in-process OpAMP server (host.id from the
+//	registry) → a wrong collector.sha256 keeps the Collector from starting,
+//	the right one starts it again → the agent applies an intent, refuses a
+//	bad one, is switched off and on from remote → disable (kill switch) →
+//	enable → uninstall while running.
 //
 // Needs (set by CI; the test skips without them):
 //
@@ -36,7 +36,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
@@ -48,6 +47,7 @@ import (
 const (
 	itSinkAddr  = "127.0.0.1:14317"
 	itOpAMPAddr = "127.0.0.1:14320"
+	itToken     = "cma_00000000000000000000000000000000000000000000000000000000000000aa"
 	itEnv       = "it"
 )
 
@@ -100,8 +100,13 @@ service:
 	}
 	t.Cleanup(func() { _ = sink.Process.Kill(); _, _ = sink.Process.Wait() })
 
-	// 2. Agent config pointing at the sink.
+	// 2. Agent config pointing at the sink, and at an OpAMP server that
+	// stands in for Coremetry. The token file sits in the data dir, which
+	// install locks down.
 	cfgPath := filepath.Join(agentDir, "agent.yaml")
+	srv := startOpAMP(t, itToken)
+	tokenFile := filepath.Join(agentDir, "opamp-token")
+	writeFile(t, tokenFile, itToken+"\r\n")
 	// Install dir and log dir come from -dir / -log-dir (operator
 	// 2026-12-16 layout: D:\ apps, E:\ logs); the test keeps both under its
 	// own root on the system drive and does not rely on D: / E:.
@@ -124,6 +129,7 @@ collector:
 		if logDir != "" {
 			y += fmt.Sprintf("log_dir: '%s'\n", logDir)
 		}
+		y += fmt.Sprintf("opamp:\n  endpoint: http://%s\n  insecure: true\n  token_file: '%s'\n  fleet: it-fleet\n", itOpAMPAddr, tokenFile)
 		return y + "receivers:\n  collection_interval: 10s\n"
 	}
 	writeFile(t, cfgPath, agentCfg("", ""))
@@ -228,6 +234,25 @@ collector:
 		t.Errorf("no readable 'started' event (id %d) from %s in the Application log", evlog.IDStarted, ServiceName)
 	}
 
+	// 6a. The agent registered: identity from the registry, the Collector's
+	// version, its config and a healthy report.
+	guid := strings.TrimSpace(powershell(t, `(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid`))
+	a := waitAgent(t, srv, "connected, Collector running", time.Minute, func(a opamptest.Agent) bool {
+		return a.Connected && opampCollector(a) == "running" && a.Health.GetHealthy() && strings.Contains(a.Effective, "windowsperfcounters")
+	})
+	if guid == "" {
+		t.Error("no MachineGuid")
+	}
+	for k, v := range map[string]string{"host.id": guid, "os.type": "windows", "coremetry.agent.kind": "windows-agent",
+		"coremetry.fleet": "it-fleet", "deployment.environment.name": itEnv} {
+		if a.Description[k] != v {
+			t.Errorf("opamp %s = %q, want %q", k, a.Description[k], v)
+		}
+	}
+	if !strings.HasPrefix(a.Description["os.description"], "Windows Server 2022") || a.Description["coremetry.package.otelcol.version"] == "" {
+		t.Errorf("opamp description: %v", a.Description)
+	}
+
 	// 6b. collector.sha256 pin: a wrong digest keeps the Collector from
 	// starting (only the sink runs; agent.log and the Event Log say why); the
 	// right digest starts it again.
@@ -243,32 +268,17 @@ collector:
 	if out := powershell(t, fmt.Sprintf(`(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='%s';Id=%d} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object { $_.Message -like '*sha256 mismatch*' } | Measure-Object).Count`, ServiceName, evlog.IDFatal)); strings.TrimSpace(out) == "0" {
 		t.Errorf("no sha256 mismatch error (id %d) from %s in the Application log", evlog.IDFatal, ServiceName)
 	}
+	waitAgent(t, srv, "the refused start is visible", time.Minute, func(a opamptest.Agent) bool {
+		return !a.Health.GetHealthy() && strings.Contains(a.Health.GetLastError(), "sha256 mismatch")
+	})
 	writeFile(t, cfgPath, agentCfg(sum, itLogDir))
 	restartService(t, s)
 	waitCollectors(t, 2, 60*time.Second)
 
-	// 6c. Management from Coremetry: a real opamp-go server in this process.
-	token := "cma_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	srv := startOpAMP(t, token)
-	tokenFile := filepath.Join(agentDir, "opamp-token")
-	writeFile(t, tokenFile, token+"\r\n")
-	managed := agentCfg(sum, itLogDir) + fmt.Sprintf("opamp:\n  endpoint: ws://%s%s\n  insecure: true\n  token_file: '%s'\n  fleet: it-fleet\n",
-		itOpAMPAddr, opamptest.Path, tokenFile)
-	writeFile(t, cfgPath, managed)
-	restartService(t, s)
-	a := waitAgent(t, srv, "connected, Collector running", time.Minute, func(a opamptest.Agent) bool {
-		return a.Connected && opampCollector(a) == "running" && a.Effective != ""
+	// 6c. Management from Coremetry, same instance uid as before the restarts.
+	waitAgent(t, srv, "connected again, Collector running", time.Minute, func(a opamptest.Agent) bool {
+		return a.Connected && opampCollector(a) == "running"
 	})
-	guid := strings.TrimSpace(powershell(t, `(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid`))
-	for k, v := range map[string]string{"host.id": guid, "os.type": "windows", "coremetry.agent.kind": "windows-agent",
-		"coremetry.fleet": "it-fleet", "deployment.environment.name": itEnv} {
-		if a.Description[k] != v {
-			t.Errorf("opamp %s = %q, want %q", k, a.Description[k], v)
-		}
-	}
-	if !strings.HasPrefix(a.Description["os.description"], "Windows Server 2022") || a.Description["coremetry.package.otelcol.version"] == "" {
-		t.Errorf("opamp description: %v", a.Description)
-	}
 	// A good intent: the real Collector validates and runs it.
 	good := srv.Publish(map[string]string{"40-fleet-it.yaml": "collection_interval: 20s\nreceivers:\n  windowseventlog: [Application]\n"})
 	a = waitAgent(t, srv, "intent applied", 3*time.Minute, opampStatus(good, "APPLIED"))
@@ -290,7 +300,7 @@ collector:
 	waitAgent(t, srv, "switched on", 3*time.Minute, opampStatus(on, "APPLIED"))
 	waitCollectors(t, 2, 30*time.Second)
 	for _, f := range []string{"agent.log", "otelcol.log"} {
-		if b, _ := os.ReadFile(filepath.Join(itLogDir, f)); strings.Contains(string(b), token) {
+		if b, _ := os.ReadFile(filepath.Join(itLogDir, f)); strings.Contains(string(b), itToken) {
 			t.Errorf("%s contains the token", f)
 		}
 	}

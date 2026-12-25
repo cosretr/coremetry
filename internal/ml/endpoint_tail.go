@@ -262,6 +262,7 @@ func (d *TraceRED) tailTick(ctx context.Context, deps Deps, fams []impFam, base 
 	from := end.Add(-time.Duration(impactWindow-1) * impactStepSec * time.Second)
 	var out []chstore.MLEvent
 	var firstErr error
+	blind := false
 	for _, f := range fams {
 		if f.pin.ID != "http" || f.fl.status == "" {
 			continue // 4xx ve yavaş pay HTTP kavramı; gRPC ayrı
@@ -270,12 +271,13 @@ func (d *TraceRED) tailTick(ctx context.Context, deps Deps, fams []impFam, base 
 		fam := "tail:" + f.pin.ID
 		cnt, skip, err := vmRange(ctx, deps, fam, cq, from, end, impactStepSec, now)
 		if skip || err != nil {
-			firstErr = firstNonNil(firstErr, err)
+			firstErr, blind = firstNonNil(firstErr, err), true
 			continue
 		}
-		c4, _, err4 := vmRange(ctx, deps, fam, q4, from, end, impactStepSec, now)
-		sh, _, errS := vmRange(ctx, deps, fam, sq, from, end, impactStepSec, now)
+		c4, skip4, err4 := vmRange(ctx, deps, fam, q4, from, end, impactStepSec, now)
+		sh, skipS, errS := vmRange(ctx, deps, fam, sq, from, end, impactStepSec, now)
 		firstErr = firstNonNil(firstNonNil(firstErr, err4), errS)
+		blind = blind || skip4 || skipS || err4 != nil || errS != nil
 		w := tailWindow(f, end, cnt, c4, sh)
 		for _, k := range tailCandidates(w, impactRules[impactSlowShare].MinLoad) {
 			open := deps.extends(detEndpointTail, k.svc, k.route)
@@ -288,6 +290,7 @@ func (d *TraceRED) tailTick(ctx context.Context, deps Deps, fams []impFam, base 
 			out = append(out, ev)
 		}
 	}
+	d.setShadowBlind(&d.tailBlind, blind)
 	d.mu.Lock()
 	if firstErr != nil {
 		d.tailNote = "kısmen ölçülüyor: " + truncRunes(firstErr.Error(), 160)

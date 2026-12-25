@@ -708,15 +708,18 @@ func (d *TraceRED) clearRT() {
 // tutulur. Ailesi bilinmeyen koşu, ölçülemeyen aile varsa tutulur.
 func (d *TraceRED) runBlind(ev chstore.MLEvent) bool {
 	if ev.Detector != detSvcResponseTime {
-		return false
+		return d.opRunBlind(ev) // işlem düzeyi: ailenin düşen ölçüsü (trace_red_isolation.go)
 	}
+	fam, _ := evidenceMap(ev.Evidence)["redFamily"].(string)
 	d.mu.Lock()
-	from, ran := d.rtBlindFrom, d.rtRan
+	from, ran, disc := d.rtBlindFrom, d.rtRan, d.discoveryBlindLocked(fam)
 	d.mu.Unlock()
+	if disc {
+		return true
+	}
 	if !ran || from < 0 {
 		return false
 	}
-	fam, _ := evidenceMap(ev.Evidence)["redFamily"].(string)
 	for fi, pin := range anomaly.REDFamilyPins() {
 		if pin.ID == fam {
 			return fi >= from

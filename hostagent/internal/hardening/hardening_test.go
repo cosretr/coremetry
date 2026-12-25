@@ -122,3 +122,18 @@ func TestVerifySHA256(t *testing.T) {
 		t.Fatalf("missing file err = %v", err)
 	}
 }
+
+// A secret (the OpAMP token file) is a finding as soon as others can read it.
+func TestAuditSecret(t *testing.T) {
+	read := func(string) ([]Entry, error) {
+		return []Entry{{SID: SIDSystem, Mask: RightFull}, {SID: SIDUsers, Mask: RightReadExecute}}, nil
+	}
+	got, _ := Audit([]Target{{What: "opamp token file", Path: "/t", Secret: true}, {What: "config file", Path: "/c"}}, read, nil)
+	if len(got) != 1 || !got[0].Secret || !reflect.DeepEqual(got[0].Writers, []string{SIDUsers}) || !strings.Contains(got[0].String(), "readable") {
+		t.Fatalf("findings = %v", got)
+	}
+	locked := func(string) ([]Entry, error) { return toEntries(DataDirACEs()), nil }
+	if got, _ := Audit([]Target{{What: "opamp token file", Path: "/t", Secret: true}}, locked, nil); len(got) != 0 {
+		t.Fatalf("locked down file reported: %v", got)
+	}
+}

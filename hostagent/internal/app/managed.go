@@ -6,7 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
+	"runtime"
 	"sync"
 	"time"
 
@@ -40,13 +40,11 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
 		return err
 	}
+	token := opampclient.TokenSource(cfg.OpAMP) // before the first child process, see there
 	file := filepath.Join(cfg.StateDir, CollectorConfigName)
 	verify := CollectorVerifier(cfg)
 	spec := supervisor.Spec{Path: cfg.Collector.Path, Args: []string{"--config=" + file},
 		Env: append(cfg.ChildEnv(), tu.env...), Output: out, Verify: verify}
-	if cfg.OpAMP.TokenEnv != "" {
-		spec.Env = append(spec.Env, cfg.OpAMP.TokenEnv+"=") // the Collector has no use for the token
-	}
 	eng := control.New(control.Options{
 		StateDir: cfg.StateDir,
 		Render: func(in intent.Intent) ([]byte, error) {
@@ -63,20 +61,41 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 	})
 	id := newIdentity(ctx, cfg, verify, logger)
 	conn := opampclient.New(opampclient.Options{
-		Config: cfg.OpAMP, StateDir: cfg.StateDir, Agent: eng, Identity: id.get,
+		Config: cfg.OpAMP, StateDir: cfg.StateDir, Agent: eng, Identity: id.get, Token: token,
 		Log: logger, Events: events, Timing: tu.conn,
 	})
 	events.Info("started", evlog.IDStarted, "coremetry-agent "+Version+" started.")
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		id.wait(ctx, 10*time.Second) // so the first report is complete
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		firstReport(ctx, eng, id)
 		conn.Run(ctx)
-	})
+	}()
 	eng.Run(ctx) // returns when the Collector has stopped
-	wg.Wait()
+	select {
+	case <-done:
+	case <-time.After(opampStopWait):
+		logger.Printf("opamp: still disconnecting after %s; stopping anyway", opampStopWait)
+	}
 	logger.Printf("coremetry-agent stopped")
 	events.Info("stopped", evlog.IDStopped, "coremetry-agent stopped.")
 	return nil
+}
+
+// opampStopWait — how long stopping waits for the goodbye to the server;
+// well inside the service's own stop budget.
+const opampStopWait = 6 * time.Second
+
+// firstReport waits up to 10 s for the Collector's first start and version,
+// so the first thing Coremetry hears is not "starting".
+func firstReport(ctx context.Context, eng *control.Engine, id *identity) {
+	end := time.Now().Add(10 * time.Second)
+	for time.Now().Before(end) && ctx.Err() == nil {
+		if eng.Settled() && !id.asking() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // renderInput lays the intent over the local configuration. Only the
@@ -98,25 +117,6 @@ func renderInput(cfg *config.Config, in intent.Intent, logger *log.Logger) colle
 	return out
 }
 
-// installCollectorConfig validates b (unless disabled) and swaps it in; on
-// an error the file in use is untouched.
-func installCollectorConfig(ctx context.Context, cfg *config.Config, file string, b []byte) error {
-	if old, err := os.ReadFile(file); err == nil && string(old) == string(b) {
-		return nil
-	}
-	tmp := file + ".new"
-	if err := os.WriteFile(tmp, b, 0o640); err != nil {
-		return err
-	}
-	if !cfg.Collector.SkipValidate {
-		if err := supervisor.Validate(ctx, cfg.Collector.Path, tmp); err != nil {
-			_ = os.Remove(tmp)
-			return err
-		}
-	}
-	return os.Rename(tmp, file)
-}
-
 // identity is the S2 description. The Collector version is asked for in the
 // background, and again when the binary changes.
 type identity struct {
@@ -133,17 +133,24 @@ type identity struct {
 }
 
 func newIdentity(ctx context.Context, cfg *config.Config, verify func() error, logger *log.Logger) *identity {
-	host := cfg.HostName
-	if host == "" {
-		host, _ = os.Hostname()
-	}
-	v := strings.TrimPrefix(Version, "v")
-	i := &identity{ctx: ctx, path: cfg.Collector.Path, verify: verify, log: logger, base: opampclient.Identity{
-		Version: v, Environment: cfg.Environment, Fleet: cfg.OpAMP.Fleet, HostName: host,
-		HostID: platform.HostID(), OSDescription: platform.OSDescription(),
-	}}
+	i := &identity{ctx: ctx, path: cfg.Collector.Path, verify: verify, log: logger, base: hostIdentity(cfg, logger)}
 	i.refresh()
 	return i
+}
+
+// hostIdentity — what does not change while the agent runs.
+func hostIdentity(cfg *config.Config, logger *log.Logger) opampclient.Identity {
+	id := opampclient.Identity{Version: Version, Environment: cfg.Environment, Fleet: cfg.OpAMP.Fleet, HostName: cfg.HostName,
+		OSType: runtime.GOOS, Arch: runtime.GOARCH, OSDescription: platform.OSDescription()}
+	id.Machine, _ = os.Hostname()
+	if id.HostName == "" {
+		id.HostName = id.Machine
+	}
+	var err error
+	if id.HostID, err = platform.HostID(); err != nil {
+		logger.Printf("opamp: host.id unknown: %v", err)
+	}
+	return id
 }
 
 func (i *identity) get() opampclient.Identity {
@@ -151,32 +158,15 @@ func (i *identity) get() opampclient.Identity {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	id := i.base
-	id.Packages = map[string]string{opampclient.PackageAgent: id.Version}
-	if i.version != "" {
-		id.Packages[opampclient.PackageCollector] = i.version
-	}
+	id.CollectorVersion = i.version
 	return id
 }
 
-// wait gives the running version query up to d.
-func (i *identity) wait(ctx context.Context, d time.Duration) {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	for {
-		i.mu.Lock()
-		busy := i.busy
-		i.mu.Unlock()
-		if !busy {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			return
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
+// asking — the running Collector version query is not back yet.
+func (i *identity) asking() bool {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.busy
 }
 
 func (i *identity) refresh() {
@@ -199,7 +189,7 @@ func (i *identity) refresh() {
 			err = i.verify()
 		}
 		if err == nil {
-			v, err = platform.CollectorVersion(i.ctx, i.path)
+			v, err = supervisor.Version(i.ctx, i.path)
 		}
 		if err != nil && i.ctx.Err() == nil {
 			i.log.Printf("collector version unknown: %v", err)

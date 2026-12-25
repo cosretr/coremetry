@@ -75,7 +75,7 @@ func metricVolume(ctx context.Context, deps Deps, pe plannedExpr, svcLabel strin
 	if pe.vol == "" {
 		return nil
 	}
-	rows, skip, err := vmInstant(ctx, deps, "metric:"+pe.family, pe.vol, at, now)
+	rows, skip, err := vmInstant(ctx, deps, metricBackoffKey(pe.family, pe.id+":vol"), pe.vol, at, now)
 	if skip || err != nil {
 		if err != nil {
 			log.Printf("[ml] metric %s/%s hacim sorgusu: %v (kapı bu tik açık)", pe.family, pe.id, err)

@@ -18,6 +18,10 @@ type RuntimeAlertConfig struct {
 	// v0.9.485 öncesi 500/1000'di ve false-pozitif seliydi.
 	GCPauseWarnMs float64 `json:"gcPauseWarnMs"`
 	GCPauseCritMs float64 `json:"gcPauseCritMs"`
+	// GCPauseSustainMin — ihlal kesintisiz bu kadar dakika sürmeden Problem
+	// açılmaz. Varsayılan 5: prod'un 30 gününde 737 GC Problem'inin 646'sı
+	// 5 dakikadan kısa sürdü (medyan 1 dk). 1 = ilk tikte aç (eski davranış).
+	GCPauseSustainMin int `json:"gcPauseSustainMin"`
 	// GC zaman payı (%, pencere). v0.9.440 varsayılanları korunur —
 	// sürdürülmüş pay, pause ortalamasından daha az flap'li bir sinyal.
 	GCShareWarnPct float64 `json:"gcShareWarnPct"`
@@ -33,6 +37,7 @@ func DefaultRuntimeAlerts() RuntimeAlertConfig {
 	return RuntimeAlertConfig{
 		GCPauseWarnMs:     2000,
 		GCPauseCritMs:     3000,
+		GCPauseSustainMin: 5,
 		GCShareWarnPct:    10,
 		GCShareCritPct:    25,
 		HeapPostGCWarnPct: 85,
@@ -73,6 +78,9 @@ func patchRuntimeAlerts(c, d RuntimeAlertConfig) RuntimeAlertConfig {
 	}
 	c.GCPauseWarnMs = f(c.GCPauseWarnMs, d.GCPauseWarnMs)
 	c.GCPauseCritMs = f(c.GCPauseCritMs, d.GCPauseCritMs)
+	if c.GCPauseSustainMin <= 0 || c.GCPauseSustainMin > 60 { // eski blob: alan yok
+		c.GCPauseSustainMin = d.GCPauseSustainMin
+	}
 	c.GCShareWarnPct = f(c.GCShareWarnPct, d.GCShareWarnPct)
 	c.GCShareCritPct = f(c.GCShareCritPct, d.GCShareCritPct)
 	c.HeapPostGCWarnPct = f(c.HeapPostGCWarnPct, d.HeapPostGCWarnPct)

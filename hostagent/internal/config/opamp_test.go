@@ -1,99 +1,122 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 const opampYAML = validYAML + `opamp:
-  endpoint: wss://opamp.example.internal/v1/opamp
-  token_file: C:\ProgramData\Coremetry\Agent\opamp.token
-  fleet: web
+  endpoint: https://coremetry-opamp.example.internal
+  token_file: C:\ProgramData\Coremetry\Agent\opamp-token
 `
 
-func TestOpAMPDefaults(t *testing.T) {
-	if c, err := Parse([]byte(validYAML), "/base"); err != nil || c.OpAMP != nil {
-		t.Fatalf("without the block: %v %+v", err, c.OpAMP)
+func TestOpAMPOptional(t *testing.T) {
+	c, err := Parse([]byte(validYAML), "/base")
+	if err != nil || c.OpAMP != nil {
+		t.Fatalf("without the block: %+v %v", c.OpAMP, err)
 	}
+}
+
+func TestOpAMPDefaults(t *testing.T) {
 	c, err := Parse([]byte(opampYAML), "/base")
 	if err != nil {
 		t.Fatal(err)
 	}
 	o := c.OpAMP
-	if o.Transport != TransportAuto || o.CAFile != c.Gateway.CAFile || o.Proxy != c.Gateway.Proxy || o.NoProxy != c.Gateway.NoProxy {
+	if o.Transport != OpAMPAuto || o.CAFile != c.Gateway.CAFile || o.Proxy != "" {
 		t.Fatalf("defaults: %+v", o)
 	}
-	c, err = Parse([]byte(opampYAML+"  proxy: none\n  ca_file: C:\\own.pem\n  transport: http\n"), "/base")
-	if err != nil {
+	ws, web, err := o.URLs()
+	if err != nil || ws != "wss://coremetry-opamp.example.internal/v1/opamp" || web != "https://coremetry-opamp.example.internal/v1/opamp" {
+		t.Fatalf("urls: %s %s %v", ws, web, err)
+	}
+	// The plain-text lab setup does not inherit the gateway's CA.
+	lab := strings.Replace(opampYAML, "https://coremetry-opamp.example.internal", "http://127.0.0.1:4320/v1/opamp", 1) + "  insecure: true\n"
+	if c, err = Parse([]byte(lab), "/base"); err != nil {
 		t.Fatal(err)
 	}
-	if o = c.OpAMP; o.Proxy != "" || o.NoProxy != "" || o.CAFile != `C:\own.pem` || o.Transport != TransportHTTP {
-		t.Fatalf("own settings: %+v", o)
+	if ws, web, _ := c.OpAMP.URLs(); ws != "ws://127.0.0.1:4320/v1/opamp" || web != "http://127.0.0.1:4320/v1/opamp" {
+		t.Fatalf("lab urls: %s %s", ws, web)
+	}
+}
+
+// Every address form 2698 accepts keeps working, and only those.
+func TestOpAMPEndpointForms(t *testing.T) {
+	const h = "coremetry-opamp.example.internal"
+	for in, want := range map[string]string{
+		"https://" + h: "wss://" + h + "/v1/opamp", "https://" + h + "/": "wss://" + h + "/v1/opamp",
+		"wss://" + h: "wss://" + h + "/v1/opamp", "wss://" + h + ":4320/v1/opamp": "wss://" + h + ":4320/v1/opamp",
+		"https://" + h + "/mgmt/v1/opamp": "wss://" + h + "/mgmt/v1/opamp",
+	} {
+		c, err := Parse([]byte(strings.Replace(opampYAML, "https://"+h, in, 1)), "/base")
+		if err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
+		ws, web, err := c.OpAMP.URLs()
+		if err != nil || ws != want || web != strings.Replace(want, "wss:", "https:", 1) {
+			t.Errorf("%s → %s %s %v", in, ws, web, err)
+		}
+	}
+	for _, in := range []string{"ws://", "http://"} {
+		y := strings.Replace(opampYAML, "https://", in, 1)
+		if _, err := Parse([]byte(y), "/base"); err == nil {
+			t.Errorf("%s accepted without insecure", in)
+		}
+		if _, err := Parse([]byte(y+"  insecure: true\n"), "/base"); err != nil {
+			t.Errorf("%s with insecure: %v", in, err)
+		}
+	}
+}
+
+// The gateway's proxy is never used for the management connection.
+func TestOpAMPProxySettings(t *testing.T) {
+	if !strings.Contains(validYAML, "proxy:") {
+		t.Fatal("the base config must have a gateway proxy")
+	}
+	for add, want := range map[string][2]string{
+		"":                   {"", ""},
+		"  proxy: none\n":    {ProxyNone, ""},
+		"  no_proxy: .x.y\n": {"", ".x.y"},
+		"  proxy: http://p.example.internal:3128\n  no_proxy: a,b\n": {"http://p.example.internal:3128", "a,b"},
+	} {
+		c, err := Parse([]byte(opampYAML+add), "/base")
+		if err != nil || c.OpAMP.Proxy != want[0] || c.OpAMP.NoProxy != want[1] {
+			t.Errorf("%q: %+v %v", add, c.OpAMP, err)
+		}
 	}
 }
 
 func TestOpAMPRejects(t *testing.T) {
-	rep := func(old, new string) string { return strings.Replace(opampYAML, old, new, 1) }
-	const tokLine = "  token_file: C:\\ProgramData\\Coremetry\\Agent\\opamp.token\n"
+	sub := func(old, repl string) string { return strings.Replace(opampYAML, old, repl, 1) }
+	const ep, tf = "https://coremetry-opamp.example.internal", `token_file: C:\ProgramData\Coremetry\Agent\opamp-token`
 	for _, c := range []struct{ name, yaml, want string }{
-		{"plain token", rep(tokLine, "  token: cma_generated-in-test\n"), "opamp.token: a plain-text token is not accepted"},
-		{"plain token next to a file", opampYAML + "  token: cma_generated-in-test\n", "plain-text token"},
-		{"no token", rep(tokLine, ""), "token_file or opamp.token_env"},
-		{"both", opampYAML + "  token_env: COREMETRY_OPAMP_TOKEN\n", "not both"},
-		{"env name", rep(tokLine, "  token_env: 'cma_abc def'\n"), "opamp.token_env"},
-		{"relative token file", rep(tokLine, "  token_file: opamp.token\n"), "opamp.token_file"},
-		{"unknown key", opampYAML + "  interval: 5s\n", "field interval not found"},
-		{"https", rep("wss://", "https://"), "opamp.endpoint"},
-		{"ws", rep("wss://", "ws://"), "opamp.insecure"},
-		{"no path", rep("/v1/opamp", ""), "/v1/opamp"},
-		{"userinfo", rep("wss://", "wss://u:p@"), "opamp.endpoint"},
-		{"query", rep("/v1/opamp", "/v1/opamp?token=x"), "opamp.endpoint"},
-		{"fleet", rep("fleet: web", "fleet: Web Servers"), "opamp.fleet"},
+		{"no scheme", sub(ep, "coremetry-opamp.example.internal:443"), "opamp.endpoint"},
+		{"plaintext", sub(ep, "http://coremetry-opamp.example.internal"), "needs opamp.insecure"},
+		{"insecure https", opampYAML + "  insecure: true\n", "only for http://"},
+		{"credentials", sub(ep, "https://u:pw@coremetry-opamp.example.internal"), "credentials"},
+		{"other scheme", sub(ep, "ftp://coremetry-opamp.example.internal"), "not allowed"},
 		{"transport", opampYAML + "  transport: grpc\n", "opamp.transport"},
-		{"proxy creds", opampYAML + "  proxy: http://u:pw@p:1\n", "opamp.proxy"},
-		{"relative ca", opampYAML + "  ca_file: x.pem\n", "opamp.ca_file"},
+		{"no token", sub(tf, "fleet: web"), "exactly one of"},
+		{"two tokens", opampYAML + "  token_env: X\n", "exactly one of"},
+		{"relative token file", sub(tf, "token_file: opamp-token"), "opamp.token_file"},
+		{"token pasted as env name", sub(tf, "token_env: cma_ab-cd"), "NAME of an environment variable"},
+		{"real token pasted as env name", sub(tf, "token_env: cma_"+strings.Repeat("0a", 32)), "NAME of an environment variable"},
+		{"token inline", sub(tf, "token: cma_generated-in-test"), "opamp.token: a plain-text token is not accepted"},
+		{"token inline next to a file", opampYAML + "  token: cma_generated-in-test\n", "plain-text token"},
+		{"unknown key", opampYAML + "  interval: 5s\n", "field interval not found"},
+		{"query", sub(ep, ep+"/v1/opamp?token=cma_x"), "query"},
+		{"relative ca", opampYAML + "  ca_file: ca.pem\n", "opamp.ca_file"},
+		{"proxy credentials", opampYAML + "  proxy: http://u:pw@proxy.example.internal:8080\n", "opamp.proxy"},
+		{"fleet", opampYAML + "  fleet: Web_1\n", "opamp.fleet"},
 	} {
-		_, err := Parse([]byte(c.yaml), "/base")
-		if err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s: err = %v, want containing %q", c.name, err, c.want)
-		}
-		if err != nil && (strings.Contains(err.Error(), "generated-in-test") || strings.Contains(err.Error(), "token=x") || strings.Contains(err.Error(), "u:p")) {
-			t.Errorf("%s: the message repeats a secret: %v", c.name, err)
-		}
-	}
-	if _, err := Parse([]byte(rep("wss://", "ws://")+"  insecure: true\n"), "/base"); err != nil {
-		t.Errorf("ws with insecure: %v", err)
-	}
-}
-
-func TestReadToken(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "tok")
-	write := func(s string) {
-		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	o := &OpAMP{TokenFile: p}
-	if _, err := o.ReadToken(); err == nil {
-		t.Fatal("missing file accepted")
-	}
-	write("\ufeffcma_abc123\r\n") // Notepad: BOM + CRLF
-	if tok, err := o.ReadToken(); err != nil || tok != "cma_abc123" {
-		t.Fatalf("%q %v", tok, err)
-	}
-	for _, bad := range []string{"", "cmk_abc", "cma_a\ncma_b", "Bearer cma_a"} {
-		write(bad)
-		if _, err := o.ReadToken(); err == nil || (bad != "" && strings.Contains(err.Error(), bad)) {
-			t.Errorf("%q: %v", bad, err)
-		}
-	}
-	t.Setenv("CMA_TEST_TOKEN", " cma_env1 ")
-	if tok, err := (&OpAMP{TokenEnv: "CMA_TEST_TOKEN"}).ReadToken(); err != nil || tok != "cma_env1" {
-		t.Fatalf("%q %v", tok, err)
-	}
-	if _, err := (&OpAMP{TokenEnv: "CMA_TEST_TOKEN_UNSET"}).ReadToken(); err == nil {
-		t.Fatal("unset variable accepted")
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Parse([]byte(c.yaml), "/base")
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want containing %q", err, c.want)
+			}
+			if s := err.Error(); strings.Contains(s, "cma_") || strings.Contains(s, "pw@") {
+				t.Fatalf("secret echoed: %s", s)
+			}
+		})
 	}
 }

@@ -82,7 +82,8 @@ ekranları çevrilmez (operatör kuralı).
 **K1 — Taşıma: WebSocket öncelikli, aynı uçtan düz HTTP.** WS sunucunun itme yapmasını sağlar: konfig, yeniden
 başlatma ve token iptali anında uygulanır. Bağlantı kopması anında görünür. Düz HTTP poll ise proxy dostudur ama
 itme yoktur ve her poll ayrı bir pod'a düşebilir. opamp-go ikisini aynı işleyicide karşılar (X4), seçim ajan
-tarafındadır. Sözleşmede varsayılan `ws`; ara katmanı WS'yi kesen ortamlar için `http` ve 30 sn poll.
+tarafındadır. Sözleşmede varsayılan `ws`; ara katmanı WS'yi kesen ortamlar için `http` ve 30 sn poll. Windows ajanı
+bunu kendisi seçer (`transport: auto`, 2026-12-25): WS'den cevap gelmezse `http`'ye geçer.
 Reddedilen: yalnız HTTP (konfig gecikmesi 30 sn'ye kadar çıkar, kopma 3 poll sonra anlaşılır).
 
 **K2 — Rol: yeni `opamp` rolü, ayrı Deployment, ayrı Service/Route, `:4320`.** `all` rolü bunu da içerir, ancak yalnız `COREMETRY_OPAMP_ENABLED=true` ile (opt-in,
@@ -218,13 +219,13 @@ entity'si üzerinden yapılır. Çevrimdışı pod satırları 7 gün sonra `for
 *Yeniden bağlanma mı, klon mu (2026-12-25).* Aradaki aracı (NetScaler, OpenShift Route) bağlantıyı sunucuya haber vermeden
 düşürebilir. Ajan bu yüzden WebSocket yükseltmesine ve her HTTP isteğine iki başlık koyar: `Coremetry-Agent-Process` (süreç
 başına bir kez üretilen rasgele kimlik) ve `Coremetry-Host-Id` (S2 `host.id`; Windows: MachineGuid, okunamazsa gönderilmez).
-Taşıyıcı başlıktır, çünkü opamp-go aynı oturumda yeniden bağlanınca ilk mesajda description göndermez. Başlık göndermeyen ajan
-ve Collector'lar önceki davranışta kalır. Kod: `internal/opamp/opampsrv/claim.go`.
+Taşıyıcı başlıktır, çünkü opamp-go aynı oturumda yeniden bağlanınca ilk mesajda description göndermez. Başlık göndermeyen
+(v0.10.2698–2700 ajanı, düz Collector) yoklamayla ayrılır. Kod: `internal/opamp/opampsrv/claim.go`.
 
 | UID'nin sahibi | Gelen bağlantı | Karar |
 |---|---|---|
 | 1×heartbeat'ten (30 sn) uzun sessiz ya da `AgentDisconnect` gönderdi | herhangi | devralır |
-| son 30 sn'de konuştu | başlık yok | klon: yeni UID |
+| son 30 sn'de konuştu | başlık yok | WebSocket: yoklama. HTTP: karşılaştırılmaz, ayrı kayıt |
 | son 30 sn'de konuştu | aynı süreç kimliği | yeniden bağlanma: hemen devralır |
 | 2 dk'dan sık aralıklarla üst üste 3 kez devralındı | aynı süreç kimliği | yoklama (bellekle kopyalanmış makine olabilir) |
 | son 30 sn'de konuştu | süreç farklı, iki makine kimliği de biliniyor ve farklı | klon: yeni UID |
@@ -243,7 +244,7 @@ gövdeyi yeni UID'nin host katmanı olarak **önce** yayınlar (yazan `coremetry
 UID de vermez, sonraki mesajda yeniden dener. İkinci onay istenmez: yeni bir karar değil, onaylı kapatmanın sürmesidir;
 açmak normal onay yolundan geçer. Kapatmayan host katmanı taşınmaz.
 
-*Kalan sınırlar:* başlıkları silen bir aracıda önceki davranış geçerlidir (kapatma yine korunur). Yalnız HTTP kullanan, bellekle
+*Kalan sınırlar:* başlıkları silen bir aracıda ajan başlıksız sayılır; başka pod'a bağlanan başlıksız klon ayrılmaz. Yalnız HTTP kullanan, bellekle
 kopyalanmış iki makine ayırt edilemez.
 
 **S2 — Agent description öznitelikleri.**

@@ -179,9 +179,12 @@ func (e *Evaluator) evaluateRuntimePods(ctx context.Context) {
 		return
 	}
 	cfg := e.store.GetRuntimeAlerts(ctx)
+	seen := make(map[string]bool, len(pauses))
 	for _, s := range pauses {
+		seen[runtimeProblemID("jvm-gc", s.Instance, s.Subkey)] = true
 		e.reconcileRuntimeGC(ctx, s, cfg, snap)
 	}
+	pruneGCSince(e.gcSince, seen)
 	for _, a := range acts {
 		e.reconcileRuntimeGCShare(ctx, a, cfg, snap)
 	}

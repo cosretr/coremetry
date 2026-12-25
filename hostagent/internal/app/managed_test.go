@@ -49,6 +49,10 @@ func TestMain(m *testing.M) {
 		fmt.Println("Error: cannot open channel crash")
 		os.Exit(1)
 	}
+	if os.Getenv("CMA_TEST_TOKEN") != "" {
+		fmt.Println("the Collector inherited the agent token")
+		os.Exit(1)
+	}
 	time.Sleep(10 * time.Minute)
 	os.Exit(0)
 }
@@ -65,6 +69,8 @@ type e2e struct {
 	srv *opamptest.Server
 	cfg *config.Config
 	log *syncBuf
+	// token — the agent takes it out of the environment, so every run gets it anew.
+	token string
 }
 
 func newE2E(t *testing.T) *e2e {
@@ -72,20 +78,21 @@ func newE2E(t *testing.T) *e2e {
 	t.Setenv("APP_FAKE_COLLECTOR", "1")
 	token := "cma_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	t.Setenv("CMA_TEST_TOKEN", token)
-	x := &e2e{srv: opamptest.New(token), log: &syncBuf{}}
+	x := &e2e{srv: opamptest.New(token), log: &syncBuf{}, token: token}
 	hs := httptest.NewUnstartedServer(x.srv)
 	hs.Config.ConnContext = x.srv.ConnCtx
 	hs.Start()
 	t.Cleanup(hs.Close)
 	x.cfg = testCfg(t, false)
 	x.cfg.Collector.Path = os.Args[0]
-	x.cfg.OpAMP = &config.OpAMP{Endpoint: strings.Replace(hs.URL, "http:", "ws:", 1) + opamptest.Path,
-		TokenEnv: "CMA_TEST_TOKEN", Fleet: "web", Transport: config.TransportAuto, Insecure: true}
+	x.cfg.OpAMP = &config.OpAMP{Endpoint: hs.URL,
+		TokenEnv: "CMA_TEST_TOKEN", Fleet: "web", Transport: config.OpAMPAuto, Insecure: true}
 	return x
 }
 
 func (x *e2e) run(t *testing.T) (stop func()) {
 	t.Helper()
+	t.Setenv("CMA_TEST_TOKEN", x.token)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	tu := tuning{window: 6 * time.Second, settle: 200 * time.Millisecond, tick: 20 * time.Millisecond,
@@ -220,7 +227,7 @@ func TestManagedEndToEnd(t *testing.T) {
 	if len(x.srv.UIDs()) != 1 {
 		t.Errorf("uids %v", x.srv.UIDs())
 	}
-	if l := x.log.String(); strings.Contains(l, os.Getenv("CMA_TEST_TOKEN")) {
+	if l := x.log.String(); strings.Contains(l, x.token) {
 		t.Error("token in the log")
 	}
 }
@@ -232,7 +239,7 @@ func TestManagedWithoutCoremetry(t *testing.T) {
 		"refused token": func(x *e2e) { x.srv.SetToken("cma_other") },
 		"down":          func(x *e2e) { x.srv.Down(true) },
 		"garbage":       func(x *e2e) { x.srv.Garbage(true) },
-		"no token":      func(x *e2e) { x.cfg.OpAMP.TokenEnv = "CMA_TEST_TOKEN_UNSET" },
+		"no token":      func(x *e2e) { x.token = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := newE2E(t)

@@ -39,3 +39,19 @@ func TestPatchRuntimeAlerts(t *testing.T) {
 		}
 	})
 }
+
+// v0.10.2700 — alanı taşımayan eski kayıt ve aralık dışı değer varsayılana
+// (5 dk) düşer; operatörün seçtiği geçerli değer korunur.
+func TestPatchRuntimeAlertsGCSustain(t *testing.T) {
+	d := DefaultRuntimeAlerts()
+	if d.GCPauseSustainMin != 5 {
+		t.Fatalf("varsayılan %d, beklenen 5", d.GCPauseSustainMin)
+	}
+	for in, want := range map[int]int{0: 5, -1: 5, 61: 5, 1: 1, 10: 10, 60: 60} {
+		c := d
+		c.GCPauseSustainMin = in
+		if got := patchRuntimeAlerts(c, d).GCPauseSustainMin; got != want {
+			t.Errorf("GCPauseSustainMin %d → %d, beklenen %d", in, got, want)
+		}
+	}
+}

@@ -21,7 +21,7 @@ Sözleşme: `opamp-server-design.md` §S1–S6. Tasarım: `windows-agent-design.
 
    ```yaml
    opamp:
-     endpoint: wss://coremetry.example.internal/v1/opamp
+     endpoint: https://coremetry-opamp.example.internal
      token_file: C:\ProgramData\Coremetry\Agent\opamp-token
      fleet: web
    ```
@@ -29,13 +29,14 @@ Sözleşme: `opamp-server-design.md` §S1–S6. Tasarım: `windows-agent-design.
 
 | Anahtar | Anlamı | Varsayılan |
 |---|---|---|
-| `endpoint` | `wss://host[:port]/v1/opamp`; yol zorunlu | — |
+| `endpoint` | `https://host[:port]` (`wss://` da olur); yol yazılmazsa `/v1/opamp` | — |
 | `token_file` / `token_env` | Token'ın dosyası (tam yol) ya da ortam değişkeninin adı; tam olarak biri. Token'ı yapılandırmaya yazmak (`token:`) hatadır | — |
 | `fleet` | Grup adı: küçük harf, rakam, `-`; en çok 63 | boş |
 | `ca_file` | Kurum CA paketi (PEM) | `gateway.ca_file` |
-| `proxy`, `no_proxy` | `http://host:port`; `none` = gateway proxy'sini kullanma | `gateway` değerleri |
+| `proxy` | `http://host:port` ya da `https://host:port`; `none` = doğrudan. `gateway.proxy` bu bağlantıda kullanılmaz | makinenin `HTTPS_PROXY` / `NO_PROXY` değişkenleri |
+| `no_proxy` | Proxy'siz gidilecek adresler, `NO_PROXY` yazımıyla | boş |
 | `transport` | `auto`, `ws`, `http` | `auto` |
-| `insecure` | `ws://` izni; token düz metin gider, yalnız laboratuvar | `false` |
+| `insecure` | `http://` (`ws://`) izni; token düz metin gider, yalnız laboratuvar | `false` |
 
 Bu blok uzaktan değiştirilemez.
 
@@ -70,13 +71,13 @@ Başarısız aynı belge servis yeniden başlayana kadar tekrar denenmez; düzel
 Collector etkilenmez. Son geçerli uzak ayar diskte durur ve servis yeniden başlasa da bağlantısız uygulanır. Ajan artan aralıkla
 yeniden dener (en çok 1 dakika; token reddedilirse en çok 5 dakika). Event Log'a saatte en çok bir uyarı düşer (kimlik 130).
 
-`transport: auto` iken WebSocket art arda üç kez geçemezse ajan HTTP'ye iner ve 30 saniyede bir sorar. WebSocket'i 1 dakika sonra
+`transport: auto` iken WebSocket art arda üç kez geçemezse ya da açılıp 30 saniye cevap vermezse ajan HTTP'ye iner ve 30 saniyede bir sorar. WebSocket'i 1 dakika sonra
 yeniden dener; her başarısız denemede bekleme ikiye katlanır (en çok 30 dakika). HTTP de kesilip geri gelirse bekleme yine 1 dakikaya iner. HTTP'de ayarlar 30 saniyeye kadar gecikir ve duran ajan listede geç çevrimdışı olur.
 
 | `agent.log` / belirti | Bakılacak yer |
 |---|---|
 | `401` | Token iptal edilmiş ya da yanlış. Dosyaya yenisini yazın; servis yeniden başlatılmaz, en geç 5 dakikada bağlanır |
-| `opamp.token_file: ...` | Dosya yok, boş ya da servis hesabı okuyamıyor |
+| `token file ...` | Dosya yok, boş, `cma_` token'ı değil ya da servis hesabı okuyamıyor |
 | `certificate signed by unknown authority` | `ca_file` |
 | `scope_mismatch` | Token'ın ortamı ile `environment` farklı |
 | `WebSocket does not get through` | Aradaki proxy yükseltmeyi kesiyor; HTTP ile çalışır, bir şey yapmak gerekmez |
@@ -100,11 +101,9 @@ Kontrol: `agent.log` içinde `connected to Coremetry over WebSocket` yazmalı. `
 
 ## Bilinen sınırlar
 
-- `proxy: none` yalnız bu yapılandırmadaki proxy'yi kapatır. Makine genelinde `HTTPS_PROXY` tanımlıysa WebSocket yine onu
-  kullanır; o durumda `transport: http` seçin ya da adresi makinenin `NO_PROXY` değerine ekleyin.
-- `https://` şemalı proxy üzerinden WebSocket kurulamaz; `auto` HTTP'ye iner.
 - `coremetry-agent render` yalnız yerel yapılandırmayı gösterir. Çalışan hâli Settings → Agents'ta ve state klasöründeki
   `collector.yaml` dosyasındadır.
-- Sunucu imajını kopyalarken state klasöründeki `instance_uid` dosyasını silin. Kopya bağlanırsa sunucu ona yeni kimlik verir;
-  asıl sunucu "Ajanı kapat" ile kapalıysa kopya da kapalı gelir ve kendi çekmecesinden açılır.
+- Kimlik (`state` klasöründeki `opamp-instance-uid`) makineye bağlıdır: kopyalanan imaj ya da adı değiştirilen sunucu listeye
+  yeni bir ajan olarak girer. Asıl sunucunun kendi
+  ayarları (kapatma dahil) kopyaya geçmez, ortam ve fleet ayarları geçer. Adı değiştirilen sunucunun eski satırı 7 gün sonra "Unutuldu" olur.
 - Paket yükseltme, uzaktan yeniden başlatma ve süreç envanteri bu sürümde yoktur.

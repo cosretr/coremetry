@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/intent"
 )
@@ -89,9 +90,23 @@ func WriteAtomic(path string, b []byte, mode os.FileMode) error {
 	if err := os.WriteFile(tmp, b, mode); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := Replace(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
 	return nil
+}
+
+// Replace — os.Rename that waits out a reader. On Windows a file that is open
+// for reading (a virus scanner looks at it) cannot be replaced; failing at
+// once would keep the Collector down.
+func Replace(tmp, path string) error {
+	var err error
+	for range 20 {
+		if err = os.Rename(tmp, path); err == nil || errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
 }
