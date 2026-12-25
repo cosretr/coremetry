@@ -33,7 +33,7 @@ func (f *hostLogsFakeLogs) Backend() string { return "elasticsearch" }
 
 type hostLogsFakeTable struct {
 	rows  []chstore.LogRow
-	seen  bool
+	own   []time.Time // sunucunun tablodaki satır zamanları, eskiden yeniye
 	err   error
 	reads []chstore.ServerLogQuery
 }
@@ -42,8 +42,13 @@ func (f *hostLogsFakeTable) ServerLogs(_ context.Context, q chstore.ServerLogQue
 	f.reads = append(f.reads, q)
 	return f.rows, f.err
 }
-func (f *hostLogsFakeTable) ServerLogsHostSeen(context.Context, string, time.Time, time.Time) (bool, error) {
-	return f.seen, nil
+func (f *hostLogsFakeTable) ServerLogsHostFirst(_ context.Context, _ string, from, to time.Time) (time.Time, bool, error) {
+	for _, ts := range f.own {
+		if !ts.Before(from) && !ts.After(to) {
+			return ts, true, nil
+		}
+	}
+	return time.Time{}, false, nil
 }
 
 type hostLogsBody struct {
@@ -51,7 +56,8 @@ type hostLogsBody struct {
 	Logs         []logstore.LogRecord `json:"logs"`
 	Source       string               `json:"source"`
 	LogsBackend  string               `json:"logsBackend"`
-	EnabledSince time.Time            `json:"enabledSince"`
+	CompleteFrom time.Time            `json:"completeFrom"`
+	NeverSeen    bool                 `json:"neverSeen"`
 	Degraded     bool                 `json:"degraded"`
 }
 
@@ -77,11 +83,23 @@ func hostLogsWindowQuery(from, to time.Time) string {
 }
 
 func TestHostLogsSourceSelection(t *testing.T) {
-	since := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	on := chstore.ServerLogsState{Settings: chstore.ServerLogsSettings{Enabled: true, EnabledSince: since}, TableReady: true}
-	row := []chstore.LogRow{{Body: "tablo", SeverityNumber: 17}}
+	const day = 24 * time.Hour
 	now := time.Now()
-	recent := hostLogsWindowQuery(now.Add(-time.Hour), now)
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	state := func(since time.Duration, mut func(*chstore.ServerLogsState)) chstore.ServerLogsState {
+		st := chstore.ServerLogsState{Settings: chstore.ServerLogsSettings{Enabled: true, EnabledSince: ago(since)}, TableReady: true}
+		if mut != nil {
+			mut(&st)
+		}
+		return st
+	}
+	on := state(60*day, nil)
+	unready := state(60*day, func(st *chstore.ServerLogsState) { st.TableReady = false })
+	unconfirmed := state(60*day, func(st *chstore.ServerLogsState) { st.UnconfirmedAt = ago(20 * time.Minute) })
+	row := []chstore.LogRow{{Body: "tablo", SeverityNumber: 17}}
+	recent := hostLogsWindowQuery(ago(time.Hour), now)
+	steady := []time.Time{ago(10 * day), ago(30 * time.Minute)} // eskiden beri yazan sunucu
+	const table, store = "server_logs", "logs"
 	for _, c := range []struct {
 		name       string
 		state      chstore.ServerLogsState
@@ -92,14 +110,29 @@ func TestHostLogsSourceSelection(t *testing.T) {
 		degraded   bool
 		tableReads int
 		storeCalls int
+		complete   time.Duration // completeFrom ne kadar önce; -1 = alan yok
+		neverSeen  bool
 	}{
-		{"kapalı → ana depo, tablo okunmaz", chstore.ServerLogsState{}, hostLogsFakeTable{rows: row}, recent, "logs", "ana depo", false, 0, 1},
-		{"açık + satır → ana depo çağrılmaz", on, hostLogsFakeTable{rows: row}, recent, "server_logs", "tablo", false, 1, 0},
-		{"açık + boş ama host görülmüş → olay yok", on, hostLogsFakeTable{seen: true}, recent, "server_logs", "", false, 1, 0},
-		{"açık + host hiç yok → ana depo", on, hostLogsFakeTable{}, recent, "logs", "ana depo", false, 1, 1},
-		{"açık + CH hatası → degraded, ES'e düşmez", on, hostLogsFakeTable{err: errors.New("timeout")}, recent, "server_logs", "", true, 1, 0},
-		{"açık + tablo yok → ana depo", on, hostLogsFakeTable{err: &clickhouse.Exception{Code: 60}}, recent, "logs", "ana depo", false, 1, 1},
-		{"açık + pencere saklama dışında → ana depo", on, hostLogsFakeTable{rows: row}, hostLogsWindowQuery(now.Add(-30*24*time.Hour), now.Add(-20*24*time.Hour)), "logs", "ana depo", false, 0, 1},
+		{"kapalı → ana depo, tablo okunmaz", chstore.ServerLogsState{}, hostLogsFakeTable{rows: row}, recent, store, "ana depo", false, 0, 1, -1, false},
+		{"satır var, pencere örtülü → ana depo çağrılmaz", on, hostLogsFakeTable{rows: row, own: steady}, recent, table, "tablo", false, 1, 0, -1, false},
+		{"boş, pencere örtülü → olay yok", on, hostLogsFakeTable{own: steady}, recent, table, "", false, 1, 0, -1, false},
+		{"host pencerede yazmamış → ana depo", on, hostLogsFakeTable{own: steady[:1]}, recent, store, "ana depo", false, 1, 1, -1, false},
+		{"host tabloda hiç yok → ana depo + neverSeen", on, hostLogsFakeTable{}, recent, store, "ana depo", false, 1, 1, -1, true},
+		{"CH hatası → degraded, ES'e düşmez", on, hostLogsFakeTable{err: errors.New("timeout")}, recent, table, "", true, 1, 0, -1, false},
+		{"tablo yok → ana depo", on, hostLogsFakeTable{err: &clickhouse.Exception{Code: 60}}, recent, store, "ana depo", false, 1, 1, -1, false},
+		{"pencere saklama dışında → ana depo", on, hostLogsFakeTable{rows: row}, hostLogsWindowQuery(ago(30*day), ago(20*day)), store, "ana depo", false, 0, 1, -1, false},
+
+		{"pencere saklamadan uzun, boş → ana depo", on, hostLogsFakeTable{own: steady}, hostLogsWindowQuery(ago(30*day), now), store, "ana depo", false, 1, 1, -1, false},
+		{"pencere saklamadan uzun, satır var → kapsam başı", on, hostLogsFakeTable{rows: row, own: []time.Time{ago(14*day - time.Second)}}, hostLogsWindowQuery(ago(30*day), now), table, "tablo", false, 1, 0, 14 * day, false},
+		{"pencere = saklama → not yok", on, hostLogsFakeTable{rows: row, own: []time.Time{ago(14*day - time.Second)}}, hostLogsWindowQuery(ago(14*day), now), table, "tablo", false, 1, 0, -1, false},
+		{"yazım logs'a dönmüş, boş → ana depo", unready, hostLogsFakeTable{own: steady}, recent, store, "ana depo", false, 1, 1, -1, false},
+		{"yazım logs'a dönmüş, satır var → şimdiye dek eksik olabilir", unready, hostLogsFakeTable{rows: row, own: steady}, recent, table, "tablo", false, 1, 0, 0, false},
+		{"yazım logs'a dönmüş, host hiç yok → logs: on ipucu yok", unready, hostLogsFakeTable{}, recent, store, "ana depo", false, 1, 1, -1, false},
+		{"pencere içinde yoklama düşmüş, boş → ana depo", unconfirmed, hostLogsFakeTable{own: steady}, recent, store, "ana depo", false, 1, 1, -1, false},
+		{"pencere içinde yoklama düşmüş, satır var", unconfirmed, hostLogsFakeTable{rows: row, own: steady}, recent, table, "tablo", false, 1, 0, 20 * time.Minute, false},
+		{"ajan pencere içinde güncellendi, boş → ana depo", on, hostLogsFakeTable{own: steady[1:]}, recent, store, "ana depo", false, 1, 1, -1, false},
+		{"ajan pencere içinde güncellendi, satır var", on, hostLogsFakeTable{rows: row, own: steady[1:]}, recent, table, "tablo", false, 1, 0, 30 * time.Minute, false},
+		{"kapatılıp yeniden açılmış: eski dönemin satırları listede, kapsam son açılıştan", state(2*day, nil), hostLogsFakeTable{rows: row, own: steady}, hostLogsWindowQuery(ago(7*day), now), table, "tablo", false, 1, 0, 2 * day, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			resetServerLogs(t, c.state)
@@ -118,8 +151,14 @@ func TestHostLogsSourceSelection(t *testing.T) {
 			if len(tbl.reads) != c.tableReads || len(logs.calls) != c.storeCalls {
 				t.Errorf("tablo %d, ana depo %d okuma", len(tbl.reads), len(logs.calls))
 			}
-			if wantSince := c.source == "server_logs" && !c.degraded; b.EnabledSince.Equal(since) != wantSince {
-				t.Errorf("enabledSince %v", b.EnabledSince)
+			if c.complete < 0 && !b.CompleteFrom.IsZero() {
+				t.Errorf("completeFrom %v, beklenmiyordu", b.CompleteFrom)
+			}
+			if c.complete >= 0 && b.CompleteFrom.Sub(ago(c.complete)).Abs() > 5*time.Second {
+				t.Errorf("completeFrom %v, want ~%v", b.CompleteFrom, ago(c.complete))
+			}
+			if b.NeverSeen != c.neverSeen {
+				t.Errorf("neverSeen = %t", b.NeverSeen)
 			}
 		})
 	}
@@ -186,6 +225,8 @@ func TestHostLogsKeyDistinct(t *testing.T) {
 		hostLogsKey("h", base, "1", "2", "ch", chstore.ServerLogsState{}),
 		hostLogsKey("h", base, "1", "2", "es", on),
 		hostLogsKey("h", base, "1", "2", "es", chstore.ServerLogsState{Settings: on.Settings, Retention: time.Hour}),
+		hostLogsKey("h", base, "1", "2", "es", chstore.ServerLogsState{Settings: on.Settings, TableReady: true}),
+		hostLogsKey("h", base, "1", "2", "es", chstore.ServerLogsState{Settings: on.Settings, UnconfirmedAt: time.Unix(5, 0)}),
 	}
 	seen := map[string]int{}
 	for i, k := range keys {

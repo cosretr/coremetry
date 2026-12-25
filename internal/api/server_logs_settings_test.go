@@ -20,14 +20,16 @@ type fakeServerLogsStore struct {
 	status    chstore.ServerLogsTableStatus
 	statusErr error
 	retention chstore.RetentionSpec
+	stored    chstore.ServerLogsSettings
 	saved     []chstore.ServerLogsSettings
 	applied   chan struct{}
 }
 
-func (f *fakeServerLogsStore) SaveServerLogs(_ context.Context, c chstore.ServerLogsSettings) (chstore.ServerLogsSettings, error) {
+func (f *fakeServerLogsStore) SaveServerLogs(_ context.Context, c chstore.ServerLogsSettings) (prev, saved chstore.ServerLogsSettings, err error) {
+	prev, f.stored = f.stored, c
 	f.saved = append(f.saved, c)
 	chstore.SetServerLogs(chstore.ServerLogsState{Settings: c, TableReady: c.Enabled})
-	return c, nil
+	return prev, c, nil
 }
 func (f *fakeServerLogsStore) ServerLogsTableStatus(context.Context) (chstore.ServerLogsTableStatus, error) {
 	return f.status, f.statusErr
@@ -124,6 +126,22 @@ func TestServerLogsSettingsRolesAndAudit(t *testing.T) {
 				t.Error("açılışta saklama süresi hizalanmadı")
 			}
 		}
+	}
+}
+
+// Birden çok API podu: anahtar başka podda açıldı, bu podun kopyası daha
+// "kapalı". Audit'in "önce" değeri kayıtlı ayardır.
+func TestServerLogsAuditBeforeIsStoredValue(t *testing.T) {
+	f, s, mux := serverLogsEnv(t)
+	f.stored = chstore.ServerLogsSettings{Enabled: true}
+	if chstore.CurrentServerLogs().Settings.Enabled {
+		t.Fatal("ön koşul: podun kopyası kapalı")
+	}
+	if w := rulesDo(mux, "PUT", "/api/settings/server-logs", `{"enabled":false}`, auth.RoleAdmin, ""); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if a := nextAudit(t, s); a.Details != `{"after":{"enabled":false},"before":{"enabled":true}}` {
+		t.Errorf("audit %s", a.Details)
 	}
 }
 

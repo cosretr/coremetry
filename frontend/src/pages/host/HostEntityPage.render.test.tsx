@@ -201,28 +201,31 @@ describe('HostEntityPage', () => {
   };
   const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ ...EVENTS.logs[0], timestamp: 1e18 - i }));
 
-  it('main log store, nothing found: says that the agent needs logs: on; no "show more" there', async () => {
+  it('main log store: an empty list is only "no errors"; no "show more" there', async () => {
     const e = await openEvents({ logs: [] });
-    expect(e.note()).toContain('No error events in this window');
-    expect(e.note()).toContain('logs: on');
+    expect(e.note()).toBe('No error events in this window'); // switch off: no advice about the agent
     expect(e.link()).toBeTruthy();
-    m.logs = [];
     unmount();
     const full = await openEvents({ logs: rows(10) });
     expect(full.note()).toBe('');
     expect(full.more()).toBeUndefined();
   });
 
-  it('server log table: empty means no errors; the switch-on time is named only when the window starts before it', async () => {
-    const old = new Date(Date.now() - 30 * 86_400_000).toISOString();
-    const e = await openEvents({ logs: [], source: 'server_logs', enabledSince: old });
-    expect(e.note()).toBe('No error events in this window');
+  it('"logs: on" is suggested only when the server log table has never seen this server', async () => {
+    const e = await openEvents({ logs: [], neverSeen: true });
+    expect(e.note()).toContain('logs: on');
     unmount();
-    const fresh = await openEvents({ source: 'server_logs', logsBackend: 'clickhouse', enabledSince: new Date(Date.now() - 60_000).toISOString() });
-    expect(fresh.note()).toContain('Nothing before');
-    expect(fresh.link()).toBeTruthy(); // older rows are still in Logs
+    const found = await openEvents({ neverSeen: true }); // an old agent's events are in the main store
+    expect(found.note()).toBe('');
+  });
+
+  it('server log table: a window it does not cover from the start is named, and Logs stays linked', async () => {
+    const part = await openEvents({ source: 'server_logs', logsBackend: 'clickhouse', completeFrom: new Date(Date.now() - 60_000).toISOString() });
+    expect(part.note()).toMatch(/^Events before .+ may be missing from this list\.$/);
+    expect(part.link()).toBeTruthy(); // the older rows are in Logs
     unmount();
-    const own = await openEvents({ source: 'server_logs', logsBackend: 'clickhouse', enabledSince: old });
+    const own = await openEvents({ logs: [], source: 'server_logs', logsBackend: 'clickhouse' });
+    expect(own.note()).toBe('No error events in this window');
     expect(own.link()).toBeNull(); // these rows are not in Logs
   });
 

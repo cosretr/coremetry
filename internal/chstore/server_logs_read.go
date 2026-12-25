@@ -86,22 +86,26 @@ func (s *Store) ServerLogs(ctx context.Context, q ServerLogQuery) ([]LogRow, err
 	return out, rows.Err()
 }
 
-// serverLogsAnySQL — SAF: pencerede host'un HERHANGİ bir satırı.
-func serverLogsAnySQL(host string, from, to time.Time, skipShards string) (string, []any) {
+// serverLogsFirstSQL — SAF: aralıkta host'un EN ESKİ satırı. (host_name, time)
+// anahtar sırası: LIMIT 1 ilk granülde durur.
+func serverLogsFirstSQL(host string, from, to time.Time, skipShards string) (string, []any) {
 	where, args := serverLogsWhere(host, from, to)
-	return "SELECT count() FROM (SELECT 1 FROM server_logs " + where + " LIMIT 1) SETTINGS max_execution_time = 5, " + skipShards, args
+	return "SELECT count(), max(toUnixTimestamp64Nano(time)) FROM (SELECT time FROM server_logs " + where +
+		" ORDER BY time LIMIT 1) SETTINGS max_execution_time = 5, " + skipShards, args
 }
 
-// ServerLogsHostSeen — boş sonucu ayırır: true = sunucu bu tabloya yazıyor,
-// süzgece uyan satır yok; false = sunucu (eski ajan) bu tabloda hiç yok.
-func (s *Store) ServerLogsHostSeen(ctx context.Context, host string, from, to time.Time) (bool, error) {
-	sql, args := serverLogsAnySQL(host, from, to, s.shardSkipSetting())
+// ServerLogsHostFirst — host'un aralıktaki en eski satırının zamanı; ok=false:
+// sunucu bu aralıkta tabloya hiç yazmamış.
+func (s *Store) ServerLogsHostFirst(ctx context.Context, host string, from, to time.Time) (first time.Time, ok bool, err error) {
+	sql, args := serverLogsFirstSQL(host, from, to, s.shardSkipSetting())
 	var n uint64
-	if err := s.telemetryReadConn().QueryRow(ctx, sql, args...).Scan(&n); err != nil {
-		return false, err
+	var ns int64
+	if err := s.telemetryReadConn().QueryRow(ctx, sql, args...).Scan(&n, &ns); err != nil || n == 0 {
+		return time.Time{}, false, err
 	}
-	return n > 0, nil
+	return time.Unix(0, ns).UTC(), true, nil
 }
 
-// IsServerLogsTableMissing — okuma kod 60 ile düştü (tablo kurulu değil).
-func IsServerLogsTableMissing(err error) bool { return isCHUnknownTable(err) }
+// IsServerLogsTableMissing — okuma, tablo (bir shard'da) kurulu olmadığı için
+// düştü.
+func IsServerLogsTableMissing(err error) bool { return isServerLogsTableAbsent(err) }

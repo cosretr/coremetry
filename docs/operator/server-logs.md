@@ -105,7 +105,8 @@ satırından değişir.
 
 | Belirti | Bakılacak yer |
 |---|---|
-| Sunucu sayfası "ajan logları kendiliğinden göndermez" diyor | Ajan ayarında `logs: on` var mı, servis yeniden başladı mı |
+| Sunucu sayfası "bu sunucudan henüz kayıt yok" diyor | Ajan ayarında `logs: on` var mı, servis yeniden başladı mı, ajan bu özelliği getiren sürümde mi |
+| Sunucu sayfası "… öncesindeki olaylar bu listede eksik olabilir" diyor | Arıza değil: tablo o andan öncesini bütün taşımıyor (yeni açıldı, saklama süresi doldu, ajan yeni güncellendi ya da ClickHouse sunucularından birine ulaşılamadı). Eskisi için "Loglar'da aç" |
 | Ajan gönderiyor, tablo boş | Merkezi Collector'da `logs/serverlogs` hattı var mı, Coremetry adresine ulaşıyor mu |
 | Loglar geliyor ama ana log deposuna yazılıyor | Ajan eski (kayıtta `coremetry.agent.kind` yok) ya da anahtar kapalı |
 | Kart "zamanı … bir günden fazla ileride" diyor | O sunucuların saati yanlış; kayıtlar kaybolmaz, öbür logların yanına yazılır |

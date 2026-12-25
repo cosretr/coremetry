@@ -113,8 +113,8 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 		{"retention.logs", sp.Logs, "logs", "time", true},
 		{"retention.metrics", sp.Metrics, "metric_points", "time", true},
 		{"retention.profiles", sp.Profiles, "profiles", "start_time", true},
-		// EN SONDA: tablo yoksa (dış Distributed'da 0018 koşulmamış) hiçbir
-		// sinyalin TTL'ini engellemesin; ALTER atlanır, değer yine kaydedilir.
+		// EN SONDA ve tablo yoksa (dış Distributed'da 0018 koşulmamış, bir
+		// replika eksik) hata DEĞİL: aşağıda kod 60 loglanır, değer kaydedilir.
 		{ServerLogsRetentionKey, sp.ServerLogs, ServerLogsTable, "time", true},
 	}
 	var probe *retentionProbe
@@ -141,14 +141,6 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 		// Ayar satırı zaten kayıtlı (değer oradan okundu) → persist de gerekmez.
 		if probe.tableCurrent(p.table, ttl) {
 			skipped++
-			continue
-		}
-		if p.table == ServerLogsTable && s.serverLogsAltersSkipped(ctx) {
-			if !skipCurrent { // açılışta değer zaten kayıttan okundu
-				if err := s.upsertSetting(ctx, p.key, p.val, actor); err != nil {
-					return fmt.Errorf("persist %s: %w", p.key, err)
-				}
-			}
 			continue
 		}
 		applied++
@@ -184,7 +176,12 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 			if ddlWorkerDown(err) {
 				return fmt.Errorf("apply TTL on %s: %s", p.table, ddlWorkerDownReason(err))
 			}
-			if !isClusterUnsupportedAlter(err) {
+			// server_logs isteğe bağlı bir tablo: bir replikada (ya da hiçbirinde)
+			// yoksa öbür sinyaller ve sonraki adımlar durmaz. Tablosu olan
+			// replikalar TTL'i aldı; eksik olan kurulunca yeniden uygulanır
+			// (serverLogsReapplyRetention, anahtar açılışı, pod açılışı).
+			missing := p.table == ServerLogsTable && isServerLogsTableAbsent(err)
+			if !missing && !isClusterUnsupportedAlter(err) {
 				return fmt.Errorf("apply TTL on %s: %w", p.table, err)
 			}
 			// External Distributed `spans` with cluster_name unset: the
@@ -195,7 +192,11 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 			// later set. Until then the operator manages TTL on the per-shard
 			// local table. (v0.8.162 — operator-reported: distributed prod
 			// errored "Engine Distributed doesn't support TTL clause" each cycle.)
-			log.Printf("[chstore] retention TTL on %s not applied: %v — set chstore.cluster_name or apply TTL on the per-shard local table; the override is still recorded", p.table, err)
+			if missing {
+				log.Printf("[chstore] server_logs en az bir replikada yok, TTL orada uygulanmadı; saklama değeri kaydedildi: %v", err)
+			} else {
+				log.Printf("[chstore] retention TTL on %s not applied: %v — set chstore.cluster_name or apply TTL on the per-shard local table; the override is still recorded", p.table, err)
+			}
 		}
 		// Persist the override (once per key — ride-along tables skip).
 		if !p.persist {

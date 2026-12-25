@@ -15,11 +15,14 @@ package chstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2"
 )
 
 // ServerLogsTable — çıplak tablo adı; kümede parçalar `_local`'dadır.
@@ -97,30 +100,54 @@ func serverLogsInsertSQL() string {
 // serverLogsFallbackRows — tablo yokken `logs`'a yazılan satırlar (pod-yerel).
 var serverLogsFallbackRows atomic.Uint64
 
-// ServerLogsFallbackRows — kabul edildikten sonra tablo bulunamadığı için
+// ServerLogsFallbackRows — kabul edildikten sonra tablo hazır olmadığı için
 // bugünkü yola (`logs`) yazılan satır sayısı.
 func ServerLogsFallbackRows() uint64 { return serverLogsFallbackRows.Load() }
 
+// isServerLogsTableAbsent — SAF: hata "tablo (bir shard'da) yok" mu? Kod 60:
+// ad bağlanılan düğümde ya da ifadeyi koşan shard'da yok. Kod 279
+// (ALL_CONNECTION_TRIES_FAILED): Distributed bağlantı kurarken tabloyu shard'ın
+// hiçbir ulaşılan replikasında bulamadı; aynı kod salt ağ kesintisinde de
+// gelir, ayıran metindir (CH 26.3'te gerçek kümede ölçüldü).
+func isServerLogsTableAbsent(err error) bool {
+	if isCHUnknownTable(err) {
+		return true
+	}
+	var ex *clickhouse.Exception
+	return errors.As(err, &ex) && ex.Code == 279 && strings.Contains(ex.Message, "There is no table")
+}
+
 // InsertServerLogs — server_logs tüketicisinin yazıcısı.
 //
-// Tablo YOKSA parti kaybolmaz: PrepareBatch kod 60 ile, tek satır
-// gönderilmeden düşer → aynı parti `logs`'a yazılır (çift satır olamaz) ve
-// yönlendirme bir sonraki başarılı yoklamaya kadar kapanır. Başka hiçbir
-// hatada yedek yazım YOK: yarım yazılmış bir parti iki tabloda belirirdi.
+// Tablo YOKSA parti kaybolmaz: aynı parti `logs`'a yazılır ve yönlendirme bir
+// sonraki başarılı yoklamaya kadar kapanır. Hata iki yerden gelir: çıplak ad
+// bağlanılan düğümde yoksa PrepareBatch'ten (hiç satır gitmedi); bir shard'ın
+// `_local`'ı eksikse Send'den. İkincide öbür shard'lar kendi paylarını yazmış
+// olabilir, o satırlar iki tabloda da durur: kayıp yerine bu seçildi (yeniden
+// deneme de aynı satırları yine yazardı). Başka hiçbir hatada yedek yazım YOK.
+//
+// Yönlendirme kapandığında kuyrukta kalan partiler server_logs denenmeden
+// `logs`'a gider.
 func (s *Store) InsertServerLogs(ctx context.Context, logs []*Log) error {
-	ictx := asyncInsertCtx(ctx)
-	batch, err := s.ingestWriteConn().PrepareBatch(ictx, serverLogsInsertSQL())
+	if st := CurrentServerLogs(); !st.Settings.Enabled || st.TableReady {
+		err := s.sendServerLogs(ctx, logs)
+		if !isServerLogsTableAbsent(err) {
+			return err // nil dahil
+		}
+		markServerLogsTableMissing(time.Now())
+		log.Printf("[server-logs] tablo bulunamadı — %d kayıt logs tablosuna yazılıyor: %v", len(logs), err)
+	}
+	if err := s.InsertLogs(ctx, logs); err != nil {
+		return err
+	}
+	serverLogsFallbackRows.Add(uint64(len(logs)))
+	return nil
+}
+
+func (s *Store) sendServerLogs(ctx context.Context, logs []*Log) error {
+	batch, err := s.ingestWriteConn().PrepareBatch(asyncInsertCtx(ctx), serverLogsInsertSQL())
 	if err != nil {
-		if !isCHUnknownTable(err) {
-			return fmt.Errorf("prepare server_logs: %w", err)
-		}
-		markServerLogsTableMissing()
-		log.Printf("[server-logs] tablo bulunamadı — %d kayıt logs tablosuna yazılıyor", len(logs))
-		if ferr := s.InsertLogs(ctx, logs); ferr != nil {
-			return ferr
-		}
-		serverLogsFallbackRows.Add(uint64(len(logs)))
-		return nil
+		return fmt.Errorf("prepare server_logs: %w", err)
 	}
 	for _, l := range logs {
 		if err := batch.Append(serverLogAppendArgs(l)...); err != nil {
@@ -141,16 +168,20 @@ type ServerLogsTableStatus struct {
 
 // serverLogsStatusSQL — SAF. skip_unavailable_shards = 0: cevap vermeyen
 // replika "tablo yok" DEĞİL, hatadır (çağıran son bilinen değeri korur).
+// Satır sayılır, hostName() DEĞİL: her replika bir ad için en çok bir satır
+// döndürür ve aynı makinede birden çok ClickHouse çalışabilir. Küme adı
+// tırnaklanır, kalıpla süzülmez (tire, nokta, baştaki rakam geçerlidir).
 func serverLogsStatusSQL(cluster string) string {
 	tables, one := "system.tables", "system.one"
 	if cluster != "" {
-		tables = fmt.Sprintf("clusterAllReplicas('%s', system.tables)", cluster)
-		one = fmt.Sprintf("clusterAllReplicas('%s', system.one)", cluster)
+		c := quoteCHIdent(cluster)
+		tables = "clusterAllReplicas(" + c + ", system.tables)"
+		one = "clusterAllReplicas(" + c + ", system.one)"
 	}
 	return `
 		SELECT (SELECT count() FROM ` + one + `),
-		       uniqExactIf(hostName(), name = 'server_logs'),
-		       uniqExactIf(hostName(), name = 'server_logs_local')
+		       countIf(name = 'server_logs'),
+		       countIf(name = 'server_logs_local')
 		FROM ` + tables + `
 		WHERE database = ? AND name IN ('server_logs', 'server_logs_local')
 		SETTINGS max_execution_time = 5, skip_unavailable_shards = 0`
@@ -178,9 +209,6 @@ func (s *Store) ServerLogsTableStatus(ctx context.Context) (ServerLogsTableStatu
 		if cluster = s.discoverSpansCluster(ctx); cluster == "" {
 			return ServerLogsTableStatus{}, fmt.Errorf("server_logs: küme adı okunamadı")
 		}
-	}
-	if cluster != "" && !chObjRe.MatchString(cluster) {
-		return ServerLogsTableStatus{}, fmt.Errorf("server_logs: geçersiz küme adı %q", cluster)
 	}
 	var replicas, bare, local uint64
 	if err := s.conn.QueryRow(ctx, serverLogsStatusSQL(cluster), s.cfg.Database).Scan(&replicas, &bare, &local); err != nil {

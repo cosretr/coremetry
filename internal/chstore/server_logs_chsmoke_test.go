@@ -41,8 +41,9 @@ func TestCHSmokeServerLogs(t *testing.T) {
 		t.Errorf("öznitelikler verbatim değil: %+v", rows[0])
 	}
 	for h, want := range map[string]bool{host: true, host + "-yok": false} {
-		if seen, err := st.ServerLogsHostSeen(ctx, h, q.From, q.To); err != nil || seen != want {
-			t.Errorf("seen(%s) = %v, %v", h, seen, err)
+		first, ok, err := st.ServerLogsHostFirst(ctx, h, q.From, q.To)
+		if err != nil || ok != want || (ok && first.Sub(now.Add(-time.Minute)).Abs() > time.Millisecond) {
+			t.Errorf("ilk satır(%s) = %v %v, %v", h, first, ok, err)
 		}
 	}
 	if err := st.SetRetention(ctx, RetentionSpec{ServerLogs: "30d"}, "smoke"); err != nil {

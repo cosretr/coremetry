@@ -11839,8 +11839,10 @@ export interface HostLogsResponse extends LogsResponse {
   /** server_logs = ayrı sunucu logları tablosu; logs = ana log deposu. */
   source: 'server_logs' | 'logs';
   logsBackend: string;
-  /** server_logs iken: tablo bu andan beri doluyor (öncesi ana log deposunda). */
-  enabledSince?: string;
+  /** server_logs iken: tablo pencerenin başını örtmüyor, bu andan eski olaylar listede eksik olabilir. */
+  completeFrom?: string;
+  /** Ayrı tablo açık ve hazır, ama bu sunucudan hiç kayıt gelmemiş. */
+  neverSeen?: boolean;
 }
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
 export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[] }

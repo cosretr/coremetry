@@ -7,13 +7,21 @@ gerçek ajan + Collector + ClickHouse 24.8 ile uçtan uca denenmedi · operatör
 
 - **Zaman damgası sınır dışı kayıt atılmaz:** sayılır ve bugünkü yola (`logs`) gider. "Kuyruk sınırı dışında kayıp yok" kararı §6'daki
   "yazılmaz" cümlesinin yerine geçer.
-- **Tablo yazım anında yoksa** (CH kodu 60, `PrepareBatch`'te, yani hiçbir satır gönderilmeden) aynı parti `logs`'a yazılır ve yön `logs`'a
-  döner. Çift satır üretmez. Başka hiçbir yazım hatasında yedek yazım yoktur (§2 geçerli).
+- **Tablo yazım anında yoksa** aynı parti `logs`'a yazılır, yön `logs`'a döner ve kuyrukta kalan partiler de oraya gider. Ad bağlanılan
+  düğümde yoksa hiçbir satır gitmemiştir. Yalnız bir shard'ın `_local`'ı eksikse (kod 60, ya da 279 + "There is no table") öbür shard'lar
+  kendi paylarını yazmış olabilir: o satırlar iki tabloda da durur, kayıp yerine bu seçildi. Başka hiçbir yazım hatasında yedek yazım
+  yoktur (§2 geçerli).
+- **Eksik tabloda saklama kaydı:** ALTER yine gönderilir, tablosu olan replikalar yeni süreyi alır; "tablo yok" hatası loglanır, kaydı ve sonraki
+  adımları durdurmaz. Anahtar açıkken eksik tablo tamamlanınca süre yeniden uygulanır.
+- **Boş liste ancak tablo pencereyi örtüyorsa "olay yok" demektir.** Kapsam başı şunların en geçi: saklama ufku, anahtarın son açılışı,
+  tablonun hazır olduğunun doğrulanamadığı son an (pod-yerel, yeniden başlatmada silinir), sunucunun tablodaki ilk satırı. Pencere bundan
+  önce başlıyorsa boş sonuç ana depodan cevaplanır; satır varsa yanıt `completeFrom` taşır ve bölüm o andan öncesinin eksik olabileceğini
+  yazar. §5'teki "geçiş anı" ve `enabledSince` alanının yerine geçer.
 - **Kümede yoklama bütün replikaların cevabını ister:** açılışta bir replika kapalıysa loglar o dönene dek `logs`'a yazılır.
 - **`server_logs` CREATE hatası boot'u durdurmaz**, loglanır; yön `logs`'ta kalır.
 - **Veri taşıma** (`internal/chmigrate`) bu tabloyu kopyalamaz.
 - **"Daha fazla"** yalnız kayıtlar `server_logs`'tan gelirken var (10, 100, 500): ana depodan okurken ek ES yükü açılmaz.
-- **"Loglar'da aç"** ana depo ClickHouse iken de, pencere tablonun açılışından önce başlıyorsa kalır: eski satırlar oradadır.
+- **"Loglar'da aç"** ana depo ClickHouse iken de, tablo pencerenin başını örtmüyorsa kalır: eski satırlar oradadır.
 - **Kart saklamayı gösterir, düzenlemez;** tek düzenleme yeri Data retention sekmesi.
 
 İstek (operatör, birebir): "Logları alsak dışarıdaki collector clickhouse'a atsa olur mu" → "Coremetry ingest kodları da
@@ -139,7 +147,7 @@ TTL toDate(time) + INTERVAL 14 DAY SETTINGS index_granularity = 8192, ttl_only_d
 - **Saklama:** kendi anahtarı `retention.server_logs`, varsayılan 14 gün (Karar 1). Dokunulan yerler: `RetentionSpec` alanı,
   `GetRetention` anahtar listesi (`retention.go:50-62`), `setRetention` planı, `EnforceRetention` tablosu + `overrideMap`,
   audit metni `retentionDetails` (`api.go:6924`; eklenmezse değişiklik audit'te boş görünür), Settings → Data retention satırı.
-  Plan satırı EN SONA konur ve tablo yoksa ALTER atlanır, değer yine kaydedilir: `setRetention` ilk ALTER hatasında döner, ortadaki bir "tablo yok" hatası
+  Plan satırı EN SONA konur ve tablo yoksa hata sayılmaz, değer yine kaydedilir: `setRetention` ilk ALTER hatasında döner, ortadaki bir "tablo yok" hatası
   sonraki sinyallerin TTL'ini de uygulatmazdı. Kartta tek anahtar; saklama ayrıntıda.
 
 ## 5. Okuma (en küçük işe yarar sürüm önce)

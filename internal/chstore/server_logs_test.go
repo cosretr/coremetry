@@ -150,6 +150,27 @@ func TestServerLogsStatusFrom(t *testing.T) {
 	if q := serverLogsStatusSQL("c"); strings.Count(q, "clusterAllReplicas('c'") != 2 || !strings.Contains(q, "skip_unavailable_shards = 0") {
 		t.Errorf("küme yoklaması bütün replikaları sormalı, erişilemeyeni hata saymalı: %s", q)
 	}
+	// Bir makinede birden çok ClickHouse: ayrı makine adı değil, replika satırı sayılır.
+	if q := serverLogsStatusSQL("c"); strings.Contains(q, "hostName()") {
+		t.Errorf("hostName() aynı makinedeki replikaları tek sayar: %s", q)
+	}
+}
+
+// Küme adı boot DDL'inde tırnaklanır ve her ad geçer; yoklama daha dar olamaz.
+func TestServerLogsTableStatusClusterNames(t *testing.T) {
+	for name, quoted := range map[string]string{
+		"prod_ch": "'prod_ch'", "prod-ch": "'prod-ch'", "ch.prod": "'ch.prod'", "2shards": "'2shards'", "a'b": "'a''b'",
+	} {
+		conn := &srvLogConn{status: [3]uint64{4, 4, 4}}
+		st, err := (&Store{conn: conn, cfg: config.CHConfig{ClusterName: name}}).ServerLogsTableStatus(context.Background())
+		if err != nil || !st.Ready {
+			t.Errorf("%s: %+v, %v", name, st, err)
+			continue
+		}
+		if !strings.Contains(conn.queries[0], "clusterAllReplicas("+quoted+", system.tables)") {
+			t.Errorf("%s: %s", name, conn.queries[0])
+		}
+	}
 }
 
 func TestServerLogsNext(t *testing.T) {
@@ -173,9 +194,42 @@ func TestServerLogsNext(t *testing.T) {
 		{"yoklama hatası: önceki durum kapalıydı", ServerLogsState{TableReady: true}, on, ServerLogsTableStatus{}, boom, false},
 		{"açıktan kapalıya", was, ServerLogsSettings{}, ready, nil, false},
 	} {
-		if got := serverLogsNext(c.prev, c.c, "", c.st, c.err).Routing(); got != c.want {
+		if got := serverLogsNext(c.prev, c.c, "", c.st, c.err, time.Now()).Routing(); got != c.want {
 			t.Errorf("%s: routing=%v", c.name, got)
 		}
+	}
+}
+
+// Doğrulanamayan son an: okuma o ana dek kayıtların `logs`'a gitmiş
+// olabileceğini buradan bilir.
+func TestServerLogsUnconfirmedAt(t *testing.T) {
+	on := ServerLogsSettings{Enabled: true}
+	ready := ServerLogsTableStatus{Ready: true}
+	now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	old := now.Add(-time.Hour)
+	for _, c := range []struct {
+		name string
+		prev ServerLogsState
+		c    ServerLogsSettings
+		st   ServerLogsTableStatus
+		err  error
+		want time.Time
+	}{
+		{"hazır", ServerLogsState{}, on, ready, nil, time.Time{}},
+		{"eksik replika", ServerLogsState{}, on, ServerLogsTableStatus{}, nil, now},
+		{"yoklama hatası, son bilinen hazır", ServerLogsState{Settings: on, TableReady: true}, on, ready, errors.New("x"), now},
+		{"yeniden hazır: an korunur", ServerLogsState{Settings: on, UnconfirmedAt: old}, on, ready, nil, old},
+		{"kapatıldı", ServerLogsState{Settings: on, UnconfirmedAt: old}, ServerLogsSettings{}, ready, nil, time.Time{}},
+		{"yeniden açıldı", ServerLogsState{UnconfirmedAt: old}, on, ready, nil, time.Time{}},
+	} {
+		if got := serverLogsNext(c.prev, c.c, "", c.st, c.err, now).UnconfirmedAt; !got.Equal(c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	withServerLogs(t, &ServerLogsState{Settings: on, TableReady: true})
+	markServerLogsTableMissing(now)
+	if st := CurrentServerLogs(); st.TableReady || !st.UnconfirmedAt.Equal(now) {
+		t.Errorf("kod 60 sonrası %+v", st)
 	}
 }
 
@@ -231,7 +285,7 @@ func TestServerLogsSQLBounds(t *testing.T) {
 			t.Errorf("limit %d → %v", lim, a[len(a)-1])
 		}
 	}
-	if q, a := serverLogsAnySQL("h", from, from, "x = 1"); !strings.Contains(q, "LIMIT 1)") || !strings.Contains(q, "max_execution_time") || len(a) != 3 {
+	if q, a := serverLogsFirstSQL("h", from, from, "x = 1"); !strings.Contains(q, "ORDER BY time LIMIT 1)") || !strings.Contains(q, "max_execution_time") || len(a) != 3 {
 		t.Errorf("varlık sorgusu sınırsız: %s", q)
 	}
 }
@@ -241,7 +295,9 @@ func TestServerLogsSQLBounds(t *testing.T) {
 type srvLogConn struct {
 	driver.Conn
 	prepErr  map[string]error // INSERT hedefi → PrepareBatch hatası
-	status   [3]uint64        // replicas, server_logs, server_logs_local
+	sendErr  map[string]error // INSERT hedefi → Send hatası
+	execErr  func(q string) error
+	status   [3]uint64 // replicas, server_logs, server_logs_local
 	probeErr error
 	settings map[string]string
 
@@ -265,6 +321,9 @@ func (c *srvLogConn) PrepareBatch(_ context.Context, q string, _ ...driver.Prepa
 
 func (c *srvLogConn) Exec(_ context.Context, q string, _ ...any) error {
 	c.execs = append(c.execs, q)
+	if c.execErr != nil {
+		return c.execErr(q)
+	}
 	return nil
 }
 
@@ -328,6 +387,9 @@ func (b *srvLogBatch) Append(v ...any) error {
 	return nil
 }
 func (b *srvLogBatch) Send() error {
+	if err := b.c.sendErr[b.tbl]; err != nil {
+		return err
+	}
 	if b.c.rows == nil {
 		b.c.rows = map[string]int{}
 	}
@@ -337,24 +399,31 @@ func (b *srvLogBatch) Send() error {
 
 func TestInsertServerLogsMissingTableKeepsLogs(t *testing.T) {
 	unknown := &clickhouse.Exception{Code: 60, Message: "Table default.server_logs does not exist"}
+	noTable := &clickhouse.Exception{Code: 279, Message: "All connection tries failed. Log: \n\nThere is no table `default`.`server_logs_local` on server: ch-2:9000"}
+	netDown := &clickhouse.Exception{Code: 279, Message: "All connection tries failed. Log: \n\nCode: 210. DB::NetException: Connection refused (ch-2:9000)"}
 	other := &clickhouse.Exception{Code: 241, Message: "memory limit"}
 	batch := []*Log{{Body: "a"}, {Body: "b"}}
 	for _, c := range []struct {
 		name         string
-		errs         map[string]error
+		errs         map[string]error // PrepareBatch
+		sendErrs     map[string]error
 		wantErr      bool
 		wantRows     map[string]int
 		wantFallback uint64
 		wantRouting  bool
 	}{
-		{"tablo var", nil, false, map[string]int{"server_logs": 2}, 0, true},
-		{"tablo yok → logs", map[string]error{"server_logs": unknown}, false, map[string]int{"logs": 2}, 2, false},
-		{"tablo yok, logs da düştü → yeniden denenir", map[string]error{"server_logs": unknown, "logs": other}, true, nil, 0, false},
-		{"başka hata → yedek yazım yok", map[string]error{"server_logs": other}, true, nil, 0, true},
+		{"tablo var", nil, nil, false, map[string]int{"server_logs": 2}, 0, true},
+		{"tablo yok → logs", map[string]error{"server_logs": unknown}, nil, false, map[string]int{"logs": 2}, 2, false},
+		{"bir shard'da _local yok (Send) → logs", nil, map[string]error{"server_logs": unknown}, false, map[string]int{"logs": 2}, 2, false},
+		{"bir shard'da _local yok, bağlantı kurarken görüldü (279) → logs", nil, map[string]error{"server_logs": noTable}, false, map[string]int{"logs": 2}, 2, false},
+		{"shard'a ulaşılamadı (279) → yedek yazım yok", nil, map[string]error{"server_logs": netDown}, true, nil, 0, true},
+		{"Send'de başka hata → yedek yazım yok", nil, map[string]error{"server_logs": other}, true, nil, 0, true},
+		{"tablo yok, logs da düştü → yeniden denenir", map[string]error{"server_logs": unknown, "logs": other}, nil, true, nil, 0, false},
+		{"başka hata → yedek yazım yok", map[string]error{"server_logs": other}, nil, true, nil, 0, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			withServerLogs(t, &ServerLogsState{Settings: ServerLogsSettings{Enabled: true}, TableReady: true})
-			conn := &srvLogConn{prepErr: c.errs}
+			conn := &srvLogConn{prepErr: c.errs, sendErr: c.sendErrs}
 			before := ServerLogsFallbackRows()
 			err := (&Store{conn: conn}).InsertServerLogs(context.Background(), batch)
 			if (err != nil) != c.wantErr {
@@ -372,6 +441,29 @@ func TestInsertServerLogsMissingTableKeepsLogs(t *testing.T) {
 				t.Errorf("routing = %v, want %v", got, c.wantRouting)
 			}
 		})
+	}
+}
+
+// Tablo hazır değilken kuyrukta kalan partiler server_logs'u denemez: her
+// deneme sağlam shard'lara yeniden yazardı. Anahtar kapatıldıysa tablo yerinde,
+// kabul edilmiş kayıtlar oraya yazılır.
+func TestInsertServerLogsQueuedBatches(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		st   *ServerLogsState
+		want string
+	}{
+		{"tablo hazır değil", &ServerLogsState{Settings: ServerLogsSettings{Enabled: true}}, "logs"},
+		{"kapatıldı", &ServerLogsState{}, "server_logs"},
+	} {
+		withServerLogs(t, c.st)
+		conn := &srvLogConn{}
+		if err := (&Store{conn: conn}).InsertServerLogs(context.Background(), []*Log{{Body: "a"}}); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(conn.prepared, []string{c.want}) || conn.rows[c.want] != 1 {
+			t.Errorf("%s: %v %v", c.name, conn.prepared, conn.rows)
+		}
 	}
 }
 
@@ -397,6 +489,10 @@ func TestLoadServerLogsOffProbesNothing(t *testing.T) {
 
 func TestLoadServerLogsOn(t *testing.T) {
 	withServerLogs(t, nil)
+	reapplied := 0
+	prevReapply := serverLogsReapplyRetention
+	serverLogsReapplyRetention = func(*Store) { reapplied++ }
+	t.Cleanup(func() { serverLogsReapplyRetention = prevReapply })
 	conn := &srvLogConn{
 		settings: map[string]string{ServerLogsKey: `{"enabled":true}`, ServerLogsRetentionKey: "30d"},
 		status:   [3]uint64{4, 4, 3},
@@ -409,6 +505,9 @@ func TestLoadServerLogsOn(t *testing.T) {
 	conn.status[2] = 4
 	if err := s.LoadServerLogs(ctx); err != nil || !CurrentServerLogs().Routing() {
 		t.Fatalf("tablo her replikada → açık (err %v)", err)
+	}
+	if err := s.LoadServerLogs(ctx); err != nil || reapplied != 1 {
+		t.Errorf("tamamlanan tabloya saklama süresi bir kez uygulanmalı: %d (err %v)", reapplied, err)
 	}
 	if got := CurrentServerLogs().Retention; got != 30*24*time.Hour {
 		t.Errorf("saklama ufku %s", got)
@@ -423,33 +522,57 @@ func TestLoadServerLogsOn(t *testing.T) {
 	}
 }
 
-// Tablo yokken saklama öbür sinyallere uygulanır, server_logs'a ALTER gitmez,
-// değeri yine kaydedilir.
-func TestSetRetentionWithoutServerLogsTable(t *testing.T) {
+// Kayıtlı önceki ayar döner (podun kopyası değil).
+func TestSaveServerLogsReturnsStoredPrev(t *testing.T) {
+	withServerLogs(t, nil) // bu podun kopyası: kapalı
+	conn := &srvLogConn{settings: map[string]string{ServerLogsKey: `{"enabled":true,"enabledSince":"2026-12-01T00:00:00Z"}`}}
+	prev, saved, err := (&Store{conn: conn}).SaveServerLogs(context.Background(), ServerLogsSettings{})
+	if err != nil || !prev.Enabled || saved.Enabled {
+		t.Errorf("prev %+v, saved %+v, err %v", prev, saved, err)
+	}
+}
+
+// server_logs hiçbir replikada ya da birinde yoksa (kod 60; yoklama da
+// düşebilir) saklama kaydı tamamlanır: ALTER denenir, değer kaydedilir.
+// Başka hata ve başka tablo bugünkü gibi hatadır.
+func TestSetRetentionServerLogsTableMissing(t *testing.T) {
+	unknown := &clickhouse.Exception{Code: 60, Message: "There was an error on [ch-4:9000]: Table default.server_logs_local does not exist"}
 	for _, c := range []struct {
-		name  string
-		have  uint64
-		alter bool
-	}{{"tablo yok", 0, false}, {"tablo var", 1, true}} {
+		name    string
+		cluster string
+		alter   string // hata veren ALTER hedefi
+		err     error
+		wantErr bool
+		saved   []string
+	}{
+		{"tablo var", "", "", nil, false, []string{"retention.logs=7d", "retention.server_logs=3d"}},
+		{"tablo yok", "", "server_logs", unknown, false, []string{"retention.logs=7d", "retention.server_logs=3d"}},
+		{"kümede bir replikada yok", "prod-ch", "server_logs_local", unknown, false, []string{"retention.logs=7d", "retention.server_logs=3d"}},
+		{"server_logs'ta başka hata", "", "server_logs", &clickhouse.Exception{Code: 241}, true, []string{"retention.logs=7d"}},
+		{"logs yok", "", "logs", unknown, true, nil},
+	} {
 		t.Run(c.name, func(t *testing.T) {
-			conn := &srvLogConn{status: [3]uint64{1, c.have, 0}}
-			err := (&Store{conn: conn}).SetRetention(context.Background(), RetentionSpec{Logs: "7d", ServerLogs: "30d"}, "a@example.test")
-			if err != nil {
-				t.Fatal(err)
+			alterRe := regexp.MustCompile("ALTER TABLE `?" + c.alter + "`? ")
+			conn := &srvLogConn{probeErr: errors.New("timeout"), execErr: func(q string) error {
+				if c.err != nil && alterRe.MatchString(q) {
+					return c.err
+				}
+				return nil
+			}}
+			s := &Store{conn: conn, cfg: config.CHConfig{ClusterName: c.cluster}}
+			err := s.SetRetention(context.Background(), RetentionSpec{Logs: "7d", ServerLogs: "3d"}, "a@example.test")
+			if (err != nil) != c.wantErr {
+				t.Fatalf("err = %v", err)
 			}
-			all := strings.Join(conn.execs, "\n")
-			if !strings.Contains(all, "ALTER TABLE logs MODIFY TTL toDate(time) + INTERVAL 7 DAY") {
-				t.Errorf("logs TTL'i uygulanmadı: %s", all)
-			}
-			if got := strings.Contains(all, "ALTER TABLE server_logs MODIFY TTL toDate(time) + INTERVAL 30 DAY"); got != c.alter {
-				t.Errorf("server_logs ALTER = %v, want %v: %s", got, c.alter, all)
-			}
-			keys := []string{}
+			keys := []string(nil)
 			for _, r := range conn.saved {
 				keys = append(keys, r[0].(string)+"="+r[1].(string))
 			}
-			if !slices.Equal(keys, []string{"retention.logs=7d", "retention.server_logs=30d"}) {
-				t.Errorf("kaydedilen ayarlar %v", keys)
+			if !slices.Equal(keys, c.saved) {
+				t.Errorf("kaydedilen ayarlar %v, want %v", keys, c.saved)
+			}
+			if all := strings.Join(conn.execs, "\n"); c.saved != nil && (!strings.Contains(all, "toDate(time) + INTERVAL 7 DAY") || !strings.Contains(all, "toDate(time) + INTERVAL 3 DAY")) {
+				t.Errorf("ALTER eksik: %s", all)
 			}
 		})
 	}

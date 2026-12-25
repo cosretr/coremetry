@@ -249,16 +249,16 @@ function HostEvents({ host, scope, range, fromNs, toNs }: { host: string; scope:
   const shown = open && !q.isPending;
   const failed = shown && (q.isError || !!q.data?.degraded);
   const own = q.data?.source === 'server_logs';
-  const sinceMs = own && q.data?.enabledSince ? Date.parse(q.data.enabledSince) : 0;
-  const partial = sinceMs * 1e6 > fromNs;
+  // Tablo pencerenin başını örtmüyor: o andan eski olaylar eksik olabilir (kararı sunucu verir).
+  const completeFrom = own ? q.data?.completeFrom : undefined;
   const nextLimit = own && rows.length >= limit ? EVENT_STEPS.find(s => s > limit) : undefined;
   // Bu satırlar Loglar'da yok: ana depo ClickHouse ve pencere bütünüyle yeni tabloda.
-  const notInLogs = own && q.data?.logsBackend === 'clickhouse' && !partial;
+  const notInLogs = own && q.data?.logsBackend === 'clickhouse' && !completeFrom;
   const notes = failed ? [t('hoststack.events.err', lang)] : !shown ? [] : [
     rows.length === 0 && t('hoststack.events.none', lang),
-    // Ayrı tablo boş dönüyorsa bu sunucudan log geliyordur (sunucu bakar); öteki kaynakta bilinmez.
-    rows.length === 0 && !own && t('hoststack.events.logsOn', lang),
-    partial && tf('hoststack.events.since', lang, { since: fmtDateTime(new Date(sinceMs)) }),
+    // Yalnız ayrı tablo açıkken ve tabloda bu sunucunun hiç kaydı yokken; boş liste tek başına kanıt değil.
+    rows.length === 0 && !!q.data?.neverSeen && t('hoststack.events.logsOn', lang),
+    !!completeFrom && tf('hoststack.events.since', lang, { since: fmtDateTime(new Date(completeFrom)) }),
   ].filter(x => x !== false);
   return (
     <div className="mt-3">

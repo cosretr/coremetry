@@ -7,11 +7,16 @@ package api
 // Rol kapısı yok (salt okunur drill-down). Yanıt /api/logs biçiminde +
 // `source`: "server_logs" (ayrı tablo) ya da "logs" (ana log deposu).
 //
-//	anahtar kapalı / tablo yok      → s.logs, sunucu sayfasının bugünkü süzgeci
-//	açık, satır var                 → server_logs
-//	açık, sonuç boş, host görülmüş  → server_logs, boş liste ("olay yok")
-//	açık, host bu tabloda hiç yok   → s.logs (işaretsiz, eski ajan)
-//	açık, ClickHouse hatası         → degraded; log deposuna DÜŞMEZ
+//	anahtar kapalı / tablo yok         → s.logs, sunucu sayfasının bugünkü süzgeci
+//	açık, satır var                    → server_logs
+//	açık, boş, tablo pencereyi örtüyor → server_logs, boş liste ("olay yok")
+//	açık, boş, tablo örtmüyor          → s.logs (cevap orada olabilir)
+//	açık, host pencerede hiç yazmamış  → s.logs (işaretsiz, eski ajan)
+//	açık, ClickHouse hatası            → degraded; log deposuna DÜŞMEZ
+//
+// Liste tabloyu ve ana depoyu BİRLEŞTİRMEZ. Tablo pencerenin başını örtmüyorsa
+// satırların yanında `completeFrom` döner: o andan eski olaylar listede eksik
+// olabilir (hostLogsCompleteFrom).
 
 import (
 	"context"
@@ -36,6 +41,9 @@ func (s *Server) registerHostLogsRoutes(mux *http.ServeMux) {
 const (
 	hostLogsTTL          = 15 * time.Second
 	hostLogsDefaultLimit = 10
+	// hostLogsCoverSlack — pencere başı ile kapsam başı arasındaki bu kadarlık
+	// fark eksik sayılmaz (saklama ufku istek sürerken de ilerler).
+	hostLogsCoverSlack = time.Minute
 
 	hostLogsSourceTable = chstore.ServerLogsTable
 	hostLogsSourceStore = "logs"
@@ -44,7 +52,7 @@ const (
 // hostLogsReader — store dikişi (testler sahte geçirir).
 type hostLogsReader interface {
 	ServerLogs(ctx context.Context, q chstore.ServerLogQuery) ([]chstore.LogRow, error)
-	ServerLogsHostSeen(ctx context.Context, host string, from, to time.Time) (bool, error)
+	ServerLogsHostFirst(ctx context.Context, host string, from, to time.Time) (time.Time, bool, error)
 }
 
 var hostLogsReaderOf = func(s *Server) hostLogsReader {
@@ -86,9 +94,30 @@ func hostLogsSeverity(raw string) uint8 {
 // hostLogsKey — SAF: cevabı değiştiren BÜTÜN girdiler (v0.5.187). Host ve
 // servis uzunluk önekli: "a:b"+"c" ile "a"+"b:c" aynı anahtara düşmez.
 func hostLogsKey(host string, f logstore.Filter, from, to, backend string, st chstore.ServerLogsState) string {
-	return fmt.Sprintf("host-logs:h=%d.%s:svc=%d.%s:sev=%d:lim=%d:from=%s:to=%s:be=%s:on=%t:since=%d:ret=%s",
+	return fmt.Sprintf("host-logs:h=%d.%s:svc=%d.%s:sev=%d:lim=%d:from=%s:to=%s:be=%s:on=%t:since=%d:ret=%s:ready=%t:unconf=%d",
 		len(host), host, len(f.Service), f.Service, f.SeverityMin, f.Limit, from, to, backend,
-		st.Settings.Enabled, st.Settings.EnabledSince.Unix(), st.Retention)
+		st.Settings.Enabled, st.Settings.EnabledSince.Unix(), st.Retention, st.TableReady, st.UnconfirmedAt.Unix())
+}
+
+// hostLogsCompleteFrom — SAF: tablo bu andan sonrası için bu sunucunun BÜTÜN
+// loglarını taşır; öncesi için "burada yoksa yoktur" denemez:
+//   - saklama ufku (öncesi silindi, okunmaz),
+//   - anahtarın son açılışı (öncesi ana depoda; önceki açık dönemin satırları
+//     tabloda durur, liste onları gösterir),
+//   - tablonun hazır olduğunun doğrulanamadığı son an (yazım `logs`'a dönmüş
+//     olabilir); şu an hazır değilse şimdi,
+//   - sunucunun tablodaki ilk satırı (ajan işaretli sürüme o an geçti).
+func hostLogsCompleteFrom(st chstore.ServerLogsState, first, now time.Time) time.Time {
+	if !st.TableReady {
+		return now
+	}
+	out := now.Add(-st.Retention)
+	for _, t := range []time.Time{st.Settings.EnabledSince, st.UnconfirmedAt, first} {
+		if t.After(out) {
+			out = t
+		}
+	}
+	return out.UTC()
 }
 
 func (s *Server) getHostLogs(w http.ResponseWriter, r *http.Request) {
@@ -117,10 +146,18 @@ func (s *Server) getHostLogs(w http.ResponseWriter, r *http.Request) {
 	key := hostLogsKey(host, f, keyFrom, keyTo, s.logs.Backend(), st)
 	s.serveCached(w, r, key, hostLogsTTL, func(ctx context.Context) (any, error) {
 		if useTable {
-			out, done, err := s.hostLogsFromTable(ctx, rd, host, f, st)
-			if done || err != nil {
+			out, neverSeen, err := s.hostLogsFromTable(ctx, rd, host, f, st)
+			if out != nil || err != nil {
 				return out, err
 			}
+			out, err = s.hostLogsFromStore(ctx, f)
+			if err != nil {
+				return nil, err
+			}
+			if neverSeen {
+				out["neverSeen"] = true
+			}
+			return out, nil
 		}
 		return s.hostLogsFromStore(ctx, f)
 	})
@@ -140,43 +177,63 @@ func (s *Server) hostLogsDegraded(source, reason string) map[string]any {
 	return out
 }
 
-// hostLogsFromTable — done=false: cevap bu tabloda değil, ana depoya bakılır.
-func (s *Server) hostLogsFromTable(ctx context.Context, rd hostLogsReader, host string, f logstore.Filter, st chstore.ServerLogsState) (map[string]any, bool, error) {
+// hostLogsFromTable — out nil: cevap bu tabloda değil, ana depoya bakılır.
+// neverSeen: tablo hazır, ama bu sunucunun saklama boyunca hiç satırı yok.
+func (s *Server) hostLogsFromTable(ctx context.Context, rd hostLogsReader, host string, f logstore.Filter, st chstore.ServerLogsState) (out map[string]any, neverSeen bool, err error) {
+	now := time.Now()
+	horizon := now.Add(-st.Retention)
 	from := f.From
-	if horizon := time.Now().Add(-st.Retention); from.Before(horizon) {
+	if from.Before(horizon) {
 		from = horizon
 	}
 	if !f.To.After(from) {
 		return nil, false, nil // pencere bütünüyle saklama dışında
 	}
-	rows, err := rd.ServerLogs(ctx, chstore.ServerLogQuery{
-		Host: host, Service: f.Service, From: from, To: f.To, SeverityMin: f.SeverityMin, Limit: f.Limit,
-	})
-	if err == nil && len(rows) == 0 {
-		var seen bool
-		if seen, err = rd.ServerLogsHostSeen(ctx, host, from, f.To); err == nil && !seen {
-			return nil, false, nil
-		}
-	}
+	out, neverSeen, err = s.readHostLogsTable(ctx, rd, host, f, st, from, now)
 	switch {
 	case err == nil:
-		out := s.hostLogsPayload(logstore.PageFromRows(rows), hostLogsSourceTable)
-		if since := st.Settings.EnabledSince; !since.IsZero() {
-			out["enabledSince"] = since
-		}
-		return out, true, nil
+		return out, neverSeen, nil
 	case chstore.IsServerLogsTableMissing(err):
 		return nil, false, nil // yazım da `logs`'a dönmüş durumda
 	case errors.Is(err, context.Canceled):
-		return nil, true, err
+		return nil, false, err
 	}
 	log.Printf("[server-logs] sunucu logları okunamadı (host=%q): %v", host, err)
-	return s.hostLogsDegraded(hostLogsSourceTable, "server log table slow/unreachable"), true, nil
+	return s.hostLogsDegraded(hostLogsSourceTable, "server log table slow/unreachable"), false, nil
+}
+
+func (s *Server) readHostLogsTable(ctx context.Context, rd hostLogsReader, host string, f logstore.Filter, st chstore.ServerLogsState, from, now time.Time) (map[string]any, bool, error) {
+	rows, err := rd.ServerLogs(ctx, chstore.ServerLogQuery{
+		Host: host, Service: f.Service, From: from, To: f.To, SeverityMin: f.SeverityMin, Limit: f.Limit,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	first, ever, err := rd.ServerLogsHostFirst(ctx, host, now.Add(-st.Retention), f.To)
+	if err != nil || (!ever && len(rows) == 0) {
+		return nil, err == nil && st.TableReady, err
+	}
+	completeFrom := hostLogsCompleteFrom(st, first, now)
+	partial := completeFrom.Sub(f.From) > hostLogsCoverSlack
+	if len(rows) == 0 {
+		if partial {
+			return nil, false, nil
+		}
+		// Süzgece uyan satır yok: sunucu bu pencerede başka bir şey yazmış mı?
+		if _, inWindow, err := rd.ServerLogsHostFirst(ctx, host, from, f.To); err != nil || !inWindow {
+			return nil, false, err
+		}
+	}
+	out := s.hostLogsPayload(logstore.PageFromRows(rows), hostLogsSourceTable)
+	if partial {
+		out["completeFrom"] = completeFrom
+	}
+	return out, false, nil
 }
 
 // hostLogsFromStore — ana log deposu; /api/logs'un pencere dalıyla aynı bütçe
 // ve bozulma davranışı.
-func (s *Server) hostLogsFromStore(ctx context.Context, f logstore.Filter) (any, error) {
+func (s *Server) hostLogsFromStore(ctx context.Context, f logstore.Filter) (map[string]any, error) {
 	page, err := logstore.SearchWithTimeout(ctx, s.logs, f, logsSearchBudget)
 	if err != nil {
 		if errors.Is(err, logstore.ErrBackendSlow) {

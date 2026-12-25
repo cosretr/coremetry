@@ -19064,8 +19064,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Tanıma tahminle değil işaretle:** ajan yalnız log hattına `coremetry.agent.kind=windows-agent` ekler. Metriğe eklenmez: bütün serilerin kimliği
   değişirdi. İşaretsiz (eski ajan) kayıt bugünkü yolda kalır.
 - **Kendi kuyruğu ve işçileri:** dolması yalnız bu kayıtları geri çevirir; span ve metrik alımını yavaşlatmaz, `/api/health`'i 503 yapmaz.
-- **Kayıp yok:** tablo yoksa ya da bütün replikalarda görülmediyse ve kaydın zamanı sınır dışındaysa kayıt `logs`'a gider ve sayılır. Çift yazım yok.
-- **Okuma:** sunucu sayfası `/api/hosts/logs`'u okur; kaynağı sunucu seçer. ClickHouse hatasında Elasticsearch'e düşmez, okunamadığını söyler.
+- **Kayıp yok:** tablo yoksa ya da bütün replikalarda görülmediyse ve kaydın zamanı sınır dışındaysa kayıt `logs`'a gider ve sayılır. Çift yazım yok;
+  tek istisna bir shard'ın tablosu eksikken yarım kalan parti (öbür shard'ların payı iki tabloda da durabilir).
+- **Okuma:** sunucu sayfası `/api/hosts/logs`'u okur; kaynağı sunucu seçer. Tablo pencereyi örtmüyorsa boş sonuç ana depodan cevaplanır. ClickHouse hatasında Elasticsearch'e düşmez, okunamadığını söyler.
 - **Bedel:** ana log deposu ClickHouse olan kurulumda açınca bu loglar `/logs`, trace Loglar sekmesi ve desenlerden çıkar; açma onayı bunu yazar.
 - **Merkezi Collector ayrı hat ister:** Coremetry çıkışı mevcut log hattına eklenirse o hattan geçen bütün loglar ClickHouse'a yazılır.
 - **Doğrulanmadı:** ClickHouse 24.8, birden çok shard, gerçek ajanla uçtan uca, hacim tahmini (ilk beş sunucuda ölçülecek).

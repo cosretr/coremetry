@@ -65,7 +65,7 @@ type serverLogsSettingsResponse struct {
 
 // serverLogsStore — store dikişi (testler sahte geçirir).
 type serverLogsStore interface {
-	SaveServerLogs(ctx context.Context, c chstore.ServerLogsSettings) (chstore.ServerLogsSettings, error)
+	SaveServerLogs(ctx context.Context, c chstore.ServerLogsSettings) (prev, saved chstore.ServerLogsSettings, err error)
 	ServerLogsTableStatus(ctx context.Context) (chstore.ServerLogsTableStatus, error)
 	GetRetention(ctx context.Context) (chstore.RetentionSpec, error)
 	ApplyServerLogsRetention(ctx context.Context) error
@@ -143,12 +143,11 @@ func (s *Server) putServerLogsSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	prev := chstore.CurrentServerLogs().Settings
 	next := chstore.ServerLogsSettings{Enabled: *in.Enabled, UpdatedAt: time.Now().UTC()}
 	if c := auth.FromContext(r.Context()); c != nil {
 		next.UpdatedBy = firstNonEmpty(c.Email, c.UserID)
 	}
-	saved, err := st.SaveServerLogs(r.Context(), next)
+	prev, saved, err := st.SaveServerLogs(r.Context(), next)
 	if err != nil {
 		writeErr(w, err)
 		return
