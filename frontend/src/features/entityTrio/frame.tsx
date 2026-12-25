@@ -107,7 +107,7 @@ export interface HeadInfo {
   /** Varlığın seçili kapsamda koştuğu TÜM cluster'lar (varlık modeli; kapsam tek cluster'a daraltırsa o). */
   clusters?: string[];
   namespaces?: string[];
-  status?: string | null;
+  status?: ReactNode;
   health: Health;
   stack: StackLine[];
   /** endpoint sayfasında servis çipi (karar 7-A: sabit). */
@@ -180,11 +180,11 @@ export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: 
             <div className="trio-eh__nm"><h1 className={k === 'service' ? '' : 'mono'}>{head.name}</h1><HealthLabel h={head.health} /></div>
           </div>
         </div>
-        <div className="trio-eh__kpis">
+        {head.kpis.length > 0 && <div className="trio-eh__kpis">
           {head.kpis.map(x => (
             <div key={x.label} className="trio-kpi"><span className="trio-kpi__l">{x.label}</span><span className={x.tone ? `trio-kpi__v cell-${x.tone}` : 'trio-kpi__v'}>{x.value}</span></div>
           ))}
-        </div>
+        </div>}
         <div className="trio-eh__act">
           {head.actions}
           <Button type="button" variant="outline" size="icon-sm" aria-label={s('h.info')} title={s('h.info')} aria-pressed={nav.state.panel === 'info'}
@@ -439,6 +439,10 @@ export interface FrameProps {
   hideRedStrip?: boolean;
   /** Başlık / Problem şeridi ile sekmeler arası (klasik Service.tsx: "trace yok" notu). */
   aboveTabs?: ReactNode;
+  /** Adlı yol (pod: Cluster › Node › … › Servis); gelinen izin yoksa liste kırıntısının yerini alır. */
+  path?: ReactNode;
+  /** Başlığın altındaki cümle (pod). */
+  lead?: ReactNode;
   /** Sekme şeridinin altı, gövdenin üstü (klasik Service.tsx: BrushCompare). */
   belowTabs?: ReactNode;
   /** Şerit grafiklerinde sürükle-yakınlaştır → sayfa aralığı (klasik usePageZoomRange). */
@@ -483,8 +487,10 @@ export function TrioFrame(p: FrameProps) {
         sampling={state.kind === 'service' ? 'services' : undefined} />
       <PageShell>
         <div className="trio">
-          <Crumbs nav={nav} name={p.head.name} />
+          {(!p.path || state.trail.length > 0) && <Crumbs nav={nav} name={p.head.name} />}
+          {p.path}
           <Header nav={nav} head={p.head} env={env} />
+          {p.lead}
           <ProblemStrip nav={nav} problems={p.head.health.state === 'open' ? p.head.health.problems : []} />
           {p.aboveTabs}
           <Tabs value={state.tab} onValueChange={tab => nav.go(nav.href({ tab: tab as TrioTab, panel: '' }))}>

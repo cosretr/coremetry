@@ -1,9 +1,8 @@
-// podSentence — /pod'un durum sözcüğü, düz durum cümlesi ve kardeş kıyası
-// cümlesi (Clusters S11; plan docs/frontend/clusters-shadcn-plan.md §10.2,
-// §10.3). DETERMİNİSTİK, model yok; girdi yalnız zaten yüklü ClusterPodRow +
-// EntityContainerStatus + kardeş satırları. Her parça alanı yoksa düşer.
+// podSentence — /pod'un durum sözcüğü ve düz durum cümlesi (Clusters S11; plan
+// docs/frontend/clusters-shadcn-plan.md §10.2). Öteki pod'larla kıyas podStory.ts'te. DETERMİNİSTİK, model yok; girdi yalnız zaten yüklü ClusterPodRow +
+// EntityContainerStatus. Her parça alanı yoksa düşer.
 import type { ClusterPodRow, EntityContainerStatus } from '@/lib/types';
-import { fmtBytes, fmtNum } from '@/lib/utils';
+import { fmtNum } from '@/lib/utils';
 import { trPossLoc } from '@/lib/trSuffix';
 import { t, tf, fmtPctLang, type Lang } from '@/lib/i18n';
 
@@ -75,28 +74,4 @@ export function podSentence(row: Row | undefined, ctrs?: readonly EntityContaine
   if (parts.length === 0) return '';
   const s = parts.join(', ');
   return `${s.charAt(0).toLocaleUpperCase(lang === 'tr' ? 'tr-TR' : 'en-US')}${s.slice(1)}.`;
-}
-
-function median(v: readonly number[]): number {
-  const s = [...v].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-
-/**
- * §10.3 kardeş kıyası: "Aynı iş yükündeki 19 pod'un bellek ortancası %72, bu
- * pod %99 — en yüksek." Limit yüzdesi hem bu pod hem ≥1 kardeş için varsa
- * yüzdeyle, yoksa baytla. Kardeş (ölçüsü bilinen) yoksa ''.
- */
-export function siblingSentence(self: { memPct?: number; memBytes?: number } | undefined,
-  siblings: readonly { memPct?: number | null; memBytes?: number | null }[], lang: Lang = 'tr'): string {
-  if (!self) return '';
-  const pcts = siblings.map(s => s.memPct).filter((v): v is number => v != null && v > 0);
-  const usePct = self.memPct != null && self.memPct > 0 && pcts.length > 0;
-  const vals = usePct ? pcts : siblings.map(s => s.memBytes).filter((v): v is number => v != null && v > 0);
-  const mine = usePct ? self.memPct! : self.memBytes;
-  if (vals.length === 0 || mine == null || mine <= 0) return '';
-  const fmt = (v: number) => (usePct ? fmtPctLang(Math.round(v), lang) : fmtBytes(v));
-  const tail = t(mine > Math.max(...vals) ? 'podpage.sib.highest' : 'podpage.sib.normal', lang);
-  return tf('podpage.sib.sentence', lang, { n: fmtNum(vals.length), median: fmt(median(vals)), mine: fmt(mine), tail });
 }

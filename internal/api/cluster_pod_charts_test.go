@@ -53,7 +53,7 @@ func TestClusterPodResources(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	podChartsGet(t, s, "resources", nil)
-	if ranges, instant := f.calls(); ranges != 3 || instant != 0 {
+	if ranges, instant := f.calls(); ranges != 4 || instant != 0 {
 		t.Fatalf("ikinci istek önbellekten gelmeli: range=%d instant=%d", ranges, instant)
 	}
 }
@@ -73,8 +73,8 @@ func TestClusterPodResourcesPartialNotCached(t *testing.T) {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
 		}
 	}
-	if ranges, _ := f.calls(); ranges != 6 {
-		t.Fatalf("range = %d, want 6", ranges)
+	if ranges, _ := f.calls(); ranges != 8 {
+		t.Fatalf("range = %d, want 8", ranges)
 	}
 }
 

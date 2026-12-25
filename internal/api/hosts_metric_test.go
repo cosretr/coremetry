@@ -85,7 +85,7 @@ func TestBuildHostsMetricFoldsCandidatesPerHost(t *testing.T) {
 		t.Fatalf("unexpected query %s", q.Name)
 		return nil, nil
 	}
-	rows, err := buildHostsMetric(context.Background(), src, from, to)
+	rows, _, err := buildHostsMetric(context.Background(), src, from, to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestBuildInfraMetricWalksSlotFallback(t *testing.T) {
 // body for a full TTL (v0.5.187 class).
 func TestHostAndInfraHandlersKeyOnSource(t *testing.T) {
 	hosts := readRepoFile(t, "hosts.go")
-	for _, want := range []string{`"hosts:" + src.Name()`, `"hosts-detail:%s:%s:%s", src.Name()`, "buildHostsMetric(ctx, src", "buildHostDetailMetric(ctx, src"} {
+	for _, want := range []string{`"hosts:v2:" + src.Name()`, `"hosts-detail:%s:%s:%s", src.Name()`, "buildHostsMetric(ctx, src", "buildHostDetailMetric(ctx, src"} {
 		if !strings.Contains(hosts, want) {
 			t.Fatalf("hosts.go must contain %q", want)
 		}
