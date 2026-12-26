@@ -295,9 +295,11 @@ function pd(s){return (s||'').split(',').map(function(x){var i=x.indexOf(':'),v;
 function ser(){var o=[S.v,'by='+S.by.join(',')];if(S.f.length)o.push('f='+pe(S.f));if(isAB())o.push('a='+pe(S.A),'b='+pe(S.B));if(S.panel)o.push('p=1');if(root.getAttribute('data-theme')==='dark')o.push('t=dark');return o.join('&')}
 function preset(v){S.v=v;S.f=[];S.tr=null;S.find='';S.sort='';S.dir='desc';S.pa=S.pb='';S.panel=false;
  if(v==='boyut'){S.A=S.B=null;S.by=['cluster']}else{S.A=[['cluster','kume-a']];S.B=[['cluster','kume-b']];S.by=[v==='ab'?'namespace':'endpoint']}}
+/* dışarıdan gelen ad yalnız bilinen boyutlardan birine çevrilir */
+function dim(x){return ORD[ORD.indexOf(x)]||''}
 function load(h){var o={};h.split('&').forEach(function(x,i){if(!i){o.v=x;return}var j=x.indexOf('=');if(j>0)o[x.slice(0,j)]=x.slice(j+1)});
  preset(/^(boyut|ab|first|slow|empty)$/.test(o.v)?o.v:'boyut');S.pre='';
- if(o.by!==undefined)S.by=o.by.split(',').filter(function(d,i,L){return d in I&&L.indexOf(d)===i}).slice(0,3);
+ if(o.by!==undefined)S.by=o.by.split(',').map(dim).filter(function(d,i,L){return d&&L.indexOf(d)===i}).slice(0,3);
  if(o.f)S.f=pd(o.f);
  if(isAB()&&o.a&&o.b){var a=pd(o.a),b=pd(o.b);if(a.length&&a.length===b.length){S.A=a;S.B=b}}
  var u=used();S.by=S.by.filter(function(d){return !u[d]});
@@ -323,7 +325,7 @@ function chart(L){var mx=0;L.forEach(function(l){l.y.forEach(function(v){mx=Math
 function how(){return '<details class="how" id="how"'+(S.how?' open':'')+'><summary>Bu sayılar nasıl hesaplandı?</summary><ul><li>p95, seçilen aralığın tamamından tek seferde hesaplanır; dakikalık değerlerin ortalaması değildir.</li><li>Yalnız servise gelen istekler ölçülür; iç çağrılar ve veritabanı çağrıları katılmaz.</li><li>'+(S.w==='1'?'Trace\'ler örneklenmiş gelir: hatalı isteklerin tamamı, başarılıların bir kısmı. Her istek temsil ettiği istek sayısıyla ağırlıklandırıldı; istek sayıları tahmindir.':'Trace\'ler örneklenmiş gelir: hatalı isteklerin tamamı, başarılıların bir kısmı. Düzeltme kapalı olduğu için sayılar saklanan isteklerdir; hata oranı yerine hata sayısı gösterilir.')+'</li><li>'+MIN+'\'den az saklanan isteği olan satır sıralamaya girmez, listenin sonunda durur; bu kadar az kayıtla p95 rastgele oynar.</li><li>Cluster adı önce istekteki cluster adından alınır. Boşsa ortam adı bilinen cluster adlarıyla eşleştirilir: "kume-b" ve "prod-kume-b" aynı cluster\'dır. Ad tireden bölünerek tahmin edilmez; eşleşmeyenler (örneğin yalnız "prod") "cluster belli değil" satırında toplanır.</li></ul></details>'}
 function warn(){return S.w==='1'?'':'<div class="band w" role="note"><span><b>Süre farkına henüz güvenmeyin.</b> Hatalı isteklerin tamamı, başarılıların yaklaşık %5\'i saklanıyor ve düzeltme kapalı. Hata oranı yüksek olan taraf olduğundan yavaş ya da hızlı görünebilir.</span><button type="button" class="lnk" data-msg="Ayarlar, Pipeline, örnekleme ağırlığı kartı açılır (yalnız yönetici).">Düzeltme ayarı</button></div>'}
 function th(k,n,w,r,dk){var on=(S.sort||dk)===k;return '<th'+(r?' class="num"':'')+(w?' style="width:'+w+'px"':'')+(on?' aria-sort="'+(S.dir==='asc'?'ascending':'descending')+'"':'')+'><button type="button" class="srt" data-sort="'+k+'" data-dk="'+dk+'"'+(on?' data-dir="'+S.dir+'"':'')+'>'+n+'</button></th>'}
-function dcell(d,v){return '<td title="'+esc(nm(d,v))+'"><button type="button" class="gn" data-dd="'+d+'" data-dv="'+esc(v)+'" aria-label="'+esc(nm(d,v))+' değerine in">'+esc(nm(d,v))+'</button></td>'}
+function dcell(d,v){return '<td title="'+esc(nm(d,v))+'"><button type="button" class="gn" data-dd="'+esc(d)+'" data-dv="'+esc(v)+'" aria-label="'+esc(nm(d,v))+' değerine in">'+esc(nm(d,v))+'</button></td>'}
 function dheads(dk){return S.by.length?S.by.map(function(d,i){return th('k'+i,LB[d],0,0,dk)}).join(''):'<th>Seçim</th>'}
 
 /* "Fark nereden geliyor?" ve "Yavaşlık nerede yoğun?": beş boyut alt alta */
@@ -333,7 +335,7 @@ function contrib(d,DA,DB,TA,TB){var m={},L=[];agg(DA,[d]).forEach(function(g){m[
   /* katkı: B'deki pay × (B'deki süre − A geneli) − A'daki pay × (A'daki süre − A geneli); bir boyutta toplamı farkın kendisidir */
   x.c=(x.b?pb*(x.b.m-TA.m):0)-(x.a?pa*(x.a.m-TA.m):0);x.own=x.a&&x.b?pb*(x.b.m-x.a.m):null;x.mix=x.a&&x.b?(pb-pa)*(x.a.m-TA.m):null});
  return L.sort(function(x,y){return Math.abs(y.c)-Math.abs(x.c)})}
-function pbtn(d,v){return '<button type="button" class="gn" data-dd="'+d+'" data-dv="'+esc(v)+'" aria-label="'+esc(nm(d,v))+' değerine in">'+esc(nm(d,v))+'</button>'}
+function pbtn(d,v){return '<button type="button" class="gn" data-dd="'+esc(d)+'" data-dv="'+esc(v)+'" aria-label="'+esc(nm(d,v))+' değerine in">'+esc(nm(d,v))+'</button>'}
 function panel(){if(!S.panel)return '';var ab=isAB(),rows='',lead=[],last=null,lastN='',shownN=0,say,help,c3;
  var DA=ab?base(S.A):base(),DB=ab?base(S.B):[],TA=tot(DA),TB=tot(DB),diff=ab&&TA&&TB?TB.m-TA.m:0,won=S.w==='1',os=won?'Ortalama süre':'Saklanan isteklerde ortalama süre';
  var cav=won?'':' <span class="warn">Düzeltme kapalı: hatalı isteklerin tamamı saklandığı için bu sayılar hatalı isteklere doğru kayar.</span>';
@@ -343,7 +345,7 @@ function panel(){if(!S.panel)return '';var ab=isAB(),rows='',lead=[],last=null,l
   else if(ab&&S.A.some(function(p){return p[0]===d}))cell='<span class="t3">A ile B bu boyutla ayrılıyor</span>';
   else if(ab){var L=contrib(d,DA,DB,TA,TB);
    if(L.length===1)cell='<span class="t3">Tek değer: '+esc(nm(d,L[0].v))+'</span>';
-   else if(!L.some(function(x){return x.a&&x.b}))cell='A ile B\'de ortak '+low(d)+' yok. <button type="button" class="lnk" data-by1="'+d+'">Her tarafın en yavaşları</button>';
+   else if(!L.some(function(x){return x.a&&x.b}))cell='A ile B\'de ortak '+low(d)+' yok. <button type="button" class="lnk" data-by1="'+esc(d)+'">Her tarafın en yavaşları</button>';
    else{shownN++;var T3=L.slice(0,3),s=0;T3.forEach(function(x){s+=x.c});
     cell=T3.map(function(x){var big=Math.abs(x.c)>=Math.abs(diff)*.2;return pbtn(d,x.v)+' <span class="'+(big?(x.c>0?'up':'dn'):'t2')+'">'+sg(x.c,ms1)+'</span>'+(x.a&&x.b?'':' <span class="t3">yalnız '+(x.a?'A\'da':'B\'de')+'</span>')}).join('<span class="t3"> · </span>');
     share=Math.abs(diff)<.5?'':pc(s/diff*100)+(s/diff>1.005?' <span class="t3">(diğerleri ters yönde)</span>':'');
@@ -420,7 +422,7 @@ function vTrace(){var t=S.tr,P=(t.side==='A'?S.A:S.B).concat(t.pairs),R=base(P),
 /* çizim ve gezinme */
 function show(){$('#content').innerHTML=S.tr?vTrace():S.v==='boyut'?vBoyut():vAB();
  QA('#a-s button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.go===S.pre))});QA('#a-w button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.w===S.w))});QA('#a-t button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.t===root.getAttribute('data-theme')))});
- var h=ser();if(location.hash.slice(1)!==h){if(pushNext){depth++;location.hash=h}else try{history.replaceState(null,'','#'+h)}catch(e){location.replace('#'+h)}}pushNext=false}
+ var h=ser();if(location.hash.slice(1)!==h){if(pushNext){depth++;location.hash=h}else try{history.replaceState(null,'','#'+h)}catch(e){}}pushNext=false}
 /* mockup durumları */
 function go(n){var v={uc:'boyut',yogun:'boyut',fark:'ab',pod:'ab','ab-uc':'ab'}[n]||n;preset(v);S.pre=n==='ab-uc'?'':n;
  if(n==='uc')S.by=['cluster','service','endpoint'];if(n==='pod')S.by=['pod'];if(n==='ab-uc')S.by=['endpoint'];if(n==='yogun'||n==='fark')S.panel=true;show()}
@@ -439,8 +441,8 @@ document.addEventListener('click',function(e){var t=e.target,g;msg('');
  if(g=t.closest('[data-rm]')){rm(+g.dataset.rm);return}
  if(g=t.closest('[data-left]')){var i=+g.dataset.left,x=S.by[i];S.by[i]=S.by[i-1];S.by[i-1]=x;changed();return}
  if(g=t.closest('[data-drop]')){S.by.splice(+g.dataset.drop,1);changed();return}
- if(g=t.closest('[data-by1]')){S.by=[g.dataset.by1];changed();return}
- if(g=t.closest('[data-dd]')){drill(g.dataset.dd,g.dataset.dv);return}
+ if(g=t.closest('[data-by1]')){S.by=[dim(g.dataset.by1)];changed();return}
+ if(g=t.closest('[data-dd]')){drill(dim(g.dataset.dd),g.dataset.dv);return}
  if(t.closest('[data-swap]')){var y=S.A;S.A=S.B;S.B=y;changed();return}
  if(t.closest('[data-close]')){S.by=S.A.map(function(p){return p[0]}).slice(0,3);S.A=S.B=null;S.v='boyut';S.sort='';changed(1);return}
  if(t.closest('[data-unk]')){preset('boyut');S.f=[['cluster','']];S.by=['service'];changed(1);return}
@@ -455,7 +457,7 @@ document.addEventListener('click',function(e){var t=e.target,g;msg('');
  if(g=t.closest('[data-msg]'))msg(g.dataset.msg)});
 document.addEventListener('change',function(e){var el=e.target,v=el.value;
  if(el.dataset&&el.dataset.sd){(el.dataset.sd==='A'?S.A:S.B)[+el.dataset.si][1]=v;changed();return}
- if(el.id==='add'&&v){if(v==='*'){el.value='';msg('Üründe her öznitelik seçilir: sürüm, kanal, müşteri türü. Mockup\'ta beş boyut çizildi.');return}S.by.push(v);changed()}});
+ if(el.id==='add'&&v){if(v==='*'){el.value='';msg('Üründe her öznitelik seçilir: sürüm, kanal, müşteri türü. Mockup\'ta beş boyut çizildi.');return}if(v=dim(v)){S.by.push(v);changed()}}});
 document.addEventListener('toggle',function(e){if(e.target.id==='how')S.how=e.target.open;if(e.target.id==='how2')S.how2=e.target.open},true);
 document.addEventListener('input',function(e){if(e.target.id!=='find')return;S.find=e.target.value.trim().toLowerCase();var raw=e.target.value;show();var f=$('#find');f.value=raw;f.focus();f.setSelectionRange(raw.length,raw.length)});
 document.addEventListener('mousemove',function(e){var p=e.target.closest&&e.target.closest('#plot'),T=$('#tip'),C=$('#cross');if(!T)return;if(!p){T.hidden=C.hidden=true;return}
