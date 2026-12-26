@@ -12,7 +12,7 @@
 //                          sıra / taban) servis süzgeciyle; satır → klasik exception detayı (excDetailHref)
 //   useServiceBundle     → klasik sayfanın bundle'ı (info / operations / endpoints; golden signals + not)
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { OperationsTable } from '@/pages/service/OperationsTable';
 import { expandBareVerbRows, routeRowsForBundle } from '@/pages/service/operationRoutes';
@@ -60,6 +60,7 @@ import { count, decimal } from '@/lib/format/number';
 import type { AnomalyEvent, SLORow, TimeRange } from '@/lib/types';
 import { Card } from './frame';
 import { useS } from './i18n';
+import { failedBundleSections } from './failedSections';
 
 const ServiceRuntimeSection = lazy(() => import('@/pages/service/ServiceRuntimeSection'));
 const ServiceCosreNotes = lazy(() => import('@/pages/service/ServiceCosreNotes'));
@@ -122,7 +123,7 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
           badges={cluster ? <span className="badge b-info mono">cluster: {cluster}</span> : <ClusterModeToggle value={dbByCluster} onChange={setDbByCluster} label={s('card.dbStmts')} />}
           actions={<Link to="/databases/slow-queries">{tr('stmt.allStatements')} →</Link>} />
         <LazyMount minHeight={300}>
-          <DBQueriesPanel service={service} from={from} to={to} cluster={cluster} byCluster={dbByCluster && !cluster} range={range} defaultOpen />
+          <DBQueriesPanel service={service} from={from} to={to} cluster={cluster} env={env} byCluster={dbByCluster && !cluster} range={range} defaultOpen />
         </LazyMount>
       </section>
       <section className="trio-card">
@@ -148,7 +149,7 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
   const s = useS();
   const tl = useT();
   const navigate = useNavigate();
-  const anomaliesQ = useAnomalyEvents();
+  const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from });
   const silencesQ = useAnomalySilences();
   const createSilence = useCreateAnomalySilence();
   const putVerdict = usePutAnomalyVerdict();
@@ -172,7 +173,7 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
     catch (err) { toast.error(err instanceof Error ? err.message : String(err)); }
   };
   return (
-    <Card title={s('card.anomalies')} count={anomaliesQ.isPending ? null : events.length}
+    <Card title={s('card.anomalies')} count={anomaliesQ.isPending || anomaliesQ.isError ? null : events.length}
       // Klasik Overview: bant anahtarı anomali tablosunun başlığında, yalnız anomali varken (?bands=1, replace).
       right={events.length > 0 && (
         <Button type="button" variant="outline" size="sm" aria-pressed={bandsOn} title={tl('ov.anom.tip')} className="bands-toggle"
@@ -181,7 +182,7 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
         </Button>
       )}>
       {anomaliesQ.isPending ? <Spinner /> : events.length === 0
-        ? <div className="trio-empty" role="status">{s('an.none')}</div>
+        ? <div className="trio-empty" role="status">{s(anomaliesQ.isError ? 'fail.body' : anomaliesQ.data?.truncated ? 'an.capped' : 'an.none')}</div>
         : <AnomalyWindowTable events={events} silences={silencesQ.data} canEdit={canEdit} onOpen={open} onMute={mute} onVerdict={verdict} truncated={!!anomaliesQ.data?.truncated} />}
     </Card>
   );
@@ -200,13 +201,13 @@ export function useServiceAnomalyBands(service: string, from: number, to: number
   const navigate = useNavigate();
   const [sp] = useSearchParams();
   const on = readBandsParam(sp);
-  const anomaliesQ = useAnomalyEvents();
+  const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from });
   const silencesQ = useAnomalySilences();
   const events = useMemo(() => windowAnomalies(anomaliesQ.data?.items, service, from, to), [anomaliesQ.data, service, from, to]);
   const silenced = useMemo(() => silencedSet(silencesQ.data), [silencesQ.data]);
   const regions = useMemo(() => (on ? anomalyRegions(events, silenced, from, to, lang) : []), [on, events, silenced, from, to, lang]);
   const onRegionClick = (rg: ChartTimeRegion) => { if (rg.id) navigate(anomalyHref(anomaliesQ.data?.items, rg.id)); };
-  return { regions, onRegionClick };
+  return { regions, onRegionClick, failed: anomaliesQ.isError, refetch: anomaliesQ.refetch };
 }
 
 /** Klasik "trace yok" notu (v0.10.2451): klasik sayfanın bundle'ı (/api/services/{svc}/bundle,
@@ -225,6 +226,7 @@ export function ServiceOpsClassic({ service, range, setRange, from, to, env, lim
   service: string; range: TimeRange; setRange: (r: TimeRange) => void; from: number; to: number; env: string; limit?: number;
   onZoom: (a: number, b: number) => void; onZoomReset: () => void;
 }) {
+  const s = useS();
   const [normalized, setNormalized] = useState(false);
   const bundle = useServiceBundle(service, from, to, env);
   const operations = useMemo(() => bundle.data?.operations ?? [], [bundle.data]);
@@ -243,7 +245,8 @@ export function ServiceOpsClassic({ service, range, setRange, from, to, env, lim
     <OperationsTable service={service} rows={normalized ? (normOpsQ.data ?? []) : rawOps.rows} range={range} preset={range.preset}
       onWiden={() => setRange({ preset: DEFAULT_RANGE_PRESET })} normalized={normalized} onToggleNormalized={setNormalized}
       splitVerbs={normalized ? 0 : rawOps.split} onZoom={onZoom} onZoomReset={onZoomReset}
-      loading={bundle.isPending || (normalized && normOpsQ.isLoading)} limit={limit} />
+      loading={bundle.isPending || (normalized && normOpsQ.isLoading)} limit={limit}
+      error={(normalized ? normOpsQ.isError : failedBundleSections(bundle).includes('operations')) ? s('fail.body') : undefined} />
   );
 }
 
@@ -288,7 +291,7 @@ export function ServiceExceptions({ service, env }: { service: string; env: stri
 export function ServiceNoTraces({ service, from, to, env }: { service: string; from: number; to: number; env: string }) {
   const q = useServiceBundle(service, from, to, env);
   const b = q.data;
-  return <ServiceNoTracesNote loading={q.isPending} bundleErr={q.isError ? String(q.error) : null}
+  return <ServiceNoTracesNote loading={q.isPending} bundleErr={failedBundleSections(q).length ? 'failed' : null}
     info={b?.service ?? null} operations={b?.operations ?? []} endpoints={b?.endpoints ?? []} />;
 }
 
@@ -298,6 +301,10 @@ export function ServiceSlos({ service }: { service: string }) {
   const lang = useLang();
   const q = useQuery({ queryKey: ['trio-slos'], queryFn: () => api.listSLOs(), staleTime: 60_000, retry: 1 });
   const rows = (q.data ?? []).filter(x => x.service === service);
+  // Dikkat şeridinin SLO bağlantısı (#svc-slos): tablo okununca oraya iner.
+  const { hash, key } = useLocation();
+  const ready = !q.isPending;
+  useEffect(() => { if (ready && hash === '#svc-slos') document.getElementById('svc-slos')?.scrollIntoView({ block: 'start' }); }, [ready, hash, key]);
   const cols: ColumnDef<SLORow>[] = [
     { id: 'name', label: 'SLO', width: 240, sortValue: r => r.name, naturalDir: 'asc' },
     { id: 'target', label: s('col.target'), width: 90, numeric: true, sortValue: r => r.target },
@@ -306,12 +313,12 @@ export function ServiceSlos({ service }: { service: string }) {
     { id: 'burn', label: s('col.burn'), width: 90, numeric: true, sortValue: r => r.status?.burnRate ?? -1 },
     { id: 'st', label: s('col.status'), width: 110, sortValue: r => (r.status?.healthy ? 1 : 0) },
   ];
-  if (!q.isPending && rows.length === 0) return null;
+  if (!q.isPending && !q.isError && rows.length === 0) return null;
   return (
     // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-    <Card title={s('card.slos')} count={rows.length} right={<Link to="/slos">/slos →</Link>}>
+    <div id="svc-slos"><Card title={s('card.slos')} count={q.isError ? null : rows.length} right={<Link to="/slos">/slos →</Link>}>
       <DataTable<SLORow> storageKey="trio-slos" columns={cols} rows={rows} getRowKey={r => r.id}
-        state={q.isPending ? { kind: 'loading' } : { kind: 'empty', message: '—' }}
+        state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: s('fail.body') } : { kind: 'empty', message: '—' }}
         renderCell={(r, c) => {
           const st = r.status;
           switch (c.id) {
@@ -324,6 +331,6 @@ export function ServiceSlos({ service }: { service: string }) {
               : st && !st.healthy ? <span className="badge b-err">{s('slo.breached')}</span> : <span className="badge b-gray">{s('slo.ok')}</span>;
           }
         }} />
-    </Card>
+    </Card></div>
   );
 }

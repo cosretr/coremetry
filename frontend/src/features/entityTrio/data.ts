@@ -71,11 +71,29 @@ export function useOpenProblems(services: string[]) {
     })),
   });
   const items: Problem[] = qs.flatMap(q => q.data?.items ?? []);
-  return { items, pending: qs.some(q => q.isPending), error: qs.some(q => q.isError) };
+  return { items, pending: qs.some(q => q.isPending), error: qs.some(q => q.isError), refetch: () => qs.forEach(q => { void q.refetch(); }) };
 }
 
 export function useServiceMeta(service: string) {
   return useQuery({ queryKey: ['trio-svc-meta', service], queryFn: () => api.serviceMetadata(service), staleTime: 300_000, enabled: !!service, retry: 1 });
+}
+
+/** v0.10.2721 — başlıktaki "Kronik hata" için oran: Services listesiyle aynı kaynak ve öncelik
+ *  (örneklenmemiş metrik, yoksa span). Metrik OKUNAMADIYSA span'e düşülmez: örneklenmiş
+ *  span oranı hatayı yüksek gösterir, sağlıklı servis "kronik" okunurdu. Yalnız açık Problem yokken okunur. */
+export function useServiceErrorRate(service: string, w: { from: number; to: number; env: string; cluster: string }, enabled: boolean, spanPct: number | undefined): { pct: number | null; fromSpans: boolean } {
+  const q = useQuery({
+    queryKey: ['trio-svc-err-rate', service, w.env, w.cluster, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
+    queryFn: () => api.servicesRedMetric({ from: Math.round(w.from), to: Math.round(w.to) }, [service], { env: w.env, cluster: w.cluster }),
+    enabled: enabled && !!service, staleTime: 30_000, retry: 1,
+  });
+  const none = { pct: null, fromSpans: false };
+  if (!enabled || q.isPending || q.isError) return none;
+  const row = q.data?.services?.[service];
+  if (row?.errorRate != null) return { pct: row.errorRate, fromSpans: false };
+  // Satır yok + VM notu = bir aile okunamadı; "metrik yok" değil. Servis özeti cluster'ı bilmez.
+  if ((!row && q.data?.source && q.data.notes?.length) || w.cluster) return none;
+  return { pct: spanPct ?? null, fromSpans: true };
 }
 
 // ── VM RED (servis / endpoint) ──

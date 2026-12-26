@@ -6,7 +6,10 @@ package api
 // ML satırları.
 
 import (
+	"net/url"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -31,5 +34,26 @@ func TestFeedStatusTotals(t *testing.T) {
 		if a != c.wantA || cl != c.wantC {
 			t.Fatalf("%s: got %d/%d want %d/%d", c.name, a, cl, c.wantA, c.wantC)
 		}
+	}
+}
+
+// v0.10.2721 — servis SQL süzgecine ve anahtara girer; başlangıç penceresi hiç
+// verilmez (aralıktan önce başlayıp süren anomali düşerdi).
+func TestAnomalyFeedQueryService(t *testing.T) {
+	all, allKey := anomalyFeedQuery(url.Values{})
+	if all.Services != nil || allKey != "anomaly:events:v3:since=24h0m0s:limit=200" {
+		t.Fatalf("süzgeçsiz istek değişti: %+v %s", all, allKey)
+	}
+	f, key := anomalyFeedQuery(url.Values{"service": {" katalog "}, "since": {"169h"}})
+	if !slices.Equal(f.Services, []string{"katalog"}) || f.SinceNs != int64(169*time.Hour) {
+		t.Fatalf("süzgeç: %+v", f)
+	}
+	if f.FromNs != 0 || f.ToNs != 0 {
+		t.Fatalf("başlangıç penceresi süren anomaliyi düşürür: %+v", f)
+	}
+	_, other := anomalyFeedQuery(url.Values{"service": {"katalog-worker"}, "since": {"169h"}})
+	_, shorter := anomalyFeedQuery(url.Values{"service": {"katalog"}})
+	if key == other || key == shorter || key == allKey {
+		t.Fatalf("anahtar girdileri ayırmıyor: %s %s %s", key, other, shorter)
 	}
 }

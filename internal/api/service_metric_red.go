@@ -74,6 +74,9 @@ type serviceMetricREDPlan struct {
 	// error_rate / yüzdelikler route ekseninde (breakdownGroupBy).
 	Pod     string
 	ByRoute bool
+	// Cluster — v0.10.2721 (H19): ?cluster=; VM'de EnvScope'un cluster terimi,
+	// CH'de "cluster" ifadesi. MCP doldurmaz.
+	Cluster string
 }
 
 // infraRouteFilter — SAF (v0.10.2434): HTTP türü ailede tesisat rotası süzgeci
@@ -92,7 +95,7 @@ func infraRouteFilter(fam redFamily, show bool) *chstore.FilterExpr {
 // v0.10.1429 — v4: aile anahtarda (fam=); zarf family/familyId/routeLabel taşır.
 func serviceMetricREDKey(p serviceMetricREDPlan, srcName, mx, lm string) string {
 	return fmt.Sprintf("svc-metric-red:v5:src=%s:%s:%s:mdp%d:rw%d:env=%s:mx=%s:lm=%s:fam=%s:infra=%t",
-		srcName, p.Service, cacheBucket(p.From, p.To), p.Mdp, p.RateWin, p.Env, mx, lm, p.Family, p.ShowInfra)
+		srcName, p.Service, cacheBucket(p.From, p.To), p.Mdp, p.RateWin, p.Env, mx, lm, p.Family, p.ShowInfra) + metricScopeKeySuffix("", p.Cluster, lm)
 }
 
 // serviceMetricREDLabelDigest — v0.10.1377: anahtarın lm bileşeni.
@@ -417,7 +420,7 @@ func buildServiceMetricRED(ctx context.Context, src metricSource, id httpMetricI
 		resp.InfraExcluded = true
 	}
 	switch {
-	case p.Env != "" && p.EnvScope != nil:
+	case (p.Env != "" || p.Cluster != "") && p.EnvScope != nil:
 		// v0.10.1377 — VM: canlı değerlere çözülmüş ortam etiketi.
 		resp.EnvScope = p.EnvScope
 		if fs := httpEnvScopeFilters(*p.EnvScope); len(fs) > 0 {
@@ -425,10 +428,19 @@ func buildServiceMetricRED(ctx context.Context, src metricSource, id httpMetricI
 		} else {
 			resp.EnvAmbiguous = true
 		}
-	case p.Env != "":
-		_, applied := src.EnvFilterExpr(p.Env)
-		resp.EnvAmbiguous = !applied
-		base = withEnvFilter(base, p.Env, src)
+	case p.Env != "" || p.Cluster != "":
+		if p.Env != "" {
+			_, applied := src.EnvFilterExpr(p.Env)
+			resp.EnvAmbiguous = !applied
+			base = withEnvFilter(base, p.Env, src)
+		}
+		if p.Cluster != "" { // v0.10.2721
+			if f, ok := chClusterFilter(src, p.Cluster); ok {
+				base.Filters = append(append([]chstore.FilterExpr(nil), base.Filters...), f)
+			} else {
+				resp.EnvAmbiguous = true
+			}
+		}
 	}
 	unit := src.MetricUnit(ctx, id.RTMetric, p.Service)
 	scale, unitKnown, unitFrom := latencyScaleMs(unit, id.RTMetric)
@@ -633,11 +645,11 @@ func serviceMetricREDEnvNote(r serviceMetricREDResponse) string {
 	sc := r.EnvScope
 	switch {
 	case sc != nil && sc.Applied && !r.EnvAmbiguous:
-		return fmt.Sprintf(" env süzgeci metrikte %s ile uygulandı.", sc.Matcher)
+		return fmt.Sprintf(" %s süzgeci metrikte %s ile uygulandı.", scopeNoun(sc), sc.Matcher)
 	case sc != nil && sc.Failed:
-		return fmt.Sprintf(" env süzgeci çözülemedi (%s) — süzgeç uygulanmadı, seriler TÜM ortamları kapsıyor.", sc.Reason)
+		return fmt.Sprintf(" %s süzgeci çözülemedi (%s) — süzgeç uygulanmadı, seriler TÜM ortamları kapsıyor.", scopeNoun(sc), sc.Reason)
 	case sc != nil:
-		return fmt.Sprintf(" env süzgeci uygulanamadı (%s) — seriler TÜM ortamları kapsıyor.", sc.Reason)
+		return fmt.Sprintf(" %s süzgeci uygulanamadı (%s) — seriler TÜM ortamları kapsıyor.", scopeNoun(sc), sc.Reason)
 	case r.EnvAmbiguous:
 		return " env filtresi bu depoda ifade edilemiyor, seriler TÜM ortamları kapsıyor."
 	}
@@ -671,6 +683,11 @@ func (s *Server) getServiceMetricRED(w http.ResponseWriter, r *http.Request) {
 	// v0.10.2434 — + http_legacy | spanmetrics (aile çözücüsünün birincili).
 	p.Family = serviceREDFamilyParam(r.URL.Query().Get("family"))
 	p.ShowInfra = r.URL.Query().Get("infra") == "1" // v0.10.2434 — tesisat rotaları dahil
+	var cluOK bool
+	if p.Cluster, cluOK = parseMetricCluster(r.URL.Query().Get("cluster")); !cluOK { // v0.10.2721
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("cluster en çok %d karakter", httpEnvScopeTermMax))
+		return
+	}
 	src, err := s.metricSourceFor(r)
 	if err != nil {
 		writeErr(w, err)
@@ -693,9 +710,9 @@ func (s *Server) getServiceMetricRED(w http.ResponseWriter, r *http.Request) {
 		// v0.10.1377 — closure'ın kendi ctx'i (SWR tazelemesi istek bağlamına bağlanmaz).
 		pp := p
 		if id.Family != nil {
-			pp.EnvScope = s.serviceMetricREDEnvScopeFor(ctx, src, p.Env, p.To, id.Family.Probe) // v0.10.1429 — ailenin metriği
+			pp.EnvScope = s.serviceMetricREDPageScope(ctx, src, name, p.Env, p.Cluster, p.To, id.Family.Probe) // v0.10.1429 — ailenin metriği
 		} else {
-			pp.EnvScope = s.serviceMetricREDEnvScope(ctx, src, p.Env, p.To)
+			pp.EnvScope = s.serviceMetricREDPageScope(ctx, src, name, p.Env, p.Cluster, p.To, "")
 		}
 		return buildServiceMetricRED(ctx, src, id, pp)
 	})
