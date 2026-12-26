@@ -25,6 +25,22 @@ import (
 // her parçada yarım toplamla yeniden yazılır ve FINAL yalnız sonuncuyu
 // tutardı.
 
+// topoWriteBudget — kapanmış kovanın tek yazım ifadesine tanınan süre. Son
+// tarihsiz ctx'te sürücü 30 sn'de keser; sunucunun izni 60–180 sn olduğundan
+// yoğun saatte ifade boşa koşar ve o 5 dakika haritada eksik kalırdı.
+const topoWriteBudget = 2 * time.Minute
+
+// topoExec — kapanmış kova topoWriteBudget alır. Canlı kova 30 sn'de kalır:
+// bir dakika sonra zaten yeniden yazılır, uzatmak yükü üst üste bindirir.
+func (s *Store) topoExec(ctx context.Context, bucketEnd time.Time, sql string, args ...any) error {
+	if !bucketEnd.After(time.Now()) {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, topoWriteBudget)
+		defer cancel()
+	}
+	return s.conn.Exec(ctx, sql, args...)
+}
+
 // topoRetryParts — 241 sonrası ikinci denemenin parça sayısı (sırayla).
 const topoRetryParts = 4
 
@@ -61,7 +77,7 @@ func isMemoryLimitErr(err error) bool {
 // sorgu yok. Parça hatası diğer parçaları durdurmaz (anahtarlar ayrık),
 // ilk hata döner.
 func (s *Store) execTopoJoin(ctx context.Context, bucketEnd time.Time, sql func(partCond string) string, args ...any) error {
-	err := s.conn.Exec(ctx, sql(topoPartCond(0, 1)), args...)
+	err := s.topoExec(ctx, bucketEnd, sql(topoPartCond(0, 1)), args...)
 	if !isMemoryLimitErr(err) || bucketEnd.After(time.Now()) {
 		return err
 	}

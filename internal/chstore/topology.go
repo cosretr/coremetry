@@ -654,7 +654,7 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 	// kenar çağrı değil yerleşim; okuyucular türü child_node önekinden
 	// (nodeIDPrefix) tanır, TopoCallEdgeFilterSQL dışlar.
 	// Per-row hesaplar İÇ SELECT'te (v0.9.186 analyzer-portable kuralı).
-	if err := s.conn.Exec(ctx, s.topoWeightSQL(`
+	if err := s.topoExec(ctx, end, s.topoWeightSQL(`
 		INSERT INTO topology_edges_5m
 			(time_bucket, parent_service, child_node, node_kind,
 			 protocol, top_labels, distinct_labels, calls,
@@ -727,7 +727,7 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 	// materialize edilir, dış sorgu düz kolonlarla aggregate eder — WITH
 	// scope karışıklığı ortadan kalkar. Çıktı iki analyzer modunda da
 	// birebir aynı (24.8 single+distributed doğrulandı; 26.2 reproduce).
-	if err := s.conn.Exec(ctx, s.topoWeightSQL(`
+	if err := s.topoExec(ctx, end, s.topoWeightSQL(`
 		INSERT INTO topology_edges_5m
 			(time_bucket, parent_service, child_node, node_kind,
 			 protocol, top_labels, distinct_labels, calls,
@@ -929,7 +929,7 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 	// service_name is the destination. Protocol stays 'kafka' so
 	// the frontend can render messaging edges dashed (async
 	// semantics) regardless of which half of the chain it sees.
-	if err := s.conn.Exec(ctx, s.topoWeightSQL(`
+	if err := s.topoExec(ctx, end, s.topoWeightSQL(`
 		INSERT INTO topology_edges_5m
 			(time_bucket, parent_service, child_node, node_kind,
 			 protocol, top_labels, distinct_labels, calls,
@@ -1084,7 +1084,7 @@ func (s *Store) ReadTopologyOpEdgesAgg(ctx context.Context, from, to time.Time, 
 // the result into the agg table for cheap fan-out reads later.
 func (s *Store) WriteRootFlowsBucket(ctx context.Context, bucketStart time.Time) error {
 	end := bucketStart.Add(5 * time.Minute)
-	if err := s.conn.Exec(ctx, `
+	if err := s.topoExec(ctx, end, `
 		INSERT INTO topology_root_flows_5m
 			(time_bucket, root_service, root_op,
 			 trace_count, services, version)
