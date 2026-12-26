@@ -112,13 +112,22 @@ export interface HostSentence {
 
 const possOf = (n: number, lang: Lang) => ({ n: count(n, lang), p: lang === 'tr' ? trPoss(n) : '', g: lang === 'tr' ? trPossGen(n) : '' });
 
+/** Okunamayan bölüm → cümlesi. series_cap ayrı: yalnız liste gerçekten kesildiyse yazılır. */
+const GAP_SAY: readonly (readonly [HostListGap, string])[] = [
+  ['cpu_unread', 'hosts.say.cpuUnread'], ['memory_unread', 'hosts.say.memoryUnread'], ['limit_unread', 'hosts.say.limitUnread'],
+  ['system_unread', 'hosts.say.systemUnread'], ['seen_unread', 'hosts.say.seenUnread'], ['partial', 'hosts.say.partial'],
+  ['older_unread', 'hosts.say.older'], ['keep_unread', 'hosts.say.keep'],
+];
+
 /** Sayfa başındaki cümle. Yalnız bütün okumalar bitince (ya da düşünce) kurulur. */
-export function hostSentence({ rows, att, total, truncated, gaps, unread, past, clamped = false, lang }: {
+export function hostSentence({ rows, att, total, truncated, gaps, staleSec, unread, past, clamped = false, lang }: {
   rows: readonly HostListRow[];
   att: ReadonlyMap<string, RowAttention>;
   total: number;
   truncated: boolean;
   gaps: readonly HostListGap[];
+  /** Liste eldeki son tam ölçümse yaşı (sn). */
+  staleSec?: number;
   /** Okunamayan kaynakların adları (cluster, tür okuması…). */
   unread: readonly string[];
   past: boolean;
@@ -150,6 +159,7 @@ export function hostSentence({ rows, att, total, truncated, gaps, unread, past, 
     .slice(0, 2)
     .map(({ row, a }) => ({ row, text: a.notes[0].text, tone: a.notes[0].tone }));
   const scope: string[] = [];
+  if (staleSec != null) scope.push(tf('hosts.say.stale', lang, { n: count(Math.max(1, Math.round(staleSec / 60)), lang) }));
   if (unchecked > 0) {
     const list = [...reasons.values()].sort((a, b) => b.n - a.n).map(x => `${x.text} (${count(x.n, lang)})`).join(', ');
     scope.push(tf('hosts.say.unchecked', lang, { n: count(unchecked, lang), reasons: list }));
@@ -163,8 +173,7 @@ export function hostSentence({ rows, att, total, truncated, gaps, unread, past, 
     scope.push(tf('hosts.say.cut', lang, { total: count(total, lang), shown: count(rows.filter(r => !r.nodeOnly).length, lang) }));
   }
   if (truncated && gaps.includes('series_cap')) scope.push(t('hosts.say.seriesCap', lang));
-  if (gaps.includes('older_unread')) scope.push(t('hosts.say.older', lang));
-  if (gaps.includes('keep_unread')) scope.push(t('hosts.say.keep', lang));
+  for (const [gap, key] of GAP_SAY) if (gaps.includes(gap)) scope.push(t(key, lang));
   return {
     lead: sum > 0 ? tf('hosts.say.lead', lang, { ...possOf(sum, lang), total: count(rows.length, lang) })
       : checked > 0 ? tf('hosts.say.clean', lang, { n: count(checked, lang) }) : t('hosts.say.none', lang),

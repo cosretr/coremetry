@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ClusterNodeRow, HostAttention, HostKind, HostProblem, HostRow } from '@/lib/types';
+import type { ClusterNodeRow, HostAttention, HostKind, HostListGap, HostProblem, HostRow } from '@/lib/types';
 import { buildHostRows, type HostCluster } from './hostRows';
 import { indexProblems } from './hostAttention';
 import { hostSentence, rowAttention, type AttentionSources, type RowAttention } from './hostListAttention';
@@ -123,6 +123,23 @@ describe('hostSentence', () => {
     const s = say({ hosts: [host('a')], kinds: [linux('a')] }, { total: 2500, truncated: true, gaps: ['series_cap', 'older_unread', 'keep_unread'], unread: ['kume-b'] });
     const all = s.scope.join(' ');
     for (const w of ['Okunamadı: kume-b.', "2.500 host'un 1 tanesi", 'gerçek sayı daha yüksek', 'eski kısmı okunamadı', 'dikkat isteyenler okunamadı']) expect(all).toContain(w);
+  });
+
+  // v0.10.2720 — düşen okuma sayfayı boşaltmaz; hangi bölümün eksik olduğu yazılır.
+  it.each<[HostListGap, string]>([
+    ['cpu_unread', 'CPU ölçümünün bir kısmı okunamadı'], ['memory_unread', 'Bellek ölçümünün bir kısmı okunamadı'],
+    ['limit_unread', 'Bellek sınırı okunamadı'], ['system_unread', 'Sunucuların kendi CPU ve bellek ölçümü'],
+    ['seen_unread', 'Son verinin geldiği zaman'], ['partial', 'Metrik deposu eksik yanıt verdi'],
+  ])('eksik bölüm: %s', (gap, text) => {
+    const o = { hosts: [host('a')], kinds: [linux('a')] };
+    expect(say(o, { gaps: [gap] }).scope.join(' ')).toContain(text);
+    expect(say(o).scope.join(' ')).not.toContain(text);
+  });
+
+  it('eldeki son liste gösteriliyorsa yaşı yazılır', () => {
+    const o = { hosts: [host('a')], kinds: [linux('a')] };
+    expect(say(o, { staleSec: 245 }).scope[0]).toBe('Liste 4 dakika önceki ölçümle gösteriliyor; yeni okuma tamamlanamadı.');
+    expect(say(o, { staleSec: 5, lang: 'en' }).scope[0]).toContain('from 1 minute ago');
   });
 
   it('geçmiş aralık arıza sayılmaz, kendi cümlesi var', () => {
