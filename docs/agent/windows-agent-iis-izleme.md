@@ -109,17 +109,23 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
 Bir havuzun CPU'yu hangi metotlarda harcadığını görmek için, yönetici PowerShell'de:
 
 ```powershell
-.\coremetry-agent.exe profile -pool "OrdersPool" -out C:\Temp\orders.pb.gz
+.\coremetry-agent.exe profile -pool "OrdersPool"
 .\coremetry-agent.exe profile -pool "Payments Api" -out C:\Temp\payments.pb.gz -duration 30s
+.\coremetry-agent.exe profile -pool "OrdersPool" -send
 ```
 
-- Komut yalnız siz çalıştırınca çalışır; ajan kendiliğinden profil almaz. Dosya sunucuda kalır, hiçbir yere gönderilmez.
+- Komut yalnız siz çalıştırınca çalışır; ajan kendiliğinden profil almaz. `-send` yazmazsanız dosya sunucuda kalır, hiçbir yere gönderilmez.
+- `-send` profili Coremetry'ye de gönderir; Profiling sayfasında havuzun servis adıyla görünür. Profil ajanın yönetim bağlantısından gider
+  (`opamp` bloğundaki adres, belirteç, CA ve proxy), Collector'dan geçmez. "Sunucu ekle" paketiyle kurulan ajanda bu bağlantı vardır. Gönderilemezse
+  nedeni yazılır ve dosya sunucuda kalır.
 - IIS'e bir şey yazılmaz, havuz yeniden başlatılmaz. Havuzun izleme için seçilmiş olması gerekmez; ajan servisinin çalışması da gerekmez.
 - Süre varsayılan 10 saniyedir, 1 ile 60 saniye arasında olabilir (`-duration 30s` ya da `-duration 30`).
-- `-out` zorunludur. Var olan dosyanın üzerine yazılmaz; klasör önceden var olmalıdır.
+- `-out` yazmazsanız dosya ajanın log klasörüne yazılır (`log_dir`; E: sabit diskse `E:\Logs\Coremetry\Agent`), adı havuzu ve saati taşır:
+  `profile-OrdersPool-20260102-030405.pb.gz`. Bu dosyalar kendiliğinden silinmez. `-out` ile başka yer verirseniz klasör önceden var
+  olmalıdır; var olan dosyanın üzerine yazılmaz.
 - Ctrl+C komutu keser: oturum kapanır, dosya yazılmaz.
 
-Dosya pprof biçimindedir (gzip). pprof okuyan her araç açar, örneğin `go tool pprof -top C:\Temp\orders.pb.gz`. Komut bitince en çok CPU
+Dosya pprof biçimindedir (gzip). pprof okuyan her araç açar, örneğin `go tool pprof -top C:\Temp\payments.pb.gz`. Komut bitince en çok CPU
 harcayan beş yeri ekrana da yazar.
 
 **Dosyada ne var:** ad alanı, sınıf ve metot adları, ASP.NET sayfa adları, DLL dosya adları (klasör yolu olmadan), havuz adı, sunucu adı,

@@ -20,9 +20,9 @@
 //	coremetry-agent uninstall (Windows, admin; stops, takes the IIS pools back, removes the service; leaves the
 //	                          folders, prints them; once more finishes pools that had not restarted yet)
 //	coremetry-agent disable | enable             (Windows, admin; local kill switch; disable takes the pools back)
-//	coremetry-agent profile -pool <name> -out <file> [-duration 10s]
+//	coremetry-agent profile -pool <name> [-out <file>] [-duration 10s] [-send]
 //	                          (Windows, admin) write a CPU profile (pprof) of one IIS application pool to a
-//	                          file on this server; by hand only, sends nothing, restarts nothing (profile.go)
+//	                          file on this server; by hand only, restarts nothing; -send: also to Coremetry (profile.go)
 //	coremetry-agent version
 //	coremetry-agent collector …                                      (internal: the built-in Collector)
 package main
@@ -351,7 +351,7 @@ func usage() {
                 in the folder of an unpacked Coremetry package: installs or upgrades and starts; the addresses come from the package
   pools         list the IIS application pools and whether they are traced
   pools select  [-iis-pools all|none|"A,B"] [-recycle-pools]
-  profile       -pool name -out file [-duration 10s]   CPU profile (pprof) of one IIS application pool, to a file on this server
+  profile       -pool name [-out file] [-duration 10s] [-send]   CPU profile (pprof) of one IIS application pool, to a file (default: in the log dir); -send: also to Coremetry
   disable, uninstall   also take the IIS application pools back; no pool is restarted`)
 }
 

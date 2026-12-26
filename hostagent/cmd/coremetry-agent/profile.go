@@ -12,28 +12,33 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/cpuprof"
 	"github.com/cilcenk/coremetry/hostagent/internal/etwprof"
+	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
 // "profile" writes a CPU profile of one IIS application pool to a file on
 // this server (docs/agent/iis-profiling-plan.md, slice 1). Somebody runs it
-// by hand; the agent never does. It sends nothing anywhere, writes nothing
-// to IIS and restarts no pool.
+// by hand; the agent never does. Only with -send it also goes to Coremetry.
+// It writes nothing to IIS and restarts no pool.
 
-// profileArgs is what was asked for.
+// profileArgs is what was asked for. An empty out is a new file in the
+// agent's log folder.
 type profileArgs struct {
 	pool, out string
 	window    time.Duration
+	send      bool
 }
 
-const profileUsage = `usage: coremetry-agent profile -pool <IIS havuzu> -out <dosya> [-duration 10s]
-  Havuzun CPU profilini pprof olarak dosyaya yazar. Varsayılan süre 10 sn, en çok 60 sn.
-  Hiçbir yere göndermez, IIS'e bir şey yazmaz, havuzu yeniden başlatmaz.`
+const profileUsage = `usage: coremetry-agent profile -pool <IIS havuzu> [-out <dosya>] [-duration 10s] [-send]
+  Havuzun CPU profilini pprof olarak dosyaya yazar. -out yazmazsanız dosya ajanın log klasörüne yazılır. Varsayılan süre 10 sn, en çok 60 sn.
+  -send: profili Coremetry'ye de gönderir (Profiling sayfası). Yazmazsanız hiçbir yere gitmez.
+  IIS'e bir şey yazmaz, havuzu yeniden başlatmaz.`
 
 // errUsage — the command line itself is wrong.
 var errUsage = errors.New("usage")
@@ -47,6 +52,7 @@ func parseProfile(args []string) (profileArgs, error) {
 	fs.StringVar(&a.pool, "pool", "", "")
 	fs.StringVar(&a.out, "out", "", "")
 	fs.StringVar(&dur, "duration", "", "")
+	fs.BoolVar(&a.send, "send", false, "")
 	if err := fs.Parse(args); err != nil {
 		return a, fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -56,8 +62,6 @@ func parseProfile(args []string) (profileArgs, error) {
 		return a, fmt.Errorf("%w: fazladan sözcük: %s (boşluklu havuz adı tırnak içinde yazılır)", errUsage, strings.Join(fs.Args(), " "))
 	case a.pool == "":
 		return a, fmt.Errorf("%w: -pool gerekli: hangi IIS havuzu? (liste: coremetry-agent pools)", errUsage)
-	case a.out == "":
-		return a, fmt.Errorf("%w: -out gerekli: profilin yazılacağı dosya", errUsage)
 	}
 	a.window = cpuprof.DefaultWindow
 	if dur != "" {
@@ -94,6 +98,23 @@ type profiler struct {
 	allowed func() error
 	run     func(context.Context, etwprof.Request) (*etwprof.Result, error)
 	host    string
+	// logDir is the agent's log folder, for a profile without -out.
+	logDir func() (string, error)
+	// sender is ready to send, or says why it cannot.
+	sender func() (sendProfile, error)
+}
+
+type sendProfile func(context.Context, opampclient.ProfileMeta, []byte) error
+
+// profileName is the file of a profile without -out: the pool and the second.
+func profileName(pool string, at time.Time) string {
+	safe := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' || r == '.' {
+			return r
+		}
+		return '_'
+	}, pool)
+	return "profile-" + safe + "-" + at.Format("20060102-150405") + ".pb.gz"
 }
 
 // outFile checks where the profile goes before anything is sampled: an
@@ -118,6 +139,13 @@ func outFile(path string) (string, error) {
 // profilePool is the command.
 func profilePool(ctx context.Context, p profiler, a profileArgs, out io.Writer) error {
 	began := time.Now()
+	if a.out == "" {
+		dir, err := p.logDir()
+		if err != nil {
+			return fmt.Errorf("ajanın log klasörü okunamadı, dosyayı -out ile yazın: %w", err)
+		}
+		a.out = filepath.Join(dir, profileName(a.pool, began))
+	}
 	file, err := outFile(a.out)
 	if err != nil {
 		return err
@@ -142,6 +170,12 @@ func profilePool(ctx context.Context, p profiler, a profileArgs, out io.Writer) 
 		}
 		return fmt.Errorf("%s havuzunun CPU profili alınmaz: %s", name, t.Against.Text)
 	}
+	var send sendProfile
+	if a.send { // before anything is sampled
+		if send, err = p.sender(); err != nil {
+			return fmt.Errorf("-send kullanılamaz, profil alınmadı: %w (-send olmadan profil dosyaya yazılır)", err)
+		}
+	}
 	var pids []uint32
 	for _, w := range t.Workers {
 		pids = append(pids, w.PID)
@@ -153,7 +187,11 @@ func profilePool(ctx context.Context, p profiler, a profileArgs, out io.Writer) 
 		notes = append(notes, fmt.Sprintf("havuzun %d süreci var; bir pencerede en çok %d süreç örneklenir, en eski %d süreç örneklendi", n, cpuprof.MaxProcesses, cpuprof.MaxProcesses))
 	}
 	fmt.Fprintf(out, "CPU profili: %s havuzu, %d süreç (PID %s), %s.\n", t.Pool.Name, len(pids), joinPIDs(pids), seconds(a.window))
-	fmt.Fprintln(out, "Havuz yeniden başlatılmaz, IIS'e bir şey yazılmaz, hiçbir yere gönderilmez. Kesmek için Ctrl+C.")
+	where := "hiçbir yere gönderilmez"
+	if a.send {
+		where = "bitince Coremetry'ye gönderilir"
+	}
+	fmt.Fprintf(out, "Havuz yeniden başlatılmaz, IIS'e bir şey yazılmaz, %s. Kesmek için Ctrl+C.\n", where)
 	res, err := p.run(ctx, etwprof.Request{PIDs: pids, Window: a.window})
 	if err != nil {
 		return fmt.Errorf("CPU profili alınamadı: %w", err)
@@ -177,6 +215,13 @@ func profilePool(ctx context.Context, p profiler, a profileArgs, out io.Writer) 
 	}
 	fmt.Fprintf(out, "Profil yazıldı: %s (%d bayt)\n", file, len(b))
 	reportProfile(out, res, notes, time.Since(began))
+	if send == nil {
+		return nil
+	}
+	if err := send(ctx, opampclient.ProfileMeta{Service: t.Service, Pool: t.Pool.Name, Start: res.Start, Duration: res.Window}, b); err != nil {
+		return fmt.Errorf("profil Coremetry'ye gönderilemedi: %w. Dosyada duruyor: %s", err, file)
+	}
+	fmt.Fprintf(out, "Coremetry'ye gönderildi: Profiling sayfasında %s servisi.\n", t.Service)
 	return nil
 }
 
@@ -264,7 +309,23 @@ func runProfile(args []string, stdout, stderr io.Writer) int {
 	host, _ := os.Hostname()
 	ctx, stop := interruptible()
 	defer stop()
-	p := profiler{look: eng.ForProfile, allowed: etwprof.Check, run: etwprof.Run, host: host}
+	p := profiler{look: eng.ForProfile, allowed: etwprof.Check, run: etwprof.Run, host: host, logDir: func() (string, error) {
+		cfg, err := config.Load(cfgPath)
+		if err != nil {
+			return "", err
+		}
+		return cfg.LogDir, nil
+	}, sender: func() (sendProfile, error) {
+		cfg, err := config.Load(cfgPath)
+		if err != nil {
+			return nil, err
+		}
+		s, err := app.ProfileSender(cfg)
+		if err != nil {
+			return nil, err
+		}
+		return s.Send, nil
+	}}
 	if err := profilePool(ctx, p, a, stdout); err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1

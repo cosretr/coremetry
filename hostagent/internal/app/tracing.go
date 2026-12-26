@@ -14,6 +14,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/dotnetauto"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/intent"
+	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
@@ -54,6 +55,12 @@ func newTracing(sys tracing.System, cfgPath, installDir, stateDir, hostID, machi
 		Load:   func() (*config.Config, error) { return config.Load(cfgPath) },
 		Intent: in, StateDir: stateDir, HostID: hostID, Machine: machine, Log: logger, Events: events,
 	})
+}
+
+// ProfileSender sends a CPU profile over the agent's own connection.
+func ProfileSender(cfg *config.Config) (*opampclient.ProfileSender, error) {
+	hostID, machine := thisHost(nil)
+	return opampclient.NewProfileSender(cfg, hostID, machine)
 }
 
 func thisHost(logger *log.Logger) (hostID, machine string) {

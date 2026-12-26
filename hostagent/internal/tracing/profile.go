@@ -15,6 +15,8 @@ import (
 // (docs/agent/iis-profiling-plan.md, slice 1).
 type ProfileTarget struct {
 	Pool iispool.Pool
+	// Service — the service.name tracing gives the pool, or would give it.
+	Service string
 	// Workers — its running processes, oldest first.
 	Workers []Worker
 	// Against — why no CPU profile of the pool can be taken; None = it can.
@@ -58,7 +60,21 @@ func (e *Engine) ForProfile(pool string) (ProfileTarget, error) {
 	}
 	t.Workers = of(all, t.Pool.Name)
 	slices.SortStableFunc(t.Workers, func(a, b Worker) int { return a.Started.Compare(b.Started) })
-	t.Against = profileBlock(facts, t.Pool, readOnly(e.o.StateDir)[iispool.Key(t.Pool.Name)], t.Workers, e.o.Package.Root())
+	r := readOnly(e.o.StateDir)[iispool.Key(t.Pool.Name)]
+	w := world{server: facts.Host}
+	if e.o.Load != nil {
+		if cfg, err := e.o.Load(); err == nil && cfg != nil {
+			w.tracing = cfg.Tracing
+			if cfg.HostName != "" {
+				w.server = cfg.HostName
+			}
+		}
+	}
+	if e.o.Intent != nil {
+		w.intent, _ = e.o.Intent()
+	}
+	t.Service, _ = w.name(t.Pool, r)
+	t.Against = profileBlock(facts, t.Pool, r, t.Workers, e.o.Package.Root())
 	return t, nil
 }
 

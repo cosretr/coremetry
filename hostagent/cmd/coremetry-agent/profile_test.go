@@ -13,6 +13,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/cpuprof"
 	"github.com/cilcenk/coremetry/hostagent/internal/etwprof"
 	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
+	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
@@ -24,12 +25,13 @@ func TestParseProfile(t *testing.T) {
 		usage  bool   // the command line is wrong: exit code 2
 		refuse string // part of the error
 	}{
-		{"pool and file", []string{"-pool", "OrdersPool", "-out", "o.pb.gz"}, profileArgs{"OrdersPool", "o.pb.gz", 10 * time.Second}, false, ""},
-		{"a name with a space", []string{"-pool", "Payments Api", "-out", `C:\Temp\pay.pb.gz`}, profileArgs{"Payments Api", `C:\Temp\pay.pb.gz`, 10 * time.Second}, false, ""},
-		{"a duration", []string{"-pool", "P", "-out", "f", "-duration", "30s"}, profileArgs{"P", "f", 30 * time.Second}, false, ""},
-		{"plain seconds", []string{"-pool", "P", "-out", "f", "-duration", "5"}, profileArgs{"P", "f", 5 * time.Second}, false, ""},
-		{"the upper limit", []string{"-pool", "P", "-out", "f", "-duration", "1m"}, profileArgs{"P", "f", time.Minute}, false, ""},
-		{"-flag=value", []string{"-pool=P", "-out=f", "-duration=1s"}, profileArgs{"P", "f", time.Second}, false, ""},
+		{"pool and file", []string{"-pool", "OrdersPool", "-out", "o.pb.gz"}, profileArgs{"OrdersPool", "o.pb.gz", 10 * time.Second, false}, false, ""},
+		{"a name with a space", []string{"-pool", "Payments Api", "-out", `C:\Temp\pay.pb.gz`}, profileArgs{"Payments Api", `C:\Temp\pay.pb.gz`, 10 * time.Second, false}, false, ""},
+		{"a duration", []string{"-pool", "P", "-out", "f", "-duration", "30s"}, profileArgs{"P", "f", 30 * time.Second, false}, false, ""},
+		{"plain seconds", []string{"-pool", "P", "-out", "f", "-duration", "5"}, profileArgs{"P", "f", 5 * time.Second, false}, false, ""},
+		{"the upper limit", []string{"-pool", "P", "-out", "f", "-duration", "1m"}, profileArgs{"P", "f", time.Minute, false}, false, ""},
+		{"-flag=value", []string{"-pool=P", "-out=f", "-duration=1s"}, profileArgs{"P", "f", time.Second, false}, false, ""},
+		{"to Coremetry too", []string{"-pool", "P", "-out", "f", "-send"}, profileArgs{"P", "f", 10 * time.Second, true}, false, ""},
 		{"over the upper limit", []string{"-pool", "P", "-out", "f", "-duration", "61s"}, profileArgs{}, false, "1 ile 60 saniye"},
 		{"far over it", []string{"-pool", "P", "-out", "f", "-duration", "99999999999999999999"}, profileArgs{}, true, "süre okunamadı"},
 		{"a day in seconds", []string{"-pool", "P", "-out", "f", "-duration", "86400"}, profileArgs{}, false, "1 ile 60 saniye"},
@@ -39,7 +41,7 @@ func TestParseProfile(t *testing.T) {
 		{"not a duration", []string{"-pool", "P", "-out", "f", "-duration", "long"}, profileArgs{}, true, "süre okunamadı"},
 		{"no pool", []string{"-out", "f"}, profileArgs{}, true, "-pool gerekli"},
 		{"an empty pool", []string{"-pool", "  ", "-out", "f"}, profileArgs{}, true, "-pool gerekli"},
-		{"no file", []string{"-pool", "P"}, profileArgs{}, true, "-out gerekli"},
+		{"no file: the log folder", []string{"-pool", "P"}, profileArgs{"P", "", 10 * time.Second, false}, false, ""},
 		{"nothing", nil, profileArgs{}, true, "-pool gerekli"},
 		{"a name with a space that was not quoted", []string{"-pool", "Payments", "Api", "-out", "f"}, profileArgs{}, true, "fazladan sözcük: Api -out f"},
 		{"a flag that does not exist: nothing is uploaded", []string{"-pool", "P", "-out", "f", "-upload"}, profileArgs{}, true, "not defined"},
@@ -55,6 +57,72 @@ func TestParseProfile(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.refuse) || errors.Is(err, errUsage) != c.usage {
 			t.Errorf("%s: %v, want a refusal with %q (usage %v)", c.what, err, c.refuse, c.usage)
 		}
+	}
+}
+
+// TestProfileSend: what cannot be sent is said before the server is sampled;
+// what was not sent stays in the file.
+func TestProfileSend(t *testing.T) {
+	var sent []opampclient.ProfileMeta
+	var body []byte
+	for _, c := range []struct {
+		what             string
+		noSender, noSend error
+		want             string
+		sampled, file    bool
+	}{
+		{"sent", nil, nil, "", true, true},
+		{"no connection", errors.New("bağlı değil"), nil, "profil alınmadı: bağlı değil", false, false},
+		{"refused", nil, errors.New("tanımıyor"), "tanımıyor. Dosyada duruyor: ", true, true},
+	} {
+		sent = nil
+		f := &fakeServer{target: tracing.ProfileTarget{Pool: iispool.Pool{Name: "OrdersPool", Runtime: "v4.0"}, Service: "orders", Workers: workers(1)}, result: goodResult()}
+		p := f.profiler()
+		p.sender = func() (sendProfile, error) {
+			return func(_ context.Context, m opampclient.ProfileMeta, b []byte) error {
+				sent, body = append(sent, m), b
+				return c.noSend
+			}, c.noSender
+		}
+		file := filepath.Join(t.TempDir(), "o.pb.gz")
+		var out bytes.Buffer
+		err := profilePool(t.Context(), p, profileArgs{"OrdersPool", file, 10 * time.Second, true}, &out)
+		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.what, err)
+		}
+		b, ferr := os.ReadFile(file)
+		if (ferr == nil) != c.file || strings.Contains(strings.Join(f.calls, " "), "run") != c.sampled {
+			t.Errorf("%s: file %v, calls %v", c.what, ferr, f.calls)
+		}
+		if c.sampled && (len(sent) != 1 || sent[0].Service != "orders" || sent[0].Pool != "OrdersPool" || sent[0].Duration != 10*time.Second || !bytes.Equal(b, body)) {
+			t.Errorf("%s: sent %+v", c.what, sent)
+		}
+		if got := strings.Contains(out.String(), "Coremetry'ye gönderildi: Profiling sayfasında orders"); got != (c.want == "") {
+			t.Errorf("%s: %s", c.what, out.String())
+		}
+	}
+}
+
+// TestProfileInLogDir: without -out the file goes to the agent's log folder.
+func TestProfileInLogDir(t *testing.T) {
+	f := &fakeServer{target: tracing.ProfileTarget{Pool: iispool.Pool{Name: "Payments Api", Runtime: "v4.0"}, Workers: workers(1)}, result: goodResult()}
+	p, dir := f.profiler(), t.TempDir()
+	p.logDir = func() (string, error) { return dir, nil }
+	var out bytes.Buffer
+	if err := profilePool(t.Context(), p, profileArgs{"Payments Api", "", 10 * time.Second, false}, &out); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := filepath.Glob(filepath.Join(dir, "profile-Payments_Api-*.pb.gz"))
+	if len(m) != 1 || !strings.Contains(out.String(), "Profil yazıldı: "+m[0]) {
+		t.Errorf("%v\n%s", m, out.String())
+	}
+	f.calls = nil
+	p.logDir = func() (string, error) { return "", errors.New("agent.yaml yok") }
+	if err := profilePool(t.Context(), p, profileArgs{"P", "", time.Second, false}, &out); err == nil || !strings.Contains(err.Error(), "-out ile yazın: agent.yaml yok") || len(f.calls) != 0 {
+		t.Errorf("no agent: %v, calls %v", err, f.calls)
+	}
+	if got := profileName(`..\a/b:Ş 1`, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)); got != "profile-.._a_b_Ş_1-20260102-030405.pb.gz" {
+		t.Error(got)
 	}
 }
 
@@ -106,7 +174,7 @@ func TestProfilePool(t *testing.T) {
 	f := &fakeServer{target: tracing.ProfileTarget{Pool: pool, Workers: workers(2)}, result: goodResult()}
 	file := filepath.Join(t.TempDir(), "orders.pb.gz")
 	var out bytes.Buffer
-	if err := profilePool(t.Context(), f.profiler(), profileArgs{"orderspool", file, 10 * time.Second}, &out); err != nil {
+	if err := profilePool(t.Context(), f.profiler(), profileArgs{"orderspool", file, 10 * time.Second, false}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(f.calls, ", "); got != "allowed, look orderspool, run" {
@@ -180,7 +248,7 @@ func TestProfilePoolRefuses(t *testing.T) {
 			file = filepath.Join(dir, "new.pb.gz")
 		}
 		var out bytes.Buffer
-		err := profilePool(t.Context(), c.f.profiler(), profileArgs{"P", file, 10 * time.Second}, &out)
+		err := profilePool(t.Context(), c.f.profiler(), profileArgs{"P", file, 10 * time.Second, false}, &out)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want a refusal with %q", c.what, err, c.want)
 		}
@@ -200,7 +268,7 @@ func TestProfilePoolTakesEightProcesses(t *testing.T) {
 	f := &fakeServer{target: tracing.ProfileTarget{Pool: iispool.Pool{Name: "Garden"}, Workers: workers(11)}, result: goodResult()}
 	var out bytes.Buffer
 	file := filepath.Join(t.TempDir(), "g.pb.gz")
-	if err := profilePool(t.Context(), f.profiler(), profileArgs{"Garden", file, time.Second}, &out); err != nil {
+	if err := profilePool(t.Context(), f.profiler(), profileArgs{"Garden", file, time.Second, false}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.asked.PIDs) != 8 || f.asked.PIDs[7] != 4007 {
@@ -219,7 +287,7 @@ func TestProfilePoolWithoutSamples(t *testing.T) {
 	f := &fakeServer{target: tracing.ProfileTarget{Pool: iispool.Pool{Name: "Idle"}, Workers: workers(1)}, result: res}
 	var out bytes.Buffer
 	file := filepath.Join(t.TempDir(), "idle.pb.gz")
-	if err := profilePool(t.Context(), f.profiler(), profileArgs{"Idle", file, time.Second}, &out); err != nil {
+	if err := profilePool(t.Context(), f.profiler(), profileArgs{"Idle", file, time.Second, false}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "not: hiç örnek yok") {

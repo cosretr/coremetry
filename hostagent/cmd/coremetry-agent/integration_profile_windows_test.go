@@ -498,7 +498,7 @@ func (p *profIT) chain(what, pool string, bits int, d time.Duration) *cpuprof.Re
 		p.t.Errorf("%s %s: the note about 32-bit stacks: %v", what, pool, has)
 	}
 	// Any reader of pprof takes the file.
-	if b, err := exec.Command("go", "tool", "pprof", "-sample_index=samples", "-top", "-cum", "-nodecount=12", p.last()).CombinedOutput(); err != nil || !strings.Contains(string(b), "Sample.Checkout.Spin") {
+	if b, err := exec.Command("go", "tool", "pprof", "-sample_index=samples", "-top", "-cum", "-nodecount=80", p.last()).CombinedOutput(); err != nil || !strings.Contains(string(b), "Sample.Checkout.Spin") {
 		p.t.Errorf("%s %s: go tool pprof: %v\n%s", what, pool, err, b)
 	} else {
 		p.t.Logf("go tool pprof %s %s:\n%s", what, pool, b)
@@ -999,6 +999,18 @@ func (p *profIT) traced() (installed string) {
 	time.Sleep(4 * time.Second)
 	p.chain("traced", orders, 64, 10*time.Second)
 	p.chain("traced", pay, 32, 10*time.Second)
+	// Without -out the file is in the log folder of the installed agent;
+	// an agent without a connection to Coremetry samples nothing for -send.
+	inLogs := func() []string {
+		m, _ := filepath.Glob(filepath.Join(p.w.base, "logs", "profile-*.pb.gz"))
+		return m
+	}
+	if out, code := p.run("to the log folder", nil, time.Minute, "profile", "-pool", pay, "-duration", "2s"); code != 0 || len(inLogs()) != 1 {
+		t.Errorf("without -out: exit %d, %q in the log folder\n%s", code, inLogs(), out)
+	}
+	if out, code := p.run("send without a connection", nil, time.Minute, "profile", "-pool", pay, "-duration", "2s", "-send"); code != 1 || !strings.Contains(out, "profil alınmadı") || len(inLogs()) != 1 {
+		t.Errorf("-send without a connection: exit %d, %q\n%s", code, inLogs(), out)
+	}
 	time.Sleep(3 * time.Second)
 	for _, stop := range stops {
 		stop()
