@@ -670,6 +670,8 @@ type SpanMetricTopN struct {
 	RankBy string
 	// Source — cevabı veren kaynak tablo.
 	Source string
+	// OthersWindow — Diğer'in bütün aralıktaki değeri (WindowValues istenince).
+	OthersWindow *float64
 }
 
 // QuerySpanMetricTopNResult — tekil span-metric ilk-N okuması. Ayar kapalı,
@@ -684,6 +686,9 @@ func (s *Store) QuerySpanMetricTopNResult(ctx context.Context, f SpanMetricFilte
 		// v0.9.458 (dürüstlük A1) — satır tavanı TRIM'den ÖNCE ölçülür.
 		capped := SeriesRowsCapped(all)
 		kept, tail, total, _ := topNWithTail(all, n)
+		if f.WindowValues && len(f.GroupBy) == 0 {
+			s.fillSeriesWindow(ctx, f, kept)
+		}
 		return SpanMetricTopN{Series: kept, Tail: tail, Total: total, Capped: capped}, nil
 	}
 	srcs, err := s.spanMetricSources(ctx, f)
@@ -742,6 +747,9 @@ func (s *Store) topNFromSource(ctx context.Context, f SpanMetricFilter, src span
 		res.Total = len(res.Series)
 	}
 	res.Capped = sel.rows >= sel.rowLimit()
+	if f.WindowValues {
+		s.fillTopNWindow(ctx, f, src, rows, sel, &res)
+	}
 	return res, nil
 }
 

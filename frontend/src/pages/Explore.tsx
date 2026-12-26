@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTablePrefs } from '@/lib/queries/prefs';
 import type { CSSProperties } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -54,6 +54,8 @@ import { exploreSourceHref, type SourceTarget } from './explore/sourceHref';
 import { SummaryViz } from './explore/SummaryViz';
 import { RowsCappedNote } from './explore/RowsCappedNote';
 import { PanelNotes } from './explore/PanelNotes';
+import { DimensionBar } from './explore/DimensionBar';
+import { dimsChartState, dimsEdit, dimsTarget, drillQuery, enterDims, excludeQuery, undoDrill, DIMS_CHART_TOP } from './explore/dims';
 import { heatmapQuerySig } from './explore/heatmapSig';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
 import { QueryRow } from './explore/QueryRow';
@@ -83,6 +85,17 @@ import { useLang, useT } from '@/lib/i18n';
 // panelleri KALKTI: /explore span analitiği; metrik /metrics'e, log /logs'a
 // yönlenir (exploreLegacySourceHref, ExplorePage).
 
+// Boyutlar görünümü kendi paketinde: açmayan operatör indirmez.
+const DimsView = lazy(() => import('./explore/DimsView'));
+const NO_HIDDEN: Set<string> = new Set();
+
+// drillDepth — bu geçmiş kaydına kaç inme adımıyla gelindi (location.state).
+// Ekrandaki "Geri" buna bakar: 0 = link ya da yenileme, geçmişe basılmaz.
+const drillDepth = (state: unknown): number => {
+  const d = (state as { exploreDrill?: unknown } | null)?.exploreDrill;
+  return typeof d === 'number' && d > 0 ? d : 0;
+};
+
 // The pristine builder's ?q= encoding — used to suppress the param entirely
 // so a paramless /explore keeps showing the entry cards.
 const DEFAULT_Q = encodeBuilder(defaultBuilderState());
@@ -98,6 +111,12 @@ function ExploreInner({ onSelfWrite }: {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  // State→URL efekti geçmiş kaydını ezerken derinliği taşır; efekt konumu
+  // dinlemez, o yüzden ref.
+  const depth = drillDepth(useLocation().state);
+  const depthRef = useRef(depth); depthRef.current = depth;
+  // Bir sonraki state→URL yazımı YENİ geçmiş kaydı mı (yalnız inme adımı, karar 6).
+  const pushNextRef = useRef(false);
 
   // ── Decode the URL ONCE per mount (the page-level key remounts us on the
   // entry↔workspace boundary; state owns the truth afterwards). ───────────
@@ -356,8 +375,11 @@ function ExploreInner({ onSelfWrite }: {
     // navigate atlanan durumda da (next zaten adres çubuğundaysa) bildirim
     // güncel olmalı — remount sonrası kanonikleşen URL bunun tipik hâli.
     onSelfWrite(next);
+    const push = pushNextRef.current;
+    pushNextRef.current = false;
     if (next !== window.location.search) {
-      navigate(`/explore${next}`, { preventScrollReset: true, replace: true });
+      const d = depthRef.current + (push ? 1 : 0);
+      navigate(`/explore${next}`, { preventScrollReset: true, replace: !push, state: d ? { exploreDrill: d } : null });
     }
     const meaningful = queryQs.length > 0;
     setHasParams(meaningful);
@@ -417,6 +439,13 @@ function ExploreInner({ onSelfWrite }: {
     () => applyGlobalScope(debounced, env, clusterScope),
     [debounced, env, clusterScope]);
 
+  // Boyutlar görünümünde grafik tek sorgunun bağlamıdır; öteki görünümlerde
+  // nesneler AYNEN (kimlik dahil) geçer.
+  const dimsOn = debounced.viz === 'dims';
+  const chartState = useMemo(() => (dimsOn ? dimsChartState(debounced) : debounced), [dimsOn, debounced]);
+  const chartScoped = useMemo(() => (dimsOn ? dimsChartState(scoped) : scoped), [dimsOn, scoped]);
+  const dimsQ = useMemo(() => (dimsOn ? dimsTarget(scoped) : undefined), [dimsOn, scoped]);
+
   // ── Builder fan-out (react-query; inactive modes pass from=0 → disabled) ──
   const builderActive = hasParams && resultMode === 'metric';
   const builderFrom = builderActive && debounced.viz !== 'heatmap' ? exploreRange.from : 0;
@@ -433,7 +462,7 @@ function ExploreInner({ onSelfWrite }: {
     // boş/0 döner ve ikinci fan-out HİÇ koşmaz.
     compareByLetter, compareStepByLetter, compareOffsetNs,
   } = useExploreQueries(
-    scoped,
+    chartScoped,
     builderFrom,
     exploreRange.to,
   );
@@ -443,9 +472,9 @@ function ExploreInner({ onSelfWrite }: {
   // pinnedOperation okuyor ve env/cluster çipleri servis pinini
   // DEĞİŞTİRMİYOR. Kapsanmış state'i vermek aynı deploy/SLO listesini ikinci
   // bir memo kimliği altında yeniden hesaplatırdı, tek kazancı olmadan.
-  const overlaysByLetter = useExploreOverlays(debounced, builderFrom, exploreRange.to);
+  const overlaysByLetter = useExploreOverlays(chartState, builderFrom, exploreRange.to);
   const panels = useMemo(
-    () => buildPanels(debounced, {
+    () => buildPanels(chartState, {
       byLetter,
       // v0.9.804 — builderFrom, AYNEN fetch'e giden değer. 0 = fan-out
       // devre dışı (paramsız /explore) ve paneller "idle" olur; bu ayrım
@@ -456,7 +485,7 @@ function ExploreInner({ onSelfWrite }: {
       otlpExemplarsByLetter, cappedByLetter, othersByLetter, lang, noteByLetter, stepByLetter,
       compareByLetter, compareStepByLetter, compareOffsetNs,
     }),
-    [debounced, byLetter, builderFrom, errorByLetter, exemplarsByLetter,
+    [chartState, byLetter, builderFrom, errorByLetter, exemplarsByLetter,
      overlaysByLetter, totalByLetter, otlpExemplarsByLetter, cappedByLetter, othersByLetter, lang, noteByLetter,
      stepByLetter, compareByLetter, compareStepByLetter, compareOffsetNs],
   );
@@ -636,7 +665,7 @@ function ExploreInner({ onSelfWrite }: {
 
   // ── Builder mutators ──────────────────────────────────────────────────────
   const setQuery = (i: number, q: BuilderState['queries'][number]) =>
-    setBuilder(b => ({ ...b, queries: b.queries.map((x, j) => (j === i ? q : x)) }));
+    setBuilder(b => ({ ...b, queries: b.queries.map((x, j) => (j === i ? (b.viz === 'dims' ? dimsEdit(x, q) : q) : x)) }));
   const addQuery = () => setBuilder(b => {
     const l = nextLetter(b.queries);
     return l ? { ...b, queries: [...b.queries, blankQuery(l)] } : b;
@@ -667,6 +696,33 @@ function ExploreInner({ onSelfWrite }: {
     if (!next) return b;
     return { ...b, queries: b.queries.map((x, j) => (j === i ? next : x)) };
   }), []);
+
+  // ── Boyutlar görünümü (explore-ab S5) ───────────────────────────────────
+  const editTarget = useMemo(() => dimsTarget(builder), [builder]);
+  const scopeFilters = useMemo(() => scopeChips(env, clusterScope), [env, clusterScope]);
+  const withTarget = (q: BuilderState['queries'][number]): BuilderState =>
+    ({ ...builder, queries: builder.queries.map(x => (x === editTarget ? q : x)) });
+  // İnme = yeni geçmiş kaydı. Henüz adrese yazılmamış düzenleme (300 ms) önce
+  // bugünkü kayda işlenir, yoksa Geri onu da silerdi.
+  const drill = (k: string, v: string) => {
+    const nq = editTarget && drillQuery(editTarget, k, v, scopeFilters);
+    if (!nq) return;
+    if (builder !== debounced) {
+      const qs = `?${rebuildPreserving(window.location.search, [['q', encodeBuilder(builder)], ['range', encodeRange(range)]])}`;
+      onSelfWrite(qs);
+      navigate(`/explore${qs}`, { preventScrollReset: true, replace: true, state: depth ? { exploreDrill: depth } : null });
+    }
+    pushNextRef.current = true;
+    const next = withTarget(nq);
+    setBuilder(next);
+    setDebounced(next);
+  };
+  const excludeValue = (k: string, v: string) => {
+    const nq = editTarget && excludeQuery(editTarget, k, v);
+    if (nq) setBuilder(withTarget(nq));
+  };
+  const undone = useMemo(() => (dimsOn && editTarget ? undoDrill(editTarget) : null), [dimsOn, editTarget]);
+  const dimsBack = depth > 0 ? () => navigate(-1) : undone ? () => setBuilder(withTarget(undone)) : undefined;
 
   // v0.9.930 — GroupTable satırından KAYNAĞA iniş. Karar saf
   // (explore/sourceHref.ts); burası yalnız harfi sorguya çeviriyor ve
@@ -754,6 +810,30 @@ function ExploreInner({ onSelfWrite }: {
     width: 1, alignSelf: 'stretch', background: 'var(--divider)', margin: '0 2px',
   };
 
+  // Çizgi ailesi ve Boyutlar görünümü aynı zoom şeridini ve aynı sabitlemeyi kullanır.
+  const zoomStrip = zoomWindow && (
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8,
+        fontSize: 12, color: 'var(--text2)',
+      }}>
+        <span>{tn('exploreP.zoom.active')}</span>
+        <Button variant="secondary" size="sm"
+          onClick={() => { zoomStackRef.current = []; setZoomWindow(null); }}>{tn('exploreP.zoom.reset')}</Button>
+        <Button variant="secondary" size="sm"
+          onClick={fetchZoomWindow}
+          title={tn('exploreP.zoom.fetchTip')}>
+          {tn('exploreP.zoom.fetch')}
+        </Button>
+      </div>
+    );
+  const pinLetter = (letter: string) => {
+    const q = builder.queries.find(x => x.letter === letter);
+    // v0.9.786 — viz de gider. builder.viz (debounced değil): debounce yalnız
+    // SORGU alanları için; mark bir menü seçimi, son niyet anında geçerlidir.
+    const p = q && queryToPanel(q, { step: builder.step || undefined, viz: builder.viz });
+    if (p) setPinPanel(p);
+  };
+
   // v0.9.562 — GİRİŞ EKRANI KALDIRILDI (operatör: "Explore'da 'hangi
   // neden yavaş' gibi şeyler kullanışsız… ben Dynatrace data explorer
   // gibi düşünmüştüm", ardından "soru kartlarına gerek yok").
@@ -819,7 +899,7 @@ function ExploreInner({ onSelfWrite }: {
             {resultMode === 'metric' && (
               <>
                 <span style={VDIV} />
-                <VizRail value={builder.viz} onChange={v => setBuilder(b => ({ ...b, viz: v }))}
+                <VizRail value={builder.viz} onChange={v => setBuilder(b => (v === 'dims' ? enterDims(b, scopeFilters) : { ...b, viz: v }))}
                   disabled={vizDisabledFor(builder.queries.map(queryUnit))} />
                 <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 4 }}>{tn('exploreP.step')}</span>
                 <select value={builder.step}
@@ -828,7 +908,7 @@ function ExploreInner({ onSelfWrite }: {
                   {STEP_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
                 </select>
                 <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 4 }}>{tn('exploreP.top')}</span>
-                <select value={effectiveTopN(builder.topN)}
+                <select value={effectiveTopN(builder.topN ?? (builder.viz === 'dims' ? DIMS_CHART_TOP : undefined))}
                   onChange={e => setBuilder(b => ({ ...b, topN: Number(e.target.value) }))}
                   title={tn('exploreP.topTip')}>
                   {TOP_N_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
@@ -860,7 +940,7 @@ function ExploreInner({ onSelfWrite }: {
                     sorgu için ikinci bir fan-out koşturur. Grafik ailesine
                     özel (heatmap'in hayaleti olmaz — heatmap'te karo başına
                     iki dönem üst üste binmez, mod seçilince şerit çıkmaz). */}
-                {builder.viz !== 'heatmap' && (<>
+                {builder.viz !== 'heatmap' && builder.viz !== 'dims' && (<>
                   <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 4 }}>{tn('exploreP.cmp.label')}</span>
                   <SegmentedControl aria-label={tn('exploreP.cmp.aria')} value={builder.cmp ?? 'off'}
                     onChange={v => setBuilder(b => ({ ...b, cmp: v === 'off' ? undefined : v }))} options={[
@@ -902,7 +982,11 @@ function ExploreInner({ onSelfWrite }: {
                   canDuplicate={builder.queries.length < MAX_QUERIES}
                   onChange={nq => setQuery(i, nq)}
                   onDuplicate={() => duplicateQuery(i)}
-                  onRemove={() => removeQuery(i)} />
+                  onRemove={() => removeQuery(i)}
+                  splitSlot={builder.viz === 'dims' && q === editTarget
+                    ? <DimensionBar value={q.splitBy} filters={[...scopeFilters, ...effectiveFilters(q)]}
+                      onChange={by => setQuery(i, { ...q, splitBy: by })} />
+                    : undefined} />
               ))}
               <div style={ZONE}>
                 <span style={ZONE_LABEL}>{tn('exploreP.zone.formula')}</span>
@@ -1051,7 +1135,7 @@ name ~ checkout`}
             <div style={{ flex: 1, minWidth: 0 }}>
 
         {/* ── Metric mode · panel stack ─────────────────────────────────────── */}
-        {resultMode === 'metric' && debounced.viz !== 'heatmap' && (
+        {resultMode === 'metric' && debounced.viz !== 'heatmap' && !dimsOn && (
           <>
             {/* v0.9.804 — HER başarısız harf listelenir. Tek satır yalnız
                 ilkini basıyordu; iki sorgu birlikte patladığında ikincinin
@@ -1070,21 +1154,7 @@ name ~ checkout`}
             )}
             {anyProduces && (
               <>
-                {zoomWindow && (
-                  <div style={{
-                    display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8,
-                    fontSize: 12, color: 'var(--text2)',
-                  }}>
-                    <span>{tn('exploreP.zoom.active')}</span>
-                    <Button variant="secondary" size="sm"
-                      onClick={() => { zoomStackRef.current = []; setZoomWindow(null); }}>{tn('exploreP.zoom.reset')}</Button>
-                    <Button variant="secondary" size="sm"
-                      onClick={fetchZoomWindow}
-                      title={tn('exploreP.zoom.fetchTip')}>
-                      {tn('exploreP.zoom.fetch')}
-                    </Button>
-                  </div>
-                )}
+                {zoomStrip}
                 {panels.length === 0 && anyLoading && <Spinner />}
                 {(debounced.viz === 'line' || debounced.viz === 'area' || debounced.viz === 'bars' || debounced.viz === 'stacked') && (
                   <PanelStack panels={panels}
@@ -1099,16 +1169,7 @@ name ~ checkout`}
                     onExemplarClick={(id) => setCorrelateAnchor({ kind: 'trace', traceId: id })}
                     pinnableLetters={pinnableLetters}
                     onAsk={askOn && builderActive ? askLetter : undefined}
-                    onPin={letter => {
-                      const q = builder.queries.find(x => x.letter === letter);
-                      // v0.9.786 — viz de gider. builder.viz (debounced değil):
-                      // debounce yalnız SORGU alanları için; mark bir açılır
-                      // menü seçimi, operatörün son niyeti anında geçerlidir.
-                      const p = q && queryToPanel(q, {
-                        step: builder.step || undefined, viz: builder.viz,
-                      });
-                      if (p) setPinPanel(p);
-                    }} />
+                    onPin={pinLetter} />
                 )}
                 {/* v0.9.809 — satır tavanı şeridi GRAFİKSİZ görünümlerde de.
                     Çizgi ailesinde her QueryPanel kendi başlığında zaten
@@ -1136,6 +1197,30 @@ name ~ checkout`}
               </>
             )}
           </>
+        )}
+
+        {/* ── Metric mode · boyut sütunlu tablo (explore-ab S5) ─────────────── */}
+        {resultMode === 'metric' && dimsOn && !dimsQ && (
+          <Empty icon="◎" title={tn('exploreP.noActive')}>{tn('exploreP.dims.spanOnly')}</Empty>
+        )}
+        {resultMode === 'metric' && dimsOn && dimsQ && (
+          <Suspense fallback={<Spinner />}>
+            <DimsView q={dimsQ} from={builderFrom} to={exploreRange.to}
+              onlyLetter={debounced.queries.filter(produces).length > 1}
+              onBack={dimsBack} onDrill={drill} onExclude={excludeValue}
+              sourceFor={fs => exploreSourceHref(
+                { ...chartState.queries[0], filters: [...chartState.queries[0].filters, ...fs] }, [], range, { env, cluster: clusterScope })}
+              chart={(<>
+                {zoomStrip}
+                <PanelStack panels={panels} viz="line" logScale={false}
+                  hiddenKeys={NO_HIDDEN} focusKey={null}
+                  zoomWindow={zoomWindow} xRange={xRangeSec}
+                  onZoom={handlePanelZoom} onZoomReset={handlePanelZoomReset}
+                  onExemplarClick={(id) => setCorrelateAnchor({ kind: 'trace', traceId: id })}
+                  pinnableLetters={pinnableLetters} onPin={pinLetter}
+                  onAsk={askOn && builderActive ? askLetter : undefined} />
+              </>)} />
+          </Suspense>
         )}
 
         {/* v0.9.939 (C2) — YENİLEME İZİ. Sonuç artık her düzenlemede

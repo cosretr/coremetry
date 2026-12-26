@@ -33,7 +33,7 @@ function CfgField({ label, grow, children }: { label: string; grow?: boolean; ch
 // source-specific slots (metric/agg/unit) but keeps scope/filters/splitBy —
 // the operator's narrowing intent survives the flip.
 
-export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, onRemove }: {
+export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, onRemove, splitSlot }: {
   q: BuilderQuery;
   canRemove: boolean;
   // v0.9.847 — çoğaltma harf havuzu (A–D) dolduğunda kapanır. Butonu
@@ -44,6 +44,8 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
   onChange: (q: BuilderQuery) => void;
   onDuplicate: () => void;
   onRemove: () => void;
+  /** Bölme alanının yerine çizilir (Boyutlar görünümü: DimensionBar). */
+  splitSlot?: React.ReactNode;
 }) {
   const setSource = (source: QuerySource) => {
     if (source === q.source) return;
@@ -140,7 +142,7 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
                 placeholder="tüm servisler" width={200} />
             </CfgField>
             <CfgField label={tn('exploreP.cfg.split')} grow>
-              <SplitByPicker value={q.splitBy} onChange={by => onChange({ ...q, splitBy: by })} />
+              {splitSlot ?? <SplitByPicker value={q.splitBy} onChange={by => onChange({ ...q, splitBy: by })} />}
             </CfgField>
             {/* v0.9.847 — ⧉ Çoğalt / × Sil (MetricQueryEditor ile tek dil). */}
             <div className="row-actions">

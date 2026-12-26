@@ -37,6 +37,9 @@ export interface GroupRow {
   last: number;
   min: number;
   avg: number;
+  // Y2 — `avg` bütün aralığın değeri mi (true), yoksa zaman dilimlerinin
+  // ağırlıksız ortalaması mı (false: sunucu değeri vermedi).
+  avgWhole: boolean;
   max: number;
   // sum — MEANINGFUL only when `additive`; a p95-latency column summed
   // across pods is a number with no referent.
@@ -191,11 +194,11 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
     // AYNI türetmesinden — elle kurulmuş bir eşleşme anahtarı, bir gün
     // farklı bir seriye Δ yazdırırdı. Hayalet yoksa harita boş: her satır
     // "—" basar, sütun sessizce sıfır göstermez.
-    const prevByLabel = new Map<string, { sum: number; mean: number }>();
+    const prevByLabel = new Map<string, { sum: number; mean: number; window?: number }>();
     for (const g of p.ghosts ?? []) {
       const gs = seriesStats(g.points.map(x => x.value));
       if (!gs.count) continue;
-      prevByLabel.set(g.label, { sum: gs.sum, mean: gs.mean ?? NaN });
+      prevByLabel.set(g.label, { sum: gs.sum, mean: gs.mean ?? NaN, window: g.window });
     }
     for (const s of p.series) {
       // seriesStats — lejantla PAYLAŞILAN tek geçişli çekirdek (v0.9.103).
@@ -203,6 +206,14 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
       // farklı hesaplanma riskini geri getirirdi; ayrıca Math.max(...vs)
       // spread'i uzun serilerde yığın sınırına dayanır.
       const st = seriesStats(s.points.map(x => x.value));
+      // Y2 — p95 / ortalama / oranda dilimlerin ortalaması yanıltır (8 sakin +
+      // 4 yoğun dilimde 116 ms yazıp bütün aralık 290 ms olabilir): sunucunun
+      // bütün aralık değeri varsa o yazılır. Δ iki tarafta AYNI hesabı ister;
+      // biri eksikse ikisi de dilim ortalamasına döner.
+      const prev = prevByLabel.get(s.label) ?? null;
+      const whole = s.window != null && Number.isFinite(s.window) ? s.window : undefined;
+      const bothWhole = whole !== undefined && prev?.window != null && Number.isFinite(prev.window);
+      const prevCmp = prev && bothWhole ? { sum: prev.sum, mean: prev.window! } : prev;
       rows.push({
         rowKey: `${p.letter}:${s.label}`,
         letter: p.letter,
@@ -215,7 +226,8 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
         // Boş seride NaN — fmtSmart bunu "—" basar (mevcut sözleşme).
         last: st.last ?? NaN,
         min: st.min ?? NaN,
-        avg: st.mean ?? NaN,
+        avg: whole ?? st.mean ?? NaN,
+        avgWhole: whole !== undefined,
         max: st.max ?? NaN,
         sum: st.count ? st.sum : NaN,
         additive,
@@ -224,13 +236,12 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
         others: s.others,
         pivot: s.pivot,
         deltaPct: deltaPct(
-          st.count ? { sum: st.sum, mean: st.mean ?? NaN } : null,
-          prevByLabel.get(s.label) ?? null,
+          st.count ? { sum: st.sum, mean: (bothWhole ? whole : st.mean) ?? NaN } : null,
+          prevCmp,
           additive),
         prevValue: (() => {
-          const pv = prevByLabel.get(s.label);
-          if (!pv) return null;
-          const v = additive ? pv.sum : pv.mean;
+          if (!prevCmp) return null;
+          const v = additive ? prevCmp.sum : prevCmp.mean;
           return Number.isFinite(v) ? v : null;
         })(),
       });
@@ -508,7 +519,9 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                 <td className="num">{fmtSmart(r.last, r.unit)}</td>
                 <td className="num">{fmtSmart(r.min, r.unit)}</td>
                 <td className="num">{fmtSmart(r.max, r.unit)}</td>
-                <td className="num">{fmtSmart(r.avg, r.unit)}</td>
+                <td className="num" title={t(r.avgWhole ? 'exploreP.avg.whole' : 'exploreP.avg.buckets', lang)}>
+                  {fmtSmart(r.avg, r.unit)}
+                </td>
                 {/* Toplam yalnız TOPLANABİLİR birimde. ms/%/latency'de
                     pod'lar arası toplam anlamsız bir sayı olurdu — "—"
                     basıp neden olduğunu title'da söylüyoruz. */}

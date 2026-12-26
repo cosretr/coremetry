@@ -209,6 +209,9 @@ func (s *Server) serveCached(w http.ResponseWriter, r *http.Request, key string,
 		if writePromQLQueryErr(w, err) { // v0.10.1841 — PromQL/MetricsQL hatası + konum (promql_error_pos.go)
 			return
 		}
+		if writeSpansCompareErr(w, r, err) { // explore-ab S4 — sınır aşımı iki dilli gövdeyle (spans_compare.go)
+			return
+		}
 		writeErr(w, err)
 		return
 	}

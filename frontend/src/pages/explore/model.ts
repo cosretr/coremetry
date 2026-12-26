@@ -26,11 +26,13 @@ export type QuerySource = 'span' | 'metric';
 // Viz set — line/area/bars render on TimeSeriesPanel; stat/toplist render the
 // per-series summary (SummaryViz, Phase 4); table is the GroupTable alone;
 // heatmap keeps the LatencyHeatmap path (driven by query A).
-export type ExploreViz = 'line' | 'area' | 'bars' | 'stacked' | 'stat' | 'toplist' | 'pie' | 'table' | 'heatmap';
+export type ExploreViz = 'line' | 'area' | 'bars' | 'stacked' | 'stat' | 'toplist' | 'pie' | 'table' | 'heatmap' | 'dims';
 // v0.8.427 (DE5) — 'stacked' rides TimeSeriesPanel's existing TSMode
 // ('stacked' cum-sum bands, v0.8 Phase 1A); 'pie' is a SummaryViz
 // projection (share of current value), no new chart deps.
-export const EXPLORE_VIZ: ExploreViz[] = ['line', 'area', 'bars', 'stacked', 'stat', 'toplist', 'pie', 'table', 'heatmap'];
+// 'dims' (explore-ab S5) — boyut sütunlu tablo; ilk üreten sorguyu okur
+// (heatmap gibi), kendi okuması /api/spans/compare.
+export const EXPLORE_VIZ: ExploreViz[] = ['line', 'area', 'bars', 'stacked', 'stat', 'toplist', 'pie', 'table', 'heatmap', 'dims'];
 
 // Aggregations differ per source (plan ground-truth #10): the metric query
 // API supports avg|sum|min|max|last|rate|increase|p50|p95|p99; span signals
@@ -147,6 +149,13 @@ export const TOP_N_OPTIONS = [5, 10, 20, 50];
 export function effectiveTopN(topN?: number): number {
   if (!topN || topN <= 0) return TOP_N_MAX;
   return Math.min(topN, TOP_N_MAX);
+}
+
+// usesWindowValue — bütün aralığın tek değeri "Ort" sütunuyla AYNI anlama
+// geliyor mu (Y2). Yalnız ortalama / oran / yüzdelikte: toplam ve sayıda o
+// değer toplamın kendisidir, min / maks zaten kendi sütununda durur.
+export function usesWindowValue(q: Pick<BuilderQuery, 'source' | 'agg'>): boolean {
+  return q.source === 'span' && (q.agg === 'avg' || q.agg === 'error_rate' || /^p\d+$/.test(q.agg));
 }
 
 export function blankQuery(letter: string, source: QuerySource = 'span'): BuilderQuery {

@@ -83,6 +83,9 @@ type SpanMetricFilter struct {
 	// down at the WHERE level makes the histogram's total
 	// agree with the spans the search actually selects.
 	Search string
+	// WindowValues — her serinin bütün aralıktaki değeri de dönsün (Y2,
+	// spanmetric_whole_range.go). Yalnız QuerySpanMetricTopNResult okur.
+	WindowValues bool
 }
 
 // effectiveFastPathFilters returns the flat []FilterExpr the MV fast-path
@@ -108,6 +111,9 @@ func (f SpanMetricFilter) effectiveFastPathFilters() []FilterExpr {
 type SpanMetricSeries struct {
 	GroupKey []string          `json:"groupKey"` // raw tuple, joined in UI
 	Points   []SpanMetricPoint `json:"points"`
+	// Window — agg'in BÜTÜN aralıktaki değeri; yalnız istenince (?window=1).
+	// Nokta ortalaması değildir (Y2, spanmetric_whole_range.go).
+	Window *float64 `json:"window,omitempty"`
 }
 
 type SpanMetricPoint struct {

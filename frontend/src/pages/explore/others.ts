@@ -12,13 +12,14 @@ export interface OthersInfo {
   below: number;     // bunlardan isteği eşiğin altında olan
   minCalls: number;
   reason?: string;   // points boşsa neden
+  window?: number;   // Diğer'in bütün aralıktaki değeri (Y2)
 }
 
 export function othersOf(r: SpanMetricResult | null | undefined): OthersInfo | undefined {
   if (!r?.exact || !r.othersGroups || r.othersGroups <= 0) return undefined;
   return {
     points: r.others ?? [], groups: r.othersGroups,
-    below: r.belowMinCalls ?? 0, minCalls: r.minCalls ?? 0, reason: r.othersReason,
+    below: r.belowMinCalls ?? 0, minCalls: r.minCalls ?? 0, reason: r.othersReason, window: r.othersWindow,
   };
 }
 

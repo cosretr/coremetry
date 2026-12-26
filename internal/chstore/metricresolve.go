@@ -41,6 +41,7 @@ type MetricResolveQuery struct {
 	From, To         time.Time
 	StepSeconds      int  // 0 = auto-pick from the window
 	IncludeExemplars bool // fold per-bucket slow/error trace_ids into the result
+	WindowValues     bool // whole-range value per series (Y2, spanmetric_whole_range.go)
 }
 
 // MetricResolveResult carries the series plus which tier served them (so the
@@ -406,6 +407,9 @@ func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (M
 		if err != nil {
 			return MetricResolveResult{}, err
 		}
+		if q.WindowValues {
+			s.fillSeriesWindow(ctx, q.toSpanMetricFilter(step), series)
+		}
 		return MetricResolveResult{
 			Series: series, Tier: "spans", StepSeconds: step,
 			RowsCapped: SeriesRowsCapped(series),
@@ -512,6 +516,9 @@ func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (M
 	out := make([]SpanMetricSeries, 0, len(order))
 	for _, k := range order {
 		out = append(out, *seriesMap[k])
+	}
+	if q.WindowValues {
+		s.fillTierWindow(ctx, q, step, s.spanmetricsSourceFor(tier.table), groupSelect, conds, args, out)
 	}
 	return MetricResolveResult{
 		Series: out, Tier: tier.label, StepSeconds: step, Exemplars: exemplars,

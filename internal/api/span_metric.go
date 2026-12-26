@@ -88,6 +88,8 @@ func (s *Server) spanMetric(w http.ResponseWriter, r *http.Request) {
 		To:          parseTime(q.Get("to")),
 		StepSeconds: step,
 		Search:      q.Get("search"), // v0.6.32 — push search down to histogram
+		// ?window=1 — bütün aralığın değeri (Y2); anahtar ham sorgu dizesini taşır.
+		WindowValues: q.Get("window") == "1",
 	}
 	// v0.8.x gap-2 (Explore) — grouped AND/OR builder. When the FE sends a
 	// filterGroup it supersedes the flat filters= (a flat-AND group is
@@ -181,6 +183,8 @@ type topNExactFields struct {
 	MinCalls int `json:"minCalls,omitempty"`
 	// OthersReason — kırpma oldu ama Others boş: neden (değer uydurulmaz).
 	OthersReason string `json:"othersReason,omitempty"`
+	// OthersWindow — Diğer'in bütün aralıktaki değeri (?window=1).
+	OthersWindow *float64 `json:"othersWindow,omitempty"`
 }
 
 // topNExactEnvelope — SAF: chstore sonucundan zarf alanları.
@@ -191,6 +195,7 @@ func topNExactEnvelope(res chstore.SpanMetricTopN) topNExactFields {
 	return topNExactFields{
 		Exact: true, RankBy: res.RankBy, Others: res.Others, OthersGroups: res.OthersGroups,
 		BelowMinCalls: res.BelowMinCalls, MinCalls: res.MinCalls, OthersReason: res.OthersReason,
+		OthersWindow: res.OthersWindow,
 	}
 }
 

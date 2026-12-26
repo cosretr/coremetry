@@ -235,6 +235,8 @@ export const keys = {
     // BAĞIMSIZ (birim metriğin özelliği, penceresinin değil): aralık
     // anahtara girseydi her zoom yeni bir arama isteği doğururdu.
     metricUnit:  (name: string) => ['explore', 'metric-unit', name] as const,
+    // params isteğin KENDİSİDİR: bütün girdiler anahtarda (explore-ab S5).
+    compare:     (params: object) => ['explore', 'compare', params] as const,
   },
   // v0.10.201 — ROLLOUTS (rollouts.ts). SSE `rollout` → listAll invalidation
   // (stats 60 s TTL'ini süpürmesin); catchup'ta all.
