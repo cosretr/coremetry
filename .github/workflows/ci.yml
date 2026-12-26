@@ -415,6 +415,55 @@ jobs:
             C:\ProgramData\OpenTelemetry .NET AutoInstrumentation\logs
           retention-days: 7
 
+  # "coremetry-agent profile": bir IIS havuzunun CPU profilini yerel dosyaya
+  # yazan komut (docs/agent/iis-profiling-plan.md, dilim 1), gerçek IIS'te.
+  # 64 ve 32 bit çağrı zinciri, sınırlar, kalan oturumun kendiliğinden
+  # kapanması, yetkisiz hesap, izleme açıkken span sayısı. Ayrı iş: aynı havuz
+  # adlarını kuran hostagent-windows-iis ile aynı makinede koşmaz. Yaklaşık
+  # 12 dk. Yavaşlama ölçümü burada değildir (uzun sürer, elle koşulur).
+  hostagent-windows-profile:
+    name: hostagent (IIS CPU profile, windows-2022)
+    needs: hostagent-changes
+    if: needs.hostagent-changes.outputs.hostagent == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: hostagent
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: hostagent/go.sum
+      - name: IIS + ASP.NET 4.x
+        shell: pwsh
+        run: |
+          Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools | Out-Null
+          Get-Service W3SVC
+      - name: OpenTelemetry .NET package
+        run: bash scripts/fetch-dotnet-auto.sh
+      - name: build agent
+        run: |
+          mkdir -p /c/CoremetryIT/bin
+          CGO_ENABLED=0 go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+      - name: integration test
+        env:
+          CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
+          CMA_IT_PROFILE: '1'
+        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestWindowsProfile$' ./cmd/coremetry-agent
+      - name: profiles and logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hostagent-windows-profile
+          path: |
+            C:\CoremetryIIS\prof
+            C:\CoremetryIIS\logs
+          retention-days: 7
+
   security:
     name: Security (vuln + dep scan)
     runs-on: ubuntu-latest
