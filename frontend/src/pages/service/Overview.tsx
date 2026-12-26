@@ -17,7 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Service, TimeRange, SpanMetricSeries, OperationSummary, AnomalyEvent } from '@/lib/types';
 import { timeRangeToNs, rangeToSince } from '@/lib/utils';
 import { api } from '@/lib/api';
-import { clusterDSL, entryLatencyDSL, envDSL } from '@/lib/entrySpans';
+import { clusterDSL, dslService, entryLatencyDSL, envDSL } from '@/lib/entrySpans';
 import { panelMaxDataPoints } from '@/lib/chartStep';
 import { useServiceDeploys, useAnomalyEvents, useAnomalySilences, useCreateAnomalySilence, usePutAnomalyVerdict } from '@/lib/queries';
 import { windowAnomalies, anomalyRegions, silencedSet } from '@/lib/anomalyRegions';
@@ -370,7 +370,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     queryFn: () => api.spanMetricBatch({
       from, to, maxDataPoints: redMdp,
       rateWindow: RATE_WINDOW_FLOOR_S,
-      dsl: `service.name = "${service.replace(/"/g, '\\"')}"` + envDSL(env) + clusterDSL(cluster),
+      dsl: dslService(service) + envDSL(env) + clusterDSL(cluster),
       aggs: [
         { name: 'rate', agg: 'rate' },
         { name: 'error_rate', agg: 'error_rate' },
@@ -456,7 +456,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     queryFn: () => api.spanMetricBatch({
       from: from - compareOff, to: to - compareOff, maxDataPoints: redMdp,
       rateWindow: RATE_WINDOW_FLOOR_S,
-      dsl: `service.name = "${service.replace(/"/g, '\\"')}"` + envDSL(env) + clusterDSL(cluster),
+      dsl: dslService(service) + envDSL(env) + clusterDSL(cluster),
       aggs: [
         { name: 'rate', agg: 'rate' },
         { name: 'error_rate', agg: 'error_rate' },

@@ -75,6 +75,13 @@ async function mount(url: string): Promise<HTMLElement> {
   await wait();
   return host;
 }
+// Sekme gövdesi ayrı parça (lazy): sabit süre yüklü makinede yetmez, gövde beklenir.
+const hostBody = (el: HTMLElement) => vi.waitFor(async () => {
+  await wait(1);
+  const b = el.querySelector('[data-testid="host-page"]');
+  if (!b) throw new Error('Sunucu gövdesi');
+  return b;
+}, { timeout: 15_000 });
 const tabs = (el: HTMLElement) => [...el.querySelectorAll('[role="tab"]')].map(b => b.textContent);
 const selected = (el: HTMLElement) => el.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
 const clickTab = async (el: HTMLElement, name: string) => {
@@ -124,7 +131,7 @@ describe('Sunucu sekmesi (H1)', () => {
     const el = await mount('/service?name=branch-web');
     expect(tabs(el).at(-1)).toBe('Sunucu');
     expect(selected(el)).toBe('Sunucu');
-    expect(el.querySelector('[data-testid="host-page"]')?.textContent).toBe('win-host-01');
+    expect((await hostBody(el)).textContent).toBe('win-host-01');
     expect(el.querySelector('[data-testid="host-page"]')!.closest('.trio-tb--surface')).toBeTruthy(); // sayfa grisinde çıplak kalmaz
     expect(el.querySelector('[data-testid="service-no-traces"]')).toBeNull();
     expect(el.querySelector('[data-testid="brush"]')).toBeNull();
@@ -139,7 +146,7 @@ describe('Sunucu sekmesi (H1)', () => {
     expect(selected(el)).toBe('Genel');
     await clickTab(el, 'Sunucu');
     expect(window.location.search).toContain('tab=server');
-    expect(el.querySelector('[data-testid="host-page"]')).toBeTruthy();
+    expect(await hostBody(el)).toBeTruthy();
   });
   it('eşleme okunamazsa sayfa olduğu gibi kalır', async () => {
     m.stub.serviceServers = () => { throw new Error('500'); };

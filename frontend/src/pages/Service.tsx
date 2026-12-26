@@ -15,7 +15,7 @@ import { ButtonGroup } from '@/components/ui/ButtonGroup';
 import { recordServiceVisit, isServicePinned, toggleServicePin } from '@/lib/recentServices';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
-import { clusterDSL, envDSL } from '@/lib/entrySpans';
+import { clusterDSL, dslService, envDSL } from '@/lib/entrySpans';
 import { ServiceOverview } from './service/Overview';
 import { ServiceLogsTab, ServiceTopologyTab } from './service/ServiceSignalTabs';
 import { ServiceInfraTab } from './service/ServiceInfraTab';
@@ -433,7 +433,7 @@ function ServiceDetailInner() {
       queryFn: () => api.spanMetricBatch({
         from: rangeNs.from, to: rangeNs.to, maxDataPoints: redMdp,
         rateWindow: RATE_WINDOW_FLOOR_S,
-        dsl: `service.name = "${svc.replace(/"/g, '\\"')}"` + envDSL(env) + clusterDSL(scopeCluster),
+        dsl: dslService(svc) + envDSL(env) + clusterDSL(scopeCluster),
         aggs: [
           { name: 'rate', agg: 'rate' },
           { name: 'error_rate', agg: 'error_rate' },
