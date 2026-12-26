@@ -153,11 +153,20 @@ func (s *Server) spansCompare(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// writeSpansCompareErr — serveCached hata kancası: yalnız bu uçta. Hata METNE
+// writeSpansCompareErr — serveCached hata kancası: yalnız bu uçta ve
+// /api/spans/contribution'da (metni kendi dosyasında). Hata METNE
 // göre sınıflanır, çünkü zaman aşımı kısa süre olumsuz önbellekten yalnız
 // metniyle döner (cache_dsf.go negCachedErr). true = yanıt yazıldı.
 func writeSpansCompareErr(w http.ResponseWriter, r *http.Request, err error) bool {
-	if r.URL.Path != spansComparePath || errors.Is(err, context.Canceled) {
+	memory, timeout := errCompareMemory, errCompareTimeout
+	switch r.URL.Path {
+	case spansComparePath:
+	case spansContributionPath:
+		memory, timeout = errContributionMemory, errContributionTimeout
+	default:
+		return false
+	}
+	if errors.Is(err, context.Canceled) {
 		return false
 	}
 	if errors.Is(err, chstore.ErrSpansCompareInput) {
@@ -168,9 +177,9 @@ func writeSpansCompareErr(w http.ResponseWriter, r *http.Request, err error) boo
 	var body spansCompareErrBody
 	switch m := err.Error(); {
 	case strings.Contains(m, "code: 241") || strings.Contains(m, "MEMORY_LIMIT_EXCEEDED"):
-		status, body = http.StatusRequestEntityTooLarge, errCompareMemory
+		status, body = http.StatusRequestEntityTooLarge, memory
 	case isTimeoutClass(err) || strings.Contains(m, "code: 159"):
-		status, body = http.StatusGatewayTimeout, errCompareTimeout
+		status, body = http.StatusGatewayTimeout, timeout
 	default:
 		return false
 	}

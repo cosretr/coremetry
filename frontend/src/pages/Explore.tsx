@@ -35,7 +35,7 @@ import {
   type BuilderState, type PivotPair, defaultBuilderState, blankQuery, nextLetter,
   duplicateQueryAt,
   produces, effectiveFilters, builderDesc, MAX_QUERIES,
-  effectiveTopN, TOP_N_OPTIONS, EXPLORE_COMPARE, compareLabel, vizDisabledFor, queryUnit } from './explore/model';
+  effectiveTopN, TOP_N_OPTIONS, EXPLORE_COMPARE, compareLabel, vizDisabledFor, queryDesc, queryUnit } from './explore/model';
 import { encodeBuilder, seedFromLegacyParams } from './explore/urlCodec';
 import {
   hasMeaningfulParams, exploreQuerySig, nextExploreKey, type ExploreKeyState,
@@ -56,6 +56,10 @@ import { RowsCappedNote } from './explore/RowsCappedNote';
 import { PanelNotes } from './explore/PanelNotes';
 import { DimensionBar } from './explore/DimensionBar';
 import { dimsChartState, dimsEdit, dimsTarget, drillQuery, enterDims, excludeQuery, undoDrill, DIMS_CHART_TOP } from './explore/dims';
+import {
+  AB_URL_SPEC, abChartState, abReady, closeAb, drillAb, mergeAbPanels, pickSides, sideName, sidePins, unknownCluster, type Ab,
+} from './explore/ab';
+import { readUrlParams } from '@/lib/urlSchema';
 import { heatmapQuerySig } from './explore/heatmapSig';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
 import { QueryRow } from './explore/QueryRow';
@@ -139,6 +143,8 @@ function ExploreInner({ onSelfWrite }: {
   // ── Builder state (metric result mode) ───────────────────────────────────
   const [builder, setBuilder] = useState<BuilderState>(
     () => builderSeed.current ?? defaultBuilderState());
+  // A / B tarafları (explore-ab S6): `?q=`nun yanında kendi parametresi.
+  const [ab, setAb] = useState<Ab | null>(() => readUrlParams(searchParams, AB_URL_SPEC).ab);
   // Debounced copy drives BOTH the fetch fan-out and the ?q= write, so
   // typing in a filter doesn't fire a query per keystroke (plan: 300ms).
   const [debounced, setDebounced] = useState(builder);
@@ -340,7 +346,7 @@ function ExploreInner({ onSelfWrite }: {
       // /explore entry screen (question cards) survives — the exact
       // old-workspace semantics where all-defaults produced an empty qs.
       const enc = encodeBuilder(debounced);
-      queryEntries = [['q', enc !== DEFAULT_Q ? enc : '']];
+      queryEntries = [['q', enc !== DEFAULT_Q ? enc : ''], ['ab', debounced.viz === 'dims' ? AB_URL_SPEC.ab.encode(ab) : '']];
     } else {
       queryEntries = [
         ['result',  resultMode],
@@ -398,7 +404,7 @@ function ExploreInner({ onSelfWrite }: {
           : legacyHistoryDesc({ resultMode, mode, dsl: dslDebounced, filters, repeatMin, repeatGroupBy });
       saveHistory(desc, next);
     }
-  }, [resultMode, debounced, filters, dslDebounced, mode, range, traceLimit, showTotal, extraCols, repeatMin, repeatGroupBy, navigate, saveHistory, onSelfWrite]);
+  }, [resultMode, debounced, ab, filters, dslDebounced, mode, range, traceLimit, showTotal, extraCols, repeatMin, repeatGroupBy, navigate, saveHistory, onSelfWrite]);
 
   // Service options for the traces/repeats filter suggestions. Gated on
   // hasParams (entry screen fires no workspace fetches — Phase-1 finding).
@@ -442,9 +448,17 @@ function ExploreInner({ onSelfWrite }: {
   // Boyutlar görünümünde grafik tek sorgunun bağlamıdır; öteki görünümlerde
   // nesneler AYNEN (kimlik dahil) geçer.
   const dimsOn = debounced.viz === 'dims';
-  const chartState = useMemo(() => (dimsOn ? dimsChartState(debounced) : debounced), [dimsOn, debounced]);
-  const chartScoped = useMemo(() => (dimsOn ? dimsChartState(scoped) : scoped), [dimsOn, scoped]);
+  // A/B seçiliyken grafik iki tarafın çizgisidir. Gruplu süzgeç çiple
+  // birleşmiyorsa (null) tek sorgunun grafiği kalır ve sebebi yazılır.
+  const sides = dimsOn && abReady(ab) ? ab : null;
+  const [chartState, chartScoped] = useMemo(() => {
+    if (!dimsOn) return [debounced, scoped];
+    const pair = sides && ([abChartState(debounced, sides), abChartState(scoped, sides)] as const);
+    return pair && pair[0] && pair[1] ? [pair[0], pair[1]] : [dimsChartState(debounced), dimsChartState(scoped)];
+  }, [dimsOn, debounced, scoped, sides]);
+  const abChart = sides !== null && chartState.queries.length === 2;
   const dimsQ = useMemo(() => (dimsOn ? dimsTarget(scoped) : undefined), [dimsOn, scoped]);
+  const dimsBase = useMemo(() => (dimsOn ? dimsTarget(debounced) : undefined), [dimsOn, debounced]); // kapsamsız: bağlantılar kapsamı ayrı taşır
 
   // ── Builder fan-out (react-query; inactive modes pass from=0 → disabled) ──
   const builderActive = hasParams && resultMode === 'metric';
@@ -489,6 +503,9 @@ function ExploreInner({ onSelfWrite }: {
      overlaysByLetter, totalByLetter, otlpExemplarsByLetter, cappedByLetter, othersByLetter, lang, noteByLetter,
      stepByLetter, compareByLetter, compareStepByLetter, compareOffsetNs],
   );
+  const dimsPanels = useMemo(() => (abChart && sides && dimsBase
+    ? mergeAbPanels(panels, queryDesc({ ...dimsBase, splitBy: [] }), { a: sideName(sides.a, lang), b: sideName(sides.b, lang) })
+    : panels), [abChart, sides, dimsBase, panels, lang]);
   // v0.10.1435 — panelden "Bu grafiği açıkla": panelin ⋯ menüsündeki ✨ harfin
   // FETCH edilen sorgusunu (scoped: env/cluster kapsamı dahil) yük olarak bırakır;
   // pencere sayfa aralığı, brush yerel zoomWindow, seçili seri GroupTable
@@ -704,14 +721,16 @@ function ExploreInner({ onSelfWrite }: {
     ({ ...builder, queries: builder.queries.map(x => (x === editTarget ? q : x)) });
   // İnme = yeni geçmiş kaydı. Henüz adrese yazılmamış düzenleme (300 ms) önce
   // bugünkü kayda işlenir, yoksa Geri onu da silerdi.
+  const flushEdit = () => {
+    if (builder === debounced) return;
+    const qs = `?${rebuildPreserving(window.location.search, [['q', encodeBuilder(builder)], ['range', encodeRange(range)]])}`;
+    onSelfWrite(qs);
+    navigate(`/explore${qs}`, { preventScrollReset: true, replace: true, state: depth ? { exploreDrill: depth } : null });
+  };
   const drill = (k: string, v: string) => {
-    const nq = editTarget && drillQuery(editTarget, k, v, scopeFilters);
+    const nq = editTarget && (sides ? drillAb(editTarget, k, v, scopeFilters, sides) : drillQuery(editTarget, k, v, scopeFilters));
     if (!nq) return;
-    if (builder !== debounced) {
-      const qs = `?${rebuildPreserving(window.location.search, [['q', encodeBuilder(builder)], ['range', encodeRange(range)]])}`;
-      onSelfWrite(qs);
-      navigate(`/explore${qs}`, { preventScrollReset: true, replace: true, state: depth ? { exploreDrill: depth } : null });
-    }
+    flushEdit();
     pushNextRef.current = true;
     const next = withTarget(nq);
     setBuilder(next);
@@ -720,6 +739,20 @@ function ExploreInner({ onSelfWrite }: {
   const excludeValue = (k: string, v: string) => {
     const nq = editTarget && excludeQuery(editTarget, k, v);
     if (nq) setBuilder(withTarget(nq));
+  };
+  // A/B: iki satırdan seçmek ve kapatmak inme gibi yeni geçmiş kaydıdır;
+  // tarafları elle düzenlemek değildir.
+  const goAb = (nq: BuilderState['queries'][number], next: Ab | null) => {
+    flushEdit();
+    pushNextRef.current = true;
+    const nb = withTarget(nq);
+    setBuilder(nb);
+    setDebounced(nb);
+    setAb(next);
+  };
+  const pickAb = (a: (string | undefined)[], b: (string | undefined)[]) => {
+    const r = editTarget && pickSides(editTarget, a, b, scopeFilters);
+    if (r) goAb(r.q, r.ab);
   };
   const undone = useMemo(() => (dimsOn && editTarget ? undoDrill(editTarget) : null), [dimsOn, editTarget]);
   const dimsBack = depth > 0 ? () => navigate(-1) : undone ? () => setBuilder(withTarget(undone)) : undefined;
@@ -984,7 +1017,7 @@ function ExploreInner({ onSelfWrite }: {
                   onDuplicate={() => duplicateQuery(i)}
                   onRemove={() => removeQuery(i)}
                   splitSlot={builder.viz === 'dims' && q === editTarget
-                    ? <DimensionBar value={q.splitBy} filters={[...scopeFilters, ...effectiveFilters(q)]}
+                    ? <DimensionBar value={q.splitBy} filters={[...scopeFilters, ...effectiveFilters(q), ...(sides ? sidePins(sides) : [])]}
                       onChange={by => setQuery(i, { ...q, splitBy: by })} />
                     : undefined} />
               ))}
@@ -1203,22 +1236,27 @@ name ~ checkout`}
         {resultMode === 'metric' && dimsOn && !dimsQ && (
           <Empty icon="◎" title={tn('exploreP.noActive')}>{tn('exploreP.dims.spanOnly')}</Empty>
         )}
-        {resultMode === 'metric' && dimsOn && dimsQ && (
+        {resultMode === 'metric' && dimsOn && dimsQ && dimsBase && (
           <Suspense fallback={<Spinner />}>
             <DimsView q={dimsQ} from={builderFrom} to={exploreRange.to}
               onlyLetter={debounced.queries.filter(produces).length > 1}
               onBack={dimsBack} onDrill={drill} onExclude={excludeValue}
               sourceFor={fs => exploreSourceHref(
-                { ...chartState.queries[0], filters: [...chartState.queries[0].filters, ...fs] }, [], range, { env, cluster: clusterScope })}
+                { ...dimsBase, filters: [...dimsBase.filters, ...fs] }, [], range, { env, cluster: clusterScope })}
+              ab={ab} onAb={setAb} onPick={pickAb}
+              onAbClose={() => { if (editTarget && ab) { if (abReady(ab)) goAb(closeAb(editTarget, ab), null); else setAb(null); } }}
+              onUnknownCluster={() => { if (editTarget) goAb(unknownCluster(editTarget), null); }}
+              onSplit={k => { if (editTarget) goAb({ ...editTarget, splitBy: [k] }, ab); }}
               chart={(<>
                 {zoomStrip}
-                <PanelStack panels={panels} viz="line" logScale={false}
+                {sides && !abChart && <div className="explore-band" role="note">{tn('exploreP.ab.chartGrouped')}</div>}
+                <PanelStack panels={dimsPanels} legend={abChart} viz="line" logScale={false}
                   hiddenKeys={NO_HIDDEN} focusKey={null}
                   zoomWindow={zoomWindow} xRange={xRangeSec}
                   onZoom={handlePanelZoom} onZoomReset={handlePanelZoomReset}
                   onExemplarClick={(id) => setCorrelateAnchor({ kind: 'trace', traceId: id })}
-                  pinnableLetters={pinnableLetters} onPin={pinLetter}
-                  onAsk={askOn && builderActive ? askLetter : undefined} />
+                  pinnableLetters={abChart ? undefined : pinnableLetters} onPin={abChart ? undefined : pinLetter}
+                  onAsk={askOn && builderActive && !abChart ? askLetter : undefined} />
               </>)} />
           </Suspense>
         )}

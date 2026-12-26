@@ -2,11 +2,11 @@
 // yüklenir. Okuma: /api/spans/compare; satır = boyut birleşimi, "Diğer" toplamdan
 // listedekiler çıkarılarak sunucuda bulunur. Kurallar SAF: ./dims.ts.
 import './GroupTable.css';
-import { useMemo, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
-import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
+import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { api } from '@/lib/api';
 import { keys } from '@/lib/queries/keys';
 import { fmtSmart } from '@/lib/chartFmt';
@@ -17,9 +17,16 @@ import type { FilterExpr } from '@/lib/types';
 import { effectiveFilters, hasGroupedFilter, type BuilderQuery } from './model';
 import type { SourceTarget } from './sourceHref';
 import {
-  compareErrorText, compareParams, dimLabels, dimRows, dimValue, dimsCSV, entryOnly, errorRate,
-  latencyAgg, sideLatency, valueFilter, type DimRow,
+  compareErrorText, compareParams, dimLabels, dimRows, dimValue, dimsCSV, entryOnly, errorRate, headParams,
+  isLow, latencyAgg, sideLatency, valueFilter, type DimRow,
 } from './dims';
+import { EMPTY_AB, abReady, abRows, abSentence, sideName, trustNote, usesCluster, type Ab } from './ab';
+import { AbBar } from './AbBar';
+import { AbTable } from './AbTable';
+import { DimCell } from './DimCell';
+import { saveCSV } from './exploreCsv';
+
+const ContributionPanel = lazy(() => import('./ContributionPanel'));
 
 export interface DimsViewProps {
   /** Sayfa kapsamı (ortam, cluster) eklenmiş sorgu: okuma bununla yapılır. */
@@ -33,27 +40,61 @@ export interface DimsViewProps {
   onDrill: (k: string, v: string) => void;
   onExclude: (k: string, v: string) => void;
   sourceFor: (rowFilters: FilterExpr[]) => SourceTarget;
+  /** A / B karşılaştırması; null = tek nüfus, boş taraf = elle seçiliyor. */
+  ab: Ab | null;
+  onAb: (ab: Ab) => void;
+  /** İki satırın değerleri (splitBy sırasıyla): A ve B. */
+  onPick: (a: (string | undefined)[], b: (string | undefined)[]) => void;
+  onAbClose: () => void;
+  onUnknownCluster: () => void;
+  /** Tablo yalnız bu boyuta bölünür. */
+  onSplit: (k: string) => void;
 }
 
 const OTHERS = 'others';
 
-export default function DimsView({ q, from, to, onlyLetter, chart, onBack, onDrill, onExclude, sourceFor }: DimsViewProps) {
+type Pick = { side: 'a' | 'b'; id: string; values: (string | undefined)[]; by: string[] };
+
+export default function DimsView({
+  q, from, to, onlyLetter, chart, onBack, onDrill, onExclude, sourceFor, ab, onAb, onPick, onAbClose, onUnknownCluster, onSplit,
+}: DimsViewProps) {
   const lang = useLang();
-  const params = useMemo(() => compareParams(q, from, to), [q, from, to]);
+  const sides = abReady(ab) ? ab : null;
+  const params = useMemo(() => compareParams(q, from, to, sides), [q, from, to, sides]);
+  const first = useMemo(() => headParams(params), [params]);
+  const cached = useQueryClient().getQueryData(keys.explore.compare(params)) !== undefined;
+  // Sunucu önbelleği 30 sn; eşik ondan büyük (useExploreQueries ile aynı).
+  // Bellek / süre sınırı yeniden denemeyle geçmez, yalnız yükü ikiler.
+  const opts = { staleTime: 35_000, retry: false } as const;
+  const head = useQuery({
+    queryKey: keys.explore.compare(first ?? params),
+    queryFn: ({ signal }) => api.spansCompare(first ?? params, signal),
+    enabled: from > 0 && !!first && !cached,
+    ...opts,
+  });
+  // Sırayla: iki okuma aynı anda koşup yükü ikilemesin. İlk bölüm düşse de tamamı istenir.
   const cmp = useQuery({
     queryKey: keys.explore.compare(params),
     queryFn: ({ signal }) => api.spansCompare(params, signal),
-    enabled: from > 0,
-    // Sunucu önbelleği 30 sn; eşik ondan büyük (useExploreQueries ile aynı).
-    staleTime: 35_000,
-    // Bellek / süre sınırı yeniden denemeyle geçmez, yalnız yükü ikiler.
-    retry: false,
+    enabled: from > 0 && (!first || cached || head.isFetched),
+    ...opts,
   });
-  const res = cmp.data;
+  // Son 1 saatte kaydı olmayan taraf "kayıt yok" demek değildir: o bölüm gösterilmez.
+  const headOk = !!first && !!head.data?.total.a.stored && (!sides || !!head.data.total.b?.stored);
+  const partial = !cmp.data && headOk;
+  const res = cmp.data ?? (partial ? head.data : undefined);
   const { agg, replaced } = latencyAgg(q);
   const splitBy = q.splitBy;
   const labels = useMemo(() => dimLabels(splitBy, lang), [splitBy, lang]);
   const rows = useMemo(() => (res ? dimRows(res, splitBy, agg) : []), [res, splitBy, agg]);
+  const cmpRows = useMemo(() => (res && sides ? abRows(res, splitBy, agg) : []), [res, sides, splitBy, agg]);
+  const names = useMemo(() => ({ a: sideName(sides?.a ?? [], lang), b: sideName(sides?.b ?? [], lang) }), [sides, lang]);
+  // Yarım seçim: bir satırda A ya da B'ye basıldı, öteki bekleniyor. Bölme
+  // değişince değerler başka sütunlara ait olurdu: düşer.
+  const [picked, setPick] = useState<Pick | null>(null);
+  const pick = picked && picked.by === splitBy ? picked : null;
+  // Panel adreste durmaz: sayfa açılışı ek bir ham tarama başlatmasın (karar: yalnız düğmeyle).
+  const [why, setWhy] = useState(false);
   const requests = entryOnly(effectiveFilters(q));
   const applied = !!res?.weight.applied;
   const grouped = hasGroupedFilter(q);
@@ -75,18 +116,19 @@ export default function DimsView({ q, from, to, onlyLetter, chart, onBack, onDri
       tone: r => (applied ? errorTone(errorRate(r.a)) : undefined),
     },
     { id: 'traces', label: t('exploreP.dims.traces', lang), width: 90, minWidth: 70, priority: 2 },
+    { id: 'ab', label: t('exploreP.ab.pickCol', lang), kind: 'actions', width: 84, minWidth: 84, priority: 1 },
   ], [splitBy, labels, latencyLabel, countLabel, applied, lang]);
 
   const others = useMemo<DimRow[]>(() => {
     if (!res?.others) return [];
     const latency = sideLatency(res.others.a, agg);
-    return [{ id: OTHERS, values: [], latency, low: latency == null, a: res.others.a }];
+    return [{ id: OTHERS, values: [], latency, low: isLow(res.others.a, agg, res.minSamples), a: res.others.a }];
   }, [res, agg]);
 
-  const state: DataTableStateInput<DimRow> = cmp.isError
-    ? { kind: 'error', message: compareErrorText(cmp.error, lang), onRetry: () => { void cmp.refetch(); } }
-    : !res ? { kind: 'loading' }
-      : { kind: 'empty', message: t(splitBy.length ? 'exploreP.dims.none' : 'exploreP.dims.noSplit', lang) };
+  const state = cmp.isError && !partial
+    ? { kind: 'error' as const, message: compareErrorText(cmp.error, lang), onRetry: () => { void cmp.refetch(); } }
+    : !res ? { kind: 'loading' as const }
+      : { kind: 'empty' as const, message: t(splitBy.length ? 'exploreP.dims.none' : 'exploreP.dims.noSplit', lang) };
 
   const renderCell = (r: DimRow, col: ColumnDef<DimRow>): ReactNode => {
     if (col.id === 'latency') {
@@ -106,32 +148,43 @@ export default function DimsView({ q, from, to, onlyLetter, chart, onBack, onDri
         ? <Link to={target.href}>{t('exploreP.dims.open', lang)}</Link>
         : <span className="cell-faint" title={target.why}>{t('exploreP.dims.open', lang)}</span>;
     }
+    if (col.id === 'ab') {
+      if (r.id === OTHERS || splitBy.length === 0) return null;
+      const name = splitBy.map((k, i) => dimValue(k, r.values[i], lang)).join(' · ');
+      return (['a', 'b'] as const).map(s => {
+        const on = pick?.side === s && pick.id === r.id;
+        const S = s.toUpperCase();
+        return (
+          <Button key={s} variant="outline" size="xs" className="explore-ab-pick" aria-pressed={on} disabled={grouped}
+            aria-label={tf('exploreP.ab.pick', lang, { name, s: S })}
+            title={grouped ? t('exploreP.dims.grouped', lang) : undefined}
+            onClick={() => {
+              if (on) { setPick(null); return; }
+              if (!pick || pick.side === s || pick.id === r.id) { setPick({ side: s, id: r.id, values: r.values, by: splitBy }); return; }
+              setPick(null);
+              if (s === 'b') onPick(pick.values, r.values); else onPick(r.values, pick.values);
+            }}>
+            {S}
+          </Button>
+        );
+      });
+    }
     const i = Number(col.id.slice(1));
     if (r.id === OTHERS) return i === 0 ? <b>{tf('exploreP.dims.others', lang, { n: res?.others?.groups ?? 0 })}</b> : null;
-    const v = r.values[i];
-    const text = dimValue(splitBy[i], v, lang);
-    if (v === undefined) return text;
-    return (
-      <Button variant="link" className="explore-dim-val" disabled={grouped}
-        title={grouped ? t('exploreP.dims.grouped', lang) : tf('exploreP.dims.drillTip', lang, { dim: labels[i], value: text })}
-        onClick={() => onDrill(splitBy[i], v)}>
-        <span className="dt-trunc">{text}</span>
-      </Button>
-    );
+    return <DimCell dim={splitBy[i]} label={labels[i]} value={r.values[i]} grouped={grouped} onDrill={onDrill} />;
   };
 
   const slowest = useMemo(() => rows.filter(r => !r.low)
     .reduce<DimRow | null>((m, r) => (m && m.latency! >= r.latency! ? m : r), null), [rows]);
   const totalLatency = res ? sideLatency(res.total.a, agg) : null;
 
-  const exportCSV = () => {
-    if (!res) return;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([dimsCSV(res, rows, splitBy, agg, lang)], { type: 'text/csv;charset=utf-8' }));
-    a.download = `coremetry-explore-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  // İki tarafın da kaydı yoksa ya da biri boşsa fark yoktur: tablo yerine sebep.
+  const emptySide = sides && res ? (['a', 'b'] as const).filter(s => !(res.total[s]?.stored)) : [];
+  const trust = sides && res ? trustNote(res.weight) : null;
+  const sum = sides && res && emptySide.length === 0 ? abSentence(res, cmpRows, splitBy, agg, names, lang) : null;
+  const canWhy = !!res && !partial && emptySide.length === 0 && res.total.a.count > 0;
+  const whyMode = sides ? 'diff' : 'conc';
+  const total = (s: 'a' | 'b') => fmtNum(res?.total[s]?.count ?? 0);
 
   return (
     <>
@@ -141,7 +194,8 @@ export default function DimsView({ q, from, to, onlyLetter, chart, onBack, onDri
             {t('exploreP.dims.back', lang)}
           </Button>
         )}
-        {res && res.total.a.count > 0 && (
+        {sum && <span data-testid="ab-summary"><b>{sum.head}</b> {sum.rest}</span>}
+        {!sides && res && res.total.a.count > 0 && (
           <span data-testid="dims-summary">
             {tf(`exploreP.dims.total.${requests ? 'req' : 'span'}${applied ? '' : '.stored'}`, lang, { n: fmtNum(res.total.a.count) })}{' '}
             {totalLatency != null && tf('exploreP.dims.totalLatency', lang, { label: latencyLabel, v: fmtSmart(totalLatency, 'ms') })}{' '}
@@ -152,15 +206,71 @@ export default function DimsView({ q, from, to, onlyLetter, chart, onBack, onDri
         )}
         {onlyLetter && <span>{tf('exploreP.dims.onlyLetter', lang, { letter: q.letter })}</span>}
         {replaced && <span>{t('exploreP.dims.replaced', lang)}</span>}
+        {!ab && splitBy.length > 0 && (pick
+          ? (
+            <>
+              <span data-testid="ab-pick">{tf('exploreP.ab.pickOther', lang, {
+                s: pick.side.toUpperCase(), o: pick.side === 'a' ? 'B' : 'A',
+                name: splitBy.map((k, i) => dimValue(k, pick.values[i], lang)).join(' · '),
+              })}</span>
+              <Button variant="outline" size="xs" onClick={() => setPick(null)}>{t('exploreP.ab.pickCancel', lang)}</Button>
+            </>
+          ) : (
+            <Button variant="outline" size="xs" onClick={() => onAb(EMPTY_AB)} title={t('exploreP.ab.byHandTip', lang)}>
+              {t('exploreP.ab.byHand', lang)}
+            </Button>
+          ))}
+        {canWhy && (
+          <Button variant="outline" size="xs" aria-expanded={why} onClick={() => setWhy(v => !v)} title={t(`exploreP.why.openTip.${whyMode}`, lang)}>
+            {t(`exploreP.why.title.${whyMode}`, lang)}
+          </Button>
+        )}
       </div>
+      {partial && (
+        <div className={`explore-band${cmp.isError ? ' is-warn' : ''}`} role="status" data-testid="dims-partial">
+          <span>
+            <b>{t(cmp.isError ? 'exploreP.dims.partial.only' : 'exploreP.dims.partial', lang)}</b>{' '}
+            {cmp.isError ? compareErrorText(cmp.error, lang) : t('exploreP.dims.partial.rest', lang)}
+          </span>
+          {cmp.isError && <Button variant="outline" size="xs" onClick={() => { void cmp.refetch(); }}>{t('exploreP.dims.partial.retry', lang)}</Button>}
+        </div>
+      )}
+      {ab && <AbBar ab={ab} onChange={onAb} onClose={onAbClose} />}
+      {trust && emptySide.length === 0 && (
+        <div className="explore-band is-warn" role="note" data-testid="ab-trust">
+          <span><b>{t('exploreP.ab.trust', lang)}</b> {t(`exploreP.ab.trust.${trust}`, lang)}</span>
+        </div>
+      )}
+      {why && (canWhy || cmp.isPending) && (
+        <Suspense fallback={null}>
+          <ContributionPanel ready={canWhy} q={q} from={from} to={to} ab={sides} grouped={grouped} onDrill={onDrill} onSplit={onSplit} onClose={() => setWhy(false)} />
+        </Suspense>
+      )}
       {chart}
-      <div className="table-wrap explore-dims-table">
+      {sides && emptySide.length > 0 && res && (
+        <div className="explore-band" role="status" data-testid="ab-empty">
+          <span>
+            <b>{emptySide.length === 2 ? t('exploreP.ab.emptyBoth', lang)
+              : tf('exploreP.ab.empty', lang, { s: emptySide[0].toUpperCase(), name: names[emptySide[0]] })}</b>{' '}
+            {emptySide.length === 1 && tf('exploreP.ab.emptyOther', lang, { n: total(emptySide[0] === 'a' ? 'b' : 'a') })}{' '}
+            {usesCluster(sides) && t('exploreP.ab.unknownCluster', lang)}
+          </span>
+          {usesCluster(sides) && !grouped && (
+            <Button variant="outline" size="xs" onClick={onUnknownCluster}>{t('exploreP.ab.showUnknown', lang)}</Button>
+          )}
+        </div>
+      )}
+      {sides && emptySide.length === 0 && (
+        <AbTable res={res} rows={cmpRows} ab={sides} names={names} splitBy={splitBy} agg={agg} countLabel={countLabel}
+          grouped={grouped} state={state} onDrill={onDrill} onExclude={onExclude} sourceFor={sourceFor} />
+      )}
+      {!sides && <div className="table-wrap explore-dims-table">
         {res && rows.length > 0 && (
           <div className="explore-dims-bar">
             {res.others && (
               <span data-testid="dims-cap">{tf('exploreP.dims.cap', lang, { shown: fmtNum(rows.length), total: fmtNum(res.total.groups) })}</span>
             )}
-            <Button variant="outline" size="xs" className="explore-dims-csv" onClick={exportCSV} title={t('exploreP.dims.csvTip', lang)}>
+            <Button variant="outline" size="xs" className="explore-dims-csv" disabled={partial} onClick={() => saveCSV(dimsCSV(res, rows, splitBy, agg, lang))} title={t('exploreP.dims.csvTip', lang)}>
               {t('exploreP.dims.csv', lang)}
             </Button>
           </div>
@@ -184,7 +294,7 @@ export default function DimsView({ q, from, to, onlyLetter, chart, onBack, onDri
               onSelect: () => onExclude(k, r.values[i]!),
             }])),
           }} />
-      </div>
+      </div>}
       {res && (
         <details className="explore-notes">
           <summary>{t('exploreP.dims.how', lang)}</summary>
@@ -194,6 +304,8 @@ export default function DimsView({ q, from, to, onlyLetter, chart, onBack, onDri
             <li>{t(applied ? 'exploreP.dims.how.applied' : 'exploreP.dims.how.stored', lang)}</li>
             {applied && !res.weight.coversRange && <li>{t('exploreP.dims.how.partial', lang)}</li>}
             <li>{t('exploreP.dims.how.others', lang)}</li>
+            {sides && <li>{t('exploreP.ab.how.order', lang)}</li>}
+            {sides && <li>{t('exploreP.ab.how.color', lang)}</li>}
           </ul>
         </details>
       )}

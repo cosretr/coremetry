@@ -5560,15 +5560,54 @@ export interface SpansCompareRow {
   key: string[];
   class: 'enough' | 'oneSided' | 'low';
   a: SpansCompareSide;
+  b?: SpansCompareSide; // yalnız A/B isteğinde
 }
 export interface SpansCompareResult {
   keys: string[];
   rows: SpansCompareRow[];
-  others?: { groups: number; a: SpansCompareSide };
-  total: { groups: number; a: SpansCompareSide };
+  others?: { groups: number; a: SpansCompareSide; b?: SpansCompareSide };
+  total: { groups: number; a: SpansCompareSide; b?: SpansCompareSide };
   rankBy: string;
   minSamples: { p50: number; p95: number; p99: number };
   weight: { mode: string; applied: boolean; rules: number; since?: string; coversRange: boolean };
+}
+
+// SpansContributionResult — GET /api/spans/contribution (chstore/
+// spans_contribution.go). `contribution` toplamı her boyutta `difference`tır;
+// süre ms, `slow` ölçüsünde değer ve katkı 0..1 paydır.
+export interface SpansContributionSide {
+  count: number;
+  effective: number;
+  share: number;
+  value: number | null;
+}
+export interface SpansContributionRow {
+  value: string;
+  a?: SpansContributionSide; // yok = bu tarafta kayıt yok
+  b?: SpansContributionSide;
+  contribution: number;
+  own?: number;              // kendi ölçüsü değişti
+  mix?: number;              // istek payı değişti
+  slowShare?: number;        // yalnız yoğunlaşma: yavaş isteklerdeki payı
+}
+export interface SpansContributionDim {
+  key: string;
+  groups: number;
+  common: number;            // iki tarafta da olan değer sayısı
+  rows: SpansContributionRow[];
+  others?: { groups: number; contribution: number; slowShare?: number };
+}
+export interface SpansContributionResult {
+  mode: 'diff' | 'concentration';
+  measure: 'duration' | 'slow';
+  population: 'success' | 'all'; // success = yalnız başarılı istekler
+  thresholdMs?: number;
+  a: SpansContributionSide;
+  b?: SpansContributionSide;
+  difference: number | null;
+  dims: SpansContributionDim[];
+  minSamples: number;
+  weight: SpansCompareResult['weight'];
 }
 
 // SpanMetricTopNSettings — GET/PUT /api/settings/span-metric-topn (FAZ 1).
