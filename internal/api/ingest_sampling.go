@@ -68,6 +68,7 @@ func (s *Server) getIngestSampling(w http.ResponseWriter, _ *http.Request) {
 
 // ingestSamplingStore — store seam (tests pass a fake).
 type ingestSamplingStore interface {
+	StoredIngestSampling(ctx context.Context) (chstore.IngestSampling, bool)
 	SaveIngestSampling(ctx context.Context, c chstore.IngestSampling) (chstore.IngestSampling, error)
 }
 
@@ -90,7 +91,12 @@ func (s *Server) putIngestSampling(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
-	prev := chstore.CurrentIngestSampling()
+	// The audit entry's "before" is the saved value: this pod's copy may be
+	// older than what another pod saved a moment ago.
+	prev, ok := st.StoredIngestSampling(r.Context())
+	if !ok {
+		prev = chstore.CurrentIngestSampling()
+	}
 	in.UpdatedBy, in.UpdatedAt = "", time.Time{}
 	if c := auth.FromContext(r.Context()); c != nil {
 		in.UpdatedBy = firstNonEmpty(c.Email, c.UserID)

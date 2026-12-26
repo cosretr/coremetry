@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -309,5 +310,27 @@ func TestHostAndInfraHandlersKeyOnSource(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("infra handler must contain %q", want)
 		}
+	}
+}
+
+// One failed read leaves the rest of the page; only when nothing can be read
+// is the answer an error.
+func TestHostDetailMetricKeepsWhatWasRead(t *testing.T) {
+	to := time.Now().Truncate(time.Minute)
+	src := &fakeHostSource{name: "vm", exists: map[string]bool{"jvm.cpu.recent_utilization": true, "jvm.memory.used": true}}
+	down := func(q chstore.MetricQueryFilter) bool { return q.Name != "jvm.cpu.recent_utilization" }
+	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+		if down(q) {
+			return nil, errors.New("timeout")
+		}
+		key := []string{"svc-x"}
+		if len(q.GroupBy) > 1 {
+			key = []string{"host-a", "svc-x", "z"}
+		}
+		return []chstore.SpanMetricSeries{{GroupKey: key, Points: []chstore.SpanMetricPoint{pt(to.Add(-2*time.Minute), 0.4)}}}, nil
+	}
+	d, err := buildHostDetailMetric(context.Background(), src, "host-a", to.Add(-time.Hour), to)
+	if err != nil || len(d.Services) != 1 || d.Services[0].CPUPct != 40 || len(d.Failed) == 0 || d.Failed[0] != "cpuMem" {
+		t.Fatalf("%+v, %v", d, err)
 	}
 }

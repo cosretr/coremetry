@@ -18,6 +18,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"time"
@@ -316,11 +317,20 @@ func buildHostDetailMetric(ctx context.Context, src metricSource, host string, f
 	step := hostsMetricStep(from, to)
 	flt := hostFilter(host)
 	samples := map[[2]string]*hostSample{}
+	// A failed read empties its own part only; an error when nothing was read.
+	const parts = 4
+	failed, errs := []string{}, []error{}
+	fail := func(part string, err error) {
+		errs = append(errs, err)
+		if !slices.Contains(failed, part) {
+			failed = append(failed, part)
+		}
+	}
 	if err := collectHostSamples(ctx, src, chstore.InstCPUSources, detailGroupCPU, flt, from, to, step, samples, fillCPU); err != nil {
-		return nil, err
+		fail("cpuMem", err)
 	}
 	if err := collectHostSamples(ctx, src, chstore.InstMemSources, detailGroupMem, flt, from, to, step, samples, fillMem); err != nil {
-		return nil, err
+		fail("cpuMem", err)
 	}
 	d := &chstore.HostDetail{Host: host, Services: []chstore.HostServiceRow{}}
 	for _, s := range samples {
@@ -350,19 +360,23 @@ func buildHostDetailMetric(ctx context.Context, src metricSource, host string, f
 	}
 	trend, err := hostTrendSamples(ctx, src, host, from, to)
 	if err != nil {
-		return nil, err
+		fail("cpuMem", err)
 	}
 	// system.* varsa ana seri odur, süreç toplamı ayrı seri (CH yoluyla
 	// aynı chstore.MergeHostTrend; fikstür bulgusu: süreç trendi boş
 	// değilken system.* hiç okunmuyordu).
+	var sys []chstore.HostTrendPoint
 	plan, err := hostSysPlanFor(ctx, src)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		sys, err = hostSystemTrendMetric(ctx, src, plan, host, from, to)
 	}
-	sys, err := hostSystemTrendMetric(ctx, src, plan, host, from, to)
 	if err != nil {
-		return nil, err
+		fail("hostCpuMem", err)
 	}
+	if len(errs) == parts || ctx.Err() != nil {
+		return nil, errors.Join(append(errs, ctx.Err())...)
+	}
+	d.Failed = failed
 	d.Trend, d.TrendSource = chstore.MergeHostTrend(sys, chstore.SumHostTrend(trend))
 	d.Now = chstore.HostNowOf(d.Trend, d.TrendSource)
 	return d, nil

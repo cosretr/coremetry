@@ -18,10 +18,9 @@ package api
 // service.name'iyle de basar, sıradan servis sunucu sanılırdı.
 //
 // MALİYET: filo için TEK okuma, 60 sn önbellek, bütün servis sayfaları ortak
-// kullanır: ≤ 3 MetricExists + ≤ 3 QueryMetric (serverLookback pencere, 15 dk
-// adım → ≤ 24 nokta, sunucu başına birkaç seri). Ajanı olmayan kurulumda
-// metrikler yoktur, sorgu atılmaz. VM'de sorgu başına 1000 seri tavanı var:
-// filo okuması kesildiyse sekme servise ayrıca sorar, /services ilk 1000'i ekler.
+// kullanır: ≤ 3 MetricExists + ≤ 3 anlık okuma (serverLookback pencerede seri
+// başına tek nokta; cevap büyükse parçalı). Ajanı olmayan kurulumda metrikler
+// yoktur, sorgu atılmaz. Filo okuması kesildiyse sekme servise ayrıca sorar, /services ilk 1000'i ekler.
 // Pencere sayfa aralığı değil, bitişinden geriye 6 saattir: grafikte yakınlaştırınca
 // sekme kaybolmaz. Sekme ve /services aynı bitişi okur.
 
@@ -189,6 +188,7 @@ func buildServerServices(ctx context.Context, src metricSource, service string, 
 	}
 	groupBy := append([]string{rd.svcKey, rd.hostKey}, metricEnvKeys(src)...)
 	sets := make([][]chstore.SpanMetricSeries, len(serverMetrics))
+	cut := make([]bool, len(serverMetrics))
 	g, gctx := errgroup.WithContext(ctx)
 	for i, m := range serverMetrics {
 		filters := slices.Clone(m.filter)
@@ -196,18 +196,19 @@ func buildServerServices(ctx context.Context, src metricSource, service string, 
 			filters = append(filters, chstore.FilterExpr{Key: rd.svcKey, Op: "=", Values: []string{service}})
 		}
 		g.Go(func() error {
-			out, err := rd.query(gctx, m.names, "last", groupBy, filters)
-			if err != nil {
+			// Yalnız kimin var olduğu gerekir: seri başına tek nokta.
+			out, err := rd.queryLatest(gctx, m.names, groupBy, filters)
+			if err != nil && len(out) == 0 {
 				return fmt.Errorf("server services %s: %w", m.names[0], err)
 			}
-			sets[i] = out
+			sets[i], cut[i] = out, err != nil // satır + hata: gelenler tam, liste eksik
 			return nil
 		})
 	}
 	if err := g.Wait(); err != nil {
 		return serverFleet{}, err
 	}
-	return serverFleet{Services: foldServerServices(sets...), Cut: serverReadCut(rec.Records(), sets)}, nil
+	return serverFleet{Services: foldServerServices(sets...), Cut: slices.Contains(cut, true) || serverReadCut(rec.Records(), sets)}, nil
 }
 
 // serverReadCut — SAF: VM cevabı seri tavanında (hostsSeriesCap) ya da

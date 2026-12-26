@@ -278,6 +278,16 @@ func (s *Store) SaveIngestSampling(ctx context.Context, c IngestSampling) (Inges
 	return n, nil
 }
 
+// StoredIngestSampling — what is saved now, read past every cache. ok=false:
+// nothing is saved, or it could not be read.
+func (s *Store) StoredIngestSampling(ctx context.Context) (IngestSampling, bool) {
+	raw, err := s.GetSetting(WithoutSettingsSnapshot(ctx), IngestSamplingKey)
+	if err != nil || len(raw) == 0 {
+		return IngestSampling{}, false
+	}
+	return parseIngestSampling(raw)
+}
+
 // samplingOnSince — SAF: keeps the previous OnSince while mode stays on,
 // stamps now on an off/shadow → on transition, clears it otherwise.
 func samplingOnSince(prev IngestSampling, newMode string, now time.Time) time.Time {

@@ -11977,6 +11977,8 @@ export interface HostDetail {
   trend: HostTrendPoint[];
   trendSource?: 'system' | 'process';
   now?: HostNow;
+  /** Okunamayan bölümler (hostsrv.part.*): boş değil, bilinmiyor. */
+  failed?: string[];
 }
 
 // GET /api/hosts/stack (internal/api/host_stack.go) — sunucudan gelen

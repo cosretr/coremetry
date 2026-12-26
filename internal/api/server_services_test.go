@@ -110,10 +110,10 @@ func TestGetServiceServersVM(t *testing.T) {
 	now := time.Now().Unix()
 	vm := newFakeVM(t, func(path string, v url.Values) (int, string) {
 		switch {
-		case strings.HasSuffix(path, "/query_range") && strings.Contains(v.Get("query"), "windows_system_processor_queue_length"):
-			return 200, fmt.Sprintf(`{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"svc":"branch-web","host_name":"win-01"},"values":[[%d,"2"]]},{"metric":{"svc":"branch-web","host_name":"win-02"},"values":[[%d,"2"]]}]}}`, now-60, now-60)
-		case strings.HasSuffix(path, "/query_range"):
-			return 200, `{"status":"success","data":{"resultType":"matrix","result":[]}}`
+		case strings.HasSuffix(path, "/query") && strings.Contains(v.Get("query"), "windows_system_processor_queue_length"):
+			return 200, fmt.Sprintf(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{"svc":"branch-web","host_name":"win-01"},"value":[%d,"2"]},{"metric":{"svc":"branch-web","host_name":"win-02"},"value":[%d,"2"]}]}}`, now-60, now-60)
+		case strings.HasSuffix(path, "/query"):
+			return 200, `{"status":"success","data":{"resultType":"vector","result":[]}}`
 		case strings.Contains(path, "__name__"):
 			if strings.Contains(fmt.Sprint(v), "windows") {
 				return 200, `{"status":"success","data":["windows_system_processor_queue_length"]}`
@@ -142,9 +142,9 @@ func TestGetServiceServersVM(t *testing.T) {
 	if got := get("orders-api"); got.Total != 0 || len(got.Hosts) != 0 {
 		t.Errorf("orders-api %+v", got)
 	}
-	qs := vm.requestsTo("/api/v1/query_range")
+	qs := vm.requestsTo("/api/v1/query")
 	if len(qs) != 1 {
-		t.Fatalf("%d aralık sorgusu, beklenen 1 (filo önbelleği ortak)", len(qs))
+		t.Fatalf("%d anlık sorgu, beklenen 1 (filo önbelleği ortak)", len(qs))
 	}
 	if q := qs[0].Values.Get("query"); !strings.Contains(q, "svc") || !strings.Contains(q, "host_name") {
 		t.Errorf("sorgu %s", q)
@@ -344,21 +344,21 @@ func slowServerVM(t *testing.T, gate <-chan struct{}, rows func(q string) [][2]s
 			}
 			return 200, `{"status":"success","data":[]}`
 		}
-		if !strings.HasSuffix(path, "/query_range") || !strings.Contains(v.Get("query"), "windows_system_processor_queue_length") {
+		if !strings.HasSuffix(path, "/query") || !strings.Contains(v.Get("query"), "windows_system_processor_queue_length") {
 			return fakeVMDefault(path, v)
 		}
 		if gate != nil {
 			<-gate
 		}
-		end, _ := strconv.ParseFloat(v.Get("end"), 64)
+		end, _ := strconv.ParseFloat(v.Get("time"), 64)
 		var b strings.Builder
 		for i, p := range rows(v.Get("query")) {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			fmt.Fprintf(&b, `{"metric":{"service_name":%q,"host_name":%q},"values":[[%d,"2"]]}`, p[0], p[1], int64(end)-60)
+			fmt.Fprintf(&b, `{"metric":{"service_name":%q,"host_name":%q},"value":[%d,"2"]}`, p[0], p[1], int64(end)-60)
 		}
-		return 200, `{"status":"success","data":{"resultType":"matrix","result":[` + b.String() + `]}}`
+		return 200, `{"status":"success","data":{"resultType":"vector","result":[` + b.String() + `]}}`
 	})
 	return vm, vm.server()
 }
@@ -416,8 +416,8 @@ func TestServerServicesUntil(t *testing.T) {
 	if got := s.serverServicesUntil(context.Background(), past); len(got) != 1 || got[0].Service != "old-server" {
 		t.Fatalf("%+v", got)
 	}
-	qs := vm.requestsTo("/api/v1/query_range")
-	end, _ := strconv.ParseFloat(qs[0].Values.Get("end"), 64)
+	qs := vm.requestsTo("/api/v1/query")
+	end, _ := strconv.ParseFloat(qs[0].Values.Get("time"), 64)
 	if d := past.Unix() - int64(end); d < -60 || d > 60 {
 		t.Errorf("sorgunun bitişi aralığın bitişi değil: %d sn fark", d)
 	}
@@ -434,9 +434,9 @@ func TestServerServicesUntil(t *testing.T) {
 	}
 }
 
-// Filo okuması seri tavanında kesilince servisin listesi eksik olabilir: servise
-// ayrıca sorulur, kesikliğin izi yanıtta kalmaz.
-func TestGetServiceServersReadsCutFleetPerService(t *testing.T) {
+// Eski aralık okuması bu filoyu seri tavanında kesip servise ayrıca soruyordu:
+// anlık okuma tamamını tek sorguda getirir.
+func TestGetServiceServersReadsLargeFleetAtOnce(t *testing.T) {
 	defer resetHostSysPlans()
 	var fleet, own [][2]string
 	for i := range hostsSeriesCap + 200 {
@@ -464,7 +464,7 @@ func TestGetServiceServersReadsCutFleetPerService(t *testing.T) {
 	if out.Total != len(own) || len(out.Hosts) != serviceServersCap || out.More {
 		t.Errorf("toplam %d, liste %d, more %v", out.Total, len(out.Hosts), out.More)
 	}
-	if n := len(vm.requestsTo("/api/v1/query_range")); n != 2 {
-		t.Errorf("%d aralık sorgusu, beklenen 2", n)
+	if n := len(vm.requestsTo("/api/v1/query")); n != 1 {
+		t.Errorf("%d anlık sorgu, beklenen 1", n)
 	}
 }

@@ -152,12 +152,21 @@ func normalizeDSLOp(op string) string {
 	return strings.ToUpper(op)
 }
 
+// unquote strips the quotes. Inside double quotes \" and \\ are what the UI
+// writes for " and \ (filterChips.ts, pivotHref.ts); any other backslash stays
+// as typed, so a regex (\d+) or a hand-written path (C:\Temp) is unchanged.
 func unquote(s string) string {
-	if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
-		return s[1 : len(s)-1]
+	if len(s) < 2 || (s[0] != '"' && s[0] != '\'') || s[len(s)-1] != s[0] {
+		return s
 	}
-	return s
+	in := s[1 : len(s)-1]
+	if s[0] == '\'' {
+		return in
+	}
+	return dslUnescaper.Replace(in)
 }
+
+var dslUnescaper = strings.NewReplacer(`\\`, `\`, `\"`, `"`)
 
 // parseDurationToMs accepts "500ms", "1.5s", "2m", or a plain number (treated
 // as ms). Anything unparseable comes back unchanged so the caller can reject it.
@@ -181,7 +190,9 @@ func splitOutsideQuotes(s string, sep byte) []string {
 		c := s[i]
 		switch {
 		case inQ != 0:
-			if c == inQ {
+			if c == '\\' && inQ == '"' {
+				i++ // the escaped character does not close the quote
+			} else if c == inQ {
 				inQ = 0
 			}
 		case c == '"' || c == '\'':

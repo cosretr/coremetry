@@ -118,6 +118,8 @@ type HostDetail struct {
 	Trend       []HostTrendPoint `json:"trend"`
 	TrendSource string           `json:"trendSource,omitempty"`
 	Now         *HostNow         `json:"now,omitempty"`
+	// Failed — parts that could not be read (cpuMem, hostCpuMem): not empty, unknown.
+	Failed []string `json:"failed,omitempty"`
 }
 
 // ClampHostWindow bounds the scan the page can trigger — the
