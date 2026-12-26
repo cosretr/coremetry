@@ -40,14 +40,26 @@ export function useMetricAnomalies() {
   });
 }
 
+const HOUR_NS = 3600e9;
+/** SAF: pencere başının saati → `since` (en az 24 saat; Go gün birimi tanımaz). */
+export const eventsSince = (fromHour: number, nowMs: number): `${number}h` =>
+  `${Math.max(24, Math.ceil(nowMs * 1e6 / HOUR_NS - fromHour))}h`;
+
 // v0.10.162 — `enabled`: bant çizmeyen sayfa (servissiz pod) 60 s'lik
 // zenginleştirilmiş /events sorgusunu HİÇ atmasın (fetch-on-need disiplini).
-export function useAnomalyEvents(enabled = true) {
+// v0.10.2720 — `scope`: servis sayfası. Sunucu o servise süzer ve pencerenin
+// başına kadar geri gider (en az 24 saat); bütün servislerin son 24 saatteki 200
+// olayından süzmek 7 günlük aralıkta "anomali yok" yazdırıyordu. Başlangıç saat
+// başına yuvarlanır: anahtar sayısı sınırlı kalır.
+export function useAnomalyEvents(enabled = true, scope?: { service: string; fromNs: number }) {
+  const fromHour = scope ? Math.floor(scope.fromNs / HOUR_NS) : 0;
   // v0.9.465 — zarf; null gövde boş-dürüst zarfa normalize edilir.
   return useQuery<{ items: AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>({
-    queryKey: keys.anomalies.events,
-    queryFn: async () => (await api.anomalyEvents()) ?? { items: [], activeTotal: 0, clearedTotal: 0, truncated: false },
+    queryKey: scope ? keys.anomalies.serviceEvents(scope.service, fromHour) : keys.anomalies.events,
+    queryFn: async () => (await (scope ? api.anomalyEvents(eventsSince(fromHour, Date.now()), 200, scope.service) : api.anomalyEvents())) ?? { items: [], activeTotal: 0, clearedTotal: 0, truncated: false },
     enabled,
+    // Başka pencerenin listesi bu pencerenin "anomali yok"u gibi okunmasın.
+    ...(scope ? { placeholderData: undefined } : {}),
     refetchInterval: 60_000,
     // staleTime matches refetchInterval so a re-mount inside the
     // poll window doesn't fire a duplicate refetch on top of the

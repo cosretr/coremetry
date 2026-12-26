@@ -113,7 +113,7 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
   // devam edebilir gerekirse.
 ];
 
-export function OperationsTable({ service, rows: rawRows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, limit }: {
+export function OperationsTable({ service, rows: rawRows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, error, limit }: {
   service: string;
   // Yeni görünüm (entityTrio): Genel kartında sıralı ilk N satır; verilmezse hepsi.
   limit?: number;
@@ -141,6 +141,8 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
   normalized: boolean;
   onToggleNormalized: (v: boolean) => void;
   loading: boolean;
+  // v0.10.2720 — okunamadı: "operasyon görülmedi" / "trafik yok" yerine bu metin.
+  error?: string;
 }) {
   const lang = useLang();
   const pctx = usePivotCtx(); // v0.10.1233 — env + cluster pivotlara taşınır
@@ -368,6 +370,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
   const showRows = !loading && filtered.length > 0;
   const tableState: Omit<DataTableStateProps<OperationRow>, 'dt'> =
     loading ? { kind: 'loading' }
+    : error && rows.length === 0 ? { kind: 'error', message: error }
     : rows.length === 0 ? (
       // group_id rel C — normalized-empty is a DIFFERENT story than
       // raw-empty: it's not "no traffic", it's "no op_group shapes in

@@ -105,7 +105,7 @@ async function mount(search: string): Promise<HTMLElement> {
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[`/service?name=${SVC}${search}`]}>
           <ServiceOverview service={SVC} range={{ preset: '1h' }} windowNs={{ from: FROM, to: TO }}
-            info={null} operations={[]} />
+            info={null} operations={[]} lead={<p data-testid="lead">cümle</p>} />
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -129,6 +129,12 @@ afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove();
   host = null; root = null;
+});
+
+// v0.10.2720 — `lead` karolardan sonra, üç grafiğin hemen üstünde.
+it('lead cümlesi grafik ızgarasının hemen üstünde', async () => {
+  const el = await mount('');
+  expect(el.querySelector('[data-testid="lead"]')?.nextElementSibling?.className).toContain('ov-charts-3');
 });
 
 describe('Service Overview metrik karoları — pencere değeri (v0.10.1360)', () => {

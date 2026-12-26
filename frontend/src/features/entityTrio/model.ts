@@ -15,14 +15,14 @@ export type Kind = 'service' | 'endpoint' | 'pod';
 export interface Ref { kind: Kind; id: string }
 export interface Crumb extends Ref { scope: Ref[] }
 
-export type TrioTab = 'genel' | 'problem' | 'trace' | 'log' | 'metrik' | 'iliski' | 'degisiklik' | 'olay' | 'operasyon' | 'zaman' | 'topoloji' | 'backtrace' | 'altyapi' | 'gitops' | 'http' | 'mesaj';
+export type TrioTab = 'genel' | 'problem' | 'trace' | 'log' | 'metrik' | 'iliski' | 'degisiklik' | 'olay' | 'operasyon' | 'zaman' | 'topoloji' | 'backtrace' | 'altyapi' | 'gitops' | 'http' | 'mesaj' | 'sunucu';
 export const TABS_BY_KIND: Record<Kind, readonly TrioTab[]> = {
   // Servis: Trace sekmesi yok (operatör 2026-11-28) — operasyon / Traces bağlantıları klasik /traces'e.
-  service: ['genel', 'operasyon', 'metrik', 'log', 'iliski', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'problem'],
+  service: ['genel', 'operasyon', 'metrik', 'log', 'iliski', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'problem', 'sunucu'],
   endpoint: ['genel', 'zaman', 'trace', 'metrik', 'log', 'iliski', 'degisiklik', 'problem'],
   pod: ['genel', 'olay', 'trace', 'metrik', 'log', 'iliski', 'degisiklik', 'problem'],
 };
-export const ALL_TABS: readonly TrioTab[] = ['genel', 'problem', 'trace', 'log', 'metrik', 'iliski', 'degisiklik', 'olay', 'operasyon', 'zaman', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj'];
+export const ALL_TABS: readonly TrioTab[] = ['genel', 'problem', 'trace', 'log', 'metrik', 'iliski', 'degisiklik', 'olay', 'operasyon', 'zaman', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'sunucu'];
 
 /** Sayfa adresinin prototip parçası (yol + sorgu). range/env çağıranın `keep`i. */
 export interface TrioState {
@@ -213,7 +213,7 @@ const ROUTE: Record<Kind, string> = { service: '/service', endpoint: '/endpoint'
 const TAB_URL: Record<TrioTab, string> = {
   genel: '', problem: 'problems', trace: 'traces', log: 'logs', metrik: 'metrics', iliski: 'relations',
   degisiklik: 'changes', olay: 'events', operasyon: 'operations', zaman: 'time', topoloji: 'topology',
-  backtrace: 'backtrace', altyapi: 'infra', gitops: 'gitops', http: 'http', mesaj: 'messaging',
+  backtrace: 'backtrace', altyapi: 'infra', gitops: 'gitops', http: 'http', mesaj: 'messaging', sunucu: 'server',
 };
 /** Klasik servis sayfasının eş anahtarları (Service.tsx tab çözümü): metrics = details, pods = infra. */
 const SERVICE_TAB_ALIAS: Record<string, TrioTab> = { metrics: 'metrik', details: 'metrik', pods: 'altyapi' };

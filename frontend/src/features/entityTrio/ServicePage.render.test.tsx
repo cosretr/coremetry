@@ -1,0 +1,339 @@
+// @vitest-environment jsdom
+// Yeni servis sayfası (entityTrio) — v0.10.2720: sayfa EntityViewGate üzerinden, anahtar AÇIK
+// çizilir. Klasik sayfa da bağlıdır: bir parça tek görünüme eklenirse burada düşer.
+// Sahte olan yalnız AĞ ve ağır gövdeler (grafik / harita). Adlar sentetik.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, Suspense, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { BrowserRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+type Stub = (...a: unknown[]) => unknown;
+const m = vi.hoisted(() => {
+  // uPlot modül yüklenirken okur.
+  window.matchMedia = ((q: string) => ({
+    matches: false, media: q, onchange: null,
+    addListener: () => {}, removeListener: () => {},
+    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+  return { stub: {} as Record<string, Stub>, calls: [] as { k: string; a: unknown[] }[], golden: 0 };
+});
+vi.mock('@/lib/api', async orig => ({
+  ...(await orig<typeof import('@/lib/api')>()),
+  api: new Proxy({}, { get: (_t, k: string) => async (...a: unknown[]) => { m.calls.push({ k, a }); return m.stub[k] ? m.stub[k](...a) : {}; } }),
+}));
+vi.mock('@/lib/i18n', async orig => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/components/AuthProvider', async orig => ({
+  ...(await orig<typeof import('@/components/AuthProvider')>()),
+  useAuth: () => ({ user: { role: 'viewer' } }), useIncidentsEnabled: () => false,
+}));
+vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
+vi.mock('@/pages/service/Overview', async orig => ({
+  ...(await orig<typeof import('@/pages/service/Overview')>()),
+  ServiceOverview: ({ lead }: { lead?: ReactNode }) => { m.golden++; return <div data-testid="golden">{lead}</div>; },
+}));
+vi.mock('@/pages/service/DetailsPropsStrip', () => ({ DetailsPropsStrip: () => null }));
+vi.mock('@/components/ServiceCatalogPill', () => ({ ServiceCatalogPill: () => null }));
+vi.mock('@/components/coremetry/ServiceHealthcheck', () => ({ ServiceHealthcheckButton: () => null }));
+vi.mock('@/components/coremetry/BrushCompare', () => ({ BrushCompare: () => <div data-testid="brush" /> }));
+vi.mock('@/components/MultiLineChart', () => ({ MultiLineChart: () => null }));
+vi.mock('@/components/ServiceNeighbors', () => ({ ServiceNeighbors: () => null }));
+vi.mock('@/components/coremetry/host/HostServerView', () => ({ HostServerView: ({ name }: { name: string }) => <div data-testid="host-page">{name}</div> }));
+
+import { EntityViewGate } from '@/components/coremetry/EntityViewGate';
+import { EntityTrioEnabledCtx } from '@/lib/entityView';
+
+vi.setConfig({ testTimeout: 60_000 }); // bütün sayfa çiziliyor; yüklü makinede 5 sn yetmez
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver;
+
+const EMPTY = { service: null, problems: [], operations: [], deploys: [], endpoints: [] };
+const OP = { name: 'POST /orders', spanCount: 100, errorRate: 0, avgDurationMs: 5, p50DurationMs: 4, p95DurationMs: 8, p99DurationMs: 9, sparkline: [] };
+const TRACED = { ...EMPTY, service: { name: 'branch-web', spanCount: 100, errorRate: 0 }, operations: [OP] };
+const srv = (...hosts: string[]) => ({ service: 'branch-web', hosts, total: hosts.length });
+
+let host: HTMLDivElement | null = null;
+let root: Root | null = null;
+const wait = async (n = 8) => { for (let i = 0; i < n; i++) await act(async () => { await new Promise(r => setTimeout(r, 5)); }); };
+async function mount(url: string): Promise<HTMLElement> {
+  window.history.replaceState(null, '', url);
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+  await act(async () => {
+    root!.render(<QueryClientProvider client={qc}><EntityTrioEnabledCtx.Provider value><BrowserRouter useTransitions={false}>
+      <Suspense fallback={null}><EntityViewGate kind="service"><p>classic</p></EntityViewGate></Suspense>
+    </BrowserRouter></EntityTrioEnabledCtx.Provider></QueryClientProvider>);
+  });
+  await vi.waitFor(() => { if (!host!.querySelector('[role="tablist"]')) throw new Error('tabs'); }, { timeout: 15_000 });
+  await wait();
+  return host;
+}
+const tabs = (el: HTMLElement) => [...el.querySelectorAll('[role="tab"]')].map(b => b.textContent);
+const selected = (el: HTMLElement) => el.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+const clickTab = async (el: HTMLElement, name: string) => {
+  const t = [...el.querySelectorAll('[role="tab"]')].find(b => b.textContent === name) as HTMLElement;
+  await act(async () => { t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); t.click(); });
+  await wait();
+};
+const defaults = (): Record<string, Stub> => ({
+  serviceServers: () => srv(),
+  serviceBundle: () => TRACED,
+  problems: () => ({ items: [], total: 0 }),
+  listSLOs: () => [],
+  inbox: () => ({ items: [], total: 0, counts: {} }),
+  anomalySilences: () => [],
+  httpMetricsPromql: () => [],
+  serviceMetricRED: () => ({ metricExists: true, series: { rate: [{ groupKey: [''], points: [{ time: 1, value: 2 }] }] } }),
+  spanMetricBatch: () => ({ series: {} }),
+  endpoints: () => ({ rows: [] }),
+  anomalyEvents: () => ({ items: [] }),
+  annotations: () => ({ items: [] }),
+  servicePods: () => ({ pods: [], total: 0 }),
+  serviceNeighbors: () => ({ upstream: [], downstream: [], upstreamTotal: 0, downstreamTotal: 0 }),
+  serviceDBQueries: () => [],
+  serviceOperations: () => [],
+  exceptionGroups: () => ({ items: [], total: 0 }),
+});
+beforeEach(() => { m.stub = defaults(); m.calls = []; m.golden = 0; });
+afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
+
+describe('Sunucu sekmesi (H1)', () => {
+  it('sıradan servis: sekme yok, Genel açılır', async () => {
+    const el = await mount('/service?name=branch-web');
+    expect(el.textContent).not.toContain('classic');
+    expect(tabs(el)).not.toContain('Sunucu');
+    expect(selected(el)).toBe('Genel');
+    expect(el.querySelector('[data-testid="golden"]')).toBeTruthy();
+  });
+  it('sunucu olmayan serviste ?tab=server Genel e düşer', async () => {
+    m.stub.serviceBundle = () => EMPTY;
+    const el = await mount('/service?name=branch-web&tab=server');
+    expect(tabs(el)).not.toContain('Sunucu');
+    expect(selected(el)).toBe('Genel');
+  });
+  it('trace i olmayan sunucu servisi Sunucu sekmesinde açılır; Genel seçimi adrese yazılır', async () => {
+    m.stub.serviceServers = () => srv('win-host-01');
+    m.stub.serviceBundle = () => EMPTY;
+    const el = await mount('/service?name=branch-web');
+    expect(tabs(el).at(-1)).toBe('Sunucu');
+    expect(selected(el)).toBe('Sunucu');
+    expect(el.querySelector('[data-testid="host-page"]')?.textContent).toBe('win-host-01');
+    expect(el.querySelector('[data-testid="service-no-traces"]')).toBeNull();
+    expect(el.querySelector('[data-testid="brush"]')).toBeNull();
+    await clickTab(el, 'Genel');
+    expect(window.location.search).toContain('tab=overview');
+    expect(selected(el)).toBe('Genel');
+    expect(el.querySelector('[data-testid="service-no-traces"]')).toBeTruthy();
+  });
+  it('trace i olan sunucu servisi Genel de açılır; sekme orada ve ?tab=server yazar', async () => {
+    m.stub.serviceServers = () => srv('win-host-01');
+    const el = await mount('/service?name=branch-web');
+    expect(selected(el)).toBe('Genel');
+    await clickTab(el, 'Sunucu');
+    expect(window.location.search).toContain('tab=server');
+    expect(el.querySelector('[data-testid="host-page"]')).toBeTruthy();
+  });
+  it('eşleme okunamazsa sayfa olduğu gibi kalır', async () => {
+    m.stub.serviceServers = () => { throw new Error('500'); };
+    m.stub.serviceBundle = () => EMPTY;
+    const el = await mount('/service?name=branch-web');
+    expect(selected(el)).toBe('Genel');
+    expect(tabs(el)).not.toContain('Sunucu');
+  });
+});
+
+describe('Okunamayan bölümler (H4, H5)', () => {
+  const line = (el: HTMLElement) => el.querySelector('[data-testid="service-failed"]');
+  const boom = () => { throw new Error('500'); };
+
+  it('hepsi okunduysa satır yok; gerçek boş "yok" der', async () => {
+    m.stub.serviceBundle = () => EMPTY;
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)).toBeNull();
+    expect(el.textContent).toContain('Açık Problem yok');
+    expect(el.querySelector('[data-testid="service-no-traces"]')).toBeTruthy();
+  });
+  it('Problem listesi okunamazsa başlık "Açık Problem yok" demez', async () => {
+    m.stub.problems = boom;
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toContain('Problem durumu');
+    expect(el.textContent).not.toContain('Açık Problem yok');
+    expect(el.textContent).toContain('Problem durumu okunamadı');
+  });
+  it('operasyonlar okunamazsa "trafik yok" / "operasyon görülmedi" yazmaz', async () => {
+    m.stub.serviceBundle = () => ({ ...EMPTY, failed: ['operations'] });
+    const el = await mount('/service?name=branch-web&range=15m');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:operasyonlar/);
+    expect(el.textContent).not.toMatch(/trafik yok|operasyon görülmedi|operasyon yok/);
+    expect(el.textContent).toContain('Serviste veri olmadığı anlamına gelmez');
+    expect(el.querySelector('[data-testid="service-no-traces"]')).toBeNull();
+  });
+  it('endpoint okuması düşünce kart "okunamadı" der, operasyonlara düşmez', async () => {
+    m.stub.serviceBundle = () => ({ ...TRACED, failed: ['endpoints'] });
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:endpoint listesi/);
+    expect(el.textContent).toContain('Top endpoints');
+  });
+  it('paket hiç okunamazsa sayfa ayakta kalır, üç bölümü de yazar', async () => {
+    m.stub.serviceBundle = boom;
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toContain('servis özeti, operasyonlar, endpoint listesi');
+  });
+  it('pod listesi okunamazsa "veri yok" demez', async () => {
+    m.stub.servicePods = boom;
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:pod listesi/);
+    expect(el.textContent).not.toContain('Bu aralık ve kapsamda veri yok');
+  });
+  it('anomaliler okunamazsa "anomali yok" demez', async () => {
+    m.stub.anomalyEvents = boom;
+    const el = await mount('/service?name=branch-web&tab=problems');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:anomaliler/);
+    expect(el.textContent).not.toContain('Bu pencerede anomali yok');
+  });
+  it('"Yeniden dene" yalnız düşeni yeniden okur; okununca satır kalkar', async () => {
+    m.stub.servicePods = boom;
+    const el = await mount('/service?name=branch-web');
+    m.stub.servicePods = () => ({ pods: [], total: 0 });
+    const bundles = m.calls.filter(c => c.k === 'serviceBundle').length;
+    await act(async () => { line(el)!.querySelector('button')!.click(); });
+    await wait();
+    expect(line(el)).toBeNull();
+    expect(m.calls.filter(c => c.k === 'serviceBundle').length).toBe(bundles);
+  });
+});
+
+describe('Gereksiz okuma yok', () => {
+  const read = (k: string) => m.calls.filter(c => c.k === k).length;
+  const promql = () => m.calls.filter(c => c.k === 'httpMetricsPromql').length;
+  let seen: ((e: { isIntersecting: boolean }[]) => void)[] = [];
+  beforeEach(() => {
+    seen = [];
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: (e: { isIntersecting: boolean }[]) => void) { seen.push(cb); } observe() {} disconnect() {} unobserve() {} });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('Genel: servis RED seti ve endpoint listesi okunmaz, sorgu kartı ekrana gelince okunur', async () => {
+    const el = await mount('/service?name=branch-web');
+    expect(el.querySelector('[data-testid="golden"]')).toBeTruthy();
+    expect([read('serviceRedFamily'), read('serviceMetricRED'), read('endpoints'), promql(), read('serviceDBQueries')]).toEqual([0, 0, 0, 0, 0]);
+    await act(async () => { seen.forEach(cb => cb([{ isIntersecting: true }])); });
+    await wait();
+    expect(read('serviceDBQueries')).toBe(1);
+  });
+  it('Metrik sekmesi servis RED setini okur', async () => {
+    await mount('/service?name=branch-web&tab=metrics');
+    expect(read('serviceMetricRED')).toBeGreaterThan(0);
+  });
+  it('İlişkiler sekmesi endpoint sayısını okur', async () => {
+    await mount('/service?name=branch-web&tab=relations');
+    expect(read('endpoints') + promql()).toBeGreaterThan(0);
+  });
+  it('Yığın menüsü açılınca endpoint sayısı okunur', async () => {
+    const el = await mount('/service?name=branch-web');
+    const before = read('endpoints') + promql();
+    const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.startsWith('Yığın')) as HTMLElement;
+    await act(async () => { btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await wait();
+    expect(read('endpoints') + promql()).toBeGreaterThan(before);
+  });
+});
+
+describe('Üst şerit (H12, H13)', () => {
+  const DAY = 86_400e9;
+  const now = Date.now() * 1e6;
+  const prob = (id: string, severity: string, startedAt: number, ruleId = `rule-${id}`) =>
+    ({ id, ruleId, ruleName: `Kural ${id}`, severity, service: 'branch-web', status: 'open', metric: 'error_rate', value: 6, threshold: 5, startedAt });
+  const item = (id: string, priority: string, startedAt: number, ruleId = `rule-${id}`) => ({
+    id: `problem:${id}`, kind: 'problem', source: 'Alert rule', priority, priorityReason: '', severity: 'warning', service: 'branch-web',
+    title: `Kural ${id}`, startedAt, lastSeen: startedAt, status: 'open', problem: { id, ruleId, metric: 'error_rate', value: 6, threshold: 5 },
+  });
+  const rows = (el: HTMLElement) => [...el.querySelectorAll('.svc-att-row')] as HTMLAnchorElement[];
+
+  it('eski P1, yeni P3 ün üstünde; satır Problem e gider; SLO satır değil sayı', async () => {
+    m.stub.problems = () => ({ items: [prob('yeni', 'info', now - 60e9), prob('eski', 'critical', now - 3 * DAY)], total: 2 });
+    m.stub.inbox = () => ({ items: [item('s1', 'P1', now, 'slo:a:critical'), item('eski', 'P1', now - 3 * DAY), item('yeni', 'P3', now - 60e9)], total: 3, counts: { anomaly: 2 } });
+    const el = await mount('/service?name=branch-web');
+    expect(rows(el).map(r => r.querySelector('.svc-att-name')?.textContent)).toEqual(['Kural eski', 'Kural yeni']);
+    expect(rows(el)[0].getAttribute('href')).toContain('eski');
+    expect(el.querySelector('.svc-att-head')?.textContent).toContain('SLO burn-rate 1 uyarı');
+    expect(el.querySelector('.trio-pstrip')).toBeNull();
+  });
+  it('Inbox okunamazsa yedek liste de önceliğe göre', async () => {
+    m.stub.problems = () => ({ items: [prob('yeni', 'warning', now - 60e9), prob('eski', 'critical', now - 3 * DAY)], total: 2 });
+    m.stub.inbox = () => { throw new Error('500'); };
+    const el = await mount('/service?name=branch-web');
+    expect(rows(el).map(r => r.querySelector('.svc-att-name')?.textContent)).toEqual(['Kural eski', 'Kural yeni']);
+  });
+  it('şerit Problemler sekmesinde de bir kez; Genel den SLO bağlantısı tabloya iner', async () => {
+    m.stub.inbox = () => ({ items: [item('s1', 'P1', now, 'slo:a:critical')], total: 1, counts: {} });
+    m.stub.listSLOs = () => [{ id: 'a', name: 'Erişim', service: 'branch-web', target: 0.99 }];
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function () { scrolled.push(this.id); };
+    const el = await mount('/service?name=branch-web');
+    const link = el.querySelector('.svc-att-thin a') as HTMLAnchorElement;
+    await act(async () => { link.click(); });
+    await wait();
+    expect(selected(el)).toMatch(/^Problemler/);
+    expect(window.location.hash).toBe('#svc-slos');
+    expect(scrolled).toContain('svc-slos');
+    expect(el.querySelector('#svc-slos')?.textContent).toContain('Erişim');
+    expect(el.querySelectorAll('.svc-att-thin')).toHaveLength(1);
+  });
+});
+
+describe('Servise süzülü anomaliler (H15)', () => {
+  it('7 günlük aralık: sunucu servise süzer ve pencerenin başına kadar gider; süren eski anomali listede', async () => {
+    const now = Date.now() * 1e6;
+    m.stub.anomalyEvents = (_since, _limit, service) => ({ items: service === 'branch-web' ? [{
+      id: 'a1', kind: 'trace_op', pattern: 'POST /orders', service: 'branch-web', status: 'active',
+      startedAt: now - 9 * 86_400e9, lastSeen: now, peakRatio: 3, sampleMessage: '', occurrences: 4,
+    }] : [], activeTotal: 0, clearedTotal: 0, truncated: false });
+    const el = await mount('/service?name=branch-web&tab=problems&range=7d');
+    const calls = m.calls.filter(c => c.k === 'anomalyEvents');
+    expect(new Set(calls.map(c => JSON.stringify(c.a))).size).toBe(1);
+    expect(calls[0].a[2]).toBe('branch-web');
+    expect(parseInt(String(calls[0].a[0]))).toBeGreaterThanOrEqual(168);
+    expect(el.textContent).not.toContain('Bu pencerede anomali yok');
+    expect(el.textContent).toContain('POST /orders');
+  });
+  it('kısa aralık bugünkü gibi en az 24 saat okur', async () => {
+    await mount('/service?name=branch-web&range=15m');
+    expect(m.calls.find(c => c.k === 'anomalyEvents')?.a[0]).toBe('24h');
+  });
+});
+
+describe('Genel sekmesinin cümleleri (D12)', () => {
+  const grown = { ...OP, name: 'POST /orders', spanCount: 1000, avgDurationMs: 100, hasPrior: true, priorSpanCount: 100, priorAvgDurationMs: 100 };
+  const line = (el: HTMLElement) => el.querySelector('[data-testid="top-increase"]');
+  it('"Önceki pencere" açıkken en çok artan operasyon, kendi satırına bağlantıyla', async () => {
+    m.stub.serviceOperations = () => [grown];
+    const el = await mount('/service?name=branch-web&compare=prior&range=1h');
+    expect(line(el)?.textContent).toContain('en çok artan operasyon: POST /orders (+1,');
+    const u = new URL(line(el)!.querySelector('a')!.href);
+    expect([u.searchParams.get('op'), u.searchParams.get('name')]).toEqual(['POST /orders', 'branch-web']);
+  });
+  it('artış yoksa cümle yok; kıyas kapalıyken istek de yok', async () => {
+    m.stub.serviceOperations = () => [{ ...grown, priorSpanCount: 5000 }];
+    expect(line(await mount('/service?name=branch-web&compare=prior&range=1h'))).toBeNull();
+    act(() => root!.unmount()); host!.remove(); m.calls = [];
+    m.stub.serviceOperations = () => [grown];
+    expect(line(await mount('/service?name=branch-web&range=1h'))).toBeNull();
+    expect(m.calls.filter(c => c.k === 'serviceOperations')).toHaveLength(0);
+  });
+  const nbs = () => ({ upstream: [{ id: 'a', name: 'web-bff', kind: 'service', calls: 62 }, { id: 'b', name: 'mobile-bff', kind: 'service', calls: 38 }], downstream: [], upstreamTotal: 2, downstreamTotal: 0 });
+  it('çağıran satırı; ortam seçiliyken kapsamını yazar', async () => {
+    m.stub.serviceNeighbors = nbs;
+    const el = await mount('/service?name=branch-web&range=1h&env=prod');
+    expect(el.querySelector('[data-testid="callers"]')?.textContent)
+      .toBe('2 servis çağırıyor (tüm ortamlar); en çok çağıran web-bff (çağrı payı %62). İlişkiler →');
+  });
+  it('geçmiş aralıkta satır yok (okuma hep şu anda biter)', async () => {
+    m.stub.serviceNeighbors = nbs;
+    const el = await mount('/service?name=branch-web&range=custom:1700000000000-1700003600000');
+    expect(el.querySelector('[data-testid="callers"]')).toBeNull();
+  });
+});

@@ -11,7 +11,7 @@ import { httpEnvScopeNote, httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { HttpEnvScopeBand } from './httpMetricsViz';
 import { overviewWindowItems, overviewWindowKpi, overviewWindowOffsetSec, overviewWindowSec } from './overviewWindowKpi';
 import { metricsHref as sharedMetricsHref } from '@/lib/metricsLink';
-import { useEffect, useId, useMemo } from 'react';
+import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { Service, TimeRange, SpanMetricSeries, OperationSummary, AnomalyEvent } from '@/lib/types';
@@ -132,6 +132,8 @@ interface Props {
   // Grafik bantlarına eklenen ek işaretler (yeni görünüm: rollout'lar, sabit an);
   // klasik deploy ▼ + anomali bantlarından SONRA. Verilmezse çıktı değişmez.
   extraRegions?: ChartTimeRegion[];
+  // v0.10.2720 — kontrol satırı ile grafikler arasındaki cümle (yeni servis sayfası). Verilmezse çıktı değişmez.
+  lead?: ReactNode;
 }
 
 // Full-bleed gradient sparkline pinned to the bottom of a KPI tile. Inline
@@ -206,7 +208,7 @@ function KpiTile({ lab, val, unit, accent, spark, delta, note, sub, why }: {
 
 // ChartCard v0.9.87'de charts/ChartCard.tsx'e taşındı (Runtime paneli de kullanır).
 
-export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', cluster = '', goldenOnly = false, extraRegions }: Props) {
+export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', cluster = '', goldenOnly = false, extraRegions, lead }: Props) {
   // v0.8.480 — üst sayfa pencereyi çözdüyse AYNISI kullanılır: RED
   // prefetch'in RQ anahtarı ancak böyle tutar (timeRangeToNs göreli
   // aralıkta Date.now()'a bağlı, iki ayrı hesap anahtar kaçırır).
@@ -558,13 +560,13 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   }, [deploy, from, to]);
 
   // v0.10.162 — ANOMALİ bantları aynı `regions` kanalından (etüt seçenek A,
-  // dilim 1: sıfır backend). /api/anomalies/events (son 24 saat, en yeni
-  // 200; servis süzgeci istemcide) + susturmalar; bant [startedAt, lastSeen],
+  // dilim 1: sıfır backend). /api/anomalies/events (bu servis,
+  // pencerenin başından beri, en çok 200) + susturmalar; bant [startedAt, lastSeen],
   // tür rengi (lib/anomalyRegions.ts), sessiz → soluk. Deploy bandı önce,
   // anomali bantları sonra (çakışan bantlar bileşik boyanır; lane/hit-test
   // dilim 2). Altındaki tablo (AnomalyWindowTable) çakışmayı satır satır
   // ayırt eder; satır → mevcut AnomalyDetailDrawer (?anomaly=, replace:true).
-  const anomaliesQ = useAnomalyEvents();
+  const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from }); // v0.10.2720 — sunucuda servise süzülü
   const silencesQ = useAnomalySilences();
   const createSilence = useCreateAnomalySilence();
   const putVerdict = usePutAnomalyVerdict(); // v0.10.181
@@ -1075,6 +1077,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
       {deploy && metricMode && <LastReleaseSentence service={service} version={deploy.label} atNs={deploy.ns}
         envSel={envSel} family={family} routeExclude={infraEx} enabled={envReady}
         errorsKnown={!metricErrorsUnknown && errTotals != null && errTotals !== latTotals} />}
+      {lead}
       <div className="ov-grid ov-charts-3 ov-mb">
         {/* v0.10.2530 — Response time · avg (by route) + Throughput (by route) kartları
             RouteMetricCards'a çıkarıldı (yeni görünümün pod Overview'u da kullanır); çizim aynı. */}

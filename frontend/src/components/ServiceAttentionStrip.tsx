@@ -125,10 +125,12 @@ export function ServiceOpenProblemsLink({ service, worst, count }: {
   );
 }
 
-export function ServiceAttentionStrip({ service, fallbackProblems }: {
+export function ServiceAttentionStrip({ service, fallbackProblems, sloHref }: {
   service: string;
   // Bundle'ın problem dilimi — yalnız Inbox okuması başarısız olunca.
   fallbackProblems: Problem[];
+  // v0.10.2720 — SLO tablosu başka sekmedeyse onun adresi; verilmezse aynı sayfadaki #svc-slos.
+  sloHref?: string;
 }) {
   const lang = useLang();
   // v0.10.1827 — Incidents emekliyken incident satırı yok (sunucu da üretmez).
@@ -153,6 +155,8 @@ export function ServiceAttentionStrip({ service, fallbackProblems }: {
   const degraded = q.isError || !q.data;
   const items = !q.data
     ? fallbackProblems.filter(p => p.status === 'open').map(problemToItem)
+      // Inbox sırası: önce öncelik, sonra en yeni (yedek liste yalnız başlangıca göre gelir).
+      .sort((a, b) => a.priority.localeCompare(b.priority) || b.startedAt - a.startedAt)
     : filterByVerdictView(q.data.items, verdictIndex(verdictsQ.data?.verdicts), 'triage');
   const { rows, hidden, sloCount } = attentionRows(items, { excludeIncidents: !incidentsOn });
   // v0.10.1508 — şeridin kapsamı linkte AÇIK (tüm öncelikler, tüm ortamlar).
@@ -161,7 +165,9 @@ export function ServiceAttentionStrip({ service, fallbackProblems }: {
     <span className="svc-att-slo">
       <span className="svc-att-slo-ico">◉</span>
       {tf('svcAtt.slo', lang, { n: sloCount })}
-      <a href="#svc-slos" title={t('svcAtt.sloJump', lang)}>↓</a>
+      {sloHref
+        ? <Link to={sloHref} title={t('svcAtt.sloJumpTab', lang)}>↓</Link>
+        : <a href="#svc-slos" title={t('svcAtt.sloJump', lang)}>↓</a>}
     </span>
   );
 

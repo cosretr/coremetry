@@ -107,7 +107,7 @@ describe('endpoint kimliği — klasik kaynak niteleyicileri', () => {
 
 describe('TABS_BY_KIND', () => {
   it('servis: Trace sekmesi yok, sıra operatörün listesi; endpoint / pod Trace sekmesini korur', () => {
-    expect(TABS_BY_KIND.service).toEqual(['genel', 'operasyon', 'metrik', 'log', 'iliski', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'problem']);
+    expect(TABS_BY_KIND.service).toEqual(['genel', 'operasyon', 'metrik', 'log', 'iliski', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'problem', 'sunucu']); // v0.10.2720 — Sunucu yalnız sunucu servisinde görünür (hiddenTabs)
     expect(TABS_BY_KIND.endpoint).toContain('trace');
     expect(TABS_BY_KIND.pod).toContain('trace');
   });
