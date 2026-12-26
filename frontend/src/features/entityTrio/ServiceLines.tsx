@@ -13,8 +13,9 @@ import { Note } from './frame';
 import { useS } from './i18n';
 import { callerSummary, comparedSeconds, topIncrease } from './lineMath';
 
-/** "Önceki pencere" kıyası açıkken: toplam süresi en çok artan operasyon. Artış yoksa hiçbir şey. */
-export function TopIncreaseLine({ nav, service, from, to, env, nowMs }: { nav: TrioNav; service: string; from: number; to: number; env: string; nowMs: number }) {
+/** "Önceki pencere" kıyası açıkken: toplam süresi en çok artan operasyon. Artış yoksa hiçbir şey.
+ *  Operasyon okuması cluster almaz: seçiliyken kapsam yazılır. */
+export function TopIncreaseLine({ nav, service, from, to, env, cluster, nowMs }: { nav: TrioNav; service: string; from: number; to: number; env: string; cluster: string; nowMs: number }) {
   const s = useS();
   const lang = useLang();
   const q = useQuery({
@@ -24,9 +25,13 @@ export function TopIncreaseLine({ nav, service, from, to, env, nowMs }: { nav: T
   });
   const inc = useMemo(() => topIncrease(q.data ?? [], comparedSeconds(from / 1e9, to / 1e9, nowMs / 1000, env)), [q.data, from, to, nowMs, env]);
   if (!inc) return null;
+  // Adreste ?op= kalmış olabilir: eklenmez, değiştirilir (get ilkini okur).
+  const [path, qs] = nav.href({ tab: 'operasyon', panel: '' }).split('?');
+  const target = new URLSearchParams(qs);
+  target.set('op', inc.name);
   return (
     <div className="ov-mb" data-testid="top-increase">
-      <Note>{s('inc.lead')} <Link to={`${nav.href({ tab: 'operasyon', panel: '' })}&op=${encodeURIComponent(inc.name)}`}>{inc.name}</Link> (+{duration(inc.deltaMs, lang)}).</Note>
+      <Note>{s('inc.lead')} <Link to={`${path}?${target}`}>{inc.name}</Link> (+{duration(inc.deltaMs, lang)}{cluster && `, ${s('callers.allClusters')}`}).</Note>
     </div>
   );
 }

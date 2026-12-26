@@ -120,11 +120,14 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   // metrik). Klasik blok kapsamı süzemez: pod / endpoint çipinde prototip şeridi kalır.
   const classicGolden = !podKey && !ep;
   const comparePrev = parseCompareParam(rawSp.get('compare')) === 'prev';
-  const health = withErrorRate(healthBase, useServiceErrorRate(service, { ...w, cluster: scopeCluster }, healthBase.state === 'none', bundle.data?.service?.errorRate));
+  const errRate = useServiceErrorRate(service, { ...w, cluster: scopeCluster }, healthBase.state === 'none', bundle.data?.service?.errorRate);
+  const health = withErrorRate(healthBase, errRate.pct, errRate.fromSpans);
   const windowNs = useMemo(() => ({ from: w.from, to: w.to }), [w.from, w.to]);
   // Klasik blok deploy ▼ + anomali bantlarını kendisi çizer; buradan yalnız rollout'lar + sabit an.
   const goldenExtra = useMemo(() => momentRegions(rolloutRegions(ann.items, s('ev.rollout')), state.t, state.t == null ? '' : s('chip.moment', { t: clock(state.t * 1000) })),
     [ann.items, s, state.t]);
+  // Çağıran satırı "şu an"ı okur: saat sayfa açılışından değil, aralık değiştiği andan.
+  const live = useMemo(() => w.to / 1e6 >= Date.now() - 120_000, [w.to]);
   const nb = rangeToSince(w.range, NEIGHBORS_CAP_S);
   const [pinned, setPinned] = useState(() => isServicePinned(service));
   // Klasik Service.tsx v0.7.89: ziyaret Cmd-K "son görülen servisler" listesine yazılır.
@@ -204,10 +207,10 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
         <>
           {classicGolden && (
             <section className="trio-card trio-golden">
-              <ServiceOverview goldenOnly service={service} range={w.range} windowNs={windowNs} info={bundle.data?.service ?? null}
+              <ServiceOverview goldenOnly service={service} range={w.range} windowNs={windowNs} info={bundle.isPlaceholderData ? null : bundle.data?.service ?? null /* eski pencerenin sayısı yeni süreye bölünmesin */}
                 operations={bundle.data?.operations ?? []} endpoints={bundle.data?.endpoints ?? []} env={w.env} cluster={scopeCluster}
                 onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} extraRegions={goldenExtra} onUnread={setUnreadTiles}
-                lead={comparePrev && <TopIncreaseLine nav={nav} service={service} from={w.from} to={w.to} env={w.env} nowMs={nowMs} />} />
+                lead={comparePrev && <TopIncreaseLine nav={nav} service={service} from={w.from} to={w.to} env={w.env} cluster={scopeCluster} nowMs={nowMs} />} />
             </section>
           )}
           <section className="trio-card">
@@ -229,7 +232,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
               }} />
           </Card>
           )}
-          <div className="dtl-sech">{tl('ov.sech.entry')}{classicGolden && <CallerLine nav={nav} service={service} windowSec={w.windowSec} live={w.to / 1e6 >= nowMs - 120_000} env={w.env} cluster={scopeCluster} />}</div>
+          <div className="dtl-sech">{tl('ov.sech.entry')}{classicGolden && <CallerLine nav={nav} service={service} windowSec={w.windowSec} live={live} env={w.env} cluster={scopeCluster} />}</div>
           <div className="ov-grid ov-cols-2 ov-mb">
             {/* v0.10.2720 — endpoint yoksa aynı operasyonlar ikinci kez çizilmez: hemen üstteki tabloda. */}
             <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
@@ -378,7 +381,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       aboveTabs={<>
         {failed.length > 0 && (
           <div className="trio-pstrip" role="alert" data-testid="service-failed">
-            <b>{s('fail.title')}</b><span className="trio-pstrip__s">{failed.map(k => s(`fail.${k}`)).join(', ')}</span>
+            <b>{s('fail.title')}</b><span className="min-w-0 flex-1">{failed.map(k => s(`fail.${k}`)).join(', ')}</span>
             <Button type="button" variant="outline" size="sm" onClick={retryFailed}>{s('fail.retry')}</Button>
           </div>
         )}

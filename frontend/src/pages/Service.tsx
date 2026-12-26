@@ -765,6 +765,7 @@ function ServiceDetailInner() {
                                     from={rangeNs.from}
                                     to={rangeNs.to}
                                     cluster={scopeCluster}
+                                    env={env}
                                     byCluster={dbByCluster && !scopeCluster}
                                     range={range}
                                     defaultOpen />

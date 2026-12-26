@@ -152,7 +152,7 @@ describe('Servis genel bakış — İngilizce arayüz (v0.10.2315)', () => {
     expect(text.split('\n').filter(l => TR_CHARS.test(l) && !EXEMPT.test(l))).toEqual([]);
     for (const en of [
       'Golden signals', 'source: metric (vm)', 'scope: entry spans', 'scope: all spans', 'Entry points', 'Context',
-      'Response time · avg · last step', 'P99 (metric · last step) · 900 ms', 'window query failed: HTTP 502: vm', 'P99 (metric) · 456 ms',
+      'Last step · Response time · avg', 'P99 (metric · last step) · 900 ms', 'window query failed: HTTP 502: vm', 'P99 (metric) · 456 ms',
       'tiles show the window value', 'RED source', 'Source: span', 'Source: metric',
       'metric not found — showing spans', 'missing: failure rate (status query failed), P50/P95/P99 (unit unknown), env narrowing (could not be resolved)',
       'env narrowing (this environment is not in the metric)', 'Total requests', 'Total requests in the selected window: ',
@@ -176,7 +176,7 @@ describe('Servis genel bakış — İngilizce arayüz (v0.10.2315)', () => {
     const text = await all();
     for (const tr of [
       'Altın sinyaller', 'kaynak: metrik (vm)', 'kapsam: giriş span\u2019leri', 'kapsam: tüm span\u2019ler', 'Giriş noktaları', 'Bağlam',
-      'Response time · avg · son adım', 'P99 (metrik · son adım) · 900 ms', 'pencere sorgusu başarısız: HTTP 502: vm', 'P99 (metrik) · 456 ms',
+      'Son adım · Response time · avg', 'P99 (metrik · son adım) · 900 ms', 'pencere sorgusu başarısız: HTTP 502: vm', 'P99 (metrik) · 456 ms',
       'karolar pencere değeri', 'RED kaynağı', 'Kaynak: span', 'Kaynak: metrik',
       'metrik bulunamadı — span gösteriliyor', 'eksik: failure rate (durum sorgusu başarısız), P50/P95/P99 (birim bilinmiyor), env daraltması (çözülemedi)',
       'env daraltması (metrikte bu ortam yok)', 'Toplam istek', 'Seçili pencerede toplam istek: ',

@@ -19,6 +19,7 @@ vi.mock('@/lib/api', async orig => {
 });
 
 import { dtSortKey } from '@/lib/storage';
+import { DBQueriesPanel } from '@/components/DBQueriesPanel';
 import { DbCard } from './OverviewTables';
 import { TopEndpointsCard } from './TopEndpointsCard';
 
@@ -57,6 +58,12 @@ describe('sorgu kartı', () => {
     expect(href).toContain('env=uat');
     expect(href).toContain('cluster=c1');
     expect(el.textContent).not.toContain('tüm ortamlar');
+    const all = new URL(el.querySelector<HTMLAnchorElement>('.ov-right a')!.href, 'http://x');
+    expect([all.searchParams.get('env'), all.searchParams.get('cluster'), all.searchParams.get('tab')]).toEqual(['uat', 'c1', 'details']);
+  });
+  it('bağlantının açtığı tablo da ortama daralır', async () => {
+    await mount(<DBQueriesPanel service="svc-a" from={FROM} to={TO} cluster="c1" env="uat" defaultOpen />);
+    expect(m.db).toHaveBeenCalledWith('svc-a', { from: FROM, to: TO, limit: 101, env: 'uat', cluster: 'c1' });
   });
   it('ekrana gelmeden okumaz, gelince bir kez okur', async () => {
     let show: (() => void) | null = null;

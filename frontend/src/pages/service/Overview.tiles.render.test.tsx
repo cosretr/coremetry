@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { keepPreviousData, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { Service, SpanMetricSeries } from '@/lib/types';
 
@@ -17,7 +17,7 @@ const TO = FROM + 3600 * 1e9;
 type PQ = { query: string; from: number; to: number; instant?: string };
 const m = vi.hoisted(() => ({
   spanBatch: [] as { from: number; dsl: string }[], promql: [] as { query: string; from: number; to: number }[],
-  red: {} as Record<string, unknown>, redFails: false, span: {} as Record<string, unknown>, deploys: [] as unknown[],
+  red: {} as Record<string, unknown>, redFails: false, spanHangs: false, span: {} as Record<string, unknown>, deploys: [] as unknown[],
   prom: (() => null) as (p: { query: string; from: number; to: number }) => number | null | 'hang',
 }));
 const ser = (vals: number[], step = 60): SpanMetricSeries[] => [{ groupKey: [], points: vals.map((value, i) => ({ time: FROM + (i + 1) * step * 1e9, value })) }];
@@ -32,7 +32,7 @@ vi.mock('@/lib/api', async (orig) => ({
     },
     serviceMetricThroughput: async () => ({ metric: 'x_count', rtMetric: 'x', metricUnit: 's', matchedBy: 'service_name', metricExists: true, series: [] }),
     metricQueryFull: async () => ({ series: [] }),
-    spanMetricBatch: async (q: { from: number; dsl: string }) => { m.spanBatch.push(q); return { stepSeconds: 60, series: m.span }; },
+    spanMetricBatch: async (q: { from: number; dsl: string }) => { m.spanBatch.push(q); if (m.spanHangs) return new Promise(() => {}); return { stepSeconds: 60, series: m.span }; },
     httpMetricsPromql: async (p: PQ) => {
       m.promql.push(p);
       const v = m.prom(p);
@@ -65,17 +65,22 @@ import { ServiceOverview } from './Overview';
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
+let rerender: (more: Partial<Parameters<typeof ServiceOverview>[0]>) => Promise<void> = async () => {};
 async function mount(search = '', props: Partial<Parameters<typeof ServiceOverview>[0]> = {}): Promise<HTMLElement> {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
-  await act(async () => {
-    root!.render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[`/service?name=svc-a${search}`]}>
-      <ServiceOverview service="svc-a" range={{ preset: '1h' }} windowNs={{ from: FROM, to: TO }} info={null} operations={[]} goldenOnly {...props} />
-    </MemoryRouter></QueryClientProvider>);
-  });
-  for (let i = 0; i < 6; i++) await act(async () => { await new Promise(r => setTimeout(r, 5)); });
+  // placeholderData: üretim varsayılanı (main.tsx).
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0, placeholderData: keepPreviousData } } });
+  rerender = async more => {
+    await act(async () => {
+      root!.render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[`/service?name=svc-a${search}`]}>
+        <ServiceOverview service="svc-a" range={{ preset: '1h' }} windowNs={{ from: FROM, to: TO }} info={null} operations={[]} goldenOnly {...props} {...more} />
+      </MemoryRouter></QueryClientProvider>);
+    });
+    for (let i = 0; i < 6; i++) await act(async () => { await new Promise(r => setTimeout(r, 5)); });
+  };
+  await rerender({});
   return host;
 }
 /** Karo i (0 süre, 1 throughput, 2 hata). */
@@ -86,7 +91,7 @@ function tile(el: HTMLElement, i: number) {
 }
 
 beforeEach(() => {
-  m.spanBatch = []; m.promql = []; m.redFails = false; m.deploys = []; m.span = {}; m.prom = () => null; panels.length = 0;
+  m.spanBatch = []; m.promql = []; m.redFails = false; m.spanHangs = false; m.deploys = []; m.span = {}; m.prom = () => null; panels.length = 0;
   m.red = { series: { rate: ser([5, 5, 5]), error_rate: ser([1, 1, 1]) } };
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
@@ -168,7 +173,8 @@ describe('D2 — karolar aralığın tamamı, değer yoksa nedeni (H2/H3)', () =
   it('span kaynağı: istek ve hata adımlardan toplanır, P99 "son adım" yazar', async () => {
     m.span = { p50: ser([1, 1]), p99: ser([600, 777]), rate: ser([30, 30]), error_rate: ser([20, 0]) };
     const el = await mount('&src=span');
-    expect(tile(el, 0)).toMatchObject({ lab: 'Response time · P99 (span) · son adım', val: '777 ms' });
+    expect(tile(el, 0)).toMatchObject({ lab: 'Son adım · Response time · P99 (span)', val: '777 ms' });
+    expect(tile(el, 0).tip).toContain('Serinin son adımı; seçili aralığın tamamı değil.');
     expect(tile(el, 1)).toMatchObject({ lab: 'Throughput (span)', val: '1 req/s' });
     expect(tile(el, 2)).toMatchObject({ lab: 'Hatalı span payı (4xx dahil)', val: '%10,00' });
   });
@@ -181,6 +187,39 @@ describe('D2 — karolar aralığın tamamı, değer yoksa nedeni (H2/H3)', () =
     const el2 = await mount('&src=span');
     for (const i of [0, 1, 2]) expect(tile(el2, i)).toMatchObject({ val: '—', why: 'istek yok' });
   });
+});
+
+describe('aralık değişince (üretim varsayılanı: önceki cevap ekranda kalır)', () => {
+  const SHORT = { windowNs: { from: TO - 600e9, to: TO } }; // 1 sa → 10 dk
+  it('metrik: eski toplam yeni süreye bölünmez, karolar bekler; cevap gelince doğru sayı', async () => {
+    prom({ total: 36000, err5: 1800, avg: 0.087 });
+    const el = await mount();
+    expect(tile(el, 1).val).toBe('10 req/s');
+    m.prom = p => (/status/.test(p.query) ? 60 : 'hang'); // yeni 5xx önce gelir, toplam bekler
+    await rerender(SHORT);
+    for (const i of [0, 1, 2]) expect(tile(el, i), String(i)).toMatchObject({ val: '…', delta: null });
+  });
+  it('metrik: yeni toplam gelince yeni süreye bölünür', async () => {
+    prom({ total: 36000, err5: 1800, avg: 0.087 });
+    const el = await mount();
+    prom({ total: 1200, err5: 60, avg: 0.087 });
+    await rerender(SHORT);
+    expect(tile(el, 1).val).toBe('2 req/s');
+    expect(tile(el, 2).val).toBe('%5,00');
+  });
+  it('span: eski adımların toplamı yeni süreye bölünmez', async () => {
+    m.span = { p50: ser([1, 1]), p99: ser([600, 777]), rate: ser([30, 30]), error_rate: ser([20, 0]) };
+    const el = await mount('&src=span');
+    expect(tile(el, 1).val).toBe('1 req/s');
+    m.spanHangs = true;
+    await rerender(SHORT);
+    for (const i of [0, 1, 2]) expect(tile(el, i), String(i)).toMatchObject({ val: '…', delta: null });
+  });
+});
+
+it('küçük ama gerçek hata oranı "%0,00" yazılmaz', async () => {
+  prom({ total: 1_000_000, err5: 40, avg: 0.05 });
+  expect(tile(await mount(), 2).val).toBe('<%0,01');
 });
 
 describe('D9 — yüzdelerin anlamı ve rengi (H11)', () => {
@@ -248,10 +287,23 @@ describe('D11 — son sürüm cümlesi', () => {
     const el = await mount();
     const p = sent(el)!;
     const hhmm = new Date(AT / 1e6).toTimeString().slice(0, 5);
-    expect(p.textContent).toBe(`Son sürüm 1.4.2 (${hhmm}) sonrası ortalama süre 49 ms iken 101 ms, hata oranı %5,3 iken %0,1 oldu. Önceki ve sonraki 10 dakika. Rollout'lar →`);
+    expect(p.textContent).toBe(`Bu aralıktaki son sürüm 1.4.2 (${hhmm}) sonrası ortalama süre 49 ms iken 101 ms, hata oranı %5,3 iken %0,1 oldu. Önceki ve sonraki 10 dakika. Rollout'lar →`);
     expect([...p.querySelectorAll('.cell-err')].map(x => x.textContent)).toEqual(['101 ms']);
     expect(p.querySelector('a')!.getAttribute('href')).toContain('tab=details#deploys');
     expect(reads().map(r => [r.from, r.to])).toEqual([...Array(3).fill([AT - 600e9, AT]), ...Array(3).fill([AT, AT + 600e9])]);
+  });
+  it('ortam ya da cluster seçiliyken cümle ve okuması yok: sürüm listesi kapsam bilmez', async () => {
+    sides({ total: 1000, err5: 53, avg: 0.049 }, { total: 1000, err5: 1, avg: 0.101 });
+    expect(sent(await mount('', { env: 'prod' }))).toBeNull();
+    act(() => { root?.unmount(); }); host?.remove();
+    expect(sent(await mount('', { cluster: 'cl-a' }))).toBeNull();
+    expect(reads()).toHaveLength(0);
+  });
+  it('Rollout bağlantısı ?op= ve açık yan paneli taşımaz (op, Operasyonlar sekmesine yönlendirirdi)', async () => {
+    sides({ total: 1000, err5: 53, avg: 0.049 }, { total: 1000, err5: 1, avg: 0.101 });
+    const p = sent(await mount('&range=6h&op=GET%20%2Fa&panel=pod%3Ax'))!;
+    const u = new URL(p.querySelector('a')!.href, 'http://x');
+    expect([u.searchParams.get('op'), u.searchParams.get('panel'), u.searchParams.get('range'), u.searchParams.get('tab')]).toEqual([null, null, '6h', 'details']);
   });
   it('10 dakika dolmadıysa cümle de okuma da yok', async () => {
     sides({ total: 1000, err5: 0, avg: 0.05 }, { total: 1000, err5: 0, avg: 0.05 });

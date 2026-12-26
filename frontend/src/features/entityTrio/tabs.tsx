@@ -248,8 +248,8 @@ export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pendin
  * işarettir. Sürümü olmayan satır (yeniden başlatma) `label` ile çizilir.
  */
 export function rolloutRegions(items: AnnotationItem[], label: string) {
-  let last: string | undefined;
+  const last = new Map<string, string>(); // servis başına: pod sayfası birden çok servisin satırlarını verir
   return items.filter(a => a.kind === 'deploy' || a.kind === 'rollout').sort((a, b) => a.ts - b.ts)
-    .filter(a => { if (!a.version) return true; const same = a.version === last; last = a.version; return !same; })
+    .filter(a => { if (!a.version) return true; const svc = a.service ?? ''; const same = a.version === last.get(svc); last.set(svc, a.version); return !same; })
     .map(a => ({ fromSec: a.ts / 1e9, toSec: a.ts / 1e9 + 1, color: 'var(--text2)', label: a.version ? `▼ ${a.version}` : label }));
 }

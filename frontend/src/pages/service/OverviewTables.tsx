@@ -200,7 +200,7 @@ function DbCardBody({ service, range, from, to }: DbCardProps) {
         {rows.length > 0 && (
           <span className="ov-right">
             <EntityLink className="ov-sub"
-              to={{ kind: 'service', name: service, opts: { range, tab: 'details', hash: 'dtl-db' } }}>
+              to={{ kind: 'service', name: service, opts: { range, tab: 'details', hash: 'dtl-db', env, params: { cluster } } /* hedef de aynı kapsamda */ }}>
               {tf(rows.length >= DB_LIMIT ? 'ov.db.first' : 'ov.db.all', lang, { n: rows.length })}
             </EntityLink>
           </span>

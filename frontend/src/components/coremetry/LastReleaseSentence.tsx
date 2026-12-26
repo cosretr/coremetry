@@ -44,6 +44,9 @@ export function LastReleaseSentence({ service, version, atNs, envSel, family, ro
   };
   const to = new URLSearchParams(search);
   to.set('tab', 'details');
+  // ?op= kalsaydı Metrik sekmesi Operasyonlar'a yönlenirdi (eski derin bağlantı kuralı).
+  to.delete('op');
+  to.delete('panel');
   return (
     <p className="mb-2 max-w-[110ch] text-sm" data-testid="last-release">
       {t(withErr ? 'ov.rel.both' : 'ov.rel.avg', lang).split(/\{(\w+)\}/).map((p, i) => <span key={i}>{i % 2 ? slot[p] : p}</span>)}

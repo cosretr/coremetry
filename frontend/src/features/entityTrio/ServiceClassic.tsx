@@ -123,7 +123,7 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
           badges={cluster ? <span className="badge b-info mono">cluster: {cluster}</span> : <ClusterModeToggle value={dbByCluster} onChange={setDbByCluster} label={s('card.dbStmts')} />}
           actions={<Link to="/databases/slow-queries">{tr('stmt.allStatements')} →</Link>} />
         <LazyMount minHeight={300}>
-          <DBQueriesPanel service={service} from={from} to={to} cluster={cluster} byCluster={dbByCluster && !cluster} range={range} defaultOpen />
+          <DBQueriesPanel service={service} from={from} to={to} cluster={cluster} env={env} byCluster={dbByCluster && !cluster} range={range} defaultOpen />
         </LazyMount>
       </section>
       <section className="trio-card">

@@ -329,7 +329,10 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     staleTime: 30_000,
     retry: false,
   });
-  const totalReq = scalarOf(totalReqQ.data);
+  // v0.10.2720 — main.tsx bütün sorgularda önceki cevabı ekranda tutar (keepPreviousData).
+  // Karolar toplamı pencereye böler: eski pencerenin toplamı yeni süreye bölünmesin
+  // diye yer tutucu cevap karolarda "bekliyor" sayılır (grafikler eskisi gibi).
+  const totalReq = totalReqQ.isPlaceholderData ? null : scalarOf(totalReqQ.data);
   // v0.10.2434 — kaç tesisat rotası gizlendi (tek anlık sorgu; gösterilirken koşmaz; gRPC'de rota yok).
   const infraHiddenQ = useQuery({
     queryKey: ['ov-infra-hidden', service, from, to, envSel ?? '', family.id],
@@ -698,9 +701,9 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // kırılımına döndü. Karo–panel kaynak birliği KORUNUYOR: karo bu
   // toplamı, panel aynı sorgunun route serilerini çiziyor.
   const metricTputTotal = useMemo<SpanMetricSeries | null>(() => {
-    const ser = metricTputQ.data?.series ?? [];
+    const ser = metricTputQ.isPlaceholderData ? [] : metricTputQ.data?.series ?? [];
     return ser.length > 0 ? sumSeries(ser) : null;
-  }, [metricTputQ.data]);
+  }, [metricTputQ.data, metricTputQ.isPlaceholderData]);
 
   // ── Response time · metrik (v0.9.774) — metrik adı (rtMetric), adım, süzgeç,
   // route kırılımlı avg sorgusu ve kırpma v0.10.2530'dan beri
@@ -739,7 +742,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     }, signal),
   });
   // Grupsuz sorgu tek seri döndürür; boşsa karo span türevli P99'a düşer.
-  const rtTotalSeries = rtTotalQ.data?.series?.[0];
+  const rtTotalSeries = rtTotalQ.isPlaceholderData ? undefined : rtTotalQ.data?.series?.[0];
 
   // v0.10.2530 — rtUnit / rtNote RouteMetricCards.useRouteMetrics içinde.
 
@@ -769,8 +772,10 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // v0.9.253 — GİRİŞ span serileri önce, `info` yalnız yedek (service_summary_5m
   // `kind` taşımaz: bütün span'ler). v0.10.2720 — yedek yalnız span kaynağında
   // (metrik adıyla span sayısı yazılmaz) ve cluster seçili değilken (özet onu bilmez).
+  const redQ = metricMode ? metricRedQ : usingAllSpans ? seriesQ : latencyQ;
+  const kpiLat = redQ.isPlaceholderData ? undefined : lat; // karoların serisi (yer tutucu değil)
   const infoFallback = !metricMode && !cluster && info && info.spanCount > 0 ? info : null;
-  const p99Now = lastOf(vals(lat?.p99));
+  const p99Now = lastOf(vals(kpiLat?.p99));
   // 2026-12-19 (audit S4, D1 a) — karo kaynağını yazar: metrik 5xx (gRPC: sunucu hatası) ya da span payı (4xx dahil).
   const errTileLabel = tl(!metricMode ? 'err.name.span' : famGrpc ? 'err.name.metricGrpc' : 'err.name.metric', lang);
 
@@ -821,11 +826,14 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // v0.10.368 / v0.10.1360 — kaynak kararı sonuca bağlı: sonuç gelene dek karo
   // bekler, önce başka sonra başka sayı göstermez.
   const spanStep = (usingAllSpans ? seriesQ.data : latencyQ.data)?.stepSeconds;
-  const spanPending = !metricMode && (latencyQ.isPending || (usingAllSpans && seriesQ.isPending));
+  const waits = (q: { isPending: boolean; isPlaceholderData: boolean }) => q.isPending || q.isPlaceholderData;
+  // Kapalı sorgu (metrik adı yok) yer tutucuyla sonsuza dek beklemez.
+  const loads = (q: { isLoading: boolean; isPlaceholderData: boolean; isFetching: boolean }) => q.isLoading || (q.isPlaceholderData && q.isFetching);
+  const spanPending = !metricMode && (waits(latencyQ) || (usingAllSpans && waits(seriesQ)));
   const spanFailed = !metricMode && (latencyQ.isError || (usingAllSpans && seriesQ.isError));
-  const latTotals = totalsFromSteps(lat?.rate?.[0]?.points, lat?.error_rate?.[0]?.points, metricMode ? metricRedQ.data?.stepSeconds : spanStep);
+  const latTotals = totalsFromSteps(kpiLat?.rate?.[0]?.points, kpiLat?.error_rate?.[0]?.points, metricMode ? metricRedQ.data?.stepSeconds : spanStep);
   const spanNone = spanFailed ? null : 0; // span sorgusu boş döndü = istek yok
-  const redPending = metricMode && metricRedQ.isPending;
+  const redPending = metricMode && waits(metricRedQ);
 
   const rtWinAvgMs = metricMode ? ovWin.avgMs : null;
   const rtFromWindow = rtWinAvgMs != null;
@@ -835,8 +843,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const rtP99 = noRequests ? null : p99Now ?? infoFallback?.p99DurationMs ?? null;
   const rtValMs = rtFromWindow ? rtWinAvgMs : rtFromMetric ? rtAvgMsNow : rtP99;
   const rtLastStep = !rtFromWindow && (rtFromMetric || (p99Now != null && !noRequests));
-  const rtTilePending = metricMode ? ovWin.avgPending || (!rtFromWindow && (metricTputQ.isLoading || rtTotalQ.isLoading || redPending || totalReqQ.isPending))
-    : metricTputQ.isLoading || rtTotalQ.isLoading || (!rtFromMetric && spanPending);
+  const rtTilePending = metricMode ? ovWin.avgPending || (!rtFromWindow && (loads(metricTputQ) || loads(rtTotalQ) || redPending || waits(totalReqQ)))
+    : loads(metricTputQ) || loads(rtTotalQ) || (!rtFromMetric && spanPending);
   const rtState = kpiState({
     value: rtTilePending ? null : rtValMs, pending: rtTilePending,
     failed: metricMode ? !!ovWin.avgMissingFailed || rtTotalQ.isError || metricRedQ.isError : spanFailed,
@@ -855,18 +863,18 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // Throughput: metrik kipinde pencere toplamı ÷ pencere; span kipinde metrik
   // rota toplamı varsa o (altındaki grafikle aynı kaynak, v0.9.798), yoksa span.
   const tputFromMetric = metricMode || (metricTputTotal?.points.length ?? 0) > 0;
-  const tputPending = metricMode ? totalReqQ.isPending || (redPending && !(totalReq != null && totalReq > 0))
-    : metricTputQ.isLoading || (!tputFromMetric && spanPending);
+  const tputPending = metricMode ? waits(totalReqQ) || (redPending && !(totalReq != null && totalReq > 0))
+    : loads(metricTputQ) || (!tputFromMetric && spanPending);
   const tputTotals: KpiTotals | null = metricMode
     ? (totalReq != null ? { requests: totalReq, errors: null } : latTotals)
     : tputFromMetric ? totalsFromSteps(metricTputTotal?.points, null, stepOf(metricTputTotal?.points)) : latTotals;
   const rps = tputPending ? null : tputTotals ? tputTotals.requests / (metricMode ? ovWinSec : windowSec) : infoFallback ? infoFallback.spanCount / windowSec : null;
   const tputState = kpiState({ value: rps, pending: tputPending, failed: metricMode ? totalReqQ.isError || metricRedQ.isError : spanFailed, requests: metricMode ? null : spanNone });
   const tputLabel = tputFromMetric || tputPending ? 'Throughput' : 'Throughput (span)';
-  const tputSpark = tputFromMetric && metricRpsSeries.length ? metricRpsSeries : vals(lat?.rate);
+  const tputSpark = tputFromMetric && metricRpsSeries.length ? metricRpsSeries : vals(kpiLat?.rate);
 
   // Hata: ad metrik derken değer span'den gelmez; durum etiketi yoksa oran yok.
-  const errPending = metricMode ? redPending || totalReqQ.isPending || ovWin.err5Pending : spanPending;
+  const errPending = metricMode ? redPending || waits(totalReqQ) || ovWin.err5Pending : spanPending;
   const errTotals = metricMode ? errorTotals(totalReq, ovWin.err5, latTotals) : latTotals;
   const errVal = errPending || metricErrorsUnknown ? null : errorPct(errTotals) ?? (latTotals ? null : infoFallback?.errorRate ?? null);
   const errState = kpiState({
@@ -885,20 +893,21 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // v0.10.2720 (H11) — Compare açıkken üç karo da önceki pencereye göre, iki
   // taraf AYNI yoldan (pencere ↔ pencere, adım ↔ adım); taban yoksa fark yok.
   // Kapalıyken aralığın başına göre renksiz eğilim.
-  const latPrev = ghostEnabled ? totalsFromSteps(latGhost?.rate?.[0]?.points, latGhost?.error_rate?.[0]?.points,
-    metricMode ? metricRedGhostQ.data?.stepSeconds : (usingAllSpans ? seriesGhostQ.data : latencyGhostQ.data)?.stepSeconds) : null;
+  const ghostQ = metricMode ? metricRedGhostQ : usingAllSpans ? seriesGhostQ : latencyGhostQ;
+  const latPrev = ghostEnabled && !ghostQ.isPlaceholderData ? totalsFromSteps(latGhost?.rate?.[0]?.points, latGhost?.error_rate?.[0]?.points, ghostQ.data?.stepSeconds) : null;
   const prevRequests = metricMode && totalReq != null ? ovWin.prevTotal : tputTotals && tputTotals === latTotals ? latPrev?.requests ?? null : null;
   const prevErrTotals = errTotals === latTotals ? latPrev : errorTotals(ovWin.prevTotal, ovWin.prevErr5, latPrev);
   const rtDelta = ghostEnabled ? kpiDelta(rtWinAvgMs, ovWin.prevAvgMs, 'pct', 'up')
-    : kpiTrend(rtFromMetric ? rtAvgMsSeries : vals(lat?.p99), 'pct');
+    : kpiTrend(rtFromMetric ? rtAvgMsSeries : vals(kpiLat?.p99), 'pct');
   const tputDelta = ghostEnabled ? kpiDelta(tputTotals?.requests ?? null, prevRequests, 'pct', 'down') : kpiTrend(tputSpark, 'pct');
-  const errDelta = ghostEnabled ? kpiDelta(errVal, errorPct(prevErrTotals), 'pt', 'up') : kpiTrend(vals(lat?.error_rate), 'pt');
+  const errDelta = ghostEnabled ? kpiDelta(errVal, errorPct(prevErrTotals), 'pt', 'up') : kpiTrend(vals(kpiLat?.error_rate), 'pt');
   const whyText = (st: KpiState) => (st === 'ok' || st === 'loading' ? undefined : tl(`ov.kpi.${st}`, lang));
   const shown = (st: KpiState, text: string) => (st === 'ok' ? text : st === 'loading' ? '…' : '—');
   // İpucu: aralık değeri olduğu + serinin son adımı (karodan kalkan sayı burada).
   const rangeTip = (st: KpiState, last: number | null, text: (v: number) => string) => (st !== 'ok' ? '' : `${tl('ov.kpi.range', lang)} ${last != null ? `${tf('ov.kpi.last', lang, { v: text(last) })} ` : ''}`);
   const rpsText = (v: number) => `${decimal(v, lang)} req/s`;
-  const pctText = (v: number) => percent(v, lang, { from: 'pct', digits: 2 });
+  // Ölçülmüş küçük oran "%0,00" (hata yok) gibi yazılmaz: "<%0,01".
+  const pctText = (v: number) => (v > 0 && v < 0.005 ? `<${percent(0.01, lang, { from: 'pct', digits: 2 })}` : percent(v, lang, { from: 'pct', digits: 2 }));
   const infoTip = (used: boolean) => (used ? `${tl('ov.kpi.allSpans', lang)} ` : '');
   // Karo tooltip'i kaynağı TAM yazar — kapsam rozeti span kapsamını
   // anlatıyor ve metrik karosunda o rozet geçerli DEĞİL.
@@ -911,11 +920,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     : rtFromMetric
       ? tf('ov.rt.noteMetric', lang, { name: metricName, svc: service })
         + (rtLastStep ? tf('ov.rt.noteLast', lang, { why: (metricMode && ovWin.avgMissingReason) || tl('ov.rt.noWin', lang) }) : '')
-      : infoTip(p99Now == null && rtState === 'ok') + latScopeNote;
+      : (rtLastStep && rtState === 'ok' ? `${tl('ov.rt.noteP99Last', lang)} ` : '') + infoTip(p99Now == null && rtState === 'ok') + latScopeNote;
   const tputTileNote = rangeTip(tputState, lastOf(tputSpark), rpsText) + (tputFromMetric
     ? tf('ov.tput.note', lang, { name: metricTputQ.data?.metric || family.names.count, by: metricTputQ.data?.matchedBy ?? '?' })
     : infoTip(!tputTotals && tputState === 'ok') + latScopeNote);
-  const errTileNote = rangeTip(errState, lastOf(vals(lat?.error_rate)), pctText) + infoTip(!errTotals && errState === 'ok') + latScopeNote;
+  const errTileNote = rangeTip(errState, lastOf(vals(kpiLat?.error_rate)), pctText) + infoTip(!errTotals && errState === 'ok') + latScopeNote;
   const [rtNum, rtUnitText] = shown(rtState, msText(rtValMs)).split(' ');
 
   // "Every metric is a doorway" (Phase C) — canonical descriptors for each KPI
@@ -1085,8 +1094,9 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         {metricMode && <HttpEnvScopeBand view={envScope} />}
       </div>
       {/* v0.10.2720 (D11) — aralıkta sürüm varsa tek cümle; yalnız metrik kaynağında
-          (karolarla aynı sorgu). Hata sayısı karoda da adımlara düştüyse yazılmaz. */}
-      {deploy && metricMode && <LastReleaseSentence service={service} version={deploy.label} atNs={deploy.ns}
+          (karolarla aynı sorgu). Sürüm listesi ortam / cluster bilmez: süzgeç seçiliyken
+          cümle çizilmez (başka ortamın sürümü bu kapsamın sayılarına bağlanmasın). Hata sayısı karoda da adımlara düştüyse yazılmaz. */}
+      {deploy && metricMode && !env && !cluster && <LastReleaseSentence service={service} version={deploy.label} atNs={deploy.ns}
         envSel={envSel} family={family} routeExclude={infraEx} enabled={envReady}
         errorsKnown={!metricErrorsUnknown && errTotals != null && errTotals !== latTotals} />}
       {lead}

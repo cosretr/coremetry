@@ -132,9 +132,9 @@ export interface HeadInfo {
 function HealthLabel({ h }: { h: Health }) {
   const s = useS();
   const lang = useLang();
-  const text = h.chronicPct != null ? tf('hd.chronic', lang, { pct: fmtPctLang(h.chronicPct, lang) }) : h.state === 'open' ? s('hd.open') : h.state === 'inherited' ? s('hd.inherited') : h.state === 'unknown' ? s('hd.unknown') : s('hd.none');
+  const text = h.chronicPct != null ? tf(h.chronicFromSpans ? 'hd.chronicSpan' : 'hd.chronic', lang, { pct: fmtPctLang(h.chronicPct, lang) }) : h.state === 'open' ? s('hd.open') : h.state === 'inherited' ? s('hd.inherited') : h.state === 'unknown' ? s('hd.unknown') : s('hd.none');
   const level = h.state === 'unknown' ? undefined : healthFromProblems(h.problems);
-  return <span className="trio-hd"><HealthDot level={level} title={text} size={10} />{text}</span>;
+  return <span className="trio-hd" title={h.chronicPct != null && h.chronicFromSpans ? tf('hd.chronicSpanTip', lang, {}) : undefined}><HealthDot level={level} title={text} size={10} />{text}</span>;
 }
 
 function Chips({ nav, fixed }: { nav: TrioNav; fixed?: Ref }) {
@@ -464,7 +464,7 @@ export interface FrameProps {
 // v0.10.2498 (ekran görüntüsüyle bakıldı): klasikten gömülen Altyapı / GitOps / HTTP / Mesajlaşma gövdeleri
 // de bölüm başlıklarını, süzgeçlerini ve notlarını çıplak bırakıyordu — onlar da yüzeyde.
 // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-const SURFACE_TABS: ReadonlySet<TrioTab> = new Set<TrioTab>(['backtrace', 'problem', 'trace', 'log', 'degisiklik', 'operasyon', 'altyapi', 'gitops', 'http', 'mesaj']);
+const SURFACE_TABS: ReadonlySet<TrioTab> = new Set<TrioTab>(['backtrace', 'problem', 'trace', 'log', 'degisiklik', 'operasyon', 'altyapi', 'gitops', 'http', 'mesaj', 'sunucu']);
 
 // Topbar başlığı klasik sayfalarla aynı katalog anahtarından (page.*).
 const PAGE_KEY: Record<Kind, string> = { service: 'page.service', endpoint: 'page.endpoint', pod: 'page.pod' };

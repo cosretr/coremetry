@@ -45,7 +45,8 @@ beforeEach(() => { m.red.mockReset(); });
 afterEach(() => { act(() => { root.unmount(); }); host.remove(); });
 
 function Rate({ enabled = true, span, cluster = '' }: { enabled?: boolean; span?: number; cluster?: string }) {
-  return <>{String(useServiceErrorRate('svc-a', { ...W, cluster }, enabled, span))}</>;
+  const r = useServiceErrorRate('svc-a', { ...W, cluster }, enabled, span);
+  return <>{`${r.pct}${r.fromSpans ? ' span' : ''}`}</>;
 }
 
 describe('kronik hata', () => {
@@ -62,7 +63,25 @@ describe('kronik hata', () => {
     expect(m.red).toHaveBeenCalledWith({ from: 0, to: 3600e9 }, ['svc-a'], { env: 'uat', cluster: '' });
     act(() => { root.unmount(); }); host.remove();
     m.red.mockResolvedValue({ services: {} });
-    expect((await mount(<Rate span={7} />)).textContent).toBe('7');
+    expect((await mount(<Rate span={7} />)).textContent).toBe('7 span');
+    act(() => { root.unmount(); }); host.remove();
+    m.red.mockResolvedValue({ source: '', services: {}, notes: ['VM değil'] });
+    expect((await mount(<Rate span={7} />)).textContent).toBe('7 span');
+  });
+  it('metrik okunamadıysa örneklenmiş span oranına düşmez', async () => {
+    m.red.mockRejectedValue(new Error('502'));
+    const el = await mount(<Rate span={17} />);
+    await vi.waitFor(() => expect(m.red).toHaveBeenCalledTimes(2), { timeout: 5000 }); // retry: 1
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(el.textContent).toBe('null');
+    act(() => { root.unmount(); }); host.remove();
+    m.red.mockResolvedValue({ source: 'vm', services: {}, notes: ['http: istek sayısı okunamadı'] });
+    expect((await mount(<Rate span={17} />)).textContent).toBe('null');
+  });
+  it('span oranı başlıkta kaynağını yazar', async () => {
+    const hd = (await mount(head(withErrorRate(NONE, 12, true)))).querySelector<HTMLElement>('.trio-hd')!;
+    expect(hd.textContent).toBe('Kronik hata %12 (span), açık Problem yok');
+    expect(hd.title).toContain("bütün span'lerden");
   });
   it('cluster seçiliyken oran ona daralır; metrikte yoksa bütün cluster\'ların span oranı yazılmaz', async () => {
     m.red.mockResolvedValue({ services: {} });

@@ -125,6 +125,7 @@ describe('Sunucu sekmesi (H1)', () => {
     expect(tabs(el).at(-1)).toBe('Sunucu');
     expect(selected(el)).toBe('Sunucu');
     expect(el.querySelector('[data-testid="host-page"]')?.textContent).toBe('win-host-01');
+    expect(el.querySelector('[data-testid="host-page"]')!.closest('.trio-tb--surface')).toBeTruthy(); // sayfa grisinde çıplak kalmaz
     expect(el.querySelector('[data-testid="service-no-traces"]')).toBeNull();
     expect(el.querySelector('[data-testid="brush"]')).toBeNull();
     await clickTab(el, 'Genel');
@@ -187,6 +188,7 @@ describe('Okunamayan bölümler (H4, H5)', () => {
     m.stub.serviceBundle = boom;
     const el = await mount('/service?name=branch-web');
     expect(line(el)?.textContent).toContain('servis özeti, operasyonlar, endpoint listesi');
+    expect(line(el)!.querySelector('.trio-pstrip__s')).toBeNull(); // tek satıra kırpan sınıf: adlar okunmaz kalırdı
   });
   it('pod listesi okunamazsa "veri yok" demez', async () => {
     m.stub.servicePods = boom;
@@ -330,6 +332,12 @@ describe('Genel sekmesinin cümleleri (D12)', () => {
     const u = new URL(line(el)!.querySelector('a')!.href);
     expect([u.searchParams.get('op'), u.searchParams.get('name')]).toEqual(['POST /orders', 'branch-web']);
   });
+  it('adreste başka ?op= varken bağlantı cümledeki operasyonu açar; cluster seçiliyken kapsamı yazar', async () => {
+    m.stub.serviceOperations = () => [grown];
+    const el = await mount('/service?name=branch-web&compare=prior&range=1h&op=GET%20%2Fa&cluster=cl-a');
+    expect(new URL(line(el)!.querySelector('a')!.href).searchParams.getAll('op')).toEqual(['POST /orders']);
+    expect(line(el)!.textContent).toContain("tüm cluster'lar).");
+  });
   it('artış yoksa cümle yok; kıyas kapalıyken istek de yok', async () => {
     m.stub.serviceOperations = () => [{ ...grown, priorSpanCount: 5000 }];
     expect(line(await mount('/service?name=branch-web&compare=prior&range=1h'))).toBeNull();
@@ -344,6 +352,19 @@ describe('Genel sekmesinin cümleleri (D12)', () => {
     const el = await mount('/service?name=branch-web&range=1h&env=prod');
     expect(el.querySelector('[data-testid="callers"]')?.textContent)
       .toBe('2 servis çağırıyor (tüm ortamlar); en çok çağıran web-bff (çağrı payı %62). İlişkiler →');
+  });
+  it('uzun süre açık sayfada bugünün geçmiş aralığına geçilince satır kalkar', async () => {
+    m.stub.serviceNeighbors = nbs;
+    const t0 = Date.now();
+    const el = await mount('/service?name=branch-web&range=1h');
+    expect(el.querySelector('[data-testid="callers"]')).toBeTruthy();
+    vi.useFakeTimers({ toFake: ['Date'], now: t0 + 4 * 3600_000 });
+    try {
+      window.history.pushState(null, '', `/service?name=branch-web&range=custom:${t0 + 3600_000}-${t0 + 5400_000}`);
+      await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
+      await wait();
+      expect(el.querySelector('[data-testid="callers"]')).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
   it('geçmiş aralıkta satır yok (okuma hep şu anda biter)', async () => {
     m.stub.serviceNeighbors = nbs;

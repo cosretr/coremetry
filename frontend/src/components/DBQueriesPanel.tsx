@@ -75,13 +75,14 @@ const DBQ_FOLD_METRICS = [errPctOf, (r: DBRow) => r.p99Ms];
 // söylenmemesini haklı çıkarmaz (v0.9.349).
 const DBQ_LIMIT = 100;
 
-export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster = '', byCluster = false, range }: {
+export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster = '', env = '', byCluster = false, range }: {
   service: string;
   from: number;
   to: number;
   // v0.10.717 (multi-cluster) — Topbar kapsamı (?cluster=) sorguyu daraltır;
   // byCluster: her cluster ayrı okunur, satır cluster damgası + linki taşır.
   cluster?: string;
+  env?: string; // v0.10.2720 — Topbar ortamı; Genel sekmesindeki kartla aynı kapsam
   byCluster?: boolean;
   range?: TimeRange;
   // v0.5.294 — render expanded on first paint when the caller
@@ -109,14 +110,14 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
     //
     // Bir fazlasını istemek "tam 100 var" ile "100'den fazla var"ı ayırt
     // ediyor — `rows.length === 100` tek başına ikisini ayıramaz.
-    api.serviceDBQueries(service, { from, to, limit: DBQ_LIMIT + 1, cluster: cluster || undefined })
+    api.serviceDBQueries(service, { from, to, limit: DBQ_LIMIT + 1, cluster: cluster || undefined, env: env || undefined })
       .then(rows => {
         const all = rows ?? [];
         setCapped(all.length > DBQ_LIMIT);
         setData(all.slice(0, DBQ_LIMIT));
       })
       .catch(() => { setCapped(false); setData(null); });
-  }, [open, service, from, to, cluster, byCluster]);
+  }, [open, service, from, to, cluster, env, byCluster]);
 
   // Shared sortable + resizable table. Client sort — the panel holds
   // its whole result set (one bounded fetch, limit 100), so there is
@@ -129,8 +130,8 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
   const clusterList = useMemo(() => (open && byCluster ? (clustersQ.data ?? []) : []), [open, byCluster, clustersQ.data]);
   const perCluster = useQueries({
     queries: clusterList.map(c => ({
-      queryKey: ['db-queries', service, from, to, c],
-      queryFn: () => api.serviceDBQueries(service, { from, to, limit: 30, cluster: c }),
+      queryKey: ['db-queries', service, from, to, c, env],
+      queryFn: () => api.serviceDBQueries(service, { from, to, limit: 30, cluster: c, env: env || undefined }),
       staleTime: 60_000,
     })),
   });
@@ -201,7 +202,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
       // Traces drill — /traces filtered by service + db.statement LIKE the
       // normalised form ("?" → "%": every literal variant of the query class).
       traces: (
-        <Link to={tracesURL(service, r, { fromNs: from, toNs: to, cluster: cluster || undefined })} className="dbq-act"
+        <Link to={tracesURL(service, r, { fromNs: from, toNs: to, cluster: cluster || undefined, env: env || undefined })} className="dbq-act"
               title={`Open /traces filtered to ${service} + this query class`}>
           Traces →
         </Link>
