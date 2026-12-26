@@ -156,6 +156,8 @@ const at = (id: string) => host!.querySelector(`[data-testid="${id}"]`);
 beforeEach(() => { m.calls = []; m.compare = p => Promise.resolve(serve(p)); m.why = p => Promise.resolve(serveWhy(p)); localStorage.clear(); });
 afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); root = null; host = null; document.body.innerHTML = ''; });
 
+const WHY = 'Where does the difference come from?';
+
 describe('Explore S6 — A / B farkı', () => {
   it('🔴 iki satırdan seçim: ortak değer süzgece, farklı olan taraflara; tablo, cümle, uyarı', async () => {
     await open(link({ splitBy: ['cluster', NS] }));
@@ -282,7 +284,6 @@ describe('Explore S6 — A / B farkı', () => {
 });
 
 describe('Explore S7 — Fark nereden geliyor?', () => {
-  const WHY = 'Where does the difference come from?';
   it('🔴 sayfa açılışında istenmez; düğmeyle açılır, beş boyutu ve cümleyi yazar; değere basınca inilir', async () => {
     await open(link({ splitBy: ['service.name'] }, SIDES));
     await until(() => !!btn(WHY), 'düğme');
@@ -341,5 +342,72 @@ describe('Explore S7 — Fark nereden geliyor?', () => {
     m.why = p => Promise.resolve(serveWhy(p));
     await click(btn('Try again'));
     await until(() => !!at('why-sentence'), 'yeniden');
+  }, 30000);
+});
+
+describe('Explore S8 — uzun aralıkta önce son 1 saat', () => {
+  const HOUR = 3_600e9;
+  const span = (c: { arg: Record<string, unknown> }) => Math.round((Number(c.arg.to) - Number(c.arg.from)) / HOUR);
+  // Tamamı elle bırakılır; son 1 saat hemen döner.
+  const gated = () => {
+    const g: { done: Array<() => void>; fail: Array<(e: Error) => void> } = { done: [], fail: [] };
+    m.compare = p => (Math.round((Number(p.to) - Number(p.from)) / HOUR) === 1 ? Promise.resolve(serve(p))
+      : new Promise((ok, no) => { g.done.push(() => ok(serve({ ...p, filters: '[]' }))); g.fail.push(no); }));
+    return g;
+  };
+
+  it('🔴 sırayla iki okuma; ilk bölüm adıyla görünür, tamamı gelince yerini alır', async () => {
+    const g = gated();
+    await open(link({ splitBy: ['service.name'] }, SIDES, '24h'));
+    await until(has('checkout'), 'ilk bölüm');
+    expect(compares().map(span)).toEqual([1, 24]);
+    expect(compares()[0].arg.to).toBe(compares()[1].arg.to);
+    expect(at('dims-partial')!.textContent).toBe('Only the last hour for now. The rest of the time range is loading.');
+    expect(btn(WHY)).toBeUndefined(); // panel bütün aralığı okur, yarım bölümün yanında açılmaz
+    await act(async () => { g.done[0](); });
+    await until(() => !at('dims-partial'), 'tamamı');
+    expect(has('checkout')()).toBe(true);
+    expect(btn(WHY)).toBeTruthy();
+    expect(compares()).toHaveLength(2);
+  }, 30000);
+
+  it('🔴 tamamı süre sınırını aşarsa ilk bölüm sebebiyle kalır; yeniden denenir', async () => {
+    const g = gated();
+    await open(link({ splitBy: ['service.name'] }, SIDES, '24h'));
+    await until(has('checkout'), 'ilk bölüm');
+    await act(async () => { g.fail[0](new Error('HTTP 504: {"code":"timeout","error":"Too slow.","errorTr":"Yavaş."}')); });
+    await until(() => !!at('dims-partial')?.textContent!.includes('Too slow.'), 'sebep');
+    expect(at('dims-partial')!.textContent).toContain('Only the last hour is shown.');
+    expect(has('checkout')()).toBe(true);
+    await click(btn('Try again'));
+    await until(() => g.done.length === 2, 'ikinci deneme');
+    await act(async () => { g.done[1](); });
+    await until(() => !at('dims-partial'), 'tamamı');
+  }, 30000);
+
+  it('sayfadan çıkınca süren okuma iptal edilir; kısa aralıkta tek okuma', async () => {
+    gated();
+    await open(link({ splitBy: ['service.name'] }, SIDES, '24h'));
+    await until(() => compares().length === 2, 'tamamının isteği');
+    act(() => { root!.unmount(); }); root = null;
+    expect(compares()[1].signal!.aborted).toBe(true);
+    m.calls = [];
+    m.compare = p => Promise.resolve(serve(p));
+    await open(link({ splitBy: ['service.name'] }, SIDES, '1h'));
+    await until(has('checkout'), 'satır');
+    expect(compares().map(span)).toEqual([1]);
+    expect(at('dims-partial')).toBeNull();
+  }, 30000);
+
+  it('ilk bölüm boşsa ya da düşerse gösterilmez, tamamı yine istenir', async () => {
+    for (const bad of [() => Promise.resolve({ ...serve({}), rows: [], total: { groups: 0, a: side([]), b: side([]) } }), () => Promise.reject(new Error('HTTP 504: x'))]) {
+      m.calls = [];
+      m.compare = p => (Math.round((Number(p.to) - Number(p.from)) / HOUR) === 1 ? bad() : new Promise(() => {}));
+      await open(link({ splitBy: ['service.name'] }, SIDES, '24h'));
+      await until(() => compares().length === 2, 'tamamının isteği');
+      await settle();
+      expect(at('dims-partial')).toBeNull();
+      expect(at('ab-empty')).toBeNull();
+    }
   }, 30000);
 });

@@ -216,6 +216,21 @@ func TestSpansContributionCases(t *testing.T) {
 	}
 }
 
+// 🔴 Değer başına katkı, elle hesapla: toplam testi yanlış dağıtımı görmez.
+// A: x 800×100 ms, y 200×300 ms → 140. B: x 500×100, y 500×400 → 250. Fark 110.
+func TestSpansContributionPerValue(t *testing.T) {
+	p := mustContribution(t, contribA, contribB, ContributionDuration, false)
+	res := p.assemble(SpansContributionResult{}, rawOf(0, []cell{{"x", 800, 800 * 100e6, 500, 500 * 100e6}, {"y", 200, 200 * 300e6, 500, 500 * 400e6}}))
+	want := map[string][3]float64{"x": {12, 0, 12}, "y": {98, 50, 48}} // katkı, kendi, pay
+	for _, r := range res.Dims[0].Rows {
+		for i, got := range []float64{r.Contribution, *r.Own, *r.Mix} {
+			if math.Abs(got-want[r.Value][i]) > 1e-9 {
+				t.Errorf("%s %d: %v, beklenen %v", r.Value, i, got, want[r.Value][i])
+			}
+		}
+	}
+}
+
 // Düzeltme açıkken pay ve ortalama ağırlıklı, "az kayıt" etkin kayıttır.
 func TestSpansContributionWeightedSide(t *testing.T) {
 	p := mustContribution(t, contribA, contribB, ContributionDuration, true)

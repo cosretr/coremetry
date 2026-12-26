@@ -202,6 +202,15 @@ export function compareParams(q: BuilderQuery, from: number, to: number, ab?: { 
   };
 }
 
+// Uzun aralıkta önce son 1 saat okunur (explore-ab S8, karar 5): o bölümün KENDİ
+// sonucu, tahmin değil. Kısa aralıkta ek okuma yapılmaz.
+const HOUR_NS = 3_600e9;
+const HEAD_FROM_NS = 3 * HOUR_NS;
+/** Son 1 saatin parametreleri; null = aralık tek seferde okunur. */
+export function headParams(p: SpansCompareParams): SpansCompareParams | null {
+  return p.to - p.from >= HEAD_FROM_NS ? { ...p, from: p.to - HOUR_NS } : null;
+}
+
 export type LatencyAgg = 'avg' | 'p50' | 'p95' | 'p99';
 const LATENCY_FIELD: Record<LatencyAgg, 'avgMs' | 'p50Ms' | 'p95Ms' | 'p99Ms'> = {
   avg: 'avgMs', p50: 'p50Ms', p95: 'p95Ms', p99: 'p99Ms',
