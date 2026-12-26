@@ -48,6 +48,14 @@ func proxyFor(o *config.OpAMP, target string) (*url.URL, error) {
 	return pc.ProxyFunc()(u)
 }
 
+// Proxy and Dialer — the same way out for the check before an install.
+func Proxy(o *config.OpAMP, target string) (*url.URL, error) { return proxyFor(o, target) }
+
+// Dialer connects to an address through proxy (nil = direct).
+func Dialer(proxy *url.URL, tlsCfg *tls.Config) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return dialer(proxy, tlsCfg)
+}
+
 // dialer connects through proxy (nil = direct). Every step ends with ctx.
 func dialer(proxy *url.URL, tlsCfg *tls.Config) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	d := &net.Dialer{Timeout: 30 * time.Second}

@@ -131,7 +131,9 @@ Konfig aynıysa okuma yapılmaz.
 `Authorization: Bearer cma_…` başlığını doğrular, yoksa 401 döner. Token bir kapsam taşır:
 `{env, fleet?}`. İlk `AgentToServer` mesajındaki `deployment.environment.name` kapsamla uyuşmazsa bağlantı
 `ServerErrorResponse` ile kapatılır. Token iptal edilince o token'la bağlanmış bağlantılar en geç 1 sn'de
-kapanır. Her ajan satırı `token_id` taşır. Ajan başına kimlik bilgisi (supervisor `AcceptsOpAMPConnectionSettings`
+kapanır. İstisna: kurulum paketinin token'ı (`pkg_`, v0.10.2719). İptal ya da süre dolumu yeni sunucuyu durdurur, eklenmiş
+sunucular bağlı kalır ve aynı token'la yeniden bağlanır; bu, bağlantı açılırken değil her mesajda denetlenir. Kapanmış paketle dakikada
+20'den çok sunucu geri çevrilirse o paketin yeni bağlantıları saniyede 5'e iner (`refusals.go`). Her ajan satırı `token_id` taşır. Ajan başına kimlik bilgisi (supervisor `AcceptsOpAMPConnectionSettings`
 ile başlık rotasyonu, X6) Faz 4'e kalır. Denetim kayıtları: `opamp.token.create|revoke`,
 `opamp.config.publish|rollback`, `opamp.agent.forget|restart`, `opamp.package.approve`. Hepsi `s.audit`
 üzerinden geçer ve sırrın hiçbir parçasını içermez. Reddedilen: `cmk_` kullanmak; ajan token'ı sızarsa UI/API

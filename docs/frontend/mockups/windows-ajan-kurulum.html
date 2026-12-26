@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="tr" data-theme="redhat">
+<head>
+<meta charset="utf-8">
+<title>Windows ajanı kurulumu (tıklanabilir mockup)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Statik mockup; ürün kodu değildir. Belirteç değerleri ve kabuk external-gruplu.html'den (kaynağı
+   frontend/src/styles/globals.css). Ağ isteği yok. Adlar ve adresler uydurma. */
+:root{
+  --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sp-2:4px;--sp-3:6px;--sp-4:8px;--sp-5:10px;--sp-6:12px;--sp-7:16px;--sp-8:24px;
+  --fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:18px;
+  --row-h:36px;--hit-min:24px;
+}
+[data-theme="dark"]{
+  --bg0:#09090b;--bg1:#18181b;--bg2:#212125;--bg3:#27272a;--field-bg:var(--bg2);
+  --border:#3f3f46;--divider:#2c2c31;--border-strong:#71717a;--border-control:#52525b;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--text-faint:#71717a;
+  --brand:#E30613;--accent:#2d73d8;--accent2:#6ba6fb;--accent-hover:#1d65c9;--focus:#6ba6fb;--on-accent:#ffffff;
+  --accent-bg:#253040;--accent-border:#294d82;--accent-soft:color-mix(in srgb, #2d73d8 16%, transparent);
+  --ok:#4db96b;--err:#fe7f73;--warn:#f3b94c;--warn-solid:#f3b94c;--info:#6ba6fb;
+  --ok-bg:#293933;--warn-bg:#3d392f;--err-bg:#3e3234;--info-bg:#253040;--err-solid:#cc4740;
+  --purple:#a371f7;--teal:#39c5cf;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.25);--shadow-md:0 6px 20px rgba(0,0,0,.45);--shadow-pop:0 8px 24px rgba(0,0,0,.45);
+  --radius-xs:4px;--radius-sm:6px;--radius:8px;--radius-lg:12px;
+  color-scheme:dark;
+}
+[data-theme="redhat"]{
+  --bg0:#f4f4f5;--bg1:#ffffff;--bg2:#fafafa;--bg3:#ececee;--field-bg:var(--bg1);
+  --border:#e4e4e7;--divider:#ebebed;--border-strong:#71717a;--border-control:#a1a1aa;
+  --text:#09090b;--text2:#52525b;--text3:#63636b;--text-faint:#8b8b93;
+  --brand:#ee0000;--accent:#0066cc;--accent2:#0066cc;--accent-hover:#004080;--focus:#0066cc;--on-accent:#ffffff;
+  --accent-bg:#e7f1fa;--accent-border:#bee1f4;--accent-soft:rgba(0,102,204,.08);
+  --ok:#317928;--err:#c9190b;--warn:#795600;--warn-solid:#b08307;--info:#0066cc;
+  --ok-bg:#eef4ed;--warn-bg:#fdf5e0;--err-bg:#fbefee;--info-bg:#e7f1fa;--err-solid:#c9190b;
+  --purple:#8476d1;--teal:#009596;
+  --shadow-sm:0 1px 2px rgba(21,21,21,.08);--shadow-md:0 4px 16px rgba(21,21,21,.10);--shadow-pop:0 8px 24px rgba(21,21,21,.16);
+  --radius-xs:3px;--radius-sm:4px;--radius:6px;--radius-lg:8px;
+  color-scheme:light;
+}
+/* redhat: koyu kenar çubuğu — yüzey belirteçleri yalnız #sidebar içinde yeniden eşlenir (globals.css emsali) */
+[data-theme="redhat"] #sidebar{
+  --bg1:#18181b;--bg2:#212125;--bg3:#27272a;--border:#3f3f46;--divider:#2c2c31;
+  --text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--accent2:#73bcf7;--accent-bg:#253040;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg0);color:var(--text);font-family:var(--font-sans);font-size:var(--fs-sm);line-height:1.45}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--radius-xs)}
+.mono{font-family:var(--font-mono)}
+.t2{color:var(--text2)}.t3{color:var(--text3)}
+.err{color:var(--err)}.warn{color:var(--warn)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sp{flex:1}
+svg.ic{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+
+/* ── mockup araçları: ürün çerçevesinin DIŞINDA, mor kesikli çerçeveyle ayrılır ── */
+.aid{border:2px dashed var(--purple);background:var(--bg1)}
+.aid-l{font-size:var(--fs-sm);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--purple)}
+#aidbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:6px 12px;border-width:0 0 2px}
+#aidbar .grp{display:inline-flex;align-items:center;gap:6px;color:var(--text2)}
+.aseg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden}
+.aseg button{all:unset;padding:3px 9px;cursor:pointer;color:var(--text2);border-left:1px solid var(--border-control)}
+.aseg button:first-child{border-left:0}
+.aseg button[aria-pressed="true"]{background:var(--bg3);color:var(--text);font-weight:700;box-shadow:inset 0 -2px 0 var(--purple)}
+.aseg button:focus-visible,.alink:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.alink{all:unset;cursor:pointer;color:var(--purple);font-weight:600}
+
+
+/* ── kabuk ── */
+#app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+#sidebar{background:var(--bg1);border-right:1px solid var(--border);color:var(--text2);font-size:var(--fs-md)}
+.sb-logo{display:flex;align-items:center;gap:8px;height:52px;padding:0 14px;border-bottom:1px solid var(--border);color:var(--text);font-weight:700;font-size:var(--fs-xl)}
+.sb-g{font-size:var(--fs-sm);font-weight:600;letter-spacing:.06em;color:var(--text3);padding:14px 16px 4px}
+.sb-i{display:flex;align-items:center;gap:8px;padding:7px 16px 7px 20px;border-left:3px solid transparent;color:var(--text2)}
+a.sb-i:hover{text-decoration:none;color:var(--text);background:var(--bg2)}
+.sb-i.on{color:var(--accent2);background:var(--bg2);border-left-color:var(--accent2)}
+.sb-c{margin-left:auto;background:var(--err-solid);color:var(--on-accent);border-radius:999px;padding:0 6px;font-size:var(--fs-sm);font-weight:600}
+.main{min-width:0;display:flex;flex-direction:column}
+#topbar{height:52px;background:var(--bg1);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 16px;min-width:0}
+#tb-title{font-size:var(--fs-xl);font-weight:650;white-space:nowrap;margin-right:8px}
+.tb-search{display:flex;align-items:center;gap:8px;flex:1 1 220px;max-width:480px;min-width:0;height:32px;border:1px solid var(--border-control);background:var(--field-bg);border-radius:var(--radius-sm);padding:0 10px;color:var(--text3);font-size:var(--fs-md);white-space:nowrap;overflow:hidden}
+.tb-search span:first-of-type{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.ib{all:unset;display:inline-grid;place-items:center;min-width:30px;height:30px;border:1px solid var(--border-control);border-radius:var(--radius-sm);color:var(--text2);background:var(--field-bg);cursor:pointer;font-size:var(--fs-md);padding:0 6px;box-sizing:border-box}
+.ib:hover{border-color:var(--border-strong);color:var(--text)}
+.ib:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#content{padding:12px 16px 40px;min-width:0}
+#view{min-width:0}
+
+/* ── alanlar ve düğmeler (globals.css: alan 13px, 5px 10px; düğme dolgusu --accent; ikincil tonlu) ── */
+.fld{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--border-control);border-radius:var(--radius-sm);background:var(--field-bg);color:var(--text);font-family:inherit;font-size:var(--fs-md);white-space:nowrap;min-width:0;max-width:100%}
+select.fld{padding:0 6px 0 9px;cursor:pointer}
+input.fld{width:96px}
+input.fld::placeholder,.fld input::placeholder{color:var(--text3)}
+button.fld{cursor:pointer}
+.fld:hover{border-color:var(--border-strong)}
+.fld:focus-within,.fld:focus{outline:none;border-color:var(--focus)}
+.fld .car{color:var(--text3);margin-left:2px}
+.fld .lbl{color:var(--text3)}
+.fld input{all:unset;flex:1;min-width:0;font-size:var(--fs-md);color:var(--text)}
+.fld .ic{color:var(--text3)}
+.kbd{display:inline-block;border:1px solid var(--border);border-radius:var(--radius-xs);padding:0 5px;color:var(--text3);font-size:var(--fs-sm);line-height:16px;font-family:var(--font-mono)}
+.chk{display:inline-flex;align-items:center;gap:6px;height:30px;color:var(--text2);white-space:nowrap;cursor:pointer}
+.chk input{accent-color:var(--accent);margin:0}
+.b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius-sm);font-size:var(--fs-md);cursor:pointer;white-space:nowrap}
+.b:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.b.pri{background:var(--accent);color:var(--on-accent)}
+.b.pri:hover{background:var(--accent-hover)}
+.b.sec{background:var(--accent-bg);color:var(--accent2);border-color:var(--accent-border)}
+.b.sec:hover{border-color:var(--accent2)}
+.b.sec[aria-pressed="true"]{border-color:var(--accent2);font-weight:600}
+.b.gh{color:var(--text2)}
+.b.gh:hover{background:var(--bg2);color:var(--text)}
+.b.dng{color:var(--err)}
+.b.sm{height:26px;padding:0 10px}
+.b[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--border-control);border-radius:var(--radius-sm);overflow:hidden;background:var(--field-bg);flex:none}
+.seg button{all:unset;display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;color:var(--text2);cursor:pointer;border-left:1px solid var(--border-control);font-size:var(--fs-md);white-space:nowrap}
+.seg.sm button{height:24px}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--accent-bg);color:var(--accent2);font-weight:600}
+.seg button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.seg .n{color:var(--text3);font-weight:400}
+
+/* ── 3–4 · tablo kartı: tablo üstü şerit + tablo + sayfalayıcı ── */
+.tcard{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);min-width:0}
+.ttop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 10px 7px 12px;border-bottom:1px solid var(--divider);min-height:42px}
+.tt-l{display:flex;align-items:center;gap:6px;color:var(--text2);white-space:nowrap;min-width:0}
+.tt-l b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.tt-r{display:flex;align-items:center;gap:8px;margin-left:auto}
+.ttop.bulk{background:var(--accent-bg)}
+.info{all:unset;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--text3);cursor:pointer}
+.info:hover{color:var(--text);background:var(--bg3)}
+.info:focus-visible{outline:2px solid var(--focus)}
+.vopts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--divider);background:var(--bg2);color:var(--text3)}
+.vopts .fld{height:26px}
+.tscroll{overflow-x:auto}
+table.dt{width:100%;border-collapse:collapse;table-layout:fixed}
+.dt th,.dt td{height:var(--row-h);padding:0 10px;border-bottom:1px solid var(--divider);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt tbody tr:last-child td{border-bottom:0}
+.dt thead th{font-weight:500;color:var(--text3);background:var(--bg1)}
+.dt th.num,.dt td.num{text-align:right;font-variant-numeric:tabular-nums}
+.dt th .arr{margin-left:3px;color:var(--text)}
+.dt th .fn{display:inline-block;margin-left:4px;opacity:0;color:var(--text3);vertical-align:-2px}
+.dt th:hover .fn{opacity:1}
+.dt td.c{padding:0}
+.dt a.rl{display:flex;align-items:center;gap:8px;height:var(--row-h);padding:0 10px;color:inherit;min-width:0;text-decoration:none}
+.dt td.num a.rl{justify-content:flex-end}
+.dt tbody tr.lk:hover>td{background:var(--bg2)}
+.dt tbody tr.sel>td{background:var(--accent-bg)}
+.dt tr.agg>td{background:var(--bg2);font-weight:600;color:var(--text)}
+.dt tr.agg>td .t3{font-weight:400}
+.dt td.act,.dt th.act{padding:0;text-align:center}
+.dt td.cb,.dt th.cb{padding:0 0 0 12px}
+.dt td.cb input,.dt th.cb input{accent-color:var(--accent);margin:0;vertical-align:middle}
+.rowm{all:unset;display:inline-grid;place-items:center;width:28px;height:26px;border-radius:var(--radius-sm);color:var(--text3);opacity:.6;cursor:pointer;font-size:var(--fs-lg);letter-spacing:1px}
+.dt tr:hover .rowm,.rowm:focus-visible,.rowm[aria-expanded="true"]{opacity:1;color:var(--text)}
+.rowm:hover{background:var(--bg3)}
+.rowm:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mid{display:flex;min-width:0;white-space:pre}
+.mid .h{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mid .t{flex:none}
+.v{flex:none}
+.hd{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--text3);flex:none}
+.hd.bad{background:var(--err);border-color:var(--err)}
+.pin{color:var(--text2);flex:none;margin-right:-4px} /* sabitleme sapma değil: renksiz (T9) */
+.nerr{display:none}
+.spark{flex:0 1 64px;width:64px;height:16px;min-width:0}
+.spark polyline{fill:none;stroke:var(--text3);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.spark.dv polyline{stroke:var(--err)}
+.spark polygon{stroke:none;fill:none}
+.spark.dv polygon{fill:var(--err);opacity:.12}
+
+
+.b{text-decoration:none}
+#aidbar{position:sticky;top:0;z-index:30}
+.dt a.rl{font:inherit}
+.set{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px}
+.subnav{display:flex;flex-direction:column;gap:1px}
+.subnav span{padding:6px 10px;border-radius:var(--radius-sm);color:var(--text2);font-size:var(--fs-md)}
+.subnav .on{background:var(--accent-bg);color:var(--accent2);font-weight:600}
+.subnav .h{font-size:var(--fs-sm);font-weight:600;color:var(--text3)}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.head h1{margin:0;font-size:var(--fs-lg);font-weight:600}
+.fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.st{display:inline-flex;align-items:center;gap:6px;color:var(--text2)}
+.st i{width:8px;height:8px;border-radius:50%;background:var(--text3);flex:none}
+.st.ok i{background:var(--ok)}.st.wa i{background:var(--warn-solid)}.st.er i{background:var(--err)}
+.st.wa{color:var(--warn)}.st.er{color:var(--err)}
+table.dt{min-width:760px}
+.dt .open>td{background:var(--accent-bg)}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:20;overflow:auto}
+.dlg{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-pop);width:min(600px,100%)}
+.dlg header,.dw header{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--divider)}
+.dlg h2,.dw h2{margin:0;font-size:var(--fs-lg);font-weight:600}
+.dlg .bd{padding:16px;display:flex;flex-direction:column;gap:14px;font-size:var(--fs-md)}
+.dlg footer{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--divider)}
+.x{all:unset;margin-left:auto;cursor:pointer;color:var(--text3);width:24px;height:24px;display:grid;place-items:center;border-radius:var(--radius-sm)}
+.x:hover{background:var(--bg3);color:var(--text)}.x:focus-visible{outline:2px solid var(--focus)}
+.f{display:grid;grid-template-columns:130px minmax(0,1fr);gap:6px 12px;align-items:center}
+.f .fld,.f select.fld,.f input.fld{width:100%}
+.f .hint{grid-column:2;color:var(--text3);font-size:var(--fs-sm);margin-top:-2px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.steps>li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px}
+.steps .n{width:22px;height:22px;border-radius:50%;border:1px solid var(--border-control);display:grid;place-items:center;font-size:var(--fs-sm);color:var(--text2)}
+.steps .done .n{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.steps p{margin:0 0 6px}.steps b{font-weight:600}
+.cmd{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 6px 6px 10px;font-family:var(--font-mono);font-size:var(--fs-md)}
+.cmd code{flex:1;min-width:0;overflow-wrap:anywhere;font-family:inherit}
+.box{border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.box.wa{background:var(--warn-bg);border-color:var(--warn-solid)}
+.box.ok{background:var(--ok-bg);border-color:var(--ok)}
+.box p{margin:0}.box p+p{margin-top:6px}
+.found{display:flex;flex-direction:column;gap:0;border:1px solid var(--border);border-radius:var(--radius-sm)}
+.found div{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:7px 10px;border-top:1px solid var(--divider)}
+.found div:first-child{border-top:0}.found .mono{font-weight:500}.found .st{margin-left:auto}
+.dw{position:fixed;top:62px;right:0;bottom:0;width:min(520px,100%);background:var(--bg1);border-left:1px solid var(--border);box-shadow:var(--shadow-pop);z-index:20;overflow:auto;font-size:var(--fs-md)}
+.dw .bd{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+.kv{display:grid;grid-template-columns:140px minmax(0,1fr);gap:6px 12px;margin:0}.kv dt{color:var(--text3)}.kv dd{margin:0;overflow-wrap:anywhere}
+.sec{padding:14px 16px;border-top:1px solid var(--divider);display:flex;flex-direction:column;gap:10px;font-size:var(--fs-md)}
+.sec h2{margin:0;font-size:var(--fs-md);font-weight:600}
+.sec .f{max-width:640px}
+.tcard+.tcard{margin-top:14px}
+.srv{padding:20px 16px;max-width:980px;margin:0 auto}
+.srv h1{font-size:var(--fs-xl);margin:0 0 4px}.srv>p{margin:0 0 14px;color:var(--text2);font-size:var(--fs-md)}
+.ps{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--bg1)}
+.ps .tt{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--bg3);color:var(--text2)}
+.ps pre{margin:0;padding:14px 16px;font-family:var(--font-mono);font-size:var(--fs-md);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.ps .o{color:var(--ok)}.ps .e{color:var(--err)}.ps .w{color:var(--warn)}.ps .m{color:var(--text3)}
+.notes{margin:24px 16px;padding:14px 18px;font-size:var(--fs-md);line-height:1.55}
+.notes h2{font-size:var(--fs-lg);margin:14px 0 6px}.notes li{margin:4px 0}.notes ol,.notes ul{margin:0;padding-left:20px;max-width:980px}
+@media (max-width:900px){#app{grid-template-columns:minmax(0,1fr)}#sidebar,.tb-search{display:none}.set{grid-template-columns:minmax(0,1fr)}.subnav{display:none}#topbar .fld{display:none}}
+@media (max-width:520px){.f,.kv{grid-template-columns:minmax(0,1fr)}.f .hint{grid-column:1}}
+</style>
+</head>
+<body>
+<div id="aidbar" class="aid">
+  <span class="aid-l">Mockup araçları — ürünün parçası değil</span>
+  <span class="grp">Ekran <span class="aseg" id="a-s" style="flex-wrap:wrap"><button type="button" data-go="list">1 Liste</button><button type="button" data-go="form">2 Sunucu ekle</button><button type="button" data-go="wait">3 Bekliyor</button><button type="button" data-go="done">4 Bağlandı</button><button type="button" data-go="drawer">5 Veri gelmiyor</button><button type="button" data-go="server">6 Sunucuda</button><button type="button" data-go="setup">7 Kurulum ayarları</button><button type="button" data-go="gw">8 Adres değiştir</button><button type="button" data-go="gwres">9 Adres sonucu</button><button type="button" data-go="first">İlk kullanım</button></span></span>
+  <span class="grp">Tema <span class="aseg" id="a-t"><button type="button" data-t="redhat">Kurumsal</button><button type="button" data-t="dark">Koyu</button></span></span>
+  <a class="alink" href="#notlar">Notlar ↓</a>
+</div>
+
+<div id="app" data-on="list form wait done drawer setup gw gwres first">
+<aside id="sidebar" aria-label="Ürün menüsü">
+      <div class="sb-logo">
+        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="var(--brand)"/><path d="M3.5 12h3.6l2-5.2 3.2 9 2.1-5.3h4.1" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span><span style="color:var(--brand)">Core</span>metry</span>
+      </div>
+      <div class="sb-g">TRİYAJ</div>
+      <span class="sb-i">Problemler <span class="sb-c">6</span></span>
+      <span class="sb-i">Hatalar</span><span class="sb-i">Değişiklikler</span>
+      <div class="sb-g">SERVİSLER</div>
+      <span class="sb-i">Servisler</span>
+      <span class="sb-i">Endpoint'ler</span><span class="sb-i">Cluster'lar</span><span class="sb-i">Veritabanları</span><span class="sb-i">Mesajlaşma</span><span class="sb-i">Dış API'ler</span><span class="sb-i">Topoloji</span>
+      <div class="sb-g">SİNYALLER</div>
+      <span class="sb-i">Trace'ler</span>
+      <span class="sb-i">Loglar</span><span class="sb-i">Metrikler</span>
+      <div class="sb-g">▸ ÇALIŞMA ALANLARI</div><div class="sb-g">▸ ALARMLAR</div><div class="sb-g">SİSTEM</div><span class="sb-i on">Ayarlar</span>
+    </aside>
+  <div class="main">
+    <header id="topbar"><span id="tb-title">Ayarlar</span><div class="tb-search"><span>Servis, trace ID, sayfa veya ayar ara…</span><span class="kbd">⌘K</span></div><span class="sp"></span></header>
+    <main id="content"><div class="set">
+      <nav class="subnav" aria-label="Ayar bölümleri"><span class="h">Ayarlar</span><span>Bildirim kanalları</span><span>API token'ları</span><span>Cluster'lar</span><span class="on">Agents</span><span>Oracle</span><span>Elasticsearch</span><span>Saklama süresi</span><span>Yedekleme</span></nav>
+      <div style="min-width:0">
+        <div class="head"><h1>Agents</h1>
+          <span class="sp"></span>
+          <span class="seg sm" role="group" aria-label="Agents bölümü"><button type="button" data-go="list" data-tab="list">Ajanlar</button><button type="button">Konfigler</button><button type="button" data-go="setup" data-tab="setup">Kurulum</button><button type="button">Token'lar</button></span>
+          <button type="button" class="b pri" data-go="form">Sunucu ekle</button>
+        </div>
+
+        <div data-on="list form wait done drawer first">
+          <div class="fbar"><label class="fld" style="width:220px"><input type="text" placeholder="Sunucu ara" aria-label="Sunucu ara" readonly></label><span class="fld"><span class="lbl">Ortam</span> Tümü <span class="car">▾</span></span><span class="fld"><span class="lbl">Durum</span> Tümü <span class="car">▾</span></span><span class="t3">5 sunucu</span></div>
+          <div class="tcard"><div class="tscroll"><table class="dt" aria-label="Ajanlar"><colgroup><col><col style="width:130px"><col style="width:80px"><col style="width:90px"><col style="width:120px"><col style="width:120px"></colgroup>
+          <thead><tr><th>Sunucu</th><th>Durum</th><th>Ortam</th><th>Grup</th><th>Ajan sürümü</th><th>Son görülme</th></tr></thead><tbody><tr class="lk" data-h="app-win-01"><td class="c"><a class="rl mono" href="#"><span class="tx">app-win-01</span></a></td><td class="c"><a class="rl" href="#"><span class="st ok"><i></i>Sağlıklı</span></a></td><td class="c"><a class="rl " href="#"><span class="tx">prep</span></a></td><td class="c"><a class="rl " href="#"><span class="tx">web</span></a></td><td class="c"><a class="rl mono" href="#"><span class="tx">0.10.2703</span></a></td><td class="c"><a class="rl t3" href="#"><span class="tx">şimdi</span></a></td></tr><tr class="lk" data-h="app-win-02"><td class="c"><a class="rl mono" href="#"><span class="tx">app-win-02</span></a></td><td class="c"><a class="rl" href="#"><span class="st ok"><i></i>Sağlıklı</span></a></td><td class="c"><a class="rl " href="#"><span class="tx">prep</span></a></td><td class="c"><a class="rl " href="#"><span class="tx">web</span></a></td><td class="c"><a class="rl mono" href="#"><span class="tx">0.10.2703</span></a></td><td class="c"><a class="rl t3" href="#"><span class="tx">şimdi</span></a></td></tr><tr class="lk" data-h="app-win-03"><td class="c"><a class="rl mono" href="#" data-go="drawer"><span class="tx">app-win-03</span></a></td><td class="c"><a class="rl" href="#" data-go="drawer"><span class="st er"><i></i>Veri gelmiyor</span></a></td><td class="c"><a class="rl " href="#" data-go="drawer"><span class="tx">prep</span></a></td><td class="c"><a class="rl " href="#" data-go="drawer"><span class="tx">web</span></a></td><td class="c"><a class="rl mono" href="#" data-go="drawer"><span class="tx">0.10.2703</span></a></td><td class="c"><a class="rl t3" href="#" data-go="drawer"><span class="tx">şimdi</span></a></td></tr><tr class="lk" data-h="batch-win-01"><td class="c"><a class="rl mono" href="#"><span class="tx">batch-win-01</span></a></td><td class="c"><a class="rl" href="#"><span class="st ok"><i></i>Sağlıklı</span></a></td><td class="c"><a class="rl " href="#"><span class="tx">prod</span></a></td><td class="c"><a class="rl " href="#"><span class="tx">batch</span></a></td><td class="c"><a class="rl mono" href="#"><span class="tx">0.10.2703</span></a></td><td class="c"><a class="rl t3" href="#"><span class="tx">şimdi</span></a></td></tr><tr class="lk" data-h="batch-win-02"><td class="c"><a class="rl mono" href="#"><span class="tx">batch-win-02</span></a></td><td class="c"><a class="rl" href="#"><span class="st wa"><i></i>Çevrimdışı</span></a></td><td class="c"><a class="rl " href="#"><span class="tx">prod</span></a></td><td class="c"><a class="rl " href="#"><span class="tx">batch</span></a></td><td class="c"><a class="rl mono" href="#"><span class="tx">0.10.2698</span></a></td><td class="c"><a class="rl t3" href="#"><span class="tx">2 sa önce</span></a></td></tr></tbody></table></div></div>
+        </div>
+
+        <div data-on="setup gw gwres">
+          <div class="tcard">
+            <div class="ttop"><span class="tt-l"><b>Kurulum paketleri</b></span></div>
+            <div class="tscroll"><table class="dt" aria-label="Kurulum paketleri"><colgroup><col style="width:150px"><col><col style="width:140px"><col style="width:140px"><col style="width:120px"><col style="width:100px"></colgroup>
+            <thead><tr><th>Ortam / grup</th><th>İndiren</th><th>Bitiş</th><th class="num">Eklenen sunucu</th><th>Durum</th><th></th></tr></thead><tbody>
+            <tr><td>prep / web</td><td class="t2">yonetici@example.com</td><td class="t2">1 Oca 2027</td><td class="num">3</td><td><span class="st ok"><i></i>Geçerli</span></td><td><button type="button" class="b gh dng sm">İptal et</button></td></tr>
+            <tr><td>prod / batch</td><td class="t2">yonetici@example.com</td><td class="t2">28 Ara 2026</td><td class="num">2</td><td><span class="st ok"><i></i>Geçerli</span></td><td><button type="button" class="b gh dng sm">İptal et</button></td></tr>
+            <tr><td>prep</td><td class="t2">ikinci.yonetici@example.com</td><td class="t2">12 Ara 2026</td><td class="num">1</td><td><span class="st"><i></i>Süresi doldu</span></td><td></td></tr>
+            </tbody></table></div>
+            <div class="sec"><span class="t3">İptal edilen paketle yeni sunucu eklenemez. Kurulmuş sunucular çalışmaya devam eder.</span></div>
+          </div>
+          <div class="tcard">
+            <div class="sec" style="border-top:0"><h2>Paketlere yazılan adresler</h2><span class="t3">Bir kez girilir, sonraki her pakette hazır gelir. Buradaki değişiklik yalnız yeni paketleri etkiler.</span>
+              <div class="f"><label for="g1">Collector adresi</label><input id="g1" class="fld" value="otel-collector.example.internal:4317" readonly>
+              <label for="g4">İzinli alan adları</label><input id="g4" class="fld" value="*.example.internal" readonly><span class="hint">Kurulu sunucuların Collector adresi sonradan yalnız bu adlara değiştirilebilir. Bu liste kurulu sunucularda uzaktan değişmez.</span>
+              <label for="g2">Coremetry adresi</label><input id="g2" class="fld" value="https://coremetry-opamp.example.internal" readonly>
+              <span>Kurum sertifikası</span><span class="fld">kurum-ca.pem · 2029'a kadar geçerli <span class="sp"></span><a href="#">Değiştir</a></span>
+              <label for="g3">Vekil sunucu</label><input id="g3" class="fld" placeholder="Yok" readonly><span class="hint">Yalnız Collector'a giden veri için. Boşsa doğrudan bağlanır.</span></div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="b pri">Kaydet</button><button type="button" class="b sec" data-go="gw">Kurulu sunucularda Collector adresini değiştir</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></main>
+  </div>
+</div>
+
+<div class="scrim" data-on="form wait done first"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt">
+  <header><h2 id="dt">Sunucu ekle</h2><button type="button" class="x" data-go="list" aria-label="Kapat">✕</button></header>
+
+  <div data-on="first"><div class="bd"><div class="box wa"><p><b>Önce Collector adresini girin.</b></p><p>Paket bu adresle hazırlanır. Bir kez girmeniz yeterli.</p></div></div>
+    <footer><button type="button" class="b gh" data-go="list">Vazgeç</button><button type="button" class="b pri" data-go="setup">Kurulum ayarlarını aç</button></footer></div>
+
+  <div data-on="form"><div class="bd">
+    <div class="f"><label for="e1">Ortam</label><select id="e1" class="fld"><option>prep</option><option>prod</option><option>test</option></select>
+    <label for="e2">Grup</label><input id="e2" class="fld" value="web"><span class="hint">İsteğe bağlı. Aynı gruptaki sunuculara birlikte ayar yayınlayabilirsiniz.</span>
+    <label for="e3">Paket geçerliliği</label><select id="e3" class="fld"><option>7 gün</option><option>1 gün</option><option>30 gün</option></select></div>
+    <span class="t2">Aynı paketi istediğiniz kadar sunucuda kullanabilirsiniz.</span></div>
+    <footer><button type="button" class="b gh" data-go="list">Vazgeç</button><button type="button" class="b pri" data-go="wait">Paketi indir</button></footer></div>
+
+  <div data-on="wait done"><div class="bd">
+    <ol class="steps">
+      <li class="done"><span class="n">✓</span><div><p><b>Paket indi</b></p><span class="t2"><span class="mono">coremetry-agent-prep-web.zip</span> · prep / web · 1 Ocak'a kadar geçerli</span></div></li>
+      <li data-cls><span class="n">2</span><div><p><b>Sunucuda paketi açıp yönetici olarak çalıştırın</b></p><div class="cmd"><code>.\coremetry-agent.exe install</code><button type="button" class="b sec sm">Kopyala</button></div><p class="t3" style="margin:6px 0 0">Sunucuya başka bir şey kurulmaz.</p></div></li>
+      <li data-cls><span class="n">3</span><div>
+        <div data-on="wait"><p><b>Sunucu bekleniyor</b></p><span class="t2">Kurulumdan sonra yaklaşık bir dakika içinde burada görünür. Bu pencereyi kapatabilirsiniz; sunucu listeye de eklenir.</span></div>
+        <div data-on="done"><p><b>3 sunucu bağlandı</b></p><div class="found"><div><span class="mono">app-win-01</span><span class="st ok"><i></i>Veri geliyor</span></div><div><span class="mono">app-win-02</span><span class="st ok"><i></i>Veri geliyor</span></div><div><span class="mono">app-win-03</span><span class="st er"><i></i>Veri gelmiyor</span><a href="#" data-go="drawer">Ne yapmalı?</a></div></div></div>
+      </div></li>
+    </ol></div>
+    <footer><button type="button" class="b sec" data-go="list" data-on="wait">Kapat</button><button type="button" class="b pri" data-go="list" data-on="done">Bitti</button></footer></div>
+</div></div>
+
+<div class="scrim" data-on="gw gwres"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="gt">
+  <header><h2 id="gt">Collector adresini değiştir</h2><button type="button" class="x" data-go="setup" aria-label="Kapat">✕</button></header>
+  <div data-on="gw"><div class="bd">
+    <div class="f"><label for="n1">Yeni adres</label><input id="n1" class="fld" value="otel-collector-2.example.internal:4317"><span class="hint">İzinli alan adları: *.example.internal</span>
+    <label for="n2">Nereye</label><select id="n2" class="fld"><option>Ortam: prod</option><option>Grup: batch</option><option>Tek sunucu</option></select><span class="hint">2 sunucu. Biri çevrimdışı, bağlanınca uygular.</span></div>
+    <div class="box"><p>Her sunucu önce yeni adrese bağlanmayı dener. Ulaşamazsa eski adreste kalır.</p><p>Geçişte birkaç saniyelik veri boşluğu olabilir.</p></div>
+    <span class="t2">Prod için ikinci bir yöneticinin onayı gerekir.</span></div>
+    <footer><button type="button" class="b gh" data-go="setup">Vazgeç</button><button type="button" class="b pri" data-go="gwres">Onaya gönder</button></footer></div>
+  <div data-on="gwres"><div class="bd">
+    <span class="t2">Örnek: onaydan sonra, prep ortamında 3 sunucu</span>
+    <div class="found"><div><span class="mono">app-win-01</span><span class="st ok"><i></i>Yeni adreste</span></div><div><span class="mono">app-win-02</span><span class="st er"><i></i>Eski adreste kaldı</span></div><div><span class="mono">app-win-03</span><span class="st"><i></i>Sırada</span></div></div>
+    <div class="box wa"><p><b>app-win-02 yeni adrese ulaşamadı.</b></p><p>Veri eski adrese gitmeye devam ediyor. Güvenlik duvarında 4317 portuna izin verin; sunucu 5 dakikada bir yeniden dener.</p></div></div>
+    <footer><button type="button" class="b sec">Eski adrese dön</button><button type="button" class="b pri" data-go="setup">Kapat</button></footer></div>
+</div></div>
+
+<aside class="dw" data-on="drawer" aria-label="Sunucu ayrıntısı"><header><h2 class="mono">app-win-03</h2><span class="st er"><i></i>Veri gelmiyor</span><button type="button" class="x" data-go="list" aria-label="Kapat">✕</button></header>
+  <div class="bd"><div class="box wa"><p><b>Sunucu Collector'a ulaşamıyor.</b></p><p>Kurulumda ulaşıyordu, 14:20'den beri yanıt gelmiyor. Bu sunucudan Collector adresine 4317 portunun açık olduğunu denetleyin. Ajan kendiliğinden yeniden dener.</p></div>
+  <dl class="kv"><dt>Collector adresi</dt><dd class="mono">otel-collector.example.internal:4317</dd><dt>Son veri</dt><dd>14:20</dd><dt>Ortam / grup</dt><dd>prep / web</dd><dt>Ajan</dt><dd>Çalışıyor, Coremetry'ye bağlı</dd><dt>Ajan sürümü</dt><dd class="mono">0.10.2703</dd></dl></div></aside>
+
+<div class="srv" data-on="server"><h1>Sunucuda görülen</h1><p>Aynı komut her durumda ne yapıldığını ve sonraki adımı yazar.</p>
+  <div class="fbar"><span class="seg" role="group" aria-label="Durum" id="a-p"><button type="button" data-p="ok">Başarılı</button><button type="button" data-p="gw">Collector'a ulaşılamıyor</button><button type="button" data-p="ex">Paketin süresi dolmuş</button><button type="button" data-p="up">Yükseltme</button></span></div>
+  <div class="ps"><div class="tt">Yönetici: Windows PowerShell</div>
+<pre data-ps="ok"><span class="m">PS C:\Temp\coremetry&gt;</span> .\coremetry-agent.exe install
+
+Coremetry ajanı kuruluyor · prep / web
+
+<span class="o">✓</span> Collector'a ulaşıldı     otel-collector.example.internal:4317
+<span class="o">✓</span> Coremetry'ye ulaşıldı    coremetry-opamp.example.internal
+<span class="o">✓</span> Servis kuruldu           D:\Coremetry\Agent
+<span class="o">✓</span> Veri gidiyor
+
+Kurulum tamam. app-win-01 bir dakika içinde Ayarlar › Agents'ta görünür.</pre>
+<pre data-ps="gw"><span class="m">PS C:\Temp\coremetry&gt;</span> .\coremetry-agent.exe install
+
+Coremetry ajanı kuruluyor · prep / web
+
+<span class="e">✗</span> Collector'a ulaşılamadı  otel-collector.example.internal:4317
+
+<span class="e">Kurulmadı. Sunucuda hiçbir şey değişmedi.</span>
+Neden: 10 saniyede yanıt gelmedi. Genellikle güvenlik duvarı bu adrese izin vermiyordur.
+4317 portuna izin verildikten sonra aynı komutu yeniden çalıştırın.</pre>
+<pre data-ps="ex"><span class="m">PS C:\Temp\coremetry&gt;</span> .\coremetry-agent.exe install
+
+<span class="e">Kurulmadı. Bu paketin süresi 12 Aralık 2026'da doldu.</span>
+Ayarlar › Agents › Sunucu ekle ekranından yeni paket indirin.</pre>
+<pre data-ps="up"><span class="m">PS C:\Temp\coremetry&gt;</span> .\coremetry-agent.exe install
+
+Coremetry ajanı yükseltiliyor · 0.10.2703 → 0.10.2710
+
+<span class="o">✓</span> Mevcut ayarlar korunuyor
+<span class="o">✓</span> Yeni sürüm çalışıyor
+<span class="o">✓</span> Veri gidiyor
+
+Yükseltme tamam. app-win-01 listede aynı sunucu olarak kalır.</pre>
+  </div></div>
+
+<section class="notes aid" id="notlar" aria-label="Mockup notları — ürünün parçası değil">
+  <span class="aid-l">Mockup notları — ürünün parçası değil</span>
+  <h2>Ne değişiyor</h2>
+  <ul><li>Ayar dosyası yazmak, token oluşturmak ve dosya izni ayarlamak kalkar. Paketi indir, sunucuda tek komut çalıştır.</li>
+  <li>Sunucuya Collector kurulmaz (operatör kararı 2026-12-25). Ajan ölçümleri kendisi toplar ve merkezi Collector'a gönderir.</li>
+  <li>Kurulum Collector'a ulaşamazsa hiçbir şey değiştirmeden durur ve nedenini yazar.</li>
+  <li>Aynı komut mevcut kurulumu yükseltir. Sunucu listede aynı sunucu olarak kalır.</li>
+  <li>Kurulu sunucuların Collector adresi Coremetry'den değiştirilebilir (operatör onayı 2026-12-25).</li></ul>
+  <h2>Öneriler (bu hâliyle uygulanacak)</h2>
+  <ol><li><b>Paket geçerliliği:</b> öneri 7 gün. SCCM ile haftalara yayılan dağıtımda 30 gün seçilebilir.</li>
+  <li><b>Paketi kim indirebilir:</b> öneri yalnız yönetici, çünkü paket sunucu ekleme yetkisi taşır.</li>
+  <li><b>Collector'a ulaşılamayınca:</b> öneri kurulum durur. Seçenek: ajan yine kurulur, listede "Collector'a ulaşamıyor" görünür.</li>
+  <li><b>Token'lar bölümü:</b> öneri kalsın, elle kurulum ve OpenShift Collector'ları kullanıyor. Paketler Kurulum bölümünde.</li>
+  <li><b>Sunucudaki mesajların dili:</b> burada Türkçe. Ajanın bugünkü mesajları İngilizce; öneri kurulum komutunun Türkçe olması.</li>
+  <li><b>Paket dosyası nereden gelir:</b> öneri Coremetry ajan dosyasını kendi içinde taşısın, internet gerekmesin. İlk denemede paket yaklaşık 17 MB; Coremetry imajı bu kadar büyür.</li></ol>
+</section>
+<script>
+(function(){
+  var st={s:'list',p:'ok'},$=function(q){return Array.prototype.slice.call(document.querySelectorAll(q))};
+  function draw(){
+    $('[data-on]').forEach(function(e){e.hidden=e.getAttribute('data-on').split(' ').indexOf(st.s)<0});
+    $('[data-ps]').forEach(function(e){e.hidden=e.getAttribute('data-ps')!==st.p});
+    $('#a-s button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.go===st.s))});
+    $('#a-p button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.p===st.p))});
+    $('#a-t button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.t===document.documentElement.getAttribute('data-theme')))});
+    $('[data-tab]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.tab===(['setup','gw','gwres'].indexOf(st.s)>=0?'setup':'list')))});
+    $('[data-cls]').forEach(function(e){e.className=st.s==='done'?'done':'';var n=e.querySelector('.n');n.dataset.n=n.dataset.n||n.textContent;n.textContent=st.s==='done'?'✓':n.dataset.n});
+    $('tr[data-h="app-win-03"]').forEach(function(e){e.classList.toggle('open',st.s==='drawer')});
+  }
+  document.addEventListener('click',function(e){
+    var g=e.target.closest('[data-go]'),b=e.target.closest('button'),a=e.target.closest('a');
+    if(a&&a.getAttribute('href')==='#')e.preventDefault();
+    if(g){st.s=g.dataset.go;location.hash=st.s;return draw()}
+    if(b&&b.dataset.p){st.p=b.dataset.p;return draw()}
+    if(b&&b.dataset.t){document.documentElement.setAttribute('data-theme',b.dataset.t);return draw()}
+  });
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&'form wait done first drawer gw gwres'.split(' ').indexOf(st.s)>=0){st.s=st.s.indexOf('gw')===0?'setup':'list';draw()}});
+  var h=location.hash.slice(1).split('.');
+  if(document.querySelector('#a-s [data-go="'+(h[0]||'x')+'"]'))st.s=h[0];
+  if(h[1]==='dark')document.documentElement.setAttribute('data-theme','dark');
+  draw();
+})();
+</script>
+</body>
+</html>

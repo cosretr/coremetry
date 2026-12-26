@@ -34,8 +34,13 @@ func tlsConfig(o *config.OpAMP) (*tls.Config, error) {
 	if o.Insecure {
 		return nil, nil
 	}
+	return TLS(o.CAFile)
+}
+
+// TLS — the system roots plus the certificates in caFile ("" = none).
+func TLS(caFile string) (*tls.Config, error) {
 	c := &tls.Config{MinVersion: tls.VersionTLS12}
-	if p := o.CAFile; p != "" {
+	if p := caFile; p != "" {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return nil, fmt.Errorf("ca_file: %w", err)

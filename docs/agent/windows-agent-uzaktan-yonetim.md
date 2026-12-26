@@ -1,10 +1,13 @@
 # Windows ajanını Coremetry'den yönetme
 
-`coremetry-agent` varsayılan olarak Coremetry'ye bağlanmaz. Yerel yapılandırmaya `opamp` bloğu eklenince Settings → Agents
+Elle kurulan `coremetry-agent` varsayılan olarak Coremetry'ye bağlanmaz. Yerel yapılandırmaya `opamp` bloğu eklenince Settings → Agents
 listesinde görünür ve oradan yayımlanan ayarları uygular. Telemetri yolu değişmez: veri yine kurum gateway'ine gider.
 Ajanın kurulumu: [windows-agent-kurulum.md](windows-agent-kurulum.md). Sözleşme: `opamp-server-design.md` §S1–S6. Tasarım: `windows-agent-design.md`.
 
 ## Kurulum
+
+**Settings → Agents → Sunucu ekle** paketiyle kurulan sunucu bağlı gelir (v0.10.2719); aşağıdaki adımlar gerekmez
+([paketle kurulum](windows-agent-kurulum.md#paketle-kurulum)). Paketin token'ı Token'lar listesinde değil Kurulum bölümünde görünür. Elle:
 
 1. Settings → Agents'ta sunucunun ortamı için token oluşturun. Token'ın ortamı ile yapılandırmadaki `environment` aynı
    olmalıdır; değilse sunucu ajanı reddeder.
@@ -89,7 +92,7 @@ yeniden dener; her başarısız denemede bekleme ikiye katlanır (en çok 30 dak
 
 | `agent.log` / belirti | Bakılacak yer |
 |---|---|
-| `401` | Token iptal edilmiş ya da yanlış. Dosyaya yenisini yazın; servis yeniden başlatılmaz, en geç 5 dakikada bağlanır |
+| `401` | Token iptal edilmiş ya da yanlış (paketle eklenmiş sunucu, paketin süresi dolunca bağlı kalır). Dosyaya yenisini yazın; servis yeniden başlatılmaz, en geç 5 dakikada bağlanır |
 | `token file ...` | Dosya yok, boş, `cma_` token'ı değil ya da servis hesabı okuyamıyor |
 | `certificate signed by unknown authority` | `ca_file` |
 | `scope_mismatch` | Token'ın ortamı ile `environment` farklı |

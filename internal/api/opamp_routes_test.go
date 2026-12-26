@@ -26,6 +26,7 @@ func TestOpampAgentsKeyHashesAllInputs(t *testing.T) {
 		strings.Replace(base, "offset=50", "offset=100", 1),
 		strings.Replace(base, "limit=50", "limit=100", 1),
 		base + "&forgotten=1",
+		base + "&token=pkg_1",
 	} {
 		if key(v) == k0 {
 			t.Errorf("anahtar değişmedi: %s", v)

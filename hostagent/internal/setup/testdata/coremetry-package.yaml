@@ -1,0 +1,14 @@
+# Coremetry ajan kurulum paketi. Elle değiştirmeyin; yeni ayar için yeni paket indirin.
+format: 1
+expires: 2027-01-01T09:00:00Z
+environment: prep
+fleet: web
+gateway:
+  endpoint: otel-collector.example.internal:4317
+  protocol: grpc
+  allowed_domains:
+    - example.internal
+  proxy: http://proxy.example.internal:8080
+  no_proxy: .example.internal
+coremetry:
+  endpoint: https://coremetry-opamp.example.internal
