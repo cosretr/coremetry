@@ -59,6 +59,7 @@ type Store interface {
 	OpampConnectedPods(ctx context.Context) ([]string, error)
 	OpampMarkOffline(ctx context.Context, pods []string, httpBefore time.Time, reason string) (int, error)
 	OpampMarkForgotten(ctx context.Context, before time.Time) (int, error)
+	InsertProfile(ctx context.Context, p *chstore.Profile) error // profile.go
 }
 
 // ForgetAfter — S1: çevrimdışı satır bu süre görülmezse forgotten olur
@@ -195,8 +196,10 @@ type Server struct {
 	rejectedAt map[string]time.Time // UID ya da paket → son "rejected" olayı
 	refused    refusals             // kapanmış paketlerin geri çevrilen sunucuları
 
-	config  atomic.Pointer[configSnapshot] // yayındaki katmanlar; nil = henüz okunmadı
-	waits   configWaits
+	config   atomic.Pointer[configSnapshot] // yayındaki katmanlar; nil = henüz okunmadı
+	waits    configWaits
+	profiles chan struct{} // aynı anda okunan profiller (profile.go)
+
 	notices chan notice // Redis'siz süreç içi bildirim (notify.go)
 
 	draining atomic.Bool
@@ -225,6 +228,7 @@ func New(store Store, c cache.Cache, leader Leader, opt Options) *Server {
 
 		rejectedAt: map[string]time.Time{},
 		notices:    make(chan notice, 64),
+		profiles:   make(chan struct{}, profileSlots),
 		waits:      configWaits{want: map[string]uint32{}, kick: make(chan struct{}, 1)},
 	}
 	s.w = newWriter(store, opt.FlushEvery)
@@ -248,10 +252,11 @@ func (s *Server) WriterStats() (rows, events, errs int64) {
 }
 
 // Handler — `:4320` dinleyicisinin tüm yüzeyi: /v1/opamp (şema kapısı
-// arkasında) ve /livez. Başka yol 404.
+// arkasında), altında profil alımı ve /livez. Başka yol 404.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(Path, s.gate.Handler(http.HandlerFunc(s.handler)))
+	mux.Handle("POST "+ProfilePath, s.gate.Handler(http.HandlerFunc(s.receiveProfile)))
 	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return mux
 }

@@ -32,12 +32,20 @@ type fakeStore struct {
 	pods    []string
 	offline []offlineCall
 	forgets int
+	profs   []*chstore.Profile
 }
 
 type offlineCall struct {
 	pods       []string
 	httpBefore time.Time
 	reason     string
+}
+
+func (f *fakeStore) InsertProfile(_ context.Context, p *chstore.Profile) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.profs = append(f.profs, p)
+	return nil
 }
 
 func newFakeStore() *fakeStore {

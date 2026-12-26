@@ -65,6 +65,7 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- sv
 		return true, 2
 	}
 	defer closer.Close()
+	sweepAtStart(logger)
 	app.AuditPermissions(h.cfgPath, cfg, logger, h.events)
 
 	ctx, cancel := context.WithCancel(context.Background())

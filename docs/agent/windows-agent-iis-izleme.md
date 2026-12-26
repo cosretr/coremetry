@@ -104,6 +104,79 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
 | `geri-alındı` | Çökme ya da elle silme yüzünden kaldırıldı |
 | `hata` | Havuz yeniden başladı ama bileşen yüklenmedi, ya da paket kurulamadı |
 
+## CPU profili alma (elle, yerel dosyaya)
+
+Bir havuzun CPU'yu hangi metotlarda harcadığını görmek için, yönetici PowerShell'de:
+
+```powershell
+.\coremetry-agent.exe profile -pool "OrdersPool"
+.\coremetry-agent.exe profile -pool "Payments Api" -out C:\Temp\payments.pb.gz -duration 30s
+.\coremetry-agent.exe profile -pool "OrdersPool" -send
+```
+
+- Komut yalnız siz çalıştırınca çalışır; ajan kendiliğinden profil almaz. `-send` yazmazsanız dosya sunucuda kalır, hiçbir yere gönderilmez.
+- `-send` profili Coremetry'ye de gönderir; Profiling sayfasında havuzun servis adıyla görünür. Profil ajanın yönetim bağlantısından gider
+  (`opamp` bloğundaki adres, belirteç, CA ve proxy), Collector'dan geçmez. "Sunucu ekle" paketiyle kurulan ajanda bu bağlantı vardır. Gönderilemezse
+  nedeni yazılır ve dosya sunucuda kalır.
+- IIS'e bir şey yazılmaz, havuz yeniden başlatılmaz. Havuzun izleme için seçilmiş olması gerekmez; ajan servisinin çalışması da gerekmez.
+- Süre varsayılan 10 saniyedir, 1 ile 60 saniye arasında olabilir (`-duration 30s` ya da `-duration 30`).
+- `-out` yazmazsanız dosya ajanın log klasörüne yazılır (`log_dir`; E: sabit diskse `E:\Logs\Coremetry\Agent`), adı havuzu ve saati taşır:
+  `profile-OrdersPool-20260102-030405.pb.gz`. Bu dosyalar kendiliğinden silinmez. `-out` ile başka yer verirseniz klasör önceden var
+  olmalıdır; var olan dosyanın üzerine yazılmaz.
+- Ctrl+C komutu keser: oturum kapanır, dosya yazılmaz.
+
+Dosya pprof biçimindedir (gzip). pprof okuyan her araç açar, örneğin `go tool pprof -top C:\Temp\payments.pb.gz`. Komut bitince en çok CPU
+harcayan beş yeri ekrana da yazar.
+
+**Dosyada ne var:** ad alanı, sınıf ve metot adları, ASP.NET sayfa adları, DLL dosya adları (klasör yolu olmadan), havuz adı, sunucu adı,
+örnek sayıları ve süreler. Metot argümanları, SQL, URL, istek içeriği, dosya yolu ve başka süreçlerin verisi yoktur. Sınıf ve sayfa adları iş
+adı taşıyabilir; dosyayı paylaşmadan önce bunu bilin.
+
+**Okurken:**
+
+| Görünen | Anlamı |
+|---|---|
+| Yalnız CPU süresi | Veritabanı, ağ ya da kilit beklemesi görünmez |
+| Küçük metot yok | Derleyicinin çağıranın içine gömdüğü (inline) metot ayrı satır olmaz, süresi çağıranında görünür |
+| `[system.web.ni.dll]` gibi köşeli ad | .NET Framework'ün ya da Windows'un kodu, modül adıyla. İzlenen (`aktif`) havuzda framework metotları da adıyla görünür |
+| `[çağıran okunamadı]` | Yalnız 32 bit havuzda. Yığında o noktada bir ya da birkaç çağıran eksik; altındaki ve üstündeki metotlar doğrudur. Profilin notu hangi metotta ve kaç örnekte olduğunu yazar |
+| `[yığın kesik]` | Yığın iş parçacığının başına kadar okunamadı; örnek doğru metotta sayılır ama çağıranları yoktur. 64 bitte arayüz (interface) çağrısı çok olan kodda örneklerin onda birine varabilir |
+| `[arayüz çağrısı: X]` | CLR'ın arayüz çağrısını X metoduna götüren ara kodu |
+| `[adı alınmadı]` | Metot listesi sınırı aştı (aşağıda); adı alınamayan metot |
+
+Bir havuzdaki bütün uygulamalar ve havuzun bütün süreçleri (web garden) tek profilde birleşir.
+
+**Sunucuya etkisi.** Pencere açıkken Windows bütün makineyi 1 ms'de bir örnekler (bu aralık Windows'un ayarıdır, ajan değiştirmez).
+Seçilmeyen süreçlerin örnekleri bellekte hemen atılır; diske ya da dosyaya yazılmaz.
+Ölçüm (4 çekirdekli Windows Server 2022, bütün çekirdekler dolu): profili alınan havuzda en kötü ortanca istek kaybı %4,56, komşu havuzda
+%1,74; oturumun kapanması 31 ms. 16 ve daha çok çekirdekli sunucuda ölçülmedi; ilk denemeyi sakin bir saatte, kısa pencereyle yapın.
+
+**Komutun reddettiği durumlar** (hiçbir şey açılmaz, nedeni yazılır):
+
+| Durum | Ne yapılır |
+|---|---|
+| Hesapta "Profile system performance" (`SeSystemProfilePrivilege`) hakkı yok | Yönetici olarak açılmış konsoldan çalıştırın. Ajan hesabın haklarını değiştirmez |
+| Havuzda başka bir profiler ya da izleme aracı var (OneAgent, Datadog, New Relic…) | O havuzun profili alınmaz; izlemedeki denetimin aynısıdır. Ajanın kendi izlemesi engel değildir |
+| Havuzun çalışan süreci yok | Havuza istek gelince süreç açılır; sonra yeniden deneyin |
+| "No Managed Code" ya da CLR v2 havuzu; .NET Framework 4.6.2'den eski | Desteklenmez |
+| Başka bir CPU profili alınıyor | Sunucuda aynı anda yalnız bir tane alınır; bitince yeniden deneyin |
+| Süre 1–60 saniye dışında, dosya zaten var, klasör yok | Komutu düzeltin |
+
+**Sınırlar** (ayar değildir):
+
+- Bir pencerede en çok 8 süreç. Havuzun daha çok süreci varsa en eski 8'i örneklenir ve bu yazılır.
+- En çok 400.000 örnek. Dolarsa pencere erken kapanır ve profil bunu yazar (16 çekirdeği tam dolu bir sunucuda 25 saniye eder).
+- En çok 250.000 metot adı ya da 64 MB. Aşan metotlar `[adı alınmadı]` görünür.
+- Pencere pencere açılıp kapanan bir Windows izleme oturumu kullanılır (`Coremetry-Profiler`). Windows'ta bu türden en çok 8 oturum
+  olabilir; hepsi doluysa komut bunu yazar.
+
+**Komut yarıda ölürse.** Oturum açık kalmaz:
+
+- Komut, oturumu açmadan önce Windows'un kendi programlarıyla (`cmd`, `waitfor`, `logman`) bağımsız bir durdurma kurar. Komut ve başlattığı
+  her şey öldürülse bile oturum, pencerenin bitmesi gereken andan 15 saniye sonra kendiliğinden kapanır. Zamanlanmış görev yazılmaz.
+- Ajan servisi başlarken, sonraki `profile` komutu, `disable` ve `uninstall` de kalan oturumu kapatır ve Windows'un yedek dosyasını siler.
+- Elle kapatmak için: `logman stop Coremetry-Profiler -ets`.
+
 ## Bilinen sınırlar
 
 - Ajan elle yükseltilirken (`uninstall`, `install`) değişkenler silinip yeniden yazılır; Coremetry paketiyle yükseltmede yerlerinde kalır. Havuzlar bir sonraki yeniden başlamaya kadar
