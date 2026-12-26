@@ -16,7 +16,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 import { ClickhouseHealthcheck } from './ClickhouseHealthcheck';
 
 const DATA: CHHealthcheckResponse = {
-  summary: '2 konu ilgilenmek istiyor, en acili: Disk. 1 kontrol ölçülemedi.', state: 'bad', mode: 'cluster', generatedAt: 1,
+  summary: '2 konu ilgi istiyor, en acili: Disk. 1 kontrol ölçülemedi.', state: 'bad', mode: 'cluster', generatedAt: 1,
   checks: [
     { id: 'disk', title: 'Disk', state: 'bad', sentence: 'En dolu disk ch-01 üzerinde: %96.', todo: 'Saklama süresini kısaltın.', details: ['ch-01: 9 TiB'], sql: ['SELECT 1'], link: '/settings/retention', linkLabel: 'Saklama süresi' },
     { id: 'replica-diff', title: 'Kopyalar arası fark', state: 'warn', sentence: 'x', link: '#replica-consistency', linkLabel: 'Kart' },

@@ -36,6 +36,15 @@ const (
 	// Beklenmeyen kalem: kullanılan alanın onda biri. Altında disk planını
 	// değiştirmez; gözlenen olayda açıklanmayan pay üçte birdi.
 	hcFillSharePct = 10.0
+	// Tek tek küçük ama toplamı büyük kalemler (beş kayıt tablosu, her biri %8)
+	// "Coremetry'nin kendi tabloları" diye geçmesin: toplam beşte biri aşarsa.
+	hcFillTotalPct = 20.0
+	// Disk yarıdan boşsa beklenmeyen kalem yalnız bilgidir: küçük kurulumda
+	// işletim sisteminin dosyaları bile oranı aşar.
+	hcFillMinUsedPct = 50.0
+	// Aynı dosya sistemini gösteren iki disk tanımı arasında boş alan okuması
+	// bu kadar oynayabilir (yazma sürerken art arda okunur).
+	hcSameDiskSlack = 256 << 20
 	// Parça sayısı insert'i yavaşlatan sınırın yarısına gelince uyarı: merge
 	// yetişemiyor demektir, ama daha müdahale edecek pay vardır.
 	hcPartsWarnRatio = 0.5
@@ -54,6 +63,14 @@ const (
 	// (p95 500 ms'yi aşmış demektir); 100'den az sorguda oran anlamsız.
 	hcSlowPct    = 5.0
 	hcSlowMinQry = 100
+	// Hata veren kuyruk işi bu kadar beklediyse, gecikme 0 görünse de takılıdır:
+	// absolute_delay birleştirme ve mutasyon işlerini saymaz.
+	hcQueueStuckS = 3600
+	// Hata yoksa yalnız erteleme vardır; bir gün boyunca ertelenen iş de takılıdır.
+	hcQueuePostponedS = 86400
+	// Şema değişikliği bundan yeniyse sürüyor demektir, takılı değil
+	// (distributed_ddl_task_timeout varsayılanı 180 sn).
+	hcDDLFreshS = 300
 )
 
 // CHCheck — tek kontrol.
@@ -156,13 +173,13 @@ func hcSummary(cs []CHCheck) string {
 	}
 	switch {
 	case attention == 1:
-		return "1 konu ilgilenmek istiyor: " + cs[0].Title + "." + tail
+		return "1 konu ilgi istiyor: " + cs[0].Title + "." + tail
 	case attention > 1:
-		return fmt.Sprintf("%d konu ilgilenmek istiyor, en acili: %s.", attention, cs[0].Title) + tail
+		return fmt.Sprintf("%d konu ilgi istiyor, en acili: %s.", attention, cs[0].Title) + tail
 	case blind > 0:
 		return "Ölçülebilen kontrollerde sorun yok." + tail
 	}
-	return "ClickHouse sağlıklı: hiçbir kontrol ilgilenmek istemiyor."
+	return "ClickHouse sağlıklı: ilgilenmeniz gereken bir şey yok."
 }
 
 // hcCover — cevap vermeyen düğümü hükme katar: eksik okuma "sağlıklı" olamaz.
@@ -180,7 +197,7 @@ func hcCover(c CHCheck, missing []string, rosterErr string) CHCheck {
 		} else {
 			c.Sentence += " " + names + " cevap vermedi, sayıya girmedi."
 		}
-	case rosterErr != "" && c.State == hcOK:
+	case rosterErr != "" && (c.State == hcOK || c.State == hcInfo):
 		c.State = hcUnmeasured
 		c.Sentence = "Sunucu listesi okunamadı, eksik sunucu olup olmadığı bilinmiyor. Cevap verenlerde: " + c.Sentence
 	}
@@ -197,12 +214,19 @@ func nodesVerdict(h *chstore.ReplicaHealth) CHCheck {
 		}
 		return unmeasured(why, "ClickHouse bağlantısını ve küme tanımını DBA ile kontrol edin.")
 	}
-	var down, det []string
+	var down, bare, det []string
 	for _, x := range h.Hosts {
 		st := "cevap veriyor"
 		if !x.Reachable {
 			st = "cevap vermiyor"
 			down = append(down, x.Host)
+		}
+		if x.MissingReplicas {
+			st = "cevap veriyor ama kopyalanan hiçbir tablosu yok"
+			bare = append(bare, x.Host)
+		}
+		if x.InactivePeers > 0 {
+			st += fmt.Sprintf("; %d tablosunda kopyalardan biri etkin görünmüyor", x.InactivePeers)
 		}
 		det = append(det, fmt.Sprintf("%s (shard %d, replika %d): %s", x.Host, x.Shard, x.Replica, st))
 	}
@@ -210,6 +234,11 @@ func nodesVerdict(h *chstore.ReplicaHealth) CHCheck {
 		return CHCheck{State: hcBad, Details: det,
 			Sentence: fmt.Sprintf("%d sunucudan %d tanesi cevap vermiyor: %s.", len(h.Hosts), len(down), trList(down, 4)),
 			Todo:     "Bu sunucuda ClickHouse servisinin çalıştığına ve ağdan ulaşıldığına bakın."}
+	}
+	if len(bare) > 0 {
+		return CHCheck{State: hcBad, Details: det,
+			Sentence: fmt.Sprintf("Sunucuların hepsi cevap veriyor ama %s üzerinde kopyalanan hiçbir tablo görünmüyor.", trList(bare, 4)),
+			Todo:     "Bu sunucu yeni eklendiyse tabloları kurulmamış olabilir; DBA ile bakın."}
 	}
 	return CHCheck{State: hcOK, Details: det, Sentence: fmt.Sprintf("%d sunucunun hepsi cevap veriyor.", len(h.Hosts))}
 }
@@ -232,8 +261,16 @@ func diskVerdict(disks []chstore.DiskStat, etaDays float64) CHCheck {
 	full := disks[0]
 	var soon *chstore.DiskStat
 	atLimit, unknown := "", ""
+	blind, unsure, sized := false, false, 0
 	for i := range disks {
 		d := disks[i]
+		if d.TotalBytes == 0 {
+			// Boyu okunamayan disk "%0 dolu" değildir.
+			blind = true
+			c.Details = append(c.Details, node(d.Host)+" · "+d.Name+": boyu okunamadı")
+			continue
+		}
+		sized++
 		pct := d.UsedPct()
 		if pct > full.UsedPct() {
 			full = d
@@ -248,7 +285,7 @@ func diskVerdict(disks []chstore.DiskStat, etaDays float64) CHCheck {
 		f := d.Forecast
 		switch {
 		case f == nil:
-			unknown = "tahmin okunamadı"
+			unknown, blind = "tahmin okunamadı", true
 			line += "; dolma tahmini okunamadı"
 		case f.Status == "at_limit" || (f.ProblemID != "" && f.Days <= 0):
 			atLimit = d.Host
@@ -260,12 +297,19 @@ func diskVerdict(disks []chstore.DiskStat, etaDays float64) CHCheck {
 			}
 			line += "; bu hızla " + trDur(f.Days*86400) + " sonra dolar"
 		default:
-			if unknown == "" {
-				unknown = f.Reason
+			why, sure := forecastReason(f.Reason)
+			unsure = unsure || !sure
+			if unknown == "" || !sure {
+				unknown = why
 			}
-			line += "; dolma tahmini yok (" + f.Reason + ")"
+			line += "; dolma tahmini yok (" + why + ")"
 		}
 		c.Details = append(c.Details, line)
+	}
+	if sized == 0 {
+		u := unmeasured("disklerin boyu okunamadı", "ClickHouse kullanıcısının system.disks okuma yetkisine bakın.")
+		u.Details = c.Details
+		return u
 	}
 	c.Sentence = fmt.Sprintf("En dolu disk %s üzerinde: %s.", node(full.Host), trPct(full.UsedPct()))
 	switch {
@@ -282,18 +326,40 @@ func diskVerdict(disks []chstore.DiskStat, etaDays float64) CHCheck {
 	case unknown != "":
 		c.Sentence += " Dolma tahmini yok: " + unknown + "."
 	}
-	if c.State != hcOK {
-		c.Todo = "Önce \"Diski ne dolduruyor\" satırına bakın; yer Coremetry'nin verisindeyse saklama süresini kısaltın ya da disk ekleyin."
+	switch {
+	case c.State != hcOK:
+		c.Todo = "Önce \"Diski ne dolduruyor\" satırına bakın. Yer Coremetry'nin verisindeyse disk ekleyin ya da saklama süresini kısaltın; süreyi kısaltmak eski veriyi kalıcı olarak siler."
 		c.Link, c.LinkLabel = "/settings/retention", "Saklama süresi"
+	case blind:
+		c.State = hcUnmeasured
+		c.Todo = "Kontrolü yeniden çalıştırın; sürerse ayrıntıda hangi diskin okunamadığına bakın."
+	case unsure:
+		c.State = hcInfo
 	}
 	return c
+}
+
+// forecastReason — SAF: tahminin neden olmadığı, düz cümleyle. sure: "yakında
+// dolmaz" denebiliyor (öteki sebeplerde yalnız bilinmiyor).
+func forecastReason(r string) (why string, sure bool) {
+	switch {
+	case r == "30 günden uzak":
+		return r, true
+	case r == "düz", r == "sabit seri":
+		return "doluluk artmıyor", true
+	case r == "azalıyor":
+		return "doluluk azalıyor", true
+	case strings.HasPrefix(r, "uyum zayıf"):
+		return "doluluk düzensiz değişiyor, tarih verilemiyor", false
+	}
+	return r, false
 }
 
 // ── a2. Diski ne dolduruyor ─────────────────────────────────────────
 
 // fillRow — bir düğümde bir sahibin baytı.
 type fillRow struct {
-	Host, Owner, Name string // Owner: ours | hidden | other | system | inactive | detached | spool
+	Host, Owner, Name string // Owner: ours | hidden | other | system | inactive | detached | spool | unseen
 	Bytes             uint64
 }
 
@@ -303,6 +369,7 @@ type fillItem struct {
 }
 
 var fillTodo = map[string]string{
+	"unseen":   "Bu tablolar var ama Coremetry'nin ClickHouse kullanıcısının onları görme yetkisi yok; hangi veritabanı olduğuna DBA bakabilir.",
 	"rest":     "Sunucuda ClickHouse veri klasörünün en büyük alt klasörlerine DBA ile bakın: silinmiş tabloların kalıntısı, sunucu log dosyası ya da başka bir program olabilir. Ne olduğu anlaşılmadan bir şey silmeyin.",
 	"system":   "Bu, ClickHouse'un kendi kayıt tablosu; saklama süresi (TTL) koymak DBA'nın kararıdır.",
 	"other":    "Bu veritabanını Coremetry kurmadı; sahibini DBA ile bulun.",
@@ -315,24 +382,26 @@ func diskFillVerdict(disks []chstore.DiskStat, rows []fillRow, notes []string) C
 	if len(rows) == 0 || len(disks) == 0 {
 		return unmeasured("tablo boyutları ya da disk bilgisi boş döndü", "ClickHouse kullanıcısının system.parts ve system.disks okuma yetkisine bakın.")
 	}
-	used := map[string]uint64{}
-	seen := map[string]bool{}
+	used, total := map[string]uint64{}, map[string]uint64{}
+	kept := map[string][]chstore.DiskStat{}
 	var hosts []string
 	for _, d := range disks {
 		if _, ok := used[d.Host]; !ok {
 			hosts = append(hosts, d.Host)
 		}
 		// Aynı dosya sistemini gösteren iki disk tanımı bir kez sayılır.
-		if k := fmt.Sprint(d.Host, "|", d.TotalBytes, "|", d.FreeBytes); !seen[k] {
-			seen[k] = true
+		if !sameDisk(kept[d.Host], d) {
+			kept[d.Host] = append(kept[d.Host], d)
 			used[d.Host] += d.UsedBytes()
+			total[d.Host] += d.TotalBytes
 		}
 	}
 	var c CHCheck
 	var top fillItem
 	var topHost string
-	topPct := -1.0
-	var topOurs uint64
+	topPct, topRank := -1.0, -1
+	var topOurs, topExtra uint64
+	var topMany bool
 	answered := map[string]bool{}
 	for _, r := range rows {
 		answered[r.Host] = true
@@ -370,6 +439,8 @@ func diskFillVerdict(disks []chstore.DiskStat, rows []fillRow, notes []string) C
 				label = "ayrılmış (detached) parçalar"
 			case "spool":
 				label = "gönderilmeyi bekleyen insert'ler"
+			case "unseen":
+				label = "Coremetry'nin göremediği tablolar"
 			}
 			if byKind[key] == nil {
 				byKind[key] = &fillItem{label: label, kind: r.Owner, name: r.Name}
@@ -389,11 +460,28 @@ func diskFillVerdict(disks []chstore.DiskStat, rows []fillRow, notes []string) C
 			}
 			line += "; " + it.label + " " + trBytes(it.bytes)
 		}
+		if explained > used[h]+used[h]/20 {
+			line += "; tabloların toplamı diskin kullanılanından büyük, verinin bir kısmı başka bir depoda (ör. nesne deposu) olabilir"
+		}
 		c.Details = append(c.Details, line)
-		if len(items) > 0 && used[h] > 0 {
-			if pct := float64(items[0].bytes) / float64(used[h]) * 100; pct > topPct {
-				top, topHost, topPct, topOurs = *items[0], h, pct, ours+hidden
+		if len(items) == 0 || used[h] == 0 {
+			continue
+		}
+		var extra uint64
+		for _, it := range items {
+			extra += it.bytes
+		}
+		pct := float64(items[0].bytes) / float64(used[h]) * 100
+		many := pct < hcFillSharePct && float64(extra)/float64(used[h])*100 >= hcFillTotalPct
+		rank := 0
+		if pct >= hcFillSharePct || many {
+			rank = 1
+			if float64(used[h])/float64(total[h])*100 >= hcFillMinUsedPct {
+				rank = 2
 			}
+		}
+		if rank > topRank || (rank == topRank && pct > topPct) {
+			top, topHost, topPct, topRank, topOurs, topExtra, topMany = *items[0], h, pct, rank, ours+hidden, extra, many
 		}
 	}
 	c.Details = append(c.Details, notes...)
@@ -402,15 +490,33 @@ func diskFillVerdict(disks []chstore.DiskStat, rows []fillRow, notes []string) C
 		return c
 	}
 	size := fmt.Sprintf("%s (kullanılanın %s kadarı)", trBytes(top.bytes), trPct(topPct))
-	if topPct < hcFillSharePct {
+	if topRank == 0 {
 		c.State = hcOK
 		c.Sentence = fmt.Sprintf("Diski dolduran Coremetry'nin kendi tabloları; beklenmeyen en büyük kalem %s üzerinde %s, %s.", node(topHost), top.label, size)
 		return c
 	}
 	c.State = hcWarn
 	c.Sentence = fmt.Sprintf("%s üzerinde beklenmeyen en büyük kalem %s: %s. Coremetry'nin tabloları orada %s.", node(topHost), top.label, size, trBytes(topOurs))
+	if topMany {
+		c.Sentence = fmt.Sprintf("%s üzerinde Coremetry'ye ait olmayan küçük kalemler birikmiş: toplam %s (kullanılanın %s kadarı). En büyüğü %s, %s.",
+			node(topHost), trBytes(topExtra), trPct(float64(topExtra)/float64(used[topHost])*100), top.label, trBytes(top.bytes))
+	}
 	c.Todo = fillTodo[top.kind]
+	if topRank == 1 {
+		c.State = hcInfo
+		c.Sentence += " Disk yarıdan boş olduğu için acil değil."
+	}
 	return c
+}
+
+// sameDisk — SAF: d, daha önce sayılan bir diskle aynı dosya sistemi mi.
+func sameDisk(kept []chstore.DiskStat, d chstore.DiskStat) bool {
+	for _, k := range kept {
+		if k.TotalBytes == d.TotalBytes && max(k.FreeBytes, d.FreeBytes)-min(k.FreeBytes, d.FreeBytes) <= hcSameDiskSlack {
+			return true
+		}
+	}
+	return false
 }
 
 // ── b. Yer planı ────────────────────────────────────────────────────
@@ -462,6 +568,11 @@ type replRow struct {
 	Executing, HasEntry         bool
 }
 
+// stuck — en eski iş hata alarak (ya da bir gündür ertelenerek) bekliyor.
+func (r *replRow) stuck() bool {
+	return r.HasEntry && !r.Executing && ((r.LastEx != "" && r.OldestS >= hcQueueStuckS) || r.OldestS >= hcQueuePostponedS)
+}
+
 // queueReason — en eski işin neden beklediği, düz cümle. Tanınmayan metin
 // kısaltılıp aynen verilir (tam hali ayrıntıda).
 func queueReason(r replRow) string {
@@ -485,6 +596,8 @@ func queueReason(r replRow) string {
 		return "sunucu sebep bildirmiyor, iş sırasını bekliyor"
 	case has("no active replica has part"):
 		return "gereken parçayı verebilecek çalışan bir replika yok"
+	case has("merges and mutations are cancelled"):
+		return "bu tabloda birleştirme durdurulmuş"
 	case has("memory limit"):
 		return "bellek yetmediği için iş yeniden deneniyor"
 	case has("not enough space", "no space left"):
@@ -507,10 +620,14 @@ func replicationVerdict(rows []replRow) CHCheck {
 	c.State = hcOK
 	var locked, late []string
 	var worst *replRow
+	var stuck []*replRow
 	for i := range rows {
 		r := &rows[i]
 		if r.ReadOnly || r.SessionExpired {
 			locked = append(locked, r.Table+" ("+r.Host+")")
+		}
+		if r.stuck() {
+			stuck = append(stuck, r)
 		}
 		if r.DelayS > chstore.ReplicaDelayWarnS || r.Queue > chstore.ReplicaQueueWarn {
 			late = append(late, r.Table)
@@ -535,7 +652,15 @@ func replicationVerdict(rows []replRow) CHCheck {
 	if len(locked) > 0 {
 		c.State = hcBad
 		c.Sentence = fmt.Sprintf("%d tablo yazmaya kapalı ya da Keeper bağlantısı kopmuş: %s.", len(locked), trList(locked, 3))
-		c.Todo = "Önce Keeper'ın çalıştığına bakın; bağlantı gelince tablolar kendiliğinden açılır."
+		c.Todo = "Önce Keeper'ın çalıştığına bakın; bağlantı gelince tablolar çoğunlukla kendiliğinden açılır, açılmayanı DBA'ya gösterin."
+		return c
+	}
+	if worst == nil && len(stuck) > 0 {
+		r := stuck[0]
+		c.State = hcWarn
+		c.Sentence = fmt.Sprintf("Veri geride değil ama %d tablo kopyasında kuyruktaki bir iş yapılamadan bekliyor: %s üzerinde %s, iş %s önce eklenmiş. Sebep: %s.",
+			len(stuck), r.Host, r.Table, trDur(float64(r.OldestS)), queueReason(*r))
+		c.Todo = "Ayrıntıdaki sunucu metniyle DBA'ya gidin; bu iş kendiliğinden geçmeyebilir."
 		return c
 	}
 	if worst == nil {
@@ -561,8 +686,11 @@ func replicationVerdict(rows []replRow) CHCheck {
 
 func replicaDiffVerdict(rep *chstore.ReplicaConsistencyReport) CHCheck {
 	var c CHCheck
-	var lost, broken []string
-	first := ""
+	if rep == nil || len(rep.Tables) == 0 {
+		return unmeasured("kopyalanan tablo listesi boş döndü", "ClickHouse kullanıcısının system.replicas okuma yetkisine bakın.")
+	}
+	var lost, broken, skipped, unmapped []string
+	first, pairs := "", 0
 	for _, t := range rep.Tables {
 		for _, sh := range t.Shards {
 			at := fmt.Sprintf("%s (shard %d)", t.Table, sh.Shard)
@@ -570,11 +698,19 @@ func replicaDiffVerdict(rep *chstore.ReplicaConsistencyReport) CHCheck {
 			case chstore.ReplicaDivergent:
 				lost = append(lost, at)
 				if first == "" {
-					first = sh.Hint
+					first = fmt.Sprintf("%s üzerinde %s tablosunun %s döneminden satırların %s kadarı yok; aynı veri öteki kopyada duruyor.",
+						sh.DivergentHost, t.Table, sh.DivergentPartition, trPct(sh.DivergencePct))
 				}
 			case chstore.ReplicaNoReplication, chstore.ReplicaMissing, chstore.ReplicaNotReplicated:
 				broken = append(broken, at)
+			case chstore.ReplicaLagging, chstore.ReplicaReadOnly, chstore.ReplicaSessionExpired:
+				skipped = append(skipped, at)
+			case chstore.ReplicaUnmapped:
+				unmapped = append(unmapped, at)
 			default:
+				if sh.Verdict == chstore.ReplicaOK && len(sh.Replicas) > 1 {
+					pairs++
+				}
 				continue
 			}
 			c.Details = append(c.Details, at+": "+sh.Hint)
@@ -595,12 +731,31 @@ func replicaDiffVerdict(rep *chstore.ReplicaConsistencyReport) CHCheck {
 		u := unmeasured(rep.LossError, "Kontrolü yeniden çalıştırın; sürerse sebebi DBA ile paylaşın.")
 		u.Details, u.Link, u.LinkLabel = c.Details, c.Link, c.LinkLabel
 		return u
+	case pairs == 0:
+		c.State = hcUnmeasured
+		c.Sentence = "Ölçülemedi: karşılaştırılabilecek iki sağlam kopya bulunamadı."
+		c.Todo = "Önce \"Sunucular\" ve \"Replikasyon\" satırlarına bakın."
 	default:
 		c.State = hcOK
 		c.Sentence = "Yazımı bitmiş dönemlerde kopyalar arasında eksik veri yok."
+		if rep.LossSmall > 0 {
+			c.State = hcInfo
+			c.Sentence = fmt.Sprintf("Yazımı bitmiş dönemlerde büyük bir eksik yok; %d yerde küçük bir fark var, ayrıntıda yazılı.", rep.LossSmall)
+		}
 	}
-	if rep.LossUnjudged > 0 {
-		c.Sentence += fmt.Sprintf(" %d dönem için henüz hüküm verilemedi (iş bekliyor ya da okunamadı).", rep.LossUnjudged)
+	// Bakılamayan yer varken "eksik yok" yeşil olamaz.
+	if len(skipped) > 0 {
+		if c.State == hcOK {
+			c.State = hcInfo
+		}
+		c.Sentence += fmt.Sprintf(" %d yerde kopyalardan biri geride ya da yazmaya kapalı olduğu için karşılaştırma yapılmadı.", len(skipped))
+	}
+	if n := rep.LossUnjudged + len(unmapped); n > 0 {
+		if c.State == hcOK || c.State == hcInfo {
+			c.State = hcUnmeasured
+			c.Todo = "Birkaç dakika sonra yeniden kontrol edin; sürerse ayrıntıdaki yerlere DBA ile bakın."
+		}
+		c.Sentence += fmt.Sprintf(" %d yerde henüz karar verilemedi (iş bekliyor ya da okunamadı).", n)
 	}
 	return c
 }
@@ -670,15 +825,12 @@ func partsVerdict(rows []partRow, evs []insertEvents, notes []string) CHCheck {
 			c.State = hcWarn
 		}
 	}
-	var hourD, hourR, now, sinceD, sinceR, minUp uint64
+	var hourD, hourR, now, sinceD, sinceR uint64
 	hour := len(evs) > 0
 	for _, e := range evs {
 		hour = hour && e.HourKnown
 		hourD, hourR, now = hourD+e.HourDelayed, hourR+e.HourRejected, now+e.NowDelayed
 		sinceD, sinceR = sinceD+e.Delayed, sinceR+e.Rejected
-		if minUp == 0 || e.UptimeS < minUp {
-			minUp = e.UptimeS
-		}
 		c.Details = append(c.Details, fmt.Sprintf("%s: açıldığından beri (%s) %s insert yavaşlatıldı, %s insert reddedildi; şu an yavaşlatılan %s", node(e.Host), trDur(float64(e.UptimeS)), trCount(e.Delayed), trCount(e.Rejected), trCount(e.NowDelayed)))
 	}
 	switch {
@@ -703,6 +855,9 @@ func partsVerdict(rows []partRow, evs []insertEvents, notes []string) CHCheck {
 		c.Sentence += " Son bir saatte yavaşlatılan ya da reddedilen insert yok."
 	case sinceD+sinceR > 0:
 		c.Sentence += fmt.Sprintf(" Sunucular açıldığından beri %s insert yavaşlatıldı, %s insert reddedildi; ne zaman olduğu bilinmiyor.", trCount(sinceD), trCount(sinceR))
+		if c.State == hcOK {
+			c.State = hcInfo
+		}
 	default:
 		c.Sentence += " Sunucular açıldığından beri yavaşlatılan ya da reddedilen insert yok."
 	}
@@ -805,7 +960,7 @@ func loadVerdict(rows []loadRow, period string, extra []string) CHCheck {
 		shards = append(shards, sh)
 	}
 	sort.Ints(shards)
-	worst, compared := 0.0, 0
+	worst, compared, alone := 0.0, 0, 0
 	var hi, lo loadRow
 	for _, sh := range shards {
 		rs := byShard[sh]
@@ -816,6 +971,7 @@ func loadVerdict(rows []loadRow, period string, extra []string) CHCheck {
 			c.Details = append(c.Details, fmt.Sprintf("shard %d · %s: ortalama %s çekirdek", sh, r.Host, trDec(r.Cores, 1)))
 		}
 		if sh <= 0 || len(rs) < 2 {
+			alone += len(rs)
 			continue
 		}
 		compared++
@@ -838,6 +994,10 @@ func loadVerdict(rows []loadRow, period string, extra []string) CHCheck {
 		return c
 	}
 	c.Sentence = fmt.Sprintf("Aynı shard'ın kopyaları benzer yükte çalışıyor (%s).", period)
+	if alone > 0 {
+		c.State = hcInfo
+		c.Sentence += fmt.Sprintf(" %d sunucu karşılaştırılamadı: aynı shard'da ikinci bir kopya görünmüyor.", alone)
+	}
 	return c
 }
 
@@ -909,6 +1069,11 @@ func ddlVerdict(h chstore.DDLQueueHealth) CHCheck {
 			c.Sentence = fmt.Sprintf("Şema değişikliği kuyruğu akıyor; %s iş sırada.", trCount(h.StuckCount))
 		}
 	case "worker_stuck", "worker_skipping", "unreachable":
+		if h.OldestAgeSeconds < hcDDLFreshS && h.Verdict != "unreachable" {
+			c.State = hcOK
+			c.Sentence = fmt.Sprintf("Şema değişikliği kuyruğu akıyor; %s iş sürüyor, en eskisi %s önce verilmiş.", trCount(h.StuckCount), trDur(float64(h.OldestAgeSeconds)))
+			return c
+		}
 		c.State = hcBad
 		c.Sentence = fmt.Sprintf("Şema değişikliği kuyruğu ilerlemiyor: %s iş bekliyor, en eskisi %s önce verilmiş.", trCount(h.StuckCount), trDur(float64(h.OldestAgeSeconds)))
 		if h.Verdict == "unreachable" {
@@ -1015,6 +1180,10 @@ func slowVerdict(rows []slowRow) CHCheck {
 			maxMs, maxHost = r.MaxMs, r.Host
 		}
 		c.Details = append(c.Details, fmt.Sprintf("%s: %s sorgu, %s tanesi 500 ms'den uzun, en uzunu %s", node(r.Host), trCount(r.Selects), trCount(r.Slow), trDur(r.MaxMs/1000)))
+	}
+	if total == 0 {
+		c.Sentence = "Son bir saatte ClickHouse'a sorgu gelmemiş."
+		return c
 	}
 	if slow == 0 {
 		c.Sentence = fmt.Sprintf("Son bir saatte %s sorgunun hiçbiri 500 ms'yi aşmadı.", trCount(total))

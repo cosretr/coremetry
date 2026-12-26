@@ -62,6 +62,9 @@ func TestPartitionLoss(t *testing.T) {
 			[]replicaPart{rp("d_0_4_1", 0, 4, 60000), rp("d_5_9_1", 5, 9, 40000)}, "a", 1, 40000},
 		{"bir taraf boş", nil, []replicaPart{rp("d_0_4_1", 0, 4, 60000), rp("d_5_9_1", 5, 9, 40000)}, "a", 2, 100000},
 		{"aynı ad, boş parça konmuş", []replicaPart{rp("d_0_4_1", 0, 4, 0)}, []replicaPart{rp("d_0_4_1", 0, 4, 60000)}, "a", 1, 60000},
+		{"eş aralığın yalnız bir kısmını tutuyor", []replicaPart{rp("d_0_4_1", 0, 4, 60000)}, []replicaPart{rp("d_0_9_2", 0, 9, 100000)}, "a", 1, 40000},
+		{"Aggregating: birleşmiş eş az satır tutar", []replicaPart{rp("d_0_9_2", 0, 9, 900)}, []replicaPart{rp("d_0_4_1", 0, 4, 800), rp("d_5_9_1", 5, 9, 700)}, "", 0, 0},
+		{"silen mutasyon eşte bitmiş", []replicaPart{rp("d_0_9_2_12", 0, 9, 10000)}, []replicaPart{rp("d_0_9_2", 0, 9, 100000)}, "", 0, 0},
 		{"yeni parça henüz yerleşmedi", []replicaPart{rp("d_0_9_2", 0, 9, 100)}, []replicaPart{rp("d_0_9_2", 0, 9, 100), young}, "", 0, 0},
 	}
 	for _, c := range cases {

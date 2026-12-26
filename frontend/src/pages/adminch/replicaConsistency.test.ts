@@ -69,6 +69,7 @@ describe('replicaConsistency — saf', () => {
 
   it('runbook: ıraksama → eksik replikada SYNC + detached; readonly → RESTORE; ok → boş', () => {
     const d = runbook('c1', 'db', 't', shard('divergent', [rep('h1', '/p', { totalRows: 100 }), rep('h2', '/p', { totalRows: 40 })], { divergentPartition: '2026-09-18', divergencePct: 60, divergentHost: 'h1' }));
+    expect(d).not.toContain('ATTACH PART'); // eşte duran veriyi iki kez ekler
     expect(d).toContain('(h1) koş'); // sunucunun söylediği host, en az satırlı değil
     expect(d.indexOf('system.detached_parts')).toBeLessThan(d.indexOf('SYSTEM SYNC REPLICA'));
     expect(d).toContain('SYSTEM SYNC REPLICA `db`.`t`');

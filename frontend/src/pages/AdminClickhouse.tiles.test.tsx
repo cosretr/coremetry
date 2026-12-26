@@ -20,7 +20,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       slowQueries: null, merges, partHotspots: [{ host: 'ch-02', database: 'db', table: 'spans_local', parts: 5200, maxPartsPerPartition: 640, partition: '2026-12-26', delayLimit: 1000, throwLimit: 3000, rowsTotal: 1, bytesTotal: 1 }],
       generatedAt: 1,
     }),
-    chHealthcheck: async () => ({ summary: 'ClickHouse sağlıklı: hiçbir kontrol ilgilenmek istemiyor.', state: 'ok', mode: 'cluster', checks: [], generatedAt: 1 }),
+    chHealthcheck: async () => ({ summary: 'ClickHouse sağlıklı: ilgilenmeniz gereken bir şey yok.', state: 'ok', mode: 'cluster', checks: [], generatedAt: 1 }),
   };
   const api = new Proxy(mod.api as Record<string, unknown>, {
     get: (t, k: string) => over[k] ?? (typeof t[k] === 'function' ? async () => { throw new Error('testte yok'); } : t[k]),

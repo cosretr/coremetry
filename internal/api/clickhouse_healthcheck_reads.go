@@ -121,6 +121,38 @@ func hcSpoolBytesSQL(cluster string) string {
 		SETTINGS max_execution_time = 5`
 }
 
+// hcAllTablesSQL — sunucunun kendi saydığı aktif parça toplamı. system.parts
+// yalnız kullanıcının görebildiği tabloları listeler; bu sayaç hepsini kapsar,
+// aradaki fark "Coremetry'nin göremediği tablolar"dır.
+func hcAllTablesSQL(cluster string) string {
+	return `
+		SELECT hostName() AS host, toUInt64(max(value)) AS bytes
+		FROM ` + chMeasureSource(cluster, "system.asynchronous_metrics") + `
+		WHERE metric = 'TotalBytesOfMergeTreeTables'
+		GROUP BY host
+		LIMIT 64
+		SETTINGS max_execution_time = 5`
+}
+
+// hcUnseenRows — SAF: sayaç − görülen aktif parçalar. Sayaç dakikada bir
+// tazelenir; toplamın %2'sinden küçük fark gürültüdür.
+func hcUnseenRows(all map[string]uint64, rows []fillRow) []fillRow {
+	active := map[string]uint64{}
+	for _, r := range rows {
+		switch r.Owner {
+		case "ours", "hidden", "system", "other":
+			active[r.Host] += r.Bytes
+		}
+	}
+	var out []fillRow
+	for h, n := range all {
+		if a, ok := active[h]; ok && n > a && n-a > n/50 {
+			out = append(out, fillRow{Host: h, Owner: "unseen", Bytes: n - a})
+		}
+	}
+	return out
+}
+
 func (s *Server) hcDiskFill(ctx context.Context, e hcEnv) hcResult {
 	disks, err := s.store.DiskStats(ctx)
 	if err != nil {
@@ -160,6 +192,21 @@ func (s *Server) hcDiskFill(ctx context.Context, e hcEnv) hcResult {
 			notes = append(notes, x.what+" okunamadı; varsa \"hiçbir tabloya ait görünmeyen alan\"ın içindedir: "+shortErr(err))
 		}
 	}
+	all := map[string]uint64{}
+	aq := hcAllTablesSQL(e.cluster)
+	sqls = append(sqls, hcSQL(aq))
+	if err := s.scanRows(ctx, aq, nil, func(scan func(...any) error) error {
+		var h string
+		var n uint64
+		if err := scan(&h, &n); err != nil {
+			return err
+		}
+		all[h] = n
+		return nil
+	}); err != nil {
+		notes = append(notes, "Coremetry'nin göremediği tablo olup olmadığı okunamadı: "+shortErr(err))
+	}
+	rows = append(rows, hcUnseenRows(all, rows)...)
 	// Tek düğümde DiskStats host adı vermez.
 	if e.cluster == "" {
 		for i := range disks {
@@ -632,7 +679,9 @@ func (s *Server) hcSpool(ctx context.Context, _ hcEnv) hcResult {
 // ── Yavaş sorgular ──────────────────────────────────────────────────
 
 // hcSlowSQL — is_initial_query süzgeci sayımdadır, WHERE'de değil: hiç giriş
-// noktası olmayan düğüm de satır döner ve "kayıt kapalı" sanılmaz.
+// noktası olmayan düğüm de satır döner ve "kayıt kapalı" sanılmaz. Yarıda
+// kesilen (zaman aşımı, bellek) sorgu da sayılır: yalnız bitenlere bakmak, her
+// sorgunun zaman aşımına düştüğü sunucuyu sağlıklı gösterirdi.
 func hcSlowSQL(cluster string) string {
 	return `
 		SELECT hostName() AS host,
@@ -640,7 +689,7 @@ func hcSlowSQL(cluster string) string {
 		       countIf(is_initial_query AND query_kind = 'Select' AND query_duration_ms > 500) AS slow,
 		       toFloat64(maxIf(query_duration_ms, is_initial_query AND query_kind = 'Select')) AS max_ms
 		FROM ` + chMeasureSource(cluster, "system.query_log") + `
-		WHERE type = 'QueryFinish'
+		WHERE type IN ('QueryFinish', 'ExceptionWhileProcessing')
 		  AND event_date >= toDate(now() - INTERVAL 1 HOUR) AND event_time >= now() - INTERVAL 1 HOUR
 		GROUP BY host
 		LIMIT 64

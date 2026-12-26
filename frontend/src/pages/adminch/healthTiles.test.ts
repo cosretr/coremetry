@@ -30,6 +30,7 @@ describe('healthTiles', () => {
   it('eksik sunucu ve boş/okunamadı ayrımı', () => {
     expect(coverageNote(totals({ nodes: 4, nodesAnswered: 3 }))).toContain('4 sunucudan 3');
     expect(coverageNote(totals({ nodes: 4, nodesAnswered: 4 }))).toBe('');
+    expect(coverageNote(totals({ nodesError: 'zaman aşımı' }))).toContain('Sunucu listesi okunamadı');
     expect(emptyState(bad, 'yok').kind).toBe('error');
     expect(emptyState(ok(0), 'yok')).toEqual({ kind: 'empty', message: 'yok' });
   });

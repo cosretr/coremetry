@@ -44,6 +44,8 @@ type CHTotals struct {
 	// Nodes / NodesAnswered — sayılara giren düğüm; eksikse kutular bunu söyler.
 	Nodes         int `json:"nodes,omitempty"`
 	NodesAnswered int `json:"nodesAnswered,omitempty"`
+	// NodesError — sunucu listesi okunamadı: eksik olup olmadığı bilinmiyor.
+	NodesError string `json:"nodesError,omitempty"`
 }
 
 type chHealthWide struct {
@@ -64,14 +66,14 @@ func measuredTotal(n uint64, err error) CHTotal {
 const chSlowWhere = `
 		WHERE event_date >= toDate(now() - INTERVAL 1 HOUR)
 		  AND event_time >= now() - INTERVAL 1 HOUR
-		  AND type = 'QueryFinish'
+		  AND type IN ('QueryFinish', 'ExceptionWhileProcessing')
 		  AND query_duration_ms > 500 AND is_initial_query`
 
 // chSlowCountSQL — total: bu saatte kayıtlı bütün sorgular. 0 ise kayıt kapalı
 // demektir ("yavaş sorgu yok" değil).
 func chSlowCountSQL(cluster string) string {
 	return `
-		SELECT countIf(query_duration_ms > 500 AND is_initial_query AND type = 'QueryFinish') AS n, count() AS total
+		SELECT countIf(query_duration_ms > 500 AND is_initial_query AND type IN ('QueryFinish', 'ExceptionWhileProcessing')) AS n, count() AS total
 		FROM ` + chMeasureSource(cluster, "system.query_log") + `
 		WHERE event_date >= toDate(now() - INTERVAL 1 HOUR) AND event_time >= now() - INTERVAL 1 HOUR
 		LIMIT 1
@@ -249,7 +251,13 @@ func (s *Server) readCHHealthWide(parent context.Context) chHealthWide {
 	})
 	if cn != "" {
 		run(func() {
-			if h := s.store.ReplicaHealth(ctx); h != nil && h.State != chstore.ReplicaHealthUnknown {
+			h := s.store.ReplicaHealth(ctx)
+			switch {
+			case h == nil:
+				out.Totals.NodesError = "sunucu listesi boş döndü"
+			case h.State == chstore.ReplicaHealthUnknown:
+				out.Totals.NodesError = h.Reason
+			default:
 				out.Totals.Nodes = len(h.Hosts)
 				for _, x := range h.Hosts {
 					if x.Reachable {

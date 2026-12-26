@@ -21,9 +21,12 @@ import (
 // motor ne olursa olsun. Merge blok aralığını korur. Dolayısıyla:
 //   - bir replikadaki parçanın aralığına ötekinde HİÇBİR parça değmiyorsa o
 //     veri ötekinde yoktur: kayıp;
-//   - değiyorsa yalnız merge aşaması farklıdır: kayıp değil;
-//   - aynı adlı parçanın satırı farklıysa kayıptır (kaybolan parçanın yerine
-//     boş parça konması bu şekli üretir).
+//   - eşin parçaları bu aralığın içinde kalıyor ama toplam satırları daha AZSA
+//     yine kayıptır: merge satırı yalnız azaltır (Replacing / Aggregating) ya
+//     da korur, birleşmemiş hal birleşmişten az satır tutamaz. Kaybolan
+//     parçanın yerine boş parça konması da bu şekli üretir. Mutasyon sürümü
+//     farklıysa (silen mutasyon bir tarafta bitmiş) satır kıyaslanmaz;
+//   - geri kalanda yalnız merge aşaması farklıdır: kayıp değil.
 // Yalnız kapanmış partition'a, yerleşmiş parçaya ve o partition için iki
 // tarafta da kuyruk boşken hükmedilir. Tablonun TÜM kuyruğunun boş olması
 // aranmaz: yoğun tabloda kuyruk hiç sıfır olmaz ve gerçek kayıp görünmezdi.
@@ -102,12 +105,27 @@ func missingFrom(holder, peer []replicaPart, settle time.Duration) (parts int, r
 			rows += h.Rows
 			continue
 		}
-		if ps[i].Name == h.Name && ps[i].Rows < h.Rows {
+		var have uint64
+		inside := true
+		for ; i < len(ps) && ps[i].Min <= h.Max; i++ {
+			inside = inside && ps[i].Min >= h.Min && ps[i].Max <= h.Max && partMutation(ps[i].Name) == partMutation(h.Name)
+			have += ps[i].Rows
+		}
+		if inside && have < h.Rows {
 			parts++
-			rows += h.Rows - ps[i].Rows
+			rows += h.Rows - have
 		}
 	}
 	return parts, rows
+}
+
+// partMutation — SAF: parça adındaki mutasyon sürümü
+// (<partition_id>_<min>_<max>_<level>[_<mutasyon>]); yoksa boş.
+func partMutation(name string) string {
+	if f := strings.Split(name, "_"); len(f) == 5 {
+		return f[4]
+	}
+	return ""
 }
 
 // partitionLoss — SAF: bir partition için en büyük kayıp (yoksa nil).
@@ -233,6 +251,7 @@ func divergeID(host, table, partition string) string {
 type lossReport struct {
 	byShard  map[divergeKey]*ReplicaLoss
 	unjudged int
+	small    int // eşik altında kalan gerçek farklar
 	notes    []string
 	err      string
 }
@@ -283,7 +302,7 @@ func judgeCandidates(cands []divergeCandidate, d divergeDetail) lossReport {
 			out.byShard[c.key] = loss
 		}
 	}
-	out.unjudged = len(pending) + len(unread)
+	out.unjudged, out.small = len(pending)+len(unread), len(small)
 	if len(unread) > 0 {
 		out.notes = append(out.notes, "Parçaları iki tarafta birden okunamayan yerler (hüküm verilmedi): "+firstLabels(unread))
 	}
@@ -391,12 +410,34 @@ func (s *Store) readDivergeDetail(ctx context.Context, cluster, database string,
 			partitions = append(partitions, c.partition)
 		}
 	}
+	// Kuyruk parçalardan ÖNCE okunur: tersinde, iki okuma arasında yetişen iş
+	// kuyrukta görünmez ama parça hâlâ eksik sayılır ve sahte kayıp çıkardı.
+	qrows, err := s.conn.Query(ctx, divergeQueueSQL(cluster), database, tables)
+	if err != nil {
+		return d, fmt.Errorf("system.replication_queue: %w", err)
+	}
+	defer qrows.Close()
+	n := 0
+	for qrows.Next() {
+		var host, table, part string
+		if err := qrows.Scan(&host, &table, &part); err != nil {
+			return d, fmt.Errorf("system.replication_queue: %w", err)
+		}
+		n++
+		d.queue[host+"\x00"+table] = append(d.queue[host+"\x00"+table], part)
+	}
+	if err := qrows.Err(); err != nil {
+		return d, fmt.Errorf("system.replication_queue: %w", err)
+	}
+	if n > divergeMaxQueueRows {
+		return d, fmt.Errorf("replikasyon kuyruğunda %d'den çok iş var", divergeMaxQueueRows)
+	}
 	rows, err := s.conn.Query(ctx, divergePartsSQL(cluster), database, tables, partitions)
 	if err != nil {
 		return d, fmt.Errorf("system.parts: %w", err)
 	}
 	defer rows.Close()
-	n := 0
+	n = 0
 	for rows.Next() {
 		var host, table, partition, pid string
 		var p replicaPart
@@ -412,26 +453,6 @@ func (s *Store) readDivergeDetail(ctx context.Context, cluster, database string,
 	}
 	if n > divergeMaxPartRows {
 		return d, fmt.Errorf("farklı partition'larda %d'den çok parça var, liste yarım kalırdı", divergeMaxPartRows)
-	}
-	qrows, err := s.conn.Query(ctx, divergeQueueSQL(cluster), database, tables)
-	if err != nil {
-		return d, fmt.Errorf("system.replication_queue: %w", err)
-	}
-	defer qrows.Close()
-	n = 0
-	for qrows.Next() {
-		var host, table, part string
-		if err := qrows.Scan(&host, &table, &part); err != nil {
-			return d, fmt.Errorf("system.replication_queue: %w", err)
-		}
-		n++
-		d.queue[host+"\x00"+table] = append(d.queue[host+"\x00"+table], part)
-	}
-	if err := qrows.Err(); err != nil {
-		return d, fmt.Errorf("system.replication_queue: %w", err)
-	}
-	if n > divergeMaxQueueRows {
-		return d, fmt.Errorf("replikasyon kuyruğunda %d'den çok iş var", divergeMaxQueueRows)
 	}
 	// Cevap verenler EN SON okunur: bu okumalar sırasında düşen host sessizce
 	// atlanır ve parçaları "yok" görünürdü.

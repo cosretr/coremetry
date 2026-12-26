@@ -8,7 +8,7 @@ export interface CHTotals {
   slowQueries: CHTotal; merges: CHTotal; maxParts: CHTotal; maxPartsAt?: string;
   partsDelay?: number; partsThrow?: number;
   replicationLag: CHTotal; mutations: CHTotal;
-  nodes?: number; nodesAnswered?: number;
+  nodes?: number; nodesAnswered?: number; nodesError?: string;
 }
 export interface Tile { value: string; sub: string; title?: string; cls: '' | 'warn' | 'err' }
 
@@ -45,6 +45,7 @@ export function partsTile(t: CHTotals | undefined): Tile {
 
 /** Kutuların altındaki kapsam notu; düğüm eksik değilse boş. */
 export function coverageNote(t: CHTotals | undefined): string {
+  if (t?.nodesError) return 'Sunucu listesi okunamadı; cevap vermeyen sunucu varsa sayılara girmedi.';
   if (!t?.nodes || t.nodesAnswered === undefined || t.nodesAnswered >= t.nodes) return '';
   return `${t.nodes} sunucudan ${t.nodesAnswered} tanesi cevap verdi; sayılara gerisi girmedi.`;
 }

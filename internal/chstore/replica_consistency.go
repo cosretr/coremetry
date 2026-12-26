@@ -147,6 +147,8 @@ type ReplicaConsistencyReport struct {
 	// DEĞİLDİR (sağlık kontrolü bunları ayrı söyler).
 	LossError    string `json:"lossError,omitempty"`
 	LossUnjudged int    `json:"lossUnjudged,omitempty"`
+	// LossSmall — eşik altında kalan (%2 ya da 5000 satır) ama gerçek farklar.
+	LossSmall int `json:"lossSmall,omitempty"`
 	// StatePaths — v0.10.965: state tablolarının ZK yolu hükmü (eski / karışık /
 	// eksik; state_path_check.go). v0.10.971 — boot kilidi kalktı (kural 3
 	// yok). Yeni okuma YOK; tek düğümde nil.
@@ -832,7 +834,7 @@ func (s *Store) ReplicaConsistency(ctx context.Context) (*ReplicaConsistencyRepo
 	// Replika farkı: yalnız kapanmış ve parça listesi farklı partition'lar için
 	// ikinci okuma (replica_divergence.go).
 	loss := s.replicaLosses(ctx, cluster, out.Database, byTable)
-	out.LossError, out.LossUnjudged = loss.err, loss.unjudged
+	out.LossError, out.LossUnjudged, out.LossSmall = loss.err, loss.unjudged, loss.small
 	out.Notes = append(out.Notes, loss.notes...)
 
 	// v0.10.965 — state tablolarının ZK yolu hükmü: aynı okumalardan, SAF.

@@ -368,9 +368,10 @@ export function runbook(cluster: string, db: string, table: string, sh: CHReplic
         `-- Eksik replikada (${low}) koş:`,
         `-- 1) Ayrılmış parça var mı, neden ayrılmış (salt okuma):`,
         `SELECT name, reason FROM system.detached_parts WHERE database = '${db}' AND table = '${table}';`,
-        `-- 2) Sebep anlaşıldıysa ve parça sağlamsa: ALTER TABLE ${q(table)} ATTACH PART '<name>';`,
-        `-- 3) Ayrılmış parça yoksa replika durumunu yeniden kur: SYSTEM RESTART REPLICA ${q(table)};`,
-        `-- 4) Bekle ve yeniden ölç:`,
+        `-- 2) Ayrılmış parçayı geri TAKMAYIN: aynı veri eşte duruyor, takmak onu iki kopyaya da ikinci kez ekler ve sayılar şişer.`,
+        `-- 3) Replika parça listesini Keeper ile karşılaştırsın, eksiği eşinden çeksin:`,
+        `SYSTEM RESTART REPLICA ${q(table)};`,
+        `-- 4) Bekle ve yeniden ölç; hâlâ eksikse DBA'ya gidin:`,
         `SYSTEM SYNC REPLICA ${q(table)};`,
       ].join('\n');
     }
