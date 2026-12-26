@@ -68,7 +68,7 @@ func TestServicesREDMetricPrecedence(t *testing.T) {
 	if len(names) != 4 {
 		t.Fatalf("tekil ad kümesi: %v", names)
 	}
-	res := s.buildServicesREDMetric(context.Background(), rd, names, "", "", from, to, false)
+	res := s.buildServicesREDMetric(context.Background(), rd, names, "", "", nil, from, to, false)
 	want := map[string]struct {
 		src string
 		err float64
@@ -108,7 +108,7 @@ func TestServicesREDMetricPrecedence(t *testing.T) {
 	}
 	// Hepsi ilk turda çözülürse tek tur = 3 sorgu.
 	rd2 := &redListReader{fams: map[string]map[string]map[string]float64{redFamilyHTTP: {"orders-api": {"200": 10}}}}
-	if r := s.buildServicesREDMetric(context.Background(), rd2, []string{"orders-api"}, "", "", from, to, false); r.Queries != 3 {
+	if r := s.buildServicesREDMetric(context.Background(), rd2, []string{"orders-api"}, "", "", nil, from, to, false); r.Queries != 3 {
 		t.Errorf("en iyi durum 3 sorgu: %d", r.Queries)
 	}
 }

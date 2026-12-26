@@ -16,6 +16,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -107,11 +109,15 @@ func parseMetricCluster(raw string) (string, bool) {
 	return c, len(c) <= httpEnvScopeTermMax
 }
 
+// errScopedRead — kimlik okuması seri döndürdü, kapsam süzgeçli ikinci okuma düştü.
+var errScopedRead = errors.New("ortam / cluster süzgeçli okuma başarısız")
+
 // withPageScopeRate — kapsam süzgecini okumaya ekler. Kapsamda seri yoksa kimlik
 // kapsamsız okumayla sınanır: kimlik tutuyorsa *empty = true ve yer tutucu seri
 // döner (çağıran bağı doğru yazar, gövdeye boş liste koyar); tutmuyorsa boş.
 // scopedFirst: bağ hazırsa önce kapsamlı okuma (olağan yol tek sorgu); keşifte
-// önce kimlik (aday başına tek sorgu, tutana bir ek).
+// önce kimlik (aday başına tek sorgu, tutana bir ek). Keşifte kimlik tuttu ama
+// kapsamlı okuma düştüyse hata errScopedRead'dir: kimlik bilinir, bağı yazılır.
 func withPageScopeRate(rate metricRateFn, sc metricPageScope, scopedFirst bool, empty *bool) metricRateFn {
 	if len(sc.Filters) == 0 {
 		return rate
@@ -129,6 +135,9 @@ func withPageScopeRate(rate metricRateFn, sc metricPageScope, scopedFirst bool, 
 		}
 		other, err := rate(ctx, second, mode)
 		if err != nil {
+			if !scopedFirst {
+				err = fmt.Errorf("%w: %w", errScopedRead, err)
+			}
 			return nil, err
 		}
 		if !scopedFirst && len(other) > 0 {

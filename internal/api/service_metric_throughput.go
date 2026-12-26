@@ -20,6 +20,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -556,6 +557,18 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			triedLabels = append(triedLabels, lb)
 			_, f := metricThroughputPlan(name, resolved, lb, from, to, mdp, breakdown, rateWin, mx, env, src.Name())
 			ser, err := rate(ctx, withEnvFilter(f, env, src), "rate")
+			// v0.9.719 — bağı kalıcıla: sonraki istekler keşifsiz.
+			bind := func() {
+				s.storeTputBinding(ctx, name, env, src.Name(), tputBinding{
+					Metric: resolved, Instrument: instrument,
+					Kind: "label", Label: lb, Filters: f.Filters,
+					MatchedBy: lb,
+				})
+			}
+			if errors.Is(err, errScopedRead) { // kimlik tuttu, süzgeçli okuma düştü: hata söylenir
+				bind()
+				return nil, err
+			}
 			if err != nil {
 				// v0.9.683 — TEK ADAYIN HATASI TÜM CEVABI ÖLDÜRMESİN.
 				//
@@ -577,12 +590,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 				out["matchedBy"] = lb
 				mf := f
 				matched = &mf
-				// v0.9.719 — bağı kalıcıla: sonraki istekler keşifsiz.
-				s.storeTputBinding(ctx, name, env, src.Name(), tputBinding{
-					Metric: resolved, Instrument: instrument,
-					Kind: "label", Label: lb, Filters: f.Filters,
-					MatchedBy: lb,
-				})
+				bind()
 				break
 			}
 		}
@@ -613,6 +621,17 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 				svcFilter.Filters = at.Filters
 				svcFilter.Service = at.Service
 				svcSeries, err2 := rate(ctx, withEnvFilter(svcFilter, env, src), "rate")
+				bind := func() {
+					s.storeTputBinding(ctx, name, env, src.Name(), tputBinding{
+						Metric: resolved, Instrument: instrument,
+						Kind: "svc", Service: at.Service, Filters: at.Filters,
+						EnvAmbiguous: at.EnvAmbiguous, MatchedBy: at.Label(),
+					})
+				}
+				if errors.Is(err2, errScopedRead) {
+					bind()
+					return nil, err2
+				}
 				if err2 != nil {
 					candErrs = append(candErrs, at.Label()+": "+err2.Error())
 					continue
@@ -626,11 +645,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 				out["envAmbiguous"] = at.EnvAmbiguous || envWiderThanAsked
 				mf := svcFilter
 				matched = &mf
-				s.storeTputBinding(ctx, name, env, src.Name(), tputBinding{
-					Metric: resolved, Instrument: instrument,
-					Kind: "svc", Service: at.Service, Filters: at.Filters,
-					EnvAmbiguous: at.EnvAmbiguous, MatchedBy: at.Label(),
-				})
+				bind()
 				break
 			}
 		}
@@ -644,8 +659,9 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 		if envWiderThanAsked {
 			out["envAmbiguous"] = true
 		}
-		if matched == nil && metric == "" && jobLabel == "" && pod == "" {
-			// v0.9.719 — kimlik bulunamadı: negatif bağ (10 dk).
+		if matched == nil && metric == "" && jobLabel == "" && pod == "" && len(candErrs) == 0 {
+			// v0.9.719 — kimlik bulunamadı: negatif bağ (10 dk). v0.10.2720 — bir
+			// aday okunamadıysa yazılmaz: okunamadı "metrik yok" değildir.
 			if diag, err := json.Marshal(out); err == nil {
 				s.storeTputBinding(ctx, name, env, src.Name(), tputBinding{None: true, Diag: diag})
 			}
@@ -732,6 +748,9 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 				}
 			}
 			out["sampleServices"] = svcs
+		}
+		if len(candErrs) > 0 {
+			return uncacheable(out), nil // okunamayan cevap saklanmaz
 		}
 		return out, nil
 	})
