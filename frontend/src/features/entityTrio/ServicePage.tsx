@@ -58,6 +58,8 @@ import { errorTone } from '@/lib/format/tone';
 import { Spinner } from '@/components/Spinner';
 import { LazyMount } from '@/components/LazyMount';
 import { useServerTab } from './serverTab';
+import { CallerLine, TopIncreaseLine } from './ServiceLines';
+import { parseCompareParam } from '@/lib/chart/compareParam';
 import { failedBundleSections, failedSections } from './failedSections';
 
 // "Sunucu" sekmesi: klasik sayfayla aynı gövde, yalnız açılınca iner.
@@ -112,6 +114,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   // (karolar + kaynak / altyapı / karşılaştırma + üç grafik; kaynak klasik ?src=, varsayılan
   // metrik). Klasik blok kapsamı süzemez: pod / endpoint çipinde prototip şeridi kalır.
   const classicGolden = !podKey && !ep;
+  const comparePrev = parseCompareParam(rawSp.get('compare')) === 'prev';
   const windowNs = useMemo(() => ({ from: w.from, to: w.to }), [w.from, w.to]);
   // Klasik blok deploy ▼ + anomali bantlarını kendisi çizer; buradan yalnız rollout'lar + sabit an.
   const goldenExtra = useMemo(() => momentRegions(rolloutRegions(ann.items, s('ev.rollout')), state.t, state.t == null ? '' : s('chip.moment', { t: clock(state.t * 1000) })),
@@ -193,7 +196,8 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
             <section className="trio-card trio-golden">
               <ServiceOverview goldenOnly service={service} range={w.range} windowNs={windowNs} info={bundle.data?.service ?? null}
                 operations={bundle.data?.operations ?? []} endpoints={bundle.data?.endpoints ?? []} env={w.env}
-                onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} extraRegions={goldenExtra} />
+                onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} extraRegions={goldenExtra}
+                lead={comparePrev && <TopIncreaseLine nav={nav} service={service} from={w.from} to={w.to} env={w.env} nowMs={nowMs} />} />
             </section>
           )}
           <section className="trio-card">
@@ -215,13 +219,13 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
               }} />
           </Card>
           )}
-          <div className="dtl-sech">{tl('ov.sech.entry')}</div>
+          <div className="dtl-sech">{tl('ov.sech.entry')}{classicGolden && <CallerLine nav={nav} service={service} windowSec={w.windowSec} live={w.to / 1e6 >= nowMs - 120_000} env={w.env} cluster={rawSp.get('cluster') ?? ''} />}</div>
           <div className="ov-grid ov-cols-2 ov-mb">
             {(bundle.data?.endpoints ?? []).length > 0
               ? <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
                   hrefOf={r => nav.hopHref('endpoint', epId({ service, method: r.family === 'grpc' ? r.method ?? '' : '' /* HTTP satırı bütün method'ların toplamı */, path: r.path, ...(r.family === 'grpc' ? { family: 'grpc' as const } : {}) }))} />
               : bundleFailed.includes('endpoints')
-              ? <Card title="Top endpoints"><div className="trio-empty" role="status">{s('fail.body')}</div></Card>
+              ? <Card title={s('card.topEndpoints')}><div className="trio-empty" role="status">{s('fail.body')}</div></Card>
               : <OpsCard service={service} range={w.range} operations={bundle.data?.operations ?? []}
                   state={bundle.isPending ? { kind: 'loading' } : bundleFailed.includes('operations') ? { kind: 'error', message: s('fail.body') } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }} />}
             <LazyMount minHeight={300}><DbCard service={service} range={w.range} from={w.from} to={w.to} /></LazyMount>

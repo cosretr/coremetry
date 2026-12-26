@@ -3,7 +3,7 @@
 // çizilir. Klasik sayfa da bağlıdır: bir parça tek görünüme eklenirse burada düşer.
 // Sahte olan yalnız AĞ ve ağır gövdeler (grafik / harita). Adlar sentetik.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, Suspense } from 'react';
+import { act, Suspense, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -30,7 +30,7 @@ vi.mock('@/components/AuthProvider', async orig => ({
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/pages/service/Overview', async orig => ({
   ...(await orig<typeof import('@/pages/service/Overview')>()),
-  ServiceOverview: () => { m.golden++; return <div data-testid="golden" />; },
+  ServiceOverview: ({ lead }: { lead?: ReactNode }) => { m.golden++; return <div data-testid="golden">{lead}</div>; },
 }));
 vi.mock('@/pages/service/DetailsPropsStrip', () => ({ DetailsPropsStrip: () => null }));
 vi.mock('@/components/ServiceCatalogPill', () => ({ ServiceCatalogPill: () => null }));
@@ -303,5 +303,37 @@ describe('Servise süzülü anomaliler (H15)', () => {
   it('kısa aralık bugünkü gibi en az 24 saat okur', async () => {
     await mount('/service?name=branch-web&range=15m');
     expect(m.calls.find(c => c.k === 'anomalyEvents')?.a[0]).toBe('24h');
+  });
+});
+
+describe('Genel sekmesinin cümleleri (D12)', () => {
+  const grown = { ...OP, name: 'POST /orders', spanCount: 1000, avgDurationMs: 100, hasPrior: true, priorSpanCount: 100, priorAvgDurationMs: 100 };
+  const line = (el: HTMLElement) => el.querySelector('[data-testid="top-increase"]');
+  it('"Önceki pencere" açıkken en çok artan operasyon, kendi satırına bağlantıyla', async () => {
+    m.stub.serviceOperations = () => [grown];
+    const el = await mount('/service?name=branch-web&compare=prior&range=1h');
+    expect(line(el)?.textContent).toContain('en çok artan operasyon: POST /orders (+1,');
+    const u = new URL(line(el)!.querySelector('a')!.href);
+    expect([u.searchParams.get('op'), u.searchParams.get('name')]).toEqual(['POST /orders', 'branch-web']);
+  });
+  it('artış yoksa cümle yok; kıyas kapalıyken istek de yok', async () => {
+    m.stub.serviceOperations = () => [{ ...grown, priorSpanCount: 5000 }];
+    expect(line(await mount('/service?name=branch-web&compare=prior&range=1h'))).toBeNull();
+    act(() => root!.unmount()); host!.remove(); m.calls = [];
+    m.stub.serviceOperations = () => [grown];
+    expect(line(await mount('/service?name=branch-web&range=1h'))).toBeNull();
+    expect(m.calls.filter(c => c.k === 'serviceOperations')).toHaveLength(0);
+  });
+  const nbs = () => ({ upstream: [{ id: 'a', name: 'web-bff', kind: 'service', calls: 62 }, { id: 'b', name: 'mobile-bff', kind: 'service', calls: 38 }], downstream: [], upstreamTotal: 2, downstreamTotal: 0 });
+  it('çağıran satırı; ortam seçiliyken kapsamını yazar', async () => {
+    m.stub.serviceNeighbors = nbs;
+    const el = await mount('/service?name=branch-web&range=1h&env=prod');
+    expect(el.querySelector('[data-testid="callers"]')?.textContent)
+      .toBe('2 servis çağırıyor (tüm ortamlar); en çok çağıran web-bff (çağrı payı %62). İlişkiler →');
+  });
+  it('geçmiş aralıkta satır yok (okuma hep şu anda biter)', async () => {
+    m.stub.serviceNeighbors = nbs;
+    const el = await mount('/service?name=branch-web&range=custom:1700000000000-1700003600000');
+    expect(el.querySelector('[data-testid="callers"]')).toBeNull();
   });
 });

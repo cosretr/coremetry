@@ -7108,6 +7108,17 @@ export const TR: Record<string, string> = {
   'svcinfra.host.failed': "{n} host okunamadı",
   'svcinfra.host.empty': "Bu pencerede host verisi yok",
   'trio.stack.host': "Host",
+  // v0.10.2720 — Genel sekmesinin iki kısa cümlesi
+  'trio.card.topEndpoints': 'Top endpoints',
+  'trio.inc.lead': 'Önceki pencereye göre toplam süresi en çok artan operasyon:',
+  'trio.callers.one': '1 servis çağırıyor',
+  'trio.callers.many': '{n} servis çağırıyor',
+  'trio.callers.atLeast': 'En az {n} servis çağırıyor',
+  'trio.callers.top': 'en çok çağıran',
+  'trio.callers.share': 'çağrı payı {p}',
+  'trio.callers.allEnvs': 'tüm ortamlar',
+  'trio.callers.allClusters': "tüm cluster'lar",
+  'trio.callers.more': 'İlişkiler →',
   // v0.10.2720 — okunamayan bölümler (sekmelerin üstündeki satır)
   'trio.fail.title': 'Okunamadı:',
   'trio.fail.problems': 'Problem durumu',

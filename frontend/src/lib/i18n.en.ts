@@ -7181,6 +7181,17 @@ export const EN: Record<string, string> = {
   'svcinfra.host.failed': "{n} hosts could not be read",
   'svcinfra.host.empty': "No host data in this window",
   'trio.stack.host': "Host",
+  // v0.10.2720 — the two short sentences on the overview tab
+  'trio.card.topEndpoints': 'Top endpoints',
+  'trio.inc.lead': 'Operation whose total time grew most since the previous window:',
+  'trio.callers.one': '1 service calls it',
+  'trio.callers.many': '{n} services call it',
+  'trio.callers.atLeast': 'At least {n} services call it',
+  'trio.callers.top': 'top caller',
+  'trio.callers.share': '{p} of calls',
+  'trio.callers.allEnvs': 'all environments',
+  'trio.callers.allClusters': 'all clusters',
+  'trio.callers.more': 'Relations →',
   // v0.10.2720 — sections that could not be read (line above the tabs)
   'trio.fail.title': 'Could not load:',
   'trio.fail.problems': 'Problem state',

@@ -11,7 +11,7 @@ import { httpEnvScopeNote, httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { HttpEnvScopeBand } from './httpMetricsViz';
 import { overviewWindowItems, overviewWindowKpi, overviewWindowOffsetSec, overviewWindowSec, windowDelta } from './overviewWindowKpi';
 import { metricsHref as sharedMetricsHref } from '@/lib/metricsLink';
-import { useEffect, useId, useMemo } from 'react';
+import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { Service, TimeRange, SpanMetricSeries, OperationSummary, AnomalyEvent } from '@/lib/types';
@@ -126,6 +126,8 @@ interface Props {
   // Grafik bantlarına eklenen ek işaretler (yeni görünüm: rollout'lar, sabit an);
   // klasik deploy ▼ + anomali bantlarından SONRA. Verilmezse çıktı değişmez.
   extraRegions?: ChartTimeRegion[];
+  // v0.10.2720 — kontrol satırı ile grafikler arasındaki cümle (yeni servis sayfası). Verilmezse çıktı değişmez.
+  lead?: ReactNode;
 }
 
 // Trend delta vs the prior window — mean of the first third vs the last
@@ -217,7 +219,7 @@ function KpiTile({ lab, val, unit, accent, spark, delta, goodWhenUp, note, sub }
 
 // ChartCard v0.9.87'de charts/ChartCard.tsx'e taşındı (Runtime paneli de kullanır).
 
-export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', goldenOnly = false, extraRegions }: Props) {
+export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', goldenOnly = false, extraRegions, lead }: Props) {
   // v0.8.480 — üst sayfa pencereyi çözdüyse AYNISI kullanılır: RED
   // prefetch'in RQ anahtarı ancak böyle tutar (timeRangeToNs göreli
   // aralıkta Date.now()'a bağlı, iki ayrı hesap anahtar kaçırır).
@@ -1051,6 +1053,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         {/* v0.10.1377 — env süzgecinin metrikteki hâli (karolar + grafikler aynı eşleyici). */}
         {metricMode && <HttpEnvScopeBand view={envScope} />}
       </div>
+      {lead}
       <div className="ov-grid ov-charts-3 ov-mb">
         {/* v0.10.2530 — Response time · avg (by route) + Throughput (by route) kartları
             RouteMetricCards'a çıkarıldı (yeni görünümün pod Overview'u da kullanır); çizim aynı. */}

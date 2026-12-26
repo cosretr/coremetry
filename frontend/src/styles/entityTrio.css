@@ -116,6 +116,9 @@
 .trio-lv--error, .trio-lv--fatal { color: var(--err); }
 .trio-lv--warn, .trio-lv--warning { color: var(--warn); }
 
+/* bölüm başlığındaki cümle (büyük harfli başlık dilini almaz) */
+.trio-sech__s { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: var(--fs-sm); }
+
 /* olay zaman çizelgesi */
 .trio-lanes { display: flex; flex-direction: column; gap: 4px; }
 .trio-ln { display: flex; align-items: center; gap: 8px; }
