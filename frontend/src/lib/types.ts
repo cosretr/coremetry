@@ -9187,6 +9187,8 @@ export interface MetricPanelAsk {
   filterGroup?: string;
   dsl?: string;
   field?: string;
+  /** span: Explore cluster adı kuralı (lib/clusterRule). */
+  clusterRule?: boolean;
   unit?: string;
   title?: string;
   /** Dashboard değişkenleri — sunucunun güvendiği TEK istemci girdisi. */

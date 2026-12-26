@@ -25,6 +25,7 @@ import { stepForWidth } from '@/lib/chartStep';
 import { useContentWidth } from '@/lib/useContentWidth';
 import { encodeFilters, encodeFilterGroup } from '@/lib/urlState';
 import { wideSplitParam } from '@/lib/splitKeys';
+import { clusterRuleParam } from '@/lib/clusterRule';
 import type { SpanMetricSeries, MetricExemplar, ChartAnnotation, OtlpExemplar } from '@/lib/types';
 import { annotationsInWindow } from '@/lib/chartAnnotations';
 import { resolveStepSec } from './stepAlign';
@@ -130,6 +131,16 @@ function exploreQueryFn(
   // exemplars. The endpoint is a deterministic function of the query, so
   // the querySignature cache key stays consistent.
   const desc = q.source === 'span' ? exemplarDescriptor(q) : null;
+  // Grouped (genuine OR / nested) query → send filterGroup and suppress flat
+  // filters (never both; backend prefers filterGroup). effectiveFilterGroup
+  // folds the scope pin in as a top-level AND leaf so scoping matches the flat
+  // path. Flat / absent group → legacy filters= path, byte-identical
+  // (encodeFilterGroup returns '' for it so the param is omitted and the query
+  // string + cache key are unchanged).
+  const grouped = hasGroupedFilter(q);
+  const spanFilters = !grouped && filters.length ? JSON.stringify(filters) : undefined;
+  const spanGroup = grouped ? (encodeFilterGroup(effectiveFilterGroup(q)) || undefined) : undefined;
+  const spanDsl = q.dsl.trim() || undefined;
   // v0.9.810 — signal DESTRUCTURE edilir ve ÜÇ yola da iletilir
   // (v0.9.617 sınıfı: React Query queryFn'e bir AbortSignal veriyor,
   // 174 çağrı noktasının sıfırı iletiyordu). Explore'un fan-out'u
@@ -155,20 +166,8 @@ function exploreQueryFn(
             field: q.metric || undefined,
             groupBy: q.splitBy.join(',') || undefined,
             wideSplit: wideSplitParam(q.splitBy.join(',')),
-            // Grouped (genuine OR / nested) query → send filterGroup and
-            // suppress flat filters (never both; backend prefers
-            // filterGroup). effectiveFilterGroup folds the scope pin in as
-            // a top-level AND leaf so scoping matches the flat path.
-            // Flat / absent group → legacy filters= path, byte-identical
-            // (encodeFilterGroup returns '' for it so the param is
-            // omitted and the query string + cache key are unchanged).
-            filters: hasGroupedFilter(q)
-              ? undefined
-              : (filters.length ? JSON.stringify(filters) : undefined),
-            filterGroup: hasGroupedFilter(q)
-              ? (encodeFilterGroup(effectiveFilterGroup(q)) || undefined)
-              : undefined,
-            dsl: q.dsl.trim() || undefined,
+            filters: spanFilters, filterGroup: spanGroup, dsl: spanDsl,
+            clusterRule: clusterRuleParam(q.splitBy.join(','), spanFilters, spanGroup, spanDsl),
             from, to,
             step: effStep,
           }, signal).then(r => ({ series: r?.series ?? [], exemplars: [], totalSeries: r?.totalSeries, rowsCapped: r?.rowsCapped }))

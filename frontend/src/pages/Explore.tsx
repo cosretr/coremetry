@@ -49,6 +49,7 @@ import { queryToPanel, isPinnable } from './explore/pinToDashboard';
 import { PinToDashboardModal } from './explore/PinToDashboardModal';
 import { GroupTable, groupTableState } from './explore/GroupTable';
 import { pivotQuery, type PivotMode } from './explore/pivotQuery';
+import { clusterRuleParam } from '@/lib/clusterRule';
 import { exploreSourceHref, type SourceTarget } from './explore/sourceHref';
 import { SummaryViz } from './explore/SummaryViz';
 import { RowsCappedNote } from './explore/RowsCappedNote';
@@ -554,6 +555,7 @@ function ExploreInner({ onSelfWrite }: {
       dsl: a.dsl.trim() || undefined,
       // v0.9.707 — sabit 80 → genişlik-türevi (~12px/sütun, 40..240).
       from, to, buckets: heatmapBuckets,
+      clusterRule: clusterRuleParam(JSON.stringify(fs), a.dsl),
     }, g.signal)
       .then(h => { if (!g.ok()) return; setHeatmap(h ?? null); setBusy(false); })
       .catch(() => { if (!g.ok()) return; setHeatmap(null); setBusy(false); });
@@ -583,6 +585,7 @@ function ExploreInner({ onSelfWrite }: {
     if (resultMode === 'traces') {
       api.traces({
         filters: filterArg, dsl: dslArg,
+        clusterRule: clusterRuleParam(filterArg, dslArg),
         from, to,
         sort: 'time', order: 'desc',
         limit: traceLimit,
@@ -613,6 +616,7 @@ function ExploreInner({ onSelfWrite }: {
         filters: filterArg, dsl: dslArg,
         from, to,
         groupBy: repeatGroupBy.length ? repeatGroupBy : ['db.statement'],
+        clusterRule: clusterRuleParam(filterArg, dslArg, repeatGroupBy.join(',')),
         minRepeats: repeatMin,
       }, g.signal)
         .then(r => { if (cancelledRef.v) return; setBusy(false); setRepeats(r ?? []); })
@@ -1217,7 +1221,7 @@ name ~ checkout`}
                         <Button variant="ghost" size="sm" onClick={() => setErrDiff(false)}
                           title={tn('exploreP.errDiff.close')}>✕</Button>
                       </div>
-                      <BubbleUpPanel
+                      <BubbleUpPanel clusterRule
                         baseline={baseline}
                         baselineDsl={baselineDsl}
                         selection={[{ k: 'status', op: '=', v: ['error'] }]}
@@ -1262,7 +1266,7 @@ name ~ checkout`}
                         <Button variant="ghost" size="sm" onClick={() => setBoxSel(null)}
                           title={tn('exploreP.sel.close')}>✕</Button>
                       </div>
-                      <BubbleUpPanel
+                      <BubbleUpPanel clusterRule
                         baseline={baseline}
                         baselineDsl={baselineDsl}
                         selection={selection}
@@ -1325,7 +1329,7 @@ name ~ checkout`}
             : 60 * 1e9;
           const a = debounced.queries.find(produces);
           return (
-            <HeatmapCellExemplars
+            <HeatmapCellExemplars clusterRule
               cell={cellExemplar}
               exemplarTraceId={cellExemplar.exemplarTraceId}
               bucketWidthNs={bucketWidthNs}

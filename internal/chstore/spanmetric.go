@@ -1440,6 +1440,9 @@ func fieldToSQL(field string) string {
 // where op_group never reached spans_local (v0.8.187).
 func groupKeyExpr(key string, hasOpGroup bool) (string, []any) {
 	switch {
+	case key == ClusterRuleKey: // Explore cluster adı kuralı (cluster_rule.go)
+		expr, args := clusterRuleExpr("")
+		return "toString(" + expr + ")", args
 	// op_group — the normalized operation-shape column (group_id rel B).
 	// Lets Explore's groupBy=op_group fold the high-cardinality raw-name
 	// tail (GET /orders/8421, …) into shape rows (GET /orders/:id) on the

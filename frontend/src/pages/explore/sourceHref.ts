@@ -26,6 +26,7 @@
 import { tracesPivotHref, type TracesPivot } from '@/lib/pivotHref';
 import { encodeFilters, encodeFilterGroup } from '@/lib/urlState';
 import type { FilterExpr, FilterGroup } from '@/lib/types';
+import { toClusterRuleFilters, toClusterRuleGroup, toClusterRuleKey } from '@/lib/clusterRule';
 import { hasGroupedFilter, type BuilderQuery, type PivotPair } from './model';
 
 export type SourceTarget =
@@ -58,7 +59,9 @@ export function exploreSourceHref(
     return { ok: false, why: 'Gelişmiş DSL /traces sorgusuna taşınamıyor — kaynağa iniş panelden daha geniş bir liste açardı' };
   }
 
-  const pairChips: FilterExpr[] = pairs.map(p => ({ k: p.k, op: '=' as const, v: [p.v] }));
+  // Cluster adı kuralı hedefte de AYNI ifade (lib/clusterRule): düz `cluster`
+  // ile gidilseydi ortam adından bulunan cluster'ın trace'leri eksik kalırdı.
+  const pairChips: FilterExpr[] = pairs.map(p => ({ k: toClusterRuleKey(p.k), op: '=' as const, v: [p.v] }));
 
   // Scope `service=` paramıyla taşınıyor (filtre çipi olarak DEĞİL): /traces
   // kendi servis kontrolünü o paramdan besliyor, yani hedefte narrowing
@@ -76,7 +79,7 @@ export function exploreSourceHref(
   if (!hasGroupedFilter(q)) {
     return {
       ok: true,
-      href: tracesPivotHref({ ...base, filters: encodeFilters([...q.filters, ...pairChips]) }),
+      href: tracesPivotHref({ ...base, filters: encodeFilters([...toClusterRuleFilters(q.filters), ...pairChips]) }),
     };
   }
 
@@ -84,7 +87,7 @@ export function exploreSourceHref(
   // ⊕ pivotunun aksine bu hedef gruplu predicate'i İFADE EDEBİLİYOR — o
   // yüzden burada reddetmiyoruz (pivotQuery reddediyor çünkü düz bir çip
   // Explore'un kendi fetch'ine hiç girmezdi).
-  const g = q.filterGroup as FilterGroup;
+  const g = toClusterRuleGroup(q.filterGroup as FilterGroup);
   const merged = mergeAndChips(g, pairChips);
   if (!merged) {
     return { ok: false, why: 'İç içe gruplu filtre + satır daraltması /traces\'in tek seviyeli grup kodlamasına sığmıyor' };

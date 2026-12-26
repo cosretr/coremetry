@@ -1329,7 +1329,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) listen(mux *http.ServeMux) error {
-	handler := otelServerHandler(gzipHandler(s.cors.middleware(s.auth.Middleware(s.presence.middleware(withReqTag(mux)))))) // v0.10.1470 — http_root.go; v0.10.2546 gzip (http_gzip.go)
+	handler := otelServerHandler(gzipHandler(s.cors.middleware(s.auth.Middleware(s.presence.middleware(withReqTag(s.withClusterRule(mux))))))) // v0.10.1470 — http_root.go; v0.10.2546 gzip (http_gzip.go)
 	s.httpSrv = &http.Server{Addr: s.addr, Handler: handler}
 	return s.httpSrv.ListenAndServe()
 }

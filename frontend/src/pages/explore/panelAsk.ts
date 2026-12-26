@@ -1,5 +1,6 @@
 import { encodeFilterGroup, encodeFilters } from '@/lib/urlState';
 import type { MetricPanelAsk } from '@/lib/types';
+import { clusterRuleParam } from '@/lib/clusterRule';
 import { effectiveFilterGroup, effectiveFilters, hasGroupedFilter, queryDesc, queryUnit, type BuilderQuery } from './model';
 
 // panelAsk — v0.10.1435 (Panelden "Bu grafiği açıkla"). Explore sorgu
@@ -16,11 +17,13 @@ export function exploreQueryAsk(q: BuilderQuery): MetricPanelAsk | null {
   const filters = effectiveFilters(q);
   if (q.source === 'span') {
     const grouped = hasGroupedFilter(q);
+    const flat = grouped ? undefined : (filters.length ? JSON.stringify(filters) : undefined);
+    const filterGroup = grouped ? (encodeFilterGroup(effectiveFilterGroup(q)) || undefined) : undefined;
+    const dsl = q.dsl.trim() || undefined;
     return {
       src: 'span', agg: q.agg, field: q.metric || undefined, groupBy,
-      filters: grouped ? undefined : (filters.length ? JSON.stringify(filters) : undefined),
-      filterGroup: grouped ? (encodeFilterGroup(effectiveFilterGroup(q)) || undefined) : undefined,
-      dsl: q.dsl.trim() || undefined, unit, title,
+      filters: flat, filterGroup, dsl, unit, title,
+      clusterRule: clusterRuleParam(groupBy, flat, filterGroup, dsl) ? true : undefined,
     };
   }
   if (!q.metric) return null;
