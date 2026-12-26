@@ -219,3 +219,61 @@ describe('D10 — grafikte bir sürüm bir bant (H14)', () => {
     expect(last?.regions?.map(r => r.label)).toEqual(['▼ 1.4.2', 'Rollout', '▼ 1.4.1', '▼ 1.4.2']);
   });
 });
+
+describe('D11 — son sürüm cümlesi', () => {
+  const AT = FROM + 1800e9;
+  const sent = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-testid="last-release"]');
+  const reads = () => m.promql.filter(p => p.query.includes('[600s]'));
+  type Side = { total: number; err5: number; avg: number | null };
+  const sides = (before: Side, after: Side) => {
+    m.prom = p => {
+      const k = kind(p.query);
+      if (k === 'q' || k === 'other') return null;
+      if (!p.query.includes('[600s]')) return { total: 36000, err5: 100, avg: 0.05 }[k];
+      return (p.to === AT ? before : after)[k];
+    };
+  };
+  beforeEach(() => {
+    m.deploys = [{ service: 'svc-a', version: '1.4.1', timeUnixNs: FROM + 60e9, spanCount: 1 }, { service: 'svc-a', version: '1.4.2', timeUnixNs: AT, spanCount: 1 }];
+    vi.useFakeTimers({ toFake: ['Date'], now: TO / 1e6 });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('önce ve sonra 10 dakika; en yeni sürüm; renk yalnız kötüleşende; 6 okuma', async () => {
+    sides({ total: 1000, err5: 53, avg: 0.049 }, { total: 1000, err5: 1, avg: 0.101 });
+    const el = await mount();
+    const p = sent(el)!;
+    const hhmm = new Date(AT / 1e6).toTimeString().slice(0, 5);
+    expect(p.textContent).toBe(`Son sürüm 1.4.2 (${hhmm}) sonrası ortalama süre 49 ms iken 101 ms, hata oranı %5,3 iken %0,1 oldu. Önceki ve sonraki 10 dakika. Rollout'lar →`);
+    expect([...p.querySelectorAll('.cell-err')].map(x => x.textContent)).toEqual(['101 ms']);
+    expect(p.querySelector('a')!.getAttribute('href')).toContain('tab=details#deploys');
+    expect(reads().map(r => [r.from, r.to])).toEqual([...Array(3).fill([AT - 600e9, AT]), ...Array(3).fill([AT, AT + 600e9])]);
+  });
+  it('10 dakika dolmadıysa cümle de okuma da yok', async () => {
+    sides({ total: 1000, err5: 0, avg: 0.05 }, { total: 1000, err5: 0, avg: 0.05 });
+    vi.setSystemTime(AT / 1e6 + 599_000);
+    expect(sent(await mount())).toBeNull();
+    expect(reads()).toHaveLength(0);
+  });
+  it('bir tarafta istek yoksa cümle yok', async () => {
+    sides({ total: 0, err5: 0, avg: null }, { total: 1000, err5: 10, avg: 0.05 });
+    expect(sent(await mount())).toBeNull();
+    expect(reads()).toHaveLength(6);
+  });
+  it('aralıkta sürüm yoksa ya da kaynak span ise okuma yok', async () => {
+    m.deploys = [];
+    await mount();
+    act(() => { root?.unmount(); }); host?.remove();
+    m.deploys = [{ service: 'svc-a', version: '1.4.2', timeUnixNs: AT, spanCount: 1 }];
+    expect(sent(await mount('&src=span'))).toBeNull();
+    expect(reads()).toHaveLength(0);
+  });
+  it('durum etiketi yoksa yalnız süre; aynı yazılan değer renklenmez', async () => {
+    sides({ total: 1000, err5: 0, avg: 0.10051 }, { total: 1000, err5: 0, avg: 0.10149 });
+    m.red = { errorsUnknown: true, series: { rate: ser([1, 1]) } };
+    const p = sent(await mount())!;
+    expect(p.textContent).not.toContain('hata oranı');
+    expect(p.textContent).toContain('101 ms iken 101 ms oldu');
+    expect(p.querySelector('.cell-err')).toBeNull();
+  });
+});

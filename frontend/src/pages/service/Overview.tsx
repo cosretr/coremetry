@@ -63,6 +63,7 @@ import { TopEndpointsCard } from './TopEndpointsCard';
 import { MetricPanel } from '@/components/MetricPanel';
 import { ServiceNeighbors } from '@/components/ServiceNeighbors';
 import { metricQuery, type MetricQuery } from '@/lib/metricQuery';
+import { LastReleaseSentence } from '@/components/coremetry/LastReleaseSentence';
 import { errorPct, errorTotals, kpiDelta, kpiState, kpiTrend, lastOf, stepOf, totalsFromSteps, vals, type KpiDelta, type KpiState, type KpiTotals } from './overviewKpi';
 import { compact, count, decimal, fixed } from '@/lib/format/number';
 import { duration } from '@/lib/format/duration';
@@ -541,7 +542,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     const ds = (deploysQ.data ?? []).filter(d => d.timeUnixNs >= from && d.timeUnixNs <= to);
     if (!ds.length) return null;
     const latest = ds.reduce((a, b) => (b.timeUnixNs > a.timeUnixNs ? b : a));
-    return { sec: latest.timeUnixNs / 1e9, label: latest.version };
+    return { ns: latest.timeUnixNs, sec: latest.timeUnixNs / 1e9, label: latest.version };
   }, [deploysQ.data, from, to]);
 
   // v0.9.720 — v2 panellerinin deploy işareti: anlık olay → ince bant
@@ -1069,6 +1070,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         {/* v0.10.1377 — env süzgecinin metrikteki hâli (karolar + grafikler aynı eşleyici). */}
         {metricMode && <HttpEnvScopeBand view={envScope} />}
       </div>
+      {/* v0.10.2720 (D11) — aralıkta sürüm varsa tek cümle; yalnız metrik kaynağında
+          (karolarla aynı sorgu). Hata sayısı karoda da adımlara düştüyse yazılmaz. */}
+      {deploy && metricMode && <LastReleaseSentence service={service} version={deploy.label} atNs={deploy.ns}
+        envSel={envSel} family={family} routeExclude={infraEx} enabled={envReady}
+        errorsKnown={!metricErrorsUnknown && errTotals != null && errTotals !== latTotals} />}
       <div className="ov-grid ov-charts-3 ov-mb">
         {/* v0.10.2530 — Response time · avg (by route) + Throughput (by route) kartları
             RouteMetricCards'a çıkarıldı (yeni görünümün pod Overview'u da kullanır); çizim aynı. */}

@@ -5680,6 +5680,11 @@ export const TR: Record<string, string> = {
   'ov.cmp.24h': 'Yüzdeler 24 saat öncesine göre',
   'ov.cmp.7d': 'Yüzdeler 7 gün öncesine göre',
   'ov.kpi.allSpans': 'Servis özetinden: bütün span\'ler.',
+  'ov.rel.both': 'Son sürüm {v} ({at}) sonrası ortalama süre {a1} iken {a2}, hata oranı {e1} iken {e2} oldu.',
+  'ov.rel.avg': 'Son sürüm {v} ({at}) sonrası ortalama süre {a1} iken {a2} oldu.',
+  'ov.rel.sides': 'Önceki ve sonraki 10 dakika.',
+  'ov.rel.reqs': 'Önce {a} istek, sonra {b} istek',
+  'ov.rel.link': 'Rollout\'lar →',
   'ov.sech.golden': 'Altın sinyaller',
   'ov.scope.allEnvs': 'tüm ortamlar', // v0.10.2720 — kapsam uygulanamadı
   'ov.scope.allClusters': 'tüm cluster\'lar',
