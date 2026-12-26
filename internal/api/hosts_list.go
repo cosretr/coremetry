@@ -31,6 +31,13 @@ const (
 	hostsGapSeries = "series_cap"   // tek okuma seri tavanına çarptı: bazı host'lar hiç gelmedi
 	hostsGapOlder  = "older_unread" // aralığın eski kısmı okunamadı: susmuş host'lar eksik
 	hostsGapKeep   = "keep_unread"  // tavan aşıldı ve dikkat isteyenler bilinmiyordu
+	// v0.10.2720 — düşen okuma sayfayı boşaltmaz, eksik bölüm adıyla söylenir.
+	hostsGapCPU     = "cpu_unread"
+	hostsGapMemory  = "memory_unread"
+	hostsGapLimit   = "limit_unread"  // bellek yüzdesi
+	hostsGapSystem  = "system_unread" // system.*: sunucunun kendi değerleri
+	hostsGapSeen    = "seen_unread"   // son ölçüm zamanı
+	hostsGapPartial = "partial"       // kaynak kendisi "eksik yanıt" dedi
 )
 
 // HostList — GET /api/hosts.
@@ -40,6 +47,8 @@ type HostList struct {
 	Total     int      `json:"total"`
 	Truncated bool     `json:"truncated"`
 	Gaps      []string `json:"gaps,omitempty"`
+	// Stale — yeni okuma tam değildi, bu eldeki son tam liste (hosts_list_last.go).
+	Stale *HostListStale `json:"stale,omitempty"`
 }
 
 // hostKeep — satır atılırken korunacaklar. nil = bilinmiyor.
@@ -68,16 +77,54 @@ func newHostList(rows []chstore.HostRow, gaps []string, limit int, keep func() *
 	return out
 }
 
-// capHostRows — SAF: rows CPU'ya göre azalan gelir ve öyle döner. Susmuş
-// host'lar kalan yerin en çok yarısını alır (yayın sonrası kapanan yüzlerce pod
-// çalışanları listeden atmasın); taşarsa en son susan kalır.
+// hostRowTier — SAF: satırların yer alma sırası. Önce üstünde enstrümante süreç
+// olmayan sunucular, sonra kendi problemi olanlar, sonra makinenin kendi
+// değerini taşıyan öbür satırlar (system.* basan pod'lar da böyledir; binlercesi
+// problemli bir pod'u listeden atmasın), en sonda kalan pod'lar.
+func hostRowTier(r chstore.HostRow, keep *hostKeep) int {
+	switch {
+	case r.HostLevel && r.App == nil:
+		return 0
+	case keep.ownProblem(r):
+		return 1
+	case r.HostLevel:
+		return 2
+	}
+	return 3
+}
+
+// capHostRows — SAF: rows CPU'ya göre azalan gelir ve öyle döner.
 func capHostRows(rows []chstore.HostRow, keep *hostKeep, limit int) []chstore.HostRow {
 	if len(rows) <= limit {
 		return rows
 	}
-	var own, silent, service, rest []int
+	var tiers [4][]int
 	for i, r := range rows {
-		switch {
+		t := hostRowTier(r, keep)
+		tiers[t] = append(tiers[t], i)
+	}
+	var picked []int
+	for _, idx := range tiers {
+		picked = append(picked, pickHostRows(rows, idx, keep, limit-len(picked))...)
+	}
+	sort.Ints(picked)
+	out := make([]chstore.HostRow, len(picked))
+	for n, i := range picked {
+		out[n] = rows[i]
+	}
+	return out
+}
+
+// pickHostRows — SAF: idx'ten en çok limit satır. Susmuş
+// host'lar kalan yerin en çok yarısını alır (yayın sonrası kapanan yüzlerce pod
+// çalışanları listeden atmasın); taşarsa en son susan kalır.
+func pickHostRows(rows []chstore.HostRow, idx []int, keep *hostKeep, limit int) []int {
+	if len(idx) <= limit {
+		return idx
+	}
+	var own, silent, service, rest []int
+	for _, i := range idx {
+		switch r := rows[i]; {
 		case keep.ownProblem(r):
 			own = append(own, i)
 		case !r.Up:
@@ -99,12 +146,7 @@ func capHostRows(rows []chstore.HostRow, keep *hostKeep, limit int) []chstore.Ho
 		}
 		picked = append(picked, i)
 	}
-	sort.Ints(picked)
-	out := make([]chstore.HostRow, len(picked))
-	for n, i := range picked {
-		out[n] = rows[i]
-	}
-	return out
+	return picked
 }
 
 // hostsToKeep — sayfanın "Dikkat" sütunuyla aynı iki okuma, aynı yuvalardan.

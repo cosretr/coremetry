@@ -594,8 +594,8 @@ func TestUpgradeSaysWhyTheServerIsNotInTheList(t *testing.T) {
 func TestOlderPackageChangesNothing(t *testing.T) {
 	w := newWorld(t)
 	w.upgradeFrom(connected + "later_setting: 1\n") // the newer agent knows it
-	w.inst.Version = "0.10.2720"
-	w.run(false, "Kurulu sürüm daha yeni · 0.10.2720 (paketteki 0.10.2708)")
+	w.inst.Version = "0.10.2721"
+	w.run(false, "Kurulu sürüm daha yeni · 0.10.2721 (paketteki 0.10.2708)")
 	w.untouched()
 	if w.file("agent.exe") != "old" {
 		t.Fatal("downgraded")
@@ -603,8 +603,8 @@ func TestOlderPackageChangesNothing(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
 		want bool
-	}{{"0.10.2720", "0.10.2708", true}, {"0.10.999", "0.10.2708", false}, {"0.10.2708", "0.10.2708", false}, {"0.11.1", "0.10.2708", true},
-		{"dev", "0.10.2708", false}, {"0.10.2720", "dev", false}, {"", "0.10.2708", false}} {
+	}{{"0.10.2721", "0.10.2708", true}, {"0.10.999", "0.10.2708", false}, {"0.10.2708", "0.10.2708", false}, {"0.11.1", "0.10.2708", true},
+		{"dev", "0.10.2708", false}, {"0.10.2721", "dev", false}, {"", "0.10.2708", false}} {
 		if newer(c.a, c.b) != c.want {
 			t.Errorf("%s / %s", c.a, c.b)
 		}

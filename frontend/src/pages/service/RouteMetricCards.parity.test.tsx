@@ -13,6 +13,7 @@ import { encodeFilters } from '@/lib/urlState';
 const m = vi.hoisted(() => ({
   tput: [] as unknown[][], rt: [] as Record<string, unknown>[], panels: [] as Record<string, unknown>[],
   podLabel: 'resource.host.name' as string | undefined,
+  scope: {} as Record<string, unknown>,
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -27,6 +28,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
           service: 'svc-alpha', metric: 'http_server_request_duration_seconds_count', rtMetric: 'http_server_request_duration_seconds',
           metricExists: true, instrument: 'histogram', matchedBy: 'service_name', metricUnit: 's',
           series: [{ groupKey: ['/api/orders'], points: [{ time: 1e9, value: 2 }, { time: 2e9, value: 3 }] }],
+          ...m.scope,
           ...(opts?.pod ? { pod: opts.pod, ...(m.podLabel ? { podLabel: m.podLabel } : {}) } : {}),
         };
       }),
@@ -44,19 +46,19 @@ vi.mock('@/components/chart/corePanelEntry', () => ({
   },
 }));
 
-import { RouteMetricCards, useRouteMetrics, type RouteScope } from './RouteMetricCards';
+import { metricScopeFilters, RouteMetricCards, scopeWiderNote, useRouteMetrics, type RouteScope } from './RouteMetricCards';
 import { metricQuery } from '@/lib/metricQuery';
 
 const FROM = 1_795_846_000e9, TO = 1_795_847_800e9, MDP = 300;
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let qc: QueryClient;
-afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); m.tput = []; m.rt = []; m.panels = []; m.podLabel = 'resource.host.name'; });
+afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); m.tput = []; m.rt = []; m.panels = []; m.podLabel = 'resource.host.name'; m.scope = {}; });
 
-async function render(scope: RouteScope) {
+async function render(scope: RouteScope, env = '', cluster = '') {
   function Probe() {
     const r = useRouteMetrics(scope, {
-      from: FROM, to: TO, redMdp: MDP, env: '', familyId: 'http', famGrpc: false, famOpt: {}, showInfra: false, enabled: true, lang: 'en',
+      from: FROM, to: TO, redMdp: MDP, env, cluster, familyId: 'http', famGrpc: false, famOpt: {}, showInfra: false, enabled: true, lang: 'en',
     });
     const q = metricQuery({ metric: 'm', agg: 'avg' });
     return <div className="ov-grid ov-charts-3"><RouteMetricCards m={r} lang="en" redMdp={MDP} famGrpc={false} syncKey="k"
@@ -119,5 +121,61 @@ describe('RouteMetricCards — pod kapsamı', () => {
     await render({ service: 'svc-alpha', pod: 'pod-alpha-7f9c' });
     expect(m.tput).toHaveLength(1);
     expect(m.rt).toHaveLength(0);
+  });
+});
+
+// v0.10.2721 (H6/H7/H19) — ortam + cluster: Throughput isteği ikisini de taşır;
+// Response time sunucunun çözdüğü etiketle süzülür (deployment.environment değil).
+describe('RouteMetricCards — ortam ve cluster kapsamı', () => {
+  const applied = {
+    label: 'deployment_environment_name', source: 'default' as const, applied: true,
+    terms: [
+      { role: 'env', want: 'uat', label: 'deployment_environment_name', values: ['x-uat'], tier: 'prefix' as const },
+      { role: 'cluster', want: 'cl-a', label: 'k8s_cluster_name', values: ['cl-a', 'cl-a2'], tier: 'exact' as const },
+    ],
+  };
+  it('çözülen etiket ve değer iki isteğe de girer', async () => {
+    m.scope = { source: 'vm', envScope: applied };
+    await render({ service: 'svc-alpha' }, 'uat', 'cl-a');
+    expect(m.tput[0][5]).toMatchObject({ env: 'uat', cluster: 'cl-a' });
+    expect(m.rt[0].filters).toBe(encodeFilters([
+      { k: 'service.name', op: '=', v: ['svc-alpha'] },
+      { k: 'deployment_environment_name', op: 'IN', v: ['x-uat'] },
+      { k: 'k8s_cluster_name', op: 'IN', v: ['cl-a', 'cl-a2'] },
+    ]));
+    expect(lastPanels().get('ov-throughput-metric-v2')!.note).toBeNull();
+  });
+  it('uygulanamadıysa süzgeçsiz çizilir ve iki kart da bunu yazar', async () => {
+    m.scope = { source: 'vm', envAmbiguous: true, envScope: { ...applied, applied: false } };
+    await render({ service: 'svc-alpha' }, 'uat', 'cl-a');
+    expect(m.rt[0].filters).toBe(encodeFilters([{ k: 'service.name', op: '=', v: ['svc-alpha'] }]));
+    expect(lastPanels().get('ov-throughput-metric-v2')!.note).toBe('all environments · all clusters');
+    expect(String(lastPanels().get('ov-response-time-metric-v2')!.note)).toContain('all environments · all clusters');
+  });
+  it('kapsamda seri yok: "bu süzgeçte veri yok", kimlik teşhisi değil', async () => {
+    m.scope = { source: 'vm', envScope: applied, scopeEmpty: true, series: [] };
+    await render({ service: 'svc-alpha' }, 'uat');
+    expect(lastPanels().get('ov-throughput-metric-v2')!.emptyReason).toBeTruthy();
+    expect(host!.querySelector('details')).toBeNull();
+  });
+  it('iki ortam ve iki cluster ayrı önbellek anahtarı', async () => {
+    const seen = new Set<string>();
+    for (const [e, c] of [['uat', ''], ['prod', ''], ['uat', 'cl-a'], ['uat', 'cl-b']]) {
+      await render({ service: 'svc-alpha' }, e, c);
+      // Metrik adı çözülmeden kurulan (kapalı) sorgu sayılmaz: yalnız istek atanlar.
+      const k = qc.getQueryCache().getAll().filter(q => q.state.data !== undefined).map(q => JSON.stringify(q.queryKey));
+      expect(k).toHaveLength(2);
+      for (const x of k) { expect(seen.has(x)).toBe(false); seen.add(x); }
+      act(() => root?.unmount()); root = null; host?.remove();
+    }
+  });
+  it('saf: ClickHouse (envScope yok) OTel anahtarları; kesişimi boş terim süzmez', () => {
+    expect(metricScopeFilters('uat', 'cl-a', undefined)).toEqual([
+      { k: 'deployment.environment', op: '=', v: ['uat'] }, { k: 'cluster', op: '=', v: ['cl-a'] },
+    ]);
+    const t = (values: string[]) => ({ role: 'env' as const, want: 'x', label: 'l', values, tier: 'exact' as const });
+    expect(metricScopeFilters('x', '', { label: 'l', source: 'default', applied: true, terms: [t(['a']), t(['b'])] })).toEqual([]);
+    expect(scopeWiderNote('uat', '', true, 'tr')).toBe('tüm ortamlar');
+    expect(scopeWiderNote('uat', 'cl-a', false, 'tr')).toBeNull();
   });
 });

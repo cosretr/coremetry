@@ -30,10 +30,8 @@ func (s *Server) getHosts(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	setHostSysNote(r.Context(), w, src)
-	s.serveCached(w, r, hostsListKey(src, from, to), hostsListTTL, func(ctx context.Context) (any, error) {
-		return s.readHosts(ctx, src, from, to)
-	})
+	setHostSysNote(w, src)
+	s.serveCached(w, r, hostsListKey(src, from, to), hostsListTTL, s.hostsListRead(src, from, to, r.URL.Query().Get("refresh") == "1"))
 }
 
 const hostsListTTL = 60 * time.Second

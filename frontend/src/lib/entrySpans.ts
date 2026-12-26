@@ -59,3 +59,9 @@ export function entryLatencyDSL(service: string): string {
 export function envDSL(env: string): string {
   return env ? ` AND deployment.environment = "${env.replace(/"/g, '\\"')}"` : '';
 }
+
+/** v0.10.2721 — envDSL'in cluster eşi (heatmapFilters ile aynı anahtar); boşsa ''.
+ *  Ters bölü de kaçırılır: sondaki `\\` tırnağı açık bırakıp kalan süzgeçleri yutardı. */
+export function clusterDSL(cluster: string): string {
+  return cluster ? ` AND k8s.cluster.name = "${cluster.replace(/[\\"]/g, '\\$&')}"` : '';
+}

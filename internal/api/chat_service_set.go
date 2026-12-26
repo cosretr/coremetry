@@ -347,7 +347,7 @@ func (s *Server) readServiceSet(ctx context.Context, label string, names []strin
 			key := serviceSetREDKey(sorted, env, from, to, lm.Service, lm.Env, lm.Cluster)
 			var resp servicesREDMetricResponse
 			if !s.metricChartCacheGet(ctx, key, &resp) || resp.Services == nil {
-				resp = s.buildServicesREDMetric(ctx, vm, sorted, env, "", from, to, false)
+				resp = s.buildServicesREDMetric(ctx, vm, sorted, env, "", nil, from, to, false)
 				if len(resp.Notes) == 0 { // kısmi / hatalı okuma önbelleğe girmez
 					s.metricChartCacheSet(ctx, key, resp, serviceSetREDTTL)
 				}

@@ -5,9 +5,9 @@ package chstore
 //
 //  1. Span'de açık cluster adı varsa o (`cluster` kolonu; kolon yoksa altı
 //     yazımlı türetme, clusterDeriveExpr).
-//  2. Boşsa ortam adı BİLİNEN adlarla karşılaştırılır: düz ad ve `prod-` + ad
-//     aynı cluster'dır.
-//  3. Tireden bölünmez, önek tahmin edilmez: tam metin eşitliği.
+//  2. Boşsa ortam adı BİLİNEN adlarla karşılaştırılır: düz ad, `prod-` + ad ve
+//     ad + `-prod` aynı cluster'dır.
+//  3. Tireden bölünmez, önek ve sonek tahmin edilmez: tam metin eşitliği.
 //  4. Kalan her şey (örneğin yalnız `prod`) boş değer: "cluster belli değil".
 //
 // Dolu kolona DOKUNULMAZ: `prod-` önekli gelse bile (operatöre ayrıca sorulur).
@@ -33,7 +33,7 @@ const ClusterRuleKey = "cluster.resolved"
 
 const (
 	maxKnownClusters     = 200
-	maxKnownClusterBytes = 6 << 10 // sorguya iki kez, bölme + süzgeçte ayrı girer
+	maxKnownClusterBytes = 6 << 10 // sorguya üç kez, bölme + süzgeçte ayrı girer
 )
 
 type knownClusterSet struct {
@@ -99,9 +99,11 @@ func clusterRuleExpr(alias string) (string, []any) {
 	if len(names) == 0 {
 		return cluster, nil
 	}
+	bare := "substring(" + env + ", 1, length(" + env + ") - 5)" // `-prod` atılmış
 	return "multiIf(" + cluster + " != '', toString(" + cluster + "), " +
 		env + " IN (?), toString(" + env + "), " +
-		"startsWith(" + env + ", 'prod-') AND substring(" + env + ", 6) IN (?), substring(" + env + ", 6), '')", []any{names, names}
+		"startsWith(" + env + ", 'prod-') AND substring(" + env + ", 6) IN (?), substring(" + env + ", 6), " +
+		"endsWith(" + env + ", '-prod') AND " + bare + " IN (?), " + bare + ", '')", []any{names, names, names}
 }
 
 // clusterRuleFilterSQL — kural anahtarının süzgeci; op zaten normalize.

@@ -31,6 +31,10 @@ var ruleCases = []struct{ id, cluster, env, want string }{
 	{"11", "", "a') OR 1=1 --", "a') OR 1=1 --"},       // enjeksiyon denemesi: bilinen ad
 	{"12", "", "prod-prod-east-1", ""},                 // önek bir kez kesilir
 	{"13", "", "q? {x:String} $1", "q? {x:String} $1"}, // bağ işaretleri
+	{"14", "", "east-1-prod", "east-1"},                // sonekli ad
+	{"15", "", "east-prod", ""},                        // yarım ad + sonek
+	{"16", "", "prod-east-1-prod", ""},                 // önek ve sonek birlikte: tahmin yok
+	{"17", "", "-prod", ""},                            // yalnız sonek
 }
 
 // Dönen değer kiracı adı: aynı veritabanına ikinci koşu sayılara karışmaz.

@@ -36,6 +36,9 @@ type AnnotationItem struct {
 	TargetType string `json:"targetType,omitempty"` // problem | anomaly | event | rollout
 	TargetID   string `json:"targetId,omitempty"`
 	Link       string `json:"link,omitempty"`
+	// Version (v0.10.2721) — deploy / rollout satırının getirdiği sürüm; grafik
+	// aynı sürümü tek işaretle çizer. Yeniden başlatmada (sürüm değişmedi) boş.
+	Version string `json:"version,omitempty"`
 }
 
 const annotationCap = 500
@@ -60,7 +63,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// v0.10.984 — rollout kaynağı anahtarda (source=v2: rollout_events satırları).
-	key := fmt.Sprintf("annotations:v1:svc=%s:src=%s:w=%s", service, s.serviceRolloutsSrc(), cacheBucket(from, to))
+	key := fmt.Sprintf("annotations:v2:svc=%s:src=%s:w=%s", service, s.serviceRolloutsSrc(), cacheBucket(from, to))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		type src struct {
 			items []AnnotationItem
@@ -74,22 +77,12 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 			for _, d := range s.serviceDeploysNonBlocking(ctx, service, from, to) {
 				its = append(its, AnnotationItem{
 					TS: d.TimeUnixNs, Kind: "deploy", Service: service,
-					Title: "deploy " + d.Version, TargetType: "rollout",
+					Title: "deploy " + d.Version, TargetType: "rollout", Version: d.Version,
 				})
 			}
 			if res, err := s.serviceRolloutsFor(ctx, service, from, to); err == nil && res != nil {
 				for _, ro := range res.Rollouts {
-					title := fmt.Sprintf("rollout ↻ %d pod", ro.PodsRemoved)
-					if ro.Source == "ksm" { // v0.10.984 — KSM satırı emekli pod saymaz: iş yükü + durum
-						title = "rollout ↻ " + ro.Workload + " · " + ro.Status
-					}
-					if ro.VersionAfter != "" {
-						title += " · " + ro.VersionAfter
-					}
-					its = append(its, AnnotationItem{
-						TS: ro.TimeUnixNs, Kind: "rollout", Service: service,
-						Title: title, TargetType: "rollout",
-					})
+					its = append(its, rolloutAnnotation(ro, service))
 				}
 			}
 			results[0] = src{its}
@@ -193,6 +186,22 @@ func anomalyAnnotation(e chstore.AnomalyEvent) AnnotationItem {
 		Title: "◈ " + e.Kind + ": " + e.Pattern, TargetType: "anomaly", TargetID: e.ID}
 	if chstore.IsMLAnomalyKind(e.Kind) {
 		it.TargetType, it.TargetID, it.Link = "event", "", "/anomalies/ml/"+url.PathEscape(e.ID)
+	}
+	return it
+}
+
+// rolloutAnnotation — SAF (v0.10.2721 ayrıldı): rollout → şerit öğesi.
+func rolloutAnnotation(ro chstore.Rollout, service string) AnnotationItem {
+	title := fmt.Sprintf("rollout ↻ %d pod", ro.PodsRemoved)
+	if ro.Source == "ksm" { // v0.10.984 — KSM satırı emekli pod saymaz: iş yükü + durum
+		title = "rollout ↻ " + ro.Workload + " · " + ro.Status
+	}
+	if ro.VersionAfter != "" {
+		title += " · " + ro.VersionAfter
+	}
+	it := AnnotationItem{TS: ro.TimeUnixNs, Kind: "rollout", Service: service, Title: title, TargetType: "rollout"}
+	if ro.Kind != "restart" {
+		it.Version = ro.VersionAfter
 	}
 	return it
 }

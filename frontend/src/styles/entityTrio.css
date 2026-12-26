@@ -55,6 +55,7 @@
 .trio-pstrip b { color: var(--err); white-space: nowrap; }
 .trio-pstrip__s { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trio-pstrip:hover { text-decoration: none; }
+.trio > .svc-att, .trio > .svc-att-thin { margin: 0; }
 
 /* RED şeridi */
 .trio-redrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -114,6 +115,9 @@
 .trio-lv { font-weight: 600; font-size: var(--fs-xs); }
 .trio-lv--error, .trio-lv--fatal { color: var(--err); }
 .trio-lv--warn, .trio-lv--warning { color: var(--warn); }
+
+/* bölüm başlığındaki cümle (büyük harfli başlık dilini almaz) */
+.trio-sech__s { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: var(--fs-sm); }
 
 /* olay zaman çizelgesi */
 .trio-lanes { display: flex; flex-direction: column; gap: 4px; }

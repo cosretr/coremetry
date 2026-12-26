@@ -12,7 +12,7 @@ import { bytes } from '@/lib/format/bytes';
 import { relTime } from '@/lib/format/time';
 import { NO_DATA } from '@/lib/format/lang';
 import { clusterHref } from '@/lib/entityHref';
-import { podColumns, redColumns, ratioView, type PodRowT, type RatioValue, type RedRowT } from './columns';
+import { podColumns, redColumns, ratioView, type InstanceKind, type PodRowT, type RatioValue, type RedRowT } from './columns';
 import { useS } from './i18n';
 
 // ── değer metinleri (lib/format sarmalı; yerel biçimleyici tanımı değil) ──
@@ -47,21 +47,21 @@ interface TableCtx<T> {
   range?: string | null;
 }
 
-export function PodTable({ rows, storageKey, ctx, nowMs }: { rows: PodRowT[]; storageKey: string; ctx: TableCtx<PodRowT>; nowMs: number }) {
+export function PodTable({ rows, storageKey, ctx, nowMs, of }: { rows: PodRowT[]; storageKey: string; ctx: TableCtx<PodRowT>; nowMs: number; of?: InstanceKind }) {
   const s = useS();
   const lang = useLang();
-  const columns = podColumns(s);
+  const columns = podColumns(s, of);
   const cell = (r: PodRowT, c: ColumnDef<PodRowT>) => {
     switch (c.id) {
       case 'name': return r.self
         ? <span>{r.name} <span className="badge b-gray">{s('st.this')}</span></span>
-        : <RowLink to={ctx.hrefOf(r)} className="trio-el" title={`${r.cluster}/${r.namespace}/${r.name}`}>{r.name}</RowLink>;
+        : <RowLink to={ctx.hrefOf(r)} className="trio-el" title={[r.cluster, r.namespace, r.name].filter(Boolean).join('/')}>{r.name}</RowLink>;
       case 'cluster': return r.cluster && r.cluster !== '?'
         ? <RowLink to={clusterHref(r.cluster, ctx.range)} title={r.cluster}>{r.cluster}</RowLink> : NO_DATA;
       case 'state': return r.phase ? r.phase
         : r.lastSeenNs == null ? NO_DATA
         : nowMs - r.lastSeenNs / 1e6 < 10 * 60_000 ? s('st.seen') : s('st.quiet', { t: relTime(r.lastSeenNs, lang, nowMs) });
-      case 'req': return rateText(r.rps, lang);
+      case 'req': return r.rps == null ? <span title={s('st.reqUnknown')}>{NO_DATA}</span> : rateText(r.rps, lang);
       case 'err': return pctText(r.errPct, lang);
       case 'p95': return durText(r.p95Ms, lang);
       case 'mem': return bytesText(r.memBytes, lang);

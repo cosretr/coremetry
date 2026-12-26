@@ -209,7 +209,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
     return {
       id: sv, name: sv, rps: spans || services.includes(sv) ? spans / w.windowSec : null, errPct: spans ? (100 * errs) / spans : null,
       avgMs: r?.avgMs ?? agg?.avgMs ?? null, p95Ms: r?.p95Ms || null, trend: null,
-      ratio: siblingRatio(sibs, selfId, x => x.avgMs),
+      ratio: siblingRatio(sibs, selfId, x => x.all?.avgMs ?? null), // bu satırın ortalaması bütün span'ler; kıyas da öyle
     };
   });
   // Kardeşler: pod'un servis(ler)inin pod listesi, aynı cluster + namespace

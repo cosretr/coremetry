@@ -555,15 +555,16 @@ export const api = {
   // v0.10.337 — Overview RED'i metrikten (?src=metric). withMetricSource:
   // ?metricsrc= deneme modu diğer metrik uçlarıyla aynı depoya gitsin.
   // v0.10.1429 — opts.family 'grpc': gRPC sunucu histogramı kimliği (aile çözücüsü gRPC derse).
-  serviceMetricRED: (svc: string, fromNs: number, toNs: number, mdp?: number, opts?: { rateWindow?: number; env?: string; family?: 'grpc' | 'http_legacy' | 'spanmetrics'; infra?: boolean }) =>
+  serviceMetricRED: (svc: string, fromNs: number, toNs: number, mdp?: number, opts?: { rateWindow?: number; env?: string; cluster?: string; family?: 'grpc' | 'http_legacy' | 'spanmetrics'; infra?: boolean }) =>
     get<import('./types').ServiceMetricRED>(withMetricSource(
       `/api/services/${encodeURIComponent(svc)}/metric-red?from=${fromNs}&to=${toNs}`
       + (mdp ? `&maxDataPoints=${mdp}` : '')
       + (opts?.rateWindow ? `&rateWindow=${opts.rateWindow}` : '')
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
+      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2721
       + (opts?.family ? `&family=${opts.family}` : '') + (opts?.infra ? '&infra=1' : ''))),
   // v0.10.1429 — breakdown 'rpc_method' + family 'grpc': gRPC ailesinin route kırılımı.
-  serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean; pod?: string }) =>
+  serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; cluster?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean; pod?: string }) =>
     get<import('./types').ServiceMetricThroughput>(
       `/api/services/${encodeURIComponent(svc)}/metric-throughput?from=${fromNs}&to=${toNs}`
       + (metric ? `&metric=${encodeURIComponent(metric)}` : '')
@@ -577,6 +578,7 @@ export const api = {
       // env (v0.9.1041, env(a)) — deployment.environment conjunct so the
       // metric-derived Throughput tile+chart narrow with the span RED.
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
+      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2721
       // v0.10.2530 — pod kapsamı (yeni görünüm pod Overview'u); yoksa URL aynı.
       + (opts?.pod ? `&pod=${encodeURIComponent(opts.pod)}` : '')),
   // Coremetry meta-observability snapshot — drives /admin/stats.
@@ -1086,8 +1088,9 @@ export const api = {
   // anomaly_events ReplacingMergeTree.
   // v0.9.465 (dürüstlük A9) — zarf: sayımlar SQL'den, truncated = 200
   // penceresi doldu. anomalyEvent(id): deep-link kurtarma ucu.
-  anomalyEvents:       (since: GoDuration = '24h', limit = 200) =>
-    get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>(`/api/anomalies/events?since=${since}&limit=${limit}`),
+  // v0.10.2721 — service: sunucuda süzer (200 satırlık tavan o servisin satırlarına iner).
+  anomalyEvents:       (since: GoDuration = '24h', limit = 200, service = '') =>
+    get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>(`/api/anomalies/events?since=${since}&limit=${limit}${service ? `&service=${encodeURIComponent(service)}` : ''}`),
   // v0.9.471 — ?id= sorgu paramı: path-segment hali Go 1.22 ServeMux'ta
   // {id}/rootcause kalıbıyla çakışıp boot'u panic'letiyordu (v465-470).
   anomalyEvent:        (id: string) =>
@@ -3649,7 +3652,7 @@ export const api = {
   // /api/services/{name}/db-queries — top normalised DB
   // statements for a service in a time window. Powers the
   // DB query analyzer panel on /service.
-  serviceDBQueries: (svc: string, params: { from?: number; to?: number; limit?: number; cluster?: string }) => // v0.10.717 — ?cluster= daraltması
+  serviceDBQueries: (svc: string, params: { from?: number; to?: number; limit?: number; cluster?: string; env?: string }) => // v0.10.717 — ?cluster=, v0.10.2721 — ?env= daraltması
     get<import('./types').DBQueryStat[] | null>(
       `/api/services/${encodeURIComponent(svc)}/db-queries?${qs(params)}`),
 
@@ -3910,6 +3913,9 @@ export const api = {
       // span'leri (HTTP + RPC birleşik), calls×avg sıralı top-12.
       // Eski backend'de alan yoktur → UI OpsCard'a düşer.
       endpoints?: import('./types').EndpointRow[] | null;
+      // v0.10.2721 — sunucunun okuyamadığı bölümlerin adları (service, problems,
+      // operations, endpoints); hepsi okunduysa alan yok.
+      failed?: string[];
     }>(`/api/services/${encodeURIComponent(svc)}/bundle?${qs(params)}`);
   },
   // Annotation şeridi — sayfa başına TEK birleşik olay çağrısı

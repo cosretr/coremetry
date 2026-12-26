@@ -92,7 +92,7 @@ describe('opsState zinciri Service → ServiceOverview → OpsCard (v0.10.973)',
   const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
   it('Service.tsx boşu bundle hatasından ayırır, onRetry eklemez; Overview kart\'a geçirir', () => {
     const service = read('../Service.tsx');
-    expect(service).toContain("bundleErr ? { kind: 'error' } : { kind: 'empty', message: 'Bu pencerede operasyon yok' }");
+    expect(service).toContain("bundleErr ? { kind: 'error' } : { kind: 'empty', message: tr('ops.empty') }");
     expect(service).toMatch(/<ServiceOverview[^>]*opsState=\{opsState\}/);
     // Sayfa düzeyindeki QueryError ve ↻'si yerinde.
     expect(service).toContain('<QueryError message={bundleErr} onRetry={() => setRetryNonce(n => n + 1)}>');

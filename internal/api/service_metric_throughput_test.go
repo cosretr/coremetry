@@ -359,10 +359,10 @@ func TestWithEnvFilterRefusesWhatItCannotExpress(t *testing.T) {
 // kimse fark etmez (v0.9.679'un adını koyduğu sınıf).
 func TestEnvWiderThanAskedIsMarked(t *testing.T) {
 	src := readThroughputSource(t)
-	if !strings.Contains(src, "_, envApplied := src.EnvFilterExpr(env)") {
-		t.Error("handler kaynağa env'i ifade edip edemediğini SORMUYOR")
+	if !strings.Contains(src, "s.resolveMetricPageScope(ctx, src, name, env, cluster,") {
+		t.Error("handler ortam + cluster kapsamını ÇÖZMÜYOR (v0.10.2721)")
 	}
-	if !strings.Contains(src, `envWiderThanAsked := env != "" && !envApplied`) {
+	if !strings.Contains(src, "envWiderThanAsked := scope.Wider") {
 		t.Error("env-genişliği hesabı yok — kısıt uygulanmadığında cevap sessizce geniş kalır")
 	}
 	if n := strings.Count(src, "envWiderThanAsked"); n < 3 {
