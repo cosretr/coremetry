@@ -5,9 +5,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useEffect } from 'react';
 import { endpointDetailHref } from '@/pages/endpoints/endpointParam';
 import { encodeRange } from '@/lib/urlState';
-import { useDataTable, DataTableHead, DataTableColgroup } from '@/components/ui/DataTable';
+import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { EndpointRow, TimeRange } from '@/lib/types';
+import { ScopeNote } from './ScopeNote';
+import { useCardScope } from './useCardScope';
 import { t as tl, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2315 — kart metni arayüz dilinde (TR aynı)
 
 // TopEndpointsCard — v0.9.377, redesign D1 (operatör şartı; mockup
@@ -15,7 +17,8 @@ import { t as tl, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2315 — 
 // GİRİŞ span'lerinden (server+consumer; HTTP + RPC birleşik, bundle'ın
 // endpoints slotu) toplam wall-clock payına göre sıralı ilk 10 satır —
 // "en pahalı giriş noktası üstte", DB panelinin zihinsel modeli.
-// OpsCard SİLİNMEDİ: endpoints boş dönerse (giriş span'i olmayan
+// v0.10.2721: yeni görünümde endpoint yokken kart durur, tek cümle yazar (`state`).
+// Klasik sayfada OpsCard SİLİNMEDİ: endpoints boş dönerse (giriş span'i olmayan
 // servis, eski backend) Overview eski karta düşer — tek-commit revert
 // sözleşmesinin dosya hali. Satır tıkı /traces'a (OpsCard davranışı);
 // D3 dilimi peek drawer'ı bunun ÜSTÜNE ekleyecek.
@@ -40,10 +43,12 @@ const epCols = (lang: Lang): DataTableColumn<EndpointRow>[] => [
 // v0.10.1424 — Calls column uses the shared fmtNum (K/M/B/T); the local K/M
 // copy is gone.
 
-export function TopEndpointsCard({ service, range, endpoints, hrefOf }: {
+export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
   service: string; range: TimeRange; endpoints: EndpointRow[];
   /** Yeni görünüm (entityTrio): satır / ad hedefi (ör. /e/endpoint/…). Verilmezse klasik /endpoint detayı. */
   hrefOf?: (r: EndpointRow) => string;
+  /** v0.10.2721 — satır yokken tablonun içindeki durum (yeni görünüm; klasik Overview kartı boşken çizmez). */
+  state?: Omit<DataTableStateProps<EndpointRow>, 'dt'>;
 }) {
   const lang = useLang();
   const cols = useMemo(() => epCols(lang), [lang]);
@@ -55,6 +60,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf }: {
   // taşıma sınıfı). Bu liste GİRİŞ span'lerinin ham yollarıdır — sig
   // (imza-gruplu) DEĞİL.
   const [params] = useSearchParams();
+  const unapplied = useCardScope(); // bundle'ın endpoint listesi ne ortama ne cluster'a daralır
   const navigate = useNavigate();
   // v0.10.1414 — adres ayrı: satırın birincil hücresi bu adrese GERÇEK
   // <Link> (Ctrl/⌘/orta tık yeni sekme, "bağlantıyı kopyala"); düz tık,
@@ -94,21 +100,19 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf }: {
           title={tl('ov.ep.badgeTip', lang)}>
           {tl('ov.ep.badge', lang)}
         </span>
+        <ScopeNote {...unapplied} />
         <span className="ov-right">
-          <Link className="ov-sub" to={`/endpoints?service=${encodeURIComponent(service)}&range=${rangeParam}`}>
-            View all →
-          </Link>
+          {endpoints.length > 0 && <Link className="ov-sub" to={`/endpoints?service=${encodeURIComponent(service)}&range=${rangeParam}`}>
+            {tl('ov.viewAll', lang)}
+          </Link>}
         </span>
       </div>
-      {/* v0.10.967 — dtNoState: durum satırı yok — kart boş olamaz: Overview onu
-          yalnız `endpoints.length > 0` iken çizer (boşsa OpsCard'a düşer);
-          yükleniyor / hata sayfanın bundle okumasına ait (Service.tsx). */}
       <div style={{ overflowX: 'auto' }}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
           <tbody>
-            {dt.sortedRows.slice(0, 10).map((r, i) => {
+            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...(state ?? { kind: 'empty' })} /> : dt.sortedRows.slice(0, 10).map((r, i) => {
               const share = maxTime > 0 ? totalTimeOf(r) / maxTime : 0;
               const href = hrefOf ? hrefOf(r) : epHref(r.path);
               return (

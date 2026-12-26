@@ -8,10 +8,22 @@
 //              'inherited' (endpoint'e bağlanması audit'e kalır), yoksa 'none'
 import type { Problem } from '@/lib/types';
 import { indexProblems, problemsAt } from '@/pages/host/hostAttention';
+import { errorTone } from '@/lib/format/tone';
 import { parseEpId, parsePodId, type Kind } from './model';
 
 export type HealthState = 'open' | 'inherited' | 'none' | 'unknown';
-export interface Health { state: HealthState; problems: Problem[] }
+export interface Health {
+  state: HealthState; problems: Problem[];
+  /** v0.10.2721 — açık Problem yokken sapma eşiğindeki hata oranı (yüzde): başlık "Kronik hata" der. */
+  chronicPct?: number;
+  /** Oran metrikten değil, servisin bütün span'lerinden: başlık bunu yazar. */
+  chronicFromSpans?: boolean;
+}
+
+/** Hata oranı durumu değiştirmez (nokta yalnız Problem'den), yalnız metni: eşik errorTone 'err' (audit S8). */
+export function withErrorRate(h: Health, pct: number | null | undefined, fromSpans = false): Health {
+  return h.state === 'none' && pct != null && errorTone(pct) === 'err' ? { ...h, chronicPct: pct, ...(fromSpans ? { chronicFromSpans: true } : {}) } : h;
+}
 
 const isOpen = (p: Problem) => p.status === 'open';
 const isServiceSubject = (p: Problem) => !p.kind || p.kind === 'service';

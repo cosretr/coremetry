@@ -75,11 +75,16 @@ type servicePodRow struct {
 	MemBytes        float64 `json:"memBytes,omitempty"`
 	StatusKnown     bool    `json:"statusKnown,omitempty"`
 	// v0.10.190 — namespace span'de yoktu, Thanos pod listesinden tamamlandı.
-	NamespaceFromThanos bool    `json:"namespaceFromThanos,omitempty"`
-	EntrySpans          int64   `json:"entrySpans,omitempty"`
-	P50Ms               float64 `json:"p50Ms,omitempty"`
-	P95Ms               float64 `json:"p95Ms,omitempty"`
-	P99Ms               float64 `json:"p99Ms,omitempty"`
+	NamespaceFromThanos bool `json:"namespaceFromThanos,omitempty"`
+	// v0.10.2721 (H9) — gelen istekler (server / consumer). EntryKnown=false →
+	// okuma düştü ya da pod ilk 200'ün dışında: ekran "—" yazar, 0 değil.
+	EntryKnown  bool    `json:"entryKnown,omitempty"`
+	EntrySpans  int64   `json:"entrySpans,omitempty"`
+	EntryErrors int64   `json:"entryErrors,omitempty"`
+	EntryAvgMs  float64 `json:"entryAvgMs,omitempty"`
+	P50Ms       float64 `json:"p50Ms,omitempty"`
+	P95Ms       float64 `json:"p95Ms,omitempty"`
+	P99Ms       float64 `json:"p99Ms,omitempty"`
 }
 
 // mergeServicePodRows — aynı (clusterId, namespace, pod) tek satır: seen
@@ -103,9 +108,7 @@ func mergeServicePodRows(rows []servicePodRow) []servicePodRow {
 				m.Phase, m.Restarts, m.RestartsUnknown, m.LastTermReason = row.Phase, row.Restarts, row.RestartsUnknown, row.LastTermReason
 				m.CPUCores, m.MemBytes, m.StatusKnown = row.CPUCores, row.MemBytes, true
 			}
-			if m.EntrySpans == 0 && row.EntrySpans > 0 {
-				m.EntrySpans, m.P50Ms, m.P95Ms, m.P99Ms = row.EntrySpans, row.P50Ms, row.P95Ms, row.P99Ms
-			}
+			mergeEntryStats(m, row)
 			// İkisinden biri span'den namespace'li geldiyse "Thanos'tan" işareti düşer.
 			m.NamespaceFromThanos = m.NamespaceFromThanos && row.NamespaceFromThanos
 			if m.EntityID == "" {
@@ -117,4 +120,39 @@ func mergeServicePodRows(rows []servicePodRow) []servicePodRow {
 		merged = append(merged, row)
 	}
 	return merged
+}
+
+// mergeEntryStats — v0.10.2721: gelen istek ve hata toplanır, ortalama istek
+// ağırlıklıdır. Yüzdelik birleşmez: çok istekli parçanınki kalır. Parçalardan
+// biri bilinmiyorsa toplam da bilinmiyor.
+func mergeEntryStats(m *servicePodRow, row servicePodRow) {
+	if row.EntrySpans > m.EntrySpans {
+		m.P50Ms, m.P95Ms, m.P99Ms = row.P50Ms, row.P95Ms, row.P99Ms
+	}
+	total := m.EntrySpans + row.EntrySpans
+	if total > 0 {
+		m.EntryAvgMs = (m.EntryAvgMs*float64(m.EntrySpans) + row.EntryAvgMs*float64(row.EntrySpans)) / float64(total)
+	}
+	m.EntrySpans, m.EntryErrors = total, m.EntryErrors+row.EntryErrors
+	m.EntryKnown = m.EntryKnown && row.EntryKnown
+}
+
+// applyPodLatency — v0.10.2721 (H9): okunan gelen istek sayıları satırlara.
+// Okuma tavana dayanmadıysa listede olmayan pod gerçekten istek almamıştır (0);
+// tavan doluysa o pod'un sayısı bilinmiyor.
+func applyPodLatency(rows []servicePodRow, lat []chstore.PodLatencyRow) {
+	byKey := make(map[[3]string]chstore.PodLatencyRow, len(lat))
+	for _, l := range lat {
+		byKey[[3]string{l.Cluster, l.Namespace, l.Pod}] = l
+	}
+	complete := len(lat) < chstore.PodLatencyLimit
+	for i := range rows {
+		r := &rows[i]
+		l, ok := byKey[[3]string{r.Cluster, r.Namespace, r.Pod}]
+		r.EntryKnown = ok || complete
+		if ok {
+			r.EntrySpans, r.EntryErrors, r.EntryAvgMs = l.EntrySpans, l.Errors, l.AvgMs
+			r.P50Ms, r.P95Ms, r.P99Ms = l.P50Ms, l.P95Ms, l.P99Ms
+		}
+	}
 }

@@ -1,7 +1,7 @@
 package api
 
 // anomaly_feed_routes.go — v0.10.2080: GET /api/anomalies/events gövdesi
-// (rota api.go'da kalır; gövde buraya taşındı, api.go büyümez).
+// (rota kaydı api.go'da kalır; işleyici ve gövde burada).
 //
 // Değişen: liste eski olaylarla birlikte ML olaylarını da taşır
 // (chstore.ListAnomalyFeed, kind "ml:<dedektör>"); ML'e taşınmış eski
@@ -11,6 +11,11 @@ package api
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -19,17 +24,52 @@ import (
 // kararı / ayarı yazımı düşürür (ml.go).
 const anomalyFeedCachePrefix = "anomaly:events:"
 
-func (s *Server) buildAnomalyEvents(ctx context.Context, sinceNs int64, limit int) (any, error) {
-	rows, err := s.store.ListAnomalyFeed(ctx, chstore.ListAnomalyEventsFilter{SinceNs: sinceNs, Limit: limit})
+// getAnomalyEvents — süren ve geçmiş anomaliler (GET ?since=&limit=&service=).
+// 30 sn önbellek: kaydedici 60 sn'de bir yazar.
+func (s *Server) getAnomalyEvents(w http.ResponseWriter, r *http.Request) {
+	f, key := anomalyFeedQuery(r.URL.Query())
+	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
+		f := f
+		f.SinceNs = time.Now().UnixNano() - f.SinceNs
+		return s.buildAnomalyEvents(ctx, f)
+	})
+}
+
+// anomalyFeedQuery — SAF: istek → süzgeç + önbellek anahtarı. Süzgecin SinceNs'i
+// burada SÜREDİR ("şimdi"ye okuma anında bağlanır). v0.10.2721 — `service` SQL'de
+// süzer: bütün servislerin ilk 200 olayından sonradan süzmek, 7 günlük aralıkta
+// "anomali yok" yazdırıyordu. Pencere yalnız last_seen alt sınırıdır; FromNs / ToNs
+// verilmez, aralıktan önce başlayıp süren anomali düşerdi.
+func anomalyFeedQuery(q url.Values) (chstore.ListAnomalyEventsFilter, string) {
+	since := parseDuration(q.Get("since"), 24*time.Hour)
+	limit := parseInt(q.Get("limit"), 200)
+	service := strings.TrimSpace(q.Get("service"))
+	f := chstore.ListAnomalyEventsFilter{SinceNs: int64(since), Limit: limit}
+	key := fmt.Sprintf("%sv3:since=%s:limit=%d", anomalyFeedCachePrefix, since, limit)
+	if service != "" {
+		f.Services = []string{service}
+		key += ":svc=" + service
+	}
+	return f, key
+}
+
+func (s *Server) buildAnomalyEvents(ctx context.Context, f chstore.ListAnomalyEventsFilter) (any, error) {
+	limit := f.Limit
+	rows, err := s.store.ListAnomalyFeed(ctx, f)
 	if err != nil {
 		return nil, err
 	}
-	sqlActive, sqlCleared, cErr := s.store.CountAnomalyEventsByStatus(ctx, sinceNs, 0)
-	if cErr != nil {
+	// Servise süzülü istekte bütün servislerin sayımı okunmaz: sayaçlar listenin kendisidir.
+	countLimit := len(rows) + 1
+	var sqlActive, sqlCleared uint64
+	if f.Services == nil {
+		countLimit = limit
 		// Soft-fail: sayım yoksa frontend sayfa-türevine düşer.
-		sqlActive, sqlCleared = 0, 0
+		if a, c, cErr := s.store.CountAnomalyEventsByStatus(ctx, f.SinceNs, 0); cErr == nil {
+			sqlActive, sqlCleared = a, c
+		}
 	}
-	activeN, clearedN := feedStatusTotals(rows, limit, sqlActive, sqlCleared)
+	activeN, clearedN := feedStatusTotals(rows, countLimit, sqlActive, sqlCleared)
 	// v0.10.1032 — zenginleştirme zinciri (cluster → deploy → kök neden
 	// → karar) tekil okumayla ORTAK: anomaly_event_get.go. ML satırında kök
 	// neden / eski karar bulunmaz, ML kararı okumada eklenmiştir.

@@ -52,7 +52,7 @@ func (s *Server) registerHostKindsRoutes(mux *http.ServeMux) {
 
 const (
 	hostKindsPodBudget    = 2 * time.Second
-	hostKindsMetricBudget = 3 * time.Second
+	hostKindsMetricBudget = 8 * time.Second // listeyi bekletmez; binlerce pod'da parçalı okunur
 	hostKindsAgentBudget  = 2 * time.Second
 	hostKindsStep         = 300
 	// hostKindsRetryTTL — eksik yanıt bu kadar tutulur (tam yanıt 60 sn).
@@ -151,9 +151,7 @@ func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
 	}
 	key := hostKindsKey(src.Name(), clusters, from, to)
 	s.serveCached(w, r, key, 60*time.Second, s.hostKindsCached(key, func(ctx context.Context) (*HostKinds, error) {
-		body, _, err := s.cachedJSON(ctx, hostsListKey(src, from, to), hostsListTTL, false, func(ctx context.Context) (any, error) {
-			return s.readHosts(ctx, src, from, to)
-		})
+		body, _, err := s.cachedJSON(ctx, hostsListKey(src, from, to), hostsListTTL, false, s.hostsListRead(src, from, to, false))
 		if err != nil {
 			return nil, err
 		}
@@ -469,7 +467,7 @@ func readHostAttrs(ctx context.Context, src metricSource, to time.Time) (at host
 	g.SetLimit(hostStackParallel)
 	for _, q := range reads {
 		g.Go(func() error {
-			q.out, q.err = rd.read(ctx, q.name, "last", q.groupBy, q.filter)
+			q.out, q.err = rd.latest(ctx, q.name, q.groupBy, q.filter)
 			return nil
 		})
 	}

@@ -89,6 +89,9 @@ type HostSystemRow struct {
 	HasMemUtil bool
 	MemUtil    float64 // fraction 0..1
 	LastSeen   time.Time
+	// Current — measured in the current window although the exact time could not
+	// be read (LastSeen zero). Such a host is up, its last sample time unknown.
+	Current bool
 }
 
 func (s *Store) hostSystemRows(ctx context.Context, from, to time.Time) ([]HostSystemRow, error) {
@@ -135,7 +138,8 @@ func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time) []Hos
 		}
 		h := &rows[i]
 		// Durmuş ajanın eski sayısı, hâlâ ölçüm gönderen sürecin yerine yazılmaz.
-		if ok && h.Up && !s.LastSeen.After(fresh) {
+		up := s.Current || s.LastSeen.After(fresh)
+		if ok && h.Up && !up {
 			continue
 		}
 		if ok {
@@ -158,10 +162,10 @@ func MergeHostSystem(rows []HostRow, sys []HostSystemRow, fresh time.Time) []Hos
 			}
 			h.MemTotalBytes = hostMemTotal(s.MemUsed, s.MemTotal, s.HasMemUtil, s.MemUtil)
 		}
-		if ns := s.LastSeen.UnixNano(); ns > h.LastSeen {
+		if ns := s.LastSeen.UnixNano(); !s.LastSeen.IsZero() && ns > h.LastSeen {
 			h.LastSeen = ns
 		}
-		h.Up = h.Up || s.LastSeen.After(fresh)
+		h.Up = h.Up || up
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i].CPUPct != rows[j].CPUPct {

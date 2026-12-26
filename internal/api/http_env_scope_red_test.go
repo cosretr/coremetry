@@ -129,7 +129,7 @@ func TestServiceMetricREDEnvScopeOnVM_v0101377(t *testing.T) {
 // v0.10.1377 — /metric-red ve MCP query_metrics AYNI çözücüyü çağırır.
 func TestServiceMetricREDEnvScopeWiring_v0101377(t *testing.T) {
 	red := readRepoFile(t, "service_metric_red.go")
-	if !strings.Contains(red, "pp.EnvScope = s.serviceMetricREDEnvScope(ctx, src, p.Env, p.To)") ||
+	if !strings.Contains(red, "pp.EnvScope = s.serviceMetricREDPageScope(ctx, src, name, p.Env, p.Cluster, p.To, \"\")") ||
 		!strings.Contains(red, "serviceMetricREDKey(p, src.Name(), mx, serviceMetricREDLabelDigest(src))") {
 		t.Fatal("/metric-red env kapsamını çözmeli ve anahtara LabelMap özetini koymalı")
 	}

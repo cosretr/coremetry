@@ -5451,6 +5451,10 @@ export interface ServiceMetricThroughput {
   // tutmazsa seri birden çok ortamın verisini taşıyor OLABİLİR.
   // Sessiz kalmamalı: sayı makul göründüğü için kimse fark etmez.
   envAmbiguous?: boolean;
+  /** v0.10.2721 — VM'de ortam + cluster'ın canlı etiket değerlerine çözümü (CH'de yok). */
+  envScope?: HttpEnvScope;
+  /** v0.10.2721 — metrik servise bağlı ama seçili ortam / cluster'da seri yok. */
+  scopeEmpty?: boolean;
   unsupportedInstrument?: boolean;
   // v0.9.1268 — HANGİ DEPODA ARANDI ("ch" | "vm").
   //
@@ -11843,13 +11847,16 @@ export interface HostAppUsage {
   memLimitBytes?: number; memLimitKind?: 'heap' | 'container';
 }
 // GET /api/hosts (internal/api/hosts_list.go HostList).
-export type HostListGap = 'series_cap' | 'older_unread' | 'keep_unread';
+export type HostListGap = 'series_cap' | 'older_unread' | 'keep_unread'
+  | 'cpu_unread' | 'memory_unread' | 'limit_unread' | 'system_unread' | 'seen_unread' | 'partial';
 export interface HostList {
   hosts: HostRow[];
   /** Kesmeden önceki host sayısı; series_cap varsa alt sınır. */
   total: number;
   truncated: boolean;
   gaps?: HostListGap[];
+  /** Yeni okuma tamamlanamadı; bu, eldeki son tam liste. */
+  stale?: { ageSec: number };
 }
 // GET /api/hosts/problems (internal/api/hosts_problems.go): açık servis
 // problemleri. pod doluysa problem yalnız o pod'undur.
@@ -12019,6 +12026,7 @@ export interface AnnotationItem {
   targetType?: 'problem' | 'anomaly' | 'event' | 'rollout';
   targetId?: string;
   link?: string;
+  version?: string; // v0.10.2721 — deploy / rollout'un getirdiği sürüm (yeniden başlatmada yok)
 }
 export interface AnnotationsResponse {
   items: AnnotationItem[] | null;
@@ -12993,8 +13001,12 @@ export interface ServicePodRow extends EntitySeenAgg {
   cpuCores?: number;
   memBytes?: number;
   statusKnown?: boolean;
+  /** v0.10.2721 — gelen istek sayısı biliniyor mu; yoksa okuma düştü ya da pod ilk 200'ün dışında ("—", 0 değil). */
+  entryKnown?: boolean;
   /** v0.10.136 — giriş-span latency (ham spans, pencere sınırlı); yoksa 0/undefined. */
   entrySpans?: number;
+  entryErrors?: number;
+  entryAvgMs?: number;
   p50Ms?: number;
   p95Ms?: number;
   p99Ms?: number;
