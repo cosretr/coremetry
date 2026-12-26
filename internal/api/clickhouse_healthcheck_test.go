@@ -35,17 +35,17 @@ func TestHCDisk(t *testing.T) {
 	}
 	ok := func(days float64) *chstore.DiskForecast { return &chstore.DiskForecast{Status: "ok", Days: days} }
 	far := &chstore.DiskForecast{Status: "none", Reason: "30 günden uzak"}
-	wantCheck(t, "sağlıklı", diskVerdict([]chstore.DiskStat{d("ch-01", 40, far)}, 7), hcOK, "%40", "30 günden uzak")
-	wantCheck(t, "18 gün kaldı", diskVerdict([]chstore.DiskStat{d("ch-01", 67, ok(20)), d("ch-02", 69, ok(18))}, 7), hcWarn, "ch-02", "%69", "18 gün")
-	wantCheck(t, "5 gün kaldı", diskVerdict([]chstore.DiskStat{d("ch-01", 67, ok(5))}, 7), hcBad, "5 gün")
-	wantCheck(t, "doluluk 85", diskVerdict([]chstore.DiskStat{d("ch-01", 85, far)}, 7), hcWarn, "%85")
-	wantCheck(t, "doluluk 95", diskVerdict([]chstore.DiskStat{d("ch-01", 95, far)}, 7), hcBad, "%95")
-	wantCheck(t, "sınırda", diskVerdict([]chstore.DiskStat{d("ch-01", 80, &chstore.DiskForecast{Status: "at_limit"})}, 7), hcBad, "dolmak üzere")
-	wantCheck(t, "boş", diskVerdict(nil, 7), hcUnmeasured, "Ölçülemedi")
-	wantCheck(t, "tahmin okunamadı", diskVerdict([]chstore.DiskStat{d("ch-01", 69, nil)}, 7), hcUnmeasured, "%69", "tahmin okunamadı")
-	wantCheck(t, "düzensiz artış", diskVerdict([]chstore.DiskStat{d("ch-01", 69, &chstore.DiskForecast{Status: "none", Reason: "uyum zayıf (R² 0.38)"})}, 7), hcInfo, "düzensiz")
-	wantCheck(t, "artmıyor", diskVerdict([]chstore.DiskStat{d("ch-01", 69, &chstore.DiskForecast{Status: "none", Reason: "düz"})}, 7), hcOK, "artmıyor")
-	wantCheck(t, "boyu okunamayan disk", diskVerdict([]chstore.DiskStat{{Host: "ch-01", Name: "default"}}, 7), hcUnmeasured)
+	wantCheck(t, "sağlıklı", diskVerdict([]chstore.DiskStat{d("ch-01", 40, far)}, 7, nil), hcOK, "%40", "30 günden uzak")
+	wantCheck(t, "18 gün kaldı", diskVerdict([]chstore.DiskStat{d("ch-01", 67, ok(20)), d("ch-02", 69, ok(18))}, 7, nil), hcWarn, "ch-02", "%69", "18 gün")
+	wantCheck(t, "5 gün kaldı", diskVerdict([]chstore.DiskStat{d("ch-01", 67, ok(5))}, 7, nil), hcBad, "5 gün")
+	wantCheck(t, "doluluk 85", diskVerdict([]chstore.DiskStat{d("ch-01", 85, far)}, 7, nil), hcWarn, "%85")
+	wantCheck(t, "doluluk 95", diskVerdict([]chstore.DiskStat{d("ch-01", 95, far)}, 7, nil), hcBad, "%95")
+	wantCheck(t, "sınırda", diskVerdict([]chstore.DiskStat{d("ch-01", 80, &chstore.DiskForecast{Status: "at_limit"})}, 7, nil), hcBad, "dolmak üzere")
+	wantCheck(t, "boş", diskVerdict(nil, 7, nil), hcUnmeasured, "Ölçülemedi")
+	wantCheck(t, "tahmin okunamadı", diskVerdict([]chstore.DiskStat{d("ch-01", 69, nil)}, 7, nil), hcUnmeasured, "%69", "tahmin okunamadı")
+	wantCheck(t, "düzensiz artış", diskVerdict([]chstore.DiskStat{d("ch-01", 69, &chstore.DiskForecast{Status: "none", Reason: "uyum zayıf (R² 0.38)"})}, 7, nil), hcInfo, "düzensiz")
+	wantCheck(t, "artmıyor", diskVerdict([]chstore.DiskStat{d("ch-01", 69, &chstore.DiskForecast{Status: "none", Reason: "düz"})}, 7, nil), hcOK, "artmıyor")
+	wantCheck(t, "boyu okunamayan disk", diskVerdict([]chstore.DiskStat{{Host: "ch-01", Name: "default"}}, 7, nil), hcUnmeasured)
 }
 
 func TestHCDiskFill(t *testing.T) {
@@ -305,7 +305,7 @@ func TestHCSummaryAndOrder(t *testing.T) {
 // hcQueries — her sorgu, ad → metin.
 func hcQueries(cluster string) map[string]string {
 	return map[string]string{
-		"all": hcAllTablesSQL(cluster), "fill": hcFillPartsSQL(cluster), "detached": hcDetachedSQL(cluster), "spool": hcSpoolBytesSQL(cluster),
+		"spanDays": hcSpanDaysSQL(cluster), "fillTables": hcFillTablesSQL(cluster), "all": hcAllTablesSQL(cluster), "fill": hcFillPartsSQL(cluster), "detached": hcDetachedSQL(cluster), "spool": hcSpoolBytesSQL(cluster),
 		"replicas": hcReplicasSQL(cluster), "queue": hcQueueSQL(cluster), "parts": hcPartsSQL(cluster),
 		"limits": hcLimitsSQL(cluster, "system.merge_tree_settings"), "limitsRepl": hcLimitsSQL(cluster, "system.replicated_merge_tree_settings"),
 		"engines": hcEnginesSQL(cluster), "hour": hcInsertHourSQL(cluster), "now": hcInsertNowSQL(cluster),

@@ -73,12 +73,17 @@ func (s *Server) scanRows(ctx context.Context, q string, args []any, fn func(sca
 
 // ── Disk ────────────────────────────────────────────────────────────
 
-func (s *Server) hcDisk(ctx context.Context, _ hcEnv) hcResult {
+func (s *Server) hcDisk(ctx context.Context, e hcEnv) hcResult {
 	disks, err := s.store.DiskStats(ctx)
 	if err != nil {
 		return hcFail("disk bilgisi", err)
 	}
-	r := hcResult{check: diskVerdict(disks, s.store.GetSelfHealth(ctx).DiskEtaDays), seen: map[string]bool{}}
+	in, q := s.readSpanOutlook(ctx, e)
+	c := diskVerdict(disks, s.store.GetSelfHealth(ctx).DiskEtaDays, computeSpanOutlook(in, disks))
+	if q != "" {
+		c.SQL = append(c.SQL, q)
+	}
+	r := hcResult{check: c, seen: map[string]bool{}}
 	for _, d := range disks {
 		r.seen[d.Host] = true
 	}
@@ -217,7 +222,7 @@ func (s *Server) hcDiskFill(ctx context.Context, e hcEnv) hcResult {
 	}
 	c := diskFillVerdict(disks, rows, notes)
 	c.SQL = sqls
-	return hcResult{check: c, seen: seen}
+	return hcResult{check: s.readFillTables(ctx, e, c, disks), seen: seen}
 }
 
 func (s *Server) hcSpacePlan(ctx context.Context, _ hcEnv) hcResult {

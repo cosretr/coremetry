@@ -1,6 +1,9 @@
 package chstore
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 // healthcheck_exports.go — ClickHouse sağlık kontrolünün (internal/api/
 // clickhouse_healthcheck*.go) kullandığı eşik ve varsayılanların dışa açık
@@ -63,4 +66,42 @@ func ParseDistributedShardKey(engineFull string) string {
 		}
 	}
 	return ""
+}
+
+// SpansRetentionInForce — span'lerin yürürlükteki saklama süresi, gün: kayıtlı
+// ayar, yoksa kurulum varsayılanı; EnforceRetention ile aynı çözüm (saat birimi
+// güne yukarı yuvarlanır). Okunamayan ya da bozuk ayar hatadır, varsayılan değil.
+func (s *Store) SpansRetentionInForce(ctx context.Context) (int, error) {
+	sp, err := s.GetRetention(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return retentionDaysFor(sp.Spans, s.ret.SpansDays)
+}
+
+// SpansStorageTable — span parçalarının durduğu tablo (küme kipinde spans_local).
+func (s *Store) SpansStorageTable(ctx context.Context) (string, error) {
+	return s.resolvedStorageName(ctx, "spans")
+}
+
+// InnerTableOwnersByHost — host → `.inner_id.*` tablo → view adı. View uuid'si
+// düğümler arasında farklı olabilir, o yüzden harita düğüm başınadır.
+func (s *Store) InnerTableOwnersByHost(ctx context.Context) (map[string]map[string]string, error) {
+	rows, _, _, err := s.mvInventory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return innerOwnersOfAnswered(rows), nil
+}
+
+// innerOwnersOfAnswered — SAF: mvOwnersByHost + cevap veren ama hiç view'ı
+// olmayan düğüm (boş harita). Haritada olmayan düğüm okunamamış demektir.
+func innerOwnersOfAnswered(rows []mvTableRow) map[string]map[string]string {
+	out := mvOwnersByHost(rows)
+	for _, r := range rows {
+		if out[r.Host] == nil {
+			out[r.Host] = map[string]string{}
+		}
+	}
+	return out
 }

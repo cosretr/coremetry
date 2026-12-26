@@ -245,7 +245,9 @@ func nodesVerdict(h *chstore.ReplicaHealth) CHCheck {
 
 // ── a. Disk ─────────────────────────────────────────────────────────
 
-func diskVerdict(disks []chstore.DiskStat, etaDays float64) CHCheck {
+// diskVerdict — doluluk, düz çizgi tahmini ve span'lerin oturacağı boyut (o;
+// nil = sorulmadı). Durum kuralı clickhouse_healthcheck_outlook.go başında.
+func diskVerdict(disks []chstore.DiskStat, etaDays float64, o *spanOutlook) CHCheck {
 	if len(disks) == 0 {
 		return unmeasured("disk bilgisi boş döndü", "ClickHouse kullanıcısının system.disks okuma yetkisine bakın.")
 	}
@@ -253,11 +255,7 @@ func diskVerdict(disks []chstore.DiskStat, etaDays float64) CHCheck {
 		etaDays = chstore.DefaultSelfHealth().DiskEtaDays
 	}
 	c := CHCheck{State: hcOK}
-	worse := func(st string) {
-		if hcRank[st] < hcRank[c.State] {
-			c.State = st
-		}
-	}
+	worse := func(st string) { hcWorsen(&c, st) }
 	full := disks[0]
 	var soon *chstore.DiskStat
 	atLimit, unknown := "", ""
@@ -295,6 +293,15 @@ func diskVerdict(disks []chstore.DiskStat, etaDays float64) CHCheck {
 			if soon == nil || f.Days < soon.Forecast.Days {
 				soon = &disks[i]
 			}
+			// Ufuk = tahminin baktığı 30 gün: bu süre içinde dolan disk plan ister.
+			switch {
+			case f.Days < etaDays:
+				worse(hcBad)
+			case f.Days <= chstore.DiskForecastHorizonDays && o.relieves(d, etaDays):
+				worse(hcInfo)
+			case f.Days <= chstore.DiskForecastHorizonDays:
+				worse(hcWarn)
+			}
 			line += "; bu hızla " + trDur(f.Days*86400) + " sonra dolar"
 		default:
 			why, sure := forecastReason(f.Reason)
@@ -316,23 +323,20 @@ func diskVerdict(disks []chstore.DiskStat, etaDays float64) CHCheck {
 	case atLimit != "":
 		c.Sentence += " Tahmine göre " + node(atLimit) + " diski dolmak üzere."
 	case soon != nil:
-		// Ufuk = tahminin baktığı 30 gün: bu süre içinde dolan disk plan ister.
-		if soon.Forecast.Days < etaDays {
-			worse(hcBad)
-		} else if soon.Forecast.Days <= chstore.DiskForecastHorizonDays {
-			worse(hcWarn)
-		}
 		c.Sentence += fmt.Sprintf(" Bu hızla ilk dolacak disk %s: %s sonra.", node(soon.Host), trDur(soon.Forecast.Days*86400))
 	case unknown != "":
 		c.Sentence += " Dolma tahmini yok: " + unknown + "."
 	}
+	addOutlook(&c, o, disks, soon, etaDays)
 	switch {
-	case c.State != hcOK:
-		c.Todo = "Önce \"Diski ne dolduruyor\" satırına bakın. Yer Coremetry'nin verisindeyse disk ekleyin ya da saklama süresini kısaltın; süreyi kısaltmak eski veriyi kalıcı olarak siler."
+	case c.State == hcBad || c.State == hcWarn:
+		c.Todo = "Önce \"Diski ne dolduruyor\" satırına bakın. Yer Coremetry'nin verisindeyse disk ekleyin ya da saklama süresini kısaltın; süreyi kısaltmak eski trace'leri, hatalı olanlar dahil, kalıcı olarak siler."
 		c.Link, c.LinkLabel = "/settings/retention", "Saklama süresi"
 	case blind:
 		c.State = hcUnmeasured
 		c.Todo = "Kontrolü yeniden çalıştırın; sürerse ayrıntıda hangi diskin okunamadığına bakın."
+	case c.State == hcUnmeasured:
+		c.Todo = "Sebebi ayrıntıda yazılı; giderilince kontrolü yeniden çalıştırın."
 	case unsure:
 		c.State = hcInfo
 	}
@@ -382,20 +386,7 @@ func diskFillVerdict(disks []chstore.DiskStat, rows []fillRow, notes []string) C
 	if len(rows) == 0 || len(disks) == 0 {
 		return unmeasured("tablo boyutları ya da disk bilgisi boş döndü", "ClickHouse kullanıcısının system.parts ve system.disks okuma yetkisine bakın.")
 	}
-	used, total := map[string]uint64{}, map[string]uint64{}
-	kept := map[string][]chstore.DiskStat{}
-	var hosts []string
-	for _, d := range disks {
-		if _, ok := used[d.Host]; !ok {
-			hosts = append(hosts, d.Host)
-		}
-		// Aynı dosya sistemini gösteren iki disk tanımı bir kez sayılır.
-		if !sameDisk(kept[d.Host], d) {
-			kept[d.Host] = append(kept[d.Host], d)
-			used[d.Host] += d.UsedBytes()
-			total[d.Host] += d.TotalBytes
-		}
-	}
+	used, total, hosts := hostUsage(disks)
 	var c CHCheck
 	var top fillItem
 	var topHost string
@@ -507,6 +498,24 @@ func diskFillVerdict(disks []chstore.DiskStat, rows []fillRow, notes []string) C
 		c.Sentence += " Disk yarıdan boş olduğu için acil değil."
 	}
 	return c
+}
+
+// hostUsage — SAF: düğüm başına kullanılan ve toplam alan. Aynı dosya sistemini
+// gösteren iki disk tanımı bir kez sayılır.
+func hostUsage(disks []chstore.DiskStat) (used, total map[string]uint64, hosts []string) {
+	used, total = map[string]uint64{}, map[string]uint64{}
+	kept := map[string][]chstore.DiskStat{}
+	for _, d := range disks {
+		if _, ok := used[d.Host]; !ok {
+			hosts = append(hosts, d.Host)
+		}
+		if !sameDisk(kept[d.Host], d) {
+			kept[d.Host] = append(kept[d.Host], d)
+			used[d.Host] += d.UsedBytes()
+			total[d.Host] += d.TotalBytes
+		}
+	}
+	return used, total, hosts
 }
 
 // sameDisk — SAF: d, daha önce sayılan bir diskle aynı dosya sistemi mi.

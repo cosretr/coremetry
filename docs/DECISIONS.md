@@ -19157,3 +19157,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Disk açıklaması sunucunun kendi sayacıyla (`TotalBytesOfMergeTreeTables`) karşılaştırılır: fark, Coremetry kullanıcısının görme yetkisi olmayan tablolardır.
 - Üst kutular tabloların LIMIT'li boyunu değil bütün sunuculardan ayrı sayılan değeri gösterir. Parça baskısı tek partition'daki en çok parçadır; tonu tablonun gerçek `parts_to_delay_insert` sınırına göredir (yarısı uyarı, sınır hata).
 - Eşik kaynakları `internal/api/clickhouse_healthcheck_verdicts.go` başında tek tek yazılıdır; kodda olan eşik yeniden tanımlanmadı.
+
+## 2026-12-26 — Disk kontrolü: span'lerin oturacağı boyut ve tablo dökümü
+- Düz çizgi tahmini saklama süresinin eski günleri sildiğini bilmez. Yanına ikinci hesap geldi: son 7 tam günün ortalaması x yürürlükteki saklama günü. Yalnız `system.parts` üst verisi okunur, varsayım cümlede yazılıdır (günlük hacim ve diğer tablolar aynı kalır).
+- Durum kuralı: yol üzerindeki en yüksek doluluk %85'i geçerse uyarı, %95'e `self-disk-eta` eşiğinden önce varırsa sorun. Düz çizginin uyarısı yalnız büyüme pencerenin dolmasından geliyorsa, disk pencere oturduktan sonra doluyorsa ve en yüksek doluluk %85'in altındaysa bilgiye iner; oturmadan dolan disk, yakın tarih ve açık Problem yumuşatılmaz.
+- Trace inceltme açıkken sayı yazılmaz. 7 tam gün yoksa, okuma düştüyse ya da bir sunucu sustuysa "ölçülemedi"dir.
+- "Diski ne dolduruyor" ayrıntısı sunucu başına en büyük 10 Coremetry tablosunu yazar; gizli depolar view adıyla, view'ı olmayan "sahipsiz". ClickHouse kayıt tablosu kullanılan diskin %5'inden büyük ve 30 günden uzun geçmişliyse söylenir; süre sınırı DBA'nın kararıdır.
