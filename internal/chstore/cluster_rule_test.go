@@ -19,16 +19,19 @@ func TestClusterRuleExpr(t *testing.T) {
 	setSplitCols(t, true, nil)
 	setKnown(t, "ocp-a", "ocp-b")
 	want := "multiIf(cluster != '', toString(cluster), deploy_env IN (?), toString(deploy_env), " +
-		"startsWith(deploy_env, 'prod-') AND substring(deploy_env, 6) IN (?), substring(deploy_env, 6), '')"
+		"startsWith(deploy_env, 'prod-') AND substring(deploy_env, 6) IN (?), substring(deploy_env, 6), " +
+		"endsWith(deploy_env, '-prod') AND substring(deploy_env, 1, length(deploy_env) - 5) IN (?), substring(deploy_env, 1, length(deploy_env) - 5), '')"
 	got, args := groupKeyExpr(ClusterRuleKey, true)
-	if got != "toString("+want+")" || len(args) != 2 {
+	if got != "toString("+want+")" || len(args) != 3 {
 		t.Fatalf("bölme = %q %v", got, args)
 	}
-	if fmt.Sprint(args[0]) != "[ocp-a ocp-b]" || fmt.Sprint(args[1]) != "[ocp-a ocp-b]" {
-		t.Errorf("bağlar = %v", args)
+	for _, a := range args {
+		if fmt.Sprint(a) != "[ocp-a ocp-b]" {
+			t.Errorf("bağlar = %v", args)
+		}
 	}
 	f, fargs, err := FilterExpr{Key: ClusterRuleKey, Op: "=", Values: []string{"ocp-a"}}.SQL()
-	if err != nil || f != want+" = ?" || len(fargs) != 3 || fargs[2] != "ocp-a" {
+	if err != nil || f != want+" = ?" || len(fargs) != 4 || fargs[3] != "ocp-a" {
 		t.Errorf("süzgeç = %q %v %v", f, fargs, err)
 	}
 }
@@ -77,10 +80,10 @@ func TestClusterRuleOps(t *testing.T) {
 		tail string
 		n    int
 	}{
-		{"!=", []string{"a"}, " != ?", 3}, {"IN", []string{"a", "b"}, " IN (?,?)", 4},
-		{"NOT IN", []string{"a"}, " NOT IN (?)", 3}, {"LIKE", []string{"a"}, " LIKE ?", 3},
-		{OpNotHas, []string{"a"}, " NOT IN (?)", 3},
-		{"EXISTS", nil, " != '')", 2}, {"NOT EXISTS", nil, " != '')", 2},
+		{"!=", []string{"a"}, " != ?", 4}, {"IN", []string{"a", "b"}, " IN (?,?)", 5},
+		{"NOT IN", []string{"a"}, " NOT IN (?)", 4}, {"LIKE", []string{"a"}, " LIKE ?", 4},
+		{OpNotHas, []string{"a"}, " NOT IN (?)", 4},
+		{"EXISTS", nil, " != '')", 3}, {"NOT EXISTS", nil, " != '')", 3},
 	} {
 		sql, args, err := FilterExpr{Key: ClusterRuleKey, Op: c.op, Values: c.vals}.SQL()
 		if err != nil || !strings.HasSuffix(sql, c.tail) || len(args) != c.n || strings.Count(sql, "?") != c.n {
