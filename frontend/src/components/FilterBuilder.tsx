@@ -8,6 +8,8 @@ import { api } from '@/lib/api';
 import { metricLabelQ } from '@/lib/metricLabelQuery'; // v0.10.875
 import type { FilterExpr, FilterOp } from '@/lib/types';
 import { useAttributeKeys } from '@/lib/useAttributeKeys';
+import { CLUSTER_RULE_KEY } from '@/lib/clusterRule';
+import { t, useLang } from '@/lib/i18n';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { timeRangeToNs, fmtNum } from '@/lib/utils';
 
@@ -42,6 +44,7 @@ export function FilterBuilder({ value, onChange, suggestedValues, metricName, me
   metricService?: string;
 }) {
   const [draft, setDraft] = useState<FilterExpr | null>(null);
+  const lang = useLang();
   const metricMode = !!metricName?.trim();
 
   // Metrik modunda anahtarlar metrikte görülmüş etiketler. Sunucu 60 sn
@@ -98,9 +101,9 @@ export function FilterBuilder({ value, onChange, suggestedValues, metricName, me
       <div className="fb-chips">
         {value.map((f, i) => (
           <span key={i} className="fb-chip"
-            title="Click ✕ to remove"
+            title={f.k === CLUSTER_RULE_KEY ? t('filter.clusterRuleTip', lang) : 'Click ✕ to remove'}
             onClick={() => setDraft({ ...f })}>
-            <b>{f.k}</b>
+            <b>{f.k === CLUSTER_RULE_KEY ? 'cluster' : f.k}</b>
             <span className="fb-chip-op"> {f.op} </span>
             {NEEDS_VALUE[f.op] && (
               <span className="fb-chip-val">{formatValues(f.v, f.op)}</span>
@@ -200,7 +203,7 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
             const all = vals ?? [];
             return t ? all.filter(v => v.toLowerCase().includes(t)) : all;
           })
-        : api.attributeValues(k, '1h', 200, typedValue || undefined, rangeNs)
+        : api.attributeValues(k === CLUSTER_RULE_KEY ? 'cluster' : k, '1h', 200, typedValue || undefined, rangeNs)
             .then(rows => (rows ?? []).map(r => r.value));
       fetchValues
         .then(vals => { if (!cancelled) setLiveValues(vals); })

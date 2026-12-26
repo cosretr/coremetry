@@ -26,7 +26,7 @@
 import { tracesPivotHref, type TracesPivot } from '@/lib/pivotHref';
 import { encodeFilters, encodeFilterGroup } from '@/lib/urlState';
 import type { FilterExpr, FilterGroup } from '@/lib/types';
-import { toClusterRuleFilters, toClusterRuleGroup, toClusterRuleKey } from '@/lib/clusterRule';
+import { CLUSTER_RULE_KEY, toClusterRuleFilters, toClusterRuleGroup, toClusterRuleKey } from '@/lib/clusterRule';
 import { hasGroupedFilter, type BuilderQuery, type PivotPair } from './model';
 
 export type SourceTarget =
@@ -64,7 +64,12 @@ export function exploreSourceHref(
 
   // Cluster adı kuralı hedefte de AYNI ifade (lib/clusterRule): düz `cluster`
   // ile gidilseydi ortam adından bulunan cluster'ın trace'leri eksik kalırdı.
-  const pairChips: FilterExpr[] = pairs.map(p => ({ k: toClusterRuleKey(p.k), op: '=' as const, v: [p.v] }));
+  // Sayfa kapsamındaki cluster da çip olarak gider: `?cluster=` düz kolona iner,
+  // panel ise kapsamı kuralla sorgular (globalScope çipi + clusterRule).
+  const pairChips: FilterExpr[] = [
+    ...(pageScope.cluster ? [{ k: CLUSTER_RULE_KEY, op: '=' as const, v: [pageScope.cluster] }] : []),
+    ...pairs.map(p => ({ k: toClusterRuleKey(p.k), op: '=' as const, v: [p.v] })),
+  ];
 
   // Scope `service=` paramıyla taşınıyor (filtre çipi olarak DEĞİL): /traces
   // kendi servis kontrolünü o paramdan besliyor, yani hedefte narrowing
@@ -73,7 +78,6 @@ export function exploreSourceHref(
     window,
     service: q.scope || undefined,
     env: pageScope.env || undefined,
-    cluster: pageScope.cluster || undefined,
     view: 'list' as const,
     // Explore'un span sorgusu HERHANGİ bir spanı ölçer (çocuklar dahil);
     // /traces'in rootOnly varsayılanı açık kalsaydı liste boş çıkardı —

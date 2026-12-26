@@ -40,8 +40,8 @@ describe('"Diğer" satırı', () => {
   });
 
   it('not: kaç grubun isteği azdı, TR ve EN', () => {
-    expect(panelOf(res).notes!.join(' ')).toMatch(/7 grup.*20 istek/);
-    expect(panelOf(res, state(), 'en').notes!.join(' ')).toMatch(/7 groups.*20 requests/);
+    expect(panelOf(res).notes!.join(' ')).toMatch(/7 grup.*20 kayıt/);
+    expect(panelOf(res, state(), 'en').notes!.join(' ')).toMatch(/7 groups.*20 stored spans/);
     expect(panelOf(res, state(), 'en').series[2].label).toBe('Other');
   });
 
@@ -74,7 +74,7 @@ describe('"Diğer" satırı', () => {
   it('CSV: Diğer satırı ve kaç grup olduğu yazar', () => {
     const csv = panelsToCSV([panelOf(res)]);
     expect(csv).toContain('A,Diğer,ms,');
-    expect(csv).toMatch(/# query A: .*10 groups.*7.*20 requests/);
+    expect(csv).toMatch(/# query A: .*10 groups.*7.*20 stored spans/);
     expect(csv).not.toContain('capped');
   });
 });

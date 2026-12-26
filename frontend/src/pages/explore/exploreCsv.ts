@@ -37,7 +37,7 @@ export function panelsToCSV(panels: PanelData[]): string {
     if (others) {
       const below = p.below;
       lines.push(`# query ${p.letter}: last series combines ${others} groups`
-        + (below ? `, ${below.n} of them under ${below.min} requests` : ''));
+        + (below ? `, ${below.n} of them under ${below.min} stored spans` : ''));
     }
     if (p.rowsCapped) {
       lines.push(`# query ${p.letter}: row cap hit — series list may be missing late-alphabet groups`);

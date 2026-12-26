@@ -71,7 +71,7 @@ describe('Explore S2', () => {
     await mount();
     const rs = rows();
     expect(rs.map(r => r.querySelector('b')!.textContent)).toEqual(['pod=pod-a', 'Other (5 groups)']); // değeri büyük, yine sonda
-    expect(host!.querySelector('.explore-notes')!.textContent).toMatch(/3 groups have fewer than 20 requests.*2 more groups/);
+    expect(host!.querySelector('.explore-notes')!.textContent).toMatch(/3 groups have fewer than 20 stored spans.*2 more groups/);
     const btns = [...rs[1].querySelectorAll('button')];
     expect(btns).toHaveLength(1); // ⊕ / ⊖ yok
     expect(btns[0].disabled).toBe(true);
@@ -103,7 +103,8 @@ describe('Explore S2', () => {
     push.mockRestore();
     const p = to.searchParams;
     expect(to.pathname).toBe('/traces');
-    expect([p.get('cluster'), p.get('env'), p.get('range')]).toEqual(['east', 'uat', '1h']);
+    expect([p.has('cluster'), p.get('env'), p.get('range')]).toEqual([false, 'uat', '1h']);
+    expect(JSON.parse(p.get('filters')!)).toContainEqual({ k: 'cluster.resolved', op: '=', v: ['east'] });
     expect(p.get('filters')).toContain('pod-a');
   }, 30000);
 });

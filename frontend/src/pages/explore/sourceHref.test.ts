@@ -94,15 +94,21 @@ describe('taşınan paramlar', () => {
 });
 
 describe('sayfa kapsamı: cluster ve ortam (S2)', () => {
-  it('ikisi de /traces paramlarına taşınır', () => {
+  const rule = { k: 'cluster.resolved', op: '=', v: ['east'] };
+  // Panel kapsamı cluster adı kuralıyla sorgular; `?cluster=` düz kolona iner ve
+  // adı ortamdan bulunan span'leri listeden düşürürdü.
+  it('ortam param, cluster kural çipi olarak taşınır', () => {
     const p = params(ok(exploreSourceHref(q(), [], WINDOW, { env: 'uat', cluster: 'east' })));
     expect(p.get('env')).toBe('uat');
-    expect(p.get('cluster')).toBe('east');
+    expect(p.has('cluster')).toBe(false);
+    expect(JSON.parse(p.get('filters') ?? '[]')).toEqual([rule]);
   });
   it('gruplu süzgeçte de taşınır', () => {
     const g: FilterGroup = { join: 'OR', filters: [{ k: 'a', op: '=', v: ['1'] }, { k: 'b', op: '=', v: ['2'] }] };
     const p = params(ok(exploreSourceHref(q({ filterGroup: g }), [], WINDOW, { env: 'uat', cluster: 'east' })));
-    expect([p.get('env'), p.get('cluster'), p.has('filterGroup')]).toEqual(['uat', 'east', true]);
+    expect([p.get('env'), p.has('cluster')]).toEqual(['uat', false]);
+    const sent = JSON.parse(p.get('filterGroup') ?? '{}');
+    expect([sent.join, sent.filters]).toEqual(['AND', [rule]]);
   });
   it('boşsa param yazılmaz', () => {
     const p = params(ok(exploreSourceHref(q(), [], WINDOW, { env: '', cluster: '' })));

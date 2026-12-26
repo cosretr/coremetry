@@ -11,6 +11,7 @@
 import type { FilterExpr, FilterGroup, SpanAgg } from '@/lib/types';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { isFlatAndGroup } from '@/lib/urlState';
+import { CLUSTER_RULE_KEY } from '@/lib/clusterRule';
 import { metricQuery, type MetricQuery, type MetricAgg } from '@/lib/metricQuery';
 import { TIER_DIM_KEYS, EXEMPLAR_AGGS } from '@/lib/resolverEligibility';
 // Saf leaf (haritanın kendisi, @grafana bağımlılığı YOK) — model.ts'in
@@ -312,7 +313,7 @@ export function bareKey(k: string): string {
 }
 
 const DIMENSION_NAMES: Record<string, string> = {
-  service_name: 'service', name: 'operation', deploy_env: 'env',
+  service_name: 'service', name: 'operation', deploy_env: 'env', [CLUSTER_RULE_KEY]: 'cluster',
   'deployment.environment': 'env', 'deployment.environment.name': 'env',
 };
 

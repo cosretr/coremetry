@@ -8,7 +8,7 @@ import type { DataTableColumn } from '@/lib/dataTable';
 import { fmtSmart, seriesColor } from '@/lib/chartFmt';
 import { seriesStats, isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtNum } from '@/lib/utils';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { useCursorTime, valueAtCursor } from '@/lib/chart/cursorBus';
 import type { PanelData, PivotAffordance } from './PanelStack';
 import type { PivotMode } from './pivotQuery';
@@ -168,9 +168,10 @@ export function showLetterBadge(rows: Pick<GroupRow, 'letter'>[]): boolean {
 
 // v0.10.1823 — boş etiket değeri okunur basılır: "route=" → "route=(boş)".
 // YALNIZ gösterim; rowKey / renk / Δ eşleşmesi ham `label` ile kalır. SAF.
-export function displaySeriesLabel(label: string): string {
+// Boş cluster adı ayrı cümledir (S3): ad da, bilinen adla eşleşen ortam da yok.
+export function displaySeriesLabel(label: string, lang: Lang = 'tr'): string {
   if (label === '') return '(boş)';
-  return label.replace(/(^|[,\s])([^=,\s]+)=(?=$|,)/g, '$1$2=(boş)');
+  return label.replace(/(^|,\s)cluster=(?=$|,)/g, `$1${t('exploreP.clusterUnknown', lang)}`).replace(/(^|[,\s])([^=,\s]+)=(?=$|,)/g, '$1$2=(boş)');
 }
 
 export function buildGroupRows(panels: PanelData[]): GroupRow[] {
@@ -493,7 +494,7 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                     <b title={r.label} style={{
                       marginLeft: 4, minWidth: 0,
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }}>{r.others ? tf('exploreP.others.row', lang, { n: r.others }) : displaySeriesLabel(r.label)}</b>
+                    }}>{r.others ? tf('exploreP.others.row', lang, { n: r.others }) : displaySeriesLabel(r.label, lang)}</b>
                   </div>
                 </td>
                 <td className="num" style={{ color: cursorSec == null ? 'var(--text3)' : 'var(--accent2)' }}>

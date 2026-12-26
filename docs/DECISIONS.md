@@ -19157,3 +19157,7 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Dolu cluster kolonuna dokunulmaz**, `prod-` önekli olsa bile. Öyle değer görülürse operatöre sorulur.
 - **Bilinen adlar okunamazsa** düz cluster kolonu kullanılır, sorgu düşmez. Ad kümesinin özeti önbellek anahtarına girer.
 - **Bilinen sınır:** panoya sabitlenen panel düz `cluster` kolonunu okur; ortam adından bulunan cluster orada boş satırdadır.
+- **Cluster çipi span'in kimliğidir**, trace'in değil: servis seçiliyken aynı span'de aranır (`traceScopedChipKey`). Sayfa kapsamındaki
+  cluster Explore'dan `/traces`'e `?cluster=` ile değil kural çipiyle gider; `?cluster=` düz kolona iner, liste panelden dar kalırdı.
+- **S2: formül grup başına hesaplanır.** Eşleşmeyen grup çizilmez, sayısı yazılır; "Diğer" formüle girmez. Eşik cümlesi "istek" değil
+  "kayıt" der: eşik saklanan span'i sayar, örneklemede istek sayısı daha büyüktür.

@@ -121,6 +121,14 @@ func TestSetKnownClusters(t *testing.T) {
 	}
 }
 
+// Servis kapsamıyla birlikte cluster, servisin KENDİ span'inin kimliğidir: trace'in
+// başka bir servisindeki cluster listeyi genişletmez (düz `cluster` ile aynı).
+func TestClusterRuleChipIsSpanIdentity(t *testing.T) {
+	if traceScopedChipKey(ClusterRuleKey) || traceScopedChipKey("cluster") {
+		t.Error("cluster çipi trace düzeyine kaydı")
+	}
+}
+
 func TestToClusterRule(t *testing.T) {
 	gb, ok := ClusterRuleGroupBy([]string{"service.name", "cluster", "resource.k8s.cluster.name"})
 	// İkisi aynı boyut: tek sütun değil, konum korunur (FE sütun sayısı bekler).
