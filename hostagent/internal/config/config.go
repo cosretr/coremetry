@@ -93,17 +93,20 @@ type Receivers struct {
 
 // Config is the whole agent configuration file.
 type Config struct {
-	Gateway          Gateway   `yaml:"gateway"`
-	Environment      string    `yaml:"environment"`       // deployment.environment.name
-	ServiceNamespace string    `yaml:"service_namespace"` // service.namespace; optional
-	HostName         string    `yaml:"host_name"`         // host.name override; empty = OS hostname
-	ServiceName      string    `yaml:"service_name"`      // service.name of the host's own data; empty = host name
-	Collector        Collector `yaml:"collector"`
-	Receivers        Receivers `yaml:"receivers"`
-	LogDir           string    `yaml:"log_dir"`
-	StateDir         string    `yaml:"state_dir"`
-	OpAMP            *OpAMP    `yaml:"opamp"`   // nil = no management connection
-	Tracing          *Tracing  `yaml:"tracing"` // nil = no IIS application pool is traced
+	Gateway          Gateway `yaml:"gateway"`
+	Environment      string  `yaml:"environment"`       // deployment.environment.name
+	ServiceNamespace string  `yaml:"service_namespace"` // service.namespace; optional
+	// The teams this server belongs to, under the names pods use for them.
+	UGTeam      string    `yaml:"ug_team"`      // owner; optional
+	SYTeam      string    `yaml:"sy_team"`      // operations (SRE); optional
+	HostName    string    `yaml:"host_name"`    // host.name override; empty = OS hostname
+	ServiceName string    `yaml:"service_name"` // service.name of the host's own data; empty = host name
+	Collector   Collector `yaml:"collector"`
+	Receivers   Receivers `yaml:"receivers"`
+	LogDir      string    `yaml:"log_dir"`
+	StateDir    string    `yaml:"state_dir"`
+	OpAMP       *OpAMP    `yaml:"opamp"`   // nil = no management connection
+	Tracing     *Tracing  `yaml:"tracing"` // nil = no IIS application pool is traced
 
 	// File — where Load read this from; "" for a config made in memory. Not a setting.
 	File string `yaml:"-"`
@@ -205,6 +208,7 @@ func (c *Config) applyDefaults(baseDir string) {
 // attribute values go verbatim into resource attributes; keep them to a
 // conservative charset so the YAML and the backend stay boring.
 var (
+	teamRE      = regexp.MustCompile(`^[^\s$"'\pC]([^$"'\pC]{0,98}[^\s$"'\pC])?$`) // $: the Collector would expand it
 	attrValueRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\-]{0,62}$`)
 	domainRE    = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?$`)
 	intervalRE  = regexp.MustCompile(`^[1-9][0-9]*(s|m)$`)
@@ -258,6 +262,12 @@ func (c *Config) Validate() error {
 	}
 	if c.ServiceNamespace != "" && !attrValueRE.MatchString(c.ServiceNamespace) {
 		add("service_namespace: [A-Za-z0-9._-], ≤63 chars")
+	}
+	c.UGTeam, c.SYTeam = strings.TrimSpace(c.UGTeam), strings.TrimSpace(c.SYTeam) // blank = not set
+	for _, t := range [][2]string{{"ug_team", c.UGTeam}, {"sy_team", c.SYTeam}} {
+		if t[1] != "" && !teamRE.MatchString(t[1]) {
+			add("%s: at most 100 characters; no $, quotes or line breaks", t[0])
+		}
 	}
 	if c.ServiceName != "" && !attrValueRE.MatchString(c.ServiceName) {
 		add("service_name: [A-Za-z0-9._-], ≤63 chars")

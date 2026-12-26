@@ -46,6 +46,8 @@ func TestParseRejects(t *testing.T) {
 		{"unknown key", validYAML + "extra: 1\n", "field extra not found"},
 		{"no env", strings.Replace(base, "%s", `""`, 1), "environment"},
 		{"bad env", strings.Replace(base, "%s", `"a b"`, 1), "environment"},
+		{"team the Collector would expand", validYAML + "ug_team: \"${env:X}\"\n", "ug_team"},
+		{"team over two lines", validYAML + "sy_team: \"a\\nb\"\n", "sy_team"},
 		{"bad service_name", validYAML + "service_name: \"a b\"\n", "service_name"},
 		{"grpc with scheme", strings.Replace(validYAML, "otel-gateway.example.internal:4317", "https://otel-gateway.example.internal:4317", 1), "has a scheme"},
 		{"no port", strings.Replace(validYAML, "otel-gateway.example.internal:4317", "otel-gateway.example.internal", 1), "gateway.endpoint"},
@@ -88,6 +90,26 @@ func TestIsAbs(t *testing.T) {
 	} {
 		if got := isAbs(p); got != want {
 			t.Errorf("isAbs(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
+
+// Teams are optional: a missing, empty or blank value is no team, not an error.
+func TestTeamsAreOptional(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"":                                     {},
+		"ug_team:\nsy_team:\n":                 {},
+		"ug_team: \"\"\nsy_team: \"  \"\n":     {},
+		"ug_team: Ödeme Geliştirme\n":          {"Ödeme Geliştirme", ""},
+		"ug_team: X\nsy_team: Web & Ops (1)\n": {"X", "Web & Ops (1)"},
+	} {
+		c, err := Parse([]byte(validYAML+in), t.TempDir())
+		if err != nil {
+			t.Errorf("%q: %v", in, err)
+			continue
+		}
+		if got := [2]string{c.UGTeam, c.SYTeam}; got != want {
+			t.Errorf("%q: %q", in, got)
 		}
 	}
 }

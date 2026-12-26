@@ -18,8 +18,9 @@ import (
 // taranmaz. Sonuç servis sayısıyla sınırlı (entityVector tavanı).
 
 // teamLabelMetrics — hemen her serviste bulunan aileler (OTel target_info,
-// HTTP sunucu histogramı, JVM / .NET / CPython thread sayısı).
-const teamLabelMetrics = `target_info|http_server_request_duration_seconds_count|jvm_thread_count|process_runtime_dotnet_thread_pool_threads_count|process_runtime_cpython_thread_count`
+// HTTP sunucu histogramı, JVM / .NET / CPython thread sayısı); disk ölçüsü
+// Windows ajanınındır: trace göndermeyen sunucunun ekibi de buradan dolar.
+const teamLabelMetrics = `target_info|http_server_request_duration_seconds_count|jvm_thread_count|process_runtime_dotnet_thread_pool_threads_count|process_runtime_cpython_thread_count|system_filesystem_usage|system_filesystem_usage_bytes`
 
 // TeamLabelQuery — SAF: takım etiketlerinin anlık sorgusu.
 func TeamLabelQuery(svcLabel string) string {

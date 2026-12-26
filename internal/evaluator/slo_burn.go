@@ -41,7 +41,10 @@ func isSLOBurnRule(ruleID string) bool { return strings.HasPrefix(ruleID, "slo:"
 // escalateStaleProblems süpürmesi ve tazeleme dalı (iki kelepçe).
 // v0.10.2242: v0.9.1294'ün self-volume-spike muafiyeti kural emekli olunca
 // kalktı (hacim artık ML anomalisi, Problem değil).
-func escalationExempt(ruleID string) bool { return isSLOBurnRule(ruleID) }
+// Disk Problem'i bildirim göndermez; yükseltme gönderirdi (host_disk.go).
+func escalationExempt(ruleID string) bool {
+	return isSLOBurnRule(ruleID) || ruleID == chstore.RuleHostDisk
+}
 
 // evaluateSLOs runs the burn-rate alarm pass — fired by the
 // main evaluator tick. Single-leader gating is already in place

@@ -127,6 +127,9 @@ const (
 	// BİÇİMİNİ bundan türetir (DBProblemSubjectForm); FE ikizi
 	// pages/databases/databaseProblems.ts DB_CAPACITY_RULE_PREFIX (testle pinli).
 	RuleDBCapacityPrefix = "db-capacity:"
+	// RuleHostDisk — Windows sunucusunda dolan disk (evaluator/host_disk.go).
+	RuleHostDisk   = "host-disk"
+	HostDiskMetric = "runtime.host_disk"
 	// RuleDBHealthPrefix — v0.10.1073: veritabanı sağlık kuralı
 	// ("db-health:<system>@<instance>/<db>", evaluator/db_health.go). Kural id
 	// veritabanı ÜÇLÜSÜNÜ taşır (DBHealthRuleID / ParseDBHealthRuleID); FE

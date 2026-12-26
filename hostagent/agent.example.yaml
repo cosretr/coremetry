@@ -14,6 +14,8 @@ gateway:
 
 environment: prep           # deployment.environment.name (required)
 service_namespace: payments # service.namespace (optional)
+# ug_team: Payments Dev     # owner team (optional), shown on this server's and its applications' Problems
+# sy_team: Web Operations   # operations team (optional)
 # host_name: app-host-01    # host.name override; default = OS hostname
 # service_name: orders-web  # service.name of this server's own data; default = host name. Apps keep their own name
 

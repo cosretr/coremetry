@@ -246,6 +246,22 @@ Sunucu Coremetry'de aynı sunucu olarak kalır. Veri geldiğini gördükten sonr
   güncelleyin, eski ajan bu satırı tanımaz ve başlamaz). Aynı ad birden çok sunucuda kullanılabilir. Sunucu adı `host_name` ile değişir.
 - Uygulamanın servis adını uygulama verir (`OTEL_SERVICE_NAME`); ajan bu adı değiştirmez, yalnız ad hiç yoksa `service_name` değerini, o da yoksa bilgisayarın adını yazar.
 
+## Ekip bilgisi ve dolan disk
+
+Ayar dosyasına sunucunun ekipleri yazılabilir (v0.10.2728 ve sonrası; önce ajanı güncelleyin, eski ajan bu satırları tanımaz ve başlamaz):
+
+```yaml
+ug_team: Payments Dev      # sahibi olan ekip
+sy_team: Web Operations    # işletim (SRE) ekibi
+```
+
+İkisi de isteğe bağlıdır; yazılmayabilir ya da boş bırakılabilir. Ajanı yeniden başlatın (`Restart-Service coremetry-agent`). Podlardaki `ug-team` /
+`sy-team` ile aynı bilgidir: sunucunun ve üstündeki IIS uygulamalarının ekibi olarak servis kataloğuna yazılır, Problem'lerinde görünür. Uygulama kendi
+ekibini gönderiyorsa o kalır; katalogda elle yazılmış ekip değişmez. Aynı servis adını kullanan sunuculara aynı ekipleri yazın.
+
+Bir Windows diski %85 dolunca Coremetry o sürücü için Problem açar, %83'ün altına inince kapatır. Bildirim göndermez. CD ve ISO sürücülerine bakılmaz.
+Metriklerin VictoriaMetrics'te olması gerekir.
+
 ## Loglar (varsayılan kapalı)
 
 Ajan log göndermez. Açmak için ayar dosyasındaki `receivers:` bölümüne `logs: on` yazıp servisi yeniden başlatın:
