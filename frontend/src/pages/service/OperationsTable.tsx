@@ -19,7 +19,8 @@ import { opDisplayName } from '@/lib/opDisplayName';
 import type { TimeRange, OperationRow, SpanMetricSeries, SpanAgg } from '@/lib/types';
 import { opRowKey, opTraceFilters } from './operationRoutes';
 import { operationCardHref, operationRowOpCardRef } from '../endpoints/links'; // v0.10.1491
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
+import { ScopeNote } from './ScopeNote';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 
@@ -113,7 +114,7 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
   // devam edebilir gerekirse.
 ];
 
-export function OperationsTable({ service, rows: rawRows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, limit }: {
+export function OperationsTable({ service, rows: rawRows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, error, limit }: {
   service: string;
   // Yeni görünüm (entityTrio): Genel kartında sıralı ilk N satır; verilmezse hepsi.
   limit?: number;
@@ -141,6 +142,8 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
   normalized: boolean;
   onToggleNormalized: (v: boolean) => void;
   loading: boolean;
+  // v0.10.2721 — okunamadı: "operasyon görülmedi" / "trafik yok" yerine bu metin.
+  error?: string;
 }) {
   const lang = useLang();
   const pctx = usePivotCtx(); // v0.10.1233 — env + cluster pivotlara taşınır
@@ -368,6 +371,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
   const showRows = !loading && filtered.length > 0;
   const tableState: Omit<DataTableStateProps<OperationRow>, 'dt'> =
     loading ? { kind: 'loading' }
+    : error && rows.length === 0 ? { kind: 'error', message: error }
     : rows.length === 0 ? (
       // group_id rel C — normalized-empty is a DIFFERENT story than
       // raw-empty: it's not "no traffic", it's "no op_group shapes in
@@ -376,7 +380,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
       // toggle stays visible above so the operator flips back to raw.
       normalized ? {
         kind: 'empty',
-        message: 'Bu pencerede normalize şekil yok — normalize gruplama yeni alınan span\'larla başlar; bu pencerede henüz şekil yok.',
+        message: t('ops.emptyNorm', lang),
       }
       // v0.5.292 — short-window (≤30 min) default hits "no traffic"
       // often enough that operators reported the page as broken: a
@@ -384,10 +388,10 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
       // windows keep the plain empty state ("no ops in 24h" is "no ops").
       : isShortWindow ? {
         kind: 'empty',
-        message: `Son ${preset} içinde ${service} için trafik yok — boşta ya da az trafikli servisler kısa bir pencerede çoğu zaman span üretmez.`,
-        detail: onWiden && <Button variant="primary" onClick={onWiden}>Widen to last 1h</Button>,
+        message: tf('ops.emptyShort', lang, { p: preset, svc: service }),
+        detail: onWiden && <Button variant="primary" onClick={onWiden}>{t('ops.widen', lang)}</Button>,
       }
-      : { kind: 'empty', message: 'Bu pencerede operasyon görülmedi' }
+      : { kind: 'empty', message: t('ops.empty', lang) }
     )
     : { kind: 'no-match', onClearFilters: () => setFilter(''), returnFocusRef: searchRef };
 
@@ -395,6 +399,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
     <div style={{ marginTop: 18 }}>
       <div style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
         <h3 style={{ fontSize: 13, fontWeight: 700 }}>⊙ Operations</h3>
+        <ScopeNote cluster={pctx.cluster} />{/* ortama daralır, cluster'a daralmaz */}
         {modeToggle}
       </div>
       {/* v0.10.967 — sayaç + süzgeç kutusu eskisi gibi yalnız veri varken

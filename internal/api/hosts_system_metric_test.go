@@ -23,6 +23,8 @@ type fakeSysSource struct {
 }
 
 func (f *fakeSysSource) MetricAttrKeys(_ context.Context, metric, _ string, _ time.Duration) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, "keys:"+metric)
 	return f.keys[metric], nil
 }

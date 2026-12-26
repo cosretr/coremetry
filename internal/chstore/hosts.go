@@ -39,7 +39,7 @@ type HostRow struct {
 	MemLimitBytes float64 `json:"memLimitBytes,omitempty"`
 	MemLimitKind  string  `json:"memLimitKind,omitempty"`
 	Up            bool    `json:"up"`
-	LastSeen      int64   `json:"lastSeen"` // unix ns
+	LastSeen      int64   `json:"lastSeen"` // unix ns; 0 = the time could not be read
 	// HostLevel — CPU / memory above are the whole machine's (system.*).
 	HostLevel bool `json:"hostLevel,omitempty"`
 	// App — the processes' own values that a host-level reading replaced. A pod

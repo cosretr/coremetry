@@ -37,7 +37,7 @@ describe('CPU ve bellek hücresi: payda ve kaynak yanında', () => {
 
   it('ölçülmeyen "—", ölçülen 0 sayıdır; uydurma payda yok', () => {
     const u = usageOf(host({ hasCpu: false, cpuPct: 0, memBytes: 0 }), false);
-    expect(cpuCell(u, null, 'tr')).toMatchObject({ main: '', title: 'Bu ölçüm gelmiyor' });
+    expect(cpuCell(u, null, 'tr')).toMatchObject({ main: '', title: 'Bu ölçüm gelmiyor ya da okunamadı' });
     expect(memCell(u, null, 'tr').main).toBe('');
     expect(cpuCell(usageOf(host({ cpuPct: 0 }), false), null, 'tr').main).toBe('%0');
     expect(nodeUsage(node({ memPct: undefined }))).toMatchObject({ memPct: null, memOf: null, memUsed: 146 * GiB });

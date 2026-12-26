@@ -535,24 +535,12 @@ func (s *Server) getServicePods(w http.ResponseWriter, r *http.Request) {
 		// yaşar. (b) Durum: cluster başına TEK Thanos envanter sorgusu, hedefli
 		// pod=~ regex (≤200 ad; fazlası statusNotes ile ilan). (c) Zincir:
 		// satırların entity ebeveynlerinden workload/namespace özeti.
-		// v0.10.139 (inceleme) — çoklu değerli kayıtta aynı pod iki ham cluster
-		// değeriyle iki satır veriyordu (yinelenen pod, şişen workload sayısı):
-		// (clusterId, namespace, pod) üzerinden birleştir.
-		out = mergeServicePodRows(out)
 		statusNotes := []string{}
 		var notesMu sync.Mutex
 		note := func(n string) { notesMu.Lock(); statusNotes = append(statusNotes, n); notesMu.Unlock() }
 		if len(out) > 0 {
 			if lat, err := s.store.PodLatencyForService(ctx, name, clusterValues, from, to); err == nil {
-				byKey := make(map[[3]string]chstore.PodLatencyRow, len(lat))
-				for _, l := range lat {
-					byKey[[3]string{l.Cluster, l.Namespace, l.Pod}] = l
-				}
-				for i := range out {
-					if l, ok := byKey[[3]string{out[i].Cluster, out[i].Namespace, out[i].Pod}]; ok {
-						out[i].EntrySpans, out[i].P50Ms, out[i].P95Ms, out[i].P99Ms = l.EntrySpans, l.P50Ms, l.P95Ms, l.P99Ms
-					}
-				}
+				applyPodLatency(out, lat)
 				if len(lat) >= chstore.PodLatencyLimit {
 					note("latency yalnız en yoğun " + strconv.Itoa(chstore.PodLatencyLimit) + " pod için")
 				}
@@ -561,6 +549,12 @@ func (s *Server) getServicePods(w http.ResponseWriter, r *http.Request) {
 				note("latency alınamadı (sunucu günlüğü)")
 			}
 		}
+		// v0.10.139 (inceleme) — çoklu değerli kayıtta aynı pod iki ham cluster
+		// değeriyle iki satır veriyordu (yinelenen pod, şişen workload sayısı):
+		// (clusterId, namespace, pod) üzerinden birleştir.
+		// v0.10.2721 — latency birleştirmeden ÖNCE eklenir: satır tek ham cluster
+		// değeri taşırken eşleşir, sayılar birleşirken toplanır.
+		out = mergeServicePodRows(out)
 		byCluster := map[string][]int{}
 		for i := range out {
 			if out[i].ClusterID != "" {

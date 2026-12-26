@@ -152,7 +152,7 @@ func TestEntityListSQLSiblingsAndExact(t *testing.T) {
 func TestPodLatencySQLShape(t *testing.T) {
 	sql, n := podLatencySQL(nil)
 	for _, want := range []string{"FROM spans", "service_name = ?", "time >= ? AND time <= ?", "k8s_pod != ''",
-		"kind IN ('server', 'consumer')", "quantilesTDigest(0.5, 0.95, 0.99)", "GROUP BY cluster, k8s_namespace, k8s_pod",
+		"kind IN ('server', 'consumer')", "quantilesTDigest(0.5, 0.95, 0.99)", "avg(duration) / 1e6", "GROUP BY cluster, k8s_namespace, k8s_pod",
 		"LIMIT 200", "max_execution_time"} {
 		if !strings.Contains(sql, want) {
 			t.Fatalf("latency SQL %q içermeli:\n%s", want, sql)

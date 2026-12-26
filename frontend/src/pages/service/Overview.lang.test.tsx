@@ -152,7 +152,7 @@ describe('Servis genel bakış — İngilizce arayüz (v0.10.2315)', () => {
     expect(text.split('\n').filter(l => TR_CHARS.test(l) && !EXEMPT.test(l))).toEqual([]);
     for (const en of [
       'Golden signals', 'source: metric (vm)', 'scope: entry spans', 'scope: all spans', 'Entry points', 'Context',
-      'Response time · avg · last step', 'P99 (metric · last step) · 900 ms', 'window query failed: HTTP 502: vm', 'P99 (metric) · 456 ms',
+      'Last step · Response time · avg', 'P99 (metric · last step) · 900 ms', 'window query failed: HTTP 502: vm', 'P99 (metric) · 456 ms',
       'tiles show the window value', 'RED source', 'Source: span', 'Source: metric',
       'metric not found — showing spans', 'missing: failure rate (status query failed), P50/P95/P99 (unit unknown), env narrowing (could not be resolved)',
       'env narrowing (this environment is not in the metric)', 'Total requests', 'Total requests in the selected window: ',
@@ -160,7 +160,7 @@ describe('Servis genel bakış — İngilizce arayüz (v0.10.2315)', () => {
       'metric family unknown', 'Metric throughput could not be read.',
       'No data for this filter', 'unit not recognized', 'Throughput · metric', 'Failure rate · metric',
       '1 anomaly · bands on charts: off · ', 'turn on', ' · row → drawer', 'Anomalies · this window', 'Show/hide anomaly bands',
-      'Time share', 'entry spans', 'total time in the window ≈ ', 'No db.statement spans for svc-a in this window',
+      'Time share', 'entry spans', 'total time in the window ≈ ', 'No database statements seen in this range.',
       'Throughput cannot be derived from this metric.', 'Rate is meaningful only for counters', 'searched in VictoriaMetrics',
       'The metric is not in this installation.', 'Names tried:', ' parameter to the endpoint.', 'Similar names in the catalog',
       'The metric exists but no series matches this service.', '· pattern ', 'Identity labels tried:', 'Some candidates returned an ERROR',
@@ -176,14 +176,14 @@ describe('Servis genel bakış — İngilizce arayüz (v0.10.2315)', () => {
     const text = await all();
     for (const tr of [
       'Altın sinyaller', 'kaynak: metrik (vm)', 'kapsam: giriş span\u2019leri', 'kapsam: tüm span\u2019ler', 'Giriş noktaları', 'Bağlam',
-      'Response time · avg · son adım', 'P99 (metrik · son adım) · 900 ms', 'pencere sorgusu başarısız: HTTP 502: vm', 'P99 (metrik) · 456 ms',
+      'Son adım · Response time · avg', 'P99 (metrik · son adım) · 900 ms', 'pencere sorgusu başarısız: HTTP 502: vm', 'P99 (metrik) · 456 ms',
       'karolar pencere değeri', 'RED kaynağı', 'Kaynak: span', 'Kaynak: metrik',
       'metrik bulunamadı — span gösteriliyor', 'eksik: failure rate (durum sorgusu başarısız), P50/P95/P99 (birim bilinmiyor), env daraltması (çözülemedi)',
       'env daraltması (metrikte bu ortam yok)', 'Toplam istek', 'Seçili pencerede toplam istek: ',
       'metrik RED okunamadı', 'gRPC de var → HTTP/GRPC', 'metrik ailesi bilinemedi', 'Metrik throughput okunamadı.',
       'Bu filtrede veri yok', 'birim tanınmadı', 'Throughput · metrik', 'Failure rate · metrik',
       '1 anomali · bantlar grafiklerde: kapalı · ', ' · satır → çekmece', 'Anomaliler · bu pencere',
-      'Süre payı', "giriş span'leri", 'Bu pencerede svc-a için db.statement span\'i yok',
+      'Süre payı', "giriş span'leri", 'Bu aralıkta veritabanı sorgusu görülmedi.',
       'Bu metrikten throughput türetilemiyor.', 'Metrik bu kurulumda yok.', 'Denenen adlar:', ' parametresi geçilebilir.',
       'Metrik var ama bu servise eşleşen seri yok.', '· desen ', 'Denenen kimlik etiketleri:', 'Bazı adaylar HATA verdi',
       'Anahtar varlığı BİLİNEMEDİ (r) — etiket yok DEĞİL.', 'Bu metrikte VAR OLAN anahtarlar (filo geneli):',

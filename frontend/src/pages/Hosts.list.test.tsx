@@ -9,13 +9,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const m = vi.hoisted(() => ({
   cpu: { calm: 20, busy: 80 } as Record<string, number>,
-  problems: 'ok' as 'ok' | 'fail' | 'wait', problemCalls: 0, list: {} as object, gate: null as Promise<void> | null, setRange: null as ((r: object) => void) | null,
+  problems: 'ok' as 'ok' | 'fail' | 'wait', listErr: '', problemCalls: 0, list: {} as object, gate: null as Promise<void> | null, setRange: null as ((r: object) => void) | null,
 }));
 const row = (host: string, p: object = {}) => ({ host, services: [], cpuPct: 5, hasCpu: true, memBytes: 1024, memPct: 0, up: true, lastSeen: Date.now() * 1e6, ...p });
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
   return { ...mod, api: { ...(mod.api as Record<string, unknown>),
-    hosts: async () => { await m.gate; return ({
+    hosts: async () => { await m.gate; if (m.listErr) throw new Error(m.listErr); return ({
       hosts: [
         row('busy', { cpuPct: m.cpu.busy, services: ['shop-web'] }), row('calm', { cpuPct: m.cpu.calm, services: ['shop-web'] }),
         row('web-01', { cpuPct: 1 }), row('orders-1', { cpuPct: 3, services: ['shop-orders'] }),
@@ -43,7 +43,7 @@ class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
 let el: HTMLDivElement | null = null;
 let root: Root | null = null;
 let client: QueryClient;
-beforeEach(() => { m.cpu = { calm: 20, busy: 80 }; m.problems = 'ok'; m.problemCalls = 0; m.list = {}; m.gate = null; localStorage.clear(); });
+beforeEach(() => { m.cpu = { calm: 20, busy: 80 }; m.problems = 'ok'; m.listErr = ''; m.problemCalls = 0; m.list = {}; m.gate = null; localStorage.clear(); });
 afterEach(() => { act(() => root?.unmount()); el?.remove(); });
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await new Promise(r => setTimeout(r, 0)); }); };
@@ -86,6 +86,20 @@ describe('/hosts listesi', () => {
     expect(td('busy', 2).textContent).toBe('—');
     expect(td('busy', 2).title).toContain('open problems could not be read');
     expect(say()).toContain('Could not read: open problems.');
+  });
+
+  // v0.10.2720 — operatör yalnız "veri okunamadı" görüyordu.
+  it('liste okunamazsa sunucunun verdiği neden yazılır', async () => {
+    m.listErr = 'HTTP 502: {"error":"upstream metrics backend: response larger than 8 MiB"}';
+    await mount();
+    expect(el!.querySelector('[data-dt-state="error"]')?.textContent).toContain('Reason given by the server: upstream metrics backend: response larger than 8 MiB');
+  });
+
+  it('eldeki son liste gösterilirken satırlar ve yaşı görünür', async () => {
+    m.list = { stale: { ageSec: 240 } };
+    await mount();
+    expect(names()).toHaveLength(5);
+    expect(say()).toContain('The list shows the reading from 4 minutes ago');
   });
 
   it('bir okuma sürerken sayı yazılmaz', async () => {

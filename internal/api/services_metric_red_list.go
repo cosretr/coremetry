@@ -216,8 +216,9 @@ type servicesREDMetricReader interface {
 	QueryPromQLInstant(ctx context.Context, query string, at time.Time) ([]chstore.SpanMetricSeries, error)
 }
 
-// buildServicesREDMetric — tur tur öncelikli okuma (dosya başı).
-func (s *Server) buildServicesREDMetric(ctx context.Context, rd servicesREDMetricReader, names []string, env, cluster string, from, to time.Time, showInfra bool) servicesREDMetricResponse {
+// buildServicesREDMetric — tur tur öncelikli okuma (dosya başı). clusterEnvs:
+// tek servisin cluster'daki span ortamları (singleServiceClusterEnvs; nil = eşleme yok).
+func (s *Server) buildServicesREDMetric(ctx context.Context, rd servicesREDMetricReader, names []string, env, cluster string, clusterEnvs []string, from, to time.Time, showInfra bool) servicesREDMetricResponse {
 	win := to.Sub(from)
 	if win < servicesRedMetricMinWindow {
 		win = servicesRedMetricMinWindow
@@ -239,7 +240,7 @@ func (s *Server) buildServicesREDMetric(ctx context.Context, rd servicesREDMetri
 		}
 		envMatcher := ""
 		if len(terms) > 0 {
-			sc, err := s.resolveMetricEnvScope(ctx, rd, f.Probe, terms, to)
+			sc, err := s.resolveMetricEnvScopeMapped(ctx, rd, f.Probe, terms, clusterEnvs, to)
 			switch {
 			case err != nil:
 				out.Notes = append(out.Notes, f.ID+": ortam etiketi okunamadı ("+string(sourcestate.Classify(err))+") — atlandı")
@@ -286,6 +287,17 @@ func (s *Server) buildServicesREDMetric(ctx context.Context, rd servicesREDMetri
 	return out
 }
 
+// singleServiceClusterEnvs — v0.10.2721: servis sayfası tek servis sorar; cluster
+// orada karolarla aynı eşlemeyle (cluster → span ortamları) çözülür, yoksa başlık
+// oranı karodan farklı kapsama bakar ya da hiç bulunmaz. Listede (çok servis)
+// ortamlar servise göre değiştiğinden eşleme yok, eski davranış.
+func (s *Server) singleServiceClusterEnvs(ctx context.Context, names []string, cluster string, to time.Time) []string {
+	if len(names) != 1 {
+		return nil
+	}
+	return s.serviceClusterEnvs(ctx, names[0], cluster, to.Truncate(time.Minute))
+}
+
 // getServicesREDMetric — GET /api/services-red-metric
 func (s *Server) getServicesREDMetric(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -313,6 +325,6 @@ func (s *Server) getServicesREDMetric(w http.ResponseWriter, r *http.Request) {
 	showInfra := q.Get("infra") == "1" // tesisat rotaları dahil (varsayılan dışlanır)
 	key := servicesREDMetricKey(names, env, cluster, from, to, vm.MetricLabelMap().Normalized(), showInfra)
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		return s.buildServicesREDMetric(ctx, vm, names, env, cluster, from, to, showInfra), nil
+		return s.buildServicesREDMetric(ctx, vm, names, env, cluster, s.singleServiceClusterEnvs(ctx, names, cluster, to), from, to, showInfra), nil
 	})
 }
