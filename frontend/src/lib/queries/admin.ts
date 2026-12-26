@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { keys } from './keys';
@@ -79,6 +80,26 @@ export function useClickhouseHealth() {
     refetchInterval: 10_000,
     staleTime: 10_000,
   });
+}
+
+// ClickHouse sağlık kontrolü — sayfayla bir kez, sonra yalnız düğmeyle (rerun
+// sunucu önbelleğini de atlar). Yoklama ve odakta yenileme yok: her koşu bütün
+// sunucuların sistem tablolarını okur.
+export function useCHHealthcheck() {
+  const force = useRef(false);
+  const query = useQuery({
+    queryKey: ['admin', 'ch-healthcheck'],
+    queryFn: ({ signal }) => {
+      const refresh = force.current;
+      force.current = false;
+      return api.chHealthcheck(refresh, signal);
+    },
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const rerun = () => { force.current = true; void query.refetch(); };
+  return { query, rerun };
 }
 
 // Koordinatör dağılımı (v0.9.494). Sunucu 60s cache'liyor →

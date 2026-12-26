@@ -5921,6 +5921,16 @@ export interface CHMVRebuildResult { ok: boolean; host: string; view: string; st
  *  ölçülmemiş (`undefined`) satır da REDDEDİLİR — fail-closed. `dropEmpty`, `.inner_id.<view uuid>`
  *  adını tutan BOŞ tablonun düşürülmesine verilen AYRI onaydır (dolu tabloda etkisiz). */
 export interface CHMVTargetRepairResult { ok: boolean; host: string; view: string; steps: string[] }
+/** ClickHouse sağlık kontrolü (Go internal/api/clickhouse_healthcheck*.go). Cümleler ve sıra sunucudan. */
+export type CHHealthcheckState = 'bad' | 'warn' | 'unmeasured' | 'info' | 'ok';
+export interface CHHealthcheckItem {
+  id: string; title: string; state: CHHealthcheckState; sentence: string; todo?: string;
+  details?: string[]; sql?: string[]; link?: string; linkLabel?: string;
+}
+export interface CHHealthcheckResponse {
+  summary: string; state: CHHealthcheckState; mode: 'cluster' | 'standalone';
+  checks: CHHealthcheckItem[]; generatedAt: number;
+}
 /** v0.10.791 — Replika tutarlılığı (Go chstore.ReplicaConsistencyReport). Salt okuma; karar shard başına sunucuda (replicaVerdict). */
 // v0.10.846 — 'removed' | 'unmanaged': ürün kataloğu kararları. Kapsama ölçüsü
 // ("shard'ın her host'unda olmalı") yalnız ürünün kurduğu tablolar için
@@ -5938,7 +5948,7 @@ export interface CHReplicaState {
   /** v0.10.818 — system.tables motoru; runbook eksik host'ta aynı aileyi kurar. */
   engine?: string;
 }
-export interface CHReplicaShard { shard: number; replicas: CHReplicaState[]; verdict: CHReplicaVerdict; hint: string; divergentPartition?: string; divergencePct?: number; missing?: CHReplicaMissingHost[] }
+export interface CHReplicaShard { shard: number; replicas: CHReplicaState[]; verdict: CHReplicaVerdict; hint: string; divergentPartition?: string; divergencePct?: number; /** eksik olan replika */ divergentHost?: string; missing?: CHReplicaMissingHost[] }
 // v0.10.824 — inner: ad `.inner_id.` önekli (combined MV'nin gizli hedefi);
 // view: çözülebildiyse MV'nin adı. Tablo düzeyi onarım merdiveni (ATTACH
 // PARTITION + EXCHANGE) burada UYGULANMAZ — EXCHANGE uuid'yi taşımaz.
@@ -5956,7 +5966,7 @@ export type CHReplicaCatalog = 'removed' | 'unmanaged';
 /** v0.10.965 — statePath: state tablosunun tablo düzeyi ZK yolu türü (birleşikse yok). Shard kararı değişmez. */
 export interface CHReplicaTable { table: string; shards: CHReplicaShard[]; verdict: CHReplicaVerdict; view?: string; inner?: boolean; orphan?: boolean; viewHosts?: string[]; catalog?: CHReplicaCatalog; removedSince?: string; seedable?: boolean; statePath?: 'legacy' | 'mixed' }
 /** v0.10.965 — statePaths: state tablolarının ZK yolu denetimi + boot kilidi (tek düğümde yok). */
-export interface CHReplicaConsistencyResponse { cluster: string; database: string; loadBalancing: string; hosts: CHReplicaHost[]; tables: CHReplicaTable[]; generatedAt: number; notes?: string[]; warnings?: string[]; statePaths?: CHStatePathCheck }
+export interface CHReplicaConsistencyResponse { cluster: string; database: string; loadBalancing: string; hosts: CHReplicaHost[]; tables: CHReplicaTable[]; generatedAt: number; notes?: string[]; warnings?: string[]; lossError?: string; lossUnjudged?: number; statePaths?: CHStatePathCheck }
 /**
  * v0.10.820 — Replika onarımı (Go chstore.ReplicaRepairPlan / ReplicaRepairResult).
  * blocked dolu = Uygula reddedilir; mode plain = düz tablo (_fix + ATTACH +

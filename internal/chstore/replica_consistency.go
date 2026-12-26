@@ -56,6 +56,11 @@ type ReplicaState struct {
 	// FE runbook eksik host'ta AYNI aileyi kurar (ReplacingMergeTree(version) /
 	// AggregatingMergeTree eş yola düz ReplicatedMergeTree ile katılamaz).
 	Engine string `json:"engine,omitempty"`
+	// localTable — bu host'taki gerçek tablo adı (iç tablolar birleşince
+	// satırın adı başka olabilir). partSet — partition → aktif parça adları +
+	// satırlarının parmak izi (replica_divergence.go).
+	localTable string
+	partSet    map[string]uint64
 }
 
 // ReplicaMissingHost — v0.10.818: shard'ın erişilebilir bir host'u bu tablo
@@ -75,7 +80,8 @@ type ReplicaShard struct {
 	Hint               string               `json:"hint"`
 	DivergentPartition string               `json:"divergentPartition,omitempty"`
 	DivergencePct      float64              `json:"divergencePct,omitempty"`
-	Missing            []ReplicaMissingHost `json:"missing,omitempty"` // v0.10.818
+	DivergentHost      string               `json:"divergentHost,omitempty"` // eksik olan replika
+	Missing            []ReplicaMissingHost `json:"missing,omitempty"`       // v0.10.818
 }
 
 // ReplicaTable — bir Replicated tablo, shard'ları ve en kötü karar.
@@ -136,6 +142,13 @@ type ReplicaConsistencyReport struct {
 	// Warnings — v0.10.818: küme düzeyi kırmızı uyarılar (DDL'i işlemeyen host,
 	// erişilemeyen host). Notes bilgi, Warnings eylem ister.
 	Warnings []string `json:"warnings,omitempty"`
+	// LossError — replika farkı ölçülemedi (sebep); LossUnjudged — parça listesi
+	// farklı olup hüküm verilemeyen partition sayısı. İkisi de "fark yok" demek
+	// DEĞİLDİR (sağlık kontrolü bunları ayrı söyler).
+	LossError    string `json:"lossError,omitempty"`
+	LossUnjudged int    `json:"lossUnjudged,omitempty"`
+	// LossSmall — eşik altında kalan (%2 ya da 5000 satır) ama gerçek farklar.
+	LossSmall int `json:"lossSmall,omitempty"`
 	// StatePaths — v0.10.965: state tablolarının ZK yolu hükmü (eski / karışık /
 	// eksik; state_path_check.go). v0.10.971 — boot kilidi kalktı (kural 3
 	// yok). Yeni okuma YOK; tek düğümde nil.
@@ -147,7 +160,7 @@ const (
 	ReplicaOK             = "ok"
 	ReplicaSingle         = "single"          // shard'da tek replika: yedeklilik yok
 	ReplicaLagging        = "lagging"         // gecikme/kuyruk eşiği aşıldı
-	ReplicaDivergent      = "divergent"       // aynı partition'da farklı satır
+	ReplicaDivergent      = "divergent"       // kapanmış partition'da bir replikada eksik parça
 	ReplicaReadOnly       = "readonly"        // readonly replika
 	ReplicaSessionExpired = "session_expired" // Keeper oturumu düşmüş
 	ReplicaNoReplication  = "no_replication"  // farklı ZK yolu / eksik kayıt
@@ -170,7 +183,7 @@ const (
 const (
 	replicaLagWarnS       = 60   // sn; okuma eşiği (v0.10.790) ile aynı
 	replicaQueueWarn      = 1000 // replikasyon kuyruğu
-	replicaDivergePct     = 2.0  // partition satır farkı yüzdesi
+	replicaDivergePct     = 2.0  // partition'ın eksik satır yüzdesi
 	replicaDivergeMinRows = 5000 // yüzdenin anlamlı olduğu taban
 )
 
@@ -201,11 +214,12 @@ func worstVerdict(vs []string) string {
 
 // replicaVerdict — SAF: bir shard'ın replikalarından karar + ipucu.
 // Sıra: yapısal (yol/kayıt) > oturum > readonly > gecikme > ıraksama > tek.
-// Gecikme ıraksamadan ÖNCE: geciken replikanın satırı doğal olarak eksiktir,
-// bu geçicidir; "ıraksama" yalnız kuyruk boşken anlamlıdır.
-func replicaVerdict(rs []ReplicaState) (verdict, hint string, divPart string, divPct float64) {
+// Gecikme ıraksamadan ÖNCE: geciken replikanın parçası doğal olarak eksiktir,
+// bu geçicidir. loss: replica_divergence.go'nun ölçümü (nil = kayıp yok ya da
+// hüküm verilemedi); divergent dönerse kayıp da döner.
+func replicaVerdict(rs []ReplicaState, loss *ReplicaLoss) (verdict, hint string, div *ReplicaLoss) {
 	if len(rs) == 0 {
-		return ReplicaOK, "", "", 0
+		return ReplicaOK, "", nil
 	}
 	if len(rs) > 1 {
 		paths := map[string][]string{}
@@ -220,75 +234,43 @@ func replicaVerdict(rs []ReplicaState) (verdict, hint string, divPart string, di
 			sort.Strings(parts)
 			return ReplicaNoReplication,
 				fmt.Sprintf("Aynı shard'ın replikaları FARKLI ZooKeeper yolunda (%d yol): birbirini replike etmiyorlar; her host yalnız kendine düşen ekleri tutar, rastgele replika seçimi her sorguda başka veri gösterir. Makro ({shard}/{replica}) ve remote_servers yapılandırması — runbook. %s",
-					len(paths), strings.Join(parts, " · ")), "", 0
+					len(paths), strings.Join(parts, " · ")), nil
 		}
 		for _, r := range rs {
 			if r.TotalReplicas > 0 && r.TotalReplicas < len(rs) {
 				return ReplicaNoReplication,
 					fmt.Sprintf("ZK yolu aynı ama %s'nin gördüğü kayıtlı replika sayısı (%d) shard'daki host sayısından (%d) az: bir host yola kayıtlı değil (SYSTEM RESTORE REPLICA / tabloyu o host'ta yeniden ATTACH).",
-						r.Host, r.TotalReplicas, len(rs)), "", 0
+						r.Host, r.TotalReplicas, len(rs)), nil
 			}
 		}
 	}
 	for _, r := range rs {
 		if r.SessionExpired {
 			return ReplicaSessionExpired,
-				fmt.Sprintf("%s ZooKeeper/Keeper oturumu düşmüş: replika ne yazıyor ne alıyor. Keeper bağlantısı düzelince oturum kendiliğinden yenilenir; düzelmiyorsa Keeper'a bak.", r.Host), "", 0
+				fmt.Sprintf("%s ZooKeeper/Keeper oturumu düşmüş: replika ne yazıyor ne alıyor. Keeper bağlantısı düzelince oturum kendiliğinden yenilenir; düzelmiyorsa Keeper'a bak.", r.Host), nil
 		}
 	}
 	for _, r := range rs {
 		if r.ReadOnly {
 			return ReplicaReadOnly,
-				fmt.Sprintf("%s readonly: Keeper meta verisi kayıp ya da oturum sorunlu (%s). Oturum sağlıklıysa SYSTEM RESTORE REPLICA (eylem dilimi).", r.Host, firstNonEmpty(r.LastException, "istisna yok")), "", 0
+				fmt.Sprintf("%s readonly: Keeper meta verisi kayıp ya da oturum sorunlu (%s). Oturum sağlıklıysa SYSTEM RESTORE REPLICA (eylem dilimi).", r.Host, firstNonEmpty(r.LastException, "istisna yok")), nil
 		}
 	}
 	for _, r := range rs {
 		if r.DelayS > replicaLagWarnS || r.Queue > replicaQueueWarn {
 			return ReplicaLagging,
-				fmt.Sprintf("%s geride: gecikme %d sn, kuyruk %d. Yetişene kadar bu replikadan okuyan sorgular eksik görür; okuma eşiği (%d sn) aşıldıysa Distributed sorgular onu atlar. Kuyruk erimiyorsa last_queue_update_exception'a bak.", r.Host, r.DelayS, r.Queue, replicaLagWarnS), "", 0
+				fmt.Sprintf("%s geride: gecikme %d sn, kuyruk %d. Yetişene kadar bu replikadan okuyan sorgular eksik görür; okuma eşiği (%d sn) aşıldıysa Distributed sorgular onu atlar. Kuyruk erimiyorsa last_queue_update_exception'a bak.", r.Host, r.DelayS, r.Queue, replicaLagWarnS), nil
 		}
 	}
 	if len(rs) == 1 {
-		return ReplicaSingle, "Shard'da tek replika: yedeklilik yok, ıraksama ölçülemez.", "", 0
+		return ReplicaSingle, "Shard'da tek replika: yedeklilik yok, ıraksama ölçülemez.", nil
 	}
-	// Iraksama: her partition için replika satırları (yoksa 0).
-	parts := map[string]bool{}
-	for _, r := range rs {
-		for p := range r.Rows {
-			parts[p] = true
-		}
-	}
-	worstP, worstPct := "", 0.0
-	var worstMax, worstMin uint64
-	var worstMaxHost, worstMinHost string
-	for p := range parts {
-		var mx, mn uint64
-		var mxH, mnH string
-		first := true
-		for _, r := range rs {
-			n := r.Rows[p]
-			if first || n > mx {
-				mx, mxH = n, r.Host
-			}
-			if first || n < mn {
-				mn, mnH = n, r.Host
-			}
-			first = false
-		}
-		if mx < replicaDivergeMinRows {
-			continue
-		}
-		pct := float64(mx-mn) / float64(mx) * 100
-		if pct > worstPct {
-			worstP, worstPct, worstMax, worstMin, worstMaxHost, worstMinHost = p, pct, mx, mn, mxH, mnH
-		}
-	}
-	if worstP != "" && worstPct > replicaDivergePct {
+	if loss.significant() {
 		return ReplicaDivergent,
-			fmt.Sprintf("Replikalar aynı partition'da farklı satır tutuyor (%s: %%%.1f — %s %d / %s %d), kuyruk boş. Eksik parçalar: o host'ta SYSTEM SYNC REPLICA; yetmezse detached parçaları ATTACH (eylem dilimi).",
-				worstP, worstPct, worstMaxHost, worstMax, worstMinHost, worstMin), worstP, worstPct
+			fmt.Sprintf("%s eksik: yazımı bitmiş %s partition'ında eşi %s'de duran %d parça (%d satır, %%%.1f) bu host'ta yok. Bu partition için iki tarafta da bekleyen iş yok, yani kendiliğinden gelmeyecek. Önce eksik host'taki ayrılmış (detached) parçalara bak.",
+				loss.Host, loss.Partition, loss.Peer, loss.Parts, loss.Rows, loss.Pct), loss
 	}
-	return ReplicaOK, "", "", 0
+	return ReplicaOK, "", nil
 }
 
 // shardCoverage — SAF (v0.10.818): shard'ın erişilebilir host'ları (expected,
@@ -370,12 +352,15 @@ func mergeCoverage(base, baseHint, cv, chint string) (string, string) {
 // o dalın katalog kararını tamamen atladığını saptadı — eşlenemeyen bir
 // host'taki KALINTI da kalıntıdır, "eşlenemedi" demek onu gizler.
 func shardDecision(table, class, since string, shard int, expected []string,
-	rs []ReplicaState, engines map[string]string) (rsh ReplicaShard, unseen []string) {
+	rs []ReplicaState, engines map[string]string, loss *ReplicaLoss) (rsh ReplicaShard, unseen []string) {
 	rsh = ReplicaShard{Shard: shard, Replicas: rs}
 	if shard < 0 {
 		rsh.Verdict, rsh.Hint = ReplicaUnmapped, "Host system.clusters'taki küme tanımında yok: shard'a eşlenemedi (remote_servers ile hostName() uyuşmuyor)."
 	} else {
-		rsh.Verdict, rsh.Hint, rsh.DivergentPartition, rsh.DivergencePct = replicaVerdict(rs)
+		var div *ReplicaLoss
+		if rsh.Verdict, rsh.Hint, div = replicaVerdict(rs, loss); div != nil {
+			rsh.DivergentPartition, rsh.DivergencePct, rsh.DivergentHost = div.Partition, div.Pct, div.Host
+		}
 		if !catalogSuppressesCoverage(class) {
 			var cv, chint string
 			rsh.Missing, cv, chint, unseen = shardCoverage(table, expected, rs, engines)
@@ -386,7 +371,7 @@ func shardDecision(table, class, since string, shard int, expected []string,
 	}
 	if v, override := catalogShardVerdict(class, len(rs)); override {
 		rsh.Verdict, rsh.Hint = v, catalogHint(table, v, since)
-		rsh.DivergentPartition, rsh.DivergencePct = "", 0
+		rsh.DivergentPartition, rsh.DivergencePct, rsh.DivergentHost = "", 0, ""
 	}
 	return rsh, unseen
 }
@@ -573,6 +558,31 @@ func (s *Store) hostShardMap(ctx context.Context, cluster string, hosts []string
 	return out, nil
 }
 
+// answeringHosts — küme tanımındaki host'lardan şu an cevap verenler
+// (hostName()); system.one her host'ta tam bir satır verir.
+func (s *Store) answeringHosts(ctx context.Context, cluster string) (map[string]bool, error) {
+	orows, err := s.conn.Query(ctx, fmt.Sprintf(`
+		SELECT hostName()
+		FROM clusterAllReplicas('%s', system.one)
+		SETTINGS max_execution_time = 10, skip_unavailable_shards = 1`, cluster))
+	if err != nil {
+		return nil, fmt.Errorf("system.one: %w", err)
+	}
+	defer orows.Close()
+	out := map[string]bool{}
+	for orows.Next() {
+		var h string
+		if err := orows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out[h] = true
+	}
+	if err := orows.Err(); err != nil {
+		return nil, fmt.Errorf("system.one: %w", err)
+	}
+	return out, nil
+}
+
 func firstNonEmpty(a, b string) string {
 	if strings.TrimSpace(a) != "" {
 		return a
@@ -610,25 +620,9 @@ func (s *Store) ReplicaConsistency(ctx context.Context) (*ReplicaConsistencyRepo
 
 	// v0.10.818 — erişilebilir roster: system.one her cevap veren host'tan
 	// tam bir satır verir (makrosuz host da sayılır); makro rosteriyle birleşir.
-	reachableSet := map[string]bool{}
-	orows, err := s.conn.Query(ctx, fmt.Sprintf(`
-		SELECT hostName()
-		FROM clusterAllReplicas('%s', system.one)
-		SETTINGS max_execution_time = 10, skip_unavailable_shards = 1`, cluster))
+	reachableSet, err := s.answeringHosts(ctx, cluster)
 	if err != nil {
-		return nil, fmt.Errorf("system.one: %w", err)
-	}
-	for orows.Next() {
-		var h string
-		if err := orows.Scan(&h); err != nil {
-			orows.Close()
-			return nil, err
-		}
-		reachableSet[h] = true
-	}
-	orows.Close()
-	if err := orows.Err(); err != nil {
-		return nil, fmt.Errorf("system.one: %w", err)
+		return nil, err
 	}
 	for h := range macrosByHost {
 		reachableSet[h] = true
@@ -788,7 +782,7 @@ func (s *Store) ReplicaConsistency(ctx context.Context) (*ReplicaConsistencyRepo
 		}
 		r.TotalReplicas, r.ActiveReplicas = int(total), int(active)
 		r.ReadOnly, r.SessionExpired = ro == 1, sess == 1
-		r.Rows = map[string]uint64{}
+		r.Rows, r.partSet, r.localTable = map[string]uint64{}, map[string]uint64{}, table
 		if ref, ok := refOf[r.Host]; ok {
 			r.Shard, r.ReplicaNum = ref[0], ref[1]
 		} else {
@@ -802,9 +796,9 @@ func (s *Store) ReplicaConsistency(ctx context.Context) (*ReplicaConsistencyRepo
 		return nil, err
 	}
 
-	// Parçalar — aktif parçaların partition başına satırı, host başına.
+	// Parçalar — partition başına aktif satır ve parça listesinin parmak izi.
 	prows, err := s.conn.Query(ctx, fmt.Sprintf(`
-		SELECT hostName(), table, partition, sum(rows)
+		SELECT hostName(), table, partition, sum(rows), groupBitXor(cityHash64(name, rows))
 		FROM clusterAllReplicas('%s', system.parts)
 		WHERE database = ? AND active
 		GROUP BY hostName(), table, partition
@@ -814,8 +808,8 @@ func (s *Store) ReplicaConsistency(ctx context.Context) (*ReplicaConsistencyRepo
 	}
 	for prows.Next() {
 		var host, table, partition string
-		var rows uint64
-		if err := prows.Scan(&host, &table, &partition, &rows); err != nil {
+		var rows, fp uint64
+		if err := prows.Scan(&host, &table, &partition, &rows, &fp); err != nil {
 			prows.Close()
 			return nil, err
 		}
@@ -824,17 +818,24 @@ func (s *Store) ReplicaConsistency(ctx context.Context) (*ReplicaConsistencyRepo
 			if rs[i].Host == host {
 				rs[i].Rows[partition] += rows
 				rs[i].TotalRows += rows
+				rs[i].partSet[partition] = fp
 			}
 		}
 	}
 	prows.Close()
 	if err := prows.Err(); err != nil {
-		return nil, fmt.Errorf("system.parts: %w", err) // yarım sayım = sahte ıraksama
+		return nil, fmt.Errorf("system.parts: %w", err) // yarım okuma = sahte fark
 	}
 
 	// v0.10.2434 — host başına kurulmuş MV'lerin farklı adlı iç tabloları tek
 	// satırda (sahip view / ZK yolu); parça sayımından SONRA (sayım adla eşler).
 	out.Notes = append(out.Notes, innerAliasNotes(mergeInnerAliases(byTable, engineOf, innerOwners), innerOwners)...)
+
+	// Replika farkı: yalnız kapanmış ve parça listesi farklı partition'lar için
+	// ikinci okuma (replica_divergence.go).
+	loss := s.replicaLosses(ctx, cluster, out.Database, byTable)
+	out.LossError, out.LossUnjudged, out.LossSmall = loss.err, loss.unjudged, loss.small
+	out.Notes = append(out.Notes, loss.notes...)
 
 	// v0.10.965 — state tablolarının ZK yolu hükmü: aynı okumalardan, SAF.
 	out.StatePaths = statePathCheckFor(byTable, engineOf, hostNames, len(hostRows), s.zkPrefix())
@@ -927,7 +928,7 @@ func (s *Store) ReplicaConsistency(ctx context.Context) (*ReplicaConsistencyRepo
 			// v0.10.846 — ölçüm + kapsama + katalog kararı (ve eşlenemeyen
 			// host dalı) tek SAF gövdede: shardDecision. Katalog dışı
 			// tabloda kapsama HİÇ koşmaz.
-			rsh, unseen := shardDecision(t, tbl.Catalog, tbl.RemovedSince, sh, expectedByShard[sh], rs, engineOf[t])
+			rsh, unseen := shardDecision(t, tbl.Catalog, tbl.RemovedSince, sh, expectedByShard[sh], rs, engineOf[t], loss.byShard[divergeKey{t, sh}])
 			if len(unseen) > 0 {
 				out.Notes = append(out.Notes, fmt.Sprintf("%s · shard %d: %s Replicated ama system.replicas satırı yok (iki okuma arasında yaratıldı ya da o host replicas okumasında atlandı) — yeniden ölç; sürüyorsa SYSTEM RESTART REPLICA.", t, sh, strings.Join(unseen, ", ")))
 			}

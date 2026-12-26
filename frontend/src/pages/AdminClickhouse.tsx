@@ -14,6 +14,8 @@ import { SpanMetricTopNPanel } from './settings/SpanMetricTopNPanel'; // FAZ 1 s
 import { entryRootOf } from '@/lib/rootCoverage'; // v0.10.733 — saf
 import { canRepair, canSeedFirstReplica, catalogLabel, innerViewLabel, leavesFixTable, repairModeLabel, repairRequestMode, runbook, shortZk, statePathHeadline, statePathLabel, statePathOwnsRepair, summarize, verdictLabel, verdictRank, verdictTone } from './adminch/replicaConsistency'; // v0.10.791 — saf
 import { StatePathBlock } from './adminch/StatePathRebuild'; // v0.10.965 — state tablolarının ZK yolu
+import { ClickhouseHealthcheck } from './adminch/ClickhouseHealthcheck';
+import { countTile, coverageNote, emptyState, partsLimitTone, partsTile, type CHTotals, type Tile } from './adminch/healthTiles'; // saf
 import { AutoWizard } from './adminch/AutoWizard'; // v0.10.2410 — kendi kendini denetleyen tek-koşu sihirbaz
 import { attrKVHWizard, entityLayerWizard, functionIdWizard, rolloutLayerWizard, rollupWizard, skipMatWizard, spansNgramWizard, traceBackfillWizard } from './adminch/wizards';
 import type {
@@ -33,6 +35,7 @@ import type {
 // near-real-time). Pauses on document.hidden per CLAUDE.md.
 
 type Slow = {
+  host: string;
   query: string; elapsedMs: number; memoryMb: number;
   readRows: number; resultRows: number; eventTimeNs: number; user: string;
 };
@@ -45,10 +48,13 @@ type Merge = {
   rowsRead: number; mergedSizeBytes: number;
 };
 type PartHot = {
-  database: string; table: string;
+  host: string; database: string; table: string;
+  // En kalabalık bölüm ve o tabloya uygulanan sınırlar (yok = okunamadı).
+  maxPartsPerPartition: number; partition: string; delayLimit?: number; throwLimit?: number;
   parts: number; rowsTotal: number; bytesTotal: number;
 };
 type RepLag = {
+  host: string;
   database: string; table: string;
   queueSize: number; absoluteDelaySec: number;
 };
@@ -92,6 +98,7 @@ type Topology = {
 // growing queue → time to swap the offending ALTER UPDATE/
 // DELETE pattern for a tombstone or ReplacingMergeTree shape.
 type Mutation = {
+  host: string;
   database: string;
   table: string;
   command: string;
@@ -102,6 +109,7 @@ type Mutation = {
 
 type CHHealth = {
   topology: Topology;
+  totals: CHTotals;
   slowQueries: Slow[] | null;
   merges: Merge[] | null;
   partHotspots: PartHot[] | null;
@@ -120,6 +128,7 @@ type ShardPolicyRow = { table: string; expr: string };
 // Command / Failure / shard expr) rely on the global td ellipsis under
 // table-layout:fixed — no per-cell maxWidth/nowrap needed.
 const SLOW_COLS: ColumnDef<Slow>[] = [
+  { id: 'host', label: 'Node', sortValue: q => q.host, naturalDir: 'asc', width: 150 },
   { id: 'time',     label: 'Time',      sortValue: q => q.eventTimeNs, naturalDir: 'desc', width: 110 },
   { id: 'user',     label: 'User',      sortValue: q => q.user ?? '',  naturalDir: 'asc',  width: 120 },
   { id: 'elapsed',  label: 'Elapsed',   sortValue: q => q.elapsedMs, numeric: true, naturalDir: 'desc', width: 100 },
@@ -139,12 +148,17 @@ const MERGE_COLS: ColumnDef<Merge>[] = [
 ];
 
 const PARTHOT_COLS: ColumnDef<PartHot>[] = [
+  { id: 'host', label: 'Node', sortValue: p => p.host, naturalDir: 'asc', width: 150 },
   { id: 'database', label: 'Database', sortValue: p => p.database, naturalDir: 'asc',  width: 160 },
   { id: 'table',    label: 'Table',    sortValue: p => p.table,    naturalDir: 'asc',  width: 240 },
+  { id: 'maxpp',    label: 'En çok (tek bölüm)', sortValue: p => p.maxPartsPerPartition, numeric: true, naturalDir: 'desc', width: 150 },
+  { id: 'partition', label: 'Bölüm',   sortValue: p => p.partition, naturalDir: 'asc', width: 150 },
   { id: 'parts',    label: 'Parts',    sortValue: p => p.parts,      numeric: true, naturalDir: 'desc', width: 120 },
   { id: 'rows',     label: 'Rows',     sortValue: p => p.rowsTotal,  numeric: true, naturalDir: 'desc', width: 140 },
   { id: 'bytes',    label: 'Bytes',    sortValue: p => p.bytesTotal, numeric: true, naturalDir: 'desc', width: 140 },
 ];
+
+const PARTS_CELL = { '': '', warn: 'cell-warn cell-strong', err: 'cell-err cell-strong' };
 
 const ASYNC_COLS: ColumnDef<AsyncIns>[] = [
   { id: 'database', label: 'Database',       sortValue: a => a.database, naturalDir: 'asc',  width: 160 },
@@ -155,6 +169,7 @@ const ASYNC_COLS: ColumnDef<AsyncIns>[] = [
 ];
 
 const MUTATION_COLS: ColumnDef<Mutation>[] = [
+  { id: 'host', label: 'Node', sortValue: m => m.host, naturalDir: 'asc', width: 150 },
   { id: 'table',   label: 'Table',          sortValue: m => `${m.database}.${m.table}`, naturalDir: 'asc',  width: 240 },
   { id: 'parts',   label: 'Parts left',     sortValue: m => m.parts,     numeric: true, naturalDir: 'desc', width: 110 },
   { id: 'elapsed', label: 'Elapsed',        sortValue: m => m.elapsedMs, numeric: true, naturalDir: 'desc', width: 110 },
@@ -163,6 +178,7 @@ const MUTATION_COLS: ColumnDef<Mutation>[] = [
 ];
 
 const REPLAG_COLS: ColumnDef<RepLag>[] = [
+  { id: 'host', label: 'Node', sortValue: r => r.host, naturalDir: 'asc', width: 150 },
   { id: 'database', label: 'Database',       sortValue: r => r.database, naturalDir: 'asc',  width: 160 },
   { id: 'table',    label: 'Table',          sortValue: r => r.table,    naturalDir: 'asc',  width: 240 },
   { id: 'queue',    label: 'Queue',          sortValue: r => r.queueSize,        numeric: true, naturalDir: 'desc', width: 120 },
@@ -419,7 +435,7 @@ function DDLQueuePanel() {
   };
 
   return (
-    <Section title="Dağıtık DDL kuyruğu">
+    <Section title="Dağıtık DDL kuyruğu" id="ddl-queue">
       {d === undefined && <Spinner />}
       {d === null && <Empty icon="✗" title="Okunamadı" />}
       {d && (
@@ -703,7 +719,9 @@ export default function AdminClickhousePage() {
   // Highest-volume merge — surfaced in the page header so the
   // operator sees pressure without reading the table.
   const peakMergeSec = data?.merges?.reduce((m, x) => Math.max(m, x.elapsedSec), 0) ?? 0;
-  const peakParts = data?.partHotspots?.reduce((m, x) => Math.max(m, x.parts), 0) ?? 0;
+  // Kutular gerçek sayıyı gösterir (Go CHTotals), tabloların LIMIT'li boyunu değil.
+  const totals = data?.totals;
+  const uncovered = coverageNote(totals);
 
   // Shared sortable + resizable tables. Hooks are UNCONDITIONAL
   // (rules-of-hooks) — they live above the data === undefined/null
@@ -718,7 +736,7 @@ export default function AdminClickhousePage() {
   });
   const partDt = useDataTable<PartHot>({
     storageKey: 'ch-parthotspots', columns: PARTHOT_COLS,
-    rows: data?.partHotspots ?? [], initialSort: { id: 'parts', dir: 'desc' },
+    rows: data?.partHotspots ?? [], initialSort: { id: 'maxpp', dir: 'desc' },
   });
   const asyncDt = useDataTable<AsyncIns>({
     storageKey: 'ch-asyncinserts', columns: ASYNC_COLS,
@@ -736,25 +754,18 @@ export default function AdminClickhousePage() {
   return (
     <>
       <div>
+        <ClickhouseHealthcheck />
         <div style={{
           display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
           gap: 12, marginBottom: 18,
         }}>
-          <KPI label="Slow queries · 1h" value={fmtNum(data?.slowQueries?.length ?? 0)}
-               sub=">500ms" />
-          <KPI label="Active merges" value={fmtNum(data?.merges?.length ?? 0)}
-               sub={peakMergeSec > 0 ? `peak ${peakMergeSec.toFixed(0)}s` : ''} />
-          <KPI label="Part hotspots" value={fmtNum(data?.partHotspots?.length ?? 0)}
-               sub={peakParts > 0 ? `max ${peakParts} parts` : ''}
-               cls={peakParts > 300 ? 'warn' : peakParts > 600 ? 'err' : ''} />
-          <KPI label="Replication lag rows"
-               value={fmtNum(data?.replicationLag?.length ?? 0)}
-               sub="cluster only" />
-          <KPI label="Pending mutations"
-               value={fmtNum(data?.mutations?.length ?? 0)}
-               sub="ALTER … DELETE/UPDATE"
-               cls={(data?.mutations?.length ?? 0) > 0 ? 'warn' : ''} />
+          <KPI label="Slow queries · 1h" tile={countTile(totals?.slowQueries, '>500ms')} />
+          <KPI label="Active merges" tile={countTile(totals?.merges, peakMergeSec > 0 ? `peak ${fmtDurTR(peakMergeSec)}` : '')} />
+          <KPI label="Tek bölümde en çok parça" tile={partsTile(totals)} />
+          <KPI label="Replication lag rows" tile={countTile(totals?.replicationLag, 'cluster only')} />
+          <KPI label="Pending mutations" tile={countTile(totals?.mutations, 'ALTER … DELETE/UPDATE', 0)} />
         </div>
+        {uncovered && <p className="field-hint">{uncovered}</p>}
 
         {data === undefined && <Spinner />}
         {data === null && <Empty icon="⚠" title="Failed to load ClickHouse health" />}
@@ -796,8 +807,9 @@ export default function AdminClickhousePage() {
                   <DataTableColgroup dt={slowDt} />
                   <DataTableHead dt={slowDt} />
                   <tbody>
-                    {slowDt.sortedRows.length === 0 ? <DataTableState dt={slowDt} kind="empty" message="Son 1 saatte yavaş sorgu yok" /> : slowDt.sortedRows.map((q, i) => (
+                    {slowDt.sortedRows.length === 0 ? <DataTableState dt={slowDt} {...emptyState(totals?.slowQueries, 'Son 1 saatte yavaş sorgu yok')} /> : slowDt.sortedRows.map((q, i) => (
                       <tr key={i}>
+                        <td className="mono">{q.host}</td>
                         <td className="mono cell-faint">
                           {fmtClock(q.eventTimeNs / 1e6)}
                         </td>
@@ -821,7 +833,7 @@ export default function AdminClickhousePage() {
                   <DataTableColgroup dt={mergeDt} />
                   <DataTableHead dt={mergeDt} />
                   <tbody>
-                    {mergeDt.sortedRows.length === 0 ? <DataTableState dt={mergeDt} kind="empty" message="Süren merge yok — CH boşta ya da güncel" /> : mergeDt.sortedRows.map((m, i) => (
+                    {mergeDt.sortedRows.length === 0 ? <DataTableState dt={mergeDt} {...emptyState(totals?.merges, 'Süren merge yok — CH boşta ya da güncel')} /> : mergeDt.sortedRows.map((m, i) => (
                       <tr key={i}>
                         <td className="mono">{m.host}</td>
                         <td className="mono">{m.database}</td>
@@ -837,17 +849,20 @@ export default function AdminClickhousePage() {
               </div>
             </Section>
 
-            <Section title="Part hotspots (active parts per table, top 15)">
+            <Section title="Part hotspots (tek bölümdeki en çok parçaya göre ilk 15)">
               <div className="table-wrap">
                 <table {...partDt.tableProps}>
                   <DataTableColgroup dt={partDt} />
                   <DataTableHead dt={partDt} />
                   <tbody>
-                    {partDt.sortedRows.length === 0 ? <DataTableState dt={partDt} kind="empty" message="Parça verisi yok" /> : partDt.sortedRows.map((p, i) => (
+                    {partDt.sortedRows.length === 0 ? <DataTableState dt={partDt} {...emptyState(totals?.maxParts, 'Parça verisi yok')} /> : partDt.sortedRows.map((p, i) => (
                       <tr key={i}>
+                        <td className="mono">{p.host}</td>
                         <td className="mono">{p.database}</td>
                         <td className="mono">{p.table}</td>
-                        <td className={`num ${p.parts > 300 ? 'cell-err cell-strong' : p.parts > 150 ? 'cell-warn cell-strong' : ''}`}>{fmtNum(p.parts)}</td>
+                        <td className={`num ${PARTS_CELL[partsLimitTone(p.maxPartsPerPartition, p.delayLimit, p.throwLimit)]}`}>{fmtNum(p.maxPartsPerPartition)}</td>
+                        <td className="mono">{p.partition}</td>
+                        <td className="num">{fmtNum(p.parts)}</td>
                         <td className="num">{fmtNum(p.rowsTotal)}</td>
                         <td className="num">{fmtBytes(p.bytesTotal)}</td>
                       </tr>
@@ -891,7 +906,7 @@ export default function AdminClickhousePage() {
                 varken çizilir (kendini gizleme, tarif §2: sağlıklı kuyruk boştur);
                 yükleniyor / hata sayfanın tek okumasına ait (Spinner / Empty, yukarıda). */}
             {data.mutations && data.mutations.length > 0 && (
-              <Section title={`Pending mutations (${data.mutations.length})`}>
+              <Section title={`Pending mutations (${fmtNum(totals?.mutations.value ?? data.mutations.length)})`}>
                 <p style={{ fontSize: 11, color: 'var(--text2)', margin: '0 0 8px' }}>
                   In-flight ALTER … DELETE / UPDATE rewriting parts. Healthy queue is empty;
                   a sustained non-zero row count usually means the table needs a tombstone or
@@ -904,6 +919,7 @@ export default function AdminClickhousePage() {
                     <tbody>
                       {mutationDt.sortedRows.map((m, i) => (
                         <tr key={i}>
+                          <td className="mono">{m.host}</td>
                           <td className="mono">{m.database}.{m.table}</td>
                           <td className="num">{fmtNum(m.parts)}</td>
                           <td className="num">{fmtAge(m.elapsedMs)}</td>
@@ -929,6 +945,7 @@ export default function AdminClickhousePage() {
                     <tbody>
                       {repLagDt.sortedRows.map((r, i) => (
                         <tr key={i}>
+                          <td className="mono">{r.host}</td>
                           <td className="mono">{r.database}</td>
                           <td className="mono">{r.table}</td>
                           <td className="num">{fmtNum(r.queueSize)}</td>
@@ -1576,7 +1593,7 @@ function DanglingMVPanel() {
       ? `${l.storage} bu host'ta MV hedefini ÇÖZEMİYOR (düğüm-yerel okuma kod 60) — kalıntıyı düşürmek bu düğümü toplamasız bırakır; önce hedef-uuid runbook'u`
       : '';
   return (
-    <Section title="MV onarımı (sarkan · düz · eksik)">
+    <Section title="MV onarımı (sarkan · düz · eksik)" id="dangling-mvs">
       <p className="cell-hint">
         Kanonik MV kataloğu her host&apos;ta duruyor mu, iç tablosu (<code className="mono">.inner_id.&lt;uuid&gt;</code>) var mı ve
         Replicated mi — üç hastalık: <b>sarkan</b> (view var, iç tablo yok: o node INSERT kaskadını &quot;Target table … of view …
@@ -2021,7 +2038,7 @@ export function ReplicaConsistencyPanel() {
     ? [...data.tables].sort((a, b) => verdictRank(b.verdict) - verdictRank(a.verdict) || a.table.localeCompare(b.table))
     : [];
   return (
-    <Section title="Replika tutarlılığı">
+    <Section title="Replika tutarlılığı" id="replica-consistency">
       <p className="cell-hint">
         Aynı sorgunun her yenilemede farklı sayı vermesi ve bir trace'in MV'de olup ham tabloda olmaması aynı parmak izi:
         <code className="mono"> load_balancing=random</code> her Distributed sorguda shard başına başka replika seçer; aynı shard'ın
@@ -2648,9 +2665,9 @@ export function MeasurePanel() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <div style={{ marginBottom: 24 }}>
+    <div id={id} style={{ marginBottom: 24 }}>
       <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>{title}</h3>
       {children}
     </div>
@@ -2667,9 +2684,9 @@ function EmptyNote({ text }: { text: string }) {
   );
 }
 
-function KPI({ label, value, sub, cls }: { label: string; value: string; sub?: string; cls?: string }) {
+function KPI({ label, tile: { value, sub, cls, title } }: { label: string; tile: Tile }) {
   return (
-    <div style={{
+    <div title={title} style={{
       padding: '10px 14px', borderRadius: 6,
       background: 'var(--bg1)', border: '1px solid var(--border)',
     }}>
