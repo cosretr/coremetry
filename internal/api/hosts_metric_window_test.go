@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
-	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 var errTooMuch = errors.New("upstream metrics backend: cannot select more samples")
@@ -105,20 +104,21 @@ func TestHostsListReportsRecentFailure(t *testing.T) {
 }
 
 // system.* (Windows sunucuları): bütün aralık okunamazsa son pencere yeter.
-func TestHostSystemRowsBoundedFallsBack(t *testing.T) {
+func TestHostsSystemRowsSurviveOlderFailure(t *testing.T) {
+	resetHostSysPlans()
+	defer resetHostSysPlans()
 	to := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-	from := to.Add(-time.Hour)
-	plan := hostSysPlan{CPU: vmetrics.HostSysLabels{Metric: chstore.HostSysCPUUtil, Host: "host_name", State: "state"}}
-	src := &fakeHostSource{name: "vm-window"}
+	src := &fakeSysSource{fakeHostSource: &fakeHostSource{name: "vm-window", exists: map[string]bool{chstore.HostSysCPUUtil: true}},
+		keys: map[string][]string{chstore.HostSysCPUUtil: {"host_name", "state"}}}
 	src.queryFn = func(q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
 		if q.To.Sub(q.From) > hostsRecentWindow {
 			return nil, errTooMuch
 		}
 		return []chstore.SpanMetricSeries{{GroupKey: []string{"win-01"}, Points: []chstore.SpanMetricPoint{pt(to, 0.9)}}}, nil
 	}
-	rows, cut, err := hostSystemRowsBounded(context.Background(), src, plan, from, hostsRecentFrom(from, to), to, 60)
-	if err != nil || !cut || len(rows) != 1 || rows[0].Host != "win-01" {
-		t.Fatalf("rows=%+v cut=%v err=%v", rows, cut, err)
+	rows, gaps, err := buildHostsMetric(context.Background(), src, to.Add(-time.Hour), to)
+	if err != nil || !slices.Equal(gaps, []string{hostsGapOlder}) || len(rows) != 1 || rows[0].Host != "win-01" || !rows[0].Up {
+		t.Fatalf("rows=%+v gaps=%v err=%v", rows, gaps, err)
 	}
 }
 
@@ -213,7 +213,11 @@ func TestHostsFleetReadsRaiseTheSeriesCap(t *testing.T) {
 		t.Fatalf("%d queries, %v", len(src.filters), err)
 	}
 	for _, f := range src.filters {
-		if f.MaxSeries != hostsSeriesCap {
+		want := hostsLatestSeriesCap
+		if f.StepSeconds > 0 {
+			want = hostsSeriesCap
+		}
+		if f.MaxSeries != want {
 			t.Errorf("%s: MaxSeries %d", f.Name, f.MaxSeries)
 		}
 	}

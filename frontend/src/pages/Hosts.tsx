@@ -4,7 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { entityHref, nodeHref } from '@/lib/entityHref';
 import { useQuery, useQueries, keepPreviousData, type UseQueryResult } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
-import { api } from '@/lib/api';
+import { api, apiErrorText } from '@/lib/api';
 import { timeRangeToNs, rowClickHandlers } from '@/lib/utils';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { useUrlParams } from '@/lib/urlSchema';
@@ -247,14 +247,14 @@ export default function HostsPage() {
   });
 
   const sentence = useMemo(() => (settled && q.data && allRows.length ? hostSentence({
-    rows: live, att, total: q.data.total, truncated: q.data.truncated, gaps: q.data.gaps ?? [], unread: gaps.unread, past: !nowRange, clamped: to - from > MAX_WINDOW_NS, lang,
+    rows: live, att, total: q.data.total, truncated: q.data.truncated, gaps: q.data.gaps ?? [], staleSec: q.data.stale?.ageSec, unread: gaps.unread, past: !nowRange, clamped: to - from > MAX_WINDOW_NS, lang,
   }) : null), [settled, q.data, allRows.length, live, att, gaps.unread, nowRange, from, to, lang]);
   const total = allRows.length;
 
   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun İÇİNDE, başlık durur.
   const tableState: Omit<DataTableStateProps<Row>, 'dt'> =
     q.isPending ? { kind: 'loading' }
-    : q.isError && !q.data ? { kind: 'error' }
+    : q.isError && !q.data ? { kind: 'error', message: tf('hosts.readErr', lang, { err: apiErrorText(q.error, t('dataTable.state.error', lang)) }) }
     : total > 0 ? { kind: 'no-match', message: t('hosts.noMatch', lang), onClearFilters: clear }
     : { kind: 'empty', message: t('hosts.empty', lang) };
 

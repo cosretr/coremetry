@@ -11833,13 +11833,16 @@ export interface HostAppUsage {
   memLimitBytes?: number; memLimitKind?: 'heap' | 'container';
 }
 // GET /api/hosts (internal/api/hosts_list.go HostList).
-export type HostListGap = 'series_cap' | 'older_unread' | 'keep_unread';
+export type HostListGap = 'series_cap' | 'older_unread' | 'keep_unread'
+  | 'cpu_unread' | 'memory_unread' | 'limit_unread' | 'system_unread' | 'seen_unread' | 'partial';
 export interface HostList {
   hosts: HostRow[];
   /** Kesmeden önceki host sayısı; series_cap varsa alt sınır. */
   total: number;
   truncated: boolean;
   gaps?: HostListGap[];
+  /** Yeni okuma tamamlanamadı; bu, eldeki son tam liste. */
+  stale?: { ageSec: number };
 }
 // GET /api/hosts/problems (internal/api/hosts_problems.go): açık servis
 // problemleri. pod doluysa problem yalnız o pod'undur.
