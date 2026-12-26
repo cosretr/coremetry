@@ -24,6 +24,7 @@ import { keys } from '@/lib/queries/keys';
 import { stepForWidth } from '@/lib/chartStep';
 import { useContentWidth } from '@/lib/useContentWidth';
 import { encodeFilters, encodeFilterGroup } from '@/lib/urlState';
+import { wideSplitParam } from '@/lib/splitKeys';
 import type { SpanMetricSeries, MetricExemplar, ChartAnnotation, OtlpExemplar } from '@/lib/types';
 import { annotationsInWindow } from '@/lib/chartAnnotations';
 import { resolveStepSec } from './stepAlign';
@@ -153,6 +154,7 @@ function exploreQueryFn(
             agg: q.agg,
             field: q.metric || undefined,
             groupBy: q.splitBy.join(',') || undefined,
+            wideSplit: wideSplitParam(q.splitBy.join(',')),
             // Grouped (genuine OR / nested) query → send filterGroup and
             // suppress flat filters (never both; backend prefers
             // filterGroup). effectiveFilterGroup folds the scope pin in as

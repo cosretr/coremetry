@@ -864,6 +864,7 @@ export const EN: Record<string, string> = {
   'exploreP.cfg.field': 'Field', // v0.10.2609
   'exploreP.cfg.service': 'Service', // v0.10.2609
   'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
+  'exploreP.cfg.splitMax': 'You can pick up to {n} dimensions.',
   'exploreP.cfg.filter': 'Filter requests', // v0.10.2609
   'exploreP.cfg.m.requests': 'Request count', // v0.10.2609
   'exploreP.cfg.m.failures': 'Failures', // v0.10.2609

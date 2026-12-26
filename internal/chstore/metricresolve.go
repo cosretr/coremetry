@@ -473,7 +473,7 @@ func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (M
 				return MetricResolveResult{}, err
 			}
 		}
-		key := strings.Join(gk, "|")
+		key := seriesMapKey(gk)
 		ser, ok := seriesMap[key]
 		if !ok {
 			ser = &SpanMetricSeries{GroupKey: gk}
@@ -671,7 +671,7 @@ func (s *Store) resolveBand(ctx context.Context, q MetricResolveQuery, step int)
 				return MetricResolveResult{}, err
 			}
 		}
-		key := strings.Join(gk, "|")
+		key := seriesMapKey(gk)
 		g, ok := groups[key]
 		if !ok {
 			g = &bandGroup{}

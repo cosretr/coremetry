@@ -184,6 +184,73 @@ func qualArr(alias, expr string) string {
 	return r.Replace(expr)
 }
 
+// resolveSpanKey — anahtarın SQL sol tarafı: terfi kolonu → tipli kolon →
+// dizi araması. Süzgeç (sql) ve bölme (groupKeyExpr) AYNI fonksiyonu çağırır;
+// iki ayrı kopya yüzünden bölme hazır kolonları kaçırıyordu (explore-ab S1).
+// Dönen args sol tarafın kendi bağları (dizi yolunda anahtar adı).
+func resolveSpanKey(alias, key string, wellKnown, resourceWellKnown, promoted map[string]string) (lhs string, args []any, kvhCol, arrKey string) {
+	// Resolve the LHS expression. Tempo-style prefixes pick the array:
+	//   resource.X  →  res_values[indexOf(res_keys, 'X')]
+	//   span.X      →  attr_values[indexOf(attr_keys, 'X')]
+	//   X           →  well-known dedicated column if any, else span attr
+	// kvhCol / arrKey — dizi yoluna düşüldüyse bloom kolonu ve ham anahtar
+	// (v0.10.300); terfi/bilinen kolonda boş kalır.
+	switch {
+	case strings.HasPrefix(key, "resource."):
+		name := strings.TrimPrefix(key, "resource.")
+		// v0.9.619 — resource dalı da TİPLİ KOLONA düşebilir.
+		//
+		// Öncesi koşulsuz dizi aramasıydı: `resource.service.name = X`
+		// spans'in birincil anahtar budamasını (ORDER BY service_name,
+		// time) TAMAMEN kaybediyordu — aynı soru `service.name = X`
+		// yazılınca indeksli kolona düşerken.
+		//
+		// Üstelik UI operatörü oraya İTİYOR: FilterBuilder'ın statik
+		// öneri listesi `resource.service.name` / `resource.host.name` /
+		// `resource.deployment.environment` içeriyor ve canlı öneriler
+		// de resource kapsamındaki anahtarı `resource.` önekiyle
+		// sunuyor. Yani önerilen yol, yavaş yoldu.
+		// v0.10.127 — resource kapsamlı TERFİ kolonu önce (k8s_pod vb.);
+		// probe bu anahtarları `resource.` önekli yazımla da kaydeder.
+		if col, ok := promoted[key]; ok {
+			lhs = qualCol(alias, col)
+		} else if col, ok := resourceWellKnown[name]; ok {
+			lhs = qualCol(alias, col)
+		} else {
+			lhs = qualArr(alias, "res_values[indexOf(res_keys, ?)]")
+			args = append(args, name)
+			kvhCol, arrKey = qualArr(alias, attrKVHCol("res")), name
+		}
+	case strings.HasPrefix(key, "span."):
+		name := strings.TrimPrefix(key, "span.")
+		// v0.9.622 — çözümleme sırası traceExtrasProjection /
+		// businessDimExpr ile AYNI: terfi kolonu → well-known → dizi.
+		// Üç yerde üç farklı sıra olsaydı aynı anahtar aynı sayfada
+		// farklı kolonlardan okunurdu.
+		if col, ok := promoted[name]; ok {
+			lhs = qualCol(alias, col)
+		} else if col, ok := wellKnown[name]; ok {
+			// Allow span.<known> to fall back to the dedicated column for indexing
+			lhs = qualCol(alias, col)
+		} else {
+			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
+			args = append(args, name)
+			kvhCol, arrKey = qualArr(alias, attrKVHCol("attr")), name
+		}
+	default:
+		if col, ok := promoted[key]; ok {
+			lhs = qualCol(alias, col)
+		} else if col, ok := wellKnown[key]; ok {
+			lhs = qualCol(alias, col)
+		} else {
+			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
+			args = append(args, key)
+			kvhCol, arrKey = qualArr(alias, attrKVHCol("attr")), key
+		}
+	}
+	return lhs, args, kvhCol, arrKey
+}
+
 // resourceWellKnown: RESOURCE attribute'undan dolan tipli kolonlar.
 // Tabloya ÖZEL ve wellKnown'dan ayrı olması şart — gerekçe
 // wellKnownResource tanımında. nil geçmek "bu tabloda resource→kolon
@@ -230,68 +297,7 @@ func (f FilterExpr) sql(alias string, wellKnown, resourceWellKnown, promoted map
 		op = "NOT IN"
 	}
 
-	// Resolve the LHS expression. Tempo-style prefixes pick the array:
-	//   resource.X  →  res_values[indexOf(res_keys, 'X')]
-	//   span.X      →  attr_values[indexOf(attr_keys, 'X')]
-	//   X           →  well-known dedicated column if any, else span attr
-	var lhs string
-	var args []any
-	// kvhCol / arrKey — dizi yoluna düşüldüyse bloom kolonu ve ham anahtar
-	// (v0.10.300); terfi/bilinen kolonda boş kalır.
-	var kvhCol, arrKey string
-	switch {
-	case strings.HasPrefix(f.Key, "resource."):
-		name := strings.TrimPrefix(f.Key, "resource.")
-		// v0.9.619 — resource dalı da TİPLİ KOLONA düşebilir.
-		//
-		// Öncesi koşulsuz dizi aramasıydı: `resource.service.name = X`
-		// spans'in birincil anahtar budamasını (ORDER BY service_name,
-		// time) TAMAMEN kaybediyordu — aynı soru `service.name = X`
-		// yazılınca indeksli kolona düşerken.
-		//
-		// Üstelik UI operatörü oraya İTİYOR: FilterBuilder'ın statik
-		// öneri listesi `resource.service.name` / `resource.host.name` /
-		// `resource.deployment.environment` içeriyor ve canlı öneriler
-		// de resource kapsamındaki anahtarı `resource.` önekiyle
-		// sunuyor. Yani önerilen yol, yavaş yoldu.
-		// v0.10.127 — resource kapsamlı TERFİ kolonu önce (k8s_pod vb.);
-		// probe bu anahtarları `resource.` önekli yazımla da kaydeder.
-		if col, ok := promoted[f.Key]; ok {
-			lhs = qualCol(alias, col)
-		} else if col, ok := resourceWellKnown[name]; ok {
-			lhs = qualCol(alias, col)
-		} else {
-			lhs = qualArr(alias, "res_values[indexOf(res_keys, ?)]")
-			args = append(args, name)
-			kvhCol, arrKey = qualArr(alias, attrKVHCol("res")), name
-		}
-	case strings.HasPrefix(f.Key, "span."):
-		name := strings.TrimPrefix(f.Key, "span.")
-		// v0.9.622 — çözümleme sırası traceExtrasProjection /
-		// businessDimExpr ile AYNI: terfi kolonu → well-known → dizi.
-		// Üç yerde üç farklı sıra olsaydı aynı anahtar aynı sayfada
-		// farklı kolonlardan okunurdu.
-		if col, ok := promoted[name]; ok {
-			lhs = qualCol(alias, col)
-		} else if col, ok := wellKnown[name]; ok {
-			// Allow span.<known> to fall back to the dedicated column for indexing
-			lhs = qualCol(alias, col)
-		} else {
-			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
-			args = append(args, name)
-			kvhCol, arrKey = qualArr(alias, attrKVHCol("attr")), name
-		}
-	default:
-		if col, ok := promoted[f.Key]; ok {
-			lhs = qualCol(alias, col)
-		} else if col, ok := wellKnown[f.Key]; ok {
-			lhs = qualCol(alias, col)
-		} else {
-			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
-			args = append(args, f.Key)
-			kvhCol, arrKey = qualArr(alias, attrKVHCol("attr")), f.Key
-		}
-	}
+	lhs, args, kvhCol, arrKey := resolveSpanKey(alias, f.Key, wellKnown, resourceWellKnown, promoted)
 
 	// Numeric ops get a Float64 cast — `attr_values` is String, so this
 	// turns "200" into 200.0 for comparison without breaking text columns.

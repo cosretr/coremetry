@@ -5028,6 +5028,8 @@ export interface SpanMetricParams {
   // purely additive. Omitted → byte-identical query string + cache key to the
   // pre-group call (qs() drops undefined), so existing callers are untouched.
   filterGroup?: string; // JSON-encoded FilterGroup
+  // wideSplit — 3'ten çok bölme anahtarlı KAYITLI sorgu (lib/splitKeys.ts).
+  wideSplit?: 1;
   // top — FAZ 1: sunucunun döndüreceği ilk-N (1..50; yoksa 50). Dashboard
   // paneli 8 ister: iki aşamalı yolda seriler + Diğer sunucuda doğru seçilir,
   // FE yeniden katlamaz (yüzdelik Diğer grup değerlerinden ortalanamaz).

@@ -937,6 +937,7 @@ export const TR: Record<string, string> = {
   'exploreP.cfg.field': 'Alan', // v0.10.2609
   'exploreP.cfg.service': 'Servis', // v0.10.2609
   'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
+  'exploreP.cfg.splitMax': 'En çok {n} boyut seçilir.',
   'exploreP.cfg.filter': 'Filter requests', // v0.10.2609
   'exploreP.cfg.m.requests': 'Request count', // v0.10.2609
   'exploreP.cfg.m.failures': 'Failures', // v0.10.2609
