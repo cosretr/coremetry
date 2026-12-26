@@ -405,6 +405,8 @@ func classifyProblem(p Problem) stdKindInfo {
 		if p.Metric == "runtime.dotnet_gc_pressure" {
 			k.unit = "%"
 		}
+	case id == RuleHostDisk:
+		k.family, k.kind, k.dwell, k.source, k.unit = StdFamilyRuntime, "runtime.host_disk", "na", StdSourceVM, "%"
 	case strings.HasPrefix(id, "monitor:"):
 		k.family, k.kind, k.dwell, k.source = StdFamilyAvailability, "monitor", "na", StdSourceProbe
 	case strings.HasPrefix(id, "self-"):

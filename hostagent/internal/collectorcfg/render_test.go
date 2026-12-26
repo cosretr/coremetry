@@ -198,8 +198,22 @@ func TestRenderShape(t *testing.T) {
 			if got["host.name"] != "app-host-01" || got["deployment.environment.name"] != "prep" {
 				t.Errorf("attrs %v", got)
 			}
-			if _, ok := got["service.namespace"]; ok {
-				t.Error("empty namespace rendered")
+			for _, k := range []string{"service.namespace", "ug_team", "sy_team"} {
+				if _, ok := got[k]; ok {
+					t.Errorf("empty %s rendered", k)
+				}
+			}
+		}},
+		{"teams", sample + "ug_team: Payments Dev\nsy_team: Web Ops\n", false, func(t *testing.T, doc map[string]any) {
+			attrs, _ := dig(doc, "processors", "resource", "attributes")
+			got := map[string]string{}
+			for _, a := range attrs.([]any) {
+				am := a.(map[string]any)
+				got[am["key"].(string)] = am["value"].(string) + "/" + am["action"].(string)
+			}
+			// insert: an application's own team stays.
+			if got["ug_team"] != "Payments Dev/insert" || got["sy_team"] != "Web Ops/insert" {
+				t.Errorf("attrs %v", got)
 			}
 		}},
 		{"otlp off", sample + "receivers:\n  otlp: \"off\"\n", false, func(t *testing.T, doc map[string]any) {

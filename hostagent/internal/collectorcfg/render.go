@@ -167,6 +167,13 @@ func Render(in Input) ([]byte, string, error) {
 	if c.ServiceNamespace != "" {
 		resAttrs = append(resAttrs, m{"key": "service.namespace", "value": c.ServiceNamespace, "action": "upsert"})
 	}
+	// Insert: an application that names its own teams keeps them. With an
+	// underscore, as metric labels cannot carry a hyphen; Coremetry reads both.
+	for _, t := range [][2]string{{"ug_team", c.UGTeam}, {"sy_team", c.SYTeam}} {
+		if t[1] != "" {
+			resAttrs = append(resAttrs, m{"key": t[0], "value": t[1], "action": "insert"})
+		}
+	}
 	if c.HostName != "" {
 		resAttrs = append(resAttrs, m{"key": "host.name", "value": c.HostName, "action": "upsert"})
 	}
