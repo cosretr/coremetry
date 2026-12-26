@@ -21,6 +21,7 @@ import (
 
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
+	"github.com/cilcenk/coremetry/hostagent/internal/delivery"
 )
 
 // TestMain doubles as the agent: "<test binary> collector …" is the child.
@@ -39,6 +40,9 @@ func render(t *testing.T, gateway string, in collectorcfg.Input, receivers ...st
 	}
 	cfg, err := config.Parse([]byte("environment: prep\nreceivers:\n  collection_interval: 1s\n  "+recv+"\ngateway:\n"+gateway), t.TempDir())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil { // the agent does this
 		t.Fatal(err)
 	}
 	in.Cfg, in.Host = cfg, collectorcfg.Host{Name: "APP-01", ID: "guid-1", OSType: "windows"}
@@ -107,7 +111,11 @@ func TestSendsHostMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b = bytes.Replace(b, []byte("\nservice:\n"), []byte("\nextensions:\n    file_storage:\n        directory: '"+file+"'\nservice:\n    extensions: [file_storage]\n"), 1)
+	b = bytes.Replace(b, []byte("\nextensions:\n"), []byte("\nextensions:\n    file_storage:\n        directory: '"+file+"'\n"), 1)
+	b = bytes.Replace(b, []byte("\n    extensions:\n"), []byte("\n    extensions:\n        - file_storage\n"), 1)
+	if !bytes.Contains(b, []byte("- file_storage\n        - coremetry_delivery\n")) {
+		t.Fatalf("the config has changed its form:\n%s", b)
+	}
 	if err := os.WriteFile(file, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +135,13 @@ func TestSendsHostMetrics(t *testing.T) {
 	case body = <-got:
 	case <-ctx.Done():
 	}
+	rec := regexp.MustCompile(`file: (\S+delivery\.json)`).FindStringSubmatch(string(b))[1]
+	for r, _ := delivery.Read(rec); r.OK.IsZero(); r, _ = delivery.Read(rec) {
+		if ctx.Err() != nil {
+			t.Fatalf("no delivery noted in %s\n%s", rec, log.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	cancel()
 	_ = cmd.Wait()
 	for _, want := range []string{"/v1/metrics", "system.memory.utilization", "host.name", "APP-01", "host.id", "guid-1", "os.type", "deployment.environment.name", "prep"} {
@@ -143,6 +158,10 @@ func TestSendsHostMetrics(t *testing.T) {
 func TestServiceName(t *testing.T) {
 	seen := make(chan pmetric.ResourceMetrics, 100)
 	logKind := make(chan string, 1)
+	// The receiver keeps getting data after the test has read what it needs.
+	// Its sends end with ctx, or a full channel would keep srv.Close waiting.
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		if r.URL.Path == "/v1/logs" {
@@ -152,7 +171,10 @@ func TestServiceName(t *testing.T) {
 			}
 			for _, rl := range req.Logs().ResourceLogs().All() {
 				kind, _ := rl.Resource().Attributes().Get("coremetry.agent.kind")
-				logKind <- kind.AsString()
+				select {
+				case logKind <- kind.AsString():
+				case <-ctx.Done():
+				}
 			}
 			return
 		}
@@ -161,7 +183,11 @@ func TestServiceName(t *testing.T) {
 			t.Error(err)
 		}
 		for _, rm := range req.Metrics().ResourceMetrics().All() {
-			seen <- rm
+			select {
+			case seen <- rm:
+			case <-ctx.Done():
+				return
+			}
 		}
 	}))
 	defer srv.Close()
@@ -182,8 +208,6 @@ func TestServiceName(t *testing.T) {
 	if err := os.WriteFile(file, bytes.ReplaceAll(b, []byte("127.0.0.1:4317"), []byte("127.0.0.1:0")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
 	cmd := child(ctx, "--config="+file)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

@@ -6,7 +6,8 @@ import { MultiLineChart, type DeployMarker } from '@/components/MultiLineChart';
 import { Spinner, Empty } from '@/components/Spinner';
 import { api } from '@/lib/api';
 import { limitThresholds, thanosPodSeriesToSeries, thanosTrendToSeries } from './trendSeries';
-import type { ClusterPodRow } from '@/lib/types';
+import type { ClusterPodRow, SpanMetricSeries } from '@/lib/types';
+import { seriesColorsFor } from '@/lib/chartFmt';
 import { t, tf, useLang } from '@/lib/i18n';
 import { durationSec } from '@/lib/format/duration';
 import { CPU_RATE_WINDOW_SEC, podContainerNames, podLines, withContainerCpu, type PodLine } from './podCharts';
@@ -44,7 +45,7 @@ export const TREND_WINDOWS = [
 // kurulur; onZoomReset çift-tıkı sayfanın geri-yığınına devreder.
 // Verilmezse eski davranış birebir (yalnız yerel görsel zoom).
 
-export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, onZoom, onZoomReset }: {
+export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, layout = 'stack', siblings, onZoom, onZoomReset }: {
   cluster: string;
   namespace: string;
   // pod verilirse tekil-pod modu; verilmezse multi-pod (namespace).
@@ -54,6 +55,10 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
   row?: ClusterPodRow;
   fromNs: number;
   toNs: number;
+  // 'pod' = pod sayfasının "Kaynak kullanımı": bellek önde, iki sütun, arayüz
+  // dilinde adlar. siblings: aynı iş yükünün öteki pod'larının ortalaması.
+  layout?: 'stack' | 'pod';
+  siblings?: SpanMetricSeries[];
   // Madde 4 sweep — drag-seçim sayfa range'ine (unix sec), çift-tık
   // sayfanın zoom geri-yığınına. İkisi de MultiLineChart'a aynen iletilir.
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
@@ -103,12 +108,14 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
     return out.length > 0 ? out : undefined;
   }, [deploysQ.data, podQ.data, lang]);
 
+  const podLayout = layout === 'pod';
+  const memLabel = podLayout ? t('podpage.chart.thisPod', lang) : 'Memory (bytes)';
   const { cpuSeries, memSeries, totalPods } = useMemo(() => {
     if (single) {
       const trend = podQ.data?.trend ?? [];
       return {
         cpuSeries: withContainerCpu(thanosTrendToSeries(trend, 'CPU (cores)', t => t.cpuCores), resQ.data, totalLabel),
-        memSeries: thanosTrendToSeries(trend, 'Memory (bytes)', t => t.memBytes),
+        memSeries: [...thanosTrendToSeries(trend, memLabel, t => t.memBytes), ...(siblings ?? [])],
         totalPods: 0,
       };
     }
@@ -118,7 +125,7 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
       memSeries: thanosPodSeriesToSeries(pods, t => t.memBytes),
       totalPods: multiQ.data?.totalPods ?? 0,
     };
-  }, [single, podQ.data, multiQ.data, resQ.data, totalLabel]);
+  }, [single, podQ.data, multiQ.data, resQ.data, totalLabel, memLabel, siblings]);
 
   if (q.isPending) return <Spinner />;
   if (q.isError) return <Empty icon="✗" title={t('clusters.trend.failed', lang)} />;
@@ -140,34 +147,43 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, o
   // Limit her container'da tanımlı değilse çizgi pod'un tavanı değildir; başlıkta yazılır.
   const coverage = (l: PodLine) => (single && l.partial
     ? <span className="cl-trend__note"> · {tf('podpage.limitCoverage', lang, l.partial)}</span> : null);
+  // Çizgi adları: pod sayfasında arayüz dilinde, ötekilerde bugünkü metin.
+  const named = (list: ReturnType<typeof limitThresholds>) => (!podLayout ? list : list.map(x => ({
+    ...x, label: t(x.label?.startsWith('limit = ') ? 'podpage.chart.limitReq' : x.severity === 'err' ? 'podpage.chart.limit' : 'podpage.chart.request', lang),
+  })));
+  const memColors = siblings?.length
+    ? new Map([[memLabel, seriesColorsFor([memLabel]).get(memLabel)!], ...siblings.map(x => [x.groupKey[0], 'var(--text3)'] as [string, string])]) : undefined;
+  const cpuChart = (
+    <div key="cpu">
+      <div className="cl-trend__title">{podLayout ? t('podpage.chart.cpu', lang) : 'CPU (cores)'}{cpuAvg}{coverage(lines.cpuLimit)}</div>
+      <MultiLineChart series={cpuSeries} height={180} syncKey={syncKey} unit="cores" zeroBase
+        deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange}
+        thresholds={single ? named(limitThresholds(lines.cpuLimit.value, lines.cpuRequest.value, 'cores')) : undefined}
+        seriesColors={byContainer ? colors : undefined} maxSeries={byContainer ? 20 : undefined}
+        legendStorageKey={byContainer ? 'pod-cpu' : undefined} legendDefaultOpen={byContainer} />
+    </div>
+  );
+  const memChart = (
+    <div key="mem">
+      <div className="cl-trend__title">{podLayout ? t('podpage.chart.mem', lang) : 'Memory (bytes)'}{coverage(lines.memLimit)}
+        {podLayout && <span className="cl-trend__note"> · {t('podpage.chart.memNote', lang)}</span>}</div>
+      <MultiLineChart series={memSeries} height={180} syncKey={syncKey} unit="bytes" zeroBase
+        deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange} seriesColors={memColors}
+        thresholds={single ? named(limitThresholds(lines.memLimit.value, lines.memRequest.value, 'bytes')) : undefined} />
+    </div>
+  );
+  // v0.10.2479 (operatör-bildirimli, prod pod sayfası) — y tabanı 0 (zeroBase):
+  // otomatik aralık veriye oturunca 2,4568 → 2,4596 GiB'lik (≈ 3 MiB, %0,1) bir
+  // artış paneli dolduran bir sıçrama gibi çiziliyordu; CPU / bellek miktardır.
+  // Madde 4 sweep — unit'ler eksen/tooltip'e iner (bellek 'bytes', CPU "cores").
   return (
-    <div className="cl-trend">
+    <div className={podLayout ? 'podst-charts' : 'cl-trend'}>
       {!single && totalPods > shownPods && (
         <div className="cl-trend__note">
           {tf('clusters.trend.topPods', lang, { n: shownPods, total: totalPods })}
         </div>
       )}
-      {/* v0.10.2479 (operatör-bildirimli, prod pod sayfası) — y tabanı 0
-          (zeroBase): otomatik aralık veriye oturunca 2,4568 → 2,4596 GiB'lik
-          (≈ 3 MiB, %0,1) bir artış paneli boydan boya dolduran bir sıçrama
-          gibi çiziliyordu. CPU / bellek miktardır; sıfırdan çizilir (aynı
-          gerekçe: CorePanel.zeroBase, v0.10.916). */}
-      {/* Madde 4 sweep — unit'ler eksen/tooltip'e iner: Memory ham 1e9
-          rakamları yerine "1.2 GB" okur (fmtSmart 'bytes'); CPU "cores". */}
-      <div>
-        <div className="cl-trend__title">CPU (cores){cpuAvg}{coverage(lines.cpuLimit)}</div>
-        <MultiLineChart series={cpuSeries} height={180} syncKey={syncKey} unit="cores" zeroBase
-          deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange}
-          thresholds={single ? limitThresholds(lines.cpuLimit.value, lines.cpuRequest.value, 'cores') : undefined}
-          seriesColors={byContainer ? colors : undefined} maxSeries={byContainer ? 20 : undefined}
-          legendStorageKey={byContainer ? 'pod-cpu' : undefined} legendDefaultOpen={byContainer} />
-      </div>
-      <div>
-        <div className="cl-trend__title">Memory (bytes){coverage(lines.memLimit)}</div>
-        <MultiLineChart series={memSeries} height={180} syncKey={syncKey} unit="bytes" zeroBase
-          deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange}
-          thresholds={single ? limitThresholds(lines.memLimit.value, lines.memRequest.value, 'bytes') : undefined} />
-      </div>
+      {podLayout ? [memChart, cpuChart] : [cpuChart, memChart]}
     </div>
   );
 }

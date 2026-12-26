@@ -79,7 +79,7 @@ func TestRenderLogsOff(t *testing.T) {
 					t.Errorf("no %s pipeline", p)
 				}
 			}
-			if _, ok := doc["extensions"]; ok != (c.logs != "") {
+			if _, ok := dig(doc, "extensions", "file_storage"); ok != (c.logs != "") {
 				t.Errorf("event log positions rendered = %v", ok)
 			}
 		})
@@ -313,15 +313,18 @@ func TestRenderEventLogPositions(t *testing.T) {
 			dir, _ := dig(doc, "extensions", "file_storage", "directory")
 			on, _ := dig(doc, "service", "extensions")
 			if len(c.want) == 0 {
-				if strings.Contains(string(b), "extensions") || strings.Contains(string(b), "storage") {
+				if strings.Contains(string(b), "storage") {
 					t.Errorf("storage rendered:\n%s", b)
+				}
+				if _, ok := doc["extensions"]; ok != cfg.Collector.Embedded() { // the delivery note
+					t.Errorf("extensions rendered = %v:\n%s", ok, b)
 				}
 				return
 			}
 			if want := filepath.Join(cfg.StateDir, "eventlog"); dir != want {
 				t.Errorf("directory %v, want %s", dir, want)
 			}
-			if l, _ := on.([]any); len(l) != 1 || l[0] != "file_storage" {
+			if l, _ := on.([]any); len(l) != 2 || l[0] != "coremetry_delivery" || l[1] != "file_storage" {
 				t.Errorf("service.extensions %v", on)
 			}
 		})

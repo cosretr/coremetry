@@ -80,7 +80,7 @@ func poolConfig(a *agentInfo, cfgFlag string, cfgGiven bool, self string, change
 	// Another build may carry another .NET package; it and the service would
 	// rewrite the pools in turn.
 	if !samePath(self, a.Exe) {
-		return "", fmt.Errorf("bu komutu kurulu ajanla çalıştırın: & '%s' pools select", a.Exe)
+		return "", fmt.Errorf("bu komutu kurulu ajanla çalıştırın: %s", poolsCommand(a.Exe))
 	}
 	return a.Config, nil
 }

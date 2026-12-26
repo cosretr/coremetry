@@ -56,7 +56,7 @@ const opampAgentsTTL = 10 * time.Second
 
 // opampHealthStates — süzgeçte kabul edilen değerler (S5).
 var opampHealthStates = map[string]bool{
-	string(opamp.HealthOffline): true, string(opamp.HealthConfigError): true, string(opamp.HealthUnhealthy): true,
+	string(opamp.HealthOffline): true, string(opamp.HealthConfigError): true, string(opamp.HealthUnhealthy): true, string(opamp.HealthNoData): true,
 	string(opamp.HealthApplying): true, string(opamp.HealthHealthy): true, string(opamp.HealthUnknown): true,
 }
 
@@ -75,6 +75,7 @@ func parseOpampListParams(r *http.Request) opampListParams {
 			Kind:             strings.TrimSpace(q.Get("kind")),
 			Connected:        q.Get("connected"),
 			Search:           strings.TrimSpace(q.Get("q")),
+			TokenID:          strings.TrimSpace(q.Get("token")),
 			IncludeForgotten: q.Get("forgotten") == "1",
 		},
 		Health: q.Get("health"),
@@ -93,6 +94,9 @@ func parseOpampListParams(r *http.Request) opampListParams {
 	if len(p.Filter.Env) > 128 {
 		p.Filter.Env = p.Filter.Env[:128]
 	}
+	if len(p.Filter.TokenID) > 64 {
+		p.Filter.TokenID = p.Filter.TokenID[:64]
+	}
 	if len(p.Filter.Search) > 128 {
 		p.Filter.Search = p.Filter.Search[:128]
 	}
@@ -109,7 +113,7 @@ func parseOpampListParams(r *http.Request) opampListParams {
 // ayrı FNV'lenir (fnvStr ayraçlı).
 func opampAgentsKey(p opampListParams) string {
 	f := p.Filter
-	return "opamp:agents:" + fnvStr(f.Env, f.Kind, f.Connected, f.Search, fmt.Sprint(f.IncludeForgotten),
+	return "opamp:agents:" + fnvStr(f.Env, f.Kind, f.Connected, f.Search, f.TokenID, fmt.Sprint(f.IncludeForgotten),
 		p.Health, fmt.Sprint(p.Offset), fmt.Sprint(p.Limit), opampListener())
 }
 
@@ -157,6 +161,7 @@ func opampAgentHealth(r chstore.OpampAgentRow, now time.Time) opamp.HealthState 
 		Now:               now,
 		ReportsHealth:     r.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsHealth) != 0,
 		Healthy:           healthy,
+		LastError:         r.LastError,
 		ConfigStatus:      opamp.ConfigStatus(r.ConfigStatus),
 		ConfigStatusSince: r.ConfigStatusAt,
 		DesiredHash:       r.DesiredHash,
@@ -174,6 +179,7 @@ type opampAgentItem struct {
 	ServiceName   string `json:"serviceName"`
 	Version       string `json:"version"`
 	Health        string `json:"health"`
+	Delivery      string `json:"delivery,omitempty"` // opamp.DeliveryState
 	Connected     bool   `json:"connected"`
 	Forgotten     bool   `json:"forgotten,omitempty"`
 	IssueCount    int    `json:"issueCount"`
@@ -268,6 +274,7 @@ func (s *Server) listOpampAgents(w http.ResponseWriter, r *http.Request) {
 		for i := range page {
 			if fr, ok := full[page[i].UID]; ok {
 				page[i].IssueCount = len(opamp.StoredIssues(fr.InstanceUID, fr.DescriptionJSON))
+				page[i].Delivery = string(opamp.ParseDelivery(fr.HealthJSON).State)
 			}
 		}
 		return map[string]any{"items": page, "total": total, "counts": counts, "capped": capped, "ready": true, "listener": opampListener()}, nil
@@ -329,6 +336,8 @@ func buildOpampAgentDetail(row chstore.OpampAgentRow, evs []chstore.OpampAgentEv
 		issues = append(issues, opampIssueView{Code: is.Code, Key: is.Key, Blocking: is.Blocking})
 	}
 	item.IssueCount = len(issues)
+	del := opamp.ParseDelivery(row.HealthJSON)
+	item.Delivery = string(del.State)
 	var desc struct {
 		Identifying    map[string]string `json:"identifying"`
 		NonIdentifying map[string]string `json:"non_identifying"`
@@ -354,6 +363,8 @@ func buildOpampAgentDetail(row chstore.OpampAgentRow, evs []chstore.OpampAgentEv
 		"nonIdentifying": desc.NonIdentifying,
 		"issues":         issues,
 		"lastError":      row.LastError,
+		"deliveryError":  del.Error,
+		"deliverySince":  del.Since,
 		"healthDetail":   healthJSON,
 		"hostId":         row.HostID,
 		"tokenId":        row.TokenID,
@@ -401,6 +412,9 @@ func (s *Server) listOpampTokens(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, t := range toks {
+			if opamp.PackageToken(t.ID) { // Kurulum sekmesinde
+				continue
+			}
 			out = append(out, toOpampTokenView(t))
 		}
 	}

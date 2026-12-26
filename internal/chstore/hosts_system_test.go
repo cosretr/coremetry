@@ -27,7 +27,7 @@ func TestMergeHostSystem(t *testing.T) {
 		// yalnız bellek: CPU 0, satır var
 		{Host: "lin-host-03", MemUsed: 1e9, MemTotal: 4e9, LastSeen: now.Add(-10 * time.Minute)},
 	}
-	got := MergeHostSystem(append([]HostRow{}, proc...), sys, fresh, 2000)
+	got := MergeHostSystem(append([]HostRow{}, proc...), sys, fresh)
 	by := map[string]HostRow{}
 	order := []string{}
 	for _, r := range got {
@@ -55,8 +55,28 @@ func TestMergeHostSystem(t *testing.T) {
 	if l3.CPUPct != 0 || !approx(l3.MemPct, 25) || l3.Up {
 		t.Fatalf("lin-host-03 %+v", l3)
 	}
-	if n := len(MergeHostSystem(append([]HostRow{}, proc...), sys, fresh, 3)); n != 3 {
-		t.Fatalf("limit: %d", n)
+	// Pod satırı node'un sayısını göstermesin: süreç değeri App'te durur.
+	if !a2.HostLevel || a2.App == nil || a2.App.CPUPct != 50 || a2.App.MemBytes != 2e9 {
+		t.Fatalf("app values lost: %+v %+v", a2, a2.App)
+	}
+	if a1 := by["app-host-01"]; a1.HostLevel || a1.App != nil || !w.HostLevel || w.App != nil {
+		t.Fatalf("host level: %+v %+v", a1, w)
+	}
+	// Süreç belleğinin yüzdesi (başka paydanın) host belleğinin yanına yazılmaz.
+	heap := []HostRow{{Host: "m", MemBytes: 1, MemPct: 90, MemLimitBytes: 2, MemLimitKind: HostLimitHeap}}
+	m := MergeHostSystem(heap, []HostSystemRow{{Host: "m", MemUsed: 5e9, LastSeen: now}}, fresh)[0]
+	if m.MemPct != 0 || m.MemLimitBytes != 0 || m.MemLimitKind != "" || m.App.MemPct != 90 || m.App.MemLimitKind != HostLimitHeap {
+		t.Fatalf("stale share: %+v %+v", m, m.App)
+	}
+}
+
+// Ajan durdu, uygulama ölçüm göndermeyi sürdürüyor: eski sunucu sayısı güncel gibi yazılmaz.
+func TestMergeHostSystemStoppedAgent(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	rows := []HostRow{{Host: "h", CPUPct: 12, HasCPU: true, MemBytes: 1e9, Up: true, LastSeen: now.UnixNano()}}
+	got := MergeHostSystem(rows, []HostSystemRow{{Host: "h", HasCPU: true, CPUIdle: 0.03, MemUsed: 5e9, LastSeen: now.Add(-20 * time.Minute)}}, now.Add(-2*time.Minute))[0]
+	if got.HostLevel || got.CPUPct != 12 || got.MemBytes != 1e9 || !got.Up {
+		t.Fatalf("%+v", got)
 	}
 }
 
@@ -145,6 +165,9 @@ func TestHostNowOf(t *testing.T) {
 	n := HostNowOf(trend, HostTrendSystem)
 	if n == nil || !eqp(n.CPUPct, f64p(50)) || !eqp(n.MemBytes, f64p(1)) || !eqp(n.MemPct, f64p(10)) || !eqp(n.MemTotalBytes, f64p(10)) {
 		t.Fatalf("now %+v", n)
+	}
+	if n.LastSeen != 120 { // 180'deki nokta sürecin, sunucunun değil
+		t.Fatalf("lastSeen %d", n.LastSeen)
 	}
 	if HostNowOf(trend, HostTrendProcess) != nil {
 		t.Fatal("process trend has no host-level now")

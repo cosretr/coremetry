@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -93,11 +94,14 @@ func checkFlag(ctx context.Context, eng poolEngine, f poolFlags) error {
 	return err
 }
 
-const laterHint = "Sonradan seçmek için: coremetry-agent pools select\n"
+// hint — how to choose the pools another time.
+func (c *prompt) hint() string {
+	return "Sonradan seçmek için: " + cmp.Or(c.later, "coremetry-agent pools select") + "\n"
+}
 
-// installPools is the last step of install: the service exists, and does not
-// run yet. An error means that what was asked for did not happen; the agent
-// itself is installed.
+// installPools is the last step of install: the service exists (after a
+// package install it runs, too). An error means that what was asked for did
+// not happen; the agent itself is installed.
 func installPools(ctx func() (context.Context, func()), eng poolEngine, cfgPath string, step poolStep, f poolFlags, c *prompt) error {
 	switch step {
 	case stepKeep:
@@ -117,11 +121,11 @@ func installPools(ctx func() (context.Context, func()), eng poolEngine, cfgPath 
 			return nil
 		}
 		if err != nil {
-			c.say("IIS havuzları okunamadı, hiçbiri izlenmeyecek: %v\n%s", err, laterHint)
+			c.say("IIS havuzları okunamadı, hiçbiri izlenmeyecek: %v\n%s", err, c.hint())
 			return nil
 		}
 		if step == stepSilent {
-			c.say("IIS havuzları: hiçbiri seçilmedi, hiçbiri izlenmeyecek.\n%s", laterHint)
+			c.say("IIS havuzları: hiçbiri seçilmedi, hiçbiri izlenmeyecek.\n%s", c.hint())
 			return nil
 		}
 		c.say("\n")
@@ -166,6 +170,7 @@ func askPools(ctx func() (context.Context, func()), eng poolEngine, cfgPath stri
 		}
 		return nil
 	}
+	c.say("%s", c.intro)
 	pick, err := c.choose(rep, recycle)
 	if err != nil {
 		return err

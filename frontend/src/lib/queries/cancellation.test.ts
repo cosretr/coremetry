@@ -39,6 +39,7 @@ const HEAVY: { file: string; hooks: string[] }[] = [
   { file: 'clusterNamespaceSearch.ts', hooks: ['api.clusterNamespaceSearch('] }, // v0.10.2691 — yazdıkça değişen arama
   { file: 'coverage.ts', hooks: ['api.coverageSummary(', 'api.coverageWorkloads('] }, // kapsama dilim 1 — fleet sınıflaması (Redis blob + CH serves); sekme kapanınca iptal
   { file: 'opamp.ts', hooks: ['api.opampAgents(', 'api.opampAgent(', 'api.opampConfigs(', 'api.opampConfig('] }, // opamp dilim 1d — ajan listesi ≤20k satır süzgeci; sekme / çekmece kapanınca iptal
+  { file: 'opampInstall.ts', hooks: ['api.opampInstall(', 'api.opampAgents('] }, // Sunucu ekle — kurulum ayarı + bekleme yoklaması; pencere kapanınca iptal
   { file: 'cases.ts', hooks: ['api.pendingCases('] }, // v0.10.1475 — onay bekleyen vakalar (sayfa ≤100 satır) panel kapanınca iptal
   { file: 'sreEval.ts', hooks: ['api.sreEvalRuns(', 'api.sreEvalRun(', 'api.sreEvalReview(', 'api.sreEvalCompare('] }, // v0.10.1301 — değerlendirme koşuları (≤50 satır + uzlaştırma) panel kapanınca iptal
   { file: 'sreReplay.ts', hooks: ['api.sreReplayReports(', 'api.sreReplayReport(', 'api.sreReplayCompare('] }, // CoSRE replay notlama raporları panel kapanınca iptal

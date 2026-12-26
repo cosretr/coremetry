@@ -37,6 +37,17 @@ func Tracing(cfgPath, installDir string, logger *log.Logger, events *evlog.Log) 
 	}, logger, events)
 }
 
+// TracingWith is for a look at the pools before the agent, and its config
+// file, are there.
+func TracingWith(cfg *config.Config) *tracing.Engine {
+	hostID, machine := thisHost(nil)
+	return tracing.New(tracing.Options{
+		System: tracing.NewSystem(), Package: dotnetauto.New(""),
+		Load:     func() (*config.Config, error) { return cfg, nil },
+		StateDir: cfg.StateDir, HostID: hostID, Machine: machine,
+	})
+}
+
 func newTracing(sys tracing.System, cfgPath, installDir, stateDir, hostID, machine string, in func() (intent.Intent, bool), logger *log.Logger, events *evlog.Log) *tracing.Engine {
 	return tracing.New(tracing.Options{
 		System: sys, Package: dotnetauto.New(installDir),

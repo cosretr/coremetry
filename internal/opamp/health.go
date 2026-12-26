@@ -1,6 +1,9 @@
 package opamp
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // HealthState — UI'daki tek ajan durumu (S5).
 type HealthState string
@@ -9,9 +12,11 @@ const (
 	HealthOffline     HealthState = "offline"
 	HealthConfigError HealthState = "config_error"
 	HealthUnhealthy   HealthState = "unhealthy"
-	HealthApplying    HealthState = "applying"
-	HealthHealthy     HealthState = "healthy"
-	HealthUnknown     HealthState = "unknown"
+	// HealthNoData — ajan çalışıyor ama merkezi Collector veriyi almıyor.
+	HealthNoData   HealthState = "no_data"
+	HealthApplying HealthState = "applying"
+	HealthHealthy  HealthState = "healthy"
+	HealthUnknown  HealthState = "unknown"
 )
 
 // ConfigStatus — RemoteConfigStatus.status'un opamp_agents.config_status değeri.
@@ -40,13 +45,14 @@ type HealthInput struct {
 	Heartbeat         time.Duration // 0 → DefaultHeartbeat
 	ReportsHealth     bool          // yetenek bildirildi mi
 	Healthy           *bool         // ComponentHealth.healthy; nil = henüz rapor yok
+	LastError         string        // ComponentHealth.last_error
 	ConfigStatus      ConfigStatus
 	ConfigStatusSince time.Time
 	DesiredHash       string // sunucunun istediği config_hash (gözlenen ajanda boş)
 	AppliedHash       string // RemoteConfigStatus.last_remote_config_hash
 }
 
-// DeriveHealth — S5 önceliği: Çevrimdışı > Konfig hatası > Sağlıksız >
+// DeriveHealth — S5 önceliği: Çevrimdışı > Konfig hatası > Sağlıksız (ya da Veri gitmiyor) >
 // Uyguluyor > Sağlıklı > Bilinmiyor.
 func DeriveHealth(in HealthInput) HealthState {
 	hb := in.Heartbeat
@@ -61,6 +67,9 @@ func DeriveHealth(in HealthInput) HealthState {
 	}
 	reported := in.ReportsHealth && in.Healthy != nil
 	if reported && !*in.Healthy {
+		if strings.HasPrefix(in.LastError, deliveryPrefix) {
+			return HealthNoData
+		}
 		return HealthUnhealthy
 	}
 	if in.ConfigStatus == ConfigApplying && in.Now.Sub(in.ConfigStatusSince) < applyingWindow {

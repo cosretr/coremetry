@@ -41,6 +41,32 @@ COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w -X main.Version=${VERSION}" -o coremetry . && \
     CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o demo ./cmd/demo
 
+# ── Windows ajanı (Settings → Agents → Sunucu ekle) ───────────────────────────
+# v0.10.2719 — kurulum paketini Coremetry kendisi dağıtır; sunucunun ya da
+# Coremetry'nin internete çıkması gerekmez. Bayraklar release.yml agent-windows
+# ile aynıdır (TestImageBuildsPublishedAgent), sürüm imajın VERSION'ıdır.
+FROM golang:1.26-alpine AS agent-builder
+WORKDIR /src/hostagent
+COPY hostagent/go.mod hostagent/go.sum ./
+RUN go mod download
+# Exe'ye gömülen OpenTelemetry .NET paketi (sabit sürüm + sha256) GitHub'dan
+# iner. İnternetsiz derlemede dosyayı önceden hostagent/internal/dotnetauto/
+# altına koyun: özeti doğruysa indirme yapılmaz.
+COPY hostagent/scripts/fetch-dotnet-auto.sh scripts/
+COPY hostagent/internal/dotnetauto/ internal/dotnetauto/
+RUN { ls internal/dotnetauto/*.zip >/dev/null 2>&1 || apk add --no-cache curl; } && \
+    sh scripts/fetch-dotnet-auto.sh
+COPY hostagent/ ./
+ENV CGO_ENABLED=0 GOOS=windows GOARCH=amd64
+# Sürümden bağımsız derleme ayrı katmandadır: yalnız VERSION değişince
+# sonraki adım derlemez, bağlar.
+RUN go build -trimpath -tags dotnetauto ./internal/app
+ARG VERSION=dev
+RUN go build -trimpath -tags dotnetauto \
+      -ldflags "-s -w -X github.com/cilcenk/coremetry/hostagent/internal/app.Version=${VERSION}" \
+      -o /out/coremetry-agent.exe ./cmd/coremetry-agent && \
+    GOOS= GOARCH= go run ./cmd/agentzip /out/coremetry-agent.exe /out/coremetry-agent.zip
+
 # ── Optional source of the real clickhouse-client (only built when selected) ──
 # BuildKit builds a stage only if the chosen target depends on it, so this and
 # runtime-1 below are skipped entirely for the default WITH_CLICKHOUSE_CLIENT=0.
@@ -114,6 +140,9 @@ COPY config.yaml .
 # remote pipeline. Defaults to "dev" so the file always exists.
 RUN echo "${VERSION:-dev}" > /app/VERSION
 RUN chown -R nonroot:0 /app && chmod -R g+rX /app
+# chown'dan SONRA: önce kopyalansaydı arşiv iki katmanda yer tutardı. Dosya 0644,
+# klasör 0755; OpenShift'in rastgele UID'si okur, yazan yoktur.
+COPY --from=agent-builder /out/coremetry-agent.zip ./agent/coremetry-agent.zip
 
 # Variant 0 (default): lean — built-in `coremetry ch` only.
 FROM runtime-base AS runtime-0

@@ -1,0 +1,15 @@
+# coremetry-agent configuration, written by "coremetry-agent install".
+gateway:
+  endpoint: otel-gateway.example.internal:4317
+environment: prep
+service_name: app-win-01
+# written by coremetry-agent install
+log_dir: 'E:\Logs\Coremetry\Agent'
+
+# IIS application pools whose applications send traces (coremetry-agent pools select)
+tracing:
+  iis_pools:
+    - OrdersPool
+    - Payments Api
+  service_names:
+    OrdersPool: orders

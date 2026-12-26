@@ -19119,3 +19119,31 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Seri tavanı:** bu okumalar 8.000 seri alır (genel tavan 1.000 kalır). Eskiden 1.000'i geçen host'lar sessizce düşüyordu; şimdi 8.000 de
   aşılırsa yanıtın not başlığı söyler.
 - Metrikleri ClickHouse'tan okuyan yol havuzları hâlâ toplamaz (metrikler yalnız VictoriaMetrics'te).
+
+## 2026-12-25 — Windows ajanı Coremetry imajının içinde, kurulum tek paket (v0.10.2719)
+
+- **Operatör:** kurulum basit olsun; sunucuya Collector kurulmaz, paketi Coremetry verir, exe şimdilik imzasız. Paket yalnız admin'e, 7 gün
+  (1 / 30 seçilebilir); süresi dolunca yeni sunucu ekleyemez, eklenenler bağlı kalır.
+- **İstisna (tasarım K4):** paket token'ı iptal edilince bağlantılar kapanmaz, yalnız yeni sunucu engellenir. Bedeli: çalınmış paketle iptalden
+  önce eklenen sahte sunucu bağlı kalır ve o ortam/grubun ayarlarını almayı sürdürür. Paketin sunucularını da kesen ya da tek ajanı
+  engelleyen bir admin işlemi yoktur; gerekip gerekmediği operatöre soruldu.
+- **Kurulu sunucuda** paket adres değiştirmez ve eski sürüme döndürmez; paketle kurulmuş sunucunun kurum sertifikasını, yalnız kurulu olan
+  artık tanınmıyor ve paketteki tanınıyorsa yeniler.
+- **Ajan imajda** (`/app/agent/coremetry-agent.zip`), sürümü imajın `VERSION`'ı. Ayrı indirme yok: Coremetry ile ajan sürümü ayrışmaz, kapalı ağda çalışır.
+- **Bedel:** imaj yaklaşık 38 MB büyür (yarısı gömülü OpenTelemetry .NET paketi). Exe bir kez, derlemede sıkıştırılır; paket isteği onu kopyalar.
+- **İmaj derlemesi** .NET paketini GitHub'dan indirir (sabit sürüm + sha256). İnternetsiz derlemede dosya önceden
+  `hostagent/internal/dotnetauto/` altına konur, indirme atlanır.
+- **İmajdaki exe** sürüm sayfasındakiyle aynı bayraklarla ama ayrı derlenir (Linux'ta); build provenance kanıtı yalnız sürüm sayfasındaki dosya içindir.
+- **CI** imajı PR'da yalnız imaj tarifi değişince derler ve dosyayı rastgele UID ile okur.
+## 2026-12-25 — Host'lar listesi, sunucu, node ve pod sayfası yeni düzende
+
+- **Operatör:** "Host'lar sayfasını örnekteki gibi yap". Mockup `docs/frontend/mockups/hostlar-sayfasi.html`, plan
+  `docs/frontend/hosts-page-plan.md`. Karar 1, 3, 4, 5 ve 7 yürürlükte.
+- **Karar 2 ertelendi:** listedeki pod CPU / bellek sayıları Thanos'tan OKUNMAZ; prod maliyeti ölçülmedi. Liste uygulamanın kendi
+  ölçümünü "uygulamadan" diye yazar. Pod sayfası tek pod için önce Thanos'u okur, yoksa uygulamanın ölçümüne düşer ve bunu söyler.
+- **Karar 6 ayrı iş:** durmuş IIS havuzu ve dolu disk Problem açmaz, bildirim göndermez; sayfa bunu yazar. "Bellek artıyor" da yalnız ekranda.
+- **Dikkat kuralı tek yerde:** `frontend/src/pages/host/hostAttention.ts` (liste, sunucu, node, pod). Pod'u yazılı Problem yalnız o
+  pod'undur; servis Problem'i servisi çalıştıran host'larındır. Pod sayfası eskiden başka pod'a yazılmış Problem'i de "servisinde" sayıyordu.
+  Kısa sözcükler `hostAttentionText.ts`. %85 ve 5 dakika sunucuda da uygulanır; test iki tarafı karşılaştırır.
+- **Boş hücre denetlendi demektir, "—" denetlenemedi** (nedeni ipucunda). Açık problem listesi kesikse boş hücre yazılmaz.
+- **Bilinen sınır:** Problem'in cluster'ı kurala girmez; aynı adlı pod iki cluster'da varsa ikisi de işaretlenir.

@@ -20,10 +20,11 @@ func TokenSource(o *config.OpAMP) func() (string, error) {
 		_ = os.Unsetenv(name)
 		return func() (string, error) { return checkToken(v, "environment variable "+name) }
 	}
-	return func() (string, error) { return readToken(o.TokenFile) }
+	return func() (string, error) { return ReadToken(o.TokenFile) }
 }
 
-func readToken(path string) (string, error) {
+// ReadToken reads and checks a token file; the error never quotes it.
+func ReadToken(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("token file: %w", err)
@@ -55,7 +56,7 @@ func Check(o *config.OpAMP) error {
 	if o.TokenEnv != "" {
 		_, err = checkToken(os.Getenv(o.TokenEnv), "environment variable "+o.TokenEnv)
 	} else {
-		_, err = readToken(o.TokenFile)
+		_, err = ReadToken(o.TokenFile)
 	}
 	_, cerr := tlsConfig(o)
 	return errors.Join(err, cerr)

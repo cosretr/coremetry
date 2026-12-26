@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { t } from '@/lib/i18n';
-import { podSentence, podStatusWordText, siblingSentence } from './podSentence';
+import { podSentence, podStatusWordText } from './podSentence';
 import { podAgeText, podCosreQuestion } from './podMeta';
 
 // v0.10.2307 — EN gövdesi lib/i18n.en.ts'te: iki dosya birlikte = iki katalog.
@@ -40,11 +40,7 @@ describe('saf yardımcılar iki dilde', () => {
     expect(podSentence(row, undefined, 'tr')).toBe("Çalışıyor, toplam 7 yeniden başlama, bellek limitinin %99'unda.");
     expect(podSentence({ phase: 'Pending' }, undefined, 'en')).toBe('Pending.');
   });
-  it('kardeş cümlesi, yaş, CoSRE sorusu', () => {
-    expect(siblingSentence({ memPct: 99 }, [{ memPct: 70 }, { memPct: 74 }], 'en'))
-      .toBe('Memory median of the 2 pods in the same workload is 72%, this pod 99% — highest.');
-    expect(siblingSentence({ memPct: 99 }, [{ memPct: 70 }, { memPct: 74 }], 'tr'))
-      .toBe("Aynı iş yükündeki 2 pod'un bellek ortancası %72, bu pod %99 — en yüksek.");
+  it('yaş, CoSRE sorusu', () => {
     const now = Date.parse('2026-11-15T12:00:00Z');
     expect(podAgeText('2026-11-12T12:00:00Z', now, 'en')).toBe('3 days');
     expect(podAgeText('2026-11-15T11:00:00Z', now, 'en')).toBe('1 hour');

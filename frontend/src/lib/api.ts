@@ -2149,8 +2149,10 @@ export const api = {
   // /hosts inventory — one row per host/pod emitting metrics in the
   // window (v0.8.449, Wave 3 A4). Window clamped to ≤6h server-side.
   hosts: (fromNs: number, toNs: number) =>
-    get<import('./types').HostRow[] | null>(
+    get<import('./types').HostList>(
       `/api/hosts?from=${fromNs}&to=${toNs}`),
+  /** Açık servis problemleri, ince satır ("Dikkat" sütunu). */
+  hostProblems: () => get<import('./types').HostProblems>('/api/hosts/problems'),
   // Entity neighbours (entity modeli) — servis → host'lar, host → servisler.
   entityNeighbours: (id: string) =>
     get<import('./types').EntityNeighbours>(`/api/entity/neighbours?id=${encodeURIComponent(id)}`),
@@ -2162,6 +2164,12 @@ export const api = {
   hostStack: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostStack>(
       `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  /** Uygulamanın KENDİ ölçtüğü CPU / bellek; pod sayfasının yedeği. */
+  hostAppUsage: (host: string, toNs: number, place: { cluster?: string; namespace?: string }, signal?: AbortSignal) =>
+    get<import('./types').HostAppReading>(
+      `/api/hosts/app-usage?host=${encodeURIComponent(host)}&cluster=${encodeURIComponent(place.cluster ?? '')}&namespace=${encodeURIComponent(place.namespace ?? '')}&to=${toNs}`, signal),
+  hostPlace: (host: string, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').HostPlace>(`/api/hosts/place?host=${encodeURIComponent(host)}&to=${toNs}`, signal),
   // Tek sunucunun son logları; kaynağı (server_logs ya da ana log deposu) sunucu seçer.
   hostLogs: (p: { host: string; service?: string; from: number; to: number; severity?: number; limit?: number }, signal?: AbortSignal) =>
     get<import('./types').HostLogsResponse>(`/api/hosts/logs?${qs(p)}`, signal),
@@ -2637,6 +2645,12 @@ export const api = {
   // ── /v0.10.1306 ──
   clusterNodes: (cluster: string) =>
     get<ClusterNodesResponse>(`/api/clusters/nodes?cluster=${encodeURIComponent(cluster)}`),
+  /** Node sayfası: en çok kullanan pod'lar / kök disk. instance = node-exporter host'u (IP ya da node adı). */
+  nodeTopPods: (cluster: string, node: string, signal?: AbortSignal) =>
+    get<import('./types').NodeTopPods>(`/api/clusters/nodes/top-pods?cluster=${encodeURIComponent(cluster)}&node=${encodeURIComponent(node)}`, signal),
+  nodeDisk: (cluster: string, instance: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').NodeDisk>(`/api/clusters/nodes/disk?cluster=${encodeURIComponent(cluster)}` +
+      `&instance=${encodeURIComponent(instance)}&from=${fromNs}&to=${toNs}`, signal),
   clusterSummary: (cluster: string) =>
     get<ClusterSummary>(`/api/clusters/summary?cluster=${encodeURIComponent(cluster)}`),
   /** v0.10.2185 — genel görünümün tüm kartları (sunucu anlık görüntüsü). */
@@ -2756,10 +2770,12 @@ export const api = {
   // namespace (v0.10.2192, opsiyonel) — namespace detayının kapsamlı
   // envanteri: faz / node / limit sorguları o namespace'e daralır
   // (cluster-geneli seri tavanı detayı "0/180 çalışıyor" bırakıyordu).
-  clusterPods: (cluster: string, podRe?: string, namespace?: string) =>
+  // pod (opsiyonel) — TEK pod, tam adla: pod sayfası listeyi (ilk 500) okumaz.
+  clusterPods: (cluster: string, podRe?: string, namespace?: string, pod?: string) =>
     get<ClusterPodsResponse>(`/api/clusters/pods?cluster=${encodeURIComponent(cluster)}` +
       (podRe ? `&podRe=${encodeURIComponent(podRe)}` : '') +
-      (namespace ? `&namespace=${encodeURIComponent(namespace)}` : '')),
+      (namespace ? `&namespace=${encodeURIComponent(namespace)}` : '') +
+      (pod ? `&pod=${encodeURIComponent(pod)}` : '')),
   // v0.10.2195 — pod → trace kapsamı entity modelinden (pod kenarı / iş yükü servisi).
   // v0.10.2233 (Entity S3) — span k8s alanları → entity yolu (tek cluster çözümü sunucuda).
   entityPaths: (hints: import('./types').EntityPathHint[], at: number, workloads: boolean, signal?: AbortSignal) =>
@@ -2785,6 +2801,16 @@ export const api = {
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
   clusterPodThrottle: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<ClusterPodThrottle>(`/api/clusters/pods/throttle?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
+  // Bellek cümlesi: sabit son 6 saat, sayfanın aralığı gitmez.
+  clusterPodMemoryTrend: (cluster: string, namespace: string, pod: string, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodMemoryTrend>(`/api/clusters/pods/memory-trend?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}`, signal),
+  clusterPodSiblingsMemory: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodSiblingsMemory>(`/api/clusters/pods/siblings-memory?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
+  clusterPodNetwork: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodNetwork>(`/api/clusters/pods/network?cluster=${encodeURIComponent(cluster)}` +
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
   // UI-managed logstore backend (v0.8.232, admin). Test builds +
   // pings a candidate config WITHOUT touching the live backend —
@@ -2976,6 +3002,21 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(b),
     }),
+  // Sunucu ekle: paket POST yanıtı dosya olarak kaydedilir; token yalnız ZIP'in içinde.
+  opampInstall: (signal?: AbortSignal) => get<import('./types').OpampInstall>('/api/admin/opamp/install', signal),
+  putOpampInstall: (b: import('./types').OpampInstallInput) =>
+    request<{ settings: import('./types').OpampInstallSettings }>('/api/admin/opamp/install', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b),
+    }),
+  downloadOpampPackage: async (b: { env: string; fleet: string; days: number }): Promise<{ id: string; fileName: string }> => {
+    const out = { id: '', fileName: '' };
+    await downloadFile('/api/admin/opamp/packages', 'coremetry-agent.zip',
+      (h, fileName) => { out.id = h.get('X-Coremetry-Package') ?? ''; out.fileName = fileName; },
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    return out;
+  },
+  revokeOpampPackage: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/opamp/packages/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // Remote config (dilim 2a). Yazmalar admin; prod'a ulaşan yayın ikinci onay bekler.
   opampConfigs: (signal?: AbortSignal) => get<{ layers: import('./types').OpampLayer[]; ready: boolean }>('/api/opamp/configs', signal),
   opampConfig: (id: string, signal?: AbortSignal) =>
@@ -5182,15 +5223,15 @@ function downloadEvalset(path: string): Promise<void> {
 // downloadFile — v0.10.1646: ek dosya indirme sözleşmesinin tek gövdesi
 // (Content-Disposition dosya adı, 401 → oturum akışı); evalset ve
 // /ai etkileşim CSV'si paylaşır.
-async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers) => void): Promise<void> {
-  const r = await fetch(API_BASE + path, { credentials: 'include' });
+async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers, fileName: string) => void, init?: RequestInit): Promise<void> {
+  const r = await fetch(API_BASE + path, { ...init, credentials: 'include' });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
   const blob = await r.blob();
-  onHeaders?.(r.headers);
   let fname = fallbackName;
   const m = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '');
   if (m) fname = m[1];
+  onHeaders?.(r.headers, fname);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = fname;
