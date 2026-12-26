@@ -382,7 +382,8 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		"error_message_search.go": true,
 		// 2026-12-26 (Explore S4) — SAF telemetri: /api/spans/compare'in iki okuması, tek
 		// FROM'ları spans (zaman sınırlı, LIMIT, max_execution_time).
-		"spans_compare.go": true,
+		"spans_compare.go":      true,
+		"spans_contribution.go": true,
 		// TAŞINMAZ ÜÇÜNCÜ SINIF: sysstats.go + cluster.go system.* okuyor.
 		// Bunlar NODE-LOKAL tablolar; RoundRobin'e verilirse disk/utilizasyon
 		// panelleri her çağrıda BAŞKA node'u raporlar (SQL konsolunun in-order
