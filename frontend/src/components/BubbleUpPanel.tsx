@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { BubbleUpResult, FilterExpr } from '@/lib/types';
 import { api } from '@/lib/api';
 import { encodeFilters } from '@/lib/urlState';
+import { clusterRuleParam } from '@/lib/clusterRule';
 import { Spinner } from './Spinner';
 import { Chip } from './ui/Chip';
 import { fmtNum } from '@/lib/utils';
@@ -26,7 +27,7 @@ function fmtPct(r: number): string {
 // remounts hit the 60s server cache.
 
 export function BubbleUpPanel({
-  baseline, selection, baselineDsl, selectionDsl, from, to, onApplyFilter, baseWindow,
+  baseline, selection, baselineDsl, selectionDsl, from, to, onApplyFilter, baseWindow, clusterRule,
 }: {
   baseline: FilterExpr[];
   selection: FilterExpr[];
@@ -46,6 +47,8 @@ export function BubbleUpPanel({
   // (+ baselineDsl). `selection` / `selectionDsl` bu kipte yok sayılır.
   // Uç: /api/spans/bubbleup/compare.
   baseWindow?: { from: number; to: number };
+  // Explore cluster adı kuralı (lib/clusterRule); yalnız spanBubbleUp kipinde.
+  clusterRule?: boolean;
 }) {
   const [data, setData] = useState<BubbleUpResult | null | undefined>(undefined);
 
@@ -63,6 +66,8 @@ export function BubbleUpPanel({
         selFilters: selection.length ? encodeFilters(selection) : undefined,
         dsl: baselineDsl?.trim() || undefined,
         selDsl: selectionDsl?.trim() || undefined,
+        clusterRule: clusterRule
+          ? clusterRuleParam(JSON.stringify(baseline), JSON.stringify(selection), baselineDsl, selectionDsl) : undefined,
       });
     req
       .then(r => setData(r ?? null))
@@ -70,7 +75,7 @@ export function BubbleUpPanel({
   }, [
     // Stringify both sides so the deps shape is stable.
     JSON.stringify(baseline), JSON.stringify(selection), baselineDsl, selectionDsl, from, to,
-    baseWindow?.from, baseWindow?.to,
+    baseWindow?.from, baseWindow?.to, clusterRule,
   ]);
 
   if (data === undefined) {

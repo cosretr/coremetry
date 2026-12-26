@@ -2281,7 +2281,7 @@ func traceScopedChipKey(key string) bool {
 	}
 	k := strings.TrimPrefix(key, "span.")
 	switch k {
-	case OpGroupFilterKey, RouteShapeFilterKey, NameShapeFilterKey, StmtHashFilterKey:
+	case OpGroupFilterKey, RouteShapeFilterKey, NameShapeFilterKey, StmtHashFilterKey, ClusterRuleKey:
 		return false
 	}
 	if _, ok := wellKnown[k]; ok {

@@ -199,6 +199,7 @@ func (s *Server) serveCached(w http.ResponseWriter, r *http.Request, key string,
 	start := time.Now() // v0.10.1817 — Server-Timing total (yalnız kaydedicili uçlarda basılır)
 	tag := chstore.RouteQueryTag(r.Pattern, r.URL.Path)
 	tagged := func(ctx context.Context) (any, error) { return fn(chstore.WithQueryTag(ctx, tag)) }
+	key += clusterRuleKeyTag(r.URL.RawQuery) // cluster_rule.go — bilinen adlar cevabı değiştirir
 	body, tier, err := s.cachedJSON(r.Context(), key, ttl, r.URL.Query().Get("refresh") == "1", tagged)
 	if err != nil {
 		setServerTiming(w, r, start, "")

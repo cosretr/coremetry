@@ -50,6 +50,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -99,6 +100,7 @@ type metricPanelAsk struct {
 	FilterGroup string            `json:"filterGroup,omitempty"` // span (Explore OR grubu)
 	DSL         string            `json:"dsl,omitempty"`         // span
 	Field       string            `json:"field,omitempty"`       // span
+	ClusterRule bool              `json:"clusterRule,omitempty"` // span: Explore cluster adı kuralı (cluster_rule.go)
 	Unit        string            `json:"unit,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Vars        map[string]string `json:"vars,omitempty"` // dashboard: GÜVENİLEN TEK istemci girdisi
@@ -190,10 +192,11 @@ func metricPanelLocTR(l metricPanelLoc) string {
 type metricPanelQuery struct {
 	Src, PromQL, MetricName, Service, Agg, GroupBy, Filters, FilterGroup, DSL, Field string
 	Unit                                                                             string
+	ClusterRule                                                                      bool
 }
 
 func (q metricPanelQuery) identity() []string {
-	return []string{q.Src, q.PromQL, q.MetricName, q.Service, q.Agg, q.GroupBy, q.Filters, q.FilterGroup, q.DSL, q.Field}
+	return []string{q.Src, q.PromQL, q.MetricName, q.Service, q.Agg, q.GroupBy, q.Filters, q.FilterGroup, q.DSL, q.Field, strconv.FormatBool(q.ClusterRule)}
 }
 
 // sameQuery — SAF: iki çözümün sorgu alanları (birim/başlık hariç) bayt bayt aynı mı.
@@ -209,7 +212,7 @@ func (q metricPanelQuery) sameQuery(o metricPanelQuery) bool {
 
 func metricPanelQueryFromAsk(p *metricPanelAsk) metricPanelQuery {
 	return metricPanelQuery{Src: p.Src, PromQL: p.PromQL, MetricName: p.MetricName, Service: p.Service, Agg: p.Agg,
-		GroupBy: p.GroupBy, Filters: p.Filters, FilterGroup: p.FilterGroup, DSL: p.DSL, Field: p.Field, Unit: p.Unit}
+		GroupBy: p.GroupBy, Filters: p.Filters, FilterGroup: p.FilterGroup, DSL: p.DSL, Field: p.Field, Unit: p.Unit, ClusterRule: p.ClusterRule}
 }
 
 // describe — SAF: modelin ve kartın okuduğu tek satır sorgu özeti.
@@ -657,6 +660,12 @@ func (s *Server) metricPanelPrepare(ctx context.Context, rd metricPanelReads, r 
 		}
 		return ex, nil
 	case metricPanelSrcSpan:
+		desc := q.describe()
+		if q.ClusterRule { // grafiğin kendi isteğiyle aynı çeviri
+			v := url.Values{"groupBy": {q.GroupBy}, "filters": {q.Filters}, "dsl": {q.DSL}, "filterGroup": {q.FilterGroup}}
+			rewriteClusterRule(v)
+			q.GroupBy, q.Filters, q.DSL, q.FilterGroup = v.Get("groupBy"), v.Get("filters"), v.Get("dsl"), v.Get("filterGroup")
+		}
 		filters, err := parseFiltersAndDSL(q.Filters, q.DSL)
 		if err != nil {
 			return metricPanelExec{}, explainBadArgs("panel filtresi / DSL geçersiz: " + err.Error())
@@ -665,7 +674,7 @@ func (s *Server) metricPanelPrepare(ctx context.Context, rd metricPanelReads, r 
 		if err != nil {
 			return metricPanelExec{}, explainBadArgs("panel filtre grubu geçersiz: " + err.Error())
 		}
-		ex := metricPanelExec{Query: q.describe()}
+		ex := metricPanelExec{Query: desc}
 		if r.By != "" {
 			ex.Notes = append(ex.Notes, "kırılım çipi yalnız PromQL panellerinde uygulanır — sorgu olduğu gibi koştu")
 		}
@@ -728,6 +737,10 @@ func (s *Server) buildMetricPanelExplain(ctx context.Context, subj aiSubject) (e
 		brushStep = metricPanelBrushStep(subj.BrushTo.Sub(subj.BrushFrom), step)
 	}
 	key := metricPanelCacheKey(srcName, subj.ID, r.Query, ex.Query, r.By, qFrom, qTo, step, subj.BrushFrom, subj.BrushTo, subj.Series, subj.Cmp)
+	if r.Query.ClusterRule {
+		s.clusterRuleLoader().ensure(ctx)
+		key += clusterRuleKeyTag(chstore.ClusterRuleKey)
+	}
 	var res metricPanelCached
 	if !s.metricChartCacheGet(ctx, key, &res) {
 		qctx, cancel := context.WithTimeout(ctx, metricChartQueryTimeout)

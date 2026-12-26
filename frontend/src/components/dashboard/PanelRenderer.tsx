@@ -9,6 +9,7 @@ import type {
  TailPoint } from '@/lib/types';
 import { timeRangeToNs, substituteVars } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
+import { wideSplitParam } from '@/lib/splitKeys';
 import { normalizeUnit } from '@/lib/units'; // v0.10.506 (D9)
 import type { MetricResultMeta, SpanMetricExactFields } from '@/lib/types';
 import { useLang } from '@/lib/i18n';
@@ -723,7 +724,7 @@ function TopNPanel({ cfg, range, height, panelId }: {
     const windowSec = topNWindowSec(from, to);
     setRows(undefined); setError(null);
     api.spanMetricTopN({
-      agg: cfg.agg, field: cfg.field, groupBy: cfg.groupBy,
+      agg: cfg.agg, field: cfg.field, groupBy: cfg.groupBy, wideSplit: wideSplitParam(cfg.groupBy),
       filters: cfg.filters, dsl: cfg.dsl,
       from, to, step,
     }).then(r => {
@@ -886,7 +887,7 @@ function SpanMetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverrid
     if (step === null) return; // panel width not measured yet — defer
     setSeries(undefined); setError(null);
     api.spanMetricTopN({
-      agg: cfg.agg, field: cfg.field, groupBy: cfg.groupBy,
+      agg: cfg.agg, field: cfg.field, groupBy: cfg.groupBy, wideSplit: wideSplitParam(cfg.groupBy),
       filters: cfg.filters, dsl: cfg.dsl,
       from, to, step, top: DEFAULT_MAX_SERIES, // FAZ 1 — panelin çizdiği kadar; FE yeniden katlamaz
     }).then(r => { setSeries(r?.series ?? []); setCapped(r?.rowsCapped ?? false); setTail(r?.tail); setTotal(r?.totalSeries); setExact(r ? pickExact(r) : undefined); })
@@ -947,7 +948,7 @@ function singleValueSeries(cfg: StatPanelConfig | GaugePanelConfig, from: number
   return cfg.source === 'spanmetric'
     ? api.spanMetric({
         agg: cfg.span?.agg ?? 'count', field: cfg.span?.field,
-        groupBy: cfg.span?.groupBy, filters: cfg.span?.filters, dsl: cfg.span?.dsl,
+        groupBy: cfg.span?.groupBy, wideSplit: wideSplitParam(cfg.span?.groupBy), filters: cfg.span?.filters, dsl: cfg.span?.dsl,
         from, to, step: cfg.span?.step,
       })
     : api.metricQuery({

@@ -187,7 +187,7 @@ func scanOTLPExemplars(rows interface {
 // metricSeriesFPSQLTmpl — gk → fingerprint-set lookup for one chart's
 // series (v0.8.432, audit Faz B). %s slots: groupSelect, WHERE. The
 // groupSelect and filters are built with the SAME helpers the chart
-// query uses (groupKeyExpr / ApplyMetricFilters) so gk strings align
+// query uses (groupKeyExprMetric / ApplyMetricFilters) so gk strings align
 // with SpanMetricSeries.GroupKey byte-for-byte — the API joins the two
 // on that key. groupUniqArray(8) caps per-series identity fan-out
 // (instances collapsing into one display series).
@@ -238,7 +238,7 @@ func (s *Store) MetricSeriesFingerprints(ctx context.Context, f MetricQueryFilte
 		parts := make([]string, len(f.GroupBy))
 		var groupArgs []any
 		for i, k := range f.GroupBy {
-			expr, args := groupKeyExpr(k, true)
+			expr, args := groupKeyExprMetric(k)
 			parts[i] = expr
 			groupArgs = append(groupArgs, args...)
 		}

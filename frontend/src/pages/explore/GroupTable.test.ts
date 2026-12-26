@@ -282,6 +282,9 @@ describe('GroupTable sadeleştirme (v0.10.1823)', () => {
     expect(displaySeriesLabel('route=/api/orders')).toBe('route=/api/orders');
     expect(displaySeriesLabel('route=, method=GET')).toBe('route=(boş), method=GET');
     expect(displaySeriesLabel('method=GET, route=')).toBe('method=GET, route=(boş)');
+    expect(displaySeriesLabel('cluster=, service=api')).toBe('cluster belli değil, service=api');
+    expect(displaySeriesLabel('service=, cluster=', 'en')).toBe('service=(boş), cluster unknown');
+    expect(displaySeriesLabel('cluster=east')).toBe('cluster=east');
     expect(displaySeriesLabel('q=a=b')).toBe('q=a=b');
     expect(displaySeriesLabel('')).toBe('(boş)');
     expect(displaySeriesLabel('orders-api')).toBe('orders-api');

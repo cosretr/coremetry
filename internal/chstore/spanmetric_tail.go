@@ -17,7 +17,6 @@ import (
 	"context"
 	"math"
 	"sort"
-	"strings"
 )
 
 // TailPoint — kuyruk serilerinin bir bucket'taki ham toplamı ve o bucket'ta
@@ -65,7 +64,7 @@ func tailPreagg(dropped []SpanMetricSeries) []TailPoint {
 	return out
 }
 
-func seriesKey(s SpanMetricSeries) string { return strings.Join(s.GroupKey, "\x1f") }
+func seriesKey(s SpanMetricSeries) string { return seriesMapKey(s.GroupKey) }
 
 // dropTopN — all içinden kept'te OLMAYAN serileri döner (groupKey kimliği;
 // bir sorguda groupKey tekildir). trimTopNByArea kopya döndürdüğü için

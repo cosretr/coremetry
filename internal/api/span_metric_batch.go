@@ -178,6 +178,13 @@ func (s *Server) spanMetricBatch(w http.ResponseWriter, r *http.Request) {
 	// yükleniyor / redisi çok kullandığımızı düşünmüyorum" — for this
 	// endpoint that was literally true.
 	//
+	// Cluster adı kuralı (Explore'dan gelen /traces süzgeci, cluster_rule.go):
+	// gövde URL'de değil, ad listesi ve anahtar payı burada.
+	ruleText := append([]string{string(body.Filters), body.FilterGroup, body.DSL}, body.GroupBy...)
+	if clusterRuleKeyTag(ruleText...) != "" {
+		s.clusterRuleLoader().ensure(r.Context())
+	}
+	crTag := clusterRuleKeyTag(ruleText...)
 	// 30s soft TTL matches the client's staleTime, so a back-navigation
 	// inside the window is free; serveCached's SWR keeps it usable to 90s
 	// with a background refresh, and there is no poll on this query so the
@@ -187,7 +194,7 @@ func (s *Server) spanMetricBatch(w http.ResponseWriter, r *http.Request) {
 	// sözleşme; rollup /api/rollup/red planıyla AYNI kontrat).
 	s.serveCached(w, r, spanMetricBatchKey(body.From, body.To, body.Step, body.MaxDataPoints,
 		body.RateWindow, body.GroupBy, spanMetricBatchFilterKeyInput(string(body.Filters), body.FilterGroup), body.DSL, body.Search, specs, string(s.store.TraceRootDef()), body.RootOnly, body.HasError)+
-		spanMetricBatchTopNKeyTag(chstore.CurrentSpanMetricTopN()), 30*time.Second,
+		spanMetricBatchTopNKeyTag(chstore.CurrentSpanMetricTopN())+crTag, 30*time.Second,
 		func(ctx context.Context) (any, error) {
 			res, err := s.store.QuerySpanMetricMultiResult(ctx, f)
 			if err != nil {

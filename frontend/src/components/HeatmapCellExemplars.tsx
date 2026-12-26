@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEscLayer } from '@/lib/escLayer';
 import { Link } from 'react-router';
+import { clusterRuleParam } from '@/lib/clusterRule';
 import { api } from '@/lib/api';
 import { fmtSmart } from '@/lib/chartFmt';
 import { fmtClock, tsLong } from '@/lib/utils';
@@ -63,11 +64,13 @@ const EXEMPLAR_COLS: ColumnDef<TraceRow>[] = [
   { id: 'started',  label: 'Started',  width: 168, tone: () => 'faint' },
 ];
 
-export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exemplarTraceId, onClose }: Props & {
+export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exemplarTraceId, clusterRule, onClose }: Props & {
   // v0.9.393 — hücrenin SUNUCU-tarafı temsilci trace'i (heatmap yanıtındaki
   // exemplars ızgarasından). Arama sampled pencerede "No traces matched"
   // ölü ucuna düşse bile bu link her zaman GERÇEK bir trace'e gider.
   exemplarTraceId?: string;
+  // Explore cluster adı kuralı (lib/clusterRule); pano paneli geçmez.
+  clusterRule?: boolean;
 }) {
   const [traces, setTraces] = useState<TraceRow[] | null | undefined>(undefined);
   // sortIds: [] — bayat bir `?s_heatmap-cell-exemplars=` / kayıtlı sıralama
@@ -125,13 +128,14 @@ export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exempl
       maxMs: cell.highDurMs,
       filters: filters.length > 0 ? JSON.stringify(filters) : undefined,
       dsl: dsl,
+      clusterRule: clusterRule ? clusterRuleParam(JSON.stringify(filters), dsl) : undefined,
       sort: 'duration',
       order: 'desc',
       limit: 20,
     })
       .then(r => setTraces(r.traces ?? []))
       .catch(() => setTraces(null));
-  }, [cell.timeNs, cell.lowDurMs, cell.highDurMs, bucketWidthNs, filters, dsl]);
+  }, [cell.timeNs, cell.lowDurMs, cell.highDurMs, bucketWidthNs, filters, dsl, clusterRule]);
 
   return (
     <div
