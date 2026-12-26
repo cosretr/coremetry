@@ -5451,6 +5451,10 @@ export interface ServiceMetricThroughput {
   // tutmazsa seri birden çok ortamın verisini taşıyor OLABİLİR.
   // Sessiz kalmamalı: sayı makul göründüğü için kimse fark etmez.
   envAmbiguous?: boolean;
+  /** v0.10.2720 — VM'de ortam + cluster'ın canlı etiket değerlerine çözümü (CH'de yok). */
+  envScope?: HttpEnvScope;
+  /** v0.10.2720 — metrik servise bağlı ama seçili ortam / cluster'da seri yok. */
+  scopeEmpty?: boolean;
   unsupportedInstrument?: boolean;
   // v0.9.1268 — HANGİ DEPODA ARANDI ("ch" | "vm").
   //
@@ -12009,6 +12013,7 @@ export interface AnnotationItem {
   targetType?: 'problem' | 'anomaly' | 'event' | 'rollout';
   targetId?: string;
   link?: string;
+  version?: string; // v0.10.2720 — deploy / rollout'un getirdiği sürüm (yeniden başlatmada yok)
 }
 export interface AnnotationsResponse {
   items: AnnotationItem[] | null;

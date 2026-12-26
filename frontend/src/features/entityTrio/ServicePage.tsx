@@ -167,7 +167,7 @@ export default function ServicePage({ nav }: { nav: TrioNav }) {
           {classicGolden && (
             <section className="trio-card trio-golden">
               <ServiceOverview goldenOnly service={service} range={w.range} windowNs={windowNs} info={bundle.data?.service ?? null}
-                operations={bundle.data?.operations ?? []} endpoints={bundle.data?.endpoints ?? []} env={w.env}
+                operations={bundle.data?.operations ?? []} endpoints={bundle.data?.endpoints ?? []} env={w.env} cluster={scopeCluster}
                 onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} extraRegions={goldenExtra} />
             </section>
           )}

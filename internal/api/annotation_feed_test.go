@@ -20,3 +20,17 @@ func TestAnomalyAnnotation(t *testing.T) {
 		t.Fatalf("ML olay hedefi: %+v", ml)
 	}
 }
+
+// v0.10.2720 (H14) — sürüm ayrı alanda gider; yeniden başlatma sürüm getirmez.
+func TestRolloutAnnotationVersion(t *testing.T) {
+	dep := rolloutAnnotation(chstore.Rollout{TimeUnixNs: 7, Kind: "deploy", PodsRemoved: 2, VersionAfter: "1.4.2"}, "orders-api")
+	if dep.Version != "1.4.2" || dep.Title != "rollout ↻ 2 pod · 1.4.2" || dep.Kind != "rollout" || dep.TS != 7 || dep.TargetType != "rollout" {
+		t.Fatalf("sürümlü rollout: %+v", dep)
+	}
+	if re := rolloutAnnotation(chstore.Rollout{Kind: "restart", PodsRemoved: 1, VersionAfter: "1.4.2"}, "orders-api"); re.Version != "" || re.Title != "rollout ↻ 1 pod · 1.4.2" {
+		t.Fatalf("yeniden başlatma sürüm taşımamalı: %+v", re)
+	}
+	if k := rolloutAnnotation(chstore.Rollout{Source: "ksm", Kind: "deploy", Workload: "orders", Status: "done", VersionAfter: "2.0"}, "orders-api"); k.Title != "rollout ↻ orders · done · 2.0" || k.Version != "2.0" {
+		t.Fatalf("ksm satırı: %+v", k)
+	}
+}

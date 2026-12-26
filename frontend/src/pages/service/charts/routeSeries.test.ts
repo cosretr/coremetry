@@ -190,30 +190,14 @@ describe('Service Overview — Toplam çizgisi ve karo kaynak birliği (v0.9.799
     expect(src).toMatch(/loading=\{metricTputQ\.isLoading \|\| rtAvgQ\.isLoading\}/);
   });
 
-  it('🔴 Response time karosu: değer + sparkline + delta AYNI metrik serisinden', () => {
-    // v0.10.368 — metrik kipinde yükleme anında karo bekler (metricTilesPending);
-    // üç değer yine AYNI seriden, önek yalnız bekleme kapısı.
-    // v0.10.1360 — metrik kipinde DEĞER pencere avg'ı (HTTP Metrics ile aynı),
-    // yoksa aynı metrik serisinin son noktası; sparkline + eğilim deltası
-    // hâlâ AYNI seri (compare açıkken delta pencere vs önceki pencere).
-    expect(src).toMatch(/const rtValMs = rtFromWindow \? \(rtWinAvgMs as number\) : rtFromMetric \? \(rtAvgMsNow as number\) : p99Ms;/);
-    expect(src).toMatch(/val=\{rtTilePending \? '…' : rtValMs\.toFixed\(0\)\}/);
-    expect(src).toMatch(/spark=\{rtTilePending \? undefined : rtFromMetric \? rtAvgMsSeries : vals\(lat\?\.p99\)\}/);
-    expect(src).toMatch(/: computeDelta\(rtFromMetric \? rtAvgMsSeries : vals\(lat\?\.p99\)\);/);
-    expect(src).toMatch(/delta=\{rtTilePending \? null : rtDelta\}/);
-  });
-
-  it('🔴 Throughput karosu: değer + sparkline + delta AYNI metrik serisinden', () => {
-    expect(src).toMatch(/spark=\{metricTilesPending \? undefined : tputFromMetric \? metricRpsSeries : vals\(lat\?\.rate\)\}/);
-    expect(src).toMatch(/delta=\{metricTilesPending \? null : computeDelta\(tputFromMetric \? metricRpsSeries : vals\(lat\?\.rate\)\)\}/);
-    // Değer de aynı seriden (son nokta).
-    expect(src).toMatch(/const metricRpsNow = metricRpsSeries\.slice\(-1\)\[0\];/);
-  });
-
-  it('düşüş KARO BAŞINA ayrı — tek bayrak ikisini kilitlemez', () => {
-    // v0.10.1360 — pencere avg'ı da metrik kaynağı sayılır.
-    expect(src).toMatch(/const rtFromMetric = rtFromWindow \|\| rtAvgMsNow != null;/);
-    expect(src).toMatch(/const tputFromMetric = metricRpsNow != null;/);
+  // v0.10.2720 — karo değeri aralığın tamamı; değer, hâl ve fark ekranda
+  // pinli (Overview.tiles.render.test.tsx). Burada kalan: sparkline değerle
+  // aynı kaynaktan ve düşüş karo başına ayrı.
+  it('🔴 sparkline değerin kaynağından, düşüş KARO BAŞINA ayrı', () => {
+    expect(src).toMatch(/rtFromMetric \? rtAvgMsSeries : vals\(lat\?\.p99\)\}/);
+    expect(src).toMatch(/const tputSpark = tputFromMetric && metricRpsSeries\.length \? metricRpsSeries : vals\(lat\?\.rate\);/);
+    expect(src).toMatch(/const rtFromMetric = rtFromWindow \|\| \(rtAvgMsNow != null/);
+    expect(src).toMatch(/const tputFromMetric = metricMode \|\| \(metricTputTotal/);
     // Ve başlık kaynağı SÖYLÜYOR (dürüstlük deseni).
     expect(src).toMatch(/'Response time · P99 \(span\)'/);
     expect(src).toMatch(/'Throughput \(span\)'/);

@@ -241,9 +241,15 @@ export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pendin
   );
 }
 
-/** Rollout / deploy işaretleri (RED şeridi + Metrik panelleri). */
+/**
+ * Rollout / deploy işaretleri (RED şeridi + Metrik panelleri). v0.10.2720 (H14):
+ * bir sürüm bir işaret, etiketinde sürüm adı. Aynı sürüm deploy ve rollout
+ * satırı olarak (cluster başına da) gelir; ilki kalır. Eski sürüme dönüş yeni
+ * işarettir. Sürümü olmayan satır (yeniden başlatma) `label` ile çizilir.
+ */
 export function rolloutRegions(items: AnnotationItem[], label: string) {
-  return items.filter(a => a.kind === 'deploy' || a.kind === 'rollout')
-    .map(a => ({ fromSec: a.ts / 1e9, toSec: a.ts / 1e9 + 1, color: 'var(--text2)', label }));
+  let last: string | undefined;
+  return items.filter(a => a.kind === 'deploy' || a.kind === 'rollout').sort((a, b) => a.ts - b.ts)
+    .filter(a => { if (!a.version) return true; const same = a.version === last; last = a.version; return !same; })
+    .map(a => ({ fromSec: a.ts / 1e9, toSec: a.ts / 1e9 + 1, color: 'var(--text2)', label: a.version ? `▼ ${a.version}` : label }));
 }
-

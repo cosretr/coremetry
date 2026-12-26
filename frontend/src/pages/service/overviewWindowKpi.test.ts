@@ -5,15 +5,14 @@
 //     tutarlılık yapı gereği); compare → aynı avg `offset` ile;
 //   • pencere saniyesi sekmeyle aynı formül; 'prior' kaydırması = offset W
 //     (endpoint sayfasının pAvg'ı ile bayt-aynı);
-//   • değer çevirimi s → ms; hata / boş / NaN = değer yok + NEDEN;
-//   • delta eşikleri computeDelta ile aynı.
+//   • değer çevirimi s → ms; hata / boş / NaN = değer yok + NEDEN.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { windowQueries } from '@/lib/httpMetrics';
 import type { SpanMetricSeries } from '@/lib/types';
 import {
-  overviewWindowItems, overviewWindowKpi, overviewWindowOffsetSec, overviewWindowSec, windowDelta,
+  overviewWindowItems, overviewWindowKpi, overviewWindowOffsetSec, overviewWindowSec,
 } from './overviewWindowKpi';
 
 const one = (v: number): SpanMetricSeries[] => [{ groupKey: [], points: [{ time: 1, value: v }] }];
@@ -27,21 +26,24 @@ describe('Overview pencere sorguları = windowQueries({ app }, W)', () => {
       { id: 'wP50', expr: w.p50, instant: true },
       { id: 'wP95', expr: w.p95, instant: true },
       { id: 'wP99', expr: w.p99, instant: true },
+      { id: 'wErr5', expr: w.err5Count, instant: true }, // v0.10.2720
     ]);
   });
 
   it('compare açık → önceki pencerenin avg\'ı windowQueries(…, offset) ile', () => {
     const items = overviewWindowItems('cart', 900, 900);
-    expect(items).toHaveLength(5);
-    expect(items[4]).toEqual({ id: 'pAvg', expr: windowQueries({ app: 'cart' }, 900, '', 900).avg, instant: true });
-    expect(items[4].expr).toContain('offset 900s');
+    expect(items).toHaveLength(8);
+    const p = windowQueries({ app: 'cart' }, 900, '', 900); // v0.10.2720 — üç karonun önceki penceresi
+    expect(items.slice(6)).toEqual([{ id: 'pTotal', expr: p.total, instant: true }, { id: 'pErr5', expr: p.err5Count, instant: true }]);
+    expect(items[5]).toEqual({ id: 'pAvg', expr: windowQueries({ app: 'cart' }, 900, '', 900).avg, instant: true });
+    expect(items[5].expr).toContain('offset 900s');
   });
 
   it('prior kaydırması endpoint sayfasının offset W formülüyle aynı ifadeyi üretir', () => {
     const W = 1800;
     const ov = overviewWindowItems('cart', W, overviewWindowOffsetSec(W * 1e9));
     // endpointHttpQueries compare: windowQueries(sc, W, '', Math.max(60, Math.round(W))).
-    expect(ov[4].expr).toBe(windowQueries({ app: 'cart' }, W, '', Math.max(60, Math.round(W))).avg);
+    expect(ov[5].expr).toBe(windowQueries({ app: 'cart' }, W, '', Math.max(60, Math.round(W))).avg);
   });
 
   it('pencere saniyesi sekmeyle aynı (en az 60 s); prior kaydırması = round(W)', () => {
@@ -59,7 +61,7 @@ describe('Overview pencere sorguları = windowQueries({ app }, W)', () => {
     // v0.10.1429 — aile de geçer (gRPC: rpc_server_duration_* adları, ms → /1000); aile çözülene dek sorgu yok.
     expect(src).toContain('overviewWindowItems(service, ovWinSec, ovWinOffsetSec, envSel, family, infraEx)');
     expect(src).toContain('useHttpPromql(ovWinItems, { from, to }, metricMode && !!service && envReady)');
-    expect(src).toContain("useRedFamily(service, env, '', to, !!service && wantMetric)");
+    expect(src).toContain("useRedFamily(service, env, cluster, to, !!service && wantMetric)");
     expect(src).toContain('const envReady = httpEnvScopeReady(envScope) && fam.ready;');
   });
 });
@@ -97,16 +99,5 @@ describe('overviewWindowKpi', () => {
 
   it('bekleme bayrağı avg sorgusundan', () => {
     expect(overviewWindowKpi(res({}, {}, ['wAvg'])).avgPending).toBe(true);
-  });
-});
-
-describe('windowDelta', () => {
-  it('computeDelta eşikleri (±%0.5); önceki 0/yok → null', () => {
-    expect(windowDelta(110, 100)).toEqual({ pct: '10.0', dir: 'up' });
-    expect(windowDelta(90, 100)).toEqual({ pct: '10.0', dir: 'down' });
-    expect(windowDelta(100.2, 100)).toEqual({ pct: '0.2', dir: 'flat' });
-    expect(windowDelta(10, 0)).toBeNull();
-    expect(windowDelta(10, null)).toBeNull();
-    expect(windowDelta(null, 10)).toBeNull();
   });
 });
