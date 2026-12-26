@@ -7,6 +7,10 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2"
+
+	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
 // CHHealth — v0.5.319. Datadog-style ClickHouse dashboard payload.
@@ -31,7 +35,9 @@ type CHHealth struct {
 	// All three are needed because a misconfigured cluster name
 	// looks identical to standalone from the driver — only
 	// system.clusters confirms ZK actually wired the node up.
-	Topology     CHTopology         `json:"topology"`
+	Topology CHTopology `json:"topology"`
+	// Totals — üst kutuların gerçek sayıları (clickhouse_health_wide.go).
+	Totals       CHTotals           `json:"totals"`
 	SlowQueries  []CHSlowQuery      `json:"slowQueries"`
 	Merges       []CHMerge          `json:"merges"`
 	PartHotspots []CHPartHotspot    `json:"partHotspots"`
@@ -120,6 +126,7 @@ type CHClusterNode struct {
 }
 
 type CHSlowQuery struct {
+	Host        string  `json:"host"`
 	Query       string  `json:"query"`
 	ElapsedMs   float64 `json:"elapsedMs"`
 	MemoryMB    float64 `json:"memoryMb"`
@@ -168,14 +175,22 @@ type CHMerge struct {
 }
 
 type CHPartHotspot struct {
-	Database   string `json:"database"`
-	Table      string `json:"table"`
-	Parts      uint64 `json:"parts"` // active parts count
+	Host     string `json:"host"`
+	Database string `json:"database"`
+	Table    string `json:"table"`
+	Parts    uint64 `json:"parts"` // aktif parça, bütün bölümler
+	// MaxParts / Partition — en kalabalık bölüm; sınırlar o tabloya uygulanan
+	// parts_to_delay_insert / parts_to_throw_insert (0 = okunamadı).
+	MaxParts   uint64 `json:"maxPartsPerPartition"`
+	Partition  string `json:"partition"`
+	DelayLimit uint64 `json:"delayLimit,omitempty"`
+	ThrowLimit uint64 `json:"throwLimit,omitempty"`
 	RowsTotal  uint64 `json:"rowsTotal"`
 	BytesTotal uint64 `json:"bytesTotal"`
 }
 
 type CHReplicationLag struct {
+	Host          string `json:"host"`
 	Database      string `json:"database"`
 	Table         string `json:"table"`
 	QueueSize     uint32 `json:"queueSize"`
@@ -209,6 +224,7 @@ type CHAsyncInsert struct {
 // queue depth shows up; finished mutations age out of the table
 // after ~7 days and don't matter for live ops.
 type CHMutation struct {
+	Host       string `json:"host"`
 	Database   string `json:"database"`
 	Table      string `json:"table"`
 	Command    string `json:"command"`   // trimmed; full text would be unbounded
@@ -373,40 +389,6 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 			rows.Close()
 		}
 
-		// ── Slow queries (top 20 over the last 1h) ─────────────
-		// Bounded by event_time + LIMIT; partition-pruned via the
-		// query_log's own toYYYYMMDD(event_date) primary key.
-		if rows, err := s.store.Conn().Query(ctx, `
-			SELECT
-			  query,
-			  query_duration_ms                AS elapsed_ms,
-			  memory_usage / 1048576.0          AS memory_mb,
-			  read_rows,
-			  result_rows,
-			  toUnixTimestamp64Nano(toDateTime64(event_time, 9)) AS event_time_ns,
-			  user
-			FROM system.query_log
-			WHERE event_time >= now() - INTERVAL 1 HOUR
-			  AND type = 'QueryFinish'
-			  AND query_duration_ms > 500
-			ORDER BY query_duration_ms DESC
-			LIMIT 20
-			SETTINGS max_execution_time = 3`); err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var q CHSlowQuery
-				if err := rows.Scan(&q.Query, &q.ElapsedMs, &q.MemoryMB,
-					&q.ReadRows, &q.ResultRows, &q.EventTimeNs, &q.User); err != nil {
-					continue
-				}
-				// Truncate query body — UI shows full on hover.
-				if len(q.Query) > 600 {
-					q.Query = q.Query[:600] + "…"
-				}
-				out.SlowQueries = append(out.SlowQueries, q)
-			}
-		}
-
 		// ── In-flight merges ───────────────────────────────────
 		//
 		// v0.9.540 — İKİ BUG birden. Bu blok bugüne kadar HİÇ satır
@@ -429,7 +411,11 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 		//     (koordinatör panelinin v0.9.494 gerekçesi birebir aynı:
 		//     cluster() shard başına TEK replika okur, 2x2 kurulumda
 		//     4 yerine 2 node gösterir).
-		if rows, err := s.store.Conn().Query(ctx, inFlightMergesQuery(s.store.ClusterName())); err == nil {
+		// Bir düğüm cevap vermezse öteki düğümlerin birleştirmeleri yine görünsün;
+		// eksik düğümü kutular söyler (Totals.NodesAnswered).
+		mctx := chstore.WithQuerySettings(ctx, clickhouse.Settings{"skip_unavailable_shards": 1})
+		out.Totals.Merges = s.chMergeCount(mctx)
+		if rows, err := s.store.Conn().Query(mctx, inFlightMergesQuery(s.store.ClusterName())); err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var m CHMerge
@@ -443,34 +429,7 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 			// Sessiz yutma ARTIK YOK: ölçüm yapılamadıysa operatör
 			// bunu bilsin, boş listeyi "merge yok" sanmasın.
 			log.Printf("[admin/clickhouse] in-flight merges okunamadı: %v", err)
-		}
-
-		// ── Part hotspots ──────────────────────────────────────
-		// Tables with the most active parts. CH merges parts in
-		// the background; if the count grows >300 per partition
-		// the table is falling behind on merges → reads slow,
-		// SELECT plans fragment. Threshold at LIMIT level only
-		// (top 15 by part count).
-		if rows, err := s.store.Conn().Query(ctx, `
-			SELECT database, table,
-			       count()                  AS parts,
-			       sum(rows)                AS rows_total,
-			       sum(bytes_on_disk)       AS bytes_total
-			FROM system.parts
-			WHERE active = 1
-			GROUP BY database, table
-			ORDER BY parts DESC
-			LIMIT 15
-			SETTINGS max_execution_time = 3`); err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var p CHPartHotspot
-				if err := rows.Scan(&p.Database, &p.Table, &p.Parts,
-					&p.RowsTotal, &p.BytesTotal); err != nil {
-					continue
-				}
-				out.PartHotspots = append(out.PartHotspots, p)
-			}
+			out.Totals.Merges = measuredTotal(0, err)
 		}
 
 		// ── Async insert buffer (v0.5.346) ─────────────────────
@@ -511,57 +470,14 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		// ── In-flight mutations (v0.6.22) ─────────────────────
-		// system.mutations rows where is_done = 0. Each row =
-		// one ALTER … DELETE / UPDATE still rewriting parts.
-		// Healthy = 0 rows. Steady non-zero = mutation pattern
-		// faster than merges can keep up — recommend a switch
-		// to ReplacingMergeTree(version) or a tombstone column.
-		// command text is truncated to 200 chars so a giant
-		// IN(…) literal doesn't blow the panel layout.
-		if rows, err := s.store.Conn().Query(ctx, `
-			SELECT database, table,
-			       substring(command, 1, 200) AS command,
-			       parts_to_do                AS parts,
-			       dateDiff('millisecond', create_time, now64()) AS elapsed_ms,
-			       latest_fail_reason
-			FROM system.mutations
-			WHERE is_done = 0
-			ORDER BY parts DESC
-			LIMIT 20
-			SETTINGS max_execution_time = 3`); err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var m CHMutation
-				if err := rows.Scan(&m.Database, &m.Table,
-					&m.Command, &m.Parts, &m.ElapsedMs, &m.LatestFail); err != nil {
-					continue
-				}
-				out.Mutations = append(out.Mutations, m)
-			}
-		}
-
-		// ── Replication queue lag (clustered installs) ─────────
-		// system.replicas exists only on Replicated*MergeTree
-		// engines; silently empty on a single-shard deployment.
-		if rows, err := s.store.Conn().Query(ctx, `
-			SELECT database, table,
-			       queue_size,
-			       absolute_delay
-			FROM system.replicas
-			WHERE queue_size > 0 OR absolute_delay > 0
-			ORDER BY absolute_delay DESC
-			LIMIT 20
-			SETTINGS max_execution_time = 3`); err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var l CHReplicationLag
-				if err := rows.Scan(&l.Database, &l.Table, &l.QueueSize, &l.AbsoluteDelay); err != nil {
-					continue
-				}
-				out.Replication = append(out.Replication, l)
-			}
-		}
+		// ── Bütün düğümlerden: yavaş sorgular, parçalar, mutasyonlar,
+		// replikasyon gecikmesi ve kutuların sayıları ──────────
+		wide := s.chHealthWideCached(ctx)
+		merges := out.Totals.Merges
+		out.Totals = wide.Totals
+		out.Totals.Merges = merges
+		out.SlowQueries, out.PartHotspots = wide.SlowQueries, wide.PartHotspots
+		out.Mutations, out.Replication = wide.Mutations, wide.Replication
 
 		return out, nil
 	})
@@ -573,8 +489,8 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 func (h CHHealth) maxPartCount() uint64 {
 	var max uint64
 	for _, p := range h.PartHotspots {
-		if p.Parts > max {
-			max = p.Parts
+		if p.MaxParts > max {
+			max = p.MaxParts
 		}
 	}
 	return max
@@ -582,6 +498,6 @@ func (h CHHealth) maxPartCount() uint64 {
 
 // String — short summary line used in /admin/stats footer link.
 func (h CHHealth) String() string {
-	return fmt.Sprintf("CH health: %d slow / %d merges / max %d parts",
+	return fmt.Sprintf("CH health: %d slow / %d merges / max %d parts in one partition",
 		len(h.SlowQueries), len(h.Merges), h.maxPartCount())
 }

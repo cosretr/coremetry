@@ -359,14 +359,19 @@ export function runbook(cluster: string, db: string, table: string, sh: CHReplic
       ].join('\n');
     }
     case 'divergent': {
-      const low = [...sh.replicas].sort((a, b) => a.totalRows - b.totalRows)[0];
+      // Eksik host sunucudan gelir (parça kıyası); toplam satır merge aşamasına
+      // göre değişir, en az satırlı replika eksik olan olmayabilir.
+      const low = sh.divergentHost ?? '<host>';
       return [
-        `-- ${table} · shard ${sh.shard}: replikalar farklı satır tutuyor (${sh.divergentPartition ?? '?'}: %${(sh.divergencePct ?? 0).toFixed(1)})`,
-        `-- Eksik replikada (${low?.host ?? '<host>'}) koş:`,
-        `SYSTEM SYNC REPLICA ${q(table)};`,
+        `-- ${table} · shard ${sh.shard}: bir replikada parça eksik (${sh.divergentPartition ?? '?'}: %${(sh.divergencePct ?? 0).toFixed(1)})`,
+        `-- Bu partition için iki tarafta da bekleyen iş yok; SYNC tek başına eksik parçayı getirmez. DBA ile ilerleyin.`,
+        `-- Eksik replikada (${low}) koş:`,
+        `-- 1) Ayrılmış parça var mı, neden ayrılmış (salt okuma):`,
         `SELECT name, reason FROM system.detached_parts WHERE database = '${db}' AND table = '${table}';`,
-        `-- detached parça varsa: ALTER TABLE ${q(table)} ATTACH PART '<name>';`,
-        `-- kuyruk erimiyorsa: SYSTEM RESTART REPLICA ${q(table)};`,
+        `-- 2) Sebep anlaşıldıysa ve parça sağlamsa: ALTER TABLE ${q(table)} ATTACH PART '<name>';`,
+        `-- 3) Ayrılmış parça yoksa replika durumunu yeniden kur: SYSTEM RESTART REPLICA ${q(table)};`,
+        `-- 4) Bekle ve yeniden ölç:`,
+        `SYSTEM SYNC REPLICA ${q(table)};`,
       ].join('\n');
     }
     case 'missing_replica':

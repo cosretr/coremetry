@@ -80,7 +80,7 @@ func TestMergeInnerAliasesProdShape(t *testing.T) {
 				rs = append(rs, r)
 			}
 		}
-		d, _ := shardDecision(innerA, "", "", sh, hosts, rs, engineOf[innerA])
+		d, _ := shardDecision(innerA, "", "", sh, hosts, rs, engineOf[innerA], nil)
 		if d.Verdict != ReplicaOK || len(d.Missing) != 0 {
 			t.Errorf("shard %d: verdict=%s missing=%v hint=%s", sh, d.Verdict, d.Missing, d.Hint)
 		}
@@ -99,7 +99,7 @@ func TestMergeInnerAliasesDifferentZKStillFlagged(t *testing.T) {
 			rs = append(rs, r)
 		}
 	}
-	d, _ := shardDecision(innerA, "", "", 1, []string{"chnode01", "chnode02"}, rs, engineOf[innerA])
+	d, _ := shardDecision(innerA, "", "", 1, []string{"chnode01", "chnode02"}, rs, engineOf[innerA], nil)
 	if d.Verdict != ReplicaNoReplication {
 		t.Errorf("farklı ZK yolu no_replication olmalı, %s", d.Verdict)
 	}
@@ -118,7 +118,7 @@ func TestMergeInnerAliasesTrulyMissing(t *testing.T) {
 			rs = append(rs, r)
 		}
 	}
-	d, _ := shardDecision(innerA, "", "", 1, []string{"chnode01", "chnode02"}, rs, engineOf[innerA])
+	d, _ := shardDecision(innerA, "", "", 1, []string{"chnode01", "chnode02"}, rs, engineOf[innerA], nil)
 	if d.Verdict != ReplicaMissing || len(d.Missing) != 1 || d.Missing[0].Host != "chnode02" {
 		t.Errorf("chnode02 eksik replika olmalı: %s %v", d.Verdict, d.Missing)
 	}

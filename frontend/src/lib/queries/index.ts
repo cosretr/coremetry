@@ -25,7 +25,7 @@ export {
 export {
   useSystemStats, useReplicaHealth, useCardinality,
   useAuditLog,
-  useClickhouseHealth, useCHCoordinators, useDDLQueueHealth, useClusterMembers,
+  useClickhouseHealth, useCHHealthcheck, useCHCoordinators, useDDLQueueHealth, useClusterMembers,
   useRollupStatus,
   useElasticIndices, useElasticErrors, useTraceContext, useSqlSchema,
   useStatusPageConfig, useUpdateStatusPageConfig,

@@ -372,6 +372,66 @@ type DiskStat struct {
 	Forecast *DiskForecast `json:"forecast,omitempty"`
 }
 
+// DiskStats — her düğümün ClickHouse diskleri ve doluluk tahmini. İki tüketici:
+// GetSystemStats (disk paneli) ve ClickHouse sağlık kontrolü. Hata dönerse
+// okunabilen satırlar yine döner.
+//
+// system.disks is metadata — no scan, instant at any volume. Same
+// LOCAL-table caveat as system.parts above; without cluster_name we
+// report the node we happen to be connected to, which is honest as
+// far as it goes.
+//
+// v0.9.454 (operator-reported: "4 node'lu cluster'da yalnız 2
+// node'un diskini görüyorum") — cluster() her shard'dan TEK replika
+// okur; 2 shard × 2 replika = 4 node'da panel hep 2 node gösterir.
+// Disk kapasitesi NODE-düzeyi metadata'dır (parts'ın aksine veri
+// çift sayımı yoktur) → clusterAllReplicas her node'a gider.
+func (s *Store) DiskStats(ctx context.Context) ([]DiskStat, error) {
+	var out []DiskStat
+	disksSource, diskHost := "system.disks", "''"
+	diskSettings := "max_execution_time = 5"
+	if cn := strings.TrimSpace(s.cfg.ClusterName); cn != "" {
+		disksSource, diskHost = "clusterAllReplicas('"+cn+"', system.disks)", "hostName()"
+		// v0.10.901 — CollectDisks (spool_ops.go) ile parite: bir düğüm
+		// erişilemezken panel (ve v0.10.901 disk rozetleri) topluca düşmesin.
+		diskSettings = "skip_unavailable_shards = 1, max_execution_time = 5"
+	}
+	rows, err := s.conn.Query(ctx, fmt.Sprintf(`
+		SELECT %s AS host, name, path,
+		       total_space, free_space, unreserved_space, keep_free_space
+		FROM %s
+		ORDER BY host, name
+		SETTINGS %s`, diskHost, disksSource, diskSettings))
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var d DiskStat
+		if err = rows.Scan(&d.Host, &d.Name, &d.Path,
+			&d.TotalBytes, &d.FreeBytes, &d.UnreservedBytes, &d.KeepFreeBytes); err != nil {
+			break
+		}
+		out = append(out, d)
+	}
+	rows.Close()
+	if err == nil {
+		err = rows.Err()
+	}
+	// v0.10.901 — disk satırına "kaç gün kaldı": evaluator'ın açık
+	// self-disk-eta satırından (5 s memo'lu snapshot; ek sorgu yok, her
+	// pod'dan okunur). Soft-fail: snapshot düşerse chip yok, panel kalır.
+	if len(out) > 0 {
+		if snap, serr := s.OpenProblemsSnapshot(ctx); serr == nil {
+			attachDiskForecast(out, snap.All())
+		} else {
+			log.Printf("[sysstats] disk forecast: açık problem snapshot'ı okunamadı: %v", serr)
+		}
+		// v0.10.911 — problemsiz disklere 7 günlük tarihçe tahmini.
+		s.attachDiskHistory(ctx, out, time.Now())
+	}
+	return out, err
+}
+
 // UsedBytes is the occupied portion of the volume.
 func (d DiskStat) UsedBytes() uint64 {
 	if d.TotalBytes < d.FreeBytes {
@@ -496,58 +556,14 @@ func (s *Store) GetSystemStats(ctx context.Context) (*SystemStats, error) {
 	}
 
 	// ── Disk capacity (v0.9.289, operator ask) ──────────────────
-	// system.disks is metadata — no scan, instant at any volume. Same
-	// LOCAL-table caveat as system.parts above; without cluster_name we
-	// report the node we happen to be connected to, which is honest as
-	// far as it goes.
-	//
-	// v0.9.454 (operator-reported: "4 node'lu cluster'da yalnız 2
-	// node'un diskini görüyorum") — cluster() her shard'dan TEK replika
-	// okur; 2 shard × 2 replika = 4 node'da panel hep 2 node gösterir.
-	// Disk kapasitesi NODE-düzeyi metadata'dır (parts'ın aksine veri
-	// çift sayımı yoktur) → clusterAllReplicas her node'a gider.
-	//
 	// Failure is NOT fatal: a credential without access to system.disks
 	// just leaves the section empty, exactly like the storage query
 	// above. /admin/stats must never go blank over an optional panel.
-	disksSource, diskHost := "system.disks", "''"
-	diskSettings := "max_execution_time = 5"
-	if cn := strings.TrimSpace(s.cfg.ClusterName); cn != "" {
-		disksSource, diskHost = "clusterAllReplicas('"+cn+"', system.disks)", "hostName()"
-		// v0.10.901 — CollectDisks (spool_ops.go) ile parite: bir düğüm
-		// erişilemezken panel (ve v0.10.901 disk rozetleri) topluca düşmesin.
-		diskSettings = "skip_unavailable_shards = 1, max_execution_time = 5"
-	}
-	if drows, derr := s.conn.Query(ctx, fmt.Sprintf(`
-		SELECT %s AS host, name, path,
-		       total_space, free_space, unreserved_space, keep_free_space
-		FROM %s
-		ORDER BY host, name
-		SETTINGS %s`, diskHost, disksSource, diskSettings)); derr == nil {
-		for drows.Next() {
-			var d DiskStat
-			if err := drows.Scan(&d.Host, &d.Name, &d.Path,
-				&d.TotalBytes, &d.FreeBytes, &d.UnreservedBytes, &d.KeepFreeBytes); err != nil {
-				break
-			}
-			out.Disks = append(out.Disks, d)
-		}
-		drows.Close()
-	} else {
+	disks, derr := s.DiskStats(ctx)
+	if derr != nil {
 		log.Printf("[sysstats] disks query: %v — surfacing dashboard without disk capacity", derr)
 	}
-	// v0.10.901 — disk satırına "kaç gün kaldı": evaluator'ın açık
-	// self-disk-eta satırından (5 s memo'lu snapshot; ek sorgu yok, her
-	// pod'dan okunur). Soft-fail: snapshot düşerse chip yok, panel kalır.
-	if len(out.Disks) > 0 {
-		if snap, serr := s.OpenProblemsSnapshot(ctx); serr == nil {
-			attachDiskForecast(out.Disks, snap.All())
-		} else {
-			log.Printf("[sysstats] disk forecast: açık problem snapshot'ı okunamadı: %v", serr)
-		}
-		// v0.10.911 — problemsiz disklere 7 günlük tarihçe tahmini.
-		s.attachDiskHistory(ctx, out.Disks, time.Now())
-	}
+	out.Disks = disks
 
 	// ── Server utilisation (v0.9.290, operator ask) ─────────────
 	// Three system tables, one round trip, folded to (host, key, value)

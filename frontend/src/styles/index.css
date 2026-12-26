@@ -44,3 +44,5 @@
 @source '../pages/login';
 /* CoSRE Faz C2 — /sre/report/:id rapor sayfası (pages/sre). */
 @source '../pages/sre';
+/* ClickHouse sayfasının Sağlık kontrolü bölümü (yönetim). */
+@source '../pages/adminch';

@@ -19147,3 +19147,10 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   Kısa sözcükler `hostAttentionText.ts`. %85 ve 5 dakika sunucuda da uygulanır; test iki tarafı karşılaştırır.
 - **Boş hücre denetlendi demektir, "—" denetlenemedi** (nedeni ipucunda). Açık problem listesi kesikse boş hücre yazılmaz.
 - **Bilinen sınır:** Problem'in cluster'ı kurala girmez; aynı adlı pod iki cluster'da varsa ikisi de işaretlenir.
+
+## 2026-12-26 — ClickHouse sağlık kontrolü ve replika farkı kuralı
+- ClickHouse sayfasının başına "Sağlık kontrolü" geldi (`GET /api/admin/clickhouse/healthcheck`, yönetici, 60 sn saklanır, düğmeyle yenilenir). Salt okuma: ayar yazmaz, onarım başlatmaz, Problem ya da bildirim açmaz. Ölçülemeyen kontrol ve cevap vermeyen sunucu "ölçülemedi"dir, sağlıklı sayılmaz.
+- Replika farkı artık satır sayısıyla değil parçayla ölçülür: yalnız yazımı bitmiş partition'da (saatlik +1 saat, günlük +3 saat, aylık +24 saat; partition'sız tabloda en az 1 saattir duran parça) ve o partition için iki tarafta da kuyruk boşken, bir replikada olup eşinde blok aralığına hiç değinilmeyen parça "eksik" sayılır. Neden: satır sayısı Replacing / Aggregating tablolarda merge aşamasına göre değişir ve yazılan partition her an farklıdır; prod'da alarm üç dakikada shard değiştirdi. %2 ve 5000 satır eşikleri aynen kaldı.
+- Tablonun bütün kuyruğunun boş olması aranmaz: yoğun tabloda kuyruk hiç sıfır olmaz ve gerçek kayıp görünmezdi.
+- Üst kutular tabloların LIMIT'li boyunu değil bütün sunuculardan ayrı sayılan değeri gösterir. Parça baskısı tek partition'daki en çok parçadır; tonu tablonun gerçek `parts_to_delay_insert` sınırına göredir (yarısı uyarı, sınır hata).
+- Eşik kaynakları `internal/api/clickhouse_healthcheck_verdicts.go` başında tek tek yazılıdır; kodda olan eşik yeniden tanımlanmadı.
