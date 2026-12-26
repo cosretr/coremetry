@@ -52,7 +52,7 @@ const SYNC_KEY = msSyncKey('explore-v2'); // v0.10.289 — ad alanı tek yerden
 const PANEL_HEIGHT = 200;
 
 export const QueryPanel = memo(function QueryPanel({
-  panel, mode, hiddenLabels, focusedLabel, zoomWindow, onZoom, onZoomReset, onExemplarClick, logScale, onPin, xRange, onAsk,
+  panel, mode, hiddenLabels, focusedLabel, zoomWindow, onZoom, onZoomReset, onExemplarClick, logScale, onPin, xRange, onAsk, legend,
 }: {
   panel: PanelData;
   mode: TSMode;
@@ -71,6 +71,7 @@ export const QueryPanel = memo(function QueryPanel({
   onPin?: () => void;
   // v0.10.1435 — "✨ CoSRE'ye sor" (panelin ⋯ menüsünde; formül panelinde yok).
   onAsk?: () => void;
+  legend?: boolean;     // kendi lejantı (altında GroupTable yoksa)
 }) {
   // S2/Y9 — "Diğer" toplanabilir ölçüde (istek sayısı) öteki çizgilerin hepsinden
   // büyük olabilir ve ekseni ezer: orada yalnız yığında çizilir. Tabloda hep var.
@@ -193,9 +194,9 @@ export const QueryPanel = memo(function QueryPanel({
                     .map(pt => ({ time: pt.time, value: pt.value as number })) }],
                 }))
               : undefined}
-            hiddenNames={hiddenLabels}
+            hiddenNames={legend ? undefined : hiddenLabels}
             focusedLabel={focusedLabel}
-            hideLegend
+            hideLegend={!legend}
             xRange={zoomWindow ?? xRange}
             regions={exploreRegions(panel)}
             thresholds={exploreThresholds(panel)}

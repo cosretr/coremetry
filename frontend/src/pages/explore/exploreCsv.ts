@@ -54,3 +54,12 @@ export function panelsToCSV(panels: PanelData[]): string {
   }
   return lines.join('\n') + '\n';
 }
+
+/** Boyutlar ve A/B tablosunun CSV'sini indirir. */
+export function saveCSV(text: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = `coremetry-explore-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}

@@ -487,7 +487,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
   return out;
 }
 
-export function PanelStack({ panels, viz, hiddenKeys, focusKey, zoomWindow, onZoom, onZoomReset, onExemplarClick, logScale, onPin, pinnableLetters, xRange, onAsk }: {
+export function PanelStack({ panels, viz, hiddenKeys, focusKey, zoomWindow, onZoom, onZoomReset, onExemplarClick, logScale, onPin, pinnableLetters, xRange, onAsk, legend }: {
   panels: PanelData[];
   viz: 'line' | 'area' | 'bars' | 'stacked';
   hiddenKeys: Set<string>;          // `${letter}:${label}`
@@ -507,6 +507,8 @@ export function PanelStack({ panels, viz, hiddenKeys, focusKey, zoomWindow, onZo
   pinnableLetters?: Set<string>;
   // v0.10.1435 — "✨ CoSRE'ye sor" (harf başına; formül panelinde yok).
   onAsk?: (letter: string) => void;
+  /** Altında GroupTable olmayan grafik (A / B) lejantını kendi çizer. */
+  legend?: boolean;
 }) {
   // Per-panel projections of the global hidden/focus keys.
   const perPanel = useMemo(() => panels.map(p => {
@@ -533,6 +535,7 @@ export function PanelStack({ panels, viz, hiddenKeys, focusKey, zoomWindow, onZo
           onZoomReset={onZoomReset}
           onExemplarClick={onExemplarClick}
           logScale={logScale}
+          legend={legend}
           onPin={onPin && !p.isFormula && pinnableLetters?.has(p.letter)
             ? () => onPin(p.letter) : undefined}
           onAsk={onAsk && !p.isFormula ? () => onAsk(p.letter) : undefined} />

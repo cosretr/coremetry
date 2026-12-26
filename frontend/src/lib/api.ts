@@ -3489,6 +3489,9 @@ export const api = {
   // bellek / süre sınırında iki dilli hata gövdesi (dims.ts compareErrorText).
   spansCompare: (params: SpansCompareParams, signal?: AbortSignal) =>
     get<import('./types').SpansCompareResult>(`/api/spans/compare?${qs(params)}`, signal),
+  // spansContribution — "Fark nereden geliyor?" (explore-ab S7): yalnız düğmeyle.
+  spansContribution: (params: SpansContributionParams, signal?: AbortSignal) =>
+    get<import('./types').SpansContributionResult>(`/api/spans/contribution?${qs(params)}`, signal),
 
   // resolveMetric — "every metric is a doorway" D4. Resolves a MetricQuery
   // descriptor server-side: the descriptor rides as ?m=<base64url(JSON)> (the
@@ -5032,8 +5035,13 @@ export interface SpansCompareParams {
   filters?: string;     // JSON FilterExpr[]
   dsl?: string;
   filterGroup?: string; // verilirse `filters` yerine geçer
+  aFilters?: string;    // A ve B tarafı, JSON FilterExpr[]; ikisi birlikte
+  bFilters?: string;
   clusterRule?: 1;
 }
+
+/** `groupBy` yok: panelin beş boyutu sabittir. */
+export type SpansContributionParams = Omit<SpansCompareParams, 'groupBy'> & { measure?: 'duration' | 'slow' };
 
 export interface SpanMetricParams {
   agg: string;          // count | error_rate | p95 | …
