@@ -5,6 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Combobox } from '@/components/Combobox';
 import { Button, Chip } from '@/components/ui';
 import { api } from '@/lib/api';
+import { scopedKey } from '@/lib/useAttributeKeys';
+import { MAX_SPLIT_KEYS } from '@/lib/splitKeys';
+import { useT } from '@/lib/i18n';
 import { SUGGESTED_GROUPBY } from './presets';
 
 // SplitByPicker — group-by chips + a server-suggested key combobox
@@ -27,6 +30,9 @@ export function SplitByPicker({ value, onChange, metric, service }: {
 }) {
   const [draft, setDraft] = useState('');
   const metricMode = !!metric?.trim();
+  const tn = useT();
+  // Sınır yalnız EKLEMEYİ kapatır; 3'ten çok boyutlu eski sorgu olduğu gibi durur.
+  const full = !metricMode && value.length >= MAX_SPLIT_KEYS;
 
   // v0.9.953 (F3/Ö14c) — keşif penceresi sayfanın aralığından, BASAMAKLI.
   // Basamak hem sunucu cache anahtarına hem react-query anahtarına aynen
@@ -70,14 +76,17 @@ export function SplitByPicker({ value, onChange, metric, service }: {
       if (!seen.has(k)) { out.push(k); seen.add(k); }
     }
     for (const row of keysQ.data ?? []) {
-      if (!seen.has(row.key)) { out.push(row.key); seen.add(row.key); }
+      // Kaynak özniteliği `resource.` önekiyle: öneksiz ad span özniteliğinde
+      // aranır ve tek boş grup döner (Y5). Süzgeç önerileriyle aynı ad.
+      const k = scopedKey(row);
+      if (!seen.has(k)) { out.push(k); seen.add(k); }
     }
     return out;
   }, [keysQ.data, metricKeysQ.data, metricMode, value]);
 
   const add = (k: string) => {
     const t = k.trim();
-    if (!t || value.includes(t)) return;
+    if (!t || value.includes(t) || full) return;
     onChange([...value, t]);
     setDraft('');
   };
@@ -92,11 +101,15 @@ export function SplitByPicker({ value, onChange, metric, service }: {
           <b>{k}</b>
         </Chip>
       ))}
-      <Combobox value={draft} onChange={setDraft}
-        options={options}
-        placeholder="+ split key" width={160}
-        onEnter={() => add(draft)} />
-      {draft && (
+      {full
+        ? <span style={{ color: 'var(--text3)', fontSize: 12 }}>{tn('exploreP.cfg.splitMax').replace('{n}', String(MAX_SPLIT_KEYS))}</span>
+        : (
+          <Combobox value={draft} onChange={setDraft}
+            options={options}
+            placeholder="+ split key" width={160}
+            onEnter={() => add(draft)} />
+        )}
+      {draft && !full && (
         <Button variant="secondary" onClick={() => add(draft)}>Add</Button>
       )}
     </>

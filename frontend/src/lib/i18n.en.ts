@@ -841,6 +841,23 @@ export const EN: Record<string, string> = {
   'tracesP.diag.matchB': ' spans in this window match the filter, yet the trace list came back empty — the backend logged the query plan (',
   'tracesP.diag.nothing': 'Diagnostic: nothing in this window matches search + filters (trace-level: a span matching the search and spans matching each chip, anywhere in the trace) — the data or the predicate, not the list query.',
   'exploreP.formulaNoSource': 'The formula row is arithmetic over several queries — it has no single raw source',
+  'exploreP.others': 'Other', // S2
+  'exploreP.clusterUnknown': 'cluster unknown',
+  'filter.removeTip': 'Click ✕ to remove',
+  'filter.clusterRuleTip': 'Cluster name. If the span has none, the environment name is used when it matches a known cluster name.',
+  'exploreP.others.row': 'Other ({n} groups)',
+  'exploreP.others.row_one': 'Other (1 group)',
+  'exploreP.others.below': '{n} groups have fewer than {min} stored spans; they are not listed, they are in "Other".',
+  'exploreP.others.below_one': '1 group has fewer than {min} stored spans; it is not listed, it is in "Other".',
+  'exploreP.others.rest': '{n} more groups did not make the top list, they are in "Other".',
+  'exploreP.others.rest_one': '1 more group did not make the top list, it is in "Other".',
+  'exploreP.others.failed': '"Other" could not be calculated: the server returned no rows.',
+  'exploreP.others.noSource': '"Other" combines many groups; one filter cannot open its trace list.',
+  'exploreP.formula.unmatched': '{n} groups are missing from the formula because they are not in the list of every query.',
+  'exploreP.formula.unmatched_one': '1 group is missing from the formula because it is not in the list of every query.',
+  'exploreP.formula.noOthers': '"Other" is not used in the formula: it holds different groups in each query.',
+  'exploreP.formula.noMatch': 'The queries have no group in common; the formula was not calculated.',
+  'exploreP.formula.splitMismatch': 'The queries are split by different fields; groups do not match, so the formula was not calculated.',
   'exploreP.zone.show': 'Show',
   'exploreP.resultMode': 'Result mode',
   'exploreP.mode.traces': '⋮ Traces',
@@ -850,7 +867,7 @@ export const EN: Record<string, string> = {
   'exploreP.step': 'Step:',
   'exploreP.stepTip': 'Bucket width — shared by all queries so formulas line up',
   'exploreP.top': 'Top:',
-  'exploreP.topTip': 'Show the top N series by area (Uptrace top10) — the remaining series are hidden as \'+N more\'',
+  'exploreP.topTip': 'Show the top N series by area (Uptrace top10) — the remaining series are shown as \'+N more\' or \'Other\'',
   'exploreP.logYTip': 'Logarithmic y-axis — on/off. Makes series spanning orders of magnitude (e.g. 5ms p50 vs 3s p99) readable in the same panel.',
   'mxRow.cap.metric': 'Metric', // v0.10.2610
   'mxRow.cap.filters': 'Filters', // v0.10.2610
@@ -864,6 +881,7 @@ export const EN: Record<string, string> = {
   'exploreP.cfg.field': 'Field', // v0.10.2609
   'exploreP.cfg.service': 'Service', // v0.10.2609
   'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
+  'exploreP.cfg.splitMax': 'You can pick up to {n} dimensions.',
   'exploreP.cfg.filter': 'Filter requests', // v0.10.2609
   'exploreP.cfg.m.requests': 'Request count', // v0.10.2609
   'exploreP.cfg.m.failures': 'Failures', // v0.10.2609
