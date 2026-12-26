@@ -251,7 +251,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
                 <DataTableCell dt={svcDt} col="service" row={s} title={s.service}>
                   {isNode && problems.state === 'ok' && <HealthDot level={healthFromProblems(problemsAt(problems.index, { pods: [], services: [s.service] }).inherited.map(p => ({ status: 'open', severity: p.severity })))} />}
                   {isNode && ' '}
-                  <EntityLink to={{ kind: 'service', name: s.service, opts: { range: pageRange } }} className="sec">{s.service}</EntityLink>
+                  <EntityLink to={{ kind: 'service', name: s.service, opts: { range: pageRange } }} className="cell-link">{s.service}</EntityLink>
                 </DataTableCell>
                 <DataTableCell dt={svcDt} col="pods" row={s} value={s.pods} />
                 {isNode ? (
@@ -268,7 +268,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
                 <DataTableCell dt={svcDt} col="avgMs" row={s} value={fixed(s.avgMs, 1, lang)} />
                 {isNode && (
                   <DataTableCell dt={svcDt} col="traces" row={s}>
-                    <Link to={tracesPivotHref({ window: pageRange, service: s.service, filters: JSON.stringify([{ k: 'k8s.node.name', op: '=', v: [entity.name] }]) })} className="sec">{t('nodepg.traces', lang)}</Link>
+                    <Link to={tracesPivotHref({ window: pageRange, service: s.service, filters: JSON.stringify([{ k: 'k8s.node.name', op: '=', v: [entity.name] }]) })}>{t('nodepg.traces', lang)}</Link>
                   </DataTableCell>
                 )}
               </tr>
@@ -295,13 +295,13 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
                   <tr key={`${r.namespace}/${r.pod}/${r.service}`} className={rows.length > 100 ? 'cv-row' : undefined}>
                     <DataTableCell dt={podDt} col="pod" row={r}>
                       {r.namespace ? (
-                        <EntityLink to={{ kind: 'record', rec: { type: 'pod', id: `pod:${entity.clusterId}/${r.namespace}/${r.pod}`, name: r.pod, namespace: r.namespace, clusterId: entity.clusterId }, opts: hrefOpts }} className="sec"
+                        <EntityLink to={{ kind: 'record', rec: { type: 'pod', id: `pod:${entity.clusterId}/${r.namespace}/${r.pod}`, name: r.pod, namespace: r.namespace, clusterId: entity.clusterId }, opts: hrefOpts }} className="mono cell-link"
                           title={`${cluster?.name ?? entity.clusterId} / ${r.namespace} / ${r.pod}`}>{r.pod}</EntityLink>
                       ) : <span className="mono" title={t('entityD.noNsTitle', lang)}>{r.pod}</span>}
                     </DataTableCell>
                     <DataTableCell dt={podDt} col="namespace" row={r} value={r.namespace} />
                     <DataTableCell dt={podDt} col="service" row={r} title={r.service}>
-                      <EntityLink to={{ kind: 'service', name: r.service, opts: { range: pageRange } }} className="sec">{r.service}</EntityLink>
+                      <EntityLink to={{ kind: 'service', name: r.service, opts: { range: pageRange } }} className="cell-link">{r.service}</EntityLink>
                     </DataTableCell>
                     <DataTableCell dt={podDt} col="spans" row={r} value={r.spans} />
                     <DataTableCell dt={podDt} col="errors" row={r} value={r.errors} />

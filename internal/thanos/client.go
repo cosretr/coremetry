@@ -1817,8 +1817,23 @@ func (s *Service) ResourceTrend(ctx context.Context, c ClusterConfig, metric str
 }
 
 // NodeResourceTrend — v0.10.142: tek node (topk yok); seri adı instance host.
-func (s *Service) NodeResourceTrend(ctx context.Context, c ClusterConfig, metric, host string, from, to time.Time) ([]NamedSeries, error) {
-	return s.resourceTrendWith(ctx, c, nodeResourceTrendQuery(metric, host), true, from, to)
+// hosts = node'un adları (IP, node adı). İkisiyle de etiketli iki seri gelirse
+// aynı makine iki kez çizilmez: önce verilen adın serisi kalır.
+func (s *Service) NodeResourceTrend(ctx context.Context, c ClusterConfig, metric string, hosts []string, from, to time.Time) ([]NamedSeries, error) {
+	out, err := s.resourceTrendWith(ctx, c, nodeResourceTrendQuery(metric, hosts...), true, from, to)
+	return firstNodeSeries(out, hosts), err
+}
+
+// firstNodeSeries — SAF.
+func firstNodeSeries(series []NamedSeries, hosts []string) []NamedSeries {
+	for _, h := range hosts {
+		for i := range series {
+			if series[i].Name == h {
+				return series[i : i+1]
+			}
+		}
+	}
+	return series
 }
 
 func (s *Service) resourceTrendWith(ctx context.Context, c ClusterConfig, query string, byNode bool, from, to time.Time) ([]NamedSeries, error) {

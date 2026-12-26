@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"sort"
 	"sync"
 	"time"
@@ -242,16 +241,16 @@ type NodeDisk struct {
 // Partial — en az bir parça okunamadı.
 func (d NodeDisk) Partial() bool { return d.SizeFailed || d.TrendFailed || d.RecentFailed }
 
-func nodeDiskSelector(host string) string {
-	return `mountpoint=~"/|/sysroot",fstype!~"tmpfs|overlay|squashfs",instance=~"^` + escapeLabelValue(regexp.QuoteMeta(host)) + `(:\\d+)?$"`
+func nodeDiskSelector(hosts ...string) string {
+	return `mountpoint=~"/|/sysroot",fstype!~"tmpfs|overlay|squashfs",` + nodeInstanceMatcher(hosts...)
 }
 
-func nodeDiskBytesQuery(which, host string) string {
-	return `max by (mountpoint) (node_filesystem_` + which + `_bytes{` + nodeDiskSelector(host) + `})`
+func nodeDiskBytesQuery(which string, hosts ...string) string {
+	return `max by (mountpoint) (node_filesystem_` + which + `_bytes{` + nodeDiskSelector(hosts...) + `})`
 }
 
-func nodeDiskPctQuery(host string) string {
-	sel := nodeDiskSelector(host)
+func nodeDiskPctQuery(hosts ...string) string {
+	sel := nodeDiskSelector(hosts...)
 	return fmt.Sprintf(`100 * max(1 - node_filesystem_avail_bytes{%s} / node_filesystem_size_bytes{%s})`, sel, sel)
 }
 
@@ -270,11 +269,11 @@ func fullerMount(size, avail map[string]float64) (sizeB, freeB float64) {
 	return sizeB, freeB
 }
 
-// NodeRootDisk — 4 sorgu, tek node. Hepsi düşerse hata.
-func (s *Service) NodeRootDisk(ctx context.Context, c ClusterConfig, host string, from, to, now time.Time) (NodeDisk, error) {
+// NodeRootDisk — 4 sorgu, tek node (hosts = IP ve node adı). Hepsi düşerse hata.
+func (s *Service) NodeRootDisk(ctx context.Context, c ClusterConfig, hosts []string, from, to, now time.Time) (NodeDisk, error) {
 	out := NodeDisk{Trend: []ValuePoint{}, Recent: []ValuePoint{}}
 	byMount := func(which string) (map[string]float64, error) {
-		series, err := s.doQuery(ctx, c, "/api/v1/query", url.Values{"query": {nodeDiskBytesQuery(which, host)}})
+		series, err := s.doQuery(ctx, c, "/api/v1/query", url.Values{"query": {nodeDiskBytesQuery(which, hosts...)}})
 		m := map[string]float64{}
 		for _, ser := range series {
 			if v, ok := sampleValue(ser.Value); ok {
@@ -284,7 +283,7 @@ func (s *Service) NodeRootDisk(ctx context.Context, c ClusterConfig, host string
 		return m, err
 	}
 	ranged := func(from, to time.Time, step int) ([]ValuePoint, error) {
-		series, err := s.podChartRange(ctx, c, nodeDiskPctQuery(host), from, to, step)
+		series, err := s.podChartRange(ctx, c, nodeDiskPctQuery(hosts...), from, to, step)
 		pts := []ValuePoint{}
 		if err != nil || len(series) == 0 {
 			return pts, err
