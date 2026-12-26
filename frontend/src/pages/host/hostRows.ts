@@ -155,6 +155,10 @@ export const lastAge = (r: Pick<HostRow, 'lastSeen'>, toNs: number): number => M
 /** Susmuş host: aralıkta görüldü, veri kesildi (`up`: sunucunun isStale ile aynı 5 dk'lık kararı). Yalnız node olarak bilinen satırın son görülmesi yoktur. */
 export const isSilent = (r: Pick<HostListRow, 'up' | 'nodeOnly'>): boolean => !r.nodeOnly && !r.up;
 
+/** Yalnız batch işi koşan pod'un verisi kesildi: iş bitince olağandır, arıza sayılmaz (operatör 2026-12-26). Sunucu ve node bu kurala girmez. */
+export const batchEnded = (r: Pick<HostListRow, 'up' | 'nodeOnly' | 'batch'> & { cls?: HostClass }): boolean =>
+  !!r.batch && isSilent(r) && r.cls !== 'server' && r.cls !== 'node';
+
 export interface HostStatus {
   /** '' = bilinmiyor. */
   word: string;
@@ -165,7 +169,7 @@ export interface HostStatus {
 }
 
 /** Durum hücresi. Node'un hazır olmaması / baskı / cordon host'un "ayakta"sını ezer: metrik gelmesi node'un sağlıklı olduğunu göstermez. */
-export function hostStatus(r: Pick<HostListRow, 'up' | 'lastSeen' | 'node' | 'nodeOnly'>, toNs: number, lang: Lang): HostStatus {
+export function hostStatus(r: Pick<HostListRow, 'up' | 'lastSeen' | 'node' | 'nodeOnly' | 'batch'> & { cls?: HostClass }, toNs: number, lang: Lang): HostStatus {
   const silent = isSilent(r);
   const since = r.lastSeen > 0 ? durationCoarse(lastAge(r, toNs), lang) : '';
   const silentWord = since ? tf('hosts.st.silent', lang, { since }) : t('hosts.st.silent0', lang);
@@ -173,6 +177,7 @@ export function hostStatus(r: Pick<HostListRow, 'up' | 'lastSeen' | 'node' | 'no
   if (issues.length) {
     return { word: issues[0].text, tone: issues[0].tone, title: [...issues.map(i => i.text), ...(silent ? [silentWord] : [])].join(', '), rank: 0 };
   }
+  if (batchEnded(r)) return { word: silentWord, title: t('hosts.st.batch', lang), rank: 2 };
   if (silent) return { word: silentWord, tone: 'warn', rank: 0 };
   if (r.nodeOnly) return r.node?.ready === 'true' ? { word: t('hosts.st.ready', lang), rank: 2 } : { word: '', title: t('hosts.st.noReady', lang), rank: 1 };
   return { word: since ? tf('hosts.st.up', lang, { since }) : t('hosts.st.up0', lang), rank: 2 };

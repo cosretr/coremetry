@@ -18,7 +18,7 @@ import { encodeRange } from '@/lib/urlState';
 import { clampThanosWindow, THANOS_MAX_WINDOW_LABEL } from '@/lib/thanosWindow';
 import type { ClusterNamedSeries, ClusterNodeRow, EntityRecord, EntityServicesResponse, NodePodUsage, TimeRange } from '@/lib/types';
 import { namedSeriesToSeries } from '@/pages/clusters/trendSeries';
-import { attentionNotes, problemsAt, ROOT_DISK, usageTone } from '@/pages/host/hostAttention';
+import { attentionNotes, isHigh, problemsAt, ROOT_DISK, usageTone } from '@/pages/host/hostAttention';
 import { pressureWord, problemText } from '@/pages/host/hostAttentionText';
 import { nodeMissing, nodeSentence, podServices, rootDiskPct } from '@/pages/host/nodePage';
 import { hasData } from '@/pages/host/serverPage';
@@ -46,7 +46,7 @@ export interface NodeViewProps {
   onZoomReset?: () => void;
 }
 
-/** node-exporter instance host'u: kube_node_info internal_ip ya da (relabel'lı kurulumda) node adı. */
+/** node-exporter instance host'u: kube_node_info internal_ip. Relabel'lı kurulumda node adıdır; istekler ikisini de taşır. */
 const nodeInstance = (entity: EntityRecord): string => entity.labels?.internal_ip || entity.name;
 
 /** Node satırı + kök disk; üst yarı ve kapalı bölümler aynı sorguyu paylaşır. */
@@ -60,7 +60,7 @@ function useNodeState(entity: EntityRecord, clusterName: string, from: number, t
   });
   const diskQ = useQuery({
     queryKey: ['entity-node-disk', clusterName, instance, cFrom, cTo],
-    queryFn: ({ signal }) => api.nodeDisk(clusterName, instance, cFrom, cTo, signal),
+    queryFn: ({ signal }) => api.nodeDisk(clusterName, instance, entity.name, cFrom, cTo, signal),
     staleTime: 60_000, enabled: !!clusterName,
   });
   return { cFrom, cTo, clamped, instance, nodesQ, diskQ, row: nodesQ.data?.nodes?.find(n => n.node === entity.name) };
@@ -71,7 +71,7 @@ export function NodeServerView({ entity, clusterName, gone, range, from, to, svc
   const { cFrom, cTo, clamped, instance, nodesQ, diskQ, row } = useNodeState(entity, clusterName, from, to);
   const trend = (metric: 'cpu' | 'mem') => ({
     queryKey: ['entity-node-trend', clusterName, metric, instance, cFrom, cTo],
-    queryFn: () => api.clusterResourceTrend(clusterName, metric, true, cFrom, cTo, instance),
+    queryFn: () => api.clusterResourceTrend(clusterName, metric, true, cFrom, cTo, instance, entity.name),
     staleTime: 60_000, enabled: !!clusterName,
   });
   const cpuQ = useQuery(trend('cpu'));
@@ -119,7 +119,7 @@ export function NodeServerView({ entity, clusterName, gone, range, from, to, svc
         <TopPods rows={topQ.data?.pods ?? []} limitsFailed={!!topQ.data?.limitsFailed} state={topQ.isPending ? 'loading' : topQ.isError ? 'error' : 'empty'}
           entity={entity} clusterName={clusterName} range={range} byPod={byPod} svcRead={!!svc} problems={problems} />
         <div className="pod-cap">
-          <Link to={`/hosts?${new URLSearchParams({ kind: 'pod', q: entity.name, range: encodeRange(range) })}`} className="sec">
+          <Link to={`/hosts?${new URLSearchParams({ kind: 'pod', q: entity.name, range: encodeRange(range) })}`}>
             {row?.pods ? tf('nodepg.top.all', lang, { n: count(row.pods, lang) }) : t('nodepg.top.all0', lang)}
           </Link>
         </div>
@@ -149,7 +149,7 @@ function NodeTiles({ row, pct, size, free }: { row: ClusterNodeRow | undefined; 
   });
   if (!row && pct == null) return null;
   return (
-    <div className="flex flex-wrap items-stretch gap-3" data-testid="node-tiles">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="node-tiles">
       {pct != null && <Stat label={t('nodepg.tile.disk', lang)} value={p0(pct)} tone={attentionNotes({ disks: [{ name: ROOT_DISK, usedPct: pct }], nowMs: 0 })[0]?.tone}
         sub={size && free != null ? tf('nodepg.tile.diskSub', lang, { total: bytes(size, lang), free: bytes(free, lang) }) : undefined} />}
       {row && <Stat label={t('nodepg.cap.cpu', lang)} {...usage(row.cpuPct, decimal(row.cpuCores, lang), row.cpuCapacityCores ? decimal(row.cpuCapacityCores, lang) : undefined, 'nodepg.tile.cpuSub')} />}
@@ -174,7 +174,7 @@ const limitKey = (partial: boolean | undefined, failed: boolean): string => (par
 /** "0,72 / 2 çekirdek"; tam sınır yoksa ya da okunamadıysa bunu söyler. */
 function podCpuText(p: NodePodUsage, limitsFailed: boolean, lang: Lang): string {
   if (p.cpuCores == null) return '';
-  const used = decimal(p.cpuCores, lang);
+  const used = p.cpuCores > 0 && p.cpuCores < 0.01 ? `<${decimal(0.01, lang)}` : decimal(p.cpuCores, lang);
   if (p.cpuLimitCores != null && !p.cpuLimitPartial) return tf('nodepg.ofCores', lang, { used, limit: decimal(p.cpuLimitCores, lang) });
   return tf(limitKey(p.cpuLimitPartial, limitsFailed), lang, { used: tf('nodepg.cores', lang, { used }) });
 }
@@ -184,6 +184,10 @@ function podMemText(p: NodePodUsage, limitsFailed: boolean, lang: Lang): string 
   if (p.memLimitBytes != null && !p.memLimitPartial) return `${used} / ${bytes(p.memLimitBytes, lang)}`;
   return tf(limitKey(p.memLimitPartial, limitsFailed), lang, { used });
 }
+
+/** Sınırına dayanan değer uyarı renginde; ötekiler nötr. */
+const nearLimit = (text: string, used: number | null, limit: number | null | undefined): ReactNode =>
+  (used != null && limit && isHigh((used / limit) * 100) ? <span className="cell-warn">{text}</span> : text);
 
 function TopPods({ rows, limitsFailed, state, entity, clusterName, range, byPod, svcRead, problems }: {
   rows: NodePodUsage[]; limitsFailed: boolean; state: 'loading' | 'error' | 'empty';
@@ -198,20 +202,20 @@ function TopPods({ rows, limitsFailed, state, entity, clusterName, range, byPod,
     switch (id) {
       case 'pod': return (
         <EntityLink to={{ kind: 'record', rec: { type: 'pod', id: `pod:${entity.clusterId}/${p.namespace}/${p.pod}`, name: p.pod, namespace: p.namespace, clusterId: entity.clusterId }, opts: { range, clusterName } }}
-          className="sec" title={`${p.namespace} / ${p.pod}`}>{p.pod}</EntityLink>
+          className="mono cell-link" title={`${p.namespace} / ${p.pod}`}>{p.pod}</EntityLink>
       );
       case 'service': {
         if (services.length === 0) return svcRead ? <span title={t('nodepg.noTrace', lang)}>{'—'}</span> : '';
         const [first, ...more] = services;
         return (
           <span title={services.join(', ')}>
-            <EntityLink to={{ kind: 'service', name: first, opts: { range } }} className="sec">{first}</EntityLink>
+            <EntityLink to={{ kind: 'service', name: first, opts: { range } }} className="cell-link">{first}</EntityLink>
             {more.length > 0 && ` +${more.length}`}
           </span>
         );
       }
-      case 'cpu': return podCpuText(p, limitsFailed, lang);
-      case 'mem': return podMemText(p, limitsFailed, lang);
+      case 'cpu': return nearLimit(podCpuText(p, limitsFailed, lang), p.cpuCores, p.cpuLimitPartial ? null : p.cpuLimitCores);
+      case 'mem': return nearLimit(podMemText(p, limitsFailed, lang), p.memBytes, p.memLimitPartial ? null : p.memLimitBytes);
       default: {
         if (problems.state !== 'ok') return <span className="cell-faint" title={problems.state === 'failed' ? t('hosts.miss.problems.failed', lang) : undefined}>{'—'}</span>;
         const { own, inherited, nameOnly } = problemsAt(problems.index, { pods: [{ name: p.pod, services }], services });
@@ -245,7 +249,7 @@ function NodeUsage({ name, instance, row, cpu, mem, disk, frame }: {
   const memSeries = useMemo(() => namedSeriesToSeries(mem.series ?? [], name), [mem.series, name]);
   const diskSeries = useMemo(() => (disk.points.length ? [{ groupKey: [name], points: disk.points.map(p => ({ time: p.bucket * 1e9, value: p.value })) }] : []), [disk.points, name]);
   const total = (v: number | undefined, text: string) => (v ? { value: v, label: tf('nodepg.totalLine', lang, { total: text }) } : undefined);
-  const why = (failed: boolean) => (failed ? t('entityD.thanosErr', lang) : tf('entityD.noMatch', lang, { sel: instance }));
+  const why = (failed: boolean) => (failed ? t('entityD.thanosErr', lang) : tf('entityD.noMatch', lang, { sel: instance === name ? name : `${instance} / ${name}` }));
   const noCpu = !cpu.pending && !hasData(cpuSeries);
   const noMem = !mem.pending && !hasData(memSeries);
   return (
