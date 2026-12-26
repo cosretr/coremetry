@@ -159,7 +159,8 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
   }
 
   // toplist — rank by current value, proportion bar relative to the top row.
-  const sorted = [...rows].sort((a, b) => (isFinite(b.last) ? b.last : -Infinity) - (isFinite(a.last) ? a.last : -Infinity));
+  // S2 — "Diğer" bir grup değil: sıralamaya girmez, sonda durur.
+  const sorted = [...rows].sort((a, b) => Number(!!a.others) - Number(!!b.others) || (isFinite(b.last) ? b.last : -Infinity) - (isFinite(a.last) ? a.last : -Infinity));
   const max = Math.max(1, ...sorted.map(r => (isFinite(r.last) ? r.last : 0)));
   return (
     <div style={{
