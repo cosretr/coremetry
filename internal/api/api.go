@@ -700,7 +700,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 		// kökten çözümü). SSE yolu eski istemciler için aynen kalır.
 		mux.HandleFunc("POST /api/mcp", s.cors.requireOrigin(withMCPRequest(s.mcp.HandleStreamable)))
 	}
-	mux.HandleFunc("GET /api/services/{name}/bundle", s.getServiceBundle)
 	mux.HandleFunc("GET /api/services/{name}/structure", s.getServiceStructure)
 	mux.HandleFunc("GET /api/services/{name}/clusters", s.getServiceClusterBreakdown)
 	mux.HandleFunc("GET /api/services/{name}/metric-throughput", s.getServiceMetricThroughput) // v0.9.665 — job etiketinden metrik türevli throughput
@@ -748,7 +747,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/services/{name}/infra", s.getServiceInfraMetrics)
 	mux.HandleFunc("GET /api/services/{name}/instances", s.getServiceInstances)
 	mux.HandleFunc("GET /api/services/{name}/runtime", s.getServiceRuntime)
-	mux.HandleFunc("GET /api/services/{name}/db-queries", s.getServiceDBQueries)
 	mux.HandleFunc("GET /api/services/{name}/deploys", s.getServiceDeploys)
 	// Deploy history with impact deltas — drives the Service
 	// detail page's "Recent deploys" panel (v0.5.189).
@@ -1329,7 +1327,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) listen(mux *http.ServeMux) error {
-	handler := otelServerHandler(gzipHandler(s.cors.middleware(s.auth.Middleware(s.presence.middleware(withReqTag(mux)))))) // v0.10.1470 — http_root.go; v0.10.2546 gzip (http_gzip.go)
+	handler := otelServerHandler(gzipHandler(s.cors.middleware(s.auth.Middleware(s.presence.middleware(withReqTag(s.withClusterRule(mux))))))) // v0.10.1470 — http_root.go; v0.10.2546 gzip (http_gzip.go)
 	s.httpSrv = &http.Server{Addr: s.addr, Handler: handler}
 	return s.httpSrv.ListenAndServe()
 }
@@ -2099,183 +2097,6 @@ func (s *Server) getServiceClusterBreakdown(w http.ResponseWriter, r *http.Reque
 	})
 }
 
-// getServiceBundle fans out the THREE queries the Service
-// detail page used to fire from the frontend on mount —
-// services list (just to find this one's KPI row), problems
-// for the service, and the operation summary — and returns
-// them as a single JSON response. Cuts the network round-
-// trip count from 3 → 1 and pulls the CH-side latencies into
-// parallel goroutines (vs sequential awaits at billion-span
-// scale where each query is the cold-cache cost).
-//
-// Cached 15s with SWR so subsequent operator clicks land
-// instantly. Failure of any single sub-query degrades that
-// field to null in the response (matches the frontend's
-// existing tolerance for partial loads) instead of failing
-// the whole bundle.
-//
-// Heatmap / RED charts / cluster breakdown stay separate —
-// they have their own time-window semantics (compare period,
-// lazy mount) the bundle can't bake in without coupling.
-func (s *Server) getServiceBundle(w http.ResponseWriter, r *http.Request) {
-	svc := r.PathValue("name")
-	if svc == "" {
-		http.Error(w, "service name required", http.StatusBadRequest)
-		return
-	}
-	q := r.URL.Query()
-	since := parseDuration(q.Get("since"), 24*time.Hour)
-	from, to := parseTime(q.Get("from")), parseTime(q.Get("to"))
-	if from.IsZero() {
-		from = time.Now().Add(-since)
-	}
-	if to.IsZero() {
-		to = time.Now()
-	}
-	// v0.9.1039 — global Topbar env picker. Narrows the two span-derived
-	// slots this brief scopes (service KPI → header dot + tile fallback,
-	// operations table) to deploy_env via the raw path. The other slots
-	// (problems / deploys / endpoints) are OUT of the env(a) scope and
-	// stay all-env; env still joins the cache key so the two truths never
-	// cross-poison one bundle entry (v0.5.187 class).
-	env := strings.TrimSpace(q.Get("env"))
-
-	key := fmt.Sprintf("svc-bundle:svc=%s:since=%s:from=%s:to=%s:env=%s",
-		svc, q.Get("since"), q.Get("from"), q.Get("to"), env)
-	// 60s soft TTL — every slot on this bundle is operator-
-	// curated (catalog, problems, operations summary, deploys)
-	// rather than per-span data; minute-grain freshness is
-	// indistinguishable to a human and the SWR tier from
-	// v0.5.36 extends stale-but-usable to 3 min. Combined
-	// with the v0.5.66 hover-prefetch this means most
-	// operator clicks within their session land on a HIT-L1.
-	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
-		type result struct {
-			Service    *chstore.ServiceSummary    `json:"service"`
-			Problems   []chstore.Problem          `json:"problems"`
-			Operations []chstore.OperationSummary `json:"operations"`
-			Deploys    []chstore.Deploy           `json:"deploys"`
-			// v0.9.377 (redesign D1) — Overview'un Top endpoints kartı:
-			// GİRİŞ span'leri (server+consumer; operation_summary_5m'in
-			// kind boyutu yok, o yüzden operations listesi client
-			// span'lerini de içerir ve "endpoint" diye etiketlenemez).
-			// HTTP + RPC/messaging girişleri birleşik, toplam wall-clock
-			// (calls×avg) sıralı. Boş kalırsa UI eski Operations
-			// kartına düşer — görünmez-düşme yok.
-			Endpoints []chstore.EndpointRow `json:"endpoints"`
-		}
-		out := &result{}
-
-		// Fan out in parallel — each branch sets its slot of
-		// the result struct under its own goroutine. Errors
-		// log + leave the field at zero value (nil slice or
-		// pointer) so a single CH blip on one query doesn't
-		// blank the whole panel. WaitGroup keeps the
-		// goroutines bounded to this request's lifetime.
-		var wg sync.WaitGroup
-		wg.Add(5)
-
-		go func() {
-			defer wg.Done()
-			// v0.9.1039 — env narrows the service KPI too, so the header
-			// dot + tile fallback agree with the env-scoped RED tiles. The
-			// summary MV carries no deploy_env dim, so a non-empty env takes
-			// the raw-spans path (GetServicesQuery, Env set — the same
-			// servicesUseMV trade-off /api/services makes). NameMatch is a
-			// substring, so the exact-name loop below still selects svc.
-			var list []chstore.ServiceSummary
-			var err error
-			if env != "" {
-				list, err = s.store.GetServicesQuery(ctx, chstore.ServicesQuery{
-					From: from, To: to, NameMatch: svc, Env: env,
-					Sort: "spanCount", Dir: "desc", Limit: 50,
-				})
-			} else {
-				list, err = s.store.GetServicesAggFiltered(ctx, from, to,
-					svc, "spanCount", "desc", 1, 0)
-			}
-			if err != nil {
-				log.Printf("[svc-bundle] services %s (env=%q): %v", svc, env, err)
-				return
-			}
-			for i := range list {
-				if list[i].Name == svc {
-					out.Service = &list[i]
-					return
-				}
-			}
-		}()
-
-		go func() {
-			defer wg.Done()
-			probs, err := s.store.ListProblems(ctx, chstore.ProblemFilter{
-				Service: svc,
-				Limit:   50,
-			})
-			if err != nil {
-				log.Printf("[svc-bundle] problems %s: %v", svc, err)
-				return
-			}
-			out.Problems = probs
-		}()
-
-		go func() {
-			defer wg.Done()
-			ops, err := s.store.GetOperationSummary(ctx, svc, since, from, to, false, env)
-			if err != nil {
-				log.Printf("[svc-bundle] operations %s (env=%q): %v", svc, env, err)
-				return
-			}
-			out.Operations = ops
-		}()
-
-		go func() {
-			defer wg.Done()
-			out.Deploys = s.serviceDeploysNonBlocking(ctx, svc, from, to)
-		}()
-
-		go func() {
-			defer wg.Done()
-			out.Endpoints = s.bundleTopEndpoints(ctx, svc, from, to)
-		}()
-
-		wg.Wait()
-		return out, nil
-	})
-}
-
-// bundleTopEndpoints — Overview kartının giriş-span endpoint listesi
-// (v0.9.377, redesign D1). İki bounded MV okuması (EntryHTTP + EntryRPC,
-// SkipStatus: raw sidecar'sız), Go'da calls×avg DESC birleşik top-12.
-// Best-effort: hata boş liste bırakır, bundle düşmez (diğer slotlarla
-// aynı sözleşme).
-func (s *Server) bundleTopEndpoints(ctx context.Context, svc string, from, to time.Time) []chstore.EndpointRow {
-	var rows []chstore.EndpointRow
-	for _, entry := range []chstore.EntryKind{chstore.EntryHTTP, chstore.EntryRPC} {
-		part, err := s.store.GetEndpoints(ctx, chstore.EndpointsQuery{
-			From: from, To: to, Service: svc, Limit: 12,
-			Sort: "totalTime", Dir: "desc", Entry: entry, SkipStatus: true,
-		})
-		if err != nil {
-			log.Printf("[svc-bundle] endpoints(%s) %s: %v", entry, svc, err)
-			continue
-		}
-		rows = append(rows, part...)
-	}
-	sort.Slice(rows, func(i, j int) bool {
-		ti := float64(rows[i].Calls) * rows[i].AvgMs
-		tj := float64(rows[j].Calls) * rows[j].AvgMs
-		if ti != tj {
-			return ti > tj
-		}
-		return rows[i].Path < rows[j].Path
-	})
-	if len(rows) > 12 {
-		rows = rows[:12]
-	}
-	return rows
-}
-
 // deployCacheTTL — deploy markers move on a ROLLOUT cadence (hours),
 // not a request cadence, so a value that is minutes stale reads
 // identically to a fresh one.
@@ -2733,35 +2554,6 @@ func (s *Server) getServiceRollouts(w http.ResponseWriter, r *http.Request) {
 			res.Rollouts[i].Impact = imp
 		}
 		return res, nil
-	})
-}
-
-func (s *Server) getServiceDBQueries(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if name == "" {
-		http.Error(w, "service name required", http.StatusBadRequest)
-		return
-	}
-	q := r.URL.Query()
-	from := parseTime(q.Get("from"))
-	to := parseTime(q.Get("to"))
-	if from.IsZero() || to.IsZero() {
-		// Sensible default: last 15 minutes. The /service
-		// detail page sets explicit `from`/`to` from its
-		// own range picker; the default just keeps the
-		// endpoint useful for direct API use.
-		to = time.Now()
-		from = to.Add(-15 * time.Minute)
-	}
-	limit, cluster := serviceDBQueriesLimitCluster(q) // v0.10.717 — ?cluster= daraltması
-	// v0.10.16 (F0.2a) — anahtar nanosaniye taşıdığı sürece `to`
-	// şimdi-tabanlı olduğu için HER istek benzersizdi: cache'in dört
-	// mekanizması da ölüydü. Pencere ve anahtar aynı dakika kovasından
-	// türetiliyor ki veriyle adı uyuşsun (service_dbqueries_key.go).
-	from, to = serviceDBQueriesWindow(from, to)
-	key := serviceDBQueriesKey(name, from, to, limit, cluster)
-	s.serveCached(w, r, key, time.Minute, func(ctx context.Context) (any, error) {
-		return s.store.GetTopDBQueries(ctx, name, from, to, limit, cluster)
 	})
 }
 
@@ -6424,7 +6216,7 @@ func (s *Server) svcOperationSummary(w http.ResponseWriter, r *http.Request) {
 	// path (deploy_env conjunct) in GetOperationSummary. MUST hash into the
 	// key: env-scoped and all-env row sets differ (v0.5.187 class).
 	env := strings.TrimSpace(q.Get("env"))
-	key := svcOpsCacheKey(svc, q.Get("since"), q.Get("from"), q.Get("to"), normalized, compare, env)
+	key := svcOpsCacheKey(svc, q.Get("since"), cacheBucket(from, to), "", normalized, compare, env)
 	// 30s TTL — operation set changes on deploys (minutes
 	// apart), not seconds. With the SWR tier in cache.go, a
 	// 30s soft TTL still gives 90s of stale-but-usable
@@ -8617,26 +8409,6 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) {
 		"version":      v,
 		"buildVersion": b,
 		"overridden":   v != b,
-	})
-}
-
-// getAnomalyEvents returns the persistent history: every
-// log-pattern + trace-op anomaly the recorder has observed in
-// the requested window, currently-active and cleared alike.
-// Status is computed in CH from last_seen freshness so a single
-// query covers both. Default window is 24h. Cached 30s — the
-// recorder upserts every 60s, so a 30s freshness ceiling means
-// at most one tick of staleness.
-func (s *Server) getAnomalyEvents(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	since := parseDuration(q.Get("since"), 24*time.Hour)
-	limit := parseInt(q.Get("limit"), 200)
-	// v0.9.465 (dürüstlük A9) — zarf {items, activeTotal, clearedTotal,
-	// truncated}. v0.10.2080 — ML olayları da (ListAnomalyFeed); gövde
-	// anomaly_feed_routes.go'da, anahtar v3.
-	key := fmt.Sprintf("anomaly:events:v3:since=%s:limit=%d", since, limit)
-	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		return s.buildAnomalyEvents(ctx, time.Now().Add(-since).UnixNano(), limit)
 	})
 }
 

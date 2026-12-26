@@ -49,6 +49,8 @@ func TestParseRejects(t *testing.T) {
 		{"bad service_name", validYAML + "service_name: \"a b\"\n", "service_name"},
 		{"grpc with scheme", strings.Replace(validYAML, "otel-gateway.example.internal:4317", "https://otel-gateway.example.internal:4317", 1), "has a scheme"},
 		{"no port", strings.Replace(validYAML, "otel-gateway.example.internal:4317", "otel-gateway.example.internal", 1), "gateway.endpoint"},
+		{"port text", strings.Replace(validYAML, "example.internal:4317", "example.internal:abc", 1), "1 to 65535"},
+		{"port too big", strings.Replace(validYAML, "example.internal:4317", "example.internal:99999", 1), "1 to 65535"},
 		{"relative ca", strings.Replace(validYAML, `C:\ProgramData\Coremetry\Agent\ca.pem`, "ca.pem", 1), "ca_file"},
 		{"proxy creds", strings.Replace(validYAML, "http://proxy.example.internal:8080", "http://user:pw@proxy.example.internal:8080", 1), "credentials"},
 		{"proxy scheme", strings.Replace(validYAML, "http://proxy.example.internal:8080", "socks5://proxy.example.internal:1080", 1), "gateway.proxy"},

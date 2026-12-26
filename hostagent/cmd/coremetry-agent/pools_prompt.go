@@ -184,8 +184,10 @@ func parseNumbers(s string, n int) (nums []int, all bool, err error) {
 var errNoAnswer = errors.New("soruya cevap gelmedi; hiçbir havuz değiştirilmedi")
 
 type prompt struct {
-	in  *bufio.Reader
-	out io.Writer
+	in    *bufio.Reader
+	out   io.Writer
+	intro string // said before the first question
+	later string // the command that asks again; "" = the general one
 }
 
 func (c *prompt) say(format string, a ...any) { fmt.Fprintf(c.out, format, a...) }

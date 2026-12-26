@@ -39,6 +39,7 @@ import (
 	"log"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -114,13 +115,23 @@ func (g *groupSel) countRow() {
 	}
 }
 
-// seriesMapKey — seri haritası anahtarı. Boş gk ("Diğer") tek değerli bir
-// grubun boş değeriyle ([""]) ÇAKIŞMAMALI; dolu gk bugünkü birleşimle aynı.
+// seriesMapKey — grup anahtarının harita kimliği: her değer uzunluğuyla yazılır,
+// yani hiçbir değer (içinde `|` ya da ayırıcı olsa da) başka bir birleşimle
+// çakışmaz (Y10: `a|b`+`c` ile `a`+`b|c` tek seriye düşüyordu). Boş gk
+// ("Diğer") tek boş değerli gruptan ([""]) ayrıdır. Yalnız bellek içi kimlik;
+// yanıtta groupKey dizisi gider.
 func seriesMapKey(gk []string) string {
-	if len(gk) == 0 {
-		return "\x00others"
+	n := 0
+	for _, v := range gk {
+		n += len(v) + 4
 	}
-	return strings.Join(gk, "|")
+	b := make([]byte, 0, n)
+	for _, v := range gk {
+		b = strconv.AppendInt(b, int64(len(v)), 10)
+		b = append(b, ':')
+		b = append(b, v...)
+	}
+	return string(b)
 }
 
 // ── Sıralama ─────────────────────────────────────────────────────────────────
@@ -276,13 +287,13 @@ func othersReason(agg string, othersGroups int, others []SpanMetricPoint) string
 func orderByKeys(series []SpanMetricSeries, keys [][]string) []SpanMetricSeries {
 	pos := make(map[string]int, len(keys))
 	for i, k := range keys {
-		pos[strings.Join(k, "\x1f")] = i
+		pos[seriesMapKey(k)] = i
 	}
 	// nil değil: hiçbir grup eşiği geçmeyince liste boş ama zarfta `[]`.
 	out := append(make([]SpanMetricSeries, 0, len(series)), series...)
 	sort.SliceStable(out, func(i, j int) bool {
-		pi, iok := pos[strings.Join(out[i].GroupKey, "\x1f")]
-		pj, jok := pos[strings.Join(out[j].GroupKey, "\x1f")]
+		pi, iok := pos[seriesMapKey(out[i].GroupKey)]
+		pj, jok := pos[seriesMapKey(out[j].GroupKey)]
 		switch {
 		case iok && jok:
 			return pi < pj
@@ -659,6 +670,8 @@ type SpanMetricTopN struct {
 	RankBy string
 	// Source — cevabı veren kaynak tablo.
 	Source string
+	// OthersWindow — Diğer'in bütün aralıktaki değeri (WindowValues istenince).
+	OthersWindow *float64
 }
 
 // QuerySpanMetricTopNResult — tekil span-metric ilk-N okuması. Ayar kapalı,
@@ -673,6 +686,9 @@ func (s *Store) QuerySpanMetricTopNResult(ctx context.Context, f SpanMetricFilte
 		// v0.9.458 (dürüstlük A1) — satır tavanı TRIM'den ÖNCE ölçülür.
 		capped := SeriesRowsCapped(all)
 		kept, tail, total, _ := topNWithTail(all, n)
+		if f.WindowValues && len(f.GroupBy) == 0 {
+			s.fillSeriesWindow(ctx, f, kept)
+		}
 		return SpanMetricTopN{Series: kept, Tail: tail, Total: total, Capped: capped}, nil
 	}
 	srcs, err := s.spanMetricSources(ctx, f)
@@ -731,6 +747,9 @@ func (s *Store) topNFromSource(ctx context.Context, f SpanMetricFilter, src span
 		res.Total = len(res.Series)
 	}
 	res.Capped = sel.rows >= sel.rowLimit()
+	if f.WindowValues {
+		s.fillTopNWindow(ctx, f, src, rows, sel, &res)
+	}
 	return res, nil
 }
 

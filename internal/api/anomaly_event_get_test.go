@@ -108,12 +108,12 @@ func TestAnomalyEventReads_ShareTheEnrichmentChain(t *testing.T) {
 	}
 	call := regexp.MustCompile(`enrichAnomalyEvents\(ctx, s\.store, `)
 	// v0.10.2080 — liste ucunun gövdesi anomaly_feed_routes.go'ya taşındı
-	// (buildAnomalyEvents); api.go yalnız ona devreder.
+	// (buildAnomalyEvents), v0.10.2721'de işleyicisi de.
 	feedSrc, err := os.ReadFile("anomaly_feed_routes.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(mustBody(t, string(apiSrc), "getAnomalyEvents"), "s.buildAnomalyEvents(") {
+	if !strings.Contains(mustBody(t, string(feedSrc), "getAnomalyEvents"), "s.buildAnomalyEvents(") {
 		t.Error("liste ucu (getAnomalyEvents) buildAnomalyEvents'e devretmiyor")
 	}
 	list := mustBody(t, string(feedSrc), "buildAnomalyEvents")

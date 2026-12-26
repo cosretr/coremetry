@@ -5,6 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Combobox } from '@/components/Combobox';
 import { Button, Chip } from '@/components/ui';
 import { api } from '@/lib/api';
+import { scopedKey } from '@/lib/useAttributeKeys';
+import { MAX_SPLIT_KEYS } from '@/lib/splitKeys';
+import { useT } from '@/lib/i18n';
 import { SUGGESTED_GROUPBY } from './presets';
 
 // SplitByPicker — group-by chips + a server-suggested key combobox
@@ -13,21 +16,10 @@ import { SUGGESTED_GROUPBY } from './presets';
 // (api.attributeKeys — plan ground-truth #8). The fetch is shared across
 // every query row via one react-query key, 60s stale.
 
-export function SplitByPicker({ value, onChange, metric, service }: {
-  value: string[];
-  onChange: (keys: string[]) => void;
-  /**
-   * v0.9.1200 — metrik-kaynak modu: split önerileri span taramasından değil
-   * o metrikte GÖRÜLMÜŞ etiketlerden (metricAttrKeys — metricsource seam'i,
-   * VM'de /api/v1/labels). Span paleti (http.route vb.) metrik etiketi
-   * olmayabilir ve VM'de sessizce hiç eşleşmezdi.
-   */
-  metric?: string;
-  service?: string;
-}) {
-  const [draft, setDraft] = useState('');
+// useSplitKeyOptions — bölme anahtarı önerileri (sunucudan, 200 anahtar tavanı).
+// Boyutlar görünümünün çubuğu da (DimensionBar) aynı listeyi okur.
+export function useSplitKeyOptions(value: string[], metric?: string, service?: string): string[] {
   const metricMode = !!metric?.trim();
-
   // v0.9.953 (F3/Ö14c) — keşif penceresi sayfanın aralığından, BASAMAKLI.
   // Basamak hem sunucu cache anahtarına hem react-query anahtarına aynen
   // giriyor: serbest bir pencere ikisini de her dokunuşta ıskalatırdı
@@ -56,7 +48,7 @@ export function SplitByPicker({ value, onChange, metric, service }: {
     enabled: metricMode,
   });
 
-  const options = useMemo(() => {
+  return useMemo(() => {
     const seen = new Set(value);
     const out: string[] = [];
     if (metricMode) {
@@ -70,14 +62,38 @@ export function SplitByPicker({ value, onChange, metric, service }: {
       if (!seen.has(k)) { out.push(k); seen.add(k); }
     }
     for (const row of keysQ.data ?? []) {
-      if (!seen.has(row.key)) { out.push(row.key); seen.add(row.key); }
+      // Kaynak özniteliği `resource.` önekiyle: öneksiz ad span özniteliğinde
+      // aranır ve tek boş grup döner (Y5). Süzgeç önerileriyle aynı ad.
+      const k = scopedKey(row);
+      if (!seen.has(k)) { out.push(k); seen.add(k); }
     }
     return out;
   }, [keysQ.data, metricKeysQ.data, metricMode, value]);
+}
+
+export function SplitByPicker({ value, onChange, metric, service }: {
+  value: string[];
+  onChange: (keys: string[]) => void;
+  /**
+   * v0.9.1200 — metrik-kaynak modu: split önerileri span taramasından değil
+   * o metrikte GÖRÜLMÜŞ etiketlerden (metricAttrKeys — metricsource seam'i,
+   * VM'de /api/v1/labels). Span paleti (http.route vb.) metrik etiketi
+   * olmayabilir ve VM'de sessizce hiç eşleşmezdi.
+   */
+  metric?: string;
+  service?: string;
+}) {
+  const [draft, setDraft] = useState('');
+  const metricMode = !!metric?.trim();
+  const tn = useT();
+  // Sınır yalnız EKLEMEYİ kapatır; 3'ten çok boyutlu eski sorgu olduğu gibi durur.
+  const full = !metricMode && value.length >= MAX_SPLIT_KEYS;
+
+  const options = useSplitKeyOptions(value, metric, service);
 
   const add = (k: string) => {
     const t = k.trim();
-    if (!t || value.includes(t)) return;
+    if (!t || value.includes(t) || full) return;
     onChange([...value, t]);
     setDraft('');
   };
@@ -92,11 +108,15 @@ export function SplitByPicker({ value, onChange, metric, service }: {
           <b>{k}</b>
         </Chip>
       ))}
-      <Combobox value={draft} onChange={setDraft}
-        options={options}
-        placeholder="+ split key" width={160}
-        onEnter={() => add(draft)} />
-      {draft && (
+      {full
+        ? <span style={{ color: 'var(--text3)', fontSize: 12 }}>{tn('exploreP.cfg.splitMax').replace('{n}', String(MAX_SPLIT_KEYS))}</span>
+        : (
+          <Combobox value={draft} onChange={setDraft}
+            options={options}
+            placeholder="+ split key" width={160}
+            onEnter={() => add(draft)} />
+        )}
+      {draft && !full && (
         <Button variant="secondary" onClick={() => add(draft)}>Add</Button>
       )}
     </>

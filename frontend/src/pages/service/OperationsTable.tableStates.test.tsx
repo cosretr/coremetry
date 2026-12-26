@@ -94,7 +94,7 @@ describe('OperationsTable — durumlar tablonun içinde (v0.10.967)', () => {
     expect(filterInput(el)).toBeNull();
   });
 
-  it('kısa pencere boş: öneri mesajda, "Widen to last 1h" detail yuvasında; tık genişletir, odak kaba iner', async () => {
+  it('kısa pencere boş: öneri mesajda, genişletme düğmesi detail yuvasında; tık genişletir, odak kaba iner', async () => {
     let widened = 0;
     const el = mount({ preset: '15m', onWidened: () => { widened++; } });
     const row = stateRow(el)!;
@@ -102,13 +102,13 @@ describe('OperationsTable — durumlar tablonun içinde (v0.10.967)', () => {
     expect(row.querySelectorAll('td').length).toBe(1);
     expect(row.textContent).toContain('Son 15m içinde checkout için trafik yok');
     const cta = row.querySelector('[data-dt-state-detail] button') as HTMLButtonElement;
-    expect(cta?.textContent).toContain('Widen to last 1h');
+    expect(cta?.textContent).toContain('Son 1 saate genişlet');
     expect(filterInput(el)).toBeNull();
     cta.focus();
     await act(async () => { cta.click(); });
     expect(widened).toBe(1);
     // Pencere 1h oldu: öneri ve düğme gitti, sade boş metin.
-    expect(stateRow(el)!.textContent).toContain('Bu pencerede operasyon görülmedi');
+    expect(stateRow(el)!.textContent).toContain('Bu aralıkta operasyon görülmedi');
     expect(stateRow(el)!.querySelector('[data-dt-state-detail]')).toBeNull();
     expect(document.activeElement).toBe(el.querySelector('.table-wrap'));
   });
@@ -128,7 +128,7 @@ describe('OperationsTable — durumlar tablonun içinde (v0.10.967)', () => {
 
   it('uzun pencere boş: sade boş metin', () => {
     const el = mount({ preset: '24h' });
-    expect(stateRow(el)!.textContent).toContain('Bu pencerede operasyon görülmedi');
+    expect(stateRow(el)!.textContent).toContain('Bu aralıkta operasyon görülmedi');
   });
 
   it('süzgeç hepsini eledi: eşleşme yok (All satırı yok) + temizle satırları getirir, odak kutuda', async () => {

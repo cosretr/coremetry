@@ -35,14 +35,10 @@ func TestReplicaVerdict(t *testing.T) {
 		{"readonly", []ReplicaState{rep("a", "/t/1/spans", 2, func(r *ReplicaState) { ok(r); r.ReadOnly = true; r.LastException = "Cannot allocate block number" }), rep("b", "/t/1/spans", 2, ok)}, ReplicaReadOnly, "Cannot allocate block number"},
 		{"gecikme ıraksamayı bastırır", []ReplicaState{rep("a", "/t/1/spans", 2, func(r *ReplicaState) { r.DelayS = 120; r.Rows = map[string]uint64{"2026-09-19": 10000} }), rep("b", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"2026-09-19": 50000} })}, ReplicaLagging, "gecikme 120 sn"},
 		{"kuyruk eşiği", []ReplicaState{rep("a", "/t/1/spans", 2, func(r *ReplicaState) { ok(r); r.Queue = 5000 }), rep("b", "/t/1/spans", 2, ok)}, ReplicaLagging, "kuyruk 5000"},
-		{"ıraksama: aynı partition farklı satır", []ReplicaState{rep("a", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"2026-09-18": 100000} }), rep("b", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"2026-09-18": 60000} })}, ReplicaDivergent, "2026-09-18: %40.0"},
-		{"ıraksama: bir replikada partition hiç yok", []ReplicaState{rep("a", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"2026-09-18": 100000} }), rep("b", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{} })}, ReplicaDivergent, "b 0"},
-		{"küçük fark tolere (yüzde eşiği)", []ReplicaState{rep("a", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"2026-09-19": 100000} }), rep("b", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"2026-09-19": 99000} })}, ReplicaOK, ""},
-		{"küçük partition tolere (satır tabanı)", []ReplicaState{rep("a", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"2026-09-19": 400} }), rep("b", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"2026-09-19": 100} })}, ReplicaOK, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			v, hint, _, _ := replicaVerdict(c.rs)
+			v, hint, _ := replicaVerdict(c.rs, nil)
 			if v != c.want {
 				t.Fatalf("karar %q, istenen %q (ipucu: %s)", v, c.want, hint)
 			}
@@ -53,15 +49,6 @@ func TestReplicaVerdict(t *testing.T) {
 				t.Errorf("ok kararında ipucu boş olmalı: %q", hint)
 			}
 		})
-	}
-}
-
-func TestReplicaVerdictDivergenceReportsWorstPartition(t *testing.T) {
-	a := rep("a", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"p1": 100000, "p2": 100000} })
-	b := rep("b", "/t/1/spans", 2, func(r *ReplicaState) { r.Rows = map[string]uint64{"p1": 97000, "p2": 50000} })
-	v, _, part, pct := replicaVerdict([]ReplicaState{a, b})
-	if v != ReplicaDivergent || part != "p2" || pct < 49.9 || pct > 50.1 {
-		t.Fatalf("v=%s part=%s pct=%.1f", v, part, pct)
 	}
 }
 
@@ -176,7 +163,7 @@ func TestShardCoverage(t *testing.T) {
 // replika · tutarlı" yalanı biter). no_replication kapsamaya yenilmez.
 func TestMergeCoverageCustomerCase(t *testing.T) {
 	known := []ReplicaState{rep("ch-04", "/t/02/alert_rules", 1, nil)}
-	base, baseHint, _, _ := replicaVerdict(known)
+	base, baseHint, _ := replicaVerdict(known, nil)
 	if base != ReplicaSingle {
 		t.Fatalf("taban %s", base)
 	}

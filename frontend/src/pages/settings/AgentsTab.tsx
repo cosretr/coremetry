@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { Search, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -13,43 +14,39 @@ import { useConfirm } from '@/components/coremetry/Confirm';
 import { useAuth } from '@/components/AuthProvider';
 import { useOpampAgents, useOpampAgent, useOpampTokens, useCreateOpampToken, useRevokeOpampToken } from '@/lib/queries';
 import { count } from '@/lib/format/number';
-import { tsCompact, tsLong } from '@/lib/format/time';
+import { tsCompact, tsLong, tsMinute } from '@/lib/format/time';
 import { copyToClipboard } from '@/lib/clipboard';
 import { urlSpec, useUrlParams, z, zInt, zParam } from '@/lib/urlSchema';
-import type { Status } from '@/lib/statusTone';
 import type { OpampAgent, OpampAgentEvent, OpampAgentKind, OpampHealth, OpampToken } from '@/lib/types';
 import { humanize } from './shared';
 import { ConfigsSection } from './AgentConfigs';
 import { AgentConfigPanel, runningHash } from './AgentConfigPanel';
 import { ServerLogsCard } from './ServerLogsCard';
+import { AddServerDialog, Notice } from './AddServerDialog';
+import { InstallSection } from './AgentInstall';
+import { HEALTH_LABEL, HealthBadge } from './AgentHealth';
+import { DELIVERY_LABEL, deliveryReason } from './agentDelivery';
 
 // AgentsTab — OpAMP dilim 1d (docs/agent/opamp-server-design.md K8): OpAMP ile
 // bağlanan ajanların envanteri (Collector'lar ve Coremetry Windows ajanı) ve
 // cma_ kayıt token'ları. Liste SUNUCU-SAYFALI (süzgeçler sunucuda) →
 // DataTable resize-only. Viewer / editor listeyi ve çekmeceyi salt-okunur
 // görür (Settings kabuğu bu sekmeyi rol kapısı dışında tutar); konfig
-// katmanları AgentConfigs.tsx'te (yazma yalnız admin); sunucu logları tablosu ServerLogsCard.tsx'te; token'lar yalnız admin. Süzgeçler, sayfa ve çekmece URL'de. Settings ekranları
+// katmanları AgentConfigs.tsx'te (yazma yalnız admin); sunucu logları tablosu ServerLogsCard.tsx'te; token'lar, Kurulum
+// (AgentInstall.tsx) ve "Sunucu ekle" (AddServerDialog.tsx) yalnız admin. Süzgeçler, sayfa ve çekmece URL'de. Settings ekranları
 // çevrilmez (yalnız TR).
 
 const TXT = {
   title: 'Agents', readOnly: 'Salt okunur · konfig ve token yönetimi yalnız yönetici',
   search: 'Ajan ara', searchPh: 'host, pod, uid ya da servis ara…', clear: 'Aramayı temizle',
   prev: '← Önceki', next: 'Sonraki →', sub: 'Agents bölümü',
-  tokens: "Token'lar", agents: 'Ajanlar', configs: 'Konfigler', logs: 'Sunucu logları',
+  tokens: "Token'lar", agents: 'Ajanlar', configs: 'Konfigler', logs: 'Sunucu logları', install: 'Kurulum', add: 'Sunucu ekle',
 } as const;
 
 const PAGE_SIZE = 50;
 const DEBOUNCE_MS = 300;
 
-const HEALTH_LABEL: Record<OpampHealth, string> = {
-  offline: 'Çevrimdışı', config_error: 'Konfig hatası', unhealthy: 'Sağlıksız',
-  applying: 'Uyguluyor', healthy: 'Sağlıklı', unknown: 'Bilinmiyor',
-};
-const HEALTH_STATUS: Record<OpampHealth, Status> = {
-  offline: 'warn', config_error: 'critical', unhealthy: 'critical',
-  applying: 'info', healthy: 'ok', unknown: 'unknown',
-};
-const HEALTH_ORDER: OpampHealth[] = ['offline', 'config_error', 'unhealthy', 'applying', 'healthy', 'unknown'];
+const HEALTH_ORDER: OpampHealth[] = ['offline', 'config_error', 'unhealthy', 'no_data', 'applying', 'healthy', 'unknown'];
 const KIND_LABEL: Record<OpampAgentKind, string> = {
   'collector': 'Collector', 'windows-agent': 'Windows ajanı', 'collector-gateway': 'Collector gateway',
 };
@@ -61,7 +58,7 @@ function zPick<const T extends string>(values: readonly T[]) {
 }
 
 type Conn = 'all' | '1' | '0';
-type Sub = 'agents' | 'configs' | 'logs' | 'tokens';
+type Sub = 'agents' | 'configs' | 'logs' | 'install' | 'tokens';
 
 interface UrlVals {
   aq: string; aenv: string; akind: '' | OpampAgentKind; ahealth: '' | OpampHealth;
@@ -76,7 +73,7 @@ const URL_SPEC = urlSpec<UrlVals>({
   aconn: zParam(zPick<Conn>(['all', '1', '0']), 'all'),
   aforgot: zParam(zInt({ min: 0, max: 1 }), 0),
   apage: zParam(zInt({ min: 0, max: 400 }), 0),
-  asub: zParam(zPick<Sub>(['agents', 'configs', 'logs', 'tokens']), 'agents'),
+  asub: zParam(zPick<Sub>(['agents', 'configs', 'logs', 'install', 'tokens']), 'agents'),
 });
 
 const CONN_OPTS = [
@@ -98,17 +95,20 @@ const COLS: ColumnDef<OpampAgent>[] = [
 
 const msToNs = (ms: number) => ms * 1e6;
 
-function HealthBadge({ h }: { h: OpampHealth }) {
-  return <StatusBadge status={HEALTH_STATUS[h] ?? 'unknown'} dot>{HEALTH_LABEL[h] ?? h}</StatusBadge>;
-}
-
 export function AgentsTab() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [u, setU] = useUrlParams(URL_SPEC);
-  const sub: Sub = !isAdmin && u.asub === 'tokens' ? 'agents' : u.asub;
+  const [, setSp] = useSearchParams();
+  const [adding, setAdding] = useState(false);
+  const sub: Sub = !isAdmin && (u.asub === 'tokens' || u.asub === 'install') ? 'agents' : u.asub;
   const subs: { value: Sub; label: string }[] = [{ value: 'agents', label: TXT.agents }, { value: 'configs', label: TXT.configs }, { value: 'logs', label: TXT.logs }];
-  if (isAdmin) subs.push({ value: 'tokens', label: TXT.tokens });
+  if (isAdmin) subs.push({ value: 'install', label: TXT.install }, { value: 'tokens', label: TXT.tokens });
+  // Bölüm ve çekmece tek yazımda: ardışık iki yazım birbirini geri alırdı.
+  const openAgent = (uid: string) => {
+    setAdding(false);
+    setSp(prev => { const n = new URLSearchParams(prev); n.delete('asub'); n.set('agent', uid); return n; });
+  };
   return (
     <div className="flex flex-col gap-3" data-testid="settings-agents">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -116,11 +116,15 @@ export function AgentsTab() {
         {!isAdmin && <span className="text-[length:var(--fs-sm)] text-(--text3)" data-testid="agents-readonly">{TXT.readOnly}</span>}
         <SegmentedControl<Sub> className="ml-auto" aria-label={TXT.sub} size="sm" value={sub} options={subs}
           onChange={v => setU({ asub: v })} />
+        {isAdmin && <Button size="sm" onClick={() => setAdding(true)}>{TXT.add}</Button>}
       </div>
       {sub === 'tokens' ? <TokensSection />
         : sub === 'configs' ? <ConfigsSection isAdmin={isAdmin} />
         : sub === 'logs' ? <ServerLogsCard isAdmin={isAdmin} />
+        : sub === 'install' ? <InstallSection />
         : <AgentsSection u={u} setU={setU} isAdmin={isAdmin} />}
+      {adding && <AddServerDialog onClose={() => setAdding(false)} onOpenAgent={openAgent}
+        onOpenSetup={() => { setAdding(false); setU({ asub: 'install' }); }} />}
     </div>
   );
 }
@@ -162,7 +166,7 @@ function AgentsSection({ u, setU, isAdmin }: { u: UrlVals; setU: (p: Partial<Url
       ? { kind: 'empty', message: 'OpAMP dinleyicisi kapalı: all modunda COREMETRY_OPAMP_ENABLED=true ayarlı değil (ya da ayrı bir opamp rolü yok). Açılana dek ajanlar bağlanamaz.' }
     : data && !data.ready ? { kind: 'empty', message: 'OpAMP tabloları henüz hazır değil (küme kipinde DDL birkaç dakika gecikebilir).' }
     : filtered ? { kind: 'no-match', onClearFilters: clear }
-    : { kind: 'empty', message: 'Henüz OpAMP ile bağlanan ajan yok. Ajan, Token\'lar bölümünde üretilen cma_ token ile :4320/v1/opamp adresine bağlanır.' };
+    : { kind: 'empty', message: `${isAdmin ? 'Henüz sunucu yok. Windows sunucusu için "Sunucu ekle" düğmesini kullanın.' : 'Henüz OpAMP ile bağlanan ajan yok.'} Elle kurulan ajan, Token'lar bölümünde üretilen cma_ token ile :4320/v1/opamp adresine bağlanır.` };
 
   const cell = (r: OpampAgent, col: ColumnDef<OpampAgent>): ReactNode => {
     switch (col.id) {
@@ -248,6 +252,7 @@ function AgentSheet({ id, isAdmin, onClose }: { id: string; isAdmin: boolean; on
         : !d?.found || !a ? <div className="p-3 text-(--text3)">Ajan bulunamadı.</div>
         : (
           <>
+            {a.health === 'no_data' && <NoDataNotice error={d.deliveryError} since={d.deliverySince} />}
             <SheetSection title="Kimlik">
               <KeyValue items={[
                 { k: 'Instance UID', v: a.uid, mono: true, title: a.uid },
@@ -277,6 +282,7 @@ function AgentSheet({ id, isAdmin, onClose }: { id: string; isAdmin: boolean; on
             <SheetSection title="Sağlık ve konfig">
               <KeyValue items={[
                 { k: 'Durum', v: <HealthBadge h={a.health} /> },
+                ...(a.delivery ? [{ k: 'Collector\'a giden veri', v: DELIVERY_LABEL[a.delivery] }] : []),
                 { k: 'Son hata', v: d.lastError ?? '', title: d.lastError },
                 { k: 'Konfig durumu', v: a.configStatus ?? '' },
                 { k: 'Efektif konfig', v: a.effectiveHash ? a.effectiveHash.slice(0, 12) : '', mono: true, title: a.effectiveHash },
@@ -309,6 +315,22 @@ function AgentSheet({ id, isAdmin, onClose }: { id: string; isAdmin: boolean; on
           </>
         )}
     </DetailSheet>
+  );
+}
+
+/** "Veri gitmiyor": neden ve ne yapılacağı düz cümleyle; ham hata kapalı durur. */
+function NoDataNotice({ error, since }: { error?: string; since?: number }) {
+  const { why, next } = deliveryReason(error);
+  return (
+    <Notice title={why}>
+      <p className="m-0">{next}{since ? ` ${tsMinute(msToNs(since))} tarihinden beri veri gitmiyor.` : ''} Ajan çalışıyor ve kendiliğinden yeniden dener.</p>
+      {error && (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-(--text2)">Hata metni</summary>
+          <code className="font-mono text-[length:var(--fs-xs)] [overflow-wrap:anywhere]">{error}</code>
+        </details>
+      )}
+    </Notice>
   );
 }
 

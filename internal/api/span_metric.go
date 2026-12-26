@@ -52,9 +52,27 @@ func (s *Server) LoadSpanMetricTopN(ctx context.Context) {
 	chstore.SetSpanMetricTopN(cfg)
 }
 
+// maxSplitKeys — bir sorguda birlikte bölünebilen boyut sayısı (explore-ab S1):
+// her ek anahtar grup sayısını çarpar, bellek ve düğümler arası trafik büyür.
+const maxSplitKeys = 3
+
+// checkSplitKeys — SAF: 3'ten çok anahtar 400. wide = istemci "bu kayıtlı bir
+// sorgu" dedi (?wideSplit=1: pano paneli, ya da 3 sınırından önce kaydedilmiş
+// Explore görünümü); o sorgu eskisi gibi koşar, sessizce ilk 3'e inmez.
+func checkSplitKeys(groupBy []string, wide bool) error {
+	if wide || len(groupBy) <= maxSplitKeys {
+		return nil
+	}
+	return fmt.Errorf("%w: a query can be split by at most %d keys (got %d)", errBadRequest, maxSplitKeys, len(groupBy))
+}
+
 func (s *Server) spanMetric(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	groupBy := splitNonEmpty(q.Get("groupBy"), ',')
+	if err := checkSplitKeys(groupBy, q.Get("wideSplit") == "1"); err != nil {
+		writeErr(w, err)
+		return
+	}
 	step, _ := strconv.Atoi(q.Get("step"))
 	filters, err := parseFiltersAndDSL(q.Get("filters"), q.Get("dsl"))
 	if err != nil {
@@ -70,6 +88,8 @@ func (s *Server) spanMetric(w http.ResponseWriter, r *http.Request) {
 		To:          parseTime(q.Get("to")),
 		StepSeconds: step,
 		Search:      q.Get("search"), // v0.6.32 — push search down to histogram
+		// ?window=1 — bütün aralığın değeri (Y2); anahtar ham sorgu dizesini taşır.
+		WindowValues: q.Get("window") == "1",
 	}
 	// v0.8.x gap-2 (Explore) — grouped AND/OR builder. When the FE sends a
 	// filterGroup it supersedes the flat filters= (a flat-AND group is
@@ -163,6 +183,8 @@ type topNExactFields struct {
 	MinCalls int `json:"minCalls,omitempty"`
 	// OthersReason — kırpma oldu ama Others boş: neden (değer uydurulmaz).
 	OthersReason string `json:"othersReason,omitempty"`
+	// OthersWindow — Diğer'in bütün aralıktaki değeri (?window=1).
+	OthersWindow *float64 `json:"othersWindow,omitempty"`
 }
 
 // topNExactEnvelope — SAF: chstore sonucundan zarf alanları.
@@ -173,6 +195,7 @@ func topNExactEnvelope(res chstore.SpanMetricTopN) topNExactFields {
 	return topNExactFields{
 		Exact: true, RankBy: res.RankBy, Others: res.Others, OthersGroups: res.OthersGroups,
 		BelowMinCalls: res.BelowMinCalls, MinCalls: res.MinCalls, OthersReason: res.OthersReason,
+		OthersWindow: res.OthersWindow,
 	}
 }
 

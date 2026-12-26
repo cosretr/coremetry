@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
 func (s *Server) registerHostRoutes(mux *http.ServeMux) {
@@ -28,25 +30,40 @@ func (s *Server) getHosts(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	setHostSysNote(r.Context(), w, src)
-	s.serveCached(w, r, hostsListKey(src, from, to), hostsListTTL, func(ctx context.Context) (any, error) {
-		return s.readHosts(ctx, src, from, to)
-	})
+	setHostSysNote(w, src)
+	s.serveCached(w, r, hostsListKey(src, from, to), hostsListTTL, s.hostsListRead(src, from, to, r.URL.Query().Get("refresh") == "1"))
 }
 
 const hostsListTTL = 60 * time.Second
 
 // hostsListKey / readHosts — listenin önbellek yuvası ve okuması; tür ucu
 // (host_kinds.go) AYNI yuvayı okur, ikinci liste sorgusu açmaz.
+// "v2": gövde dizi değil HostList (hosts_list.go); eski sürümün yuvası okunmaz.
 func hostsListKey(src metricSource, from, to time.Time) string {
-	return "hosts:" + src.Name() + ":" + cacheBucket(from, to)
+	return "hosts:v2:" + src.Name() + ":" + cacheBucket(from, to)
 }
 
-func (s *Server) readHosts(ctx context.Context, src metricSource, from, to time.Time) (any, error) {
+func (s *Server) readHosts(ctx context.Context, src metricSource, from, to time.Time) (*HostList, error) {
+	var (
+		rows []chstore.HostRow
+		gaps []string
+		err  error
+	)
 	if src.Name() == metricSourceCH {
-		return s.store.GetHosts(ctx, from, to)
+		var cut bool
+		if rows, cut, err = s.store.GetHosts(ctx, from, to); cut {
+			gaps = []string{hostsGapSeries}
+		}
+	} else {
+		rows, gaps, err = buildHostsMetric(ctx, src, from, to)
 	}
-	return buildHostsMetric(ctx, src, from, to)
+	if err != nil {
+		return nil, err
+	}
+	if s.store != nil {
+		markBatchHosts(rows, s.store.AnomalySensitivity().IsBatchService)
+	}
+	return newHostList(rows, gaps, hostsMetricRowCap, func() *hostKeep { return s.hostsToKeep(ctx, src, from, to) }), nil
 }
 
 func (s *Server) getHostDetail(w http.ResponseWriter, r *http.Request) {

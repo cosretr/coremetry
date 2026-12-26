@@ -2739,6 +2739,37 @@ export interface ClusterNodeRow {
   /** v0.10.2566 — cordon (kube_node_spec_unschedulable == 1); yok = zamanlanabilir ya da seri yok. */
   unschedulable?: boolean;
 }
+// GET /api/clusters/nodes/top-pods (thanos.NodeTopPods): CPU'da ya da bellekte
+// ilk 5'e giren pod'lar. null = ölçülemedi; sınır null = yok (limitsFailed değilse).
+export interface NodePodUsage {
+  namespace: string;
+  pod: string;
+  cpuCores: number | null;
+  memBytes: number | null;
+  cpuLimitCores: number | null;
+  memLimitBytes: number | null;
+  /** Sınır yalnız bazı konteynerlerde tanımlı: podun sınırı değil. */
+  cpuLimitPartial?: boolean;
+  memLimitPartial?: boolean;
+}
+export interface NodeTopPods {
+  pods: NodePodUsage[];
+  measured: number;
+  cpuFailed?: boolean;
+  memFailed?: boolean;
+  limitsFailed?: boolean;
+}
+// GET /api/clusters/nodes/disk (thanos.NodeDisk): kök disk, kullanılan yüzde.
+// recent = sayfanın aralığından bağımsız son 6 saat, 5 dk adım.
+export interface NodeDisk {
+  sizeBytes?: number;
+  freeBytes?: number;
+  trend: { bucket: number; value: number }[];
+  recent: { bucket: number; value: number }[];
+  sizeFailed?: boolean;
+  trendFailed?: boolean;
+  recentFailed?: boolean;
+}
 export interface ClusterNodesResponse {
   cluster: string;
   nodes: ClusterNodeRow[] | null;
@@ -2958,10 +2989,42 @@ export interface ClusterPodResources {
   containers: ClusterPodContainerResources[] | null;
   /** Pencerenin sonunda hâlâ ölçülen container'lar. */
   running?: string[] | null;
+  /** Container başına bellek (working set). */
+  mem?: ClusterNamedSeries[] | null;
   cpuFailed?: boolean;
+  memFailed?: boolean;
   limitsFailed?: boolean;
   requestsFailed?: boolean;
 }
+// GET /api/clusters/pods/memory-trend (thanos.PodMemoryTrend): SABİT son 6 saat.
+export interface ClusterPodMemoryTrend {
+  kind: 'growing' | 'cycling' | 'steady' | 'changed' | 'unknown';
+  reason?: 'restart' | 'young' | 'gone' | 'gap' | 'rising-floor';
+  windowSec: number;
+  fromBytes?: number;
+  toBytes?: number;
+  lowBytes?: number;
+  highBytes?: number;
+  /** yok = düzensiz */
+  periodSec?: number;
+  limitBytes?: number;
+  etaHours?: number | null;
+  /** yok = pod toplamı */
+  etaContainer?: string;
+  etaLimitBytes?: number;
+}
+// GET /api/clusters/pods/siblings-memory: aynı iş yükünün öteki pod'ları.
+export interface ClusterPodSiblingsMemory {
+  /** '' = iş yükü bilinmiyor, karşılaştırma yok */
+  workload: string;
+  pods: number;
+  count: number;
+  /** Tavana çarptı: ortalama öteki pod'ların yalnız bir kısmından. */
+  truncated?: boolean;
+  avg: { bucket: number; value: number }[];
+}
+// GET /api/clusters/pods/network: bayt/sn, adlar 'in' | 'out'.
+export interface ClusterPodNetwork { series: ClusterNamedSeries[] | null }
 // GET /api/clusters/pods/throttle: container başına kısıtlama (%), query = sunucunun koştuğu PromQL.
 export interface ClusterPodThrottle {
   series: ClusterNamedSeries[] | null;
@@ -5388,6 +5451,10 @@ export interface ServiceMetricThroughput {
   // tutmazsa seri birden çok ortamın verisini taşıyor OLABİLİR.
   // Sessiz kalmamalı: sayı makul göründüğü için kimse fark etmez.
   envAmbiguous?: boolean;
+  /** v0.10.2721 — VM'de ortam + cluster'ın canlı etiket değerlerine çözümü (CH'de yok). */
+  envScope?: HttpEnvScope;
+  /** v0.10.2721 — metrik servise bağlı ama seçili ortam / cluster'da seri yok. */
+  scopeEmpty?: boolean;
   unsupportedInstrument?: boolean;
   // v0.9.1268 — HANGİ DEPODA ARANDI ("ch" | "vm").
   //
@@ -5421,6 +5488,9 @@ export interface SpanMetricSeries {
   // kubectl'e yapıştıracağı ad kaybolmasın diye var — kırpma yoksa
   // alan hiç doldurulmaz ve davranış bayt-bayt eskisi.
   fullKey?: string[];
+  // window — bütün aralığın tek değeri (?window=1, explore-ab S4 / Y2). Yoksa
+  // (band, ilk-N ayarı kapalıyken bölünmüş seri) dilimlerden hesap geçerlidir.
+  window?: number;
 }
 
 // SpanMetricResult — /api/spans/metric envelope (v0.8.x). The backend trims a
@@ -5467,7 +5537,39 @@ export type SpanMetricExactFields = {
   belowMinCalls?: number;
   minCalls?: number;
   othersReason?: string;
+  /** Diğer'in bütün aralıktaki değeri (?window=1). */
+  othersWindow?: number;
 };
+
+// SpansCompareResult — GET /api/spans/compare (chstore/spans_compare.go):
+// boyut birleşimi başına bir satır. `keys` kanonik sıradadır ve cluster
+// `cluster.resolved` döner; satır değerleri ADLA eşlenir (explore/dims.ts).
+export interface SpansCompareSide {
+  stored: number;      // saklanan kayıt
+  count: number;       // örnekleme düzeltmesi açıksa ağırlıklı, değilse saklanan
+  effective: number;   // etkin kayıt sayısı (yeterlilik ölçütü)
+  errors: number;
+  durationMs: number;
+  // null = bu yüzdelik için kayıt az (ya da hiç yok); 0 değil.
+  avgMs: number | null;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+}
+export interface SpansCompareRow {
+  key: string[];
+  class: 'enough' | 'oneSided' | 'low';
+  a: SpansCompareSide;
+}
+export interface SpansCompareResult {
+  keys: string[];
+  rows: SpansCompareRow[];
+  others?: { groups: number; a: SpansCompareSide };
+  total: { groups: number; a: SpansCompareSide };
+  rankBy: string;
+  minSamples: { p50: number; p95: number; p99: number };
+  weight: { mode: string; applied: boolean; rules: number; since?: string; coversRange: boolean };
+}
 
 // SpanMetricTopNSettings — GET/PUT /api/settings/span-metric-topn (FAZ 1).
 export interface SpanMetricTopNSettings {
@@ -5819,6 +5921,16 @@ export interface CHMVRebuildResult { ok: boolean; host: string; view: string; st
  *  ölçülmemiş (`undefined`) satır da REDDEDİLİR — fail-closed. `dropEmpty`, `.inner_id.<view uuid>`
  *  adını tutan BOŞ tablonun düşürülmesine verilen AYRI onaydır (dolu tabloda etkisiz). */
 export interface CHMVTargetRepairResult { ok: boolean; host: string; view: string; steps: string[] }
+/** ClickHouse sağlık kontrolü (Go internal/api/clickhouse_healthcheck*.go). Cümleler ve sıra sunucudan. */
+export type CHHealthcheckState = 'bad' | 'warn' | 'unmeasured' | 'info' | 'ok';
+export interface CHHealthcheckItem {
+  id: string; title: string; state: CHHealthcheckState; sentence: string; todo?: string;
+  details?: string[]; sql?: string[]; link?: string; linkLabel?: string;
+}
+export interface CHHealthcheckResponse {
+  summary: string; state: CHHealthcheckState; mode: 'cluster' | 'standalone';
+  checks: CHHealthcheckItem[]; generatedAt: number;
+}
 /** v0.10.791 — Replika tutarlılığı (Go chstore.ReplicaConsistencyReport). Salt okuma; karar shard başına sunucuda (replicaVerdict). */
 // v0.10.846 — 'removed' | 'unmanaged': ürün kataloğu kararları. Kapsama ölçüsü
 // ("shard'ın her host'unda olmalı") yalnız ürünün kurduğu tablolar için
@@ -5836,7 +5948,7 @@ export interface CHReplicaState {
   /** v0.10.818 — system.tables motoru; runbook eksik host'ta aynı aileyi kurar. */
   engine?: string;
 }
-export interface CHReplicaShard { shard: number; replicas: CHReplicaState[]; verdict: CHReplicaVerdict; hint: string; divergentPartition?: string; divergencePct?: number; missing?: CHReplicaMissingHost[] }
+export interface CHReplicaShard { shard: number; replicas: CHReplicaState[]; verdict: CHReplicaVerdict; hint: string; divergentPartition?: string; divergencePct?: number; /** eksik olan replika */ divergentHost?: string; missing?: CHReplicaMissingHost[] }
 // v0.10.824 — inner: ad `.inner_id.` önekli (combined MV'nin gizli hedefi);
 // view: çözülebildiyse MV'nin adı. Tablo düzeyi onarım merdiveni (ATTACH
 // PARTITION + EXCHANGE) burada UYGULANMAZ — EXCHANGE uuid'yi taşımaz.
@@ -5854,7 +5966,7 @@ export type CHReplicaCatalog = 'removed' | 'unmanaged';
 /** v0.10.965 — statePath: state tablosunun tablo düzeyi ZK yolu türü (birleşikse yok). Shard kararı değişmez. */
 export interface CHReplicaTable { table: string; shards: CHReplicaShard[]; verdict: CHReplicaVerdict; view?: string; inner?: boolean; orphan?: boolean; viewHosts?: string[]; catalog?: CHReplicaCatalog; removedSince?: string; seedable?: boolean; statePath?: 'legacy' | 'mixed' }
 /** v0.10.965 — statePaths: state tablolarının ZK yolu denetimi + boot kilidi (tek düğümde yok). */
-export interface CHReplicaConsistencyResponse { cluster: string; database: string; loadBalancing: string; hosts: CHReplicaHost[]; tables: CHReplicaTable[]; generatedAt: number; notes?: string[]; warnings?: string[]; statePaths?: CHStatePathCheck }
+export interface CHReplicaConsistencyResponse { cluster: string; database: string; loadBalancing: string; hosts: CHReplicaHost[]; tables: CHReplicaTable[]; generatedAt: number; notes?: string[]; warnings?: string[]; lossError?: string; lossUnjudged?: number; statePaths?: CHStatePathCheck }
 /**
  * v0.10.820 — Replika onarımı (Go chstore.ReplicaRepairPlan / ReplicaRepairResult).
  * blocked dolu = Uygula reddedilir; mode plain = düz tablo (_fix + ATTACH +
@@ -9124,6 +9236,8 @@ export interface MetricPanelAsk {
   filterGroup?: string;
   dsl?: string;
   field?: string;
+  /** span: Explore cluster adı kuralı (lib/clusterRule). */
+  clusterRule?: boolean;
   unit?: string;
   title?: string;
   /** Dashboard değişkenleri — sunucunun güvendiği TEK istemci girdisi. */
@@ -11758,9 +11872,34 @@ export interface HostRow {
   memBytes: number; // 0 = no memory metric
   memPct: number; // 0 when no memory limit is reported
   memTotalBytes?: number; // host physical memory (system.memory.usage); absent = no host-level reading
+  memLimitBytes?: number; // memPct's denominator when it is not the machine
+  memLimitKind?: 'heap' | 'container';
   up: boolean;
   lastSeen: number; // unix ns
+  hostLevel?: boolean; // cpu / mem are the whole machine's (system.*)
+  app?: HostAppUsage; // what the processes measured, when hostLevel replaced it
+  batch?: boolean; // only batch jobs run here: data ends with the job
 }
+export interface HostAppUsage {
+  cpuPct: number; hasCpu: boolean; memBytes: number; memPct: number;
+  memLimitBytes?: number; memLimitKind?: 'heap' | 'container';
+}
+// GET /api/hosts (internal/api/hosts_list.go HostList).
+export type HostListGap = 'series_cap' | 'older_unread' | 'keep_unread'
+  | 'cpu_unread' | 'memory_unread' | 'limit_unread' | 'system_unread' | 'seen_unread' | 'partial';
+export interface HostList {
+  hosts: HostRow[];
+  /** Kesmeden önceki host sayısı; series_cap varsa alt sınır. */
+  total: number;
+  truncated: boolean;
+  gaps?: HostListGap[];
+  /** Yeni okuma tamamlanamadı; bu, eldeki son tam liste. */
+  stale?: { ageSec: number };
+}
+// GET /api/hosts/problems (internal/api/hosts_problems.go): açık servis
+// problemleri. pod doluysa problem yalnız o pod'undur.
+export interface HostProblem { id: string; service: string; pod?: string; rule: string; severity: string; description?: string }
+export interface HostProblems { items: HostProblem[]; truncated: boolean }
 
 export interface HostServiceRow {
   service: string;
@@ -11788,6 +11927,8 @@ export interface HostNow {
   memBytes?: number;
   memPct?: number;
   memTotalBytes?: number;
+  /** Sunucunun KENDİ ölçümünün son noktası (unix sn); servis süreçleri sayılmaz. */
+  lastSeen?: number;
 }
 
 export interface HostDetail {
@@ -11827,7 +11968,8 @@ export interface HostIIS {
   rejectedPerMin: SpanMetricSeries[];
   network: SpanMetricSeries[];
 }
-export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number }
+/** readMs / writeMs: son 15 dk'da işlem başına süre; yoksa ölçülemedi ya da işlem olmadı. */
+export interface HostDisk { name: string; usedPct: number; freeBytes: number; totalBytes: number; readMs?: number; writeMs?: number }
 export interface HostWindows { processorQueue: SpanMetricSeries[]; pageFilePct: SpanMetricSeries[]; committedBytes: SpanMetricSeries[] }
 export interface HostStack {
   host: string;
@@ -11839,7 +11981,14 @@ export interface HostStack {
   disks: HostDisk[];
   diskIO: SpanMetricSeries[];
   network: SpanMetricSeries[];
+  /** Ajanın bildirdiği işletim sistemi metni. */
+  osText?: string;
+  /** Doluysa bu ad bir pod; ref yalnız tek kesin eşleşmede. */
+  pod?: { matches: number; ref?: HostPodRef };
+  /** Okunamayan aileler; boş gelen bölüm bunlardaysa "yok" değil "denetlenemedi". */
+  failed?: HostStackPart[];
 }
+export type HostStackPart = 'iis' | 'disks' | 'diskIO' | 'network' | 'windows' | 'diskLatency';
 /** GET /api/hosts/logs — /api/logs biçimi + satırların kaynağı. Go: internal/api/host_logs.go. */
 export interface HostLogsResponse extends LogsResponse {
   /** server_logs = ayrı sunucu logları tablosu; logs = ana log deposu. */
@@ -11851,7 +12000,8 @@ export interface HostLogsResponse extends LogsResponse {
   neverSeen?: boolean;
 }
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
-export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[] }
+/** diskRead false = disk temiz değil, okunmadı. */
+export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }
 // GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız
 // bildirilen değer; boş alan = bilinmiyor. pod yalnız tek kesin eşleşmede dolar.
 export interface HostPodRef { clusterId: string; cluster: string; namespace: string; name: string; node?: string }
@@ -11867,6 +12017,32 @@ export interface HostKind {
 }
 export interface HostKindsGap { source: 'pods' | 'os' | 'jboss' | 'agents'; cluster?: string; reason: 'timeout' | 'error' | 'empty' }
 export interface HostKinds { hosts: HostKind[]; missing: HostKindsGap[] }
+// GET /api/hosts/app-usage (internal/api/host_app.go HostAppUsage): sürecin kendi
+// ölçümü, son 1 saatin son değeri. null = uygulama o ölçümü göndermiyor.
+export interface HostAppService {
+  service: string;
+  runtime?: 'jvm' | 'dotnet' | 'process';
+  cpuPct: number | null;
+  /** cpuPct'in paydası: uygulamanın gördüğü çekirdek. */
+  cpuCount: number | null;
+  memBytes: number | null;
+  heapBytes: number | null;
+  nonHeapBytes: number | null;
+  heapLimitBytes: number | null;
+  lastSeen: number; // unix ns
+}
+export interface HostAppReading {
+  host: string;
+  services: HostAppService[];
+  /** Bu adı taşıyan ayrı pod sayısı (yalnız 1'den çoksa). */
+  places?: number;
+  /** Hangisinin sorulduğu ayırt edilemedi: services boş döner. */
+  ambiguous?: boolean;
+  /** Okunamayan parçalar. */
+  failed?: ('cpu' | 'memory' | 'limits' | 'cores' | 'place')[];
+}
+// GET /api/hosts/place (HostPlace): bu ad bir pod mu, hangi cluster'da.
+export interface HostPlace { host: string; matches: number; pod: HostPodRef | null; reported: boolean; /** Pod listesi okunamayan cluster'lar. */ unread?: string[] }
 
 // GET /api/entity/neighbours (mcptools.EntityNeighbours) — yalnız önyüzün
 // okuduğu alanlar. hosts = servisi koşturan K8s dışı host'lar (host: id'leri).
@@ -11888,6 +12064,7 @@ export interface AnnotationItem {
   targetType?: 'problem' | 'anomaly' | 'event' | 'rollout';
   targetId?: string;
   link?: string;
+  version?: string; // v0.10.2721 — deploy / rollout'un getirdiği sürüm (yeniden başlatmada yok)
 }
 export interface AnnotationsResponse {
   items: AnnotationItem[] | null;
@@ -12862,8 +13039,12 @@ export interface ServicePodRow extends EntitySeenAgg {
   cpuCores?: number;
   memBytes?: number;
   statusKnown?: boolean;
+  /** v0.10.2721 — gelen istek sayısı biliniyor mu; yoksa okuma düştü ya da pod ilk 200'ün dışında ("—", 0 değil). */
+  entryKnown?: boolean;
   /** v0.10.136 — giriş-span latency (ham spans, pencere sınırlı); yoksa 0/undefined. */
   entrySpans?: number;
+  entryErrors?: number;
+  entryAvgMs?: number;
   p50Ms?: number;
   p95Ms?: number;
   p99Ms?: number;
@@ -14958,7 +15139,7 @@ export interface LoopHealthReport {
 
 // ── OpAMP ajanları (dilim 1d) — Go: internal/api/opamp_routes.go ──────────
 /** S5 ajan durumu (opamp.HealthState). */
-export type OpampHealth = 'offline' | 'config_error' | 'unhealthy' | 'applying' | 'healthy' | 'unknown';
+export type OpampHealth = 'offline' | 'config_error' | 'unhealthy' | 'no_data' | 'applying' | 'healthy' | 'unknown';
 export type OpampAgentKind = 'collector' | 'windows-agent' | 'collector-gateway';
 
 /** GET /api/opamp/agents sorgusu; boş değerler qs() ile düşer. */
@@ -14969,9 +15150,14 @@ export interface OpampAgentQuery {
   connected?: '1' | '0' | '';
   q?: string;
   forgotten?: '1' | '';
+  /** Kurulum paketinin kimliği (pkg_…, sır değil): yalnız o paketle eklenen sunucular. */
+  token?: string;
   offset: number;
   limit: number;
 }
+
+/** opamp.DeliveryState aynası: merkezi Collector ajanın verisini alıyor mu; yok = bilinmiyor. */
+export type OpampDelivery = 'waiting' | 'ok' | 'failing';
 
 /** opampAgentItem aynası. Zamanlar unix ms. */
 export interface OpampAgent {
@@ -14983,6 +15169,7 @@ export interface OpampAgent {
   serviceName: string;
   version: string;
   health: OpampHealth;
+  delivery?: OpampDelivery;
   connected: boolean;
   forgotten?: boolean;
   issueCount: number;
@@ -15019,6 +15206,9 @@ export interface OpampAgentDetail {
   nonIdentifying?: Record<string, string> | null;
   issues?: OpampIssue[];
   lastError?: string;
+  /** Yalnız delivery = failing: Collector'ın ham hatası ve ilk başarısızlık (unix ms). */
+  deliveryError?: string;
+  deliverySince?: number;
   healthDetail?: unknown;
   hostId?: string;
   tokenId?: string;
@@ -15027,6 +15217,42 @@ export interface OpampAgentDetail {
   appliedHash?: string;
   events?: OpampAgentEvent[];
   config?: OpampAgentConfig | null;
+}
+
+// ── Sunucu ekle (kurulum paketi) — Go: internal/api/opamp_packages.go ─────
+/** opampInstallView aynası; sertifikanın içeriği dönmez, yalnız adı ve bitişi. */
+export interface OpampInstallSettings {
+  collectorEndpoint: string;
+  allowedDomains: string[];
+  coremetryEndpoint: string;
+  proxy: string;
+  noProxy: string;
+  certificates: { subject: string; notAfter: number }[];
+  /** Adresler girilmiş: paket hazırlanabilir. */
+  ready: boolean;
+}
+/** PUT gövdesi; caPem yok = kayıtlı sertifika kalır, '' = kaldır. */
+export type OpampInstallInput = Pick<OpampInstallSettings,
+  'collectorEndpoint' | 'allowedDomains' | 'coremetryEndpoint' | 'proxy' | 'noProxy'> & { caPem?: string };
+/** opampPackageView aynası. Zamanlar unix ms. */
+export interface OpampPackage {
+  id: string;
+  env: string;
+  fleet?: string;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+  revoked: boolean;
+  servers: number;
+}
+export interface OpampInstall {
+  settings: OpampInstallSettings;
+  packages: OpampPackage[];
+  /** OpAMP tabloları hazır mı. */
+  ready: boolean;
+  /** Ajan dosyası bu Coremetry imajında var mı. */
+  agentIncluded: boolean;
+  listener?: OpampAgentList['listener'];
 }
 
 // ── OpAMP remote config (dilim 2a) — Go: internal/api/opamp_config*.go ────

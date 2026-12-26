@@ -27,6 +27,15 @@ import (
 // AgentTokenPrefix — Bearer değerinde ajan token'ını ayırt eden önek.
 const AgentTokenPrefix = "cma_"
 
+// PackageTokenPrefix — kurulum paketinin taşıdığı token'ın kayıt kimliği öneki
+// (Settings → Agents → Sunucu ekle; ayrı sütun açılmadı). Paket SUNUCU EKLEME
+// yetkisidir: süresi dolunca ya da iptal edilince yeni sunucu eklenemez, o
+// paketle eklenmiş sunucular bağlı kalır (operatör onayı 2026-12-25).
+const PackageTokenPrefix = "pkg_"
+
+// PackageToken — token kaydı bir kurulum paketine mi ait.
+func PackageToken(id string) bool { return strings.HasPrefix(id, PackageTokenPrefix) }
+
 var (
 	ErrNoToken        = errors.New("opamp: Authorization Bearer token yok")
 	ErrWrongTokenKind = errors.New("opamp: ajan ucu yalnız cma_ token kabul eder")
@@ -70,6 +79,10 @@ type TokenInfo struct {
 	Name       string
 	ScopeEnv   string
 	ScopeFleet string
+	// Closed — doğrulama anında kapanmış paket: yalnız bu paketle daha önce
+	// eklenmiş sunucu kabul edilir (opampsrv/conn.go kayıtlı satırın token_id'sine
+	// bakar). Açık bağlantıda eskir; orada Verifier.Closed sorulur.
+	Closed bool
 }
 
 // TokenSource — kayıtların kaynağı (1b'de chstore).
@@ -86,11 +99,11 @@ type Verifier struct {
 
 func NewVerifier() *Verifier { return &Verifier{} }
 
-// Load — kümeyi değiştirir. İptal edilmiş kayıtlar hiç tutulmaz.
+// Load — kümeyi değiştirir. İptal edilmiş kayıtlar hiç tutulmaz (paketler hariç).
 func (v *Verifier) Load(recs []TokenRecord) {
 	keep := make([]TokenRecord, 0, len(recs))
 	for _, r := range recs {
-		if !r.Revoked && r.Hash != "" {
+		if (!r.Revoked || PackageToken(r.ID)) && r.Hash != "" {
 			keep = append(keep, r)
 		}
 	}
@@ -139,17 +152,20 @@ func (v *Verifier) Verify(authorization string, now time.Time) (TokenInfo, error
 	if match < 0 {
 		return TokenInfo{}, ErrUnknownToken
 	}
-	if !rec.ExpiresAt.IsZero() && !now.Before(rec.ExpiresAt) {
+	expired := !rec.ExpiresAt.IsZero() && !now.Before(rec.ExpiresAt)
+	if expired && !PackageToken(rec.ID) {
 		return TokenInfo{}, ErrTokenExpired
 	}
 	if strings.TrimSpace(rec.ScopeEnv) == "" {
 		return TokenInfo{}, ErrTokenScope
 	}
-	return TokenInfo{ID: rec.ID, Name: rec.Name, ScopeEnv: rec.ScopeEnv, ScopeFleet: rec.ScopeFleet}, nil
+	return TokenInfo{ID: rec.ID, Name: rec.Name, ScopeEnv: rec.ScopeEnv, ScopeFleet: rec.ScopeFleet,
+		Closed: expired || rec.Revoked}, nil
 }
 
 // Active — kimliği id olan token hâlâ geçerli mi (iptal edilmemiş, süresi
-// dolmamış). Dilim 1b: açık bağlantılar her tazelemeden sonra buna karşı
+// dolmamış). Paket kapansa da kaydı durdukça geçerlidir: eklenmiş sunucular
+// bağlı kalır, yenisini Closed durdurur. Dilim 1b: açık bağlantılar her tazelemeden sonra buna karşı
 // yeniden denetlenir; iptal edilen token'ın bağlantısı düşürülür (K4).
 func (v *Verifier) Active(id string, now time.Time) bool {
 	v.mu.RLock()
@@ -157,10 +173,26 @@ func (v *Verifier) Active(id string, now time.Time) bool {
 	for i := range v.recs {
 		r := &v.recs[i]
 		if r.ID == id {
-			return r.ExpiresAt.IsZero() || now.Before(r.ExpiresAt)
+			return PackageToken(id) || r.ExpiresAt.IsZero() || now.Before(r.ExpiresAt)
 		}
 	}
 	return false
+}
+
+// Closed — kurulum paketi şu anda kapalı mı (iptal, süre dolumu ya da kayıt
+// yok). Paket olmayan token için hep false; onlara Active bakar.
+func (v *Verifier) Closed(id string, now time.Time) bool {
+	if !PackageToken(id) {
+		return false
+	}
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	for i := range v.recs {
+		if r := &v.recs[i]; r.ID == id {
+			return r.Revoked || (!r.ExpiresAt.IsZero() && !now.Before(r.ExpiresAt))
+		}
+	}
+	return true
 }
 
 // CheckScope — ilk AgentToServer'daki ortam ve fleet token kapsamına uyuyor

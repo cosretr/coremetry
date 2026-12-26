@@ -12,7 +12,7 @@ import { bytes } from '@/lib/format/bytes';
 import { relTime } from '@/lib/format/time';
 import { NO_DATA } from '@/lib/format/lang';
 import { clusterHref } from '@/lib/entityHref';
-import { podColumns, redColumns, ratioView, type PodRowT, type RatioValue, type RedRowT } from './columns';
+import { podColumns, redColumns, ratioView, type InstanceKind, type PodRowT, type RatioValue, type RedRowT } from './columns';
 import { useS } from './i18n';
 
 // ── değer metinleri (lib/format sarmalı; yerel biçimleyici tanımı değil) ──
@@ -47,21 +47,21 @@ interface TableCtx<T> {
   range?: string | null;
 }
 
-export function PodTable({ rows, storageKey, ctx, nowMs }: { rows: PodRowT[]; storageKey: string; ctx: TableCtx<PodRowT>; nowMs: number }) {
+export function PodTable({ rows, storageKey, ctx, nowMs, of }: { rows: PodRowT[]; storageKey: string; ctx: TableCtx<PodRowT>; nowMs: number; of?: InstanceKind }) {
   const s = useS();
   const lang = useLang();
-  const columns = podColumns(s);
+  const columns = podColumns(s, of);
   const cell = (r: PodRowT, c: ColumnDef<PodRowT>) => {
     switch (c.id) {
       case 'name': return r.self
         ? <span>{r.name} <span className="badge b-gray">{s('st.this')}</span></span>
-        : <RowLink to={ctx.hrefOf(r)} className="trio-el" title={`${r.cluster}/${r.namespace}/${r.name}`}>{r.name}</RowLink>;
+        : <RowLink to={ctx.hrefOf(r)} className="trio-el" title={[r.cluster, r.namespace, r.name].filter(Boolean).join('/')}>{r.name}</RowLink>;
       case 'cluster': return r.cluster && r.cluster !== '?'
         ? <RowLink to={clusterHref(r.cluster, ctx.range)} title={r.cluster}>{r.cluster}</RowLink> : NO_DATA;
       case 'state': return r.phase ? r.phase
         : r.lastSeenNs == null ? NO_DATA
         : nowMs - r.lastSeenNs / 1e6 < 10 * 60_000 ? s('st.seen') : s('st.quiet', { t: relTime(r.lastSeenNs, lang, nowMs) });
-      case 'req': return rateText(r.rps, lang);
+      case 'req': return r.rps == null ? <span title={s('st.reqUnknown')}>{NO_DATA}</span> : rateText(r.rps, lang);
       case 'err': return pctText(r.errPct, lang);
       case 'p95': return durText(r.p95Ms, lang);
       case 'mem': return bytesText(r.memBytes, lang);
@@ -76,14 +76,18 @@ export function PodTable({ rows, storageKey, ctx, nowMs }: { rows: PodRowT[]; st
   );
 }
 
-export function RedTable({ kind, rows, storageKey, withRatio, ctx, detail }: {
+export function RedTable({ kind, rows, storageKey, withRatio, ctx, detail, omit, extra }: {
   kind: 'endpoint' | 'service'; rows: RedRowT[]; storageKey: string; withRatio: boolean; ctx: TableCtx<RedRowT>;
   /** pod sayfası: servis satırı yerinde açılır (endpoint tablosu). */
   detail?: { isOpen: (r: RedRowT) => boolean; render: (r: RedRowT) => React.ReactNode; toggle: (r: RedRowT) => React.ReactNode };
+  /** Bu sayfada kaynağı olmayan sütunlar (pod: eğilim serisi yok). */
+  omit?: readonly string[];
+  /** Sayfaya özgü sütunlar, sona eklenir (pod: uygulamanın ölçtükleri, trace'ler). */
+  extra?: { columns: ColumnDef<RedRowT>[]; cell: (r: RedRowT, id: string) => React.ReactNode };
 }) {
   const s = useS();
   const lang = useLang();
-  const columns = redColumns(kind, s, withRatio);
+  const columns = [...redColumns(kind, s, withRatio).filter(c => !omit?.includes(c.id)), ...(extra?.columns ?? [])];
   const cell = (r: RedRowT, c: ColumnDef<RedRowT>) => {
     switch (c.id) {
       case 'name': return <>{detail?.toggle(r)}<RowLink to={ctx.hrefOf(r)} className="trio-el" title={r.name}>{r.name}</RowLink></>;
@@ -94,7 +98,7 @@ export function RedTable({ kind, rows, storageKey, withRatio, ctx, detail }: {
       // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
       case 'trend': return r.trend && r.trend.some(v => v != null) ? <Sparkline values={r.trend} width={90} height={18} unit="ms" /> : <span className="trio-faint">{NO_DATA}</span>;
       case 'ratio': return <RatioBadge r={r.ratio ?? null} />;
-      default: return null;
+      default: return extra?.cell(r, c.id) ?? null;
     }
   };
   return (

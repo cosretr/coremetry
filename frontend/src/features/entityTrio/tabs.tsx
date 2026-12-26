@@ -37,7 +37,8 @@ export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
       {health.state === 'inherited' && <Note>{s('pr.inherited', { kind: s(`kindl.${kind}` as TrioKey) })}</Note>}
       <DataTable<Problem> storageKey="trio-problems" columns={cols} rows={rows} getRowKey={r => r.id}
         sort={{ initial: { id: 'start', dir: 'desc' } }}
-        state={{ kind: 'empty', message: `${s('pr.empty')} — ${s('pr.emptyBody', { kind: s(`kindl.${kind}` as TrioKey) })}` }}
+        // Okunamayan ya da henüz bilinmeyen liste "açık problem yok" diye çizilmez.
+        state={health.state === 'unknown' ? { kind: 'empty', message: s('hd.unknown') } : { kind: 'empty', message: `${s('pr.empty')} — ${s('pr.emptyBody', { kind: s(`kindl.${kind}` as TrioKey) })}` }}
         // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
         renderCell={(r, c) => c.id === 'name' ? <RowLink to={`/problems?problem=${encodeURIComponent(r.id)}`} className="trio-el">{r.ruleName}</RowLink>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
@@ -240,9 +241,15 @@ export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pendin
   );
 }
 
-/** Rollout / deploy işaretleri (RED şeridi + Metrik panelleri). */
+/**
+ * Rollout / deploy işaretleri (RED şeridi + Metrik panelleri). v0.10.2721 (H14):
+ * bir sürüm bir işaret, etiketinde sürüm adı. Aynı sürüm deploy ve rollout
+ * satırı olarak (cluster başına da) gelir; ilki kalır. Eski sürüme dönüş yeni
+ * işarettir. Sürümü olmayan satır (yeniden başlatma) `label` ile çizilir.
+ */
 export function rolloutRegions(items: AnnotationItem[], label: string) {
-  return items.filter(a => a.kind === 'deploy' || a.kind === 'rollout')
-    .map(a => ({ fromSec: a.ts / 1e9, toSec: a.ts / 1e9 + 1, color: 'var(--text2)', label }));
+  const last = new Map<string, string>(); // servis başına: pod sayfası birden çok servisin satırlarını verir
+  return items.filter(a => a.kind === 'deploy' || a.kind === 'rollout').sort((a, b) => a.ts - b.ts)
+    .filter(a => { if (!a.version) return true; const svc = a.service ?? ''; const same = a.version === last.get(svc); last.set(svc, a.version); return !same; })
+    .map(a => ({ fromSec: a.ts / 1e9, toSec: a.ts / 1e9 + 1, color: 'var(--text2)', label: a.version ? `▼ ${a.version}` : label }));
 }
-

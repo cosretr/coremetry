@@ -24,13 +24,16 @@ import { keys } from '@/lib/queries/keys';
 import { stepForWidth } from '@/lib/chartStep';
 import { useContentWidth } from '@/lib/useContentWidth';
 import { encodeFilters, encodeFilterGroup } from '@/lib/urlState';
+import { wideSplitParam } from '@/lib/splitKeys';
+import { clusterRuleParam } from '@/lib/clusterRule';
+import { othersOf, type OthersInfo } from './others';
 import type { SpanMetricSeries, MetricExemplar, ChartAnnotation, OtlpExemplar } from '@/lib/types';
 import { annotationsInWindow } from '@/lib/chartAnnotations';
 import { resolveStepSec } from './stepAlign';
 import {
   type BuilderState, type BuilderQuery, produces, effectiveFilters, querySignature,
   exemplarDescriptor, pinnedService, pinnedOperation, queryUnit, hasGroupedFilter,
-  effectiveFilterGroup, compareOffsetNs,
+  effectiveFilterGroup, compareOffsetNs, effectiveTopN, TOP_N_MAX, usesWindowValue,
 } from './model';
 
 export interface ExploreQueriesResult {
@@ -43,6 +46,8 @@ export interface ExploreQueriesResult {
   // "+N more" instead of inferring it from the (already-capped) series count.
   totalByLetter: Record<string, number | undefined>;
   cappedByLetter: Record<string, boolean>;
+  // S2/Y9 — letter → ilk N dışında kalan gruplar ("Diğer" serisi + sayılar).
+  othersByLetter: Record<string, OthersInfo | undefined>;
   // v0.9.1157 — sunucunun boş-sonuç açıklaması, harf başına.
   noteByLetter: Record<string, string | undefined>;
   // v0.9.809 — letter → o sorgunun GERÇEK bucket çözünürlüğü (saniye).
@@ -89,6 +94,7 @@ interface QueryData {
   // report a value > series.length; the resolver + metric paths leave it
   // undefined and the consumer defaults to series.length.
   totalSeries?: number;
+  others?: OthersInfo;
   // v0.9.458 (dürüstlük A1) — 50k satır tavanı doldu (alfabetik kesim);
   // top-N kırpmasından ayrı sinyal, panel şeridi ayrıca söyler.
   rowsCapped?: boolean;
@@ -106,6 +112,28 @@ interface QueryData {
   note?: string;
 }
 
+// topFor — sunucudan istenen ilk N (S2/Y9). "Diğer" ekrandaki N'in dışında kalan
+// her şey olsun diye seçilen N sunucuya gider. Formül varken 50 istenir: iki
+// sorgunun kısa listeleri örtüşmeyebilir, eşleşecek grup kalmaz.
+export function topFor(state: BuilderState): number {
+  return state.formula.trim() ? TOP_N_MAX : effectiveTopN(state.topN);
+}
+
+// topSig — önbellek anahtarı eki; yalnız ?top gönderen yolda ve 50'den küçükken
+// (varsayılan anahtar değişmez).
+function topSig(q: BuilderQuery, top: number): string {
+  return top < TOP_N_MAX && q.source === 'span' && q.splitBy.length > 0 && !exemplarDescriptor(q) ? `§top${top}` : '';
+}
+
+// wantsWindow — sunucudan bütün aralığın değeri istensin mi (Y2). Boyutlar
+// görünümünde "Ort" sütunu yok: istemek boşuna bir ham okuma olurdu.
+function wantsWindow(state: BuilderState, q: BuilderQuery): boolean {
+  return state.viz !== 'dims' && usesWindowValue(q);
+}
+
+// winSig — istek gövdesi görünümle değişiyorsa anahtar da değişir (v0.5.187).
+const winSig = (state: BuilderState): string => (state.viz === 'dims' ? '§nowin' : '');
+
 // exploreQueryFn — ONE producing query's fetch, for an ARBITRARY window.
 //
 // v0.9.824'te inline closure'dan çıkarıldı: önceki-dönem hayaleti AYNI üç
@@ -116,8 +144,10 @@ interface QueryData {
 //
 // withExemplars: hayalet ◆ TAŞIMAZ (bkz. çağırma noktası) — resolver'a
 // exemplars istememek boşuna argMax okuması ödememek demek.
+// withWindow: bütün aralığın değeri yalnız "Ort" / "Δ %" sütunlarını çizen
+// görünümde istenir (wantsWindow); Boyutlar görünümü kendi okumasını yapar.
 function exploreQueryFn(
-  q: BuilderQuery, from: number, to: number, effStep: number, withExemplars: boolean,
+  q: BuilderQuery, from: number, to: number, effStep: number, withExemplars: boolean, top: number, withWindow: boolean,
 ): (ctx: { signal?: AbortSignal }) => Promise<QueryData> {
   const filters = effectiveFilters(q);
   // D5 — resolver-eligible span queries (exemplarDescriptor != null: the
@@ -129,6 +159,16 @@ function exploreQueryFn(
   // exemplars. The endpoint is a deterministic function of the query, so
   // the querySignature cache key stays consistent.
   const desc = q.source === 'span' ? exemplarDescriptor(q) : null;
+  // Grouped (genuine OR / nested) query → send filterGroup and suppress flat
+  // filters (never both; backend prefers filterGroup). effectiveFilterGroup
+  // folds the scope pin in as a top-level AND leaf so scoping matches the flat
+  // path. Flat / absent group → legacy filters= path, byte-identical
+  // (encodeFilterGroup returns '' for it so the param is omitted and the query
+  // string + cache key are unchanged).
+  const grouped = hasGroupedFilter(q);
+  const spanFilters = !grouped && filters.length ? JSON.stringify(filters) : undefined;
+  const spanGroup = grouped ? (encodeFilterGroup(effectiveFilterGroup(q)) || undefined) : undefined;
+  const spanDsl = q.dsl.trim() || undefined;
   // v0.9.810 — signal DESTRUCTURE edilir ve ÜÇ yola da iletilir
   // (v0.9.617 sınıfı: React Query queryFn'e bir AbortSignal veriyor,
   // 174 çağrı noktasının sıfırı iletiyordu). Explore'un fan-out'u
@@ -141,7 +181,7 @@ function exploreQueryFn(
   // açıkken iptal edilmeyen istek sayısı ikiye katlanırdı.
   return ({ signal }): Promise<QueryData> =>
     desc
-      ? api.resolveMetric(desc, { from, to }, { step: effStep, exemplars: withExemplars, signal })
+      ? api.resolveMetric(desc, { from, to }, { step: effStep, exemplars: withExemplars, window: withWindow, signal })
           .then(r => ({
             series: r?.series ?? [], exemplars: r?.exemplars ?? [],
             // v0.9.809 — resolver yolu da dürüstlük taşıyor: satır
@@ -153,23 +193,17 @@ function exploreQueryFn(
             agg: q.agg,
             field: q.metric || undefined,
             groupBy: q.splitBy.join(',') || undefined,
-            // Grouped (genuine OR / nested) query → send filterGroup and
-            // suppress flat filters (never both; backend prefers
-            // filterGroup). effectiveFilterGroup folds the scope pin in as
-            // a top-level AND leaf so scoping matches the flat path.
-            // Flat / absent group → legacy filters= path, byte-identical
-            // (encodeFilterGroup returns '' for it so the param is
-            // omitted and the query string + cache key are unchanged).
-            filters: hasGroupedFilter(q)
-              ? undefined
-              : (filters.length ? JSON.stringify(filters) : undefined),
-            filterGroup: hasGroupedFilter(q)
-              ? (encodeFilterGroup(effectiveFilterGroup(q)) || undefined)
-              : undefined,
-            dsl: q.dsl.trim() || undefined,
+            wideSplit: wideSplitParam(q.splitBy.join(',')),
+            filters: spanFilters, filterGroup: spanGroup, dsl: spanDsl,
+            clusterRule: clusterRuleParam(q.splitBy.join(','), spanFilters, spanGroup, spanDsl),
             from, to,
             step: effStep,
-          }, signal).then(r => ({ series: r?.series ?? [], exemplars: [], totalSeries: r?.totalSeries, rowsCapped: r?.rowsCapped }))
+            top: topSig(q, top) ? top : undefined,
+            window: withWindow ? 1 : undefined,
+          }, signal).then(r => ({
+            series: r?.series ?? [], exemplars: [], totalSeries: r?.totalSeries,
+            others: othersOf(r), rowsCapped: r?.rowsCapped,
+          }))
         : api.metricQueryFull({
             name: q.metric,
             agg: q.agg,
@@ -211,10 +245,11 @@ export function useExploreQueries(
   const rangeSec = Math.max(1, Math.round((to - from) / 1e9)); // from/to are unix ns
   const effStep = state.step > 0 ? state.step : stepForWidth(rangeSec, contentWidth);
 
+  const top = topFor(state);
   const results = useQueries({
     queries: state.queries.map(q => ({
-      queryKey: keys.explore.query(querySignature(q, effStep), from, to),
-      queryFn: exploreQueryFn(q, from, to, effStep, true),
+      queryKey: keys.explore.query(querySignature(q, effStep) + topSig(q, top) + winSig(state), from, to),
+      queryFn: exploreQueryFn(q, from, to, effStep, true, top, wantsWindow(state, q)),
       enabled: produces(q) && from > 0,
       // v0.9.810 — staleTime SUNUCU TTL'İNDEN BÜYÜK (30s değil 35s).
       // Üç endpoint de serveCached'de 30 sn tutuyor; istemci eşiği tam
@@ -250,7 +285,9 @@ export function useExploreQueries(
       // withExemplars:false — hayalet çizgide ◆ YOK. Kaydırılmış pencerenin
       // exemplar'ı bugünün trace'ine götürmez; glif basmak "bu ana tıkla"
       // vaadini bozardı, üstelik argMax okuması boşuna ödenirdi.
-      queryFn: exploreQueryFn(q, cmpFrom, cmpTo, effStep, false),
+      // TOP_N_MAX: önceki dönemin ilk 10'u bugünkünden farklı olabilir; geniş
+      // istenir ki görünen satırların "Önceki" değeri kaybolmasın.
+      queryFn: exploreQueryFn(q, cmpFrom, cmpTo, effStep, false, TOP_N_MAX, wantsWindow(state, q)),
       enabled: offsetNs > 0 && produces(q) && from > 0,
       staleTime: 35_000,
     })),
@@ -323,6 +360,7 @@ export function useExploreQueries(
     const compareStepByLetter: Record<string, number> = {};
     const totalByLetter: Record<string, number | undefined> = {};
     const cappedByLetter: Record<string, boolean> = {};
+    const othersByLetter: Record<string, OthersInfo | undefined> = {};
     const noteByLetter: Record<string, string | undefined> = {};
     const stepByLetter: Record<string, number> = {};
     const exemplarsByLetter: Record<string, MetricExemplar[]> = {};
@@ -346,6 +384,7 @@ export function useExploreQueries(
       // doesn't report one — resolver / metric queries are never trimmed.
       totalByLetter[q.letter] = series === undefined ? undefined : (r.data?.totalSeries ?? series.length);
       cappedByLetter[q.letter] = r.data?.rowsCapped ?? false;
+      othersByLetter[q.letter] = r.data?.others;
       noteByLetter[q.letter] = r.data?.note || undefined;
       // v0.9.809 — sunucunun sözü > ölçüm. Ölçüm bir tahmin değil: dönen
       // bucket ızgarasının kendisi (stepAlign.measureStepSec gerekçesi).
@@ -363,7 +402,7 @@ export function useExploreQueries(
       }
     });
     return {
-      byLetter, totalByLetter, cappedByLetter, noteByLetter, stepByLetter,
+      byLetter, totalByLetter, cappedByLetter, othersByLetter, noteByLetter, stepByLetter,
       exemplarsByLetter, otlpExemplarsByLetter, anyLoading, errorByLetter,
       compareByLetter, compareStepByLetter, compareOffsetNs: offsetNs,
     };

@@ -96,7 +96,7 @@ func clampThanosWindow(from, to time.Time) (time.Time, time.Time, bool) {
 	return from, to, false
 }
 
-// getClusterPods — GET /api/clusters/pods?cluster=<name>. Anlık
+// getClusterPods — GET /api/clusters/pods?cluster=<name>[&namespace=|&pod=|&podRe=]. Anlık
 // (namespace, pod) CPU+memory; Thanos'a cluster başına 4 sabit
 // sorgu (pod başına asla). TTL 60s (hosts konvansiyonu; tipik 30s
 // scrape'in bir tur gecikmesi kabul edilir).
@@ -137,12 +137,22 @@ func (s *Server) getClusterPods(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "namespace pattern needs at least 2 characters")
 		return
 	}
-	// Cache anahtarı TÜM girdileri taşır (ev kuralı) — podRe + namespace dahil.
+	// pod: tek pod, tam ad (pod sayfası); ilk 500 listesine bağlı değildir.
+	pod := strings.TrimSpace(r.URL.Query().Get("pod"))
+	if len(pod) > 253 {
+		writeJSONError(w, http.StatusBadRequest, "pod too long")
+		return
+	}
+	// Cache anahtarı TÜM girdileri taşır (ev kuralı) — podRe + namespace + pod dahil.
 	// fnv digest'i: regex ham hâliyle Redis anahtarına girmesin.
 	ph := fnv.New64a()
 	ph.Write([]byte(podRe))
 	ph.Write([]byte{0})
 	ph.Write([]byte(namespace))
+	if pod != "" {
+		ph.Write([]byte{0})
+		ph.Write([]byte(pod))
+	}
 	key := fmt.Sprintf("cluster-pods:%s:%s:%x", name, clusterCfgDigest(cfg), ph.Sum64())
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		// v0.9.539 — envanter deadline'ı 10s → 6s (operatör: 20+
@@ -157,7 +167,9 @@ func (s *Server) getClusterPods(w http.ResponseWriter, r *http.Request) {
 		var rows []thanos.PodRow
 		var truncated bool
 		var err error
-		if namespace != "" {
+		if pod != "" {
+			rows, err = s.thanos.PodMetricsNamed(qctx, cfg, pod)
+		} else if namespace != "" {
 			rows, truncated, err = s.thanos.PodMetricsInNamespace(qctx, cfg, namespace)
 		} else {
 			rows, truncated, err = s.thanos.PodMetrics(qctx, cfg, podRe)
@@ -435,16 +447,18 @@ func (s *Server) getClusterResourceTrend(w http.ResponseWriter, r *http.Request)
 	from, to, _ = clampThanosWindow(from, to)
 	// v0.10.142 — node=<instance host|node adı>: tek node, topk yok (entity
 	// sayfası); anahtar node'u taşır.
+	// nodeName = aynı node'un öteki adı (cluster_node_page.go nodeHosts).
 	node := strings.TrimSpace(q.Get("node"))
+	hosts := nodeHosts(node, q)
 	key := fmt.Sprintf("cluster-res-trend:%s:%s:%t:%s:%s:%s",
-		name, metric, byNode, node, clusterCfgDigest(cfg), cacheBucket(from, to))
+		name, metric, byNode, strings.Join(hosts, "|"), clusterCfgDigest(cfg), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		var series []thanos.NamedSeries
 		var err error
 		if node != "" {
-			series, err = s.thanos.NodeResourceTrend(qctx, cfg, metric, node, from, to)
+			series, err = s.thanos.NodeResourceTrend(qctx, cfg, metric, hosts, from, to)
 		} else {
 			series, err = s.thanos.ResourceTrend(qctx, cfg, metric, byNode, from, to)
 		}

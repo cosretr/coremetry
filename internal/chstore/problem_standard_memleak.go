@@ -18,6 +18,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/cilcenk/coremetry/internal/trend"
 )
 
 // MLMemLeakMetric — bellek sızıntısı Problem'inin ölçüsü.
@@ -80,6 +82,11 @@ func NormalizeMLMemLeak(c MLMemLeakSettings) MLMemLeakSettings {
 
 // ProblemMode — SAF: kurala uyan iş yükü Problem açar mı (yalnız "problem" kipinde).
 func (c MLMemLeakSettings) ProblemMode() bool { return c.Mode == MemLeakModeProblem }
+
+// TrendLimits — ayardaki eşikler ortak eğilim kuralına (dedektör ve pod sayfası).
+func (c MLMemLeakSettings) TrendLimits() trend.LeakLimits {
+	return trend.LeakLimits{MinR2: c.MinR2, MinGrowthPct: c.MinGrowthPct, MinGrowthB: c.MinGrowthMiB * (1 << 20)}
+}
 
 // ── biçim (SAF; TR) ─────────────────────────────────────────────────────
 

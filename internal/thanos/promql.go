@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -443,13 +444,31 @@ func resourceTrendQuery(metric string, byNode bool) string {
 	return "sum(" + expr + ")"
 }
 
+// nodeInstanceMatcher — tek node'un node-exporter seçicisi: `instance`, verilen
+// adlardan biri, portlu ya da portsuz.
+func nodeInstanceMatcher(hosts ...string) string {
+	alt := make([]string, 0, len(hosts))
+	for _, h := range hosts {
+		if q := regexp.QuoteMeta(h); h != "" && !slices.Contains(alt, q) {
+			alt = append(alt, q)
+		}
+	}
+	re := strings.Join(alt, "|")
+	if len(alt) > 1 {
+		re = "(" + re + ")"
+	}
+	return `instance=~"^` + escapeLabelValue(re) + `(:\\d+)?$"`
+}
+
 // nodeResourceTrendQuery — v0.10.142 (DETAY SAYFALARI adım 5): TEK node'un
 // CPU/Mem trendi, topk YOK (topk(8) cluster-genel "en yoğun" içindi; 9.
 // node'un grafiği boş kalıyordu — inceleme). Seçici node-exporter
 // `instance` host'u (port'suz; kube_node_info internal_ip ile aynı) ya da
 // relabel'lı kurulumlarda node adı: `^<host>(:\d+)?$`.
-func nodeResourceTrendQuery(metric, host string) string {
-	m := `instance=~"^` + escapeLabelValue(regexp.QuoteMeta(host)) + `(:\\d+)?$"`
+// Birden çok host = aynı node'un öteki adı (IP ve node adı): hangisiyle
+// etiketlendiği kuruluma göre değişir, liste ikisini de tanır.
+func nodeResourceTrendQuery(metric string, hosts ...string) string {
+	m := nodeInstanceMatcher(hosts...)
 	switch metric {
 	case "mem":
 		return fmt.Sprintf(`sum by (instance) (node_memory_MemTotal_bytes{%s} - node_memory_MemAvailable_bytes{%s})`, m, m)

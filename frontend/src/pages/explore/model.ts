@@ -11,6 +11,7 @@
 import type { FilterExpr, FilterGroup, SpanAgg } from '@/lib/types';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { isFlatAndGroup } from '@/lib/urlState';
+import { CLUSTER_RULE_KEY } from '@/lib/clusterRule';
 import { metricQuery, type MetricQuery, type MetricAgg } from '@/lib/metricQuery';
 import { TIER_DIM_KEYS, EXEMPLAR_AGGS } from '@/lib/resolverEligibility';
 // Saf leaf (haritanın kendisi, @grafana bağımlılığı YOK) — model.ts'in
@@ -25,11 +26,13 @@ export type QuerySource = 'span' | 'metric';
 // Viz set — line/area/bars render on TimeSeriesPanel; stat/toplist render the
 // per-series summary (SummaryViz, Phase 4); table is the GroupTable alone;
 // heatmap keeps the LatencyHeatmap path (driven by query A).
-export type ExploreViz = 'line' | 'area' | 'bars' | 'stacked' | 'stat' | 'toplist' | 'pie' | 'table' | 'heatmap';
+export type ExploreViz = 'line' | 'area' | 'bars' | 'stacked' | 'stat' | 'toplist' | 'pie' | 'table' | 'heatmap' | 'dims';
 // v0.8.427 (DE5) — 'stacked' rides TimeSeriesPanel's existing TSMode
 // ('stacked' cum-sum bands, v0.8 Phase 1A); 'pie' is a SummaryViz
 // projection (share of current value), no new chart deps.
-export const EXPLORE_VIZ: ExploreViz[] = ['line', 'area', 'bars', 'stacked', 'stat', 'toplist', 'pie', 'table', 'heatmap'];
+// 'dims' (explore-ab S5) — boyut sütunlu tablo; ilk üreten sorguyu okur
+// (heatmap gibi), kendi okuması /api/spans/compare.
+export const EXPLORE_VIZ: ExploreViz[] = ['line', 'area', 'bars', 'stacked', 'stat', 'toplist', 'pie', 'table', 'heatmap', 'dims'];
 
 // Aggregations differ per source (plan ground-truth #10): the metric query
 // API supports avg|sum|min|max|last|rate|increase|p50|p95|p99; span signals
@@ -85,7 +88,7 @@ export interface BuilderState {
   formula: string;         // '' = none. Expression over letters, e.g. "A / B * 100"
   viz: ExploreViz;
   step: number;            // seconds; 0 = auto. GLOBAL so formula buckets stay aligned.
-  topN?: number;           // top-N series per panel by area (Uptrace top10). 0/undef = PANEL_SERIES_CAP.
+  topN?: number;           // top-N series per panel by area (Uptrace top10). 0/undef = TOP_N_MAX.
   logY?: boolean;          // v0.8.418 (DE3) — log10 y-axis on the line/area/bars panels.
   // v0.9.824 — önceki döneme karşılaştırma. Yokluk = kapalı.
   cmp?: ExploreCompare;
@@ -146,6 +149,13 @@ export const TOP_N_OPTIONS = [5, 10, 20, 50];
 export function effectiveTopN(topN?: number): number {
   if (!topN || topN <= 0) return TOP_N_MAX;
   return Math.min(topN, TOP_N_MAX);
+}
+
+// usesWindowValue — bütün aralığın tek değeri "Ort" sütunuyla AYNI anlama
+// geliyor mu (Y2). Yalnız ortalama / oran / yüzdelikte: toplam ve sayıda o
+// değer toplamın kendisidir, min / maks zaten kendi sütununda durur.
+export function usesWindowValue(q: Pick<BuilderQuery, 'source' | 'agg'>): boolean {
+  return q.source === 'span' && (q.agg === 'avg' || q.agg === 'error_rate' || /^p\d+$/.test(q.agg));
 }
 
 export function blankQuery(letter: string, source: QuerySource = 'span'): BuilderQuery {
@@ -302,15 +312,62 @@ export function metricAggUnit(agg: string, baseUnit: string | undefined): string
   return '';
 }
 
-// queryDesc — one-line human summary ("p95 of duration_ms by service.name").
+// ── Okunur alan adları (S2: Y3, Y4) ─────────────────────────────────────────
+// Eskiden yalnız son parça yazılıyordu: service.name ve k8s.cluster.name ikisi
+// de "name" oluyordu. Etiket seri kimliğidir (renk yuvası, gizleme anahtarı).
+
+// bareKey — kapsam öneki atılmış anahtar.
+export function bareKey(k: string): string {
+  return k.replace(/^(resource|span)\./, '');
+}
+
+const DIMENSION_NAMES: Record<string, string> = {
+  service_name: 'service', name: 'operation', deploy_env: 'env', [CLUSTER_RULE_KEY]: 'cluster',
+  'deployment.environment': 'env', 'deployment.environment.name': 'env',
+};
+
+// knownName — alanın bilinen kısa adı; "x.y.name" → "y". Yoksa undefined.
+function knownName(k: string): string | undefined {
+  const bare = bareKey(k);
+  const parts = bare.split('.');
+  return DIMENSION_NAMES[bare]
+    ?? (parts.length > 1 && parts[parts.length - 1] === 'name' ? parts[parts.length - 2] : undefined);
+}
+
+// dimensionLabels — bölme alanlarının adları. Kısa adlar çakışırsa o alanlar
+// kapsam öneksiz tam adla, o da çakışırsa yazıldığı gibi.
+export function dimensionLabels(keys: string[]): string[] {
+  const short = keys.map(k => knownName(k) ?? bareKey(k).replace(/^.*\./, ''));
+  const bare = keys.map(bareKey);
+  const once = (xs: string[], x: string) => xs.filter(y => y === x).length === 1;
+  return keys.map((k, i) => (once(short, short[i]) ? short[i] : once(bare, bare[i]) ? bare[i] : k));
+}
+
+function filterText(f: FilterExpr): string {
+  const k = knownName(f.k) ?? bareKey(f.k);
+  if (f.op === 'EXISTS' || f.op === 'NOT EXISTS') return `${k} ${f.op}`;
+  const v = f.v.length > 1 || f.op === 'IN' || f.op === 'NOT IN' ? `(${f.v.join(', ')})` : f.v[0] ?? '';
+  return f.op === '=' || f.op === '!=' ? `${k}${f.op}${v}` : `${k} ${f.op} ${v}`;
+}
+
+function groupText(g: FilterGroup): string {
+  return `(${[...(g.filters ?? []).map(filterText), ...(g.groups ?? []).map(groupText)].join(` ${g.join ?? 'AND'} `)})`;
+}
+
+// queryDesc — one-line human summary ("p95 of duration_ms · cluster=east by service").
+// Süzgeçler adda: yalnız süzgeci farklı iki sorgu aynı başlığı almaz (Y3).
 // Drives the panel header + the recent-queries history label.
 export function queryDesc(q: BuilderQuery): string {
   const what = q.source === 'span'
     ? (spanNeedsField(q.agg) ? `${q.agg} of ${q.metric || 'duration_ms'}` : q.agg)
     : `${q.agg}(${q.metric || '?'})`;
   const scope = q.scope ? ` · ${q.scope}` : '';
-  const split = q.splitBy.length ? ` by ${q.splitBy.join(', ')}` : '';
-  return `${what}${scope}${split}`;
+  const where = [
+    ...(hasGroupedFilter(q) && q.filterGroup ? [groupText(q.filterGroup)] : q.filters.map(filterText)),
+    ...(q.source === 'span' && q.dsl.trim() ? [q.dsl.trim().replace(/\s*\n\s*/g, '; ')] : []),
+  ].map(x => ` · ${x}`).join('');
+  const split = q.splitBy.length ? ` by ${dimensionLabels(q.splitBy).join(', ')}` : '';
+  return `${what}${scope}${where}${split}`;
 }
 
 // builderDesc — history-ring label for a whole builder state. Stable for the
@@ -336,8 +393,9 @@ export function seriesGroupLabel(q: BuilderQuery, groupKey: string[], desc: stri
     bandLbl = groupKey[groupKey.length - 1];
     keys = groupKey.slice(0, -1);
   }
+  const names = dimensionLabels(q.splitBy);
   const grp = keys
-    .map((val, gi) => `${(q.splitBy[gi] ?? 'g').replace(/^.*\./, '')}=${val}`)
+    .map((val, gi) => `${names[gi] ?? 'g'}=${val}`)
     .join(', ');
   if (bandLbl) return grp ? grp + " \u00b7 " + bandLbl : bandLbl;
   return grp || desc;

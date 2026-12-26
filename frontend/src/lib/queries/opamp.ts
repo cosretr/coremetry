@@ -6,7 +6,7 @@ import type { OpampAgentQuery, OpampConfigResult } from '@/lib/types';
 // staleTime = sunucu serveCached TTL'i (10 sn). Çekmece okuması yalnız açıkken
 // (enabled). Token listesi admin'e özel ve cache'siz; yazımlar onu düşürür.
 
-const AGENTS_KEY = 'opamp-agents';
+export const AGENTS_KEY = 'opamp-agents';
 const AGENT_KEY = 'opamp-agent';
 const TOKENS_KEY = 'opamp-tokens';
 

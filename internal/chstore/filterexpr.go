@@ -184,6 +184,73 @@ func qualArr(alias, expr string) string {
 	return r.Replace(expr)
 }
 
+// resolveSpanKey — anahtarın SQL sol tarafı: terfi kolonu → tipli kolon →
+// dizi araması. Süzgeç (sql) ve bölme (groupKeyExpr) AYNI fonksiyonu çağırır;
+// iki ayrı kopya yüzünden bölme hazır kolonları kaçırıyordu (explore-ab S1).
+// Dönen args sol tarafın kendi bağları (dizi yolunda anahtar adı).
+func resolveSpanKey(alias, key string, wellKnown, resourceWellKnown, promoted map[string]string) (lhs string, args []any, kvhCol, arrKey string) {
+	// Resolve the LHS expression. Tempo-style prefixes pick the array:
+	//   resource.X  →  res_values[indexOf(res_keys, 'X')]
+	//   span.X      →  attr_values[indexOf(attr_keys, 'X')]
+	//   X           →  well-known dedicated column if any, else span attr
+	// kvhCol / arrKey — dizi yoluna düşüldüyse bloom kolonu ve ham anahtar
+	// (v0.10.300); terfi/bilinen kolonda boş kalır.
+	switch {
+	case strings.HasPrefix(key, "resource."):
+		name := strings.TrimPrefix(key, "resource.")
+		// v0.9.619 — resource dalı da TİPLİ KOLONA düşebilir.
+		//
+		// Öncesi koşulsuz dizi aramasıydı: `resource.service.name = X`
+		// spans'in birincil anahtar budamasını (ORDER BY service_name,
+		// time) TAMAMEN kaybediyordu — aynı soru `service.name = X`
+		// yazılınca indeksli kolona düşerken.
+		//
+		// Üstelik UI operatörü oraya İTİYOR: FilterBuilder'ın statik
+		// öneri listesi `resource.service.name` / `resource.host.name` /
+		// `resource.deployment.environment` içeriyor ve canlı öneriler
+		// de resource kapsamındaki anahtarı `resource.` önekiyle
+		// sunuyor. Yani önerilen yol, yavaş yoldu.
+		// v0.10.127 — resource kapsamlı TERFİ kolonu önce (k8s_pod vb.);
+		// probe bu anahtarları `resource.` önekli yazımla da kaydeder.
+		if col, ok := promoted[key]; ok {
+			lhs = qualCol(alias, col)
+		} else if col, ok := resourceWellKnown[name]; ok {
+			lhs = qualCol(alias, col)
+		} else {
+			lhs = qualArr(alias, "res_values[indexOf(res_keys, ?)]")
+			args = append(args, name)
+			kvhCol, arrKey = qualArr(alias, attrKVHCol("res")), name
+		}
+	case strings.HasPrefix(key, "span."):
+		name := strings.TrimPrefix(key, "span.")
+		// v0.9.622 — çözümleme sırası traceExtrasProjection /
+		// businessDimExpr ile AYNI: terfi kolonu → well-known → dizi.
+		// Üç yerde üç farklı sıra olsaydı aynı anahtar aynı sayfada
+		// farklı kolonlardan okunurdu.
+		if col, ok := promoted[name]; ok {
+			lhs = qualCol(alias, col)
+		} else if col, ok := wellKnown[name]; ok {
+			// Allow span.<known> to fall back to the dedicated column for indexing
+			lhs = qualCol(alias, col)
+		} else {
+			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
+			args = append(args, name)
+			kvhCol, arrKey = qualArr(alias, attrKVHCol("attr")), name
+		}
+	default:
+		if col, ok := promoted[key]; ok {
+			lhs = qualCol(alias, col)
+		} else if col, ok := wellKnown[key]; ok {
+			lhs = qualCol(alias, col)
+		} else {
+			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
+			args = append(args, key)
+			kvhCol, arrKey = qualArr(alias, attrKVHCol("attr")), key
+		}
+	}
+	return lhs, args, kvhCol, arrKey
+}
+
 // resourceWellKnown: RESOURCE attribute'undan dolan tipli kolonlar.
 // Tabloya ÖZEL ve wellKnown'dan ayrı olması şart — gerekçe
 // wellKnownResource tanımında. nil geçmek "bu tabloda resource→kolon
@@ -230,78 +297,12 @@ func (f FilterExpr) sql(alias string, wellKnown, resourceWellKnown, promoted map
 		op = "NOT IN"
 	}
 
-	// Resolve the LHS expression. Tempo-style prefixes pick the array:
-	//   resource.X  →  res_values[indexOf(res_keys, 'X')]
-	//   span.X      →  attr_values[indexOf(attr_keys, 'X')]
-	//   X           →  well-known dedicated column if any, else span attr
-	var lhs string
-	var args []any
-	// kvhCol / arrKey — dizi yoluna düşüldüyse bloom kolonu ve ham anahtar
-	// (v0.10.300); terfi/bilinen kolonda boş kalır.
-	var kvhCol, arrKey string
-	switch {
-	case strings.HasPrefix(f.Key, "resource."):
-		name := strings.TrimPrefix(f.Key, "resource.")
-		// v0.9.619 — resource dalı da TİPLİ KOLONA düşebilir.
-		//
-		// Öncesi koşulsuz dizi aramasıydı: `resource.service.name = X`
-		// spans'in birincil anahtar budamasını (ORDER BY service_name,
-		// time) TAMAMEN kaybediyordu — aynı soru `service.name = X`
-		// yazılınca indeksli kolona düşerken.
-		//
-		// Üstelik UI operatörü oraya İTİYOR: FilterBuilder'ın statik
-		// öneri listesi `resource.service.name` / `resource.host.name` /
-		// `resource.deployment.environment` içeriyor ve canlı öneriler
-		// de resource kapsamındaki anahtarı `resource.` önekiyle
-		// sunuyor. Yani önerilen yol, yavaş yoldu.
-		// v0.10.127 — resource kapsamlı TERFİ kolonu önce (k8s_pod vb.);
-		// probe bu anahtarları `resource.` önekli yazımla da kaydeder.
-		if col, ok := promoted[f.Key]; ok {
-			lhs = qualCol(alias, col)
-		} else if col, ok := resourceWellKnown[name]; ok {
-			lhs = qualCol(alias, col)
-		} else {
-			lhs = qualArr(alias, "res_values[indexOf(res_keys, ?)]")
-			args = append(args, name)
-			kvhCol, arrKey = qualArr(alias, attrKVHCol("res")), name
-		}
-	case strings.HasPrefix(f.Key, "span."):
-		name := strings.TrimPrefix(f.Key, "span.")
-		// v0.9.622 — çözümleme sırası traceExtrasProjection /
-		// businessDimExpr ile AYNI: terfi kolonu → well-known → dizi.
-		// Üç yerde üç farklı sıra olsaydı aynı anahtar aynı sayfada
-		// farklı kolonlardan okunurdu.
-		if col, ok := promoted[name]; ok {
-			lhs = qualCol(alias, col)
-		} else if col, ok := wellKnown[name]; ok {
-			// Allow span.<known> to fall back to the dedicated column for indexing
-			lhs = qualCol(alias, col)
-		} else {
-			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
-			args = append(args, name)
-			kvhCol, arrKey = qualArr(alias, attrKVHCol("attr")), name
-		}
-	default:
-		if col, ok := promoted[f.Key]; ok {
-			lhs = qualCol(alias, col)
-		} else if col, ok := wellKnown[f.Key]; ok {
-			lhs = qualCol(alias, col)
-		} else {
-			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
-			args = append(args, f.Key)
-			kvhCol, arrKey = qualArr(alias, attrKVHCol("attr")), f.Key
-		}
-	}
+	lhs, args, kvhCol, arrKey := resolveSpanKey(alias, f.Key, wellKnown, resourceWellKnown, promoted)
 
-	// Numeric ops get a Float64 cast — `attr_values` is String, so this
-	// turns "200" into 200.0 for comparison without breaking text columns.
 	if !kvh {
 		kvhCol = ""
 	}
-	numericOp := op == ">" || op == ">=" || op == "<" || op == "<="
-
-	switch op {
-	case "EXISTS", "NOT EXISTS":
+	if op == "EXISTS" || op == "NOT EXISTS" {
 		neg := op == "NOT EXISTS"
 		// v0.9.622 — EXISTS terfi kolonuna BİLİNÇLİ olarak yönlenmiyor.
 		// `has(attr_keys,'k')` ile `col != ''` eşdeğer DEĞİL: anahtar
@@ -337,48 +338,60 @@ func (f FilterExpr) sql(alias string, wellKnown, resourceWellKnown, promoted map
 			hasExpr = "NOT " + hasExpr
 		}
 		return hasExpr, hArgs, nil
+	}
+	return compareSQL(op, lhs, args, kvhCol, arrKey, f.Values)
+}
 
+// compareSQL — çözülmüş sol taraf (+ bağları) ile değerlerin karşılaştırması;
+// op normalize edilmiş, EXISTS hariç. Cluster adı kuralı da (cluster_rule.go)
+// bunu çağırır. kvhCol boşsa bloom öneki yok.
+func compareSQL(op, lhs string, args []any, kvhCol, arrKey string, values []string) (string, []any, error) {
+	// Numeric ops get a Float64 cast — `attr_values` is String, so this
+	// turns "200" into 200.0 for comparison without breaking text columns.
+	numericOp := op == ">" || op == ">=" || op == "<" || op == "<="
+
+	switch op {
 	case "IN", "NOT IN":
-		if len(f.Values) == 0 {
+		if len(values) == 0 {
 			return "", nil, fmt.Errorf("op %s needs at least one value", op)
 		}
-		placeholders := strings.TrimRight(strings.Repeat("?,", len(f.Values)), ",")
+		placeholders := strings.TrimRight(strings.Repeat("?,", len(values)), ",")
 		if op == "IN" && kvhCol != "" {
 			// v0.10.300 — bloom: hasAny(kvh, [hash(k,v1), hash(k,v2), …]) AND kesin IN.
-			hashes := make([]string, len(f.Values))
-			pre := make([]any, 0, 2*len(f.Values))
-			for i, v := range f.Values {
+			hashes := make([]string, len(values))
+			pre := make([]any, 0, 2*len(values))
+			for i, v := range values {
 				hashes[i] = attrKVHashExpr()
 				pre = append(pre, arrKey, v)
 			}
 			all := append(pre, args...)
-			for _, v := range f.Values {
+			for _, v := range values {
 				all = append(all, v)
 			}
 			attrIndexUsed.Add(1)
 			return "(hasAny(" + kvhCol + ", [" + strings.Join(hashes, ", ") + "]) AND " +
 				lhs + " IN (" + placeholders + "))", all, nil
 		}
-		for _, v := range f.Values {
+		for _, v := range values {
 			args = append(args, v)
 		}
 		return lhs + " " + op + " (" + placeholders + ")", args, nil
 
 	case "LIKE", "NOT LIKE":
-		if len(f.Values) != 1 {
+		if len(values) != 1 {
 			return "", nil, fmt.Errorf("op %s needs exactly one value", op)
 		}
-		args = append(args, "%"+f.Values[0]+"%")
+		args = append(args, "%"+values[0]+"%")
 		return lhs + " " + op + " ?", args, nil
 
 	case "=~", "!~":
 		// PromQL regex matchers → ClickHouse match() (both RE2). PromQL fully
 		// anchors the pattern (must match the WHOLE label value); match() does
 		// not, so wrap in ^(?:…)$. lhs coerced to String for attr/column parity.
-		if len(f.Values) != 1 {
+		if len(values) != 1 {
 			return "", nil, fmt.Errorf("op %s needs exactly one value", op)
 		}
-		args = append(args, "^(?:"+f.Values[0]+")$")
+		args = append(args, "^(?:"+values[0]+")$")
 		m := "match(toString(" + lhs + "), ?)"
 		if op == "!~" {
 			return "NOT (" + m + ")", args, nil
@@ -386,25 +399,25 @@ func (f FilterExpr) sql(alias string, wellKnown, resourceWellKnown, promoted map
 		return m, args, nil
 
 	default: // =, !=, comparison ops
-		if len(f.Values) != 1 {
+		if len(values) != 1 {
 			return "", nil, fmt.Errorf("op %s needs exactly one value", op)
 		}
 		if numericOp {
 			// Cast to Float64. accurateCastOrNull is type-tolerant and handles
 			// both String (attribute lookups) and numeric (well-known) columns.
-			args = append(args, f.Values[0])
+			args = append(args, values[0])
 			return "accurateCastOrNull(" + lhs + ", 'Float64') " + op +
 				" accurateCastOrNull(?, 'Float64')", args, nil
 		}
 		if op == "=" && kvhCol != "" {
 			// v0.10.300 — bloom önce (granül budar), kesin eşitlik sonra
 			// (yanlış-pozitif eler). Bağlama sırası: hash(k, v), dizi anahtarı, v.
-			all := append([]any{arrKey, f.Values[0]}, args...)
-			all = append(all, f.Values[0])
+			all := append([]any{arrKey, values[0]}, args...)
+			all = append(all, values[0])
 			attrIndexUsed.Add(1)
 			return "(has(" + kvhCol + ", " + attrKVHashExpr() + ") AND " + lhs + " = ?)", all, nil
 		}
-		args = append(args, f.Values[0])
+		args = append(args, values[0])
 		return lhs + " " + op + " ?", args, nil
 	}
 }

@@ -31,6 +31,7 @@ describe('Tailwind kaynak listesi kilitli', () => {
       "'../pages/login'",
       // CoSRE Faz C2: /sre/report/:id rapor sayfası.
       "'../pages/sre'",
+      "'../pages/adminch'", // ClickHouse sağlık kontrolü (yönetim)
     ]);
   });
 

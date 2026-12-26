@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   blankQuery, exemplarDescriptor, pinnedService, pinnedOperation,
-  seriesGroupLabel, queryUnit, compareOffsetNs, compareLabel,
+  seriesGroupLabel, dimensionLabels, queryDesc, queryUnit, compareOffsetNs, compareLabel,
   duplicateQueryAt, MAX_QUERIES,
   type BuilderQuery, type ExploreCompare, vizDisabledFor } from './model';
 import type { FilterExpr } from '@/lib/types';
@@ -100,11 +100,35 @@ describe('pinnedService / pinnedOperation', () => {
   });
 });
 
+describe('dimensionLabels / queryDesc (S2: Y3, Y4)', () => {
+  it('servis ve cluster ayrı, okunur ad alır', () => {
+    expect(dimensionLabels(['service.name', 'k8s.cluster.name', 'resource.k8s.pod.name', 'k8s.namespace.name', 'name', 'deployment.environment.name', 'http.route']))
+      .toEqual(['service', 'cluster', 'pod', 'namespace', 'operation', 'env', 'route']);
+  });
+  it('kısa adı çakışan alanlar tam adla yazılır', () => {
+    expect(dimensionLabels(['db.system', 'messaging.system'])).toEqual(['db.system', 'messaging.system']);
+    expect(dimensionLabels(['resource.app.tier', 'span.app.tier'])).toEqual(['resource.app.tier', 'span.app.tier']);
+  });
+  it('🔴 süzgeci farklı A ve B aynı başlığı almaz', () => {
+    const a = queryDesc(q({ agg: 'p95', metric: 'duration_ms', filters: [f('cluster', 'east')] }));
+    const b = queryDesc(q({ agg: 'p95', metric: 'duration_ms', filters: [f('cluster', 'west')] }));
+    expect(a).toBe('p95 of duration_ms · cluster=east');
+    expect(b).toBe('p95 of duration_ms · cluster=west');
+  });
+  it('işleç, çok değer, varlık, grup ve DSL başlıkta', () => {
+    expect(queryDesc(q({ agg: 'rate', scope: 'cart', splitBy: ['service.name'], filters: [
+      { k: 'http.status_code', op: '>=', v: ['500'] }, { k: 'k8s.pod.name', op: 'IN', v: ['a', 'b'] }, { k: 'db.system', op: 'EXISTS', v: [] },
+    ] }))).toBe('rate · cart · http.status_code >= 500 · pod IN (a, b) · db.system EXISTS by service');
+    expect(queryDesc(q({ agg: 'rate', dsl: 'duration > 1s\nkind = server', filterGroup: { join: 'OR', filters: [f('cluster', 'a')], groups: [{ join: 'AND', filters: [f('name', 'x'), f('kind', 'server')] }] } })))
+      .toBe('rate · (cluster=a OR (operation=x AND kind=server)) · duration > 1s; kind = server');
+  });
+});
+
 describe('seriesGroupLabel', () => {
   it('matches the PanelStack label derivation (key tail + value, comma-joined)', () => {
     const query = q({ splitBy: ['service.name', 'name'] });
     expect(seriesGroupLabel(query, ['cart', 'GET /cart'], 'desc'))
-      .toBe('name=cart, name=GET /cart');
+      .toBe('service=cart, operation=GET /cart');
   });
   it('falls back to the query desc when there is no group', () => {
     expect(seriesGroupLabel(q({}), [], 'count')).toBe('count');
@@ -118,11 +142,11 @@ describe('seriesGroupLabel', () => {
   it('band: grouped key keeps split labels aligned + appends the quantile', () => {
     const query = q({ agg: 'band', splitBy: ['service.name'] });
     expect(seriesGroupLabel(query, ['checkout', 'p99'], 'desc'))
-      .toBe('name=checkout \u00b7 p99');
+      .toBe('service=checkout \u00b7 p99');
   });
   it('band: non-band queries are untouched by the peel', () => {
     const query = q({ agg: 'p95', splitBy: ['service.name'] });
-    expect(seriesGroupLabel(query, ['checkout'], 'desc')).toBe('name=checkout');
+    expect(seriesGroupLabel(query, ['checkout'], 'desc')).toBe('service=checkout');
   });
 });
 
@@ -342,5 +366,12 @@ describe('vizDisabledFor', () => {
     expect(Object.keys(d).sort()).toEqual(['pie', 'stacked']);
     expect(d.pie).toContain('ms');
     expect(vizDisabledFor(['%']).stacked).toContain('%');
+  });
+});
+
+describe('exemplarDescriptor — apdex özet yoluna gitmez (Y8)', () => {
+  it('apdex → null, per_min → özet', () => {
+    expect(exemplarDescriptor(q({ agg: 'apdex', metric: '' }))).toBeNull();
+    expect(exemplarDescriptor(q({ agg: 'per_min', metric: '' }))).not.toBeNull();
   });
 });

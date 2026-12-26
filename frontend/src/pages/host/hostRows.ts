@@ -8,10 +8,13 @@
 // ad iki cluster'da node ise hangisi olduğu bilinmez, birleşmez. "Tek" demek için
 // BÜTÜN cluster'lar cevap vermiş olmalı (clustersRead): okunamayan cluster'da da
 // aynı adlı node olabilir, o zaman host ve node ayrı satır kalır.
-import type { ClusterNodeRow, HostAttention, HostAttentionItem, HostKind, HostRow, TimeRange } from '@/lib/types';
-import { t, type Lang } from '@/lib/i18n';
+import type { ClusterNodeRow, HostAttention, HostAttentionItem, HostKind, HostPodRef, HostRow, TimeRange } from '@/lib/types';
+import { t, tf, type Lang } from '@/lib/i18n';
+import { durationCoarse } from '@/lib/format/duration';
+import { attentionNotes } from './hostAttention';
+import { noteTexts } from './hostAttentionText';
 import { isPod, rowKinds } from './hostKinds';
-import { nodeStatus } from '../clusters/nodeColumns';
+import { nodeUsage, usageOf, type HostUsage } from './hostUsage';
 
 export interface HostCluster { id: string; name: string; nodes: readonly ClusterNodeRow[] }
 
@@ -24,11 +27,22 @@ export interface HostServer {
   nodeRow?: ClusterNodeRow;
 }
 
+/** Süzgecin türü; unk = pod mu sunucu mu bilinmiyor. */
+export type HostClass = 'pod' | 'node' | 'server' | 'unk';
+
 export interface HostListRow extends HostRow {
   key: string;
+  cls: HostClass;
+  usage: HostUsage;
+  /** Kesin bilinen pod: /pod sayfasının adresi. */
+  pod?: HostPodRef;
+  /** Dikkat okuması bu host'u gördü (Windows sunucusu); diskRead = diski de okundu. */
+  att?: HostAttention;
   kinds: string[];
-  /** Bildirilen işletim sistemi metni, birebir; belirsiz satırda nedeni. */
+  /** Bildirilen işletim sistemi metni, birebir; bilinmiyorsa ''. */
   osText: string;
+  /** "Tür" hücresinin ipucu: işletim sistemi ya da neden belli olmadığı. */
+  kindTitle: string;
   attention: HostAttentionItem[];
   podMatches: number;
   server?: HostServer;
@@ -46,20 +60,24 @@ export function rangeEndsNow(range: TimeRange, nowMs: number): boolean {
 /** node-exporter `ip:port`: adı çözülememiş node, kimlik değil. */
 const unresolved = (node: string) => /:\d+$/.test(node);
 
-function nodeValues(n: ClusterNodeRow): Pick<HostRow, 'cpuPct' | 'hasCpu' | 'memBytes' | 'memPct' | 'memTotalBytes'> {
-  return {
-    cpuPct: n.cpuPct ?? 0, hasCpu: n.cpuPct != null,
-    memBytes: n.memBytes, memPct: n.memPct ?? 0, memTotalBytes: n.memCapacityBytes,
-  };
+/** Pod → node → (belirsiz) → sunucu. "belirsiz" pod da olabilir: sunucu diye yazılmaz. */
+function classOf(pod: boolean, node: boolean, kind: HostKind | undefined, windows: boolean, kinds: readonly string[], hostLevel: boolean, kindsRead: boolean): HostClass {
+  if (pod) return 'pod';
+  if (node) return 'node';
+  if (windows) return 'server';
+  if (!kindsRead || kind?.podState === 'unknown') return 'unk';
+  return kinds.length > 0 || kind?.osType || hostLevel ? 'server' : 'unk';
 }
 
-export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead, lang }: {
+export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead, kindsRead, lang }: {
   hosts: readonly HostRow[];
   attention: readonly HostAttention[];
   kinds: readonly HostKind[];
   clusters: readonly HostCluster[];
   /** Bütün cluster'ların node listesi geldi (düşen ya da bekleyen yok). */
   clustersRead: boolean;
+  /** Tür okuması geldi. Gelmediyse türü bilinmeyen satır sunucu sayılmaz. */
+  kindsRead: boolean;
   lang: Lang;
 }): HostListRow[] {
   const attBy = new Map(attention.map(a => [a.host, a]));
@@ -89,17 +107,21 @@ export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead,
       const p = kind.pod;
       server = { clusterId: p.clusterId, cluster: p.cluster, node: p.node, nodeRow: p.node ? nodeBy.get(`${p.clusterId}/${p.node}`) : undefined };
     }
+    const labels = rowKinds({ attention: att?.kind, kind, node: node ? { osImage: node.row.osImage } : undefined }, lang);
+    const cls = classOf(pod, !!node, kind, !!att?.kind, labels, !!h.hostLevel, kindsRead);
+    const osText = pod ? '' : node?.row.osImage || kind?.osText || kind?.osType || '';
     return {
       ...h,
-      // Host düzeyi okuması olmayan host yalnız süreçlerinin toplamını bildirir;
-      // makinenin kendi değeri node'dan gelir.
-      ...(node && h.memTotalBytes == null ? nodeValues(node.row) : {}),
       key: `host:${h.host}`,
-      kinds: rowKinds({ attention: att?.kind, kind, node: node ? { osImage: node.row.osImage } : undefined }, lang),
-      osText: pod ? '' : node?.row.osImage || kind?.osText || kind?.osType
-        || (kind?.podState === 'unknown' ? t('hoststack.podUnknown', lang) : ''),
+      cls,
+      usage: usageOf(h, pod, node?.row),
+      kinds: labels,
+      osText,
+      kindTitle: osText || (cls !== 'unk' ? '' : t(!kindsRead ? 'hosts.kind.unread' : kind?.podState === 'unknown' ? 'hoststack.podUnknown' : 'hosts.kind.unk.title', lang)),
       attention: att?.items ?? [],
+      att,
       podMatches,
+      pod: kind?.pod,
       server,
       node: node?.row,
     };
@@ -109,10 +131,14 @@ export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead,
       if (done.has(`${c.id}/${n.node}`)) continue;
       done.add(`${c.id}/${n.node}`);
       out.push({
-        host: n.node, services: [], up: true, lastSeen: 0, ...nodeValues(n),
+        host: n.node, services: [], up: true, lastSeen: 0,
+        cpuPct: n.cpuPct ?? 0, hasCpu: n.cpuPct != null, memBytes: n.memBytes, memPct: n.memPct ?? 0, memTotalBytes: n.memCapacityBytes,
         key: `node:${c.id}/${n.node}`,
+        cls: 'node',
+        usage: nodeUsage(n),
         kinds: rowKinds({ node: { osImage: n.osImage } }, lang),
         osText: n.osImage ?? '',
+        kindTitle: n.osImage ?? '',
         attention: [], podMatches: 0,
         server: { clusterId: c.id, cluster: c.name },
         node: n,
@@ -123,6 +149,16 @@ export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead,
   return out;
 }
 
+/** Son verinin yaşı (sn), pencere sonuna göre. */
+export const lastAge = (r: Pick<HostRow, 'lastSeen'>, toNs: number): number => Math.max(0, (toNs - r.lastSeen) / 1e9);
+
+/** Susmuş host: aralıkta görüldü, veri kesildi (`up`: sunucunun isStale ile aynı 5 dk'lık kararı). Yalnız node olarak bilinen satırın son görülmesi yoktur. */
+export const isSilent = (r: Pick<HostListRow, 'up' | 'nodeOnly'>): boolean => !r.nodeOnly && !r.up;
+
+/** Yalnız batch işi koşan pod'un verisi kesildi: iş bitince olağandır, arıza sayılmaz (operatör 2026-12-26). Sunucu ve node bu kurala girmez. */
+export const batchEnded = (r: Pick<HostListRow, 'up' | 'nodeOnly' | 'batch'> & { cls?: HostClass }): boolean =>
+  !!r.batch && isSilent(r) && r.cls !== 'server' && r.cls !== 'node';
+
 export interface HostStatus {
   /** '' = bilinmiyor. */
   word: string;
@@ -132,18 +168,22 @@ export interface HostStatus {
   rank: 0 | 1 | 2;
 }
 
-/** Durum hücresi. Node'un NotReady / baskı / cordon'u host'un "up"ını ezer: metrik gelmesi node'un sağlıklı olduğunu göstermez. */
-export function hostStatus(r: Pick<HostListRow, 'up' | 'node' | 'nodeOnly'>, lang: Lang): HostStatus {
-  const n = r.node ? nodeStatus(r.node, lang) : undefined;
-  const stale = !r.nodeOnly && !r.up;
-  if (n?.attention) {
-    return { word: n.word, tone: n.tone === 'err' ? 'err' : 'warn', title: [n.title, stale ? 'stale' : ''].filter(Boolean).join(', ') || undefined, rank: 0 };
+/** Durum hücresi. Node'un hazır olmaması / baskı / cordon host'un "ayakta"sını ezer: metrik gelmesi node'un sağlıklı olduğunu göstermez. */
+export function hostStatus(r: Pick<HostListRow, 'up' | 'lastSeen' | 'node' | 'nodeOnly' | 'batch'> & { cls?: HostClass }, toNs: number, lang: Lang): HostStatus {
+  const silent = isSilent(r);
+  const since = r.lastSeen > 0 ? durationCoarse(lastAge(r, toNs), lang) : '';
+  const silentWord = since ? tf('hosts.st.silent', lang, { since }) : t('hosts.st.silent0', lang);
+  const issues = r.node ? noteTexts(attentionNotes({ node: r.node, nowMs: 0 }), lang) : [];
+  if (issues.length) {
+    return { word: issues[0].text, tone: issues[0].tone, title: [...issues.map(i => i.text), ...(silent ? [silentWord] : [])].join(', '), rank: 0 };
   }
-  if (r.nodeOnly) return { word: n?.word ?? '', title: n?.title, rank: n?.word ? 2 : 1 };
-  return stale ? { word: 'stale', tone: 'warn', rank: 0 } : { word: 'up', rank: 2 };
+  if (batchEnded(r)) return { word: silentWord, title: t('hosts.st.batch', lang), rank: 2 };
+  if (silent) return { word: silentWord, tone: 'warn', rank: 0 };
+  if (r.nodeOnly) return r.node?.ready === 'true' ? { word: t('hosts.st.ready', lang), rank: 2 } : { word: '', title: t('hosts.st.noReady', lang), rank: 1 };
+  return { word: since ? tf('hosts.st.up', lang, { since }) : t('hosts.st.up0', lang), rank: 2 };
 }
 
-/** "Sunucu · küme" sıralaması: node, pod'larının yanında durur. */
+/** "Nerede" sıralaması: node, pod'larının yanında durur. */
 export function serverSort(r: HostListRow): string {
   if (!r.server) return '';
   const node = r.nodeOnly ? r.nodeOnly.row.node : r.server.node ?? '';

@@ -232,6 +232,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       hostagent: ${{ steps.filter.outputs.hostagent }}
+      image: ${{ steps.filter.outputs.image }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -242,6 +243,39 @@ jobs:
               - 'hostagent/**'
               - 'docs/agent/opamp-server-design.md' # sözleşme: ajanın testleri okur
               - '.github/workflows/ci.yml'
+            image:
+              - 'Dockerfile'
+              - '.dockerignore'
+              - 'hostagent/go.mod'
+              - 'hostagent/cmd/agentzip/**'
+              - 'hostagent/scripts/fetch-dotnet-auto.sh'
+              - 'hostagent/internal/dotnetauto/**'
+              - 'internal/opamp/agentpkg/**'
+              - '.github/workflows/ci.yml'
+
+  # v0.10.2719 — imaj PR'da hiç derlenmiyordu, ilk kez sürüm etiketinde
+  # denenirdi. Yalnız imajın tarifi değişince koşar; imaj itilmez.
+  image:
+    name: Docker image (Windows agent inside)
+    needs: hostagent-changes
+    if: needs.hostagent-changes.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: docker build
+        run: docker build --build-arg VERSION=v0.0.0-ci --build-arg VITE_APP_VERSION=v0.0.0-ci -t coremetry:ci .
+      # OpenShift gibi rastgele UID, salt okunur kök dosya sistemi.
+      - name: Agent is in the image, readable, same version
+        run: |
+          in_image() { docker run --rm --read-only --user 1000730000:0 --entrypoint "$1" coremetry:ci "${@:2}"; }
+          in_image ls -l /app/agent
+          in_image unzip -p /app/agent/coremetry-agent.zip coremetry-agent.exe > agent.exe
+          test "$(in_image cat /app/VERSION)" = v0.0.0-ci
+          go version -m agent.exe | tee agent.txt
+          grep -q 'GOOS=windows' agent.txt
+          grep -q -- '-tags=dotnetauto' agent.txt
+          grep -aq 'v0.0.0-ci' agent.exe
+          docker image ls coremetry:ci
 
   hostagent-windows:
     name: hostagent (Windows build + test)
@@ -299,15 +333,22 @@ jobs:
   # Uçtan uca Windows testi (cmd/coremetry-agent/integration_windows_test.go):
   # kurulum (sanal hesap + grup/ACL) → SCM start → gerçek otelcol-contrib →
   # metrik + olay günlüğü yerel OTLP alıcısına → aynısı ajanın kendi
-  # toplamasıyla → stop → uninstall. IIS
+  # toplamasıyla → stop → uninstall. Ayrıca Coremetry paketinden tek komutla
+  # kurulum, yükseltme ve havuz seçimi (package_windows_test.go). IIS
   # kurulur, iis.* metrikleri de beklenir. IIS havuzlarında izleme ayrı iştir
   # (hostagent-windows-iis): TestWindowsServiceIISTracing burada atlanır.
   hostagent-windows-it:
-    name: hostagent (Windows integration)
+    name: hostagent (Windows integration, ${{ matrix.part }})
     needs: hostagent-changes
     if: needs.hostagent-changes.outputs.hostagent == 'true'
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 40
+    # Ayrı makineler: paket testi hiç ajan kurulmamış makine ister, servis
+    # testi %ProgramData%\Coremetry\Agent klasörünü bırakır. Paralel de koşar.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [Service, Package]
     defaults:
       run:
         working-directory: hostagent
@@ -338,24 +379,29 @@ jobs:
           echo "${OTELCOL_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
           # Göreli ad: GNU tar "D:\..." yolunu uzak host (host:yol) sanıyor.
           cd "$RUNNER_TEMP" && tar -xzf "$f" -C /c/CoremetryIT/bin otelcol-contrib.exe
+      # Paket kurulumu testi IIS havuzu da seçer: izleme paketi gömülü olmalı.
+      - name: OpenTelemetry .NET package
+        run: bash scripts/fetch-dotnet-auto.sh
       - name: build agent
-        run: go build -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+        run: go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
       - name: integration test
         env:
           CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
           CMA_IT_COLLECTOR: C:\CoremetryIT\bin\otelcol-contrib.exe
           CMA_IT_IIS: '1'
-        run: go test -tags integration -count=1 -v -timeout 20m -run '^TestWindowsService' ./cmd/coremetry-agent
+        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestWindows${{ matrix.part }}' ./cmd/coremetry-agent
       - name: logs (on failure)
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: hostagent-windows-it-logs
+          name: hostagent-windows-it-logs-${{ matrix.part }}
           path: |
             C:\CoremetryIT\agent\logs
             C:\CoremetryIT\logs
             C:\CoremetryIT\agent\agent.yaml
             C:\CoremetryIT\sink\sink.log
+            C:\CoremetryIT\package\logs
+            C:\CoremetryIT\package\sink.log
           retention-days: 7
 
   # IIS havuzlarında otomatik izleme (cmd/coremetry-agent/

@@ -11,28 +11,25 @@ package api
 // candidate lists (chstore.Inst*Sources) so the two backends agree on
 // which metric "is" CPU / memory / limit.
 //
-// Freshness: the ClickHouse reader knows every row's exact last sample
-// time. Through the seam the resolution is one step, so `Up` = "last
-// non-empty bucket is within max(5 min, 2×step) of `to`" (hostsFresh). Step = window/60 floored at 60 s → ≤60 points
-// per series regardless of window (window itself clamped to ≤6 h).
+// Freshness: the list reads the time of each host's newest sample
+// (hosts_metric_read.go); `Up` = that time is after hostsFresh. The single-host
+// reads below still take it from the last non-empty bucket. Step = window/60
+// floored at 60 s → ≤60 points per series (window clamped to ≤6 h).
 
 import (
 	"context"
-	"log"
 	"slices"
 	"sort"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
-	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 const (
 	hostsMetricMaxPoints = 60
-	hostsMetricRowCap    = 2000 // mirrors the ClickHouse LIMIT
-	// hostsSeriesCap — series of one fleet-wide answer: 2000 hosts, up to four
-	// each (heap and non-heap, memory states). The usual 1000 dropped hosts
-	// without a word.
+	hostsMetricRowCap    = 2000 // rows of the list (newHostList says which stay)
+	// hostsSeriesCap — series of one RANGE answer that lists several hosts. The
+	// fleet-wide reads are instant and have their own cap (hosts_latest.go).
 	hostsSeriesCap      = 4 * hostsMetricRowCap
 	hostsDetailRowCap   = 100
 	hostsServiceListCap = 16 // mirrors groupUniqArray(16)
@@ -54,7 +51,10 @@ type hostSample struct {
 	memCap              float64 // the part of mem that lim limits (JVM: heap)
 	hasCPU, hasMem      bool
 	hasLim              bool
+	limHeap             bool // lim is the JVM heap's, not the pod's
 	lastSeen            time.Time
+	current             bool // read in the current window
+	memLater            bool // an earlier memory candidate could not be read
 }
 
 // latestPoint — the last bucket of a series. VictoriaMetrics returns an
@@ -109,6 +109,14 @@ var jvmPoolType = map[string]string{
 	"process.runtime.jvm.memory.limit": "type",
 }
 
+// hostAgg — a candidate's aggregation and grouping.
+func hostAgg(name string, groupBy []string) (string, []string) {
+	if typ := jvmPoolType[name]; typ != "" {
+		return "sum", append(slices.Clone(groupBy), typ)
+	}
+	return "last", groupBy
+}
+
 func jvmHeap(typ string) bool { return typ == "" || typ == "heap" }
 
 // collectHostSamples walks a candidate list and fills one slot (cpu /
@@ -120,37 +128,47 @@ func collectHostSamples(ctx context.Context, src metricSource, names []string, g
 	samples map[[2]string]*hostSample, fill func(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPoint)) error {
 	filled := map[[2]string]string{} // pair → the candidate it took
 	for _, name := range names {
-		agg, by := "last", groupBy
-		if typ := jvmPoolType[name]; typ != "" {
-			agg, by = "sum", append(slices.Clone(groupBy), typ)
-		}
+		agg, by := hostAgg(name, groupBy)
 		series, err := hostSeriesFor(ctx, src, name, agg, by, filters, from, to, step)
 		if err != nil {
 			return err
 		}
-		for _, ser := range series {
-			p, ok := latestPoint(ser)
-			if !ok {
-				continue
-			}
-			key := [2]string{groupKeyAt(ser, 0), groupKeyAt(ser, 1)}
-			// Of one metric only the parts of a JVM (heap, non-heap) add up.
-			if by, ok := filled[key]; key[0] == "" || ok && (by != name || agg == "last") {
-				continue
-			}
-			filled[key] = name
-			s := samples[key]
-			if s == nil {
-				s = &hostSample{host: key[0], service: key[1]}
-				samples[key] = s
-			}
+		foldCandidate(series, name, agg, filled, samples, func(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPoint) {
 			fill(s, ser, p)
 			if t := time.Unix(0, p.Time); t.After(s.lastSeen) {
 				s.lastSeen = t
 			}
-		}
+		})
 	}
 	return nil
+}
+
+// foldCandidate — SAF: one candidate's series into the samples; a pair that an
+// earlier candidate filled keeps its value.
+func foldCandidate(series []chstore.SpanMetricSeries, name, agg string, filled map[[2]string]string, samples map[[2]string]*hostSample,
+	fill func(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPoint)) {
+	for _, ser := range series {
+		p, ok := latestPoint(ser)
+		if !ok {
+			continue
+		}
+		key := [2]string{groupKeyAt(ser, 0), groupKeyAt(ser, 1)}
+		// Of one metric only the parts of a JVM (heap, non-heap) add up.
+		if by, ok := filled[key]; key[0] == "" || ok && (by != name || agg == "last") {
+			continue
+		}
+		filled[key] = name
+		fill(sampleOf(samples, key), ser, p)
+	}
+}
+
+func sampleOf(samples map[[2]string]*hostSample, key [2]string) *hostSample {
+	s := samples[key]
+	if s == nil {
+		s = &hostSample{host: key[0], service: key[1]}
+		samples[key] = s
+	}
+	return s
 }
 
 var (
@@ -176,51 +194,8 @@ func fillMem(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPo
 func fillLim(s *hostSample, ser chstore.SpanMetricSeries, p chstore.SpanMetricPoint) {
 	if jvmHeap(groupKeyAt(ser, len(hostGroupMem))) {
 		s.lim, s.hasLim = s.lim+p.Value, true
+		s.limHeap = len(ser.GroupKey) > len(hostGroupMem)
 	}
-}
-
-// buildHostsMetric — chstore.GetHosts through the seam.
-func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time) ([]chstore.HostRow, error) {
-	from, to = chstore.ClampHostWindow(from, to)
-	rec := &vmetrics.ResultRecorder{}
-	ctx = vmetrics.WithResultRecorder(ctx, rec)
-	step := hostsMetricStep(from, to)
-	// v0.10.2710 — okuma aralıkla büyümez (hosts_metric_window.go).
-	recent := hostsRecentFrom(from, to)
-	samples, err := collectHostSlots(ctx, src, recent, to, hostsMetricStep(recent, to))
-	if err != nil {
-		return nil, err
-	}
-	cut := false
-	if recent.After(from) {
-		bctx, cancel := context.WithTimeout(ctx, hostsStoppedBudget)
-		if err := addStoppedHosts(bctx, src, from, recent, step, samples); err != nil {
-			log.Printf("[hosts] stopped host read failed, showing current hosts: %v", err)
-			cut = true
-		}
-		cancel()
-	}
-	rows := foldHostRows(samples, to, step)
-	// Windows ajanı Faz 1 (hosts_system_metric.go): yalnız hostmetrics
-	// basan host'lar, CH yoluyla aynı birleştirme.
-	plan, err := hostSysPlanFor(ctx, src)
-	if err != nil {
-		return nil, err
-	}
-	sys, sysCut, err := hostSystemRowsBounded(ctx, src, plan, from, recent, to, step)
-	if err != nil {
-		return nil, err
-	}
-	note := ""
-	switch {
-	case slices.ContainsFunc(rec.Records(), func(r vmetrics.ResultRecord) bool { return r.Truncated }):
-		note = hostsCapNote
-	case cut || sysCut:
-		note = hostsStoppedNote
-	}
-	hostsCut.Store(src.Name(), note)
-	fresh := hostsFresh(to, step)
-	return chstore.MergeHostSystem(rows, sys, fresh, hostsMetricRowCap), nil
 }
 
 // hostsFresh — a host with a sample after this is up. Metrics leave a process
@@ -235,8 +210,10 @@ type hostAcc struct {
 	cpuRaw    float64
 	memCapped float64
 	limSum    float64
+	limOther  bool // some limit is not a JVM heap's
 	services  map[string]bool
 	lastSeen  time.Time
+	current   bool
 }
 
 // foldHostRows — the outer GROUP BY host_name of the ClickHouse query:
@@ -263,6 +240,7 @@ func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []c
 		}
 		if s.hasLim {
 			a.limSum += s.lim
+			a.limOther = a.limOther || !s.limHeap
 		}
 		if a.row.Zone == "" && s.zone != "" {
 			a.row.Zone = s.zone
@@ -273,6 +251,8 @@ func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []c
 		if s.lastSeen.After(a.lastSeen) {
 			a.lastSeen = s.lastSeen
 		}
+		// Read in the current window, exact time unknown: up, not silent.
+		a.current = a.current || s.current && s.lastSeen.IsZero()
 	}
 	out := make([]chstore.HostRow, 0, len(acc))
 	for _, a := range acc {
@@ -280,6 +260,10 @@ func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []c
 		r.CPUPct = clampPct100(a.cpuRaw * 100)
 		if a.limSum > 0 && a.memCapped > 0 {
 			r.MemPct = clampPct100(a.memCapped / a.limSum * 100)
+			r.MemLimitBytes, r.MemLimitKind = a.limSum, chstore.HostLimitHeap
+			if a.limOther {
+				r.MemLimitKind = chstore.HostLimitContainer
+			}
 		}
 		names := make([]string, 0, len(a.services))
 		for n := range a.services {
@@ -290,8 +274,10 @@ func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []c
 			names = names[:hostsServiceListCap]
 		}
 		r.Services = names
-		r.Up = a.lastSeen.After(fresh)
-		r.LastSeen = a.lastSeen.UnixNano()
+		r.Up = a.current || a.lastSeen.After(fresh)
+		if !a.lastSeen.IsZero() {
+			r.LastSeen = a.lastSeen.UnixNano()
+		}
 		out = append(out, r)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -300,9 +286,6 @@ func foldHostRows(samples map[[2]string]*hostSample, to time.Time, step int) []c
 		}
 		return out[i].Host < out[j].Host
 	})
-	if len(out) > hostsMetricRowCap {
-		out = out[:hostsMetricRowCap]
-	}
 	return out
 }
 

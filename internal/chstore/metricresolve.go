@@ -41,6 +41,7 @@ type MetricResolveQuery struct {
 	From, To         time.Time
 	StepSeconds      int  // 0 = auto-pick from the window
 	IncludeExemplars bool // fold per-bucket slow/error trace_ids into the result
+	WindowValues     bool // whole-range value per series (Y2, spanmetric_whole_range.go)
 }
 
 // MetricResolveResult carries the series plus which tier served them (so the
@@ -310,6 +311,18 @@ func selectMetricTier(from, to time.Time, stepSec int, coverageStart, now time.T
 	return spanmetricTier{}, false
 }
 
+// selectMetricTierForAgg — selectMetricTier + ölçü kapısı. Kademe durumlarında
+// karşılığı olmayan ölçü (apdex, p999, min, max) "unknown aggregation" hatası
+// vermez, ham yola düşer (Explore Y8). band'in kendi çok kolonlu yolu var.
+func selectMetricTierForAgg(agg string, from, to time.Time, stepSec int, coverageStart, now time.Time, filters map[string]string, groupBy []string) (spanmetricTier, bool) {
+	if !strings.EqualFold(agg, "band") {
+		if _, err := spanmetricStateAgg(agg, 1); err != nil {
+			return spanmetricTier{}, false
+		}
+	}
+	return selectMetricTier(from, to, stepSec, coverageStart, now, filters, groupBy)
+}
+
 // spanmetricStateAgg is the single agg→SQL projection over the rollup states
 // ("formulas once"). duration_* states are nanoseconds (spans.duration) → /1e6
 // for ms. quantilesState was built with (0.5,0.9,0.95,0.99) → indices 1..4.
@@ -323,6 +336,8 @@ func spanmetricStateAgg(agg string, stepSec int) (string, error) {
 		return wrap("countMerge(calls_state)"), nil
 	case "rate":
 		return wrap(fmt.Sprintf("countMerge(calls_state) / %d.0", stepSec)), nil
+	case "per_min":
+		return wrap(fmt.Sprintf("countMerge(calls_state) / %d.0 * 60.0", stepSec)), nil
 	case "errors":
 		return wrap("countMerge(error_state)"), nil
 	case "error_rate":
@@ -386,11 +401,14 @@ func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (M
 		return s.resolveBand(ctx, q, step)
 	}
 
-	tier, useFine := selectMetricTier(q.From, q.To, step, s.spanmetricsCoverageStart(ctx), time.Now(), q.Filters, q.GroupBy)
+	tier, useFine := selectMetricTierForAgg(q.Agg, q.From, q.To, step, s.spanmetricsCoverageStart(ctx), time.Now(), q.Filters, q.GroupBy)
 	if !useFine {
 		series, err := s.QuerySpanMetric(ctx, q.toSpanMetricFilter(step))
 		if err != nil {
 			return MetricResolveResult{}, err
+		}
+		if q.WindowValues {
+			s.fillSeriesWindow(ctx, q.toSpanMetricFilter(step), series)
 		}
 		return MetricResolveResult{
 			Series: series, Tier: "spans", StepSeconds: step,
@@ -473,7 +491,7 @@ func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (M
 				return MetricResolveResult{}, err
 			}
 		}
-		key := strings.Join(gk, "|")
+		key := seriesMapKey(gk)
 		ser, ok := seriesMap[key]
 		if !ok {
 			ser = &SpanMetricSeries{GroupKey: gk}
@@ -498,6 +516,9 @@ func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (M
 	out := make([]SpanMetricSeries, 0, len(order))
 	for _, k := range order {
 		out = append(out, *seriesMap[k])
+	}
+	if q.WindowValues {
+		s.fillTierWindow(ctx, q, step, s.spanmetricsSourceFor(tier.table), groupSelect, conds, args, out)
 	}
 	return MetricResolveResult{
 		Series: out, Tier: tier.label, StepSeconds: step, Exemplars: exemplars,
@@ -671,7 +692,7 @@ func (s *Store) resolveBand(ctx context.Context, q MetricResolveQuery, step int)
 				return MetricResolveResult{}, err
 			}
 		}
-		key := strings.Join(gk, "|")
+		key := seriesMapKey(gk)
 		g, ok := groups[key]
 		if !ok {
 			g = &bandGroup{}

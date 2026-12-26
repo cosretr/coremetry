@@ -12,20 +12,24 @@ package api
 //
 // Kaynak metricSource seam'i (CH ya da VM, /hosts'un geri kalanıyla aynı).
 // Maliyet: önce varlık yoklaması; tek sunucu ≤ 14 QueryMetric (4 paralel),
-// ≤ 6 sa, ≤ 60 nokta; Windows sayaçları kapalıysa servis adı için ≤ 3 okuma daha. Liste 15 dk pencere, 5 dk adım; disk yalnız Windows
+// Windows'ta disk gecikmesi için 2 daha, ≤ 6 sa, ≤ 60 nokta; Windows sayaçları kapalıysa servis adı için ≤ 3 okuma daha. Liste 15 dk pencere, 5 dk adım; disk yalnız Windows
 // sunucuları için okunur (≤ hostAttentionHostCap ad).
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"sort"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 func init() { registerRoutesExtra("host-stack", (*Server).registerHostStackRoutes) }
@@ -104,6 +108,10 @@ type HostDisk struct {
 	UsedPct    float64 `json:"usedPct"`
 	FreeBytes  float64 `json:"freeBytes"`
 	TotalBytes float64 `json:"totalBytes"`
+	// ReadMs / WriteMs — son 15 dk'nın ortalaması, yalnız Windows. nil = ölçü
+	// yok ya da o yönde işlem olmadı.
+	ReadMs  *float64 `json:"readMs,omitempty"`
+	WriteMs *float64 `json:"writeMs,omitempty"`
 }
 
 // HostWindows — Windows sayaçları.
@@ -123,6 +131,11 @@ type HostStack struct {
 	Disks   []HostDisk                 `json:"disks"`
 	DiskIO  []chstore.SpanMetricSeries `json:"diskIO"`  // read | write, bayt/sn
 	Network []chstore.SpanMetricSeries `json:"network"` // receive | transmit, bayt/sn
+	OSText  string                     `json:"osText,omitempty"`
+	Pod     *HostStackPod              `json:"pod,omitempty"`
+	// Failed — okunamayan aileler (iis | disks | diskIO | network | windows |
+	// diskLatency). Boş bölüm "yok" demektir, buradaki "bilinmiyor".
+	Failed []string `json:"failed,omitempty"`
 }
 
 // HostAttentionItem — listedeki tek uyarı.
@@ -137,6 +150,9 @@ type HostAttention struct {
 	Host  string              `json:"host"`
 	Kind  string              `json:"kind"`
 	Items []HostAttentionItem `json:"items"`
+	// DiskRead — bu sunucunun disk doluluğu okundu. false = disk "temiz" değil,
+	// bilinmiyor (metrik gelmedi ya da hostAttentionHostCap'in dışında kaldı).
+	DiskRead bool `json:"diskRead"`
 }
 
 func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
@@ -151,10 +167,28 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	key := fmt.Sprintf("hosts-stack:%s:%s:%s", src.Name(), host, cacheBucket(from, to))
+	ids := s.entityClusterIDs() // pod kanıtı kayıtlı cluster'larda aranır
+	slices.Sort(ids)
+	key := fmt.Sprintf("hosts-stack3:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
-		return buildHostStack(ctx, src, host, from, to)
+		st, err := buildHostStack(ctx, src, host, from, to)
+		if err != nil {
+			return nil, err
+		}
+		s.addHostIdentity(ctx, src, st, to)
+		if len(st.Failed) > 0 {
+			return uncacheable(st), nil
+		}
+		return st, nil
 	})
+}
+
+const hostAttentionTTL = 60 * time.Second
+
+// hostAttentionKey — "v2": satır diskRead taşır. Liste, satır atarken aynı
+// yuvayı okur (hosts_list.go).
+func hostAttentionKey(src metricSource, from, to time.Time) string {
+	return "hosts-attention:v2:" + src.Name() + ":" + cacheBucket(from, to)
 }
 
 func (s *Server) getHostAttention(w http.ResponseWriter, r *http.Request) {
@@ -164,8 +198,7 @@ func (s *Server) getHostAttention(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	key := "hosts-attention:" + src.Name() + ":" + cacheBucket(from, to)
-	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
+	s.serveCached(w, r, hostAttentionKey(src, from, to), hostAttentionTTL, func(ctx context.Context) (any, error) {
 		return buildHostAttention(ctx, src, to)
 	})
 }
@@ -189,16 +222,13 @@ func newHostStackReader(ctx context.Context, src metricSource, from, to time.Tim
 		return rd, nil
 	}
 	plan, err := hostSysPlanFor(ctx, src)
-	if err != nil {
-		return nil, err
-	}
 	for _, l := range []string{plan.MemUse.Host, plan.CPU.Host} {
 		if l != "" {
 			rd.hostKey = l
-			break
+			return rd, nil
 		}
 	}
-	return rd, nil
+	return rd, err // etiket çözülemediyse host.name varsayılmaz
 }
 
 // query — aday yazımlardan var olan İLKİ; hiçbiri yoksa nil.
@@ -225,7 +255,47 @@ func (rd *hostStackReader) read(ctx context.Context, name, agg string, groupBy [
 	})
 }
 
+// latest — read'in yalnız SON değeri: seri başına tek nokta, cevap büyükse
+// parçalı (hosts_latest.go). Bütün host'ları okuyan yollar bunu kullanır.
+func (rd *hostStackReader) latest(ctx context.Context, name string, groupBy []string, filters []chstore.FilterExpr) ([]chstore.SpanMetricSeries, error) {
+	src, ok := rd.src.(latestSource)
+	if !ok { // ClickHouse
+		return rd.read(ctx, name, "last", groupBy, filters)
+	}
+	out, err := src.QueryMetricLatest(ctx, vmetrics.LatestQuery{Filter: chstore.MetricQueryFilter{
+		Name: name, Aggregation: "last", GroupBy: groupBy, Filters: filters, PlainSeries: true,
+		From: rd.from, To: rd.to, MaxSeries: hostsLatestSeriesCap,
+	}})
+	if errors.Is(err, vmetrics.ErrPartial) { // gelen seriler doğru, eskisi gibi kullanılır
+		log.Printf("[hosts] %s: %v", name, err)
+		err = nil
+	}
+	return out, err
+}
+
+// queryLatest — query'nin son değer hâli: aday yazımlardan var olan ilki.
+func (rd *hostStackReader) queryLatest(ctx context.Context, names []string, groupBy []string, filters []chstore.FilterExpr) ([]chstore.SpanMetricSeries, error) {
+	for _, name := range names {
+		if ok, err := rd.src.MetricExists(ctx, name); err != nil {
+			return nil, err
+		} else if ok {
+			return rd.latest(ctx, name, groupBy, filters)
+		}
+	}
+	return nil, nil
+}
+
+// hostStackBudget — sunucu sayfasının metrik okumalarına ayrılan toplam süre;
+// yetişmeyen aile Failed'e yazılır, sayfa ötekilerle açılır.
+const hostStackBudget = 10 * time.Second
+
 func buildHostStack(ctx context.Context, src metricSource, host string, from, to time.Time) (*HostStack, error) {
+	return buildHostStackWithin(ctx, hostStackBudget, src, host, from, to)
+}
+
+func buildHostStackWithin(ctx context.Context, budget time.Duration, src metricSource, host string, from, to time.Time) (*HostStack, error) {
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
 	from, to = chstore.ClampHostWindow(from, to)
 	rd, err := newHostStackReader(ctx, src, from, to, hostsMetricStep(from, to))
 	if err != nil {
@@ -235,54 +305,81 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 	flt := []chstore.FilterExpr{{Key: rd.hostKey, Op: "=", Values: []string{host}}}
 
 	var state, uptime, queue, age, rejected, requests, conns, siteNet, fs, disk, net, procQ, page, committed []chstore.SpanMetricSeries
-	g, gctx := errgroup.WithContext(ctx)
+	// Düşen okuma yalnız kendi ailesini boş bırakır; hepsi düşerse hata.
+	var mu sync.Mutex
+	var firstErr error
+	failed, errs, reads := map[string]bool{}, 0, 0
+	fail := func(family string, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		failed[family] = true
+		errs++
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	var g errgroup.Group
 	g.SetLimit(hostStackParallel)
 	for _, q := range []struct {
+		family  string
 		dst     *[]chstore.SpanMetricSeries
 		names   []string
 		agg     string
 		groupBy []string
 	}{
-		{&state, iisPoolState, "last", []string{pool}},
-		{&uptime, iisPoolUptime, "last", []string{pool}},
-		{&queue, iisQueueCount, "last", []string{pool}},
-		{&age, iisQueueAge, "last", []string{pool}},
-		{&rejected, iisRejected, "rate", []string{pool}},
-		{&requests, iisRequests, "rate", []string{site, "request"}},
-		{&conns, iisConnections, "avg", []string{site}},
-		{&siteNet, iisNetwork, "rate", []string{site, "direction"}},
-		{&fs, hostFilesystem, "last", []string{"mountpoint", "state"}},
-		{&disk, hostDiskIO, "rate", []string{"direction"}},
-		{&net, hostNetIO, "rate", []string{"direction"}},
-		{&procQ, winProcQueue, "avg", []string{rd.svcKey}},
-		{&page, winPageFile, "avg", []string{rd.svcKey}},
-		{&committed, winCommitted, "avg", []string{rd.svcKey}},
+		{"iis", &state, iisPoolState, "last", []string{pool}},
+		{"iis", &uptime, iisPoolUptime, "last", []string{pool}},
+		{"iis", &queue, iisQueueCount, "last", []string{pool}},
+		{"iis", &age, iisQueueAge, "last", []string{pool}},
+		{"iis", &rejected, iisRejected, "rate", []string{pool}},
+		{"iis", &requests, iisRequests, "rate", []string{site, "request"}},
+		{"iis", &conns, iisConnections, "avg", []string{site}},
+		{"iis", &siteNet, iisNetwork, "rate", []string{site, "direction"}},
+		{"disks", &fs, hostFilesystem, "last", []string{"mountpoint", "state"}},
+		{"diskIO", &disk, hostDiskIO, "rate", []string{"direction"}},
+		{"network", &net, hostNetIO, "rate", []string{"direction"}},
+		{"windows", &procQ, winProcQueue, "avg", []string{rd.svcKey}},
+		{"windows", &page, winPageFile, "avg", []string{rd.svcKey}},
+		{"windows", &committed, winCommitted, "avg", []string{rd.svcKey}},
 	} {
+		reads++
 		g.Go(func() error {
-			out, err := rd.query(gctx, q.names, q.agg, q.groupBy, flt)
+			qf := flt
+			if q.family == "disks" {
+				qf = append(slices.Clone(flt), pseudoFS)
+			}
+			out, err := rd.query(ctx, q.names, q.agg, q.groupBy, qf)
 			if err != nil {
-				return fmt.Errorf("host stack %s: %w", q.names[0], err)
+				fail(q.family, fmt.Errorf("host stack %s: %w", q.names[0], err))
+				return nil
 			}
 			*q.dst = out
 			return nil
 		})
 	}
-	if err := g.Wait(); err != nil {
-		return nil, err
+	_ = g.Wait() // hatalar fail'e yazıldı
+	if errs == reads {
+		return nil, firstErr
 	}
 
-	st := &HostStack{Host: host, Disks: foldHostDisks(fs), DiskIO: nonNilSeries(disk), Network: nonNilSeries(net)}
+	// "Şu an" satırları yalnız son hostAttentionWindow'da ölçülenlerden: sökülen
+	// disk ya da silinen havuz, aralığın başındaki değeriyle güncelmiş gibi
+	// durmaz. Grafikler aralığın tamamını çizer.
+	live := func(set []chstore.SpanMetricSeries) []chstore.SpanMetricSeries {
+		return liveSeries(set, to.Add(-hostAttentionWindow))
+	}
+	st := &HostStack{Host: host, Disks: foldHostDisks(live(fs)), DiskIO: nonNilSeries(disk), Network: nonNilSeries(net)}
 	if hasPoints(procQ) || hasPoints(page) || hasPoints(committed) {
 		st.Kind, st.Service = "windows", latestService(procQ, page, committed)
 		st.Windows = &HostWindows{ProcessorQueue: singleSeries(procQ), PageFilePct: singleSeries(page), CommittedBytes: singleSeries(committed)}
-	} else if hasDriveLetter(st.Disks) {
+	} else if hasDriveLetter(foldHostDisks(fs)) {
 		st.Kind = "windows"
 	}
 	if hasPoints(state) || hasPoints(requests) || hasPoints(conns) {
 		st.Kind = "iis"
 		st.IIS = &HostIIS{
-			Sites:          foldIISSites(requests, conns, siteNet),
-			Pools:          foldIISPools(state, uptime, queue, age, rejected, rd.step),
+			Sites:          foldIISSites(live(requests), live(conns), live(siteNet)),
+			Pools:          foldIISPools(live(state), live(uptime), live(queue), live(age), live(rejected), rd.step),
 			Requests:       sumSeriesBy(requests, 0),
 			Connections:    sumSeriesBy(conns, 0),
 			RejectedPerMin: scaleSeries(sumSeriesBy(rejected, 0), 60),
@@ -295,11 +392,28 @@ func buildHostStack(ctx context.Context, src metricSource, host string, from, to
 		m := serverMetrics[i]
 		out, err := rd.query(ctx, m.names, "last", []string{rd.svcKey}, append(slices.Clone(m.filter), flt...))
 		if err != nil {
-			return nil, fmt.Errorf("host stack service %s: %w", m.names[0], err)
+			break // ad bilinmiyorsa olay günlüğü host adıyla aranır
 		}
 		st.Service = latestService(out)
 	}
+	if hasDriveLetter(st.Disks) {
+		if err := readDiskLatency(ctx, rd, flt, st.Disks); err != nil {
+			fail("diskLatency", err)
+		}
+	}
+	for f := range failed {
+		st.Failed = append(st.Failed, f)
+	}
+	sort.Strings(st.Failed)
 	return st, nil
+}
+
+// liveSeries — SAF: son noktası since'ten yeni seriler.
+func liveSeries(set []chstore.SpanMetricSeries, since time.Time) []chstore.SpanMetricSeries {
+	return slices.DeleteFunc(slices.Clone(set), func(ser chstore.SpanMetricSeries) bool {
+		p, ok := latestPoint(ser)
+		return !ok || p.Time < since.UnixNano()
+	})
 }
 
 // hasDriveLetter — SAF: "C:" gibi bağlama noktası yalnız Windows'ta olur.
@@ -321,17 +435,31 @@ func buildHostAttention(ctx context.Context, src metricSource, to time.Time) ([]
 	if err != nil {
 		return nil, err
 	}
-	state, err := rd.query(ctx, iisPoolState, "last", []string{rd.hostKey, rd.resource + "iis.application_pool"}, nil)
-	if err != nil {
-		return nil, fmt.Errorf("host attention pools: %w", err)
+	// Biri okunamazsa hangi sunucunun eksik kaldığı bilinmez: yanıt hata olur,
+	// sayfa Dikkat'i "okunamadı" yazar ve liste yine açılır.
+	var state, sites, win []chstore.SpanMetricSeries
+	var g errgroup.Group
+	for _, q := range []struct {
+		what    string
+		dst     *[]chstore.SpanMetricSeries
+		names   []string
+		groupBy []string
+	}{
+		{"pools", &state, iisPoolState, []string{rd.hostKey, rd.resource + "iis.application_pool"}},
+		{"sites", &sites, iisConnections, []string{rd.hostKey}},
+		{"windows", &win, winProcQueue, []string{rd.hostKey}},
+	} {
+		g.Go(func() error {
+			out, err := rd.queryLatest(ctx, q.names, q.groupBy, nil)
+			if err != nil {
+				return fmt.Errorf("host attention %s: %w", q.what, err)
+			}
+			*q.dst = out
+			return nil
+		})
 	}
-	sites, err := rd.query(ctx, iisConnections, "last", []string{rd.hostKey}, nil)
-	if err != nil {
-		return nil, fmt.Errorf("host attention sites: %w", err)
-	}
-	win, err := rd.query(ctx, winProcQueue, "last", []string{rd.hostKey}, nil)
-	if err != nil {
-		return nil, fmt.Errorf("host attention windows: %w", err)
+	if err := g.Wait(); err != nil {
+		return nil, err
 	}
 	hosts := map[string]bool{}
 	for _, set := range [][]chstore.SpanMetricSeries{state, sites, win} {
@@ -351,10 +479,14 @@ func buildHostAttention(ctx context.Context, src metricSource, to time.Time) ([]
 		if len(names) > hostAttentionHostCap {
 			names = names[:hostAttentionHostCap]
 		}
-		fs, err = rd.query(ctx, hostFilesystem, "last", []string{rd.hostKey, "mountpoint", "state"},
+		fs, err = rd.queryLatest(ctx, hostFilesystem, []string{rd.hostKey, "mountpoint", "state"},
 			[]chstore.FilterExpr{{Key: rd.hostKey, Op: "IN", Values: names}})
-		if err != nil {
-			return nil, fmt.Errorf("host attention disks: %w", err)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil { // satırlar diskRead=false ile döner: "bilinmiyor"
+			log.Printf("[hosts] attention: disks could not be read: %v", err)
+			fs = nil
 		}
 	}
 	return foldHostAttention(state, sites, win, fs), nil
@@ -396,7 +528,9 @@ func foldHostAttention(state, sites, win, fs []chstore.SpanMetricSeries) []HostA
 	out := make([]HostAttention, 0, len(at))
 	for h, a := range at {
 		sort.Slice(a.Items, func(i, j int) bool { return a.Items[i].Name < a.Items[j].Name })
-		for _, d := range foldHostDisks(byHost[h]) {
+		disks := foldHostDisks(byHost[h])
+		a.DiskRead = len(disks) > 0
+		for _, d := range disks {
 			if d.UsedPct >= hostDiskWarnPct {
 				a.Items = append(a.Items, HostAttentionItem{Kind: "disk_full", Name: d.Name, Pct: d.UsedPct})
 			}

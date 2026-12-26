@@ -60,7 +60,7 @@ export const AGG_OPTIONS: { v: SpanAgg; label: string; unit?: string }[] = [
 // Tek yazıma bağlanmak filonun yarısını görünmez yapıyordu (canlı
 // ClickHouse'ta doğrulanmış: .name sıfır satır, eski ad 1280).
 export const SUGGESTED_GROUPBY = [
-  'service.name', 'name', 'op_group', 'kind', 'status_code',
+  'service.name', 'cluster', 'name', 'op_group', 'kind', 'status_code',
   'http.method', 'http.route', 'http.status_code',
   'db.system', 'rpc.method',
   'peer', 'peer.service', 'messaging.destination',

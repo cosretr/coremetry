@@ -2,6 +2,7 @@
 # Puts the pinned OpenTelemetry .NET Automatic Instrumentation release where
 # "go build -tags dotnetauto" embeds it. Version and sha256 must equal
 # internal/dotnetauto/dotnetauto.go. A file that is there and right stays.
+# The Dockerfile runs it with Alpine's sh: no bash-only syntax here.
 set -euo pipefail
 
 VERSION=1.21.0

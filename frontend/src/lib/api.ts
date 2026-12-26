@@ -555,15 +555,16 @@ export const api = {
   // v0.10.337 — Overview RED'i metrikten (?src=metric). withMetricSource:
   // ?metricsrc= deneme modu diğer metrik uçlarıyla aynı depoya gitsin.
   // v0.10.1429 — opts.family 'grpc': gRPC sunucu histogramı kimliği (aile çözücüsü gRPC derse).
-  serviceMetricRED: (svc: string, fromNs: number, toNs: number, mdp?: number, opts?: { rateWindow?: number; env?: string; family?: 'grpc' | 'http_legacy' | 'spanmetrics'; infra?: boolean }) =>
+  serviceMetricRED: (svc: string, fromNs: number, toNs: number, mdp?: number, opts?: { rateWindow?: number; env?: string; cluster?: string; family?: 'grpc' | 'http_legacy' | 'spanmetrics'; infra?: boolean }) =>
     get<import('./types').ServiceMetricRED>(withMetricSource(
       `/api/services/${encodeURIComponent(svc)}/metric-red?from=${fromNs}&to=${toNs}`
       + (mdp ? `&maxDataPoints=${mdp}` : '')
       + (opts?.rateWindow ? `&rateWindow=${opts.rateWindow}` : '')
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
+      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2721
       + (opts?.family ? `&family=${opts.family}` : '') + (opts?.infra ? '&infra=1' : ''))),
   // v0.10.1429 — breakdown 'rpc_method' + family 'grpc': gRPC ailesinin route kırılımı.
-  serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean; pod?: string }) =>
+  serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; cluster?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean; pod?: string }) =>
     get<import('./types').ServiceMetricThroughput>(
       `/api/services/${encodeURIComponent(svc)}/metric-throughput?from=${fromNs}&to=${toNs}`
       + (metric ? `&metric=${encodeURIComponent(metric)}` : '')
@@ -577,6 +578,7 @@ export const api = {
       // env (v0.9.1041, env(a)) — deployment.environment conjunct so the
       // metric-derived Throughput tile+chart narrow with the span RED.
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
+      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2721
       // v0.10.2530 — pod kapsamı (yeni görünüm pod Overview'u); yoksa URL aynı.
       + (opts?.pod ? `&pod=${encodeURIComponent(opts.pod)}` : '')),
   // Coremetry meta-observability snapshot — drives /admin/stats.
@@ -1086,8 +1088,9 @@ export const api = {
   // anomaly_events ReplacingMergeTree.
   // v0.9.465 (dürüstlük A9) — zarf: sayımlar SQL'den, truncated = 200
   // penceresi doldu. anomalyEvent(id): deep-link kurtarma ucu.
-  anomalyEvents:       (since: GoDuration = '24h', limit = 200) =>
-    get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>(`/api/anomalies/events?since=${since}&limit=${limit}`),
+  // v0.10.2721 — service: sunucuda süzer (200 satırlık tavan o servisin satırlarına iner).
+  anomalyEvents:       (since: GoDuration = '24h', limit = 200, service = '') =>
+    get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>(`/api/anomalies/events?since=${since}&limit=${limit}${service ? `&service=${encodeURIComponent(service)}` : ''}`),
   // v0.9.471 — ?id= sorgu paramı: path-segment hali Go 1.22 ServeMux'ta
   // {id}/rootcause kalıbıyla çakışıp boot'u panic'letiyordu (v465-470).
   anomalyEvent:        (id: string) =>
@@ -2149,8 +2152,10 @@ export const api = {
   // /hosts inventory — one row per host/pod emitting metrics in the
   // window (v0.8.449, Wave 3 A4). Window clamped to ≤6h server-side.
   hosts: (fromNs: number, toNs: number) =>
-    get<import('./types').HostRow[] | null>(
+    get<import('./types').HostList>(
       `/api/hosts?from=${fromNs}&to=${toNs}`),
+  /** Açık servis problemleri, ince satır ("Dikkat" sütunu). */
+  hostProblems: () => get<import('./types').HostProblems>('/api/hosts/problems'),
   // Entity neighbours (entity modeli) — servis → host'lar, host → servisler.
   entityNeighbours: (id: string) =>
     get<import('./types').EntityNeighbours>(`/api/entity/neighbours?id=${encodeURIComponent(id)}`),
@@ -2162,6 +2167,12 @@ export const api = {
   hostStack: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostStack>(
       `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  /** Uygulamanın KENDİ ölçtüğü CPU / bellek; pod sayfasının yedeği. */
+  hostAppUsage: (host: string, toNs: number, place: { cluster?: string; namespace?: string }, signal?: AbortSignal) =>
+    get<import('./types').HostAppReading>(
+      `/api/hosts/app-usage?host=${encodeURIComponent(host)}&cluster=${encodeURIComponent(place.cluster ?? '')}&namespace=${encodeURIComponent(place.namespace ?? '')}&to=${toNs}`, signal),
+  hostPlace: (host: string, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').HostPlace>(`/api/hosts/place?host=${encodeURIComponent(host)}&to=${toNs}`, signal),
   // Tek sunucunun son logları; kaynağı (server_logs ya da ana log deposu) sunucu seçer.
   hostLogs: (p: { host: string; service?: string; from: number; to: number; severity?: number; limit?: number }, signal?: AbortSignal) =>
     get<import('./types').HostLogsResponse>(`/api/hosts/logs?${qs(p)}`, signal),
@@ -2280,7 +2291,7 @@ export const api = {
   // Explore "Repeats" result mode.
   spanRepeats: (params: {
     from: number; to: number; dsl?: string; filters?: string;
-    groupBy?: string[]; minRepeats?: number; limit?: number;
+    groupBy?: string[]; minRepeats?: number; limit?: number; clusterRule?: 1;
     // v0.9.939 (C3) — signal: ham spans taraması, iptal edilmezse
     // superseded sorgu max_execution_time'a kadar koşar.
   }, signal?: AbortSignal) => {
@@ -2291,6 +2302,7 @@ export const api = {
     if (params.filters) q.set('filters', params.filters);
     if (params.groupBy && params.groupBy.length) q.set('groupBy', params.groupBy.join(','));
     if (params.minRepeats) q.set('minRepeats', String(params.minRepeats));
+    if (params.clusterRule) q.set('clusterRule', '1');
     if (params.limit) q.set('limit', String(params.limit));
     return get<import('./types').RepeatedSpanRow[] | null>(`/api/spans/repeats?${q}`, signal);
   },
@@ -2637,6 +2649,13 @@ export const api = {
   // ── /v0.10.1306 ──
   clusterNodes: (cluster: string) =>
     get<ClusterNodesResponse>(`/api/clusters/nodes?cluster=${encodeURIComponent(cluster)}`),
+  /** Node sayfası: en çok kullanan pod'lar / kök disk. instance = node-exporter host'u (IP ya da node adı). */
+  nodeTopPods: (cluster: string, node: string, signal?: AbortSignal) =>
+    get<import('./types').NodeTopPods>(`/api/clusters/nodes/top-pods?cluster=${encodeURIComponent(cluster)}&node=${encodeURIComponent(node)}`, signal),
+  /** nodeName: ölçüm IP yerine node adıyla etiketliyse o eşleşir. */
+  nodeDisk: (cluster: string, instance: string, nodeName: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').NodeDisk>(`/api/clusters/nodes/disk?cluster=${encodeURIComponent(cluster)}` +
+      `&instance=${encodeURIComponent(instance)}&nodeName=${encodeURIComponent(nodeName)}&from=${fromNs}&to=${toNs}`, signal),
   clusterSummary: (cluster: string) =>
     get<ClusterSummary>(`/api/clusters/summary?cluster=${encodeURIComponent(cluster)}`),
   /** v0.10.2185 — genel görünümün tüm kartları (sunucu anlık görüntüsü). */
@@ -2706,9 +2725,9 @@ export const api = {
       signal,
     }),
 
-  clusterResourceTrend: (cluster: string, metric: 'cpu' | 'mem', byNode: boolean, fromNs: number, toNs: number, node?: string) =>
+  clusterResourceTrend: (cluster: string, metric: 'cpu' | 'mem', byNode: boolean, fromNs: number, toNs: number, node?: string, nodeName?: string) =>
     get<ClusterResourceTrendResponse>(`/api/clusters/resource-trend?cluster=${encodeURIComponent(cluster)}` +
-      `&metric=${metric}&byNode=${byNode ? 1 : 0}&from=${fromNs}&to=${toNs}${node ? `&node=${encodeURIComponent(node)}` : ''}`),
+      `&metric=${metric}&byNode=${byNode ? 1 : 0}&from=${fromNs}&to=${toNs}${node ? `&node=${encodeURIComponent(node)}` : ''}${node && nodeName ? `&nodeName=${encodeURIComponent(nodeName)}` : ''}`),
   // v0.9.50 (handoff §8) — Service→Infra sekmesinin CPU/Mem grafiği.
   // v0.9.546 — netin/netout eklendi (operatör: JVM yokken CPU/Mem/Network
   // grafikleri). Sunucuda beyaz listeli: değer cache anahtarına giriyor.
@@ -2756,10 +2775,12 @@ export const api = {
   // namespace (v0.10.2192, opsiyonel) — namespace detayının kapsamlı
   // envanteri: faz / node / limit sorguları o namespace'e daralır
   // (cluster-geneli seri tavanı detayı "0/180 çalışıyor" bırakıyordu).
-  clusterPods: (cluster: string, podRe?: string, namespace?: string) =>
+  // pod (opsiyonel) — TEK pod, tam adla: pod sayfası listeyi (ilk 500) okumaz.
+  clusterPods: (cluster: string, podRe?: string, namespace?: string, pod?: string) =>
     get<ClusterPodsResponse>(`/api/clusters/pods?cluster=${encodeURIComponent(cluster)}` +
       (podRe ? `&podRe=${encodeURIComponent(podRe)}` : '') +
-      (namespace ? `&namespace=${encodeURIComponent(namespace)}` : '')),
+      (namespace ? `&namespace=${encodeURIComponent(namespace)}` : '') +
+      (pod ? `&pod=${encodeURIComponent(pod)}` : '')),
   // v0.10.2195 — pod → trace kapsamı entity modelinden (pod kenarı / iş yükü servisi).
   // v0.10.2233 (Entity S3) — span k8s alanları → entity yolu (tek cluster çözümü sunucuda).
   entityPaths: (hints: import('./types').EntityPathHint[], at: number, workloads: boolean, signal?: AbortSignal) =>
@@ -2785,6 +2806,16 @@ export const api = {
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
   clusterPodThrottle: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<ClusterPodThrottle>(`/api/clusters/pods/throttle?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
+  // Bellek cümlesi: sabit son 6 saat, sayfanın aralığı gitmez.
+  clusterPodMemoryTrend: (cluster: string, namespace: string, pod: string, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodMemoryTrend>(`/api/clusters/pods/memory-trend?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}`, signal),
+  clusterPodSiblingsMemory: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodSiblingsMemory>(`/api/clusters/pods/siblings-memory?cluster=${encodeURIComponent(cluster)}` +
+      `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
+  clusterPodNetwork: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').ClusterPodNetwork>(`/api/clusters/pods/network?cluster=${encodeURIComponent(cluster)}` +
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
   // UI-managed logstore backend (v0.8.232, admin). Test builds +
   // pings a candidate config WITHOUT touching the live backend —
@@ -2976,6 +3007,21 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(b),
     }),
+  // Sunucu ekle: paket POST yanıtı dosya olarak kaydedilir; token yalnız ZIP'in içinde.
+  opampInstall: (signal?: AbortSignal) => get<import('./types').OpampInstall>('/api/admin/opamp/install', signal),
+  putOpampInstall: (b: import('./types').OpampInstallInput) =>
+    request<{ settings: import('./types').OpampInstallSettings }>('/api/admin/opamp/install', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b),
+    }),
+  downloadOpampPackage: async (b: { env: string; fleet: string; days: number }): Promise<{ id: string; fileName: string }> => {
+    const out = { id: '', fileName: '' };
+    await downloadFile('/api/admin/opamp/packages', 'coremetry-agent.zip',
+      (h, fileName) => { out.id = h.get('X-Coremetry-Package') ?? ''; out.fileName = fileName; },
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    return out;
+  },
+  revokeOpampPackage: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/opamp/packages/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // Remote config (dilim 2a). Yazmalar admin; prod'a ulaşan yayın ikinci onay bekler.
   opampConfigs: (signal?: AbortSignal) => get<{ layers: import('./types').OpampLayer[]; ready: boolean }>('/api/opamp/configs', signal),
   opampConfig: (id: string, signal?: AbortSignal) =>
@@ -3439,6 +3485,11 @@ export const api = {
   spanMetricTopN: (params: SpanMetricParams, signal?: AbortSignal) =>
     get<SpanMetricResult | null>(`/api/spans/metric?${qs(params)}`, signal),
 
+  // spansCompare — boyut sütunlu tablo (explore-ab S5). Yarım liste dönmez:
+  // bellek / süre sınırında iki dilli hata gövdesi (dims.ts compareErrorText).
+  spansCompare: (params: SpansCompareParams, signal?: AbortSignal) =>
+    get<import('./types').SpansCompareResult>(`/api/spans/compare?${qs(params)}`, signal),
+
   // resolveMetric — "every metric is a doorway" D4. Resolves a MetricQuery
   // descriptor server-side: the descriptor rides as ?m=<base64url(JSON)> (the
   // SAME codec metricExploreHref uses for deep links) and the backend picks
@@ -3451,12 +3502,13 @@ export const api = {
   resolveMetric: (
     mq: MetricQuery,
     r: RangeParams,
-    opts?: { step?: number; exemplars?: boolean; signal?: AbortSignal },
+    opts?: { step?: number; exemplars?: boolean; window?: boolean; signal?: AbortSignal },
   ) =>
     get<MetricResolveResult | null>(
       `/api/metrics/resolve?m=${encodeMetricQuery(mq)}&from=${r.from}&to=${r.to}` +
         (opts?.step ? `&step=${opts.step}` : '') +
-        (opts?.exemplars ? `&exemplars=1` : ''),
+        (opts?.exemplars ? `&exemplars=1` : '') +
+        (opts?.window ? `&window=1` : ''),
       opts?.signal,
     ),
 
@@ -3582,7 +3634,7 @@ export const api = {
   // hızlı pencere/filtre değişimi üst üste tarama yığıp operatörün
   // GERÇEKTEN beklediği sorguyu yavaşlatıyordu.
   spanHeatmap: (params: {
-    from?: number; to?: number; filters?: string; dsl?: string; buckets?: number;
+    from?: number; to?: number; filters?: string; dsl?: string; buckets?: number; clusterRule?: 1;
   }, signal?: AbortSignal) =>
     get<import('./types').LatencyHeatmap>(`/api/spans/heatmap?${qs(params)}`, signal),
 
@@ -3592,7 +3644,7 @@ export const api = {
   spanBubbleUp: (params: {
     from?: number; to?: number;
     filters?: string; dsl?: string;
-    selFilters?: string; selDsl?: string;
+    selFilters?: string; selDsl?: string; clusterRule?: 1;
   }) =>
     get<import('./types').BubbleUpResult>(`/api/spans/bubbleup?${qs(params)}`),
   // Dalga 3 (fırça → karşılaştır) — aynı süzgeç, iki PENCERE: seçim dilimi
@@ -3607,7 +3659,7 @@ export const api = {
   // /api/services/{name}/db-queries — top normalised DB
   // statements for a service in a time window. Powers the
   // DB query analyzer panel on /service.
-  serviceDBQueries: (svc: string, params: { from?: number; to?: number; limit?: number; cluster?: string }) => // v0.10.717 — ?cluster= daraltması
+  serviceDBQueries: (svc: string, params: { from?: number; to?: number; limit?: number; cluster?: string; env?: string }) => // v0.10.717 — ?cluster=, v0.10.2721 — ?env= daraltması
     get<import('./types').DBQueryStat[] | null>(
       `/api/services/${encodeURIComponent(svc)}/db-queries?${qs(params)}`),
 
@@ -3868,6 +3920,9 @@ export const api = {
       // span'leri (HTTP + RPC birleşik), calls×avg sıralı top-12.
       // Eski backend'de alan yoktur → UI OpsCard'a düşer.
       endpoints?: import('./types').EndpointRow[] | null;
+      // v0.10.2721 — sunucunun okuyamadığı bölümlerin adları (service, problems,
+      // operations, endpoints); hepsi okunduysa alan yok.
+      failed?: string[];
     }>(`/api/services/${encodeURIComponent(svc)}/bundle?${qs(params)}`);
   },
   // Annotation şeridi — sayfa başına TEK birleşik olay çağrısı
@@ -4512,6 +4567,9 @@ export const api = {
     request<import('./types').CHMVLeftoverResult>('/api/admin/clickhouse/mv-leftover/drop-inner', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host, uuid, confirm: true }), timeoutMs: 300_000,
     }),
+  // ClickHouse sağlık kontrolü (salt okuma; sunucu 60 sn saklar, refresh zorlar).
+  chHealthcheck: (refresh = false, signal?: AbortSignal) =>
+    get<import('./types').CHHealthcheckResponse>(`/api/admin/clickhouse/healthcheck${refresh ? '?refresh=1' : ''}`, signal),
   // v0.10.791 — Replika tutarlılığı (Admin ClickHouse): küme geneli system.replicas/parts/macros + shard başına karar (30 sn cache; refresh zorlar).
   chReplicaConsistency: (refresh = false, signal?: AbortSignal) =>
     get<import('./types').CHReplicaConsistencyResponse>(`/api/admin/clickhouse/replica-consistency${refresh ? '?refresh=1' : ''}`, signal),
@@ -4967,6 +5025,16 @@ export interface MetricQueryParams {
   cluster?: string;
 }
 
+export interface SpansCompareParams {
+  from: number;
+  to: number;
+  groupBy?: string;     // en çok 3 anahtar; fazlası 400
+  filters?: string;     // JSON FilterExpr[]
+  dsl?: string;
+  filterGroup?: string; // verilirse `filters` yerine geçer
+  clusterRule?: 1;
+}
+
 export interface SpanMetricParams {
   agg: string;          // count | error_rate | p95 | …
   field?: string;       // duration_ms (default), or any attribute name
@@ -4987,10 +5055,17 @@ export interface SpanMetricParams {
   // purely additive. Omitted → byte-identical query string + cache key to the
   // pre-group call (qs() drops undefined), so existing callers are untouched.
   filterGroup?: string; // JSON-encoded FilterGroup
+  // wideSplit — 3'ten çok bölme anahtarlı KAYITLI sorgu (lib/splitKeys.ts).
+  wideSplit?: 1;
+  // clusterRule — Explore'un cluster adı kuralı (lib/clusterRule.ts).
+  clusterRule?: 1;
   // top — FAZ 1: sunucunun döndüreceği ilk-N (1..50; yoksa 50). Dashboard
   // paneli 8 ister: iki aşamalı yolda seriler + Diğer sunucuda doğru seçilir,
   // FE yeniden katlamaz (yüzdelik Diğer grup değerlerinden ortalanamaz).
   top?: number;
+  // window — 1: seri başına bütün aralığın tek değeri (series[].window).
+  // Bölünmemiş ya da Diğer p95 / ortalama / oranda sunucuda bir ek okuma.
+  window?: 1;
 }
 
 // Aggregation grouping dimensions accepted by /api/traces/aggregate.
@@ -5044,6 +5119,8 @@ export interface ProfilesParams {
 }
 
 export interface TracesParams {
+  // clusterRule — Explore'un cluster adı kuralı (lib/clusterRule.ts).
+  clusterRule?: 1;
   service?: string;
   search?: string;
   traceId?: string;
@@ -5182,15 +5259,15 @@ function downloadEvalset(path: string): Promise<void> {
 // downloadFile — v0.10.1646: ek dosya indirme sözleşmesinin tek gövdesi
 // (Content-Disposition dosya adı, 401 → oturum akışı); evalset ve
 // /ai etkileşim CSV'si paylaşır.
-async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers) => void): Promise<void> {
-  const r = await fetch(API_BASE + path, { credentials: 'include' });
+async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers, fileName: string) => void, init?: RequestInit): Promise<void> {
+  const r = await fetch(API_BASE + path, { ...init, credentials: 'include' });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
   const blob = await r.blob();
-  onHeaders?.(r.headers);
   let fname = fallbackName;
   const m = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '');
   if (m) fname = m[1];
+  onHeaders?.(r.headers, fname);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = fname;

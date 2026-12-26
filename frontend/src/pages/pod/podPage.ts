@@ -80,6 +80,7 @@ export interface SiblingRow {
   name: string;
   /** clusterPods (topk 500) listesinde bulundu mu — bulunmadıysa faz/restart/cpu/mem BİLİNMİYOR */
   known: boolean;
+  node: string | null;
   phase: string | null;
   restarts: number | null;
   cpuCores: number | null;
@@ -98,9 +99,10 @@ export function joinSiblings(siblings: EntityRecord[], pods: ClusterPodRow[] | n
   for (const r of pods ?? []) byKey.set(`${r.namespace}/${r.pod}`, r);
   return siblings.map(rec => {
     const r = byKey.get(`${rec.namespace ?? ''}/${rec.name}`);
-    if (!r) return { rec, name: rec.name, known: false, phase: null, restarts: null, cpuCores: null, memBytes: null, lastTermReason: null };
+    if (!r) return { rec, name: rec.name, known: false, node: null, phase: null, restarts: null, cpuCores: null, memBytes: null, lastTermReason: null };
     return {
       rec, name: rec.name, known: true,
+      node: r.node || null,
       phase: r.phase ?? null,
       restarts: r.restartsUnknown ? null : (r.restarts ?? null),
       cpuCores: r.cpuCores, memBytes: r.memBytes,

@@ -11,6 +11,9 @@
 //	                          [-ca-file <pem>] writes it; without them a file to fill in is created
 //	                          IIS application pools to trace: asked on a console when the config file has no
 //	                          tracing block; without questions: -iis-pools all|none|"A,B" [-recycle-pools]
+//	coremetry-agent install   [-dir <path>] [-log-dir <path>] [-account <name>] [-iis-pools …] [-recycle-pools]
+//	                          (from an unpacked Coremetry package: checks the connection, installs or upgrades,
+//	                          starts the service, then the same step about the IIS application pools)
 //	coremetry-agent pools                        (Windows, admin) list the IIS application pools and their state
 //	coremetry-agent pools select [-iis-pools all|none|"A,B"] [-recycle-pools]
 //	                          (Windows, admin) choose them again; a pool is restarted only when asked for here
@@ -37,12 +40,14 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/embedcol"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
+	"github.com/cilcenk/coremetry/hostagent/internal/setup"
 )
 
 // ServiceName — the SCM name and Event Log source.
@@ -155,14 +160,20 @@ func main() {
 	case "run":
 		os.Exit(runConsole(*cfgPath))
 	case "install":
+		if self, err := os.Executable(); err == nil && !cfgGiven && setup.Present(filepath.Dir(self)) {
+			if !fresh.empty() {
+				fatal(errors.New("bu klasörde Coremetry paketi var, adresler ondan gelir: -endpoint, -env, -service-name ve -ca-file yazmayın"))
+			}
+			installPackage(self, newSetupHost(*account, *dir, *logDir), &packagePools{flags: pf, interactive: interactive, talk: talk})
+			return
+		}
 		abs, err := filepath.Abs(*cfgPath)
 		if err != nil {
 			fatal(err)
 		}
 		undo, err := createConfig(abs, fresh)
 		if errors.Is(err, errFillIn) {
-			fmt.Println("config file created:", abs)
-			fmt.Println("not installed yet: set gateway.endpoint in that file, then run the same command again")
+			talk.say("%s", fillIn(abs))
 			os.Exit(1)
 		}
 		if err != nil {
@@ -177,18 +188,7 @@ func main() {
 		if err != nil {
 			fatal(err)
 		}
-		raw, err := os.ReadFile(abs)
-		if err != nil {
-			fatal(err)
-		}
-		cfgLog, err := configLogDir(raw)
-		if err != nil {
-			fatal(err)
-		}
-		lay, err := chooseLayout(LayoutInput{
-			Fixed: fixedDrive, ProgramFiles: programFilesDir(), DataDir: filepath.Dir(abs),
-			DirFlag: *dir, LogDirFlag: *logDir, ConfigLogDir: cfgLog,
-		})
+		lay, err := serviceLayout(abs, *dir, *logDir)
 		if err != nil {
 			fatal(err)
 		}
@@ -208,6 +208,7 @@ func main() {
 		fmt.Println("config:", abs)
 		fmt.Println("binary:", installedExePath(lay.InstallDir))
 		fmt.Println("logs:", lay.LogDir)
+		talk.later = poolsCommand(installedExePath(lay.InstallDir))
 		// The service does not run yet, and from here on it stays installed:
 		// what goes wrong with the pools is no reason to take the agent away.
 		if err := installPools(interruptible, eng, abs, step, pf, talk); err != nil {
@@ -266,6 +267,49 @@ func main() {
 	}
 }
 
+// fillIn — the last lines when a config file was made to be filled in. Whoever
+// has a package and took only the exe out of the ZIP ends up here too.
+func fillIn(cfgPath string) string {
+	return "config file created: " + cfgPath + "\n" +
+		"not installed yet: set gateway.endpoint in that file, then run the same command again\n\n" +
+		"Coremetry'den indirdiğiniz paketi kullanıyorsanız bu dosyayı doldurmayın: ZIP'in tamamını bir klasöre açıp\nkomutu orada çalıştırın.\n"
+}
+
+// installPackage — "install" without -config, started from an unpacked
+// Coremetry package (internal/setup).
+func installPackage(exe string, host setup.Host, pools *packagePools) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	pools.release = stop
+	pools.look = func(cfg *config.Config) poolEngine { return app.TracingWith(cfg) }
+	pools.engine = func(cfgPath, dir string) poolEngine { return app.Tracing(cfgPath, dir, nil, eventLog()) }
+	err := setup.Run(ctx, setup.Options{Dir: filepath.Dir(exe), Exe: exe, Version: app.Version, DataDir: config.DefaultBaseDir(),
+		Host: host, Pools: pools, Out: pools.talk.out, Now: time.Now})
+	if err != nil {
+		if !errors.Is(err, setup.ErrReported) {
+			fatal(err)
+		}
+		stop()
+		os.Exit(1)
+	}
+}
+
+// serviceLayout decides where the binary and the logs go for a config file.
+func serviceLayout(cfgPath, dir, logDir string) (Layout, error) {
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return Layout{}, err
+	}
+	cfgLog, err := configLogDir(raw)
+	if err != nil {
+		return Layout{}, err
+	}
+	return chooseLayout(LayoutInput{
+		Fixed: fixedDrive, ProgramFiles: programFilesDir(), DataDir: filepath.Dir(cfgPath),
+		DirFlag: dir, LogDirFlag: logDir, ConfigLogDir: cfgLog,
+	})
+}
+
 func runConsole(cfgPath string) int {
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
@@ -304,6 +348,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usage: coremetry-agent run|check|render|install|pools|pools select|profile|uninstall|disable|enable|version [-config file]
   install       [-account name] [-dir path] [-log-dir path] [-endpoint host:port -env name [-service-name name] [-ca-file pem]]
                 [-iis-pools all|none|"A,B" [-recycle-pools]]
+                in the folder of an unpacked Coremetry package: installs or upgrades and starts; the addresses come from the package
   pools         list the IIS application pools and whether they are traced
   pools select  [-iis-pools all|none|"A,B"] [-recycle-pools]
   profile       -pool name -out file [-duration 10s]   CPU profile (pprof) of one IIS application pool, to a file on this server

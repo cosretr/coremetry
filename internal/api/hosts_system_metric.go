@@ -13,16 +13,20 @@ package api
 //
 // Etiket çözümü (vmetrics.ResolveHostSysLabels) metrik başına; sonuç
 // hostSysPlanTTL boyunca önbellekte. Maliyet: çözüm ≤ 3 MetricExists + ≤ 3
-// /api/v1/labels (5 dk'da bir); sayfa başına ≤ 3 QueryMetric, seri sayısı
-// host × ≤ 4 durum, ≤ 6 sa pencere, ≤ 60 nokta, 60 sn sunucu önbelleği.
+// etiket okuması (5 dk'da bir). Listenin satır okumaları anlık sorgudur
+// (hosts_metric_read.go); bu dosyada çözüm, katlama ve çekmece trendi var.
 
 import (
 	"context"
+	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
@@ -46,6 +50,7 @@ func (p hostSysPlan) Note() string {
 
 const (
 	hostSysPlanTTL    = 5 * time.Minute
+	hostSysPlanRetry  = 30 * time.Second // düşen çözüm
 	hostSysLabelSince = 6 * time.Hour
 	// hostSysNoteHeader — çözüm notu (ör. host etiketi yok / noktalı):
 	// gövde şekli değişmez, sayfa bozulmaz; operatör DevTools'ta görür.
@@ -59,6 +64,7 @@ var hostSysPlans = struct {
 
 type hostSysPlanEntry struct {
 	plan hostSysPlan
+	err  error
 	at   time.Time
 }
 
@@ -69,98 +75,112 @@ func resetHostSysPlans() {
 	hostSysPlans.Unlock()
 }
 
-// hostSysPlanFor — kaynak adına göre önbellekli çözüm. Hata önbelleğe
-// girmez.
+func cachedHostSysPlan(src metricSource) (hostSysPlanEntry, bool) {
+	hostSysPlans.Lock()
+	defer hostSysPlans.Unlock()
+	e, ok := hostSysPlans.m[src.Name()]
+	return e, ok
+}
+
+// hostSysPlanFor — kaynak adına göre önbellekli çözüm. Hata varsa plan yine
+// döner: çözülen metrikler okunur. Yenileme düşerse eldeki tam plan kalır
+// (etiket adları değişmez); hata hostSysPlanRetry boyunca yeniden sorulmaz.
 func hostSysPlanFor(ctx context.Context, src metricSource) (hostSysPlan, error) {
-	key := src.Name()
-	hostSysPlans.Lock()
-	e, ok := hostSysPlans.m[key]
-	hostSysPlans.Unlock()
-	if ok && time.Since(e.at) < hostSysPlanTTL {
-		return e.plan, nil
+	old, ok := cachedHostSysPlan(src)
+	ttl := hostSysPlanTTL
+	if old.err != nil {
+		ttl = hostSysPlanRetry
 	}
-	plan, err := resolveHostSysPlan(ctx, src)
-	if err != nil {
-		return hostSysPlan{}, err
+	if ok && time.Since(old.at) < ttl {
+		return old.plan, old.err
+	}
+	next := hostSysPlanEntry{at: time.Now()}
+	next.plan, next.err = resolveHostSysPlan(ctx, src)
+	if ctx.Err() != nil && next.err != nil {
+		return next.plan, next.err // yarıda kesilen istek saklanmaz
+	}
+	if next.err != nil && ok && old.err == nil {
+		log.Printf("[hosts] system.* labels could not be refreshed, keeping the known ones: %v", next.err)
+		next.plan, next.err, next.at = old.plan, nil, time.Now().Add(hostSysPlanRetry-hostSysPlanTTL)
 	}
 	hostSysPlans.Lock()
-	hostSysPlans.m[key] = hostSysPlanEntry{plan: plan, at: time.Now()}
+	hostSysPlans.m[src.Name()] = next
 	hostSysPlans.Unlock()
-	return plan, nil
+	return next.plan, next.err
+}
+
+// forgetFailedHostSysPlan — operatör tazeledi: düşen çözüm yeniden sorulur.
+func forgetFailedHostSysPlan(src metricSource) {
+	hostSysPlans.Lock()
+	defer hostSysPlans.Unlock()
+	if e, ok := hostSysPlans.m[src.Name()]; ok && e.err != nil {
+		delete(hostSysPlans.m, src.Name())
+	}
+}
+
+// labelNamesInSource — sınırlı yedeği olan etiket keşfi (yalnız VM): etiket ucu
+// büyük ailede düşerse örnek seriden okur (vmetrics/investigate.go).
+type labelNamesInSource interface {
+	MetricLabelNamesIn(ctx context.Context, metric string, from, to time.Time) ([]string, bool, error)
 }
 
 func resolveHostSysPlan(ctx context.Context, src metricSource) (hostSysPlan, error) {
 	resolve := func(name string) (vmetrics.HostSysLabels, error) {
-		ok, err := src.MetricExists(ctx, name)
-		if err != nil || !ok {
-			return vmetrics.HostSysLabels{Metric: name}, err
+		none := vmetrics.HostSysLabels{Metric: name}
+		ok, probeErr := src.MetricExists(ctx, name)
+		if probeErr == nil && !ok {
+			return none, nil
 		}
-		keys, err := src.MetricAttrKeys(ctx, name, "", hostSysLabelSince)
+		// Ad ucu düştüyse etiket okuması (kendi yedeğiyle) yine sorulur.
+		var err error
+		var keys []string
+		partial := false
+		if in, has := src.(labelNamesInSource); has {
+			now := time.Now()
+			keys, partial, err = in.MetricLabelNamesIn(ctx, name, now.Add(-hostSysLabelSince), now)
+		} else {
+			keys, err = src.MetricAttrKeys(ctx, name, "", hostSysLabelSince)
+		}
 		if err != nil {
-			return vmetrics.HostSysLabels{Metric: name}, err
+			return none, err
 		}
-		return vmetrics.ResolveHostSysLabels(name, keys), nil
+		if probeErr != nil && len(keys) == 0 {
+			return none, nil // hiçbir seri taşımıyor
+		}
+		l := vmetrics.ResolveHostSysLabels(name, keys)
+		if partial && !l.OK() {
+			// Örnekte görülmeyen etiket "yok" demek değildir.
+			return none, fmt.Errorf("%s: labels are not in the sample", name)
+		}
+		return l, nil
 	}
 	var p hostSysPlan
-	var err error
-	if p.CPU, err = resolve(chstore.HostSysCPUUtil); err != nil {
-		return p, err
+	var g errgroup.Group
+	errs := make([]error, 3)
+	for i, m := range []struct {
+		name string
+		dst  *vmetrics.HostSysLabels
+	}{{chstore.HostSysCPUUtil, &p.CPU}, {chstore.HostSysMemUse, &p.MemUse}, {chstore.HostSysMemUtil, &p.MemUtil}} {
+		g.Go(func() error {
+			*m.dst, errs[i] = resolve(m.name)
+			return nil
+		})
 	}
-	if p.MemUse, err = resolve(chstore.HostSysMemUse); err != nil {
-		return p, err
-	}
-	if p.MemUtil, err = resolve(chstore.HostSysMemUtil); err != nil {
-		return p, err
+	_ = g.Wait() // hatalar errs'te
+	for _, err := range errs {
+		if err != nil {
+			return p, err
+		}
 	}
 	return p, nil
 }
 
-// setHostSysNote — VM yolunda çözüm notunu yanıt başlığına yazar
-// (serveCached'den ÖNCE; çözüm önbellekli olduğu için ucuz).
-func setHostSysNote(ctx context.Context, w http.ResponseWriter, src metricSource) {
-	if src.Name() == metricSourceCH {
-		return
+// setHostSysNote — VM yolunda çözüm notunu yanıt başlığına yazar. Yalnız eldeki
+// çözümü okur: her istekte önbellekten ÖNCE koşar, sorgu atmaz (v0.10.2720).
+func setHostSysNote(w http.ResponseWriter, src metricSource) {
+	if e, ok := cachedHostSysPlan(src); ok && src.Name() != metricSourceCH && e.plan.Note() != "" {
+		w.Header().Set(hostSysNoteHeader, e.plan.Note())
 	}
-	var notes []string
-	if p, err := hostSysPlanFor(ctx, src); err == nil {
-		if n := p.Note(); n != "" {
-			notes = append(notes, n)
-		}
-	}
-	if n := hostsCutNote(src.Name()); n != "" {
-		notes = append(notes, n)
-	}
-	if len(notes) > 0 {
-		w.Header().Set(hostSysNoteHeader, strings.Join(notes, "; "))
-	}
-}
-
-// hostSystemRowsMetric — chstore.hostSystemRows'un seam karşılığı.
-func hostSystemRowsMetric(ctx context.Context, src metricSource, plan hostSysPlan, from, to time.Time, step int) ([]chstore.HostSystemRow, error) {
-	var cpu, mem, util []chstore.SpanMetricSeries
-	var err error
-	if plan.CPU.OK() {
-		if cpu, err = src.QueryMetric(ctx, fleetWide(vmetrics.HostSysCPUFilter(plan.CPU, "", true, from, to, step, hostsMetricMaxPoints))); err != nil {
-			return nil, err
-		}
-	}
-	if plan.MemUse.OK() {
-		if mem, err = src.QueryMetric(ctx, fleetWide(vmetrics.HostSysMemFilter(plan.MemUse, "", false, from, to, step, hostsMetricMaxPoints))); err != nil {
-			return nil, err
-		}
-	}
-	if plan.MemUtil.OK() {
-		if util, err = src.QueryMetric(ctx, fleetWide(vmetrics.HostSysUtilFilter(plan.MemUtil, from, to, step, hostsMetricMaxPoints))); err != nil {
-			return nil, err
-		}
-	}
-	return foldHostSysSeries(cpu, mem, util), nil
-}
-
-// fleetWide — bütün host'ların okuması: genel 1000 seri tavanı host düşürürdü.
-func fleetWide(f chstore.MetricQueryFilter) chstore.MetricQueryFilter {
-	f.MaxSeries = hostsSeriesCap
-	return f
 }
 
 // foldHostSysSeries — SAF: üç sorgunun serileri → host başına satır.

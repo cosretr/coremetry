@@ -8,6 +8,7 @@ import type { DataTableColumn } from '@/lib/dataTable';
 import { fmtSmart, seriesColor } from '@/lib/chartFmt';
 import { seriesStats, isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtNum } from '@/lib/utils';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { useCursorTime, valueAtCursor } from '@/lib/chart/cursorBus';
 import type { PanelData, PivotAffordance } from './PanelStack';
 import type { PivotMode } from './pivotQuery';
@@ -36,6 +37,9 @@ export interface GroupRow {
   last: number;
   min: number;
   avg: number;
+  // Y2 — `avg` bütün aralığın değeri mi (true), yoksa zaman dilimlerinin
+  // ağırlıksız ortalaması mı (false: sunucu değeri vermedi).
+  avgWhole: boolean;
   max: number;
   // sum — MEANINGFUL only when `additive`; a p95-latency column summed
   // across pods is a number with no referent.
@@ -43,6 +47,7 @@ export interface GroupRow {
   additive: boolean;
   buckets: number;
   points: { time: number; value: number | null }[];  // for the @imleç lookup
+  others?: number;   // S2/Y9 — "Diğer" satırı: içindeki grup sayısı
   // v0.9.848 — satırdan pivot: (splitBy anahtarı, değer) çiftleri + varsa
   // "neden olmaz" cümlesi. Yokluğu = bu satırdan daraltılacak bir boyut yok
   // (splitsiz panel, formül satırı).
@@ -107,7 +112,7 @@ export function deltaPct(
 // v0.9.806 — Min + Toplam eklendi; sıra Son·Min·Maks·Ort·Toplam. Toplam'ın
 // sortValue'su toplanamaz birimde NULL döner: sortRows null'ı yön ne olursa
 // olsun en dibe indirir, yani "—" basan satırlar sıralamayı kirletmez.
-const BASE_COLS: DataTableColumn<GroupRow>[] = [
+const SORT_COLS: DataTableColumn<GroupRow>[] = [
   { id: 'series',  label: 'Seri',     sortValue: r => `${r.letter} ${r.label}`, naturalDir: 'asc', width: 320 },
   { id: 'cursor',  label: '@İmleç',   numeric: true, width: 110 },
   { id: 'last',    label: 'Son',      sortValue: r => r.last,    numeric: true, width: 110 },
@@ -118,6 +123,14 @@ const BASE_COLS: DataTableColumn<GroupRow>[] = [
   { id: 'buckets', label: 'Bucket',   sortValue: r => r.buckets, numeric: true, width: 90 },
 ];
 
+// S2/Y9 — "Diğer" bir grup değildir: sıralama değeri null, yön ne olursa olsun sonda.
+type GroupCol = DataTableColumn<GroupRow>;
+const othersLast = (c: GroupCol): GroupCol => {
+  const by = c.sortValue;
+  return by ? { ...c, sortValue: r => (r.others ? null : by(r)) } : c;
+};
+const BASE_COLS = SORT_COLS.map(othersLast);
+
 // v0.9.824 — Δ % sütunu YALNIZ karşılaştırma verisi VARKEN eklenir.
 //
 // Hep basılsaydı, varsayılan (karşılaştırma kapalı) durumda baştan aşağı
@@ -126,17 +139,17 @@ const BASE_COLS: DataTableColumn<GroupRow>[] = [
 // GENİŞLİKLERİNİN toggle'da sıfırlanmasıdır (columnLayoutSig, v0.9.695
 // kolon-kümesi mührü) — bilinçli takas: sıralama (ayrı anahtar) korunuyor,
 // yalnız sürüklenmiş genişlikler tazeleniyor.
-const PREV_COL: DataTableColumn<GroupRow> = {
+const PREV_COL = othersLast({
   id: 'prev', label: 'Önceki', sortValue: r => r.prevValue, numeric: true, width: 110,
-};
-const DELTA_COL: DataTableColumn<GroupRow> = {
+});
+const DELTA_COL = othersLast({
   id: 'delta', label: 'Δ %',
   // null'lar sortRows'ta yön ne olursa olsun EN DİBE iner (Toplam
   // sütununun v0.9.806'daki kuralı) — "—" basan satırlar sıralamayı
   // kirletmez ve bir başa bir sona zıplamaz.
   sortValue: r => r.deltaPct,
   numeric: true, width: 100,
-};
+});
 
 // v0.10.1823 (operatör) — Toplam sütunu da Δ gibi KOŞULLU: hiçbir satır
 // toplanabilir birimde değilse (ör. avg(süre) sorgusu) sütun baştan aşağı
@@ -158,9 +171,15 @@ export function showLetterBadge(rows: Pick<GroupRow, 'letter'>[]): boolean {
 
 // v0.10.1823 — boş etiket değeri okunur basılır: "route=" → "route=(boş)".
 // YALNIZ gösterim; rowKey / renk / Δ eşleşmesi ham `label` ile kalır. SAF.
-export function displaySeriesLabel(label: string): string {
+// Boş cluster adı ayrı cümledir (S3): ad da, bilinen adla eşleşen ortam da yok.
+export function displaySeriesLabel(label: string, lang: Lang = 'tr'): string {
   if (label === '') return '(boş)';
-  return label.replace(/(^|[,\s])([^=,\s]+)=(?=$|,)/g, '$1$2=(boş)');
+  return label.replace(/(^|,\s)cluster=(?=$|,)/g, `$1${t('exploreP.clusterUnknown', lang)}`).replace(/(^|[,\s])([^=,\s]+)=(?=$|,)/g, '$1$2=(boş)');
+}
+
+// rowName — satırın ekrandaki adı; tablo ve özet görünümleri aynısını yazar. SAF.
+export function rowName(r: Pick<GroupRow, 'label' | 'others'>, lang: Lang): string {
+  return r.others ? tf('exploreP.others.row', lang, { n: r.others }) : displaySeriesLabel(r.label, lang);
 }
 
 export function buildGroupRows(panels: PanelData[]): GroupRow[] {
@@ -175,11 +194,11 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
     // AYNI türetmesinden — elle kurulmuş bir eşleşme anahtarı, bir gün
     // farklı bir seriye Δ yazdırırdı. Hayalet yoksa harita boş: her satır
     // "—" basar, sütun sessizce sıfır göstermez.
-    const prevByLabel = new Map<string, { sum: number; mean: number }>();
+    const prevByLabel = new Map<string, { sum: number; mean: number; window?: number }>();
     for (const g of p.ghosts ?? []) {
       const gs = seriesStats(g.points.map(x => x.value));
       if (!gs.count) continue;
-      prevByLabel.set(g.label, { sum: gs.sum, mean: gs.mean ?? NaN });
+      prevByLabel.set(g.label, { sum: gs.sum, mean: gs.mean ?? NaN, window: g.window });
     }
     for (const s of p.series) {
       // seriesStats — lejantla PAYLAŞILAN tek geçişli çekirdek (v0.9.103).
@@ -187,6 +206,14 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
       // farklı hesaplanma riskini geri getirirdi; ayrıca Math.max(...vs)
       // spread'i uzun serilerde yığın sınırına dayanır.
       const st = seriesStats(s.points.map(x => x.value));
+      // Y2 — p95 / ortalama / oranda dilimlerin ortalaması yanıltır (8 sakin +
+      // 4 yoğun dilimde 116 ms yazıp bütün aralık 290 ms olabilir): sunucunun
+      // bütün aralık değeri varsa o yazılır. Δ iki tarafta AYNI hesabı ister;
+      // biri eksikse ikisi de dilim ortalamasına döner.
+      const prev = prevByLabel.get(s.label) ?? null;
+      const whole = s.window != null && Number.isFinite(s.window) ? s.window : undefined;
+      const bothWhole = whole !== undefined && prev?.window != null && Number.isFinite(prev.window);
+      const prevCmp = prev && bothWhole ? { sum: prev.sum, mean: prev.window! } : prev;
       rows.push({
         rowKey: `${p.letter}:${s.label}`,
         letter: p.letter,
@@ -199,21 +226,22 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
         // Boş seride NaN — fmtSmart bunu "—" basar (mevcut sözleşme).
         last: st.last ?? NaN,
         min: st.min ?? NaN,
-        avg: st.mean ?? NaN,
+        avg: whole ?? st.mean ?? NaN,
+        avgWhole: whole !== undefined,
         max: st.max ?? NaN,
         sum: st.count ? st.sum : NaN,
         additive,
         buckets: st.count,
         points: s.points,
+        others: s.others,
         pivot: s.pivot,
         deltaPct: deltaPct(
-          st.count ? { sum: st.sum, mean: st.mean ?? NaN } : null,
-          prevByLabel.get(s.label) ?? null,
+          st.count ? { sum: st.sum, mean: (bothWhole ? whole : st.mean) ?? NaN } : null,
+          prevCmp,
           additive),
         prevValue: (() => {
-          const pv = prevByLabel.get(s.label);
-          if (!pv) return null;
-          const v = additive ? pv.sum : pv.mean;
+          if (!prevCmp) return null;
+          const v = additive ? prevCmp.sum : prevCmp.mean;
           return Number.isFinite(v) ? v : null;
         })(),
       });
@@ -361,7 +389,12 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
   onIsolate: (rowKey: string) => void;
   onFocus: (rowKey: string | null) => void;
 }) {
+  const lang = useLang();
   const rows = useMemo(() => buildGroupRows(panels), [panels]);
+  // S2/Y9 — "Diğer" tek süzgeçle ifade edilemez; kaynağa iniş kapalı, sebebi yazılı.
+  const targetOf = (r: GroupRow): SourceTarget | undefined => (r.others
+    ? { ok: false, why: t('exploreP.others.noSource', lang) }
+    : sourceTarget?.(r.letter, r.pivot?.pairs ?? []));
   // Re-renders this table (and only this table) once per animation frame while
   // the crosshair moves — the charts stay out of React via uPlot's own sync.
   const cursorSec = useCursorTime();
@@ -386,9 +419,8 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
     initialSort: { id: 'max', dir: 'desc' },
     onOpen: onOpenSource
       ? (r) => {
-        const pairs = r.pivot?.pairs ?? [];
-        if (sourceTarget && !sourceTarget(r.letter, pairs).ok) return;
-        onOpenSource(r.letter, pairs);
+        if (targetOf(r)?.ok === false) return;
+        onOpenSource(r.letter, r.pivot?.pairs ?? []);
       }
       : undefined,
   });
@@ -426,7 +458,7 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
         <tbody>
           {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...(state ?? { kind: 'empty' })} /> : dt.sortedRows.map((r, i) => {
             const hidden = hiddenKeys.has(r.rowKey);
-            const target = sourceTarget?.(r.letter, r.pivot?.pairs ?? []);
+            const target = targetOf(r);
             const rp = dt.rowProps(i);
             return (
               <tr key={r.rowKey}
@@ -478,7 +510,7 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                     <b title={r.label} style={{
                       marginLeft: 4, minWidth: 0,
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }}>{displaySeriesLabel(r.label)}</b>
+                    }}>{rowName(r, lang)}</b>
                   </div>
                 </td>
                 <td className="num" style={{ color: cursorSec == null ? 'var(--text3)' : 'var(--accent2)' }}>
@@ -487,7 +519,9 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                 <td className="num">{fmtSmart(r.last, r.unit)}</td>
                 <td className="num">{fmtSmart(r.min, r.unit)}</td>
                 <td className="num">{fmtSmart(r.max, r.unit)}</td>
-                <td className="num">{fmtSmart(r.avg, r.unit)}</td>
+                <td className="num" title={t(r.avgWhole ? 'exploreP.avg.whole' : 'exploreP.avg.buckets', lang)}>
+                  {fmtSmart(r.avg, r.unit)}
+                </td>
                 {/* Toplam yalnız TOPLANABİLİR birimde. ms/%/latency'de
                     pod'lar arası toplam anlamsız bir sayı olurdu — "—"
                     basıp neden olduğunu title'da söylüyoruz. */}

@@ -9,14 +9,17 @@ package api
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 type fakeHostSource struct {
 	metricSource
+	mu      sync.Mutex // the list reads in parallel
 	name    string
 	exists  map[string]bool
 	queryFn func(f chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error)
@@ -26,13 +29,63 @@ type fakeHostSource struct {
 
 func (f *fakeHostSource) Name() string { return f.name }
 func (f *fakeHostSource) MetricExists(_ context.Context, name string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, "exists:"+name)
 	return f.exists[name], nil
 }
 func (f *fakeHostSource) QueryMetric(_ context.Context, q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, "query:"+q.Aggregation+":"+q.Name)
 	f.filters = append(f.filters, q)
 	return f.queryFn(q)
+}
+
+// QueryMetricLatest — what the backend answers to the same filter, last point
+// only and stamped with the window's end, as the real one does.
+func (f *fakeHostSource) QueryMetricLatest(ctx context.Context, q vmetrics.LatestQuery) ([]chstore.SpanMetricSeries, error) {
+	series, err := f.QueryMetric(ctx, q.Filter)
+	var out []chstore.SpanMetricSeries
+	for _, ser := range series {
+		p, ok := latestPoint(ser)
+		if !ok || !q.StoppedAt.IsZero() && time.Unix(0, p.Time).After(q.StoppedAt) {
+			continue
+		}
+		out = append(out, chstore.SpanMetricSeries{GroupKey: ser.GroupKey, Points: []chstore.SpanMetricPoint{pt(q.Filter.To, p.Value)}})
+	}
+	return out, err
+}
+
+// MetricLastSeen — the time of the same points; not recorded in calls / filters.
+func (f *fakeHostSource) MetricLastSeen(_ context.Context, q vmetrics.LastSeenQuery) ([]chstore.SpanMetricSeries, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	last := map[string]chstore.SpanMetricSeries{}
+	for _, name := range q.Names {
+		if !f.exists[name] {
+			continue
+		}
+		agg, by := hostAgg(name, q.GroupBy)
+		series, err := f.queryFn(chstore.MetricQueryFilter{Name: name, Aggregation: agg, GroupBy: by, From: q.From, To: q.To})
+		if err != nil {
+			return nil, err
+		}
+		for _, ser := range series {
+			p, ok := latestPoint(ser)
+			key := ser.GroupKey[:min(len(ser.GroupKey), len(q.GroupBy))]
+			if k := strings.Join(key, "\x00"); ok && (last[k].Points == nil || last[k].Points[0].Time < p.Time) {
+				last[k] = chstore.SpanMetricSeries{GroupKey: key, Points: []chstore.SpanMetricPoint{p}}
+			}
+		}
+	}
+	var out []chstore.SpanMetricSeries
+	for _, ser := range last {
+		if q.StoppedAt.IsZero() || !time.Unix(0, ser.Points[0].Time).After(q.StoppedAt) {
+			out = append(out, ser)
+		}
+	}
+	return out, nil
 }
 
 func pt(t time.Time, v float64) chstore.SpanMetricPoint {
@@ -85,7 +138,7 @@ func TestBuildHostsMetricFoldsCandidatesPerHost(t *testing.T) {
 		t.Fatalf("unexpected query %s", q.Name)
 		return nil, nil
 	}
-	rows, err := buildHostsMetric(context.Background(), src, from, to)
+	rows, _, err := buildHostsMetric(context.Background(), src, from, to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,12 +171,12 @@ func TestBuildHostsMetricFoldsCandidatesPerHost(t *testing.T) {
 		t.Fatalf("present candidate not queried: %s", joined)
 	}
 	for _, f := range src.filters {
-		wantStep := 60
-		if f.To.Before(to) && len(f.Filters) == 0 {
-			wantStep = hostsStoppedStep // v0.10.2710 — susmuş host taraması kaba adımlı
+		if f.GroupBy[0] != "host.name" || f.GroupBy[1] != "service.name" {
+			t.Fatalf("group: %+v", f)
 		}
-		if f.GroupBy[0] != "host.name" || f.GroupBy[1] != "service.name" || f.StepSeconds != wantStep {
-			t.Fatalf("group/step: %+v", f)
+		// v0.10.2720 — a range read names its hosts; the whole fleet is instant.
+		if f.StepSeconds != 0 && len(f.Filters) == 0 {
+			t.Fatalf("range read of every host: %+v", f)
 		}
 	}
 }
@@ -235,7 +288,7 @@ func TestBuildInfraMetricWalksSlotFallback(t *testing.T) {
 // body for a full TTL (v0.5.187 class).
 func TestHostAndInfraHandlersKeyOnSource(t *testing.T) {
 	hosts := readRepoFile(t, "hosts.go")
-	for _, want := range []string{`"hosts:" + src.Name()`, `"hosts-detail:%s:%s:%s", src.Name()`, "buildHostsMetric(ctx, src", "buildHostDetailMetric(ctx, src"} {
+	for _, want := range []string{`"hosts:v2:" + src.Name()`, `"hosts-detail:%s:%s:%s", src.Name()`, "buildHostsMetric(ctx, src", "buildHostDetailMetric(ctx, src"} {
 		if !strings.Contains(hosts, want) {
 			t.Fatalf("hosts.go must contain %q", want)
 		}

@@ -83,6 +83,9 @@ type SpanMetricFilter struct {
 	// down at the WHERE level makes the histogram's total
 	// agree with the spans the search actually selects.
 	Search string
+	// WindowValues — her serinin bütün aralıktaki değeri de dönsün (Y2,
+	// spanmetric_whole_range.go). Yalnız QuerySpanMetricTopNResult okur.
+	WindowValues bool
 }
 
 // effectiveFastPathFilters returns the flat []FilterExpr the MV fast-path
@@ -108,6 +111,9 @@ func (f SpanMetricFilter) effectiveFastPathFilters() []FilterExpr {
 type SpanMetricSeries struct {
 	GroupKey []string          `json:"groupKey"` // raw tuple, joined in UI
 	Points   []SpanMetricPoint `json:"points"`
+	// Window — agg'in BÜTÜN aralıktaki değeri; yalnız istenince (?window=1).
+	// Nokta ortalaması değildir (Y2, spanmetric_whole_range.go).
+	Window *float64 `json:"window,omitempty"`
 }
 
 type SpanMetricPoint struct {
@@ -200,20 +206,10 @@ func (s *Store) QuerySpanMetric(ctx context.Context, f SpanMetricFilter) ([]Span
 	}
 
 	// ── GroupBy expressions → single Array(String) tuple ──────────────────────
-	groupSelect := "[]::Array(String)"
-	if len(f.GroupBy) > 0 {
-		parts := make([]string, len(f.GroupBy))
-		var groupArgs []any
-		for i, k := range f.GroupBy {
-			expr, args := groupKeyExpr(k, s.hasOpGroupCol)
-			parts[i] = expr
-			groupArgs = append(groupArgs, args...)
-		}
-		groupSelect = "[" + strings.Join(parts, ", ") + "]"
-		// Group args go BEFORE the where-clause args because they appear
-		// earlier in the SQL — fold them into the front of the arg list.
-		wc.args = append(groupArgs, wc.args...)
-	}
+	// Group args go BEFORE the where-clause args because they appear earlier in
+	// the SQL.
+	groupSelect, groupArgs := spanGroupKey(f.GroupBy, s.hasOpGroupCol)
+	wc.args = append(groupArgs, wc.args...)
 
 	// Note: toStartOfInterval returns DateTime (seconds precision), not
 	// DateTime64 — multiply by 1e9 to get nanoseconds for the wire format.
@@ -246,7 +242,7 @@ func (s *Store) QuerySpanMetric(ctx context.Context, f SpanMetricFilter) ([]Span
 		if err := rows.Scan(&bucket, &gk, &val); err != nil {
 			return nil, err
 		}
-		key := strings.Join(gk, "|")
+		key := seriesMapKey(gk)
 		s, ok := seriesMap[key]
 		if !ok {
 			s = &SpanMetricSeries{GroupKey: gk}
@@ -477,7 +473,7 @@ func (s *Store) tryServiceMVFastPath(ctx context.Context, f SpanMetricFilter) ([
 		if err := rows.Scan(&bucket, &gk, &val); err != nil {
 			return nil, false
 		}
-		key := strings.Join(gk, "|")
+		key := seriesMapKey(gk)
 		ser, ok := seriesMap[key]
 		if !ok {
 			ser = &SpanMetricSeries{GroupKey: gk}
@@ -670,7 +666,7 @@ func (s *Store) tryOperationMVFastPath(ctx context.Context, f SpanMetricFilter) 
 		if err := rows.Scan(&bucket, &gk, &val); err != nil {
 			return nil, false
 		}
-		key := strings.Join(gk, "|")
+		key := seriesMapKey(gk)
 		ser, ok := seriesMap[key]
 		if !ok {
 			ser = &SpanMetricSeries{GroupKey: gk}
@@ -1450,8 +1446,9 @@ func fieldToSQL(field string) string {
 // where op_group never reached spans_local (v0.8.187).
 func groupKeyExpr(key string, hasOpGroup bool) (string, []any) {
 	switch {
-	case strings.HasPrefix(key, "resource."):
-		return "toString(res_values[indexOf(res_keys, ?)])", []any{strings.TrimPrefix(key, "resource.")}
+	case key == ClusterRuleKey: // Explore cluster adı kuralı (cluster_rule.go)
+		expr, args := clusterRuleExpr("")
+		return "toString(" + expr + ")", args
 	// op_group — the normalized operation-shape column (group_id rel B).
 	// Lets Explore's groupBy=op_group fold the high-cardinality raw-name
 	// tail (GET /orders/8421, …) into shape rows (GET /orders/:id) on the
@@ -1508,17 +1505,12 @@ func groupKeyExpr(key string, hasOpGroup bool) (string, []any) {
 			nullIf(attr_values[indexOf(attr_keys, 'messaging.destination')], ''),
 			''
 		))`, nil
-	case strings.HasPrefix(key, "span."):
-		name := strings.TrimPrefix(key, "span.")
-		if col, ok := wellKnown[name]; ok {
-			return "toString(" + col + ")", nil
-		}
-		return "toString(attr_values[indexOf(attr_keys, ?)])", []any{name}
 	default:
-		if col, ok := wellKnown[key]; ok {
-			return "toString(" + col + ")", nil
-		}
-		return "toString(attr_values[indexOf(attr_keys, ?)])", []any{key}
+		// Süzgeçle aynı kolon, aynı sıra (resolveSpanKey, S1). Kolon okuma
+		// yolunda yoksa (hasClusterCol / terfi probu) dizi yolu döner.
+		wk, wkRes := spansFilterMaps(clusterColReady.Load())
+		lhs, args, _, _ := resolveSpanKey("", key, wk, wkRes, promotedCols())
+		return "toString(" + lhs + ")", args
 	}
 }
 

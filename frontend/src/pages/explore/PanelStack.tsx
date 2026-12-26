@@ -2,13 +2,17 @@ import { useMemo } from 'react';
 import type { SpanMetricSeries, MetricExemplar, ChartAnnotation, OtlpExemplar } from '@/lib/types';
 import type { TSSeries, TSThreshold } from '@/components/viz/TimeSeriesPanel';
 import { seriesColor, seriesColorsFor } from '@/lib/chartFmt';
-import { formulaSeries } from './formulaSeries';
+import { t, tf, type Lang } from '@/lib/i18n';
+import { formulaGroups, type FormulaResult } from './formulaSeries';
+import { othersNotes, type OthersInfo } from './others';
 import { alignFormulaLetters, fmtStep } from './stepAlign';
 import {
   type BuilderState, type BuilderQuery, type PivotPair,
   produces, queryDesc, queryUnit,
   seriesGroupLabel, seriesGroupPairs, hasGroupedFilter, effectiveTopN,
+  usesWindowValue,
 } from './model';
+import { exprRefs } from '@/lib/metricFormula';
 import { valueAtCursor } from '@/lib/chart/cursorBus';
 import { QueryPanel } from './QueryPanel';
 import type { ExploreOverlay } from './useExploreQueries';
@@ -51,6 +55,10 @@ export interface PivotAffordance {
 // MQE + TimeSeriesPanel ile paylaşılıyor ve pivot Explore'a özgü.
 export interface PanelSeries extends TSSeries {
   pivot?: PivotAffordance;
+  // S2/Y9 — "Diğer" serisi: içinde toplanan grup sayısı. Yalnız bu seride dolu.
+  others?: number;
+  // Y2 — bütün aralığın tek değeri; yoksa tablo dilimlerden hesaplar.
+  window?: number;
 }
 
 export interface PanelData {
@@ -67,7 +75,11 @@ export interface PanelData {
   // buckets is a different sentence from a query that matched nothing).
   emptyReason?: string;
   series: PanelSeries[];   // capped, labeled, coloured (+ pivot kanalı)
-  more: number;            // series dropped by the cap
+  more: number;            // series dropped by the cap and NOT inside "Diğer"
+  // S2 — tablonun üstünde yazan notlar: eşik altı / ilk N dışı gruplar,
+  // formülde eşleşmeyen gruplar.
+  notes?: string[];
+  below?: { n: number; min: number }; // eşik altı grup sayısı ve eşik (CSV)
   // v0.9.458 (dürüstlük A1) — 50k satır tavanı doldu: seriler ALFABETİK
   // kesildi; more'un anlattığı alan-bazlı top-N kırpmasından ayrı yalan.
   rowsCapped?: boolean;
@@ -78,7 +90,7 @@ export interface PanelData {
   // kaydırılmış. CorePanelMulti'nin ghostItems kanalına iner: kesikli +
   // soluk (role 'muted') çizilir ve ada " (önceki)" eki O TARAFTA basılır —
   // burada eklemek çift ek yazdırırdı (v0.9.764 dili).
-  ghosts?: TSSeries[];
+  ghosts?: PanelSeries[];
   // Karşılaştırma açık ama hayalet ÇİZİLMEDİYSE sebebi. Sessiz düşürme
   // "önceki dönemde veri yokmuş" diye okunur — yani ölçülmemiş bir şeyi
   // ölçülmüş gibi gösterir.
@@ -140,7 +152,7 @@ export function buildGhostSeries(
   }
   const shownLabels = new Set(shown.map(s => s.label));
   const shownColor = new Map(shown.map(s => [s.label, s.color] as const)); // v0.10.510 (D7) — hayalet = ana serinin yuvası
-  const ghosts: TSSeries[] = [];
+  const ghosts: PanelSeries[] = [];
   for (const s of compareSeries) {
     const label = seriesGroupLabel(q, s.groupKey, desc);
     if (!shownLabels.has(label)) continue;
@@ -148,6 +160,7 @@ export function buildGhostSeries(
       label,
       color: shownColor.get(label) ?? seriesColor(label),
       points: s.points.map(p => ({ time: p.time + offsetNs, value: p.value })),
+      window: usesWindowValue(q) ? s.window : undefined,
     });
   }
   if (ghosts.length === 0) {
@@ -228,6 +241,8 @@ export interface PanelInputs {
   // no-splitBy queries; [] everywhere else).
   otlpExemplarsByLetter?: Record<string, OtlpExemplar[]>;
   cappedByLetter?: Record<string, boolean>;
+  othersByLetter?: Record<string, OthersInfo | undefined>;
+  lang?: Lang;   // yeni metinlerin dili; verilmezse TR
   // v0.9.1157 (VM Faz 2) — letter → SUNUCUNUN "bu neden boş" cümlesi.
   // Yalnız VictoriaMetrics + yüzdelik birleşiminde dolu gelir; her yerde
   // undefined ve panel varsayılan cümlesini kullanır.
@@ -252,7 +267,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
   const {
     byLetter, from = 0, errorByLetter = {}, exemplarsByLetter = {},
     overlaysByLetter = {}, totalByLetter = {}, otlpExemplarsByLetter = {},
-    cappedByLetter = {}, noteByLetter = {}, stepByLetter = {},
+    cappedByLetter = {}, othersByLetter = {}, lang = 'tr', noteByLetter = {}, stepByLetter = {},
     compareByLetter = {}, compareStepByLetter = {}, compareOffsetNs = 0,
   } = inputs;
   // active === false → nothing was ever requested. Every producing query is
@@ -302,6 +317,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
         exemplars: ex.length ? ex : undefined,
         // splitBy'sız panelde daraltılacak boyut yok — kanal hiç açılmaz.
         pivot: pairs.length ? { pairs, disabled: pivotBlocked } : undefined,
+        window: usesWindowValue(q) ? s.window : undefined,
       };
     });
     // v0.10.510 (D7) — panel içi yuva ataması: aynı panelde sekize kadar
@@ -364,6 +380,17 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
     const gb = buildGhostSeries(
       q, desc, shownSeries, compareByLetter[q.letter],
       stepByLetter[q.letter] ?? 0, compareStepByLetter[q.letter] ?? 0, compareOffsetNs);
+    // S2/Y9 — "Diğer" en sonda; süzgeci ve hayaleti yok (önceki dönemin
+    // "Diğer"i başka gruplardan oluşur, karşılaştırılamaz).
+    const others = othersByLetter[q.letter];
+    const drawn: PanelSeries[] = others?.points.length
+      ? [...shownSeries, {
+          label: t('exploreP.others', lang), color: 'var(--text3)', unit: unit || undefined,
+          points: others.points.map(p => ({ time: p.time, value: p.value })), others: others.groups,
+          window: usesWindowValue(q) ? others.window : undefined,
+        }]
+      : shownSeries;
+    const notes = othersNotes(others, lang);
     out.push({
       ...base, state: 'ready',
       // v0.9.1157 — SUNUCUNUN sebebi varsayılan cümlenin YERİNE geçer.
@@ -372,12 +399,14 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
       // tavsiye: pencere ne kadar genişlerse genişlesin o seri yok, filtre
       // azaltmak da getirmez. Operatörü ölçmediği bir şeyi ölçmeye
       // göndermek, boş panelden daha pahalı.
-      emptyReason: shownSeries.length === 0
+      emptyReason: drawn.length === 0
         ? (noteByLetter[q.letter]
-          ?? 'Bu pencerede veri yok — aralığı genişlet veya filtreleri azalt')
+          ?? notes[0] ?? 'Bu pencerede veri yok — aralığı genişlet veya filtreleri azalt')
         : undefined,
-      series: shownSeries,
-      more: Math.max(0, total - shown),
+      series: drawn,
+      more: Math.max(0, total - shown - (drawn.length > shownSeries.length ? others!.groups : 0)),
+      notes: notes.length ? notes : undefined,
+      below: others?.below ? { n: others.below, min: others.minCalls } : undefined,
       rowsCapped: cappedByLetter[q.letter] || undefined,
       deploys: ov?.deploys?.length ? ov.deploys : undefined,
       events: ov?.events?.length ? ov.events : undefined,
@@ -389,7 +418,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
   // Formula panel — dashed, gaps where a referenced bucket is missing.
   const expr = state.formula.trim();
   if (expr) {
-    // v0.9.809 — ÇÖZÜNÜRLÜK HİZASI, hesaptan ÖNCE. formulaSeries bucket'ları
+    // v0.9.809 — ÇÖZÜNÜRLÜK HİZASI, hesaptan ÖNCE. formulaGroups bucket'ları
     // KESİŞİMLE eşliyor: A 15 saniyelik, B 60 saniyelik bucket'larda gelirse
     // zaman damgaları yine örtüşür ve A/B hesaplanır — ama "15 saniyede
     // sayılan"ı "60 saniyede sayılan"a bölerek. Sonuç boş panel değil,
@@ -398,8 +427,19 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
     // (gerekçe: stepAlign.ts). Uyuşmuyorsa formül HESAPLANMAZ ve panel
     // nedenini söyler.
     const align = alignFormulaLetters(expr, stepByLetter);
-    const pts = align.aligned ? formulaSeries(expr, byLetter) : [];
-    const label = `ƒ: ${expr}`;
+    // S2/Y1 — hesap grup başına; eşleşmeyen grup çizilmez, sayısı nota yazılır.
+    const res: FormulaResult = align.aligned
+      ? formulaGroups(expr, state.queries, byLetter) : { groups: [], unmatched: 0 };
+    const fCap = effectiveTopN(state.topN);
+    const fSeries = res.groups
+      .map(g => ({ label: g.label || `ƒ: ${expr}`, points: g.points, area: g.points.reduce((a, p) => a + Math.abs(p.value), 0) }))
+      .sort((a, b) => b.area - a.area);
+    const fShown = fSeries.slice(0, fCap);
+    const fColors = seriesColorsFor(fShown.map(g => g.label));
+    const fNotes = [
+      ...(res.groups.length && res.unmatched ? [tf('exploreP.formula.unmatched', lang, { n: res.unmatched })] : []),
+      ...(res.groups.length && exprRefs(expr).some(id => othersByLetter[id]) ? [t('exploreP.formula.noOthers', lang)] : []),
+    ];
     // The formula depends on its referenced letters, so it inherits their
     // situation: idle while nothing is asked, error as soon as ANY letter
     // failed (its inputs can't arrive), loading while one is still in
@@ -411,7 +451,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
         ? 'error'
         : !align.aligned
           ? 'ready' // hesaplanamaz ama HATA değil — açıklaması emptyReason'da
-          : pts.length === 0 && Object.values(byLetter).some(v => v === undefined)
+          : fShown.length === 0 && Object.values(byLetter).some(v => v === undefined)
             ? 'loading'
             : 'ready';
     out.push({
@@ -424,14 +464,16 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
         ? IDLE_HINT
         : !align.aligned && fState === 'ready'
           ? align.note ?? undefined
-          : fState === 'ready' && pts.length === 0
-            ? 'Formül için ortak zaman aralığında veri yok'
+          : fState === 'ready' && fShown.length === 0
+            ? res.reason === 'splitMismatch' || res.reason === 'noMatch'
+              ? t(`exploreP.formula.${res.reason}`, lang)
+              : 'Formül için ortak zaman aralığında veri yok'
             : undefined,
-      series: pts.length ? [{
-        label, color: seriesColor(label), dash: [6, 4],
-        points: pts.map(p => ({ time: p.time, value: p.value })),
-      }] : [],
-      more: 0,
+      series: fShown.map(g => ({
+        label: g.label, color: fColors.get(g.label) ?? seriesColor(g.label), dash: [6, 4], points: g.points,
+      })),
+      more: fSeries.length - fShown.length,
+      notes: fNotes.length ? fNotes : undefined,
       // v0.9.824 — FORMÜLE HAYALET UYGULANMAZ, bilerek. Önceki dönemin
       // A/B'sini çizmek için harflerin hayalet serilerini formülden
       // geçirmek gerekirdi; o da hem KESİŞİM eşlemesini (formulaSeries) hem

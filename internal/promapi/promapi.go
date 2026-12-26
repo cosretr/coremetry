@@ -30,6 +30,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -233,7 +234,8 @@ func Do(ctx context.Context, req Request) ([]byte, error) {
 	u := BuildURL(req.BaseURL, req.Path, req.Params)
 	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, err
+		// v0.10.2720 — url.Parse quotes the whole URL, user:password included.
+		return nil, fmt.Errorf("%s: base URL is not valid", label)
 	}
 	hr.Header.Set("Accept", "application/json")
 	if req.AuthType == "bearer" && req.Token != "" {
@@ -241,7 +243,7 @@ func Do(ctx context.Context, req Request) ([]byte, error) {
 	}
 	resp, err := clientFor(req.SkipTLS).Do(hr)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", label, err)
+		return nil, fmt.Errorf("%s: %w", label, withoutURL(err))
 	}
 	defer resp.Body.Close()
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, MaxBodyBytes+1))
@@ -257,9 +259,34 @@ func Do(ctx context.Context, req Request) ([]byte, error) {
 		return nil, fmt.Errorf("%s: read response: %w", label, readErr)
 	}
 	if len(body) > MaxBodyBytes {
-		return nil, fmt.Errorf("%s: response larger than %d MiB, narrow the query", label, MaxBodyBytes>>20)
+		return nil, fmt.Errorf("%s: %w", label, tooLarge(fmt.Sprintf("response larger than %d MiB, narrow the query", MaxBodyBytes>>20)))
 	}
 	return body, nil
+}
+
+// ErrTooLarge — v0.10.2720: the answer passed a limit of ours (body bytes or
+// series). Only this error is worth asking again in smaller parts.
+var ErrTooLarge = errors.New("response too large")
+
+// tooLarge — ErrTooLarge with its own text; the operator's message stays as it was.
+type tooLarge string
+
+func (e tooLarge) Error() string        { return string(e) }
+func (e tooLarge) Is(target error) bool { return target == ErrTooLarge }
+
+// TooManySeries — the error of a read that must be complete or fail.
+func TooManySeries(label string, limit int) error {
+	return fmt.Errorf("%s: %w", labelOr(label), tooLarge(fmt.Sprintf("more than %d series, narrow the query", limit)))
+}
+
+// withoutURL — v0.10.2720: *url.Error prints the full request URL (user name,
+// query text). The cause below it is what the operator needs.
+func withoutURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) && ue.Err != nil {
+		return ue.Err
+	}
+	return err
 }
 
 // QuerySeries = Do + DecodeSeries.

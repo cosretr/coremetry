@@ -81,6 +81,10 @@ func (s *Server) resolveMetric(w http.ResponseWriter, r *http.Request) {
 	// dersi.
 	key := fmt.Sprintf("metric-resolve:v2:m=%s:from=%d:to=%d:step=%d:ex=%t",
 		m, from.Unix()/60, to.Unix()/60, step, exemplars)
+	window := q.Get("window") == "1" // bütün aralığın değeri (explore-ab S4, Y2)
+	if window {
+		key += ":win=1"
+	}
 
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		return s.store.ResolveMetricQuery(ctx, chstore.MetricResolveQuery{
@@ -93,6 +97,7 @@ func (s *Server) resolveMetric(w http.ResponseWriter, r *http.Request) {
 			To:               to,
 			StepSeconds:      step,
 			IncludeExemplars: exemplars,
+			WindowValues:     window,
 		})
 	})
 }

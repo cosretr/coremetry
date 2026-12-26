@@ -30,12 +30,27 @@ func ksmSeries(ns, pod string, extra string, v string) string {
 // yalnız portal'ı.
 func clusterWideQuerier(t *testing.T, seen *[]string, mu *sync.Mutex) *httptest.Server {
 	t.Helper()
+	return podListQuerier(t, seen, mu, func(q string) (scoped, inUsage bool) {
+		return strings.Contains(q, `namespace=~"portal"`), true
+	})
+}
+
+// onePodQuerier — pod yalnız tam adıyla sorulunca döner; listede hiç yok.
+func onePodQuerier(t *testing.T, pod string, seen *[]string, mu *sync.Mutex) *httptest.Server {
+	t.Helper()
+	return podListQuerier(t, seen, mu, func(q string) (scoped, inUsage bool) {
+		return strings.Contains(q, `pod=~"`+pod+`"`), false
+	})
+}
+
+func podListQuerier(t *testing.T, seen *[]string, mu *sync.Mutex, mode func(q string) (scoped, inUsage bool)) *httptest.Server {
+	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("query")
 		mu.Lock()
 		*seen = append(*seen, q)
 		mu.Unlock()
-		scoped := strings.Contains(q, `namespace=~"portal"`)
+		scoped, inUsage := mode(q)
 		var series []string
 		add := func(ns, pod string) {
 			switch {
@@ -58,14 +73,14 @@ func clusterWideQuerier(t *testing.T, seen *[]string, mu *sync.Mutex) *httptest.
 			}
 		}
 		usage := strings.Contains(q, "container_")
-		if usage || scoped { // cpu/mem: portal topk'un başında (satır var)
+		if usage && inUsage || scoped { // cpu/mem: portal topk'un başında (satır var)
 			add("portal", "demo-portal-dashboard-prod-7d9f8c6b5-abcde")
 		}
 		if !scoped {
 			for i := 0; i < 1001; i++ {
 				add("aaa-other", fmt.Sprintf("p-%d", i))
 			}
-			if !usage { // KSM: portal kuyrukta, tavan keser
+			if !usage && inUsage { // KSM: portal kuyrukta, tavan keser
 				add("portal", "demo-portal-dashboard-prod-7d9f8c6b5-abcde")
 			}
 		}

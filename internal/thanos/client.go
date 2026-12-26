@@ -688,6 +688,13 @@ func (s *Service) PodMetrics(ctx context.Context, c ClusterConfig, podRe string)
 	return s.podMetrics(ctx, c, podRe, c.NamespaceFilter, false)
 }
 
+// PodMetricsNamed — tek pod, tam adıyla (hangi namespace'te olursa olsun).
+// Sorgu başına 1-2 seri: topk 500 ve 1000 seri tavanları bu pod'u kesemez.
+func (s *Service) PodMetricsNamed(ctx context.Context, c ClusterConfig, pod string) ([]PodRow, error) {
+	rows, _, err := s.podMetrics(ctx, c, regexp.QuoteMeta(pod), c.NamespaceFilter, true)
+	return rows, err
+}
+
 // PodMetricsInNamespace — v0.10.2192 (operator-reported: kprod/portal
 // namespace detayı "en az 0/180 pod çalışıyor", pod satırlarında Status /
 // Node / CPU "—"; iş yüklerinin hepsi Ready). Namespace detayı cluster-
@@ -759,7 +766,7 @@ func scopedNamespaceFilter(clusterFilter, namespace string) (string, bool) {
 }
 
 // withReady — Ready kolonu sorguları (2 sabit sorgu); yalnız namespace
-// kapsamında (v0.10.2245).
+// (v0.10.2245) ya da tek pod kapsamında.
 func (s *Service) podMetrics(ctx context.Context, c ClusterConfig, podRe, nsFilter string, withReady bool) ([]PodRow, bool, error) {
 	type acc struct{ cpu, mem, cpuLim, memLim, cpuReq, memReq, netIn, netOut float64 }
 	byKey := map[string]*acc{}
@@ -1810,8 +1817,23 @@ func (s *Service) ResourceTrend(ctx context.Context, c ClusterConfig, metric str
 }
 
 // NodeResourceTrend — v0.10.142: tek node (topk yok); seri adı instance host.
-func (s *Service) NodeResourceTrend(ctx context.Context, c ClusterConfig, metric, host string, from, to time.Time) ([]NamedSeries, error) {
-	return s.resourceTrendWith(ctx, c, nodeResourceTrendQuery(metric, host), true, from, to)
+// hosts = node'un adları (IP, node adı). İkisiyle de etiketli iki seri gelirse
+// aynı makine iki kez çizilmez: önce verilen adın serisi kalır.
+func (s *Service) NodeResourceTrend(ctx context.Context, c ClusterConfig, metric string, hosts []string, from, to time.Time) ([]NamedSeries, error) {
+	out, err := s.resourceTrendWith(ctx, c, nodeResourceTrendQuery(metric, hosts...), true, from, to)
+	return firstNodeSeries(out, hosts), err
+}
+
+// firstNodeSeries — SAF.
+func firstNodeSeries(series []NamedSeries, hosts []string) []NamedSeries {
+	for _, h := range hosts {
+		for i := range series {
+			if series[i].Name == h {
+				return series[i : i+1]
+			}
+		}
+	}
+	return series
 }
 
 func (s *Service) resourceTrendWith(ctx context.Context, c ClusterConfig, query string, byNode bool, from, to time.Time) ([]NamedSeries, error) {

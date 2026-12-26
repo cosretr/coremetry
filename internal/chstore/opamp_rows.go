@@ -181,13 +181,15 @@ func (s *Store) LoadOpampAgent(ctx context.Context, uid string) (OpampAgentRow, 
 	return r, true, nil
 }
 
-// ActiveOpampTokens — iptal edilmemiş token'lar (doğrulayıcının beslemesi).
+// ActiveOpampTokens — iptal edilmemiş token'lar ve bütün kurulum paketleri
+// (opamp.PackageTokenPrefix: kapanan paketle eklenmiş sunucu bağlı kalır).
 // Tavan 5000: token ajan başına değil kapsam başınadır.
 func (s *Store) ActiveOpampTokens(ctx context.Context) ([]OpampToken, error) {
 	rows, err := s.conn.Query(ctx, `
 		SELECT id, name, token_hash, scope_env, scope_fleet, expires_at, revoked
 		FROM opamp_agent_tokens FINAL
-		WHERE revoked = 0
+		WHERE revoked = 0 OR startsWith(id, 'pkg_')
+		ORDER BY revoked, created_at DESC
 		LIMIT 5000
 		SETTINGS max_execution_time = 10`)
 	if err != nil {

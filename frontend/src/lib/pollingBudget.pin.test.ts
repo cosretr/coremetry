@@ -51,6 +51,7 @@ const REFETCH_FILES = [
   'lib/queries/loginSummary.ts', // v0.10.1907 — Login özeti (kimliksiz, 60 sn, gizli sekmede durur, retry yok)
   'lib/queries/ml.ts',
   'lib/queries/monitors.ts',
+  'lib/queries/opampInstall.ts', // Sunucu ekle — paketle eklenen sunucular (yalnız pencere açıkken, 10 sn, gizli sekmede durur)
   'lib/queries/problems.ts',
   'lib/queries/rollouts.ts',
   'lib/queries/runbooks.ts',

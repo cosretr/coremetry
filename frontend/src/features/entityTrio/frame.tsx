@@ -17,7 +17,7 @@ import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { Spinner } from '@/components/Spinner';
 import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot';
-import { useLang, useT } from '@/lib/i18n';
+import { fmtPctLang, tf, useLang, useT } from '@/lib/i18n';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { absTime, clock } from '@/lib/format/time';
 import { clusterHref, namespaceHref } from '@/lib/entityHref';
@@ -107,9 +107,11 @@ export interface HeadInfo {
   /** Varlığın seçili kapsamda koştuğu TÜM cluster'lar (varlık modeli; kapsam tek cluster'a daraltırsa o). */
   clusters?: string[];
   namespaces?: string[];
-  status?: string | null;
+  status?: ReactNode;
   health: Health;
   stack: StackLine[];
+  /** "Yığın" menüsü açıldı: yalnız orada görünen sayılar o zaman okunur. */
+  onStackOpen?: () => void;
   /** endpoint sayfasında servis çipi (karar 7-A: sabit). */
   fixedChip?: Ref;
   /** Tür ikonunun yerine (servis: klasik ServiceRuntimeBadge'in LanguageIcon'u); yoksa tür ikonu. */
@@ -129,9 +131,10 @@ export interface HeadInfo {
  *  başlıkla aynı seviye kuralı) + durum metni. Problem durumu okunamadıysa nokta çizilmez. */
 function HealthLabel({ h }: { h: Health }) {
   const s = useS();
-  const text = h.state === 'open' ? s('hd.open') : h.state === 'inherited' ? s('hd.inherited') : h.state === 'unknown' ? s('hd.unknown') : s('hd.none');
+  const lang = useLang();
+  const text = h.chronicPct != null ? tf(h.chronicFromSpans ? 'hd.chronicSpan' : 'hd.chronic', lang, { pct: fmtPctLang(h.chronicPct, lang) }) : h.state === 'open' ? s('hd.open') : h.state === 'inherited' ? s('hd.inherited') : h.state === 'unknown' ? s('hd.unknown') : s('hd.none');
   const level = h.state === 'unknown' ? undefined : healthFromProblems(h.problems);
-  return <span className="trio-hd"><HealthDot level={level} title={text} size={10} />{text}</span>;
+  return <span className="trio-hd" title={h.chronicPct != null && h.chronicFromSpans ? tf('hd.chronicSpanTip', lang, {}) : undefined}><HealthDot level={level} title={text} size={10} />{text}</span>;
 }
 
 function Chips({ nav, fixed }: { nav: TrioNav; fixed?: Ref }) {
@@ -180,17 +183,17 @@ export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: 
             <div className="trio-eh__nm"><h1 className={k === 'service' ? '' : 'mono'}>{head.name}</h1><HealthLabel h={head.health} /></div>
           </div>
         </div>
-        <div className="trio-eh__kpis">
+        {head.kpis.length > 0 && <div className="trio-eh__kpis">
           {head.kpis.map(x => (
             <div key={x.label} className="trio-kpi"><span className="trio-kpi__l">{x.label}</span><span className={x.tone ? `trio-kpi__v cell-${x.tone}` : 'trio-kpi__v'}>{x.value}</span></div>
           ))}
-        </div>
+        </div>}
         <div className="trio-eh__act">
           {head.actions}
           <Button type="button" variant="outline" size="icon-sm" aria-label={s('h.info')} title={s('h.info')} aria-pressed={nav.state.panel === 'info'}
             onClick={() => nav.go(nav.href({ panel: nav.state.panel === 'info' ? '' : 'info' }), true)}>ⓘ</Button>
           {/* v0.10.2501 — operatör: gezinme menüleri grubun sağ ucunda, Traces en sağda. */}
-          <Menu label={`${s('h.stack')} ▾`} wide><StackList lines={head.stack} /></Menu>
+          <Menu label={`${s('h.stack')} ▾`} wide onOpen={head.onStackOpen}><StackList lines={head.stack} /></Menu>
           {head.logsHref && <Button asChild variant="outline" size="sm"><Link to={head.logsHref} data-head="logs">{s('h.logs')}</Link></Button>}
           {head.tracesHref && <Button asChild variant="outline" size="sm"><Link to={head.tracesHref} data-head="traces">{s('h.traces')}</Link></Button>}
           {extra.length > 2 ? (
@@ -235,10 +238,10 @@ export function CappedList({ items, href, max = 2 }: { items: string[]; href?: (
   );
 }
 
-function Menu({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+function Menu({ label, wide, onOpen, children }: { label: string; wide?: boolean; onOpen?: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open} onOpenChange={o => { setOpen(o); if (o) onOpen?.(); }}>
       <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm">{label}</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={wide ? 'trio-menu-wide' : undefined}>{children}</DropdownMenuContent>
     </DropdownMenu>
@@ -433,10 +436,18 @@ export interface FrameProps {
   problemCount: number;
   /** Sekme adının yanındaki sayaç (klasik servis sekme şeridi: Operations satır sayısı). */
   tabCounts?: Partial<Record<TrioTab, number>>;
+  /** Bu varlıkta gösterilmeyen sekmeler (servis: sunucusu olmayan serviste "Sunucu"). */
+  hiddenTabs?: readonly TrioTab[];
   /** true: RED şeridi çizilmez (servis çipsizken golden signals Genel gövdesinin kendisinde). */
   hideRedStrip?: boolean;
   /** Başlık / Problem şeridi ile sekmeler arası (klasik Service.tsx: "trace yok" notu). */
   aboveTabs?: ReactNode;
+  /** Tek satırlık Problem şeridinin yerine (servis: Inbox sıralı çok satırlı şerit). */
+  problemStrip?: ReactNode;
+  /** Adlı yol (pod: Cluster › Node › … › Servis); gelinen izin yoksa liste kırıntısının yerini alır. */
+  path?: ReactNode;
+  /** Başlığın altındaki cümle (pod). */
+  lead?: ReactNode;
   /** Sekme şeridinin altı, gövdenin üstü (klasik Service.tsx: BrushCompare). */
   belowTabs?: ReactNode;
   /** Şerit grafiklerinde sürükle-yakınlaştır → sayfa aralığı (klasik usePageZoomRange). */
@@ -453,7 +464,7 @@ export interface FrameProps {
 // v0.10.2498 (ekran görüntüsüyle bakıldı): klasikten gömülen Altyapı / GitOps / HTTP / Mesajlaşma gövdeleri
 // de bölüm başlıklarını, süzgeçlerini ve notlarını çıplak bırakıyordu — onlar da yüzeyde.
 // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-const SURFACE_TABS: ReadonlySet<TrioTab> = new Set<TrioTab>(['backtrace', 'problem', 'trace', 'log', 'degisiklik', 'operasyon', 'altyapi', 'gitops', 'http', 'mesaj']);
+const SURFACE_TABS: ReadonlySet<TrioTab> = new Set<TrioTab>(['backtrace', 'problem', 'trace', 'log', 'degisiklik', 'operasyon', 'altyapi', 'gitops', 'http', 'mesaj', 'sunucu']);
 
 // Topbar başlığı klasik sayfalarla aynı katalog anahtarından (page.*).
 const PAGE_KEY: Record<Kind, string> = { service: 'page.service', endpoint: 'page.endpoint', pod: 'page.pod' };
@@ -464,7 +475,7 @@ export function TrioFrame(p: FrameProps) {
   const [env] = useUrlEnv(); // ortam seçicisi bu sayfada uygulanır (envApplies)
   const { nav } = p;
   const { state } = nav;
-  const tabs = TABS_BY_KIND[state.kind].map(k => ({
+  const tabs = TABS_BY_KIND[state.kind].filter(k => !p.hiddenTabs?.includes(k)).map(k => ({
     key: k,
     label: <>{s(`tab.${k}` as TrioKey)}{k === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
       {k !== 'problem' && (p.tabCounts?.[k] ?? 0) > 0 && <span className="tab-count">{p.tabCounts![k]}</span>}</>,
@@ -481,9 +492,11 @@ export function TrioFrame(p: FrameProps) {
         sampling={state.kind === 'service' ? 'services' : undefined} />
       <PageShell>
         <div className="trio">
-          <Crumbs nav={nav} name={p.head.name} />
+          {(!p.path || state.trail.length > 0) && <Crumbs nav={nav} name={p.head.name} />}
+          {p.path}
           <Header nav={nav} head={p.head} env={env} />
-          <ProblemStrip nav={nav} problems={p.head.health.state === 'open' ? p.head.health.problems : []} />
+          {p.lead}
+          {p.problemStrip ?? <ProblemStrip nav={nav} problems={p.head.health.state === 'open' ? p.head.health.problems : []} />}
           {p.aboveTabs}
           <Tabs value={state.tab} onValueChange={tab => nav.go(nav.href({ tab: tab as TrioTab, panel: '' }))}>
             <TabsList variant="line" aria-label={s('tabs.aria', { kind: s(`kind.${state.kind}` as TrioKey) })}>

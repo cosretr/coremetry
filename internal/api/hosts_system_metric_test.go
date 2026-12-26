@@ -23,6 +23,8 @@ type fakeSysSource struct {
 }
 
 func (f *fakeSysSource) MetricAttrKeys(_ context.Context, metric, _ string, _ time.Duration) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, "keys:"+metric)
 	return f.keys[metric], nil
 }
@@ -55,7 +57,7 @@ func TestFoldHostSysSeries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sys := foldHostSysSeries(tc.cpu, tc.mem, tc.util)
-			rows := chstore.MergeHostSystem(nil, sys, to.Add(-2*time.Minute), hostsMetricRowCap)
+			rows := chstore.MergeHostSystem(nil, sys, to.Add(-2*time.Minute))
 			if len(rows) != 1 || rows[0].Host != tc.host {
 				t.Fatalf("rows %+v", rows)
 			}
@@ -99,7 +101,7 @@ func TestBuildHostsMetricAddsSystemOnlyHost(t *testing.T) {
 		}
 		return nil, nil
 	}
-	rows, err := buildHostsMetric(context.Background(), src, from, to)
+	rows, _, err := buildHostsMetric(context.Background(), src, from, to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +134,7 @@ func TestBuildHostsMetricAddsSystemOnlyHost(t *testing.T) {
 	}
 	// Çözüm önbellekte: ikinci çağrı etiket keşfi yapmaz.
 	n := strings.Count(strings.Join(src.calls, " "), "keys:")
-	if _, err := buildHostsMetric(context.Background(), src, from, to); err != nil {
+	if _, _, err := buildHostsMetric(context.Background(), src, from, to); err != nil {
 		t.Fatal(err)
 	}
 	if m := strings.Count(strings.Join(src.calls, " "), "keys:"); m != n {

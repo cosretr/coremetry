@@ -52,7 +52,7 @@ func (s *Server) registerHostKindsRoutes(mux *http.ServeMux) {
 
 const (
 	hostKindsPodBudget    = 2 * time.Second
-	hostKindsMetricBudget = 3 * time.Second
+	hostKindsMetricBudget = 8 * time.Second // listeyi bekletmez; binlerce pod'da parçalı okunur
 	hostKindsAgentBudget  = 2 * time.Second
 	hostKindsStep         = 300
 	// hostKindsRetryTTL — eksik yanıt bu kadar tutulur (tam yanıt 60 sn).
@@ -132,7 +132,10 @@ type hostKindsDeps struct {
 	src      metricSource
 	clusters []hostCluster
 	pods     func(ctx context.Context, clusterID string) ([]entity.ResolvedPod, error)
-	agents   func(ctx context.Context) ([]chstore.HostOS, error)
+	// oneName — pods yalnız sorulan adı arar: boş cevap "o cluster'da yok" demektir,
+	// envanter eksiği değil.
+	oneName bool
+	agents  func(ctx context.Context) ([]chstore.HostOS, error)
 }
 
 func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
@@ -148,20 +151,20 @@ func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
 	}
 	key := hostKindsKey(src.Name(), clusters, from, to)
 	s.serveCached(w, r, key, 60*time.Second, s.hostKindsCached(key, func(ctx context.Context) (*HostKinds, error) {
-		body, _, err := s.cachedJSON(ctx, hostsListKey(src, from, to), hostsListTTL, false, func(ctx context.Context) (any, error) {
-			return s.readHosts(ctx, src, from, to)
-		})
+		body, _, err := s.cachedJSON(ctx, hostsListKey(src, from, to), hostsListTTL, false, s.hostsListRead(src, from, to, false))
 		if err != nil {
 			return nil, err
 		}
-		var rows []struct {
-			Host string `json:"host"`
+		var list struct {
+			Hosts []struct {
+				Host string `json:"host"`
+			} `json:"hosts"`
 		}
-		if err := json.Unmarshal(body, &rows); err != nil {
+		if err := json.Unmarshal(body, &list); err != nil {
 			return nil, fmt.Errorf("host kinds list: %w", err)
 		}
-		hosts := make([]string, len(rows))
-		for i, row := range rows {
+		hosts := make([]string, len(list.Hosts))
+		for i, row := range list.Hosts {
 			hosts[i] = row.Host
 		}
 		deps := hostKindsDeps{src: src, clusters: clusters}
@@ -352,7 +355,7 @@ func readHostPods(ctx context.Context, d hostKindsDeps, failed func(c hostCluste
 	for _, c := range d.clusters {
 		g.Go(func() error {
 			rows, err := d.pods(ctx, c.ID)
-			if err == nil && len(rows) == 0 {
+			if err == nil && len(rows) == 0 && !d.oneName {
 				err = errNoPods
 			}
 			if err != nil {
@@ -464,7 +467,7 @@ func readHostAttrs(ctx context.Context, src metricSource, to time.Time) (at host
 	g.SetLimit(hostStackParallel)
 	for _, q := range reads {
 		g.Go(func() error {
-			q.out, q.err = rd.read(ctx, q.name, "last", q.groupBy, q.filter)
+			q.out, q.err = rd.latest(ctx, q.name, q.groupBy, q.filter)
 			return nil
 		})
 	}

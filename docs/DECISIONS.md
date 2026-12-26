@@ -19119,3 +19119,60 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Seri tavanı:** bu okumalar 8.000 seri alır (genel tavan 1.000 kalır). Eskiden 1.000'i geçen host'lar sessizce düşüyordu; şimdi 8.000 de
   aşılırsa yanıtın not başlığı söyler.
 - Metrikleri ClickHouse'tan okuyan yol havuzları hâlâ toplamaz (metrikler yalnız VictoriaMetrics'te).
+
+## 2026-12-25 — Windows ajanı Coremetry imajının içinde, kurulum tek paket (v0.10.2719)
+
+- **Operatör:** kurulum basit olsun; sunucuya Collector kurulmaz, paketi Coremetry verir, exe şimdilik imzasız. Paket yalnız admin'e, 7 gün
+  (1 / 30 seçilebilir); süresi dolunca yeni sunucu ekleyemez, eklenenler bağlı kalır.
+- **İstisna (tasarım K4):** paket token'ı iptal edilince bağlantılar kapanmaz, yalnız yeni sunucu engellenir. Bedeli: çalınmış paketle iptalden
+  önce eklenen sahte sunucu bağlı kalır ve o ortam/grubun ayarlarını almayı sürdürür. Paketin sunucularını da kesen ya da tek ajanı
+  engelleyen bir admin işlemi yoktur; gerekip gerekmediği operatöre soruldu.
+- **Kurulu sunucuda** paket adres değiştirmez ve eski sürüme döndürmez; paketle kurulmuş sunucunun kurum sertifikasını, yalnız kurulu olan
+  artık tanınmıyor ve paketteki tanınıyorsa yeniler.
+- **Ajan imajda** (`/app/agent/coremetry-agent.zip`), sürümü imajın `VERSION`'ı. Ayrı indirme yok: Coremetry ile ajan sürümü ayrışmaz, kapalı ağda çalışır.
+- **Bedel:** imaj yaklaşık 38 MB büyür (yarısı gömülü OpenTelemetry .NET paketi). Exe bir kez, derlemede sıkıştırılır; paket isteği onu kopyalar.
+- **İmaj derlemesi** .NET paketini GitHub'dan indirir (sabit sürüm + sha256). İnternetsiz derlemede dosya önceden
+  `hostagent/internal/dotnetauto/` altına konur, indirme atlanır.
+- **İmajdaki exe** sürüm sayfasındakiyle aynı bayraklarla ama ayrı derlenir (Linux'ta); build provenance kanıtı yalnız sürüm sayfasındaki dosya içindir.
+- **CI** imajı PR'da yalnız imaj tarifi değişince derler ve dosyayı rastgele UID ile okur.
+## 2026-12-25 — Host'lar listesi, sunucu, node ve pod sayfası yeni düzende
+
+- **Operatör:** "Host'lar sayfasını örnekteki gibi yap". Mockup `docs/frontend/mockups/hostlar-sayfasi.html`, plan
+  `docs/frontend/hosts-page-plan.md`. Karar 1, 3, 4, 5 ve 7 yürürlükte.
+- **Karar 2 ertelendi:** listedeki pod CPU / bellek sayıları Thanos'tan OKUNMAZ; prod maliyeti ölçülmedi. Liste uygulamanın kendi
+  ölçümünü "uygulamadan" diye yazar. Pod sayfası tek pod için önce Thanos'u okur, yoksa uygulamanın ölçümüne düşer ve bunu söyler.
+- **Karar 6 ayrı iş:** durmuş IIS havuzu ve dolu disk Problem açmaz, bildirim göndermez; sayfa bunu yazar. "Bellek artıyor" da yalnız ekranda.
+- **Dikkat kuralı tek yerde:** `frontend/src/pages/host/hostAttention.ts` (liste, sunucu, node, pod). Pod'u yazılı Problem yalnız o
+  pod'undur; servis Problem'i servisi çalıştıran host'larındır. Pod sayfası eskiden başka pod'a yazılmış Problem'i de "servisinde" sayıyordu.
+  Kısa sözcükler `hostAttentionText.ts`. %85 ve 5 dakika sunucuda da uygulanır; test iki tarafı karşılaştırır.
+- **Boş hücre denetlendi demektir, "—" denetlenemedi** (nedeni ipucunda). Açık problem listesi kesikse boş hücre yazılmaz.
+- **Bilinen sınır:** Problem'in cluster'ı kurala girmez; aynı adlı pod iki cluster'da varsa ikisi de işaretlenir.
+
+## 2026-12-26 — ClickHouse sağlık kontrolü ve replika farkı kuralı
+- ClickHouse sayfasının başına "Sağlık kontrolü" geldi (`GET /api/admin/clickhouse/healthcheck`, yönetici, 60 sn saklanır, düğmeyle yenilenir). Salt okuma: ayar yazmaz, onarım başlatmaz, Problem ya da bildirim açmaz. Ölçülemeyen kontrol ve cevap vermeyen sunucu "ölçülemedi"dir, sağlıklı sayılmaz.
+- Replika farkı artık satır sayısıyla değil parçayla ölçülür: yalnız yazımı bitmiş partition'da (saatlik +1 saat, günlük +3 saat, aylık +24 saat; partition'sız tabloda en az 1 saattir duran parça) ve o partition için iki tarafta da kuyruk boşken, bir replikada olup eşinde blok aralığına hiç değinilmeyen parça "eksik" sayılır. Neden: satır sayısı Replacing / Aggregating tablolarda merge aşamasına göre değişir ve yazılan partition her an farklıdır; prod'da alarm üç dakikada shard değiştirdi. %2 ve 5000 satır eşikleri aynen kaldı.
+- Tablonun bütün kuyruğunun boş olması aranmaz: yoğun tabloda kuyruk hiç sıfır olmaz ve gerçek kayıp görünmezdi.
+- Eşin parçaları aralığın içinde kalıp toplam satırı daha azsa bu da kayıptır (merge satırı çoğaltmaz); mutasyon sürümü farklıysa satır kıyaslanmaz. Kuyruk parçalardan önce okunur. Bakılamayan ya da eşik altında farklı olan yer varken kontrol yeşil olmaz.
+- Eksik kopyada ayrılmış parça geri takılmaz: veri eşte durduğu için iki kopyaya da ikinci kez eklenirdi. Adım `SYSTEM RESTART REPLICA`dır.
+- Disk açıklaması sunucunun kendi sayacıyla (`TotalBytesOfMergeTreeTables`) karşılaştırılır: fark, Coremetry kullanıcısının görme yetkisi olmayan tablolardır.
+- Üst kutular tabloların LIMIT'li boyunu değil bütün sunuculardan ayrı sayılan değeri gösterir. Parça baskısı tek partition'daki en çok parçadır; tonu tablonun gerçek `parts_to_delay_insert` sınırına göredir (yarısı uyarı, sınır hata).
+- Eşik kaynakları `internal/api/clickhouse_healthcheck_verdicts.go` başında tek tek yazılıdır; kodda olan eşik yeniden tanımlanmadı.
+
+## 2026-12-26 — Disk kontrolü: span'lerin oturacağı boyut ve tablo dökümü
+- Düz çizgi tahmini saklama süresinin eski günleri sildiğini bilmez. Yanına ikinci hesap geldi: son 7 tam günün ortalaması x yürürlükteki saklama günü. Yalnız `system.parts` üst verisi okunur, varsayım cümlede yazılıdır (günlük hacim ve diğer tablolar aynı kalır).
+- Durum kuralı: yol üzerindeki en yüksek doluluk %85'i geçerse uyarı, %95'e `self-disk-eta` eşiğinden önce varırsa sorun. Düz çizginin uyarısı yalnız büyüme pencerenin dolmasından geliyorsa, disk pencere oturduktan sonra doluyorsa ve doluluk son 7 günün en yoğun günü kalıcı olsa bile %85'in altındaysa bilgiye iner; oturmadan dolan disk, yakın tarih ve açık Problem yumuşatılmaz. Hacim son 2-4 günde yeni bir düzeye çıktıysa aynı sınırlar o hızla da aranır, çünkü 7 günlük ortalama düşük kalır. Birden çok sunucuda en yakın tehlike anlatılır.
+- Trace inceltme açıkken sayı yazılmaz. 7 tam gün yoksa, okuma düştüyse ya da bir sunucu sustuysa "ölçülemedi"dir.
+- "Diski ne dolduruyor" ayrıntısı sunucu başına en büyük 10 Coremetry tablosunu yazar; gizli depolar view adıyla, view'ı olmayan "sahipsiz". ClickHouse kayıt tablosu kullanılan diskin %5'inden büyük ve 30 günden uzun geçmişliyse söylenir; süre sınırı DBA'nın kararıdır.
+## 2026-12-26 — Explore A/B S1 + S3: bölme kolonları ve cluster adı kuralı
+
+- **Bölme ile süzgeç tek çözücüden geçer** (`chstore.resolveSpanKey`): terfi kolonu, tipli kolon, dizi. Kolon yoksa dizi yolu.
+- **En çok 3 bölme anahtarı yalnız yeni sorguda.** Daha önce kaydedilmiş geniş sorgu ve pano paneli `wideSplit=1` ile eskisi gibi koşar.
+- **Cluster adı kuralı bir sanal anahtardır** (`cluster.resolved`, `chstore/cluster_rule.go`): bölme, süzgeç ve `/traces` bağlantısı aynı
+  ifadeyi okur. Explore isteği `clusterRule=1` taşır, çeviri `api/cluster_rule.go`'da. Kural yalnız Explore'da ve onun trace bağlantısında.
+- **Dolu cluster kolonuna dokunulmaz**, `prod-` önekli olsa bile. Öyle değer görülürse operatöre sorulur.
+- **Bilinen adlar okunamazsa** düz cluster kolonu kullanılır, sorgu düşmez. Ad kümesinin özeti önbellek anahtarına girer.
+- **Bilinen sınır:** panoya sabitlenen panel düz `cluster` kolonunu okur; ortam adından bulunan cluster orada boş satırdadır.
+- **Cluster çipi span'in kimliğidir**, trace'in değil: servis seçiliyken aynı span'de aranır (`traceScopedChipKey`). Sayfa kapsamındaki
+  cluster Explore'dan `/traces`'e `?cluster=` ile değil kural çipiyle gider; `?cluster=` düz kolona iner, liste panelden dar kalırdı.
+- **S2: formül grup başına hesaplanır.** Eşleşmeyen grup çizilmez, sayısı yazılır; "Diğer" formüle girmez. Eşik cümlesi "istek" değil
+  "kayıt" der: eşik saklanan span'i sayar, örneklemede istek sayısı daha büyüktür.

@@ -150,4 +150,21 @@ describe('nextExploreKey — sınırlar ve idempotans', () => {
     const next = nextExploreKey(s, B_QUERY, exploreQuerySig(aPrime));
     expect(next.key).toBe(`workspace:${exploreQuerySig(B_QUERY)}`);
   });
+
+  // explore-ab S5 — inme adımı A'da kurulan ekrandan B'ye kendi yazımıyla geçer.
+  it('🔴 tarayıcının Geri tuşu ilk sorguya dönünce de remount eder', () => {
+    const a = at(A_QUERY);
+    const b = nextExploreKey(a, B_QUERY, exploreQuerySig(B_QUERY));
+    expect(b.key).toBe(a.key);
+    const back = nextExploreKey(b, A_QUERY, exploreQuerySig(B_QUERY));
+    expect(back.key).not.toBe(b.key);
+    // İkinci tur (A → B → Geri) da remount eder.
+    const b2 = nextExploreKey(back, B_QUERY, exploreQuerySig(B_QUERY));
+    expect(nextExploreKey(b2, A_QUERY, exploreQuerySig(B_QUERY)).key).not.toBe(b2.key);
+  });
+
+  it('tablo sıralaması (s_*) sorgu değildir: remount yok', () => {
+    const a = at(A_QUERY);
+    expect(nextExploreKey(a, `${A_QUERY}&s_explore-dim-table=count.desc`, exploreQuerySig(A_QUERY))).toBe(a);
+  });
 });

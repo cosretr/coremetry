@@ -1,5 +1,5 @@
 // v0.10.2529 (operatör: "Problems sekmesinde exceptions en yukarıda olsun") — yeni görünümün
-// Problems sekmesinde exception grupları ilk bölüm (servis: dikkat şeridinin hemen altı);
+// Problems sekmesinde exception grupları ilk bölüm (dikkat şeridi v0.10.2721'den beri sekmelerin üstünde);
 // diğer bölümler önceki göreli sırasıyla altta. Pod sayfasında exception bölümü yok.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -13,8 +13,8 @@ function problemCase(file: string): string[] {
 }
 
 describe('Problems sekmesi bölüm sırası', () => {
-  it('servis: dikkat şeridi → exception grupları → problemler → anomaliler → SLO', () => {
-    expect(problemCase('ServicePage.tsx')).toEqual(['ServiceAttentionStrip', 'ServiceExceptions', 'ProblemsTab', 'ServiceAnomalies', 'ServiceSlos']);
+  it('servis: exception grupları → problemler → anomaliler → SLO', () => {
+    expect(problemCase('ServicePage.tsx')).toEqual(['ServiceExceptions', 'ProblemsTab', 'ServiceAnomalies', 'ServiceSlos']);
   });
   it('endpoint: exception\'lar → problemler', () => {
     expect(problemCase('EndpointPage.tsx')).toEqual(['ExceptionsSection', 'ProblemsTab']);

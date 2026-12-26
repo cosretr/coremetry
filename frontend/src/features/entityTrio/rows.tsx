@@ -15,13 +15,17 @@ import { useS, type TrioKey } from './i18n';
 
 const lastNs = (iso: string | undefined) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? t * 1e6 : null; };
 
-/** /api/services/{name}/pods satırları → pod tablosu (kardeş oranı aynı cluster+namespace). */
+/** /api/services/{name}/pods satırları → pod tablosu (kardeş oranı aynı cluster+namespace).
+ *  v0.10.2721 (H9) — istek, hata ve kıyas yalnız gelen istek; bütün span'ler `all`da.
+ *  Sayı bilinmiyorsa null ("—"), 0 değil. */
 export function podRowsFromService(rows: ServicePodRow[], windowSec: number, selfId?: string): PodRowT[] {
   const base: PodRowT[] = rows.map(r => ({
     id: servicePodId(r), name: r.pod, cluster: r.cluster, namespace: r.namespace,
     lastSeenNs: lastNs(r.lastSeen), phase: r.statusKnown && r.phase ? r.phase : null,
-    rps: r.spans / windowSec, errPct: r.spans ? (100 * r.errors) / r.spans : null,
-    p95Ms: r.p95Ms ? r.p95Ms : null, avgMs: r.avgMs || null,
+    rps: r.entryKnown ? (r.entrySpans ?? 0) / windowSec : null,
+    errPct: r.entryKnown && r.entrySpans ? (100 * (r.entryErrors ?? 0)) / r.entrySpans : null,
+    p95Ms: r.p95Ms ? r.p95Ms : null, avgMs: r.entryAvgMs || null,
+    all: { rps: r.spans / windowSec, errPct: r.spans ? (100 * r.errors) / r.spans : null, avgMs: r.avgMs || null },
     memBytes: r.statusKnown && r.memBytes ? r.memBytes : null, ratio: null,
     self: !!selfId && servicePodId(r) === selfId,
   }));
@@ -54,21 +58,21 @@ export function redRowFromEndpoint(e: EndpointRowT): RedRowT {
 }
 
 // ── satır yan panelleri ──
-function opens(nav: TrioNav, kind: Kind, id: string, s: ReturnType<typeof useS>) {
+function opens(nav: TrioNav, kind: Kind, id: string, s: ReturnType<typeof useS>, hostTo?: string) {
   const tabs = ([['trace', 'tab.trace'], ['log', 'tab.log'], ['metrik', 'tab.metrik'], ['iliski', 'tab.iliski']] as [TrioTab, TrioKey][])
     .filter(([t]) => TABS_BY_KIND[kind].includes(t));
   return (
     <>
       <h3 className="trio-h3">{s('panel.openIn')}</h3>
       <div className="trio-links">
-        <Link to={nav.hopHref(kind, id)}>{s('panel.page', { kind: s(`kind.${kind}` as TrioKey) })}</Link>
+        <Link to={hostTo ?? nav.hopHref(kind, id)}>{s('panel.page', { kind: s(hostTo ? 'kind.host' : `kind.${kind}` as TrioKey) })}</Link>
         {tabs.map(([t, k]) => <Link key={t} to={nav.hopHref(kind, id, { tab: t })}>{s(k)}</Link>)}
       </div>
     </>
   );
 }
 
-function PodPanelBody({ nav, row, windowSec }: { nav: TrioNav; row: PodRowT; windowSec: number }) {
+function PodPanelBody({ nav, row, windowSec, hostTo }: { nav: TrioNav; row: PodRowT; windowSec: number; hostTo?: string }) {
   const s = useS();
   const lang = useLang();
   return (
@@ -79,22 +83,31 @@ function PodPanelBody({ nav, row, windowSec }: { nav: TrioNav; row: PodRowT; win
         { k: s('f.ns'), v: row.namespace, mono: true },
         { k: s('m.mem'), v: row.memBytes != null ? bytesText(row.memBytes, lang) : null },
       ]} />
-      <h3 className="trio-h3">{s('s.req')} · {s('s.err')} · {s('s.dur')}</h3>
+      <h3 className="trio-h3">{s('panel.entry')}</h3>
       <Facts items={[
         { k: s('col.req'), v: rateText(row.rps, lang) },
         { k: s('f.calls'), v: row.rps != null ? count(row.rps * windowSec, lang) : null },
         { k: s('col.errPct'), v: pctText(row.errPct, lang) },
         { k: s('col.avg'), v: durText(row.avgMs, lang) },
         { k: s('col.p95'), v: durText(row.p95Ms, lang) },
-        { k: s('col.ratio'), v: <RatioBadge r={row.ratio} /> },
+        { k: s(hostTo ? 'col.ratioHost' : 'col.ratio'), v: <RatioBadge r={row.ratio} /> },
       ]} />
-      {row.cluster && opens(nav, 'pod', row.id, s)}
+      {row.all && <>
+        <h3 className="trio-h3">{s('panel.allSpans')}</h3>
+        <Facts items={[
+          { k: s('f.spans'), v: rateText(row.all.rps, lang) },
+          { k: s('f.errSpans'), v: pctText(row.all.errPct, lang) },
+        ]} />
+      </>}
+      {row.cluster ? opens(nav, 'pod', row.id, s, hostTo)
+        : hostTo && <div className="trio-links"><Link to={hostTo}>{s('panel.page', { kind: s('kind.host') })}</Link></div>}
     </>
   );
 }
-export function podPanel(nav: TrioNav, row: PodRowT, windowSec: number, label: string): PanelView {
+/** `hostTo` — satır pod değil host ise host sayfası (K8s dışı servis). */
+export function podPanel(nav: TrioNav, row: PodRowT, windowSec: number, label: string, hostTo?: string): PanelView {
   // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-  return { kind: label, title: <span className="mono">{row.name}</span>, body: <PodPanelBody nav={nav} row={row} windowSec={windowSec} /> };
+  return { kind: label, title: <span className="mono">{row.name}</span>, body: <PodPanelBody nav={nav} row={row} windowSec={windowSec} hostTo={hostTo} /> };
 }
 
 function RedPanelBody({ nav, kind, row, windowSec }: { nav: TrioNav; kind: 'endpoint' | 'service'; row: RedRowT; windowSec: number }) {
