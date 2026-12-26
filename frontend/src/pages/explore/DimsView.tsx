@@ -2,7 +2,7 @@
 // yüklenir. Okuma: /api/spans/compare; satır = boyut birleşimi, "Diğer" toplamdan
 // listedekiler çıkarılarak sunucuda bulunur. Kurallar SAF: ./dims.ts.
 import './GroupTable.css';
-import { useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
@@ -26,6 +26,8 @@ import { AbTable } from './AbTable';
 import { DimCell } from './DimCell';
 import { saveCSV } from './exploreCsv';
 
+const ContributionPanel = lazy(() => import('./ContributionPanel'));
+
 export interface DimsViewProps {
   /** Sayfa kapsamı (ortam, cluster) eklenmiş sorgu: okuma bununla yapılır. */
   q: BuilderQuery;
@@ -45,6 +47,8 @@ export interface DimsViewProps {
   onPick: (a: (string | undefined)[], b: (string | undefined)[]) => void;
   onAbClose: () => void;
   onUnknownCluster: () => void;
+  /** Tablo yalnız bu boyuta bölünür. */
+  onSplit: (k: string) => void;
 }
 
 const OTHERS = 'others';
@@ -52,7 +56,7 @@ const OTHERS = 'others';
 type Pick = { side: 'a' | 'b'; id: string; values: (string | undefined)[]; by: string[] };
 
 export default function DimsView({
-  q, from, to, onlyLetter, chart, onBack, onDrill, onExclude, sourceFor, ab, onAb, onPick, onAbClose, onUnknownCluster,
+  q, from, to, onlyLetter, chart, onBack, onDrill, onExclude, sourceFor, ab, onAb, onPick, onAbClose, onUnknownCluster, onSplit,
 }: DimsViewProps) {
   const lang = useLang();
   const sides = abReady(ab) ? ab : null;
@@ -77,6 +81,8 @@ export default function DimsView({
   // değişince değerler başka sütunlara ait olurdu: düşer.
   const [picked, setPick] = useState<Pick | null>(null);
   const pick = picked && picked.by === splitBy ? picked : null;
+  // Panel adreste durmaz: sayfa açılışı ek bir ham tarama başlatmasın (karar: yalnız düğmeyle).
+  const [why, setWhy] = useState(false);
   const requests = entryOnly(effectiveFilters(q));
   const applied = !!res?.weight.applied;
   const grouped = hasGroupedFilter(q);
@@ -164,6 +170,8 @@ export default function DimsView({
   const emptySide = sides && res ? (['a', 'b'] as const).filter(s => !(res.total[s]?.stored)) : [];
   const trust = sides && res ? trustNote(res.weight) : null;
   const sum = sides && res && emptySide.length === 0 ? abSentence(res, cmpRows, splitBy, agg, names, lang) : null;
+  const canWhy = !!res && emptySide.length === 0 && res.total.a.count > 0;
+  const whyMode = sides ? 'diff' : 'conc';
   const total = (s: 'a' | 'b') => fmtNum(res?.total[s]?.count ?? 0);
 
   return (
@@ -200,12 +208,22 @@ export default function DimsView({
               {t('exploreP.ab.byHand', lang)}
             </Button>
           ))}
+        {canWhy && (
+          <Button variant="outline" size="xs" aria-expanded={why} onClick={() => setWhy(v => !v)} title={t(`exploreP.why.openTip.${whyMode}`, lang)}>
+            {t(`exploreP.why.title.${whyMode}`, lang)}
+          </Button>
+        )}
       </div>
       {ab && <AbBar ab={ab} onChange={onAb} onClose={onAbClose} />}
       {trust && emptySide.length === 0 && (
         <div className="explore-band is-warn" role="note" data-testid="ab-trust">
           <span><b>{t('exploreP.ab.trust', lang)}</b> {t(`exploreP.ab.trust.${trust}`, lang)}</span>
         </div>
+      )}
+      {why && (canWhy || cmp.isPending) && (
+        <Suspense fallback={null}>
+          <ContributionPanel ready={canWhy} q={q} from={from} to={to} ab={sides} grouped={grouped} onDrill={onDrill} onSplit={onSplit} onClose={() => setWhy(false)} />
+        </Suspense>
       )}
       {chart}
       {sides && emptySide.length > 0 && res && (

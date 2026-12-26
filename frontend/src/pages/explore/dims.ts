@@ -27,7 +27,7 @@ const ALIAS: Record<string, PriorityDim> = {
   'k8s.namespace.name': 'resource.k8s.namespace.name',
   'service.name': 'service.name', service_name: 'service.name',
   'k8s.pod.name': 'resource.k8s.pod.name',
-  name: 'name', operation: 'name',
+  name: 'name', operation: 'name', op_group: 'name',
 };
 
 /** Aynı boyutun yazımları tek ada iner; bilinmeyen anahtar olduğu gibi kalır. */

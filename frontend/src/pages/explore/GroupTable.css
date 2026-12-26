@@ -24,3 +24,7 @@ td.delta-notable { color: var(--accent); font-weight: 600; }
 .explore-band.is-warn { background: var(--warn-bg); }
 .explore-delta.delta-bad { color: var(--err); font-weight: 600; }
 .explore-delta.delta-good { color: var(--text2); font-weight: 600; } /* K5: iyileşme nötr */
+/* S7 — Fark nereden geliyor? paneli */
+.explore-why { display: flex; flex-direction: column; gap: var(--sp-4); margin-bottom: var(--sp-5); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
+.explore-why-head, .explore-why-vals { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); white-space: normal; }
+.explore-why-val { display: inline-flex; align-items: center; gap: var(--sp-3); min-width: 0; max-width: 100%; }

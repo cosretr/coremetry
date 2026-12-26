@@ -12,15 +12,17 @@ import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import ExplorePage from './Explore';
 import { decodeBuilder, encodeBuilder } from './explore/urlCodec';
 import { blankQuery, defaultBuilderState, type BuilderQuery, type BuilderState } from './explore/model';
-import type { FilterExpr, SpansCompareResult, SpansCompareSide } from '@/lib/types';
+import type { FilterExpr, SpansCompareResult, SpansCompareSide, SpansContributionResult } from '@/lib/types';
 
 const m = vi.hoisted(() => ({
   calls: [] as Array<{ name: string; arg: Record<string, unknown>; signal?: AbortSignal }>,
+  why: null as null | ((p: Record<string, unknown>) => Promise<unknown>),
   compare: null as null | ((p: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown>),
 }));
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (a: Record<string, unknown>, s?: AbortSignal) => Promise<unknown>> = {
     spansCompare: (p, s) => m.compare!(p, s),
+    spansContribution: p => m.why!(p),
     spanMetricTopN: () => Promise.resolve({ series: [{ groupKey: [], points: [{ time: 1.7e18, value: 9 }], window: 42 }], totalSeries: 1 }),
     resolveMetric: () => Promise.resolve({ series: [], exemplars: [] }),
     savedViews: () => Promise.resolve([]), listSLOs: () => Promise.resolve([]),
@@ -57,7 +59,7 @@ const side = (fs: Fact[]): SpansCompareSide => {
   const ms = n ? Math.max(...fs.map(x => x.ms)) : null; // az kayıtta da değer: gerçek sunucu gibi
   return { stored: n, count: n, effective: n, errors: fs.reduce((s, x) => s + x.err, 0), durationMs: 0, avgMs: ms, p50Ms: ms, p95Ms: ms, p99Ms: ms };
 };
-const real = (k: string) => (k === 'cluster.resolved' ? 'cluster' : k) as keyof Fact;
+const real = (k: string) => (k === 'cluster.resolved' ? 'cluster' : k === 'op_group' ? 'name' : k) as keyof Fact;
 const pass = (raw: unknown) => {
   const fs = (JSON.parse(String(raw ?? '[]')) as FilterExpr[]).filter(x => x.k !== 'kind');
   return (x: Fact) => fs.every(c => (c.op === '=' ? String(x[real(c.k)]) === c.v[0] : String(x[real(c.k)]) !== c.v[0]));
@@ -77,6 +79,33 @@ function serve(p: Record<string, unknown>): SpansCompareResult {
     keys, rows: [...groups].map(([k, v]) => ({ key: JSON.parse(k) as string[], class: 'enough' as const, ...both(v) })),
     total: { groups: groups.size, ...both(any) }, rankBy: inB ? 'contribution' : 'duration', minSamples: { p50: 20, p95: 200, p99: 1000 },
     weight: { mode: 'off', applied: false, rules: 0, coversRange: false },
+  };
+}
+
+// "Fark nereden geliyor?" ucu: katkı formülü sunucudakiyle aynı (yalnız başarılılar).
+function serveWhy(p: Record<string, unknown>): SpansContributionResult {
+  const hit = FACTS.filter(pass(p.filters)), diff = !!p.bFilters;
+  const inA = hit.filter(pass(p.aFilters)), inB = diff ? hit.filter(pass(p.bFilters)) : [];
+  const ok = (fs: Fact[]) => fs.reduce((s, x) => s + x.n - x.err, 0);
+  const sum = (fs: Fact[]) => fs.reduce((s, x) => s + (x.n - x.err) * (diff ? x.ms : x.ms > 200 ? 1 : 0), 0);
+  const sd = (fs: Fact[], all: Fact[]) => (ok(fs) ? { count: ok(fs), effective: ok(fs), share: ok(fs) / ok(all), value: sum(fs) / ok(fs) } : undefined);
+  const A = sd(inA, inA)!, B = sd(inB, inB);
+  const dims = ['cluster.resolved', NS, 'service.name', 'resource.k8s.pod.name', 'op_group'].map(key => {
+    const at = (x: Fact) => (key.includes('pod') ? `${x.cluster}-${x['service.name']}-0` : String(x[real(key)]));
+    const rows = [...new Set([...inA, ...inB].map(at))].map(value => {
+      const a = sd(inA.filter(x => at(x) === value), inA), b = sd(inB.filter(x => at(x) === value), inB);
+      const slowShare = diff ? undefined : (a!.count * a!.value) / (A.count * A.value);
+      return {
+        value, a, b, slowShare,
+        contribution: diff ? (b ? b.share * (b.value - A.value) : 0) - (a ? a.share * (a.value - A.value) : 0) : slowShare! - a!.share,
+        own: a && b ? b.share * (b.value - a.value) : undefined, mix: a && b ? (b.share - a.share) * (a.value - A.value) : undefined,
+      };
+    }).sort((x, y) => Math.abs(y.contribution) - Math.abs(x.contribution));
+    return { key, groups: rows.length, common: rows.filter(r => r.a && r.b).length, rows };
+  });
+  return {
+    mode: diff ? 'diff' : 'concentration', measure: diff ? 'duration' : 'slow', population: 'success', thresholdMs: diff ? undefined : 200,
+    a: A, b: B, difference: B ? B.value - A.value : null, dims, minSamples: 200, weight: { mode: 'off', applied: false, rules: 0, coversRange: false },
   };
 }
 
@@ -120,9 +149,11 @@ const sp = () => new URLSearchParams(window.location.search);
 const query = () => decodeBuilder(sp().get('q')!)!.queries[0];
 const urlAb = () => JSON.parse(sp().get('ab') ?? 'null') as unknown;
 const compares = () => m.calls.filter(c => c.name === 'spansCompare');
+const whys = () => m.calls.filter(c => c.name === 'spansContribution');
+const whyRow = (dim: string) => [...(at('why-panel')?.querySelectorAll('tbody tr') ?? [])].map(r => [...r.querySelectorAll('td')].map(c => c.textContent!.trim())).find(r => r[0] === dim)?.slice(1);
 const at = (id: string) => host!.querySelector(`[data-testid="${id}"]`);
 
-beforeEach(() => { m.calls = []; m.compare = p => Promise.resolve(serve(p)); localStorage.clear(); });
+beforeEach(() => { m.calls = []; m.compare = p => Promise.resolve(serve(p)); m.why = p => Promise.resolve(serveWhy(p)); localStorage.clear(); });
 afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); root = null; host = null; document.body.innerHTML = ''; });
 
 describe('Explore S6 — A / B farkı', () => {
@@ -247,5 +278,68 @@ describe('Explore S6 — A / B farkı', () => {
     await settle(400);
     expect(compares()).toHaveLength(0);
     expect(sp().get('ab')).toBeNull();
+  }, 30000);
+});
+
+describe('Explore S7 — Fark nereden geliyor?', () => {
+  const WHY = 'Where does the difference come from?';
+  it('🔴 sayfa açılışında istenmez; düğmeyle açılır, beş boyutu ve cümleyi yazar; değere basınca inilir', async () => {
+    await open(link({ splitBy: ['service.name'] }, SIDES));
+    await until(() => !!btn(WHY), 'düğme');
+    await settle(400);
+    expect(whys()).toHaveLength(0);
+    await click(btn(WHY));
+    await until(() => !!at('why-sentence'), 'panel');
+    expect(whys()).toHaveLength(1);
+    expect(whys()[0].arg).toMatchObject({ measure: 'duration', aFilters: JSON.stringify(SIDES.a), bFilters: JSON.stringify(SIDES.b), clusterRule: 1 });
+    expect(whys()[0].arg).not.toHaveProperty('groupBy');
+    expect(at('why-sentence')!.textContent).toMatch(/^Average duration of successful requests is 81ms in A and 155ms in B: a difference of \+74ms\. The difference sits in one place: .*service checkout, endpoint POST \/pay\. For POST \/pay: the change in its own duration adds \+70ms/);
+    expect(at('why-success')!.textContent).toContain('only successful requests are counted');
+    expect(whyRow('Cluster')![0]).toBe('A and B are split by this dimension');
+    expect(whyRow('Pod')![0]).toContain('A and B have no pod in common.');
+    expect(whyRow('Service')).toEqual([expect.stringMatching(/^checkout\+6\dms.*auth\+\d+ms.*only in A/), expect.stringMatching(/^\d+%/)]);
+    await click([...at('why-panel')!.querySelectorAll('button')].find(b => b.textContent === 'POST /pay')!);
+    await until(() => query().filters.length === 2, 'inme');
+    expect(query().filters).toEqual([...BASE, eq('op_group', 'POST /pay')]);
+    expect(urlAb()).toEqual(SIDES);
+    await until(() => whyRow('Endpoint')?.[0] === 'In the filter: POST /pay', 'yeni panel');
+    await click([...at('why-panel')!.querySelectorAll('button')].find(b => b.textContent === 'Close')!);
+    expect(at('why-panel')).toBeNull();
+  }, 30000);
+
+  it('ölçü değişince ayrı okuma; ortak değeri olmayan boyuta bölünür; bölme panelin okumasını değiştirmez', async () => {
+    await open(link({ splitBy: ['service.name'] }, SIDES));
+    await until(() => !!btn(WHY), 'düğme');
+    await click(btn(WHY));
+    await until(() => !!at('why-sentence'), 'panel');
+    await click(btn('Show the slowest on each side'));
+    await until(() => query().splitBy[0] === 'resource.k8s.pod.name', 'pod');
+    await settle(100);
+    expect(whys()).toHaveLength(1);
+    await click(btn('Share of slow requests'));
+    await until(() => whys().length === 2, 'ikinci ölçü');
+    expect(whys()[1].arg).toMatchObject({ measure: 'slow' });
+  }, 30000);
+
+  it('A/B yokken aynı düğme yavaş isteklerin yoğunlaştığı değerleri gösterir', async () => {
+    await open(link({ splitBy: ['cluster'] }));
+    await until(() => !!btn('Where are slow requests concentrated?'), 'düğme');
+    await click(btn('Where are slow requests concentrated?'));
+    await until(() => !!at('why-sentence'), 'panel');
+    expect(whys()[0].arg).not.toHaveProperty('measure');
+    expect(at('why-sentence')!.textContent).toMatch(/^Requests slower than 200ms are 1\d\.\d% of successful requests\. Most slow requests are in one place: cluster west \(97\.\d%\)/);
+    expect(whyRow('Service')![0]).toMatch(/^checkout97\.\d%\(usually/);
+  }, 30000);
+
+  it('hata: sunucunun cümlesi, yarım liste yok; yeniden dene', async () => {
+    m.why = () => Promise.reject(new Error('HTTP 413: {"code":"memory","error":"Too much memory.","errorTr":"Bellek yetmedi."}'));
+    await open(link({ splitBy: ['service.name'] }, SIDES));
+    await until(() => !!btn(WHY), 'düğme');
+    await click(btn(WHY));
+    await until(() => !!at('why-panel')?.textContent!.includes('Too much memory.'), 'hata');
+    expect(at('why-panel')!.querySelector('table')).toBeNull();
+    m.why = p => Promise.resolve(serveWhy(p));
+    await click(btn('Try again'));
+    await until(() => !!at('why-sentence'), 'yeniden');
   }, 30000);
 });

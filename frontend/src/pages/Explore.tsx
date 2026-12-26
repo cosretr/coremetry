@@ -1246,6 +1246,7 @@ name ~ checkout`}
               ab={ab} onAb={setAb} onPick={pickAb}
               onAbClose={() => { if (editTarget && ab) { if (abReady(ab)) goAb(closeAb(editTarget, ab), null); else setAb(null); } }}
               onUnknownCluster={() => { if (editTarget) goAb(unknownCluster(editTarget), null); }}
+              onSplit={k => { if (editTarget) goAb({ ...editTarget, splitBy: [k] }, ab); }}
               chart={(<>
                 {zoomStrip}
                 {sides && !abChart && <div className="explore-band" role="note">{tn('exploreP.ab.chartGrouped')}</div>}
