@@ -46,7 +46,7 @@ func rewriteClusterRule(q url.Values) {
 	if gb, ok := chstore.ClusterRuleGroupBy(splitNonEmpty(q.Get("groupBy"), ',')); ok {
 		q.Set("groupBy", strings.Join(gb, ","))
 	}
-	for _, p := range [][2]string{{"filters", "dsl"}, {"selFilters", "selDsl"}} {
+	for _, p := range [][2]string{{"filters", "dsl"}, {"selFilters", "selDsl"}, {"aFilters", ""}, {"bFilters", ""}} {
 		fs, err := parseFiltersAndDSL(q.Get(p[0]), q.Get(p[1]))
 		if err != nil {
 			continue
