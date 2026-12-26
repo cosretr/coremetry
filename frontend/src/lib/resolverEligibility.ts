@@ -27,10 +27,11 @@ export const TIER_DIM_KEYS = new Set([
   'http.route', 'http_route',
 ]);
 
-// Aggs spanmetricStateAgg can serve (no p999/min/max/last on the rollups).
+// Aggs spanmetricStateAgg can serve (no apdex/p999/min/max/last on the rollups;
+// pinned against the Go switch by metricresolve_agg_route_test.go).
 // Historically named for the exemplar (◆ glyph) path — eligibility for
 // exemplars and for tier-served series is the same server-side gate.
 export const EXEMPLAR_AGGS = new Set([
-  'count', 'rate', 'per_min', 'errors', 'error_rate', 'apdex', 'avg', 'sum', 'p50', 'p90', 'p95', 'p99',
+  'count', 'rate', 'per_min', 'errors', 'error_rate', 'avg', 'sum', 'p50', 'p90', 'p95', 'p99',
   'band', // v0.8.411 - percentile band; resolver-only (no legacy twin)
 ]);

@@ -4,3 +4,7 @@
 td.delta-bad { color: var(--err); font-weight: 600; }
 td.delta-good { color: var(--text2); font-weight: 600; } /* K5: iyileşme nötr */
 td.delta-notable { color: var(--accent); font-weight: 600; }
+/* S2 — tablonun üstündeki "tek tek gösterilmeyen gruplar" notu */
+.explore-notes { margin-top: var(--sp-6); font-size: var(--fs-sm); color: var(--text2); }
+/* S2/Y3 — başlık süzgeçleri de yazar; uzunsa kısalır, tamamı ipucunda */
+.explore-panel-desc { color: var(--accent2); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

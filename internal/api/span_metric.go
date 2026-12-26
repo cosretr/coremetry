@@ -52,9 +52,27 @@ func (s *Server) LoadSpanMetricTopN(ctx context.Context) {
 	chstore.SetSpanMetricTopN(cfg)
 }
 
+// maxSplitKeys — bir sorguda birlikte bölünebilen boyut sayısı (explore-ab S1):
+// her ek anahtar grup sayısını çarpar, bellek ve düğümler arası trafik büyür.
+const maxSplitKeys = 3
+
+// checkSplitKeys — SAF: 3'ten çok anahtar 400. wide = istemci "bu kayıtlı bir
+// sorgu" dedi (?wideSplit=1: pano paneli, ya da 3 sınırından önce kaydedilmiş
+// Explore görünümü); o sorgu eskisi gibi koşar, sessizce ilk 3'e inmez.
+func checkSplitKeys(groupBy []string, wide bool) error {
+	if wide || len(groupBy) <= maxSplitKeys {
+		return nil
+	}
+	return fmt.Errorf("%w: a query can be split by at most %d keys (got %d)", errBadRequest, maxSplitKeys, len(groupBy))
+}
+
 func (s *Server) spanMetric(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	groupBy := splitNonEmpty(q.Get("groupBy"), ',')
+	if err := checkSplitKeys(groupBy, q.Get("wideSplit") == "1"); err != nil {
+		writeErr(w, err)
+		return
+	}
 	step, _ := strconv.Atoi(q.Get("step"))
 	filters, err := parseFiltersAndDSL(q.Get("filters"), q.Get("dsl"))
 	if err != nil {

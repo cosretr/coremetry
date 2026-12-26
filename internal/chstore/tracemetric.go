@@ -188,7 +188,7 @@ func (s *Store) resolveTraceMetric(ctx context.Context, q MetricResolveQuery, st
 				return MetricResolveResult{}, err
 			}
 		}
-		key := strings.Join(gk, "|")
+		key := seriesMapKey(gk)
 		ser, ok := seriesMap[key]
 		if !ok {
 			ser = &SpanMetricSeries{GroupKey: gk}

@@ -2291,7 +2291,7 @@ export const api = {
   // Explore "Repeats" result mode.
   spanRepeats: (params: {
     from: number; to: number; dsl?: string; filters?: string;
-    groupBy?: string[]; minRepeats?: number; limit?: number;
+    groupBy?: string[]; minRepeats?: number; limit?: number; clusterRule?: 1;
     // v0.9.939 (C3) — signal: ham spans taraması, iptal edilmezse
     // superseded sorgu max_execution_time'a kadar koşar.
   }, signal?: AbortSignal) => {
@@ -2302,6 +2302,7 @@ export const api = {
     if (params.filters) q.set('filters', params.filters);
     if (params.groupBy && params.groupBy.length) q.set('groupBy', params.groupBy.join(','));
     if (params.minRepeats) q.set('minRepeats', String(params.minRepeats));
+    if (params.clusterRule) q.set('clusterRule', '1');
     if (params.limit) q.set('limit', String(params.limit));
     return get<import('./types').RepeatedSpanRow[] | null>(`/api/spans/repeats?${q}`, signal);
   },
@@ -3626,7 +3627,7 @@ export const api = {
   // hızlı pencere/filtre değişimi üst üste tarama yığıp operatörün
   // GERÇEKTEN beklediği sorguyu yavaşlatıyordu.
   spanHeatmap: (params: {
-    from?: number; to?: number; filters?: string; dsl?: string; buckets?: number;
+    from?: number; to?: number; filters?: string; dsl?: string; buckets?: number; clusterRule?: 1;
   }, signal?: AbortSignal) =>
     get<import('./types').LatencyHeatmap>(`/api/spans/heatmap?${qs(params)}`, signal),
 
@@ -3636,7 +3637,7 @@ export const api = {
   spanBubbleUp: (params: {
     from?: number; to?: number;
     filters?: string; dsl?: string;
-    selFilters?: string; selDsl?: string;
+    selFilters?: string; selDsl?: string; clusterRule?: 1;
   }) =>
     get<import('./types').BubbleUpResult>(`/api/spans/bubbleup?${qs(params)}`),
   // Dalga 3 (fırça → karşılaştır) — aynı süzgeç, iki PENCERE: seçim dilimi
@@ -5037,6 +5038,10 @@ export interface SpanMetricParams {
   // purely additive. Omitted → byte-identical query string + cache key to the
   // pre-group call (qs() drops undefined), so existing callers are untouched.
   filterGroup?: string; // JSON-encoded FilterGroup
+  // wideSplit — 3'ten çok bölme anahtarlı KAYITLI sorgu (lib/splitKeys.ts).
+  wideSplit?: 1;
+  // clusterRule — Explore'un cluster adı kuralı (lib/clusterRule.ts).
+  clusterRule?: 1;
   // top — FAZ 1: sunucunun döndüreceği ilk-N (1..50; yoksa 50). Dashboard
   // paneli 8 ister: iki aşamalı yolda seriler + Diğer sunucuda doğru seçilir,
   // FE yeniden katlamaz (yüzdelik Diğer grup değerlerinden ortalanamaz).
@@ -5094,6 +5099,8 @@ export interface ProfilesParams {
 }
 
 export interface TracesParams {
+  // clusterRule — Explore'un cluster adı kuralı (lib/clusterRule.ts).
+  clusterRule?: 1;
   service?: string;
   search?: string;
   traceId?: string;

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtSmart } from '@/lib/chartFmt';
-import { buildGroupRows } from './GroupTable';
+import { useLang } from '@/lib/i18n';
+import { buildGroupRows, rowName } from './GroupTable';
 import type { PanelData } from './PanelStack';
 
 // SummaryViz (explore-v2 Phase 4) — non-timeseries renderings of the SAME
@@ -23,6 +24,7 @@ function LetterBadge({ letter, isFormula }: { letter: string; isFormula: boolean
 }
 
 export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat' | 'toplist' | 'pie' }) {
+  const lang = useLang();
   const rows = useMemo(() => buildGroupRows(panels), [panels]);
   // v0.9.468 (dürüstlük A15) — harf → kırpılan seri sayısı: pasta payı
   // GÖRÜNEN (top-N) kümenin payıdır; kırpma varken "bütünün payı" gibi
@@ -88,7 +90,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
                       strokeDasharray={`${dash} ${circ - dash}`}
                       strokeDashoffset={off}
                       transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-                      <title>{`${r.label} — ${fmtSmart(r.last, r.unit)} (${(frac * 100).toFixed(1)}%)`}</title>
+                      <title>{`${rowName(r, lang)} — ${fmtSmart(r.last, r.unit)} (${(frac * 100).toFixed(1)}%)`}</title>
                     </circle>
                   );
                 })}
@@ -113,7 +115,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
                 {slices.slice(0, 8).map(r => (
                   <div key={r.rowKey} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, marginBottom: 2, minWidth: 0 }}>
                     <i style={{ width: 8, height: 8, borderRadius: 2, background: r.color, flex: 'none' }} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.label}>{r.label}</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.label}>{rowName(r, lang)}</span>
                     <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text2)' }}>
                       {total > 0 ? `${((r.v / total) * 100).toFixed(1)}%` : '—'}
                     </span>
@@ -143,7 +145,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
               <LetterBadge letter={r.letter} isFormula={r.isFormula} />
               <span style={{ fontSize: 11, color: 'var(--text2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.label}>
-                {r.label}
+                {rowName(r, lang)}
               </span>
             </div>
             <div className="mono" style={{ fontSize: 26, fontWeight: 600, lineHeight: 1.1 }}>
@@ -159,7 +161,8 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
   }
 
   // toplist — rank by current value, proportion bar relative to the top row.
-  const sorted = [...rows].sort((a, b) => (isFinite(b.last) ? b.last : -Infinity) - (isFinite(a.last) ? a.last : -Infinity));
+  // S2 — "Diğer" bir grup değil: sıralamaya girmez, sonda durur.
+  const sorted = [...rows].sort((a, b) => Number(!!a.others) - Number(!!b.others) || (isFinite(b.last) ? b.last : -Infinity) - (isFinite(a.last) ? a.last : -Infinity));
   const max = Math.max(1, ...sorted.map(r => (isFinite(r.last) ? r.last : 0)));
   return (
     <div style={{
@@ -173,7 +176,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, width: 200, flexShrink: 0 }}>
               <LetterBadge letter={r.letter} isFormula={r.isFormula} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text2)' }} title={r.label}>
-                {r.label}
+                {rowName(r, lang)}
               </span>
             </span>
             <span style={{ flex: 1, position: 'relative', height: 18, background: 'var(--bg2)', borderRadius: 3, overflow: 'hidden' }}>

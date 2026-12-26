@@ -19163,3 +19163,16 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Durum kuralı: yol üzerindeki en yüksek doluluk %85'i geçerse uyarı, %95'e `self-disk-eta` eşiğinden önce varırsa sorun. Düz çizginin uyarısı yalnız büyüme pencerenin dolmasından geliyorsa, disk pencere oturduktan sonra doluyorsa ve doluluk son 7 günün en yoğun günü kalıcı olsa bile %85'in altındaysa bilgiye iner; oturmadan dolan disk, yakın tarih ve açık Problem yumuşatılmaz. Hacim son 2-4 günde yeni bir düzeye çıktıysa aynı sınırlar o hızla da aranır, çünkü 7 günlük ortalama düşük kalır. Birden çok sunucuda en yakın tehlike anlatılır.
 - Trace inceltme açıkken sayı yazılmaz. 7 tam gün yoksa, okuma düştüyse ya da bir sunucu sustuysa "ölçülemedi"dir.
 - "Diski ne dolduruyor" ayrıntısı sunucu başına en büyük 10 Coremetry tablosunu yazar; gizli depolar view adıyla, view'ı olmayan "sahipsiz". ClickHouse kayıt tablosu kullanılan diskin %5'inden büyük ve 30 günden uzun geçmişliyse söylenir; süre sınırı DBA'nın kararıdır.
+## 2026-12-26 — Explore A/B S1 + S3: bölme kolonları ve cluster adı kuralı
+
+- **Bölme ile süzgeç tek çözücüden geçer** (`chstore.resolveSpanKey`): terfi kolonu, tipli kolon, dizi. Kolon yoksa dizi yolu.
+- **En çok 3 bölme anahtarı yalnız yeni sorguda.** Daha önce kaydedilmiş geniş sorgu ve pano paneli `wideSplit=1` ile eskisi gibi koşar.
+- **Cluster adı kuralı bir sanal anahtardır** (`cluster.resolved`, `chstore/cluster_rule.go`): bölme, süzgeç ve `/traces` bağlantısı aynı
+  ifadeyi okur. Explore isteği `clusterRule=1` taşır, çeviri `api/cluster_rule.go`'da. Kural yalnız Explore'da ve onun trace bağlantısında.
+- **Dolu cluster kolonuna dokunulmaz**, `prod-` önekli olsa bile. Öyle değer görülürse operatöre sorulur.
+- **Bilinen adlar okunamazsa** düz cluster kolonu kullanılır, sorgu düşmez. Ad kümesinin özeti önbellek anahtarına girer.
+- **Bilinen sınır:** panoya sabitlenen panel düz `cluster` kolonunu okur; ortam adından bulunan cluster orada boş satırdadır.
+- **Cluster çipi span'in kimliğidir**, trace'in değil: servis seçiliyken aynı span'de aranır (`traceScopedChipKey`). Sayfa kapsamındaki
+  cluster Explore'dan `/traces`'e `?cluster=` ile değil kural çipiyle gider; `?cluster=` düz kolona iner, liste panelden dar kalırdı.
+- **S2: formül grup başına hesaplanır.** Eşleşmeyen grup çizilmez, sayısı yazılır; "Diğer" formüle girmez. Eşik cümlesi "istek" değil
+  "kayıt" der: eşik saklanan span'i sayar, örneklemede istek sayısı daha büyüktür.
