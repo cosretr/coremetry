@@ -597,3 +597,31 @@ yoklama yalnız koşu sürerken, 10 sn (`usePurgeStatus`, lib/queries/admin.ts).
 **Ders:** dakikalar sürebilen bir yönetim işi cevabını kendi isteğinde
 taşımaz — önündeki her vekilin zaman aşımı ayrı bir kesme noktasıdır. Başlat
 + durum oku; sonuç istekten bağımsız saklanır.
+
+### v0.10.2720 — Host'lar sayfası binlerce pod'da boş açıldı; tek okuma düşünce bütün liste düştü
+
+Operatör bildirdi (prod, metrikler VictoriaMetrics'te): /hosts 30 dakika ve 1
+saatte hiç satır göstermiyor, yalnız "Veri okunamadı". `GET /api/hosts` ve
+`/api/hosts/kinds` 502, gövde 100 bayt. Hata metni görülmedi; neden bu
+uzunluktan ÇIKARILDI: `response larger than 8 MiB` cevabı satır sonuyla tam
+100 bayt. 22.000 pod'luk sahte VictoriaMetrics eski kodda aynı metni verdi
+(`hosts_fleet_test.go`); prod'da doğrulanmadı.
+
+Liste her host'un yalnız SON değerini gösteriyor ama aralık matrisi istiyordu:
+JVM belleği host başına ~650 bayt, sınır ~12.900 host. Uzun pod adı ve ek
+etiketle daha erken dolar. Okumalardan biri düşünce bütün liste hata dönüyordu ve
+eldeki son iyi liste hiç kullanılmıyordu.
+
+Düzeltme (`internal/vmetrics/latest.go`, `internal/api/hosts_metric_read.go`,
+`hosts_list_last.go`): güncel değer ve son görülme anlık sorguyla okunur; cevap
+yine sığmazsa host adının sonuna göre dört ayrık parçada sorulur (8 MiB sınırı
+büyütülmedi). Okumalar paralel ve süreli; düşen okumanın sütunu "bilinmiyor"
+kalır, eksik bölüm cümlede yazar. Yarım toplam gösterilmez, okuma düştü diye
+host "susmuş" sayılmaz. Yeni okuma tam değilse aynı aralığın en çok 10
+dakikalık son tam listesi Redis'ten gelir ve yaşı yazılır. Satır tavanında
+sunucular pod'lardan önce yer alır. Hata satırı sunucunun verdiği nedeni yazar.
+
+**Ders:** son değeri gösteren liste aralık istemez; cevabın boyu host sayısıyla
+büyüyen her okuma, hedef ölçekte bayt olarak ölçülür. Birden çok okumadan
+kurulan sayfada her okumanın düşmesi ayrı bir durumdur: ya eksik bölüm
+yazılır ya son iyi cevap gösterilir, boş sayfa değil.
