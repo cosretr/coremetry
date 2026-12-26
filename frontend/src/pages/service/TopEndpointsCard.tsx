@@ -17,7 +17,7 @@ import { t as tl, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2315 — 
 // GİRİŞ span'lerinden (server+consumer; HTTP + RPC birleşik, bundle'ın
 // endpoints slotu) toplam wall-clock payına göre sıralı ilk 10 satır —
 // "en pahalı giriş noktası üstte", DB panelinin zihinsel modeli.
-// v0.10.2720: yeni görünümde endpoint yokken kart durur, tek cümle yazar (`state`).
+// v0.10.2721: yeni görünümde endpoint yokken kart durur, tek cümle yazar (`state`).
 // Klasik sayfada OpsCard SİLİNMEDİ: endpoints boş dönerse (giriş span'i olmayan
 // servis, eski backend) Overview eski karta düşer — tek-commit revert
 // sözleşmesinin dosya hali. Satır tıkı /traces'a (OpsCard davranışı);
@@ -47,7 +47,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
   service: string; range: TimeRange; endpoints: EndpointRow[];
   /** Yeni görünüm (entityTrio): satır / ad hedefi (ör. /e/endpoint/…). Verilmezse klasik /endpoint detayı. */
   hrefOf?: (r: EndpointRow) => string;
-  /** v0.10.2720 — satır yokken tablonun içindeki durum (yeni görünüm; klasik Overview kartı boşken çizmez). */
+  /** v0.10.2721 — satır yokken tablonun içindeki durum (yeni görünüm; klasik Overview kartı boşken çizmez). */
   state?: Omit<DataTableStateProps<EndpointRow>, 'dt'>;
 }) {
   const lang = useLang();

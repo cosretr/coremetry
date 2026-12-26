@@ -403,7 +403,7 @@ function ServiceDetailInner() {
     return () => { cancelled = true; };
   }, [svc, rangeNs, queryClient, retryNonce, env]);
 
-  // v0.10.2720 — yalnız ?src=span'de: varsayılan kaynak metrik ve Overview span
+  // v0.10.2721 — yalnız ?src=span'de: varsayılan kaynak metrik ve Overview span
   // serisini orada çizmez; metriği olmayan serviste okuma dönüş anında başlar.
   // Ayrı effect: kaynak değişince paket yeniden istenmez.
   useEffect(() => {

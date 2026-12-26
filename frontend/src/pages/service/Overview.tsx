@@ -124,7 +124,7 @@ interface Props {
   // the five headline tiles + three RED charts win env together — never
   // some env-scoped and some all-env (the ikili-hâl the brief forbids).
   env?: string;
-  // v0.10.2720 (H19) — ?cluster= seçimi: karolar ve grafikler ortamla aynı yoldan daralır.
+  // v0.10.2721 (H19) — ?cluster= seçimi: karolar ve grafikler ortamla aynı yoldan daralır.
   cluster?: string;
   // Yeni görünüm (entityTrio) servis sayfası: yalnız "golden signals" bölümü
   // (karolar + kontrol satırı + üç grafik + bant tıklamasının çekmecesi) çizilir;
@@ -135,9 +135,9 @@ interface Props {
   // Grafik bantlarına eklenen ek işaretler (yeni görünüm: rollout'lar, sabit an);
   // klasik deploy ▼ + anomali bantlarından SONRA. Verilmezse çıktı değişmez.
   extraRegions?: ChartTimeRegion[];
-  // v0.10.2720 — kontrol satırı ile grafikler arasındaki cümle (yeni servis sayfası). Verilmezse çıktı değişmez.
+  // v0.10.2721 — kontrol satırı ile grafikler arasındaki cümle (yeni servis sayfası). Verilmezse çıktı değişmez.
   lead?: ReactNode;
-  /** v0.10.2720 — okunamayan karolar; üst sayfa sekmelerin üstündeki satırda adlarını yazar. */
+  /** v0.10.2721 — okunamayan karolar; üst sayfa sekmelerin üstündeki satırda adlarını yazar. */
   onUnread?: (tiles: OverviewTile[]) => void;
 }
 
@@ -183,11 +183,11 @@ function KpiTile({ lab, val, unit, accent, spark, delta, note, sub, why }: {
   // Ayrı ve küçük bir prop olması bilinçli: bu satır tek commit'le geri
   // alınabilir olmalı — kaldırıldığında karo bugünkü hâline döner.
   sub?: string;
-  /** v0.10.2720 — değer yokken nedeni ("istek yok" / "okunamadı"). */
+  /** v0.10.2721 — değer yokken nedeni ("istek yok" / "okunamadı"). */
   why?: string;
 }) {
   // Renk yalnız gerçek dönem kıyasında ve yalnız kötüleşmede (v0.10.929 K5);
-  // aralık içi eğilim renksizdir (v0.10.2720, H11).
+  // aralık içi eğilim renksizdir (v0.10.2721, H11).
   const deltaCls = delta ? `ov-delta ${delta.bad ? (delta.dir === 'down' ? 'down bad' : 'up') : 'flat'}` : '';
   const lang = useLang();
   return (
@@ -329,7 +329,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     staleTime: 30_000,
     retry: false,
   });
-  // v0.10.2720 — main.tsx bütün sorgularda önceki cevabı ekranda tutar (keepPreviousData).
+  // v0.10.2721 — main.tsx bütün sorgularda önceki cevabı ekranda tutar (keepPreviousData).
   // Karolar toplamı pencereye böler: eski pencerenin toplamı yeni süreye bölünmesin
   // diye yer tutucu cevap karolarda "bekliyor" sayılır (grafikler eskisi gibi).
   const totalReq = totalReqQ.isPlaceholderData ? null : scalarOf(totalReqQ.data);
@@ -379,7 +379,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         { name: 'p50', agg: 'p50', field: 'duration_ms' },
       ],
     }),
-    enabled: !!service && !metricMode, // v0.10.2720 — kaynak metrikken çizilmez, okunmaz
+    enabled: !!service && !metricMode, // v0.10.2721 — kaynak metrikken çizilmez, okunmaz
     staleTime: 30_000,
   });
   // v0.9.253 — seriesQ is now FALLBACK-ONLY. Every rendered RED number and
@@ -446,7 +446,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         // Explore'dan hâlâ sorgulanabilir.
       ],
     }),
-    enabled: !!service && !metricMode, // v0.10.2720 — kaynak metrikken çizilmez, okunmaz
+    enabled: !!service && !metricMode, // v0.10.2721 — kaynak metrikken çizilmez, okunmaz
     staleTime: 30_000,
   });
   // v0.10.316 — hayalet çifti: canlı seçim (usingAllSpans) hangi popülasyonu
@@ -574,7 +574,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // anomali bantları sonra (çakışan bantlar bileşik boyanır; lane/hit-test
   // dilim 2). Altındaki tablo (AnomalyWindowTable) çakışmayı satır satır
   // ayırt eder; satır → mevcut AnomalyDetailDrawer (?anomaly=, replace:true).
-  const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from }); // v0.10.2720 — sunucuda servise süzülü
+  const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from }); // v0.10.2721 — sunucuda servise süzülü
   const silencesQ = useAnomalySilences();
   const createSilence = useCreateAnomalySilence();
   const putVerdict = usePutAnomalyVerdict(); // v0.10.181
@@ -588,7 +588,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const toggleBands = () => setSearchParams(prev => writeBandsParam(prev, !bandsOn, window.location.search), { replace: true });
   const chartRegions = useMemo(() => {
     const a = bandsOn ? anomalyRegions(windowEvents, silenced, from, to, lang) : [];
-    // v0.10.2720 (H14) — üst sayfa da son sürümü işaretliyorsa tek bant kalır (buradaki).
+    // v0.10.2721 (H14) — üst sayfa da son sürümü işaretliyorsa tek bant kalır (buradaki).
     const dup = (extraRegions ?? []).findIndex(r => r.label === deployRegions?.[0].label);
     const x = (extraRegions ?? []).filter((_, i) => i !== dup);
     if (!deployRegions && a.length === 0 && x.length === 0) return undefined;
@@ -770,7 +770,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // bile veri varsa dolar, hiç yoksa boş-durum gösterir — asla tümden
   // boşalmaz. (Eski davranış: `if (!info) return null` → komple blank.)
   // v0.9.253 — GİRİŞ span serileri önce, `info` yalnız yedek (service_summary_5m
-  // `kind` taşımaz: bütün span'ler). v0.10.2720 — yedek yalnız span kaynağında
+  // `kind` taşımaz: bütün span'ler). v0.10.2721 — yedek yalnız span kaynağında
   // (metrik adıyla span sayısı yazılmaz) ve cluster seçili değilken (özet onu bilmez).
   const redQ = metricMode ? metricRedQ : usingAllSpans ? seriesQ : latencyQ;
   const kpiLat = redQ.isPlaceholderData ? undefined : lat; // karoların serisi (yer tutucu değil)
@@ -819,7 +819,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // span'e düşerdi.
   // v0.10.1360 — metrik kipinde pencere avg'ı (HTTP Metrics ile aynı) önce;
   // yoksa son adım (etiketli). Span kipi DEĞİŞMEDİ (pencere sorgusu kapalı).
-  // v0.10.2720 (H2/H3) — üç karo da seçili aralığın TAMAMI; değer yoksa nedeni
+  // v0.10.2721 (H2/H3) — üç karo da seçili aralığın TAMAMI; değer yoksa nedeni
   // yazar, "0" yalnız ölçülmüş sıfırdır (overviewKpi.ts). Metrik kipinde pencere
   // sorguları, okunamazsa /metric-red adımlarının toplamı; span kipinde adım
   // toplamı. Yüzdelik toplanamaz: süre karosu o hâlde "son adım" yazar.
@@ -890,7 +890,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     return () => onUnread?.([]);
   }, [unread, onUnread]);
 
-  // v0.10.2720 (H11) — Compare açıkken üç karo da önceki pencereye göre, iki
+  // v0.10.2721 (H11) — Compare açıkken üç karo da önceki pencereye göre, iki
   // taraf AYNI yoldan (pencere ↔ pencere, adım ↔ adım); taban yoksa fark yok.
   // Kapalıyken aralığın başına göre renksiz eğilim.
   const ghostQ = metricMode ? metricRedGhostQ : usingAllSpans ? seriesGhostQ : latencyGhostQ;
@@ -1093,7 +1093,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         {/* v0.10.1377 — env süzgecinin metrikteki hâli (karolar + grafikler aynı eşleyici). */}
         {metricMode && <HttpEnvScopeBand view={envScope} />}
       </div>
-      {/* v0.10.2720 (D11) — aralıkta sürüm varsa tek cümle; yalnız metrik kaynağında
+      {/* v0.10.2721 (D11) — aralıkta sürüm varsa tek cümle; yalnız metrik kaynağında
           (karolarla aynı sorgu). Sürüm listesi ortam / cluster bilmez: süzgeç seçiliyken
           cümle çizilmez (başka ortamın sürümü bu kapsamın sayılarına bağlanmasın). Hata sayısı karoda da adımlara düştüyse yazılmaz. */}
       {deploy && metricMode && !env && !cluster && <LastReleaseSentence service={service} version={deploy.label} atNs={deploy.ns}

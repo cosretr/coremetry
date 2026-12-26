@@ -131,7 +131,7 @@ afterEach(() => {
   host = null; root = null;
 });
 
-// v0.10.2720 — `lead` karolardan sonra, üç grafiğin hemen üstünde.
+// v0.10.2721 — `lead` karolardan sonra, üç grafiğin hemen üstünde.
 it('lead cümlesi grafik ızgarasının hemen üstünde', async () => {
   const el = await mount('');
   expect(el.querySelector('[data-testid="lead"]')?.nextElementSibling?.className).toContain('ov-charts-3');
@@ -164,7 +164,7 @@ describe('Service Overview metrik karoları — pencere değeri (v0.10.1360)', (
   it('span kipi: pencere sorgusu atılmaz, karo "son adım" yazar', async () => {
     const t = rtTile(await mount('&src=span'));
     for (const e of windowExprs) expect(m.promql).not.toContain(e);
-    expect(t.lab).toBe('Son adım · Response time · avg'); // v0.10.2720 — toplanamayan değer adını söyler
+    expect(t.lab).toBe('Son adım · Response time · avg'); // v0.10.2721 — toplanamayan değer adını söyler
     expect(t.val).toBe('50 ms');
     expect(t.sub).toBe('P99 (span) · 777 ms');
     expect(t.note).toContain('pencere değeri yok');

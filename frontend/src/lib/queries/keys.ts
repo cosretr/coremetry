@@ -130,7 +130,7 @@ export const keys = {
     logPatterns: ['anomalies', 'log-patterns'] as const,
     metrics:     ['anomalies', 'metrics'] as const,
     events:      ['anomalies', 'events'] as const,
-    serviceEvents: (service: string, fromHour: number) => ['anomalies', 'events', service, fromHour] as const, // v0.10.2720
+    serviceEvents: (service: string, fromHour: number) => ['anomalies', 'events', service, fromHour] as const, // v0.10.2721
     // v0.10.2051 — birleşik liste (bölüm × süzgeç × sayfa) ve olayın birleşik satırı.
     unifiedAll:  ['anomalies', 'unified'] as const,
     unified:     (p: { section: string; signal: string; offset: number; limit: number; sort?: string; dir?: string; view?: string; unattached?: boolean; service?: string }) =>

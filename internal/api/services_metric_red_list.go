@@ -287,7 +287,7 @@ func (s *Server) buildServicesREDMetric(ctx context.Context, rd servicesREDMetri
 	return out
 }
 
-// singleServiceClusterEnvs — v0.10.2720: servis sayfası tek servis sorar; cluster
+// singleServiceClusterEnvs — v0.10.2721: servis sayfası tek servis sorar; cluster
 // orada karolarla aynı eşlemeyle (cluster → span ortamları) çözülür, yoksa başlık
 // oranı karodan farklı kapsama bakar ya da hiç bulunmaz. Listede (çok servis)
 // ortamlar servise göre değiştiğinden eşleme yok, eski davranış.

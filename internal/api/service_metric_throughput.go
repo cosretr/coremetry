@@ -333,7 +333,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusBadRequest, "pod parametresi geçersiz")
 		return
 	}
-	// v0.10.2720 (H19) — cluster seçimi de süzer (service_metric_scope.go).
+	// v0.10.2721 (H19) — cluster seçimi de süzer (service_metric_scope.go).
 	cluster, cluOK := parseMetricCluster(r.URL.Query().Get("cluster"))
 	if !cluOK {
 		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("cluster en çok %d karakter", httpEnvScopeTermMax))
@@ -400,7 +400,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			"rateWindow": rateWin,
 			"breakdown":  breakdown,
 		}
-		// v0.10.2720 (H6/H19) — ortam ve cluster VM'de de süzülür: karolarla aynı
+		// v0.10.2721 (H6/H19) — ortam ve cluster VM'de de süzülür: karolarla aynı
 		// çözücü, aynı canlı değerler. Uygulanamazsa cevap istenenden GENİŞTİR ve
 		// bu söylenir (envAmbiguous + envScope), yoksa uat sayfasında prod
 		// trafiği sessizce görünür (v0.9.679'un sınıfı).
@@ -660,7 +660,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			out["envAmbiguous"] = true
 		}
 		if matched == nil && metric == "" && jobLabel == "" && pod == "" && len(candErrs) == 0 {
-			// v0.9.719 — kimlik bulunamadı: negatif bağ (10 dk). v0.10.2720 — bir
+			// v0.9.719 — kimlik bulunamadı: negatif bağ (10 dk). v0.10.2721 — bir
 			// aday okunamadıysa yazılmaz: okunamadı "metrik yok" değildir.
 			if diag, err := json.Marshal(out); err == nil {
 				s.storeTputBinding(ctx, name, env, src.Name(), tputBinding{None: true, Diag: diag})

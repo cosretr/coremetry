@@ -76,7 +76,7 @@ type servicePodRow struct {
 	StatusKnown     bool    `json:"statusKnown,omitempty"`
 	// v0.10.190 — namespace span'de yoktu, Thanos pod listesinden tamamlandı.
 	NamespaceFromThanos bool `json:"namespaceFromThanos,omitempty"`
-	// v0.10.2720 (H9) — gelen istekler (server / consumer). EntryKnown=false →
+	// v0.10.2721 (H9) — gelen istekler (server / consumer). EntryKnown=false →
 	// okuma düştü ya da pod ilk 200'ün dışında: ekran "—" yazar, 0 değil.
 	EntryKnown  bool    `json:"entryKnown,omitempty"`
 	EntrySpans  int64   `json:"entrySpans,omitempty"`
@@ -122,7 +122,7 @@ func mergeServicePodRows(rows []servicePodRow) []servicePodRow {
 	return merged
 }
 
-// mergeEntryStats — v0.10.2720: gelen istek ve hata toplanır, ortalama istek
+// mergeEntryStats — v0.10.2721: gelen istek ve hata toplanır, ortalama istek
 // ağırlıklıdır. Yüzdelik birleşmez: çok istekli parçanınki kalır. Parçalardan
 // biri bilinmiyorsa toplam da bilinmiyor.
 func mergeEntryStats(m *servicePodRow, row servicePodRow) {
@@ -137,7 +137,7 @@ func mergeEntryStats(m *servicePodRow, row servicePodRow) {
 	m.EntryKnown = m.EntryKnown && row.EntryKnown
 }
 
-// applyPodLatency — v0.10.2720 (H9): okunan gelen istek sayıları satırlara.
+// applyPodLatency — v0.10.2721 (H9): okunan gelen istek sayıları satırlara.
 // Okuma tavana dayanmadıysa listede olmayan pod gerçekten istek almamıştır (0);
 // tavan doluysa o pod'un sayısı bilinmiyor.
 func applyPodLatency(rows []servicePodRow, lat []chstore.PodLatencyRow) {

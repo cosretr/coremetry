@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// v0.10.2720 — Genel sekmesi kartlarının kapsamı (H8) ve sorgu kartının
+// v0.10.2721 — Genel sekmesi kartlarının kapsamı (H8) ve sorgu kartının
 // ekrana gelince okuması.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';

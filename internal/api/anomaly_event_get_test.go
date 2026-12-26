@@ -108,7 +108,7 @@ func TestAnomalyEventReads_ShareTheEnrichmentChain(t *testing.T) {
 	}
 	call := regexp.MustCompile(`enrichAnomalyEvents\(ctx, s\.store, `)
 	// v0.10.2080 — liste ucunun gövdesi anomaly_feed_routes.go'ya taşındı
-	// (buildAnomalyEvents), v0.10.2720'de işleyicisi de.
+	// (buildAnomalyEvents), v0.10.2721'de işleyicisi de.
 	feedSrc, err := os.ReadFile("anomaly_feed_routes.go")
 	if err != nil {
 		t.Fatal(err)

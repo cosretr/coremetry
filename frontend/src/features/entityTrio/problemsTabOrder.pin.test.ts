@@ -1,5 +1,5 @@
 // v0.10.2529 (operatör: "Problems sekmesinde exceptions en yukarıda olsun") — yeni görünümün
-// Problems sekmesinde exception grupları ilk bölüm (dikkat şeridi v0.10.2720'den beri sekmelerin üstünde);
+// Problems sekmesinde exception grupları ilk bölüm (dikkat şeridi v0.10.2721'den beri sekmelerin üstünde);
 // diğer bölümler önceki göreli sırasıyla altta. Pod sayfasında exception bölümü yok.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

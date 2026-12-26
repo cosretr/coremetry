@@ -121,7 +121,7 @@ describe('K5 — sağlıklı hâl nötr, sapma renkli', () => {
   });
 
   // .ov-dot.green (F3 dilimi yeniden kullanıyor) CANLI — ölü sanılıp silinmesin.
-  // v0.10.2720 — .ov-delta.up.good kalktı: iyileşme ve eğilim `flat` basılır.
+  // v0.10.2721 — .ov-delta.up.good kalktı: iyileşme ve eğilim `flat` basılır.
   it('iyileşme deltası nötr (--text2), kötüleşme kırmızı', () => {
     for (const sel of ['.ov-delta.down', '.ev-delta--down'])
       expect(bodyOf(sel), sel).toMatch(/color:\s*var\(--text2\)/);

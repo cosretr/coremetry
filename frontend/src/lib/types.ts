@@ -5451,9 +5451,9 @@ export interface ServiceMetricThroughput {
   // tutmazsa seri birden çok ortamın verisini taşıyor OLABİLİR.
   // Sessiz kalmamalı: sayı makul göründüğü için kimse fark etmez.
   envAmbiguous?: boolean;
-  /** v0.10.2720 — VM'de ortam + cluster'ın canlı etiket değerlerine çözümü (CH'de yok). */
+  /** v0.10.2721 — VM'de ortam + cluster'ın canlı etiket değerlerine çözümü (CH'de yok). */
   envScope?: HttpEnvScope;
-  /** v0.10.2720 — metrik servise bağlı ama seçili ortam / cluster'da seri yok. */
+  /** v0.10.2721 — metrik servise bağlı ama seçili ortam / cluster'da seri yok. */
   scopeEmpty?: boolean;
   unsupportedInstrument?: boolean;
   // v0.9.1268 — HANGİ DEPODA ARANDI ("ch" | "vm").
@@ -12013,7 +12013,7 @@ export interface AnnotationItem {
   targetType?: 'problem' | 'anomaly' | 'event' | 'rollout';
   targetId?: string;
   link?: string;
-  version?: string; // v0.10.2720 — deploy / rollout'un getirdiği sürüm (yeniden başlatmada yok)
+  version?: string; // v0.10.2721 — deploy / rollout'un getirdiği sürüm (yeniden başlatmada yok)
 }
 export interface AnnotationsResponse {
   items: AnnotationItem[] | null;
@@ -12988,7 +12988,7 @@ export interface ServicePodRow extends EntitySeenAgg {
   cpuCores?: number;
   memBytes?: number;
   statusKnown?: boolean;
-  /** v0.10.2720 — gelen istek sayısı biliniyor mu; yoksa okuma düştü ya da pod ilk 200'ün dışında ("—", 0 değil). */
+  /** v0.10.2721 — gelen istek sayısı biliniyor mu; yoksa okuma düştü ya da pod ilk 200'ün dışında ("—", 0 değil). */
   entryKnown?: boolean;
   /** v0.10.136 — giriş-span latency (ham spans, pencere sınırlı); yoksa 0/undefined. */
   entrySpans?: number;

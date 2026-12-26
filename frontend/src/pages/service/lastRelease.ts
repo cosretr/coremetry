@@ -1,4 +1,4 @@
-// lastRelease — v0.10.2720 (servis Genel planı, dilim D11): "son sürüm bozdu mu"
+// lastRelease — v0.10.2721 (servis Genel planı, dilim D11): "son sürüm bozdu mu"
 // cümlesinin saf hesabı. Sürümün önceki ve sonraki 10 dakikası karolarla aynı
 // pencere sorgularından okunur; `/rollouts` kullanılmaz (ham span tarar ve bütün
 // span'leri sayar, karolarla tutmaz).

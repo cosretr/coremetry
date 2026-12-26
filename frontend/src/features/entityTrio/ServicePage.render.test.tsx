@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Yeni servis sayfası (entityTrio) — v0.10.2720: sayfa EntityViewGate üzerinden, anahtar AÇIK
+// Yeni servis sayfası (entityTrio) — v0.10.2721: sayfa EntityViewGate üzerinden, anahtar AÇIK
 // çizilir. Klasik sayfa da bağlıdır: bir parça tek görünüme eklenirse burada düşer.
 // Sahte olan yalnız AĞ ve ağır gövdeler (grafik / harita). Adlar sentetik.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

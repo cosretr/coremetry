@@ -36,7 +36,7 @@ func (s *Server) getAnomalyEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // anomalyFeedQuery — SAF: istek → süzgeç + önbellek anahtarı. Süzgecin SinceNs'i
-// burada SÜREDİR ("şimdi"ye okuma anında bağlanır). v0.10.2720 — `service` SQL'de
+// burada SÜREDİR ("şimdi"ye okuma anında bağlanır). v0.10.2721 — `service` SQL'de
 // süzer: bütün servislerin ilk 200 olayından sonradan süzmek, 7 günlük aralıkta
 // "anomali yok" yazdırıyordu. Pencere yalnız last_seen alt sınırıdır; FromNs / ToNs
 // verilmez, aralıktan önce başlayıp süren anomali düşerdi.

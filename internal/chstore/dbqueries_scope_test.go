@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// v0.10.2720 (H8) — sorgu kartı ortam ve cluster'a daralır.
+// v0.10.2721 (H8) — sorgu kartı ortam ve cluster'a daralır.
 func TestTopDBScope(t *testing.T) {
 	for _, tc := range []struct {
 		cluster, env, cond string

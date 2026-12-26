@@ -1,6 +1,6 @@
 package api
 
-// service_metric_scope.go — v0.10.2720 (servis Genel sekmesi H6/H19): ortam VE
+// service_metric_scope.go — v0.10.2721 (servis Genel sekmesi H6/H19): ortam VE
 // cluster seçimi /metric-red ile /metric-throughput'a AYNI yoldan uygulanır.
 //
 // Önceden /metric-throughput VM'de ortamı hiç süzmüyordu (EnvFilterExpr VM'de

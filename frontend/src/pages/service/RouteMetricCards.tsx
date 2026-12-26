@@ -36,7 +36,7 @@ const CorePanelMultiLazy = lazy(() =>
 export interface RouteScope { service: string; pod?: string }
 
 /**
- * SAF — v0.10.2720 (H7/H19): Response time sorgusunun ortam + cluster süzgeci.
+ * SAF — v0.10.2721 (H7/H19): Response time sorgusunun ortam + cluster süzgeci.
  * VM'de ortam `deployment.environment` adıyla YOK (etiket ve değer kuruluma
  * göre değişir); sunucunun Throughput için çözdüğü etiket ve değerler aynen
  * kullanılır. Çözülemediyse süzgeç yok, kart "tüm ortamlar" yazar. envScope
@@ -68,7 +68,7 @@ export function scopeWiderNote(env: string, cluster: string, wider: boolean | un
 
 export interface RouteMetricsOpts {
   from: number; to: number; redMdp: number; env: string;
-  /** v0.10.2720 — ?cluster= seçimi; yoksa anahtar ve istek aynı. */
+  /** v0.10.2721 — ?cluster= seçimi; yoksa anahtar ve istek aynı. */
   cluster?: string;
   /** RED ailesi (pickFamilySection(fam).family) — kimlik + gRPC kırılımı. */
   familyId: string; famGrpc: boolean;

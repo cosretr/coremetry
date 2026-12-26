@@ -21,7 +21,7 @@ func TestAnomalyAnnotation(t *testing.T) {
 	}
 }
 
-// v0.10.2720 (H14) — sürüm ayrı alanda gider; yeniden başlatma sürüm getirmez.
+// v0.10.2721 (H14) — sürüm ayrı alanda gider; yeniden başlatma sürüm getirmez.
 func TestRolloutAnnotationVersion(t *testing.T) {
 	dep := rolloutAnnotation(chstore.Rollout{TimeUnixNs: 7, Kind: "deploy", PodsRemoved: 2, VersionAfter: "1.4.2"}, "orders-api")
 	if dep.Version != "1.4.2" || dep.Title != "rollout ↻ 2 pod · 1.4.2" || dep.Kind != "rollout" || dep.TS != 7 || dep.TargetType != "rollout" {

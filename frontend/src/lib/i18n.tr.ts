@@ -5667,7 +5667,7 @@ export const TR: Record<string, string> = {
   'ov.rt.noteLast': ' · son adım (adım serisinin son noktası) — {why}',
   'ov.rt.noWin': 'pencere değeri yok',
   'ov.tput.note': 'Kaynak: {name} · rate toplamı (route\'ların toplamı), eşleşme {by}',
-  // v0.10.2720 — karolar: aralığın tamamı; değer yoksa nedeni.
+  // v0.10.2721 — karolar: aralığın tamamı; değer yoksa nedeni.
   'ov.rt.labelP99Last': 'Son adım · Response time · P99',
   'ov.rt.labelP99SpanLast': 'Son adım · Response time · P99 (span)',
   'ov.rt.noteP99Last': 'Serinin son adımı; seçili aralığın tamamı değil.',
@@ -5688,7 +5688,7 @@ export const TR: Record<string, string> = {
   'ov.rel.reqs': 'Önce {a} istek, sonra {b} istek',
   'ov.rel.link': 'Rollout\'lar →',
   'ov.sech.golden': 'Altın sinyaller',
-  'ov.scope.allEnvs': 'tüm ortamlar', // v0.10.2720 — kapsam uygulanamadı
+  'ov.scope.allEnvs': 'tüm ortamlar', // v0.10.2721 — kapsam uygulanamadı
   'ov.scope.allClusters': 'tüm cluster\'lar',
   'ov.sech.entry': 'Giriş noktaları',
   'ov.scope.tip': 'Bu kart sayfadaki bu süzgeci uygulamaz; sayılar hepsini kapsar.',
@@ -7162,7 +7162,7 @@ export const TR: Record<string, string> = {
   'svcinfra.host.failed': "{n} host okunamadı",
   'svcinfra.host.empty': "Bu pencerede host verisi yok",
   'trio.stack.host': "Host",
-  // v0.10.2720 — Genel sekmesinin iki kısa cümlesi
+  // v0.10.2721 — Genel sekmesinin iki kısa cümlesi
   'trio.card.topEndpoints': 'Top endpoints',
   'trio.inc.lead': 'Önceki pencereye göre toplam süresi en çok artan operasyon:',
   'trio.callers.one': '1 servis çağırıyor',
@@ -7173,7 +7173,7 @@ export const TR: Record<string, string> = {
   'trio.callers.allEnvs': 'tüm ortamlar',
   'trio.callers.allClusters': "tüm cluster'lar",
   'trio.callers.more': 'İlişkiler →',
-  // v0.10.2720 — okunamayan bölümler (sekmelerin üstündeki satır)
+  // v0.10.2721 — okunamayan bölümler (sekmelerin üstündeki satır)
   'trio.fail.title': 'Okunamadı:',
   'trio.fail.problems': 'Problem durumu',
   'trio.fail.avgTime': 'yanıt süresi',

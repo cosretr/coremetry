@@ -138,7 +138,7 @@ func TestServiceDBQueriesKeyCluster(t *testing.T) {
 	if a == b {
 		t.Fatal("cluster kapsamı anahtarı değiştirmeli")
 	}
-	// v0.10.2720 — iki ortam ayrı kayıt.
+	// v0.10.2721 — iki ortam ayrı kayıt.
 	c := serviceDBQueriesKey("svc", from, ts("2026-08-25T10:00:00Z"), 50, "", "uat")
 	d := serviceDBQueriesKey("svc", from, ts("2026-08-25T10:00:00Z"), 50, "", "prod")
 	if a == c || c == d {

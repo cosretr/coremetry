@@ -2,7 +2,7 @@ package api
 
 // service_bundle.go — GET /api/services/{name}/bundle: servis sayfasının açılış
 // okuması (servis özeti, Problem'ler, operasyonlar, sürümler, giriş endpoint'leri)
-// tek yanıtta, ClickHouse'a paralel. v0.10.2720'de api.go'dan taşındı.
+// tek yanıtta, ClickHouse'a paralel. v0.10.2721'de api.go'dan taşındı.
 //
 // Bir bölüm düşünce ötekiler yine gelir; düşen bölümün adı `failed`dadır. Adı
 // yazılmadan boş liste dönmek ekranda "operasyon yok" diye okunuyordu. Eksik

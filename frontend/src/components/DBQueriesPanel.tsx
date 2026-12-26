@@ -82,7 +82,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
   // v0.10.717 (multi-cluster) — Topbar kapsamı (?cluster=) sorguyu daraltır;
   // byCluster: her cluster ayrı okunur, satır cluster damgası + linki taşır.
   cluster?: string;
-  env?: string; // v0.10.2720 — Topbar ortamı; Genel sekmesindeki kartla aynı kapsam
+  env?: string; // v0.10.2721 — Topbar ortamı; Genel sekmesindeki kartla aynı kapsam
   byCluster?: boolean;
   range?: TimeRange;
   // v0.5.294 — render expanded on first paint when the caller

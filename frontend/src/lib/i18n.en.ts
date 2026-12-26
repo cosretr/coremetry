@@ -5733,7 +5733,7 @@ export const EN: Record<string, string> = {
   'ov.rt.noteLast': ' · last step (last point of the step series) — {why}',
   'ov.rt.noWin': 'no window value',
   'ov.tput.note': 'Source: {name} · rate sum (sum of the routes), match {by}',
-  // v0.10.2720 — tiles cover the whole range; without a value they say why.
+  // v0.10.2721 — tiles cover the whole range; without a value they say why.
   'ov.rt.labelP99Last': 'Last step · Response time · P99',
   'ov.rt.labelP99SpanLast': 'Last step · Response time · P99 (span)',
   'ov.rt.noteP99Last': 'The last step of the series, not the whole selected range.',
@@ -7235,7 +7235,7 @@ export const EN: Record<string, string> = {
   'svcinfra.host.failed': "{n} hosts could not be read",
   'svcinfra.host.empty': "No host data in this window",
   'trio.stack.host': "Host",
-  // v0.10.2720 — the two short sentences on the overview tab
+  // v0.10.2721 — the two short sentences on the overview tab
   'trio.card.topEndpoints': 'Top endpoints',
   'trio.inc.lead': 'Operation whose total time grew most since the previous window:',
   'trio.callers.one': '1 service calls it',
@@ -7246,7 +7246,7 @@ export const EN: Record<string, string> = {
   'trio.callers.allEnvs': 'all environments',
   'trio.callers.allClusters': 'all clusters',
   'trio.callers.more': 'Relations →',
-  // v0.10.2720 — sections that could not be read (line above the tabs)
+  // v0.10.2721 — sections that could not be read (line above the tabs)
   'trio.fail.title': 'Could not load:',
   'trio.fail.problems': 'Problem state',
   'trio.fail.avgTime': 'response time',

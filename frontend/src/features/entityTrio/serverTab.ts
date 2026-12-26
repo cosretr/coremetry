@@ -1,4 +1,4 @@
-// entityTrio/serverTab — v0.10.2720 (H1): klasik servis sayfasının "Sunucu" sekmesi yeni
+// entityTrio/serverTab — v0.10.2721 (H1): klasik servis sayfasının "Sunucu" sekmesi yeni
 // görünümde. Kural klasikle aynı (serviceLanding.ts): sekme yalnız servis bir ajanlı
 // sunucunun kendi servisiyse görünür; trace'i olmayan sunucu servisi bu sekmede açılır.
 import { useMemo, useState } from 'react';

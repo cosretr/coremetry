@@ -124,7 +124,7 @@ export function OpsCard({ service, range, operations, state }: {
 }
 
 // ── Top DB statements (compact) ─────────────────────────────────────────
-// v0.10.2720 (H10) — sıra ve çubuk toplam süre: sürenin çoğunu yiyen sorgu, iki
+// v0.10.2721 (H10) — sıra ve çubuk toplam süre: sürenin çoğunu yiyen sorgu, iki
 // kez koşan yavaş sorgunun altında kalmaz. Eski 'time' (ortalama) kimliği bilerek
 // yok: tarayıcıda kayıtlı eski sıra yeni varsayılana döner.
 const DB_LIMIT = 50;
@@ -140,14 +140,14 @@ const dbCols = (lang: Lang): DataTableColumn<DBQueryStat>[] => [
 
 interface DbCardProps { service: string; range: TimeRange; from: number; to: number }
 
-/** v0.10.2720 — sorgu okuması (ham span) kart ekrana gelince başlar. */
+/** v0.10.2721 — sorgu okuması (ham span) kart ekrana gelince başlar. */
 export function DbCard(p: DbCardProps) {
   return <LazyMount minHeight={300}><DbCardBody {...p} /></LazyMount>;
 }
 
 function DbCardBody({ service, range, from, to }: DbCardProps) {
   const lang = useLang();
-  const { env, cluster } = useCardScope(); // v0.10.2720 (H8) — kart ikisine de daralır
+  const { env, cluster } = useCardScope(); // v0.10.2721 (H8) — kart ikisine de daralır
   const dbQ = useQuery({
     queryKey: ['service-overview-db', service, from, to, env, cluster],
     queryFn: () => api.serviceDBQueries(service, { from, to, limit: DB_LIMIT, env: env || undefined, cluster: cluster || undefined }),

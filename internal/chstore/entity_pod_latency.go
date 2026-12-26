@@ -24,7 +24,7 @@ type PodLatencyRow struct {
 	Pod        string  `json:"pod"`
 	EntrySpans int64   `json:"entrySpans"`
 	Errors     int64   `json:"errors"`
-	AvgMs      float64 `json:"avgMs"` // v0.10.2720 — pod kıyası gelen isteğin ortalamasından
+	AvgMs      float64 `json:"avgMs"` // v0.10.2721 — pod kıyası gelen isteğin ortalamasından
 	P50Ms      float64 `json:"p50Ms"`
 	P95Ms      float64 `json:"p95Ms"`
 	P99Ms      float64 `json:"p99Ms"`

@@ -56,12 +56,12 @@ export function overviewWindowItems(service: string, windowSec: number, offsetSe
     { id: 'wP50', expr: w.p50, instant: true },
     { id: 'wP95', expr: w.p95, instant: true },
     { id: 'wP99', expr: w.p99, instant: true },
-    { id: 'wErr5', expr: w.err5Count, instant: true }, // v0.10.2720 — hata karosu: pencere toplamı
+    { id: 'wErr5', expr: w.err5Count, instant: true }, // v0.10.2721 — hata karosu: pencere toplamı
   ];
   if (offsetSec > 0) {
     const p = windowQueries(scope, windowSec, '', offsetSec);
     out.push({ id: 'pAvg', expr: p.avg, instant: true },
-      { id: 'pTotal', expr: p.total, instant: true }, { id: 'pErr5', expr: p.err5Count, instant: true }); // v0.10.2720 — üç karo da önceki pencereye göre
+      { id: 'pTotal', expr: p.total, instant: true }, { id: 'pErr5', expr: p.err5Count, instant: true }); // v0.10.2721 — üç karo da önceki pencereye göre
   }
   return out;
 }
@@ -70,11 +70,11 @@ export interface OverviewWindowKpi {
   avgMs: number | null; p50Ms: number | null; p95Ms: number | null; p99Ms: number | null;
   prevAvgMs: number | null;
   prevTotal: number | null; prevErr5: number | null;
-  /** v0.10.2720 — penceredeki 5xx / sunucu hatası SAYISI; okunamadıysa null. */
+  /** v0.10.2721 — penceredeki 5xx / sunucu hatası SAYISI; okunamadıysa null. */
   err5: number | null; err5Pending: boolean; err5Failed: boolean;
   /** avg sorgusu henüz dönmedi (karo bekler, son adıma düşmez). */
   avgPending: boolean;
-  /** v0.10.2720 — avg yok çünkü sorgu başarısız (aile yok / istek yok değil). */
+  /** v0.10.2721 — avg yok çünkü sorgu başarısız (aile yok / istek yok değil). */
   avgMissingFailed: boolean;
   /** Pencere avg'ı yoksa NEDEN (karo tooltip'i söyler); varsa null. */
   avgMissingReason: string | null;

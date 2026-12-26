@@ -1,4 +1,4 @@
-// lineMath — v0.10.2720: Genel sekmesinin iki cümlesinin SAF çekirdeği
+// lineMath — v0.10.2721: Genel sekmesinin iki cümlesinin SAF çekirdeği
 // (en çok artan operasyon, çağıran servisler). Emin olunamayan yerde null: cümle yok.
 import type { NeighborStat, OperationSummary, ServiceNeighborsResponse } from '@/lib/types';
 

@@ -1,4 +1,4 @@
-// ServiceLines — v0.10.2720: Genel sekmesinin iki kısa cümlesi (hesap: lineMath.ts).
+// ServiceLines — v0.10.2721: Genel sekmesinin iki kısa cümlesi (hesap: lineMath.ts).
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';

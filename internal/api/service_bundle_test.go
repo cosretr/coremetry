@@ -1,6 +1,6 @@
 package api
 
-// service_bundle_test.go — v0.10.2720: düşen bölüm yanıtta adıyla durur ve eksik
+// service_bundle_test.go — v0.10.2721: düşen bölüm yanıtta adıyla durur ve eksik
 // yanıt önbelleğe girmez; öteki bölümler etkilenmez. Adlar sentetik.
 
 import (

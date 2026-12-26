@@ -7,7 +7,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
-// v0.10.2720 (H9) — pod tablosu yalnız gelen isteği sayar; bilinmeyen sayı 0 olmaz.
+// v0.10.2721 (H9) — pod tablosu yalnız gelen isteği sayar; bilinmeyen sayı 0 olmaz.
 
 func entryRow(cluster, pod string, spans, errs int64) servicePodRow {
 	return servicePodRow{EntitySeenAgg: chstore.EntitySeenAgg{Cluster: cluster, Namespace: "shop", Pod: pod, Spans: spans, Errors: errs}, ClusterID: "cid"}

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { errorPct, errorTotals, kpiDelta, kpiState, kpiTrend, lastOf, stepOf, totalsFromSteps, vals } from './overviewKpi';
 import type { SpanMetricSeries } from '@/lib/types';
 
-// v0.10.2720 (H2/H3) — karo aralığın tamamını gösterir; değer yokken 0 yazmaz.
+// v0.10.2721 (H2/H3) — karo aralığın tamamını gösterir; değer yokken 0 yazmaz.
 const pts = (v: number[], step = 60) => v.map((value, i) => ({ time: (i + 1) * step * 1e9, value }));
 
 describe('aralık toplamı', () => {

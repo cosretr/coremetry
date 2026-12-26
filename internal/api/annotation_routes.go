@@ -36,7 +36,7 @@ type AnnotationItem struct {
 	TargetType string `json:"targetType,omitempty"` // problem | anomaly | event | rollout
 	TargetID   string `json:"targetId,omitempty"`
 	Link       string `json:"link,omitempty"`
-	// Version (v0.10.2720) — deploy / rollout satırının getirdiği sürüm; grafik
+	// Version (v0.10.2721) — deploy / rollout satırının getirdiği sürüm; grafik
 	// aynı sürümü tek işaretle çizer. Yeniden başlatmada (sürüm değişmedi) boş.
 	Version string `json:"version,omitempty"`
 }
@@ -190,7 +190,7 @@ func anomalyAnnotation(e chstore.AnomalyEvent) AnnotationItem {
 	return it
 }
 
-// rolloutAnnotation — SAF (v0.10.2720 ayrıldı): rollout → şerit öğesi.
+// rolloutAnnotation — SAF (v0.10.2721 ayrıldı): rollout → şerit öğesi.
 func rolloutAnnotation(ro chstore.Rollout, service string) AnnotationItem {
 	title := fmt.Sprintf("rollout ↻ %d pod", ro.PodsRemoved)
 	if ro.Source == "ksm" { // v0.10.984 — KSM satırı emekli pod saymaz: iş yükü + durum

@@ -74,7 +74,7 @@ type serviceMetricREDPlan struct {
 	// error_rate / yüzdelikler route ekseninde (breakdownGroupBy).
 	Pod     string
 	ByRoute bool
-	// Cluster — v0.10.2720 (H19): ?cluster=; VM'de EnvScope'un cluster terimi,
+	// Cluster — v0.10.2721 (H19): ?cluster=; VM'de EnvScope'un cluster terimi,
 	// CH'de "cluster" ifadesi. MCP doldurmaz.
 	Cluster string
 }
@@ -434,7 +434,7 @@ func buildServiceMetricRED(ctx context.Context, src metricSource, id httpMetricI
 			resp.EnvAmbiguous = !applied
 			base = withEnvFilter(base, p.Env, src)
 		}
-		if p.Cluster != "" { // v0.10.2720
+		if p.Cluster != "" { // v0.10.2721
 			if f, ok := chClusterFilter(src, p.Cluster); ok {
 				base.Filters = append(append([]chstore.FilterExpr(nil), base.Filters...), f)
 			} else {
@@ -684,7 +684,7 @@ func (s *Server) getServiceMetricRED(w http.ResponseWriter, r *http.Request) {
 	p.Family = serviceREDFamilyParam(r.URL.Query().Get("family"))
 	p.ShowInfra = r.URL.Query().Get("infra") == "1" // v0.10.2434 — tesisat rotaları dahil
 	var cluOK bool
-	if p.Cluster, cluOK = parseMetricCluster(r.URL.Query().Get("cluster")); !cluOK { // v0.10.2720
+	if p.Cluster, cluOK = parseMetricCluster(r.URL.Query().Get("cluster")); !cluOK { // v0.10.2721
 		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("cluster en çok %d karakter", httpEnvScopeTermMax))
 		return
 	}

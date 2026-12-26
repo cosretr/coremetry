@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// v0.10.2720 (H9) — pod kartı: yalnız gelen istek; bilinmeyen sayı "—"; K8s dışı
+// v0.10.2721 (H9) — pod kartı: yalnız gelen istek; bilinmeyen sayı "—"; K8s dışı
 // serviste "Host'lar" ve host sayfası; bütün span'lerin sayısı yan panelde.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';

@@ -1,4 +1,4 @@
-// ScopeNote — v0.10.2720 (H8): kart sayfadaki ortam / cluster süzgecini
+// ScopeNote — v0.10.2721 (H8): kart sayfadaki ortam / cluster süzgecini
 // uygulayamıyorsa başlığında bunu söyler. Verilen boyut UYGULANMAYAN boyuttur;
 // süzgeç seçili değilse (boş) hiçbir şey çizilmez.
 import { useT } from '@/lib/i18n';

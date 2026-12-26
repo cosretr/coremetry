@@ -561,7 +561,7 @@ export const api = {
       + (mdp ? `&maxDataPoints=${mdp}` : '')
       + (opts?.rateWindow ? `&rateWindow=${opts.rateWindow}` : '')
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
-      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2720
+      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2721
       + (opts?.family ? `&family=${opts.family}` : '') + (opts?.infra ? '&infra=1' : ''))),
   // v0.10.1429 — breakdown 'rpc_method' + family 'grpc': gRPC ailesinin route kırılımı.
   serviceMetricThroughput: (svc: string, fromNs: number, toNs: number, metric?: string, mdp?: number, opts?: { breakdown?: 'route' | 'rpc_method'; rateWindow?: number; env?: string; cluster?: string; family?: 'grpc' | 'http_legacy'; infra?: boolean; pod?: string }) =>
@@ -578,7 +578,7 @@ export const api = {
       // env (v0.9.1041, env(a)) — deployment.environment conjunct so the
       // metric-derived Throughput tile+chart narrow with the span RED.
       + (opts?.env ? `&env=${encodeURIComponent(opts.env)}` : '')
-      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2720
+      + (opts?.cluster ? `&cluster=${encodeURIComponent(opts.cluster)}` : '') // v0.10.2721
       // v0.10.2530 — pod kapsamı (yeni görünüm pod Overview'u); yoksa URL aynı.
       + (opts?.pod ? `&pod=${encodeURIComponent(opts.pod)}` : '')),
   // Coremetry meta-observability snapshot — drives /admin/stats.
@@ -1088,7 +1088,7 @@ export const api = {
   // anomaly_events ReplacingMergeTree.
   // v0.9.465 (dürüstlük A9) — zarf: sayımlar SQL'den, truncated = 200
   // penceresi doldu. anomalyEvent(id): deep-link kurtarma ucu.
-  // v0.10.2720 — service: sunucuda süzer (200 satırlık tavan o servisin satırlarına iner).
+  // v0.10.2721 — service: sunucuda süzer (200 satırlık tavan o servisin satırlarına iner).
   anomalyEvents:       (since: GoDuration = '24h', limit = 200, service = '') =>
     get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>(`/api/anomalies/events?since=${since}&limit=${limit}${service ? `&service=${encodeURIComponent(service)}` : ''}`),
   // v0.9.471 — ?id= sorgu paramı: path-segment hali Go 1.22 ServeMux'ta
@@ -3651,7 +3651,7 @@ export const api = {
   // /api/services/{name}/db-queries — top normalised DB
   // statements for a service in a time window. Powers the
   // DB query analyzer panel on /service.
-  serviceDBQueries: (svc: string, params: { from?: number; to?: number; limit?: number; cluster?: string; env?: string }) => // v0.10.717 — ?cluster=, v0.10.2720 — ?env= daraltması
+  serviceDBQueries: (svc: string, params: { from?: number; to?: number; limit?: number; cluster?: string; env?: string }) => // v0.10.717 — ?cluster=, v0.10.2721 — ?env= daraltması
     get<import('./types').DBQueryStat[] | null>(
       `/api/services/${encodeURIComponent(svc)}/db-queries?${qs(params)}`),
 
@@ -3912,7 +3912,7 @@ export const api = {
       // span'leri (HTTP + RPC birleşik), calls×avg sıralı top-12.
       // Eski backend'de alan yoktur → UI OpsCard'a düşer.
       endpoints?: import('./types').EndpointRow[] | null;
-      // v0.10.2720 — sunucunun okuyamadığı bölümlerin adları (service, problems,
+      // v0.10.2721 — sunucunun okuyamadığı bölümlerin adları (service, problems,
       // operations, endpoints); hepsi okunduysa alan yok.
       failed?: string[];
     }>(`/api/services/${encodeURIComponent(svc)}/bundle?${qs(params)}`);

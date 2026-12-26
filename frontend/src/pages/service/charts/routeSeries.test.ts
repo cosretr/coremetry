@@ -190,7 +190,7 @@ describe('Service Overview — Toplam çizgisi ve karo kaynak birliği (v0.9.799
     expect(src).toMatch(/loading=\{metricTputQ\.isLoading \|\| rtAvgQ\.isLoading\}/);
   });
 
-  // v0.10.2720 — karo değeri aralığın tamamı; değer, hâl ve fark ekranda
+  // v0.10.2721 — karo değeri aralığın tamamı; değer, hâl ve fark ekranda
   // pinli (Overview.tiles.render.test.tsx). Burada kalan: sparkline değerle
   // aynı kaynaktan ve düşüş karo başına ayrı.
   it('🔴 sparkline değerin kaynağından, düşüş KARO BAŞINA ayrı', () => {

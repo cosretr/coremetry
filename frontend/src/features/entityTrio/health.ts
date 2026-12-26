@@ -14,7 +14,7 @@ import { parseEpId, parsePodId, type Kind } from './model';
 export type HealthState = 'open' | 'inherited' | 'none' | 'unknown';
 export interface Health {
   state: HealthState; problems: Problem[];
-  /** v0.10.2720 — açık Problem yokken sapma eşiğindeki hata oranı (yüzde): başlık "Kronik hata" der. */
+  /** v0.10.2721 — açık Problem yokken sapma eşiğindeki hata oranı (yüzde): başlık "Kronik hata" der. */
   chronicPct?: number;
   /** Oran metrikten değil, servisin bütün span'lerinden: başlık bunu yazar. */
   chronicFromSpans?: boolean;

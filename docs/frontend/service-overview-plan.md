@@ -4,7 +4,7 @@
 Mockup: `docs/frontend/mockups/servis-ozet.html` (1 problemi olan servis, 2 sağlıklı servis, 3 az verili servis, 4 okunamayan bölümler).
 Bulgular v0.10.2714 kodundan okundu; 1. bölüm o günkü hâli anlatır.
 
-## Durum (2026-12-26, v0.10.2720 dalı `servis-ozet`; yayınlanmadı)
+## Durum (2026-12-26, v0.10.2721 dalı `servis-ozet`; yayınlanmadı)
 
 Yedi karar da "evet" onaylandı. Kanıt testlerdir: tarayıcı, prod verisi, gerçek VictoriaMetrics etiketleri (H7) ve açılış süresi **doğrulanmadı**.
 

@@ -1,4 +1,4 @@
-// v0.10.2720 (H14) — grafikte bir sürüm bir işaret, adıyla.
+// v0.10.2721 (H14) — grafikte bir sürüm bir işaret, adıyla.
 import { describe, expect, it } from 'vitest';
 import type { AnnotationItem } from '@/lib/types';
 import { rolloutRegions } from './tabs';

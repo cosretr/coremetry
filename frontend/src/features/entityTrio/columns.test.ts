@@ -20,7 +20,7 @@ describe('tablo tanımları — tür başına tek tanım, her yerde aynı sıra'
     const pod = Object.fromEntries(podColumns(s).map(c => [c.id, c.label]));
     const red = Object.fromEntries(redColumns('endpoint', s, true).map(c => [c.id, c.label]));
     for (const id of ['err', 'p95', 'ratio']) expect(pod[id]).toBe(red[id]);
-    // v0.10.2720 — pod sayısı trace'ten, RED tabloları metrikten: ad bunu söyler.
+    // v0.10.2721 — pod sayısı trace'ten, RED tabloları metrikten: ad bunu söyler.
     expect(pod.req).toBe('col.reqTrace');
   });
   it('K8s dışı serviste sütun kümesi aynı, ad sütunu Host', () => {

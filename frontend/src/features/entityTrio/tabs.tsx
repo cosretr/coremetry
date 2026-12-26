@@ -242,7 +242,7 @@ export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pendin
 }
 
 /**
- * Rollout / deploy işaretleri (RED şeridi + Metrik panelleri). v0.10.2720 (H14):
+ * Rollout / deploy işaretleri (RED şeridi + Metrik panelleri). v0.10.2721 (H14):
  * bir sürüm bir işaret, etiketinde sürüm adı. Aynı sürüm deploy ve rollout
  * satırı olarak (cluster başına da) gelir; ilki kalır. Eski sürüme dönüş yeni
  * işarettir. Sürümü olmayan satır (yeniden başlatma) `label` ile çizilir.

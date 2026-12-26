@@ -16,7 +16,7 @@ import { useS, type TrioKey } from './i18n';
 const lastNs = (iso: string | undefined) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? t * 1e6 : null; };
 
 /** /api/services/{name}/pods satırları → pod tablosu (kardeş oranı aynı cluster+namespace).
- *  v0.10.2720 (H9) — istek, hata ve kıyas yalnız gelen istek; bütün span'ler `all`da.
+ *  v0.10.2721 (H9) — istek, hata ve kıyas yalnız gelen istek; bütün span'ler `all`da.
  *  Sayı bilinmiyorsa null ("—"), 0 değil. */
 export function podRowsFromService(rows: ServicePodRow[], windowSec: number, selfId?: string): PodRowT[] {
   const base: PodRowT[] = rows.map(r => ({

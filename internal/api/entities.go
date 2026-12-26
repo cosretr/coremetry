@@ -552,7 +552,7 @@ func (s *Server) getServicePods(w http.ResponseWriter, r *http.Request) {
 		// v0.10.139 (inceleme) — çoklu değerli kayıtta aynı pod iki ham cluster
 		// değeriyle iki satır veriyordu (yinelenen pod, şişen workload sayısı):
 		// (clusterId, namespace, pod) üzerinden birleştir.
-		// v0.10.2720 — latency birleştirmeden ÖNCE eklenir: satır tek ham cluster
+		// v0.10.2721 — latency birleştirmeden ÖNCE eklenir: satır tek ham cluster
 		// değeri taşırken eşleşir, sayılar birleşirken toplanır.
 		out = mergeServicePodRows(out)
 		byCluster := map[string][]int{}

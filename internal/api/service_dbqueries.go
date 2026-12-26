@@ -1,6 +1,6 @@
 package api
 
-// service_dbqueries.go — v0.10.2720: servisin en pahalı veritabanı sorguları.
+// service_dbqueries.go — v0.10.2721: servisin en pahalı veritabanı sorguları.
 // Uç api.go'dan buraya taşındı (api.go büyümez); yeni olan yalnız ?env=.
 //
 //   GET /api/services/{name}/db-queries?from=&to=&limit=&cluster=&env=

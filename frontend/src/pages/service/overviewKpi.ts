@@ -1,6 +1,6 @@
 // overviewKpi — servis Genel sekmesinin üç karosunun saf hesabı.
 //
-// v0.10.2720 (H2/H3) — karo seçili aralığın TAMAMINI gösterir ve değer yokken
+// v0.10.2721 (H2/H3) — karo seçili aralığın TAMAMINI gösterir ve değer yokken
 // "0" yazmaz. Önceden Throughput ve hata karosu serinin son noktasıydı (öğlenki
 // hata akşam "%0,00" okunuyordu) ve değer yoksa 0'a düşülüyordu; yükleniyor,
 // okunamadı ve "istek yok" ölçülmüş sıfırla aynı görünüyordu.
@@ -90,7 +90,7 @@ export function errorTotals(total: number | null, err5: number | null, steps: Kp
 export interface KpiDelta { value: number; unit: 'pct' | 'pt'; dir: 'up' | 'down' | 'flat'; bad: boolean }
 
 /**
- * v0.10.2720 (H11) — iki değerin farkı. Hata oranında PUAN (%2 → %4 "+2 puan",
+ * v0.10.2721 (H11) — iki değerin farkı. Hata oranında PUAN (%2 → %4 "+2 puan",
  * "%100 arttı" değil), diğerlerinde yüzde. Kıyas tabanı yoksa null: fark
  * uydurulmaz. worse yalnız gerçek dönem kıyasında verilir; eğilim renksizdir.
  */

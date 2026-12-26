@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// v0.10.2720 — Genel sekmesinin karoları ve okumaları, gerçek ServiceOverview
+// v0.10.2721 — Genel sekmesinin karoları ve okumaları, gerçek ServiceOverview
 // ile (sahte api). Sorgu metnine göre cevap verilir: `offset` = önceki pencere,
 // [600s] = sürüm cümlesinin 10 dakikalık pencereleri.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

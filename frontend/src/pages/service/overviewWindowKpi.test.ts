@@ -26,14 +26,14 @@ describe('Overview pencere sorguları = windowQueries({ app }, W)', () => {
       { id: 'wP50', expr: w.p50, instant: true },
       { id: 'wP95', expr: w.p95, instant: true },
       { id: 'wP99', expr: w.p99, instant: true },
-      { id: 'wErr5', expr: w.err5Count, instant: true }, // v0.10.2720
+      { id: 'wErr5', expr: w.err5Count, instant: true }, // v0.10.2721
     ]);
   });
 
   it('compare açık → önceki pencerenin avg\'ı windowQueries(…, offset) ile', () => {
     const items = overviewWindowItems('cart', 900, 900);
     expect(items).toHaveLength(8);
-    const p = windowQueries({ app: 'cart' }, 900, '', 900); // v0.10.2720 — üç karonun önceki penceresi
+    const p = windowQueries({ app: 'cart' }, 900, '', 900); // v0.10.2721 — üç karonun önceki penceresi
     expect(items.slice(6)).toEqual([{ id: 'pTotal', expr: p.total, instant: true }, { id: 'pErr5', expr: p.err5Count, instant: true }]);
     expect(items[5]).toEqual({ id: 'pAvg', expr: windowQueries({ app: 'cart' }, 900, '', 900).avg, instant: true });
     expect(items[5].expr).toContain('offset 900s');

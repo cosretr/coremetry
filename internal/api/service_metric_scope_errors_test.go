@@ -13,7 +13,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
-// v0.10.2720 — keşifte okunamayan sorgu "bu serviste metrik yok" diye
+// v0.10.2721 — keşifte okunamayan sorgu "bu serviste metrik yok" diye
 // saklanmaz; cluster eşlemesi başlık oranında da karolarla aynı.
 
 // bindSpyCache — yazılanı tutan önbellek (bağ yazımı görülsün diye).

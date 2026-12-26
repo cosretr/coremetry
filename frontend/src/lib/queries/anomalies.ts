@@ -47,7 +47,7 @@ export const eventsSince = (fromHour: number, nowMs: number): `${number}h` =>
 
 // v0.10.162 — `enabled`: bant çizmeyen sayfa (servissiz pod) 60 s'lik
 // zenginleştirilmiş /events sorgusunu HİÇ atmasın (fetch-on-need disiplini).
-// v0.10.2720 — `scope`: servis sayfası. Sunucu o servise süzer ve pencerenin
+// v0.10.2721 — `scope`: servis sayfası. Sunucu o servise süzer ve pencerenin
 // başına kadar geri gider (en az 24 saat); bütün servislerin son 24 saatteki 200
 // olayından süzmek 7 günlük aralıkta "anomali yok" yazdırıyordu. Başlangıç saat
 // başına yuvarlanır: anahtar sayısı sınırlı kalır.

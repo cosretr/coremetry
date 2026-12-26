@@ -1,4 +1,4 @@
-// LastReleaseSentence — v0.10.2720 (D11): aralıktaki son sürümün önceki ve
+// LastReleaseSentence — v0.10.2721 (D11): aralıktaki son sürümün önceki ve
 // sonraki 10 dakikası, tek cümle. Kıyaslanamıyorsa (10 dk dolmadı, bir tarafta
 // istek yok, okunamadı) hiç çizilmez. Renk yalnız kötüleşen değerde.
 import { useMemo, type ReactNode } from 'react';

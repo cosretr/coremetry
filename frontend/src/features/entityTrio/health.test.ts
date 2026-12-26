@@ -34,7 +34,7 @@ describe('sağlık noktası yalnız açık Problem\'den', () => {
   });
 });
 
-describe('kronik hata (v0.10.2720, audit S8)', () => {
+describe('kronik hata (v0.10.2721, audit S8)', () => {
   const none = healthFromProblems([], 'service', 'svc-a');
   it('açık Problem yokken %5 ve üstü; altı, bilinmeyen oran ve açık Problem değişmez', () => {
     expect(withErrorRate(none, 12).chronicPct).toBe(12);

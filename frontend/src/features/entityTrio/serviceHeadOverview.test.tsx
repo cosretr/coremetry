@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// v0.10.2720 — başlıktaki "Kronik hata" cümlesi ve oranının kaynağı; endpoint'i
+// v0.10.2721 — başlıktaki "Kronik hata" cümlesi ve oranının kaynağı; endpoint'i
 // olmayan serviste operasyonların ikinci kez çizilmemesi.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';

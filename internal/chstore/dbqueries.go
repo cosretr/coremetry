@@ -579,7 +579,7 @@ func (s *Store) getSlowQueriesGlobalMV(
 }
 
 // topDBScope — GetTopDBQueries'in isteğe bağlı kapsam koşulları (SAF): cluster
-// (v0.10.717) ve ortam (v0.10.2720). Yeni okuma değil, aynı taramaya koşul.
+// (v0.10.717) ve ortam (v0.10.2721). Yeni okuma değil, aynı taramaya koşul.
 func topDBScope(clusterExpr, cluster, env string) (string, []any) {
 	cond, args := "", []any{}
 	if cluster != "" {

@@ -124,7 +124,7 @@ describe('RouteMetricCards — pod kapsamı', () => {
   });
 });
 
-// v0.10.2720 (H6/H7/H19) — ortam + cluster: Throughput isteği ikisini de taşır;
+// v0.10.2721 (H6/H7/H19) — ortam + cluster: Throughput isteği ikisini de taşır;
 // Response time sunucunun çözdüğü etiketle süzülür (deployment.environment değil).
 describe('RouteMetricCards — ortam ve cluster kapsamı', () => {
   const applied = {

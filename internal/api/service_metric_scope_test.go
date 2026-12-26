@@ -12,7 +12,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
-// v0.10.2720 (H6/H19) — /metric-throughput ve /metric-red ortam + cluster
+// v0.10.2721 (H6/H19) — /metric-throughput ve /metric-red ortam + cluster
 // kapsamı. Adlar sentetik.
 
 func scopeVMSource() fakeVMRedSource {

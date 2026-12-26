@@ -10,7 +10,7 @@ import { ServiceNoTracesNote } from './ServiceNoTracesNote';
 import { serviceHasNoTraces, type NoTracesInput } from './serviceNoTraces';
 import type { Service } from '@/lib/types';
 
-// v0.10.2720 — not arayüz dilinde.
+// v0.10.2721 — not arayüz dilinde.
 const lang = vi.hoisted(() => ({ v: 'tr' as 'tr' | 'en' }));
 vi.mock('@/lib/i18n', async orig => {
   const o = await orig<typeof import('@/lib/i18n')>();

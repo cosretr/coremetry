@@ -139,7 +139,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const rtLabel = rt ? formatRuntime(rt) : '';
   const [unreadTiles, setUnreadTiles] = useState<OverviewTile[]>([]);
   const queryClient = useQueryClient();
-  // Okunamayan bölümler (v0.10.2720): tek satırda adları; bölüm kendisi de "veri yok" demez.
+  // Okunamayan bölümler (v0.10.2721): tek satırda adları; bölüm kendisi de "veri yok" demez.
   const bundleFailed = failedBundleSections(bundle);
   const failed = failedSections({ problems: problems.error, tiles: unreadTiles, bundle, pods: pods.isError, anomalies: bands.failed });
   const retryFailed = () => {
@@ -234,7 +234,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
           )}
           <div className="dtl-sech">{tl('ov.sech.entry')}{classicGolden && <CallerLine nav={nav} service={service} windowSec={w.windowSec} live={live} env={w.env} cluster={scopeCluster} />}</div>
           <div className="ov-grid ov-cols-2 ov-mb">
-            {/* v0.10.2720 — endpoint yoksa aynı operasyonlar ikinci kez çizilmez: hemen üstteki tabloda. */}
+            {/* v0.10.2721 — endpoint yoksa aynı operasyonlar ikinci kez çizilmez: hemen üstteki tabloda. */}
             <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
               state={bundle.isPending ? { kind: 'loading' } : bundleFailed.includes('endpoints') ? { kind: 'error', message: s('fail.body') } : { kind: 'empty', message: tl(bundle.data?.operations?.length ? 'ov.ep.emptyOps' : 'ov.ep.empty') }}
               hrefOf={r => nav.hopHref('endpoint', epId({ service, method: r.family === 'grpc' ? r.method ?? '' : '' /* HTTP satırı bütün method'ların toplamı */, path: r.path, ...(r.family === 'grpc' ? { family: 'grpc' as const } : {}) }))} />
@@ -245,7 +245,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       );
       case 'problem': return (
         <>
-          {/* v0.10.2529 (operatör: "Problems sekmesinde exceptions en yukarıda olsun"); dikkat şeridi v0.10.2720'den beri her sekmenin üstünde. */}
+          {/* v0.10.2529 (operatör: "Problems sekmesinde exceptions en yukarıda olsun"); dikkat şeridi v0.10.2721'den beri her sekmenin üstünde. */}
           <ServiceExceptions service={service} env={w.env} />
           <ProblemsTab health={health} kind="service" />
           <ServiceAnomalies service={service} from={w.from} to={w.to} />

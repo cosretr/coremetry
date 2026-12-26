@@ -37,7 +37,7 @@ func TestFeedStatusTotals(t *testing.T) {
 	}
 }
 
-// v0.10.2720 — servis SQL süzgecine ve anahtara girer; başlangıç penceresi hiç
+// v0.10.2721 — servis SQL süzgecine ve anahtara girer; başlangıç penceresi hiç
 // verilmez (aralıktan önce başlayıp süren anomali düşerdi).
 func TestAnomalyFeedQueryService(t *testing.T) {
 	all, allKey := anomalyFeedQuery(url.Values{})

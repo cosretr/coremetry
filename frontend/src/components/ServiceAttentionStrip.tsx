@@ -129,7 +129,7 @@ export function ServiceAttentionStrip({ service, fallbackProblems, sloHref }: {
   service: string;
   // Bundle'ın problem dilimi — yalnız Inbox okuması başarısız olunca.
   fallbackProblems: Problem[];
-  // v0.10.2720 — SLO tablosu başka sekmedeyse onun adresi; verilmezse aynı sayfadaki #svc-slos.
+  // v0.10.2721 — SLO tablosu başka sekmedeyse onun adresi; verilmezse aynı sayfadaki #svc-slos.
   sloHref?: string;
 }) {
   const lang = useLang();

@@ -1,4 +1,4 @@
-// entityTrio/failedSections — v0.10.2720 (H4, H5): servis sayfasının okunamayan
+// entityTrio/failedSections — v0.10.2721 (H4, H5): servis sayfasının okunamayan
 // bölümleri. SAF. Sekmelerin üstündeki tek satır bu adları yazar; bölümün kendisi
 // "veri yok" değil "okunamadı" der.
 

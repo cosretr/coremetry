@@ -79,12 +79,12 @@ func serviceDBQueriesWindow(from, to time.Time) (time.Time, time.Time) {
 // (canlı CH'siz).
 func serviceDBQueriesKey(service string, from, to time.Time, limit int, cluster, env string) string {
 	bf, bt := serviceDBQueriesWindow(from, to)
-	// v0.10.717 — cluster, v0.10.2720 — ortam anahtarda: iki kapsam aynı girdiyi paylaşamaz (v0.5.187).
+	// v0.10.717 — cluster, v0.10.2721 — ortam anahtarda: iki kapsam aynı girdiyi paylaşamaz (v0.5.187).
 	return fmt.Sprintf("service-db-queries:svc=%s:from=%d:to=%d:limit=%d:cl=%s:env=%s",
 		service, bf.Unix(), bt.Unix(), limit, cluster, env)
 }
 
-// serviceDBQueriesScope — limit + kapsam (v0.10.717 cluster, v0.10.2720 ortam).
+// serviceDBQueriesScope — limit + kapsam (v0.10.717 cluster, v0.10.2721 ortam).
 func serviceDBQueriesScope(q url.Values) (limit int, cluster, env string) {
 	limit, _ = strconv.Atoi(q.Get("limit"))
 	return limit, strings.TrimSpace(q.Get("cluster")), strings.TrimSpace(q.Get("env"))

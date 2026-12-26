@@ -360,7 +360,7 @@ func TestWithEnvFilterRefusesWhatItCannotExpress(t *testing.T) {
 func TestEnvWiderThanAskedIsMarked(t *testing.T) {
 	src := readThroughputSource(t)
 	if !strings.Contains(src, "s.resolveMetricPageScope(ctx, src, name, env, cluster,") {
-		t.Error("handler ortam + cluster kapsamını ÇÖZMÜYOR (v0.10.2720)")
+		t.Error("handler ortam + cluster kapsamını ÇÖZMÜYOR (v0.10.2721)")
 	}
 	if !strings.Contains(src, "envWiderThanAsked := scope.Wider") {
 		t.Error("env-genişliği hesabı yok — kısıt uygulanmadığında cevap sessizce geniş kalır")

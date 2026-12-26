@@ -161,7 +161,7 @@ const CEILINGS = {
    *  FinOps katkısı; adminstats/panels sıcak anahtarlar; EntityDetail pod ×
    *  servis;
    *  settings/AiProfilesPanel (varsayılan profil silinemez, liste boşalamaz). */
-  dtNoState: 14, // v0.10.2720 — TopEndpointsCard boş durumu tablonun içinde: 15 → 14; Faz 2 dilim 1 R11: 16 → 15 (AiProfilesPanel coremetry DataTable state); v0.10.973 — dilim 6: 17 → 16
+  dtNoState: 14, // v0.10.2721 — TopEndpointsCard boş durumu tablonun içinde: 15 → 14; Faz 2 dilim 1 R11: 16 → 15 (AiProfilesPanel coremetry DataTable state); v0.10.973 — dilim 6: 17 → 16
 } as const;
 
 function walk(dir: string, out: string[] = []): string[] {

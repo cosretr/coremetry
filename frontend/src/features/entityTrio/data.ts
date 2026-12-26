@@ -78,7 +78,7 @@ export function useServiceMeta(service: string) {
   return useQuery({ queryKey: ['trio-svc-meta', service], queryFn: () => api.serviceMetadata(service), staleTime: 300_000, enabled: !!service, retry: 1 });
 }
 
-/** v0.10.2720 — başlıktaki "Kronik hata" için oran: Services listesiyle aynı kaynak ve öncelik
+/** v0.10.2721 — başlıktaki "Kronik hata" için oran: Services listesiyle aynı kaynak ve öncelik
  *  (örneklenmemiş metrik, yoksa span). Metrik OKUNAMADIYSA span'e düşülmez: örneklenmiş
  *  span oranı hatayı yüksek gösterir, sağlıklı servis "kronik" okunurdu. Yalnız açık Problem yokken okunur. */
 export function useServiceErrorRate(service: string, w: { from: number; to: number; env: string; cluster: string }, enabled: boolean, spanPct: number | undefined): { pct: number | null; fromSpans: boolean } {

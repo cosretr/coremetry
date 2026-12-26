@@ -142,7 +142,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
   normalized: boolean;
   onToggleNormalized: (v: boolean) => void;
   loading: boolean;
-  // v0.10.2720 — okunamadı: "operasyon görülmedi" / "trafik yok" yerine bu metin.
+  // v0.10.2721 — okunamadı: "operasyon görülmedi" / "trafik yok" yerine bu metin.
   error?: string;
 }) {
   const lang = useLang();
