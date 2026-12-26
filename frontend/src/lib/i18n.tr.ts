@@ -916,6 +916,7 @@ export const TR: Record<string, string> = {
   'exploreP.formulaNoSource': 'Formül satırı birden çok sorgunun aritmetiği — tek bir ham kaynağı yok',
   'exploreP.others': 'Diğer', // S2
   'exploreP.clusterUnknown': 'cluster belli değil',
+  'filter.removeTip': 'Kaldırmak için ✕ düğmesine bas',
   'filter.clusterRuleTip': 'Cluster adı. Span\'de yoksa ortam adı bilinen bir cluster adıyla eşleşirse o kullanılır.',
   'exploreP.others.row': 'Diğer ({n} grup)',
   'exploreP.others.below': '{n} grupta {min} kayıttan az var; tek tek gösterilmiyor, "Diğer" içinde.',

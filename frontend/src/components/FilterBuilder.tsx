@@ -101,7 +101,7 @@ export function FilterBuilder({ value, onChange, suggestedValues, metricName, me
       <div className="fb-chips">
         {value.map((f, i) => (
           <span key={i} className="fb-chip"
-            title={f.k === CLUSTER_RULE_KEY ? t('filter.clusterRuleTip', lang) : 'Click ✕ to remove'}
+            title={t(f.k === CLUSTER_RULE_KEY ? 'filter.clusterRuleTip' : 'filter.removeTip', lang)}
             onClick={() => setDraft({ ...f })}>
             <b>{f.k === CLUSTER_RULE_KEY ? 'cluster' : f.k}</b>
             <span className="fb-chip-op"> {f.op} </span>

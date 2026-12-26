@@ -843,6 +843,7 @@ export const EN: Record<string, string> = {
   'exploreP.formulaNoSource': 'The formula row is arithmetic over several queries — it has no single raw source',
   'exploreP.others': 'Other', // S2
   'exploreP.clusterUnknown': 'cluster unknown',
+  'filter.removeTip': 'Click ✕ to remove',
   'filter.clusterRuleTip': 'Cluster name. If the span has none, the environment name is used when it matches a known cluster name.',
   'exploreP.others.row': 'Other ({n} groups)',
   'exploreP.others.row_one': 'Other (1 group)',
