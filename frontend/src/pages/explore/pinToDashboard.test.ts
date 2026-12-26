@@ -93,6 +93,7 @@ describe('vizToPanel — ExploreViz → PanelVizType', () => {
     ['pie', undefined],
     ['table', undefined],
     ['heatmap', undefined],
+    ['dims', undefined],
   ];
   for (const [from, to] of rows) {
     it(`${from} → ${to ?? '(taşınmaz)'}`, () => {

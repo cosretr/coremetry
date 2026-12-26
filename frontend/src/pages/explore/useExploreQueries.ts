@@ -33,7 +33,7 @@ import { resolveStepSec } from './stepAlign';
 import {
   type BuilderState, type BuilderQuery, produces, effectiveFilters, querySignature,
   exemplarDescriptor, pinnedService, pinnedOperation, queryUnit, hasGroupedFilter,
-  effectiveFilterGroup, compareOffsetNs, effectiveTopN, TOP_N_MAX,
+  effectiveFilterGroup, compareOffsetNs, effectiveTopN, TOP_N_MAX, usesWindowValue,
 } from './model';
 
 export interface ExploreQueriesResult {
@@ -125,6 +125,15 @@ function topSig(q: BuilderQuery, top: number): string {
   return top < TOP_N_MAX && q.source === 'span' && q.splitBy.length > 0 && !exemplarDescriptor(q) ? `§top${top}` : '';
 }
 
+// wantsWindow — sunucudan bütün aralığın değeri istensin mi (Y2). Boyutlar
+// görünümünde "Ort" sütunu yok: istemek boşuna bir ham okuma olurdu.
+function wantsWindow(state: BuilderState, q: BuilderQuery): boolean {
+  return state.viz !== 'dims' && usesWindowValue(q);
+}
+
+// winSig — istek gövdesi görünümle değişiyorsa anahtar da değişir (v0.5.187).
+const winSig = (state: BuilderState): string => (state.viz === 'dims' ? '§nowin' : '');
+
 // exploreQueryFn — ONE producing query's fetch, for an ARBITRARY window.
 //
 // v0.9.824'te inline closure'dan çıkarıldı: önceki-dönem hayaleti AYNI üç
@@ -135,8 +144,10 @@ function topSig(q: BuilderQuery, top: number): string {
 //
 // withExemplars: hayalet ◆ TAŞIMAZ (bkz. çağırma noktası) — resolver'a
 // exemplars istememek boşuna argMax okuması ödememek demek.
+// withWindow: bütün aralığın değeri yalnız "Ort" / "Δ %" sütunlarını çizen
+// görünümde istenir (wantsWindow); Boyutlar görünümü kendi okumasını yapar.
 function exploreQueryFn(
-  q: BuilderQuery, from: number, to: number, effStep: number, withExemplars: boolean, top: number,
+  q: BuilderQuery, from: number, to: number, effStep: number, withExemplars: boolean, top: number, withWindow: boolean,
 ): (ctx: { signal?: AbortSignal }) => Promise<QueryData> {
   const filters = effectiveFilters(q);
   // D5 — resolver-eligible span queries (exemplarDescriptor != null: the
@@ -170,7 +181,7 @@ function exploreQueryFn(
   // açıkken iptal edilmeyen istek sayısı ikiye katlanırdı.
   return ({ signal }): Promise<QueryData> =>
     desc
-      ? api.resolveMetric(desc, { from, to }, { step: effStep, exemplars: withExemplars, signal })
+      ? api.resolveMetric(desc, { from, to }, { step: effStep, exemplars: withExemplars, window: withWindow, signal })
           .then(r => ({
             series: r?.series ?? [], exemplars: r?.exemplars ?? [],
             // v0.9.809 — resolver yolu da dürüstlük taşıyor: satır
@@ -188,6 +199,7 @@ function exploreQueryFn(
             from, to,
             step: effStep,
             top: topSig(q, top) ? top : undefined,
+            window: withWindow ? 1 : undefined,
           }, signal).then(r => ({
             series: r?.series ?? [], exemplars: [], totalSeries: r?.totalSeries,
             others: othersOf(r), rowsCapped: r?.rowsCapped,
@@ -236,8 +248,8 @@ export function useExploreQueries(
   const top = topFor(state);
   const results = useQueries({
     queries: state.queries.map(q => ({
-      queryKey: keys.explore.query(querySignature(q, effStep) + topSig(q, top), from, to),
-      queryFn: exploreQueryFn(q, from, to, effStep, true, top),
+      queryKey: keys.explore.query(querySignature(q, effStep) + topSig(q, top) + winSig(state), from, to),
+      queryFn: exploreQueryFn(q, from, to, effStep, true, top, wantsWindow(state, q)),
       enabled: produces(q) && from > 0,
       // v0.9.810 — staleTime SUNUCU TTL'İNDEN BÜYÜK (30s değil 35s).
       // Üç endpoint de serveCached'de 30 sn tutuyor; istemci eşiği tam
@@ -275,7 +287,7 @@ export function useExploreQueries(
       // vaadini bozardı, üstelik argMax okuması boşuna ödenirdi.
       // TOP_N_MAX: önceki dönemin ilk 10'u bugünkünden farklı olabilir; geniş
       // istenir ki görünen satırların "Önceki" değeri kaybolmasın.
-      queryFn: exploreQueryFn(q, cmpFrom, cmpTo, effStep, false, TOP_N_MAX),
+      queryFn: exploreQueryFn(q, cmpFrom, cmpTo, effStep, false, TOP_N_MAX, wantsWindow(state, q)),
       enabled: offsetNs > 0 && produces(q) && from > 0,
       staleTime: 35_000,
     })),

@@ -5488,6 +5488,9 @@ export interface SpanMetricSeries {
   // kubectl'e yapıştıracağı ad kaybolmasın diye var — kırpma yoksa
   // alan hiç doldurulmaz ve davranış bayt-bayt eskisi.
   fullKey?: string[];
+  // window — bütün aralığın tek değeri (?window=1, explore-ab S4 / Y2). Yoksa
+  // (band, ilk-N ayarı kapalıyken bölünmüş seri) dilimlerden hesap geçerlidir.
+  window?: number;
 }
 
 // SpanMetricResult — /api/spans/metric envelope (v0.8.x). The backend trims a
@@ -5534,7 +5537,39 @@ export type SpanMetricExactFields = {
   belowMinCalls?: number;
   minCalls?: number;
   othersReason?: string;
+  /** Diğer'in bütün aralıktaki değeri (?window=1). */
+  othersWindow?: number;
 };
+
+// SpansCompareResult — GET /api/spans/compare (chstore/spans_compare.go):
+// boyut birleşimi başına bir satır. `keys` kanonik sıradadır ve cluster
+// `cluster.resolved` döner; satır değerleri ADLA eşlenir (explore/dims.ts).
+export interface SpansCompareSide {
+  stored: number;      // saklanan kayıt
+  count: number;       // örnekleme düzeltmesi açıksa ağırlıklı, değilse saklanan
+  effective: number;   // etkin kayıt sayısı (yeterlilik ölçütü)
+  errors: number;
+  durationMs: number;
+  // null = bu yüzdelik için kayıt az (ya da hiç yok); 0 değil.
+  avgMs: number | null;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+}
+export interface SpansCompareRow {
+  key: string[];
+  class: 'enough' | 'oneSided' | 'low';
+  a: SpansCompareSide;
+}
+export interface SpansCompareResult {
+  keys: string[];
+  rows: SpansCompareRow[];
+  others?: { groups: number; a: SpansCompareSide };
+  total: { groups: number; a: SpansCompareSide };
+  rankBy: string;
+  minSamples: { p50: number; p95: number; p99: number };
+  weight: { mode: string; applied: boolean; rules: number; since?: string; coversRange: boolean };
+}
 
 // SpanMetricTopNSettings — GET/PUT /api/settings/span-metric-topn (FAZ 1).
 export interface SpanMetricTopNSettings {

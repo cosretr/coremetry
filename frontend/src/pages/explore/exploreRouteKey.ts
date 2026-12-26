@@ -57,7 +57,9 @@ export function exploreQuerySig(search: string): string {
   const sp = new URLSearchParams(search);
   const parts: string[] = [];
   for (const [k, v] of sp.entries()) {
-    if (k === 'range' || v === '') continue;
+    // `s_<tablo>` yalnız görünen satırların sırasıdır, sorgu değil: başlığa
+    // basmak sayfayı yeniden kurmaz (explore-ab S5).
+    if (k === 'range' || k.startsWith('s_') || v === '') continue;
     parts.push(`${k}=${v}`);
   }
   if (parts.length === 0) return '';
@@ -106,5 +108,9 @@ export function nextExploreKey(
   // Kendi yazımımızın yankısı: imzayı benimse, ANAHTARA DOKUNMA.
   if (sig === lastSelfWriteSig) return { key: prev.key, sig };
   // Dışarıdan gelen sorgu (saved view / derin link / geri tuşu) → remount.
-  return { key: `workspace:${sig}`, sig };
+  // A'da kurulan ekran kendi yazımıyla B'ye geçtiyse anahtar hâlâ A'dır; Geri
+  // A'yı getirince aynı anahtar çıkar ve ekran B'de kalırdı. Ek, anahtarı
+  // yine de değiştirir (explore-ab S5: inmeden sonra tarayıcının Geri'si).
+  const key = `workspace:${sig}`;
+  return { key: key === prev.key ? `${key}~` : key, sig };
 }

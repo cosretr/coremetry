@@ -10,6 +10,7 @@ import {
   type BuilderState, type BuilderQuery, type PivotPair,
   produces, queryDesc, queryUnit,
   seriesGroupLabel, seriesGroupPairs, hasGroupedFilter, effectiveTopN,
+  usesWindowValue,
 } from './model';
 import { exprRefs } from '@/lib/metricFormula';
 import { valueAtCursor } from '@/lib/chart/cursorBus';
@@ -56,6 +57,8 @@ export interface PanelSeries extends TSSeries {
   pivot?: PivotAffordance;
   // S2/Y9 — "Diğer" serisi: içinde toplanan grup sayısı. Yalnız bu seride dolu.
   others?: number;
+  // Y2 — bütün aralığın tek değeri; yoksa tablo dilimlerden hesaplar.
+  window?: number;
 }
 
 export interface PanelData {
@@ -87,7 +90,7 @@ export interface PanelData {
   // kaydırılmış. CorePanelMulti'nin ghostItems kanalına iner: kesikli +
   // soluk (role 'muted') çizilir ve ada " (önceki)" eki O TARAFTA basılır —
   // burada eklemek çift ek yazdırırdı (v0.9.764 dili).
-  ghosts?: TSSeries[];
+  ghosts?: PanelSeries[];
   // Karşılaştırma açık ama hayalet ÇİZİLMEDİYSE sebebi. Sessiz düşürme
   // "önceki dönemde veri yokmuş" diye okunur — yani ölçülmemiş bir şeyi
   // ölçülmüş gibi gösterir.
@@ -149,7 +152,7 @@ export function buildGhostSeries(
   }
   const shownLabels = new Set(shown.map(s => s.label));
   const shownColor = new Map(shown.map(s => [s.label, s.color] as const)); // v0.10.510 (D7) — hayalet = ana serinin yuvası
-  const ghosts: TSSeries[] = [];
+  const ghosts: PanelSeries[] = [];
   for (const s of compareSeries) {
     const label = seriesGroupLabel(q, s.groupKey, desc);
     if (!shownLabels.has(label)) continue;
@@ -157,6 +160,7 @@ export function buildGhostSeries(
       label,
       color: shownColor.get(label) ?? seriesColor(label),
       points: s.points.map(p => ({ time: p.time + offsetNs, value: p.value })),
+      window: usesWindowValue(q) ? s.window : undefined,
     });
   }
   if (ghosts.length === 0) {
@@ -313,6 +317,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
         exemplars: ex.length ? ex : undefined,
         // splitBy'sız panelde daraltılacak boyut yok — kanal hiç açılmaz.
         pivot: pairs.length ? { pairs, disabled: pivotBlocked } : undefined,
+        window: usesWindowValue(q) ? s.window : undefined,
       };
     });
     // v0.10.510 (D7) — panel içi yuva ataması: aynı panelde sekize kadar
@@ -382,6 +387,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
       ? [...shownSeries, {
           label: t('exploreP.others', lang), color: 'var(--text3)', unit: unit || undefined,
           points: others.points.map(p => ({ time: p.time, value: p.value })), others: others.groups,
+          window: usesWindowValue(q) ? others.window : undefined,
         }]
       : shownSeries;
     const notes = othersNotes(others, lang);

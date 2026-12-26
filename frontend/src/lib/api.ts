@@ -3484,6 +3484,11 @@ export const api = {
   spanMetricTopN: (params: SpanMetricParams, signal?: AbortSignal) =>
     get<SpanMetricResult | null>(`/api/spans/metric?${qs(params)}`, signal),
 
+  // spansCompare — boyut sütunlu tablo (explore-ab S5). Yarım liste dönmez:
+  // bellek / süre sınırında iki dilli hata gövdesi (dims.ts compareErrorText).
+  spansCompare: (params: SpansCompareParams, signal?: AbortSignal) =>
+    get<import('./types').SpansCompareResult>(`/api/spans/compare?${qs(params)}`, signal),
+
   // resolveMetric — "every metric is a doorway" D4. Resolves a MetricQuery
   // descriptor server-side: the descriptor rides as ?m=<base64url(JSON)> (the
   // SAME codec metricExploreHref uses for deep links) and the backend picks
@@ -3496,12 +3501,13 @@ export const api = {
   resolveMetric: (
     mq: MetricQuery,
     r: RangeParams,
-    opts?: { step?: number; exemplars?: boolean; signal?: AbortSignal },
+    opts?: { step?: number; exemplars?: boolean; window?: boolean; signal?: AbortSignal },
   ) =>
     get<MetricResolveResult | null>(
       `/api/metrics/resolve?m=${encodeMetricQuery(mq)}&from=${r.from}&to=${r.to}` +
         (opts?.step ? `&step=${opts.step}` : '') +
-        (opts?.exemplars ? `&exemplars=1` : ''),
+        (opts?.exemplars ? `&exemplars=1` : '') +
+        (opts?.window ? `&window=1` : ''),
       opts?.signal,
     ),
 
@@ -5015,6 +5021,16 @@ export interface MetricQueryParams {
   cluster?: string;
 }
 
+export interface SpansCompareParams {
+  from: number;
+  to: number;
+  groupBy?: string;     // en çok 3 anahtar; fazlası 400
+  filters?: string;     // JSON FilterExpr[]
+  dsl?: string;
+  filterGroup?: string; // verilirse `filters` yerine geçer
+  clusterRule?: 1;
+}
+
 export interface SpanMetricParams {
   agg: string;          // count | error_rate | p95 | …
   field?: string;       // duration_ms (default), or any attribute name
@@ -5043,6 +5059,9 @@ export interface SpanMetricParams {
   // paneli 8 ister: iki aşamalı yolda seriler + Diğer sunucuda doğru seçilir,
   // FE yeniden katlamaz (yüzdelik Diğer grup değerlerinden ortalanamaz).
   top?: number;
+  // window — 1: seri başına bütün aralığın tek değeri (series[].window).
+  // Bölünmemiş ya da Diğer p95 / ortalama / oranda sunucuda bir ek okuma.
+  window?: 1;
 }
 
 // Aggregation grouping dimensions accepted by /api/traces/aggregate.
