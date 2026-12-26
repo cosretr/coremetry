@@ -254,7 +254,7 @@ const CEIL_RAW: Record<string, number> = {
   'pages/adminch/replicaConsistency.ts': 1,
   'pages/adminch/traceHealth.ts': 3,
   'pages/adminch/wizards.ts': 1,
-  'pages/AdminClickhouse.tsx': 27,
+  'pages/AdminClickhouse.tsx': 26,
   'pages/AdminElastic.tsx': 1,
   'pages/AdminK8sCoverage.tsx': 3,
   'pages/AdminStats.tsx': 9,

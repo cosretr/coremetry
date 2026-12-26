@@ -238,7 +238,7 @@ func TestShardDecisionCatalogAware(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			cls, since := catalogVerdictFor(c.table, managed)
-			rsh, _ := shardDecision(c.table, cls, since, c.shard, c.expected, c.rs, c.engines)
+			rsh, _ := shardDecision(c.table, cls, since, c.shard, c.expected, c.rs, c.engines, nil)
 			if rsh.Verdict != c.wantVerdict {
 				t.Fatalf("%s/shard %d kararı %q, beklenen %q (ipucu: %s)", c.table, c.shard, rsh.Verdict, c.wantVerdict, rsh.Hint)
 			}
@@ -265,11 +265,11 @@ func TestShardDecisionUnmappedHostStillCarriesCatalogVerdict(t *testing.T) {
 	managed := testManaged(t)
 	// Kontrol: yönetilen bir tablo eşlenemeyen host'ta hâlâ "unmapped".
 	cls, since := catalogVerdictFor("problems", managed)
-	if rsh, _ := shardDecision("problems", cls, since, -1, nil, []ReplicaState{}, nil); rsh.Verdict != ReplicaUnmapped {
+	if rsh, _ := shardDecision("problems", cls, since, -1, nil, []ReplicaState{}, nil, nil); rsh.Verdict != ReplicaUnmapped {
 		t.Fatalf("yönetilen tablo/eşlenemeyen host kararı %q, beklenen %q", rsh.Verdict, ReplicaUnmapped)
 	}
 	cls, since = catalogVerdictFor("feedbacks", managed)
-	rsh, _ := shardDecision("feedbacks", cls, since, -1, nil, []ReplicaState{}, nil)
+	rsh, _ := shardDecision("feedbacks", cls, since, -1, nil, []ReplicaState{}, nil, nil)
 	if rsh.Verdict != ReplicaRemoved {
 		t.Fatalf("kaldırılmış tablo/eşlenemeyen host kararı %q, beklenen %q", rsh.Verdict, ReplicaRemoved)
 	}
@@ -289,7 +289,7 @@ func TestShardDecisionKeepsCoverageForProductTables(t *testing.T) {
 		t.Fatalf("saved_views yönetilen bir tablo olmalı, karar %q", cls)
 	}
 	rsh, _ := shardDecision("saved_views", cls, since, 1, []string{"ch-01", "ch-02"},
-		[]ReplicaState{}, map[string]string{"ch-01": "MergeTree"})
+		[]ReplicaState{}, map[string]string{"ch-01": "MergeTree"}, nil)
 	if rsh.Verdict != ReplicaNotReplicated {
 		t.Fatalf("karar %q, beklenen %q — ürünün tablosunda kapsama ölçüsü koşmalı", rsh.Verdict, ReplicaNotReplicated)
 	}

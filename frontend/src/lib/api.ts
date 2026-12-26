@@ -4561,6 +4561,9 @@ export const api = {
     request<import('./types').CHMVLeftoverResult>('/api/admin/clickhouse/mv-leftover/drop-inner', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host, uuid, confirm: true }), timeoutMs: 300_000,
     }),
+  // ClickHouse sağlık kontrolü (salt okuma; sunucu 60 sn saklar, refresh zorlar).
+  chHealthcheck: (refresh = false, signal?: AbortSignal) =>
+    get<import('./types').CHHealthcheckResponse>(`/api/admin/clickhouse/healthcheck${refresh ? '?refresh=1' : ''}`, signal),
   // v0.10.791 — Replika tutarlılığı (Admin ClickHouse): küme geneli system.replicas/parts/macros + shard başına karar (30 sn cache; refresh zorlar).
   chReplicaConsistency: (refresh = false, signal?: AbortSignal) =>
     get<import('./types').CHReplicaConsistencyResponse>(`/api/admin/clickhouse/replica-consistency${refresh ? '?refresh=1' : ''}`, signal),

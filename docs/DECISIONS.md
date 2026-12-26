@@ -19148,6 +19148,21 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Boş hücre denetlendi demektir, "—" denetlenemedi** (nedeni ipucunda). Açık problem listesi kesikse boş hücre yazılmaz.
 - **Bilinen sınır:** Problem'in cluster'ı kurala girmez; aynı adlı pod iki cluster'da varsa ikisi de işaretlenir.
 
+## 2026-12-26 — ClickHouse sağlık kontrolü ve replika farkı kuralı
+- ClickHouse sayfasının başına "Sağlık kontrolü" geldi (`GET /api/admin/clickhouse/healthcheck`, yönetici, 60 sn saklanır, düğmeyle yenilenir). Salt okuma: ayar yazmaz, onarım başlatmaz, Problem ya da bildirim açmaz. Ölçülemeyen kontrol ve cevap vermeyen sunucu "ölçülemedi"dir, sağlıklı sayılmaz.
+- Replika farkı artık satır sayısıyla değil parçayla ölçülür: yalnız yazımı bitmiş partition'da (saatlik +1 saat, günlük +3 saat, aylık +24 saat; partition'sız tabloda en az 1 saattir duran parça) ve o partition için iki tarafta da kuyruk boşken, bir replikada olup eşinde blok aralığına hiç değinilmeyen parça "eksik" sayılır. Neden: satır sayısı Replacing / Aggregating tablolarda merge aşamasına göre değişir ve yazılan partition her an farklıdır; prod'da alarm üç dakikada shard değiştirdi. %2 ve 5000 satır eşikleri aynen kaldı.
+- Tablonun bütün kuyruğunun boş olması aranmaz: yoğun tabloda kuyruk hiç sıfır olmaz ve gerçek kayıp görünmezdi.
+- Eşin parçaları aralığın içinde kalıp toplam satırı daha azsa bu da kayıptır (merge satırı çoğaltmaz); mutasyon sürümü farklıysa satır kıyaslanmaz. Kuyruk parçalardan önce okunur. Bakılamayan ya da eşik altında farklı olan yer varken kontrol yeşil olmaz.
+- Eksik kopyada ayrılmış parça geri takılmaz: veri eşte durduğu için iki kopyaya da ikinci kez eklenirdi. Adım `SYSTEM RESTART REPLICA`dır.
+- Disk açıklaması sunucunun kendi sayacıyla (`TotalBytesOfMergeTreeTables`) karşılaştırılır: fark, Coremetry kullanıcısının görme yetkisi olmayan tablolardır.
+- Üst kutular tabloların LIMIT'li boyunu değil bütün sunuculardan ayrı sayılan değeri gösterir. Parça baskısı tek partition'daki en çok parçadır; tonu tablonun gerçek `parts_to_delay_insert` sınırına göredir (yarısı uyarı, sınır hata).
+- Eşik kaynakları `internal/api/clickhouse_healthcheck_verdicts.go` başında tek tek yazılıdır; kodda olan eşik yeniden tanımlanmadı.
+
+## 2026-12-26 — Disk kontrolü: span'lerin oturacağı boyut ve tablo dökümü
+- Düz çizgi tahmini saklama süresinin eski günleri sildiğini bilmez. Yanına ikinci hesap geldi: son 7 tam günün ortalaması x yürürlükteki saklama günü. Yalnız `system.parts` üst verisi okunur, varsayım cümlede yazılıdır (günlük hacim ve diğer tablolar aynı kalır).
+- Durum kuralı: yol üzerindeki en yüksek doluluk %85'i geçerse uyarı, %95'e `self-disk-eta` eşiğinden önce varırsa sorun. Düz çizginin uyarısı yalnız büyüme pencerenin dolmasından geliyorsa, disk pencere oturduktan sonra doluyorsa ve doluluk son 7 günün en yoğun günü kalıcı olsa bile %85'in altındaysa bilgiye iner; oturmadan dolan disk, yakın tarih ve açık Problem yumuşatılmaz. Hacim son 2-4 günde yeni bir düzeye çıktıysa aynı sınırlar o hızla da aranır, çünkü 7 günlük ortalama düşük kalır. Birden çok sunucuda en yakın tehlike anlatılır.
+- Trace inceltme açıkken sayı yazılmaz. 7 tam gün yoksa, okuma düştüyse ya da bir sunucu sustuysa "ölçülemedi"dir.
+- "Diski ne dolduruyor" ayrıntısı sunucu başına en büyük 10 Coremetry tablosunu yazar; gizli depolar view adıyla, view'ı olmayan "sahipsiz". ClickHouse kayıt tablosu kullanılan diskin %5'inden büyük ve 30 günden uzun geçmişliyse söylenir; süre sınırı DBA'nın kararıdır.
 ## 2026-12-26 — Explore A/B S1 + S3: bölme kolonları ve cluster adı kuralı
 
 - **Bölme ile süzgeç tek çözücüden geçer** (`chstore.resolveSpanKey`): terfi kolonu, tipli kolon, dizi. Kolon yoksa dizi yolu.
