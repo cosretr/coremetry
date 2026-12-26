@@ -436,7 +436,30 @@ configured in Settings → Agents. **Sunucu ekle** (add server) there gives a ZI
 installs or upgrades the agent. The image carries the agent, so no internet access is needed.
 `coremetry-agent.exe` is also attached to each [release](https://github.com/cosretr/coremetry/releases).
 
+Quick start, in an administrator PowerShell on the server:
+
+```powershell
+# in the folder where you unpacked the ZIP: installs or upgrades, then asks which IIS app pools to trace
+.\coremetry-agent.exe install
+
+# from here on, in the folder the agent is installed in
+.\coremetry-agent.exe pools                                          # app pools and their state
+.\coremetry-agent.exe pools select                                   # change which ones are traced
+.\coremetry-agent.exe profile -pool "OrdersPool" -duration 30s       # CPU profile, saved to the agent's log folder
+.\coremetry-agent.exe profile -pool "OrdersPool" -duration 30s -send # the same, and sent to Coremetry
+.\coremetry-agent.exe uninstall                                      # remove the service; its folders stay
+```
+
+- **IIS tracing** (.NET Framework) starts when the app pool next restarts. The agent restarts a pool only if you ask it to.
+- **CPU profiling** runs only when you run the command, for 1 to 60 seconds (default 10), without restarting the pool.
+  With `-send` the profile goes over the agent's own connection straight to Coremetry, not through the Collector, and shows
+  on the Profiling page under the pool's service name. It needs v0.10.2726 or later on both sides.
+- **Logs** are off by default.
+
+Details:
+
 - [Install, upgrade and remove](docs/agent/windows-agent-kurulum.md) (Turkish)
+- [IIS tracing and CPU profiling](docs/agent/windows-agent-iis-izleme.md) (Turkish)
 - [Manage from Coremetry](docs/agent/windows-agent-uzaktan-yonetim.md) (Turkish)
 
 ---

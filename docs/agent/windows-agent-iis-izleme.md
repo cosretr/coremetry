@@ -104,7 +104,7 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
 | `geri-alındı` | Çökme ya da elle silme yüzünden kaldırıldı |
 | `hata` | Havuz yeniden başladı ama bileşen yüklenmedi, ya da paket kurulamadı |
 
-## CPU profili alma (elle, yerel dosyaya)
+## CPU profili alma
 
 Bir havuzun CPU'yu hangi metotlarda harcadığını görmek için, yönetici PowerShell'de:
 
