@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClusterNodeRow, EntityDetailResponse, EntityServicesResponse, NodeDisk, NodeTopPods } from '@/lib/types';
 
 const m = vi.hoisted(() => ({
-  row: null as unknown, disk: null as unknown, top: null as unknown, problems: null as unknown, diskArgs: [] as unknown[],
+  row: null as unknown, disk: null as unknown, top: null as unknown, problems: null as unknown, diskArgs: [] as unknown[], trendArgs: [] as unknown[],
   charts: [] as { unit?: string; lines?: string[] }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -24,7 +24,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       entityServices: async () => SVC,
       entityLatency: async () => ({ entity: ENT.entity.id, cluster: 'kume-a', latency: { entrySpans: 100, errors: 1, p50Ms: 5, p95Ms: 30, p99Ms: 80 } }),
       clusterNodes: async () => (m.row ? { cluster: 'kume-a', nodes: [m.row], count: 1 } : fail()),
-      clusterResourceTrend: async (_c: string, metric: string) => ({ series: [{ name: '10.0.0.7', points: [{ bucket: 1, value: metric === 'cpu' ? 15 : 1e11 }] }] }),
+      clusterResourceTrend: async (...a: unknown[]) => { m.trendArgs = a; const metric = a[1]; return { series: [{ name: '10.0.0.7', points: [{ bucket: 1, value: metric === 'cpu' ? 15 : 1e11 }] }] }; },
       nodeDisk: async (...a: unknown[]) => { m.diskArgs = a; return m.disk ?? fail(); },
       nodeTopPods: async () => m.top ?? fail(),
       hostProblems: async () => m.problems ?? fail(),
@@ -99,7 +99,9 @@ describe('node page', () => {
     const tiles = id('node-tiles')?.textContent ?? '';
     for (const x of ['14.0 GiB of 120 GiB free', '15 of the 32 cores on the node', '146 GiB of the 256 GiB on the node', 'at most 250']) expect(tiles).toContain(x);
     expect(m.charts.flatMap(c => c.lines ?? [])).toEqual(expect.arrayContaining(['Node total 32', 'Node total 256 GiB']));
-    expect(m.diskArgs.slice(0, 2)).toEqual(['kume-a', '10.0.0.7']);
+    // ölçüm IP ile de node adıyla da etiketli olabilir: istek ikisini taşır
+    expect(m.diskArgs.slice(0, 3)).toEqual(['kume-a', '10.0.0.7', 'worker-07']);
+    expect(m.trendArgs.slice(5)).toEqual(['10.0.0.7', 'worker-07']);
   });
 
   it('top pods: limits, no limit, problem on the service; "checked" is not the dash', async () => {
@@ -109,6 +111,18 @@ describe('node page', () => {
     expect(rows[0]).toEqual(['orders-0', 'orders', '0.72 / 2 cores', '1.00 GiB / 2.00 GiB', 'open problem: error rate']);
     expect(rows[1]).toEqual(['cart-0', 'cart', '0.5 cores · no limit', '1.00 GiB · no limit', 'no open problem']);
     expect(rows[2][1]).toBe('—');
+  });
+
+  it('a tiny value is not a row of decimals; only a value near its limit is coloured', async () => {
+    m.top = { measured: 41, pods: [
+      { namespace: 'shop', pod: 'orders-0', cpuCores: 0.000883, memBytes: 1.95 * G, cpuLimitCores: 2, memLimitBytes: 2 * G },
+    ] };
+    const el = await mount();
+    const cells = [...el.querySelectorAll('table[aria-label="Pods using this node most"] tbody td')];
+    expect(cells[2].textContent).toBe('<0.01 / 2 cores');
+    expect(cells[2].querySelector('.cell-warn')).toBeNull();
+    expect(cells[3].querySelector('.cell-warn')).toBeTruthy();
+    expect(el.querySelectorAll('td a.sec')).toHaveLength(0);
   });
 
   it('all pods link; a limit on some containers only is not the limit of the pod; a same-named pod is not mixed in', async () => {

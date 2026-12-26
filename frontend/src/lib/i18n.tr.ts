@@ -6889,6 +6889,7 @@ export const TR: Record<string, string> = {
   'hosts.st.up0': "ayakta",
   'hosts.st.silent': "veri yok · {since}",
   'hosts.st.silent0': "veri yok",
+  'hosts.st.batch': "Batch işi: iş bitince pod kapanır ve veri kesilir, sorun sayılmaz.",
   'hosts.st.ready': "hazır",
   'hosts.st.noReady': "Cluster bu node'un hazır olup olmadığını bildirmiyor",
   'hosts.node.notReady': "hazır değil",

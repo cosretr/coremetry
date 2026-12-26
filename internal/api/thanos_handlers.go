@@ -447,16 +447,18 @@ func (s *Server) getClusterResourceTrend(w http.ResponseWriter, r *http.Request)
 	from, to, _ = clampThanosWindow(from, to)
 	// v0.10.142 — node=<instance host|node adı>: tek node, topk yok (entity
 	// sayfası); anahtar node'u taşır.
+	// nodeName = aynı node'un öteki adı (cluster_node_page.go nodeHosts).
 	node := strings.TrimSpace(q.Get("node"))
+	hosts := nodeHosts(node, q)
 	key := fmt.Sprintf("cluster-res-trend:%s:%s:%t:%s:%s:%s",
-		name, metric, byNode, node, clusterCfgDigest(cfg), cacheBucket(from, to))
+		name, metric, byNode, strings.Join(hosts, "|"), clusterCfgDigest(cfg), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		var series []thanos.NamedSeries
 		var err error
 		if node != "" {
-			series, err = s.thanos.NodeResourceTrend(qctx, cfg, metric, node, from, to)
+			series, err = s.thanos.NodeResourceTrend(qctx, cfg, metric, hosts, from, to)
 		} else {
 			series, err = s.thanos.ResourceTrend(qctx, cfg, metric, byNode, from, to)
 		}

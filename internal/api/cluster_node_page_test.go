@@ -20,10 +20,11 @@ func TestClusterNodePageKeysDistinct(t *testing.T) {
 		"pod: temel":    nodeTopPodsKey("d1", "worker-1"),
 		"pod: cluster":  nodeTopPodsKey("d2", "worker-1"),
 		"pod: node":     nodeTopPodsKey("d1", "worker-2"),
-		"disk: temel":   nodeDiskKey("d1", "10.0.1.5", from, to),
-		"disk: cluster": nodeDiskKey("d2", "10.0.1.5", from, to),
-		"disk: node":    nodeDiskKey("d1", "10.0.1.6", from, to),
-		"disk: pencere": nodeDiskKey("d1", "10.0.1.5", from.Add(-time.Hour), to),
+		"disk: temel":   nodeDiskKey("d1", []string{"10.0.1.5"}, from, to),
+		"disk: cluster": nodeDiskKey("d2", []string{"10.0.1.5"}, from, to),
+		"disk: node":    nodeDiskKey("d1", []string{"10.0.1.6"}, from, to),
+		"disk: iki ad":  nodeDiskKey("d1", []string{"10.0.1.5", "worker-1"}, from, to),
+		"disk: pencere": nodeDiskKey("d1", []string{"10.0.1.5"}, from.Add(-time.Hour), to),
 	} {
 		if prev, dup := seen[k]; dup {
 			t.Errorf("%s ile %s aynı anahtar: %s", name, prev, k)

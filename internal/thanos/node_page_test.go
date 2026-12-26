@@ -155,14 +155,14 @@ func TestNodeRootDisk(t *testing.T) {
 	srv := fakeQuerier(t, "", map[string]string{"100 * max(": matrix, "(node_filesystem_size_bytes": mount("120"), "(node_filesystem_avail_bytes": mount("14")})
 	defer srv.Close()
 	c := ClusterConfig{Name: "c", URL: srv.URL, Enabled: true}
-	got, err := New().NodeRootDisk(context.Background(), c, "10.0.1.5", now.Add(-time.Hour), now, now)
+	got, err := New().NodeRootDisk(context.Background(), c, []string{"10.0.1.5"}, now.Add(-time.Hour), now, now)
 	if err != nil || got.SizeBytes != 120 || got.FreeBytes != 14 || len(got.Recent) != 2 || got.Recent[1].Value != 88 || got.Partial() {
 		t.Fatalf("%+v %v", got, err)
 	}
 	srv2 := fakeQuerier(t, "", map[string]string{"node_filesystem": `{"status":"error","errorType":"execution","error":"nope"}`})
 	defer srv2.Close()
 	c.URL = srv2.URL
-	if _, err := New().NodeRootDisk(context.Background(), c, "10.0.1.5", now.Add(-time.Hour), now, now); err == nil {
+	if _, err := New().NodeRootDisk(context.Background(), c, []string{"10.0.1.5"}, now.Add(-time.Hour), now, now); err == nil {
 		t.Error("hepsi düştü: hata bekleniyordu")
 	}
 }
@@ -214,7 +214,7 @@ func TestNodePageSlowQueryKeepsTheRest(t *testing.T) {
 	c, ctx = slowQuerier(t, "(node_filesystem_size_bytes", map[string]string{
 		"100 * max(": `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{},"values":[[1784270400,"80"]]}]}}`})
 	now := time.Unix(1784271000, 0)
-	d, err := New().NodeRootDisk(ctx, c, "10.0.1.5", now.Add(-time.Hour), now, now)
+	d, err := New().NodeRootDisk(ctx, c, []string{"10.0.1.5"}, now.Add(-time.Hour), now, now)
 	if err != nil || !d.SizeFailed || d.TrendFailed || d.RecentFailed || len(d.Trend) != 1 {
 		t.Errorf("boy yavaş: eğilim yine gelmeli: %+v %v", d, err)
 	}

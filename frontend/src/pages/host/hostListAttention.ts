@@ -16,7 +16,7 @@ import { trPoss, trPossGen } from '@/lib/trSuffix';
 import { attentionNotes, problemsAt, ROOT_DISK, type ProblemIndex } from './hostAttention';
 import { noteTexts, problemText } from './hostAttentionText';
 import { shortList } from './hostStackView';
-import { isSilent, lastAge, type HostListRow } from './hostRows';
+import { batchEnded, isSilent, lastAge, type HostListRow } from './hostRows';
 
 export type NoteCat = 'own' | 'silent' | 'service';
 export interface AttNote { cat: NoteCat; tone: 'err' | 'warn'; text: string; href?: string; title?: string }
@@ -50,6 +50,7 @@ export function sinceText(sec: number, lang: Lang): string {
 export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>, src: AttentionSources, toNs: number, lang: Lang): RowAttention {
   const notes: AttNote[] = [];
   const node = r.node;
+  const ended = batchEnded(r);
   const rules = attentionNotes({
     // Dikkat okuması yalnız durmuş havuzu ve dolu diski döndürür.
     pools: r.attention.filter(i => i.kind === 'pool_stopped').map(i => ({ name: i.name, state: 'stopped' })),
@@ -58,7 +59,7 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
       ...(node?.diskUsedPct != null ? [{ name: ROOT_DISK, usedPct: node.diskUsedPct }] : []),
     ],
     node,
-    silent: isSilent(r),
+    silent: isSilent(r) && !ended,
     nowMs: toNs / 1e6,
   });
   const stopped = rules.find(n => n.kind === 'data_stopped');
@@ -80,8 +81,8 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
 
   const unchecked: Unchecked[] = [];
   const miss = (key: string) => unchecked.push({ key, text: t(`hosts.miss.${key}`, lang) });
-  if (r.cls === 'unk') miss('kind');
-  if (!src.attentionRead && (r.cls === 'server' || r.cls === 'unk')) miss('attention');
+  if (r.cls === 'unk' && !ended) miss('kind');
+  if (!src.attentionRead && !ended && (r.cls === 'server' || r.cls === 'unk')) miss('attention');
   if (src.attentionRead && r.att?.kind && !r.att.diskRead) miss('disk');
   if (node && node.ready == null) miss('ready');
   if (node && node.diskUsedPct == null) miss('rootDisk');
@@ -96,7 +97,7 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
   ].map(k => t(`hosts.check.${k}`, lang));
   return {
     notes, unchecked, cat,
-    checked: tf('hosts.att.clean', lang, { checks: checks.join(', ') }),
+    checked: ended ? t('hosts.st.batch', lang) : tf('hosts.att.clean', lang, { checks: checks.join(', ') }),
     rank: has('own', 'err') ? 3 : has('service', 'err') ? 2 : notes.length ? 1 : 0,
   };
 }

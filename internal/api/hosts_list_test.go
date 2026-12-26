@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,6 +77,39 @@ func TestHostListCap(t *testing.T) {
 		if got := names(capHostRows(hostFleet(c.n, c.silent), c.keep, c.limit)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+func TestMarkBatchHosts(t *testing.T) {
+	isBatch := func(s string) bool { return strings.Contains(s, "-batch") }
+	rows := []chstore.HostRow{
+		{Host: "job", Services: []string{"shop-batch"}},
+		{Host: "mixed", Services: []string{"shop-batch", "shop-web"}},
+		{Host: "web", Services: []string{"shop-web"}},
+		{Host: "none"},
+		{Host: "machine", Services: []string{"shop-batch"}, HostLevel: true},
+		{Host: "pod-with-system", Services: []string{"shop-batch"}, HostLevel: true, App: &chstore.HostAppUsage{}},
+	}
+	markBatchHosts(rows, isBatch)
+	for i, want := range []bool{true, false, false, false, false, true} {
+		if rows[i].Batch != want {
+			t.Errorf("%s: batch=%v, want %v", rows[i].Host, rows[i].Batch, want)
+		}
+	}
+}
+
+// Biten batch pod'ları, çalışan ve gerçekten susmuş host'ların yerini almaz.
+func TestHostListEndedBatchLast(t *testing.T) {
+	rows := hostFleet(9, 5) // 4..8 susmuş
+	for i := 5; i < 9; i++ {
+		rows[i].Batch = true
+	}
+	got := ""
+	for _, r := range capHostRows(rows, nil, 6) {
+		got += r.Host[len("host-000"):]
+	}
+	if got != "012345" {
+		t.Errorf("%s", got)
 	}
 }
 

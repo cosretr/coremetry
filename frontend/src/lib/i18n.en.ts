@@ -6960,6 +6960,7 @@ export const EN: Record<string, string> = {
   'hosts.st.up0': "up",
   'hosts.st.silent': "no data · {since}",
   'hosts.st.silent0': "no data",
+  'hosts.st.batch': "Batch job: the pod closes and data stops when the job ends. Not counted as a problem.",
   'hosts.st.ready': "ready",
   'hosts.st.noReady': "The cluster does not report whether this node is ready",
   'hosts.node.notReady': "not ready",
