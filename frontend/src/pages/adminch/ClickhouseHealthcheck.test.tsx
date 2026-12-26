@@ -55,6 +55,12 @@ describe('ClickhouseHealthcheck', () => {
     expect(host.querySelector('a[href="#replica-consistency"]')).not.toBeNull();
     expect(host.textContent).toContain('Ne yapmalı?');
   });
+  it('uygulama yolu olmayan bağlantı çizilmez', async () => {
+    m.data = { ...DATA, checks: [{ ...DATA.checks[0], link: '//baska.example/x' }] };
+    await mount();
+    expect(host.querySelector('a')).toBeNull();
+    expect(host.textContent).toContain('En dolu disk');
+  });
   it('sayfayla bir kez okur, düğme sunucuyu zorlar', async () => {
     await mount();
     expect(m.calls).toEqual([false]);

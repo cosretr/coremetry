@@ -13,6 +13,7 @@ import { SqlCode } from '@/components/coremetry/SqlCode';
 import { Spinner, Empty } from '@/components/Spinner';
 import { useCHHealthcheck } from '@/lib/queries';
 import { cn } from '@/lib/cn';
+import { isSafeAppPath } from '@/lib/safeAppPath';
 import { fmtClock } from '@/lib/utils';
 import type { CHHealthcheckItem, CHHealthcheckResponse, CHHealthcheckState } from '@/lib/types';
 
@@ -28,7 +29,8 @@ function CheckLink({ item }: { item: CHHealthcheckItem }) {
   if (!item.link) return null;
   const label = item.linkLabel || 'Aç';
   // '#…' aynı sayfadaki karttır; gerisi uygulama yolu.
-  return item.link.startsWith('#') ? <a href={item.link}>{label}</a> : <Link to={item.link}>{label}</Link>;
+  if (item.link.startsWith('#')) return <a href={item.link}>{label}</a>;
+  return isSafeAppPath(item.link) ? <Link to={item.link}>{label}</Link> : null;
 }
 
 function CheckRow({ item }: { item: CHHealthcheckItem }) {
