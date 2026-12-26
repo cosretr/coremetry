@@ -158,7 +158,7 @@ func TestAddFillTables(t *testing.T) {
 	wantCheck(t, "özet tabloların payı", c, hcOK, "ch-01 üzerindeki 7,0 TiB", "4,0 TiB kadarı span", "3,0 TiB kadarı özet tablo")
 	all := strings.Join(c.Details, "\n")
 	for _, want := range []string{"ch-01 · özet tablo db_summary_5m: 2,0 TiB, 1.234 satır, en eski bölüm 2026-11-25, en yeni 2026-12-26",
-		"ch-01 · sahipsiz özet tablo .inner_id.bbb", "ch-02 · özet tablo service_summary_5m", "ch-01 · diğer 2 Coremetry tablosu: toplam 2,0 GiB"} {
+		"ch-01 · sahipsiz özet tablo .inner_id.bbb", "silinebilir demek değildir", "ch-02 · özet tablo service_summary_5m", "ch-01 · diğer 2 Coremetry tablosu: toplam 2,0 GiB"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("ayrıntıda %q yok:\n%s", want, all)
 		}
@@ -171,11 +171,68 @@ func TestAddFillTables(t *testing.T) {
 	}
 	// ch-01'de kullanılan 8 TiB; sınır %5 = 409,6 GiB.
 	c = addFillTables(base, disks, []fillTable{mk("ch-01", "spans", tib), log(500*gib, 300)}, owners)
-	wantCheck(t, "sınırsız kayıt tablosu", c, hcInfo, "query_log", "300 günlük", "içinde trace yok", "DBA")
+	wantCheck(t, "sınırsız kayıt tablosu", c, hcInfo, "query_log", "300 günlük", "trace'leri bunun içinde değil", "DBA")
 	if !strings.Contains(strings.Join(c.Details, "\n"), "query_log 500 GiB (en eski gün 2026-03-01)") {
 		t.Errorf("kayıt tablosunun günü yok: %v", c.Details)
 	}
 	for _, l := range []fillTable{log(400*gib, 300), log(500*gib, 30)} {
 		wantCheck(t, "sınırın altında", addFillTables(base, disks, []fillTable{l}, owners), hcOK)
 	}
+}
+
+// Uzak ama büyük taşma, günler içindeki tehlikeyi gizlemez.
+func TestOutlookNearestDangerWins(t *testing.T) {
+	// İkisi de günde 100 GiB, 10 gün dolu (1050 GiB), 31 günde 3100 GiB.
+	days := append(daysOf("ch-01", 50*gib, repDays(10, 100*gib)...), daysOf("ch-02", 50*gib, repDays(10, 100*gib)...)...)
+	// ch-01: 2000 GiB diskte 1050 + 0; %95 = 1900 GiB, 9 gün sonra, sonunda %155.
+	// ch-02: 10000 GiB diskte 8000 GiB başka veri; %95 = span 1500, 5. günde aşılır, sonunda %111.
+	disks := []chstore.DiskStat{odisk("ch-01", 2000*gib, 1050*gib, calm), odisk("ch-02", 10000*gib, 9050*gib, calm)}
+	c := diskVerdict(disks, 7, computeSpanOutlook(spanOutlookIn{RetentionDays: 31, Days: days}, disks))
+	wantCheck(t, "yakın tehlike", c, hcBad, "ch-02 üzerinde 3,0 TiB'ta oturur")
+}
+
+// Hacim üç gün önce ikiye katlandıysa 7 günlük ortalama gerçeği küçük gösterir.
+func TestOutlookVolumeShift(t *testing.T) {
+	// Ortalama (3×200 + 4×100)/7 = 142 GiB → 20 günde 2,8 TiB; son 3 günün hızıyla 4000 GiB.
+	run := func(total uint64, sizes ...uint64) CHCheck {
+		days := daysOf("ch-01", 100*gib, sizes...)
+		var now uint64
+		for _, d := range days {
+			now += d.Bytes
+		}
+		d := []chstore.DiskStat{odisk("ch-01", total, now, calm)}
+		return diskVerdict(d, 7, computeSpanOutlook(spanOutlookIn{RetentionDays: 20, Days: days}, d))
+	}
+	doubled := append(repDays(3, 200*gib), repDays(16, 100*gib)...)
+	wantCheck(t, "yeni düzey sığmıyor", run(3950*gib, doubled...), hcWarn, "son 3 günde hacim belirgin arttı (günde 200 GiB)", "3,9 TiB ister", "diske sığmaz")
+	wantCheck(t, "yeni düzey sığıyor", run(8000*gib, doubled...), hcOK, "disk en çok %50 dolar")
+	// Hafta sonu düşüşü yeni düzey değildir.
+	week := append(append(repDays(3, 200*gib), repDays(2, 100*gib)...), append(repDays(5, 200*gib), repDays(9, 180*gib)...)...)
+	if c := run(8000*gib, week...); c.State != hcOK || strings.Contains(c.Sentence, "belirgin arttı") {
+		t.Errorf("hafta sonu düzey değişimi sayıldı: %s", c.Sentence)
+	}
+}
+
+func TestOutlookDisagreementReasons(t *testing.T) {
+	days := daysOf("ch-01", 50*gib, append(repDays(10, 100*gib), repDays(10, 50*gib)...)...)
+	in := spanOutlookIn{RetentionDays: 31, Days: days}
+	d := []chstore.DiskStat{odisk("ch-01", 4500*gib, 2450*gib, line(25))}
+	wantCheck(t, "çizgi doldurur, hesap %89'da durur", diskVerdict(d, 7, computeSpanOutlook(in, d)), hcWarn, "İki hesap ayrışıyor", "o zaman da %89 dolacağı")
+
+	// Tek yoğun gün (200 GiB): ortalama 114 → %78, en yoğun gün kalıcı olursa %125.
+	in.Days = daysOf("ch-01", 50*gib, append([]uint64{200 * gib}, append(repDays(9, 100*gib), repDays(10, 50*gib)...)...)...)
+	d = []chstore.DiskStat{odisk("ch-01", 5700*gib, 2550*gib, line(29.5))}
+	wantCheck(t, "yoğun gün kalıcı olabilir", diskVerdict(d, 7, computeSpanOutlook(in, d)), hcWarn, "en yoğun günü kalıcı olursa disk tamamen dolacağı", "uyarı kalıyor")
+
+	// İlk dolacak disk yumuşadı, öteki yumuşamadı: sebep ötekini anlatır.
+	in.Days = append(append([]spanDay(nil), days...), daysOf("ch-02", 50*gib, repDays(30, 100*gib)...)...)
+	d = []chstore.DiskStat{odisk("ch-01", 5000*gib, 2450*gib, line(28)), odisk("ch-02", 6000*gib, 3950*gib, line(29.5))}
+	wantCheck(t, "uyarıyı süren disk", diskVerdict(d, 7, computeSpanOutlook(in, d)), hcWarn, "ilk dolacak disk ch-01", "ch-02 üzerinde span'ler artık büyümüyor")
+}
+
+// Birkaç günü kalan pencerede cümle "silinince büyür" demez.
+func TestOutlookNearlyFullSentence(t *testing.T) {
+	d := []chstore.DiskStat{odisk("ch-01", 8000*gib, 1801*gib, calm)}
+	c := diskVerdict(d, 7, computeSpanOutlook(spanOutlookIn{RetentionDays: 20, Days: daysOf("ch-01", gib, repDays(18, 100*gib)...)}, d))
+	wantCheck(t, "neredeyse dolu", c, hcOK, "Birkaç gün içinde", "daha büyür")
 }

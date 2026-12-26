@@ -336,7 +336,7 @@ func diskVerdict(disks []chstore.DiskStat, etaDays float64, o *spanOutlook) CHCh
 		c.State = hcUnmeasured
 		c.Todo = "Kontrolü yeniden çalıştırın; sürerse ayrıntıda hangi diskin okunamadığına bakın."
 	case c.State == hcUnmeasured:
-		c.Todo = "Sebebi ayrıntıda yazılı; giderilince kontrolü yeniden çalıştırın."
+		c.Todo = "Sebebi yukarıdaki cümlede yazılı; giderilince kontrolü yeniden çalıştırın."
 	case unsure:
 		c.State = hcInfo
 	}

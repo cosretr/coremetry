@@ -27,10 +27,19 @@ import (
 //     için geçerli olan aynı iki sınır;
 //   - düz çizginin uyarısı yalnız şu üçü birden doğruysa bilgiye iner: büyüme
 //     pencerenin dolmasından geliyor, düz çizgi diski pencere oturduktan SONRA
-//     dolduruyor, hesaplanan en yüksek doluluk %85'in altında. Oturmadan önce
-//     dolan disk, yakın tarih (eşikten az) ve açık Problem hiç yumuşatılmaz.
+//     dolduruyor, hesaplanan en yüksek doluluk son 7 günün EN YOĞUN günü kalıcı
+//     olsa bile %85'in altında. Oturmadan önce
+//     dolan disk, yakın tarih (eşikten az) ve açık Problem hiç yumuşatılmaz;
+//   - hacim son günlerde yeni bir düzeye çıktıysa 7 günlük ortalama düşük kalır:
+//     aynı iki sınır son günlerin hızıyla da aranır.
 
-const hcOutlookDays = 7 // ortalamaya giren tam gün: bir hafta, hafta sonu dahil
+const (
+	hcOutlookDays = 7 // ortalamaya giren tam gün: bir hafta, hafta sonu dahil
+	// Yeni düzey: son 2-4 günün en düşüğü, önceki günlerin en yükseğini dörtte
+	// bir aşıyor. Beş gün aranmaz: hafta içi, hafta sonuna göre hep yüksektir.
+	hcShiftRatio   = 1.25
+	hcShiftMaxDays = 4
+)
 
 // spanDay — bir düğümde bir günlük bölümün baytı.
 type spanDay struct {
@@ -52,10 +61,16 @@ type spanOutlookIn struct {
 type hostOutlook struct {
 	Host, Disk, Why             string
 	Now, Avg, Min, Max, Settled uint64
+	Peak                        uint64 // yol üzerinde span'lerin en büyük boyu
 	SettledPct, PeakPct         float64
-	SettleIn                    int // kaç gün sonra oturduğu boya bir günlük veri kadar yaklaşır; 0 = oturmuş
-	HighIn, FullIn              int // %95 ve %100'e varılan gün; -1 = varmaz
-	Today                       time.Time
+	MaxPct                      float64 // en yoğun gün kalıcı olursa oturduğu doluluk
+	// Son günlerde hacim yeni bir düzeye çıktıysa (RecentDays > 0) o hızla hesap.
+	RecentDays, RecentHighIn int
+	Recent                   uint64
+	RecentPct                float64
+	SettleIn                 int // kaç gün sonra oturduğu boya bir günlük veri kadar yaklaşır; 0 = oturmuş
+	HighIn, FullIn           int // %95 ve %100'e varılan gün; -1 = varmaz
+	Today                    time.Time
 }
 
 type spanOutlook struct {
@@ -81,9 +96,10 @@ func (h hostOutlook) state(etaDays float64) string {
 	switch {
 	case h.Why != "":
 		return hcUnmeasured
-	case h.HighIn >= 0 && float64(h.HighIn) < etaDays:
+	case h.HighIn >= 0 && float64(h.HighIn) < etaDays,
+		h.RecentDays > 0 && h.RecentHighIn >= 0 && float64(h.RecentHighIn) < etaDays:
 		return hcBad
-	case h.PeakPct >= hostDiskWarnPct:
+	case h.PeakPct >= hostDiskWarnPct, h.RecentPct >= hostDiskWarnPct:
 		return hcWarn
 	}
 	return hcOK
@@ -198,28 +214,60 @@ func spanHostOutlook(host string, days []spanDay, in spanOutlookIn, disks []chst
 	pct := func(b uint64) float64 { return float64(rest+b) / float64(disk.TotalBytes) * 100 }
 	o.SettledPct = pct(o.Settled)
 
+	o.MaxPct = pct(o.Max * uint64(n))
+
 	// Gün gün: k gün sonra gün biterken diskte k+1 yeni gün ile yaşı
 	// N-1-k'yı aşmayan eski günler durur. k = N-1'de hepsi yenidir.
-	for k := 0; k < n; k++ {
-		size := o.Avg * uint64(k+1)
-		for a, b := range byAge {
-			if a <= n-1-k {
-				size += b
+	walk := func(daily uint64) (peak uint64, highIn, fullIn, settleIn int) {
+		highIn, fullIn = -1, -1
+		settled := daily * uint64(n)
+		for k := 0; k < n; k++ {
+			size := daily * uint64(k+1)
+			for a, b := range byAge {
+				if a <= n-1-k {
+					size += b
+				}
+			}
+			peak = max(peak, size)
+			if highIn < 0 && pct(size) >= hcDiskBadPct {
+				highIn = k
+			}
+			if fullIn < 0 && pct(size) >= 100 {
+				fullIn = k
+			}
+			if max(size, settled)-min(size, settled) > daily {
+				settleIn = k + 1
 			}
 		}
-		p := pct(size)
-		o.PeakPct = max(o.PeakPct, p)
-		if o.HighIn < 0 && p >= hcDiskBadPct {
-			o.HighIn = k
-		}
-		if o.FullIn < 0 && p >= 100 {
-			o.FullIn = k
-		}
-		if max(size, o.Settled)-min(size, o.Settled) > o.Avg {
-			o.SettleIn = k + 1
-		}
+		return peak, highIn, fullIn, settleIn
+	}
+	o.Peak, o.HighIn, o.FullIn, o.SettleIn = walk(o.Avg)
+	o.PeakPct = pct(o.Peak)
+	if o.RecentDays, o.Recent = volumeShift(byAge); o.RecentDays > 0 {
+		var peak uint64
+		peak, o.RecentHighIn, _, _ = walk(o.Recent)
+		o.RecentPct = pct(peak)
 	}
 	return o
+}
+
+// volumeShift — SAF: son günlerde hacim yeni bir düzeye çıktıysa o gün sayısı
+// ve ortalaması; yoksa 0.
+func volumeShift(byAge map[int]uint64) (days int, avg uint64) {
+	for k := 2; k <= hcShiftMaxDays; k++ {
+		low, before, sum := uint64(math.MaxUint64), uint64(0), uint64(0)
+		for a := 1; a <= hcOutlookDays; a++ {
+			if a <= k {
+				low, sum = min(low, byAge[a]), sum+byAge[a]
+			} else {
+				before = max(before, byAge[a])
+			}
+		}
+		if float64(low) > float64(before)*hcShiftRatio {
+			return k, sum / uint64(k)
+		}
+	}
+	return 0, 0
 }
 
 // relieves — düz çizginin uyarısı bu hesapla açıklanıyor mu (kural: dosya başı).
@@ -227,7 +275,7 @@ func (o *spanOutlook) relieves(d chstore.DiskStat, etaDays float64) bool {
 	h := o.host(d.Host)
 	f := d.Forecast
 	return h != nil && h.Why == "" && h.Disk == d.Name && f != nil && f.ProblemID == "" &&
-		f.Days >= etaDays && h.dir() > 0 && f.Days >= float64(h.SettleIn) && h.PeakPct < hostDiskWarnPct
+		f.Days >= etaDays && h.dir() > 0 && f.Days >= float64(h.SettleIn) && h.PeakPct < hostDiskWarnPct && h.MaxPct < hostDiskWarnPct
 }
 
 func (o *spanOutlook) host(name string) *hostOutlook {
@@ -242,15 +290,22 @@ func (o *spanOutlook) host(name string) *hostOutlook {
 	return nil
 }
 
-// worst — en çok dolacak ölçülebilen düğüm ve ölçülemeyenler.
-func (o *spanOutlook) worst() (w *hostOutlook, blind []string) {
+// worst — durumu en kötü, eşitlikte en çok dolacak ölçülebilen düğüm ve
+// ölçülemeyenler. Yalnız doluluğa bakılsaydı haftalar sonra dolacak bir sunucu,
+// günler içinde dolacak olanı gizlerdi.
+func (o *spanOutlook) worst(etaDays float64) (w *hostOutlook, blind []string) {
 	for i := range o.Hosts {
 		h := &o.Hosts[i]
 		if h.Why != "" {
 			blind = append(blind, node(h.Host)+" ("+h.Why+")")
 			continue
 		}
-		if w == nil || h.PeakPct > w.PeakPct {
+		if w == nil {
+			w = h
+			continue
+		}
+		a, b := hcRank[h.state(etaDays)], hcRank[w.state(etaDays)]
+		if a < b || (a == b && max(h.PeakPct, h.RecentPct) > max(w.PeakPct, w.RecentPct)) {
 			w = h
 		}
 	}
@@ -296,6 +351,9 @@ func (h hostOutlook) sentence(retention int) string {
 	by := " Yaklaşık " + trDay(h.Today.AddDate(0, 0, h.SettleIn)) + " gününe kadar "
 	if h.SettleIn == 0 {
 		by = " Süresi dolan günler silinince "
+		if h.dir() > 0 {
+			by = " Birkaç gün içinde "
+		}
 	}
 	switch dir := h.dir(); {
 	case dir > 0 && h.FullIn >= 0:
@@ -307,7 +365,17 @@ func (h hostOutlook) sentence(retention int) string {
 	default:
 		s += " Bugünkü boyuna yakın kalır"
 	}
-	return s + "; hesap günlük hacmin aynı kaldığını varsayar."
+	s += "; hesap günlük hacmin aynı kaldığını varsayar."
+	if h.RecentDays > 0 {
+		s += fmt.Sprintf(" Ama son %d günde hacim belirgin arttı (günde %s); böyle sürerse span'ler %s ister ve ",
+			h.RecentDays, trBytes(h.Recent), trBytes(h.Recent*uint64(retention)))
+		if h.RecentPct >= 100 {
+			s += "diske sığmaz."
+		} else {
+			s += "disk en çok " + trPct(h.RecentPct) + " dolar."
+		}
+	}
+	return s
 }
 
 // addOutlook — SAF: hesabı disk hükmüne katar. soon: düz çizgiye göre ilk
@@ -329,7 +397,7 @@ func addOutlook(c *CHCheck, o *spanOutlook, disks []chstore.DiskStat, soon *chst
 		c.Details = append(c.Details, h.line(o.Retention))
 	}
 	c.Details = append(c.Details, "Varsayım: günlük hacim son 7 tam günün ortalamasında kalır, diğer tablolar bugünkü boyunda kalır, süresi dolan gün bütün halinde silinir.")
-	w, blind := o.worst()
+	w, blind := o.worst(etaDays)
 	risky := w != nil && hcRank[w.state(etaDays)] < hcRank[hcUnmeasured]
 	if w != nil && (risky || len(blind) == 0) {
 		c.Sentence += w.sentence(o.Retention)
@@ -344,21 +412,46 @@ func addOutlook(c *CHCheck, o *spanOutlook, disks []chstore.DiskStat, soon *chst
 
 // disagreement — iki hesap ayrışıyorsa tek cümlelik sebep.
 func (o *spanOutlook) disagreement(w *hostOutlook, disks []chstore.DiskStat, soon *chstore.DiskStat, risky bool, etaDays float64) string {
-	lineWarns := soon != nil && soon.Forecast.Days <= chstore.DiskForecastHorizonDays
-	if lineWarns {
+	if soon != nil && soon.Forecast.Days <= chstore.DiskForecastHorizonDays {
+		// Uyarıyı süren disk anlatılır: ilk dolacak disk yumuşadıysa ama başka
+		// biri yumuşamadıysa durum ondan gelir.
+		if o.relieves(*soon, etaDays) {
+			var other *chstore.DiskStat
+			for i := range disks {
+				f := disks[i].Forecast
+				if disks[i].TotalBytes > 0 && f != nil && f.Days > 0 && f.Days <= chstore.DiskForecastHorizonDays &&
+					!o.relieves(disks[i], etaDays) && (other == nil || f.Days < other.Forecast.Days) {
+					other = &disks[i]
+				}
+			}
+			if other != nil {
+				soon = other
+			}
+		}
 		h := o.host(soon.Host)
-		if h == nil || h.Why != "" || h.Disk != soon.Name || h.PeakPct >= hostDiskWarnPct {
+		// İkisi de "dolar" diyorsa ayrışma yok.
+		if h == nil || h.Why != "" || h.Disk != soon.Name || h.FullIn >= 0 {
 			return ""
 		}
 		at := node(soon.Host)
 		switch {
-		case h.dir() <= 0:
+		case h.dir() <= 0 && h.Peak <= h.Now+h.Avg:
 			return fmt.Sprintf(" İki hesap ayrışıyor: %s üzerinde span'ler artık büyümüyor, düz çizgideki artış başka bir tablodan ya da geçmişteki büyümeden geliyor.", at)
 		case soon.Forecast.Days < float64(h.SettleIn):
 			return fmt.Sprintf(" İki hesap ayrışıyor: düz çizgiye göre %s diski span'ler oturmadan dolar, öteki hesap ise diğer tabloların hiç büyümediğini varsayar; bu yüzden uyarı kalıyor.", at)
 		}
 		s := fmt.Sprintf(" İki hesap ayrışıyor: düz çizgi bugünkü artışın hep süreceğini sayar, oysa %s üzerinde saklama süresi dolunca eski günler silinir ve büyüme durur", at)
-		if !o.relieves(*soon, etaDays) {
+		switch {
+		case o.relieves(*soon, etaDays):
+		case h.PeakPct >= hostDiskWarnPct:
+			s += "; disk o zaman da " + trPct(h.PeakPct) + " dolacağı için uyarı kalıyor"
+		case h.MaxPct >= hostDiskWarnPct:
+			most := trPct(h.MaxPct) + " dolacağı"
+			if h.MaxPct >= 100 {
+				most = "tamamen dolacağı"
+			}
+			s += "; son 7 günün en yoğun günü kalıcı olursa disk " + most + " için uyarı kalıyor"
+		default:
 			s += "; tarih yakın ya da açık bir Problem olduğu için uyarı yine de kalıyor"
 		}
 		return s + "."

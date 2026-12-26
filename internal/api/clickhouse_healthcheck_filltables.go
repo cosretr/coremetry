@@ -38,6 +38,8 @@ type fillTable struct {
 // okunamamıştır: "sahipsiz" denemez.
 type innerOwners map[string]map[string]string
 
+const orphanLabel = "sahipsiz özet tablo "
+
 var systemLogRe = regexp.MustCompile(`_log(_\d+)?$`)
 
 // tableLabel — SAF: gizli depo view adıyla anılır.
@@ -55,7 +57,7 @@ func (o innerOwners) tableLabel(host, table string) string {
 	if v := views[table]; v != "" {
 		return "özet tablo " + v
 	}
-	return "sahipsiz özet tablo " + table
+	return orphanLabel + table
 }
 
 func fillTableLine(label string, t fillTable) string {
@@ -75,7 +77,7 @@ func addFillTables(c CHCheck, disks []chstore.DiskStat, tables []fillTable, owne
 	var split, logText string
 	var splitPct float64
 	var logBytes uint64
-	logs := 0
+	logs, orphan := 0, false
 	for _, h := range hosts {
 		var ours, sys []fillTable
 		var sum, spans, hidden uint64
@@ -104,7 +106,9 @@ func addFillTables(c CHCheck, disks []chstore.DiskStat, tables []fillTable, owne
 		var rest uint64
 		for i, t := range ours {
 			if i < hcFillTop {
-				c.Details = append(c.Details, fillTableLine(owners.tableLabel(h, t.Table), t))
+				label := owners.tableLabel(h, t.Table)
+				orphan = orphan || strings.HasPrefix(label, orphanLabel)
+				c.Details = append(c.Details, fillTableLine(label, t))
 			} else {
 				rest += t.Bytes
 			}
@@ -130,7 +134,7 @@ func addFillTables(c CHCheck, disks []chstore.DiskStat, tables []fillTable, owne
 				logs++
 				if t.Bytes > logBytes {
 					logBytes = t.Bytes
-					logText = fmt.Sprintf(" ClickHouse'un kendi kayıt tablosu %s, %s üzerinde %s yer tutuyor ve %d günlük kayıt saklıyor; içinde trace yok, süresini sınırlamak DBA'nın sunucu ayarında vereceği karardır.",
+					logText = fmt.Sprintf(" ClickHouse'un kendi kayıt tablosu %s, %s üzerinde %s yer tutuyor ve %d günlük kayıt saklıyor; Coremetry'nin trace'leri bunun içinde değil, süresini sınırlamak DBA'nın sunucu ayarında vereceği karardır.",
 						t.Table, node(h), trBytes(t.Bytes), t.AgeDays)
 				}
 			}
@@ -138,6 +142,9 @@ func addFillTables(c CHCheck, disks []chstore.DiskStat, tables []fillTable, owne
 		if len(parts) > 0 {
 			c.Details = append(c.Details, node(h)+" · ClickHouse'un kendi kayıt tabloları: "+strings.Join(parts, "; "))
 		}
+	}
+	if orphan {
+		c.Details = append(c.Details, "Sahipsiz: bu sunucuda adıyla eşleşen bir view bulunamadı. Bu, silinebilir demek değildir: tabloyu başka bir view hâlâ dolduruyor olabilir. Elle silmeyin, önce \"Özet tablolar\" bölümünden doğrulayın.")
 	}
 	c.Sentence += split
 	if logs > 0 {
