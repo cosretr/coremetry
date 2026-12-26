@@ -163,6 +163,30 @@ func (a *Aggregator) liveTick(ctx context.Context) {
 	// naturally). Re-evaluate if operator-reported.
 }
 
+type pass struct {
+	name  string
+	write func(context.Context, time.Time) error
+}
+
+// runPasses — geçişler ayrı tablolara yazar: birinin hatası ötekileri
+// düşürmez. Kovaya ayrılan süre dolduysa kalanlar başlatılmaz; sonraki kova
+// gecikmesin ve yoğun ClickHouse'a yük binmesin.
+func runPasses(ctx context.Context, bucket time.Time, budget time.Duration, passes []pass) {
+	start, at := time.Now(), bucket.Format(time.RFC3339)
+	for _, p := range passes {
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(start) >= budget {
+			log.Printf("[topology-agg] bucket %s: kova süresi doldu, %s ve sonrası atlandı", at, p.name)
+			return
+		}
+		if err := p.write(ctx, bucket); err != nil {
+			log.Printf("[topology-agg] %s bucket %s: %v", p.name, at, err)
+		}
+	}
+}
+
 func (a *Aggregator) tick(ctx context.Context, bootstrap bool) {
 	if !a.leader.IsLeader() {
 		return
@@ -183,25 +207,12 @@ func (a *Aggregator) tick(ctx context.Context, bootstrap bool) {
 		}
 	}
 	for _, b := range buckets {
-		if err := a.store.WriteTopologyBucket(ctx, b); err != nil {
-			log.Printf("[topology-agg] service bucket %s: %v", b.Format(time.RFC3339), err)
-			continue
-		}
-		if err := a.store.WriteTopologyOpBucket(ctx, b); err != nil {
-			log.Printf("[topology-agg] op bucket %s: %v", b.Format(time.RFC3339), err)
-			continue
-		}
-		if err := a.store.WriteRootFlowsBucket(ctx, b); err != nil {
-			log.Printf("[topology-agg] root flows bucket %s: %v", b.Format(time.RFC3339), err)
-			continue
-		}
-		// v0.5.368 — populate service_callers_5m alongside the
-		// other 5-min rollups. Same settle-delay + retry shape
-		// since it's the same JOIN scope.
-		if err := a.store.WriteServiceCallersBucket(ctx, b); err != nil {
-			log.Printf("[topology-agg] service-callers bucket %s: %v", b.Format(time.RFC3339), err)
-			continue
-		}
+		runPasses(ctx, b, a.interval, []pass{
+			{"service", a.store.WriteTopologyBucket},
+			{"op", a.store.WriteTopologyOpBucket},
+			{"root flows", a.store.WriteRootFlowsBucket},
+			{"service-callers", a.store.WriteServiceCallersBucket},
+		})
 	}
 	if bootstrap {
 		log.Printf("[topology-agg] backfilled %d buckets through %s", len(buckets), end.Format(time.RFC3339))

@@ -22,14 +22,13 @@ type memConn struct {
 	fail func(n int, q string) error
 	qs   []string
 	args [][]any
-	// yalnız parçalı deneme son tarih taşır (sürücünün 30 sn kesmesi)
-	badDeadline bool
+	// her Exec'in son tarihi var mıydı (yoksa sürücü 30 sn'de keser)
+	deadlines []bool
 }
 
 func (c *memConn) Exec(ctx context.Context, q string, args ...any) error {
-	if _, ok := ctx.Deadline(); ok != strings.Contains(q, "cityHash64(service_name)") {
-		c.badDeadline = true
-	}
+	_, ok := ctx.Deadline()
+	c.deadlines = append(c.deadlines, ok)
 	c.qs, c.args = append(c.qs, q), append(c.args, args)
 	if c.fail == nil {
 		return nil
@@ -94,8 +93,10 @@ func TestTopoJoinRetriesInPartsOn241(t *testing.T) {
 				if (err != nil) != tc.wantErr {
 					t.Fatalf("err=%v, hata beklendi mi: %v", err, tc.wantErr)
 				}
-				if c.badDeadline {
-					t.Error("son tarih yalnız (ve her) parçalı denemede olmalı")
+				for i, d := range c.deadlines {
+					if want := tc.bucket.Equal(closed); d != want {
+						t.Errorf("ifade %d: uzun süre %v, beklenen %v (yalnız kapanmış kova)", i, d, want)
+					}
 				}
 				qs, args := c.joinQs()
 				if len(qs) != tc.joins {

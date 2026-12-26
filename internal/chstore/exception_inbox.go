@@ -498,10 +498,19 @@ func (s *Store) writeExceptionGroup(ctx context.Context, g ExceptionGroup) error
 	return s.writeExceptionGroups(ctx, []ExceptionGroup{g})
 }
 
+const exceptionBatchWriteBudget = 90 * time.Second
+
 // writeExceptionGroups — tam satırlar, tek PrepareBatch + tek Send.
 func (s *Store) writeExceptionGroups(ctx context.Context, gs []ExceptionGroup) error {
 	if len(gs) == 0 {
 		return nil
+	}
+	// Toplu yazım arka plan işidir: 30 sn'lik sürücü sınırında düşerse bütün
+	// tur kaybolur. Tekil yazım (kullanıcı tıklaması) kısa sınırda kalır.
+	if len(gs) > 1 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, exceptionBatchWriteBudget)
+		defer cancel()
 	}
 	// v0.10.1072 — occurrences_at_resolve yalnız kolon varken (iki-boot
 	// sözleşmesi; probe false iken kolonu anmak her yazımı code 16 ile düşürür).
