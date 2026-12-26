@@ -103,8 +103,9 @@ değil), günde 1 milyar span, saat başına: diziden yaklaşık 14 GB, kolondan
 
 Operatöre söylenen kural, her yerde aynı: (1) Span'de açık cluster adı varsa o kullanılır (k8s ya da openshift cluster adı;
 `cluster` kolonunun baktığı altı yazım, `repo.go:368-376`). (2) Boşsa ortam adı (`deployment.environment.name`, `deploy_env` kolonu)
-**bilinen** cluster adlarıyla karşılaştırılır: düz ad olarak ve `prod-` + bilinen ad olarak; iki biçim kendiliğinden tek
-cluster'dır, kimse eş ad yazmaz. (3) Ad tireden bölünmez, önek tahminle kesilmez; eşleşme tam metin eşitliğidir. (4) Eşleşmeyen
+**bilinen** cluster adlarıyla karşılaştırılır: düz ad, `prod-` + bilinen ad ve bilinen ad + `-prod` olarak; üç biçim
+kendiliğinden tek cluster'dır, kimse eş ad yazmaz (sonek: operatör onayı 2026-12-26, S0 ölçümü). (3) Ad tireden bölünmez, önek ve
+sonek tahminle kesilmez; eşleşme tam metin eşitliğidir. (4) Eşleşmeyen
 değer (örneğin yalnız `prod`) "cluster belli değil" satırında toplanır.
 
 Bilinen adlar iki hazır kaynaktan gelir: cluster kaydı (`system_settings` içinde `thanos_clusters`;
