@@ -747,7 +747,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/services/{name}/infra", s.getServiceInfraMetrics)
 	mux.HandleFunc("GET /api/services/{name}/instances", s.getServiceInstances)
 	mux.HandleFunc("GET /api/services/{name}/runtime", s.getServiceRuntime)
-	mux.HandleFunc("GET /api/services/{name}/db-queries", s.getServiceDBQueries)
 	mux.HandleFunc("GET /api/services/{name}/deploys", s.getServiceDeploys)
 	// Deploy history with impact deltas — drives the Service
 	// detail page's "Recent deploys" panel (v0.5.189).
@@ -2555,35 +2554,6 @@ func (s *Server) getServiceRollouts(w http.ResponseWriter, r *http.Request) {
 			res.Rollouts[i].Impact = imp
 		}
 		return res, nil
-	})
-}
-
-func (s *Server) getServiceDBQueries(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if name == "" {
-		http.Error(w, "service name required", http.StatusBadRequest)
-		return
-	}
-	q := r.URL.Query()
-	from := parseTime(q.Get("from"))
-	to := parseTime(q.Get("to"))
-	if from.IsZero() || to.IsZero() {
-		// Sensible default: last 15 minutes. The /service
-		// detail page sets explicit `from`/`to` from its
-		// own range picker; the default just keeps the
-		// endpoint useful for direct API use.
-		to = time.Now()
-		from = to.Add(-15 * time.Minute)
-	}
-	limit, cluster := serviceDBQueriesLimitCluster(q) // v0.10.717 — ?cluster= daraltması
-	// v0.10.16 (F0.2a) — anahtar nanosaniye taşıdığı sürece `to`
-	// şimdi-tabanlı olduğu için HER istek benzersizdi: cache'in dört
-	// mekanizması da ölüydü. Pencere ve anahtar aynı dakika kovasından
-	// türetiliyor ki veriyle adı uyuşsun (service_dbqueries_key.go).
-	from, to = serviceDBQueriesWindow(from, to)
-	key := serviceDBQueriesKey(name, from, to, limit, cluster)
-	s.serveCached(w, r, key, time.Minute, func(ctx context.Context) (any, error) {
-		return s.store.GetTopDBQueries(ctx, name, from, to, limit, cluster)
 	})
 }
 

@@ -13,8 +13,13 @@ import type { OperationSummary, DBQueryStat, TimeRange } from '@/lib/types';
 import { operationTracesHref } from '@/lib/pivotHref';
 import { tracesURL } from '@/components/DBQueriesPanel';
 import { databasesFilterHref } from '@/pages/databases/databaseParam';
-import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2315 — DbCard boş satırı arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2315 — DbCard boş satırı arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { LazyMount } from '@/components/LazyMount';
+import { useCardScope } from './useCardScope';
+import { compact } from '@/lib/format/number';
+import { duration } from '@/lib/format/duration';
+import { errorTone } from '@/lib/format/tone';
 
 // Service Overview tables (v0.7.96) — the compact Operations + Top DB
 // statements pair from the design handoff. Both use the shared
@@ -118,23 +123,38 @@ export function OpsCard({ service, range, operations, state }: {
 }
 
 // ── Top DB statements (compact) ─────────────────────────────────────────
-const DB_COLS: DataTableColumn<DBQueryStat>[] = [
+// v0.10.2720 (H10) — sıra ve çubuk toplam süre: sürenin çoğunu yiyen sorgu, iki
+// kez koşan yavaş sorgunun altında kalmaz. Eski 'time' (ortalama) kimliği bilerek
+// yok: tarayıcıda kayıtlı eski sıra yeni varsayılana döner.
+const DB_LIMIT = 50;
+const dbTotalMs = (r: DBQueryStat) => r.count * r.avgMs;
+const DB_SORT_IDS = ['stmt', 'calls', 'avg', 'p99', 'total'];
+const dbCols = (lang: Lang): DataTableColumn<DBQueryStat>[] => [
   { id: 'stmt', label: 'Statement', sortValue: r => r.statement, naturalDir: 'asc', width: 240 },
   { id: 'calls', label: 'Calls', sortValue: r => r.count, numeric: true, width: 80 },
+  { id: 'avg', label: t('ov.db.avg', lang), sortValue: r => r.avgMs, numeric: true, width: 84 },
   { id: 'p99', label: 'P99', sortValue: r => r.p99Ms, numeric: true, width: 80 },
-  { id: 'time', label: 'Time/req', sortValue: r => r.avgMs, numeric: true, width: 120 },
+  { id: 'total', label: t('ov.db.total', lang), sortValue: dbTotalMs, numeric: true, width: 130 },
 ];
 
-export function DbCard({ service, range, from, to }: { service: string; range: TimeRange; from: number; to: number }) {
+interface DbCardProps { service: string; range: TimeRange; from: number; to: number }
+
+/** v0.10.2720 — sorgu okuması (ham span) kart ekrana gelince başlar. */
+export function DbCard(p: DbCardProps) {
+  return <LazyMount minHeight={300}><DbCardBody {...p} /></LazyMount>;
+}
+
+function DbCardBody({ service, range, from, to }: DbCardProps) {
   const lang = useLang();
+  const { env, cluster } = useCardScope(); // v0.10.2720 (H8) — kart ikisine de daralır
   const dbQ = useQuery({
-    queryKey: ['service-overview-db', service, from, to],
-    queryFn: () => api.serviceDBQueries(service, { from, to, limit: 50 }),
+    queryKey: ['service-overview-db', service, from, to, env, cluster],
+    queryFn: () => api.serviceDBQueries(service, { from, to, limit: DB_LIMIT, env: env || undefined, cluster: cluster || undefined }),
     enabled: !!service,
     staleTime: 30_000,
   });
   const rows = useMemo(() => dbQ.data ?? [], [dbQ.data]);
-  const maxTime = useMemo(() => Math.max(1, ...rows.map(r => r.avgMs)), [rows]);
+  const maxTime = useMemo(() => Math.max(1, ...rows.map(dbTotalMs)), [rows]);
   // v0.9.960 (UX denetimi G1/K12) — kart TAMAMEN ÇIKIŞSIZDI: satır tıkı
   // yok, başlıkta "View all" yok. Operatör servisinin en pahalı DB
   // ifadesini görüyor ve derinleşmek için sidebar → /databases → ifadeyi
@@ -148,12 +168,14 @@ export function DbCard({ service, range, from, to }: { service: string; range: T
   // rootOnly=false; db span'leri hiçbir zaman kök değildir). İkinci bir
   // üretici iki yüzeyin sessizce farklı sorular sorması demekti.
   const navigate = useNavigate();
-  const dbHref = (r: DBQueryStat) => tracesURL(service, r, { fromNs: from, toNs: to });
+  const dbHref = (r: DBQueryStat) => tracesURL(service, r, { fromNs: from, toNs: to, env, cluster });
+  const cols = useMemo(() => dbCols(lang), [lang]);
   const dt = useDataTable<DBQueryStat>({
     storageKey: 'svc-ov-db',
-    columns: DB_COLS,
+    columns: cols,
     rows,
-    initialSort: { id: 'time', dir: 'desc' },
+    initialSort: { id: 'total', dir: 'desc' },
+    sortIds: DB_SORT_IDS,
     // onOpen j/k/Enter klavye gezinmesini de açar (OpsCard emsali).
     onOpen: (r) => navigate(dbHref(r)),
   });
@@ -164,7 +186,7 @@ export function DbCard({ service, range, from, to }: { service: string; range: T
   const tableState: Omit<DataTableStateProps<DBQueryStat>, 'dt'> =
     dbQ.isLoading ? { kind: 'loading' }
     : dbQ.isError ? { kind: 'error' }
-    : { kind: 'empty', message: tf('ov.db.empty', lang, { svc: service }) };
+    : { kind: 'empty', message: t('ov.db.empty', lang) };
   return (
     <div className="card">
       <div className="ov-card-h">
@@ -177,7 +199,7 @@ export function DbCard({ service, range, from, to }: { service: string; range: T
           <span className="ov-right">
             <EntityLink className="ov-sub"
               to={{ kind: 'service', name: service, opts: { range, tab: 'details', hash: 'dtl-db' } }}>
-              View all {rows.length} →
+              {tf(rows.length >= DB_LIMIT ? 'ov.db.first' : 'ov.db.all', lang, { n: rows.length })}
             </EntityLink>
           </span>
         )}
@@ -208,13 +230,14 @@ export function DbCard({ service, range, from, to }: { service: string; range: T
                     ) : '—'}
                   </div>
                 </td>
-                <td className="num">{r.count >= 1000 ? `${(r.count / 1000).toFixed(1)}K` : r.count}</td>
-                <td className="num">{r.p99Ms.toFixed(0)} ms</td>
+                <td className="num">{compact(r.count, lang)}</td>
+                <td className="num">{duration(r.avgMs, lang)}</td>
+                <td className="num">{duration(r.p99Ms, lang)}</td>
                 {/* v0.10.943 — sayı arayüz fontunda (S2); tabular-nums hücrenin `num`undan. */}
                 <td className="num">
                   <div className="ov-barcell">
-                    <span style={{ minWidth: 52 }}>{r.avgMs.toFixed(1)} ms</span>
-                    <span className="ov-minibar"><i style={{ width: `${(r.avgMs / maxTime) * 100}%`, background: r.errorCount > 0 ? 'var(--warn)' : 'var(--teal)' }} /></span>
+                    <span style={{ minWidth: 52 }}>{duration(dbTotalMs(r), lang)}</span>
+                    <span className="ov-minibar"><i style={{ width: `${(dbTotalMs(r) / maxTime) * 100}%`, background: r.count > 0 && errorTone((100 * r.errorCount) / r.count) ? 'var(--warn)' : 'var(--teal)' }} /></span>
                   </div>
                 </td>
               </tr>

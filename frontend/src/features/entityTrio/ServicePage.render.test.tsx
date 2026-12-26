@@ -176,6 +176,7 @@ describe('Okunamayan bölümler (H4, H5)', () => {
     const el = await mount('/service?name=branch-web');
     expect(line(el)?.textContent).toMatch(/^Okunamadı:endpoint listesi/);
     expect(el.textContent).toContain('Top endpoints');
+    expect(el.textContent).not.toContain('giriş isteği görülmedi');
   });
   it('paket hiç okunamazsa sayfa ayakta kalır, üç bölümü de yazar', async () => {
     m.stub.serviceBundle = boom;
@@ -186,7 +187,8 @@ describe('Okunamayan bölümler (H4, H5)', () => {
     m.stub.servicePods = boom;
     const el = await mount('/service?name=branch-web');
     expect(line(el)?.textContent).toMatch(/^Okunamadı:pod listesi/);
-    expect(el.textContent).not.toContain('Bu aralık ve kapsamda veri yok');
+    expect(el.textContent).not.toContain('Bu aralıkta pod görülmedi');
+    expect(el.textContent).toContain('Serviste veri olmadığı anlamına gelmez');
   });
   it('anomaliler okunamazsa "anomali yok" demez', async () => {
     m.stub.anomalyEvents = boom;
