@@ -185,7 +185,7 @@ describe('Service Overview — Toplam çizgisi ve karo kaynak birliği (v0.9.799
 
   it('grupsuz sorgu YAŞIYOR — karo onu okuyor (panelde değil)', () => {
     expect(src).toMatch(/'service-rt-avg-total'/);
-    expect(src).toMatch(/const rtTotalSeries = rtTotalQ\.data\?\.series\?\.\[0\];/);
+    expect(src).toMatch(/const rtTotalSeries = rtTotalQ\.isPlaceholderData \? undefined : rtTotalQ\.data\?\.series\?\.\[0\];/);
     // Panelin yükleme kapısı artık grupsuz sorguyu BEKLEMİYOR.
     expect(src).toMatch(/loading=\{metricTputQ\.isLoading \|\| rtAvgQ\.isLoading\}/);
   });
@@ -194,8 +194,8 @@ describe('Service Overview — Toplam çizgisi ve karo kaynak birliği (v0.9.799
   // pinli (Overview.tiles.render.test.tsx). Burada kalan: sparkline değerle
   // aynı kaynaktan ve düşüş karo başına ayrı.
   it('🔴 sparkline değerin kaynağından, düşüş KARO BAŞINA ayrı', () => {
-    expect(src).toMatch(/rtFromMetric \? rtAvgMsSeries : vals\(lat\?\.p99\)\}/);
-    expect(src).toMatch(/const tputSpark = tputFromMetric && metricRpsSeries\.length \? metricRpsSeries : vals\(lat\?\.rate\);/);
+    expect(src).toMatch(/rtFromMetric \? rtAvgMsSeries : vals\(kpiLat\?\.p99\)\}/);
+    expect(src).toMatch(/const tputSpark = tputFromMetric && metricRpsSeries\.length \? metricRpsSeries : vals\(kpiLat\?\.rate\);/);
     expect(src).toMatch(/const rtFromMetric = rtFromWindow \|\| \(rtAvgMsNow != null/);
     expect(src).toMatch(/const tputFromMetric = metricMode \|\| \(metricTputTotal/);
     // Ve başlık kaynağı SÖYLÜYOR (dürüstlük deseni).

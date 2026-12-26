@@ -996,7 +996,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
             // v0.10.1360 — değer/delta/alt satır pencere değerinden (yukarıda
             // rtValMs/rtDelta/rtSub); sparkline adım serisinde kalır.
             val={rtNum} unit={rtUnitText && ` ${rtUnitText}`} accent="var(--orange)"
-            spark={rtState !== 'ok' ? undefined : rtFromMetric ? rtAvgMsSeries : vals(lat?.p99)}
+            spark={rtState !== 'ok' ? undefined : rtFromMetric ? rtAvgMsSeries : vals(kpiLat?.p99)}
             delta={rtState !== 'ok' ? null : rtDelta}
             note={rtTileNote}
             // v0.9.798 — İKİNCİL SATIR (tek commit'le geri alınabilir):

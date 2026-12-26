@@ -23,8 +23,8 @@ describe('Details dilim 2 kablolama', () => {
   });
   it('DBQueriesPanel: kapsam sorguya, cluster başına birleştirme, entity linki, traces pivotu cluster taşır', () => {
     const src = read('components/DBQueriesPanel.tsx');
-    expect(src).toContain('limit: DBQ_LIMIT + 1, cluster: cluster || undefined })');
-    expect(src).toContain("queryKey: ['db-queries', service, from, to, c]");
+    expect(src).toContain('limit: DBQ_LIMIT + 1, cluster: cluster || undefined, env: env || undefined })');
+    expect(src).toContain("queryKey: ['db-queries', service, from, to, c, env]");
     expect(src).toContain("kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }");
     expect(src).toContain('cluster: window.cluster || r.cluster || undefined');
   });

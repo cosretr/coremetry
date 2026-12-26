@@ -381,7 +381,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       aboveTabs={<>
         {failed.length > 0 && (
           <div className="trio-pstrip" role="alert" data-testid="service-failed">
-            <b>{s('fail.title')}</b><span className="min-w-0 flex-1">{failed.map(k => s(`fail.${k}`)).join(', ')}</span>
+            <b>{s('fail.title')}</b><span style={{ flex: 1, minWidth: 0 }}>{failed.map(k => s(`fail.${k}`)).join(', ')}</span>
             <Button type="button" variant="outline" size="sm" onClick={retryFailed}>{s('fail.retry')}</Button>
           </div>
         )}
