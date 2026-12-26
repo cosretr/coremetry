@@ -258,6 +258,21 @@ func (p *profIT) file(name string) string {
 	return filepath.Join(p.out, fmt.Sprintf("%02d-%s.pb.gz", p.n, name))
 }
 
+// pidOf asks a page for the process that answers; "" when it does not.
+func pidOf(c *http.Client, url string) string {
+	resp, err := c.Get(url)
+	if err != nil {
+		return ""
+	}
+	b, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	pid, _, ok := strings.Cut(strings.TrimSpace(string(b)), "|")
+	if !ok || resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	return pid
+}
+
 // load keeps n requests running against each url until the returned func is
 // called; that gives the number of answers. count, when not nil, gets every
 // answer as it comes.
@@ -742,31 +757,65 @@ func (p *profIT) garden() {
 	}
 	set("2")
 	defer func() { set("1"); p.w.hit(other) }()
-	// Both processes first: IIS starts the second one with a later
-	// connection, and a connection stays with its process.
-	pids := map[string]bool{}
-	for end := time.Now().Add(90 * time.Second); len(pids) < 2 && time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
-		pid, _ := p.w.hit(other)
-		pids[pid] = true
+	// IIS gives a connection to a process and it stays there; how new ones
+	// are shared out is IIS' affair (run 51957806419: all but a few samples
+	// in one process). So the same number of connections to each is held
+	// first, and together they ask for more than the machine has CPUs.
+	each := 1 + runtime.NumCPU()/2
+	pids := map[string][]*http.Client{}
+	ready := func() bool {
+		n := 0
+		for _, cs := range pids {
+			if len(cs) == each {
+				n++
+			}
+		}
+		return n == 2
 	}
-	if len(pids) < 2 {
-		t.Fatalf("the pool has %d process(es), want 2", len(pids))
+	for end := time.Now().Add(90 * time.Second); !ready() && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		tr := &http.Transport{MaxConnsPerHost: 1}
+		c := &http.Client{Timeout: 60 * time.Second, Transport: tr}
+		if pid := pidOf(c, p.page(other, "default.aspx")); pid != "" && len(pids[pid]) < each {
+			pids[pid] = append(pids[pid], c)
+		} else {
+			tr.CloseIdleConnections()
+		}
 	}
-	p.hc.CloseIdleConnections()
-	// More requests at once than the machine has CPUs: the profile is asked
-	// for when the server is at its limit.
-	stop := p.load(2+runtime.NumCPU(), nil, p.page(other, "burn.aspx"))
-	defer stop()
+	if !ready() || len(pids) != 2 {
+		t.Fatalf("no %d connections to each of two processes: %d process(es)", each, len(pids))
+	}
+	quit, wg := make(chan struct{}), sync.WaitGroup{}
+	for _, cs := range pids {
+		for _, c := range cs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer c.CloseIdleConnections()
+				for {
+					select {
+					case <-quit:
+						return
+					default:
+						pidOf(c, p.page(other, "burn.aspx"))
+					}
+				}
+			}()
+		}
+	}
+	defer func() { close(quit); wg.Wait() }()
 	time.Sleep(2 * time.Second)
 	r, out := p.profile("web garden", other, 5*time.Second)
 	total, whole, _ := chainOf(r, []string{"Sample.Checkout.CalculateTotals", "Sample.Checkout.RenderReport"}, "Sample.Checkout.Spin")
 	t.Logf("RESULT web garden: one profile of %d samples from %d processes; chain whole in %d of %d", r.Stacks.Samples(), len(pids), whole, total)
 	for pid := range pids {
-		m := regexp.MustCompile(`PID ` + pid + ` \(64 bit\): (\d+)`).FindStringSubmatch(out)
+		m := regexp.MustCompile(`PID ` + pid + ` \(64 bit\): (\d+) \(([\d.]+) sn CPU\)`).FindStringSubmatch(out)
 		if m == nil {
 			t.Errorf("web garden: process %s is not in the profile:\n%s", pid, out)
 		} else if n, _ := strconv.Atoi(m[1]); n < 500 {
 			t.Errorf("web garden: %d samples of process %s", n, pid)
+		} else if cpu, _ := strconv.ParseFloat(m[2], 64); cpu < 0.8*float64(n)/1000 || cpu > 1.25*float64(n)/1000 {
+			// One sample is one millisecond of CPU.
+			t.Errorf("web garden: process %s used %.2f s CPU, its samples say %.2f s", pid, cpu, float64(n)/1000)
 		}
 	}
 	if !strings.Contains(strings.Join(r.Comments, "\n"), "2 süreci tek profilde") || total < 2000 {

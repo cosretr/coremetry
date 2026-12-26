@@ -186,7 +186,7 @@ func reportProfile(out io.Writer, res *etwprof.Result, notes []string, took time
 	var parts []string
 	for _, ps := range res.Processes {
 		cpu += ps.CPU
-		s := fmt.Sprintf("PID %d (%d bit): %d", ps.PID, ps.Bits, ps.Samples)
+		s := fmt.Sprintf("PID %d (%d bit): %d (%s CPU)", ps.PID, ps.Bits, ps.Samples, seconds(ps.CPU))
 		if ps.Exited {
 			s += ", pencere içinde bitti"
 		}

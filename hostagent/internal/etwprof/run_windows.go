@@ -21,9 +21,10 @@ import (
 
 // proc is one process of the window.
 type proc struct {
-	h    windows.Handle
-	cpu0 time.Duration
-	p    cpuprof.Process
+	h windows.Handle
+	// CPU time of the process when the session opened and when it was closed.
+	cpu0, cpu1 time.Duration
+	p          cpuprof.Process
 }
 
 // collector takes the events of one window. Only the thread of ProcessTrace
@@ -224,7 +225,7 @@ func Run(ctx context.Context, r Request) (*Result, error) {
 			continue // gone since it was listed
 		}
 		defer func() { _ = windows.CloseHandle(h) }()
-		p := &proc{h: h, cpu0: cpuOf(h), p: cpuprof.Process{PID: pid, Generated: generated(h)}}
+		p := &proc{h: h, p: cpuprof.Process{PID: pid, Generated: generated(h)}}
 		p.p.Mem = &procMem{h: h, pages: map[uint64][]byte{}}
 		var wow bool
 		p.p.Bits32 = windows.IsWow64Process(h, &wow) == nil && wow
@@ -253,6 +254,16 @@ func Run(ctx context.Context, r Request) (*Result, error) {
 		return nil, err
 	}
 	res.Setup = time.Since(began)
+	for _, p := range c.procs {
+		p.cpu0 = cpuOf(p.h)
+	}
+	// Read at once: on a full server this program gets on with the rest
+	// seconds later, and the pools work on meanwhile.
+	cpuNow := func() {
+		for _, p := range c.procs {
+			p.cpu1 = cpuOf(p.h)
+		}
+	}
 	done := make(chan error, 1)
 	if err := consume(done); err != nil {
 		_, _ = control(ctlStop)
@@ -269,7 +280,7 @@ func Run(ctx context.Context, r Request) (*Result, error) {
 			return nil, fmt.Errorf("CLR'ın metot adları açılamadı (EnableTraceEx2): %w", err)
 		}
 	}
-	sp, err := startStopper(end)
+	sp, err := startStopper(end, cpuNow)
 	if err != nil {
 		_, _ = control(ctlStop)
 		<-done
@@ -304,6 +315,7 @@ wait:
 		q, code, stopped, res.StopLate = sp.q, sp.code, sp.end, sp.late
 	} else {
 		q, code = control(ctlStop)
+		cpuNow()
 		if gone {
 			q = nil // closed from outside: nothing to read from it
 		}
@@ -348,7 +360,7 @@ wait:
 		if p.p.Bits32 {
 			bits = 32
 		}
-		res.Processes = append(res.Processes, ProcessStat{PID: pid, Bits: bits, Samples: p.p.Stacks.Len(), CPU: cpuOf(p.h) - p.cpu0, Exited: p.p.Exited})
+		res.Processes = append(res.Processes, ProcessStat{PID: pid, Bits: bits, Samples: p.p.Stacks.Len(), CPU: p.cpu1 - p.cpu0, Exited: p.p.Exited})
 		list = append(list, &p.p)
 	}
 	sort.Slice(res.Processes, func(i, j int) bool { return res.Processes[i].PID < res.Processes[j].PID })

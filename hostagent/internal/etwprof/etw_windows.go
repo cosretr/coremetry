@@ -282,6 +282,8 @@ type stopper struct {
 	code   syscall.Errno
 	late   time.Duration // how long after its time the thread ran
 	end    time.Time
+	// after runs on the same thread right after the stop.
+	after func()
 }
 
 const (
@@ -289,12 +291,12 @@ const (
 	waitTimeout        = 258
 )
 
-func startStopper(at time.Time) (*stopper, error) {
+func startStopper(at time.Time, after func()) (*stopper, error) {
 	ev, err := windows.CreateEvent(nil, 1, 0, nil)
 	if err != nil {
 		return nil, err
 	}
-	s := &stopper{cancel: ev, done: make(chan struct{})}
+	s := &stopper{cancel: ev, done: make(chan struct{}), after: after}
 	ready := make(chan struct{})
 	go func() {
 		defer close(s.done)
@@ -310,6 +312,7 @@ func startStopper(at time.Time) (*stopper, error) {
 		s.late = time.Since(at)
 		s.q, s.code = control(ctlStop)
 		s.end = time.Now()
+		s.after()
 	}()
 	<-ready
 	return s, nil

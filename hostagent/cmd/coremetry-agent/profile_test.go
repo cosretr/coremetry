@@ -134,7 +134,7 @@ func TestProfilePool(t *testing.T) {
 		"Havuz yeniden başlatılmaz, IIS'e bir şey yazılmaz, hiçbir yere gönderilmez.",
 		"Profil yazıldı: " + file,
 		"örnek: 1000 (1 sn CPU; aynı sürede süreçlerin harcadığı CPU 1.00 sn), pencere 10 sn, örnekleme aralığı 1ms",
-		"süreç başına örnek: PID 4000 (64 bit): 600; PID 4001 (64 bit): 400",
+		"süreç başına örnek: PID 4000 (64 bit): 600 (0.61 sn CPU); PID 4001 (64 bit): 400 (0.40 sn CPU)",
 		"metot adı: 1234 olay, 3.0 MB\n",
 		"%70.0  Shop.Cart.Total",
 		"%30.0  Shop.Cart.Tax",
