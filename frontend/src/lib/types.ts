@@ -11831,6 +11831,7 @@ export interface HostRow {
   lastSeen: number; // unix ns
   hostLevel?: boolean; // cpu / mem are the whole machine's (system.*)
   app?: HostAppUsage; // what the processes measured, when hostLevel replaced it
+  batch?: boolean; // only batch jobs run here: data ends with the job
 }
 export interface HostAppUsage {
   cpuPct: number; hasCpu: boolean; memBytes: number; memPct: number;

@@ -42,6 +42,17 @@ describe('rowAttention', () => {
     expect(first.cat).toBe(cat);
   });
 
+  it('biten batch pod’u dikkat istemez; servis problemi ve sunucu yine görünür', () => {
+    const off = { up: false, lastSeen: TO - 7200e9, batch: true, services: ['shop-orders'] };
+    const { first, rows } = run({ hosts: [host('job-x', off)] });
+    expect(first).toMatchObject({ notes: [], unchecked: [], rank: 0 });
+    expect(first.checked).toContain('Batch işi');
+    expect(rows[0].cls).toBe('unk');
+    expect(texts(run({ hosts: [host('job-x', off)], problems: [problem()] }).first)).toEqual(['açık problem: Hata oranı']);
+    expect(run({ hosts: [host('vm-1', off)], kinds: [linux('vm-1')] }).first.cat).toBe('silent');
+    expect(run({ hosts: [host('job-x', { ...off, batch: false })] }).first.cat).toBe('silent');
+  });
+
   it('pod adı yazılı problem yalnız o pod’un kendi sorunudur', () => {
     const kinds: HostKind[] = ['shop-orders-1', 'shop-orders-2'].map(h => ({ host: h, podMatches: 1 }));
     const { rows, att } = run({ hosts: [host('shop-orders-1', { services: ['shop-orders'] }), host('shop-orders-2', { services: ['shop-orders'] })], kinds, problems: [problem({ pod: 'shop-orders-1', rule: 'Pod yeniden başlıyor' })] });

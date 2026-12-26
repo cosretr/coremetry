@@ -63,6 +63,18 @@ func (k *hostKeep) serviceProblem(r chstore.HostRow) bool {
 	return k != nil && slices.ContainsFunc(r.Services, func(s string) bool { return k.services[s] })
 }
 
+// markBatchHosts — SAF. Batch işi bitince pod'u kapanır ve verisi kesilir: bu
+// bir arıza değildir (operatör 2026-12-26). Üstünde batch olmayan bir servis de
+// koşan host ve makinenin kendisi (system.*) işaretlenmez.
+func markBatchHosts(rows []chstore.HostRow, isBatch func(string) bool) {
+	for i := range rows {
+		r := &rows[i]
+		machine := r.HostLevel && r.App == nil
+		r.Batch = !machine && len(r.Services) > 0 &&
+			!slices.ContainsFunc(r.Services, func(s string) bool { return !isBatch(s) })
+	}
+}
+
 // newHostList — SAF: tavan + dürüst sayım. keep yalnız satır atılacaksa çağrılır.
 func newHostList(rows []chstore.HostRow, gaps []string, limit int, keep func() *hostKeep) *HostList {
 	out := &HostList{Hosts: rows, Total: len(rows), Gaps: gaps}
@@ -122,11 +134,13 @@ func pickHostRows(rows []chstore.HostRow, idx []int, keep *hostKeep, limit int) 
 	if len(idx) <= limit {
 		return idx
 	}
-	var own, silent, service, rest []int
+	var own, silent, service, rest, ended []int
 	for _, i := range idx {
 		switch r := rows[i]; {
 		case keep.ownProblem(r):
 			own = append(own, i)
+		case !r.Up && r.Batch: // biten iş: yer kalırsa
+			ended = append(ended, i)
 		case !r.Up:
 			silent = append(silent, i)
 		case keep.serviceProblem(r):
@@ -140,7 +154,7 @@ func pickHostRows(rows []chstore.HostRow, idx []int, keep *hostKeep, limit int) 
 	room := limit - len(picked)
 	nSilent := min(len(silent), max((room+1)/2, room-len(service)-len(rest)))
 	picked = append(slices.Clone(picked), silent[:nSilent]...)
-	for _, i := range append(service, rest...) {
+	for _, i := range slices.Concat(service, rest, ended) {
 		if len(picked) == limit {
 			break
 		}

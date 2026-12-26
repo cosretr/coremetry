@@ -60,6 +60,9 @@ func (s *Server) readHosts(ctx context.Context, src metricSource, from, to time.
 	if err != nil {
 		return nil, err
 	}
+	if s.store != nil {
+		markBatchHosts(rows, s.store.AnomalySensitivity().IsBatchService)
+	}
 	return newHostList(rows, gaps, hostsMetricRowCap, func() *hostKeep { return s.hostsToKeep(ctx, src, from, to) }), nil
 }
 

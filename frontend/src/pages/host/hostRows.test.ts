@@ -98,6 +98,11 @@ describe('hostStatus', () => {
     expect(merged({ ready: 'true' })).toEqual({ word: 'ayakta · 20 s', rank: 2 });
     expect(merged({ ready: 'true' }, { up: false, lastSeen: seen(2520) })).toMatchObject({ word: 'veri yok · 42 dk', tone: 'warn', rank: 0 });
   });
+  it('biten batch pod’u uyarı renginde değil', () => {
+    const st = hostStatus(build([host('job-x', { up: false, lastSeen: seen(7200), batch: true })], [])[0], TO, 'tr');
+    expect(st).toMatchObject({ word: 'veri yok · 2 sa', rank: 2 });
+    expect(st.tone).toBeUndefined();
+  });
   it('Ready serisi olmayan node satırı "ayakta" değil, bilinmiyor', () => {
     expect(only({})).toMatchObject({ word: '', rank: 1 });
     expect(only({ ready: 'true' })).toMatchObject({ word: 'hazır', rank: 2 });
