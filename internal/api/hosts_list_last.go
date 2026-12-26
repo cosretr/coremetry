@@ -49,10 +49,19 @@ type storedErr struct {
 func (e storedErr) Error() string        { return e.msg }
 func (e storedErr) Is(target error) bool { return e.upstream && target == errUpstream }
 
-// hostListComplete — SAF. A cap is the same at the next read; reading again
-// would not help, so such a list is kept like a complete one.
+// hostListComplete — SAF. keep_unread leaves no value and no total wrong, only
+// the choice of the rows at the cap: such a list is kept like a complete one.
 func hostListComplete(l *HostList) bool {
-	return l != nil && !slices.ContainsFunc(l.Gaps, func(g string) bool { return g != hostsGapSeries && g != hostsGapKeep })
+	return l != nil && !slices.ContainsFunc(l.Gaps, func(g string) bool { return g != hostsGapKeep })
+}
+
+// hostListCurrent — SAF. Every value and every reporting host is there; only
+// hosts that stopped, or exact sample times, are missing. Current numbers beat an
+// older whole list, so this one is shown and cached, but never kept as complete.
+func hostListCurrent(l *HostList) bool {
+	return l != nil && !slices.ContainsFunc(l.Gaps, func(g string) bool {
+		return g != hostsGapOlder && g != hostsGapSeen && g != hostsGapKeep
+	})
 }
 
 // hostsLastKey — SAF: source and range length for a range that ends about now,
@@ -105,8 +114,13 @@ func (s *Server) hostsOrLast(ctx context.Context, source, tryKey string, from, t
 		now := time.Now()
 		if err == nil && hostListComplete(list) {
 			if hostsLastWritable(from, to, now) {
-				go s.keepHosts(context.WithoutCancel(ctx), lastKey, hostListAttempt{At: now, List: list}, hostsLastMax, 2*time.Second)
+				if keep := s.keepHosts(lastKey, hostListAttempt{At: now, List: list}, hostsLastMax); keep != nil {
+					go keep(context.WithoutCancel(ctx), 2*time.Second)
+				}
 			}
+			return list, nil
+		}
+		if err == nil && hostListCurrent(list) {
 			return list, nil
 		}
 		a := hostListAttempt{At: now, List: list}
@@ -114,7 +128,9 @@ func (s *Server) hostsOrLast(ctx context.Context, source, tryKey string, from, t
 			log.Printf("[hosts] list could not be read: %v", err)
 			a = hostListAttempt{At: now, Err: err.Error(), Upstream: errors.Is(err, errUpstream)}
 		}
-		s.keepHosts(ctx, tryKey, a, hostsRetryTTL, hostsSlotWait)
+		if keep := s.keepHosts(tryKey, a, hostsRetryTTL); keep != nil {
+			keep(ctx, hostsSlotWait)
+		}
 	}
 	if last, ok := s.peekHosts(ctx, lastKey, hostsLastMax); ok && last.List != nil {
 		last.List.Stale = &HostListStale{AgeSec: int64(time.Since(last.At).Seconds())}
@@ -135,21 +151,25 @@ func (s *Server) peekHosts(ctx context.Context, key string, maxAge time.Duration
 	return a, true
 }
 
-// keepHosts — both layers, for maxAge. Without Redis the process keeps it as long.
-func (s *Server) keepHosts(ctx context.Context, key string, a hostListAttempt, maxAge, wait time.Duration) {
+// keepHosts — both layers, for maxAge. Without Redis the process keeps it as
+// long. The list is encoded before this returns (the response encodes the same
+// one); the returned func, if any, is the Redis write.
+func (s *Server) keepHosts(key string, a hostListAttempt, maxAge time.Duration) func(ctx context.Context, wait time.Duration) {
 	sanitizeFloats(a.List)
 	body, err := json.Marshal(a)
 	if err != nil {
 		log.Printf("[hosts] keep %s: %v", key, err)
-		return
+		return nil
 	}
 	if cache.IsNoop(s.cache) {
 		s.l1.set(key, body, maxAge)
-		return
+		return nil
 	}
 	s.l1.set(key, body, l1TTL)
-	ctx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
-	// storeL2 keeps a value staleFactor × ttl.
-	s.storeL2(ctx, key, body, maxAge/staleFactor, s.cacheGenOf(ctx, key))
+	return func(ctx context.Context, wait time.Duration) {
+		ctx, cancel := context.WithTimeout(ctx, wait)
+		defer cancel()
+		// storeL2 keeps a value staleFactor × ttl.
+		s.storeL2(ctx, key, body, maxAge/staleFactor, s.cacheGenOf(ctx, key))
+	}
 }

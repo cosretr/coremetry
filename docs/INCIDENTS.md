@@ -614,12 +614,12 @@ eldeki son iyi liste hiç kullanılmıyordu.
 
 Düzeltme (`internal/vmetrics/latest.go`, `internal/api/hosts_metric_read.go`,
 `hosts_list_last.go`): güncel değer ve son görülme anlık sorguyla okunur; cevap
-yine sığmazsa host adının sonuna göre dört ayrık parçada sorulur (8 MiB sınırı
-büyütülmedi). Okumalar paralel ve süreli; düşen okumanın sütunu "bilinmiyor"
+yine sığmazsa host adının sonuna göre dört ayrık parçada sorulur, sığmayan parça
+bir kez daha bölünür (8 MiB sınırı büyütülmedi). Okumalar paralel ve süreli; düşen okumanın sütunu "bilinmiyor"
 kalır, eksik bölüm cümlede yazar. Yarım toplam gösterilmez, okuma düştü diye
 host "susmuş" sayılmaz. Yeni okuma tam değilse aynı aralığın en çok 10
 dakikalık son tam listesi Redis'ten gelir ve yaşı yazılır. Satır tavanında
-sunucular pod'lardan önce yer alır. Hata satırı sunucunun verdiği nedeni yazar.
+sunucular ve kendi problemi olan pod'lar öbür pod'lardan önce yer alır. Hata satırı sunucunun verdiği nedeni yazar.
 
 **Ders:** son değeri gösteren liste aralık istemez; cevabın boyu host sayısıyla
 büyüyen her okuma, hedef ölçekte bayt olarak ölçülür. Birden çok okumadan

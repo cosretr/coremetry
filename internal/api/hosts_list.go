@@ -77,17 +77,20 @@ func newHostList(rows []chstore.HostRow, gaps []string, limit int, keep func() *
 	return out
 }
 
-// hostRowTier — SAF: satırların yer alma sırası. Sunucu satırı hiçbir pod için
-// atılmaz: önce üstünde enstrümante süreç olmayan sunucular, sonra makinenin
-// kendi değerini taşıyan öbür satırlar (system.* basan pod'lar da böyledir).
-func hostRowTier(r chstore.HostRow) int {
+// hostRowTier — SAF: satırların yer alma sırası. Önce üstünde enstrümante süreç
+// olmayan sunucular, sonra kendi problemi olanlar, sonra makinenin kendi
+// değerini taşıyan öbür satırlar (system.* basan pod'lar da böyledir; binlercesi
+// problemli bir pod'u listeden atmasın), en sonda kalan pod'lar.
+func hostRowTier(r chstore.HostRow, keep *hostKeep) int {
 	switch {
 	case r.HostLevel && r.App == nil:
 		return 0
-	case r.HostLevel:
+	case keep.ownProblem(r):
 		return 1
+	case r.HostLevel:
+		return 2
 	}
-	return 2
+	return 3
 }
 
 // capHostRows — SAF: rows CPU'ya göre azalan gelir ve öyle döner.
@@ -95,9 +98,9 @@ func capHostRows(rows []chstore.HostRow, keep *hostKeep, limit int) []chstore.Ho
 	if len(rows) <= limit {
 		return rows
 	}
-	var tiers [3][]int
+	var tiers [4][]int
 	for i, r := range rows {
-		t := hostRowTier(r)
+		t := hostRowTier(r, keep)
 		tiers[t] = append(tiers[t], i)
 	}
 	var picked []int

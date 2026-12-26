@@ -121,7 +121,7 @@ func buildLatest(q LatestQuery, part string) (string, error) {
 	window := windowSec(f.From, f.To)
 	arm := func(sec int) string { return aggregateExpr(agg.Op, labels, overWindow(rollupLast, sel, sec)) }
 	expr := arm(window)
-	if window > fresh {
+	if window > fresh && q.StoppedAt.IsZero() { // a stopped group has nothing in the short arm
 		expr = arm(fresh) + " or " + expr
 	}
 	if !q.StoppedAt.IsZero() {
@@ -154,14 +154,25 @@ func buildLastSeen(q LastSeenQuery, part string) string {
 // digits and everything else are the fourth part.
 var splitEnds = []string{"bcdfghj", "klmnpqr", "stvwxzaeiouy"}
 
-// splitMatchers — SAF: four matchers that are disjoint and together match every
-// value, the empty one too.
-func splitMatchers(label string) []string {
-	out := make([]string, 0, len(splitEnds)+1)
-	for _, set := range splitEnds {
-		out = append(out, label+"=~"+quotePromString(".*["+set+"]"))
+// Numbered names (web-0417, container ids) all fall into the fourth part, so a part
+// that is still too large is split once more, by the character before the last.
+var splitEndsAgain = []string{"012bcdfgh", "3456jklmn", "789pqrstv"}
+
+const splitDepth = 2
+
+// splitMatchers — SAF: matchers that are disjoint and together match every
+// value, the empty one too. before = how many characters follow the one split on.
+func splitMatchers(label string, before int) []string {
+	sets := splitEnds
+	if before > 0 {
+		sets = splitEndsAgain
 	}
-	return append(out, label+"!~"+quotePromString(".*["+strings.Join(splitEnds, "")+"]"))
+	tail := strings.Repeat(".", before)
+	out := make([]string, 0, len(sets)+1)
+	for _, set := range sets {
+		out = append(out, label+"=~"+quotePromString(".*["+set+"]"+tail))
+	}
+	return append(out, label+"!~"+quotePromString(".*["+strings.Join(sets, "")+"]"+tail))
 }
 
 func (s *Service) vectorInParts(ctx context.Context, groupBy []string, maxSeries int, at time.Time, expr func(part string) string) ([]chstore.SpanMetricSeries, error) {
@@ -169,26 +180,30 @@ func (s *Service) vectorInParts(ctx context.Context, groupBy []string, maxSeries
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.vectorWhole(ctx, cfg, expr(""), groupBy, maxSeries, at)
 	labels := groupByLabels(groupBy)
-	if !errors.Is(err, promapi.ErrTooLarge) || len(labels) == 0 {
-		return out, err
-	}
-	var errs []error
-	for _, m := range splitMatchers(labels[0]) {
-		rows, err := s.vectorWhole(ctx, cfg, expr(m), groupBy, maxSeries, at)
-		if err != nil {
-			errs = append(errs, err)
+	var read func(part string, depth int) ([]chstore.SpanMetricSeries, error)
+	read = func(part string, depth int) ([]chstore.SpanMetricSeries, error) {
+		out, err := s.vectorWhole(ctx, cfg, expr(part), groupBy, maxSeries, at)
+		if !errors.Is(err, promapi.ErrTooLarge) || len(labels) == 0 || depth == splitDepth {
+			return out, err
 		}
-		if ctx.Err() != nil {
-			break // the parts left were not read: errs says so
+		var first error
+		for _, m := range splitMatchers(labels[0], depth) {
+			if part != "" {
+				m = part + ", " + m
+			}
+			rows, err := read(m, depth+1)
+			if err != nil && first == nil {
+				first = err
+			}
+			out = append(out, rows...)
+			if ctx.Err() != nil {
+				break // the parts left were not read: first says so
+			}
 		}
-		out = append(out, rows...)
+		return out, first
 	}
-	if len(errs) > 0 {
-		return out, errs[0]
-	}
-	return out, nil
+	return read("", 0)
 }
 
 // vectorWhole — one instant query, complete or an error: a set cut at the series

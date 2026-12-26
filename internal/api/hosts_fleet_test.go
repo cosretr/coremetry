@@ -122,16 +122,18 @@ func (f *fleetVM) eval(path, q string, v url.Values) string {
 		if seen && strings.Contains(q, "<=") {
 			return nil // nobody stopped
 		}
-		m := fleetHostMatcher.FindStringSubmatch(q)
-		if m == nil {
-			return all
-		}
-		re := regexp.MustCompile("^(?:" + m[2] + ")$")
-		var out []string
-		for _, h := range all {
-			if re.MatchString(h) == (m[1] == "=~") {
-				out = append(out, h)
+		// The first selector only: the arms of an "or" repeat it.
+		sel, _, _ := strings.Cut(q, "}")
+		out := all
+		for _, m := range fleetHostMatcher.FindAllStringSubmatch(sel, -1) {
+			re := regexp.MustCompile("^(?:" + m[2] + ")$")
+			var some []string
+			for _, h := range out {
+				if re.MatchString(h) == (m[1] == "=~") {
+					some = append(some, h)
+				}
 			}
+			out = some
 		}
 		return out
 	}
@@ -148,7 +150,7 @@ func (f *fleetVM) eval(path, q string, v url.Values) string {
 		b.WriteString(`{"metric":{` + labels + `},`)
 		val := strconv.FormatFloat(value, 'f', -1, 64)
 		if instant {
-			fmt.Fprintf(&b, `"value":[%d,"%s"]}`, stamps[0], val)
+			b.WriteString(`"value":[` + at + `,"` + val + `"]}`)
 			return
 		}
 		b.WriteString(`"values":[`)
@@ -211,6 +213,13 @@ func (f *fleetVM) mux() (*Server, *http.ServeMux) {
 	return s, mux
 }
 
+// patientHostReads — the size of an answer is tested, not this machine's speed.
+func patientHostReads(t *testing.T) {
+	one, all := hostsReadTimeout, hostsReadBudget
+	hostsReadTimeout, hostsReadBudget = 2*time.Minute, 4*time.Minute
+	t.Cleanup(func() { hostsReadTimeout, hostsReadBudget = one, all })
+}
+
 type fleetBody struct {
 	Hosts []struct {
 		Host      string
@@ -242,6 +251,7 @@ func getFleet(t *testing.T, mux *http.ServeMux, window time.Duration, more strin
 }
 
 func TestHostsListOpensWithThousandsOfPods(t *testing.T) {
+	patientHostReads(t)
 	const pods, servers = 22_000, 40 // two memory series each: past 8 MiB in one answer
 	f := newFleetVM(t, pods, servers)
 	_, mux := f.mux()

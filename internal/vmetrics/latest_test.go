@@ -61,20 +61,22 @@ func TestBuildLatest(t *testing.T) {
 // Every host is in exactly one part, whatever its name ends in.
 func TestSplitMatchersCoverEveryHostOnce(t *testing.T) {
 	re := regexp.MustCompile(`^host_name(=~|!~)"(.*)"$`)
-	parts := splitMatchers("host_name")
-	for _, h := range []string{"", "a", "web-01", "pod-6c9f8d7b54-x2k9q", "pod-0", "SRV", "host.example", "x-é"} {
-		n := 0
-		for _, p := range parts {
-			m := re.FindStringSubmatch(p)
-			if m == nil {
-				t.Fatal(p)
+	for before := range splitDepth {
+		parts := splitMatchers("host_name", before)
+		for _, h := range []string{"", "a", "7", "é", "web-0417", "web-01", "pod-6c9f8d7b54-x2k9q", "pod-0", "SRV", "host.example", "x-é"} {
+			n := 0
+			for _, p := range parts {
+				m := re.FindStringSubmatch(p)
+				if m == nil {
+					t.Fatal(p)
+				}
+				if regexp.MustCompile("^(?:"+m[2]+")$").MatchString(h) == (m[1] == "=~") {
+					n++
+				}
 			}
-			if regexp.MustCompile("^(?:"+m[2]+")$").MatchString(h) == (m[1] == "=~") {
-				n++
+			if n != 1 {
+				t.Errorf("%d: %q is in %d parts", before, h, n)
 			}
-		}
-		if n != 1 {
-			t.Errorf("%q is in %d parts", h, n)
 		}
 	}
 }

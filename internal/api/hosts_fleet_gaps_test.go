@@ -34,8 +34,9 @@ func TestHostsListWithOneReadMissing(t *testing.T) {
 			f.breakReads(c.broken...)
 			_, mux := f.mux()
 			code, out := getFleet(t, mux, 5*time.Minute, "")
-			// A read of both the memory and the limit names fails with either.
-			gaps := slices.DeleteFunc(out.Gaps, func(g string) bool { return g == "seen_unread" && c.name != "times" })
+			// The sample times fail with the values here, so the host set is not
+			// known to be whole either.
+			gaps := slices.DeleteFunc(out.Gaps, func(g string) bool { return c.name != "times" && (g == hostsGapSeen || g == hostsGapPartial) })
 			if code != 200 || out.Total != 52 || !slices.Equal(gaps, c.gaps) {
 				t.Fatalf("%d total %d gaps %v %s", code, out.Total, out.Gaps, out.Error)
 			}
@@ -115,7 +116,7 @@ func TestHostsListServesTheLastCompleteList(t *testing.T) {
 	}
 	// Too old: not served any more.
 	s.l1 = newL1Cache(64)
-	s.keepHosts(context.Background(), key, hostListAttempt{At: now.Add(-hostsLastMax - time.Second), List: &HostList{Total: 9}}, hostsLastMax, time.Second)
+	s.keepHosts(key, hostListAttempt{At: now.Add(-hostsLastMax - time.Second), List: &HostList{Total: 9}}, hostsLastMax)(context.Background(), time.Second)
 	f.breakReads("*")
 	if code, _ := getFleet(t, mux, time.Hour, "&refresh=1"); code != http.StatusBadGateway {
 		t.Fatalf("code %d", code)
@@ -179,7 +180,7 @@ func TestHostListCapKeepsServersBeforePods(t *testing.T) {
 		rows[i].HostLevel = true
 	}
 	rows[25].HostLevel, rows[25].App = true, &chstore.HostAppUsage{}
-	keep := &hostKeep{own: map[string]bool{"host-0010": true, "host-0011": true, "host-0012": true}}
+	keep := &hostKeep{own: map[string]bool{"host-0010": true}}
 	got := capHostRows(rows, keep, 5)
 	names := make([]string, len(got))
 	for i, r := range got {

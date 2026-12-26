@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"sort"
 	"sync"
@@ -26,15 +27,16 @@ import (
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
-// Below refreshKey's 20 s together with hostsKeepBudget.
 const (
-	hostsReadBudget  = 16 * time.Second
 	hostsProbeBudget = 3 * time.Second // MetricExists; no answer: ask the metric itself
 	hostsReadsAtOnce = 4
 )
 
-// hostsReadTimeout — one read; a var for the test of a read that hangs.
-var hostsReadTimeout = 10 * time.Second
+// Vars for the tests: a read that hangs, a large fleet under the race detector.
+var (
+	hostsReadTimeout = 10 * time.Second // one read
+	hostsReadBudget  = 16 * time.Second // all; with hostsKeepBudget below refreshKey's 20 s
+)
 
 // hostsReads — runs the list's reads and collects what went wrong.
 type hostsReads struct {
@@ -68,10 +70,7 @@ func (r *hostsReads) run(ctx context.Context, order int, what, gap string, read 
 }
 
 func (r *hostsReads) fail(order int, what, gap string, err error) {
-	switch {
-	case errors.Is(err, promapi.ErrTooLarge):
-		gap = hostsGapSeries
-	case errors.Is(err, vmetrics.ErrPartial):
+	if errors.Is(err, vmetrics.ErrPartial) {
 		gap = hostsGapPartial
 	}
 	if !errors.Is(err, context.Canceled) {
@@ -79,20 +78,40 @@ func (r *hostsReads) fail(order int, what, gap string, err error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !slices.Contains(r.gaps, gap) {
-		r.gaps = append(r.gaps, gap)
-	}
+	r.addGap(gap)
 	r.errs[order] = err
 }
 
+func (r *hostsReads) addGap(gap string) {
+	if !slices.Contains(r.gaps, gap) {
+		r.gaps = append(r.gaps, gap)
+	}
+}
+
+// firstErr — what the backend said, before "no time was left to ask".
 func (r *hostsReads) firstErr() error {
-	first := -1
-	for i := range r.errs {
-		if first < 0 || i < first {
-			first = i
+	var first error
+	for _, i := range slices.Sorted(maps.Keys(r.errs)) {
+		if errors.Is(r.errs[i], errUpstream) {
+			return r.errs[i]
+		}
+		if first == nil {
+			first = r.errs[i]
 		}
 	}
-	return r.errs[first]
+	return first
+}
+
+// hostsMissing — the host set itself is not known to be whole, the total is a
+// lower bound.
+func (r *hostsReads) hostsMissing() {
+	gap := hostsGapPartial
+	for _, err := range r.errs {
+		if errors.Is(err, promapi.ErrTooLarge) {
+			gap = hostsGapSeries
+		}
+	}
+	r.addGap(gap)
 }
 
 // hostSlotRead — one candidate metric's answer.
@@ -224,8 +243,11 @@ func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time)
 	addSeen(samples, cpuSeen.series)
 	addSeen(samples, memSen.series)
 	sysRows := sys.rows()
+	unknown := cpuSeen.err != nil && cpu.failed() || memSen.err != nil && (mem.failed() || lim.failed()) || sys.unknownAlive()
+	if unknown {
+		r.hostsMissing()
+	}
 	if recent.After(from) {
-		unknown := cpuSeen.err != nil && cpu.failed() || memSen.err != nil && (mem.failed() || lim.failed()) || sys.unknownAlive()
 		if unknown {
 			r.fail(1000, "hosts that stopped reporting", hostsGapOlder, errors.New("it is not known which hosts report now"))
 		} else {
@@ -240,7 +262,7 @@ func buildHostsMetric(ctx context.Context, src metricSource, from, to time.Time)
 	const step = 60
 	fresh := hostsFresh(to, step)
 	rows := foldHostRows(samples, to, step)
-	rows = markUnreadSystem(chstore.MergeHostSystem(rows, sysRows, fresh), sysRows, &sys)
+	rows = markUnreadSystem(chstore.MergeHostSystem(rows, sysRows, fresh), sysRows, &sys, fresh)
 	if len(rows) == 0 && len(r.errs) > 0 {
 		return nil, nil, r.firstErr()
 	}
@@ -344,6 +366,14 @@ func (r *hostsReads) system(ctx context.Context, order int, from, to time.Time) 
 		s.plan, err = hostSysPlanFor(ctx, r.src)
 		return err
 	})
+	if s.planErr != nil { // a metric whose labels are unknown is unread, not absent
+		if !s.plan.CPU.OK() {
+			s.cpuErr = s.planErr
+		}
+		if !s.plan.MemUse.OK() {
+			s.memErr = s.planErr
+		}
+	}
 	var utilErr error
 	r.readSystem(ctx, order+1, &s, s.queries(from, to, &utilErr), vmetrics.LatestQuery{},
 		vmetrics.LastSeenQuery{From: from, To: to}, hostsGapSystem, hostsGapSeen)
@@ -400,14 +430,15 @@ func (r *hostsReads) readSystem(ctx context.Context, order int, s *hostSysRead, 
 func (s *hostSysRead) rows() []chstore.HostSystemRow {
 	rows := foldHostSysSeries(s.cpu, s.mem, s.util)
 	for i := range rows {
-		rows[i].LastSeen, rows[i].Current = s.seen[rows[i].Host], true
+		t := s.seen[rows[i].Host]
+		rows[i].LastSeen, rows[i].Current = t, t.IsZero()
 	}
 	return rows
 }
 
 // markUnreadSystem — SAF: a server whose system.* values could not be read
 // stays in the list with unknown values; its processes' sum is not the machine's.
-func markUnreadSystem(rows []chstore.HostRow, sysRows []chstore.HostSystemRow, s *hostSysRead) []chstore.HostRow {
+func markUnreadSystem(rows []chstore.HostRow, sysRows []chstore.HostSystemRow, s *hostSysRead, fresh time.Time) []chstore.HostRow {
 	if s.cpuErr == nil && s.memErr == nil {
 		return rows
 	}
@@ -429,7 +460,7 @@ func markUnreadSystem(rows []chstore.HostRow, sysRows []chstore.HostSystemRow, s
 			rows[i].App = &chstore.HostAppUsage{CPUPct: rows[i].CPUPct, HasCPU: rows[i].HasCPU, MemBytes: rows[i].MemBytes,
 				MemPct: rows[i].MemPct, MemLimitBytes: rows[i].MemLimitBytes, MemLimitKind: rows[i].MemLimitKind}
 		}
-		rows[i].HostLevel, rows[i].Up = true, true
+		rows[i].HostLevel, rows[i].Up = true, rows[i].Up || t.After(fresh)
 		rows[i].LastSeen = max(rows[i].LastSeen, t.UnixNano())
 	}
 	for i := range rows {
@@ -522,7 +553,6 @@ func (r *hostsReads) stopped(ctx context.Context, samples map[[2]string]*hostSam
 	}
 	var rows []chstore.HostSystemRow
 	for _, s := range sys.rows() {
-		s.Current = false
 		if !now[s.Host] && !s.LastSeen.IsZero() {
 			rows = append(rows, s)
 		}
