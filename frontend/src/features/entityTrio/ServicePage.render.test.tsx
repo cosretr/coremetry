@@ -180,7 +180,8 @@ describe('Okunamayan bölümler (H4, H5)', () => {
     const el = await mount('/service?name=branch-web');
     expect(line(el)?.textContent).toMatch(/^Okunamadı:endpoint listesi/);
     expect(el.textContent).toContain('Top endpoints');
-    expect(el.textContent).not.toContain('giriş isteği görülmedi');
+    const card = [...el.querySelectorAll('h3')].find(h => h.textContent === 'Top endpoints')!.closest('.card')!;
+    expect(card.textContent).toContain('Serviste veri olmadığı anlamına gelmez');
   });
   it('paket hiç okunamazsa sayfa ayakta kalır, üç bölümü de yazar', async () => {
     m.stub.serviceBundle = boom;

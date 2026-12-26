@@ -2,7 +2,27 @@
 
 İstek (operatör, 2026-12-25): "Service overview sayfasındaki iyileştirmeleri de bak."
 Mockup: `docs/frontend/mockups/servis-ozet.html` (1 problemi olan servis, 2 sağlıklı servis, 3 az verili servis, 4 okunamayan bölümler).
-Durum: yalnız belge; ürün kodu değişmedi. Taban v0.10.2714. Bulgular koddan okundu; prod verisi, süre ve ekran görünümü **doğrulanmadı**.
+Bulgular v0.10.2714 kodundan okundu; 1. bölüm o günkü hâli anlatır.
+
+## Durum (2026-12-26, v0.10.2720 dalı `servis-ozet`; yayınlanmadı)
+
+Yedi karar da "evet" onaylandı. Kanıt testlerdir: tarayıcı, prod verisi, gerçek VictoriaMetrics etiketleri (H7) ve açılış süresi **doğrulanmadı**.
+
+| Dilim | Durum | Plandan ayrılan |
+|---|---|---|
+| D1 "Sunucu" sekmesi | Bitti | |
+| D2 Karolar | Bitti | |
+| D3 Okunamayan bölümler | Bitti | Satır üç karoyu da yazar (yanıt süresi, istek hızı, hata oranı) |
+| D4 Ortam ve cluster | Bitti | Operasyon tablosu cluster'a daralmaz, "tüm cluster'lar" yazar |
+| D5 Yük | Bitti | |
+| D6 Üst şerit | Bitti | |
+| D7 Pod sayıları, "Host'lar" | Bitti | |
+| D8 Sorgu kartı, kronik hata | Bitti | Kronik oran, açık Problem yokken +1 `/services-red-metric` isteği (4. bölümde yoktu). Sorgular toplam süreye göre ilk 50'dir; ortalamaya göre sıralama yalnız onları dizer. Klasik sayfada ikinci operasyon kartı durur |
+| D9 Yüzdeler | Bitti | |
+| D10 Grafikler | Bitti | H16 v0.10.2717'de kapanmıştı |
+| D11 Son sürüm cümlesi | Bitti | Yalnız kaynak metrikken; hata sayısı metrikten okunamıyorsa yalnız süre |
+| D12 En çok artan operasyon, çağıran satırı | Bitti | Metin "en çok çağıran X (çağrı payı %62)": ek sayıya göre değiştiği için. Geçmiş aralıkta çağıran satırı yok (okuma hep şu anda biter). 10 dakikadan kısa aralıkta ve %5'in altındaki artışta operasyon cümlesi yok |
+
 
 **Korunan kararlar:** yoğunluk azalmaz ("Tek-Bakış" reddi, DECISIONS.md:471). SLO satır değil, yalnız sayı. Çözülme süresi şeridi yok.
 Metrikler VictoriaMetrics'ten, cluster metrikleri Thanos'tan. Operasyon tablosuna kıyas sütunu eklenmez (v0.9.67 reddi).

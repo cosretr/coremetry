@@ -260,7 +260,7 @@ describe('D11 — son sürüm cümlesi', () => {
     expect(reads()).toHaveLength(0);
   });
   it('bir tarafta istek yoksa cümle yok', async () => {
-    sides({ total: 0, err5: 0, avg: null }, { total: 1000, err5: 10, avg: 0.05 });
+    sides({ total: 0, err5: 0, avg: 0.05 }, { total: 1000, err5: 10, avg: 0.05 });
     expect(sent(await mount())).toBeNull();
     expect(reads()).toHaveLength(6);
   });
