@@ -19120,6 +19120,21 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   aşılırsa yanıtın not başlığı söyler.
 - Metrikleri ClickHouse'tan okuyan yol havuzları hâlâ toplamaz (metrikler yalnız VictoriaMetrics'te).
 
+## 2026-12-25 — Windows ajanı Coremetry imajının içinde, kurulum tek paket (v0.10.2719)
+
+- **Operatör:** kurulum basit olsun; sunucuya Collector kurulmaz, paketi Coremetry verir, exe şimdilik imzasız. Paket yalnız admin'e, 7 gün
+  (1 / 30 seçilebilir); süresi dolunca yeni sunucu ekleyemez, eklenenler bağlı kalır.
+- **İstisna (tasarım K4):** paket token'ı iptal edilince bağlantılar kapanmaz, yalnız yeni sunucu engellenir. Bedeli: çalınmış paketle iptalden
+  önce eklenen sahte sunucu bağlı kalır ve o ortam/grubun ayarlarını almayı sürdürür. Paketin sunucularını da kesen ya da tek ajanı
+  engelleyen bir admin işlemi yoktur; gerekip gerekmediği operatöre soruldu.
+- **Kurulu sunucuda** paket adres değiştirmez ve eski sürüme döndürmez; paketle kurulmuş sunucunun kurum sertifikasını, yalnız kurulu olan
+  artık tanınmıyor ve paketteki tanınıyorsa yeniler.
+- **Ajan imajda** (`/app/agent/coremetry-agent.zip`), sürümü imajın `VERSION`'ı. Ayrı indirme yok: Coremetry ile ajan sürümü ayrışmaz, kapalı ağda çalışır.
+- **Bedel:** imaj yaklaşık 38 MB büyür (yarısı gömülü OpenTelemetry .NET paketi). Exe bir kez, derlemede sıkıştırılır; paket isteği onu kopyalar.
+- **İmaj derlemesi** .NET paketini GitHub'dan indirir (sabit sürüm + sha256). İnternetsiz derlemede dosya önceden
+  `hostagent/internal/dotnetauto/` altına konur, indirme atlanır.
+- **İmajdaki exe** sürüm sayfasındakiyle aynı bayraklarla ama ayrı derlenir (Linux'ta); build provenance kanıtı yalnız sürüm sayfasındaki dosya içindir.
+- **CI** imajı PR'da yalnız imaj tarifi değişince derler ve dosyayı rastgele UID ile okur.
 ## 2026-12-25 — Host'lar listesi, sunucu, node ve pod sayfası yeni düzende
 
 - **Operatör:** "Host'lar sayfasını örnekteki gibi yap". Mockup `docs/frontend/mockups/hostlar-sayfasi.html`, plan

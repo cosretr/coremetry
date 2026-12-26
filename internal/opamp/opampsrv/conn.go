@@ -151,6 +151,11 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		return s.reject(ctx, cs, c, nil, "invalid_instance_uid", err.Error(), now)
 	}
 	key := uid.String()
+	if cs.transport == "http" && s.verifier.Closed(cs.token.ID, now) && !s.known(key) && !s.refused.allow(cs.token.ID, now) {
+		s.stats.RejectedBusy.Add(1) // WS'te aynı sınır onConnecting'dedir
+		return &protobufs.ServerToAgent{InstanceUid: m.GetInstanceUid(), ErrorResponse: &protobufs.ServerErrorResponse{
+			Type: protobufs.ServerErrorResponseType_ServerErrorResponseType_Unavailable, ErrorMessage: "package_closed"}}
+	}
 
 	var a *agentState
 	var cl claimed
@@ -195,8 +200,13 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		resp.Flags |= uint64(protobufs.ServerToAgentFlags_ServerToAgentFlags_ReportFullState)
 		return resp
 	}
+	// Bağlantı kabulünden sonra da kapanmış olabilir: her mesajda sorulur.
+	closed := a.row.TokenID != cs.token.ID && s.verifier.Closed(cs.token.ID, now)
 	if !a.loaded {
 		prior, ok, err := s.store.LoadOpampAgent(ctx, key)
+		if err != nil && closed { // kayıtlı mı bilinmiyor: ajan yeniden dener
+			return s.reject(ctx, cs, c, a, "package_closed", "", now)
+		}
 		if err != nil {
 			log.Printf("[opamp] %s önceki satır okunamadı: %v", key, err)
 			a.row.Health = -1
@@ -209,6 +219,11 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 			a.row.Health = -1 // henüz rapor yok
 		}
 		a.loaded = true
+	}
+	if closed && a.row.TokenID != cs.token.ID {
+		s.refused.note(cs.token.ID, now)
+		s.stats.RejectedAuth.Add(1)
+		return s.reject(ctx, cs, c, a, "package_closed", "kurulum paketinin süresi dolmuş ya da iptal edilmiş", now)
 	}
 
 	changed := false
@@ -239,6 +254,8 @@ func (s *Server) onMessage(ctx context.Context, cs *connState, c types.Connectio
 		healthy := h.GetHealthy()
 		col := opamp.HealthColumn(&healthy)
 		if hj, err := protojson.Marshal(h); err == nil {
+			// Veri akışı değişince hemen yazılır: "Sunucu ekle" bunu bekler.
+			changed = changed || opamp.ParseDelivery(string(hj)).State != opamp.ParseDelivery(a.row.HealthJSON).State
 			a.row.HealthJSON = string(hj) // zaman damgaları her raporda değişir; yalnız sonraki yazımla gider
 		}
 		if col != a.row.Health || h.GetLastError() != a.row.LastError {
@@ -321,7 +338,11 @@ func (s *Server) reject(ctx context.Context, cs *connState, c types.Connection, 
 	}}
 	if a != nil {
 		resp.InstanceUid = uidBytes(a.uid)
-		if !a.rejected && code != "" && s.rejectEventDue(a.uid, now) {
+		due := a.uid
+		if code == "package_closed" && a.row.InstanceUID == "" {
+			due = cs.token.ID // satırı olmayan UID uydurma olabilir: paket başına tek olay
+		}
+		if !a.rejected && code != "" && s.rejectEventDue(due, now) {
 			s.w.event(chstore.OpampAgentEvent{Time: now, InstanceUID: a.uid, Kind: "rejected", Pod: s.opt.PodID,
 				DetailJSON: detail(map[string]any{"code": code, "error": msg, "token_id": cs.token.ID})})
 		}
@@ -516,7 +537,8 @@ func uidBytes(s string) []byte {
 }
 
 // rejectEventDue — reddedilen ajan geri çekilmeyle yeniden bağlanır; olay
-// tablosuna UID başına 10 dk'da en çok bir "rejected" satırı düşer.
+// tablosuna anahtar (UID ya da paket) başına 10 dk'da en çok bir "rejected"
+// satırı düşer.
 func (s *Server) rejectEventDue(uid string, now time.Time) bool {
 	s.rejMu.Lock()
 	defer s.rejMu.Unlock()

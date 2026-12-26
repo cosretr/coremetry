@@ -1,0 +1,57 @@
+# coremetry-agent configuration (example; placeholders only).
+# Default location: %ProgramData%\Coremetry\Agent\agent.yaml
+# Unknown keys are rejected: the file is an allow-list.
+
+gateway:
+  # Organisation gateway Collector (OTLP). grpc: host:port · http: https://host[:port]
+  endpoint: otel-gateway.example.internal:4317
+  protocol: grpc            # grpc (default) | http
+  ca_file: C:\ProgramData\Coremetry\Agent\ca.pem   # organisation CA bundle (PEM); omit = system roots
+  # insecure: true          # plaintext, lab only; excludes ca_file
+  proxy: http://proxy.example.internal:8080        # optional; passed to the Collector as HTTPS_PROXY / HTTP_PROXY
+  no_proxy: .example.internal                      # optional; NO_PROXY
+  # compress: true          # gzip (default)
+
+environment: prep           # deployment.environment.name (required)
+service_namespace: payments # service.namespace (optional)
+# host_name: app-host-01    # host.name override; default = OS hostname
+
+# collector:                # not needed: collection is built into coremetry-agent.exe
+  # memory_limit_mib: 256
+  # path: C:\Program Files\OpenTelemetry Collector\otelcol-contrib.exe
+  #                         # run a separately installed otelcol-contrib instead of the built-in one
+  # skip_validate: false    # check the rendered config before it is used
+  # sha256: <64 hex>        # only with path: pins the binary: verified before EVERY start; on a mismatch the
+  #                         # Collector is not started (Event Log error, retried with backoff).
+  #                         # Get it with: (Get-FileHash -Algorithm SHA256 '<path>').Hash
+
+receivers:
+  iis: auto                 # auto (W3SVC installed) | on | off
+  # otlp: "on"             # local OTLP receiver for app traces/metrics/logs, 127.0.0.1 only (default on)
+  # otlp_grpc_port: 4317
+  # otlp_http_port: 4318
+  # collection_interval: 60s
+
+opamp:                    # management connection to Coremetry: lists this host in Settings -> Agents
+  # (version, health, effective Collector config) and takes receiver settings and on/off from there.
+  # How-to: docs/agent/windows-agent-uzaktan-yonetim.md. Telemetry does not use this connection:
+  # without this block, or while Coremetry is unreachable, the Collector keeps sending to the gateway above.
+  endpoint: https://coremetry-opamp.example.internal     # path defaults to /v1/opamp; wss:// works too
+  token_file: C:\ProgramData\Coremetry\Agent\opamp-token  # holds the cma_ token (Settings -> Agents); its
+  #                         # environment must equal `environment` above. Readable by Administrators and SYSTEM only.
+  # token_env: NAME         # instead of token_file: name of an environment variable. A token in this file is rejected
+  # transport: auto         # auto: WebSocket, and HTTPS polling (30 s) when it does not pass | ws | http
+  # ca_file:                # default: gateway.ca_file
+  # proxy: http://proxy.example.internal:8080           # default: HTTPS_PROXY / NO_PROXY of the machine; none = direct.
+  #                         # gateway.proxy is not used for this connection
+  # no_proxy: .example.internal                         # hosts that go direct
+  # fleet: web              # optional group, [a-z0-9-]
+  # remote_config: on       # off = report only: settings and the off switch from Coremetry are ignored
+
+# log_dir: E:\Logs\Coremetry\Agent    # agent.log + otelcol.log, 5 MB x (1+4) each.
+#   Unset: install appends one to this file — -log-dir, else E:\Logs\Coremetry\Agent when E: is a
+#   fixed disk, else <this file's folder>\logs. A value you set is never overwritten.
+#   The binary goes to -dir, else D:\Coremetry\Agent (D: fixed), else %ProgramFiles%\Coremetry\Agent.
+# state_dir: C:\ProgramData\Coremetry\Agent\state  # rendered collector.yaml, opamp-instance-uid, remote.json
+# written by coremetry-agent install
+log_dir: 'E:\Logs\Coremetry\Agent'

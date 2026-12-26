@@ -21,6 +21,7 @@ import (
 
 	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
+	"github.com/cilcenk/coremetry/hostagent/internal/delivery"
 )
 
 // TestMain doubles as the agent: "<test binary> collector …" is the child.
@@ -39,6 +40,9 @@ func render(t *testing.T, gateway string, in collectorcfg.Input, receivers ...st
 	}
 	cfg, err := config.Parse([]byte("environment: prep\nreceivers:\n  collection_interval: 1s\n  "+recv+"\ngateway:\n"+gateway), t.TempDir())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil { // the agent does this
 		t.Fatal(err)
 	}
 	in.Cfg, in.Host = cfg, collectorcfg.Host{Name: "APP-01", ID: "guid-1", OSType: "windows"}
@@ -107,7 +111,11 @@ func TestSendsHostMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b = bytes.Replace(b, []byte("\nservice:\n"), []byte("\nextensions:\n    file_storage:\n        directory: '"+file+"'\nservice:\n    extensions: [file_storage]\n"), 1)
+	b = bytes.Replace(b, []byte("\nextensions:\n"), []byte("\nextensions:\n    file_storage:\n        directory: '"+file+"'\n"), 1)
+	b = bytes.Replace(b, []byte("\n    extensions:\n"), []byte("\n    extensions:\n        - file_storage\n"), 1)
+	if !bytes.Contains(b, []byte("- file_storage\n        - coremetry_delivery\n")) {
+		t.Fatalf("the config has changed its form:\n%s", b)
+	}
 	if err := os.WriteFile(file, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +134,13 @@ func TestSendsHostMetrics(t *testing.T) {
 	select {
 	case body = <-got:
 	case <-ctx.Done():
+	}
+	rec := regexp.MustCompile(`file: (\S+delivery\.json)`).FindStringSubmatch(string(b))[1]
+	for r, _ := delivery.Read(rec); r.OK.IsZero(); r, _ = delivery.Read(rec) {
+		if ctx.Err() != nil {
+			t.Fatalf("no delivery noted in %s\n%s", rec, log.String())
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	cancel()
 	_ = cmd.Wait()

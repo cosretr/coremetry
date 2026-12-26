@@ -15079,7 +15079,7 @@ export interface LoopHealthReport {
 
 // ── OpAMP ajanları (dilim 1d) — Go: internal/api/opamp_routes.go ──────────
 /** S5 ajan durumu (opamp.HealthState). */
-export type OpampHealth = 'offline' | 'config_error' | 'unhealthy' | 'applying' | 'healthy' | 'unknown';
+export type OpampHealth = 'offline' | 'config_error' | 'unhealthy' | 'no_data' | 'applying' | 'healthy' | 'unknown';
 export type OpampAgentKind = 'collector' | 'windows-agent' | 'collector-gateway';
 
 /** GET /api/opamp/agents sorgusu; boş değerler qs() ile düşer. */
@@ -15090,9 +15090,14 @@ export interface OpampAgentQuery {
   connected?: '1' | '0' | '';
   q?: string;
   forgotten?: '1' | '';
+  /** Kurulum paketinin kimliği (pkg_…, sır değil): yalnız o paketle eklenen sunucular. */
+  token?: string;
   offset: number;
   limit: number;
 }
+
+/** opamp.DeliveryState aynası: merkezi Collector ajanın verisini alıyor mu; yok = bilinmiyor. */
+export type OpampDelivery = 'waiting' | 'ok' | 'failing';
 
 /** opampAgentItem aynası. Zamanlar unix ms. */
 export interface OpampAgent {
@@ -15104,6 +15109,7 @@ export interface OpampAgent {
   serviceName: string;
   version: string;
   health: OpampHealth;
+  delivery?: OpampDelivery;
   connected: boolean;
   forgotten?: boolean;
   issueCount: number;
@@ -15140,6 +15146,9 @@ export interface OpampAgentDetail {
   nonIdentifying?: Record<string, string> | null;
   issues?: OpampIssue[];
   lastError?: string;
+  /** Yalnız delivery = failing: Collector'ın ham hatası ve ilk başarısızlık (unix ms). */
+  deliveryError?: string;
+  deliverySince?: number;
   healthDetail?: unknown;
   hostId?: string;
   tokenId?: string;
@@ -15148,6 +15157,42 @@ export interface OpampAgentDetail {
   appliedHash?: string;
   events?: OpampAgentEvent[];
   config?: OpampAgentConfig | null;
+}
+
+// ── Sunucu ekle (kurulum paketi) — Go: internal/api/opamp_packages.go ─────
+/** opampInstallView aynası; sertifikanın içeriği dönmez, yalnız adı ve bitişi. */
+export interface OpampInstallSettings {
+  collectorEndpoint: string;
+  allowedDomains: string[];
+  coremetryEndpoint: string;
+  proxy: string;
+  noProxy: string;
+  certificates: { subject: string; notAfter: number }[];
+  /** Adresler girilmiş: paket hazırlanabilir. */
+  ready: boolean;
+}
+/** PUT gövdesi; caPem yok = kayıtlı sertifika kalır, '' = kaldır. */
+export type OpampInstallInput = Pick<OpampInstallSettings,
+  'collectorEndpoint' | 'allowedDomains' | 'coremetryEndpoint' | 'proxy' | 'noProxy'> & { caPem?: string };
+/** opampPackageView aynası. Zamanlar unix ms. */
+export interface OpampPackage {
+  id: string;
+  env: string;
+  fleet?: string;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+  revoked: boolean;
+  servers: number;
+}
+export interface OpampInstall {
+  settings: OpampInstallSettings;
+  packages: OpampPackage[];
+  /** OpAMP tabloları hazır mı. */
+  ready: boolean;
+  /** Ajan dosyası bu Coremetry imajında var mı. */
+  agentIncluded: boolean;
+  listener?: OpampAgentList['listener'];
 }
 
 // ── OpAMP remote config (dilim 2a) — Go: internal/api/opamp_config*.go ────

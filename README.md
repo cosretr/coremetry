@@ -432,8 +432,9 @@ Profiles are accepted from Pyroscope-compatible agents at `POST /ingest`.
 `coremetry-agent` is an optional Windows service. It collects host, IIS and Event Log telemetry with a
 built-in OpenTelemetry Collector and sends it to your central Collector; nothing else is installed on the
 server. The server can then be listed and
-configured in Settings → Agents. `coremetry-agent.exe` is attached to each
-[release](https://github.com/cosretr/coremetry/releases).
+configured in Settings → Agents. **Sunucu ekle** (add server) there gives a ZIP with everything in it; one command on the server
+installs or upgrades the agent. The image carries the agent, so no internet access is needed.
+`coremetry-agent.exe` is also attached to each [release](https://github.com/cosretr/coremetry/releases).
 
 - [Install, upgrade and remove](docs/agent/windows-agent-kurulum.md) (Turkish)
 - [Manage from Coremetry](docs/agent/windows-agent-uzaktan-yonetim.md) (Turkish)
