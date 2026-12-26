@@ -35,7 +35,7 @@ import {
   type BuilderState, type PivotPair, defaultBuilderState, blankQuery, nextLetter,
   duplicateQueryAt,
   produces, effectiveFilters, builderDesc, MAX_QUERIES,
-  PANEL_SERIES_CAP, TOP_N_OPTIONS, EXPLORE_COMPARE, compareLabel, vizDisabledFor, queryUnit } from './explore/model';
+  effectiveTopN, TOP_N_OPTIONS, EXPLORE_COMPARE, compareLabel, vizDisabledFor, queryUnit } from './explore/model';
 import { encodeBuilder, seedFromLegacyParams } from './explore/urlCodec';
 import {
   hasMeaningfulParams, exploreQuerySig, nextExploreKey, type ExploreKeyState,
@@ -52,6 +52,7 @@ import { pivotQuery, type PivotMode } from './explore/pivotQuery';
 import { exploreSourceHref, type SourceTarget } from './explore/sourceHref';
 import { SummaryViz } from './explore/SummaryViz';
 import { RowsCappedNote } from './explore/RowsCappedNote';
+import { PanelNotes } from './explore/PanelNotes';
 import { heatmapQuerySig } from './explore/heatmapSig';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
 import { QueryRow } from './explore/QueryRow';
@@ -66,7 +67,7 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { metricPanelSubject, useMetricPanelAsk } from '@/components/ai/metricPanelAsk';
 import { usePublishPageOverlay } from '@/lib/pageContextOverlay';
 import { exploreQueryAsk, exploreSelectedSeries } from './explore/panelAsk';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 
 // Explore (explore-v2 Phase 2) — the metric result mode is now the
 // multi-query builder: up to four queries A–D (span signals or catalogue
@@ -92,6 +93,7 @@ function ExploreInner({ onSelfWrite }: {
   // tetiklerdi.
   onSelfWrite: (search: string) => void;
 }) {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -423,7 +425,7 @@ function ExploreInner({ onSelfWrite }: {
   // single-service catalogue-metric queries; clicks ride the same
   // onExemplarClick → CorrelationContextDrawer path as the span-derived ones.
   const {
-    byLetter, totalByLetter, cappedByLetter, noteByLetter, stepByLetter,
+    byLetter, totalByLetter, cappedByLetter, othersByLetter, noteByLetter, stepByLetter,
     exemplarsByLetter, otlpExemplarsByLetter,
     anyLoading, errorByLetter,
     // v0.9.824 — önceki dönem (hayalet). Karşılaştırma kapalıyken üçü de
@@ -450,11 +452,11 @@ function ExploreInner({ onSelfWrite }: {
       from: builderFrom,
       errorByLetter,
       exemplarsByLetter, overlaysByLetter, totalByLetter,
-      otlpExemplarsByLetter, cappedByLetter, noteByLetter, stepByLetter,
+      otlpExemplarsByLetter, cappedByLetter, othersByLetter, lang, noteByLetter, stepByLetter,
       compareByLetter, compareStepByLetter, compareOffsetNs,
     }),
     [debounced, byLetter, builderFrom, errorByLetter, exemplarsByLetter,
-     overlaysByLetter, totalByLetter, otlpExemplarsByLetter, cappedByLetter, noteByLetter,
+     overlaysByLetter, totalByLetter, otlpExemplarsByLetter, cappedByLetter, othersByLetter, lang, noteByLetter,
      stepByLetter, compareByLetter, compareStepByLetter, compareOffsetNs],
   );
   // v0.10.1435 — panelden "Bu grafiği açıkla": panelin ⋯ menüsündeki ✨ harfin
@@ -675,8 +677,8 @@ function ExploreInner({ onSelfWrite }: {
     if (!q) {
       return { ok: false, why: tn('exploreP.formulaNoSource') };
     }
-    return exploreSourceHref(q, pairs, range);
-  }, [builder.queries, range, tn]);
+    return exploreSourceHref(q, pairs, range, { env, cluster: clusterScope });
+  }, [builder.queries, range, env, clusterScope, tn]);
 
   const openSourceFromRow = useCallback((letter: string, pairs: PivotPair[]) => {
     const t = sourceTargetFor(letter, pairs);
@@ -822,7 +824,7 @@ function ExploreInner({ onSelfWrite }: {
                   {STEP_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
                 </select>
                 <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 4 }}>{tn('exploreP.top')}</span>
-                <select value={builder.topN ?? PANEL_SERIES_CAP}
+                <select value={effectiveTopN(builder.topN)}
                   onChange={e => setBuilder(b => ({ ...b, topN: Number(e.target.value) }))}
                   title={tn('exploreP.topTip')}>
                   {TOP_N_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
@@ -1117,6 +1119,7 @@ name ~ checkout`}
                   <SummaryViz panels={panels} mode={debounced.viz} />
                 )}
                 {/* 'table' viz: no primary panel — the GroupTable below IS the view. */}
+                <PanelNotes panels={panels} />
                 <GroupTable panels={panels}
                   hiddenKeys={hiddenKeys}
                   onToggleHidden={toggleHidden}

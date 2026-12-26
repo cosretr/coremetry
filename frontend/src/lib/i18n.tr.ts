@@ -914,6 +914,16 @@ export const TR: Record<string, string> = {
   'tracesP.diag.matchB': ' span bu pencerede filtreyle eşleşiyor, ama trace listesi boş döndü — backend sorgu planını logladı (',
   'tracesP.diag.nothing': 'Teşhis: bu pencerede arama + filtrelerle eşleşen hiçbir şey yok (trace düzeyinde: aramayla eşleşen bir span ve her çiple eşleşen span\'ler, trace\'in herhangi bir yerinde) — sorun liste sorgusu değil, veri ya da koşul.',
   'exploreP.formulaNoSource': 'Formül satırı birden çok sorgunun aritmetiği — tek bir ham kaynağı yok',
+  'exploreP.others': 'Diğer', // S2
+  'exploreP.others.row': 'Diğer ({n} grup)',
+  'exploreP.others.below': '{n} grup {min} istekten az aldı; tek tek gösterilmiyor, "Diğer" içinde.',
+  'exploreP.others.rest': '{n} grup daha ilk listeye girmedi, "Diğer" içinde.',
+  'exploreP.others.failed': '"Diğer" hesaplanamadı: sunucu satır döndürmedi.',
+  'exploreP.others.noSource': '"Diğer" birçok grubun toplamı; trace listesi tek süzgeçle açılamaz.',
+  'exploreP.formula.unmatched': '{n} grup her sorguda bulunmadığı için formülde gösterilmiyor.',
+  'exploreP.formula.noOthers': '"Diğer" formüle girmez: her sorguda başka gruplardan oluşur.',
+  'exploreP.formula.noMatch': 'Sorguların ortak grubu yok; formül hesaplanmadı.',
+  'exploreP.formula.splitMismatch': 'Sorgular farklı alanlara bölünmüş; gruplar eşleşmediği için formül hesaplanmadı.',
   'exploreP.zone.show': 'Göster',
   'exploreP.resultMode': 'Sonuç kipi',
   'exploreP.mode.traces': '⋮ Trace',
@@ -923,7 +933,7 @@ export const TR: Record<string, string> = {
   'exploreP.step': 'Adım:',
   'exploreP.stepTip': 'Bucket genişliği — formül hizası için tüm sorgularda ortak',
   'exploreP.top': 'İlk:',
-  'exploreP.topTip': 'En çok alanı kaplayan ilk N seriyi göster (Uptrace top10) — kalan seriler \'+N more\' olarak gizlenir',
+  'exploreP.topTip': 'En çok alanı kaplayan ilk N seriyi göster (Uptrace top10) — kalan seriler \'+N daha\' ya da \'Diğer\' olarak yazılır',
   'exploreP.logYTip': 'Logaritmik y-ekseni — on/off. Kademeler arası (ör. 5ms p50 ile 3s p99) serileri aynı panelde okunur kılar.',
   'mxRow.cap.metric': 'Metrik', // v0.10.2610
   'mxRow.cap.filters': 'Süzgeçler', // v0.10.2610

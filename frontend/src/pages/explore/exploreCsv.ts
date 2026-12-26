@@ -27,8 +27,17 @@ export function panelsToCSV(panels: PanelData[]): string {
     // kırpılmış küme); 3K serilik splitBy'da Excel pivot toplamları
     // gerçeğin kesri olur. Kırpma varsa CSV kendisi söyler (# yorum
     // satırı — tablolamada veri satırı gibi parse edilmez).
+    // S2 — "Diğer" bir grup değil, toplanmış geri kalandır; sayılara katılmaz.
+    const others = p.series.find(s => s.others)?.others;
+    const named = p.series.length - (others ? 1 : 0);
+    if (p.isFormula) lines.push(`# query ${p.letter}: ${p.desc.replace(/\s+/g, ' ')}`);
     if (p.more > 0) {
-      lines.push(`# query ${p.letter}: capped — ${p.series.length} of ${p.series.length + p.more} series exported`);
+      lines.push(`# query ${p.letter}: capped — ${named} of ${named + p.more} series exported`);
+    }
+    if (others) {
+      const below = p.below;
+      lines.push(`# query ${p.letter}: last series combines ${others} groups`
+        + (below ? `, ${below.n} of them under ${below.min} requests` : ''));
     }
     if (p.rowsCapped) {
       lines.push(`# query ${p.letter}: row cap hit — series list may be missing late-alphabet groups`);

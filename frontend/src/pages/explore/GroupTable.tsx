@@ -8,6 +8,7 @@ import type { DataTableColumn } from '@/lib/dataTable';
 import { fmtSmart, seriesColor } from '@/lib/chartFmt';
 import { seriesStats, isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtNum } from '@/lib/utils';
+import { t, tf, useLang } from '@/lib/i18n';
 import { useCursorTime, valueAtCursor } from '@/lib/chart/cursorBus';
 import type { PanelData, PivotAffordance } from './PanelStack';
 import type { PivotMode } from './pivotQuery';
@@ -43,6 +44,7 @@ export interface GroupRow {
   additive: boolean;
   buckets: number;
   points: { time: number; value: number | null }[];  // for the @imleç lookup
+  others?: number;   // S2/Y9 — "Diğer" satırı: içindeki grup sayısı
   // v0.9.848 — satırdan pivot: (splitBy anahtarı, değer) çiftleri + varsa
   // "neden olmaz" cümlesi. Yokluğu = bu satırdan daraltılacak bir boyut yok
   // (splitsiz panel, formül satırı).
@@ -107,7 +109,7 @@ export function deltaPct(
 // v0.9.806 — Min + Toplam eklendi; sıra Son·Min·Maks·Ort·Toplam. Toplam'ın
 // sortValue'su toplanamaz birimde NULL döner: sortRows null'ı yön ne olursa
 // olsun en dibe indirir, yani "—" basan satırlar sıralamayı kirletmez.
-const BASE_COLS: DataTableColumn<GroupRow>[] = [
+const SORT_COLS: DataTableColumn<GroupRow>[] = [
   { id: 'series',  label: 'Seri',     sortValue: r => `${r.letter} ${r.label}`, naturalDir: 'asc', width: 320 },
   { id: 'cursor',  label: '@İmleç',   numeric: true, width: 110 },
   { id: 'last',    label: 'Son',      sortValue: r => r.last,    numeric: true, width: 110 },
@@ -118,6 +120,14 @@ const BASE_COLS: DataTableColumn<GroupRow>[] = [
   { id: 'buckets', label: 'Bucket',   sortValue: r => r.buckets, numeric: true, width: 90 },
 ];
 
+// S2/Y9 — "Diğer" bir grup değildir: sıralama değeri null, yön ne olursa olsun sonda.
+type GroupCol = DataTableColumn<GroupRow>;
+const othersLast = (c: GroupCol): GroupCol => {
+  const by = c.sortValue;
+  return by ? { ...c, sortValue: r => (r.others ? null : by(r)) } : c;
+};
+const BASE_COLS = SORT_COLS.map(othersLast);
+
 // v0.9.824 — Δ % sütunu YALNIZ karşılaştırma verisi VARKEN eklenir.
 //
 // Hep basılsaydı, varsayılan (karşılaştırma kapalı) durumda baştan aşağı
@@ -126,17 +136,17 @@ const BASE_COLS: DataTableColumn<GroupRow>[] = [
 // GENİŞLİKLERİNİN toggle'da sıfırlanmasıdır (columnLayoutSig, v0.9.695
 // kolon-kümesi mührü) — bilinçli takas: sıralama (ayrı anahtar) korunuyor,
 // yalnız sürüklenmiş genişlikler tazeleniyor.
-const PREV_COL: DataTableColumn<GroupRow> = {
+const PREV_COL = othersLast({
   id: 'prev', label: 'Önceki', sortValue: r => r.prevValue, numeric: true, width: 110,
-};
-const DELTA_COL: DataTableColumn<GroupRow> = {
+});
+const DELTA_COL = othersLast({
   id: 'delta', label: 'Δ %',
   // null'lar sortRows'ta yön ne olursa olsun EN DİBE iner (Toplam
   // sütununun v0.9.806'daki kuralı) — "—" basan satırlar sıralamayı
   // kirletmez ve bir başa bir sona zıplamaz.
   sortValue: r => r.deltaPct,
   numeric: true, width: 100,
-};
+});
 
 // v0.10.1823 (operatör) — Toplam sütunu da Δ gibi KOŞULLU: hiçbir satır
 // toplanabilir birimde değilse (ör. avg(süre) sorgusu) sütun baştan aşağı
@@ -205,6 +215,7 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
         additive,
         buckets: st.count,
         points: s.points,
+        others: s.others,
         pivot: s.pivot,
         deltaPct: deltaPct(
           st.count ? { sum: st.sum, mean: st.mean ?? NaN } : null,
@@ -361,7 +372,12 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
   onIsolate: (rowKey: string) => void;
   onFocus: (rowKey: string | null) => void;
 }) {
+  const lang = useLang();
   const rows = useMemo(() => buildGroupRows(panels), [panels]);
+  // S2/Y9 — "Diğer" tek süzgeçle ifade edilemez; kaynağa iniş kapalı, sebebi yazılı.
+  const targetOf = (r: GroupRow): SourceTarget | undefined => (r.others
+    ? { ok: false, why: t('exploreP.others.noSource', lang) }
+    : sourceTarget?.(r.letter, r.pivot?.pairs ?? []));
   // Re-renders this table (and only this table) once per animation frame while
   // the crosshair moves — the charts stay out of React via uPlot's own sync.
   const cursorSec = useCursorTime();
@@ -386,9 +402,8 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
     initialSort: { id: 'max', dir: 'desc' },
     onOpen: onOpenSource
       ? (r) => {
-        const pairs = r.pivot?.pairs ?? [];
-        if (sourceTarget && !sourceTarget(r.letter, pairs).ok) return;
-        onOpenSource(r.letter, pairs);
+        if (targetOf(r)?.ok === false) return;
+        onOpenSource(r.letter, r.pivot?.pairs ?? []);
       }
       : undefined,
   });
@@ -426,7 +441,7 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
         <tbody>
           {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...(state ?? { kind: 'empty' })} /> : dt.sortedRows.map((r, i) => {
             const hidden = hiddenKeys.has(r.rowKey);
-            const target = sourceTarget?.(r.letter, r.pivot?.pairs ?? []);
+            const target = targetOf(r);
             const rp = dt.rowProps(i);
             return (
               <tr key={r.rowKey}
@@ -478,7 +493,7 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                     <b title={r.label} style={{
                       marginLeft: 4, minWidth: 0,
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }}>{displaySeriesLabel(r.label)}</b>
+                    }}>{r.others ? tf('exploreP.others.row', lang, { n: r.others }) : displaySeriesLabel(r.label)}</b>
                   </div>
                 </td>
                 <td className="num" style={{ color: cursorSec == null ? 'var(--text3)' : 'var(--accent2)' }}>

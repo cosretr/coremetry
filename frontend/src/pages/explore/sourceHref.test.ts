@@ -93,6 +93,23 @@ describe('taşınan paramlar', () => {
   });
 });
 
+describe('sayfa kapsamı: cluster ve ortam (S2)', () => {
+  it('ikisi de /traces paramlarına taşınır', () => {
+    const p = params(ok(exploreSourceHref(q(), [], WINDOW, { env: 'uat', cluster: 'east' })));
+    expect(p.get('env')).toBe('uat');
+    expect(p.get('cluster')).toBe('east');
+  });
+  it('gruplu süzgeçte de taşınır', () => {
+    const g: FilterGroup = { join: 'OR', filters: [{ k: 'a', op: '=', v: ['1'] }, { k: 'b', op: '=', v: ['2'] }] };
+    const p = params(ok(exploreSourceHref(q({ filterGroup: g }), [], WINDOW, { env: 'uat', cluster: 'east' })));
+    expect([p.get('env'), p.get('cluster'), p.has('filterGroup')]).toEqual(['uat', 'east', true]);
+  });
+  it('boşsa param yazılmaz', () => {
+    const p = params(ok(exploreSourceHref(q(), [], WINDOW, { env: '', cluster: '' })));
+    expect([p.has('env'), p.has('cluster')]).toEqual([false, false]);
+  });
+});
+
 describe('ifade edilemeyen dallar gerekçeli reddediliyor', () => {
   const cases: Array<{ name: string; query: BuilderQuery; needle: string }> = [
     {

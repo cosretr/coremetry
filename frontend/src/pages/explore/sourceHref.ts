@@ -41,6 +41,9 @@ export function exploreSourceHref(
   q: BuilderQuery,
   pairs: PivotPair[],
   window: TracesPivot['window'],
+  // S2 — sayfanın kapsamı (Topbar ortamı, gelen ?cluster=). Panel bu kapsamla
+  // sorgulanır; taşınmasa açılan liste satırdan geniş olurdu.
+  pageScope: { env?: string; cluster?: string } = {},
 ): SourceTarget {
   // METRİK SORGUSUNUN HAM KAYNAK LİSTESİ YOK. metric_points bir zaman
   // serisidir; "bu noktayı üreten kayıtlar" diye gezilebilir bir yüzeyi
@@ -66,6 +69,8 @@ export function exploreSourceHref(
   const base = {
     window,
     service: q.scope || undefined,
+    env: pageScope.env || undefined,
+    cluster: pageScope.cluster || undefined,
     view: 'list' as const,
     // Explore'un span sorgusu HERHANGİ bir spanı ölçer (çocuklar dahil);
     // /traces'in rootOnly varsayılanı açık kalsaydı liste boş çıkardı —

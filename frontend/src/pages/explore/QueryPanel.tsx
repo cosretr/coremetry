@@ -1,8 +1,10 @@
+import './GroupTable.css';
 import { memo, lazy, Suspense } from 'react';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { type TSMode } from '@/components/viz/TimeSeriesPanel';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/Button';
+import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { publishCursor } from '@/lib/chart/cursorBus';
 import type { PanelData } from './PanelStack';
 import type { ChartTimeRegion, ChartThreshold } from '@/lib/chart/overlays';
@@ -70,6 +72,9 @@ export const QueryPanel = memo(function QueryPanel({
   // v0.10.1435 — "✨ CoSRE'ye sor" (panelin ⋯ menüsünde; formül panelinde yok).
   onAsk?: () => void;
 }) {
+  // S2/Y9 — "Diğer" toplanabilir ölçüde (istek sayısı) öteki çizgilerin hepsinden
+  // büyük olabilir ve ekseni ezer: orada yalnız yığında çizilir. Tabloda hep var.
+  const chartSeries = panel.series.filter(s => !s.others || mode === 'stacked' || !isAdditiveUnit(panel.unit));
   return (
     <div style={{
       background: 'var(--bg1)', border: '1px solid var(--border)',
@@ -87,11 +92,11 @@ export const QueryPanel = memo(function QueryPanel({
           border: panel.isFormula ? '1px dashed var(--border)' : '1px solid var(--accent2)',
           fontSize: 11, fontWeight: 700,
         }}>{panel.letter}</span>
-        <span style={{ color: 'var(--accent2)', fontWeight: 600 }}>{panel.desc}</span>
+        <span className="explore-panel-desc" title={panel.desc}>{panel.desc}</span>
         <span style={{ flex: 1 }} />
         {panel.state === 'ready' && (
-          <span style={{ color: 'var(--text3)' }}>
-            {panel.series.length} seri{panel.more > 0 ? ` · +${panel.more} daha (alan bazlı kırpıldı)` : ''}
+          <span style={{ color: 'var(--text3)', flexShrink: 0 }}>
+            {panel.series.filter(s => !s.others).length} seri{panel.more > 0 ? ` · +${panel.more} daha (alan bazlı kırpıldı)` : ''}
             {panel.rowsCapped && (
               <span style={{ color: 'var(--warn)' }}
                 title="Sorgu 50k satır tavanına çarptı — seriler grup anahtarına göre ALFABETİK kesildi; geç harfli seriler eksik olabilir ve 'daha' sayısı gerçek evreni bilemez. Pencereyi daralt, adımı büyüt ya da filtre ekle.">
@@ -157,9 +162,9 @@ export const QueryPanel = memo(function QueryPanel({
             // eşleme yok, düşürme yok — mark olduğu gibi geçer.
             viz={mode}
             unit={panel.unit || undefined}
-            items={panel.series.map(ts => ({
+            items={chartSeries.map(ts => ({
               name: ts.label,
-              role: 'data' as const,
+              role: ts.others ? 'muted' as const : 'data' as const,
               series: [{ groupKey: [], points: ts.points
                 .filter(pt => pt.value != null)
                 .map(pt => ({ time: pt.time, value: pt.value as number })) }],
