@@ -174,6 +174,11 @@ export function displaySeriesLabel(label: string, lang: Lang = 'tr'): string {
   return label.replace(/(^|,\s)cluster=(?=$|,)/g, `$1${t('exploreP.clusterUnknown', lang)}`).replace(/(^|[,\s])([^=,\s]+)=(?=$|,)/g, '$1$2=(boş)');
 }
 
+// rowName — satırın ekrandaki adı; tablo ve özet görünümleri aynısını yazar. SAF.
+export function rowName(r: Pick<GroupRow, 'label' | 'others'>, lang: Lang): string {
+  return r.others ? tf('exploreP.others.row', lang, { n: r.others }) : displaySeriesLabel(r.label, lang);
+}
+
 export function buildGroupRows(panels: PanelData[]): GroupRow[] {
   const rows: GroupRow[] = [];
   for (const p of panels) {
@@ -494,7 +499,7 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                     <b title={r.label} style={{
                       marginLeft: 4, minWidth: 0,
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }}>{r.others ? tf('exploreP.others.row', lang, { n: r.others }) : displaySeriesLabel(r.label, lang)}</b>
+                    }}>{rowName(r, lang)}</b>
                   </div>
                 </td>
                 <td className="num" style={{ color: cursorSec == null ? 'var(--text3)' : 'var(--accent2)' }}>
