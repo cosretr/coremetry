@@ -5032,6 +5032,8 @@ export interface SpansCompareParams {
   filters?: string;     // JSON FilterExpr[]
   dsl?: string;
   filterGroup?: string; // verilirse `filters` yerine geçer
+  aFilters?: string;    // A ve B tarafı, JSON FilterExpr[]; ikisi birlikte
+  bFilters?: string;
   clusterRule?: 1;
 }
 

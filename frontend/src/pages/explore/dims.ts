@@ -64,11 +64,14 @@ export function freeDims(splitBy: string[], filters: FilterExpr[]): PriorityDim[
   return PRIORITY_DIMS.filter(d => !used.has(d));
 }
 
-/** `after`dan sonraki ilk serbest boyut (sona gelince baştan). */
-export function nextDim(after: string, splitBy: string[], filters: FilterExpr[]): PriorityDim | undefined {
+/** `after`dan sonraki ilk serbest boyut (sona gelince baştan). `last`: yalnız
+ *  başka boyut kalmadıysa seçilir (A/B'de pod: iki tarafta ortak pod olmaz). */
+export function nextDim(after: string, splitBy: string[], filters: FilterExpr[], last: readonly string[] = []): PriorityDim | undefined {
   const skip = new Set<string>();
   for (const d of pinnedDims(filters)) for (const x of IMPLIED[d] ?? []) skip.add(x);
-  const free = freeDims(splitBy, filters).filter(d => !skip.has(d));
+  const all = freeDims(splitBy, filters).filter(d => !skip.has(d));
+  const kept = all.filter(d => !last.includes(d));
+  const free = kept.length > 0 ? kept : all;
   const i = (PRIORITY_DIMS as readonly string[]).indexOf(canonDim(after));
   return free.find(d => PRIORITY_DIMS.indexOf(d) > i) ?? free[0];
 }
@@ -98,22 +101,26 @@ export function entryOnly(filters: FilterExpr[]): boolean {
     && f.v.every(v => v === 'server' || v === 'consumer'));
 }
 
+/** Değerin süzgeci sorguya eklenir. null = değişiklik yok ya da gruplu süzgeç. */
+export function withValue(q: BuilderQuery, k: string, v: string): BuilderQuery | null {
+  if (hasGroupedFilter(q)) return null;
+  const f = valueFilter(k, v);
+  return f.op === '=' ? pivotQuery(q, [{ k, v }], 'only') : { ...q, filters: [...q.filters.filter(x => x.k !== k), f] };
+}
+
 // drillQuery — değere basınca: süzgeç eklenir, boyut (ve belirlediği üst
 // boyutlar) bölmeden çıkar; geriye yeni bilgi veren boyut kalmadıysa sıradaki
 // gelir. null = değişiklik yok ya da gruplu süzgeçte ifade edilemez.
 // scope: sayfa kapsamından gelen süzgeçler (yalnız sıradaki boyut seçimi için).
-export function drillQuery(q: BuilderQuery, k: string, v: string, scope: FilterExpr[] = []): BuilderQuery | null {
-  if (hasGroupedFilter(q)) return null;
-  const f = valueFilter(k, v);
-  const base = f.op === '=' ? pivotQuery(q, [{ k, v }], 'only')
-    : { ...q, filters: [...q.filters.filter(x => x.k !== k), f] };
+export function drillQuery(q: BuilderQuery, k: string, v: string, scope: FilterExpr[] = [], last: readonly string[] = []): BuilderQuery | null {
+  const base = withValue(q, k, v);
   if (!base) return null;
   const c = canonDim(k);
   const gone = new Set([c, ...droppedWith(c)]);
   const splitBy = q.splitBy.filter(x => !gone.has(canonDim(x)));
   const implied = new Set(IMPLIED[c] ?? []);
   if (splitBy.every(x => implied.has(canonDim(x)))) {
-    const n = nextDim(c, splitBy, [...scope, ...effectiveFilters(base)]);
+    const n = nextDim(c, splitBy, [...scope, ...effectiveFilters(base)], last);
     if (n) splitBy.push(n);
   }
   return { ...base, splitBy };
@@ -180,14 +187,19 @@ export function dimsChartState(s: BuilderState): BuilderState {
 
 // ── İstek ve yanıt ──────────────────────────────────────────────────────────
 
-export function compareParams(q: BuilderQuery, from: number, to: number): SpansCompareParams {
+export function compareParams(q: BuilderQuery, from: number, to: number, ab?: { a: FilterExpr[]; b: FilterExpr[] } | null): SpansCompareParams {
   const groupBy = q.splitBy.join(',') || undefined;
   const fs = effectiveFilters(q);
   const grouped = hasGroupedFilter(q);
   const filters = !grouped && fs.length ? JSON.stringify(fs) : undefined;
   const filterGroup = grouped ? (encodeFilterGroup(effectiveFilterGroup(q)) || undefined) : undefined;
   const dsl = q.dsl.trim() || undefined;
-  return { from, to, groupBy, filters, filterGroup, dsl, clusterRule: clusterRuleParam(groupBy, filters, filterGroup, dsl) };
+  const aFilters = ab ? JSON.stringify(ab.a) : undefined;
+  const bFilters = ab ? JSON.stringify(ab.b) : undefined;
+  return {
+    from, to, groupBy, filters, filterGroup, dsl, aFilters, bFilters,
+    clusterRule: clusterRuleParam(groupBy, filters, filterGroup, dsl, aFilters, bFilters),
+  };
 }
 
 export type LatencyAgg = 'avg' | 'p50' | 'p95' | 'p99';
@@ -209,20 +221,28 @@ export interface DimRow {
   a: SpansCompareSide;
 }
 
+// isLow — bu ölçü için kayıt az mı? Sunucu az kayıtta da yüzdelik döndürür;
+// eşik (etkin kayıt) burada uygulanır. Ortalama p95 eşiğiyle ölçülür.
+export function isLow(a: SpansCompareSide, agg: LatencyAgg, min: SpansCompareResult['minSamples']): boolean {
+  return a[LATENCY_FIELD[agg]] == null || a.effective < min[agg === 'avg' ? 'p95' : agg];
+}
+
 // dimRows — sunucu `keys`i KANONİK sırada döndürür ve cluster'ın adı değişir:
 // değer konumla değil adla alınır.
-export function dimRows(res: SpansCompareResult, splitBy: string[], agg: LatencyAgg): DimRow[] {
+export function rowValues(res: SpansCompareResult, splitBy: string[]): (key: string[]) => (string | undefined)[] {
   const at = splitBy.map(k => {
     const i = res.keys.indexOf(toClusterRuleKey(k));
     return i >= 0 ? i : res.keys.indexOf(k);
   });
-  return res.rows.map(r => {
-    const latency = r.a[LATENCY_FIELD[agg]];
-    return {
-      id: JSON.stringify(r.key), values: at.map(i => (i < 0 ? undefined : r.key[i])),
-      latency, low: latency == null || (agg === 'avg' && r.class === 'low'), a: r.a,
-    };
-  });
+  return key => at.map(i => (i < 0 ? undefined : key[i]));
+}
+
+export function dimRows(res: SpansCompareResult, splitBy: string[], agg: LatencyAgg): DimRow[] {
+  const values = rowValues(res, splitBy);
+  return res.rows.map(r => ({
+    id: JSON.stringify(r.key), values: values(r.key), latency: r.a[LATENCY_FIELD[agg]], a: r.a,
+    low: isLow(r.a, agg, res.minSamples) || (agg === 'avg' && r.class === 'low'),
+  }));
 }
 
 export const sideLatency = (a: SpansCompareSide, agg: LatencyAgg): number | null => a[LATENCY_FIELD[agg]];
@@ -263,7 +283,7 @@ export function dimsCSV(res: SpansCompareResult, rows: DimRow[], splitBy: string
   if (res.others) {
     const l = sideLatency(res.others.a, agg);
     const name = csvField(tf('exploreP.dims.others', lang, { n: res.others.groups }));
-    lines.push([name, ...splitBy.slice(1).map(() => ''), ...cells(res.others.a, l, l == null)].join(','));
+    lines.push([name, ...splitBy.slice(1).map(() => ''), ...cells(res.others.a, l, isLow(res.others.a, agg, res.minSamples))].join(','));
   }
   return lines.join('\n') + '\n';
 }

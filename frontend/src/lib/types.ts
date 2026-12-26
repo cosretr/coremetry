@@ -5560,12 +5560,13 @@ export interface SpansCompareRow {
   key: string[];
   class: 'enough' | 'oneSided' | 'low';
   a: SpansCompareSide;
+  b?: SpansCompareSide; // yalnız A/B isteğinde
 }
 export interface SpansCompareResult {
   keys: string[];
   rows: SpansCompareRow[];
-  others?: { groups: number; a: SpansCompareSide };
-  total: { groups: number; a: SpansCompareSide };
+  others?: { groups: number; a: SpansCompareSide; b?: SpansCompareSide };
+  total: { groups: number; a: SpansCompareSide; b?: SpansCompareSide };
   rankBy: string;
   minSamples: { p50: number; p95: number; p99: number };
   weight: { mode: string; applied: boolean; rules: number; since?: string; coversRange: boolean };

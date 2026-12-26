@@ -15,3 +15,12 @@ td.delta-notable { color: var(--accent); font-weight: 600; }
 .explore-dim-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
 .explore-dims-csv { margin-left: auto; }
 .explore-dim-val { height: auto; max-width: 100%; min-width: 0; padding: 0; justify-content: flex-start; }
+/* S6 — A / B farkı: taraf satırları, uyarı bandı, fark hücresi */
+.explore-ab-bar { display: flex; flex-direction: column; gap: var(--sp-3); margin-bottom: var(--sp-5); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.explore-ab-side, .explore-ab-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
+.explore-ab-pick { margin-left: var(--sp-2); }
+.explore-ab-links { display: inline-flex; gap: var(--sp-4); }
+.explore-band { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-5); padding: var(--sp-4) var(--sp-5); border-radius: var(--radius-sm); font-size: var(--fs-sm); background: var(--info-bg); color: var(--text); }
+.explore-band.is-warn { background: var(--warn-bg); }
+.explore-delta.delta-bad { color: var(--err); font-weight: 600; }
+.explore-delta.delta-good { color: var(--text2); font-weight: 600; } /* K5: iyileşme nötr */
