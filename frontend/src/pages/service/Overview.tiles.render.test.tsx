@@ -208,3 +208,14 @@ describe('D9 — yüzdelerin anlamı ve rengi (H11)', () => {
     for (const i of [0, 1, 2]) expect(tile(el, i).delta).toBeNull();
   });
 });
+
+describe('D10 — grafikte bir sürüm bir bant (H14)', () => {
+  it('üst sayfanın aynı sürüm işareti ikinci bant olmaz; geri dönüş ve yeniden başlatma kalır', async () => {
+    m.deploys = [{ service: 'svc-a', version: '1.4.2', timeUnixNs: FROM + 60e9, spanCount: 1 }];
+    const x = (s: number, label: string) => ({ fromSec: FROM / 1e9 + s, toSec: FROM / 1e9 + s + 1, color: 'var(--text2)', label });
+    m.red = { series: { rate: ser([5, 5, 5]), error_rate: ser([1, 1, 1]) } };
+    await mount('&src=span', { extraRegions: [x(60, '▼ 1.4.2'), x(90, 'Rollout'), x(120, '▼ 1.4.1'), x(180, '▼ 1.4.2')] });
+    const last = panels.filter(p => p.regions?.length).pop();
+    expect(last?.regions?.map(r => r.label)).toEqual(['▼ 1.4.2', 'Rollout', '▼ 1.4.1', '▼ 1.4.2']);
+  });
+});

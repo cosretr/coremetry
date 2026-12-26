@@ -577,7 +577,9 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const toggleBands = () => setSearchParams(prev => writeBandsParam(prev, !bandsOn, window.location.search), { replace: true });
   const chartRegions = useMemo(() => {
     const a = bandsOn ? anomalyRegions(windowEvents, silenced, from, to, lang) : [];
-    const x = extraRegions ?? [];
+    // v0.10.2720 (H14) — üst sayfa da son sürümü işaretliyorsa tek bant kalır (buradaki).
+    const dup = (extraRegions ?? []).findIndex(r => r.label === deployRegions?.[0].label);
+    const x = (extraRegions ?? []).filter((_, i) => i !== dup);
     if (!deployRegions && a.length === 0 && x.length === 0) return undefined;
     const base = [...(deployRegions ?? []), ...a];
     return x.length ? [...base, ...x] : base;

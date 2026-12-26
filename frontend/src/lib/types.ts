@@ -12013,6 +12013,7 @@ export interface AnnotationItem {
   targetType?: 'problem' | 'anomaly' | 'event' | 'rollout';
   targetId?: string;
   link?: string;
+  version?: string; // v0.10.2720 — deploy / rollout'un getirdiği sürüm (yeniden başlatmada yok)
 }
 export interface AnnotationsResponse {
   items: AnnotationItem[] | null;
