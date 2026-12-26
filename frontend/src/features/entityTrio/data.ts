@@ -80,14 +80,14 @@ export function useServiceMeta(service: string) {
 
 /** v0.10.2720 — başlıktaki "Kronik hata" için oran: Services listesiyle aynı kaynak ve öncelik
  *  (örneklenmemiş metrik, yoksa span). Yalnız açık Problem yokken okunur. */
-export function useServiceErrorRate(service: string, w: { from: number; to: number; env: string }, enabled: boolean, spanPct: number | undefined): number | null {
+export function useServiceErrorRate(service: string, w: { from: number; to: number; env: string; cluster: string }, enabled: boolean, spanPct: number | undefined): number | null {
   const q = useQuery({
-    queryKey: ['trio-svc-err-rate', service, w.env, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
-    queryFn: () => api.servicesRedMetric({ from: Math.round(w.from), to: Math.round(w.to) }, [service], { env: w.env }),
+    queryKey: ['trio-svc-err-rate', service, w.env, w.cluster, Math.floor(w.from / 30e9), Math.floor(w.to / 30e9)],
+    queryFn: () => api.servicesRedMetric({ from: Math.round(w.from), to: Math.round(w.to) }, [service], { env: w.env, cluster: w.cluster }),
     enabled: enabled && !!service, staleTime: 30_000, retry: 1,
   });
   if (!enabled || q.isPending) return null;
-  return q.data?.services?.[service]?.errorRate ?? spanPct ?? null;
+  return q.data?.services?.[service]?.errorRate ?? (w.cluster ? null : spanPct) ?? null; // servis özeti cluster'ı bilmez
 }
 
 // ── VM RED (servis / endpoint) ──

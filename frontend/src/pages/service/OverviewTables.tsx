@@ -19,6 +19,7 @@ import { LazyMount } from '@/components/LazyMount';
 import { useCardScope } from './useCardScope';
 import { compact } from '@/lib/format/number';
 import { duration } from '@/lib/format/duration';
+import { percent } from '@/lib/format/percent';
 import { errorTone } from '@/lib/format/tone';
 
 // Service Overview tables (v0.7.96) — the compact Operations + Top DB
@@ -155,6 +156,7 @@ function DbCardBody({ service, range, from, to }: DbCardProps) {
   });
   const rows = useMemo(() => dbQ.data ?? [], [dbQ.data]);
   const maxTime = useMemo(() => Math.max(1, ...rows.map(dbTotalMs)), [rows]);
+  const sumTime = useMemo(() => rows.reduce((a, r) => a + dbTotalMs(r), 0), [rows]);
   // v0.9.960 (UX denetimi G1/K12) — kart TAMAMEN ÇIKIŞSIZDI: satır tıkı
   // yok, başlıkta "View all" yok. Operatör servisinin en pahalı DB
   // ifadesini görüyor ve derinleşmek için sidebar → /databases → ifadeyi
@@ -234,7 +236,7 @@ function DbCardBody({ service, range, from, to }: DbCardProps) {
                 <td className="num">{duration(r.avgMs, lang)}</td>
                 <td className="num">{duration(r.p99Ms, lang)}</td>
                 {/* v0.10.943 — sayı arayüz fontunda (S2); tabular-nums hücrenin `num`undan. */}
-                <td className="num">
+                <td className="num" title={sumTime > 0 ? tf('ov.db.shareTip', lang, { p: percent(dbTotalMs(r) / sumTime, lang, { from: 'ratio', digits: 0 }) }) : undefined}>
                   <div className="ov-barcell">
                     <span style={{ minWidth: 52 }}>{duration(dbTotalMs(r), lang)}</span>
                     <span className="ov-minibar"><i style={{ width: `${(dbTotalMs(r) / maxTime) * 100}%`, background: r.count > 0 && errorTone((100 * r.errorCount) / r.count) ? 'var(--warn)' : 'var(--teal)' }} /></span>

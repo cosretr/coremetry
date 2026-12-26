@@ -81,6 +81,7 @@ describe('sorgu kartı sırası (H10)', () => {
     const el = await mount(db);
     expect(first(el)).toBe('SELECT busy');
     expect([...el.querySelectorAll('tbody tr:first-child td')].slice(1).map(td => td.textContent)).toEqual(['209,0 bin', '148 ms', '2 ms', '8,59 sa']);
+    expect(el.querySelector('tbody tr:first-child td:last-child')!.getAttribute('title')).toBe('Listelenen sorguların toplam süresinin %100 kadarı');
     expect([...el.querySelectorAll('thead th')].map(th => th.textContent?.replace(/[^\p{L}\d. ]/gu, '').trim())).toEqual(['Statement', 'Calls', 'Ort. süre', 'P99', 'Toplam süre']);
   });
   it('tarayıcıda kayıtlı eski "time" sırası yeni varsayılanı ezmez', async () => {

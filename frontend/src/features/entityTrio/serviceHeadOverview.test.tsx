@@ -44,8 +44,8 @@ async function mount(el: ReactNode): Promise<HTMLElement> {
 beforeEach(() => { m.red.mockReset(); });
 afterEach(() => { act(() => { root.unmount(); }); host.remove(); });
 
-function Rate({ enabled = true, span }: { enabled?: boolean; span?: number }) {
-  return <>{String(useServiceErrorRate('svc-a', W, enabled, span))}</>;
+function Rate({ enabled = true, span, cluster = '' }: { enabled?: boolean; span?: number; cluster?: string }) {
+  return <>{String(useServiceErrorRate('svc-a', { ...W, cluster }, enabled, span))}</>;
 }
 
 describe('kronik hata', () => {
@@ -59,10 +59,15 @@ describe('kronik hata', () => {
   it('oran önce metrikten; metrikte servis yoksa span', async () => {
     m.red.mockResolvedValue({ services: { 'svc-a': { errorRate: 12 } } });
     expect((await mount(<Rate span={1} />)).textContent).toBe('12');
-    expect(m.red).toHaveBeenCalledWith({ from: 0, to: 3600e9 }, ['svc-a'], { env: 'uat' });
+    expect(m.red).toHaveBeenCalledWith({ from: 0, to: 3600e9 }, ['svc-a'], { env: 'uat', cluster: '' });
     act(() => { root.unmount(); }); host.remove();
     m.red.mockResolvedValue({ services: {} });
     expect((await mount(<Rate span={7} />)).textContent).toBe('7');
+  });
+  it('cluster seçiliyken oran ona daralır; metrikte yoksa bütün cluster\'ların span oranı yazılmaz', async () => {
+    m.red.mockResolvedValue({ services: {} });
+    expect((await mount(<Rate span={7} cluster="c1" />)).textContent).toBe('null');
+    expect(m.red).toHaveBeenCalledWith({ from: 0, to: 3600e9 }, ['svc-a'], { env: 'uat', cluster: 'c1' });
   });
   it('açık Problem varken okumaz', async () => {
     expect((await mount(<Rate enabled={false} span={7} />)).textContent).toBe('null');

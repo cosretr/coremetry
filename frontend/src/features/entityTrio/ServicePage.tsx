@@ -5,7 +5,7 @@
 // çipi varsa pod × endpoint: /api/endpoints/split).
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
@@ -52,7 +52,7 @@ import { ServiceMetricsBody, ServiceAnomalies, ServiceSlos, ServiceNoTraces, Ser
 import { encodeFilters } from '@/lib/urlState';
 import { LanguageIcon } from '@/components/RuntimeIcons';
 import { formatRuntime } from '@/components/ServiceRuntimeBadge';
-import { NEIGHBORS_CAP_S, ServiceOverview } from '@/pages/service/Overview';
+import { NEIGHBORS_CAP_S, ServiceOverview, type OverviewTile } from '@/pages/service/Overview';
 import { ServiceNeighbors } from '@/components/ServiceNeighbors';
 import { rangeToSince } from '@/lib/utils';
 import { clock } from '@/lib/format/time';
@@ -65,6 +65,8 @@ import { failedBundleSections, failedSections } from './failedSections';
 
 // "Sunucu" sekmesi: klasik sayfayla aynı gövde, yalnız açılınca iner.
 const ServiceServerTab = lazy(() => import('@/pages/service/ServiceServerTab'));
+// Üç karonun okumaları (Overview.tsx, useHttpPromql).
+const TILE_READS: ReadonlySet<string> = new Set(['service-metric-red', 'service-metric-throughput', 'service-rt-avg-total', 'ov-http-total', 'http-metrics', 'service-overview-red', 'service-overview-entry-red']);
 const NO_SERVER_TAB: readonly TrioTab[] = ['sunucu'];
 
 // LanguageIcon'un IconGeneric'e düşmediği diller (components/RuntimeIcons.tsx switch'i).
@@ -78,6 +80,8 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const service = pageNav.state.id;
   const [rawSp] = useSearchParams();
   const bundle = useServiceBundle(service, w.from, w.to, w.env);
+  // Klasik ?cluster= kapsamı (Topbar cluster seçimi): BrushCompare, DB, rollout'lar, HTTP sekmesi.
+  const scopeCluster = rawSp.get('cluster') ?? '';
   const srv = useServerTab(pageNav, !!rawSp.get('tab'), w.range, bundle);
   const { nav } = srv;
   const { state } = nav;
@@ -116,7 +120,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   // metrik). Klasik blok kapsamı süzemez: pod / endpoint çipinde prototip şeridi kalır.
   const classicGolden = !podKey && !ep;
   const comparePrev = parseCompareParam(rawSp.get('compare')) === 'prev';
-  const health = withErrorRate(healthBase, useServiceErrorRate(service, w, healthBase.state === 'none', bundle.data?.service?.errorRate));
+  const health = withErrorRate(healthBase, useServiceErrorRate(service, { ...w, cluster: scopeCluster }, healthBase.state === 'none', bundle.data?.service?.errorRate));
   const windowNs = useMemo(() => ({ from: w.from, to: w.to }), [w.from, w.to]);
   // Klasik blok deploy ▼ + anomali bantlarını kendisi çizer; buradan yalnız rollout'lar + sabit an.
   const goldenExtra = useMemo(() => momentRegions(rolloutRegions(ann.items, s('ev.rollout')), state.t, state.t == null ? '' : s('chip.moment', { t: clock(state.t * 1000) })),
@@ -130,14 +134,18 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const runtimeQ = useQuery({ queryKey: ['trio-runtime', service], queryFn: () => api.serviceRuntime(service), staleTime: 300_000, retry: 1 });
   const rt = runtimeQ.data;
   const rtLabel = rt ? formatRuntime(rt) : '';
+  const [unreadTiles, setUnreadTiles] = useState<OverviewTile[]>([]);
+  const queryClient = useQueryClient();
   // Okunamayan bölümler (v0.10.2720): tek satırda adları; bölüm kendisi de "veri yok" demez.
   const bundleFailed = failedBundleSections(bundle);
-  const failed = failedSections({ problems: problems.error, bundle, pods: pods.isError, anomalies: bands.failed });
+  const failed = failedSections({ problems: problems.error, tiles: unreadTiles, bundle, pods: pods.isError, anomalies: bands.failed });
   const retryFailed = () => {
     if (problems.error) problems.refetch();
     if (bundleFailed.length) void bundle.refetch();
     if (pods.isError) void pods.refetch();
     if (bands.failed) void bands.refetch();
+    // Karoların okumaları Overview'da: ekranda olup hata veren metrik okumaları.
+    if (unreadTiles.length) void queryClient.refetchQueries({ type: 'active', predicate: q => TILE_READS.has(String(q.queryKey[0])) && (q.state.status === 'error' || q.queryKey[0] === 'service-metric-red') });
   };
   const langIcon = rt && KNOWN_LANGS.has((rt.language || '').toLowerCase())
     ? <span role="img" aria-label={rtLabel} title={rtLabel} style={{ display: 'inline-flex' }}><LanguageIcon lang={rt.language} size={22} /></span>
@@ -198,7 +206,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
             <section className="trio-card trio-golden">
               <ServiceOverview goldenOnly service={service} range={w.range} windowNs={windowNs} info={bundle.data?.service ?? null}
                 operations={bundle.data?.operations ?? []} endpoints={bundle.data?.endpoints ?? []} env={w.env} cluster={scopeCluster}
-                onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} extraRegions={goldenExtra}
+                onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} extraRegions={goldenExtra} onUnread={setUnreadTiles}
                 lead={comparePrev && <TopIncreaseLine nav={nav} service={service} from={w.from} to={w.to} env={w.env} nowMs={nowMs} />} />
             </section>
           )}
@@ -221,7 +229,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
               }} />
           </Card>
           )}
-          <div className="dtl-sech">{tl('ov.sech.entry')}{classicGolden && <CallerLine nav={nav} service={service} windowSec={w.windowSec} live={w.to / 1e6 >= nowMs - 120_000} env={w.env} cluster={rawSp.get('cluster') ?? ''} />}</div>
+          <div className="dtl-sech">{tl('ov.sech.entry')}{classicGolden && <CallerLine nav={nav} service={service} windowSec={w.windowSec} live={w.to / 1e6 >= nowMs - 120_000} env={w.env} cluster={scopeCluster} />}</div>
           <div className="ov-grid ov-cols-2 ov-mb">
             {/* v0.10.2720 — endpoint yoksa aynı operasyonlar ikinci kez çizilmez: hemen üstteki tabloda. */}
             <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
@@ -304,7 +312,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   // (endpoint → http.route, pod → k8s.pod.name + cluster) ve pencere (sabit an → ±5 dk).
   const mw = momentWindow(state.t, w.from, w.to);
   // v0.10.2529 — Traces / Logs düğmeleri ?cluster= kapsamını da taşır (eski "⋮ Traces" DrillButton'ı gibi).
-  const linkCluster = podKey?.cluster || (rawSp.get('cluster') ?? '');
+  const linkCluster = podKey?.cluster || scopeCluster;
   const tracesHref = tracesPivotHref({
     window: state.t != null ? { fromNs: mw.from, toNs: mw.to } : w.range, service, view: 'list',
     ...(linkCluster ? { cluster: linkCluster } : {}),
@@ -321,8 +329,6 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const opOnMetrics = state.tab === 'metrik' && !!rawSp.get('op');
   const opHref = nav.href({ tab: 'operasyon' });
   useEffect(() => { if (opOnMetrics) nav.go(opHref, true); }, [opOnMetrics, nav, opHref]);
-  // Klasik ?cluster= kapsamı (Topbar cluster seçimi): BrushCompare, DB, rollout'lar, HTTP sekmesi.
-  const scopeCluster = rawSp.get('cluster') ?? '';
   // v0.10.2529 (operatör: "Cluster kısmında bir cluster yazıyor") — başlık meta satırı: ilk pod'un
   // cluster'ı değil, kapsamdaki TÜM cluster'lar (sayfanın okuduğu pod listesi = varlık modeli);
   // pod çipi / ?cluster= kapsamı tek cluster'a daraltır. Namespace etiketli, aynı kapsamdan.

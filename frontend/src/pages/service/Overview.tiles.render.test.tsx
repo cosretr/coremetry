@@ -56,7 +56,7 @@ vi.mock('@/components/AuthProvider', () => ({ useAuth: () => ({ user: { role: 'v
 vi.mock('@/components/MetricPanel', () => ({
   MetricPanel: ({ children }: { children: ReactNode | ((d: object) => ReactNode) }) => <div>{typeof children === 'function' ? children({}) : children}</div>,
 }));
-const panels = vi.hoisted(() => [] as { regions?: { label: string }[] }[]);
+const panels = vi.hoisted(() => [] as { regions?: { label: string }[]; error?: string }[]);
 vi.mock('@/components/chart/corePanelEntry', () => ({ CorePanelMulti: (p: { regions?: { label: string }[] }) => { panels.push(p); return null; } }));
 
 import { ServiceOverview } from './Overview';
@@ -141,7 +141,11 @@ describe('D2 — karolar aralığın tamamı, değer yoksa nedeni (H2/H3)', () =
   it('hepsi okunamadı: üç karo da "—, okunamadı"; servis özeti metrik adıyla yazılmaz', async () => {
     m.redFails = true; prom({ total: NaN, err5: NaN, avg: NaN });
     const info = { spanCount: 7200, errorRate: 3, p99DurationMs: 900 } as Service;
-    const el = await mount('&src=metric', { info });
+    const unread: string[][] = [];
+    const onUnread = (t: string[]) => { unread.push(t); };
+    const el = await mount('&src=metric', { info, onUnread });
+    expect(unread.at(-1)).toEqual(['avgTime', 'throughput', 'errorRate']);
+    expect(panels.at(-1)?.error).toContain('Okunamadı');
     for (const i of [0, 1, 2]) expect(tile(el, i), String(i)).toMatchObject({ val: '—', why: 'okunamadı' });
   });
   it('yüklenirken "…": sıfır ya da span sayısı görünmez', async () => {

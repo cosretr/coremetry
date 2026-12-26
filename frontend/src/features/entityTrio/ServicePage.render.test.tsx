@@ -3,7 +3,7 @@
 // çizilir. Klasik sayfa da bağlıdır: bir parça tek görünüme eklenirse burada düşer.
 // Sahte olan yalnız AĞ ve ağır gövdeler (grafik / harita). Adlar sentetik.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, Suspense, type ReactNode } from 'react';
+import { act, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -16,7 +16,7 @@ const m = vi.hoisted(() => {
     addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
-  return { stub: {} as Record<string, Stub>, calls: [] as { k: string; a: unknown[] }[], golden: 0 };
+  return { stub: {} as Record<string, Stub>, calls: [] as { k: string; a: unknown[] }[], golden: 0, unread: [] as string[] };
 });
 vi.mock('@/lib/api', async orig => ({
   ...(await orig<typeof import('@/lib/api')>()),
@@ -30,7 +30,11 @@ vi.mock('@/components/AuthProvider', async orig => ({
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/pages/service/Overview', async orig => ({
   ...(await orig<typeof import('@/pages/service/Overview')>()),
-  ServiceOverview: ({ lead }: { lead?: ReactNode }) => { m.golden++; return <div data-testid="golden">{lead}</div>; },
+  ServiceOverview: ({ lead, onUnread }: { lead?: ReactNode; onUnread?: (t: string[]) => void }) => {
+    m.golden++;
+    useEffect(() => { onUnread?.(m.unread); return () => onUnread?.([]); }, [onUnread]);
+    return <div data-testid="golden">{lead}</div>;
+  },
 }));
 vi.mock('@/pages/service/DetailsPropsStrip', () => ({ DetailsPropsStrip: () => null }));
 vi.mock('@/components/ServiceCatalogPill', () => ({ ServiceCatalogPill: () => null }));
@@ -97,7 +101,7 @@ const defaults = (): Record<string, Stub> => ({
   serviceOperations: () => [],
   exceptionGroups: () => ({ items: [], total: 0 }),
 });
-beforeEach(() => { m.stub = defaults(); m.calls = []; m.golden = 0; });
+beforeEach(() => { m.stub = defaults(); m.calls = []; m.golden = 0; m.unread = []; });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
 
 describe('Sunucu sekmesi (H1)', () => {
@@ -189,6 +193,13 @@ describe('Okunamayan bölümler (H4, H5)', () => {
     expect(line(el)?.textContent).toMatch(/^Okunamadı:pod listesi/);
     expect(el.textContent).not.toContain('Bu aralıkta pod görülmedi');
     expect(el.textContent).toContain('Serviste veri olmadığı anlamına gelmez');
+  });
+  it('okunamayan karo satırda adıyla; başka sekmede yazılmaz', async () => {
+    m.unread = ['errorRate'];
+    const el = await mount('/service?name=branch-web');
+    expect(line(el)?.textContent).toMatch(/^Okunamadı:hata oranı/);
+    await clickTab(el, 'İlişkiler');
+    expect(line(el)).toBeNull();
   });
   it('anomaliler okunamazsa "anomali yok" demez', async () => {
     m.stub.anomalyEvents = boom;

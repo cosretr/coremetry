@@ -2,7 +2,9 @@
 // bölümleri. SAF. Sekmelerin üstündeki tek satır bu adları yazar; bölümün kendisi
 // "veri yok" değil "okunamadı" der.
 
-export type FailedSection = 'problems' | 'service' | 'operations' | 'endpoints' | 'pods' | 'anomalies';
+import type { OverviewTile } from '@/pages/service/Overview';
+
+export type FailedSection = OverviewTile | 'problems' | 'service' | 'operations' | 'endpoints' | 'pods' | 'anomalies';
 
 /** Paketin bu sayfada çizilen bölümleri: Problem'leri sayfa ayrıca okur, sürümler beklenmez. */
 const BUNDLE_SECTIONS = ['service', 'operations', 'endpoints'] as const;
@@ -15,9 +17,10 @@ export function failedBundleSections(b: BundleRead): FailedSection[] {
   return BUNDLE_SECTIONS.filter(k => b.data?.failed?.includes(k));
 }
 
-export function failedSections(i: { problems: boolean; bundle: BundleRead; pods: boolean; anomalies: boolean }): FailedSection[] {
+export function failedSections(i: { problems: boolean; tiles?: readonly OverviewTile[]; bundle: BundleRead; pods: boolean; anomalies: boolean }): FailedSection[] {
   return [
     ...(i.problems ? ['problems' as const] : []),
+    ...(i.tiles ?? []),
     ...failedBundleSections(i.bundle),
     ...(i.pods ? ['pods' as const] : []),
     ...(i.anomalies ? ['anomalies' as const] : []),

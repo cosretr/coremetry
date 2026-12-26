@@ -95,6 +95,9 @@ import { percent } from '@/lib/format/percent';
 // aynı; rangeToSince `capped` raporlar, panel daralttığını SÖYLER.
 export const NEIGHBORS_CAP_S = 2_592_000;
 
+/** Üç karonun adı (okunamayan bölüm satırı için). */
+export type OverviewTile = 'avgTime' | 'throughput' | 'errorRate';
+
 interface Props {
   windowNs?: { from: number; to: number };
   service: string;
@@ -134,6 +137,8 @@ interface Props {
   extraRegions?: ChartTimeRegion[];
   // v0.10.2720 — kontrol satırı ile grafikler arasındaki cümle (yeni servis sayfası). Verilmezse çıktı değişmez.
   lead?: ReactNode;
+  /** v0.10.2720 — okunamayan karolar; üst sayfa sekmelerin üstündeki satırda adlarını yazar. */
+  onUnread?: (tiles: OverviewTile[]) => void;
 }
 
 // Full-bleed gradient sparkline pinned to the bottom of a KPI tile. Inline
@@ -208,7 +213,7 @@ function KpiTile({ lab, val, unit, accent, spark, delta, note, sub, why }: {
 
 // ChartCard v0.9.87'de charts/ChartCard.tsx'e taşındı (Runtime paneli de kullanır).
 
-export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', cluster = '', goldenOnly = false, extraRegions, lead }: Props) {
+export function ServiceOverview({ service, range, windowNs, info, operations, opsState, endpoints = [], onZoom, onZoomReset, env = '', cluster = '', goldenOnly = false, extraRegions, lead, onUnread }: Props) {
   // v0.8.480 — üst sayfa pencereyi çözdüyse AYNISI kullanılır: RED
   // prefetch'in RQ anahtarı ancak böyle tutar (timeRangeToNs göreli
   // aralıkta Date.now()'a bağlı, iki ayrı hesap anahtar kaçırır).
@@ -870,6 +875,13 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     requests: errTotals ? errTotals.requests : metricMode ? totalReq : spanNone,
   });
 
+  // Okunamayan karolar üst sayfaya: "avgTime,throughput,errorRate" (dizi kimliği değil, metin izlenir).
+  const unread = [rtState === 'error' && 'avgTime', tputState === 'error' && 'throughput', errState === 'error' && 'errorRate'].filter(Boolean).join(',');
+  useEffect(() => {
+    onUnread?.(unread ? unread.split(',') as OverviewTile[] : []);
+    return () => onUnread?.([]);
+  }, [unread, onUnread]);
+
   // v0.10.2720 (H11) — Compare açıkken üç karo da önceki pencereye göre, iki
   // taraf AYNI yoldan (pencere ↔ pencere, adım ↔ adım); taban yoksa fark yok.
   // Kapalıyken aralığın başına göre renksiz eğilim.
@@ -1108,6 +1120,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
                     { name: 'OK', role: 'success', series: throughput[0]?.series ?? [] },
                     { name: 'Errors', role: 'error', series: throughput[1]?.series ?? [] },
                   ]}
+                // Okunamadıysa boş grafik "veri yok" gibi durmaz.
+                error={!showHttpStatus && !(throughput[0]?.series?.[0]?.points?.length) && (latStatus === 'error' || (metricMode && httpStatusQ.isError)) ? tl('ov.unread', lang) : undefined}
                 regions={chartRegions} onRegionClick={onRegionClick}
                 onZoom={onZoom} onZoomReset={onZoomReset} syncKey={chartSync}
               />

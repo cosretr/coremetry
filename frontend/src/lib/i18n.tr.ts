@@ -5696,6 +5696,8 @@ export const TR: Record<string, string> = {
   'ov.ep.emptyOps': 'Bu aralıkta giriş isteği görülmedi; operasyonlar üstteki tabloda.',
   'ov.db.avg': 'Ort. süre',
   'ov.db.total': 'Toplam süre',
+  'ov.db.shareTip': 'Listelenen sorguların toplam süresinin {p} kadarı',
+  'ov.unread': 'Okunamadı. Serviste istek olmadığı anlamına gelmez.',
   'ov.db.first': 'İlk {n} sorgu →',
   'ov.db.all': 'Tümü ({n}) →',
   'ops.empty': 'Bu aralıkta operasyon görülmedi.',
@@ -7171,6 +7173,9 @@ export const TR: Record<string, string> = {
   // v0.10.2720 — okunamayan bölümler (sekmelerin üstündeki satır)
   'trio.fail.title': 'Okunamadı:',
   'trio.fail.problems': 'Problem durumu',
+  'trio.fail.avgTime': 'yanıt süresi',
+  'trio.fail.throughput': 'istek hızı',
+  'trio.fail.errorRate': 'hata oranı',
   'trio.fail.service': 'servis özeti',
   'trio.fail.operations': 'operasyonlar',
   'trio.fail.endpoints': 'endpoint listesi',

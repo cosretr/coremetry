@@ -5762,6 +5762,8 @@ export const EN: Record<string, string> = {
   'ov.ep.emptyOps': 'No incoming requests seen in this range; the operations are in the table above.',
   'ov.db.avg': 'Avg time',
   'ov.db.total': 'Total time',
+  'ov.db.shareTip': '{p} of the total time of the listed statements',
+  'ov.unread': 'Could not load. This does not mean the service has no requests.',
   'ov.db.first': 'Top {n} statements →',
   'ov.db.all': 'All ({n}) →',
   'ops.empty': 'No operations seen in this range.',
@@ -7244,6 +7246,9 @@ export const EN: Record<string, string> = {
   // v0.10.2720 — sections that could not be read (line above the tabs)
   'trio.fail.title': 'Could not load:',
   'trio.fail.problems': 'Problem state',
+  'trio.fail.avgTime': 'response time',
+  'trio.fail.throughput': 'throughput',
+  'trio.fail.errorRate': 'error rate',
   'trio.fail.service': 'service summary',
   'trio.fail.operations': 'operations',
   'trio.fail.endpoints': 'endpoint list',
