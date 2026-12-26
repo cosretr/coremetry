@@ -87,9 +87,8 @@ değil), günde 1 milyar span, saat başına: diziden yaklaşık 14 GB, kolondan
 | Aynı 3 boyut + p95; bugünkü anahtar biçimiyle (metin dizisi) | 759 ms; 1.034 ms | 367 MB; 359 MB | |
 | Pod × endpoint (299.913 grup) + p95; 200 değerli öznitelik eklenince (7,86 milyon grup) | 1.190 ms; 8.643 ms | 1.047 MB; 3.898 MB | |
 | Beş boyut tek taramada (`GROUPING SETS`), A ve B, p95 yok | 844 ms | 185 MB | 484,5 MB |
-| Beş boyut beş ayrı sorguyla, art arda | 1.973 ms | 17-70 MB | 1.934,6 MB |
 | Beş boyut tek taramada: yalnız son 1 saat; tek servis seçili | 161 ms; 38 ms | | 87 MB; 5,9 MB |
-| Beş boyut `ARRAY JOIN` ile; `UNION ALL` ile (her koşuda `GROUPING SETS`'ten yavaş) | 1.267-1.341 ms; 2.548 ms | | |
+| Beş boyut başka yollarla: beş ayrı sorgu art arda; `ARRAY JOIN`; `UNION ALL` (her koşuda tek taramadan yavaş) | 1.973 ms; 1.267-1.341 ms; 2.548 ms | 17-70 MB (beş sorgu) | 1.934,6 MB (beş sorgu) |
 | Ağaçta tek düğüm açmak (cluster = X, servise böl), servis süzgeci yokken | 355 ms | | 390 MB (tam okuma) |
 
 - Üç ölçü tek taramadan çıkar; p95 süreyi değil belleği büyütür (grup başına ara durum p95 ile 274, onsuz 36 bayt). Bellek iş
@@ -109,9 +108,10 @@ değer (örneğin yalnız `prod`) "cluster belli değil" satırında toplanır.
 
 Bilinen adlar iki hazır kaynaktan gelir: cluster kaydı (`system_settings` içinde `thanos_clusters`;
 `internal/thanos/cluster_identity.go:74-97`) ve `cluster` kolonunda görülen dolu değerler (`ListClusters`, `repo.go:567`). Kural
-okuma anında uygulanır: ad listesi sorguya sabit olarak girer; bölme, süzgeç ve trace bağlantısı aynı ifadeyi kullanır; maliyeti
-ölçülmedi. Bugün `cluster` kolonu ortam adına bakmaz. Collector adı ortam adından türetiyorsa kolon dolu, belki `prod-` önekli gelir
-(`docs/rollouts/v2-audit.md` §9.3); türetmiyorsa boştur. Hangisi olduğunu S0 söyler.
+okuma anında uygulanır: ad listesi sorguya sabit olarak girer; bölme, süzgeç ve trace bağlantısı aynı ifadeyi kullanır. İfade küçük
+yerel tabloda dört durumla denendi (açık ad, düz ad, `prod-` + ad, yalnız `prod`); maliyeti ölçülmedi. Bugün `cluster` kolonu ortam
+adına bakmaz. Collector adı ortam adından türetiyorsa kolon dolu, belki `prod-` önekli gelir (`docs/rollouts/v2-audit.md` §9.3);
+türetmiyorsa boştur. Hangisi olduğunu S0 söyler.
 
 ## Seçenekler ve önerilen karar
 
@@ -177,12 +177,11 @@ kazancı doğruluktur, hız değil: iki ayrı ilk-50 listesi örtüşmeyebilir; 
   `saved_views` içinde, önbellek mevcut Redis'te durur. `k8s_namespace` ve `k8s_pod` kolonu yoksa S1 dizi yoluna düşer; 0011 göçü bu
   planın işi değildir. Tek istisna S9: kolon ekler, ayrı onay ister.
 
-**Bakılan, önerilmeyen.** Açılır düzeyler: düğüm başına ek tarama, en kötü birleşim üst satırın altında kalır. Satırları p95 farkına
-göre seçmek: az kayıtlı grupları başa koydu. Rastgele örnekleme: yerelde 6 kat hızlı, ama 200 servisin 117'si listeden düştü, servis
-p95 hatası %109'a çıktı. Trace kimliğine göre örnekleme: daha çok okudu (342'ye karşı 241 MB). Cluster boyutlu yeni özet tablo:
-servis × cluster özeti var; istek türü ve endpoint içermediği için önce S1 ölçülür. JSON kolonu: hızlı (191-575 ms), ama yazma
-işlemcisi yaklaşık 8 kat (Map'e göre) ve bütün okuyucular değişir; ayrı deneme. Map kolonu hızlanmadı (954 ms); projection yalnız
-sorgu metni birebir uyarsa çalıştı. Farkı yalnız önyüzde hesaplamak: dakikalık p95 ortalaması ister (Y2).
+**Bakılan, önerilmeyen.** Rastgele örnekleme: yerelde 6 kat hızlı, ama 200 servisin 117'si listeden düştü, servis p95 hatası %109'a
+çıktı. Trace kimliğine göre örnekleme: daha çok okudu (342'ye karşı 241 MB). Cluster boyutlu yeni özet tablo: servis × cluster özeti
+var; istek türü ve endpoint içermediği için önce S1 ölçülür. JSON kolonu: hızlı (191-575 ms), ama yazma işlemcisi yaklaşık 8 kat
+(Map'e göre) ve bütün okuyucular değişir; ayrı deneme. Map kolonu hızlanmadı (954 ms); projection yalnız sorgu metni birebir uyarsa
+çalıştı. Farkı yalnız önyüzde hesaplamak: dakikalık p95 ortalaması ister (Y2). Açılır düzey ve p95 farkına göre seçim: yukarıda.
 
 ## Dilim planı
 
@@ -220,7 +219,8 @@ SELECT query_duration_ms, read_rows, formatReadableSize(read_bytes) AS okunan, f
 
 Kolon bulunamadı hatası o kolonun kurulumda olmadığını gösterir; bu da S1 için gerekli cevaptır. `system.query_log` düğüme özeldir:
 6. sorgu her düğümde ayrı koşulur ya da `clusterAllReplicas('<küme>', system.query_log)` yazılır. Örnekleme kipi ve kuralları SQL
-istemez: Ayarlar, Pipeline, Gelişmiş, "Upstream sampling weight" kartı (yönetici).
+istemez: Ayarlar, Pipeline, Gelişmiş, "Upstream sampling weight" kartı (yönetici). İlk beş sorgu küçük yerel tabloda çalıştı,
+altıncı yalnız ayrıştırıldı; hiçbiri prod'da koşulmadı.
 
 ## Kapsam dışı
 
