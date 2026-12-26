@@ -142,4 +142,5 @@ export function missingParts(stack: HostStack, i: { hostLevel: boolean }, lang: 
 }
 
 /** Okunamayan bölümlerin adları (hepsi). */
-export const failedParts = (stack: HostStack, lang: Lang): string[] => (stack.failed ?? []).map(f => t(`hostsrv.part.${f}`, lang));
+export const failedParts = (stack: Pick<HostStack, 'failed'> | null | undefined, lang: Lang, detail?: { failed?: string[] } | null): string[] =>
+  [...(detail?.failed ?? []), ...(stack?.failed ?? [])].map(f => t(`hostsrv.part.${f}`, lang));

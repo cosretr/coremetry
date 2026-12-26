@@ -293,8 +293,8 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
         ]} />
       </ClosedSection>
 
-      {stack && failedParts(stack, lang).length > 0 && (
-        <div className="pod-cap" data-testid="host-failed">{tf('hostsrv.failed', lang, { names: joinAnd(failedParts(stack, lang), lang) })}</div>
+      {failedParts(stack, lang, detail).length > 0 && (
+        <div className="pod-cap" data-testid="host-failed">{tf('hostsrv.failed', lang, { names: joinAnd(failedParts(stack, lang, detail), lang) })}</div>
       )}
       {stack && !stack.pod && <div className="pod-cap" data-testid="host-missing">{tf('hostsrv.missing', lang, { names: missingParts(stack, { hostLevel: sys }, lang).join(', ') })}</div>}
     </div>

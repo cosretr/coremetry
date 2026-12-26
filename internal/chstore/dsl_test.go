@@ -107,3 +107,20 @@ func TestDSLClusterInList(t *testing.T) {
 		t.Fatal("büyük harf IN reddedilir (regex küçük harf); FE küçük harf yazmalı")
 	}
 }
+
+// What the UI escapes comes back as the value itself.
+func TestDSLUnescapesQuotedValues(t *testing.T) {
+	for in, want := range map[string][]string{
+		`message = "say \"hi\""`:           {`say "hi"`},
+		`path = "C:\\Temp\\x"`:             {`C:\Temp\x`},
+		`path = "C:\Temp"`:                 {`C:\Temp`},
+		`name ~ "GET /v\d+"`:               {`GET /v\d+`},
+		`message = 'a \"b'`:                {`a \"b`},
+		`message in ["a \"x, y\"", "b\\"]`: {`a "x, y"`, `b\`},
+	} {
+		got, err := ParseDSL(in)
+		if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Values, want) {
+			t.Errorf("%s: %#v, %v", in, got, err)
+		}
+	}
+}
