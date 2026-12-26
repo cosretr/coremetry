@@ -125,7 +125,7 @@ table.dt{width:100%;border-collapse:collapse;table-layout:fixed;min-width:980px}
 .q{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.q+.q{margin-top:8px}
 .q>.l{width:64px;color:var(--text3);font-size:var(--fs-md)}
 .ab{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:var(--radius-xs);font-weight:700;color:var(--bg1);flex:none}
-.ab.A{background:var(--accent2)}.ab.B{background:var(--orange)}
+.ab.A{background:var(--accent2)}.ab.B{background:var(--orange)}[data-theme="redhat"] .ab.B{color:var(--text)}
 .c-A{stroke:var(--accent2)}.c-B{stroke:var(--orange)}.c-C{stroke:var(--teal)}.c-D{stroke:var(--purple)}
 .lg i.c-A{border-color:var(--accent2)}.lg i.c-B{border-color:var(--orange)}.lg i.c-C{border-color:var(--teal)}.lg i.c-D{border-color:var(--purple)}
 .chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--accent-border);background:var(--accent-bg);color:var(--accent2);border-radius:999px;font-size:var(--fs-md);white-space:nowrap}
@@ -168,7 +168,7 @@ details.how{font-size:var(--fs-md);margin-top:12px}details.how summary{cursor:po
       <span class="sb-i">Loglar</span><span class="sb-i">Metrikler</span>
       <div class="sb-g">▸ ÇALIŞMA ALANLARI</div><div class="sb-g">▸ ALARMLAR</div><div class="sb-g">SİSTEM</div><span class="sb-i">Ayarlar</span>
     </aside>
-<div class="main"><header id="topbar"><span id="tb-title">Explore</span><div class="tb-search"><span>Servis, trace ID, sayfa veya ayar ara…</span><span class="kbd">⌘K</span></div><span class="sp"></span><span class="fld">Son 6 saat <span class="t3">▾</span></span></header>
+<div class="main"><header id="topbar"><span id="tb-title">Explore</span><div class="tb-search"><span>Servis, trace ID, sayfa veya ayar ara…</span><span class="kbd">⌘K</span></div><span class="sp"></span><button type="button" class="fld" data-msg="Zaman aralığı seçici bugünkü gibi çalışır. Örnek veri yalnız son 6 saati taşır.">Son 6 saat <span class="t3">▾</span></button></header>
 <main id="content"></main></div></div>
 <div id="msg" class="aid" role="status" hidden></div>
 <section id="notlar" class="aid"><span class="aid-l">Mockup notları, ürünün parçası değil</span>
@@ -177,7 +177,7 @@ details.how{font-size:var(--fs-md);margin-top:12px}details.how summary{cursor:po
 <li><b>İnme.</b> Tablodaki bir değere basınca o değer süzgeç olur ve liste sıradaki boyuta bölünür. Süzgeç <b>×</b> ile kalkar; <b>‹ Geri</b> ve tarayıcının Geri düğmesi bir adım geri alır. Durum adres çubuğundadır; adres kopyalanınca aynı ekran açılır.</li>
 <li><b>A ile B.</b> Bir satırda <b>A</b>, başka satırda <b>B</b> düğmesine basınca ekran 2 açılır. İki satırın ortak değerleri süzgece geçer, farklı olanlar A ve B olur.</li>
 <li><b>Fark nereden geliyor?</b> Cümlenin yanındaki düğme beş boyutu alt alta gösterir; bir değere basınca o değere inilir. A ve B seçili değilken aynı düğme yavaş isteklerin nerede yoğunlaştığını gösterir.</li>
-<li>Bütün sayılar ve adlar uydurmadır. İstek ve hata sayıları her düzeyde alt satırların toplamıdır. Üst satırın p95'i mockup'ta alt satırların istek ağırlıklı ortalamasıdır; üründe her satırın p95'i kendi hesabından gelir. Mockup ilk 12 satırı gösterir, üründe 50. Yavaş eşiği mockup'ta 500 ms sabittir.</li>
+<li>Bütün sayılar ve adlar uydurmadır. İstek ve hata sayıları her düzeyde alt satırların toplamıdır. Üst satırın p95'i mockup'ta alt satırların istek ağırlıklı ortalamasıdır; üründe her satırın p95'i kendi hesabından gelir. Mockup ilk 12 satırı gösterir, üründe 50. Yavaş eşiği mockup'ta 500 ms sabittir. Düzeltme kapalıyken mockup yalnız istek ve hata sütunlarını saklanan sayıya çevirir; süreler ve paneldeki paylar aynı kalır, üründe onlar da değişir.</li>
 <li>Mockup'ta çizilmeyenler: panelde az istekli değerlerin "Diğer" satırı, eşiğin üstündeki istek payıyla görünüm, beş boyut dışındaki öznitelikle bölme. Yerlerinde kısa bir not çıkar ya da "Bu nasıl hesaplanır?" bölümünde anlatılır.</li></ul>
 <h2>Bugünkü Explore'da ne kalır</h2><ul><li>Sorgu satırları A'dan D'ye, formül, metrik kaynağı, gelişmiş süzgeç, satırdaki "yalnız bu" ve "bunu çıkar", görünüm türleri, ısı haritası, adım, log eksen, önceki dönem, kayıtlı görünüm, paylaşma ve CSV aynen kalır. Bu ekran yeni bir sonuç görünümüdür; "Sorguları ayrı düzenle" bugünkü satırları açar.</li></ul>
 <h2>Açık kararlar</h2><ol>
@@ -313,7 +313,7 @@ function dimsRow(extra){var u=used(),free=ORD.filter(function(d){return !u[d]&&S
  return '<div class="q"><span class="l">Böl</span>'+S.by.map(function(d,i){return '<span class="chip">'+(i?'<button type="button" class="lnk" data-left="'+i+'" aria-label="'+LB[d]+' boyutunu sola al">‹</button> ':'')+LB[d]+' <button type="button" class="lnk" data-drop="'+i+'" aria-label="'+LB[d]+' boyutunu kaldır">×</button></span>'}).join('')+
  (S.by.length<3?'<select class="fld" id="add" aria-label="Boyut ekle"><option value="">+ boyut ekle…</option>'+free.map(function(d){return '<option value="'+d+'">'+LB[d]+'</option>'}).join('')+'<option value="*">Başka öznitelik…</option></select>':'<span class="t3">En çok 3 boyut</span>')+(extra||'')+'</div>'}
 function side(k){var P=k==='A'?S.A:S.B,O=k==='A'?S.B:S.A;return '<div class="q"><span class="l"><span class="ab '+k+'">'+k+'</span></span>'+P.map(function(p,i){var seen={},vals=[];F.forEach(function(r){var v=r[I[p[0]]];if(v!==''&&!seen[v]&&has(r,S.f)){seen[v]=1;vals.push(v)}});if(!seen[p[1]])vals.push(p[1]);
-  return '<span class="fld">'+LB[p[0]]+'</span><span class="t3">=</span><select class="fld" data-sd="'+k+'" data-si="'+i+'" aria-label="'+k+' tarafı, '+low(p[0])+'">'+opt(vals,p[1],P.length===1?O[0][1]:null)+'</select>'}).join('')+
+  return '<button type="button" class="fld" data-msg="A ile B\'yi ayıran alan değişir; herhangi bir öznitelik seçilir. Mockup\'ta alan sabit.">'+LB[p[0]]+'</button><span class="t3">=</span><select class="fld" data-sd="'+k+'" data-si="'+i+'" aria-label="'+k+' tarafı, '+low(p[0])+'">'+opt(vals,p[1],P.length===1?O[0][1]:null)+'</select>'}).join('')+
  '<button type="button" class="lnk" data-msg="'+k+' tarafına herhangi bir öznitelikle süzgeç eklenir: sürüm, kanal, müşteri türü.">+ süzgeç</button></div>'}
 function line(k,name,c,p){return {k:k,name:name,y:(SH[c]||SH['kume-c']).map(function(m){return m*p})}}
 function chart(L){var mx=0;L.forEach(function(l){l.y.forEach(function(v){mx=Math.max(mx,v)})});var st=[50,100,200,500,1000,2000][[200,400,800,2000,4000,1e9].findIndex(function(z){return mx*1.05<=z})],top=st*4;
@@ -335,7 +335,8 @@ function contrib(d,DA,DB,TA,TB){var m={},L=[];agg(DA,[d]).forEach(function(g){m[
  return L.sort(function(x,y){return Math.abs(y.c)-Math.abs(x.c)})}
 function pbtn(d,v){return '<button type="button" class="gn" data-dd="'+d+'" data-dv="'+esc(v)+'" aria-label="'+esc(nm(d,v))+' değerine in">'+esc(nm(d,v))+'</button>'}
 function panel(){if(!S.panel)return '';var ab=isAB(),rows='',lead=[],last=null,lastN='',shownN=0,say,help,c3;
- var DA=ab?base(S.A):base(),DB=ab?base(S.B):[],TA=tot(DA),TB=tot(DB),diff=ab&&TA&&TB?TB.m-TA.m:0;
+ var DA=ab?base(S.A):base(),DB=ab?base(S.B):[],TA=tot(DA),TB=tot(DB),diff=ab&&TA&&TB?TB.m-TA.m:0,won=S.w==='1',os=won?'Ortalama süre':'Saklanan isteklerde ortalama süre';
+ var cav=won?'':' <span class="warn">Düzeltme kapalı: hatalı isteklerin tamamı saklandığı için bu sayılar hatalı isteklere doğru kayar.</span>';
  if(!TA||(ab&&!TB))return '';
  ORD.forEach(function(d){var cell,share='',fx=S.f.filter(function(p){return p[0]===d})[0];
   if(fx)cell='<span class="t3">Süzgeçte: '+esc(nm(d,fx[1]))+'</span>';
@@ -354,11 +355,11 @@ function panel(){if(!S.panel)return '';var ab=isAB(),rows='',lead=[],last=null,l
     share=H.length?pc(q*100):'';if(G[0].ys>=.5)lead.push(low(d)+' <b>'+esc(nm(d,G[0].v))+'</b> ('+pc(G[0].ys*100)+')')}}
   rows+='<tr><td>'+LB[d]+'</td><td>'+cell+'</td><td class="num">'+share+'</td></tr>'});
  if(ab){c3='İlk 3 değerin farktaki payı';
-  say=Math.abs(diff)<.5?'<b>Ortalama süre iki tarafta aynı: '+ms1(TA.m)+'.</b> Ayrılacak fark yok.':
-   '<b>Ortalama süre A\'da '+ms1(TA.m)+', B\'de '+ms1(TB.m)+': fark '+sg(diff,ms1)+'.</b> '+(lead.length?'Fark tek yerde toplanıyor: '+lead.join(', ')+'.'+(last?' <b>'+esc(lastN)+'</b> için: kendi süresinin değişmesi '+sg(last.own,ms1)+', trafik payının değişmesi '+sg(last.mix,ms1)+'.':''):!shownN?'Kalan boyutlarda A ile B\'nin ortak değeri yok; fark buradan öteye ayrılamıyor.':'Fark tek bir yerde toplanmıyor; aşağıda her boyutun ilk üç değeri var.');
+  say=Math.abs(diff)<.5?'<b>'+os+' iki tarafta aynı: '+ms1(TA.m)+'.</b> Ayrılacak fark yok.':
+   '<b>'+os+' A\'da '+ms1(TA.m)+', B\'de '+ms1(TB.m)+': fark '+sg(diff,ms1)+'.</b> '+(lead.length?'Fark tek yerde toplanıyor: '+lead.join(', ')+'.'+(last?' <b>'+esc(lastN)+'</b> için: kendi süresinin değişmesi '+sg(last.own,ms1)+', trafik payının değişmesi '+sg(last.mix,ms1)+'.':''):!shownN?'Kalan boyutlarda A ile B\'nin ortak değeri yok; fark buradan öteye ayrılamıyor.':'Fark tek bir yerde toplanmıyor; aşağıda her boyutun ilk üç değeri var.')+cav;
   help='<li>p95 gibi yüzdelikler parçalara ayrılamaz; bu yüzden panel ortalama süreye bakar. <button type="button" class="lnk" data-msg="Aynı liste, A\'nın p95\'inin üstünde kalan isteklerin payıyla gelir. Mockup\'ta yalnız ortalama süre çizildi.">Eşiğin üstündeki istek payıyla göster</button></li><li>Bir değerin katkısı: o değerin B\'deki payı ve süresi ile A\'daki payı ve süresi arasındaki fark. Bir boyuttaki bütün katkıların toplamı farkın kendisidir.</li><li>Katkı farkın nerede durduğunu söyler, nedenini söylemez. A ile B yer değişirse işaretler döner.</li><li>Yalnız bir tarafta olan değer öyle yazılır. Az istekli değerler tek "Diğer" satırında toplanır.</li><li>Boyutlar birbiriyle yarıştırılmaz: pod ya da endpoint gibi ince bir boyut her zaman daha çok açıklıyor görünür.</li>'}
  else{c3='Yavaş isteklerin ne kadarı bu değerlerde';
-  say='<b>'+ms(SLOW)+' üstünde '+num(TA.y)+' istek var: bütün isteklerin '+pc(TA.y/TA.n*100)+'.</b> '+(lead.length?'Yavaş isteklerin çoğu tek yerde: '+lead.join(', ')+'.':'Yavaş istekler tek bir yerde toplanmıyor.');
+  say=(won?'<b>'+ms(SLOW)+' üstünde '+num(TA.y)+' istek var: bütün isteklerin '+pc(TA.y/TA.n*100)+'.</b> ':'<b>'+ms(SLOW)+' üstündeki saklanan isteklerin dağılımı.</b> ')+(lead.length?'Yavaş isteklerin çoğu tek yerde: '+lead.join(', ')+'.':'Yavaş istekler tek bir yerde toplanmıyor.')+cav;
   help='<li>Yavaş istek: süresi eşiğin üstünde olan istek. <button type="button" class="lnk" data-msg="Eşik değişir. Üründe varsayılan eşik bu seçimin p95\'idir; mockup\'ta 500 ms sabit.">Eşiği değiştir</button></li><li>Her değer için iki pay yan yana durur: yavaş isteklerdeki payı ve bütün isteklerdeki payı. İkincisinden çok büyük olan birinci, yavaşlığın orada yoğunlaştığını gösterir.</li><li>Yoğunlaşma nedeni söylemez; nereye bakılacağını söyler.</li>'}
  return '<div class="card" id="panel"><div class="ct"><b>'+(ab?'Fark nereden geliyor?':'Yavaşlık nerede yoğun?')+'</b><span class="sp"></span><button type="button" class="lnk" data-panel>Kapat</button></div><p class="say" style="margin-top:0">'+say+'</p>'+
   '<div class="tscroll"><table class="dt pn" style="min-width:720px"><thead><tr><th style="width:110px">Boyut</th><th>'+(ab?'En çok katkı veren değerler':'Yavaş isteklerdeki payı en çok artan değerler')+'</th><th class="num" style="width:230px">'+c3+'</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
@@ -395,7 +396,7 @@ function sname(P){return P.map(function(p){return nm(p[0],p[1])}).join(' · ')}
 function vAB(){var a=tot(base(S.A)),b=tot(base(S.B)),w=S.w==='1',an=sname(S.A),bn=sname(S.B);
  var head='<div class="card">'+measure()+side('A')+side('B')+filt()+dimsRow('<span class="sp"></span><button type="button" class="lnk" data-swap>A ile B\'yi değiştir</button><button type="button" class="lnk" data-close>A/B\'yi kapat</button><button type="button" class="lnk" data-msg="Bugünkü sorgu satırları (A, B, C, D ve formül) açılır; seçimler korunur.">Sorguları ayrı düzenle</button>')+'</div>';
  if(S.v==='empty'||!a||!b){var who=!b||S.v==='empty'?'B':'A',o=who==='B'?a:b,unk=tot(F.filter(function(r){return r[0]===''}));
-  return head+'<div class="card"><div class="empty"><b>'+who+' ('+esc(who==='B'?bn:an)+') için bu aralıkta istek yok.</b><br>'+(o?'Öteki tarafta '+num(cnt(o))+' istek var; bu yüzden fark hesaplanmadı.':'İki tarafta da istek yok.')+(unk?'<br><br>'+num(cnt(unk))+' isteğin cluster\'ı belli değil; aranan istekler bunların içinde olabilir. <button type="button" class="lnk" data-unk>Bunları göster</button>':'')+'</div></div>'}
+  return head+'<div class="card"><div class="empty"><b>'+who+' ('+esc(who==='B'?bn:an)+') için bu aralıkta istek yok.</b><br>'+(o?'Öteki tarafta '+num(cnt(o))+(w?' istek':' saklanan istek')+' var; bu yüzden fark hesaplanmadı.':'İki tarafta da istek yok.')+(unk?'<br><br>'+num(cnt(unk))+(w?' isteğin':' saklanan isteğin')+' cluster\'ı belli değil; aranan istekler bunların içinde olabilir. <button type="button" class="lnk" data-unk>Bunları göster</button>':'')+'</div></div>'}
  var R=order(abRows()),dn=S.by.map(low).join(' + ')||'satır';
  var band=S.v==='first'?'<div class="band i" role="status"><span class="bar" aria-hidden="true"><i></i></span><span><b>Şimdilik yalnız son 1 saat.</b> 6 saatin tamamı hesaplanıyor; bitince sayılar ve sıra değişebilir.</span><span class="sp"></span><button type="button" class="lnk" data-msg="Tam hesap durur, son 1 saatin sonucu kalır.">Durdur</button><button type="button" class="b" data-go="ab-uc">Bitmiş hali (mockup)</button></div>':
  S.v==='slow'?'<div class="band w" role="alert"><span><b>6 saatin tamamı 25 saniyede okunamadı.</b> Aşağıdaki sonuç yalnız son 1 saate ait.</span><span class="sp"></span><button type="button" class="b" data-msg="Bir servis seçmek okunan veriyi en çok azaltan adımdır; servis seçici açılır.">Servis seç</button><button type="button" class="lnk" data-go="first">Yeniden dene</button></div>':'';

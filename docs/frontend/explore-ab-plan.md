@@ -20,7 +20,8 @@ Sıra: prod'da ölçüm, kolondan bölme, boyut sütunlu tablo ve inme, A/B fark
 bölmesi ayrı bir uydurma veriyle yeniden koşuldu, diğer sayılar koşulmadı. Tur 2 (20 milyon span, 6 saat, 28 parça, 1,4 GB; 4
 cluster, 40 namespace, 1.000 servis, 20.000 pod, 15.000 endpoint; hatalar ağırlık 1, başarılar 20): çok boyut ve katkı; makine
 yüklüydü, süreler 5 koşunun en küçüğüdür ve 2 kata kadar şaşabilir, okunan bayt ve bellek sabitti. MB = diskten okunan,
-sıkıştırılmış bayt. Dağıtık kurulum ve prod'daki her şey **ölçülmedi**; yerel sayılar prod maliyetini kanıtlamaz.
+sıkıştırılmış bayt. Aşağıdaki sorgu biçimleri ayrıca 200.000 satırlık yerel tabloda yalnız "çalışıyor mu" diye denendi; bu maliyet
+ölçümü değildir. Dağıtık kurulum ve prod'daki her şey **ölçülmedi**; yerel sayılar prod maliyetini kanıtlamaz.
 
 ### Var olanlar
 
@@ -129,8 +130,10 @@ satırları, formül, "yalnız bu" ve "bunu çıkar", süzgeç çipleri, önceki
 3. **A ile B.** Bir satırda A'ya, ötekinde B'ye basılır; ortak değerler süzgece geçer, farklı olanlar A ve B olur; elle de seçilir.
    Üstte tek cümle. Tablo: boyut sütunları, A, B, fark (ms ve %), iki tarafın istek sayısı, hatası ve trace'leri; en büyük mutlak
    fark üstte; renk yalnız ±%20 üstünde (bugünkü kural). Bir tarafta yeterli **saklanan** kaydı olmayan satır sonda, "istek az"
-   yazılı ve renksiz: p50 için 20, p95 için 200, p99 için 1.000. 200 kayıtta bile gürültü %20'yi aşabilir; istek sayıları bu yüzden
-   hep görünür. Tek taraflı satır adıyla söylenir. Pod tek cluster'da çalışır: fark yerine her tarafın en yavaş pod'ları gelir.
+   yazılı ve renksiz: p50 için 20, p95 için 200, p99 için 1.000. Düzeltme açıkken ölçüt etkin kayıt sayısıdır, (Σw)² / Σw²: 150 hata
+   + 50 başarı 200 saklanan kayıttır ama 66 kayıt kadar bilgi taşır (yerel benzetim, fark yokken p95 farkı %19 / %51; 200 başarıyla
+   %12 / %28). 200 kayıtta bile gürültü %20'yi aşabilir; istek sayıları bu yüzden hep görünür. Tek taraflı satır adıyla söylenir.
+   Pod tek cluster'da çalışır: fark yerine her tarafın en yavaş pod'ları gelir.
 4. **"Fark nereden geliyor?"** Düğmeyle açılır, sayfa açılışında koşmaz. Beş boyut alt alta, her birinde en çok katkı veren 3 değer
    ve "ilk 3 değer farkın %X'i"; değere basınca oraya inilir. A/B yokken aynı düğme yavaş isteklerin nerede yoğunlaştığını gösterir
    (değerin yavaş isteklerdeki payı eksi bütün isteklerdeki payı; bugünkü incelemenin puanı).
@@ -153,24 +156,34 @@ satırları, formül, "yalnız bu" ve "bunu çıkar", süzgeç çipleri, önceki
 ```sql
 -- 1. adım, aday seçimi: yalnız toplanabilir ölçüler, tek taramada iki taraf (w: düzeltme açıksa sample_weight, değilse 1)
 SELECT (<k1>, <k2>, <k3>) AS gk, countIf(<A>) AS na, countIf(<B>) AS nb, sumIf(w, <A>) AS ia, sumIf(w * duration, <A>) AS ta, …,
-       multiIf(na >= 200 AND nb >= 200, 0, (na = 0 AND nb >= 200) OR (nb = 0 AND na >= 200), 1, 2) AS sinif, count() OVER () AS toplam_grup
+       multiIf(na >= 200 AND nb >= 200, 0, (na = 0 AND nb >= 200) OR (nb = 0 AND na >= 200), 1, 2) AS sinif, count() OVER () AS toplam_grup,
+       sum(ia) OVER () AS toplam_ia, … -- her toplanabilir ölçünün genel toplamı: "Diğer" satırı = genel toplam − listedekiler
 FROM spans WHERE time >= ? AND time <= ? AND ((<A>) OR (<B>)) AND <ortak süzgeç> GROUP BY gk
 ORDER BY sinif, <sınıf 0: katkının büyüklüğü; 1: dolu tarafın toplam süresi; 2: na + nb> DESC, gk LIMIT 50 BY sinif LIMIT 150 SETTINGS max_execution_time = 25
--- 2. adım, yalnız kalan satırlar için p95: aynı WHERE AND gk IN (<ilk adımın anahtarları>), <p95If>(…, <A>), <p95If>(…, <B>)
+-- 2. adım, p95: aynı WHERE; gk IN (<ilk adımın anahtarları>) AS listede; <p95If>(…, <A>), <p95If>(…, <B>)
+--    GROUP BY listede, if(listede, gk, <boş>) WITH TOTALS LIMIT 151 SETTINGS max_execution_time = 25
+--    (listede olmayanlar tek "Diğer" satırına katlanır, bugünkü ilk N yolu gibi; TOTALS cümledeki genel p95'tir)
 ```
 
 (Sınıf 0 iki tarafta da yeterli, 1 tek taraflı, 2 az kayıtlı; her sınıfın kendi 50 satırı var. Tek `LIMIT 50` yerelde 5.000 istekli
-tek taraflı grubu düşürdü, bu biçim düşürmedi. `na`, `nb` eşik içindir, saklanan satır sayısıdır; gösterilen istek sayısı ağırlıklı
-olandır. Aday katkıyla seçildiği için p95'i çok ayrışan ama az trafikli satır ilk 50'ye girmeyebilir; inince görünür. Tek taramanın
-kazancı doğruluktur, hız değil: iki ayrı ilk-50 listesi örtüşmeyebilir; tur 1'de iki tarama 132 ms, birleşik 127 ms.)
+tek taraflı grubu düşürdü, bu biçim düşürmedi. `na`, `nb` eşik içindir: düzeltme kapalıyken saklanan satır sayısı, açıkken etkin
+kayıt sayısı (`sumIf(w, <A>)² / sumIf(w * w, <A>)`); gösterilen istek sayısı ağırlıklı olandır. Satırlar + "Diğer" her zaman üst
+toplamı verir, çünkü "Diğer" çıkarmayla bulunur. Aday katkıyla seçildiği için p95'i çok ayrışan ama az trafikli satır ilk 50'ye
+girmeyebilir; inince görünür. Tek taramanın kazancı doğruluktur, hız değil: iki ayrı ilk-50 listesi örtüşmeyebilir; tur 1'de iki
+tarama 132 ms, birleşik 127 ms.)
 
 - **`GET /api/spans/contribution`.** Önce iki tarafın toplamları ve eşik (A'nın p95'i), sonra beş hazır kolon üstünde tek `GROUP BY
   GROUPING SETS` taraması: değer ve taraf başına saklanan satır, ağırlıklı istek, toplam süre, eşik üstü sayı, hata sayısı; p95
-  durumu taşımaz. Prod'daki dağıtık tabloda `GROUPING SETS` çalışmazsa sınırlı eşzamanlı beş sorguya düşülür (okunan bayt yaklaşık 4
-  kat). Önbellek 60 sn; anahtar iki süzgecin, aralığın, eşiğin ve boyut listesinin özetidir.
+  durumu taşımaz. Satırın hangi boyuta ait olduğunu `grouping()` söyler: boş değer gerçek bir değerdir (cluster belli değil), boş
+  kolondan anlaşılmaz. Sorgu aralıkla sınırlıdır, boyut başına en çok katkı veren 50 değeri alır (`LIMIT 50 BY`, sonra `LIMIT 250`,
+  `max_execution_time = 25`); kalanlar toplamdan çıkarılıp "Diğer" olur. Prod'daki dağıtık tabloda `GROUPING SETS` çalışmazsa
+  sınırlı eşzamanlı beş sorguya düşülür (okunan bayt yaklaşık 4 kat). Önbellek 60 sn; anahtar iki süzgecin, aralığın, eşiğin ve
+  boyut listesinin özetidir.
 - **Dağıtık kurulum.** Her düğüm bütün grupların ara durumunu sorguyu alan düğüme yollar; `LIMIT` ve sıralama birleştirmeden sonra
   çalışır, ilk N düğümlere itilemez. Çok değerli alanda (pod, endpoint) bellek ve ağ yükü büyür; ölçülmedi. Önlemler: en çok 3
   boyut, önce toplanabilir ölçü, geniş okumada p95 yok. S4 bellek sınırı koyar, aşılınca yarım liste değil açık hata verir.
+  Pencere toplamı, `LIMIT BY`, `WITH TOTALS` ve `GROUPING SETS` + `grouping()` yalnız yerel tek tabloda denendi. Dağıtık tabloda
+  bugün koşan biçim pencere işlevini dış alt sorguda tutar (`spanmetric_topn.go:336-348`); yeni sorgular da öyle yazılır.
 - **Depolama.** Bu plan yeni depolama istemez: yeni tablo, kolon, özet tablo ya da `system_settings` anahtarı yok. Okunanlar ham
   `spans` ve hazır kolonlarıdır (`cluster`, `k8s_namespace`, `k8s_pod`, `service_name`, `name`, `deploy_env`, `sample_weight`);
   cluster kuralı bilinen adları mevcut cluster kaydından okur, eş ad yazılmaz; görünüm durumu adreste, kayıtlı görünüm mevcut
@@ -209,12 +222,12 @@ SELECT countIf(cluster != '') AS cluster_dolu, countIf(cluster = '' AND deploy_e
 SELECT deploy_env, count() AS n FROM spans WHERE time >= now() - INTERVAL 15 MINUTE AND cluster = '' GROUP BY deploy_env ORDER BY n DESC LIMIT 30;
 -- 3. Kolondan cluster bölmesi ne kadar sürüyor? (S1 sonrasının beklenen hali)
 SELECT cluster, count() AS n, quantileTDigest(0.95)(duration) / 1e6 AS p95_ms FROM spans WHERE time >= now() - INTERVAL 1 HOUR AND kind IN ('server', 'consumer') GROUP BY cluster ORDER BY n DESC LIMIT 50;
--- 4. Beş boyut tek taramada çalışıyor mu? (S7'nin sorgu biçimi; `AS gk` 6. sorgunun bulması için)
-SELECT cluster, k8s_namespace, service_name, k8s_pod, name AS gk, count() AS n, sum(duration) AS t FROM spans WHERE time >= now() - INTERVAL 15 MINUTE AND kind IN ('server', 'consumer') GROUP BY GROUPING SETS ((cluster), (k8s_namespace), (service_name), (k8s_pod), (name)) ORDER BY n DESC LIMIT 40;
--- 5. Pod ve endpoint çeşitliliği (bellek ve ağ yükünü bu belirler)
-SELECT uniqExact(k8s_pod) AS pod, uniqExact(name) AS endpoint FROM spans WHERE time >= now() - INTERVAL 1 HOUR AND kind IN ('server', 'consumer') LIMIT 1;
+-- 4. Beş boyut tek taramada çalışıyor mu? (S7'nin sorgu biçimi; `hangi` satırın boyutunu söyler; `AS gk` 6. sorgunun bulması için)
+SELECT grouping(cluster, k8s_namespace, service_name, k8s_pod, name) AS hangi, cluster, k8s_namespace, service_name, k8s_pod, name AS gk, count() AS n, sum(duration) AS t FROM spans WHERE time >= now() - INTERVAL 15 MINUTE AND kind IN ('server', 'consumer') GROUP BY GROUPING SETS ((cluster), (k8s_namespace), (service_name), (k8s_pod), (name)) ORDER BY n DESC LIMIT 8 BY hangi LIMIT 40;
+-- 5. Pod ve endpoint çeşitliliği (bellek ve ağ yükünü bu belirler; `uniq` yaklaşık sayar, durumu sınırlıdır)
+SELECT uniq(k8s_pod) AS pod, uniq(name) AS endpoint FROM spans WHERE time >= now() - INTERVAL 1 HOUR AND kind IN ('server', 'consumer') LIMIT 1;
 -- 6. Bugünkü Explore bölmeleri ve 4. sorgu ne okudu?
-SELECT query_duration_ms, read_rows, formatReadableSize(read_bytes) AS okunan, formatReadableSize(memory_usage) AS bellek FROM system.query_log WHERE type = 'QueryFinish' AND is_initial_query AND event_time >= now() - INTERVAL 1 DAY AND query LIKE '%AS gk%' AND query LIKE '%FROM spans%' AND query NOT LIKE '%query_log%' ORDER BY query_duration_ms DESC LIMIT 20;
+SELECT query_duration_ms, read_rows, formatReadableSize(read_bytes) AS okunan, formatReadableSize(memory_usage) AS bellek FROM system.query_log WHERE type = 'QueryFinish' AND is_initial_query AND event_date >= yesterday() AND event_time >= now() - INTERVAL 1 DAY AND query LIKE '%AS gk%' AND query LIKE '%FROM spans%' AND query NOT LIKE '%query_log%' ORDER BY query_duration_ms DESC LIMIT 20;
 ```
 
 Kolon bulunamadı hatası o kolonun kurulumda olmadığını gösterir; bu da S1 için gerekli cevaptır. `system.query_log` düğüme özeldir:
