@@ -460,4 +460,29 @@ func TestNodeResourceTrendQuery(t *testing.T) {
 	if strings.Count(m, `instance=~"^worker-3(:\\d+)?$"`) != 2 || !strings.Contains(m, "node_memory_MemAvailable_bytes") {
 		t.Fatalf("mem: %s", m)
 	}
+	// v0.10.2723 — IP + node adı: node-exporter hangisiyle etiketliyse o bulunur.
+	both := nodeResourceTrendQuery("cpu", "10.0.1.5", "worker-3", "10.0.1.5", "")
+	if !strings.Contains(both, `instance=~"^(10\\.0\\.1\\.5|worker-3)(:\\d+)?$"`) {
+		t.Fatalf("iki ad: %s", both)
+	}
+	if d := nodeDiskPctQuery("10.0.1.5", "worker-3"); strings.Count(d, `instance=~"^(10\\.0\\.1\\.5|worker-3)(:\\d+)?$"`) != 2 {
+		t.Fatalf("disk iki ad: %s", d)
+	}
+}
+
+// Aynı makine iki adla ölçülüyorsa grafikte tek çizgi kalır.
+func TestFirstNodeSeries(t *testing.T) {
+	ip, name := NamedSeries{Name: "10.0.1.5"}, NamedSeries{Name: "worker-3"}
+	hosts := []string{"10.0.1.5", "worker-3"}
+	for _, tc := range []struct {
+		in   []NamedSeries
+		want string
+	}{{[]NamedSeries{name, ip}, "10.0.1.5"}, {[]NamedSeries{name}, "worker-3"}} {
+		if got := firstNodeSeries(tc.in, hosts); len(got) != 1 || got[0].Name != tc.want {
+			t.Errorf("%+v", got)
+		}
+	}
+	if got := firstNodeSeries(nil, hosts); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
 }

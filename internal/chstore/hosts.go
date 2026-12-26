@@ -46,6 +46,9 @@ type HostRow struct {
 	// whose application also sends system.* reports its NODE there; the page
 	// shows a pod these instead.
 	App *HostAppUsage `json:"app,omitempty"`
+	// Batch — every service on it is a batch job (Settings → Anomaly, batch
+	// name patterns) and the row is not a whole machine: data ends with the job.
+	Batch bool `json:"batch,omitempty"`
 }
 
 // HostRow.MemLimitKind.

@@ -2652,9 +2652,10 @@ export const api = {
   /** Node sayfası: en çok kullanan pod'lar / kök disk. instance = node-exporter host'u (IP ya da node adı). */
   nodeTopPods: (cluster: string, node: string, signal?: AbortSignal) =>
     get<import('./types').NodeTopPods>(`/api/clusters/nodes/top-pods?cluster=${encodeURIComponent(cluster)}&node=${encodeURIComponent(node)}`, signal),
-  nodeDisk: (cluster: string, instance: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+  /** nodeName: ölçüm IP yerine node adıyla etiketliyse o eşleşir. */
+  nodeDisk: (cluster: string, instance: string, nodeName: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<import('./types').NodeDisk>(`/api/clusters/nodes/disk?cluster=${encodeURIComponent(cluster)}` +
-      `&instance=${encodeURIComponent(instance)}&from=${fromNs}&to=${toNs}`, signal),
+      `&instance=${encodeURIComponent(instance)}&nodeName=${encodeURIComponent(nodeName)}&from=${fromNs}&to=${toNs}`, signal),
   clusterSummary: (cluster: string) =>
     get<ClusterSummary>(`/api/clusters/summary?cluster=${encodeURIComponent(cluster)}`),
   /** v0.10.2185 — genel görünümün tüm kartları (sunucu anlık görüntüsü). */
@@ -2724,9 +2725,9 @@ export const api = {
       signal,
     }),
 
-  clusterResourceTrend: (cluster: string, metric: 'cpu' | 'mem', byNode: boolean, fromNs: number, toNs: number, node?: string) =>
+  clusterResourceTrend: (cluster: string, metric: 'cpu' | 'mem', byNode: boolean, fromNs: number, toNs: number, node?: string, nodeName?: string) =>
     get<ClusterResourceTrendResponse>(`/api/clusters/resource-trend?cluster=${encodeURIComponent(cluster)}` +
-      `&metric=${metric}&byNode=${byNode ? 1 : 0}&from=${fromNs}&to=${toNs}${node ? `&node=${encodeURIComponent(node)}` : ''}`),
+      `&metric=${metric}&byNode=${byNode ? 1 : 0}&from=${fromNs}&to=${toNs}${node ? `&node=${encodeURIComponent(node)}` : ''}${node && nodeName ? `&nodeName=${encodeURIComponent(nodeName)}` : ''}`),
   // v0.9.50 (handoff §8) — Service→Infra sekmesinin CPU/Mem grafiği.
   // v0.9.546 — netin/netout eklendi (operatör: JVM yokken CPU/Mem/Network
   // grafikleri). Sunucuda beyaz listeli: değer cache anahtarına giriyor.

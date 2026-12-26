@@ -5,7 +5,7 @@ package api
 //
 //	GET /api/clusters/nodes/top-pods?cluster=&node=
 //	    node'u CPU'da ya da bellekte en çok kullanan pod'lar, sınırlarıyla
-//	GET /api/clusters/nodes/disk?cluster=&instance=&from=&to=
+//	GET /api/clusters/nodes/disk?cluster=&instance=&nodeName=&from=&to=
 //	    kök disk: boyut, boş alan, aralık çizgisi ve son 6 saat
 //
 // NEDEN /api/clusters/nodes'a eklenmedi: o uç bütün cluster'ı okur ve liste ile
@@ -18,6 +18,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -39,8 +40,18 @@ func nodeTopPodsKey(cfgDigest, node string) string {
 	return "cluster-node-top-pods:" + cfgDigest + ":" + fnvStr(node)
 }
 
-func nodeDiskKey(cfgDigest, instance string, from, to time.Time) string {
-	return "cluster-node-disk:" + cfgDigest + ":" + fnvStr(instance) + ":" + cacheBucket(from, to)
+// nodeHosts — SAF: node-exporter'ın bu node için kullanabileceği adlar. Scrape
+// kimi kurulumda IP, kimisinde (relabel) node adı yazar; sayfa ikisini de yollar.
+func nodeHosts(first string, q url.Values) []string {
+	out := []string{first}
+	if n := strings.TrimSpace(q.Get("nodeName")); n != "" && n != first && len(n) <= 253 {
+		out = append(out, n)
+	}
+	return out
+}
+
+func nodeDiskKey(cfgDigest string, hosts []string, from, to time.Time) string {
+	return "cluster-node-disk:" + cfgDigest + ":" + fnvStr(hosts...) + ":" + cacheBucket(from, to)
 }
 
 // clusterNodeRequest — ortak doğrulama; ok=false ise cevap yazılmıştır.
@@ -87,12 +98,13 @@ func (s *Server) getClusterNodeDisk(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	hosts := nodeHosts(instance, r.URL.Query())
 	from, to := parseFromTo(r, time.Hour)
 	from, to, _ = clampThanosWindow(from, to)
-	s.serveCached(w, r, nodeDiskKey(tracePodCfgDigest(cfg), instance, from, to), 60*time.Second, func(ctx context.Context) (any, error) {
+	s.serveCached(w, r, nodeDiskKey(tracePodCfgDigest(cfg), hosts, from, to), 60*time.Second, func(ctx context.Context) (any, error) {
 		qctx, cancel := context.WithTimeout(ctx, podChartTimeout)
 		defer cancel()
-		res, err := s.thanos.NodeRootDisk(qctx, cfg, instance, from, to, time.Now())
+		res, err := s.thanos.NodeRootDisk(qctx, cfg, hosts, from, to, time.Now())
 		if err != nil {
 			return nil, err
 		}
