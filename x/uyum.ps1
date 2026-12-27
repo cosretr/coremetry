@@ -15,7 +15,7 @@ $apps=@(
  @('libs8','libs','','auto'),
  @('libs8all','libs','','all'),
  @('libs6','libs','DsVer=6.0.1;JsonVer=6.0.10;LogVer=6.0.0;PbVer=3.21.12','auto'),
- @('libs2','libs','DsVer=4.7.1;JsonVer=4.7.2;LogVer=2.1.1;PbVer=3.6.1','auto'),
+ @('libs2','libs','DsVer=5.0.1;JsonVer=4.7.2;LogVer=2.1.1;PbVer=3.6.1','auto'),
  @('newer','libs','DsVer=11.0.1;JsonVer=11.0.1;LogVer=11.0.1;PbVer=3.37.1','auto'),
  @('newerbare','libs','DsVer=11.0.1;JsonVer=11.0.1;LogVer=11.0.1;PbVer=3.37.1','none')
 )
