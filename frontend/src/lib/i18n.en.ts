@@ -3855,6 +3855,9 @@ export const EN: Record<string, string> = {
   'inbox.capSort.evidence': 'evidence',
   'inbox.empty.noise': 'No rows in this view — none of the currently open rows has a signature you marked “not a problem”',
   'inbox.empty.facet': 'The queue is empty — widen the priority / kind filter to see more',
+  'inbox.empty.chronic': 'No chronic groups',
+  'inbox.empty.chronicOff': 'The old P1 rule is on, so nothing is moved to Chronic. Change it under Settings > Anomaly > Exception triage',
+  'inbox.st.chronic.title': 'Error groups that have been trickling in for a long time. They passed the P1 volume threshold (Settings > Anomaly) over time, but they are not new and have not sped up.',
   'inbox.empty.none': 'The queue is empty — nothing is waiting for you right now',
   'inbox.selectAll': 'Select every visible row',
   'inbox.selectRow': 'Select: {t}',
@@ -3915,7 +3918,7 @@ export const EN: Record<string, string> = {
   'inbox.bd.fam.user_rule': "User alert rule",
   'inbox.bd.fam.other': "Other",
   // v0.10.2476 — status pivot (Open · Closed · Ignored · All) + Closed view.
-  'inbox.st.open': 'Open', 'inbox.st.closed': 'Closed', 'inbox.st.ignored': 'Ignored', 'inbox.st.all': 'All',
+  'inbox.st.open': 'Open', 'inbox.st.chronic': 'Chronic', 'inbox.st.closed': 'Closed', 'inbox.st.ignored': 'Ignored', 'inbox.st.all': 'All',
   'inbox.col.closedAt': 'Closed',
   'inbox.closed.lasted': 'lasted {d}',
   'inbox.closed.at': 'closed',
@@ -4004,6 +4007,7 @@ export const EN: Record<string, string> = {
   'inbox.kind.anomaly': 'Signal', 'inbox.kind.incident': 'Incident',
   'inbox.kindPl.httperror': 'HTTP errors', // v0.10.2486 — kind facet (plural; the rest reuse nav.* names)
   'inbox.count.none': 'No open problems.',
+  'inbox.count.chronic': '{n} chronic groups. They stay open, do not count as P1 and send no notifications.',
   'inbox.count': '{n} open problems: {p1} P1, {p2} P2, {p3} P3.',
   'inbox.count.oldest': ' The oldest has been open for {d}.',
   'inbox.openFor.d': '{n} days', 'inbox.openFor.h': '{n} hours', 'inbox.openFor.m': '{n} minutes',

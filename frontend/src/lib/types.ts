@@ -12210,6 +12210,8 @@ export interface ExceptionTriageConfig {
   // Öncesi 5 DAKİKALIK bir uçurumun ardındaydı; artık p1FreshHours
   // penceresini kullanıyor (888 olaylık grup 1sa12dk sonra P1 olamıyordu).
   p1MinOccurrences: number;
+  // true: P1'e giriş kuralı kapalı, eski kural geçerli. Yok / false = yeni kural.
+  p1OldRule?: boolean;
   // v0.9.1194 — FIRTINA: bu pencerede (dk) bu kadar FARKLI servis yeni
   // exception grubu açarsa tek bir P1 problemi açılır (25 sn'de 9 servis
   // vakası — hiçbiri tek başına eşik geçmiyordu).
@@ -12221,15 +12223,16 @@ export interface ExceptionTriageConfig {
   oracleP1MinOccurrences?: number;
 }
 
-// Önerilen P1 giriş kuralının sayımı (backend: api.exceptionP1Preview,
-// GET /api/settings/exception-triage/p1-preview). now = bugün P1; chronic
-// dışındaki nedenler önerilen kuralda P1 kalanlar.
+// Eski ve yeni P1 kuralının sayımı (backend: api.exceptionP1Preview,
+// GET /api/settings/exception-triage/p1-preview). now = eski kuralda P1; chronic
+// dışındaki nedenler yeni kuralda P1 kalanlar. active: yeni kural uygulanıyor.
 export interface ExceptionP1Counts {
   now: number; new: number; returned: number; burst: number; surge: number; chronic: number;
 }
 export interface ExceptionP1Preview {
   exceptions: ExceptionP1Counts;
   httpErrors: ExceptionP1Counts;
+  active: boolean;
   tracked: boolean;
   capped: boolean;
   p1MinOccurrences: number;

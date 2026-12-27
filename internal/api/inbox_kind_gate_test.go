@@ -21,7 +21,7 @@ import (
 func TestKindFacetGatesExpensiveSources(t *testing.T) {
 	src := readSrc(t, "inbox.go")
 
-	if !strings.Contains(src, `if statusFilter != "ignored" && kindOn["problem"] {`) {
+	if !strings.Contains(src, `if !excOnlyView && kindOn["problem"] {`) {
 		t.Error("problems fetch is not gated on the kind facet — a kind-narrowed request still pays fetch + four enrichers for rows it will discard")
 	}
 	// v0.9.443 — the exception store serves TWO kinds (exception +
@@ -38,8 +38,8 @@ func TestKindFacetGatesExpensiveSources(t *testing.T) {
 	// v0.10.1026 — sayı inboxLaneProblemCount'tan: varsayılan şerit servis +
 	// dış kaynak satırlarını birlikte listeliyor, çip de ikisini topluyor.
 	if !strings.Contains(src, `skippedCounts["problem"] = int(inboxLaneProblemCount(subjectCounts, subject))`) ||
-		!strings.Contains(src, `skippedCounts["exception"] = int(n)`) ||
-		!strings.Contains(src, `skippedCounts["httperror"] = int(n)`) {
+		!strings.Contains(src, `skippedCounts["exception"] = n`) ||
+		!strings.Contains(src, `skippedCounts["httperror"] = n`) {
 		t.Error("skipped kinds must still get chip counts from the cheap COUNT path — a zero chip would reintroduce the v0.9.330 'Exceptions 0' lie")
 	}
 	for _, frag := range []string{
@@ -72,7 +72,7 @@ func TestKindFacetGatesExpensiveSources(t *testing.T) {
 	// v0.10.1827 — incident kaynağının kapısı inboxReadsIncidents'e taşındı
 	// (Incidents ana anahtarı + aynı özne/ignored koşulu); yazım ikiye ayrıldı,
 	// kapı ikisini de AÇIKÇA sayar.
-	const subjectGate = `if statusFilter != "ignored" && subject == inboxSubjectService {`
+	const subjectGate = `if !excOnlyView && subject == inboxSubjectService {`
 	if n := strings.Count(src, subjectGate); n != 1 {
 		t.Errorf("özne şerit kapısı %d kaynakta var, 1 bekleniyordu (anomaliler) — "+
 			"db şeridi servis özneli satırlar çekip atardı", n)
@@ -81,7 +81,7 @@ func TestKindFacetGatesExpensiveSources(t *testing.T) {
 		t.Error("incident kaynağı inboxReadsIncidents kapısından okunmalı")
 	}
 	helper := readSrc(t, "inbox_incidents_retired.go")
-	if !strings.Contains(helper, `return incidentsOn && statusFilter != "ignored" && subject == inboxSubjectService`) {
+	if !strings.Contains(helper, `return incidentsOn && statusFilter != "ignored" && statusFilter != inboxStatusChronic && subject == inboxSubjectService`) {
 		t.Error("inboxReadsIncidents özne şerit kapısını taşımalı")
 	}
 }

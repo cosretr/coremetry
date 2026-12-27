@@ -495,7 +495,7 @@ func (e *ExceptionNotifier) run(ctx context.Context, tc chstore.TeamContacts) {
 				if !oracleAnnounceCandidate(g, prio, gnow) {
 					continue
 				}
-			} else if !isP1ExceptionCandidate(g, gnow) {
+			} else if !isP1ExceptionCandidate(g, gnow) || !e.ladderP1(g) {
 				continue
 			}
 			// v0.10.1016 — "problem değil": P1 anonsu da susar. v0.10.1531 (R3) —
@@ -514,6 +514,16 @@ func (e *ExceptionNotifier) run(ctx context.Context, tc chstore.TeamContacts) {
 	if sent > 0 {
 		log.Printf("[exception-notifier] %d P1 exception anonsu gönderildi", sent)
 	}
+}
+
+// ladderP1 — anons maili de listenin P1'ine uyar: Kronik'e ayrılan grup hâlâ
+// akıyor olsa da P1 maili üretmez. Merdiven bağlı değilse eski davranış.
+func (e *ExceptionNotifier) ladderP1(g chstore.ExceptionGroup) bool {
+	if e.prio == nil {
+		return true
+	}
+	prio, _ := e.prio(g)
+	return prio == "P1"
 }
 
 // oracleAnnounceCandidate — SAF (v0.10.1092): Oracle grubunun takım anonsu

@@ -3341,7 +3341,7 @@ export const api = {
   inbox: (params: {
     // v0.9.254 — 'ignored' pivotu: susturulmuş exception grupları.
     // v0.10.2476 — 'closed' (Kapanan): pencerede kapanmış Problem'ler.
-    status?: 'open' | 'closed' | 'ignored' | 'all'; service?: string;
+    status?: 'open' | 'chronic' | 'closed' | 'ignored' | 'all'; service?: string;
     // v0.9.251 — free-text triage search (service + title + source).
     // `service` stays the narrower service-only filter for older
     // shared links; the page's search box drives this.
@@ -3383,6 +3383,7 @@ export const api = {
       dbSubjectCount?: number;
       // v0.10.1017 — dış kaynak şeridindeki toplam (Oracle / Influx özneleri).
       externalSubjectCount?: number;
+      chronicCount?: number; chronicOn?: boolean; // Kronik görünümünün satır sayısı; kural açık mı
       subject?: import('./types').SubjectLane;
     } | null>(`/api/inbox?${qs(params)}`),
   // v0.8.288 — the single triage badge total (not-resolved problems + open

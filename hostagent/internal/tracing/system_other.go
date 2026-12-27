@@ -20,6 +20,7 @@ func (noIIS) ReplaceConfig(_, _ []byte, _ func([]byte) []byte) error   { return 
 func (noIIS) CheckConfig(context.Context) error                        { return ErrUnsupported }
 func (noIIS) Workers() ([]Worker, error)                               { return nil, ErrUnsupported }
 func (noIIS) Events(context.Context, time.Time) ([]Event, error)       { return nil, ErrUnsupported }
+func (noIIS) WatchCrashes(context.Context, func(Event)) error          { return ErrUnsupported }
 func (noIIS) OwnTracing(string) (bool, error)                          { return false, ErrUnsupported }
 func (noIIS) PoolStates(context.Context) (map[string]PoolState, error) { return nil, ErrUnsupported }
 func (noIIS) RecyclePool(context.Context, string) error                { return ErrUnsupported }
