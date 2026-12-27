@@ -303,7 +303,9 @@ func (w *iisIT) provision() {
 		}
 		fmt.Fprintf(&ps, "New-WebAppPool '%s' | Out-Null; New-Website -Name '%s' -Port %d -PhysicalPath '%s' -ApplicationPool '%s' | Out-Null; ", p, p, port, dir, p)
 	}
-	w.apps(&ps)
+	if w.ports[own] != 0 {
+		w.apps(&ps)
+	}
 	fmt.Fprintf(&ps, `Set-ItemProperty 'IIS:\AppPools\%s' enable32BitAppOnWin64 $true`, pay)
 	powershell(w.t, ps.String())
 	if out, err := exec.Command(appcmdPath(), "set", "config", "-section:system.applicationHost/applicationPools",
