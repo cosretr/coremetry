@@ -19249,3 +19249,15 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Sayılar gösterilen hassasiyete yuvarlanır** (yüzde iki hane, bayt tam, zaman ms): 10.000 host Redis'te ~300 KB. Tavan aşılırsa liste önbelleğe yazılmaz ve her açılış bütün okumayı bekler; bu ~30.000 host'ta olur (`TestHostListOfTenThousandFitsTheSharedCache`).
 - **Önbellek anahtarları** `hosts:v3`, `hosts-last:v2`: eski sürümün kesik listesi okunmaz.
 - **Ölçüm** (yapay veri, prod değil; jsdom, 20 cluster): ilk satırlar 5.000 host'ta ~0,2-0,5 sn, 10.000 host'ta ~0,6 sn; hazır liste sunucudan 2 ms.
+
+## 2026-12-28 — Windows servislerinin durumu
+- **Operatör:** "Durum takibini ekle". Ajan hangi Windows servisinin çalıştığını, durduğunu ya da hatayla durduğunu gönderir; sunucu sayfası gösterir, düzenli çalışan bir servis hatayla durunca Problem açılır. Servislerin içindeki trace'ler bu işin parçası değil. Ajan yalnız okur: açtığı tutamaçlarla Windows başlatma, durdurma ve değiştirmeyi reddeder.
+- **Okuma yolu:** kendi küçük alıcımız (`hostagent/internal/winsvc`), gömülü Collector'ın içinde. Reddedilen: contrib `windows_service` (v0.167.0, alfa). Tetikle başlayan servisi ayırmıyor, hata kodunu vermiyor, sunucudaki bütün servisleri ya da adları tek tek yazılanları gönderiyor. Ölçü adı ve değerleri (`windows.service.status`, 1..7) onunla aynıdır.
+- **Hangi servisler:** sunucuyla birlikte başlayanlar ile Windows'un parçası olmayanlar. Windows'un elle ya da tetikle başlayan kendi servisleri ve oturum başına açılan servisler gönderilmez. Sunucu başına en çok 300.
+- **Yük:** sunucu başına izlenen servis kadar seri. Değişmeyen durum 5 dakikada bir, değişen bir sonraki dakikada gider. `windows.service.down.time` yalnız hatayla duran serviste vardır; kural sağlıklı filoda tek küçük sorgu yapar.
+- **Kural** (`evaluator/host_service.go`), hepsi birden: otomatik başlar ve tetikli değildir; hata koduyla durmuştur; 10 dakikadır ayağa kalkmamıştır; son bir haftada en az 10 dakika kesintisiz çalışmıştır. Elle durdurma, yeniden başlatma sırası ve aylardır bozuk servis Problem açmaz. Aynı servis 10 ve üstü sunucuda birden durduysa tek Problem.
+- **Bildirim yok**, disk kuralıyla aynı; şiddet warning, yaşlanınca yükselmez. Bedeli: Problems sayfasına bakılmazsa duruş fark edilmez.
+- **Problem sayfası:** öznesi sunucu olduğu için istek grafikleri, hatalı trace, log ve servis sayfası bağlantıları çizilmez (boş açılırlardı); neden cümlede, bağlantı sunucunun sayfasında (`features/anomalies/hostServiceProblem.ts`).
+- **Ajan ne hatırlar:** `state_dir/services.json` (en son ne zaman düzenli çalıştı, ne zamandır hatayla duruyor). Sunucu yeniden başlayınca ayağa kalkmayan servis bununla bulunur.
+- **Anahtar:** yerelde `receivers.services: off`. Coremetry'den ayrı anahtar yok, "Performans sayaçları" ile birlikte kapanır: ajan tanımadığı bir ayarı görünce gelen ayarın tamamını reddeder, eski ajanlar yeni anahtarla bütün ayarlarını kaybederdi.
+- **Bilinen sınır:** arka arkaya çöküp Windows'un yeniden başlattığı servis 10 dakika kesintisiz durmadığı için Problem açmaz. `collector.path` ile ayrı Collector kullanan eski kurulumda bu veri yoktur.

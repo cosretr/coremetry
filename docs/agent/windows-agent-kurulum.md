@@ -303,6 +303,17 @@ gönderilir. Ayar gerekmez.
 - Eski yer şu durumlarda kullanılmaz, okuma o andan başlar: `collector.path`'ten ya da eski bir ajan sürümünden dönüş, Coremetry'den
   kapatılıp yeniden açılan günlük, imajdan kopyalanan sunucu, bilgisayar adının değişmesi. `agent.log` bunu yazar.
 
+## Windows servisleri
+
+Ajan sunucuyla birlikte başlayan servislerin ve Windows'un parçası olmayan servislerin durumunu dakikada bir okur. Hiçbir servisi
+başlatmaz, durdurmaz, değiştirmez. Coremetry'de sunucu sayfasındaki **Windows servisleri** bölümünde görünür.
+
+Düzenli çalışan bir servis hatayla durur ve 10 dakika ayağa kalkmazsa Problems sayfasında bir satır açılır, bildirim gönderilmez. Elle
+durdurulan servis satır açmaz.
+
+Kapatmak için ayar dosyasındaki `receivers:` bölümüne `services: "off"` yazıp servisi yeniden başlatın. Coremetry'den "Performans
+sayaçları" kapatılınca bu da kapanır. `collector.path` ile ayrı Collector kullanan sunucuda bu bölüm yoktur.
+
 ## Bir alıcı açılamazsa
 
 Ajanın kendi toplamasında bir alıcının açılamaması ötekileri durdurmaz. Örnekler: uygulamaların veri gönderdiği 4317 ya da 4318

@@ -2,6 +2,7 @@ package collectorcfg
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -83,6 +84,43 @@ func TestRenderLogsOff(t *testing.T) {
 				t.Errorf("event log positions rendered = %v", ok)
 			}
 		})
+	}
+}
+
+// The state of the Windows services comes with the built-in Collector, at most
+// once a minute, and goes with the Windows counters when Coremetry switches
+// those off.
+func TestRenderServices(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	for name, c := range map[string]struct {
+		yaml string
+		in   Input
+		want string // collection_interval, "" = not collected
+	}{
+		"default":               {embedded, Input{}, "60s"},
+		"every 10 s":            {embedded + "receivers:\n  collection_interval: 10s\n", Input{}, "1m0s"},
+		"every 5 m":             {embedded + "receivers:\n  collection_interval: 5m\n", Input{}, "5m"},
+		"off here":              {embedded + "receivers:\n  services: off\n", Input{}, ""},
+		"counters off remotely": {embedded, Input{PerfCountersOff: true}, ""},
+		"otelcol-contrib":       {sample, Input{}, ""},
+	} {
+		cfg, err := config.Parse([]byte(c.yaml), "/base")
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		c.in.Cfg = cfg
+		doc := render(t, c.in)
+		got, _ := dig(doc, "receivers", ServicesReceiver, "collection_interval")
+		if s, _ := got.(string); s != c.want {
+			t.Errorf("%s: %q, want %q", name, s, c.want)
+		}
+		pipe, _ := dig(doc, "service", "pipelines", "metrics", "receivers")
+		if in := strings.Contains(fmt.Sprint(pipe), ServicesReceiver); in != (c.want != "") {
+			t.Errorf("%s: in the metrics pipeline %v", name, in)
+		}
+	}
+	if _, err := config.Parse([]byte(embedded+"receivers:\n  services: maybe\n"), "/base"); err == nil {
+		t.Error("services: maybe was accepted")
 	}
 }
 

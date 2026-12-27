@@ -12045,6 +12045,19 @@ export interface HostStack {
   /** Okunamayan aileler; boş gelen bölüm bunlardaysa "yok" değil "denetlenemedi". */
   failed?: HostStackPart[];
 }
+/** GET /api/hosts/services — Windows servisleri; sıra: hatayla durmuş, durmuş, geçişte, çalışan. Go: internal/api/host_services.go. */
+export interface HostService {
+  name: string;
+  display: string;
+  state: 'running' | 'stopped' | 'failed' | 'paused' | 'changing';
+  /** Windows onu sunucuyla birlikte başlatır. */
+  auto: boolean;
+  /** Yalnız failed: Windows hata kodu ve en az ne kadardır. */
+  exitCode?: string;
+  sinceSec?: number;
+  /** Problem açılan duruş. */
+  alarming?: boolean;
+}
 export type HostStackPart = 'iis' | 'disks' | 'diskIO' | 'network' | 'windows' | 'diskLatency';
 /** GET /api/hosts/logs — /api/logs biçimi + satırların kaynağı. Go: internal/api/host_logs.go. */
 export interface HostLogsResponse extends LogsResponse {
@@ -12056,7 +12069,7 @@ export interface HostLogsResponse extends LogsResponse {
   /** Ayrı tablo açık ve hazır, ama bu sunucudan hiç kayıt gelmemiş. */
   neverSeen?: boolean;
 }
-export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
+export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full' | 'service_failed'; name: string; pct?: number }
 /** diskRead false = disk temiz değil, okunmadı. */
 export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }
 // GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız

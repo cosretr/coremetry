@@ -817,6 +817,75 @@
  },
  {
   "field": "headline",
+  "tr": "app-01: OrdersSvc servisi hatayla durdu",
+  "msg": {
+   "k": "h.hostService",
+   "a": {
+    "name": "OrdersSvc",
+    "sp": "app-01: "
+   }
+  }
+ },
+ {
+  "field": "impact",
+  "tr": "değer 1 (eşik 1)",
+  "msg": {
+   "k": "imp.rule",
+   "a": {
+    "tNum": 1,
+    "vNum": 1
+   }
+  }
+ },
+ {
+  "field": "evidence",
+  "tr": "Tek ölçümde eşik aşıldı; ölçü VictoriaMetrics'ten (örneklenmemiş).",
+  "msg": {
+   "k": "ev.sentence",
+   "a": {
+    "baseK": "ev.base.single",
+    "srcK": "ev.src.vm"
+   }
+  }
+ },
+ {
+  "field": "next",
+  "tr": "Sunucunun sayfasını aç",
+  "msg": {
+   "k": "next.host"
+  }
+ },
+ {
+  "field": "headline",
+  "tr": "OrdersSvc servisi 37 sunucuda hatayla durdu",
+  "msg": {
+   "k": "h.hostServices",
+   "a": {
+    "cNum": 37,
+    "name": "OrdersSvc"
+   }
+  }
+ },
+ {
+  "field": "impact",
+  "tr": "değer 37 (eşik 37)",
+  "msg": {
+   "k": "imp.rule",
+   "a": {
+    "tNum": 37,
+    "vNum": 37
+   }
+  }
+ },
+ {
+  "field": "next",
+  "tr": "Sunucu listesini aç",
+  "msg": {
+   "k": "next.hosts"
+  }
+ },
+ {
+  "field": "headline",
   "tr": "svc-a: sentetik kontrol başarısız",
   "msg": {
    "k": "h.monitor",
@@ -1336,17 +1405,6 @@
    "a": {
     "name": "Kural-5",
     "sp": "svc-a: "
-   }
-  }
- },
- {
-  "field": "impact",
-  "tr": "değer 1 (eşik 1)",
-  "msg": {
-   "k": "imp.rule",
-   "a": {
-    "tNum": 1,
-    "vNum": 1
    }
   }
  },
