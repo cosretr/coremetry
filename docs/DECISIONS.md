@@ -19228,3 +19228,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Tablo** (`coremetry/WindowedRows`): 100'den uzun listede yalnız görünen satırlar kurulur, kaydırıcı sayfanın kendisidir. Bedeli: tarayıcının Ctrl+F'i çizilmemiş satırı bulmaz; sayfanın arama kutusu bütün listeyi süzer.
 - **Ölçüm** (yapay veri, prod değil): 2.550 host, sorgu başına 400 ms varsayımıyla liste okuması 3,7 sn (35 sorgu), Redis'ten 1 ms. jsdom'da 2.200 satır ve 20 cluster: ilk satırlar ~3,2 sn → ~0,4 sn.
 - **Değişmedi:** listenin 2000 satır tavanı; kesildiğini sayfa cümlesi yazar.
+
+## 2026-12-27 — Explore: operasyon alanı, servise bağlı öneriler, küçük grafikler
+- **Operasyon ayrı durum değildir**, `name = X` süzgecidir: link, kayıtlı görünüm, SLO çizgisi ve özet tablo yolu değişmez. Servis başka bir ada dönünce düşer.
+- **Servis seçiliyken öneriler o servisindir**: alan adları mevcut uçtan (servis süzgeç bağlamında), değerler `/api/attribute-values?service=` (200 bin span örneklem, 20 milyon satır okuma tavanı, tavanda kısmi liste). Filo geneli Redis listesi (acache) servis bilmez, bu yolda okunmaz; cevap servis başına 5 dakika önbellekte. "Quick" satırı servis başına saklanır.
+- **Küçük grafikler (`viz=grid`)** çizginin verisini yeniden dizer: ek sorgu yok, SVG, ortak y ölçeği. Kayıt sayısı ilk-N'in 1. aşamasından (`calls`) gelir. SLO, tepe değerin iki katından uzaksa ölçeğe girmez. Kaydı az seri (p50 20, ortalama ve p95 200, p99 1000; karşılaştırmadaki sınırlar) sonda ve soluk çizilir.
+- **VE / VEYA düğmesi iki süzgeçten azken çizilmez.** Bütünüyle kaldırmak operatörün kararı (/traces'ten v0.10.659'da kaldırılmıştı).

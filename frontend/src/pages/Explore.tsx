@@ -32,7 +32,7 @@ import { RepeatsResult } from './explore/RepeatsResult';
 import { useQueryHistory } from './explore/useQueryHistory';
 import { RecentQueries } from './explore/RecentQueries';
 import {
-  type BuilderState, type PivotPair, defaultBuilderState, blankQuery, nextLetter,
+  type BuilderState, type ExploreViz, type PivotPair, defaultBuilderState, blankQuery, nextLetter,
   duplicateQueryAt,
   produces, effectiveFilters, builderDesc, MAX_QUERIES,
   effectiveTopN, TOP_N_OPTIONS, EXPLORE_COMPARE, compareLabel, vizDisabledFor, queryDesc, queryUnit, serviceOfFilters } from './explore/model';
@@ -52,6 +52,7 @@ import { pivotQuery, type PivotMode } from './explore/pivotQuery';
 import { clusterRuleParam } from '@/lib/clusterRule';
 import { exploreSourceHref, type SourceTarget } from './explore/sourceHref';
 import { SummaryViz } from './explore/SummaryViz';
+import { SeriesGridView } from './explore/SeriesGridView';
 import { RowsCappedNote } from './explore/RowsCappedNote';
 import { PanelNotes } from './explore/PanelNotes';
 import { DimensionBar } from './explore/DimensionBar';
@@ -812,6 +813,17 @@ function ExploreInner({ onSelfWrite }: {
     return isIsolated ? new Set() : new Set(others);
   });
 
+  // Küçük grafikten tek seriye: çizgi görünümü, yalnız o seri açık.
+  const openSeries = (rowKey: string) => {
+    setHiddenKeys(new Set(panels.flatMap(p => p.series.map(s => `${p.letter}:${s.label}`)).filter(k => k !== rowKey)));
+    setBuilder(b => ({ ...b, viz: 'line' }));
+    setDebounced(d => ({ ...d, viz: 'line' })); // 300 ms beklemeden: arada tek karo görünmesin
+  };
+  const chooseViz = (v: ExploreViz) => {
+    if (v === 'grid') setHiddenKeys(new Set()); // tek seriden dönüş: hepsi yine görünür
+    setBuilder(b => (v === 'dims' ? enterDims(b, scopeFilters) : { ...b, viz: v }));
+  };
+
   // "Fetch this window" — promote the visual zoom into the page range so the
   // backend re-buckets at the finer step (plan chart-wrapper addition #1).
   const fetchZoomWindow = () => {
@@ -932,7 +944,7 @@ function ExploreInner({ onSelfWrite }: {
             {resultMode === 'metric' && (
               <>
                 <span style={VDIV} />
-                <VizRail value={builder.viz} onChange={v => setBuilder(b => (v === 'dims' ? enterDims(b, scopeFilters) : { ...b, viz: v }))}
+                <VizRail value={builder.viz} onChange={chooseViz}
                   disabled={vizDisabledFor(builder.queries.map(queryUnit))} />
                 <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 4 }}>{tn('exploreP.step')}</span>
                 <select value={builder.step}
@@ -1212,6 +1224,9 @@ name ~ checkout`}
                 {debounced.viz !== 'line' && debounced.viz !== 'area'
                   && debounced.viz !== 'bars' && debounced.viz !== 'stacked' && (
                   <RowsCappedNote panels={panels} />
+                )}
+                {debounced.viz === 'grid' && (
+                  <SeriesGridView panels={panels} queries={debounced.queries} hiddenKeys={hiddenKeys} onOpen={openSeries} />
                 )}
                 {(debounced.viz === 'stat' || debounced.viz === 'toplist' || debounced.viz === 'pie') && (
                   <SummaryViz panels={panels} mode={debounced.viz} />

@@ -59,6 +59,8 @@ export interface PanelSeries extends TSSeries {
   others?: number;
   // Y2 — bütün aralığın tek değeri; yoksa tablo dilimlerden hesaplar.
   window?: number;
+  // Sunucunun bu grupta saydığı kayıt (küçük grafikler görünümü yazar).
+  calls?: number;
 }
 
 export interface PanelData {
@@ -318,6 +320,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
         // splitBy'sız panelde daraltılacak boyut yok — kanal hiç açılmaz.
         pivot: pairs.length ? { pairs, disabled: pivotBlocked } : undefined,
         window: usesWindowValue(q) ? s.window : undefined,
+        calls: s.calls,
       };
     });
     // v0.10.510 (D7) — panel içi yuva ataması: aynı panelde sekize kadar

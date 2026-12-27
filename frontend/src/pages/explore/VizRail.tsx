@@ -9,6 +9,7 @@ import { t, useLang } from '@/lib/i18n';
 
 const VIZ_META: Record<ExploreViz, { icon: string; label: string; hint: string }> = {
   line:    { icon: '∿', label: 'Line',    hint: 'One line per series' },
+  grid:    { icon: '⋮⋮', label: 'exploreP.grid.viz', hint: 'exploreP.grid.vizTip' },
   area:    { icon: '◪', label: 'Area',    hint: 'Filled line — good for rates' },
   bars:    { icon: '▮', label: 'Bars',    hint: 'Per-bucket bars — good for counts' },
   stacked: { icon: '▟', label: 'Stacked', hint: 'Cum-sum stacked bands — composition over time (DE5)' },
@@ -17,7 +18,7 @@ const VIZ_META: Record<ExploreViz, { icon: string; label: string; hint: string }
   pie:     { icon: '◔', label: 'Pie',     hint: 'Share of current value per series — donut per query (DE5)' },
   table:   { icon: '▤', label: 'Table',   hint: 'Per-series breakdown table only' },
   heatmap: { icon: '▦', label: 'Heatmap', hint: 'Latency density (time × log-duration) — uses query A' },
-  // Ad ve ipucu katalogdan (explore-ab S5).
+  // Ad ve ipucu katalogdan (explore-ab S5; grid de).
   dims:    { icon: '⊞', label: 'exploreP.dims.viz', hint: 'exploreP.dims.vizTip' },
 };
 
