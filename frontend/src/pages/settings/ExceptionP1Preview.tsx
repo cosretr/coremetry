@@ -4,9 +4,8 @@ import { useExceptionP1Preview } from '@/lib/queries';
 import type { ExceptionP1Counts } from '@/lib/types';
 import { humanize } from './shared';
 
-// ExceptionP1Preview — önerilen P1 giriş kuralı, yalnız sayım (operatör onayı
-// 2026-12-27). Bugünkü ve önerilen kuralda kaç grubun P1 olduğunu yan yana
-// yazar; liste, öncelik, rozet ve bildirim değişmez. Kural ve gerekçesi:
+// ExceptionP1Preview — eski ve yeni P1 kuralında kaç grubun P1 olduğu, yan yana;
+// hangi kural açık olursa olsun iki sayı da durur. Kural ve gerekçesi:
 // internal/chstore/exception_p1_entry.go.
 const total = (c: ExceptionP1Counts) => c.now - c.chronic;
 
@@ -17,21 +16,21 @@ export function ExceptionP1Preview({ rev }: { rev: number }) {
   if (!data) return null;
   const min = count(data.p1MinOccurrences, 'tr');
   const rows: { label: string; value: (c: ExceptionP1Counts) => number; part?: boolean }[] = [
-    { label: 'Şu an P1', value: c => c.now },
-    { label: 'Önerilen kuralda P1', value: total },
+    { label: 'Eski kuralda P1', value: c => c.now },
+    { label: 'Yeni kuralda P1', value: total },
     { label: `İlk ${data.entryDays} gününde ${min} olayı geçen`, value: c => c.new, part: true },
     { label: `Elle kapatıldıktan sonra ${data.entryDays} gün içinde ${min} kez geri gelen`, value: c => c.returned, part: true },
     { label: 'Patlama', value: c => c.burst, part: true },
     { label: `Bir saatte olağanının ${data.surgeFactor} katına ve en az ${data.surgeMinHour} olaya çıkan`, value: c => c.surge, part: true },
-    { label: 'Kronik (P1’den çıkacak olan)', value: c => c.chronic },
+    { label: 'Kronik (yeni kuralda P1 değil)', value: c => c.chronic },
   ];
   return (
-    <section aria-label="Önerilen P1 kuralı, yalnız sayım" className="border-l-2 border-(--border) pl-3">
-      <div className="text-[length:var(--fs-sm)] font-semibold">Önerilen P1 kuralı, yalnız sayım</div>
+    <section aria-label="İki kuralda P1 sayısı" className="border-l-2 border-(--border) pl-3">
+      <div className="text-[length:var(--fs-sm)] font-semibold">İki kuralda P1 sayısı</div>
       <div className="mb-2 text-[length:var(--fs-xs)] leading-normal text-(--text3)">
-        Liste, rozet ve bildirimler bu sayımla değişmez. P1&apos;e giren grup kapatılana kadar P1 sayılır. Oracle
-        grupları kendi kuralıyla çalışır, burada yok.
-        {!data.tracked && ' Girişler henüz saklanmıyor, sayım yalnız şu anki hâli gösterir.'}
+        {data.active ? 'Şu an yeni kural geçerli.' : 'Şu an eski kural geçerli.'} P1&apos;e giren grup kapatılana kadar P1
+        kalır. Oracle grupları kendi kuralıyla çalışır, burada yok.
+        {!data.tracked && ' Veritabanı kolonu henüz eklenmedi, yeni kural o eklenince başlar.'}
         {data.capped && ' Çok fazla grup var, sayılar en az bu kadardır.'}
       </div>
       {/* Statik tablo (T1): 7 sabit satır, sıralanmaz. */}

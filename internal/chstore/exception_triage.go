@@ -86,6 +86,11 @@ type ExceptionTriageConfig struct {
 	// tazelik AYNI merdivende. Varsayılan 500 (eski gömülü değer).
 	P1MinOccurrences int `json:"p1MinOccurrences"`
 
+	// P1OldRule — true: P1'e giriş kuralı (exception_p1_entry.go) kapalı, toplamı
+	// eşiği geçen her grup P1'dir. Sıfır değer = yeni kural açık: alanı bilmeyen
+	// kayıtlı ayar da yeni kuralı alır (operatör 2026-12-28).
+	P1OldRule bool `json:"p1OldRule"`
+
 	// ── v0.9.1194 — FIRTINA (operatör-bildirimli + spec onayı) ──
 	//
 	// 2026-08-20 ekranı: 25 saniyede DOKUZ farklı servis yeni exception

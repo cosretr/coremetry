@@ -118,7 +118,7 @@ func TestExceptionTriageJSONKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	want := `{"p1FreshHours":4,"p2SameDayHours":24,"staleResolveHours":24,"burstMinRate":100,"burstMinTotal":1000,"p1MinOccurrences":500,"stormWindowMinutes":10,"stormMinServices":5,"oracleP1MinOccurrences":5000}`
+	want := `{"p1FreshHours":4,"p2SameDayHours":24,"staleResolveHours":24,"burstMinRate":100,"burstMinTotal":1000,"p1MinOccurrences":500,"p1OldRule":false,"stormWindowMinutes":10,"stormMinServices":5,"oracleP1MinOccurrences":5000}`
 	if string(raw) != want {
 		t.Fatalf("JSON = %s, beklenen %s", raw, want)
 	}
