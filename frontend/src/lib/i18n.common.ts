@@ -265,6 +265,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.prio.ex.regressed': 'regressed', 'std.m.prio.ex.active': 'active in last 5min · {total} total',
   'std.m.prio.ex.stopped': '{total} total · stopped {agoSec} ago', 'std.m.prio.ex.seen': 'seen in last {winSec} · {total} total',
   'std.m.prio.ex.nearBurst': '{occ} events / {durSec} (~{rate}/min · burst threshold {thr}/min)', 'std.m.prio.ex.steady': 'steady',
+  'std.m.prio.ex.chronic': 'chronic · {total} total · first seen {ageSec} ago',
   'std.m.prio.ora.burst': '{label} burst: last 1h {last} > threshold {thr} (previous 1h {prev}, ≥{f}×)',
   'std.m.prio.ora.new': 'new {label} group: last 1h {last} > threshold {thr}',
   'std.m.prio.ora.burstTyp': '{label} burst: last 1h {last} > threshold {thr} (typical hour {typ}, ≥{f}×)',

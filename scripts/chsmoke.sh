@@ -20,12 +20,13 @@ cd "$ROOT"
 run_tests() {
   go test -count=1 -tags=chsmoke ./internal/chstore/ -run 'TestCHSmokeReads|TestAttachReopenedProblemSkipsResolvedIncident|TestAttachMatchesActiveLongRunningIncident|TestEnrichProblemsSeesPipelineDeployEvents|TestJoinOpenIncidentNeverCreates|TestCHSmokePurgeTelemetry|TestCHSmokeOpampTables|TestCHSmokeOpampRows|TestCHSmokeOpampConfig|TestCHSmokeSpanMetricTopN|TestCHSmokeSpanMetricWindow|TestCHSmokeSpansCompare|TestCHSmokeSpansContribution|TestCHSmokeClusterRule|TestCHSmokeTraceAbsence|TestCHSmokeReplicaHealth|TestCHSmokeTraceOpPick|TestCHSmokeTraceErrorHistogramEnvScope|TestCHSmokeReadsServicesP50|TestCHSmokeServicesColumns|TestCHSmokeDatabasesRound1|TestCHSmokeExceptionTypeBreakdown|TestCHSmokeErrorMessageSearch|TestCHSmokeOutbound|TestCHSmokeDBSummary10s|TestCHSmokeOutboundSummary10s|TestCHSmokeDBStmtSummary10s|TestCHSmokeEndpointDetailGrid|TestCHSmokeServerLogs|TestCHSmokeRetentionDrop|TestCHSmokeSpanProfiles' -v
   go test -count=1 -tags=chsmoke ./internal/anomaly/ -run 'TestRootCauseDeployEvidenceSurvivesAge|TestRolloutCausesReadsConfiguredSource|TestTraceOpDwellQueryOnCH' -v
+  go test -count=1 -tags=chsmoke ./internal/api/ -run 'TestCHSmokeInbox' -v
   go test -count=1 -tags=chsmoke ./internal/logstore/ -run 'TestCountPatternsPrevWindowBoundaries' -v
 }
 
 # Duman testlerini etkileyebilen yollar: okuma/yazma kodu, şema, testlerin
 # paketleri, CH sürücüsü (go.mod/go.sum), bu betik ve CI tanımı.
-RELEVANT='^(internal/chstore/|internal/anomaly/|internal/logstore/|internal/config/|migrations/|go\.mod$|go\.sum$|scripts/chsmoke\.sh$|\.github/workflows/ci\.yml$)'
+RELEVANT='^(internal/chstore/|internal/api/(inbox|exception_)|internal/anomaly/|internal/logstore/|internal/config/|migrations/|go\.mod$|go\.sum$|scripts/chsmoke\.sh$|\.github/workflows/ci\.yml$)'
 
 case "${1:-}" in
   run)

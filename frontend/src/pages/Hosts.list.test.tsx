@@ -157,11 +157,11 @@ describe('/hosts listesi', () => {
     expect(el!.querySelector('tbody')?.textContent).toContain('No host matches these filters.');
   });
 
-  it('kesilen liste ve geçmiş aralık cümlede', async () => {
-    m.list = { total: 2500, truncated: true, gaps: ['older_unread'] };
+  it('okuma tavanı ve geçmiş aralık cümlede', async () => {
+    m.list = { truncated: true, gaps: ['series_cap', 'older_unread'] };
     const to = Date.now() - 86400_000;
     await mount(`/hosts?range=custom:${to - 3600_000}-${to}`);
-    expect(say()).toContain('showing 5 of 2,500 hosts');
+    expect(say()).toContain('some hosts never arrived');
     expect(say()).toContain('The older part of the range could not be read');
     expect(say()).toContain('Past range');
     expect(m.problemCalls).toBe(0);

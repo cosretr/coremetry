@@ -313,6 +313,11 @@ export function prioReasonTitle(reason: string | undefined | null, msg: StdMsg |
   return v.orig && v.text ? `${v.text} (${t('orig.tr', lang)})` : v.text;
 }
 
+/** Kronik grup (sunucu gerekçesi prio.ex.chronic): rozette P3 yerine "Kronik" yazar. */
+export function chronicLabel(msg: StdMsg | undefined | null, lang: Lang = 'tr'): string | undefined {
+  return msg?.k === 'prio.ex.chronic' ? t('inbox.st.chronic', lang) : undefined;
+}
+
 /** Detay sayfası: başlık ucunun gerekçe anahtarı YALNIZ aynı gerekçe metnine aitse (satır ile başlık farklı anda okunmuş olabilir). */
 export function detailPrioReasonMsg(reason: string | undefined | null, std: ProblemStandard | null | undefined): StdMsg | undefined {
   return reason && std?.priorityReason === reason ? std.priorityReasonMsg : undefined;

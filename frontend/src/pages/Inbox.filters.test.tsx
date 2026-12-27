@@ -133,7 +133,7 @@ describe('Problems süzgeçleri — S4 (v0.10.2124)', () => {
     expect(bar.querySelector('input[aria-label="Search service, title, source"]')).not.toBeNull();
     // v0.10.2476 — Durum pivotu ana çubukta (Açık · Kapanan · Susturulan · Tümü).
     expect(bar.textContent).toContain('Durum');
-    expect([...bar.querySelectorAll('[role="radio"]')].map(r => r.textContent)).toEqual(['Açık', 'Kapanan', 'Susturulan', 'Tümü']);
+    expect([...bar.querySelectorAll('[role="radio"]')].map(r => r.textContent)).toEqual(['Açık', 'Kronik', 'Kapanan', 'Susturulan', 'Tümü']);
     for (const gone of ['Öğrenilen', 'Özne', 'Kategori', 'Owner: all', 'SRE: all']) {
       expect(bar.textContent, gone).not.toContain(gone);
     }

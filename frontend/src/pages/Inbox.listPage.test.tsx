@@ -29,13 +29,14 @@ const m = vi.hoisted(() => {
     role: 'editor' as 'admin' | 'editor' | 'viewer',
     // K27 — satır menüsünün çağırdığı uçlar (ad + argümanlar).
     api: [] as Array<[string, unknown[]]>,
+    chronic: {} as { chronicOn?: boolean; chronicCount?: number },
   };
 });
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
     inbox: async (p: unknown) => (m.calls.push(p as Record<string, unknown>), {
       items: m.items, total: m.truncated ? 900 : m.items.length, limit: 300, truncated: m.truncated,
-      minOccDefault: true, minOcc: 5, hiddenByMinOcc: 0,
+      minOccDefault: true, minOcc: 5, hiddenByMinOcc: 0, ...m.chronic,
       counts: { P1: 2, P2: 1, P3: 0, problem: 1, exception: 1, httperror: 0, anomaly: 1, incident: 0 },
     }),
     servicesMetadata: async () => ({}),
@@ -152,7 +153,7 @@ describe('/inbox — kontroller (liste şablonu FAZ 4 öncesi envanter)', () => 
     expect(el.textContent).not.toContain('Everything needing a human');
     expect(el.querySelector('[data-testid="inbox-desc-tip"]')?.getAttribute('aria-label')).toContain('Everything needing a human');
     expect(searchBox(el)).toBeTruthy();
-    expect(radios(el).map(r => r.textContent)).toEqual(['Open', 'Closed', 'Ignored', 'All']);
+    expect(radios(el).map(r => r.textContent)).toEqual(['Open', 'Chronic', 'Closed', 'Ignored', 'All']);
     expect(el.querySelector('select[aria-label="Team"]')).toBeTruthy();
     expect(el.textContent).toContain('Priority');
     expect(el.textContent).toContain('Kind');
@@ -205,7 +206,7 @@ describe('/inbox — URL yazımı', () => {
     expect(el.querySelector<HTMLSelectElement>('select[aria-label="Team"]')!.value).toBe('team-x');
     await type(searchBox(el), 'timeout');
     expect(params(el).get('q')).toBe('timeout');
-    await act(async () => { radios(el)[3].click(); });
+    await act(async () => { radios(el)[4].click(); });
     await settle();
     expect(params(el).get('status')).toBe('all');
     await pick(el.querySelector<HTMLSelectElement>('select[aria-label="Team"]')!, '');
@@ -306,6 +307,34 @@ describe('/inbox — K26 kopya kontroller', () => {
       expect(el.querySelector('[role="radio"][aria-checked="true"]')?.textContent?.toLowerCase()).toBe(st);
       act(() => { root?.unmount(); }); host?.remove();
     }
+  });
+});
+
+// Kronik (operatör 2026-12-28) — P1 olmaktan çıkan gruplar açık listede yok, tek tıkla açılır.
+describe('/inbox — Kronik görünümü', () => {
+  afterEach(() => { m.chronic = {}; });
+  const chronic = (el: HTMLElement) => radios(el).find(r => r.textContent?.startsWith('Chronic'))!;
+  it('sayısı pivotta; tıklanınca kendi listesi, rozet "Chronic", öncelik süzgeci yok', async () => {
+    m.chronic = { chronicOn: true, chronicCount: 1634 };
+    const el = await mount('/inbox?prio=P1');
+    expect(chronic(el).textContent).toBe('Chronic (1,634)');
+    m.items = [{ ...EXC, priority: 'P3', priorityReason: 'kronik · 4,321 toplam · ilk görülme 90g önce',
+      priorityReasonMsg: { k: 'prio.ex.chronic', a: { total: '4,321', ageSec: 90 * 86400 } } }];
+    await act(async () => { chronic(el).click(); });
+    await settle();
+    expect(m.calls.at(-1)).toMatchObject({ status: 'chronic', prio: 'P1,P2,P3' });
+    expect(params(el).get('prio')).toBe('P1'); // açık görünümün süzgeci yerinde
+    const badge = row(el, 'SocketTimeoutException').querySelector('.badge')!;
+    expect(badge.textContent).toBe('Chronic');
+    expect(badge.getAttribute('title')).toContain('chronic · 4,321 total');
+    expect(el.querySelector('[data-testid="inbox-count-sentence"]')?.textContent).toContain('1,634 chronic groups');
+    expect(el.textContent).not.toContain('Priority:');
+  });
+  it('eski kural açıkken sayı yazılmaz, boş görünüm nedenini söyler', async () => {
+    m.items = []; m.chronic = { chronicOn: false, chronicCount: 0 };
+    const el = await mount('/inbox?status=chronic');
+    expect(chronic(el).textContent).toBe('Chronic');
+    expect(el.textContent).toContain('The old P1 rule is on');
   });
 });
 
