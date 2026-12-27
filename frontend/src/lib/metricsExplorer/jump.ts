@@ -66,3 +66,29 @@ export function roseWith(values: Values, j: Pick<Jump, 'start' | 'end'>): number
   if (l.before <= 0) return l.before === 0 ? Infinity : null;
   return l.after / l.before >= 1.25 ? l.after / l.before : null;
 }
+
+const THIN_TO = 60;
+
+/**
+ * findJumpIn — sık noktalı çizgide sıçrama. Noktalar önce ~60 dilimin
+ * ortalamasına iner: 30 sn adımda 5 dakikalık hız penceresi artışı 10 noktaya
+ * yayar ve ani olmaktan çıkar. Başı ve sonu sonra asıl noktalardan bulunur.
+ */
+export function findJumpIn(values: Values): Jump | null {
+  const size = Math.ceil(values.length / THIN_TO);
+  if (size <= 1) return findJump(values);
+  const thin: Values = [];
+  for (let i = 0; i < values.length; i += size) {
+    const v = present(values, i, i + size);
+    thin.push(v.length ? mean(v) : null);
+  }
+  const j = findJump(thin);
+  if (!j) return null;
+  const half = (j.before + j.after) / 2;
+  const high = (i: number) => values[i] != null && values[i]! >= half;
+  let start = Math.max(0, (j.start - 1) * size);
+  let end = Math.min(values.length - 1, (j.end + 2) * size - 1);
+  while (start < end && !high(start)) start++;
+  while (end > start && !high(end)) end--;
+  return { ...j, start, end };
+}

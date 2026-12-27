@@ -19254,3 +19254,10 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Ani artış** (`metricsExplorer/jump.ts`): önceki 10 noktanın ortancasına göre en az %30 ve olağan oynamanın 4 katı. Yavaş yükseliş, tek nokta ve düzenli tekrarlayan tepe sayılmaz. Düşüş aranmaz.
 - **Bu sorgu ne yapıyor**: yalnız builder biçimindeki sorguda; başka MetricsQL yarım anlatılmaz, bölüm çıkmaz.
 - **Otomatik adım** v0.10.1863'teki sabit 240 nokta yerine grafiğin genişliğinden (~2 px'te bir nokta), 200 px'lik kovalarla: o kararın çekincesi anahtar parçalanmasıydı. Eskisinden kaba olmaz, 15 sn'nin altına inmez. 24 saatte 1200 px: 10 dk yerine 5 dk. Panoya giden panelin adımı değişmedi.
+
+## 2026-12-28 — Metrics: ani artış nereden geliyor
+- Tek çizgili sorguda ani artış grafiğin kendi verisinden bulunur, ek sorgu yok. "Nereden geliyor?" ancak basılınca sorgular: en çok 6 etiket (cluster, servis, route önce), etiket başına bir sorgu, sunucuda ilk 20 değer, aynı anda 2, yalnız artışın çevresi (öncesinden 10, içinden en çok 30 nokta).
+- **Yük ölçümü** (yapay veri, tek düğümlü VM, 4 çekirdek, dakikada bir örnek): 50 serilik tek serviste altı sorgu ~10 ms. Süzgeçsiz 100 bin seride ana sorgu 0,54 sn, altısı toplam ~2,3 sn iş; aynı anda 2 sınırı ve basılınca koşması bu yüzden. Ekran her yenilendiğinde yeniden koşmaz: artışın penceresi basıldığı anda sabitlenir.
+- **Toplanan sayıda pay** söylenir (en az %50 ve değerin önceki payının 20 puan üstü: trafiğin çoğunu zaten taşıyan değer açıklama sayılmaz). **Yüzdelik ve ortalama paylaştırılamaz:** değer başına önce ve sonra yazılır, "en çok artan" denir, neden denmez.
+- Hiçbir değer öne çıkmıyorsa "tek bir değerden gelmiyor" yazar; bakılan ve okunamayan etiketler hep yazar. Yalnız artış, yalnız bölünmemiş çizgi.
+- Hesap `metricsExplorer/spikeCause.ts` ve `jump.ts`'te, saf: Explore'un aynı cümlesi (PR 149) bunları kullanabilir.

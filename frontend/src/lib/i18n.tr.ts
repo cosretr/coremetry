@@ -1052,6 +1052,20 @@ export const TR: Record<string, string> = {
   'mxExplain.agg.max': 'en büyüğünü',
   'mxExplain.agg.count': 'sayısını',
   'mxExplain.noAgg': 'Birleştirmez: her seri ayrı çizgi.',
+  'mxWhy.found': '{time} civarında ani artış: {before} → {after}.',
+  'mxWhy.ask': 'Nereden geliyor?',
+  'mxWhy.share': 'Artışın {pct} kadarı {label} = {value}: {before} → {after}.',
+  'mxWhy.most': 'En çok {label} = {value} arttı: {before} → {after}.',
+  'mxWhy.restSteady': 'Öteki {others} değer artmadı.',
+  'mxWhy.restSome': 'Öteki {others} değerin {steady} tanesi artmadı.',
+  'mxWhy.spread': 'Artış tek bir değerden gelmiyor; bakılan etiketlerde birçok değere dağılıyor.',
+  'mxWhy.failed': 'Etiketlerin hiçbiri okunamadı.',
+  'mxWhy.noLabels': 'Bakılacak etiket yok: etiketler okunamadı ya da hepsi tek değerli.',
+  'mxWhy.looking': '{n} etikete bakılıyor…',
+  'mxWhy.lookingLabels': 'Etiketler okunuyor…',
+  'mxWhy.looked': 'Bakılan etiketler: {list}',
+  'mxWhy.unread': 'okunamadı: {list}',
+  'mxWhy.close': 'Açıklamayı kapat',
   'mxRow.cap.metric': 'Metrik', // v0.10.2610
   'mxRow.cap.filters': 'Süzgeçler', // v0.10.2610
   'mxRow.cap.function': 'Fonksiyon', // v0.10.2610

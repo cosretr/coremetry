@@ -17,12 +17,11 @@ import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { MetricResultNotice } from '@/components/coremetry/metrics';
 import { Empty, Spinner } from '@/components/Spinner';
 import { LatencyHeatmap } from '@/components/LatencyHeatmap';
-import { otlpUnitToGrafana } from '@/lib/chart/metricUnit';
 import { fmtSmart } from '@/lib/chartFmt';
 import { trPossessive } from '@/lib/metricMeta';
 import { MX_LIMITS, MX_STEPS, type MxLimit, type MxModel, type MxViz } from '@/lib/metricsExplorer/model';
 import { runErrorTitle } from '@/lib/metricsExplorer/run';
-import { rankText, resultRows, statusLine, truncationOf, type MxSeriesRow } from '@/lib/metricsExplorer/result';
+import { chartUnit, unitText, rankText, resultRows, statusLine, truncationOf, type MxSeriesRow } from '@/lib/metricsExplorer/result';
 import type { LatencyHeatmap as Heatmap } from '@/lib/types';
 import { ghostItemsFrom } from '@/lib/chart/compareParam';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
@@ -38,16 +37,6 @@ const VIZ_OPTS: { value: MxViz; label: string }[] = [
   { value: 'heatmap', label: 'Heatmap' }, { value: 'table', label: 'Table' }, { value: 'stat', label: 'Single value' },
 ];
 const STEP_LABEL: Record<number, string> = { 0: 'Auto', 15: '15s', 60: '1m', 300: '5m', 3600: '1h' };
-
-/** Grafana birim kimliği (CorePanel) — ham UCUM ya da formülün seçtiği kimlik. */
-function chartUnit(raw: string | undefined): string | undefined {
-  if (!raw) return undefined;
-  return otlpUnitToGrafana(raw) ?? raw;
-}
-function fmtUnit(u: string | undefined): string | undefined {
-  if (u === 'percent') return '%';
-  return u;
-}
 
 export interface HeatmapState {
   data?: Heatmap | null;
@@ -108,7 +97,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
     ? statusLine({ metas, seriesCount: rows.length, stepSec, auto: model.step === 0, requestedStepSec: model.step, sourceOverride: sourceOverride ?? results[0]?.sourceLabel })
     : '';
   const mainUnit = main.length === 1 ? chartUnit(unitFor(main[0].item.id)) : undefined;
-  const thresholds = useMemo(() => (threshold == null ? undefined : [{ value: threshold, label: fmtSmart(threshold, fmtUnit(mainUnit)) }]), [threshold, mainUnit]);
+  const thresholds = useMemo(() => (threshold == null ? undefined : [{ value: threshold, label: fmtSmart(threshold, unitText(mainUnit)) }]), [threshold, mainUnit]);
   const priorRows = useMemo(() => (prior ? resultRows(prior.results.filter(r => r.item.kind !== 'formula').map(r => ({
     id: r.item.id, legend: r.item.legend, by: r.item.by, series: r.series, rawKeys: !!r.sourceLabel,
   }))) : []), [prior]);
@@ -172,16 +161,16 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           </div>
         ))}
 
-        {prior && rows.length > 0 && <CompareLine prior={prior} rows={rows} priorRows={priorRows} unit={fmtUnit(mainUnit)} />}
+        {prior && rows.length > 0 && <CompareLine prior={prior} rows={rows} priorRows={priorRows} unit={unitText(mainUnit)} />}
         {strip}
         {results.length === 0 ? (
           <Empty compact icon={null} title="Sorgu yok">{emptyHint}</Empty>
         ) : model.viz === 'heatmap' ? (
           <HeatmapBody state={heatmap} onSwitch={onSwitchToBucket} />
         ) : model.viz === 'table' ? (
-          <SeriesTable rows={rows} unit={fmtUnit(mainUnit)} loading={loading} />
+          <SeriesTable rows={rows} unit={unitText(mainUnit)} loading={loading} />
         ) : model.viz === 'stat' ? (
-          <StatGrid rows={rows} unit={fmtUnit(mainUnit)} loading={loading} />
+          <StatGrid rows={rows} unit={unitText(mainUnit)} loading={loading} />
         ) : (
           <Suspense fallback={<Spinner />}>
             <div className={fetching && !loading ? 'opacity-60 transition-opacity' : undefined}>
@@ -204,8 +193,8 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           return (
             <div key={f.item.id} className="flex flex-col gap-1">
               <p className="text-xs"><span className="font-mono font-semibold">ƒ {f.item.id}</span> <span className="text-muted-foreground">{f.item.refs?.join(', ')} üzerinden · ayrı panel (birim farklı olabilir)</span></p>
-              {model.viz === 'table' ? <SeriesTable rows={frows} unit={fmtUnit(u)} loading={f.loading} />
-                : model.viz === 'stat' ? <StatGrid rows={frows} unit={fmtUnit(u)} loading={f.loading} />
+              {model.viz === 'table' ? <SeriesTable rows={frows} unit={unitText(u)} loading={f.loading} />
+                : model.viz === 'stat' ? <StatGrid rows={frows} unit={unitText(u)} loading={f.loading} />
                   : (
                     <Suspense fallback={<Spinner />}>
                       <CorePanelMulti title={`Formül ${f.item.id}`} height={160} storageKey={`metrics-explorer:formula:${f.item.id}`} onZoom={onZoom} onZoomReset={onZoomReset}
