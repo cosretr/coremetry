@@ -45,8 +45,8 @@ func TestCHSmokeReadsExceptionP1Entry(t *testing.T) {
 	if g.P1EntryBy != ExP1New || g.P1EntryAt != now-day {
 		t.Fatalf("yeni grup damgalanmadı: %q %d", g.P1EntryBy, g.P1EntryAt)
 	}
-	if old := read("-old"); old.P1EntryAt != 0 || old.P1EntryBy != "" {
-		t.Fatalf("kronik grup damgalandı: %q", old.P1EntryBy)
+	if old := read("-old"); old.P1EntryAt != 0 || old.P1EntryBy != exP1BulkHour || ExceptionP1EntryCause(old, DefaultExceptionTriage()) != "" {
+		t.Fatalf("kronik grup P1'e girdi: %d %q", old.P1EntryAt, old.P1EntryBy)
 	}
 	write(group("-new", now, now, 1))
 	if g = read("-new"); g.P1EntryAt != now-day || g.Occurrences != 601 {
