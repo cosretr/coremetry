@@ -1,0 +1,42 @@
+# Geçici: yük ölçümü. main'e girmez.
+name: iis-yuk
+on:
+  push:
+    branches: [iis-deney-gecici]
+    paths: ['.github/workflows/yuk.yml']
+permissions:
+  contents: read
+jobs:
+  yuk:
+    name: yuk ${{ matrix.bits }}
+    runs-on: windows-2022
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        bits: ['64', '32']
+    defaults:
+      run:
+        shell: bash
+        working-directory: hostagent
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: iis-yuk-olcumu
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: hostagent/go.sum
+      - name: IIS
+        shell: pwsh
+        run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools, NET-WCF-HTTP-Activation45 | Out-Null
+      - run: |
+          bash scripts/fetch-dotnet-auto.sh
+          mkdir -p /c/CoremetryIT/bin
+          CGO_ENABLED=0 go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+      - env:
+          CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
+          CMA_IT_LOAD: ${{ matrix.bits }}
+          CMA_IT_LOAD_ROUNDS: '2'
+          CMA_IT_LOAD_SOAK: '2'
+        run: go test -tags integration -count=1 -v -timeout 190m -run '^TestWindowsTracingLoad$' ./cmd/coremetry-agent

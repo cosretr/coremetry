@@ -3,6 +3,7 @@ name: iis-deney
 on:
   push:
     branches: [iis-deney-gecici]
+    paths: ['x/**']
 permissions:
   contents: read
 jobs:
