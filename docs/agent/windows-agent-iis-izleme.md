@@ -45,6 +45,20 @@ kurar ve başlatır; aynı soruları en son sorar.
 - Aynı komut kurulu ajanı yükseltir. `agent.yaml`, seçili havuzlar ve adları olduğu gibi kalır. Seçim varken farklı bir `-iis-pools`
   uygulanmaz ve hata olarak yazılır; seçim `pools select` ile değişir.
 
+### Ön kontrol
+
+Ajan havuza bir şey yazmadan önce uygulamanın `web.config` dosyasına ve `bin` klasörüne bakar. Yalnız okur, uygulamada hiçbir şeyi değiştirmez.
+Seçimden önce sonucu görmek için `pools` yeter.
+
+| Ne bulursa | Ne olur |
+|---|---|
+| Uygulama kendi OpenTelemetry'sini taşıyor | `izlenemez`: izleme açılsa uygulama hata verirdi |
+| `web.config` izlemenin kitaplığını eski bir sürüme yönlendiriyor (`bindingRedirect`) | `izlenemez`: aynı neden. `oldVersion` aralığını uygulamanın kullandığı sürüme kadar daraltırsanız izlenebilir |
+| `web.config` ya da `bin` okunamıyor | `izlenemez`: uyumu görülemiyor |
+| Uygulamanın kitaplıkları izlemenin taşıdığından eski | İzlenir. Listenin altına not düşülür: uygulama izlenirken bu kitaplıkların yeni sürümüyle çalışır. Önce test ortamında deneyin |
+
+Zaten izlenen havuz bu yüzden geri alınmaz; bulunan not olarak yazılır.
+
 ## Yeniden başlatma
 
 İzleme, havuz yeniden başlayınca devreye girer; o zamana kadar listede `bekleyen-restart` yazar.
@@ -60,7 +74,7 @@ yalnız ekranda adı yazan havuzları başlatır.
 | Ne | Nerede |
 |---|---|
 | İzleme paketi (OpenTelemetry .NET 1.21.0, exe'nin içinden açılır, indirme yok) | `<kurulum klasörü>\dotnet\1.21.0` |
-| Paketin .NET Framework kitaplıkları | Genel derleme önbelleği (GAC) |
+| Paketin .NET Framework kitaplıkları (OpenTelemetry'nin çekirdek kitaplıkları hariç) | Genel derleme önbelleği (GAC) |
 | Seçilen havuzun 10 ortam değişkeni (`COR_…`, `OTEL_…`) | `applicationHost.config`, yalnız o havuz |
 | Geçici `disallowRotationOnConfigChange="true"` | Aynı havuz; bu yazışın havuzu yeniden başlatmasını önler |
 | Geri alma bilgisi | `state` klasöründeki `iis-tracing.json` |
@@ -87,6 +101,29 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
   IIS'ten kaldırın.
 - Değişkenlerden birini elle silmek de izlemeyi kapatır: kalanları ajan siler ve havuz yeniden seçilene kadar yazmaz.
 - Paket klasörü ve GAC kayıtları kalır, çünkü çalışan bir uygulama kullanıyor olabilir.
+
+## Eski sürümden kalan ortak kitaplıklar
+
+v0.10.2734 ve öncesi, bir havuz izlemeye alınınca OpenTelemetry'nin çekirdek kitaplıklarını da GAC'a koyuyordu. Kendi eski OpenTelemetry'sini
+taşıyan uygulama, izleme için seçilmemiş olsa da, havuzu yeniden başlayınca 500 hatası verir. `disable` ve `uninstall` bu kopyaları silmez.
+
+**Yeni sürüm** kopyaları servis başlayınca kendisi siler. Hata veren uygulamanın havuzunu sonra siz yeniden başlatın. Tek istisna: kendi
+OpenTelemetry'si olan bir havuz eski sürümde izlemeye alınmışsa ajan hiçbir şeyi silmez ve `pools` o havuzun adını yazar. O durumda, sakin bir saatte:
+
+1. Adı yazan havuzu seçimden çıkarın (`pools select`).
+2. Kopyaları silin (yönetici Windows PowerShell; `KURULUM_KLASORU` yerine ajanın klasörü). Sunucuda OpenTelemetry'yi GAC'a kendisi koyan başka bir
+   ürün varsa bunu çalıştırmayın.
+3. Hemen ardından o havuzu ve hata veren havuzları yeniden başlatın. Adı yazan havuz, ikinci adımla yeniden başlaması arasında hata verir.
+
+```powershell
+Add-Type -AssemblyName System.EnterpriseServices
+$p = New-Object System.EnterpriseServices.Internal.Publish
+Get-ChildItem 'KURULUM_KLASORU\dotnet\1.21.0\netfx\OpenTelemetry*.dll' |
+  Where-Object { [Reflection.AssemblyName]::GetAssemblyName($_.FullName).FullName -like '*Version=1.0.0.0*7bd6737fe5b67e3c' } |
+  ForEach-Object { $p.GacRemove($_.FullName) }
+```
+
+Aynı üç adım, yeni sürüme geçmeden v0.10.2734 kurulu sunucuyu da düzeltir. İzlenen öteki havuzlara dokunmak gerekmez.
 
 ## Güvenlik önlemleri
 

@@ -42,7 +42,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 		t.Skip("CMA_IT_AGENT / CMA_IT_POOLS not set")
 	}
 	base := filepath.Join(os.Getenv("SystemDrive")+`\`, "CoremetryIIS")
-	w := &iisIT{t: t, base: base, ports: map[string]int{orders: 8201, pay: 8202, other: 8203, foreign: 8204, crash: 8205}}
+	w := &iisIT{t: t, base: base, ports: map[string]int{orders: 8201, pay: 8202, other: 8203, foreign: 8204, crash: 8205, own: 8206, redirected: 8207}}
 	w.provision()
 	w.joinPages()
 	sink := startTraceSink(t)
@@ -95,9 +95,12 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	// 1. Chosen at install, the service not started: written, nothing
 	// restarted, the pool with another profiler not touched.
 	out := run(agent, "install", "-config", cfgPath, "-dir", filepath.Join(base, "app"), "-log-dir", filepath.Join(base, "logs"),
-		"-iis-pools", orders+","+pay+","+foreign)
-	if !strings.Contains(out, foreign+": izlenemez") || !strings.Contains(out, orders+": bekleyen-restart") {
-		t.Errorf("install does not say how the pools are")
+		"-iis-pools", strings.Join([]string{orders, pay, foreign, own, redirected}, ","))
+	for _, want := range []string{foreign + ": izlenemez", own + ": izlenemez: " + own + "/ uygulamas", redirected + ": izlenemez: " + redirected + "/ uygulamas",
+		"System.Diagnostics.DiagnosticSource", orders + ": bekleyen-restart"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("install does not say %q", want)
+		}
 	}
 	if _, err := os.Stat(planted); !os.IsNotExist(err) {
 		t.Errorf("the planted file is still there: %v", err)
@@ -113,7 +116,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 			t.Errorf("%s after install: %+v", p, x)
 		}
 	}
-	w.untouched("install", before, other, foreign, crash)
+	w.untouched("install", before, other, foreign, crash, own, redirected)
 	if b, _ := os.ReadFile(cfgPath); !strings.HasPrefix(string(b), comment+"\n") || !strings.Contains(string(b), "iis_pools:") {
 		t.Errorf("agent.yaml after install:\n%s", b)
 	}
@@ -125,6 +128,8 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	w.sameProcesses("service start", pids)
 	w.recycle(orders)
 	w.recycle(pay)
+	w.recycle(own) // still finds its own OpenTelemetry
+	w.recycle(redirected)
 	w.waitState(installed, orders, "aktif")
 	w.waitState(installed, pay, "aktif")
 	for pool, service := range map[string]string{orders: "itorders", pay: "it-pay"} {
@@ -137,6 +142,8 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 		w.seesTarget(pool, v)
 	}
 	w.joins(sink)
+	w.second()
+	w.oldCache(installed, func() { run(installed, "pools", "select", "-iis-pools", orders+","+pay+","+foreign) })
 
 	// 3. One out, one in, restart now: only the new one is restarted.
 	pids = w.pids()
@@ -237,6 +244,9 @@ const (
 	other   = "itOther"   // never chosen
 	foreign = "itForeign" // chosen, has a profiler of its own
 	crash   = "itCrash"   // dies on request
+
+	own        = "itOwn"      // chosen, but brings its own OpenTelemetry
+	redirected = "itRedirect" // chosen, but its web.config sends every version to an old one
 )
 
 type iisIT struct {
@@ -293,6 +303,7 @@ func (w *iisIT) provision() {
 		}
 		fmt.Fprintf(&ps, "New-WebAppPool '%s' | Out-Null; New-Website -Name '%s' -Port %d -PhysicalPath '%s' -ApplicationPool '%s' | Out-Null; ", p, p, port, dir, p)
 	}
+	w.apps(&ps)
 	fmt.Fprintf(&ps, `Set-ItemProperty 'IIS:\AppPools\%s' enable32BitAppOnWin64 $true`, pay)
 	powershell(w.t, ps.String())
 	if out, err := exec.Command(appcmdPath(), "set", "config", "-section:system.applicationHost/applicationPools",

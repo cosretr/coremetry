@@ -32,9 +32,9 @@ type world struct {
 	unread      bool   // IIS may not have read the last write
 	hidden      bool   // the processes could not be listed
 	root, home  string // our packages; the one of this build, "" = none
-	// ownTracing — does this application bring its own OpenTelemetry? Asked
-	// only about pools that would get variables.
-	ownTracing func(iispool.App) (bool, error)
+	// look reads the files of an application, and what our package holds
+	// against them. A round asks only about pools that would get variables.
+	look func(iispool.App) (AppFiles, Libs, error)
 }
 
 // step is what happens to one pool in this round.
@@ -59,7 +59,8 @@ type decision struct {
 	why Reason
 	// halt — remember why, and do not try again. resume forgets that.
 	halt, resume bool
-	foreign      string // see record.Foreign
+	notes        []string // see PoolStatus.Notes
+	foreign      string   // see record.Foreign
 	// idle — its variables go without the recycle setting, because it has no
 	// process. It must still have none when the file is written.
 	idle bool
@@ -103,7 +104,7 @@ func (w world) decide(p iispool.Pool) decision {
 		if d.why = w.against(p, r, d.foreign); d.why.None() {
 			switch {
 			case !r.written():
-				if d.why = w.apps(p); d.why.None() {
+				if d.why, d.notes = w.apps(p); d.why.None() {
 					d.step = add
 					return d
 				}
@@ -216,18 +217,23 @@ func (r *record) holds(name, value string) bool {
 	})
 }
 
-// apps — an application with an automatic instrumentation of its own.
-func (w world) apps(p iispool.Pool) Reason {
+// apps is the look at the pool's applications before it is traced: the first
+// one that could not run with our libraries, or what changes for them.
+func (w world) apps(p iispool.Pool) (why Reason, notes []string) {
 	for _, a := range p.Apps {
-		own, err := w.ownTracing(a)
+		files, ours, err := w.look(a)
 		if err != nil {
-			return Reason{"uygulama-okunamadı", fmt.Sprintf("%s%s uygulamasının klasörü okunamıyor: %v", a.Site, a.Path, err)}
+			return Reason{"uygulama-okunamadı", fmt.Sprintf("%s%s uygulamasının dosyaları okunamıyor: %v", a.Site, a.Path, err)}, nil
 		}
-		if own {
-			return Reason{"kendi-izlemesi", fmt.Sprintf("%s%s uygulaması kendi OpenTelemetry izlemesini getiriyor", a.Site, a.Path)}
+		why, note := files.verdict(ours)
+		if !why.None() {
+			return Reason{why.Code, fmt.Sprintf("%s%s uygulaması: %s", a.Site, a.Path, why.Text)}, nil
+		}
+		if note != "" {
+			notes = append(notes, fmt.Sprintf("%s%s uygulaması %s", a.Site, a.Path, note))
 		}
 	}
-	return Reason{}
+	return Reason{}, notes
 }
 
 // foreign — another tool in the pool's processes; without a process that can

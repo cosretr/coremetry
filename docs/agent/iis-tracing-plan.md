@@ -34,7 +34,7 @@ sınırdır. Her yazıştan sonra `settle` içinde WAS 5053/5172 aranır; varsa 
 ## Sunucuya yazılanlar
 1. Paket: `<kurulum klasörü>\dotnet\1.21.0\` (Users okur). Exe'nin içinden açılır; indirme yok.
 2. GAC: `netfx\*.dll` + `netfx\<fx>\*.dll` + `.dll.link` hedefleri (üretici kuralı: domain-neutral ve strong-named
-   uygulamalar). Yalnız ilk .NET Framework havuzu seçilince. Kaldırmada GAC ve paket yerinde kalır (eski ortamla koşan
+   uygulamalar), sürümü hep `1.0.0.0` yazan 8 OpenTelemetry kitaplığı hariç (aşağıda "Ön kontrol"). Yalnız ilk .NET Framework havuzu seçilince. Kaldırmada GAC ve paket yerinde kalır (eski ortamla koşan
    süreç yüklüyor olabilir), yolları yazılır.
 3. `applicationHost.config`: yalnız seçilen havuzun `environmentVariables` öğesi + geçici koruma.
 
@@ -64,7 +64,7 @@ CLR v4 değil (`v2.0` ya da No Managed Code) · IIS < 10 · .NET Framework < 4.6
 ayarı (`redirection.config` `enabled="true"`: yazı bütün çiftliğe giderdi) · havuz varsayılanlarında değişken var ·
 başka profiler: havuz ortamında, `W3SVC`/`WAS` `Environment` değerinde ya da makine ortamında farklı `COR_PROFILER`,
 ya da koşan w3wp'de bilinen izleme modülü (`oneagent*`, Datadog, New Relic, AppDynamics, Instana, Elastic) · uygulamanın
-`bin` klasöründe kendi OpenTelemetry otomatik izlemesi · ajan LocalSystem değil · bu ajan derlemesinde paket yok.
+`bin` klasöründe kendi OpenTelemetry'si · `web.config`'i izlemenin kitaplığını eski sürüme yönlendiriyor · ajan LocalSystem değil · bu ajan derlemesinde paket yok.
 
 ## Akış
 Her 5 dk'da, niyet değişince ve kurulum/`pools` komutunda, makine çapında tek kilitle:
@@ -206,9 +206,37 @@ Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
   HttpWebRequest ve WCF ile 32 bit havuza, HttpClient ile sunucu dışındaki servise gider. Bütün span'ler tek trace'te ve kopuksuz olmalı.
   Çağıran "kaydetme" (`00`) derse kimlik yine taşınır ama span oluşmaz: örnekleyici varsayılanı böyledir.
 
+## Ön kontrol ve ortak kitaplıklar (2026-12-28)
+Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`shadows`, `Shadowing`).
+
+**Ölçülen** (gerçek IIS, windows-2022, paket 1.21.0; örnek uygulamalar .NET Framework 4.7.2):
+| Uygulama | İzlenmiyor, paket GAC'ta | İzleniyor |
+|---|---|---|
+| kendi OpenTelemetry'si 1.3.2, 1.9.0, 1.15.0 | **500** (`FileLoadException`, DiagnosticSource 11.0.0.0) | çalışır; 8 kitaplık GAC'ta değilse **500** |
+| kendi OpenTelemetry'si 1.21.0, 1.22.0 | çalışır | çalışır |
+| `bindingRedirect` 0–65535 → 8.0 | çalışır | **500** (`TypeLoadException`) |
+| DiagnosticSource 5, 6, 8; Extensions 2.1, 6, 8; Json 4.7, 6, 8; Protobuf 3.6–3.25 | çalışır | çalışır, trace ve metrik gelir |
+| Protobuf 3.37.1 (paketten yeni) | çalışır | çalışır |
+
+- **Neden:** OpenTelemetry .NET'in çekirdek kitaplıkları her 1.x sürümünde `1.0.0.0` yazar. .NET bu yüzden GAC'taki kopyayı uygulamanın
+  `bin` klasöründekinin yerine koyar, uygulama izlenmese de.
+- **Düzeltme:** bu 8 kitaplık GAC'a hiç konmaz; bileşen kendi klasöründekini yükler. Öteki kitaplıklar üreticinin kuralıyla kalır.
+- **Eski kayıt:** v0.10.2734 ve öncesinin koyduğu kopyalar servisin ilk turunda çıkarılır, havuz seçili olmasa da. Yalnız bizim dosyamızla
+  bayt bayt aynı olan silinir. Ölçülen: temiz izlenen havuz kesilmez ve yeniden başlayınca trace göndermeyi sürdürür; bozulmuş uygulama kendi havuzu
+  yeniden başlayınca düzelir. **İstisna:** kendi OpenTelemetry'si olan ve eski ajanın izlemeye aldığı havuz (değişkeni yazılı ya da süreci
+  bileşenimizle çalışıyor). O uygulama kopyalar silindiği anda 500 verir; ajan bir şey silmez, `pools` havuzun adını yazar.
+- **Denetim** yalnız okur: `web.config` (`runtime/assemblyBinding`) ve `bin` klasöründe adı pakettekilerle aynı olan DLL'lerin kimliği. Sonuç üçtür:
+  izlenemez (kendi OpenTelemetry'si; paketteki sürümü daha eskiye yönlendiren `bindingRedirect`; dosyaları okunamıyor), not (izlenirken yeni ana
+  sürümle çalışacak kitaplıklar), sessiz.
+- **Ne zaman:** `pools`, kurulum sorusu ve havuza ilk yazıştan hemen önce. Paket sürümleri exe'nin içindeki arşivden okunur.
+- **İzlenen havuz geri alınmaz:** çalıştığı görülmüştür; bulunan şey not olarak yazılır.
+- **Görülmeyen:** `machine.config` ve üst klasörün `web.config`'i, `bin` dışından yüklenen ya da kodla seçilen kitaplık (`AssemblyResolve`,
+  `probing`), birleştirilmiş (ILMerge) kitaplık, karıştırılmış (obfuscated) kod.
+
 ## Kabul (Windows entegrasyon testi)
 Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
 `service.name` ve `iis.application_pool` → seçimden çıkar → pid değişmez, değişkenler yok, koruma var → elle recycle ve
 `guardHold` → config bayt bayt eski hâl. 32 bit havuz.
-Farklı `COR_PROFILER` → yazım yok. Art arda çöken uygulama → beşinci çökmeden önce otomatik geri alma, havuz açık kalır. `disable`/`uninstall` → değişken kalmaz; yeniden
+Farklı `COR_PROFILER`, kendi OpenTelemetry'si, her sürümü eskiye yönlendiren `web.config` → yazım yok, neden ekranda, uygulama çalışır. Eski
+ajanın GAC kopyaları → seçilmeyen uygulama 500 verir, ajanın turu kopyaları siler, izlenen havuz kesilmez. Art arda çöken uygulama → beşinci çökmeden önce otomatik geri alma, havuz açık kalır. `disable`/`uninstall` → değişken kalmaz; yeniden
 başlamamış havuzda yalnız koruma kalır ve adıyla yazılır.
