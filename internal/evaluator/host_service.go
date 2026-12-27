@@ -5,7 +5,8 @@ package evaluator
 // durumu"). Amaç az ve bakılmaya değer satır. Hepsi birden aranır:
 //
 //   - Windows servisi sunucuyla birlikte başlatır (tetikle başlayan sayılmaz),
-//   - servis HATA koduyla durmuştur; elle ya da kendiliğinden temiz duruş ve
+//   - servis HATA koduyla durmuştur ya da düzenli çalışırken sunucu
+//     açıldığından beri başlamamıştır; elle ya da kendiliğinden temiz duruş ve
 //     yeniden başlatmadan sonra henüz sırası gelmemiş servis sayılmaz,
 //   - 10 dakika (vmetrics.HostServiceAfter) ayağa kalkmamıştır (Windows'un kendi yeniden
 //     denemeleri ve yama sonrası açılış bu sürede biter),
@@ -80,6 +81,8 @@ func (v hostServiceView) verdict(k hostServicePair) hostServiceVerdict {
 
 func hostServiceWhy(code string) string {
 	switch code {
+	case "0", "1077": // Windows hata saklamadı; ajan eskiden çalıştığını biliyor
+		return "sunucu açıldığından beri başlamadı"
 	case "1067":
 		return "beklenmedik biçimde kapandı"
 	case "1053", "1070":
@@ -100,7 +103,11 @@ func hostServiceTitle(name, display string) string {
 }
 
 func hostServiceReason(d vmetrics.HostServiceDown) string {
-	return fmt.Sprintf("%s çalışmıyor: %s (Windows hata kodu %s) · sunucu %s", hostServiceTitle(d.Name, d.Display), hostServiceWhy(d.ExitCode), d.ExitCode, d.Host)
+	code := ""
+	if d.ExitCode != "0" && d.ExitCode != "1077" {
+		code = " (Windows hata kodu " + d.ExitCode + ")"
+	}
+	return fmt.Sprintf("%s çalışmıyor: %s%s · sunucu %s", hostServiceTitle(d.Name, d.Display), hostServiceWhy(d.ExitCode), code, d.Host)
 }
 
 func hostServiceFleetReason(ds []vmetrics.HostServiceDown) string {

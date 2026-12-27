@@ -29,7 +29,7 @@ export function hostServiceProblem(p: Pick<Problem, 'id' | 'ruleId' | 'value' | 
   const [, host, name] = m;
   const text = p.description ?? '';
   if (host !== '*') {
-    const why = windowsServiceWhy(/hata kodu (\d+)/.exec(text)?.[1], lang);
+    const why = windowsServiceWhy(text.includes('açıldığından beri') ? '0' : /hata kodu (\d+)/.exec(text)?.[1], lang);
     return { host, name, who: null, href: `/entity?id=${encodeURIComponent(`host:${host}`)}`,
       what: tf(why ? 'pd.plain.hostSvcWhy' : 'pd.plain.hostSvc', lang, { h: host, s: name, why }) };
   }

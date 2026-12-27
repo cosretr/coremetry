@@ -50,6 +50,8 @@ func Open() (*Reader, error) {
 	return &Reader{scm: h, windir: os.Getenv("SystemRoot"), buf: make([]byte, 128<<10), config: map[string]cached{}}, nil
 }
 
+func bootTime() time.Time { return time.Now().Add(-windows.DurationSinceBoot()) }
+
 // Close ends the connection.
 func (r *Reader) Close() error { return windows.CloseServiceHandle(r.scm) }
 

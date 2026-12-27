@@ -308,8 +308,8 @@ gönderilir. Ayar gerekmez.
 Ajan sunucuyla birlikte başlayan servislerin ve Windows'un parçası olmayan servislerin durumunu dakikada bir okur. Hiçbir servisi
 başlatmaz, durdurmaz, değiştirmez. Coremetry'de sunucu sayfasındaki **Windows servisleri** bölümünde görünür.
 
-Düzenli çalışan bir servis hatayla durur ve 10 dakika ayağa kalkmazsa Problems sayfasında bir satır açılır, bildirim gönderilmez. Elle
-durdurulan servis satır açmaz.
+Düzenli çalışan bir servis hatayla durur ya da sunucu yeniden başlayınca ayağa kalkmazsa Problems sayfasında bir satır açılır, bildirim
+gönderilmez. Duruşta 10 dakika, açılışta yaklaşık 20 dakika beklenir. Elle durdurulan servis satır açmaz.
 
 Kapatmak için ayar dosyasındaki `receivers:` bölümüne `services: "off"` yazıp servisi yeniden başlatın. Coremetry'den "Performans
 sayaçları" kapatılınca bu da kapanır. `collector.path` ile ayrı Collector kullanan sunucuda bu bölüm yoktur.

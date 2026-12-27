@@ -322,16 +322,21 @@ environment: %s
 	if err := stopAndWait(s); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
-	// An automatic service whose program is no service: it cannot start.
-	broken, err := m.CreateService(itBrokenService, filepath.Join(os.Getenv("SystemRoot"), "System32", "whoami.exe"),
-		mgr.Config{StartType: mgr.StartAutomatic, DisplayName: "Coremetry IT broken"})
-	if err != nil {
-		t.Fatal(err)
+	// An automatic service that cannot start: the one it depends on has no program.
+	var broken *mgr.Service
+	for _, name := range []string{itBrokenService + "Base", itBrokenService} {
+		c := mgr.Config{StartType: mgr.StartAutomatic, DisplayName: name}
+		if broken != nil {
+			c.Dependencies = []string{broken.Name}
+		}
+		broken, err = m.CreateService(name, filepath.Join(filepath.Dir(agent), "not-there.exe"), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func(s *mgr.Service) func() { return func() { _ = s.Delete(); _ = s.Close() } }(broken))
 	}
-	defer broken.Close()
-	t.Cleanup(func() { _ = broken.Delete() })
 	if err := broken.Start(); err == nil {
-		t.Fatal("whoami.exe started as a service")
+		t.Fatal("a service without a program started")
 	}
 	old := fmt.Sprintf("coremetry-it-old-%d", time.Now().UnixNano())
 	writeEvent(t, old) // no position is saved yet: a first start begins at now
@@ -932,8 +937,8 @@ func checkServices(t *testing.T, sink string, wantIIS bool) {
 			t.Errorf("service %s: state %d, want %d", name, states[name], state)
 		}
 	}
-	// 1053: no answer in time, which is how Windows sees a program that is no service.
-	if d := down[itBrokenService]; d["exit_code"] != "1053" || d["ran_before"] != "false" || d["startup_mode"] != "auto_start" {
+	// 1068: a service it depends on did not start.
+	if d := down[itBrokenService]; d["exit_code"] != "1068" || d["ran_before"] != "false" || d["startup_mode"] != "auto_start" {
 		t.Errorf("down: %v", d)
 	}
 	if d, ok := down[ServiceName]; ok {

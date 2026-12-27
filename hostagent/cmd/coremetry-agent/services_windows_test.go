@@ -59,14 +59,15 @@ func TestWindowsServiceExitCodes(t *testing.T) {
 		name, exe string
 		args      []string
 		dependsOn []string
-		failed    bool
+		code      uint32
 	}{
-		{name: "NoService", exe: whoami, failed: true},
-		{name: "NoFile", exe: `C:\CoremetryIT\bin\not-there.exe`, failed: true},
-		{name: "Depends", exe: whoami, dependsOn: []string{"CmIt-NoFile"}, failed: true},
-		{name: "Hang", exe: self, args: helperArgs("hang"), failed: true},
-		{name: "Crash", exe: self, args: helperArgs("crash"), failed: true},
-		{name: "Error", exe: self, args: helperArgs("error"), failed: true},
+		// A start that fails by itself keeps no error: winsvc.Memory covers these three.
+		{name: "NoService", exe: whoami},
+		{name: "NoFile", exe: `C:\CoremetryIT\bin\not-there.exe`},
+		{name: "Hang", exe: self, args: helperArgs("hang")},
+		{name: "Depends", exe: whoami, dependsOn: []string{"CmIt-NoFile"}, code: 1068},
+		{name: "Crash", exe: self, args: helperArgs("crash"), code: 1067},
+		{name: "Error", exe: self, args: helperArgs("error"), code: 5},
 		{name: "Clean", exe: self, args: helperArgs("clean")},
 	} {
 		name := "CmIt-" + c.name
@@ -96,8 +97,8 @@ func TestWindowsServiceExitCodes(t *testing.T) {
 				continue
 			}
 			found = true
-			if got.Failed() != c.failed {
-				t.Errorf("%s: failed %v, want %v: %+v", c.name, got.Failed(), c.failed, got)
+			if got.ExitCode != c.code || got.Failed() != (c.code != 0) {
+				t.Errorf("%s: want code %d: %+v, failed %v", c.name, c.code, got, got.Failed())
 			}
 		}
 		if !found {

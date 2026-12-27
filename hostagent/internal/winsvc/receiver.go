@@ -65,7 +65,7 @@ func newFactory(open func() (reader, error)) receiver.Factory {
 	return receiver.NewFactory(component.MustNewType(collectorcfg.ServicesReceiver),
 		func() component.Config { return &ReceiverConfig{CollectionInterval: defaultInterval} },
 		receiver.WithMetrics(func(_ context.Context, set receiver.Settings, cfg component.Config, next consumer.Metrics) (receiver.Metrics, error) {
-			return &recv{cfg: *cfg.(*ReceiverConfig), log: set.Logger, next: next, open: open, now: time.Now, stop: func() {}}, nil
+			return &recv{cfg: *cfg.(*ReceiverConfig), log: set.Logger, next: next, open: open, now: time.Now, boot: bootTime, stop: func() {}}, nil
 		}, component.StabilityLevelStable))
 }
 
@@ -81,6 +81,7 @@ type recv struct {
 	next consumer.Metrics
 	open func() (reader, error)
 	now  func() time.Time
+	boot func() time.Time // when the server started
 
 	src   reader
 	stop  context.CancelFunc
@@ -139,7 +140,7 @@ func (r *recv) tick(ctx context.Context) {
 			r.log.Warn("more services than are sent; those that failed are among the sent", zap.Int("left_out", cut), zap.Int("sent", len(services)))
 		}
 	}
-	down, changed := r.mem.Note(services, now)
+	down, changed := r.mem.Note(services, now, r.boot())
 	if changed || now.Sub(r.saved) >= saveEvery {
 		if err := saveMemory(r.cfg.File, r.mem); err != nil {
 			r.log.Warn("the note on the Windows services could not be written", zap.Error(err))

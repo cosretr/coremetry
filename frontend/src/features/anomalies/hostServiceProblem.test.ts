@@ -13,7 +13,12 @@ describe('hostServiceProblem', () => {
     expect(v).toMatchObject({ host: 'app-01', name: 'Orders Svc', who: null, href: '/entity?id=host%3Aapp-01' });
     expect(v?.what).toContain('app-01 sunucusunda Orders Svc servisi çalışmıyor');
     expect(v?.what).toContain('1067');
-    expect(hostServiceProblem(one, 'en')?.what).toBe('On server app-01, service Orders Svc is not running. Reason from Windows: Ended unexpectedly (1067).');
+    expect(hostServiceProblem(one, 'en')?.what).toBe('On server app-01, service Orders Svc is not running. Reason: Ended unexpectedly (1067).');
+  });
+  it('sunucu açıldığından beri başlamayan servis', () => {
+    const description = 'Orders (Orders Svc) çalışmıyor: sunucu açıldığından beri başlamadı · sunucu app-01';
+    expect(hostServiceProblem({ ...one, description }, 'en')?.what).toBe('On server app-01, service Orders Svc is not running. Reason: Has not started since the server came up.');
+    expect(hostServiceProblem({ ...one, description }, 'tr')?.what).toContain('Neden: Sunucu açıldığından beri başlamadı.');
   });
   it('kod okunamazsa neden uydurulmaz', () => {
     expect(hostServiceProblem({ ...one, description: '' }, 'en')?.what).toBe('On server app-01, service Orders Svc stopped with an error.');

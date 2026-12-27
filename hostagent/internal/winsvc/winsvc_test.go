@@ -92,7 +92,7 @@ func TestMemory(t *testing.T) {
 	at := func(min int) time.Time { return t0.Add(time.Duration(min) * time.Minute) }
 	note := func(m Memory, min int, s Service) Down {
 		t.Helper()
-		down, _ := m.Note([]Service{s}, at(min))
+		down, _ := m.Note([]Service{s}, at(min), time.Time{})
 		if len(down) == 0 {
 			return Down{For: -1}
 		}
@@ -141,13 +141,84 @@ func TestMemory(t *testing.T) {
 	if d := note(m, 0, app("old", StateStopped, 1069)); d.RanBefore {
 		t.Error("never seen running")
 	}
-	if _, changed := m.Note(nil, at(1)); !changed || len(m) != 0 {
+	if _, changed := m.Note(nil, at(1), time.Time{}); !changed || len(m) != 0 {
 		t.Errorf("uninstalled: changed %v, %v", changed, m)
 	}
 	// Ran, was stopped by hand for longer than a week, then failed to start.
 	m = Memory{"x": {Steady: t0.Unix()}}
 	if d := note(m, 8*24*60, app("x", StateStopped, 1053)); d.RanBefore {
 		t.Error("ran more than a week ago")
+	}
+}
+
+// Windows keeps no error for a start that timed out or found no program.
+func TestMemoryWithoutAnError(t *testing.T) {
+	t0 := time.Unix(1_800_000_000, 0)
+	at := func(min int) time.Time { return t0.Add(time.Duration(min) * time.Minute) }
+	ran := func(name string, windows bool, runs int) (Memory, Service) {
+		s := app(name, StateRunning, 0)
+		s.Config.Windows = windows
+		m := Memory{}
+		for i := range runs {
+			m.Note([]Service{s}, at(i), t0.Add(-time.Hour))
+		}
+		s.State = StateStopped
+		return m, s
+	}
+
+	// Crashed; the attempt to start it again leaves exit code 0.
+	m, s := ran("orders", false, 15)
+	s.ExitCode = 1067
+	m.Note([]Service{s}, at(15), time.Time{})
+	for i, state := range []uint32{2, StateStopped} {
+		s.State, s.ExitCode = state, 0
+		if down, _ := m.Note([]Service{s}, at(20+i), time.Time{}); len(down) != 1 || down[0].ExitCode != 1067 || down[0].For != time.Duration(5+i)*time.Minute {
+			t.Errorf("start attempt, state %d: %+v", state, down)
+		}
+	}
+	s.State = StateRunning
+	if down, changed := m.Note([]Service{s}, at(30), time.Time{}); len(down) != 0 || !changed || m["orders"].Code != 0 {
+		t.Errorf("runs again: %+v, %+v", down, m["orders"])
+	}
+	// The same service set to manual afterwards is no concern any more.
+	m, s = ran("orders", false, 15)
+	s.ExitCode = 1067
+	m.Note([]Service{s}, at(15), time.Time{})
+	s.Config.Start = StartManual
+	if down, _ := m.Note([]Service{s}, at(16), time.Time{}); len(down) != 0 {
+		t.Errorf("manual now: %+v", down)
+	}
+
+	boot := at(100)
+	for name, c := range map[string]struct {
+		windows bool
+		runs    int
+		at      int
+		code    uint32
+		since   bool // seen running after the server started
+		want    bool
+	}{
+		"does not come up after a restart": {runs: 15, at: 111, want: true},
+		"Windows did not try yet":          {runs: 15, at: 111, code: exitNeverStarted, want: true},
+		"minutes after the restart":        {runs: 15, at: 109},
+		"came up, then stopped by hand":    {runs: 15, at: 111, since: true},
+		"never runs for long":              {runs: 5, at: 111},
+		"Windows' own":                     {windows: true, runs: 15, at: 111},
+		"ran more than a week before":      {runs: 15, at: 8 * 24 * 60},
+	} {
+		m, s := ran("x", c.windows, c.runs)
+		if c.since {
+			up := s
+			up.State = StateRunning
+			if _, changed := m.Note([]Service{up}, at(101), boot); !changed {
+				t.Errorf("%s: not saved that it came up", name)
+			}
+		}
+		s.ExitCode = c.code
+		down, _ := m.Note([]Service{s}, at(c.at), boot)
+		if (len(down) == 1) != c.want || c.want && (!down[0].RanBefore || down[0].ExitCode != c.code) {
+			t.Errorf("%s: %+v", name, down)
+		}
 	}
 }
 
@@ -196,7 +267,7 @@ func TestReceiverSendsChangesAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &recv{cfg: ReceiverConfig{CollectionInterval: time.Minute, File: filepath.Join(t.TempDir(), "s.json")}, log: zap.NewNop(),
-		next: next, now: func() time.Time { return now }, src: src, mem: Memory{}, sent: map[string]sent{}}
+		next: next, now: func() time.Time { return now }, boot: func() time.Time { return time.Time{} }, src: src, mem: Memory{}, sent: map[string]sent{}}
 	tick := func() map[string]int64 {
 		got = nil
 		r.tick(context.Background())

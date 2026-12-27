@@ -54,11 +54,15 @@ type Service struct {
 // shouldRun — Windows starts it with the server and keeps it.
 func (s Service) shouldRun() bool { return s.Config.Start == StartAuto && !s.Config.Trigger }
 
+// saysError — Windows kept an error. It does so for a crash, an error of the
+// service's own and a dependency that failed, but NOT for a start that timed out
+// or found no program: that looks like a clean stop (exit code 0; measured,
+// TestWindowsServiceExitCodes). Memory.Note covers what is missing here.
+func (s Service) saysError() bool { return s.ExitCode != exitOK && s.ExitCode != exitNeverStarted }
+
 // Failed — it should run, and it ended or did not start with an error. A stop
 // without one is somebody's decision, or the service's own.
-func (s Service) Failed() bool {
-	return s.shouldRun() && s.State == StateStopped && s.ExitCode != exitOK && s.ExitCode != exitNeverStarted
-}
+func (s Service) Failed() bool { return s.shouldRun() && s.State == StateStopped && s.saysError() }
 
 // watched — of the 200 or so services of a server: every one that should run,
 // and of the others only what is not part of Windows. Windows' own manual and
@@ -111,6 +115,9 @@ const steadyAfter = 10 * time.Minute
 // steadyFor — how long that is remembered, across restarts of the server.
 const steadyFor = 7 * 24 * time.Hour
 
+// bootGrace — Windows starts some services minutes after the others.
+const bootGrace = 10 * time.Minute
+
 // Memory is what one reading does not tell: did the service use to run, and
 // since when has it failed. Kept in a file, as a service that does not come up
 // after a restart of the server is the case that matters most.
@@ -118,9 +125,11 @@ type Memory map[string]*Past
 
 // Past of one service. Times are Unix seconds, 0 = not.
 type Past struct {
-	Steady int64 `json:"steady,omitempty"` // last seen running after steadyAfter
-	Failed int64 `json:"failed,omitempty"` // first seen failed
-	since  int64 // running without a break; not saved: the time between two Collectors is not known
+	Steady int64  `json:"steady,omitempty"` // last seen running after steadyAfter
+	Failed int64  `json:"failed,omitempty"` // first seen failed
+	Ran    int64  `json:"ran,omitempty"`    // last seen running
+	Code   uint32 `json:"code,omitempty"`   // the last error Windows kept since Failed
+	since  int64  // running without a break; not saved: the time between two Collectors is not known
 }
 
 // Down — a service that should run and does not, because of an error.
@@ -130,9 +139,20 @@ type Down struct {
 	RanBefore bool // it ran steadily in the week before: something changed
 }
 
+// didNotComeUp — it ran steadily before the server started and was never seen
+// running since. Not for Windows' own services: some of them run for a while
+// and end by themselves.
+func (p *Past) didNotComeUp(s Service, now, boot time.Time) bool {
+	return s.shouldRun() && !s.Config.Windows && s.State == StateStopped &&
+		p.Steady != 0 && now.Unix()-p.Steady <= int64(steadyFor/time.Second) &&
+		!boot.IsZero() && p.Ran < boot.Unix() && now.Sub(boot) >= bootGrace
+}
+
 // Note takes one reading of the watched services and returns the failed ones.
+// A service that failed stays failed until it runs: a further start that fails
+// can leave no error. boot = when the server started, zero = not known.
 // changed = the file is worth writing now, not only once in a while.
-func (m Memory) Note(services []Service, now time.Time) (down []Down, changed bool) {
+func (m Memory) Note(services []Service, now, boot time.Time) (down []Down, changed bool) {
 	t, seen := now.Unix(), map[string]bool{}
 	for _, s := range services {
 		seen[s.Name] = true
@@ -142,6 +162,8 @@ func (m Memory) Note(services []Service, now time.Time) (down []Down, changed bo
 			m[s.Name] = p
 		}
 		if s.State == StateRunning {
+			changed = changed || p.Ran < boot.Unix()
+			p.Ran = t
 			if p.since == 0 || p.since > t {
 				p.since = t
 			}
@@ -152,10 +174,17 @@ func (m Memory) Note(services []Service, now time.Time) (down []Down, changed bo
 		} else {
 			p.since = 0
 		}
-		if !s.Failed() {
+		still := p.Failed != 0 && s.shouldRun() && s.State < StateRunning
+		if !still && !s.Failed() && !p.didNotComeUp(s, now, boot) {
 			changed = changed || p.Failed != 0
-			p.Failed = 0
+			p.Failed, p.Code = 0, 0
 			continue
+		}
+		if s.saysError() {
+			changed = changed || p.Code != s.ExitCode
+			p.Code = s.ExitCode
+		} else if p.Code != 0 {
+			s.ExitCode = p.Code
 		}
 		if p.Failed == 0 || p.Failed > t {
 			p.Failed, changed = t, true

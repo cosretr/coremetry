@@ -2,7 +2,12 @@
 
 package winsvc
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
+
+func bootTime() time.Time { return time.Time{} }
 
 // Reader exists on Windows only.
 type Reader struct{}

@@ -95,6 +95,11 @@ func TestHostServiceProblem(t *testing.T) {
 	if p.Service != "svc-app-01" || p.Severity != "warning" || p.Description != "Orders Service (OrdersSvc) çalışmıyor: beklenmedik biçimde kapandı (Windows hata kodu 1067) · sunucu app-01" {
 		t.Errorf("%+v", p)
 	}
+	d.ExitCode = "0" // Windows hata saklamadı
+	o, _, _ = planHostServices(hsView(vmetrics.HostServiceStopped, true, d, "app-01"), nil, now)
+	if o[0].Description != "Orders Service (OrdersSvc) çalışmıyor: sunucu açıldığından beri başlamadı · sunucu app-01" {
+		t.Errorf("%+v", o[0])
+	}
 	// Bildirim yok: yaşlanınca yükseltme bildirim gönderirdi.
 	if !escalationExempt(p.RuleID) {
 		t.Error("yükseltmeden muaf değil")
