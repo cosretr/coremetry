@@ -88,7 +88,7 @@ describe('TrendSpark kova okuması (v0.10.1059)', () => {
     expect(ro!.querySelector('.ov-tt-t')!.textContent).toBe('02.10.2026 21:30 – 21:32');
     const rows = [...ro!.querySelectorAll('.ov-tt-r')].map(r => r.textContent);
     // calls 130+131, errors 1+1, p99 max(40, 41)
-    expect(rows).toEqual(['Calls261', 'Errors2', 'P9941ms']);
+    expect(rows).toEqual(['Calls261', 'Errors2', 'P9941 ms']);
     expect(ro!.querySelector('.ov-tt-hint')!.textContent).toBe('tıkla: grafik');
     // Kırpılamaz: satırın/hücrenin torunu değil, body'nin çocuğu.
     expect(host.querySelector('tr')!.contains(ro)).toBe(false);
@@ -166,7 +166,7 @@ describe('OperationsTable trend hücresi (v0.10.1059)', () => {
     expect(ro, 'All satırı okuması açılmadı').not.toBeNull();
     expect(ro.querySelector('.ov-tt-t')!.textContent).toBe('02.10.2026 21:00 – 21:01');
     const rows = [...ro.querySelectorAll('.ov-tt-r')].map(r => r.textContent);
-    expect(rows).toEqual(['Calls (2 op)200', 'Errors2', 'P99 (op max)10ms']);
+    expect(rows).toEqual(['Calls (2 op)200', 'Errors2', 'P99 (op max)10 ms']);
     expect(svg.closest('tr')!.contains(ro)).toBe(false);
   });
 });

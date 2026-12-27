@@ -42,12 +42,12 @@ export function safePct(used?: number, capacity?: number): number | null {
 export function fmtCores(v: number): string {
   if (v < 0.01) return `${Math.round(v * 1000)}m`;
   if (v < 1) return `${(v * 1000).toFixed(0)}m`;
-  return v.toFixed(2);
+  return fmtFixed(v, 2);
 }
 
 // fmtBps — ağ hızı: fmtBytes + '/s' (0 = bilinmiyor → çağıran '—'
 // basar). v0.9.51'de Clusters.tsx'ten taşındı (§8 ortak).
-import { fmtBytes } from '@/lib/utils';
+import { fmtBytes, fmtFixed } from '@/lib/utils';
 export function fmtBps(v: number): string {
   return `${fmtBytes(v)}/s`;
 }

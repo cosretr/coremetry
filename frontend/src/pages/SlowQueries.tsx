@@ -46,18 +46,18 @@ const SLOW_COLS: ColumnDef<SlowQueryRow>[] = [
   { id: 'dbName',     label: 'page.database',             sortValue: r => r.dbName ?? '', naturalDir: 'asc', width: 116, minWidth: 104, priority: 2, mono: true, tone: () => 'muted' },
   // v0.10.1525 — sıra sunucuda (serverSort); normalize metin MV'de saklanmıyor
   // (örnekten türetiliyor), o yüzden bu kolon sıralanmaz.
-  { id: 'statement',  label: 'slowq.col.statement', flex: true, minWidth: 380, priority: 1, mono: true },
+  { id: 'statement',  label: 'slowq.col.statement', flex: true, minWidth: 352, priority: 1, mono: true },
   { id: 'count',      label: 'slowq.col.calls',     sortValue: r => r.count,      numeric: true, width: 80, minWidth: 76, priority: 2 },
   { id: 'avgMs',      label: 'slowq.col.avgMs',    sortValue: r => r.avgMs,      numeric: true, width: 80, minWidth: 76, priority: 3 },
   // v0.9.265 — P50 next to Avg so a row reads "typical" then "tail".
   { id: 'p50Ms',      label: 'P50 ms',     sortValue: r => r.p50Ms,      numeric: true, width: 80, minWidth: 76, priority: 4 },
   { id: 'p99Ms',      label: 'P99 ms',     sortValue: r => r.p99Ms,      numeric: true, width: 80, minWidth: 76, priority: 2,
     tone: r => (r.p99Ms > 1000 ? 'err' : r.p99Ms > 200 ? 'warn' : undefined) },
-  { id: 'totalMs',    label: 'slowq.col.total', sortValue: r => r.totalMs,    numeric: true, width: 100, minWidth: 100, priority: 1 },
+  { id: 'totalMs',    label: 'slowq.col.total', sortValue: r => r.totalMs,    numeric: true, width: 112, minWidth: 112, priority: 1 },
   { id: 'errorCount', label: 'slowq.col.errors',    sortValue: r => r.errorCount, numeric: true, width: 72, minWidth: 68, priority: 2,
     tone: r => (r.errorCount > 0 ? 'err' : 'faint') },
   // v0.10.652 (operatör) — trace araması satırın kendisinde, en sağda; link kolonu sıralanmaz.
-  { id: 'traces',     label: 'slowq.col.traces',    width: 84, minWidth: 80, priority: 2 },
+  { id: 'traces',     label: 'slowq.col.traces',    width: 92, minWidth: 92, priority: 2 },
 ];
 const slowCols = (lang: Lang) => SLOW_COLS.map(c => ({ ...c, label: t(c.label, lang) }));
 

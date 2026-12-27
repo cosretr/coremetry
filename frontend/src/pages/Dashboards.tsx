@@ -56,7 +56,7 @@ interface ListMeta {
 }
 function dashCols({ starMap, editors, recent }: ListMeta, lang: Lang): ColumnDef<DashboardSummary>[] {
   return [
-    { id: 'star',        label: t('dashL.col.star', lang),   sortValue: r => (starMap.has(r.id) ? 1 : 0), numeric: true, width: 36, minWidth: 36, ownLink: true, priority: 1 },
+    { id: 'star',        label: t('dashL.col.star', lang),   sortValue: r => (starMap.has(r.id) ? 1 : 0), numeric: true, width: 52, minWidth: 52, ownLink: true, priority: 1 },
     { id: 'name',        label: t('dashL.col.name', lang), sortValue: r => r.name,        naturalDir: 'asc', width: 240, minWidth: 160, priority: 1 },
     { id: 'tags',        label: t('dashL.col.tags', lang),     sortValue: r => (r.tags ?? []).join(','), naturalDir: 'asc', width: 160, minWidth: 100, priority: 2 },
     { id: 'panels',      label: t('dashL.col.panels', lang),    sortValue: r => r.panelCount ?? -1, numeric: true, width: 64, minWidth: 56, priority: 3 },

@@ -132,7 +132,7 @@ describe('v0.10.929 — iyileşme deltası ve "yeni" (lead kararları)', () => {
   });
   it('ServiceMap Δ şeridi: iki "+N" çipi vurgu (b-info = --accent2 ailesi), satır içi renk yok', () => {
     const src = code(read('./ServiceMap.tsx'));
-    expect(src.match(/className="badge b-info" style=\{\{ marginRight: 6 \}\}>\+\{new(Svcs|Deps)\.length\} (svc|edge)</g)?.length).toBe(2);
+    expect(src.match(/className="badge b-info" style=\{\{ marginRight: 6 \}\}>\+\{tf\('smap\.delta\.(svc|edge)'/g)?.length).toBe(2);
     expect(src).not.toContain("color: 'var(--accent2)' }}>+");
   });
 });

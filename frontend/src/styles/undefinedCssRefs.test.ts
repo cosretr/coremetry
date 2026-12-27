@@ -147,7 +147,7 @@ describe('undefinedCssRefs — sessizce düşen token/sınıf referansları', ()
     // Nokta iddialar: bu iki site tam olarak neyi kaybetmişti.
     const fn = readFileSync(resolve(SRC, 'components/topology/FocusedNeighborhood.tsx'), 'utf8');
     // v0.10.915 — elle .segmented yerine SegmentedControl atomu (sınıfı o basar).
-    expect(fn).toContain('<SegmentedControl aria-label="Komşuluk derinliği"');
+    expect(fn).toContain('<SegmentedControl aria-label={');
     expect(fn).not.toContain('className="seg"');
 
     const cb = readFileSync(resolve(SRC, 'pages/service/ServiceClusterBreakdown.tsx'), 'utf8');

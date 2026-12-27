@@ -10,7 +10,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { fmtNum, fmtMs } from '@/lib/utils';
+import { fmtNum, fmtMs, fmtFixed } from '@/lib/utils';
 import type { TimeRange, DBStmtDetail, DBStmtCaller } from '@/lib/types';
 import { stmtBaselineSeries, stmtTrendGrid, stmtTrendSeries, DEFAULT_GRAIN_SEC } from './stmtTrend';
 import { dbTrendBucketLabel, dbTrendPanelTitle } from '@/pages/databases/trendBucket';
@@ -281,10 +281,10 @@ export function StmtCallersSection({ detail, compare, range }: {
                 </DataTableCell>
                 <DataTableCell dt={dt} col="errors" row={c} value={fmtNum(c.errors)} />
                 <DataTableCell dt={dt} col="avgMs" row={c}>
-                  {c.avgMs.toFixed(1)}
+                  {fmtFixed(c.avgMs, 1)}
                   {compare && <TrendDelta cur={c.avgMs} prior={c.priorAvgMs} kind="lowerBetter" />}
                 </DataTableCell>
-                <DataTableCell dt={dt} col="p95Ms" row={c} value={c.p95Ms.toFixed(0)} />
+                <DataTableCell dt={dt} col="p95Ms" row={c} value={fmtFixed(c.p95Ms, 0)} />
                 <DataTableCell dt={dt} col="totalMs" row={c} value={fmtTotal(c.totalMs)} className="cell-strong" />
               </tr>
             ))}

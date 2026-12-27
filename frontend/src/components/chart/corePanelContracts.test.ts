@@ -1084,7 +1084,7 @@ describe('CorePanel tam seri adı (v0.9.1369)', () => {
   it('🔴 lejant hücresi tam adı title olarak taşır', () => {
     // v0.10.290 — hücre PanelLegend'de; CorePanel tam adları fullNameOf ile verir.
     const legend = readFileSync(resolve(__dirname, './PanelLegend.tsx'), 'utf8').replace(/\/\/.*$/gm, '');
-    expect(legend).toMatch(/title=\{fullNames\[i\] \|\| undefined\}/);
+    expect(legend).toMatch(/title=\{fullNames\[i\] \|\| s\.name\}/);
     expect(src).toMatch(/fullNames=\{frames\.map\(f => fullNameOf\(f\)\)\}/);
   });
 

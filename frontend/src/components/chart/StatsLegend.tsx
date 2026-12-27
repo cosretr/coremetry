@@ -4,6 +4,7 @@ import { fmtSmart } from '@/lib/chartFmt';
 import { seriesStats, isAdditiveUnit, resolveLegendCollapsed } from '@/lib/chart/legendStats';
 import { getItem, setItem, legendCollapseKey } from '@/lib/storage';
 import { DisclosureButton, IconButton } from '@/components/ui';
+import { t, useLang } from '@/lib/i18n';
 
 // StatsLegend (v0.9.103, Grafana-parity #1) — kompakt OVC/TC grafiklerinin
 // ALTINA seri-başı istatistik tablosu (Seçenek A, operatör onaylı). MLC/TSP'de
@@ -61,6 +62,7 @@ export function StatsLegend({ series, onToggle, isVisible, defaultCollapsed, sto
   onToggle?: (i: number, additive: boolean) => void;
   isVisible?: (i: number) => boolean;
 }) {
+  const lang = useLang();
   // v0.9.483 — açılış durumu: kalıcı kullanıcı seçimi > defaultCollapsed >
   // seri-sayısı eşiği (çözüm saf: legendStats.resolveLegendCollapsed).
   // Lazy initializer: localStorage bir kez, mount'ta okunur.
@@ -99,19 +101,19 @@ export function StatsLegend({ series, onToggle, isVisible, defaultCollapsed, sto
     <div style={{ marginTop: 8 }}>
       <DisclosureButton expanded={!collapsed} onClick={toggleCollapsed}
         title={collapsed ? 'İstatistikleri göster' : 'İstatistikleri gizle'}>
-        Series ({series.length})
+        {t('legend.series', lang)} ({series.length})
       </DisclosureButton>
       {!collapsed && (
         <div style={{ overflowX: 'auto', marginTop: 4 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
             <thead>
               <tr>
-                <th style={{ ...th, textAlign: 'left' }}>Series</th>
-                <th style={th}>Last</th>
-                <th style={th}>Min</th>
-                <th style={th}>Max</th>
-                <th style={th}>Avg</th>
-                {showSum && <th style={th}>Σ Sum</th>}
+                <th style={{ ...th, textAlign: 'left' }}>{t('legend.series', lang)}</th>
+                <th style={th}>{t('panelEd.rank.last', lang)}</th>
+                <th style={th}>{t('panelEd.min', lang)}</th>
+                <th style={th}>{t('panelEd.rank.max', lang)}</th>
+                <th style={th}>{t('panelEd.rank.avg', lang)}</th>
+                {showSum && <th style={th}>Σ {t('legend.total', lang)}</th>}
               </tr>
             </thead>
             <tbody>

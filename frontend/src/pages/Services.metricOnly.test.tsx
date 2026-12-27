@@ -92,7 +92,7 @@ describe('/services — metrik-yalnız servis satırı (v0.10.2451)', () => {
     const heads = [...host.querySelectorAll('table thead th')].map(th => (th.textContent ?? '').replace(/[↕▲▼⋯]/g, '').trim());
     const p50 = heads.indexOf('P50');
     expect(row.querySelectorAll('td')[p50].textContent?.trim()).toBe('—');
-    expect(traced.querySelectorAll('td')[p50].textContent?.trim()).toBe('8.0ms');
+    expect(traced.querySelectorAll('td')[p50].textContent?.trim()).toBe('8 ms');
     // İstek hücresi metrik değerini gösterir.
     expect(row.textContent).toContain('42');
     // Satır servis sayfasına gider.

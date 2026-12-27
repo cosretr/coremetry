@@ -48,11 +48,11 @@ describe('fmtSmart — null/non-finite', () => {
 
 describe('fmtSmart — ms (auto-promote ms→s→m)', () => {
   const cases: Array<[number, string]> = [
-    [300_000, '5m'],   // ≥60_000 → minutes
-    [1_500, '1.5s'],   // ≥1_000  → seconds
-    [50, '50ms'],      // ≥10     → 0 decimals
-    [5, '5.0ms'],      // ≥1      → 1 decimal
-    [0.5, '0.50ms'],   // <1      → 2 decimals
+    [300_000, '5 min'],   // ≥60_000 → minutes
+    [1_500, '1.5 s'],   // ≥1_000  → seconds
+    [50, '50 ms'],
+    [19.7, '19.7 ms'], // 3 anlamlı hane
+    [0.5, '500 µs'],
   ];
   it.each(cases)('fmtSmart(%d,"ms") = %s', (v, want) => {
     expect(fmtSmart(v, 'ms')).toBe(want);
@@ -61,9 +61,9 @@ describe('fmtSmart — ms (auto-promote ms→s→m)', () => {
 
 describe('fmtSmart — s (auto-promote s→m, demote→ms)', () => {
   const cases: Array<[number, string]> = [
-    [90, '1.5m'],    // ≥60 → minutes
-    [5, '5s'],       // ≥1  → seconds
-    [0.5, '500ms'],  // <1  → milliseconds
+    [90, '1.5 min'],    // ≥60 → minutes
+    [5, '5 s'],       // ≥1  → seconds
+    [0.5, '500 ms'],  // <1  → milliseconds
   ];
   it.each(cases)('fmtSmart(%d,"s") = %s', (v, want) => {
     expect(fmtSmart(v, 's')).toBe(want);

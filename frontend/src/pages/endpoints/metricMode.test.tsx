@@ -178,7 +178,7 @@ describe('/endpoint metrik kipi = HTTP Metrics sekmesinin sorguları (v0.10.1352
     await mount();
     expect(tile('Çağrı')).toContain((1200).toLocaleString('tr-TR'));
     expect(tile('Hata')).toContain('12');
-    expect(tile('Hata oranı')).toContain('%1.00');
+    expect(tile('Hata oranı')).toContain('%1,00');
     expect(tile('İstek/dk')).toContain('6,7');
     expect(tile('Ortalama')).toContain(fmtSmart(0.05, 's'));
     expect(tile('P95')).toContain(fmtSmart(0.2, 's'));

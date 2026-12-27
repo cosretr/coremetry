@@ -8,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Sparkline } from './Sparkline';
 import { TrendDelta } from './TrendDelta';
 import { Button } from './ui/Button';
-import { fmtNum, timeRangeToNs, rowClickHandlers, fmtMs, fmtPct } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, rowClickHandlers, fmtMs, fmtPct, fmtFixed } from '@/lib/utils';
 import { trendsEnabled, latencyPresent, depRowKey, resolveTrends, parseStoredOrder } from '@/lib/depsTable';
 import { msgP99Delta } from '@/lib/msgBalance';
 import {
@@ -379,7 +379,7 @@ export function DependenciesTable({
     // 2026-12-19 (Messaging tur 3, M5) — kuyrukta ad kolonu TÜRLÜ ('entity'): tablo türlüleşir, "Kolonlar ▾"
     // menüsü ve defaultHidden (P95) /messaging'de de çalışır. Açık minWidth türün tabanını ezer (180, eskisi
     // gibi); tür imzaya (columnLayoutSig) girmez → kayıtlı genişlikler korunur. db türlü zaten (problems).
-    { id: 'name', label: t(kind === 'db' ? 'deps.col.instance' : 'deps.col.destination', lang), sortValue: r => nameOf(r), naturalDir: NATURAL.name, flex: true, minWidth: 180, priority: 1,
+    { id: 'name', label: t(kind === 'db' ? 'deps.col.instance' : 'deps.col.destination', lang), sortValue: r => nameOf(r), naturalDir: NATURAL.name, flex: true, minWidth: 172, priority: 1,
       ...(kind === 'queue' ? { type: 'entity' as const } : {}) },
     // 2026-12-18 (Databases tur 1, D8; Services hizası) — açık problemler ayrı
     // kolon (eski satır içi işaret Instance hücresinden buraya taşındı). ÖNEM
@@ -428,8 +428,8 @@ export function DependenciesTable({
       // bottom naturally.
       ...(kind === 'queue'
         ? [
-            { id: 'produce', label: 'Produce/min', sortValue: (r: DepRow) => r.producePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 110, minWidth: 106, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
-            { id: 'consume', label: 'Consume/min', sortValue: (r: DepRow) => r.consumePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 116, minWidth: 112, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
+            { id: 'produce', label: 'Produce/min', sortValue: (r: DepRow) => r.producePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 110, minWidth: 104, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
+            { id: 'consume', label: 'Consume/min', sortValue: (r: DepRow) => r.consumePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 116, minWidth: 110, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
             // v0.9.835 — v0.9.815'in "Denge" kolonu KALDIRILDI. Broker
             // metriği (consumer lag) OTel'e ingest edilmediği için
             // span-türevli denge yanıltıcı sayılar üretiyordu (canlıda
@@ -447,8 +447,8 @@ export function DependenciesTable({
             // yavaş olduğunu söylemiyor. Bu ikisi soruyu bitiriyor.
             // sortValue null → ölçümsüz satırlar en alta (0 DEĞİL: 0 ms
             // "anında" diye okunurdu, v0.9.262 dersi).
-            { id: 'producep95', label: 'Produce P95', sortValue: (r: DepRow) => r.produceP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 110, minWidth: 106, priority: 3 } as DataTableColumn<DepRow>,
-            { id: 'consumep95', label: 'Consume P95', sortValue: (r: DepRow) => r.consumeP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 116, minWidth: 112, priority: 3 } as DataTableColumn<DepRow>,
+            { id: 'producep95', label: 'Produce P95', sortValue: (r: DepRow) => r.produceP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 110, minWidth: 104, priority: 3 } as DataTableColumn<DepRow>,
+            { id: 'consumep95', label: 'Consume P95', sortValue: (r: DepRow) => r.consumeP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 116, minWidth: 110, priority: 3 } as DataTableColumn<DepRow>,
           ]
         : []),
       { id: 'errorRate', label: t('deps.col.errorRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: NATURAL.errorRate, width: 96, minWidth: 92, priority: 2 }, // "12.34%" rozeti + dolgu
@@ -480,7 +480,7 @@ export function DependenciesTable({
       ...(trendsEnabled(kind)
         ? [{ id: 'trend', label: trendNote ? `${t('deps.col.trend', lang)} · ${trendNote}` : t('deps.col.trend', lang), width: 140, minWidth: 120, priority: 4 } as DataTableColumn<DepRow>]
         : []),
-      { id: 'callers', label: t('deps.col.callers', lang), width: 240, minWidth: kind === 'db' ? 128 : 140, priority: 3 },
+      { id: 'callers', label: t('deps.col.callers', lang), width: 240, minWidth: 128, priority: 3 },
     ] as DataTableColumn<DepRow>[]),
   ], [hasClusterCol, hasLagCol, hasKafkaCols, kind, lang, receiverColumns, trendNote]);
 
@@ -1002,7 +1002,7 @@ export function DependenciesTable({
 // '—' when the backend predates the split (rolling deploy).
 function fmtPerMin(v?: number): string {
   if (v === undefined || v === null) return '—';
-  return v < 10 ? v.toFixed(1) : fmtNum(Math.round(v));
+  return v < 10 ? fmtFixed(v, 1) : fmtNum(Math.round(v));
 }
 
 // KindRateCell — one Produce/min or Consume/min cell (v0.8.364,
@@ -1081,8 +1081,8 @@ function P99DeltaCell({ cur, prior, compare }: {
   // v0.10.929 (K5) — iyileşme nötr --text2 (Sparkline emsali); kötüleşme renkli kalır.
   return (
     <td className={`num ${pct >= 20 ? 'cell-err' : pct >= 5 ? 'cell-warn' : 'cell-muted'}`}
-      title={tf('deps.p99d.tip', lang, { cur: cur.toFixed(1), prior: (prior ?? 0).toFixed(1) })}>
-      {pct > 0 ? '+' : ''}{Math.abs(pct) < 10 ? pct.toFixed(1) : pct.toFixed(0)}%
+      title={tf('deps.p99d.tip', lang, { cur: fmtMs(cur), prior: fmtMs(prior ?? 0) })}>
+      {pct > 0 ? '+' : ''}{fmtPct(pct, Math.abs(pct) < 10 ? 1 : 0)}
     </td>
   );
 }
@@ -1183,7 +1183,7 @@ function TrendCell({ trend, loading, capped = false }: {
         height={20}
         color={sparkColor}
         unit="/s"
-        title={tf('deps.spark', lang, { rps: trend.curRps.toFixed(1), note: bucketNote })} />
+        title={tf('deps.spark', lang, { rps: fmtFixed(trend.curRps, 1), note: bucketNote })} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
         <span className={`badge b-${p99Tone}`} style={{ fontSize: 9 }}
           title={`p99 · ${bucketNote}`}>

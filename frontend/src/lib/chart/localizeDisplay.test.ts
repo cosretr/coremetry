@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTheme, FieldType, getDisplayProcessor } from '@grafana/data';
 import { setLangSource } from '@/lib/format/lang';

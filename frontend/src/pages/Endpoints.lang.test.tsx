@@ -137,7 +137,7 @@ describe('Endpoints / endpoint detayı / HTTP metrikleri — İngilizce arayüz 
   });
 
   it('saf yardımcılar: EN biçim / metin; lang verilmezse Türkçe aynen', () => {
-    expect([fmtRatio(0.1234), fmtRatio(0.1234, 'en')]).toEqual(['%12.34', '12.34%']);
+    expect([fmtRatio(0.1234), fmtRatio(0.1234, 'en')]).toEqual(['%12,34', '12.34%']);
     expect([fmtShare(0.33), fmtShare(0.33, 'en'), fmtShare(0.001, 'en'), fmtShare(0)]).toEqual(['%0,33', '0.33%', '<0.01%', '%0']);
     expect([fmtCount(1234.5, 1), fmtCount(1234.5, 1, 'en')]).toEqual(['1.234,5', '1,234.5']);
     expect([methodRouteLegend({ http_request_method: 'GET' }), methodRouteLegend({ http_request_method: 'GET' }, false, undefined, 'en')]).toEqual(['GET (route yok)', 'GET (no route)']);

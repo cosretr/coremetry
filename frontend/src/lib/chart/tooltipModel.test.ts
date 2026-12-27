@@ -68,14 +68,14 @@ describe('sortedTooltipRows — fmtSmart units', () => {
       { label: 'err', color: '#3', value: 3.4, unit: '%' },
     ]);
     const byLabel = Object.fromEntries(rows.map(r => [r.label, r.text]));
-    expect(byLabel.lat).toBe('234ms');
+    expect(byLabel.lat).toBe('234 ms');
     expect(byLabel.rate).toBe('12.5k');
     expect(byLabel.err).toBe('3.40%'); // fmtSmart: 2 decimals below 10%
   });
 
   it('handles a unit with a leading space (dual-axis presets pass " ms")', () => {
     const [row] = sortedTooltipRows([{ label: 'p99', color: '#1', value: 1500, unit: ' ms' }]);
-    expect(row.text).toBe('1.5s'); // ms auto-promotes to s past 1000
+    expect(row.text).toBe('1.5 s'); // ms auto-promotes to s past 1000
   });
 
   it('carries the raw value through for bold-nearest callers', () => {

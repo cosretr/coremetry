@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { timeRangeToNs, fmtNum, fmtPct } from '@/lib/utils';
+import { timeRangeToNs, fmtNum, fmtPct, fmtMs } from '@/lib/utils';
 import { healthToken } from '@/lib/health';
 import { encodeRange } from '@/lib/urlState';
 import { Spinner, Empty } from '@/components/Spinner';
@@ -19,6 +19,7 @@ import { ExternalPaths } from '@/components/ExternalPaths';
 import { countSecondary, moreNodeId, moreNodeCol, isMoreNode } from '@/lib/topoFocusLayout';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
+import { HelpTip } from '@/components/coremetry/HelpTip';
 import { CheckboxField } from '@/components/coremetry/Field/Field';
 
 // FocusedNeighborhood — the focused topology graph (service-detail Topology
@@ -46,11 +47,7 @@ function kindLabel(n: GraphNode, lang: Lang): string {
   if (n.kind === 'external') return t('topo.kind.external', lang);
   return t('topo.kind.service', lang);
 }
-function fmtMs(ms: number): string {
-  if (!ms) return '—';
-  if (ms >= 1000) return (ms / 1000).toFixed(ms >= 10_000 ? 0 : 1) + 's';
-  return Math.round(ms) + 'ms';
-}
+function p99Text(ms: number): string { return ms ? fmtMs(ms) : '—'; }
 
 // assignFocusColumns — the signed-column assignment for the focused graph.
 // Returns id → column where 0 = focus, NEGATIVE = callers (upstream, reached
@@ -481,7 +478,6 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   }
 
   return (
-    <>
     <div style={{ position: 'relative' }}>
       {/* ── toolbar ─────────────────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -518,6 +514,8 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
               {tf('topo.counts', lang, { n: nb.nodes.filter(n => !isMoreNode(n.id)).length, m: graph.data?.nodes.length ?? 0, e: nb.edges.length })}
               {nb.collapsed > 0 && <> · {tf('topo.hiddenCount', lang, { c: nb.collapsed })}</>}
             </span>
+            {/* 2026-12-28 — açıklama tuvalin üstünde yüzüyor ve kutulara biniyordu; (?) balonunda. */}
+            <HelpTip text={tn('topo.caption')} />
             {texp.size > 0 && (
               <Button variant="ghost" size="xs" onClick={() => writeTexp(new Set())}
                 title={tn('topo.collapseColsTitle')}>{tn('topo.collapseCols')}</Button>
@@ -602,7 +600,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
                 ↓ inbound (normal), ↑ outbound = giriş-servis fallback'i;
                 gateway'in ERR'i bağımlılıklarının hatası olabilir. */}
             <Stat l={`${tn('topo.stat.calls')} ${hoverNode.callsBasis === 'outbound' ? '↑' : '↓'}`} v={fmtNum(hoverNode.calls)} />
-            <Stat l="P99" v={fmtMs(nb.p99Of(hoverNode.id))} />
+            <Stat l="P99" v={p99Text(nb.p99Of(hoverNode.id))} />
             <Stat l={`${tn('topo.stat.err')}${hoverNode.callsBasis === 'outbound' ? ' ↑' : ''}`} v={fmtPct(hoverNode.errorRate, 1)} tone={healthToken(hoverNode.errorRate)} />
           </div>
           {hoverNode.callsBasis === 'outbound' && (
@@ -690,9 +688,6 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
 
       {/* ── legend: v0.10.1294'den beri tuvalin içinde tek satır (TopologyFlowGraph `legend`) ── */}
     </div>
-      {/* 2026-12-28 — açıklama tuvalin ÜSTÜNDE yüzüyordu ve kutuların üstüne biniyordu; artık altında. */}
-      <p className="topo-caption">{tn('topo.caption')}</p>
-    </>
   );
 }
 

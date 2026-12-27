@@ -8,7 +8,7 @@ import { Topbar } from '@/components/Topbar';
 import { ServicePicker } from '@/components/ServicePicker';
 import { api } from '@/lib/api';
 import { useEndpoints, useClusters } from '@/lib/queries';
-import { timeRangeToNs, rangeToSince, fmtNum, fmtPct } from '@/lib/utils';
+import { timeRangeToNs, rangeToSince, fmtNum, fmtPct, fmtFixed } from '@/lib/utils';
 import { encodeRange } from '@/lib/urlState';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
@@ -129,12 +129,12 @@ export const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
   // priority 1). OPTIONS rozeti ≈ 58px + hücre dolgusu.
   // 2026-12-19 (tasarım turu E1) — Path tabanı 200 → 168: 1440 px'te (içerik ≈ 1156 px) Compare açıkken
   // sayı kolonlarının tabanları ve Path birlikte sığsın; Path yine kalan genişliği alan tek esnek kolon.
-  { id: 'path',      label: 'Path',       sortValue: r => r.path,      naturalDir: 'asc', width: 260, minWidth: 168, flex: true, priority: 1, stickyLeft: true },
+  { id: 'path',      label: 'Path',       sortValue: r => r.path,      naturalDir: 'asc', width: 260, minWidth: 148, flex: true, priority: 1, stickyLeft: true },
   // 2026-12-19 (E5) — başlık "Method" + süzgeç hunisi (24 px) + hücre dolgusu 84 px'e sığmıyordu ("M…").
   { id: 'method',    label: 'Method',     width: 104, minWidth: 104, priority: 1 },
   // 2026-12-19 (E1) — Compare varsayılan açık: değer + "· hız" + Δ rozeti ("4.0K · 66.7 ↑12%"). Taban
   // olmadan sığdırma kolonu genişliğin %60'ına indiriyor, değer kırpılıyordu ("4.0K…").
-  { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 132, minWidth: 132 }, // TR "21,9 bin · 66,7" 92'ye sığmıyordu
+  { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 120, minWidth: 112 }, // TR "21,9 bin · 66,7" 92'ye sığmıyordu
   { id: 'errors',    label: 'Errors',     sortValue: r => r.errors,    numeric: true, width: 76 },
   { id: 'errorRate', label: 'Error rate', sortValue: r => r.errorRate, numeric: true, width: 118, minWidth: 104 }, // rozet + "· N" hata sayısı
   // 2026-12-18 — üç hap (2xx / 4xx / 5xx) 140 px'e sığmıyor, 5xx kırpılıyordu (tarayıcıda görüldü).
@@ -918,7 +918,7 @@ export default function EndpointsPage() {
                 {' · '}{tf('ep.listed.a', lang, { n: fmtNum(listed.rows) })}
                 <b className="cell-muted">{fmtNum(listed.calls)}</b>{t('ep.listed.calls', lang)}
                 <b className={listed.errorRate >= 5 ? 'is-err'
-                  : listed.errorRate >= 1 ? 'cell-warn' : 'cell-muted'}>{fmtNum(listed.errors)}</b>{tf('ep.listed.errors', lang, { r: listed.errorRate.toFixed(2) })}
+                  : listed.errorRate >= 1 ? 'cell-warn' : 'cell-muted'}>{fmtNum(listed.errors)}</b>{tf('ep.listed.errors', lang, { r: fmtPct(listed.errorRate, 2) })}
               </span>
             )}
             {/* Limit (K8) — uzun kuyruk için; sabit runglar (ENDPOINT_LIMITS), sunucu 5000'de keser. */}
@@ -1199,7 +1199,7 @@ export default function EndpointsPage() {
                         // Tone marks SHAPE, never slowness: a fast endpoint
                         // with a heavy tail should still read as tail-heavy.
                         const tone = sp >= 10 ? 'var(--err)' : sp >= 4 ? 'var(--warn)' : 'var(--text2)';
-                        return <span style={{ color: tone }}>{sp < 10 ? sp.toFixed(1) : Math.round(sp)}×</span>;
+                        return <span style={{ color: tone }}>{sp < 10 ? fmtFixed(sp, 1) : Math.round(sp)}×</span>;
                       })()}
                     </td>
                         );
@@ -1463,7 +1463,7 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
 // that doesn't ship the field yet.
 function fmtRate(v?: number): string {
   if (v === undefined || v === null) return '—';
-  return v < 10 ? v.toFixed(1) : fmtNum(Math.round(v));
+  return v < 10 ? fmtFixed(v, 1) : fmtNum(Math.round(v));
 }
 
 // 2026-12-18 (Endpoints tur 1, EP-8) — sayfa-yerel fmtMs kalktı; süreler

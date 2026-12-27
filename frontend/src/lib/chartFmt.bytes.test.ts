@@ -62,10 +62,10 @@ describe('fmtAxisTick — bayt ekseni = ipucu', () => {
   });
 });
 
-describe('bayt dışı birimler değişmedi', () => {
+describe('bayt dışı birimler: ipucu boşluklu, eksen bitişik', () => {
   it('fmtSmart', () => {
-    expect(fmtSmart(1500, 'ms')).toBe('1.5s');
-    expect(fmtSmart(234, 'ms')).toBe('234ms');
+    expect(fmtSmart(1500, 'ms')).toBe('1.5 s');
+    expect(fmtSmart(234, 'ms')).toBe('234 ms');
     expect(fmtSmart(12.5, '%')).toBe('12.5%');
     expect(fmtSmart(1500, 'req/s')).toBe('1.5k req/s');
     expect(fmtSmart(1500, 'rps')).toBe('1.5k rps');

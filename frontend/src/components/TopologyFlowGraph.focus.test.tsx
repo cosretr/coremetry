@@ -117,8 +117,10 @@ describe('TopologyFlowGraph — odak sütun kipi (v0.10.1294)', () => {
     });
     it('kalınlık en yoğun kenara göre 1/2/3, renk yalnız sapan kenarda', () => {
       const html = render({ data: v2data });
-      expect(strokeOf(html, 'f', 'a')).toEqual(['var(--err)', '3']);        // 100 = en yoğun, hata %2
+      expect(strokeOf(html, 'f', 'a')).toEqual(['var(--warn-solid)', '3']); // 100 = en yoğun, hata %2 (≥ %1 sarı, ≥ %5 kırmızı)
       expect(strokeOf(html, 'f', 'b')).toEqual(['var(--warn-solid)', '2']); // 30 > %15, p99 1,5 sn
+      const hot = render({ data: { ...v2data, edges: v2data.edges.map(e => (e.callee === 'a' ? { ...e, errorRate: 0.06 } : e)) } as ServiceMap });
+      expect(strokeOf(hot, 'f', 'a')).toEqual(['var(--err)', '3']);         // hata %6
       expect(strokeOf(html, 'c', 'f')).toEqual(['var(--border-strong)', '1']);
     });
     it('etiket: varsayılan gizli, "hep" kipinde görünür', () => {

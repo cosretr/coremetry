@@ -646,7 +646,7 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
                 {tf('ep.wtg.backLat', lang, { v: b.calls, a: fmtMs(b.avgMs), q: p99Label, b: fmtMs(b.p99Ms) })}
               </span>
               <span style={{ color: 'var(--text)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                {total > 0 ? ((b.shareMs / total) * 100).toFixed(0) : 0}%
+                {fmtPct(total > 0 ? (b.shareMs / total) * 100 : 0, 0)}
               </span>
             </div>
           ))}
