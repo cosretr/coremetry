@@ -10,14 +10,15 @@ Start-Process python -ArgumentList "$here\sink.py","$root\sink" -WindowStyle Hid
 
 # name, project, msbuild properties, redirect mode
 $apps=@(
+ @('own13','own','OtelVer=1.3.2','auto'),
  @('own19','own','OtelVer=1.9.0','auto'),
- @('own122','own','OtelVer=1.22.0','auto'),
+ @('own115','own','OtelVer=1.15.0','auto'),
+ @('own121','own','OtelVer=1.21.0','auto'),
+ @('plain19','own','OtelVer=1.9.0;DefineConstants=PLAIN','auto'),
  @('libs8','libs','','auto'),
  @('libs8all','libs','','all'),
- @('libs6','libs','DsVer=6.0.1;JsonVer=6.0.10;LogVer=6.0.0;PbVer=3.21.12','auto'),
  @('libs2','libs','DsVer=5.0.1;JsonVer=4.7.2;LogVer=2.1.1;PbVer=3.6.1','auto'),
- @('newer','libs','DsVer=11.0.1;JsonVer=11.0.1;LogVer=11.0.1;PbVer=3.37.1','auto'),
- @('newerbare','libs','DsVer=11.0.1;JsonVer=11.0.1;LogVer=11.0.1;PbVer=3.37.1','none')
+ @('newer','libs','DsVer=11.0.1;JsonVer=11.0.1;LogVer=11.0.1;PbVer=3.37.1','auto')
 )
 $port=9000
 foreach ($a in $apps) {
@@ -37,25 +38,27 @@ foreach ($a in $apps) {
 }
 Get-ChildItem "$otel\netfx\*.dll" | ForEach-Object { $a=[Reflection.AssemblyName]::GetAssemblyName($_.FullName); "PKG $($a.Name) $($a.Version) $((Get-Item $_.FullName).VersionInfo.FileVersion)" }
 
-function Hit($n,$port) { try { (Invoke-WebRequest "http://localhost:$port/t" -UseBasicParsing -TimeoutSec 90).Content } catch { $r=$_.Exception.Response; if ($r) { $b=(New-Object IO.StreamReader($r.GetResponseStream())).ReadToEnd(); $m=[regex]::Match($b,'<title>(.*?)</title>','Singleline').Groups[1].Value; $m2=[regex]::Matches($b,'(\[[A-Za-z]+Exception[^\]]*\].*?)<','Singleline') | Select-Object -Last 1; "HTTP $([int]$r.StatusCode) $m $m2" } else { "FAIL $($_.Exception.Message)" } } }
-function Phase($what) { "##### $what"; $port=9000; foreach ($a in $apps) { $port++; & $appcmd recycle apppool $a[0] | Out-Null }; Start-Sleep 5; $port=9000; foreach ($a in $apps) { $port++; $l=''; 1..4 | ForEach-Object { $l=Hit $a[0] $port }; "RESULT [$what] $($a[0]): $l" } }
+function Hit($n,$port) { $code=& curl.exe -s -o "$root\body.txt" -w '%{http_code}' -m 90 "http://localhost:$port/t"; $b=''; if (Test-Path "$root\body.txt") { $b=[IO.File]::ReadAllText("$root\body.txt") }; if ($code -eq '200') { return $b }; $m=[regex]::Matches($b,'\[(\w+(Exception|Error)[^\]]*)\]:?([^\r\n<]*)') | ForEach-Object { $_.Groups[1].Value+$_.Groups[3].Value } | Select-Object -Unique; "HTTP $code :: $($m -join ' || ')" }
+function Data($what) { Start-Sleep 25; $files=Get-ChildItem "$root\sink"; foreach ($a in $apps) { $n=$a[0]; $c=@{}; $files | ForEach-Object { $t=[Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($_.FullName)); if ($t -match "(?s)service\.name.{1,8}$n[^0-9a-z]") { $k=($_.Name -split '-')[0]; $c[$k]=1+$c[$k]; foreach ($i in 'AspNet','Http') { if ($t.Contains("OpenTelemetry.Instrumentation.$i")) { $c["$k.$i"]=1+$c["$k.$i"] } } } }; "RESULT [$what veri] ${n}: $(($c.GetEnumerator() | Sort-Object Key | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')" }; "files $($files.Count)"; $files | Remove-Item -Force -ErrorAction SilentlyContinue }
+function Phase($what) { "##### $what"; foreach ($a in $apps) { & $appcmd recycle apppool $a[0] | Out-Null }; Start-Sleep 5; $port=9000; foreach ($a in $apps) { $port++; $l=''; 1..4 | ForEach-Object { $l=Hit $a[0] $port }; "RESULT [$what] $($a[0]): $l" } }
+function Trace($on) { foreach ($a in $apps) { $n=$a[0]; $v=@{COR_ENABLE_PROFILING='1';COR_PROFILER='{918728DD-259F-4A6A-AC2B-B85E1B658318}';COR_PROFILER_PATH_32="$otel\win-x86\OpenTelemetry.AutoInstrumentation.Native.dll";COR_PROFILER_PATH_64="$otel\win-x64\OpenTelemetry.AutoInstrumentation.Native.dll";OTEL_DOTNET_AUTO_HOME=$otel;OTEL_SERVICE_NAME=$n;OTEL_EXPORTER_OTLP_ENDPOINT='http://127.0.0.1:4318';OTEL_EXPORTER_OTLP_PROTOCOL='http/protobuf';OTEL_LOGS_EXPORTER='none'}
+  foreach ($k in $v.Keys) { if ($on) { $x="/+[name='$n'].environmentVariables.[name='$k',value='$($v[$k])']" } else { $x="/-[name='$n'].environmentVariables.[name='$k']" }; & $appcmd set config -section:system.applicationHost/applicationPools $x /commit:apphost | Out-Null } }; Start-Sleep 20 }
 Phase 'once'
-# GAC, as the upstream module does
+Trace $true; Phase 'GAC yok, izleniyor'; Data 'GAC yok, izleniyor'; Trace $false
 Add-Type -AssemblyName System.EnterpriseServices
 $pub=New-Object System.EnterpriseServices.Internal.Publish
-$rel=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full').Release; "Release $rel"
-$list=@(Get-ChildItem "$otel\netfx\*.dll")+@(Get-ChildItem "$otel\netfx\net472\*.dll" -ErrorAction SilentlyContinue)
-Get-ChildItem "$otel\netfx\net472\*.link" -ErrorAction SilentlyContinue | ForEach-Object { $list+=Get-Item "$otel\netfx\$((Get-Content $_.FullName).Trim())\$($_.BaseName)" }
-$list | ForEach-Object { $pub.GacInstall($_.FullName) }; "GAC $($list.Count)"
-Phase 'GAC var, izleme yok'
-foreach ($a in $apps) { $n=$a[0]; $v=@{COR_ENABLE_PROFILING='1';COR_PROFILER='{918728DD-259F-4A6A-AC2B-B85E1B658318}';COR_PROFILER_PATH_32="$otel\win-x86\OpenTelemetry.AutoInstrumentation.Native.dll";COR_PROFILER_PATH_64="$otel\win-x64\OpenTelemetry.AutoInstrumentation.Native.dll";OTEL_DOTNET_AUTO_HOME=$otel;OTEL_SERVICE_NAME=$n;OTEL_EXPORTER_OTLP_ENDPOINT='http://127.0.0.1:4318';OTEL_EXPORTER_OTLP_PROTOCOL='http/protobuf';OTEL_LOGS_EXPORTER='none'}
-  foreach ($k in $v.Keys) { & $appcmd set config -section:system.applicationHost/applicationPools "/+[name='$n'].environmentVariables.[name='$k',value='$($v[$k])']" /commit:apphost | Out-Null } }
-Start-Sleep 20
-Phase 'izleniyor'
-Start-Sleep 20
-Phase 'izleniyor 2'
-Start-Sleep 20
-foreach ($a in $apps) { $n=$a[0]; $c=@{}; Get-ChildItem "$root\sink" | ForEach-Object { $t=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName)); if ($t -match "service\.name.{1,8}$([regex]::Escape($n))\W") { $k=($_.Name -split '-')[0]; $c[$k]=1+$c[$k]; if ($t.Contains('Instrumentation.AspNet')) { $c["$k.aspnet"]=1+$c["$k.aspnet"] } } }; "RESULT [veri] ${n}: $(($c.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')" }
+$list=@(Get-ChildItem "$otel\netfx\*.dll")
+$frozen=@($list | Where-Object { $_.Name -like 'OpenTelemetry*' -and [Reflection.AssemblyName]::GetAssemblyName($_.FullName).Version.ToString() -eq '1.0.0.0' -and $_.Name -notlike 'OpenTelemetry.AutoInstrumentation*' })
+"frozen $($frozen.Name -join ' ')"
+$list | Where-Object { $frozen.Name -notcontains $_.Name } | ForEach-Object { $pub.GacInstall($_.FullName) }
+Phase 'GAC eksik, izleme yok'
+Trace $true; Phase 'GAC eksik, izleniyor'; Data 'GAC eksik, izleniyor'; Trace $false
+$frozen | ForEach-Object { $pub.GacInstall($_.FullName) }
+Phase 'GAC tam, izleme yok'
+Trace $true; Phase 'GAC tam, izleniyor'; Data 'GAC tam, izleniyor'; Trace $false
+$list | ForEach-Object { $pub.GacRemove($_.FullName) }
+"GAC kalan: $((Get-ChildItem "$env:windir\Microsoft.NET\assembly\GAC_MSIL" -Filter 'OpenTelemetry*').Name -join ' ')"
+Phase 'GAC silindi, izleme yok'
 Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-WAS'} -MaxEvents 60 -ErrorAction SilentlyContinue | Where-Object { $_.Id -in 5002,5009,5010,5011 } | ForEach-Object { "WAS $($_.Id) $($_.Message -replace '\s+',' ')" }
 Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='.NET Runtime'} -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { "NETRT $($_.Message.Substring(0,[Math]::Min(900,$_.Message.Length)))" }
 Get-ChildItem "$env:ProgramData\OpenTelemetry .NET AutoInstrumentation\logs" -Filter '*Native*' -ErrorAction SilentlyContinue | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[error\]|higher version|redirection update' | Select-Object -First 12 | ForEach-Object { "NAT $($_.Line)" } } | Sort-Object -Unique | Select-Object -First 60
