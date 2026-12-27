@@ -185,8 +185,7 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 
 const hostAttentionTTL = 60 * time.Second
 
-// hostAttentionKey — "v2": satır diskRead taşır. Liste, satır atarken aynı
-// yuvayı okur (hosts_list.go).
+// hostAttentionKey — "v2": satır diskRead taşır.
 func hostAttentionKey(src metricSource, from, to time.Time) string {
 	return "hosts-attention:v2:" + src.Name() + ":" + cacheBucket(from, to)
 }

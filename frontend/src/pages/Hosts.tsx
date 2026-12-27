@@ -248,7 +248,7 @@ export default function HostsPage() {
   });
 
   const sentence = useMemo(() => (settled && q.data && allRows.length ? hostSentence({
-    rows: live, att, total: q.data.total, truncated: q.data.truncated, gaps: q.data.gaps ?? [], staleSec: q.data.stale?.ageSec, unread: gaps.unread, past: !nowRange, clamped: to - from > MAX_WINDOW_NS, lang,
+    rows: live, att, truncated: q.data.truncated, gaps: q.data.gaps ?? [], staleSec: q.data.stale?.ageSec, unread: gaps.unread, past: !nowRange, clamped: to - from > MAX_WINDOW_NS, lang,
   }) : null), [settled, q.data, allRows.length, live, att, gaps.unread, nowRange, from, to, lang]);
   const total = allRows.length;
 

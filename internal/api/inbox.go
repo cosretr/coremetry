@@ -274,7 +274,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 	// en son kapanan önce (inbox_closed.go).
 	statusFilter := strings.TrimSpace(q.Get("status"))
 	switch statusFilter {
-	case "open", "all", "ignored", inboxStatusClosed:
+	case "open", "all", "ignored", inboxStatusClosed, inboxStatusChronic:
 		// ok
 	default:
 		statusFilter = "open"
@@ -313,6 +313,16 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 	//
 	// This is the same lie the search filter told before v0.9.318, in the one
 	// place that hurts most: the default view.
+	// Kronik görünümü Ignored gibi yalnız exception gruplarını gösterir (exception_p1_gate.go).
+	// Kronik satırın hepsi P3'tür ve toplamı eşiğin üstündedir: öncelik süzgeci ve
+	// oluşum tabanı bu görünümde uygulanmaz.
+	triageCfg := currentExceptionTriage()
+	p1RuleOn := exceptionP1RuleOn(triageCfg)
+	chronicView := statusFilter == inboxStatusChronic
+	excOnlyView := chronicView || statusFilter == "ignored"
+	if chronicView {
+		minOcc, floorDefault = 0, false
+	}
 	// v0.10.1827 — Incidents ana anahtarı istek başına BİR kez okunur; tür
 	// sözlüğü, incident kaynağı, katlama ve önbellek anahtarı aynı değeri
 	// kullanır (inbox_incidents_retired.go).
@@ -320,6 +330,9 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 	graphMerge := chstore.ProblemGraphMergeOn() // v0.10.2473 — görünüm kipi ayarı (varsayılan on); shadow / off iken hiçbir şey değişmez
 	kinds := inboxKindsFromQuery(q.Get("kind"), incidentsOn)
 	prios := normalizeInboxSet(q.Get("prio"), inboxPriosAll)
+	if chronicView {
+		prios = append([]string(nil), inboxPriosAll...)
+	}
 	cats := normalizeInboxSet(q.Get("cat"), chstore.ProblemCategories) // v0.10.706
 	// v0.9.525 (operatör isteği: "son 1 gün veya 2 saat seçebilmek
 	// isterim") — İLK GÖRÜLME penceresi. StartedAt dört türde de "ilk
@@ -365,7 +378,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 	// empty page.
 	// v0.10.949 — floorDefault anahtarda: varsayılan 5 (istisnalı) ile açık
 	// ?minOcc=5 (istisnasız) AYNI minOcc'u taşır ama farklı satırlar döner.
-	cacheKey := inboxListKey(statusFilter, service, search, ownerTeam, sreTeam, team, env, limit, sortID, sortDir, minOcc, kinds, prios, subject) + ":since=" + since + ":cat=" + strings.Join(cats, ",") + ":floorDefault=" + strconv.FormatBool(floorDefault) + ":inc=" + strconv.FormatBool(incidentsOn) + inboxGraphKeySuffix(graphMerge)
+	cacheKey := inboxListKey(statusFilter, service, search, ownerTeam, sreTeam, team, env, limit, sortID, sortDir, minOcc, kinds, prios, subject) + ":since=" + since + ":cat=" + strings.Join(cats, ",") + ":floorDefault=" + strconv.FormatBool(floorDefault) + ":inc=" + strconv.FormatBool(incidentsOn) + inboxGraphKeySuffix(graphMerge) + exceptionP1KeySuffix(p1RuleOn)
 	// v0.9.228 — 10s → 15s. v0.9.220 gave the inbox list a 30s poll; at a 10s
 	// TTL the SWR window is ttl×staleFactor = 30s and the Redis entry expires
 	// at 30s too, so each poll arrived at age = 30s + previous latency —
@@ -476,7 +489,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// fetch, merged into `counts` after inboxFacetCounts.
 		skippedCounts := map[string]int{}
 		var probs []chstore.Problem
-		if statusFilter != "ignored" && kindOn["problem"] {
+		if !excOnlyView && kindOn["problem"] {
 			var err error
 			probs, err = s.store.ListProblems(ctx, chstore.ProblemFilter{
 				Status:      pickStatus(statusFilter),
@@ -515,7 +528,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// Sayı YALNIZ problems'ı sayar — db şeridinde başka kaynak yok,
 		// yani orada TAM; servis şeridinde bu sayı gösterilmiyor.
 		subjectCounts := map[string]uint64{}
-		if statusFilter != "ignored" && !teamIsEmpty {
+		if !excOnlyView && !teamIsEmpty {
 			// v0.10.1131 — env de sayıma iner (inbox_env_scope.go): liste
 			// env'i Go'da uyguluyor, sayım uygulamıyordu → env seçiliyken
 			// dış kaynak çipi listenin gizlediği satırları sayıyordu.
@@ -527,7 +540,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// Same enrichment chain Problems UI runs through, so the
 		// derived priority lines up exactly. No-ops on the empty slice
 		// the `ignored` pivot leaves behind.
-		if statusFilter != "ignored" && !kindOn["problem"] {
+		if !excOnlyView && !kindOn["problem"] {
 			// Deselected → one cheap COUNT instead of fetch + four enrichers.
 			// EDGE, stated honestly: the count's allowlist keeps service-less
 			// (global) rows via its `service='' OR …` escape, while the row
@@ -651,21 +664,21 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 			// Go-tarafı service-substring/env daraltmaları COUNT'a inemez —
 			// chip bu daraltmalar altında hafif ŞİŞKİN sayabilir, asla eksik
 			// değil (v0.9.330 "chip 0 yalanı"nın tersi, zararsız yön).
-			if n, err := s.store.CountExceptionGroups(ctx, chstore.ExceptionGroupFilter{
+			if n, err := s.skippedKindCount(ctx, chstore.ExceptionGroupFilter{
 				State: pickExceptionState(statusFilter), MinOccurrences: minOcc,
 				Services: teamServices, HTTPErrors: "exclude", Search: search,
 				FloorExempt: floorExempt, FloorExemptRegressed: floorDefault, // v0.10.949
-			}); err == nil {
-				skippedCounts["exception"] = int(n)
+			}, statusFilter, triageCfg); err == nil {
+				skippedCounts["exception"] = n
 			}
 		}
 		if !teamIsEmpty && !httpOn {
-			if n, err := s.store.CountExceptionGroups(ctx, chstore.ExceptionGroupFilter{
+			if n, err := s.skippedKindCount(ctx, chstore.ExceptionGroupFilter{
 				State: pickExceptionState(statusFilter), MinOccurrences: minOcc,
 				Services: teamServices, HTTPErrors: "only", Search: search,
 				FloorExempt: floorExempt, FloorExemptRegressed: floorDefault, // v0.10.949
-			}); err == nil {
-				skippedCounts["httperror"] = int(n)
+			}, statusFilter, triageCfg); err == nil {
+				skippedCounts["httperror"] = n
 			}
 		}
 		// v0.10.1803 (operatör 2026-11-05: "Oracle P1 problemse Problems'a
@@ -675,7 +688,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// SQL süzgeci, aynı tavan) ve yalnız P1'ler tutulur: P2/P3 Oracle
 		// satırları öncelik çiplerini şişirmesin. Exception çipi COUNT'tan
 		// (skippedCounts) geldiğinden çip sayıları değişmez.
-		if !teamIsEmpty && !excOn && kindOn["problem"] && statusFilter != "ignored" {
+		if !teamIsEmpty && !excOn && kindOn["problem"] && !excOnlyView {
 			oraGroups, err := s.store.ListExceptionGroups(ctx, chstore.ExceptionGroupFilter{
 				State: pickExceptionState(statusFilter), Limit: excLimit,
 				MinOccurrences: minOcc, Services: teamServices,
@@ -718,6 +731,9 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 				// Go tarafındaki genel arama süzgeci yine uygulanır
 				// (service+title+source semantiği değişmez).
 				Search: search,
+			}
+			if chronicView {
+				exFilter.MinOccurrences = uint64(triageCfg.P1MinOccurrences) // altındaki grup Kronik olamaz
 			}
 			exGroups, err := s.store.ListExceptionGroups(ctx, exFilter)
 			if err != nil {
@@ -771,7 +787,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// all görünümde satır kalır, durumu "muted" olur. Okuma hatası → nil →
 		// hiçbir şey gizlenmez (applyInboxAnomalySilences).
 		var muted map[string]bool
-		if statusFilter != "ignored" && subject == inboxSubjectService {
+		if !excOnlyView && subject == inboxSubjectService {
 			var err error
 			muted = s.activeSilencedAnomalies(ctx, "inbox list")
 			// v0.9.335 — the "open" pivot keeps only ACTIVE events, so say so
@@ -979,6 +995,9 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// Occurrence floor — last of the row-level narrows, so `hidden` is
 		// honest (see applyInboxMinOcc).
 		items, hiddenByMinOcc := applyInboxMinOcc(items, minOcc, floorEx)
+		// Kronik ayrımı katlamalardan ve sayaçlardan ÖNCE: çipler, toplam ve rozet
+		// yalnız kalan satırları sayar.
+		items, chronicCount := splitInboxChronic(items, statusFilter, kinds)
 
 		// v0.9.487 (operatör kararı, prod) — exception türü dışındaki
 		// türler inbox'ta HEP P3: "bakmadığın türde yazmasına gerek yok,
@@ -1081,6 +1100,10 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 			// Facet totals over the pre-facet, pre-cap set. The chips render
 			// from these, so they stay truthful about what is being excluded.
 			"counts": counts,
+			// Seçili türlerdeki Kronik grup sayısı; yalnız open ve chronic görünümünde
+			// anlamlı. chronicOn: giriş kuralı uygulanıyor mu.
+			"chronicCount": chronicCount,
+			"chronicOn":    p1RuleOn,
 			// v0.10.2122 — counts ile aynı kümenin en eski başlangıcı (unix ns; 0 = yok).
 			"oldestFirstSeen": oldestFirstSeen,
 			// v0.9.1342 — ŞERİT çipinin sayısı, `counts`tan AYRI alan.
@@ -1174,7 +1197,7 @@ func inboxCountKey(env string) string {
 // (anomali + HTTP hatası dahil) sayı yeni anlamla servis edilmesin. Liste
 // anahtarı `kind=`i zaten taşır, sürüm artışı gerekmez.
 func inboxCountKeyFor(env string, incidentsOn bool) string {
-	return "inbox:count:v4:inc=" + strconv.FormatBool(incidentsOn) + ":env=" + env
+	return "inbox:count:v4:inc=" + strconv.FormatBool(incidentsOn) + ":env=" + env + exceptionP1KeySuffix(exceptionP1RuleOn(currentExceptionTriage()))
 }
 
 // inboxDefaultPageLimit — Problems sayfasının (/inbox) istediği satır tavanı
@@ -2392,7 +2415,7 @@ func exceptionPriorityMsg(g chstore.ExceptionGroup) (string, string, *chstore.St
 		// v0.10.1108 — gerekçedeki ad branding etiketi (chstore atomik, CH okuması yok).
 		return oraclePriorityAtMsg(g, currentExceptionTriage(), time.Now().Add(-st.Lag), oracleHoursFrom(st), chstore.CurrentOracleGroupLabel())
 	}
-	return exceptionPriorityAtMsg(g, currentExceptionTriage(), time.Now())
+	return exceptionPriorityGated(g, currentExceptionTriage(), time.Now())
 }
 
 // ExceptionPriority — v0.10.782: notify.ExceptionNotifier'a main.go'dan enjekte

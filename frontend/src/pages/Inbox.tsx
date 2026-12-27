@@ -13,6 +13,7 @@ import { useInbox, useServicesMetadata, useProblemGraphSummary } from '@/lib/que
 import { tsCompact, tsLong, fmtAgoNs, rowClickHandlers } from '@/lib/utils';
 // v0.10.1084 — Exceptions listesiyle ortak başlık hücresi + satır metni (saf).
 import { TriageTitleCell } from '@/features/anomalies/TriageTitleCell';
+import { count as countText } from '@/lib/format/number';
 import { inboxRowHeadline, inboxRowLabel, inboxKindLabel, inboxCountSentence } from '@/lib/inboxRowText';
 import { teamOptionsCI } from '@/lib/teamOptions';
 import { parseSubjectLane } from '@/lib/problemSubject';
@@ -51,7 +52,7 @@ import { ProblemVerdictState } from '@/components/ProblemVerdictActions';
 import { useVerdictRowContext, verdictInput } from '@/components/useVerdictRowContext'; // v0.10.1529 — satır Karar hücresi (D1); v0.10.1626 tek dizin
 import type { NoiseReasonChoice } from '@/components/NoiseReasonButton'; // v0.10.1531 — toplu triyaj
 import {
-  stdSourceChip, stdSourceName, stdSamplingNote, stdSinceLine, stdDurationLine, prioReasonView, stdContextView,
+  stdSourceChip, stdSourceName, stdSamplingNote, stdSinceLine, stdDurationLine, prioReasonView, chronicLabel, stdContextView,
 } from '@/lib/problemStandardView'; // v0.10.1529 — Problem standardı R2; v0.10.2299 EN anahtardan
 import { OrigLang } from '@/features/anomalies/OrigLang'; // v0.10.2299 — çizilemeyen sunucu metni (EN)
 import { problemTitle, problemSummary } from '@/features/anomalies/problemTitle'; // v0.10.2487 — liste + detay tek çift
@@ -146,11 +147,12 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // v0.10.2476 — 'closed' (Kapanan); codec inboxFilters INBOX_STATUS_CODEC.
   const statusFilter: InboxStatus = INBOX_STATUS_CODEC.decode(searchParams.get('status'));
   const closedView = statusFilter === 'closed';
+  const chronicView = statusFilter === 'chronic'; // Kronik satırların hepsi P3; öncelik süzgeci burada yok
   const rawPrio = searchParams.get('prio');
   const rawKind = searchParams.get('kind');
   const rawCat = searchParams.get(INBOX_CAT_PARAM); // v0.10.706
   const catSet = useMemo(() => new Set(decodeCsvSet(rawCat, INBOX_CAT_ALL, INBOX_CAT_ALL)), [rawCat]);
-  const prioSet = useMemo(() => new Set(decodeCsvSet(rawPrio, PRIO_ALL, PRIO_DEFAULT)), [rawPrio]);
+  const prioSet = useMemo(() => new Set(chronicView ? PRIO_ALL : decodeCsvSet(rawPrio, PRIO_ALL, PRIO_DEFAULT)), [rawPrio, chronicView]);
   const kindSet = useMemo(
     () => new Set(decodeCsvSet(rawKind, kindAll, kindDefault) as InboxKind[]),
     [rawKind, kindAll, kindDefault]);
@@ -517,8 +519,11 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // v0.10.2122 (S2) — üst sayım cümlesi; "şimdi" yanıt geldiğinde sabitlenir
   // (render başına değişmez, yalnız metin — sorgu anahtarına girmez).
   const countSentence = useMemo(() => (inboxQ.isPending || inboxQ.isError ? null
+    : chronicView ? (inboxQ.data?.chronicOn ? tf('inbox.count.chronic', lang, { n: countText(inboxQ.data.chronicCount ?? 0, lang) }) : null)
     : inboxCountSentence(inboxQ.data?.counts, inboxQ.data?.oldestFirstSeen, inboxQ.dataUpdatedAt * 1e6, lang)),
-  [inboxQ.isPending, inboxQ.isError, inboxQ.data, inboxQ.dataUpdatedAt, lang]);
+  [inboxQ.isPending, inboxQ.isError, inboxQ.data, inboxQ.dataUpdatedAt, lang, chronicView]);
+  // Kronik pivotunun sayısı: yalnız open / chronic cevabı ve kural açıkken bilinir.
+  const chronicCount = inboxQ.data?.chronicOn && (statusFilter === 'open' || chronicView) ? inboxQ.data.chronicCount : undefined;
   // v0.9.487 (operatör kararı) — v0.9.328/330 "bakmadığın türler" ve v0.9.424
   // "öncelik filtresi dışında" şeritleri KALDIRILDI: "kafa karıştırıyor".
   // Görünürlük sözleşmesi chip sayılarına devrolur (facet chip'leri seçili
@@ -623,9 +628,10 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
     data === undefined ? { kind: 'loading' }
     : data === null ? { kind: 'error' }
     : verdictView === 'noise' ? { kind: 'no-match', message: tl('inbox.empty.noise', lang) } // v0.10.1015
+    : chronicView && inboxQ.data?.chronicOn === false ? { kind: 'empty', message: tl('inbox.empty.chronicOff', lang) }
     : facetNarrowed ? { kind: 'no-match', message: tl('inbox.empty.facet', lang) }
     : otherNarrowed || data.length > 0 ? { kind: 'no-match' }
-    : { kind: 'empty', message: tl('inbox.empty.none', lang) };
+    : { kind: 'empty', message: tl(chronicView ? 'inbox.empty.chronic' : 'inbox.empty.none', lang) };
 
   const toggleRow = (id: string) => setPicked(prev => {
     const next = new Set(prev);
@@ -850,8 +856,9 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 <span key={s} role="radio" aria-checked={statusFilter === s} tabIndex={0}
                   onClick={() => setStatusFilter(s)}
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setStatusFilter(s); } }}
+                  title={s === 'chronic' ? tl('inbox.st.chronic.title', lang) : undefined}
                   className={`facet${statusFilter === s ? ' on' : ''}`}>
-                  {tl(STATUS_LABEL[s], lang)}
+                  {tl(STATUS_LABEL[s], lang)}{s === 'chronic' && chronicCount !== undefined && ` (${countText(chronicCount, lang)})`}
                 </span>
               ))}
             </span>
@@ -872,11 +879,11 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 select'leriyle tek dil. v0.9.356'nın "sadece"/"tümü" jestleri
                 panelin içinde yaşıyor; sayılar da orada — yoğunluk bir tık
                 arkaya taşındı, kaybolmadı. */}
-            <FacetMultiSelect label={tl('inbox.f.priority', lang)}
+            {!chronicView && <FacetMultiSelect label={tl('inbox.f.priority', lang)}
               options={(['P1', 'P2', 'P3'] as const).map(pp => ({
                 value: pp, label: pp, count: counts[pp] ?? 0 }))}
               selected={prioSet}
-              onToggle={togglePrio} onSolo={soloPrio} onAll={allPrio} />
+              onToggle={togglePrio} onSolo={soloPrio} onAll={allPrio} />}
             {/* v0.10.1081 — varsayılan yalnız P1; dışarıda kalan öncelikler TEK
                 tıkla açılır (açılır menüye girmeden), sayılarıyla. */}
             {prioSet.size < PRIO_ALL.length && (
@@ -1181,7 +1188,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                   </td>
                   <td>
                     {/* v0.10.2300 (S3) — gerekçe EN'de anahtardan (TR aynen). */}
-                    <PriorityBadge p={it.priority} reason={prioReasonView(it.priorityReason, it.priorityReasonMsg, lang).text} />
+                    <PriorityBadge p={it.priority} reason={prioReasonView(it.priorityReason, it.priorityReasonMsg, lang).text} label={chronicLabel(it.priorityReasonMsg, lang)} />
                   </td>
                   <td>
                     {/* v0.10.1084 — Exceptions listesiyle ORTAK başlık hücresi
