@@ -27,6 +27,7 @@ func TestMetricsHistoryPush(t *testing.T) {
 		{"boş", nil, e("a", ""), []string{"a"}},
 		{"en yeni önde", []metricsHistoryEntry{e("a", "")}, e("b", ""), []string{"b", "a"}},
 		{"ardışık özdeş tekilleşir", []metricsHistoryEntry{e("a", ""), e("b", "")}, e("a", ""), []string{"a", "b"}},
+		{"aradaki özdeş de tekilleşir", []metricsHistoryEntry{e("b", ""), e("a", ""), e("c", "")}, e("a", ""), []string{"a", "b", "c"}},
 		{"cluster farklı → ayrı giriş", []metricsHistoryEntry{e("a", "acme-prod-1")}, e("a", ""), []string{"a", "a"}},
 	}
 	for _, tc := range cases {
@@ -55,6 +56,53 @@ func TestMetricsHistoryPush(t *testing.T) {
 	out, raw, _ := metricsHistoryPush([]metricsHistoryEntry{e(big+"1", ""), e(big+"2", "")}, e(big+"3", ""), 50, 9000)
 	if len(out) != 2 || len(raw) > 9000 {
 		t.Fatalf("bayt duvarı: len=%d raw=%d", len(out), len(raw))
+	}
+}
+
+func TestMetricsHistoryStar(t *testing.T) {
+	e := func(q string, star bool) metricsHistoryEntry {
+		return metricsHistoryEntry{Query: q, Status: "ok", Star: star}
+	}
+	names := func(in []metricsHistoryEntry) string {
+		var out []string
+		for _, x := range in {
+			n := x.Query
+			if x.Star {
+				n += "*"
+			}
+			out = append(out, n)
+		}
+		return strings.Join(out, ",")
+	}
+	cur := []metricsHistoryEntry{e("c", false), e("b", false), e("a", false)}
+	out, _, _ := metricsHistoryStar(cur, e("a", true), 2, 1<<20)
+	if names(out) != "c,b,a*" || cur[2].Star {
+		t.Fatalf("yıldız sırayı bozmaz, girdiyi değiştirmez: %s", names(out))
+	}
+	// Yıldızlı sınırdan düşmez; yeniden koşunca yıldızı kalır.
+	out, _, _ = metricsHistoryPush(out, e("d", false), 2, 1<<20)
+	if names(out) != "d,c,a*" {
+		t.Fatalf("sınır: %s", names(out))
+	}
+	out, _, _ = metricsHistoryPush(out, e("a", false), 2, 1<<20)
+	if names(out) != "a*,d,c" {
+		t.Fatalf("yeniden koşu: %s", names(out))
+	}
+	out, _, _ = metricsHistoryStar(out, e("eski", true), 2, 1<<20)
+	if names(out) != "eski*,a*,d,c" {
+		t.Fatalf("listeden düşmüş sorgu yıldızlanınca eklenir: %s", names(out))
+	}
+	if _, _, err := metricsHistoryStar(out, e("d", true), 2, 1<<20); err == nil {
+		t.Fatal("yıldız sınırı")
+	}
+	if out, _, _ = metricsHistoryStar(out, e("a", false), 2, 1<<20); names(out) != "eski*,a,d" {
+		t.Fatalf("yıldız kalkınca sınır yine geçerli: %s", names(out))
+	}
+	// Bayt duvarında önce yıldızsız düşer.
+	big := strings.Repeat("x", 3000)
+	out, _, _ = metricsHistoryPush([]metricsHistoryEntry{e(big+"1", false), e(big+"2", true)}, e(big+"3", false), 50, 7000)
+	if len(out) != 2 || !out[1].Star {
+		t.Fatalf("bayt duvarı yıldızlıyı düşürdü: %d", len(out))
 	}
 }
 
@@ -115,6 +163,13 @@ func TestMetricsHistoryEndpoints(t *testing.T) {
 	}
 	if !resp.Enabled || resp.MaxEntries != 50 || len(resp.Entries) != 2 || resp.Entries[0].Query != "up)" || resp.Entries[0].Col != 3 || resp.Entries[1].Series != 4 || resp.Entries[1].At == 0 {
 		t.Fatalf("GET: %+v", resp)
+	}
+	star := httptest.NewRecorder()
+	mux.ServeHTTP(star, promqlAs(httptest.NewRequest("PUT", "/api/metrics/history/star", bytes.NewBufferString(`{"q":"sum(rate(up[5m]))","star":true}`)), "u1", "viewer"))
+	resp = metricsHistoryResponse{}
+	_ = json.Unmarshal(do("GET", "", "u1").Body.Bytes(), &resp)
+	if star.Code != 200 || len(resp.Entries) != 2 || !resp.Entries[1].Star || resp.Entries[1].Series != 4 {
+		t.Fatalf("yıldız: %d %+v", star.Code, resp.Entries)
 	}
 	// başka kullanıcı görmez
 	resp = metricsHistoryResponse{}

@@ -32,6 +32,7 @@ import { useDebouncedValue } from '@/lib/perf/useDebouncedValue';
 import type { MetricsCapabilities, MetricsTSDBEntry, MetricsTopQuery } from '@/lib/types';
 import { t, useLang } from '@/lib/i18n';
 import { readUrlParams } from '@/lib/urlParams';
+import { CARDINALITY_TOPN, cardinalityOptions } from './tileRun';
 import { BrowseCharts } from './BrowseCharts';
 import {
   applyBrowse, applyDiscover, BROWSE_URL, decodeDiscover, fmtCount, fmtShare, highCardinality, labelRows, metricRows, openInExplorerSearch, searchMatch,
@@ -39,7 +40,7 @@ import {
 } from '@/lib/metricsExplorer/discover';
 
 const CARD_TTL = 10 * 60_000;
-const TOPN = 50;
+const TOPN = CARDINALITY_TOPN;
 
 const KIND_OPTS: { value: DiscoverKind; label: string }[] = [
   { value: 'all', label: 'Hepsi' }, { value: 'counter', label: 'Sayaç' }, { value: 'gauge', label: 'Gösterge' }, { value: 'histogram', label: 'Histogram' },
@@ -94,11 +95,7 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
   // Grafikler ağır metriği bu listeden tanır: arama yazdıkça yeniden okunmasın.
   const match = charts ? undefined : searchMatch(p.q, p.match);
 
-  const card = useQuery({
-    queryKey: ['mx-disc-card', match ?? '', clusterArg ?? ''],
-    queryFn: ({ signal }) => api.metricsDiscoverCardinality({ topN: TOPN, match, cluster: clusterArg }, signal),
-    staleTime: CARD_TTL,
-  });
+  const card = useQuery(cardinalityOptions(match, clusterArg));
   const names = useQuery({
     queryKey: ['mx-disc-names', p.q, p.service, clusterArg ?? ''],
     queryFn: ({ signal }) => api.metricNamesSearch(p.service, p.q || undefined, TOPN, 0, undefined, { cluster: clusterArg, signal }),

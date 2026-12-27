@@ -782,6 +782,10 @@ export const api = {
     request<{ ok: boolean; stored: boolean }>('/api/metrics/history', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e),
     }),
+  metricsHistoryStar: (e: { q: string; cluster?: string; star: boolean }) =>
+    request<{ ok: boolean; stored: boolean }>('/api/metrics/history/star', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e),
+    }),
   metricsHistoryClear: () => request<{ ok: boolean }>('/api/metrics/history', { method: 'DELETE' }),
   metricsDiscoverTopQueries: (p: { topN?: number; maxLifetime?: string }, signal?: AbortSignal) =>
     get<import('./types').MetricsDiscoverTopQueries>(withMetricSource(`/api/metrics/discover/top-queries?${qs(p)}`), signal),

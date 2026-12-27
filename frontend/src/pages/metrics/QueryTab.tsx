@@ -38,7 +38,10 @@ import { useServiceDeploys } from '@/lib/queries/services';
 import { useUrlParams } from '@/lib/urlParams';
 import { t, useLang } from '@/lib/i18n';
 import { pointPivot, pointWindow } from '@/lib/metricsExplorer/pointPivot';
-import { BreakdownPanel } from './BreakdownPanel';
+import { NearPanel } from './NearPanel';
+import { RecentMenu } from './RecentMenu';
+import { explainQuery } from '@/lib/metricsExplorer/explain';
+import { useContentWidth } from '@/lib/useContentWidth';
 import { LazyMount } from '@/components/LazyMount';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
 
@@ -53,6 +56,7 @@ export interface QueryTabProps {
   canEdit: boolean;
 }
 
+const HISTORY_SETTLE_MS = 5_000;
 let panelSeq = 0;
 const newPanelId = () => `mx${Date.now().toString(36)}${(panelSeq++).toString(36)}`;
 
@@ -73,7 +77,8 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
 
   // Builder yazdıkça çalışır: 300 ms debounce (audit §4).
   const debounced = useDebouncedValue(model, model.mode === 'builder' ? 300 : 0);
-  const plan = useMemo(() => planRun(debounced, rangeSec), [debounced, rangeSec]);
+  const width = useContentWidth();
+  const plan = useMemo(() => planRun(debounced, rangeSec, width), [debounced, rangeSec, width]);
   const thanosAllowed = canEdit;
   const rawResults = useMetricsRun({ plan, from, to, cluster: scopeOn || plan.src === 'thanos' ? cluster : '', thanosAllowed });
 
@@ -105,6 +110,22 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
       ...(r.error?.line ? { line: r.error.line, col: r.error.col } : {}),
     }).then(() => qc.invalidateQueries({ queryKey: METRICS_HISTORY_KEY }), () => { /* geçmiş yazılamadı: sorgu sonucu etkilenmez */ });
   }, [code0, scopeOn, cluster, qc]);
+  // Builder yazdıkça koştuğu için ara haller kaydedilmez: sorgu cevap verip
+  // 5 sn değişmeden durunca bir kez.
+  const kept = useRef('');
+  const settled = model.mode === 'builder' ? rawResults.find(r => r.item.kind === 'metric') : undefined;
+  const settledText = settled?.series && !settled.error && !settled.fetching ? settled.item.text : '';
+  useEffect(() => {
+    if (!settledText || kept.current === settledText) return;
+    const timer = setTimeout(() => {
+      kept.current = settledText;
+      api.metricsHistoryAdd({
+        q: settledText, ...(scopeOn ? { cluster } : {}),
+        status: 'ok', series: settled?.series?.length ?? 0, durationMs: settled?.meta?.tookMs ?? 0,
+      }).then(() => qc.invalidateQueries({ queryKey: METRICS_HISTORY_KEY }), () => { /* geçmiş yazılamadı: sorgu sonucu etkilenmez */ });
+    }, HISTORY_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [settledText]); // eslint-disable-line react-hooks/exhaustive-deps -- yalnız sorgu metni değişince; yenileme saati kayıt üretmez
   const runCode = (code: string) => {
     pending.current = { text: code.trim(), after: Date.now() };
     // Aynı metin: önbellekteki cevap yerine YENİDEN koş (Çalıştır = taze sonuç).
@@ -117,6 +138,8 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
     set({ mode: 'builder', queries: [{ ...r.query, id: 'A' }] });
     if (r.notes.length) toast.info(r.notes.join(' · '));
   };
+  // Son sorgular: builder biçimindeyse builder'da, değilse kod kipinde açılır.
+  const openRecent = (text: string) => (parseBuilderForm(text).ok ? toBuilder(text) : runCode(text));
   const codeErrPos = code0?.error?.pos !== undefined && model.mode === 'code'
     ? unsubstitutePos(model.code.trim(), plan.stepSec, code0.error.pos) : undefined;
 
@@ -168,6 +191,8 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
     const r = parseBuilderForm(model.code);
     return r.ok ? r.query : undefined;
   }, [model.mode, model.code, firstQ]);
+  const explained = (model.mode === 'builder' ? model.queries.filter(q => !q.hidden) : pivotQ ? [pivotQ] : [])
+    .map(q => ({ id: q.id, steps: explainQuery(q, plan.stepSec, lang) })).filter(x => x.steps.length > 0);
   const [point, setPoint] = useState<{ fromNs: number; toNs: number; sig: string } | null>(null);
   const pointSig = `${plan.items.map(i => i.query).join('\n')}|${plan.stepSec}|${cluster}`;
   const picked = point?.sig === pointSig ? point : null;
@@ -211,6 +236,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
             }}
             options={[{ value: 'builder', label: 'Builder' }, { value: 'code', label: 'MetricsQL' }]} />
           <span className="flex-1" />
+          <RecentMenu onOpen={openRecent} />
           <Button type="button" variant="outline" size="sm" onClick={() => setDashOpen(true)} disabled={!canEdit}
             title={canEdit ? undefined : 'Pano düzenleme editor ve üstü rol ister'}>Add to dashboard</Button>
           <Button type="button" variant="outline" size="sm" onClick={share}><Link2 aria-hidden="true" />Share</Button>
@@ -265,6 +291,14 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
               if (notes.length) toast.info(notes.join(' · '));
             }} />
         )}
+        {explained.length > 0 && (
+          <details className="mt-2 border-t pt-2 text-xs">
+            <summary className="cursor-pointer text-muted-foreground">{t('mxExplain.title', lang)}</summary>
+            {explained.map(({ id, steps }) => (
+              <ol key={id} className="m-0 mt-1 list-decimal pl-5 text-sm" aria-label={id}>{steps.map(s => <li key={s}>{s}</li>)}</ol>
+            ))}
+          </details>
+        )}
       </section>
 
       <ResultPanel model={model} results={results} stepSec={plan.stepSec}
@@ -282,7 +316,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
 
       {firstQ && (
         <LazyMount minHeight={200} rootMargin="0px">
-          <BreakdownPanel query={firstQ} onQuery={n => setQuery(firstQ.id, n)} from={from} to={to}
+          <NearPanel query={firstQ} onQuery={n => setQuery(firstQ.id, n)} from={from} to={to}
             cluster={scopeOn ? cluster : undefined} scopeLabel={scopeLabel} />
         </LazyMount>
       )}

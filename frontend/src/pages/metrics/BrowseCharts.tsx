@@ -21,17 +21,16 @@ import { Empty, Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
 import { seriesColor } from '@/lib/chartFmt';
 import { t, tf, useLang } from '@/lib/i18n';
-import { requestQueue } from '@/lib/perf/requestQueue';
 import { useDebouncedValue } from '@/lib/perf/useDebouncedValue';
 import type { MetricsBrowseRow } from '@/lib/types';
 import { applyBrowse, BROWSE_URL, decodeDiscover, fmtCount, openInExplorerSearch, type DiscoverKind } from '@/lib/metricsExplorer/discover';
 import { parseRunError } from '@/lib/metricsExplorer/run';
 import { isHeavy, sharedMax, tileQuery, tileRequest, tileSeries, tileTimes, tileWindow, type TileWindow } from '@/lib/metricsExplorer/tiles';
 import { readUrlParams } from '@/lib/urlParams';
+import { tileRunOptions } from './tileRun';
 
 const PAGE = 24;
 const KINDS: DiscoverKind[] = ['all', 'counter', 'gauge', 'histogram'];
-const runTile = requestQueue(4);
 
 export interface BrowseChartsProps {
   from: number;
@@ -133,12 +132,8 @@ function BrowseTile({ metric: m, service, cluster, w, width, href, series }: {
   const q = tileQuery(m, service);
   const req = tileRequest(q, w);
   const run = useQuery({
-    queryKey: ['mx-tile', req.query, w.from, w.to, w.stepSec, cluster ?? ''],
-    queryFn: ({ signal }) => runTile(() => api.metricPromql({ query: req.query, from: w.from, to: w.to, step: w.stepSec, cluster }, signal), signal),
+    ...tileRunOptions(req.query, w, cluster),
     enabled: series !== undefined && !heavy && w.from > 0,
-    staleTime: 60_000,
-    retry: false,
-    refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
   });
   const tile = useMemo(() => tileSeries(run.data?.series ?? [], w)[0], [run.data, w]);
