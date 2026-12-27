@@ -3,6 +3,9 @@ package chstore
 import (
 	"context"
 	"fmt"
+	"net"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -18,6 +21,26 @@ func (s *Store) InsertProfile(ctx context.Context, p *Profile) error {
 		p.LabelsKeys, p.LabelsValues,
 	); err != nil {
 		return fmt.Errorf("append profile: %w", err)
+	}
+	return batch.Send()
+}
+
+// InsertProfiles stores the profiles of one upload in a single batch. Goes
+// through async insert: at one upload per pod every 10 s a direct INSERT per
+// request would create a part each.
+func (s *Store) InsertProfiles(ctx context.Context, ps []*Profile) error {
+	batch, err := s.ingestWriteConn().PrepareBatch(asyncInsertCtx(ctx), "INSERT INTO profiles")
+	if err != nil {
+		return fmt.Errorf("prepare profiles: %w", err)
+	}
+	for _, p := range ps {
+		if err := batch.Append(
+			p.ProfileID, p.ServiceName, p.HostName, p.ProfileType,
+			p.StartTime, p.DurationNs, string(p.PprofData), p.SampleCount,
+			p.LabelsKeys, p.LabelsValues,
+		); err != nil {
+			return fmt.Errorf("append profile: %w", err)
+		}
 	}
 	return batch.Send()
 }
@@ -216,30 +239,67 @@ func (s *Store) ListProfilePayloads(ctx context.Context, f ProfileFilter) ([]Pro
 	return out, rows.Err()
 }
 
-// IterateProfilesForSpan streams every profile whose sample
-// window overlaps a span's window (same overlap rules as
-// FindProfilesForSpan), handing the pprof bytes inline so the
-// caller doesn't need a second GetProfileBytes per row.
-// Removes the N+1 round-trip pattern in
-// profileHotspotsForSpan (v0.5.340).
-func (s *Store) IterateProfilesForSpan(ctx context.Context, service string, spanStart, spanEnd time.Time, fn func(ProfilePayload) error) error {
-	tolStart := spanStart.Add(-profileSnapshotTolerance)
-	tolEnd := spanEnd.Add(profileSnapshotTolerance)
-
-	rows, err := s.telemetryReadConn().Query(ctx, `
-		SELECT profile_id, profile_type, start_time, duration_ns,
-		       host_name, pprof_data
-		FROM profiles
+// spanProfileWhere — span penceresiyle çakışan profiller. ptype boşsa tip
+// süzülmez. hosts span'in pod / sunucu adlarıdır: verilirse başka pod'un
+// profili elenir, adı olmayan profil kalır; verilmezse süzgeç yoktur.
+func spanProfileWhere(service string, spanStart, spanEnd time.Time, ptype string, hosts []string) (string, []any) {
+	where := `
 		WHERE service_name = ?
 		  AND (
 		    (duration_ns >  0 AND start_time <= ? AND addNanoseconds(start_time, duration_ns) >= ?)
 		    OR
 		    (duration_ns =  0 AND start_time >= ? AND start_time <= ?)
-		  )
+		  )`
+	args := []any{service, spanEnd, spanStart, spanStart.Add(-profileSnapshotTolerance), spanEnd.Add(profileSnapshotTolerance)}
+	if ptype != "" {
+		where += `
+		  AND profile_type = ?`
+		args = append(args, ptype)
+	}
+	if keys := profileHostKeys(hosts); len(keys) > 0 {
+		where += `
+		  AND (host_name = '' OR lower(host_name) IN (?) OR lower(splitByChar('.', host_name)[1]) IN (?))`
+		args = append(args, keys, keys)
+	}
+	return where, args
+}
+
+// profileHostKeys — küçük harf, tekrarsız; alan adlı sunucu adının kısa hali
+// de eklenir (span "sunucu.alan", profil "SUNUCU" yazabilir). IP kısaltılmaz.
+func profileHostKeys(hosts []string) []string {
+	var out []string
+	add := func(h string) {
+		if h != "" && !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	for _, h := range hosts[:min(len(hosts), 4)] {
+		h = strings.ToLower(strings.TrimSpace(h))
+		add(h)
+		if net.ParseIP(h) == nil {
+			short, _, _ := strings.Cut(h, ".")
+			add(short)
+		}
+	}
+	return out
+}
+
+// IterateProfilesForSpan streams every CPU profile (summing types would add
+// samples to allocated objects) whose sample window overlaps a span's window (same overlap rules as
+// FindProfilesForSpan), handing the pprof bytes inline so the
+// caller doesn't need a second GetProfileBytes per row.
+// Removes the N+1 round-trip pattern in
+// profileHotspotsForSpan (v0.5.340).
+func (s *Store) IterateProfilesForSpan(ctx context.Context, service string, spanStart, spanEnd time.Time, hosts []string, fn func(ProfilePayload) error) error {
+	where, args := spanProfileWhere(service, spanStart, spanEnd, "cpu", hosts)
+
+	rows, err := s.telemetryReadConn().Query(ctx, `
+		SELECT profile_id, profile_type, start_time, duration_ns,
+		       host_name, pprof_data
+		FROM profiles `+where+`
 		ORDER BY start_time DESC
 		LIMIT 20
-		SETTINGS max_execution_time = 5`,
-		service, spanEnd, spanStart, tolStart, tolEnd)
+		SETTINGS max_execution_time = 5`, args...)
 	if err != nil {
 		return err
 	}
@@ -270,22 +330,15 @@ func (s *Store) IterateProfilesForSpan(ctx context.Context, service string, span
 //     within ±tolerance of the span — most recent first.
 const profileSnapshotTolerance = 30 * time.Second
 
-func (s *Store) FindProfilesForSpan(ctx context.Context, service string, spanStart, spanEnd time.Time) ([]ProfileRow, error) {
-	tolStart := spanStart.Add(-profileSnapshotTolerance)
-	tolEnd := spanEnd.Add(profileSnapshotTolerance)
+func (s *Store) FindProfilesForSpan(ctx context.Context, service string, spanStart, spanEnd time.Time, hosts []string) ([]ProfileRow, error) {
+	where, args := spanProfileWhere(service, spanStart, spanEnd, "", hosts)
 
 	rows, err := s.telemetryReadConn().Query(ctx, `
 		SELECT profile_id, service_name, host_name, profile_type,
 		       start_time, duration_ns, sample_count
-		FROM profiles
-		WHERE service_name = ?
-		  AND (
-		    (duration_ns >  0 AND start_time <= ? AND addNanoseconds(start_time, duration_ns) >= ?)
-		    OR
-		    (duration_ns =  0 AND start_time >= ? AND start_time <= ?)
-		  )
+		FROM profiles `+where+`
 		ORDER BY start_time DESC
-		LIMIT 20`, service, spanEnd, spanStart, tolStart, tolEnd)
+		LIMIT 20`, args...)
 	if err != nil {
 		return nil, err
 	}

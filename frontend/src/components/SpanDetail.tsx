@@ -26,7 +26,7 @@ import { useDBStmtDetail } from '@/lib/queries/databases'; // v0.10.1956
 import { useT, useLang } from '@/lib/i18n';
 import { BreakdownBar, KindBadge } from './KindBadge';
 import { useEntityEnabled, useEntityPaths, useStackFrameLinks } from '@/lib/queries';
-import { useSpanProfiles, useSpanHotspots, useSpanBaselineP50 } from '@/lib/queries/spans';
+import { useSpanProfiles, useSpanHotspots, spanHosts, useSpanBaselineP50 } from '@/lib/queries/spans';
 import { useTracePanelLogs } from '@/lib/queries/logs';
 import { StackTrace } from './StackTrace';
 import { runningVersion } from '@/lib/runningVersion'; // v0.10.590
@@ -103,14 +103,14 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
 
   // Trace-to-profile: look up profiles whose window overlaps this span
   // 2026-11-21 — effect-fetch → lib/queries (signal ile iptal; hata = boş).
-  const profilesQ = useSpanProfiles(span.serviceName, span.startTime, span.endTime);
+  const profilesQ = useSpanProfiles(span.serviceName, span.startTime, span.endTime, spanHosts(span));
   const profiles: ProfileRow[] = profilesQ.data ?? [];
   // Aggregated hotspots over the span's window — same merge as
   // the Profiling page does for a service, but bounded to the
   // few profiles whose sample window touched this span. Lets
   // the operator see "what burned CPU during this span" inline,
   // without leaving the trace.
-  const hotspotsQ = useSpanHotspots(span.serviceName, span.startTime, span.endTime, 10);
+  const hotspotsQ = useSpanHotspots(span.serviceName, span.startTime, span.endTime, 10, spanHosts(span));
   const spanHotspots: SpanHotspotsResponse | null = hotspotsQ.data ?? null;
 
   // Trace-to-logs: fetch logs for the whole trace, not just

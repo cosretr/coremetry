@@ -37,8 +37,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...mod,
     api: {
       ...(mod.api as Record<string, unknown>),
-      profilesForSpan: (_s: string, _a: number, _b: number, signal?: AbortSignal) => rec('profiles', signal, null),
-      spanHotspots: (_s: string, _a: number, _b: number, _t: number, signal?: AbortSignal) => rec('hotspots', signal, { frames: [] }),
+      profilesForSpan: (_s: string, _a: number, _b: number, _h: string[], signal?: AbortSignal) => rec('profiles', signal, null),
+      spanHotspots: (_s: string, _a: number, _b: number, _t: number, _h: string[], signal?: AbortSignal) => rec('hotspots', signal, { frames: [] }),
       serviceOperations: (_s: string, _r: unknown, _n: boolean, _c: boolean, _e: string, signal?: AbortSignal) =>
         rec('ops', signal, [
           { name: 'GET /users/{id}', p50DurationMs: 12 },

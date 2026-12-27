@@ -495,6 +495,9 @@ export interface ServicesPageOpts {
   compare?: 'prior';
 }
 
+// Span'in pod / sunucu adları: tekrarlanan `host` parametresi.
+const hostParams = (hosts: string[]) => hosts.map(h => `&host=${encodeURIComponent(h)}`).join('');
+
 export const api = {
   // `name` is an optional case-insensitive substring filter applied
   // server-side BEFORE the limit clamp, so a service in the long
@@ -3868,10 +3871,10 @@ export const api = {
 
   profiles:        (params: ProfilesParams) => get<ProfileRow[] | null>(`/api/profiles?${qs(params)}`),
   profile:         (id: string, signal?: AbortSignal) => get<ProfileDetail>(`/api/profiles/${id}`, signal),
-  profilesForSpan: (service: string, startNs: number, endNs: number, signal?: AbortSignal) =>
-    get<ProfileRow[] | null>(`/api/profiles/by-span?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}`, signal),
-  spanHotspots: (service: string, startNs: number, endNs: number, top = 10, signal?: AbortSignal) =>
-    get<SpanHotspotsResponse>(`/api/profiles/by-span/hotspots?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}&top=${top}`, signal),
+  profilesForSpan: (service: string, startNs: number, endNs: number, hosts: string[] = [], signal?: AbortSignal) =>
+    get<ProfileRow[] | null>(`/api/profiles/by-span?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}${hostParams(hosts)}`, signal),
+  spanHotspots: (service: string, startNs: number, endNs: number, top = 10, hosts: string[] = [], signal?: AbortSignal) =>
+    get<SpanHotspotsResponse>(`/api/profiles/by-span/hotspots?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}&top=${top}${hostParams(hosts)}`, signal),
   profileHotspots: (params: { service: string; type?: string; from: number; to: number; limit?: number; top?: number }) =>
     get<ProfileHotspotsResponse>(`/api/profiles/hotspots?${qs(params)}`),
 

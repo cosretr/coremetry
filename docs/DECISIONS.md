@@ -19176,3 +19176,14 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   cluster Explore'dan `/traces`'e `?cluster=` ile değil kural çipiyle gider; `?cluster=` düz kolona iner, liste panelden dar kalırdı.
 - **S2: formül grup başına hesaplanır.** Eşleşmeyen grup çizilmez, sayısı yazılır; "Diğer" formüle girmez. Eşik cümlesi "istek" değil
   "kayıt" der: eşik saklanan span'i sayar, örneklemede istek sayısı daha büyüktür.
+
+## 2026-12-27 — Pyroscope Java agent profili: JFR alt süreçte pprof'a çevrilir
+- `POST /ingest` multipart içindeki gzip'li JFR'ı `grafana/jfr-parser` ile çevirir, tip başına bir satır yazar (cpu, wall, alloc, lock). Ham JFR hiçbir yolda saklanmaz ve
+  loglanmaz: JVM argümanlarını düz metin taşır. `/v1/profiles` ham JFR'ı 415 ile reddeder; pprof ve collapsed değişmedi. Belge: `docs/profiling/pyroscope-ingest-audit.md`.
+- **Çevirme aynı ikilinin alt sürecinde** (`internal/jfrconv`; `main`'in ilk satırı `RunChildIfRequested`). Ayrıştırıcı dosyadaki sayılara güveniyor: 70 KB'lık hazırlanmış gövde
+  sonsuz döngü ya da onlarca GB ayırma üretiyor, `recover` ikisini de yakalamaz ve uç kimliksiz. Süre 10 sn, bellek 256 MB, aynı anda 4. Elenen: 17 bin satırlık kütüphaneyi kopyalayıp yamamak.
+- **Kalıcı hata 400 / 413 / 415, geçici hata 429 / 503:** agent yalnız 429 ve 5xx'i yeniden dener. Büyük gövde okunup atılır; okunmadan kapatılan bağlantıyı agent ağ hatası sayıp yeniden denerdi.
+- **Servis adı:** gövde JFR ise ad bölünmez (`orders.cpu` kalır), tip JFR'dan gelir. Eski pprof istemcisinde `app.cpu` → `app` + `cpu`.
+- pprof'un ilk değeri her tipte sayıdır (ekranlar yalnız onu okur); ikinci değer ns ya da bayttır.
+- **Span paneli "Top methods" yalnız `cpu` toplar** ve profili pod adıyla eşler (`k8s.pod.name`, `host.name`; büyük/küçük harf ve alan adı farkı sayılmaz). Adı olmayan profil ya da span'de pod'a bakılmaz.
+- `/ingest` kimliksiz kalır (operatör); ingest rolü olmayan pod 501 döner.

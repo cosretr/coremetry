@@ -40,6 +40,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/elasticml"
 	"github.com/cilcenk/coremetry/internal/entity"
 	"github.com/cilcenk/coremetry/internal/evaluator"
+	"github.com/cilcenk/coremetry/internal/jfrconv"
 	"github.com/cilcenk/coremetry/internal/ldap"
 	"github.com/cilcenk/coremetry/internal/loginsummary"
 	"github.com/cilcenk/coremetry/internal/logstore"
@@ -254,6 +255,8 @@ func runCHSubcommand(args []string) {
 }
 
 func main() {
+	jfrconv.RunChildIfRequested() // çocuk süreçse JFR çevirir ve çıkar
+
 	// `coremetry ch "<SQL>"` — run a one-off query against the CONFIGURED
 	// ClickHouse from inside the pod and print tab-separated rows, then exit.
 	// A built-in alternative to bundling a 460 MB clickhouse-client: it reuses

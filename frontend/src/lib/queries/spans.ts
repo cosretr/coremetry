@@ -12,10 +12,10 @@ import type { SpanExemplar, ProfileRow, SpanHotspotsResponse, OperationSummary }
 // okumasında tekrar = operatörün çoktan geçtiği span'in gecikmiş cevabı).
 
 // Trace-to-profile: penceresi span'le çakışan profiller.
-export function useSpanProfiles(service: string, startNs: number, endNs: number) {
+export function useSpanProfiles(service: string, startNs: number, endNs: number, hosts: string[] = []) {
   return useQuery<ProfileRow[]>({
-    queryKey: keys.spans.profiles(service, startNs, endNs),
-    queryFn: async ({ signal }) => (await api.profilesForSpan(service, startNs, endNs, signal)) ?? [],
+    queryKey: keys.spans.profiles(service, startNs, endNs, hosts),
+    queryFn: async ({ signal }) => (await api.profilesForSpan(service, startNs, endNs, hosts, signal)) ?? [],
     enabled: !!service && !!startNs,
     staleTime: 60_000,
     retry: false,
@@ -23,11 +23,17 @@ export function useSpanProfiles(service: string, startNs: number, endNs: number)
   });
 }
 
+// Profilin pod adıyla eşleşecek adlar. İkisi de yoksa boş: sunucu pod'a bakmaz.
+export function spanHosts(span: { hostName?: string; resourceAttributes?: Record<string, string> | null }): string[] {
+  const names = [span.resourceAttributes?.['k8s.pod.name'], span.hostName].filter((h): h is string => !!h);
+  return [...new Set(names)];
+}
+
 // Span penceresindeki birleşik CPU hotspot'ları (ilk `top`).
-export function useSpanHotspots(service: string, startNs: number, endNs: number, top = 10) {
+export function useSpanHotspots(service: string, startNs: number, endNs: number, top = 10, hosts: string[] = []) {
   return useQuery<SpanHotspotsResponse | null>({
-    queryKey: keys.spans.hotspots(service, startNs, endNs, top),
-    queryFn: async ({ signal }) => (await api.spanHotspots(service, startNs, endNs, top, signal)) ?? null,
+    queryKey: keys.spans.hotspots(service, startNs, endNs, top, hosts),
+    queryFn: async ({ signal }) => (await api.spanHotspots(service, startNs, endNs, top, hosts, signal)) ?? null,
     enabled: !!service && !!startNs,
     staleTime: 60_000,
     retry: false,
