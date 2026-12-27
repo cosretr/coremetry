@@ -254,6 +254,22 @@ service:
 	}
 	kept := yaml()
 
+	// As an older version registered it: no restart after an error.
+	service := func(f func(*mgr.Service)) {
+		t.Helper()
+		m, s, err := openAgentService()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { s.Close(); _ = m.Disconnect() }()
+		f(s)
+	}
+	service(func(s *mgr.Service) {
+		if err := s.SetRecoveryActionsOnNonCrashFailures(false); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	second := pack("second", "\nnext")
 	install(second, 0, upgraded...)
 	if yaml() != kept {
@@ -270,6 +286,7 @@ service:
 			t.Errorf("agent.yaml after a refused choice:\n%s", yaml())
 		}
 	}
+	service(func(s *mgr.Service) { checkRecovery(t, s) })
 	if fileSHA256(t, exe) != fileSHA256(t, filepath.Join(second, ExeName)) {
 		t.Error("the service still has the old file")
 	}

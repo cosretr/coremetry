@@ -406,6 +406,17 @@ listede kalır.
 - *Bilinen sınır:* HTTPS poll'da duran ajan sunucuda en çok ~6,5 dk "bağlı" görünür (düz HTTP'de veda mesajı yok).
 - *Yapılmadı:* K7 paket yükseltme, restart komutu, süreç envanteri (sunucu belgesi açık kararları S5, S7).
 
+**Dayanıklılık düzeltmeleri (2026-12-27).** İncelemede çıkan üç açık (operatör: "Agent'ı düzelt").
+- *Alıcılar (`internal/embedcol/receivers.go`):* upstream Collector tek alıcının `Start` hatasında tümden kapanır. Gömülü Collector'da
+  `otlp`, `hostmetrics`, `iis` ve `windowsperfcounters` sarmalandı: hata o alıcıda kalır, 2 sn'den 1 dk'ya katlanan aralıkla yenisi
+  kurulup denenir. Durum `delivery.json`'a yazılır, ajan onu `agent.log`, Event Log (120) ve sağlığa (`receivers` bileşeni; kök
+  sağlıksız, ama veri hiç gitmiyorsa `delivery:` önce gelir) taşır. `windowseventlog` bilerek dışarıda: açılmayan kanalda Collector'ın
+  kapanması uzak ayarın geri alınma işaretidir. Bir IIS sayacı bozuksa bütün `iis.*` eksik kalır (upstream hepsini tek seferde açar).
+- *Servis:* `SERVICE_CONFIG_FAILURE_ACTIONS_FLAG` açık: hata koduyla kapanış da 10/30/60 sn, sonra 5 dk'da bir yeniden başlatılır.
+  `install`, paketle yükseltme ve `enable` yazar.
+- *Log:* yeniden adlandırma başarısız olursa aynı dosyaya yazılır, dakikada bir yeniden denenir, dosya iki katına çıkarsa boşaltılır
+  (disk sınırı akış başına en çok bir `LogMaxBytes` artar). Collector çıktısını kopyalayan boru yazma hatasında kapanmaz.
+
 ## Operatör kararları
 1. **S1 — OneAgent'lı .NET (Core) süreçte startup-hook kipi (risk kabulü).** (a) Hayır: OneAgent'lı her süreç
    `engelli`, OTel'e geçiş yalnız OneAgent derin izleme kapatılınca **(öneri)**; (b) evet, profiler'sız hook kipi
