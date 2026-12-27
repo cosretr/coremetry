@@ -1,9 +1,0 @@
-/* TraceGroupedWaterfall.css — v0.10.2549: bileşenin kendi dosyası; görünüm
-   tembel parça olduğu için ilk yük CSS bütçesine girmez. v0.10.2554 — satırlar
-   klasik şelalenin (.wf-*); burada yalnız not ve satır içi grup özeti. */
-.tgw { margin-top: var(--sp-2); }
-.tgw-note { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; font-size: var(--fs-sm); color: var(--text3); }
-.tgw-detail { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
-.tgw-stats { display: flex; flex-wrap: wrap; gap: var(--sp-4); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.tgw-stat__k { color: var(--text3); }
-.tgw-err { color: var(--err); }

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework><LangVersion>latest</LangVersion>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects><GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+    <DsVer>8.0.1</DsVer><JsonVer>8.0.5</JsonVer><LogVer>8.0.1</LogVer><PbVer>3.25.3</PbVer>
+  </PropertyGroup>
+  <ItemGroup><Reference Include="System.Web" />
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="$(DsVer)" />
+    <PackageReference Include="System.Text.Json" Version="$(JsonVer)" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="$(LogVer)" />
+    <PackageReference Include="Google.Protobuf" Version="$(PbVer)" />
+  </ItemGroup>
+</Project>

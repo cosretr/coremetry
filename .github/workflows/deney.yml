@@ -1,0 +1,19 @@
+# Geçici deney: ön denetimin neyi durduracağını seçmek için. main'e girmez.
+name: iis-deney
+on:
+  push:
+    branches: [iis-deney-gecici]
+permissions:
+  contents: read
+jobs:
+  uyum:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: IIS
+        shell: pwsh
+        run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools | Out-Null
+      - name: deney
+        shell: powershell
+        run: ./x/uyum.ps1
