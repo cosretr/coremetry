@@ -175,6 +175,9 @@ func (w world) against(p iispool.Pool, r *record, foreign string) Reason {
 	}
 	slices.Sort(names)
 	for _, n := range names {
+		if v := p.Env[n]; strings.EqualFold(n, varPrecompiled) && !r.written() && v != "" && v != "0" && !strings.EqualFold(v, "false") {
+			return Reason{"derlenmiş-kod", "havuzda " + n + " açık; izleme onunla birlikte açılırsa uygulama hata verirdi"}
+		}
 		if up := strings.ToUpper(n); ours[up] && !r.holds(up, p.Env[n]) {
 			if up == varProfiler && !strings.EqualFold(p.Env[n], profilerCLSID) {
 				return Reason{codeProfiler, "havuzda başka bir profiler tanımlı (COR_PROFILER)"}

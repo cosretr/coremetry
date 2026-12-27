@@ -231,6 +231,8 @@ Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`s
 - **Denetim** yalnız okur: `web.config` (`runtime/assemblyBinding`) ve `bin` klasöründe adı pakettekilerle aynı olan DLL'lerin kimliği. Sonuç üçtür:
   izlenemez (kendi OpenTelemetry'si; paketteki sürümü daha eskiye yönlendiren `bindingRedirect`; dosyaları okunamıyor), not (izlenirken yeni ana
   sürümle çalışacak kitaplıklar), sessiz.
+- **Hazır derlenmiş kod:** havuzda `OTEL_DOTNET_AUTO_CLR_ENABLE_NGEN` açıksa izlenemez. Ölçülen: bu ayarla bileşen `OpenTelemetry` kitaplığını
+  bulamıyor ve uygulama 500 veriyor. Varsayılan kapalıdır.
 - **Ne zaman:** `pools`, kurulum sorusu ve havuza ilk yazıştan hemen önce. Paket sürümleri exe'nin içindeki arşivden okunur.
 - **İzlenen havuz geri alınmaz:** çalıştığı görülmüştür; bulunan şey not olarak yazılır.
 - **Görülmeyen:** `machine.config` ve üst klasörün `web.config`'i, `bin` dışından yüklenen ya da kodla seçilen kitaplık (`AssemblyResolve`,

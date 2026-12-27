@@ -149,6 +149,7 @@ func TestWritesNothingWithoutPreconditions(t *testing.T) {
 		{"other OpenTelemetry", "OrdersPool", codeProfiler, func(f *fakeIIS) { f.extra = []string{`C:\otel\win-x64\` + nativeDLL}; f.start("OrdersPool", true) }},
 		{"process not readable", "OrdersPool", "süreç-okunamadı", func(f *fakeIIS) { f.start("OrdersPool", true).Err = "access denied" }},
 		{"pool profiler", "OrdersPool", codeProfiler, func(f *fakeIIS) { f.setEnv("COR_PROFILER", "{0}") }},
+		{"precompiled code allowed", "OrdersPool", "derlenmiş-kod", func(f *fakeIIS) { f.setEnv("OTEL_DOTNET_AUTO_CLR_ENABLE_NGEN", "true") }},
 		{"pool variable", "OrdersPool", "değişken-dolu", func(f *fakeIIS) { f.setEnv("otel_service_name", "x") }},
 		{"own tracing", "OrdersPool", "kendi-izlemesi", func(f *fakeIIS) { f.files[`C:\shop`] = AppFiles{Auto: true} }},
 		{"folder not readable", "OrdersPool", "uygulama-okunamadı", func(f *fakeIIS) { f.unread[`C:\shop`] = errBoom }},
