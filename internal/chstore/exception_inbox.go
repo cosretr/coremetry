@@ -484,19 +484,22 @@ func (s *Store) UpsertExceptionGroups(ctx context.Context, gs []ExceptionGroup) 
 		return err
 	}
 	merged := make([]ExceptionGroup, 0, len(gs))
+	trackP1 := s.hasExP1EntryCols.Load()
+	var cfg ExceptionTriageConfig
+	if trackP1 {
+		cfg = s.GetExceptionTriage(ctx)
+	}
 	for _, g := range gs {
 		var prev *ExceptionGroup
 		if e, ok := existing[g.Fingerprint]; ok {
 			ee := e
 			prev = &ee
 		}
-		merged = append(merged, mergeExceptionGroup(g, prev))
-	}
-	if s.hasExP1EntryCols.Load() {
-		cfg := s.GetExceptionTriage(ctx)
-		for i := range merged {
-			stampExceptionP1Entry(&merged[i], cfg)
+		m := mergeExceptionGroup(g, prev)
+		if trackP1 {
+			stampExceptionP1Entry(&m, g, prev, cfg)
 		}
+		merged = append(merged, m)
 	}
 	// v0.10.1092 — TEK batch INSERT: grup başına ayrı INSERT'te yarıda düşen
 	// yazım bir kısmı yazılmış ARTIMI bırakıyordu; çağıran (imleçli Oracle

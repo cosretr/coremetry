@@ -42,6 +42,11 @@ const (
 	ExP1SurgeMinHour = 30
 
 	exP1EntryWindow = ExP1EntryDays * 24 * time.Hour
+
+	// exP1BulkHour — P1EntryAt = 0 iken P1EntryBy: grubun son saat sayacı toplu
+	// bir artım taşıyor (yenileme uzun süre durduktan sonra saatleri birden okudu).
+	// Sayaç bir saatin ölçüsü değildir, hızlanma sayılmaz; saat dönünce silinir.
+	exP1BulkHour = "bulk"
 )
 
 // exceptionBurstFloor — ömür bundan kısaysa bu değer kullanılır: "bir anda
@@ -85,7 +90,7 @@ func exceptionP1Entry(g ExceptionGroup, cfg ExceptionTriageConfig) string {
 	if time.Duration(g.LastSeen-start) <= exP1EntryWindow {
 		return cause
 	}
-	if g.HourCount >= ExP1SurgeMinHour && float64(g.HourCount) >= ExP1SurgeFactor*exHourlyAvg(g) {
+	if g.P1EntryBy != exP1BulkHour && g.HourCount >= ExP1SurgeMinHour && float64(g.HourCount) >= ExP1SurgeFactor*exHourlyAvg(g) {
 		return ExP1Surge
 	}
 	return ""
@@ -100,10 +105,17 @@ func ExceptionP1EntryCause(g ExceptionGroup, cfg ExceptionTriageConfig) string {
 	return exceptionP1Entry(g, cfg)
 }
 
-// stampExceptionP1Entry — SAF: birleşmiş satırın İLK girişini damgalar.
-func stampExceptionP1Entry(g *ExceptionGroup, cfg ExceptionTriageConfig) {
+// stampExceptionP1Entry — SAF: birleşmiş satırın İLK girişini damgalar. inc = bu
+// turun taramadan gelen satırı (FirstSeen..LastSeen artımın kapladığı süre), prev
+// = kayıtlı satır (nil = yeni grup).
+func stampExceptionP1Entry(g *ExceptionGroup, inc ExceptionGroup, prev *ExceptionGroup, cfg ExceptionTriageConfig) {
 	if g.P1EntryAt > 0 || IsOracleGroup(g.Fingerprint) || g.State == ExStateResolved || g.State == ExStateIgnored {
 		return
+	}
+	if time.Duration(inc.LastSeen-inc.FirstSeen) > time.Hour {
+		g.P1EntryBy = exP1BulkHour
+	} else if prev != nil && g.HourStart > prev.HourStart {
+		g.P1EntryBy = ""
 	}
 	if by := exceptionP1Entry(*g, cfg); by != "" {
 		g.P1EntryAt, g.P1EntryBy = g.LastSeen, by

@@ -79,8 +79,9 @@ func TestExceptionP1Entry(t *testing.T) {
 func TestExceptionP1EntryIsRemembered(t *testing.T) {
 	cfg := DefaultExceptionTriage()
 	step := func(prev *ExceptionGroup, at int64, inc uint64) ExceptionGroup {
-		m := mergeExceptionGroup(ExceptionGroup{Fingerprint: "fp", Type: "java.io.IOException", FirstSeen: at, LastSeen: at, Occurrences: inc}, prev)
-		stampExceptionP1Entry(&m, cfg)
+		in := ExceptionGroup{Fingerprint: "fp", Type: "java.io.IOException", FirstSeen: at, LastSeen: at, Occurrences: inc}
+		m := mergeExceptionGroup(in, prev)
+		stampExceptionP1Entry(&m, in, prev, cfg)
 		return m
 	}
 	// Yeni grup: 3. günde 500'ü geçer, 40 gün sonra hâlâ damlar.
@@ -118,9 +119,32 @@ func TestExceptionP1EntryIsRemembered(t *testing.T) {
 	} {
 		x := p1tOld(func(g *ExceptionGroup) { g.HourCount = 5000 })
 		edit(&x)
-		if stampExceptionP1Entry(&x, cfg); x.P1EntryAt != 0 {
+		if stampExceptionP1Entry(&x, x, nil, cfg); x.P1EntryAt != 0 {
 			t.Errorf("damga almamalıydı: %s %s", x.Fingerprint, x.State)
 		}
+	}
+}
+
+// Yenileme 5 saat durup birden okuyunca damlayan grubun 5 saatlik artımı tek
+// saate yazılır; bu hızlanma değildir ve kalıcı P1 bırakmaz.
+func TestExceptionP1EntryIgnoresBulkHour(t *testing.T) {
+	cfg := DefaultExceptionTriage()
+	step := func(prev ExceptionGroup, first, last int64, n uint64) ExceptionGroup {
+		in := ExceptionGroup{Fingerprint: "fp", Type: prev.Type, FirstSeen: first, LastSeen: last, Occurrences: n}
+		m := mergeExceptionGroup(in, &prev)
+		stampExceptionP1Entry(&m, in, &prev, cfg)
+		return m
+	}
+	min := int64(time.Minute)
+	g := step(p1tOld(nil), p1tNow+min, p1tNow+5*p1tHour, 100) // olağan: saatte 20
+	g = step(g, p1tNow+5*p1tHour+min, p1tNow+5*p1tHour+2*min, 1)
+	if g.HourCount != 101 || g.P1EntryAt != 0 || ExceptionP1EntryCause(g, cfg) != "" {
+		t.Fatalf("toplu artım hızlanma sayıldı: %d %q", g.HourCount, ExceptionP1EntryCause(g, cfg))
+	}
+	// Saat dönünce ölçü yeniden geçerli.
+	g = step(g, p1tNow+6*p1tHour, p1tNow+6*p1tHour+min, 90)
+	if g.P1EntryBy != ExP1Surge {
+		t.Fatalf("sonraki saatin hızlanması kaçtı: %q", g.P1EntryBy)
 	}
 }
 

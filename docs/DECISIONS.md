@@ -19196,6 +19196,7 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **"P1 olan P1 kalır" korunur:** giriş `exception_groups`'a damgalanır (`p1_entry_at`, `p1_entry_by`), yalnız kapanışta silinir. Tek ana bakan sayım
   eksik kalırdı: hızlanma bir saat sonra, yenilik 8. günde kaybolur.
 - **Olağan saat** ömür boyu ortalamadır (sorgu gerektirmeyen tek ölçü). Gündüz yoğun, gece boş grup olağan gündüzüyle de girebilir; sayım nedene göre ayrılır.
+  Yenileme uzun durup saatleri birden okursa o saatin sayacı hızlanma sayılmaz.
 - **Yer:** Settings › Anomaly, Exception triyajı bölümünde bugünkü ve önerilen sayı yan yana. Liste, öncelik, rozet, bildirim aynı.
 - **Rozet notu:** Problems rozeti P1, P2 ve P3'ün toplamıdır (v0.10.2196); yeni kural açılsa rozet yalnız Kronik'e giden grup kadar iner.
 
