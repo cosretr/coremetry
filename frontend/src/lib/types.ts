@@ -12219,6 +12219,23 @@ export interface ExceptionTriageConfig {
   oracleP1MinOccurrences?: number;
 }
 
+// Önerilen P1 giriş kuralının sayımı (backend: api.exceptionP1Preview,
+// GET /api/settings/exception-triage/p1-preview). now = bugün P1; chronic
+// dışındaki nedenler önerilen kuralda P1 kalanlar.
+export interface ExceptionP1Counts {
+  now: number; new: number; returned: number; burst: number; surge: number; chronic: number;
+}
+export interface ExceptionP1Preview {
+  exceptions: ExceptionP1Counts;
+  httpErrors: ExceptionP1Counts;
+  tracked: boolean;
+  capped: boolean;
+  p1MinOccurrences: number;
+  entryDays: number;
+  surgeFactor: number;
+  surgeMinHour: number;
+}
+
 // v0.9.838 — ALERT PROBLEMİ öncelik merdiveninin vidaları (backend:
 // chstore.ProblemPriorityConfig / system_settings key "problem_priority").
 //
