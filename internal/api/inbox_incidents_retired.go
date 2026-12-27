@@ -50,7 +50,7 @@ func inboxKindsFromQuery(raw string, incidentsOn bool) []string {
 }
 
 // inboxReadsIncidents — SAF: incident kaynağı okunur mu ve katlama koşar mı.
-// Bugünkü koşullar (ignored pivotu ve db şeridi incident çekmez) + ana anahtar.
+// Bugünkü koşullar (ignored / chronic pivotu ve db şeridi incident çekmez) + ana anahtar.
 func inboxReadsIncidents(incidentsOn bool, statusFilter, subject string) bool {
-	return incidentsOn && statusFilter != "ignored" && subject == inboxSubjectService
+	return incidentsOn && statusFilter != "ignored" && statusFilter != inboxStatusChronic && subject == inboxSubjectService
 }

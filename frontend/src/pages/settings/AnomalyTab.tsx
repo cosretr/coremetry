@@ -701,7 +701,7 @@ function ExceptionTriageSection() {
       const saved = await api.putExceptionTriage(cfg);
       setCfg(saved);
       setRev(n => n + 1);
-      setFlash({ kind: 'ok', text: 'Kaydedildi — /inbox bir sonraki okumada yeni pencereleri kullanır.' });
+      setFlash({ kind: 'ok', text: 'Kaydedildi — /inbox bir sonraki okumada yeni ayarı kullanır.' });
     } catch (err) {
       setFlash({ kind: 'err', text: humanize(err) });
     } finally {
@@ -772,6 +772,15 @@ function ExceptionTriageSection() {
                 <b> Bu kapı v0.9.1189&apos;a kadar beş dakikalık bir uçurumun
                 ardındaydı</b> &mdash; 888 olaylık bir grup 1sa12dk sonra P1
                 olamıyordu; artık yukarıdaki P1 penceresini kullanıyor.
+              </>} />
+
+            <CheckboxField checked={!cfg.p1OldRule}
+              onCheckedChange={v => setCfg({ ...cfg, p1OldRule: !v })}
+              label={<>P1&apos;e yalnız yeni ya da hızlanan hatalar girsin</>}
+              hint={<>
+                Açıkken, hacim eşiğini aylar içinde geçen gruplar P1 olmaz; Problems&apos;ta <b>Kronik</b> görünümünde
+                durur, rozete girmez ve bildirim göndermez. Kapatınca eski kural döner: eşiği geçen her grup
+                kapatılana kadar P1&apos;dir ve hâlâ akan Kronik gruplar için bildirim gidebilir.
               </>} />
 
             <ExceptionP1Preview rev={rev} />
