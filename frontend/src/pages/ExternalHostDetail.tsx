@@ -52,7 +52,7 @@ import './external/ExternalHostDetail.css';
 //   • karolar /api/external/host `summary`'sinden (p50/p95/p99 + ortam +
 //     kapsam; liste satırını aramak için tüm listeyi çekmek kalktı),
 //   • grafikler sunucunun kovasıyla (1 dk ≤ 6 sa, 5 dk üstü — `bucketSec`;
-//     v0.10.2673: ≤ 1 sa canlı pencerede 10 sn — `trendBucketSec`;
+//     v0.10.2673: ≤ 3 sa canlı pencerede 10 sn — `trendBucketSec`;
 //     sayfada sabit kova yok), gecikme kartı p50/p95/p99,
 //   • yol tablosu sunucu sayfalı (/api/external/host/paths: arama, sıralama,
 //     metot süzgeci — operatör kararı "yol başına tek satır + metot

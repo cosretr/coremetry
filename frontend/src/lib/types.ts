@@ -256,7 +256,7 @@ export interface DBTrendPoint {
 // DBDetailTrend — v0.10.1095 — /database detay grafiklerinin yükü
 // (chstore.DBDetailTrend, GET /api/databases/detail/trend). Pencere ≤ 3 sa
 // ve db_summary_1m kapsıyorsa bucketSec=60 (source 'db_summary_1m'), aksi
-// 300 (db_summary_5m). v0.10.2672 — pencere ≤ 1 sa, başı son 24 sa içinde
+// 300 (db_summary_5m). v0.10.2672 — pencere ≤ 3 sa, başı son 24 sa içinde
 // ve db_summary_10s kapsıyorsa bucketSec=10 (source 'db_summary_10s'). points'te rps = kova çağrısı / bucketSec.
 // 2026-12-18 — nokta Avg ve P50'yi de taşır (aynı okuma; süre grafiği
 // Avg · P50 · P99). Çağrısız kova yükte YOK; ızgarayı istemci kurar
@@ -11425,10 +11425,12 @@ export interface DBStmtDetail {
   // Bucket width of the trend series in seconds (5m-grain multiple) —
   // densify sparse buckets against [fromNs, toNs] with this step.
   trendBucketSec?: number;
-  // v0.10.1525 — kaynağın kova ızgarası (60 = db_statement_summary_1m, ≤ 6 sa
-  // pencere; 300 = 5m) — ızgara başı buna hizalanır. Yoksa (eski sunucu) 300.
+  // v0.10.1525 — kaynağın kova ızgarası (10 = db_statement_summary_10s, ≤ 3 sa
+  // canlı; 60 = db_statement_summary_1m, ≤ 6 sa; 300 = 5m) — ızgara başı buna hizalanır. Yoksa (eski sunucu) 300.
   trendGrainSec?: number;
-  trendSource?: 'db_statement_summary_1m' | 'db_statement_summary_5m';
+  trendSource?: 'db_statement_summary_10s' | 'db_statement_summary_1m' | 'db_statement_summary_5m';
+  /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan kova çizilmez. */
+  settledToSec?: number;
   callers: DBStmtCaller[] | null;
   exemplars: { slowTraceId?: string; errorTraceId?: string } | null;
   /** v0.10.1960 — son 7 günün aynı saat dilimlerinden normal aralık; offsetSec = pencere başına (5 dk hizalı) göre. */
@@ -11867,7 +11869,7 @@ export interface ExternalHostDetail {
   outOfScope?: boolean;
   summary?: ExternalHostSummary;
   /**
-   * v0.10.2673 — trend serisinin kendi kaynağı ve kovası: ≤ 1 sa pencere,
+   * v0.10.2673 — trend serisinin kendi kaynağı ve kovası: ≤ 3 sa pencere,
    * başı son 24 sa içinde ve 10s tablo kapsıyorsa outbound_summary_10s / 10;
    * aksi source / bucketSec ile aynı. Eski topoloji kaynağında yok.
    */

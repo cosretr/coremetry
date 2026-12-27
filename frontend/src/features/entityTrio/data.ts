@@ -104,6 +104,8 @@ export interface RedSeries {
   win: RedWindow;
   /** Süre çizgisinde köprülenen en çok çağrısız dilim (span kaynağı). */
   bridge?: number;
+  /** Dilim genişliği, sn (span kaynağı) — panel başlığında "· 10 sn". */
+  bucketSec?: number;
   source: 'vm' | 'pod-seen' | 'span';
   /** Klasik kaynak seçiminin sonucu ve nedeni (ⓘ / kaynak seçici). */
   src?: { value: RedSrc; why: RedSrcWhy; forced: boolean; podSel?: string };
@@ -212,7 +214,7 @@ const meanOf = (ss: SpanMetricSeries[] | null | undefined) => { const v = ptsOf(
 function spanEndpointRed(row: EndpointRow | undefined, range: TimeRange, windowSec: number, pending: boolean, error: boolean): RedSeries {
   const ser = row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] };
   return {
-    state: pending ? 'pending' : error ? 'error' : row ? 'ok' : 'nometric', source: 'span', bridge: dbTrendBridgeBuckets(row?.sparkStepSec),
+    state: pending ? 'pending' : error ? 'error' : row ? 'ok' : 'nometric', source: 'span', bridge: dbTrendBridgeBuckets(row?.sparkStepSec), bucketSec: row?.sparkStepSec,
     rps: ser.calls, errPct: ser.errors, p95: ser.p95.length ? ser.p95 : ser.p99, p50: ser.p50,
     win: { rps: row ? row.calls / windowSec : null, errPct: row ? row.errorRate : null, p95Ms: row?.p95Ms ?? null, avgMs: row?.avgMs ?? null },
   };

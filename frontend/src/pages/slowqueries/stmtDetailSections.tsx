@@ -14,6 +14,7 @@ import { fmtNum } from '@/lib/utils';
 import type { TimeRange, DBStmtDetail, DBStmtCaller } from '@/lib/types';
 import { stmtBaselineSeries, stmtTrendGrid, stmtTrendSeries, DEFAULT_GRAIN_SEC } from './stmtTrend';
 import { dbTrendBucketLabel, dbTrendPanelTitle } from '@/pages/databases/trendBucket';
+import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import { repeatsExploreHref, stmtIdentityTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -151,7 +152,7 @@ export function StmtTrendSection({ detail, compare = false, onZoom, onZoomReset 
   const view = useMemo(() => {
     const g = stmtTrendGrid(detail.trend ?? [], detail.fromNs, detail.toNs,
       detail.trendBucketSec ?? 0, detail.trendGrainSec ?? DEFAULT_GRAIN_SEC);
-    return g ? { ...stmtTrendSeries(g, detail.toNs), baseline: stmtBaselineSeries(g.tsNs, detail.fromNs, detail.baseline) } : null;
+    return g ? { ...stmtTrendSeries(g, detail.toNs, detail.settledToSec), baseline: stmtBaselineSeries(g.tsNs, detail.fromNs, detail.baseline) } : null;
   }, [detail]);
   if (!detail.trend) return (
     <div>
@@ -160,8 +161,8 @@ export function StmtTrendSection({ detail, compare = false, onZoom, onZoomReset 
     </div>
   );
   // v0.10.1525 — kova etiketi dürüst ve /database detayıyla aynı dilde
-  // ("Calls / s · 1 dk"; trendBucket.ts). ≤ 6 sa pencerede 1 dk kova
-  // (db_statement_summary_1m), aksi 5 dk ve üstü.
+  // ("Calls / s · 1 dk"; trendBucket.ts). ≤ 3 sa canlı pencerede 10 sn, ≤ 6 sa
+  // 1 dk, aksi 5 dk ve üstü (chstore dbStmtTrendGrainFor).
   const bucket = dbTrendBucketLabel(detail.trendBucketSec);
   const empty = view?.hasCalls ? undefined : 'Bu pencerede bu ifade için çağrı yok';
   const charts = [
@@ -193,6 +194,8 @@ export function StmtTrendSection({ detail, compare = false, onZoom, onZoomReset 
                 storageKey={`stmt-detail-${c.key}`}
                 height={150}
                 unit={c.unit}
+                // Süre: kısa sessizlik köprülenir (/database ile aynı kural).
+                bridgeNullRuns={c.key === 'p95' ? dbTrendBridgeBuckets(detail.trendBucketSec) : undefined}
                 xRange={view?.xRange ?? null}
                 // '-ms' = motor ad alanı (v0.9.789); tek grup, crosshair üçünde.
                 syncKey={msSyncKey('statement-detail')}
