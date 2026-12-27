@@ -885,6 +885,8 @@ export const EN: Record<string, string> = {
   'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
   'exploreP.cfg.splitMax': 'You can pick up to {n} dimensions.',
   'exploreP.cfg.filter': 'Filter requests', // v0.10.2609
+  'exploreP.cfg.group': 'Combine with AND / OR',
+  'exploreP.cfg.groupTip': 'Build conditions like (A OR B) AND C from these filters',
   'exploreP.cfg.m.requests': 'Request count', // v0.10.2609
   'exploreP.cfg.m.failures': 'Failures', // v0.10.2609
   'exploreP.cfg.m.latency': 'Response time', // v0.10.2609

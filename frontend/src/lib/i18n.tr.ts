@@ -954,6 +954,8 @@ export const TR: Record<string, string> = {
   'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
   'exploreP.cfg.splitMax': 'En çok {n} boyut seçilir.',
   'exploreP.cfg.filter': 'Filter requests', // v0.10.2609
+  'exploreP.cfg.group': 'VE / VEYA ile birleştir',
+  'exploreP.cfg.groupTip': 'Bu süzgeçlerden (A VEYA B) VE C gibi koşullar kur',
   'exploreP.cfg.m.requests': 'Request count', // v0.10.2609
   'exploreP.cfg.m.failures': 'Failures', // v0.10.2609
   'exploreP.cfg.m.latency': 'Response time', // v0.10.2609

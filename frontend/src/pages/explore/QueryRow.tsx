@@ -203,17 +203,14 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
                 </div>
               )}
             </div>
-            {!grouped ? (
-              <Button variant="ghost" size="sm"
-                title="Gruplu AND/OR oluşturucuya geç — (A OR B) AND C tarzı sorgular için"
-                onClick={enterGrouped}>
-                ⊞ Group (AND/OR)
+            {/* VE / VEYA iki süzgeçten azken anlamsız: düğme ancak o zaman çıkar. */}
+            {grouped ? (
+              <Button variant="secondary" size="sm" title={tn('tracesP.flattenTip')} onClick={flattenGroup}>
+                {tn('tracesP.flatten')}
               </Button>
-            ) : (
-              <Button variant="ghost" size="sm"
-                title="Düz filtre çiplerine dön (OR / iç içe grupları atar)"
-                onClick={flattenGroup}>
-                ⊟ Flatten to chips
+            ) : q.filters.length > 1 && (
+              <Button variant="secondary" size="sm" title={tn('exploreP.cfg.groupTip')} onClick={enterGrouped}>
+                {tn('exploreP.cfg.group')}
               </Button>
             )}
           </div>

@@ -8,7 +8,7 @@
 //     yeniden çizilince yeniden istenmez;
 //   · Tersine çevir (= → ≠), Devre dışı bırak (sorgu + URL'den çıkar, çip
 //     kalır), × + Geri al;
-//   · metrik span sorgusu: Group (AND/OR) → FilterGroupBuilder, Flatten → çipler.
+//   · metrik span sorgusu: VE / VEYA düğmesi iki süzgeçle çıkar → FilterGroupBuilder, Flatten → çipler.
 import '@/test/pageJsdom';
 import '@/test/radixJsdom';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
@@ -216,19 +216,24 @@ describe('Explore süzgeç çipleri (FAZ 4)', () => {
     expect(JSON.parse(localStorage.getItem('explore-recent-filters')!)).toEqual([GET]);
   }, 30000);
 
-  it('metrik span sorgusu: Group (AND/OR) ve Flatten çipleri korur', async () => {
+  it('metrik span sorgusu: VE / VEYA iki süzgeçle çıkar, Flatten çipleri korur', async () => {
+    const group = () => btn(b => b.textContent === 'Combine with AND / OR');
     const st = defaultBuilderState();
-    st.queries = [{ ...blankQuery('A'), filters: [GET] }];
+    st.queries = [{ ...blankQuery('A'), filters: [GET, { k: 'kind', op: '=', v: ['server'] }] }];
     await mount(`/explore?q=${encodeURIComponent(encodeBuilder(st))}&range=1h`);
     await waitFor(() => named('spanMetricTopN').length >= 1, 'açılış');
-    expect(chips().length).toBe(1);
-    act(() => btn(b => (b.textContent ?? '').includes('Group (AND/OR)'))!.click());
+    expect(chips().length).toBe(2);
+    act(() => group()!.click());
     await settle();
     expect(chips().length).toBe(0);
     expect(btn(b => (b.textContent ?? '').includes('Flatten to chips'))).toBeTruthy();
     act(() => btn(b => (b.textContent ?? '').includes('Flatten to chips'))!.click());
     await settle();
-    expect(chips().length).toBe(1);
+    expect(chips().length).toBe(2);
     expect(chips()[0].textContent).toContain('http.method');
+    act(() => chips()[1].querySelector<HTMLButtonElement>('[data-part="x"]')!.click());
+    await settle();
+    expect(chips().length).toBe(1);
+    expect(group()).toBeUndefined();
   }, 30000);
 });
