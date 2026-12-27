@@ -4,7 +4,9 @@ package tracing
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -37,6 +39,59 @@ func TestWindowsReads(t *testing.T) {
 		if _, err := s.Events(context.Background(), time.Now().Add(-time.Hour)); err != nil {
 			t.Fatalf("event log: %v", err)
 		}
+	}
+}
+
+// The subscription hears an entry as soon as it is written, and ends with its
+// context. It writes one line of its own to the Application log.
+func TestWindowsWatchLog(t *testing.T) {
+	if admin, err := isAdmin(); err != nil || !admin {
+		t.Skip("eventcreate needs an administrator")
+	}
+	const source = "coremetry-agent-test"
+	write := func(id string) {
+		if out, err := exec.Command("eventcreate.exe", "/L", "APPLICATION", "/T", "INFORMATION", "/SO", source, "/ID", id, "/D", "test pool").CombinedOutput(); err != nil {
+			t.Errorf("eventcreate: %v: %s", err, out)
+		}
+	}
+	write("76") // registers the source; before the subscription: not heard
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	heard, ended := make(chan Event, 16), make(chan error, 1)
+	go func() {
+		ended <- watchLog(ctx, "Application", eventQuery(source, time.Unix(0, 0), 76, 77), func(e Event) { heard <- e })
+	}()
+	// Two in a row: the second one needs the signal to be ready again, also
+	// after a while without an entry.
+	for _, quiet := range []time.Duration{2 * time.Second, 12 * time.Second} {
+		time.Sleep(quiet)
+		start := time.Now()
+		write("77")
+		select {
+		case e := <-heard:
+			if e.ID != 77 || e.Pool != "test pool" || time.Since(e.Time) > time.Minute {
+				t.Errorf("heard %+v", e)
+			}
+			if d := time.Since(start); d > 5*time.Second {
+				t.Errorf("heard only after %s", d)
+			}
+		case err := <-ended:
+			t.Fatalf("ended: %v", err)
+		case <-time.After(30 * time.Second):
+			t.Fatal("not heard")
+		}
+	}
+	cancel()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("does not end with its context")
+	}
+	if err := watchLog(context.Background(), "No Such Log", "*", nil); err == nil {
+		t.Error("no error for a log that does not exist")
 	}
 }
 

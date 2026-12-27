@@ -41,6 +41,10 @@ func (f *readOnlyIIS) Workers() ([]tracing.Worker, error) { return nil, nil }
 func (f *readOnlyIIS) Events(context.Context, time.Time) ([]tracing.Event, error) {
 	return nil, nil
 }
+func (f *readOnlyIIS) WatchCrashes(ctx context.Context, _ func(tracing.Event)) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
 func (f *readOnlyIIS) ReplaceConfig(_, _ []byte, _ func([]byte) []byte) error {
 	f.t.Error("applicationHost.config written")
 	return tracing.ErrUnsupported
@@ -119,6 +123,9 @@ func TestStartTracingElsewhere(t *testing.T) {
 type elsewhere struct{ tracing.System }
 
 func (elsewhere) Locked(context.Context, func() error) error { return tracing.ErrUnsupported }
+func (elsewhere) WatchCrashes(context.Context, func(tracing.Event)) error {
+	return tracing.ErrUnsupported
+}
 
 // The console engine finds the state dir and what Coremetry said last.
 func TestConsoleTracing(t *testing.T) {

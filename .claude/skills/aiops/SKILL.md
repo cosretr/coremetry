@@ -169,7 +169,9 @@ regressed'in üstüne taşıma, sel olur). **`regressed` yalnız İNSAN kapanı�
 regressed seli üretiyordu. Eski regressed satırlar boot'ta bir kez span kanıtıyla
 (`CorrectAutoResolvedRegressions`) düzeltilir); `Occurrences ≥ P1MinOccurrences` → **P1 yapışkan** (v0.10.741, kronik
 damlama istisnası kalktı); taze && ≥100 → P2; oran ≥ BurstMinRate/2 → P3
-gerekçeli; değilse P3. **Operatör direktifleri (yeniden önerme):** P1 zamanla
+gerekçeli; değilse P3. **P1'e giriş kapısı** (operatör 2026-12-28, `exception_p1_gate.go` + `chstore/exception_p1_entry.go`): merdivenin P1'i yalnız
+patlama / ilk 7 günde eşik / kapanıştan sonra 7 günde eşik / saatte ≥30 ve ≥3× olağan ile girdiyse P1 kalır (damga `p1_entry_*`, kapanışa dek), yoksa P3 "kronik"
+→ Problems `?status=chronic`; vida `exception_triage.p1OldRule`. Önceliği daima `exceptionPriority`'den oku. **Operatör direktifleri (yeniden önerme):** P1 zamanla
 P2/P3'e İNMEZ; "kuyruk şişer" cevabı `p1MinOccurrences` vidasıdır, zaman
 değil. Occurrence tabanı 5 (v0.10.949, operatör 2026-09-26; önce 2 v0.10.740):
 5'in altı TEK serviste gizli; aynı exception (tür + normalize mesaj) aynı anda
@@ -396,4 +398,4 @@ v0.10.1072 — inbox istisna listesi taşıdığı için).
 - ES: no `case_insensitive` on `query_string` (8.x rejects); `_msearch` over per-pattern `_search`; `significant_text` needs `background_filter` + `sampler`.
 - Drain templating is sample-based (1000/5min), never full-scan.
 - **Logstore plurality:** detectors go through `logstore.Store.CountPatterns(...)` batched (ES `_msearch` / CH tokenbf) — never call ES directly from a detector.
-- **Triage:** P1 = now (critical + ayarlanabilir eşik katı (varsayılan 2×) / tamamen kayıp / ayarlanabilir açık-saat (varsayılan 4h) / exception fırtınası (≥N servis aynı pencerede yeni grup; vida: `exception_triage`); vida: `problem_priority` blobu), P2 = today, P3 = convenient. Exception'da kazanılmış P1 zamanla düşmez (operatör): patlama ya da `p1MinOccurrences`'ı aşmış grup resolve/ignore edilene dek P1; `regressed` dalı P2 ama yeniden açıldıktan sonra ≥`p1MinOccurrences` oluşumda P1; inbox'ta exception dışı türler P3, istisna listesi `problem_priority.inboxKeepSourcePriority` kaynak önceliğini korur. Deploy bilgisi görünür ama önceliğe karışmaz — `fresh deploy` tetikleyicisi yok, geri ekleme. Reason string ships with every Problem. Ayrıntı: `/aiops`.
+- **Triage:** P1 = now (critical + ayarlanabilir eşik katı (varsayılan 2×) / tamamen kayıp / ayarlanabilir açık-saat (varsayılan 4h) / exception fırtınası (≥N servis aynı pencerede yeni grup; vida: `exception_triage`); vida: `problem_priority` blobu), P2 = today, P3 = convenient. Exception'da kazanılmış P1 zamanla düşmez (operatör): patlama ya da `p1MinOccurrences`'ı aşmış grup resolve/ignore edilene dek P1 (giriş kapısı: yavaş birikip eşiği geçen grup P1 değil "Kronik"); `regressed` dalı P2 ama yeniden açıldıktan sonra ≥`p1MinOccurrences` oluşumda P1; inbox'ta exception dışı türler P3, istisna listesi `problem_priority.inboxKeepSourcePriority` kaynak önceliğini korur. Deploy bilgisi görünür ama önceliğe karışmaz — `fresh deploy` tetikleyicisi yok, geri ekleme. Reason string ships with every Problem. Ayrıntı: `/aiops`.

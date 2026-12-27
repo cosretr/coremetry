@@ -52,6 +52,10 @@ export type InboxPage = {
   dbSubjectCount?: number;
   // v0.10.1017 — dış kaynak şeridindeki toplam (Oracle / Influx özneleri); db ile aynı gerekçeyle TAM.
   externalSubjectCount?: number;
+  // Seçili türlerdeki Kronik grup sayısı (open ve chronic görünümünde); chronicOn:
+  // P1'e giriş kuralı uygulanıyor mu.
+  chronicCount?: number;
+  chronicOn?: boolean;
   subject?: SubjectLane;
 };
 
@@ -60,7 +64,7 @@ export type InboxPage = {
 // blend. Priority/kind chips filter client-side on the page; only
 // the server-side filters participate in the key.
 export function useInbox(filter: {
-  status?: 'open' | 'closed' | 'ignored' | 'all'; service?: string; // v0.10.2476 — 'closed' anahtarda (filter nesnesi)
+  status?: 'open' | 'chronic' | 'closed' | 'ignored' | 'all'; service?: string; // v0.10.2476 — 'closed' anahtarda (filter nesnesi)
   q?: string; // v0.9.251 — free-text search (service + title + source)
   ownerTeam?: string; sreTeam?: string;
   // v0.9.1246 — tek eksenli takım süzgeci (owner VEYA SRE). ownerTeam/
