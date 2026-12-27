@@ -134,12 +134,12 @@ const NAV_GROUPS: NavGroup[] = [
     titleKey: 'navGroup.signals',
     items: [
       // v0.8.489 — Monitors sidebar'dan gizlendi (operatör), rotası yaşıyor.
-      // Profiling aynı sürümde gizlenmişti, 2026-12-27'de geri geldi (operatör).
+      // Profiling aynı sürümde gizlenmişti, 2026-12-27'de geri geldi, 30 gün "Yeni" etiketiyle (operatör).
       // v0.9.490 (operatör) — sıra: Traces · Logs · Metrics.
       { href: '/traces',     label: 'nav.traces',    icon: ListTree },
       { href: '/logs',       label: 'nav.logs',      icon: ScrollText },
       { href: '/metrics',    label: 'nav.metrics',   icon: ChartSpline },
-      { href: '/profiling',  label: 'nav.profiling', icon: Flame },
+      { href: '/profiling',  label: 'nav.profiling', icon: Flame, newUntil: '2027-01-27' },
     ],
   },
   {
