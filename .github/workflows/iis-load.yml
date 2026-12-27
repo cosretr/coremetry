@@ -1,0 +1,48 @@
+# İzlemenin IIS uygulamasına yükünü ölçer (docs/agent/iis-tracing-plan.md, "Yük ölçümü"). Elle başlatılır, hiçbir
+# çekme isteğini tutmaz: süresi bir buçuk saate yakındır ve sonucu geçti/kaldı değil, sayıdır.
+name: IIS izleme yükü
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Her havuz kaç kez ölçülsün
+        default: '16'
+      soak:
+        description: Sürekli yük kaç dakika sürsün
+        default: '15'
+permissions:
+  contents: read
+jobs:
+  load:
+    name: ${{ matrix.bits }} bit
+    runs-on: windows-2022
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        bits: ['64', '32']
+    defaults:
+      run:
+        shell: bash
+        working-directory: hostagent
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: hostagent/go.sum
+      - name: IIS
+        shell: pwsh
+        run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools, NET-WCF-HTTP-Activation45 | Out-Null
+      - name: Agent
+        run: |
+          bash scripts/fetch-dotnet-auto.sh
+          mkdir -p /c/CoremetryIT/bin
+          CGO_ENABLED=0 go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+      - name: Measure
+        env:
+          CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
+          CMA_IT_LOAD: ${{ matrix.bits }}
+          CMA_IT_LOAD_ROUNDS: ${{ inputs.rounds }}
+          CMA_IT_LOAD_SOAK: ${{ inputs.soak }}
+        run: go test -tags integration -count=1 -v -timeout 190m -run '^TestWindowsTracingLoad$' ./cmd/coremetry-agent
