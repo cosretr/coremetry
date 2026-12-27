@@ -28,10 +28,9 @@ import (
 
 const (
 	hostsMetricMaxPoints = 60
-	hostsMetricRowCap    = 2000 // rows of the list (newHostList says which stay)
 	// hostsSeriesCap — series of one RANGE answer that lists several hosts. The
 	// fleet-wide reads are instant and have their own cap (hosts_latest.go).
-	hostsSeriesCap      = 4 * hostsMetricRowCap
+	hostsSeriesCap      = 8000
 	hostsDetailRowCap   = 100
 	hostsServiceListCap = 16 // mirrors groupUniqArray(16)
 )
