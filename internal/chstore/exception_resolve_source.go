@@ -46,10 +46,11 @@ type exGroupCols struct {
 	snap   bool // occurrences_at_resolve (v0.10.1072)
 	source bool // resolve_source (v0.10.2432)
 	focus  bool // hour_start, hour_count, focus_until (exception_focus.go)
+	p1     bool // p1_entry_at, p1_entry_by (exception_p1_entry.go)
 }
 
 func (s *Store) exGroupColFlags() exGroupCols {
-	return exGroupCols{snap: s.hasExResolveSnapCol.Load(), source: s.hasExResolveSourceCol.Load(), focus: s.hasExFocusCols.Load()}
+	return exGroupCols{snap: s.hasExResolveSnapCol.Load(), source: s.hasExResolveSourceCol.Load(), focus: s.hasExFocusCols.Load(), p1: s.hasExP1EntryCols.Load()}
 }
 
 // exceptionAutoResolved — SAF: resolved grubun kapanışı bayat süpürmeden mi?
