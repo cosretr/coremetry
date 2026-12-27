@@ -705,3 +705,15 @@ func TestLateDeliveryInTurkish(t *testing.T) {
 	w.run(true, "Neden: Collector'dan yanıt gelmiyor", "4317 portuna izin verildiğini")
 	w.says("context deadline")
 }
+
+// The data goes, but not all of it.
+func TestReceiverThatDoesNotRunIsNamed(t *testing.T) {
+	w := newWorld(t)
+	w.upgradeFrom(connected)
+	w.noData = true
+	w.started = func() {
+		write(t, delivery.Path(filepath.Join(w.o.DataDir, "state")),
+			`{"started":"2026-12-25T09:00:01Z","ok":"2026-12-25T09:00:02Z","receivers":{"otlp":"listen tcp 127.0.0.1:4317: bind"}}`)
+	}
+	w.run(false, "✓ Veri gidiyor", "✗ Alıcı çalışmıyor: otlp", "127.0.0.1:4317", "Diğer veriler gidiyor", "Yükseltme tamam")
+}

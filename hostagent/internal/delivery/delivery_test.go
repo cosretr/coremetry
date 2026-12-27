@@ -81,3 +81,27 @@ func TestHTTPAnswers(t *testing.T) {
 		srv.Close()
 	}
 }
+
+func TestReceiversDown(t *testing.T) {
+	d := &recorder{path: filepath.Join(t.TempDir(), "delivery.json"), now: time.Now}
+	down := func() (control.Component, bool) { r, _ := Read(d.path); return r.Down() }
+	_ = d.start()
+	d.receiver("iis", nil)
+	if c, ok := down(); ok {
+		t.Fatalf("%+v", c)
+	}
+	d.receiver("otlp", errors.New("port is taken"))
+	d.receiver("iis", errors.New("no such counter"))
+	if c, ok := down(); !ok || c.Healthy || c.Status != "not running: iis, otlp" || c.LastError != "iis: no such counter; otlp: port is taken" {
+		t.Fatalf("%v %+v", ok, c)
+	}
+	d.note(nil) // what does run delivers
+	if r, _ := Read(d.path); r.Component(time.Now()).Status != control.DeliveryOK || len(r.Receivers) != 2 {
+		t.Fatalf("%+v", r)
+	}
+	d.receiver("iis", nil)
+	d.receiver("otlp", nil)
+	if c, ok := down(); ok {
+		t.Fatalf("%+v", c)
+	}
+}

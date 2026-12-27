@@ -67,7 +67,8 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 		Current: func() ([]byte, bool) { b, err := os.ReadFile(file); return b, err == nil },
 		Start:   func() control.Collector { return control.StartSupervised(spec, logger, events) },
 		// Does the central Collector take the data?
-		Delivery: deliveryOf(cfg),
+		Delivery:  deliveryOf(cfg),
+		Receivers: receiversOf(cfg),
 		// Which pools are traced is chosen on the server; Coremetry can switch
 		// it off and rename.
 		OnIntent: pools.heard, Extra: pools.component,
@@ -79,6 +80,7 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 		Log: logger, Events: events, Timing: tu.conn,
 	})
 	events.Info("started", evlog.IDStarted, "coremetry-agent "+Version+" started.")
+	go watchReceivers(ctx, cfg, logger, events, receiversTick)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

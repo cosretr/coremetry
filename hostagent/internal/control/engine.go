@@ -72,6 +72,10 @@ const (
 	DeliveryWaiting   = "waiting for the first delivery"
 	DeliveryOK        = "delivering"
 	DeliveryFailing   = "not delivering"
+	// ComponentReceivers — only while a receiver of the built-in Collector
+	// does not run (its port is taken, an IIS counter is missing).
+	ComponentReceivers = "receivers"
+	ReceiversDown      = "not running: "
 )
 
 // Component is one entry of the health report.
@@ -127,6 +131,9 @@ type Options struct {
 	Start func() Collector
 	// Delivery — is the data arriving? nil or false = not known.
 	Delivery func(time.Time) (Component, bool)
+	// Receivers — what does not run in a Collector that does; nil or false =
+	// nothing known.
+	Receivers func() (Component, bool)
 	// OnIntent hears the confirmed intent at the start and whenever it
 	// changes; nil = nobody asks. It is narrowed by a newer one that is valid
 	// but cannot be applied for a reason of this host: switching off does not
@@ -851,6 +858,15 @@ func (e *Engine) health() Health {
 			h.Components[ComponentDelivery] = d
 			if !d.Healthy {
 				h.Healthy, h.Status, h.LastError = false, d.Status, DeliveryPrefix+d.LastError
+			}
+		}
+	}
+	if c.Healthy && e.o.Receivers != nil {
+		if r, ok := e.o.Receivers(); ok {
+			r.LastError = clip(collectorcfg.RedactText(r.LastError), 500)
+			h.Components[ComponentReceivers] = r
+			if h.Healthy { // no data at all is the worse news
+				h.Healthy, h.Status, h.LastError = false, "receivers "+r.Status, r.LastError
 			}
 		}
 	}

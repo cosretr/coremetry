@@ -1,12 +1,16 @@
 // Package delivery answers one question the Collector itself does not: does
 // the data arrive? The built-in Collector notes every answer of the central
 // Collector in a small file (extension.go); the agent and "install" read it.
+// The receivers that do not start (embedcol.patient) are noted there too.
 package delivery
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +31,9 @@ type Record struct {
 	OK      time.Time `json:"ok,omitzero"`     // last request the central Collector accepted
 	Since   time.Time `json:"since,omitzero"`  // first failure after OK; zero = delivering
 	Error   string    `json:"error,omitempty"` // of the last failure
+
+	// Receivers that do not run, and why; they are tried again.
+	Receivers map[string]string `json:"receivers,omitempty"`
 }
 
 // Path of the record under state_dir.
@@ -54,6 +61,20 @@ func (r Record) Component(now time.Time) control.Component {
 		c.Healthy, c.Status, c.LastError, c.Start = false, control.DeliveryFailing, r.Error, r.Since
 	}
 	return c
+}
+
+// Down is the receivers that do not run as an entry of the health report;
+// false = all of them run.
+func (r Record) Down() (control.Component, bool) {
+	if len(r.Receivers) == 0 {
+		return control.Component{}, false
+	}
+	ids := slices.Sorted(maps.Keys(r.Receivers))
+	why := make([]string, len(ids))
+	for i, id := range ids {
+		why[i] = id + ": " + r.Receivers[id]
+	}
+	return control.Component{Status: control.ReceiversDown + strings.Join(ids, ", "), LastError: strings.Join(why, "; ")}, true
 }
 
 // recorder keeps the record of one Collector process.
@@ -93,6 +114,25 @@ func (d *recorder) note(err error) {
 	if changed || now.Sub(d.saved) >= saveEvery {
 		_ = d.save() // the next answer tries again
 	}
+}
+
+// receiver — err nil = it runs.
+func (d *recorder) receiver(id string, err error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	was, down := d.r.Receivers[id]
+	switch {
+	case err == nil && !down, err != nil && down && was == err.Error():
+		return
+	case err == nil:
+		delete(d.r.Receivers, id)
+	default:
+		if d.r.Receivers == nil {
+			d.r.Receivers = map[string]string{}
+		}
+		d.r.Receivers[id] = err.Error()
+	}
+	_ = d.save() // the next answer tries again
 }
 
 func (d *recorder) save() error {
