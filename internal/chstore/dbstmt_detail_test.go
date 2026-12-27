@@ -60,7 +60,7 @@ func TestDBStmtDetailMVSQLShapes(t *testing.T) {
 		}},
 		{"trend", dbStmtTrendSQL(where), []string{
 			"intDiv(toUnixTimestamp(time_bucket) - ?, ?)",
-			"GROUP BY b", "ORDER BY b", "LIMIT 400",
+			"GROUP BY b", "ORDER BY b", "LIMIT 1200",
 		}},
 		{"callers", dbStmtCallersSQL(where), []string{
 			"GROUP BY service_name",
@@ -207,7 +207,7 @@ func TestDBStmtTrendBucketSec(t *testing.T) {
 
 // v0.10.1957 — özet kısa pencerede 1 dk tablodan: SQL sınırları + 5m özetle birleşme.
 func TestDBStmtSummaryFineSQL(t *testing.T) {
-	sql := dbStmtSummaryFineSQL("WHERE stmt_hash = ?")
+	sql := dbStmtSummaryFineSQL(dbStmtTrendTableFine, "WHERE stmt_hash = ?")
 	for _, want := range []string{"FROM db_statement_summary_1m", "LIMIT 1", "max_execution_time", "quantilesTDigestMerge"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("dbStmtSummaryFineSQL %q içermeli:\n%s", want, sql)
