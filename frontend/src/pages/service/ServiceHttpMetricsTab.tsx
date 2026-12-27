@@ -291,6 +291,8 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
     <HttpDonutPanel title={title} rows={rows} loading={pending(id)} fmt={v => compact(v)} colorOf={colorOf} onSelect={onSelect} />
   );
   const grid = (min: number) => ({ display: 'grid', gap: 12, gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, marginBottom: 14 });
+  // Dört kart 2 × 2: üçlü sırada dördüncü kart tek başına kalıyor, seri tablosu dar kartta kesiliyordu.
+  const pairs = { ...grid(0), gridTemplateColumns: 'repeat(auto-fit, minmax(max(420px, 34%), 1fr))' };
   // gRPC durum kodu dilimleri "14 UNAVAILABLE" adıyla (renk sınıftan).
   const statusRows = barsOf(data.statusCodes, FL.status, 20, lang).map(r => (grpc ? { ...r, label: statusCodeLabel(family, r.label) } : r));
 
@@ -323,7 +325,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       </div>
 
       <SectionHead title={t('hm.sec.traffic', lang)} />
-      <div style={grid(420)}>
+      <div style={pairs}>
         {chart(tf('hm.chartBy', lang, { c: 'Request Rate', rt: T.RT }), 'rateByRoute', MR, 'req/s')}
         {donut(tf('hm.reqDist', lang, { rt: T.RT }), barsOf(data.topRoutes, FL.route, 10, lang), 'topRoutes', undefined,
           r => setRoute(fRoute === r ? '' : r))}

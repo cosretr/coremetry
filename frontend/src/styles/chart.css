@@ -109,4 +109,7 @@
 /* v0.10.1547 — grafik lejantı Grafana tablo lejantı gibi: sabit yükseklik,
    kaydırma, yapışkan başlık (çok seri panel boyunu uzatmaz). */
 .cp-legend-scroll { overflow: auto; max-height: 184px; }
+/* Dar kartta seri adı kısalır (tam adı title'da), sayı sütunları kesilmez. */
+.cp-legend-scroll td, .cp-legend-scroll th { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.cp-legend-scroll td:first-child { width: 100%; min-width: 96px; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cp-legend-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--bg1); }

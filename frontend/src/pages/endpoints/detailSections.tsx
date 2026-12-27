@@ -6,7 +6,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps,
 } from '@/components/ui/DataTable';
 import { useEndpointSplit, useEndpointDownstream, useEndpointCallers, useOracleFunctionCodes } from '@/lib/queries';
-import { fmtNum, tsLong } from '@/lib/utils';
+import { fmtNum, tsLong, fmtMs, fmtPct } from '@/lib/utils';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import type { DataTableColumn } from '@/lib/dataTable';
@@ -61,10 +61,7 @@ const DB_SERIES_SLOT = 6;
 // fmtMsShort — log-bin axis labels: µs under 1ms, one decimal under
 // 10ms, whole ms to 1s, seconds above.
 function fmtMsShort(v: number): string {
-  if (v < 1) return `${(v * 1000).toFixed(0)}µs`;
-  if (v < 10) return `${v.toFixed(1)}ms`;
-  if (v < 1000) return `${v.toFixed(0)}ms`;
-  return `${(v / 1000).toFixed(1)}s`;
+  return fmtMs(v < 10 ? Number(v.toPrecision(2)) : v);
 }
 
 // HistogramSection — 1-D latency distribution as plain div bars
@@ -187,7 +184,7 @@ export function StatusSection({ detail }: { detail: EndpointDetail }) {
               <span className="mono" style={{
                 flex: '0 0 96px', textAlign: 'right', color: 'var(--text2)',
               }}>
-                {fmtNum(b.n)} · {((b.n / classTotal) * 100).toFixed(1)}%
+                {fmtNum(b.n)} · {fmtPct((b.n / classTotal) * 100, 1)}
               </span>
             </div>
           ))}
@@ -332,7 +329,7 @@ export function FailingTracesSection({ detail }: { detail: EndpointDetail }) {
                   {t.statusMsg || t.spanName}
                   {t.errorSpans > 1 ? ` · ${t.errorSpans} error spans` : ''}
                 </td>
-                <td className="num">{t.durationMs.toFixed(1)} ms</td>
+                <td className="num">{fmtMs(t.durationMs)}</td>
               </tr>
             ))}
           </tbody>
@@ -597,11 +594,11 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
               )}
               <span style={{ color: 'var(--text2)', fontVariantNumeric: 'tabular-nums' }}
                 title="avg / p99 over the sampled slowest traces (the tail), so they are higher than the route's window values above">
-                avg {e.avgMs.toFixed(0)}ms · {p99Label} {e.p99Ms.toFixed(0)}ms
+                avg {fmtMs(e.avgMs)} · {p99Label} {fmtMs(e.p99Ms)}
               </span>
               <span style={{ color: 'var(--text)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
                 title={overlap ? 'Parallel calls: their summed time exceeds the route span' : undefined}>
-                {overlap ? '100%+' : `${pct.toFixed(0)}%`}
+                {overlap ? '100%+' : fmtPct(pct, 0)}
               </span>
             </div>
             <div style={{
@@ -630,7 +627,7 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
               <span className="mono" style={{ color: dbTone }}>{b.name}</span>
               <span style={{ flex: 1 }} />
               <span style={{ color: 'var(--text2)', fontVariantNumeric: 'tabular-nums' }}>
-                {b.calls} calls · avg {b.avgMs.toFixed(0)}ms · {p99Label} {b.p99Ms.toFixed(0)}ms
+                {b.calls} calls · avg {fmtMs(b.avgMs)} · {p99Label} {fmtMs(b.p99Ms)}
               </span>
               <span style={{ color: 'var(--text)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                 {total > 0 ? ((b.shareMs / total) * 100).toFixed(0) : 0}%
@@ -732,13 +729,13 @@ export function CallersSection({ refObj, from, to, env, cluster, method }: {
                   <td className="num">{fmtNum(r.calls)}</td>
                   <td className="num">
                     <span className={`badge ${errCls}`} style={{ fontSize: 9 }}>
-                      {r.errorRate.toFixed(2)}%
+                      {fmtPct(r.errorRate, 2)}
                     </span>
                   </td>
-                  <td className="num">{r.p95Ms.toFixed(1)} ms</td>
+                  <td className="num">{fmtMs(r.p95Ms)}</td>
                   <td className="num"
                     title={t('ep.callers.shareTitle', lang)}>
-                    {r.sharePct.toFixed(1)}%</td>
+                    {fmtPct(r.sharePct, 1)}</td>
                 </tr>
               );
             })}

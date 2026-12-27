@@ -8,7 +8,7 @@ import { SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton 
 import { IconSparkles } from '@/components/icons';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
 import { api } from '@/lib/api';
-import { tsLong, fmtFixed } from '@/lib/utils';
+import { tsLong, fmtFixed, fmtPct } from '@/lib/utils';
 import { serviceHref, eventLifespanWindow, exceptionGroupWindow } from '@/lib/serviceHref';
 import { SHIFT_WINDOWS, normalizeShiftWindow, shiftWindowNs } from './shift/shiftWindow';
 import type { Problem, ChangedService, ExceptionGroup } from '@/lib/types';
@@ -267,7 +267,7 @@ function deltaCell(base: number, cur: number, unit: string, deltaPct: number) {
   const arrow = cur > base ? ' ↑' : cur < base ? ' ↓' : '';
   return (
     <span style={{ color: worse ? 'var(--err)' : 'var(--text2)' }}>
-      {fmtFixed(base, 1)}{unit} → {fmtFixed(cur, 1)}{unit} ({deltaPct > 0 ? '+' : ''}{fmtFixed(deltaPct, 0)}%){arrow}
+      {fmtFixed(base, 1)}{unit} → {fmtFixed(cur, 1)}{unit} ({deltaPct > 0 ? '+' : ''}{fmtPct(deltaPct, 0)}){arrow}
     </span>
   );
 }

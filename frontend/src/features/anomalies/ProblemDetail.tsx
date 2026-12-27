@@ -12,7 +12,7 @@ import { ProblemCoSRESection } from './ProblemCoSRESection';
 import { IncidentCaseCard } from './IncidentCaseCard';
 import { RootCauseLabelCard } from './RootCauseLabelCard';
 import { keys, useServicesMetadata, useProblemStandard } from '@/lib/queries';
-import { fmtFixed, fmtNum } from '@/lib/utils';
+import { fmtFixed, fmtNum, fmtMs, fmtPct } from '@/lib/utils';
 import { Spinner, Empty } from '@/components/Spinner';
 import { AIExplainButton } from '@/components/ai/AIExplainButton';
 import { RenderedMarkdown } from '@/components/Markdown';
@@ -222,12 +222,12 @@ function ProblemOffenders({ problem }: { problem: Problem }) {
                   </Link>
                 </td>
                 <td className="num">{fmtNum(o.spanCount)}</td>
-                <td className="num">{o.p99DurationMs.toFixed(0)} ms</td>
+                <td className="num">{fmtMs(o.p99DurationMs)}</td>
                 <td className="num">
                   {/* v0.10.922 (sade palet adım 1, K5) — ≤%1 SAĞLIKLI, yeşil
                       değil nötr: yeşil yalnız bir geçişi (düzeldi) anlatır. */}
                   <span className={`badge ${o.errorRate > 5 ? 'b-err' : o.errorRate > 1 ? 'b-warn' : 'b-gray'}`}>
-                    {o.errorRate.toFixed(1)}%
+                    {fmtPct(o.errorRate, 1)}
                   </span>
                 </td>
               </tr>

@@ -8,7 +8,7 @@
 // lib/kafkaTopicMetrics.ts'te (tablo testli). Sıra: özet kartları (lag dahil),
 // üretim↔tüketim + hata grafiği, lag (grafik + partition tablosu; lag/lead
 // eşiği aşıldıysa vurgulu), "kim yazıyor / kim okuyor" tablosu.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { KafkaAlertModal } from '@/pages/alerts/KafkaAlertModal';
 import { Empty, Spinner } from '@/components/Spinner';
@@ -31,7 +31,9 @@ import { kafkaCodeOf } from '@/lib/kafkaMetrics';
 const itemsOf = (ps: KafkaTopicPanel[]): HttpPromqlItem[] =>
   ps.flatMap(p => p.queries.map((q, i) => ({ id: `${p.id}#${i}`, expr: q.expr, instant: false })));
 
-export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact = false, tab = 'overview', tabs, onZoom, onZoomReset }: {
+export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact = false, tab = 'overview', tabs, onNoMetric, onZoom, onZoomReset }: {
+  /** Topic'in metriği hiç yoksa ya da VM hata verdiyse true: sayfa o zaman trace tarafını açılışta gösterir. */
+  onNoMetric?: (none: boolean) => void;
   system: string; cluster: string; topic: string; range: TimeRange; win: { from: number; to: number };
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
@@ -79,6 +81,9 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
   }, [clients]);
   const pending = clientsQ.pending('prod') || clientsQ.pending('cons');
   const none = !pending && clients.length === 0;
+
+  const noMetric = !pending && (none || !!(clientsQ.error('prod') && clientsQ.error('cons')));
+  useEffect(() => { onNoMetric?.(noMetric); }, [noMetric, onNoMetric]);
 
   const st = useHttpPromql(itemsOf(stats), win, !none);
   const ch = useHttpPromql(itemsOf(charts), win, !none);

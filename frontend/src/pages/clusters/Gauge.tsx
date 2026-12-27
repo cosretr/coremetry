@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { fmtPct } from '@/lib/utils';
 import { pctColor } from './thresholds';
 
 // Gauge — radial kullanım göstergesi (v0.9.31, design handoff
@@ -38,7 +39,7 @@ export function Gauge({ pct, label, sub, color, size = 110, stroke = 9 }: {
           )}
         </svg>
         <div className="cl-dial__center cl-gauge__val">
-          {pct == null ? '—' : `${Math.round(pct)}%`}
+          {pct == null ? '—' : fmtPct(pct, 0)}
         </div>
       </div>
       <div className="cl-gauge__label">{label}</div>

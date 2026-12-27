@@ -80,7 +80,7 @@ export function PanelLegend({
             {head('name', 'Seri', true)}
             {head('last', 'Son')}{head('min', 'Min')}
             {head('max', 'Maks')}{head('mean', 'Ort')}
-            {head('sum', 'Toplam')}
+            {sumAdditive && head('sum', 'Toplam')}
           </tr></thead>
           <tbody>
             {order.map(i => stats[i]).map((s, k) => { const i = order[k]; return (
@@ -118,13 +118,13 @@ export function PanelLegend({
                       yoğunluğunda kısa kalır (v0.9.539 operatör
                       isteği) ama operatör pod adını üzerine gelerek
                       okuyabilir/kopyalayabilir. */}
-                  <span title={fullNames[i] || undefined}>{s.name}</span>
+                  <span title={fullNames[i] || s.name}>{s.name}</span>
                 </td>
                 <td className="num">{fmtCell(i, s.stat.last)}</td>
                 <td className="num">{fmtCell(i, s.stat.min)}</td>
                 <td className="num">{fmtCell(i, s.stat.max)}</td>
                 <td className="num">{fmtCell(i, s.stat.mean)}</td>
-                <td className="num">{sumAdditive ? fmtCell(i, s.stat.sum) : '—'}</td>
+                {sumAdditive && <td className="num">{fmtCell(i, s.stat.sum)}</td>}
               </tr>
             ); })}
           </tbody>

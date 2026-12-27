@@ -4138,6 +4138,7 @@ tbody td.infra-where-note { color: var(--text2); }
 /* v0.10.1307 — odak kipi: çağıran tarafı boş (yer ayrılmaz) → odağın solunda, başlık satırında tek soluk not; sola yaslı kutu, sağa hizalı metin, en çok iki satır. */
 .topo-colhdr.topo-colhdr-empty { transform: translate(0, -50%); white-space: normal; text-align: right; text-transform: none; letter-spacing: 0; font-weight: 400; font-style: italic; line-height: 1.2; }
 .topo-legend { position: absolute; left: 10px; bottom: 10px; z-index: var(--z-sticky-foot); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); max-width: 38%; padding: 4px 8px; font-size: var(--fs-2xs); color: var(--text3); background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.topo-caption { margin: 6px 2px 0; font-size: var(--fs-2xs); color: var(--text3); line-height: 1.5; }
 .topo-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .topo-legend-ns { width: 3px; height: 10px; border-radius: 1px; display: inline-block; }
 .topo-tb-check { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-sm); color: var(--text2); cursor: pointer; }

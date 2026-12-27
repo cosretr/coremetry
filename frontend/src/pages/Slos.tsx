@@ -1,3 +1,4 @@
+import { fmtMs, fmtPct } from '@/lib/utils';
 import { useEffect, useMemo, useState, FormEvent } from 'react';
 import { burnWinLabel } from './slos/burnWindow'; // v0.10.794
 import { Hourglass } from 'lucide-react';
@@ -133,7 +134,7 @@ export default function SLOsPage() {
                     </div>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="service" row={o} value={o.service} />
-                  <DataTableCell dt={dt} col="target" row={o} value={`${(o.target * 100).toFixed(2)}%`} />
+                  <DataTableCell dt={dt} col="target" row={o} value={fmtPct(o.target * 100, 2)} />
                   <DataTableCell dt={dt} col="sli" row={o} title={o.status?.hint || undefined}>
                     {/* v0.10.801 — olaysız pencere %100 değil "—"; ipucu varsa ⚠ (title). */}
                     {o.status && !o.status.noData ? (o.status.sli * 100).toFixed(3) + '%' : '—'}
@@ -288,11 +289,11 @@ function AutoSLOModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
                   <DataTableCell dt={autoDt} col="service" row={p} value={p.service} />
                   <DataTableCell dt={autoDt} col="sli" row={p} value={p.sliType} />
                   <DataTableCell dt={autoDt} col="target" row={p} value={p.sliType === 'latency'
-                    ? `≤ ${p.thresholdMs?.toFixed(0)} ms @ ${(p.target * 100).toFixed(1)}%`
-                    : `${(p.target * 100).toFixed(2)}%`} />
+                    ? `≤ ${fmtMs(p.thresholdMs)} @ ${fmtPct(p.target * 100, 1)}`
+                    : fmtPct(p.target * 100, 2)} />
                   <DataTableCell dt={autoDt} col="baseline" row={p} value={p.sliType === 'latency'
-                    ? `${p.baselineMs?.toFixed(1)} ms`
-                    : `${((p.baselineSli ?? 0) * 100).toFixed(3)}%`} />
+                    ? fmtMs(p.baselineMs)
+                    : fmtPct((p.baselineSli ?? 0) * 100, 3)} />
                   <DataTableCell dt={autoDt} col="reason" row={p} value={p.reason} />
                 </tr>
               ))}
@@ -324,7 +325,7 @@ function BudgetBar({ value }: { value: number }) {
   // v0.10.929 (K5) — rahat bütçe nötr (--text3); eşikler aynı.
   const color = pct > 50 ? 'var(--text3)' : pct > 20 ? 'var(--warn)' : 'var(--err)';
   return (
-    <div title={`${pct.toFixed(1)}% of error budget remaining`} style={{
+    <div title={`${fmtPct(pct, 1)} of error budget remaining`} style={{
       display: 'inline-block', width: 100, height: 10, position: 'relative',
       background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 3,
       verticalAlign: 'middle',
@@ -558,8 +559,8 @@ function BurnExplainButton({ sloId }: { sloId: string }) {
                 <span title={resp.slowRate ? tf('slo.burn.alarm', lang, { x: multiplier(resp.slowRate, lang, 2) }) : undefined}>{tf('slo.burn.slow', lang, { w: burnWinLabel(resp.slowWindowS), x: multiplier(resp.slowBurn, lang, 2) })}</span>
                 {resp.status && (
                   <>
-                    <span>SLI: {(resp.status.sli * 100).toFixed(3)}%</span>
-                    <span>budget: {(resp.status.budgetRemaining * 100).toFixed(2)}%</span>
+                    <span>SLI: {fmtPct(resp.status.sli * 100, 3)}</span>
+                    <span>budget: {fmtPct(resp.status.budgetRemaining * 100, 2)}</span>
                   </>
                 )}
               </div>

@@ -15,7 +15,7 @@ import {
 import { api } from '@/lib/api';
 import { useQueries } from '@tanstack/react-query';
 import { useClusters } from '@/lib/queries';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtPct, fmtMs } from '@/lib/utils';
 import { encodeFilters, windowRangeParam } from '@/lib/urlState';
 import type { DBQueryStat, FilterExpr, TimeRange } from '@/lib/types';
 import { tracesPivotHref } from '@/lib/pivotHref';
@@ -254,7 +254,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
         return (
           <td key={id} className="num">
             {r.errorCount > 0
-              ? <span className={`badge ${errCls}`}>{r.errorCount} ({errPct.toFixed(1)}%)</span>
+              ? <span className={`badge ${errCls}`}>{r.errorCount} ({fmtPct(errPct, 1)})</span>
               : <span className="cell-faint">0</span>}
           </td>
         );
@@ -311,7 +311,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
                           <Stat label="p95"       value={fmtMs(r.p95Ms)} />
                           <Stat label="p99"       value={fmtMs(r.p99Ms)} />
                           <Stat label="max"       value={fmtMs(r.maxMs)} />
-                          <Stat label="errors"    value={`${r.errorCount} (${errPctOf(r).toFixed(2)}%)`} />
+                          <Stat label="errors"    value={`${r.errorCount} (${fmtPct(errPctOf(r), 2)})`} />
                           <span className="dbq-detail__links">{links(r).detail}{links(r).traces}</span>
                         </div>
                       </td>
@@ -343,13 +343,6 @@ function Stat({ label, value }: { label: string; value: string }) {
       <span className="dbq-stat__v">{value}</span>
     </span>
   );
-}
-
-function fmtMs(ms: number): string {
-  if (ms >= 1000) return (ms / 1000).toFixed(2) + 's';
-  if (ms >= 10)   return ms.toFixed(0) + 'ms';
-  if (ms >= 1)    return ms.toFixed(1) + 'ms';
-  return ms.toFixed(2) + 'ms';
 }
 
 // tracesURL — build a /traces deep link filtered to spans that

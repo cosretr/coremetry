@@ -45,11 +45,15 @@ export function tsDateTime(ns: number): string {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${clock(d)}.${p3(d.getMilliseconds())}`;
 }
 
-/** Bu yılsa "dd.mm HH:mm:ss", değilse absTime — v0.10.1068 dar kolonlar. */
+// Yıl yalnız belirsizse yazılır: son 180 günün "dd.mm"si tektir. Ölçü takvim
+// yılıydı; yılın ilk günlerinde dünün kaydı uzun biçime dönüp kırpılıyordu.
+const COMPACT_YEAR_MS = 180 * 86_400_000;
+/** Son 180 günse "dd.mm HH:mm:ss", değilse absTime — v0.10.1068 dar kolonlar. */
 export function tsCompact(ns: number, nowMs: number = Date.now()): string {
   if (!ns) return NO_DATA;
   const d = new Date(ns / 1e6);
-  if (d.getFullYear() !== new Date(nowMs).getFullYear()) return absTime(ns);
+  const sameYear = d.getFullYear() === new Date(nowMs).getFullYear();
+  if (!sameYear && Math.abs(nowMs - d.getTime()) > COMPACT_YEAR_MS) return absTime(ns);
   return absTime(ns).replace(/^(\d\d\.\d\d)\.\d{4} /, '$1 ');
 }
 

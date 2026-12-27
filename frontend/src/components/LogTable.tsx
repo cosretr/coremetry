@@ -9,7 +9,7 @@ import {
 import { highlightSegments } from '@/lib/logFilters';
 import { podOfLog, podEntryOfLog } from '@/lib/logPod';
 import { clusterEntryOfLog } from '@/lib/logCluster'; // v0.10.501 (B4)
-import { tsLong, sevName, sevClass, isoStampLocal } from '@/lib/utils';
+import { tsCompact, tsLong, sevName, sevClass, isoStampLocal } from '@/lib/utils';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { LogRow, LogsLines, LogsDensity, LogsSortKey } from '@/lib/types';
 import type { ColumnModel } from '@/lib/columnModel';
@@ -597,7 +597,7 @@ function LogRow({
              off-screen log rows — the table > 100 rows hard constraint
              (v0.7.79). v0.10.945 (T6) — tahmin tek sınıftan: `cv-row`. */
           className={`cv-row${selected ? ' row-selected' : ''}${l.severity >= 17 ? ' log-error' : l.severity >= 13 ? ' log-warn' : ''}`}>
-        <td className="mono">{tsLong(l.timestamp)}</td>
+        <td className="mono" title={tsLong(l.timestamp)}>{tsCompact(l.timestamp)}</td>
         {colIds.map(id => {
           if (id === 'message') {
             return (

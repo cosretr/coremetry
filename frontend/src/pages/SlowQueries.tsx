@@ -11,7 +11,7 @@ import { Button } from '@/components/ui';
 // verisi useSlowQueries üzerinden (React Query) geliyor.
 import { useDBStatements } from '@/lib/queries';
 import { Pager } from '@/components/Pager';
-import { timeRangeToNs, fmtNum } from '@/lib/utils';
+import { timeRangeToNs, fmtNum, fmtMs, fmtFixed } from '@/lib/utils';
 import { slowQueryTracesHref } from '@/pages/slowqueries/tracesHref';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import {
@@ -37,23 +37,23 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // öncelik: Statement en az 220 px; kap tabanları taşıyamazsa önce P50, sonra
 // Avg düşer ("+N sütun"). Engine rozeti ("postgresql") 96 px'te kırpılmaz.
 const SLOW_COLS: ColumnDef<SlowQueryRow>[] = [
-  { id: 'service',    label: 'Service',                sortValue: r => r.service,    naturalDir: 'asc', width: 180, minWidth: 140, priority: 1, mono: true },
-  { id: 'dbSystem',   label: 'Engine',                 sortValue: r => r.dbSystem,   naturalDir: 'asc', width: 100, minWidth: 96, priority: 2 },
+  { id: 'service',    label: 'Service',                sortValue: r => r.service,    naturalDir: 'asc', width: 160, minWidth: 140, priority: 1, mono: true },
+  { id: 'dbSystem',   label: 'Engine',                 sortValue: r => r.dbSystem,   naturalDir: 'asc', width: 112, minWidth: 112, priority: 3 },
   // v0.9.272 — the column that used to say "oracle" on every row now says
   // which database it actually was. 'Engine' above keeps the old value under
   // an honest label rather than being repurposed.
-  { id: 'dbName',     label: 'Database',               sortValue: r => r.dbName ?? '', naturalDir: 'asc', width: 130, minWidth: 110, priority: 2, mono: true, tone: () => 'muted' },
+  { id: 'dbName',     label: 'Database',               sortValue: r => r.dbName ?? '', naturalDir: 'asc', width: 116, minWidth: 104, priority: 2, mono: true, tone: () => 'muted' },
   // v0.10.1525 — sıra sunucuda (serverSort); normalize metin MV'de saklanmıyor
   // (örnekten türetiliyor), o yüzden bu kolon sıralanmaz.
-  { id: 'statement',  label: 'Statement (normalised)', flex: true, minWidth: 220, priority: 1, mono: true },
-  { id: 'count',      label: 'Calls',      sortValue: r => r.count,      numeric: true, width: 90, minWidth: 72, priority: 2 },
-  { id: 'avgMs',      label: 'Avg ms',     sortValue: r => r.avgMs,      numeric: true, width: 90, minWidth: 72, priority: 3 },
+  { id: 'statement',  label: 'Statement (normalised)', flex: true, minWidth: 380, priority: 1, mono: true },
+  { id: 'count',      label: 'Calls',      sortValue: r => r.count,      numeric: true, width: 80, minWidth: 76, priority: 2 },
+  { id: 'avgMs',      label: 'Avg ms',     sortValue: r => r.avgMs,      numeric: true, width: 80, minWidth: 76, priority: 3 },
   // v0.9.265 — P50 next to Avg so a row reads "typical" then "tail".
-  { id: 'p50Ms',      label: 'P50 ms',     sortValue: r => r.p50Ms,      numeric: true, width: 90, minWidth: 72, priority: 4 },
-  { id: 'p99Ms',      label: 'P99 ms',     sortValue: r => r.p99Ms,      numeric: true, width: 90, minWidth: 72, priority: 2,
+  { id: 'p50Ms',      label: 'P50 ms',     sortValue: r => r.p50Ms,      numeric: true, width: 80, minWidth: 76, priority: 4 },
+  { id: 'p99Ms',      label: 'P99 ms',     sortValue: r => r.p99Ms,      numeric: true, width: 80, minWidth: 76, priority: 2,
     tone: r => (r.p99Ms > 1000 ? 'err' : r.p99Ms > 200 ? 'warn' : undefined) },
-  { id: 'totalMs',    label: 'Total time', sortValue: r => r.totalMs,    numeric: true, width: 110, minWidth: 96, priority: 1 },
-  { id: 'errorCount', label: 'Errors',     sortValue: r => r.errorCount, numeric: true, width: 90, minWidth: 64, priority: 2,
+  { id: 'totalMs',    label: 'Total time', sortValue: r => r.totalMs,    numeric: true, width: 100, minWidth: 100, priority: 1 },
+  { id: 'errorCount', label: 'Errors',     sortValue: r => r.errorCount, numeric: true, width: 72, minWidth: 68, priority: 2,
     tone: r => (r.errorCount > 0 ? 'err' : 'faint') },
   // v0.10.652 (operatör) — trace araması satırın kendisinde, en sağda; link kolonu sıralanmaz.
   { id: 'traces',     label: 'Traces',     width: 84, minWidth: 80, priority: 2 },
@@ -300,12 +300,7 @@ export default function SlowQueriesPage() {
               {dt.sortedRows.length === 0 ? <DataTableState dt={dt} leading={[36]} {...tableState} /> : dt.sortedRows.map(r => {
                 const key = `${r.service}::${r.statement}`;
                 const isExpanded = expanded === key;
-                const totalSec = r.totalMs / 1000;
-                const totalLabel = totalSec >= 60
-                  ? `${(totalSec / 60).toFixed(1)} min`
-                  : totalSec >= 1
-                  ? `${totalSec.toFixed(1)} s`
-                  : `${r.totalMs.toFixed(0)} ms`;
+                const totalLabel = fmtMs(r.totalMs);
                 return (
                   // v0.9.869 (tutarlılık denetimi MT4) — burası keyless bir
                   // <> fragment'ıydı: key içteki <tr>'lerdeydi, listenin
@@ -362,9 +357,9 @@ export default function SlowQueriesPage() {
                       {/* v0.10.943 — maxWidth yerleşim (sınıf karşılığı yok), satır içinde kalır. */}
                       <td {...dt.cellProps(r, 'statement', r.statement)} style={{ maxWidth: 540 }}>{r.statement}</td>
                       <DataTableCell dt={dt} col="count" row={r} value={fmtNum(r.count)} />
-                      <DataTableCell dt={dt} col="avgMs" row={r} value={r.avgMs.toFixed(1)} />
-                      <DataTableCell dt={dt} col="p50Ms" row={r} value={r.p50Ms.toFixed(1)} />
-                      <DataTableCell dt={dt} col="p99Ms" row={r} value={r.p99Ms.toFixed(0)} />
+                      <DataTableCell dt={dt} col="avgMs" row={r} value={fmtFixed(r.avgMs, 1)} />
+                      <DataTableCell dt={dt} col="p50Ms" row={r} value={fmtFixed(r.p50Ms, 1)} />
+                      <DataTableCell dt={dt} col="p99Ms" row={r} value={fmtFixed(r.p99Ms, 0)} />
                       <DataTableCell dt={dt} col="totalMs" row={r} value={totalLabel} className="cell-strong" />
                       <DataTableCell dt={dt} col="errorCount" row={r} value={fmtNum(r.errorCount)} />
                       {/* v0.10.652 (operatör) — trace araması her satırda, en sağda. */}
@@ -392,7 +387,7 @@ export default function SlowQueriesPage() {
                               detayı ve DBQueriesPanel ile aynı renkli SqlCode (+ kopyala). */}
                           <SqlCode sql={r.sampleStatement} dense />
                           <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: 11, color: 'var(--text3)' }}>
-                            <span>Max: {r.maxMs.toFixed(0)} ms · P95: {r.p95Ms.toFixed(0)} ms · P50: {r.p50Ms.toFixed(0)} ms</span>
+                            <span>Max: {fmtMs(r.maxMs)} · P95: {fmtMs(r.p95Ms)} · P50: {fmtMs(r.p50Ms)}</span>
                           </div>
                         </td>
                       </tr>

@@ -39,7 +39,7 @@ import { clusterState, fleetSentence, cpuUsageText, memUsageText, usageTone, nod
 import { api } from '@/lib/api';
 import { t, tf, fmtPctLang, useLang, type Lang, useT } from '@/lib/i18n';
 import { useClusters } from '@/lib/queries';
-import { timeRangeToNs, fmtBytes, fmtNum } from '@/lib/utils';
+import { timeRangeToNs, fmtBytes, fmtNum, fmtPct } from '@/lib/utils';
 import { LIVE_META } from '@/lib/autoRefresh';
 import { clampThanosWindow, clampSuffix } from '@/lib/thanosWindow';
 import { useUrlRange, rememberRange } from '@/lib/useUrlRange';
@@ -152,8 +152,8 @@ const POD_COMPACT = { v: 1 as const, order: POD_COLS.map(c => c.id), hidden: ['c
 // ekseni (throttle/OOM) hücrede, request ekseni (provisioning
 // isabeti) title'da. Eksik eksen "bilinmiyor" okunur.
 function pctTitle(what: string, ofLimit?: number, ofReq?: number): string {
-  const lim = ofLimit ? `${ofLimit.toFixed(0)}% of limit` : 'limit unknown';
-  const req = ofReq ? `${ofReq.toFixed(0)}% of request` : 'request unknown';
+  const lim = ofLimit ? `${fmtPct(ofLimit, 0)} of limit` : 'limit unknown';
+  const req = ofReq ? `${fmtPct(ofReq, 0)} of request` : 'request unknown';
   return `${what}: ${lim} · ${req}`;
 }
 

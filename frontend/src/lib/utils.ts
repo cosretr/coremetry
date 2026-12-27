@@ -1,9 +1,10 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { TimeRange } from './types';
 import { activeLang } from './format/lang';
+import { percent } from './format/percent';
 import { compact, fixed } from './format/number';
 import { bytes } from './format/bytes';
-import { durationNs, durationSec } from './format/duration';
+import { duration, durationNs, durationSec } from './format/duration';
 import { agoTime, dateTime, relTime } from './format/time';
 
 // Quick-range presets in seconds, ordered for the dropdown panel.
@@ -125,6 +126,16 @@ export function escapeHTML(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/** Yüzde (0..100 girişli), etkin dille: TR "%2,86", EN "2.86%" (A7). `digits` sabit ondalık. */
+export function fmtPct(pct: number | null | undefined, digits?: number): string {
+  return percent(pct, activeLang(), { from: 'pct', digits });
+}
+
+/** Süre (ms girişli), etkin dille: "19,7 ms", "1,24 s", "3,2 dk" (A7). */
+export function fmtMs(ms: number | null | undefined): string {
+  return duration(ms, activeLang());
 }
 
 // Binary unit formatter — KiB / MiB / GiB / TiB. Hoisted from

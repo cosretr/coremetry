@@ -4,7 +4,7 @@ import { ROW_PITCH } from '@/lib/topoLayout';
 import { bfsBarycenterLayout, routeKind } from '@/lib/topoBfsLayout';
 import { reachPath } from '@/lib/topoReach';
 import type { ServiceMap, ServiceMapNode, ServiceMapEdge } from '@/lib/types';
-import { isMessagingDep, fmtNum } from '@/lib/utils';
+import { isMessagingDep, fmtNum, fmtPct } from '@/lib/utils';
 import { edgeWeights } from '@/lib/edgeWeight';
 import { edgePathD, lanePathD, pathArrow, cubicD, cubicArrow, type TopoPt, type EdgeArrow } from '@/lib/topoArrow';
 import { fitViewport, readableFit, zoomAt, zoomRange, READABLE_MIN_K, type Viewport } from '@/lib/topoViewport';
@@ -16,6 +16,8 @@ import { useThemeTick } from '@/lib/useThemeTick';
 import { useLang, useT } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import { duration } from '@/lib/format/duration';
+import { errorTone } from '@/lib/format/tone';
+import { ratePerMinText } from '@/lib/topoRate';
 import {
   foldTopology, defaultCollapsed, parseNsFold, encodeNsFold,
   isNsNode, nsOfNodeId,
@@ -716,12 +718,12 @@ export function TopologyFlowGraph({
   // Odak kipi chip yazısı (JSX ile aynı içerik): tam ve kısa (hız; hata ≥ %1 ise + hata).
   const chipText = (e: ServiceMapEdge) => {
     const ef = errFracOf(e);
-    const rate = `${fmtNum(Math.round(e.rate ?? 0))}${tn('topo.perMin')}`;
+    const rate = `${ratePerMinText(e.rate, lang)}${tn('topo.perMin')}`;
     const pct = percent(ef, lang, { from: 'ratio' });
     const d = dPctOf(e);
     return {
       full: `${rate} · ${pct} · p99 ${duration(e.p99Ms, lang)}` +
-        (d != null && Math.abs(d) >= 5 ? ` · Δ${d > 0 ? '+' : ''}${Math.round(d)}%` : ''),
+        (d != null && Math.abs(d) >= 5 ? ` · Δ${d > 0 ? '+' : ''}${percent(d, lang, { from: 'pct', digits: 0 })}` : ''),
       compact: chipCompactText(rate, pct, ef),
     };
   };
@@ -815,11 +817,13 @@ export function TopologyFlowGraph({
           // ayrışır (hatalı olsa bile "yeni" bilgisi kaybolmasın).
           const stroke = errorish ? 'var(--err)' : e.isNew ? 'var(--accent2)' : hot ? 'var(--accent)' : 'var(--border-strong)';
           const newDash = e.isNew ? NEW_EDGE_DASH : undefined;
-          // v0.10.2491 — odak kipi rengi yalnız SAPAN kenarda (hata ≥%1 >
-          // p99 > 1 sn > yeni > vurgu > nötr); ok ucu aynı tonun marker'ı.
+          // v0.10.2491 — odak kipi rengi yalnız SAPAN kenarda (hata ≥ %5 >
+          // hata ≥ %1 ya da p99 > 1 sn > yeni > vurgu > nötr); ok ucu aynı
+          // tonun marker'ı. 2026-12-28: eşik kutu noktası ve lejantla aynı.
+          const pairErr = Math.max(errFracOf(e), errFracOf(re.reverse));
           const tone: EdgeTone | null = focusMode
-            ? (Math.max(errFracOf(e), errFracOf(re.reverse)) >= ERR_EDGE_FRAC ? 'err'
-              : Math.max(e.p99Ms ?? 0, re.reverse?.p99Ms ?? 0) > SLOW_EDGE_MS ? 'warn'
+            ? (errToneOf(pairErr) === 'err' ? 'err'
+              : errToneOf(pairErr) === 'warn' || Math.max(e.p99Ms ?? 0, re.reverse?.p99Ms ?? 0) > SLOW_EDGE_MS ? 'warn'
               : e.isNew ? 'new' : hot ? 'hi' : 'neu')
             : null;
           const paint = tone ? EDGE_TONE[tone] : stroke;
@@ -958,20 +962,20 @@ export function TopologyFlowGraph({
             return (
               <div key={`chip-${i}`} className={'topo-chip v2' + (hot ? ' hot' : '')}
                 style={{ left: fit.x, top: fit.y }} title={chipText(e).full}>
-                {fmtNum(Math.round(e.rate ?? 0))}{tn('topo.perMin')}
-                {ef >= CHIP_ERR_FRAC && <>{' · '}<span className={ef >= ERR_EDGE_FRAC ? 'chip-err' : undefined}>{percent(ef, lang, { from: 'ratio' })}</span></>}
+                {ratePerMinText(e.rate, lang)}{tn('topo.perMin')}
+                {ef >= CHIP_ERR_FRAC && <>{' · '}<span className={errPartClass(ef, 'chip')}>{percent(ef, lang, { from: 'ratio' })}</span></>}
               </div>
             );
           }
           return (
             <div key={`chip-${i}`} className={'topo-chip v2' + (hot ? ' hot' : '')}
               style={{ left: fit?.x ?? m.x, top: fit?.y ?? m.y }}>
-              {fmtNum(Math.round(e.rate ?? 0))}{tn('topo.perMin')} · <span className={ef >= ERR_EDGE_FRAC ? 'chip-err' : undefined}>{percent(ef, lang, { from: 'ratio' })}</span>
+              {ratePerMinText(e.rate, lang)}{tn('topo.perMin')} · <span className={errPartClass(ef, 'chip')}>{percent(ef, lang, { from: 'ratio' })}</span>
               {' · '}<span className={(e.p99Ms ?? 0) > SLOW_EDGE_MS ? 'chip-slow' : undefined}>p99 {duration(e.p99Ms, lang)}</span>
               {dPct != null && Math.abs(dPct) >= 5 && (
                 <span style={{ color: dPct > 0 ? 'var(--err)' : 'var(--text2)' }}
                   title={`p99 önceki pencereye göre ${dPct > 0 ? 'kötüleşti' : 'iyileşti'}`}>
-                  {' '}· Δ{dPct > 0 ? '+' : ''}{Math.round(dPct)}%
+                  {' '}· Δ{dPct > 0 ? '+' : ''}{percent(dPct, lang, { from: 'pct', digits: 0 })}
                 </span>
               )}
             </div>
@@ -980,12 +984,12 @@ export function TopologyFlowGraph({
         return (
           <div key={`chip-${i}`} className={'topo-chip' + (hot ? ' hot' : '')}
             style={{ left: m.x, top: m.y }}>
-            {fmtNum(Math.round(e.rate ?? 0))}/dk · p99 {fmtMs(e.p99Ms)}
-            {errPct >= 1 && <span className="chip-err"> · {errPct.toFixed(1)}% err</span>}
+            {ratePerMinText(e.rate, lang)}{tn('topo.perMin')} · p99 {fmtMs(e.p99Ms)}
+            {errPct >= 1 && <span className={errPartClass(errPct / 100, 'chip')}> · {fmtPct(errPct, 1)} {tn('topo.err')}</span>}
             {dPct != null && Math.abs(dPct) >= 5 && (
               <span style={{ color: dPct > 0 ? 'var(--err)' : 'var(--text2)' /* v0.10.929 (K5) — iyileşme nötr */ }}
                 title={`p99 önceki pencereye göre ${dPct > 0 ? 'kötüleşti' : 'iyileşti'}`}>
-                {' '}· Δ{dPct > 0 ? '+' : ''}{dPct.toFixed(0)}%
+                {' '}· Δ{dPct > 0 ? '+' : ''}{fmtPct(dPct, 0)}
               </span>
             )}
           </div>
@@ -1040,7 +1044,8 @@ export function TopologyFlowGraph({
           );
         }
         const dim = active && !active.has(n.service);
-        const level = n.errorRate > 0.05 ? 'red' : n.errorRate > 0.01 ? 'amber' : 'green';
+        const nodeTone = errToneOf(n.errorRate);
+        const level = nodeTone === 'err' ? 'red' : nodeTone === 'warn' ? 'amber' : 'green';
         // v0.8.447 — katlı namespace süper-düğümü: tıkla → genişlet.
         // onSelectNode ÇAĞRILMAZ (drawer servis bekler); hover sönümü
         // ve sağlık noktası normal düğümle aynı dilde çalışır.
@@ -1075,7 +1080,7 @@ export function TopologyFlowGraph({
                 <div className="topo-name" style={{ color: nsHue }}>{ns} ▸</div>
                 <div className="topo-sub">
                   {g?.members.length ?? 0} svc · {n.spanCount.toLocaleString()} span
-                  {n.errorRate > 0.01 ? ` · ${(n.errorRate * 100).toFixed(1)}% err` : ''}
+                  {n.errorRate > 0.01 ? ` · ${fmtPct(n.errorRate * 100, 1)} err` : ''}
                 </div>
               </div>
             </div>
@@ -1114,7 +1119,7 @@ export function TopologyFlowGraph({
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { setHoverEdge(null); onSelectNode(n.service); } }}
             title={
               `${n.service}${n.kind ? ` · ${n.kind}` : ''}\n` +
-              `${n.spanCount.toLocaleString()} spans · ${(n.errorRate * 100).toFixed(2)}% error` +
+              `${n.spanCount.toLocaleString()} spans · ${fmtPct(n.errorRate * 100, 2)} error` +
               (n.dbName ? `\ndb.name: ${n.dbName}` : '') +
               (n.cluster ? `\ncluster: ${n.cluster}` : '') +
               (n.env ? `\nenv: ${n.env}` : '') +
@@ -1149,7 +1154,7 @@ export function TopologyFlowGraph({
                 const p99 = st ? (st.inP99 || st.outP99) : 0;
                 return (
                   <div className="topo-sum">
-                    {fmtNum(Math.round(rate))}{tn('topo.perMin')} · <span className={n.errorRate >= ERR_EDGE_FRAC ? 'sum-err' : undefined}>{percent(n.errorRate, lang, { from: 'ratio' })}</span>
+                    {ratePerMinText(rate, lang)}{tn('topo.perMin')} · <span className={errPartClass(n.errorRate, 'sum')}>{percent(n.errorRate, lang, { from: 'ratio' })}</span>
                     {' · '}<span className={p99 > SLOW_EDGE_MS ? 'sum-slow' : undefined}>{duration(p99 || null, lang)}</span>
                   </div>
                 );
@@ -1205,7 +1210,13 @@ type EdgeTone = 'err' | 'warn' | 'new' | 'hi' | 'neu';
 const EDGE_TONE: Record<EdgeTone, string> = {
   err: 'var(--err)', warn: 'var(--warn-solid)', new: 'var(--accent2)', hi: 'var(--text2)', neu: 'var(--border-strong)',
 };
-const ERR_EDGE_FRAC = 0.01;   // kenar/düğüm hata oranı ≥ %1 → --err
+// 2026-12-28 — tek eşik (lib/format/tone): hata ≥ %5 kırmızı, ≥ %1 sarı. Kenar
+// %1'de kırmızı oluyordu; lejant ve kutunun noktası ise kırmızıyı %5'te yakıyor.
+const errToneOf = (frac: number) => errorTone(frac * 100);
+const errPartClass = (frac: number, part: 'chip' | 'sum') => {
+  const tone = errToneOf(frac);
+  return tone === 'err' ? `${part}-err` : tone === 'warn' ? `${part}-slow` : undefined;
+};
 const SLOW_EDGE_MS = 1000;    // p99 > 1 sn → --warn-solid
 const DIM_OPACITY = 0.18;     // vurgu dışı kenar (düğüm: .topo.focus-cols .topo-node.dim)
 /** Kenarın 0..1 hata oranı: MV yolunda errorRate, örneklenmiş yolda sayaçlardan. */

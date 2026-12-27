@@ -10,7 +10,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtMs } from '@/lib/utils';
 import type { TimeRange, DBStmtDetail, DBStmtCaller } from '@/lib/types';
 import { stmtBaselineSeries, stmtTrendGrid, stmtTrendSeries, DEFAULT_GRAIN_SEC } from './stmtTrend';
 import { dbTrendBucketLabel, dbTrendPanelTitle } from '@/pages/databases/trendBucket';
@@ -42,10 +42,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 /** Wall-clock total in the largest unit that keeps it readable. */
 function fmtTotal(totalMs: number): string {
-  const sec = totalMs / 1000;
-  if (sec >= 60) return `${(sec / 60).toFixed(1)} min`;
-  if (sec >= 1) return `${sec.toFixed(1)} s`;
-  return `${totalMs.toFixed(0)} ms`;
+  return fmtMs(totalMs);
 }
 
 /** Normalized statement text + the real literal-bearing sample. */
@@ -99,20 +96,20 @@ export function StmtSummarySection({ detail, compare }: {
       {/* v0.10.1958 (operatör: Dynatrace gibi medyan) — tipik çağrı; ortalama uçlarla şişer. */}
       {s.p50Ms != null && (
         <StatTile label="Median">
-          {s.p50Ms.toFixed(1)} ms
+          {fmtMs(s.p50Ms)}
           {compare && <TrendDelta cur={s.p50Ms} prior={s.priorP50Ms} kind="lowerBetter" />}
         </StatTile>
       )}
       <StatTile label="Avg">
-        {s.avgMs.toFixed(1)} ms
+        {fmtMs(s.avgMs)}
         {compare && <TrendDelta cur={s.avgMs} prior={s.priorAvgMs} kind="lowerBetter" />}
       </StatTile>
       <StatTile label="P95">
-        {s.p95Ms.toFixed(0)} ms
+        {fmtMs(s.p95Ms)}
         {compare && <TrendDelta cur={s.p95Ms} prior={s.priorP95Ms} kind="lowerBetter" />}
       </StatTile>
       <StatTile label="Max">
-        {s.maxMs.toFixed(0)} ms
+        {fmtMs(s.maxMs)}
       </StatTile>
       <StatTile label="Total time">
         {fmtTotal(s.totalMs)}

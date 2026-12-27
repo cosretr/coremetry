@@ -4,7 +4,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { Button, Card, Badge, Stack, Row } from '@/components/ui';
 import { useCardinality, useSystemStats, keys } from '@/lib/queries';
 import { useQueryClient } from '@tanstack/react-query';
-import { fmtBytes, fmtNum } from '@/lib/utils';
+import { fmtBytes, fmtNum, fmtPct } from '@/lib/utils';
 import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
 
@@ -389,7 +389,7 @@ function FinOpsContributorsTable({ top, bytesPerSpan, totalSpans24h, costPerTbMo
               <tr key={s.name}>
                 <DataTableCell dt={dt} col="service" row={s} value={s.name} />
                 <DataTableCell dt={dt} col="spans" row={s} value={fmtNum(s.rows)} />
-                <DataTableCell dt={dt} col="share" row={s} value={`${(share * 100).toFixed(1)}%`} />
+                <DataTableCell dt={dt} col="share" row={s} value={fmtPct(share * 100, 1)} />
                 <DataTableCell dt={dt} col="cost" row={s} value={`$${cost.toFixed(2)}`} />
               </tr>
             );

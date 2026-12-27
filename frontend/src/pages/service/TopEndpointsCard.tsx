@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
-import { rowClickHandlers, fmtNum } from '@/lib/utils';
+import { rowClickHandlers, fmtNum, fmtMs, fmtPct } from '@/lib/utils';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useEffect } from 'react';
 import { endpointDetailHref } from '@/pages/endpoints/endpointParam';
@@ -120,9 +120,9 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
                     {...rowClickHandlers(href, () => navigate(href))}>
                   <td><Link to={href} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.path}>{r.path}</Link></td>
                   <td className="num">{fmtNum(r.calls)}</td>
-                  <td className="num"><span className={errBadge(r.errorRate)}>{r.errorRate.toFixed(1)}%</span></td>
-                  <td className="num">{r.p50Ms != null ? `${r.p50Ms.toFixed(0)} ms` : '—'}</td>
-                  <td className="num">{r.p99Ms.toFixed(0)} ms</td>
+                  <td className="num"><span className={errBadge(r.errorRate)}>{fmtPct(r.errorRate, 1)}</span></td>
+                  <td className="num">{r.p50Ms != null ? fmtMs(r.p50Ms) : '—'}</td>
+                  <td className="num">{fmtMs(r.p99Ms)}</td>
                   <td>
                     <div title={tf('ov.ep.shareTip', lang, { m: (totalTimeOf(r) / 60000).toFixed(1) })}
                       style={{

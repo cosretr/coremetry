@@ -14,7 +14,7 @@ import { filterDashboards, tagChips, toggleTag } from '@/lib/dashboardList';
 import { api } from '@/lib/api';
 import { parseDashboardImport } from '@/lib/dashboardIO';
 import { toast } from '@/lib/toast';
-import { tsLong, agoTR } from '@/lib/utils';
+import { tsCompact, tsLong, agoTR } from '@/lib/utils';
 import type { DashboardEditor, DashboardSummary } from '@/lib/types';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -314,7 +314,7 @@ export default function DashboardsPage() {
                     ? <span title={`${e.actor} · ${tsLong(e.at)}`}>{e.actor}</span>
                     : <span className="cell-empty" title="Denetim kaydında düzenleme yok (hazır pano ya da 365 günden eski)">—</span>;
                 }
-                case 'updatedAt': return <span title={`Updated ${tsLong(d.updatedAt)}`}>{tsLong(d.updatedAt)}</span>;
+                case 'updatedAt': return <span title={`Updated ${tsLong(d.updatedAt)}`}>{tsCompact(d.updatedAt)}</span>;
                 case 'recent': {
                   const at = recent.get(d.id);
                   return at

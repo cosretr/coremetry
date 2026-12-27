@@ -2,7 +2,7 @@ import { usePivotCtx, withPivotCtx } from '@/lib/pivotContext';
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { encodeRange } from '@/lib/urlState';
-import { timeRangeToNs, fmtNum, isMessagingDep } from '@/lib/utils';
+import { timeRangeToNs, fmtNum, isMessagingDep, fmtPct } from '@/lib/utils';
 import type { TimeRange, ServiceMap } from '@/lib/types';
 import { Spinner } from '@/components/Spinner';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -63,8 +63,8 @@ function buildPillTiers(map: ServiceMap, focus: string): {
     id: n.service,
     name: n.subkind || n.service.replace(/^(db|queue|ext):/, ''),
     level: lvl(n.errorRate),
-    sub: `${(n.errorRate * 100).toFixed(2)}% · ${fmtNum(n.spanCount)}`,
-    title: `${n.service} · ${fmtNum(n.spanCount)} spans · ${(n.errorRate * 100).toFixed(2)}% err`,
+    sub: `${fmtPct(n.errorRate * 100, 2)} · ${fmtNum(n.spanCount)}`,
+    title: `${n.service} · ${fmtNum(n.spanCount)} spans · ${fmtPct(n.errorRate * 100, 2)} err`,
   }));
   const pillEdges: PillEdge[] = edges.map(e => {
     const er = Math.max(byId.get(e.caller)?.errorRate ?? 0, byId.get(e.callee)?.errorRate ?? 0);

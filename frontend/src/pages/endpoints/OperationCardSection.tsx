@@ -6,7 +6,7 @@ import {
 } from '@/components/ui/DataTable';
 import { useOperationCard } from '@/lib/queries';
 import { useT } from '@/lib/i18n';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtMs, fmtPct } from '@/lib/utils';
 import { traceHref } from '@/lib/traceHref';
 import type { OpCallEdge } from '@/lib/types';
 import type { EndpointRef } from './endpointParam';
@@ -131,9 +131,9 @@ export function OperationCardSection({ refObj, entry, from, to, env, cluster, me
                   <td>{r.protocol || '—'}</td>
                   <td className="num">{fmtNum(r.calls)}</td>
                   <td className="num">
-                    <span className={`badge ${errBadgeClass(r.errPct)}`}>{r.errPct.toFixed(1)}%</span>
+                    <span className={`badge ${errBadgeClass(r.errPct)}`}>{fmtPct(r.errPct, 1)}</span>
                   </td>
-                  <td className="num">{r.p95Ms.toFixed(1)} ms</td>
+                  <td className="num">{fmtMs(r.p95Ms)}</td>
                   <td>
                     {r.sampleTraceIds.map((id, i) => (
                       <Link key={id} to={traceHref(id)} title={id} style={{ marginRight: 6 }}>

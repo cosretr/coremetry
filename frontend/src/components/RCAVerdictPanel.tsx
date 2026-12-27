@@ -22,6 +22,7 @@
 //  4. Üç güven AYRI etiketlerle gösterilir. Aynı ekranda üç farklı
 //     "confidence" var ve hepsini "güven" diye çizmek, hangisinin neyi
 //     ölçtüğünü kaybettirirdi.
+import { fmtPct } from '@/lib/utils';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { verdictTone, verdictIsDegraded, verdictHasShieldWarning, measuredText } from './rcaVerdictView';
@@ -187,7 +188,7 @@ export function RCAVerdictPanel({ v }: { v: RCAVerdict }) {
             {measured(v.impact.requestCount, n => n.toLocaleString('tr-TR'))}
           </Row>
           <Row label="Hata oranı">
-            {measured(v.impact.errorShare, n => `%${(n * 100).toFixed(2)}`)}
+            {measured(v.impact.errorShare, n => fmtPct(n * 100, 2))}
           </Row>
           {v.impact.note && (
             <div style={{ marginTop: 4, fontSize: 11.5, color: 'var(--text3)', fontStyle: 'italic' }}>
@@ -231,13 +232,13 @@ export function RCAVerdictPanel({ v }: { v: RCAVerdict }) {
         borderTop: '1px solid var(--divider)', fontSize: 11.5, color: 'var(--text3)',
       }}>
         <span title="Kalkanlardan geçmiş nihai güven — ekranda esas alınacak sayı budur">
-          Güven <b style={{ color: 'var(--text2)' }}>{(v.confidence * 100).toFixed(0)}%</b>
+          Güven <b style={{ color: 'var(--text2)' }}>{fmtPct(v.confidence * 100, 0)}</b>
         </span>
         <span title="Modelin kendi beyanı; kalkanlar bunu düşürmüş olabilir">
-          Model beyanı {(v.modelConfidence * 100).toFixed(0)}%
+          Model beyanı {fmtPct(v.modelConfidence * 100, 0)}
         </span>
         <span title="Deterministik korelasyon motorunun güveni — LLM'den bağımsız">
-          Korelasyon motoru {(v.hypothesisConfidence * 100).toFixed(0)}%
+          Korelasyon motoru {fmtPct(v.hypothesisConfidence * 100, 0)}
         </span>
       </div>
 

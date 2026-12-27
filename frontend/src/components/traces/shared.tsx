@@ -6,6 +6,7 @@
 // service keeps ONE colour across the whole product — the operator's eye never
 // recalibrates. Everything here is CSS-var-only (light + dark safe).
 
+import { fmtMs } from '@/lib/utils';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { seriesColor } from '@/lib/chartFmt';
@@ -31,8 +32,7 @@ export function durColor(ms: number, err: boolean): string {
 // fmtDur — compact duration label (ms under 1s, s above). Two decimals so
 // sub-millisecond spans don't read as "0".
 export function fmtDur(ms: number): string {
-  if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
-  return `${ms.toFixed(2)}ms`;
+  return fmtMs(ms);
 }
 
 // SvcBadge — service-coloured monospace pill. Same hue as the waterfall +

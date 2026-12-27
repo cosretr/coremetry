@@ -4,7 +4,7 @@ import { Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { fmtNum, fmtBytes, fmtClock } from '@/lib/utils';
+import { fmtNum, fmtBytes, fmtClock, fmtPct } from '@/lib/utils';
 import { useElasticIndices, useElasticErrors, useTraceContext } from '@/lib/queries';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
@@ -169,7 +169,7 @@ const COVERAGE_COLS: ColumnDef<TraceContextServiceCoverage>[] = [
 ];
 
 function covPct(withTrace: number, total: number): string {
-  return total > 0 ? `${((withTrace / total) * 100).toFixed(1)}%` : '—';
+  return total > 0 ? fmtPct((withTrace / total) * 100, 1) : '—';
 }
 
 function TraceContextCard() {

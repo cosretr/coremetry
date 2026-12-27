@@ -8,7 +8,7 @@ import { Topbar } from '@/components/Topbar';
 import { ServicePicker } from '@/components/ServicePicker';
 import { api } from '@/lib/api';
 import { useEndpoints, useClusters } from '@/lib/queries';
-import { timeRangeToNs, rangeToSince, fmtNum } from '@/lib/utils';
+import { timeRangeToNs, rangeToSince, fmtNum, fmtPct } from '@/lib/utils';
 import { encodeRange } from '@/lib/urlState';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
@@ -134,7 +134,7 @@ export const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
   { id: 'method',    label: 'Method',     width: 104, minWidth: 104, priority: 1 },
   // 2026-12-19 (E1) — Compare varsayılan açık: değer + "· hız" + Δ rozeti ("4.0K · 66.7 ↑12%"). Taban
   // olmadan sığdırma kolonu genişliğin %60'ına indiriyor, değer kırpılıyordu ("4.0K…").
-  { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 92, minWidth: 92 },
+  { id: 'calls',     label: 'Calls',      sortValue: r => r.calls,     numeric: true, width: 132, minWidth: 132 }, // TR "21,9 bin · 66,7" 92'ye sığmıyordu
   { id: 'errors',    label: 'Errors',     sortValue: r => r.errors,    numeric: true, width: 76 },
   { id: 'errorRate', label: 'Error rate', sortValue: r => r.errorRate, numeric: true, width: 118, minWidth: 104 }, // rozet + "· N" hata sayısı
   // 2026-12-18 — üç hap (2xx / 4xx / 5xx) 140 px'e sığmıyor, 5xx kırpılıyordu (tarayıcıda görüldü).
@@ -1117,7 +1117,7 @@ export default function EndpointsPage() {
                         );
                         case 'errorRate': return (
                           <td className="num">
-                      <span className={`badge ${errCls}`}>{r.errorRate.toFixed(2)}%</span>
+                      <span className={`badge ${errCls}`}>{fmtPct(r.errorRate, 2)}</span>
                       {/* v0.9.642 — Errors varsayılandan çıktı; mutlak
                           sayı BURADA. Oran tek başına ölçek saklıyor:
                           %50 iki çağrının biri de olabilir, 2M'nin
@@ -1175,7 +1175,7 @@ export default function EndpointsPage() {
                         }
                         // v0.10.929 (K5) — iyileşme nötr --text2 (Sparkline emsali), kötüleşme kırmızı kalır.
                         const cls = d.pct > 5 ? 'var(--err)' : d.pct < -5 ? 'var(--text2)' : 'var(--text3)';
-                        return <b style={{ color: cls }}>{d.pct > 0 ? '▲' : d.pct < 0 ? '▼' : ''}{Math.abs(d.pct).toFixed(0)}%</b>;
+                        return <b style={{ color: cls }}>{d.pct > 0 ? '▲' : d.pct < 0 ? '▼' : ''}{fmtPct(Math.abs(d.pct), 0)}</b>;
                       })()}
                     </td>
                         );

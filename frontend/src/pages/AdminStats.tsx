@@ -5,7 +5,7 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui';
 import { useSystemStats, useTraceContext, useEvaluatorHealth, keys } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { fmtNum, fmtClock, tsLong } from '@/lib/utils';
+import { fmtNum, fmtClock, tsLong, fmtPct } from '@/lib/utils';
 import { etaChipLabel, evaluatorQuietLabel, diskHistoryChip } from '@/lib/fmtEta';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
 import type {
@@ -233,7 +233,7 @@ export default function AdminStatsPage() {
               <KPI label="Logs total" value={fmtNum(data.snapshot.logsAllTime)} />
               {traceCtx?.available && traceCtx.total > 0 && (
                 <KPI label="Logs w/ trace ctx · 24h"
-                     value={`${((traceCtx.withTrace / traceCtx.total) * 100).toFixed(1)}%`}
+                     value={fmtPct((traceCtx.withTrace / traceCtx.total) * 100, 1)}
                      cls={traceCtx.pivotReady ? undefined : 'warn'}
                      sub={`${fmtNum(traceCtx.withTrace)} of ${fmtNum(traceCtx.total)} · ${traceCtxQ.data?.backend ?? ''}`} />
               )}
@@ -426,7 +426,7 @@ export default function AdminStatsPage() {
                           color: 'var(--text2)', marginBottom: 4,
                         }}>
                           <span style={{ color: memTone, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                            {memPct.toFixed(1)}% memory
+                            {fmtPct(memPct, 1)} memory
                           </span>
                           <span style={{ fontVariantNumeric: 'tabular-nums' }}>
                             {fmtBytes(memUsed)} / {fmtBytes(n.osMemoryTotal)}
@@ -460,7 +460,7 @@ export default function AdminStatsPage() {
                               <span style={{
                                 fontSize: 10, color: 'var(--text2)', width: 44,
                                 textAlign: 'right', fontVariantNumeric: 'tabular-nums',
-                              }}>{(c.v * 100).toFixed(0)}%</span>
+                              }}>{fmtPct(c.v * 100, 0)}</span>
                             </div>
                           ))}
                         </div>
@@ -552,7 +552,7 @@ export default function AdminStatsPage() {
                           }}>{d.path}</span>
                           <span style={{ flex: 1 }} />
                           <span style={{ color: tone, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                            {pct.toFixed(1)}% full
+                            {fmtPct(pct, 1)} full
                           </span>
                           {/* v0.10.901 (parite #6 dilim 2) — "kaç gün kaldı":
                               evaluator'ın çözülmemiş self-disk-eta satırından;
@@ -644,7 +644,7 @@ export default function AdminStatsPage() {
                           <DataTableCell dt={storageDt} col="rows" row={t} value={fmtNum(t.rows)} />
                           <DataTableCell dt={storageDt} col="disk" row={t} value={fmtBytes(t.bytesOnDisk)} />
                           <DataTableCell dt={storageDt} col="compression" row={t}
-                            value={ratio > 0 ? `${(ratio * 100).toFixed(1)}% (${fmtBytes(t.uncompressedBytes)} raw)` : null} />
+                            value={ratio > 0 ? `${fmtPct(ratio * 100, 1)} (${fmtBytes(t.uncompressedBytes)} raw)` : null} />
                           <DataTableCell dt={storageDt} col="parts" row={t} value={t.parts} />
                           <DataTableCell dt={storageDt} col="oldest" row={t} value={t.oldestNs ? tsLong(t.oldestNs) : null} />
                           <DataTableCell dt={storageDt} col="newest" row={t} value={t.newestNs ? tsLong(t.newestNs) : null} />
@@ -684,7 +684,7 @@ export default function AdminStatsPage() {
                           <DataTableCell dt={historyDt} col="spans" row={d} value={fmtNum(d.spans)} />
                           <DataTableCell dt={historyDt} col="errors" row={d} value={fmtNum(d.errors)} />
                           <td className={`num ${errPct >= 5 ? 'cell-err' : errPct > 0 ? 'cell-warn' : ''}`}>
-                            {errPct.toFixed(2)}%
+                            {fmtPct(errPct, 2)}
                           </td>
                           <DataTableCell dt={historyDt} col="services" row={d} value={d.services} />
                         </tr>

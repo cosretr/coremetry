@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { logsHref } from '@/lib/logsUrl';
 import { windowRangeParam } from '@/lib/urlState';
-import { fmtNum, fmtFixed } from '@/lib/utils';
+import { fmtNum, fmtFixed, fmtMs, fmtPct } from '@/lib/utils';
 import { serviceInboxHref } from '@/lib/inboxHref'; // v0.10.1508 — şeritle aynı servis kapsamı
 import { useIncidentsEnabled } from '@/components/AuthProvider'; // v0.10.1827
 import type { TimeRange } from '@/lib/types';
@@ -77,13 +77,13 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
               {/* v0.10.929 (K5) — %0 hata sağlıklı: düz --text3 metin (Services ErrRateValue emsali). */}
               <span className="mono">
                 {s.errorRate > 0
-                  ? <span className={`badge b-${s.errorRate > 5 ? 'err' : 'warn'}`}>{fmtFixed(s.errorRate, 2)}%</span>
-                  : <span style={{ color: 'var(--text3)' }}>{fmtFixed(s.errorRate, 2)}%</span>}
+                  ? <span className={`badge b-${s.errorRate > 5 ? 'err' : 'warn'}`}>{fmtPct(s.errorRate, 2)}</span>
+                  : <span style={{ color: 'var(--text3)' }}>{fmtPct(s.errorRate, 2)}</span>}
               </span>
               <span style={{ color: 'var(--text3)' }}>Avg</span>
-              <span className="mono">{fmtFixed(s.avgDurationMs, 1)}ms</span>
+              <span className="mono">{fmtMs(s.avgDurationMs)}</span>
               <span style={{ color: 'var(--text3)' }}>P99</span>
-              <span className="mono">{fmtFixed(s.p99DurationMs, 1)}ms</span>
+              <span className="mono">{fmtMs(s.p99DurationMs)}</span>
               <span style={{ color: 'var(--text3)' }}>Apdex</span>
               <span className="mono">{fmtFixed(s.apdex, 2)}</span>
               {(s.openProblems ?? 0) > 0 && (

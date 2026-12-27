@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Empty, Spinner } from '@/components/Spinner';
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtMs, fmtPct } from '@/lib/utils';
 import { t, useLang } from '@/lib/i18n';
 import { encodeFilters } from '@/lib/urlState';
 import type { DBForecast, FilterExpr } from '@/lib/types';
@@ -356,7 +356,7 @@ export function TopSQLTable({ rows, instance, range, state }: {
                 </td>
                 <DataTableCell dt={dt} col="elapsed" row={r} value={`${r.elapsedSec.toFixed(1)}s`} />
                 <DataTableCell dt={dt} col="execs" row={r} value={fmtNum(r.executions)} />
-                <DataTableCell dt={dt} col="avg" row={r} value={`${r.avgElapsedMs.toFixed(1)}ms`} />
+                <DataTableCell dt={dt} col="avg" row={r} value={fmtMs(r.avgElapsedMs)} />
               </tr>
             ))}
           </tbody>
@@ -569,7 +569,7 @@ export function WaitClassesBar({ waits, onClickClass }: {
           return (
             <div key={w.name}
               onClick={handleClick}
-              title={`${w.name}: ${w.perSec.toFixed(3)} s/s (${pct.toFixed(1)}%)${handleClick ? ' · click to chart' : ''}`}
+              title={`${w.name}: ${w.perSec.toFixed(3)} s/s (${fmtPct(pct, 1)})${handleClick ? ' · click to chart' : ''}`}
               style={{
                 width: `${pct}%`, background: colorOf(w.name),
                 cursor: handleClick ? 'pointer' : 'help',

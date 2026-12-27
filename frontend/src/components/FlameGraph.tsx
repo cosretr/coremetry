@@ -1,3 +1,4 @@
+import { fmtPct } from '@/lib/utils';
 import { useMemo, useState } from 'react';
 import { seriesColor, inkOn } from '@/lib/chartFmt';
 import type { FlameNode, ProfileUnit } from '@/lib/types';
@@ -80,7 +81,7 @@ export function FlameGraph({ root, totalWidth = 1100, unit = 'count' }: { root: 
                       fill={color} fillOpacity={0.85} stroke="#0d1117" strokeWidth={0.5} />}
                 {showText && (
                   <text x={x + 4} y={y + 12} fill={inkOn(color) === '#ffffff' ? '#ffffff' : '#0d1117'} fontSize={11} fontWeight={600}>
-                    {w > 120 ? `${clipText(b.node.name, w - 60)} (${pct.toFixed(1)}%)` : clipText(b.node.name, w - 8)}
+                    {w > 120 ? `${clipText(b.node.name, w - 60)} (${fmtPct(pct, 1)})` : clipText(b.node.name, w - 8)}
                   </text>
                 )}
               </g>
@@ -103,7 +104,7 @@ export function FlameGraph({ root, totalWidth = 1100, unit = 'count' }: { root: 
             <div style={{ marginTop: 4, color: 'var(--text2)' }}>
               value: {profileValue(hover.node.value, unit, lang)}
               {hover.node.self ? ` · self: ${profileValue(hover.node.self, unit, lang)}` : ''}
-              {' · '}{((hover.node.value / focus.value) * 100).toFixed(2)}% of focus
+              {' · '}{fmtPct((hover.node.value / focus.value) * 100, 2)} of focus
             </div>
           </div>
         )}

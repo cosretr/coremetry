@@ -57,7 +57,7 @@ import { tracesEmptyReason } from './traces/emptyReason';
 import { api, isCanceled } from '@/lib/api';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
-import { tsDateTime, tsLong, timeRangeToNs, fmtNum, fmtFixed } from '@/lib/utils';
+import { tsCompact, tsDateTime, tsLong, timeRangeToNs, fmtNum, fmtFixed, fmtMs, fmtPct } from '@/lib/utils';
 import { alignTraceWindow } from '@/lib/traceWindow';
 import { suggestAttrKey, type AttrKeySuggestion } from '@/lib/attrKeySuggest';
 import { TraceCountLine } from './traces/TraceCountLine';
@@ -1543,7 +1543,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           tone={headerStats.err > 0 ? 'err' : undefined}
           title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
             : tl('trc.strip.errTip', lang)} />
-        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={stripKnown ? `${headerStats.errRate.toFixed(2)}%` : '—'} tone={headerStats.errRate > 0 ? 'err' : undefined} />
+        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={stripKnown ? fmtPct(headerStats.errRate, 2) : '—'} tone={headerStats.errRate > 0 ? 'err' : undefined} />
         <HeaderStat label={stripStatHeaderLabel(stripStat)} value={headerStats.rtAvg ? fmtDur(headerStats.rtAvg) : '—'}
           title={tf('trc.strip.rtTip', lang, { stat: stripStat })} />
       </>
@@ -2049,7 +2049,7 @@ function renderTraceCell(id: string, t: TraceRow, visibleMax: number, k8s = fals
     return <span className="mono cell-ellipsis" style={{ color: 'var(--text2)' }} title={v}>{v}</span>;
   }
   switch (id) {
-    case 'time':      return <span className="mono">{tsDateTime(t.startTime)}</span>;
+    case 'time':      return <span className="mono" title={tsDateTime(t.startTime)}>{tsCompact(t.startTime)}</span>;
     case 'service':   return <SvcBadge name={t.serviceName} />;
     // v0.10.658 (operatör): diğer hücrelerle AYNI yazı tipi (.mono 12 px) — sınıfsız span orantılı yazıyla büyük görünüyordu.
     case 'operation': return <span className="mono cell-ellipsis" title={opCellTitle(op, opDisplayName(t.rootName, t.rootRoute), serviceScoped, lang)}>{opCellText(op, opDisplayName(t.rootName, t.rootRoute))}</span>;
@@ -2131,12 +2131,12 @@ function AggregateTable({ agg, groupBy, dt, onDrill, state }: {
                     )}
                   </td>
                   <td className="num" title={tl('tracesP.agg.perMinTip', lang)}>{fmtPerMin(a.perMin)}</td>
-                  <td className="num"><span className={`badge ${errCls}`}>{fmtFixed(a.errorRate, 2)}%</span></td>
-                  <td className="num">{fmtFixed(a.avgMs, 1)}ms</td>
-                  <td className="num">{fmtFixed(a.p50Ms, 1)}ms</td>
-                  <td className="num">{fmtFixed(a.p95Ms, 1)}ms</td>
-                  <td className="num">{fmtFixed(a.p99Ms, 1)}ms</td>
-                  <td className="num">{fmtFixed(a.maxMs, 1)}ms</td>
+                  <td className="num"><span className={`badge ${errCls}`}>{fmtPct(a.errorRate, 2)}</span></td>
+                  <td className="num">{fmtMs(a.avgMs)}</td>
+                  <td className="num">{fmtMs(a.p50Ms)}</td>
+                  <td className="num">{fmtMs(a.p95Ms)}</td>
+                  <td className="num">{fmtMs(a.p99Ms)}</td>
+                  <td className="num">{fmtMs(a.maxMs)}</td>
                 </tr>
               );
             })}

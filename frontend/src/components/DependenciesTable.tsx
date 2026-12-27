@@ -8,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Sparkline } from './Sparkline';
 import { TrendDelta } from './TrendDelta';
 import { Button } from './ui/Button';
-import { fmtNum, timeRangeToNs, rowClickHandlers } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, rowClickHandlers, fmtMs, fmtPct } from '@/lib/utils';
 import { trendsEnabled, latencyPresent, depRowKey, resolveTrends, parseStoredOrder } from '@/lib/depsTable';
 import { msgP99Delta } from '@/lib/msgBalance';
 import {
@@ -428,8 +428,8 @@ export function DependenciesTable({
       // bottom naturally.
       ...(kind === 'queue'
         ? [
-            { id: 'produce', label: 'Produce/min', sortValue: (r: DepRow) => r.producePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 116, minWidth: 100, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
-            { id: 'consume', label: 'Consume/min', sortValue: (r: DepRow) => r.consumePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 116, minWidth: 100, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
+            { id: 'produce', label: 'Produce/min', sortValue: (r: DepRow) => r.producePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 120, minWidth: 118, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
+            { id: 'consume', label: 'Consume/min', sortValue: (r: DepRow) => r.consumePerMin ?? 0, numeric: true, naturalDir: 'desc', width: 126, minWidth: 124, priority: hasKafkaCols ? 4 : 2 } as DataTableColumn<DepRow>,
             // v0.9.835 — v0.9.815'in "Denge" kolonu KALDIRILDI. Broker
             // metriği (consumer lag) OTel'e ingest edilmediği için
             // span-türevli denge yanıltıcı sayılar üretiyordu (canlıda
@@ -447,8 +447,8 @@ export function DependenciesTable({
             // yavaş olduğunu söylemiyor. Bu ikisi soruyu bitiriyor.
             // sortValue null → ölçümsüz satırlar en alta (0 DEĞİL: 0 ms
             // "anında" diye okunurdu, v0.9.262 dersi).
-            { id: 'producep95', label: 'Produce P95', sortValue: (r: DepRow) => r.produceP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 104, minWidth: 96, priority: 3 } as DataTableColumn<DepRow>,
-            { id: 'consumep95', label: 'Consume P95', sortValue: (r: DepRow) => r.consumeP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 104, minWidth: 96, priority: 3 } as DataTableColumn<DepRow>,
+            { id: 'producep95', label: 'Produce P95', sortValue: (r: DepRow) => r.produceP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 122, minWidth: 118, priority: 3 } as DataTableColumn<DepRow>,
+            { id: 'consumep95', label: 'Consume P95', sortValue: (r: DepRow) => r.consumeP95Ms ?? null, numeric: true, naturalDir: 'desc', width: 126, minWidth: 124, priority: 3 } as DataTableColumn<DepRow>,
           ]
         : []),
       { id: 'errorRate', label: t('deps.col.errorRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: NATURAL.errorRate, width: 96, minWidth: 92, priority: 2 }, // "12.34%" rozeti + dolgu
@@ -1026,7 +1026,7 @@ function KindRateCell({ perMin, count, errors, priorPerMin, compare, what }: {
       {errTone && (
         <span className={`badge b-${errTone}`} style={{ marginLeft: 4, fontSize: 9 }}
           title={`${fmtNum(errors ?? 0)} of ${fmtNum(count ?? 0)} ${what} spans errored`}>
-          {errPct.toFixed(1)}%
+          {fmtPct(errPct, 1)}
         </span>
       )}
       {/* v0.10.1025 (R2) — Messaging.tsx eşleşen satırın prior üretim/tüketim
@@ -1056,7 +1056,7 @@ function KindP95Cell({ v, what }: { v?: number; what: string }) {
   return (
     <td className="num"
       title={tf('deps.p95Tip', lang, { what })}>
-      {v.toFixed(1)}ms
+      {fmtMs(v)}
     </td>
   );
 }

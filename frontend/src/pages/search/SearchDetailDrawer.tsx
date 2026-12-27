@@ -33,7 +33,7 @@ import { useEndpointDetail } from '@/lib/queries/endpoints';
 import { traceHref } from '@/lib/traceHref';
 import type { SearchSel } from '@/lib/searchUrl';
 import type { SearchResult, TimeRange } from '@/lib/types';
-import { fmtNum, tsLong } from '@/lib/utils';
+import { fmtNum, tsLong, fmtMs, fmtPct } from '@/lib/utils';
 import { resultOpenTarget, resultSubject } from './resultSubject';
 import { endpointPathOf, rowForSel, rowTypeKey } from './searchText';
 import { ResultSeverity } from './ResultRow';
@@ -131,7 +131,7 @@ function TraceBody({ id }: { id: string }) {
     <>
       <DrawerSection title="Summary">
         <KeyValue items={[
-          { k: 'Duration', v: `${sum.totalMs.toFixed(0)} ms` },
+          { k: 'Duration', v: fmtMs(sum.totalMs) },
           { k: 'Spans', v: `${fmtNum(sum.spanCount)} · ${sum.services} services` },
           { k: 'Root op', v: `${sum.root.name} · ${sum.root.serviceName}`, mono: true },
           { k: 'Errors', v: sum.errSpans > 0 ? <span className="cell-err">{fmtNum(sum.errSpans)}</span> : '0' },
@@ -245,8 +245,8 @@ function ServiceBody({ svc, win, env }: { svc: string; win: { from: number; to: 
     <DrawerSection title="RED">
       <div className="grid-4 srch-tiles">
         <StatTile label="Rate">{`${(s.spanCount / sec).toFixed(s.spanCount / sec < 10 ? 2 : 0)}/s`}</StatTile>
-        <StatTile label="Errors" tone={errPct >= 5 ? 'err' : errPct >= 1 ? 'warn' : undefined}>{`${errPct.toFixed(2)}%`}</StatTile>
-        <StatTile label="P99">{`${s.p99DurationMs.toFixed(0)} ms`}</StatTile>
+        <StatTile label="Errors" tone={errPct >= 5 ? 'err' : errPct >= 1 ? 'warn' : undefined}>{fmtPct(errPct, 2)}</StatTile>
+        <StatTile label="P99">{fmtMs(s.p99DurationMs)}</StatTile>
         <StatTile label="Open problems" tone={(s.openProblems ?? 0) > 0 ? 'warn' : undefined}>{String(s.openProblems ?? 0)}</StatTile>
       </div>
     </DrawerSection>

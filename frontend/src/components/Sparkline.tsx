@@ -2,7 +2,7 @@ import { useCallback, useId, useRef, useState } from 'react';
 import { SparkReadout, type SparkReadoutRow } from './SparkReadout';
 import { SPARK_DEFAULT_WIDTH, barGeometry, barIndexAt, classifyThreshold, downsampleBuckets, maxBarsForWidth, maxLinePointsForWidth, sparkMarkerX, sparkRenderMode } from '@/lib/sparkline';
 import { downsampleXY } from '@/lib/perf/lttb';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtPct } from '@/lib/utils';
 
 // Tiny inline SVG sparkline — no chart library. Auto-scales to its own
 // y-range so a service with 5 spans/min looks just as readable as one
@@ -387,7 +387,7 @@ export function Sparkline({
         fontSize: 10, color: deltaColour,
         fontFamily: 'var(--font-mono)',
       }} title={`first → last in window`}>
-        {arrow} {Math.abs(deltaPct).toFixed(0)}%
+        {arrow} {fmtPct(Math.abs(deltaPct), 0)}
       </span>
     </span>
   );

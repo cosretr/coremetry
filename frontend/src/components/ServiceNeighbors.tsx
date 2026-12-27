@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Spinner } from './Spinner';
 import { Button, DisclosureButton } from '@/components/ui';
 import { api } from '@/lib/api';
-import { fmtNum, type GoDuration } from '@/lib/utils';
+import { fmtNum, type GoDuration, fmtMs, fmtPct } from '@/lib/utils';
 import type { NeighborStat, ServiceNeighborsResponse, TimeRange } from '@/lib/types';
 import { serviceHref } from '@/lib/serviceHref';
 import { encodeRange } from '@/lib/urlState';
@@ -221,8 +221,8 @@ function Chip({ stat, range }: { stat: NeighborStat; range?: TimeRange }) {
   const tag = KIND_TAG[stat.kind];
   const href = neighborHref(stat, range);
   const title = `${stat.name}${stat.system ? ` (${stat.system})` : ''}\n`
-    + `${fmtNum(stat.calls)} call${stat.calls === 1 ? '' : 's'} · avg ${stat.avgMs.toFixed(1)} ms · p99 ${stat.p99Ms.toFixed(0)} ms`
-    + ` · ${stat.errorRate.toFixed(2)}% errors`
+    + `${fmtNum(stat.calls)} call${stat.calls === 1 ? '' : 's'} · avg ${fmtMs(stat.avgMs)} · p99 ${fmtMs(stat.p99Ms)}`
+    + ` · ${fmtPct(stat.errorRate, 2)} errors`
     + (stat.protocols?.length ? `\n${stat.protocols.join(', ')}` : '');
   const style: React.CSSProperties = {
     display: 'inline-flex', alignItems: 'center', gap: 8,

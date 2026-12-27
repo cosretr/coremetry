@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { fmtClock } from '@/lib/utils'; // v0.10.891 — tek saat biçimleyici (24 sa kilidi)
+import { fmtClock, fmtPct } from '@/lib/utils'; // v0.10.891 — tek saat biçimleyici (24 sa kilidi)
 import { useServiceDeploys } from '@/lib/queries';
 import { Spinner } from '@/components/Spinner';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
@@ -72,7 +72,7 @@ export function heapBandSentence(p: HeapBaselinePod | undefined, d: Pick<HeapBas
   return `bant: ardışık ${d.historyHours}s · n=${p.band.n}`;
 }
 
-const fmtPct = (v: number) => `${v.toFixed(0)} %`;
+const heapPct = (v: number) => fmtPct(v, 0);
 
 // ── v0.10.2148 (servis sekmeleri S9; plan K12 — operatör kararı 2026-11-14) ──
 // ÖZET görünüm (`?rtview=summary`) "sınıra en yakın 5 pod": grafik yok, yalnız GC sonrası
@@ -115,7 +115,7 @@ function useHeapBaseline(service: string, from: number, to: number) {
 function VerdictBadge({ data }: { data: HeapBaselineResponse }) {
   if (!(data.mode !== 'off' && data.verdict?.wouldOpen)) return null;
   return (
-    <span className="badge b-warn" title={`dedektör (${data.verdict.source}, kip ${data.verdict.mode}): pod ${data.verdict.pod} · z ${data.verdict.z.toFixed(1)} · ${fmtPct(data.verdict.current)} vs medyan ${fmtPct(data.verdict.median)} · ${fmtClock(data.verdict.at * 1000)}${data.verdict.wouldP1 ? ' · P1 olurdu' : ' · P2 olurdu'}`}>
+    <span className="badge b-warn" title={`dedektör (${data.verdict.source}, kip ${data.verdict.mode}): pod ${data.verdict.pod} · z ${data.verdict.z.toFixed(1)} · ${heapPct(data.verdict.current)} vs medyan ${heapPct(data.verdict.median)} · ${fmtClock(data.verdict.at * 1000)}${data.verdict.wouldP1 ? ' · P1 olurdu' : ' · P2 olurdu'}`}>
       ◐ gölge: problem AÇILIRDI · {data.verdict.pod}{data.verdict.wouldP1 ? ' · P1' : ''}
     </span>
   );
@@ -194,8 +194,8 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
         {table(dt.sortedRows.map(p => (
           <tr key={p.pod}>
             <td className="mono">{p.pod}</td>
-            <td className={`num ${p.band.current >= 90 ? 'cell-err' : p.band.current >= 75 ? 'cell-warn' : ''}`}>{fmtPct(p.band.current)}</td>
-            <td className="num">{p.band.status === 'no_baseline' ? '—' : `${fmtPct(p.band.lower)}–${fmtPct(p.band.upper)}`}</td>
+            <td className={`num ${p.band.current >= 90 ? 'cell-err' : p.band.current >= 75 ? 'cell-warn' : ''}`}>{heapPct(p.band.current)}</td>
+            <td className="num">{p.band.status === 'no_baseline' ? '—' : `${heapPct(p.band.lower)}–${heapPct(p.band.upper)}`}</td>
             <StatusCell p={p} data={data} />
           </tr>
         )))}
@@ -317,8 +317,8 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
         {focused && (
           <div className="kc-line heap-line">
             en kötü pod: <span className="mono">{data.worst || '—'}</span>
-            {' · '}odak: <span className="mono">{focused.pod}</span> · {fmtPct(focused.band.current)}
-            {focused.band.status !== 'no_baseline' && <> · z {focused.band.z.toFixed(1)} · bant {fmtPct(focused.band.lower)}–{fmtPct(focused.band.upper)}</>}
+            {' · '}odak: <span className="mono">{focused.pod}</span> · {heapPct(focused.band.current)}
+            {focused.band.status !== 'no_baseline' && <> · z {focused.band.z.toFixed(1)} · bant {heapPct(focused.band.lower)}–{heapPct(focused.band.upper)}</>}
           </div>
         )}
         {renderTable(
@@ -333,8 +333,8 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
                   className={focused?.pod === p.pod ? 'row-selected' : undefined}
                   aria-current={focused?.pod === p.pod ? 'true' : undefined}>
                 <td className="mono" title="Bandı bu poda odakla">{p.pod}</td>
-                <td className="num">{fmtPct(p.band.current)}</td>
-                <td className="num">{noBand ? '—' : `${fmtPct(p.band.lower)}–${fmtPct(p.band.upper)}`}</td>
+                <td className="num">{heapPct(p.band.current)}</td>
+                <td className="num">{noBand ? '—' : `${heapPct(p.band.lower)}–${heapPct(p.band.upper)}`}</td>
                 <td className="num">{noBand ? '—' : p.band.z.toFixed(1)}</td>
                 <StatusCell p={p} data={data} />
               </tr>

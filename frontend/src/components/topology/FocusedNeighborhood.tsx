@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { timeRangeToNs, fmtNum } from '@/lib/utils';
+import { timeRangeToNs, fmtNum, fmtPct } from '@/lib/utils';
 import { healthToken } from '@/lib/health';
 import { encodeRange } from '@/lib/urlState';
 import { Spinner, Empty } from '@/components/Spinner';
@@ -18,7 +18,7 @@ import { externalHostHref } from '@/pages/external/externalHostHref';
 import { ExternalPaths } from '@/components/ExternalPaths';
 import { countSecondary, moreNodeId, moreNodeCol, isMoreNode } from '@/lib/topoFocusLayout';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { useT } from '@/lib/i18n';
+import { tf, useLang, useT } from '@/lib/i18n';
 import { CheckboxField } from '@/components/coremetry/Field/Field';
 
 // FocusedNeighborhood — the focused topology graph (service-detail Topology
@@ -326,6 +326,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   onDrillFocus?: (svc: string) => void;
 }) {
   const tn = useT();
+  const lang = useLang();
   const pctx = usePivotCtx(); // v0.10.1237
   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
   // v0.9.226 — Structure/Flow toggle kaldırıldı (operatör: "sadece flow
@@ -481,6 +482,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   }
 
   return (
+    <>
     <div style={{ position: 'relative' }}>
       {/* ── toolbar ─────────────────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -499,9 +501,9 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
                 `.segmented` + `.active` (globals.css:510-537). */}
             <SegmentedControl aria-label="Komşuluk derinliği" value={String(hops)}
               onChange={v => onHops(v === '2' ? 2 : 1)}
-              options={[{ value: '1', label: '1 hop' }, { value: '2', label: '2 hops' }]} />
+              options={[{ value: '1', label: tn('topo.hop1') }, { value: '2', label: tn('topo.hop2') }]} />
             <label className="topo-tb-check">
-              <input type="checkbox" checked={errorsOnly} onChange={e => onErrorsOnly(e.target.checked)} /> Errors only
+              <input type="checkbox" checked={errorsOnly} onChange={e => onErrorsOnly(e.target.checked)} /> {tn('topo.errorsOnly')}
             </label>
             {/* v0.10.1294 — peer/skip/back kenarlar varsayılan GİZLİ: "kim kimi
                 çağırıyor" tek bakışta okunsun. Sayı her zaman görünür, hover
@@ -514,7 +516,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
               <CheckboxField label={tn('topo.labelsAlways')} checked={labelsAlways} onCheckedChange={setLabelsAlways} />
             </span>
             <span className="topo-tb-count">
-              {nb.nodes.filter(n => !isMoreNode(n.id)).length} of {graph.data?.nodes.length ?? 0} nodes · {nb.edges.length} edges
+              {tf('topo.counts', lang, { n: nb.nodes.filter(n => !isMoreNode(n.id)).length, m: graph.data?.nodes.length ?? 0, e: nb.edges.length })}
               {nb.collapsed > 0 && <> · {nb.collapsed} gizli (sütun başına “+N more ▸”)</>}
             </span>
             {texp.size > 0 && (
@@ -555,9 +557,9 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
         }}
         legend={<>
           {/* v0.10.929 (K5) — lejant healthToken ile aynı: sağlıklı nötr. */}
-          <Kind c="var(--text3)" l="healthy" /><Kind c="var(--warn)" l=">1% err" /><Kind c="var(--err)" l=">5% err" />
+          <Kind c="var(--text3)" l={tn('topo.lg.ok')} /><Kind c="var(--warn)" l={tn('topo.lg.warn')} /><Kind c="var(--err)" l={tn('topo.lg.err')} />
           {/* v0.10.1294 — kenar türleri; namespace renklerini grafik ekler. */}
-          <EdgeKind kind="call" l="çağrı" /><EdgeKind kind="back" l="döngü" /><EdgeKind kind="new" l="yeni" />
+          <EdgeKind kind="call" l={tn('topo.lg.call')} /><EdgeKind kind="back" l={tn('topo.lg.back')} /><EdgeKind kind="new" l={tn('topo.lg.new')} />
         </>}
       />
 
@@ -602,7 +604,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
                 gateway'in ERR'i bağımlılıklarının hatası olabilir. */}
             <Stat l={hoverNode.callsBasis === 'outbound' ? 'CALLS ↑' : 'CALLS ↓'} v={fmtNum(hoverNode.calls)} />
             <Stat l="P99" v={fmtMs(nb.p99Of(hoverNode.id))} />
-            <Stat l={hoverNode.callsBasis === 'outbound' ? 'ERR ↑' : 'ERR'} v={`${hoverNode.errorRate.toFixed(1)}%`} tone={healthToken(hoverNode.errorRate)} />
+            <Stat l={hoverNode.callsBasis === 'outbound' ? 'ERR ↑' : 'ERR'} v={fmtPct(hoverNode.errorRate, 1)} tone={healthToken(hoverNode.errorRate)} />
           </div>
           {hoverNode.callsBasis === 'outbound' && (
             <div style={{ fontSize: 10, color: 'var(--text3)', marginBottom: 8 }}>
@@ -689,17 +691,10 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
       )}
 
       {/* ── legend: v0.10.1294'den beri tuvalin içinde tek satır (TopologyFlowGraph `legend`) ── */}
-
-      {/* ── footer caption ──────────────────────────────────────────────── */}
-      <div style={{ position: 'absolute', right: 10, bottom: 10, zIndex: 3, maxWidth: '62%', fontSize: 9.5, color: 'var(--text3)', textAlign: 'right', lineHeight: 1.4 }}>
-        Built from OTel span semantics — nodes by service.name, type from db.system/messaging.system, edges from CLIENT→SERVER spans.
-        {/* v0.9.374 — grafiğin NEGATİF uzayı da beyan: "payments'ı kimse
-            çağırmıyor" ile "çağıranı enstrümante değil" aynı görüntüydü ve
-            operatörün ilk şüphesi kapsama değil servis oluyordu. */}
-        Only callers/dependencies whose traces reach Coremetry appear — an uninstrumented client is invisible here; operator-hidden patterns (Settings → Topology) are excluded.
-        Callers left, dependencies right · click a node or edge to pin its highlight · double-click a service to open its topology · hover for its path to the focus · dashed pill = external dependency.
-      </div>
     </div>
+      {/* 2026-12-28 — açıklama tuvalin ÜSTÜNDE yüzüyordu ve kutuların üstüne biniyordu; artık altında. */}
+      <p className="topo-caption">{tn('topo.caption')}</p>
+    </>
   );
 }
 
