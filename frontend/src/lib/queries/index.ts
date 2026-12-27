@@ -95,5 +95,6 @@ export { useCoverageSummary, useCoverageWorkloads } from './coverage'; // kapsam
 export { useOpampAgents, useOpampAgent, useOpampTokens, useCreateOpampToken, useRevokeOpampToken, useOpampConfigs, useOpampConfig, useOpampConfigWrite } from './opamp'; // opamp dilim 1d — Settings → Agents
 export { useBusinessCodeName, useBusinessCodeList, useSaveBusinessCode, useDeleteBusinessCode, useImportBusinessCodes } from './businessCodes'; // v0.10.2514 — iş kodları sözlüğü
 export { useProblemVerdicts, useSetProblemVerdict, useSetProblemVerdictPolicy } from './problemVerdicts'; // v0.10.1015 — Problems sekmesinde öğretme
+export { useExceptionP1Preview } from './exceptionP1Preview'; // önerilen P1 kuralının sayımı (Settings, Exception triyajı)
 export { useServiceHealthcheck } from './healthcheck'; // v0.10.2039 — servis sağlık kontrolü (yalnız tetiklenince)
 export { useHttpPromql, useRedFamily, sectionEnvScope, type HttpPromqlItem, type HttpPromqlResult } from './httpMetrics'; // v0.10.1352; v0.10.1377 env kapsamı; v0.10.1429 RED ailesi

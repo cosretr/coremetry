@@ -86,6 +86,11 @@ type ExceptionGroup struct {
 	HourStart  int64  `json:"-"`
 	HourCount  uint64 `json:"-"`
 	FocusUntil int64  `json:"-"`
+	// P1EntryAt / P1EntryBy (exception_p1_entry.go) — önerilen kuralda P1'e giriş
+	// anı (unix ns, 0 = girmedi) ve nedeni; yalnız sayım. Tam-satır replace: her
+	// yazma yolu taşır.
+	P1EntryAt int64  `json:"-"`
+	P1EntryBy string `json:"-"`
 	// Spread / SpreadServices — v0.10.949 — YALNIZ JSON (CH kolonu değil,
 	// Scan/INSERT'e girmez): aynı exception aynı anda kaç serviste (kendisi
 	// dahil) ve ortak servislerin ilk 5'i. api.annotateExceptionSpread
@@ -395,6 +400,7 @@ func mergeExceptionGroup(g ExceptionGroup, existing *ExceptionGroup) ExceptionGr
 		// kapısı tam o anda (regressed) onu okuyor. Yenileme taraması bu
 		// alanı üretmez; taşınmazsa her tik sıfırlardı.
 		g.OccurrencesAtResolve = existing.OccurrencesAtResolve
+		g.P1EntryAt, g.P1EntryBy = existing.P1EntryAt, existing.P1EntryBy
 	} else {
 		g.State = ExStateNew
 		if g.FirstSeen == 0 {
@@ -486,6 +492,12 @@ func (s *Store) UpsertExceptionGroups(ctx context.Context, gs []ExceptionGroup) 
 		}
 		merged = append(merged, mergeExceptionGroup(g, prev))
 	}
+	if s.hasExP1EntryCols.Load() {
+		cfg := s.GetExceptionTriage(ctx)
+		for i := range merged {
+			stampExceptionP1Entry(&merged[i], cfg)
+		}
+	}
 	// v0.10.1092 — TEK batch INSERT: grup başına ayrı INSERT'te yarıda düşen
 	// yazım bir kısmı yazılmış ARTIMI bırakıyordu; çağıran (imleçli Oracle
 	// tazeleyicisi) aralığı yeniden denediğinde yazılmış yarı İKİNCİ kez
@@ -527,6 +539,9 @@ func (s *Store) writeExceptionGroups(ctx context.Context, gs []ExceptionGroup) e
 	if snap.focus {
 		cols += `, hour_start, hour_count, focus_until`
 	}
+	if snap.p1 {
+		cols += `, p1_entry_at, p1_entry_by`
+	}
 	batch, err := s.conn.PrepareBatch(ctx, `INSERT INTO exception_groups
 		(`+cols+`)`)
 	if err != nil {
@@ -556,6 +571,9 @@ func (s *Store) writeExceptionGroups(ctx context.Context, gs []ExceptionGroup) e
 		}
 		if snap.focus {
 			vals = append(vals, time.Unix(0, g.HourStart).UTC(), g.HourCount, time.Unix(0, g.FocusUntil).UTC())
+		}
+		if snap.p1 {
+			vals = append(vals, time.Unix(0, g.P1EntryAt).UTC(), g.P1EntryBy)
 		}
 		if err := batch.Append(vals...); err != nil {
 			return fmt.Errorf("append exception_group: %w", err)

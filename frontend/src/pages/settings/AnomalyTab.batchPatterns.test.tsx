@@ -45,6 +45,7 @@ const m = vi.hoisted(() => {
 });
 // v0.10.1815 — öğrenme döngüsü bölümleri React Query + onay kapısı ister; bu test başka bölümü sınar.
 vi.mock('./MLBaselineSections', () => ({ MLBaselineSections: () => null }));
+vi.mock('./ExceptionP1Preview', () => ({ ExceptionP1Preview: () => null })); // React Query ister
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
     getAnomalyPromotion: async () => ({ enabled: true, minPeakRatio: 15, criticalPeakRatio: 20, minSustainedSec: 1800, minCount: 1000 }),

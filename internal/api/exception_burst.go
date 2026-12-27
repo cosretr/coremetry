@@ -36,22 +36,10 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
-// exceptionBurstFloor — ömür bundan kısaysa bu değer kullanılır.
-//
-// first_seen == last_seen olan bir grup (tek bir toplu yazımda gelen
-// olaylar) sıfıra bölme ya da sonsuz hız üretirdi. Taban, "bir anda
-// gelen N olay" ile "bir dakikada gelen N olay"ı aynı sayar — hız
-// abartılmıyor, olduğundan BÜYÜK gösterilmiyor.
-const exceptionBurstFloor = time.Minute
-
-// exceptionBurstRate — grubun kendi ömrü üzerinden dakikadaki olay.
-// SAF (tablo testli).
+// exceptionBurstRate — grubun kendi ömrü üzerinden dakikadaki olay. Tanım
+// chstore'da: P1 giriş damgası (chstore/exception_p1_entry.go) aynısını okur.
 func exceptionBurstRate(occurrences uint64, firstSeen, lastSeen int64) float64 {
-	span := time.Duration(lastSeen - firstSeen)
-	if span < exceptionBurstFloor {
-		span = exceptionBurstFloor
-	}
-	return float64(occurrences) / span.Minutes()
+	return chstore.ExceptionBurstRate(occurrences, firstSeen, lastSeen)
 }
 
 // exceptionIsBurst — bu grup hacim VE hız olarak P1 eşiğini aşıyor mu?
@@ -63,11 +51,7 @@ func exceptionBurstRate(occurrences uint64, firstSeen, lastSeen int64) float64 {
 // aşağıda varsayılan olarak duruyor ama tek okuyucusu chstore'un
 // DefaultExceptionTriage'ı; bu fonksiyon config'e bakar.
 func exceptionIsBurst(occurrences uint64, firstSeen, lastSeen int64, cfg chstore.ExceptionTriageConfig) bool {
-	cfg = chstore.NormalizeExceptionTriage(cfg)
-	if occurrences < uint64(cfg.BurstMinTotal) {
-		return false
-	}
-	return exceptionBurstRate(occurrences, firstSeen, lastSeen) >= cfg.BurstMinRate
+	return chstore.ExceptionIsBurst(occurrences, firstSeen, lastSeen, cfg)
 }
 
 // shortDur — insan okuyacak kısa süre ("12dk", "1sa 5dk", "45sn").

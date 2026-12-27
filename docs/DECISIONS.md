@@ -19188,6 +19188,17 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Span paneli "Top methods" yalnız `cpu` toplar** ve profili pod adıyla eşler (`k8s.pod.name`, `host.name`; büyük/küçük harf ve alan adı farkı sayılmaz). Adı olmayan profil ya da span'de pod'a bakılmaz.
 - `/ingest` kimliksiz kalır (operatör); ingest rolü olmayan pod 501 döner.
 
+## 2026-12-27 — Önerilen P1 giriş kuralı, yalnız sayım
+- **İstek (operatör):** Problems'taki P1 kalabalığı azalsın, ama kural önce listeyi değiştirmeden saysın. Açıp açmamak ayrı karar.
+- **Neden:** 500'ü ömür boyu toplamla geçen grup çözülene kadar P1 kalıyor; aylardır damlayan gruplar P1'i dolduruyor.
+- **Kural** (`chstore/exception_p1_entry.go`): bugünkü P1'lerden patlama yapan, ilk 7 gününde eşiği geçen, elle kapatıldıktan sonra 7 gün içinde
+  eşik kadar geri gelen ya da bir saatte olağanının 3 katına ve en az 30 olaya çıkan P1 kalır, gerisi "Kronik"tir. Kimse yükselmez. Oracle grupları dışarıda.
+- **"P1 olan P1 kalır" korunur:** giriş `exception_groups`'a damgalanır (`p1_entry_at`, `p1_entry_by`), yalnız kapanışta silinir. Tek ana bakan sayım
+  eksik kalırdı: hızlanma bir saat sonra, yenilik 8. günde kaybolur.
+- **Olağan saat** ömür boyu ortalamadır (sorgu gerektirmeyen tek ölçü). Gündüz yoğun, gece boş grup olağan gündüzüyle de girebilir; sayım nedene göre ayrılır.
+- **Yer:** Settings › Anomaly, Exception triyajı bölümünde bugünkü ve önerilen sayı yan yana. Liste, öncelik, rozet, bildirim aynı.
+- **Rozet notu:** Problems rozeti P1, P2 ve P3'ün toplamıdır (v0.10.2196); yeni kural açılsa rozet yalnız Kronik'e giden grup kadar iner.
+
 ## 2026-12-27 — Span'den profile: örnekteki kimlik, yeni tablo yok
 - JFR olayındaki span ve trace kimliği pprof etiketine (`profile_id`, `trace_id`) yazılır; "labels" parçası yalnız adları taşır. Uygulamaya `otel-profiling-java` uzantısı gerekir.
 - Span paneli en dar eşleşmeyi gösterir ve hangisi olduğunu başlıkta yazar: span'in örnekleri, yoksa isteğin tamamı, yoksa zaman penceresi. Uzantı varsayılanda yalnız giriş

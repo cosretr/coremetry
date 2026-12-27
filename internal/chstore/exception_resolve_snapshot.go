@@ -41,6 +41,9 @@ func exGroupSelectCols(c exGroupCols) string {
 	if c.focus { // exception_focus.go
 		cols += `, toUnixTimestamp64Nano(hour_start), hour_count, toUnixTimestamp64Nano(focus_until)`
 	}
+	if c.p1 { // exception_p1_entry.go
+		cols += `, toUnixTimestamp64Nano(p1_entry_at), p1_entry_by`
+	}
 	return cols
 }
 
@@ -57,6 +60,9 @@ func exGroupScanDest(g *ExceptionGroup, resolvedAt **time.Time, c exGroupCols) [
 	if c.focus {
 		dest = append(dest, &g.HourStart, &g.HourCount, &g.FocusUntil)
 	}
+	if c.p1 {
+		dest = append(dest, &g.P1EntryAt, &g.P1EntryBy)
+	}
 	return dest
 }
 
@@ -67,6 +73,7 @@ func markExceptionResolved(g *ExceptionGroup, atNs int64) {
 	g.ResolvedAt = &atNs
 	g.OccurrencesAtResolve = g.Occurrences
 	g.FocusUntil = 0
+	g.P1EntryAt, g.P1EntryBy = 0, ""
 }
 
 // ExceptionOccurrencesSinceResolve — yeniden açıldıktan sonraki oluşum.

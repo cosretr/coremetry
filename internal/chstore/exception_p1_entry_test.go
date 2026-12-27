@@ -1,0 +1,158 @@
+package chstore
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	p1tHour = int64(time.Hour)
+	p1tDay  = 24 * p1tHour
+	p1tNow  = 1000 * p1tDay
+)
+
+// p1tOld — 90 gündür damlayan, toplamı 500'ü çoktan geçmiş grup.
+func p1tOld(edit func(*ExceptionGroup)) ExceptionGroup {
+	g := ExceptionGroup{Fingerprint: "fp", Type: "java.io.IOException", State: ExStateNew,
+		FirstSeen: p1tNow - 90*p1tDay, LastSeen: p1tNow, Occurrences: 90 * 24 * 20, HourStart: p1tNow, HourCount: 20}
+	if edit != nil {
+		edit(&g)
+	}
+	return g
+}
+
+func TestExceptionP1Entry(t *testing.T) {
+	cfg := DefaultExceptionTriage()
+	closed := func(ago int64, atResolve uint64) func(*ExceptionGroup) {
+		return func(g *ExceptionGroup) {
+			r := g.LastSeen - ago
+			g.State, g.ResolvedAt, g.OccurrencesAtResolve = ExStateRegressed, &r, atResolve
+		}
+	}
+	young := func(age int64, occ uint64) func(*ExceptionGroup) {
+		return func(g *ExceptionGroup) { g.FirstSeen, g.Occurrences, g.HourCount = g.LastSeen-age, occ, 1 }
+	}
+	total := p1tOld(nil).Occurrences
+	for _, c := range []struct {
+		name string
+		edit func(*ExceptionGroup)
+		want string
+	}{
+		{"kronik damla", nil, ""},
+		{"3 günde 500", young(3*p1tDay, 500), ExP1New},
+		{"3 günde 499", young(3*p1tDay, 499), ""},
+		{"tam 7 gün", young(7*p1tDay, 500), ExP1New},
+		{"7 günü geçmiş", young(7*p1tDay+1, 500), ""},
+		{"patlama", young(10*int64(time.Minute), 1000), ExP1Burst},
+		{"saatte olağanın 3 katı", func(g *ExceptionGroup) { g.HourCount = 60 }, ExP1Surge},
+		{"3 katın altında", func(g *ExceptionGroup) { g.HourCount = 59 }, ""},
+		{"3 katı ama saatte 30'un altında", func(g *ExceptionGroup) { g.Occurrences, g.HourCount = 600, 29 }, ""},
+		{"3 katı ve saatte 30", func(g *ExceptionGroup) { g.Occurrences, g.HourCount = 600, 30 }, ExP1Surge},
+		{"hızlı ama toplam 500'ün altında", func(g *ExceptionGroup) { g.Occurrences, g.HourCount = 499, 200 }, ""},
+		{"kapanıştan sonra 2 günde 500", closed(2*p1tDay, total-500), ExP1Returned},
+		{"kapanıştan sonra 499", closed(2*p1tDay, total-499), ""},
+		{"5 hafta önce kapanmış", closed(35*p1tDay, total-5000), ""},
+		{"geri gelmiş, anlık görüntü yok", closed(2*p1tDay, 0), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := exceptionP1Entry(p1tOld(c.edit), cfg); got != c.want {
+				t.Fatalf("neden = %q, beklenen %q", got, c.want)
+			}
+		})
+	}
+	// Eşik ayardan gelir; sıfır config varsayılandır.
+	g := p1tOld(young(p1tDay, 100))
+	if exceptionP1Entry(g, ExceptionTriageConfig{}) != "" {
+		t.Error("sıfır config her grubu P1 yaptı")
+	}
+	cfg.P1MinOccurrences = 100
+	if exceptionP1Entry(g, cfg) != ExP1New {
+		t.Error("p1MinOccurrences okunmuyor")
+	}
+}
+
+// "P1 olan P1 kalır": giriş nedeni ortadan kalksa da damga ve ilk neden durur,
+// kapanışta silinir.
+func TestExceptionP1EntryIsRemembered(t *testing.T) {
+	cfg := DefaultExceptionTriage()
+	step := func(prev *ExceptionGroup, at int64, inc uint64) ExceptionGroup {
+		m := mergeExceptionGroup(ExceptionGroup{Fingerprint: "fp", Type: "java.io.IOException", FirstSeen: at, LastSeen: at, Occurrences: inc}, prev)
+		stampExceptionP1Entry(&m, cfg)
+		return m
+	}
+	// Yeni grup: 3. günde 500'ü geçer, 40 gün sonra hâlâ damlar.
+	g := step(nil, p1tNow, 200)
+	if g.P1EntryAt != 0 {
+		t.Fatal("200 olayla girdi")
+	}
+	g = step(&g, p1tNow+3*p1tDay, 300)
+	g = step(&g, p1tNow+40*p1tDay, 1)
+	if g.P1EntryBy != ExP1New || g.P1EntryAt != p1tNow+3*p1tDay {
+		t.Fatalf("yeni giriş unutuldu: %q %d", g.P1EntryBy, g.P1EntryAt)
+	}
+	if exceptionP1Entry(g, cfg) != "" || ExceptionP1EntryCause(g, cfg) != ExP1New {
+		t.Error("neden damgadan okunmuyor")
+	}
+
+	// Hızlanan eski grup: saat bitince neden kaybolur, P1 kaybolmaz.
+	old := p1tOld(nil)
+	s := step(&old, p1tNow+p1tHour, 200)
+	s = step(&s, p1tNow+2*p1tHour, 1)
+	if s.P1EntryBy != ExP1Surge {
+		t.Fatalf("hızlanma unutuldu: %q", s.P1EntryBy)
+	}
+
+	markExceptionResolved(&s, p1tNow+3*p1tHour)
+	if s.P1EntryAt != 0 || s.P1EntryBy != "" {
+		t.Error("kapanış damgayı silmedi")
+	}
+
+	// Kapalı, yok sayılan ve Oracle grubu damga almaz.
+	for _, edit := range []func(*ExceptionGroup){
+		func(g *ExceptionGroup) { g.State = ExStateResolved },
+		func(g *ExceptionGroup) { g.State = ExStateIgnored },
+		func(g *ExceptionGroup) { g.Fingerprint = OracleGroupPrefix + "abc" },
+	} {
+		x := p1tOld(func(g *ExceptionGroup) { g.HourCount = 5000 })
+		edit(&x)
+		if stampExceptionP1Entry(&x, cfg); x.P1EntryAt != 0 {
+			t.Errorf("damga almamalıydı: %s %s", x.Fingerprint, x.State)
+		}
+	}
+}
+
+// Kolon bayrağı: SELECT, Scan ve INSERT birlikte açılır, damga her yazımda taşınır.
+func TestExceptionP1EntryColumns(t *testing.T) {
+	alters := migrateDDLSlice(t, "alters")
+	for _, col := range exP1EntryCols {
+		if !slices.ContainsFunc(alters, func(a string) bool {
+			return strings.HasPrefix(a, "ALTER TABLE exception_groups ADD COLUMN IF NOT EXISTS "+col+" ")
+		}) {
+			t.Errorf("alters diliminde %s yok", col)
+		}
+	}
+	for _, on := range []bool{false, true} {
+		var qs []string
+		var app [][]any
+		row := append(exSnapStoredRow(true), "")
+		if on {
+			row = append(row, 5*p1tHour, ExP1Surge)
+		}
+		st := &Store{conn: exSnapFakeConn{row: row, queries: &qs, appended: &app}}
+		st.hasExResolveSnapCol.Store(true)
+		st.hasExResolveSourceCol.Store(true)
+		st.hasExP1EntryCols.Store(on)
+		if err := st.AssignExceptionGroup(context.Background(), "fp", "u1"); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.Join(qs, "\n"), "p1_entry_at") != on {
+			t.Errorf("bayrak %v: sorgular %v", on, qs)
+		}
+		if on && (len(app) != 1 || len(app[0]) != 17 || !app[0][15].(time.Time).Equal(time.Unix(0, 5*p1tHour)) || app[0][16] != ExP1Surge) {
+			t.Fatalf("damga tam satırda taşınmadı: %v", app)
+		}
+	}
+}
