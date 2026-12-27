@@ -160,6 +160,15 @@ func (s *Supervisor) WaitVerified(ctx context.Context) bool {
 	}
 }
 
+// lossy drops what cannot be written. An error would end the copying of the
+// child's output for as long as it runs, and close the pipe it writes to.
+type lossy struct{ w io.Writer }
+
+func (l lossy) Write(p []byte) (int, error) {
+	_, _ = l.w.Write(p)
+	return len(p), nil
+}
+
 func (s *Supervisor) runOnce(ctx context.Context) error {
 	if s.Spec.Verify != nil {
 		if err := s.Spec.Verify(); err != nil {
@@ -168,7 +177,10 @@ func (s *Supervisor) runOnce(ctx context.Context) error {
 	}
 	cmd := exec.Command(s.Spec.Binary.Path, s.Spec.Binary.args(s.Spec.Args...)...)
 	cmd.Env = append(os.Environ(), s.Spec.Env...)
-	cmd.Stdout, cmd.Stderr = s.Spec.Output, s.Spec.Output
+	if s.Spec.Output != nil {
+		out := lossy{s.Spec.Output}
+		cmd.Stdout, cmd.Stderr = out, out
+	}
 	prepare(cmd)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start: %w", err)

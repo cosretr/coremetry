@@ -22,6 +22,12 @@ func TestHelperProcess(t *testing.T) {
 	case "exit":
 		fmt.Fprintln(os.Stderr, "fake collector: exiting")
 		os.Exit(3)
+	case "two lines":
+		fmt.Fprintln(os.Stderr, "first")
+		time.Sleep(200 * time.Millisecond)
+		fmt.Fprintln(os.Stderr, "second")
+		time.Sleep(200 * time.Millisecond)
+		os.Exit(3)
 	case "sleep":
 		fmt.Fprintln(os.Stdout, "fake collector: running proxy="+os.Getenv("HTTPS_PROXY"))
 		time.Sleep(time.Minute)
@@ -200,5 +206,33 @@ func TestVersionPattern(t *testing.T) {
 		if got != want {
 			t.Errorf("%q → %q, want %q", in, got, want)
 		}
+	}
+}
+
+// failsOnce — a log that cannot take one write.
+type failsOnce struct {
+	syncBuf
+	failed atomic.Bool
+}
+
+func (f *failsOnce) Write(p []byte) (int, error) {
+	if f.failed.CompareAndSwap(false, true) {
+		return 0, errors.New("disk is full")
+	}
+	return f.syncBuf.Write(p)
+}
+
+// One line that could not be logged ended the log of that Collector process
+// and closed its stderr.
+func TestOutputSurvivesFailedWrite(t *testing.T) {
+	out := &failsOnce{}
+	spec := helper("two lines", nil)
+	spec.Output = out
+	err := New(spec, nil, nil).runOnce(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "exit status 3") {
+		t.Errorf("child ended with %v", err)
+	}
+	if got := out.String(); !strings.Contains(got, "second") {
+		t.Errorf("after the failed write: %q", got)
 	}
 }
