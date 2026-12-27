@@ -7,7 +7,8 @@ package api
 // complete list of the same source and range, at most hostsLastMax old, and
 // `stale` says how old it is. An incomplete list never replaces a complete one.
 // A failed read is remembered for hostsRetryTTL: the backend that could not
-// answer is not asked again by every request. Nothing runs without a request.
+// answer is not asked again by every request. Nothing runs here without a
+// request; the page warmer sends one only after a visit (hosts_warm.go).
 
 import (
 	"context"
