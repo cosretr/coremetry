@@ -54,6 +54,10 @@ type System interface {
 	CheckConfig(ctx context.Context) error
 	Workers() ([]Worker, error)
 	Events(ctx context.Context, since time.Time) ([]Event, error)
+	// WatchCrashes calls seen for every worker process that ends badly, and
+	// every pool IIS closes for that, as soon as Windows logs it. It returns
+	// when ctx ends, or with an error when it cannot (go on) listening.
+	WatchCrashes(ctx context.Context, seen func(Event)) error
 	// OwnTracing — automatic instrumentation in the application's bin folder?
 	OwnTracing(dir string) (bool, error)
 	// PoolStates — by iispool.Key; what is not known is left out.
@@ -207,7 +211,14 @@ func (e *Engine) Kick() {
 }
 
 // Run keeps the pools as agent.yaml and Coremetry want them until ctx ends.
+// It has a round every five minutes, when kicked, and right after a crash of a
+// traced pool: IIS closes a pool after five crashes in five minutes, and by
+// then the variables must be gone (tripped).
 func (e *Engine) Run(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	var watch sync.WaitGroup
+	watch.Go(func() { e.watch(ctx) })
+	defer func() { cancel(); watch.Wait() }()
 	t := time.NewTicker(e.o.Every)
 	defer t.Stop()
 	for {
@@ -219,6 +230,49 @@ func (e *Engine) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		case <-e.kick:
+		}
+	}
+}
+
+// watch listens for crashes until ctx ends. Without it the net is as slow as
+// the rounds, so it is tried again. It runs from the start, also while no pool
+// is selected: "pools select -recycle-pools" may put the first one to work long
+// before the next round reads agent.yaml.
+func (e *Engine) watch(ctx context.Context) {
+	said := ""
+	for {
+		err := e.o.System.WatchCrashes(ctx, e.crashed)
+		if ctx.Err() != nil || errors.Is(err, ErrUnsupported) {
+			return
+		}
+		if text := fmt.Sprintf("crashes are noticed only every %s: %v", e.o.Every, err); text != said {
+			said = text
+			e.o.Log.Printf("iis-tracing: %s", text)
+		}
+		if sleep(ctx, e.o.Every) != nil {
+			return
+		}
+	}
+}
+
+// crashed asks for a round when a pool that has our variables is in trouble.
+// The round decides; pools that are none of our business cause no work.
+func (e *Engine) crashed(ev Event) {
+	b, err := os.ReadFile(filepath.Join(e.o.StateDir, stateFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	var s saved
+	if err != nil || json.Unmarshal(b, &s) != nil { // just being replaced: the round reads it under the lock
+		e.Kick()
+		return
+	}
+	for _, rs := range []records{s.Pools, s.Next} {
+		// Halted: it was to be taken back already and that failed. Trying
+		// again on every crash would not help.
+		if r := rs[iispool.Key(ev.Pool)]; r.written() && r.Halt == nil {
+			e.Kick()
+			return
 		}
 	}
 }
