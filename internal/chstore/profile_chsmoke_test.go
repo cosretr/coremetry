@@ -58,4 +58,26 @@ func TestCHSmokeSpanProfiles(t *testing.T) {
 			t.Errorf("%v toplanan: %s, beklenen %s", c.hosts, got, c.cpu)
 		}
 	}
+
+	// Eşit yayılım: her dilimden en çok pay kadar, toplam sayı eksiksiz.
+	spread := svc + "-spread"
+	ps = nil
+	for i := range 40 {
+		ps = append(ps, &Profile{ProfileID: fmt.Sprintf("%s-%02d", spread, i), ServiceName: spread, ProfileType: "cpu", StartTime: at.Add(-time.Duration(i) * time.Second), PprofData: []byte("x")})
+	}
+	if err := st.InsertProfiles(ctx, ps); err != nil {
+		t.Fatal(err)
+	}
+	f := ProfileFilter{Service: spread, ProfileType: "cpu", From: at.Add(-40 * time.Second), To: at, Limit: 8}
+	ids, total, err := st.SpreadProfileIDs(ctx, f, 4)
+	if err != nil || total != 40 || len(ids) < 8 || len(ids) > 10 {
+		t.Fatalf("%v: %d kimlik, toplam %d", err, len(ids), total)
+	}
+	if oldest := ids[len(ids)-1]; oldest < spread+"-25" {
+		t.Errorf("yayılmadı, en eski seçilen %s", oldest)
+	}
+	n := 0
+	if err := st.IterateProfilesByID(ctx, f, ids, func(ProfilePayload) error { n++; return nil }); err != nil || n != len(ids) {
+		t.Errorf("%v: %d gövde, %d kimlik", err, n, len(ids))
+	}
 }

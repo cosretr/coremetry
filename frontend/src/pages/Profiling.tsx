@@ -3,10 +3,9 @@ import { stopRowClick } from '@/lib/a11y'; // v0.10.451 (dış denetim D3 kalan)
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { useT } from '@/lib/i18n';
-import { Empty } from '@/components/Spinner';
 import { IconFlame } from '@/components/icons';
 import { ServicePicker } from '@/components/ServicePicker';
-import { BreakdownBar, KindBadge } from '@/components/KindBadge';
+import { MethodHotspotsView } from '@/components/coremetry/profiling/MethodHotspotsView';
 import { useProfiles, useProfileHotspots } from '@/lib/queries';
 import { copyToClipboard } from '@/lib/clipboard';
 import { tsShort, timeRangeToNs, fmtNum, rowClickHandlers } from '@/lib/utils';
@@ -15,7 +14,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import type { ProfileRow, ProfileHotspotsResponse, TimeRange } from '@/lib/types';
+import type { ProfileRow, ProfileHotspotsResponse } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { Button, SegmentedControl, TabStrip } from '@/components/ui'; // v0.10.914 dilim 2 (buton bütünlüğü); v0.10.924 Faz 2
 
@@ -28,18 +27,11 @@ const PROFILE_COLS: ColumnDef<ProfileRow>[] = [
   { id: 'samples', label: 'Samples', sortValue: p => p.sampleCount,      naturalDir: 'desc', numeric: true, width: 120 },
   { id: 'host',    label: 'Host',    sortValue: p => p.hostName ?? '',   naturalDir: 'asc',  width: 180 },
 ];
-type HotspotRow = ProfileHotspotsResponse['hotspots'][number];
-const HOTSPOT_COLS: ColumnDef<HotspotRow>[] = [
-  { id: 'method',   label: 'Method',   sortValue: h => h.name,        naturalDir: 'asc',  width: 280 },
-  { id: 'location', label: 'Location', sortValue: h => h.file ?? '',  naturalDir: 'asc',  width: 240 },
-  { id: 'self',     label: 'Self',     sortValue: h => h.self,  numeric: true, naturalDir: 'desc', width: 160 },
-  { id: 'total',    label: 'Total',    sortValue: h => h.total, numeric: true, naturalDir: 'desc', width: 160 },
-  { id: 'paths',    label: 'Paths',    sortValue: h => h.paths, numeric: true, naturalDir: 'desc', width: 90 },
-];
-
 const TYPES = [
   { v: '', label: 'All types' },
   { v: 'cpu', label: 'CPU' },
+  { v: 'wall', label: 'Wall' },
+  { v: 'lock', label: 'Lock' },
   { v: 'heap', label: 'Heap' },
   { v: 'goroutine', label: 'Goroutine' },
   { v: 'alloc', label: 'Alloc' },
@@ -63,7 +55,15 @@ export default function ProfilingPage() {
   // the service-level aggregated hotspot panel. The hotspot
   // panel needs a service to be selected — backend rejects
   // requests without one to keep aggregation bounded.
-  const view = (params.get('view') === 'hotspots' ? 'hotspots' : 'list') as 'list' | 'hotspots';
+  // Servis seçiliyse soru "hangi metot"tur: varsayılan metot ekranı.
+  const view: 'list' | 'hotspots' = params.get('view') === 'list' ? 'list'
+    : params.get('view') === 'hotspots' || service ? 'hotspots' : 'list';
+  const value: 'amount' | 'count' = params.get('value') === 'count' ? 'count' : 'amount';
+  const setValue = (v: 'amount' | 'count') => setParams(prev => {
+    const p = new URLSearchParams(prev);
+    if (v === 'count') p.set('value', v); else p.delete('value');
+    return p;
+  }, { replace: true });
   const setService = (v: string) => setParams(prev => {
     const p = new URLSearchParams(prev);
     if (v) p.set('service', v); else p.delete('service');
@@ -76,7 +76,7 @@ export default function ProfilingPage() {
   }, { replace: true });
   const setView = (v: 'list' | 'hotspots') => setParams(prev => {
     const p = new URLSearchParams(prev);
-    if (v === 'hotspots') p.set('view', 'hotspots'); else p.delete('view');
+    p.set('view', v);
     return p;
   }, { replace: true });
   // Bounds memoized on [range] so the query keys stay stable across
@@ -100,7 +100,7 @@ export default function ProfilingPage() {
     type: ptype || 'cpu',
     from: rangeNs.from,
     to: rangeNs.to,
-    limit: 200,
+    value,
     top: 100,
   }, hsEnabled);
   const hotspots: ProfileHotspotsResponse | null | undefined =
@@ -140,14 +140,10 @@ export default function ProfilingPage() {
             options={[{ value: 'list', label: 'Profiles' }, { value: 'hotspots', label: 'Hotspots' }]} />
           <ServicePicker value={service} onChange={setService}
             placeholder="Service…" width={170} />
-          <select value={ptype} onChange={e => setPtype(e.target.value)}>
-            {TYPES.map(t => <option key={t.v} value={t.v}>{t.label}</option>)}
+          <select value={view === 'hotspots' ? ptype || 'cpu' : ptype} onChange={e => setPtype(e.target.value)}>
+            {TYPES.filter(t => t.v || view === 'list').map(t => <option key={t.v} value={t.v}>{t.label}</option>)}
           </select>
-          <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 'auto' }}>
-            {view === 'hotspots'
-              ? 'Aggregated method hotspots across the selected window.'
-              : 'Continuous CPU + heap profiles, captured in 5s windows.'}
-          </span>
+          <span style={{ marginLeft: 'auto' }} />
           {/* Pyroscope is the de-facto continuous-profiling tool.
               When the bundled Compose stack runs it's at port 4040;
               the link is harmless if the operator hasn't deployed it.
@@ -206,7 +202,7 @@ export default function ProfilingPage() {
         )}
 
         {view === 'hotspots' && (
-          <HotspotsPanel service={service} hotspots={hotspots} />
+          <MethodHotspotsView service={service} data={hotspots} value={value} onValue={setValue} />
         )}
       </PageShell>
     </>
@@ -216,106 +212,6 @@ export default function ProfilingPage() {
 // v0.8.307 (quality bar P5) — the shared .segmented anatomy instead of a
 // hand-rolled accent-filled toggle; the active marker now rides the theme
 // tokens like every other view toggle.
-
-// HotspotsPanel — service-level aggregated hotspots. The
-// backend merges every profile in the window into a virtual
-// flame tree, rolls it up by function name, and returns the
-// top 100 — the same row shape MethodHotspots uses, so the
-// table layout is identical to a single profile's view.
-function HotspotsPanel({ service, hotspots }: {
-  service: string;
-  hotspots: ProfileHotspotsResponse | null | undefined;
-}) {
-  // Sortable + resizable hotspots table — hook BEFORE the early returns
-  // (react-hooks rules-of-hooks).
-  const hsDt = useDataTable<HotspotRow>({
-    storageKey: 'hotspots', columns: HOTSPOT_COLS,
-    rows: hotspots?.hotspots ?? [],
-  });
-  if (!service) {
-    return (
-      <Empty icon={<IconFlame size={28} />} title="Pick a service">
-        Aggregated hotspots roll N profiles into one view — pick a service to begin.
-      </Empty>
-    );
-  }
-  // v0.10.954 — tablo standardı T12: erken dönüşler (Spinner / Empty)
-  // kalktı; yükleniyor / hata / boş tablonun İÇİNDE, başlık durur. Sıra ve
-  // koşullar eskisiyle aynı. Kırılım çubuğu + özet şeridi satırlardan
-  // türüyor: eskisi gibi yalnız satır varken ("0 profiles merged" demesin).
-  // "Pick a service" bir kapı — erken dönüş olarak kaldı.
-  const showRows = !!hotspots && !!hotspots.hotspots && hotspots.hotspots.length > 0;
-  const hsState: Omit<DataTableStateProps<HotspotRow>, 'dt'> =
-    hotspots === undefined ? { kind: 'loading' }
-    : hotspots === null ? { kind: 'error', message: "Hotspot'lar okunamadı — sunucu isteği reddetti; zaman aralığını genişletmeyi dene." }
-    : { kind: 'empty', message: 'Bu pencerede profil yok — zaman aralığını genişlet ya da servisin profil gönderdiğini kontrol et.' };
-  const totalSamples = hotspots?.totalSamples || 1;
-  return (
-    <>
-      {showRows && hotspots && (
-        <>
-          <BreakdownBar b={hotspots.breakdown} />
-          <div style={{
-            marginBottom: 10, padding: 10, borderRadius: 6,
-            background: 'var(--bg1)', border: '1px solid var(--border)',
-            fontSize: 12, color: 'var(--text2)',
-            display: 'flex', gap: 16, flexWrap: 'wrap',
-          }}>
-            <span><b style={{ color: 'var(--text)' }}>{hotspots.profilesUsed}</b> profiles merged</span>
-            <span><b style={{ color: 'var(--text)' }}>{fmtNum(hotspots.totalSamples)}</b> total samples</span>
-            <span><b style={{ color: 'var(--text)' }}>{hotspots.hotspots.length}</b> unique methods shown</span>
-            {hotspots.profilesFailed > 0 && (
-              <span style={{ color: 'var(--warn)' }}>
-                {hotspots.profilesFailed} unparseable
-              </span>
-            )}
-          </div>
-        </>
-      )}
-      <div className="table-wrap">
-        <table {...hsDt.tableProps}>
-          <DataTableColgroup dt={hsDt} />
-          <DataTableHead dt={hsDt} />
-          <tbody>
-            {!showRows ? <DataTableState dt={hsDt} {...hsState} /> : hsDt.sortedRows.map((h, i) => {
-              const selfPct = (h.self / totalSamples) * 100;
-              const totalPct = (h.total / totalSamples) * 100;
-              return (
-                <tr key={i} className="cv-row">
-                  <td className="mono">
-                    {h.name}<KindBadge kind={h.kind} />
-                  </td>
-                  <td className="mono cell-muted">
-                    {h.file ? `${h.file}${h.line ? `:${h.line}` : ''}` : '—'}
-                  </td>
-                  <td className="num"><HotspotBar pct={selfPct} value={h.self} /></td>
-                  <td className="num"><HotspotBar pct={totalPct} value={h.total} /></td>
-                  <td className="num">{h.paths.toLocaleString()}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
-}
-
-function HotspotBar({ pct, value }: { pct: number; value: number }) {
-  const safe = Math.max(0, Math.min(100, pct));
-  return (
-    <div style={{ position: 'relative', minWidth: 140 }}>
-      <div style={{
-        position: 'absolute', inset: 0,
-        background: 'linear-gradient(to right, var(--accent2) 0%, var(--accent2) ' + safe + '%, transparent ' + safe + '%)',
-        opacity: 0.18, borderRadius: 2,
-      }} />
-      <span style={{ position: 'relative', fontSize: 11 }}>
-        {value.toLocaleString()} <span style={{ color: 'var(--text3)' }}>({safe.toFixed(1)}%)</span>
-      </span>
-    </div>
-  );
-}
 
 // pyroscopeURL — same host as Coremetry, port 4040 (Pyroscope's default).
 // Override at build time with VITE_PYROSCOPE_URL for prod.
@@ -341,7 +237,8 @@ function SetupRecipes() {
   const tabs: { key: string; label: string; body: React.ReactNode }[] = [
     { key: 'go', label: 'Go', body: <GoRecipe endpoint={endpoint} /> },
     { key: 'python', label: 'Python', body: <PythonRecipe endpoint={endpoint} /> },
-    { key: 'java', label: 'Java', body: <JavaRecipe endpoint={endpoint} /> },
+    { key: 'java-agent', label: 'Java (Pyroscope agent)', body: <JavaAgentRecipe endpoint={endpoint} /> },
+    { key: 'java', label: 'Java (async-profiler)', body: <JavaRecipe endpoint={endpoint} /> },
     { key: 'node', label: 'Node.js', body: <NodeRecipe endpoint={endpoint} /> },
     { key: 'pyroscope', label: 'Pyroscope', body: <PyroscopeRecipe endpoint={endpoint} /> },
     { key: 'curl', label: 'curl', body: <CurlRecipe endpoint={endpoint} /> },
@@ -368,7 +265,7 @@ function SetupRecipes() {
       <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text3)' }}>
         Required headers on every push: <code>X-Coremetry-Service</code>,
         {' '}<code>X-Coremetry-Host</code>, <code>X-Coremetry-Profile-Type</code>
-        {' '}(cpu / heap / goroutine / alloc), <code>X-Coremetry-Start-Time-Ns</code>.
+        {' '}(cpu / wall / lock / heap / goroutine / alloc), <code>X-Coremetry-Start-Time-Ns</code>.
         Optional: <code>X-Coremetry-Duration-Ns</code> for sampled profiles.
       </div>
     </div>
@@ -571,6 +468,25 @@ function push(data: Buffer, kind: 'cpu' | 'heap', startNs: bigint, durNs: bigint
   req.end(data);
 }`;
   return <CodeBlock code={code} lang="typescript" />;
+}
+
+function JavaAgentRecipe({ endpoint }: { endpoint: string }) {
+  const code = `# Distributed kurulumda adres ingest servisidir; api pod'u 501 döner.
+JAVA_TOOL_OPTIONS="-javaagent:/opt/pyroscope.jar"
+PYROSCOPE_SERVER_ADDRESS=${endpoint}
+PYROSCOPE_APPLICATION_NAME=$OTEL_SERVICE_NAME
+PYROSCOPE_FORMAT=jfr
+PYROSCOPE_PROFILER_EVENT=itimer        # wall: bekleme süreleri de görünür
+PYROSCOPE_UPLOAD_INTERVAL=10s
+PYROSCOPE_LABELS=pod=$(POD_NAME)       # Downward API: metadata.name
+
+# İsteğe bağlı, veri ve yük artar:
+# PYROSCOPE_PROFILER_ALLOC=512k
+# PYROSCOPE_PROFILER_LOCK=10ms
+
+# Trace'teki span'den kendi metotlarına inmek için otel-profiling-java:
+# OTEL_JAVAAGENT_EXTENSIONS=/opt/pyroscope-otel.jar`;
+  return <CodeBlock code={code} lang="bash" />;
 }
 
 function PyroscopeRecipe({ endpoint }: { endpoint: string }) {

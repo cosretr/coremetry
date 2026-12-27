@@ -128,117 +128,6 @@ type ProfilePayload struct {
 	Bytes       []byte
 }
 
-// IterateProfilePayloads scans matching profiles row-by-row,
-// handing each to fn for in-place parsing. The CH driver is
-// already streaming (rows.Next() pulls one block at a time);
-// this just inverts the call so the caller never holds more
-// than one pprof in RAM. Used by the service-level hotspot
-// aggregator — a 1h window can match hundreds of MB of raw
-// pprof, and the prior ListProfilePayloads variant collected
-// them all into a slice before parsing. Returning fn's error
-// halts the scan; nil from fn continues.
-func (s *Store) IterateProfilePayloads(ctx context.Context, f ProfileFilter, fn func(ProfilePayload) error) error {
-	var wc whereClause
-	if !f.From.IsZero() {
-		wc.add("start_time >= ?", f.From)
-	}
-	if !f.To.IsZero() {
-		wc.add("start_time <= ?", f.To)
-	}
-	if f.Service != "" {
-		wc.add("service_name = ?", f.Service)
-	}
-	if f.ProfileType != "" {
-		wc.add("profile_type = ?", f.ProfileType)
-	}
-	if f.Limit == 0 {
-		f.Limit = 100
-	}
-	rows, err := s.telemetryReadConn().Query(ctx, `
-		SELECT profile_id, profile_type, start_time, duration_ns,
-		       host_name, pprof_data
-		FROM profiles `+wc.sql()+`
-		ORDER BY start_time DESC
-		LIMIT ?
-		SETTINGS max_execution_time = 5`, append(wc.args, f.Limit)...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p ProfilePayload
-		var dataStr string
-		if err := rows.Scan(&p.ProfileID, &p.ProfileType, &p.StartTime,
-			&p.DurationNs, &p.HostName, &dataStr); err != nil {
-			return err
-		}
-		p.Bytes = []byte(dataStr)
-		if err := fn(p); err != nil {
-			return err
-		}
-		// Drop the pprof bytes promptly — without this the
-		// loop's local var keeps the previous payload's
-		// backing array reachable until the next assignment,
-		// which double-peaks RAM under fast scans.
-		p.Bytes = nil
-	}
-	return rows.Err()
-}
-
-// ListProfilePayloads returns raw pprof bytes for every profile
-// matching the filter. Used by the service-level hotspot
-// aggregator — one CH round-trip pulls the full window so the
-// API handler can merge in-process. The pprof column is large
-// (per-snapshot kilobytes to ~MB), so the caller MUST pass a
-// sensible Limit; the query also caps execution at 5s to bound
-// blast radius on a wide window.
-//
-// Deprecated for hotspot aggregation: prefer
-// IterateProfilePayloads which keeps RAM proportional to one
-// payload rather than the full result set. Retained for any
-// caller that needs the whole window materialised.
-func (s *Store) ListProfilePayloads(ctx context.Context, f ProfileFilter) ([]ProfilePayload, error) {
-	var wc whereClause
-	if !f.From.IsZero() {
-		wc.add("start_time >= ?", f.From)
-	}
-	if !f.To.IsZero() {
-		wc.add("start_time <= ?", f.To)
-	}
-	if f.Service != "" {
-		wc.add("service_name = ?", f.Service)
-	}
-	if f.ProfileType != "" {
-		wc.add("profile_type = ?", f.ProfileType)
-	}
-	if f.Limit == 0 {
-		f.Limit = 100
-	}
-	rows, err := s.telemetryReadConn().Query(ctx, `
-		SELECT profile_id, profile_type, start_time, duration_ns,
-		       host_name, pprof_data
-		FROM profiles `+wc.sql()+`
-		ORDER BY start_time DESC
-		LIMIT ?
-		SETTINGS max_execution_time = 5`, append(wc.args, f.Limit)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ProfilePayload
-	for rows.Next() {
-		var p ProfilePayload
-		var dataStr string
-		if err := rows.Scan(&p.ProfileID, &p.ProfileType, &p.StartTime,
-			&p.DurationNs, &p.HostName, &dataStr); err != nil {
-			return nil, err
-		}
-		p.Bytes = []byte(dataStr)
-		out = append(out, p)
-	}
-	return out, rows.Err()
-}
-
 // spanProfileWhere — span penceresiyle çakışan profiller. ptype boşsa tip
 // süzülmez. hosts span'in pod / sunucu adlarıdır: verilirse başka pod'un
 // profili elenir, adı olmayan profil kalır; verilmezse süzgeç yoktur.
@@ -357,4 +246,62 @@ func (s *Store) FindProfilesForSpan(ctx context.Context, service string, spanSta
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// SpreadProfileIDs picks up to f.Limit profiles spread evenly over the window
+// (the newest few per slot) and counts all that match. pprof_data okunmaz.
+func (s *Store) SpreadProfileIDs(ctx context.Context, f ProfileFilter, slots int) (ids []string, total uint64, err error) {
+	slot := max(int64(f.To.Sub(f.From)/time.Second)/int64(slots), 1)
+	perSlot := max((f.Limit+slots-1)/slots, 1)
+	rows, err := s.telemetryReadConn().Query(ctx, `
+		SELECT profile_id, count() OVER () AS total
+		FROM profiles
+		WHERE service_name = ? AND profile_type = ? AND start_time >= ? AND start_time <= ?
+		ORDER BY start_time DESC
+		LIMIT ? BY intDiv(toUnixTimestamp(start_time), ?)
+		LIMIT ?
+		SETTINGS max_execution_time = 5`,
+		f.Service, f.ProfileType, f.From, f.To, perSlot, slot, f.Limit+perSlot)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id, &total); err != nil {
+			return nil, 0, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, total, rows.Err()
+}
+
+// IterateProfilesByID streams the picked profiles' payloads one at a time.
+func (s *Store) IterateProfilesByID(ctx context.Context, f ProfileFilter, ids []string, fn func(ProfilePayload) error) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.telemetryReadConn().Query(ctx, `
+		SELECT profile_id, start_time, pprof_data
+		FROM profiles
+		PREWHERE service_name = ? AND profile_type = ? AND start_time >= ? AND start_time <= ? AND profile_id IN (?)
+		LIMIT ?
+		SETTINGS max_execution_time = 10`,
+		f.Service, f.ProfileType, f.From, f.To, ids, len(ids))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p ProfilePayload
+		var data string
+		if err := rows.Scan(&p.ProfileID, &p.StartTime, &data); err != nil {
+			return err
+		}
+		p.Bytes = []byte(data)
+		if err := fn(p); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }

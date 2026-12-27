@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { seriesColor, inkOn } from '@/lib/chartFmt';
-import type { FlameNode } from '@/lib/types';
+import type { FlameNode, ProfileUnit } from '@/lib/types';
+import { profileValue } from '@/lib/profileMethods';
+import { useLang } from '@/lib/i18n';
 import { LinkButton } from './ui/LinkButton';
 
 interface Box {
@@ -17,7 +19,8 @@ const PAD_TOP = 4;
  * Top-down flame graph. Width = self+children value (proportional to root).
  * Click a frame → zoom into that subtree. Click root crumb → zoom out.
  */
-export function FlameGraph({ root, totalWidth = 1100 }: { root: FlameNode; totalWidth?: number }) {
+export function FlameGraph({ root, totalWidth = 1100, unit = 'count' }: { root: FlameNode; totalWidth?: number; unit?: ProfileUnit }) {
+  const lang = useLang();
   const [focus, setFocus] = useState<FlameNode>(root);
   const [hover, setHover] = useState<{ x: number; y: number; node: FlameNode } | null>(null);
 
@@ -46,7 +49,7 @@ export function FlameGraph({ root, totalWidth = 1100 }: { root: FlameNode; total
           </span>
         ))}
         <span style={{ marginLeft: 'auto', color: 'var(--text3)' }}>
-          total: {focus.value.toLocaleString()} samples
+          total: {profileValue(focus.value, unit, lang)}{unit === 'count' ? ' samples' : ''}
         </span>
       </div>
 
@@ -77,7 +80,7 @@ export function FlameGraph({ root, totalWidth = 1100 }: { root: FlameNode; total
                       fill={color} fillOpacity={0.85} stroke="#0d1117" strokeWidth={0.5} />}
                 {showText && (
                   <text x={x + 4} y={y + 12} fill={inkOn(color) === '#ffffff' ? '#ffffff' : '#0d1117'} fontSize={11} fontWeight={600}>
-                    {clipText(b.node.name, w - 8)} ({pct.toFixed(1)}%)
+                    {w > 120 ? `${clipText(b.node.name, w - 60)} (${pct.toFixed(1)}%)` : clipText(b.node.name, w - 8)}
                   </text>
                 )}
               </g>
@@ -98,8 +101,8 @@ export function FlameGraph({ root, totalWidth = 1100 }: { root: FlameNode; total
               </div>
             )}
             <div style={{ marginTop: 4, color: 'var(--text2)' }}>
-              value: {hover.node.value.toLocaleString()}
-              {hover.node.self ? ` · self: ${hover.node.self.toLocaleString()}` : ''}
+              value: {profileValue(hover.node.value, unit, lang)}
+              {hover.node.self ? ` · self: ${profileValue(hover.node.self, unit, lang)}` : ''}
               {' · '}{((hover.node.value / focus.value) * 100).toFixed(2)}% of focus
             </div>
           </div>

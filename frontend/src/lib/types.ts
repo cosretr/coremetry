@@ -7424,9 +7424,12 @@ export interface ProfileCategoryBreakdown {
   gc: number;
 }
 
+export type ProfileUnit = 'count' | 'nanoseconds' | 'bytes';
+
 export interface ProfileDetail {
   meta: ProfileRow;
   flame: FlameNode;
+  unit?: ProfileUnit;
   // Added v0.5.333 — leaf-time split by FrameKind, mirroring
   // Dynatrace's Suspension panel. Optional for forwards-compat
   // (the field is missing on responses from older backends).
@@ -7448,9 +7451,20 @@ export interface ProfileHotspotRow {
   kind: ProfileFrameKind;
 }
 
+export interface ProfileHotspotSlot extends ProfileCategoryBreakdown {
+  start: number; // unix ns
+  profiles: number;
+}
+
 export interface ProfileHotspotsResponse {
   service: string;
   profileType: string;
+  unit: ProfileUnit | '';
+  /** Penceredeki bütün profiller; `profilesUsed` eşit yayılmış örneklem. */
+  profilesTotal: number;
+  timeline: ProfileHotspotSlot[];
+  /** Birleşik çağrı ağacı; binde birden küçük dallar atılmış. */
+  flame: FlameNode;
   profilesUsed: number;
   profilesFailed: number;
   totalSamples: number;

@@ -46,7 +46,6 @@ import (
 	"github.com/cilcenk/coremetry/internal/oracle"
 	"github.com/cilcenk/coremetry/internal/otlp"
 	"github.com/cilcenk/coremetry/internal/pipeline"
-	"github.com/cilcenk/coremetry/internal/profileconv"
 	"github.com/cilcenk/coremetry/internal/rag"
 	"github.com/cilcenk/coremetry/internal/rollout"
 	"github.com/cilcenk/coremetry/internal/sse"
@@ -815,8 +814,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/spans/bubbleup", s.spanBubbleUp)
 	mux.HandleFunc("GET /api/profiles", s.listProfiles)
 	mux.HandleFunc("GET /api/profiles/by-span", s.profilesForSpan)
-	mux.HandleFunc("GET /api/profiles/hotspots", s.profileHotspots)
-	mux.HandleFunc("GET /api/profiles/{id}", s.getProfile)
 	// Errors Inbox — stateful exception groups (read = any, write = admin)
 	mux.HandleFunc("GET    /api/exception-groups", s.listExceptionGroups)
 	mux.HandleFunc("GET    /api/exception-groups/{fp}", s.getExceptionGroup)
@@ -4027,113 +4024,6 @@ func (s *Server) listProfiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, rows)
-}
-
-func (s *Server) getProfile(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	data, meta, err := s.store.GetProfileBytes(r.Context(), id)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	flame, err := profileconv.BuildFlameAuto(data)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	breakdown := profileconv.FlameCategoryBreakdown(flame)
-	writeJSON(w, map[string]interface{}{
-		"meta":      meta,
-		"flame":     flame,
-		"breakdown": breakdown,
-	})
-}
-
-// profileHotspots aggregates every profile matching the
-// (service, type, window) filter into a single virtual flame
-// tree, then rolls it up by function name. Returns the top
-// rows so the UI never has to download N pprof blobs across a
-// 1-hour window (which can be tens of MB raw). Cached 60s
-// because in-window aggregates only shift when a new profile
-// lands.
-func (s *Server) profileHotspots(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	service := q.Get("service")
-	ptype := q.Get("type")
-	from := parseTime(q.Get("from"))
-	to := parseTime(q.Get("to"))
-	limit := parseInt(q.Get("limit"), 200) // profile-count cap
-	top := parseInt(q.Get("top"), 100)     // returned-hotspot cap
-	// v0.5.340 — hard upper bound. Even a generous "limit=500"
-	// in the query string caps at 500; a runaway operator
-	// can't fan out 10000 pprof parses on a single request.
-	if limit > 500 {
-		limit = 500
-	}
-	if service == "" {
-		http.Error(w, "service param required", http.StatusBadRequest)
-		return
-	}
-	// Bucket time inputs to the minute so concurrent requests
-	// within the same minute share one CH round-trip.
-	fromKey, toKey := from.Truncate(time.Minute), to.Truncate(time.Minute)
-	key := fmt.Sprintf("profile-hotspots:%s:%s:%d:%d:%d:%d",
-		service, ptype, fromKey.UnixNano(), toKey.UnixNano(), limit, top)
-	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
-		merged := &chstore.FlameNode{Name: "root"}
-		parsed, failed := 0, 0
-		var earliest, latest time.Time
-		// v0.5.340 — streaming aggregation. Each pprof is parsed +
-		// merged + discarded inside the callback so RAM peak ≈
-		// one payload instead of N × payload size. At 200 × 1MB
-		// the old slice approach burned ~200MB per request;
-		// streaming holds it to ~1MB peak.
-		err := s.store.IterateProfilePayloads(ctx, chstore.ProfileFilter{
-			Service:     service,
-			ProfileType: ptype,
-			From:        from,
-			To:          to,
-			Limit:       limit,
-		}, func(p chstore.ProfilePayload) error {
-			flame, perr := profileconv.BuildFlameAuto(p.Bytes)
-			if perr != nil || flame == nil {
-				failed++
-				return nil
-			}
-			profileconv.MergeFlame(merged, flame)
-			parsed++
-			if earliest.IsZero() || p.StartTime.Before(earliest) {
-				earliest = p.StartTime
-			}
-			if p.StartTime.After(latest) {
-				latest = p.StartTime
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		hotspots := profileconv.FlameToHotspots(merged)
-		// Sort by self desc, cap to top.
-		sort.Slice(hotspots, func(i, j int) bool {
-			return hotspots[i].Self > hotspots[j].Self
-		})
-		if len(hotspots) > top {
-			hotspots = hotspots[:top]
-		}
-		breakdown := profileconv.FlameCategoryBreakdown(merged)
-		return map[string]any{
-			"service":        service,
-			"profileType":    ptype,
-			"profilesUsed":   parsed,
-			"profilesFailed": failed,
-			"totalSamples":   merged.Value,
-			"earliest":       earliest.UnixNano(),
-			"latest":         latest.UnixNano(),
-			"hotspots":       hotspots,
-			"breakdown":      breakdown,
-		}, nil
-	})
 }
 
 func (s *Server) profilesForSpan(w http.ResponseWriter, r *http.Request) {

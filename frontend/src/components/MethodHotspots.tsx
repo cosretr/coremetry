@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { SegmentedControl } from '@/components/ui';
-import type { FlameNode, ProfileFrameKind } from '@/lib/types';
+import { profileValue } from '@/lib/profileMethods';
+import { useLang } from '@/lib/i18n';
+import type { FlameNode, ProfileFrameKind, ProfileUnit } from '@/lib/types';
 import { flameToHotspots, flameCategoryBreakdown, type MethodHotspot } from '@/lib/flameHotspots';
 import { KindBadge, BreakdownBar, kindLabel } from './KindBadge';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState } from '@/components/ui/DataTable';
@@ -28,7 +30,7 @@ const HOTSPOT_COLS: DataTableColumn<MethodHotspot>[] = [
   { id: 'paths',    label: 'Paths',    sortValue: h => h.paths, numeric: true, width: 130 },
 ];
 
-export function MethodHotspots({ root }: { root: FlameNode }) {
+export function MethodHotspots({ root, unit = 'count' }: { root: FlameNode; unit?: ProfileUnit }) {
   const [filter, setFilter] = useState('');
   // Kind filter — operators chasing a lock-contention regression
   // want to see only Lock rows, not the CPU ones. 'all' is the
@@ -107,7 +109,7 @@ export function MethodHotspots({ root }: { root: FlameNode }) {
             {visible.length === 0 ? (
               <DataTableState dt={dt} kind="no-match" onClearFilters={clearFilters} returnFocusRef={filterRef} />
             ) : visible.map(h => (
-              <HotspotRow key={h.name} h={h} totalValue={totalValue} />
+              <HotspotRow key={h.name} h={h} totalValue={totalValue} unit={unit} />
             ))}
           </tbody>
         </table>
@@ -137,7 +139,7 @@ function KindFilterChips({ cur, onChange }: {
   );
 }
 
-function HotspotRow({ h, totalValue }: { h: MethodHotspot; totalValue: number }) {
+function HotspotRow({ h, totalValue, unit }: { h: MethodHotspot; totalValue: number; unit: ProfileUnit }) {
   const selfPct = (h.self / totalValue) * 100;
   const totalPct = (h.total / totalValue) * 100;
   return (
@@ -148,14 +150,15 @@ function HotspotRow({ h, totalValue }: { h: MethodHotspot; totalValue: number })
       <td className="mono cell-muted">
         {h.file ? `${h.file}${h.line ? `:${h.line}` : ''}` : '—'}
       </td>
-      <td className="num"><Bar pct={selfPct} value={h.self} /></td>
-      <td className="num"><Bar pct={totalPct} value={h.total} /></td>
+      <td className="num"><Bar pct={selfPct} value={h.self} unit={unit} /></td>
+      <td className="num"><Bar pct={totalPct} value={h.total} unit={unit} /></td>
       <td className="num">{h.paths.toLocaleString()}</td>
     </tr>
   );
 }
 
-function Bar({ pct, value }: { pct: number; value: number }) {
+function Bar({ pct, value, unit }: { pct: number; value: number; unit: ProfileUnit }) {
+  const lang = useLang();
   // Inline horizontal bar — width tracks the percentage so the
   // operator can eye-scan the column. Number on top of the bar
   // so the bar is a visual aid, not a replacement for the
@@ -170,7 +173,7 @@ function Bar({ pct, value }: { pct: number; value: number }) {
         borderRadius: 2,
       }} />
       <span style={{ position: 'relative', fontSize: 11 }}>
-        {value.toLocaleString()} <span style={{ color: 'var(--text3)' }}>({safe.toFixed(1)}%)</span>
+        {profileValue(value, unit, lang)} <span style={{ color: 'var(--text3)' }}>({safe.toFixed(1)}%)</span>
       </span>
     </div>
   );

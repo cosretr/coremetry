@@ -263,7 +263,7 @@ function ProfileDetailInner() {
             }}>
               Baseline profile failed to load — showing the current profile only.
             </div>
-            <FlameGraph root={data.flame} />
+            <FlameGraph root={data.flame} unit={data.unit} />
           </>
         )}
         {/* Breakdown bar — top-line "where did time go" across
@@ -274,13 +274,13 @@ function ProfileDetailInner() {
           <BreakdownBar b={data.breakdown} />
         )}
 
-        {data && data.flame && !baselineId && <FlameGraph root={data.flame} />}
+        {data && data.flame && !baselineId && <FlameGraph root={data.flame} unit={data.unit} />}
 
         {/* Method Hotspots — Dynatrace-style "which functions
             are heaviest" tabular view aggregated across the
             whole flame. Hidden in baseline-compare mode (diff
             view is the comparison surface there). */}
-        {data && data.flame && !baselineId && <MethodHotspots root={data.flame} />}
+        {data && data.flame && !baselineId && <MethodHotspots root={data.flame} unit={data.unit} />}
       </PageShell>
     </>
   );

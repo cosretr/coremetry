@@ -19193,3 +19193,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Span paneli en dar eşleşmeyi gösterir ve hangisi olduğunu başlıkta yazar: span'in örnekleri, yoksa isteğin tamamı, yoksa zaman penceresi. Uzantı varsayılanda yalnız giriş
   span'ini işaretlediği için alt span isteğin tamamını gösterir; uygulamanın başka thread'e geçen işi işaretsizdir.
 - Eşleme okurken yapılır (pod, pencere, en çok 20 profil). Uzantı yoksa davranış değişmez.
+
+## 2026-12-27 — Metot ekranı: eşit yayılmış örneklem, tek birim
+- `/api/profiles/hotspots` en yeni 200 profili değil, pencereye eşit yayılmış en çok 240 profili okur (48 dilim, `LIMIT BY`); kaçının okunduğu ekranda yazar. En yeni 200 profil, 100 pod'lu serviste yalnız son 20 saniyeydi.
+- Varsayılan değer süre ya da bayttır (`value=count` örnek sayısı). Farklı birimli profiller toplanmaz, atlanan sayılır.
+- Zaman çubuğu profil başına ortalamadır: dilimde kaç profil okunduğu yüksekliği değiştirmez.
+- Birleşik ağaçta toplamın binde birinden küçük dallar atılır; tablo budanmamış ağaçtan hesaplanır, çağıranlar tarayıcıda ağaçtan çıkar.
+- Servis seçiliyken varsayılan görünüm metot ekranıdır (`view=list` listeyi açar). Eski ekranın bütün işlevleri durur.
+- Profilleme sol menüye, Signals altına geri geldi (v0.8.489'da gizlenmişti; operatör).

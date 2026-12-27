@@ -12,7 +12,7 @@ import {
   Inbox, Boxes, Webhook, Workflow, Database, ClipboardList,
   MessageSquare, ListTree, ChartSpline, ScrollText, Compass, BookText,
   LayoutDashboard, Bell, Target, CircleGauge, Hash, Eye,
-  Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, Globe, HardDrive, type LucideIcon,
+  Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, Globe, HardDrive, Flame, type LucideIcon,
 } from 'lucide-react';
 import { navHref } from '@/lib/navHref';
 import { useAuth } from './AuthProvider';
@@ -79,7 +79,7 @@ const NAV_GROUPS: NavGroup[] = [
   // Exceptions and Anomalies leave the sidebar but keep their routes: rows in
   // the queue still drill into them, shared links still resolve, and nothing
   // about them is deleted. Same shape as the v0.8.49x simplification pass
-  // (profiling / monitors / external / hosts) — hidden from nav, code alive.
+  // (monitors / external / hosts) — hidden from nav, code alive.
   //
   // Incidents STAYS. It is not a drill-down: declaring an incident and writing
   // a postmortem are jobs the queue does not offer, so hiding it would remove
@@ -133,13 +133,13 @@ const NAV_GROUPS: NavGroup[] = [
   {
     titleKey: 'navGroup.signals',
     items: [
-      // v0.8.489 — Profiling + Monitors sidebar'dan gizlendi (operatör:
-      // "hiç kullanmıyorum"). Rotalar + Komut Paleti girişleri YAŞIYOR —
-      // profiling rakip-farkı bir yetenek, silinmedi; gezinim sadeleşti.
+      // v0.8.489 — Monitors sidebar'dan gizlendi (operatör), rotası yaşıyor.
+      // Profiling aynı sürümde gizlenmişti, 2026-12-27'de geri geldi (operatör).
       // v0.9.490 (operatör) — sıra: Traces · Logs · Metrics.
       { href: '/traces',     label: 'nav.traces',    icon: ListTree },
       { href: '/logs',       label: 'nav.logs',      icon: ScrollText },
       { href: '/metrics',    label: 'nav.metrics',   icon: ChartSpline },
+      { href: '/profiling',  label: 'nav.profiling', icon: Flame },
     ],
   },
   {

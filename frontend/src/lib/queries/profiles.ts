@@ -16,7 +16,7 @@ export function useProfiles(params: ProfilesParams, enabled = true) {
 }
 
 export function useProfileHotspots(
-  params: { service: string; type?: string; from: number; to: number; limit?: number; top?: number },
+  params: { service: string; type?: string; from: number; to: number; value?: 'amount' | 'count'; limit?: number; top?: number },
   enabled = true,
 ) {
   return useQuery({

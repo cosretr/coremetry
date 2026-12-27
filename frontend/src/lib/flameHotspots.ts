@@ -23,7 +23,7 @@ import type { FlameNode } from './types';
 export type FrameKind = 'cpu' | 'lock' | 'io' | 'sleep' | 'gc';
 
 export function classifyFrame(name: string): FrameKind {
-  const n = name.toLowerCase();
+  const n = name.toLowerCase().replaceAll('/', '.'); // JFR adları: sun/nio/ch/…
   const has = (needles: string[]) => needles.some(s => n.includes(s));
   if (
     has([

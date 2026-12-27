@@ -112,6 +112,39 @@ func BuildFlame(data []byte, valueIndex int) (*chstore.FlameNode, error) {
 	return flameFrom(p, valueIndex, func(*profile.Sample) bool { return true }), nil
 }
 
+// BuildFlameValued — amount: süre ya da bayt taşıyan son değer; yoksa ya da
+// istenmediyse ilk değer (sayı). İkinci dönüş değerin birimi: count,
+// nanoseconds ya da bytes.
+func BuildFlameValued(data []byte, amount bool) (*chstore.FlameNode, string, error) {
+	if !IsPprof(data) {
+		f, err := BuildFlameFromCollapsed(data)
+		return f, "count", err
+	}
+	p, err := profile.ParseData(data)
+	if err != nil {
+		return nil, "", err
+	}
+	idx, unit := 0, "count"
+	for i, st := range p.SampleType {
+		if u := st.Unit; (u == "nanoseconds" || u == "bytes") && (amount || i == 0) {
+			idx, unit = i, u
+		}
+	}
+	return flameFrom(p, idx, func(*profile.Sample) bool { return true }), unit, nil
+}
+
+// PruneFlame drops branches below minValue; parents keep their value.
+func PruneFlame(n *chstore.FlameNode, minValue int64) {
+	kept := n.Children[:0]
+	for _, c := range n.Children {
+		if c.Value >= minValue {
+			PruneFlame(c, minValue)
+			kept = append(kept, c)
+		}
+	}
+	n.Children = kept
+}
+
 // SpanFlames — aynı profilin üç kapsamı. Kimlik verilmemişse ya da hiçbir
 // örnek taşımıyorsa Span / Trace ağacının değeri 0'dır.
 type SpanFlames struct{ Window, Trace, Span *chstore.FlameNode }
@@ -247,7 +280,7 @@ const (
 // known framework / runtime call sites. Anything not on the
 // list stays FrameCPU (the safe default).
 func ClassifyFrame(name string) FrameKind {
-	n := strings.ToLower(name)
+	n := strings.ReplaceAll(strings.ToLower(name), "/", ".") // JFR adları: sun/nio/ch/…
 	// Lock / wait / park
 	if containsAny(n, []string{
 		"locksupport.park", "object.wait", "unsafe.park",
@@ -310,6 +343,15 @@ type CategoryBreakdown struct {
 
 func (b CategoryBreakdown) Total() int64 {
 	return b.CPU + b.Lock + b.IO + b.Sleep + b.GC
+}
+
+// Add — alan alan toplar.
+func (b *CategoryBreakdown) Add(o CategoryBreakdown) {
+	b.CPU += o.CPU
+	b.Lock += o.Lock
+	b.IO += o.IO
+	b.Sleep += o.Sleep
+	b.GC += o.GC
 }
 
 // FlameCategoryBreakdown attributes each frame's Self to its

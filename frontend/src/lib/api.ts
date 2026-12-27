@@ -3875,7 +3875,7 @@ export const api = {
     get<ProfileRow[] | null>(`/api/profiles/by-span?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}${hostParams(hosts)}`, signal),
   spanHotspots: (service: string, startNs: number, endNs: number, top = 10, hosts: string[] = [], ids: { spanId?: string; traceId?: string } = {}, signal?: AbortSignal) =>
     get<SpanHotspotsResponse>(`/api/profiles/by-span/hotspots?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}&top=${top}${hostParams(hosts)}&${qs({ spanId: ids.spanId, traceId: ids.traceId })}`, signal),
-  profileHotspots: (params: { service: string; type?: string; from: number; to: number; limit?: number; top?: number }) =>
+  profileHotspots: (params: { service: string; type?: string; from: number; to: number; value?: 'amount' | 'count'; limit?: number; top?: number }) =>
     get<ProfileHotspotsResponse>(`/api/profiles/hotspots?${qs(params)}`),
 
   // group_id rel C — `normalized` flips the endpoint to its op_group
