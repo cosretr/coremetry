@@ -16,7 +16,7 @@ const ORDER: readonly HostService['state'][] = ['failed', 'stopped', 'changing',
 
 const cols = (lang: Lang): ColumnDef<HostService>[] => [
   { id: 'name', label: t('hostsrv.wsvc.col.name', lang), sortValue: s => s.display.toLowerCase(), naturalDir: 'asc', flex: true, minWidth: 240 },
-  { id: 'state', label: t('hoststack.col.state', lang), sortValue: s => ORDER.indexOf(s.state), naturalDir: 'asc', width: 180,
+  { id: 'state', label: t('hoststack.col.state', lang), sortValue: s => (s.alarming ? -1 : ORDER.indexOf(s.state)), naturalDir: 'asc', width: 180,
     tone: s => (s.alarming ? 'err' : s.state === 'failed' ? 'warn' : undefined) },
   { id: 'why', label: t('hostsrv.wsvc.col.why', lang), sortValue: s => s.exitCode ?? '', naturalDir: 'asc', width: 300 },
   { id: 'since', label: t('hoststack.col.since', lang), sortValue: s => s.sinceSec ?? -1, numeric: true, width: 130 },

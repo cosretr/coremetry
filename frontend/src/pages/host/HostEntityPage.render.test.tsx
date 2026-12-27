@@ -200,8 +200,8 @@ describe('HostEntityPage', () => {
     m.detail = SYS;
     m.stack = { ...NO_STACK, kind: 'windows', disks: [{ name: 'C:', usedPct: 40, freeBytes: 6e9, totalBytes: 1e10 }] };
     m.services = [
-      { name: 'Orders', display: 'Orders Service', state: 'failed', auto: true, exitCode: '1067', sinceSec: 720, alarming: true },
       { name: 'Old', display: 'Old', state: 'failed', auto: true, exitCode: '5', sinceSec: 60 },
+      { name: 'Orders', display: 'Orders Service', state: 'failed', auto: true, exitCode: '1067', sinceSec: 720, alarming: true },
       { name: 'Batch', display: 'Batch', state: 'stopped', auto: false },
       { name: 'Spooler', display: 'Print Spooler', state: 'running', auto: true },
       { name: 'Web', display: 'Web', state: 'running', auto: true },

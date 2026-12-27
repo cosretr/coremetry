@@ -922,7 +922,7 @@ func checkServices(t *testing.T, sink string, wantIIS bool) {
 			}
 		}
 	}
-	t.Logf("Windows services: %d state series, %d down", len(states), len(down))
+	t.Logf("Windows services: %d state series, %d down: %v", len(states), len(down), down)
 	want := map[string]int64{ServiceName: 4, "EventLog": 4, itBrokenService: 1}
 	if wantIIS {
 		want["W3SVC"] = 4
