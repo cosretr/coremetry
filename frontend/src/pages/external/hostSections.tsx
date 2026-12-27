@@ -7,6 +7,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { SectionHead } from '@/components/coremetry/SectionHead';
+import { PageControls } from '@/components/coremetry/PageControls';
 import { DataTable } from '@/components/coremetry/DataTable';
 import type { ColumnDef, DataTableStateInput } from '@/components/coremetry/DataTable';
 import { Input } from '@/components/shadcn/input';
@@ -136,21 +137,20 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
     <>
       <SectionHead id="ext-paths" title={t('extd.paths', lang)}
         badges={<HelpTip text={t(group ? 'outb.grp.paths.help' : 'outb.paths.help', lang)} />}
-        meta={controls.total > 0 ? tf('outb.paths.total', lang, { n: count(controls.total, lang) }) : undefined}
-        actions={(
-          <>
-            <Input type="search" className={`${FIELD_SURFACE} ${FIELD_SM} ext-paths-q`} value={controls.q}
-              onChange={e => controls.onQ(e.target.value)}
-              placeholder={t('outb.paths.search', lang)} aria-label={t('outb.paths.search', lang)} />
-            {methods.length > 0 && (
-              <NativeSelect size="sm" className={FIELD_SURFACE} value={controls.method}
-                onChange={e => controls.onMethod(e.target.value)} aria-label={t('outb.method.aria', lang)}>
-                <NativeSelectOption value="">{t('outb.method.all', lang)}</NativeSelectOption>
-                {methods.map(m => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}
-              </NativeSelect>
-            )}
-          </>
-        )} />
+        meta={controls.total > 0 ? tf('outb.paths.total', lang, { n: count(controls.total, lang) }) : undefined} />
+      {/* 2026-12-27 — süzgeçler başlığın sağ ucundan kendi satırına (sol) alındı. */}
+      <PageControls>
+        <Input type="search" className={`${FIELD_SURFACE} ${FIELD_SM} ext-paths-q`} value={controls.q}
+          onChange={e => controls.onQ(e.target.value)}
+          placeholder={t('outb.paths.search', lang)} aria-label={t('outb.paths.search', lang)} />
+        {methods.length > 0 && (
+          <NativeSelect size="sm" className={FIELD_SURFACE} value={controls.method}
+            onChange={e => controls.onMethod(e.target.value)} aria-label={t('outb.method.aria', lang)}>
+            <NativeSelectOption value="">{t('outb.method.all', lang)}</NativeSelectOption>
+            {methods.map(m => <NativeSelectOption key={m} value={m}>{m}</NativeSelectOption>)}
+          </NativeSelect>
+        )}
+      </PageControls>
       {notes}
       <div className="table-wrap">
       <DataTable<ExternalPathRow>

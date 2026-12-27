@@ -5340,14 +5340,13 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .cl-card__action { font-size: var(--fs-sm); }
 /* Namespace satırındaki trend düğmesi (shadcn ghost): simge bağlantı renginde. */
 .cl-promql__q { margin: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--bg2); font-size: var(--fs-xs); white-space: pre-wrap; word-break: break-all; color: var(--text2); }
-/* Clusters S5 (v0.10.2170) — detay başlığı, FilterBar satırı, shadcn Tabs
-   satırı (sağda namespace seçici), namespace trend çekmecesi araç satırı,
+/* Clusters S5 (v0.10.2170) — detay başlığı, FilterBar satırı (namespace
+   seçici burada), shadcn Tabs satırı, namespace trend çekmecesi araç satırı,
    alarm kartı başlığı. Değerler eski satır içi stillerden. */
 .cl-detail-head { display: flex; align-items: center; gap: var(--sp-5); margin-bottom: var(--sp-6); }
 .cl-detail-name { font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
 .cl-filter-row { margin-bottom: var(--sp-6); }
 .cl-tabs-row { display: flex; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-6); }
-.cl-tabs-row > .cl-ns { margin-left: auto; }
 .cl-sheet-tools { margin-bottom: var(--sp-4); }
 .badge.cl-alerts-count { margin-left: var(--sp-2); }
 /* Kapsama haritası dilim 1 (docs/specs/coverage-map-spec.md) — Kapsama
@@ -5372,8 +5371,8 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 /* NamespaceCombobox (plan §0 D4: eager liste, shadcn giydirmesi). Açılır
    kutu sağ kenarda durur, sola açılır (right: 0; sola yaslıyken sayfayı yana kaydırıyordu). */
 .cl-ns { position: relative; display: inline-flex; align-items: center; gap: var(--sp-2); }
-.cl-ns__input { width: 220px; height: 28px; padding: 4px 10px; font-size: var(--fs-sm); }
-.cl-ns__pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-dropdown); min-width: 240px; max-width: 320px; padding: var(--sp-3); background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); }
+.cl-ns__input { width: 220px; height: 32px; padding: 4px 10px; font-size: var(--fs-sm); }
+.cl-ns__pop { position: absolute; left: 0; top: calc(100% + 4px); z-index: var(--z-dropdown); min-width: 240px; max-width: 320px; padding: var(--sp-3); background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); }
 .cl-ns__head { padding: 2px 8px 6px; font-size: var(--fs-2xs); color: var(--text3); text-transform: uppercase; letter-spacing: .06em; }
 .cl-ns__list { max-height: 300px; overflow-y: auto; }
 .cl-ns__opt { padding: 5px 8px; font-size: var(--fs-sm); cursor: pointer; border-radius: 3px; }

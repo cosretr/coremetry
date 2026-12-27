@@ -882,7 +882,17 @@ export default function ClustersPage() {
                 davranış ve URL sözleşmesi aynı. */}
             <div ref={filterBarRef} className="cl-filter-row">
               <FilterBar chips={filterChips} onChange={onFilterChips}
-                query={{ value: q, onChange: setQ, placeholder: 'Filter by name…' }} />
+                query={{ value: q, onChange: setQ, placeholder: 'Filter by name…' }}>
+                {/* v0.9.34 (F3) — namespace typeahead; 2026-12-27: sekme satırının
+                    sağından süzgeç satırına (sol) alındı. Seçim
+                    ?namespace= yazıp Namespaces (deployments) görünümüne
+                    geçer; native select DEĞİL. */}
+                <NamespaceCombobox
+                  namespaces={(nsQs[0]?.data?.namespaces ?? []).map(r => r.namespace)}
+                  value={nsFilter}
+                  onPick={ns => setSection(nsPickSection(ns), p => { p.set('namespace', ns); p.delete('deployment'); })}
+                  onClear={() => setSection(nsPickSection(nsFilter), p => { p.delete('namespace'); p.delete('deployment'); })} />
+              </FilterBar>
             </div>
 
             {/* v0.9.8 — sekme şeridi (OpenShift konsolu tarzı). Sayaçlar
@@ -900,14 +910,6 @@ export default function ClustersPage() {
                   <TabsTrigger value="coverage">{t('tab.coverage', lang)}</TabsTrigger>
                 </TabsList>
               </Tabs>
-              {/* v0.9.34 (F3) — namespace typeahead, sağ hizalı. Seçim
-                  ?namespace= yazıp Namespaces (deployments) görünümüne
-                  geçer; native select DEĞİL. */}
-              <NamespaceCombobox
-                namespaces={(nsQs[0]?.data?.namespaces ?? []).map(r => r.namespace)}
-                value={nsFilter}
-                onPick={ns => setSection(nsPickSection(ns), p => { p.set('namespace', ns); p.delete('deployment'); })}
-                onClear={() => setSection(nsPickSection(nsFilter), p => { p.delete('namespace'); p.delete('deployment'); })} />
             </div>
             </>}
 

@@ -80,12 +80,14 @@ export function MethodHotspots({ root, unit = 'count' }: { root: FlameNode; unit
       padding: 12,
     }}>
       <BreakdownBar b={breakdown} />
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 6, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, fontWeight: 700 }}>Method hotspots</span>
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
           {visible.length} of {allHotspots.length} shown
         </span>
-        <KindFilterChips cur={kindFilter} onChange={setKindFilter} />
+      </div>
+      {/* 2026-12-27 — süzgeçler kendi satırında, solda. */}
+      <div className="controls">
         <input
           ref={filterRef}
           type="text"
@@ -93,13 +95,13 @@ export function MethodHotspots({ root, unit = 'count' }: { root: FlameNode; unit
           onChange={e => setFilter(e.target.value)}
           placeholder="Filter by name…"
           style={{
-            marginLeft: 'auto',
             padding: '4px 10px', fontSize: 12,
             background: 'var(--field-bg)', color: 'var(--text)',
             border: '1px solid var(--border)', borderRadius: 4,
             width: 220,
           }}
         />
+        <KindFilterChips cur={kindFilter} onChange={setKindFilter} />
       </div>
       <div className="table-wrap">
         <table {...dt.tableProps}>

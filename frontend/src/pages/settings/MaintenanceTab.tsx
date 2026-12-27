@@ -149,9 +149,9 @@ export function MaintenanceTab() {
         <code>name*</code> prefix.
       </div>
       <div className="controls mb-3">
-        <Button size="sm" onClick={() => setCreating(true)}>+ New maintenance window</Button>
-        <CheckboxField className="ml-auto text-(--text2)" checked={showAll} onCheckedChange={setShowAll}
+        <CheckboxField className="text-(--text2)" checked={showAll} onCheckedChange={setShowAll}
           label="Show past / disabled (last 30d)" />
+        <Button className="ml-auto" size="sm" onClick={() => setCreating(true)}>+ New maintenance window</Button>
       </div>
       {msg && (
         <div className={cn('mb-2.5 rounded-sm border px-2.5 py-1.5 text-[length:var(--fs-sm)]', msg.kind === 'ok' ? 'text-(--ok) bg-(--ok)/10 border-(--ok)/35' : NOTE_ERR)}>

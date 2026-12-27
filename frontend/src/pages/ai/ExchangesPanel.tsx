@@ -189,8 +189,6 @@ export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpen
               {fmtNum(total)} tur · sayfada {fmtNum(noLLM)} {NO_LLM_LABEL} · 👍 {fmtNum(votes.up)} · 👎 {fmtNum(votes.down)}
             </span>
           )}
-          <SegmentedControl size="sm" aria-label="Geri bildirim süzgeci"
-            value={st.feedback} onChange={setFeedback} options={EXCHANGE_FEEDBACK_FILTERS} />
         </span>
       </div>
       <div className="ov-card-b">
@@ -213,6 +211,8 @@ export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpen
             aria-label="Kademe süzgeci">
             {EXCHANGE_TIER_OPTIONS.map(o => <NativeSelectOption key={o.value} value={o.value}>{o.label}</NativeSelectOption>)}
           </NativeSelect>
+          <SegmentedControl size="sm" aria-label="Geri bildirim süzgeci"
+            value={st.feedback} onChange={setFeedback} options={EXCHANGE_FEEDBACK_FILTERS} />
           {filtered && (
             <Button variant="secondary" size="sm" onClick={clearFilters}>Temizle</Button>
           )}

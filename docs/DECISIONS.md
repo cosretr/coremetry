@@ -19194,6 +19194,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   span'ini işaretlediği için alt span isteğin tamamını gösterir; uygulamanın başka thread'e geçen işi işaretsizdir.
 - Eşleme okurken yapılır (pod, pencere, en çok 20 profil). Uzantı yoksa davranış değişmez.
 
+## 2026-12-27 — Süzgeçler solda, sayfa eylemleri sağda
+- Operatör: "Bir servisin operation sayfasına girince de filtre en sağda çıkıyor. Genel olarak filtreler solda." Süzgeç ve arama satırın solunda; CSV, yenile, kolonlar, "+ Yeni" sağda. `PageControls` / `ListPage` yuvaları zaten böyleydi, sapan yerler elle dizilmiş satırlardı.
+- Taşınanlar: servis Operations ad süzgeci, Profil › Method hotspots, bağımlılık çekmecesinde çağıran araması, dış host path tablosu (başlığın sağından kendi satırına), Clusters namespace seçici (sekme satırından süzgeç satırına), Topology seçicileri, trace + log görünümünün iki anahtarı, CoSRE etkileşimleri geri bildirim süzgeci, Settings › bakım pencereleri kutusu. Davranış, URL ve kayıtlı durum aynı.
+- Sağda kalanlar: görünüm anahtarları (v0.10.1088 kararı; Operations'ta Raw / Normalized dahil), kart zaman pencereleri (1 / 7 / 30 gün), grafik istatistiği, endpoint detayında kaynak seçici, exception örneklerinde "Show N".
+- Pin: `styles/filtersLeft.pin.test.ts`.
+
 ## 2026-12-27 — Metot ekranı: eşit yayılmış örneklem, tek birim
 - `/api/profiles/hotspots` en yeni 200 profili değil, pencereye eşit yayılmış en çok 240 profili okur (48 dilim, `LIMIT BY`); kaçının okunduğu ekranda yazar. En yeni 200 profil, 100 pod'lu serviste yalnız son 20 saniyeydi.
 - Varsayılan değer süre ya da bayttır (`value=count` örnek sayısı). Farklı birimli profiller toplanmaz, atlanan sayılır.

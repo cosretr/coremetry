@@ -348,8 +348,7 @@ export default function ServiceMapPage() {
             </Link>
           )}
 
-          <span style={{ flex: 1 }} />
-
+          {/* 2026-12-27 — süzgeçler odak seçicinin hemen arkasında, solda (araya boşluk yok). */}
           {/* Topology delta toggle — surfaces "what changed?".
               When set, the backend marks new nodes / edges (in
               the current window but not the baseline) and lists

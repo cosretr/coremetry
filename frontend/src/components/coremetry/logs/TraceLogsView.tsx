@@ -133,6 +133,11 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
       {head}
       <div className="card" data-testid="logs-trace-view">
         <div className="ld-trace-bar">
+          {/* 2026-12-27 — süzgeçler solda, trace özeti arkasında. */}
+          <Toggle variant="outline" size="sm" pressed={logSpansOnly} onPressedChange={setLogSpansOnly} className="px-3"
+            title="Logu olan span'ler ve ataları vurgulu, diğerleri soluk">Yalnız loglu span'ler</Toggle>
+          <Toggle variant="outline" size="sm" pressed={errorsOnly} onPressedChange={setErrorsOnly} className="px-3"
+            title="Yalnız ERROR ve üstü loglar">Yalnız hatalar</Toggle>
           <StatusBadge size="sm" status={summary && summary.errs > 0 ? 'critical' : 'ok'}>
             {summary && summary.errs > 0 ? '✕ hata var' : '✓ hata yok'}
           </StatusBadge>
@@ -140,11 +145,6 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
           {root && (
             <span className="text-(--text2)">kök <span className="font-mono">{root.name}</span> · {fmtClock((summary?.startNs ?? 0) / 1e6)}</span>
           )}
-          <span className="flex-1" />
-          <Toggle variant="outline" size="sm" pressed={logSpansOnly} onPressedChange={setLogSpansOnly} className="px-3"
-            title="Logu olan span'ler ve ataları vurgulu, diğerleri soluk">Yalnız loglu span'ler</Toggle>
-          <Toggle variant="outline" size="sm" pressed={errorsOnly} onPressedChange={setErrorsOnly} className="px-3"
-            title="Yalnız ERROR ve üstü loglar">Yalnız hatalar</Toggle>
         </div>
         <p className="ld-trace-note" data-testid="logs-trace-note">
           {logsSlot?.degraded
