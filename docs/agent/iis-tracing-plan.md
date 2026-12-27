@@ -193,9 +193,22 @@ Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
 - Windows'ta KOŞMADI: kilit dosyası, sahip değiştirme ve okuma, tek denemelik `ReplaceFileW`, 5.1'in ortamı (testleri var, CI koşacak);
   koruması `false` olan havuzun geri alınması gerçek IIS'te hiç denenmedi.
 
+## Hızlı çökme koruması ve birleşme testi (2026-12-27)
+- **Neden:** çökmelere 5 dakikada bir bakılıyordu; IIS varsayılanı 5 dakikada 5 çökmede havuzu kapatır ve havuz kapalı kalır.
+- **Nasıl:** servis System günlüğündeki WAS 5002, 5009 ve 5011 kayıtlarına abonedir (`EvtSubscribe`, `watch_windows.go`; yoklama ve araç
+  çalıştırma yok). Kayıt, değişkenlerimiz yazılı bir havuzunsa hemen bir tur koşar. Karar kuralı aynı: 10 dakikada 3 çökme. Üçüncü çökmeden
+  sonraki süreç eski ortamla açılabilir; geriye bir çökmelik pay kalır.
+- **Değişmeyen:** ajan havuzu yeniden başlatmaz, kapanan havuzu açmaz. Abonelik kurulamazsa bir kez loga yazılır, 5 dakikada bir yeniden denenir;
+  5 dakikalık turlar sürer.
+- **Sınır:** `rapidFailProtectionMaxCrashes` değeri 5'ten küçük olan havuz ve bir saniyeden sık çöken uygulama. Çökmeden hata dönen ya da
+  yavaşlayan uygulama görülmez.
+- **Birleşme testi** (`integration_iis_join_windows_test.go`): dışarıdan `traceparent` ile gelen istek 64 bit havuza girer; oradan
+  HttpWebRequest ve WCF ile 32 bit havuza, HttpClient ile sunucu dışındaki servise gider. Bütün span'ler tek trace'te ve kopuksuz olmalı.
+  Çağıran "kaydetme" (`00`) derse kimlik yine taşınır ama span oluşmaz: örnekleyici varsayılanı böyledir.
+
 ## Kabul (Windows entegrasyon testi)
 Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
 `service.name` ve `iis.application_pool` → seçimden çıkar → pid değişmez, değişkenler yok, koruma var → elle recycle ve
 `guardHold` → config bayt bayt eski hâl. 32 bit havuz.
-Farklı `COR_PROFILER` → yazım yok. Çöken uygulama → otomatik geri alma. `disable`/`uninstall` → değişken kalmaz; yeniden
+Farklı `COR_PROFILER` → yazım yok. Art arda çöken uygulama → beşinci çökmeden önce otomatik geri alma, havuz açık kalır. `disable`/`uninstall` → değişken kalmaz; yeniden
 başlamamış havuzda yalnız koruma kalır ve adıyla yazılır.

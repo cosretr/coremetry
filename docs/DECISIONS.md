@@ -19188,6 +19188,19 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Span paneli "Top methods" yalnız `cpu` toplar** ve profili pod adıyla eşler (`k8s.pod.name`, `host.name`; büyük/küçük harf ve alan adı farkı sayılmaz). Adı olmayan profil ya da span'de pod'a bakılmaz.
 - `/ingest` kimliksiz kalır (operatör); ingest rolü olmayan pod 501 döner.
 
+## 2026-12-28 — P1 giriş kuralı açık, gerisi Kronik
+- **Operatör:** "Aç" (2026-12-27'deki yalnız sayım kararının devamı). Kural aynı; artık önceliği belirler.
+- **Tek yer:** `api/exception_p1_gate.go`. Merdiven değişmedi; onun P1 dediği ama giriş nedeni olmayan grup P3 olur, gerekçesi "kronik". Liste, rozet, bildirim,
+  arama, döküm ve CoSRE önceliği buradan okur. Ekip anons maili kendi 500 eşiğine bakıyordu, artık listenin P1'ini de ister.
+- **Kronik** Problems'ta Açık'ın yanında ayrı görünüm (`?status=chronic`), sayısı pivotta. Açık listede, rozette ve servis şeridinde yoktur; Tümü'nde ve Exceptions
+  sayfasında "Kronik" rozetiyle görünür. Grup açık kalır, silinmez, kapanmaz; hızlanırsa P1'e döner. Alarm kuralları ve fırtına Problem'i etkilenmez.
+- **Geri dönüş:** Settings › Anomaly, "P1'e yalnız yeni ya da hızlanan hatalar girsin" (`exception_triage.p1OldRule`). Alanı bilmeyen kayıtlı ayar yeni kuralı alır.
+  Damga iki kuralda da yazılır. İki kuralın sayısı hep yan yana. Eski kurala dönünce arada bildirilmemiş, hâlâ akan gruplar için bildirim gidebilir.
+- **Yükseltme günü** hiçbir satırda damga yoktur. En çok 30 günlük grupta "ilk 7 günde eşiği geçti mi" ortalama hızdan cevaplanır, ilk yazım satırın o güne kadar
+  ekranda duran hâlini damgalar; sonra tahmin yapılmaz (`p1_entry_by = "seen"`). Kapı yalnız indirdiği için kuralın açılması bildirim doğurmaz.
+- **Bilinen yan:** toplamı 100-499 olan taze grup P2'de kalırken 500'ü geçen yavaş grup Kronik'e gider. P1 kapatılana dek kaldığı için, kapatılmayan yeni gruplar zamanla yine birikir.
+- Damga kolonu henüz yokken (ertelenen DDL) eski kural sürer: giriş hatırlanamazsa hızlanan grup bir saat sonra P1'den düşerdi.
+
 ## 2026-12-27 — Önerilen P1 giriş kuralı, yalnız sayım
 - **İstek (operatör):** Problems'taki P1 kalabalığı azalsın, ama kural önce listeyi değiştirmeden saysın. Açıp açmamak ayrı karar.
 - **Neden:** 500'ü ömür boyu toplamla geçen grup çözülene kadar P1 kalıyor; aylardır damlayan gruplar P1'i dolduruyor.
