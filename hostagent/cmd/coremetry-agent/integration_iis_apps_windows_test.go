@@ -38,9 +38,9 @@ func (w *iisIT) dir(pool string) string {
 }
 
 // apps prepares them before the sites exist. The assembly has the name, the
-// version and the public key of the real one, as every 1.x release has; it is
-// signed with the public key alone, which .NET Framework accepts from an
-// application with full trust.
+// version and the public key of the real one, as every 1.x release has. It is
+// signed with the public key alone, and ASP.NET loads such a file only where
+// the server is told not to check it.
 func (w *iisIT) apps(ps *strings.Builder) {
 	w.t.Helper()
 	bin := filepath.Join(w.dir(own), "bin")
@@ -56,6 +56,9 @@ func (w *iisIT) apps(ps *strings.Builder) {
 	if out, err := exec.Command(csc, "/nologo", "/target:library", "/delaysign+", "/keyfile:"+key, "/out:"+filepath.Join(bin, "OpenTelemetry.dll"), src).CombinedOutput(); err != nil {
 		w.t.Fatalf("csc: %v: %s", err, out)
 	}
+	const unchecked = `HKLM:\SOFTWARE\Microsoft\StrongName\Verification\OpenTelemetry,7bd6737fe5b67e3c`
+	powershell(w.t, "New-Item -Force '"+unchecked+"' | Out-Null")
+	w.t.Cleanup(func() { powershell(w.t, "Remove-Item '"+unchecked+"'") })
 	writeFile(w.t, filepath.Join(w.dir(own), "default.aspx"), ownPage)
 	writeFile(w.t, filepath.Join(w.dir(redirected), "web.config"), redirectConfig)
 
