@@ -13,8 +13,10 @@
 //	bad one, is switched off and on from remote → collector.path is removed:
 //	the built-in Collector takes over with the same data and host identity →
 //	an event written while the service is stopped arrives after the start,
-//	also past a damaged position file and a cleared log →
-//	disable (kill switch) → enable → uninstall while running.
+//	also past a damaged position file and a cleared log → a taken OTLP port
+//	stops only the OTLP receiver →
+//	disable (kill switch) → enable → an unreadable config ends the service,
+//	Windows starts it again → uninstall while running.
 //
 // Needs (set by CI; the test skips without them):
 //
@@ -180,9 +182,7 @@ environment: %s
 	if sc.StartType != mgr.StartAutomatic || !sc.DelayedAutoStart {
 		t.Errorf("start type = %d delayed=%v, want automatic (delayed)", sc.StartType, sc.DelayedAutoStart)
 	}
-	if ra, err := s.RecoveryActions(); err != nil || len(ra) != 3 {
-		t.Errorf("recovery actions = %v (%v), want 3 restarts", ra, err)
-	}
+	checkRecovery(t, s)
 	// Hardening (operator 2026-12-16): the SCM starts the copy in the
 	// install dir, and neither the install dir, the data dir nor the log
 	// dir is writable by Users / Authenticated Users / Everyone.
@@ -412,6 +412,33 @@ environment: %s
 	writeEvent(t, marker)
 	waitSink(t, sinkOut, from, []string{marker}, 3*time.Minute)
 
+	// 6g. Another program has the port of the local OTLP receiver: everything
+	// else is sent, the agent says what is missing, and it is made up for once
+	// the port is free, without a restart.
+	var other net.Listener
+	from = stopped(func() {
+		if other, err = net.Listen("tcp", "127.0.0.1:4317"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	defer other.Close()
+	want = []string{"system.cpu.utilization", "windows.system.processor_queue_length"}
+	if wantIIS {
+		want = append(want, `"iis.`)
+	}
+	waitSink(t, sinkOut, from, want, 3*time.Minute)
+	waitAgent(t, srv, "the receiver that does not run is visible", time.Minute, func(a opamptest.Agent) bool {
+		return opampCollector(a) == "running" && !a.Health.GetHealthy() &&
+			strings.Contains(a.Health.GetComponentHealthMap()[control.ComponentReceivers].GetLastError(), "4317")
+	})
+	waitFileContains(t, filepath.Join(itLogDir, "agent.log"), "receiver otlp does not run", time.Minute)
+	_ = other.Close()
+	waitAgent(t, srv, "every receiver runs", 2*time.Minute, func(a opamptest.Agent) bool { return a.Health.GetHealthy() })
+	waitFileContains(t, filepath.Join(itLogDir, "agent.log"), "receiver otlp runs again", time.Minute)
+	spanName += "-port-free"
+	postSpan(t, "http://127.0.0.1:4318/v1/traces", spanName, 60*time.Second)
+	waitSink(t, sinkOut, from, []string{spanName}, 3*time.Minute)
+
 	// 7. Local kill switch (operator requirement 2026-12-15): disable stops
 	// the agent and its Collector and keeps the SCM from starting it again.
 	if out, err := exec.Command(agent, "disable").CombinedOutput(); err != nil {
@@ -445,6 +472,23 @@ environment: %s
 	if sc, err := s.Config(); err != nil || sc.StartType != mgr.StartAutomatic || !sc.DelayedAutoStart {
 		t.Errorf("start type after enable = %d delayed=%v (%v), want automatic (delayed)", sc.StartType, sc.DelayedAutoStart, err)
 	}
+
+	// 8b. The agent ends itself with an error: Windows starts it again.
+	kept, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stopAndWait(s); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	writeFile(t, cfgPath, "no_such_key: 1\n")
+	_ = s.Start() // an error or not, depending on how soon it ends
+	waitState(t, s, svc.Stopped, 30*time.Second)
+	if st, err := s.Query(); err != nil || st.Win32ExitCode == 0 {
+		t.Errorf("exit code after an unreadable config = %d (%v), want an error", st.Win32ExitCode, err)
+	}
+	writeFile(t, cfgPath, string(kept))
+	waitState(t, s, svc.Running, 2*time.Minute)
 
 	// 9. Uninstall while RUNNING: it must stop first (Collector exits) and
 	// then remove the service.
@@ -710,6 +754,19 @@ func restartService(t *testing.T, s *mgr.Service) {
 		t.Fatalf("stop: %v", err)
 	}
 	startService(t, s)
+}
+
+// checkRecovery — restarts after a crash and after an error, the last one
+// not in quick succession.
+func checkRecovery(t *testing.T, s *mgr.Service) {
+	t.Helper()
+	ra, err := s.RecoveryActions()
+	if err != nil || len(ra) != 4 || ra[0].Type != mgr.ServiceRestart || ra[3].Type != mgr.ServiceRestart || ra[3].Delay != 5*time.Minute {
+		t.Errorf("recovery actions = %v (%v), want 4 restarts, the last after 5 minutes", ra, err)
+	}
+	if on, err := s.RecoveryActionsOnNonCrashFailures(); err != nil || !on {
+		t.Errorf("recovery after an error = %v (%v), want on", on, err)
+	}
 }
 
 func startService(t *testing.T, s *mgr.Service) {

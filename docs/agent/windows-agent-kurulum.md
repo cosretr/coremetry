@@ -303,6 +303,30 @@ gönderilir. Ayar gerekmez.
 - Eski yer şu durumlarda kullanılmaz, okuma o andan başlar: `collector.path`'ten ya da eski bir ajan sürümünden dönüş, Coremetry'den
   kapatılıp yeniden açılan günlük, imajdan kopyalanan sunucu, bilgisayar adının değişmesi. `agent.log` bunu yazar.
 
+## Bir alıcı açılamazsa
+
+Ajanın kendi toplamasında bir alıcının açılamaması ötekileri durdurmaz. Örnekler: uygulamaların veri gönderdiği 4317 ya da 4318
+portunu başka bir program kullanıyor; bir IIS sayacı eksik ya da bozuk.
+
+- İşlemci, bellek, disk ve öteki veriler gitmeye devam eder. Yalnız açılamayan alıcının verisi eksik kalır.
+- `otlp` alıcısı iki portu birlikte açar: biri doluysa ikisi de açılmaz. Başka port seçmek için ayar dosyasındaki `receivers:`
+  bölümüne `otlp_grpc_port` / `otlp_http_port` yazın.
+- `agent.log` ve Event Log (kimlik 120) alıcının adını ve nedeni yazar: `receiver otlp does not run`. Coremetry'de ajan sağlıksız
+  görünür, neden `receivers` bileşenindedir. `install` da bunu ekrana yazar.
+- Ajan önce birkaç saniyede bir, sonra dakikada bir yeniden dener. Neden ortadan kalkınca alıcı servis yeniden başlatılmadan açılır
+  ve `agent.log`'a `runs again` yazılır.
+- Olay günlüğü kanalları bunun dışındadır: açılamayan bir kanal Collector'ı durdurur (Coremetry'den gelen hatalı kanal ayarı böyle
+  anlaşılır ve geri alınır).
+- Ayar dosyasında `collector.path` olan sunucularda bu özellik yoktur.
+
+## Servis hatayla kapanırsa
+
+Ajan bir hatayla kapanırsa (log klasörünün diski geç geldi, ayar dosyası okunamıyor) Windows onu 10 saniye, 30 saniye ve 1 dakika sonra,
+ardından 5 dakikada bir yeniden başlatır. Neden Event Log'da yazar. `disable`, `Stop-Service` ve sunucunun kapanması hata sayılmaz.
+
+Eski sürümler yalnız çökmeden sonra yeniden başlıyordu. Kurulu sunucuda yeni ayarı paketle yükseltme, elle yükseltme
+(`uninstall` + `install`) ya da `enable` komutu yazar; yalnız `coremetry-agent.exe` dosyasını değiştirmek yazmaz.
+
 ## Durdurma ve kaldırma
 
 | Komut | Etkisi |
@@ -320,6 +344,8 @@ havuzu adıyla yazar.
 |---|---|
 | `service coremetry-agent already exists` | Ajan zaten kurulu. Yeni paketle `install` ya da elle yükseltme adımları |
 | `config:` ya da `error: <anahtar>:` ile başlayan hata | Ayar dosyasında yanlış ya da eksik anahtar; mesaj adını yazar |
-| Servis açılıp duruyor | Event Viewer → Windows Logs → Application, kaynak `coremetry-agent` |
+| Servis açılıp duruyor | Event Viewer → Windows Logs → Application, kaynak `coremetry-agent`. Windows en geç 5 dakikada bir yeniden dener |
+| `receiver ... does not run` | O alıcının verisi eksik, ötekiler gidiyor: "Bir alıcı açılamazsa" bölümü |
+| `logrotate: this file cannot be rotated` | Log dosyasını başka bir program açık tutuyor. Log aynı dosyaya yazılmaya devam eder, dosya bırakılınca kendiliğinden döner |
 | Veri toplama başlamıyor | `otelcol.log`'un son satırları. Ayarda `collector.path` varsa yol doğru mu, `sha256` dosyayla aynı mı |
 | Servis çalışıyor, veri gelmiyor | `otelcol.log`. Zaman aşımı: güvenlik duvarı. `certificate signed by unknown authority`: `ca_file` |

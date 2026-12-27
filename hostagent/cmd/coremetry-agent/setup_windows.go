@@ -116,6 +116,9 @@ func (h *setupHost) with(f func(*mgr.Service) error) error {
 
 func (h *setupHost) Start() error {
 	return h.with(func(s *mgr.Service) error {
+		// An upgrade keeps the service an older version registered, and that
+		// one does not come back after an error. No reason to fail over.
+		_ = setRecovery(s)
 		if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
 			return err
 		}

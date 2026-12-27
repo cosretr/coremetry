@@ -181,11 +181,7 @@ func installService(cfgPath, account string, lay Layout) error {
 			return fmt.Errorf("grant %s for %s: %v: %s", g.what, account, gerr, strings.TrimSpace(string(out)))
 		}
 	}
-	if err := s.SetRecoveryActions([]mgr.RecoveryAction{
-		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: 60 * time.Second},
-	}, 24*60*60); err != nil {
+	if err := setRecovery(s); err != nil {
 		return fmt.Errorf("recovery actions: %w", err)
 	}
 	if err := evlog.Install(); err != nil {
@@ -193,6 +189,22 @@ func installService(cfgPath, account string, lay Layout) error {
 	}
 	return nil
 }
+
+// setRecovery has the SCM start the agent again when it ends without being
+// told to: after a crash, and after Execute gave an error (a log folder on a
+// disk that comes late, an unreadable config). Without the flag Windows counts
+// only the crash and the service stays down. A stop, a shutdown and "disable"
+// end without an error. The last delay repeats: an error that stays costs one
+// attempt every five minutes. The count starts over after a day without one.
+func setRecovery(s *mgr.Service) error {
+	var acts []mgr.RecoveryAction
+	for _, d := range recoveryDelays {
+		acts = append(acts, mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: d})
+	}
+	return errors.Join(s.SetRecoveryActions(acts, 24*60*60), s.SetRecoveryActionsOnNonCrashFailures(true))
+}
+
+var recoveryDelays = []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 5 * time.Minute}
 
 // placeBinary creates the install dir with its protected DACL
 // (Administrators / SYSTEM full, Users read + execute) and copies src
@@ -371,6 +383,9 @@ func enableService() error {
 	c.DelayedAutoStart = true
 	if err := s.UpdateConfig(c); err != nil {
 		return fmt.Errorf("set start type automatic: %w", err)
+	}
+	if err := setRecovery(s); err != nil {
+		return fmt.Errorf("recovery actions: %w", err)
 	}
 	if st, err := s.Query(); err == nil && st.State == svc.Running {
 		return nil

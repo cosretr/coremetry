@@ -67,11 +67,14 @@ yalnız YAML değiştiyse yeniden başlar. Bu sırada kısa bir veri boşluğu o
 
 `FAILED` olunca ne olur:
 
-- **Ayar hatalıysa** (bilinmeyen anahtar, Collector'ın reddettiği dosya, açılmayan alıcı) servis yeniden başlayana kadar bir daha
+- **Ayar hatalıysa** (bilinmeyen anahtar, Collector'ın reddettiği dosya, açılmayan olay günlüğü kanalı) servis yeniden başlayana kadar bir daha
   denenmez; başlayınca bir kez daha denenir. Düzeltip yeni sürüm yayımlayın.
 - **Neden sunucudaysa** (Collector dosyası `sha256` tutmadığı için reddedildi, dosya kilitli, disk dolu, doğrulama zaman aşımına
   uğradı, Collector değişiklikten önce de çalışmıyordu) metinde `not the fault of the settings` yazar. Ajan 5 dakikada bir
   kendiliğinden yeniden dener; yeni sürüm yayımlamak gerekmez. IIS havuzlarında izlemeyi kapatan ayarlar (`instrumentation: off`, `exclude`) bunu beklemez.
+
+Açılamayan bir IIS ya da OTLP alıcısı ayarı geri aldırmaz: ayar `APPLIED` olur, öteki veriler gider, ajan sağlıksız görünür ve neden
+`receivers` bileşeninde yazar ([Bir alıcı açılamazsa](windows-agent-kurulum.md#bir-alıcı-açılamazsa)).
 
 Event Log: 102 ayarlar uygulandı ya da Collector uzaktan kapatıldı, 121 ayarlar uygulanamadı (neden metinde), 130 Coremetry'ye
 bağlanılamıyor. `.\coremetry-agent.exe check` son ayarın durumunu `settings from Coremetry:` satırında yazar.
