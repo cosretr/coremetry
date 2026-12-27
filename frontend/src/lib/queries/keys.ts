@@ -253,6 +253,9 @@ export const keys = {
     gitops: (svc: string) => ['rollouts', 'gitops', svc] as const, // v0.10.981 — servis GitOps sekmesi
   },
   // v0.10.2039 — servis sağlık kontrolü; anahtar sunucu anahtarının girdileri (servis, env, pencere).
+  settings: {
+    exceptionP1Preview: (rev: number) => ['settings', 'exception-p1-preview', rev] as const,
+  },
   healthcheck: {
     run: (svc: string, env: string, window: string) => ['healthcheck', svc, env, window] as const,
   },

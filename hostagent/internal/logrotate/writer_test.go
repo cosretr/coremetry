@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBackupName(t *testing.T) {
@@ -84,5 +85,97 @@ func TestReopenAppends(t *testing.T) {
 func TestBadPolicy(t *testing.T) {
 	if _, err := Open(filepath.Join(t.TempDir(), "a.log"), 0, 1); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+// A rotation that does not work ended the logging until the next start of the
+// service. The folder in the backup's place stands for a file Windows does not
+// let go of (writer_windows_test.go has the real thing).
+func TestWritesOnWhenRotationFails(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "agent.log")
+	blocked := BackupName(p, 1)
+	if err := os.MkdirAll(filepath.Join(blocked, "x"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	const maxBytes = 1000
+	w, err := Open(p, maxBytes, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	now := time.Date(2026, 12, 27, 20, 0, 0, 0, time.UTC)
+	w.now = func() time.Time { return now }
+	write := func(s string) {
+		t.Helper()
+		if n, err := w.Write([]byte(s + "\n")); err != nil || n != len(s)+1 {
+			t.Fatalf("%d %v", n, err)
+		}
+	}
+	content := func() string { b, _ := os.ReadFile(p); return string(b) }
+
+	write(strings.Repeat("a", maxBytes-10))
+	write("after the limit")
+	write("and one more")
+	if c := content(); !strings.HasSuffix(c, "after the limit\nand one more\n") || strings.Count(c, "logrotate: this file cannot be rotated") != 1 {
+		t.Fatalf("%q", c)
+	}
+	// The disk stays bounded also when it never works again.
+	for range 100 {
+		now = now.Add(rotateRetry)
+		write(strings.Repeat("b", 99))
+		if st, err := os.Stat(p); err != nil || st.Size() > 2*maxBytes+500 {
+			t.Fatalf("%v, %d bytes", err, st.Size())
+		}
+	}
+	// It does again: not before the next try is due.
+	now = now.Add(rotateRetry)
+	write(strings.Repeat("c", maxBytes))
+	if err := os.RemoveAll(blocked); err != nil {
+		t.Fatal(err)
+	}
+	write("not yet")
+	if _, err := os.Stat(blocked); err == nil {
+		t.Fatal("tried again at once")
+	}
+	now = now.Add(rotateRetry)
+	write("fresh")
+	if c := content(); c != "fresh\n" {
+		t.Fatalf("%q", c)
+	}
+	if b, _ := os.ReadFile(blocked); !strings.Contains(string(b), "not yet") {
+		t.Fatal("the backup is not the old file")
+	}
+}
+
+// The file cannot even be opened again: that write is lost, not the next one.
+func TestOpensAgainLater(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "logs")
+	p := filepath.Join(dir, "agent.log")
+	w, err := Open(p, 100, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := []byte(strings.Repeat("x", 79) + "\n")
+	if _, err := w.Write(line); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.f.Close() // Windows removes no open file
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(line); err == nil {
+		t.Fatal("written into a folder that is gone")
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(line); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(line); err == nil {
+		t.Fatal("written after Close")
 	}
 }

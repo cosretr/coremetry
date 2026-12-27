@@ -41,7 +41,7 @@ OracleLogsResponse, CopilotScopeNames, CosreRouteRED,
   FilterExpr,
   ESQueryError, ESRequestStats, ESLogstoreSnapshot, ESLogstoreInput,
   OtlpExemplar, TraceLinks, TraceCountResponse, TraceErrorHistogramResponse, CorrelationLinkSettings,
-  ExceptionTriageConfig, ProblemPriorityConfig, MetricExclusions, AnomalyTrackedConfig,
+  ExceptionTriageConfig, ExceptionP1Preview, ProblemPriorityConfig, MetricExclusions, AnomalyTrackedConfig,
   InsightKind, InsightResponse, InsightSignal, InsightLink, InsightChartSpec,
   AnomalyPromotionConfig, AnomalySensitivityConfig, AnomalyREDSourceStats, TailPoint, LogPatternsResult, LogTemplate, TraceFacet, TraceFacetsResponse, DBSlowQueryConfig, StatementSearchRow,
   CopilotStartersResponse, LoginSummary,
@@ -1926,6 +1926,8 @@ export const api = {
   // gruplarının P1/P2/P3 basamağına.
   getExceptionTriage: () =>
     get<ExceptionTriageConfig>(`/api/settings/exception-triage`),
+  exceptionP1Preview: (signal?: AbortSignal) =>
+    get<ExceptionP1Preview>(`/api/settings/exception-triage/p1-preview`, signal),
   putExceptionTriage: (c: ExceptionTriageConfig) =>
     request<ExceptionTriageConfig>(`/api/settings/exception-triage`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },

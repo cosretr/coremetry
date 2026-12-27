@@ -16,6 +16,7 @@ import { SubjectsSubsection } from './SubjectsSubsection'; // v0.10.1790 Davis F
 import { ErrorRampSubsection } from './ErrorRampSubsection';
 import { errorRampErrors, withErrorRampDefaults } from './errorRamp';
 import { MLSubsection } from './MLSubsection';
+import { ExceptionP1Preview } from './ExceptionP1Preview';
 import { NativeDetectorsSubsection } from './NativeDetectorsSubsection'; // v0.10.1746 // log ML dilim 0
 
 // Faz 2 dilim 1 R17 — elle yazılmış `<Field><input/><div hint/></Field>`
@@ -683,6 +684,7 @@ function EscalationSection() {
 // bağlı — kodda tahmin edilecek bir sayı değil.
 function ExceptionTriageSection() {
   const [cfg, setCfg] = useState<ExceptionTriageConfig | null>(null);
+  const [rev, setRev] = useState(0); // kayıt sayısı: P1 sayımı yeni eşikle okunur
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -698,6 +700,7 @@ function ExceptionTriageSection() {
     try {
       const saved = await api.putExceptionTriage(cfg);
       setCfg(saved);
+      setRev(n => n + 1);
       setFlash({ kind: 'ok', text: 'Kaydedildi — /inbox bir sonraki okumada yeni pencereleri kullanır.' });
     } catch (err) {
       setFlash({ kind: 'err', text: humanize(err) });
@@ -770,6 +773,8 @@ function ExceptionTriageSection() {
                 ardındaydı</b> &mdash; 888 olaylık bir grup 1sa12dk sonra P1
                 olamıyordu; artık yukarıdaki P1 penceresini kullanıyor.
               </>} />
+
+            <ExceptionP1Preview rev={rev} />
 
             {/* v0.10.1092 — Oracle hata tablosu gruplarının (Exceptions'taki
                 "Oracle" rozetli satırlar) AYRI hacim eşiği. Operatör 2026-12-05:

@@ -255,6 +255,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *ev
 	sup.Spec.Args = []string{"--config=" + cfgPath}
 	sup.Spec.Output = out
 	events.Info("started", evlog.IDStarted, "coremetry-agent "+Version+" started.")
+	go watchReceivers(ctx, cfg, logger, events, receiversTick)
 	err = sup.Run(ctx)
 	logger.Printf("coremetry-agent stopped")
 	events.Info("stopped", evlog.IDStopped, "coremetry-agent stopped.")

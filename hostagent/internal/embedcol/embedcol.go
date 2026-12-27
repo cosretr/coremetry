@@ -75,8 +75,8 @@ func factories() (otelcol.Factories, error) {
 	f := otelcol.Factories{Telemetry: otelconftelemetry.NewFactory()}
 	var err error
 	if f.Receivers, err = otelcol.MakeFactoryMap[receiver.Factory](
-		otlpreceiver.NewFactory(), hostmetricsreceiver.NewFactory(), iisreceiver.NewFactory(),
-		windowseventlogreceiver.NewFactory(), windowsperfcountersreceiver.NewFactory(),
+		patient(otlpreceiver.NewFactory()), patient(hostmetricsreceiver.NewFactory()), patient(iisreceiver.NewFactory()),
+		patient(windowsperfcountersreceiver.NewFactory()), windowseventlogreceiver.NewFactory(), // see receivers.go
 	); err != nil {
 		return f, err
 	}
