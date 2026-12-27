@@ -35,7 +35,7 @@ const (
 // Vars for the tests: a read that hangs, a large fleet under the race detector.
 var (
 	hostsReadTimeout = 10 * time.Second // one read
-	hostsReadBudget  = 16 * time.Second // all; with hostsKeepBudget below refreshKey's 20 s
+	hostsReadBudget  = 16 * time.Second // all; below refreshKey's 20 s
 )
 
 // hostsReads — runs the list's reads and collects what went wrong.
