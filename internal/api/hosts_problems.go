@@ -15,8 +15,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -64,19 +62,6 @@ func (s *Server) readHostProblems(ctx context.Context) (any, error) {
 		return nil, err
 	}
 	return foldHostProblems(rows, hostProblemsCap), nil
-}
-
-// hostProblemsCached — aynı yuva, HTTP'siz (hosts_list.go).
-func (s *Server) hostProblemsCached(ctx context.Context) (*HostProblems, error) {
-	body, _, err := s.cachedJSON(ctx, hostProblemsKey, hostProblemsTTL, false, s.readHostProblems)
-	if err != nil {
-		return nil, err
-	}
-	out := &HostProblems{}
-	if err := json.Unmarshal(body, out); err != nil {
-		return nil, fmt.Errorf("host problems: %w", err)
-	}
-	return out, nil
 }
 
 // foldHostProblems — SAF: ince satır, sıra korunur.

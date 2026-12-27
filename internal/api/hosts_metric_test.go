@@ -289,7 +289,7 @@ func TestBuildInfraMetricWalksSlotFallback(t *testing.T) {
 // body for a full TTL (v0.5.187 class).
 func TestHostAndInfraHandlersKeyOnSource(t *testing.T) {
 	hosts := readRepoFile(t, "hosts.go")
-	for _, want := range []string{`"hosts:v2:" + src.Name()`, `"hosts-detail:%s:%s:%s", src.Name()`, "buildHostsMetric(ctx, src", "buildHostDetailMetric(ctx, src"} {
+	for _, want := range []string{`"hosts:v3:" + src.Name()`, `"hosts-detail:%s:%s:%s", src.Name()`, "buildHostsMetric(ctx, src", "buildHostDetailMetric(ctx, src"} {
 		if !strings.Contains(hosts, want) {
 			t.Fatalf("hosts.go must contain %q", want)
 		}
