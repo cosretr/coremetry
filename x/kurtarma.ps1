@@ -20,7 +20,7 @@ function All($what) { $port=9000; foreach ($a in $apps) { $port++; $l=''; 1..2 |
 function Recycle($n) { & $appcmd recycle apppool $n | Out-Null; Start-Sleep 3 }
 function Gac { "RESULT GAC: $((Get-ChildItem "$env:windir\Microsoft.NET\assembly\GAC_MSIL" -Filter 'OpenTelemetry*' | Where-Object { Get-ChildItem $_.FullName -Filter 'v4.0_1.0.0.0__7bd6737fe5b67e3c' }).Name -join ' ')" }
 function Spans($n) { Start-Sleep 12; $c=0; Get-ChildItem "$root\sink" -Filter 'v1_traces*' | ForEach-Object { $t=[Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($_.FullName)); if ($t -match "(?s)service\.name.{1,8}$n[^0-9a-z]") { $c++ } }; "RESULT spans $n $c"; Get-ChildItem "$root\sink" | Remove-Item -Force }
-function Agent { $o=& $args[0] $args[1..99] 2>&1; "$($args[1..99] -join ' ') => $LASTEXITCODE"; $o | ForEach-Object { "   $_" } }
+function Agent { $ErrorActionPreference='Continue'; $o=& $args[0] $args[1..99] 2>&1; "$($args[1..99] -join ' ') => $LASTEXITCODE"; $o | ForEach-Object { "   $_" } }
 All 'baslangic'
 Set-Content "$root\data\agent.yaml" "gateway:`n  endpoint: http://127.0.0.1:14319`n  protocol: http`n  insecure: true`n  compress: false`nenvironment: deney`nstate_dir: '$root\data\state'`n"
 Agent "$root\old.exe" install -config "$root\data\agent.yaml" -dir "$root\app" -log-dir "$root\logs" -iis-pools 'temiz,secilenown'
