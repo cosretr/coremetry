@@ -108,7 +108,9 @@ v0.10.2734 ve öncesi, bir havuz izlemeye alınınca OpenTelemetry'nin çekirdek
 taşıyan uygulama, izleme için seçilmemiş olsa da, havuzu yeniden başlayınca 500 hatası verir. `disable` ve `uninstall` bu kopyaları silmez.
 
 **Yeni sürüm** kopyaları servis başlayınca kendisi siler. Hata veren uygulamanın havuzunu sonra siz yeniden başlatın. Tek istisna: kendi
-OpenTelemetry'si olan bir havuz eski sürümde izlemeye alınmışsa ajan hiçbir şeyi silmez ve `pools` o havuzun adını yazar. O durumda, sakin bir saatte:
+OpenTelemetry'si olan bir havuz eski sürümde izlemeye alınmışsa ajan hiçbir şeyi silmez ve `pools` o havuzun adını yazar. O havuz çalışmaya
+devam eder. Ajan elle yükseltildiyse (`uninstall`, `install`) izlemesi geri alınmıştır ve bir sonraki yeniden başlamasında o da hata verebilir.
+Bunu beklemeden, sakin bir saatte:
 
 1. Adı yazan havuzu seçimden çıkarın (`pools select`).
 2. Kopyaları silin (yönetici Windows PowerShell; `KURULUM_KLASORU` yerine ajanın klasörü). Sunucuda OpenTelemetry'yi GAC'a kendisi koyan başka bir

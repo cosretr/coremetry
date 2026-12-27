@@ -30,9 +30,8 @@ const (
 	pageWarmVisitTTL    = 24 * time.Hour
 )
 
-// hostsWarmReqs — Hosts.tsx'in ilk istekleri. Sıra önemli: liste satır atarken
-// problem ve dikkat yuvalarını, tür okuması da listeyi okur; önce onlar ısınır,
-// hiçbir okuma aynı tikte iki kez yapılmaz.
+// hostsWarmReqs — Hosts.tsx'in ilk istekleri. Sıra önemli: tür okuması
+// listenin yuvasını okur, liste önce ısınır.
 func hostsWarmReqs(_, to time.Time, _ string) []pageWarmReq {
 	q := pageWarmRange(to.Add(-hostsWarmWindow), to)
 	return []pageWarmReq{

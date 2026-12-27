@@ -350,7 +350,7 @@ func reportHints(out io.Writer, rep tracing.Report) {
 		fmt.Fprintf(out, "Aynı adla görünen havuzlar: %s\n", strings.Join(g, ", "))
 	}
 	if len(rep.Shadowed) > 0 {
-		fmt.Fprintf(out, "Eski ajan sürümünün sunucu geneline koyduğu OpenTelemetry kitaplıkları duruyor: %s bugün onlarla çalışıyor. Kendi OpenTelemetry'sini taşıyan öteki uygulamalar yeniden başlayınca hata verebilir; adımlar: windows-agent-iis-izleme.md, \"Eski sürümden kalan ortak kitaplıklar\".\n", strings.Join(rep.Shadowed, ", "))
+		fmt.Fprintf(out, "Eski ajan sürümünün sunucu geneline koyduğu OpenTelemetry kitaplıkları duruyor: %s bugün onlarla çalışıyor. Orası da, kendi OpenTelemetry'sini taşıyan öteki uygulamalar da bir sonraki yeniden başlamada hata verebilir; sakin bir saatte yapılacak adımlar: windows-agent-iis-izleme.md, \"Eski sürümden kalan ortak kitaplıklar\".\n", strings.Join(rep.Shadowed, ", "))
 	}
 	if rep.Unread {
 		fmt.Fprintln(out, "IIS'in son ayar değişikliğini okuduğu doğrulanamadı; doğrulanana kadar hiçbir havuz yeniden başlatılmaz.")

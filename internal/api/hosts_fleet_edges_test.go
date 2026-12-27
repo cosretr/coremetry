@@ -24,7 +24,7 @@ func TestHostsListOpensWithNumberedHosts(t *testing.T) {
 	}
 	_, mux := f.mux()
 	code, out := getFleet(t, mux, time.Hour, "")
-	if code != 200 || out.Total != n+5 || len(out.Hosts) != 2000 || len(out.Gaps) != 0 {
+	if code != 200 || out.Total != n+5 || len(out.Hosts) != out.Total || len(out.Gaps) != 0 {
 		t.Fatalf("%d total %d shown %d gaps %v %s", code, out.Total, len(out.Hosts), out.Gaps, out.Error)
 	}
 	servers := 0
@@ -128,17 +128,6 @@ func TestHostsListSaysTheHostSetIsNotWhole(t *testing.T) {
 	code, out := getFleet(t, mux, 5*time.Minute, "")
 	if code != 200 || !slices.Contains(out.Gaps, hostsGapPartial) {
 		t.Fatalf("%d total %d gaps %v", code, out.Total, out.Gaps)
-	}
-}
-
-func TestHostListCapKeepsPodsWithProblemsBeforeSystemPods(t *testing.T) {
-	rows := hostFleet(10, 0)
-	for i := range 8 {
-		rows[i].HostLevel, rows[i].App = true, &chstore.HostAppUsage{}
-	}
-	got := capHostRows(rows, &hostKeep{own: map[string]bool{"host-0009": true}}, 3)
-	if len(got) != 3 || got[2].Host != "host-0009" {
-		t.Fatalf("%+v", got)
 	}
 }
 

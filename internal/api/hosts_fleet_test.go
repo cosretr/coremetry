@@ -260,7 +260,7 @@ func TestHostsListOpensWithThousandsOfPods(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("%s: %d %s", window, code, out.Error)
 		}
-		if out.Total != pods+servers || len(out.Hosts) != 2000 || !out.Truncated {
+		if out.Total != pods+servers || len(out.Hosts) != out.Total || out.Truncated {
 			t.Fatalf("%s: total %d shown %d truncated %v gaps %v", window, out.Total, len(out.Hosts), out.Truncated, out.Gaps)
 		}
 		if slices.Contains(out.Gaps, "series_cap") {

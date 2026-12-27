@@ -225,6 +225,9 @@ Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`s
   bayt bayt aynı olan silinir. Ölçülen: temiz izlenen havuz kesilmez ve yeniden başlayınca trace göndermeyi sürdürür; bozulmuş uygulama kendi havuzu
   yeniden başlayınca düzelir. **İstisna:** kendi OpenTelemetry'si olan ve eski ajanın izlemeye aldığı havuz (değişkeni yazılı ya da süreci
   bileşenimizle çalışıyor). O uygulama kopyalar silindiği anda 500 verir; ajan bir şey silmez, `pools` havuzun adını yazar.
+- **Yükseltme (ölçülen, `uninstall` + `install`, v0.10.2734'ten):** bozuk uygulama, kopyalar silindikten sonraki ilk yeniden başlamada düzeldi;
+  temiz havuz aynı süreçle sürdü, yeniden başlayınca da trace gönderdi. İstisna havuzunda hiçbir şey silinmedi, uygulamalar çalışmayı sürdürdü;
+  izlemesi geri alındığı için kendisi de bir sonraki yeniden başlamada hata verebilir, `pools` bunu yazar.
 - **Denetim** yalnız okur: `web.config` (`runtime/assemblyBinding`) ve `bin` klasöründe adı pakettekilerle aynı olan DLL'lerin kimliği. Sonuç üçtür:
   izlenemez (kendi OpenTelemetry'si; paketteki sürümü daha eskiye yönlendiren `bindingRedirect`; dosyaları okunamıyor), not (izlenirken yeni ana
   sürümle çalışacak kitaplıklar), sessiz.
