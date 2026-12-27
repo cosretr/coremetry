@@ -64,6 +64,9 @@ describe('Sidebar — External ve Host girişleri "Yeni" taşır', () => {
   it('Host\'lar menüde, newUntil ile (operatör 2026-12-25)', () => {
     expect(src).toMatch(/\{ href: '\/hosts',\s+label: 'nav\.hosts',\s+icon: HardDrive, newUntil: '2027-01-25' \}/);
   });
+  it('Profiling menüde, newUntil ile (operatör 2026-12-27)', () => {
+    expect(src).toMatch(/\{ href: '\/profiling',\s+label: 'nav\.profiling',\s+icon: Flame, newUntil: '2027-01-27' \}/);
+  });
   it('External menüde, newUntil ile', () => {
     expect(src).toMatch(/\{ href: '\/external',\s+label: 'nav\.external',\s+icon: Globe, newUntil: '2027-01-20' \}/);
   });
