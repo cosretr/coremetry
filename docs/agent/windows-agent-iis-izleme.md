@@ -92,6 +92,9 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
 
 - İzleme açıldıktan sonra havuz 10 dakikada 3 kez çökerse ya da IIS havuzu kapatırsa izleme o havuzdan geri alınır, Event Log'a uyarı
   (122) yazılır ve siz yeniden seçene kadar bir daha denenmez. Kapanan havuzu siz başlatırsınız.
+- Ajan servisi çalışırken çökmeyi olduğu anda görür: geri alma, IIS havuzu kapatmadan yapılır (IIS varsayılanı 5 dakikada 5 çökme). Havuzu
+  daha az çökmede kapanacak biçimde ayarladıysanız ya da uygulama saniyede birkaç kez çöküyorsa yetişmeyebilir.
+- Yalnız çökme sayılır. Çökmeden hata dönen ya da yavaşlayan uygulamada izlemeyi siz kapatırsınız (`pools select`).
 - Ön koşullardan biri eksikse ya da okunamıyorsa hiçbir şey yazılmaz; nedeni `pools` ve `check` yazar.
 
 ## Durumlar

@@ -83,7 +83,7 @@ func TestHostsWarmOnlyAfterVisit(t *testing.T) {
 // Isıtılmış liste kullanıcıya metrik deposuna sormadan gelir, başka replikada da.
 func TestWarmedHostsListIsServedFromSharedCache(t *testing.T) {
 	patientHostReads(t)
-	f := newFleetVM(t, 2_500, 50)
+	f := newFleetVM(t, 10_000, 50)
 	s, _ := f.mux()
 	now := time.Now()
 	for _, req := range hostsWarmReqs(now, now, "") {
@@ -101,7 +101,7 @@ func TestWarmedHostsListIsServedFromSharedCache(t *testing.T) {
 	mux := http.NewServeMux()
 	s.registerHostRoutes(mux)
 	code, out := getFleet(t, mux, 15*time.Minute, "")
-	if code != 200 || out.Total != 2_550 || len(out.Hosts) != hostsMetricRowCap || out.Stale != nil {
+	if code != 200 || out.Total != 10_050 || len(out.Hosts) != out.Total || out.Stale != nil {
 		t.Fatalf("%d total %d shown %d stale %v", code, out.Total, len(out.Hosts), out.Stale)
 	}
 	if n := len(f.requests()) - before; n != 0 {

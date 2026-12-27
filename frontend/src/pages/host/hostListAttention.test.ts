@@ -103,7 +103,7 @@ describe('rowAttention', () => {
 describe('hostSentence', () => {
   const say = (o: Parameters<typeof run>[0], extra: Partial<Parameters<typeof hostSentence>[0]> = {}) => {
     const { rows, att } = run(o);
-    return hostSentence({ rows, att, total: rows.filter(r => !r.nodeOnly).length, truncated: false, gaps: [], unread: [], past: false, lang: 'tr', ...extra });
+    return hostSentence({ rows, att, truncated: false, gaps: [], unread: [], past: false, lang: 'tr', ...extra });
   };
   const full = {
     hosts: [
@@ -130,10 +130,10 @@ describe('hostSentence', () => {
     expect(s.scope[0]).toBe('1 host denetlenemedi: türü belli değil (1).');
   });
 
-  it('okunamayan kaynak, kesilen liste ve eksik okuma yazılır', () => {
-    const s = say({ hosts: [host('a')], kinds: [linux('a')] }, { total: 2500, truncated: true, gaps: ['series_cap', 'older_unread', 'keep_unread'], unread: ['kume-b'] });
+  it('okunamayan kaynak, okuma tavanı ve eksik okuma yazılır', () => {
+    const s = say({ hosts: [host('a')], kinds: [linux('a')] }, { truncated: true, gaps: ['series_cap', 'older_unread'], unread: ['kume-b'] });
     const all = s.scope.join(' ');
-    for (const w of ['Okunamadı: kume-b.', "2.500 host'un 1 tanesi", 'gerçek sayı daha yüksek', 'eski kısmı okunamadı', 'dikkat isteyenler okunamadı']) expect(all).toContain(w);
+    for (const w of ['Okunamadı: kume-b.', 'gerçek sayı daha yüksek', 'eski kısmı okunamadı']) expect(all).toContain(w);
   });
 
   // v0.10.2720 — düşen okuma sayfayı boşaltmaz; hangi bölümün eksik olduğu yazılır.

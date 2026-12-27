@@ -39,9 +39,9 @@ const hostsListTTL = 60 * time.Second
 
 // hostsListKey / readHosts — listenin önbellek yuvası ve okuması; tür ucu
 // (host_kinds.go) AYNI yuvayı okur, ikinci liste sorgusu açmaz.
-// "v2": gövde dizi değil HostList (hosts_list.go); eski sürümün yuvası okunmaz.
+// "v3": satır tavanı yok (hosts_list.go); eski sürümün kesik listesi okunmaz.
 func hostsListKey(src metricSource, from, to time.Time) string {
-	return "hosts:v2:" + src.Name() + ":" + cacheBucket(from, to)
+	return "hosts:v3:" + src.Name() + ":" + cacheBucket(from, to)
 }
 
 func (s *Server) readHosts(ctx context.Context, src metricSource, from, to time.Time) (*HostList, error) {
@@ -64,7 +64,7 @@ func (s *Server) readHosts(ctx context.Context, src metricSource, from, to time.
 	if s.store != nil {
 		markBatchHosts(rows, s.store.AnomalySensitivity().IsBatchService)
 	}
-	return newHostList(rows, gaps, hostsMetricRowCap, func() *hostKeep { return s.hostsToKeep(ctx, src, from, to) }), nil
+	return newHostList(rows, gaps), nil
 }
 
 func (s *Server) getHostDetail(w http.ResponseWriter, r *http.Request) {

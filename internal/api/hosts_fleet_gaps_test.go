@@ -174,23 +174,6 @@ func TestHostsLastKey(t *testing.T) {
 	}
 }
 
-func TestHostListCapKeepsServersBeforePods(t *testing.T) {
-	rows := hostFleet(30, 3)
-	for _, i := range []int{0, 26, 29} { // busiest, idle, silent
-		rows[i].HostLevel = true
-	}
-	rows[25].HostLevel, rows[25].App = true, &chstore.HostAppUsage{}
-	keep := &hostKeep{own: map[string]bool{"host-0010": true}}
-	got := capHostRows(rows, keep, 5)
-	names := make([]string, len(got))
-	for i, r := range got {
-		names[i] = r.Host
-	}
-	if want := []string{"host-0000", "host-0010", "host-0025", "host-0026", "host-0029"}; !slices.Equal(names, want) {
-		t.Fatalf("%v", names)
-	}
-}
-
 // A sum with a part missing is not shown as the host's memory.
 func TestDropHalfKnown(t *testing.T) {
 	at := func(svc string, cpu, mem bool) *hostSample {
