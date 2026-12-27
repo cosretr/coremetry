@@ -113,7 +113,8 @@ const drillDepth = (state: unknown): number => {
 // Geçmiş kaydında ayrıca iki şey durur: Trace sekmesine nereden gelindi ve
 // "nereden geliyor?" sorulan aralık. Adrese yazılmazlar: paylaşılan link ek bir
 // ham tarama başlatmasın, "geri dön" de olmayan bir sayfayı göstermesin.
-interface KeptState { exploreFrom?: CameFrom; exploreSpike?: Span }
+type Asked = Span & { letter?: string };
+interface KeptState { exploreFrom?: CameFrom; exploreSpike?: Asked }
 const kept = (state: unknown): KeptState => {
   const x = state as KeptState | null;
   const at = x?.exploreSpike;
@@ -147,7 +148,7 @@ function ExploreInner({ onSelfWrite }: {
   const depthRef = useRef(depth); depthRef.current = depth;
   // Mount başına bir kez: sonra bileşenin durumu gerçek.
   const [cameFrom] = useState<CameFrom | undefined>(() => kept(navState).exploreFrom);
-  const [spikeAt, setSpikeAt] = useState<Span | null>(() => kept(navState).exploreSpike ?? null);
+  const [spikeAt, setSpikeAt] = useState<Asked | null>(() => kept(navState).exploreSpike ?? null);
   // "Yalnız X'i göster"den önceki sorgu; banttaki Geri ona döner.
   const [spikeBack, setSpikeBack] = useState<BuilderState | null>(null);
   const navStateRef = useRef(navState); navStateRef.current = navState;
@@ -838,15 +839,16 @@ function ExploreInner({ onSelfWrite }: {
   // İşaret ekrandaki noktalardan bulunur, ek istek yok; okuma yalnız basınca.
   const spike = useMemo(() => (dimsOn ? null : findSpike(panels, debounced.queries)), [dimsOn, panels, debounced.queries]);
   // Sorulan sorgu: yer cümlesi tek sorgunundur (ilk uygun span sorgusu).
-  const spikeLetter = (spike ? debounced.queries.find(q => q.letter === spike.letter) : debounced.queries.find(q => produces(q) && spikeMeasure(q)))?.letter;
+  // Bant açıkken harf sabittir: daraltma başka sorguda yeni bir işaret çıkarsa da cümle yerinde kalır.
+  const spikeLetter = spikeAt?.letter ?? (spike ? debounced.queries.find(q => q.letter === spike.letter) : debounced.queries.find(q => produces(q) && spikeMeasure(q)))?.letter;
   const spikeQ = scoped.queries.find(q => q.letter === spikeLetter);
   // Serinin adı değeridir ("west"); alan adı grafiğin kendi lejantında yazıyor.
   const seriesName = useCallback((s: { label: string; pivot?: { pairs: PivotPair[] } }) =>
     s.pivot?.pairs.map(p => dimValue(p.k, p.v, lang)).join(' · ') || rowName({ label: s.label }, lang), [lang]);
   const spikeSeries = spike && panels.find(p => p.letter === spike.letter)?.series.find(s => s.label === spike.label);
   const spikeName = spikeSeries ? seriesName(spikeSeries) : '';
-  const askSpike = useCallback((at: Span) => {
-    setSpikeAt({ from: at.from, to: at.to });
+  const askSpike = useCallback((at: Asked) => {
+    setSpikeAt({ from: at.from, to: at.to, letter: at.letter });
     setSpikeBack(null);
     setPoint(null);
     zoomStackRef.current = [];
@@ -1042,7 +1044,7 @@ name ~ checkout`}
       </Button>
       {!dimsOn && spikeQ && (
         <Button variant="secondary" size="sm" title={tn('exploreP.spike.askTip')}
-          onClick={() => askSpike({ from: zoomWindow.from * 1e9, to: zoomWindow.to * 1e9 })}>{tn('exploreP.spike.ask')}</Button>
+          onClick={() => askSpike({ from: zoomWindow.from * 1e9, to: zoomWindow.to * 1e9, letter: spikeLetter })}>{tn('exploreP.spike.ask')}</Button>
       )}
       <Button variant="secondary" size="sm"
         onClick={() => { zoomStackRef.current = []; setZoomWindow(null); }}>{tn('exploreP.zoom.reset')}</Button>
