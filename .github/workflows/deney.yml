@@ -16,4 +16,4 @@ jobs:
         run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools | Out-Null
       - name: deney
         shell: powershell
-        run: ./x/uyum.ps1
+        run: ./x/kurtarma.ps1
