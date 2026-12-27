@@ -117,14 +117,14 @@ const possOf = (n: number, lang: Lang) => ({ n: count(n, lang), p: lang === 'tr'
 const GAP_SAY: readonly (readonly [HostListGap, string])[] = [
   ['cpu_unread', 'hosts.say.cpuUnread'], ['memory_unread', 'hosts.say.memoryUnread'], ['limit_unread', 'hosts.say.limitUnread'],
   ['system_unread', 'hosts.say.systemUnread'], ['seen_unread', 'hosts.say.seenUnread'], ['partial', 'hosts.say.partial'],
-  ['older_unread', 'hosts.say.older'], ['keep_unread', 'hosts.say.keep'],
+  ['older_unread', 'hosts.say.older'],
 ];
 
 /** Sayfa başındaki cümle. Yalnız bütün okumalar bitince (ya da düşünce) kurulur. */
-export function hostSentence({ rows, att, total, truncated, gaps, staleSec, unread, past, clamped = false, lang }: {
+export function hostSentence({ rows, att, truncated, gaps, staleSec, unread, past, clamped = false, lang }: {
   rows: readonly HostListRow[];
   att: ReadonlyMap<string, RowAttention>;
-  total: number;
+  /** Okuma tavanına çarpıldı (series_cap). */
   truncated: boolean;
   gaps: readonly HostListGap[];
   /** Liste eldeki son tam ölçümse yaşı (sn). */
@@ -170,9 +170,6 @@ export function hostSentence({ rows, att, total, truncated, gaps, staleSec, unre
   if (clamped) scope.push(t('hosts.say.clamped', lang));
   // Tam liste kolon başlığındaki (?) ipucunda.
   if (unread.length) scope.push(tf('hosts.say.unread', lang, { names: shortList(unread) }));
-  if (total > rows.filter(r => !r.nodeOnly).length) {
-    scope.push(tf('hosts.say.cut', lang, { total: count(total, lang), shown: count(rows.filter(r => !r.nodeOnly).length, lang) }));
-  }
   if (truncated && gaps.includes('series_cap')) scope.push(t('hosts.say.seriesCap', lang));
   for (const [gap, key] of GAP_SAY) if (gaps.includes(gap)) scope.push(t(key, lang));
   return {
