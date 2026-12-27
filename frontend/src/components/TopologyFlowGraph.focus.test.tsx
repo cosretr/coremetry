@@ -80,8 +80,8 @@ describe('TopologyFlowGraph — odak sütun kipi (v0.10.1294)', () => {
     const html = render({ data: noCallers, columns: cols });
     expect(html).toContain('Dependencies');
     expect(html).not.toContain('Callers ·');
-    expect(html).toMatch(/class="topo-colhdr topo-colhdr-empty"[^>]*>Çağıran yok \(enstrümante değil\)</);
-    expect(render()).not.toContain('Çağıran yok');
+    expect(html).toMatch(/class="topo-colhdr topo-colhdr-empty"[^>]*>No callers \(not instrumented\)</);
+    expect(render()).not.toContain('No callers');
   });
 
   it('bayat ?nsfold= odak kipinde yok sayılır (süper-düğüm yok)', () => {

@@ -48,6 +48,7 @@
 
 import { ROW_PITCH } from './topoLayout';
 import type { TopoPt } from './topoArrow';
+import { t, tf, type Lang } from './i18n';
 
 export const PILL_W = 170;            // .topo-node max-width (globals.css) — odak kipinde sabit genişlik
 export const HALF_PILL = PILL_W / 2;  // port = pil kenarı
@@ -129,7 +130,10 @@ export function xOfCol(col: number, hl: number): number {
 // tarafa boş 280 px sütun ayrılıyordu. Artık o taraf hiç yer almıyor; çağıran
 // hiç yoksa (giriş noktası ya da çağıranlar enstrümante değil) odağın soluna,
 // başlık satırına tek soluk not düşülür — boşluk "eksik veri" diye okunmasın.
-export const NO_CALLERS_LABEL = 'Çağıran yok (enstrümante değil)';
+/** Notun metni; dil verilmezse bugünkü Türkçe metin. */
+export function noCallersLabel(lang: Lang = 'tr'): string {
+  return t('topo.noCallers', lang);
+}
 const EMPTY_HDR_LEFT = 8;        // içerik sol kenarından pay
 const EMPTY_HDR_FOCUS_GAP = 24;  // "ODAK" başlığının yarısı + boşluk
 const EMPTY_HDR_MIN_W = 96;      // iki satıra kırılmış metnin sığdığı en dar alan
@@ -178,12 +182,13 @@ export function countSecondary(edges: readonly FocusLayoutEdge[], colOf: Readonl
   return n;
 }
 
-// v0.10.2491 — operatör kararı (Topology v2): sütun başlıkları İngilizce,
-// her dilde aynı (CSS büyük harfe çevirir: CALLERS · N · FOCUS · DEPENDENCIES · N).
-export function focusColumnLabel(col: number): string {
-  if (col === 0) return 'Focus';
-  const base = col < 0 ? 'Callers' : 'Dependencies';
-  return Math.abs(col) === 1 ? base : `${base} · ${Math.abs(col)} hops`;
+// v0.10.2491 — sütun başlıkları (CSS büyük harfe çevirir: CALLERS · N · FOCUS ·
+// DEPENDENCIES · N). 2026-12-28 — operatör: başlıklar da arayüz dilinde; dil
+// verilmezse bugünkü İngilizce metin.
+export function focusColumnLabel(col: number, lang: Lang = 'en'): string {
+  if (col === 0) return t('topo.col.focus', lang);
+  const base = t(col < 0 ? 'topo.col.callers' : 'topo.col.deps', lang);
+  return Math.abs(col) === 1 ? base : tf('topo.col.hops', lang, { base, h: Math.abs(col) });
 }
 
 /** PAV — eşit ağırlıklı izotonik regresyon: w'ye en yakın azalmayan dizi. O(n). */

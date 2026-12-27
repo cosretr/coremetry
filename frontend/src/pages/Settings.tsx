@@ -1,10 +1,11 @@
 import { lazy, Suspense, type ComponentType } from 'react';
-import { SETTINGS_TAB_INDEX, SETTINGS_NON_ADMIN_SLUGS } from './settings/tabIndex';
+import { SETTINGS_TAB_INDEX, SETTINGS_NON_ADMIN_SLUGS, tabLabel } from './settings/tabIndex';
 import { useParams, Navigate, NavLink } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { Empty, Spinner } from '@/components/Spinner';
 import { useAuth } from '@/components/AuthProvider';
 import { IconLock } from '@/components/icons';
+import { t, useLang } from '@/lib/i18n';
 
 // Settings — the consolidated system-settings area. The fifteen former
 // tab components that lived as functions inside one ~3950-line Settings.tsx
@@ -103,11 +104,12 @@ const TAB_COMPS: Record<string, ComponentType> = {
   'backup': BackupTab,
   'danger': DangerZoneTab,
 };
-const TABS: SettingsTab[] = SETTINGS_TAB_INDEX.map(t => ({ ...t, Comp: TAB_COMPS[t.slug] })).filter(t => !!t.Comp);
+const TABS: SettingsTab[] = SETTINGS_TAB_INDEX.map(tb => ({ ...tb, Comp: TAB_COMPS[tb.slug] })).filter(tb => !!tb.Comp);
 
 export default function SettingsPage() {
   const { section } = useParams<{ section: string }>();
   const { user } = useAuth();
+  const lang = useLang();
 
   // Admin-only — same gate the monolithic page enforced. Non-admins see the
   // lock state, not a blank page. v0.10.2514 — istisna: SETTINGS_NON_ADMIN_SLUGS
@@ -117,10 +119,10 @@ export default function SettingsPage() {
   if (nonAdmin && !SETTINGS_NON_ADMIN_SLUGS.has(section ?? '')) {
     return (
       <>
-        <Topbar title="Settings" />
+        <Topbar title={t('user.settings', lang)} />
         <PageShell>
-          <Empty icon={<IconLock size={28} />} title="Admin access required">
-            System settings are only available to administrators.
+          <Empty icon={<IconLock size={28} />} title={t('setNav.adminOnly.title', lang)}>
+            {t('setNav.adminOnly.body', lang)}
           </Empty>
         </PageShell>
       </>
@@ -128,7 +130,7 @@ export default function SettingsPage() {
   }
 
   // Bare /settings or an unknown slug → redirect to the first section.
-  const active = TABS.find(t => t.slug === section);
+  const active = TABS.find(tb => tb.slug === section);
   if (!active) {
     return <Navigate to={`/settings/${TABS[0].slug}`} replace />;
   }
@@ -136,17 +138,17 @@ export default function SettingsPage() {
   const Body = active.Comp;
   return (
     <>
-      <Topbar title="Settings" />
+      <Topbar title={t('user.settings', lang)} />
       <PageShell>
         <div className="sys-layout">
-          <nav className="sys-subnav" aria-label="Settings sections">
-            <div className="sys-subnav-title">Settings</div>
-            {TABS.filter(t => !nonAdmin || SETTINGS_NON_ADMIN_SLUGS.has(t.slug)).map(t => (
+          <nav className="sys-subnav" aria-label={t('setNav.aria', lang)}>
+            <div className="sys-subnav-title">{t('user.settings', lang)}</div>
+            {TABS.filter(tb => !nonAdmin || SETTINGS_NON_ADMIN_SLUGS.has(tb.slug)).map(tb => (
               <NavLink
-                key={t.slug}
-                to={`/settings/${t.slug}`}
+                key={tb.slug}
+                to={`/settings/${tb.slug}`}
                 className={({ isActive }) => 'sys-subnav-item' + (isActive ? ' active' : '')}>
-                {t.label}
+                {tabLabel(tb.slug, lang)}
               </NavLink>
             ))}
           </nav>

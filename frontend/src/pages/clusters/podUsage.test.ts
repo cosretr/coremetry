@@ -56,7 +56,7 @@ describe('pod Ready hücresi', () => {
   it('iki pod tablosu da Ready kolonunu taşır', () => {
     for (const f of ['../Clusters.tsx', './NamespaceDetail.tsx']) {
       const src = readFileSync(new URL(f, import.meta.url), 'utf8');
-      expect(src).toMatch(/id: 'ready',\s+label: 'Ready'/);
+      expect(src).toMatch(/id: 'ready',\s+label: ('Ready'|'clusters\.wl\.ready'|t\()/);
       expect(src).toContain('tone: podReadyTone');
     }
   });

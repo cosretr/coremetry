@@ -193,8 +193,8 @@ describe('/endpoint metrik kipi = HTTP Metrics sekmesinin sorguları (v0.10.1352
     expect(m.prom.some(c => c.query.includes('[10800s] offset 10800s'))).toBe(true);
     // v0.10.2210 — "listede yeni" rozeti ve Explore düğmesi yok; Traces en sağda.
     expect(host!.textContent).not.toContain('listede yeni');
-    const acts = [...host!.querySelectorAll('a')].map(a => a.textContent ?? '').filter(t => /^(Service|Traces|Explore) →$/.test(t));
-    expect(acts).toEqual(['Service →', 'Traces →']);
+    const acts = [...host!.querySelectorAll('a')].map(a => a.textContent ?? '').filter(t => /^(Servis|Trace'ler|Explore) →$/.test(t));
+    expect(acts).toEqual(['Servis →', "Trace'ler →"]);
   });
 
   it('span kipi değişmedi: PromQL atılmaz, satır okunur, tdigest notu durur', async () => {

@@ -91,7 +91,7 @@ describe('CallersSection — hata, önbellekteki bayat satırları gizler', () =
     const el = mount(<CallersSection refObj={REF} from={FROM} to={TO} />);
     expect(bodyRows(el).length).toBe(2);
     expect(el.querySelector('tbody tr[data-dt-state]')).toBeNull();
-    expect(el.textContent).toMatch(/sampled calls arrived/);
+    expect(el.textContent).toMatch(/çağıransız geldi/);
   });
 
   it('refetch düştü, data eski yanıtı tutuyor: hata satırı var, bayat satır ve dipnot yok', () => {
@@ -101,8 +101,8 @@ describe('CallersSection — hata, önbellekteki bayat satırları gizler', () =
     expect(err, 'hata satırı görünmüyor — bayat satırlar onu gizledi').not.toBeNull();
     expect(err!.textContent).toMatch(/Çağıran sorgusu başarısız/);
     expect(bodyRows(el).length, 'bayat çağıran satırları hatayla yan yana basıldı').toBe(0);
-    expect(el.textContent).not.toMatch(/sampled calls arrived/);
-    expect(el.textContent).not.toMatch(/could not be resolved/);
+    expect(el.textContent).not.toMatch(/çağıransız geldi/);
+    expect(el.textContent).not.toMatch(/çözülemedi/);
   });
 
   it('ilk yükleme hatası (data yok): yine hata satırı', () => {

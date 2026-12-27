@@ -20,7 +20,7 @@ import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { encodeRange } from '@/lib/urlState';
 import type { ServiceMap } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { tf, useLang, useT } from '@/lib/i18n';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // Service map: global topology view + a focus mode that
@@ -42,11 +42,11 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // last hour (catches deploy-time topology drift), vs yesterday
 // (canonical "is anything new today?"), vs last week (longer-term
 // dependency drift).
-const DIFF_PRESETS: { key: string; label: string }[] = [
-  { key: '',    label: 'off' },
-  { key: '1h',  label: 'vs 1h ago' },
-  { key: '24h', label: 'vs yesterday' },
-  { key: '168h', label: 'vs last week' },
+const DIFF_PRESETS: { key: string; labelKey: string }[] = [
+  { key: '',    labelKey: 'smap.diff.off' },
+  { key: '1h',  labelKey: 'smap.diff.1h' },
+  { key: '24h', labelKey: 'smap.diff.24h' },
+  { key: '168h', labelKey: 'smap.diff.168h' },
 ];
 
 
@@ -58,6 +58,7 @@ const TOPO_URL_SPEC = {
 };
 export default function ServiceMapPage() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
+  const lang = useLang();
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
   // v0.10.1234 (paylaşılabilir URL, Faz 1-B) — samples / compare / topN /
   // cluster seçimleri URL'den türetilir (önce yerel state'ti; paylaşılan
@@ -304,9 +305,9 @@ export default function ServiceMapPage() {
               server-debounced ServicePicker commits every
               selection unconditionally; a focus outside the
               current sample simply renders its empty-state note. */}
-          <label style={{ fontSize: 12, color: 'var(--text2)' }}>Focus</label>
+          <label style={{ fontSize: 12, color: 'var(--text2)' }}>{tn('smap.focus')}</label>
           <ServicePicker value={focus} onChange={v => commitFocus(v)}
-            placeholder="Focus a service…" width={240} />
+            placeholder={tn('smap.focus.ph')} width={240} />
           {/* Clear-focus button removed in v0.4.86 — picking a
               different service from the dropdown OR clicking a
               node in the graph already replaces the focus, so
@@ -323,7 +324,7 @@ export default function ServiceMapPage() {
                     border: '1px solid var(--border)',
                     borderRadius: 6,
                   }}>
-              View {focus} detail →
+              {tf('smap.detailLink', lang, { svc: focus })}
             </EntityLink>
           )}
           {/* v0.9.309 (brief N6d) — the map answers "which service",
@@ -336,7 +337,7 @@ export default function ServiceMapPage() {
           {focus && (
             <Link to={`/endpoints?service=${encodeURIComponent(focus)}&range=${encodeURIComponent(encodeRange(range))}`}
                   className="sec"
-                  title="Per-route RED for this service — calls, errors, P50/P90/P95/P99 and spread per endpoint"
+                  title={tn('smap.endpointsTitle')}
                   style={{
                     fontSize: 12, padding: '3px 10px',
                     textDecoration: 'none',
@@ -344,7 +345,7 @@ export default function ServiceMapPage() {
                     border: '1px solid var(--border)',
                     borderRadius: 6,
                   }}>
-              {focus} endpoints →
+              {tf('smap.endpointsLink', lang, { svc: focus })}
             </Link>
           )}
 
@@ -359,36 +360,34 @@ export default function ServiceMapPage() {
               FocusedNeighborhood ve bu kontrollerin ona etkisi yok —
               etkisiz kontrol çizmek K4 sınıfının UI hâli olurdu. */}
           {!focus && (<>
-          <span style={{ fontSize: 12, color: 'var(--text2)' }}>Compare</span>
+          <span style={{ fontSize: 12, color: 'var(--text2)' }}>{tn('brush.compare.btn')}</span>
           <select value={diff} onChange={e => setDiff(e.target.value)}
                   style={{ fontSize: 12 }}>
             {DIFF_PRESETS.map(p => (
-              <option key={p.key} value={p.key}>{p.label}</option>
+              <option key={p.key} value={p.key}>{tn(p.labelKey)}</option>
             ))}
           </select>
-          <span style={{ fontSize: 12, color: 'var(--text2)' }}>Samples</span>
+          <span style={{ fontSize: 12, color: 'var(--text2)' }}>{tn('prof.count')}</span>
           <select value={samples}
                   onChange={e => setSamples(Number(e.target.value))}
                   style={{ fontSize: 12 }}>
-            <option value={50}>50 traces</option>
-            <option value={100}>100 traces</option>
-            <option value={200}>200 traces</option>
-            <option value={500}>500 traces</option>
+            {[50, 100, 200, 500].map(c => (
+              <option key={c} value={c}>{tf('smap.traces', lang, { c })}</option>
+            ))}
           </select>
 
           {/* Overview cap (v0.8.215) — bound the graph to the heaviest N
               services so a 1000s-service prod map renders readably instead of
               a hairball. Server-side prune; "Top" = no cap (full sampled graph). */}
-          <span style={{ fontSize: 12, color: 'var(--text2)' }}>Show</span>
+          <span style={{ fontSize: 12, color: 'var(--text2)' }}>{tn('exploreP.zone.show')}</span>
           <select value={topN}
                   onChange={e => setTopN(Number(e.target.value))}
                   style={{ fontSize: 12 }}
-                  title="Cap the map to the heaviest N services (overview); fewer nodes = readable graph">
-            <option value={0}>All services</option>
-            <option value={50}>Top 50</option>
-            <option value={100}>Top 100</option>
-            <option value={250}>Top 250</option>
-            <option value={500}>Top 500</option>
+                  title={tn('smap.showTitle')}>
+            <option value={0}>{tn('smap.allServices')}</option>
+            {[50, 100, 250, 500].map(c => (
+              <option key={c} value={c}>{tf('smap.top', lang, { c })}</option>
+            ))}
           </select>
 
           {/* Cluster filter — narrows the rendered graph to a
@@ -399,11 +398,11 @@ export default function ServiceMapPage() {
               installs don't need the chrome. */}
           {clusterOptions.length > 0 && (
             <>
-              <span style={{ fontSize: 12, color: 'var(--text2)' }}>Cluster</span>
+              <span style={{ fontSize: 12, color: 'var(--text2)' }}>{tn('ek.cluster')}</span>
               <select value={clusterPick}
                       onChange={e => setClusterPick(e.target.value)}
                       style={{ fontSize: 12, maxWidth: 220 }}>
-                <option value="">All clusters</option>
+                <option value="">{tn('ep.allClusters')}</option>
                 {clusterOptions.map(c => (
                   <option key={c} value={c}>{c}</option>
                 ))}
@@ -425,7 +424,7 @@ export default function ServiceMapPage() {
             marginTop: 6, marginBottom: 8,
             fontSize: 11, color: 'var(--text2)',
           }}>
-            <span style={{ color: 'var(--text3)' }}>Cluster ring:</span>
+            <span style={{ color: 'var(--text3)' }}>{tn('smap.ring')}</span>
             {clusterOptions.map(c => (
               <span key={c} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <span style={{
@@ -442,7 +441,7 @@ export default function ServiceMapPage() {
                 borderRadius: '50%', border: '1.5px dashed var(--text3)',
                 background: 'transparent',
               }} />
-              multi-cluster
+              {tn('smap.multi')}
             </span>
           </div>
         )}
@@ -451,9 +450,8 @@ export default function ServiceMapPage() {
             heaviest N services; tell the operator it's not the whole truth. */}
         {data && (data.shownNodes ?? 0) < (data.totalNodes ?? 0) && (
           <div style={{ fontSize: 12, color: 'var(--text2)', margin: '4px 0 8px' }}>
-            Showing the <strong>{data.shownNodes}</strong> heaviest of{' '}
-            <strong>{data.totalNodes}</strong> services. Raise “Show” or use the
-            service picker to focus a specific area.
+            {tf('smap.capNote', lang, { shown: data.shownNodes ?? 0, total: data.totalNodes ?? 0 })
+              .split(/<b>(.*?)<\/b>/).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
           </div>
         )}
 
@@ -464,7 +462,7 @@ export default function ServiceMapPage() {
             graph itself. */}
         {data && diff && (
           <TopologyDeltaStrip data={data} baselineLabel={
-            DIFF_PRESETS.find(p => p.key === diff)?.label ?? diff
+            tn(DIFF_PRESETS.find(p => p.key === diff)?.labelKey ?? diff)
           } />
         )}
 
@@ -498,14 +496,13 @@ export default function ServiceMapPage() {
         ) : (<>
         {!filtered && data === undefined && <Spinner />}
         {!filtered && data === null && (
-          <Empty icon="!" title="Failed to load service map">
-            Check that ClickHouse is reachable and the spans table has recent data.
+          <Empty icon="!" title={tn('smap.err.title')}>
+            {tn('smap.err.body')}
           </Empty>
         )}
         {filtered && filtered.nodes.length === 0 && (
-          <Empty icon="◯" title="No services in this window">
-            Try widening the time range or check whether OTLP ingest is flowing
-            (System → ClickHouse stats).
+          <Empty icon="◯" title={tn('smap.empty.title')}>
+            {tn('smap.empty.body')}
           </Empty>
         )}
         {filtered && filtered.nodes.length > 0 && (
@@ -519,7 +516,7 @@ export default function ServiceMapPage() {
         )}
 
         <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text3)' }}>
-          Click a node to focus on its neighbourhood · click it again for details · auto-refresh 30 s
+          {tn('smap.foot')}
         </div>
         </>)}
 
@@ -553,6 +550,7 @@ function Chip({ label, value }: { label: string; value: string }) {
 // as request paths shift, and surfacing every "we hit a new redis"
 // row drowns the real topology changes.
 function TopologyDeltaStrip({ data, baselineLabel }: { data: ServiceMap; baselineLabel: string }) {
+  const lang = useLang();
   const newSvcs = (data.nodes ?? []).filter(n => n.isNew && !n.kind);
   const newDeps = (data.edges ?? []).filter(e => e.isNew);
   const gone = (data.removedNodes ?? []).filter(n => !n.kind);
@@ -565,7 +563,7 @@ function TopologyDeltaStrip({ data, baselineLabel }: { data: ServiceMap; baselin
         background: 'var(--bg1)', border: '1px solid var(--border)',
         fontSize: 12, color: 'var(--text2)',
       }}>
-        ✓ No topology changes {baselineLabel}.
+        {tf('smap.delta.none', lang, { base: baselineLabel })}
       </div>
     );
   }
@@ -576,13 +574,13 @@ function TopologyDeltaStrip({ data, baselineLabel }: { data: ServiceMap; baselin
       background: 'var(--bg1)', border: '1px solid var(--border)',
       display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', fontSize: 12,
     }}>
-      <span style={{ fontWeight: 600 }}>Δ topology {baselineLabel}:</span>
+      <span style={{ fontWeight: 600 }}>{tf('smap.delta.head', lang, { base: baselineLabel })}</span>
       {/* v0.10.929 (K5) — "yeni" bir değişim, iyileşme değil: iki "+N" çipi de
           vurgu taşır — `badge b-info` (--info = --accent2 ailesi, her temada),
           satır içi renk yok; yeşil değil. Kaybolan −N sapma renginde kalır. */}
       {newSvcs.length > 0 && (
         <span title={newSvcs.map(s => s.service).join('\n')}>
-          <span className="badge b-info" style={{ marginRight: 6 }}>+{newSvcs.length} svc</span>
+          <span className="badge b-info" style={{ marginRight: 6 }}>+{tf('smap.delta.svc', lang, { c: newSvcs.length })}</span>
           <span style={{ color: 'var(--text3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
             {sample(newSvcs.map(s => s.service))}
           </span>
@@ -590,7 +588,7 @@ function TopologyDeltaStrip({ data, baselineLabel }: { data: ServiceMap; baselin
       )}
       {newDeps.length > 0 && (
         <span title={newDeps.map(e => `${e.caller} → ${e.callee}`).join('\n')}>
-          <span className="badge b-info" style={{ marginRight: 6 }}>+{newDeps.length} edge</span>
+          <span className="badge b-info" style={{ marginRight: 6 }}>+{tf('smap.delta.edge', lang, { c: newDeps.length })}</span>
           <span style={{ color: 'var(--text3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
             {sample(newDeps.map(e => `${e.caller}→${e.callee}`))}
           </span>
@@ -598,7 +596,7 @@ function TopologyDeltaStrip({ data, baselineLabel }: { data: ServiceMap; baselin
       )}
       {gone.length > 0 && (
         <span title={gone.map(s => s.service).join('\n')}>
-          <span className="badge b-warn" style={{ marginRight: 6 }}>−{gone.length} svc</span>
+          <span className="badge b-warn" style={{ marginRight: 6 }}>−{tf('smap.delta.svc', lang, { c: gone.length })}</span>
           <span style={{ color: 'var(--text3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
             {sample(gone.map(s => s.service))}
           </span>
@@ -606,7 +604,7 @@ function TopologyDeltaStrip({ data, baselineLabel }: { data: ServiceMap; baselin
       )}
       {goneEdges.length > 0 && (
         <span title={goneEdges.map(e => `${e.caller} → ${e.callee}`).join('\n')}>
-          <span className="badge b-err" style={{ marginRight: 6 }}>−{goneEdges.length} edge</span>
+          <span className="badge b-err" style={{ marginRight: 6 }}>−{tf('smap.delta.edge', lang, { c: goneEdges.length })}</span>
           <span style={{ color: 'var(--text3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
             {sample(goneEdges.map(e => `${e.caller}→${e.callee}`))}
           </span>

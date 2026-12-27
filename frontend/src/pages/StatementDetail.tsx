@@ -18,7 +18,7 @@ import {
 } from '@/pages/slowqueries/stmtDetailSections';
 import { stmtShortId } from '@/lib/filterQuery';
 import type { DBStmtDetail } from '@/lib/types';
-import { useT } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 
 // /databases/statement — the full-page statement detail (v0.9.1374).
 //
@@ -45,8 +45,7 @@ import { useT } from '@/lib/i18n';
 // the same statement class. Only the DESTINATION moved; the identity
 // grammar did not.
 export default function StatementDetailPage() {
-  const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
-  const tr = useT();
+  const lang = useLang();
   const [params, setParams] = useSearchParams();
   const search = params.toString();
   const refObj = useMemo(() => decodeStmtParam(params.get('stmt')), [params]);
@@ -81,11 +80,11 @@ export default function StatementDetailPage() {
   if (!refObj) {
     return (
       <>
-        <Topbar title={tn('page.statement')} />
+        <Topbar title={t('page.statement', lang)} />
         <PageShell>
-          <Empty icon="⚠" title="No statement in this link">
-            The URL is missing a valid <code>stmt</code> identity.
-            {' '}<Link to={navHref('/databases', search)}>Back to Databases →</Link>
+          <Empty icon="⚠" title={t('stmtD.noRef', lang)}>
+            {t('stmtD.noRefA', lang)} <code>stmt</code> {t('stmtD.noRefB', lang)}
+            {' '}<Link to={navHref('/databases', search)}>{t('stmtD.backDb', lang)}</Link>
           </Empty>
         </PageShell>
       </>
@@ -97,17 +96,17 @@ export default function StatementDetailPage() {
 
   return (
     <>
-      <Topbar title={tn('page.statement')} range={range} onRangeChange={setRange} />
+      <Topbar title={t('page.statement', lang)} range={range} onRangeChange={setRange} />
       <PageShell>
         {/* Geri/kırıntı linkleri pencereyi ve env'i TAŞIR (v0.9.1320
             kuralı): bir geri linkinin bağlamı değiştirmesi, geri linki
             olmaktan çıkması demek. */}
         <div style={{ fontSize: 11.5, color: 'var(--text3)', marginBottom: 8 }}>
-          <Link to={navHref('/databases', search)}>Databases</Link>
+          <Link to={navHref('/databases', search)}>{t('nav.databases', lang)}</Link>
           {' › '}
           {/* v0.10.1525 (operatör) — "Top statements" değil: liste eşiksiz, sayfalı. */}
-          <Link to={navHref('/databases/slow-queries', search)}>{tr('stmt.allStatements')}</Link>
-          {' › statement detail'}
+          <Link to={navHref('/databases/slow-queries', search)}>{t('stmt.allStatements', lang)}</Link>
+          {' › '}{t('stmtD.crumb', lang)}
         </div>
 
         <div style={{
@@ -117,13 +116,13 @@ export default function StatementDetailPage() {
           <span className="badge b-gray mono" style={{ fontSize: 10 }}>{dbSystem || 'db'}</span>
           {dbName && dbName !== 'default' && (
             <span className="badge b-info mono" style={{ fontSize: 10 }}
-              title="db.name this statement class runs against">
+              title={t('stmtD.dbNameTip', lang)}>
               {dbName}
             </span>
           )}
-          <span style={{ fontSize: 15, fontWeight: 600 }}>Statement detail</span>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>{t('stmtD.title', lang)}</span>
           <span className="mono" style={{ fontSize: 10, color: 'var(--text3)' }}
-            title={`Persistent statement identity (stmt_hash ${refObj.hash})`}>
+            title={tf('stmtD.hashTip', lang, { hash: refObj.hash })}>
             #{stmtShortId(refObj.hash)}
           </span>
           {/* v0.10.1093 — sınıfın tüm trace'leri (operatör: "traces alanı
@@ -136,18 +135,18 @@ export default function StatementDetailPage() {
               v0.10.516 (operatör: "Alarm oluştur yazısı çok küçük") — xs → sm. */}
           {canEditRules && (
             <Button variant="secondary" size="sm" onClick={() => setAlertOpen(true)}
-              title="Bu ifade için eşik alarmı: p95/p99/max/avg süresi eşiği geçince Problem + DB sahibi/SRE maili">
-              ⚠ Alarm oluştur
+              title={t('stmtD.alarmTip', lang)}>
+              {t('stmtD.alarm', lang)}
             </Button>
           )}
           <label style={{
             fontSize: 11, display: 'flex', alignItems: 'center', gap: 4,
             cursor: 'pointer', whiteSpace: 'nowrap',
           }}
-            title="Compare current window against the immediately-preceding equal-length window. Adds a second backend read; off by default.">
+            title={t('stmtD.compareTip', lang)}>
             <input type="checkbox" checked={compare}
               onChange={e => setCompare(e.target.checked)} />
-            vs prior
+            {t('stmtD.vsPrior', lang)}
           </label>
         </div>
 
@@ -161,9 +160,9 @@ export default function StatementDetailPage() {
 
         {detail === undefined && <Spinner />}
         {detail === null && (
-          <Empty icon="⚠" title="Detail query failed">
-            The backend /api/databases/statements/detail request errored.
-            {' '}<Link to={navHref('/databases/slow-queries', search)}>Back to the catalog →</Link>
+          <Empty icon="⚠" title={t('ep.detailFailed', lang)}>
+            {t('stmtD.failedBody', lang)}
+            {' '}<Link to={navHref('/databases/slow-queries', search)}>{t('stmtD.backCatalog', lang)}</Link>
           </Empty>
         )}
 

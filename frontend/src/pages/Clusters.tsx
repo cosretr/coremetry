@@ -37,11 +37,11 @@ import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
 import { ClusterCard } from '@/pages/clusters/ClusterCard';
 import { clusterState, fleetSentence, cpuUsageText, memUsageText, usageTone, nodeSchedLine } from '@/pages/clusters/fleetSummary';
 import { api } from '@/lib/api';
-import { t, tf, fmtPctLang, useLang, type Lang, useT } from '@/lib/i18n';
+import { t, tf, fmtPctLang, useLang, type Lang } from '@/lib/i18n';
 import { useClusters } from '@/lib/queries';
 import { timeRangeToNs, fmtBytes, fmtNum, fmtPct } from '@/lib/utils';
 import { LIVE_META } from '@/lib/autoRefresh';
-import { clampThanosWindow, clampSuffix } from '@/lib/thanosWindow';
+import { clampThanosWindow, THANOS_MAX_WINDOW_LABEL } from '@/lib/thanosWindow';
 import { useUrlRange, rememberRange } from '@/lib/useUrlRange';
 import { encodeRange } from '@/lib/urlState';
 import { pushZoom, popZoom } from '@/lib/chart/zoomHistory';
@@ -103,13 +103,14 @@ type OverviewSection = typeof OVERVIEW_SECTIONS[number];
 // · CPU · Memory · Health; Restarts "Tüm kolonlar"da. Satır namespace detayını
 // açar (D7); Health hücresi pod başına trend çekmecesinin düğmesi (eski
 // Actions ikonu, aynı erişilebilir ad).
+// `label` katalog anahtarı; colsFor(cols, lang) çevirir (CPU gibi terimler aynen kalır).
 const NS_COLS: ColumnDef<ClusterNamespaceRow>[] = [
   { id: 'namespace', label: 'Namespace', sortValue: r => r.namespace, naturalDir: 'asc', flex: true, minWidth: 180, mono: true },
-  { id: 'pods',      label: 'Pods',      sortValue: r => r.pods ?? 0, numeric: true, width: 80 },
+  { id: 'pods',      label: 'clustersP.pods', sortValue: r => r.pods ?? 0, numeric: true, width: 80 },
   { id: 'cpuCores',  label: 'CPU',       sortValue: r => r.cpuCores,  numeric: true, width: 90 },
-  { id: 'memBytes',  label: 'Memory',    sortValue: r => r.memBytes,  numeric: true, width: 100 },
-  { id: 'health',    label: 'Health',    sortValue: r => r.failing ?? 0, numeric: true, width: 130, ownLink: true },
-  { id: 'restarts',  label: 'Restarts',  sortValue: r => r.restarts ?? 0, numeric: true, width: 90,
+  { id: 'memBytes',  label: 'clustersP.memory', sortValue: r => r.memBytes,  numeric: true, width: 100 },
+  { id: 'health',    label: 'clustersP.health', sortValue: r => r.failing ?? 0, numeric: true, width: 130, ownLink: true },
+  { id: 'restarts',  label: 'clustersP.restarts', sortValue: r => r.restarts ?? 0, numeric: true, width: 90,
     tone: r => ((r.restarts ?? 0) > 8 ? 'err' : (r.restarts ?? 0) > 2 ? 'warn' : 'faint') },
 ];
 const NS_COMPACT = { v: 1 as const, order: NS_COLS.map(c => c.id), hidden: ['restarts'], sig: 'clusternamespaces-compact' };
@@ -123,25 +124,37 @@ const NS_COMPACT = { v: 1 as const, order: NS_COLS.map(c => c.id), hidden: ['res
 const POD_COLS: ColumnDef<ClusterPodRow>[] = [
   { id: 'pod',       label: 'Pod',       sortValue: r => r.pod,       naturalDir: 'asc', flex: true, minWidth: 180, mono: true },
   { id: 'namespace', label: 'Namespace', sortValue: r => r.namespace, naturalDir: 'asc', flex: true, minWidth: 110, tone: () => 'muted' },
-  { id: 'service',   label: 'Service',   sortValue: r => r.service ?? '', naturalDir: 'asc', width: 150, minWidth: 110, ownLink: true },
-  { id: 'phase',     label: 'Status',    sortValue: r => r.phase ?? '', naturalDir: 'asc', width: 110, minWidth: 90,
+  { id: 'service',   label: 'page.service', sortValue: r => r.service ?? '', naturalDir: 'asc', width: 150, minWidth: 110, ownLink: true },
+  { id: 'phase',     label: 'clustersP.status', sortValue: r => r.phase ?? '', naturalDir: 'asc', width: 110, minWidth: 90,
     tone: r => nsPodStatusWord(r).tone ?? undefined },
   // v0.10.2245 — OpenShift Console "Ready" (hazır / toplam container); yalnız namespace kapsamında dolu.
-  { id: 'ready',     label: 'Ready',     sortValue: podReadySortValue, numeric: true, width: 80, minWidth: 64, tone: podReadyTone },
+  { id: 'ready',     label: 'clusters.wl.ready', sortValue: podReadySortValue, numeric: true, width: 80, minWidth: 64, tone: podReadyTone },
   { id: 'cpuCores',  label: 'CPU',       sortValue: r => r.cpuCores,  numeric: true, width: 150, minWidth: 110 },
-  { id: 'memBytes',  label: 'Memory',    sortValue: r => r.memBytes,  numeric: true, width: 160, minWidth: 110 },
-  { id: 'restarts',  label: 'Restarts',  sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 150, minWidth: 96,
+  { id: 'memBytes',  label: 'clustersP.memory', sortValue: r => r.memBytes,  numeric: true, width: 160, minWidth: 110 },
+  { id: 'restarts',  label: 'clustersP.restarts', sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 150, minWidth: 96,
     tone: r => (r.restartsUnknown ? 'faint' : (r.restarts ?? 0) > 8 ? 'err' : (r.restarts ?? 0) > 2 ? 'warn' : 'faint') },
   // v0.10.2622 — hazır olma süresi (kube-state-metrics, doğrudan); başlık dilde, tanım ipucunda.
-  { id: 'readyTime', label: 'Time to Ready', sortValue: podReadyTimeSortValue, numeric: true, width: 110, minWidth: 80 },
+  { id: 'readyTime', label: 'clusters.pod.readyTime', sortValue: podReadyTimeSortValue, numeric: true, width: 110, minWidth: 80 },
   { id: 'cluster',   label: 'Cluster',   sortValue: r => r.cluster,   naturalDir: 'asc', width: 130, tone: () => 'muted' },
-  { id: 'cpuPct',    label: 'CPU % limit', sortValue: r => r.cpuPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.cpuPct) },
-  { id: 'memPct',    label: 'Mem % limit', sortValue: r => r.memPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.memPct) },
-  { id: 'netIn',     label: 'Net in',    sortValue: r => r.netInBps ?? 0, numeric: true, width: 90 },
-  { id: 'netOut',    label: 'Net out',   sortValue: r => r.netOutBps ?? 0, numeric: true, width: 90 },
-  { id: 'limits',    label: 'Limit / Request', sortValue: r => r.memLimitBytes ?? 0, width: 220 },
+  { id: 'cpuPct',    label: 'clustersP.cpuLimit', sortValue: r => r.cpuPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.cpuPct) },
+  { id: 'memPct',    label: 'clustersP.memLimit', sortValue: r => r.memPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.memPct) },
+  { id: 'netIn',     label: 'clustersP.netIn', sortValue: r => r.netInBps ?? 0, numeric: true, width: 90 },
+  { id: 'netOut',    label: 'clustersP.netOut', sortValue: r => r.netOutBps ?? 0, numeric: true, width: 90 },
+  { id: 'limits',    label: 'clustersP.limits', sortValue: r => r.memLimitBytes ?? 0, width: 220 },
 ];
 const POD_COMPACT = { v: 1 as const, order: POD_COLS.map(c => c.id), hidden: ['cluster', 'cpuPct', 'memPct', 'netIn', 'netOut', 'limits'], sig: 'clusterpods-compact' };
+
+// nodeColumns.ts başlıkları İngilizce sabit; bu sayfada kimlikle eşlenir.
+const NODE_LABEL: Record<string, string> = {
+  role: 'clustersP.node.role', status: 'clustersP.status', pods: 'clustersP.pods', mem: 'clustersP.memory',
+  alloc: 'clustersP.node.alloc', reqPct: 'clustersP.node.reqPct', limits: 'clustersP.node.limits',
+  netIn: 'clustersP.netIn', netOut: 'clustersP.netOut', taints: 'clustersP.node.taints', age: 'clustersP.node.age',
+};
+const colsFor = <T,>(cols: ColumnDef<T>[], lang: Lang, labels?: Record<string, string>): ColumnDef<T>[] =>
+  cols.map(c => ({ ...c, label: t(labels?.[c.id] ?? c.label, lang) }));
+
+// Overview kutularının sözcükleri (overviewSummary.ts etiketi → katalog).
+const BOX_LABEL: Record<string, string> = { Memory: 'clustersP.memory', Pods: 'clustersP.pods', Alerts: 'clustersP.alerts' };
 
 // fmtCores v0.9.51'de thresholds.ts'e taşındı (PodDrawer + §8 ortak).
 
@@ -151,16 +164,18 @@ const POD_COMPACT = { v: 1 as const, order: POD_COLS.map(c => c.id), hidden: ['c
 // pctTitle — % hücresinin iki eksenli tooltip'i (v0.8.580): limit
 // ekseni (throttle/OOM) hücrede, request ekseni (provisioning
 // isabeti) title'da. Eksik eksen "bilinmiyor" okunur.
-function pctTitle(what: string, ofLimit?: number, ofReq?: number): string {
-  const lim = ofLimit ? `${fmtPct(ofLimit, 0)} of limit` : 'limit unknown';
-  const req = ofReq ? `${fmtPct(ofReq, 0)} of request` : 'request unknown';
+function pctTitle(what: string, lang: Lang, ofLimit?: number, ofReq?: number): string {
+  const lim = ofLimit ? tf('clustersP.ofLimit', lang, { p: fmtPct(ofLimit, 0) }) : t('clustersP.ofLimitNone', lang);
+  const req = ofReq ? tf('clustersP.ofReq', lang, { p: fmtPct(ofReq, 0) }) : t('clustersP.ofReqNone', lang);
   return `${what}: ${lim} · ${req}`;
 }
 
 export default function ClustersPage() {
-  const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const [range, setRange] = useUrlRange('15m'); // inline namespace/pod trendi
   const lang = useLang(); // v0.10.2186 — CPU birimi + yüzde biçimi (i18n)
+  const nodeCols = useMemo(() => colsFor(NODE_COLS, lang, NODE_LABEL), [lang]);
+  const nsCols = useMemo(() => colsFor(NS_COLS, lang), [lang]);
+  const podCols = useMemo(() => colsFor(POD_COLS, lang), [lang]);
   const [params, setParams] = useSearchParams();
 
   const sourcesQ = useQuery({
@@ -376,6 +391,7 @@ export default function ClustersPage() {
     const { cFrom, cTo, clamped } = clampThanosWindow(from, to);
     return { from: cFrom, to: cTo, netClamped: clamped };
   }, [range]);
+  const clampNote = netClamped ? tf('clustersP.lastWindow', lang, { w: THANOS_MAX_WINDOW_LABEL }) : '';
   // v0.9.1042 (operator-reported: eksen 3h pencerede 00:00–21:00) —
   // Overview grafiklerinin x-ekseni sorgu penceresine mıhlanır
   // (ServiceCharts v0.9.725 paritesi; ns→unix sec).
@@ -712,14 +728,14 @@ export default function ClustersPage() {
 
   return (
     <>
-      <Topbar title={tn('nav.clusters')} range={range} onRangeChange={setRange} />
+      <Topbar title={t('nav.clusters', lang)} range={range} onRangeChange={setRange} />
       <PageShell>
         {sourcesQ.isPending && <Spinner />}
         {!sourcesQ.isPending && sources.length === 0 && (
-          <Empty icon="◇" title="No remote clusters configured">
-            Add Thanos Querier endpoints under{' '}
-            <Link to="/settings/clusters">Settings → Remote clusters</Link>.
-            Read-only; a viewer-role ServiceAccount token per cluster is enough.
+          <Empty icon="◇" title={t('clustersP.none', lang)}>
+            {t('clustersP.noneA', lang)}{' '}
+            <Link to="/settings/clusters">{t('clustersP.settingsLink', lang)}</Link>
+            {t('clustersP.noneB', lang)}
           </Empty>
         )}
 
@@ -790,7 +806,7 @@ export default function ClustersPage() {
                 const memP = sum ? safePct(sum.memUsedBytes, sum.memCapacityBytes) : null;
                 const usage = sum ? ([
                   ['CPU', cpuUsageText(sum.cpuUsedCores, sum.cpuCapacityCores, lang), cpuP],
-                  ['Memory', memUsageText(sum.memUsedBytes, sum.memCapacityBytes, lang), memP],
+                  [t('clustersP.memory', lang), memUsageText(sum.memUsedBytes, sum.memCapacityBytes, lang), memP],
                 ] as const).filter(([, text]) => text != null) : [];
                 return (
                   <Link key={name} to={detail} replace
@@ -799,7 +815,7 @@ export default function ClustersPage() {
                       <span className="cl-card__name">{nameEl}</span>
                       <span className="cl-card__tags">
                         {observed.size > 0 && !inTelemetry && (
-                          <span className="badge b-gray" title="Name not seen in the last 24h of telemetry — the service pivot will not match">not in telemetry</span>
+                          <span className="badge b-gray" title={t('clustersP.notSeenTip', lang)}>{t('clustersP.notSeen', lang)}</span>
                         )}
                         {state === 'critical' && (
                           <span className="cl-status cl-status--crit">{tf('clusters.card.critical', lang, { n: fmtNum(sum?.alertsCritical ?? 0) })}</span>
@@ -811,10 +827,10 @@ export default function ClustersPage() {
                     {sum && (
                       <div className="cl-card__body">
                         <div className="grid-3 cl-kpis">
-                          {([['Nodes', sum.nodes], ['Pods', sum.pods], ['Alerts', alerts]] as const).map(([label, v]) => (
-                            <div key={label}>
-                              <div className="cl-kpi__label">{label}</div>
-                              <div className={label === 'Alerts' && (v ?? 0) > 0 ? 'mono cl-kpi__val cl-kpi__val--alert' : 'mono cl-kpi__val'}>
+                          {([['nodes', sum.nodes], ['pods', sum.pods], ['alerts', alerts]] as const).map(([kpi, v]) => (
+                            <div key={kpi}>
+                              <div className="cl-kpi__label">{t(`clustersP.kpi.${kpi}`, lang)}</div>
+                              <div className={kpi === 'alerts' && (v ?? 0) > 0 ? 'mono cl-kpi__val cl-kpi__val--alert' : 'mono cl-kpi__val'}>
                                 {v != null ? fmtNum(v) : '—'}
                               </div>
                             </div>
@@ -852,16 +868,16 @@ export default function ClustersPage() {
             {!nsView && <>
             <div className="cl-detail-head">
               <Button variant="link" size="xs" onClick={backToOverview}>
-                ← All clusters
+                {t('coverage.back', lang)}
               </Button>
               <span className="cl-detail-name"><span className="cluster-name">{clusterParam}</span></span>
               {/* v0.10.922 (sade palet adım 1) — K5: erişilebilir = normal
                   durum, NÖTR metin (yeşil rozet yok). */}
               {detailSummaryQ.isError
-                ? <span className="badge b-err">unreachable</span>
+                ? <span className="badge b-err">{t('clustersP.down', lang)}</span>
                 : (observed.size > 0 && !observed.has(clusterParam))
-                  ? <span className="badge b-warn" title="Name not seen in the last 24h of telemetry — the service pivot will not match">not in telemetry</span>
-                  : <span className="cl-status">reachable</span>}
+                  ? <span className="badge b-warn" title={t('clustersP.notSeenTip', lang)}>{t('clustersP.notSeen', lang)}</span>
+                  : <span className="cl-status">{t('clustersP.up', lang)}</span>}
               {/* Clusters S7 (D2) — Overview'un düz cümlesi (bellek % + ETA + açık kritik). */}
               {section === 'overview' && !detailSummaryQ.isError && detailSummaryQ.data && (
                 <span className="cl-detail-sentence">{overviewSentence(detailSummaryQ.data, lang)}</span>
@@ -882,7 +898,7 @@ export default function ClustersPage() {
                 davranış ve URL sözleşmesi aynı. */}
             <div ref={filterBarRef} className="cl-filter-row">
               <FilterBar chips={filterChips} onChange={onFilterChips}
-                query={{ value: q, onChange: setQ, placeholder: 'Filter by name…' }}>
+                query={{ value: q, onChange: setQ, placeholder: t('clustersP.filterPh', lang) }}>
                 {/* v0.9.34 (F3) — namespace typeahead; 2026-12-27: sekme satırının
                     sağından süzgeç satırına (sol) alındı. Seçim
                     ?namespace= yazıp Namespaces (deployments) görünümüne
@@ -914,10 +930,10 @@ export default function ClustersPage() {
             </>}
 
             {detailUnreachable ? (
-              <Empty icon="✗" title={`${clusterParam} is unreachable`}>
-                Thanos Querier did not respond — check token expiry/route in{' '}
-                <Link to="/settings/clusters">Settings → Remote clusters</Link>{' '}
-                entry.
+              <Empty icon="✗" title={tf('clustersP.downTitle', lang, { name: clusterParam })}>
+                {t('clustersP.downA', lang)}{' '}
+                <Link to="/settings/clusters">{t('clustersP.settingsLink', lang)}</Link>{' '}
+                {t('clustersP.downB', lang)}
               </Empty>
             ) : (
               <>
@@ -927,10 +943,10 @@ export default function ClustersPage() {
                 {section === 'nodes' && <>
                   {nodeErr && nodeRows.length > 0 && staleErrNote(NODE_ERR)}
                   <div className="table-wrap">
-                    <CmDataTable<ClusterNodeRow> storageKey="clusternodes" columns={NODE_COLS} rows={nodeRows}
+                    <CmDataTable<ClusterNodeRow> storageKey="clusternodes" columns={nodeCols} rows={nodeRows}
                       sort={{ initial: { id: 'status', dir: 'desc' }, ids: NODE_SORT_IDS }}
                       columnModel={nodeColumnModel} state={nodeState} contentVisibility={nodeRows.length > 100}
-                      getRowKey={r => `${r.cluster}|${r.node}`} ariaLabel="Nodes"
+                      getRowKey={r => `${r.cluster}|${r.node}`} ariaLabel={t('tab.nodes', lang)}
                       getRowHref={r => nodeHrefOf(r.cluster, r.node) ?? undefined}
                       renderCell={(r, c) => nodeCellContent(r, c.id, lang)} />
                   </div>
@@ -968,10 +984,10 @@ export default function ClustersPage() {
                 )}
                 {section === 'namespaces' && !nsView && <>
                   <div className="table-wrap">
-                    <CmDataTable<ClusterNamespaceRow> storageKey="clusternamespaces" columns={NS_COLS} rows={nsRows}
+                    <CmDataTable<ClusterNamespaceRow> storageKey="clusternamespaces" columns={nsCols} rows={nsRows}
                       sort={{ initial: { id: 'cpuCores', dir: 'desc' } }}
                       columnModel={nsColumnModel} state={nsState} contentVisibility={nsRows.length > 100}
-                      getRowKey={r => `${r.cluster}|${r.namespace}`} ariaLabel="Namespaces"
+                      getRowKey={r => `${r.cluster}|${r.namespace}`} ariaLabel={t('tab.namespaces', lang)}
                       // D7 — satır namespace detayını açar (sayfa içi süzgeç; gezinme değil).
                       openRow={{ isOpen: () => false, onActivate: r => setSection('namespaces', p => { p.set('namespace', r.namespace); p.delete('deployment'); }, isNsPattern(nsFilter)) }}
                       renderCell={(r, c) => {
@@ -985,9 +1001,9 @@ export default function ClustersPage() {
                             // v0.9.5 — pod başına trend çekmecesi; satır davranışına karışmaz.
                             <Button variant="ghost" size="xs" className={(r.failing ?? 0) > 0 ? 'cl-health cl-health--bad' : 'cl-health'}
                               onClick={e => { e.stopPropagation(); openNsDrawer(r); }}
-                              aria-label={`Open per-pod trend charts for namespace ${r.namespace}`}
+                              aria-label={tf('clustersP.nsTrendAria', lang, { ns: r.namespace })}
                               title={t('clusters.ns.trendTitle', lang)}>
-                              {(r.failing ?? 0) > 0 ? `${r.failing} failing` : 'healthy'}
+                              {(r.failing ?? 0) > 0 ? tf('clustersP.failing', lang, { n: r.failing ?? 0 }) : t('clusters.state.healthy', lang)}
                               <ChartSpline size={13} strokeWidth={1.75} aria-hidden="true" />
                             </Button>
                           );
@@ -1011,10 +1027,10 @@ export default function ClustersPage() {
                     </p>
                   )}
                   <div className="table-wrap">
-                    <CmDataTable<ClusterPodRow> storageKey="clusterpods" columns={POD_COLS} rows={rows}
+                    <CmDataTable<ClusterPodRow> storageKey="clusterpods" columns={podCols} rows={rows}
                       sort={{ initial: { id: 'cpuCores', dir: 'desc' }, ids: POD_COLS.map(c => c.id) }}
                       columnModel={podColumnModel} state={podState} contentVisibility={rows.length > 100}
-                      getRowKey={r => `${r.cluster}|${r.namespace}|${r.pod}`} getRowHref={podHref} ariaLabel="Pods"
+                      getRowKey={r => `${r.cluster}|${r.namespace}|${r.pod}`} getRowHref={podHref} ariaLabel={t('tab.pods', lang)}
                       renderHeader={c => podHeaderLabel(c, lang)}
                       renderCell={(r, c) => podCellContent(r, c.id, range, lang)} />
                   </div>
@@ -1037,7 +1053,7 @@ export default function ClustersPage() {
                     <div className="cl-ov-boxes">
                       {boxes.map(b => (
                         <ClusterCard key={b.label} title={b.title}>
-                          <div className="cl-ov-box__label">{b.label}</div>
+                          <div className="cl-ov-box__label">{t(BOX_LABEL[b.label] ?? b.label, lang)}</div>
                           {b.pct != null ? (
                             <div className="cl-ov-box__ring">
                               <Gauge pct={b.pct} label={b.value} sub={b.sub || undefined} size={64} stroke={7} />
@@ -1061,16 +1077,16 @@ export default function ClustersPage() {
                     ortak 'clusters' crosshair grubu + çift-tık zoom geri-yığını. */}
                 {section === 'overview' && ((cpuTrendQ.data?.series?.length ?? 0) > 0 || (memTrendQ.data?.series?.length ?? 0) > 0) && (
                   <div className="grid-2 cl-ov-charts">
-                    <MetricArea title={`CPU usage (cores)${clampSuffix(netClamped)}`} byLabel="By node"
+                    <MetricArea title={t('clustersP.cpuUsage', lang) + clampNote} byLabel={t('clustersP.byNode', lang)}
                       subtitle={cpuByNode ? topSeriesText(cpuTrendQ.data?.series, v => `${fmtCores(v)} ${t('clusters.cores', lang)}`, lang) || undefined : undefined}
                       by={cpuByNode} onToggle={setCpuByNode} onZoom={chartZoom} onZoomReset={chartZoomReset}
                       syncKey="clusters" xRange={trendXRange} zeroBase
                       series={cpuTrendQ.data?.series} seriesName="CPU" lang={lang} />
-                    <MetricArea title={`Memory usage${clampSuffix(netClamped)}`} byLabel="By node"
+                    <MetricArea title={t('clustersP.memUsage', lang) + clampNote} byLabel={t('clustersP.byNode', lang)}
                       subtitle={memByNode ? topSeriesText(memTrendQ.data?.series, fmtBytes, lang) || undefined : undefined}
                       by={memByNode} onToggle={setMemByNode} onZoom={chartZoom} onZoomReset={chartZoomReset}
                       syncKey="clusters" xRange={trendXRange} zeroBase
-                      series={memTrendQ.data?.series} seriesName="Memory" unit="bytes" lang={lang} />
+                      series={memTrendQ.data?.series} seriesName={t('clustersP.memory', lang)} unit="bytes" lang={lang} />
                   </div>
                 )}
                 {/* v0.9.32 (F2) — node kutucukları (aynı clusterNodes verisi) +
@@ -1078,7 +1094,7 @@ export default function ClustersPage() {
                 {section === 'overview' && (nodeRows.length > 0 || (alertsQ.data?.alerts?.length ?? 0) > 0) && (
                   <div className="cl-ov-row">
                     {nodeRows.length > 0 && (
-                      <ClusterCard header={`Node utilization (${nodeRows.length})`} className="cl-ov-row__nodes">
+                      <ClusterCard header={tf('clustersP.nodeUtil', lang, { count: nodeRows.length })} className="cl-ov-row__nodes">
                         <NodeHeatmap nodes={nodeRows} />
                       </ClusterCard>
                     )}
@@ -1097,7 +1113,7 @@ export default function ClustersPage() {
                           (node_network erişilemezse düz not). Madde 4 sweep —
                           byte birimi + drag-zoom global range'e. */}
                       {(netTrendQ.data?.trend?.length ?? 0) > 0 ? (
-                        <ClusterCard header={`Network throughput${clampSuffix(netClamped)}`}>
+                        <ClusterCard header={t('clustersP.netThroughput', lang) + clampNote}>
                           {detailSummaryQ.data?.netInBps || detailSummaryQ.data?.netOutBps ? (
                             <p className="cl-ov-net">
                               {[detailSummaryQ.data.netInBps ? tf('clusters.net.in', lang, { v: fmtBps(detailSummaryQ.data.netInBps) }) : '',
@@ -1171,13 +1187,13 @@ function NamespaceDrawer({ cluster, namespace, range, onClose, onZoom, onZoomRes
     <DetailSheet open onOpenChange={o => { if (!o) onClose(); }}
       title={<span className="mono">{namespace}</span>}
       badges={<span className="badge b-gray" title="cluster">{cluster}</span>}>
-      <SheetSection title="Per-pod trend (per minute)">
+      <SheetSection title={t('clustersP.perPod', lang)}>
         <div className="cl-sheet-tools">
           <NativeSelect size="sm" className={FIELD_SURFACE} value={tw} onChange={e => setTw(e.target.value)}
             aria-label={t('clusters.trend.window', lang)}
             title={t('clusters.trend.windowTitle', lang)}>
             {TREND_WINDOWS.map(w => (
-              <NativeSelectOption key={w.key} value={w.key}>{w.label}</NativeSelectOption>
+              <NativeSelectOption key={w.key} value={w.key}>{w.key ? w.label : t('clustersP.pageRange', lang)}</NativeSelectOption>
             ))}
           </NativeSelect>
         </div>
@@ -1271,10 +1287,10 @@ function podCellContent(r: ClusterPodRow, col: string, range: TimeRange, lang: L
     case 'phase': return podStatusText(r, lang) || <span className="cell-empty">—</span>;
     case 'ready': return podReadyText(r) || <span className="cell-empty" title={t('clusters.pod.readyNsOnly', lang)}>—</span>;
     case 'readyTime': return podReadyTimeText(r.readySeconds, lang) || <span className="cell-empty" title={t('clusters.pod.readyTimeUnknown', lang)}>—</span>;
-    case 'cpuCores': return <span title={pctTitle('CPU', r.cpuPct, r.cpuPctOfReq)}>{podCpuText(r.cpuCores, lang) || '—'}{r.cpuPct ? <span className="cell-muted"> {podLimitHint(r.cpuPct, lang)}</span> : null}</span>;
-    case 'memBytes': return <span title={pctTitle('Memory', r.memPct, r.memPctOfReq)}>{podMemText(r.memBytes) || '—'}{r.memPct ? <span className="cell-muted"> {podLimitHint(r.memPct, lang)}</span> : null}</span>;
-    case 'cpuPct': return <span title={pctTitle('CPU', r.cpuPct, r.cpuPctOfReq)}>{r.cpuPct ? fmtPctLang(Math.round(r.cpuPct), lang) : '—'}</span>;
-    case 'memPct': return <span title={pctTitle('Memory', r.memPct, r.memPctOfReq)}>{r.memPct ? fmtPctLang(Math.round(r.memPct), lang) : '—'}</span>;
+    case 'cpuCores': return <span title={pctTitle('CPU', lang, r.cpuPct, r.cpuPctOfReq)}>{podCpuText(r.cpuCores, lang) || '—'}{r.cpuPct ? <span className="cell-muted"> {podLimitHint(r.cpuPct, lang)}</span> : null}</span>;
+    case 'memBytes': return <span title={pctTitle(t('clustersP.memory', lang), lang, r.memPct, r.memPctOfReq)}>{podMemText(r.memBytes) || '—'}{r.memPct ? <span className="cell-muted"> {podLimitHint(r.memPct, lang)}</span> : null}</span>;
+    case 'cpuPct': return <span title={pctTitle('CPU', lang, r.cpuPct, r.cpuPctOfReq)}>{r.cpuPct ? fmtPctLang(Math.round(r.cpuPct), lang) : '—'}</span>;
+    case 'memPct': return <span title={pctTitle(t('clustersP.memory', lang), lang, r.memPct, r.memPctOfReq)}>{r.memPct ? fmtPctLang(Math.round(r.memPct), lang) : '—'}</span>;
     case 'restarts': return r.restartsUnknown
       ? <span title={t('clusters.pod.restartUnknown', lang)}>—</span>
       : <span title={r.lastTermReason ? tf('clusters.pod.lastTerm', lang, { reason: r.lastTermReason }) : undefined}>{podRestartText(r, lang)}</span>;
@@ -1283,7 +1299,7 @@ function podCellContent(r: ClusterPodRow, col: string, range: TimeRange, lang: L
     case 'netOut': return r.netOutBps ? fmtBps(r.netOutBps) : '—';
     case 'limits': {
       const cpu = r.cpuLimitCores || r.cpuRequestCores ? `CPU ${r.cpuLimitCores ? fmtCores(r.cpuLimitCores) : '—'} / ${r.cpuRequestCores ? fmtCores(r.cpuRequestCores) : '—'}` : '';
-      const mem = r.memLimitBytes || r.memRequestBytes ? `Mem ${r.memLimitBytes ? fmtBytes(r.memLimitBytes) : '—'} / ${r.memRequestBytes ? fmtBytes(r.memRequestBytes) : '—'}` : '';
+      const mem = r.memLimitBytes || r.memRequestBytes ? `${t('clustersP.mem', lang)} ${r.memLimitBytes ? fmtBytes(r.memLimitBytes) : '—'} / ${r.memRequestBytes ? fmtBytes(r.memRequestBytes) : '—'}` : '';
       return [cpu, mem].filter(Boolean).join(' · ') || <span className="cell-empty">—</span>;
     }
     default: return null;

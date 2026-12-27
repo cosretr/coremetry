@@ -18,7 +18,7 @@ import { externalHostHref } from '@/pages/external/externalHostHref';
 import { ExternalPaths } from '@/components/ExternalPaths';
 import { countSecondary, moreNodeId, moreNodeCol, isMoreNode } from '@/lib/topoFocusLayout';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { tf, useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 import { CheckboxField } from '@/components/coremetry/Field/Field';
 
 // FocusedNeighborhood — the focused topology graph (service-detail Topology
@@ -40,11 +40,11 @@ import { CheckboxField } from '@/components/coremetry/Field/Field';
 // (capPerColumn, expand → ?texp=). The nearest-first capPerSide/CAP=40 cut is
 // gone with it.
 
-function kindLabel(n: GraphNode): string {
-  if (n.kind === 'database') return n.system ? `db · ${n.system}` : 'database';
-  if (n.kind === 'queue')    return n.system ? `mq · ${n.system}` : 'queue';
-  if (n.kind === 'external') return 'external';
-  return 'service';
+function kindLabel(n: GraphNode, lang: Lang): string {
+  if (n.kind === 'database') return n.system ? `db · ${n.system}` : t('pg.type.database', lang);
+  if (n.kind === 'queue')    return n.system ? `mq · ${n.system}` : t('pg.type.queue', lang);
+  if (n.kind === 'external') return t('topo.kind.external', lang);
+  return t('topo.kind.service', lang);
 }
 function fmtMs(ms: number): string {
   if (!ms) return '—';
@@ -467,16 +467,15 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   // bilemiyordu. Başarısızlık ve boşluk artık kendini söylüyor.
   if (graph.isError) {
     return (
-      <Empty icon="⚠" title="Topoloji yüklenemedi">
+      <Empty icon="⚠" title={tn('topo.loadError')}>
         <span className="mono">{String(graph.error)}</span>
       </Empty>
     );
   }
   if (!graph.isPending && nb.nodes.length === 0) {
     return (
-      <Empty icon="◇" title={`${focus} için topoloji verisi yok`}>
-        Yalnız trace'i Coremetry'ye ULAŞAN çağıran ve bağımlılıklar burada
-        görünebilir — enstrümante edilmemiş bir istemci buradan görünmezdir.
+      <Empty icon="◇" title={tf('topo.empty.title', lang, { svc: focus })}>
+        {tn('topo.empty.body')}
       </Empty>
     );
   }
@@ -490,7 +489,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: healthToken(focusErr(nb.nodes, focus)) }} />
           {focus}
           <Button variant="ghost" size="sm" onClick={onClear}
-            title="Back to the service picker" style={{ marginLeft: 2 }}>✕</Button>
+            title={tn('topo.backToPicker')} style={{ marginLeft: 2 }}>✕</Button>
         </span>
         <>
             {/* v0.9.868 (tutarlılık denetimi BB1) — `.seg` ve `.on` HİÇBİR
@@ -499,7 +498,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
                 HOP SEÇİMİ GÖRSEL OLARAK AYIRT EDİLEMİYORDU — topolojide "kaç
                 hop bakıyorum" sorusunun tek cevabı bu çift. Ev deseni
                 `.segmented` + `.active` (globals.css:510-537). */}
-            <SegmentedControl aria-label="Komşuluk derinliği" value={String(hops)}
+            <SegmentedControl aria-label={tn('topo.depthAria')} value={String(hops)}
               onChange={v => onHops(v === '2' ? 2 : 1)}
               options={[{ value: '1', label: tn('topo.hop1') }, { value: '2', label: tn('topo.hop2') }]} />
             <label className="topo-tb-check">
@@ -509,19 +508,19 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
                 çağırıyor" tek bakışta okunsun. Sayı her zaman görünür, hover
                 edilen düğüm kendi yan bağlantılarını soluk gösterir. */}
             <label className="topo-tb-check"
-              title="Aynı sütun içi, sütun atlayan ve döngü (geri) kenarları — varsayılan gizli; hover edilen düğümün kendi yan bağlantıları soluk görünür">
-              <input type="checkbox" checked={showSide} onChange={e => setShowSide(e.target.checked)} /> Yan bağlantılar ({nb.secondary})
+              title={tn('topo.sideTitle')}>
+              <input type="checkbox" checked={showSide} onChange={e => setShowSide(e.target.checked)} /> {tf('topo.side', lang, { c: nb.secondary })}
             </label>
             <span title={tn('topo.labelsAlwaysTitle')}>
               <CheckboxField label={tn('topo.labelsAlways')} checked={labelsAlways} onCheckedChange={setLabelsAlways} />
             </span>
             <span className="topo-tb-count">
               {tf('topo.counts', lang, { n: nb.nodes.filter(n => !isMoreNode(n.id)).length, m: graph.data?.nodes.length ?? 0, e: nb.edges.length })}
-              {nb.collapsed > 0 && <> · {nb.collapsed} gizli (sütun başına “+N more ▸”)</>}
+              {nb.collapsed > 0 && <> · {tf('topo.hiddenCount', lang, { c: nb.collapsed })}</>}
             </span>
             {texp.size > 0 && (
               <Button variant="ghost" size="xs" onClick={() => writeTexp(new Set())}
-                title="Açılmış sütunları yeniden “+N more” altında topla">Sütunları daralt</Button>
+                title={tn('topo.collapseColsTitle')}>{tn('topo.collapseCols')}</Button>
             )}
         </>
       </div>
@@ -572,22 +571,22 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
             <span style={{ width: 9, height: 9, borderRadius: '50%', background: healthToken(hoverNode.errorRate) }} />
             <span style={{ fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{hoverNode.name}</span>
-            {pinnedNode && <span title="Sabitlendi — ✕ ile bırak">📌</span>}
+            {pinnedNode && <span title={tn('topo.pinnedTitle')}>📌</span>}
             {/* v0.9.958 (UX denetimi G3/Ö10) — Recenter yalnız SERVİS
                 düğümünde. onRecenter düğüm adını servis adı sanıp
                 `/service?name=oracle@oracle` açıyordu: var olmayan bir
                 sayfa, ve db/queue pill'inde görünen TEK eylem buydu.
                 Kapatılan şey bir özellik değil, yanlış bir vaat. */}
             {hoverNode.kind === 'service' && (
-              <Button variant="secondary" size="sm" onClick={() => onRecenter(hoverNode.name)} style={{ marginLeft: 'auto' }}>Recenter</Button>
+              <Button variant="secondary" size="sm" onClick={() => onRecenter(hoverNode.name)} style={{ marginLeft: 'auto' }}>{tn('topo.recenter')}</Button>
             )}
             {pinnedNode && (
-              <IconButton variant="ghost" size="sm" aria-label="Unpin node"
-              tooltip="Unpin" onClick={() => setPinned(null)} icon="✕" />
+              <IconButton variant="ghost" size="sm" aria-label={tn('topo.unpinAria')}
+              tooltip={tn('topo.unpin')} onClick={() => setPinned(null)} icon="✕" />
             )}
           </div>
           <div style={{ fontSize: 10, color: 'var(--text3)', fontFamily: 'var(--font-mono)', marginBottom: 6 }}>
-            {kindLabel(hoverNode)} · {hoverNode.kind === 'service' ? 'service.name' : hoverNode.system ? (hoverNode.kind === 'database' ? 'db.system' : 'messaging.system') : hoverNode.kind}
+            {kindLabel(hoverNode, lang)} · {hoverNode.kind === 'service' ? 'service.name' : hoverNode.system ? (hoverNode.kind === 'database' ? 'db.system' : 'messaging.system') : hoverNode.kind}
             {hoverNode.kind === 'database' && hoverNode.dbName ? ` · db.name=${hoverNode.dbName}` : ''}
           </div>
           {/* v0.10.1344 — servis, ext host'u (k8s gRPC / GSLB adı) üstünden
@@ -595,26 +594,25 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
           {hoverVia.length > 0 && (
             <div className="mono" title={hoverVia.join('\n')}
               style={{ fontSize: 10, color: 'var(--text3)', marginBottom: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              via {hoverVia[0]}{hoverVia.length > 1 ? ` +${hoverVia.length - 1}` : ''}
+              {tf('topo.via', lang, { h: hoverVia[0] + (hoverVia.length > 1 ? ` +${hoverVia.length - 1}` : '') })}
             </div>
           )}
           <div className="grid-3" style={{ display: 'grid', gap: 6, marginBottom: 8 }}>
             {/* v0.9.367 — sayının HANGİ popülasyondan geldiği görünür:
                 ↓ inbound (normal), ↑ outbound = giriş-servis fallback'i;
                 gateway'in ERR'i bağımlılıklarının hatası olabilir. */}
-            <Stat l={hoverNode.callsBasis === 'outbound' ? 'CALLS ↑' : 'CALLS ↓'} v={fmtNum(hoverNode.calls)} />
+            <Stat l={`${tn('topo.stat.calls')} ${hoverNode.callsBasis === 'outbound' ? '↑' : '↓'}`} v={fmtNum(hoverNode.calls)} />
             <Stat l="P99" v={fmtMs(nb.p99Of(hoverNode.id))} />
-            <Stat l={hoverNode.callsBasis === 'outbound' ? 'ERR ↑' : 'ERR'} v={fmtPct(hoverNode.errorRate, 1)} tone={healthToken(hoverNode.errorRate)} />
+            <Stat l={`${tn('topo.stat.err')}${hoverNode.callsBasis === 'outbound' ? ' ↑' : ''}`} v={fmtPct(hoverNode.errorRate, 1)} tone={healthToken(hoverNode.errorRate)} />
           </div>
           {hoverNode.callsBasis === 'outbound' && (
             <div style={{ fontSize: 10, color: 'var(--text3)', marginBottom: 8 }}>
-              ↑ enstrümante çağıranı yok — sayılar bu servisin YAPTIĞI
-              çağrılardan (bağımlılıklarının döndürdükleri).
+              {tn('topo.outboundNote')}
             </div>
           )}
           {hoverNode.kind === 'service' && (
             <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <EntityLink to={{ kind: 'service', name: hoverNode.name, opts: { range } }} style={{ fontSize: 11, textDecoration: 'none' }}>Open service →</EntityLink>
+              <EntityLink to={{ kind: 'service', name: hoverNode.name, opts: { range } }} style={{ fontSize: 11, textDecoration: 'none' }}>{tn('topo.openService')}</EntityLink>
               {/* v0.9.381 (D5) — kenar pivotunun düğüm hali: odak VE bu
                   komşuyu birlikte İÇEREN trace'ler (Traces'ın mevcut
                   ?services= requireServices filtresi). Etiket bilerek
@@ -622,9 +620,9 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
               {hoverNode.name !== focus && (
                 <Link
                   to={withPivotCtx(`/traces?services=${encodeURIComponent(focus)},${encodeURIComponent(hoverNode.name)}&range=${encodeRange(range)}&view=list&rootOnly=false`, pctx, { carry: ['env'] })}
-                  title="İki servisi birlikte içeren trace'ler — doğrudan kenar garantisi değil"
+                  title={tn('topo.bothTracesTitle')}
                   style={{ fontSize: 11, textDecoration: 'none' }}>
-                  Traces ({focus} ∧ {hoverNode.name}) →
+                  {tf('topo.bothTraces', lang, { a: focus, b: hoverNode.name })}
                 </Link>
               )}
             </span>
@@ -670,7 +668,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
           {extHost && (
             <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--divider)' }}>
               <div style={{ fontSize: 10, color: 'var(--text3)', letterSpacing: '0.3px', marginBottom: 4 }}>
-                EN ÇOK ÇAĞRILAN YOLLAR
+                {tn('topo.topPaths')}
               </div>
               {extDetail.isPending ? <Spinner /> : (
                 <ExternalPaths
@@ -683,7 +681,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
               )}
               <Link to={externalHostHref(extHost, { range: encodeRange(range) })}
                 style={{ fontSize: 10.5, textDecoration: 'none' }}>
-                Dış bağımlılık detayı →
+                {tn('topo.extDetail')}
               </Link>
             </div>
           )}

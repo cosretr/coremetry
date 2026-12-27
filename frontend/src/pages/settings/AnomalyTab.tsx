@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AnomalyRuntimeConfig } from '@/lib/types'; // v0.10.890
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, SelectField, CheckboxField, type FieldProps } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { cn } from '@/lib/cn';
+import { t, tf, useLang } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import type { AnomalyPromotionConfig, AnomalyTrackedConfig, AnomalySensitivityConfig, ExceptionTriageConfig, ProblemPriorityConfig, DBSlowQueryConfig, DBHealthConfig } from '@/lib/types';
 import { FlashBox, humanize } from './shared';
@@ -38,6 +39,11 @@ const WARN_LINE = 'mt-1 text-[length:var(--fs-xs)] text-(--warn)';
 const SUBHEAD = 'text-[length:var(--fs-md)] font-semibold text-(--text)';
 const GRID = 'grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3';
 
+/** Katalog metnindeki <b>…</b> parçalarını kalın çizer. */
+function bold(s: string): ReactNode[] {
+  return s.split(/<b>(.*?)<\/b>/).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));
+}
+
 /** Sayı alanı: denetim 180px'te kalır, ipucu kolonun tamamını kullanır. */
 function Num(props: FieldProps) {
   return <Field type="number" controlClassName="max-w-[180px]" {...props} />;
@@ -66,6 +72,7 @@ function SaveRow({ label, onClick, busy, disabled, flash }: {
 // the on-call. Master enable flag lets operators kill the
 // feature for a chatty detector without changing thresholds.
 export function AnomalyPromotionTab() {
+  const lang = useLang();
   const [cfg, setCfg] = useState<AnomalyPromotionConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -82,7 +89,7 @@ export function AnomalyPromotionTab() {
     try {
       const saved = await api.putAnomalyPromotion(cfg);
       setCfg(saved);
-      setFlash({ kind: 'ok', text: 'Saved — next evaluator tick picks it up automatically.' });
+      setFlash({ kind: 'ok', text: t('anomSet.saved', lang) });
     } catch (err) {
       setFlash({ kind: 'err', text: humanize(err) });
     } finally {
@@ -93,7 +100,7 @@ export function AnomalyPromotionTab() {
   if (!cfg) {
     return (
       <div className="max-w-[640px]">
-        <h2 className={H2}>Anomaly auto-promotion</h2>
+        <h2 className={H2}>{t('anomSet.title', lang)}</h2>
         {flash ? <FlashBox kind={flash.kind}>{flash.text}</FlashBox> : <Spinner />}
       </div>
     );
@@ -101,7 +108,7 @@ export function AnomalyPromotionTab() {
 
   return (
     <div className="max-w-[640px]">
-      <h2 className={H2}>Anomaly auto-promotion</h2>
+      <h2 className={H2}>{t('anomSet.title', lang)}</h2>
       {/* v0.9.827 — DÜRÜSTLÜK DÜZELTMESİ.
           Eski metin "the anomaly detector" diyordu ve bu, sayfadaki en
           pahalı yanlış anlamaydı: operatör bu kutucuğu kapatıp METRİK
@@ -127,14 +134,11 @@ export function AnomalyPromotionTab() {
         onCheckedChange={v => setCfg({ ...cfg, enabled: v })}
         label={<>Güçlü log/iz anomalilerini Problem&apos;e terfi ettir</>} />
       <div data-disabled={!cfg.enabled || undefined} className={cn(STACK, DIM)}>
-        <Num label="Minimum peak ratio (× baseline)" min={1} max={1000} step={0.5}
+        <Num label={t('anomSet.minPeak', lang)} min={1} max={1000} step={0.5}
           value={cfg.minPeakRatio}
           onChange={e => setCfg({ ...cfg, minPeakRatio: Number(e.target.value) })}
           disabled={!cfg.enabled}
-          hint={<>
-            5× = pattern is occurring at least 5 times more than its
-            rolling baseline. Default 5.
-          </>} />
+          hint={t('anomSet.minPeak.hint', lang)} />
 
         {/* v0.9.247 — severity cut-off, previously a hard-coded 20 in the
             evaluator. It sat invisibly ABOVE the promotion gate, so an
@@ -142,14 +146,12 @@ export function AnomalyPromotionTab() {
             silently turned every surviving promotion critical. Surfacing it
             makes the two decisions independent: the gate controls HOW MANY
             promote, this controls how many of those page. */}
-        <Num label="Critical at peak ratio (x baseline)" min={cfg.minPeakRatio} max={1000} step={0.5}
+        <Num label={t('anomSet.critPeak', lang)} min={cfg.minPeakRatio} max={1000} step={0.5}
           value={cfg.criticalPeakRatio}
           onChange={e => setCfg({ ...cfg, criticalPeakRatio: Number(e.target.value) })}
           disabled={!cfg.enabled}
           hint={<>
-            At or above this ratio a promoted anomaly opens as <b>critical</b>;
-            below it, <b>warning</b>. Must be &ge; the minimum peak ratio &mdash;
-            setting them equal means every promoted anomaly pages. Default 20.
+            {bold(t('anomSet.critPeak.hint', lang))}
             {cfg.criticalPeakRatio <= cfg.minPeakRatio && (
               <span className={WARN}>
                 Su an esit: promote edilen HER anomali critical acilir.
@@ -157,20 +159,17 @@ export function AnomalyPromotionTab() {
             )}
           </>} />
 
-        <Num label="Minimum sustained (seconds since started_at)" min={60} max={86400} step={60}
+        <Num label={t('anomSet.sustained', lang)} min={60} max={86400} step={60}
           value={cfg.minSustainedSec}
           onChange={e => setCfg({ ...cfg, minSustainedSec: Number(e.target.value) })}
           disabled={!cfg.enabled}
-          hint="Filters out one-tick flares. Default 300s (5 min)." />
+          hint={t('anomSet.sustained.hint', lang)} />
 
-        <Num label="Minimum count" min={1} max={1000000} step={1}
+        <Num label={t('anomSet.minCount', lang)} min={1} max={1000000} step={1}
           value={cfg.minCount}
           onChange={e => setCfg({ ...cfg, minCount: Number(e.target.value) })}
           disabled={!cfg.enabled}
-          hint={<>
-            Absolute volume floor — a 100× ratio on 2 occurrences is
-            meaningless. Default 10.
-          </>} />
+          hint={t('anomSet.minCount.hint', lang)} />
 
         {/* v0.10.1587 — sayım-yalnız (oransız) olaylar: operasyonda yeni hata,
             yeni log deseni. Oran kapısı yerine bu sayım tabanı; critical açılmaz. */}
@@ -182,11 +181,11 @@ export function AnomalyPromotionTab() {
           hint={<>
             Tabanı olmayan olaylarda (operasyonda ilk kez görülen hata, yeni log deseni)
             oran yoktur; terfi bu sayıya ve sürdürmeye bakar ve uyarı (warning) olarak
-            açılır. En az &quot;Minimum count&quot; kadar. Varsayılan 20.
+            açılır. En az &quot;{t('anomSet.minCount', lang)}&quot; kadar. Varsayılan 20.
           </>} />
       </div>
 
-      <SaveRow label="Save" onClick={save} busy={busy} flash={flash} />
+      <SaveRow label={t('acd.tab.save', lang)} onClick={save} busy={busy} flash={flash} />
 
       <hr className={HR} />
       <NativeDetectorsSubsection />
@@ -600,6 +599,7 @@ function SensitivitySection() {
 // notify channel on the way (escalateStaleProblems calls
 // SendProblemAlert on every bump).
 function EscalationSection() {
+  const lang = useLang();
   type Esc = { enabled: boolean; infoToWarningSec: number; warningToCriticalSec: number };
   const [cfg, setCfg] = useState<Esc | null>(null);
   const [busy, setBusy] = useState(false);
@@ -617,7 +617,7 @@ function EscalationSection() {
     try {
       const saved = await api.putProblemEscalation(cfg);
       setCfg(saved);
-      setFlash({ kind: 'ok', text: 'Saved — next evaluator tick picks it up automatically.' });
+      setFlash({ kind: 'ok', text: t('anomSet.saved', lang) });
     } catch (err) {
       setFlash({ kind: 'err', text: humanize(err) });
     } finally {
@@ -625,17 +625,13 @@ function EscalationSection() {
     }
   };
 
-  const mins = (sec: number) => `${Math.round(sec / 60)} min`;
+  const mins = (sec: number) => Math.round(sec / 60);
 
   return (
     <div>
-      <h2 className={H2}>Age-based escalation</h2>
+      <h2 className={H2}>{t('anomSet.esc.title', lang)}</h2>
       <p className={LEAD}>
-        An open Problem nobody acks climbs the severity ladder on its own:
-        info &rarr; warning &rarr; critical. Each bump re-fires the notify channel, so
-        severity-gated pagers hear about it again. This applies to <b>every</b> Problem,
-        not just promoted anomalies &mdash; turn it off if &quot;still open after 30
-        minutes&quot; is normal for your fleet.
+        {bold(t('anomSet.esc.lead', lang))}
       </p>
 
       {!cfg ? (
@@ -644,26 +640,23 @@ function EscalationSection() {
         <>
           <CheckboxField className="mb-4" checked={cfg.enabled}
             onCheckedChange={v => setCfg({ ...cfg, enabled: v })}
-            label="Escalate open Problems as they age" />
+            label={t('anomSet.esc.enable', lang)} />
 
           <div data-disabled={!cfg.enabled || undefined} className={cn(STACK, DIM)}>
-            <Num label="info → warning after (seconds)" min={60} max={604800} step={60}
+            <Num label={t('anomSet.esc.info', lang)} min={60} max={604800} step={60}
               value={cfg.infoToWarningSec}
               onChange={e => setCfg({ ...cfg, infoToWarningSec: Number(e.target.value) })}
               disabled={!cfg.enabled}
-              hint={<>Currently {mins(cfg.infoToWarningSec)}. Default 900s (15 min).</>} />
+              hint={tf('anomSet.esc.info.hint', lang, { m: mins(cfg.infoToWarningSec) })} />
 
-            <Num label="warning → critical after (seconds)" min={cfg.infoToWarningSec} max={604800} step={60}
+            <Num label={t('anomSet.esc.warn', lang)} min={cfg.infoToWarningSec} max={604800} step={60}
               value={cfg.warningToCriticalSec}
               onChange={e => setCfg({ ...cfg, warningToCriticalSec: Number(e.target.value) })}
               disabled={!cfg.enabled}
-              hint={<>
-                Currently {mins(cfg.warningToCriticalSec)}. Default 1800s (30 min).
-                Must be &ge; the info &rarr; warning window.
-              </>} />
+              hint={tf('anomSet.esc.warn.hint', lang, { m: mins(cfg.warningToCriticalSec) })} />
           </div>
 
-          <SaveRow label="Save" onClick={save} busy={busy} flash={flash} />
+          <SaveRow label={t('acd.tab.save', lang)} onClick={save} busy={busy} flash={flash} />
         </>
       )}
     </div>
@@ -994,6 +987,7 @@ function parseExcludeSystems(text: string): string[] {
 // EscalationSection ile aynı anatomi: yükle → düzenle → kaydet; evaluator
 // bir sonraki tik'te okur. Yönlendirme mevcut takım kuralı (DB sahibi + SRE).
 function DBSlowQuerySection() {
+  const lang = useLang();
   const [cfg, setCfg] = useState<DBSlowQueryConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -1011,7 +1005,7 @@ function DBSlowQuerySection() {
       const saved = await api.putDBSlowQuery(cfg);
       setCfg(saved);
       setExText(null);
-      setFlash({ kind: 'ok', text: 'Saved — next evaluator tick picks it up automatically.' });
+      setFlash({ kind: 'ok', text: t('anomSet.saved', lang) });
     } catch (err) {
       setFlash({ kind: 'err', text: humanize(err) });
     } finally {
@@ -1029,11 +1023,9 @@ function DBSlowQuerySection() {
     setHealth({ [k]: Number(e.target.value) });
   return (
     <div className="mt-7">
-      <h2 className={H2}>Slow SQL statements</h2>
+      <h2 className={H2}>{t('anomSet.sql.title', lang)}</h2>
       <p className={LEAD}>
-        A SQL statement whose 5-minute <b>p95</b> stays above the threshold for the given number of
-        consecutive buckets (and clears the execution floor) opens a Problem on the database subject.
-        The database owner team and SRE are mailed through the existing team routing — no extra channel.
+        {bold(t('anomSet.sql.lead', lang))}
       </p>
       {!cfg ? (
         flash ? <FlashBox kind={flash.kind}>{flash.text}</FlashBox> : <Spinner />
@@ -1041,22 +1033,22 @@ function DBSlowQuerySection() {
         <>
           <CheckboxField className="mb-4" checked={cfg.enabled}
             onCheckedChange={v => setCfg({ ...cfg, enabled: v })}
-            label="Open a Problem for slow SQL statements" />
+            label={t('anomSet.sql.enable', lang)} />
           <div data-disabled={!cfg.enabled || undefined} className={cn(GRID, DIM)}>
-            <Field type="number" label="p95 threshold (ms)" min={100} max={600000} step={100} value={cfg.thresholdMs} onChange={num('thresholdMs')} disabled={!cfg.enabled}
-              hint="Default 1000 ms (warning)." />
-            <Field type="number" label="critical at p95 (ms)" min={cfg.thresholdMs} max={3600000} step={100} value={cfg.criticalMs} onChange={num('criticalMs')} disabled={!cfg.enabled}
-              hint="Default 5000 ms. Must be ≥ the threshold." />
-            <Field type="number" label="minimum executions / 5 min" min={1} max={1000000} value={cfg.minExecutions} onChange={num('minExecutions')} disabled={!cfg.enabled}
-              hint="Default 20 — below this a bucket is noise." />
-            <Field type="number" label="consecutive 5-min buckets" min={1} max={12} value={cfg.forBuckets} onChange={num('forBuckets')} disabled={!cfg.enabled}
-              hint="Default 2 (≈10 minutes sustained)." />
-            <Field type="number" label="hold before resolve (seconds)" min={0} max={86400} step={60} value={cfg.cooldownSec} onChange={num('cooldownSec')} disabled={!cfg.enabled}
-              hint="Default 900 s — an open Problem is not resolved before this age." />
+            <Field type="number" label={t('anomSet.sql.p95', lang)} min={100} max={600000} step={100} value={cfg.thresholdMs} onChange={num('thresholdMs')} disabled={!cfg.enabled}
+              hint={t('anomSet.sql.p95.hint', lang)} />
+            <Field type="number" label={t('anomSet.sql.crit', lang)} min={cfg.thresholdMs} max={3600000} step={100} value={cfg.criticalMs} onChange={num('criticalMs')} disabled={!cfg.enabled}
+              hint={t('anomSet.sql.crit.hint', lang)} />
+            <Field type="number" label={t('anomSet.sql.minExec', lang)} min={1} max={1000000} value={cfg.minExecutions} onChange={num('minExecutions')} disabled={!cfg.enabled}
+              hint={t('anomSet.sql.minExec.hint', lang)} />
+            <Field type="number" label={t('anomSet.sql.buckets', lang)} min={1} max={12} value={cfg.forBuckets} onChange={num('forBuckets')} disabled={!cfg.enabled}
+              hint={t('anomSet.sql.buckets.hint', lang)} />
+            <Field type="number" label={t('anomSet.sql.hold', lang)} min={0} max={86400} step={60} value={cfg.cooldownSec} onChange={num('cooldownSec')} disabled={!cfg.enabled}
+              hint={t('anomSet.sql.hold.hint', lang)} />
           </div>
           {/* v0.10.1073 — veritabanı sağlık kuralı (db-health): yavaş ifadenin
               yanında, aynı blob ve aynı Kaydet. */}
-          <h3 className="mt-[22px] mb-1.5 text-[length:var(--fs-md)] font-semibold">Database health</h3>
+          <h3 className="mt-[22px] mb-1.5 text-[length:var(--fs-md)] font-semibold">{t('anomSet.db.title', lang)}</h3>
           <p className={cn(LEAD, 'mb-3')}>
             Veritabanının hata oranı (mutlak), p99'u (eşik + dünkü aynı saate göre artış) ya da hata sayısı (taban + dünkü
             aynı saate göre artış) 2 ardışık 5 dk kovada aşılır ve en az iki çağıran servis etkilenirse veritabanı öznesinde
@@ -1064,29 +1056,29 @@ function DBSlowQuerySection() {
           </p>
           <CheckboxField className="mb-4" checked={health.enabled}
             onCheckedChange={v => setHealth({ enabled: v })}
-            label="Open a Problem for unhealthy databases" />
+            label={t('anomSet.db.enable', lang)} />
           <div data-disabled={!health.enabled || undefined} className={cn(GRID, DIM)}>
-            <Field type="number" label="error rate threshold (%)" min={0.1} max={100} step={0.5} value={health.errorPct} onChange={hnum('errorPct')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.errPct', lang)} min={0.1} max={100} step={0.5} value={health.errorPct} onChange={hnum('errorPct')} disabled={!health.enabled}
               hint="Varsayılan %5 — veritabanı çağrılarının hata yüzdesi." />
-            <Field type="number" label="p99 threshold (ms)" min={50} max={600000} step={100} value={health.p99Ms} onChange={hnum('p99Ms')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.p99', lang)} min={50} max={600000} step={100} value={health.p99Ms} onChange={hnum('p99Ms')} disabled={!health.enabled}
               hint="Varsayılan 2000 ms — mutlak taban; tek başına yetmez, artış katı da aşılmalı." />
-            <Field type="number" label="p99 rise vs. yesterday (×)" min={1} max={100} step={0.5} value={health.p99RiseFactor} onChange={hnum('p99RiseFactor')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.p99Rise', lang)} min={1} max={100} step={0.5} value={health.p99RiseFactor} onChange={hnum('p99RiseFactor')} disabled={!health.enabled}
               hint="Varsayılan 3 — p99, dün aynı 5 dk'nın bu katı olmalı; dünkü veri yoksa p99 kontrolü kapalı." />
-            <Field type="number" label="minimum calls per caller / 5 min" min={1} max={1000000} value={health.minCallerCalls} onChange={hnum('minCallerCalls')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.minCallerCalls', lang)} min={1} max={1000000} value={health.minCallerCalls} onChange={hnum('minCallerCalls')} disabled={!health.enabled}
               hint={'Varsayılan 10 — bundan az çağrı yapan servis "etkilenen" sayılmaz.'} />
-            <Field type="number" label="minimum calls / 5 min" min={1} max={10000000} value={health.minCalls} onChange={hnum('minCalls')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.minCalls', lang)} min={1} max={10000000} value={health.minCalls} onChange={hnum('minCalls')} disabled={!health.enabled}
               hint="Varsayılan 100 — bunun altındaki kova gürültü sayılır." />
-            <Field type="number" label="minimum affected callers" min={1} max={50} value={health.minCallers} onChange={hnum('minCallers')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.minCallers', lang)} min={1} max={50} value={health.minCallers} onChange={hnum('minCallers')} disabled={!health.enabled}
               hint="Varsayılan 2 — batch servisler sayılmaz." />
-            <Field type="number" label="max new Problems / tick" min={1} max={200} value={health.maxNewPerTick} onChange={hnum('maxNewPerTick')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.maxNew', lang)} min={1} max={200} value={health.maxNewPerTick} onChange={hnum('maxNewPerTick')} disabled={!health.enabled}
               hint="Varsayılan 20 — fırtınada her dakika en çok bu kadar yeni açılış." />
             {/* v0.10.1083 — mutlak hata sayısı kolu: yüksek hacimli veritabanında ORA
                 patlaması hata yüzdesine yansımıyordu. */}
-            <Field type="number" label="error count threshold / 5 min" min={5} max={10000000} value={health.minErrorCount} onChange={hnum('minErrorCount')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.errCount', lang)} min={5} max={10000000} value={health.minErrorCount} onChange={hnum('minErrorCount')} disabled={!health.enabled}
               hint="Varsayılan 50 — yüzdeden bağımsız hata sayısı tabanı; 2 katı critical (P1)." />
-            <Field type="number" label="error count rise vs. yesterday (×)" min={1} max={100} step={0.5} value={health.errorRiseFactor} onChange={hnum('errorRiseFactor')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.errRise', lang)} min={1} max={100} step={0.5} value={health.errorRiseFactor} onChange={hnum('errorRiseFactor')} disabled={!health.enabled}
               hint="Varsayılan 3 — hata sayısı dün aynı 5 dk'nın bu katı olmalı; dünkü veri yoksa bu kontrol kapalı." />
-            <Field type="number" label="minimum errors per caller / 5 min" min={1} max={1000000} value={health.minCallerErrors} onChange={hnum('minCallerErrors')} disabled={!health.enabled}
+            <Field type="number" label={t('anomSet.db.minCallerErr', lang)} min={1} max={1000000} value={health.minCallerErrors} onChange={hnum('minCallerErrors')} disabled={!health.enabled}
               hint={'Varsayılan 10 — hata sayısı kolunda bundan az hata alan servis "etkilenen" sayılmaz.'} />
             {/* v0.10.1084 (operatör: "%100 hata oranı gerçek değil") — hariç sistemler
                 okumada SQL'de düşer; açık problemleri bir sonraki tikte kapanır. */}
@@ -1096,7 +1088,7 @@ function DBSlowQuerySection() {
               placeholder="couchbase" disabled={!health.enabled}
               hint="hata oranı anlamsız olan istemciler, ör. couchbase: KV 'bulunamadı' cevabı hata sayılır" />
           </div>
-          <SaveRow label="Save" onClick={save} busy={busy} flash={flash} />
+          <SaveRow label={t('acd.tab.save', lang)} onClick={save} busy={busy} flash={flash} />
         </>
       )}
     </div>

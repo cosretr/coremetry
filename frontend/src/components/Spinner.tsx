@@ -1,3 +1,5 @@
+import { currentLang, t, useLang } from '@/lib/i18n';
+
 // Spinner (v0.5.472 — optional `label`). Generic inline spinner;
 // pass `label` to add a short status line ("Crunching 4.2M spans
 // for /services aggregate…") so the operator sees what's being
@@ -10,7 +12,7 @@
 export function Spinner({ label, hint }: { label?: string; hint?: string } = {}) {
   if (!label && !hint) return <div className="spinner" />;
   return (
-    <div role="status" aria-busy="true" aria-label={label ?? 'Loading'}
+    <div role="status" aria-busy="true" aria-label={label ?? t('dataTable.state.loading', currentLang())}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 10,
         padding: '6px 0', color: 'var(--text2)', fontSize: 12,
@@ -34,8 +36,10 @@ export function Spinner({ label, hint }: { label?: string; hint?: string } = {})
 // "actively loading" the same way Datadog / Honeycomb / Grafana
 // land their splash loaders.
 export function PageLoader({ label }: { label?: string }) {
+  const lang = useLang();
+  const text = label ?? t('dataTable.state.loading', lang);
   return (
-    <div role="status" aria-busy="true" aria-label={label ?? 'Loading'}
+    <div role="status" aria-busy="true" aria-label={text}
       style={{
         position: 'fixed', inset: 0, zIndex: 'var(--z-app-splash)',
         display: 'grid', placeItems: 'center',
@@ -50,7 +54,7 @@ export function PageLoader({ label }: { label?: string }) {
         // kapısıyla çivili (D3).
         background: 'var(--bg0)',
       }}>
-      <LoaderMark label={label ?? 'Loading'} />
+      <LoaderMark label={text} />
     </div>
   );
 }

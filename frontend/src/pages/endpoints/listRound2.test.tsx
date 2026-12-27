@@ -113,35 +113,35 @@ describe('/endpoints tur 2', () => {
   it('EP-9: çok method\'lu rota "+1" ve tam liste ipucunda; tek method\'luda ek yok', async () => {
     await mount('/endpoints?range=1h');
     const [orders, items] = dataRows();
-    const mc = cell(orders, 'Method');
+    const mc = cell(orders, 'Metot');
     expect(mc.textContent).toBe('GET +1');
     const more = [...mc.querySelectorAll('span')].find(s => s.textContent === '+1')!;
     expect(more.getAttribute('title')).toContain('GET, POST');
-    expect(cell(items, 'Method').textContent).toBe('GET');
+    expect(cell(items, 'Metot').textContent).toBe('GET');
   });
 
   it('EP-11: Service hücresinde servis düzeyi nokta, yalnız açık Problem\'i olan serviste; ek istek yok', async () => {
     await mount('/endpoints?range=1h');
     const [orders, items] = dataRows();
-    const dot = cell(orders, 'Service').querySelector('.ov-dot');
+    const dot = cell(orders, 'Servis').querySelector('.ov-dot');
     expect(dot?.getAttribute('data-health')).toBe('critical');
     expect(dot?.getAttribute('title')).toContain('servis düzeyi');
     expect(dot?.getAttribute('title')).toContain('P1');
-    expect(cell(items, 'Service').querySelector('.ov-dot')).toBeNull();
+    expect(cell(items, 'Servis').querySelector('.ov-dot')).toBeNull();
     // Tek liste okuması; Problem için satır başına (ya da ayrı) istek yok.
     expect(m.calls.filter(c => /problem|inbox/i.test(c))).toEqual([]);
   });
 
   it('EP-2: span listesinden satır tıkı detayı ?src=span ile açar', async () => {
     await mount('/endpoints?range=1h');
-    await act(async () => { (cell(dataRows()[0], 'Calls') as HTMLElement).click(); });
+    await act(async () => { (cell(dataRows()[0], 'Çağrı') as HTMLElement).click(); });
     expect(window.location.pathname).toBe('/endpoint');
     expect(new URLSearchParams(window.location.search).get('src')).toBe('span');
   });
 
   it('EP-4: Compare ipucu varsayılanın açık olduğunu söyler', async () => {
     await mount('/endpoints?range=1h');
-    const btn = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Compare vs prior'))!;
+    const btn = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Önceki pencereyle kıyasla'))!;
     expect(btn.getAttribute('title')).toContain('varsayılan açık');
     expect(btn.getAttribute('title')).not.toMatch(/off by default/);
   });

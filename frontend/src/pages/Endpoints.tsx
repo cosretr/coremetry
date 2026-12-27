@@ -58,7 +58,7 @@ import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Endpoints tur 1, EP-8)
 import { HelpTip } from '@/components/coremetry/HelpTip'; // 2026-12-19 (E4)
 import { stopRowClick } from '@/lib/a11y';
-import { t, tf, useLang, useT } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
+import { t, tf, useLang, useT, type Lang } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // /endpoints — operator-asked v0.5.365. Cross-service inbound
@@ -169,6 +169,16 @@ export const ENDPOINT_COLS: DataTableColumn<EndpointRow>[] = [
   { id: 'traces',    label: 'Traces',     width: 124, minWidth: 124, stickyRight: true },
   { id: 'impact',    label: 'Impact',     sortValue: impactOf, headerHidden: true },
 ];
+
+// Başlık metinleri arayüz dilinde: ENDPOINT_COLS İngilizce etiketi taşır, ekrana giden etiket
+// buradan (anahtarı olmayan P50 / P90 / P95 / P99 / P99 Δ aynen kalır).
+const COL_LABEL_KEYS: Record<string, string> = {
+  service: 'search.facet.service', path: 'ep.col.path', method: 'ep.col.method', calls: 'ep.tile.calls',
+  errors: 'ep.tile.errors', errorRate: 'ep.col.errorRate', status: 'aiObs.col.status', reqPerMin: 'ep.tile.rpm',
+  avgMs: 'dbDetail.tile.avg', spread: 'ep.col.spread', traces: 'ep.col.traces', impact: 'pd.std.impact',
+};
+const colLabel = (c: { id: string; label: string }, lang: Lang): string =>
+  (COL_LABEL_KEYS[c.id] ? t(COL_LABEL_KEYS[c.id], lang) : c.label);
 
 // Sort ids the backend ORDER BY whitelist accepts — anything else
 // (stale localStorage from the pre-v0.8.356 schema, hand-edited
@@ -545,8 +555,8 @@ export default function EndpointsPage() {
       // v0.9.313 — "Path" is http.route; on the RPC surface the same
       // column carries the span NAME, and calling a gRPC method a path
       // would be a small lie repeated on every row.
-      .map(c => (c.id === 'path' && entry === 'rpc' ? { ...c, label: 'Operation' } : c)),
-    [visibleCols, entry, service, src]);
+      .map(c => ({ ...c, label: c.id === 'path' && entry === 'rpc' ? t('ep.col.op', lang) : colLabel(c, lang) })),
+    [visibleCols, entry, service, src, lang]);
   // onOpen wires the app-wide keyboard nav: j/k select a row, Enter/o
   // open it; "/" comes from ListPage's search slot (liste şablonu FAZ 4).
   // v0.10.2209 — kolon yer değiştirme (/traces deseni): sıra sekme başına
@@ -627,6 +637,8 @@ export default function EndpointsPage() {
   const sortOk = (SORT_KEYS as readonly string[]).includes(dt.sort.id ?? '');
   const sortBy = sortOk ? (dt.sort.id as string) : DEFAULT_ENDPOINTS_SORT.id;
   const sortDir = sortOk ? dt.sort.dir : DEFAULT_ENDPOINTS_SORT.dir;
+  const sortCol = ENDPOINT_COLS.find(c => c.id === sortBy);
+  const sortByLabel = sortCol ? colLabel(sortCol, lang).toLocaleLowerCase(lang) : sortBy;
 
   const rowsQ = useEndpoints({
     from, to,
@@ -824,29 +836,29 @@ export default function EndpointsPage() {
       <ListPage
         // v0.9.313 (brief N1) — gRPC sunucuları ve kuyruk tüketicileri ayrı sekmede (?entry=rpc).
         header={(
-          <TabStrip ariaLabel="Inbound surface" value={entry} onChange={setEntry} tabs={[
-            { key: 'http', label: 'HTTP', title: 'Inbound requests carrying an http.route — the table as it has always been.' },
-            { key: 'rpc', label: 'RPC & Messaging', title: t('ep.tab.rpcTitle', lang) },
+          <TabStrip ariaLabel={t('ep.tabs.aria', lang)} value={entry} onChange={setEntry} tabs={[
+            { key: 'http', label: 'HTTP', title: t('ep.tab.httpTitle', lang) },
+            { key: 'rpc', label: t('ep.tab.rpc', lang), title: t('ep.tab.rpcTitle', lang) },
           ]} />
         )}
         search={(
           <SearchField ref={pathInputRef} value={search}
             onChange={v => { setSearch(v); setSearchParam(v); }}
-            placeholder="Filter by path (substring)…"
-            aria-label="Filter endpoints by path"
+            placeholder={t('ep.pathFilter.ph', lang)}
+            aria-label={t('ep.pathFilter.aria', lang)}
             hint="/" width={280} />
         )}
         filtersActive={(service ? 1 : 0) + (cluster ? 1 : 0) + (funnelMethod ? 1 : 0) + (funnelStatus ? 1 : 0)}
         filters={(
           <>
             <ServicePicker value={service} onChange={setService}
-              placeholder="Filter by service…" width={200} />
+              placeholder={t('ep.serviceFilter.ph', lang)} width={200} />
             {/* Cluster seçimi Services ile aynı kaynaktan; pencerede cluster sinyali yoksa gizli. */}
             {clusterOptions.length > 0 && (
               <NativeSelect size="sm" className={FIELD_SURFACE} value={cluster}
                 onChange={e => setCluster(e.target.value)}
-                title={`${clusterOptions.length} cluster${clusterOptions.length === 1 ? '' : 's'} detected`}>
-                <NativeSelectOption value="">All clusters ({clusterOptions.length})</NativeSelectOption>
+                title={tf('ep.clustersFound', lang, { n: clusterOptions.length })}>
+                <NativeSelectOption value="">{t('ep.allClusters', lang)} ({clusterOptions.length})</NativeSelectOption>
                 {clusterOptions.map(c => (
                   <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
                 ))}
@@ -869,17 +881,16 @@ export default function EndpointsPage() {
             variant={dt.sort.id === 'impact' ? 'accent' : 'secondary'}
             aria-pressed={dt.sort.id === 'impact'}
             onClick={() => dt.setSort({ id: 'impact', dir: 'desc' })}
-            title="Sort by composite impact (calls × p99 × (1+errorRate)) — fix-me-first list"
+            title={t('ep.impact.title', lang)}
             leftIcon={<Zap size={12} strokeWidth={1.75} />}>
-            Worst by impact
+            {t('ep.impact.btn', lang)}
           </Button>
         )}
         resultInfo={(
           <>
             {rows && (
               <span>
-                Top {fmtNum(rows.length)} by{' '}
-                {ENDPOINT_COLS.find(c => c.id === sortBy)?.label.toLowerCase() ?? sortBy}
+                {tf('ep.topBy', lang, { n: fmtNum(rows.length), c: sortByLabel })}
                 {/* v0.9.812 — havuz boyutu SUNUCUDAN gelir (havuz limit ile büyür). */}
                 {sortBy === 'p99Delta' && pool > 0 && (
                   <span className="cell-faint"
@@ -893,8 +904,8 @@ export default function EndpointsPage() {
                           ? tf('ep.cap.metric', lang, { n: metricN })
                           : poolCapped
                           ? tf('ep.cap.pool', lang, { n: pool })
-                          : 'Result hit the limit — long-tail endpoints may be hidden'}>
-                    {' '}(capped)
+                          : t('ep.capped.title', lang)}>
+                    {' '}{t('ep.capped', lang)}
                   </span>
                 )}
               </span>
@@ -913,13 +924,13 @@ export default function EndpointsPage() {
             {/* Limit (K8) — uzun kuyruk için; sabit runglar (ENDPOINT_LIMITS), sunucu 5000'de keser. */}
             <NativeSelect size="sm" className={FIELD_SURFACE} value={limit}
               onChange={e => setLimit(Number(e.target.value))}
-              title="Maximum rows returned by the backend">
-              <NativeSelectOption value={100}>top 100</NativeSelectOption>
-              <NativeSelectOption value={500}>top 500</NativeSelectOption>
-              <NativeSelectOption value={1000}>top 1000</NativeSelectOption>
-              <NativeSelectOption value={2000}>top 2000</NativeSelectOption>
-              <NativeSelectOption value={5000}>top 5000</NativeSelectOption>
-              <NativeSelectOption value={10000}>All (10000)</NativeSelectOption>
+              title={t('ep.limit.title', lang)}>
+              <NativeSelectOption value={100}>{tf('ep.limit.top', lang, { n: '100' })}</NativeSelectOption>
+              <NativeSelectOption value={500}>{tf('ep.limit.top', lang, { n: '500' })}</NativeSelectOption>
+              <NativeSelectOption value={1000}>{tf('ep.limit.top', lang, { n: '1000' })}</NativeSelectOption>
+              <NativeSelectOption value={2000}>{tf('ep.limit.top', lang, { n: '2000' })}</NativeSelectOption>
+              <NativeSelectOption value={5000}>{tf('ep.limit.top', lang, { n: '5000' })}</NativeSelectOption>
+              <NativeSelectOption value={10000}>{tf('ep.limit.all', lang, { n: '10000' })}</NativeSelectOption>
             </NativeSelect>
           </>
         )}
@@ -939,17 +950,17 @@ export default function EndpointsPage() {
               aria-disabled={metricMode || undefined}
               title={metricMode
                 ? t('ep.shapeMetric', lang)
-                : 'Group endpoints by normalized shape: paths carrying IDs (/orders/8421) collapse into one stable group (/orders/:id). p99/error-rate stay exact.'}
+                : t('ep.shape.title', lang)}
               onClick={() => { if (!metricMode) setBySignature(!bySignature); }}>
-              Group by shape
+              {t('ep.shape.btn', lang)}
             </ShButton>
             <ShButton variant="secondary" size="xs" aria-pressed={compare}
               title={t('ep.compareTitle', lang)}
               onClick={() => setCompare(!compare)}>
-              Compare vs prior
+              {t('dbList.compare', lang)}
             </ShButton>
             <ColumnToggle
-              columns={ENDPOINT_COLS.filter(c => !c.headerHidden).map(c => ({ id: c.id, label: c.label }))}
+              columns={ENDPOINT_COLS.filter(c => !c.headerHidden).map(c => ({ id: c.id, label: colLabel(c, lang) }))}
               visible={visibleCols}
               onChange={changeVisibleCols} />
           </>
@@ -1039,12 +1050,12 @@ export default function EndpointsPage() {
                         // bugüne dek durumunu HİÇ duyurmuyordu.
                         aria-expanded={isExpanded}
                         aria-label={isExpanded
-                          ? 'Hide downstream dependencies'
-                          : 'Show downstream dependencies'}
+                          ? t('ep.dep.hide', lang)
+                          : t('ep.dep.show', lang)}
                         // v0.10.926 — Tooltip; ata <tr> title'ı sızmaz (boş title).
                         tooltip={isExpanded
-                          ? 'Hide downstream dependencies'
-                          : 'Show services / dbs this endpoint\'s service typically calls'}
+                          ? t('ep.dep.hide', lang)
+                          : t('ep.dep.showTip', lang)}
                         icon={isExpanded
                           ? <ChevronDown size={13} strokeWidth={1.75} />
                           : <ChevronRight size={13} strokeWidth={1.75} />} />
@@ -1130,7 +1141,7 @@ export default function EndpointsPage() {
                     </td>
                         );
                         case 'status': return (
-                          <td><StatusBreakdown r={r} /></td>
+                          <td><StatusBreakdown r={r} lang={lang} /></td>
                         );
                         case 'reqPerMin': return (
                           <td className="num">{fmtRate(r.reqPerMin)}</td>
@@ -1181,7 +1192,7 @@ export default function EndpointsPage() {
                         );
                         case 'spread': return (
                           <td className="num"
-                      title="p99 ÷ p50 — the SHAPE of the latency, not its level.\nNear 1: the whole distribution moved, every caller is slow (dependency, pool, node).\nHigh: most calls are fine and a tail is dragging (retries, GC, cold cache, one bad shard).\nSame p99, opposite causes.">
+                      title={t('ep.spread.title', lang)}>
                       {(() => {
                         const sp = spreadOf(r);
                         if (sp <= 0) return <span style={{ color: 'var(--text3)' }}>—</span>;
@@ -1217,7 +1228,7 @@ export default function EndpointsPage() {
                             `http.route = <path>` (şekilde / RPC'de boş liste). */}
                         <Link to={tracesLink({ service: r.service, path: r.path, sig: bySignature, entry }, range, env, cluster)} className="accent"
                               style={{ fontSize: 11, padding: '2px 8px' }}>
-                          Traces →
+                          {t('ep.traces.row', lang)}
                         </Link>
                         {/* v0.10.946 (operatör: "en sağdaki çarpı ve şimşek ikonlarına gerek
                             yok, direkt Traces diyebilir") — satırın en yavaş (⚡) ve en
@@ -1286,7 +1297,7 @@ export default function EndpointsPage() {
             {src === 'metric' && (
               <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text3)' }}>
                 {/* v0.10.1359 — sayılar HTTP Metrics sekmesinin AYNI PromQL'i. */}
-                Path = <code>http_route</code>, Method = <code>http_request_method</code>{t('ep.mfoot.a', lang)}<code>increase[W]</code>{t('ep.mfoot.b', lang)}<code>histogram_quantile</code>{tf('ep.mfoot.c', lang, { n: fmtNum(metricN) })}
+                {t('ep.col.path', lang)} = <code>http_route</code>, {t('ep.col.method', lang)} = <code>http_request_method</code>{t('ep.mfoot.a', lang)}<code>increase[W]</code>{t('ep.mfoot.b', lang)}<code>histogram_quantile</code>{tf('ep.mfoot.c', lang, { n: fmtNum(metricN) })}
               </div>
             )}
             {/* v0.8.356 — the default read rides the spanmetrics_1m MV, whose route dimension is filled
@@ -1310,7 +1321,7 @@ export default function EndpointsPage() {
 // 4xx, or just slow?" without drilling into a trace. Pills
 // hidden when their count is 0 to keep the cell scannable.
 // 3xx only renders when present (rare on most APIs).
-function StatusBreakdown({ r }: { r: EndpointRow }) {
+function StatusBreakdown({ r, lang }: { r: EndpointRow; lang: Lang }) {
   const s2 = r.http2xx ?? 0;
   const s3 = r.http3xx ?? 0;
   const s4 = r.http4xx ?? 0;
@@ -1323,16 +1334,16 @@ function StatusBreakdown({ r }: { r: EndpointRow }) {
     <span style={{ display: 'inline-flex', gap: 4 }}>
       {s2 > 0 && (
         // v0.10.929 (K5) — 2xx normal trafik: 3xx gibi nötr; renk yalnız 4xx/5xx sapmada.
-        <span className="badge b-gray" title={`${s2.toLocaleString()} 2xx responses`}>2xx {fmtNum(s2)}</span>
+        <span className="badge b-gray" title={tf('ep.st.2xx', lang, { v: s2.toLocaleString() })}>2xx {fmtNum(s2)}</span>
       )}
       {s3 > 0 && (
-        <span className="badge b-gray" title={`${s3.toLocaleString()} 3xx redirects`}>3xx {fmtNum(s3)}</span>
+        <span className="badge b-gray" title={tf('ep.st.3xx', lang, { v: s3.toLocaleString() })}>3xx {fmtNum(s3)}</span>
       )}
       {s4 > 0 && (
-        <span className="badge b-warn" title={`${s4.toLocaleString()} 4xx client errors`}>4xx {fmtNum(s4)}</span>
+        <span className="badge b-warn" title={tf('ep.st.4xx', lang, { v: s4.toLocaleString() })}>4xx {fmtNum(s4)}</span>
       )}
       {s5 > 0 && (
-        <span className="badge b-err" title={`${s5.toLocaleString()} 5xx server errors`}>5xx {fmtNum(s5)}</span>
+        <span className="badge b-err" title={tf('ep.st.5xx', lang, { v: s5.toLocaleString() })}>5xx {fmtNum(s5)}</span>
       )}
     </span>
   );
@@ -1373,10 +1384,11 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
   capped: boolean;
   entry?: { deps: import('@/lib/types').NeighborStat[]; total: number };
 }) {
+  const lang = useLang();
   if (entry === undefined) {
     return (
       <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-        Loading {service}'s dependencies…
+        {tf('ep.dep.loading', lang, { s: service })}
       </span>
     );
   }
@@ -1385,7 +1397,7 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
   if (deps.length === 0) {
     return (
       <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-        No downstream calls observed for {service} in the last {win}.
+        {tf('ep.dep.none', lang, { s: service, w: win })}
       </span>
     );
   }
@@ -1403,7 +1415,7 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
         fontSize: 10, color: 'var(--text3)',
         textTransform: 'uppercase', letterSpacing: 0.4,
       }}>
-        {service} → downstream · last {win}{capped && ' (capped)'} · top 5 of {total}
+        {tf('ep.dep.head', lang, { s: service, w: win, c: capped ? ` ${t('ep.capped', lang)}` : '', n: total })}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {top.map(d => {
@@ -1414,11 +1426,11 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
             color: 'var(--text2)', fontFamily: 'var(--font-mono)',
             fontSize: 10, textDecoration: 'none',
           };
-          const title = `${service} → ${d.name}\n${fmtNum(d.calls)} call${d.calls === 1 ? '' : 's'} (last ${win})`;
+          const title = `${service} → ${d.name}\n${tf('ep.dep.tip', lang, { n: fmtNum(d.calls), w: win })}`;
           const body = (
             <>
               <span style={{ fontWeight: 600 }}>{d.name}</span>
-              <span style={{ color: 'var(--text3)' }}>{fmtNum(d.calls)} calls</span>
+              <span style={{ color: 'var(--text3)' }}>{tf('ep.dep.calls', lang, { v: fmtNum(d.calls) })}</span>
             </>
           );
           // v0.10.1408 — db / queue / external düğümleri servis değil:
@@ -1434,7 +1446,7 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
               color: 'var(--accent2)', textDecoration: 'none',
               alignSelf: 'center',
             }}>
-            +{total - 5} more → topology
+            {tf('ep.dep.more', lang, { v: total - 5 })}
           </Link>
         )}
       </div>

@@ -9,7 +9,7 @@ const src = readFileSync(resolve(__dirname, './Traces.tsx'), 'utf8');
 describe('Traces Pager sona git', () => {
   it('onEnd sırayı çevirir ve sayfayı sıfırlar; etiket sıraya göre', () => {
     expect(src).toContain('onEnd={() => {');
-    expect(src).toContain("endLabel={order === 'desc' ? 'Last ⇥' : '⇤ First'}");
+    expect(src).toContain("endLabel={tl(order === 'desc' ? 'trc.pager.last' : 'trc.pager.first', lang)}");
     expect(src).toContain('setPage(0);');
     // v0.10.827 — yön çevirme SAF çekirdeğe taşındı (lib/traceReach.ts).
     expect(src).toContain('reverseEndSort(sort, order)');

@@ -86,8 +86,8 @@ afterEach(() => {
 describe('OperationsTable — durumlar tablonun içinde (v0.10.967)', () => {
   it('yükleniyor: başlık + kip anahtarı + sütun başlıkları durur; önceki kipin satırları gizli', () => {
     const el = mount({ rows: [op('GET /a')], loading: true });
-    expect(el.textContent).toContain('⊙ Operations');
-    expect(el.querySelector('[aria-label="Operation names"]')).not.toBeNull();
+    expect(el.textContent).toContain('⊙ Operasyonlar');
+    expect(el.querySelector('[aria-label="Operasyon adları"]')).not.toBeNull();
     expect(el.querySelectorAll('table thead th').length).toBeGreaterThan(0);
     expect(stateRow(el)?.dataset.dtState).toBe('loading');
     expect(opRows(el)).toBe(0);

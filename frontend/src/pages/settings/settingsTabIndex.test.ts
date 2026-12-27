@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { SETTINGS_TAB_INDEX } from './tabIndex';
+import { SETTINGS_TAB_INDEX, tabLabel, tabSearchAliases } from './tabIndex';
 
 // v0.9.1272 — yaprak dizin ↔ Settings.tsx TAB_COMPS tamlık pini.
 // Settings.tsx'i İMPORT ETMİYORUZ (23 sekme bileşeni test ortamına
@@ -26,6 +26,16 @@ describe('SETTINGS_TAB_INDEX ↔ TAB_COMPS', () => {
     expect(new Set(slugs).size).toBe(slugs.length);
     expect(slugs.every(sl => sl.length > 0)).toBe(true);
     expect(slugs.length).toBeGreaterThanOrEqual(20);
+  });
+  // Arama iki dilde de bulur: `label` + `alt`, katalogdaki TR ve EN adın ikisi de olmalı.
+  it('tab names: search aliases carry both catalogue names', () => {
+    for (const tb of SETTINGS_TAB_INDEX) {
+      const names = tabSearchAliases(tb);
+      expect(names).toContain(tabLabel(tb.slug, 'tr'));
+      expect(names).toContain(tabLabel(tb.slug, 'en'));
+    }
+    expect(tabLabel('channels', 'tr')).toBe('Bildirim kanalları');
+    expect(tabLabel('channels', 'en')).toBe('Notification channels');
   });
 });
 
