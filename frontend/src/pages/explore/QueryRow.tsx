@@ -15,6 +15,7 @@ import {
   blankQuery, operationOf, pinnedService, withOperation,
 } from './model';
 import type { FilterGroup } from '@/lib/types';
+import { isFlatAndGroup } from '@/lib/urlState';
 import { useT } from '@/lib/i18n';
 import { AGGS_BY_METRIC, SPAN_METRICS, applySpanMetric, spanMetricOf, type SpanMetric } from './spanMetric';
 
@@ -76,7 +77,10 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
       filters: (q.filterGroup?.filters ?? []).filter(f => f.k && f.k.trim()),
       filterGroup: undefined,
     });
-  const setGroup = (next: FilterGroup) => onChange({ ...q, filterGroup: next });
+  // Yalnız VE'li, alt grupsuz kurucu düz süzgeç yolundan gider: iki liste
+  // birlikte yazılmazsa kurucudaki değişiklik sorguya hiç girmez.
+  const setGroup = (next: FilterGroup) =>
+    onChange({ ...q, filterGroup: next, ...(isFlatAndGroup(next) ? { filters: next.filters } : {}) });
   const tn = useT();
   const metricKind = spanMetricOf(q);
 

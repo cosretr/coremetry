@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
-  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, querySignature, serviceContext, serviceOfFilters,
+  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, effectiveFilterGroup, narrowGroup, querySignature, serviceContext, serviceOfFilters,
   seriesGroupLabel, dimensionLabels, queryDesc, queryUnit, compareOffsetNs, compareLabel,
   duplicateQueryAt, MAX_QUERIES,
   type BuilderQuery, type ExploreCompare, vizDisabledFor } from './model';
-import type { FilterExpr } from '@/lib/types';
+import type { FilterExpr, FilterGroup } from '@/lib/types';
 
 // explore-v2 Phase-3 — pins the exemplar-eligibility gate and the SLO/deploy
 // service-pin extraction. exemplarDescriptor mirrors the backend planner
@@ -416,5 +416,38 @@ describe('exemplarDescriptor — apdex özet yoluna gitmez (Y8)', () => {
   it('apdex → null, per_min → özet', () => {
     expect(exemplarDescriptor(q({ agg: 'apdex', metric: '' }))).toBeNull();
     expect(exemplarDescriptor(q({ agg: 'per_min', metric: '' }))).not.toBeNull();
+  });
+});
+
+// Kök VEYA: servis çipi yan yana yazılınca bütün servisler sayıya giriyordu.
+// Tarif değil ANLAM sınanır: grup küçük bir kayıt kümesinde değerlendirilir.
+describe('narrowGroup — daraltma her zaman VE', () => {
+  type Rec = Record<string, string>;
+  const leaf = (r: Rec, x: FilterExpr) => r[x.k] === x.v[0];
+  // Sunucudaki kural: tek seviye alt grup, kendi alt grupları okunmaz.
+  const sub = (r: Rec, g: FilterGroup) => (g.join === 'OR' ? g.filters.some(x => leaf(r, x)) : g.filters.every(x => leaf(r, x)));
+  const hit = (r: Rec, g: FilterGroup) => {
+    const parts = [...g.filters.map(x => leaf(r, x)), ...(g.groups ?? []).filter(s => s.filters.length).map(s => sub(r, s))];
+    return g.join === 'OR' ? parts.some(Boolean) : parts.every(Boolean);
+  };
+  const bits = ['0', '1'];
+  const recs: Rec[] = ['cart', 'pay'].flatMap(s => bits.flatMap(p => bits.flatMap(x => bits.map(y => ({ 'service.name': s, p, x, y })))));
+  const P = f('p', '1'), X = f('x', '1'), Y = f('y', '1');
+  const groups: [string, FilterGroup][] = [
+    ['VEYA', { join: 'OR', filters: [P, X] }],
+    ['VEYA + VE alt grubu', { join: 'OR', filters: [P], groups: [{ join: 'AND', filters: [X, Y] }] }],
+    ['VEYA + VEYA alt grubu', { join: 'OR', filters: [], groups: [{ join: 'OR', filters: [X, Y] }, { join: 'AND', filters: [P, Y] }] }],
+    ['VE + VEYA alt grubu', { join: 'AND', filters: [P], groups: [{ join: 'OR', filters: [X, Y] }] }],
+  ];
+  it.each(groups)('%s: yalnız seçili servis, grubun kendi koşulu aynen', (_n, g) => {
+    const out = effectiveFilterGroup(q({ scope: 'cart', filterGroup: g }))!;
+    for (const r of recs) expect(hit(r, out), JSON.stringify(r)).toBe(r['service.name'] === 'cart' && hit(r, g));
+  });
+
+  it('boş kurucu satırı seçeneği genişletmez; boş grupta yalnız servis kalır', () => {
+    const blank = f('', '');
+    const out = narrowGroup({ join: 'OR', filters: [blank], groups: [{ join: 'AND', filters: [X, blank] }] }, [f('service.name', 'cart')]);
+    expect(out.groups).toEqual([{ join: 'AND', filters: [f('service.name', 'cart'), X] }]);
+    expect(narrowGroup({ join: 'OR', filters: [blank] }, [f('service.name', 'cart')]).filters).toEqual([f('service.name', 'cart')]);
   });
 });

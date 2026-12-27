@@ -257,15 +257,31 @@ export function hasGroupedFilter(q: BuilderQuery): boolean {
 // when hasGroupedFilter(q): the scope pin synthesized as a top-level
 // service.name AND leaf (matching effectiveFilters) plus the query's own
 // group. Returns null when the query has no genuine OR / nested group so the
-// caller falls back to the flat effectiveFilters path. The scope leaf is added
-// at the TOP-LEVEL join (always AND-combined with the rest), so an inner OR
-// can't bind across it — identical scoping semantics to the flat path.
+// caller falls back to the flat effectiveFilters path.
 export function effectiveFilterGroup(q: BuilderQuery): FilterGroup | null {
   if (!hasGroupedFilter(q) || !q.filterGroup) return null;
   const g = q.filterGroup;
   if (!q.scope) return g;
-  const scopeLeaf: FilterExpr = { k: 'service.name', op: '=', v: [q.scope] };
-  return { ...g, filters: [scopeLeaf, ...(g.filters ?? [])] };
+  return narrowGroup(g, [{ k: 'service.name', op: '=', v: [q.scope] }]);
+}
+
+// narrowGroup — çipler (servis, ortam, cluster) gruba her zaman VE ile eklenir.
+// Kök VEYA iken yan yana yazmak daraltma değil genişletme olurdu:
+// "servis = X VEYA hata" bütün servislerin hatalarını da sayar. Sunucu tek
+// seviye alt grup okur; alt grubu olan VEYA kökü sarmalanamaz, çipler her
+// seçeneğe dağıtılır: s VE (p VEYA (x VE y)) = (s VE p) VEYA (s VE x VE y).
+export function narrowGroup(g: FilterGroup, chips: FilterExpr[]): FilterGroup {
+  if (chips.length === 0) return g;
+  if (g.join !== 'OR') return { ...g, filters: [...chips, ...(g.filters ?? [])] };
+  // Alanı boş satır gönderilmez; dağıtılsa yalnız çiplerden bir seçenek kalırdı.
+  const named = (fs?: FilterExpr[]) => (fs ?? []).filter(f => f.k?.trim());
+  const subs = (g.groups ?? []).map(s => ({ join: s.join, filters: named(s.filters) })).filter(s => s.filters.length > 0);
+  if (subs.length === 0) return { join: 'AND', filters: chips, groups: [{ join: 'OR', filters: named(g.filters) }] };
+  const options = [
+    ...named(g.filters).map(f => [f]),
+    ...subs.flatMap(s => (s.join === 'OR' ? s.filters.map(f => [f]) : [s.filters])),
+  ];
+  return { join: 'OR', filters: [], groups: options.map(fs => ({ join: 'AND', filters: [...chips, ...fs] })) };
 }
 
 // querySignature — stable serialization of every fetch-relevant input, used

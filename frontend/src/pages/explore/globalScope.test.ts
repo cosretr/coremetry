@@ -107,14 +107,15 @@ describe('applyGlobalScope — GRUPLU (OR) sorgu dalı', () => {
     expect(hasGroupedFilter(grouped.queries[0])).toBe(true);
   });
 
-  it('çip grubun EN ÜST seviyesine iner (AND tarafı)', () => {
+  it('çip gruba VE ile eklenir; VEYA alt grupta kalır', () => {
     const out = applyGlobalScope(grouped, 'uat', 'ocp-a');
     const g = effectiveFilterGroup(out.queries[0]);
     expect(g).not.toBeNull();
     expect(g!.filters).toContainEqual({ k: ENV_FILTER_KEY, op: '=', v: ['uat'] });
     expect(g!.filters).toContainEqual({ k: CLUSTER_FILTER_KEY, op: '=', v: ['ocp-a'] });
     // İçerideki OR bozulmadı.
-    expect(g!.join).toBe('OR');
+    expect(g!.join).toBe('AND');
+    expect(g!.groups).toEqual([grouped.queries[0].filterGroup]);
   });
 
   it('gruplu sorguda da imza ayrışır', () => {
