@@ -6,6 +6,7 @@ package api
 //	    &filters=&dsl=&filterGroup=      ortak süzgeç (/api/spans/metric ile aynı)
 //	    &aFilters=[…]&bFilters=[…]       taraflar; bFilters yoksa tek nüfus
 //	    &clusterRule=1                   cluster adı kuralı (cluster_rule.go)
+//	    &rank=count|errors               tek nüfusta listeye seçim; yoksa toplam süre
 //
 // Yanıt chstore.SpansCompareResult. Boyut sırası ne cevabı ne anahtarı
 // değiştirir: `keys` kanonik sıradadır, satırların `key` dizisi ona uyar;
@@ -79,10 +80,14 @@ func parseSpansCompare(r *http.Request) (chstore.SpansCompareQuery, *spansCompar
 	out := chstore.SpansCompareQuery{
 		Keys: chstore.SpansCompareKeys(splitNonEmpty(q.Get("groupBy"), ',')),
 		From: parseTime(q.Get("from")), To: parseTime(q.Get("to")),
+		Rank: q.Get("rank"),
 	}
 	fail := func(b spansCompareErrBody) (chstore.SpansCompareQuery, *spansCompareErrBody) { return out, &b }
 	if out.From.IsZero() || !out.To.After(out.From) {
 		return fail(errCompareRange)
+	}
+	if out.Rank != "" && out.Rank != chstore.SpansRankCount && out.Rank != chstore.SpansRankErrors {
+		return fail(errCompareFilter(fmt.Errorf("unknown rank %q", out.Rank)))
 	}
 	if len(out.Keys) > chstore.SpansCompareMaxKeys {
 		return fail(errCompareKeys(len(out.Keys)))
@@ -137,7 +142,7 @@ func spansCompareKey(q chstore.SpansCompareQuery, weight chstore.SpansCompareWei
 	if weight.Since != nil {
 		since = weight.Since.Format(time.RFC3339Nano)
 	}
-	write("group", string(group), "weight", weight.Mode, fmt.Sprint(weight.Applied), fmt.Sprint(weight.Rules), since)
+	write("before", fmt.Sprint(q.Before), "rank", q.Rank, "group", string(group), "weight", weight.Mode, fmt.Sprint(weight.Applied), fmt.Sprint(weight.Rules), since)
 	return fmt.Sprintf("spans-compare:v1:w=%s:h=%x", cacheBucketAt(q.From, q.To, now), h.Sum64())
 }
 
