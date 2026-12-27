@@ -19252,3 +19252,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Tablo** (`coremetry/WindowedRows`): 100'den uzun listede yalnız görünen satırlar kurulur, kaydırıcı sayfanın kendisidir. Bedeli: tarayıcının Ctrl+F'i çizilmemiş satırı bulmaz; sayfanın arama kutusu bütün listeyi süzer.
 - **Ölçüm** (yapay veri, prod değil): 2.550 host, sorgu başına 400 ms varsayımıyla liste okuması 3,7 sn (35 sorgu), Redis'ten 1 ms. jsdom'da 2.200 satır ve 20 cluster: ilk satırlar ~3,2 sn → ~0,4 sn.
 - **Değişmedi:** listenin 2000 satır tavanı; kesildiğini sayfa cümlesi yazar.
+
+## 2026-12-27 — /hosts satır tavanı kalktı
+- **Operatör:** "Sınırı kaldır". Liste, arama, sıralama, süzgeç sayıları ve üstteki cümle bütün host'ları kapsar.
+- **Neden vardı:** tablo bütün satırları çiziyordu; 2000'den fazlası sayfayı kilitlerdi. Artık yalnız görünen satırlar çiziliyor. "Hangi satır kalsın" seçimi ve onun için beklenen iki okuma silindi (liste o yüzden de 3 saniyeye kadar bekliyordu).
+- **Kalan sınırlar metrik deposunu ve Redis'i korur:** tek cevapta 60.000 seri (aşılırsa bölünür; yine sığmazsa sayfa yazar), ClickHouse yolunda 50.000 satır, önbellekte değer başına 1 MB. Disk bakısı en çok 500 Windows sunucusu, canlı pod dizini olmayan cluster'da span'den en çok 5000 satır.
+- **Sayılar gösterilen hassasiyete yuvarlanır** (yüzde iki hane, bayt tam, zaman ms): 10.000 host Redis'te ~300 KB. Tavan aşılırsa liste önbelleğe yazılmaz ve her açılış bütün okumayı bekler; bu ~30.000 host'ta olur (`TestHostListOfTenThousandFitsTheSharedCache`).
+- **Önbellek anahtarları** `hosts:v3`, `hosts-last:v2`: eski sürümün kesik listesi okunmaz.
+- **Ölçüm** (yapay veri, prod değil; jsdom, 20 cluster): ilk satırlar 5.000 host'ta ~0,2-0,5 sn, 10.000 host'ta ~0,6 sn; hazır liste sunucudan 2 ms.
