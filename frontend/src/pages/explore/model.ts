@@ -435,10 +435,21 @@ export function seriesGroupPairs(q: BuilderQuery, groupKey: string[]): PivotPair
 // (deploys/SLO overlays need a service; an OR/IN/multi-service query has no
 // single deploy stream to draw).
 export function pinnedService(q: BuilderQuery): string {
-  if (q.scope) return q.scope;
-  const eq = q.filters.filter(f =>
-    (f.k === 'service.name' || f.k === 'resource.service.name') && f.op === '=' && f.v.length === 1);
+  return q.scope || serviceOfFilters(q.filters);
+}
+
+export const SERVICE_KEYS: ReadonlySet<string> = new Set(['service.name', 'resource.service.name']);
+
+// serviceOfFilters — süzgeçlerin tek servisi ("="); yok ya da birden çoksa ''.
+export function serviceOfFilters(filters: readonly FilterExpr[]): string {
+  const eq = filters.filter(f => SERVICE_KEYS.has(f.k) && f.op === '=' && f.v.length === 1);
   return eq.length === 1 ? eq[0].v[0] : '';
+}
+
+// serviceContext — öneri isteğinin süzgeç bağlamı: servis + eldeki süzgeçler.
+export function serviceContext(service: string, filters: FilterExpr[] = []): FilterExpr[] {
+  return !service || serviceOfFilters(filters) === service
+    ? filters : [{ k: 'service.name', op: '=', v: [service] }, ...filters];
 }
 
 // pinnedOperation — exactly one `name =` chip, for operation-scoped SLO

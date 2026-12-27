@@ -12,7 +12,7 @@ import { OperationField } from './OperationField';
 import { SplitByPicker } from './SplitByPicker';
 import {
   type BuilderQuery, type QuerySource,
-  blankQuery, operationOf, withOperation,
+  blankQuery, operationOf, pinnedService, withOperation,
 } from './model';
 import type { FilterGroup } from '@/lib/types';
 import { useT } from '@/lib/i18n';
@@ -161,7 +161,7 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
               </CfgField>
             )}
             <CfgField label={tn('exploreP.cfg.split')} grow>
-              {splitSlot ?? <SplitByPicker value={q.splitBy} onChange={by => onChange({ ...q, splitBy: by })} />}
+              {splitSlot ?? <SplitByPicker value={q.splitBy} service={pinnedService(q)} onChange={by => onChange({ ...q, splitBy: by })} />}
             </CfgField>
             {/* v0.9.847 — ⧉ Çoğalt / × Sil (MetricQueryEditor ile tek dil). */}
             <div className="row-actions">
@@ -185,7 +185,7 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
                   ((A OR B) AND C, gap-2); düz oluşturucu VARSAYILAN. Filtre
                   çubuğu FAZ 4: düz satır FilterBar çipleri, gruplu aynen. */}
               {!grouped ? (
-                <ExploreFilterChips value={q.filters} onChange={f => onChange({ ...q, filters: f })}
+                <ExploreFilterChips service={q.scope} value={q.filters} onChange={f => onChange({ ...q, filters: f })}
                   recentKey="explore-recent-filters" suggestedValues={EXPLORE_STATIC_SEEDS} />
               ) : (
                 <FilterGroupBuilder value={q.filterGroup ?? { join: 'AND', filters: [] }}

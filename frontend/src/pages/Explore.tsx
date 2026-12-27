@@ -35,7 +35,7 @@ import {
   type BuilderState, type PivotPair, defaultBuilderState, blankQuery, nextLetter,
   duplicateQueryAt,
   produces, effectiveFilters, builderDesc, MAX_QUERIES,
-  effectiveTopN, TOP_N_OPTIONS, EXPLORE_COMPARE, compareLabel, vizDisabledFor, queryDesc, queryUnit } from './explore/model';
+  effectiveTopN, TOP_N_OPTIONS, EXPLORE_COMPARE, compareLabel, vizDisabledFor, queryDesc, queryUnit, serviceOfFilters } from './explore/model';
 import { encodeBuilder, seedFromLegacyParams } from './explore/urlCodec';
 import {
   hasMeaningfulParams, exploreQuerySig, nextExploreKey, type ExploreKeyState,
@@ -1153,7 +1153,7 @@ name ~ checkout`}
               })}
               <span style={VDIV} />
               <span style={{ color: 'var(--text2)', fontSize: 12 }}>{tn('exploreP.shape')}</span>
-              <SplitByPicker value={repeatGroupBy} onChange={setRepeatGroupBy} />
+              <SplitByPicker value={repeatGroupBy} service={serviceOfFilters(filters)} onChange={setRepeatGroupBy} />
               <span style={{ color: 'var(--text2)', fontSize: 12 }}>{tn('exploreP.minRepeats')}</span>
               <select value={repeatMin} onChange={e => setRepeatMin(Number(e.target.value))}>
                 {[2, 3, 5, 10, 20, 50, 100].map(n => <option key={n} value={n}>≥ {n}</option>)}

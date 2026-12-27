@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, querySignature,
+  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, querySignature, serviceContext, serviceOfFilters,
   seriesGroupLabel, dimensionLabels, queryDesc, queryUnit, compareOffsetNs, compareLabel,
   duplicateQueryAt, MAX_QUERIES,
   type BuilderQuery, type ExploreCompare, vizDisabledFor } from './model';
@@ -97,6 +97,20 @@ describe('pinnedService / pinnedOperation', () => {
   it('operation pin from a single name = chip', () => {
     expect(pinnedOperation(q({ filters: [f('name', 'GET /cart')] }))).toBe('GET /cart');
     expect(pinnedOperation(q({}))).toBe('');
+  });
+});
+
+describe('serviceOfFilters / serviceContext — önerilerin servisi', () => {
+  const kind = f('kind', 'server');
+  it('tek "=" servis çipi; birden çok ya da başka işleçte yok', () => {
+    expect(serviceOfFilters([f('resource.service.name', 'cart'), kind])).toBe('cart');
+    expect(serviceOfFilters([f('service.name', 'cart'), f('service.name', 'pay')])).toBe('');
+    expect(serviceOfFilters([f('service.name', 'cart', '!=')])).toBe('');
+  });
+  it('servis süzgeçlerin başına bir kez eklenir', () => {
+    expect(serviceContext('cart', [kind])).toEqual([f('service.name', 'cart'), kind]);
+    expect(serviceContext('cart', [f('service.name', 'cart')])).toEqual([f('service.name', 'cart')]);
+    expect(serviceContext('', [kind])).toEqual([kind]);
   });
 });
 

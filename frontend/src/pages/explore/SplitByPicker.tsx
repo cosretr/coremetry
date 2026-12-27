@@ -7,7 +7,9 @@ import { Button, Chip } from '@/components/ui';
 import { api } from '@/lib/api';
 import { scopedKey } from '@/lib/useAttributeKeys';
 import { MAX_SPLIT_KEYS } from '@/lib/splitKeys';
+import { useDebouncedValue } from '@/lib/perf/useDebouncedValue';
 import { useT } from '@/lib/i18n';
+import { serviceContext } from './model';
 import { SUGGESTED_GROUPBY } from './presets';
 
 // SplitByPicker — group-by chips + a server-suggested key combobox
@@ -17,7 +19,8 @@ import { SUGGESTED_GROUPBY } from './presets';
 // every query row via one react-query key, 60s stale.
 
 // useSplitKeyOptions — bölme anahtarı önerileri (sunucudan, 200 anahtar tavanı).
-// Boyutlar görünümünün çubuğu da (DimensionBar) aynı listeyi okur.
+// Boyutlar görünümünün çubuğu da (DimensionBar) aynı listeyi okur. Servis
+// belliyse yalnız o servisin anahtarları; servis adı yazılırken istek atılmaz.
 export function useSplitKeyOptions(value: string[], metric?: string, service?: string): string[] {
   const metricMode = !!metric?.trim();
   // v0.9.953 (F3/Ö14c) — keşif penceresi sayfanın aralığından, BASAMAKLI.
@@ -35,9 +38,10 @@ export function useSplitKeyOptions(value: string[], metric?: string, service?: s
   // Sorgu anahtarı pencerenin İMZASI — nesnenin kendisi her render'da yeni
   // referans olurdu ve React Query onu her seferinde yeni bir sorgu sayardı.
   const winSig = JSON.stringify(attrWindow);
+  const spanService = useDebouncedValue(metricMode ? '' : service ?? '', 400);
   const keysQ = useQuery({
-    queryKey: ['attribute-keys', winSig],
-    queryFn: () => api.attributeKeys(attrWindow, 200),
+    queryKey: ['attribute-keys', winSig, spanService],
+    queryFn: () => api.attributeKeys(attrWindow, 200, spanService ? JSON.stringify(serviceContext(spanService)) : undefined),
     staleTime: 60_000,
     enabled: !metricMode,
   });
@@ -81,6 +85,7 @@ export function SplitByPicker({ value, onChange, metric, service }: {
    * olmayabilir ve VM'de sessizce hiç eşleşmezdi.
    */
   metric?: string;
+  /** Sorgunun servisi: öneriler ona göre gelir. */
   service?: string;
 }) {
   const [draft, setDraft] = useState('');

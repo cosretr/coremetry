@@ -33,9 +33,14 @@ vi.mock('@/lib/api', () => {
     serviceNames: () => Promise.resolve({ names: ['svc-a'], total: 1 }),
     attributeKeys: () => Promise.resolve([{ key: 'http.method', count: 10 }, { key: 'kind', count: 9 }]),
     attributeValues: () => Promise.resolve([{ value: 'GET', count: 3 }, { value: 'POST', count: 2 }]),
+    serviceAttributeValues: () => Promise.resolve([{ value: 'server', count: 7 }]),
     spanMetricTopN: () => Promise.resolve({ series: [] }),
     savedViews: () => Promise.resolve([]),
     listSLOs: () => Promise.resolve([]),
+    listEvents: () => Promise.resolve([]),
+    serviceDeploys: () => Promise.resolve([]),
+    operationNames: () => Promise.resolve({ names: [], total: 0 }),
+    resolveMetric: () => Promise.resolve({ series: [], exemplars: [] }),
   };
   return {
     api: new Proxy({}, {
@@ -186,6 +191,29 @@ describe('Explore süzgeç çipleri (FAZ 4)', () => {
     await waitFor(() => named('traces').length === 6, 'undo');
     expect(chips().length).toBe(2);
     expect(JSON.parse(tracesFilters(5)!).length).toBe(2);
+  }, 30000);
+
+  it('servis seçiliyken alanlar, değerler ve son kullanılanlar o servisin', async () => {
+    localStorage.setItem('explore-recent-filters', JSON.stringify([GET]));
+    const st = defaultBuilderState();
+    st.queries = [{ ...blankQuery('A'), scope: 'svc-a' }];
+    await mount(`/explore?q=${encodeURIComponent(encodeBuilder(st))}&range=1h`);
+    await waitFor(() => named('resolveMetric').length + named('spanMetricTopN').length >= 1, 'açılış');
+    expect(btn(b => (b.textContent ?? '').startsWith('⟲'))).toBeUndefined(); // başka servisin süzgeci
+    m.calls = [];
+    await addField('kind');
+    await waitFor(() => named('serviceAttributeValues').length === 1, 'servis değerleri');
+    expect(named('attributeKeys').at(-1)!.arg[2]).toBe(JSON.stringify([{ k: 'service.name', op: '=', v: ['svc-a'] }]));
+    // Göreli aralık basamaklı gider: aynı servise bakanlar tek önbellek girdisini paylaşır.
+    expect(named('serviceAttributeValues')[0].arg.slice(0, 3)).toEqual(['svc-a', 'kind', { since: '1h' }]);
+    expect(named('attributeValues').length).toBe(0);
+    expect(item('server')).toBeTruthy();
+    expect(item('consumer')).toBeUndefined(); // sabit tohum değil, gerçek değer
+    act(() => item('server')!.click());
+    outsideClick();
+    await settle();
+    expect(JSON.parse(localStorage.getItem('explore-recent-filters:svc-a') ?? '[]')).toEqual([{ k: 'kind', op: '=', v: ['server'] }]);
+    expect(JSON.parse(localStorage.getItem('explore-recent-filters')!)).toEqual([GET]);
   }, 30000);
 
   it('metrik span sorgusu: Group (AND/OR) ve Flatten çipleri korur', async () => {
