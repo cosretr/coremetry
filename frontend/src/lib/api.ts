@@ -3873,8 +3873,8 @@ export const api = {
   profile:         (id: string, signal?: AbortSignal) => get<ProfileDetail>(`/api/profiles/${id}`, signal),
   profilesForSpan: (service: string, startNs: number, endNs: number, hosts: string[] = [], signal?: AbortSignal) =>
     get<ProfileRow[] | null>(`/api/profiles/by-span?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}${hostParams(hosts)}`, signal),
-  spanHotspots: (service: string, startNs: number, endNs: number, top = 10, hosts: string[] = [], signal?: AbortSignal) =>
-    get<SpanHotspotsResponse>(`/api/profiles/by-span/hotspots?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}&top=${top}${hostParams(hosts)}`, signal),
+  spanHotspots: (service: string, startNs: number, endNs: number, top = 10, hosts: string[] = [], ids: { spanId?: string; traceId?: string } = {}, signal?: AbortSignal) =>
+    get<SpanHotspotsResponse>(`/api/profiles/by-span/hotspots?service=${encodeURIComponent(service)}&start=${startNs}&end=${endNs}&top=${top}${hostParams(hosts)}&${qs({ spanId: ids.spanId, traceId: ids.traceId })}`, signal),
   profileHotspots: (params: { service: string; type?: string; from: number; to: number; limit?: number; top?: number }) =>
     get<ProfileHotspotsResponse>(`/api/profiles/hotspots?${qs(params)}`),
 

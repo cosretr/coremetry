@@ -168,8 +168,8 @@ export const keys = {
     // 2026-11-21 — SpanDetail paneli (effect-fetch'ten taşındı).
     profiles:    (svc: string, start: number, end: number, hosts: string[]) =>
                    ['spans', 'profiles', svc, start, end, hosts] as const,
-    hotspots:    (svc: string, start: number, end: number, top: number, hosts: string[]) =>
-                   ['spans', 'hotspots', svc, start, end, top, hosts] as const,
+    hotspots:    (svc: string, start: number, end: number, top: number, hosts: string[], spanId = '', traceId = '') =>
+                   ['spans', 'hotspots', svc, start, end, top, hosts, spanId, traceId] as const,
     baselineOps: (svc: string, end: number) =>
                    ['spans', 'baseline-ops', svc, end] as const,
   },

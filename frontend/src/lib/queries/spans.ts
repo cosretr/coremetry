@@ -29,11 +29,19 @@ export function spanHosts(span: { hostName?: string; resourceAttributes?: Record
   return [...new Set(names)];
 }
 
+// Panel başlığı: örneklerin kapsamını söyler. Uzantı span'i işaretlediği
+// halde örnek yoksa (10 ms'den kısa CPU) pencereye dönüldüğü yazılır.
+export function spanHotspotsTitleKey(match: SpanHotspotsResponse['match'], span: { attributes?: Record<string, unknown> | null }) {
+  if (match === 'span') return 'trace.prof.span' as const;
+  if (match === 'trace') return 'trace.prof.trace' as const;
+  return span.attributes?.['pyroscope.profile.id'] ? 'trace.prof.windowNoSample' as const : 'trace.prof.window' as const;
+}
+
 // Span penceresindeki birleşik CPU hotspot'ları (ilk `top`).
-export function useSpanHotspots(service: string, startNs: number, endNs: number, top = 10, hosts: string[] = []) {
+export function useSpanHotspots(service: string, startNs: number, endNs: number, top = 10, hosts: string[] = [], ids: { spanId?: string; traceId?: string } = {}) {
   return useQuery<SpanHotspotsResponse | null>({
-    queryKey: keys.spans.hotspots(service, startNs, endNs, top, hosts),
-    queryFn: async ({ signal }) => (await api.spanHotspots(service, startNs, endNs, top, hosts, signal)) ?? null,
+    queryKey: keys.spans.hotspots(service, startNs, endNs, top, hosts, ids.spanId, ids.traceId),
+    queryFn: async ({ signal }) => (await api.spanHotspots(service, startNs, endNs, top, hosts, ids, signal)) ?? null,
     enabled: !!service && !!startNs,
     staleTime: 60_000,
     retry: false,

@@ -109,10 +109,45 @@ func BuildFlame(data []byte, valueIndex int) (*chstore.FlameNode, error) {
 	if valueIndex >= len(p.SampleType) {
 		valueIndex = 0
 	}
+	return flameFrom(p, valueIndex, func(*profile.Sample) bool { return true }), nil
+}
 
+// SpanFlames — aynı profilin üç kapsamı. Kimlik verilmemişse ya da hiçbir
+// örnek taşımıyorsa Span / Trace ağacının değeri 0'dır.
+type SpanFlames struct{ Window, Trace, Span *chstore.FlameNode }
+
+// BuildSpanFlames splits a profile by the profile_id / trace_id sample labels
+// that Pyroscope's OpenTelemetry extension writes.
+func BuildSpanFlames(data []byte, spanID, traceID string) (*SpanFlames, error) {
+	if !IsPprof(data) {
+		w, err := BuildFlameFromCollapsed(data)
+		return &SpanFlames{Window: w, Trace: &chstore.FlameNode{}, Span: &chstore.FlameNode{}}, err
+	}
+	p, err := profile.ParseData(data)
+	if err != nil {
+		return nil, err
+	}
+	labelled := func(key, id string) func(*profile.Sample) bool {
+		return func(s *profile.Sample) bool {
+			for _, v := range s.Label[key] {
+				if id != "" && strings.EqualFold(v, id) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return &SpanFlames{
+		Window: flameFrom(p, 0, func(*profile.Sample) bool { return true }),
+		Trace:  flameFrom(p, 0, labelled("trace_id", traceID)),
+		Span:   flameFrom(p, 0, labelled("profile_id", spanID)),
+	}, nil
+}
+
+func flameFrom(p *profile.Profile, valueIndex int, keep func(*profile.Sample) bool) *chstore.FlameNode {
 	root := &chstore.FlameNode{Name: "root"}
 	for _, s := range p.Sample {
-		if len(s.Value) <= valueIndex {
+		if len(s.Value) <= valueIndex || !keep(s) {
 			continue
 		}
 		v := s.Value[valueIndex]
@@ -151,7 +186,7 @@ func BuildFlame(data []byte, valueIndex int) (*chstore.FlameNode, error) {
 		// Self-time on the leaf
 		cur.Self += v
 	}
-	return root, nil
+	return root
 }
 
 func findChild(n *chstore.FlameNode, name, file string, line int64) *chstore.FlameNode {

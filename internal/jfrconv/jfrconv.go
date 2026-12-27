@@ -42,6 +42,7 @@ var ErrBadJFR = errors.New("jfr could not be converted")
 
 type Input struct {
 	JFR        []byte
+	Labels     []byte // açılmış "labels" parçası; boş olabilir
 	Start      time.Time
 	Duration   time.Duration
 	SampleRate int64 // Hz
@@ -144,9 +145,15 @@ func units(s ...string) []*profile.ValueType {
 }
 
 func convert(in Input) ([]Output, error) {
+	// nil verilirse ayrıştırıcı span ve trace kimliğini de düşürür. Kimlik JFR'ın
+	// içindedir; bu parça yalnız adları taşır, bozuksa profil yine yazılır.
+	labels := &pprof.LabelsSnapshot{}
+	if labels.UnmarshalVT(in.Labels) != nil {
+		labels = &pprof.LabelsSnapshot{}
+	}
 	res, err := pprof.ParseJFR(in.JFR, &pprof.ParseInput{
 		StartTime: in.Start, EndTime: in.Start.Add(in.Duration), SampleRate: in.SampleRate,
-	}, nil)
+	}, labels)
 	if err != nil {
 		return nil, err
 	}

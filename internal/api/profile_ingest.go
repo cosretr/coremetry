@@ -192,7 +192,7 @@ func (h *profileIngest) pyroscope(w http.ResponseWriter, r *http.Request) {
 
 // jfr — base'in üstüne tip başına bir satır yazar.
 func (h *profileIngest) jfr(w http.ResponseWriter, r *http.Request, base chstore.Profile, tags []pyroscopeTag, boundary string) {
-	rec, status, msg := readJFR(r.Body, boundary)
+	rec, labels, status, msg := readJFR(r.Body, boundary)
 	if status != 0 {
 		http.Error(w, msg, status)
 		return
@@ -201,7 +201,7 @@ func (h *profileIngest) jfr(w http.ResponseWriter, r *http.Request, base chstore
 	if rate < 1 || rate > 1000 {
 		rate = 100 // agent varsayılanı; 0 verilirse CPU değerleri sıfırlanır
 	}
-	outs, err := h.convert(r.Context(), jfrconv.Input{JFR: rec, Start: base.StartTime, Duration: time.Duration(base.DurationNs), SampleRate: rate})
+	outs, err := h.convert(r.Context(), jfrconv.Input{JFR: rec, Labels: labels, Start: base.StartTime, Duration: time.Duration(base.DurationNs), SampleRate: rate})
 	if errors.Is(err, errConvertBusy) {
 		w.Header().Set("Retry-After", "5")
 		http.Error(w, err.Error(), http.StatusTooManyRequests)
@@ -271,45 +271,56 @@ func podFromTags(host string, tags []pyroscopeTag) (string, []pyroscopeTag) {
 	return host, tags[:min(len(tags), maxJFRLabels)]
 }
 
-// readJFR — multipart içindeki gzip'li "jfr" parçasını açar. gzip zorunlu:
-// JFR'da sağlama yok, bozuk baytı yalnız gzip'in CRC'si yakalar.
-func readJFR(body io.Reader, boundary string) (rec []byte, status int, msg string) {
+// readJFR — multipart içindeki gzip'li "jfr" parçasını (zorunlu) ve "labels"
+// parçasını (isteğe bağlı) açar. gzip zorunlu: JFR'da sağlama yok, bozuk baytı
+// yalnız gzip'in CRC'si yakalar.
+func readJFR(body io.Reader, boundary string) (rec, labels []byte, status int, msg string) {
+	fail := func(status int, msg string) ([]byte, []byte, int, string) { return nil, nil, status, msg }
 	raw, err := io.ReadAll(io.LimitReader(body, maxJFRBody+1))
 	if err != nil {
-		return nil, http.StatusBadRequest, "request body could not be read"
+		return fail(http.StatusBadRequest, "request body could not be read")
 	}
 	if len(raw) > maxJFRBody {
 		// Okunmadan cevap verilirse bağlantı kopar ve agent bunu ağ hatası sayıp yeniden dener.
 		_, _ = io.Copy(io.Discard, io.LimitReader(body, maxProfileBody))
-		return nil, http.StatusRequestEntityTooLarge, "profile body is too large"
+		return fail(http.StatusRequestEntityTooLarge, "profile body is too large")
 	}
 	if boundary == "" {
-		return nil, http.StatusBadRequest, "multipart boundary is missing"
+		return fail(http.StatusBadRequest, "multipart boundary is missing")
 	}
 	mr := multipart.NewReader(bytes.NewReader(raw), boundary)
+	found := false
 	for i := 0; i < maxJFRParts; i++ {
 		part, err := mr.NextPart()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, http.StatusBadRequest, "multipart body is malformed"
+			return fail(http.StatusBadRequest, "multipart body is malformed")
 		}
-		if part.FormName() != "jfr" {
+		name := part.FormName()
+		if name != "jfr" && name != "labels" {
 			continue
 		}
 		z, err := gzip.NewReader(part)
 		if err != nil {
-			return nil, http.StatusBadRequest, "jfr part is not gzip"
+			return fail(http.StatusBadRequest, name+" part is not gzip")
 		}
-		rec, err := io.ReadAll(io.LimitReader(z, maxJFRBytes+1))
-		if len(rec) > maxJFRBytes {
-			return nil, http.StatusRequestEntityTooLarge, "jfr recording is too large"
+		data, err := io.ReadAll(io.LimitReader(z, maxJFRBytes+1))
+		if len(data) > maxJFRBytes {
+			return fail(http.StatusRequestEntityTooLarge, name+" part is too large")
 		}
 		if err != nil {
-			return nil, http.StatusBadRequest, "jfr part is corrupt"
+			return fail(http.StatusBadRequest, name+" part is corrupt")
 		}
-		return rec, 0, ""
+		if name == "jfr" {
+			rec, found = data, true
+		} else {
+			labels = data
+		}
 	}
-	return nil, http.StatusUnsupportedMediaType, "multipart body has no jfr part"
+	if !found {
+		return fail(http.StatusUnsupportedMediaType, "multipart body has no jfr part")
+	}
+	return rec, labels, 0, ""
 }

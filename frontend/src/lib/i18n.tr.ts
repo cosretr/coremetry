@@ -2751,6 +2751,10 @@ export const TR: Record<string, string> = {
   'endpoint.opcard.code.matchNote': 'Eşleşmeler sezgisel: aynı tür + koddaki literal rota / topic / Feign istemci adı ya da türünün tek çağrısı. Yalnız alan adı ve tipi — değer yok.',
   // v0.10.1514 — trace başlığı (A): ölçü kümesi + kimlik satırı.
   'trace.hdr.summary':     'Trace özeti',
+  'trace.prof.span': "Bu span'in metotları ({n} profil)",
+  'trace.prof.trace': "Bu isteğin metotları ({n} profil)",
+  'trace.prof.window': "Span penceresindeki metotlar ({n} profil)",
+  'trace.prof.windowNoSample': "Span'e ait örnek yok, penceredeki metotlar ({n} profil)",
   'trace.jump.err':   'İlk hata · {svc}',
   'trace.jump.slow':  'En yavaş çağrı · {d}',
   'trace.critOnly':  'Yalnız kritik yol',

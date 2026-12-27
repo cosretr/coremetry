@@ -7464,6 +7464,8 @@ export interface ProfileHotspotsResponse {
 // asks for when an operator selects a span. Same row shape,
 // smaller cap (top 10) since it lives in the side panel.
 export interface SpanHotspotsResponse {
+  /** Örneklerin kapsamı: span'in kendisi, isteğin tamamı ya da zaman penceresi. */
+  match: 'span' | 'trace' | 'window';
   profilesUsed: number;
   profilesFailed: number;
   totalSamples: number;

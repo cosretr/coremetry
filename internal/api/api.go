@@ -815,7 +815,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/spans/bubbleup", s.spanBubbleUp)
 	mux.HandleFunc("GET /api/profiles", s.listProfiles)
 	mux.HandleFunc("GET /api/profiles/by-span", s.profilesForSpan)
-	mux.HandleFunc("GET /api/profiles/by-span/hotspots", s.profileHotspotsForSpan)
 	mux.HandleFunc("GET /api/profiles/hotspots", s.profileHotspots)
 	mux.HandleFunc("GET /api/profiles/{id}", s.getProfile)
 	// Errors Inbox — stateful exception groups (read = any, write = admin)
@@ -4131,64 +4130,6 @@ func (s *Server) profileHotspots(w http.ResponseWriter, r *http.Request) {
 			"totalSamples":   merged.Value,
 			"earliest":       earliest.UnixNano(),
 			"latest":         latest.UnixNano(),
-			"hotspots":       hotspots,
-			"breakdown":      breakdown,
-		}, nil
-	})
-}
-
-// profileHotspotsForSpan returns the aggregated method
-// hotspots + leaf-time breakdown across every profile that
-// overlapped a span's window. Lets the trace-detail panel show
-// "where did this span's time actually go" without forcing the
-// operator to open one of the linked profiles. Cached 30s
-// keyed on (service, start, end) — span windows are immutable.
-func (s *Server) profileHotspotsForSpan(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	startNs, _ := strconv.ParseInt(q.Get("start"), 10, 64)
-	endNs, _ := strconv.ParseInt(q.Get("end"), 10, 64)
-	service := q.Get("service")
-	top := parseInt(q.Get("top"), 10)
-	if service == "" || startNs == 0 || endNs == 0 {
-		http.Error(w, "service, start, end query params required", http.StatusBadRequest)
-		return
-	}
-	hosts := q["host"]
-	key := fmt.Sprintf("profile-hotspots-byspan:v2:%s:%d:%d:%d:%q", service, startNs, endNs, top, hosts)
-	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		merged := &chstore.FlameNode{Name: "root"}
-		parsed, failed := 0, 0
-		// v0.5.340 — single CH round-trip + streaming parse.
-		// Replaces the prior N+1 pattern (FindProfilesForSpan +
-		// GetProfileBytes per row) and the per-request RAM
-		// double-buffer.
-		err := s.store.IterateProfilesForSpan(ctx, service,
-			time.Unix(0, startNs), time.Unix(0, endNs), hosts,
-			func(p chstore.ProfilePayload) error {
-				flame, perr := profileconv.BuildFlameAuto(p.Bytes)
-				if perr != nil || flame == nil {
-					failed++
-					return nil
-				}
-				profileconv.MergeFlame(merged, flame)
-				parsed++
-				return nil
-			})
-		if err != nil {
-			return nil, err
-		}
-		hotspots := profileconv.FlameToHotspots(merged)
-		sort.Slice(hotspots, func(i, j int) bool {
-			return hotspots[i].Self > hotspots[j].Self
-		})
-		if len(hotspots) > top {
-			hotspots = hotspots[:top]
-		}
-		breakdown := profileconv.FlameCategoryBreakdown(merged)
-		return map[string]any{
-			"profilesUsed":   parsed,
-			"profilesFailed": failed,
-			"totalSamples":   merged.Value,
 			"hotspots":       hotspots,
 			"breakdown":      breakdown,
 		}, nil

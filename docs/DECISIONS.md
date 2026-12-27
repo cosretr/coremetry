@@ -19187,3 +19187,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - pprof'un ilk değeri her tipte sayıdır (ekranlar yalnız onu okur); ikinci değer ns ya da bayttır.
 - **Span paneli "Top methods" yalnız `cpu` toplar** ve profili pod adıyla eşler (`k8s.pod.name`, `host.name`; büyük/küçük harf ve alan adı farkı sayılmaz). Adı olmayan profil ya da span'de pod'a bakılmaz.
 - `/ingest` kimliksiz kalır (operatör); ingest rolü olmayan pod 501 döner.
+
+## 2026-12-27 — Span'den profile: örnekteki kimlik, yeni tablo yok
+- JFR olayındaki span ve trace kimliği pprof etiketine (`profile_id`, `trace_id`) yazılır; "labels" parçası yalnız adları taşır. Uygulamaya `otel-profiling-java` uzantısı gerekir.
+- Span paneli en dar eşleşmeyi gösterir ve hangisi olduğunu başlıkta yazar: span'in örnekleri, yoksa isteğin tamamı, yoksa zaman penceresi. Uzantı varsayılanda yalnız giriş
+  span'ini işaretlediği için alt span isteğin tamamını gösterir; uygulamanın başka thread'e geçen işi işaretsizdir.
+- Eşleme okurken yapılır (pod, pencere, en çok 20 profil). Uzantı yoksa davranış değişmez.

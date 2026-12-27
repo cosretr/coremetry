@@ -26,7 +26,7 @@ import { useDBStmtDetail } from '@/lib/queries/databases'; // v0.10.1956
 import { useT, useLang } from '@/lib/i18n';
 import { BreakdownBar, KindBadge } from './KindBadge';
 import { useEntityEnabled, useEntityPaths, useStackFrameLinks } from '@/lib/queries';
-import { useSpanProfiles, useSpanHotspots, spanHosts, useSpanBaselineP50 } from '@/lib/queries/spans';
+import { useSpanProfiles, useSpanHotspots, spanHosts, spanHotspotsTitleKey, useSpanBaselineP50 } from '@/lib/queries/spans';
 import { useTracePanelLogs } from '@/lib/queries/logs';
 import { StackTrace } from './StackTrace';
 import { runningVersion } from '@/lib/runningVersion'; // v0.10.590
@@ -110,7 +110,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
   // few profiles whose sample window touched this span. Lets
   // the operator see "what burned CPU during this span" inline,
   // without leaving the trace.
-  const hotspotsQ = useSpanHotspots(span.serviceName, span.startTime, span.endTime, 10, spanHosts(span));
+  const hotspotsQ = useSpanHotspots(span.serviceName, span.startTime, span.endTime, 10, spanHosts(span), { spanId: span.spanId, traceId: span.traceId });
   const spanHotspots: SpanHotspotsResponse | null = hotspotsQ.data ?? null;
 
   // Trace-to-logs: fetch logs for the whole trace, not just
@@ -570,7 +570,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
             attribution per-row at this granularity, so it
             opens the most recent profile in the window). */}
         {spanHotspots && spanHotspots.profilesUsed > 0 && spanHotspots.hotspots.length > 0 && (
-          <Section wide title={`Top methods in span window (${spanHotspots.profilesUsed} profiles merged)`}>
+          <Section wide title={tr(spanHotspotsTitleKey(spanHotspots.match, span)).replace('{n}', String(spanHotspots.profilesUsed))}>
             <BreakdownBar b={spanHotspots.breakdown} />
             {/* v0.10.945 (tablo standardı T1) — statik tablo: sunucu top=10 döner,
                 sıra örnek sayısı (sıralanmaz). Yüzde hücresinin nowrap'i

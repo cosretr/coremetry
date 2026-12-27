@@ -2708,6 +2708,10 @@ export const EN: Record<string, string> = {
   // v0.10.1514 — trace başlığı (A): ölçü kümesi + kimlik satırı.
   'trace.hdr.summary':     'Trace summary',
   // v0.10.1953 — hızlı atlama çipleri.
+  'trace.prof.span': "Top methods in this span ({n} profiles)",
+  'trace.prof.trace': "Top methods in this request ({n} profiles)",
+  'trace.prof.window': "Top methods in span window ({n} profiles merged)",
+  'trace.prof.windowNoSample': "No samples for this span, top methods in its window ({n} profiles)",
   'trace.jump.err':   'First error · {svc}',
   'trace.jump.slow':  'Slowest call · {d}',
   'trace.critOnly':  'Critical path only',

@@ -27,12 +27,21 @@ func TestMain(m *testing.M) {
 
 func fixtureJFR(t *testing.T) []byte {
 	t.Helper()
-	b, err := os.ReadFile("testdata/java-agent-2.10.0.multipart")
+	return fixturePart(t, "java-agent-2.10.0.multipart", "jfr")
+}
+
+func fixturePart(t *testing.T, file, part string) []byte {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	bd := strings.TrimPrefix(string(b[:bytes.IndexByte(b, '\r')]), "--")
-	p, err := multipart.NewReader(bytes.NewReader(b), bd).NextPart()
+	mr := multipart.NewReader(bytes.NewReader(b), bd)
+	p, err := mr.NextPart()
+	for err == nil && p.FormName() != part {
+		p, err = mr.NextPart()
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,4 +186,30 @@ func loopJFR(j []byte) []byte {
 	binary.BigEndian.PutUint64(y[16:], uint64(a))
 	binary.BigEndian.PutUint64(y[8:], uint64(len(y)))
 	return y
+}
+
+// Örnekler span ve trace kimliğini taşır; "labels" parçası yoksa da kimlik düşmez.
+func TestConvertKeepsSpanIdentity(t *testing.T) {
+	const f = "java-agent-2.10.0-span.multipart"
+	in := input(fixturePart(t, f, "jfr"))
+	for name, labels := range map[string][]byte{"labels ile": fixturePart(t, f, "labels"), "labels yok": nil, "labels bozuk": []byte("\xff\xff\xff")} {
+		in.Labels = labels
+		out, err := Convert(context.Background(), in)
+		if err != nil || len(out) != 1 {
+			t.Fatalf("%s: %v, %d profil", name, err, len(out))
+		}
+		p, err := profile.ParseData(out[0].Pprof)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, s := range p.Sample {
+			got[strings.Join(s.Label["profile_id"], "")+"/"+strings.Join(s.Label["trace_id"], "")] = true
+		}
+		for _, want := range []string{"00000000000000a1/00000000000000110000000000000022", "00000000000000b2/00000000000000330000000000000044", "/"} {
+			if !got[want] {
+				t.Errorf("%s: %q yok, bulunan %v", name, want, got)
+			}
+		}
+	}
 }
