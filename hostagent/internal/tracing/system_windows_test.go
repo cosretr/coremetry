@@ -61,9 +61,10 @@ func TestWindowsWatchLog(t *testing.T) {
 	go func() {
 		ended <- watchLog(ctx, "Application", eventQuery(source, time.Unix(0, 0), 76, 77), func(e Event) { heard <- e })
 	}()
-	// Two in a row: the second one needs the signal to be ready again.
-	for range 2 {
-		time.Sleep(2 * time.Second)
+	// Two in a row: the second one needs the signal to be ready again, also
+	// after a while without an entry.
+	for _, quiet := range []time.Duration{2 * time.Second, 12 * time.Second} {
+		time.Sleep(quiet)
 		start := time.Now()
 		write("77")
 		select {
@@ -71,7 +72,7 @@ func TestWindowsWatchLog(t *testing.T) {
 			if e.ID != 77 || e.Pool != "test pool" || time.Since(e.Time) > time.Minute {
 				t.Errorf("heard %+v", e)
 			}
-			if d := time.Since(start); d > watchPoll/2 {
+			if d := time.Since(start); d > 5*time.Second {
 				t.Errorf("heard only after %s", d)
 			}
 		case err := <-ended:

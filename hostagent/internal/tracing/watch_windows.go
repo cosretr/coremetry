@@ -25,10 +25,6 @@ const (
 	evtRenderEventXML          = 1
 )
 
-// watchPoll — the subscription is asked this often even without a signal, in
-// case one got lost between reading and resetting. It costs one call.
-const watchPoll = 10 * time.Second
-
 // WatchCrashes subscribes to the System log: Windows wakes it up, nothing is
 // polled and no tool is started.
 func (s *server) WatchCrashes(ctx context.Context, seen func(Event)) error {
@@ -65,12 +61,13 @@ func watchLog(ctx context.Context, channel, query string, seen func(Event)) erro
 	}
 	defer evtClose(sub)
 	for {
-		if _, err := windows.WaitForMultipleObjects([]windows.Handle{ended, signal}, false, uint32(watchPoll/time.Millisecond)); err != nil {
+		if _, err := windows.WaitForMultipleObjects([]windows.Handle{ended, signal}, false, windows.INFINITE); err != nil {
 			return fmt.Errorf("WaitForMultipleObjects: %w", err)
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		// Before reading: what comes in from here on sets it again.
 		if err := windows.ResetEvent(signal); err != nil {
 			return fmt.Errorf("ResetEvent: %w", err)
 		}
@@ -87,7 +84,10 @@ func drain(sub uintptr, seen func(Event)) error {
 		var n uint32
 		r, _, e := procEvtNext.Call(sub, uintptr(len(batch)), uintptr(unsafe.Pointer(&batch[0])), 0, 0, uintptr(unsafe.Pointer(&n)))
 		if r == 0 {
-			if errors.Is(e, windows.ERROR_NO_MORE_ITEMS) || errors.Is(e, windows.ERROR_TIMEOUT) {
+			// ERROR_INVALID_OPERATION is what Windows says instead of "no more"
+			// when it has said that already (seen on Windows Server 2022): the
+			// last read took what this signal was for.
+			if errors.Is(e, windows.ERROR_NO_MORE_ITEMS) || errors.Is(e, windows.ERROR_TIMEOUT) || errors.Is(e, windows.ERROR_INVALID_OPERATION) {
 				return nil
 			}
 			return fmt.Errorf("EvtNext: %w", e)
