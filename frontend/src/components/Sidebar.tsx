@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n';
 import { getRaw, setRaw, getItem, setItem, STORAGE_KEYS } from '@/lib/storage';
 import { TelescopeIcon } from './TelescopeIcon';
 import {
-  Inbox, Boxes, Webhook, Workflow, Database, ClipboardList,
+  Activity, Inbox, Boxes, Webhook, Workflow, Database, ClipboardList,
   MessageSquare, ListTree, ChartSpline, ScrollText, Compass, BookText,
   LayoutDashboard, Bell, Target, CircleGauge, Hash, Eye,
   Sparkles, LayoutGrid, FileClock, Terminal, Code, Server, Bug, Flag, Rocket, Globe, HardDrive, Flame, type LucideIcon,
@@ -63,6 +63,9 @@ type NavGroup = {
 // of the eye), then the services / signals they investigate
 // with, then the meta-operations (alerts, admin).
 const NAV_GROUPS: NavGroup[] = [
+  // 2026-12-28 — operatör: "Şu an" menünün en üstünde, grupsuz; açılış sayfası
+  // Servisler olarak kalır (App.tsx HomeRedirect).
+  { titleKey: '', items: [{ href: '/now', label: 'nav.now', icon: Activity, newUntil: '2027-01-28' }] },
   // Inbox lives ungrouped above everything else (v0.5.214) —
   // it's the daily landing surface for "anything needing a
   // human", so it shouldn't sit inside the Triage group with

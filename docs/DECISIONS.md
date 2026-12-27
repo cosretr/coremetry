@@ -19241,3 +19241,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Tablo** (`coremetry/WindowedRows`): 100'den uzun listede yalnız görünen satırlar kurulur, kaydırıcı sayfanın kendisidir. Bedeli: tarayıcının Ctrl+F'i çizilmemiş satırı bulmaz; sayfanın arama kutusu bütün listeyi süzer.
 - **Ölçüm** (yapay veri, prod değil): 2.550 host, sorgu başına 400 ms varsayımıyla liste okuması 3,7 sn (35 sorgu), Redis'ten 1 ms. jsdom'da 2.200 satır ve 20 cluster: ilk satırlar ~3,2 sn → ~0,4 sn.
 - **Değişmedi:** listenin 2000 satır tavanı; kesildiğini sayfa cümlesi yazar.
+
+## 2026-12-28 — "Şu an" sayfası: ne bozuk, ne zamandır, o sırada ne yayınlandı
+- **Operatör:** taslağı gördü, "Şu an olsun ama herkes bir süre daha servisler ile açılsın". Sayfa `/now`, menünün en üstünde; açılış rotası `/services` olarak **kalır**.
+- **Tek liste:** açık P1 Problem'ler (Problems listesinin ve rozetinin önbellek girdisi) + trafiği kesilen ve kötüleşen servisler. Kıyas `/shift`'in kıyasıdır, eşik eklenmedi: hatalı span payı +1 puan, P99 +%25, trafik −%90; önceki eş-boy dönemle. "Kıyas yok" etiketi yok (operatör istemedi).
+- **Yalnız trafiği artan** servis bozuk sayılmaz, kapalı bölümde durur. Pencere içinde bozulup düzelen servis "Düzelenler"e iner.
+- **Başlangıç anı:** ölçünün, önceki dönem ile bu pencerenin ortalamalarının ortasını geçtiği dönemin ilk 5 dakikalık dilimi; tek dilimlik ara dönemi bölmez. Pencere başında zaten bozuksa süre "en az" diye yazılır.
+- **Yayın neden ilan edilmez:** yalnız başlangıçtan önceki yarım saatteki yayın ve arası yazılır.
+- **Triyaj Problems'te kalır:** sayfada atama, kapatma ve sayaç kutusu yok; kronik kayıtlar oraya bağlanır.
+- **Maliyet:** `GET /api/now` 60 sn önbellekli; okumalar `service_summary_5m` iki kez, exception grupları bir kez, yayın listesi bir kez. Ham span taranmaz. Varsayılan 1 saatlik görünüm yalnız sayfa son 24 saatte açıldıysa önden ısıtılır. Çağıran servisler satır açılınca okunur. Prod'da ölçülmedi.
