@@ -44,6 +44,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	base := filepath.Join(os.Getenv("SystemDrive")+`\`, "CoremetryIIS")
 	w := &iisIT{t: t, base: base, ports: map[string]int{orders: 8201, pay: 8202, other: 8203, foreign: 8204, crash: 8205}}
 	w.provision()
+	w.joinPages()
 	sink := startTraceSink(t)
 
 	cfgPath := filepath.Join(base, "data", "agent.yaml")
@@ -135,6 +136,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	for pool, v := range itTargets {
 		w.seesTarget(pool, v)
 	}
+	w.joins(sink)
 
 	// 3. One out, one in, restart now: only the new one is restarted.
 	pids = w.pids()
@@ -150,13 +152,30 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	}
 	w.untouched("pools select", before, other, foreign)
 
-	// 4. An application that crashes under tracing loses it by itself.
+	// 4. An application that crashes under tracing loses it by itself, and in
+	// time: IIS closes a pool at the fifth crash within five minutes. Nothing
+	// waits here between two crashes, and nobody but the agent does anything.
 	if _, env := w.hit(crash); env != "itcrash" {
 		t.Fatalf("%s: OTEL_SERVICE_NAME = %q after the restart", crash, env)
 	}
-	for range 3 {
-		pid, _ := w.hit(crash)
+	crashes, began := 0, time.Now()
+	for {
+		pid, env := w.hit(crash)
+		if env == "" {
+			break
+		}
+		if crashes == 4 {
+			t.Fatalf("%s still starts with the variables after %d crashes in %s: the next one closes it", crash, crashes, time.Since(began).Round(time.Second))
+		}
 		w.crash(pid)
+		crashes++
+	}
+	t.Logf("RESULT %s runs without tracing after %d crashes in %s", crash, crashes, time.Since(began).Round(100*time.Millisecond))
+	if crashes < 3 {
+		t.Errorf("%s was taken back after only %d crashes", crash, crashes)
+	}
+	if out, err := exec.Command(appcmdPath(), "list", "apppool", crash, "/text:state").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "Started" {
+		t.Errorf("%s after the crashes: %s (%v)", crash, out, err)
 	}
 	m, err := mgr.Connect()
 	if err != nil {
@@ -166,12 +185,6 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	s, err := m.OpenService(ServiceName)
 	if err != nil {
 		t.Fatal(err)
-	}
-	restartService(t, s) // a round now, not within five minutes
-	for end := time.Now().Add(2 * time.Minute); w.pool(crash).Env["COR_PROFILER"] != ""; time.Sleep(2 * time.Second) {
-		if time.Now().After(end) {
-			t.Fatalf("%s still has the variables after three crashes", crash)
-		}
 	}
 	w.waitState(installed, crash, "geri-al")
 	if x := w.pool(orders); x.Env["COR_PROFILER"] == "" {
@@ -188,10 +201,13 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	w.sameProcesses("disable", pids)
 	w.untouched("disable", before, other, foreign, pay)
 	for _, p := range []string{orders, crash} {
-		if x := w.pool(p); len(x.Env) > 0 || !x.KeepOnChange {
+		x := w.pool(p)
+		// The crashing pool may have restarted late enough after it was taken
+		// back to be what it was already.
+		if len(x.Env) > 0 || p == orders && !x.KeepOnChange {
 			t.Errorf("%s after disable: %+v", p, x)
 		}
-		if !strings.Contains(out, "  "+p+": ") {
+		if x.KeepOnChange && !strings.Contains(out, "  "+p+": ") {
 			t.Errorf("disable does not name %s", p)
 		}
 	}
@@ -413,16 +429,17 @@ func (w *iisIT) waitState(exe, pool, state string) {
 const traceSinkAddr = "127.0.0.1:14319"
 
 // traceSink is the central Collector: it takes OTLP/HTTP and remembers which
-// service sent spans for which pool.
+// service sent spans for which pool, and the spans of joins.
 type traceSink struct {
-	mu   sync.Mutex
-	seen map[[2]string]bool
-	bad  error
+	mu    sync.Mutex
+	seen  map[[2]string]bool
+	spans map[string][]joinSpan // by trace ID, only of the traces in joinTraces
+	bad   error
 }
 
 func startTraceSink(t *testing.T) *traceSink {
 	t.Helper()
-	s := &traceSink{seen: map[[2]string]bool{}}
+	s := &traceSink{seen: map[[2]string]bool{}, spans: map[string][]joinSpan{}}
 	l, err := net.Listen("tcp", traceSinkAddr)
 	if err != nil {
 		t.Fatal(err)
@@ -455,6 +472,7 @@ func (s *traceSink) take(b []byte) {
 			}
 		}
 		s.seen[key] = true
+		s.keep(key[0], rs)
 	}
 }
 

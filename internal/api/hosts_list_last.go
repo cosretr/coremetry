@@ -50,10 +50,9 @@ type storedErr struct {
 func (e storedErr) Error() string        { return e.msg }
 func (e storedErr) Is(target error) bool { return e.upstream && target == errUpstream }
 
-// hostListComplete — SAF. keep_unread leaves no value and no total wrong, only
-// the choice of the rows at the cap: such a list is kept like a complete one.
+// hostListComplete — SAF. Every part of the page was read.
 func hostListComplete(l *HostList) bool {
-	return l != nil && !slices.ContainsFunc(l.Gaps, func(g string) bool { return g != hostsGapKeep })
+	return l != nil && len(l.Gaps) == 0
 }
 
 // hostListCurrent — SAF. Every value and every reporting host is there; only
@@ -61,14 +60,14 @@ func hostListComplete(l *HostList) bool {
 // older whole list, so this one is shown and cached, but never kept as complete.
 func hostListCurrent(l *HostList) bool {
 	return l != nil && !slices.ContainsFunc(l.Gaps, func(g string) bool {
-		return g != hostsGapOlder && g != hostsGapSeen && g != hostsGapKeep
+		return g != hostsGapOlder && g != hostsGapSeen
 	})
 }
 
 // hostsLastKey — SAF: source and range length for a range that ends about now,
 // the range itself for one in the past.
 func hostsLastKey(source string, from, to, now time.Time) string {
-	const prefix = "hosts-last:v1:"
+	const prefix = "hosts-last:v2:"
 	if d := now.Sub(to); d <= hostsLastNear && d >= -hostsLastNear {
 		return prefix + source + ":live:" + to.Sub(from).Round(cacheKeyGrid).String()
 	}

@@ -3768,6 +3768,9 @@ export const TR: Record<string, string> = {
   'inbox.capSort.evidence': 'kanıt', // v0.10.2395
   'inbox.empty.noise': 'Bu görünümde satır yok — şu an açık olanlar arasında “problem değil” olarak işaretlediğin bir imza yok',
   'inbox.empty.facet': 'Kuyruk boş — daha fazlasını görmek için öncelik / tür süzgecini genişlet',
+  'inbox.empty.chronic': 'Kronik grup yok',
+  'inbox.empty.chronicOff': 'Eski P1 kuralı açık, Kronik ayrılmıyor. Settings > Anomaly > Exception triyajı bölümünden değiştirebilirsin',
+  'inbox.st.chronic.title': 'Uzun süredir az az gelen hata grupları. P1 hacim eşiğini (Settings > Anomaly) zamanla geçtiler, ama yeni değiller ve hızlanmadılar.',
   'inbox.empty.none': 'Kuyruk boş — şu an ilgini bekleyen bir şey yok',
   'inbox.selectAll': 'Görünen satırların hepsini seç',
   'inbox.selectRow': 'Seç: {t}',
@@ -3828,7 +3831,7 @@ export const TR: Record<string, string> = {
   'inbox.bd.fam.user_rule': "Kullanıcı alarm kuralı",
   'inbox.bd.fam.other': "Diğer",
   // v0.10.2476 — durum pivotu (Açık · Kapanan · Susturulan · Tümü) + Kapanan görünümü.
-  'inbox.st.open': 'Açık', 'inbox.st.closed': 'Kapanan', 'inbox.st.ignored': 'Susturulan', 'inbox.st.all': 'Tümü',
+  'inbox.st.open': 'Açık', 'inbox.st.chronic': 'Kronik', 'inbox.st.closed': 'Kapanan', 'inbox.st.ignored': 'Susturulan', 'inbox.st.all': 'Tümü',
   'inbox.col.closedAt': 'Kapandı',
   'inbox.closed.lasted': '{d} sürdü',
   'inbox.closed.at': 'kapandı',
@@ -3917,6 +3920,7 @@ export const TR: Record<string, string> = {
   'inbox.kind.anomaly': 'Sinyal', 'inbox.kind.incident': 'Incident',
   'inbox.kindPl.httperror': 'HTTP hataları', // v0.10.2486 — tür facet'i (çoğul; diğerleri nav.* adları)
   'inbox.count.none': 'Açık problem yok.',
+  'inbox.count.chronic': '{n} kronik grup. Açık kalırlar, P1 sayılmaz ve bildirim göndermezler.',
   'inbox.count': '{n} açık problem: {p1} P1, {p2} P2, {p3} P3.',
   'inbox.count.oldest': ' En eskisi {d} açık.',
   'inbox.openFor.d': '{n} gündür', 'inbox.openFor.h': '{n} saattir', 'inbox.openFor.m': '{n} dakikadır',
@@ -7189,10 +7193,8 @@ export const TR: Record<string, string> = {
   'hosts.say.past': "Geçmiş aralık: node'lara ve açık problemlere bakılmadı, onlar şu anı gösterir.",
   'hosts.say.clamped': "Liste seçili aralığın yalnız son 6 saatini okur.",
   'hosts.say.unread': "Okunamadı: {names}. Oradaki host'lar eksik ya da denetlenmemiş olabilir.",
-  'hosts.say.cut': "Liste kesildi: {total} host'un {shown} tanesi gösteriliyor; dikkat isteyenler ve veri göndermeyenler önce alındı.",
   'hosts.say.seriesCap': "Okuma tavanına ulaşıldı: bazı host'lar hiç gelmedi, gerçek sayı daha yüksek.",
   'hosts.say.older': "Aralığın eski kısmı okunamadı: veri göndermeyi bırakmış bazı host'lar eksik olabilir.",
-  'hosts.say.keep': "Liste kesilirken dikkat isteyenler okunamadı; kesilenler arasında olabilirler.",
   'hosts.say.stale': "Liste {n} dakika önceki ölçümle gösteriliyor; yeni okuma tamamlanamadı.",
   'hosts.say.cpuUnread': "CPU ölçümünün bir kısmı okunamadı; CPU değeri boş olan host'lar bundan olabilir.",
   'hosts.say.memoryUnread': "Bellek ölçümünün bir kısmı okunamadı; bellek değeri boş olan host'lar bundan olabilir.",

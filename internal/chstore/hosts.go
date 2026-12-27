@@ -149,8 +149,6 @@ func hostMetricArgs() (string, []any) {
 
 // GetHosts returns every host/pod seen in the (clamped) window,
 // busiest CPU first. cut = the read hit hostsReadLimit, so hosts are missing.
-// The page's own row cap is applied by the caller, which knows the hosts that
-// must survive it (internal/api/hosts_list.go).
 //
 // v0.8.449 review-fix: the aggregation is two-pass — the inner query
 // picks each SERVICE's latest cpu/mem/limit on the host, the outer

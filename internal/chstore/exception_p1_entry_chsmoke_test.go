@@ -48,6 +48,16 @@ func TestCHSmokeReadsExceptionP1Entry(t *testing.T) {
 	if old := read("-old"); old.P1EntryAt != 0 || old.P1EntryBy != exP1BulkHour || ExceptionP1EntryCause(old, DefaultExceptionTriage()) != "" {
 		t.Fatalf("kronik grup P1'e girdi: %d %q", old.P1EntryAt, old.P1EntryBy)
 	}
+	// Damgadan önceki satır (p1_entry_by boş): ilk yenileme P1'i hatırlar.
+	legacy := group("-legacy", now-10*day, now-day, 1000)
+	legacy.State = ExStateNew
+	if err := st.writeExceptionGroup(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	write(group("-legacy", now, now, 1))
+	if l := read("-legacy"); l.P1EntryBy != ExP1New || l.P1EntryAt != now-day {
+		t.Fatalf("eski satır ilk yenilemede düştü: %q %d", l.P1EntryBy, l.P1EntryAt)
+	}
 	write(group("-new", now, now, 1))
 	if g = read("-new"); g.P1EntryAt != now-day || g.Occurrences != 601 {
 		t.Fatalf("damga taşınmadı: %+v", g)
