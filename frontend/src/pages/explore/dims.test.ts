@@ -7,8 +7,10 @@ import { blankQuery, defaultBuilderState, type BuilderQuery, type BuilderState }
 import { decodeBuilder, encodeBuilder } from './urlCodec';
 import {
   ENTRY_FILTER, PRIORITY_DIMS, compareErrorText, compareParams, dimRows, dimValue, dimsChartState, dimsCSV, dimsEdit,
-  drillQuery, enterDims, entryOnly, excludeQuery, freeDims, latencyAgg, moveLeft, nextDim, undoDrill, valueFilter,
+  drillQuery, enterDims, entryOnly, excludeQuery, freeDims, latencyAgg, moveLeft, nextDim, readyState, rowShare, shareOf, undoDrill,
+  valueFilter,
 } from './dims';
+import { READY_VIEWS } from './presets';
 
 const [CL, NS, SVC, POD, EP] = PRIORITY_DIMS;
 const q = (over: Partial<BuilderQuery> = {}): BuilderQuery => ({ ...blankQuery('A'), agg: 'p95', ...over });
@@ -205,5 +207,27 @@ describe('yanıt', () => {
   it('düzeltme açıkken CSV hata oranını da yazar', () => {
     const r = res({ weight: { mode: 'on', applied: true, rules: 2, coversRange: true } });
     expect(dimsCSV(r, dimRows(r, [SVC], 'p95'), [SVC], 'p95', 'en')).toContain('error_rate_pct');
+  });
+});
+
+describe('hazır görünümler ve pay', () => {
+  it('her hazır görünüm Boyutlar\'ı açar, servis kalır, eski süzgeç ve formül gider', () => {
+    const s0: BuilderState = { ...defaultBuilderState(), formula: 'A * 2', queries: [{ ...blankQuery('A'), scope: 'cart', filters: [{ k: 'x', op: '=', v: ['1'] }] }] };
+    for (const v of READY_VIEWS) {
+      const s = readyState(s0, v);
+      expect(s, v.key).toMatchObject({ viz: 'dims', formula: '', queries: [{ scope: 'cart', agg: v.agg, splitBy: v.splitBy, filters: v.filters }] });
+      expect([t(`exploreP.ready.${v.key}`, 'tr'), t(`exploreP.ready.${v.key}Tip`, 'en')].join(), v.key).not.toContain('exploreP.');
+    }
+  });
+  it('🔴 pay seçili ölçününkidir; yüzdelikte istek payı', () => {
+    const a = { stored: 1, count: 25, effective: 25, errors: 9, durationMs: 80, avgMs: 1, p50Ms: 1, p95Ms: 1, p99Ms: 1 };
+    const all = { ...a, count: 100, errors: 10, durationMs: 160 };
+    const of = (agg: 'count' | 'errors' | 'sum' | 'p95') => rowShare(a, all, shareOf({ agg, metric: agg === 'sum' || agg === 'p95' ? 'duration_ms' : '' }));
+    expect([of('count'), of('errors'), of('sum'), of('p95')]).toEqual([0.25, 0.9, 0.5, 0.25]);
+    expect(rowShare(a, { ...all, errors: 0 }, 'errors')).toBeNull();
+  });
+  it('sayım ölçülerinde liste o sayıya göre seçilir', () => {
+    const rank = (agg: 'count' | 'error_rate' | 'p95') => compareParams({ ...blankQuery('A'), agg, splitBy: ['name'], metric: agg === 'p95' ? 'duration_ms' : '' }, 1, 2).rank;
+    expect([rank('count'), rank('error_rate'), rank('p95')]).toEqual(['count', 'errors', undefined]);
   });
 });

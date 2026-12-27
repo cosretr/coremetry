@@ -32,8 +32,8 @@ td.delta-notable { color: var(--accent); font-weight: 600; }
 .explore-grid { margin-bottom: var(--sp-5); padding: var(--sp-5); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg1); }
 .explore-grid-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-bottom: var(--sp-4); font-size: var(--fs-sm); color: var(--text2); }
 .explore-grid-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(258px, 1fr)); gap: var(--sp-4); }
-.explore-grid-tile { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--divider); border-radius: var(--radius-sm); content-visibility: auto; contain-intrinsic-size: auto 122px; }
-.explore-grid-name { justify-content: flex-start; max-width: 100%; padding: 0; }
+.explore-grid-tile { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--divider); border-radius: var(--radius-sm); content-visibility: auto; contain-intrinsic-size: auto 122px; }
+.explore-grid-name { justify-content: flex-start; max-width: calc(100% - 64px); padding: 0; }
 .explore-grid-name i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
 .explore-grid-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .explore-grid-tile[data-low] svg { opacity: .45; }

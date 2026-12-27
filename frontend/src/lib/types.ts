@@ -5601,7 +5601,7 @@ export interface SpansContributionDim {
 }
 export interface SpansContributionResult {
   mode: 'diff' | 'concentration';
-  measure: 'duration' | 'slow';
+  measure: 'duration' | 'slow' | 'count' | 'errors'; // count ve errors: değer adettir
   population: 'success' | 'all'; // success = yalnız başarılı istekler
   thresholdMs?: number;
   a: SpansContributionSide;

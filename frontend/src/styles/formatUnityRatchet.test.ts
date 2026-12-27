@@ -288,7 +288,6 @@ const CEIL_RAW: Record<string, number> = {
   'pages/explore/GroupTable.tsx': 1,
   'pages/explore/RepeatsResult.tsx': 1,
   'pages/explore/SummaryViz.tsx': 2,
-  'pages/explore/TracesResult.tsx': 1,
   'pages/login/statusLine.ts': 2,
   'pages/Logs.tsx': 9,
   'pages/logs/LogsActionsMenus.tsx': 1,

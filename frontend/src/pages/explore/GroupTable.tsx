@@ -124,7 +124,7 @@ const SORT_COLS: ColumnDef<GroupRow>[] = [
   { id: 'sum',    label: 'exploreP.col.sum',    sortValue: r => (r.additive ? r.sum : null), numeric: true, width: 110 },
   { id: 'cursor', label: 'exploreP.col.cursor', numeric: true, width: 110 },
   { id: 'calls',  label: 'exploreP.col.calls',  sortValue: r => r.calls ?? null, numeric: true, width: 110 },
-  { id: 'actions', label: 'exploreP.col.actions', kind: 'actions', width: 48, minWidth: 48 },
+  { id: 'actions', label: 'exploreP.col.actions', kind: 'actions', width: 128, minWidth: 128 },
 ];
 
 // S2/Y9 — "Diğer" bir grup değildir: sıralama değeri null, yön ne olursa olsun sonda.
@@ -509,6 +509,10 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                 {hasCalls && <td className="num">{r.calls === undefined ? '—' : fmtNum(r.calls)}</td>}
                 {/* Menü satırın düz tıkını (izole) tetiklemez; portal olayları da burada durur. */}
                 <td className="col-actions" onClick={e => e.stopPropagation()}>
+                  {onOpenSource && target?.ok && (
+                    <Button variant="ghost" size="sm" aria-label={tf('exploreP.grid.traces', lang, { name: rowName(r, lang) })}
+                      onClick={() => onOpenSource(r.letter, r.pivot?.pairs ?? [])}>{t('exploreP.dims.traces', lang)}</Button>
+                  )}
                   <RowMenu row={r} name={rowName(r, lang)} target={target}
                     onPivot={onPivot && ((pairs, mode) => onPivot(r.letter, pairs, mode))}
                     onOpenSource={onOpenSource && (() => onOpenSource(r.letter, r.pivot?.pairs ?? []))} />

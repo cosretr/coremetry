@@ -6208,6 +6208,8 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
 .ld-addf-trace { width: 100%; font-size: var(--fs-sm); }
 .ld-addf-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .ld-menu-sep { height: 1px; margin: var(--sp-1) 0; background: var(--divider); }
+.ld-menu-head { padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--text3); font-size: var(--fs-xs); font-weight: 600; }
+.ld-menu-tip { font-size: var(--fs-xs); white-space: normal; }
 .ld-frow {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3);
   margin-bottom: var(--sp-4); min-width: 0;

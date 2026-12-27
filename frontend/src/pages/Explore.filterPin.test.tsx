@@ -33,6 +33,7 @@ vi.mock('@/lib/api', () => {
     services: () => Promise.resolve([{ name: 'svc-a' }]),
     attributeKeys: () => Promise.resolve([{ key: 'http.method', count: 10 }]),
     attributeValues: () => Promise.resolve([{ value: 'GET', count: 3 }]),
+    operationNames: () => Promise.resolve({ names: [], total: 0 }),
     spanMetric: () => Promise.resolve({ series: [] }),
     resolveMetric: () => Promise.resolve({ series: [], exemplars: [] }),
     savedViews: () => Promise.resolve([]),

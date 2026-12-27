@@ -5048,10 +5048,14 @@ export interface SpansCompareParams {
   aFilters?: string;    // A ve B tarafı, JSON FilterExpr[]; ikisi birlikte
   bFilters?: string;
   clusterRule?: 1;
+  rank?: 'count' | 'errors'; // tek nüfusta listeye seçim; yoksa toplam süre
 }
 
 /** `groupBy` yok: panelin beş boyutu sabittir. */
-export type SpansContributionParams = Omit<SpansCompareParams, 'groupBy'> & { measure?: 'duration' | 'slow' };
+export type SpansContributionParams = Omit<SpansCompareParams, 'groupBy' | 'rank'> & {
+  measure?: 'duration' | 'slow' | 'count' | 'errors';
+  before?: 1; // taraflar zaman: B seçilen aralık, A hemen öncesi (ölçü duration | count | errors)
+};
 
 export interface SpanMetricParams {
   agg: string;          // count | error_rate | p95 | …
