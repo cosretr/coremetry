@@ -7690,6 +7690,7 @@ export const TR: Record<string, string> = {
   'now.col.what': 'Ne oluyor',
   'now.col.since': 'Ne zamandır',
   'now.col.lane': 'Zaman çizgisi',
+  'now.col.p99': 'P99',
   'now.col.rate': 'Span/sn',
   'now.col.error': 'Hata',
   'now.col.first': 'İlk',

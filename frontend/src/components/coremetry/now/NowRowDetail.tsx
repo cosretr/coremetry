@@ -69,7 +69,7 @@ export function NowRowDetail({ row, page }: { row: NowRow; page: NowPage }) {
         <div className="flex flex-wrap gap-x-8 gap-y-3">
           <Chart label={t('err.name.span', lang)} page={page} points={row.points!} color="var(--err)"
             value={p => p.err} text={v => percent(v, lang, { from: 'ratio' })} />
-          <Chart label="P99" page={page} points={row.points!} color="var(--accent2)"
+          <Chart label={t('now.col.p99', lang)} page={page} points={row.points!} color="var(--accent2)"
             value={p => p.p99} text={v => duration(v, lang)} />
           <Chart label={t('now.col.rate', lang)} page={page} points={row.points!} color="var(--accent2)"
             value={p => p.rate} text={v => decimal(v, lang)} />

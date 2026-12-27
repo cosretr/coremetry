@@ -7775,6 +7775,7 @@ export const EN: Record<string, string> = {
   'now.col.what': 'What is happening',
   'now.col.since': 'For how long',
   'now.col.lane': 'Timeline',
+  'now.col.p99': 'P99',
   'now.col.rate': 'Spans/s',
   'now.col.error': 'Error',
   'now.col.first': 'First',

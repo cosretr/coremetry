@@ -59,7 +59,11 @@ async function mount(url = '/now') {
   });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
 }
-const click = async (el: Element) => { await act(async () => { (el as HTMLElement).click(); await new Promise(r => setTimeout(r, 20)); }); };
+// Tık ile bekleme ayrı act'lerde: açılan satırın okuması ancak ilk act bitince başlar.
+const click = async (el: Element) => {
+  await act(async () => { (el as HTMLElement).click(); });
+  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+};
 const brokenRows = () => [...host.querySelectorAll<HTMLElement>('[data-table-id="now-broken"] tbody tr[role="button"], table[aria-label="Şimdi bozuk"] tbody tr[role="button"]')];
 
 beforeEach(() => {

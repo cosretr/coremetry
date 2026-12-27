@@ -57,13 +57,13 @@ export default function NowPage() {
             </NativeSelect>
           )}
         </PageControls>
-        {q.isPending ? <Spinner />
-          : q.data ? <NowView page={q.data} team={team} open={open} onOpen={k => set('open', k)} />
-          : (
-            <Empty icon="✗" title={t('now.failed', lang)}>
-              <Button variant="outline" size="sm" onClick={() => { void q.refetch(); }}>{t('now.retry', lang)}</Button>
-            </Empty>
-          )}
+        {q.isPending && <Spinner />}
+        {q.data && <NowView page={q.data} team={team} open={open} onOpen={k => set('open', k)} />}
+        {q.isError && !q.data && (
+          <Empty icon="✗" title={t('now.failed', lang)}>
+            <Button variant="outline" size="sm" onClick={() => { void q.refetch(); }}>{t('now.retry', lang)}</Button>
+          </Empty>
+        )}
       </PageShell>
     </>
   );

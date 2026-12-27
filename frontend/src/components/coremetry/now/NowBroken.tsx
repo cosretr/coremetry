@@ -27,7 +27,7 @@ function columns(lang: Lang): ColumnDef<NowRow>[] {
     { id: 'since', label: t('now.col.since', lang), width: 110, numeric: true, sortValue: r => (r.sinceNs ? -r.sinceNs : null) },
     { id: 'lane', label: t('now.col.lane', lang), width: 200, mobileHide: true },
     { id: 'err', label: t('err.col.span', lang), width: 140, numeric: true, sortValue: r => r.err?.now, mobileHide: true },
-    { id: 'p99', label: 'P99', width: 150, numeric: true, sortValue: r => r.p99?.now, mobileHide: true },
+    { id: 'p99', label: t('now.col.p99', lang), width: 150, numeric: true, sortValue: r => r.p99?.now, mobileHide: true },
     { id: 'rate', label: t('now.col.rate', lang), width: 140, numeric: true, sortValue: r => r.rate?.now, mobileHide: true },
   ];
 }
