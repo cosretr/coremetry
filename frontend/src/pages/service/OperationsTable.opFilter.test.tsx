@@ -53,6 +53,13 @@ const bodyRows = (el: HTMLElement) => el.querySelectorAll('table tbody tr[data-r
 const loc = (el: HTMLElement) => el.querySelector('[data-testid="loc"]')!.textContent;
 
 describe('OperationsTable ?op= süzgeci (v0.10.2436)', () => {
+  it('süzgeç kutusu satırın başında, sayaç arkasında (sağa itilmez)', () => {
+    const el = mount('/service?name=shop-api&tab=operations');
+    const box = el.querySelector<HTMLInputElement>('input.field')!;
+    expect(box.parentElement!.firstElementChild).toBe(box);
+    expect(box.nextElementSibling!.textContent).toContain('3 distinct span names');
+    expect(box.style.marginLeft).toBe('');
+  });
   it('simge Operations sekmesini o operasyona süzer, mevcut parametreleri korur', () => {
     const el = mount('/service?name=shop-api&tab=operations&env=prod');
     const a = el.querySelector('a[data-testid="op-filter-link"][aria-label="Filter to cart.load"]')!;

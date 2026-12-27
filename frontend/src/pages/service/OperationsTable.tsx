@@ -406,6 +406,10 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
           (yüklenirken / boşken "0 distinct span names" okunmasın). */}
       {!loading && rows.length > 0 && (
         <div style={{ marginBottom: 6, display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          {/* 2026-12-27 (operatör: "filtre en sağda çıkıyor") — süzgeç solda, sayaç arkasında. */}
+          <input ref={searchRef} className="field" value={filter} onChange={e => setFilter(e.target.value)}
+            placeholder="Filter by name…  ( / to focus, j/k to move, Enter to open )"
+            style={{ width: 320 }} />
           <span style={{ fontSize: 11, color: 'var(--text3)' }}>
             {normalized && <b style={{ color: 'var(--text2)' }}>normalized · </b>}
             {/* v0.10.1023 — çıplak fiil satırları bölündüyse satırlar artık
@@ -416,9 +420,6 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                 ? `${rows.length} operation${rows.length === 1 ? '' : 's'} in ${service} · HTTP verb rows split by route`
                 : `${rows.length} ${normalized ? 'operation shape' : 'distinct span name'}${rows.length === 1 ? '' : 's'} in ${service}`}
           </span>
-          <input ref={searchRef} className="field" value={filter} onChange={e => setFilter(e.target.value)}
-            placeholder="Filter by name…  ( / to focus, j/k to move, Enter to open )"
-            style={{ marginLeft: 'auto', width: 320 }} />
         </div>
       )}
       {/* v0.5.462 — operator-reported: the previous maxHeight:540
