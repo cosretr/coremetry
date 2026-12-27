@@ -2,6 +2,7 @@ package chstore
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -178,5 +179,78 @@ func TestExceptionP1EntryColumns(t *testing.T) {
 		if on && (len(app) != 1 || len(app[0]) != 17 || !app[0][15].(time.Time).Equal(time.Unix(0, 5*p1tHour)) || app[0][16] != ExP1Surge) {
 			t.Fatalf("damga tam satırda taşınmadı: %v", app)
 		}
+	}
+}
+
+// Damgadan önceki satırlar: kural açıldığında P1 görünen gerçek grup, damga yok
+// diye Kronik'e düşmez; ilk yenilemede de saat döndü diye kaybolmaz.
+func TestExceptionP1EntryUpgrade(t *testing.T) {
+	cfg := DefaultExceptionTriage()
+	step := func(prev ExceptionGroup, at int64) ExceptionGroup {
+		in := ExceptionGroup{Fingerprint: "fp", Type: prev.Type, FirstSeen: at, LastSeen: at, Occurrences: 1}
+		m := mergeExceptionGroup(in, &prev)
+		stampExceptionP1Entry(&m, in, &prev, cfg)
+		return m
+	}
+	aged := func(days int64, occ uint64) ExceptionGroup {
+		return p1tOld(func(g *ExceptionGroup) { g.FirstSeen, g.Occurrences, g.HourCount = p1tNow-days*p1tDay, occ, 1 })
+	}
+	for _, c := range []struct {
+		name string
+		g    ExceptionGroup
+		want string
+	}{
+		{"10 günlük, haftada 700", aged(10, 1000), ExP1New},
+		{"10 günlük, haftada 350", aged(10, 500), ""},
+		{"30 günlük, haftada 700", aged(30, 3000), ExP1New},
+		{"31 günlük: ortalama ilk haftayı anlatmaz", aged(31, 31000), ""},
+		{"son saati hızlanmış", p1tOld(func(g *ExceptionGroup) { g.HourCount = 300 }), ExP1Surge},
+		{"kronik", p1tOld(nil), ""},
+	} {
+		if got := ExceptionP1EntryCause(c.g, cfg); got != c.want {
+			t.Errorf("%s: ekranda %q, beklenen %q", c.name, got, c.want)
+		}
+		// İlk yazım iki saat sonra gelir: saat sayacı sıfırdan başlar.
+		first := step(c.g, p1tNow+2*p1tHour)
+		if got := ExceptionP1EntryCause(first, cfg); got != c.want {
+			t.Errorf("%s: ilk yenilemede %q, beklenen %q", c.name, got, c.want)
+		}
+		if again := step(first, p1tNow+4*p1tHour); ExceptionP1EntryCause(again, cfg) != c.want {
+			t.Errorf("%s: ikinci yenilemede değişti", c.name)
+		}
+	}
+	// Bakılmış satırda tahmin yapılmaz: ilk haftası izlenen yavaş grup sonradan
+	// ortalaması yükselse de "yeni" sayılmaz.
+	g := aged(10, 1000)
+	g.P1EntryBy = exP1Seen
+	if got := ExceptionP1EntryCause(g, cfg); got != "" {
+		t.Errorf("bakılmış satır tahminle girdi: %q", got)
+	}
+	// Uzun süren yükseltmede ilk yazım toplu artımdır; P1 yine düşmez.
+	prev := aged(10, 1000)
+	in := ExceptionGroup{Fingerprint: "fp", Type: prev.Type, FirstSeen: p1tNow + 1, LastSeen: p1tNow + 5*p1tHour, Occurrences: 9}
+	m := mergeExceptionGroup(in, &prev)
+	if stampExceptionP1Entry(&m, in, &prev, cfg); m.P1EntryBy != ExP1New {
+		t.Errorf("toplu ilk yazımda düştü: %q", m.P1EntryBy)
+	}
+	// Kapalı satırın ömür toplamı geri gelişte giriş sayılmaz.
+	closed := aged(10, 1000)
+	closed.State = ExStateResolved
+	r := p1tNow
+	closed.ResolvedAt, closed.OccurrencesAtResolve = &r, 1000
+	if back := step(closed, p1tNow+p1tHour); back.P1EntryAt != 0 {
+		t.Errorf("geri gelen grup eski toplamıyla girdi: %q", back.P1EntryBy)
+	}
+}
+
+// Alanı bilmeyen kayıtlı ayar yeni kuralı alır; kapatma saklanır.
+func TestExceptionP1OldRuleDefault(t *testing.T) {
+	var c ExceptionTriageConfig
+	if err := json.Unmarshal([]byte(`{"p1FreshHours":4,"p1MinOccurrences":500}`), &c); err != nil || NormalizeExceptionTriage(c).P1OldRule {
+		t.Fatalf("eski ayar yeni kuralı almadı: %v", err)
+	}
+	c.P1OldRule = true
+	if !NormalizeExceptionTriage(c).P1OldRule {
+		t.Error("kapatma normalize'da kayboldu")
 	}
 }

@@ -15,10 +15,10 @@ import { inboxCols } from './inboxColumns';
 import { t } from '@/lib/i18n';
 
 describe('Problems durum pivotu', () => {
-  it('sıra Açık · Kapanan · Susturulan · Tümü, iki dilde', () => {
-    expect(STATUS_PIVOTS).toEqual(['open', 'closed', 'ignored', 'all']);
-    expect(STATUS_PIVOTS.map(s => t(STATUS_LABEL[s], 'tr'))).toEqual(['Açık', 'Kapanan', 'Susturulan', 'Tümü']);
-    expect(STATUS_PIVOTS.map(s => t(STATUS_LABEL[s], 'en'))).toEqual(['Open', 'Closed', 'Ignored', 'All']);
+  it('sıra Açık · Kronik · Kapanan · Susturulan · Tümü, iki dilde', () => {
+    expect(STATUS_PIVOTS).toEqual(['open', 'chronic', 'closed', 'ignored', 'all']);
+    expect(STATUS_PIVOTS.map(s => t(STATUS_LABEL[s], 'tr'))).toEqual(['Açık', 'Kronik', 'Kapanan', 'Susturulan', 'Tümü']);
+    expect(STATUS_PIVOTS.map(s => t(STATUS_LABEL[s], 'en'))).toEqual(['Open', 'Chronic', 'Closed', 'Ignored', 'All']);
   });
 
   it('?status codec: closed okunur/yazılır, varsayılan ve bozuk değer açık', () => {
