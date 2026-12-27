@@ -949,6 +949,8 @@ export const TR: Record<string, string> = {
   'exploreP.cfg.aggregation': 'Aggregation', // v0.10.2609
   'exploreP.cfg.field': 'Alan', // v0.10.2609
   'exploreP.cfg.service': 'Servis', // v0.10.2609
+  'exploreP.cfg.operation': 'Operasyon',
+  'exploreP.cfg.operationAll': 'tüm operasyonlar',
   'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
   'exploreP.cfg.splitMax': 'En çok {n} boyut seçilir.',
   'exploreP.cfg.filter': 'Filter requests', // v0.10.2609

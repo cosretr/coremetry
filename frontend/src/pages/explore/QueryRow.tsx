@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Combobox } from '@/components/Combobox';
 import { ServicePicker } from '@/components/ServicePicker';
 import { ExploreFilterChips } from './ExploreFilterChips';
@@ -7,10 +8,11 @@ import { IconButton, SegmentedControl } from '@/components/ui';
 import { QueryRow as MxQueryRow } from '@/components/coremetry/metrics';
 import { EXPLORE_AGGS, EXPLORE_FIXED_SUM, EXPLORE_FNS, fromMx, toMx } from './mxAdapter';
 import { AGG_OPTIONS, EXPLORE_STATIC_SEEDS } from './presets';
+import { OperationField } from './OperationField';
 import { SplitByPicker } from './SplitByPicker';
 import {
   type BuilderQuery, type QuerySource,
-  blankQuery,
+  blankQuery, operationOf, withOperation,
 } from './model';
 import type { FilterGroup } from '@/lib/types';
 import { useT } from '@/lib/i18n';
@@ -78,6 +80,17 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
   const tn = useT();
   const metricKind = spanMetricOf(q);
 
+  // Operasyon seçildiği servise aittir: servis başka bir ada dönünce düşer
+  // (B'de o ad büyük olasılıkla yok, grafik nedensiz boş kalırdı). Servis
+  // temizlenince ya da servissiz bir linke servis seçilince kalır.
+  const operation = operationOf(q);
+  const [opAt, setOpAt] = useState({ operation, scope: q.scope });
+  if (opAt.operation !== operation) setOpAt({ operation, scope: q.scope });
+  const setScope = (scope: string) => {
+    const drop = !!operation && !!scope && !!opAt.scope && scope !== opAt.scope;
+    onChange({ ...(drop ? withOperation(q, '') : q), scope });
+  };
+
   return (
     // v0.10.926 — kapalı sorgu soluklaşır ama opaklık ATAYA değil çocuklara
     // (`.qr-off`, globals.css): atadaki opaklık Tooltip kutusunu da yarı
@@ -138,9 +151,15 @@ export function QueryRow({ q, canRemove, canDuplicate, onChange, onDuplicate, on
               </CfgField>
             )}
             <CfgField label={tn('exploreP.cfg.service')}>
-              <ServicePicker value={q.scope} onChange={sv => onChange({ ...q, scope: sv })}
+              <ServicePicker value={q.scope} onChange={setScope}
                 placeholder="tüm servisler" width={200} />
             </CfgField>
+            {operation !== null && (q.scope || operation) && (
+              <CfgField label={tn('exploreP.cfg.operation')}>
+                <OperationField service={q.scope} value={operation}
+                  onCommit={op => onChange(withOperation(q, op))} />
+              </CfgField>
+            )}
             <CfgField label={tn('exploreP.cfg.split')} grow>
               {splitSlot ?? <SplitByPicker value={q.splitBy} onChange={by => onChange({ ...q, splitBy: by })} />}
             </CfgField>

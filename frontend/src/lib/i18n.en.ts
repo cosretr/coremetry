@@ -880,6 +880,8 @@ export const EN: Record<string, string> = {
   'exploreP.cfg.aggregation': 'Aggregation', // v0.10.2609
   'exploreP.cfg.field': 'Field', // v0.10.2609
   'exploreP.cfg.service': 'Service', // v0.10.2609
+  'exploreP.cfg.operation': 'Operation',
+  'exploreP.cfg.operationAll': 'all operations',
   'exploreP.cfg.split': 'Split by dimension', // v0.10.2609
   'exploreP.cfg.splitMax': 'You can pick up to {n} dimensions.',
   'exploreP.cfg.filter': 'Filter requests', // v0.10.2609

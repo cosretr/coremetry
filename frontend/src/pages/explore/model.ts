@@ -448,6 +448,33 @@ export function pinnedOperation(q: BuilderQuery): string {
   return eq.length === 1 ? eq[0].v[0] : '';
 }
 
+// ── Operasyon alanı ─────────────────────────────────────────────────────────
+// Kendi durumu yok: seçim `name = X` süzgecidir, bu yüzden paylaşılan link,
+// kayıtlı görünüm, SLO çizgisi ve özet tablo yolu aynen çalışır.
+
+const isOperationPin = (f: FilterExpr) =>
+  (f.k === 'name' || f.k === 'operation') && f.op === '=' && f.v.length === 1;
+
+// operationOf — alanda görünen operasyon. Yok ya da birden çoksa ''.
+// null = alan çizilmez: kökü OR olan grupta operasyon AND'lenemez.
+export function operationOf(q: BuilderQuery): string | null {
+  if (q.filterGroup?.join === 'OR') return null;
+  const pins = (q.filterGroup?.filters ?? q.filters).filter(isOperationPin);
+  return pins.length === 1 ? pins[0].v[0] : '';
+}
+
+// withOperation — operasyonu seçer / değiştirir / ('') kaldırır. Gruplu
+// kurucu açıkken iki listeye de yazılır: düz AND grupta istek `filters`ten,
+// iç içe grupta gruptan kurulur.
+export function withOperation(q: BuilderQuery, op: string): BuilderQuery {
+  const put = (fs: FilterExpr[]): FilterExpr[] => {
+    const rest = fs.filter(f => !isOperationPin(f));
+    return op ? [{ k: 'name', op: '=', v: [op] }, ...rest] : rest;
+  };
+  const g = q.filterGroup;
+  return { ...q, filters: put(q.filters), ...(g ? { filterGroup: { ...g, filters: put(g.filters ?? []) } } : {}) };
+}
+
 // ── Phase-3 — exemplar eligibility ──────────────────────────────────────────
 // Exemplar trace_ids only exist on the spanmetrics rollup tiers (argMax
 // states; chstore/metricresolve.go). A builder span query can ride that path

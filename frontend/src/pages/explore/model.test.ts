@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation,
+  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, querySignature,
   seriesGroupLabel, dimensionLabels, queryDesc, queryUnit, compareOffsetNs, compareLabel,
   duplicateQueryAt, MAX_QUERIES,
   type BuilderQuery, type ExploreCompare, vizDisabledFor } from './model';
@@ -97,6 +97,35 @@ describe('pinnedService / pinnedOperation', () => {
   it('operation pin from a single name = chip', () => {
     expect(pinnedOperation(q({ filters: [f('name', 'GET /cart')] }))).toBe('GET /cart');
     expect(pinnedOperation(q({}))).toBe('');
+  });
+});
+
+describe('operationOf / withOperation — Operasyon alanı', () => {
+  const kind = f('kind', 'server');
+  it('seçim `name =` süzgecidir; özet tablo yolu ve SLO eşleşmesi sürer', () => {
+    const next = withOperation(q({ agg: 'p95', scope: 'cart', filters: [kind] }), 'GET /cart');
+    expect(next.filters).toEqual([f('name', 'GET /cart'), kind]);
+    expect(operationOf(next)).toBe('GET /cart');
+    expect(pinnedOperation(next)).toBe('GET /cart');
+    expect(exemplarDescriptor(next)!.filters).toEqual({ 'service.name': 'cart', name: 'GET /cart', kind: 'server' });
+  });
+  it('yeni seçim eskisinin yerine geçer, boş seçim kaldırır; diğer süzgeçler durur', () => {
+    const one = q({ filters: [f('operation', 'GET /a'), kind] });
+    expect(operationOf(one)).toBe('GET /a');
+    expect(withOperation(one, 'GET /b').filters).toEqual([f('name', 'GET /b'), kind]);
+    expect(withOperation(one, '').filters).toEqual([kind]);
+  });
+  it('eşitlik dışı ya da birden çok ad alanda görünmez', () => {
+    expect(operationOf(q({ filters: [f('name', 'GET', 'LIKE')] }))).toBe('');
+    expect(operationOf(q({ filters: [f('name', 'a'), f('name', 'b')] }))).toBe('');
+  });
+  it('AND grupta gruba da yazılır; kökü OR olan grupta alan yok', () => {
+    const nested = q({ filterGroup: { join: 'AND', filters: [kind], groups: [{ join: 'OR', filters: [f('http.route', '/a'), f('http.route', '/b')] }] } });
+    const next = withOperation(nested, 'GET /cart');
+    expect(next.filterGroup!.filters).toEqual([f('name', 'GET /cart'), kind]);
+    expect(next.filterGroup!.groups).toEqual(nested.filterGroup!.groups);
+    expect(querySignature(next, 0)).not.toBe(querySignature(nested, 0));
+    expect(operationOf(q({ filterGroup: { join: 'OR', filters: [kind] } }))).toBeNull();
   });
 });
 
