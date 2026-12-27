@@ -86,7 +86,7 @@ export function MetricsShell() {
               cluster={ctx.params.cluster} caps={capsQ.data} canEdit={canEdit} />
           </TabsContent>
           <TabsContent value="discover">
-            <DiscoverTab cluster={ctx.params.cluster} caps={capsQ.data} canEdit={canEdit} />
+            <DiscoverTab from={ctx.windowNs.from} to={ctx.windowNs.to} cluster={ctx.params.cluster} caps={capsQ.data} canEdit={canEdit} />
           </TabsContent>
         </Tabs>
       </PageShell>

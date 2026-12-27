@@ -19228,3 +19228,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Tablo** (`coremetry/WindowedRows`): 100'den uzun listede yalnız görünen satırlar kurulur, kaydırıcı sayfanın kendisidir. Bedeli: tarayıcının Ctrl+F'i çizilmemiş satırı bulmaz; sayfanın arama kutusu bütün listeyi süzer.
 - **Ölçüm** (yapay veri, prod değil): 2.550 host, sorgu başına 400 ms varsayımıyla liste okuması 3,7 sn (35 sorgu), Redis'ten 1 ms. jsdom'da 2.200 satır ve 20 cluster: ilk satırlar ~3,2 sn → ~0,4 sn.
 - **Değişmedi:** listenin 2000 satır tavanı; kesildiğini sayfa cümlesi yazar.
+
+## 2026-12-28 — Metrics: grafiklerle göz atma ve kırılım
+- **Operatör:** "metrics sayfası da grafana explorer kadar iyi olsun"; taslağı onayladı. Sıra: göz atma ve kırılım, grafikten trace'e, geçmiş ve ilişkili metrikler, sıçrama cümlesi.
+- **Keşif'in varsayılanı Grafikler:** metrik başına bir küçük grafik (sayaç hız, histogram p95, gösterge ortalama). Tablolar "Liste ve kardinalite" görünümünde aynen; `dmatch` ya da `dlabel` taşıyan eski bağlantı orayı açar.
+- **Liste sunucuda** (`GET /api/metrics/browse`): histogramın üç adı tek satır, tür ve aile süzgeci sayfalamadan önce. Ad listesi `/api/metrics/names` ile aynı 60 sn'lik önbellek girdisinden; tuş, sayfa, süzgeç başına yeni okuma yok.
+- **Yük:** karo görünür olunca sorgular, aynı anda en çok 4 sorgu, ~60 nokta, uçlar adıma yuvarlı (yenileme saati her tikte yeniden sorgulatmaz).
+  100 bin seri ya da 500 bin seri-saat üstü metrik servis seçilmeden kendiliğinden çizilmez, düğmeyle çizilir. Ölçüm (yapay veri, 4 çekirdek, tek düğümlü VM): 100 bin seri × 1 saat ~0,25 sn.
+- **Kırılım** (Sorgu sekmesi): ilk görünür metrik sorgusunun aynısı seçilen etikete bölünür; tek sorgu, sunucuda tepesi en yüksek 20 değer, ortak ölçek (taban 0; eksi değer varsa her karo kendi ölçeğinde). "Süz" ve "Dışla" sorguya süzgeç yazar.
+- **Ortak karo** `coremetry/MiniChartTile`: Explore'un seri başına grafikleri (PR 149) aynı ölçülerde kendi karosunu çiziyor; ikisi main'e girince birleşir.
+- Keşif'ten açılan metrik seçili servisin süzgecini taşır; eskiden düşüyordu.
