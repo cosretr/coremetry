@@ -31,6 +31,13 @@ import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { ResultPanel, type HeatmapState } from './ResultPanel';
 import { CodePanel } from './CodePanel';
+import { ChartTools, PointStrip } from './ChartTools';
+import { CHART_URL } from './chartUrl';
+import { compareOffsetNs } from '@/lib/chart/compareParam';
+import { useServiceDeploys } from '@/lib/queries/services';
+import { useUrlParams } from '@/lib/urlParams';
+import { t, useLang } from '@/lib/i18n';
+import { pointPivot, pointWindow } from '@/lib/metricsExplorer/pointPivot';
 import { BreakdownPanel } from './BreakdownPanel';
 import { LazyMount } from '@/components/LazyMount';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
@@ -50,7 +57,9 @@ let panelSeq = 0;
 const newPanelId = () => `mx${Date.now().toString(36)}${(panelSeq++).toString(36)}`;
 
 export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: QueryTabProps) {
+  const lang = useLang();
   const [dashOpen, setDashOpen] = useState(false);
+  const [chart, setChart] = useUrlParams(CHART_URL);
   const { handleZoom, handleZoomReset } = usePageZoomRange(DEFAULT_RANGE_PRESET);
   const rangeSec = Math.max(1, (to - from) / 1e9);
   const set = (p: Partial<MxModel>) => onModel({ ...model, ...p });
@@ -67,6 +76,11 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
   const plan = useMemo(() => planRun(debounced, rangeSec), [debounced, rangeSec]);
   const thanosAllowed = canEdit;
   const rawResults = useMetricsRun({ plan, from, to, cluster: scopeOn || plan.src === 'thanos' ? cluster : '', thanosAllowed });
+
+  // Kıyas: aynı plan, kaydırılmış pencere; kapalıyken sorgu yok.
+  const offsetNs = compareOffsetNs(chart.compare, from, to);
+  const priorPlan = useMemo(() => (offsetNs ? plan : { ...plan, items: [] }), [plan, offsetNs]);
+  const priorResults = useMetricsRun({ plan: priorPlan, from: from - offsetNs, to: to - offsetNs, cluster: scopeOn || plan.src === 'thanos' ? cluster : '', thanosAllowed });
 
   // Kod kipi: hatalı koşuda SON BAŞARILI sonuç ekranda kalır (mockup görünüm 2).
   const lastGood = useRef<RunResult | null>(null);
@@ -146,6 +160,25 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
     if (!firstQ) return;
     setQuery(firstQ.id, { ...firstQ, metric: name, metricKind: 'histogram', kindEstimated: true, fn: 'p95', agg: 'sum' });
   };
+
+  // Tıklanan an: süzgeçler ilk görünür metrik sorgusundan; kod kipinde metin
+  // builder'a çevrilebiliyorsa ondan. Sorgu ya da aralık değişince kapanır.
+  const pivotQ = useMemo(() => {
+    if (model.mode === 'builder') return firstQ;
+    const r = parseBuilderForm(model.code);
+    return r.ok ? r.query : undefined;
+  }, [model.mode, model.code, firstQ]);
+  const [point, setPoint] = useState<{ fromNs: number; toNs: number; sig: string } | null>(null);
+  const pointSig = `${plan.items.map(i => i.query).join('\n')}|${plan.stepSec}|${cluster}`;
+  const picked = point?.sig === pointSig ? point : null;
+  const service = pivotQ?.filters.find(f => f.k === 'service_name' && f.op === '=')?.v ?? '';
+  const deploys = useServiceDeploys(chart.mdep ? service : '', from, to);
+  const regions = useMemo(() => {
+    // Sıfır genişlikli bölge çizilmez (overlays clampRegion): işaret ekranın ~2 px'i kadar.
+    const width = rangeSec / 400;
+    const out = (chart.mdep ? deploys.data ?? [] : []).map(d => ({ fromSec: d.timeUnixNs / 1e9, toSec: d.timeUnixNs / 1e9 + width, color: 'var(--text2)', subtle: true, label: d.version }));
+    return [...out, ...(picked ? [{ fromSec: picked.fromNs / 1e9, toSec: picked.toNs / 1e9, color: 'var(--accent)', subtle: true }] : [])];
+  }, [chart.mdep, deploys.data, picked, rangeSec]);
 
   const metricRows = model.queries.filter(q => q.kind === 'metric');
   const canAdd = metricRows.length < MX_MAX_QUERIES && nextMxLetter(model.queries) !== null;
@@ -239,6 +272,12 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
         traceReason={model.mode === 'code' ? (caps?.features.queryTrace?.reason ?? 'Sorgu izi bu sürümde yok') : undefined}
         sourceOverride={plan.src === 'thanos' ? `Thanos · ${cluster}` : caps ? sourceLabel(caps.source) : undefined}
         emptyHint={model.mode === 'code' ? 'Sorguyu yazıp Çalıştır\'a basın.' : 'Bir metrik seçin; sorgu yazdıkça çalışır. Metrikleri Keşif sekmesinde gezebilirsiniz.'}
+        logScale={chart.mlog} threshold={chart.mthr} regions={regions}
+        prior={offsetNs ? { mode: chart.compare, offsetNs, results: priorResults } : undefined}
+        tools={<ChartTools value={chart} onChange={setChart} unit={plan.items.length === 1 ? plan.items[0].unit : undefined}
+          deploysOff={service ? '' : t('mxChart.deploysOff', lang)} />}
+        onPoint={(a, b) => setPoint({ ...pointWindow(a, b, plan.stepSec, pivotQ?.fn), sig: pointSig })}
+        strip={picked && <PointStrip window={picked} pivot={pointPivot(pivotQ, picked, scopeOn ? cluster : '', scopeLabel)} onClose={() => setPoint(null)} />}
         unitFor={id => plan.items.find(i => i.id === id)?.unit} onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
       {firstQ && (

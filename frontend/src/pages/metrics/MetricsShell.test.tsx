@@ -52,7 +52,10 @@ vi.mock('@/lib/api', async (importOriginal) => {
 });
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/chart/corePanelEntry', () => ({
-  CorePanelMulti: ({ items }: { items: { name: string }[] }) => <div data-testid="chart">{items.map(i => i.name).join('|')}</div>,
+  CorePanelMulti: ({ items, ghostItems, onBucketClick, logScale, thresholds }: { items: { name: string }[]; ghostItems?: { name: string }[]; onBucketClick?: (a: number, b: number) => void; logScale?: boolean; thresholds?: { value: number }[] }) => (
+    <div data-testid="chart" data-ghosts={ghostItems?.length ?? 0} data-log={String(!!logScale)} data-thr={thresholds?.[0]?.value ?? ''}
+      onClick={() => onBucketClick?.(1_700_000_000e9 - 30e9, 1_700_000_000e9 + 30e9)}>{items.map(i => i.name).join('|')}</div>
+  ),
 }));
 
 import { MetricsShell } from './MetricsShell';
@@ -111,6 +114,34 @@ describe('MetricsShell', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(decodeMx(new URLSearchParams(loc).get('mx'))!.scopeOff).toBe(true);
     expect(m.promql[m.promql.length - 1].cluster).toBeUndefined();
+  });
+
+  it('noktaya tık → o anın trace ve log bağlantıları; sorgu değişince kapanır', async () => {
+    await mount('/metrics?metric=http_requests_total&service=orders-api&agg=rate&range=1h');
+    await act(async () => { document.querySelector<HTMLElement>('[data-testid="chart"]')!.click(); });
+    const href = (text: string) => [...document.querySelectorAll('a')].find(a => a.textContent === text)?.getAttribute('href');
+    const sp = new URLSearchParams(href('Traces')!.split('?')[1]);
+    expect(sp.get('service')).toBe('orders-api');
+    expect(sp.get('range')).toBe(`custom:${1_699_999_700_000}-${1_700_000_000_000}`); // rate 5 dk geriye bakar
+    expect(href('Logs')).toContain('/logs?');
+    await act(async () => { document.querySelector<HTMLElement>('[aria-label="Kapsamı kaldır: tüm cluster\'lar"]')?.click(); document.querySelector<HTMLElement>('[aria-label="Clear selection"]')!.click(); });
+    expect(href('Traces')).toBeUndefined();
+  });
+
+  it('kıyas kapalıyken ek sorgu yok; dün seçilince aynı sorgu 24 saat geriden, çok çizgide yalnız cümle', async () => {
+    const url = '/metrics?metric=http_requests_total&agg=rate&range=1h';
+    await mount(url);
+    const main = m.promql.filter(q => q.limit === 8);
+    expect(main).toHaveLength(1);
+    expect(document.querySelector('[data-testid="mx-compare"]')).toBeNull();
+    act(() => root!.unmount()); root = createRoot(host!); m.promql = [];
+    await mount(`${url}&compare=24h&mlog=1&mthr=0.5`);
+    const [a, b] = m.promql.filter(q => q.limit === 8).map(q => q as { query: string; from: number; step: number });
+    expect(b.query).toBe(a.query);
+    expect(Math.abs(a.from - b.from)).toBe(24 * 3600 * 1e9);
+    expect(document.querySelector('[data-testid="mx-compare"]')!.textContent).toContain('level with the same hours yesterday');
+    const chart = document.querySelector<HTMLElement>('[data-testid="chart"]')!;
+    expect(chart.dataset).toMatchObject({ ghosts: '0', log: 'true', thr: '0.5' }); // 8 çizgi: eski dönem çizilmez
   });
 
   it('boş sorgu → boş durum (Keşif yönlendirmesi), istek yok', async () => {
