@@ -38,9 +38,9 @@ const (
 // HostSystemSources — the fixed source set for host-level CPU / memory.
 var HostSystemSources = []string{HostSysCPUUtil, HostSysMemUse, HostSysMemUtil}
 
-// hostsReadLimit — /hosts okumalarının satır tavanı. Sayfanın tavanından (2000)
-// büyük: kesinti GÖRÜLSÜN ve hangi satırın kalacağı seçilebilsin.
-const hostsReadLimit = 5000
+// hostsReadLimit — /hosts okumalarının güvenlik tavanı; sayfanın kendi tavanı yok.
+// Dolarsa sayfa bazı host'ların gelmediğini yazar.
+const hostsReadLimit = 50_000
 
 const (
 	sysStateExpr = `if(has(attr_keys, 'state'), attr_values[indexOf(attr_keys, 'state')], ` +
