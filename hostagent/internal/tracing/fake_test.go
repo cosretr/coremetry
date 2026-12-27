@@ -81,9 +81,10 @@ type fakeIIS struct {
 	checkErr func(n int) error
 	readErr  error
 	eventErr error
-	onWrite  func() error        // just before the file is replaced
-	theirs   func(string) string // somebody commits this in the last moment before
-	afterErr error               // the file is replaced, then the agent "dies"
+	watch    func(ctx context.Context, seen func(Event)) error // WatchCrashes: nil = quiet
+	onWrite  func() error                                      // just before the file is replaced
+	theirs   func(string) string                               // somebody commits this in the last moment before
+	afterErr error                                             // the file is replaced, then the agent "dies"
 	slept    time.Duration
 	slow     func() // while the package is unpacked
 
@@ -284,6 +285,14 @@ func (f *fakeIIS) Events(_ context.Context, since time.Time) ([]Event, error) {
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeIIS) WatchCrashes(ctx context.Context, seen func(Event)) error {
+	if f.watch != nil {
+		return f.watch(ctx, seen)
+	}
+	<-ctx.Done()
+	return ctx.Err()
 }
 
 func (f *fakeIIS) OwnTracing(dir string) (bool, error) {

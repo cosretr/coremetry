@@ -23,7 +23,10 @@ const settle = 15 * time.Second
 // without the profiler proves nothing before profilerWait.
 const profilerWait = 10 * time.Minute
 
-// Safety net: crashLimit crashes within crashWindow take a pool back.
+// Safety net: crashLimit crashes within crashWindow take a pool back. IIS
+// itself closes a pool at the fifth crash within five minutes (its defaults).
+// The process after the third crash may still start with the variables; that
+// leaves one crash to spare. A pool set to close earlier is not saved by this.
 const (
 	crashLimit  = 3
 	crashWindow = 10 * time.Minute
