@@ -22,6 +22,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // TestWindowsTracingLoad measures what tracing costs an application in IIS
@@ -34,9 +35,8 @@ import (
 //	CMA_IT_LOAD_ROUNDS  how often every pool is measured (20)
 //	CMA_IT_LOAD_SOAK    minutes of the last part (20)
 //
-// Four pools run the same application: two are not traced (their difference is
-// the noise of the machine), one is traced as the agent does it, one is traced
-// with the precompiled code of .NET Framework allowed. Every round measures
+// Three pools run the same application: two are not traced (their difference is
+// the noise of the machine), one is traced by the agent. Every round measures
 // each of them once from a cold start, in random order, alone on the machine
 // but for the agent, the load generator and the receiver of the data.
 func TestWindowsTracingLoad(t *testing.T) {
@@ -70,10 +70,9 @@ const (
 	loadOff  = "yukKapali"
 	loadOff2 = "yukKapali2"
 	loadOn   = "yukAcik"
-	loadNgen = "yukAcikNgen"
 )
 
-var loadPools = []string{loadOff, loadOff2, loadOn, loadNgen}
+var loadPools = []string{loadOff, loadOff2, loadOn}
 
 // loadCode is the application. /light does nothing: the cost of tracing alone
 // shows. /work computes for a few milliseconds and calls another service.
@@ -124,11 +123,12 @@ type loadIT struct {
 	hc  *http.Client
 	bad atomic.Int64 // answers that were not 200
 	got map[string][]loadMeasure
+	svc windows.Handle // the agent
 }
 
 func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 	base := filepath.Join(os.Getenv("SystemDrive")+`\`, "CoremetryIIS")
-	l := &loadIT{iisIT: &iisIT{t: t, base: base, ports: map[string]int{loadOff: 8301, loadOff2: 8302, loadOn: 8303, loadNgen: 8304}},
+	l := &loadIT{iisIT: &iisIT{t: t, base: base, ports: map[string]int{loadOff: 8301, loadOff2: 8302, loadOn: 8303}},
 		hc: &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{MaxIdleConnsPerHost: 256}}, got: map[string][]loadMeasure{}}
 	_ = windows.SetPriorityClass(windows.CurrentProcess(), windows.NORMAL_PRIORITY_CLASS)
 
@@ -168,10 +168,6 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 			"Set-ItemProperty 'IIS:\\AppPools\\%[1]s' enable32BitAppOnWin64 $%[4]v; ", p, l.ports[p], l.dir(p), bits == "32")
 	}
 	powershell(t, ps.String())
-	if out, err := exec.Command(appcmdPath(), "set", "config", "-section:system.applicationHost/applicationPools",
-		"/+[name='"+loadNgen+"'].environmentVariables.[name='OTEL_DOTNET_AUTO_CLR_ENABLE_NGEN',value='true']", "/commit:apphost").CombinedOutput(); err != nil {
-		t.Fatalf("appcmd: %v: %s", err, out)
-	}
 
 	cfg := filepath.Join(base, "data", "agent.yaml")
 	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
@@ -181,7 +177,7 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 		traceSinkAddr, itEnv, filepath.Join(base, "data", "state")))
 	t.Cleanup(func() { forceRemove(t) })
 	for _, args := range [][]string{
-		{agent, "install", "-config", cfg, "-dir", filepath.Join(base, "app"), "-log-dir", filepath.Join(base, "logs"), "-iis-pools", loadOn + "," + loadNgen},
+		{agent, "install", "-config", cfg, "-dir", filepath.Join(base, "app"), "-log-dir", filepath.Join(base, "logs"), "-iis-pools", loadOn},
 		{installedExePath(filepath.Join(base, "app")), "enable"},
 	} {
 		if b, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
@@ -189,6 +185,13 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 		}
 	}
 	time.Sleep(25 * time.Second)
+	pid, err := strconv.ParseUint(strings.TrimSpace(powershell(t, "(Get-CimInstance Win32_Service -Filter \"Name='coremetry-agent'\").ProcessId")), 10, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.svc, err = windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid)); err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range loadPools {
 		l.appcmd("stop", p)
 	}
@@ -266,9 +269,9 @@ type loadMeasure map[string]float64
 
 // The columns, in the order of the report.
 var loadColumns = []string{
-	"ilk istek ms", "ikinci istek ms",
-	"iş ortanca ms", "iş p95 ms", "iş CPU ms/istek", "iş en çok istek/sn",
-	"boş ortanca ms", "boş p95 ms", "boş CPU ms/istek", "boş en çok istek/sn",
+	"ilk istek ms", "açılış CPU ms", "ikinci istek ms",
+	"iş ortanca ms", "iş p95 ms", "iş CPU ms/istek", "iş en çok istek/sn", "iş doluyken CPU ms/istek", "iş ajanın CPU ms/istek",
+	"boş ortanca ms", "boş p95 ms", "boş CPU ms/istek", "boş en çok istek/sn", "boş doluyken CPU ms/istek", "boş ajanın CPU ms/istek",
 	"özel bellek MB", "çalışma kümesi MB",
 }
 
@@ -294,7 +297,7 @@ func (l *loadIT) measure(pool string, keep bool) loadMeasure {
 	m := loadMeasure{}
 	pid, traced, first := l.call(pool, "start")
 	_, _, second := l.call(pool, "start")
-	if pid == 0 || traced != (pool == loadOn || pool == loadNgen) {
+	if pid == 0 || traced != (pool == loadOn) {
 		l.t.Fatalf("%s: process %d, traced %v", pool, pid, traced)
 	}
 	m["ilk istek ms"], m["ikinci istek ms"] = ms(first), ms(second)
@@ -303,6 +306,7 @@ func (l *loadIT) measure(pool string, keep bool) loadMeasure {
 		l.t.Fatal(err)
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
+	m["açılış CPU ms"] = cpuOf(l.t, h)
 	l.full(pool, "work", 4, 4*time.Second)
 	l.full(pool, "light", 4, 2*time.Second)
 	for _, k := range []struct {
@@ -313,8 +317,11 @@ func (l *loadIT) measure(pool string, keep bool) loadMeasure {
 		took := l.steady(pool, k.page, k.rate, 10*time.Second)
 		cpu := cpuOf(l.t, h) - before
 		m[k.name+" ortanca ms"], m[k.name+" p95 ms"] = ms(took[len(took)/2]), ms(took[len(took)*95/100])
-		m[k.name+" CPU ms/istek"] = ms(cpu) / float64(len(took))
-		m[k.name+" en çok istek/sn"] = l.full(pool, k.page, 16, 6*time.Second)
+		m[k.name+" CPU ms/istek"] = cpu / float64(len(took))
+		before, agent := cpuOf(l.t, h), cpuOf(l.t, l.svc)
+		rate := l.full(pool, k.page, 16, 6*time.Second)
+		m[k.name+" en çok istek/sn"], m[k.name+" doluyken CPU ms/istek"] = rate, (cpuOf(l.t, h)-before)/(rate*6)
+		m[k.name+" ajanın CPU ms/istek"] = (cpuOf(l.t, l.svc) - agent) / (rate * 6)
 	}
 	m["özel bellek MB"], m["çalışma kümesi MB"] = memoryOf(l.t, h)
 	if keep {
@@ -323,16 +330,33 @@ func (l *loadIT) measure(pool string, keep bool) loadMeasure {
 	return m
 }
 
-func cpuOf(t *testing.T, h windows.Handle) time.Duration {
+var (
+	procCycles = windows.NewLazySystemDLL("kernel32.dll").NewProc("QueryProcessCycleTime")
+	// cyclesPerMs is the constant rate that the counter runs at.
+	cyclesPerMs = sync.OnceValue(func() float64 {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`, registry.QUERY_VALUE)
+		if err != nil {
+			panic(err)
+		}
+		defer k.Close()
+		mhz, _, err := k.GetIntegerValue("~MHz")
+		if err != nil {
+			panic(err)
+		}
+		return float64(mhz) * 1000
+	})
+)
+
+// cpuOf is the processor time of h in milliseconds, from the cycles it used:
+// GetProcessTimes counts by the clock tick (15.6 ms) and does not see threads
+// that run for less, which is all that happens here.
+func cpuOf(t *testing.T, h windows.Handle) float64 {
 	t.Helper()
-	var made, ended, kernel, user windows.Filetime
-	if err := windows.GetProcessTimes(h, &made, &ended, &kernel, &user); err != nil {
+	var cycles uint64
+	if r, _, err := procCycles.Call(uintptr(h), uintptr(unsafe.Pointer(&cycles))); r == 0 {
 		t.Fatal(err)
 	}
-	ticks := func(f windows.Filetime) time.Duration {
-		return time.Duration(int64(f.HighDateTime)<<32|int64(f.LowDateTime)) * 100
-	}
-	return ticks(kernel) + ticks(user)
+	return float64(cycles) / cyclesPerMs()
 }
 
 var procMemoryInfo = windows.NewLazySystemDLL("kernel32.dll").NewProc("K32GetProcessMemoryInfo")
@@ -424,7 +448,7 @@ func (l *loadIT) soak(d time.Duration) {
 		line := fmt.Sprintf("SOAK dk %d", i)
 		for _, p := range pools {
 			private, working := memoryOf(l.t, handles[p])
-			line += fmt.Sprintf(" | %s özel %.1f MB, küme %.1f MB, CPU %s", p, private, working, cpuOf(l.t, handles[p]).Round(100*time.Millisecond))
+			line += fmt.Sprintf(" | %s özel %.1f MB, küme %.1f MB, CPU %.1f sn", p, private, working, cpuOf(l.t, handles[p])/1000)
 		}
 		l.t.Log(line)
 		time.Sleep(time.Minute)
