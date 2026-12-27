@@ -19234,3 +19234,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Servis seçiliyken öneriler o servisindir**: alan adları mevcut uçtan (servis süzgeç bağlamında), değerler `/api/attribute-values?service=` (200 bin span örneklem, 20 milyon satır okuma tavanı, tavanda kısmi liste). Filo geneli Redis listesi (acache) servis bilmez, bu yolda okunmaz; cevap servis başına 5 dakika önbellekte. "Quick" satırı servis başına saklanır.
 - **Küçük grafikler (`viz=grid`)** çizginin verisini yeniden dizer: ek sorgu yok, SVG, ortak y ölçeği. Kayıt sayısı ilk-N'in 1. aşamasından (`calls`) gelir. SLO, tepe değerin iki katından uzaksa ölçeğe girmez. Kaydı az seri (p50 20, ortalama ve p95 200, p99 1000; karşılaştırmadaki sınırlar) sonda ve soluk çizilir.
 - **VE / VEYA düğmesi iki süzgeçten azken çizilmez.** Bütünüyle kaldırmak operatörün kararı (/traces'ten v0.10.659'da kaldırılmıştı).
+
+## 2026-12-27 — Explore sade görünüm (operatör onaylı taslak: docs/frontend/mockups/explore-sade.html)
+- **Sorgu tek satır:** kaynak, ölçü, hesap, servis, operasyon, süre, böl; altında süzgeçler. Ölçü ve kaynak düğme dizisi yerine seçicidir.
+- **Süre alanı** `duration_ms >= / <=` süzgecidir (operasyon alanı gibi kendi durumu yok). Özet tablo süreye göre süzemez: süre seçilince sorgu ham kayda iner.
+- **Grafikte seçilen aralık** yerel yakınlaştırma olarak kalır; şeritteki birincil düğme "Bu aralığa git" onu sayfanın aralığı yapar.
+- **Seyrek ayarlar** (adım, en çok seri, log ölçek, karşılaştırma) "Ayarlar" satırında; kapalıyken varsayılandan farklı olanların sayısı düğmede yazar. Soru kutusu ve formül istenince açılır; dolu formül hep görünür.
+- **Görünüm:** beş sık seçenek düğme, altısı "Diğer ▾" menüsünde.
+- **Seri tablosu:** Ort, Tepe, En düşük, Son önde; Bucket sütunu yerine Kayıt (nokta sayısı satır ipucunda). ⊕ / ⊖ / ⇥ tek ⋯ menüsünde, yapılamayanın sebebi menüde yazar (v0.9.848'in "menü değil" kararının yerine).
+- **VEYA kökü daraltmayı genişletmez** (`narrowGroup`): servis, ortam ve cluster her zaman VE'dir.

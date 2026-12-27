@@ -17,7 +17,7 @@
 // Servis belliyse (`service`, ya da tek `service.name =` çipi) alan adları,
 // değerler ve son kullanılanlar satırı yalnız o servisindir.
 // Gruplu AND/OR oluşturucu (FilterGroupBuilder) bu bileşenin dışında, aynen.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import {
   FilterChipParts, FilterFieldPicker, FilterQuickRow, FilterUndo, FilterValuePicker, PartPopover, opShort, typeName, useFilterUndo,
@@ -53,6 +53,8 @@ export interface ExploreFilterChipsProps {
   recentKey?: string;
   /** Sorgunun servisi: öneriler ona göre gelir. */
   service?: string;
+  /** "+ Süzgeç"ten sonra çizilir (VE / VEYA düğmesi). */
+  end?: ReactNode;
 }
 
 const sameList = (a: FilterExpr[], b: FilterExpr[]) =>
@@ -64,7 +66,7 @@ function loadRecent(key?: string): FilterExpr[] {
   try { return parseRecent(localStorage.getItem(key)); } catch { return []; }
 }
 
-export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey: recentBase, service: serviceProp }: ExploreFilterChipsProps) {
+export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey: recentBase, service: serviceProp, end }: ExploreFilterChipsProps) {
   const lang = useLang();
   const service = serviceProp || serviceOfFilters(value);
   // Son kullanılanlar servis BAŞINA (OperationPicker emsali): başka servisin
@@ -199,7 +201,7 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
   });
 
   const quick = recent.map(f => ({
-    key: `r:${filterKey(f)}`, label: `⟲ ${exprPlainText(f, lang)}`,
+    key: `r:${filterKey(f)}`, label: exprPlainText(f, lang),
     title: tl('fq.recentTip', lang), onSelect: () => addExpr(f),
   }));
 
@@ -235,11 +237,12 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
               onDone={d2 => commitAdd(add.key, d2)} />
           )}
         </PartPopover>
+        {end}
       </span>
       <div className="trl-undo-wrap">
         <FilterUndo entry={undo.entry} onDismiss={undo.dismiss} className="trl-undo" />
       </div>
-      {quick.length > 0 && <FilterQuickRow label={tl('fq.quick', lang)} items={quick} />}
+      {quick.length > 0 && <FilterQuickRow label={tl(service ? 'exploreP.quickService' : 'fq.quick', lang)} items={quick} />}
     </div>
   );
 }

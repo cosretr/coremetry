@@ -67,6 +67,8 @@ import { QueryRow } from './explore/QueryRow';
 import { ExploreFilterChips } from './explore/ExploreFilterChips';
 import { FormulaRow } from './explore/FormulaRow';
 import { VizRail } from './explore/VizRail';
+import { ChartSettings, changedSettings } from './explore/ChartSettings';
+import './explore/explore.css';
 import { SplitByPicker } from './explore/SplitByPicker';
 import { Button } from '@/components/ui/Button';
 import { Chip, SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton bütünlüğü)
@@ -76,6 +78,7 @@ import { metricPanelSubject, useMetricPanelAsk } from '@/components/ai/metricPan
 import { usePublishPageOverlay } from '@/lib/pageContextOverlay';
 import { exploreQueryAsk, exploreSelectedSeries } from './explore/panelAsk';
 import { useLang, useT } from '@/lib/i18n';
+import { tsShort } from '@/lib/format/time';
 
 // Explore (explore-v2 Phase 2) — the metric result mode is now the
 // multi-query builder: up to four queries A–D (span signals or catalogue
@@ -190,6 +193,11 @@ function ExploreInner({ onSelfWrite }: {
   }, []);
   const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(() => new Set());
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  // Açılır satırlar: soru kutusu, formül, grafik ayarları.
+  const [askOpen, setAskOpen] = useState(false);
+  const [formulaOpen, setFormulaOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const changed = changedSettings(builder);
   // Correlated Signals (task #6) — the exemplar ◆ click opens the pivot drawer
   // anchored on that trace instead of navigating away to /trace, keeping the
   // operator in Explore. This is the single highest-traffic cross-signal pivot.
@@ -846,7 +854,6 @@ function ExploreInner({ onSelfWrite }: {
     display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
     padding: '9px 12px', borderTop: '1px solid var(--divider)',
   };
-  const ZONE_FIRST: CSSProperties = { ...ZONE, borderTop: 'none' };
   const ZONE_LABEL: CSSProperties = {
     width: 64, flexShrink: 0, fontSize: 10.5, fontWeight: 700,
     letterSpacing: '.5px', color: 'var(--text3)', textTransform: 'uppercase',
@@ -856,21 +863,17 @@ function ExploreInner({ onSelfWrite }: {
   };
 
   // Çizgi ailesi ve Boyutlar görünümü aynı zoom şeridini ve aynı sabitlemeyi kullanır.
+  // "Bu aralığa git" sayfa aralığını değiştirir (tablo ve kartlar da o aralığı okur).
   const zoomStrip = zoomWindow && (
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8,
-        fontSize: 12, color: 'var(--text2)',
-      }}>
-        <span>{tn('exploreP.zoom.active')}</span>
-        <Button variant="secondary" size="sm"
-          onClick={() => { zoomStackRef.current = []; setZoomWindow(null); }}>{tn('exploreP.zoom.reset')}</Button>
-        <Button variant="secondary" size="sm"
-          onClick={fetchZoomWindow}
-          title={tn('exploreP.zoom.fetchTip')}>
-          {tn('exploreP.zoom.fetch')}
-        </Button>
-      </div>
-    );
+    <div className="xp-zoom">
+      <span>{tn('exploreP.zoom.active')} <b>{tsShort(zoomWindow.from * 1e9)} – {tsShort(zoomWindow.to * 1e9)}</b></span>
+      <Button variant="primary" size="sm" onClick={fetchZoomWindow} title={tn('exploreP.zoom.fetchTip')}>
+        {tn('exploreP.zoom.fetch')}
+      </Button>
+      <Button variant="secondary" size="sm"
+        onClick={() => { zoomStackRef.current = []; setZoomWindow(null); }}>{tn('exploreP.zoom.reset')}</Button>
+    </div>
+  );
   const pinLetter = (letter: string) => {
     const q = builder.queries.find(x => x.letter === letter);
     // v0.9.786 — viz de gider. builder.viz (debounced değil): debounce yalnız
@@ -905,12 +908,12 @@ function ExploreInner({ onSelfWrite }: {
             rozeti ("geldiğin liste bu kapsama daraltılmıştı") burada da
             bulunmalı, yoksa operatör neden az veri gördüğünü bilemez. */}
         {scopeChips(env, clusterScope).length > 0 && (
-          <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 8 }}>
-            Kapsam:{' '}
+          <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 8 }}>
+            {tn('exploreP.scope.label')}{' '}
             {env && <span className="mono">env={env}</span>}
             {env && clusterScope && ' · '}
             {clusterScope && <span className="mono">cluster={clusterScope}</span>}
-            {' '}— bu daraltma her sorguya uygulanıyor.
+            {' '}{tn('exploreP.scope.note')}
           </div>
         )}
         <div style={{
@@ -918,103 +921,41 @@ function ExploreInner({ onSelfWrite }: {
           borderRadius: 'var(--radius)', marginBottom: 12,
         }}>
 
-          {/* Üst satır: geçmiş + kayıtlı görünümler + paylaş (v0.10.1867: Source anahtarı kalktı) */}
-          <div style={ZONE_FIRST}>
-            <span style={{ flex: 1 }} />
-            {/* v0.9.849 — halka artık GÖRÜNÜR. Kayıtlı görünümlerin yanı,
-                çünkü ikisi de "daha önce kurduğum sorguya dön" ailesinden;
-                fark kalıcılık (saved_views, paylaşılabilir) ile bu
-                tarayıcıya özgü son 4 kayıt arasında. */}
-            <RecentQueries history={history} onApply={applyHistory} />
-            <SavedViewsBar page="explore" />
-            {/* sm: this bar is SavedViewsBar's sm buttons, not bare ones. */}
-            <ShareButton size="sm" />
-          </div>
-
-          <>
-
-          {/* SHOW zone — result mode + (metric mode) viz rail + step */}
-          <div style={ZONE}>
-            <span style={ZONE_LABEL}>{tn('exploreP.zone.show')}</span>
+          {/* Üst satır: ne arandığı + yardımcılar (soru, son sorgular, kayıtlılar, paylaş) */}
+          <div className="xp-top">
             <SegmentedControl aria-label={tn('exploreP.resultMode')} value={resultMode} onChange={switchResultMode} options={[
               { value: 'traces', label: tn('exploreP.mode.traces') },
               { value: 'metric', label: tn('exploreP.mode.metric') },
               { value: 'repeats', label: tn('exploreP.mode.repeats'), title: tn('exploreP.mode.repeatsTip') },
             ]} />
-            {resultMode === 'metric' && (
-              <>
-                <span style={VDIV} />
-                <VizRail value={builder.viz} onChange={chooseViz}
-                  disabled={vizDisabledFor(builder.queries.map(queryUnit))} />
-                <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 4 }}>{tn('exploreP.step')}</span>
-                <select value={builder.step}
-                  onChange={e => setBuilder(b => ({ ...b, step: Number(e.target.value) }))}
-                  title={tn('exploreP.stepTip')}>
-                  {STEP_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
-                </select>
-                <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 4 }}>{tn('exploreP.top')}</span>
-                <select value={effectiveTopN(builder.topN ?? (builder.viz === 'dims' ? DIMS_CHART_TOP : undefined))}
-                  onChange={e => setBuilder(b => ({ ...b, topN: Number(e.target.value) }))}
-                  title={tn('exploreP.topTip')}>
-                  {TOP_N_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-                {/* v0.8.418 (DE3) — log10 y-axis. Dynatrace Data-Explorer
-                    affordance for series spanning decades (p50 vs p99, RPS
-                    across hot+cold services). Rides ?q= like every other
-                    builder knob; only meaningful on the line/area/bars set.
-
-                    v0.9.788 — 'stacked' bu kümeden ÇIKTI. Yığılmış alanda
-                    çizilen sayı katmanın kendi değeri değil kümülatif
-                    toplamıdır; logaritmik eksende katman KALINLIKLARI
-                    değerleriyle orantısını tamamen kaybeder (alttaki 10
-                    birim panelin yarısı, üstteki 90 birim kalan yarısı).
-                    Okunan şekil veriyi anlatmaz — toggle görünmez, ve
-                    aşağıda logScale de stacked'te geçirilmez (bayrak ?q='de
-                    kalmış olabilir; görünmeyen bir anahtarın sessizce
-                    çalışması daha kötü olurdu). */}
-                {(builder.viz === 'line' || builder.viz === 'area' || builder.viz === 'bars') && (
-                  <Chip active={!!builder.logY} tone="accent" style={{ marginLeft: 4 }}
-                    onClick={() => setBuilder(b => ({ ...b, logY: !b.logY || undefined }))}
-                    title={tn('exploreP.logYTip')}>
-                    {/* i18n-exempt: axis toggle label (log y) */}
-                    log y
-                  </Chip>
-                )}
-                {/* v0.9.824 — önceki döneme karşılaştırma. VARSAYILAN KAPALI
-                    ve maliyeti başlıkta YAZIYOR: açık her kip, üreten her
-                    sorgu için ikinci bir fan-out koşturur. Grafik ailesine
-                    özel (heatmap'in hayaleti olmaz — heatmap'te karo başına
-                    iki dönem üst üste binmez, mod seçilince şerit çıkmaz). */}
-                {builder.viz !== 'heatmap' && builder.viz !== 'dims' && (<>
-                  <span style={{ color: 'var(--text2)', fontSize: 12, marginLeft: 4 }}>{tn('exploreP.cmp.label')}</span>
-                  <SegmentedControl aria-label={tn('exploreP.cmp.aria')} value={builder.cmp ?? 'off'}
-                    onChange={v => setBuilder(b => ({ ...b, cmp: v === 'off' ? undefined : v }))} options={[
-                      { value: 'off' as const, label: tn('exploreP.cmp.off'), title: tn('exploreP.cmp.offTip') },
-                      ...EXPLORE_COMPARE.map(m => ({ value: m, label: tn(CMP_LABEL_KEY[m]), // v0.10.2609 — Önceki gün / hafta / ay / pencere
-                        title: tn('exploreP.cmp.tip').replace('{label}', compareLabel(m)) })),
-                    ]} />
-                </>)}
-              </>
-            )}
             <span style={{ flex: 1 }} />
+            {resultMode === 'metric' && (
+              <Button variant="secondary" size="sm" aria-expanded={askOpen} onClick={() => setAskOpen(o => !o)}>
+                {tn('exploreP.zone.ask')}
+              </Button>
+            )}
+            {/* v0.9.849 — halka artık GÖRÜNÜR. Kayıtlı görünümlerin yanı,
+                çünkü ikisi de "daha önce kurduğum sorguya dön" ailesinden;
+                fark kalıcılık (saved_views, paylaşılabilir) ile bu
+                tarayıcıya özgü son 4 kayıt arasında. */}
+            <RecentQueries history={history} onApply={applyHistory} />
+            <SavedViewsBar page="explore" variant="compact" size="sm" />
+            <ShareButton size="sm" label={tn('logs.dv.share')} copiedLabel={tn('exploreP.share.copied')} title={tn('exploreP.share.tip')} />
           </div>
 
-          {/* ASK zone — NL query box stays in the builder (D5). Applies its
+          {/* ASK — NL query box stays in the builder (D5). Applies its
               filter set to query A + the page range. */}
-          {resultMode === 'metric' && (
-            <div style={ZONE}>
-              <span style={ZONE_LABEL}>{tn('exploreP.zone.ask')}</span>
-              <div style={{ flex: 1, minWidth: 240 }}>
-                <NLQueryBox
-                  onApply={(nlFilters, preset) => {
-                    setBuilder(b => ({
-                      ...b,
-                      queries: b.queries.map((q, i) =>
-                        i === 0 ? { ...q, filters: nlFilters as FilterExpr[] } : q),
-                    }));
-                    setRange({ preset });
-                  }} />
-              </div>
+          {resultMode === 'metric' && askOpen && (
+            <div className="xp-ask">
+              <NLQueryBox
+                onApply={(nlFilters, preset) => {
+                  setBuilder(b => ({
+                    ...b,
+                    queries: b.queries.map((q, i) =>
+                      i === 0 ? { ...q, filters: nlFilters as FilterExpr[] } : q),
+                  }));
+                  setRange({ preset });
+                }} />
             </div>
           )}
 
@@ -1033,17 +974,21 @@ function ExploreInner({ onSelfWrite }: {
                       onChange={by => setQuery(i, { ...q, splitBy: by })} />
                     : undefined} />
               ))}
-              <div style={ZONE}>
-                <span style={ZONE_LABEL}>{tn('exploreP.zone.formula')}</span>
-                <FormulaRow value={builder.formula}
-                  onChange={f => setBuilder(b => ({ ...b, formula: f }))}
-                  letters={builder.queries.filter(produces).map(q => q.letter)} />
-                <span style={VDIV} />
-                <Button variant="secondary" onClick={addQuery}
+              <div className="xp-foot">
+                <Button variant="ghost" size="sm" onClick={addQuery}
                   disabled={builder.queries.length >= MAX_QUERIES}
                   title={builder.queries.length >= MAX_QUERIES ? tn('exploreP.addQuery.max') : tn('exploreP.addQuery.tip')}>
                   {tn('exploreP.addQuery')}
                 </Button>
+                {/* Formül satırı istenince açılır; dolu formül hep görünür. */}
+                {formulaOpen || builder.formula !== '' ? (
+                  <FormulaRow value={builder.formula}
+                    onChange={f => setBuilder(b => ({ ...b, formula: f }))}
+                    onClose={() => { setFormulaOpen(false); setBuilder(b => ({ ...b, formula: '' })); }}
+                    letters={builder.queries.filter(produces).map(q => q.letter)} />
+                ) : (
+                  <Button variant="ghost" size="sm" onClick={() => setFormulaOpen(true)}>{tn('exploreP.addFormula')}</Button>
+                )}
               </div>
             </>
           )}
@@ -1172,12 +1117,24 @@ name ~ checkout`}
               </select>
             </div>
           )}
-
-          </>
         </div>
 
           <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
+
+        {/* Görünüm seçimi sonucun üstünde; seyrek ayarlar "Ayarlar" satırında. */}
+        {resultMode === 'metric' && (
+          <>
+            <div className="xp-view">
+              <VizRail value={builder.viz} onChange={chooseViz}
+                disabled={vizDisabledFor(builder.queries.map(queryUnit))} />
+              <Button variant="secondary" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(o => !o)}>
+                {tn('exploreP.settings')}{changed > 0 && ` (${changed})`} ▾
+              </Button>
+            </div>
+            {settingsOpen && <ChartSettings value={builder} onChange={p => setBuilder(b => ({ ...b, ...p }))} />}
+          </>
+        )}
 
         {/* ── Metric mode · panel stack ─────────────────────────────────────── */}
         {resultMode === 'metric' && debounced.viz !== 'heatmap' && !dimsOn && (
@@ -1516,11 +1473,6 @@ function legacyHistoryDesc(s: {
   }
   return `Traces · ${where}`;
 }
-
-// v0.10.2609 — karşılaştırma düğmelerinin adları (Dynatrace "Compare" dili).
-const CMP_LABEL_KEY: Record<'24h' | '7d' | '30d' | 'prev', string> = {
-  '24h': 'exploreP.cmp.day', '7d': 'exploreP.cmp.week', '30d': 'exploreP.cmp.month', prev: 'exploreP.cmp.prev',
-};
 
 export default function ExplorePage() {
   // v0.9.805 — anahtar artık yalnız giriş↔workspace SINIRINI değil, SORGUYU

@@ -48,7 +48,7 @@ const mount = (over: Partial<BuilderQuery>) =>
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 260)); });
 const box = (name: string) => host!.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`);
 const OP = 'all operations';
-const SVC = 'tüm servisler';
+const SVC = 'all services';
 function type(el: HTMLInputElement, v: string) {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   act(() => { el.focus(); set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); });

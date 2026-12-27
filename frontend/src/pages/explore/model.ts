@@ -495,12 +495,35 @@ export function operationOf(q: BuilderQuery): string | null {
 // kurucu açıkken iki listeye de yazılır: düz AND grupta istek `filters`ten,
 // iç içe grupta gruptan kurulur.
 export function withOperation(q: BuilderQuery, op: string): BuilderQuery {
-  const put = (fs: FilterExpr[]): FilterExpr[] => {
-    const rest = fs.filter(f => !isOperationPin(f));
-    return op ? [{ k: 'name', op: '=', v: [op] }, ...rest] : rest;
-  };
+  return putPins(q, isOperationPin, op ? [{ k: 'name', op: '=', v: [op] }] : []);
+}
+
+function putPins(q: BuilderQuery, isPin: (f: FilterExpr) => boolean, pins: FilterExpr[]): BuilderQuery {
+  const put = (fs: FilterExpr[]) => [...pins, ...fs.filter(f => !isPin(f))];
   const g = q.filterGroup;
   return { ...q, filters: put(q.filters), ...(g ? { filterGroup: { ...g, filters: put(g.filters ?? []) } } : {}) };
+}
+
+// ── Süre alanı ──────────────────────────────────────────────────────────────
+// Operasyon gibi: `duration_ms >= / <=` süzgecidir, kendi durumu yok.
+
+export interface DurationRange { min: string; max: string }
+const isDurationPin = (f: FilterExpr) =>
+  f.k === 'duration_ms' && (f.op === '>=' || f.op === '<=') && f.v.length === 1;
+
+// durationOf — null = alan çizilmez (kökü OR olan grup, operationOf ile aynı).
+export function durationOf(q: BuilderQuery): DurationRange | null {
+  if (q.filterGroup?.join === 'OR') return null;
+  const pins = (q.filterGroup?.filters ?? q.filters).filter(isDurationPin);
+  const at = (op: string) => pins.find(f => f.op === op)?.v[0] ?? '';
+  return { min: at('>='), max: at('<=') };
+}
+
+export function withDuration(q: BuilderQuery, { min, max }: DurationRange): BuilderQuery {
+  return putPins(q, isDurationPin, [
+    ...(min ? [{ k: 'duration_ms', op: '>=' as const, v: [min] }] : []),
+    ...(max ? [{ k: 'duration_ms', op: '<=' as const, v: [max] }] : []),
+  ]);
 }
 
 // ── Phase-3 — exemplar eligibility ──────────────────────────────────────────

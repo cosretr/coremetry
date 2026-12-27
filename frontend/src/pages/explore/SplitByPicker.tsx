@@ -108,7 +108,7 @@ export function SplitByPicker({ value, onChange, metric, service }: {
       {/* v0.10.924 — buton bütünlüğü Faz 2: elle `.fb-chip` + ham ✕ yerine
           Chip onRemove — atomun ×'i (`.btn-chip-x`) `.fb-chip-x`le aynı kural. */}
       {value.map(k => (
-        <Chip key={k} pill removeLabel="Remove"
+        <Chip key={k} pill removeLabel={tn('fb.menu.remove')}
           onRemove={() => onChange(value.filter(x => x !== k))}>
           <b>{k}</b>
         </Chip>
@@ -118,11 +118,11 @@ export function SplitByPicker({ value, onChange, metric, service }: {
         : (
           <Combobox value={draft} onChange={setDraft}
             options={options}
-            placeholder="+ split key" width={160}
+            placeholder={tn('exploreP.cfg.splitAdd')} width={140}
             onEnter={() => add(draft)} />
         )}
       {draft && !full && (
-        <Button variant="secondary" onClick={() => add(draft)}>Add</Button>
+        <Button variant="secondary" onClick={() => add(draft)}>{tn('exploreP.dims.add')}</Button>
       )}
     </>
   );

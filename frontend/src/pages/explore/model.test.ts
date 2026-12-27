@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, effectiveFilterGroup, narrowGroup, querySignature, serviceContext, serviceOfFilters,
+  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, durationOf, withDuration, effectiveFilterGroup, narrowGroup, querySignature, serviceContext, serviceOfFilters,
   seriesGroupLabel, dimensionLabels, queryDesc, queryUnit, compareOffsetNs, compareLabel,
   duplicateQueryAt, MAX_QUERIES,
   type BuilderQuery, type ExploreCompare, vizDisabledFor } from './model';
@@ -111,6 +111,23 @@ describe('serviceOfFilters / serviceContext — önerilerin servisi', () => {
     expect(serviceContext('cart', [kind])).toEqual([f('service.name', 'cart'), kind]);
     expect(serviceContext('cart', [f('service.name', 'cart')])).toEqual([f('service.name', 'cart')]);
     expect(serviceContext('', [kind])).toEqual([kind]);
+  });
+});
+
+describe('durationOf / withDuration — Süre alanı', () => {
+  const kind = f('kind', 'server');
+  it('duration_ms sınırlarını yazar, değiştirir, kaldırır; öteki süzgeçler durur', () => {
+    const next = withDuration(q({ filters: [kind] }), { min: '500', max: '' });
+    expect(next.filters).toEqual([f('duration_ms', '500', '>='), kind]);
+    expect(durationOf(next)).toEqual({ min: '500', max: '' });
+    expect(withDuration(next, { min: '100', max: '900' }).filters).toEqual([f('duration_ms', '100', '>='), f('duration_ms', '900', '<='), kind]);
+    expect(withDuration(next, { min: '', max: '' }).filters).toEqual([kind]);
+  });
+  it('özet tablo süreye göre süzemez: sorgu ham kayda iner', () => {
+    expect(exemplarDescriptor(withDuration(q({ agg: 'p95', scope: 'cart' }), { min: '500', max: '' }))).toBeNull();
+  });
+  it('kökü VEYA olan grupta alan çizilmez', () => {
+    expect(durationOf(q({ filterGroup: { join: 'OR', filters: [kind] } }))).toBeNull();
   });
 });
 

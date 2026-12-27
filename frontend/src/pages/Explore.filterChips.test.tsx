@@ -149,7 +149,7 @@ describe('Explore süzgeç çipleri (FAZ 4)', () => {
     await settle();
     expect(url().get('filters')).toBe(JSON.stringify([GET]));
     expect(JSON.parse(localStorage.getItem('explore-recent-filters') ?? '[]')).toEqual([GET]);
-    expect(btn(b => b.textContent === '⟲ http.method = GET')).toBeTruthy();
+    expect(btn(b => b.textContent === 'http.method = GET')).toBeTruthy();
   }, 30000);
 
   it('sabit tohum: kind değerleri listede', async () => {
@@ -199,7 +199,7 @@ describe('Explore süzgeç çipleri (FAZ 4)', () => {
     st.queries = [{ ...blankQuery('A'), scope: 'svc-a' }];
     await mount(`/explore?q=${encodeURIComponent(encodeBuilder(st))}&range=1h`);
     await waitFor(() => named('resolveMetric').length + named('spanMetricTopN').length >= 1, 'açılış');
-    expect(btn(b => (b.textContent ?? '').startsWith('⟲'))).toBeUndefined(); // başka servisin süzgeci
+    expect(btn(b => b.textContent === 'http.method = GET')).toBeUndefined(); // başka servisin süzgeci
     m.calls = [];
     await addField('kind');
     await waitFor(() => named('serviceAttributeValues').length === 1, 'servis değerleri');

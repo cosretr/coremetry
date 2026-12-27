@@ -18,7 +18,7 @@ export function OperationField({ service, value, onCommit }: {
   return (
     // Seçmeden çıkınca kutu uygulanan değere döner.
     <div onBlur={() => setDraft(value)}>
-      <OperationPicker service={service} value={draft} width={220}
+      <OperationPicker service={service} value={draft} width={200}
         placeholder={t('exploreP.cfg.operationAll')}
         onChange={v => { setDraft(v); if (!v) commit(''); }}
         onPick={commit}
