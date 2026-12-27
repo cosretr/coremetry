@@ -720,3 +720,38 @@ func TestPanicIsAnAnswer(t *testing.T) {
 	off := offer(e, "agent: off\n")
 	wantStatus(t, e, Applied, off, "")
 }
+
+// A receiver that does not run makes the agent unhealthy, not the Collector:
+// nothing is restarted or rolled back over it. That no data arrives at all is
+// the worse news.
+func TestReceiversInHealth(t *testing.T) {
+	h := newHost()
+	o := h.options(t.TempDir())
+	down := Component{Status: ReceiversDown + "otlp", LastError: "otlp: port is taken"}
+	runs, delivers := false, true
+	o.Receivers = func() (Component, bool) { return down, !runs }
+	o.Delivery = func(time.Time) (Component, bool) {
+		if delivers {
+			return Component{Healthy: true, Status: DeliveryOK}, true
+		}
+		return Component{Status: DeliveryFailing, LastError: "refused"}, true
+	}
+	e := New(o)
+	e.boot(context.Background())
+	hash := offer(e, channels("Setup"))
+	h.forward(e, 3*time.Minute)
+	wantStatus(t, e, Applied, hash, "")
+	he := e.health()
+	if he.Healthy || he.Status != "receivers not running: otlp" || he.LastError != down.LastError || he.Components[ComponentReceivers] != down ||
+		!he.Components[ComponentCollector].Healthy {
+		t.Errorf("one receiver down: %+v", he)
+	}
+	delivers = false
+	if he = e.health(); he.LastError != DeliveryPrefix+"refused" || he.Components[ComponentReceivers] != down {
+		t.Errorf("nothing delivered: %+v", he)
+	}
+	runs, delivers = true, true
+	if he = e.health(); !he.Healthy || len(he.Components) != 2 {
+		t.Errorf("all is well: %+v", he)
+	}
+}

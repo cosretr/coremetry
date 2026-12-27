@@ -52,6 +52,9 @@ var (
 func (e *ext) Start(context.Context, component.Host) error { _ = e.rec.start(); return nil }
 func (e *ext) Shutdown(context.Context) error              { return nil }
 
+// NoteReceiver — see embedcol.patient.
+func (e *ext) NoteReceiver(id string, err error) { e.rec.receiver(id, err) }
+
 func (e *ext) GetHTTPRoundTripper(context.Context) (extensionmiddleware.WrapHTTPRoundTripperFunc, error) {
 	return func(_ context.Context, next http.RoundTripper) (http.RoundTripper, error) {
 		return roundTripper(func(req *http.Request) (*http.Response, error) {

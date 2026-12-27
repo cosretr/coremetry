@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -484,6 +485,12 @@ func (r *run) delivered(ctx context.Context, cfgPath string, begun time.Time) (l
 	for end := time.Now().Add(r.Deliver); time.Now().Before(end); {
 		if rec, _ = delivery.Read(path); rec.OK.After(begun) {
 			r.step(true, "Veri gidiyor", "")
+			for _, id := range slices.Sorted(maps.Keys(rec.Receivers)) {
+				r.step(false, "Alıcı çalışmıyor: "+id, rec.Receivers[id])
+			}
+			if len(rec.Receivers) > 0 {
+				r.say("  Diğer veriler gidiyor. Ajan bu alıcıyı kendiliğinden yeniden dener.")
+			}
 			return "", nil
 		}
 		if r.wait(ctx) != nil { // Ctrl+C
