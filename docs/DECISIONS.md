@@ -19207,3 +19207,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Birleşik ağaçta toplamın binde birinden küçük dallar atılır; tablo budanmamış ağaçtan hesaplanır, çağıranlar tarayıcıda ağaçtan çıkar.
 - Servis seçiliyken varsayılan görünüm metot ekranıdır (`view=list` listeyi açar). Eski ekranın bütün işlevleri durur.
 - Profilleme sol menüye, Signals altına geri geldi (v0.8.489'da gizlenmişti; operatör).
+
+## 2026-12-27 — /hosts önden ısıtılır, tablo yalnız görünen satırları çizer
+- **Operatör:** prod'da 2000'den fazla host var, sayfa yavaş; Redis kullanılabilir. Liste zaten Redis'teydi, ama en çok 3 dakika: sonra sayfayı ilk açan bütün okumayı bekliyordu.
+- **Isıtma** (`internal/api/hosts_warm.go`): varsayılan 15 dakikalık görünümün liste, dikkat, problem ve tür okumaları. Yalnız sayfa son 24 saatte açıldıysa koşar; bu okumalar bütün filoyu tarar.
+- **Bayat ufku uzatılmadı** (diğer ısıtılan sayfalarda 10 dakika): eski liste yaşı yazılmadan güncel görünürdü. "Son tam liste" yaşını söyler.
+- **Isıtılmayan:** başka aralıklar ve node okumaları (cluster başına ~15 Thanos sorgusu; prod maliyeti hâlâ ölçülmedi). Cümle ve sayılar node okumalarını beklemeyi sürdürür.
+- **Tablo** (`coremetry/WindowedRows`): 100'den uzun listede yalnız görünen satırlar kurulur, kaydırıcı sayfanın kendisidir. Bedeli: tarayıcının Ctrl+F'i çizilmemiş satırı bulmaz; sayfanın arama kutusu bütün listeyi süzer.
+- **Ölçüm** (yapay veri, prod değil): 2.550 host, sorgu başına 400 ms varsayımıyla liste okuması 3,7 sn (35 sorgu), Redis'ten 1 ms. jsdom'da 2.200 satır ve 20 cluster: ilk satırlar ~3,2 sn → ~0,4 sn.
+- **Değişmedi:** listenin 2000 satır tavanı; kesildiğini sayfa cümlesi yazar.

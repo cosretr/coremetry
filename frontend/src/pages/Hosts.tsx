@@ -9,7 +9,7 @@ import { timeRangeToNs, rowClickHandlers } from '@/lib/utils';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { useUrlParams } from '@/lib/urlSchema';
 import {
-  useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, MiddleEllipsis, resolveInitialSort,
+  useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, MiddleEllipsis, resolveInitialSort, ROW_H,
   type DataTableStateProps, type SortState,
 } from '@/components/ui/DataTable';
 import type { ClusterNodesResponse, HostKindsGap, TimeRange } from '@/lib/types';
@@ -23,6 +23,7 @@ import { activeFilters, filterHosts, holdOrder, hostFacets, HOSTS_URL_SPEC, NO_F
 import { DEFAULT_SORT, hostCols, memTotalOf, netBps, SORT_IDS, type AttMap } from './host/hostColumns';
 import { createLimiter, NODE_READS_MAX } from './host/nodeReads';
 import { ListPage } from '@/components/coremetry/ListPage';
+import { WindowedRows, WINDOW_FROM } from '@/components/coremetry/WindowedRows';
 import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { HostListSentence } from '@/components/coremetry/host/HostListSentence';
@@ -289,13 +290,13 @@ export default function HostsPage() {
           </ColumnsMenu>
         )}>
         <div className="table-wrap">
-          <table {...dt.tableProps}>
+          <table {...dt.tableProps} aria-rowcount={dt.sortedRows.length > WINDOW_FROM ? dt.sortedRows.length + 1 : undefined}>
             <DataTableColgroup dt={dt} />
             <DataTableHead dt={dt} renderLabel={c => (gaps.heads[c.id]
               ? <>{c.label}<span onClick={e => e.stopPropagation()}><HelpTip text={gaps.heads[c.id]} testId={`hosts-gap-${c.id}`} /></span></>
               : c.label)} />
-            <tbody>
-              {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
+            {dt.sortedRows.length === 0 ? <tbody><DataTableState dt={dt} {...tableState} /></tbody> : (
+              <WindowedRows rows={dt.sortedRows} rowKey={r => r.key} rowHeight={ROW_H} selected={dt.nav.selected}>{(r, i, windowed) => {
                 // v0.10.943 — rowProps'un `row-selected`i ile `cv-row` tek className (§2c).
                 const rp = dt.rowProps(i);
                 const href = rowHref(r);
@@ -307,7 +308,8 @@ export default function HostsPage() {
                 const net = netBps(r);
                 return (
                   <tr key={r.key} {...rp}
-                    className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}
+                    className={[rp.className, windowed ? '' : 'cv-row'].filter(Boolean).join(' ')}
+                    aria-rowindex={windowed ? i + 2 : undefined} // 1 = başlık satırı
                     // Hedefi olmayan satır (adı çözülememiş ip:port node) tıklanır görünmez.
                     {...(href ? rowClickHandlers(href, () => navigate(href)) : { 'data-row-action': undefined })}>
                     <td>
@@ -344,8 +346,8 @@ export default function HostsPage() {
                     <DataTableCell dt={dt} col="memTotal" row={r} value={bytesOrBlank(memTotalOf(r), lang)} />
                   </tr>
                 );
-              })}
-            </tbody>
+              }}</WindowedRows>
+            )}
           </table>
         </div>
       </ListPage>

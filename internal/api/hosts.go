@@ -20,6 +20,7 @@ func (s *Server) registerHostRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) getHosts(w http.ResponseWriter, r *http.Request) {
+	s.notePageVisit(r, "hosts")
 	from, to := parseFromTo(r, time.Hour)
 	// v0.10.365 — metricSource seam: ClickHouse keeps its one-query SQL
 	// path; VictoriaMetrics-primary installs assemble the same rows

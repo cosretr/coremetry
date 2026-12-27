@@ -85,7 +85,7 @@ const (
 
 // pageWarmStaleFamilies — uzun bayat ufkun (pageWarmStale) uygulandığı
 // anahtar önekleri. Kayıttaki her isteğin anahtarı bunlardan biriyle başlar
-// (TestPageWarmKeysHaveLongStaleHorizon).
+// (TestPageWarmKeysMatchPage); istisna Host'lar (neden: hosts_warm.go).
 var pageWarmStaleFamilies = []string{
 	"svc-metric-rank-page:", "services-spark:", "svc-red-metric:", "svc-red-spark:",
 	"all-service-runtimes", "clusters:", "namespaces:",
@@ -174,6 +174,8 @@ type pageWarmPage struct {
 	// env'de ham span taramasına düşer (3 sa × prod ~27k span/sn ≈ 290 M
 	// satır) — 100 sn'de bir ısıtmak kullanıcı başına açılıştan pahalı.
 	Envs bool
+	// OnVisit — yalnız sayfa son 24 sa'te açıldıysa ısıtılır (hosts_warm.go).
+	OnVisit bool
 	// Requests — env == "" varsayılan görünüm; env != "" Topbar varyantı.
 	Requests func(from, to time.Time, env string) []pageWarmReq
 }
@@ -182,6 +184,7 @@ var pageWarmRegistry = []pageWarmPage{
 	{Name: "services", Job: "page-warm-services", Envs: true, Requests: servicesWarmReqs},
 	{Name: "endpoints", Job: "page-warm-endpoints", Requests: endpointsWarmReqs},
 	{Name: "databases", Job: "page-warm-databases", Requests: databasesWarmReqs},
+	{Name: "hosts", Job: "page-warm-hosts", OnVisit: true, Requests: hostsWarmReqs}, // en sonda: en uzun okuma
 }
 
 // pageWarmRange — FE timeRangeToNs ile aynı biçim (ns).
@@ -375,15 +378,21 @@ func (s *Server) pageWarmTickRun(tick int, now time.Time) bool {
 	cctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	claimed := pageWarmClaim(cctx, s.cache)
 	var envs []string
+	pages := make([]pageWarmPage, 0, len(pageWarmRegistry))
 	if claimed {
 		envs = s.pageWarmEnvs(cctx, now)
+		for _, p := range pageWarmRegistry {
+			if !p.OnVisit || s.pageVisited(cctx, p.Name) {
+				pages = append(pages, p)
+			}
+		}
 	}
 	cancel()
 	if !claimed {
 		return false
 	}
 	from := now.Add(-pageWarmWindow)
-	for _, p := range pageWarmRegistry {
+	for _, p := range pages {
 		started := time.Now()
 		tiers := map[string]int{}
 		pe := []string{""}
