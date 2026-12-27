@@ -11,9 +11,24 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: iis-on-kontrol
+          path: yeni
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: yeni/hostagent/go.sum
+      - name: yeni ajan
+        shell: bash
+        working-directory: yeni/hostagent
+        run: |
+          bash scripts/fetch-dotnet-auto.sh
+          mkdir -p /c/deney-yeni
+          CGO_ENABLED=0 go build -tags dotnetauto -o /c/deney-yeni/coremetry-agent.exe ./cmd/coremetry-agent
       - name: IIS
         shell: pwsh
         run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools | Out-Null
       - name: deney
         shell: powershell
-        run: ./x/kurtarma.ps1
+        run: ./x/gecis.ps1
