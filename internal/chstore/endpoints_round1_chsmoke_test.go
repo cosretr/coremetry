@@ -85,18 +85,16 @@ func TestCHSmokeEndpointsRound1(t *testing.T) {
 		if !st.hasSampleWeightCol.Load() {
 			t.Skip("sample_weight kolonu yok — ağırlıklı yol bu sunucuda kapalı")
 		}
-		prev := CurrentIngestSampling()
-		t.Cleanup(func() { SetIngestSampling(prev) })
-		on := prev
-		on.Mode = SamplingModeOn
-		SetIngestSampling(on)
+		// Damga pencereden önce: pencerenin ortasındaki damgada Calls yalnız
+		// sonrasını, haplar hepsini ağırlıklar (endpointPillsWeighted).
+		smokeWeightedSince(t, st, SamplingModeOn, from.Add(-time.Hour))
 		raw := read("ham", EndpointsQuery{Service: svc3, Env: env3})
 		if raw.Calls != 36 || raw.Http2xx != 30 || raw.Http5xx != 6 {
 			t.Errorf("ham ağırlık 3: calls=%d 2xx=%d 5xx=%d (36 / 30 / 6 beklendi)", raw.Calls, raw.Http2xx, raw.Http5xx)
 		}
 		mv := read("mv", EndpointsQuery{Service: svc3})
-		if pills(mv) != mv.Calls {
-			t.Errorf("MV: Σ hap %d ≠ Calls %d", pills(mv), mv.Calls)
+		if pills(mv) != mv.Calls || mv.Calls != 36 {
+			t.Errorf("MV: Σ hap %d ≠ Calls %d (36 beklendi)", pills(mv), mv.Calls)
 		}
 		cov := weightedCoverage(SamplingModeOn, WeightedSinceMarkers(), from.Truncate(time.Minute), "spanmetrics_1m").on()
 		t.Logf("mv calls=%d Σhap=%d (MV ağırlık kapsamı=%v) · ham calls=%d Σhap=%d", mv.Calls, pills(mv), cov, raw.Calls, pills(raw))

@@ -20,6 +20,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -45,7 +46,8 @@ func hostsWarmReqs(_, to time.Time, _ string) []pageWarmReq {
 // pageWarmVisitSeen — sayfa adı → son iz (pod içi): dakikada en çok bir Redis yazımı.
 var pageWarmVisitSeen sync.Map
 
-// notePageVisit — sayfa açıldı: 24 saatlik iz. Isıtıcının kendi isteği iz
+// notePageVisit — sayfa açıldı: 24 saatlik iz, değeri son açılış (unix sn;
+// pageWatched okur). Isıtıcının kendi isteği iz
 // bırakmaz, yoksa sayfa bir kez açılınca sonsuza dek ısıtılırdı.
 func (s *Server) notePageVisit(r *http.Request, page string) {
 	if s.cache == nil || pageWarmFrom(r.Context()) != nil {
@@ -59,7 +61,7 @@ func (s *Server) notePageVisit(r *http.Request, page string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		_ = s.cache.Set(ctx, pageWarmVisitPrefix+page, []byte("1"), pageWarmVisitTTL)
+		_ = s.cache.Set(ctx, pageWarmVisitPrefix+page, []byte(strconv.FormatInt(now.Unix(), 10)), pageWarmVisitTTL)
 	}()
 }
 
@@ -68,4 +70,23 @@ func (s *Server) notePageVisit(r *http.Request, page string) {
 func (s *Server) pageVisited(ctx context.Context, page string) bool {
 	_, ok, err := s.cache.Get(ctx, pageWarmVisitPrefix+page)
 	return err == nil && ok
+}
+
+// pageWatched — sayfaya son pageWarmWatchFor içinde bakıldı mı, hangi pod'dan
+// olursa olsun. Kendi pod'umuzun izi Redis yazımını beklemez. Redis okunamıyorsa
+// ya da iz eski sürümün ("1") yazdığıysa evet: emin olunmayan durumda hız eski
+// hızdır.
+func (s *Server) pageWatched(ctx context.Context, page string, now time.Time) bool {
+	if v, ok := pageWarmVisitSeen.Load(page); ok && now.Sub(v.(time.Time)) < pageWarmWatchFor {
+		return true
+	}
+	raw, ok, err := s.cache.Get(ctx, pageWarmVisitPrefix+page)
+	if err != nil {
+		return true
+	}
+	if !ok {
+		return false
+	}
+	at, err := strconv.ParseInt(string(raw), 10, 64)
+	return err != nil || at <= 1 || now.Sub(time.Unix(at, 0)) < pageWarmWatchFor
 }
