@@ -63,6 +63,9 @@
 [data-sade-shell] .btn-chip:not(.ch-pill) { border-radius: 9px; }
 [data-sade-shell] .btn-chip.active { --accent2: var(--text); --accent-bg: var(--bg3); --accent-border: var(--border-strong); --accent: var(--border-strong); }
 
+[data-sade-shell] .facet { padding: 5px 11px; border-radius: 9px; font-size: 13px; }
+[data-sade-shell] .facet.on { background: var(--bg3); border-color: var(--border-strong); color: var(--text); font-weight: 600; }
+
 /* ── alanlar ── 10 px köşe, belirgin kenar */
 [data-sade-shell] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"], [data-slot="select-trigger"]) { --radius: 10px; --input: var(--border-control); }
 [data-sade-shell] :is(input, select, textarea):where(:not([data-slot], [type="checkbox"], [type="radio"], [type="range"], [type="color"])) { --radius-sm: 10px; }

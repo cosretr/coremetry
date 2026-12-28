@@ -244,6 +244,10 @@ Sıra bağımlılığı: 1 → 2 → 3 → 4; 5, 6, 7 ve 8 dilim 3'ten sonra ba�
 
 Sonradan eklenenler (aynı gün): "Legacy" teması (siyah kenar menüsü) dilim 1'e girdi. Bütçe büyüyebilir; bu yüzden 3a yerine temalar ana CSS'te.
 
+**2026-12-29 (operatör, "Ol"):** 8a (özet tablolar ayrı onayda, sürüm'i bekletmez) · 9a (saçılım kalır, ısı haritası ek sekme) ·
+10b (tık yolu ayırır ve çekmeceyi açar) · 11a (Hatalar: yalnız renk ve düğme) · 12a (Apdex karosu kapalı).
+Kalan dilimler ara onaysız sürer; varsayılan tema değişmeden ve sürüm yayınlanmadan önce son gösterim. Sürüm hedefi aynı gün 0.11 → 1.0.0 oldu (kesim: `docs/RELEASE-1.0.md`).
+
 ## Bayat satırlar
 
 - `docs/frontend/login-redesign.md:47` "dil seçici Login'de yok" → bugün var (`LoginTopBar.tsx:38`).

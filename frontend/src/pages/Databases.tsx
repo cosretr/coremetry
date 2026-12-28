@@ -396,7 +396,7 @@ export default function DatabasesPage() {
           (?dbcaller) yalnız tablo başlık hunilerinde. Kalkan kopyalar: şeritteki
           "All types" ve "All db names" seçicileri (hunilerle aynı URL anahtarı)
           ve tablonun kendi şeridi (System ?msys + arama + "N of M"). */}
-      <ListPage
+      <ListPage card={false}
         search={(
           <Input type="search" className={FIELD_SURFACE} value={searchRaw}
             onChange={e => setSearch(e.target.value)}

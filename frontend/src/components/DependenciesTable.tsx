@@ -677,7 +677,7 @@ export function DependenciesTable({
       {rows.length > 0 && !hideFilterStrip && (
         <div className="controls" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
           <span style={{ color: 'var(--text2)', fontSize: 12 }}>{t('deps.strip.system', lang)}</span>
-          <select value={systemFilter} onChange={e => setSystemFilter(e.target.value)}
+          <select aria-label={t('deps.strip.system', lang)} value={systemFilter} onChange={e => setSystemFilter(e.target.value)}
                   style={{ fontSize: 12 }}>
             <option value="">{tf('deps.strip.all', lang, { n: rows.length })}</option>
             {systems.map(s => <option key={s} value={s}>{s}</option>)}

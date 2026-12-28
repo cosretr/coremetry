@@ -114,7 +114,7 @@ export default function ServicesPage() {
       <Topbar title={tn('nav.services')} range={range} onRangeChange={setRange} envApplies sampling="services" />
       {/* Filtre satırı ilk liste gelince çizilir ve bir daha sökülmez: boş sonuç ya da hatadan
           sonraki okumada sökülünce arama kutusu odağı ve yazılan tuşları yitiriyordu. */}
-      <ListPage sade={sade} controls={controlsShown} {...slots} viewOptions={data != null && slots.viewOptions}
+      <ListPage controls={controlsShown} {...slots} viewOptions={data != null && slots.viewOptions}
         resultInfo={shown.length > 0 && <ServicesResultCount shown={shown.length} total={total} />}>
         <div className="table-wrap" data-tour="services-table"
           style={{ opacity: p.refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}

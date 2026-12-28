@@ -2,7 +2,7 @@
    docs/frontend/mockups/sade/Servisler.html). Her kural [data-sade-shell] altında: bayrak kapalıyken
    hiçbiri eşleşmez (sadeShell.pin). Katmansız: legacy ve utilities'i yener, o yüzden seçiciler dar.
    Bölümler: roller · kabuk · üst çubuk · sayfa başı · menü · liste sayfası · dar ekran.
-   Sayfa içi kurallar yalnız ListPage `sade` kartını taşıyan sayfada ([data-lp-zone="card"]) işler. */
+   Sayfa içi kurallar yalnız ListPage `sade` kartını taşıyan sayfada (:is([data-lp-zone="card"], [data-lp-zone="cards"])) işler. */
 
 /* ── roller ── çerçeve = temanın sayfa zemini, sayfa = beyaz yüzey */
 [data-sade-shell] {
@@ -139,51 +139,61 @@
 [data-sade-shell] #sidebar[data-mobile="true"] { background: var(--frame); }
 
 /* ── liste sayfası (yalnız sade kart taşıyan) ── */
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) {
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) {
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 14px; --fs-lg: 15px;
 }
 [data-sade-shell] [data-lp-zone="card"] { border: 1px solid var(--border); border-radius: var(--card-r); padding: 14px 16px 12px; }
-[data-sade-shell] [data-lp-zone="card"] [data-lp-zone="tableTop"] { min-height: 38px; margin-bottom: 4px; }
-[data-sade-shell] [data-lp-zone="card"] [data-lp-slot="resultInfo"] { color: var(--text); font-size: 16px; font-weight: 600; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-zone="tableTop"] { min-height: 38px; margin-bottom: 4px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="resultInfo"] { flex-wrap: wrap; color: var(--text2); font-size: 13px; }
+/* Sayının yanındaki açıklama ikinci derece. */
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="resultInfo"] > span:first-child:not(.badge) { color: var(--text); font-size: 16px; font-weight: 600; }
 [data-sade-shell] [data-lp-zone="card"] .table-wrap { border: 0; border-radius: 0; background: transparent; }
-[data-sade-shell] [data-lp-zone="card"] :is(td, th):first-child { padding-left: 4px; }
+/* Kart içinde kart yok; iki bölümlü sayfada (Databases) her tablo kendi kartında. */
+[data-sade-shell] [data-lp-zone="card"] > .card { border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
+[data-sade-shell] [data-lp-zone="cards"] .table-wrap { border-radius: var(--card-r); padding: 8px 12px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th):not(.row-cell, .cell-ctl):first-child { padding-left: 4px; }
 /* Tablo yazısı TABLO öğesinde: kolon tabanları bu değerden ölçülür (lib/columnType readTableMetrics). */
-[data-sade-shell] [data-lp-zone="card"] table { --cell-pad-x: 8px; font-size: 13px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) table { --cell-pad-x: 8px; font-size: 13px; }
 /* Son başlık hariç: sağ dolgusu "+N sütun" payıdır (DataTableHead). */
-[data-sade-shell] [data-lp-zone="card"] :is(td, th) { padding-left: var(--cell-pad-x); }
-[data-sade-shell] [data-lp-zone="card"] :is(td, th:not(:last-child)) { padding-right: var(--cell-pad-x); }
-[data-sade-shell] [data-lp-zone="card"] thead th { font-size: 12px; }
-[data-sade-shell] [data-lp-zone="card"] .dt-menu .dt-hidden-cols { font-size: 10.5px; padding: 0 2px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th):not(.row-cell, .cell-ctl, .row-detail) { padding-left: var(--cell-pad-x); }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th:not(:last-child)):not(.row-cell, .cell-ctl, .row-detail) { padding-right: var(--cell-pad-x); }
+/* Bağlantılı satır: boşluk hücrede değil bağlantıda (globals.css .row-link); iki kez eklenince sayı kesiliyordu. */
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) td.row-cell > .row-link { padding-left: var(--cell-pad-x); padding-right: var(--cell-pad-x); }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) td.row-cell:first-child > .row-link { padding-left: 4px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) thead th { font-size: 12px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .dt-menu .dt-hidden-cols { font-size: 10.5px; padding: 0 2px; }
 /* Düğmeler (mockup .gb): ikincil nötr çerçeve, basılı nötr dolgu, ana düğme --pri; hepsi hap. */
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) :is([data-lp-slot="saved"], [data-lp-slot="actions"], [data-lp-slot="primaryAction"]) button,
-[data-sade-shell] [data-lp-zone="card"] [data-lp-slot="viewOptions"] > button {
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"], [data-lp-slot="primaryAction"]) button:not([role="radio"]),
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]) {
   height: 36px; padding: 0 14px; border: 1px solid var(--pill-border); border-radius: var(--pill-r);
   background: transparent; color: var(--text); font-size: 14px; font-weight: 500; box-shadow: none;
 }
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) :is([data-lp-slot="saved"], [data-lp-slot="actions"]) button:hover:not(:disabled),
-[data-sade-shell] [data-lp-zone="card"] [data-lp-slot="viewOptions"] > button:hover { background: var(--bg2); border-color: var(--border-strong); }
-[data-sade-shell] [data-lp-zone="card"] [data-lp-slot="viewOptions"] > button[aria-pressed="true"] { background: var(--bg3); border-color: var(--border-strong); font-weight: 600; }
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) [data-lp-slot="primaryAction"] button,
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) [data-lp-slot="primaryAction"] button:hover:not(:disabled) {
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"]) button:not([role="radio"]):hover:not(:disabled),
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]):hover { background: var(--bg2); border-color: var(--border-strong); }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"])[aria-pressed="true"] { background: var(--bg3); border-color: var(--border-strong); font-weight: 600; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]),
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]):hover:not(:disabled) {
   border-color: var(--pri); background: var(--pri); color: var(--on-accent);
 }
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) [data-lp-slot="primaryAction"] button:hover:not(:disabled) { opacity: .88; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]):hover:not(:disabled) { opacity: .88; }
 /* Segment: nötr ray, beyaz seçim. */
-[data-sade-shell] [data-lp-zone="card"] [role="radiogroup"] { padding: 3px; border-radius: 19px; background: var(--bg3); }
-[data-sade-shell] [data-lp-zone="card"] [role="radiogroup"] > button { height: 30px; padding: 0 13px; border: 0; border-radius: 15px; background: transparent; color: var(--text2); font-size: 14px; box-shadow: none; }
-[data-sade-shell] [data-lp-zone="card"] [role="radiogroup"] > button[aria-checked="true"] { background: var(--bg1); color: var(--text); font-weight: 600; }
+[data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) { padding: 3px; border-radius: 19px; background: var(--bg3); }
+[data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button { height: 30px; padding: 0 13px; border: 0; border-radius: 15px; background: transparent; color: var(--text2); font-size: 14px; box-shadow: none; }
+[data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button[aria-checked="true"] { background: var(--bg1); color: var(--text); font-weight: 600; }
 /* Süzgeç alanları: 36 px, köşe 10. */
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) > .controls { gap: 8px; border: 0; }
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], .cb-clear, .cb-caret)) {
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls { gap: 8px; border: 0; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, .fb-slot button)) {
   height: 36px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
   color: var(--text); font-size: 14px; box-shadow: none;
 }
-[data-sade-shell] #content:has(> [data-lp-zone="card"]) > .controls [data-lp-slot="filters"] > button { padding: 0 12px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls [data-lp-slot="filters"] > button { padding: 0 12px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot { height: 36px; border-radius: var(--field-r); font-size: 14px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot button { padding: 0 12px; font-size: 14px; }
 /* Adın kuyruğu en az Nch yer tutuyordu; dil adı isme sabit aralıkla dursun. */
-[data-sade-shell] [data-lp-zone="card"] .svc-name { gap: 6px; }
-[data-sade-shell] [data-lp-zone="card"] .svc-name__text > .mid-ellipsis__head + span { min-width: 0; }
-[data-sade-shell] [data-lp-zone="card"] .svc-name__text > .mid-ellipsis__head { max-width: none; flex: 0 1 auto; }
-[data-sade-shell] [data-lp-zone="card"] .svc-name__text { display: inline-flex; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name { gap: 6px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head + span { min-width: 0; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head { max-width: none; flex: 0 1 auto; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text { display: inline-flex; }
 [data-sade-shell] .svc-lang { display: inline-flex; align-items: center; gap: 5px; }
 [data-sade-shell] .svc-lang > :is(svg, img) { filter: grayscale(1); }
 [data-sade-shell][data-scheme="dark"] .svc-lang > img { filter: grayscale(1) brightness(1.7); }
@@ -193,6 +203,13 @@
   [data-sade-shell] #app:not(.kiosk-bare, .cosre-bare, .sre-report-bare) > #main { margin-right: 0; }
   [data-sade-shell] #topbar { height: auto; min-height: 56px; padding: 8px 12px 8px 56px; gap: 6px; }
   [data-sade-shell] #topbar .tb-brand { display: inline-flex; margin-right: auto; }
+  /* Kapsam taşıyan sayfada (Traces) ortam + zaman tek satıra sığmaz: taşmaz, sarar. */
+  [data-sade-shell] #topbar .context-bar { flex: 1 1 100%; flex-wrap: wrap; order: 9; margin-left: -44px; }
+  [data-sade-shell] #topbar { padding-right: 8px; }
+  [data-sade-shell] #topbar .trp-btn { padding: 0 10px; font-size: 13px; }
+  [data-sade-shell] #topbar .trp-btn .row { gap: 4px; }
+  [data-sade-shell] #topbar { gap: 2px; }
+  [data-sade-shell] #topbar :is(.trp, .tb-more) { flex-shrink: 0; }
   [data-sade-shell] #topbar .tb-search { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; justify-content: center; }
   [data-sade-shell] #topbar .tb-search-ph { display: none; }
   [data-sade-shell] .btn-icon.sb-hamburger { border: 0; border-radius: 18px; background: transparent; }
@@ -216,5 +233,5 @@
   [data-sade-shell] #content, [data-sade-shell] .page-body { padding: 14px 16px 32px; }
   /* Telefonda kart kenarlığı yok: tablo tam genişliği kullanır, yana kaymaz. */
   [data-sade-shell] [data-lp-zone="card"] { padding: 0; border: 0; border-radius: 0; }
-  [data-sade-shell] [data-lp-zone="card"] [data-lp-slot="viewOptions"] { flex-wrap: wrap; margin-left: 0; }
+  [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] { flex-wrap: wrap; margin-left: 0; }
 }
