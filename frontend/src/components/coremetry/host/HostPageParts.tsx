@@ -106,7 +106,7 @@ export function ProblemLine({ problems, pods, services, known, noneText, unknown
   return <div className="pod-cap" data-testid="host-problems">{body}{note && ` ${note}`}</div>;
 }
 
-/** Kapalı gelen bölüm; gövde açılınca çizilir (ve okunur). */
+/** Açılıp kapanan bölüm, varsayılan kapalı; gövde açıkken çizilir (ve okunur). */
 export function ClosedSection({ id, title, summary, meta, defaultOpen = false, children }: {
   id: string; title: string; summary?: string; meta?: string; defaultOpen?: boolean; children: ReactNode;
 }) {

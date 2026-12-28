@@ -1,7 +1,7 @@
 // HostServerView — bir sunucunun sayfası, operatörün onayladığı sırayla
 // (2026-12-25, docs/frontend/mockups/hostlar-sayfasi.html): ilk cümle, açık
 // problem satırı, karolar, IIS, sunucunun CPU / belleği, diskler, servisler,
-// sonra kapalı bölümler. Verisi gelmeyen bölüm çizilmez, en altta adıyla yazılır.
+// ayrıntı grafikleri (açık gelir, operatör 2026-12-28), sonra kapalı bölümler. Verisi gelmeyen bölüm çizilmez, en altta adıyla yazılır.
 // İki yerde aynı gövde: host sayfası (/entity?id=host:<ad>) ve servis sayfasının
 // "Sunucu" sekmesi (`embedded`). Aralık ve yakınlaştırma çağıran sayfanındır.
 // Linux sunucusu (system.*) da aynı gövdeyi kullanır; IIS / Windows bölümü yoktur.
@@ -230,7 +230,7 @@ function HostBody({ name, detail, stack, stackFailed, winServices, winServicesSt
 
       <ServerTiles detail={detail} stack={stack} toNs={toNs} stale={hostStale ? lastMetricMs : undefined} />
 
-      {iis && <HostIISSection iis={iis} frame={frame} connections={currentSum(iis.connections, toNs)} />}
+      {iis && <HostIISSection iis={iis} frame={frame} connections={currentSum(iis.connections, toNs)} services={problemServices} range={range} />}
 
       {(hasTrend || detail === null || !hasIO) && (
         <div className="pod-sec">
@@ -285,7 +285,7 @@ function HostBody({ name, detail, stack, stackFailed, winServices, winServicesSt
       {stack?.kind && <HostEventsSection host={name} scope={eventScope(name, stack.service)} range={range} fromNs={fromNs} toNs={toNs} />}
       {iis && <HostIISMore iis={iis} frame={frame} />}
       {hasIO && (
-        <ClosedSection id="host-io" title={t('hostsrv.io', lang)} summary={t('hostsrv.io.sum', lang)} defaultOpen={!hasTrend}>
+        <ClosedSection id="host-io" title={t('hostsrv.io', lang)} summary={t('hostsrv.io.sum', lang)} defaultOpen>
           <div className="grid-2 ov-mb">
             <HostChartCards frame={frame} items={[
               { id: 'disk', title: t('hoststack.chart.disk', lang), series: diskIO, unit: 'bytes' },
