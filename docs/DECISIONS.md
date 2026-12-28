@@ -19341,3 +19341,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Boyutlar:** sayım ölçülerinde satırlar o sayıya göre seçilir (`rank`), pay sütunu eklendi; toplanabilir ölçüde grafik yığılır, tepesi genel toplamdır.
 - **Hazır görünümler** kayıtlılarla aynı "Görünümler ▾" menüsünde; sorgu satırının tamamını doldurur, seçili servisi korur.
 - **Ölçüm** (yapay 16,5 milyon span, 4 çekirdek; prod değil): sıçrama okuması servis seçiliyken 37 ile 210 ms, servissiz 0,6 ile 1,1 sn; Boyutlar tablosu 56 ile 196 ms ve 0,8 ile 1,4 sn.
+
+## 2026-12-28 — Windows ajanı: SQL adımında sorgu metni, görülemeyen sürücüye not
+- **Operatör:** izlenen IIS uygulamasının trace'inde SQL adımı hiç yok, veritabanı SQL Server. Sürücüsü bilinmediği için neden kesin değil.
+- **Gerçek IIS'te ölçülen:** adım hiç çıkmayan iki durum var. `Microsoft.Data.SqlClient` 3.x ve kendi türüyle çağrılan `System.Data.OleDb` / `Odbc`.
+- **3.x için adım çıkarılmaz, not yazılır.** Hiçbir ayar yetmiyor; kalan yol uygulamanın sürecine kendi kodumuzu koymak ya da kitaplığını değiştirmekti. Not izlemeyi engellemez.
+- **Sorgu metni açık** (`OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED=true`). Metindeki değerleri bileşenin kendisi `?` yapar; bizim eklediğimiz bir maskeleme yok.
+  Bedeli kısa sorguda ölçülemeyecek kadar az, uzun ve hep değişen sorguda 0,06 ms işlemci.
+- **İzlenen havuz yükseltmede yeniden başlatılmaz:** metin havuzun kendi yeniden başlamasıyla gelir. Kullanıcının yazdığı değer korunur.
+- **Bilinen yan:** aynı .NET olaylarını dinleyen başka araç (Application Insights gibi) artık sorgunun tamamını alır; o havuzda değer `false` yapılır.
+- Tablolar ve denenmeyenler: `docs/agent/iis-tracing-plan.md`, "SQL adımları".

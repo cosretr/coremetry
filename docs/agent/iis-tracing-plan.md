@@ -41,7 +41,8 @@ sınırdır. Her yazıştan sonra `settle` içinde WAS 5053/5172 aranır; varsa 
 Değişkenler: `COR_ENABLE_PROFILING=1`, `COR_PROFILER`, `COR_PROFILER_PATH_32/64`, `OTEL_DOTNET_AUTO_HOME`,
 `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:<otlp_http_port>`,
 `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_LOGS_EXPORTER=none`,
-`OTEL_RESOURCE_ATTRIBUTES=iis.application_pool=<yüzde kodlu ad>`. host.name ve ortam ajanın Collector'ında eklenir.
+`OTEL_RESOURCE_ATTRIBUTES=iis.application_pool=<yüzde kodlu ad>`,
+`OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED=true` (sorgu metni; aşağıda "SQL adımları"). host.name ve ortam ajanın Collector'ında eklenir.
 
 ## Ayar (`agent.yaml`)
 ```yaml
@@ -206,6 +207,65 @@ Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
   HttpWebRequest ve WCF ile 32 bit havuza, HttpClient ile sunucu dışındaki servise gider. Bütün span'ler tek trace'te ve kopuksuz olmalı.
   Çağıran "kaydetme" (`00`) derse kimlik yine taşınır ama span oluşmaz: örnekleyici varsayılanı böyledir.
 
+## SQL adımları (2026-12-28)
+**Şikâyet:** izlenen uygulamanın trace'inde SQL adımı hiç çıkmıyor; veritabanı SQL Server. Uygulamanın hangi sürücüyü kullandığı bilinmiyor.
+Gerçek IIS'te (windows-2022, paket 1.21.0, .NET Framework 4.8, SQL Server LocalDB) sürücü sürücü denendi:
+
+| Uygulamanın sürücüsü | Adım | Sorgu metni |
+|---|---|---|
+| `System.Data.SqlClient` (.NET Framework'ün içindeki ve NuGet 4.9.0), Entity Framework 6.5.1 | var | bu değişiklikten önce yalnız saklı yordam adı; şimdi var |
+| `Microsoft.Data.SqlClient` 1.1.4, 2.1.7, 4.1.1, 5.2.2, 6.0.2 | var | var |
+| `Microsoft.Data.SqlClient` 3.0.1, 3.1.7 | **yok** | - |
+| `System.Data.OleDb`, `System.Data.Odbc`: `OleDbCommand.ExecuteReader()`, `OleDbDataAdapter.Fill()`, `OdbcCommand.ExecuteReader()` | **yok** | - |
+| Aynı ikisi, ortak türle (`DbCommand`) çağrılınca (ExecuteReader, ExecuteScalar, ExecuteNonQuery) | var, `db.system.name=other_sql` | var |
+
+Adımı hiç göstermeyen ölçülen durumlar 3. ve 4. satırdır. Collector adımı süzmüyor, ekran da gizlemiyor.
+
+- **3.x neden yok:** bu sürüm .NET Framework'te sorguyu bileşenin beklediğinden başka biçimde bildiriyor, bileşen de atıyor; üretici 4.0'da
+  düzeltti, 3.x'te düzeltmedi. Hiçbir ayar değiştirmiyor. Kalan yol uygulamanın sürecine kendi kodumuzu koymak ya da kitaplığını
+  değiştirmekti; uygulamayı riske attığı için yapılmadı. `pools` ve kurulum sorusu bu uygulamaları not olarak yazar, izlemeyi engellemez.
+  Yalnız uygulamanın `bin` klasöründeki DLL görülür.
+- **OleDb / Odbc neden yok:** bileşen yalnız `DbCommand`'dan devralınan metotları izliyor; bu iki sürücünün kendi `ExecuteReader()`'ı onlardan
+  değil. İkisi de .NET Framework'ün içinde olduğu için uygulamanın kullanıp kullanmadığı dosyalardan anlaşılmaz, not yazılamaz.
+- **Metin:** `OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED=true`. Bileşen bellekte, yalnız `System.Data`'nın sorguyu bildiren tek metodunu
+  değiştirir; değiştiremezse olduğu gibi bırakır, adım metinsiz çıkar.
+
+**Değerler gitmez.** Metindeki sabitleri bileşen `?` yapar, parametrelerin yalnız adı kalır (`@p`). `READER 4111` gibi değerler konarak denendi: metin,
+`N'…'`, tırnaklı metin (`quoted_identifier off`), sayı, onaltılık, `IN (…)`, `sp_executesql` değerleri, yorum satırı, hata veren sorgu, ASMX, WCF,
+async. Değer hiçbir span'in hiçbir alanında çıkmadı. Tablo ve kolon adları kalır; adın içinde değer varsa (`siparis_4111`) o da kalır.
+
+**İstek başına yük.** Aynı uygulamanın dört kopyası; istek başına 5 sorgu, 100 istek/sn, ısınmış, sıra rastgele, 10 tur. Fark tur tur alınır, köşeli
+parantez %95 aralığıdır. İşlemci süresi göndermeyi de kapsar.
+
+| | izlenmiyor | izleniyor, metin yok | izleniyor, metin var | metnin payı |
+|---|---|---|---|---|
+| kısa sorgu, ortanca | 1,10 ms | 1,26 ms | 1,26 ms | 0,00 ms [-0,02; 0,11] |
+| kısa sorgu, p95 | 1,26 ms | 1,40 ms | 1,38 ms | +0,01 ms [-0,09; 0,43] |
+| kısa sorgu, işlemci | 0,57 ms | 0,73 ms | 0,73 ms | +0,01 ms [0,00; 0,12] |
+| kısa sorgu, span başına veri | - | 111 bayt | 208 bayt | +97 bayt |
+| uzun sorgu, ortanca | 20,8 ms | 20,9 ms | 20,9 ms | -0,01 ms [-0,13; 0,26] |
+| uzun sorgu, p95 | 27,0 ms | 26,0 ms | 26,7 ms | +0,7 ms [-1,1; 3,4] |
+| uzun sorgu, işlemci | 0,74 ms | 0,94 ms | 1,24 ms | +0,31 ms [0,27; 0,32] |
+| uzun sorgu, span başına veri | - | 111 bayt | 558 bayt | +447 bayt |
+
+- Uzun sorgu kötü durumdur: 30'dan çok sabit, her seferinde başka metin; bileşen temizlediği metni önbellekten bulamaz. Payı sorgu başına 0,06 ms işlemci.
+- İzlenmeyen iki kopyanın işlemci farkı (ölçümün gürültüsü) 0,01 ms. 200 olmayan cevap 0. Veri, sıkıştırılmadan önce ve öznitelik metinleridir.
+- Ölçüm yaklaşık 25 dakika sürdü; bir dakikalık koşu 0,01 ms'lik farkları ayıramaz. Yük üreten program aynı makinedeydi.
+
+**Zaten izlenen havuz.** Yeni ajan 11. değişkeni korumayla yazar, havuz yeniden başlamaz; metin havuzun bir sonraki yeniden başlamasıyla gelir. O zamana
+kadar listede `bekleyen-restart` yazar ve geçici koruma durur, izleme eskisi gibi sürer. Ölçülen: önceki sürümün ajanı beş havuzu izlerken exe
+değiştirildi, hiçbir havuzun süreci değişmedi. Geri alma (`disable`, `uninstall`) `applicationHost.config`'i bayt bayt eski hâline getirdi. Bu değişkenle çöken
+uygulamada geri alma koruması aynıdır (birim testi).
+
+**Sizin değeriniz kalır.** Değişken havuzda, IIS servislerinde ya da makinede zaten yazılıysa ajan yazmaz, geri alırken de silmez. Metni kapatmak için
+havuzda değeri `false` yapın. Silmeyin: ajanın değişkenlerinden birini silmek izlemeyi kapatır.
+
+**Kimi etkileyebilir.** Ayar, `System.Data`'nın `Microsoft-AdoNet-SystemData` olaylarını değiştirir: önceden yalnız saklı yordam adı taşıyan alan artık sorgunun
+tamamını, değerleriyle taşır. Olay sunucudan çıkmaz, ama aynı süreçte ya da ETW ile bu olayları dinleyen başka bir araç (örneğin Application
+Insights SDK'sı ya da uygulamanın kendi `EventListener`'ı) artık tam metni alır. Böyle bir uygulamada değeri `false` yapın. Birlikte çalışmaları denenmedi.
+
+**Ölçülmeyen:** operatörün uygulaması, gerçek SQL Server (LocalDB kullanıldı), 8.192 karakterden uzun sorgular, SQL Server dışındaki sürücüler.
+
 ## Ön kontrol ve ortak kitaplıklar (2026-12-28)
 Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`shadows`, `Shadowing`).
 
@@ -230,7 +290,7 @@ Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`s
   izlemesi geri alındığı için kendisi de bir sonraki yeniden başlamada hata verebilir, `pools` bunu yazar.
 - **Denetim** yalnız okur: `web.config` (`runtime/assemblyBinding`) ve `bin` klasöründe adı pakettekilerle aynı olan DLL'lerin kimliği. Sonuç üçtür:
   izlenemez (kendi OpenTelemetry'si; paketteki sürümü daha eskiye yönlendiren `bindingRedirect`; dosyaları okunamıyor), not (izlenirken yeni ana
-  sürümle çalışacak kitaplıklar), sessiz.
+  sürümle çalışacak kitaplıklar; SQL adımı görünmeyecek `Microsoft.Data.SqlClient` 3.x), sessiz.
 - **Hazır derlenmiş kod:** havuzda `OTEL_DOTNET_AUTO_CLR_ENABLE_NGEN` açıksa izlenemez. Ölçülen: bu ayarla bileşen `OpenTelemetry` kitaplığını
   bulamıyor ve uygulama 500 veriyor. Varsayılan kapalıdır.
 - **Ne zaman:** `pools`, kurulum sorusu ve havuza ilk yazıştan hemen önce. Paket sürümleri exe'nin içindeki arşivden okunur.
@@ -244,4 +304,5 @@ Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle 
 `guardHold` → config bayt bayt eski hâl. 32 bit havuz.
 Farklı `COR_PROFILER`, kendi OpenTelemetry'si, her sürümü eskiye yönlendiren `web.config` → yazım yok, neden ekranda, uygulama çalışır. Eski
 ajanın GAC kopyaları → seçilmeyen uygulama 500 verir, ajanın turu kopyaları siler, izlenen havuz kesilmez. Art arda çöken uygulama → beşinci çökmeden önce otomatik geri alma, havuz açık kalır. `disable`/`uninstall` → değişken kalmaz; yeniden
-başlamamış havuzda yalnız koruma kalır ve adıyla yazılır.
+başlamamış havuzda yalnız koruma kalır ve adıyla yazılır. SQL Server'a üç çağrı yapan sayfa → üçü de istek trace'inde, metniyle; sorgulardaki
+değerler hiçbir span'in hiçbir alanında yok. `bin`'inde `Microsoft.Data.SqlClient` 3.x olan uygulama → `pools` adını yazar.

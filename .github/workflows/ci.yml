@@ -408,7 +408,8 @@ jobs:
   # integration_iis_windows_test.go; docs/agent/iis-tracing-plan.md "Kabul"):
   # seçim, uymayan uygulama engellenir → yazış havuzu yeniden başlatmaz → elle
   # recycle → trace doğru adla → eski ajanın GAC kopyaları silinir →
-  # iki havuz ve dış servis tek trace'te → çöken uygulama kapanmadan geri
+  # iki havuz ve dış servis tek trace'te → SQL adımları metniyle, değersiz
+  # (runner'ın LocalDB'si) → çöken uygulama kapanmadan geri
   # alınır → disable / uninstall → applicationHost.config bayt bayt
   # eski hâl. Yalnız windows-2022: 2025 operatör kararıyla çıkarıldı (son 2025
   # koşusu fe2024bcc, geçti).
