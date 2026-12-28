@@ -33,7 +33,7 @@ jobs:
           cache-dependency-path: hostagent/go.sum
       - name: IIS
         shell: pwsh
-        run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools, NET-WCF-HTTP-Activation45 | Out-Null
+        run: Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools, Web-AppInit, NET-WCF-HTTP-Activation45 | Out-Null
       - name: Agent
         run: |
           bash scripts/fetch-dotnet-auto.sh

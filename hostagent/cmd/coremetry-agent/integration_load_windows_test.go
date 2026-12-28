@@ -34,6 +34,7 @@ import (
 //	CMA_IT_AGENT        coremetry-agent.exe built with -tags dotnetauto
 //	CMA_IT_LOAD         64 or 32, the bits of the pools
 //	CMA_IT_LOAD_ROUNDS  how often every pool is measured (20)
+//	CMA_IT_LOAD_RESTARTS  how often every pool is restarted under load (8)
 //	CMA_IT_LOAD_SOAK    minutes of the last part (20)
 //
 // Three pools run the same application: two are not traced (their difference is
@@ -63,6 +64,7 @@ func TestWindowsTracingLoad(t *testing.T) {
 		}
 	}
 	l.summary()
+	l.restarts(number("CMA_IT_LOAD_RESTARTS", 8))
 	l.soak(time.Duration(number("CMA_IT_LOAD_SOAK", 20)) * time.Minute)
 	l.troubles()
 }
@@ -71,6 +73,7 @@ const (
 	loadOff  = "yukKapali"
 	loadOff2 = "yukKapali2"
 	loadOn   = "yukAcik"
+	loadWarm = "yukAcikHazir" // traced, and IIS calls /start before users do; only for restarts
 )
 
 var loadPools = []string{loadOff, loadOff2, loadOn}
@@ -131,7 +134,7 @@ type loadIT struct {
 
 func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 	base := filepath.Join(os.Getenv("SystemDrive")+`\`, "CoremetryIIS")
-	l := &loadIT{iisIT: &iisIT{t: t, base: base, ports: map[string]int{loadOff: 8301, loadOff2: 8302, loadOn: 8303}},
+	l := &loadIT{iisIT: &iisIT{t: t, base: base, ports: map[string]int{loadOff: 8301, loadOff2: 8302, loadOn: 8303, loadWarm: 8304}},
 		hc: &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{MaxIdleConnsPerHost: 256}}, got: map[string][]loadMeasure{}}
 	_ = windows.SetPriorityClass(windows.CurrentProcess(), windows.NORMAL_PRIORITY_CLASS)
 
@@ -159,12 +162,16 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 	var ps strings.Builder
 	ps.WriteString("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Import-Module WebAdministration; ")
 	src := filepath.Join(base, "app.cs")
-	for _, p := range loadPools {
+	for _, p := range append([]string{loadWarm}, loadPools...) {
 		bin := filepath.Join(l.dir(p), "bin")
 		if err := os.MkdirAll(bin, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		writeFile(t, filepath.Join(l.dir(p), "web.config"), loadConfig)
+		config := loadConfig
+		if p == loadWarm {
+			config = strings.Replace(config, "<handlers>", `<applicationInitialization doAppInitAfterRestart="true"><add initializationPage="/start" /></applicationInitialization><handlers>`, 1)
+		}
+		writeFile(t, filepath.Join(l.dir(p), "web.config"), config)
 		writeFile(t, src, loadCode)
 		csc := filepath.Join(os.Getenv("windir"), `Microsoft.NET\Framework64\v4.0.30319\csc.exe`)
 		if out, err := exec.Command(csc, "/nologo", "/optimize+", "/target:library", "/out:"+filepath.Join(bin, "app.dll"),
@@ -174,6 +181,7 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 		fmt.Fprintf(&ps, "New-WebAppPool '%[1]s' | Out-Null; New-Website -Name '%[1]s' -Port %[2]d -PhysicalPath '%[3]s' -ApplicationPool '%[1]s' | Out-Null; "+
 			"Set-ItemProperty 'IIS:\\AppPools\\%[1]s' enable32BitAppOnWin64 $%[4]v; ", p, l.ports[p], l.dir(p), bits == "32")
 	}
+	fmt.Fprintf(&ps, "Set-ItemProperty 'IIS:\\AppPools\\%[1]s' startMode AlwaysRunning; Set-ItemProperty 'IIS:\\Sites\\%[1]s' applicationDefaults.preloadEnabled $true", loadWarm)
 	powershell(t, ps.String())
 
 	cfg := filepath.Join(base, "data", "agent.yaml")
@@ -184,7 +192,7 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 		traceSinkAddr, itEnv, filepath.Join(base, "data", "state")))
 	t.Cleanup(func() { forceRemove(t) })
 	for _, args := range [][]string{
-		{agent, "install", "-config", cfg, "-dir", filepath.Join(base, "app"), "-log-dir", filepath.Join(base, "logs"), "-iis-pools", loadOn},
+		{agent, "install", "-config", cfg, "-dir", filepath.Join(base, "app"), "-log-dir", filepath.Join(base, "logs"), "-iis-pools", loadOn + "," + loadWarm},
 		{installedExePath(filepath.Join(base, "app")), "enable"},
 	} {
 		if b, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
@@ -206,7 +214,7 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 	if len(l.agent) != 2 {
 		t.Fatalf("%d processes of the agent", len(l.agent))
 	}
-	for _, p := range loadPools {
+	for _, p := range append([]string{loadWarm}, loadPools...) {
 		l.appcmd("stop", p)
 	}
 	return l
@@ -463,6 +471,43 @@ func (l *loadIT) summary() {
 		l.t.Log(line)
 	}
 	l.t.Logf("RESULT rounds %d, answers that were not 200: %d", len(base), l.bad.Load())
+}
+
+// restarts recycles a pool under load, as IIS does by itself, and looks at the
+// longest answer: the new process gets the requests while it still compiles.
+func (l *loadIT) restarts(n int) {
+	longest := map[string][]float64{}
+	slow := map[string]int{}
+	for range n {
+		for _, pool := range []string{loadOff, loadOn, loadWarm} {
+			l.appcmd("start", pool)
+			for range 20 {
+				l.call(pool, "start")
+			}
+			time.Sleep(10 * time.Second)
+			was, _, _ := l.call(pool, "start")
+			time.AfterFunc(3*time.Second, func() {
+				if out, err := exec.Command(appcmdPath(), "recycle", "apppool", "/apppool.name:"+pool).CombinedOutput(); err != nil {
+					l.t.Errorf("recycle %s: %v: %s", pool, err, out)
+				}
+			})
+			took := l.steady(pool, "start", 20, 25*time.Second)
+			if pid, _, _ := l.call(pool, "start"); pid == was {
+				l.t.Errorf("%s was not restarted", pool)
+			}
+			longest[pool] = append(longest[pool], float64(took[len(took)-1].Milliseconds()))
+			for _, d := range took {
+				if d > time.Second {
+					slow[pool]++
+				}
+			}
+			l.appcmd("stop", pool)
+			time.Sleep(5 * time.Second)
+		}
+	}
+	for _, pool := range []string{loadOff, loadOn, loadWarm} {
+		l.t.Logf("RESULT restart under load %-12s longest answer %.0f ms (median of %d: %v), over 1 s: %d", pool, median(longest[pool]), n, longest[pool], slow[pool])
+	}
 }
 
 // soak runs a traced and an untraced pool side by side under the same load and
