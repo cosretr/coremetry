@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { DataTableColgroup, DataTableHead, DataTableState, MiddleEllipsis, type DataTableStateProps } from '@/components/ui/DataTable';
@@ -31,6 +32,9 @@ export default function ServicesPage() {
   const { data, dt, displayRows, redMetric, redSpark, sparklines, lastDeploy, lastDeployRangeNs, runtimes, total, hasMore, sortBy, sortDir } = p;
   // Liste şablonu yuvaları (coremetry/ListPage); sıra ve hiza şablonda.
   const slots = useServicesFilters(p);
+
+  const [controlsShown, setControlsShown] = useState(data != null);
+  if (data != null && !controlsShown) setControlsShown(true);
 
   const goToService = (svc: string) =>
     navigate(serviceHref(svc, { range }));
@@ -106,8 +110,9 @@ export default function ServicesPage() {
   return (
     <>
       <Topbar title={tn('nav.services')} range={range} onRangeChange={setRange} envApplies sampling="services" />
-      {/* Filtre satırı ve kıyas yalnız veri gelmişken (ilk yükleme ve okuma hatasında yok — eski davranış). */}
-      <ListPage controls={data != null} {...slots} viewOptions={data != null && slots.viewOptions}
+      {/* Filtre satırı ilk liste gelince çizilir ve bir daha sökülmez: boş sonuç ya da hatadan
+          sonraki okumada sökülünce arama kutusu odağı ve yazılan tuşları yitiriyordu. */}
+      <ListPage controls={controlsShown} {...slots} viewOptions={data != null && slots.viewOptions}
         resultInfo={shown.length > 0 && <ServicesResultCount shown={shown.length} total={total} />}>
         <div className="table-wrap" data-tour="services-table"
           style={{ opacity: p.refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}
