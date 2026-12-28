@@ -19445,3 +19445,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Tablo kolon tabanı kartın kendi hücre boşluğunu (`--cell-pad-x`) okur; 1440 px'te dokuz kolonun hepsi görünür.
 - Liste kutusunun başı görünürken sayfa kendiliğinden kaydırılmaz (`VirtualTable`; yalnız yeni kabukta).
 - Kapsam dışı: mockup'taki satır "⋯" menüsü ve "Requests/s" kolonu; diğer sayfaların içi.
+
+## 2026-12-29 — Sade tema dilim 3: ortak denetimler (bayrak arkasında)
+- `styles/sadeControls.css`: düğme, segment, sekme, çip, alan, aç/kapa ve menü bütün sayfalarda yeni görünür.
+  Renk ve köşe ezilmez; bileşenin üstünde token yeniden bağlanır, sayfanın kendi sınıfı kazanır.
+- Dolu siyah (`--pri`) yalnız ana eylemdedir. Basılı ve seçili durum nötr dolgudur, mavi bağlantı ve odakta kalır.
+- **Atom birleşmesi (`ui/Button` → `shadcn/button`) ertelendi, denetim planından sapma:** iki atomun klasik boyu ve
+  yazısı farklı; şimdi birleştirmek bayrak kapalıyken de görünümü değiştirirdi. Yeni kabukta ikisi aynı görünür;
+  birleşme klasik görünüm emekli olunca (dilim 10) yapılır. `uiImportRatchet` tavanları bu yüzden inmedi.
+- CSS bütçesi 56 → 60 KB ("bütçeye takılma büyüyebilir dosyalar").

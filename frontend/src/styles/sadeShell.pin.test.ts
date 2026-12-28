@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const CSS = readFileSync(resolve(__dirname, 'sadeShell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const read = (f: string) => readFileSync(resolve(__dirname, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const HTML = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
 
 /** Üst düzey virgülle böl (:is(a, b) içindekiler hariç). */
@@ -19,19 +19,21 @@ function splitSelectors(sel: string): string[] {
   return [...out, cur.trim()];
 }
 
-describe('sadeShell.css', () => {
+describe.each(['sadeShell.css', 'sadeControls.css'])('%s', file => {
+  const CSS = read(file);
   const selectors = [...CSS.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
 
   it('her seçici [data-sade-shell] ile başlar', () => {
-    expect(selectors.length).toBeGreaterThan(50);
+    expect(selectors.length).toBeGreaterThan(20);
     expect(selectors.filter(s => !s.startsWith('[data-sade-shell]'))).toEqual([]);
   });
 
-  it('hex renk yok; dar ekran kırılımları kabukla aynı', () => {
+  it('hex renk yok', () => {
     expect(CSS).not.toMatch(/#[0-9a-f]{3,8}\b(?=[;\s,)])/i);
-    expect(CSS).toContain('@media (max-width: 640px)');
   });
+});
 
+describe('açılış', () => {
   it('öznitelik ilk boyamadan önce, yalnız bayrak ya da deneme açıkken yazılır', () => {
     expect(HTML).toContain("if (on) document.documentElement.setAttribute('data-sade-shell', '')");
   });

@@ -45,7 +45,8 @@ const FONT_BUDGET_KB = Number(process.env.FONT_BUDGET_KB || 190);
 // v0.10.2427: CoSRE sohbet kuralları tembel cosreChat.css'e → 54.0 → 49.3 KB.
 // 2026-12-14: operatör onaylı artış 50 → 52 KB (ölçülen ~51198 B, pay kalmadı).
 // 2026-12-28: operatör onaylı artış 52 → 56 KB (beş sade tema ana CSS'te, ölçülen 53.2 KB).
-const CSS_BUDGET_KB = Number(process.env.CSS_BUDGET_KB || 56);
+// 2026-12-29: 56 → 60 KB, aynı onayla (sade kabuk + ortak denetimler; ölçülen 56.2 KB).
+const CSS_BUDGET_KB = Number(process.env.CSS_BUDGET_KB || 60);
 const FONT_SUBSET_OK = /-(latin|latin-ext)-wght-normal-[\w-]+\.woff2$/;
 
 // Yasak kaynaklar (plan §1.3 adım 3). v0.10.1613 (R5, §12 Q8): paketleme
