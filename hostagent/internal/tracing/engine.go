@@ -26,6 +26,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
 	"github.com/cilcenk/coremetry/hostagent/internal/intent"
+	"github.com/cilcenk/coremetry/hostagent/internal/netasm"
 )
 
 var (
@@ -58,8 +59,9 @@ type System interface {
 	// every pool IIS closes for that, as soon as Windows logs it. It returns
 	// when ctx ends, or with an error when it cannot (go on) listening.
 	WatchCrashes(ctx context.Context, seen func(Event)) error
-	// OwnTracing — automatic instrumentation in the application's bin folder?
-	OwnTracing(dir string) (bool, error)
+	// Application reads what the application in dir says about its libraries.
+	// Files whose name in bin is not ours are not opened. Nothing is changed.
+	Application(dir string, ours func(name string) bool) (AppFiles, error)
 	// PoolStates — by iispool.Key; what is not known is left out.
 	PoolStates(ctx context.Context) (map[string]PoolState, error)
 	// RecyclePool restarts one pool. Only Engine.Recycle calls it.
@@ -78,8 +80,15 @@ const (
 type Package interface {
 	Root() string // folder of all versions
 	Home() string // folder of this version; "" = not part of this build
+	// Libs — the assemblies in it, by lower-case name.
+	Libs(netRelease uint32) (map[string]netasm.Name, error)
 	// Ensure unpacks and registers it unless that is done.
 	Ensure(ctx context.Context, netRelease uint32) error
+	// Shadowing — assemblies that an earlier agent registered for the whole
+	// server and that take the place of the applications' own. StopShadowing
+	// takes them back.
+	Shadowing() ([]string, error)
+	StopShadowing(ctx context.Context) error
 }
 
 // Options wire the engine to the server.
@@ -109,6 +118,10 @@ type PoolStatus struct {
 	Selected bool
 	State    State
 	Reason   Reason // also for a pool that is not selected: why it cannot be
+	// Notes — what the look at its applications found besides the Reason: it
+	// does not stand in the way of tracing. Only in Look, or when the pool is
+	// written in this round.
+	Notes []string
 	// Written — its variables are in applicationHost.config.
 	Written   bool
 	WrittenAt time.Time // of the last change to the pool, also of taking back
@@ -134,6 +147,9 @@ type Report struct {
 	// Unread — IIS may not have read the last change. Until it has, no
 	// recycle setting is taken away and Recycle refuses.
 	Unread bool
+	// Shadowed — these pools hold on to what an earlier agent registered for
+	// the whole server, see unshadow. Only in Look.
+	Shadowed []string
 }
 
 // Pool finds one by name; case does not matter.
@@ -303,6 +319,9 @@ func (e *Engine) Selected(ctx context.Context, pools []string) (Report, error) {
 
 func (e *Engine) reconcile(ctx context.Context, again []string) (Report, error) {
 	var rep Report
+	if err := e.unshadow(ctx); ctx.Err() == nil {
+		e.say("cache", err, "OpenTelemetry assemblies of an earlier version stay in the global assembly cache: ")
+	}
 	if cfg, err := e.o.Load(); err == nil && !cfg.Tracing.Any() && !e.used() {
 		e.choice(cfg)
 		e.note(rep, nil)
@@ -357,6 +376,9 @@ func (e *Engine) Look(ctx context.Context) (Report, error) {
 		ds := s.decide()
 		_, _, failed := s.w.apply(s.src, ds)
 		rep = s.w.report(s.w.records, ds, failed, true)
+		if dlls, err := e.o.Package.Shadowing(); err == nil && len(dlls) > 0 {
+			rep.Shadowed = e.shadowed(s.pools, s.w.records, s.w.workers, s.w.facts.NetRelease)
+		}
 		states, err := e.o.System.PoolStates(ctx)
 		if err != nil {
 			e.o.Log.Printf("iis-tracing: pool states unknown: %v", err)
@@ -438,11 +460,8 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, look bool) (*sce
 		return nil, fmt.Errorf("worker processes: %w", err)
 	}
 	s.w.intent, s.w.known = e.o.Intent()
-	s.w.ownTracing = func(a iispool.App) (bool, error) {
-		if a.Dir == "" {
-			return false, errors.New("yolu applicationHost.config'te yok")
-		}
-		return e.o.System.OwnTracing(a.Dir)
+	s.w.look = func(a iispool.App) (AppFiles, Libs, error) {
+		return e.look(a, s.w.facts.NetRelease)
 	}
 	since, traced := s.w.now, cfg.Tracing.Any()
 	for _, r := range s.w.records {
@@ -464,6 +483,84 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, look bool) (*sce
 		}
 	}
 	return s, nil
+}
+
+// look reads one application, and what our package holds against it.
+func (e *Engine) look(a iispool.App, netRelease uint32) (AppFiles, Libs, error) {
+	if a.Dir == "" {
+		return AppFiles{}, nil, errors.New("yolu applicationHost.config'te yok")
+	}
+	libs, err := e.o.Package.Libs(netRelease)
+	if err != nil {
+		return AppFiles{}, nil, fmt.Errorf("izleme paketi okunamadı: %w", err)
+	}
+	f, err := e.o.System.Application(a.Dir, Libs(libs).has)
+	return f, libs, err
+}
+
+// unshadow takes back what agents up to v0.10.2734 registered for the whole
+// server although it takes the place of the applications' own libraries: an
+// application that is not traced at all broke by that. A pool in shadowed
+// would break the other way round, at once; then everything stays.
+func (e *Engine) unshadow(ctx context.Context) error {
+	if dlls, err := e.o.Package.Shadowing(); err != nil || len(dlls) == 0 {
+		return err
+	}
+	return e.o.System.Locked(ctx, func() error {
+		st, _, err := load(e.o.StateDir, e.o.HostID, e.o.Machine)
+		if err != nil {
+			return fmt.Errorf("state: %w", err)
+		}
+		f, err := e.o.System.Facts()
+		if err != nil {
+			return err
+		}
+		if why := closed(f); !why.None() {
+			return errors.New(why.Text)
+		}
+		src, err := e.o.System.ReadConfig()
+		if err != nil && !errors.Is(err, ErrNoIIS) {
+			return err
+		}
+		if err == nil {
+			pools, _, err := iispool.Pools(src)
+			if err != nil {
+				return err
+			}
+			ws, err := e.o.System.Workers()
+			if err != nil {
+				return fmt.Errorf("worker processes: %w", err)
+			}
+			if held := e.shadowed(pools, settleState(src, pools, st, e.o.Now()), ws, f.NetRelease); held != nil {
+				return fmt.Errorf("the applications of %q run with them now (docs/agent/windows-agent-iis-izleme.md)", held)
+			}
+		}
+		if err := e.o.Package.StopShadowing(ctx); err != nil {
+			return err
+		}
+		e.o.Log.Printf("iis-tracing: OpenTelemetry assemblies of an earlier version taken out of the global assembly cache; an application that failed because of them needs a restart of its pool")
+		return nil
+	})
+}
+
+// shadowed names the pools whose applications bring an OpenTelemetry of their
+// own and run, or will start, with our profiler: an earlier agent chose them,
+// and they work only with the copies in the cache. Without those they answer
+// 500 at once, until they are restarted (measured).
+func (e *Engine) shadowed(pools []iispool.Pool, books records, ws []Worker, netRelease uint32) (names []string) {
+	for _, p := range pools {
+		if !books[iispool.Key(p.Name)].written() &&
+			!slices.ContainsFunc(of(ws, p.Name), func(w Worker) bool { return w.Err != "" || loaded(w.Modules, nativeDLL) }) {
+			continue
+		}
+		if slices.ContainsFunc(p.Apps, func(a iispool.App) bool {
+			f, _, err := e.look(a, netRelease)
+			return err != nil || f.ownOpenTelemetry()
+		}) {
+			names = append(names, p.Name)
+		}
+	}
+	return names
 }
 
 // eventsBack — how far back a round looks for crashes. Longer than any pause
@@ -740,7 +837,7 @@ func (w world) report(rs records, ds []decision, failed map[string]Reason, all b
 		r := rs[k]
 		ws := of(w.workers, d.pool.Name)
 		p := PoolStatus{Name: d.pool.Name, Sites: d.pool.Sites, X86: d.pool.X86, Service: d.service, Workers: len(ws),
-			Selected: w.tracing.Selects(d.pool.Name), State: NotTraced, Reason: d.why, Written: r.written(), Guarded: r.guarded()}
+			Selected: w.tracing.Selects(d.pool.Name), State: NotTraced, Reason: d.why, Notes: d.notes, Written: r.written(), Guarded: r.guarded()}
 		if p.Written {
 			p.Service = r.value(varService)
 		}
@@ -770,8 +867,18 @@ func (w world) report(rs records, ds []decision, failed map[string]Reason, all b
 		case all && !p.Selected:
 			if why := w.against(d.pool, &record{}, d.foreign); !why.None() && why.Code != codeUnknown {
 				p.State, p.Reason = Blocked, why
-			} else if why := w.apps(d.pool); !why.None() {
+			} else if why, notes := w.apps(d.pool); !why.None() {
 				p.State, p.Reason = Blocked, why
+			} else {
+				p.Notes = notes
+			}
+		}
+		if all && p.Written {
+			// It runs as it is: what is found now is said and nothing is taken
+			// back for it.
+			why, notes := w.apps(d.pool)
+			if p.Notes = notes; !why.None() {
+				p.Notes = append(p.Notes, why.Text)
 			}
 		}
 		if r != nil && r.Unsure && !p.Written && p.State == NotTraced && p.Reason.None() {
@@ -788,6 +895,21 @@ func (w world) report(rs records, ds []decision, failed map[string]Reason, all b
 		}
 	}
 	return rep
+}
+
+// say logs a trouble once, until it changes. key is not that of a pool.
+func (e *Engine) say(key string, err error, before string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	text := ""
+	if err != nil && !errors.Is(err, ErrUnsupported) {
+		text = before + err.Error()
+	}
+	if e.lines[key] != text {
+		if e.lines[key] = text; text != "" {
+			e.o.Log.Printf("iis-tracing: %s", text)
+		}
+	}
 }
 
 // note keeps the outcome for Summary and logs what is new.
@@ -829,6 +951,9 @@ func (e *Engine) note(rep Report, err error) {
 			text += ": " + p.Reason.Text
 		}
 		line("/"+p.Name, text)
+		if len(p.Notes) > 0 {
+			line("/"+p.Name+"/note", p.Name+": "+strings.Join(p.Notes, "; "))
+		}
 	}
 }
 

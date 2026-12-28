@@ -258,24 +258,3 @@ func TestOSFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-
-func TestBringsOwn(t *testing.T) {
-	d := t.TempDir()
-	check := func(dir string, want bool, bad bool) {
-		t.Helper()
-		if got, err := bringsOwn(dir); got != want || (err != nil) != bad {
-			t.Errorf("%s: %v %v", dir, got, err)
-		}
-	}
-	check(filepath.Join(d, "nope"), false, false)
-	check(d, false, false)
-	if err := os.MkdirAll(filepath.Join(d, "bin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.WriteFile(filepath.Join(d, "bin", "OpenTelemetry.Api.dll"), nil, 0o600)
-	check(d, false, false)
-	_ = os.WriteFile(filepath.Join(d, "bin", "OpenTelemetry.AutoInstrumentation.dll"), nil, 0o600)
-	check(d, true, false)
-	check(`\\no-such-server\share`, false, true)
-	_ = os.WriteFile(filepath.Join(d, "file"), nil, 0o600)
-}

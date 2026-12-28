@@ -31,6 +31,7 @@ func TestProblemSourceFamily(t *testing.T) {
 		{"db yavaş ifade", "db-slow-stmt", "db.statement_p95_ms", SrcFamilyDB},
 		{"runtime gc", "runtime:jvm-gc", "runtime.jvm_gc", SrcFamilyRuntime},
 		{"sunucu diski", RuleHostDisk, HostDiskMetric, SrcFamilyRuntime},
+		{"windows servisi", RuleHostService, HostServiceMetric, SrcFamilyRuntime},
 		{"runtime dotnet", "runtime:dotnet-gc-pressure", "runtime.dotnet_gc_pressure", SrcFamilyRuntime},
 		{"monitor", "monitor:m-1", "probe", SrcFamilyMonitor},
 		{"self", "self-ingest-stall", "self.ingest_stall", SrcFamilySelf},
