@@ -13,7 +13,10 @@ package evaluator
 // EnrichProblemsWithTeams ile Problem'de görünür.
 //
 // Kaynak yalnız VictoriaMetrics (JVM GC kuralıyla aynı). Okuma 5 dakikada bir;
-// okunamadıysa hiçbir şey kapanmaz.
+// okunamadıysa hiçbir şey kapanmaz. Açık satır ise HER TİKTE tazelenir: bayat
+// süpürme (sweepStaleProblems) 3 dakika dokunulmayan satırı "source silent" diye
+// kapatır, sonraki okuma aynı dolu diski sıfırdan yeniden açardı (operatör
+// 2026-12-28: "Disk uyarısını düzelt"; watcher_eval.go'daki desen).
 
 import (
 	"context"
@@ -29,6 +32,9 @@ import (
 const (
 	hostDiskEvery  = 5 * time.Minute
 	hostDiskMaxNew = 50 // tur başına yeni Problem
+	// Okuma başarılı ama hiç Windows diski yoksa satırlar bu kadar daha tutulur;
+	// sonra tazelenmez ve bayat süpürme "source silent" ile kapatır.
+	hostDiskEmptyKeep = 15 * time.Minute
 )
 
 func hostDiskProblemID(host, drive string) string {
@@ -81,26 +87,44 @@ func planHostDisks(disks []vmetrics.HostDiskUsage, open map[string]*chstore.Prob
 	return opened, refreshed, resolved
 }
 
+// hostDiskStore — tikin deposu (chstore.Store'un tek metodu; testte bellek içi).
+type hostDiskStore interface {
+	UpsertProblem(ctx context.Context, p chstore.Problem) error
+}
+
 func (e *Evaluator) evaluateHostDisks(ctx context.Context, snap *chstore.OpenProblems) {
-	now := time.Now()
-	if e.vmetrics == nil || !e.vmetrics.Configured() || snap == nil || now.Sub(e.hostDiskAt) < hostDiskEvery {
+	if e.vmetrics == nil || !e.vmetrics.Configured() || snap == nil {
 		return
 	}
-	e.hostDiskAt = now
-	disks, err := e.vmetrics.WindowsDisks(ctx, now)
-	if err != nil {
-		log.Printf("[evaluator] host-disk okunamadı (%d sürücü geldi): %v", len(disks), err)
-	}
+	e.hostDiskTick(ctx, e.store, e.vmetrics.WindowsDisks, snap, time.Now())
+}
+
+func (e *Evaluator) hostDiskTick(ctx context.Context, st hostDiskStore, read func(context.Context, time.Time) ([]vmetrics.HostDiskUsage, error), snap *chstore.OpenProblems, now time.Time) {
 	open := map[string]*chstore.Problem{}
 	for _, p := range snap.All() {
 		if p.RuleID == chstore.RuleHostDisk {
 			open[p.ID] = p
 		}
 	}
-	opened, refreshed, resolved := planHostDisks(disks, open, err == nil, now)
+	var opened, refreshed, resolved []chstore.Problem
+	if now.Sub(e.hostDiskAt) >= hostDiskEvery {
+		e.hostDiskAt = now
+		disks, err := read(ctx, now)
+		if err != nil {
+			log.Printf("[evaluator] host-disk okunamadı (%d sürücü geldi): %v", len(disks), err)
+		}
+		switch {
+		case len(disks) > 0:
+			e.hostDiskEmpty = time.Time{}
+		case err == nil && e.hostDiskEmpty.IsZero():
+			e.hostDiskEmpty = now
+		}
+		opened, refreshed, resolved = planHostDisks(disks, open, err == nil, now)
+	}
 	write := func(what string, ps []chstore.Problem, done func()) {
 		for _, p := range ps {
-			if err := e.store.UpsertProblem(ctx, p); err != nil {
+			delete(open, p.ID)
+			if err := st.UpsertProblem(ctx, p); err != nil {
 				log.Printf("[evaluator] host-disk %s %s: %v", what, p.ID, err)
 				continue
 			}
@@ -110,4 +134,14 @@ func (e *Evaluator) evaluateHostDisks(ctx context.Context, snap *chstore.OpenPro
 	write("open", opened, e.countOpened)
 	write("refresh", refreshed, func() {})
 	write("resolve", resolved, e.countResolved)
+	if !e.hostDiskEmpty.IsZero() && now.Sub(e.hostDiskEmpty) >= hostDiskEmptyKeep {
+		return
+	}
+	// Bu tikte hakkında karar verilmeyenler (okuma sırası değil, okunamadı ya da
+	// cevapta yok) olduğu gibi tazelenir.
+	kept := make([]chstore.Problem, 0, len(open))
+	for _, p := range open {
+		kept = append(kept, *p)
+	}
+	write("keep", kept, func() {})
 }
