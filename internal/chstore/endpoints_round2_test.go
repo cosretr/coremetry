@@ -72,7 +72,7 @@ func TestEndpointsReadsHonourKeyFilterAndMethodSet(t *testing.T) {
 	if !strings.Contains(raw, "groupUniqArrayArray(") || !strings.Contains(raw, "sortEndpointMethods(r.Method, methods)") {
 		t.Error("ham yol method kümesini döndürmeli")
 	}
-	mv := funcBody(t, "endpoints.go", "func (s *Store) GetEndpointsMV(")
+	mv := funcBody(t, "endpoints.go", "func (s *Store) readEndpointsMV(")
 	if !strings.Contains(mv, "endpointsKeyFilter(dimCol, q.BySignature, q.OnlyServices, q.OnlyPaths)") {
 		t.Error("MV yolu OnlyServices/OnlyPaths süzgecini uygulamalı")
 	}

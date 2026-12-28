@@ -229,6 +229,10 @@ type EndpointsQuery struct {
 	// merge by (service, path) and size Limit with headroom. Empty = no
 	// restriction. Bounded by the caller (≤ the list limit, 10000).
 	OnlyServices, OnlyPaths []string
+	// Detail — tek satır okuması (/endpoint detayı): grafikler satırın kendi
+	// dizilerinden çizildiği için ızgara tablo sparkline'ının 120 dilimiyle
+	// sınırlı değildir (endpointsDetailGrid). Yalnız MV yolunda etkilidir.
+	Detail bool
 }
 
 // endpointMethodsCap — EP-9: the method set a row carries is bounded.
@@ -531,6 +535,31 @@ func endpointsSparkGrid(windowSec, fromAgeSec int64) (sourceMV string, bucketSec
 	return sourceMV, bucketSec, n
 }
 
+// endpointsDetailGrid — SAF: /endpoint detayının ızgarası (operatör,
+// 2026-12-27: "hep 1 dakikalık kovalardan"; 3 saatte dilim 2 dakikaydı).
+//
+//	pencere ≤ 3 sa VE başı son 24 sa içinde → spanmetrics_10s, 10 sn
+//	aynı pencere, sparse                    → tablo ızgarası, 60 sn'den kaba
+//	                                          kalıyorsa spanmetrics_1m, 60 sn
+//	aksi hâlde                              → tablo ızgarası (endpointsSparkGrid)
+//
+// windowSec dakikaya inmiş başlangıçtan ölçülür, 3 sa'lik pencerede 1 dk'ya
+// kadar taşabilir. fine: 10 sn kovası mı seçildi.
+func endpointsDetailGrid(windowSec, fromAgeSec int64, sparse bool) (sourceMV string, bucketSec int64, n int, fine bool) {
+	maxSec := int64(trend10sMaxWindow/time.Second) + 60
+	if windowSec > maxSec || fromAgeSec > spanmetrics10sSafeAgeSec {
+		sourceMV, bucketSec, n = endpointsSparkGrid(windowSec, fromAgeSec)
+		return sourceMV, bucketSec, n, false
+	}
+	if !sparse {
+		return "spanmetrics_10s", 10, int((windowSec + 9) / 10), true
+	}
+	if sourceMV, bucketSec, n = endpointsSparkGrid(windowSec, fromAgeSec); bucketSec <= 60 {
+		return sourceMV, bucketSec, n, false
+	}
+	return "spanmetrics_1m", 60, int((windowSec + 59) / 60), false
+}
+
 // GetEndpointsMV is the spanmetrics_1m-backed /endpoints read
 // (v0.8.356). One MV scan produces the whole table: RED counts via
 // countMerge/countIfMerge/sumMerge, TRUE window p50/p95/p99 via a
@@ -573,9 +602,51 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 	// multiple of the chosen tier's grain. 10s tier http_route TAŞIR
 	// (route-scoped sorgu uyumlu; canlı kolon paritesi doğrulandı);
 	// grain 10'un altına inilmez (operatör kararı).
-	sourceMV, bucketSec, nBuckets := endpointsSparkGrid(
-		windowSec, time.Now().Unix()-from.Unix())
+	ageSec := time.Now().Unix() - from.Unix()
+	sourceMV, bucketSec, nBuckets := endpointsSparkGrid(windowSec, ageSec)
+	fine := false
+	if q.Detail {
+		sourceMV, bucketSec, nBuckets, fine = endpointsDetailGrid(windowSec, ageSec, false)
+	}
+	out, err := s.readEndpointsMV(ctx, q, from, sourceMV, bucketSec, nBuckets)
+	if err != nil {
+		return nil, err
+	}
+	// 10 sn kovaya seyrek kalan endpoint ikinci kez, kaba ızgarada okunur
+	// (trend_density.go); okunamazsa eldeki seri kalır.
+	if fine && len(out) == 1 && belowTrendDensity(out[0].Calls, from, q.To) {
+		mv, sec, n, _ := endpointsDetailGrid(windowSec, ageSec, true)
+		if coarse, cerr := s.readEndpointsMV(ctx, q, from, mv, sec, n); cerr == nil && len(coarse) == 1 {
+			out, sourceMV = coarse, mv
+		}
+	}
+	// v0.9.325 — the sidecar is HTTP-only, and on the RPC tab it was a
+	// guaranteed-empty raw-spans scan on every page load.
+	//
+	// It exists to fill the 2xx/3xx/4xx/5xx pills and the Method chip from
+	// the http_status / http_method columns. The RPC surface has neither:
+	// gRPC and Kafka entry points carry no HTTP status class. Worse, its
+	// IN-list is keyed on `http_route` while RPC rows carry the span NAME in
+	// Path, so `http_route IN ('SanctionsScreeningV2.Screen', …)` matched
+	// nothing — a bounded-but-real scan of the external Distributed spans
+	// table, per page load, to fill columns that cannot apply.
+	//
+	// Skipped rather than re-keyed: filling it correctly would still be
+	// asking a table for HTTP classes that don't exist for these spans.
+	if !q.SkipStatus && len(out) > 0 && q.Entry != EntryRPC {
+		// Best-effort decoration: a sidecar failure degrades the Status
+		// pills / Method chip to "—" instead of failing the whole table
+		// (the RED columns above are already final).
+		// EP-5 (2026-12-18): pills on the same scale as Calls — weighted
+		// exactly when the MV read above was.
+		_ = s.endpointStatusSidecar(ctx, q, out, s.endpointPillsWeighted(from, sourceMV))
+	}
+	return out, nil
+}
 
+// readEndpointsMV — GetEndpointsMV'nin tek ızgaralık okuması (satırlar; durum
+// sınıfı yan okuması çağıranda).
+func (s *Store) readEndpointsMV(ctx context.Context, q EndpointsQuery, from time.Time, sourceMV string, bucketSec int64, nBuckets int) ([]EndpointRow, error) {
 	// Group-by projection: raw route by default, ID-collapsed
 	// signature when the operator toggles "group by shape". The
 	// signature transform is a plain string rewrite over the MV's
@@ -784,27 +855,6 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
-	}
-	// v0.9.325 — the sidecar is HTTP-only, and on the RPC tab it was a
-	// guaranteed-empty raw-spans scan on every page load.
-	//
-	// It exists to fill the 2xx/3xx/4xx/5xx pills and the Method chip from
-	// the http_status / http_method columns. The RPC surface has neither:
-	// gRPC and Kafka entry points carry no HTTP status class. Worse, its
-	// IN-list is keyed on `http_route` while RPC rows carry the span NAME in
-	// Path, so `http_route IN ('SanctionsScreeningV2.Screen', …)` matched
-	// nothing — a bounded-but-real scan of the external Distributed spans
-	// table, per page load, to fill columns that cannot apply.
-	//
-	// Skipped rather than re-keyed: filling it correctly would still be
-	// asking a table for HTTP classes that don't exist for these spans.
-	if !q.SkipStatus && len(out) > 0 && q.Entry != EntryRPC {
-		// Best-effort decoration: a sidecar failure degrades the Status
-		// pills / Method chip to "—" instead of failing the whole table
-		// (the RED columns above are already final).
-		// EP-5 (2026-12-18): pills on the same scale as Calls — weighted
-		// exactly when the MV read above was.
-		_ = s.endpointStatusSidecar(ctx, q, out, s.endpointPillsWeighted(from, sourceMV))
 	}
 	return out, nil
 }

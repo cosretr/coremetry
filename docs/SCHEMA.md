@@ -156,6 +156,11 @@ detail charts: same host expression, population and four states, keyed
 `(host, deploy_env, time_bucket)` — no path / method / status / service
 dimension — with the same fixed 2-day TTL, daily partition and enforcer
 entry (plus `ttl_only_drop_parts = 1` like its outbound siblings).
+`db_statement_summary_10s` is the 10 s twin of `db_statement_summary_1m` for
+the statement detail charts: same key, population and four states, same fixed
+2-day TTL. The detail charts read these tiers for windows up to 3 h; an item
+with fewer than 50 calls per 10 s bucket on average falls back to the 1-minute
+table when the window is longer than 1 h (`trend_density.go`).
 
 ## 6. ID columns
 

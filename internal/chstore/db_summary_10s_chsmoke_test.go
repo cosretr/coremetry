@@ -97,7 +97,7 @@ func TestCHSmokeDBSummary10s(t *testing.T) {
 	t.Logf("db_summary_10s okuması EXPLAIN:\n%s", p)
 
 	// Kapsama → seçici: ilk kovadan önce başlayan pencere 10s okumaz; sonrası
-	// (≤ 1 sa, canlı) 10s okur.
+	// (≤ 3 sa, canlı) 10s okur.
 	var first time.Time
 	var n uint64
 	if err := st.conn.QueryRow(ctx, "SELECT min(time_bucket), count() FROM db_summary_10s").Scan(&first, &n); err != nil || n == 0 {
@@ -115,8 +115,8 @@ func TestCHSmokeDBSummary10s(t *testing.T) {
 	if g := st.DBDetailTrendGrain(ctx, cf, cf.Add(30*time.Minute)); g.Table != dbTrendTable10s || g.BucketSec != 10 {
 		t.Errorf("kapsanan 30 dk canlı pencere 10s okumalı: %+v", g)
 	}
-	// Uzun pencere 10s okumaz (≤ 1 sa kuralı).
-	if g := st.DBDetailTrendGrain(ctx, cf, cf.Add(2*time.Hour)); g.Table == dbTrendTable10s {
-		t.Errorf("2 sa pencere 10s okudu: %+v", g)
+	// Uzun pencere 10s okumaz (≤ 3 sa kuralı).
+	if g := st.DBDetailTrendGrain(ctx, cf, cf.Add(4*time.Hour)); g.Table == dbTrendTable10s {
+		t.Errorf("4 sa pencere 10s okudu: %+v", g)
 	}
 }
