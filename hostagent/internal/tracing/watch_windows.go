@@ -28,11 +28,17 @@ const (
 // WatchCrashes subscribes to the System log: Windows wakes it up, nothing is
 // polled and no tool is started.
 func (s *server) WatchCrashes(ctx context.Context, seen func(Event)) error {
-	return watchLog(ctx, "System", eventQuery("Microsoft-Windows-WAS", time.Unix(0, 0), evDisabled, evDied, evFatal), seen)
+	return watchLog(ctx, "System", eventQuery("Microsoft-Windows-WAS", time.Unix(0, 0), evDisabled, evDied, evFatal), func(x string) {
+		// One that cannot be read says nothing; the rounds see it too.
+		if ev, err := parseEvent(x); err == nil && ev.ID != 0 {
+			seen(ev)
+		}
+	})
 }
 
-// watchLog calls seen for every new entry of the log that fits the query.
-func watchLog(ctx context.Context, channel, query string, seen func(Event)) error {
+// watchLog calls seen with the XML of every new entry of the log that fits the
+// query.
+func watchLog(ctx context.Context, channel, query string, seen func(string)) error {
 	ch, err1 := windows.UTF16PtrFromString(channel)
 	q, err2 := windows.UTF16PtrFromString(query)
 	if err := errors.Join(err1, err2); err != nil {
@@ -78,7 +84,7 @@ func watchLog(ctx context.Context, channel, query string, seen func(Event)) erro
 }
 
 // drain reads what the subscription holds now.
-func drain(sub uintptr, seen func(Event)) error {
+func drain(sub uintptr, seen func(string)) error {
 	for {
 		var batch [16]uintptr
 		var n uint32
@@ -98,10 +104,7 @@ func drain(sub uintptr, seen func(Event)) error {
 			if err != nil {
 				return err
 			}
-			// One that cannot be read says nothing; the rounds see it too.
-			if ev, err := parseEvent(x); err == nil && ev.ID != 0 {
-				seen(ev)
-			}
+			seen(x)
 		}
 	}
 }

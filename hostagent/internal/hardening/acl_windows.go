@@ -4,7 +4,9 @@ package hardening
 
 import (
 	"fmt"
+	"os"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -139,4 +141,28 @@ func AccountName(s string) string {
 		return acc
 	}
 	return dom + `\` + acc
+}
+
+// OnlyAdmins fails when somebody other than an administrator could change path,
+// a file or a folder.
+func OnlyAdmins(path string) error {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	owner, err := ReadOwner(path)
+	if err != nil {
+		return fmt.Errorf("owner of %s: %w", path, err)
+	}
+	entries, err := ReadDACL(path)
+	if err != nil {
+		return fmt.Errorf("permissions of %s: %w", path, err)
+	}
+	if w := NonAdminControl(owner, entries, st.IsDir()); len(w) > 0 {
+		for i := range w {
+			w[i] = AccountName(w[i])
+		}
+		return fmt.Errorf("%s can be changed by %s; only administrators may (install sets that up)", path, strings.Join(w, ", "))
+	}
+	return nil
 }
