@@ -21,8 +21,8 @@ func TestHelperService(t *testing.T) {
 		t.Skip("only as a service")
 	}
 	how := os.Args[len(os.Args)-1]
-	if how == "hang" { // never answers Windows
-		time.Sleep(40 * time.Second)
+	if how == "hang" { // answers Windows too late; how long it waits is a setting of the machine
+		time.Sleep(2 * time.Minute)
 	}
 	_ = svc.Run("", helper(how))
 }
@@ -90,6 +90,9 @@ func TestWindowsServiceExitCodes(t *testing.T) {
 		_ = r.Close()
 		if err != nil {
 			t.Fatal(err)
+		}
+		if c.name == "Hang" && started == nil {
+			t.Error("Hang: Windows waited for it, nothing was tested")
 		}
 		found := false
 		for _, got := range all {
