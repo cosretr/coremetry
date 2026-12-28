@@ -112,7 +112,12 @@ func TestWindowsRegistryBytes(t *testing.T) {
 	short := encode([]string{"A=1"})
 	short.Data = short.Data[:len(short.Data)-2]
 	last := Value{}
-	for _, v := range []Value{encode([]string{"A=1", "Ünlü=ğ"}), short, {Exists: true, Type: regMultiSZ, Data: nil}, {Exists: true, Type: regMultiSZ, Data: bytes.Repeat([]byte{65, 0}, 9000)}, {}} {
+	values := []Value{encode([]string{"A=1", "Ünlü=ğ"}), short, {Exists: true, Type: regMultiSZ, Data: nil}}
+	// Without a NUL at the end it came back with one, now and then.
+	for n := 1; n < 40; n++ {
+		values = append(values, Value{Exists: true, Type: regMultiSZ, Data: bytes.Repeat([]byte{65, 0}, n)})
+	}
+	for _, v := range append(values, Value{Exists: true, Type: regMultiSZ, Data: bytes.Repeat([]byte{65, 0}, 9000)}, Value{}) {
 		if err := s.WriteEnv(name, last, v); err != nil {
 			t.Fatalf("%d bytes: %v", len(v.Data), err)
 		}

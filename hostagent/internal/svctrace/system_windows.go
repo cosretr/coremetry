@@ -245,11 +245,10 @@ func (s *server) WriteEnv(name string, old, next Value) error {
 		if err != nil {
 			return err
 		}
-		var data *byte
-		if len(next.Data) > 0 {
-			data = &next.Data[0]
-		}
-		if r, _, _ := procRegSetValueEx.Call(uintptr(k), uintptr(unsafe.Pointer(n)), 0, uintptr(next.Type), uintptr(unsafe.Pointer(data)), uintptr(len(next.Data))); r != 0 {
+		// Windows looks behind a text that has no NUL at its end, and takes a
+		// NUL it finds there along: here it finds something else.
+		data := append(bytes.Clone(next.Data), 1, 0)
+		if r, _, _ := procRegSetValueEx.Call(uintptr(k), uintptr(unsafe.Pointer(n)), 0, uintptr(next.Type), uintptr(unsafe.Pointer(&data[0])), uintptr(len(next.Data))); r != 0 {
 			return windows.Errno(r)
 		}
 	}
