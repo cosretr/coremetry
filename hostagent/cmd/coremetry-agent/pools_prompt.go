@@ -208,6 +208,7 @@ func (c *prompt) choose(rep tracing.Report, restartNow bool) (poolPick, error) {
 	list, rest := numbered(rep)
 	c.say("Bu sunucudaki IIS havuzları:\n\n")
 	poolTable(c.out, list, rest)
+	poolNotes(c.out, list)
 	for _, p := range list {
 		if p.State == tracing.TakenBack {
 			c.say("  %s: %s. Seçerseniz izleme yeniden denenir.\n", p.Name, p.Reason.Text)
