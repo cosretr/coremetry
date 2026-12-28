@@ -96,11 +96,6 @@ async function mount(url: string): Promise<HTMLElement> {
   return host;
 }
 
-async function openSection(el: HTMLElement, title: string) {
-  await act(async () => { [...el.querySelectorAll('button')].find(b => b.textContent === title)!.click(); });
-  await wait();
-}
-
 beforeEach(() => {
   m.problems = { items: [], truncated: false }; m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = []; m.services = []; m.servicesAsked = 0;
   m.place = { host: 'win-host-01', matches: 0, pod: null, reported: false }; m.app = []; m.events = EVENTS;
@@ -175,12 +170,8 @@ describe('HostEntityPage', () => {
     // the classic parts stay
     expect(el.querySelectorAll('table[aria-label="Services on this server"] tbody tr')).toHaveLength(2);
     expect(m.charts.some(c => c.unit === 'percent' && c.names.includes('processes'))).toBe(true);
-    // detail charts wait in closed sections
-    for (const id of ['iis-conn', 'iis-net', 'disk', 'net', 'win-committed']) expect(el.querySelector(`[data-testid="host-chart-${id}"]`)).toBeNull();
+    // detail charts are open on arrival (operator, 2026-12-28)
     for (const id of ['iis-req', 'iis-rejected']) expect(el.querySelector(`[data-testid="host-chart-${id}"]`)).toBeTruthy();
-    await openSection(el, 'IIS detail charts');
-    await openSection(el, 'Disk and network traffic');
-    await openSection(el, 'Windows counters');
     for (const id of ['iis-conn', 'iis-net', 'disk', 'net']) expect(el.querySelector(`[data-testid="host-chart-${id}"]`)).toBeTruthy();
     expect(el.querySelector('[data-testid="host-chart-win-committed"]')?.textContent).toContain('Committed memory');
     // page file has no data: no empty chart
@@ -193,6 +184,30 @@ describe('HostEntityPage', () => {
     // no own service name reported: the host name is the service
     expect(m.logs[0]).toMatchObject({ host: 'win-host-01', service: 'win-host-01', severity: 17, limit: 10 });
     expect(el.textContent).toContain('low space');
+  });
+
+  it('a site opens its own charts; a site or pool traced under the same name links to its service', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    const site = (name: string) => ({ name, requestsPerSec: 1, getPerSec: 1, postPerSec: 0, connections: 2, sentPerSec: 1, recvPerSec: 1 });
+    m.stack = { ...NO_STACK, kind: 'iis', iis: {
+      sites: [site('Svc Orders'), site('intranet')],
+      pools: [{ name: 'svc-pay', state: 'running', sinceSec: 60, sinceAtLeast: false, queue: 0, oldestMs: 0, rejected: 0 }],
+      requests: [ser('Svc Orders', 4), ser('intranet', 1)], connections: [ser('intranet', 2)], rejectedPerMin: [], network: [],
+    } } satisfies HostStack;
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    const row = (name: string) => [...el.querySelectorAll<HTMLElement>('table[aria-label="Sites"] tbody tr')].find(r => r.textContent?.startsWith(name))!;
+    expect(row('Svc Orders').querySelector('a')?.getAttribute('href')).toContain('svc-orders');
+    expect(row('intranet').querySelector('a')).toBeNull();
+    expect(el.querySelector('table[aria-label="Application pools"] tbody a')?.getAttribute('href')).toContain('svc-pay');
+    m.charts = [];
+    await act(async () => { row('intranet').click(); });
+    await wait();
+    const box = el.querySelector('[data-testid="host-iis-site"]')!;
+    expect(box.querySelectorAll('[data-testid^="host-chart-site-"]')).toHaveLength(2);
+    expect(m.charts.some(c => c.names.join() === 'intranet')).toBe(true);
+    await act(async () => { row('intranet').click(); });
+    expect(el.querySelector('[data-testid="host-iis-site"]')).toBeNull();
   });
 
   it('Windows services: the failed one is in the sentence and on top, the running ones come on request', async () => {

@@ -16,16 +16,25 @@ import { SectionHead } from '@/components/coremetry/SectionHead';
 import { Spinner } from '@/components/Spinner';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { HelpTip } from '@/components/coremetry/HelpTip';
+import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { stopRowClick } from '@/lib/a11y';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { HostDisk, HostIIS, HostWindows, IISPool, IISSite, LogRow, TimeRange } from '@/lib/types';
 import { DISK_ATTENTION_PCT } from '@/pages/host/hostAttention';
-import { directionSeries, eventLine, namedSeries, poolSince, type EventScope } from '@/pages/host/hostStackView';
+import { directionSeries, eventLine, iisServiceOf, namedSeries, poolSince, siteSeries, type EventScope } from '@/pages/host/hostStackView';
 import { hasData } from '@/pages/host/serverPage';
 import { ClosedSection, HostChartCards, type ChartFrame } from './HostPageParts';
 
 const EVENT_STEPS = [10, 100, 500]; // tavan = sunucudaki ServerLogsMaxLimit
 const SEVERITY_ERROR = 17; // OTel ERROR tabanı
+
+/** Havuz / site adı; bu sunucuda aynı adla izlenen servis varsa ona bağlanır. */
+function IISName({ name, services, range }: { name: string; services: readonly string[]; range: TimeRange }) {
+  const service = iisServiceOf(name, services);
+  if (!service) return <>{name}</>;
+  return <EntityLink to={{ kind: 'service', name: service, opts: { range } }} onClick={stopRowClick}>{name}</EntityLink>;
+}
 
 const poolCols = (lang: Lang): ColumnDef<IISPool>[] => [
   { id: 'name', label: t('hoststack.col.pool', lang), sortValue: p => p.name, naturalDir: 'asc', flex: true, minWidth: 180 },
@@ -49,14 +58,14 @@ function poolCell(p: IISPool, id: string, lang: Lang): ReactNode {
   }
 }
 
-function PoolTable({ pools }: { pools: IISPool[] }) {
+function PoolTable({ pools, services, range }: { pools: IISPool[]; services: readonly string[]; range: TimeRange }) {
   const lang = useLang();
   const columns = useMemo(() => poolCols(lang), [lang]);
   return (
     <div className="table-wrap">
       <DataTable<IISPool> storageKey="host-page-iis-pools" columns={columns} rows={pools} contentVisibility
         sort={{ initial: { id: 'state', dir: 'asc' } }} getRowKey={p => p.name} ariaLabel={t('hoststack.pools', lang)}
-        state={{ kind: 'empty', message: t('hoststack.noNames', lang) }} renderCell={(p, c) => poolCell(p, c.id, lang)} />
+        state={{ kind: 'empty', message: t('hoststack.noNames', lang) }} renderCell={(p, c) => (c.id === 'name' ? <IISName name={p.name} services={services} range={range} /> : poolCell(p, c.id, lang))} />
     </div>
   );
 }
@@ -85,20 +94,43 @@ function siteCell(s: IISSite, id: string, lang: Lang): ReactNode {
   }
 }
 
-function SiteTable({ sites }: { sites: IISSite[] }) {
+// Satır tıklanınca o sitenin kendi grafikleri açılır; veri sayfada zaten var, ek sorgu yok.
+function SiteTable({ iis, frame, services, range }: { iis: HostIIS; frame: ChartFrame; services: readonly string[]; range: TimeRange }) {
   const lang = useLang();
+  const [open, setOpen] = useState<string | null>(null);
   const columns = useMemo(() => siteCols(lang), [lang]);
   return (
     <div className="table-wrap">
-      <DataTable<IISSite> storageKey="host-page-iis-sites" columns={columns} rows={sites} contentVisibility
+      <DataTable<IISSite> storageKey="host-page-iis-sites" columns={columns} rows={iis.sites} contentVisibility
         sort={{ initial: { id: 'req', dir: 'desc' } }} getRowKey={s => s.name} ariaLabel={t('hoststack.sites', lang)}
-        state={{ kind: 'empty', message: t('hoststack.noNames', lang) }} renderCell={(s, c) => siteCell(s, c.id, lang)} />
+        state={{ kind: 'empty', message: t('hoststack.noNames', lang) }} renderCell={(s, c) => (c.id === 'name' ? <IISName name={s.name} services={services} range={range} /> : siteCell(s, c.id, lang))}
+        openRow={{ isOpen: s => open === s.name, onActivate: s => setOpen(o => (o === s.name ? null : s.name)) }}
+        detail={{ isOpen: s => open === s.name, render: s => <SiteDetail site={s.name} iis={iis} frame={frame} />, cellClassName: () => 'row-detail' }} />
+    </div>
+  );
+}
+
+function SiteDetail({ site, iis, frame }: { site: string; iis: HostIIS; frame: ChartFrame }) {
+  const lang = useLang();
+  const requests = useMemo(() => siteSeries(iis.requests, site), [iis.requests, site]);
+  const connections = useMemo(() => siteSeries(iis.connections, site), [iis.connections, site]);
+  if (!hasData(requests) && !hasData(connections)) return <div className="pod-cap">{t('hoststack.site.noCharts', lang)}</div>;
+  return (
+    <div className="grid-2" data-testid="host-iis-site">
+      <HostChartCards frame={frame} items={[
+        { id: 'site-req', title: t('hoststack.site.req', lang), series: requests },
+        { id: 'site-conn', title: t('hoststack.site.conn', lang), series: connections },
+      ]} />
     </div>
   );
 }
 
 /** Havuzlar, siteler ve en önemli iki grafik; ötekiler HostIISMore'da. */
-export function HostIISSection({ iis, frame, connections }: { iis: HostIIS; frame: ChartFrame; connections: number | null }) {
+export function HostIISSection({ iis, frame, connections, services, range }: {
+  iis: HostIIS; frame: ChartFrame; connections: number | null;
+  /** Bu sunucuda izlenen servisler: aynı adlı havuz ve site onlara bağlanır. */
+  services: readonly string[]; range: TimeRange;
+}) {
   const lang = useLang();
   const meta = [
     tf('hoststack.iis.meta', lang, { sites: iis.sites.length, pools: iis.pools.length }),
@@ -109,9 +141,9 @@ export function HostIISSection({ iis, frame, connections }: { iis: HostIIS; fram
       {/* i18n-exempt: ürün adı */}
       <SectionHead id="host-iis" title="IIS" meta={meta} />
       <div className="field-hint">{t('hoststack.pools', lang)}</div>
-      <PoolTable pools={iis.pools} />
+      <PoolTable pools={iis.pools} services={services} range={range} />
       <div className="field-hint mt-3">{t('hoststack.sites', lang)}</div>
-      <SiteTable sites={iis.sites} />
+      <SiteTable iis={iis} frame={frame} services={services} range={range} />
       <div className="grid-2 mt-3 ov-mb">
         <HostChartCards frame={frame} items={[
           { id: 'iis-req', title: t('hoststack.chart.req', lang), series: iis.requests },
@@ -127,7 +159,7 @@ export function HostIISMore({ iis, frame }: { iis: HostIIS; frame: ChartFrame })
   const network = useMemo(() => directionSeries(iis.network, lang), [iis.network, lang]);
   if (!hasData(iis.connections) && !hasData(network)) return null;
   return (
-    <ClosedSection id="host-iis-more" title={t('hostsrv.iisMore', lang)} summary={t('hostsrv.iisMore.sum', lang)}>
+    <ClosedSection id="host-iis-more" title={t('hostsrv.iisMore', lang)} summary={t('hostsrv.iisMore.sum', lang)} defaultOpen>
       <div className="grid-2 ov-mb">
         <HostChartCards frame={frame} items={[
           { id: 'iis-conn', title: t('hoststack.chart.conn', lang), series: iis.connections },
@@ -280,7 +312,7 @@ export function HostWindowsSection({ windows, frame }: { windows: HostWindows; f
   const committed = useMemo(() => namedSeries(windows.committedBytes, name), [windows, name]);
   if (![queue, page, committed].some(hasData)) return null;
   return (
-    <ClosedSection id="host-windows" title={t('hostsrv.win', lang)} summary={t('hostsrv.win.sum', lang)}>
+    <ClosedSection id="host-windows" title={t('hostsrv.win', lang)} summary={t('hostsrv.win.sum', lang)} defaultOpen>
       <div className="grid-2 ov-mb">
         <HostChartCards frame={frame} items={[
           { id: 'win-queue', title: t('hoststack.chart.procQueue', lang), series: queue },
