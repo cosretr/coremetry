@@ -31,6 +31,7 @@ service_namespace: payments # service.namespace (optional)
 receivers:
   iis: auto                 # auto (W3SVC installed) | on | off
   logs: off                 # off (default) | on: Windows event logs (Application, System) and application logs
+  # services: "on"         # on (default) | off: which Windows services run, stopped or failed. Read only
   # otlp: "on"             # local OTLP receiver for app traces and metrics (and logs, with logs: on), 127.0.0.1 only (default on)
   # otlp_grpc_port: 4317
   # otlp_http_port: 4318

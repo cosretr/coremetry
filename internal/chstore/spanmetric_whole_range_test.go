@@ -51,3 +51,17 @@ func TestWindowSQL(t *testing.T) {
 		t.Error("kovasız olmalı")
 	}
 }
+
+// Kayıt sayısı ilk-N'in 1. aşamasından gelir: ek sorgu yok (Store boş).
+func TestFillTopNWindowCarriesCalls(t *testing.T) {
+	v := 42.0
+	res := SpanMetricTopN{Series: []SpanMetricSeries{{GroupKey: []string{"east"}}, {GroupKey: []string{"west"}}}}
+	ranked := []rankRow{{Key: []string{"west"}, Rank: &v, Calls: 7}, {Key: []string{"east"}, Rank: &v, Calls: 900}}
+	(&Store{}).fillTopNWindow(t.Context(), SpanMetricFilter{Aggregation: "p95"}, spanMetricSource{}, ranked, &groupSel{}, &res)
+	if res.Series[0].Calls != 900 || res.Series[1].Calls != 7 {
+		t.Fatalf("calls = %d, %d; beklenen 900, 7", res.Series[0].Calls, res.Series[1].Calls)
+	}
+	if res.Series[0].Window == nil || *res.Series[0].Window != v {
+		t.Fatal("bütün aralık değeri düştü")
+	}
+}

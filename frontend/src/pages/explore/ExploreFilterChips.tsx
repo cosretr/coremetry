@@ -14,8 +14,10 @@
 // Devre dışı çip yalnız bu satırda tutulur (FilterExpr'de bayrak yok): sorguya
 // ve URL'e girmez; dışarıdan gelen değer (NL kutusu, satırdan pivot, kip
 // geçişi) satırı yeniden kurar, devre dışı çipler sonda kalır.
+// Servis belliyse (`service`, ya da tek `service.name =` çipi) alan adları,
+// değerler ve son kullanılanlar satırı yalnız o servisindir.
 // Gruplu AND/OR oluşturucu (FilterGroupBuilder) bu bileşenin dışında, aynen.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import {
   FilterChipParts, FilterFieldPicker, FilterQuickRow, FilterUndo, FilterValuePicker, PartPopover, opShort, typeName, useFilterUndo,
@@ -27,6 +29,7 @@ import {
 } from '@/lib/filterChipExpr';
 import { OP_SHORT, chipDisplay, chipValueLabel, filterKey, parseRecent, pushRecent, upsertFilter } from '@/lib/filterQuery';
 import { useAttributeKeys } from '@/lib/useAttributeKeys';
+import { CLUSTER_RULE_KEY, toClusterRuleKey } from '@/lib/clusterRule';
 import { attrKeyWindowParams } from '@/lib/attrKeyWindow';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { isHttpStatusKey } from '@/lib/httpStatusDisplay';
@@ -34,6 +37,7 @@ import { timeRangeToNs } from '@/lib/utils';
 import { t as tl, tf, useLang } from '@/lib/i18n';
 import type { FilterExpr } from '@/lib/types';
 import { exprPlainText } from '../traces/chipText';
+import { SERVICE_KEYS, serviceContext, serviceOfFilters } from './model';
 
 const COMMON_KEYS = ['service.name', 'http.method', 'http.status_code', 'http.route', 'status_code', 'kind', 'db.system'];
 
@@ -47,6 +51,10 @@ export interface ExploreFilterChipsProps {
   suggestedValues?: Readonly<Record<string, readonly string[]>>;
   /** localStorage anahtarı; son kullanılanlar satırı. */
   recentKey?: string;
+  /** Sorgunun servisi: öneriler ona göre gelir. */
+  service?: string;
+  /** "+ Süzgeç"ten sonra çizilir (VE / VEYA düğmesi). */
+  end?: ReactNode;
 }
 
 const sameList = (a: FilterExpr[], b: FilterExpr[]) =>
@@ -58,8 +66,12 @@ function loadRecent(key?: string): FilterExpr[] {
   try { return parseRecent(localStorage.getItem(key)); } catch { return []; }
 }
 
-export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey }: ExploreFilterChipsProps) {
+export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey: recentBase, service: serviceProp, end }: ExploreFilterChipsProps) {
   const lang = useLang();
+  const service = serviceProp || serviceOfFilters(value);
+  // Son kullanılanlar servis BAŞINA (OperationPicker emsali): başka servisin
+  // süzgeci burada boş sonuç verirdi. Servis yokken bugünkü ortak liste.
+  const recentKey = recentBase && service ? `${recentBase}:${service}` : recentBase;
   const [rows, setRows] = useState<Row[]>(() => value.map(expr => ({ expr })));
   // Dışarıdan gelen değer (çizim sırasında türetme): satır, uygulanan listeyle
   // aynı değilse yeniden kurulur; devre dışı çipler sonda korunur.
@@ -84,6 +96,8 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
   const [add, setAdd] = useState<AddState>({ step: 'field' });
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const [recent, setRecent] = useState<FilterExpr[]>(() => loadRecent(recentKey));
+  const [recentOf, setRecentOf] = useState(recentKey);
+  if (recentOf !== recentKey) { setRecentOf(recentKey); setRecent(loadRecent(recentKey)); }
   const undo = useFilterUndo();
   const groupRef = useRef<HTMLSpanElement>(null);
   const focusAfterRemove = useRef<number | null>(null);
@@ -92,7 +106,7 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
   const rangeNs = useMemo(() => timeRangeToNs(range), [range]);
   const attrWindow = useMemo(() => attrKeyWindowParams(range), [range]);
   // Anahtar keşfi yalnız alan seçicisi açıkken (öneri isteği; sorgu turu değil).
-  const { keys, observed } = useAttributeKeys(value, attrWindow, fieldsOpen);
+  const { keys, observed } = useAttributeKeys(serviceContext(service, value), attrWindow, fieldsOpen);
   const source = useMemo<FilterFieldSource>(() => {
     const counts = new Map(observed.map(o => [o.key, o.count]));
     return {
@@ -102,13 +116,19 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
       opsFor: opsForField,
       typeOf: fieldType,
       // Sunucu araması (FilterValuePicker 200 ms gecikme + iptal).
-      suggest: (key, q) => api.attributeValues(key, '1h', 200, q || undefined, rangeNs)
-        .then(r => (r ?? []).map(x => ({ value: x.value, count: x.count }))),
-      seeds: key => suggestedValues?.[key] ?? [],
+      suggest: (key, q, signal) => {
+        const k = toClusterRuleKey(key);
+        return (service && !SERVICE_KEYS.has(key)
+          ? api.serviceAttributeValues(service, k, attrWindow, q || undefined, signal)
+          : api.attributeValues(k === CLUSTER_RULE_KEY ? 'cluster' : key, '1h', 200, q || undefined, rangeNs))
+          .then(r => (r ?? []).map(x => ({ value: x.value, count: x.count })));
+      },
+      // Sabit tohumlar servisi bilmez: servis belliyken yalnız gerçek değerler.
+      seeds: key => (service && !SERVICE_KEYS.has(key) ? [] : suggestedValues?.[key] ?? []),
       valueLabel: (key, v) => (isHttpStatusKey(key) && v === '0' ? `0 — ${tl('trc.noHttpStatus', lang)}` : undefined),
       parse: parseExpression,
     };
-  }, [keys, observed, rangeNs, lang, suggestedValues]);
+  }, [keys, observed, rangeNs, attrWindow, service, lang, suggestedValues]);
 
   // × sonrası odak: aynı konumdaki (sonraki) çipin ×'i, yoksa "+ Süzgeç".
   useEffect(() => {
@@ -181,7 +201,7 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
   });
 
   const quick = recent.map(f => ({
-    key: `r:${filterKey(f)}`, label: `⟲ ${exprPlainText(f, lang)}`,
+    key: `r:${filterKey(f)}`, label: exprPlainText(f, lang),
     title: tl('fq.recentTip', lang), onSelect: () => addExpr(f),
   }));
 
@@ -217,11 +237,12 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
               onDone={d2 => commitAdd(add.key, d2)} />
           )}
         </PartPopover>
+        {end}
       </span>
       <div className="trl-undo-wrap">
         <FilterUndo entry={undo.entry} onDismiss={undo.dismiss} className="trl-undo" />
       </div>
-      {quick.length > 0 && <FilterQuickRow label={tl('fq.quick', lang)} items={quick} />}
+      {quick.length > 0 && <FilterQuickRow label={tl(service ? 'exploreP.quickService' : 'fq.quick', lang)} items={quick} />}
     </div>
   );
 }

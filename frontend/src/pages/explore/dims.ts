@@ -10,6 +10,7 @@ import { encodeFilterGroup } from '@/lib/urlState';
 import { csvField } from './exploreCsv';
 import { pivotQuery } from './pivotQuery';
 import { spanMetricOf } from './spanMetric';
+import type { ReadyView } from './presets';
 import {
   type BuilderQuery, type BuilderState, bareKey, blankQuery, dimensionLabels, effectiveFilterGroup,
   effectiveFilters, hasGroupedFilter, produces, spanNeedsField,
@@ -39,9 +40,13 @@ const DIM_LABEL: Record<PriorityDim, string> = {
   'service.name': 'exploreP.dims.service', 'resource.k8s.pod.name': 'exploreP.dims.pod', name: 'exploreP.dims.endpoint',
 };
 
+/** Hata türü boyutu (sunucu: chstore/exception_key.go). */
+export const EXCEPTION_TYPE_KEY = 'exception.resolved';
+
 export function dimLabels(keys: string[], lang: Lang): string[] {
   const plain = dimensionLabels(keys);
-  return keys.map((k, i) => (isPriority(k) ? t(DIM_LABEL[canonDim(k) as PriorityDim], lang) : plain[i]));
+  return keys.map((k, i) => (isPriority(k) ? t(DIM_LABEL[canonDim(k) as PriorityDim], lang)
+    : k === EXCEPTION_TYPE_KEY ? t('exploreP.dims.exception', lang) : plain[i]));
 }
 
 // Seçilen değerin zaten belirlediği boyutlar: sıradaki boyut aranırken atlanır.
@@ -178,6 +183,13 @@ export function enterDims(s: BuilderState, scope: FilterExpr[] = []): BuilderSta
   return { ...out, queries: s.queries.map(x => (x === a ? { ...q, splitBy: first ? [first] : [] } : x)) };
 }
 
+/** Hazır görünüm: sorgu satırının tamamı dolar, seçili servis kalır. */
+export function readyState(s: BuilderState, v: ReadyView): BuilderState {
+  const scope = dimsTarget(s)?.scope ?? '';
+  const q: BuilderQuery = { ...blankQuery('A'), scope, agg: v.agg, filters: v.filters.map(f => ({ ...f })), splitBy: [...v.splitBy] };
+  return { ...s, queries: [spanNeedsField(v.agg) ? { ...q, metric: 'duration_ms' } : q], formula: '', viz: 'dims', cmp: undefined };
+}
+
 // Grafik, tablonun bağlamıdır: tek sorgu, az çizgi, önceki dönem yok.
 export const DIMS_CHART_TOP = 5;
 export function dimsChartState(s: BuilderState): BuilderState {
@@ -197,7 +209,7 @@ export function compareParams(q: BuilderQuery, from: number, to: number, ab?: { 
   const aFilters = ab ? JSON.stringify(ab.a) : undefined;
   const bFilters = ab ? JSON.stringify(ab.b) : undefined;
   return {
-    from, to, groupBy, filters, filterGroup, dsl, aFilters, bFilters,
+    from, to, groupBy, filters, filterGroup, dsl, aFilters, bFilters, rank: ab || !groupBy ? undefined : rankOf(q),
     clusterRule: clusterRuleParam(groupBy, filters, filterGroup, dsl, aFilters, bFilters),
   };
 }
@@ -221,6 +233,26 @@ export function latencyAgg(q: Pick<BuilderQuery, 'agg' | 'metric'>): { agg: Late
   if (onDuration && q.agg in LATENCY_FIELD) return { agg: q.agg as LatencyAgg, replaced: false };
   return { agg: 'p95', replaced: spanNeedsField(q.agg) };
 }
+
+// ── Pay ─────────────────────────────────────────────────────────────────────
+// Satırın toplamdaki payı, seçili ölçüde: istek, hata ya da toplam süre. Yüzdelik
+// ve ortalamanın payı olmaz; orada istek payı yazılır.
+export type ShareOf = 'count' | 'errors' | 'duration';
+export function shareOf(q: Pick<BuilderQuery, 'agg' | 'metric'>): ShareOf {
+  if (spanMetricOf(q) === 'failures') return 'errors';
+  return q.agg === 'sum' && spanMetricOf(q) === 'latency' ? 'duration' : 'count';
+}
+const SHARE_FIELD = { count: 'count', errors: 'errors', duration: 'durationMs' } as const;
+/** 0..1; toplam sıfırsa null. */
+export function rowShare(a: SpansCompareSide, total: SpansCompareSide, of: ShareOf): number | null {
+  const all = total[SHARE_FIELD[of]];
+  return all > 0 ? a[SHARE_FIELD[of]] / all : null;
+}
+/** Sayım ölçülerinde liste de o sayıya göre seçilir: kısa süren yoğun istek düşmesin. */
+const rankOf = (q: BuilderQuery): 'count' | 'errors' | undefined => {
+  const m = spanMetricOf(q);
+  return m === 'requests' ? 'count' : m === 'failures' ? 'errors' : undefined;
+};
 
 export interface DimRow {
   id: string;

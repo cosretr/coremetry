@@ -109,7 +109,7 @@ const SITES: { name: string; el: () => JSX.Element; href: string; blankCell: num
   {
     name: 'TracesResult (Explore → Traces)',
     el: () => (
-      <TracesResult traces={[traceRow]} traceTotal={1} traceHasMore={false} onShowTotal={() => {}}
+      <TracesResult traces={[traceRow]} traceTotal={1} traceHasMore={false} onShowTotal={() => {}} limit={50} onLimit={() => {}}
         extraCols={[]} setExtraCols={() => {}} />
     ),
     href: `/trace?id=${T1}`,

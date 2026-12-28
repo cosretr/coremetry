@@ -6,7 +6,9 @@
 // satırın Metrics Explorer'da açılış adresi (S3: katalog satırı artık
 // Explore'a değil Sorgu sekmesine).
 import type { MetricInfo, MetricsTSDBStatus } from '@/lib/types';
-import { kindOf, withMetric, blankMxQuery, defaultMxModel, encodeMx, MX_PARAM, type MxKind } from './model';
+import { enumParam, intParam, strParam, writeUrlParams, type ParamSpec } from '@/lib/urlParams';
+import { kindOf, defaultMxModel, encodeMx, MX_PARAM, type MxKind } from './model';
+import { tileQuery } from './tiles';
 
 export type DiscoverKind = 'all' | 'counter' | 'gauge' | 'histogram';
 
@@ -44,6 +46,23 @@ export function applyDiscover(prev: URLSearchParams, p: Partial<DiscoverParams>)
   put('dlabel', p.label?.trim());
   put('dsvc', p.service?.trim());
   return next;
+}
+
+export interface BrowseParams {
+  dview: 'charts' | 'list';
+  /** Ad ailesi (adın ilk parçası). */
+  dfam: string;
+  dpage: number;
+}
+export const BROWSE_URL: ParamSpec<BrowseParams> = {
+  dview: enumParam(['charts', 'list'] as const, 'charts'),
+  dfam: strParam(),
+  dpage: intParam(0),
+};
+
+/** Süzgeç değişince ilk sayfaya döner: beşinci sayfada yapılan arama boş ekran açmasın. */
+export function applyBrowse(prev: URLSearchParams, p: Partial<DiscoverParams>, b: Partial<BrowseParams> = {}): URLSearchParams {
+  return writeUrlParams(applyDiscover(prev, p), BROWSE_URL, { dpage: 0, ...b });
 }
 
 /** Ad araması → kardinalite `match[]` (sunucu tarafı alt dize, regex kaçışlı). */
@@ -131,11 +150,11 @@ export function labelRows(stats: MetricsTSDBStatus | undefined): DiscoverLabelRo
   })).sort((a, b) => (b.series ?? 0) - (a.series ?? 0) || (b.values ?? 0) - (a.values ?? 0));
 }
 
-/** Satırın Sorgu sekmesinde açılış adresi: tür varsayılanlı builder sorgusu A. */
-export function openInExplorerSearch(prev: URLSearchParams, row: { name: string; kind: MxKind; estimated: boolean; unit: string }): string {
-  const q = withMetric(blankMxQuery('A'), row.name, row.estimated ? undefined : row.kind, row.unit || undefined);
+/** Satırın Sorgu sekmesinde açılış adresi: tür varsayılanlı builder sorgusu A, seçili servisin süzgeciyle. */
+export function openInExplorerSearch(prev: URLSearchParams, row: { name: string; kind: MxKind; estimated: boolean; unit?: string }): string {
+  const q = tileQuery(row, prev.get('dsvc') ?? '');
   const next = new URLSearchParams(prev);
-  for (const k of ['tab', 'dq', 'dkind', 'dmatch', 'dlabel', 'dsvc']) next.delete(k);
+  for (const k of ['tab', 'dq', 'dkind', 'dmatch', 'dlabel', 'dsvc', ...Object.keys(BROWSE_URL), 'brk', 'mrel']) next.delete(k);
   next.set(MX_PARAM, encodeMx({ ...defaultMxModel(), queries: [q] }));
   return `?${next.toString()}`;
 }

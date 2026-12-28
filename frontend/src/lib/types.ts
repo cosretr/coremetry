@@ -5079,6 +5079,25 @@ export interface MetricInfo {
   hiddenByRule?: boolean;
 }
 
+// GET /api/metrics/browse (Go metrics_browse.go browseResponse aynası).
+export interface MetricsBrowseRow {
+  /** Sorgunun okuduğu ad (histogramda `_bucket` serisi). */
+  name: string;
+  /** Ekrandaki ad (histogramda taban ad). */
+  label: string;
+  kind: 'counter' | 'gauge' | 'histogram' | 'summary';
+  /** Tür yalnız ad son ekinden. */
+  estimated: boolean;
+  unit?: string;
+  help?: string;
+}
+export interface MetricsBrowseResult {
+  metrics: MetricsBrowseRow[];
+  total: number;
+  families: { name: string; count: number }[];
+  source: 'vm' | 'clickhouse';
+}
+
 // MetricsCapabilities — v0.10.1837 GET /api/metrics/capabilities (Go
 // metrics_capabilities.go metricsCapabilities aynası).
 export interface MetricsCapabilityFeature {
@@ -5530,6 +5549,8 @@ export interface SpanMetricSeries {
   // window — bütün aralığın tek değeri (?window=1, explore-ab S4 / Y2). Yoksa
   // (band, ilk-N ayarı kapalıyken bölünmüş seri) dilimlerden hesap geçerlidir.
   window?: number;
+  // calls — grubun aralıktaki kayıt sayısı; window ile gelir, ilk-N yolunda.
+  calls?: number;
 }
 
 // SpanMetricResult — /api/spans/metric envelope (v0.8.x). The backend trims a
@@ -5638,7 +5659,7 @@ export interface SpansContributionDim {
 }
 export interface SpansContributionResult {
   mode: 'diff' | 'concentration';
-  measure: 'duration' | 'slow';
+  measure: 'duration' | 'slow' | 'count' | 'errors'; // count ve errors: değer adettir
   population: 'success' | 'all'; // success = yalnız başarılı istekler
   thresholdMs?: number;
   a: SpansContributionSide;
@@ -5761,6 +5782,7 @@ export interface MetricsHistoryEntry {
   col?: number;
   /** unix ms (sunucu damgası) */
   at: number;
+  star?: boolean;
 }
 export interface MetricsHistoryResponse { entries: MetricsHistoryEntry[]; enabled: boolean; maxEntries: number }
 
@@ -12084,6 +12106,19 @@ export interface HostStack {
   /** Okunamayan aileler; boş gelen bölüm bunlardaysa "yok" değil "denetlenemedi". */
   failed?: HostStackPart[];
 }
+/** GET /api/hosts/services — Windows servisleri; sıra: hatayla durmuş, durmuş, geçişte, çalışan. Go: internal/api/host_services.go. */
+export interface HostService {
+  name: string;
+  display: string;
+  state: 'running' | 'stopped' | 'failed' | 'paused' | 'changing';
+  /** Windows onu sunucuyla birlikte başlatır. */
+  auto: boolean;
+  /** Yalnız failed: Windows hata kodu ve en az ne kadardır. */
+  exitCode?: string;
+  sinceSec?: number;
+  /** Problem açılan duruş. */
+  alarming?: boolean;
+}
 export type HostStackPart = 'iis' | 'disks' | 'diskIO' | 'network' | 'windows' | 'diskLatency';
 /** GET /api/hosts/logs — /api/logs biçimi + satırların kaynağı. Go: internal/api/host_logs.go. */
 export interface HostLogsResponse extends LogsResponse {
@@ -12095,7 +12130,7 @@ export interface HostLogsResponse extends LogsResponse {
   /** Ayrı tablo açık ve hazır, ama bu sunucudan hiç kayıt gelmemiş. */
   neverSeen?: boolean;
 }
-export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
+export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full' | 'service_failed'; name: string; pct?: number }
 /** diskRead false = disk temiz değil, okunmadı. */
 export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }
 // GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız

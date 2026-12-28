@@ -47,7 +47,7 @@ describe('RecentQueries', () => {
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const menu = el.querySelector('[role="menu"]')!;
-    expect(menu.getAttribute('aria-label')).toBe('Son sorgular');
+    expect(menu.getAttribute('aria-label')).toBe('Recent queries');
     expect(el.querySelector('[role="listbox"], [role="option"]')).toBeNull();
     const items = menu.querySelectorAll<HTMLButtonElement>('button.menuitem[role="menuitem"]');
     expect(items.length).toBe(2);
@@ -63,7 +63,7 @@ describe('RecentQueries', () => {
     openMenu(el);
     const items = el.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
     expect(items[1].disabled).toBe(true);
-    expect(items[1].title).toContain('geri yüklenemiyor');
+    expect(items[1].title).toContain('cannot be restored');
     expect(items[0].disabled).toBe(false);
     act(() => { items[0].click(); });
     expect(onApply).toHaveBeenCalledWith('?src=spans&agg=count');

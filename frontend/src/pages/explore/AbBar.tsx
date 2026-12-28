@@ -7,8 +7,10 @@ import { abReady, type Ab } from './ab';
 import { ExploreFilterChips } from './ExploreFilterChips';
 import { EXPLORE_STATIC_SEEDS } from './presets';
 
-export function AbBar({ ab, onChange, onClose }: {
+export function AbBar({ ab, service, onChange, onClose }: {
   ab: Ab;
+  /** Karşılaştırılan sorgunun servisi: öneriler ona göre gelir. */
+  service?: string;
   onChange: (ab: Ab) => void;
   onClose: () => void;
 }) {
@@ -16,7 +18,7 @@ export function AbBar({ ab, onChange, onClose }: {
   const side = (s: 'a' | 'b') => (
     <div className="explore-ab-side" role="group" aria-label={tf('exploreP.ab.side', lang, { s: s.toUpperCase() })}>
       <b>{s.toUpperCase()}</b>
-      <ExploreFilterChips value={ab[s]} onChange={(v: FilterExpr[]) => onChange({ ...ab, [s]: v })}
+      <ExploreFilterChips service={service} value={ab[s]} onChange={(v: FilterExpr[]) => onChange({ ...ab, [s]: v })}
         recentKey="explore-recent-filters" suggestedValues={EXPLORE_STATIC_SEEDS} />
     </div>
   );

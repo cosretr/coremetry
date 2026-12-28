@@ -11,14 +11,15 @@ import { api } from '@/lib/api';
 import { keys } from '@/lib/queries/keys';
 import { fmtSmart } from '@/lib/chartFmt';
 import { errorTone } from '@/lib/format/tone';
+import { percent } from '@/lib/format/percent';
 import { fmtNum } from '@/lib/utils';
 import { t, tf, useLang } from '@/lib/i18n';
 import type { FilterExpr } from '@/lib/types';
-import { effectiveFilters, hasGroupedFilter, type BuilderQuery } from './model';
+import { effectiveFilters, hasGroupedFilter, pinnedService, spanNeedsField, type BuilderQuery } from './model';
 import type { SourceTarget } from './sourceHref';
 import {
   compareErrorText, compareParams, dimLabels, dimRows, dimValue, dimsCSV, entryOnly, errorRate, headParams,
-  isLow, latencyAgg, sideLatency, valueFilter, type DimRow,
+  isLow, latencyAgg, rowShare, shareOf, sideLatency, valueFilter, type DimRow,
 } from './dims';
 import { EMPTY_AB, abReady, abRows, abSentence, sideName, trustNote, usesCluster, type Ab } from './ab';
 import { AbBar } from './AbBar';
@@ -97,6 +98,9 @@ export default function DimsView({
   const [why, setWhy] = useState(false);
   const requests = entryOnly(effectiveFilters(q));
   const applied = !!res?.weight.applied;
+  const by = shareOf(q);
+  const total1 = res?.total.a;
+  const byShare = latencyAgg(q).replaced || !spanNeedsField(q.agg);
   const grouped = hasGroupedFilter(q);
 
   const latencyLabel = tf('exploreP.dims.latency', lang, { agg: t(`exploreP.dims.agg.${agg}`, lang) });
@@ -115,9 +119,13 @@ export default function DimsView({
       sortValue: r => (applied ? errorRate(r.a) : r.a.errors), width: 110, minWidth: 80, priority: 1,
       tone: r => (applied ? errorTone(errorRate(r.a)) : undefined),
     },
+    {
+      id: 'share', label: t(`exploreP.dims.share.${by}`, lang), numeric: true, width: 150, minWidth: 90, priority: 2,
+      sortValue: r => (total1 ? rowShare(r.a, total1, by) : null),
+    },
     { id: 'traces', label: t('exploreP.dims.traces', lang), width: 90, minWidth: 70, priority: 2 },
     { id: 'ab', label: t('exploreP.ab.pickCol', lang), kind: 'actions', width: 84, minWidth: 84, priority: 1 },
-  ], [splitBy, labels, latencyLabel, countLabel, applied, lang]);
+  ], [splitBy, labels, latencyLabel, countLabel, applied, by, total1, lang]);
 
   const others = useMemo<DimRow[]>(() => {
     if (!res?.others) return [];
@@ -141,11 +149,16 @@ export default function DimsView({
     }
     if (col.id === 'count') return fmtNum(r.a.count);
     if (col.id === 'errors') return applied ? fmtSmart(errorRate(r.a), '%') : fmtNum(r.a.errors);
+    if (col.id === 'share') {
+      const s = total1 ? rowShare(r.a, total1, by) : null;
+      if (s == null) return null;
+      return <><span className="xp-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, s * 100)}%` }} /></span> {percent(s, lang, { from: 'ratio', digits: 0 })}</>;
+    }
     if (col.id === 'traces') {
       if (r.id === OTHERS) return null;
       const target = sourceFor(splitBy.flatMap((k, i) => (r.values[i] === undefined ? [] : [valueFilter(k, r.values[i]!)])));
       return target.ok
-        ? <Link to={target.href}>{t('exploreP.dims.open', lang)}</Link>
+        ? <Link to={target.href} state={target.state}>{t('exploreP.dims.open', lang)}</Link>
         : <span className="cell-faint" title={target.why}>{t('exploreP.dims.open', lang)}</span>;
     }
     if (col.id === 'ab') {
@@ -235,7 +248,7 @@ export default function DimsView({
           {cmp.isError && <Button variant="outline" size="xs" onClick={() => { void cmp.refetch(); }}>{t('exploreP.dims.partial.retry', lang)}</Button>}
         </div>
       )}
-      {ab && <AbBar ab={ab} onChange={onAb} onClose={onAbClose} />}
+      {ab && <AbBar ab={ab} service={pinnedService(q)} onChange={onAb} onClose={onAbClose} />}
       {trust && emptySide.length === 0 && (
         <div className="explore-band is-warn" role="note" data-testid="ab-trust">
           <span><b>{t('exploreP.ab.trust', lang)}</b> {t(`exploreP.ab.trust.${trust}`, lang)}</span>
@@ -277,11 +290,12 @@ export default function DimsView({
         )}
         <DataTable<DimRow>
           // Boyut SAYISI değişince sütun kümesi değişir: tablo yeniden kurulur.
-          key={splitBy.length}
+          key={`${splitBy.length}${byShare}`}
           storageKey="explore-dim-table"
           ariaLabel={t('exploreP.dims.viz', lang)}
           columns={columns} rows={rows} pinnedRows={others}
-          sort={{ initial: { id: 'latency', dir: 'desc' }, ids: ['d0', 'd1', 'd2', 'latency', 'count', 'errors'] }}
+          // Sayım sorusunda (en yoğun, en çok hata) liste paya göre açılır, süre sorusunda süreye göre.
+          sort={{ initial: { id: byShare ? 'share' : 'latency', dir: 'desc' }, ids: ['d0', 'd1', 'd2', 'latency', 'count', 'errors', 'share'] }}
           state={state}
           getRowKey={r => r.id}
           renderCell={renderCell}

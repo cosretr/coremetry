@@ -20,6 +20,7 @@ const m = vi.hoisted(() => ({
   promql: [] as Record<string, unknown>[],
   total: 12,
   hist: [] as Record<string, unknown>[],
+  star: [] as Record<string, unknown>[],
   fail400: false,
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -36,6 +37,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       }),
       metricsHistory: () => Promise.resolve({ entries: m.hist.map((h, i) => ({ ...h, at: 1_700_000_000_000 + i })), enabled: true, maxEntries: 50 }),
       metricsHistoryAdd: (e: Record<string, unknown>) => { m.hist.unshift(e); return Promise.resolve({ ok: true, stored: true }); },
+      metricsHistoryStar: (e: Record<string, unknown>) => { m.star.push(e); return Promise.resolve({ ok: true, stored: true }); },
       metricPromql: (p: Record<string, unknown>) => {
         m.promql.push(p);
         if (m.fail400) return Promise.reject(new Error('HTTP 400: {"error":"cannot parse","pos":7,"line":1,"col":8,"detail":"unparsed data left"}'));
@@ -51,8 +53,12 @@ vi.mock('@/lib/api', async (importOriginal) => {
   };
 });
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
+vi.mock('@/components/SavedViewsBar', () => ({ SavedViewsBar: ({ page }: { page: string }) => <i data-saved={page} /> }));
 vi.mock('@/components/chart/corePanelEntry', () => ({
-  CorePanelMulti: ({ items }: { items: { name: string }[] }) => <div data-testid="chart">{items.map(i => i.name).join('|')}</div>,
+  CorePanelMulti: ({ items, ghostItems, onBucketClick, logScale, thresholds }: { items: { name: string }[]; ghostItems?: { name: string }[]; onBucketClick?: (a: number, b: number) => void; logScale?: boolean; thresholds?: { value: number }[] }) => (
+    <div data-testid="chart" data-ghosts={ghostItems?.length ?? 0} data-log={String(!!logScale)} data-thr={thresholds?.[0]?.value ?? ''}
+      onClick={() => onBucketClick?.(1_700_000_000e9 - 30e9, 1_700_000_000e9 + 30e9)}>{items.map(i => i.name).join('|')}</div>
+  ),
 }));
 
 import { MetricsShell } from './MetricsShell';
@@ -111,6 +117,64 @@ describe('MetricsShell', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(decodeMx(new URLSearchParams(loc).get('mx'))!.scopeOff).toBe(true);
     expect(m.promql[m.promql.length - 1].cluster).toBeUndefined();
+  });
+
+  it('kayıtlı görünümler iki sekmede; sorgunun ne yaptığı satırların altında', async () => {
+    await mount('/metrics?metric=http_requests_total&service=orders-api&agg=rate&range=1h');
+    expect(document.querySelector('[data-saved="metrics"]')).not.toBeNull();
+    const steps = [...document.querySelectorAll('ol[aria-label="A"] li')].map(x => x.textContent);
+    expect(steps[0]).toBe('Takes the series of http_requests_total where service_name="orders-api".');
+    expect(steps).toHaveLength(3);
+  });
+
+  it('builder sorgusu 5 sn değişmeden durunca geçmişe bir kez yazılır; Son sorgular\'dan geri açılır', async () => {
+    await mount('/metrics?metric=http_requests_total&agg=rate&range=1h');
+    expect(m.hist).toHaveLength(0);
+    await act(async () => { await new Promise(r => setTimeout(r, 5_100)); });
+    expect(m.hist.map(h => h.q)).toEqual(['sum(rate(http_requests_total[$__rate_interval]))']);
+    m.hist = [{ q: 'topk(3, up)', status: 'ok', series: 1, durationMs: 1 }, { q: 'bad(', status: 'error', series: 0, durationMs: 1 }, { q: 'max(up)', status: 'ok', series: 1, durationMs: 1, star: true }];
+    const openMenu = async () => {
+      await act(async () => { [...document.querySelectorAll<HTMLElement>('button')].find(b => b.textContent === 'Recent queries')!.click(); });
+      await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+      return [...document.querySelectorAll<HTMLElement>('[role="dialog"] li button[title]')];
+    };
+    let rows = await openMenu();
+    expect(rows.map(r => r.textContent)).toEqual(['max(up)', 'topk(3, up)']);
+    await act(async () => { document.querySelector<HTMLElement>('[aria-label="Star: topk(3, up)"]')!.click(); });
+    expect(m.star).toEqual([{ q: 'topk(3, up)', cluster: undefined, star: true }]);
+    await act(async () => { rows[0].click(); });
+    expect(decodeMx(new URLSearchParams(loc).get('mx'))!.queries[0]).toMatchObject({ metric: 'up', agg: 'max' });
+    rows = await openMenu();
+    await act(async () => { rows[1].click(); });
+    expect(decodeMx(new URLSearchParams(loc).get('mx'))).toMatchObject({ mode: 'code', code: 'topk(3, up)' });
+  }, 15_000);
+
+  it('noktaya tık → o anın trace ve log bağlantıları; sorgu değişince kapanır', async () => {
+    await mount('/metrics?metric=http_requests_total&service=orders-api&agg=rate&range=1h');
+    await act(async () => { document.querySelector<HTMLElement>('[data-testid="chart"]')!.click(); });
+    const href = (text: string) => [...document.querySelectorAll('a')].find(a => a.textContent === text)?.getAttribute('href');
+    const sp = new URLSearchParams(href('Traces')!.split('?')[1]);
+    expect(sp.get('service')).toBe('orders-api');
+    expect(sp.get('range')).toBe(`custom:${1_699_999_700_000}-${1_700_000_000_000}`); // rate 5 dk geriye bakar
+    expect(href('Logs')).toContain('/logs?');
+    await act(async () => { document.querySelector<HTMLElement>('[aria-label="Kapsamı kaldır: tüm cluster\'lar"]')?.click(); document.querySelector<HTMLElement>('[aria-label="Clear selection"]')!.click(); });
+    expect(href('Traces')).toBeUndefined();
+  });
+
+  it('kıyas kapalıyken ek sorgu yok; dün seçilince aynı sorgu 24 saat geriden, çok çizgide yalnız cümle', async () => {
+    const url = '/metrics?metric=http_requests_total&agg=rate&range=1h';
+    await mount(url);
+    const main = m.promql.filter(q => q.limit === 8);
+    expect(main).toHaveLength(1);
+    expect(document.querySelector('[data-testid="mx-compare"]')).toBeNull();
+    act(() => root!.unmount()); root = createRoot(host!); m.promql = [];
+    await mount(`${url}&compare=24h&mlog=1&mthr=0.5`);
+    const [a, b] = m.promql.filter(q => q.limit === 8).map(q => q as { query: string; from: number; step: number });
+    expect(b.query).toBe(a.query);
+    expect(Math.abs(a.from - b.from)).toBe(24 * 3600 * 1e9);
+    expect(document.querySelector('[data-testid="mx-compare"]')!.textContent).toContain('level with the same hours yesterday');
+    const chart = document.querySelector<HTMLElement>('[data-testid="chart"]')!;
+    expect(chart.dataset).toMatchObject({ ghosts: '0', log: 'true', thr: '0.5' }); // 8 çizgi: eski dönem çizilmez
   });
 
   it('boş sorgu → boş durum (Keşif yönlendirmesi), istek yok', async () => {

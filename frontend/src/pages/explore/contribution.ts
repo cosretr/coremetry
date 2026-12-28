@@ -7,6 +7,7 @@ import { t, tf, type Lang } from '@/lib/i18n';
 import { localize, sig3Plain } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { fmtSmart } from '@/lib/chartFmt';
+import { fmtNum } from '@/lib/utils';
 import type { BuilderQuery } from './model';
 import { canonDim, compareParams, dimLabels, dimValue } from './dims';
 import { sidePins, signedMs, type Ab } from './ab';
@@ -14,7 +15,7 @@ import { sidePins, signedMs, type Ab } from './ab';
 export type WhyMeasure = 'duration' | 'slow';
 const TOP = 3;
 const NOTABLE = 0.2;    // farkın (ya da yavaş isteklerin) beşte biri: renk
-const LEAD = 0.5;       // yarısı tek değerde: cümleye girer
+export const LEAD = 0.5;       // yarısı tek değerde: cümleye girer
 const LEAD_RISE = 0.1;  // yoğunlaşmada payı en az bu kadar artmış olmalı
 
 export function contributionParams(q: BuilderQuery, from: number, to: number, ab: Ab | null, measure: WhyMeasure): SpansContributionParams {
@@ -35,18 +36,22 @@ export type WhyRow = { key: string } & (
   | { kind: 'sides' | 'noCommon' | 'low' | 'flat' }
   | { kind: 'values'; values: WhyValue[]; share: number | null; opposite: boolean });
 
+type Measure = SpansContributionResult['measure'];
+export const isAdditive = (m: Measure): boolean => m === 'count' || m === 'errors';
 /** Ekranda aynı yazılan iki değerin farkı yoktur. */
-const show = (m: WhyMeasure, v: number | null | undefined, lang: Lang): string =>
-  (m === 'duration' ? fmtSmart(v, 'ms') : percent(v, lang, { from: 'ratio' }));
-export const signedValue = (m: WhyMeasure, v: number, lang: Lang): string =>
-  (m === 'duration' ? signedMs(v) : tf('exploreP.why.points', lang, { v: `${v > 0 ? '+' : ''}${localize(sig3Plain(v * 100), lang)}` }));
+export const showMeasure = (m: Measure, v: number | null | undefined, lang: Lang): string =>
+  isAdditive(m) ? fmtNum(v ?? 0) : (m === 'duration' ? fmtSmart(v, 'ms') : percent(v, lang, { from: 'ratio' }));
+export const signedValue = (m: Measure, v: number, lang: Lang): string =>
+  isAdditive(m) ? `${v > 0 ? '+' : ''}${fmtNum(v)}` : (m === 'duration' ? signedMs(v) : tf('exploreP.why.points', lang, { v: `${v > 0 ? '+' : ''}${localize(sig3Plain(v * 100), lang)}` }));
 
 type Status = 'ok' | 'low' | 'same' | 'noSlow';
 export function whyStatus(res: SpansContributionResult, lang: Lang): Status {
   const few = (s?: { effective: number }) => !s || s.effective < res.minSamples;
-  if (res.dims.length === 0 || few(res.a) || (res.mode === 'diff' && few(res.b))) return 'low';
+  // Sayımda tek tarafın dolu olması yeter: sıfırdan başlayan artış da artıştır.
+  const low = isAdditive(res.measure) ? few(res.a) && few(res.b) : few(res.a) || (res.mode === 'diff' && few(res.b));
+  if (res.dims.length === 0 || low) return 'low';
   if (res.mode === 'concentration') return res.a.value ? 'ok' : 'noSlow';
-  return show(res.measure, res.a.value, lang) === show(res.measure, res.b!.value, lang) ? 'same' : 'ok';
+  return showMeasure(res.measure, res.a.value, lang) === showMeasure(res.measure, res.b!.value, lang) ? 'same' : 'ok';
 }
 
 const lead = (res: SpansContributionResult, r: SpansContributionRow): boolean =>
@@ -90,11 +95,11 @@ export function whySentence(res: SpansContributionResult, rows: WhyRow[], lang: 
   const diff = res.mode === 'diff';
   if (status === 'low') return { head: t(key(diff ? 'head.low' : 'head.lowConc'), lang), rest: '' };
   if (status === 'noSlow') return { head: t(key('head.noSlow'), lang), rest: '' };
-  const a = show(res.measure, res.a.value, lang), limit = fmtSmart(res.thresholdMs, 'ms');
+  const a = showMeasure(res.measure, res.a.value, lang), limit = fmtSmart(res.thresholdMs, 'ms');
   if (status === 'same') return { head: tf(key(`head.${res.measure}.same`), lang, { a, t: limit }), rest: '' };
   const head = diff
     ? tf(key(res.measure === 'duration' ? `head.duration${success}` : 'head.slow'), lang,
-      { a, b: show(res.measure, res.b!.value, lang), d: signedValue(res.measure, res.difference!, lang), t: limit })
+      { a, b: showMeasure(res.measure, res.b!.value, lang), d: signedValue(res.measure, res.difference!, lang), t: limit })
     : tf(key(`head.conc${success}`), lang, { t: limit, p: a });
   const shown = new Set(rows.filter(r => r.kind === 'values').map(r => r.key));
   if (diff && shown.size === 0) return { head, rest: t(key('noSplit'), lang) };

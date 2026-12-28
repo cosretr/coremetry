@@ -101,6 +101,11 @@ func stdGoldenMatrix() []stdGoldenRow {
 	ap("gc-ms", p("runtime:jvm-gc:svc-a", "gc", "runtime.jvm_gc", 640, 200, ""), StdFacts{Now: now})
 	ap("gc-pct-open", p("runtime:jvm-gc:svc-a", "gc", "runtime.jvm_gc_pct", 23.4, 10, ""), StdFacts{Now: now, SameServiceErrOrP99Open: true})
 	ap("monitor", p("monitor:m1", "Monitor: check-1", "", 0, 0, ""), StdFacts{Now: now})
+	hs := p(RuleHostService, "Windows servisi hatayla durdu", HostServiceMetric, 1, 1, "")
+	hs.ID = HostServiceProblemID("app-01", "OrdersSvc")
+	ap("host-service", hs, StdFacts{Now: now})
+	hs.ID, hs.Value, hs.Threshold = HostServiceProblemID(HostServiceFleet, "OrdersSvc"), 37, 37
+	ap("host-service-fleet", hs, StdFacts{Now: now})
 	mon := p("monitor:m2", "", "", 0, 0, "")
 	ap("monitor-noname", mon, StdFacts{Now: now})
 	for _, id := range []string{"self-ingest-stall", "self-spool-depth", "self-disk-eta", "self-channel-broken:c", "self-volume-spike", "self-other"} {
