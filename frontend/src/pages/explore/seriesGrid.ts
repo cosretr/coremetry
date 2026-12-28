@@ -29,7 +29,7 @@ export interface SeriesGrid {
 
 // Ölçü başına en az kayıt; karşılaştırmadaki sınırlarla aynı (Go:
 // SpansCompareMinSamples; ortalama p95 sınırıyla). Sayım ve oranlarda sınır yok.
-const MIN_CALLS: Partial<Record<string, number>> = { p50: 20, avg: 200, p95: 200, p99: 1000 };
+export const MIN_CALLS: Partial<Record<string, number>> = { p50: 20, avg: 200, p95: 200, p99: 1000 };
 
 // seriesGrid — ortalaması yüksek olan önce, kaydı az olan sonra; "Diğer" sonda, toplanabilir ölçüde
 // hiç (öteki karoları ezer, QueryPanel ile aynı kural).

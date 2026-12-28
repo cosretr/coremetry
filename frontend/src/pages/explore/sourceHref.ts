@@ -30,7 +30,8 @@ import { CLUSTER_RULE_KEY, toClusterRuleFilters, toClusterRuleGroup, toClusterRu
 import { hasGroupedFilter, type BuilderQuery, type PivotPair } from './model';
 
 export type SourceTarget =
-  | { ok: true; href: string }
+  /** state: geçişle taşınan geçmiş durumu (tracesLink.ts CameFrom). */
+  | { ok: true; href: string; state?: { exploreFrom: { kind: 'chart' | 'table'; label: string } } }
   | { ok: false; why: string };
 
 // exploreSourceHref — satırın kaynağına giden bağlantı, ya da gerekçe.

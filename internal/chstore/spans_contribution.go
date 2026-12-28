@@ -43,6 +43,10 @@ const (
 
 	ContributionDuration = "duration" // ortalama süre, ms
 	ContributionSlow     = "slow"     // eşik üstü istek payı, 0..1
+	// Toplanabilir ölçüler, yalnız "hemen öncesi" kipinde: iki pencere aynı
+	// uzunlukta olduğu için sayılar doğrudan çıkarılır, katkı(v) = mB(v) − mA(v).
+	ContributionCount  = "count"  // istek sayısı
+	ContributionErrors = "errors" // hatalı istek sayısı
 
 	ContributionDiff          = "diff"
 	ContributionConcentration = "concentration"
@@ -50,7 +54,7 @@ const (
 
 type SpansContributionQuery struct {
 	SpansCompareQuery        // Keys kullanılmaz: boyutlar sabittir
-	Measure           string // yalnız B varken; B yoksa hep ContributionSlow
+	Measure           string // yalnız iki taraf varken; tek nüfusta hep ContributionSlow
 }
 
 // SpansContributionSide — bir değerin bir taraftaki payı ve ölçüsü.
@@ -126,23 +130,25 @@ type contributionPlan struct {
 	threshold float64 // ns; yalnız ContributionSlow
 	all       []contributionDim
 	diff      bool
+	additive  bool // ContributionCount / ContributionErrors
 }
 
 func buildContributionPlan(q SpansContributionQuery, hasOpGroup, weighted bool, memSetting string) (contributionPlan, error) {
 	c := q.SpansCompareQuery
 	c.Keys = nil
-	p := contributionPlan{measure: q.Measure, diff: len(q.B) > 0}
+	p := contributionPlan{measure: q.Measure, diff: len(q.B) > 0 || q.Before}
 	if !p.diff {
 		p.measure = ContributionSlow
 	}
-	if p.measure != ContributionDuration && p.measure != ContributionSlow {
+	p.additive = q.Before && (p.measure == ContributionCount || p.measure == ContributionErrors)
+	if p.measure != ContributionDuration && p.measure != ContributionSlow && !p.additive {
 		return p, fmt.Errorf("%w: unknown measure %q", ErrSpansCompareInput, q.Measure)
 	}
 	var err error
 	if p.comparePlan, err = buildComparePlan(c, hasOpGroup, weighted, memSetting); err != nil {
 		return p, err
 	}
-	if !weighted {
+	if p.population() == "success" {
 		p.where = append(p.where, "status_code != 'error'")
 	}
 	// Boş değer bir değerdir; gruplanmayan kolon NULL'a dönmesin. toString()
@@ -156,7 +162,7 @@ func buildContributionPlan(q SpansContributionQuery, hasOpGroup, weighted bool, 
 }
 
 func (p contributionPlan) population() string {
-	if p.weighted {
+	if p.weighted || p.additive { // sayımda hatalılar da sayılır
 		return "all"
 	}
 	return "success"
@@ -191,8 +197,16 @@ func (p contributionPlan) sumExpr(m, side string) string {
 	if m != "m" {
 		return p.measureExpr(m, side)
 	}
-	if p.measure == ContributionDuration {
+	switch p.measure {
+	case ContributionDuration:
 		return p.measureExpr("t", side)
+	case ContributionErrors:
+		return p.measureExpr("e", side)
+	case ContributionCount:
+		if p.weighted {
+			return p.measureExpr("w", side)
+		}
+		return p.measureExpr("n", side)
 	}
 	cond := "in_" + side + " AND duration > " + strconv.FormatFloat(p.threshold, 'f', -1, 64)
 	if p.weighted {
@@ -264,6 +278,9 @@ func (p contributionPlan) sql(dims []int) (string, []any) {
 			return "if(s_" + cnt + s + " = 0, 0, (m_" + s + " - " + cnt + s + " * (s_m_a / s_" + cnt + "a)) / s_" + cnt + s + ")"
 		}
 		rank = "abs(" + part("b") + " - " + part("a") + ")"
+		if p.additive {
+			rank = "abs(toFloat64(m_b) - toFloat64(m_a))"
+		}
 	}
 	return fmt.Sprintf(`
 		SELECT dim, v, toUInt8(low), total_groups, common, %s
@@ -319,12 +336,19 @@ func (p contributionPlan) side(sums, totals map[string]float64, s string) *Spans
 	if n <= 0 || w <= 0 || total <= 0 {
 		return nil
 	}
-	return &SpansContributionSide{Count: w, Effective: eff, Share: w / total, Value: finite(sums["m_"+s] / w / p.scale())}
+	value := sums["m_"+s] / w / p.scale()
+	if p.additive {
+		value = sums["m_"+s]
+	}
+	return &SpansContributionSide{Count: w, Effective: eff, Share: w / total, Value: finite(value)}
 }
 
 // contribution — SAF: toplamlardan katkı. Doğrusaldır, bu yüzden "Diğer" için
 // toplamdan çıkarılmış değerlerle de aynı formüldür.
 func (p contributionPlan) contribution(sums, totals map[string]float64) float64 {
+	if p.additive {
+		return sums["m_b"] - sums["m_a"]
+	}
 	w := "n_"
 	if p.weighted {
 		w = "w_"
@@ -362,11 +386,17 @@ func (p contributionPlan) assemble(res SpansContributionResult, raw []contributi
 	}
 	totals := raw[0].totals
 	a, b := p.side(totals, totals, "a"), (*SpansContributionSide)(nil)
+	if a == nil && p.additive { // öncesinde hiç istek yok: sıfırdan artış
+		a = &SpansContributionSide{Value: new(float64)}
+	}
 	if a != nil {
 		res.A = *a
 	}
 	if p.diff {
-		if b = p.side(totals, totals, "b"); b != nil {
+		if b = p.side(totals, totals, "b"); b == nil && p.additive {
+			b = &SpansContributionSide{Value: new(float64)}
+		}
+		if b != nil {
 			res.B = b
 		} else {
 			res.B = &SpansContributionSide{}
@@ -404,7 +434,7 @@ func (p contributionPlan) assemble(res SpansContributionResult, raw []contributi
 			if p.diff {
 				row.B = p.side(r.sums, r.totals, "b")
 			}
-			if row.A != nil && row.B != nil && row.A.Value != nil && row.B.Value != nil {
+			if !p.additive && row.A != nil && row.B != nil && row.A.Value != nil && row.B.Value != nil {
 				row.Own = finite(row.B.Share * (*row.B.Value - *row.A.Value))
 				row.Mix = finite((row.B.Share - row.A.Share) * (*row.A.Value - *a.Value))
 			}
@@ -513,7 +543,7 @@ func readContribution(ctx context.Context, n int, read contributionReader, refus
 
 // QuerySpansContribution — panelin okuması (dosya başı).
 func (s *Store) QuerySpansContribution(ctx context.Context, q SpansContributionQuery) (SpansContributionResult, error) {
-	res := SpansContributionResult{Dims: []SpansContributionDim{}, MinSamples: spansCompareMinSamples, Weight: s.SpansCompareWeightInfo(q.From)}
+	res := SpansContributionResult{Dims: []SpansContributionDim{}, MinSamples: spansCompareMinSamples, Weight: s.SpansCompareWeightInfo(q.ReadFrom())}
 	p, err := buildContributionPlan(q, s.hasOpGroupCol, res.Weight.Applied, s.queryMemSetting(spansCompareMemory))
 	if err != nil {
 		return res, err

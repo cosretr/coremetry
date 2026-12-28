@@ -21,8 +21,8 @@ import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { pushZoom, popZoom } from '@/lib/chart/zoomHistory';
 import type { FilterExpr, LatencyHeatmap as Heatmap } from '@/lib/types';
 import {
-  REPEAT_PRESETS, STEP_OPTIONS, EXPLORE_STATIC_SEEDS,
-  type ResultMode,
+  REPEAT_PRESETS, EXPLORE_STATIC_SEEDS,
+  READY_VIEWS, type ReadyView, type ResultMode,
 } from './explore/presets';
 import { NLQueryBox } from './explore/NLQueryBox';
 import { exploreLegacySourceHref } from './explore/legacySource';
@@ -35,7 +35,7 @@ import {
   type BuilderState, type ExploreViz, type PivotPair, defaultBuilderState, blankQuery, nextLetter,
   duplicateQueryAt,
   produces, effectiveFilters, builderDesc, MAX_QUERIES,
-  effectiveTopN, TOP_N_OPTIONS, EXPLORE_COMPARE, compareLabel, vizDisabledFor, queryDesc, queryUnit, serviceOfFilters } from './explore/model';
+  vizDisabledFor, queryDesc, queryUnit, serviceOfFilters } from './explore/model';
 import { encodeBuilder, seedFromLegacyParams } from './explore/urlCodec';
 import {
   hasMeaningfulParams, exploreQuerySig, nextExploreKey, type ExploreKeyState,
@@ -44,19 +44,24 @@ import { useExploreQueries, useExploreOverlays } from './explore/useExploreQueri
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { applyGlobalScope, scopeChips } from './explore/globalScope';
 import { metricsNeedingUnit, useMetricUnits, withMetricUnits } from './explore/metricUnits';
-import { PanelStack, buildPanels } from './explore/PanelStack';
+import { PanelStack, buildPanels, type PanelMarks } from './explore/PanelStack';
+import { whyDrillKey } from './explore/contribution';
 import { queryToPanel, isPinnable } from './explore/pinToDashboard';
 import { PinToDashboardModal } from './explore/PinToDashboardModal';
-import { GroupTable, groupTableState } from './explore/GroupTable';
+import { GroupTable, groupTableState, rowName, type GroupRow } from './explore/GroupTable';
 import { pivotQuery, type PivotMode } from './explore/pivotQuery';
 import { clusterRuleParam } from '@/lib/clusterRule';
-import { exploreSourceHref, type SourceTarget } from './explore/sourceHref';
+import type { SourceTarget } from './explore/sourceHref';
+import { exploreTracesTarget, type CameFrom } from './explore/tracesLink';
+import { findSpike, spikeDrill, spikeMeasure, type Span, type SpikeLead } from './explore/spike';
+import { SpikeBand } from './explore/SpikeBand';
+import { TraceQuery } from './explore/TraceQuery';
 import { SummaryViz } from './explore/SummaryViz';
 import { SeriesGridView } from './explore/SeriesGridView';
 import { RowsCappedNote } from './explore/RowsCappedNote';
 import { PanelNotes } from './explore/PanelNotes';
 import { DimensionBar } from './explore/DimensionBar';
-import { dimsChartState, dimsEdit, dimsTarget, drillQuery, enterDims, excludeQuery, undoDrill, DIMS_CHART_TOP } from './explore/dims';
+import { dimsChartState, dimsEdit, dimsTarget, drillQuery, enterDims, dimValue, excludeQuery, readyState, undoDrill, valueFilter } from './explore/dims';
 import {
   AB_URL_SPEC, abChartState, abReady, closeAb, drillAb, mergeAbPanels, pickSides, sideName, sidePins, unknownCluster, type Ab,
 } from './explore/ab';
@@ -71,14 +76,16 @@ import { ChartSettings, changedSettings } from './explore/ChartSettings';
 import './explore/explore.css';
 import { SplitByPicker } from './explore/SplitByPicker';
 import { Button } from '@/components/ui/Button';
-import { Chip, SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton bütünlüğü)
+import { SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton bütünlüğü)
 import { PageShell } from '@/components/coremetry/PageShell';
 // v0.10.1435 — panelden "Bu grafiği açıkla"
 import { metricPanelSubject, useMetricPanelAsk } from '@/components/ai/metricPanelAsk';
 import { usePublishPageOverlay } from '@/lib/pageContextOverlay';
 import { exploreQueryAsk, exploreSelectedSeries } from './explore/panelAsk';
-import { useLang, useT } from '@/lib/i18n';
+import { tf, useLang, useT } from '@/lib/i18n';
+import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { tsShort } from '@/lib/format/time';
+import { fmtSmart } from '@/lib/chartFmt';
 
 // Explore (explore-v2 Phase 2) — the metric result mode is now the
 // multi-query builder: up to four queries A–D (span signals or catalogue
@@ -103,6 +110,21 @@ const drillDepth = (state: unknown): number => {
   const d = (state as { exploreDrill?: unknown } | null)?.exploreDrill;
   return typeof d === 'number' && d > 0 ? d : 0;
 };
+// Geçmiş kaydında ayrıca iki şey durur: Trace sekmesine nereden gelindi ve
+// "nereden geliyor?" sorulan aralık. Adrese yazılmazlar: paylaşılan link ek bir
+// ham tarama başlatmasın, "geri dön" de olmayan bir sayfayı göstermesin.
+type Asked = Span & { letter?: string };
+interface KeptState { exploreFrom?: CameFrom; exploreSpike?: Asked }
+const kept = (state: unknown): KeptState => {
+  const x = state as KeptState | null;
+  const at = x?.exploreSpike;
+  return {
+    ...(typeof x?.exploreFrom?.label === 'string' ? { exploreFrom: x.exploreFrom } : {}),
+    ...(at && at.to > at.from ? { exploreSpike: at } : {}),
+  };
+};
+const historyState = (drill: number, k: KeptState) =>
+  (drill || k.exploreFrom || k.exploreSpike ? { ...(drill ? { exploreDrill: drill } : {}), ...k } : null);
 
 // The pristine builder's ?q= encoding — used to suppress the param entirely
 // so a paramless /explore keeps showing the entry cards.
@@ -121,8 +143,15 @@ function ExploreInner({ onSelfWrite }: {
   const [searchParams] = useSearchParams();
   // State→URL efekti geçmiş kaydını ezerken derinliği taşır; efekt konumu
   // dinlemez, o yüzden ref.
-  const depth = drillDepth(useLocation().state);
+  const { state: navState, search: navSearch } = useLocation();
+  const depth = drillDepth(navState);
   const depthRef = useRef(depth); depthRef.current = depth;
+  // Mount başına bir kez: sonra bileşenin durumu gerçek.
+  const [cameFrom] = useState<CameFrom | undefined>(() => kept(navState).exploreFrom);
+  const [spikeAt, setSpikeAt] = useState<Asked | null>(() => kept(navState).exploreSpike ?? null);
+  // "Yalnız X'i göster"den önceki sorgu; banttaki Geri ona döner.
+  const [spikeBack, setSpikeBack] = useState<BuilderState | null>(null);
+  const navStateRef = useRef(navState); navStateRef.current = navState;
   // Bir sonraki state→URL yazımı YENİ geçmiş kaydı mı (yalnız inme adımı, karar 6).
   const pushNextRef = useRef(false);
 
@@ -392,9 +421,13 @@ function ExploreInner({ onSelfWrite }: {
     onSelfWrite(next);
     const push = pushNextRef.current;
     pushNextRef.current = false;
-    if (next !== window.location.search) {
-      const d = depthRef.current + (push ? 1 : 0);
-      navigate(`/explore${next}`, { preventScrollReset: true, replace: !push, state: d ? { exploreDrill: d } : null });
+    const keep: KeptState = {
+      ...(cameFrom ? { exploreFrom: cameFrom } : {}),
+      ...(spikeAt && resultMode === 'metric' ? { exploreSpike: spikeAt } : {}),
+    };
+    const d = depthRef.current + (push ? 1 : 0);
+    if (next !== window.location.search || keep.exploreSpike?.from !== kept(navStateRef.current).exploreSpike?.from) {
+      navigate(`/explore${next}`, { preventScrollReset: true, replace: !push, state: historyState(d, keep) });
     }
     const meaningful = queryQs.length > 0;
     setHasParams(meaningful);
@@ -413,7 +446,7 @@ function ExploreInner({ onSelfWrite }: {
           : legacyHistoryDesc({ resultMode, mode, dsl: dslDebounced, filters, repeatMin, repeatGroupBy });
       saveHistory(desc, next);
     }
-  }, [resultMode, debounced, ab, filters, dslDebounced, mode, range, traceLimit, showTotal, extraCols, repeatMin, repeatGroupBy, navigate, saveHistory, onSelfWrite]);
+  }, [resultMode, debounced, ab, filters, dslDebounced, mode, range, traceLimit, showTotal, extraCols, repeatMin, repeatGroupBy, navigate, saveHistory, onSelfWrite, cameFrom, spikeAt]);
 
   // Service options for the traces/repeats filter suggestions. Gated on
   // hasParams (entry screen fires no workspace fetches — Phase-1 finding).
@@ -466,6 +499,8 @@ function ExploreInner({ onSelfWrite }: {
     return pair && pair[0] && pair[1] ? [pair[0], pair[1]] : [dimsChartState(debounced), dimsChartState(scoped)];
   }, [dimsOn, debounced, scoped, sides]);
   const abChart = sides !== null && chartState.queries.length === 2;
+  // Toplanabilir ölçüde ilk değerler ve "Diğer" yığılır: tepe, genel toplamdır.
+  const dimsStacked = dimsOn && !abChart && chartState.queries.length > 0 && isAdditiveUnit(queryUnit(chartState.queries[0]));
   const dimsQ = useMemo(() => (dimsOn ? dimsTarget(scoped) : undefined), [dimsOn, scoped]);
   const dimsBase = useMemo(() => (dimsOn ? dimsTarget(debounced) : undefined), [dimsOn, debounced]); // kapsamsız: bağlantılar kapsamı ayrı taşır
 
@@ -635,7 +670,11 @@ function ExploreInner({ onSelfWrite }: {
     const g = raceGuard();
     const cancelledRef = { get v() { return !g.ok(); } };
     const { from, to } = timeRangeToNs(range);
-    const filterArg = mode === 'builder' && filters.length ? JSON.stringify(filters) : undefined;
+    // Sayfa kapsamı (ortam, gelen ?cluster=) burada da uygulanır: grafikten
+    // açılan liste grafiğin saydığından geniş olmasın.
+    const chips = scopeChips(env, clusterScope);
+    const all = mode === 'builder' ? [...chips, ...filters] : chips;
+    const filterArg = all.length ? JSON.stringify(all) : undefined;
     const dslArg    = mode === 'advanced' && dslDebounced.trim() ? dslDebounced : undefined;
 
     setBusy(true);
@@ -687,7 +726,7 @@ function ExploreInner({ onSelfWrite }: {
         });
     }
     return g.cancel;
-  }, [resultMode, range, filters, dslDebounced, mode, traceLimit, showTotal, extraCols, repeatMin, repeatGroupBy, hasParams, retryNonce]);
+  }, [resultMode, range, filters, dslDebounced, mode, traceLimit, showTotal, extraCols, repeatMin, repeatGroupBy, hasParams, retryNonce, env, clusterScope]);
 
   // ── Builder mutators ──────────────────────────────────────────────────────
   const setQuery = (i: number, q: BuilderState['queries'][number]) =>
@@ -734,7 +773,7 @@ function ExploreInner({ onSelfWrite }: {
     if (builder === debounced) return;
     const qs = `?${rebuildPreserving(window.location.search, [['q', encodeBuilder(builder)], ['range', encodeRange(range)]])}`;
     onSelfWrite(qs);
-    navigate(`/explore${qs}`, { preventScrollReset: true, replace: true, state: depth ? { exploreDrill: depth } : null });
+    navigate(`/explore${qs}`, { preventScrollReset: true, replace: true, state: historyState(depth, kept(navState)) });
   };
   const drill = (k: string, v: string) => {
     const nq = editTarget && (sides ? drillAb(editTarget, k, v, scopeFilters, sides) : drillQuery(editTarget, k, v, scopeFilters));
@@ -774,18 +813,127 @@ function ExploreInner({ onSelfWrite }: {
   //
   // Formül satırının (ƒ) tek bir kaynağı YOK: birden çok harfin aritmetiği
   // hangi span kümesine iner sorusunun dürüst cevabı "hiçbirine".
+  // Hedef Trace sekmesidir (tracesLink.ts); gruplu süzgeç /traces'e gider.
+  const tracesTarget = useCallback((
+    q: BuilderState['queries'][number], from: CameFrom, o: { pairs?: PivotPair[]; filters?: FilterExpr[]; at?: Span } = {},
+  ): SourceTarget => exploreTracesTarget(q, {
+    ...o, window: o.at ?? range, scope: { env, cluster: clusterScope }, search: navSearch, from,
+  }), [range, env, clusterScope, navSearch]);
+  // Satırın değeri yoksa (bölünmemiş sorgu) geldiği yer servisin kendisidir.
+  const whole = useCallback((q: BuilderState['queries'][number]) => q.scope || tn('exploreP.cfg.serviceAll'), [tn]);
   const sourceTargetFor = useCallback((letter: string, pairs: PivotPair[]): SourceTarget => {
     const q = builder.queries.find(x => x.letter === letter);
     if (!q) {
       return { ok: false, why: tn('exploreP.formulaNoSource') };
     }
-    return exploreSourceHref(q, pairs, range, { env, cluster: clusterScope });
-  }, [builder.queries, range, env, clusterScope, tn]);
+    return tracesTarget(q, { kind: 'table', label: pairs.map(p => dimValue(p.k, p.v, lang)).join(' · ') || whole(q) }, { pairs });
+  }, [builder.queries, tracesTarget, whole, lang, tn]);
 
-  const openSourceFromRow = useCallback((letter: string, pairs: PivotPair[]) => {
-    const t = sourceTargetFor(letter, pairs);
-    if (t.ok) navigate(t.href);
-  }, [sourceTargetFor, navigate]);
+  const openTarget = useCallback((t: SourceTarget) => {
+    if (t.ok) navigate(t.href, { state: t.state ?? null });
+  }, [navigate]);
+  const openSourceFromRow = useCallback((letter: string, pairs: PivotPair[]) => openTarget(sourceTargetFor(letter, pairs)),
+    [sourceTargetFor, openTarget]);
+
+  // ── Sıçrama nereden geliyor? (spike.ts) ──────────────────────────────────
+  // İşaret ekrandaki noktalardan bulunur, ek istek yok; okuma yalnız basınca.
+  const spike = useMemo(() => (dimsOn ? null : findSpike(panels, debounced.queries)), [dimsOn, panels, debounced.queries]);
+  // Sorulan sorgu: yer cümlesi tek sorgunundur (ilk uygun span sorgusu).
+  // Bant açıkken harf sabittir: daraltma başka sorguda yeni bir işaret çıkarsa da cümle yerinde kalır.
+  const spikeLetter = spikeAt?.letter ?? (spike ? debounced.queries.find(q => q.letter === spike.letter) : debounced.queries.find(q => produces(q) && spikeMeasure(q)))?.letter;
+  const spikeQ = scoped.queries.find(q => q.letter === spikeLetter);
+  // Serinin adı değeridir ("west"); alan adı grafiğin kendi lejantında yazıyor.
+  const seriesName = useCallback((s: { label: string; pivot?: { pairs: PivotPair[] } }) =>
+    s.pivot?.pairs.map(p => dimValue(p.k, p.v, lang)).join(' · ') || rowName({ label: s.label }, lang), [lang]);
+  const spikeSeries = spike && panels.find(p => p.letter === spike.letter)?.series.find(s => s.label === spike.label);
+  const spikeName = spikeSeries ? seriesName(spikeSeries) : '';
+  const askSpike = useCallback((at: Asked) => {
+    setSpikeAt({ from: at.from, to: at.to, letter: at.letter });
+    setSpikeBack(null);
+    setPoint(null);
+    zoomStackRef.current = [];
+    setZoomWindow(null);
+    setBuilder(b => (b.viz === 'grid' ? { ...b, viz: 'line' } : b));
+    setDebounced(d => (d.viz === 'grid' ? { ...d, viz: 'line' } : d));
+  }, []);
+  const closeSpike = () => { setSpikeAt(null); setSpikeBack(null); };
+  const spikeBase = builder.queries.find(q => q.letter === spikeLetter);
+  const onlyLead = (lead: SpikeLead, all: readonly SpikeLead[]) => {
+    const nq = spikeBase && spikeDrill(spikeBase, lead, all, scopeFilters);
+    if (!nq) return;
+    setSpikeBack(prev => prev ?? builder);
+    const next = { ...builder, queries: builder.queries.map(x => (x === spikeBase ? nq : x)) };
+    setBuilder(next);
+    setDebounced(next);
+  };
+  const undoLead = () => {
+    if (!spikeBack) return;
+    setBuilder(spikeBack);
+    setDebounced(spikeBack);
+    setSpikeBack(null);
+  };
+  const spikeTraces = (lead?: SpikeLead) => {
+    if (!spikeBase || !spikeAt) return;
+    const errors: FilterExpr[] = spikeMeasure(spikeBase) === 'errors' ? [{ k: 'status_code', op: '=', v: ['error'] }] : [];
+    const name = lead ? dimValue(lead.key, lead.value, lang) : whole(spikeBase);
+    openTarget(tracesTarget(spikeBase,
+      { kind: 'chart', label: `${name}, ${tsShort(spikeAt.from)} – ${tsShort(spikeAt.to)}` },
+      { at: spikeAt, filters: [...(lead ? [valueFilter(whyDrillKey(lead.key), lead.value)] : []), ...errors] }));
+  };
+  // Grafikte bir zaman dilimine basınca: o dilimdeki en yüksek seriler ve trace'leri.
+  const [point, setPoint] = useState<{ letter: string; at: Span } | null>(null);
+  const openPoint = useCallback((letter: string, from: number, to: number) => setPoint({ letter, at: { from, to } }), []);
+  const pointRows = useMemo(() => {
+    const p = point && panels.find(x => x.letter === point.letter);
+    if (!p) return [];
+    return p.series.filter(s => !s.others && !hiddenKeys.has(`${p.letter}:${s.label}`))
+      .map(s => ({ s, v: s.points.find(x => x.time >= point.at.from && x.time < point.at.to)?.value ?? null }))
+      .filter((x): x is { s: typeof x.s; v: number } => x.v != null)
+      .sort((a, b) => b.v - a.v).slice(0, 3)
+      .map(({ s, v }) => ({ name: seriesName(s), value: fmtSmart(v, p.unit), pairs: s.pivot?.pairs ?? [] }));
+  }, [point, panels, hiddenKeys, seriesName]);
+  const marks = useMemo((): PanelMarks | undefined => {
+    if (!spikeLetter) return undefined;
+    if (spikeAt) {
+      const len = spikeAt.to - spikeAt.from;
+      const band = (from: number, to: number, key: string, color: string) =>
+        ({ fromSec: from / 1e9, toSec: to / 1e9, label: tn(`exploreP.spike.${key}`), color, subtle: true });
+      return { [spikeLetter]: { regions: [
+        band(spikeAt.from - len, spikeAt.from, 'before', 'var(--text3)'), band(spikeAt.from, spikeAt.to, 'chosen', 'var(--accent)'),
+      ] } };
+    }
+    if (!spike) return undefined;
+    return { [spike.letter]: {
+      regions: [{ fromSec: spike.from / 1e9, toSec: spike.to / 1e9, label: tn('exploreP.spike.mark'), color: 'var(--accent)', id: 'spike', subtle: true }],
+      onClick: () => askSpike(spike),
+    } };
+  }, [spikeLetter, spikeAt, spike, askSpike, tn]);
+  const tracesOfTile = (row: GroupRow) => {
+    const q = !row.others && !row.isFormula ? builder.queries.find(x => x.letter === row.letter) : undefined;
+    if (!q || !row.pivot) return undefined;
+    const t = tracesTarget(q, { kind: 'chart', label: seriesName(row) }, { pairs: row.pivot.pairs });
+    return t.ok ? () => openTarget(t) : undefined;
+  };
+  // Hazır görünüm: sorgu satırının tamamı dolar, Boyutlar tablosu açılır.
+  const applyReady = (v: ReadyView) => {
+    const next = readyState(builder, v);
+    closeSpike();
+    setAb(null);
+    setResultMode('metric');
+    setBuilder(next);
+    setDebounced(next);
+  };
+  const applyRepeats = () => {
+    const p = REPEAT_PRESETS.find(x => x.key === 'sql')!;
+    setRepeatGroupBy(p.groupBy);
+    setRepeatMin(p.minRepeats);
+    switchResultMode('repeats');
+  };
+  const readyMenu = {
+    title: tn('exploreP.ready'), savedTitle: tn('exploreP.ready.saved'),
+    items: [...READY_VIEWS.map(v => ({ key: v.key, onPick: () => applyReady(v) })), { key: 'repeats', onPick: applyRepeats }]
+      .map(x => ({ ...x, label: tn(`exploreP.ready.${x.key}`), tip: tn(`exploreP.ready.${x.key}Tip`) })),
+  };
 
   // Result-mode switch — entering traces/repeats from the builder carries
   // query A's narrowing along when the legacy console is still empty.
@@ -862,6 +1010,30 @@ function ExploreInner({ onSelfWrite }: {
     width: 1, alignSelf: 'stretch', background: 'var(--divider)', margin: '0 2px',
   };
 
+  const dslBox = (
+    <div className="adv-query">
+        <textarea value={dsl}
+          onChange={e => setDsl(e.target.value)}
+          spellCheck={false}
+          placeholder={`# Examples — one condition per line
+duration > 500ms
+service.name = "frontend"
+http.status_code >= 500
+status_code = error
+peer.service = "payment-service"
+db.system in [postgresql, redis]
+exception.type exists
+name ~ checkout`}
+          rows={Math.max(4, dsl.split('\n').length + 1)} />
+        {queryError && <div className="trp-error" style={{ marginTop: 6 }}>{queryError}</div>}
+        <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text3)' }}
+          title={tn('exploreP.dsl.tip')}>
+          {tn('exploreP.dsl.prefix')} <code>resource.</code> {tn('exploreP.dsl.or')} <code>span.</code> {tn('exploreP.dsl.scope')}{/* i18n-exempt: DSL tokens in <code> */}
+          <code>duration</code> {tn('exploreP.dsl.accepts')} <code>500ms</code>, <code>1.5s</code>, <code>2m</code>
+        </div>
+      </div>
+  );
+
   // Çizgi ailesi ve Boyutlar görünümü aynı zoom şeridini ve aynı sabitlemeyi kullanır.
   // "Bu aralığa git" sayfa aralığını değiştirir (tablo ve kartlar da o aralığı okur).
   const zoomStrip = zoomWindow && (
@@ -870,8 +1042,26 @@ function ExploreInner({ onSelfWrite }: {
       <Button variant="primary" size="sm" onClick={fetchZoomWindow} title={tn('exploreP.zoom.fetchTip')}>
         {tn('exploreP.zoom.fetch')}
       </Button>
+      {!dimsOn && spikeQ && (
+        <Button variant="secondary" size="sm" title={tn('exploreP.spike.askTip')}
+          onClick={() => askSpike({ from: zoomWindow.from * 1e9, to: zoomWindow.to * 1e9, letter: spikeLetter })}>{tn('exploreP.spike.ask')}</Button>
+      )}
       <Button variant="secondary" size="sm"
         onClick={() => { zoomStackRef.current = []; setZoomWindow(null); }}>{tn('exploreP.zoom.reset')}</Button>
+    </div>
+  );
+  const pointQ = point && builder.queries.find(q => q.letter === point.letter);
+  const pointStrip = point && pointQ && pointRows.length > 0 && (
+    <div className="xp-zoom" data-testid="point-strip">
+      <span><b>{tsShort(point.at.from)} – {tsShort(point.at.to)}</b> {tn('exploreP.point.traces')}</span>
+      {pointRows.map(x => {
+        const t = tracesTarget(pointQ, { kind: 'chart', label: `${x.name}, ${tsShort(point.at.from)} – ${tsShort(point.at.to)}` }, { pairs: x.pairs, at: point.at });
+        return (
+          <Button key={x.name} variant="secondary" size="sm" disabled={!t.ok} title={t.ok ? undefined : t.why}
+            onClick={() => openTarget(t)}>{x.name} · {x.value}</Button>
+        );
+      })}
+      <Button variant="ghost" size="sm" aria-label={tn('exploreP.why.close')} onClick={() => setPoint(null)}>✕</Button>
     </div>
   );
   const pinLetter = (letter: string) => {
@@ -939,7 +1129,7 @@ function ExploreInner({ onSelfWrite }: {
                 fark kalıcılık (saved_views, paylaşılabilir) ile bu
                 tarayıcıya özgü son 4 kayıt arasında. */}
             <RecentQueries history={history} onApply={applyHistory} />
-            <SavedViewsBar page="explore" variant="compact" size="sm" />
+            <SavedViewsBar page="explore" variant="compact" size="sm" label={tn('exploreP.views')} ready={readyMenu} />
             <ShareButton size="sm" label={tn('logs.dv.share')} copiedLabel={tn('exploreP.share.copied')} title={tn('exploreP.share.tip')} />
           </div>
 
@@ -993,8 +1183,20 @@ function ExploreInner({ onSelfWrite }: {
             </>
           )}
 
-          {/* FILTER zone — traces/repeats console (pre-v2 shape) */}
-          {resultMode !== 'metric' && (
+          {/* TRACE sekmesi: servis · operasyon · süre · durum tek satırda. */}
+          {resultMode === 'traces' && mode === 'builder' && (
+            <TraceQuery filters={filters} onChange={setFilters} suggestedValues={suggestedValues}
+              end={<Button variant="ghost" size="sm" title={tn('exploreP.dsl.tip')} onClick={() => setMode('advanced')}>{tn('exploreP.trace.asText')}</Button>} />
+          )}
+          {resultMode === 'traces' && mode === 'advanced' && (
+            <div className="xp-ask">
+              <div className="xp-push">{dslBox}</div>
+              <Button variant="secondary" size="sm" onClick={() => setMode('builder')}>{tn('exploreP.trace.asFields')}</Button>
+            </div>
+          )}
+
+          {/* FILTER zone — repeats console (pre-v2 shape) */}
+          {resultMode === 'repeats' && (
             <div style={{ ...ZONE, alignItems: 'flex-start' }}>
               <span style={{ ...ZONE_LABEL, marginTop: 5 }}>{tn('exploreP.zone.filter')}</span>
               <div style={{ marginTop: 1 }}>
@@ -1009,73 +1211,8 @@ function ExploreInner({ onSelfWrite }: {
                   <ExploreFilterChips value={filters} onChange={setFilters}
                     recentKey="explore-recent-filters" suggestedValues={suggestedValues} />
                 )}
-                {mode === 'advanced' && (
-                  <div className="adv-query">
-                    <textarea value={dsl}
-                      onChange={e => setDsl(e.target.value)}
-                      spellCheck={false}
-                      placeholder={`# Examples — one condition per line
-duration > 500ms
-service.name = "frontend"
-http.status_code >= 500
-status_code = error
-peer.service = "payment-service"
-db.system in [postgresql, redis]
-exception.type exists
-name ~ checkout`}
-                      rows={Math.max(4, dsl.split('\n').length + 1)} />
-                    {queryError && <div className="trp-error" style={{ marginTop: 6 }}>{queryError}</div>}
-                    <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text3)' }}
-                      title={tn('exploreP.dsl.tip')}>
-                      {tn('exploreP.dsl.prefix')} <code>resource.</code> {tn('exploreP.dsl.or')} <code>span.</code> {tn('exploreP.dsl.scope')}{/* i18n-exempt: DSL tokens in <code> */}
-                      <code>duration</code> {tn('exploreP.dsl.accepts')} <code>500ms</code>, <code>1.5s</code>, <code>2m</code>
-                    </div>
-                  </div>
-                )}
+                {mode === 'advanced' && dslBox}
               </div>
-            </div>
-          )}
-
-          {/* RESULT zone — traces mode: limit + "showing N of M". */}
-          {resultMode === 'traces' && (
-            <div style={ZONE}>
-              <span style={ZONE_LABEL}>{tn('exploreP.zone.result')}</span>
-              <span style={{ color: 'var(--text2)', fontSize: 12 }}>{tn('exploreP.limit')}</span>
-              <select value={traceLimit} onChange={e => setTraceLimit(Number(e.target.value))}>
-                {[20, 50, 100, 200, 500, 1000, 2000, 5000].map(n => <option key={n} value={n}>{tn('exploreP.limitOpt').replace('{n}', String(n))}</option>)}
-              </select>
-              {traces && traceTotal !== undefined && traceTotal > 0 && (
-                <span style={{
-                  color: traces.length >= traceLimit && traceTotal > traces.length
-                    ? 'var(--err)' : 'var(--text2)',
-                  fontSize: 12, fontWeight: 600,
-                }}>
-                  {tn('exploreP.showingOf').replace('{n}', fmtNum(traces.length)).replace('{total}', fmtNum(traceTotal))}
-                  {traces.length >= traceLimit && traceTotal > traces.length && (
-                    <>{tn('exploreP.raiseLimit')}</>
-                  )}
-                </span>
-              )}
-              {/* v0.9.284 — uncounted is the DEFAULT now, so it gets a
-                  first-class label instead of rendering nothing. "50+"
-                  is what the page actually knows; the count is one
-                  click away. */}
-              {traces && traces.length > 0 && traceTotal === undefined && (
-                <span style={{
-                  color: traceHasMore ? 'var(--err)' : 'var(--text2)',
-                  fontSize: 12, fontWeight: 600,
-                }}>
-                  {tn('exploreP.showing').replace('{n}', `${fmtNum(traces.length)}${traceHasMore ? '+' : ''}`)}
-                  {' · '}
-                  <a href="#" onClick={e => { e.preventDefault(); setShowTotal(true); }}
-                    title={tn('exploreP.countTip')}>
-                    {tn('exploreP.count')}
-                  </a>
-                </span>
-              )}
-              <span style={{ color: 'var(--text3)', fontSize: 11, marginLeft: 'auto' }}>
-                {tn('exploreP.sorted')}
-              </span>
             </div>
           )}
 
@@ -1157,6 +1294,21 @@ name ~ checkout`}
             {anyProduces && (
               <>
                 {zoomStrip}
+                {spikeAt && spikeQ && spikeMeasure(spikeQ) ? (
+                  <SpikeBand q={spikeQ} at={spikeAt} onOnly={onlyLead} onTraces={spikeTraces} onClose={closeSpike}
+                    onBack={spikeBack ? undoLead : undefined}
+                    onRange={() => {
+                      setRange({ preset: 'custom', fromMs: Math.floor(spikeAt.from / 1e6), toMs: Math.ceil(spikeAt.to / 1e6) });
+                      closeSpike();
+                    }} />
+                ) : spike && !zoomWindow && (
+                  <div className="xp-zoom">
+                    <Button variant="secondary" size="sm" title={tn('exploreP.spike.askTip')} onClick={() => askSpike(spike)} data-testid="spike-mark">
+                      ▲ {tf('exploreP.spike.found', lang, { name: spikeName, at: tsShort(spike.from) })}
+                    </Button>
+                  </div>
+                )}
+                {pointStrip}
                 {panels.length === 0 && anyLoading && <Spinner />}
                 {(debounced.viz === 'line' || debounced.viz === 'area' || debounced.viz === 'bars' || debounced.viz === 'stacked') && (
                   <PanelStack panels={panels}
@@ -1171,6 +1323,7 @@ name ~ checkout`}
                     onExemplarClick={(id) => setCorrelateAnchor({ kind: 'trace', traceId: id })}
                     pinnableLetters={pinnableLetters}
                     onAsk={askOn && builderActive ? askLetter : undefined}
+                    marks={marks} onBucket={openPoint}
                     onPin={pinLetter} />
                 )}
                 {/* v0.9.809 — satır tavanı şeridi GRAFİKSİZ görünümlerde de.
@@ -1183,7 +1336,7 @@ name ~ checkout`}
                   <RowsCappedNote panels={panels} />
                 )}
                 {debounced.viz === 'grid' && (
-                  <SeriesGridView panels={panels} queries={debounced.queries} hiddenKeys={hiddenKeys} onOpen={openSeries} />
+                  <SeriesGridView panels={panels} queries={debounced.queries} hiddenKeys={hiddenKeys} onOpen={openSeries} tracesOf={tracesOfTile} />
                 )}
                 {(debounced.viz === 'stat' || debounced.viz === 'toplist' || debounced.viz === 'pie') && (
                   <SummaryViz panels={panels} mode={debounced.viz} />
@@ -1213,8 +1366,8 @@ name ~ checkout`}
             <DimsView q={dimsQ} from={builderFrom} to={exploreRange.to}
               onlyLetter={debounced.queries.filter(produces).length > 1}
               onBack={dimsBack} onDrill={drill} onExclude={excludeValue}
-              sourceFor={fs => exploreSourceHref(
-                { ...dimsBase, filters: [...dimsBase.filters, ...fs] }, [], range, { env, cluster: clusterScope })}
+              sourceFor={fs => tracesTarget(dimsBase,
+                { kind: 'table', label: fs.map(f => f.v.join(', ') || f.k).join(' · ') || whole(dimsBase) }, { filters: fs })}
               ab={ab} onAb={setAb} onPick={pickAb}
               onAbClose={() => { if (editTarget && ab) { if (abReady(ab)) goAb(closeAb(editTarget, ab), null); else setAb(null); } }}
               onUnknownCluster={() => { if (editTarget) goAb(unknownCluster(editTarget), null); }}
@@ -1222,7 +1375,7 @@ name ~ checkout`}
               chart={(<>
                 {zoomStrip}
                 {sides && !abChart && <div className="explore-band" role="note">{tn('exploreP.ab.chartGrouped')}</div>}
-                <PanelStack panels={dimsPanels} legend={abChart} viz="line" logScale={false}
+                <PanelStack panels={dimsPanels} legend={abChart || dimsStacked} viz={dimsStacked ? 'stacked' : 'line'} logScale={false}
                   hiddenKeys={NO_HIDDEN} focusKey={null}
                   zoomWindow={zoomWindow} xRange={xRangeSec}
                   onZoom={handlePanelZoom} onZoomReset={handlePanelZoomReset}
@@ -1239,7 +1392,6 @@ name ~ checkout`}
             keep-previous, bayat veriyi taze gibi gösterirdi. */}
         {busy && (
           (resultMode === 'metric' && debounced.viz === 'heatmap' && heatmap !== undefined)
-          || (resultMode === 'traces' && traces !== undefined)
           || (resultMode === 'repeats' && repeats !== undefined)
         ) && (
           <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 6 }}>
@@ -1390,8 +1542,16 @@ name ~ checkout`}
         )}
 
         {/* ── Traces mode ──────────────────────────────────────────────────── */}
+        {resultMode === 'traces' && cameFrom && (
+          <div className="xp-zoom" data-testid="came-from">
+            <Button variant="secondary" size="sm" onClick={() => navigate(-1)}>{tn(`exploreP.from.${cameFrom.kind}Back`)}</Button>
+            <span>{tn(`exploreP.from.${cameFrom.kind}`)} <b>{cameFrom.label}</b></span>
+          </div>
+        )}
         {resultMode === 'traces' && (
           <TracesResult
+            limit={traceLimit} onLimit={setTraceLimit}
+            note={busy && traces !== undefined ? <span className="cell-faint">{tn('exploreP.refreshing')}</span> : undefined}
             traces={traces}
             traceTotal={traceTotal}
             traceHasMore={traceHasMore}

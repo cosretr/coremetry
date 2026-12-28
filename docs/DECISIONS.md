@@ -19321,3 +19321,14 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Görünüm:** beş sık seçenek düğme, altısı "Diğer ▾" menüsünde.
 - **Seri tablosu:** Ort, Tepe, En düşük, Son önde; Bucket sütunu yerine Kayıt (nokta sayısı satır ipucunda). ⊕ / ⊖ / ⇥ tek ⋯ menüsünde, yapılamayanın sebebi menüde yazar (v0.9.848'in "menü değil" kararının yerine).
 - **VEYA kökü daraltmayı genişletmez** (`narrowGroup`): servis, ortam ve cluster her zaman VE'dir.
+
+## 2026-12-28 — Explore: sıçramanın yeri, Trace sekmesi, hazır görünümler (operatör onaylı taslak: docs/frontend/mockups/explore-trace.html)
+- **Sıçrama işareti ekrandaki noktalardan bulunur** (`pages/explore/spike.ts`), ek istek açmaz: en az iki nokta, olağan düzeyin 1,5 katı ve olağan oynamanın beş katı. Aralığın üçte birinden uzun yükseliş yeni düzey sayılır, kaydı az seri işaretlenmez.
+- **"Nereden geliyor?" yalnız basınca okunur** (`/api/spans/contribution?before=1`): seçilen aralık ile hemen öncesindeki aynı uzunlukta aralık, tek taramada; süre ve bellek sınırı, 60 saniye Redis önbelleği katkı ucununkidir. Cümle farkın en az yarısını açıklayan değeri yazar; öyle bir değer yoksa "tek bir yerde toplanmıyor" der. Yerini söyler, nedenini söylemez.
+- **Yüzdelik parçalara ayrılamaz:** p95 grafiğinde de hesap ortalama süre üzerindendir ve bu notlarda yazar.
+- **Grafikten, küçük grafikten, tablodan ve Boyutlar'dan Trace sekmesine gidilir**, /traces'e değil; servis, süzgeç, satır ve aralık taşınır. Gruplu VE / VEYA süzgecini Trace sekmesi ifade edemez, o bağlantı /traces'e gider. Nereden gelindiği ve sorulan aralık adreste değil geçmiş kaydında durur: paylaşılan link ham tarama başlatmaz.
+- **Trace ve Tekrarlar okumaları artık sayfa kapsamını (ortam, `?cluster=`) uygular**; önceden kapsam ekranda yazıyor ama isteğe girmiyordu.
+- **`exception.resolved`** (`internal/chstore/exception_key.go`): hata türü boyutu, Exceptions sayfasının hazır kolonundan okunur; düz `exception.type` anahtarının anlamı değişmez.
+- **Boyutlar:** sayım ölçülerinde satırlar o sayıya göre seçilir (`rank`), pay sütunu eklendi; toplanabilir ölçüde grafik yığılır, tepesi genel toplamdır.
+- **Hazır görünümler** kayıtlılarla aynı "Görünümler ▾" menüsünde; sorgu satırının tamamını doldurur, seçili servisi korur.
+- **Ölçüm** (yapay 16,5 milyon span, 4 çekirdek; prod değil): sıçrama okuması servis seçiliyken 37 ile 210 ms, servissiz 0,6 ile 1,1 sn; Boyutlar tablosu 56 ile 196 ms ve 0,8 ile 1,4 sn.

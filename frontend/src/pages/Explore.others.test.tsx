@@ -108,7 +108,6 @@ describe('Explore S2', () => {
 
   it('🔴 trace bağlantısı cluster ve ortamı taşır', async () => {
     await mount();
-    // Testte rota yok: sayfa /traces'te de çizili kalıp adresini geri yazar; ilk gidilen adres okunur.
     const push = vi.spyOn(window.history, 'pushState');
     const items = await menu(0);
     act(() => { items[2].click(); });
@@ -116,9 +115,10 @@ describe('Explore S2', () => {
     const to = new URL(String(push.mock.calls[0]?.[2]), 'http://x');
     push.mockRestore();
     const p = to.searchParams;
-    expect(to.pathname).toBe('/traces');
-    expect([p.has('cluster'), p.get('env'), p.get('range')]).toEqual([false, 'uat', '1h']);
-    expect(JSON.parse(p.get('filters')!)).toContainEqual({ k: 'cluster.resolved', op: '=', v: ['east'] });
+    expect([to.pathname, p.get('result'), p.has('q')]).toEqual(['/explore', 'traces', false]);
+    expect([p.get('env'), p.get('range')]).toEqual(['uat', '1h']);
+    // Kapsam adreste kalır; liste okuması onu süzgeç olarak gönderir (Explore.traces.test.tsx).
+    expect(p.get('cluster')).toBe('east');
     expect(p.get('filters')).toContain('pod-a');
   }, 30000);
 });

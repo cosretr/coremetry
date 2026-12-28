@@ -15,6 +15,7 @@ import {
 import { exprRefs } from '@/lib/metricFormula';
 import { valueAtCursor } from '@/lib/chart/cursorBus';
 import { QueryPanel } from './QueryPanel';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { ExploreOverlay } from './useExploreQueries';
 
 // PanelStack (explore-v2 Phase 2) — one stacked, cursor-synced QueryPanel per
@@ -490,7 +491,9 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
   return out;
 }
 
-export function PanelStack({ panels, viz, hiddenKeys, focusKey, zoomWindow, onZoom, onZoomReset, onExemplarClick, logScale, onPin, pinnableLetters, xRange, onAsk, legend }: {
+export type PanelMarks = Record<string, { regions: ChartTimeRegion[]; onClick?: () => void } | undefined>;
+
+export function PanelStack({ panels, viz, hiddenKeys, focusKey, zoomWindow, onZoom, onZoomReset, onExemplarClick, logScale, onPin, pinnableLetters, xRange, onAsk, legend, marks, onBucket }: {
   panels: PanelData[];
   viz: 'line' | 'area' | 'bars' | 'stacked';
   hiddenKeys: Set<string>;          // `${letter}:${label}`
@@ -512,6 +515,10 @@ export function PanelStack({ panels, viz, hiddenKeys, focusKey, zoomWindow, onZo
   onAsk?: (letter: string) => void;
   /** Altında GroupTable olmayan grafik (A / B) lejantını kendi çizer. */
   legend?: boolean;
+  /** Sıçrama işareti ve seçilen aralık bantları, harf başına (spike.ts). */
+  marks?: PanelMarks;
+  /** Grafikte bir zaman dilimine basıldı (unix ns): o dilimin trace'leri. */
+  onBucket?: (letter: string, fromNs: number, toNs: number) => void;
 }) {
   // Per-panel projections of the global hidden/focus keys.
   const perPanel = useMemo(() => panels.map(p => {
@@ -539,6 +546,9 @@ export function PanelStack({ panels, viz, hiddenKeys, focusKey, zoomWindow, onZo
           onExemplarClick={onExemplarClick}
           logScale={logScale}
           legend={legend}
+          regions={marks?.[p.letter]?.regions}
+          onRegionClick={marks?.[p.letter]?.onClick}
+          onBucket={onBucket && !p.isFormula ? onBucket : undefined}
           onPin={onPin && !p.isFormula && pinnableLetters?.has(p.letter)
             ? () => onPin(p.letter) : undefined}
           onAsk={onAsk && !p.isFormula ? () => onAsk(p.letter) : undefined} />
