@@ -82,6 +82,12 @@ const (
 	// code. It then does not find its own libraries, and the application
 	// answers 500 (measured, docs/agent/iis-tracing-plan.md).
 	varPrecompiled = "OTEL_DOTNET_AUTO_CLR_ENABLE_NGEN"
+	// varSQLText makes .NET Framework's own SqlClient tell the text of every
+	// query, not only the names of stored procedures (measured,
+	// docs/agent/iis-tracing-plan.md, "SQL adımları"). It is a refinement: a
+	// pool is traced without it too, and somebody else's value stands.
+	varSQLText = "OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED"
+	sqlTextOn  = "true"
 	// poolAttr names the pool on every span; it also marks our entries in
 	// applicationHost.config (see adopt).
 	poolAttr = "iis.application_pool="
@@ -101,6 +107,7 @@ func variables(pool, service, home string, port int) []iispool.Var {
 		{Name: "OTEL_EXPORTER_OTLP_PROTOCOL", Value: "http/protobuf"},
 		{Name: "OTEL_LOGS_EXPORTER", Value: "none"},
 		{Name: varResource, Value: poolAttr + percent(pool)},
+		{Name: varSQLText, Value: sqlTextOn},
 	}
 }
 

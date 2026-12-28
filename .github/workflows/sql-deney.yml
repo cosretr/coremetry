@@ -11,13 +11,19 @@ concurrency:
 jobs:
   deney:
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [TestSQLDeney, TestWindowsServiceIISTracing]
     defaults:
       run:
         working-directory: hostagent
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26'
@@ -27,22 +33,22 @@ jobs:
         shell: pwsh
         run: |
           Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools, NET-WCF-HTTP-Activation45 | Out-Null
-          sqllocaldb versions
-          sqllocaldb info
-          Get-OdbcDriver | Select-Object Name, Platform | Format-Table
-          dotnet --list-sdks
       - run: bash scripts/fetch-dotnet-auto.sh
       - run: |
           mkdir -p /c/CoremetryIT/bin
           go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+          git worktree add -f ../old origin/main
+          cp internal/dotnetauto/*.zip ../old/hostagent/internal/dotnetauto/
+          cd ../old/hostagent && go build -tags dotnetauto -o /c/CoremetryIT/bin/old/coremetry-agent.exe ./cmd/coremetry-agent
       - env:
           CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
+          CMA_IT_OLD_AGENT: C:\CoremetryIT\bin\old\coremetry-agent.exe
           CMA_IT_POOLS: '1'
-        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestSQLDeney$' ./cmd/coremetry-agent
+        run: go test -tags integration -count=1 -v -timeout 55m -run '^${{ matrix.test }}$' ./cmd/coremetry-agent
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: sql-deney
+          name: sql-deney-${{ matrix.test }}
           path: |
             C:\CoremetryIIS\logs
             C:\CoremetryIIS\data

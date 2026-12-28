@@ -42,8 +42,9 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 		t.Skip("CMA_IT_AGENT / CMA_IT_POOLS not set")
 	}
 	base := filepath.Join(os.Getenv("SystemDrive")+`\`, "CoremetryIIS")
-	w := &iisIT{t: t, base: base, ports: map[string]int{orders: 8201, pay: 8202, other: 8203, foreign: 8204, crash: 8205, own: 8206, redirected: 8207}}
+	w := &iisIT{t: t, base: base, ports: map[string]int{orders: 8201, pay: 8202, other: 8203, foreign: 8204, crash: 8205, own: 8206, redirected: 8207, sqlPool: 8208}}
 	w.provision()
+	w.startSQL()
 	w.joinPages()
 	sink := startTraceSink(t)
 
@@ -95,7 +96,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	// 1. Chosen at install, the service not started: written, nothing
 	// restarted, the pool with another profiler not touched.
 	out := run(agent, "install", "-config", cfgPath, "-dir", filepath.Join(base, "app"), "-log-dir", filepath.Join(base, "logs"),
-		"-iis-pools", strings.Join([]string{orders, pay, foreign, own, redirected}, ","))
+		"-iis-pools", strings.Join([]string{orders, pay, foreign, own, redirected, sqlPool}, ","))
 	for _, want := range []string{foreign + ": izlenemez", own + ": izlenemez: " + own + "/ uygulamas", redirected + ": izlenemez: " + redirected + "/ uygulamas",
 		"System.Diagnostics.DiagnosticSource", orders + ": bekleyen-restart"} {
 		if !strings.Contains(out, want) {
@@ -130,8 +131,10 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	w.recycle(pay)
 	w.recycle(own) // still finds its own OpenTelemetry
 	w.recycle(redirected)
+	w.recycle(sqlPool)
 	w.waitState(installed, orders, "aktif")
 	w.waitState(installed, pay, "aktif")
+	w.waitState(installed, sqlPool, "aktif")
 	for pool, service := range map[string]string{orders: "itorders", pay: "it-pay"} {
 		if _, env := w.hit(pool); env != service {
 			t.Errorf("%s: OTEL_SERVICE_NAME = %q, want %q", pool, env, service)
@@ -142,6 +145,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 		w.seesTarget(pool, v)
 	}
 	w.joins(sink)
+	w.sqlSteps(sink, installed)
 	w.second()
 	w.oldCache(installed, func() { run(installed, "pools", "select", "-iis-pools", orders+","+pay+","+foreign) })
 
@@ -222,6 +226,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	// 6. Restarted by hand, uninstall removes the rest: byte for byte.
 	w.recycle(orders)
 	w.recycle(crash)
+	w.recycle(sqlPool)
 	if _, env := w.hit(orders); env != "" {
 		t.Errorf("%s still has OTEL_SERVICE_NAME = %q", orders, env)
 	}
@@ -305,6 +310,9 @@ func (w *iisIT) provision() {
 	}
 	if w.ports[own] != 0 {
 		w.apps(&ps)
+	}
+	if w.ports[sqlPool] != 0 {
+		w.sqlApps(&ps)
 	}
 	fmt.Fprintf(&ps, `Set-ItemProperty 'IIS:\AppPools\%s' enable32BitAppOnWin64 $true`, pay)
 	powershell(w.t, ps.String())
@@ -447,6 +455,7 @@ type traceSink struct {
 	mu    sync.Mutex
 	seen  map[[2]string]bool
 	spans map[string][]joinSpan // by trace ID, only of the traces in joinTraces
+	sql   []sqlStep             // every span of sqlService
 	bad   error
 }
 

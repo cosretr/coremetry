@@ -75,6 +75,9 @@ func (s *traceSink) keep(service string, rs ptrace.ResourceSpans) {
 			if id := sp.TraceID().String(); slices.Contains(joinTraces, id) {
 				s.spans[id] = append(s.spans[id], joinSpan{service, ss.Scope().Name(), sp.Name(), sp.SpanID().String(), sp.ParentSpanID().String(), sp.Kind()})
 			}
+			if service == sqlService {
+				s.sql = append(s.sql, newSQLStep(rs, ss.Scope().Name(), sp))
+			}
 		}
 	}
 }

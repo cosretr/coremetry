@@ -43,7 +43,7 @@ func TestLifeOfAPool(t *testing.T) {
 				"COR_PROFILER_PATH_64":        `D:\Coremetry\Agent\dotnet\1.21.0\win-x64\OpenTelemetry.AutoInstrumentation.Native.dll`,
 				"OTEL_DOTNET_AUTO_HOME":       `D:\Coremetry\Agent\dotnet\1.21.0`,
 				"OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4318", "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
-				"OTEL_LOGS_EXPORTER": "none", "OTEL_SERVICE_NAME": plain(pool),
+				"OTEL_LOGS_EXPORTER": "none", "OTEL_SERVICE_NAME": plain(pool), varSQLText: "true",
 				"OTEL_RESOURCE_ATTRIBUTES": "iis.application_pool=" + strings.ReplaceAll(pool, " ", "%20"),
 			} {
 				if env[k] != v {
@@ -1233,7 +1233,7 @@ func TestOneVariableRemovedByHand(t *testing.T) {
 			}
 			f.forward(time.Hour)
 			want(t, round(t, f.engine()), "OrdersPool", TakenBack, haltGone)
-			if r, err := f.engine().Selected(context.Background(), []string{"OrdersPool"}); err != nil || !func() bool { p, _ := r.Pool("OrdersPool"); return p.Written }() || len(f.pool("OrdersPool").Env) != 10 {
+			if r, err := f.engine().Selected(context.Background(), []string{"OrdersPool"}); err != nil || !func() bool { p, _ := r.Pool("OrdersPool"); return p.Written }() || len(f.pool("OrdersPool").Env) != 11 {
 				t.Fatalf("%+v %v", r, err)
 			}
 		}
@@ -1243,7 +1243,7 @@ func TestOneVariableRemovedByHand(t *testing.T) {
 	e := f.engine()
 	round(t, e)
 	remove(f, "OrdersPool", "COR_ENABLE_PROFILING")
-	if _, err := e.Selected(context.Background(), []string{"OrdersPool"}); err != nil || len(f.pool("OrdersPool").Env) != 10 {
+	if _, err := e.Selected(context.Background(), []string{"OrdersPool"}); err != nil || len(f.pool("OrdersPool").Env) != 11 {
 		t.Fatalf("%v\n%s", err, f.file)
 	}
 	f.choose()
