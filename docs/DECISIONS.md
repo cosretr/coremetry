@@ -19188,6 +19188,17 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Span paneli "Top methods" yalnız `cpu` toplar** ve profili pod adıyla eşler (`k8s.pod.name`, `host.name`; büyük/küçük harf ve alan adı farkı sayılmaz). Adı olmayan profil ya da span'de pod'a bakılmaz.
 - `/ingest` kimliksiz kalır (operatör); ingest rolü olmayan pod 501 döner.
 
+## 2026-12-28 — Windows ajanı: IIS uygulamasına yazmadan önce uyum bakılır, OpenTelemetry çekirdeği GAC'a konmaz
+- **Operatör:** "Ön kontrolü yaz". Amaç: ajan IIS'te çalışan uygulamayı bozmasın.
+- **Gerçek IIS'te bulunan hata:** paket GAC'a konunca, kendi eski OpenTelemetry'sini taşıyan uygulama **izlenmese de** 500 veriyordu (her 1.x sürümü kendini `1.0.0.0`
+  tanıtır, .NET GAC'takini alır). Artık bu 8 kitaplık GAC'a girmez; eski kayıtları servisin ilk turu siler. Elenen: komşuda böyle bir uygulama varsa bütün sunucuyu engellemek.
+- **Uymayan havuz engellenir, uyarıyla geçilmez:** kendi OpenTelemetry'si, paketin sürümünü eskiye yönlendiren `bindingRedirect`, okunamayan klasör. Ölçülen ilk ikisinde uygulama
+  her isteğe 500 veriyor. "Eksik ya da okunamayan ön koşulda hiçbir şey yazılmaz" kuralının devamı; zorla geçme seçeneği yok.
+- **Eski kitaplık engel değildir**, not düşülür: DiagnosticSource 5 – Extensions 2.1'e kadar denendi, çalışıyor.
+- **İzlenen havuz denetim yüzünden geri alınmaz:** çalıştığı görülmüş uygulamayı tahminle kapatmak ters olurdu.
+- **DLL kimliği** kendi okuyucumuzla (`internal/netasm`) dosyadan okunur; uygulamanın kodu yüklenmez, .NET çağrılmaz.
+- Ölçüm tablosu ve görülmeyenler: `docs/agent/iis-tracing-plan.md`, "Ön kontrol ve ortak kitaplıklar".
+
 ## 2026-12-28 — P1 giriş kuralı açık, gerisi Kronik
 - **Operatör:** "Aç" (2026-12-27'deki yalnız sayım kararının devamı). Kural aynı; artık önceliği belirler.
 - **Tek yer:** `api/exception_p1_gate.go`. Merdiven değişmedi; onun P1 dediği ama giriş nedeni olmayan grup P3 olur, gerekçesi "kronik". Liste, rozet, bildirim,

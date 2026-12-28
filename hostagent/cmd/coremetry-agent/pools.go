@@ -246,6 +246,7 @@ func applyPools(ctx context.Context, eng poolEngine, cfgPath string, pick poolPi
 	if lines == 0 {
 		c.say("  Hiçbir havuz izlenmiyor.\n")
 	}
+	poolNotes(c.out, rep.Pools)
 	reportHints(c.out, rep)
 	if wait != nil {
 		c.say("İzleme şu havuzların kendi yeniden başlamasıyla devreye girer: %s\n", strings.Join(wait, ", "))
@@ -325,6 +326,18 @@ func stateText(p tracing.PoolStatus) string {
 	return s
 }
 
+// poolNotes is what the look at the applications found and does not stand in
+// the way of tracing. What does is the state of the pool.
+func poolNotes(out io.Writer, pools []tracing.PoolStatus) {
+	head := "Ön kontrolün notları:\n"
+	for _, p := range pools {
+		for _, n := range p.Notes {
+			fmt.Fprintf(out, "%s  %s: %s\n", head, p.Name, n)
+			head = ""
+		}
+	}
+}
+
 // reportHints — what concerns more than one pool.
 func reportHints(out io.Writer, rep tracing.Report) {
 	if !rep.Server.None() {
@@ -335,6 +348,9 @@ func reportHints(out io.Writer, rep tracing.Report) {
 	}
 	for _, g := range rep.SameName() {
 		fmt.Fprintf(out, "Aynı adla görünen havuzlar: %s\n", strings.Join(g, ", "))
+	}
+	if len(rep.Shadowed) > 0 {
+		fmt.Fprintf(out, "Eski ajan sürümünün sunucu geneline koyduğu OpenTelemetry kitaplıkları duruyor: %s bugün onlarla çalışıyor. Orası da, kendi OpenTelemetry'sini taşıyan öteki uygulamalar da bir sonraki yeniden başlamada hata verebilir; sakin bir saatte yapılacak adımlar: windows-agent-iis-izleme.md, \"Eski sürümden kalan ortak kitaplıklar\".\n", strings.Join(rep.Shadowed, ", "))
 	}
 	if rep.Unread {
 		fmt.Fprintln(out, "IIS'in son ayar değişikliğini okuduğu doğrulanamadı; doğrulanana kadar hiçbir havuz yeniden başlatılmaz.")
@@ -362,6 +378,7 @@ func listPools(ctx context.Context, eng poolEngine, out io.Writer) error {
 			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\n", p.Name, runText(p), sitesText(p), name, stateText(p))
 		}
 		_ = w.Flush()
+		poolNotes(out, rep.Pools)
 	} else if rep.Server.None() {
 		fmt.Fprintln(out, "Bu sunucuda IIS havuzu yok.")
 	}
