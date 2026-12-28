@@ -147,7 +147,7 @@ describe('Clusters S4 — kart: üç sayı + iki çubuk + durum sözcüğü', ()
     expect(c.querySelector('.cl-status')!.textContent).toBe('2 kritik alarm');
     expect(c.querySelector('.cl-status')!.classList.contains('cl-status--crit')).toBe(true);
     // Üç sayı: Nodes / Pods / Alerts (kritik + uyarı).
-    expect(Array.from(c.querySelectorAll('.cl-kpi__label')).map(n => n.textContent)).toEqual(['Nodes', 'Pods', 'Alerts']);
+    expect(Array.from(c.querySelectorAll('.cl-kpi__label')).map(n => n.textContent)).toEqual(['Node', 'Pod', 'Alarm']);
     expect(Array.from(c.querySelectorAll('.cl-kpi__val')).map(n => n.textContent)).toEqual(['12', '1.2K', '3']);
   });
 

@@ -186,7 +186,7 @@ const primaries = (s: string) => (s.match(/variant="primary"/g) ?? []).length;
 const CONVERTED: Record<string, string> = {
   'pages/Users.tsx': '+ New user',
   'pages/Monitors.tsx': '+ New monitor',
-  'pages/Dashboards.tsx': '+ New dashboard',
+  'pages/Dashboards.tsx': "t('dashL.new', lang)", // '+ New dashboard' katalogda
   'pages/Slos.tsx': '+ New SLO',
   'pages/Alerts.tsx': "tn('alertsP.newAlertRule')", // v0.10.2486 — '+ New alert rule' katalogda
 };

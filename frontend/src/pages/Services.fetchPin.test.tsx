@@ -578,7 +578,7 @@ describe('/services kaynak pini — span (varsayılan)', () => {
     expect(heads.slice(i - 1, i + 2)).toEqual(['Avg', 'P50', 'P99']);
     const cell = (name: string) => svcRows(el).find(tr => tr.querySelector('.cell-strong')?.textContent === name)!
       .querySelectorAll('td')[i].textContent?.trim();
-    expect(cell('svc-a')).toBe('7.3ms');
+    expect(cell('svc-a')).toBe('7.25 ms');
     expect(cell('svc-b')).toBe('—');
   });
 

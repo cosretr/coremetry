@@ -15,7 +15,7 @@ package api
 //	GET /api/external/host/paths?host=&from=&to=&env=&scope=&q=&method=&sort=&order=&limit=&offset=&path=
 //
 // Kaynak: pencere ≤ 6 sa ve 1m tablo pencere başını kapsıyorsa 1m, aksi 5m
-// (v0.10.2673: host detayının TRENDİ ≤ 1 sa ve başı son 24 sa içinde ise
+// (v0.10.2673: host detayının TRENDİ ≤ 3 sa ve başı son 24 sa içinde ise
 // outbound_summary_10s'ten 10 sn; yanıtta trendSource / trendBucketSec);
 // MV pencere başını hiç kapsamıyorsa (geri dolum yok) bugünkü okuma — liste
 // ve detay topology_edges_5m, yollar ham spans (≤ 6 sa). Yanıt `source`
@@ -215,7 +215,7 @@ func (s *Server) getExternalHostDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.q = "" // detayda arama yok — anahtar da taşımasın
-	// v0.10.2673 — detay planı trend kademesini de taşır (≤ 1 sa canlı → 10 sn).
+	// v0.10.2673 — detay planı trend kademesini de taşır (≤ 3 sa canlı → 10 sn).
 	plan := s.store.OutboundHostPlan(r.Context(), c.from, c.to)
 	key := externalKey(externalKeyInput{Kind: "host", Host: host, Env: c.env, Scope: c.scope,
 		Table: plan.Table, MV: plan.MV, TrendBucketSec: plan.TrendGrain().BucketSec, Bucket: cacheBucket(c.from, c.to)})

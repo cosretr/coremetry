@@ -175,10 +175,10 @@ describe('Explore S6 — A / B farkı', () => {
       groupBy: 'service.name', aFilters: JSON.stringify(SIDES.a), bFilters: JSON.stringify(SIDES.b), clusterRule: 1 });
     expect(heads()).toEqual(['Service', 'A (p95)', 'B (p95)', 'Difference (B − A)', 'Stored requests A / B', 'Errors (count) A / B', 'Traces']);
     expect(bodyRows().map(r => r.slice(0, 7))).toEqual([
-      ['checkout', '90ms', '300ms', '+210ms · +233%', '900 / 500', '9 / 1', 'AB'],
-      ['cart', '100ms', '105ms', '+5.0ms · +5%', '700 / 600', '2 / 0', 'AB'],
+      ['checkout', '90 ms', '300 ms', '+210 ms · +233%', '900 / 500', '9 / 1', 'AB'],
+      ['cart', '100 ms', '105 ms', '+5 ms · +5%', '700 / 600', '2 / 0', 'AB'],
     ]);
-    expect(at('ab-summary')!.textContent).toBe('B (west) is 200ms slower than A (east): A 100ms, B 300ms. Largest difference: checkout, +210ms.');
+    expect(at('ab-summary')!.textContent).toBe('B (west) is 200 ms slower than A (east): A 100 ms, B 300 ms. Largest difference: checkout, +210 ms.');
     expect(at('ab-trust')!.textContent).toContain('Do not trust this duration difference yet.');
     // Renk yalnız ±%20 üstünde.
     expect([...table()!.querySelectorAll('.explore-delta')].map(e => e.className)).toEqual(['explore-delta delta-bad', 'explore-delta delta-none']);
@@ -206,8 +206,8 @@ describe('Explore S6 — A / B farkı', () => {
     await open(link({ splitBy: ['service.name'] }, SIDES));
     await until(has('mailer'), 'satır');
     expect(bodyRows().map(r => [r[0], r[1], r[2], r[3]])).toEqual([
-      ['checkout', '90ms', '300ms', '+210ms · +233%'], ['cart', '100ms', '105ms', '+5.0ms · +5%'],
-      ['auth', '20ms', 'none', 'only in A'], ['mailer', '900ms', '50ms', 'few requests']]);
+      ['checkout', '90 ms', '300 ms', '+210 ms · +233%'], ['cart', '100 ms', '105 ms', '+5 ms · +5%'],
+      ['auth', '20 ms', 'none', 'only in A'], ['mailer', '900 ms', '50 ms', 'few requests']]);
     expect(at('ab-low')!.textContent).toBe('1 row has few requests and is not ranked.');
     const n = compares().length;
     for (const label of ['Difference', 'A (p95)', 'Stored requests', 'Service']) {
@@ -226,7 +226,7 @@ describe('Explore S6 — A / B farkı', () => {
     const hrefs = [...table()!.querySelectorAll('tbody tr')][0].querySelectorAll('a');
     const fs = (a: Element) => JSON.parse(new URL((a as HTMLAnchorElement).href).searchParams.get('filters')!) as unknown;
     expect(hrefs).toHaveLength(2);
-    expect(fs(hrefs[1])).toEqual([...BASE, eq('cluster.resolved', 'west'), eq('service.name', 'checkout')]);
+    expect(fs(hrefs[1])).toEqual([...BASE, eq('cluster', 'west'), eq('service.name', 'checkout')]);
     await click(btn('checkout'));
     await until(has('POST /pay'), 'endpoint');
     expect(urlAb()).toEqual(SIDES);
@@ -294,11 +294,11 @@ describe('Explore S7 — Fark nereden geliyor?', () => {
     expect(whys()).toHaveLength(1);
     expect(whys()[0].arg).toMatchObject({ measure: 'duration', aFilters: JSON.stringify(SIDES.a), bFilters: JSON.stringify(SIDES.b), clusterRule: 1 });
     expect(whys()[0].arg).not.toHaveProperty('groupBy');
-    expect(at('why-sentence')!.textContent).toMatch(/^Average duration of successful requests is 81ms in A and 155ms in B: a difference of \+74ms\. The difference sits in one place: .*service checkout, endpoint POST \/pay\. For POST \/pay: the change in its own duration adds \+70ms/);
+    expect(at('why-sentence')!.textContent).toMatch(/^Average duration of successful requests is 80\.9 ms in A and 155 ms in B: a difference of \+74\.3 ms\. The difference sits in one place: .*service checkout, endpoint POST \/pay\. For POST \/pay: the change in its own duration adds \+69\.9 ms/);
     expect(at('why-success')!.textContent).toContain('only successful requests are counted');
     expect(whyRow('Cluster')![0]).toBe('A and B are split by this dimension');
     expect(whyRow('Pod')![0]).toContain('A and B have no pod in common.');
-    expect(whyRow('Service')).toEqual([expect.stringMatching(/^checkout\+6\dms.*auth\+\d+ms.*only in A/), expect.stringMatching(/^\d+%/)]);
+    expect(whyRow('Service')).toEqual([expect.stringMatching(/^checkout\+6\d\.\d ms.*auth\+\d+\.\d ms.*only in A/), expect.stringMatching(/^\d+%/)]);
     await click([...at('why-panel')!.querySelectorAll('button')].find(b => b.textContent === 'POST /pay')!);
     await until(() => query().filters.length === 2, 'inme');
     expect(query().filters).toEqual([...BASE, eq('op_group', 'POST /pay')]);
@@ -328,7 +328,7 @@ describe('Explore S7 — Fark nereden geliyor?', () => {
     await click(btn('Where are slow requests concentrated?'));
     await until(() => !!at('why-sentence'), 'panel');
     expect(whys()[0].arg).not.toHaveProperty('measure');
-    expect(at('why-sentence')!.textContent).toMatch(/^Requests slower than 200ms are 1\d\.\d% of successful requests\. Most slow requests are in one place: cluster west \(97\.\d%\)/);
+    expect(at('why-sentence')!.textContent).toMatch(/^Requests slower than 200 ms are 1\d\.\d% of successful requests\. Most slow requests are in one place: cluster west \(97\.\d%\)/);
     expect(whyRow('Service')![0]).toMatch(/^checkout97\.\d%\(usually/);
   }, 30000);
 

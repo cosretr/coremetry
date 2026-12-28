@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
+import { fmtPct } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { logsBucketSec } from '@/lib/chartStep';
 import { severityBandOf } from '@/lib/severityBand';
@@ -317,7 +318,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
         {/* The hand-drawn version's only hint that it was draggable was a
             crosshair cursor. Say it. */}
         <span className={headerLeft ? 'lh-hint' : undefined}>
-          {totals.ratePct !== null && totals.error > 0 && `${fmtPct(totals.ratePct)} hata · `}
+          {totals.ratePct !== null && totals.error > 0 && `${ratePct(totals.ratePct)} hata · `}
           {/* v0.9.287 — a severity floor narrows the denominator, so the
               rate isn't the error rate any more. Say that instead of
               printing a plausible wrong number (or nothing at all). */}
@@ -344,7 +345,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
           series={series}
           height={height}
           rightUnit="%"
-          fmtRight={fmtPct}
+          fmtRight={ratePct}
           onBrush={onRangeSelect
             ? (fromMs, toMs) => onRangeSelect(fromMs * 1e6, toMs * 1e6)
             : undefined}
@@ -382,10 +383,9 @@ function pickBucket(range: { from?: number; to?: number }): number {
   return logsBucketSec((range.to - range.from) / 1_000_000_000);
 }
 
-function fmtPct(v: number): string {
-  if (v <= 0) return '0%';
-  if (v < 1) return `${v.toFixed(2)}%`;
-  return `${v.toFixed(v < 10 ? 1 : 0)}%`;
+function ratePct(v: number): string {
+  if (v <= 0) return fmtPct(0);
+  return fmtPct(v, v < 1 ? 2 : v < 10 ? 1 : 0);
 }
 
 // collapse folds the per-severity series into the three the chart draws:

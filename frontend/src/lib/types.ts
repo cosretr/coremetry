@@ -256,7 +256,7 @@ export interface DBTrendPoint {
 // DBDetailTrend — v0.10.1095 — /database detay grafiklerinin yükü
 // (chstore.DBDetailTrend, GET /api/databases/detail/trend). Pencere ≤ 3 sa
 // ve db_summary_1m kapsıyorsa bucketSec=60 (source 'db_summary_1m'), aksi
-// 300 (db_summary_5m). v0.10.2672 — pencere ≤ 1 sa, başı son 24 sa içinde
+// 300 (db_summary_5m). v0.10.2672 — pencere ≤ 3 sa, başı son 24 sa içinde
 // ve db_summary_10s kapsıyorsa bucketSec=10 (source 'db_summary_10s'). points'te rps = kova çağrısı / bucketSec.
 // 2026-12-18 — nokta Avg ve P50'yi de taşır (aynı okuma; süre grafiği
 // Avg · P50 · P99). Çağrısız kova yükte YOK; ızgarayı istemci kurar
@@ -271,6 +271,16 @@ export interface DBDetailTrend {
   points: DBDetailTrendPoint[];
   /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan kova çizilmez. */
   settledToSec?: number;
+}
+
+// SecondTrend — ≤ 10 dk pencerenin 1 saniyelik çağrı / hata sayısı
+// (/api/trend/seconds). points boşsa reason dolu; çağrısız saniye yoktur.
+export interface SecondTrend {
+  fromSec: number;
+  toSec: number;
+  settledToSec: number;
+  points: { s: number; c: number; e: number }[];
+  reason?: 'window' | 'sparse' | 'heavy';
 }
 
 // DBTrend — per-row sparkline (#1) + latest-bucket health snapshot
@@ -1280,6 +1290,45 @@ export interface ShiftSummary {
   newExceptions: ExceptionGroup[];   // first_seen pencerede (≤20)
   newExceptionsTotal: number;        // kesme ifşası
   problemsTotal: number;             // v0.9.1073 — kesme ifşası (≤100 gösterilir)
+}
+
+// GET /api/now cevabı (internal/api/now_page.go, now_rows.go). Zamanlar unix ns.
+export interface NowDelta { before?: number; now: number }
+export interface NowPoint { t: number; rate: number; err: number | null; p99: number | null }
+export interface NowProblem { id: string; title: string; headline?: string; headlineMsg?: StdMsg; startedAt: number }
+export interface NowRelease {
+  service?: string; workload: string; namespace: string; version?: string; startedAt: number;
+  /** Bu yayından sonraki yarım saatte bozulan servis ve anı. */
+  brokeService?: string; brokeAt?: number;
+}
+export interface NowRow {
+  service: string;
+  /** Boş = servis; db | external. */
+  subjectKind?: string;
+  state: 'problem' | 'lost' | 'worse';
+  team?: string;
+  /** Kıyasta değişen ölçü; kıyas satırı yoksa boş. */
+  signal?: 'err' | 'p99' | 'rate';
+  problems?: NowProblem[];
+  sinceNs?: number;
+  /** Pencere başladığında zaten bozuktu. */
+  sinceEdge?: boolean;
+  endedNs?: number;
+  err?: NowDelta; p99?: NowDelta; rate?: NowDelta;
+  points?: NowPoint[];
+  release?: NowRelease;
+  releases?: number[];
+}
+export interface NowTraffic { service: string; before: number; now: number }
+export interface NowError { fingerprint: string; type: string; service: string; firstSeen: number; lastSeen: number; occurrences: number }
+export interface NowPage {
+  window: string; fromNs: number; toNs: number; slotSec: number;
+  rows: NowRow[]; total: number;
+  recovered: NowRow[]; trafficUp: NowTraffic[];
+  errors: NowError[]; errorsTotal: number;
+  releasesOn: boolean; releases: NowRelease[]; releasesTotal: number;
+  /** Okunamayan parçalar: problems | changes | points | errors | releases. */
+  partial: string[];
 }
 
 // RootCauseSummary — the COMPACT slice each /anomalies + /problems list row
@@ -5040,6 +5089,50 @@ export interface MetricInfo {
   hiddenByRule?: boolean;
 }
 
+// GET /api/metrics/span-red (Go chstore/span_red_groups.go SpanREDResult aynası).
+export interface SpanREDLine {
+  key: string;
+  calls: number;
+  /** Saniyedeki istek; isteksiz adım 0. */
+  rate: number[];
+  /** Yüzde; isteksiz adım null. */
+  errorRate: (number | null)[];
+  p95Ms?: (number | null)[];
+}
+export interface SpanREDResult {
+  tier: string;
+  stepSeconds: number;
+  /** unix ns; çizgiler bununla hizalı. */
+  times: number[];
+  total: SpanREDLine;
+  groups: SpanREDLine[];
+  groupsTotal: number;
+  /** p95 sıralaması bu kadar aday arasında yapıldı. */
+  rankPool?: number;
+  minCalls?: number;
+  /** Veri pencerenin başını kapsamıyorsa başladığı an (unix ns). */
+  since?: number;
+}
+
+// GET /api/metrics/browse (Go metrics_browse.go browseResponse aynası).
+export interface MetricsBrowseRow {
+  /** Sorgunun okuduğu ad (histogramda `_bucket` serisi). */
+  name: string;
+  /** Ekrandaki ad (histogramda taban ad). */
+  label: string;
+  kind: 'counter' | 'gauge' | 'histogram' | 'summary';
+  /** Tür yalnız ad son ekinden. */
+  estimated: boolean;
+  unit?: string;
+  help?: string;
+}
+export interface MetricsBrowseResult {
+  metrics: MetricsBrowseRow[];
+  total: number;
+  families: { name: string; count: number }[];
+  source: 'vm' | 'clickhouse';
+}
+
 // MetricsCapabilities — v0.10.1837 GET /api/metrics/capabilities (Go
 // metrics_capabilities.go metricsCapabilities aynası).
 export interface MetricsCapabilityFeature {
@@ -5491,6 +5584,8 @@ export interface SpanMetricSeries {
   // window — bütün aralığın tek değeri (?window=1, explore-ab S4 / Y2). Yoksa
   // (band, ilk-N ayarı kapalıyken bölünmüş seri) dilimlerden hesap geçerlidir.
   window?: number;
+  // calls — grubun aralıktaki kayıt sayısı; window ile gelir, ilk-N yolunda.
+  calls?: number;
 }
 
 // SpanMetricResult — /api/spans/metric envelope (v0.8.x). The backend trims a
@@ -5599,7 +5694,7 @@ export interface SpansContributionDim {
 }
 export interface SpansContributionResult {
   mode: 'diff' | 'concentration';
-  measure: 'duration' | 'slow';
+  measure: 'duration' | 'slow' | 'count' | 'errors'; // count ve errors: değer adettir
   population: 'success' | 'all'; // success = yalnız başarılı istekler
   thresholdMs?: number;
   a: SpansContributionSide;
@@ -5722,6 +5817,7 @@ export interface MetricsHistoryEntry {
   col?: number;
   /** unix ms (sunucu damgası) */
   at: number;
+  star?: boolean;
 }
 export interface MetricsHistoryResponse { entries: MetricsHistoryEntry[]; enabled: boolean; maxEntries: number }
 
@@ -11425,10 +11521,12 @@ export interface DBStmtDetail {
   // Bucket width of the trend series in seconds (5m-grain multiple) —
   // densify sparse buckets against [fromNs, toNs] with this step.
   trendBucketSec?: number;
-  // v0.10.1525 — kaynağın kova ızgarası (60 = db_statement_summary_1m, ≤ 6 sa
-  // pencere; 300 = 5m) — ızgara başı buna hizalanır. Yoksa (eski sunucu) 300.
+  // v0.10.1525 — kaynağın kova ızgarası (10 = db_statement_summary_10s, ≤ 3 sa
+  // canlı; 60 = db_statement_summary_1m, ≤ 6 sa; 300 = 5m) — ızgara başı buna hizalanır. Yoksa (eski sunucu) 300.
   trendGrainSec?: number;
-  trendSource?: 'db_statement_summary_1m' | 'db_statement_summary_5m';
+  trendSource?: 'db_statement_summary_10s' | 'db_statement_summary_1m' | 'db_statement_summary_5m';
+  /** Sayısı tamam sayılan son an (unix sn); bitişi bunu aşan kova çizilmez. */
+  settledToSec?: number;
   callers: DBStmtCaller[] | null;
   exemplars: { slowTraceId?: string; errorTraceId?: string } | null;
   /** v0.10.1960 — son 7 günün aynı saat dilimlerinden normal aralık; offsetSec = pencere başına (5 dk hizalı) göre. */
@@ -11867,7 +11965,7 @@ export interface ExternalHostDetail {
   outOfScope?: boolean;
   summary?: ExternalHostSummary;
   /**
-   * v0.10.2673 — trend serisinin kendi kaynağı ve kovası: ≤ 1 sa pencere,
+   * v0.10.2673 — trend serisinin kendi kaynağı ve kovası: ≤ 3 sa pencere,
    * başı son 24 sa içinde ve 10s tablo kapsıyorsa outbound_summary_10s / 10;
    * aksi source / bucketSec ile aynı. Eski topoloji kaynağında yok.
    */
@@ -12045,6 +12143,19 @@ export interface HostStack {
   /** Okunamayan aileler; boş gelen bölüm bunlardaysa "yok" değil "denetlenemedi". */
   failed?: HostStackPart[];
 }
+/** GET /api/hosts/services — Windows servisleri; sıra: hatayla durmuş, durmuş, geçişte, çalışan. Go: internal/api/host_services.go. */
+export interface HostService {
+  name: string;
+  display: string;
+  state: 'running' | 'stopped' | 'failed' | 'paused' | 'changing';
+  /** Windows onu sunucuyla birlikte başlatır. */
+  auto: boolean;
+  /** Yalnız failed: Windows hata kodu ve en az ne kadardır. */
+  exitCode?: string;
+  sinceSec?: number;
+  /** Problem açılan duruş. */
+  alarming?: boolean;
+}
 export type HostStackPart = 'iis' | 'disks' | 'diskIO' | 'network' | 'windows' | 'diskLatency';
 /** GET /api/hosts/logs — /api/logs biçimi + satırların kaynağı. Go: internal/api/host_logs.go. */
 export interface HostLogsResponse extends LogsResponse {
@@ -12056,7 +12167,7 @@ export interface HostLogsResponse extends LogsResponse {
   /** Ayrı tablo açık ve hazır, ama bu sunucudan hiç kayıt gelmemiş. */
   neverSeen?: boolean;
 }
-export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
+export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full' | 'service_failed'; name: string; pct?: number }
 /** diskRead false = disk temiz değil, okunmadı. */
 export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }
 // GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız
@@ -13407,7 +13518,7 @@ export type PageId =
   | 'endpoints' | 'endpoint' | 'databases' | 'database' | 'slow-queries' | 'statement'
   | 'dashboards' | 'dashboard' | 'service-map' | 'topology' | 'messaging' | 'external' | 'profiling'
   | 'slos' | 'alerts' | 'monitors' | 'watchers' | 'incidents' | 'incident' | 'runbooks' | 'runbook'
-  | 'runbook-exec' | 'shift' | 'status' | 'system' | 'admin' | 'ai' | 'settings' | 'users' | 'profile'
+  | 'runbook-exec' | 'now' | 'shift' | 'status' | 'system' | 'admin' | 'ai' | 'settings' | 'users' | 'profile'
   | 'login' | 'public-trace' | 'public-status' | 'design' | 'cosre' | 'unknown'
   | 'search'; // v0.10.1335 — birleşik arama sayfası (/search)
 /** Kodek bağımsız filtre: op FilterOp ya da EXISTS / NOT EXISTS. */

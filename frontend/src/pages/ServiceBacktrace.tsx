@@ -6,7 +6,7 @@ import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui';
 import { useServiceBacktrace } from '@/lib/queries';
-import { fmtNum, tsLong, rangeToSince, timeRangeToNs } from '@/lib/utils';
+import { fmtNum, tsLong, rangeToSince, timeRangeToNs, fmtMs, fmtPct } from '@/lib/utils';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps,
 } from '@/components/ui/DataTable';
@@ -199,11 +199,11 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                     </td>
                     <td className="num">{fmtNum(r.calls)}</td>
                     <td className={`num ${errBad ? 'cell-err' : errWarn ? 'cell-warn' : ''}`}>
-                      {r.errorRate.toFixed(2)}%
+                      {fmtPct(r.errorRate, 2)}
                     </td>
-                    <td className="num">{r.p50Ms.toFixed(1)}ms</td>
-                    <td className="num">{r.p95Ms.toFixed(1)}ms</td>
-                    <td className="num">{r.p99Ms.toFixed(1)}ms</td>
+                    <td className="num">{fmtMs(r.p50Ms)}</td>
+                    <td className="num">{fmtMs(r.p95Ms)}</td>
+                    <td className="num">{fmtMs(r.p99Ms)}</td>
                     <td className="cell-muted" title={tsLong(r.lastSeenNs)}>
                       {tsLong(r.lastSeenNs)}
                     </td>

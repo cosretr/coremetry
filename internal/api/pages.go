@@ -26,6 +26,7 @@ type AvailablePage struct {
 // expose it otherwise (which is the safer default; new features stay
 // hidden until an admin opts them in).
 var availablePages = []AvailablePage{
+	{ID: "/now", Label: "nav.now", Group: "navGroup.triage"},
 	{ID: "/inbox", Label: "nav.inbox", Group: ""},
 
 	{ID: "/incidents", Label: "nav.incidents", Group: "navGroup.triage"},

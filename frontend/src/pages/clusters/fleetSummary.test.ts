@@ -69,9 +69,9 @@ describe('cpuUsageText', () => {
     expect(memUsageText(118 * 1024 ** 3, 384 * 1024 ** 3, 'en')).toBe('118 / 384 GiB · 31%');
   });
   it('10 çekirdeğin altında bir ondalık', () => {
-    expect(cpuUsageText(2.44, 16)).toBe('2.4 / 16 çekirdek · %15');
+    expect(cpuUsageText(2.44, 16)).toBe('2,4 / 16 çekirdek · %15');
     expect(cpuUsageText(0.04, 8)).toBe('0 / 8 çekirdek · %1');
-    expect(cpuUsageText(3, 7.5)).toBe('3 / 7.5 çekirdek · %40');
+    expect(cpuUsageText(3, 7.5)).toBe('3 / 7,5 çekirdek · %40');
   });
   it('kapasite yoksa yalnız kullanılan', () => {
     expect(cpuUsageText(148.3, undefined)).toBe('148 çekirdek');

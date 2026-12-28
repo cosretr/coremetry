@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -60,6 +61,16 @@ var EventLogChannels = []string{"Application", "System"}
 const PositionsDir = "eventlog"
 
 const positionsID = "file_storage"
+
+// ServicesReceiver reads the state of the Windows services (internal/winsvc);
+// ServicesFile, under state_dir, is what it remembers of them.
+const (
+	ServicesReceiver = "coremetry_services"
+	ServicesFile     = "services.json"
+)
+
+// servicesEvery — more often only costs data points: a state seldom changes.
+const servicesEvery = time.Minute
 
 // serverLogID marks what leaves through the logs pipeline as sent by this
 // agent, so Coremetry can keep it in its own table. Logs only: on metrics
@@ -109,6 +120,17 @@ func Render(in Input) ([]byte, string, error) {
 	if !in.PerfCountersOff {
 		receivers["windowsperfcounters"] = perfReceiver(interval)
 		metricRecv = append(metricRecv, "windowsperfcounters")
+	}
+	// With the counters: Coremetry has one switch for what is only Windows'
+	// own, and an agent from before this one refuses a setting it does not know.
+	// An installed otelcol-contrib does not have this receiver.
+	if !in.PerfCountersOff && c.Collector.Embedded() && c.Receivers.Services == config.ServicesOn {
+		every := interval
+		if d, err := time.ParseDuration(interval); err == nil && d < servicesEvery {
+			every = servicesEvery.String()
+		}
+		receivers[ServicesReceiver] = m{"collection_interval": every, "file": filepath.Join(c.StateDir, ServicesFile)}
+		metricRecv = append(metricRecv, ServicesReceiver)
 	}
 	if in.IIS {
 		receivers["iis"] = m{"collection_interval": interval}

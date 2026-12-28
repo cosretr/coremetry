@@ -39,6 +39,7 @@ import {
 } from '@grafana/data';
 import type { SpanMetricSeries } from '@/lib/types';
 import { currentTheme, isLightTheme } from '@/lib/theme';
+import { localizeDisplay } from './localizeDisplay';
 
 // ---------------------------------------------------------------------------
 // Tema: display processor renk/eşik çözerken tema ister. Coremetry'nin
@@ -132,7 +133,7 @@ export function spanSeriesToFrames(
     };
     // Birim/ondalık/eşik çözümü @grafana/data'nın display processor'ında —
     // elle ms→s çevrimi YASAK (sözleşme, dosya başı).
-    valueField.display = getDisplayProcessor({ field: valueField, theme });
+    valueField.display = localizeDisplay(getDisplayProcessor({ field: valueField, theme }));
 
     const frame: DataFrame = {
       name,

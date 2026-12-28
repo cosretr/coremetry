@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1356 R4
-import { rowClickHandlers } from '@/lib/utils';
+import { rowClickHandlers, fmtMs, fmtPct } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { api } from '@/lib/api';
@@ -111,8 +111,8 @@ export function OpsCard({ service, range, operations, state }: {
                   {...rowClickHandlers(opHref(r.name), () => navigate(opHref(r.name)))}>
                 <td><Link to={opHref(r.name)} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.name}>{r.name}</Link></td>
                 <td className="num">{r.spanCount >= 1000 ? `${(r.spanCount / 1000).toFixed(1)}K` : r.spanCount}</td>
-                <td className="num"><span className={errBadge(r.errorRate)}>{r.errorRate.toFixed(2)}%</span></td>
-                <td className="num">{r.p99DurationMs.toFixed(0)} ms</td>
+                <td className="num"><span className={errBadge(r.errorRate)}>{fmtPct(r.errorRate, 2)}</span></td>
+                <td className="num">{fmtMs(r.p99DurationMs)}</td>
                 <td><div style={{ width: 84, marginLeft: 'auto' }}><Sparkline values={settledSlots(r, r.sparkline ?? [])} width={84} height={22} /></div></td>
               </tr>
             ))}

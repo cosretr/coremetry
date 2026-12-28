@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtPct } from '@/lib/utils';
 import { useLang } from '@/lib/i18n';
 import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, OracleMetrics, FilterExpr } from '@/lib/types';
@@ -106,7 +106,7 @@ export function OraclePanel({ instance, range, onZoom, onZoomReset }: {
             <Stat label="Physical reads/s" value={fmtNum(data.physicalReadsPerSec)}
                   tone={data.physicalReadsPerSec > data.logicalReadsPerSec * 0.05 ? 'warn' : undefined}
                   onClick={() => setDrill({ metric: 'oracledb.physical_reads', label: 'Physical reads', unit: '/s' })} />
-            <Stat label="Cache hit"        value={`${data.cacheHitPct.toFixed(1)}%`}
+            <Stat label="Cache hit"        value={fmtPct(data.cacheHitPct, 1)}
                   tone={data.cacheHitPct < 95 ? 'warn' : 'ok'}
                   onClick={() => setDrill({ metric: 'oracledb.physical_reads', label: 'Physical vs logical reads (cache hit)', unit: '/s' })} />
             <Stat label="Row-lock waits/s" value={data.rowLockWaitsPerSec.toFixed(2)}
@@ -216,7 +216,7 @@ function TablespaceBar({ ts, onClick }: {
       <span style={{
         color: tone === 'ok' ? 'var(--text2)' : fill,
         textAlign: 'right', fontWeight: 600,
-      }}>{ts.usedPct.toFixed(1)}%</span>
+      }}>{fmtPct(ts.usedPct, 1)}</span>
       <span aria-hidden style={{
         color: 'var(--text3)', textAlign: 'right',
         opacity: onClick ? 0.7 : 0,

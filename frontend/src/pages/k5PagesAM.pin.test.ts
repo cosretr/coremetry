@@ -44,7 +44,7 @@ describe('v0.10.929 — sağlıklı durum yeşil almaz (A–M sayfaları)', () =
 
   it('Endpoints: 2xx nötr rozet, iyileşme deltası --text2 (kötüleşme kırmızı kalır)', () => {
     const src = read('./Endpoints.tsx');
-    expect(src).toContain('<span className="badge b-gray" title={`${s2.toLocaleString()} 2xx responses`}>');
+    expect(src).toContain('<span className="badge b-gray" title={tf(\'ep.st.2xx\', lang, { v: s2.toLocaleString() })}>');
     expect(src).toContain("const cls = d.pct > 5 ? 'var(--err)' : d.pct < -5 ? 'var(--text2)' : 'var(--text3)';");
   });
 

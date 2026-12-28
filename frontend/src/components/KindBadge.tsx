@@ -1,3 +1,4 @@
+import { fmtPct } from '@/lib/utils';
 import type { ProfileFrameKind, ProfileCategoryBreakdown } from '@/lib/types';
 import { seriesPalette } from '@/lib/chartFmt';
 
@@ -71,7 +72,7 @@ export function BreakdownBar({ b }: { b: ProfileCategoryBreakdown | undefined })
           const w = pct(b[k]);
           if (w <= 0) return null;
           return (
-            <div key={k} title={`${LABELS[k]}: ${w.toFixed(1)}%`} style={{
+            <div key={k} title={`${LABELS[k]}: ${fmtPct(w, 1)}`} style={{
               width: w + '%', background: kindColor(k), minWidth: 1,
             }} />
           );
@@ -85,7 +86,7 @@ export function BreakdownBar({ b }: { b: ProfileCategoryBreakdown | undefined })
             <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <span style={{ width: 8, height: 8, borderRadius: 2, background: kindColor(k) }} />
               <b style={{ color: 'var(--text)' }}>{LABELS[k]}</b>
-              <span style={{ color: 'var(--text2)' }}>{w.toFixed(1)}%</span>
+              <span style={{ color: 'var(--text2)' }}>{fmtPct(w, 1)}</span>
             </span>
           );
         })}

@@ -230,9 +230,9 @@ export default function EndpointDetailPage() {
       <>
         <Topbar title={tn('page.endpoint')} />
         <PageShell>
-          <Empty icon="⚠" title="No endpoint in this link">
-            The URL is missing <code>service</code> or <code>path</code>.
-            {' '}<Link to={navHref('/endpoints', search)}>Back to Endpoints →</Link>
+          <Empty icon="⚠" title={t('ep.noRef', lang)}>
+            {t('ep.noRef.a', lang)}<code>service</code>{t('ep.noRef.b', lang)}<code>path</code>{t('ep.noRef.c', lang)}
+            {' '}<Link to={navHref('/endpoints', search)}>{t('ep.back', lang)}</Link>
           </Empty>
         </PageShell>
       </>
@@ -250,7 +250,7 @@ export default function EndpointDetailPage() {
       <PageShell>
         <div style={{ fontSize: 11.5, color: 'var(--text3)', marginBottom: 8 }}>
           {/* v0.9.1320 — kırıntı linki pencereyi + env'i taşır (navHref). */}
-          <Link to={navHref('/endpoints', search)}>Endpoints</Link> › endpoint detail
+          <Link to={navHref('/endpoints', search)}>{t('nav.endpoints', lang)}</Link> › {t('ep.crumb', lang)}
         </div>
 
         {/* Identity header — method, route, service, the scope it was
@@ -281,8 +281,8 @@ export default function EndpointDetailPage() {
           )}
           {refObj.sig && (
             <span className="badge b-info" style={{ fontSize: 10 }}
-              title="Grouped by shape — IDs in the path are collapsed to :id; every section below aggregates all matching raw routes.">
-              shape
+              title={t('ep.shape.badgeTitle', lang)}>
+              {t('ep.shape.badge', lang)}
             </span>
           )}
           {/* v0.9.306 — SCOPE chip. The sections narrow to the same
@@ -298,7 +298,7 @@ export default function EndpointDetailPage() {
           )}
           {(env || cluster) && (
             <span className="badge b-info" style={{ fontSize: 10 }}
-              title="Everything on this page covers only this scope — the same slice the table row's numbers came from.">
+              title={t('ep.scope.title', lang)}>
               {env && `env=${env}`}{env && cluster && ' · '}{cluster && `cluster=${cluster}`}
             </span>
           )}
@@ -340,11 +340,11 @@ export default function EndpointDetailPage() {
             {/* v0.10.2210 (operatör) — Explore düğmesi kalktı; sıra Kaynak · Ask CoSRE ·
                 Service → · Traces → (Traces en sağda). */}
             <EntityLink className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
-              to={{ kind: 'service', name: refObj.service, opts: { range, env } }}>Service →</EntityLink>
+              to={{ kind: 'service', name: refObj.service, opts: { range, env } }}>{t('ep.svcLink', lang)}</EntityLink>
             {/* v0.10.1117 — şekil (sig) ve RPC (entry) kimliği pivota taşınır:
                 `http.route_shape` / `name` / `name_shape` (endpoints/links.ts). */}
             <Link className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
-              to={tracesLink({ ...refObj, entry }, range, env, cluster, scopeMethod || undefined)}>Traces →</Link>
+              to={tracesLink({ ...refObj, entry }, range, env, cluster, scopeMethod || undefined)}>{t('mt.tracesLink', lang)}</Link>
           </span>
         </div>
 
@@ -419,12 +419,10 @@ export default function EndpointDetailPage() {
           env={env} cluster={cluster} method={scopeMethod || undefined} />
 
         <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text3)', lineHeight: 1.6 }}>
-          Endpoint identity is <code>http.route</code> (templated) with the
-          table's own path fallbacks — never the span name. Server / consumer
-          spans only; outbound client spans count under the callee.
+          {t('ep.foot.a', lang)}<code>http.route</code>{t('ep.foot.b', lang)}
           {detailSrc === 'metric'
             ? tf(family.kind === 'grpc' ? 'ep.metricFoot.grpc' : 'ep.metricFoot.http', lang, { m: family.names.count.replace(/_count$/, '_*'), s: family.serverErr })
-            : ' P50/P95/P99 are true window quantiles (tdigest).'}
+            : t('ep.foot.span', lang)}
         </div>
         {alertOpen && (
           <RouteAlertModal open onClose={() => setAlertOpen(false)} env={env || undefined}

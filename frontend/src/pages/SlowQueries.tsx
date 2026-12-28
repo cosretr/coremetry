@@ -11,7 +11,7 @@ import { Button } from '@/components/ui';
 // verisi useSlowQueries üzerinden (React Query) geliyor.
 import { useDBStatements } from '@/lib/queries';
 import { Pager } from '@/components/Pager';
-import { timeRangeToNs, fmtNum } from '@/lib/utils';
+import { timeRangeToNs, fmtNum, fmtMs, fmtFixed } from '@/lib/utils';
 import { slowQueryTracesHref } from '@/pages/slowqueries/tracesHref';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import {
@@ -23,7 +23,7 @@ import { useStmtParamRedirect } from '@/pages/slowqueries/useStmtParamRedirect';
 import type { SlowQueryRow, TimeRange } from '@/lib/types';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // v0.9.1137 (AI Faz 2.4) satır-içi ✨ Explain yerine insight kartı gelmişti;
 // v0.10.652 (operatör) kart yuvası + "Ne oldu?" çipi bu sayfadan söküldü.
@@ -36,28 +36,30 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // v0.10.1068 (operatör: "Kolonlar kayıyor, sığmıyor") — okunurluk tabanları +
 // öncelik: Statement en az 220 px; kap tabanları taşıyamazsa önce P50, sonra
 // Avg düşer ("+N sütun"). Engine rozeti ("postgresql") 96 px'te kırpılmaz.
+// `label` katalog anahtarı; slowCols(lang) çevirir (katalogda olmayan P50 / P99 aynen kalır).
 const SLOW_COLS: ColumnDef<SlowQueryRow>[] = [
-  { id: 'service',    label: 'Service',                sortValue: r => r.service,    naturalDir: 'asc', width: 180, minWidth: 140, priority: 1, mono: true },
-  { id: 'dbSystem',   label: 'Engine',                 sortValue: r => r.dbSystem,   naturalDir: 'asc', width: 100, minWidth: 96, priority: 2 },
+  { id: 'service',    label: 'page.service',              sortValue: r => r.service,    naturalDir: 'asc', width: 160, minWidth: 140, priority: 1, mono: true },
+  { id: 'dbSystem',   label: 'slowq.col.engine',               sortValue: r => r.dbSystem,   naturalDir: 'asc', width: 112, minWidth: 112, priority: 3 },
   // v0.9.272 — the column that used to say "oracle" on every row now says
   // which database it actually was. 'Engine' above keeps the old value under
   // an honest label rather than being repurposed.
-  { id: 'dbName',     label: 'Database',               sortValue: r => r.dbName ?? '', naturalDir: 'asc', width: 130, minWidth: 110, priority: 2, mono: true, tone: () => 'muted' },
+  { id: 'dbName',     label: 'page.database',             sortValue: r => r.dbName ?? '', naturalDir: 'asc', width: 116, minWidth: 104, priority: 2, mono: true, tone: () => 'muted' },
   // v0.10.1525 — sıra sunucuda (serverSort); normalize metin MV'de saklanmıyor
   // (örnekten türetiliyor), o yüzden bu kolon sıralanmaz.
-  { id: 'statement',  label: 'Statement (normalised)', flex: true, minWidth: 220, priority: 1, mono: true },
-  { id: 'count',      label: 'Calls',      sortValue: r => r.count,      numeric: true, width: 90, minWidth: 72, priority: 2 },
-  { id: 'avgMs',      label: 'Avg ms',     sortValue: r => r.avgMs,      numeric: true, width: 90, minWidth: 72, priority: 3 },
+  { id: 'statement',  label: 'slowq.col.statement', flex: true, minWidth: 352, priority: 1, mono: true },
+  { id: 'count',      label: 'slowq.col.calls',     sortValue: r => r.count,      numeric: true, width: 80, minWidth: 76, priority: 2 },
+  { id: 'avgMs',      label: 'slowq.col.avgMs',    sortValue: r => r.avgMs,      numeric: true, width: 80, minWidth: 76, priority: 3 },
   // v0.9.265 — P50 next to Avg so a row reads "typical" then "tail".
-  { id: 'p50Ms',      label: 'P50 ms',     sortValue: r => r.p50Ms,      numeric: true, width: 90, minWidth: 72, priority: 4 },
-  { id: 'p99Ms',      label: 'P99 ms',     sortValue: r => r.p99Ms,      numeric: true, width: 90, minWidth: 72, priority: 2,
+  { id: 'p50Ms',      label: 'P50 ms',     sortValue: r => r.p50Ms,      numeric: true, width: 80, minWidth: 76, priority: 4 },
+  { id: 'p99Ms',      label: 'P99 ms',     sortValue: r => r.p99Ms,      numeric: true, width: 80, minWidth: 76, priority: 2,
     tone: r => (r.p99Ms > 1000 ? 'err' : r.p99Ms > 200 ? 'warn' : undefined) },
-  { id: 'totalMs',    label: 'Total time', sortValue: r => r.totalMs,    numeric: true, width: 110, minWidth: 96, priority: 1 },
-  { id: 'errorCount', label: 'Errors',     sortValue: r => r.errorCount, numeric: true, width: 90, minWidth: 64, priority: 2,
+  { id: 'totalMs',    label: 'slowq.col.total', sortValue: r => r.totalMs,    numeric: true, width: 112, minWidth: 112, priority: 1 },
+  { id: 'errorCount', label: 'slowq.col.errors',    sortValue: r => r.errorCount, numeric: true, width: 72, minWidth: 68, priority: 2,
     tone: r => (r.errorCount > 0 ? 'err' : 'faint') },
   // v0.10.652 (operatör) — trace araması satırın kendisinde, en sağda; link kolonu sıralanmaz.
-  { id: 'traces',     label: 'Traces',     width: 84, minWidth: 80, priority: 2 },
+  { id: 'traces',     label: 'slowq.col.traces',    width: 92, minWidth: 92, priority: 2 },
 ];
+const slowCols = (lang: Lang) => SLOW_COLS.map(c => ({ ...c, label: t(c.label, lang) }));
 
 // v0.9.1137 (AI Faz 2.4) — SATIR-İÇİ ✨ EXPLAIN SÖKÜLDÜ.
 //
@@ -96,7 +98,7 @@ const STMT_SORT_KEYS = ['totalMs', 'count', 'avgMs', 'p50Ms', 'p99Ms', 'errorCou
 const DEFAULT_STMT_SORT = { id: 'totalMs', dir: 'desc' as const };
 
 export default function SlowQueriesPage() {
-  const tr = useT();
+  const lang = useLang();
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
   // v0.9.399 (desen paritesi) — aynı filtre çifti /databases'te URL'de
   // (dbsys/dbname), kardeş sayfada oturum state'indeydi. Aynı adlarla
@@ -165,9 +167,10 @@ export default function SlowQueriesPage() {
   // UX'ini + `s_slowqueries` URL paramını taşır, sıra çifti fetch'e gider;
   // hook sorgudan ÖNCE geldiği için satırlar bir state aynasından.
   const [tableRows, setTableRows] = useState<SlowQueryRow[]>([]);
+  const cols = useMemo(() => slowCols(lang), [lang]);
   const dt = useDataTable<SlowQueryRow>({
     storageKey: 'slowqueries',
-    columns: SLOW_COLS,
+    columns: cols,
     rows: tableRows,
     serverSort: true,
     sortIds: STMT_SORT_KEYS,
@@ -242,20 +245,17 @@ export default function SlowQueriesPage() {
     : (dbSystem || dbName || q) ? { kind: 'no-match', onClearFilters: clearFilters, returnFocusRef: dbSystemRef }
     : {
         kind: 'empty',
-        message: "Bu pencerede DB span'i yok — ya trafik yok ya da enstrümante uygulamalar db.statement özniteliği yaymadı.",
+        message: t('slowq.empty', lang),
       };
 
   return (
     <>
       {/* v0.10.1525 (operatör) — "Top statements" / "Slow queries" değil: liste
           eşiksiz ve sunucu-sayfalı, penceredeki HER ifade. */}
-      <Topbar title={tr('stmt.allStatements')} range={range} onRangeChange={setRange} />
+      <Topbar title={t('stmt.allStatements', lang)} range={range} onRangeChange={setRange} />
       <PageShell>
         <div style={{ color: 'var(--text2)', fontSize: 12, marginBottom: 12 }}>
-          Every statement class in the window, across services. Sorted by total
-          wall-clock time by default (server-side, across all pages) — what's
-          actually worth optimising. Click a row to open its detail; the chevron
-          expands a real sample with literals.
+          {t('slowq.intro', lang)}
         </div>
         {/* v0.9.405 — URL-state (dbsys/dbname, v0.9.399) taşıyan sayfa
             görünüm kaydedebilmeli (Endpoints emsali). */}
@@ -264,7 +264,7 @@ export default function SlowQueriesPage() {
         <PageControls sticky style={{ marginBottom: 12 }}>
           <select ref={dbSystemRef} value={dbSystem} onChange={e => setDbSystem(e.target.value)}
             style={{ fontSize: 12, padding: '3px 8px' }}>
-            <option value="">All databases</option>
+            <option value="">{t('slowq.allDatabases', lang)}</option>
             {systems.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           {/* v0.9.272 — narrowing by the real database, which is the question an
@@ -274,21 +274,21 @@ export default function SlowQueriesPage() {
               SERVER-side so it narrows the query rather than the page. */}
           <select value={dbName} onChange={e => setDbName(e.target.value)}
             style={{ fontSize: 12, padding: '3px 8px' }}
-            aria-label="Filter by database">
-            <option value="">All db names</option>
+            aria-label={t('slowq.filterDb', lang)}>
+            <option value="">{t('slowq.allDbNames', lang)}</option>
             {dbNames.map(d => <option key={d} value={d}>{d}</option>)}
           </select>
           <input type="search" value={qText} onChange={e => onSearch(e.target.value)}
-            placeholder="SQL içinde ara…" aria-label="Search statements"
+            placeholder={t('slowq.searchPh', lang)} aria-label={t('slowq.searchAria', lang)}
             style={{ fontSize: 12, padding: '3px 8px', minWidth: 200 }} />
           {(dbSystem || dbName || q) && (
             <Button variant="secondary" size="sm"
-              onClick={clearFilters}>Clear</Button>
+              onClick={clearFilters}>{t('slowq.clear', lang)}</Button>
           )}
           {/* v0.9.1320 — geri linki pencereyi + env'i taşır (navHref). */}
           <Link to={navHref('/databases', sqParams.toString())} className="sec"
             style={{ marginLeft: 'auto', fontSize: 11, padding: '4px 10px', textDecoration: 'none' }}>
-            ← Database overview
+            {t('slowq.backDb', lang)}
           </Link>
         </PageControls>
 
@@ -300,12 +300,7 @@ export default function SlowQueriesPage() {
               {dt.sortedRows.length === 0 ? <DataTableState dt={dt} leading={[36]} {...tableState} /> : dt.sortedRows.map(r => {
                 const key = `${r.service}::${r.statement}`;
                 const isExpanded = expanded === key;
-                const totalSec = r.totalMs / 1000;
-                const totalLabel = totalSec >= 60
-                  ? `${(totalSec / 60).toFixed(1)} min`
-                  : totalSec >= 1
-                  ? `${totalSec.toFixed(1)} s`
-                  : `${r.totalMs.toFixed(0)} ms`;
+                const totalLabel = fmtMs(r.totalMs);
                 return (
                   // v0.9.869 (tutarlılık denetimi MT4) — burası keyless bir
                   // <> fragment'ıydı: key içteki <tr>'lerdeydi, listenin
@@ -328,7 +323,7 @@ export default function SlowQueriesPage() {
                         e.stopPropagation();
                         setExpanded(isExpanded ? null : key);
                       }}
-                        title={isExpanded ? 'Hide sample' : 'Show a real sample inline'}>
+                        title={t(isExpanded ? 'slowq.sampleHide' : 'slowq.sampleShow', lang)}>
                         <span style={{ fontSize: 10, color: 'var(--text3)' }}>
                           {isExpanded ? '▼' : '▶'}
                         </span>
@@ -352,7 +347,7 @@ export default function SlowQueriesPage() {
                               {r.dbName}
                               {r.dbNameCount > 1 && (
                                 <span style={{ color: 'var(--text3)', marginLeft: 4 }}
-                                      title={`This statement ran against ${r.dbNameCount} databases in this window; showing one of them.`}>
+                                      title={tf('slowq.multiDb', lang, { n: r.dbNameCount })}>
                                   +{r.dbNameCount - 1}
                                 </span>
                               )}
@@ -362,16 +357,16 @@ export default function SlowQueriesPage() {
                       {/* v0.10.943 — maxWidth yerleşim (sınıf karşılığı yok), satır içinde kalır. */}
                       <td {...dt.cellProps(r, 'statement', r.statement)} style={{ maxWidth: 540 }}>{r.statement}</td>
                       <DataTableCell dt={dt} col="count" row={r} value={fmtNum(r.count)} />
-                      <DataTableCell dt={dt} col="avgMs" row={r} value={r.avgMs.toFixed(1)} />
-                      <DataTableCell dt={dt} col="p50Ms" row={r} value={r.p50Ms.toFixed(1)} />
-                      <DataTableCell dt={dt} col="p99Ms" row={r} value={r.p99Ms.toFixed(0)} />
+                      <DataTableCell dt={dt} col="avgMs" row={r} value={fmtFixed(r.avgMs, 1)} />
+                      <DataTableCell dt={dt} col="p50Ms" row={r} value={fmtFixed(r.p50Ms, 1)} />
+                      <DataTableCell dt={dt} col="p99Ms" row={r} value={fmtFixed(r.p99Ms, 0)} />
                       <DataTableCell dt={dt} col="totalMs" row={r} value={totalLabel} className="cell-strong" />
                       <DataTableCell dt={dt} col="errorCount" row={r} value={fmtNum(r.errorCount)} />
                       {/* v0.10.652 (operatör) — trace araması her satırda, en sağda. */}
                       <DataTableCell dt={dt} col="traces" row={r}>
                         <Link to={slowQueryTracesHref(r, range)} onClick={e => e.stopPropagation()}
-                          title="Bu sorguyu içeren trace'leri ara" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                          Traces →
+                          title={t('slowq.tracesTip', lang)} style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                          {t('slowq.tracesLink', lang)}
                         </Link>
                       </DataTableCell>
                     </tr>
@@ -386,13 +381,13 @@ export default function SlowQueriesPage() {
                             fontSize: 10, color: 'var(--text3)',
                             textTransform: 'uppercase', letterSpacing: 0.5,
                             marginBottom: 4,
-                          }}>Real sample (literals shown)</div>
+                          }}>{t('stmtD.sample', lang)}</div>
                           {/* v0.10.2615 — operatör 2026-12-07 ("query tipinde gözükmüyor,
                               trace'te olduğu gibi Toad"): düz <pre> yerine trace span
                               detayı ve DBQueriesPanel ile aynı renkli SqlCode (+ kopyala). */}
                           <SqlCode sql={r.sampleStatement} dense />
                           <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: 11, color: 'var(--text3)' }}>
-                            <span>Max: {r.maxMs.toFixed(0)} ms · P95: {r.p95Ms.toFixed(0)} ms · P50: {r.p50Ms.toFixed(0)} ms</span>
+                            <span>{t('slowq.max', lang)}: {fmtMs(r.maxMs)} · P95: {fmtMs(r.p95Ms)} · P50: {fmtMs(r.p50Ms)}</span>
                           </div>
                         </td>
                       </tr>

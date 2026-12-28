@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/DataTable';
 import type { DBCallerBreakdown, TimeRange } from '@/lib/types';
 import { encodeRange } from '@/lib/urlState';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtMs, fmtPct } from '@/lib/utils';
 import { t, useLang } from '@/lib/i18n'; // v0.10.2311
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -196,15 +196,15 @@ export function CallerSection({ title, rows, emptyMessage, tone, range, storageK
                   <DataTableCell dt={dt} col="calls" row={c} value={fmtNum(c.spanCount)} />
                   <DataTableCell dt={dt} col="errRate" row={c}>
                     <span className={`badge b-${errCls}`} style={{ fontSize: 9 }}>
-                      {c.errorRate.toFixed(2)}%
+                      {fmtPct(c.errorRate, 2)}
                     </span>
                   </DataTableCell>
-                  <DataTableCell dt={dt} col="avg" row={c} value={`${c.avgDurationMs.toFixed(1)}ms`} />
+                  <DataTableCell dt={dt} col="avg" row={c} value={fmtMs(c.avgDurationMs)} />
                   <DataTableCell dt={dt} col="p50" row={c}
-                    value={c.p50DurationMs === undefined ? null : `${c.p50DurationMs.toFixed(1)}ms`} />
+                    value={c.p50DurationMs === undefined ? null : fmtMs(c.p50DurationMs)} />
                   <DataTableCell dt={dt} col="p95" row={c}
-                    value={c.p95DurationMs === undefined ? null : `${c.p95DurationMs.toFixed(1)}ms`} />
-                  <DataTableCell dt={dt} col="p99" row={c} value={`${c.p99DurationMs.toFixed(1)}ms`} />
+                    value={c.p95DurationMs === undefined ? null : fmtMs(c.p95DurationMs)} />
+                  <DataTableCell dt={dt} col="p99" row={c} value={fmtMs(c.p99DurationMs)} />
                 </tr>
               );
             })}

@@ -94,8 +94,8 @@ describe('stmtTrendGrid', () => {
     expect(stmtTrendGrid([P(0, 1)], 0, 5e9, 0)).toBeNull();
   });
 
-  it('ızgara 400 kovada kesilir (sunucu LIMIT aynası)', () => {
-    expect(stmtTrendGrid([P(0, 1)], 0, 90 * 24 * 3600 * 1e9, 300)!.tsNs).toHaveLength(400);
+  it('ızgara 1200 kovada kesilir (sunucu LIMIT aynası)', () => {
+    expect(stmtTrendGrid([P(0, 1)], 0, 90 * 24 * 3600 * 1e9, 300)!.tsNs).toHaveLength(1200);
   });
 });
 
@@ -155,9 +155,26 @@ describe('1 dk taneli ızgara (trendGrainSec = 60)', () => {
     // eski varsayılan (5 dk tanecik) değişmedi
     expect(stmtBucketCoveredSec(T0, 900, T0 + 450)).toBe(600);
   });
-  it('6 sa pencere 1 dk kovada 400 sınırının altında', () => {
+  it('6 sa pencere 1 dk kovada sınırın altında', () => {
     const g = stmtTrendGrid([], T0 * 1e9, (T0 + 6 * 3600) * 1e9, 60, 60)!;
     expect(g.tsNs.length).toBe(360);
+  });
+});
+
+// 10 sn kaynak (db_statement_summary_10s, ≤ 3 sa canlı) ve eksik son kovalar.
+describe('10 sn taneli ızgara (trendGrainSec = 10)', () => {
+  it('3 sa = 1080 kova; dakika başı hata kovanın altı katı', () => {
+    const toNs = (T0 + 3 * 3600) * 1e9;
+    const g = stmtTrendGrid([P(T0, 20, { errors: 1 })], T0 * 1e9, toNs, 10, 10)!;
+    expect(g.tsNs).toHaveLength(1080);
+    const s = stmtTrendSeries(g, toNs);
+    expect([s.callsPerSec[0].points[0].value, s.errors[0].points[0].value]).toEqual([2, 6]);
+  });
+  it('bitişi settledToSec’i aşan kova çizilmez; settled = pencere sonu ise hepsi çizilir', () => {
+    const toNs = (T0 + 300) * 1e9;
+    const g = stmtTrendGrid([P(T0, 60), P(T0 + 240, 5)], T0 * 1e9, toNs, 60, 60)!;
+    expect(stmtTrendSeries(g, toNs, T0 + 240).callsPerSec[0].points.map(p => p.value)).toEqual([1, 0, 0, 0, NaN]);
+    expect(stmtTrendSeries(g, toNs, T0 + 300).callsPerSec[0].points[4].value).toBeCloseTo(5 / 60);
   });
 });
 

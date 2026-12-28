@@ -45,7 +45,7 @@ describe('StmtTracesPivotRow', () => {
           { service: 'billing-worker', calls: 4, errors: 1, avgMs: 1, p95Ms: 2, totalMs: 4 }]} />,
     );
     const links = [...el.querySelectorAll('[data-testid="stmt-traces-row"] a')] as HTMLAnchorElement[];
-    expect(links.map(a => a.textContent)).toEqual(["Trace'ler →", "Hatalı trace'ler →"]);
+    expect(links.map(a => a.textContent)).toEqual(['Traces →', 'Failed traces →']);
     for (const a of links) {
       const href = a.getAttribute('href')!;
       expect(href.startsWith('/traces?')).toBe(true);
@@ -69,7 +69,7 @@ describe('StmtTracesPivotRow', () => {
     const el = render(<StmtTracesPivotRow hash={HASH} range={{ preset: '1h' }} />);
     const a = el.querySelector('[data-testid="stmt-traces-row"] a') as HTMLAnchorElement;
     expect(JSON.parse(q(a.getAttribute('href')).get('filters')!)).toEqual([{ k: 'db_stmt_hash', op: '=', v: [HASH] }]);
-    expect(a.title).not.toContain('Çağıranlar');
+    expect(a.title).not.toContain('Callers');
   });
 
   it('üç exemplar linki yerinde (satır onların yerine geçmez)', () => {
@@ -79,7 +79,7 @@ describe('StmtTracesPivotRow', () => {
     };
     const el = render(<StmtExemplarsSection detail={detail} range={{ preset: '1h' }} />);
     const texts = [...el.querySelectorAll('a')].map(a => a.textContent);
-    expect(texts).toEqual(['slowest →', 'worst error →', "N+1 trace'leri →"]);
+    expect(texts).toEqual(['slowest →', 'worst error →', 'N+1 traces →']);
   });
 
   // v0.10.1530 — Operator-reported (prod): "Trace'ler ve hatalı trace'ler
@@ -96,9 +96,9 @@ describe('StmtTracesPivotRow', () => {
 
   it('v0.10.1530 — StatementDetail: pivotlar başlık satırında, Alarm oluştur\'dan ÖNCE', () => {
     const src = readFileSync(resolve(__dirname, '../StatementDetail.tsx'), 'utf8');
-    const title = src.indexOf('>Statement detail<');
+    const title = src.indexOf("t('stmtD.title', lang)");
     const row = src.indexOf('<StmtTracesPivotRow');
-    const alarm = src.indexOf('⚠ Alarm oluştur');
+    const alarm = src.indexOf("t('stmtD.alarm', lang)");
     expect(title).toBeGreaterThan(0);
     expect(row).toBeGreaterThan(title);
     expect(alarm).toBeGreaterThan(row);

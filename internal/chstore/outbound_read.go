@@ -13,7 +13,7 @@ package chstore
 //	ikisi de kapsamıyor                                            → ESKİ OKUMA
 //
 // v0.10.2673 — host detayının TREND okuması (yalnız o) üçüncü kademeyi
-// görür (outboundTrendGrainFor, OutboundHostPlan): MV yolunda, pencere ≤ 1 sa
+// görür (outboundTrendGrainFor, OutboundHostPlan): MV yolunda, pencere ≤ 3 sa
 // VE başı son 24 sa içinde VE outbound_summary_10s pencere başını kapsıyorsa
 // 10 sn kova; aksi planın kendi kovası. Karolar, çağıranlar, ilk 10 yol,
 // liste, sparkline, yol sayfası ve odak yolu trendi (10s tabloda yol yok)
@@ -69,9 +69,9 @@ const (
 )
 
 // v0.10.2673 — 10 sn kademesi (operatör kararı 2026-12-20, "grafikler daha
-// güzel gözüksün, metrik kadar iyi"; db_summary_10s emsali). 1 sa = 360
-// nokta; daha uzun pencerede 1m kuralı geçerli.
-const outboundTrend10sMaxWindow = time.Hour
+// güzel gözüksün, metrik kadar iyi"; db_summary_10s emsali). Üst sınır
+// trend_density.go'da ortak; seyrek host 1 dk'ya döner.
+const outboundTrend10sMaxWindow = trend10sMaxWindow
 
 // outboundTrend10sSafeAge — 10 sn tablosunun GARANTİLİ kapsama tabanı: TTL
 // `toDate(time_bucket) + INTERVAL 2 DAY` gün hizalı, D gününün geç kovası en
@@ -161,7 +161,7 @@ func (p OutboundPlan) TrendGrain() OutboundGrain {
 
 // outboundTrendGrainFor — SAF seçici (tablo testi outbound_read_test.go).
 //
-//	plan MV VE pencere ≤ 1 sa VE pencere başı son 24 sa içinde VE
+//	plan MV VE pencere ≤ 3 sa VE pencere başı son 24 sa içinde VE
 //	10s tablo pencere başını kapsıyor        → outbound_summary_10s, 10 sn
 //	aksi hâlde                               → planın kendi grenliği (1m / 5m)
 //
@@ -636,7 +636,7 @@ func outboundTrendTableOf(table string, hasPath, hasMethod bool) string {
 }
 
 // outboundTrendSQL — SAF: tek hostun (ya da host+yolun[+metodun]) kova serisi.
-// LIMIT outboundTrendLimit: 10s yolu ≤ 361 kova.
+// LIMIT outboundTrendLimit: 10s yolu ≤ 1081 kova.
 func outboundTrendSQL(table string, hasPath, hasMethod, hasEnv bool) string {
 	return `
 		SELECT toInt64(toUnixTimestamp(time_bucket)) AS bucket,
@@ -749,15 +749,19 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 		return nil, err
 	}
 
-	// Trend — v0.10.2673: kendi kademesi (≤ 1 sa canlı pencerede 10 sn).
+	// Trend — v0.10.2673: kendi kademesi (≤ 3 sa canlı pencerede 10 sn; seyrek
+	// host planın kendi kovasıyla okunur: çağrı sayısı yukarıdaki özetten).
 	// Başlangıç TREND kovasına hizalanır; özetin 1 dk hizası 10 sn seriye
 	// pencere öncesi kova sokmasın.
 	tg := plan.TrendGrain()
 	if tg.Table != outboundTable10s {
 		tg = OutboundGrain{Table: table, BucketSec: plan.BucketSec}
 	}
-	d.TrendSource, d.TrendBucketSec = tg.Table, tg.BucketSec
 	d.SettledToSec = ChartSettledSec(q.From, q.To, time.Now())
+	if tg.Table == outboundTable10s && trend10sTooSparse(sm.Calls, q.From, q.To) {
+		tg = OutboundGrain{Table: table, BucketSec: plan.BucketSec}
+	}
+	d.TrendSource, d.TrendBucketSec = tg.Table, tg.BucketSec
 	tStart := q.From.Truncate(time.Duration(tg.BucketSec) * time.Second)
 	targs := outboundArgs(host, nil, "", tStart, q.To, q.Env, "")
 	if d.Trend, err = s.outboundTrend(ctx, tg.Table, tg.BucketSec, targs, false, false, hasEnv, tStart); err != nil {

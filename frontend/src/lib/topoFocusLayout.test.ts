@@ -24,7 +24,7 @@ import { describe, it, expect } from 'vitest';
 import {
   focusColumnLayout, classifyEdge, pairClass, xOfCol, placeOuter, pav,
   focusPath, countSecondary, edgeVisibility, focusColumnLabel,
-  moreNodeId, isMoreNode, moreNodeCol, noCallersHeader, NO_CALLERS_LABEL,
+  moreNodeId, isMoreNode, moreNodeCol, noCallersHeader, noCallersLabel,
   COL_W, PAD_X, PAD_Y, BLOCK_GAP, HALF_PILL, PORT_SPREAD_MAX,
   type FocusLayoutInput, type FocusLayoutResult,
 } from './topoFocusLayout';
@@ -311,7 +311,8 @@ describe('asimetrik derinlik — her taraf kendi hop sayısı kadar (v0.10.1307)
     expect(h.x + h.w).toBeLessThan(none.focusPt.x); // "Odak" başlığına binmez
     expect(noCallersHeader(layout(nodes, edges, 'f', 2))).toBeNull();
     expect(noCallersHeader({ hops: { left: 0, right: 1 }, focusPt: { x: 40, y: 0 } })).toBeNull(); // yer yok
-    expect(NO_CALLERS_LABEL).toBe('Çağıran yok (enstrümante değil)');
+    expect(noCallersLabel()).toBe('Çağıran yok (enstrümante değil)');
+    expect(noCallersLabel('en')).toBe('No callers (not instrumented)');
   });
 });
 
@@ -475,6 +476,9 @@ describe('sütun başlıkları', () => {
   it.each([
     [-2, 'Callers · 2 hops'], [-1, 'Callers'], [0, 'Focus'], [1, 'Dependencies'], [2, 'Dependencies · 2 hops'],
   ] as const)('%i → %s', (c, l) => expect(focusColumnLabel(c)).toBe(l));
+  it.each([
+    [-2, 'Çağıranlar · 2 adım'], [0, 'Odak'], [1, 'Bağımlılıklar'],
+  ] as const)('tr: %i → %s', (c, l) => expect(focusColumnLabel(c, 'tr')).toBe(l));
 });
 
 // ── (9) perf ───────────────────────────────────────────────────────────

@@ -28,9 +28,11 @@ import { MySQLPanel } from '@/features/dependencies/panels/MySQLPanel';
 import { RedisPanel } from '@/features/dependencies/panels/RedisPanel';
 import type {
   DBCallerBreakdown, DBDetail, DBDetailTrend, SlowQueryRow, SpanMetricSeries, TimeRange,
+  SecondTrend,
 } from '@/lib/types';
 import { RED_CHART_HEIGHT, redSeriesColor } from '@/lib/chart/redChart';
 import { dbTrendPanelTitle } from './trendBucket';
+import { secondSeries } from '@/lib/secondTrend';
 import { dbTrendGrid, dbTrendBridgeBuckets, type DbTrendGrid } from './trendGrid';
 import type { DatabaseRef } from './databaseParam';
 import { encodeRange } from '@/lib/urlState';
@@ -357,8 +359,10 @@ function TrendCard({ exploreHref, ...p }: ComponentProps<typeof CorePanelMultiLa
  * bridgeNullRuns; SIKI doktrinin bu iki panele özgü gevşetmesi, DECISIONS
  * 2026-12-18). Süre paneli Avg · P99.
  */
-export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset, exploreHref }: {
+export function DatabaseTrendCards({ trend, seconds, pending, xRange, onZoom, onZoomReset, exploreHref }: {
   trend: DBDetailTrend | null | undefined;
+  /** ≤ 10 dk pencerenin 1 saniyelik istek / hata sayısı; yoksa trend çizilir. */
+  seconds?: SecondTrend | null;
   pending: boolean;
   xRange: { from: number; to: number };
   /** 2026-12-21 (operatör) — alan seçimi sayfanın aralığını daraltır, çift tık bir adım geri (Overview ile aynı). */
@@ -372,6 +376,7 @@ export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset
     () => dbTrendGrid(trend?.points, trend?.bucketSec, xRange.from, xRange.to, trend?.settledToSec),
     [trend, xRange.from, xRange.to]);
   const bucketSec = trend?.bucketSec;
+  const sec = useMemo(() => secondSeries(seconds), [seconds]);
   const panels = useMemo(() => {
     const one = (name: string, pts: DbTrendGrid['calls']): SpanMetricSeries[] =>
       [{ groupKey: [name], points: pts }];
@@ -379,16 +384,16 @@ export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset
     const errors = tKey('dbDetail.chart.errors', lang);
     const bridge = dbTrendBridgeBuckets(bucketSec); // v0.10.2672 — 10 sn kovada 5 dk köprü
     return [
-      { k: 'calls', title: calls, unit: 'reqps', bridge: undefined, aggs: ['rate'] as SpanChartAgg[],
-        items: [{ name: calls, role: 'data' as const, color: redSeriesColor('calls'), series: one(calls, grid.calls) }] },
-      { k: 'errors', title: errors, unit: 'percent', bridge, aggs: ['error_rate'] as SpanChartAgg[],
-        items: [{ name: errors, role: 'error' as const, series: one(errors, grid.errors) }] },
-      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), unit: 'ms', bridge, aggs: ['avg', 'p99'] as SpanChartAgg[],
+      { k: 'calls', title: calls, bucket: sec ? 1 : bucketSec, unit: 'reqps', bridge: undefined, aggs: ['rate'] as SpanChartAgg[],
+        items: [{ name: calls, role: 'data' as const, color: redSeriesColor('calls'), series: one(calls, sec?.calls ?? grid.calls) }] },
+      { k: 'errors', title: errors, bucket: sec?.errorPct ? 1 : bucketSec, unit: 'percent', bridge: sec?.errorPct ? undefined : bridge, aggs: ['error_rate'] as SpanChartAgg[],
+        items: [{ name: errors, role: 'error' as const, series: one(errors, sec?.errorPct ?? grid.errors) }] },
+      { k: 'duration', title: tKey('dbDetail.chart.duration', lang), bucket: bucketSec, unit: 'ms', bridge, aggs: ['avg', 'p99'] as SpanChartAgg[],
         // Avg · P99 (v0.10.2689, operatör: "P50 yerine average olsun"); P50 karoda ve tablolarda.
         items: ([[tKey('dbDetail.tile.avg', lang), 'avg', grid.avg], ['P99', 'p99', grid.p99]] as const)
           .map(([name, key, pts]) => ({ name, role: 'data' as const, color: redSeriesColor(key), series: one(name, pts) })) },
     ];
-  }, [grid, lang, bucketSec]);
+  }, [grid, lang, bucketSec, sec]);
   const empty = grid.calls.length === 0;
   return (
     <div className="ov-grid ov-charts-3 ov-mb red-cards">
@@ -396,7 +401,7 @@ export function DatabaseTrendCards({ trend, pending, xRange, onZoom, onZoomReset
         <LazyMount key={p.k} minHeight={220}>
           <Suspense fallback={<div style={{ height: 220, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
             <TrendCard exploreHref={exploreHref?.(p.aggs)}
-              title={dbTrendPanelTitle(p.title, bucketSec, lang)}
+              title={dbTrendPanelTitle(p.title, p.bucket, lang)}
               storageKey={`database-detail-${p.k}`}
               height={RED_CHART_HEIGHT}
               unit={p.unit}

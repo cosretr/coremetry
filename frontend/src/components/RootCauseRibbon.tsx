@@ -10,7 +10,7 @@ import type {
   PersistedRCAVerdict,
 } from '@/lib/types';
 import { RCAVerdictPanel } from './RCAVerdictPanel';
-import { fmtDurShort, fmtDateTime } from '@/lib/utils';
+import { fmtDurShort, fmtDateTime, fmtMs, fmtPct } from '@/lib/utils';
 import { ribbonCandidates, ribbonNoCandidateNote } from '@/lib/rootCauseCandidates';
 import { traceHref } from '@/lib/traceHref';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -277,7 +277,7 @@ function ExpandedBody({ rc, window: win }: {
               : <span className="sr-only">OK</span>}
             <span style={{ fontWeight: 600, color: 'var(--text)' }}>{rc.exemplar.name}</span>
             <span className="mono" style={{ color: 'var(--text2)' }}>
-              {(rc.exemplar.durationNs / 1e6).toFixed(1)} ms
+              {fmtMs(rc.exemplar.durationNs / 1e6)}
             </span>
             <span className="mono" style={{ fontSize: 11, color: 'var(--text3)' }}>
               {rc.exemplar.traceId.slice(0, 16)}… ↗
@@ -472,6 +472,6 @@ function Label({ children }: { children: React.ReactNode }) {
 
 // pct — 0..1 fraction → whole-number percent string.
 function pct(f: number): string {
-  return `${Math.round(f * 100)}%`;
+  return fmtPct(f * 100, 0);
 }
 

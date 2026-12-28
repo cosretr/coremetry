@@ -7,7 +7,7 @@
 // "service timeline" panel uses the same compression.
 
 import { useMemo } from 'react';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtMs } from '@/lib/utils';
 import type { SpanRow } from '@/lib/types';
 
 // ServiceTimeline renders one density row per service, ordered by first
@@ -75,7 +75,7 @@ export function ServiceTimeline({ spans }: { spans: SpanRow[] }) {
               />
             </div>
             <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', textAlign: 'right' }}>
-              {fmtNum(svcSpans.length)} sp · {((svcEnd - svcStart) / 1e6).toFixed(0)}ms
+              {fmtNum(svcSpans.length)} sp · {fmtMs((svcEnd - svcStart) / 1e6)}
             </span>
           </div>
         );

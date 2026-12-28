@@ -181,7 +181,7 @@
   },
   "src/pages/Explore.tsx": {
     "ui/no-raw-element": {
-      "count": 5
+      "count": 2
     }
   },
   "src/pages/Inbox.tsx": {
@@ -321,7 +321,7 @@
   },
   "src/pages/explore/QueryRow.tsx": {
     "ui/no-raw-element": {
-      "count": 2
+      "count": 1
     }
   },
   "src/pages/logs/LogsActionsMenus.tsx": {

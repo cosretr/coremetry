@@ -27,7 +27,7 @@ describe('Clusters — sade palet adım 1', () => {
   });
   it('healthy/reachable kelimeleri --text3 metin olarak kalır', () => {
     // Clusters S5 — satır içi --text3 metni nötr .cl-status sınıfına taşındı.
-    expect(src).toContain('<span className="cl-status">reachable</span>');
+    expect(src).toContain('<span className="cl-status">{t(\'clustersP.up\', lang)}</span>');
     // Clusters S4 — liste kartının "healthy" rozeti düz sözcük "sağlıklı" oldu
     // (D1); kalan tek "healthy" Namespaces tablosunun Health hücresi.
     // Clusters S12 — Health hücresi trend düğmesi: sağlıklı nötr (.cl-health), failing --err.
@@ -38,8 +38,8 @@ describe('Clusters — sade palet adım 1', () => {
     expect(src).toContain('<span className="cl-status cl-status--down">{t(\'clusters.state.unreachable\', lang)}</span>');
   });
   it('sapma renkleri korunur (unreachable/failing b-err, >85 --err)', () => {
-    expect(src).toContain('<span className="badge b-err">unreachable</span>');
-    expect(src).toContain("`${r.failing} failing`");
+    expect(src).toContain('<span className="badge b-err">{t(\'clustersP.down\', lang)}</span>');
+    expect(src).toContain("tf('clustersP.failing', lang, { n: r.failing ?? 0 })");
     // v0.10.943 (tablo standardı dilim 3) — eşik rengi satır içi üçlüden kolon
     // tonuna taşındı (`pctTone` → .cell-err/.cell-warn/.cell-faint); eşikler aynı.
     expect(src).toContain("(p ?? 0) > 85 ? 'err' : (p ?? 0) > 60 ? 'warn' : 'faint'");

@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, type ColumnDef } from '@/components/ui/DataTable';
 import { api } from '@/lib/api';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { fmtNum, fmtClock } from '@/lib/utils';
+import { fmtNum, fmtClock, fmtPct } from '@/lib/utils';
 import { KPI, fmtUptime, fmtBytes } from './shared';
 import type { RedisStats, CacheStats, SystemStats, SpoolState } from '@/lib/types';
 import { orderSpoolTables, spoolRowBadge, startResultText } from './spoolOrder'; // v0.10.761 / v0.10.773 / v0.10.775
@@ -434,14 +434,14 @@ export function RedisPanel({ data }: { data: RedisStats | null | undefined }) {
         display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 10,
       }}>
         <KPI label="Keys"          value={fmtNum(data.keys)} />
-        <KPI label="Hit rate"      value={`${(data.hitRate * 100).toFixed(1)}%`}
+        <KPI label="Hit rate"      value={fmtPct(data.hitRate * 100, 1)}
              cls={data.hitRate >= 0.8 ? 'ok' : data.hitRate >= 0.5 ? 'warn' : 'err'} />
         <KPI label="Ops / sec"     value={fmtNum(Math.round(data.opsPerSec))} />
         <KPI label="Clients"       value={String(data.connectedClients)} />
         <KPI label="Memory"
              value={fmtBytes(data.usedMemoryBytes)}
              sub={data.maxMemoryBytes > 0
-               ? `${memPct.toFixed(0)}% of ${fmtBytes(data.maxMemoryBytes)}`
+               ? `${fmtPct(memPct, 0)} of ${fmtBytes(data.maxMemoryBytes)}`
                : `peak ${fmtBytes(data.usedMemoryPeakBytes)}`}
              cls={memPct >= 90 ? 'err' : memPct >= 75 ? 'warn' : undefined} />
         <KPI label="Net in"        value={`${data.netInputKbps.toFixed(1)} KB/s`} />
@@ -534,7 +534,7 @@ export function ApiCachePanel({ data }: { data: CacheStats | null | undefined })
             display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
             gap: 10, marginBottom: 14,
           }}>
-            <KPI label="Hit rate" value={`${hitRate.toFixed(1)}%`}
+            <KPI label="Hit rate" value={fmtPct(hitRate, 1)}
               cls={hitRate < 50 ? 'warn' : undefined}
               sub={hitRate < 50 ? 'cold cache — most requests miss' : undefined} />
             <KPI label="Total requests" value={fmtNum(total)} />
@@ -555,7 +555,7 @@ export function ApiCachePanel({ data }: { data: CacheStats | null | undefined })
                 const pct = total > 0 ? (n / total) * 100 : 0;
                 if (pct === 0) return null;
                 return (
-                  <div key={tier} title={`${tier}: ${fmtNum(n)} (${pct.toFixed(1)}%)`}
+                  <div key={tier} title={`${tier}: ${fmtNum(n)} (${fmtPct(pct, 1)})`}
                     style={{ width: `${pct}%`, background: TIER_COLOR[tier] }} />
                 );
               })}
@@ -576,7 +576,7 @@ export function ApiCachePanel({ data }: { data: CacheStats | null | undefined })
                     }} />
                     <span style={{ fontFamily: 'var(--font-mono)' }}>{tier}</span>
                     <span style={{ color: 'var(--text3)' }}>
-                      {fmtNum(n)} · {pct.toFixed(1)}%
+                      {fmtNum(n)} · {fmtPct(pct, 1)}
                     </span>
                   </span>
                 );
@@ -695,7 +695,7 @@ function SpoolRunbook() {
               const pct = d.total > 0 ? (d.free / d.total) * 100 : 0;
               return (
                 <div key={d.host + d.disk} style={{ color: pct < 15 ? 'var(--err)' : 'var(--text3)' }}>
-                  {d.host} · {d.disk}: {fmtBytes(d.free)} boş / {fmtBytes(d.total)} ({pct.toFixed(0)}%)
+                  {d.host} · {d.disk}: {fmtBytes(d.free)} boş / {fmtBytes(d.total)} ({fmtPct(pct, 0)})
                   {pct < 15 && <b> — KRİTİK: disk dolarsa spans/logs dahil her şey durur</b>}
                 </div>
               );

@@ -5,6 +5,7 @@ package api
 //
 //	GET    /api/metrics/history  → {entries:[…en yeni önce], enabled, maxEntries}
 //	POST   /api/metrics/history  {q, cluster, status, series, durationMs, line?, col?}
+//	PUT    /api/metrics/history/star {q, cluster, star}  → yıldız
 //	DELETE /api/metrics/history  → tombstone
 //
 // Depo: PromQL konsolunun deseni (promql_console_history.go) — kullanıcı
@@ -20,7 +21,11 @@ package api
 // sahte bir POST yalnız çağıranın kendi 50 satırını değiştirebilir
 // (başkasının geçmişine ya da paylaşımlı duruma erişim yok). Girdi
 // sınırlanır: sorgu ≤ 8 KiB (maxPromQLQueryLen), durum ok|error, sayılar
-// negatif değil. Ardışık özdeş koşu tek girişe iner.
+// negatif değil.
+//
+// Aynı sorgu (q + cluster) listede bir kez durur, yeniden koşunca başa gelir.
+// Yıldızlı giriş 50'lik sınırdan düşmez ve sayılmaz; yıldızlının kendi sınırı
+// da 50'dir (blob boyu).
 //
 // Rol: her kimlikli kullanıcı (viewer dahil — Metrics Explorer salt-okur
 // bir yüzey, geçmiş kişisel tercih gibi). Audit YOK (konsol kararı 2:
@@ -33,6 +38,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,6 +50,7 @@ func init() { registerRoutesExtra("metrics-history", (*Server).registerMetricsHi
 func (s *Server) registerMetricsHistoryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/metrics/history", s.getMetricsHistory)
 	mux.HandleFunc("POST /api/metrics/history", s.postMetricsHistory)
+	mux.HandleFunc("PUT /api/metrics/history/star", s.starMetricsHistory)
 	mux.HandleFunc("DELETE /api/metrics/history", s.deleteMetricsHistory)
 }
 
@@ -64,6 +71,7 @@ type metricsHistoryEntry struct {
 	Line       int    `json:"line,omitempty"` // hata konumu (1 tabanlı)
 	Col        int    `json:"col,omitempty"`
 	At         int64  `json:"at"` // unix ms
+	Star       bool   `json:"star,omitempty"`
 }
 
 type metricsHistoryBlob struct {
@@ -73,19 +81,33 @@ type metricsHistoryBlob struct {
 
 func metricsHistoryID(uid string) string { return metricsHistoryPage + ":" + uid }
 
-// metricsHistoryPush — SAF (metrics_history_test.go). e en öne; baştaki
-// özdeş (q + cluster) giriş onunla yer değiştirir; maxEntries'e kırpılır;
-// JSON maxBytes'ı aşarsa en eski düşer. Girdi dilimi değiştirilmez.
+// metricsHistoryPush — SAF (metrics_history_test.go). e en öne, aynı sorgunun
+// eski girişi (yıldızı yenisine geçer) listeden çıkar; yıldızsızlar
+// maxEntries'e kırpılır; JSON maxBytes'ı aşarsa önce en eski yıldızsız düşer.
+// Girdi dilimi değiştirilmez.
 func metricsHistoryPush(entries []metricsHistoryEntry, e metricsHistoryEntry, maxEntries, maxBytes int) ([]metricsHistoryEntry, string, error) {
-	rest := entries
-	if len(rest) > 0 && rest[0].Query == e.Query && rest[0].Cluster == e.Cluster {
-		rest = rest[1:]
+	out := make([]metricsHistoryEntry, 1, len(entries)+1)
+	for _, x := range entries {
+		if x.Query == e.Query && x.Cluster == e.Cluster {
+			e.Star = e.Star || x.Star
+			continue
+		}
+		out = append(out, x)
 	}
-	out := make([]metricsHistoryEntry, 0, len(rest)+1)
-	out = append(out, e)
-	out = append(out, rest...)
-	if maxEntries > 0 && len(out) > maxEntries {
-		out = out[:maxEntries]
+	out[0] = e
+	return metricsHistoryTrim(out, maxEntries, maxBytes)
+}
+
+func metricsHistoryTrim(in []metricsHistoryEntry, maxEntries, maxBytes int) ([]metricsHistoryEntry, string, error) {
+	out := make([]metricsHistoryEntry, 0, len(in))
+	plain := 0
+	for _, x := range in {
+		if !x.Star {
+			if plain++; maxEntries > 0 && plain > maxEntries {
+				continue
+			}
+		}
+		out = append(out, x)
 	}
 	for {
 		raw, err := json.Marshal(metricsHistoryBlob{V: 1, Entries: out})
@@ -98,8 +120,41 @@ func metricsHistoryPush(entries []metricsHistoryEntry, e metricsHistoryEntry, ma
 		if len(out) <= 1 {
 			return nil, "", errPromQLHistoryEntryTooLarge
 		}
-		out = out[:len(out)-1]
+		drop := len(out) - 1 // hepsi yıldızlıysa en eskisi
+		for i := len(out) - 1; i > 0; i-- {
+			if !out[i].Star {
+				drop = i
+				break
+			}
+		}
+		out = slices.Delete(out, drop, drop+1)
 	}
+}
+
+var errMetricsStarLimit = errors.New("en çok 50 sorgu yıldızlanır")
+
+// metricsHistoryStar — SAF: girişin yıldızını değiştirir; giriş listeden
+// düşmüşse yıldızlanan sorgu en öne eklenir.
+func metricsHistoryStar(entries []metricsHistoryEntry, e metricsHistoryEntry, maxEntries, maxBytes int) ([]metricsHistoryEntry, string, error) {
+	out := slices.Clone(entries)
+	at, starred := -1, 0
+	for i, x := range out {
+		if x.Query == e.Query && x.Cluster == e.Cluster {
+			at = i
+		} else if x.Star {
+			starred++
+		}
+	}
+	if e.Star && starred >= maxEntries {
+		return nil, "", errMetricsStarLimit
+	}
+	switch {
+	case at >= 0:
+		out[at].Star = e.Star
+	case e.Star:
+		out = append([]metricsHistoryEntry{e}, out...)
+	}
+	return metricsHistoryTrim(out, maxEntries, maxBytes)
 }
 
 // metricsHistoryValidate — SAF: POST gövdesinin sınırları.
@@ -171,6 +226,16 @@ func (s *Server) getMetricsHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postMetricsHistory(w http.ResponseWriter, r *http.Request) {
+	s.changeMetricsHistory(w, r, metricsHistoryPush)
+}
+
+func (s *Server) starMetricsHistory(w http.ResponseWriter, r *http.Request) {
+	s.changeMetricsHistory(w, r, metricsHistoryStar)
+}
+
+type metricsHistoryChange func(cur []metricsHistoryEntry, e metricsHistoryEntry, maxEntries, maxBytes int) ([]metricsHistoryEntry, string, error)
+
+func (s *Server) changeMetricsHistory(w http.ResponseWriter, r *http.Request, change metricsHistoryChange) {
 	uid, ok := promqlUser(w, r)
 	if !ok {
 		return
@@ -179,6 +244,9 @@ func (s *Server) postMetricsHistory(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&e); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "geçersiz JSON: "+err.Error())
 		return
+	}
+	if e.Status == "" && r.Method == http.MethodPut {
+		e.Status = "ok" // yıldız gövdesi yalnız sorguyu taşır
 	}
 	if err := metricsHistoryValidate(&e); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -209,7 +277,7 @@ func (s *Server) postMetricsHistory(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusServiceUnavailable, "query history is temporarily unavailable")
 		return
 	}
-	_, raw, err := metricsHistoryPush(cur, e, metricsHistoryMaxEntries, metricsHistoryMaxBytes)
+	_, raw, err := change(cur, e, metricsHistoryMaxEntries, metricsHistoryMaxBytes)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return

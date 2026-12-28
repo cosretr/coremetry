@@ -1,3 +1,4 @@
+import { fmtPct } from '@/lib/utils';
 import { useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
@@ -71,7 +72,7 @@ function EntityPill({ e, service, window: win }: { e: AffectedEntity; service?: 
   const t = useT();
   const rel = e.relation ? t(`affected.rel.${e.relation}`) : e.kind;
   const title = e.kind === 'service'
-    ? `${e.id} · ${rel} · ${e.calls ?? 0} çağrı, ${e.errors ?? 0} hata (${(e.errorRate ?? 0).toFixed(1)}%)${e.hasOpenProblem ? ' · kendi problemi AÇIK' : ''}`
+    ? `${e.id} · ${rel} · ${e.calls ?? 0} çağrı, ${e.errors ?? 0} hata (${fmtPct(e.errorRate ?? 0, 1)})${e.hasOpenProblem ? ' · kendi problemi AÇIK' : ''}`
     : e.kind === 'pod' ? `${e.id} · ${rel}${e.count ? ` · hipotez kanıtında ${e.count} kez` : ''}` : `cluster ${e.id}`;
   const label = (
     <>

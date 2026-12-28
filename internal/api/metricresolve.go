@@ -79,7 +79,7 @@ func (s *Server) resolveMetric(w http.ResponseWriter, r *http.Request) {
 	// (şeritsiz + testereli) yanıt servis edilir ve yenilemeyi farklı
 	// anlarda yapan iki pod aynı panelde farklı sayı gösterir — v0.9.443/458
 	// dersi.
-	key := fmt.Sprintf("metric-resolve:v2:m=%s:from=%d:to=%d:step=%d:ex=%t",
+	key := fmt.Sprintf("metric-resolve:v3:m=%s:from=%d:to=%d:step=%d:ex=%t",
 		m, from.Unix()/60, to.Unix()/60, step, exemplars)
 	window := q.Get("window") == "1" // bütün aralığın değeri (explore-ab S4, Y2)
 	if window {

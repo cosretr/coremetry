@@ -95,7 +95,7 @@ var pageLabelTR = map[string]string{
 	"dashboard": "dashboard", "service-map": "Servis haritası", "topology": "Topoloji", "messaging": "Mesajlaşma",
 	"external": "Dış çağrılar", "profiling": "Profiling", "slos": "SLO'lar", "alerts": "Alarmlar", "monitors": "Monitörler",
 	"watchers": "İzleyiciler", "incidents": "Olaylar", "incident": "olay", "runbooks": "Runbook'lar", "runbook": "runbook",
-	"shift": "Vardiya", "search": "Arama",
+	"now": "Şu an", "shift": "Vardiya", "search": "Arama",
 }
 
 // pageSubjectTR — SAF: sayfanın öznesi (tür, ad); sıra en dar varlıktan geniş olana.

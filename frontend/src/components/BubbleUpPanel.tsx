@@ -5,11 +5,11 @@ import { encodeFilters } from '@/lib/urlState';
 import { clusterRuleParam } from '@/lib/clusterRule';
 import { Spinner } from './Spinner';
 import { Chip } from './ui/Chip';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtPct } from '@/lib/utils';
 
 // Örnekleme oranı (0..1) → "%"; küçük oranlar iki ondalıkla (24 sa ≈ %0.21).
-function fmtPct(r: number): string {
-  return r >= 0.1 ? `${Math.round(r * 100)}%` : `${(r * 100).toFixed(2)}%`;
+function sampledPct(r: number): string {
+  return fmtPct(r * 100, r >= 0.1 ? 0 : 2);
 }
 
 // BubbleUp panel — Honeycomb's "what's special about THESE
@@ -120,7 +120,7 @@ export function BubbleUpPanel({
         {/* 2026-11-21 — compare yolu zaman-dilimi örneklemeli: sayılar ≈ (1/oran ile ölçekli). */}
         {(data.baselineSampleRate ?? 1) < 1 && (
           <span data-testid="bubbleup-sampled">
-            {' '}Counts ≈ (sampled {fmtPct(data.selectionSampleRate ?? 1)} of selection, {fmtPct(data.baselineSampleRate ?? 1)} of baseline time).
+            {' '}Counts ≈ (sampled {sampledPct(data.selectionSampleRate ?? 1)} of selection, {sampledPct(data.baselineSampleRate ?? 1)} of baseline time).
           </span>
         )}
         Score = selection % − baseline %; values over-represented in the selection
@@ -217,10 +217,10 @@ function AttributeBlock({ attr, onApply }: {
               </span>
               {/* Bar pair: selection on top, baseline below */}
               <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
-                <span title={`selection: ${(v.selectionPct * 100).toFixed(1)}% (${v.selectionCount})`}
+                <span title={`selection: ${fmtPct(v.selectionPct * 100, 1)} (${v.selectionCount})`}
                       style={{ height: 5, background: 'var(--accent2)',
                                width: `${sel}%`, borderRadius: 2 }} />
-                <span title={`baseline: ${(v.baselinePct * 100).toFixed(1)}% (${v.baselineCount})`}
+                <span title={`baseline: ${fmtPct(v.baselinePct * 100, 1)} (${v.baselineCount})`}
                       style={{ height: 5, background: 'var(--text3)',
                                width: `${base}%`, borderRadius: 2, opacity: 0.5 }} />
               </span>
@@ -230,7 +230,7 @@ function AttributeBlock({ attr, onApply }: {
                 color: positive ? 'var(--err)' : 'var(--text3)',
                 fontWeight: 600,
               }}>
-                {positive ? '+' : ''}{(score * 100).toFixed(1)}%
+                {positive ? '+' : ''}{fmtPct(score * 100, 1)}
               </span>
             </Chip>
           );

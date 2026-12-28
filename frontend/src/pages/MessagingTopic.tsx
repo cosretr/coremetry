@@ -24,7 +24,7 @@
 // eksikse sayfa "linkte cluster yok" der — sessizce "(default)" VARSAYMAZ
 // (v0.9.973: varsayılan cluster, çok-cluster kurulumda canlı bir topic için
 // sıfırlanmış sayı üretiyordu ve sıfır "topic boşta" ile ayırt edilemiyordu).
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -104,9 +104,13 @@ export default function MessagingTopicPage() {
   // Saat kapalıyken tam pencere: ↻ ağır okumayı da yeniler (inceleme bulgusu, 2026-12-19).
   const clockRunning = isClockRunning(useRefreshSettings());
   const heavy = useMemo(() => heavyWindowWhileLive(range, { from, to }, clockRunning), [range, from, to, clockRunning]);
+  // 2026-12-28 — Kafka metriği olmayan topic boş açılıyordu; trace tarafı varken yan sekmede kalıyordu.
+  // O durumda Genel bakış da İzler gövdesini çizer (ağır okuma yine yalnız gösterilecekse istenir).
+  const [noMetric, setNoMetric] = useState(false);
+  const showTraces = tab === 'traces' || (tab === MSG_TOPIC_DEFAULT_TAB && noMetric);
   const detailQ = useMessagingTopicDetail({
     system, cluster, destination, fromNs: heavy.from, toNs: heavy.to,
-    enabled: !!ref && tab !== MSG_TOPIC_DEFAULT_TAB,
+    enabled: !!ref && (tab !== MSG_TOPIC_DEFAULT_TAB || noMetric),
   });
   if (!ref) {
     return (
@@ -184,9 +188,9 @@ export default function MessagingTopicPage() {
               { key: 'producers', label: t('tab.producers', lang) },
               { key: 'traces', label: t('tab.traces', lang) },
             ]} />
-          } onZoom={handleZoom} onZoomReset={handleZoomReset} />
+          } onNoMetric={setNoMetric} onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
-        {tab !== 'overview' && (
+        {(tab !== 'overview' || noMetric) && (
           <>
             <h3 className="mtp-kafka-h mtp-span-h">{t('mt.spanSide', lang)}</h3>
             {detailQ.isPending && <Spinner label={t('mt.spanLoading', lang)} />}
@@ -200,7 +204,7 @@ export default function MessagingTopicPage() {
 
         {d && tab === 'consumers' && (
           <CallerSection
-            title={tf('mt.callers', lang, { r: 'Consumers', n: consumers.length })}
+            title={tf('mt.callers', lang, { r: t('tab.consumers', lang), n: consumers.length })}
             rows={consumers}
             emptyMessage={t('mt.noConsumers', lang)}
             tone="consumer" range={range}
@@ -208,13 +212,13 @@ export default function MessagingTopicPage() {
         )}
         {d && tab === 'producers' && (
           <CallerSection
-            title={tf('mt.callers', lang, { r: 'Producers', n: producers.length })}
+            title={tf('mt.callers', lang, { r: t('tab.producers', lang), n: producers.length })}
             rows={producers}
             emptyMessage={t('mt.noProducers', lang)}
             tone="producer" range={range}
             storageKey="msg-topic-producers" />
         )}
-        {d && tab === 'traces' && (
+        {d && showTraces && (
           <>
             <div className="mtp-cap">
               {t('mt.cap.head', lang)}<b>{producers.length}</b> / <b>{consumers.length}</b>

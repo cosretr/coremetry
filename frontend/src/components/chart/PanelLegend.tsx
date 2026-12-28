@@ -15,6 +15,7 @@ import { seriesRoleColor, type SeriesRole } from '@/lib/chart/seriesRole';
 import { isolateSeriesVisibility, toggleSeriesVisibility } from '@/lib/chart/legendVisibility';
 import type { SeriesStat } from '@/lib/chart/legendStats';
 import { useState } from 'react';
+import { t, tf, useLang } from '@/lib/i18n';
 import { legendOrder, nextLegendSort, type LegendSort, type LegendSortKey } from '@/lib/chart/legendSort';
 
 export interface PanelLegendRow { name: string; stat: SeriesStat }
@@ -54,6 +55,7 @@ export function PanelLegend({
 }) {
   // v0.10.1248 — sütun başlığı tıkı sıralar (Grafana legend sortBy). Yalnız
   // görüntü sırası; renk/görünürlük orijinal indeksle kalır.
+  const lang = useLang();
   const [sort, setSort] = useState<LegendSort | null>(null);
   const order = legendOrder(stats, sort);
   const head = (key: LegendSortKey, label: string, left = false) => (
@@ -68,7 +70,7 @@ export function PanelLegend({
     <div style={{ fontSize: 11 }}>
       <Button variant="secondary" size="xs"
         aria-expanded={open} onClick={onToggle}>
-        {open ? '▼' : '▶'} Series ({count})
+        {open ? '▼' : '▶'} {t('legend.series', lang)} ({count})
       </Button>
       {open && (
         // v0.10.1547 (operatör: "çok fazla series dönen var, panel aşağıya
@@ -77,10 +79,10 @@ export function PanelLegend({
         <div className="cp-legend-scroll">
         <table style={{ width: '100%', marginTop: 4 }}>
           <thead><tr>
-            {head('name', 'Seri', true)}
-            {head('last', 'Son')}{head('min', 'Min')}
-            {head('max', 'Maks')}{head('mean', 'Ort')}
-            {head('sum', 'Toplam')}
+            {head('name', t('legend.series', lang), true)}
+            {head('last', t('panelEd.rank.last', lang))}{head('min', t('panelEd.min', lang))}
+            {head('max', t('panelEd.rank.max', lang))}{head('mean', t('panelEd.rank.avg', lang))}
+            {sumAdditive && head('sum', t('legend.total', lang))}
           </tr></thead>
           <tbody>
             {order.map(i => stats[i]).map((s, k) => { const i = order[k]; return (
@@ -89,7 +91,7 @@ export function PanelLegend({
                 // eslint-disable-next-line ui/no-raw-element -- lejant <tr>'si satır boyu tık hedefi; Enter=izole / Boşluk=gizle AYRI eylem (rowKeyboard tek eylemli), <tr> bir button atomu olamaz
                 role="button"
                 aria-pressed={vis[i] !== false}
-                aria-label={`${s.name} — Enter: izole et, Boşluk: gizle/göster`}
+                aria-label={tf('legend.rowAria', lang, { name: s.name })}
                 style={{
                   opacity: vis[i] === false ? 0.35 : 1,
                   background: focusName === s.name ? 'var(--bg2)' : undefined,
@@ -118,13 +120,13 @@ export function PanelLegend({
                       yoğunluğunda kısa kalır (v0.9.539 operatör
                       isteği) ama operatör pod adını üzerine gelerek
                       okuyabilir/kopyalayabilir. */}
-                  <span title={fullNames[i] || undefined}>{s.name}</span>
+                  <span title={fullNames[i] || s.name}>{s.name}</span>
                 </td>
                 <td className="num">{fmtCell(i, s.stat.last)}</td>
                 <td className="num">{fmtCell(i, s.stat.min)}</td>
                 <td className="num">{fmtCell(i, s.stat.max)}</td>
                 <td className="num">{fmtCell(i, s.stat.mean)}</td>
-                <td className="num">{sumAdditive ? fmtCell(i, s.stat.sum) : '—'}</td>
+                {sumAdditive && <td className="num">{fmtCell(i, s.stat.sum)}</td>}
               </tr>
             ); })}
           </tbody>

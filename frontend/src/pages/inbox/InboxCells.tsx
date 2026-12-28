@@ -99,8 +99,9 @@ export function RowChips({ it, real, oraLabel, frequentEnforce }: { it: InboxIte
     <>
       {/* v0.9.255 — durum rozeti. `status` alanı telde vardı ama hiç
           çizilmiyordu: "all" pivotunda çözülmüş bir satır yenisiyle birebir
-          aynı görünüyordu. */}
-      <StatusBadge s={it.status} />
+          aynı görünüyordu. Kronik satırda "new" yazılmaz: aylardır süren grup
+          yalnız henüz ele alınmamıştır. */}
+      {!(it.status === 'new' && it.priorityReasonMsg?.k === 'prio.ex.chronic') && <StatusBadge s={it.status} />}
       {/* v0.10.1109 — Oracle hata tablosu grubu rozeti (Exceptions satırıyla aynı). */}
       {oraLabel && (
         <Badge tone="info" style={{ fontSize: 9, padding: '0 5px' }}

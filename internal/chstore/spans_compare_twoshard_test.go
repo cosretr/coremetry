@@ -70,7 +70,7 @@ func TestTwoShardSpansCompareEqualsSingleNode(t *testing.T) {
 	// Bellek sınırı kümede de hatadır, yarım liste değil.
 	q := base
 	q.Keys = []string{"request.key"}
-	p, err := buildComparePlan(q, cluster.hasOpGroupCol, false, "max_memory_usage = 3000000")
+	p, err := buildComparePlan(q, cluster.hasOpGroupCol, false, "max_memory_usage = 3000000, max_untracked_memory = 1")
 	if err != nil {
 		t.Fatal(err)
 	}

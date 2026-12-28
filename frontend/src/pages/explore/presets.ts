@@ -67,41 +67,25 @@ export const SUGGESTED_GROUPBY = [
   'resource.host.name', 'resource.deployment.environment',
 ];
 
-// Quick-metric presets — one click swaps the (agg, field, viz)
-// triplet to a common-use shape. Saves operators from "wait,
-// which option gives me error rate per service" navigation.
-// Each preset is the answer to one of the questions operators
-// actually ask during triage. Dynatrace's metric picker pre-
-// computes these as "key metrics"; we keep them lightweight
-// (no separate column) and consistent with the existing
-// builder + DSL flow.
-export type MetricPreset = {
+// READY_VIEWS — "Görünümler ▾" menüsündeki hazır sorular (mockup:
+// docs/frontend/mockups/explore-trace.html). Biri seçilince sorgu satırının
+// tamamı dolar ve Boyutlar tablosu açılır; servis seçiliyse kalır. Ad ve
+// açıklama katalogda: exploreP.ready.<key> / .<key>Tip. Eski METRIC_PRESETS
+// listesinin yerine geçti (hiçbir ekranda kullanılmıyordu).
+export interface ReadyView {
   key: string;
-  label: string;
-  hint: string;
   agg: SpanAgg;
-  field: string;
-  viz: Viz;
-  // Optional split-by recommendation applied when picked from
-  // an empty / single-key split state. Operator overrides freely.
-  groupBy?: string[];
-};
-export const METRIC_PRESETS: MetricPreset[] = [
-  { key: 'rps',     label: 'Requests / sec',   hint: 'Throughput (rate of all matching spans)',          agg: 'rate',       field: 'duration_ms', viz: 'line', groupBy: ['service.name'] },
-  { key: 'errpct',  label: 'Error rate %',     hint: 'Percentage of spans with status_code = error',     agg: 'error_rate', field: 'duration_ms', viz: 'line', groupBy: ['service.name'] },
-  { key: 'errcnt',  label: 'Errors / period',  hint: 'Absolute error count per bucket',                  agg: 'errors',     field: 'duration_ms', viz: 'bar',  groupBy: ['service.name'] },
-  { key: 'p99',     label: 'P99 latency',      hint: 'Tail latency — slowest 1% per bucket',             agg: 'p99',        field: 'duration_ms', viz: 'line', groupBy: ['service.name'] },
-  { key: 'p95',     label: 'P95 latency',      hint: 'Standard tail-latency SLO indicator',              agg: 'p95',        field: 'duration_ms', viz: 'line', groupBy: ['service.name'] },
-  { key: 'avglat',  label: 'Avg latency',      hint: 'Mean duration — best for noisy quantile sets',     agg: 'avg',        field: 'duration_ms', viz: 'line', groupBy: ['service.name'] },
-  { key: 'count',   label: 'Span count',       hint: 'Raw count per bucket, no normalisation',           agg: 'count',      field: 'duration_ms', viz: 'bar' },
-  { key: 'heatmap', label: 'Latency heatmap',  hint: 'Honeycomb-style 2D density (time × log-duration)', agg: 'count',      field: 'duration_ms', viz: 'heatmap' },
-  // v0.5.260 — Uptrace-style "group by operation signature".
-  // Splits by (service.name, name) together so every distinct
-  // service+operation pair gets its own line. Pairs with the
-  // RED viz so the operator sees rate / errors / p99 broken
-  // down per operation in one click — Uptrace's `group by
-  // _group_id` killer view, native to Coremetry.
-  { key: 'red-op',  label: 'RED by operation', hint: 'Rate + errors + p99 stacked, broken down by (service, operation)', agg: 'rate', field: 'duration_ms', viz: 'red',  groupBy: ['service.name', 'name'] },
+  splitBy: string[];
+  filters: FilterExpr[];
+}
+const ENTRY: FilterExpr = { k: 'kind', op: 'IN', v: ['server', 'consumer'] };
+export const READY_VIEWS: readonly ReadyView[] = [
+  { key: 'busy',   agg: 'count',      splitBy: ['name', 'service.name'], filters: [ENTRY] },
+  { key: 'slow',   agg: 'p95',        splitBy: ['name', 'service.name'], filters: [ENTRY] },
+  { key: 'errors', agg: 'error_rate', splitBy: ['service.name'],         filters: [ENTRY] },
+  { key: 'db',     agg: 'sum',        splitBy: ['db.statement', 'db.system'], filters: [{ k: 'db.statement', op: 'EXISTS', v: [] }] },
+  // exception.resolved: tür span olayındadır, sunucu Exceptions sayfasının hazır kolonundan okur.
+  { key: 'exceptions', agg: 'count',  splitBy: ['exception.resolved', 'service.name'], filters: [{ k: 'exception.resolved', op: 'EXISTS', v: [] }] },
 ];
 
 // REPEAT_PRESETS — one-click pick of (groupBy, minRepeats) that

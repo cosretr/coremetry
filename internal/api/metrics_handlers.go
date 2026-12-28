@@ -78,15 +78,9 @@ func (s *Server) getMetricNames(w http.ResponseWriter, r *http.Request) {
 	cs := s.clusterScopeFor(r, src)
 	ihTag += cs.keyTag(true)
 	if pattern == "" && limit == 0 && offset == 0 {
-		s.serveCached(w, r, "metric-names:v3:src="+src.Name()+":svc="+svc+dropTag+ihTag, 60*time.Second, func(ctx context.Context) (any, error) {
-			// GetMetricNames, ListMetricNames(svc, "", 0, 0)'ın ta kendisi
-			// (repo.go:4342) — seam'de ayrı bir metot tutmamak için doğrudan
-			// o çağrı yapılıyor. CH tarafında SQL bayt-bayt aynı.
-			names, _, err := src.ListMetricNames(cs.withCtx(ctx), svc, "", 0, 0)
-			if err != nil {
-				return nil, err
-			}
-			return s.ladderRows(ctx, src, filterDroppedMetricNames(names, pageDrop), hiddenMark), nil
+		// Katalog okuması metrics_browse.go ile ortak (aynı anahtar, aynı gövde).
+		s.serveCached(w, r, metricCatalogKey(src.Name(), svc, dropTag+ihTag), metricCatalogTTL, func(ctx context.Context) (any, error) {
+			return s.metricCatalog(ctx, src, cs, svc, pageDrop, hiddenMark)
 		})
 		return
 	}

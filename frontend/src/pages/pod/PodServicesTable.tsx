@@ -10,7 +10,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { fmtNum, fmtDateTime } from '@/lib/utils';
+import { fmtNum, fmtDateTime, fmtPct } from '@/lib/utils';
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import type { EntityServicesResponse, TimeRange } from '@/lib/types';
@@ -83,7 +83,7 @@ export function PodServicesTable({ data, pending, error, pod, spanCluster, pageR
                   <td><EntityLink to={{ kind: 'service', name: r.service, opts: { range: pageRange } }} className="sec">{r.service}</EntityLink></td>
                   <td className="num">{fmtNum(r.spans)}</td>
                   <DataTableCell dt={dt} col="errors" row={r} value={fmtNum(r.errors)} />
-                  <td className="num">{errPct.toFixed(2)}%</td>
+                  <td className="num">{fmtPct(errPct, 2)}</td>
                   <td className="num">{ms(r.avgMs)}</td>
                   <td className="mono">{r.lastSeen ? fmtDateTime(new Date(r.lastSeen)) : '—'}</td>
                   <DataTableCell dt={dt} col="links" row={r}><Link to={tracesHref} className="sec" title={t('podpage.svc.tracesTitle', lang)}>Traces →</Link></DataTableCell>

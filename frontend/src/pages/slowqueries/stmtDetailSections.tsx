@@ -10,13 +10,15 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtMs, fmtFixed } from '@/lib/utils';
 import type { TimeRange, DBStmtDetail, DBStmtCaller } from '@/lib/types';
 import { stmtBaselineSeries, stmtTrendGrid, stmtTrendSeries, DEFAULT_GRAIN_SEC } from './stmtTrend';
 import { dbTrendBucketLabel, dbTrendPanelTitle } from '@/pages/databases/trendBucket';
+import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import { repeatsExploreHref, stmtIdentityTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 // stmtDetailSections — the statement detail BODY (v0.9.1374).
 //
@@ -42,14 +44,15 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 /** Wall-clock total in the largest unit that keeps it readable. */
 function fmtTotal(totalMs: number): string {
-  const sec = totalMs / 1000;
-  if (sec >= 60) return `${(sec / 60).toFixed(1)} min`;
-  if (sec >= 1) return `${sec.toFixed(1)} s`;
-  return `${totalMs.toFixed(0)} ms`;
+  return fmtMs(totalMs);
 }
+
+/** İlk dört servis + " +N" (ipuçlarında). */
+const serviceList = (svcs: string[]) => svcs.slice(0, 4).join(', ') + (svcs.length > 4 ? ` +${svcs.length - 4}` : '');
 
 /** Normalized statement text + the real literal-bearing sample. */
 export function StmtText({ statement, sample }: { statement: string; sample: string }) {
+  const lang = useLang();
   return (
     <>
       {statement ? (
@@ -57,14 +60,14 @@ export function StmtText({ statement, sample }: { statement: string; sample: str
         <div style={{ marginBottom: 10 }}><SqlCode sql={statement} /></div>
       ) : (
         <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 10 }}>
-          Statement text unavailable — no data for this class in the window.
+          {t('stmtD.noText', lang)}
         </div>
       )}
       {sample && (
         <details style={{ marginBottom: 14 }}>
           <summary style={{ fontSize: 10, color: 'var(--text3)', cursor: 'pointer',
             textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Real sample (literals shown)
+            {t('stmtD.sample', lang)}
           </summary>
           <div style={{ marginTop: 6 }}><SqlCode sql={sample} dense /></div>
         </details>
@@ -79,8 +82,9 @@ export function StmtText({ statement, sample }: { statement: string; sample: str
 export function StmtSummarySection({ detail, compare }: {
   detail: DBStmtDetail; compare: boolean;
 }) {
+  const lang = useLang();
   const s = detail.summary;
-  if (!s) return <SectionUnavailable what="Window summary" />;
+  if (!s) return <SectionUnavailable what={t('stmtD.sect.summary', lang)} />;
   const errTone = s.calls > 0 && s.errors / s.calls >= 0.05 ? 'err'
     : s.errors > 0 ? 'warn' : undefined;
   return (
@@ -88,33 +92,33 @@ export function StmtSummarySection({ detail, compare }: {
       display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))',
       gap: 10,
     }}>
-      <StatTile label="Calls">
+      <StatTile label={t('stmtD.calls', lang)}>
         {fmtNum(s.calls)}
         {compare && <TrendDelta cur={s.calls} prior={s.priorCalls} kind="neutral" />}
       </StatTile>
-      <StatTile label="Errors" tone={errTone}>
+      <StatTile label={t('stmtD.errors', lang)} tone={errTone}>
         {fmtNum(s.errors)}
         {compare && <TrendDelta cur={s.errors} prior={s.priorErrors} kind="lowerBetter" />}
       </StatTile>
       {/* v0.10.1958 (operatör: Dynatrace gibi medyan) — tipik çağrı; ortalama uçlarla şişer. */}
       {s.p50Ms != null && (
-        <StatTile label="Median">
-          {s.p50Ms.toFixed(1)} ms
+        <StatTile label={t('stmtD.median', lang)}>
+          {fmtMs(s.p50Ms)}
           {compare && <TrendDelta cur={s.p50Ms} prior={s.priorP50Ms} kind="lowerBetter" />}
         </StatTile>
       )}
-      <StatTile label="Avg">
-        {s.avgMs.toFixed(1)} ms
+      <StatTile label={t('stmtD.avg', lang)}>
+        {fmtMs(s.avgMs)}
         {compare && <TrendDelta cur={s.avgMs} prior={s.priorAvgMs} kind="lowerBetter" />}
       </StatTile>
       <StatTile label="P95">
-        {s.p95Ms.toFixed(0)} ms
+        {fmtMs(s.p95Ms)}
         {compare && <TrendDelta cur={s.p95Ms} prior={s.priorP95Ms} kind="lowerBetter" />}
       </StatTile>
-      <StatTile label="Max">
-        {s.maxMs.toFixed(0)} ms
+      <StatTile label={t('stmtD.max', lang)}>
+        {fmtMs(s.maxMs)}
       </StatTile>
-      <StatTile label="Total time">
+      <StatTile label={t('stmtD.total', lang)}>
         {fmtTotal(s.totalMs)}
       </StatTile>
     </div>
@@ -148,39 +152,40 @@ export function StmtTrendSection({ detail, compare = false, onZoom, onZoomReset 
   onZoom?: (fromSec: number, toSec: number) => void;
   onZoomReset?: () => void;
 }) {
+  const lang = useLang();
   const view = useMemo(() => {
     const g = stmtTrendGrid(detail.trend ?? [], detail.fromNs, detail.toNs,
       detail.trendBucketSec ?? 0, detail.trendGrainSec ?? DEFAULT_GRAIN_SEC);
-    return g ? { ...stmtTrendSeries(g, detail.toNs), baseline: stmtBaselineSeries(g.tsNs, detail.fromNs, detail.baseline) } : null;
+    return g ? { ...stmtTrendSeries(g, detail.toNs, detail.settledToSec), baseline: stmtBaselineSeries(g.tsNs, detail.fromNs, detail.baseline) } : null;
   }, [detail]);
   if (!detail.trend) return (
     <div>
-      <SectionTitle>Trend</SectionTitle>
-      <SectionUnavailable what="Trend" />
+      <SectionTitle>{t('stmtD.sect.trend', lang)}</SectionTitle>
+      <SectionUnavailable what={t('stmtD.sect.trend', lang)} />
     </div>
   );
   // v0.10.1525 — kova etiketi dürüst ve /database detayıyla aynı dilde
-  // ("Calls / s · 1 dk"; trendBucket.ts). ≤ 6 sa pencerede 1 dk kova
-  // (db_statement_summary_1m), aksi 5 dk ve üstü.
-  const bucket = dbTrendBucketLabel(detail.trendBucketSec);
-  const empty = view?.hasCalls ? undefined : 'Bu pencerede bu ifade için çağrı yok';
+  // ("Calls / s · 1 dk"; trendBucket.ts). ≤ 3 sa canlı pencerede 10 sn, ≤ 6 sa
+  // 1 dk, aksi 5 dk ve üstü (chstore dbStmtTrendGrainFor).
+  const bucket = dbTrendBucketLabel(detail.trendBucketSec, lang);
+  const empty = view?.hasCalls ? undefined : t('stmtD.chart.empty', lang);
   const charts = [
-    { key: 'calls', title: dbTrendPanelTitle('Calls / s', detail.trendBucketSec), unit: 'reqps', role: 'data' as const,
+    { key: 'calls', title: dbTrendPanelTitle(t('stmtD.chart.calls', lang), detail.trendBucketSec, lang), unit: 'reqps', role: 'data' as const,
       series: view?.callsPerSec ?? [] },
-    { key: 'errors', title: dbTrendPanelTitle('Errors / min', detail.trendBucketSec), unit: 'short',
+    { key: 'errors', title: dbTrendPanelTitle(t('stmtD.chart.errors', lang), detail.trendBucketSec, lang), unit: 'short',
       role: 'error' as const, series: view?.errors ?? [] },
     // v0.10.1958 — süre paneli medyan + p95 (iki çizgi); eski sunucuda medyan serisi boş kalır.
-    { key: 'p95', title: dbTrendPanelTitle('Latency · median, p95', detail.trendBucketSec), unit: 'ms', role: 'data' as const,
+    { key: 'p95', title: dbTrendPanelTitle(t('stmtD.chart.latency', lang), detail.trendBucketSec, lang), unit: 'ms', role: 'data' as const,
       series: view?.p95Ms ?? [], extra: view?.p50Ms },
   ];
   return (
     <div>
       <SectionTitle>
-        Trend
+        {t('stmtD.sect.trend', lang)}
         {bucket && (
           <span style={{ fontWeight: 400, fontSize: 10, color: 'var(--text3)', marginLeft: 6 }}>
-            {bucket} kova
-            {compare && ' · vs prior yalnız özet karolarında'}
+            {tf('stmtD.bucket', lang, { b: bucket })}
+            {compare && t('stmtD.priorNote', lang)}
           </span>
         )}
       </SectionTitle>
@@ -193,6 +198,8 @@ export function StmtTrendSection({ detail, compare = false, onZoom, onZoomReset 
                 storageKey={`stmt-detail-${c.key}`}
                 height={150}
                 unit={c.unit}
+                // Süre: kısa sessizlik köprülenir (/database ile aynı kural).
+                bridgeNullRuns={c.key === 'p95' ? dbTrendBridgeBuckets(detail.trendBucketSec) : undefined}
                 xRange={view?.xRange ?? null}
                 // '-ms' = motor ad alanı (v0.9.789); tek grup, crosshair üçünde.
                 syncKey={msSyncKey('statement-detail')}
@@ -201,11 +208,11 @@ export function StmtTrendSection({ detail, compare = false, onZoom, onZoomReset 
                 items={c.extra
                   ? [
                     { name: 'P95', role: c.role, series: c.series },
-                    { name: 'Median', role: c.role, series: c.extra },
+                    { name: t('stmtD.median', lang), role: c.role, series: c.extra },
                     // v0.10.1960 — normal aralık: son 7 günün aynı saatleri (kesikli, soluk).
                     ...(view?.baseline ? [
-                      { name: 'Normal p95 (7d)', role: 'muted' as const, series: view.baseline.p95, dashed: true },
-                      { name: 'Normal p50 (7d)', role: 'muted' as const, series: view.baseline.p50, dashed: true },
+                      { name: t('stmtD.normalP95', lang), role: 'muted' as const, series: view.baseline.p95, dashed: true },
+                      { name: t('stmtD.normalP50', lang), role: 'muted' as const, series: view.baseline.p50, dashed: true },
                     ] : []),
                   ]
                   : [{ name: c.title, role: c.role, series: c.series }]} />
@@ -219,15 +226,17 @@ export function StmtTrendSection({ detail, compare = false, onZoom, onZoomReset 
 
 // v0.10.943 — tablo standardı dilim 3: hücre görünümü kolon bayraklarında
 // (numeric / tone); sayılar arayüz fontunda (S2).
+// `label` katalog anahtarı; callerCols(lang) çevirir (P95 aynen kalır).
 const CALLER_COLS: ColumnDef<DBStmtCaller>[] = [
-  { id: 'service', label: 'Service',    sortValue: r => r.service, naturalDir: 'asc', width: 170 },
-  { id: 'calls',   label: 'Calls',      sortValue: r => r.calls,   numeric: true, width: 76 },
-  { id: 'errors',  label: 'Errors',     sortValue: r => r.errors,  numeric: true, width: 66,
+  { id: 'service', label: 'page.service', sortValue: r => r.service, naturalDir: 'asc', width: 170 },
+  { id: 'calls',   label: 'stmtD.calls', sortValue: r => r.calls,   numeric: true, width: 76 },
+  { id: 'errors',  label: 'stmtD.errors', sortValue: r => r.errors,  numeric: true, width: 66,
     tone: r => (r.errors > 0 ? 'err' : 'faint') },
-  { id: 'avgMs',   label: 'Avg',        sortValue: r => r.avgMs,   numeric: true, width: 70 },
+  { id: 'avgMs',   label: 'stmtD.avg',  sortValue: r => r.avgMs,   numeric: true, width: 70 },
   { id: 'p95Ms',   label: 'P95',        sortValue: r => r.p95Ms,   numeric: true, width: 70 },
-  { id: 'totalMs', label: 'Total time', sortValue: r => r.totalMs, numeric: true, width: 90 },
+  { id: 'totalMs', label: 'stmtD.total', sortValue: r => r.totalMs, numeric: true, width: 90 },
 ];
+const callerCols = (lang: Lang) => CALLER_COLS.map(c => ({ ...c, label: t(c.label, lang) }));
 
 // StmtCallersSection — which services issue this statement class
 // (service_name is a real dimension in db_statement_summary_5m, so this
@@ -238,10 +247,12 @@ export function StmtCallersSection({ detail, compare, range }: {
   // the operator to a service page on a DIFFERENT window undoes that.
   range: TimeRange;
 }) {
+  const lang = useLang();
   const rows = detail.callers ?? [];
+  const cols = useMemo(() => callerCols(lang), [lang]);
   const dt = useDataTable<DBStmtCaller>({
     storageKey: 'dbstmt-callers',
-    columns: CALLER_COLS,
+    columns: cols,
     rows,
     initialSort: { id: 'totalMs', dir: 'desc' },
   });
@@ -250,10 +261,10 @@ export function StmtCallersSection({ detail, compare, range }: {
   // toleransı; boş sonuç [] döner) → hata satırı; [] → boş.
   const tableState: Omit<DataTableStateProps<DBStmtCaller>, 'dt'> = !detail.callers
     ? { kind: 'error' }
-    : { kind: 'empty', message: 'Bu pencerede bu ifadeyi çalıştıran servis yok' };
+    : { kind: 'empty', message: t('stmtD.callersEmpty', lang) };
   return (
     <div>
-      <SectionTitle>Callers</SectionTitle>
+      <SectionTitle>{t('outb.col.callers', lang)}</SectionTitle>
       <div className="table-wrap">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
@@ -273,10 +284,10 @@ export function StmtCallersSection({ detail, compare, range }: {
                 </DataTableCell>
                 <DataTableCell dt={dt} col="errors" row={c} value={fmtNum(c.errors)} />
                 <DataTableCell dt={dt} col="avgMs" row={c}>
-                  {c.avgMs.toFixed(1)}
+                  {fmtFixed(c.avgMs, 1)}
                   {compare && <TrendDelta cur={c.avgMs} prior={c.priorAvgMs} kind="lowerBetter" />}
                 </DataTableCell>
-                <DataTableCell dt={dt} col="p95Ms" row={c} value={c.p95Ms.toFixed(0)} />
+                <DataTableCell dt={dt} col="p95Ms" row={c} value={fmtFixed(c.p95Ms, 0)} />
                 <DataTableCell dt={dt} col="totalMs" row={c} value={fmtTotal(c.totalMs)} className="cell-strong" />
               </tr>
             ))}
@@ -303,6 +314,7 @@ export function StmtCallersSection({ detail, compare, range }: {
 export function StmtExemplarsSection({ detail, range }: {
   detail: DBStmtDetail; range: TimeRange;
 }) {
+  const lang = useLang();
   const ex = detail.exemplars;
   // Bu ifadeyi GERÇEKTEN çağıran servisler — MV'nin kendi boyutu, tahmin
   // değil. Yoksa link servis filtresi olmadan gider (dürüst: daha geniş
@@ -315,10 +327,10 @@ export function StmtExemplarsSection({ detail, range }: {
   });
   return (
     <div>
-      <SectionTitle>Exemplar traces</SectionTitle>
+      <SectionTitle>{t('stmtD.sect.exemplars', lang)}</SectionTitle>
       {!ex && (
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          No exemplar spans for this statement in the window.
+          {t('stmtD.exNone', lang)}
         </div>
       )}
       <div style={{ display: 'flex', gap: 16, fontSize: 12, flexWrap: 'wrap',
@@ -326,28 +338,23 @@ export function StmtExemplarsSection({ detail, range }: {
         {ex?.slowTraceId && (
           <Link to={traceHref(ex.slowTraceId, { pageRange: range })}
             style={{ color: 'var(--accent2)' }}
-            title={`Slowest span of this statement class in the window (trace ${ex.slowTraceId})`}>
-            slowest →
+            title={tf('stmtD.slowTip', lang, { id: ex.slowTraceId })}>
+            {t('stmtD.slow', lang)}
           </Link>
         )}
         {ex?.errorTraceId && (
           <Link to={traceHref(ex.errorTraceId, { pageRange: range })}
             style={{ color: 'var(--err)' }}
-            title={`Slowest ERRORED span of this statement class in the window (trace ${ex.errorTraceId})`}>
-            worst error →
+            title={tf('stmtD.errTip', lang, { id: ex.errorTraceId })}>
+            {t('stmtD.err', lang)}
           </Link>
         )}
         <Link to={repeatsHref}
           style={{ color: 'var(--warn)' }}
           title={callerServices.length
-            ? `Explore → Repeats: aynı istek içinde ≥5 kez DB çağıran trace'ler`
-              + ` (kapsam: ${callerServices.slice(0, 4).join(', ')}`
-              + `${callerServices.length > 4 ? ` +${callerServices.length - 4}` : ''}`
-              + `, gruplama db.statement, aynı zaman penceresi).`
-              + ` İfade metni FİLTREYE konmaz — buradaki SQL normalize, span'lerdeki ham.`
-            : `Explore → Repeats: aynı istek içinde ≥5 kez DB çağıran trace'ler`
-              + ` (bu pencerede çağıran servis listelenemedi, kapsam tüm servisler).`}>
-          N+1 trace'leri →
+            ? tf('stmtD.repeatsTip', lang, { svcs: serviceList(callerServices) })
+            : t('stmtD.repeatsTipAll', lang)}>
+          {t('stmtD.repeats', lang)}
         </Link>
       </div>
     </div>
@@ -373,22 +380,23 @@ export function StmtTracesPivotRow({ hash, system, range, callers }: {
   range: TimeRange;
   callers?: DBStmtCaller[] | null;
 }) {
+  const lang = useLang();
   const allHref = stmtIdentityTracesHref({ window: range, hash, system });
   const errHref = stmtIdentityTracesHref({ window: range, hash, system, hasError: true });
   const svcs = (callers ?? []).map(c => c.service).filter(Boolean);
   const callerNote = svcs.length
-    ? ` Çağıranlar: ${svcs.slice(0, 4).join(', ')}${svcs.length > 4 ? ` +${svcs.length - 4}` : ''} — süzgeç servisle daraltılmaz.`
+    ? tf('stmtD.callerNote', lang, { svcs: serviceList(svcs) })
     : '';
-  const scope = `db_stmt_hash = ${hash}${system ? `, db.system = ${system}` : ''}, aynı zaman penceresi`;
+  const scope = `db_stmt_hash = ${hash}${system ? `, db.system = ${system}` : ''}, ${t('stmtD.sameWindow', lang)}`;
   return (
     <div data-testid="stmt-traces-row" className="stmt-pivots">
       <Link to={allHref} className="sec"
-        title={`Bu ifade sınıfının span'ini taşıyan tüm trace'ler (${scope}).${callerNote}`}>
-        Trace'ler →
+        title={tf('stmtD.allTip', lang, { scope }) + callerNote}>
+        {t('stmtD.allTraces', lang)}
       </Link>
       <Link to={errHref} className="sec stmt-pivots__err"
-        title={`Aynı küme, yalnız hatalı trace'ler (${scope}).${callerNote}`}>
-        Hatalı trace'ler →
+        title={tf('stmtD.errTracesTip', lang, { scope }) + callerNote}>
+        {t('stmtD.errTraces', lang)}
       </Link>
     </div>
   );

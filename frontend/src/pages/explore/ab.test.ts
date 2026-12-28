@@ -121,8 +121,8 @@ describe('satırlar', () => {
       ['faster', 'both', -300], ['slower', 'both', 80], ['small', 'both', 5],
       ['onlySlow', 'onlyA', null], ['onlyFast', 'onlyB', null], ['few', 'low', null], ['onlyFew', 'low', null],
     ]);
-    expect(rows.map(r => diffText(r, 'en')).slice(0, 4)).toEqual(['-300ms · -75%', '+80ms · +80%', '+5.0ms · +5%', '']);
-    expect(diffText(rows[1], 'tr')).toBe('+80ms · +%80');
+    expect(rows.map(r => diffText(r, 'en')).slice(0, 4)).toEqual(['-300 ms · -75%', '+80 ms · +80%', '+5 ms · +5%', '']);
+    expect(diffText(rows[1], 'tr')).toBe('+80 ms · +%80');
   });
   it('🔴 eşik ölçüye göre: p50 için 20, p95 ve ortalama için 200, p99 için 1.000 etkin kayıt', () => {
     const kinds = (n: number) => (['p50', 'p95', 'avg', 'p99'] as const).map(a => abRows(res([['x', side(n, 5), side(2000, 5)]]), [SVC], a)[0].kind);
@@ -148,13 +148,13 @@ describe('özet cümlesi', () => {
   };
   it('fark, en büyük satır ve tek taraflı satır', () => {
     const r = res([['cart', side(900, 100), side(900, 180)], ['mail', NONE, side(2000, 40)]]);
-    expect(say(r)).toBe('B (west) is 60ms slower than A (east): A 100ms, B 160ms. Largest difference: cart, +80ms. Only in B: mail, 40ms.');
-    expect(say(r, 'tr')).toBe("B (west), A'dan (east) 60ms yavaş: A 100ms, B 160ms. En büyük fark: cart, +80ms. Yalnız B'de olan: mail, 40ms.");
+    expect(say(r)).toBe('B (west) is 60 ms slower than A (east): A 100 ms, B 160 ms. Largest difference: cart, +80 ms. Only in B: mail, 40 ms.');
+    expect(say(r, 'tr')).toBe("B (west), A'dan (east) 60 ms yavaş: A 100 ms, B 160 ms. En büyük fark: cart, +80 ms. Yalnız B'de olan: mail, 40 ms.");
   });
   it('🔴 ortak değer yok, belirgin fark yok, eşit, az kayıt', () => {
     expect(say(res([['p1', side(900, 9), NONE], ['p2', NONE, side(900, 9)]]))).toContain('A and B share no service');
     expect(say(res([['cart', side(900, 100), side(900, 110)]]))).toContain('no notable difference');
-    expect(say(res([], { total: { groups: 0, a: side(900, 100), b: side(900, 100.2) } }))).toBe('A (east) and B (west) are the same: 100ms.');
+    expect(say(res([], { total: { groups: 0, a: side(900, 100), b: side(900, 100.2) } }))).toBe('A (east) and B (west) are the same: 100 ms.');
     expect(say(res([], { total: { groups: 0, a: side(900, 100), b: side(7, 900) } }))).toBe('A or B has too few records; no duration difference is calculated.');
     // Küçük bir tek taraflı satır cümleye girmez (taraf kayıtlarının %10'undan az).
     expect(say(res([['cart', side(900, 100), side(900, 180)], ['mail', NONE, side(300, 40)]]))).not.toContain('Only in');

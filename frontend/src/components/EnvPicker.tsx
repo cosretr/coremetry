@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { Combobox } from '@/components/Combobox';
 import { shouldAutoCommit } from '@/components/ServicePicker';
 import { useUrlEnv } from '@/lib/useUrlEnv';
+import { t, tf, useLang } from '@/lib/i18n';
 
 // EnvPicker (v0.8.383 — env-separation Phase 1) — the GLOBAL
 // deployment-environment filter, mounted once in the Topbar next to
@@ -64,6 +65,7 @@ export function isClearJump(prev: string, next: string): boolean {
 }
 
 export function EnvPicker({ applies = false }: { applies?: boolean }) {
+  const lang = useLang();
   const [env, setEnv] = useUrlEnv();
   // draft = what's in the input while typing; committed env only
   // changes on pick / Enter / clear so half-typed text never filters.
@@ -125,9 +127,9 @@ export function EnvPicker({ applies = false }: { applies?: boolean }) {
   };
 
   const inertTitle =
-    'This page does not apply the environment filter — the data below covers ALL environments.\n' +
-    (env ? `Your selection (env=${env}) stays active and applies on Traces, Services, Endpoints, Databases, Problems, Inbox and Logs.\n` : '') +
-    'Clear it with ✕ if you want it gone everywhere.';
+    t('envPick.inert', lang) +
+    (env ? tf('envPick.inertSel', lang, { env }) : '') +
+    t('envPick.inertClear', lang);
 
   return (
     // v0.9.980 — genişlik satır içindeydi; `@media` satır içi stili
@@ -147,23 +149,18 @@ export function EnvPicker({ applies = false }: { applies?: boolean }) {
       options={options}
       serverFiltered
       disabled={!applies}
-      placeholder={applies ? 'All environments' : 'env not applied'}
-      ariaLabel="Environment filter"
+      placeholder={t(applies ? 'envPick.all' : 'envPick.off', lang)}
+      ariaLabel={t('envPick.aria', lang)}
       onEnter={() => commit(draft.trim())}
       // Blur = "alanı bıraktı": boşsa TÜM ortamlara dön, doluysa yarım
       // yazılmış metni at ve commit edilmiş env'e geri sar. Yarım bir
       // dize asla filtreye dönüşmemeli.
       onBlurCommit={v => { if (v.trim() === '') commit(''); else setDraft(env); }}
       footer={truncated
-        ? `… +${total - fetched.length} more — type to search`
+        ? tf('envPick.more', lang, { n: total - fetched.length })
         : undefined}
       title={applies
-        ? (truncated
-            ? `Showing the ${fetched.length} busiest of ${total} environments — type to search all (last 24h).\n`
-            : '') +
-          'Filter by deployment environment (deployment.environment.name).\n' +
-          'On Problems/Inbox the filter is service-scoped: rows whose service runs in the environment.\n' +
-          'On Logs the Elasticsearch backend discovers its environment field automatically and shows a chip when none resolves.'
+        ? (truncated ? tf('envPick.truncated', lang, { n: fetched.length, total }) : '') + t('envPick.tip', lang)
         : inertTitle
       }
     />

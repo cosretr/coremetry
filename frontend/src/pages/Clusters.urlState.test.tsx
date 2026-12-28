@@ -206,7 +206,7 @@ const podLinks = (el: HTMLElement) =>
 const workloadRows = (el: HTMLElement, ns: string) =>
   Array.from(el.querySelectorAll<HTMLTableRowElement>(`table[aria-label="${ns} iş yükleri"] tbody tr:not([data-dt-state])`));
 const filterInput = (el: HTMLElement) =>
-  el.querySelector<HTMLInputElement>('input[placeholder="Filter by name…"]')!;
+  el.querySelector<HTMLInputElement>('input[placeholder="Ada göre süz…"]')!;
 const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
 
 beforeEach(() => {
@@ -482,7 +482,7 @@ describe('Clusters S0 — ?ns namespace trend çekmecesi ve ?tw', () => {
 
   it('satırdaki trend düğmesi ?ns yazar, namespace süzgecini değiştirmez', async () => {
     const el = await mount('/clusters?cluster=prod-a&section=namespaces');
-    const btn = el.querySelector<HTMLButtonElement>('button[aria-label="Open per-pod trend charts for namespace billing"]')!;
+    const btn = el.querySelector<HTMLButtonElement>(`button[aria-label="billing namespace'inin pod başına trend grafiklerini aç"]`)!;
     click(btn);
     await until(() => sp().get('ns') === 'prod-a|billing', '?ns yazıldı');
     expect(sp().has('namespace')).toBe(false);
@@ -495,7 +495,7 @@ describe('Clusters S0 — "All clusters" dönüşü', () => {
     const el = await mount(
       '/clusters?cluster=prod-a&section=pods&namespace=shop&deployment=cart&service=cart&q=x&range=1h&tw=6h');
     const back = Array.from(el.querySelectorAll<HTMLElement>('button, a'))
-      .find(b => (b.textContent ?? '').includes('All clusters'))!;
+      .find(b => (b.textContent ?? '').includes('Tüm cluster\'lar'))!;
     click(back);
     await until(() => !sp().has('cluster'), '?cluster silindi');
     for (const k of ['section', 'namespace', 'deployment', 'service', 'q', 'ns']) expect(sp().has(k), k).toBe(false);

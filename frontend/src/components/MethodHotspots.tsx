@@ -1,3 +1,4 @@
+import { fmtPct } from '@/lib/utils';
 import { useMemo, useRef, useState } from 'react';
 import { SegmentedControl } from '@/components/ui';
 import { profileValue } from '@/lib/profileMethods';
@@ -175,7 +176,7 @@ function Bar({ pct, value, unit }: { pct: number; value: number; unit: ProfileUn
         borderRadius: 2,
       }} />
       <span style={{ position: 'relative', fontSize: 11 }}>
-        {profileValue(value, unit, lang)} <span style={{ color: 'var(--text3)' }}>({safe.toFixed(1)}%)</span>
+        {profileValue(value, unit, lang)} <span style={{ color: 'var(--text3)' }}>({fmtPct(safe, 1)})</span>
       </span>
     </div>
   );

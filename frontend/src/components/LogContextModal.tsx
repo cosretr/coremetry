@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { Modal, IconButton, Button } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
 import { useLogsContext } from '@/lib/queries/logs';
-import { fmtNum, tsLong } from '@/lib/utils';
+import { fmtNum, tsLong, fmtMs } from '@/lib/utils';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import type { LogRow } from '@/lib/types';
 import { highlightSegments } from '@/lib/logFilters';
@@ -208,7 +208,7 @@ export function LogContextModal({
                   borderLeft: isPivot ? '3px solid var(--warn, #facc15)' : '3px solid transparent',
                 }}>
                   <span style={{ color: 'var(--text3)', textAlign: 'right' }}>
-                    {offsetMs >= 0 ? `+${offsetMs.toFixed(0)}ms` : `${offsetMs.toFixed(0)}ms`}
+                    {offsetMs >= 0 ? `+${fmtMs(offsetMs)}` : fmtMs(offsetMs)}
                   </span>
                   <span className={sevClass(sev)} style={{ fontWeight: 600 }}>
                     {sev.slice(0, 4) || '—'}

@@ -44,7 +44,7 @@ describe('Overview dört kutu (D2)', () => {
   });
   it('kapasite yoksa yalnız kullanılan; alarm ailesi bilinmiyorsa Alerts kutusu yok', () => {
     const boxes = overviewBoxes(sum({ cpuUsedCores: 2.4, memUsedBytes: 8 * GiB }), false);
-    expect(boxes.map(b => [b.label, b.value])).toEqual([['CPU', '2.4 çekirdek'], ['Memory', '8.00 GiB']]);
+    expect(boxes.map(b => [b.label, b.value])).toEqual([['CPU', '2,4 çekirdek'], ['Memory', '8.00 GiB']]);
   });
 });
 

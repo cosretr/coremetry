@@ -70,7 +70,7 @@ describe('biçimlendiriciler eksik değere dayanıklı', () => {
     expect(fmtSeconds(v as never, n => String(n))).toBe('—');
   });
   it('değerler biçimlenir', () => {
-    expect(fmtRatio(0.0123)).toBe('%1.23');
+    expect(fmtRatio(0.0123)).toBe('%1,23');
     expect(fmtSeconds(0.2, n => `${n}s`)).toBe('0.2s');
     expect(fmtCount(1234, 0)).toBe((1234).toLocaleString('tr-TR'));
   });

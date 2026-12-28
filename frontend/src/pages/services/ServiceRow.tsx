@@ -15,7 +15,7 @@ import { errorTone } from '@/lib/format/tone';
 import { healthDotTitle } from '@/lib/healthDotTitle';
 import { t, tf, useLang } from '@/lib/i18n';
 import { rowSpark } from '@/lib/servicesMetricRed';
-import { fmtNum, fmtFixed, rowClickHandlers, tsLong, fmtAgoNs } from '@/lib/utils';
+import { fmtNum, fmtFixed, rowClickHandlers, tsLong, fmtAgoNs, fmtMs, fmtPct } from '@/lib/utils';
 import type { TableNav } from '@/lib/useTableNav';
 import type { Service, ServiceRedMetricRow, ServiceRedSparkRow, ServiceRuntime, SparklineBucket, WorkloadRollout } from '@/lib/types';
 
@@ -128,18 +128,18 @@ export function ServiceRow({
         onClick={() => sparkClick(s.name, 'error_rate')} />}
       </td>
       <td {...cellProps(s, 'avg')}>
-        {noRed ? NO_VALUE : <SparkCell value={`${fmtFixed(rm?.avgMs ?? s.avgDurationMs, 1)}ms`}
+        {noRed ? NO_VALUE : <SparkCell value={fmtMs(rm?.avgMs ?? s.avgDurationMs)}
                    title={`Avg latency (ms) for ${s.name}`}
                    onClick={() => sparkClick(s.name, 'avg')} />}
       </td>
       {/* P50 yalnız span'den (metrik sorgusu yok); metrik-yalnız ya da alanı olmayan satır "—". */}
       <td {...cellProps(s, 'p50')}>
         {!s.metricOnly && s.p50DurationMs != null
-          ? <span title={`P50 latency (ms) for ${s.name} (sampled spans)`}>{fmtFixed(s.p50DurationMs, 1)}ms</span>
+          ? <span title={`P50 latency (ms) for ${s.name} (sampled spans)`}>{fmtMs(s.p50DurationMs)}</span>
           : <span className="cell-faint">—</span>}
       </td>
       <td {...cellProps(s, 'p99')}>
-        {noRed ? NO_VALUE : <SparkCell value={`${fmtFixed(rm?.p99Ms ?? s.p99DurationMs, 1)}ms`}
+        {noRed ? NO_VALUE : <SparkCell value={fmtMs(rm?.p99Ms ?? s.p99DurationMs)}
                    title={`P99 latency (ms) for ${s.name}`}
                    onClick={() => sparkClick(s.name, 'p99')} />}
       </td>
@@ -243,9 +243,9 @@ function errSparkColor(pct: number): string {
 // Err%: 0 soluk; sapmayan (<%1) nötr; ≥%1 warn, ≥%5 err — renk yalnız metinde,
 // dolgu yok; sayı her durumda yazılı.
 function ErrRateValue({ pct }: { pct: number }) {
-  if (!(pct > 0)) return <span className="cell-faint">{fmtFixed(pct, 2)}%</span>;
+  if (!(pct > 0)) return <span className="cell-faint">{fmtPct(pct, 2)}</span>;
   const tone = errorTone(pct);
-  return <span className={tone ? `cell-${tone}` : undefined}>{fmtFixed(pct, 2)}%</span>;
+  return <span className={tone ? `cell-${tone}` : undefined}>{fmtPct(pct, 2)}</span>;
 }
 
 const NO_VALUE = <span className="cell-faint">—</span>;

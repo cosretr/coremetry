@@ -8,7 +8,7 @@ import { DisclosureButton } from './ui/DisclosureButton';
 import type { LogRow, SpanRow, TraceAnalysis, TraceNode, TraceServiceSummary } from '@/lib/types';
 import { collectSubtreeIds, groupParentOf, clusterBadge, isServiceEntry, ancestorChain, expandForReveal, findRevealRow } from './traceWaterfall.tree';
 import { resolveResource } from '@/lib/otel/semconv';
-import { fmtNs, displaySpanName, sevClass, sevName } from '@/lib/utils';
+import { fmtNs, displaySpanName, sevClass, sevName, fmtMs } from '@/lib/utils';
 import { inkOn } from '@/lib/chartFmt';
 import { wfBarAreaPx, wfLabelPlacement, wfOutsideRightLeft } from './traceWaterfall.label';
 import { nameColWidth, NAME_MIN, NAME_MAX, INDENT_PX } from '@/lib/traceNameCol';
@@ -1056,7 +1056,7 @@ export function TraceWaterfall({
                   `end:   ${fmtClock(s.endTime)}\n` +
                   // v0.9.217 — the share moved here from the row's inline
                   // % label. Removing that label must not lose the number.
-                  `dur:   ${fmtNs(dur)} (${durMs.toFixed(2)}ms, ${durPctLabel}% of trace)` +
+                  `dur:   ${fmtNs(dur)} (${fmtMs(durMs)}, ${durPctLabel}% of trace)` +
                   (node ? `\nself:  ${fmtNs(node.selfNs)} (${dur > 0 ? Math.round((node.selfNs / dur) * 100) : 0}% of span)` : '')
                 }
                 style={{

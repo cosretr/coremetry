@@ -45,6 +45,8 @@ import { compareOffsetNs, ghostItemsFrom } from '@/lib/chart/compareParam';
 import { okErrorPoints } from '@/lib/chart/redBands';
 import { compareGhostLabel, liveGrid, overviewMetricGhosts, priorWindowEmpty } from './overviewCompareGhost';
 import { scopedChartTitle, scopeTitleTip } from './charts/scopeTitle';
+import { secondSeries, useSecondTrend } from '@/lib/secondTrend';
+import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { sumSeries } from './charts/throughputTotal';
 import { RouteMetricCards, useRouteMetrics } from './RouteMetricCards';
 // v0.9.708 — CorePanel LAZY: @grafana/* vendor ağırlığı (~126 KB gzip)
@@ -656,6 +658,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // tarafının ve onu üreten istemci-toplamının tüketicisi kalmadı; kalan
   // panel iki seriyi rol renkleriyle (success/error) çiziyor. (v0.9.845 —
   // o toplayıcı, sumNullableSeries, öksüz kalınca silindi.)
+  // ≤ 10 dk, trace kaynağı: OK / Errors çizgileri 1 saniyelik (lib/secondTrend.ts).
+  // Kıyas hayaleti ve cluster süzgecinde sayfanın kendi serisi çizilir.
+  const seconds = useSecondTrend(!metricMode && !ghostEnabled && !cluster && latencyQ.data
+    ? { kind: 'service', service, env, entry: !usingAllSpans } : null, from, to);
+  const sec = useMemo(() => secondSeries(seconds), [seconds]);
   const throughput = useMemo<ChartLine[]>(() => {
     // v0.9.253 — `lat` is the entry-scoped series when the service has entry
     // spans, and the all-span series when it doesn't (usingAllSpans). Reading
@@ -664,15 +671,15 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     // two different services stacked on one card.
     const ratePts = lat?.rate?.[0]?.points ?? [];
     const erPts = lat?.error_rate?.[0]?.points ?? [];
-    if (ratePts.length < 2) {
+    if (!sec && ratePts.length < 2) {
       // Tek nokta / veri yok — ayrıştıracak bir şey yok, ham hız çizilir.
       return [{ series: lat?.rate ?? [], color: 'var(--accent)', label: 'Toplam' }];
     }
-    const { ok, err } = okErrorPoints(ratePts, erPts);
+    const { ok, err } = sec ? { ok: sec.ok, err: sec.errors } : okErrorPoints(ratePts, erPts);
     const okLine: ChartLine = { series: [{ groupKey: [], points: ok }], color: 'var(--ok)', label: 'OK' };
     const errLine: ChartLine = { series: [{ groupKey: [], points: err }], color: 'var(--err)', label: 'Errors' };
     return [okLine, errLine];
-  }, [lat]);
+  }, [lat, sec]);
   // v0.10.316 — Failure rate hayaleti: aynı band matematiği, kaydırılmış pencere.
   const latGhost: Record<string, SpanMetricSeries[] | null | undefined> | undefined = ghostEnabled
     ? (metricMode ? metricRedGhostQ.data?.series : (usingAllSpans ? seriesGhostQ.data : latencyGhostQ.data)?.series)
@@ -1119,7 +1126,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
                eşiğini geri isteyen operatör için ayrı bir dilim. */
             <Suspense key="failure-rate-v2" fallback={<Spinner />}>
               <CorePanelMultiLazy
-                title={showHttpStatus ? tl('ov.httpStatusTitle', lang) : metricMode ? tl('ov.failTitleMetric', lang) : scopedChartTitle('Failure rate · trace', usingAllSpans, lang)}
+                title={showHttpStatus ? tl('ov.httpStatusTitle', lang) : metricMode ? tl('ov.failTitleMetric', lang) : dbTrendPanelTitle(scopedChartTitle('Failure rate · trace', usingAllSpans, lang), sec ? 1 : undefined, lang)}
                 menuExtra={doorway}
                 storageKey={showHttpStatus ? 'ov-http-status-v1' : 'ov-throughput-failure-v2'} height={RED_CHART_HEIGHT} unit="reqps" xRange={xRange}
                 loading={latStatus === 'loading' || (metricMode && httpStatusQ.isPending)}

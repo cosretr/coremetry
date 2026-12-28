@@ -1,7 +1,7 @@
 // lib/palette/pages — v0.10.1658 (etkileşim dilimi P2, plan §1.1). ⌘K sayfa
 // kataloğu ve sonuç satırı tipi; components/CommandPalette.tsx'ten (v0.5.162 →
 // v0.10.1653 gövdesi) AYNEN taşındı. Saf: bileşen importu yok.
-import { SETTINGS_TAB_INDEX } from '@/pages/settings/tabIndex';
+import { SETTINGS_TAB_INDEX, tabSearchAliases } from '@/pages/settings/tabIndex';
 import type { Action } from '@/lib/actions';
 import type { LocalActionId } from './localActions';
 import type { PaletteGroupId } from './groups';
@@ -46,6 +46,7 @@ export type PaletteResult = {
 // Profiling, External, Hosts, Events) ⌘K'da BİLEREK kalır — keşif
 // yüzeyi burasıdır.
 export const PAGES: PaletteResult[] = [
+  { kind: 'page', label: 'Right now',   navKey: 'nav.now', aliases: ['now', 'şu an', 'su an', 'home', 'broken'], hint: 'What is broken, since when, and what was released', to: '/now' },
   // Triage
   // v0.10.2486 dilim 2 — etiket nav.* (menüyle tek ad); eski adlar alias olarak aranabilir.
   { kind: 'page', label: 'Problems',    navKey: 'nav.inbox', aliases: ['inbox', 'problems', 'problemler', 'sorunlar'], hint: 'Unified triage queue', to: '/inbox' },
@@ -119,8 +120,8 @@ export function localizePages(t: (key: string) => string, isAdmin: boolean, inci
   // vaadi artık boş değil. Kaynak yaprak dizin (settings/tabIndex) —
   // bileşen import'u yok, bundle şişmez; alias = slug.
   const settings = SETTINGS_TAB_INDEX.map<PaletteResult>(tb => ({
-    kind: 'page', label: `Settings · ${tb.label}`, aliases: [tb.slug],
-    hint: 'Settings', to: `/settings/${tb.slug}`, adminOnly: true,
+    kind: 'page', label: `${t('user.settings')} · ${t(`setNav.${tb.slug}`)}`, aliases: tabSearchAliases(tb),
+    hint: t('user.settings'), to: `/settings/${tb.slug}`, adminOnly: true,
   }));
   return [...base, ...settings];
 }

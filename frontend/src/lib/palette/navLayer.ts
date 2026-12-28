@@ -18,7 +18,7 @@ const fill = (s: string, vars: Record<string, string>) =>
 export const SAVED_VIEW_ROUTES: Record<string, string> = {
   traces: '/traces', logs: '/logs', problems: '/problems', anomalies: '/anomalies',
   messaging: '/messaging', endpoints: '/endpoints', slowqueries: '/databases/slow-queries',
-  databases: '/databases', inbox: '/inbox', explore: '/explore', services: '/services',
+  databases: '/databases', inbox: '/inbox', explore: '/explore', services: '/services', metrics: '/metrics',
 };
 
 /** Boş sorguda gösterilen kayıtlı görünüm sayısı (sabitli önce — sunucu sırası). */

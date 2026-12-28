@@ -95,7 +95,7 @@ describe('/endpoints listesi — Traces pivotu (v0.10.1117)', () => {
   it('şekil kipi: satır Traces bağlantısı http.route_shape = <şekil>; ⚠ alarm yok', async () => {
     m.rowPath = '/users/:id';
     await mount('/endpoints?shape=1&range=1h', 'list');
-    const links = linkByText('Traces');
+    const links = linkByText('Trace');
     expect(links).toHaveLength(1);
     const href = links[0].getAttribute('href')!;
     expect(href.startsWith('/traces?')).toBe(true);
@@ -107,7 +107,7 @@ describe('/endpoints listesi — Traces pivotu (v0.10.1117)', () => {
   it('ham kip (kontrol): bugünkü http.route = <rota> ve ⚠ alarm', async () => {
     m.rowPath = '/users/8421';
     await mount('/endpoints?range=1h', 'list');
-    const href = linkByText('Traces')[0].getAttribute('href')!;
+    const href = linkByText('Trace')[0].getAttribute('href')!;
     expect(chipsOf(href)).toEqual([{ k: 'http.route', op: '=', v: ['/users/8421'] }]);
     expect(alertButtons()).toHaveLength(1);
   });
@@ -115,7 +115,7 @@ describe('/endpoints listesi — Traces pivotu (v0.10.1117)', () => {
   it('RPC sekmesi: name = <span adı> (+ servis), http.route YOK', async () => {
     m.rowPath = 'orders.v1.Orders/Get';
     await mount('/endpoints?entry=rpc&range=1h', 'list');
-    const href = linkByText('Traces')[0].getAttribute('href')!;
+    const href = linkByText('Trace')[0].getAttribute('href')!;
     expect(chipsOf(href)).toEqual([{ k: 'name', op: '=', v: ['orders.v1.Orders/Get'] }]);
     expect(new URL(href, 'http://x').searchParams.get('service')).toBe('svc-orders');
   });
@@ -125,7 +125,7 @@ describe('/endpoint detay — Traces pivotu (v0.10.1117; Explore v0.10.2210\'da 
   it('sig=1: iki bağlantı da http.route_shape = <şekil>', async () => {
     m.rowPath = '/users/:id';
     await mount(`/endpoint?service=svc-orders&path=${encodeURIComponent('/users/:id')}&sig=1&range=1h`, 'detail');
-    const traces = linkByText('Traces')[0].getAttribute('href')!;
+    const traces = linkByText('Trace')[0].getAttribute('href')!;
     expect(chipsOf(traces)).toEqual([{ k: 'http.route_shape', op: '=', v: ['/users/:id'] }]);
     expect(linkByText('Explore')).toHaveLength(0); // v0.10.2210 — Explore düğmesi kalktı
   });
@@ -133,7 +133,7 @@ describe('/endpoint detay — Traces pivotu (v0.10.1117; Explore v0.10.2210\'da 
   it('entry=rpc: iki bağlantı da name = <span adı>', async () => {
     m.rowPath = 'orders.v1.Orders/Get';
     await mount(`/endpoint?service=svc-orders&path=${encodeURIComponent('orders.v1.Orders/Get')}&entry=rpc&range=1h`, 'detail');
-    expect(chipsOf(linkByText('Traces')[0].getAttribute('href')!))
+    expect(chipsOf(linkByText('Trace')[0].getAttribute('href')!))
       .toEqual([{ k: 'name', op: '=', v: ['orders.v1.Orders/Get'] }]);
     expect(linkByText('Explore')).toHaveLength(0);
   });

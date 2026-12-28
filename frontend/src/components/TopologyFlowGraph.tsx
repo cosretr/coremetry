@@ -4,7 +4,7 @@ import { ROW_PITCH } from '@/lib/topoLayout';
 import { bfsBarycenterLayout, routeKind } from '@/lib/topoBfsLayout';
 import { reachPath } from '@/lib/topoReach';
 import type { ServiceMap, ServiceMapNode, ServiceMapEdge } from '@/lib/types';
-import { isMessagingDep, fmtNum } from '@/lib/utils';
+import { isMessagingDep, fmtNum, fmtPct } from '@/lib/utils';
 import { edgeWeights } from '@/lib/edgeWeight';
 import { edgePathD, lanePathD, pathArrow, cubicD, cubicArrow, type TopoPt, type EdgeArrow } from '@/lib/topoArrow';
 import { fitViewport, readableFit, zoomAt, zoomRange, READABLE_MIN_K, type Viewport } from '@/lib/topoViewport';
@@ -13,9 +13,11 @@ import { Button } from '@/components/ui/Button';
 import { useServicesMetadata } from '@/lib/queries';
 import { seriesPalette } from '@/lib/chartFmt';
 import { useThemeTick } from '@/lib/useThemeTick';
-import { useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import { duration } from '@/lib/format/duration';
+import { errorTone } from '@/lib/format/tone';
+import { ratePerMinText } from '@/lib/topoRate';
 import {
   foldTopology, defaultCollapsed, parseNsFold, encodeNsFold,
   isNsNode, nsOfNodeId,
@@ -23,7 +25,7 @@ import {
 import { serviceBands, dependencyBands, bandServiceCounts } from '@/lib/topoBands';
 import {
   focusColumnLayout, focusPath, edgeVisibility, focusColumnLabel,
-  isMoreNode, moreNodeCol, HEADER_H, noCallersHeader, NO_CALLERS_LABEL, PILL_W, type EdgeClass,
+  isMoreNode, moreNodeCol, HEADER_H, noCallersHeader, noCallersLabel, PILL_W, type EdgeClass,
 } from '@/lib/topoFocusLayout';
 import {
   gatherPinned, pillBounds, pinSwitchShift, revealPanBeside, fitGatheredChips, chipWidth, chipCompactText, CHIP_ERR_FRAC, CHIP_FONT, PILL_CHROME, type GatheredLayout, type TopoRect,
@@ -151,6 +153,8 @@ export function TopologyFlowGraph({
    */
   occluder?: HTMLElement | null;
 }) {
+  const lang = useLang();
+  const tn = useT();
   const focusMode = !!columns && !!focus;
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
@@ -219,8 +223,8 @@ export function TopologyFlowGraph({
   // (katlama sonrası `data.nodes`) — bu yüzden TopologyFlowGraph'ın her
   // çağrı yeri (/service-map ve servis Topology sekmesi) aynı yoldan geçer.
   const depPills = useMemo(
-    () => depPillLinesMap(data.nodes, n => depLabel(n.kind!)),
-    [data.nodes],
+    () => depPillLinesMap(data.nodes, n => depLabel(n.kind!, lang)),
+    [data.nodes, lang],
   );
   const writeFold = (next: ReadonlySet<string>) => setParams(prev => {
     const p = new URLSearchParams(prev);
@@ -657,8 +661,6 @@ export function TopologyFlowGraph({
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- volOf yalnız weightOf'a bağlı
   }, [focusMode, renderedEdges, edgeGeom, showSecondary, weightOf]);
-  const lang = useLang();
-  const tn = useT();
   const markId = 'tm' + useId().replace(/[^A-Za-z0-9_-]/g, '');
   // Düğüm özeti (odak kipi): çağrı/dk düğümün kendi oranı (yoksa gelen
   // kenarların toplamı), p99 = gelen kenarların en büyüğü (yoksa giden).
@@ -716,12 +718,12 @@ export function TopologyFlowGraph({
   // Odak kipi chip yazısı (JSX ile aynı içerik): tam ve kısa (hız; hata ≥ %1 ise + hata).
   const chipText = (e: ServiceMapEdge) => {
     const ef = errFracOf(e);
-    const rate = `${fmtNum(Math.round(e.rate ?? 0))}${tn('topo.perMin')}`;
+    const rate = `${ratePerMinText(e.rate, lang)}${tn('topo.perMin')}`;
     const pct = percent(ef, lang, { from: 'ratio' });
     const d = dPctOf(e);
     return {
       full: `${rate} · ${pct} · p99 ${duration(e.p99Ms, lang)}` +
-        (d != null && Math.abs(d) >= 5 ? ` · Δ${d > 0 ? '+' : ''}${Math.round(d)}%` : ''),
+        (d != null && Math.abs(d) >= 5 ? ` · Δ${d > 0 ? '+' : ''}${percent(d, lang, { from: 'pct', digits: 0 })}` : ''),
       compact: chipCompactText(rate, pct, ef),
     };
   };
@@ -815,11 +817,13 @@ export function TopologyFlowGraph({
           // ayrışır (hatalı olsa bile "yeni" bilgisi kaybolmasın).
           const stroke = errorish ? 'var(--err)' : e.isNew ? 'var(--accent2)' : hot ? 'var(--accent)' : 'var(--border-strong)';
           const newDash = e.isNew ? NEW_EDGE_DASH : undefined;
-          // v0.10.2491 — odak kipi rengi yalnız SAPAN kenarda (hata ≥%1 >
-          // p99 > 1 sn > yeni > vurgu > nötr); ok ucu aynı tonun marker'ı.
+          // v0.10.2491 — odak kipi rengi yalnız SAPAN kenarda (hata ≥ %5 >
+          // hata ≥ %1 ya da p99 > 1 sn > yeni > vurgu > nötr); ok ucu aynı
+          // tonun marker'ı. 2026-12-28: eşik kutu noktası ve lejantla aynı.
+          const pairErr = Math.max(errFracOf(e), errFracOf(re.reverse));
           const tone: EdgeTone | null = focusMode
-            ? (Math.max(errFracOf(e), errFracOf(re.reverse)) >= ERR_EDGE_FRAC ? 'err'
-              : Math.max(e.p99Ms ?? 0, re.reverse?.p99Ms ?? 0) > SLOW_EDGE_MS ? 'warn'
+            ? (errToneOf(pairErr) === 'err' ? 'err'
+              : errToneOf(pairErr) === 'warn' || Math.max(e.p99Ms ?? 0, re.reverse?.p99Ms ?? 0) > SLOW_EDGE_MS ? 'warn'
               : e.isNew ? 'new' : hot ? 'hi' : 'neu')
             : null;
           const paint = tone ? EDGE_TONE[tone] : stroke;
@@ -867,14 +871,14 @@ export function TopologyFlowGraph({
               className={(back ? 'topo-edge-flow back' : 'topo-edge-flow') + live}
               style={{ animationDuration: `${(2.8 - 1.8 * t).toFixed(2)}s`, transition: 'opacity 120ms, stroke 120ms, stroke-width 120ms', strokeDasharray: newDash }}>
               <title>
-                {`${e.caller} → ${e.callee}\n${e.traceCount} traces · ${e.spanCount} spans` +
-                  (e.errorCount > 0 ? ` · ${e.errorCount} errors` : '') +
-                  (re.reverse ? `\n${re.reverse.caller} → ${re.reverse.callee} (çift yönlü)` : '') +
-                  (fwdBundle > 1 ? `\n${fwdBundle} kenar demetlendi (katlı grup)` : '') +
-                  (revBundle > 1 ? `\n${revBundle} kenar demetlendi (ters yön, katlı grup)` : '') +
-                  (back ? '\n↺ döngü kenarı (sağdan sola)' : '') +
-                  (g.cls && g.cls !== 'flow' ? `\n${SECONDARY_LABEL[g.cls]}` : '') +
-                  (e.isNew ? '\n[NEW since baseline]' : '')}
+                {`${e.caller} → ${e.callee}\n${tf('topo.edge.counts', lang, { tr: e.traceCount, sp: e.spanCount })}` +
+                  (e.errorCount > 0 ? ` · ${tf('topo.edge.errors', lang, { e: e.errorCount })}` : '') +
+                  (re.reverse ? `\n${re.reverse.caller} → ${re.reverse.callee} (${tn('topo.edge.both')})` : '') +
+                  (fwdBundle > 1 ? `\n${tf('topo.edge.bundled', lang, { c: fwdBundle })}` : '') +
+                  (revBundle > 1 ? `\n${tf('topo.edge.bundledRev', lang, { c: revBundle })}` : '') +
+                  (back ? `\n${tn('topo.edge.cycle')}` : '') +
+                  (g.cls && g.cls !== 'flow' ? `\n${tn(SECONDARY_LABEL_KEY[g.cls])}` : '') +
+                  (e.isNew ? `\n${tn('topo.edge.new')}` : '')}
               </title>
             </path>
             {arrows.map((ar, j) => (
@@ -922,10 +926,10 @@ export function TopologyFlowGraph({
           style={{ left: h.x + 10, top: h.y + 6, color: h.color }}
           // eslint-disable-next-line ui/no-raw-element -- tuval üstü hull etiketi: .topo-nshdr boyar ve pan istisnası closest('.topo-nshdr') ile; DisclosureButton dolgu/hover'ı etiket çerçevesiyle çakışır
           role="button" tabIndex={0}
-          title={`ns: ${h.ns} — tıkla: ${h.n} servisi tek karta katla`}
+          title={tf('topo.ns.collapseTitle', lang, { ns: h.ns, c: h.n })}
           onClick={() => collapseNs(h.ns)}
           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') collapseNs(h.ns); }}>
-          ns: {h.ns} · {h.n} svc <span className="caret">▾</span>
+          ns: {h.ns} · {tf('topo.svcCount', lang, { c: h.n })} <span className="caret">▾</span>
         </div>
       ))}
 
@@ -958,20 +962,20 @@ export function TopologyFlowGraph({
             return (
               <div key={`chip-${i}`} className={'topo-chip v2' + (hot ? ' hot' : '')}
                 style={{ left: fit.x, top: fit.y }} title={chipText(e).full}>
-                {fmtNum(Math.round(e.rate ?? 0))}{tn('topo.perMin')}
-                {ef >= CHIP_ERR_FRAC && <>{' · '}<span className={ef >= ERR_EDGE_FRAC ? 'chip-err' : undefined}>{percent(ef, lang, { from: 'ratio' })}</span></>}
+                {ratePerMinText(e.rate, lang)}{tn('topo.perMin')}
+                {ef >= CHIP_ERR_FRAC && <>{' · '}<span className={errPartClass(ef, 'chip')}>{percent(ef, lang, { from: 'ratio' })}</span></>}
               </div>
             );
           }
           return (
             <div key={`chip-${i}`} className={'topo-chip v2' + (hot ? ' hot' : '')}
               style={{ left: fit?.x ?? m.x, top: fit?.y ?? m.y }}>
-              {fmtNum(Math.round(e.rate ?? 0))}{tn('topo.perMin')} · <span className={ef >= ERR_EDGE_FRAC ? 'chip-err' : undefined}>{percent(ef, lang, { from: 'ratio' })}</span>
+              {ratePerMinText(e.rate, lang)}{tn('topo.perMin')} · <span className={errPartClass(ef, 'chip')}>{percent(ef, lang, { from: 'ratio' })}</span>
               {' · '}<span className={(e.p99Ms ?? 0) > SLOW_EDGE_MS ? 'chip-slow' : undefined}>p99 {duration(e.p99Ms, lang)}</span>
               {dPct != null && Math.abs(dPct) >= 5 && (
                 <span style={{ color: dPct > 0 ? 'var(--err)' : 'var(--text2)' }}
-                  title={`p99 önceki pencereye göre ${dPct > 0 ? 'kötüleşti' : 'iyileşti'}`}>
-                  {' '}· Δ{dPct > 0 ? '+' : ''}{Math.round(dPct)}%
+                  title={tn(dPct > 0 ? 'topo.p99Worse' : 'topo.p99Better')}>
+                  {' '}· Δ{dPct > 0 ? '+' : ''}{percent(dPct, lang, { from: 'pct', digits: 0 })}
                 </span>
               )}
             </div>
@@ -980,30 +984,30 @@ export function TopologyFlowGraph({
         return (
           <div key={`chip-${i}`} className={'topo-chip' + (hot ? ' hot' : '')}
             style={{ left: m.x, top: m.y }}>
-            {fmtNum(Math.round(e.rate ?? 0))}/dk · p99 {fmtMs(e.p99Ms)}
-            {errPct >= 1 && <span className="chip-err"> · {errPct.toFixed(1)}% err</span>}
+            {ratePerMinText(e.rate, lang)}{tn('topo.perMin')} · p99 {fmtMs(e.p99Ms)}
+            {errPct >= 1 && <span className={errPartClass(errPct / 100, 'chip')}> · {fmtPct(errPct, 1)} {tn('topo.err')}</span>}
             {dPct != null && Math.abs(dPct) >= 5 && (
               <span style={{ color: dPct > 0 ? 'var(--err)' : 'var(--text2)' /* v0.10.929 (K5) — iyileşme nötr */ }}
-                title={`p99 önceki pencereye göre ${dPct > 0 ? 'kötüleşti' : 'iyileşti'}`}>
-                {' '}· Δ{dPct > 0 ? '+' : ''}{dPct.toFixed(0)}%
+                title={tn(dPct > 0 ? 'topo.p99Worse' : 'topo.p99Better')}>
+                {' '}· Δ{dPct > 0 ? '+' : ''}{fmtPct(dPct, 0)}
               </span>
             )}
           </div>
         );
       })}
 
-      {/* v0.10.1294 — sütun başlıkları ("Çağıranlar · 2 hop" … "Bağımlılıklar")
+      {/* v0.10.1294 — sütun başlıkları ("Çağıranlar · 2 adım" … "Bağımlılıklar")
           + ns ayraç etiketleri; dekor, pointer-events yok. */}
       {shownLayout?.columns.map(c => (
         <div key={`colhdr-${c.col}`} className="topo-colhdr" style={{ left: c.x, top: HEADER_H / 2 }}>
-          {focusColumnLabel(c.col)}{c.col !== 0 ? ` · ${c.count}` : ''}
+          {focusColumnLabel(c.col, lang)}{c.col !== 0 ? ` · ${c.count}` : ''}
         </div>
       ))}
       {/* v0.10.1307 — çağıran tarafı hiç yer almıyor; boşluk "eksik" diye
           okunmasın diye odağın solunda tek soluk not. */}
       {noCallers && (
         <div className="topo-colhdr topo-colhdr-empty" style={{ left: noCallers.x, top: HEADER_H / 2, width: noCallers.w }}>
-          {NO_CALLERS_LABEL}
+          {noCallersLabel(lang)}
         </div>
       )}
       {shownLayout?.brackets.map(b => (
@@ -1020,27 +1024,29 @@ export function TopologyFlowGraph({
         // (?texp=, FocusedNeighborhood). Hover inspector'a girmez.
         if (isMoreNode(n.service)) {
           const c = moreNodeCol(n.service);
+          const more = moreLabel(n.subkind, lang);
           // v0.10.1392 — kompakt (sohbet) kipte açılacak veri yok (sunucu
           // kesti): tıklanamaz etiket, tümü Topology sekmesinde.
           if (compact && !onExpandColumn) {
             return (
               <span key={n.service} className="topo-more badge b-gray" style={{ left: p.x, top: p.y }}
-                title={`${n.subkind ?? ''} — tümü Topology sekmesinde`}>
-                {n.subkind ?? '+ more'}
+                title={tf('topo.moreCompactTitle', lang, { label: more })}>
+                {more}
               </span>
             );
           }
           return (
             <Button key={n.service} variant="secondary" size="xs" className="topo-more"
               style={{ left: p.x, top: p.y }}
-              title={`${n.subkind ?? ''} — bu sütundaki tüm düğümleri göster (kenarlar yüklü, yeni istek yok)`}
+              title={tf('topo.moreTitle', lang, { label: more })}
               onClick={() => onExpandColumn?.(c)}>
-              {n.subkind ?? '+ more'} ▸
+              {more} ▸
             </Button>
           );
         }
         const dim = active && !active.has(n.service);
-        const level = n.errorRate > 0.05 ? 'red' : n.errorRate > 0.01 ? 'amber' : 'green';
+        const nodeTone = errToneOf(n.errorRate);
+        const level = nodeTone === 'err' ? 'red' : nodeTone === 'warn' ? 'amber' : 'green';
         // v0.8.447 — katlı namespace süper-düğümü: tıkla → genişlet.
         // onSelectNode ÇAĞRILMAZ (drawer servis bekler); hover sönümü
         // ve sağlık noktası normal düğümle aynı dilde çalışır.
@@ -1057,7 +1063,7 @@ export function TopologyFlowGraph({
               }}
               // eslint-disable-next-line ui/no-raw-element -- graf düğüm kartı (katlı ns): konumlu .topo-node pill'i, blok içerik; pan istisnası closest('.topo-node') — düğme atomu değil
               role="button" tabIndex={0}
-              aria-label={`namespace ${ns} — genişlet`}
+              aria-label={tf('topo.ns.expandAria', lang, { ns })}
               onMouseEnter={() => onHoverNode(n.service)}
               onMouseLeave={() => onHoverNode(null)}
               // Hover'ı genişletmeden ÖNCE temizle — pill unmount olunca
@@ -1067,15 +1073,15 @@ export function TopologyFlowGraph({
                 if (e.key === 'Enter' || e.key === ' ') { onHoverNode(null); expandNs(ns); }
               }}
               title={
-                `ns: ${ns} — ${g?.members.length ?? 0} servis (tıkla: genişlet)\n` +
+                `${tf('topo.ns.expandTitle', lang, { ns, c: g?.members.length ?? 0 })}\n` +
                 (g?.members.join('\n') ?? '')
               }>
               <span className={`topo-dot ${level}`} />
               <div style={{ minWidth: 0 }}>
                 <div className="topo-name" style={{ color: nsHue }}>{ns} ▸</div>
                 <div className="topo-sub">
-                  {g?.members.length ?? 0} svc · {n.spanCount.toLocaleString()} span
-                  {n.errorRate > 0.01 ? ` · ${(n.errorRate * 100).toFixed(1)}% err` : ''}
+                  {tf('topo.svcCount', lang, { c: g?.members.length ?? 0 })} · {n.spanCount.toLocaleString()} span
+                  {n.errorRate > 0.01 ? ` · ${fmtPct(n.errorRate * 100, 1)} ${tn('topo.err')}` : ''}
                 </div>
               </div>
             </div>
@@ -1114,7 +1120,7 @@ export function TopologyFlowGraph({
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { setHoverEdge(null); onSelectNode(n.service); } }}
             title={
               `${n.service}${n.kind ? ` · ${n.kind}` : ''}\n` +
-              `${n.spanCount.toLocaleString()} spans · ${(n.errorRate * 100).toFixed(2)}% error` +
+              tf('topo.node.counts', lang, { sp: n.spanCount.toLocaleString(), p: fmtPct(n.errorRate * 100, 2) }) +
               (n.dbName ? `\ndb.name: ${n.dbName}` : '') +
               (n.cluster ? `\ncluster: ${n.cluster}` : '') +
               (n.env ? `\nenv: ${n.env}` : '') +
@@ -1149,7 +1155,7 @@ export function TopologyFlowGraph({
                 const p99 = st ? (st.inP99 || st.outP99) : 0;
                 return (
                   <div className="topo-sum">
-                    {fmtNum(Math.round(rate))}{tn('topo.perMin')} · <span className={n.errorRate >= ERR_EDGE_FRAC ? 'sum-err' : undefined}>{percent(n.errorRate, lang, { from: 'ratio' })}</span>
+                    {ratePerMinText(rate, lang)}{tn('topo.perMin')} · <span className={errPartClass(n.errorRate, 'sum')}>{percent(n.errorRate, lang, { from: 'ratio' })}</span>
                     {' · '}<span className={p99 > SLOW_EDGE_MS ? 'sum-slow' : undefined}>{duration(p99 || null, lang)}</span>
                   </div>
                 );
@@ -1178,20 +1184,20 @@ export function TopologyFlowGraph({
           namespace'i katlar; buradan tek tıkla ?nsfold=- (hiçbiri katlı değil). */}
       {!focusMode && groups.length > 0 && (
         <div className="topo-foldbar">
-          <span>{groups.length} namespace katlı</span>
+          <span>{tf('topo.foldCount', lang, { c: groups.length })}</span>
           <Button variant="ghost" size="xs" onClick={() => { onHoverNode(null); expandAll(); }}
-            title="Katlı tüm namespace'leri aç (?nsfold=-)">
-            Tümünü aç
+            title={tn('topo.expandAllTitle')}>
+            {tn('topo.expandAll')}
           </Button>
         </div>
       )}
 
       {/* v0.8.296 — zoom kontrolleri (transform DIŞINDA, sabit köşe); kompakt kipte yok */}
       {!compact && <div className="topo-zoomctl">
-        <Button variant="secondary" size="sm" aria-label="Yakınlaştır" title="Zoom in" onClick={() => zoomStep(1.3)}>+</Button>
+        <Button variant="secondary" size="sm" aria-label={tn('topo.zoomIn')} title={tn('topo.zoomIn')} onClick={() => zoomStep(1.3)}>+</Button>
         <span className="pct">{Math.round(vp.k * 100)}%</span>
-        <Button variant="secondary" size="sm" aria-label="Uzaklaştır" title="Zoom out" onClick={() => zoomStep(1 / 1.3)}>−</Button>
-        <Button variant="secondary" size="sm" aria-label="Sığdır" title="Fit"
+        <Button variant="secondary" size="sm" aria-label={tn('topo.zoomOut')} title={tn('topo.zoomOut')} onClick={() => zoomStep(1 / 1.3)}>−</Button>
+        <Button variant="secondary" size="sm" aria-label={tn('topo.fit')} title={tn('topo.fit')}
           onClick={() => setVp(fitViewport(layoutW, layoutH, wrapRef.current?.clientWidth ?? width, height))}>⛶</Button>
       </div>}
     </div>
@@ -1205,7 +1211,13 @@ type EdgeTone = 'err' | 'warn' | 'new' | 'hi' | 'neu';
 const EDGE_TONE: Record<EdgeTone, string> = {
   err: 'var(--err)', warn: 'var(--warn-solid)', new: 'var(--accent2)', hi: 'var(--text2)', neu: 'var(--border-strong)',
 };
-const ERR_EDGE_FRAC = 0.01;   // kenar/düğüm hata oranı ≥ %1 → --err
+// 2026-12-28 — tek eşik (lib/format/tone): hata ≥ %5 kırmızı, ≥ %1 sarı. Kenar
+// %1'de kırmızı oluyordu; lejant ve kutunun noktası ise kırmızıyı %5'te yakıyor.
+const errToneOf = (frac: number) => errorTone(frac * 100);
+const errPartClass = (frac: number, part: 'chip' | 'sum') => {
+  const tone = errToneOf(frac);
+  return tone === 'err' ? `${part}-err` : tone === 'warn' ? `${part}-slow` : undefined;
+};
 const SLOW_EDGE_MS = 1000;    // p99 > 1 sn → --warn-solid
 const DIM_OPACITY = 0.18;     // vurgu dışı kenar (düğüm: .topo.focus-cols .topo-node.dim)
 /** Kenarın 0..1 hata oranı: MV yolunda errorRate, örneklenmiş yolda sayaçlardan. */
@@ -1263,11 +1275,15 @@ function textWidth(text: string, font: { weight: number; px: number }): number {
   measureCtx.font = `${font.weight} ${font.px}px ${getComputedStyle(document.body).fontFamily || 'sans-serif'}`;
   return Math.ceil(measureCtx.measureText(text).width);
 }
-const SECONDARY_LABEL: Record<Exclude<EdgeClass, 'flow'>, string> = {
-  peer: '↕ aynı sütun içi çağrı (yan bağlantı)',
-  skip: '⇢ sütun atlayan çağrı (yan bağlantı)',
-  back: '↺ döngü kenarı (yan bağlantı)',
+const SECONDARY_LABEL_KEY: Record<Exclude<EdgeClass, 'flow'>, string> = {
+  peer: 'topo.edge.peer', skip: 'topo.edge.skip', back: 'topo.edge.back',
 };
+// "+N more" düğümünün adı veride İngilizce gelir (capPerColumn ve sunucu); çizerken dile çevrilir.
+function moreLabel(name: string | undefined, lang: Lang): string {
+  if (!name) return t('topo.moreAny', lang);
+  const m = /^\+(\d+) more$/.exec(name);
+  return m ? tf('topo.more', lang, { c: m[1] }) : name;
+}
 
 function displayLabel(n: ServiceMapNode): string {
   return n.subkind || n.service.replace(/^(db|queue|ext):/, '');
@@ -1279,11 +1295,11 @@ function fmtMs(ms: number): string {
   if (ms >= 1000) return (ms / 1000).toFixed(ms >= 10_000 ? 0 : 1) + 's';
   return Math.round(ms) + 'ms';
 }
-function depLabel(kind: string): string {
+function depLabel(kind: string, lang: Lang): string {
   switch (kind) {
-    case 'db': return 'database';
-    case 'queue': return 'queue';
-    case 'external': return 'dış bağımlılık';
+    case 'db': return t('pg.type.database', lang);
+    case 'queue': return t('pg.type.queue', lang);
+    case 'external': return t('topo.dep.external', lang);
     default: return kind;
   }
 }

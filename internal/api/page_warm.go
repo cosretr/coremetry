@@ -184,6 +184,7 @@ var pageWarmRegistry = []pageWarmPage{
 	{Name: "services", Job: "page-warm-services", Envs: true, Requests: servicesWarmReqs},
 	{Name: "endpoints", Job: "page-warm-endpoints", Requests: endpointsWarmReqs},
 	{Name: "databases", Job: "page-warm-databases", Requests: databasesWarmReqs},
+	{Name: "now", Job: "page-warm-now", OnVisit: true, Requests: nowWarmReqs},       // now_page.go
 	{Name: "hosts", Job: "page-warm-hosts", OnVisit: true, Requests: hostsWarmReqs}, // en sonda: en uzun okuma
 }
 

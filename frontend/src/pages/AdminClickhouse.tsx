@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Spinner, Empty } from '@/components/Spinner';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import { api, apiErrorDetail } from '@/lib/api';
-import { fmtNum, fmtBytes, fmtClock, tsLong } from '@/lib/utils';
+import { fmtNum, fmtBytes, fmtClock, tsLong, fmtMs, fmtPct } from '@/lib/utils';
 import { useClickhouseHealth, useCHCoordinators, useDDLQueueHealth } from '@/lib/queries';
 import { useQuery } from '@tanstack/react-query';
 import { bucketBars, fleetVerdict, lossVerdict, nameTone, pctOf, rawHostLabel, sortRawHosts, staleVerdict } from './adminch/traceHealth'; // v0.10.757, ham sayım v0.10.823
@@ -697,8 +697,8 @@ export function CoordinatorPanel() {
                 <td className="num">{fmtNum(c.other)}</td>
                 <td className="num">{fmtNum(c.readRows)}</td>
                 <td className="num">{c.memoryMB.toFixed(0)} MB</td>
-                <td className="num">{c.p50Ms.toFixed(0)} ms</td>
-                <td className="num">{c.p95Ms.toFixed(0)} ms</td>
+                <td className="num">{fmtMs(c.p50Ms)}</td>
+                <td className="num">{fmtMs(c.p95Ms)}</td>
                 <td className="num">{fmtUptime(c.uptimeS)}</td>
               </tr>
             ))}
@@ -814,7 +814,7 @@ export default function AdminClickhousePage() {
                           {fmtClock(q.eventTimeNs / 1e6)}
                         </td>
                         <td className="mono cell-muted">{q.user || '—'}</td>
-                        <td className="num">{q.elapsedMs.toFixed(0)} ms</td>
+                        <td className="num">{fmtMs(q.elapsedMs)}</td>
                         <td className="num">{q.memoryMb.toFixed(0)} MB</td>
                         <td className="num">{fmtNum(q.readRows)}</td>
                         <td className="mono" title={q.query}>
@@ -839,7 +839,7 @@ export default function AdminClickhousePage() {
                         <td className="mono">{m.database}</td>
                         <td className="mono">{m.table}</td>
                         <td className="num">{m.elapsedSec.toFixed(1)}s</td>
-                        <td className="num">{m.progressPct.toFixed(0)}%</td>
+                        <td className="num">{fmtPct(m.progressPct, 0)}</td>
                         <td className="num">{fmtNum(m.rowsRead)}</td>
                         <td className="num">{fmtBytes(m.mergedSizeBytes)}</td>
                       </tr>
@@ -2371,8 +2371,8 @@ function TraceHealthPanel() {
           <div style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
               <b>Kapsama</b>
-              <span className={`badge ${rootTone(rootPct ?? 0)}`} title="Tam kök span'ı olan trace oranı (son 5 dk)">tam kök {rootPct === null ? '—' : `${rootPct.toFixed(1)}%`}</span>
-              <span className={`badge ${rootTone(entryPct ?? 0)}`} title="Tam kök ya da giriş span'i olan trace oranı">giriş kökü {entryPct === null ? '—' : `${entryPct.toFixed(1)}%`}</span>
+              <span className={`badge ${rootTone(rootPct ?? 0)}`} title="Tam kök span'ı olan trace oranı (son 5 dk)">tam kök {rootPct === null ? '—' : fmtPct(rootPct, 1)}</span>
+              <span className={`badge ${rootTone(entryPct ?? 0)}`} title="Tam kök ya da giriş span'i olan trace oranı">giriş kökü {entryPct === null ? '—' : fmtPct(entryPct, 1)}</span>
             </div>
             {kv('kök tanımı', data.coverage.def === 'entry' ? 'giriş kökü' : 'tam kök')}
             {kv('trace (son 5 dk)', `${fmtNum(data.coverage.traces)}${data.coverage.source ? ` · ${data.coverage.source}` : ''}`)}
@@ -2384,7 +2384,7 @@ function TraceHealthPanel() {
           <div style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
               <b>Ad kalitesi</b>
-              <span className={`badge ${nameTone(barePct)}`} title="Adı yalnız HTTP fiili olan span payı (listede route ile gösterilir, v0.10.756)">çıplak fiil {barePct === null ? '—' : `${barePct.toFixed(1)}%`}</span>
+              <span className={`badge ${nameTone(barePct)}`} title="Adı yalnız HTTP fiili olan span payı (listede route ile gösterilir, v0.10.756)">çıplak fiil {barePct === null ? '—' : fmtPct(barePct, 1)}</span>
             </div>
             {kv('span (24 sa)', fmtNum(data.names.totalSpans))}
             {kv('çıplak fiil adlı', fmtNum(data.names.bareMethodSpans))}
@@ -2479,10 +2479,10 @@ function RootCoveragePanel() {
               kaynak: {data.source === 'spans' ? 'spans' : 'MV'}
             </span>
             <span className={`badge ${rootTone(pct ?? 0)}`} title="Tam kök span'ı olan trace oranı (tüm giriş servisleri)">
-              tam kök {pct === null ? '—' : `${pct.toFixed(1)}%`}
+              tam kök {pct === null ? '—' : fmtPct(pct, 1)}
             </span>
             <span className={`badge ${rootTone(entryPct ?? 0)}`} title="Tam kök ya da giriş span'i olan trace oranı (giriş kökü tanımı)">
-              giriş kökü {entryPct === null ? '—' : `${entryPct.toFixed(1)}%`}
+              giriş kökü {entryPct === null ? '—' : fmtPct(entryPct, 1)}
             </span>
             {data.capped && <span className="badge b-warn">ilk 200 giriş servisi</span>}
           </>
@@ -2503,9 +2503,9 @@ function RootCoveragePanel() {
                     </td>
                     <td className="num">{fmtNum(r.traces)}</td>
                     <td className="num">{fmtNum(r.traces - r.withRoot)}</td>
-                    <td className="num"><span className={`badge ${rootTone(p)}`}>{p.toFixed(1)}%</span></td>
+                    <td className="num"><span className={`badge ${rootTone(p)}`}>{fmtPct(p, 1)}</span></td>
                     <td className="num"><span className={`badge ${rootTone(r.traces ? (entryRootOf(r) / r.traces) * 100 : 0)}`}>
-                      {(r.traces ? (entryRootOf(r) / r.traces) * 100 : 0).toFixed(1)}%</span></td>
+                      {fmtPct(r.traces ? (entryRootOf(r) / r.traces) * 100 : 0, 1)}</span></td>
                   </tr>
                 );
               })}

@@ -18,7 +18,8 @@ import { RecurringMarker } from '@/features/anomalies/RecurringMarker'; // v0.10
 import { Spinner, Empty } from '@/components/Spinner';
 import { serviceHref } from '@/lib/serviceHref';
 import { SvcBadge } from '@/components/traces/shared'; // v0.10.1328 — Traces Service kolonuyla aynı hap
-import { fmtDateTime, fmtNum, fmtDurShort } from '@/lib/utils';
+import { fmtDateTime, fmtNum, fmtDurShort, fmtMs } from '@/lib/utils';
+import { percent } from '@/lib/format/percent';
 import { useRolloutDetail, useEntityClusters } from '@/lib/queries';
 import { CopyButton } from '@/components/CopyButton';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
@@ -29,8 +30,7 @@ import { useMemo } from 'react';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2304 — çekmece metinleri arayüz dilinde (TR aynı)
 import { OrigLang } from '@/features/anomalies/OrigLang';
 
-function pct(n: number, lang: Lang = 'tr') { return lang === 'tr' ? `%${n.toFixed(1)}` : `${n.toFixed(1)}%`; } // v0.10.2304 — EN "12.5%"
-function ms(n: number) { return `${n.toFixed(0)}ms`; }
+function pct(n: number, lang: Lang = 'tr') { return percent(n, lang, { from: 'pct', digits: 1 }); }
 function rps(n: number) { return `${n.toFixed(2)}/s`; }
 const CAP = 20;
 
@@ -158,13 +158,13 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
                         <>
                           {/* deploy'dan sonra hiç span yok: sahte %0.0/0ms basma */}
                           <DataTableCell dt={dt} col="err" row={s}>{pct(s.before.errorRate, lang)} → <span style={{ color: 'var(--warn)' }}>—</span></DataTableCell>
-                          <DataTableCell dt={dt} col="p99" row={s}>{ms(s.before.p99Ms)} → <span style={{ color: 'var(--warn)' }}>—</span></DataTableCell>
+                          <DataTableCell dt={dt} col="p99" row={s}>{fmtMs(s.before.p99Ms)} → <span style={{ color: 'var(--warn)' }}>—</span></DataTableCell>
                           <DataTableCell dt={dt} col="rps" row={s}>{rps(s.before.throughput)} → <span style={{ color: 'var(--warn)' }} title={t('rod.noSpans', lang)}>{t('mlTab.none', lang)}</span></DataTableCell>
                         </>
                       ) : (
                         <>
                           <DataTableCell dt={dt} col="err" row={s}>{pct(s.before.errorRate, lang)} → <span style={s.after.errorRate > s.before.errorRate ? { color: 'var(--err)' } : undefined}>{pct(s.after.errorRate, lang)}</span></DataTableCell>
-                          <DataTableCell dt={dt} col="p99" row={s}>{ms(s.before.p99Ms)} → <span style={s.after.p99Ms > s.before.p99Ms ? { color: 'var(--err)' } : undefined}>{ms(s.after.p99Ms)}</span></DataTableCell>
+                          <DataTableCell dt={dt} col="p99" row={s}>{fmtMs(s.before.p99Ms)} → <span style={s.after.p99Ms > s.before.p99Ms ? { color: 'var(--err)' } : undefined}>{fmtMs(s.after.p99Ms)}</span></DataTableCell>
                           <DataTableCell dt={dt} col="rps" row={s}>{rps(s.before.throughput)} → {rps(s.after.throughput)}</DataTableCell>
                         </>
                       )}

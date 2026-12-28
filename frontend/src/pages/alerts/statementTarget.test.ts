@@ -34,7 +34,7 @@ describe('DB statement hedefli kural', () => {
   it('Statement sayfası: yazma rolüne Alarm oluştur + modal', () => {
     expect(stmt).toContain('<StatementAlertModal open onClose={() => setAlertOpen(false)}');
     expect(stmt).toContain("canEditRules = user?.role === 'admin' || user?.role === 'editor'");
-    expect(stmt).toContain('⚠ Alarm oluştur');
+    expect(stmt).toContain("{t('stmtD.alarm', lang)}");
   });
   it('istemci + tip', () => {
     // v0.10.515 — ?service= isteğe bağlı kapsam (prod 241); picker kuralın

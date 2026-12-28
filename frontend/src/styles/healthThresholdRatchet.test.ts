@@ -63,14 +63,14 @@ const HINT = 'hata oranı eşiği: hücre rengi için lib/format/tone.ts errorTo
 // 50 / 33 dosya. Dilim 4 (v0.10.2488): 50 → 48 — Service.tsx serviceHeadDot
 // (>5 / >1, iki satır) kalktı. lib/health.ts healthToken (topoloji düğüm
 // tonu) eşiği pinli kalır (k5Residue: >5 / >1); errorTone'a geçişi dilim 5.
-const TOTAL = 44; // v0.10.2695 (endpoint span şeridi errorTone) 45 → 44; v0.10.2671 (External dilim 4, errorTone) 46 → 45; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı) 47 → 46; 2026-12-19 tasarım turu E2 48 → 47
+const TOTAL = 43; // 2026-12-28 topoloji kutusu errorTone 44 → 43; v0.10.2695 (endpoint span şeridi errorTone) 45 → 44; v0.10.2671 (External dilim 4, errorTone) 46 → 45; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı) 47 → 46; 2026-12-19 tasarım turu E2 48 → 47
 const CEIL: Record<string, number> = {
   'components/DBQueriesPanel.tsx': 1,
   'components/DependenciesTable.tsx': 2,
   'components/ExternalPaths.tsx': 2,
   'components/RootCausePanel.tsx': 1,
   'components/ServiceMapNodeDrawer.tsx': 2,
-  'components/TopologyFlowGraph.tsx': 3,
+  'components/TopologyFlowGraph.tsx': 2,
   'components/ai/ServiceReportCard.tsx': 1,
   'components/topology/FocusedNeighborhood.tsx': 2,
   'components/traces/ShapesView.tsx': 1,

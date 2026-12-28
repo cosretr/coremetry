@@ -41,7 +41,7 @@ func metricResolveBucketReads(t *testing.T) []struct {
 		sql  string
 	}{
 		{"ResolveMetricQuery (seri)",
-			funcBody(t, "metricresolve.go", "func (s *Store) ResolveMetricQuery(")},
+			funcBody(t, "metricresolve.go", "func (s *Store) resolveMetricFloor(")},
 		{"resolveBand (bant serisi)",
 			funcBody(t, "metricresolve.go", "func (s *Store) resolveBand(")},
 		{"FindExemplarRollup (örnek trace)",

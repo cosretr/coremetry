@@ -70,7 +70,7 @@ describe('D4 — /system/* kabuk hizalaması', () => {
       return at.length ? Math.min(...at) : -1;
     };
     for (const src of [sys, set]) {
-      expect(src).toMatch(/<Topbar title="/);
+      expect(src).toMatch(/<Topbar title=["{]/);
       expect(shellAt(src), 'kabuk kabı yok — ne id="content" ne <PageShell>').toBeGreaterThanOrEqual(0);
       expect(src).toContain('className="sys-layout"');
     }

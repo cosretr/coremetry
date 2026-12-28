@@ -57,11 +57,11 @@ import { tracesEmptyReason } from './traces/emptyReason';
 import { api, isCanceled } from '@/lib/api';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
-import { tsDateTime, tsLong, timeRangeToNs, fmtNum, fmtFixed } from '@/lib/utils';
+import { tsCompact, tsDateTime, tsLong, timeRangeToNs, fmtNum, fmtFixed, fmtMs, fmtPct } from '@/lib/utils';
 import { alignTraceWindow } from '@/lib/traceWindow';
 import { suggestAttrKey, type AttrKeySuggestion } from '@/lib/attrKeySuggest';
 import { TraceCountLine } from './traces/TraceCountLine';
-import { t as tl, tf, useLang, type Lang, useT } from '@/lib/i18n'; // v0.10.2314 — sayfa metni arayüz dilinde (trc.*; TR aynı)
+import { t as tl, tf, currentLang, useLang, type Lang, useT } from '@/lib/i18n'; // v0.10.2314 — sayfa metni arayüz dilinde (trc.*; TR aynı)
 import { effectiveTraceSearch } from '@/lib/traceSearchTerm';
 import { lastReachablePage, reverseEndSort } from '@/lib/traceReach';
 import type { TraceCountResponse } from '@/lib/types';
@@ -97,7 +97,7 @@ import { traceHref } from '@/lib/traceHref';
 
 import { useThinnedNote } from '@/components/traces/thinnedNote';
 import { VolumeChart } from '@/components/traces/VolumeChart';
-import { STRIP_STATS, STRIP_STAT_DEFAULT, parseStripStat, stripStatHeaderLabel, type StripStat } from '@/components/traces/stripStat';
+import { STRIP_STATS, STRIP_STAT_DEFAULT, parseStripStat, type StripStat } from '@/components/traces/stripStat';
 import { stripScope, stripRootOnly, volumeEmptyNote, volumeUnitFor, stripHeaderStats, errorStripUnit, errorStripHint, stripReadState, stripStateNote } from '@/components/traces/volumeSeries';
 import { traceScopeParams, errorStripEligible, errorStripScopeOnly, chipStripEligible } from './traces/scopeParams'; // v0.10.1082; v0.10.1101 çipsiz; v0.10.1801 çip-trace
 import { groupLeaves } from '@/lib/urlState';
@@ -677,7 +677,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       // İptal HATA DEĞİL — operatörün kendi eylemi. Yutulmazsa aralık
       // her değiştiğinde ekrana kırmızı bir kutu düşerdi.
       if (cancelled || isCanceled(e)) return;
-      setListErr(e instanceof Error ? e.message : 'Request failed');
+      setListErr(e instanceof Error ? e.message : tl('trc.reqFailed', currentLang()));
       setData(null);
       setRefreshing(false);
     });
@@ -1531,7 +1531,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       <>
         {/* v0.10.268 — giriş span'ı sayımı: servisli pencerede trace, servissiz istek. */}
         {/* v0.10.1101 — Errors şeridinde başlık giriş span'i SAYMAZ; ipucu şeridin kendi tanımı. */}
-        <HeaderStat label={volumeUnit.toUpperCase()} value={stripKnown ? fmtNum(headerStats.total) : '—'}
+        <HeaderStat label={tl(`trc.strip.unit.${volumeUnit}`, lang)} value={stripKnown ? fmtNum(headerStats.total) : '—'}
           title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
             : tl('trc.strip.totalTip', lang)} />
         {/* v0.9.222 — scope spelled out. This counts error SPANS
@@ -1539,12 +1539,12 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
             counts error TRACES on the loaded page. Both were right
             and both said "Errors", so 12.4k sitting a few hundred
             pixels above 3 read as a broken number. */}
-        <HeaderStat label={'ERROR ' + volumeUnit.toUpperCase()} value={stripKnown ? fmtNum(headerStats.err) : '—'}
+        <HeaderStat label={tf('trc.strip.errUnit', lang, { unit: tl(`trc.strip.unit.${volumeUnit}`, lang) })} value={stripKnown ? fmtNum(headerStats.err) : '—'}
           tone={headerStats.err > 0 ? 'err' : undefined}
           title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
             : tl('trc.strip.errTip', lang)} />
-        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={stripKnown ? `${headerStats.errRate.toFixed(2)}%` : '—'} tone={headerStats.errRate > 0 ? 'err' : undefined} />
-        <HeaderStat label={stripStatHeaderLabel(stripStat)} value={headerStats.rtAvg ? fmtDur(headerStats.rtAvg) : '—'}
+        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={stripKnown ? fmtPct(headerStats.errRate, 2) : '—'} tone={headerStats.errRate > 0 ? 'err' : undefined} />
+        <HeaderStat label={tl(`trc.strip.rt.${stripStat}`, lang)} value={headerStats.rtAvg ? fmtDur(headerStats.rtAvg) : '—'}
           title={tf('trc.strip.rtTip', lang, { stat: stripStat })} />
       </>
     );
@@ -1613,7 +1613,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         <>{' · '}<a href={explainHref} target="_blank" rel="noreferrer"
           title={tl('trc.explainTip', lang)}>{tl('trc.explain', lang)}</a></>
       )}
-      {' · '}sorted by <b>{sort}</b> {order}
+      {' · '}{tl('trc.sortedBy', lang)} <b>{sortWord(sort, lang)}</b> {sortWord(order, lang)}
       {/* v0.10.124 — MV boşluğu: ham yoldan okundu, dürüstçe söyle. */}
       {data?.mvGap && (
         <span className="trl-mvgap"
@@ -1633,8 +1633,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       ) : null}
       {data?.narrowedFromNs ? (
         <span className="badge b-err trl-ml6"
-          title={'This query ran out of memory or time over the range you selected, so the backend answered over a shorter, more recent window instead of failing.\nThe list below is NOT your full range — narrow the range or add a filter for an answer that covers it.'}>
-          ⚠ shortened to {tsLong(data.narrowedFromNs)} →
+          title={tl('trc.narrowedTip', lang)}>
+          {tf('trc.narrowed', lang, { from: tsLong(data.narrowedFromNs) })}
         </span>
       ) : null}
       {/* v0.10.342 — kimlik-önce arama tuttu: liste o trace'ler. */}
@@ -1651,10 +1651,10 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         <span title={sort === 'time'
           /* v0.10.265 — servisli + filtreli liste en yeni N trace içinde süzülür.
              v0.10.812 — Errors'ta N artık EŞLEŞEN hatalı trace'ler üzerinde (aday = hatalı + çip). */
-          ? `For speed, the list is ranked within the newest ${data.rankedWithinRecent.toLocaleString()} matching traces${filter.service ? ' of the service' : ' in the window'} — narrow the range to reach older ones.`
-          : `For speed, ${sort} ranks the newest ${data.rankedWithinRecent.toLocaleString()} traces in the window — an older trace beyond that slice won't appear. Sort by time for the full window.`}
+          ? tf(filter.service ? 'trc.rankedTimeSvc' : 'trc.rankedTimeWin', lang, { n: data.rankedWithinRecent.toLocaleString() })
+          : tf('trc.rankedOther', lang, { sort: sortWord(sort, lang), n: data.rankedWithinRecent.toLocaleString() })}
           className="trl-ranked">
-          · ranked within newest {data.rankedWithinRecent.toLocaleString()}
+          {tf('trc.ranked', lang, { n: data.rankedWithinRecent.toLocaleString() })}
         </span>
       ) : null}
     </>
@@ -1969,7 +1969,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                   setOrder(next.dir);
                   setPage(0);
                 }}
-                endLabel={order === 'desc' ? 'Last ⇥' : '⇤ First'}
+                endLabel={tl(order === 'desc' ? 'trc.pager.last' : 'trc.pager.first', lang)}
                 // v0.10.727 (operator-reported) — ters sırada girdideki sayı
                 // SONDAN sayılır; "Page 1" listenin başı sanılıyordu.
                 // v0.10.831 (operator-reported, İKİNCİ kez) — etiket yetmedi:
@@ -2049,7 +2049,7 @@ function renderTraceCell(id: string, t: TraceRow, visibleMax: number, k8s = fals
     return <span className="mono cell-ellipsis" style={{ color: 'var(--text2)' }} title={v}>{v}</span>;
   }
   switch (id) {
-    case 'time':      return <span className="mono">{tsDateTime(t.startTime)}</span>;
+    case 'time':      return <span className="mono" title={tsDateTime(t.startTime)}>{tsCompact(t.startTime)}</span>;
     case 'service':   return <SvcBadge name={t.serviceName} />;
     // v0.10.658 (operatör): diğer hücrelerle AYNI yazı tipi (.mono 12 px) — sınıfsız span orantılı yazıyla büyük görünüyordu.
     case 'operation': return <span className="mono cell-ellipsis" title={opCellTitle(op, opDisplayName(t.rootName, t.rootRoute), serviceScoped, lang)}>{opCellText(op, opDisplayName(t.rootName, t.rootRoute))}</span>;
@@ -2131,12 +2131,12 @@ function AggregateTable({ agg, groupBy, dt, onDrill, state }: {
                     )}
                   </td>
                   <td className="num" title={tl('tracesP.agg.perMinTip', lang)}>{fmtPerMin(a.perMin)}</td>
-                  <td className="num"><span className={`badge ${errCls}`}>{fmtFixed(a.errorRate, 2)}%</span></td>
-                  <td className="num">{fmtFixed(a.avgMs, 1)}ms</td>
-                  <td className="num">{fmtFixed(a.p50Ms, 1)}ms</td>
-                  <td className="num">{fmtFixed(a.p95Ms, 1)}ms</td>
-                  <td className="num">{fmtFixed(a.p99Ms, 1)}ms</td>
-                  <td className="num">{fmtFixed(a.maxMs, 1)}ms</td>
+                  <td className="num"><span className={`badge ${errCls}`}>{fmtPct(a.errorRate, 2)}</span></td>
+                  <td className="num">{fmtMs(a.avgMs)}</td>
+                  <td className="num">{fmtMs(a.p50Ms)}</td>
+                  <td className="num">{fmtMs(a.p95Ms)}</td>
+                  <td className="num">{fmtMs(a.p99Ms)}</td>
+                  <td className="num">{fmtMs(a.maxMs)}</td>
                 </tr>
               );
             })}
@@ -2146,11 +2146,18 @@ function AggregateTable({ agg, groupBy, dt, onDrill, state }: {
       {/* v0.10.967 — sayı satırı satırlardan türer: yalnız grup varken. */}
       {agg.length > 0 && (
         <div className="trl-aggfoot">
-          {tf('tracesP.agg.footGroups', lang, { n: agg.length })} <b className="trl-ca2">{groupBy}</b> {tl('tracesP.agg.footSorted', lang)} <b>{dt.sort.id ?? 'count'}</b> {dt.sort.dir} {tl('tracesP.agg.footClick', lang)}
+          {tf('tracesP.agg.footGroups', lang, { n: agg.length })} <b className="trl-ca2">{sortWord(groupBy, lang)}</b> {tl('tracesP.agg.footSorted', lang)} <b>{sortWord(dt.sort.id ?? 'count', lang)}</b> {sortWord(dt.sort.dir, lang)} {tl('tracesP.agg.footClick', lang)}
         </div>
       )}
     </>
   );
+}
+
+// Sıra / gruplama kimliğinin gösterimi; katalogda yoksa (p95, http_route…) kimlik aynen.
+function sortWord(id: string, lang: Lang): string {
+  const key = `trc.sort.${id}`;
+  const w = tl(key, lang);
+  return w === key ? id : w;
 }
 
 function groupLabel(g: GroupBy, attr: string, lang: Lang): string {

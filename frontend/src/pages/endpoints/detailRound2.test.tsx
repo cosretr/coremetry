@@ -102,7 +102,7 @@ afterEach(() => {
 });
 
 const callsOf = (fn: string) => m.calls.filter(c => c.fn === fn);
-const tracesHref = () => [...host!.querySelectorAll('a')].find(a => a.textContent?.includes('Traces →'))!.getAttribute('href')!;
+const tracesHref = () => [...host!.querySelectorAll('a')].find(a => a.textContent?.includes("Trace'ler →"))!.getAttribute('href')!;
 const tracesFilters = () => decodeFilters(new URLSearchParams(tracesHref().split('?')[1]).get('filters') ?? '');
 
 describe('/endpoint tur 2 — EP-3 method kapsamı', () => {
@@ -192,13 +192,13 @@ describe('/endpoint E2 — grafik kartlarında tekrar eden sayı yok', () => {
       sparkline: [1, 2], errorsSparkline: [0, 1], p99Sparkline: [3, 3], avgSparkline: [1, 1], p95Sparkline: [2, 2] }];
     await mount('&src=span');
     const txt = host!.textContent ?? '';
-    expect(txt).toContain('Calls'); // şerit karosu
+    expect(txt).toContain('Çağrı'); // şerit karosu
     expect(txt.split('3.5K').length - 1).toBe(1); // sayı bir kez: şeritte
     expect(txt).not.toContain('/ bucket');
     expect(txt).not.toContain('% rate');
     expect(txt).not.toContain('no row in window');
     // avg / p95 / p99 seçicisi grafik kartında duruyor.
-    expect(host!.querySelector('[data-metric-tile-picker] [aria-label="Gecikme ölçüsü"]')?.textContent).toBe('avgp95p99');
+    expect(host!.querySelector('[data-metric-tile-picker] [aria-label="Gecikme ölçüsü"]')?.textContent).toBe('ortp95p99');
   });
 });
 

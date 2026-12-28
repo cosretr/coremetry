@@ -33,7 +33,8 @@ func TestMsgSummary1mCatalogueLast(t *testing.T) {
 	// (pinleri outbound_summary_test.go).
 	// v0.10.2672 — ardına db_summary_10s (pini db_summary_10s_test.go).
 	// v0.10.2673 — ardına outbound_summary_10s (pini outbound_summary_10s_test.go).
-	n := len(names) - 4
+	// 2026-12-28 — ardına db_statement_summary_10s (pini dbstmt_trend_10s_test.go).
+	n := len(names) - 5
 	if names[n-2] != "messaging_summary_1m" || names[n-1] != "messaging_caller_summary_1m" {
 		t.Fatalf("iki messaging 1m ikizi outbound çiftinden hemen önce olmalı: %v", names[n-3:])
 	}
