@@ -7,6 +7,7 @@ import { count, decimal } from '@/lib/format/number';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { stopRowClick } from '@/lib/a11y';
+import { useIsNarrow } from '@/lib/useNarrow';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { HelpTip } from '@/components/coremetry/HelpTip';
@@ -19,13 +20,15 @@ import { hhmm, nowIsComplete, nowRowKey, nowRowText, nowRowWindow, nowSince } fr
 
 const SHOWN = 20;
 
-function columns(lang: Lang): ColumnDef<NowRow>[] {
+// Telefonda üç kolon kalır: durum, servis, ne oluyor. Servis hiç gizlenmez;
+// süre açılan satırda yazar.
+function columns(lang: Lang, narrow: boolean): ColumnDef<NowRow>[] {
   return [
-    { id: 'state', label: t('now.col.state', lang), width: 96 },
-    { id: 'service', label: t('now.col.service', lang), width: 190, sortValue: r => r.service, naturalDir: 'asc' },
-    { id: 'what', label: t('now.col.what', lang), width: 260, flex: true },
-    { id: 'since', label: t('now.col.since', lang), width: 110, numeric: true, sortValue: r => (r.sinceNs ? -r.sinceNs : null) },
-    { id: 'lane', label: t('now.col.lane', lang), width: 200, mobileHide: true },
+    { id: 'state', label: t('now.col.state', lang), width: 96, minWidth: narrow ? 84 : 96 },
+    { id: 'service', label: t('now.col.service', lang), width: 190, minWidth: 120, priority: 1, sortValue: r => r.service, naturalDir: 'asc' },
+    { id: 'what', label: t('now.col.what', lang), width: 260, minWidth: narrow ? 116 : 160, flex: true },
+    { id: 'since', label: t('now.col.since', lang), width: 116, minWidth: 116, numeric: true, mobileHide: true, sortValue: r => (r.sinceNs ? -r.sinceNs : null) },
+    { id: 'lane', label: t('now.col.lane', lang), width: 160, mobileHide: true },
     { id: 'err', label: t('err.col.span', lang), width: 140, numeric: true, sortValue: r => r.err?.now, mobileHide: true },
     { id: 'p99', label: t('now.col.p99', lang), width: 150, numeric: true, sortValue: r => r.p99?.now, mobileHide: true },
     { id: 'rate', label: t('now.col.rate', lang), width: 140, numeric: true, sortValue: r => r.rate?.now, mobileHide: true },
@@ -36,8 +39,9 @@ export function NowBroken({ page, rows, open, onOpen }: {
   page: NowPage; rows: NowRow[]; open: string | null; onOpen: (key: string | null) => void;
 }) {
   const lang = useLang();
+  const narrow = useIsNarrow();
   const [all, setAll] = useState(false);
-  const cols = useMemo(() => columns(lang), [lang]);
+  const cols = useMemo(() => columns(lang, narrow), [lang, narrow]);
   const shown = all ? rows : rows.slice(0, SHOWN);
 
   const cell = (r: NowRow, c: ColumnDef<NowRow>) => {

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { clampRegion, fitLabel, thresholdVisible, thresholdSoftRange, regionsToScale, assignLanes, mergeIntervals, regionLaneHit, fmtRegionSpan, LANE_H } from './overlays';
 import { yScaleSoftMin } from './overlays';
+import { exemplarAt, thinExemplars, EXEMPLAR_GAP_PX, type ChartExemplar } from './overlays';
 
 // overlays.test.ts (Grafana-parite M3) — paylaşımlı threshold/bölge çizim
 // çekirdeğinin SAF yardımcılarını sabitler. Çizim fonksiyonlarının kendisi
@@ -172,4 +173,33 @@ describe('yScaleSoftMin', () => {
     [{ bars: false, zeroBase: true, log: false }, 0],
     [{ bars: false, zeroBase: true, log: true }, undefined],
   ])('%o → %s', (o, want) => { expect(yScaleSoftMin(o)).toBe(want); });
+});
+
+describe('thinExemplars — işaretler çizgiyi örtmesin', () => {
+  const ex = (time: number, value: number, kind: ChartExemplar['kind'] = 'slow'): ChartExemplar =>
+    ({ time, value, traceId: `t${time}`, kind });
+  const x = (e: ChartExemplar) => e.time;
+
+  it('sık seride aralık korunur, tepe ve hatalı trace kalır', () => {
+    // 4 pikselde bir nokta (6 saatlik pencere); biri tepe, biri hatalı.
+    const all = Array.from({ length: 240 }, (_, i) => ex(i * 4, i === 100 ? 99 : 1, i === 30 ? 'error' : 'slow'));
+    const kept = thinExemplars(all, x);
+    const xs = kept.map(x).sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(EXEMPLAR_GAP_PX);
+    expect(xs).toContain(400);
+    expect(xs).toContain(120);
+    expect(kept.length).toBeLessThan(40);
+  });
+  it('yakın düşen iki işaretten hatalı olan kazanır', () => {
+    expect(thinExemplars([ex(0, 50), ex(5, 1, 'error')], x).map(e => e.traceId)).toEqual(['t5']);
+  });
+  it('seyrek seride hiçbiri düşmez', () => {
+    expect(thinExemplars([ex(0, 1), ex(40, 2), ex(80, 3)], x)).toHaveLength(3);
+  });
+  it('çizilmeyen işaret tıklanmaz, çizilen tıklanır', () => {
+    const u = { scales: { x: { min: 0, max: 1000 } }, valToPos: (v: number) => v } as unknown as Parameters<typeof exemplarAt>[0];
+    const s = [[ex(100e6, 10), ex(110e6, 90)]];
+    expect(exemplarAt(u, s, [true], 110, 90)?.value).toBe(90);
+    expect(exemplarAt(u, s, [true], 100, 10)).toBeNull();
+  });
 });

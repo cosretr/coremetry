@@ -139,6 +139,24 @@ describe('/now', () => {
     expect([...host.querySelectorAll('button')].some(b => b.textContent === 'Yeniden dene')).toBe(true);
   });
 
+  it('telefonda servis sütunu kalır; süre açılan satırda', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 640px'), media: q, addEventListener() {}, removeEventListener() {} }));
+    try {
+      await mount();
+      const heads = [...host.querySelectorAll('table[aria-label="Şimdi bozuk"] thead th')].map(h => h.textContent?.trim());
+      expect(heads).toHaveLength(3);
+      expect(heads.join(' ')).toMatch(/Durum.*Servis.*Ne oluyor/);
+      expect(host.querySelector('.pc-more')).not.toBeNull();
+      await click(brokenRows()[0]);
+      expect(host.textContent).toContain('Ne zamandır');
+      // Ekip bilgisi yoksa "Filtreler" boş panel açmaz: düğme hiç yok.
+      m.page = { ...PAGE, rows: PAGE.rows.map(r => ({ ...r, team: undefined })) };
+      act(() => root.unmount()); root = createRoot(host);
+      await mount();
+      expect(host.querySelector('.pc-more')).toBeNull();
+    } finally { vi.unstubAllGlobals(); (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopResizeObserver; }
+  });
+
   it('menünün en üstünde; açılış rotası Servisler', () => {
     const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
     const nav = read('components/Sidebar.tsx').split('const NAV_GROUPS')[1];
