@@ -46,6 +46,7 @@ Ajanın ayarıyla ilk açılan servis hata verir ya da çökerse ajan kendi ekin
 - Servis durmuş kaldıysa **siz başlatırsınız**. Servise Windows'un "kurtarma" (yeniden başlat) seçeneği verilmişse Windows başlatır.
 - Neden kesin değilse ajan kendi ekini suçlu sayar: izlemenin eksik kalması, açılmayan bir servisten iyidir.
 - Yeniden denemek için: `coremetry-agent services retry "<servis>"`. Servisi listeden çıkarıp yeniden eklemek de aynıdır.
+  `disable` ve ardından `enable` yeniden denemez.
 - On dakika sorunsuz çalışan servis denenmiş sayılır. Ondan sonra tek bir hata izlemeyi kapatmaz; 10 dakikada 3 hata kapatır.
 
 ## Sunucuya ne yazılır
@@ -62,8 +63,9 @@ Ajanın ayarıyla ilk açılan servis hata verir ya da çökerse ajan kendi ekin
 - Makine geneli ayar yazılmaz.
 - Java, açılırken `Picked up JAVA_TOOL_OPTIONS: …` satırını hata çıktısına yazar; bu bir hata değildir.
 
-OpenTelemetry Java agent, uygulamanın başlatma satırını (`process.command_args`) kaynak bilgisi olarak gönderir. Başlatma satırında parola
-geçiyorsa Coremetry'de de görünür. İstemiyorsanız servise `OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS` değişkenini kendiniz verin.
+OpenTelemetry Java agent, uygulamanın başlatma satırını (`process.command_line`) kaynak bilgisi olarak gönderir. Başlatma satırında parola
+geçiyorsa Coremetry'de de görünür. İstemiyorsanız servisin `Environment` değerine şu satırı siz ekleyin:
+`OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS=io.opentelemetry.instrumentation.resources.ProcessResourceProvider`
 
 ## Geri alma
 

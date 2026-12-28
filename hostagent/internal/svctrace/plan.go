@@ -218,7 +218,12 @@ func (w world) stranger(s Service, entries []string) Reason {
 		// The process shows what a wrapper (WinSW, Procrun, a script) makes of
 		// the variable. When it is not what the registry says, ours would be
 		// lost the same way, or take the place of theirs.
-		if got, _ := find(j.Env, varJava); got != expect {
+		// A process that still runs with ours from before counts without it.
+		got, _ := find(j.Env, varJava)
+		if our := ourOption(got, w.root); our != "" {
+			got, _ = without(got, our)
+		}
+		if got != expect {
 			return Reason{Code: "değişken-başka", Text: "Java süreci " + varJava + " değişkenini servisin ayarından almıyor: servisi başlatan program ya da servis hesabı kendi değerini koyuyor, ya da servis bu değişken değiştikten sonra yeniden başlamadı"}
 		}
 		texts = append(append(texts, j.Line), options(j.Env)...)

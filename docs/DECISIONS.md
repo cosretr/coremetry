@@ -19360,4 +19360,4 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **İlk açılışta tek hata yeter:** ek silinir, servis yeniden istenene kadar denenmez. Neden belirsizse de ek suçlu sayılır. On dakika sorunsuz çalışmadan sonra sınır 10 dakikada 3 hatadır.
 - **Geri alma bayt bayttır;** değer bu arada değiştiyse yalnız ajanın eki çıkar. Java dosyası silinmez: ayarı onu gösteren servis dosya yoksa açılmaz.
 - Java agent (2.34.0) exe'ye gömülür, sunucu internete çıkmaz; exe ve paket yaklaşık 25 MB büyür.
-- **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_args`). Süzülmez, belgede yazar.
+- **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_line`). Süzülmez, belgede yazar.

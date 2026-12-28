@@ -115,6 +115,42 @@ func TestFailedFirstStart(t *testing.T) {
 	}
 }
 
+// disable and enable, while the process still runs with what was written: it
+// is written again. A service that failed stays without.
+func TestDisableAndEnable(t *testing.T) {
+	b := newBench(t, "Orders", "Bad")
+	b.service("Orders", encode([]string{"JAVA_TOOL_OPTIONS=-Xmx1g"}))
+	b.service("Bad", Value{})
+	b.after(time.Minute, "Orders")
+	b.scm.now = b.scm.now.Add(time.Minute)
+	b.scm.stop("Orders", 0)
+	b.scm.start("Orders")
+	b.scm.stop("Bad", 0)
+	b.scm.start("Bad")
+	b.scm.now = b.scm.now.Add(time.Second)
+	b.scm.stop("Bad", evDied)
+	s := b.after(time.Second, "Bad")
+	b.want(s, tracing.TakenBack, "çöktü")
+	if !strings.HasSuffix(s.Reason.Text, "siz başlatmalısınız") {
+		t.Errorf("%+v", s)
+	}
+	b.scm.start("Bad")
+	if s = b.after(time.Second, "Bad"); strings.Contains(s.Reason.Text, "başlatmalısınız") {
+		t.Errorf("it runs: %+v", s)
+	}
+	if _, left, err := b.engine.TakeBackAll(context.Background()); err != nil || left != nil {
+		t.Fatal(left, err)
+	}
+	b.fresh()
+	if s = b.after(time.Minute, "Orders"); !s.Written {
+		t.Errorf("not again: %+v", s)
+	}
+	b.want(b.after(time.Minute, "Bad"), tracing.TakenBack, "çöktü")
+	if b.scm.svcs["Bad"].Env.Exists {
+		t.Error("the service that failed got it again")
+	}
+}
+
 // Taken out of the list and put in again is asking again, too.
 func TestSelectingAgainResets(t *testing.T) {
 	b := newBench(t, "Orders")

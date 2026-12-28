@@ -449,7 +449,7 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 			if err != nil {
 				msg = "coremetry-agent wants to take its Java tracing out of the Windows service %q and cannot; it tries again every five minutes. Reason: %s"
 			}
-			e.o.Events.Warning("service-tracing-"+iispool.Key(s.Name), evlog.IDTracing, fmt.Sprintf(msg, s.Name, d.why.Text))
+			e.o.Events.Warning("service-tracing-"+iispool.Key(s.Name), evlog.IDTracing, fmt.Sprintf(msg, s.Name, rep.Services[len(rep.Services)-1].Reason.Text))
 		}
 	}
 	return rep, errors.Join(append(errs, save(e.o.StateDir, st))...)
@@ -533,6 +533,9 @@ func (w world) status(s Service, r *record, d decision) Status {
 		p.trial = !r.Proven && s.PID != 0 && s.Started.After(r.Written) && w.now.Sub(s.Started) < 2*proofTime
 	case p.Selected && r.Halt != nil:
 		p.State, p.Reason, p.Restart = tracing.TakenBack, *r.Halt, old
+		if s.State == Stopped {
+			p.Reason.Text += "; servis duruyor, siz başlatmalısınız"
+		}
 	case old:
 		p.State, p.Reason, p.Restart = tracing.Waiting, Reason{Code: "geri-alındı", Text: "geri alındı; servis yeniden başlayınca izleme biter"}, true
 	case p.Selected && d.why.Code == codeFile, d.why.Code == "yazılamadı":
@@ -558,8 +561,7 @@ func (e *Engine) TakeBackAll(ctx context.Context) (done []string, left []Left, e
 		}
 		for _, s := range svcs {
 			r := st.Services.at(s.Name)
-			r.Halt = nil
-			if !r.written() {
+			if !r.written() { // a Halt stays: only the operator asks again
 				continue
 			}
 			d := decision{step: takeBack}

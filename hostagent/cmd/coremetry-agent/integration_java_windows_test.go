@@ -69,7 +69,7 @@ func TestWindowsServiceJavaTracing(t *testing.T) {
 	w.wrapped(winsw, jCrash, jdk17, "crash")
 	w.wrapped(winsw, jOwn, jdk17, "", "-javaagent:"+filepath.Join(base, "app-src", "own.jar"))
 	w.wrapped(winsw, jOther, jdk17, "")
-	w.setEnv(jOrders, `JAVA_TOOL_OPTIONS=-Dit.keep="a b"`, "IT_REGION=tr", "IT_B=2")
+	w.setEnv(jOrders, `JAVA_TOOL_OPTIONS=-Dit.keep="a b"`, "IT_REGION=tr", "OTEL_JAVA_DISABLED_RESOURCE_PROVIDERS="+noCommandLine)
 	w.setEnv(jOwn, "IT_REGION=tr")
 	// Windows starts it again by itself, as administrators set it up: the
 	// agent has to be out of it by then.
@@ -140,6 +140,9 @@ func TestWindowsServiceJavaTracing(t *testing.T) {
 		t.Logf("RESULT g: %s sends spans as %s; Java process %s, service process %d", n, service, pid, w.pid(n))
 		sink.mu.Lock()
 		t.Logf("resource of %s: %s", n, sink.attrs[n])
+		if has := strings.Contains(sink.attrs[n], "process.command_line"); has != (n == jTomcat) { // windows-agent-java-izleme.md
+			t.Errorf("%s: process.command_line is sent: %v", n, has)
+		}
 		sink.mu.Unlock()
 		if inside := pid == fmt.Sprint(w.pid(n)); inside != (n == jTomcat) {
 			t.Errorf("%s: Java runs in %s, the service in %d", n, pid, w.pid(n))
@@ -173,8 +176,17 @@ func TestWindowsServiceJavaTracing(t *testing.T) {
 	w.same("disable", before, w.envs(), jTomcat, jOrders, jCrash, jOwn, jOther)
 	w.samePIDs("disable", pids)
 	run(installed, "enable")
-	w.waitState(installed, jOrders, "bekleyen-restart")
+	for _, n := range []string{jTomcat, jOrders} {
+		w.waitWritten(n)
+	}
+	w.waitState(installed, jCrash, "geri-al")
+	w.same("c: disable and enable", before, w.envs(), jCrash)
 	w.samePIDs("enable", pids)
+	if out := run(installed, "services", "retry", jCrash); !strings.Contains(out, "bekleyen-restart") {
+		t.Errorf("retry: %s", out)
+	}
+	w.waitWritten(jCrash)
+	w.samePIDs("retry", pids)
 
 	// 5. Somebody adds a variable of their own; uninstall leaves it.
 	w.setEnv(jTomcat, append(w.list(jTomcat), "IT_ADDED=1")...)
@@ -207,6 +219,9 @@ const (
 	jOwn    = "itOwn"    // chosen, has a -javaagent of its own
 	jOther  = "itOther"  // never chosen
 )
+
+// noCommandLine — the operator can keep the command line of the application out.
+const noCommandLine = "io.opentelemetry.instrumentation.resources.ProcessResourceProvider"
 
 type javaIT struct {
 	t     *testing.T
@@ -401,6 +416,15 @@ func (w *javaIT) setEnv(name string, entries ...string) {
 	defer k.Close()
 	if err := k.SetStringsValue("Environment", entries); err != nil {
 		w.t.Fatal(err)
+	}
+}
+
+func (w *javaIT) waitWritten(name string) {
+	w.t.Helper()
+	for end := time.Now().Add(2 * time.Minute); !strings.Contains(text(w.envs()[name]), "opentelemetry-javaagent.jar"); time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			w.t.Fatalf("%s is not written", name)
+		}
 	}
 }
 

@@ -155,13 +155,9 @@ const (
 // that has proved itself has reasons of its own to fail now and then.
 func tripped(events []Event, r *record, s Service, boot, now time.Time) (Reason, bool) {
 	bad := blame(events, r, s, boot)
-	down := ""
-	if s.State == Stopped {
-		down = "; servis duruyor, siz başlatmalısınız"
-	}
 	if !r.Proven {
 		if len(bad) > 0 {
-			return Reason{Code: "çöktü", Text: fmt.Sprintf("izleme açıldıktan sonraki ilk açılışta servis hata verdi (Windows olay kaydı %d)%s", bad[len(bad)-1].ID, down)}, true
+			return Reason{Code: "çöktü", Text: fmt.Sprintf("izleme açıldıktan sonraki ilk açılışta servis hata verdi (Windows olay kaydı %d)", bad[len(bad)-1].ID)}, true
 		}
 		if s.State == Running && s.Err == "" && s.Started.After(r.Written) && now.Sub(s.Started) > jvmTime &&
 			!slices.ContainsFunc(s.Java, func(j JVM) bool { return now.Sub(j.Started) > jvmAge }) {
@@ -171,7 +167,7 @@ func tripped(events []Event, r *record, s Service, boot, now time.Time) (Reason,
 	}
 	for i := crashLimit - 1; i < len(bad); i++ {
 		if bad[i].Time.Sub(bad[i-crashLimit+1].Time) <= crashWindow {
-			return Reason{Code: "çöktü", Text: fmt.Sprintf("servis 10 dakikada en az %d kez hata verdi%s", crashLimit, down)}, true
+			return Reason{Code: "çöktü", Text: fmt.Sprintf("servis 10 dakikada en az %d kez hata verdi", crashLimit)}, true
 		}
 	}
 	return Reason{}, false
