@@ -170,7 +170,7 @@ func TestManagedEndToEnd(t *testing.T) {
 	// A valid intent: APPLYING, new effective config, then APPLIED.
 	good := x.srv.Publish(map[string]string{
 		"10-base-a.yaml":   "collection_interval: 30s\nreceivers:\n  windowseventlog: [Setup]\n",
-		"40-fleet-w.yaml":  "receivers:\n  windowsperfcounters: off\nexclude: ['svc:Old']\n",
+		"40-fleet-w.yaml":  "receivers:\n  windowsperfcounters: off\nexclude: ['proc:0a1b']\n",
 		"80-host-uid.yaml": "collection_interval: 15s\n",
 	})
 	a = x.wait(t, "applied", func(a opamptest.Agent) bool { return isStatus(a, good, "APPLIED") })

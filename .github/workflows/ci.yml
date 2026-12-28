@@ -250,6 +250,8 @@ jobs:
               - 'hostagent/cmd/agentzip/**'
               - 'hostagent/scripts/fetch-dotnet-auto.sh'
               - 'hostagent/internal/dotnetauto/**'
+              - 'hostagent/scripts/fetch-java-auto.sh'
+              - 'hostagent/internal/javaauto/**'
               - 'internal/opamp/agentpkg/**'
               - '.github/workflows/ci.yml'
 
@@ -273,7 +275,7 @@ jobs:
           test "$(in_image cat /app/VERSION)" = v0.0.0-ci
           go version -m agent.exe | tee agent.txt
           grep -q 'GOOS=windows' agent.txt
-          grep -q -- '-tags=dotnetauto' agent.txt
+          grep -q -- '-tags=dotnetauto,javaauto' agent.txt
           grep -aq 'v0.0.0-ci' agent.exe
           docker image ls coremetry:ci
 
@@ -461,6 +463,71 @@ jobs:
             C:\CoremetryIIS\logs
             C:\CoremetryIIS\data
             C:\ProgramData\OpenTelemetry .NET AutoInstrumentation\logs
+          retention-days: 7
+
+  # Windows servisi olarak çalışan Java uygulamalarının izlenmesi
+  # (hostagent/internal/svctrace; docs/agent/windows-agent-java-izleme.md),
+  # gerçek servislerle: Tomcat (jvm.dll servis sürecinin içinde), WinSW +
+  # java.exe (Java 8), ilk açılışta çöken servis, kendi -javaagent'ı olan
+  # servis. Kabul: ajan hiçbirini yeniden başlatmaz, kaldırınca kayıt defteri
+  # bayt bayt eskisidir. İndirilenler sabit sürüm + sha256: Tomcat (Apache
+  # arşivi), WinSW (GitHub sürümü), Java agent (Maven Central). Yaklaşık 10 dk.
+  hostagent-windows-java:
+    name: hostagent (Java services, windows-2022)
+    needs: hostagent-changes
+    if: needs.hostagent-changes.outputs.hostagent == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: hostagent
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: hostagent/go.sum
+      - name: OpenTelemetry Java agent
+        run: bash scripts/fetch-java-auto.sh
+      - name: Tomcat + WinSW
+        env:
+          TOMCAT: 10.1.63
+          TOMCAT_SHA256: a62518d74abef9cc8e029a735e3e50b66dc10045f0d7da7a8257697adcd4cf73
+          WINSW: 2.15.0
+          WINSW_SHA256: 224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a
+        run: |
+          set -euo pipefail
+          mkdir -p /c/JavaIT && cd /c/JavaIT
+          curl -fsSL --retry 5 --retry-delay 5 -o tomcat.zip "https://archive.apache.org/dist/tomcat/tomcat-10/v$TOMCAT/bin/apache-tomcat-$TOMCAT-windows-x64.zip"
+          curl -fsSL --retry 5 --retry-delay 5 -o WinSW-x64.exe "https://github.com/winsw/winsw/releases/download/v$WINSW/WinSW-x64.exe"
+          printf '%s *%s\n' "$TOMCAT_SHA256" tomcat.zip "$WINSW_SHA256" WinSW-x64.exe | sha256sum -c -
+          unzip -q tomcat.zip
+          mv "apache-tomcat-$TOMCAT" tomcat
+      - name: go vet + build
+        run: |
+          go vet -tags javaauto ./internal/javaauto ./internal/svctrace ./cmd/coremetry-agent
+          mkdir -p /c/CoremetryIT/bin
+          go build -tags javaauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+      - name: Windows reads and writes (registry, processes, Java versions)
+        run: go test -tags javaauto -count=1 -v -run '^TestWindows' ./internal/svctrace && go test -tags javaauto -count=1 ./internal/svctrace ./internal/javaauto
+      - name: integration test
+        env:
+          CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
+          CMA_IT_TOMCAT: C:\JavaIT\tomcat
+          CMA_IT_WINSW: C:\JavaIT\WinSW-x64.exe
+        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestWindowsServiceJavaTracing$' ./cmd/coremetry-agent
+      - name: logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hostagent-windows-java-logs
+          path: |
+            C:\CoremetryJava\logs
+            C:\CoremetryJava\data
+            C:\CoremetryJava\it*\*.log
+            C:\JavaIT\tomcat\logs
           retention-days: 7
 
   # "coremetry-agent profile": bir IIS havuzunun CPU profilini yerel dosyaya

@@ -401,8 +401,9 @@ listede kalır.
   ayrı tutulur: yeniden başlayan ajan son iyi hash'i bildirir, sunucu yenisini yine sunar.
 - *`opamp.remote_config: off`:* `AcceptsRemoteConfig` ve `ReportsRemoteConfig` ilan edilmez, saklanan niyet kullanılmaz.
 - *Event Log:* 102 uygulandı / kapatıldı, 121 uygulanamadı.
-- *Kabul ediliyor, bu sürümde etkisiz:* `exclude` ve `service_names` içindeki `svc:` / `proc:` girdileri. Reddedilmez, sağlıktaki
-  `remote-config` bileşeninde bildirilir. `iis:` girdileri ve `instrumentation: off` IIS havuzlarında uygulanır (`iis-tracing-plan.md`).
+- *Kabul ediliyor, bu sürümde etkisiz:* `exclude` ve `service_names` içindeki `proc:` girdileri. Reddedilmez, sağlıktaki
+  `remote-config` bileşeninde bildirilir. `iis:` ve `svc:` girdileri ile `instrumentation: off` IIS havuzlarında (`iis-tracing-plan.md`)
+  ve Java servislerinde (`windows-agent-java-izleme.md`) uygulanır.
 - *Bilinen sınır:* HTTPS poll'da duran ajan sunucuda en çok ~6,5 dk "bağlı" görünür (düz HTTP'de veda mesajı yok).
 - *Yapılmadı:* K7 paket yükseltme, restart komutu, süreç envanteri (sunucu belgesi açık kararları S5, S7).
 

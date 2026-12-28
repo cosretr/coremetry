@@ -19341,3 +19341,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Boyutlar:** sayım ölçülerinde satırlar o sayıya göre seçilir (`rank`), pay sütunu eklendi; toplanabilir ölçüde grafik yığılır, tepesi genel toplamdır.
 - **Hazır görünümler** kayıtlılarla aynı "Görünümler ▾" menüsünde; sorgu satırının tamamını doldurur, seçili servisi korur.
 - **Ölçüm** (yapay 16,5 milyon span, 4 çekirdek; prod değil): sıçrama okuması servis seçiliyken 37 ile 210 ms, servissiz 0,6 ile 1,1 sn; Boyutlar tablosu 56 ile 196 ms ve 0,8 ile 1,4 sn.
+
+## 2026-12-28 — Windows ajanı: Java servisleri
+- **Kapsam:** yalnız `agent.yaml`'da adı yazılan Windows servisi, yalnız Java (8+). Varsayılan hiçbiri, "hepsi" yok. Python ve IIS dışı .NET sonraki parça.
+- **Yalnız servisin kendi ayarına yazılır** (`Services\<ad>\Environment`): var olan `JAVA_TOOL_OPTIONS` korunur, `-javaagent` sona eklenir. Makine geneli ayar yok; kullanıcının `OTEL_…` değişkenleri onundur.
+- **Ajan servis başlatmaz, durdurmaz.** Kodda bunu yapan çağrı da yoktur; ayar servisin sonraki açılışında geçerli olur.
+- **Yalnız çalışan servise bakılarak yazılır:** Java olduğu, sürümü ve içindeki başka izleme aracı ancak süreçten görülür. Belirsizse yazılmaz, nedeni listede yazar.
+- **İlk açılışta tek hata yeter:** ek silinir, servis yeniden istenene kadar denenmez. Neden belirsizse de ek suçlu sayılır. On dakika sorunsuz çalışmadan sonra sınır 10 dakikada 3 hatadır.
+- **Geri alma bayt bayttır;** değer bu arada değiştiyse yalnız ajanın eki çıkar. Java dosyası silinmez: ayarı onu gösteren servis dosya yoksa açılmaz.
+- Java agent (2.34.0) exe'ye gömülür, sunucu internete çıkmaz; exe ve paket yaklaşık 25 MB büyür.
+- **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_args`). Süzülmez, belgede yazar.

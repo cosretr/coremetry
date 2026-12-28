@@ -14,6 +14,7 @@ import (
 
 	"github.com/cilcenk/coremetry/hostagent/internal/control"
 	"github.com/cilcenk/coremetry/hostagent/internal/opamptest"
+	"github.com/cilcenk/coremetry/hostagent/internal/svctrace"
 	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
@@ -107,14 +108,14 @@ func TestStartTracingElsewhere(t *testing.T) {
 	x := newE2E(t)
 	agentYAML(t, x, "tracing: {iis_pools: all}\n")
 	var buf bytes.Buffer
-	l, stop := startTracing(context.Background(), &elsewhere{}, x.cfg, false, log.New(&buf, "", 0), nil)
+	l, stop := startTracing(context.Background(), &elsewhere{}, svctrace.NewSystem(), x.cfg, false, log.New(&buf, "", 0), nil)
 	time.Sleep(50 * time.Millisecond)
 	stop()
 	if l.component() != nil || strings.Contains(buf.String(), "iis-tracing") {
 		t.Errorf("%v %s", l.component(), &buf)
 	}
 	x.cfg.File = ""
-	if l, stop = startTracing(context.Background(), &elsewhere{}, x.cfg, false, log.New(io.Discard, "", 0), nil); l.eng != nil || l.component() != nil {
+	if l, stop = startTracing(context.Background(), &elsewhere{}, svctrace.NewSystem(), x.cfg, false, log.New(io.Discard, "", 0), nil); l.eng != nil || l.component() != nil {
 		t.Error("a loop without a file")
 	}
 	stop()

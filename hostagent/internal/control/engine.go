@@ -64,6 +64,8 @@ const (
 	ComponentCollector = "otelcol" // published by v0.10.2698
 	ComponentIntent    = "remote-config"
 	ComponentTracing   = "iis-tracing" // only while an IIS application pool is selected
+	// ComponentServices — only while a Windows service is selected.
+	ComponentServices = "service-tracing"
 	// ComponentDelivery — does the central Collector accept the data? Only
 	// with the built-in Collector. Coremetry reads the name, the statuses and
 	// the prefix (internal/opamp/delivery.go).

@@ -22,6 +22,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/dotnetauto"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
+	"github.com/cilcenk/coremetry/hostagent/internal/javaauto"
 )
 
 func isService() bool {
@@ -293,6 +294,10 @@ func leftDirs(s *mgr.Service) []string {
 	if pkg := dotnetauto.New(filepath.Dir(args[0])).Root(); isDir(pkg) {
 		// A running application may still have it loaded.
 		out = append(out, ".NET instrumentation: "+pkg+" (its assemblies are also in the global assembly cache)")
+	}
+	if pkg := javaauto.New(filepath.Dir(args[0])).Root(); isDir(pkg) {
+		// A Java that started with it still reads from it.
+		out = append(out, "Java instrumentation: "+pkg+" (delete it only after the services traced with it have restarted)")
 	}
 	cfgPath := configFromArgs(args[1:])
 	out = append(out, "data dir: "+filepath.Dir(cfgPath))

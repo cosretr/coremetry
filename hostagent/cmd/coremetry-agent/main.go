@@ -17,9 +17,12 @@
 //	coremetry-agent pools                        (Windows, admin) list the IIS application pools and their state
 //	coremetry-agent pools select [-iis-pools all|none|"A,B"] [-recycle-pools]
 //	                          (Windows, admin) choose them again; a pool is restarted only when asked for here
-//	coremetry-agent uninstall (Windows, admin; stops, takes the IIS pools back, removes the service; leaves the
+//	coremetry-agent services                     (Windows, admin) list the Windows services that run Java and their state
+//	coremetry-agent services retry <name>        (Windows, admin) trace one again that was taken back after a failure;
+//	                          the services are chosen in agent.yaml (service_tracing); none is ever restarted
+//	coremetry-agent uninstall (Windows, admin; stops, takes the IIS pools and services back, removes the service; leaves the
 //	                          folders, prints them; once more finishes pools that had not restarted yet)
-//	coremetry-agent disable | enable             (Windows, admin; local kill switch; disable takes the pools back)
+//	coremetry-agent disable | enable             (Windows, admin; local kill switch; disable takes the pools and services back)
 //	coremetry-agent profile -pool <name> [-out <file>] [-duration 10s] [-send]
 //	                          (Windows, admin) write a CPU profile (pprof) of one IIS application pool to a
 //	                          file on this server; by hand only, restarts nothing; -send: also to Coremetry (profile.go)
@@ -78,6 +81,13 @@ func main() {
 			os.Exit(2)
 		}
 	}
+	if cmd == "services" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		if args[0] != "retry" || len(args) < 2 || strings.HasPrefix(args[1], "-") {
+			usage()
+			os.Exit(2)
+		}
+		sub, args = args[1], args[2:]
+	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	cfgPath := fs.String("config", config.DefaultPath(), "agent config file")
 	dir := fs.String("dir", "", "install dir (install only); default D:\\Coremetry\\Agent when D: is a fixed disk, else %ProgramFiles%\\Coremetry\\Agent")
@@ -131,6 +141,26 @@ func main() {
 			ctx, stop := interruptible()
 			defer stop()
 			checkPools(ctx, app.Tracing(abs, installedDir(*dir), nil, nil), cfg.Tracing, talk.out)
+		}
+		if cfg.ServiceTracing != nil {
+			ctx, stop := interruptible()
+			defer stop()
+			checkSelectedServices(ctx, app.ServiceTracing(abs, installedDir(*dir), nil, nil), cfg.ServiceTracing, talk.out)
+		}
+	case "services":
+		eng, err := serviceTarget(*cfgPath, cfgGiven, *dir, sub != "")
+		if err != nil {
+			fatal(err)
+		}
+		ctx, stop := interruptible()
+		defer stop()
+		if sub != "" {
+			err = retryService(ctx, eng, sub, talk.out)
+		} else {
+			err = listServices(ctx, eng, talk.out)
+		}
+		if err != nil {
+			fatal(err)
 		}
 	case "pools":
 		eng, file, err := poolTarget(*cfgPath, cfgGiven, *dir, sub == "select")
@@ -257,8 +287,12 @@ func main() {
 		}
 		fmt.Println("service enabled and started:", ServiceName)
 		if a, err := installedAgent(); err == nil && a != nil {
-			if cfg, err := config.Load(a.Config); err == nil && cfg.Tracing.Any() {
+			cfg, err := config.Load(a.Config)
+			if err == nil && cfg.Tracing.Any() {
 				talk.say("Seçili IIS havuzlarına izleme yeniden yazılır (%s); havuz yeniden başlayınca devreye girer.\n", choiceText(cfg.Tracing))
+			}
+			if err == nil && cfg.ServiceTracing.Any() {
+				talk.say("Seçili servislere izleme yeniden yazılır (%s); servis yeniden başlayınca devreye girer.\n", strings.Join(cfg.ServiceTracing.Services, ", "))
 			}
 		}
 	default:
@@ -345,14 +379,16 @@ func configFromArgs(args []string) string {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, `usage: coremetry-agent run|check|render|install|pools|pools select|profile|uninstall|disable|enable|version [-config file]
+	fmt.Fprintln(os.Stderr, `usage: coremetry-agent run|check|render|install|pools|pools select|services|services retry|profile|uninstall|disable|enable|version [-config file]
   install       [-account name] [-dir path] [-log-dir path] [-endpoint host:port -env name [-service-name name] [-ca-file pem]]
                 [-iis-pools all|none|"A,B" [-recycle-pools]]
                 in the folder of an unpacked Coremetry package: installs or upgrades and starts; the addresses come from the package
   pools         list the IIS application pools and whether they are traced
   pools select  [-iis-pools all|none|"A,B"] [-recycle-pools]
+  services      list the Windows services that run Java and whether they are traced (chosen in agent.yaml: service_tracing)
+  services retry name   trace a service again that was taken back after a failure
   profile       -pool name [-out file] [-duration 10s] [-send]   CPU profile (pprof) of one IIS application pool, to a file (default: in the log dir); -send: also to Coremetry
-  disable, uninstall   also take the IIS application pools back; no pool is restarted`)
+  disable, uninstall   also take the IIS application pools and Windows services back; none is restarted`)
 }
 
 func fatal(err error) {

@@ -40,7 +40,7 @@ const (
 	IDFatal        uint32 = 110
 	IDWarning      uint32 = 120 // a trusted path is writable by non-admins, or a receiver does not run
 	IDRemoteFailed uint32 = 121 // settings from Coremetry could not be applied
-	IDTracing      uint32 = 122 // an IIS application pool was taken out of tracing, or its file could not be restored
+	IDTracing      uint32 = 122 // an IIS application pool or a Windows service was taken out of tracing, or could not be restored
 	IDOpAMP        uint32 = 130 // no connection to Coremetry's management endpoint
 )
 

@@ -52,6 +52,13 @@ func TestExampleOpAMPBlockParses(t *testing.T) {
 	}
 }
 
+func TestExampleServiceTracingBlockParses(t *testing.T) {
+	c := uncommented(t, "service_tracing")
+	if !c.ServiceTracing.Selects("tomcat10") || !c.ServiceTracing.Selects("OrdersApi") || c.ServiceTracing.ServiceName("TOMCAT10") != "shop" {
+		t.Fatalf("service_tracing block: %+v", c.ServiceTracing)
+	}
+}
+
 func TestExampleTracingBlockParses(t *testing.T) {
 	c := uncommented(t, "tracing")
 	if !c.Tracing.Selects("OrdersPool") || !c.Tracing.Selects("Payments Api") || c.Tracing.ServiceName("OrdersPool") == "" {
