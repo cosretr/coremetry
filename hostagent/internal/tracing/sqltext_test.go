@@ -20,7 +20,7 @@ import (
 
 const sqlTextLine = "\n                    <add name=\"" + varSQLText + "\" value=\"true\" />"
 
-// fromOlderAgent makes the server what an agent up to v0.10.2736 leaves: the
+// fromOlderAgent makes the server what an agent up to v0.10.2735 leaves: the
 // pool runs with all of our variables but varSQLText.
 func fromOlderAgent(t *testing.T, f *fakeIIS, pool string) {
 	t.Helper()

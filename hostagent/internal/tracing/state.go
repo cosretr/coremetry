@@ -356,7 +356,7 @@ func adopt(p iispool.Pool) *iispool.Change {
 	return c
 }
 
-// complete — is none of our variables missing? Agents up to v0.10.2736 did not
+// complete — is none of our variables missing? Agents up to v0.10.2735 did not
 // write varSQLText, and not every pool gets it.
 func complete(vs []iispool.Var) bool {
 	return !slices.ContainsFunc(variables("", "", "", 0), func(v iispool.Var) bool {

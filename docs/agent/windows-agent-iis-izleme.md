@@ -72,7 +72,7 @@ Trace'te SQL adımı hiç yoksa uygulamanın sürücüsüne bakın:
 | `Microsoft.Data.SqlClient` 3.x | Çıkmaz. `pools` uygulamanın adını yazar. 4.x ya da üstüne geçince çıkar |
 | `System.Data.OleDb`, `System.Data.Odbc` | Çoğu kullanımda çıkmaz (`OleDbCommand.ExecuteReader()`, `OleDbDataAdapter.Fill()`). `pools` bunu göremez |
 
-- v0.10.2736 ve öncesinden yükseltmede sorgu metni, havuz bir sonraki kez yeniden başlayınca gelir. O zamana kadar listede `bekleyen-restart` yazar; izleme
+- v0.10.2735 ve öncesinden yükseltmede sorgu metni, havuz bir sonraki kez yeniden başlayınca gelir. O zamana kadar listede `bekleyen-restart` yazar; izleme
   eskisi gibi sürer.
 - Metni istemiyorsanız havuzun `OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED` değişkenini `false` yapın ve havuzu yeniden başlatın. Değişkeni silmeyin: silmek
   izlemeyi kapatır.
