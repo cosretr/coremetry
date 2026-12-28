@@ -19342,15 +19342,6 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Hazır görünümler** kayıtlılarla aynı "Görünümler ▾" menüsünde; sorgu satırının tamamını doldurur, seçili servisi korur.
 - **Ölçüm** (yapay 16,5 milyon span, 4 çekirdek; prod değil): sıçrama okuması servis seçiliyken 37 ile 210 ms, servissiz 0,6 ile 1,1 sn; Boyutlar tablosu 56 ile 196 ms ve 0,8 ile 1,4 sn.
 
-## 2026-12-28 — Windows ajanı: Java servisleri
-- **Kapsam:** yalnız `agent.yaml`'da adı yazılan Windows servisi, yalnız Java (8+). Varsayılan hiçbiri, "hepsi" yok. Python ve IIS dışı .NET sonraki parça.
-- **Yalnız servisin kendi ayarına yazılır** (`Services\<ad>\Environment`): var olan `JAVA_TOOL_OPTIONS` korunur, `-javaagent` sona eklenir. Makine geneli ayar yok; kullanıcının `OTEL_…` değişkenleri onundur.
-- **Ajan servis başlatmaz, durdurmaz.** Kodda bunu yapan çağrı da yoktur; ayar servisin sonraki açılışında geçerli olur.
-- **Yalnız çalışan servise bakılarak yazılır:** Java olduğu, sürümü ve içindeki başka izleme aracı ancak süreçten görülür. Belirsizse yazılmaz, nedeni listede yazar.
-- **İlk açılışta tek hata yeter:** ek silinir, servis yeniden istenene kadar denenmez. Neden belirsizse de ek suçlu sayılır. On dakika sorunsuz çalışmadan sonra sınır 10 dakikada 3 hatadır.
-- **Geri alma bayt bayttır;** değer bu arada değiştiyse yalnız ajanın eki çıkar. Java dosyası silinmez: ayarı onu gösteren servis dosya yoksa açılmaz.
-- Java agent (2.34.0) exe'ye gömülür, sunucu internete çıkmaz; exe ve paket yaklaşık 25 MB büyür.
-- **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_args`). Süzülmez, belgede yazar.
 ## 2026-12-28 — Metrics: trace'lerden istek, hata oranı ve p95
 - **Operatör:** "Metric gösterimi spanden ve span metrics chart grafikler iyi olur". Servis sayfası ve Explore bunları çiziyordu, Metrics sayfasında yoktu. Keşif'te üçüncü görünüm: "Trace'lerden".
 - **İki kaynak, toplanmaz:** collector'ın span metrics'i varsa o (örneklemeden önce sayar), yoksa Coremetry'nin sakladığı trace'ler. Hangisi olduğu ve trace'lerin örneklenmiş olabileceği ekranda yazar. İstek = giriş span'i (server + consumer), ikisinde de.
@@ -19360,3 +19351,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Yük ölçümü, trace kaynağı** (CI makinesi, tek düğümlü ClickHouse, yapay 1,2 milyon özet satırı: 2000 servis, 10 operasyon, 1 saat): bütün istek 46-64 ms, tek servis 26 ms. Satır başına tek süre vardı; prod'da digest büyük, p95 daha yavaş olur.
 - **Yük ölçümü, collector kaynağı** (yapay veri, tek düğümlü VM, 4 çekirdek, dakikada bir örnek; 2000 servis, 100 bin kova serisi, 1 saat): istek ve hata oranı 20-35 ms, p95 toplam ~0,3 sn, p95 servis başına ~0,4 sn. Tek serviste hepsi 1-2 ms.
 - Hata oranı formül olarak açılır (B / A * 100); yalnız formül görünürken üstte boş "Sonuç" paneli artık çizilmez.
+
+## 2026-12-28 — Windows ajanı: Java servisleri
+- **Kapsam:** yalnız `agent.yaml`'da adı yazılan Windows servisi, yalnız Java (8+). Varsayılan hiçbiri, "hepsi" yok. Python ve IIS dışı .NET sonraki parça.
+- **Yalnız servisin kendi ayarına yazılır** (`Services\<ad>\Environment`): var olan `JAVA_TOOL_OPTIONS` korunur, `-javaagent` sona eklenir. Makine geneli ayar yok; kullanıcının `OTEL_…` değişkenleri onundur.
+- **Ajan servis başlatmaz, durdurmaz.** Kodda bunu yapan çağrı da yoktur; ayar servisin sonraki açılışında geçerli olur.
+- **Yalnız çalışan servise bakılarak yazılır:** Java olduğu, sürümü ve içindeki başka izleme aracı ancak süreçten görülür. Belirsizse yazılmaz, nedeni listede yazar.
+- **İlk açılışta tek hata yeter:** ek silinir, servis yeniden istenene kadar denenmez. Neden belirsizse de ek suçlu sayılır. On dakika sorunsuz çalışmadan sonra sınır 10 dakikada 3 hatadır.
+- **Geri alma bayt bayttır;** değer bu arada değiştiyse yalnız ajanın eki çıkar. Java dosyası silinmez: ayarı onu gösteren servis dosya yoksa açılmaz.
+- Java agent (2.34.0) exe'ye gömülür, sunucu internete çıkmaz; exe ve paket yaklaşık 25 MB büyür.
+- **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_args`). Süzülmez, belgede yazar.
