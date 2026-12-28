@@ -25,6 +25,7 @@ const m = vi.hoisted(() => ({
   deploy: null as unknown,
   calls: [] as { fn: string; args: unknown[] }[],
   views: [] as unknown[],
+  fail: false,
 }));
 vi.mock('@/lib/api', () => {
   // Zaman aralığı nesnesi / ns sınırları saate bağlı: kayıtta yer tutucu.
@@ -39,7 +40,7 @@ vi.mock('@/lib/api', () => {
     return Promise.resolve({ services: m.rows, hasMore: false, total: m.total ?? m.rows.length });
   };
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
-    servicesPage: page('servicesPage'),
+    servicesPage: (r, o) => m.fail ? (rec('servicesPage', [r, o]), Promise.reject(new Error('timeout'))) : page('servicesPage')(r, o),
     servicesMetricRank: page('servicesMetricRank'),
     serviceSparklines: (...a) => { rec('serviceSparklines', a); return Promise.resolve({}); },
     servicesLastDeploy: (...a) => { rec('servicesLastDeploy', a); return Promise.resolve(m.deploy ?? { enabled: true, from: 0, to: 0, services: {} }); },
@@ -780,3 +781,36 @@ describe('/services yeni sütunlar (2026-12-18)', () => {
   });
 });
 
+
+// Operatör-bildirimli (v0.10.2735): birkaç karakter yazıp yeniden yazınca arama bozuluyordu.
+// Boş sonuçtan ya da hatadan sonraki okuma süzgeç satırını söküyor, kutu odağı ve tuşları yitiriyordu.
+describe('Services araması: kutu yeniden okumada yerinde kalır', () => {
+  const box = () => host!.querySelector<HTMLInputElement>('input[role="combobox"]');
+  const write = (v: string) => act(async () => {
+    const el = box()!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const enter = () => act(async () => {
+    box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  afterEach(() => { m.fail = false; });
+
+  it.each([['boş sonuç', false], ['okuma hatası', true]])('🔴 %s sonrası yazmaya devam: aynı kutu, odak ve metin durur', async (_n, fail) => {
+    m.rows = [svc('svc-a')];
+    await mount();
+    const first = box()!;
+    act(() => first.focus());
+    m.rows = []; m.fail = fail;
+    await write('zz'); await enter(); await wait();
+    expect(box()).toBe(first);
+    m.rows = [svc('svc-a')]; m.fail = false;
+    await write('svc'); await enter();
+    expect(box()).toBe(first);
+    await wait();
+    expect(box()).toBe(first);
+    expect(document.activeElement).toBe(first);
+    expect(first.value).toBe('svc');
+    expect(rowNames(host!)).toEqual(['svc-a']);
+  });
+});

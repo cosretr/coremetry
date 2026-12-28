@@ -460,6 +460,7 @@ Details:
 
 - [Install, upgrade and remove](docs/agent/windows-agent-kurulum.md) (Turkish)
 - [IIS tracing and CPU profiling](docs/agent/windows-agent-iis-izleme.md) (Turkish)
+- [Java services on Windows](docs/agent/windows-agent-java-izleme.md) (Turkish)
 - [Manage from Coremetry](docs/agent/windows-agent-uzaktan-yonetim.md) (Turkish)
 
 ---

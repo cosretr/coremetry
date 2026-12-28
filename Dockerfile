@@ -49,20 +49,22 @@ FROM golang:1.26-alpine AS agent-builder
 WORKDIR /src/hostagent
 COPY hostagent/go.mod hostagent/go.sum ./
 RUN go mod download
-# Exe'ye gömülen OpenTelemetry .NET paketi (sabit sürüm + sha256) GitHub'dan
-# iner. İnternetsiz derlemede dosyayı önceden hostagent/internal/dotnetauto/
-# altına koyun: özeti doğruysa indirme yapılmaz.
-COPY hostagent/scripts/fetch-dotnet-auto.sh scripts/
+# Exe'ye gömülen OpenTelemetry .NET paketi ve Java agent'ı (sabit sürüm +
+# sha256) GitHub'dan ve Maven Central'dan iner. İnternetsiz derlemede dosyaları
+# önceden hostagent/internal/dotnetauto/ ve hostagent/internal/javaauto/ altına
+# koyun: özeti doğruysa indirme yapılmaz.
+COPY hostagent/scripts/fetch-dotnet-auto.sh hostagent/scripts/fetch-java-auto.sh scripts/
 COPY hostagent/internal/dotnetauto/ internal/dotnetauto/
-RUN { ls internal/dotnetauto/*.zip >/dev/null 2>&1 || apk add --no-cache curl; } && \
-    sh scripts/fetch-dotnet-auto.sh
+COPY hostagent/internal/javaauto/ internal/javaauto/
+RUN { ls internal/dotnetauto/*.zip internal/javaauto/*.jar >/dev/null 2>&1 || apk add --no-cache curl; } && \
+    sh scripts/fetch-dotnet-auto.sh && sh scripts/fetch-java-auto.sh
 COPY hostagent/ ./
 ENV CGO_ENABLED=0 GOOS=windows GOARCH=amd64
 # Sürümden bağımsız derleme ayrı katmandadır: yalnız VERSION değişince
 # sonraki adım derlemez, bağlar.
-RUN go build -trimpath -tags dotnetauto ./internal/app
+RUN go build -trimpath -tags dotnetauto,javaauto ./internal/app
 ARG VERSION=dev
-RUN go build -trimpath -tags dotnetauto \
+RUN go build -trimpath -tags dotnetauto,javaauto \
       -ldflags "-s -w -X github.com/cilcenk/coremetry/hostagent/internal/app.Version=${VERSION}" \
       -o /out/coremetry-agent.exe ./cmd/coremetry-agent && \
     GOOS= GOARCH= go run ./cmd/agentzip /out/coremetry-agent.exe /out/coremetry-agent.zip

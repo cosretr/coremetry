@@ -116,6 +116,8 @@ type Config struct {
 	StateDir    string    `yaml:"state_dir"`
 	OpAMP       *OpAMP    `yaml:"opamp"`   // nil = no management connection
 	Tracing     *Tracing  `yaml:"tracing"` // nil = no IIS application pool is traced
+	// ServiceTracing — the same for Windows services (Java); nil = none.
+	ServiceTracing *ServiceTracing `yaml:"service_tracing"`
 
 	// File — where Load read this from; "" for a config made in memory. Not a setting.
 	File string `yaml:"-"`
@@ -344,6 +346,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Tracing != nil {
 		c.Tracing.validate(add)
+	}
+	if c.ServiceTracing != nil {
+		c.ServiceTracing.validate(add)
 	}
 	return errors.Join(errs...)
 }

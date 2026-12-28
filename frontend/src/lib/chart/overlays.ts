@@ -413,6 +413,31 @@ export function exemplarColorVar(kind: ChartExemplar['kind']): string {
   return kind === 'error' ? 'var(--err)' : kind === 'otlp' ? 'var(--purple)' : 'var(--accent2)';
 }
 
+// thinExemplars — çizilecek işaretler. Her zaman dilimine bir işaret düşünce
+// (6 saatte 240 nokta) işaretler çizginin kendisini örtüyordu; aynı seride iki
+// işaret arası en az EXEMPLAR_GAP_PX. Yer hatalı trace'e, sonra en yüksek değere
+// verilir. Seyrek seride hiçbiri düşmez; yakınlaşınca gizlenenler açılır.
+export const EXEMPLAR_GAP_PX = 28;
+export function thinExemplars(exs: ChartExemplar[], xCss: (ex: ChartExemplar) => number, gapPx = EXEMPLAR_GAP_PX): ChartExemplar[] {
+  const order = [...exs].sort((a, b) =>
+    Number(b.kind === 'error') - Number(a.kind === 'error') || b.value - a.value);
+  const kept: { ex: ChartExemplar; x: number }[] = [];
+  for (const ex of order) {
+    const x = xCss(ex);
+    if (kept.every(k => Math.abs(k.x - x) >= gapPx)) kept.push({ ex, x });
+  }
+  return kept.map(k => k.ex);
+}
+
+// Görünür pencerenin çizilen işaretleri; çizim ve tık aynı kümeden okur.
+function drawnExemplars(u: uPlot, exs: ChartExemplar[]): ChartExemplar[] {
+  const minX = u.scales.x.min ?? 0;
+  const maxX = u.scales.x.max ?? 0;
+  return thinExemplars(
+    exs.filter(ex => ex.time / 1e6 >= minX && ex.time / 1e6 <= maxX),
+    ex => u.valToPos(ex.time / 1e6, 'x', false));
+}
+
 export function drawExemplars(
   u: uPlot,
   perSeries: (ChartExemplar[] | undefined)[],
@@ -421,16 +446,12 @@ export function drawExemplars(
   halo: string,
 ): void {
   const ctx = u.ctx;
-  const minX = u.scales.x.min ?? 0;
-  const maxX = u.scales.x.max ?? 0;
   ctx.save();
   for (let si = 0; si < perSeries.length; si++) {
     const exs = perSeries[si];
     if (!exs?.length || visible[si] === false) continue;
-    for (const ex of exs) {
-      const t = ex.time / 1e6; // ns → ms
-      if (t < minX || t > maxX) continue;
-      const x = u.valToPos(t, 'x', true);
+    for (const ex of drawnExemplars(u, exs)) {
+      const x = u.valToPos(ex.time / 1e6, 'x', true); // ns → ms
       const y = u.valToPos(ex.value, 'y', true);
       ctx.beginPath();
       ctx.moveTo(x, y - 4);
@@ -448,7 +469,7 @@ export function drawExemplars(
   ctx.restore();
 }
 
-// exemplarAt — tık isabeti: CSS-piksel konumuna en yakın ◆ (tolerans
+// exemplarAt — tık isabeti: CSS-piksel konumuna en yakın ÇİZİLEN ◆ (tolerans
 // içinde) ya da null. Tık trace açar; panel tık-eylemi (navigasyon)
 // İKİNCİ önceliktir — çağıran önce bunu sorar.
 export function exemplarAt(
@@ -464,7 +485,7 @@ export function exemplarAt(
   for (let si = 0; si < perSeries.length; si++) {
     const exs = perSeries[si];
     if (!exs?.length || visible[si] === false) continue;
-    for (const ex of exs) {
+    for (const ex of drawnExemplars(u, exs)) {
       const x = u.valToPos(ex.time / 1e6, 'x', false);
       const y = u.valToPos(ex.value, 'y', false);
       const d = Math.max(Math.abs(x - cssX), Math.abs(y - cssY));

@@ -299,6 +299,10 @@ func (q EndpointsQuery) forcesRaw() bool {
 	return q.Cluster != "" || q.Env != "" || q.Method != "" || q.StatusClass != ""
 }
 
+// UsesRawSpans — forcesRaw for the API layer: such a window slides by the
+// nanosecond, so its prior read cannot be shared between requests.
+func (q EndpointsQuery) UsesRawSpans() bool { return q.forcesRaw() }
+
 // statusClassDigit — SAF (v0.10.2209): "2xx".."5xx" → 2..5; diğerleri 0.
 func statusClassDigit(c string) int {
 	if len(c) == 3 && c[1:] == "xx" && c[0] >= '2' && c[0] <= '5' {
@@ -728,6 +732,22 @@ func (s *Store) readEndpointsMV(ctx context.Context, q EndpointsQuery, from time
 	keySQL, keyArgs := endpointsKeyFilter(dimCol, q.BySignature, q.OnlyServices, q.OnlyPaths)
 	where += keySQL
 	args = append(args, keyArgs...)
+	if endpointsTwoStep(q) {
+		// Önce ucuz sıralama, sonra yalnız o anahtarların ayrıntısı
+		// (endpoints_top_keys.go).
+		svcs, paths, full, err := s.endpointsTopKeys(ctx, q, sourceMV, from, pathProj, where, args)
+		if err != nil {
+			return nil, err
+		}
+		if len(svcs) == 0 {
+			return []EndpointRow{}, nil
+		}
+		if !full {
+			topSQL, topArgs := endpointsKeyFilter(dimCol, q.BySignature, svcs, paths)
+			where += topSQL
+			args = append(args, topArgs...)
+		}
+	}
 	args = append(args, nBuckets, nBuckets, nBuckets, nBuckets, nBuckets, nBuckets, q.Limit)
 
 	exSlowCol, exErrCol := smExemplarStateCols(sourceMV)

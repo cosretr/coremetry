@@ -22,6 +22,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/logrotate"
 	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 	"github.com/cilcenk/coremetry/hostagent/internal/supervisor"
+	"github.com/cilcenk/coremetry/hostagent/internal/svctrace"
 	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
@@ -230,7 +231,7 @@ func Run(ctx context.Context, cfg *config.Config, logger *log.Logger, events *ev
 	if cfg.OpAMP != nil {
 		return runManaged(ctx, cfg, logger, events, tuning{})
 	}
-	_, stopTracing := startTracing(ctx, tracing.NewSystem(), cfg, false, logger, events)
+	_, stopTracing := startTracing(ctx, tracing.NewSystem(), svctrace.NewSystem(), cfg, false, logger, events)
 	defer stopTracing()
 	sup := supervisor.New(supervisor.Spec{
 		Binary: CollectorBinary(cfg),

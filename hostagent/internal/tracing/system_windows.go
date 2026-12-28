@@ -90,7 +90,7 @@ func takeLock(ctx context.Context, path string) (unlock func(), err error) {
 		case err == nil:
 			return func() { _ = windows.CloseHandle(h) }, nil
 		case errors.Is(err, windows.ERROR_PATH_NOT_FOUND):
-			return func() {}, nil // no IIS, nothing to protect
+			return func() {}, nil // no IIS, or no state yet: nothing to protect
 		case errors.Is(err, windows.ERROR_SHARING_VIOLATION):
 			denied = 0
 		case errors.Is(err, windows.ERROR_ACCESS_DENIED) && denied < 25:
@@ -99,7 +99,7 @@ func takeLock(ctx context.Context, path string) (unlock func(), err error) {
 			return nil, err
 		}
 		if time.Since(start) > lockWait {
-			return nil, errors.New("another coremetry-agent is changing IIS")
+			return nil, errors.New("another coremetry-agent is at work")
 		}
 		select {
 		case <-ctx.Done():
@@ -154,11 +154,15 @@ func (s *server) Facts() (Facts, error) {
 		}
 		f.Env = append(f.Env, EnvSource{svc + " servisi", vars})
 	}
-	v, err := machineVar(varProfiler)
-	if err != nil {
-		return f, err
+	machine := EnvSource{Where: "makine"}
+	for _, name := range []string{varProfiler, varSQLText} {
+		v, err := machineVar(name)
+		if err != nil {
+			return f, err
+		}
+		machine.Vars = append(machine.Vars, iispool.Var{Name: name, Value: v})
 	}
-	f.Env = append(f.Env, EnvSource{"makine", []iispool.Var{{Name: varProfiler, Value: v}}})
+	f.Env = append(f.Env, machine)
 	return f, nil
 }
 

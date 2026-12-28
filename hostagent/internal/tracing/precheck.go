@@ -27,6 +27,9 @@ type AppFiles struct {
 	Libs []netasm.Name
 	// Redirects of its web.config, for any assembly.
 	Redirects []Redirect
+	// SQLClient — the version of the Microsoft.Data.SqlClient in bin, zero
+	// without one, or when its file cannot be read.
+	SQLClient netasm.Version
 }
 
 // Redirect is one bindingRedirect: who asks for Name in From … To gets New.
@@ -75,6 +78,12 @@ func inspect(dir string, ours func(name string) bool) (AppFiles, error) {
 		name, dll := strings.CutSuffix(low, ".dll")
 		if strings.HasPrefix(low, "opentelemetry.autoinstrumentation") {
 			a.Auto = true
+		} else if low == "microsoft.data.sqlclient.dll" {
+			// Only for a note: a file that cannot be read is no reason against
+			// tracing.
+			if n, err := readName(filepath.Join(dir, "bin", e.Name())); err == nil {
+				a.SQLClient = n.Version
+			}
 		} else if dll && !e.IsDir() && ours(name) {
 			n, err := readName(filepath.Join(dir, "bin", e.Name()))
 			if errors.Is(err, netasm.ErrNotNet) {
@@ -172,6 +181,18 @@ const codeOwn = "kendi-izlemesi"
 // is answered with 500.
 func (a AppFiles) ownOpenTelemetry() bool {
 	return slices.ContainsFunc(a.Libs, netasm.OpenTelemetryCore)
+}
+
+// unseenSQL — the instrumentation does not see the queries of this
+// application. Microsoft.Data.SqlClient 3 reports them on .NET Framework in
+// another form than 2 and 4 do, and no setting changes that
+// (docs/agent/iis-tracing-plan.md, "SQL adımları"). The application itself is
+// none the worse for it.
+func (a AppFiles) unseenSQL() string {
+	if a.SQLClient[0] != 3 {
+		return ""
+	}
+	return "Microsoft.Data.SqlClient 3.x kullanıyor: izleme bu sürümün SQL çağrılarını göremez, trace'te SQL adımı çıkmaz; 2.x'te, 4.x'te ve üstünde çıkar"
 }
 
 // verdict — why the application cannot run with ours, and if it can, what

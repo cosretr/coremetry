@@ -19188,6 +19188,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Span paneli "Top methods" yalnız `cpu` toplar** ve profili pod adıyla eşler (`k8s.pod.name`, `host.name`; büyük/küçük harf ve alan adı farkı sayılmaz). Adı olmayan profil ya da span'de pod'a bakılmaz.
 - `/ingest` kimliksiz kalır (operatör); ingest rolü olmayan pod 501 döner.
 
+## 2026-12-28 — Windows ajanı: izlemenin yükü ölçüldü, varsayılan değişmedi
+- **Operatör:** "Önce yükü ölç", "IIS'te biraz overhead kabul edilebilir". İstek başına yük küçük, hata ve bellek artışı yok; ağır olan tek yer açılıştır (ilk istek 0,2 → 2,5–4 sn).
+- **Çare IIS ön yüklemesi**, belgelendi; ajan yazmaz (uygulamanın sayfasını seçmek gerekir, karar operatörün). Elenen: hazır derlenmiş kodu açmak, uygulama 500 veriyor.
+- Ölçüm elle başlatılan bir iş (`IIS izleme yükü`), CI'ı tutmaz. Sayılar: `docs/agent/iis-tracing-plan.md`, "Yük ölçümü".
+
 ## 2026-12-28 — Windows ajanı: IIS uygulamasına yazmadan önce uyum bakılır, OpenTelemetry çekirdeği GAC'a konmaz
 - **Operatör:** "Ön kontrolü yaz". Amaç: ajan IIS'te çalışan uygulamayı bozmasın.
 - **Gerçek IIS'te bulunan hata:** paket GAC'a konunca, kendi eski OpenTelemetry'sini taşıyan uygulama **izlenmese de** 500 veriyordu (her 1.x sürümü kendini `1.0.0.0`
@@ -19386,3 +19391,31 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Yük ölçümü, trace kaynağı** (CI makinesi, tek düğümlü ClickHouse, yapay 1,2 milyon özet satırı: 2000 servis, 10 operasyon, 1 saat): bütün istek 46-64 ms, tek servis 26 ms. Satır başına tek süre vardı; prod'da digest büyük, p95 daha yavaş olur.
 - **Yük ölçümü, collector kaynağı** (yapay veri, tek düğümlü VM, 4 çekirdek, dakikada bir örnek; 2000 servis, 100 bin kova serisi, 1 saat): istek ve hata oranı 20-35 ms, p95 toplam ~0,3 sn, p95 servis başına ~0,4 sn. Tek serviste hepsi 1-2 ms.
 - Hata oranı formül olarak açılır (B / A * 100); yalnız formül görünürken üstte boş "Sonuç" paneli artık çizilmez.
+
+## 2026-12-28 — Endpoints: arka plan yükü (kimse bakmasa da 25 saniyede bir okunuyordu)
+- **Neden:** varsayılan görünüm (3 saat, ilk 100, önceki dönemle kıyas) ısıtıcıda her 25 saniyede bir baştan hesaplanıyordu: bütün rotaların yüzdelikleri, durum hapları için 3 saatlik ham span, bir de önceki 3 saat.
+- **İki adımlı liste** (`endpoints_top_keys.go`): önce ucuz sıralama, sonra yalnız çıkan servis ve rotaların ayrıntısı. Yüzdelik ve impact sıralaması, tek servis ve 500'den uzun liste eski yolda. Örnekleme ağırlığı açıkken sıralama da dilim başına yuvarlar; pencerede bir kez yuvarlayan ilk hali sınırdaki rotayı yanlış eliyordu.
+- **Durum hapları dakika dakika** (`endpoints_status_minutes.go`, Redis `endpoints-status:v1`): kapanmış dakikalar saklanır; pencerenin başındaki yarım dakika, son 5 dakika ve listeye yeni giren rota ham tablodan okunur. **Bedeli:** 5 dakikadan geç gelen span haplarda en geç 30 dakika sonra görünür (pencere o sıklıkta baştan okunur); Calls ve hata oranı bundan etkilenmez. Yalnız canlı, 6 saate kadar, 200 satıra kadar, süzgeçsiz görünüm.
+- **Önceki dönem dakikada bir** (`endpoints-prior:v1`): anahtar okunan kovaların kimliğidir (`EndpointsWindowID`), bu yüzden sayı eskimez. 2 saatten kısa pencerede kovalar 10 saniyede bir değişir, kazanç azdır.
+- **Bakan yokken 2 dakikada bir** (`page_warm.go` `IdleEvery`): son 7 dakikada servis seçmeden `/api/endpoints` isteyen yoksa. İz Redis'te, podlar arası; biri açınca en geç bir sonraki tikte (25 sn) eski hız. **Bedeli:** ilk açan kişi 30 saniye yerine en çok ~2 dakikalık listeyi görebilir; aynı anda arka planda tazelenir. Redis okunamazsa eski hız, Redis'siz kurulumda bakan yokken hiç ısıtılmaz.
+- **Method çipi** artık en çok çağrı taşıyan method; `anyHeavy` çoğunluk yoksa rastgele seçiyordu.
+- **Eşitlik testi:** `TestCHSmokeEndpointsTwoStep`, `…StatusMinutes`, `…Refresh` (gerçek ClickHouse). Endpoints duman testleri `chsmoke.sh` seçiminde yoktu, eklendi.
+- **Ölçüm** (YAPAY veri: 36 milyon span / 6,9 saat, 300 servis, 6000 rota, tek düğüm, 4 çekirdek; prod değil): bir yenileme 11,8 milyon satır / 1,95 GiB yerine 4,5 milyon / 0,47 GiB; en büyük sorgu belleği 687 MiB yerine 56 MiB. Dakikada okunan (bu ölçümden hesap): 4,7 GiB → bakan varken ~1,5 GiB, yokken ~0,4 GiB. Prod'da ölçülmedi.
+## 2026-12-28 — Windows ajanı: Java servisleri
+- **Kapsam:** yalnız `agent.yaml`'da adı yazılan Windows servisi, yalnız Java (8+). Varsayılan hiçbiri, "hepsi" yok. Python ve IIS dışı .NET sonraki parça.
+- **Yalnız servisin kendi ayarına yazılır** (`Services\<ad>\Environment`): var olan `JAVA_TOOL_OPTIONS` korunur, `-javaagent` sona eklenir. Makine geneli ayar yok; kullanıcının `OTEL_…` değişkenleri onundur.
+- **Ajan servis başlatmaz, durdurmaz.** Kodda bunu yapan çağrı da yoktur; ayar servisin sonraki açılışında geçerli olur.
+- **Yalnız çalışan servise bakılarak yazılır:** Java olduğu, sürümü ve içindeki başka izleme aracı ancak süreçten görülür. Belirsizse yazılmaz, nedeni listede yazar.
+- **İlk açılışta tek hata yeter:** ek silinir, servis yeniden istenene kadar denenmez. Neden belirsizse de ek suçlu sayılır. On dakika sorunsuz çalışmadan sonra sınır 10 dakikada 3 hatadır.
+- **Geri alma bayt bayttır;** değer bu arada değiştiyse yalnız ajanın eki çıkar. Java dosyası silinmez: ayarı onu gösteren servis dosya yoksa açılmaz.
+- Java agent (2.34.0) exe'ye gömülür, sunucu internete çıkmaz; exe ve paket yaklaşık 25 MB büyür.
+- **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_line`). Süzülmez, belgede yazar.
+## 2026-12-28 — Windows ajanı: SQL adımında sorgu metni, görülemeyen sürücüye not
+- **Operatör:** izlenen IIS uygulamasının trace'inde SQL adımı hiç yok, veritabanı SQL Server. Sürücüsü bilinmediği için neden kesin değil.
+- **Gerçek IIS'te ölçülen:** adım hiç çıkmayan iki durum var. `Microsoft.Data.SqlClient` 3.x ve kendi türüyle çağrılan `System.Data.OleDb` / `Odbc`.
+- **3.x için adım çıkarılmaz, not yazılır.** Hiçbir ayar yetmiyor; kalan yol uygulamanın sürecine kendi kodumuzu koymak ya da kitaplığını değiştirmekti. Not izlemeyi engellemez.
+- **Sorgu metni açık** (`OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED=true`). Metindeki değerleri bileşenin kendisi `?` yapar; bizim eklediğimiz bir maskeleme yok.
+  Bedeli kısa sorguda ölçülemeyecek kadar az, uzun ve hep değişen sorguda 0,06 ms işlemci.
+- **İzlenen havuz yükseltmede yeniden başlatılmaz:** metin havuzun kendi yeniden başlamasıyla gelir. Kullanıcının yazdığı değer korunur.
+- **Bilinen yan:** aynı .NET olaylarını dinleyen başka araç (Application Insights gibi) artık sorgunun tamamını alır; o havuzda değer `false` yapılır.
+- Tablolar ve denenmeyenler: `docs/agent/iis-tracing-plan.md`, "SQL adımları".

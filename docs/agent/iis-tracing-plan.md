@@ -41,7 +41,8 @@ sınırdır. Her yazıştan sonra `settle` içinde WAS 5053/5172 aranır; varsa 
 Değişkenler: `COR_ENABLE_PROFILING=1`, `COR_PROFILER`, `COR_PROFILER_PATH_32/64`, `OTEL_DOTNET_AUTO_HOME`,
 `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:<otlp_http_port>`,
 `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_LOGS_EXPORTER=none`,
-`OTEL_RESOURCE_ATTRIBUTES=iis.application_pool=<yüzde kodlu ad>`. host.name ve ortam ajanın Collector'ında eklenir.
+`OTEL_RESOURCE_ATTRIBUTES=iis.application_pool=<yüzde kodlu ad>`,
+`OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED=true` (sorgu metni; aşağıda "SQL adımları"). host.name ve ortam ajanın Collector'ında eklenir.
 
 ## Ayar (`agent.yaml`)
 ```yaml
@@ -206,6 +207,65 @@ Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
   HttpWebRequest ve WCF ile 32 bit havuza, HttpClient ile sunucu dışındaki servise gider. Bütün span'ler tek trace'te ve kopuksuz olmalı.
   Çağıran "kaydetme" (`00`) derse kimlik yine taşınır ama span oluşmaz: örnekleyici varsayılanı böyledir.
 
+## SQL adımları (2026-12-28)
+**Şikâyet:** izlenen uygulamanın trace'inde SQL adımı hiç çıkmıyor; veritabanı SQL Server. Uygulamanın hangi sürücüyü kullandığı bilinmiyor.
+Gerçek IIS'te (windows-2022, paket 1.21.0, .NET Framework 4.8, SQL Server LocalDB) sürücü sürücü denendi:
+
+| Uygulamanın sürücüsü | Adım | Sorgu metni |
+|---|---|---|
+| `System.Data.SqlClient` (.NET Framework'ün içindeki ve NuGet 4.9.0), Entity Framework 6.5.1 | var | bu değişiklikten önce yalnız saklı yordam adı; şimdi var |
+| `Microsoft.Data.SqlClient` 1.1.4, 2.1.7, 4.1.1, 5.2.2, 6.0.2 | var | var |
+| `Microsoft.Data.SqlClient` 3.0.1, 3.1.7 | **yok** | - |
+| `System.Data.OleDb`, `System.Data.Odbc`: `OleDbCommand.ExecuteReader()`, `OleDbDataAdapter.Fill()`, `OdbcCommand.ExecuteReader()` | **yok** | - |
+| Aynı ikisi, ortak türle (`DbCommand`) çağrılınca (ExecuteReader, ExecuteScalar, ExecuteNonQuery) | var, `db.system.name=other_sql` | var |
+
+Adımı hiç göstermeyen ölçülen durumlar 3. ve 4. satırdır. Collector adımı süzmüyor, ekran da gizlemiyor.
+
+- **3.x neden yok:** bu sürüm .NET Framework'te sorguyu bileşenin beklediğinden başka biçimde bildiriyor, bileşen de atıyor; üretici 4.0'da
+  düzeltti, 3.x'te düzeltmedi. Hiçbir ayar değiştirmiyor. Kalan yol uygulamanın sürecine kendi kodumuzu koymak ya da kitaplığını
+  değiştirmekti; uygulamayı riske attığı için yapılmadı. `pools` ve kurulum sorusu bu uygulamaları not olarak yazar, izlemeyi engellemez.
+  Yalnız uygulamanın `bin` klasöründeki DLL görülür.
+- **OleDb / Odbc neden yok:** bileşen yalnız `DbCommand`'dan devralınan metotları izliyor; bu iki sürücünün kendi `ExecuteReader()`'ı onlardan
+  değil. İkisi de .NET Framework'ün içinde olduğu için uygulamanın kullanıp kullanmadığı dosyalardan anlaşılmaz, not yazılamaz.
+- **Metin:** `OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED=true`. Bileşen bellekte, yalnız `System.Data`'nın sorguyu bildiren tek metodunu
+  değiştirir; değiştiremezse olduğu gibi bırakır, adım metinsiz çıkar.
+
+**Değerler gitmez.** Metindeki sabitleri bileşen `?` yapar, parametrelerin yalnız adı kalır (`@p`). `READER 4111` gibi değerler konarak denendi: metin,
+`N'…'`, tırnaklı metin (`quoted_identifier off`), sayı, onaltılık, `IN (…)`, `sp_executesql` değerleri, yorum satırı, hata veren sorgu, ASMX, WCF,
+async. Değer hiçbir span'in hiçbir alanında çıkmadı. Tablo ve kolon adları kalır; adın içinde değer varsa (`siparis_4111`) o da kalır.
+
+**İstek başına yük.** Aynı uygulamanın dört kopyası; istek başına 5 sorgu, 100 istek/sn, ısınmış, sıra rastgele, 10 tur. Fark tur tur alınır, köşeli
+parantez %95 aralığıdır. İşlemci süresi göndermeyi de kapsar.
+
+| | izlenmiyor | izleniyor, metin yok | izleniyor, metin var | metnin payı |
+|---|---|---|---|---|
+| kısa sorgu, ortanca | 1,10 ms | 1,26 ms | 1,26 ms | 0,00 ms [-0,02; 0,11] |
+| kısa sorgu, p95 | 1,26 ms | 1,40 ms | 1,38 ms | +0,01 ms [-0,09; 0,43] |
+| kısa sorgu, işlemci | 0,57 ms | 0,73 ms | 0,73 ms | +0,01 ms [0,00; 0,12] |
+| kısa sorgu, span başına veri | - | 111 bayt | 208 bayt | +97 bayt |
+| uzun sorgu, ortanca | 20,8 ms | 20,9 ms | 20,9 ms | -0,01 ms [-0,13; 0,26] |
+| uzun sorgu, p95 | 27,0 ms | 26,0 ms | 26,7 ms | +0,7 ms [-1,1; 3,4] |
+| uzun sorgu, işlemci | 0,74 ms | 0,94 ms | 1,24 ms | +0,31 ms [0,27; 0,32] |
+| uzun sorgu, span başına veri | - | 111 bayt | 558 bayt | +447 bayt |
+
+- Uzun sorgu kötü durumdur: 30'dan çok sabit, her seferinde başka metin; bileşen temizlediği metni önbellekten bulamaz. Payı sorgu başına 0,06 ms işlemci.
+- İzlenmeyen iki kopyanın işlemci farkı (ölçümün gürültüsü) 0,01 ms. 200 olmayan cevap 0. Veri, sıkıştırılmadan önce ve öznitelik metinleridir.
+- Ölçüm yaklaşık 25 dakika sürdü; bir dakikalık koşu 0,01 ms'lik farkları ayıramaz. Yük üreten program aynı makinedeydi.
+
+**Zaten izlenen havuz.** Yeni ajan 11. değişkeni korumayla yazar, havuz yeniden başlamaz; metin havuzun bir sonraki yeniden başlamasıyla gelir. O zamana
+kadar listede `bekleyen-restart` yazar ve geçici koruma durur, izleme eskisi gibi sürer. Ölçülen: önceki sürümün ajanı beş havuzu izlerken exe
+değiştirildi, hiçbir havuzun süreci değişmedi. Geri alma (`disable`, `uninstall`) `applicationHost.config`'i bayt bayt eski hâline getirdi. Bu değişkenle çöken
+uygulamada geri alma koruması aynıdır (birim testi).
+
+**Sizin değeriniz kalır.** Değişken havuzda, IIS servislerinde ya da makinede zaten yazılıysa ajan yazmaz, geri alırken de silmez. Metni kapatmak için
+havuzda değeri `false` yapın. Silmeyin: ajanın değişkenlerinden birini silmek izlemeyi kapatır.
+
+**Kimi etkileyebilir.** Ayar, `System.Data`'nın `Microsoft-AdoNet-SystemData` olaylarını değiştirir: önceden yalnız saklı yordam adı taşıyan alan artık sorgunun
+tamamını, değerleriyle taşır. Olay sunucudan çıkmaz, ama aynı süreçte ya da ETW ile bu olayları dinleyen başka bir araç (örneğin Application
+Insights SDK'sı ya da uygulamanın kendi `EventListener`'ı) artık tam metni alır. Böyle bir uygulamada değeri `false` yapın. Birlikte çalışmaları denenmedi.
+
+**Ölçülmeyen:** operatörün uygulaması, gerçek SQL Server (LocalDB kullanıldı), 8.192 karakterden uzun sorgular, SQL Server dışındaki sürücüler.
+
 ## Ön kontrol ve ortak kitaplıklar (2026-12-28)
 Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`shadows`, `Shadowing`).
 
@@ -230,7 +290,7 @@ Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`s
   izlemesi geri alındığı için kendisi de bir sonraki yeniden başlamada hata verebilir, `pools` bunu yazar.
 - **Denetim** yalnız okur: `web.config` (`runtime/assemblyBinding`) ve `bin` klasöründe adı pakettekilerle aynı olan DLL'lerin kimliği. Sonuç üçtür:
   izlenemez (kendi OpenTelemetry'si; paketteki sürümü daha eskiye yönlendiren `bindingRedirect`; dosyaları okunamıyor), not (izlenirken yeni ana
-  sürümle çalışacak kitaplıklar), sessiz.
+  sürümle çalışacak kitaplıklar; SQL adımı görünmeyecek `Microsoft.Data.SqlClient` 3.x), sessiz.
 - **Hazır derlenmiş kod:** havuzda `OTEL_DOTNET_AUTO_CLR_ENABLE_NGEN` açıksa izlenemez. Ölçülen: bu ayarla bileşen `OpenTelemetry` kitaplığını
   bulamıyor ve uygulama 500 veriyor. Varsayılan kapalıdır.
 - **Ne zaman:** `pools`, kurulum sorusu ve havuza ilk yazıştan hemen önce. Paket sürümleri exe'nin içindeki arşivden okunur.
@@ -238,10 +298,41 @@ Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`s
 - **Görülmeyen:** `machine.config` ve üst klasörün `web.config`'i, `bin` dışından yüklenen ya da kodla seçilen kitaplık (`AssemblyResolve`,
   `probing`), birleştirilmiş (ILMerge) kitaplık, karıştırılmış (obfuscated) kod.
 
+## Yük ölçümü (2026-12-28)
+`TestWindowsTracingLoad`, elle başlatılan iş `IIS izleme yükü` (`.github/workflows/iis-load.yml`). Aynı uygulamanın izlenmeyen iki kopyası ve izlenen
+bir kopyası; her tur havuz soğuk açılır, sıra rastgele, makinede o an tek uygulama çalışır. Fark tur tur alınır, köşeli parantez %95 aralığıdır
+(bootstrap). İzlenmeyen iki kopyanın farkı ölçümün gürültüsüdür. windows-2022, 4 işlemci, 16 tur.
+
+| İzleme açıkken fark | 64 bit | 32 bit |
+|---|---|---|
+| açılışta ilk istek | 0,24 → 4,25 sn (+4,00 [3,99; 4,01]) | 0,21 → 2,66 sn (+2,45 [2,45; 2,45]) |
+| iş isteği (5 ms dış çağrı + hesap), ortanca | 6,65 → 6,77 ms (+0,15 [0,04; 0,20]) | 5,97 → 6,03 ms (+0,06 [0,05; 0,06]) |
+| aynı istek, p95 | 7,45 → 7,58 ms (+0,14 [0,02; 0,20]) | 6,44 → 6,50 ms (+0,06 [0,05; 0,07]) |
+| aynı istek, işlemci | 1,41 → 1,52 ms (+0,10 [0,07; 0,12]) | 0,90 → 0,97 ms (+0,08 [0,07; 0,08]) |
+| boş istek, işlemci | 0,39 → 0,46 ms (+0,07 [0,05; 0,10]) | 0,29 → 0,33 ms (+0,05 [0,05; 0,05]) |
+| boş isteğin tavanı (4 işlemci dolu) | %22 düşük | %20 düşük |
+| özel bellek (64 bitte çöp toplayıcının ayırdığı alana göre oynuyor) | +22 MB [11; 147] | +32 MB [26; 33] |
+| çalışma kümesi | +62 MB [62; 64] | +67 MB [66; 67] |
+
+- **Yükten fazlası yok:** iki bitte de 200 olmayan cevap 0, çökme ve kapanan havuz 0; 15 dakikalık sürekli yükte bellek iki kopyada da düz.
+- **Trace kaybı yok:** sabit yükte iş isteği başına 2, boş istek başına 1 span'in hepsi alıcıya vardı.
+- **Göndermenin payı** 6 turluk ikinci koşuda ölçüldü (64 bit): gönderme dahil iş isteğinde +0,10 ms [0,08; 0,11], boş istekte +0,10 ms [0,09; 0,11]
+  işlemci. Ajanın iki sürecinin payı istek başına 0,01–0,03 ms.
+- **Ağır olan tek yer açılış.** Süre bütünüyle işlemci zamanıdır: bileşen .NET Framework'ün hazır derlenmiş kodunu kapatır, uygulama ilk istekte
+  yeniden derler. Hazır kodu açmak çare değil, uygulama 500 veriyor (yukarıda). Büyük uygulamada daha uzun sürmesi beklenir.
+- **Çaresi ölçüldü, varsayılan değiştirilmedi:** havuz 20 istek/sn altında yeniden başlatıldı, 64 bit, 8'er kez. En uzun cevap izlemesiz 0,19 sn,
+  izlemeyle 4,4 sn (her yeniden başlamada 70 kadar istek 1 sn'yi geçti), izleme ve IIS ön yüklemesiyle 0,03 sn. Ön yükleme IIS'in Application
+  Initialization özelliğidir: havuzda `startMode="AlwaysRunning"`, sitede `preloadEnabled="true"`, `web.config`'te `<applicationInitialization>` ile
+  uygulamanın çok kod çalıştıran bir sayfası. Yeni süreç istekleri ancak o sayfa cevap verince alır.
+
+**Ölçülmeyen:** gerçek, büyük bir uygulama; veritabanı çağrısı (SQL izlemesi); aynı anda birkaç izlenen havuz; başka profiler ya da güvenlik ürünü;
+Windows Server 2016, 2019, 2025. Yük üreten program, ajan ve alıcı aynı makinedeydi: mutlak sayılar değil farklar okunmalıdır.
+
 ## Kabul (Windows entegrasyon testi)
 Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
 `service.name` ve `iis.application_pool` → seçimden çıkar → pid değişmez, değişkenler yok, koruma var → elle recycle ve
 `guardHold` → config bayt bayt eski hâl. 32 bit havuz.
 Farklı `COR_PROFILER`, kendi OpenTelemetry'si, her sürümü eskiye yönlendiren `web.config` → yazım yok, neden ekranda, uygulama çalışır. Eski
 ajanın GAC kopyaları → seçilmeyen uygulama 500 verir, ajanın turu kopyaları siler, izlenen havuz kesilmez. Art arda çöken uygulama → beşinci çökmeden önce otomatik geri alma, havuz açık kalır. `disable`/`uninstall` → değişken kalmaz; yeniden
-başlamamış havuzda yalnız koruma kalır ve adıyla yazılır.
+başlamamış havuzda yalnız koruma kalır ve adıyla yazılır. SQL Server'a üç çağrı yapan sayfa → üçü de istek trace'inde, metniyle; sorgulardaki
+değerler hiçbir span'in hiçbir alanında yok. `bin`'inde `Microsoft.Data.SqlClient` 3.x olan uygulama → `pools` adını yazar.

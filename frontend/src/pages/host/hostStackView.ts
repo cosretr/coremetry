@@ -26,6 +26,25 @@ export function directionSeries(series: readonly SpanMetricSeries[], lang: Lang)
     .map(s => ({ ...s, groupKey: [order.includes(s.groupKey[0] ?? '') ? t(`hoststack.dir.${s.groupKey[0]}`, lang) : (s.groupKey[0] ?? '')] }));
 }
 
+const ASCII: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
+
+/** Ajanın havuz / site adından servis adı yapma kuralı (hostagent/internal/tracing/names.go plain). */
+export function iisServiceName(name: string): string {
+  return [...name].map(c => { const l = c === 'İ' ? 'i' : c.toLowerCase(); return ASCII[l] ?? l; }).join('')
+    .replace(/[^a-z0-9._]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** Bu sunucuda aynı adla izlenen servis; yoksa undefined (ad tahmin edilmez). */
+export function iisServiceOf(name: string, services: readonly string[]): string | undefined {
+  const want = iisServiceName(name);
+  return want ? services.find(s => s === name) ?? services.find(s => s.toLowerCase() === want) : undefined;
+}
+
+/** Grafik serilerinden yalnız bir sitenin serisi. */
+export function siteSeries(series: readonly SpanMetricSeries[], site: string): SpanMetricSeries[] {
+  return series.filter(s => s.groupKey[0] === site);
+}
+
 /** Tek serilik grafik adı (sunucu). */
 export function namedSeries(series: readonly SpanMetricSeries[], name: string): SpanMetricSeries[] {
   return series.map(s => ({ ...s, groupKey: [name] }));

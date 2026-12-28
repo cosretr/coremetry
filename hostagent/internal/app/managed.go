@@ -24,6 +24,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/opampclient"
 	"github.com/cilcenk/coremetry/hostagent/internal/platform"
 	"github.com/cilcenk/coremetry/hostagent/internal/supervisor"
+	"github.com/cilcenk/coremetry/hostagent/internal/svctrace"
 	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
@@ -53,7 +54,7 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 	spec := supervisor.Spec{Binary: CollectorBinary(cfg), Args: []string{"--config=" + file},
 		Env: append(cfg.ChildEnv(), tu.env...), Output: out, Verify: verify}
 	id := newIdentity(ctx, cfg, verify, logger)
-	pools, stopTracing := startTracing(ctx, cmp.Or(tu.iis, tracing.NewSystem()), cfg, true, logger, events)
+	pools, stopTracing := startTracing(ctx, cmp.Or(tu.iis, tracing.NewSystem()), svctrace.NewSystem(), cfg, true, logger, events)
 	defer stopTracing()
 	eng := control.New(control.Options{
 		StateDir: cfg.StateDir, HostID: id.base.HostID, Machine: id.base.Machine, RemoteOff: !cfg.OpAMP.RemoteAllowed(),

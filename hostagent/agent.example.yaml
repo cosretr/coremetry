@@ -45,6 +45,15 @@ receivers:
 #   # service.name of a pool; default: the pool's name in lower case
 #   service_names: { OrdersPool: orders }
 
+# service_tracing:          # Windows services that run Java (Tomcat, WinSW, ...) and send traces to Coremetry.
+#   # Without this block no service is touched. Only variables of the named service itself are changed, and
+#   # what is there already stays. Read again every 5 minutes. A service starts sending after its own next
+#   # restart: the agent never starts, stops or restarts one. "coremetry-agent services" lists the services.
+#   # How-to: docs/agent/windows-agent-java-izleme.md
+#   services: [Tomcat10, OrdersApi]           # names as in "sc query", not the display names; there is no "all"
+#   # service.name of a service; default: the service's name in lower case
+#   service_names: { Tomcat10: shop }
+
 # opamp:                    # management connection to Coremetry: lists this host in Settings -> Agents
 #   # (version, health, effective Collector config) and takes receiver settings and on/off from there.
 #   # How-to: docs/agent/windows-agent-uzaktan-yonetim.md. Telemetry does not use this connection:

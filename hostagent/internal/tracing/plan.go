@@ -108,7 +108,7 @@ func (w world) decide(p iispool.Pool) decision {
 					d.step = add
 					return d
 				}
-			case !slices.Equal(r.Change.Vars, w.vars(p, d)):
+			case !slices.Equal(r.Change.Vars, w.vars(p, r, d)):
 				d.step = update
 				return d
 			}
@@ -124,8 +124,28 @@ func (w world) decide(p iispool.Pool) decision {
 	return d
 }
 
-func (w world) vars(p iispool.Pool, d decision) []iispool.Var {
-	return variables(p.Name, d.service, w.home, w.port)
+// vars — what the pool is to have. r is the record of what it has now.
+func (w world) vars(p iispool.Pool, r *record, d decision) []iispool.Var {
+	vs := variables(p.Name, d.service, w.home, w.port)
+	if w.keepsSQLText(p, r) {
+		vs = slices.DeleteFunc(vs, func(v iispool.Var) bool { return v.Name == varSQLText })
+	}
+	return vs
+}
+
+// keepsSQLText — varSQLText is not ours to write: somebody has set it, for the
+// pool or for the whole server, or the pool is traced without it and could
+// only get it by a restart.
+func (w world) keepsSQLText(p iispool.Pool, r *record) bool {
+	if v, there := lookup(p, varSQLText); there && !r.holds(varSQLText, v) {
+		return true
+	}
+	for _, s := range w.facts.Env {
+		if slices.ContainsFunc(s.Vars, func(v iispool.Var) bool { return strings.EqualFold(v.Name, varSQLText) && v.Value != "" }) {
+			return true
+		}
+	}
+	return r.written() && p.KeepRefused && r.value(varSQLText) == ""
 }
 
 // name — the service name of the pool, and whether nobody chose it.
@@ -166,7 +186,7 @@ func (w world) against(p iispool.Pool, r *record, foreign string) Reason {
 		return Reason{codeProfiler, "başka bir izleme aracı var (" + foreign + ")"}
 	}
 	ours := map[string]bool{}
-	for _, v := range w.vars(p, decision{}) {
+	for _, v := range w.vars(p, r, decision{}) {
 		ours[strings.ToUpper(v.Name)] = true
 	}
 	names := make([]string, 0, len(p.Env))
@@ -232,8 +252,10 @@ func (w world) apps(p iispool.Pool) (why Reason, notes []string) {
 		if !why.None() {
 			return Reason{why.Code, fmt.Sprintf("%s%s uygulaması: %s", a.Site, a.Path, why.Text)}, nil
 		}
-		if note != "" {
-			notes = append(notes, fmt.Sprintf("%s%s uygulaması %s", a.Site, a.Path, note))
+		for _, n := range []string{note, files.unseenSQL()} {
+			if n != "" {
+				notes = append(notes, fmt.Sprintf("%s%s uygulaması %s", a.Site, a.Path, n))
+			}
 		}
 	}
 	return Reason{}, notes
@@ -342,7 +364,7 @@ func (w world) one(src []byte, r *record, d *decision) ([]byte, error) {
 	}
 	var vars []iispool.Var // none: the recycle setting alone, until IIS has read the file
 	if d.step != takeBack {
-		vars = w.vars(d.pool, *d)
+		vars = w.vars(d.pool, r, *d)
 	}
 	bare := out
 	out, c, err := iispool.Add(bare, d.pool.Name, vars, true)

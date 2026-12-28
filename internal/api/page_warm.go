@@ -38,6 +38,12 @@ package api
 // Arada kullanıcı isteği bayat-ama-anında gelir + arka plan tazeleme.
 // "Benim takımım" varsayılanı YOK (Services ownerTeam/sreTeam yalnız URL'den).
 //
+// BAKAN YOKKEN (yalnız Endpoints, IdleEvery): listenin iki ham / tdigest
+// okuması pahalı. Filo listesini son pageWarmWatchFor içinde kimse istemediyse
+// görünüm her tikte değil pageWarmIdleEvery'de bir tazelenir; bir istek gelince
+// sonraki tik eski hızına döner (iz: hosts_warm.go notePageVisit, podlar arası).
+// Yaşı Redis'teki zarf söyler, hangi pod'un ısıttığı önemsizdir.
+//
 // LİDER: tik başına filo çapında tek SETNX claim (coremetry:warm:pages,
 // TTL tik − 1 sn; warmClaim deseni). Redis hatası açık kapı: paylaşılan L2
 // yoksa her pod kendi L1'ini ısıtır.
@@ -81,6 +87,10 @@ const (
 	pageWarmEnvPrefix  = "coremetry:warm:env:"
 	pageWarmEnvNoteGap = time.Minute
 	pageWarmEnvSeenCap = 256 // pod başına izlenen ayrık env (bellek sınırı)
+	pageWarmIdleEvery  = 2 * time.Minute
+	// pageWarmWatchFor — açık sayfa varsayılan olarak 5 dakikada bir yeniler
+	// (FE DEFAULT_REFRESH_SEC); pay, izin dakikada bir yazılması için.
+	pageWarmWatchFor = 7 * time.Minute
 )
 
 // pageWarmStaleFamilies — uzun bayat ufkun (pageWarmStale) uygulandığı
@@ -111,7 +121,16 @@ type pageWarmCtxKey struct{}
 // pageWarmOpts — ısıtıcı isteğinin cachedJSON'a mesajı.
 type pageWarmOpts struct {
 	tick  time.Duration // yaş ≥ max(ttl − tick, pageWarmMinAge) → tazele
+	every time.Duration // > 0: bakan yok, yaş ≥ every → tazele
 	probe *string       // test: anahtarı yakala, hesaplama YOK
+}
+
+// minAge — SAF: bundan genç girdi yeniden hesaplanmaz.
+func (o *pageWarmOpts) minAge(ttl time.Duration) time.Duration {
+	if o.every > 0 {
+		return o.every
+	}
+	return max(ttl-o.tick, pageWarmMinAge)
 }
 
 func withPageWarm(ctx context.Context, o *pageWarmOpts) context.Context {
@@ -132,7 +151,7 @@ func (s *Server) pageWarmCompute(ctx context.Context, pw *pageWarmOpts, key stri
 	raw, gen, ok := s.l2GetGen(ctx, key)
 	written, old, eg, envOK := unwrapEnvelopeGen(raw)
 	have := ok && envOK && genMatches(gen, eg)
-	if have && time.Since(written) < max(ttl-pw.tick, pageWarmMinAge) {
+	if have && time.Since(written) < pw.minAge(ttl) {
 		s.stats.record("WARM-FRESH", key)
 		return old, "WARM-FRESH", nil
 	}
@@ -176,13 +195,15 @@ type pageWarmPage struct {
 	Envs bool
 	// OnVisit — yalnız sayfa son 24 sa'te açıldıysa ısıtılır (hosts_warm.go).
 	OnVisit bool
+	// IdleEvery > 0 — sayfaya bakan yokken bu aralıkla tazelenir (dosya başı).
+	IdleEvery time.Duration
 	// Requests — env == "" varsayılan görünüm; env != "" Topbar varyantı.
 	Requests func(from, to time.Time, env string) []pageWarmReq
 }
 
 var pageWarmRegistry = []pageWarmPage{
 	{Name: "services", Job: "page-warm-services", Envs: true, Requests: servicesWarmReqs},
-	{Name: "endpoints", Job: "page-warm-endpoints", Requests: endpointsWarmReqs},
+	{Name: "endpoints", Job: "page-warm-endpoints", IdleEvery: pageWarmIdleEvery, Requests: endpointsWarmReqs},
 	{Name: "databases", Job: "page-warm-databases", Requests: databasesWarmReqs},
 	{Name: "now", Job: "page-warm-now", OnVisit: true, Requests: nowWarmReqs},       // now_page.go
 	{Name: "hosts", Job: "page-warm-hosts", OnVisit: true, Requests: hostsWarmReqs}, // en sonda: en uzun okuma
@@ -338,9 +359,10 @@ func pageWarmRequest(ctx context.Context, req pageWarmReq) (*http.Request, error
 }
 
 // pageWarmDo — bir isteği (ve bağımlılarını) ısıtır; tier sayaçları döner.
-func (s *Server) pageWarmDo(req pageWarmReq, tiers map[string]int) {
+// every > 0: bakan yok, o yaştan genç girdi tazelenmez.
+func (s *Server) pageWarmDo(req pageWarmReq, every time.Duration, tiers map[string]int) {
 	ctx, cancel := context.WithTimeout(context.Background(), pageWarmBudget)
-	r, err := pageWarmRequest(withPageWarm(ctx, &pageWarmOpts{tick: pageWarmTick}), req)
+	r, err := pageWarmRequest(withPageWarm(ctx, &pageWarmOpts{tick: pageWarmTick, every: every}), req)
 	if err != nil {
 		cancel()
 		return
@@ -361,7 +383,7 @@ func (s *Server) pageWarmDo(req pageWarmReq, tiers map[string]int) {
 	}
 	if req.Next != nil {
 		for _, n := range req.Next(w.buf.Bytes()) {
-			s.pageWarmDo(n, tiers)
+			s.pageWarmDo(n, every, tiers)
 		}
 	}
 }
@@ -380,12 +402,20 @@ func (s *Server) pageWarmTickRun(tick int, now time.Time) bool {
 	claimed := pageWarmClaim(cctx, s.cache)
 	var envs []string
 	pages := make([]pageWarmPage, 0, len(pageWarmRegistry))
+	idle := map[string]time.Duration{} // sayfa → seyrek aralık (bakan yok)
 	if claimed {
 		envs = s.pageWarmEnvs(cctx, now)
 		for _, p := range pageWarmRegistry {
-			if !p.OnVisit || s.pageVisited(cctx, p.Name) {
-				pages = append(pages, p)
+			if p.OnVisit && !s.pageVisited(cctx, p.Name) {
+				continue
 			}
+			if p.IdleEvery > 0 && !s.pageWatched(cctx, p.Name, now) {
+				if cache.IsNoop(s.cache) {
+					continue // Redis'siz kurulum: ısıtılan 5 sn'de düşer, okuma boşa
+				}
+				idle[p.Name] = p.IdleEvery
+			}
+			pages = append(pages, p)
 		}
 	}
 	cancel()
@@ -402,7 +432,7 @@ func (s *Server) pageWarmTickRun(tick int, now time.Time) bool {
 		}
 		for _, env := range pe {
 			for _, req := range p.Requests(from, now, env) {
-				s.pageWarmDo(req, tiers)
+				s.pageWarmDo(req, idle[p.Name], tiers)
 			}
 		}
 		selfobs.ObserveJob(p.Job, started, nil)

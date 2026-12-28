@@ -56,8 +56,28 @@ Seçimden önce sonucu görmek için `pools` yeter.
 | `web.config` izlemenin kitaplığını eski bir sürüme yönlendiriyor (`bindingRedirect`) | `izlenemez`: aynı neden. `oldVersion` aralığını uygulamanın kullandığı sürüme kadar daraltırsanız izlenebilir |
 | `web.config` ya da `bin` okunamıyor | `izlenemez`: uyumu görülemiyor |
 | Uygulamanın kitaplıkları izlemenin taşıdığından eski | İzlenir. Listenin altına not düşülür: uygulama izlenirken bu kitaplıkların yeni sürümüyle çalışır. Önce test ortamında deneyin |
+| Uygulama `Microsoft.Data.SqlClient` 3.x kullanıyor | İzlenir. Not düşülür: bu sürümün SQL çağrıları trace'te görünmez (aşağıda "SQL adımları") |
 
 Zaten izlenen havuz bu yüzden geri alınmaz; bulunan not olarak yazılır.
+
+## SQL adımları
+
+SQL Server çağrıları trace'te ayrı adım olarak, sorgu metniyle görünür. Metindeki değerler sunucudan çıkmadan `?` olur, parametrelerin yalnız adı kalır.
+Trace'te SQL adımı hiç yoksa uygulamanın sürücüsüne bakın:
+
+| Sürücü | SQL adımı |
+|---|---|
+| `System.Data.SqlClient`, Entity Framework 6 | Çıkar |
+| `Microsoft.Data.SqlClient` 1.x, 2.x, 4.x ve üstü | Çıkar |
+| `Microsoft.Data.SqlClient` 3.x | Çıkmaz. `pools` uygulamanın adını yazar. 4.x ya da üstüne geçince çıkar |
+| `System.Data.OleDb`, `System.Data.Odbc` | Çoğu kullanımda çıkmaz (`OleDbCommand.ExecuteReader()`, `OleDbDataAdapter.Fill()`). `pools` bunu göremez |
+
+- v0.10.2735 ve öncesinden yükseltmede sorgu metni, havuz bir sonraki kez yeniden başlayınca gelir. O zamana kadar listede `bekleyen-restart` yazar; izleme
+  eskisi gibi sürer.
+- Metni istemiyorsanız havuzun `OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED` değişkenini `false` yapın ve havuzu yeniden başlatın. Değişkeni silmeyin: silmek
+  izlemeyi kapatır.
+- Uygulamada Application Insights gibi, .NET'in SQL olaylarını kendisi dinleyen bir araç varsa o araç artık sorgunun tamamını, değerleriyle görür.
+  İstemiyorsanız aynı değişkeni `false` yapın.
 
 ## Yeniden başlatma
 
@@ -75,7 +95,7 @@ yalnız ekranda adı yazan havuzları başlatır.
 |---|---|
 | İzleme paketi (OpenTelemetry .NET 1.21.0, exe'nin içinden açılır, indirme yok) | `<kurulum klasörü>\dotnet\1.21.0` |
 | Paketin .NET Framework kitaplıkları (OpenTelemetry'nin çekirdek kitaplıkları hariç) | Genel derleme önbelleği (GAC) |
-| Seçilen havuzun 10 ortam değişkeni (`COR_…`, `OTEL_…`) | `applicationHost.config`, yalnız o havuz |
+| Seçilen havuzun 11 ortam değişkeni (`COR_…`, `OTEL_…`) | `applicationHost.config`, yalnız o havuz |
 | Geçici `disallowRotationOnConfigChange="true"` | Aynı havuz; bu yazışın havuzu yeniden başlatmasını önler |
 | Geri alma bilgisi | `state` klasöründeki `iis-tracing.json` |
 
@@ -218,6 +238,22 @@ Seçilmeyen süreçlerin örnekleri bellekte hemen atılır; diske ya da dosyaya
   her şey öldürülse bile oturum, pencerenin bitmesi gereken andan 15 saniye sonra kendiliğinden kapanır. Zamanlanmış görev yazılmaz.
 - Ajan servisi başlarken, sonraki `profile` komutu, `disable` ve `uninstall` de kalan oturumu kapatır ve Windows'un yedek dosyasını siler.
 - Elle kapatmak için: `logman stop Coremetry-Profiler -ets`.
+
+## Yükü
+
+Ölçülen (küçük test uygulaması, windows-2022): istek başına 0,1 ms kadar işlemci süresi, havuz başına 60–70 MB bellek, 15 dakikalık yükte
+hata ve bellek artışı yok. Ağır olan yer açılıştır: havuz yeniden başlayınca ilk istek 0,2 saniye yerine 2,5–4 saniye sürdü, büyük uygulamada daha
+uzun sürebilir. Kullanıcı bunu beklemesin diye IIS'in ön yüklemesini açın (Application Initialization özelliği kurulu olmalı):
+
+1. Havuzda **Start Mode**: `AlwaysRunning`.
+2. Sitede **Preload Enabled**: `True`.
+3. `web.config`'te, `<system.webServer>` içinde, uygulamanın çok kod çalıştıran ve bir şey değiştirmeyen bir sayfası:
+
+```xml
+<applicationInitialization doAppInitAfterRestart="true"><add initializationPage="/sayfa" /></applicationInitialization>
+```
+
+Bu ayarları ajan yazmaz. Yazınca IIS havuzu ya da uygulamayı yeniden başlatabilir, sakin bir saatte yapın. Ölçümün tamamı: `iis-tracing-plan.md`, "Yük ölçümü".
 
 ## Bilinen sınırlar
 
