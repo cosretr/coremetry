@@ -193,6 +193,28 @@ func remove(now Value, c Change) (Value, error) {
 	return encode(out), nil
 }
 
+// alike — do both say the same with our option in them? The order of the
+// entries, and what stands around the option, does not matter to anybody.
+func alike(a, b Value, option string) bool {
+	norm := func(v Value) []string {
+		es, err := v.entries()
+		if err != nil || !holds(v, option) {
+			return nil
+		}
+		out := slices.Clone(es)
+		for i, e := range out {
+			if n, val := split(e); strings.EqualFold(n, varJava) {
+				rest, _ := without(val, option)
+				out[i] = varJava + "=" + rest
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	x := norm(a)
+	return x != nil && slices.Equal(x, norm(b))
+}
+
 // without cuts option and the space in front of it.
 func without(value, option string) (string, bool) {
 	i := strings.Index(value, option)

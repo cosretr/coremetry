@@ -134,7 +134,7 @@ func (w world) decide(s Service, r *record) decision {
 		return d
 	}
 	d.notes = notes
-	if !r.written() || !d.change.After.equal(s.Env) {
+	if !r.written() || !alike(d.change.After, s.Env, d.change.Option) {
 		if d.why = w.fits(s, d.change); d.why.None() {
 			d.step = write
 		}

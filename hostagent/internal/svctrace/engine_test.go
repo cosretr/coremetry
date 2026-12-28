@@ -316,6 +316,25 @@ func TestTheirOTelVariables(t *testing.T) {
 	}
 }
 
+// Somebody else changes other variables of a traced service: no reason to
+// write, and what was proved stays proved.
+func TestTheirChangeIsNotAnswered(t *testing.T) {
+	b := newBench(t, "Orders")
+	b.after(time.Minute, "Orders")
+	b.scm.svcs["Orders"].Env = encode(append([]string{"NEW=1"}, append(b.env("Orders"), "LAST=2")...))
+	if s := b.after(time.Minute, "Orders"); !s.Written || b.scm.writes != 1 {
+		t.Errorf("%d writes, %+v", b.scm.writes, s)
+	}
+	b.scm.facts.Machine = []Var{{varJava, "-Dserver"}}
+	if b.after(time.Minute, "Orders"); b.scm.writes != 2 || !strings.HasPrefix(b.env("Orders")[2], "JAVA_TOOL_OPTIONS=-Dserver \"-javaagent:") {
+		t.Errorf("a new option of the server: %d writes, %q", b.scm.writes, b.env("Orders"))
+	}
+	b.cfg.ServiceTracing.Services = nil
+	if b.after(time.Minute, "Orders"); !slices.Equal(b.env("Orders"), []string{"NEW=1", "LAST=2"}) {
+		t.Errorf("%q", b.env("Orders"))
+	}
+}
+
 // The agent dies around a write, in every place it can.
 func TestDiedInBetween(t *testing.T) {
 	b := newBench(t, "Orders")

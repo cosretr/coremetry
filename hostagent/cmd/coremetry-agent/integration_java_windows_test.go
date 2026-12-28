@@ -76,6 +76,9 @@ func TestWindowsServiceJavaTracing(t *testing.T) {
 	if out, err := exec.Command("sc.exe", "failure", jCrash, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/5000").CombinedOutput(); err != nil {
 		t.Fatalf("sc failure: %v: %s", err, out)
 	}
+	if out, err := exec.Command("sc.exe", "failureflag", jCrash, "1").CombinedOutput(); err != nil { // also when it reports an error itself
+		t.Fatalf("sc failureflag: %v: %s", err, out)
+	}
 	for n := range w.ports {
 		w.start(n)
 	}
