@@ -54,6 +54,7 @@ import { ShareButton } from '@/components/ShareButton';
 import { copyToClipboard } from '@/lib/clipboard';
 import { QueryErrorInline } from '@/components/QueryError';
 import { serviceHref, eventLifespanWindow } from '@/lib/serviceHref';
+import { hostServiceProblem } from './hostServiceProblem';
 import { lagProblemLinks } from './lagLinks'; // v0.10.2475 — consumer lag "Ne yapılabilir"
 import { logsHref } from '@/lib/logsUrl';
 import { tracesPivotHref } from '@/lib/pivotHref';
@@ -70,7 +71,7 @@ import { ProblemTitleText } from './ProblemTitleText';
 import { ProblemMeasureSection } from './ProblemMeasureSection'; // v0.10.2510
 import { problemRedScope } from './problemRedScope'; // v0.10.2512
 import { panelWindow } from '@/components/coremetry/anomalies/mlSourcePanel';
-import { alertWhoText, alertCause, isMLAnomalyProblem, alertPlainWhat, alertDetailLines, alertWhatPlainText, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
+import { alertWhoText, alertCause, isMLAnomalyProblem, alertPlainWhat, plainWhen, alertDetailLines, alertWhatPlainText, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
 import { ProblemCpuThrottleSection } from './ProblemCpuThrottleSection'; // CPU throttle dilim 3
 import { AlertMetricChartSection } from './AlertMetricChartSection'; // v0.10.1064
 import { PromotedLogPatternCount, PromotedPatternLogsLink } from './PromotedPatternSection'; // v0.10.1106
@@ -357,7 +358,9 @@ function AlertProblemMeta({ problem, window: win, endNs }: {
   const sre = problem.sreTeam || (via ? '' : fallback.sy) || '';
   const teamTitle = via ? derivedTeamTitle(via, problem.service, lang) : undefined;
   const items: DetailMetaItem[] = [];
-  if (problem.service) {
+  const hs = hostServiceProblem(problem, lang);
+  if (hs?.host) items.push({ k: tl('pd.meta.host', lang), v: <Link to={hs.href} className="mono">{hs.host}</Link> });
+  if (problem.service && !hs) {
     items.push({ k: tl('pd.meta.service', lang), v: (
       <EntityLink to={{ kind: 'subject', service: problem.service, subjectKind: problem.kind, opts: { range: win } }} className="mono" />
     ) });
@@ -1059,10 +1062,11 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
   // v0.10.2510 — "Ne oluyor" tek düz cümle + başlangıç / süre; dedektör sözlüğü
   // (ML kural adı, ham metrik, değer / eşik, kanıt, öncelik gerekçesi) altındaki
   // KAPALI "Ayrıntılar"da. ML Problem'inde "Kimi etkiliyor" sayı tekrarlamaz.
+  const hs = hostServiceProblem(problem, lang);
   const plain = alertPlainWhat(problem, std, lang);
   const nameV = problemTitleView(problem, std?.kind, lang).text;
-  const details = alertDetailLines(problem, std, nameV, plain, lang);
-  const who = plain ? alertWhoPlainText(problem, std, lang) : alertWhoText(problem, std, lang);
+  const details = hs ? [] : alertDetailLines(problem, std, nameV, plain, lang);
+  const who = hs ? hs.who : plain ? alertWhoPlainText(problem, std, lang) : alertWhoText(problem, std, lang);
   const cause = alertCause(problem, lang);
   const kind = subjectKind(problem.service, problem.kind);
   const thr = latencyThresholdMs(problem);
@@ -1070,7 +1074,7 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
   return (
     <>
       <Sect title={tl('pd.box.what', lang)}>
-        <p className="pd-box-text" data-testid="box-what">{alertWhatPlainText(problem, std, plain, lang, Date.now(), nameV)}</p>
+        <p className="pd-box-text" data-testid="box-what">{hs ? `${hs.what} ${plainWhen(problem, std, lang)}`.trim() : alertWhatPlainText(problem, std, plain, lang, Date.now(), nameV)}</p>
         {details.length > 0 && (
           <details data-testid="box-what-details" className="pd-pivot-note">
             <summary>{tl('pd.plain.details', lang)}</summary>
@@ -1092,7 +1096,9 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
         </Sect>
       )}
       <Sect title={tl('pd.box.do', lang)}>
-        {dbHealthLinks ? (<>
+        {hs ? (
+          <SignalLink to={hs.href} label={tl(hs.host ? 'pd.box.hostPage' : 'pd.box.hostList', lang)} sub={tl(hs.host ? 'pd.box.hostPage.sub' : 'pd.box.hostList.sub', lang)} />
+        ) /* i18n-exempt: ternary chain, not text */ : dbHealthLinks ? (<>
           <SignalLink to={dbHealthLinks.databaseHref} label={tl('pd.box.dbPage', lang)} sub={tl('pd.box.window', lang)} />
           <SignalLink to={dbHealthLinks.errorTracesHref} label={tl('pd.box.dbErrTraces', lang)} sub={tl('pd.box.dbErrTraces.sub', lang)} />
         </>) /* i18n-exempt: ternary chain, not text */ : lag ? (<>
@@ -1167,7 +1173,8 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
     [problem.startedAt, problem.resolvedAt]);
   // v0.10.2512 — düz cümle (istatistik + saklı normal) ve yan satırın kapsamı / penceresi (canlı panelle aynı kural).
   const plainTop = alertPlainWhat(problem, std, lang);
-  const redScope = problemRedScope(problem, std, plainTop);
+  const hs = hostServiceProblem(problem, lang); // öznesi sunucu: istek grafiği, log ve trace bağlantısı çizilmez
+  const redScope = hs ? null : problemRedScope(problem, std, plainTop);
   // ML Problem'inde ana grafik aralığını bildirene dek (ya da grafik yok diyene dek) satır beklenir: tek istek.
   // Aralık Problem kimliğine bağlı tutulur (başka Problem'e geçişte eski aralık kullanılmaz;
   // sıfırlama effect'i çocuğun bildiriminden SONRA koşup onu silerdi).
@@ -1524,7 +1531,9 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                 {/* v0.10.1073 — db-health kural id'si veritabanı ÜÇLÜSÜNÜ taşır:
                     Databases detayı ve o veritabanının trace'leri boş açılmaz
                     (dbHealthPivots.ts). Diğer db öznelerinde aşağıdaki cümle sürer. */}
-                {dbHealthLinks ? (<>
+                {hs ? (
+                  <SignalLink to={hs.href} label={tl(hs.host ? 'pd.box.hostPage' : 'pd.box.hostList', lang)} sub={tl(hs.host ? 'pd.box.hostPage.sub' : 'pd.box.hostList.sub', lang)} />
+                ) /* i18n-exempt: ternary chain, not text */ : dbHealthLinks ? (<>
                   <SignalLink to={dbHealthLinks.databaseHref} label={tl('pd.sig.dbPage', lang)} sub={tl('pd.sig.dbPage.sub', lang)} />
                   <SignalLink to={dbHealthLinks.tracesHref} label={tl('pd.sig.dbTraces', lang)} sub={tl('pd.sig.dbTraces.sub', lang)} />
                   <SignalLink to={dbHealthLinks.errorTracesHref} label={tl('pd.sig.dbErrTraces', lang)} sub={tl('pd.sig.dbErrTraces.sub', lang)} />
@@ -1597,7 +1606,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                   v0.10.1032 — Sect BİLEREK açılır-kapanır yapılmadı: gövdesi zaten
                   tek satırlık kapalı bir disclosure ve isteği o açılınca atıyor;
                   üstüne ikinci bir kapak, kanıta ulaşmayı iki tıka çıkarırdı. */}
-              {subjectKind(problem.service, problem.kind) === 'service' && (
+              {!hs && subjectKind(problem.service, problem.kind) === 'service' && (
                 <Sect title={tl('pd.logEvidence', lang)} sub={tl('pd.logEvidence.sub', lang)}>
                   <ProblemLogEvidence service={problem.service} startedAt={problem.startedAt} resolvedAt={problem.resolvedAt} linkWindow={probWindow} />
                 </Sect>

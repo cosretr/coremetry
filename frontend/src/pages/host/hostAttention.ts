@@ -21,12 +21,12 @@ export const isHigh = (pct: number): boolean => pct > HIGH_PCT;
 export const usageTone = (pct: number): 'err' | 'warn' | undefined => (isHigh(pct) ? 'err' : isCalm(pct) ? undefined : 'warn');
 
 export type AttentionKind =
-  | 'node_not_ready' | 'pool_stopped' | 'data_stopped' | 'disk_full' | 'node_pressure' | 'node_cordon';
+  | 'node_not_ready' | 'pool_stopped' | 'service_failed' | 'data_stopped' | 'disk_full' | 'node_pressure' | 'node_cordon';
 
 export interface AttentionNote {
   kind: AttentionKind;
   tone: 'err' | 'warn';
-  /** Havuz, disk ya da baskı koşulunun adı. */
+  /** Havuz, servis, disk ya da baskı koşulunun adı. */
   name?: string;
   /** Diskte kullanılan yüzde. */
   pct?: number;
@@ -36,6 +36,8 @@ export interface AttentionNote {
 
 export interface AttentionInput {
   pools?: readonly { name: string; state: string }[];
+  /** Hatayla durmuş Windows servislerinin adları; hangisinin dikkat istediğine sunucu karar verir. */
+  services?: readonly string[];
   disks?: readonly { name: string; usedPct: number }[];
   node?: { ready?: string; pressure?: readonly string[]; unschedulable?: boolean };
   /** Bilinmiyorsa verilmez. */
@@ -55,6 +57,7 @@ export function attentionNotes(i: AttentionInput): AttentionNote[] {
     out.push({ kind: 'node_not_ready', tone: i.node.ready === 'false' ? 'err' : 'warn' });
   }
   for (const p of i.pools ?? []) if (p.state === 'stopped') out.push({ kind: 'pool_stopped', tone: 'err', name: p.name });
+  for (const name of i.services ?? []) out.push({ kind: 'service_failed', tone: 'warn', name });
   if (i.silent || (i.lastSeenMs != null && isStale(i.lastSeenMs, i.nowMs))) {
     out.push({ kind: 'data_stopped', tone: 'warn', lastSeenMs: i.lastSeenMs });
   }

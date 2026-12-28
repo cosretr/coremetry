@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	endpointsMVSig  = "func (s *Store) GetEndpointsMV("
+	endpointsMVSig  = "func (s *Store) readEndpointsMV(" // GetEndpointsMV'nin SQL gövdesi
 	endpointsExeSig = "func (s *Store) EndpointExemplars("
 )
 
@@ -142,7 +142,7 @@ func TestEndpointsSparklineGridCoversEveryAdmittedBucket(t *testing.T) {
 // inside [from, to] rather than half-clipped"). Üst sınırı düzeltirken
 // alt sınırın hizasını kaybetmek daha kötü bir bug olurdu.
 func TestEndpointsReadsAlignLowerBound(t *testing.T) {
-	if body := funcBody(t, "endpoints.go", endpointsMVSig); !strings.Contains(body, "q.From.Truncate(time.Minute)") {
+	if body := funcBody(t, "endpoints.go", "func (s *Store) GetEndpointsMV("); !strings.Contains(body, "q.From.Truncate(time.Minute)") {
 		t.Error("GetEndpointsMV: From dakika ızgarasına inmiyor — ilk kova yarım kırpılır")
 	}
 	// Exemplar okumasının From hizası endpointExemplarArgs'ta ve zaten

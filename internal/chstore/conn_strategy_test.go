@@ -384,6 +384,12 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// FROM'ları spans (zaman sınırlı, LIMIT, max_execution_time).
 		"spans_compare.go":      true,
 		"spans_contribution.go": true,
+		// 2026-12-27 (Explore) — SAF telemetri: bir servisin değer önerileri, tek FROM'u
+		// spans (zaman sınırlı, örneklem LIMIT'i, max_rows_to_read, max_execution_time).
+		"attr_values_service.go": true,
+		// 2026-12-28 (1 saniyelik grafik) — SAF telemetri: spans + db_caller_summary_5m
+		// (zaman sınırlı, LIMIT, satır ve süre tavanı).
+		"trend_seconds.go": true,
 		// TAŞINMAZ ÜÇÜNCÜ SINIF: sysstats.go + cluster.go system.* okuyor.
 		// Bunlar NODE-LOKAL tablolar; RoundRobin'e verilirse disk/utilizasyon
 		// panelleri her çağrıda BAŞKA node'u raporlar (SQL konsolunun in-order

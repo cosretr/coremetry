@@ -39,9 +39,9 @@
 //
 // SAF modül — tablo testleri globalScope.test.ts.
 
-import type { FilterExpr, FilterGroup } from '@/lib/types';
+import type { FilterExpr } from '@/lib/types';
 import { isFlatAndGroup } from '@/lib/urlState';
-import type { BuilderState, BuilderQuery } from './model';
+import { narrowGroup, type BuilderState, type BuilderQuery } from './model';
 
 // ENV_FILTER_KEY — semconv ≥1.27 ADI DEĞİL, eski yazım. Bilinçli:
 // backend iki yazımı da AYNI `deploy_env` kolonuna eşliyor
@@ -71,15 +71,12 @@ export function scopeChips(env: string, cluster: string): FilterExpr[] {
 // `filters`i GÖNDERMEZ (effectiveFilterGroup supersedes — backend de
 // filterGroup'u tercih eder). Yalnız düz listeye yazsaydık, OR'lu bir
 // filtre kuran operatörde daraltma SESSİZCE düşerdi. Yalnız gruba
-// yazsaydık gruppsuz sorgular daralmazdı. Çipler grubun EN ÜST
-// seviyesine, yani her zaman AND tarafına iner — içerideki bir OR
-// daraltmanın üstünden atlayamaz (effectiveFilterGroup'un scope leaf'i
-// ile aynı gerekçe).
+// yazsaydık gruppsuz sorgular daralmazdı. Çipler gruba her zaman VE ile
+// eklenir (narrowGroup): kök VEYA olsa da daraltmanın üstünden atlanamaz.
 function injectQuery(q: BuilderQuery, chips: FilterExpr[]): BuilderQuery {
   const next: BuilderQuery = { ...q, filters: [...q.filters, ...chips] };
   if (q.filterGroup && !isFlatAndGroup(q.filterGroup)) {
-    const g: FilterGroup = q.filterGroup;
-    next.filterGroup = { ...g, filters: [...chips, ...(g.filters ?? [])] };
+    next.filterGroup = narrowGroup(q.filterGroup, chips);
   }
   return next;
 }

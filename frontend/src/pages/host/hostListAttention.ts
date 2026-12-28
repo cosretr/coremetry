@@ -52,8 +52,9 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
   const node = r.node;
   const ended = batchEnded(r);
   const rules = attentionNotes({
-    // Dikkat okuması yalnız durmuş havuzu ve dolu diski döndürür.
+    // Dikkat okuması yalnız durmuş havuzu, hatayla durmuş servisi ve dolu diski döndürür.
     pools: r.attention.filter(i => i.kind === 'pool_stopped').map(i => ({ name: i.name, state: 'stopped' })),
+    services: r.attention.filter(i => i.kind === 'service_failed').map(i => i.name),
     disks: [
       ...r.attention.flatMap(i => (i.kind === 'disk_full' ? [{ name: i.name, usedPct: i.pct ?? 100 }] : [])),
       ...(node?.diskUsedPct != null ? [{ name: ROOT_DISK, usedPct: node.diskUsedPct }] : []),

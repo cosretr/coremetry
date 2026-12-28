@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -148,28 +146,4 @@ func (osFiles) Create(path string, b []byte) error {
 		_ = os.Remove(path)
 	}
 	return err
-}
-
-// bringsOwn — is an automatic instrumentation in the application's bin
-// folder? A local folder that does not exist has none; a share that does not
-// answer is an error.
-func bringsOwn(dir string) (bool, error) {
-	es, err := os.ReadDir(filepath.Join(dir, "bin"))
-	if errors.Is(err, os.ErrNotExist) && !strings.HasPrefix(dir, `\\`) {
-		return false, nil
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		if _, rerr := os.ReadDir(dir); rerr == nil {
-			return false, nil // the share answers, there is no bin
-		}
-	}
-	if err != nil {
-		return false, err
-	}
-	for _, e := range es {
-		if strings.HasPrefix(strings.ToLower(e.Name()), "opentelemetry.autoinstrumentation") {
-			return true, nil
-		}
-	}
-	return false, nil
 }

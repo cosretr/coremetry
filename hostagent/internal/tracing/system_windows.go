@@ -357,12 +357,12 @@ func (s *server) RecyclePool(ctx context.Context, pool string) error {
 	return err
 }
 
-func (s *server) OwnTracing(dir string) (bool, error) {
+func (s *server) Application(dir string, ours func(string) bool) (AppFiles, error) {
 	full, err := registry.ExpandString(dir)
 	if err != nil {
-		return false, err
+		return AppFiles{}, err
 	}
-	return bringsOwn(full)
+	return inspect(full, ours)
 }
 
 // maxEvents per query, newest first: a pool in trouble shows in far fewer.

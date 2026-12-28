@@ -71,6 +71,7 @@ const AnomalyEventPage  = lazy(() => import('./features/anomalies/AnomalyEventPa
 const MLReplayPage      = lazy(() => import('./components/coremetry/anomalies/MLReplayPage'));
 const Rollouts          = lazy(() => import('./pages/Rollouts')); // v0.10.201 — Deployment Report → Rollouts
 const Inbox             = lazy(() => import('./pages/Inbox'));
+const Now               = lazy(() => import('./pages/Now'));
 const Shift             = lazy(() => import('./pages/Shift'));
 const Alerts            = lazy(() => import('./pages/Alerts'));
 // v0.9.196 — dedicated surface for the imported ES watcher fleet
@@ -223,6 +224,7 @@ export default function App() {
             <Route path="/incidents"      element={<Navigate to={INCIDENTS_RETIRED_HOME} replace />} />
             <Route path="/incident"       element={<Navigate to={INCIDENTS_RETIRED_HOME} replace />} />
             <Route path="/inbox"          element={<Inbox />} />
+            <Route path="/now"            element={<Now />} />
             <Route path="/shift"          element={<Shift />} />
             <Route path="/problems"       element={<Problems />} />
             <Route path="/anomalies"      element={<AnomaliesListRedirect />} />

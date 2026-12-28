@@ -27,10 +27,11 @@ import (
 // Statement detayının trendi v0.10.1525'den beri kendi 1 dk ikizinden
 // (db_statement_summary_1m, ≤ 6 sa; dbstmt_detail.go dbStmtTrendGrainFor).
 //
-// v0.10.2672 — üçüncü kademe db_summary_10s (10 sn kova, TTL 2 gün): ≤ 1 sa
-// pencere, başı son 24 sa içinde ve tablo kapsıyorsa (operatör kararı
-// 2026-12-20; Endpoints spanmetrics_10s emsali). Statement trendi ve
-// /databases sparkline'ı bu kademeyi okumaz.
+// v0.10.2672 — üçüncü kademe db_summary_10s (10 sn kova, TTL 2 gün): başı son
+// 24 sa içinde ve tablo kapsıyorsa (operatör kararı 2026-12-20; Endpoints
+// spanmetrics_10s emsali). Pencere sınırı ≤ 1 sa idi, 2026-12-27'de ≤ 3 sa
+// (trend_density.go; seyrek veritabanı 1 dk'ya döner). /databases sparkline'ı
+// bu kademeyi okumaz.
 
 // dbTrendFineMaxWindow — bu süreye kadar (dahil) pencereler 1 dk kovadan
 // okunur. 3 sa = 180 nokta: 150 px'lik üç panelde okunur kalır, operatör
@@ -39,11 +40,8 @@ import (
 const dbTrendFineMaxWindow = 3 * time.Hour
 
 // v0.10.2672 — 10 sn kademesi (operatör kararı 2026-12-20, "grafikler daha
-// güzel gözüksün"; Endpoints'in spanmetrics_10s emsali, endpoints.go
-// endpointsSparkGrid). 1 sa = 360 nokta (1m'in 3 sa'lik 180 noktasının iki
-// katı); daha uzun pencerede 10 sn kova panel genişliğine sığmaz, 1 dk'ya
-// düşülür.
-const dbTrend10sMaxWindow = time.Hour
+// güzel gözüksün"); üst sınır trend_density.go'da ortak.
+const dbTrend10sMaxWindow = trend10sMaxWindow
 
 // dbTrend10sSafeAge — 10 sn tablosunun GARANTİLİ kapsama tabanı. TTL
 // `toDate(time_bucket) + INTERVAL 2 DAY` (store.go): D gününün geç saatinde
@@ -89,7 +87,7 @@ type DBTrendGrain struct {
 
 // dbTrendGrainFor — SAF seçici (tablo testi db_detail_trend_test.go).
 //
-//	pencere ≤ 1 sa VE pencere başı son 24 sa içinde VE 10s tablo
+//	pencere ≤ 3 sa VE pencere başı son 24 sa içinde VE 10s tablo
 //	pencere başını kapsıyor                     → db_summary_10s, 10 sn
 //	pencere ≤ 3 sa VE 1m tablo kapsıyor          → db_summary_1m, 60 sn
 //	aksi hâlde                                  → db_summary_5m, 300 sn
@@ -144,7 +142,7 @@ func (s *Store) dbDetailTrendGrainAt(ctx context.Context, from, to, now time.Tim
 // okuma birkaç granül. nameSQL dbDetailNameFilter'dan (boş dbName =
 // "bu instance'taki tüm veritabanları", karolarla AYNI kapsam).
 //
-// LIMIT 30000: 5m'de 90 gün = 25 920 kova; 1m yolu ≤ 181, 10s yolu ≤ 361 kova.
+// LIMIT 30000: 5m'de 90 gün = 25 920 kova; 1m yolu ≤ 181, 10s yolu ≤ 1081 kova.
 //
 // 2026-12-18 (Databases detay grafikleri) — süre grafiği Avg · P50 · P99
 // çizer (tablolarla aynı sıra). Üçü de AYNI okumadan: üç tablo da
@@ -192,14 +190,32 @@ type DBDetailTrend struct {
 
 // GetDBDetailTrend — g'nin tablosundan (system, instance, dbName) kimliğinin
 // kova serisi. instance "" → 'unknown' (GetDatabaseDetail ile aynı eşleme).
+// 10 sn kovaya seyrek kalan veritabanı 1 dk tablodan ikinci kez okunur
+// (trend_density.go); yanıtın BucketSec / Source'u çizilen seriyi söyler.
 func (s *Store) GetDBDetailTrend(
 	ctx context.Context, g DBTrendGrain, system, instance, dbName string, from, to time.Time,
 ) (*DBDetailTrend, error) {
+	out, calls, err := s.readDBDetailTrend(ctx, g, system, instance, dbName, from, to)
+	if err != nil || out.Source != dbTrendTable10s || !trend10sTooSparse(calls, from, to) ||
+		!s.sourceCovers(ctx, priorSrcDBSummary1m, from.Truncate(time.Minute)) {
+		return out, err
+	}
+	if fine, _, ferr := s.readDBDetailTrend(ctx, dbTrendGrainOf(dbTrendTableFine), system, instance, dbName, from, to); ferr == nil {
+		return fine, nil
+	}
+	return out, nil // 1 dk okunamadı: eldeki 10 sn seri doğru, yalnız gürültülü
+}
+
+// readDBDetailTrend — tek kademenin okuması; calls = penceredeki çağrı.
+func (s *Store) readDBDetailTrend(
+	ctx context.Context, g DBTrendGrain, system, instance, dbName string, from, to time.Time,
+) (*DBDetailTrend, uint64, error) {
+	var calls uint64
 	g = dbTrendGrainOf(g.Table) // tablo beyaz listede, BucketSec tablodan (tek kaynak)
 	out := &DBDetailTrend{BucketSec: g.BucketSec, Source: g.Table, Points: []DBDetailTrendPoint{},
 		SettledToSec: ChartSettledSec(from, to, time.Now())}
 	if system == "" {
-		return out, nil
+		return out, 0, nil
 	}
 	mvInstance := instance
 	if mvInstance == "" {
@@ -211,7 +227,7 @@ func (s *Store) GetDBDetailTrend(
 	args = append(args, bucketStart, to)
 	rows, err := s.telemetryReadConn().Query(ctx, s.weighSQL(dbDetailTrendSQL(g.Table, nameSQL), bucketStart, g.Table), args...) // v0.10.2452
 	if err != nil {
-		return nil, fmt.Errorf("db detay trendi (%s): %w", g.Table, err)
+		return nil, 0, fmt.Errorf("db detay trendi (%s): %w", g.Table, err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -221,15 +237,16 @@ func (s *Store) GetDBDetailTrend(
 			p99Ms, avgMs, p50Ms   *float64
 		)
 		if err := rows.Scan(&bucketNs, &spanCount, &errorCount, &p99Ms, &avgMs, &p50Ms); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
+		calls += spanCount
 		out.Points = append(out.Points, DBDetailTrendPoint{
 			DBTrendPoint: dbTrendPointOf(bucketNs, spanCount, errorCount, p99Ms, g.BucketSec),
 			AvgMs:        safeF(avgMs),
 			P50Ms:        safeF(p50Ms),
 		})
 	}
-	return out, rows.Err()
+	return out, calls, rows.Err()
 }
 
 // dbTrendPointOf — SAF: bir kovanın noktası. Hız kovanın KENDİ genişliğine

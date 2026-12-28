@@ -140,7 +140,7 @@ type HostStack struct {
 
 // HostAttentionItem — listedeki tek uyarı.
 type HostAttentionItem struct {
-	Kind string  `json:"kind"` // pool_stopped | disk_full
+	Kind string  `json:"kind"` // pool_stopped | disk_full | service_failed
 	Name string  `json:"name"`
 	Pct  float64 `json:"pct,omitempty"`
 }
@@ -488,7 +488,8 @@ func buildHostAttention(ctx context.Context, src metricSource, to time.Time) ([]
 			fs = nil
 		}
 	}
-	return foldHostAttention(state, sites, win, fs), nil
+	out := foldHostAttention(state, sites, win, fs)
+	return addFailedServices(ctx, rd, out), nil
 }
 
 // foldHostAttention — SAF: liste satırları, host adına göre sıralı.

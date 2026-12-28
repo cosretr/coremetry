@@ -226,7 +226,7 @@ describe('Explore S6 — A / B farkı', () => {
     const hrefs = [...table()!.querySelectorAll('tbody tr')][0].querySelectorAll('a');
     const fs = (a: Element) => JSON.parse(new URL((a as HTMLAnchorElement).href).searchParams.get('filters')!) as unknown;
     expect(hrefs).toHaveLength(2);
-    expect(fs(hrefs[1])).toEqual([...BASE, eq('cluster.resolved', 'west'), eq('service.name', 'checkout')]);
+    expect(fs(hrefs[1])).toEqual([...BASE, eq('cluster', 'west'), eq('service.name', 'checkout')]);
     await click(btn('checkout'));
     await until(has('POST /pay'), 'endpoint');
     expect(urlAb()).toEqual(SIDES);
