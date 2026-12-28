@@ -120,7 +120,7 @@ export default function DimsView({
       tone: r => (applied ? errorTone(errorRate(r.a)) : undefined),
     },
     {
-      id: 'share', label: t(`exploreP.dims.share.${by}`, lang), numeric: true, width: 150, minWidth: 90, priority: 2,
+      id: 'share', label: t(`exploreP.dims.share.${by === 'count' && !requests ? 'span' : by}`, lang), numeric: true, width: 150, minWidth: 90, priority: 2,
       sortValue: r => (total1 ? rowShare(r.a, total1, by) : null),
     },
     { id: 'traces', label: t('exploreP.dims.traces', lang), width: 90, minWidth: 70, priority: 2 },
@@ -218,7 +218,7 @@ export default function DimsView({
           </span>
         )}
         {onlyLetter && <span>{tf('exploreP.dims.onlyLetter', lang, { letter: q.letter })}</span>}
-        {replaced && <span>{t('exploreP.dims.replaced', lang)}</span>}
+        {replaced && by !== 'duration' && <span>{t('exploreP.dims.replaced', lang)}</span>}
         {!ab && splitBy.length > 0 && (pick
           ? (
             <>

@@ -102,7 +102,7 @@ function DimLine({ row, dims, leadOf }: { row: WhyRow; leadOf: number | null; di
           <span className="mono">{dimValue(row.key, top.value, lang)}</span>
           {!!share && <>
             <span className="xp-bar" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></span>
-            <b>{percent(ratio, lang, { from: 'ratio', digits: 0 })}</b>
+            <b>{percent(share, lang, { from: 'ratio', digits: 0 })}</b>
           </>}
         </dd>
       ) : (
