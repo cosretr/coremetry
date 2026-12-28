@@ -63,7 +63,7 @@ type endpointsListResponse struct {
 func endpointsPriorQuery(eq chstore.EndpointsQuery, rows []chstore.EndpointRow) chstore.EndpointsQuery {
 	prior := eq
 	prior.From, prior.To = chstore.EndpointsPriorWindow(eq)
-	prior.SkipStatus = true
+	prior.SkipStatus, prior.Detail = true, false
 	prior.Sort, prior.Dir = "calls", "desc"
 	svcs := make([]string, 0, 16)
 	paths := make([]string, 0, len(rows))
@@ -179,6 +179,7 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 		}
 		if exactPath != "" {
 			eq.OnlyServices, eq.OnlyPaths = []string{service}, []string{exactPath}
+			eq.Detail = true // grafik ızgarası (chstore endpointsDetailGrid)
 		}
 		// v0.9.812 — havuz artık limit'e saygılı (endpointsPool);
 		// eski clamp(…, 1000) menünün üst üç seçeneğini ölü bırakıyordu.

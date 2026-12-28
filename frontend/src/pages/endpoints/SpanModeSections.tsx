@@ -25,6 +25,7 @@ import { endpointScopeMethod, type EndpointRef } from './endpointParam';
 import { endpointIdentityFilter } from './links';
 import { MetricTile } from './MetricTile';
 import { bucketsToSeries } from './series';
+import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import type { SpanFailKey } from './spanRow';
 
@@ -75,12 +76,14 @@ export function SpanCharts({ row, pending, fail, refObj, entry, range, env, clus
     root: { join: 'AND', filters: [endpointIdentityFilter({ service: refObj.service, path: refObj.path, sig: !!refObj.sig, entry }),
       ...(method ? [{ k: 'http.method', op: '=' as const, v: [method] }] : [])] },
   });
+  // Kova genişliği başlıkta (/database ve /external detayıyla aynı).
+  const title = (base: string) => dbTrendPanelTitle(base, row?.sparkStepSec, lang);
   const common = { range, regions, pending, emptyLabel: row ? undefined : t(fail ?? 'ep.span.notInWindow', lang), onZoom, onZoomReset };
   return (
     <div className="ov-grid ov-charts-3 ov-mb red-cards">
-      <MetricTile label={t('ep.tile.calls', lang)} storageKey="calls" series={series.calls} unit="reqps" exploreHref={href('rate')} {...common} />
-      <MetricTile label={t('ep.tile.errors', lang)} storageKey="errors" series={series.errors} unit="percent" role="error" exploreHref={href('error_rate')} {...common} />
-      <MetricTile label={tf('ep.span.lat', lang, { q: latQ === 'avg' ? t('ep.tile.avg', lang) : latQ.toUpperCase() })} storageKey={latQ}
+      <MetricTile label={title(t('ep.tile.calls', lang))} storageKey="calls" series={series.calls} unit="reqps" exploreHref={href('rate')} {...common} />
+      <MetricTile label={title(t('ep.tile.errors', lang))} storageKey="errors" series={series.errors} unit="percent" role="error" exploreHref={href('error_rate')} {...common} />
+      <MetricTile label={title(tf('ep.span.lat', lang, { q: latQ === 'avg' ? t('ep.tile.avg', lang) : latQ.toUpperCase() }))} storageKey={latQ}
         chartPicker={<SegmentedControl<LatQ> size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={onLatQ}
           options={LAT_QS.map(value => ({ value, label: value }))} />}
         series={series[latQ]} bridgeNullRuns={dbTrendBridgeBuckets(row?.sparkStepSec)} unit="ms" exploreHref={href(latQ)} {...common} />

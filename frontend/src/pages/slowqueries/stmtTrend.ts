@@ -14,13 +14,14 @@ import type { DBStmtTrendPoint, SpanMetricSeries } from '@/lib/types';
 // IZGARA SÖZLEŞMESİ (sunucuyla birebir, dbStmtDetailWhere):
 //   · Başlangıç `from`un KAYNAK tabanı — sunucunun `time_bucket >=
 //     from.Truncate(grain)` yüklemi. v0.10.1525: grain yanıttan
-//     (`trendGrainSec`: 60 = db_statement_summary_1m, ≤ 6 sa; 300 = 5m);
+//     (`trendGrainSec`: 10 = db_statement_summary_10s, ≤ 3 sa canlı; 60 =
+//     db_statement_summary_1m, ≤ 6 sa; 300 = 5m);
 //     yoksa (eski sunucu) 300.
 //   · Kova i = YARI-AÇIK [start + i·B, start + (i+1)·B). Bir nokta tam kova
 //     sonunda ise SONRAKİ kovadır (eski `Math.round` yarım kovada komşuya
 //     kayabiliyordu).
 //   · B (`trendBucketSec`) yanıttan gelir; iki taraf kabalaştırmada asla
-//     ayrışmaz. Izgara en çok 400 kova (sunucu LIMIT aynası).
+//     ayrışmaz. Izgara en çok 1200 kova (sunucu LIMIT aynası).
 //
 // DEĞER SÖZLEŞMESİ:
 //   · Calls → çağrı/sn (diğer RED grafikleriyle aynı birim: Databases
@@ -30,18 +31,20 @@ import type { DBStmtTrendPoint, SpanMetricSeries } from '@/lib/types';
 //   · Errors → DAKİKA BAŞINA hata (v0.10.1525, operatör: "Errors dakika başı
 //     okunsun"): kova adedi / kapsanan dakika. 1 dk kovada adedin kendisi;
 //     kaba kovada dakika ortalaması — başlık kova genişliğini söyler.
+//   · Bitişi sunucunun `settledToSec`ini aşan kova eksiktir (hâlâ doluyor
+//     ya da span'leri yazılmadı, chart_settled.go): hiçbir seride çizilmez.
 //   · P95 → ms; çağrısız kova NaN (= grafikte BOŞLUK). "0 ms" ölçülmemiş
 //     bir gecikmeyi ölçülmüş gibi gösterirdi — eski şeridin çukurları.
 
 /** Eski sunucunun (trendGrainSec göndermeyen) MV taneciği. */
 export const DEFAULT_GRAIN_SEC = 300;
-const MAX_BUCKETS = 400;
+const MAX_BUCKETS = 1200;
 
 export interface StmtTrendGrid {
   /** Izgara başlangıcı, unix sn (from'un kaynak-tanecik tabanı). */
   startSec: number;
   bucketSec: number;
-  /** Kaynağın kova taneciği, sn (60 | 300). */
+  /** Kaynağın kova taneciği, sn (10 | 60 | 300). */
   grainSec: number;
   /** Kova başlangıçları, unix NANOSANİYE (SpanMetricSeries sözleşmesi). */
   tsNs: number[];
@@ -130,9 +133,11 @@ export interface StmtTrendSeries {
   hasCalls: boolean;
 }
 
-export function stmtTrendSeries(g: StmtTrendGrid, toNs: number): StmtTrendSeries {
+export function stmtTrendSeries(g: StmtTrendGrid, toNs: number, settledSec: number = toNs / 1e9): StmtTrendSeries {
+  const toSec = toNs / 1e9;
+  const partial = (i: number) => settledSec < toSec && g.tsNs[i] / 1e9 + g.bucketSec > settledSec;
   const one = (label: string, vals: (i: number) => number): SpanMetricSeries[] =>
-    [{ groupKey: [label], points: g.tsNs.map((t, i) => ({ time: t, value: vals(i) })) }];
+    [{ groupKey: [label], points: g.tsNs.map((t, i) => ({ time: t, value: partial(i) ? NaN : vals(i) })) }];
   return {
     callsPerSec: one('Calls / s', i => (g.coveredSec[i] > 0 ? g.calls[i] / g.coveredSec[i] : NaN)),
     // v0.10.1525 — dakika başına (kova adedi / kapsanan dakika).

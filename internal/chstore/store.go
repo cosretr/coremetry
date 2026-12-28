@@ -2473,6 +2473,34 @@ func canonicalMVs() []string {
 		 TTL toDate(time_bucket) + INTERVAL 2 DAY
 		 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
 		 AS SELECT%s`, outboundMVSelect10s()),
+
+		// 2026-12-28 — db_statement_summary_10s: db_statement_summary_1m'in 10
+		// SANİYELİK ikizi (operatör kararı 2026-12-27; db_summary_10s emsali).
+		// Statement detayının üç grafiği ≤ 3 sa pencerede (başı son 24 sa
+		// içinde) 10 sn kova çizer (dbstmt_detail.go dbStmtTrendGrainFor).
+		// ORDER BY, WHERE ve dört state 1m ile AYNI. Yazma maliyeti ölçüldü
+		// (docs/DECISIONS.md). GATED: db_stmt_hash okur → mvGuardedOff. TTL
+		// sabit 2 gün, günlük partition. Geriye DOLMAZ; gün-bir kayıtlar,
+		// purge, weightedMVs; DİLİMİN SONUNDA.
+		`CREATE MATERIALIZED VIEW IF NOT EXISTS db_statement_summary_10s
+		 ENGINE = AggregatingMergeTree
+		 PARTITION BY toDate(time_bucket)
+		 ORDER BY (stmt_hash, db_system, db_name, service_name, time_bucket)
+		 TTL toDate(time_bucket) + INTERVAL 2 DAY
+		 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1
+		 AS SELECT
+		   db_system,
+		   coalesce(nullIf(attr_values[indexOf(attr_keys, 'db.name')], ''), 'default') AS db_name,
+		   service_name,
+		   db_stmt_hash                                  AS stmt_hash,
+		   toStartOfInterval(time, INTERVAL 10 SECOND)   AS time_bucket,
+		   countState()                                  AS span_count_state,
+		   countIfState(status_code = 'error')           AS error_count_state,
+		   sumState(duration)                            AS duration_sum_state,
+		   quantilesTDigestState(0.5, 0.95, 0.99)(duration)  AS duration_q_state
+		 FROM spans
+		 WHERE db_stmt_hash != 0
+		 GROUP BY db_system, db_name, service_name, stmt_hash, time_bucket`,
 	}
 	return mvs
 }
@@ -2504,6 +2532,7 @@ func mvNameFromDDL(ddl string) string {
 //	operation_group_summary_5m — SELECT'i op_group okur (v0.8.186)
 //	db_statement_summary_5m    — SELECT'i db_stmt_hash okur (v0.8.375)
 //	db_statement_summary_1m    — aynı kolon (v0.10.1525, 1 dk trend ikizi)
+//	db_statement_summary_10s   — aynı kolon (10 sn trend ikizi)
 //
 // Kolon yokken bu MV'leri yaratmak insert-trigger'ı kod 16 ile düşürür ve
 // TÜM ingest'i bloklar. v0.10.825: MV kapsama kartı (mv_coverage.go) aynı
@@ -2514,7 +2543,7 @@ func (s *Store) mvGuardedOff(name string) bool {
 	switch name {
 	case "operation_group_summary_5m":
 		return !s.hasOpGroupCol
-	case "db_statement_summary_5m", "db_statement_summary_1m": // v0.10.1525 — 1 dk ikiz aynı kolonu okur
+	case "db_statement_summary_5m", "db_statement_summary_1m", dbStmtTrendTable10s: // v0.10.1525 — 1 dk ve 10 sn ikizler aynı kolonu okur
 		return !s.hasDBStmtHashCol
 	}
 	return false
@@ -5916,6 +5945,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	if !s.hasDBStmtHashCol && dhProbeErr == nil {
 		s.dropIngestBlockingMV(ctx, "db_statement_summary_5m", "db_stmt_hash")
 		s.dropIngestBlockingMV(ctx, "db_statement_summary_1m", "db_stmt_hash") // v0.10.1525
+		s.dropIngestBlockingMV(ctx, dbStmtTrendTable10s, "db_stmt_hash")
 	}
 
 	// Materialized views — katalog canonicalMVs() içinde (v0.10.564: sihirbaz
