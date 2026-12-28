@@ -71,7 +71,7 @@ describe('chart layer dependency pins (Dilim 0)', () => {
   // tek paketini üretiyor (§12 Q8); @radix-ui/* doğrudan bağımlılık değil.
   it('radix-ui, cmdk, sonner tam pin; @radix-ui/* doğrudan değil', () => {
     const deps = pkg.dependencies;
-    expect(deps['radix-ui']).toBe('1.8.1');
+    expect(deps['radix-ui']).toBe('1.10.1');
     expect(deps.cmdk).toBe('1.1.1');
     expect(deps.sonner).toBe('2.0.8');
     expect(Object.keys(deps).filter(n => n.startsWith('@radix-ui/'))).toEqual([]);

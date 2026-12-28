@@ -238,6 +238,10 @@ Sıra bağımlılığı: 1 → 2 → 3 → 4; 5, 6, 7 ve 8 dilim 3'ten sonra ba�
 13. **Mockup'taki yeni işlevler** (toplu Assign/Mute, vardiya devir notu, Endpoints sayfalama, Ayarlar "Overview", sayfada "Add marker"). (a) Bu geçişin dışında, ayrı istek · (b) dahil. Öneri **a**. Bekleyen: yok.
 14. **Bayrak kapsamı.** (a) Kurulum geneli, yönetici açar · (b) ayrıca kullanıcı kendi tarayıcısında deneyebilir. Öneri **b**: pilotu herkesi etkilemeden görebilirsin. Bekleyen: 1.
 
+## Kararlar (operatör, 2026-12-28)
+
+1–7 ve 14 için öneriler kabul edildi: 1b, 2a, 3a, 4a, 5a, 6b, 7a, 14b. Dilim 0 ve 1'e başlama onayı verildi. 8–13 açık; ilgili dilimden önce sorulur.
+
 ## Bayat satırlar
 
 - `docs/frontend/login-redesign.md:47` "dil seçici Login'de yok" → bugün var (`LoginTopBar.tsx:38`).
