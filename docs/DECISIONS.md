@@ -19283,3 +19283,10 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Kırılım** (Sorgu sekmesi): ilk görünür metrik sorgusunun aynısı seçilen etikete bölünür; tek sorgu, sunucuda tepesi en yüksek 20 değer, ortak ölçek (taban 0; eksi değer varsa her karo kendi ölçeğinde). "Süz" ve "Dışla" sorguya süzgeç yazar.
 - **Ortak karo** `coremetry/MiniChartTile`: Explore'un seri başına grafikleri (PR 149) aynı ölçülerde kendi karosunu çiziyor; ikisi main'e girince birleşir.
 - Keşif'ten açılan metrik seçili servisin süzgecini taşır; eskiden düşüyordu.
+
+## 2026-12-28 — Metrics: grafikten trace'e, kıyas, ayarlar
+- **Noktaya tık** o anın trace ve log bağlantılarını açar. Pencere noktanın okuduğu süredir: hız ve yüzdelik geriye 5 dakika (ya da adım) bakar, yalnız o dakika yanlış trace'leri gösterirdi.
+  Prometheus etiketi OTel adına çevrilir (`metricsExplorer/pointPivot.ts`); çevrilemeyen süzgeç bağlantının yanında yazar. Bölünmüş grafikte hangi çizgiye basıldığı bilinmez, bağlantı sorgunun ortak süzgeçlerini taşır.
+- **Kıyas** (`?compare=24h|7d`, /service ile aynı sözlük): aynı sorgu kaydırılmış pencereyle, yalnız seçilince (sorgu sayısı iki katı). Cümle aynı saatlerin ortalamasını, bölünmüş grafikte en çok değişen seriyi söyler. Eski dönem çizgisi en çok 3 seride.
+- **Ayarlar** (`mlog`, `mthr`, `mdep`): sorgu modelinin dışında, panoya giden sorguyu değiştirmez. Yayın işareti tek servis süzgeci ister.
+- Bilinen: `overlays.clampRegion` sıfır genişlikli bölgeyi çizmez, yani `MultiLineChart` deploy işaretleri ve `eventRegions` olayları bugün görünmüyor. Burada işarete genişlik verildi, ortak kod değişmedi.

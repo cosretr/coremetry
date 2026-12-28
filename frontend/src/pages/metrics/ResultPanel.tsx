@@ -8,7 +8,7 @@
 // katmanında ikinci eksen yok, birim farklı). Yükleniyor: grafik alanında
 // durum, önceki veri soluk kalır; hata: tek cümle + "yeniden dene", 400
 // (sorgu) ile 502 (kaynak) ayrı başlık.
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
@@ -24,6 +24,10 @@ import { MX_LIMITS, MX_STEPS, type MxLimit, type MxModel, type MxViz } from '@/l
 import { runErrorTitle } from '@/lib/metricsExplorer/run';
 import { rankText, resultRows, statusLine, truncationOf, type MxSeriesRow } from '@/lib/metricsExplorer/result';
 import type { LatencyHeatmap as Heatmap } from '@/lib/types';
+import { ghostItemsFrom } from '@/lib/chart/compareParam';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
+import { compareRows, type MxCompare } from '@/lib/metricsExplorer/compare';
+import { fmtPctLang, t, tf, useLang } from '@/lib/i18n';
 import type { RunResult } from './useMetricsRun';
 
 // CorePanel @grafana/data'ya bağlı: statik bağlamak vendor'ı şişirir (corePanelEntry notu).
@@ -71,9 +75,24 @@ export interface ResultPanelProps {
   /** 2026-12-21 — alan seçimi sayfa aralığını daraltır; çift tık bir adım geri. */
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
+  /** Başlık satırına, adımın yanına (kıyas ve ayarlar). */
+  tools?: ReactNode;
+  /** Grafiğin üstünde: tıklanan anın bağlantıları. */
+  strip?: ReactNode;
+  logScale?: boolean;
+  threshold?: number | null;
+  /** Yayın işaretleri ve seçilen an. Kimliği sabit olmalı (grafik yeniden kurulur). */
+  regions?: ChartTimeRegion[];
+  onPoint?: (fromNs: number, toNs: number) => void;
+  /** Aynı sorguların önceki dönemi. */
+  prior?: { mode: MxCompare; offsetNs: number; results: RunResult[] };
 }
 
-export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitchToBucket, emptyHint, sourceOverride, unitFor, traceReason, onZoom, onZoomReset }: ResultPanelProps) {
+/** Bundan çok çizgide eski dönem çizilmez, yalnız cümlede. */
+const GHOST_MAX = 3;
+
+export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitchToBucket, emptyHint, sourceOverride, unitFor, traceReason, onZoom, onZoomReset, tools, strip, logScale, threshold, regions, onPoint, prior }: ResultPanelProps) {
+  const lang = useLang();
   const [limitOpen, setLimitOpen] = useState(false);
   const main = results.filter(r => r.item.kind !== 'formula');
   const formulas = results.filter(r => r.item.kind === 'formula');
@@ -89,6 +108,12 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
     ? statusLine({ metas, seriesCount: rows.length, stepSec, auto: model.step === 0, requestedStepSec: model.step, sourceOverride: sourceOverride ?? results[0]?.sourceLabel })
     : '';
   const mainUnit = main.length === 1 ? chartUnit(unitFor(main[0].item.id)) : undefined;
+  const thresholds = useMemo(() => (threshold == null ? undefined : [{ value: threshold, label: fmtSmart(threshold, fmtUnit(mainUnit)) }]), [threshold, mainUnit]);
+  const priorRows = useMemo(() => (prior ? resultRows(prior.results.filter(r => r.item.kind !== 'formula').map(r => ({
+    id: r.item.id, legend: r.item.legend, by: r.item.by, series: r.series, rawKeys: !!r.sourceLabel,
+  }))) : []), [prior]);
+  const ghosts = prior && rows.length <= GHOST_MAX && (model.viz === 'line' || model.viz === 'area')
+    ? ghostItemsFrom(priorRows.map(r => ({ series: [r.series], name: r.legend })), prior.offsetNs) : undefined;
   const nextLimit = (MX_LIMITS.find(l => tr?.total != null && l >= tr.total) ?? MX_LIMITS[MX_LIMITS.length - 1]) as MxLimit;
 
   return (
@@ -98,6 +123,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
         <span className="text-xs text-muted-foreground">Step</span>
         <SegmentedControl<string> size="sm" aria-label="Step" value={String(model.step)} onChange={v => onModel({ step: Number(v) })}
           options={MX_STEPS.map(s => ({ value: String(s), label: STEP_LABEL[s] }))} />
+        {tools}
         <span className="flex-1" />
         {fetching && <Spinner />}
         {status && <span role="status" className="font-mono text-xs text-muted-foreground tabular-nums">{status}</span>}
@@ -146,6 +172,8 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           </div>
         ))}
 
+        {prior && rows.length > 0 && <CompareLine prior={prior} rows={rows} priorRows={priorRows} unit={fmtUnit(mainUnit)} />}
+        {strip}
         {results.length === 0 ? (
           <Empty compact icon={null} title="Sorgu yok">{emptyHint}</Empty>
         ) : model.viz === 'heatmap' ? (
@@ -163,7 +191,8 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
                 loading={loading && rows.length === 0}
                 emptyReason={!loading && errors.length === 0 && rows.length === 0 ? 'Bu aralıkta seri yok' : undefined}
                 emptyHint="Aralığı genişletin ya da süzgeçleri gevşetin"
-                unit={mainUnit}
+                unit={mainUnit} logScale={logScale} thresholds={thresholds} regions={regions} ghostItems={ghosts}
+                onBucketClick={rows.length > 0 ? onPoint : undefined} bucketClickHint="" note={rows.length > 0 && onPoint ? t('mxChart.pointHint', lang) : null}
                 items={rows.map(r => ({ series: [r.series], name: r.legend }))} />
             </div>
           </Suspense>
@@ -192,6 +221,24 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
       </div>
     </section>
   );
+}
+
+function CompareLine({ prior, rows, priorRows, unit }: {
+  prior: NonNullable<ResultPanelProps['prior']>; rows: MxSeriesRow[]; priorRows: MxSeriesRow[]; unit?: string;
+}) {
+  const lang = useLang();
+  const when = t(`mxChart.when.${prior.mode}`, lang);
+  const failed = prior.results.find(r => r.error)?.error;
+  const c = compareRows(rows, priorRows);
+  const text = () => {
+    if (failed) return tf('mxChart.cmp.error', lang, { when, message: failed.message });
+    if (prior.results.some(r => r.loading)) return t('mxTile.loading', lang);
+    if (!c) return tf('mxChart.cmp.none', lang, { when });
+    const v = { when, now: fmtSmart(c.now, unit), then: fmtSmart(c.then, unit), name: c.legend, pct: c.pct === null ? '' : fmtPctLang(Math.abs(c.pct), lang) };
+    const dir = c.pct === null ? 'fromZero' : Math.abs(c.pct) < 1 ? 'same' : c.pct > 0 ? 'up' : 'down';
+    return `${rows.length > 1 ? `${tf('mxChart.cmp.most', lang, v)} ` : ''}${tf(`mxChart.cmp.${dir}`, lang, v)}`;
+  };
+  return <p role="status" className="text-sm" data-testid="mx-compare">{text()}</p>;
 }
 
 function HeatmapBody({ state, onSwitch }: { state: HeatmapState; onSwitch?(name: string): void }) {
