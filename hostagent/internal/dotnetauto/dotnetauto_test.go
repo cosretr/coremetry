@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/netasm"
+	"github.com/cilcenk/coremetry/hostagent/internal/netasm/asmtest"
 )
 
 func zipOf(t *testing.T, files map[string]string) []byte {
@@ -38,13 +41,14 @@ type calls struct {
 	err        error
 	open       error
 	foreign    map[string]bool // paths that belong to somebody else
+	cache      string          // the global assembly cache
 }
 
 func fake(t *testing.T, files map[string]string) (*Package, *calls) {
 	t.Helper()
 	z := zipOf(t, files)
 	sum := sha256.Sum256(z)
-	c := &calls{foreign: map[string]bool{}}
+	c := &calls{foreign: map[string]bool{}, cache: t.TempDir()}
 	return &Package{install: t.TempDir(), zip: z, sum: hex.EncodeToString(sum[:]), system: system{
 		trusted: func(path string) error {
 			if c.foreign[path] {
@@ -58,6 +62,15 @@ func fake(t *testing.T, files map[string]string) (*Package, *calls) {
 			c.n, c.got = c.n+1, nil
 			for _, d := range dlls {
 				c.got = append(c.got, filepath.Base(filepath.Dir(d))+"/"+filepath.Base(d))
+			}
+			return c.err
+		},
+		cached: func(n netasm.Name) (string, error) { return filepath.Join(c.cache, n.Name+".dll"), nil },
+		unregister: func(_ context.Context, _ string, dlls []string) error {
+			for _, d := range dlls {
+				if err := os.Remove(filepath.Join(c.cache, filepath.Base(d))); err != nil {
+					return err
+				}
 			}
 			return c.err
 		},
@@ -114,6 +127,56 @@ func TestEnsure(t *testing.T) {
 	es, err := os.ReadDir(p.Root())
 	if err != nil || len(es) != 1 || es[0].Name() != Version {
 		t.Fatalf("left in %s: %v %v", p.Root(), es, err)
+	}
+}
+
+// What says Version=1.0.0.0 in every release must not come before the
+// applications' own copies.
+func TestShadowing(t *testing.T) {
+	lib := func(name string, v ...uint16) string {
+		var full [4]uint16
+		copy(full[:], v)
+		return string(asmtest.File(name, full, asmtest.Key))
+	}
+	p, c := fake(t, map[string]string{
+		"netfx/OpenTelemetry.dll": lib("OpenTelemetry", 1), "netfx/OpenTelemetry.Api.dll": lib("OpenTelemetry.Api", 1),
+		"netfx/OpenTelemetry.Instrumentation.Wcf.dll": lib("OpenTelemetry.Instrumentation.Wcf", 1, 22, 0, 1705),
+		"netfx/System.Memory.dll":                     lib("System.Memory", 4, 0, 5), "netfx/native.dll": "x",
+		"netfx/net472/X.dll.link": "net462", "netfx/net462/X.dll": lib("X", 4, 2), "netfx/net462/Y.dll": lib("Y", 4, 2),
+	})
+	ctx := context.Background()
+	if got, err := p.Shadowing(); err != nil || got != nil {
+		t.Fatal(got, err) // not even unpacked
+	}
+	libs, err := p.Libs(533320)
+	if err != nil || len(libs) != 5 || libs["x"].Version != (netasm.Version{4, 2}) || libs["opentelemetry"].Token != "7bd6737fe5b67e3c" {
+		t.Fatal(libs, err)
+	}
+	if err := p.Ensure(ctx, 533320); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.got, " "); got != "netfx/OpenTelemetry.Instrumentation.Wcf.dll netfx/System.Memory.dll netfx/native.dll net462/X.dll" {
+		t.Fatalf("registered %s", got)
+	}
+	// An earlier agent did; the other one is of somebody else.
+	write(t, filepath.Join(c.cache, "OpenTelemetry.dll"), lib("OpenTelemetry", 1))
+	write(t, filepath.Join(c.cache, "OpenTelemetry.Api.dll"), lib("OpenTelemetry.Api", 1)+"another build")
+	if got, err := p.Shadowing(); err != nil || len(got) != 1 || filepath.Base(got[0]) != "OpenTelemetry.dll" {
+		t.Fatal(got, err)
+	}
+	c.foreign[p.Root()] = true
+	if err := p.StopShadowing(ctx); err == nil {
+		t.Fatal("a folder of somebody else was trusted")
+	}
+	delete(c.foreign, p.Root())
+	for range 2 {
+		if err := p.StopShadowing(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	es, err := os.ReadDir(c.cache)
+	if err != nil || len(es) != 1 || es[0].Name() != "OpenTelemetry.Api.dll" {
+		t.Fatal(es, err)
 	}
 }
 
@@ -234,7 +297,9 @@ func TestFetchScript(t *testing.T) {
 }
 
 func TestScriptFitsACommandLine(t *testing.T) {
-	if strings.Contains(registerScript, `"`) || len(registerScript) > 8000 || !strings.Contains(registerScript, "$env:"+listVar) {
-		t.Fatal("registerScript")
+	for _, s := range []string{registerScript, unregisterScript} {
+		if strings.Contains(s, `"`) || len(s) > 8000 || !strings.Contains(s, "$env:"+listVar) {
+			t.Fatal(s)
+		}
 	}
 }

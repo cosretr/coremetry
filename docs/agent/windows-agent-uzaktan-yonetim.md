@@ -48,7 +48,7 @@ Bu blok uzaktan değiştirilemez.
 
 | Bugün uygulanır | Kabul edilir, saklanır, bu sürümde etkisiz | Hiçbir zaman |
 |---|---|---|
-| `agent: on/off`, `collection_interval`, `receivers` (hostmetrics, windowsperfcounters, iis, windowseventlog kanalları); seçili IIS havuzları için `instrumentation: off`, `exclude: iis:<havuz>`, `service_names: iis:<havuz>` | `exclude` ve `service_names` içindeki `svc:` ve `proc:` girdileri | gateway adresi, proxy, CA, `environment`, Collector yolu, yerel OTLP alıcısı, `opamp` bloğu |
+| `agent: on/off`, `collection_interval`, `receivers` (hostmetrics, windowsperfcounters (Windows servislerinin durumuyla birlikte), iis, windowseventlog kanalları); seçili IIS havuzları için `instrumentation: off`, `exclude: iis:<havuz>`, `service_names: iis:<havuz>` | `exclude` ve `service_names` içindeki `svc:` ve `proc:` girdileri | gateway adresi, proxy, CA, `environment`, Collector yolu, yerel OTLP alıcısı, `opamp` bloğu |
 
 Hangi havuzun izleneceği yalnız sunucuda seçilir ([windows-agent-iis-izleme.md](windows-agent-iis-izleme.md)). Uzaktan ayar bu seçimi
 daraltır ya da adını değiştirir, genişletemez ve hiçbir havuzu yeniden başlatmaz.
