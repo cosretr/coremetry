@@ -19188,6 +19188,17 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Span paneli "Top methods" yalnız `cpu` toplar** ve profili pod adıyla eşler (`k8s.pod.name`, `host.name`; büyük/küçük harf ve alan adı farkı sayılmaz). Adı olmayan profil ya da span'de pod'a bakılmaz.
 - `/ingest` kimliksiz kalır (operatör); ingest rolü olmayan pod 501 döner.
 
+## 2026-12-28 — Windows ajanı: IIS uygulamasına yazmadan önce uyum bakılır, OpenTelemetry çekirdeği GAC'a konmaz
+- **Operatör:** "Ön kontrolü yaz". Amaç: ajan IIS'te çalışan uygulamayı bozmasın.
+- **Gerçek IIS'te bulunan hata:** paket GAC'a konunca, kendi eski OpenTelemetry'sini taşıyan uygulama **izlenmese de** 500 veriyordu (her 1.x sürümü kendini `1.0.0.0`
+  tanıtır, .NET GAC'takini alır). Artık bu 8 kitaplık GAC'a girmez; eski kayıtları servisin ilk turu siler. Elenen: komşuda böyle bir uygulama varsa bütün sunucuyu engellemek.
+- **Uymayan havuz engellenir, uyarıyla geçilmez:** kendi OpenTelemetry'si, paketin sürümünü eskiye yönlendiren `bindingRedirect`, okunamayan klasör. Ölçülen ilk ikisinde uygulama
+  her isteğe 500 veriyor. "Eksik ya da okunamayan ön koşulda hiçbir şey yazılmaz" kuralının devamı; zorla geçme seçeneği yok.
+- **Eski kitaplık engel değildir**, not düşülür: DiagnosticSource 5 – Extensions 2.1'e kadar denendi, çalışıyor.
+- **İzlenen havuz denetim yüzünden geri alınmaz:** çalıştığı görülmüş uygulamayı tahminle kapatmak ters olurdu.
+- **DLL kimliği** kendi okuyucumuzla (`internal/netasm`) dosyadan okunur; uygulamanın kodu yüklenmez, .NET çağrılmaz.
+- Ölçüm tablosu ve görülmeyenler: `docs/agent/iis-tracing-plan.md`, "Ön kontrol ve ortak kitaplıklar".
+
 ## 2026-12-28 — P1 giriş kuralı açık, gerisi Kronik
 - **Operatör:** "Aç" (2026-12-27'deki yalnız sayım kararının devamı). Kural aynı; artık önceliği belirler.
 - **Tek yer:** `api/exception_p1_gate.go`. Merdiven değişmedi; onun P1 dediği ama giriş nedeni olmayan grup P3 olur, gerekçesi "kronik". Liste, rozet, bildirim,
@@ -19249,6 +19260,19 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Sayılar gösterilen hassasiyete yuvarlanır** (yüzde iki hane, bayt tam, zaman ms): 10.000 host Redis'te ~300 KB. Tavan aşılırsa liste önbelleğe yazılmaz ve her açılış bütün okumayı bekler; bu ~30.000 host'ta olur (`TestHostListOfTenThousandFitsTheSharedCache`).
 - **Önbellek anahtarları** `hosts:v3`, `hosts-last:v2`: eski sürümün kesik listesi okunmaz.
 - **Ölçüm** (yapay veri, prod değil; jsdom, 20 cluster): ilk satırlar 5.000 host'ta ~0,2-0,5 sn, 10.000 host'ta ~0,6 sn; hazır liste sunucudan 2 ms.
+
+## 2026-12-28 — Windows servislerinin durumu
+- **Operatör:** "Durum takibini ekle". Ajan hangi Windows servisinin çalıştığını, durduğunu ya da hatayla durduğunu gönderir; sunucu sayfası gösterir, düzenli çalışan bir servis hatayla durunca Problem açılır. Servislerin içindeki trace'ler bu işin parçası değil. Ajan yalnız okur: açtığı tutamaçlarla Windows başlatma, durdurma ve değiştirmeyi reddeder.
+- **Okuma yolu:** kendi küçük alıcımız (`hostagent/internal/winsvc`), gömülü Collector'ın içinde. Reddedilen: contrib `windows_service` (v0.167.0, alfa). Tetikle başlayan servisi ayırmıyor, hata kodunu vermiyor, sunucudaki bütün servisleri ya da adları tek tek yazılanları gönderiyor. Ölçü adı ve değerleri (`windows.service.status`, 1..7) onunla aynıdır.
+- **Hangi servisler:** sunucuyla birlikte başlayanlar ile Windows'un parçası olmayanlar. Windows'un elle ya da tetikle başlayan kendi servisleri ve oturum başına açılan servisler gönderilmez. Sunucu başına en çok 300.
+- **Yük:** sunucu başına izlenen servis kadar seri. Değişmeyen durum 5 dakikada bir, değişen bir sonraki dakikada gider. Ölçüm (CI'nın Windows Server makinesi): 228 servisten 60'ı gönderildi. 2000 sunucuda bu ~120.000 seri ve saniyede ~400 örnek eder; üzerine sunucuya kurulan her otomatik servis bir seri ekler. `windows.service.down.time` yalnız hatayla duran serviste vardır; kural sağlıklı filoda tek küçük sorgu yapar.
+- **Kural** (`evaluator/host_service.go`), hepsi birden: otomatik başlar ve tetikli değildir; hata koduyla durmuştur ya da sunucu açıldığından beri başlamamıştır; 10 dakikadır ayağa kalkmamıştır; son bir haftada en az 10 dakika kesintisiz çalışmıştır. Elle durdurma, yeniden başlatma sırası ve aylardır bozuk servis Problem açmaz. Aynı servis 10 ve üstü sunucuda birden durduysa tek Problem.
+- **Bildirim yok**, disk kuralıyla aynı; şiddet warning, yaşlanınca yükselmez. Bedeli: Problems sayfasına bakılmazsa duruş fark edilmez.
+- **Hata kodu tek başına yetmez** (gerçek Windows'ta ölçüldü, `TestWindowsServiceExitCodes`): çöken (1067), kendi koduyla biten ve bağımlılığı başlamayan (1068) servis kod bırakır; zamanında yanıt vermeyen ya da programı bulunamayan başlatma BIRAKMAZ, temiz duruş gibi 0 görünür. Bu yüzden ajan iki şeyi hafızasından bilir: hatayla duran servis gerçekten çalışana dek duruyor sayılır (başarısız bir yeniden deneme satırı kapatmaz), ve düzenli çalışırken sunucu açıldığından beri hiç görülmeyen servis de duruyor sayılır. İkincisi açılıştan 10 dakika sonra bakar ve Windows'un kendi servislerini saymaz (bazıları bir süre çalışıp kendiliğinden biter).
+- **Problem sayfası:** öznesi sunucu olduğu için istek grafikleri, hatalı trace, log ve servis sayfası bağlantıları çizilmez (boş açılırlardı); neden cümlede, bağlantı sunucunun sayfasında (`features/anomalies/hostServiceProblem.ts`).
+- **Ajan ne hatırlar:** `state_dir/services.json` (en son ne zaman düzenli çalıştı, ne zamandır hatayla duruyor). Sunucu yeniden başlayınca ayağa kalkmayan servis bununla bulunur.
+- **Anahtar:** yerelde `receivers.services: off`. Coremetry'den ayrı anahtar yok, "Performans sayaçları" ile birlikte kapanır: ajan tanımadığı bir ayarı görünce gelen ayarın tamamını reddeder, eski ajanlar yeni anahtarla bütün ayarlarını kaybederdi.
+- **Bilinen sınır:** arka arkaya çöküp Windows'un yeniden başlattığı servis 10 dakika kesintisiz durmadığı için Problem açmaz. `collector.path` ile ayrı Collector kullanan eski kurulumda bu veri yoktur.
 
 ## 2026-12-28 — Metrics: grafiklerle göz atma ve kırılım
 - **Operatör:** "metrics sayfası da grafana explorer kadar iyi olsun"; taslağı onayladı. Sıra: göz atma ve kırılım, grafikten trace'e, geçmiş ve ilişkili metrikler, sıçrama cümlesi.

@@ -27,6 +27,8 @@ const miss = (a: RowAttention) => a.unchecked.map(u => u.key);
 describe('rowAttention', () => {
   it.each<[string, Parameters<typeof run>[0], string[], string | undefined, number]>([
     ['durmuş havuz', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'iis', items: [{ kind: 'pool_stopped', name: 'shop-web' }], diskRead: true }] }, ['shop-web havuzu durmuş'], 'own', 3],
+    ['hatayla durmuş servis', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'service_failed', name: 'Orders Service' }], diskRead: true }] }, ['Orders Service hatayla durmuş'], 'own', 1],
+    ['iki servis tek not', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'service_failed', name: 'A' }, { kind: 'service_failed', name: 'B' }], diskRead: true }] }, ['2 Windows servisi hatayla durmuş'], 'own', 1],
     ['node hazır değil', { clusters: [cluster(node('worker-1', { ready: 'false' }))] }, ['hazır değil'], 'own', 3],
     ['kök disk eşiği', { clusters: [cluster(node('worker-1', { diskUsedPct: 88 }))] }, ['kök disk %88 dolu'], 'own', 1],
     ['eşiğin altı', { clusters: [cluster(node('worker-1', { diskUsedPct: 84.9 }))] }, [], undefined, 0],

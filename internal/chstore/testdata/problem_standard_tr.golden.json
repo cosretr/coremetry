@@ -510,6 +510,40 @@
   ]
  },
  {
+  "name": "host-service",
+  "kind": "host_service",
+  "headline": "app-01: OrdersSvc servisi hatayla durdu",
+  "impact": "değer 1 (eşik 1)",
+  "evidence": "Tek ölçümde eşik aşıldı; ölçü VictoriaMetrics'ten (örneklenmemiş).",
+  "next": "Sunucunun sayfasını aç",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
+  "name": "host-service-fleet",
+  "kind": "host_service",
+  "headline": "OrdersSvc servisi 37 sunucuda hatayla durdu",
+  "impact": "değer 37 (eşik 37)",
+  "evidence": "Tek ölçümde eşik aşıldı; ölçü VictoriaMetrics'ten (örneklenmemiş).",
+  "next": "Sunucu listesini aç",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
   "name": "monitor-noname",
   "kind": "monitor",
   "headline": "svc-a: sentetik kontrol başarısız",
