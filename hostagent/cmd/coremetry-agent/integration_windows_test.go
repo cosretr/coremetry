@@ -325,7 +325,7 @@ environment: %s
 	// An automatic service that cannot start: the one it depends on has no program.
 	var broken *mgr.Service
 	for _, name := range []string{itBrokenService + "Base", itBrokenService} {
-		c := mgr.Config{StartType: mgr.StartAutomatic, DisplayName: name}
+		c := mgr.Config{StartType: mgr.StartAutomatic, DisplayName: name + " display"}
 		if broken != nil {
 			c.Dependencies = []string{broken.Name}
 		}
@@ -365,7 +365,7 @@ environment: %s
 	if wantIIS {
 		want = append(want, `"iis.`)
 	}
-	want = append(want, `"windows.service.status"`, `"windows.service.down.time"`, `"Coremetry IT broken"`)
+	want = append(want, `"windows.service.status"`, `"windows.service.down.time"`, `"`+itBrokenService+` display"`)
 	waitSink(t, sinkOut, size.Size(), want, 3*time.Minute)
 	checkServices(t, sinkOut, wantIIS)
 	for _, id := range []string{guid, machine, `"os.type"`, `"deployment.environment.name"`} {

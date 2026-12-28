@@ -22,7 +22,7 @@ func TestHelperService(t *testing.T) {
 	}
 	how := os.Args[len(os.Args)-1]
 	if how == "hang" { // never answers Windows
-		time.Sleep(2 * time.Minute)
+		time.Sleep(40 * time.Second)
 	}
 	_ = svc.Run("", helper(how))
 }
