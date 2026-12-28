@@ -85,6 +85,8 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
   const [limitOpen, setLimitOpen] = useState(false);
   const main = results.filter(r => r.item.kind !== 'formula');
   const formulas = results.filter(r => r.item.kind === 'formula');
+  // Yalnız formül görünüyorsa (ör. hata oranı) boş bir "Sonuç" paneli çizilmez.
+  const formulaOnly = main.length === 0 && formulas.length > 0;
   const rows = useMemo(() => resultRows(main.map(r => ({
     id: r.item.id, legend: r.item.legend, by: r.item.by, series: r.series, rawKeys: !!r.sourceLabel,
   }))), [main]);
@@ -94,7 +96,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
   const fetching = results.some(r => r.fetching);
   const errors = results.filter(r => r.error);
   const status = results.length
-    ? statusLine({ metas, seriesCount: rows.length, stepSec, auto: model.step === 0, requestedStepSec: model.step, sourceOverride: sourceOverride ?? results[0]?.sourceLabel })
+    ? statusLine({ metas, seriesCount: formulaOnly ? formulas.reduce((n, f) => n + (f.series?.length ?? 0), 0) : rows.length, stepSec, auto: model.step === 0, requestedStepSec: model.step, sourceOverride: sourceOverride ?? results[0]?.sourceLabel })
     : '';
   const mainUnit = main.length === 1 ? chartUnit(unitFor(main[0].item.id)) : undefined;
   const thresholds = useMemo(() => (threshold == null ? undefined : [{ value: threshold, label: fmtSmart(threshold, unitText(mainUnit)) }]), [threshold, mainUnit]);
@@ -167,7 +169,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           <Empty compact icon={null} title="Sorgu yok">{emptyHint}</Empty>
         ) : model.viz === 'heatmap' ? (
           <HeatmapBody state={heatmap} onSwitch={onSwitchToBucket} />
-        ) : model.viz === 'table' ? (
+        ) : formulaOnly ? null : model.viz === 'table' ? (
           <SeriesTable rows={rows} unit={unitText(mainUnit)} loading={loading} />
         ) : model.viz === 'stat' ? (
           <StatGrid rows={rows} unit={unitText(mainUnit)} loading={loading} />
@@ -197,7 +199,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
                 : model.viz === 'stat' ? <StatGrid rows={frows} unit={unitText(u)} loading={f.loading} />
                   : (
                     <Suspense fallback={<Spinner />}>
-                      <CorePanelMulti title={`Formül ${f.item.id}`} height={160} storageKey={`metrics-explorer:formula:${f.item.id}`} onZoom={onZoom} onZoomReset={onZoomReset}
+                      <CorePanelMulti title={`Formül ${f.item.id}`} height={formulaOnly ? 240 : 160} storageKey={`metrics-explorer:formula:${f.item.id}`} onZoom={onZoom} onZoomReset={onZoomReset}
                         loading={f.loading && frows.length === 0} unit={u}
                         emptyReason={!f.loading && !f.error && frows.length === 0 ? 'Formül seri üretmedi' : undefined}
                         emptyHint="Sorguların etiketleri eşleşmeli (aynı by)"
