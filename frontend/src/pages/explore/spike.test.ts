@@ -4,7 +4,7 @@ import type { FilterExpr, SpansContributionResult, SpansContributionRow, SpansCo
 import '@/lib/i18n.tr';
 import type { PanelData, PanelSeries } from './PanelStack';
 import { blankQuery, type BuilderQuery } from './model';
-import { findSpike, spikeAnswer, spikeDrill, spikeMeasure, spikeParams } from './spike';
+import { edgeTime, findSpike, spikeAnswer, spikeDrill, spikeMeasure, spikeParams } from './spike';
 
 const eq = (k: string, v: string): FilterExpr => ({ k, op: '=', v: [v] });
 const q = (over: Partial<BuilderQuery> = {}): BuilderQuery => ({ ...blankQuery('A'), agg: 'p95', metric: 'duration_ms', ...over });
@@ -35,6 +35,13 @@ describe('findSpike', () => {
   it('trafiği çok olan serinin sıçraması öne geçer', () => {
     const s = findSpike([panel([series('küçük', bump(3, 3), { calls: 300 }), series('büyük', bump(9, 3, 30), { calls: 90000 })])], [q()]);
     expect(s?.label).toBe('büyük');
+  });
+});
+
+describe('edgeTime', () => {
+  it('dakika başında saniye yazılmaz, milisaniye hiç yazılmaz', () => {
+    const t = new Date(2026, 0, 5, 9, 4, 0).getTime() * 1e6;
+    expect([edgeTime(t), edgeTime(t + 30e9), edgeTime(t + 30.4e9)]).toEqual(['09:04', '09:04:30', '09:04:30']);
   });
 });
 

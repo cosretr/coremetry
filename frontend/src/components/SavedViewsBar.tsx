@@ -194,7 +194,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
     return (
       <>
         <Button ref={menuAnchorRef} variant="secondary" size={size} aria-haspopup="menu" aria-expanded={menuOpen}
-          disabled={views === undefined}
+          disabled={views === undefined && !ready}
           title={activeView ? `Saved view: ${activeView.name}`
             : modifiedView ? `Drifted from saved view "${modifiedView.name}" — open to restore`
             : tl('svb.savedTitle', lang)}
@@ -216,7 +216,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
             <div className="ld-menu-sep" role="separator" />
             <div className="ld-menu-head">{ready.savedTitle}</div>
           </>}
-          {ordered.length === 0 && (
+          {views !== undefined && ordered.length === 0 && (
             <div className="ld-saved-empty">(none yet — Save current view to pin a filter combo)</div>
           )}
           {ordered.map((v, i) => {

@@ -8,7 +8,7 @@ import type { SpansContributionDim, SpansContributionResult, SpansContributionRo
 import type { SpansContributionParams } from '@/lib/api';
 import { t, tf, type Lang } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
-import { tsShort } from '@/lib/format/time';
+import { clock } from '@/lib/format/time';
 import type { BuilderQuery } from './model';
 import type { PanelData } from './PanelStack';
 import { LEAD, showMeasure, whyDrillKey, whyRows, whyStatus, type WhyRow } from './contribution';
@@ -20,6 +20,12 @@ import { MIN_CALLS } from './seriesGrid';
 export interface Span { from: number; to: number }
 export interface Spike extends Span { letter: string; label: string }
 export type SpikeMeasure = 'duration' | 'count' | 'errors';
+
+/** Aralık ucu: "05:41", dakikanın içindeyse "05:41:30". */
+export function edgeTime(ns: number): string {
+  const s = clock(Math.round(ns / 1e9) * 1000);
+  return s.endsWith(':00') ? s.slice(0, -3) : s;
+}
 
 /** Ölçü katkılara ayrılabiliyor mu? null = işaret de düğme de çıkmaz. */
 export function spikeMeasure(q: Pick<BuilderQuery, 'source' | 'agg' | 'metric'>): SpikeMeasure | null {
@@ -106,7 +112,7 @@ export function spikeAnswer(res: SpansContributionResult, filters: FilterExpr[],
   const rows = whyRows(res, filters, null, lang);
   const v = (x: number | null | undefined) => showMeasure(res.measure, x, lang);
   const detail = res.b ? tf(key(`detail.${res.measure}${res.population === 'success' ? '.success' : ''}`), lang,
-    { from: tsShort(at.from), to: tsShort(at.to), b: v(res.b.value), a: v(res.a.value) }) : '';
+    { from: edgeTime(at.from), to: edgeTime(at.to), b: v(res.b.value), a: v(res.a.value) }) : '';
   const status = whyStatus(res, lang);
   if (status !== 'ok') return { leads: [], rows: status === 'low' ? [] : rows, title: t(key(status === 'low' ? 'low' : 'same'), lang), detail };
   const dir = res.difference! > 0 ? 'up' : 'down';
