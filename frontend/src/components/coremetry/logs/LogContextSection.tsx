@@ -20,6 +20,7 @@ import { podOfLog } from '@/lib/logPod';
 import { firstLine, severityLabel, severityStatus } from '@/lib/logDetail';
 import { fmtClock } from '@/lib/utils';
 import type { LogRow } from '@/lib/types';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export const CONTEXT_RUNGS = [5, 50, 200] as const;
 type Rung = typeof CONTEXT_RUNGS[number];
@@ -43,6 +44,7 @@ const clock = (ns: number) => {
 };
 
 export function LogContextSection({ pivot, env, onOpenRow, onOpenWindow, defaultOpen = false }: LogContextSectionProps) {
+  const lang = useLang();
   const pod = podOfLog(pivot);
   const [open, setOpen] = useState(defaultOpen);
   const [scope, setScope] = useState<Scope>(pod ? 'pod' : 'service');
@@ -72,28 +74,28 @@ export function LogContextSection({ pivot, env, onOpenRow, onOpenWindow, default
     if (defaultOpen) ref.current?.scrollIntoView?.({ block: 'start' });
   }, [defaultOpen]);
   return (
-    <section ref={ref} aria-label="Çevre loglar" className="grid gap-2" data-testid="log-context">
+    <section ref={ref} aria-label={t('logs.x.ctx', lang)} className="grid gap-2" data-testid="log-context">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen(o => !o)} className="px-1 font-semibold"
           data-testid="log-context-toggle">
-          <ChevronRight className={open ? 'rotate-90' : undefined} /> Çevre loglar
+          <ChevronRight className={open ? 'rotate-90' : undefined} /> {t('logs.x.ctx', lang)}
         </Button>
         {open && (
           <>
-            <SegmentedControl size="sm" aria-label="Çevre kapsamı" value={scope} onChange={v => setScope(v)}
+            <SegmentedControl size="sm" aria-label={t('logs.x.ctxScope', lang)} value={scope} onChange={v => setScope(v)}
               options={[
-                { value: 'pod', label: 'Aynı pod', disabled: !pod, title: pod ? `pod ${pod}` : 'Bu kaydın pod bilgisi yok' },
-                { value: 'service', label: 'Aynı servis', title: svc ? `servis ${svc}` : undefined },
+                { value: 'pod', label: t('logs.x.samePod', lang), disabled: !pod, title: pod ? `pod ${pod}` : t('logs.x.noPod', lang) },
+                { value: 'service', label: t('logs.x.sameSvc', lang), title: svc ? tf('logs.x.svcName', lang, { svc }) : undefined },
               ]} />
-            <span className="text-[length:var(--fs-xs)] text-(--text3)">±{n} gösteriliyor</span>
+            <span className="text-[length:var(--fs-xs)] text-(--text3)">{tf('logs.x.shownN', lang, { n })}</span>
           </>
         )}
       </div>
       {open && (
         <>
-          {q.isLoading && <p className="m-0 text-[length:var(--fs-xs)] text-(--text3)" role="status">Çevre loglar yükleniyor…</p>}
-          {q.isError && <p className="m-0 text-[length:var(--fs-xs)] text-status-critical" role="alert">Çevre loglar okunamadı.</p>}
-          {d?.degraded && <p className="m-0 text-[length:var(--fs-xs)] text-status-warn" role="status">⚠ {d.reason ?? 'log backend yavaş/erişilemez'} — çevre okunamadı</p>}
+          {q.isLoading && <p className="m-0 text-[length:var(--fs-xs)] text-(--text3)" role="status">{t('logs.x.ctxLoading', lang)}</p>}
+          {q.isError && <p className="m-0 text-[length:var(--fs-xs)] text-status-critical" role="alert">{t('logs.x.ctxError', lang)}</p>}
+          {d?.degraded && <p className="m-0 text-[length:var(--fs-xs)] text-status-warn" role="status">⚠ {d.reason ?? t('logs.x.slowBackend', lang)} — {t('logs.x.ctxUnread', lang)}</p>}
           {d && !d.degraded && (
             <ol className="m-0 grid list-none gap-px rounded-sm border p-0 font-mono text-[length:var(--fs-xs)]" data-testid="log-context-rows">
               {all.map(r => {
@@ -116,13 +118,13 @@ export function LogContextSection({ pivot, env, onOpenRow, onOpenWindow, default
           <div className="flex flex-wrap gap-1.5">
             {nextRung && (
               <Button variant="outline" size="sm" onClick={() => setN(nextRung)} disabled={!d || !!d.degraded}>
-                Daha geniş (±{nextRung})
+                {tf('logs.x.wider', lang, { n: nextRung })}
               </Button>
             )}
             {onOpenWindow && rows.length > 0 && svc && (
               <Button variant="ghost" size="sm"
                 onClick={() => onOpenWindow(Math.min(...all.map(r => r.timestamp)), Math.max(...all.map(r => r.timestamp)), svc)}>
-                Bu pencereyi Logs'ta aç
+                {t('logs.x.openWindow', lang)}
               </Button>
             )}
           </div>

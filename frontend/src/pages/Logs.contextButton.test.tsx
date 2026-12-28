@@ -15,6 +15,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { LogRow, LogsResponse } from '@/lib/types';
 import Logs from './Logs';
+import { setUserLang } from '@/lib/i18n';
 
 const TS = 1759494800000000000;
 const mk = (i: number): LogRow => ({
@@ -79,6 +80,9 @@ const ctxButtons = () => [...host!.querySelectorAll('[data-testid="log-row-conte
 const sheet = () => document.querySelector('[data-testid="log-detail"]');
 const param = (k: string) => new URLSearchParams(window.location.search).get(k);
 const click = async (el: Element | null | undefined) => { expect(el).toBeTruthy(); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('/logs satır içi "Çevre loglar" (Log Search v2 S2)', () => {
   it('açılışta ve satırı açınca context isteği yok; düğme yalnız açık satırda', async () => {

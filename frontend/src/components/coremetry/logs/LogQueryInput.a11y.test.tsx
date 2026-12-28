@@ -10,6 +10,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { LogQueryInput } from './LogQueryInput';
 import { LogQueryErrorLine } from './LogQueryErrorLine';
+import { setUserLang } from '@/lib/i18n';
 
 const m = vi.hoisted(() => ({ fv: [] as { field: string; q: string; signal?: AbortSignal }[] }));
 vi.mock('@/lib/api', () => ({
@@ -59,6 +60,9 @@ const type = (s: string) => act(() => {
 });
 const key = (k: string) => act(() => { input().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
 const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('LogQueryInput — a11y + klavye', () => {
   it('combobox ↔ listbox bağı; kapalıyken aria-expanded=false, `/` hedefi işaretli', () => {

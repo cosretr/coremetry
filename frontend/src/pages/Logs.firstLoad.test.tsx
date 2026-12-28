@@ -22,6 +22,7 @@ import { encodeFiltersParam } from '@/lib/logFilters';
 // testin 5 s bütçesinden ödeniyordu — tam paket yükünde zaman aşımı +
 // sızan mount ile ardışık düşüş. Toplama aşamasının süre tavanı yok.
 import Logs from './Logs';
+import { setUserLang } from '@/lib/i18n';
 
 const m = vi.hoisted(() => ({
   logsCalls: [] as Record<string, unknown>[],
@@ -100,6 +101,9 @@ const searchBoxValue = () => (host!.querySelector('input[data-shortcut-search]')
 const FROM_MS = 1759494780000;
 const TO_MS = 1759497240000;
 const RANGE = `custom:${FROM_MS}-${TO_MS}`;
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('/logs ilk yükleme süzgeçsiz istek atmaz (v0.10.1076)', () => {
   it('derin link: İLK liste ve histogram istekleri q + pattern + service + pencereyi taşır; süzgeçsiz çağrı yok', async () => {

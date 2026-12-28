@@ -91,8 +91,8 @@ describe('/logs sorgu çubuğu kablolaması (v0.10.1821)', () => {
     const alert = host!.querySelector('[data-testid="log-query-error"]');
     expect(alert, 'hata satırı').not.toBeNull();
     expect(alert!.getAttribute('role')).toBe('alert');
-    expect(alert!.textContent).toContain('Sorgu sözdizimi (konum 17):');
-    expect(alert!.textContent).toContain('Sorgu çalıştırılmadı.');
+    expect(alert!.textContent).toContain('Query syntax (position 17):');
+    expect(alert!.textContent).toContain('Query was not run.');
   });
 
   it('dil rozeti ?lang=lucene yazar/siler; sonraki istek lang taşır', async () => {

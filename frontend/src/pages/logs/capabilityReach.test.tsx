@@ -117,7 +117,7 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     // taslak = uygulanan → birleşik düğme ↻ kipinde
     expect(document.querySelector('button[aria-label="Refresh"]')).not.toBeNull();
     expect(btn('Live tail')).toBeTruthy();
-    expect(btn('Desenler')).toBeTruthy();
+    expect(btn('Patterns')).toBeTruthy();
     expect(document.querySelector('[role="group"][aria-label="Filter by log level"]')).not.toBeNull();
     expect(btn('+ Filter')).toBeTruthy();
     expect(btn('Share')).toBeTruthy();
@@ -206,16 +206,16 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
 
   it('görünüm anahtarı (1 tık): Desenler; Şablonlar; Logs geri', async () => {
     await mountLogs(`/logs?range=${RANGE}`);
-    const seg = () => document.querySelector('[role="radiogroup"][aria-label="Logs görünümü"]');
+    const seg = () => document.querySelector('[role="radiogroup"][aria-label="Logs view"]');
     expect(seg()).not.toBeNull();
     const opt = (t: string) => [...seg()!.querySelectorAll('button')].find(b => b.textContent === t);
-    await click(opt('Desenler'));
+    await click(opt('Patterns'));
     expect(new URLSearchParams(window.location.search).get('panel')).toBe('patterns');
     // 2026-12-19 (S16) — eski "✨ Desenleri anlat" kalktı; tek "✨ Logları açıkla"
     // copilot kapalıyken çizilmez (LogsExplainControl.test kapsar).
     expect(document.querySelector('[data-testid="logs-explain"]')).toBeNull();
     expect(document.querySelector('table.logtbl-dense')).toBeNull();
-    await click(opt('Şablonlar'));
+    await click(opt('Templates'));
     expect(new URLSearchParams(window.location.search).get('panel')).toBe('templates');
     await click(opt('Logs'));
     expect(new URLSearchParams(window.location.search).has('panel')).toBe(false);

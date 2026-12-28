@@ -35,6 +35,7 @@ import { traceHref } from '@/lib/traceHref';
 import { fmtClock } from '@/lib/utils';
 import { fmtTraceDuration } from './TraceChip';
 import type { LogRow, SpanRow } from '@/lib/types';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export interface TraceLogsViewProps {
   traceId: string;
@@ -59,6 +60,7 @@ function rootOf(spans: SpanRow[]): SpanRow | undefined {
 }
 
 export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogsViewProps) {
+  const lang = useLang();
   const q = useTraceBundle(traceId, { hint: hintSec });
   const [selected, setSelected] = useState<string | null>(null);
   const [logSpansOnly, setLogSpansOnly] = useState(true);
@@ -89,27 +91,27 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
       <span className="ld-trace-pill" data-testid="logs-trace-pill">
         <span className="ld-trace-tag">trace</span>
         <span className="ld-trace-id" title={traceId}>{traceId}</span>
-        <CopyButton value={traceId} title="trace_id kopyala" />
-        <Button variant="ghost" size="xs" aria-label="Birleşik görünümü kapat" onClick={onClose}>✕</Button>
+        <CopyButton value={traceId} title={t('logs.x.copyTraceId', lang)} />
+        <Button variant="ghost" size="xs" aria-label={t('logs.x.closeUnified', lang)} onClick={onClose}>✕</Button>
       </span>
       <span className="flex-1" />
       <AIExplainButton subject={{ kind: 'trace', id: traceId }} size="sm"
-        title="CoSRE bu trace’in hikâyesini anlatır: span’ler, hatalar ve trace’in logları (sohbette açılır)"
-        label={<><IconSparkles /> <span>Bu trace’te ne oldu?</span></>} />
-      <Button variant="outline" size="sm" onClick={() => onFilter(traceId)}>Bu trace'e filtrele</Button>
+        title={t('logs.x.storyTitle', lang)}
+        label={<><IconSparkles /> <span>{t('logs.x.story', lang)}</span></>} />
+      <Button variant="outline" size="sm" onClick={() => onFilter(traceId)}>{t('logs.x.filterTrace', lang)}</Button>
       <Button variant="outline" size="sm" asChild>
-        <Link to={traceHref(traceId)}>Trace sayfasında aç ↗</Link>
+        <Link to={traceHref(traceId)}>{t('logs.x.openTracePage', lang)} ↗</Link>
       </Button>
     </div>
   );
 
-  if (q.isPending) return <>{head}<Spinner label="Trace ve loglar yükleniyor…" /></>;
+  if (q.isPending) return <>{head}<Spinner label={t('logs.x.traceLoading', lang)} /></>;
   if (q.isError) {
     return (
       <>{head}
-        <Empty icon="⚠" title="Trace okunamadı"
-          action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>Yeniden dene</Button>}>
-          ClickHouse ya da log backend'i zamanında cevap vermedi — trace'in olmadığı anlamına gelmez.
+        <Empty icon="⚠" title={t('logs.x.traceUnread', lang)}
+          action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{t('logs.x.retry', lang)}</Button>}>
+          {t('logs.x.backendNoAnswer', lang)}
         </Empty>
       </>
     );
@@ -117,10 +119,10 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
   if (!data || spans.length === 0) {
     return (
       <>{head}
-        <Empty icon="○" title={data?.source === 'mv_only' ? 'Trace ham span olarak artık yok' : 'Trace ClickHouse’ta yok'}>
+        <Empty icon="○" title={data?.source === 'mv_only' ? t('logs.x.noRawSpans', lang) : t('logs.x.notInCh', lang)}>
           {data?.source === 'mv_only'
-            ? 'Bu trace yalnız özet olarak duruyor (ham span saklama süresi dolmuş); şelale çizilemez.'
-            : 'Bu trace_id loglarda geçiyor ama trace yazılmamış: Collector örneklemesi dışarıda bırakmış ya da henüz gelmedi. Şelale çizilemez; logları görmek için "Bu trace\'e filtrele".'}
+            ? t('logs.x.mvOnly', lang)
+            : t('logs.x.notWritten', lang)}
         </Empty>
       </>
     );
@@ -135,29 +137,29 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
         <div className="ld-trace-bar">
           {/* 2026-12-27 — süzgeçler solda, trace özeti arkasında. */}
           <Toggle variant="outline" size="sm" pressed={logSpansOnly} onPressedChange={setLogSpansOnly} className="px-3"
-            title="Logu olan span'ler ve ataları vurgulu, diğerleri soluk">Yalnız loglu span'ler</Toggle>
+            title={t('logs.x.logSpansTitle', lang)}>{t('logs.x.logSpansOnly', lang)}</Toggle>
           <Toggle variant="outline" size="sm" pressed={errorsOnly} onPressedChange={setErrorsOnly} className="px-3"
-            title="Yalnız ERROR ve üstü loglar">Yalnız hatalar</Toggle>
+            title={t('logs.x.errorsOnlyTitle', lang)}>{t('logs.x.errorsOnly', lang)}</Toggle>
           <StatusBadge size="sm" status={summary && summary.errs > 0 ? 'critical' : 'ok'}>
-            {summary && summary.errs > 0 ? '✕ hata var' : '✓ hata yok'}
+            {summary && summary.errs > 0 ? t('logs.x.hasError', lang) : t('logs.x.okNoError', lang)}
           </StatusBadge>
           <b>{spans.length.toLocaleString('tr-TR')} span · {fmtTraceDuration(summary?.durMs ?? 0)}</b>
           {root && (
-            <span className="text-(--text2)">kök <span className="font-mono">{root.name}</span> · {fmtClock((summary?.startNs ?? 0) / 1e6)}</span>
+            <span className="text-(--text2)">{t('logs.x.root', lang)} <span className="font-mono">{root.name}</span> · {fmtClock((summary?.startNs ?? 0) / 1e6)}</span>
           )}
         </div>
         <p className="ld-trace-note" data-testid="logs-trace-note">
           {logsSlot?.degraded
-            ? `Log backend'i yanıt veremedi (${logsSlot.reason || 'yavaş / erişilemez'}) — şelale tam, loglar eksik.`
-            : `${total.toLocaleString('tr-TR')} log · span'e bağlı: ${groups.linked.toLocaleString('tr-TR')}`
-              + (data.truncated?.logs ? ` · ilk ${total} log gösteriliyor (sınır)` : '')
-              + (errorsOnly ? ' · yalnız hatalar' : '')}
+            ? tf('logs.x.traceDegraded', lang, { reason: logsSlot.reason || t('logs.x.slowShort', lang) })
+            : tf('logs.x.linked', lang, { total: total.toLocaleString('tr-TR'), linked: groups.linked.toLocaleString('tr-TR') })
+              + (data.truncated?.logs ? tf('logs.x.truncLogs', lang, { n: total }) : '')
+              + (errorsOnly ? t('logs.x.onlyErr', lang) : '')}
         </p>
         <TraceWaterfall spans={spans} selectedId={selected} onSelect={id => setSelected(s => (s === id ? null : id))}
           analysis={data.analysis} focusIds={focusIds} logRows={groups.bySpan} />
         {groups.orphans.length > 0 && (
-          <section className="ld-trace-orphans" aria-label="Span'e bağlanamayan loglar">
-            <h4>Span'e bağlanamayan loglar ({groups.orphans.length.toLocaleString('tr-TR')}) <span className="text-(--text3)">span_id yok — zaman sırasıyla</span></h4>
+          <section className="ld-trace-orphans" aria-label={t('logs.x.orphans', lang)}>
+            <h4>{t('logs.x.orphans', lang)} ({groups.orphans.length.toLocaleString('tr-TR')}) <span className="text-(--text3)">{t('logs.x.noSpanId', lang)}</span></h4>
             <LogTable logs={groups.orphans} hideTraceColumn />
           </section>
         )}

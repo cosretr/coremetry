@@ -99,7 +99,7 @@ describe('/logs f / e / t kayıtları', () => {
   const GLOBAL = stripComments(readFileSync(resolve(__dirname, '..', 'components', 'GlobalShortcuts.tsx'), 'utf8'));
   it('Logs sayfası useShortcuts ile f, e, t kaydediyor (etiketli, Logs grubu)', () => {
     for (const k of ['f', 'e', 't']) {
-      expect(LOGS, k).toMatch(new RegExp(`keys: '${k}', label: '[^']+|keys: '${k}', label: "[^"]+`));
+      expect(LOGS, k).toMatch(new RegExp(`keys: '${k}', label: t\\('logs\\.x\\.sc\\.\\w+', uiLang\\)`));
     }
     expect((LOGS.match(/group: 'Logs'/g) ?? []).length).toBe(3);
     expect(LOGS).toContain('useShortcuts([');

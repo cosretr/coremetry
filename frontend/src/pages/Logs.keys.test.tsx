@@ -17,6 +17,7 @@ import { parseFiltersParam } from '@/lib/logFilters';
 
 import type { LogRow, LogsResponse } from '@/lib/types';
 import Logs from './Logs';
+import { setUserLang } from '@/lib/i18n';
 
 const TRACE = '9c1d07aa5b3e4f0a8d217c66f201e41f';
 const m = vi.hoisted(() => ({ rows: [] as unknown[] }));
@@ -81,6 +82,9 @@ afterEach(() => {
   document.body.innerHTML = ''; vi.unstubAllGlobals();
 });
 const RANGE = 'custom:1759494780000-1759497240000';
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('/logs klavye f / e / t (v0.10.1857)', () => {
   it('yardım kaynağında yalnız sayfa bağlıyken; ipucu satırı tablonun altında', async () => {

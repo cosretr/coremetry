@@ -34,12 +34,12 @@ import type { LogPatternsResult } from '@/lib/types';
 import { getRaw, setRaw } from '@/lib/storage';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2286 — coveredLabel lang alır (varsayılan 'tr')
 
-export function agoLabel(ns: number, nowMs = Date.now()): string {
+export function agoLabel(ns: number, nowMs = Date.now(), lang: Lang = 'tr'): string {
   const s = Math.max(0, Math.round((nowMs - ns / 1e6) / 1000));
-  if (s < 60) return `${s} sn önce`;
-  if (s < 3600) return `${Math.round(s / 60)} dk önce`;
-  if (s < 86400) return `${Math.round(s / 3600)} sa önce`;
-  return `${Math.round(s / 86400)} g önce`;
+  if (s < 60) return tf('logs.x.secAgo', lang, { n: s });
+  if (s < 3600) return tf('logs.x.minAgo', lang, { n: Math.round(s / 60) });
+  if (s < 86400) return tf('logs.x.hourAgo', lang, { n: Math.round(s / 3600) });
+  return tf('logs.x.dayAgo', lang, { n: Math.round(s / 86400) });
 }
 
 // coveredLabel — v0.10.441 (log arama denetimi C4): tavan dolduysa
@@ -81,33 +81,36 @@ const TEMPLATES_LIMIT = 200;
 // v0.10.945 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında:
 // 11/11.5px hücreler tablo boyunda, ikincil olanlar renkle (S3); eylem
 // kolonu `kind: 'actions'` (sahte sortValue yok, T3/T8).
-const COLS: ColumnDef<LogPatternGroup>[] = [
-  { id: 'template', label: 'Desen', sortValue: r => r.template, naturalDir: 'asc', flex: true, mono: true },
-  { id: 'count', label: 'Sayı', sortValue: r => r.count, numeric: true, width: 110 },
+const patternCols = (lang: Lang): ColumnDef<LogPatternGroup>[] => [
+  { id: 'template', label: t('logs.x.colPattern', lang), sortValue: r => r.template, naturalDir: 'asc', flex: true, mono: true },
+  { id: 'count', label: t('logs.x.colCount', lang), sortValue: r => r.count, numeric: true, width: 110 },
   // v0.10.1896 (4.2) — "Δ" → "Önceki pencere": oran ifadesi + "önceki pencerede yok" / "ilk kez görüldü".
-  { id: 'trend', label: 'Önceki pencere', sortValue: r => r.new ? Number.MAX_SAFE_INTEGER : (r.ratio ?? 0), numeric: true, width: 190, minWidth: 120 },
-  { id: 'severity', label: 'Seviye', sortValue: r => r.severity, numeric: true, width: 84 },
-  { id: 'services', label: 'Servisler', sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
-  { id: 'lastSeen', label: 'Son', sortValue: r => r.lastSeen, numeric: true, width: 96, tone: () => 'muted' },
+  { id: 'trend', label: t('logs.x.prevWindow', lang), sortValue: r => r.new ? Number.MAX_SAFE_INTEGER : (r.ratio ?? 0), numeric: true, width: 190, minWidth: 120 },
+  { id: 'severity', label: t('logs.x.colSeverity', lang), sortValue: r => r.severity, numeric: true, width: 84 },
+  { id: 'services', label: t('logs.x.colServices', lang), sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
+  { id: 'lastSeen', label: t('logs.x.colLast', lang), sortValue: r => r.lastSeen, numeric: true, width: 96, tone: () => 'muted' },
   // v0.10.945 — eylem kolonu boyutlanmaz (T8): genişlik Ara + ⊕ + ⊖ içeriğine göre; 64px'te ⊖ kırpılıyordu.
-  { id: 'act', label: 'Eylemler', kind: 'actions', width: 132, minWidth: 132 }, // S16 — + desen seçici
+  { id: 'act', label: t('logs.x.colActions', lang), kind: 'actions', width: 132, minWidth: 132 }, // S16 — + desen seçici
 ];
 
 // v0.10.1896 (4.2) — eğilim sütunu yalnız `logs_search.patternInsights` açıkken
 // (ayrı storageKey: kapalı kipin kayıtlı genişlikleri bozulmaz).
-const COLS_INSIGHTS: ColumnDef<LogPatternGroup>[] = [
-  ...COLS.slice(0, 2),
-  { id: 'spark', label: 'Eğilim', width: 110, minWidth: 90, priority: 3 },
-  ...COLS.slice(2),
-];
+const insightCols = (lang: Lang): ColumnDef<LogPatternGroup>[] => {
+  const base = patternCols(lang);
+  return [
+  ...base.slice(0, 2),
+  { id: 'spark', label: t('logs.x.colSpark', lang), width: 110, minWidth: 90, priority: 3 },
+  ...base.slice(2),
+  ];
+};
 
-const TCOLS: ColumnDef<LogTemplate>[] = [
-  { id: 'template', label: 'Şablon', sortValue: r => r.template, naturalDir: 'asc', flex: true, mono: true },
-  { id: 'totalCount', label: 'Toplam', sortValue: r => r.totalCount, numeric: true, width: 110 },
-  { id: 'services', label: 'Servisler', sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
-  { id: 'firstSeen', label: 'İlk', sortValue: r => r.firstSeen, numeric: true, width: 96, tone: () => 'muted' },
-  { id: 'lastSeen', label: 'Son', sortValue: r => r.lastSeen, numeric: true, width: 96, tone: () => 'muted' },
-  { id: 'act', label: 'Eylemler', kind: 'actions', width: 64 },
+const templateCols = (lang: Lang): ColumnDef<LogTemplate>[] => [
+  { id: 'template', label: t('logs.x.colTemplate', lang), sortValue: r => r.template, naturalDir: 'asc', flex: true, mono: true },
+  { id: 'totalCount', label: t('logs.x.colTotal', lang), sortValue: r => r.totalCount, numeric: true, width: 110 },
+  { id: 'services', label: t('logs.x.colServices', lang), sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
+  { id: 'firstSeen', label: t('logs.x.colFirst', lang), sortValue: r => r.firstSeen, numeric: true, width: 96, tone: () => 'muted' },
+  { id: 'lastSeen', label: t('logs.x.colLast', lang), sortValue: r => r.lastSeen, numeric: true, width: 96, tone: () => 'muted' },
+  { id: 'act', label: t('logs.x.colActions', lang), kind: 'actions', width: 64 },
 ];
 
 export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, embedded = false, toolbar, aside, insights = false, compare = null, onCompare, picked, onPick }: {
@@ -158,16 +161,18 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
   );
   const rows = useMemo(() => q.data?.groups ?? [], [q.data]);
   const trows = useMemo(() => tq.data ?? [], [tq.data]);
+  const columns = useMemo(() => (insights ? insightCols(lang) : patternCols(lang)), [insights, lang]);
+  const tcols = useMemo(() => templateCols(lang), [lang]);
   const dt = useDataTable<LogPatternGroup>({
     storageKey: insights ? 'logs-patterns-insights' : 'logs-patterns',
-    columns: insights ? COLS_INSIGHTS : COLS,
+    columns,
     rows,
     initialSort: { id: 'count', dir: 'desc' },
     onOpen: r => { if (r.query) onSearch(r.query); },
   });
   const tdt = useDataTable<LogTemplate>({
     storageKey: 'logs-templates',
-    columns: TCOLS,
+    columns: tcols,
     rows: trows,
     initialSort: { id: 'lastSeen', dir: 'desc' },
     onOpen: r => { if (r.query) onSearch(r.query); },
@@ -185,15 +190,15 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
   // Mesajsız hatada özne ("Desenler alınamadı") yine görünür.
   const errMsg = (subject: string, e: unknown) => (e instanceof Error && e.message ? `${subject}: ${e.message}` : subject);
   const patternsState: Omit<DataTableStateProps<LogPatternGroup>, 'dt'> =
-    q.isPending ? { kind: 'loading', message: 'Desenler çıkarılıyor' }
-    : q.isError ? { kind: 'error', message: errMsg('Desenler alınamadı', q.error) }
-    : { kind: 'empty', message: 'Bu pencerede desen yok' };
+    q.isPending ? { kind: 'loading', message: t('logs.x.patternsLoading', lang) }
+    : q.isError ? { kind: 'error', message: errMsg(t('logs.x.patternsError', lang), q.error) }
+    : { kind: 'empty', message: t('logs.x.patternsEmpty', lang) };
   const templatesState: Omit<DataTableStateProps<LogTemplate>, 'dt'> =
-    tq.isPending ? { kind: 'loading', message: 'Şablonlar alınıyor' }
-    : tq.isError ? { kind: 'error', message: errMsg('Şablonlar alınamadı', tq.error) }
+    tq.isPending ? { kind: 'loading', message: t('logs.x.templatesLoading', lang) }
+    : tq.isError ? { kind: 'error', message: errMsg(t('logs.x.templatesError', lang), tq.error) }
     : {
       kind: 'empty',
-      message: 'Bu aralıkta kalıcı şablon yok — Templater 5 dakikada bir örnekler; yeni kurulumda ilk şablonlar birkaç dakika sonra görünür.',
+      message: t('logs.x.templatesEmpty', lang),
     };
   /* v0.10.933 (tablo standardı T2) — koşullu cursor kalktı: el imleci + hover
      globals.css'ten role=button işaretiyle gelir, işaret yalnız sorgusu olan
@@ -202,52 +207,52 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
     <div className={embedded ? 'card lp-panel lp-embedded' : 'card lp-panel'} style={embedded ? undefined : { padding: '10px 12px', marginBottom: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
         {!embedded && (
-          <TabStrip ariaLabel="Log desenleri paneli" value={tab} onChange={switchTab} tabs={[
-            { key: 'patterns', label: 'Desenler', title: 'Penceredeki mesajlar imzaya göre gruplanır (örneklemeli)' },
-            { key: 'templates', label: 'Şablonlar', title: "Drain templater'ın kalıcı şablonları (5 dk'da ≤1000 satır örneklenir)" },
+          <TabStrip ariaLabel={t('logs.x.patternsPanel', lang)} value={tab} onChange={switchTab} tabs={[
+            { key: 'patterns', label: t('logs.x.patterns', lang), title: t('logs.x.patternsTitle', lang) },
+            { key: 'templates', label: t('logs.x.templates', lang), title: t('logs.x.templatesTitle', lang) },
           ]} />
         )}
-        {tab === 'patterns' && onCompare && <span className="lp-cmp-label">Karşılaştır:</span>}
+        {tab === 'patterns' && onCompare && <span className="lp-cmp-label">{t('logs.x.compare', lang)}:</span>}
         {tab === 'patterns' && onCompare && (
-          <SegmentedControl<'off' | PatternCompareMode> size="sm" aria-label="Karşılaştır" value={compare ?? 'off'}
+          <SegmentedControl<'off' | PatternCompareMode> size="sm" aria-label={t('logs.x.compare', lang)} value={compare ?? 'off'}
             onChange={v => onCompare(v === 'off' ? null : v)}
-            options={[{ value: 'off', label: 'Tek aralık' }, ...PATTERN_COMPARE_MODES.map(m => ({ value: m, label: PATTERN_COMPARE_LABEL[m] }))]} />
+            options={[{ value: 'off', label: t('logs.x.singleRange', lang) }, ...PATTERN_COMPARE_MODES.map(m => ({ value: m, label: PATTERN_COMPARE_LABEL[m] }))]} />
         )}
         {tab === 'patterns' && !compare && (
           <Button variant="secondary" active={trend} size="xs" onClick={toggleTrend} /* v0.10.1342 — açık/kapalı durum: active, birincil değil */
-            title="Hemen önceki eşit pencerenin örneklemesiyle (tek ek sayfa, 500 satır) karşılaştırır — ipucu, kanıt değil">
-            Önceki pencere
+            title={t('logs.x.prevTitle', lang)}>
+            {t('logs.x.prevWindow', lang)}
           </Button>
         )}
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
           {/* v0.10.954 — hata anında bayat örnek/toplam sayıları güncel gibi sunulmaz. */}
           {tab === 'patterns' && compare ? null : tab === 'patterns' ? (d && !q.isError ? (
             <>
-              {d.sampled.toLocaleString()} örnek satır{d.truncated ? ` (tavan ${d.cap.toLocaleString()})` : ''}
-              {' · '}pencere toplamı {d.total.toLocaleString()}{' · '}{d.distinct} desen
-              {coveredLabel(d) && <span title="Tavan doldu: sayımlar yalnız bu alt pencereyi anlatır, seçili pencerenin tamamını değil (v0.10.441)">{' · '}{coveredLabel(d)}</span>}
+              {tf('logs.x.sampleRows', lang, { n: d.sampled.toLocaleString() })}{d.truncated ? tf('logs.x.cap', lang, { n: d.cap.toLocaleString() }) : ''}
+              {' · '}{tf('logs.x.windowTotal', lang, { total: d.total.toLocaleString() })}{' · '}{tf('logs.x.distinct', lang, { distinct: d.distinct })}
+              {coveredLabel(d) && <span title={t('logs.x.cappedTitle', lang)}>{' · '}{coveredLabel(d)}</span>}
               {d.baseline && (d.baseline.degraded
-                ? <span className="badge b-warn" style={{ marginLeft: 6 }} title={d.baseline.reason}>taban okunamadı</span>
-                : <span title="Δ/YENİ tabanı: hemen önceki eşit pencerenin örneklemesi (ipucu, kanıt değil)">{' · '}taban {d.baseline.sampled.toLocaleString()} satır / {d.baseline.distinct} desen{d.baseline.truncated ? ' (tavan)' : ''}</span>)}
+                ? <span className="badge b-warn" style={{ marginLeft: 6 }} title={d.baseline.reason}>{t('logs.x.baselineFailed', lang)}</span>
+                : <span title={t('logs.x.baseTitle', lang)}>{' · '}{tf('logs.x.baseline', lang, { rows: d.baseline.sampled.toLocaleString(), distinct: d.baseline.distinct })}{d.baseline.truncated ? t('logs.x.capShort', lang) : ''}</span>)}
               {d.degraded && <span className="badge b-warn" style={{ marginLeft: 6 }}>{d.reason ?? 'degraded'}</span>}
               {/* v0.10.1896 — eğilim / ilk görülme durumu (kısmi ve hata ayrı söylenir) */}
               {insightsNotes(d.insights).map(n => (
                 <span key={n.text} className={n.warn ? 'badge b-warn ml-1.5' : 'ml-1.5'} data-testid="patterns-insights-note">{n.warn ? n.text : `· ${n.text}`}</span>
               ))}
             </>
-          ) : 'sayımlar en yeni örnek satırlara göredir') : (
+          ) : t('logs.x.newestSample', lang)) : (
             <>
               {/* v0.10.969 — desenlerle aynı kural: şablon sorgusu hatadayken
                   bayat (ya da hiç okunmamış "0") şablon sayısı gösterilmez;
                   sayımın ne olduğunu anlatan not kalır. */}
               {!tq.isError && (
                 <>
-                  {trows.length} kalıcı şablon{trows.length >= TEMPLATES_LIMIT ? ` (tavan ${TEMPLATES_LIMIT})` : ''}
-                  {' · '}son {since} içinde görülen{params.service ? ` · ${params.service}` : ''}
+                  {tf('logs.x.persisted', lang, { n: trows.length })}{trows.length >= TEMPLATES_LIMIT ? tf('logs.x.cap', lang, { n: TEMPLATES_LIMIT }) : ''}
+                  {' · '}{tf('logs.x.seenIn', lang, { since })}{params.service ? ` · ${params.service}` : ''}
                   {' · '}
                 </>
               )}
-              toplam = 5 dk'da ≤1000 satırlık örneklemeden biriken gözlem, pencere sayımı değil
+              {t('logs.x.totalNote', lang)}
             </>
           )}
         </span>
@@ -277,13 +282,13 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                         <td data-testid="pattern-spark">
                           {r.trend && r.trend.length > 1
                             ? <Sparkline values={r.trend} mode="count" width={96} height={20}
-                                title={`Pencere boyunca bu desene uyan satırlar (${d?.insights?.bucketSec ? Math.round(d.insights.bucketSec / 60) : '?'} dk kovalar)${r.trendPartial ? ' — kısmi yanıt' : ''}`} />
-                            : <span className="cell-empty" title="Yalnız ilk 20 desen için çizilir">—</span>}
+                                title={`${tf('logs.x.sparkTitle', lang, { min: d?.insights?.bucketSec ? Math.round(d.insights.bucketSec / 60) : '?' })}${r.trendPartial ? t('logs.x.partial', lang) : ''}`} />
+                            : <span className="cell-empty" title={t('logs.x.onlyTop20', lang)}>—</span>}
                         </td>
                       )}
                       <td className="num" title={d?.baseline && !d.baseline.degraded
-                        ? `Önceki pencerenin örneklemesinde ${r.prevCount ?? 0} satır; oran örneklemdeki paya göre${r.new ? ' (örneklemde yok — ipucu, kanıt değil)' : ''}`
-                        : '"Önceki pencere" kapalı ya da önceki pencere okunamadı'}>
+                        ? `${tf('logs.x.prevCell', lang, { n: r.prevCount ?? 0 })}${r.new ? t('logs.x.notInSample', lang) : ''}`
+                        : t('logs.x.prevOff', lang)}>
                         {(() => {
                           const c = trendCell(r, d?.baseline, d?.sampled);
                           if (c.kind !== 'new') {
@@ -301,13 +306,13 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                       <td><span className={sevClass(r.severity)}>{r.severityText || sevName(r.severity)}</span></td>
                       <DataTableCell dt={dt} col="services" row={r} title={r.services.join(', ')}
                         value={`${r.services.join(', ')}${r.serviceCount > r.services.length ? ` +${r.serviceCount - r.services.length}` : ''}`} />
-                      <DataTableCell dt={dt} col="lastSeen" row={r} value={agoLabel(r.lastSeen)} title={tsLong(r.lastSeen)} />
+                      <DataTableCell dt={dt} col="lastSeen" row={r} value={agoLabel(r.lastSeen, Date.now(), lang)} title={tsLong(r.lastSeen)} />
                       <DataTableCell dt={dt} col="act" row={r}>
                         {r.query && (
                           <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
                             <Button variant="secondary" size="xs" className="lp-search"
-                              title={`Ara: ${r.query}`}
-                              onClick={e => { e.stopPropagation(); onSearch(r.query); }}>Ara</Button>
+                              title={tf('logs.x.searchQ', lang, { q: r.query })}
+                              onClick={e => { e.stopPropagation(); onSearch(r.query); }}>{t('logs.x.search', lang)}</Button>
                             {/* v0.10.502 (B6) — mevcut metni ezmeden ekle / hariç tut */}
                             <IconButton variant="bare" size="xs" className="ib-add"
                               // v0.10.926 — Tooltip (tetiğe ve kutuya boş title basar;
@@ -315,7 +320,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                               tooltip={`Mevcut aramaya ekle: ${r.query}`} aria-label={`Mevcut aramaya ekle: ${r.query}`}
                               onClick={e => { e.stopPropagation(); onSearch(r.query, 'and'); }} icon="⊕" />
                             <IconButton variant="bare" size="xs" className="ib-not"
-                              tooltip={`Hariç tut: NOT (${r.query})`} aria-label={`Hariç tut: NOT (${r.query})`}
+                              tooltip={tf('logs.x.excludeQ', lang, { q: r.query })} aria-label={tf('logs.x.excludeQ', lang, { q: r.query })}
                               onClick={e => { e.stopPropagation(); onSearch(r.query, 'not'); }} icon="⊖" />
                             {/* 2026-12-19 (S16) — "Logları açıkla › Bu desen" seçimi (aç / kapa) */}
                             {onPick && (
@@ -357,13 +362,13 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                         <span style={{ position: 'relative' }}>{r.totalCount.toLocaleString()}</span>
                       </td>
                       <DataTableCell dt={tdt} col="services" row={r} value={r.services.join(', ')} />
-                      <DataTableCell dt={tdt} col="firstSeen" row={r} value={agoLabel(r.firstSeen)} title={tsLong(r.firstSeen)} />
-                      <DataTableCell dt={tdt} col="lastSeen" row={r} value={agoLabel(r.lastSeen)} title={tsLong(r.lastSeen)} />
+                      <DataTableCell dt={tdt} col="firstSeen" row={r} value={agoLabel(r.firstSeen, Date.now(), lang)} title={tsLong(r.firstSeen)} />
+                      <DataTableCell dt={tdt} col="lastSeen" row={r} value={agoLabel(r.lastSeen, Date.now(), lang)} title={tsLong(r.lastSeen)} />
                       <DataTableCell dt={tdt} col="act" row={r}>
                         {r.query && (
                           <Button variant="secondary" size="xs" className="lp-search"
-                            title={`Ara: ${r.query}`}
-                            onClick={e => { e.stopPropagation(); onSearch(r.query); }}>Ara</Button>
+                            title={tf('logs.x.searchQ', lang, { q: r.query })}
+                            onClick={e => { e.stopPropagation(); onSearch(r.query); }}>{t('logs.x.search', lang)}</Button>
                         )}
                       </DataTableCell>
                     </tr>

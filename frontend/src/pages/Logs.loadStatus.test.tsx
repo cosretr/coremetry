@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { LogsResponse, LogRow } from '@/lib/types';
 import Logs from './Logs';
+import { setUserLang } from '@/lib/i18n';
 
 const T0 = 1759494780000000000;
 const row = (i: number): LogRow => ({
@@ -82,6 +83,9 @@ const bodyRows = () => host!.querySelectorAll('table.logtbl-dense > tbody > tr[d
 
 beforeEach(() => { m.logsHang = false; m.logsCalls = 0; m.signals = []; });
 afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); root = null; host = null; document.body.innerHTML = ''; });
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('/logs akışlı yükleme göstergesi (v0.10.1834)', () => {
   it('satırlar histogramı beklemez; süre Server-Timing total', async () => {

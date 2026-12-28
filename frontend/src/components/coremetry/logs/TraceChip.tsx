@@ -18,25 +18,26 @@ import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { CopyButton } from '@/components/CopyButton';
 import { fmtClock } from '@/lib/utils';
 import type { TracePreview } from '@/lib/types';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 const short = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id);
 export const fmtTraceDuration = (ms: number) =>
   ms >= 1000 ? `${(ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} sn` : `${Math.round(ms).toLocaleString('tr-TR')} ms`;
 
 /** Çip metni + tonu (SAF; TraceChip.test). */
-export function traceChipView(id: string, p: TracePreview | undefined): { text: string; tone: 'ok' | 'err' | 'muted' | 'plain'; title: string } {
+export function traceChipView(id: string, p: TracePreview | undefined, lang: Lang = 'tr'): { text: string; tone: 'ok' | 'err' | 'muted' | 'plain'; title: string } {
   const s = short(id);
   if (!p) return { text: s, tone: 'plain', title: id };
   switch (p.state) {
     case 'found': {
       const err = (p.errorCount ?? 0) > 0;
       return { text: `${err ? '✕' : '✓'} ${s} · ${fmtTraceDuration(p.durationMs ?? 0)}`, tone: err ? 'err' : 'ok',
-        title: `${id} — ${err ? `${p.errorCount} hatalı span` : 'hata yok'} · ${p.spanCount ?? 0} span` };
+        title: `${id} — ${err ? tf('logs.x.errSpans', lang, { n: p.errorCount ?? 0 }) : t('logs.x.noError', lang)} · ${p.spanCount ?? 0} span` };
     }
     // v0.10.1986 (operatör: "henüz yazılmadı yazmasına gerek yok" — dar kolonda kesiliyordu): yalnız ◌ + kimlik; açıklama ipucunda.
-    case 'pending': return { text: `◌ ${s}`, tone: 'muted', title: `${id} — trace henüz ClickHouse'a yazılmadı (log 2 dk'dan yeni)` };
-    case 'sampled': return { text: `○ ${s} · örneklenmiş`, tone: 'muted', title: `${id} — trace ClickHouse'ta yok: örneklenmiş (sampling Collector'da)` };
-    case 'error': return { text: `${s} · önizleme alınamadı`, tone: 'muted', title: `${id} — önizleme okunamadı (ClickHouse hata / zaman aşımı)` };
+    case 'pending': return { text: `◌ ${s}`, tone: 'muted', title: `${id} — ${t('logs.x.pending', lang)}` };
+    case 'sampled': return { text: `○ ${s} · ${t('logs.x.sampledChip', lang)}`, tone: 'muted', title: `${id} — ${t('logs.x.sampledChipTitle', lang)}` };
+    case 'error': return { text: `${s} · ${t('logs.x.previewFail', lang)}`, tone: 'muted', title: `${id} — ${t('logs.x.previewFailTitle', lang)}` };
     default: return { text: id, tone: 'plain', title: id };
   }
 }
@@ -62,14 +63,15 @@ const TONE: Record<string, string> = {
 };
 
 export function TraceChip({ traceId, preview, onFilter, onOpen, href }: TraceChipProps) {
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const timer = useRef<number | null>(null);
   if (preview?.state === 'unrecognized') {
     return href
-      ? <Link to={href} className="font-mono" title="Tanınmayan trace kimliği biçimi" onClick={e => e.stopPropagation()}>{traceId}</Link>
-      : <span className="font-mono text-(--text2)" title="Tanınmayan trace kimliği biçimi">{traceId}</span>;
+      ? <Link to={href} className="font-mono" title={t('logs.x.badTraceId', lang)} onClick={e => e.stopPropagation()}>{traceId}</Link>
+      : <span className="font-mono text-(--text2)" title={t('logs.x.badTraceId', lang)}>{traceId}</span>;
   }
-  const v = traceChipView(traceId, preview);
+  const v = traceChipView(traceId, preview, lang);
   const hold = (next: boolean, ms: number) => {
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setOpen(next), ms);
@@ -82,7 +84,7 @@ export function TraceChip({ traceId, preview, onFilter, onOpen, href }: TraceChi
           // düz link olsun") — bağlantı kipinde DÜZ link: kısa kimlik, link rengi
           // (global `a`), üzerine gelince alt çizgi; hata / span / süre yalnız
           // ipucunda ve hover kartında. Durum işareti ya da hata tonu yok.
-          <Link to={href} className="font-mono" title={`${v.title} — tıkla: trace sayfası`} data-testid="trace-chip" data-state-kind={preview?.state ?? 'loading'}
+          <Link to={href} className="font-mono" title={`${v.title} — ${t('logs.x.chipClick', lang)}`} data-testid="trace-chip" data-state-kind={preview?.state ?? 'loading'}
             onMouseEnter={() => hold(true, 250)} onMouseLeave={() => hold(false, 200)}
             onClick={e => e.stopPropagation()}>
             {short(traceId)}
@@ -96,32 +98,32 @@ export function TraceChip({ traceId, preview, onFilter, onOpen, href }: TraceChi
           </Button>
         )}
       </PopoverAnchor>
-      <PopoverContent align="start" className="grid w-80 gap-2 p-3 text-sm" aria-label="Trace önizlemesi"
+      <PopoverContent align="start" className="grid w-80 gap-2 p-3 text-sm" aria-label={t('logs.x.tracePreview', lang)}
         onMouseEnter={() => hold(true, 0)} onMouseLeave={() => hold(false, 200)} onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-2">
           <span className="truncate font-mono font-semibold" title={traceId}>{short(traceId)}{traceId.length > 12 ? traceId.slice(-4) : ''}</span>
           {preview?.state === 'found' && (
             <StatusBadge size="sm" status={(preview.errorCount ?? 0) > 0 ? 'critical' : 'ok'}>
-              {(preview.errorCount ?? 0) > 0 ? '✕ hata var' : '✓ hata yok'}
+              {(preview.errorCount ?? 0) > 0 ? t('logs.x.hasError', lang) : t('logs.x.okNoError', lang)}
             </StatusBadge>
           )}
         </div>
         {preview?.state === 'found' ? (
           <KeyValue items={[
-            { id: 'svc', k: 'Kök servis', v: preview.rootService },
-            { id: 'root', k: 'Kök span', v: preview.rootName, mono: true },
-            { id: 'dur', k: 'Süre', v: fmtTraceDuration(preview.durationMs ?? 0) },
+            { id: 'svc', k: t('logs.x.rootSvc', lang), v: preview.rootService },
+            { id: 'root', k: t('logs.x.rootSpan', lang), v: preview.rootName, mono: true },
+            { id: 'dur', k: t('logs.x.duration', lang), v: fmtTraceDuration(preview.durationMs ?? 0) },
             { id: 'spans', k: 'Span', v: (preview.spanCount ?? 0).toLocaleString('tr-TR') },
-            { id: 'start', k: 'Başlangıç', v: preview.startNs ? fmtClock(preview.startNs / 1e6) : undefined },
+            { id: 'start', k: t('logs.x.start', lang), v: preview.startNs ? fmtClock(preview.startNs / 1e6) : undefined },
           ]} />
         ) : (
           <p className="m-0 text-[length:var(--fs-xs)] text-(--text2)">{v.title.replace(`${traceId} — `, '')}</p>
         )}
         <div className="grid gap-0.5 border-t pt-2">
-          {onFilter && <Button variant="ghost" size="sm" className="justify-between" onClick={() => { setOpen(false); onFilter(traceId); }}>Bu trace'e filtrele <kbd className="kbd">f</kbd></Button>}
-          {href && <Button asChild variant="ghost" size="sm" className="justify-start"><Link to={href} onClick={() => setOpen(false)}>Trace sayfasında aç</Link></Button>}
-          {onOpen && <Button variant="ghost" size="sm" className="justify-between" onClick={() => { setOpen(false); onOpen(traceId); }}>Trace görünümünde aç <kbd className="kbd">t</kbd></Button>}
-          <span className="inline-flex items-center gap-2 px-3 text-[length:var(--fs-sm)]">trace_id kopyala <CopyButton value={traceId} title="trace_id kopyala" /></span>
+          {onFilter && <Button variant="ghost" size="sm" className="justify-between" onClick={() => { setOpen(false); onFilter(traceId); }}>{t('logs.x.filterTrace', lang)} <kbd className="kbd">f</kbd></Button>}
+          {href && <Button asChild variant="ghost" size="sm" className="justify-start"><Link to={href} onClick={() => setOpen(false)}>{t('logs.x.openTracePage', lang)}</Link></Button>}
+          {onOpen && <Button variant="ghost" size="sm" className="justify-between" onClick={() => { setOpen(false); onOpen(traceId); }}>{t('logs.x.openTraceView', lang)} <kbd className="kbd">t</kbd></Button>}
+          <span className="inline-flex items-center gap-2 px-3 text-[length:var(--fs-sm)]">{t('logs.x.copyTraceId', lang)} <CopyButton value={traceId} title={t('logs.x.copyTraceId', lang)} /></span>
         </div>
       </PopoverContent>
     </Popover>

@@ -194,7 +194,7 @@ describe('/logs çip taslağı (FAZ 4)', () => {
     expect(applied()).toEqual([P500]);
     expect(pendingMark()).toBe(true);
     const calls = m.logs;
-    const row = document.querySelector<HTMLElement>('[aria-label="Etkin süzgeçler"]')!;
+    const row = document.querySelector<HTMLElement>('[aria-label="Active filters"]')!;
     await act(async () => { row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); });
     await wait(30); await wait(30);
     expect(applied()).toEqual([{ ...P500, negated: true }]);

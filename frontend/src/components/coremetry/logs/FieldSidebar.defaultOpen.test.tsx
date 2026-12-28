@@ -44,6 +44,7 @@ import { FieldSidebar, fieldsPanelOpen } from './FieldSidebar';
 // testin 5 s bütçesinden ödeniyordu — tam paket yükünde zaman aşımı +
 // sızan mount ile ardışık düşüş. Toplama aşamasının süre tavanı yok.
 import Logs from '@/pages/Logs';
+import { setUserLang } from '@/lib/i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -87,6 +88,9 @@ const panelProps = {
 };
 const isOpen = () => !!host!.querySelector('.ld-fields');
 const rail = () => [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('ƒ Alanlar'));
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('fieldsPanelOpen (saf)', () => {
   it.each([
