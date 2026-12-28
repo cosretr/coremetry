@@ -27,7 +27,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef,
 } from '@/components/ui/DataTable';
 import { KeyValue } from '@/components/coremetry/KeyValue';
-import type { HostDetail, HostStack, TimeRange } from '@/lib/types';
+import type { HostDetail, HostService, HostStack, TimeRange } from '@/lib/types';
 import { directionSeries, eventScope } from '@/pages/host/hostStackView';
 import { attentionNotes, isStale, usageTone } from '@/pages/host/hostAttention';
 import { currentSum, failedParts, hasData, joinAnd, missingParts, serverSentence } from '@/pages/host/serverPage';
@@ -37,6 +37,7 @@ import {
 } from '@/pages/host/hostPage';
 import { ClosedSection, HostChartCards, ProblemLine, SentenceLine, type ChartFrame } from './HostPageParts';
 import { useOpenProblems } from './openProblems';
+import { HostServicesSection } from './HostServicesSection';
 import { HostDiskTable, HostEventsSection, HostIISMore, HostIISSection, HostWindowsSection } from './HostStackSections';
 
 const svcCols = (lang: Lang, toNs: number): ColumnDef<HostServiceItem>[] => [
@@ -85,6 +86,14 @@ export function HostServerView({ name, at, range, windowNs, onZoom, onZoomReset,
     staleTime: 60_000,
     enabled: !!name,
   });
+  // Windows servisleri: yalnız Windows sunucusunda, kendi isteğiyle.
+  const windows = !!stackQ.data?.kind;
+  const wsvcQ = useQuery({
+    queryKey: ['host-win-services', name, from, to],
+    queryFn: () => api.hostServices(name, from, to),
+    staleTime: 60_000,
+    enabled: !!name && windows,
+  });
   const detail: HostDetail | null | undefined = detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
   const ent = entQ.data;
   const services = useMemo(() => hostServiceItems(ent?.services, detail?.services), [ent, detail]);
@@ -100,16 +109,19 @@ export function HostServerView({ name, at, range, windowNs, onZoom, onZoomReset,
     );
   }
   return (
-    <HostBody name={name} detail={detail} stack={stackQ.data} stackFailed={stackQ.isError} fromNs={from} ent={ent}
+    <HostBody name={name} detail={detail} stack={stackQ.data} stackFailed={stackQ.isError}
+      winServices={wsvcQ.data} winServicesState={!windows ? 'none' : wsvcQ.isPending ? 'reading' : wsvcQ.isError ? 'failed' : 'read'} fromNs={from} ent={ent}
       services={services} range={range} toNs={to} onZoom={onZoom} onZoomReset={onZoomReset} embedded={embedded} podSaid={podSaid} />
   );
 }
 
-function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, range, toNs, onZoom, onZoomReset, embedded, podSaid }: {
+function HostBody({ name, detail, stack, stackFailed, winServices, winServicesState, fromNs, ent, services, range, toNs, onZoom, onZoomReset, embedded, podSaid }: {
   name: string;
   detail: HostDetail | null | undefined;
   stack: HostStack | undefined;
   stackFailed: boolean;
+  winServices: HostService[] | undefined;
+  winServicesState: 'none' | 'reading' | 'failed' | 'read';
   fromNs: number;
   ent: ReturnType<typeof useEntity>['data'];
   services: HostServiceItem[];
@@ -160,13 +172,13 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
   const hasTrend = cpuSeries.length > 0 || memSeries.length > 0;
   const hasIO = hasData(diskIO) || hasData(network);
 
-  const settled = !!stack || stackFailed;
+  const settled = (!!stack || stackFailed) && winServicesState !== 'reading';
   const sentence = settled ? serverSentence({
-    stack, now: detail?.now, detailFailed: detail === null, hostLevel: sys, hasProcess: !sys && hasTrend, lastMetricMs, toMs: toNs / 1e6,
+    stack, services: winServices, now: detail?.now, detailFailed: detail === null, hostLevel: sys, hasProcess: !sys && hasTrend, lastMetricMs, toMs: toNs / 1e6,
     processLive: processMs != null && !isStale(processMs, toNs / 1e6),
   }, lang) : null;
   const notes = attentionNotes({ pools: iis?.pools, disks: stack?.disks, nowMs: toNs / 1e6 });
-  const problemNote = notes[0]?.kind === 'pool_stopped' ? t('hostsrv.prob.poolNote', lang) : notes.length ? t('hostsrv.prob.diskNote', lang) : undefined;
+  const problemNote = notes[0]?.kind === 'pool_stopped' ? t('hostsrv.prob.poolNote', lang) : notes[0]?.kind === 'disk_full' ? t('hostsrv.prob.diskNote', lang) : undefined;
   const problems = useOpenProblems();
   const own = stack?.service;
   const problemServices = useMemo(() => [...new Set([...services.map(s => s.service), ...(own ? [own] : [])])], [services, own]);
@@ -241,6 +253,7 @@ function HostBody({ name, detail, stack, stackFailed, fromNs, ent, services, ran
       )}
 
       {stack && <HostDiskTable disks={stack.disks} />}
+      <HostServicesSection services={winServices} failed={winServicesState === 'failed'} />
 
       <div className="pod-sec">
         <SectionHead id="host-services" title={t('hostsrv.svc.title', lang)} meta={tf('hostsrv.svc.sub', lang, { n: services.length })} />

@@ -13,6 +13,8 @@ const m = vi.hoisted(() => ({
   entity: null as unknown,
   detail: null as unknown,
   stack: null as unknown,
+  services: [] as unknown[],
+  servicesAsked: 0,
   problems: { items: [], truncated: false } as unknown,
   logs: [] as unknown[],
   events: null as unknown,
@@ -30,6 +32,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       entity: async () => { if (!m.entity) throw new Error('404 not found'); return m.entity; },
       hostDetail: async () => m.detail,
       hostStack: async () => m.stack,
+      hostServices: async () => { m.servicesAsked++; return m.services; },
       hostPlace: async () => m.place,
       hostAppUsage: async () => ({ host: 'x', services: m.app }),
       hostLogs: async (p: unknown) => { m.logs.push(p); return m.events; },
@@ -99,7 +102,7 @@ async function openSection(el: HTMLElement, title: string) {
 }
 
 beforeEach(() => {
-  m.problems = { items: [], truncated: false }; m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = [];
+  m.problems = { items: [], truncated: false }; m.charts = []; m.entity = null; m.detail = null; m.stack = NO_STACK; m.logs = []; m.services = []; m.servicesAsked = 0;
   m.place = { host: 'win-host-01', matches: 0, pod: null, reported: false }; m.app = []; m.events = EVENTS;
 });
 const unmount = () => { act(() => root?.unmount()); host?.remove(); host = null; root = null; };
@@ -135,6 +138,8 @@ describe('HostEntityPage', () => {
     m.entity = ENT(new Date().toISOString());
     m.detail = { host: 'win-host-01', services: [], trend: [] } satisfies HostDetail;
     const el = await mount('/entity?id=host%3Awin-host-01');
+    expect(m.servicesAsked).toBe(0); // not a Windows server
+    expect(el.querySelector('[data-testid="host-win-services"]')).toBeNull();
     expect(el.querySelector('[data-testid="host-no-metrics"]')).toBeTruthy();
     expect(m.charts).toHaveLength(0);
     expect(el.querySelector('[data-testid="host-state"]')?.textContent).toBe('up');
@@ -188,6 +193,29 @@ describe('HostEntityPage', () => {
     // no own service name reported: the host name is the service
     expect(m.logs[0]).toMatchObject({ host: 'win-host-01', service: 'win-host-01', severity: 17, limit: 10 });
     expect(el.textContent).toContain('low space');
+  });
+
+  it('Windows services: the failed one is in the sentence and on top, the running ones come on request', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.stack = { ...NO_STACK, kind: 'windows', disks: [{ name: 'C:', usedPct: 40, freeBytes: 6e9, totalBytes: 1e10 }] };
+    m.services = [
+      { name: 'Old', display: 'Old', state: 'failed', auto: true, exitCode: '5', sinceSec: 60 },
+      { name: 'Orders', display: 'Orders Service', state: 'failed', auto: true, exitCode: '1067', sinceSec: 720, alarming: true },
+      { name: 'Batch', display: 'Batch', state: 'stopped', auto: false },
+      { name: 'Spooler', display: 'Print Spooler', state: 'running', auto: true },
+      { name: 'Web', display: 'Web', state: 'running', auto: true },
+    ];
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('[data-testid="host-sentence"]')?.textContent).toContain('The service Orders Service stopped with an error.');
+    const sec = el.querySelector('[data-testid="host-win-services"]')!;
+    expect(sec.textContent).toContain('2 stopped with an error, 2 running, 1 stopped');
+    const rows = () => [...sec.querySelectorAll('tbody tr')].map(r => r.textContent);
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]).toBe('Orders Service OrdersStopped with an errorEnded unexpectedly (1067)12 minAutomatic');
+    expect(rows()[1]).toContain('Error code 5');
+    await act(async () => { [...sec.querySelectorAll('button')].find(b => b.textContent === 'Show the 2 running services')!.click(); });
+    expect(rows()).toHaveLength(5);
   });
 
   it('performance counters switched off: the event log stays, under the own service name', async () => {

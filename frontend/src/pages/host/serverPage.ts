@@ -3,7 +3,7 @@
 //
 // Cümle yalnız ÖLÇÜLENİ söyler: "rahat" sözü ölçümü olan parçalar içindir,
 // okunamayan kaynak adıyla yazılır. Dikkat kuralı hostAttention'da.
-import type { HostNow, HostStack, HostStackPart, SpanMetricSeries } from '@/lib/types';
+import type { HostNow, HostService, HostStack, HostStackPart, SpanMetricSeries } from '@/lib/types';
 import { t, tf, type Lang } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import { bytes } from '@/lib/format/bytes';
@@ -25,6 +25,8 @@ export function joinAnd(parts: readonly string[], lang: Lang): string {
 export interface ServerSentenceInput {
   /** undefined = bölümler okunamadı. */
   stack?: HostStack;
+  /** Windows servisleri; undefined = gelmedi ya da okunamadı. */
+  services?: readonly HostService[];
   now?: HostNow;
   /** CPU / bellek okunamadı. */
   detailFailed: boolean;
@@ -40,12 +42,16 @@ export interface ServerSentenceInput {
   processLive?: boolean;
 }
 
+/** Dikkat isteyen servislerin görünen adları. */
+export const alarmingServices = (services: readonly HostService[] | undefined): string[] => (services ?? []).filter(s => s.alarming).map(s => s.display);
+
 const FAIL_IN_SENTENCE: readonly HostStackPart[] = ['iis', 'disks', 'windows'];
 
 export function serverSentence(i: ServerSentenceInput, lang: Lang): PageSentence {
   const pools = i.stack?.iis?.pools ?? [];
   const disks = i.stack?.disks ?? [];
-  const notes = attentionNotes({ pools, disks, lastSeenMs: i.lastMetricMs, nowMs: i.toMs });
+  const failed = alarmingServices(i.services);
+  const notes = attentionNotes({ pools, disks, services: failed, lastSeenMs: i.lastMetricMs, nowMs: i.toMs });
   const said: string[] = [];
   const stopped = pools.filter(p => p.state === 'stopped');
   if (stopped.length === 1) {
@@ -56,6 +62,10 @@ export function serverSentence(i: ServerSentenceInput, lang: Lang): PageSentence
     said.push(head + (p.rejected != null && p.rejected >= 1 ? tf('hostsrv.rejected', lang, { n: count(p.rejected, lang) }) : '') + '.');
   } else if (stopped.length > 1) {
     said.push(tf('hoststack.note.pools', lang, { count: stopped.length, names: shortList(stopped.map(p => p.name)) }));
+  }
+  if (failed.length > 0) {
+    said.push(failed.length === 1 ? tf('hostsrv.svcFailed', lang, { name: failed[0] })
+      : tf('hostsrv.svcsFailed', lang, { count: failed.length, names: shortList(failed) }));
   }
   const stale = notes.find(n => n.kind === 'data_stopped');
   if (stale) said.push(tf(i.processLive ? 'hostsrv.hostStopped' : 'hostsrv.dataStopped', lang, { ago: agoTime((stale.lastSeenMs ?? 0) * 1e6, lang) }));
@@ -95,10 +105,10 @@ export function serverSentence(i: ServerSentenceInput, lang: Lang): PageSentence
     return i.hasProcess ? { lead: t('hostsrv.processLead', lang), rest: [] } : { lead: t('hostsrv.noMetrics', lang), rest: [] };
   }
   // Ajanlı sunucuda disk ve havuz beklenir: gelmiyorsa denetlenmemiştir, "sorun yok" kapsamına girmez.
-  const failed = i.stack?.failed ?? [];
+  const unreadParts = i.stack?.failed ?? [];
   const absent = [
-    ...(i.stack?.kind && disks.length === 0 && !failed.includes('disks') ? [t('hostsrv.part.disks', lang)] : []),
-    ...(i.stack?.kind === 'iis' && pools.length === 0 && !failed.includes('iis') ? [t('hostsrv.part.iis', lang)] : []),
+    ...(i.stack?.kind && disks.length === 0 && !unreadParts.includes('disks') ? [t('hostsrv.part.disks', lang)] : []),
+    ...(i.stack?.kind === 'iis' && pools.length === 0 && !unreadParts.includes('iis') ? [t('hostsrv.part.iis', lang)] : []),
   ];
   if (absent.length) rest.push(tf('hostsrv.absent', lang, { names: joinAnd(absent, lang) }));
   return { lead: t(unread.length + absent.length ? 'hostsrv.fineRead' : 'hostsrv.fine', lang), rest };

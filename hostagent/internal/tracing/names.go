@@ -78,6 +78,10 @@ const (
 	varProfiler   = "COR_PROFILER"
 	varResource   = "OTEL_RESOURCE_ATTRIBUTES"
 	varService    = "OTEL_SERVICE_NAME"
+	// varPrecompiled lets the package run with .NET Framework's precompiled
+	// code. It then does not find its own libraries, and the application
+	// answers 500 (measured, docs/agent/iis-tracing-plan.md).
+	varPrecompiled = "OTEL_DOTNET_AUTO_CLR_ENABLE_NGEN"
 	// poolAttr names the pool on every span; it also marks our entries in
 	// applicationHost.config (see adopt).
 	poolAttr = "iis.application_pool="

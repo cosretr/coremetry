@@ -37,6 +37,12 @@ const (
 	LogsOff = "off"
 )
 
+// Windows services switch.
+const (
+	ServicesOn  = "on"
+	ServicesOff = "off"
+)
+
 // Exporter protocols toward the organisation's gateway Collector.
 const (
 	ProtocolGRPC = "grpc"
@@ -89,6 +95,9 @@ type Receivers struct {
 	// default (operator 2026-12-25): log volume is a cost to opt in to. An
 	// event log list set in Coremetry still counts, it is an explicit choice.
 	Logs string `yaml:"logs"` // off (default) | on
+	// Services: which Windows services run, stand still or ended with an error.
+	// Read only, by the built-in Collector.
+	Services string `yaml:"services"` // on (default) | off
 }
 
 // Config is the whole agent configuration file.
@@ -187,6 +196,9 @@ func (c *Config) applyDefaults(baseDir string) {
 	}
 	if c.Receivers.Logs == "" {
 		c.Receivers.Logs = LogsOff
+	}
+	if c.Receivers.Services == "" {
+		c.Receivers.Services = ServicesOn
 	}
 	if c.Receivers.OTLPGRPCPort == 0 {
 		c.Receivers.OTLPGRPCPort = 4317
@@ -301,6 +313,11 @@ func (c *Config) Validate() error {
 	case LogsOn, LogsOff:
 	default:
 		add("receivers.logs: %q (want on or off)", c.Receivers.Logs)
+	}
+	switch c.Receivers.Services {
+	case ServicesOn, ServicesOff:
+	default:
+		add("receivers.services: %q (want on or off)", c.Receivers.Services)
 	}
 	for _, p := range []struct {
 		name string
