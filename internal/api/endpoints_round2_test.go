@@ -106,7 +106,7 @@ func TestEndpointsListExactPathWiring(t *testing.T) {
 		`exactPath := q.Get("path")`,
 		`key += ":p=" + endpointKeyDigest(service, exactPath)`,
 		`eq.OnlyServices, eq.OnlyPaths = []string{service}, []string{exactPath}`,
-		`s.store.GetEndpoints(ctx, endpointsPriorQuery(eq, rows))`,
+		`s.endpointsPriorRows(ctx, eq, rows)`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("endpoints_list.go %q içermeli", want)

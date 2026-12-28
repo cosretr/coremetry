@@ -91,7 +91,7 @@ func TestWarmedHostsListIsServedFromSharedCache(t *testing.T) {
 			continue // problem ve ajan okuması ClickHouse ister
 		}
 		tiers := map[string]int{}
-		s.pageWarmDo(req, tiers)
+		s.pageWarmDo(req, 0, tiers)
 		if tiers["WARM"] != 1 {
 			t.Fatalf("%s: %v", req.Route, tiers)
 		}

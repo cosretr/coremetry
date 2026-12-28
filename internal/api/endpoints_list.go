@@ -105,6 +105,11 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 	// env dimension and stays untouched.
 	env := strings.TrimSpace(q.Get("env"))
 	limit := parseInt(q.Get("limit"), 500)
+	// Isıtıcı filo listesine bakan varken 25 sn'de, yokken 2 dakikada bir
+	// yeniler (page_warm.go). Servis sayfasının kartı ve chat bakan sayılmaz.
+	if service == "" {
+		s.notePageVisit(r, "endpoints")
+	}
 	// v0.5.389 — operator-reported: top-N was undercounting the
 	// long tail. v0.5.395 — raised to 10000 + frontend exposes
 	// an "All (10000)" option for the long-tail-heavy installs.
@@ -188,7 +193,7 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 			eq.Limit = pool
 			eq.Sort, eq.Dir = "calls", "desc" // aday havuzu tabanı
 		}
-		rows, err := s.store.GetEndpoints(ctx, eq)
+		rows, err := s.endpointsWithStatus(ctx, eq)
 		if err != nil {
 			return nil, err
 		}
@@ -223,8 +228,9 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 		// SkipStatus: the delta merge only reads calls/errors/avg/p99,
 		// so the prior read skips the status/method sidecar.
 		// EP-4 (2026-12-18) — prior okuma kendi top-N'i DEĞİL, bu satırların
-		// anahtarları (endpointsPriorQuery).
-		priorRows, err := s.store.GetEndpoints(ctx, endpointsPriorQuery(eq, rows))
+		// anahtarları (endpointsPriorQuery); dakikada en çok bir kez okunur
+		// (endpoints_refresh.go).
+		priorRows, err := s.endpointsPriorRows(ctx, eq, rows)
 		if err != nil {
 			// Prior failure is non-fatal — return current rows
 			// without trends rather than 500'ing the page. Delta

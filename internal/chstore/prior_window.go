@@ -1,6 +1,7 @@
 package chstore
 
 import (
+	"fmt"
 	"math"
 	"time"
 )
@@ -149,6 +150,20 @@ func EndpointsPriorWindow(q EndpointsQuery) (pFrom, pTo time.Time) {
 	pFrom, start := PriorWindowGrid(q.From, q.To, endpointsMVFloor)
 	fineFrom, _ := PriorWindowGrid(start, q.To, endpointsMVFineGrain)
 	return pFrom, pFrom.Add(start.Sub(fineFrom))
+}
+
+// EndpointsWindowID — SAF: GetEndpointsMV'nin bu pencerede okuduğu kova
+// kümesinin kimliği (katman + ilk kova + son kova). Aynı kimlik = aynı kovalar.
+// Dakikalık katmanda pencere kayarken bir dakika boyunca değişmez; kapanmış
+// önceki dönem bu yüzden dakikada bir okunur (api/endpoints_refresh.go).
+func EndpointsWindowID(from, to, now time.Time) string {
+	start := from.Truncate(endpointsMVFloor)
+	mv, _, _ := endpointsSparkGrid(max(to.Unix()-start.Unix(), 60), now.Unix()-start.Unix())
+	grain := endpointsMVFloor
+	if mv == "spanmetrics_10s" {
+		grain = endpointsMVFineGrain
+	}
+	return fmt.Sprintf("%s:%d:%d", mv, start.Unix(), ceilTime(to.Truncate(time.Second), grain).Unix())
 }
 
 // TopologyPriorWindow — /topology/service ve /servicegraph ?compare=prior

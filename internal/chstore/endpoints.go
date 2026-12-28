@@ -295,6 +295,10 @@ func (q EndpointsQuery) forcesRaw() bool {
 	return q.Cluster != "" || q.Env != "" || q.Method != "" || q.StatusClass != ""
 }
 
+// UsesRawSpans — forcesRaw for the API layer: such a window slides by the
+// nanosecond, so its prior read cannot be shared between requests.
+func (q EndpointsQuery) UsesRawSpans() bool { return q.forcesRaw() }
+
 // statusClassDigit — SAF (v0.10.2209): "2xx".."5xx" → 2..5; diğerleri 0.
 func statusClassDigit(c string) int {
 	if len(c) == 3 && c[1:] == "xx" && c[0] >= '2' && c[0] <= '5' {
@@ -659,15 +663,8 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 	args = append(args, keyArgs...)
 	if endpointsTwoStep(q) {
 		// Önce ucuz sıralama, sonra yalnız o anahtarların ayrıntısı
-		// (endpoints_top_keys.go). WHERE'in bağları sig + 2'den başlar.
-		var rankArgs []any
-		if q.BySignature {
-			rankArgs = append(rankArgs, opSigArgs()...)
-		}
-		rankArgs = append(append(rankArgs, args[len(rankArgs)+2:]...), q.Limit)
-		rankSQL := s.weighSQL(endpointsTopKeysSQL(pathProj, s.spanmetricsSourceFor(sourceMV), where,
-			endpointsOrderBy(q.Sort, q.Dir)), from, sourceMV)
-		svcs, paths, full, err := s.endpointsTopKeys(ctx, rankSQL, rankArgs, q.Limit)
+		// (endpoints_top_keys.go).
+		svcs, paths, full, err := s.endpointsTopKeys(ctx, q, sourceMV, from, pathProj, where, args)
 		if err != nil {
 			return nil, err
 		}
