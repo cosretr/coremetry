@@ -329,7 +329,7 @@ export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom
         <Suspense fallback={<Spinner />}>
           {shown.map(p => (
             <div key={p.key} className="trio-redrow__cell" {...pick.wrap}>
-              <CorePanelMulti title={dbTrendPanelTitle(p.title, red.bucketSec, lang)} storageKey={`trio-red-${p.key}`} height={RED_CHART_HEIGHT} unit={p.unit} syncKey={syncKey} xRange={xRange}
+              <CorePanelMulti title={dbTrendPanelTitle(p.title, (p.key === 'req' && red.fine?.req) || (p.key === 'err' && red.fine?.err) ? 1 : red.bucketSec, lang)} storageKey={`trio-red-${p.key}`} height={RED_CHART_HEIGHT} unit={p.unit} syncKey={syncKey} xRange={xRange}
                 items={p.items} bridgeNullRuns={p.key === 'dur' ? red.bridge : undefined} loading={loading} emptyReason={empty} regions={regs} onCursorTime={pick.onCursorTime} hideLegend={p.key !== 'dur'}
                 onZoom={onZoom} onZoomReset={onZoomReset} onRegionClick={onRegionClick} />
             </div>

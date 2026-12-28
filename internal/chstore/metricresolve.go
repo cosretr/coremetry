@@ -123,7 +123,8 @@ func tierDimColumn(key string) (col string, ok bool) {
 // Span-metrik okuma çözünürlük sınırları (v0.9.27, second-resolution
 // audit R1 + operatör kararı "10 saniye demiştik"):
 //
-//	minMetricStepSec — ClickHouse span-metrik TABANI 10s. Bu, Thanos
+//	minMetricStepSec — ClickHouse span-metrik TABANI 10s (≤ 10 dk'da çağrı
+//	  sayısı ölçüleri 1 sn: metricStepFloor, 2026-12-28). Bu, Thanos
 //	  range-query'lerinin 15s tabanından AYRI bir dünya (o
 //	  internal/thanos/stepForWindow); karıştırılmaz.
 //	maxMetricPoints — seri başına nokta tavanı (grafik + CH bütçesi).
@@ -138,8 +139,31 @@ const (
 // pencere delikleri). Normal UI davranışı değişmez: stepForWidth ≤720
 // üretir ve dar-pencere step'i zaten ≥10'a yuvarlanır.
 func clampMetricStep(step int, from, to time.Time) int {
-	if step < minMetricStepSec {
-		step = minMetricStepSec
+	return clampMetricStepFloor(step, minMetricStepSec, from, to)
+}
+
+// metricStepFloor — SAF: sorgunun çözünürlük tabanı (sn). Operatör 2026-12-28
+// ("Aç"): ≤ 10 dk ve son 24 saatteki pencerede ÇAĞRI sayısı ölçüleri 1 sn'ye
+// iner (spanmetrics_1s). Süreler, hata oranı, route'lu ve rollup boyutları
+// dışındaki sorgular 10 sn'de kalır (v0.9.27): saniyede birkaç çağrının
+// yüzdeliği tek çağrıdır, 1s kademesinde http_route yok.
+func metricStepFloor(q MetricResolveQuery, now time.Time) int {
+	switch strings.ToLower(q.Agg) {
+	case "", "count", "rate", "per_min":
+	default:
+		return minMetricStepSec
+	}
+	if q.Source == "tracemetrics" || !SecondTrendEligible(q.From, q.To, now) ||
+		!dimsFitTiers(q.Filters, q.GroupBy) || referencesRoute(q.Filters, q.GroupBy) {
+		return minMetricStepSec
+	}
+	return 1
+}
+
+// clampMetricStepFloor — clampMetricStep'in tabanı verilen hâli.
+func clampMetricStepFloor(step, floor int, from, to time.Time) int {
+	if step < floor {
+		step = floor
 	}
 	spanSec := int(to.Sub(from).Seconds())
 	if spanSec > 0 {
@@ -272,6 +296,12 @@ func dimsFitTiers(filters map[string]string, groupBy []string) bool {
 // → 1s açılırdı). Tabanı kapıya yazmak operatör kararını (okuma 10s'te
 // taban, yazım dokunulmaz) koda bağlar.
 func selectMetricTier(from, to time.Time, stepSec int, coverageStart, now time.Time, filters map[string]string, groupBy []string) (spanmetricTier, bool) {
+	return selectMetricTierFloor(minMetricStepSec, from, to, stepSec, coverageStart, now, filters, groupBy)
+}
+
+// selectMetricTierFloor — selectMetricTier'ın okuma tabanı verilen hâli
+// (metricStepFloor; taban 1 iken 1s kademesi de aday).
+func selectMetricTierFloor(floor int, from, to time.Time, stepSec int, coverageStart, now time.Time, filters map[string]string, groupBy []string) (spanmetricTier, bool) {
 	// Off-dimension filter/groupBy → only raw spans can answer it.
 	if !dimsFitTiers(filters, groupBy) {
 		return spanmetricTier{}, false
@@ -286,13 +316,13 @@ func selectMetricTier(from, to time.Time, stepSec int, coverageStart, now time.T
 	}
 	// v0.9.27 — 10s tabanı burada da: doğrudan (step=0) çağıran bir
 	// yol 1s tier'ı seçemesin (yazım dokunulmaz, okuma 10s'te taban).
-	step = clampMetricStep(step, from, to)
+	step = clampMetricStepFloor(step, floor, from, to)
 	needRoute := referencesRoute(filters, groupBy)
 	// Iterate coarse→fine and take the FIRST tier that fits, so we read the
 	// fewest rows for the requested resolution.
 	for _, t := range spanmetricTiers {
-		if t.grainSec < minMetricStepSec {
-			continue // okuma tabanı (v0.9.27): 1s kademesi resolver'dan okunmaz
+		if t.grainSec < floor {
+			continue // okuma tabanı (v0.9.27; kısa pencerede çağrı sayısı 1 sn, 2026-12-28)
 		}
 		if t.grainSec > step {
 			continue // tier bucket coarser than the step → can't render at this resolution; try a finer tier
@@ -314,13 +344,33 @@ func selectMetricTier(from, to time.Time, stepSec int, coverageStart, now time.T
 // selectMetricTierForAgg — selectMetricTier + ölçü kapısı. Kademe durumlarında
 // karşılığı olmayan ölçü (apdex, p999, min, max) "unknown aggregation" hatası
 // vermez, ham yola düşer (Explore Y8). band'in kendi çok kolonlu yolu var.
-func selectMetricTierForAgg(agg string, from, to time.Time, stepSec int, coverageStart, now time.Time, filters map[string]string, groupBy []string) (spanmetricTier, bool) {
+func selectMetricTierForAgg(agg string, floor int, from, to time.Time, stepSec int, coverageStart, now time.Time, filters map[string]string, groupBy []string) (spanmetricTier, bool) {
 	if !strings.EqualFold(agg, "band") {
 		if _, err := spanmetricStateAgg(agg, 1); err != nil {
 			return spanmetricTier{}, false
 		}
 	}
-	return selectMetricTier(from, to, stepSec, coverageStart, now, filters, groupBy)
+	return selectMetricTierFloor(floor, from, to, stepSec, coverageStart, now, filters, groupBy)
+}
+
+// secondSeriesTooSparse — SAF: 1 sn okumada seri başına ortalama hız eşiğin
+// altında mı (trend_seconds.go secondTrendMinPerSec). perPoint: noktanın çağrı
+// sayısı = değer × çarpan (rate → adım, per_min → adım/60, count → 1).
+func secondSeriesTooSparse(series []SpanMetricSeries, agg string, step int, from, to time.Time) bool {
+	mul := 1.0
+	switch strings.ToLower(agg) {
+	case "rate":
+		mul = float64(step)
+	case "per_min":
+		mul = float64(step) / 60
+	}
+	var calls float64
+	for _, ser := range series {
+		for _, p := range ser.Points {
+			calls += p.Value * mul
+		}
+	}
+	return calls < secondTrendMinPerSec*to.Sub(from).Seconds()*float64(max(len(series), 1))
 }
 
 // spanmetricStateAgg is the single agg→SQL projection over the rollup states
@@ -374,7 +424,20 @@ func spanmetricExemplarCols(table string) string {
 
 // ResolveMetricQuery turns a descriptor into a tier-selected metric read,
 // dual-reading the legacy path for windows that predate the fine-grain rollups.
+//
+// Seyrek seri 1 sn'de gürültü çizer: 1 sn cevabı eşiğin altındaysa sorgu 10 sn
+// tabanıyla bir kez daha koşar.
 func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (MetricResolveResult, error) {
+	floor := metricStepFloor(q, time.Now())
+	res, err := s.resolveMetricFloor(ctx, q, floor)
+	if err == nil && floor < minMetricStepSec && res.StepSeconds < minMetricStepSec &&
+		secondSeriesTooSparse(res.Series, q.Agg, res.StepSeconds, q.From, q.To) {
+		return s.resolveMetricFloor(ctx, q, minMetricStepSec)
+	}
+	return res, err
+}
+
+func (s *Store) resolveMetricFloor(ctx context.Context, q MetricResolveQuery, floor int) (MetricResolveResult, error) {
 	step := q.StepSeconds
 	if step <= 0 {
 		step = metricAutoStep(q.From, q.To)
@@ -387,7 +450,7 @@ func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (M
 	// üretildi; (b) metricAutoStep default dalı >20.8g pencerede
 	// sınırsız. Kelepçe her iki deliği de kapatır; normal UI davranışı
 	// DEĞİŞMEZ (stepForWidth zaten ≤720 üretiyor, floor'un altında).
-	step = clampMetricStep(step, q.From, q.To)
+	step = clampMetricStepFloor(step, floor, q.From, q.To)
 
 	if q.Source == "tracemetrics" {
 		return s.resolveTraceMetric(ctx, q, step)
@@ -401,8 +464,9 @@ func (s *Store) ResolveMetricQuery(ctx context.Context, q MetricResolveQuery) (M
 		return s.resolveBand(ctx, q, step)
 	}
 
-	tier, useFine := selectMetricTierForAgg(q.Agg, q.From, q.To, step, s.spanmetricsCoverageStart(ctx), time.Now(), q.Filters, q.GroupBy)
+	tier, useFine := selectMetricTierForAgg(q.Agg, floor, q.From, q.To, step, s.spanmetricsCoverageStart(ctx), time.Now(), q.Filters, q.GroupBy)
 	if !useFine {
+		step = clampMetricStep(step, q.From, q.To) // ham yolun tabanı 10 sn'de kalır
 		series, err := s.QuerySpanMetric(ctx, q.toSpanMetricFilter(step))
 		if err != nil {
 			return MetricResolveResult{}, err
