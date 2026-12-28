@@ -21,6 +21,7 @@ import (
 	"time"
 	"unsafe"
 
+	"go.opentelemetry.io/collector/pdata/ptrace/ptraceotlp"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -120,10 +121,12 @@ const loadBackend = "127.0.0.1:14320"
 
 type loadIT struct {
 	*iisIT
-	hc  *http.Client
-	bad atomic.Int64 // answers that were not 200
-	got map[string][]loadMeasure
-	svc windows.Handle // the agent
+	hc    *http.Client
+	bad   atomic.Int64 // answers that were not 200
+	got   map[string][]loadMeasure
+	agent []windows.Handle // the service and the collector it runs
+	mu    sync.Mutex
+	sent  [][]byte // what the agent sent on, counted when nothing is measured
 }
 
 func newLoadIT(t *testing.T, agent, bits string) *loadIT {
@@ -132,13 +135,17 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 		hc: &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{MaxIdleConnsPerHost: 256}}, got: map[string][]loadMeasure{}}
 	_ = windows.SetPriorityClass(windows.CurrentProcess(), windows.NORMAL_PRIORITY_CLASS)
 
-	serve := func(addr string, wait time.Duration) {
+	serve := func(addr string, wait time.Duration, keep bool) {
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			t.Fatal(err)
 		}
 		hs := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = io.Copy(io.Discard, r.Body)
+			if b, err := io.ReadAll(r.Body); err == nil && keep && r.URL.Path == "/v1/traces" {
+				l.mu.Lock()
+				l.sent = append(l.sent, b)
+				l.mu.Unlock()
+			}
 			time.Sleep(wait)
 			w.Header().Set("Content-Type", "application/x-protobuf")
 			_, _ = w.Write(nil)
@@ -146,8 +153,8 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 		go func() { _ = hs.Serve(ln) }()
 		t.Cleanup(func() { _ = hs.Close() })
 	}
-	serve(loadBackend, 5*time.Millisecond)
-	serve(traceSinkAddr, 0) // what the agent sends is thrown away
+	serve(loadBackend, 5*time.Millisecond, false)
+	serve(traceSinkAddr, 0, true)
 
 	var ps strings.Builder
 	ps.WriteString("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Import-Module WebAdministration; ")
@@ -185,12 +192,19 @@ func newLoadIT(t *testing.T, agent, bits string) *loadIT {
 		}
 	}
 	time.Sleep(25 * time.Second)
-	pid, err := strconv.ParseUint(strings.TrimSpace(powershell(t, "(Get-CimInstance Win32_Service -Filter \"Name='coremetry-agent'\").ProcessId")), 10, 32)
-	if err != nil {
-		t.Fatal(err)
+	for _, id := range strings.Fields(powershell(t, "(Get-Process coremetry-agent).Id")) {
+		pid, err := strconv.ParseUint(id, 10, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.agent = append(l.agent, h)
 	}
-	if l.svc, err = windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid)); err != nil {
-		t.Fatal(err)
+	if len(l.agent) != 2 {
+		t.Fatalf("%d processes of the agent", len(l.agent))
 	}
 	for _, p := range loadPools {
 		l.appcmd("stop", p)
@@ -225,6 +239,30 @@ func (l *loadIT) call(pool, page string) (pid uint32, traced bool, took time.Dur
 	id, otel, _ := strings.Cut(string(b), "|")
 	n, _ := strconv.ParseUint(id, 10, 32)
 	return uint32(n), otel == "True", took
+}
+
+func (l *loadIT) agentCPU() (ms float64) {
+	for _, h := range l.agent {
+		ms += cpuOf(l.t, h)
+	}
+	return ms
+}
+
+// spans that arrived since it was last asked.
+func (l *loadIT) spans() (n int) {
+	l.t.Helper()
+	l.mu.Lock()
+	sent := l.sent
+	l.sent = nil
+	l.mu.Unlock()
+	for _, b := range sent {
+		req := ptraceotlp.NewExportRequest()
+		if err := req.UnmarshalProto(b); err != nil {
+			l.t.Fatal(err)
+		}
+		n += req.Traces().SpanCount()
+	}
+	return n
 }
 
 // steady sends rate requests a second whatever becomes of them.
@@ -264,14 +302,18 @@ func (l *loadIT) full(pool, page string, n int, d time.Duration) float64 {
 	return float64(done.Load()) / d.Seconds()
 }
 
+// loadFlush — a batch leaves the application after 5 seconds at the latest,
+// then the agent has its own.
+const loadFlush = 12 * time.Second
+
 // loadMeasure is one cold start of one pool. Times in milliseconds.
 type loadMeasure map[string]float64
 
 // The columns, in the order of the report.
 var loadColumns = []string{
 	"ilk istek ms", "açılış CPU ms", "ikinci istek ms",
-	"iş ortanca ms", "iş p95 ms", "iş CPU ms/istek", "iş en çok istek/sn", "iş doluyken CPU ms/istek", "iş ajanın CPU ms/istek",
-	"boş ortanca ms", "boş p95 ms", "boş CPU ms/istek", "boş en çok istek/sn", "boş doluyken CPU ms/istek", "boş ajanın CPU ms/istek",
+	"iş ortanca ms", "iş p95 ms", "iş CPU ms/istek", "iş en çok istek/sn", "iş doluyken CPU ms/istek", "iş ajanın CPU ms/istek", "iş span/istek",
+	"boş ortanca ms", "boş p95 ms", "boş CPU ms/istek", "boş en çok istek/sn", "boş doluyken CPU ms/istek", "boş ajanın CPU ms/istek", "boş span/istek",
 	"özel bellek MB", "çalışma kümesi MB",
 }
 
@@ -313,15 +355,18 @@ func (l *loadIT) measure(pool string, keep bool) loadMeasure {
 		name, page string
 		rate       int
 	}{{"iş", "work", 80}, {"boş", "light", 400}} {
-		before := cpuOf(l.t, h)
+		time.Sleep(loadFlush)
+		l.spans()
+		before, agent := cpuOf(l.t, h), l.agentCPU()
 		took := l.steady(pool, k.page, k.rate, 10*time.Second)
-		cpu := cpuOf(l.t, h) - before
 		m[k.name+" ortanca ms"], m[k.name+" p95 ms"] = ms(took[len(took)/2]), ms(took[len(took)*95/100])
-		m[k.name+" CPU ms/istek"] = cpu / float64(len(took))
-		before, agent := cpuOf(l.t, h), cpuOf(l.t, l.svc)
+		time.Sleep(loadFlush) // sending is part of the cost
+		m[k.name+" CPU ms/istek"] = (cpuOf(l.t, h) - before) / float64(len(took))
+		m[k.name+" span/istek"] = float64(l.spans()) / float64(len(took))
+		m[k.name+" ajanın CPU ms/istek"] = (l.agentCPU() - agent) / float64(len(took))
+		before = cpuOf(l.t, h)
 		rate := l.full(pool, k.page, 16, 6*time.Second)
 		m[k.name+" en çok istek/sn"], m[k.name+" doluyken CPU ms/istek"] = rate, (cpuOf(l.t, h)-before)/(rate*6)
-		m[k.name+" ajanın CPU ms/istek"] = (cpuOf(l.t, l.svc) - agent) / (rate * 6)
 	}
 	m["özel bellek MB"], m["çalışma kümesi MB"] = memoryOf(l.t, h)
 	if keep {
@@ -397,7 +442,7 @@ func (l *loadIT) summary() {
 			}
 			return v
 		}
-		line := fmt.Sprintf("RESULT %-22s kapalı %.2f", c, median(col(loadOff)))
+		line := fmt.Sprintf("RESULT %-22s kapalı %.3f", c, median(col(loadOff)))
 		for _, pool := range loadPools[1:] {
 			var diff []float64
 			for i, v := range col(pool) {
@@ -412,7 +457,7 @@ func (l *loadIT) summary() {
 				draws[i] = median(draw)
 			}
 			slices.SortFunc(draws, cmp.Compare)
-			line += fmt.Sprintf(" | %s %.2f fark %+.2f [%+.2f, %+.2f] %%%+.1f", pool, median(col(pool)), median(diff),
+			line += fmt.Sprintf(" | %s %.3f fark %+.3f [%+.3f, %+.3f] %%%+.1f", pool, median(col(pool)), median(diff),
 				draws[len(draws)*25/1000], draws[len(draws)*975/1000], 100*median(diff)/median(col(loadOff)))
 		}
 		l.t.Log(line)
