@@ -7,7 +7,7 @@ import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/coremetry/overlay';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
-import { LabelNamePick, labelMatch } from '@/components/coremetry/metrics';
+import { LabelNamePick } from '@/components/coremetry/metrics';
 import { MiniChartGrid, MiniChartTile } from '@/components/coremetry/MiniChartTile';
 import { Empty, Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
@@ -17,6 +17,7 @@ import { strParam, useUrlParams, type ParamSpec } from '@/lib/urlParams';
 import type { MxQuery } from '@/lib/metricsExplorer/model';
 import { parseRunError } from '@/lib/metricsExplorer/run';
 import { BREAKDOWN_LIMIT, breakdownLabels, breakdownQuery, sharedMax, tileRequest, tileSeries, tileTimes, tileWindow, withValueFilter } from '@/lib/metricsExplorer/tiles';
+import { labelsOptions } from './tileRun';
 
 const BRK_URL: ParamSpec<{ brk: string }> = { brk: strParam() };
 const CHIPS = 5;
@@ -35,12 +36,7 @@ export interface BreakdownPanelProps {
 export function BreakdownPanel({ query: q, onQuery, from, to, cluster, scopeLabel, head }: BreakdownPanelProps) {
   const lang = useLang();
   const [{ brk }, setUrl] = useUrlParams(BRK_URL);
-  const labelsQ = useQuery({
-    queryKey: ['mx-brk-labels', q.metric, cluster ?? ''],
-    queryFn: ({ signal }) => api.metricsDiscoverLabels({ match: labelMatch(q.metric), limit: 200, cluster }, signal),
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-  });
+  const labelsQ = useQuery(labelsOptions(q.metric, cluster));
   const ld = labelsQ.data;
   const found = ld?.supported ? ld.labels : [];
   const labels = breakdownLabels(found, q.filters, scopeLabel, !!cluster);

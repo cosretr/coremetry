@@ -2,6 +2,7 @@
 // 2.3). Saf: sonuç serilerinden lejant satırları, özet istatistikler ve
 // dürüstlük satırı ("8 / 12 seri · adım 1 dk (otomatik) · 142 ms · Kaynak:
 // VictoriaMetrics"; audit §4).
+import { otlpUnitToGrafana } from '@/lib/chart/metricUnit';
 import type { MetricResultMeta, MetricsCapabilities, SpanMetricSeries } from '@/lib/types';
 import { legendFor } from './compile';
 import type { MxRank, MxSrc } from './model';
@@ -126,4 +127,15 @@ export function languageBadge(caps: MetricsCapabilities | undefined, src: MxSrc)
   if (src === 'thanos') return 'Thanos · PromQL';
   if (src === 'ch' || (src === '' && caps?.source === 'clickhouse')) return 'ClickHouse · PromQL (alt küme)';
   return 'VictoriaMetrics · MetricsQL';
+}
+
+/** Grafana birim kimliği (CorePanel) — ham UCUM ya da formülün seçtiği kimlik. */
+export function chartUnit(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  return otlpUnitToGrafana(raw) ?? raw;
+}
+/** Aynı kimlik, metinde yazılacak hâliyle. */
+export function unitText(u: string | undefined): string | undefined {
+  if (u === 'percent') return '%';
+  return u;
 }

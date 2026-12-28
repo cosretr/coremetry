@@ -983,6 +983,20 @@ export const EN: Record<string, string> = {
   'mxExplain.agg.max': 'maximum',
   'mxExplain.agg.count': 'count',
   'mxExplain.noAgg': 'Does not combine them: one line per series.',
+  'mxWhy.found': 'Sudden increase around {time}: {before} → {after}.',
+  'mxWhy.ask': 'Where does it come from?',
+  'mxWhy.share': '{pct} of the increase is {label} = {value}: {before} → {after}.',
+  'mxWhy.most': '{label} = {value} rose the most: {before} → {after}.',
+  'mxWhy.restSteady': 'None of the other values rose ({others}).',
+  'mxWhy.restSome': '{steady} of the other {others} values did not rise.',
+  'mxWhy.spread': 'The increase does not come from a single value; it is spread over many values of the labels checked.',
+  'mxWhy.failed': 'None of the labels could be read.',
+  'mxWhy.noLabels': 'No label to check: labels could not be read, or each has a single value.',
+  'mxWhy.looking': 'Checking {n} labels…',
+  'mxWhy.lookingLabels': 'Reading labels…',
+  'mxWhy.looked': 'Labels checked: {list}',
+  'mxWhy.unread': 'could not be read: {list}',
+  'mxWhy.close': 'Close the explanation',
   'mxRow.cap.metric': 'Metric', // v0.10.2610
   'mxRow.cap.filters': 'Filters', // v0.10.2610
   'mxRow.cap.function': 'Function', // v0.10.2610

@@ -23,7 +23,7 @@ import {
 import { planRun } from '@/lib/metricsExplorer/run';
 import { unsubstitutePos } from '@/lib/metricsExplorer/compile';
 import { parseBuilderForm } from '@/lib/metricsExplorer/parse';
-import { bucketSibling, sourceLabel } from '@/lib/metricsExplorer/result';
+import { bucketSibling, chartUnit, unitText, sourceLabel } from '@/lib/metricsExplorer/result';
 import { panelsFromModel } from '@/lib/metricsExplorer/panels';
 import { METRICS_HISTORY_KEY, useMetricsRun, type RunResult } from './useMetricsRun';
 import { HistoryTable } from './HistoryTable';
@@ -38,6 +38,8 @@ import { useServiceDeploys } from '@/lib/queries/services';
 import { useUrlParams } from '@/lib/urlParams';
 import { t, useLang } from '@/lib/i18n';
 import { pointPivot, pointWindow } from '@/lib/metricsExplorer/pointPivot';
+import { SpikeOffer, WhyStrip, type Spike } from './WhyStrip';
+import { findJumpIn } from '@/lib/metricsExplorer/jump';
 import { NearPanel } from './NearPanel';
 import { RecentMenu } from './RecentMenu';
 import { explainQuery } from '@/lib/metricsExplorer/explain';
@@ -196,14 +198,26 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
   const [point, setPoint] = useState<{ fromNs: number; toNs: number; sig: string } | null>(null);
   const pointSig = `${plan.items.map(i => i.query).join('\n')}|${plan.stepSec}|${cluster}`;
   const picked = point?.sig === pointSig ? point : null;
+  // Ani artış: bölünmemiş, tek çizgili ilk sorguda; verisi zaten ekranda.
+  const spikeRun = pivotQ && pivotQ.by.length === 0 && pivotQ.agg !== 'none'
+    ? rawResults.find(r => r.item.id === (model.mode === 'builder' ? pivotQ.id : 'code')) : undefined;
+  const spikeSeries = spikeRun?.series?.length === 1 ? spikeRun.series[0] : undefined;
+  const spike = useMemo<Spike | null>(() => {
+    const pts = spikeSeries?.points ?? [];
+    const j = findJumpIn(pts.map(p => (Number.isFinite(p.value) ? p.value : null)));
+    return j && { startSec: pts[j.start].time / 1e9, endSec: pts[j.end].time / 1e9, before: j.before, after: j.after };
+  }, [spikeSeries]);
+  const spikeUnit = unitText(chartUnit(spikeRun?.item.unit));
+  const [asked, setAsked] = useState<{ spike: Spike; sig: string } | null>(null);
+  const why = asked?.sig === pointSig ? asked.spike : null;
   const service = pivotQ?.filters.find(f => f.k === 'service_name' && f.op === '=')?.v ?? '';
   const deploys = useServiceDeploys(chart.mdep ? service : '', from, to);
   const regions = useMemo(() => {
     // Sıfır genişlikli bölge çizilmez (overlays clampRegion): işaret ekranın ~2 px'i kadar.
     const width = rangeSec / 400;
     const out = (chart.mdep ? deploys.data ?? [] : []).map(d => ({ fromSec: d.timeUnixNs / 1e9, toSec: d.timeUnixNs / 1e9 + width, color: 'var(--text2)', subtle: true, label: d.version }));
-    return [...out, ...(picked ? [{ fromSec: picked.fromNs / 1e9, toSec: picked.toNs / 1e9, color: 'var(--accent)', subtle: true }] : [])];
-  }, [chart.mdep, deploys.data, picked, rangeSec]);
+    return [...out, ...(why ? [{ fromSec: why.startSec, toSec: why.endSec, color: 'var(--warn)', subtle: true }] : []), ...(picked ? [{ fromSec: picked.fromNs / 1e9, toSec: picked.toNs / 1e9, color: 'var(--accent)', subtle: true }] : [])];
+  }, [chart.mdep, deploys.data, picked, why, rangeSec]);
 
   const metricRows = model.queries.filter(q => q.kind === 'metric');
   const canAdd = metricRows.length < MX_MAX_QUERIES && nextMxLetter(model.queries) !== null;
@@ -311,7 +325,13 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
         tools={<ChartTools value={chart} onChange={setChart} unit={plan.items.length === 1 ? plan.items[0].unit : undefined}
           deploysOff={service ? '' : t('mxChart.deploysOff', lang)} />}
         onPoint={(a, b) => setPoint({ ...pointWindow(a, b, plan.stepSec, pivotQ?.fn), sig: pointSig })}
-        strip={picked && <PointStrip window={picked} pivot={pointPivot(pivotQ, picked, scopeOn ? cluster : '', scopeLabel)} onClose={() => setPoint(null)} />}
+        strip={<>
+          {why && pivotQ
+            ? <WhyStrip query={pivotQ} spike={why} stepSec={plan.stepSec} cluster={scopeOn ? cluster : ''} scopeLabel={scopeLabel} unit={spikeUnit}
+              onQuery={n => (model.mode === 'builder' ? setQuery(n.id, n) : set({ mode: 'builder', queries: [{ ...n, id: 'A' }] }))} onClose={() => setAsked(null)} />
+            : spike && <SpikeOffer spike={spike} unit={spikeUnit} onAsk={() => setAsked({ spike, sig: pointSig })} />}
+          {picked && <PointStrip window={picked} pivot={pointPivot(pivotQ, picked, scopeOn ? cluster : '', scopeLabel)} onClose={() => setPoint(null)} />}
+        </>}
         unitFor={id => plan.items.find(i => i.id === id)?.unit} onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
       {firstQ && (

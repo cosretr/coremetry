@@ -1,5 +1,6 @@
 // pages/metrics/tileRun — küçük grafiklerin ortak sorgusu: aynı anda en çok 4
 // istek, Keşif ve İlişkili metrikler aynı önbellek girdisini kullanır.
+import { labelMatch } from '@/components/coremetry/metrics';
 import { api } from '@/lib/api';
 import { requestQueue } from '@/lib/perf/requestQueue';
 import type { TileWindow } from '@/lib/metricsExplorer/tiles';
@@ -13,6 +14,16 @@ export function tileRunOptions(query: string, w: TileWindow, cluster?: string) {
       runTile(() => api.metricPromql({ query, from: w.from, to: w.to, step: w.stepSec, cluster }, signal), signal),
     staleTime: 60_000,
     retry: false,
+    refetchOnWindowFocus: false,
+  };
+}
+
+/** Metriğin etiketleri (Kırılım ve ani artış aynı girdiyi okur). */
+export function labelsOptions(metric: string, cluster?: string) {
+  return {
+    queryKey: ['mx-brk-labels', metric, cluster ?? ''] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.metricsDiscoverLabels({ match: labelMatch(metric), limit: 200, cluster }, signal),
+    staleTime: 60_000,
     refetchOnWindowFocus: false,
   };
 }
