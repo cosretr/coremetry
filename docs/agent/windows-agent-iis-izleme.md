@@ -56,8 +56,28 @@ Seçimden önce sonucu görmek için `pools` yeter.
 | `web.config` izlemenin kitaplığını eski bir sürüme yönlendiriyor (`bindingRedirect`) | `izlenemez`: aynı neden. `oldVersion` aralığını uygulamanın kullandığı sürüme kadar daraltırsanız izlenebilir |
 | `web.config` ya da `bin` okunamıyor | `izlenemez`: uyumu görülemiyor |
 | Uygulamanın kitaplıkları izlemenin taşıdığından eski | İzlenir. Listenin altına not düşülür: uygulama izlenirken bu kitaplıkların yeni sürümüyle çalışır. Önce test ortamında deneyin |
+| Uygulama `Microsoft.Data.SqlClient` 3.x kullanıyor | İzlenir. Not düşülür: bu sürümün SQL çağrıları trace'te görünmez (aşağıda "SQL adımları") |
 
 Zaten izlenen havuz bu yüzden geri alınmaz; bulunan not olarak yazılır.
+
+## SQL adımları
+
+SQL Server çağrıları trace'te ayrı adım olarak, sorgu metniyle görünür. Metindeki değerler sunucudan çıkmadan `?` olur, parametrelerin yalnız adı kalır.
+Trace'te SQL adımı hiç yoksa uygulamanın sürücüsüne bakın:
+
+| Sürücü | SQL adımı |
+|---|---|
+| `System.Data.SqlClient`, Entity Framework 6 | Çıkar |
+| `Microsoft.Data.SqlClient` 1.x, 2.x, 4.x ve üstü | Çıkar |
+| `Microsoft.Data.SqlClient` 3.x | Çıkmaz. `pools` uygulamanın adını yazar. 4.x ya da üstüne geçince çıkar |
+| `System.Data.OleDb`, `System.Data.Odbc` | Çoğu kullanımda çıkmaz (`OleDbCommand.ExecuteReader()`, `OleDbDataAdapter.Fill()`). `pools` bunu göremez |
+
+- v0.10.2736 ve öncesinden yükseltmede sorgu metni, havuz bir sonraki kez yeniden başlayınca gelir. O zamana kadar listede `bekleyen-restart` yazar; izleme
+  eskisi gibi sürer.
+- Metni istemiyorsanız havuzun `OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED` değişkenini `false` yapın ve havuzu yeniden başlatın. Değişkeni silmeyin: silmek
+  izlemeyi kapatır.
+- Uygulamada Application Insights gibi, .NET'in SQL olaylarını kendisi dinleyen bir araç varsa o araç artık sorgunun tamamını, değerleriyle görür.
+  İstemiyorsanız aynı değişkeni `false` yapın.
 
 ## Yeniden başlatma
 
@@ -75,7 +95,7 @@ yalnız ekranda adı yazan havuzları başlatır.
 |---|---|
 | İzleme paketi (OpenTelemetry .NET 1.21.0, exe'nin içinden açılır, indirme yok) | `<kurulum klasörü>\dotnet\1.21.0` |
 | Paketin .NET Framework kitaplıkları (OpenTelemetry'nin çekirdek kitaplıkları hariç) | Genel derleme önbelleği (GAC) |
-| Seçilen havuzun 10 ortam değişkeni (`COR_…`, `OTEL_…`) | `applicationHost.config`, yalnız o havuz |
+| Seçilen havuzun 11 ortam değişkeni (`COR_…`, `OTEL_…`) | `applicationHost.config`, yalnız o havuz |
 | Geçici `disallowRotationOnConfigChange="true"` | Aynı havuz; bu yazışın havuzu yeniden başlatmasını önler |
 | Geri alma bilgisi | `state` klasöründeki `iis-tracing.json` |
 

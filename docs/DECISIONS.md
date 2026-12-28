@@ -19410,3 +19410,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Geri alma bayt bayttır;** değer bu arada değiştiyse yalnız ajanın eki çıkar. Java dosyası silinmez: ayarı onu gösteren servis dosya yoksa açılmaz.
 - Java agent (2.34.0) exe'ye gömülür, sunucu internete çıkmaz; exe ve paket yaklaşık 25 MB büyür.
 - **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_line`). Süzülmez, belgede yazar.
+## 2026-12-28 — Windows ajanı: SQL adımında sorgu metni, görülemeyen sürücüye not
+- **Operatör:** izlenen IIS uygulamasının trace'inde SQL adımı hiç yok, veritabanı SQL Server. Sürücüsü bilinmediği için neden kesin değil.
+- **Gerçek IIS'te ölçülen:** adım hiç çıkmayan iki durum var. `Microsoft.Data.SqlClient` 3.x ve kendi türüyle çağrılan `System.Data.OleDb` / `Odbc`.
+- **3.x için adım çıkarılmaz, not yazılır.** Hiçbir ayar yetmiyor; kalan yol uygulamanın sürecine kendi kodumuzu koymak ya da kitaplığını değiştirmekti. Not izlemeyi engellemez.
+- **Sorgu metni açık** (`OTEL_DOTNET_AUTO_SQLCLIENT_NETFX_ILREWRITE_ENABLED=true`). Metindeki değerleri bileşenin kendisi `?` yapar; bizim eklediğimiz bir maskeleme yok.
+  Bedeli kısa sorguda ölçülemeyecek kadar az, uzun ve hep değişen sorguda 0,06 ms işlemci.
+- **İzlenen havuz yükseltmede yeniden başlatılmaz:** metin havuzun kendi yeniden başlamasıyla gelir. Kullanıcının yazdığı değer korunur.
+- **Bilinen yan:** aynı .NET olaylarını dinleyen başka araç (Application Insights gibi) artık sorgunun tamamını alır; o havuzda değer `false` yapılır.
+- Tablolar ve denenmeyenler: `docs/agent/iis-tracing-plan.md`, "SQL adımları".

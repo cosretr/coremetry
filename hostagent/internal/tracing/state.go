@@ -253,7 +253,7 @@ func settleState(src []byte, pools []iispool.Pool, s saved, now time.Time) recor
 				c.Keep = a.guarded()
 				a.Unsure = p.KeepOnChange && !c.Keep
 				a.Change, a.AutoName, a.Written = c, true, now
-				if len(c.Vars) < len(variables("", "", "", 0)) {
+				if !complete(c.Vars) {
 					a.Halt = gone()
 				} else if a.Halt != nil && a.Halt.Code == haltGone {
 					a.Halt = nil
@@ -347,9 +347,19 @@ func adopt(p iispool.Pool) *iispool.Change {
 	}
 	c := &iispool.Change{Pool: p.Name}
 	for _, v := range variables("", "", "", 0) {
-		if got := env(p, v.Name); got != "" {
-			c.Vars = append(c.Vars, iispool.Var{Name: v.Name, Value: got})
+		got := env(p, v.Name)
+		if got == "" || v.Name == varSQLText && got != sqlTextOn { // the latter is somebody else's
+			continue
 		}
+		c.Vars = append(c.Vars, iispool.Var{Name: v.Name, Value: got})
 	}
 	return c
+}
+
+// complete — is none of our variables missing? Agents up to v0.10.2736 did not
+// write varSQLText, and not every pool gets it.
+func complete(vs []iispool.Var) bool {
+	return !slices.ContainsFunc(variables("", "", "", 0), func(v iispool.Var) bool {
+		return v.Name != varSQLText && !slices.ContainsFunc(vs, func(x iispool.Var) bool { return x.Name == v.Name })
+	})
 }

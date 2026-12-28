@@ -154,11 +154,15 @@ func (s *server) Facts() (Facts, error) {
 		}
 		f.Env = append(f.Env, EnvSource{svc + " servisi", vars})
 	}
-	v, err := machineVar(varProfiler)
-	if err != nil {
-		return f, err
+	machine := EnvSource{Where: "makine"}
+	for _, name := range []string{varProfiler, varSQLText} {
+		v, err := machineVar(name)
+		if err != nil {
+			return f, err
+		}
+		machine.Vars = append(machine.Vars, iispool.Var{Name: name, Value: v})
 	}
-	f.Env = append(f.Env, EnvSource{"makine", []iispool.Var{{Name: varProfiler, Value: v}}})
+	f.Env = append(f.Env, machine)
 	return f, nil
 }
 
