@@ -27,6 +27,7 @@ describe('exploreTracesTarget', () => {
     const r = parse(go(base, { window: { from: 1.7e18, to: 1.7e18 + 6e11 }, pairs: [{ k: 'service.name', v: 'cart' }, { k: 'http.route', v: '' }] }));
     expect(r.p.get('range')).toContain('1700000000000');
     expect(r.filters.filter(f => f.k === 'service.name')).toHaveLength(1);
+    expect(parse(go(base, { filters: [eq('service.name', 'cart')] })).filters.filter(f => f.k === 'service.name')).toHaveLength(1);
     expect(r.filters).toContainEqual({ k: 'http.route', op: 'NOT EXISTS', v: [] });
   });
   it('taşınamayan sorgu sebebiyle döner; gruplu süzgeç /traces\'e gider', () => {
