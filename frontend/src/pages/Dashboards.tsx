@@ -14,11 +14,11 @@ import { filterDashboards, tagChips, toggleTag } from '@/lib/dashboardList';
 import { api } from '@/lib/api';
 import { parseDashboardImport } from '@/lib/dashboardIO';
 import { toast } from '@/lib/toast';
-import { tsLong, agoTR } from '@/lib/utils';
+import { tsCompact, tsLong } from '@/lib/utils';
 import type { DashboardEditor, DashboardSummary } from '@/lib/types';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { agoLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 
 // STAR_PAGE (v0.9.780) — yıldızlar saved_views'te yaşıyor, YENİ ŞEMA YOK
 // (CLAUDE.md: kullanıcı-kaydı state için saved_views). Satır başına
@@ -54,16 +54,16 @@ interface ListMeta {
   editors: Map<string, DashboardEditor>;
   recent: Map<string, number>; // pano id → unix ms
 }
-function dashCols({ starMap, editors, recent }: ListMeta): ColumnDef<DashboardSummary>[] {
+function dashCols({ starMap, editors, recent }: ListMeta, lang: Lang): ColumnDef<DashboardSummary>[] {
   return [
-    { id: 'star',        label: 'Favori',     sortValue: r => (starMap.has(r.id) ? 1 : 0), numeric: true, width: 36, minWidth: 36, ownLink: true, priority: 1 },
-    { id: 'name',        label: 'Dashboard',  sortValue: r => r.name,        naturalDir: 'asc', width: 240, minWidth: 160, priority: 1 },
-    { id: 'tags',        label: 'Tags',       sortValue: r => (r.tags ?? []).join(','), naturalDir: 'asc', width: 160, minWidth: 100, priority: 2 },
-    { id: 'panels',      label: 'Panel',      sortValue: r => r.panelCount ?? -1, numeric: true, width: 64, minWidth: 56, priority: 3 },
-    { id: 'description', label: 'Description', sortValue: r => r.description, naturalDir: 'asc', width: 260, minWidth: 140, flex: true, priority: 4, tone: () => 'muted' },
-    { id: 'editor',      label: 'Son düzenleyen', sortValue: r => editors.get(r.id)?.actor ?? '', naturalDir: 'asc', width: 170, minWidth: 110, priority: 3, tone: () => 'muted' },
-    { id: 'updatedAt',   label: 'Updated',    sortValue: r => r.updatedAt,   numeric: true,     width: 130, minWidth: 100, priority: 2, tone: () => 'muted' },
-    { id: 'recent',      label: 'Son görüntülemeniz', sortValue: r => recent.get(r.id) ?? 0, numeric: true, width: 150, minWidth: 110, priority: 2, tone: () => 'muted' },
+    { id: 'star',        label: t('dashL.col.star', lang),   sortValue: r => (starMap.has(r.id) ? 1 : 0), numeric: true, width: 52, minWidth: 52, ownLink: true, priority: 1 },
+    { id: 'name',        label: t('dashL.col.name', lang), sortValue: r => r.name,        naturalDir: 'asc', width: 240, minWidth: 160, priority: 1 },
+    { id: 'tags',        label: t('dashL.col.tags', lang),     sortValue: r => (r.tags ?? []).join(','), naturalDir: 'asc', width: 160, minWidth: 100, priority: 2 },
+    { id: 'panels',      label: t('dashL.col.panels', lang),    sortValue: r => r.panelCount ?? -1, numeric: true, width: 64, minWidth: 56, priority: 3 },
+    { id: 'description', label: t('dashL.col.desc', lang), sortValue: r => r.description, naturalDir: 'asc', width: 260, minWidth: 140, flex: true, priority: 4, tone: () => 'muted' },
+    { id: 'editor',      label: t('dashL.col.editor', lang), sortValue: r => editors.get(r.id)?.actor ?? '', naturalDir: 'asc', width: 170, minWidth: 110, priority: 3, tone: () => 'muted' },
+    { id: 'updatedAt',   label: t('dashL.col.updated', lang),  sortValue: r => r.updatedAt,   numeric: true,     width: 130, minWidth: 100, priority: 2, tone: () => 'muted' },
+    { id: 'recent',      label: t('dashL.col.recent', lang), sortValue: r => recent.get(r.id) ?? 0, numeric: true, width: 150, minWidth: 110, priority: 2, tone: () => 'muted' },
   ];
 }
 
@@ -72,7 +72,7 @@ interface ListParams { q: string; tags: string[]; fav: boolean }
 const LIST_PARAMS: ParamSpec<ListParams> = { q: strParam(), tags: csvParam(), fav: boolParam() };
 
 export default function DashboardsPage() {
-  const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
+  const lang = useLang();
   const { user } = useAuth();
   const navigate = useNavigate();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -97,10 +97,10 @@ export default function DashboardsPage() {
       const text = await file.text();
       const payload = parseDashboardImport(text); // throws on bad shape
       const d = await api.createDashboard(payload);
-      toast.success(`Imported "${payload.name}"`);
+      toast.success(tf('dashL.imported', lang, { name: payload.name }));
       navigate(`/dashboard?id=${d.id}&edit=1`);
     } catch (err) {
-      toast.error('Import failed: ' + (err instanceof Error ? err.message : String(err)));
+      toast.error(tf('dashL.importFailed', lang, { msg: err instanceof Error ? err.message : String(err) }));
     } finally {
       setImporting(false);
       if (fileRef.current) fileRef.current.value = ''; // allow re-import of same file
@@ -168,7 +168,7 @@ export default function DashboardsPage() {
       }
       await starsQ.refetch();
     } catch (err) {
-      toast.error('Yıldız güncellenemedi: ' + (err instanceof Error ? err.message : String(err)));
+      toast.error(tf('dashL.starFailed', lang, { msg: err instanceof Error ? err.message : String(err) }));
     } finally {
       setStarBusy(null);
     }
@@ -202,7 +202,7 @@ export default function DashboardsPage() {
   // Shared sortable + resizable table with operator-speed keyboard nav
   // (j/k move, Enter/o open, "/" focuses the filter). Called
   // unconditionally (hooks rule) with [] while loading.
-  const columns = useMemo(() => dashCols({ starMap, editors, recent }), [starMap, editors, recent]);
+  const columns = useMemo(() => dashCols({ starMap, editors, recent }, lang), [starMap, editors, recent, lang]);
   const rowActions = useDashboardRowActions(isAdmin, items ?? []);
 
   // v0.10.967 — tablo standardı dilim 5 (T12 + P-1): yükleniyor / hata /
@@ -216,21 +216,19 @@ export default function DashboardsPage() {
     : items === null ? { kind: 'error' }
     : items.length > 0 ? {
         kind: 'no-match',
-        message: q.trim() ? `“${q}” ile eşleşen kayıtlı pano yok` : 'Süzgeçle eşleşen kayıtlı pano yok',
+        message: q.trim() ? tf('dashL.noMatchQ', lang, { q }) : t('dashL.noMatch', lang),
         onClearFilters: () => setParams({ q: '', tags: [], fav: false }),
         returnFocusRef: searchRef,
       }
     : {
         kind: 'empty',
-        message: isAdmin
-          ? 'Henüz pano yok — metrik, trace ve logları tek bir görünümde birleştirmek için bir tane oluştur.'
-          : 'Henüz pano yok — pano oluşturması için bir admin\'e başvur.',
-        detail: isAdmin && <Button variant="primary" onClick={() => setShowNew(true)}>+ New dashboard</Button>,
+        message: t(isAdmin ? 'dashL.emptyAdmin' : 'dashL.emptyViewer', lang),
+        detail: isAdmin && <Button variant="primary" onClick={() => setShowNew(true)}>{t('dashL.new', lang)}</Button>,
       };
 
   return (
     <>
-      <Topbar title={tn('nav.dashboards')} />
+      <Topbar title={t('nav.dashboards', lang)} />
       <PageShell>
         {/* v0.10.1319 K1 — eylemler sağ kümede: ikincil (Import) primary'nin
             SOLUNDA, primary EN SAĞDA. */}
@@ -238,23 +236,23 @@ export default function DashboardsPage() {
           actions={isAdmin && (
             <>
               <Button variant="secondary" onClick={() => fileRef.current?.click()}
-                title="Import a dashboard from an exported JSON file" loading={importing}>
-                ↑ Import JSON
+                title={t('dashL.importTip', lang)} loading={importing}>
+                {t('dashL.import', lang)}
               </Button>
               <Button variant="secondary" onClick={() => setGrafanaOpen(true)}
-                title="Grafana pano JSON dosyası içe aktarılır — önce neyin alınıp neyin atlandığını gösteren rapor">
-                Grafana JSON içe aktar
+                title={t('dashL.grafanaTip', lang)}>
+                {t('dashL.grafana', lang)}
               </Button>
-              <Button variant="primary" onClick={() => setShowNew(true)}>+ New dashboard</Button>
+              <Button variant="primary" onClick={() => setShowNew(true)}>{t('dashL.new', lang)}</Button>
             </>
           )}>
           {/* v0.9.1012 (M8) — ayrı "Clear" butonu atomun kutu-içi ✕'ine
               devredildi: temizleme affordance'ı aramanın KENDİSİNDE. */}
           <SearchField ref={searchRef} value={q} onChange={setQ}
-            placeholder="Filter dashboards…" aria-label="Filter dashboards"
+            placeholder={t('dashL.filterPh', lang)} aria-label={t('dashL.filterAria', lang)}
             hint="/" width={220} />
           <span style={{ color: 'var(--text3)', fontSize: 12 }}>
-            {filtered?.length ?? 0} dashboard{(filtered?.length ?? 0) === 1 ? '' : 's'}
+            {tf('dashL.count', lang, { n: filtered?.length ?? 0 })}
           </span>
         </PageControls>
         {/* Gizli dosya girdisi barın DIŞINDA (v0.10.1319): içeride kalsaydı
@@ -274,14 +272,14 @@ export default function DashboardsPage() {
 
         {chips.length > 0 || params.fav || starMap.size > 0 ? (
           <DashboardListFilters chips={chips} selected={params.tags} fav={params.fav}
-            onToggleTag={t => setParams({ tags: toggleTag(params.tags, t) })}
+            onToggleTag={tag => setParams({ tags: toggleTag(params.tags, tag) })}
             onFav={v => setParams({ fav: v })} />
         ) : null}
 
         <div className="table-wrap">
           <DataTable<DashboardSummary>
             storageKey="dashboards"
-            ariaLabel="Panolar"
+            ariaLabel={t('nav.dashboards', lang)}
             columns={columns}
             rows={filtered ?? []}
             // v0.9.780 — yıldızlılar üstte. Sunucu sırası zaten updated_at DESC
@@ -291,15 +289,15 @@ export default function DashboardsPage() {
             getRowKey={d => d.id}
             getRowHref={d => `/dashboard?id=${encodeURIComponent(d.id)}`}
             state={tableState}
-            rowActions={{ label: 'Eylemler', items: rowActions, triggerLabel: d => `${d.name} eylemleri` }}
+            rowActions={{ label: t('dashL.actions', lang), items: rowActions, triggerLabel: d => tf('dashL.actionsFor', lang, { name: d.name }) }}
             renderCell={(d, c) => {
               switch (c.id) {
                 case 'star': return (
                   <IconButton
-                    aria-label={starMap.has(d.id) ? `${d.name} yıldızını kaldır` : `${d.name} panosunu yıldızla`}
+                    aria-label={tf(starMap.has(d.id) ? 'dashL.unstarAria' : 'dashL.starAria', lang, { name: d.name })}
                     active={starMap.has(d.id)}
                     variant="bare" size="xs" className="ib-star"
-                    tooltip={starMap.has(d.id) ? 'Yıldızı kaldır' : 'Yıldızla — listenin başına gelir'}
+                    tooltip={t(starMap.has(d.id) ? 'dashL.unstar' : 'dashL.star', lang)}
                     disabled={starBusy === d.id}
                     onClick={e => { e.stopPropagation(); void toggleStar(d); }}
                     icon={starMap.has(d.id) ? '★' : '☆'} />
@@ -312,14 +310,14 @@ export default function DashboardsPage() {
                   const e = editors.get(d.id);
                   return e
                     ? <span title={`${e.actor} · ${tsLong(e.at)}`}>{e.actor}</span>
-                    : <span className="cell-empty" title="Denetim kaydında düzenleme yok (hazır pano ya da 365 günden eski)">—</span>;
+                    : <span className="cell-empty" title={t('dashL.noEdit', lang)}>—</span>;
                 }
-                case 'updatedAt': return <span title={`Updated ${tsLong(d.updatedAt)}`}>{tsLong(d.updatedAt)}</span>;
+                case 'updatedAt': return <span title={tf('dashL.updatedAt', lang, { t: tsLong(d.updatedAt) })}>{tsCompact(d.updatedAt)}</span>;
                 case 'recent': {
                   const at = recent.get(d.id);
                   return at
-                    ? <span title={tsLong(at * 1e6)}>{agoTR(at * 1e6)}</span>
-                    : <span className="cell-empty">hiç</span>;
+                    ? <span title={tsLong(at * 1e6)}>{agoLang(at * 1e6, lang)}</span>
+                    : <span className="cell-empty">{t('dashL.never', lang)}</span>;
                 }
               }
               return null;
@@ -353,10 +351,10 @@ function TagBadges({ tags }: { tags?: string[] }) {
   const rest = list.length - shown.length;
   return (
     <span className="row gap-1" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
-      {shown.map(t => (
-        <span key={t} className="badge b-gray" style={{
+      {shown.map(tag => (
+        <span key={tag} className="badge b-gray" style={{
           maxWidth: 90, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>{t}</span>
+        }}>{tag}</span>
       ))}
       {rest > 0 && <span className="badge b-gray" title={list.join(', ')}>+{rest}</span>}
     </span>
@@ -366,6 +364,7 @@ function TagBadges({ tags }: { tags?: string[] }) {
 function NewDashboardModal({ onClose, onCreated }: {
   onClose: () => void; onCreated: (id: string) => void;
 }) {
+  const lang = useLang();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
@@ -388,25 +387,25 @@ function NewDashboardModal({ onClose, onCreated }: {
     <Modal
       open={true}
       onClose={onClose}
-      title="New dashboard"
+      title={t('dashL.newTitle', lang)}
       size="sm"
       initialFocus="input[name=name]"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="new-dashboard-form" loading={busy}>Create</Button>
+          <Button variant="secondary" onClick={onClose}>{t('dashL.cancel', lang)}</Button>
+          <Button variant="primary" type="submit" form="new-dashboard-form" loading={busy}>{t('dashL.create', lang)}</Button>
         </>
       }>
       <form id="new-dashboard-form" onSubmit={submit}>
         <Stack gap={3}>
           <Field
-            label="Name"
+            label={t('dashL.name', lang)}
             name="name"
             required
             value={name}
             onChange={e => setName(e.target.value)} />
           <Field
-            label="Description (optional)"
+            label={t('dashL.descOpt', lang)}
             value={description}
             onChange={e => setDescription(e.target.value)} />
           {error && (

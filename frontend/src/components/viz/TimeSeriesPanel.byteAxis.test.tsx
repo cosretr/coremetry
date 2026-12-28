@@ -96,7 +96,7 @@ describe('TimeSeriesPanel bayt ekseni', () => {
     expect(o.axes![1].size).toBe(56);
     expect(o.axes![1].splits).toBeUndefined();
     expect(o.axes![2].size).toBe(56);
-    expect((o.axes![1].values as ValuesFn)(fakeU, [1500, 250])).toEqual(['1.5s', '250ms']);
+    expect((o.axes![1].values as ValuesFn)(fakeU, [1500, 250])).toEqual(['1.5 s', '250 ms']);
     expect((o.axes![2].values as ValuesFn)(fakeU, [12.5])).toEqual(['12.5%']);
   });
 });

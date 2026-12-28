@@ -193,7 +193,7 @@ describe('Rollouts / çekmece / GitOps — Türkçe arayüzde metin aynen (v0.10
       ' — açık namespace süzgeci «ns-sys-1» bu gizlemeyi geçersiz kılıyor', 'dedektör son koşu', "En çok rollback alan workload'lar", 'oran %25.0', 'Ort. süre',
       'İstatistik yüklenemedi', 'Geçiş', 'Zaman çizelgesi', 'Servis sağlığı — deploy öncesi/sonrası (1)', 'önceki: ', 'yeni: ',
       'Başladı (yeni ReplicaSet)', 'Completed (eski sürüm devreden çıktı)', 'güven %80', 'elle sync · op', 'geçmiş 4 senkron', ' · neden ProgressDeadlineExceeded',
-      'Hata% ö/s', '%1.0', 'Bu revizyonun servisi çözülemedi — MV bu revizyon için servis kaydı taşımıyor', 'Argo CD uygulamaları', '1 uygulama',
+      'Hata% ö/s', '%1,0', 'Bu revizyonun servisi çözülemedi — MV bu revizyon için servis kaydı taşımıyor', 'Argo CD uygulamaları', '1 uygulama',
       "aynı namespace'te eşleşmeyen 2", 'sorgu başarısız', 'sonuç 50 uygulamada kesildi', 'Remote Cluster kaydına eşlenemeyen span cluster değerleri atlandı: dc-x',
       'Ayrıntı →', 'Rollouts kapalı.', "aynı namespace'e deploy eden 2 uygulama var", SERVER_NOTE,
       "Bu workload'a süz", 'Servis sayfasını açar: svc-a', 'Diğer servisler: svc-b', 'tamamlandı ',

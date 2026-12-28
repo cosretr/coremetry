@@ -10,7 +10,7 @@ import { LazyMount } from '@/components/LazyMount';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { TimeRange } from '@/lib/types';
 import { stopRowClick } from '@/lib/a11y';
-import { rowClickHandlers, fmtNum } from '@/lib/utils';
+import { rowClickHandlers, fmtNum, fmtMs, fmtPct } from '@/lib/utils';
 import { encodeRange } from '@/lib/urlState';
 import { endpointDetailHref } from '@/pages/endpoints/endpointParam';
 import { tracesLink } from '@/pages/endpoints/links';
@@ -163,9 +163,9 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
                       </td>
                     )}
                     <td className="num">{fmtNum(r.calls)}</td>
-                    <td className="num"><span className={errBadge(r.errorRate)}>{r.errorRate.toFixed(1)}%</span></td>
-                    <td className="num">{r.p50Ms != null ? `${r.p50Ms.toFixed(0)} ms` : '—'}</td>
-                    <td className="num">{r.p99Ms.toFixed(0)} ms</td>
+                    <td className="num"><span className={errBadge(r.errorRate)}>{fmtPct(r.errorRate, 1)}</span></td>
+                    <td className="num">{r.p50Ms != null ? fmtMs(r.p50Ms) : '—'}</td>
+                    <td className="num">{fmtMs(r.p99Ms)}</td>
                     <td><div title={`pencere içi toplam süre ≈ ${(r.calls * r.avgMs / 60000).toFixed(1)} dk`}
                       style={{ height: 7, borderRadius: 2, width: `${Math.max(4, shareBar(r, rows) * 100)}%`,
                         background: r.errorRate > 1 ? 'var(--warn)' : 'var(--teal)' }} /></td>

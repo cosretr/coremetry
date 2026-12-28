@@ -93,7 +93,7 @@ const stateRow = (el: HTMLElement) => el.querySelector('table tbody tr[data-dt-s
 const dataRows = (el: HTMLElement) => el.querySelectorAll('table tbody tr:not([data-dt-state])').length;
 const button = (el: ParentNode, text: string) =>
   [...el.querySelectorAll('button')].find(b => b.textContent?.trim().startsWith(text)) as HTMLButtonElement | undefined;
-const search = (el: HTMLElement) => el.querySelector('input[aria-label="Filter dashboards"]') as HTMLInputElement;
+const search = (el: HTMLElement) => el.querySelector('input[aria-label="Panoları süz"]') as HTMLInputElement;
 async function type(input: HTMLInputElement, value: string) {
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -127,7 +127,7 @@ describe('/dashboards — durumlar tablonun içinde (v0.10.967)', () => {
     expect(row.dataset.dtState).toBe('empty');
     expect(row.textContent).toContain('Henüz pano yok');
     const cta = row.querySelector('[data-dt-state-detail] button') as HTMLButtonElement;
-    expect(cta?.textContent).toContain('+ New dashboard');
+    expect(cta?.textContent).toContain('+ Yeni pano');
     await act(async () => { cta.click(); });
     await wait();
     expect(document.body.querySelector('#new-dashboard-form')).not.toBeNull();

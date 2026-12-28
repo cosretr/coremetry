@@ -101,7 +101,7 @@ describe('DBQueriesPanel — sade görünüm (S4)', () => {
   it('toplam süre payı istemcide: listelenen ifadelerin toplamına oran', async () => {
     const el = await mount();
     const first = el.querySelector('tbody tr')!.children[3];
-    expect(first.textContent).toBe('6.00s%60'); // 6000 / 10000
+    expect(first.textContent).toBe('6 s%60'); // 6000 / 10000
   });
 
   it('"Tüm kolonlar" on bir kolonu getirir ve tercihi saklar', async () => {

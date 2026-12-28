@@ -1,4 +1,4 @@
-import { savedViewTooLarge } from '@/lib/savedViewLimits';
+import { savedViewTooLarge, SAVED_VIEW_QUERY_MAX } from '@/lib/savedViewLimits';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -12,7 +12,7 @@ import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import type { SavedView } from '@/lib/types';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { t as tl, useLang } from '@/lib/i18n'; // v0.10.2317 — silme onayı arayüz dilinde (TR aynı)
+import { t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2317 — silme onayı arayüz dilinde (TR aynı)
 
 // Normalise a URL query string so two semantically-equal forms
 // compare equal: strip leading `?`, parse → sort by key → re-emit.
@@ -139,15 +139,15 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
   const numericShortcuts = useMemo<Shortcut[]>(() => {
     return ordered.slice(0, 9).map((v, i) => ({
       keys: String(i + 1),
-      label: `Saved view: ${v.name}`,
-      group: 'Saved views',
+      label: tf('savedV.shortcut', lang, { name: v.name }),
+      group: tl('palette.group.views', lang),
       handler: () => apply(v),
     }));
   // The handler closes over `navigate` (stable) and `v` (per
   // entry); deps include the ordered list reference so a
   // re-ordering or rename re-registers the right handlers.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ordered]);
+  }, [ordered, lang]);
   useShortcuts(numericShortcuts, [numericShortcuts]);
 
   const save = async () => {
@@ -155,18 +155,20 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
     if (!trimmed) return;
     // Strip leading '?' so the server stores a stable search string.
     const qs = window.location.search.replace(/^\?/, '');
-    const tooLarge = savedViewTooLarge(qs); // v0.10.1236 — sunucu tavanıyla aynı
-    if (tooLarge) { toast.error(tooLarge); return; }
+    if (savedViewTooLarge(qs)) { // v0.10.1236 — sunucu tavanıyla aynı
+      toast.error(tf('savedV.tooLarge', lang, { size: qs.length, max: SAVED_VIEW_QUERY_MAX }));
+      return;
+    }
     try {
       await api.createSavedView({ name: trimmed, page, queryString: qs, shared });
       setName('');
       setShared(false);
       setShowSaver(false);
       api.savedViews(page).then(v => setViews(v ?? []));
-      toast.success(`Saved view "${trimmed}"`);
+      toast.success(tf('savedV.savedOk', lang, { name: trimmed }));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      toast.error(`Failed to save view: ${msg}`);
+      toast.error(tf('savedV.saveFailed', lang, { msg }));
     }
   };
 
@@ -180,10 +182,10 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
     try {
       await api.deleteSavedView(v.id);
       api.savedViews(page).then(v => setViews(v ?? []));
-      toast.success(`Deleted view "${v.name}"`);
+      toast.success(tf('savedV.deletedOk', lang, { name: v.name }));
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      toast.error(`Failed to delete view: ${msg}`);
+      toast.error(tf('savedV.deleteFailed', lang, { msg }));
     }
   };
 
@@ -195,8 +197,8 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
       <>
         <Button ref={menuAnchorRef} variant="secondary" size={size} aria-haspopup="menu" aria-expanded={menuOpen}
           disabled={views === undefined && !ready}
-          title={activeView ? `Saved view: ${activeView.name}`
-            : modifiedView ? `Drifted from saved view "${modifiedView.name}" — open to restore`
+          title={activeView ? tf('savedV.shortcut', lang, { name: activeView.name })
+            : modifiedView ? tf('savedV.drifted', lang, { name: modifiedView.name })
             : tl('svb.savedTitle', lang)}
           onClick={() => { setShowSaver(false); setMenuOpen(o => !o); }}>
           <span className="ld-saved-label">
@@ -205,7 +207,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
           </span> ▾
         </Button>
         <Popover anchorRef={menuAnchorRef} open={menuOpen} onClose={() => setMenuOpen(false)} kind="menu"
-          ariaLabel="Saved views" width={ready ? 340 : 300}>
+          ariaLabel={tl('palette.group.views', lang)} width={ready ? 340 : 300}>
           {ready && <>
             <div className="ld-menu-head">{ready.title}</div>
             {ready.items.map(x => (
@@ -217,7 +219,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
             <div className="ld-menu-head">{ready.savedTitle}</div>
           </>}
           {views !== undefined && ordered.length === 0 && (
-            <div className="ld-saved-empty">(none yet — Save current view to pin a filter combo)</div>
+            <div className="ld-saved-empty">{tl('savedV.none', lang)}</div>
           )}
           {ordered.map((v, i) => {
             const isActive = activeViewId === v.id;
@@ -227,25 +229,25 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
                 <MenuItem className="ld-saved-apply"
                   icon={isActive ? '✓' : isModified ? '●' : v.ownerId === '' ? '★' : ''}
                   onClick={() => { setMenuOpen(false); apply(v); }}
-                  title={`${v.ownerId === '' ? 'Team-shared view' : 'Your view'}${isModified ? ' · drifted; click to restore' : ''}${i < 9 ? ` · press ${i + 1}` : ''}`}>
+                  title={tl(v.ownerId === '' ? 'savedV.team' : 'savedV.yours', lang) + (isModified ? tl('savedV.driftedRestore', lang) : '') + (i < 9 ? tf('savedV.press', lang, { key: i + 1 }) : '')}>
                   {v.name}
                   {i < 9 && <kbd className="kbd">{i + 1}</kbd>}
                 </MenuItem>
                 {(v.ownerId === user?.id || isAdmin) && (
-                  <MenuItem danger className="ld-saved-del" aria-label={`Delete view ${v.name}`} title="Delete"
+                  <MenuItem danger className="ld-saved-del" aria-label={tf('savedV.deleteAria', lang, { name: v.name })} title={tl('savedV.delete', lang)}
                     onClick={() => { setMenuOpen(false); void remove(v); }}>×</MenuItem>
                 )}
               </div>
             );
           })}
           <div className="ld-menu-sep" role="separator" />
-          <MenuItem onClick={() => { setMenuOpen(false); setShowSaver(true); }}>＋ Save current view…</MenuItem>
+          <MenuItem onClick={() => { setMenuOpen(false); setShowSaver(true); }}>{tl('savedV.saveCurrentMenu', lang)}</MenuItem>
         </Popover>
         <Popover anchorRef={menuAnchorRef} open={showSaver} onClose={() => setShowSaver(false)} kind="dialog"
-          ariaLabel="Save current view" width={300}>
+          ariaLabel={tl('savedV.saveCurrent', lang)} width={300}>
           <input
-            placeholder="Name…"
-            aria-label="Saved view name"
+            placeholder={tl('savedV.namePh', lang)}
+            aria-label={tl('savedV.nameAria', lang)}
             value={name}
             onChange={e => setName(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') void save(); }} />
@@ -253,11 +255,11 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
             <label className="ld-saved-share">
               <input type="checkbox" checked={shared}
                 onChange={e => setShared(e.target.checked)} />
-              Share with team
+              {tl('savedV.share', lang)}
             </label>
           )}
           <Button variant="primary" size="sm" onClick={() => void save()} disabled={!name.trim()}>
-            Save
+            {tl('savedV.save', lang)}
           </Button>
         </Popover>
       </>
@@ -273,10 +275,10 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
       display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8,
       flexWrap: 'wrap', fontSize: 11,
     }}>
-      <span style={{ color: 'var(--text3)', marginRight: 2 }}>Saved:</span>
+      <span style={{ color: 'var(--text3)', marginRight: 2 }}>{tl('savedV.label', lang)}</span>
       {views.length === 0 && (
         <span style={{ color: 'var(--text3)', fontStyle: 'italic' }}>
-          (none yet — Save current view to pin a filter combo)
+          {tl('savedV.none', lang)}
         </span>
       )}
       {ordered.map((v, i) => {
@@ -307,10 +309,10 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
               metin gibi durur). Glif boşluğu artık atomun `gap`i. */}
           <LinkButton tone="muted" underline="none" onClick={() => apply(v)}
             title={(() => {
-              const base = v.ownerId === '' ? 'Team-shared view' : 'Your view';
-              const shortcut = i < 9 ? ` · press ${i + 1}` : '';
-              if (isActive) return `${base} · current filter${shortcut}`;
-              if (isModified) return `${base} · drifted; click to restore${shortcut}`;
+              const base = tl(v.ownerId === '' ? 'savedV.team' : 'savedV.yours', lang);
+              const shortcut = i < 9 ? tf('savedV.press', lang, { key: i + 1 }) : '';
+              if (isActive) return base + tl('savedV.current', lang) + shortcut;
+              if (isModified) return base + tl('savedV.driftedRestore', lang) + shortcut;
               return base + shortcut;
             })()}>
             {isActive && <span style={{ fontSize: 9, color: 'var(--accent2)' }}>✓</span>}
@@ -328,19 +330,19 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
           </LinkButton>
           {isModified && (
             <Button variant="ghost" size="sm" onClick={() => apply(v)}
-              title="Revert to saved filter"
+              title={tl('savedV.revert', lang)}
               style={{ color: 'rgb(187,128,9)' }}>↺</Button>
           )}
           {(v.ownerId === user?.id || isAdmin) && (
             <Button variant="ghost-danger" size="sm" onClick={() => void remove(v)}
-              title="Delete">×</Button>
+              title={tl('savedV.delete', lang)}>×</Button>
           )}
         </span>
         );
       })}
       <Button variant="secondary" size="sm"
         onClick={() => setShowSaver(s => !s)}>
-        {showSaver ? '✕ Cancel' : '＋ Save current view'}
+        {tl(showSaver ? 'savedV.cancel' : 'savedV.saveCurrentBtn', lang)}
       </Button>
 
       {showSaver && (
@@ -350,7 +352,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
           background: 'var(--bg2)', border: '1px solid var(--border)',
         }}>
           <input autoFocus
-            placeholder="Name…"
+            placeholder={tl('savedV.namePh', lang)}
             value={name}
             onChange={e => setName(e.target.value)}
             onKeyDown={e => {
@@ -362,11 +364,11 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
             <label style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text2)' }}>
               <input type="checkbox" checked={shared}
                 onChange={e => setShared(e.target.checked)} />
-              Share with team
+              {tl('savedV.share', lang)}
             </label>
           )}
           <Button variant="primary" size="sm" onClick={save}>
-            Save
+            {tl('savedV.save', lang)}
           </Button>
         </span>
       )}

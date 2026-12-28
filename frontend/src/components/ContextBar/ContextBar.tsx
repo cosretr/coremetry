@@ -24,6 +24,7 @@ import { Chip } from '../ui/Chip';
 import { DisclosureButton } from '../ui/DisclosureButton';
 import { useClusters } from '@/lib/queries/services';
 import { useIsNarrow } from '@/lib/useNarrow';
+import { t, useLang } from '@/lib/i18n';
 import type { ContextParamsResult, ContextPatch } from '@/hooks/useContextParams';
 import type { ContextDim } from '@/lib/contextParams';
 
@@ -99,13 +100,14 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
 }
 
 function ClusterControl({ value, options, disabled, onChange }: { value: string; options: string[]; disabled: boolean; onChange: (v: string) => void }) {
+  const lang = useLang();
   const title = disabled ? NOT_APPLIED : undefined;
   if (disabled || options.length <= CLUSTER_SELECT_MAX) {
     return (
       <div className="ctx-field" title={title}>
         <span className="field-label">Cluster</span>
         <select aria-label="Cluster" value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
-          <option value="">All clusters</option>
+          <option value="">{t('ep.allClusters', lang)}</option>
           {options.map(c => <option key={c} value={c}>{c}</option>)}
           {value && !options.includes(value) && <option value={value}>{value}</option>}
         </select>
@@ -115,7 +117,7 @@ function ClusterControl({ value, options, disabled, onChange }: { value: string;
   return (
     <div className="ctx-field">
       <span className="field-label">Cluster</span>
-      <Combobox value={value} onChange={onChange} options={options} placeholder="All clusters" width={160} ariaLabel="Cluster" />
+      <Combobox value={value} onChange={onChange} options={options} placeholder={t('ep.allClusters', lang)} width={160} ariaLabel="Cluster" />
     </div>
   );
 }

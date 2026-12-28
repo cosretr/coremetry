@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { rowActivation } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
 import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtPct } from '@/lib/utils';
 import { useLang } from '@/lib/i18n';
 import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, PostgresMetrics } from '@/lib/types';
@@ -91,7 +91,7 @@ export function PostgresPanel({ instance, range, onZoom, onZoomReset }: {
             <Stat label="Deadlocks/s" value={data.deadlocksPerSec.toFixed(3)}
               tone={data.deadlocksPerSec > 0.1 ? 'err' : data.deadlocksPerSec > 0 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'postgresql.deadlocks', label: 'Deadlocks', unit: '/s' })} />
-            <Stat label="Cache hit" value={`${data.cacheHitPct.toFixed(1)}%`}
+            <Stat label="Cache hit" value={fmtPct(data.cacheHitPct, 1)}
               tone={data.cacheHitPct < 95 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'postgresql.blocks_hit', label: 'Cache hits vs reads' })} />
             <Stat label="Blocks read/s" value={fmtNum(data.blocksReadPerSec)}

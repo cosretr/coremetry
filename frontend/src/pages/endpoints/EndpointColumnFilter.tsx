@@ -44,10 +44,11 @@ export function EndpointColumnFilter({ col, label, value, onChange }: {
 }
 
 function PathBody({ value, onApply }: { value: string; onApply: (v: string) => void }) {
+  const tr = useT();
   const [q, setQ] = useState(value);
   return (
     <Input type="search" className={SEARCH_CTL} value={q} onChange={e => setQ(e.target.value)} autoFocus
-      aria-label="Filter endpoints by path" placeholder="Filter by path (substring)…"
+      aria-label={tr('ep.pathFilter.aria')} placeholder={tr('ep.pathFilter.ph')}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onApply(q.trim()); } }} />
   );
 }
@@ -62,7 +63,7 @@ function ServiceBody({ value, onPick }: { value: string; onPick: (v: string) => 
       <Input type="search" className={SEARCH_CTL} value={q} onChange={e => setQ(e.target.value)} autoFocus
         aria-label={tr('traces.colFilter.search')} placeholder={tr('traces.colFilter.search')}
         onKeyDown={e => { if (e.key === 'Enter' && rows[0]) { e.preventDefault(); onPick(rows[0]); } }} />
-      <div className="tcf-list" role="radiogroup" aria-label="Service" aria-busy={res.status === 'loading'}>
+      <div className="tcf-list" role="radiogroup" aria-label={tr('search.facet.service')} aria-busy={res.status === 'loading'}>
         {res.status === 'loading' && res.items.length === 0 && <div className="tcf-state"><Spinner /></div>}
         {res.status === 'error' && <div className="tcf-state tcf-err">{tr('traces.colFilter.error')}</div>}
         {res.status === undefined && rows.length === 0 && <div className="tcf-state">{tr('traces.colFilter.noMatch')}</div>}

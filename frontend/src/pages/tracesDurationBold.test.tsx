@@ -39,7 +39,7 @@ function render(ms: number, err = false) {
 }
 
 describe('Traces Duration hücresi kalın (v0.10.1351)', () => {
-  it.each([[0.23, '0.23ms'], [471.02, '471.02ms'], [1150, '1.15s']])(
+  it.each([[0.23, '230 µs'], [471.02, '471 ms'], [1150, '1.15 s']])(
     '%s ms → "%s" vurgu sınıfıyla, nötr renkte, çubuk yanında',
     (ms, label) => {
       const el = render(ms);
@@ -54,7 +54,7 @@ describe('Traces Duration hücresi kalın (v0.10.1351)', () => {
 
   it('hatalı trace de aynı nötr kalın değeri taşır (renk çubukta)', () => {
     const el = render(300, true);
-    const val = [...el.querySelectorAll('span')].find(s => s.textContent === '300.00ms')!;
+    const val = [...el.querySelectorAll('span')].find(s => s.textContent === '300 ms')!;
     expect(val.classList.contains('cell-strong')).toBe(true);
     expect(val.style.color).toBe('var(--text)');
     expect((el.querySelector('.ov-minibar > i') as HTMLElement).style.background).toBe('var(--err)');
@@ -72,6 +72,6 @@ describe('Traces Duration hücresi kalın (v0.10.1351)', () => {
 
   it("liste hücresi DurationBar'dan; toplu yüzdelikler kalın değil", () => {
     expect(TRACES).toContain("case 'duration':  return <DurationBar ms={t.durationMs}");
-    expect(TRACES).toContain('<td className="num">{fmtFixed(a.p95Ms, 1)}ms</td>');
+    expect(TRACES).toContain('<td className="num">{fmtMs(a.p95Ms)}</td>');
   });
 });

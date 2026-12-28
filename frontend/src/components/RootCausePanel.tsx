@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Spinner, Empty } from './Spinner';
 import { IconFlame } from './icons';
 import { api } from '@/lib/api';
-import { fmtFixed, fmtDurShort } from '@/lib/utils';
+import { fmtFixed, fmtDurShort, fmtMs, fmtPct } from '@/lib/utils';
 import type { RootCause, RootCauseBubbleUp, BubbleUpValue, RolloutEvidence, ChangedService } from '@/lib/types';
 import { rolloutEvidenceHref, shortRevision, statusLabel as rolloutStatusLabel, statusTone as rolloutStatusTone } from '@/lib/rolloutRow';
 import { Badge } from '@/components/ui/Badge';
@@ -223,7 +223,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
                             (chstore/blast_radius.go: errors*100/calls); pct()
                             multiplies a 0..1 fraction by 100, so a 3%-error
                             caller read "300%" on the triage drawer. */}
-                        {fmtFixed(c.errorRate, 1)}%
+                        {fmtPct(c.errorRate, 1)}
                       </td>
                       <td>
                         {/* v0.10.929 (K5) — açık problem normal durum: STATUS_TONE open → nötr.
@@ -320,7 +320,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
               : <span className="sr-only">OK</span>}
             <span style={{ fontWeight: 600, color: 'var(--text)' }}>{rc.exemplar.name}</span>
             <span className="mono" style={{ fontSize: 12, color: 'var(--text2)' }}>
-              {(rc.exemplar.durationNs / 1e6).toFixed(1)} ms
+              {fmtMs(rc.exemplar.durationNs / 1e6)}
             </span>
             <span className="mono" style={{ fontSize: 11, color: 'var(--text3)', marginLeft: 'auto' }}>
               {rc.exemplar.traceId.slice(0, 16)}… ↗
@@ -572,5 +572,5 @@ function scoreColor(score: number): string {
 
 // pct — 0..1 fraction → whole-number percent string.
 function pct(f: number): string {
-  return `${Math.round(f * 100)}%`;
+  return fmtPct(f * 100, 0);
 }

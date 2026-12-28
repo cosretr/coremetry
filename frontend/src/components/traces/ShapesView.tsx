@@ -20,7 +20,7 @@ import { api } from '@/lib/api';
 import { percentiles } from '@/lib/perf/transforms';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/lib/dataTable';
-import { rowClickHandlers, timeRangeToNs } from '@/lib/utils';
+import { rowClickHandlers, timeRangeToNs, fmtPct } from '@/lib/utils';
 import type { TimeRange, TraceRow } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
 import { SvcBadge, fmtDur } from './shared';
@@ -163,7 +163,7 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
                     </div>
                   </td>
                   <td className="num">{r.count.toLocaleString()}</td>
-                  <td className="num"><span className={`badge ${errCls}`}>{r.errorRate.toFixed(1)}%</span></td>
+                  <td className="num"><span className={`badge ${errCls}`}>{fmtPct(r.errorRate, 1)}</span></td>
                   <td className="num">{fmtDur(r.p50)}</td>
                   <td className="num">{fmtDur(r.p95)}</td>
                   <td className="num">{fmtDur(r.p99)}</td>

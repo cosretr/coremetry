@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtPct } from '@/lib/utils';
 import type { TimeRange, MySQLMetrics } from '@/lib/types';
 import {
   Stat, GaugeStat, OracleMetricDrillModal, TopSQLSection,
@@ -67,8 +67,8 @@ export function MySQLPanel({ instance, range, onZoom, onZoomReset }: {
             <Stat label="Opened tables/s" value={data.openedTablesPerSec.toFixed(2)}
               tone={data.openedTablesPerSec > 1 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'mysql.opened_resources.table', label: 'Opened tables', unit: '/s' })} />
-            <Stat label="Buffer pool usage" value={`${data.bufferPool.usagePct.toFixed(1)}%`}
-              sub={`${data.bufferPool.dirtyPct.toFixed(1)}% dirty`}
+            <Stat label="Buffer pool usage" value={fmtPct(data.bufferPool.usagePct, 1)}
+              sub={`${fmtPct(data.bufferPool.dirtyPct, 1)} dirty`}
               tone={data.bufferPool.usagePct >= 95 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'mysql.buffer_pool.pages.data', label: 'Buffer pool pages' })} />
             <Stat label="Tmp disk tables/s" value={data.tmpDiskTablesPerSec.toFixed(2)}

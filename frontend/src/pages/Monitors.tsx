@@ -8,7 +8,7 @@ import {
   useMonitors, useMonitorTimeline,
   useCreateMonitor, useUpdateMonitor, useDeleteMonitor,
 } from '@/lib/queries';
-import { tsLong } from '@/lib/utils';
+import { tsLong, fmtPct } from '@/lib/utils';
 import type { Monitor, MonitorRow, MonitorStats, MonitorType } from '@/lib/types';
 import { QueryError } from '@/components/QueryError';
 import { readState } from '@/lib/readState';
@@ -206,8 +206,8 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
 function UptimeChip({ stats }: { stats: MonitorStats }) {
   const fmt = (v: number) => {
     if (v >= 99.99) return '100%';
-    if (v >= 99)    return `${v.toFixed(2)}%`;
-    return `${v.toFixed(1)}%`;
+    if (v >= 99)    return fmtPct(v, 2);
+    return fmtPct(v, 1);
   };
   const tone = (v: number) =>
     v >= 99.9 ? 'var(--text2)' :

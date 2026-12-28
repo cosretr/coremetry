@@ -133,7 +133,7 @@ describe('/traces "Last ⇥" — ters kipte konum SONDAN yazılır (v0.10.831)',
     expect(pager().textContent).toContain('Page');
     expect(pager().querySelector('input')!.value).toBe('1');
 
-    await click(pagerBtn('Last ⇥'));
+    await click(pagerBtn('Son ⇥'));
 
     // Sıra gerçekten döndü (827 sonrası bu KISIM zaten doğruydu).
     expect(new URLSearchParams(window.location.search).get('order')).toBe('asc');
@@ -145,7 +145,7 @@ describe('/traces "Last ⇥" — ters kipte konum SONDAN yazılır (v0.10.831)',
 
   it('Next konumu SONDAN ilerletir, Prev geri getirir', async () => {
     await mountTraces('/traces');
-    await click(pagerBtn('Last ⇥'));
+    await click(pagerBtn('Son ⇥'));
     expect(pager().textContent).toContain('Son sayfa');
 
     await click(pagerBtn('Next'));
@@ -190,10 +190,10 @@ describe('/traces "Last ⇥" — ters kipte konum SONDAN yazılır (v0.10.831)',
     expect(pager().textContent).toContain('Son sayfa');
     // Tek bitiş düğmesi: sayısal "Last ⇥" sıçraması ters kipte çizilmez.
     const endButtons = [...pager().querySelectorAll('button')]
-      .map(b => b.textContent ?? '').filter(t => t.includes('⇤ First') || t.includes('Last ⇥'));
-    expect(endButtons).toEqual(['⇤ First']);
+      .map(b => b.textContent ?? '').filter(t => t.includes('⇤ İlk') || t.includes('Last ⇥') || t.includes('Son ⇥'));
+    expect(endButtons).toEqual(['⇤ İlk']);
 
-    await click(pagerBtn('⇤ First'));
+    await click(pagerBtn('⇤ İlk'));
     // Sıra düzeldi, sayfa başa döndü — "sondan 6." gibi bir yere düşmedi.
     expect(new URLSearchParams(window.location.search).get('order')).toBe(null);
     expect(new URLSearchParams(window.location.search).get('page')).toBe(null);
@@ -202,8 +202,8 @@ describe('/traces "Last ⇥" — ters kipte konum SONDAN yazılır (v0.10.831)',
 
   it('"⇤ First" ileri kipe döner: numara kutusu geri gelir', async () => {
     await mountTraces('/traces');
-    await click(pagerBtn('Last ⇥'));
-    await click(pagerBtn('⇤ First'));
+    await click(pagerBtn('Son ⇥'));
+    await click(pagerBtn('⇤ İlk'));
     expect(new URLSearchParams(window.location.search).get('order')).toBe(null);
     expect(pager().textContent).toContain('Page');
     expect(pager().querySelector('input')!.value).toBe('1');
@@ -226,7 +226,7 @@ describe('/traces bayat ?s_traces-list — bilinmeyen kolon kimliği (v0.10.831)
 
   it('bilinmeyen kimlikle gelen sayfada da "Last ⇥" çalışır', async () => {
     await mountTraces('/traces?s_traces-list=startTime.desc');
-    await click(pagerBtn('Last ⇥'));
+    await click(pagerBtn('Son ⇥'));
     expect(new URLSearchParams(window.location.search).get('order')).toBe('asc');
     expect(pager().textContent).toContain('Son sayfa');
   });

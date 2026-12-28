@@ -8,6 +8,7 @@
 // kritik alarm > sağlıklı (yalnız uyarı düzeyi alarm kartı sağlıksız yapmaz;
 // sayısı Alerts kutusunda görünür).
 import { fmtBytes } from '@/lib/utils';
+import { decimal } from '@/lib/format/number';
 import { trPoss, trPossLoc } from '@/lib/trSuffix';
 import { safePct } from './thresholds';
 import { t, tf, fmtPctLang, type Lang } from '@/lib/i18n';
@@ -57,10 +58,9 @@ export function nodeSchedLine(cordoned: number | undefined, tainted: number | un
   return parts.join(' · ');
 }
 
-// Çekirdek sayısı: 10'un altında bir ondalık (2.4), üstünde tam sayı (148).
-function fmtCoreCount(v: number): string {
-  if (v >= 10) return String(Math.round(v));
-  return String(Math.round(v * 10) / 10);
+// Çekirdek sayısı: 10'un altında bir ondalık (2,4), üstünde tam sayı (148).
+function fmtCoreCount(v: number, lang: Lang): string {
+  return decimal(v >= 10 ? Math.round(v) : Math.round(v * 10) / 10, lang);
 }
 // v0.10.2186 — yüzde biçimi dile göre: TR "%46", EN "46%".
 const pctText = (used: number, cap: number, lang: Lang) => fmtPctLang(Math.round(safePct(used, cap) ?? 0), lang);
@@ -70,8 +70,8 @@ const pctText = (used: number, cap: number, lang: Lang) => fmtPctLang(Math.round
 export function cpuUsageText(usedCores?: number, capacityCores?: number, lang: Lang = 'tr'): string | null {
   if (usedCores == null) return null;
   const unit = t('clusters.cores', lang);
-  if (!capacityCores || capacityCores <= 0) return `${fmtCoreCount(usedCores)} ${unit}`;
-  return `${fmtCoreCount(usedCores)} / ${fmtCoreCount(capacityCores)} ${unit} · ${pctText(usedCores, capacityCores, lang)}`;
+  if (!capacityCores || capacityCores <= 0) return `${fmtCoreCount(usedCores, lang)} ${unit}`;
+  return `${fmtCoreCount(usedCores, lang)} / ${fmtCoreCount(capacityCores, lang)} ${unit} · ${pctText(usedCores, capacityCores, lang)}`;
 }
 
 /** "922 GiB / 1.28 TiB · %72"; birim aynıysa "118 / 384 GiB · %31"; kapasite yoksa "118 GiB". */

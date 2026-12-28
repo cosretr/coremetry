@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/DataTable';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { api } from '@/lib/api';
-import { fmtNs } from '@/lib/utils';
+import { fmtNs, fmtPct } from '@/lib/utils';
 import type { SpanRow, TraceDetailResponse } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
 import { useT } from '@/lib/i18n';
@@ -414,7 +414,7 @@ function AlignedDiff({ aQ, bQ }: {
                   <DataTableCell dt={dt} col="delta" row={p}
                     value={delta == null ? null : `${delta >= 0 ? '+' : '−'}${fmtNs(Math.abs(delta))}`} />
                   <DataTableCell dt={dt} col="pct" row={p}
-                    value={p.pctChange == null ? null : `${p.pctChange >= 0 ? '+' : ''}${(p.pctChange * 100).toFixed(0)}%`} />
+                    value={p.pctChange == null ? null : `${p.pctChange >= 0 ? '+' : ''}${fmtPct(p.pctChange * 100, 0)}`} />
                   <DataTableCell dt={dt} col="path" row={p} value={p.pathLabel}>
                     {p.pathLabel}
                     {isOnlyA && (

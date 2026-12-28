@@ -19207,6 +19207,19 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Süreler 10 saniyede kalır:** orta yoğunlukta endpoint saniyede 17 çağrı alıyor; o saniyenin p99'u tek çağrıdır. Hata yüzdesi saniyede 50 çağrının altında yine 10 saniyede.
 - **Sınırlar:** saniyede 5 çağrının altı ("sparse"), 20M satır, 3 sn ya da 200 çağıranın üstü ("heavy") → seri boş döner, sayfa 10 saniyelik kendi serisini çizer. Grafik başlığı kovayı yazar.
 - **Kapsam dışı:** SQL ifadesi, dış host, mesajlaşma 10 saniyede; cluster süzgeci, şekil grubu ve kıyas açıkken de. Servis sayfasında metrik kaynağı (varsayılan) kendi gönderim aralığındadır, saniyelik olamaz.
+## 2026-12-28 — Sekiz görünüm düzeltmesi: tek sayı yazımı, topolojide tek eşik
+- **Operatör:** 59 sayfa tarayıcıda gezildi, sekiz bulgu bildirildi, "Sekizini de düzelt".
+- **Sayı (A7 tamamlandı):** yüzde `fmtPct`, süre `fmtMs` (`lib/format`, `lib/utils`'ten de gelir); elle yazılmış ~200 yer geçti. Grafikler de aynı yazımda: `fmtSmart` (ms, s, %) ve Grafana
+  biçimleyicisinin çıktısı (`lib/chart/localizeDisplay`): TR "%2,86", "19,7 ms". Eksen birimi bitişik kalır (34 px oluk). HTTP sekmesinin `fmtCompact`'ı ortak `compact`'a bağlandı:
+  Intl'in "21,9 B"si milyar okunuyordu, artık "21,9 bin". Metrics ve Explore'un kendi biçimleyicilerine dokunulmadı.
+- **Topoloji:** kenar, kutu ve etiket `errorTone` kullanır (≥ %5 kırmızı, ≥ %1 sarı). v0.10.2491'in "≥ %1 kırmızı" kenarı, lejantı ve kutunun noktasıyla çelişiyordu; bu kararı değiştirir.
+  Dakikada 10'un altı ondalıklı yazılır ("0,3/dk"), yalnız gerçek sıfır "0". Açıklama tuvalin üstünden (?) balonuna taşındı.
+- **Saat:** Trace, Log ve Dashboard listeleri `tsCompact` basar (yıl yok, saniye var; tam damga ipucunda). `tsCompact` yılı takvim yılına göre değil 180 güne göre atar: yılbaşında dünün kaydı uzun biçime
+  dönüp kırpılıyordu.
+- **Tablolar:** sorgu listesinde SQL en az 352 px (darda önce P50 gizlenir), Endpoints çağrı sütunu ve Messaging başlıkları kesilmez, grafik lejantında seri adı kısalır sayılar kesilmez, HTTP sekmesi 2 × 2.
+- **Topic sayfası:** Kafka metriği yoksa Genel sekmesi trace tarafını çizer.
+- **Dil:** Endpoints, sorgu listesi ve ifade, topoloji, Clusters, Dashboards, kayıtlı görünümler, ortam seçici katalogdan okunur. Settings'te yalnız menü ve Anomali sayfası: operatör bunları saydı, öteki
+  yönetim ekranları A6'daki gibi çevrilmez.
 
 ## 2026-12-28 — P1 giriş kuralı açık, gerisi Kronik
 - **Operatör:** "Aç" (2026-12-27'deki yalnız sayım kararının devamı). Kural aynı; artık önceliği belirler.

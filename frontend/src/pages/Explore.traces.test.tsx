@@ -136,8 +136,8 @@ describe('Explore: sıçrama ve trace\'ler', () => {
     await open();
     await until(() => chart().onBucketClick, 'grafik');
     await act(async () => { chart().onBucketClick!(T0 + 9 * MIN, T0 + 10 * MIN); });
-    expect([...at('point-strip')!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['west · 80ms', 'east · 11ms', '✕']);
-    await click(btn('west · 80ms'));
+    expect([...at('point-strip')!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['west · 80 ms', 'east · 11 ms', '✕']);
+    await click(btn('west · 80 ms'));
     await until(() => named('traces').length > 0, 'trace okuması');
     expect(named('traces').at(-1)!.arg).toMatchObject({ from: T0 + 9 * MIN, to: T0 + 10 * MIN });
   }, 30000);

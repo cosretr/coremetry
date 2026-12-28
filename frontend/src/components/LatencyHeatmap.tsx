@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { LatencyHeatmap as Heatmap } from '@/lib/types';
 import { fmtSmart } from '@/lib/chartFmt';
 import { chartMonoFont } from '@/lib/chart/resolveVar';
-import { fmtClock } from '@/lib/utils';
+import { fmtClock, fmtPct } from '@/lib/utils';
 import { useThemeTick } from '@/lib/useThemeTick'; // v0.10.505 (D8)
 import { DEFAULT_RAMP_TOKENS, densityRamp, heatmapTimeLabel, type RampTokens } from '@/lib/chart/heatmapRamp';
 // v0.9.948 (UX denetimi D5 / Ö26) — paylaşılan crosshair kanalı.
@@ -477,7 +477,7 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
   // surface a small tag so the operator knows the cell counts
   // are extrapolated (×1/samplingRate). Shape stays accurate.
   const samplingRate = data.samplingRate ?? 1;
-  const sampledTag = samplingRate < 1 ? `Sampled at ${(samplingRate * 100).toFixed(0)}%` : null;
+  const sampledTag = samplingRate < 1 ? `Sampled at ${fmtPct(samplingRate * 100, 0)}` : null;
 
   return (
     <div ref={containerRef}

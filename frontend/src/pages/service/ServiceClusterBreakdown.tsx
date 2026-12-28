@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Sparkline } from '@/components/Sparkline'; // v0.10.883
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtMs, fmtPct } from '@/lib/utils';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/lib/dataTable';
 import { TableViewBar } from '@/components/coremetry/TableViewBar';
@@ -133,12 +133,12 @@ export function ServiceClusterBreakdown({ service, range }: {
       );
       case 'errRate': {
         const errCls = c.errorRate > 5 ? 'err' : c.errorRate > 0 ? 'warn' : 'gray'; // v0.10.929 (K5)
-        return <td key={id} className="num"><span className={`badge b-${errCls}`}>{c.errorRate.toFixed(2)}%</span></td>;
+        return <td key={id} className="num"><span className={`badge b-${errCls}`}>{fmtPct(c.errorRate, 2)}</span></td>;
       }
-      case 'avg': return <td key={id} className="num">{c.avgDurationMs.toFixed(1)}ms</td>;
-      case 'p50': return <td key={id} className="num">{c.p50DurationMs != null ? `${c.p50DurationMs.toFixed(1)}ms` : '—'}</td>;
-      case 'p95': return <td key={id} className="num">{c.p95DurationMs != null ? `${c.p95DurationMs.toFixed(1)}ms` : '—'}</td>;
-      case 'p99': return <td key={id} className="num">{c.p99DurationMs.toFixed(1)}ms</td>;
+      case 'avg': return <td key={id} className="num">{fmtMs(c.avgDurationMs)}</td>;
+      case 'p50': return <td key={id} className="num">{c.p50DurationMs != null ? fmtMs(c.p50DurationMs) : '—'}</td>;
+      case 'p95': return <td key={id} className="num">{c.p95DurationMs != null ? fmtMs(c.p95DurationMs) : '—'}</td>;
+      case 'p99': return <td key={id} className="num">{fmtMs(c.p99DurationMs)}</td>;
       case 'pods': return (
         <td key={id}>
           {thanosSet.has(c.cluster) ? (

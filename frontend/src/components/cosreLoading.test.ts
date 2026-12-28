@@ -19,7 +19,8 @@ describe('CoSRE explain loading state (v0.10.152)', () => {
   it('PageLoader reuses LoaderMark (single mark, no drift)', () => {
     const src = readFileSync(join(__dirname, 'Spinner.tsx'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
     expect((src.match(/opentelemetry\.svg/g) ?? []).length).toBe(1);
-    expect(src).toMatch(/<LoaderMark label=\{label \?\? 'Loading'\} \/>/);
+    expect(src).toContain("const text = label ?? t('dataTable.state.loading', lang);");
+    expect(src).toContain('<LoaderMark label={text} />');
     // v0.10.155 — lg etiket büyük harfe ÇEVRİLMEZ ("CoSRE düşünüyor…").
     expect(src).toMatch(/textTransform: size === 'lg' \? 'none' : 'uppercase'/);
   });

@@ -7,7 +7,7 @@ import { MultiLineChart } from '@/components/MultiLineChart';
 import { ServiceTimeline } from '@/components/traces/ServiceTimeline';
 import { TraceLogList, severityBuckets } from '@/components/traces/TraceLogList';
 import { api } from '@/lib/api';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtMs } from '@/lib/utils';
 import { logsHref } from '@/lib/logsUrl';
 import { traceHref } from '@/lib/traceHref';
 import { servicePivotHref } from '@/pages/explore/urlCodec';
@@ -277,7 +277,7 @@ function TraceLens({ ctx }: { ctx: CorrelationContext; onReAnchor: (a: PivotAnch
         <>
           <div className="grid-4" style={{ display: 'grid', gap: 10, marginBottom: 10 }}>
             <KPI label="Root op" value={t.rootName} sub={t.service} small />
-            <KPI label="Duration" value={`${t.durationMs.toFixed(0)} ms`} />
+            <KPI label="Duration" value={fmtMs(t.durationMs)} />
             <KPI label="Spans" value={fmtNum(t.spanCount)} sub={`${t.services.length} services`} />
             <KPI label="Errors" value={fmtNum(t.errSpans)} cls={t.errSpans > 0 ? 'err' : ''} />
           </div>
@@ -485,7 +485,7 @@ function MetricsLens({ ctx, onReAnchor }: { ctx: CorrelationContext; onReAnchor:
             </span>
           )}
           {ctx.exemplar.durationNs > 0 && (
-            <span style={{ color: 'var(--text3)' }}>{(ctx.exemplar.durationNs / 1e6).toFixed(0)}ms</span>
+            <span style={{ color: 'var(--text3)' }}>{fmtMs(ctx.exemplar.durationNs / 1e6)}</span>
           )}
           {/* v0.10.924 — buton bütünlüğü Faz 2: → Button accent sm (vurgulu ama
               birincil değil); satır-içi stil yalnız yerleşim (sağa it). */}

@@ -83,6 +83,6 @@ describe('/traces ters sıra konum göstergesi (v0.10.831)', () => {
     expect(readFileSync(resolve(__dirname, '../lib/i18n.tr.ts'), 'utf8')).toContain("'trc.pager.reverseTip': 'Liste ters sıralı");
     expect(traces).not.toContain('pageLabel=');
     // Konum ile bitiş düğmesi AYNI koşulu okur (ikisi de ters sırayı tarif eder).
-    expect(traces).toContain("endLabel={order === 'desc' ? 'Last ⇥' : '⇤ First'}");
+    expect(traces).toContain("endLabel={tl(order === 'desc' ? 'trc.pager.last' : 'trc.pager.first', lang)}");
   });
 });

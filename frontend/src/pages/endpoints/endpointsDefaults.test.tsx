@@ -156,20 +156,20 @@ describe('/endpoints varsayılan kolonlar + sıra (v0.10.1348)', () => {
     expect(labels).not.toContain('P95');
     expect(labels).not.toContain('P90');
     expect(labels).not.toContain('P99 Δ');
-    for (const l of ['Service', 'Path', 'Method', 'Calls', 'Error rate', 'Status', 'Avg', 'P50', 'P99', 'Traces']) {
+    for (const l of ['Servis', 'Path', 'Metot', 'Çağrı', 'Hata %', 'Durum', 'Ort.', 'P50', 'P99', "Trace'ler"]) {
       expect(labels).toContain(l);
     }
     expect(lastFetch()).toMatchObject({ sort: 'calls', dir: 'desc' });
-    expect(host!.textContent).toContain('Top 1 by calls');
+    expect(host!.textContent).toContain('İlk 1, sıralama: çağrı');
     expect(host!.textContent).not.toContain('aday havuzu');
-    const callsTh = [...host!.querySelectorAll('thead th')].find(th => th.textContent?.includes('Calls'))!;
+    const callsTh = [...host!.querySelectorAll('thead th')].find(th => th.textContent?.includes('Çağrı'))!;
     expect(callsTh.getAttribute('aria-sort')).toBe('descending');
   });
 
   it('Columns seçicisi P95 ve P99 Δ\'yı (işaretsiz) sunar; açınca kolon gelir', async () => {
     await mount('/endpoints?range=1h');
-    const btn = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Columns'))!;
-    expect(btn.textContent).toContain('(6 hidden)');
+    const btn = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Kolonlar'))!;
+    expect(btn.textContent).toContain('(6 gizli)');
     await act(async () => { btn.click(); });
     const box = (label: string) => [...host!.querySelectorAll('label')]
       .find(l => l.textContent?.trim() === label)?.querySelector('input') as HTMLInputElement | undefined;
@@ -184,7 +184,7 @@ describe('/endpoints varsayılan kolonlar + sıra (v0.10.1348)', () => {
 
   it('"Worst by impact" davranışı değişmedi', async () => {
     await mount('/endpoints?range=1h');
-    const btn = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Worst by impact'))!;
+    const btn = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Etkiye göre en kötü'))!;
     await act(async () => { btn.click(); });
     await settle();
     expect(lastFetch()).toMatchObject({ sort: 'impact', dir: 'desc' });
@@ -235,11 +235,11 @@ describe('/endpoints başlık ↔ gövde hizası + Method rozeti (v0.10.1348)', 
       expect(tds.length).toBe(ths.length);
       const at = (label: string) => ths.findIndex(th => thLabel(th) === label);
       expect(tds[at('Path')].textContent).toBe('/ACMWeb/api/allocate');
-      expect(tds[at('Method')].textContent).toBe('POST');
-      expect(tds[at('Calls')].textContent).toContain('1.4K');
-      expect(tds[at('Error rate')].textContent).toContain('0.00%');
+      expect(tds[at('Metot')].textContent).toBe('POST');
+      expect(tds[at('Çağrı')].textContent).toContain('1.4K');
+      expect(tds[at('Hata %')].textContent).toContain('0.00%');
       expect(tds[at('P50')].textContent).toContain('10');
-      expect(tds[at('Traces')].textContent).toContain('Traces');
+      expect(tds[at("Trace'ler")].textContent).toContain('Trace →');
     }
     return ths;
   };
@@ -247,7 +247,7 @@ describe('/endpoints başlık ↔ gövde hizası + Method rozeti (v0.10.1348)', 
   it('servis süzgeci yok: Service kolonu başlıkta ve gövdede birlikte', async () => {
     await mount('/endpoints?range=1h');
     const ths = assertAligned();
-    const i = ths.findIndex(th => th.textContent?.trim().startsWith('Service'));
+    const i = ths.findIndex(th => th.textContent?.trim().startsWith('Servis'));
     expect(i).toBeGreaterThan(0);
     expect(dataRows()[0].querySelectorAll('td')[i].textContent).toBe('acm-order-quote-allocation-prod');
   });
@@ -255,7 +255,7 @@ describe('/endpoints başlık ↔ gövde hizası + Method rozeti (v0.10.1348)', 
   it('servis süzgeci seçili: Service başlıkta da gövdede de YOK (prod kayması)', async () => {
     await mount('/endpoints?range=1h&service=acm-order-quote-allocation-prod');
     const ths = assertAligned();
-    expect(ths.some(th => th.textContent?.trim().startsWith('Service'))).toBe(false);
+    expect(ths.some(th => th.textContent?.trim().startsWith('Servis'))).toBe(false);
     expect(dataRows()[0].textContent).not.toContain('acm-order-quote-allocation-prod');
   });
 

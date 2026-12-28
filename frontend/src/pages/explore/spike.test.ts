@@ -69,7 +69,7 @@ describe('cümle', () => {
   it('en çok payı olan değer ve payı yazılır; ikinci satır iki aralığın değerini verir', () => {
     const a = say(res({ 'cluster.resolved': [row('west', 81), row('east', 19)], 'service.name': [row('cart', 55), row('auth', 45)] }));
     expect(a.title).toBe('Artışın %81 kadarı tek yerden geliyor: cluster west.');
-    expect(a.detail).toContain('başarılı isteklerin ortalama süresi 400ms');
+    expect(a.detail).toContain('başarılı isteklerin ortalama süresi 400 ms');
     expect(a.leads.map(l => l.value)).toEqual(['west', 'cart']);
   });
   it('🔴 dağınık fark tek yere yazılmaz; fark yoksa ve kayıt azsa öyle yazılır', () => {

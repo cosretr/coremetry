@@ -103,7 +103,8 @@ export function findBackLinks(file: string, raw: string): BackLinkSite[] {
     const body = inner.replace(/\{'[^']*'\}/g, ' ').trim();
     const marks: string[] = [];
     if (body.startsWith('←')) marks.push('arrow');
-    if (/back to/i.test(body)) marks.push('wording');
+    // Metin katalogdaysa sözcük kaynakta görünmez: `….back…` anahtarı aynı işarettir.
+    if (/back to/i.test(body) || /\bt[ln]?\(\s*'[\w.]*\.back[A-Z']/.test(body)) marks.push('wording');
     if (/<ArrowLeft\b/.test(body)) marks.push('icon');
     if (after.includes('›')) marks.push('crumb');
     if (!marks.length) continue;

@@ -127,6 +127,10 @@ export function escapeHTML(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+// Etkin dilde yüzde ve süre (A7).
+export { fmtPct } from './format/percent';
+export { fmtMs } from './format/duration';
+
 // Binary unit formatter — KiB / MiB / GiB / TiB. Hoisted from
 // ServiceInfra.tsx where it was duplicated locally; the
 // cardinality page also needs it for column-bytes columns.

@@ -88,7 +88,7 @@ describe('TrendSpark kova okuması (v0.10.1059)', () => {
     expect(ro!.querySelector('.ov-tt-t')!.textContent).toBe('02.10.2026 21:30 – 21:32');
     const rows = [...ro!.querySelectorAll('.ov-tt-r')].map(r => r.textContent);
     // calls 130+131, errors 1+1, p99 max(40, 41)
-    expect(rows).toEqual(['Calls261', 'Errors2', 'P9941ms']);
+    expect(rows).toEqual(['Calls261', 'Errors2', 'P9941 ms']);
     expect(ro!.querySelector('.ov-tt-hint')!.textContent).toBe('tıkla: grafik');
     // Kırpılamaz: satırın/hücrenin torunu değil, body'nin çocuğu.
     expect(host.querySelector('tr')!.contains(ro)).toBe(false);
@@ -132,7 +132,7 @@ describe('OperationsTable trend hücresi (v0.10.1059)', () => {
 
   it('trend düğmesi ve ataları yerel title taşımaz; okuma tek ve satır dışında', () => {
     renderTable();
-    const btn = host.querySelector<HTMLButtonElement>('button[aria-label="GET /api/items — trend grafiğini aç"]')!;
+    const btn = host.querySelector<HTMLButtonElement>('button[aria-label="GET /api/items — open the trend chart"]')!;
     expect(btn, 'trend düğmesi bulunamadı').not.toBeNull();
     for (let el: HTMLElement | null = btn; el && el !== host; el = el.parentElement) {
       expect(el.getAttribute('title') ?? '', `${el.tagName} title`).toBe('');
@@ -143,7 +143,7 @@ describe('OperationsTable trend hücresi (v0.10.1059)', () => {
     move(svg, 80);
     const ro = readout()!;
     expect(ro.textContent).toContain('02.10.2026 21:30 – 21:32');
-    expect(ro.textContent).toContain('tıkla: grafik');
+    expect(ro.textContent).toContain('click: chart');
     expect(btn.closest('tr')!.contains(ro)).toBe(false);
     expect(document.body.querySelectorAll('.spark-readout').length).toBe(1);
     leave(svg);
@@ -151,9 +151,9 @@ describe('OperationsTable trend hücresi (v0.10.1059)', () => {
 
   it('tık davranışı aynı: trend düğmesi detay panelini açar', () => {
     renderTable();
-    const btn = host.querySelector<HTMLButtonElement>('button[aria-label="POST /api/orders — trend grafiğini aç"]')!;
+    const btn = host.querySelector<HTMLButtonElement>('button[aria-label="POST /api/orders — open the trend chart"]')!;
     act(() => { btn.click(); });
-    expect(host.textContent).toContain('kapat');
+    expect(host.textContent).toContain('close');
   });
 
   it('"All" satırı aynı okumayı alır, yerel <title> basmaz', () => {
@@ -166,7 +166,7 @@ describe('OperationsTable trend hücresi (v0.10.1059)', () => {
     expect(ro, 'All satırı okuması açılmadı').not.toBeNull();
     expect(ro.querySelector('.ov-tt-t')!.textContent).toBe('02.10.2026 21:00 – 21:01');
     const rows = [...ro.querySelectorAll('.ov-tt-r')].map(r => r.textContent);
-    expect(rows).toEqual(['Calls (2 op)200', 'Errors2', 'P99 (op maks.)10ms']);
+    expect(rows).toEqual(['Calls (2 op)200', 'Errors2', 'P99 (op max)10 ms']);
     expect(svg.closest('tr')!.contains(ro)).toBe(false);
   });
 });

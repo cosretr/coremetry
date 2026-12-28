@@ -8,6 +8,7 @@
 // arşivden gelen etiketsiz listeyi de aynı kurala oturtur: hedef (ref, yoksa
 // doküman adı) başına tek çip, sıra ilk görülme, etiket "Kaynak N".
 
+import { fmtPct } from '@/lib/utils';
 import type { RagSource } from '@/lib/types';
 import { isSafeAppPath } from '@/lib/safeAppPath';
 
@@ -61,7 +62,7 @@ export function sourceChips(sources: readonly RagSource[] | undefined): SourceCh
     key: c.key,
     label: `Kaynak ${i + 1}`,
     href: c.href,
-    title: `${c.doc} §${c.sections.join(', §')} · benzerlik ${(c.score * 100).toFixed(0)}%`,
+    title: `${c.doc} §${c.sections.join(', §')} · benzerlik ${fmtPct(c.score * 100, 0)}`,
     n: i + 1,
     name: c.doc.startsWith(WIKI_PREFIX) ? c.doc.slice(WIKI_PREFIX.length) : c.doc,
     host: hostOfRef(c.href),

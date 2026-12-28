@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Columns3 } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { t, tf, useLang } from '@/lib/i18n';
 
 // ColumnToggle — "Columns" affordance for /endpoints (v0.8.574, audit
 // seçenek 3): a checkbox popover over the FIXED column schema, unlike
@@ -17,6 +18,7 @@ export function ColumnToggle({ columns, visible, onChange }: {
   visible: Set<string>;
   onChange: (next: Set<string>) => void;
 }) {
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -43,9 +45,9 @@ export function ColumnToggle({ columns, visible, onChange }: {
     <div ref={ref} style={{ position: 'relative', display: 'inline-block' }}>
       <Button variant="secondary" size="sm"
         onClick={() => setOpen(o => !o)}
-        title="Show / hide table columns (persists in the URL)">
+        title={t('ep.cols.title', lang)}>
         <Columns3 size={12} strokeWidth={1.75} />
-        Columns{hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ''}
+        {t('columnsMenu.trigger', lang)}{hiddenCount > 0 ? ` ${tf('ep.cols.hidden', lang, { v: hiddenCount })}` : ''}
       </Button>
       {open && (
         <div style={{
@@ -74,7 +76,7 @@ export function ColumnToggle({ columns, visible, onChange }: {
             <div style={{ borderTop: '1px solid var(--divider)', marginTop: 6, paddingTop: 6 }}>
               <Button variant="ghost" size="sm" style={{ width: '100%' }}
                 onClick={() => onChange(new Set(columns.map(c => c.id)))}>
-                Show all
+                {t('excl.focus.showAll', lang)}
               </Button>
             </div>
           )}

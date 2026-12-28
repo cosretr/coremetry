@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Traces.savedViewsReach.test.tsx — v0.10.1524 (operatör, prod /traces ekranı,
-// 2026-10-24: "Default p99 olsun; 'Saved: (none yet — Save current view…) +
+// 2026-10-24: "Default p99 olsun; 'Saved: (henüz yok — Save current view…) +
 // Save current view' satırı kalksın, gereksiz yer alıyor."). GERÇEK sayfa
 // monte edilir (yalnız `@/lib/api` sahte; Traces.traceIdBox deseni).
 // Ölçülenler:
@@ -125,8 +125,8 @@ describe('/traces — varsayılan yanıt-süresi istatistiği avg (v0.10.2477; �
   it('?rt yok → seçici avg, başlık "AVG", şerit isteği avg + ince çizgi bütçesi; URL\'ye rt yazılmaz', async () => {
     await mountTraces('/traces');
     expect(checkedStat()).toBe('avg');
-    expect(document.body.textContent).not.toContain('P99 AVG');
-    expect(document.body.textContent).not.toContain('MEDIAN AVG');
+    expect(document.body.textContent).not.toContain('P99 ORT.');
+    expect(document.body.textContent).not.toContain('MEDYAN ORT.');
     expect(m.batchAggs.length).toBeGreaterThan(0);
     expect(new Set(m.batchAggs)).toEqual(new Set(['avg']));
     // v0.10.2477 — çizgi kendi (ince) çözünürlüğünde: bütçe [120, 240].
@@ -139,7 +139,7 @@ describe('/traces — varsayılan yanıt-süresi istatistiği avg (v0.10.2477; �
   it('eski ?rt=p99 linki p99 açar ("P99 AVG", istek p99) ve URL\'de kalır', async () => {
     await mountTraces('/traces?rt=p99');
     expect(checkedStat()).toBe('p99');
-    expect(document.body.textContent).toContain('P99 AVG');
+    expect(document.body.textContent).toContain('P99 ORT.');
     expect(m.batchAggs.at(-1)).toBe('p99');
     expect(new URLSearchParams(window.location.search).get('rt')).toBe('p99');
   });
@@ -147,7 +147,7 @@ describe('/traces — varsayılan yanıt-süresi istatistiği avg (v0.10.2477; �
   it('açık ?rt=p50 / ?rt=p95 varsayılanı yener ve URL\'de kalır', async () => {
     await mountTraces('/traces?rt=p50');
     expect(checkedStat()).toBe('p50');
-    expect(document.body.textContent).toContain('MEDIAN AVG');
+    expect(document.body.textContent).toContain('MEDYAN ORT.');
     expect(m.batchAggs.at(-1)).toBe('p50');
     expect(new URLSearchParams(window.location.search).get('rt')).toBe('p50');
     act(() => { root?.unmount(); }); host?.remove(); m.batchAggs = [];
@@ -172,10 +172,10 @@ describe('/traces — kayıtlı görünümler tek "Saved ▾" menüsünde (v0.10
   it('ayrı "Saved:" satırı yok; Saved ▾ filtre satırının sağ kümesinde Reset / CSV yanında (liste şablonu FAZ 4)', async () => {
     await mountTraces('/traces');
     const txt = document.body.textContent ?? '';
-    expect(txt).not.toContain('Saved:');
+    expect(txt).not.toContain('Kayıtlı:');
     // boş-durum cümlesi 0 tıkta görünmez (yalnız menünün içinde)
-    expect(txt).not.toContain('(none yet');
-    expect(buttons().some(b => b.textContent === '＋ Save current view')).toBe(false);
+    expect(txt).not.toContain('(henüz yok');
+    expect(buttons().some(b => b.textContent === '＋ Bu görünümü kaydet')).toBe(false);
     const sb = savedBtn();
     expect(sb).toBeTruthy();
     // Saved ▾ `saved` yuvasında; Reset ve CSV hemen ardından `actions` yuvasında, aynı sağ kümede
@@ -191,11 +191,11 @@ describe('/traces — kayıtlı görünümler tek "Saved ▾" menüsünde (v0.10
   it('Save current view ≤ 1 tık: Saved ▾ → "＋ Save current view…" → ad kutusu', async () => {
     await mountTraces('/traces');
     await click(savedBtn());
-    expect(document.body.textContent).toContain('(none yet');
+    expect(document.body.textContent).toContain('(henüz yok');
     const save = [...document.body.querySelectorAll('[role="menuitem"]')]
-      .find(e => (e.textContent ?? '').includes('Save current view')) as HTMLElement | undefined;
+      .find(e => (e.textContent ?? '').includes('Bu görünümü kaydet')) as HTMLElement | undefined;
     await click(save);
-    expect(document.querySelector('input[aria-label="Saved view name"]')).not.toBeNull();
+    expect(document.querySelector('input[aria-label="Kayıtlı görünüm adı"]')).not.toBeNull();
   });
 
   it('liste + 1-9 kısayolu + ● modified', async () => {
@@ -229,6 +229,6 @@ describe('/traces — kayıtlı görünümler tek "Saved ▾" menüsünde (v0.10
     expect(savedBtn()).toBeTruthy();
     expect(buttons().some(b => b.textContent === 'Sıfırla')).toBe(true);
     expect(document.querySelector('a[href^="/api/traces/export.csv?"]')).not.toBeNull();
-    expect(document.body.textContent).not.toContain('Saved:');
+    expect(document.body.textContent).not.toContain('Kayıtlı:');
   });
 });

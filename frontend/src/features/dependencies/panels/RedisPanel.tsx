@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { Chip } from '@/components/ui/Chip';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtPct } from '@/lib/utils';
 import { useLang } from '@/lib/i18n';
 import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, RedisMetrics } from '@/lib/types';
@@ -56,7 +56,7 @@ export function RedisPanel({ instance, range, onZoom, onZoomReset }: {
               sub={data.clients.blocked > 0 ? `${fmtNum(data.clients.blocked)} blocked` : undefined}
               onClick={() => setDrill({ metric: 'redis.clients.connected', label: 'Clients connected' })} />
             <Stat label="Memory used" value={bytes(data.memory.usedBytes, lang)}
-              sub={data.memory.maxBytes > 0 ? `${data.memory.usagePct.toFixed(1)}% of max` : undefined}
+              sub={data.memory.maxBytes > 0 ? `${fmtPct(data.memory.usagePct, 1)} of max` : undefined}
               tone={data.memory.usagePct >= 90 ? 'err' : data.memory.usagePct >= 75 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'redis.memory.used', label: 'Memory used', unit: 'bytes' })} />
             <Stat label="Fragmentation" value={data.memory.fragmentationRatio.toFixed(2)}
@@ -65,7 +65,7 @@ export function RedisPanel({ instance, range, onZoom, onZoomReset }: {
               onClick={() => setDrill({ metric: 'redis.memory.fragmentation_ratio', label: 'Memory fragmentation ratio' })} />
             <Stat label="Commands/s" value={fmtNum(data.commandsPerSec)}
               onClick={() => setDrill({ metric: 'redis.commands', label: 'Commands', unit: '/s' })} />
-            <Stat label="Hit rate" value={`${data.hitRatePct.toFixed(1)}%`}
+            <Stat label="Hit rate" value={fmtPct(data.hitRatePct, 1)}
               tone={data.hitRatePct < 90 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'redis.keyspace.hits', label: 'Keyspace hits' })} />
             <Stat label="Keys evicted/s" value={data.keysEvictedPerSec.toFixed(2)}

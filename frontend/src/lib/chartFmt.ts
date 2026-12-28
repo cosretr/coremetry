@@ -9,6 +9,8 @@ import { currentTheme } from '@/lib/theme';
 import { expandHex } from '@/lib/chart/resolveVar';
 import { SERIES_PALETTE_SETS, byTheme, type Theme } from '@/lib/themeRegistry';
 import { bytes } from '@/lib/format/bytes';
+import { duration, durationSec } from '@/lib/format/duration';
+import { percent } from '@/lib/format/percent';
 import { activeLang } from '@/lib/format/lang';
 
 // fmtSmart — turns a raw value into a human-readable label,
@@ -26,29 +28,15 @@ export function fmtSmart(v: number | null | undefined, unit?: string): string {
   if (v == null || !isFinite(v)) return '—';
   const u = (unit || '').trim();
 
-  // Time — auto-promote ms → s → m so a 5-minute chart axis
-  // doesn't read "300000ms".
-  if (u === 'ms') {
-    const abs = Math.abs(v);
-    if (abs >= 60_000) return trim(v / 60_000) + 'm';
-    if (abs >= 1_000)  return trim(v / 1_000)  + 's';
-    if (abs >= 10)     return v.toFixed(0)     + 'ms';
-    if (abs >= 1)      return v.toFixed(1)     + 'ms';
-    return v.toFixed(2) + 'ms';
-  }
-
-  if (u === 's') {
-    const abs = Math.abs(v);
-    if (abs >= 60) return trim(v / 60) + 'm';
-    if (abs >= 1)  return trim(v) + 's';
-    return (v * 1000).toFixed(0) + 'ms';
-  }
+  // 2026-12-28 (A7) — süre ve yüzde de sayfa metniyle aynı yazım (lib/format):
+  // TR "19,7 ms" / "%2,86", EN "19.7 ms" / "2.86%". Eskiden grafik ipucu
+  // "20ms" / "2.86%" basarken yanındaki tablo "19,7 ms" / "%2,86" diyordu.
+  if (u === 'ms') return duration(v, activeLang());
+  if (u === 's') return durationSec(v, activeLang());
 
   if (u === '%') {
     const abs = Math.abs(v);
-    if (abs >= 100) return v.toFixed(0) + '%';
-    if (abs >= 10)  return v.toFixed(1) + '%';
-    return v.toFixed(2) + '%';
+    return percent(v, activeLang(), { from: 'pct', digits: abs >= 100 ? 0 : abs >= 10 ? 1 : 2 });
   }
 
   // 2026-12-18 (A7) — bayt MİKTARI tek yoldan: lib/format `bytes` (IEC,
@@ -87,7 +75,8 @@ export function fmtAxisTick(v: number, unit?: string): string {
   if (v === 0) return '0';
   const u = (unit || '').trim();
   if (u === 'ms' || u === 's' || u === '%' || isByteUnit(u)) {
-    return fmtSmart(v, u);
+    // Dar oluk (34 px): eksende birim bitişik ("125ms"), ipucunda boşluklu.
+    return isByteUnit(u) ? fmtSmart(v, u) : fmtSmart(v, u).replace(' ', '');
   }
   const abs = Math.abs(v);
   if (abs >= 1e12) return trim(v / 1e12) + 'T';

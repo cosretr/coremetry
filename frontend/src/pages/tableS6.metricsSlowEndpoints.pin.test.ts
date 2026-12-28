@@ -46,6 +46,6 @@ describe('Endpoints — hata satırında dolgu yok (T9)', () => {
   });
   it('sapmayı Error % rozeti işaretlemeye devam eder', () => {
     expect(src).toContain("const errCls = r.errorRate >= 5 ? 'b-err' : r.errorRate >= 1 ? 'b-warn' : 'b-gray';");
-    expect(src).toContain('<span className={`badge ${errCls}`}>{r.errorRate.toFixed(2)}%</span>');
+    expect(src).toContain('<span className={`badge ${errCls}`}>{fmtPct(r.errorRate, 2)}</span>');
   });
 });

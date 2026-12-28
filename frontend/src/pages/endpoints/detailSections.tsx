@@ -6,7 +6,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps,
 } from '@/components/ui/DataTable';
 import { useEndpointSplit, useEndpointDownstream, useEndpointCallers, useOracleFunctionCodes } from '@/lib/queries';
-import { fmtNum, tsLong } from '@/lib/utils';
+import { fmtNum, tsLong, fmtMs, fmtPct } from '@/lib/utils';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import type { DataTableColumn } from '@/lib/dataTable';
@@ -28,7 +28,16 @@ import { trimHistogram, type EndpointRef } from './endpointParam';
 import { traceHref } from '@/lib/traceHref';
 import { seriesPalette } from '@/lib/chartFmt';
 import { useThemeTick } from '@/lib/useThemeTick';
-import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
+
+// labelled — kolon başlıkları arayüz dilinde: şema İngilizce etiketi taşır, ekrana giden etiket
+// katalogdan. Anahtarı olmayan kolon (P50 / P95 / P99) aynen kalır.
+function labelled<T>(cols: DataTableColumn<T>[], keys: Record<string, string>, lang: Lang): DataTableColumn<T>[] {
+  return cols.map(c => (keys[c.id] ? { ...c, label: t(keys[c.id], lang) } : c));
+}
+const FAILING_TRACE_LABELS: Record<string, string> = {
+  time: 'excAll.col.time', trace: 'trio.col.trace', error: 'aiObs.drawer.error', duration: 'trio.col.dur',
+};
 
 // v0.10.929 (K5) — "Where the time goes" içinde `db` bir KATEGORİ, sapma
 // değil: --warn (uyarı) yerine seri paletinden sabit yuva (mor — mavi
@@ -61,10 +70,7 @@ const DB_SERIES_SLOT = 6;
 // fmtMsShort — log-bin axis labels: µs under 1ms, one decimal under
 // 10ms, whole ms to 1s, seconds above.
 function fmtMsShort(v: number): string {
-  if (v < 1) return `${(v * 1000).toFixed(0)}µs`;
-  if (v < 10) return `${v.toFixed(1)}ms`;
-  if (v < 1000) return `${v.toFixed(0)}ms`;
-  return `${(v / 1000).toFixed(1)}s`;
+  return fmtMs(v < 10 ? Number(v.toPrecision(2)) : v);
 }
 
 // HistogramSection — 1-D latency distribution as plain div bars
@@ -73,42 +79,43 @@ function fmtMsShort(v: number): string {
 // x-scale is time-shaped). Bin i covers (bins[i-1], bins[i]] ms on the
 // heatmap's log grid; native title tooltips carry the exact range.
 export function HistogramSection({ detail }: { detail: EndpointDetail }) {
+  const lang = useLang();
   const h = detail.histogram;
-  const t = useMemo(
+  const hist = useMemo(
     () => (h ? trimHistogram(h.bins, h.counts) : { bins: [], counts: [] }),
     [h],
   );
-  const total = useMemo(() => t.counts.reduce((s, c) => s + c, 0), [t]);
-  const max = useMemo(() => Math.max(...t.counts, 1), [t]);
+  const total = useMemo(() => hist.counts.reduce((s, c) => s + c, 0), [hist]);
+  const max = useMemo(() => Math.max(...hist.counts, 1), [hist]);
   const sampled = h?.samplingRate !== undefined && h.samplingRate > 0 && h.samplingRate < 1;
   return (
     <Card header={
-      <PanelTitle sub="log-bin histogram">
-        Latency distribution
+      <PanelTitle sub={t('ep.hist.sub', lang)}>
+        {t('ep.hist.title', lang)}
         {sampled && (
           <span className="badge b-gray" style={{ fontSize: 9, marginLeft: 6 }}
-            title={`Counts extrapolated from a deterministic 1-in-${Math.round(1 / (h!.samplingRate as number))} trace sample (wide window). Shape is exact.`}>
-            sampled ×{Math.round(1 / (h!.samplingRate as number))}
+            title={tf('ep.hist.sampledTitle', lang, { v: Math.round(1 / (h!.samplingRate as number)) })}>
+            {t('std.sampled', lang)} ×{Math.round(1 / (h!.samplingRate as number))}
           </span>
         )}
       </PanelTitle>
     }>
-      {!h && <SectionUnavailable what="Distribution" />}
-      {h && t.counts.length === 0 && (
-        <div style={{ fontSize: 11, color: 'var(--text3)' }}>No spans in window.</div>
+      {!h && <SectionUnavailable what={t('ep.hist.what', lang)} />}
+      {h && hist.counts.length === 0 && (
+        <div style={{ fontSize: 11, color: 'var(--text3)' }}>{t('ep.hist.empty', lang)}</div>
       )}
-      {h && t.counts.length > 0 && (
+      {h && hist.counts.length > 0 && (
         <>
           <div style={{
             display: 'flex', alignItems: 'flex-end', gap: 2,
             height: 130, padding: '0 2px',
             borderBottom: '1px solid var(--border)',
           }}>
-            {t.counts.map((c, i) => {
-              const lo = i > 0 ? t.bins[i - 1] : 0;
+            {hist.counts.map((c, i) => {
+              const lo = i > 0 ? hist.bins[i - 1] : 0;
               return (
                 <div key={i}
-                  title={`${fmtNum(c)} spans in ${fmtMsShort(lo)} – ${fmtMsShort(t.bins[i])}`}
+                  title={tf('ep.hist.bar', lang, { v: fmtNum(c), a: fmtMsShort(lo), b: fmtMsShort(hist.bins[i]) })}
                   style={{
                     flex: 1, minWidth: 3,
                     height: `${Math.max(c > 0 ? 3 : 0, (c / max) * 100)}%`,
@@ -123,12 +130,12 @@ export function HistogramSection({ detail }: { detail: EndpointDetail }) {
             fontSize: 9, color: 'var(--text3)', fontFamily: 'var(--font-mono)',
             marginTop: 2,
           }}>
-            <span>{fmtMsShort(t.bins.length > 1 ? t.bins[0] : 0)}</span>
-            {t.bins.length > 2 && <span>{fmtMsShort(t.bins[Math.floor(t.bins.length / 2)])}</span>}
-            <span>{fmtMsShort(t.bins[t.bins.length - 1])}</span>
+            <span>{fmtMsShort(hist.bins.length > 1 ? hist.bins[0] : 0)}</span>
+            {hist.bins.length > 2 && <span>{fmtMsShort(hist.bins[Math.floor(hist.bins.length / 2)])}</span>}
+            <span>{fmtMsShort(hist.bins[hist.bins.length - 1])}</span>
           </div>
           <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 4 }}>
-            {fmtNum(total)} spans · log-scale duration bins
+            {tf('ep.hist.foot', lang, { v: fmtNum(total) })}
           </div>
         </>
       )}
@@ -138,6 +145,7 @@ export function HistogramSection({ detail }: { detail: EndpointDetail }) {
 
 // StatusSection — class pills + per-code chips.
 export function StatusSection({ detail }: { detail: EndpointDetail }) {
+  const lang = useLang();
   const st = detail.statusBreakdown;
   const codes = useMemo(() => {
     if (!st) return [];
@@ -159,11 +167,11 @@ export function StatusSection({ detail }: { detail: EndpointDetail }) {
     { label: '5xx', n: st.http5xx, cls: 'b-err', color: 'var(--err)' },
   ].filter(b => b.n > 0) : [];
   return (
-    <Card header={<PanelTitle>Status breakdown</PanelTitle>}>
-      {!st && <SectionUnavailable what="Status breakdown" />}
+    <Card header={<PanelTitle>{t('ep.status.title', lang)}</PanelTitle>}>
+      {!st && <SectionUnavailable what={t('ep.status.title', lang)} />}
       {st && classTotal === 0 && (
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          No http.status_code on this endpoint's spans (non-HTTP / gRPC-only).
+          {t('ep.status.none', lang)}
         </div>
       )}
       {st && classTotal > 0 && (
@@ -187,7 +195,7 @@ export function StatusSection({ detail }: { detail: EndpointDetail }) {
               <span className="mono" style={{
                 flex: '0 0 96px', textAlign: 'right', color: 'var(--text2)',
               }}>
-                {fmtNum(b.n)} · {((b.n / classTotal) * 100).toFixed(1)}%
+                {fmtNum(b.n)} · {fmtPct((b.n / classTotal) * 100, 1)}
               </span>
             </div>
           ))}
@@ -197,7 +205,7 @@ export function StatusSection({ detail }: { detail: EndpointDetail }) {
           }}>
             {codes.map(([code, cnt]) => (
               <span key={code} className="mono"
-                title={`${fmtNum(cnt)} responses with status ${code}`}>
+                title={tf('ep.status.code', lang, { v: fmtNum(cnt), c: code })}>
                 {code}×{fmtNum(cnt)}
               </span>
             ))}
@@ -210,13 +218,14 @@ export function StatusSection({ detail }: { detail: EndpointDetail }) {
 
 // ExceptionsSection — top exception types ON this route's spans.
 export function ExceptionsSection({ detail }: { detail: EndpointDetail }) {
+  const lang = useLang();
   const exs = detail.topExceptions;
   return (
-    <Card header={<PanelTitle sub="on this route's spans">Related exception groups</PanelTitle>}>
-      {!exs && <SectionUnavailable what="Exceptions" />}
+    <Card header={<PanelTitle sub={t('ep.exc.sub', lang)}>{t('ep.exc.title', lang)}</PanelTitle>}>
+      {!exs && <SectionUnavailable what={t('ep.exc.what', lang)} />}
       {exs && exs.length === 0 && (
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          No exceptions recorded on this endpoint's spans in the window.
+          {t('ep.exc.none', lang)}
         </div>
       )}
       {exs && exs.length > 0 && (
@@ -230,21 +239,19 @@ export function ExceptionsSection({ detail }: { detail: EndpointDetail }) {
               </span>
               <Link to={`/problems?tab=open&exception=${encodeURIComponent(ex.fingerprint)}`}
                 className="mono" style={{ color: 'var(--accent2)', flexShrink: 0 }}
-                title={`Open in the Problems inbox (last seen ${tsLong(ex.lastSeenNs)})`}>
+                title={tf('ep.exc.open', lang, { v: tsLong(ex.lastSeenNs) })}>
                 {ex.type}
               </Link>
               <span style={{
                 color: 'var(--text3)', overflow: 'hidden',
                 textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               }} title={ex.message}>
-                {ex.message || '(no message)'}
+                {ex.message || t('ep.exc.noMsg', lang)}
               </span>
             </div>
           ))}
           <div style={{ fontSize: 10, color: 'var(--text3)' }}>
-            Scoped to spans carrying this route (or named exactly like it) —
-            exceptions thrown on unrelated child spans stay under the
-            service's inbox.
+            {t('ep.exc.foot', lang)}
           </div>
         </div>
       )}
@@ -269,8 +276,9 @@ export function FailingTracesSection({ detail }: { detail: EndpointDetail }) {
   const lang = useLang();
   const traces = detail.failingTraces;
   const ex = detail.exemplars;
+  const columns = useMemo(() => labelled(FAILING_TRACE_COLS, FAILING_TRACE_LABELS, lang), [lang]);
   const dt = useDataTable<EndpointFailingTrace>({
-    storageKey: 'endpoint-failing-traces', columns: FAILING_TRACE_COLS,
+    storageKey: 'endpoint-failing-traces', columns,
     rows: traces ?? [], initialSort: { id: 'time', dir: 'desc' },
   });
   // v0.10.954 — tablo standardı T12: bölüm yükü gelmediyse (NULL TOLERANCE:
@@ -281,7 +289,7 @@ export function FailingTracesSection({ detail }: { detail: EndpointDetail }) {
     : { kind: 'empty', message: t('ep.noErrSpans', lang) };
   return (
     <Card header={
-      <PanelTitle sub="worst first" right={
+      <PanelTitle sub={t('ep.fail.sub', lang)} right={
         (ex?.slowTraceId || ex?.errorTraceId) ? (
           <span style={{ fontSize: 11 }}>
             {/* 2026-12-18 (EP-3) — örnek trace'ler spanmetrics_1m'den: method boyutu yok. */}
@@ -289,50 +297,50 @@ export function FailingTracesSection({ detail }: { detail: EndpointDetail }) {
             {ex?.slowTraceId && (
               <Link to={traceHref(ex.slowTraceId)}
                 style={{ color: 'var(--warn)', marginRight: 10 }}
-                title="Slowest trace in the window (metrics-rollup exemplar)">
-                ⚡ slowest trace →
+                title={t('ep.fail.slowTitle', lang)}>
+                {t('ep.fail.slow', lang)}
               </Link>
             )}
             {ex?.errorTraceId && (
               <Link to={traceHref(ex.errorTraceId)}
                 style={{ color: 'var(--err)' }}
-                title="Slowest ERRORED trace in the window (metrics-rollup exemplar)">
-                ✖ worst error →
+                title={t('ep.fail.errTitle', lang)}>
+                {t('ep.fail.err', lang)}
               </Link>
             )}
           </span>
         ) : undefined
-      }>Failing traces</PanelTitle>
+      }>{t('ep.fail.title', lang)}</PanelTitle>
     }>
       <div className="table-wrap">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
           <tbody>
-            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map(t => (
-              <tr key={t.traceId}>
+            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map(ft => (
+              <tr key={ft.traceId}>
                 <td className="mono cell-faint">
-                  {tsLong(t.timeNs)}
+                  {tsLong(ft.timeNs)}
                 </td>
                 <td>
-                  <Link to={traceHref(t.traceId)}
+                  <Link to={traceHref(ft.traceId)}
                     className="mono" style={{ fontSize: 11, color: 'var(--accent2)' }}
-                    title={`Open trace ${t.traceId}`}>
-                    {t.traceId.slice(0, 16)}… →
+                    title={tf('ep.fail.openTrace', lang, { v: ft.traceId })}>
+                    {ft.traceId.slice(0, 16)}… →
                   </Link>
                 </td>
                 {/* v0.10.943 — hata metni satırın asıl içeriği: 11.5px düştü, ikincil ton almadı. */}
-                <td style={{ maxWidth: 0 }} title={t.statusMsg || t.spanName}>
-                  {t.httpStatus ? (
-                    <span className={`badge ${t.httpStatus >= 500 ? 'b-err' : 'b-warn'}`}
+                <td style={{ maxWidth: 0 }} title={ft.statusMsg || ft.spanName}>
+                  {ft.httpStatus ? (
+                    <span className={`badge ${ft.httpStatus >= 500 ? 'b-err' : 'b-warn'}`}
                       style={{ fontSize: 9, marginRight: 6 }}>
-                      {t.httpStatus}
+                      {ft.httpStatus}
                     </span>
                   ) : null}
-                  {t.statusMsg || t.spanName}
-                  {t.errorSpans > 1 ? ` · ${t.errorSpans} error spans` : ''}
+                  {ft.statusMsg || ft.spanName}
+                  {ft.errorSpans > 1 ? ` · ${tf('ep.fail.errSpans', lang, { v: ft.errorSpans })}` : ''}
                 </td>
-                <td className="num">{t.durationMs.toFixed(1)} ms</td>
+                <td className="num">{fmtMs(ft.durationMs)}</td>
               </tr>
             ))}
           </tbody>
@@ -383,6 +391,12 @@ const SPLIT_COLS: DataTableColumn<EndpointSplitValue>[] = [
   { id: 'p99Ms',     label: 'P99',    sortValue: r => r.p99Ms,     numeric: true, width: 78, minWidth: 76 },
 ];
 
+// Başlıklar 72 px'lik sayı kolonlarına sığmalı: "Hata %" (39 px metin) ve "Çağrı" (29 px) sıralı
+// hâlde taşıyor, o yüzden burada "Oran" ve "Adet".
+const SPLIT_LABELS: Record<string, string> = {
+  value: 'ep.col.value', calls: 'ep.col.splitCalls', errors: 'ep.tile.errors', errorRate: 'ep.col.splitErr', avgMs: 'dbDetail.tile.avg',
+};
+
 // SplitSection — pick a whitelisted attribute, get its top-10 values
 // with RED each. Fetches ONLY once a dimension is picked (enabled gate
 // in useEndpointSplit) so loading the page costs nothing here.
@@ -413,9 +427,10 @@ export function SplitSection({ refObj, from, to, env, cluster, method }: {
   // etiketlenir (sözlük yalnız bu boyut seçiliyken çekilir; 5 dk taze).
   const fnDictQ = useOracleFunctionCodes(by === 'function_code');
   const fnDict = by === 'function_code' ? fnDictQ.data : undefined;
+  const columns = useMemo(() => labelled(SPLIT_COLS, SPLIT_LABELS, lang), [lang]);
   const dt = useDataTable<EndpointSplitValue>({
     storageKey: 'endpoint-split',
-    columns: SPLIT_COLS,
+    columns,
     rows,
     initialSort: { id: 'calls', dir: 'desc' },
   });
@@ -431,21 +446,20 @@ export function SplitSection({ refObj, from, to, env, cluster, method }: {
     : { kind: 'empty', message: tf('ep.splitEmpty', lang, { by }) };
   return (
     <Card header={
-      <PanelTitle sub="top 10 values, whitelisted dimensions">Break down by</PanelTitle>
+      <PanelTitle sub={t('ep.split.sub', lang)}>{t('ep.split.title', lang)}</PanelTitle>
     }>
       {/* Small fixed whitelist → plain <select> per the picker rule. */}
       <select value={by} onChange={e => setBy(e.target.value)}
         style={{ fontSize: 12, marginBottom: 8 }}
-        title="Break this endpoint's RED metrics down by one attribute (top 10 values by calls)">
-        <option value="">Pick an attribute…</option>
+        title={t('ep.split.selTitle', lang)}>
+        <option value="">{t('ep.split.pick', lang)}</option>
         {ENDPOINT_SPLIT_DIMS.map(d => (
           <option key={d} value={d}>{d}</option>
         ))}
       </select>
       {!by && (
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          Pick a dimension to split this route's RED metrics — nothing is
-          queried until you do.
+          {t('ep.split.hint', lang)}
         </div>
       )}
       {by && (
@@ -535,7 +549,7 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
     ...(random ? { sample: 'random' as const } : {}),
     ...(method ? { method } : {}),
   });
-  const p99Label = random ? 'p99' : 'tail p99';
+  const p99Label = random ? 'p99' : t('ep.wtg.tailP99', lang);
   const d = q.data;
   const rows = d?.downstream ?? [];
   const total = d?.totalMs ?? 0;
@@ -548,31 +562,30 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
     <Card header={
       <PanelTitle
         sub={d && d.sampledFrom > 0 ? (random
-          ? `random sample of ${d.sampledFrom} traces — typical split, comparable to the route's window p99`
-          : `sample of the ${d.sampledFrom} slowest traces — tail p99s, not the route's window p99`) : undefined}
+          ? tf('ep.wtg.subRandom', lang, { v: d.sampledFrom })
+          : tf('ep.wtg.subSlow', lang, { v: d.sampledFrom })) : undefined}
         right={
           <SegmentedControl size="sm" value={random ? 'random' : 'slow'} onChange={v => setRandom(v === 'random')}
             options={[{ value: 'slow', label: t('ep.wtg.slow', lang) }, { value: 'random', label: t('ep.wtg.random', lang) }]}
             aria-label={t('ep.wtg.aria', lang)} />
         }>
-        Where the time goes
+        {t('ep.wtg.title', lang)}
       </PanelTitle>
     }>
       {q.isPending && <Spinner />}
       {q.isError && (
         <div style={{ fontSize: 11, color: 'var(--err)' }}>
-          Could not sample this route's traces.
+          {t('ep.wtg.err', lang)}
         </div>
       )}
       {d && d.sampledFrom === 0 && (
-        <Empty icon="◷" title="No traces for this route in the window">
-          Widen the time range — the split is derived from real traces, so
-          there is nothing to divide yet.
+        <Empty icon="◷" title={t('ep.wtg.empty', lang)}>
+          {t('ep.wtg.emptyBody', lang)}
         </Empty>
       )}
       {d && d.sampledFrom > 0 && rows.length === 0 && (
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          This route calls nothing else — all of its time is its own.
+          {t('ep.wtg.self', lang)}
         </div>
       )}
 
@@ -593,15 +606,15 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
               <span style={{ color: 'var(--text3)', fontSize: 10 }}>{e.kind}</span>
               <span style={{ flex: 1 }} />
               {e.errors > 0 && (
-                <span style={{ color: 'var(--err)' }}>{e.errors} err</span>
+                <span style={{ color: 'var(--err)' }}>{tf('ep.wtg.errs', lang, { v: e.errors })}</span>
               )}
               <span style={{ color: 'var(--text2)', fontVariantNumeric: 'tabular-nums' }}
-                title="avg / p99 over the sampled slowest traces (the tail), so they are higher than the route's window values above">
-                avg {e.avgMs.toFixed(0)}ms · {p99Label} {e.p99Ms.toFixed(0)}ms
+                title={t('ep.wtg.latTitle', lang)}>
+                {tf('ep.wtg.lat', lang, { a: fmtMs(e.avgMs), q: p99Label, b: fmtMs(e.p99Ms) })}
               </span>
               <span style={{ color: 'var(--text)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
-                title={overlap ? 'Parallel calls: their summed time exceeds the route span' : undefined}>
-                {overlap ? '100%+' : `${pct.toFixed(0)}%`}
+                title={overlap ? t('ep.wtg.parallel', lang) : undefined}>
+                {overlap ? '100%+' : fmtPct(pct, 0)}
               </span>
             </div>
             <div style={{
@@ -619,8 +632,8 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
       {d && d.backends.length > 0 && (
         <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--divider)' }}>
           <div style={{ fontSize: 10.5, color: 'var(--text3)', marginBottom: 4 }}
-            title="Database and broker time found INSIDE the downstream services above (beneath this route only). Direct database calls of this route are already listed above. Already counted in the parent's share — the two lists are never summed.">
-            of which, inside downstream services
+            title={t('ep.wtg.backTitle', lang)}>
+            {t('ep.wtg.back', lang)}
           </div>
           {d.backends.map(b => (
             <div key={b.name} style={{
@@ -630,10 +643,10 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
               <span className="mono" style={{ color: dbTone }}>{b.name}</span>
               <span style={{ flex: 1 }} />
               <span style={{ color: 'var(--text2)', fontVariantNumeric: 'tabular-nums' }}>
-                {b.calls} calls · avg {b.avgMs.toFixed(0)}ms · {p99Label} {b.p99Ms.toFixed(0)}ms
+                {tf('ep.wtg.backLat', lang, { v: b.calls, a: fmtMs(b.avgMs), q: p99Label, b: fmtMs(b.p99Ms) })}
               </span>
               <span style={{ color: 'var(--text)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                {total > 0 ? ((b.shareMs / total) * 100).toFixed(0) : 0}%
+                {fmtPct(total > 0 ? (b.shareMs / total) * 100 : 0, 0)}
               </span>
             </div>
           ))}
@@ -653,6 +666,10 @@ const CALLER_COLS: DataTableColumn<EndpointCaller>[] = [
   // Paydaları farklı ve bu hücre başlıklarında yazılı.
   { id: 'sharePct',  label: 'Time %',  sortValue: r => r.sharePct,  numeric: true, width: 80 },
 ];
+
+const CALLER_LABELS: Record<string, string> = {
+  service: 'search.facet.service', calls: 'ep.tile.calls', errorRate: 'extd.col.errRate', sharePct: 'dbDetail.callers.col.share',
+};
 
 // CallersSection — "Who calls this" (v0.9.839, operator ask).
 //
@@ -681,9 +698,10 @@ export function CallersSection({ refObj, from, to, env, cluster, method }: {
     ...(method ? { method } : {}),
   });
   const rows = q.data?.callers ?? [];
+  const columns = useMemo(() => labelled(CALLER_COLS, CALLER_LABELS, lang), [lang]);
   const dt = useDataTable<EndpointCaller>({
     storageKey: 'endpoint-callers',
-    columns: CALLER_COLS,
+    columns,
     rows,
     initialSort: { id: 'sharePct', dir: 'desc' },
   });
@@ -707,10 +725,10 @@ export function CallersSection({ refObj, from, to, env, cluster, method }: {
     <Card header={
       <PanelTitle sub={d
         ? (d.sampled
-          ? `sample · ${fmtNum(d.sampledSpans)} entry spans`
-          : `all ${fmtNum(d.sampledSpans)} entry spans in window`)
+          ? tf('ep.callers.subSample', lang, { v: fmtNum(d.sampledSpans) })
+          : tf('ep.callers.subAll', lang, { v: fmtNum(d.sampledSpans) }))
         : undefined}>
-        Who calls this
+        {t('dbDetail.callers.title', lang)}
       </PanelTitle>
     }>
       <div className="table-wrap">
@@ -732,13 +750,13 @@ export function CallersSection({ refObj, from, to, env, cluster, method }: {
                   <td className="num">{fmtNum(r.calls)}</td>
                   <td className="num">
                     <span className={`badge ${errCls}`} style={{ fontSize: 9 }}>
-                      {r.errorRate.toFixed(2)}%
+                      {fmtPct(r.errorRate, 2)}
                     </span>
                   </td>
-                  <td className="num">{r.p95Ms.toFixed(1)} ms</td>
+                  <td className="num">{fmtMs(r.p95Ms)}</td>
                   <td className="num"
                     title={t('ep.callers.shareTitle', lang)}>
-                    {r.sharePct.toFixed(1)}%</td>
+                    {fmtPct(r.sharePct, 1)}</td>
                 </tr>
               );
             })}
@@ -748,15 +766,13 @@ export function CallersSection({ refObj, from, to, env, cluster, method }: {
       {d && showRows && (d.directEntries > 0 || d.unresolved > 0) && (
         <div style={{ fontSize: 10.5, color: 'var(--text3)', marginTop: 8, lineHeight: 1.5 }}>
           {d.directEntries > 0 && (
-            <div title="These calls carried no parent span id at all — the route was entered from outside the traced system (a browser, an external client, a scheduler).">
-              {fmtNum(d.directEntries)} of {fmtNum(d.sampledSpans)} sampled calls arrived
-              with no caller — direct entry.
+            <div title={t('ep.callers.directTitle', lang)}>
+              {tf('ep.callers.direct', lang, { v: fmtNum(d.directEntries), t: fmtNum(d.sampledSpans) })}
             </div>
           )}
           {d.unresolved > 0 && (
-            <div title="These calls DO name a parent span, but no such span is in the store for this window: the caller is uninstrumented, its trace was sampled away, or it aged past span retention. Not the same as having no caller.">
-              {fmtNum(d.unresolved)} caller span(s) could not be resolved — counted
-              in the totals, excluded from the rows above.
+            <div title={t('ep.callers.unresTitle', lang)}>
+              {tf('ep.callers.unres', lang, { v: fmtNum(d.unresolved) })}
             </div>
           )}
         </div>

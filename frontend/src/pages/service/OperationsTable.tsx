@@ -19,7 +19,7 @@ import { opDisplayName } from '@/lib/opDisplayName';
 import type { TimeRange, OperationRow, SpanMetricSeries, SpanAgg } from '@/lib/types';
 import { opRowKey, opTraceFilters } from './operationRoutes';
 import { operationCardHref, operationRowOpCardRef } from '../endpoints/links'; // v0.10.1491
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { ScopeNote } from './ScopeNote';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
@@ -78,6 +78,7 @@ const TREND_C = {
 // route yok → ad aynen.
 const opText = (r: OperationRow) => opDisplayName(r.name, r.route);
 
+// `label` katalog anahtarı; opColsFor(lang) çevirir (Trend / P50 / P99 aynen kalır).
 const OP_COLS: DataTableColumn<OperationRow>[] = [
   // v0.10.1179 (operatör, prod: "operation isminden sonra çok büyük boşluk") —
   // artan genişliği Operation DEĞİL Trend emer (grafik kolona yayılır, aşağıda
@@ -85,7 +86,7 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
   // v0.10.2153 (operatör: "trend kolonu çok yer kaplıyor, daha dar olabilir") — karar
   // tersine döndü: Trend sabit 220 px, artan genişliği yine Operation emer (uzun adlar
   // kırpılmadan görünür). Trend elle genişletilirse grafik kolona yayılmayı sürdürür.
-  { id: 'name',      label: 'Operation', sortValue: r => opText(r),         naturalDir: 'asc', width: 420, minWidth: 220, flex: true },
+  { id: 'name',      label: 'opsT.col.op', sortValue: r => opText(r),         naturalDir: 'asc', width: 420, minWidth: 220, flex: true },
   // v0.9.347 — Trend hücresi ÜÇE bölündü (calls · errors · p99).
   //
   // Operatör: "doğrudan sparkline olarak göstersek ve üzerine tıklayınca
@@ -100,12 +101,12 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
   // hangisinin hangi metrik olduğunu söyleyen hiçbir şey yoktu. Genişlik
   // gerçek içeriğe çekildi, her mini grafiğe renk lekesi + etiket eklendi.
   { id: 'trend',     label: 'Trend',     width: 220, minWidth: 160 },
-  { id: 'impact',    label: 'Impact',    sortValue: r => impactOf(r),       numeric: true,      width: 130 },
+  { id: 'impact',    label: 'opsT.impact', sortValue: r => impactOf(r),       numeric: true,      width: 130 },
   // v0.10.1179 — süre kolonları "1234.5ms" ve başlık + sıralama oku sığsın diye genişledi (kırpılıyordu).
-  { id: 'spanCount', label: 'Calls',     sortValue: r => r.spanCount,       numeric: true,      width: 104 },
+  { id: 'spanCount', label: 'opsT.calls', sortValue: r => r.spanCount,       numeric: true,      width: 104 },
   // v0.10.2153 (operatör: "avg ile err% yer değiştirsin") — Avg önce, Err % sonra.
-  { id: 'avg',       label: 'Avg',       sortValue: r => r.avgDurationMs,   numeric: true,      width: 100 },
-  { id: 'errorRate', label: 'Err %',     sortValue: r => r.errorRate,       numeric: true,      width: 92 },
+  { id: 'avg',       label: 'opsT.avg',  sortValue: r => r.avgDurationMs,   numeric: true,      width: 100 },
+  { id: 'errorRate', label: 'err.col.span', sortValue: r => r.errorRate,       numeric: true,      width: 92 },
   { id: 'p50',       label: 'P50',       numeric: true,                     width: 100 },
   // v0.10.2153 (operatör: "p95 gerek yok") — P95 kolonu kalktı; sıra Operation · Trend · Impact · Calls · Avg · Err % · P50 · P99.
   { id: 'p99',       label: 'P99',       sortValue: r => r.p99DurationMs,   numeric: true,      width: 100 },
@@ -113,6 +114,7 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
   // korunur, yalnız bu kolon eksik); skor detay modalında yaşamaya
   // devam edebilir gerekirse.
 ];
+const opColsFor = (lang: Lang) => OP_COLS.map(c => ({ ...c, label: t(c.label, lang) }));
 
 export function OperationsTable({ service, rows: rawRows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, error, limit }: {
   service: string;
@@ -321,7 +323,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
   // the row selection and Enter/o open. dt.rowProps(i) on each <tr> paints
   // the .row-selected accent + the data-row-idx the auto-scroll needs.
   // 2026-12-19 (audit S4, D1 a) — hata sütunu kaynağını yazar (span payı, 4xx dahil).
-  const opCols = useMemo(() => OP_COLS.map(c => c.id === 'errorRate' ? { ...c, label: t('err.col.span', lang) } : c), [lang]);
+  const opCols = useMemo(() => opColsFor(lang), [lang]);
   const dt = useDataTable<OperationRow>({
     storageKey: 'service-operations',
     columns: opCols,
@@ -343,16 +345,16 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
   // v0.10.1336 — data-tour="ops-normalized": rehberli tur adım 3 (Impact sütunu gizliyse yedek hedef).
   const modeToggle = (
     <div data-tour="ops-normalized" style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto' }}>
-      <SegmentedControl size="sm" aria-label="Operation names"
+      <SegmentedControl size="sm" aria-label={t('opsT.namesAria', lang)}
         value={normalized ? 'normalized' : 'raw'}
         onChange={v => onToggleNormalized(v === 'normalized')}
         options={[
-          { value: 'raw', label: 'Raw', title: 'Show operations by raw span name' },
-          { value: 'normalized', label: 'Normalized',
-            title: 'Collapse id-bearing operations into shapes (GET /users/:id)' },
+          { value: 'raw', label: t('opsT.raw', lang), title: t('opsT.rawTip', lang) },
+          { value: 'normalized', label: t('opsT.norm', lang),
+            title: t('opsT.normTip', lang) },
         ]} />
       <span style={{ fontSize: 11, color: 'var(--text3)', maxWidth: 320, lineHeight: 1.3 }}>
-        collapse id-bearing operations into shapes — <code>GET /users/:id</code>
+        {t('opsT.normHelp', lang)} <code>GET /users/:id</code>
       </span>
     </div>
   );
@@ -398,7 +400,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
   return (
     <div style={{ marginTop: 18 }}>
       <div style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <h3 style={{ fontSize: 13, fontWeight: 700 }}>⊙ Operations</h3>
+        <h3 style={{ fontSize: 13, fontWeight: 700 }}>⊙ {t('tab.operations', lang)}</h3>
         <ScopeNote cluster={pctx.cluster} />{/* ortama daralır, cluster'a daralmaz */}
         {modeToggle}
       </div>
@@ -408,17 +410,16 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
         <div style={{ marginBottom: 6, display: 'flex', alignItems: 'baseline', gap: 8 }}>
           {/* 2026-12-27 (operatör: "filtre en sağda çıkıyor") — süzgeç solda, sayaç arkasında. */}
           <input ref={searchRef} className="field" value={filter} onChange={e => setFilter(e.target.value)}
-            placeholder="Filter by name…  ( / to focus, j/k to move, Enter to open )"
+            placeholder={t('opsT.filterPh', lang)}
             style={{ width: 320 }} />
           <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-            {normalized && <b style={{ color: 'var(--text2)' }}>normalized · </b>}
+            {normalized && <b style={{ color: 'var(--text2)' }}>{t('opsT.normPrefix', lang)}</b>}
             {/* v0.10.1023 — çıplak fiil satırları bölündüyse satırlar artık
                 "farklı span adı" değil: sayaç bunu söyler. */}
             {filter.trim()
-              ? `${dt.sortedRows.length} / ${rows.length} matching`
-              : !normalized && splitVerbs > 0
-                ? `${rows.length} operation${rows.length === 1 ? '' : 's'} in ${service} · HTTP verb rows split by route`
-                : `${rows.length} ${normalized ? 'operation shape' : 'distinct span name'}${rows.length === 1 ? '' : 's'} in ${service}`}
+              ? tf('opsT.matching', lang, { shown: dt.sortedRows.length, total: rows.length })
+              : tf(!normalized && splitVerbs > 0 ? 'opsT.countSplit' : normalized ? 'opsT.countShapes' : 'opsT.countNames',
+                lang, { n: rows.length, svc: service })}
           </span>
         </div>
       )}
@@ -444,7 +445,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
             <span ref={trendHeadRef} style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
               <span>Trend</span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
-                {([['Calls', TREND_C.calls], ['Errors', TREND_C.errors], ['P99', TREND_C.p99]] as const).map(([lbl, col]) => (
+                {([[t('opsT.calls', lang), TREND_C.calls], [t('opsT.errors', lang), TREND_C.errors], ['P99', TREND_C.p99]] as const).map(([lbl, col]) => (
                   <span key={lbl} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: 'var(--text3)' }}>
                     <span aria-hidden="true" style={{
                       width: 7, height: 7, borderRadius: 1, background: col, flex: 'none',
@@ -463,7 +464,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
             {!showRows && <DataTableState dt={dt} {...tableState} />}
             {showRows && agg && (
               <tr className="agg-row">
-                <td><span style={{ fontWeight: 700 }}>All ({rows.length})</span></td>
+                <td><span style={{ fontWeight: 700 }}>{tf('opsT.all', lang, { count: rows.length })}</span></td>
                 <td>
                   {/* Aggregate trend = element-wise sum across all
                       per-operation sparklines so the "All" row
@@ -481,15 +482,15 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                   {/* v0.10.1059 — kova okuması satırlarla AYNI biçimde (saat +
                       calls · errors · p99, SparkReadout); eski yerel <title>
                       ("bucket 3/40: …") basılmaz. Çizim değişmedi. */}
-                  <Sparkline values={agTrend.calls} title={`total calls/bucket × ${rows.length} ops`}
+                  <Sparkline values={agTrend.calls} title={tf('opsT.allTrend', lang, { count: rows.length })}
                     readout={i => {
                       const w = sparkBucketWindow(i, agTrend.calls.length, agTrend.calls.length, aggWin.fromMs, aggWin.toMs);
                       return {
-                        title: w ? fmtBucketWindow(w.startMs, w.endMs, w.stepSec) : `kova ${i + 1}/${agTrend.calls.length}`,
+                        title: w ? fmtBucketWindow(w.startMs, w.endMs, w.stepSec) : tf('opsT.bucket', lang, { i: i + 1, total: agTrend.calls.length }),
                         rows: [
-                          { label: `Calls (${rows.length} op)`, color: TREND_C.calls, value: fmtNum(agTrend.calls[i] ?? 0) },
-                          { label: 'Errors', color: TREND_C.errors, value: fmtNum(agTrend.errs[i] ?? 0) },
-                          { label: 'P99 (op maks.)', color: TREND_C.p99, value: fmtSmart(agTrend.p99[i], 'ms') },
+                          { label: tf('opsT.callsOf', lang, { count: rows.length }), color: TREND_C.calls, value: fmtNum(agTrend.calls[i] ?? 0) },
+                          { label: t('opsT.errors', lang), color: TREND_C.errors, value: fmtNum(agTrend.errs[i] ?? 0) },
+                          { label: t('opsT.p99Max', lang), color: TREND_C.p99, value: fmtSmart(agTrend.p99[i], 'ms') },
                         ],
                       };
                     }} />
@@ -541,12 +542,12 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                       onAuxClick={e => e.stopPropagation()}
                       style={{ fontWeight: 500 }}
                       title={normalized
-                        ? `Open in Traces — operation shape (op_group) = ${op.name}`
+                        ? tf('opsT.openShape', lang, { name: op.name })
                         : op.route
-                        ? `Open in Traces — name = ${op.name}, http.route = ${op.route}`
+                        ? tf('opsT.openRoute', lang, { name: op.name, route: op.route })
                         : op.splitResidual
-                          ? `Open in Traces — name = ${op.name} spans without http.route`
-                          : 'Open this operation in Traces — service + name pre-filtered'}
+                          ? tf('opsT.openNoRoute', lang, { name: op.name })
+                          : t('opsT.open', lang)}
                     >{opText(op)}</Link>
                     {/* v0.8.422 — raw rows only: in Normalized mode op.name is
                         the op_group TEMPLATE ("GET /users/:id"), which matches
@@ -564,8 +565,8 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                         onClick={e => e.stopPropagation()}
                         onAuxClick={e => e.stopPropagation()}
                         data-testid="op-opcard-link"
-                        title="Operasyon kartı — bu operasyonun çağrı ağacı (kod ve çağrılar)"
-                        aria-label={`Operasyon kartı: ${opText(op)}`}
+                        title={t('opsT.cardTip', lang)}
+                        aria-label={tf('opsT.cardAria', lang, { name: opText(op) })}
                         style={{
                           marginLeft: 8, color: 'var(--accent2)',
                           textDecoration: 'none', verticalAlign: 'middle',
@@ -580,8 +581,8 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                         onClick={e => e.stopPropagation()}
                         onAuxClick={e => e.stopPropagation()}
                         data-testid="op-filter-link"
-                        title="Tabloyu bu operasyona süz (paylaşılabilir ?op= bağlantısı)"
-                        aria-label={`Filter to ${op.name}`}
+                        title={t('opsT.filterTip', lang)}
+                        aria-label={tf('opsT.filterAria', lang, { name: op.name })}
                         style={{
                           marginLeft: 8, color: 'var(--accent2)',
                           textDecoration: 'none', verticalAlign: 'middle',
@@ -627,9 +628,9 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                       // v0.10.1179 (operatör: "tekrar basınca kapanmıyor") — aynı satıra ikinci tık kapatır.
                       onClick={e => { e.stopPropagation(); setOpFocus('calls'); setOpDetail(cur => nextOpDetail(cur, op)); }}
                       aria-expanded={!!opDetail && opRowKey(opDetail) === opRowKey(op)}
-                      aria-label={`${opText(op)} — trend grafiğini ${opDetail && opRowKey(opDetail) === opRowKey(op) ? 'kapat' : 'aç'}`}>
+                      aria-label={tf(opDetail && opRowKey(opDetail) === opRowKey(op) ? 'opsT.trendClose' : 'opsT.trendOpen', lang, { name: opText(op) })}>
                       <TrendSpark calls={op.sparkline ?? []} errors={op.errorsSparkline ?? []} p99={op.p99Sparkline ?? []} width={trendW}
-                        {...sparkGridWindow(op, op.sparkline?.length ?? 0, trendWin)} hint="tıkla: grafik" />
+                        {...sparkGridWindow(op, op.sparkline?.length ?? 0, trendWin)} hint={t('opsT.trendHint', lang)} />
                     </Button>
                   </td>
                   <td className="num">
@@ -752,7 +753,7 @@ export function OperationMetricPanel({
   if (!op) return null;
   // v0.9.206 review-fix — bayat satırda boş hâl mesajı sebebi söyler.
   const emptyLabel = opIsStale
-    ? 'no data for this operation in the zoomed window' : undefined;
+    ? t('opsT.noDataZoom', lang) : undefined;
   const peakCalls = (op.sparkline ?? []).reduce((m, v) => Math.max(m, v), 0);
   const totalErrs = (op.errorsSparkline ?? []).reduce((s, v) => s + v, 0);
   const maxP99 = (op.p99Sparkline ?? []).reduce((m, v) => Math.max(m, v), 0);
@@ -800,22 +801,22 @@ export function OperationMetricPanel({
   // odak sıralamayı değiştiriyor ama diğerlerini gizlemiyor.
   const tiles = {
     calls: (
-      <OpMetricTile key="calls" label="Calls" big={fmtNum(op.spanCount)}
-        sub={`peak ${fmtNum(peakCalls)} / bucket`}
+      <OpMetricTile key="calls" label={t('opsT.calls', lang)} big={fmtNum(op.spanCount)}
+        sub={tf('opsT.peakBucket', lang, { v: fmtNum(peakCalls) })}
         series={series.calls} emptyLabel={emptyLabel}
         service={service} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
     ),
     errors: (
-      <OpMetricTile key="errors" label="Errors" big={fmtNum(op.errorCount)}
-        sub={`${percent(op.errorRate, lang, { from: 'pct' })} rate`}
+      <OpMetricTile key="errors" label={t('opsT.errors', lang)} big={fmtNum(op.errorCount)}
+        sub={tf('opsT.rate', lang, { p: percent(op.errorRate, lang, { from: 'pct' }) })}
         subCls={errCls}
         series={series.errors} emptyLabel={emptyLabel}
         service={service} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
     ),
     p99: (
-      <OpMetricTile key="p99" label="P99 latency"
+      <OpMetricTile key="p99" label={t('opsT.p99Latency', lang)}
         big={duration(op.p99DurationMs, lang)}
-        sub={`peak ${duration(maxP99, lang)} · avg ${duration(op.avgDurationMs, lang)}`}
+        sub={tf('opsT.peakAvg', lang, { peak: duration(maxP99, lang), avg: duration(op.avgDurationMs, lang) })}
         series={series.p99} unit="ms" emptyLabel={emptyLabel}
         service={service} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
     ),
@@ -830,7 +831,7 @@ export function OperationMetricPanel({
           <span style={{ color: 'var(--text3)', marginLeft: 8, fontSize: 11 }}>({service})</span>
         </span>
         <Button variant="secondary" size="sm" onClick={onClose}
-          style={{ marginLeft: 'auto' }}>kapat</Button>
+          style={{ marginLeft: 'auto' }}>{t('opsT.close', lang)}</Button>
       </div>
       <div className="grid-3" style={{
         display: 'grid', gap: 12, marginBottom: 14,
@@ -838,14 +839,12 @@ export function OperationMetricPanel({
         {order.map(k => tiles[k])}
       </div>
       <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 14 }}>
-        Hover any chart to read the bucket value; crosshair syncs
-        across all three so you can correlate calls / errors /
-        p99 at the same instant. Total errors in window:
+        {t('opsT.detailHelp', lang)}
         {' '}<strong>{fmtNum(totalErrs)}</strong>.
       </div>
       <div style={{ display: 'flex', gap: 14, alignItems: 'baseline', flexWrap: 'wrap' }}>
         <Link to={tracesHref} style={{ fontSize: 12, color: 'var(--accent2)' }}>
-          View traces →
+          {t('dd.viewTraces', lang)}
         </Link>
         {/* v0.8.x — open this (service, operation) tuple in Explore,
             carrying the clicked metric's aggregation so the operator
@@ -854,15 +853,15 @@ export function OperationMetricPanel({
             operation-scoped. */}
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>Explore:</span>
         <Link to={exploreHref('rate')} style={{ fontSize: 12, color: 'var(--accent2)' }}
-          title={`Open call rate for ${opLabel} in Explore (service + operation scoped)`}>
-          Calls →
+          title={tf('opsT.expCalls', lang, { name: opLabel })}>
+          {t('opsT.calls', lang)} →
         </Link>
         <Link to={exploreHref('error_rate')} style={{ fontSize: 12, color: 'var(--accent2)' }}
-          title={`Open error rate for ${opLabel} in Explore (service + operation scoped)`}>
-          Errors →
+          title={tf('opsT.expErrors', lang, { name: opLabel })}>
+          {t('opsT.errors', lang)} →
         </Link>
         <Link to={exploreHref('p99')} style={{ fontSize: 12, color: 'var(--accent2)' }}
-          title={`Open p99 latency for ${opLabel} in Explore (service + operation scoped)`}>
+          title={tf('opsT.expP99', lang, { name: opLabel })}>
           P99 →
         </Link>
       </div>
@@ -883,6 +882,7 @@ function OpMetricTile({
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
 }) {
+  const lang = useLang();
   return (
     <div style={{
       padding: '10px 12px', border: '1px solid var(--border)',
@@ -906,7 +906,7 @@ function OpMetricTile({
         <div style={{
           height: 140, display: 'flex', alignItems: 'center',
           justifyContent: 'center', color: 'var(--text3)', fontSize: 11,
-        }}>{emptyLabel ?? 'no data in window'}</div>
+        }}>{emptyLabel ?? t('opsT.noData', lang)}</div>
       )}
     </div>
   );

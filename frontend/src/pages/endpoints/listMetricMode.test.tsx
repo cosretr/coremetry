@@ -121,7 +121,7 @@ afterEach(() => {
 const dataRows = () => [...host!.querySelectorAll('tbody tr')].filter(tr => tr.querySelectorAll('td').length > 1);
 // Liste şablonu FAZ 4: şekil gruplaması tablo üstü görünüm anahtarı (aria-pressed / aria-disabled).
 const shapeBox = () => [...host!.querySelectorAll('button')]
-  .find(l => l.textContent?.includes('Group by shape'))!;
+  .find(l => l.textContent?.includes('Şekle göre grupla'))!;
 
 describe('/endpoints metrik kipi = HTTP Metrics PromQL (v0.10.1359)', () => {
   it('servis yok: "Metrik kipinde servis seçin", hiçbir sorgu atılmaz', async () => {

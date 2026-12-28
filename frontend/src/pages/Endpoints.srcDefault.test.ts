@@ -47,7 +47,8 @@ describe('endpoints source defaults (v0.10.454 + v0.10.788)', () => {
     expect(t('ep.srcMetricTitle', 'tr')).toContain('histogram, durum kırılımı, çağıranlar ve trace bölümleri span türevli');
     expect(detail).not.toContain('RED şeridi ve Calls/Errors/latency grafikleri: metrik');
     // tdigest iddiası yalnız span kipinde.
-    expect(detail).toContain("' P50/P95/P99 are true window quantiles (tdigest).'}");
+    expect(detail).toContain(": t('ep.foot.span', lang)}");
+    expect(t('ep.foot.span', 'en')).toBe(' P50/P95/P99 are true window quantiles (tdigest).');
     expect(detail).not.toContain('grafikler ve alt bölümler span türevli');
     expect(detail).toContain("next.set('src', 'span'); else next.delete('src');");
   });

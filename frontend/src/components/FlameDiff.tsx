@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { DiffNode } from '@/lib/flameDiff';
 import { diffColor } from '@/lib/flameDiff';
 import { LinkButton } from './ui/LinkButton';
+import { fmtPct } from '@/lib/utils';
 
 // FlameDiff — overlay of two profiles' flame trees with each
 // frame coloured by its percentage change between baseline
@@ -58,7 +59,7 @@ export function FlameDiff({ root, totalWidth = 1100 }: {
         <span style={{ flex: 1 }} />
         <span style={{ color: 'var(--text3)' }}>
           baseline {focus.baseline.toLocaleString()} →
-          current {focus.current.toLocaleString()} ({fmtPct(focus.pct)})
+          current {focus.current.toLocaleString()} ({ratioPct(focus.pct)})
         </span>
       </div>
 
@@ -71,7 +72,7 @@ export function FlameDiff({ root, totalWidth = 1100 }: {
             const y = PAD_TOP + b.depth * ROW_H;
             const showText = w > 56;
             const fill = diffColor(b.node.pct);
-            const lbl = `${b.node.name}${showText ? ` ${fmtPct(b.node.pct)}` : ''}`;
+            const lbl = `${b.node.name}${showText ? ` ${ratioPct(b.node.pct)}` : ''}`;
             return (
               <g key={i} onClick={() => setFocus(b.node)}
                  onMouseEnter={ev => setHover({ x: ev.clientX, y: ev.clientY, node: b.node })}
@@ -116,7 +117,7 @@ export function FlameDiff({ root, totalWidth = 1100 }: {
               fontWeight: 600,
             }}>
               {hover.node.delta > 0 ? '+' : ''}{hover.node.delta.toLocaleString()} samples
-              {' '}({fmtPct(hover.node.pct)})
+              {' '}({ratioPct(hover.node.pct)})
             </div>
           </div>
         )}
@@ -162,12 +163,10 @@ function Legend() {
   );
 }
 
-function fmtPct(pct: number): string {
-  if (!isFinite(pct)) return '∞';
-  const v = pct * 100;
-  if (Math.abs(v) >= 100) return `${v.toFixed(0)}%`;
-  if (Math.abs(v) >= 10)  return `${v.toFixed(1)}%`;
-  return `${v.toFixed(2)}%`;
+function ratioPct(ratio: number): string {
+  if (!isFinite(ratio)) return '∞';
+  const v = ratio * 100;
+  return fmtPct(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2);
 }
 
 function layout(root: DiffNode, totalWidth: number): Box[] {

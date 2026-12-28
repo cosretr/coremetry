@@ -76,9 +76,9 @@ describe('StmtTrendSection — standart zaman grafiği (v0.10.1058)', () => {
   it('üç CorePanelMulti: başlık + birim + rol', async () => {
     const panels = await render(<StmtTrendSection detail={detail()} />);
     expect(panels.map(p => [p.title, p.unit, p.items[0].role])).toEqual([
-      ['Calls / s · 5 dk', 'reqps', 'data'],
-      ['Errors / min · 5 dk', 'short', 'error'],
-      ['Latency · median, p95 · 5 dk', 'ms', 'data'], // v0.10.1958 — medyan + p95
+      ['Calls / s · 5 min', 'reqps', 'data'],
+      ['Errors / min · 5 min', 'short', 'error'],
+      ['Latency · median, p95 · 5 min', 'ms', 'data'], // v0.10.1958 — medyan + p95
     ]);
     for (const p of panels) expect(p.height).toBe(150);
   });
@@ -99,13 +99,13 @@ describe('StmtTrendSection — standart zaman grafiği (v0.10.1058)', () => {
     expect(panels[0].xRange).toEqual({ from: T0, to: T0 + 1800 });
   });
 
-  it('v0.10.1525 — 1 dk kaynak: başlık "1 dk", ızgara 1 dk tabanından', async () => {
+  it('v0.10.1525 — 1 dk kaynak: başlık "1 min", ızgara 1 dk tabanından', async () => {
     const panels = await render(<StmtTrendSection detail={detail({
       fromNs: (T0 + 150) * 1e9, toNs: (T0 + 600) * 1e9,
       trend: [{ tsNs: (T0 + 120) * 1e9, calls: 120, errors: 2, avgMs: 2, p95Ms: 9 }],
       trendBucketSec: 60, trendGrainSec: 60, trendSource: 'db_statement_summary_1m',
     })} />);
-    expect(panels.map(p => p.title)).toEqual(['Calls / s · 1 dk', 'Errors / min · 1 dk', 'Latency · median, p95 · 1 dk']);
+    expect(panels.map(p => p.title)).toEqual(['Calls / s · 1 min', 'Errors / min · 1 min', 'Latency · median, p95 · 1 min']);
     const calls = panels[0].items[0].series[0].points;
     expect(calls[0]).toEqual({ time: (T0 + 120) * 1e9, value: 2 });
     expect(panels[1].items[0].series[0].points[0].value).toBe(2);
@@ -128,7 +128,7 @@ describe('StmtTrendSection — standart zaman grafiği (v0.10.1058)', () => {
   it('çağrısız pencere: grafikler boş-durum gerekçesiyle çizilir (boş şerit değil)', async () => {
     const panels = await render(<StmtTrendSection detail={detail({ trend: [] })} />);
     expect(panels).toHaveLength(3);
-    for (const p of panels) expect(p.emptyReason).toMatch(/çağrı yok/);
+    for (const p of panels) expect(p.emptyReason).toMatch(/No calls/);
   });
 
   it('trend okuması düştüyse (null) grafik yok, bölüm notu var', async () => {
@@ -139,7 +139,7 @@ describe('StmtTrendSection — standart zaman grafiği (v0.10.1058)', () => {
 
   it('vs prior açıkken başlık grafiğin yalnız bu pencereyi çizdiğini söyler', async () => {
     await render(<StmtTrendSection detail={detail()} compare />);
-    expect(host!.textContent).toMatch(/vs prior yalnız özet karolarında/);
+    expect(host!.textContent).toMatch(/vs prior only in the summary tiles/);
   });
 });
 

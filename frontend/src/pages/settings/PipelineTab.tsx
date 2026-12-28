@@ -1,3 +1,4 @@
+import { fmtPct } from '@/lib/utils';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
@@ -168,7 +169,7 @@ function PipelineAdvanced() {
           ))}
           {r.kind === 'sample' && r.rate != null && (
             <span className="ml-2 text-(--accent2) tabular-nums">
-              keep <b>{(r.rate * 100).toFixed(1)}%</b>
+              keep <b>{fmtPct(r.rate * 100, 1)}</b>
             </span>
           )}
         </>
@@ -595,7 +596,7 @@ function PipelineRuleModal({ existing, prefill, onClose, onSaved }: {
           {kind === 'sample' && (
             <div className="flex flex-col gap-1">
               <label htmlFor="pipeline-rate" className={LABEL}>
-                Keep rate ({(rate * 100).toFixed(1)}%)
+                Keep rate ({fmtPct(rate * 100, 1)})
               </label>
               <input id="pipeline-rate" type="range" min={0} max={1} step={0.01}
                 value={rate} onChange={e => setRate(Number(e.target.value))}

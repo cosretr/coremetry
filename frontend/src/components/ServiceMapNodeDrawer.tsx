@@ -6,12 +6,13 @@ import { api } from '@/lib/api';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { logsHref } from '@/lib/logsUrl';
 import { windowRangeParam } from '@/lib/urlState';
-import { fmtNum, fmtFixed } from '@/lib/utils';
+import { fmtNum, fmtFixed, fmtMs, fmtPct } from '@/lib/utils';
 import { serviceInboxHref } from '@/lib/inboxHref'; // v0.10.1508 — şeritle aynı servis kapsamı
 import { useIncidentsEnabled } from '@/components/AuthProvider'; // v0.10.1827
 import type { TimeRange } from '@/lib/types';
 import { HEALTH_BADGE, healthFromServer } from '@/components/coremetry/HealthDot';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { useT } from '@/lib/i18n';
 
 // ServiceMapNodeDrawer — v0.9.1112 (Faz 5 "harita salt görselden giriş
 // kapısına"). Odaklı düğüme ikinci tık bu çekmeceyi açar: pencerenin
@@ -27,6 +28,7 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
   toNs: number;
   onClose: () => void;
 }) {
+  const tn = useT();
   const incidentsOn = useIncidentsEnabled();
   const q = useQuery({
     queryKey: ['servicemap', 'node-red', service, fromNs, toNs],
@@ -60,9 +62,8 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
       <div style={{ paddingTop: 10 }}>
         {q.isLoading && <Spinner />}
         {!q.isLoading && !s && (
-          <Empty icon="⬡" title="Bu pencerede veri yok">
-            Servis seçili zaman aralığında hiç span üretmemiş; aralığı
-            genişletmeyi dene.
+          <Empty icon="⬡" title={tn('rt.noData')}>
+            {tn('smap.node.noData')}
           </Empty>
         )}
         {s && (
@@ -71,28 +72,28 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
               display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px',
               fontSize: 12, marginBottom: 14,
             }}>
-              <span style={{ color: 'var(--text3)' }}>Spans</span>
+              <span style={{ color: 'var(--text3)' }}>{tn('tracesP.col.spans')}</span>
               <span className="mono">{fmtNum(s.spanCount)}</span>
-              <span style={{ color: 'var(--text3)' }}>Error rate</span>
+              <span style={{ color: 'var(--text3)' }}>{tn('smap.node.errRate')}</span>
               {/* v0.10.929 (K5) — %0 hata sağlıklı: düz --text3 metin (Services ErrRateValue emsali). */}
               <span className="mono">
                 {s.errorRate > 0
-                  ? <span className={`badge b-${s.errorRate > 5 ? 'err' : 'warn'}`}>{fmtFixed(s.errorRate, 2)}%</span>
-                  : <span style={{ color: 'var(--text3)' }}>{fmtFixed(s.errorRate, 2)}%</span>}
+                  ? <span className={`badge b-${s.errorRate > 5 ? 'err' : 'warn'}`}>{fmtPct(s.errorRate, 2)}</span>
+                  : <span style={{ color: 'var(--text3)' }}>{fmtPct(s.errorRate, 2)}</span>}
               </span>
-              <span style={{ color: 'var(--text3)' }}>Avg</span>
-              <span className="mono">{fmtFixed(s.avgDurationMs, 1)}ms</span>
+              <span style={{ color: 'var(--text3)' }}>{tn('tracesP.agg.avg')}</span>
+              <span className="mono">{fmtMs(s.avgDurationMs)}</span>
               <span style={{ color: 'var(--text3)' }}>P99</span>
-              <span className="mono">{fmtFixed(s.p99DurationMs, 1)}ms</span>
+              <span className="mono">{fmtMs(s.p99DurationMs)}</span>
               <span style={{ color: 'var(--text3)' }}>Apdex</span>
               <span className="mono">{fmtFixed(s.apdex, 2)}</span>
               {(s.openProblems ?? 0) > 0 && (
                 <>
-                  <span style={{ color: 'var(--text3)' }}>Open problems</span>
+                  <span style={{ color: 'var(--text3)' }}>{tn('alertsP.col.problems')}</span>
                   <span>
                     <Link className="badge b-err" style={{ textDecoration: 'none' }}
                       to={serviceInboxHref(service, incidentsOn)}
-                      title="Inbox'ta bu servisin açık problemleri">
+                      title={tn('smap.node.problemsTitle')}>
                       {s.openProblems}
                     </Link>
                   </span>
@@ -102,18 +103,18 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Link className="sec" style={{ textDecoration: 'none' }}
                 to={logsHref({ window: win, service })}
-                title="Bu pencerede servisin logları">
-                Logs
+                title={tn('smap.node.logsTitle')}>
+                {tn('nav.logs')}
               </Link>
               <Link className="sec" style={{ textDecoration: 'none' }}
                 to={tracesPivotHref({ window: win, service, hasError: true })}
-                title="Bu pencerede servisin hatalı trace'leri">
-                Error traces
+                title={tn('smap.node.errTracesTitle')}>
+                {tn('pd.box.errTraces')}
               </Link>
               <Link className="sec" style={{ textDecoration: 'none' }}
                 to={`/endpoints?service=${encodeURIComponent(service)}&range=${encodeURIComponent(windowRangeParam(win))}`}
-                title="Servisin rota-bazlı RED tablosu">
-                Endpoints
+                title={tn('smap.node.endpointsTitle')}>
+                {tn('trio.list.endpoint')}
               </Link>
             </div>
           </>

@@ -1,4 +1,4 @@
-import { NO_DATA, isNum, type Lang } from './lang';
+import { NO_DATA, isNum, type Lang, activeLang } from './lang';
 import { localize, sig3Plain } from './number';
 
 // lib/format/duration — süre biçimi (v0.10.2484, denetim BÖLÜM 2, A7).
@@ -55,4 +55,10 @@ export function durationCoarse(sec: number | null | undefined, lang: Lang): stri
   const s = Math.max(0, sec);
   const step = s < 59.5 ? 1 : s < 3570 ? 60 : 360;
   return durationSec(Math.round(s / step) * step, lang);
+}
+
+// Dili kendisi bulan biçim (hook kullanamayan hücreler için); `lib/utils` yeniden dışa verir.
+/** Süre (ms girişli), etkin dille: "19,7 ms", "1,24 s", "3,2 dk" (A7). */
+export function fmtMs(ms: number | null | undefined): string {
+  return duration(ms, activeLang());
 }

@@ -156,7 +156,7 @@ describe('Messaging / topic / servis Messaging sekmesi — Türkçe arayüzde me
     for (const tr of ["Satıra tıkla → yayıncılar, tüketiciler ve uçtan uca gecikme; trace'ler için satırdaki destination bağlantısını kullan.",
       "Consumer'ları giriş-noktası görünümünde incelemek için", '⚠ Yalnız en yoğun 200 destination gösteriliyor', 'Lag ≥ 1.000', 'geride',
       'Son poll', 'VictoriaMetrics · pencere sonu', 'Mesajlaşma özeti okunamadı', 'Bu linkte topic yok', 'Adres ', 'Messaging listesine dön →',
-      ' › topic detayı', 'Trace tarafı (span)', 'Consumers · span · 1 satır', ' · diğer istemci ', '◌ Seri tek kovada', '4 korele çift',
+      ' › topic detayı', 'Trace tarafı (span)', 'Tüketiciler · span · 1 satır', ' · diğer istemci ', '◌ Seri tek kovada', '4 korele çift',
       'Operasyonlar · MV · 1 satır', '(yaymıyor)', 'Span adları · 2 satır', '(boş)', 'eşik aşıldı',
       "etiketli Kafka istemci metrikleri. Bağlantı, broker gecikmesi ve rebalance topic'e değil istemciye aittir — servis satırından Service → Messaging sekmesinde.",
       'Bu topic için Kafka istemci metriği yok', 'Bu servis için Kafka istemci metriği yok', 'Genel bakış', 'Sağlık', 'En yüksek consumer lag',

@@ -5,6 +5,7 @@
 // from a supplied anchor instant), the severity tag, the emitting service, and
 // the body.
 
+import { fmtMs } from '@/lib/utils';
 import type { LogRow } from '@/lib/types';
 
 // sevClass — map an OTel severity text to the shared sev-* token class
@@ -65,7 +66,7 @@ export function TraceLogList({
               }}>
               {showOffset && (
                 <span style={{ color: 'var(--text3)', textAlign: 'right' }}>
-                  {offsetMs >= 0 ? `+${offsetMs.toFixed(0)}ms` : `${offsetMs.toFixed(0)}ms`}
+                  {offsetMs >= 0 ? `+${fmtMs(offsetMs)}` : fmtMs(offsetMs)}
                 </span>
               )}
               <span className={sevClass(l.severityText)} style={{ fontWeight: 600 }}>

@@ -11,6 +11,9 @@
 //   $__range        → pencere saniyesi (range sorgusunun SON noktası okunur)
 import type { SpanMetricSeries } from './types';
 import { HTTP_FAMILY, statusClassOf, statusClassToken, statusCodeLabel, type RedFamilySpec } from './redFamily';
+import { compact } from './format/number';
+import { percent } from './format/percent';
+import { activeLang } from './format/lang';
 import { t, type Lang } from './i18n'; // v0.10.2305 — görünen etiket / biçim isteğe bağlı lang (varsayılan 'tr')
 
 export interface HttpScope {
@@ -363,8 +366,7 @@ export function fmtCount(v: MaybeNum, digits = 0, lang: Lang = 'tr'): string {
 }
 export function fmtRatio(v: MaybeNum, lang: Lang = 'tr'): string {
   if (!finite(v)) return '—';
-  const x = (v * 100).toFixed(2);
-  return lang === 'tr' ? `%${x}` : `${x}%`; // v0.10.2305 — EN "12.50%"
+  return percent(v, lang, { from: 'ratio', digits: 2 });
 }
 export function fmtSeconds(v: MaybeNum, fmt: (n: number) => string): string {
   return finite(v) ? fmt(v) : '—';
@@ -535,10 +537,9 @@ export function statusCodeColorVar(code: string, family: RedFamilySpec = HTTP_FA
   return tok ? `var(${tok})` : undefined;
 }
 
-/** Grafana "short": 19 Mn, 2 B (tam sayı title'da). */
-const COMPACT = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
+/** Kısa sayı, ortak yazım (lib/format `compact`): TR "21,9 bin" / "1,2 mn", EN "21.9K". Intl'in "21,9 B"si milyar okunuyordu. */
 export function fmtCompact(v: MaybeNum): string {
-  return finite(v) ? COMPACT.format(v) : '—';
+  return finite(v) ? compact(v, activeLang()) : '—';
 }
 
 /**

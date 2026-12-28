@@ -94,7 +94,7 @@ export function SpanCharts({ row, pending, fail, refObj, entry, range, env, clus
       <MetricTile label={title(t('ep.tile.errors', lang), !!sec?.errorPct)} storageKey="errors" series={sec?.errorPct ? one('errors', sec.errorPct) : series.errors} unit="percent" role="error" exploreHref={href('error_rate')} {...common} />
       <MetricTile label={title(tf('ep.span.lat', lang, { q: latQ === 'avg' ? t('ep.tile.avg', lang) : latQ.toUpperCase() }))} storageKey={latQ}
         chartPicker={<SegmentedControl<LatQ> size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={onLatQ}
-          options={LAT_QS.map(value => ({ value, label: value }))} />}
+          options={LAT_QS.map(value => ({ value, label: value === 'avg' ? t('login.http.avg', lang) : value }))} />}
         series={series[latQ]} bridgeNullRuns={dbTrendBridgeBuckets(row?.sparkStepSec)} unit="ms" exploreHref={href(latQ)} {...common} />
     </div>
   );

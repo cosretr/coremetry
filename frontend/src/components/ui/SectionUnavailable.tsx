@@ -1,3 +1,5 @@
+import { tf, useLang } from '@/lib/i18n';
+
 // SectionUnavailable — the one-line "this section has no answer for this
 // window" note (v0.9.1364).
 //
@@ -30,9 +32,10 @@
 // (`globals.css:136`) ve hiçbir tema/yoğunluk onu yeniden tanımlamıyor —
 // ölçüldü — yani terfi hâlâ bit bit aynı çıktıyı veriyor.
 export function SectionUnavailable({ what }: { what: string }) {
+  const lang = useLang();
   return (
     <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text3)' }}>
-      {what} unavailable for this window.
+      {tf('ui.sectionUnavailable', lang, { what })}
     </div>
   );
 }

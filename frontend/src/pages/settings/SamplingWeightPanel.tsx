@@ -6,6 +6,7 @@
 // Table kind: shadcn Table (T1 justification — server-sorted summary, a
 // handful of (source, weight) cells, not sortable, rows not clickable).
 // No polling: one read on mount + explicit "Refresh" / "Count stored".
+import { fmtPct } from '@/lib/utils';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
@@ -19,7 +20,7 @@ import { SamplingRuleShadowSection } from './SamplingRuleShadowSection';
 import { FALLBACK_RULES, HASH_RULES, POLICY_RULES, impliedFactor, parseSamplingRules, withShares } from './samplingWeight';
 
 const INTRO = 'mb-2.5 text-[length:var(--fs-sm)] text-(--text2)';
-const pct = (x: number) => `${(x * 100).toFixed(1)} %`;
+const pct = (x: number) => fmtPct(x * 100, 1);
 const fmtW = (w: number) => (Number.isInteger(w) ? String(w) : w.toFixed(3));
 
 export function SamplingWeightPanel() {

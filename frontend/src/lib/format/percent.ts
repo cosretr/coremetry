@@ -1,4 +1,4 @@
-import { NO_DATA, isNum, type Lang } from './lang';
+import { NO_DATA, isNum, type Lang, activeLang } from './lang';
 import { localize, sig3Plain } from './number';
 
 // lib/format/percent — yüzde biçimi (v0.10.2484, denetim BÖLÜM 2).
@@ -21,4 +21,10 @@ export function percent(v: number | null | undefined, lang: Lang, opts: PercentO
   const body = localize(plain.replace(/^-/, ''), lang);
   if (lang === 'tr') return `${neg ? '-' : ''}%${body}`;
   return `${neg ? '-' : ''}${body}%`;
+}
+
+// Dili kendisi bulan biçim (hook kullanamayan hücreler için); `lib/utils` yeniden dışa verir.
+/** Yüzde (0..100 girişli), etkin dille: TR "%2,86", EN "2.86%" (A7). `digits` sabit ondalık. */
+export function fmtPct(pct: number | null | undefined, digits?: number): string {
+  return percent(pct, activeLang(), { from: 'pct', digits });
 }

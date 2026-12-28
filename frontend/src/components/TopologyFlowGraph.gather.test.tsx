@@ -163,7 +163,7 @@ describe('pin → toplanma', () => {
     const path = [...host!.querySelectorAll('path.topo-edge-flow')]
       .find(p => p.querySelector('title')?.textContent?.startsWith(`${PIN} → ${LONG}\n`))!;
     expect(path.getAttribute('d')).toContain(`${Math.round(g.pts[1].x * 100) / 100} ${Math.round(g.pts[1].y * 100) / 100}`);
-    expect(path.querySelector('title')!.textContent).toContain('sütun atlayan çağrı');
+    expect(path.querySelector('title')!.textContent).toContain('call that skips a column');
     expect(Math.abs(g.pts[1].y - base.pos.get(PIN)!.y)).toBeLessThanOrEqual(ROW_PITCH * 2);
   });
 });

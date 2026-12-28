@@ -56,9 +56,9 @@ describe('cümle', () => {
     const r = res({ 'service.name': [row('checkout', 80), row('cart', 20)] });
     r.dims[1].rows = r.dims[3].rows = r.dims[4].rows = [row('m', 40), row('n', 35)];
     expect(say(r)).toEqual({
-      head: "Başarılı isteklerde ortalama süre A'da 100ms, B'de 200ms: fark +100ms.",
-      rest: 'Fark tek yerde toplanıyor: servis checkout. checkout için: kendi süresinin değişmesi +79ms, trafik payının değişmesi +1.0ms.' });
-    expect(say({ ...r, population: 'all' }).head).toBe("Ortalama süre A'da 100ms, B'de 200ms: fark +100ms.");
+      head: "Başarılı isteklerde ortalama süre A'da 100 ms, B'de 200 ms: fark +100 ms.",
+      rest: 'Fark tek yerde toplanıyor: servis checkout. checkout için: kendi süresinin değişmesi +79 ms, trafik payının değişmesi +1 ms.' });
+    expect(say({ ...r, population: 'all' }).head).toBe("Ortalama süre A'da 100 ms, B'de 200 ms: fark +100 ms.");
   });
   it('az kayıtlı tarafta ayrım yazılmaz; tek taraflı değer adıyla', () => {
     const only = (x: Partial<SpansContributionRow>) => { const r = res({ 'service.name': [row('new', 80, x)] }); r.dims = [r.dims[2]]; return say(r).rest; };
@@ -70,7 +70,7 @@ describe('cümle', () => {
     expect(say(flat).rest).toMatch(/^Fark tek bir yerde toplanmıyor/);
     const same = res({}, { b: side(100.2), difference: 0.2 });
     expect(whyStatus(same, 'tr')).toBe('same');
-    expect(say(same)).toEqual({ head: 'Ortalama süre iki tarafta aynı: 100ms. Ayrılacak fark yok.', rest: '' });
+    expect(say(same)).toEqual({ head: 'Ortalama süre iki tarafta aynı: 100 ms. Ayrılacak fark yok.', rest: '' });
     expect(whyRows(same, [], AB, 'tr').every(x => x.kind !== 'values' || (x.share === null && x.values.every(v => !v.notable)))).toBe(true);
     for (const low of [res({}, { b: side(900, 12) }), res({}, { dims: [], difference: null })]) {
       expect(whyRows(low, [], AB, 'tr')).toEqual([]);
@@ -80,7 +80,7 @@ describe('cümle', () => {
   it('eşik üstü pay: yüzde ve puan', () => {
     const r = res({ 'service.name': [row('a', 0.1)] }, { measure: 'slow', thresholdMs: 250, a: side(0.05), b: side(0.18), difference: 0.13 });
     r.dims = [r.dims[2]];
-    expect(say(r).head).toBe("250ms üstünde süren isteklerin payı A'da %5, B'de %18: fark +13 puan.");
+    expect(say(r).head).toBe("250 ms üstünde süren isteklerin payı A'da %5, B'de %18: fark +13 puan.");
     expect([signedValue('slow', -0.0123, 'tr'), signedValue('slow', 0.0123, 'en')]).toEqual(['-1,23 puan', '+1.23 points']);
   });
   it('🔴 yoğunlaşma: payı zaten büyük olan değer yoğunlaşma sayılmaz', () => {
@@ -90,7 +90,7 @@ describe('cümle', () => {
       return r;
     };
     const hot = c([row('pay', 0.6, { slowShare: 0.8, a: side(0.2, 900, 0.2) }), row('cart', -0.6, { slowShare: 0.2, a: side(0, 900, 0.8) })]);
-    expect(say(hot, [], null)).toEqual({ head: '300ms üstünde süren istekler, başarılı isteklerin %5 kadarı.', rest: 'Yavaş isteklerin çoğu tek yerde: servis pay (%80).' });
+    expect(say(hot, [], null)).toEqual({ head: '300 ms üstünde süren istekler, başarılı isteklerin %5 kadarı.', rest: 'Yavaş isteklerin çoğu tek yerde: servis pay (%80).' });
     expect(whyRows(hot, [], null, 'tr')[0]).toMatchObject({ share: 0.8, values: [{ value: 'pay', slowShare: 0.8, share: 0.2, notable: true }] });
     const big = c([row('pay', 0.01, { slowShare: 0.96, a: side(0.05, 900, 0.95) }), row('cart', -0.01, { slowShare: 0.04, a: side(0.05, 900, 0.05) })]);
     expect(say(big, [], null).rest).toBe('Yavaş istekler tek bir yerde toplanmıyor.');
