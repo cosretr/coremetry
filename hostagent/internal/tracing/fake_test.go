@@ -17,6 +17,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
 	"github.com/cilcenk/coremetry/hostagent/internal/intent"
+	"github.com/cilcenk/coremetry/hostagent/internal/netasm"
 )
 
 const iisConfig = `<?xml version="1.0" encoding="UTF-8"?>
@@ -73,8 +74,11 @@ type fakeIIS struct {
 	recycled []string // by a configuration change: must never happen
 	asked    []string // by Recycle
 	replaced int
-	own      map[string]error // OwnTracing: nil = yes
-	extra    []string         // modules of every process
+	files    map[string]AppFiles // Application, by folder
+	unread   map[string]error    // folders that cannot be read
+	shadow   []string            // Shadowing
+	stopErr  error               // StopShadowing
+	extra    []string            // modules of every process
 	states   map[string]PoolState
 
 	checks   int
@@ -116,7 +120,7 @@ func (s *sink) Close() error                      { return nil }
 func newIIS(t *testing.T, selected ...string) *fakeIIS {
 	f := &fakeIIS{t: t, now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC), file: []byte(iisConfig),
 		facts: Facts{Host: "WEB01", Admin: true, ServiceAccount: "LocalSystem", IISMajor: 10, NetRelease: 528049},
-		own:   map[string]error{}, known: true, home: testRoot + `\1.21.0`, dir: t.TempDir(), host: "WEB01",
+		files: map[string]AppFiles{}, unread: map[string]error{}, known: true, home: testRoot + `\1.21.0`, dir: t.TempDir(), host: "WEB01",
 		cfg: &config.Config{Receivers: config.Receivers{OTLP: config.OTLPOn, OTLPHTTPPort: 4318}}, states: map[string]PoolState{}}
 	f.choose(selected...)
 	t.Cleanup(func() {
@@ -295,9 +299,8 @@ func (f *fakeIIS) WatchCrashes(ctx context.Context, seen func(Event)) error {
 	return ctx.Err()
 }
 
-func (f *fakeIIS) OwnTracing(dir string) (bool, error) {
-	err, ok := f.own[dir]
-	return ok && err == nil, err
+func (f *fakeIIS) Application(dir string, _ func(string) bool) (AppFiles, error) {
+	return f.files[dir], f.unread[dir]
 }
 func (f *fakeIIS) PoolStates(context.Context) (map[string]PoolState, error) { return f.states, nil }
 func (f *fakeIIS) RecyclePool(_ context.Context, pool string) error {
@@ -308,8 +311,16 @@ func (f *fakeIIS) RecyclePool(_ context.Context, pool string) error {
 
 // ----- Package
 
-func (f *fakeIIS) Root() string { return testRoot }
-func (f *fakeIIS) Home() string { return f.home }
+func (f *fakeIIS) Root() string                                { return testRoot }
+func (f *fakeIIS) Home() string                                { return f.home }
+func (f *fakeIIS) Libs(uint32) (map[string]netasm.Name, error) { return testLibs, nil }
+func (f *fakeIIS) Shadowing() ([]string, error)                { return f.shadow, nil }
+func (f *fakeIIS) StopShadowing(context.Context) error {
+	if f.stopErr == nil {
+		f.shadow = nil
+	}
+	return f.stopErr
+}
 func (f *fakeIIS) Ensure(context.Context, uint32) error {
 	if f.ensured++; f.slow != nil {
 		f.slow()

@@ -125,7 +125,9 @@ describe('D6.1 — visibleColumns', () => {
 const SRC = resolve(__dirname, '..');
 const MOBILE_HIDE_ALLOWLIST = new Set<string>([
   // dosya yolu → gövde hücresini de `dt.visibleColumns`/`dt.narrow` ile
-  // süzdüğü DOĞRULANMIŞ sayfalar. Şu an boş.
+  // süzdüğü DOĞRULANMIŞ sayfalar.
+  // /now: gövdeyi coremetry/DataTable basar, o da dt.shownColumns üzerinden döner.
+  'components/coremetry/now/NowBroken.tsx',
 ]);
 
 function tsxFiles(dir: string, out: string[] = []): string[] {

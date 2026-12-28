@@ -114,6 +114,9 @@ type SpanMetricSeries struct {
 	// Window — agg'in BÜTÜN aralıktaki değeri; yalnız istenince (?window=1).
 	// Nokta ortalaması değildir (Y2, spanmetric_whole_range.go).
 	Window *float64 `json:"window,omitempty"`
+	// Calls — grubun aralıktaki kayıt sayısı; Window ile, ilk-N'in 1. aşamasından
+	// (orada zaten okunuyor, ek sorgu yok).
+	Calls uint64 `json:"calls,omitempty"`
 }
 
 type SpanMetricPoint struct {
@@ -1449,6 +1452,8 @@ func groupKeyExpr(key string, hasOpGroup bool) (string, []any) {
 	case key == ClusterRuleKey: // Explore cluster adı kuralı (cluster_rule.go)
 		expr, args := clusterRuleExpr("")
 		return "toString(" + expr + ")", args
+	case key == ExceptionTypeKey: // Explore "hata türü" (exception_key.go)
+		return exceptionTypeExpr(""), nil
 	// op_group — the normalized operation-shape column (group_id rel B).
 	// Lets Explore's groupBy=op_group fold the high-cardinality raw-name
 	// tail (GET /orders/8421, …) into shape rows (GET /orders/:id) on the

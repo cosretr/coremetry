@@ -250,9 +250,9 @@ describe('groupTableCols — Δ sütunu koşullu', () => {
     expect(groupTableCols(false).map(c => c.id)).not.toContain('delta');
   });
 
-  it('varken Toplam ile Bucket ARASINA girer (karşılaştırdığı sayının yanına)', () => {
+  it('varken Toplam ile imleç ARASINA girer (karşılaştırdığı sayının yanına)', () => {
     const ids = groupTableCols(true).map(c => c.id);
-    expect(ids).toEqual(['series', 'cursor', 'last', 'min', 'max', 'avg', 'sum', 'prev', 'delta', 'buckets']);
+    expect(ids).toEqual(['series', 'avg', 'max', 'min', 'last', 'sum', 'prev', 'delta', 'cursor', 'calls', 'actions']);
   });
 
   it('sortValue null döndürebilir → sortRows null\'ı iki yönde de EN DİBE indirir', () => {
@@ -271,9 +271,9 @@ describe('GroupTable sadeleştirme (v0.10.1823)', () => {
     expect(showLetterBadge([{ letter: 'A' }, { letter: 'F1' }])).toBe(true);
     expect(showLetterBadge([])).toBe(false);
   });
-  it('Toplam sütunu toplanabilir satır yokken çıkmaz; Δ ve Bucket sırası korunur', () => {
-    expect(groupTableCols(false, false).map(c => c.id)).toEqual(['series', 'cursor', 'last', 'min', 'max', 'avg', 'buckets']);
-    expect(groupTableCols(true, false).map(c => c.id)).toEqual(['series', 'cursor', 'last', 'min', 'max', 'avg', 'prev', 'delta', 'buckets']);
+  it('Toplam sütunu toplanabilir satır yokken çıkmaz, sayısı gelmeyen Kayıt da; Δ sırası korunur', () => {
+    expect(groupTableCols(false, false, false).map(c => c.id)).toEqual(['series', 'avg', 'max', 'min', 'last', 'cursor', 'actions']);
+    expect(groupTableCols(true, false).map(c => c.id)).toEqual(['series', 'avg', 'max', 'min', 'last', 'prev', 'delta', 'cursor', 'calls', 'actions']);
     expect(groupTableCols(false, true).map(c => c.id)).toContain('sum');
     expect(groupTableCols(false).map(c => c.id)).toContain('sum'); // varsayılan: eski davranış
   });

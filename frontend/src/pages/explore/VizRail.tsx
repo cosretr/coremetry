@@ -1,25 +1,23 @@
+import { useState } from 'react';
 import { EXPLORE_VIZ, type ExploreViz } from './model';
 import { SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton bütünlüğü)
+import { Button } from '@/components/ui/Button';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+} from '@/components/coremetry/overlay';
 import { t, useLang } from '@/lib/i18n';
 
 // VizRail — the builder's viz mode picker.
 // line / area / bars render on TimeSeriesPanel; stat / toplist render the
 // per-series summary (SummaryViz); table is the GroupTable alone; heatmap
 // keeps the LatencyHeatmap path (query A).
+// Sık kullanılan beşi düğme, kalanı "Diğer ▾" menüsünde; menüden seçilenin adı
+// düğmede yazar.
+const MAIN: readonly ExploreViz[] = ['line', 'grid', 'table', 'dims', 'heatmap'];
+const MORE = EXPLORE_VIZ.filter(v => !MAIN.includes(v));
 
-const VIZ_META: Record<ExploreViz, { icon: string; label: string; hint: string }> = {
-  line:    { icon: '∿', label: 'Line',    hint: 'One line per series' },
-  area:    { icon: '◪', label: 'Area',    hint: 'Filled line — good for rates' },
-  bars:    { icon: '▮', label: 'Bars',    hint: 'Per-bucket bars — good for counts' },
-  stacked: { icon: '▟', label: 'Stacked', hint: 'Cum-sum stacked bands — composition over time (DE5)' },
-  stat:    { icon: '#', label: 'Stat',    hint: 'Big current value per series' },
-  toplist: { icon: '≣', label: 'Top list', hint: 'Series ranked by current value' },
-  pie:     { icon: '◔', label: 'Pie',     hint: 'Share of current value per series — donut per query (DE5)' },
-  table:   { icon: '▤', label: 'Table',   hint: 'Per-series breakdown table only' },
-  heatmap: { icon: '▦', label: 'Heatmap', hint: 'Latency density (time × log-duration) — uses query A' },
-  // Ad ve ipucu katalogdan (explore-ab S5).
-  dims:    { icon: '⊞', label: 'exploreP.dims.viz', hint: 'exploreP.dims.vizTip' },
-};
+// Ad ve ipucu katalogdan; grid ve dims anahtarları kendi bölümünde.
+const key = (v: ExploreViz) => (v === 'grid' || v === 'dims' ? `exploreP.${v}.viz` : `exploreP.viz.${v}`);
 
 export function VizRail({ value, onChange, disabled }: {
   value: ExploreViz;
@@ -28,12 +26,26 @@ export function VizRail({ value, onChange, disabled }: {
   disabled?: Partial<Record<ExploreViz, string>>;
 }) {
   const lang = useLang();
+  const [open, setOpen] = useState(false);
+  const tip = (v: ExploreViz) => disabled?.[v] ?? t(`${key(v)}Tip`, lang);
+  const off = (v: ExploreViz) => !!disabled?.[v] && value !== v;
+  const other = MORE.includes(value);
   return (
-    <SegmentedControl aria-label="Görselleştirme" value={value} onChange={onChange}
-      options={EXPLORE_VIZ.map(v => ({
-        value: v, label: `${VIZ_META[v].icon} ${t(VIZ_META[v].label, lang)}`,
-        title: disabled?.[v] ?? t(VIZ_META[v].hint, lang),
-        disabled: !!disabled?.[v] && value !== v,
-      }))} />
+    <div className="row gap-2">
+      <SegmentedControl aria-label={t('exploreP.viz.aria', lang)} value={value} onChange={onChange}
+        options={MAIN.map(v => ({ value: v, label: t(key(v), lang), title: tip(v), disabled: off(v) }))} />
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="secondary" active={other || undefined}>{t(other ? key(value) : 'exploreP.viz.more', lang)} ▾</Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuRadioGroup value={value} onValueChange={v => onChange(v as ExploreViz)}>
+            {MORE.map(v => (
+              <DropdownMenuRadioItem key={v} value={v} disabled={off(v)} title={tip(v)}>{t(key(v), lang)}</DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }

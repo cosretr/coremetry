@@ -2,7 +2,8 @@
 // the server: it carries the upstream release inside the agent (build tag
 // dotnetauto), unpacks it next to the agent and registers its .NET Framework
 // assemblies in the global assembly cache, as the upstream PowerShell module
-// does. It sets no environment variable and restarts nothing.
+// does, except for the ones in shadows. It sets no environment variable and
+// restarts nothing.
 package dotnetauto
 
 import (
@@ -19,8 +20,11 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/netasm"
 )
 
 // The one release this agent carries. Keep in step with
@@ -42,6 +46,8 @@ type Package struct {
 	install string
 	zip     []byte
 	sum     string // of zip, hex
+	mu      sync.Mutex
+	libs    map[string]map[string]netasm.Name // by framework folder, see Libs
 	// system is what only Windows can do.
 	system system
 }
@@ -58,6 +64,10 @@ type system struct {
 	own func(path string) error
 	// register puts the assemblies into the global assembly cache.
 	register func(ctx context.Context, home string, dlls []string) error
+	// unregister takes them out again.
+	unregister func(ctx context.Context, home string, dlls []string) error
+	// cached — where the cache keeps an assembly.
+	cached func(n netasm.Name) (string, error)
 }
 
 // New — installDir is the folder of the installed agent. Nothing is touched.
@@ -134,9 +144,155 @@ func framework(release uint32) (string, error) {
 
 var linkRE = regexp.MustCompile(`^net4[0-9]{1,2}$`)
 
+// shadows — would this assembly, once in the global assembly cache, stand in
+// for another version of itself? The cache comes before the bin folder of
+// every application of the server, chosen for tracing or not. Measured on a
+// real IIS: an application with its own OpenTelemetry 1.3 to 1.15 answers every
+// call with 500 after its next restart. The instrumentation finds these in its
+// own folder when they are not in the cache.
+func shadows(dll string) bool {
+	n, err := nameOf(dll)
+	return err == nil && netasm.OpenTelemetryCore(n)
+}
+
+func nameOf(file string) (netasm.Name, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return netasm.Name{}, err
+	}
+	defer func() { _ = f.Close() }()
+	return netasm.Read(f)
+}
+
+// Shadowing lists the assemblies of ours that an earlier agent put into the
+// global assembly cache although they are in the way of others (shadows). Only
+// files that are ours byte for byte count: another product may have put its
+// OpenTelemetry there. It is cheap when there is none.
+func (p *Package) Shadowing() ([]string, error) {
+	dlls, err := filepath.Glob(filepath.Join(p.Root(), "*", "netfx", "OpenTelemetry*.dll"))
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, dll := range dlls {
+		n, err := nameOf(dll)
+		if err != nil || !netasm.OpenTelemetryCore(n) {
+			continue
+		}
+		there, err := p.system.cached(n)
+		if err != nil {
+			return nil, err
+		}
+		was, err := os.ReadFile(there)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if is, err := os.ReadFile(dll); err != nil {
+			return nil, err
+		} else if bytes.Equal(is, was) {
+			out = append(out, dll)
+		}
+	}
+	return out, nil
+}
+
+// StopShadowing takes them out of the cache. Whoever has them loaded keeps
+// them; a process that starts later finds its own.
+func (p *Package) StopShadowing(ctx context.Context) error {
+	dlls, err := p.Shadowing()
+	if err != nil || len(dlls) == 0 {
+		return err
+	}
+	if err := p.system.trusted(p.Root()); err != nil {
+		return err
+	}
+	return p.system.unregister(ctx, p.Root(), dlls)
+}
+
+// Libs — what an application that is traced finds in this package: the
+// assemblies by lower-case name. Read from the archive, so it works before
+// anything is unpacked.
+func (p *Package) Libs(netRelease uint32) (map[string]netasm.Name, error) {
+	if len(p.zip) == 0 {
+		return nil, ErrNotIncluded
+	}
+	fx, err := framework(netRelease)
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if l := p.libs[fx]; l != nil {
+		return l, nil
+	}
+	if err := p.verify(); err != nil {
+		return nil, err
+	}
+	z, err := zip.NewReader(bytes.NewReader(p.zip), int64(len(p.zip)))
+	if err != nil {
+		return nil, err
+	}
+	files, err := plan(z)
+	if err != nil {
+		return nil, err
+	}
+	at := map[string]*zip.File{}
+	for _, f := range files {
+		at[f.Name] = f
+	}
+	out := map[string]netasm.Name{}
+	for _, f := range files {
+		if dir := path.Dir(f.Name); dir != "netfx" && dir != "netfx/"+fx {
+			continue
+		}
+		if name, link := strings.CutSuffix(f.Name, ".link"); link {
+			b, err := content(f)
+			if err != nil {
+				return nil, err
+			}
+			to := "netfx/" + strings.TrimSpace(string(b)) + "/" + path.Base(name)
+			if f = at[to]; f == nil {
+				return nil, fmt.Errorf("%s: no %s", name, to)
+			}
+		}
+		if !strings.HasSuffix(f.Name, ".dll") {
+			continue
+		}
+		b, err := content(f)
+		if err != nil {
+			return nil, err
+		}
+		n, err := netasm.Read(bytes.NewReader(b))
+		if errors.Is(err, netasm.ErrNotNet) {
+			continue // native
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		out[strings.ToLower(n.Name)] = n
+	}
+	if p.libs == nil {
+		p.libs = map[string]map[string]netasm.Name{}
+	}
+	p.libs[fx] = out
+	return out, nil
+}
+
+func content(f *zip.File) ([]byte, error) {
+	r, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(io.LimitReader(r, int64(f.UncompressedSize64)+1))
+}
+
 // assemblies lists what goes into the global assembly cache: netfx\*.dll,
 // netfx\<fx>\*.dll, and for every netfx\<fx>\X.dll.link the X.dll of the
-// folder the link names.
+// folder the link names. What shadows others stays out.
 func assemblies(home, fx string) ([]string, error) {
 	var out []string
 	netfx := filepath.Join(home, "netfx")
@@ -168,7 +324,7 @@ func assemblies(home, fx string) ([]string, error) {
 			}
 		}
 	}
-	if len(out) == 0 {
+	if out = slices.DeleteFunc(out, shadows); len(out) == 0 {
 		return nil, errors.New("no assembly in the package")
 	}
 	return out, nil
@@ -346,12 +502,7 @@ func same(file string, f *zip.File) error {
 	if err != nil {
 		return err
 	}
-	r, err := f.Open()
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	was, err := io.ReadAll(io.LimitReader(r, int64(f.UncompressedSize64)+1))
+	was, err := content(f)
 	if err != nil {
 		return err
 	}

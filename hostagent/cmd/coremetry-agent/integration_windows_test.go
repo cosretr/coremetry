@@ -43,6 +43,7 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/collector/pdata/pmetric"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
@@ -58,6 +59,8 @@ const (
 	itOpAMPAddr = "127.0.0.1:14320"
 	itToken     = "cma_00000000000000000000000000000000000000000000000000000000000000aa"
 	itEnv       = "it"
+
+	itBrokenService = "CoremetryItBroken"
 )
 
 func TestWindowsServiceEndToEnd(t *testing.T) {
@@ -319,6 +322,22 @@ environment: %s
 	if err := stopAndWait(s); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
+	// An automatic service that cannot start: the one it depends on has no program.
+	var broken *mgr.Service
+	for _, name := range []string{itBrokenService + "Base", itBrokenService} {
+		c := mgr.Config{StartType: mgr.StartAutomatic, DisplayName: name + " display"}
+		if broken != nil {
+			c.Dependencies = []string{broken.Name}
+		}
+		broken, err = m.CreateService(name, filepath.Join(filepath.Dir(agent), "not-there.exe"), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func(s *mgr.Service) func() { return func() { _ = s.Delete(); _ = s.Close() } }(broken))
+	}
+	if err := broken.Start(); err == nil {
+		t.Fatal("a service without a program started")
+	}
 	old := fmt.Sprintf("coremetry-it-old-%d", time.Now().UnixNano())
 	writeEvent(t, old) // no position is saved yet: a first start begins at now
 	startService(t, s)
@@ -346,7 +365,9 @@ environment: %s
 	if wantIIS {
 		want = append(want, `"iis.`)
 	}
+	want = append(want, `"windows.service.status"`, `"windows.service.down.time"`, `"`+itBrokenService+` display"`)
 	waitSink(t, sinkOut, size.Size(), want, 3*time.Minute)
+	checkServices(t, sinkOut, wantIIS)
 	for _, id := range []string{guid, machine, `"os.type"`, `"deployment.environment.name"`} {
 		if !strings.Contains(sinkLine(t, sinkOut, spanName), id) {
 			t.Errorf("built-in Collector: %q missing next to the span", id)
@@ -865,5 +886,62 @@ func forceRemove(t *testing.T) {
 	}
 	if err := s.Delete(); err != nil {
 		t.Logf("cleanup delete: %v", err)
+	}
+}
+
+// checkServices — the state of the services as the central Collector got it:
+// what runs, what failed and why. Logs how many series a server makes.
+func checkServices(t *testing.T, sink string, wantIIS bool) {
+	t.Helper()
+	b, err := os.ReadFile(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states, down := map[string]int64{}, map[string]map[string]string{}
+	for line := range strings.Lines(string(b)) {
+		if !strings.Contains(line, "windows.service.") {
+			continue
+		}
+		md, err := (&pmetric.JSONUnmarshaler{}).UnmarshalMetrics([]byte(line))
+		if err != nil {
+			continue // the last line can be half written
+		}
+		for _, rm := range md.ResourceMetrics().All() {
+			for _, sm := range rm.ScopeMetrics().All() {
+				for _, m := range sm.Metrics().All() {
+					if !strings.HasPrefix(m.Name(), "windows.service.") {
+						continue
+					}
+					for _, p := range m.Gauge().DataPoints().All() {
+						a := map[string]string{}
+						for k, v := range p.Attributes().All() {
+							a[k] = v.AsString()
+						}
+						if m.Name() == "windows.service.status" {
+							states[a["name"]] = p.IntValue()
+						} else {
+							down[a["name"]] = a
+						}
+					}
+				}
+			}
+		}
+	}
+	t.Logf("Windows services: %d state series, %d down: %v", len(states), len(down), down)
+	want := map[string]int64{ServiceName: 4, "EventLog": 4, itBrokenService: 1}
+	if wantIIS {
+		want["W3SVC"] = 4
+	}
+	for name, state := range want {
+		if states[name] != state {
+			t.Errorf("service %s: state %d, want %d", name, states[name], state)
+		}
+	}
+	// 1068: a service it depends on did not start.
+	if d := down[itBrokenService]; d["exit_code"] != "1068" || d["ran_before"] != "false" || d["startup_mode"] != "auto_start" {
+		t.Errorf("down: %v", d)
+	}
+	if d, ok := down[ServiceName]; ok {
+		t.Errorf("the agent's own service is down: %v", d)
 	}
 }

@@ -327,6 +327,8 @@ describe('/inbox — Kronik görünümü', () => {
     const badge = row(el, 'SocketTimeoutException').querySelector('.badge')!;
     expect(badge.textContent).toBe('Chronic');
     expect(badge.getAttribute('title')).toContain('chronic · 4,321 total');
+    // Aylardır süren grubun yanında "new" durmaz; başka durum yazılır.
+    expect([...row(el, 'SocketTimeoutException').querySelectorAll('.badge')].map(b => b.textContent)).not.toContain('new');
     expect(el.querySelector('[data-testid="inbox-count-sentence"]')?.textContent).toContain('1,634 chronic groups');
     expect(el.textContent).not.toContain('Priority:');
   });

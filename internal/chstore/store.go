@@ -5810,6 +5810,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		`SELECT ex_match, ex_type, ex_msg, ex_stack FROM spans WHERE time >= now() - INTERVAL 1 SECOND LIMIT 1 SETTINGS max_execution_time = 3`)
 	maybeCloseRows(exRows, exErr)
 	s.hasExCols = exErr == nil
+	exColsReady.Store(s.hasExCols)
 	if !s.hasExCols {
 		log.Printf("[chstore] exception columns not resolvable on spans (%v) — exception reads fall back to the JSON_VALUE expression path (expected on an external Distributed cluster with cluster_name unset)", exErr)
 	}

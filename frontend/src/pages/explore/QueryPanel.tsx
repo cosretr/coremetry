@@ -6,6 +6,7 @@ import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/Button';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { publishCursor } from '@/lib/chart/cursorBus';
+import { t, useLang } from '@/lib/i18n';
 import type { PanelData } from './PanelStack';
 import type { ChartTimeRegion, ChartThreshold } from '@/lib/chart/overlays';
 import { metricPanelMenuAction } from '@/components/ai/metricPanelAsk'; // v0.10.1435
@@ -52,7 +53,7 @@ const SYNC_KEY = msSyncKey('explore-v2'); // v0.10.289 — ad alanı tek yerden
 const PANEL_HEIGHT = 200;
 
 export const QueryPanel = memo(function QueryPanel({
-  panel, mode, hiddenLabels, focusedLabel, zoomWindow, onZoom, onZoomReset, onExemplarClick, logScale, onPin, xRange, onAsk, legend,
+  panel, mode, hiddenLabels, focusedLabel, zoomWindow, onZoom, onZoomReset, onExemplarClick, logScale, onPin, xRange, onAsk, legend, regions, onRegionClick, onBucket,
 }: {
   panel: PanelData;
   mode: TSMode;
@@ -72,9 +73,14 @@ export const QueryPanel = memo(function QueryPanel({
   // v0.10.1435 — "✨ CoSRE'ye sor" (panelin ⋯ menüsünde; formül panelinde yok).
   onAsk?: () => void;
   legend?: boolean;     // kendi lejantı (altında GroupTable yoksa)
+  /** Deploy ve olay çizgilerine eklenen bantlar (sıçrama, seçilen aralık). */
+  regions?: ChartTimeRegion[];
+  onRegionClick?: () => void;
+  onBucket?: (letter: string, fromNs: number, toNs: number) => void;
 }) {
   // S2/Y9 — "Diğer" toplanabilir ölçüde (istek sayısı) öteki çizgilerin hepsinden
   // büyük olabilir ve ekseni ezer: orada yalnız yığında çizilir. Tabloda hep var.
+  const lang = useLang();
   const chartSeries = panel.series.filter(s => !s.others || mode === 'stacked' || !isAdditiveUnit(panel.unit));
   return (
     <div style={{
@@ -198,7 +204,10 @@ export const QueryPanel = memo(function QueryPanel({
             focusedLabel={focusedLabel}
             hideLegend={!legend}
             xRange={zoomWindow ?? xRange}
-            regions={exploreRegions(panel)}
+            regions={exploreRegions(panel, regions)}
+            onRegionClick={onRegionClick && (() => onRegionClick())}
+            regionClickHint={onRegionClick && t('exploreP.spike.markTip', lang)}
+            onBucketClick={onBucket && ((from, to) => onBucket(panel.letter, from, to))}
             thresholds={exploreThresholds(panel)}
             logScale={logScale}
             syncKey={SYNC_KEY}
@@ -217,8 +226,8 @@ export const QueryPanel = memo(function QueryPanel({
 
 // Saf eşlemeler — deploy ▼ (ns) ve operatör olayları (A7) CorePanel'in
 // region kanalına iner: fromSec===toSec ince dikey bant çizer.
-function exploreRegions(panel: PanelData): ChartTimeRegion[] | undefined {
-  const out: ChartTimeRegion[] = [];
+function exploreRegions(panel: PanelData, extra?: ChartTimeRegion[]): ChartTimeRegion[] | undefined {
+  const out: ChartTimeRegion[] = [...(extra ?? [])];
   for (const d of panel.deploys ?? []) {
     out.push({ fromSec: d / 1e9, toSec: d / 1e9, color: 'var(--accent2)', label: 'deploy' });
   }

@@ -51,6 +51,7 @@ func TestParseSpansCompare(t *testing.T) {
 		"bilinmeyen op": {compareReq("bFilters", `[{"k":"a","op":"contains","v":["x"]}]`, "aFilters", fEast), "filter"},
 		"bozuk grup":    {compareReq("filterGroup", "{"), "filter"},
 		"bozuk DSL":     {compareReq("dsl", "a"), "filter"},
+		"bozuk seçim":   {compareReq("rank", "p95"), "filter"},
 	} {
 		_, bad := parseSpansCompare(c.r)
 		if bad == nil || bad.Code != c.code || bad.Error == "" || bad.ErrorTr == "" || bad.Error == bad.ErrorTr {
@@ -101,6 +102,7 @@ func TestSpansCompareKey(t *testing.T) {
 		seen[k] = name
 	}
 	add("boyut", key(off, with("groupBy", "cluster,name")...))
+	add("listeye seçim", key(off, with("rank", "count")...))
 	add("aynı sayıda başka boyut", key(off, with("groupBy", "cluster,kind,name")...))
 	add("ortak süzgeç", key(off, with("filters", fEast)...))
 	add("DSL", key(off, with("dsl", `host.name = "h"`)...))
