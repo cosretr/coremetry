@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,8 +55,16 @@ func TestCHSmokeEndpointsRefresh(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != eq.Limit || got[0].Http2xx == 0 || got[0].Method != "GET" {
-			t.Fatalf("tur %d: %d satır, ilk %+v", round, len(got), got[0])
+		// Aynı veritabanında başka testlerin rotaları da olabilir: dolu hap ve
+		// method kendi satırlarımızda aranır.
+		own := 0
+		for _, r := range got {
+			if strings.HasPrefix(r.Service, stamp) && r.Http2xx > 0 && r.Method == "GET" {
+				own++
+			}
+		}
+		if len(got) != eq.Limit || own < 20 {
+			t.Fatalf("tur %d: %d satır, %d kendi dolu satırımız", round, len(got), own)
 		}
 		for i := range got {
 			g, w := got[i], want[i]
