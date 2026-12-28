@@ -16,6 +16,34 @@ import (
 // liste okuması ve dakika dakika saklanan durum hapları eski okumalarla aynı
 // satırları vermeli.
 
+// smokeWeightedSince — örnekleme kipi ve ağırlıkların başladığı an, test
+// boyunca. An ayara da YAZILIR: kip açıkken Store'un arka plan turu (30 sn)
+// kayıtsız MV'ye "şimdi" damgası basıp sonraki okumaları ağırlıksız bırakırdı.
+func smokeWeightedSince(t *testing.T, st *Store, mode string, since time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	prev, prevMarkers := CurrentIngestSampling(), WeightedSinceMarkers()
+	put := func(m map[string]time.Time) {
+		if m == nil {
+			m = map[string]time.Time{}
+		}
+		b, err := json.Marshal(m)
+		if err == nil {
+			err = st.PutSetting(ctx, SamplingWeightedSinceKey, b)
+		}
+		if err != nil {
+			t.Errorf("ağırlık damgası: %v", err)
+		}
+		setWeightedSince(m)
+	}
+	t.Cleanup(func() { SetIngestSampling(prev); put(prevMarkers) })
+	since = since.UTC().Truncate(time.Second)
+	put(map[string]time.Time{"spanmetrics_1m": since, "spanmetrics_10s": since})
+	next := prev
+	next.Mode = mode
+	SetIngestSampling(next)
+}
+
 // sameEndpointRows — sıra, sayılar ve mini grafikler birebir; yüzdelikler
 // tdigest'in birleştirme sırasına bağlı olduğu için %2 payla. Örnek trace'lerde
 // eşit süreli iki span'den hangisinin seçileceği belirsizdir: varlığı kıyaslanır.
@@ -78,8 +106,7 @@ func TestCHSmokeEndpointsTwoStep(t *testing.T) {
 		WHERE number < 12 * 40 * (180 + 10 * (r %% 6))`, stamp, base.Unix())); err != nil {
 		t.Fatalf("tohum: %v", err)
 	}
-	prevMode, prevMarkers := CurrentIngestSampling(), WeightedSinceMarkers()
-	t.Cleanup(func() { SetIngestSampling(prevMode); setWeightedSince(prevMarkers) })
+	prevMode := CurrentIngestSampling()
 
 	run := func(label string, q EndpointsQuery) {
 		t.Helper()
@@ -119,8 +146,7 @@ func TestCHSmokeEndpointsTwoStep(t *testing.T) {
 			} else if weighted != "ağırlıklı" {
 				marker = base.Add(50 * time.Minute)
 			}
-			SetIngestSampling(mode)
-			setWeightedSince(map[string]time.Time{"spanmetrics_1m": marker, "spanmetrics_10s": marker})
+			smokeWeightedSince(t, st, mode.Mode, marker)
 			for _, sort := range []string{"calls", "errors", "errorRate", "avgMs", "totalTime", "service", "path"} {
 				for _, dir := range []string{"desc", "asc"} {
 					run(sort+" "+dir, EndpointsQuery{Limit: 37, Sort: sort, Dir: dir})
@@ -157,8 +183,7 @@ func TestCHSmokeEndpointsStatusMinutes(t *testing.T) {
 			t.Fatalf("tohum: %v", err)
 		}
 	}
-	prevMode, prevMarkers := CurrentIngestSampling(), WeightedSinceMarkers()
-	t.Cleanup(func() { SetIngestSampling(prevMode); setWeightedSince(prevMarkers) })
+	prevMode := CurrentIngestSampling()
 
 	for _, tc := range []struct {
 		name          string
@@ -172,9 +197,7 @@ func TestCHSmokeEndpointsStatusMinutes(t *testing.T) {
 			if tc.weighted {
 				mode.Mode = SamplingModeOn
 			}
-			SetIngestSampling(mode)
-			marker := base.Add(-24 * time.Hour)
-			setWeightedSince(map[string]time.Time{"spanmetrics_1m": marker, "spanmetrics_10s": marker})
+			smokeWeightedSince(t, st, mode.Mode, base.Add(-24*time.Hour))
 
 			paths := make([]string, 9)
 			for i := range paths {
