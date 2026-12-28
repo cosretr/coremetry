@@ -756,6 +756,9 @@ export const api = {
     opts?: { cluster?: string; signal?: AbortSignal }) =>
     get<MetricNameSearchResult>(withMetricSource(
       `/api/metrics/names?${qs({ service, q, limit, offset, cluster: opts?.cluster })}`, src), opts?.signal),
+  // Keşif › Grafikler listesi: histogram parçaları tek satır, tür ve aile süzgeci sunucuda.
+  metricsBrowse: (p: { q?: string; service?: string; kind?: string; family?: string; limit?: number; offset?: number; cluster?: string }, signal?: AbortSignal) =>
+    get<import('./types').MetricsBrowseResult>(withMetricSource(`/api/metrics/browse?${qs(p)}`), signal),
   // v0.10.1837 — Metrics Explorer'ın sayfa başına BİR kez okuduğu yetenek
   // belgesi (backend, dil, keşif bayrakları, tavanlar). Sunucu 30 sn önbellek.
   metricsCapabilities: (src?: import('./metricSource').MetricSourceParam) =>

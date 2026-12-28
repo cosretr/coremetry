@@ -31,6 +31,8 @@ import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { ResultPanel, type HeatmapState } from './ResultPanel';
 import { CodePanel } from './CodePanel';
+import { BreakdownPanel } from './BreakdownPanel';
+import { LazyMount } from '@/components/LazyMount';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
 
 export interface QueryTabProps {
@@ -104,16 +106,16 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
   const codeErrPos = code0?.error?.pos !== undefined && model.mode === 'code'
     ? unsubstitutePos(model.code.trim(), plan.stepSec, code0.error.pos) : undefined;
 
-  // Isı haritası: builder'ın ilk görünür metrik satırı; histogram değilse nedenli boş durum.
-  const heatQ = model.mode === 'builder' ? model.queries.find(q => q.kind === 'metric' && !q.hidden && q.metric) : undefined;
-  const heatKind = heatQ ? (heatQ.metricKind ?? kindOf(heatQ.metric).kind) : undefined;
-  const heatOn = model.viz === 'heatmap' && !!heatQ && heatKind === 'histogram';
+  // Isı haritası ve kırılım: builder'ın ilk görünür metrik satırı; histogram değilse nedenli boş durum.
+  const firstQ = model.mode === 'builder' ? model.queries.find(q => q.kind === 'metric' && !q.hidden && q.metric) : undefined;
+  const heatKind = firstQ ? (firstQ.metricKind ?? kindOf(firstQ.metric).kind) : undefined;
+  const heatOn = model.viz === 'heatmap' && !!firstQ && heatKind === 'histogram';
   const heatStep = Math.max(1, Math.round(rangeSec / 80));
   const heat = useQuery({
-    queryKey: ['mx-heat', heatQ?.metric ?? '', JSON.stringify(heatQ?.filters ?? []), from, to, heatStep, scopeOn ? cluster : ''] as const,
+    queryKey: ['mx-heat', firstQ?.metric ?? '', JSON.stringify(firstQ?.filters ?? []), from, to, heatStep, scopeOn ? cluster : ''] as const,
     queryFn: ({ signal }) => api.metricHistogram({
-      name: heatQ!.metric,
-      filters: heatQ!.filters.length ? JSON.stringify(heatQ!.filters.map(f => ({ k: f.k, op: f.op, v: [f.v] }))) : undefined,
+      name: firstQ!.metric,
+      filters: firstQ!.filters.length ? JSON.stringify(firstQ!.filters.map(f => ({ k: f.k, op: f.op, v: [f.v] }))) : undefined,
       from, to, step: heatStep, ...(scopeOn ? { cluster } : {}),
     }, signal),
     enabled: heatOn && from > 0,
@@ -123,26 +125,26 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
   });
   const heatmap: HeatmapState = model.mode === 'code'
     ? { loading: false, blocked: { reason: 'Isı haritası builder kipinde, histogram metriğiyle çalışır.' } }
-    : !heatQ
+    : !firstQ
       ? { loading: false, blocked: { reason: 'Önce bir metrik seçin.' } }
       : heatKind !== 'histogram'
         ? {
           loading: false,
           blocked: {
             reason: `Bu sorgunun metriği ${heatKind === 'counter' ? 'bir sayaç' : heatKind === 'gauge' ? 'bir gösterge' : 'histogram değil'}. Süre dağılımı için kova metriğine geçin.`,
-            ...(bucketSibling(heatQ.metric) ? { sibling: bucketSibling(heatQ.metric)! } : {}),
+            ...(bucketSibling(firstQ.metric) ? { sibling: bucketSibling(firstQ.metric)! } : {}),
           },
         }
         : {
           loading: heat.isLoading,
-          data: heat.data ? histogramResultToHeatmap(heat.data, heatQ.unit) : heat.isSuccess ? null : undefined,
+          data: heat.data ? histogramResultToHeatmap(heat.data, firstQ.unit) : heat.isSuccess ? null : undefined,
           error: heat.error ? (heat.error instanceof Error ? heat.error.message : String(heat.error)) : null,
           note: heat.data?.note ?? null,
         };
 
   const switchToBucket = (name: string) => {
-    if (!heatQ) return;
-    setQuery(heatQ.id, { ...heatQ, metric: name, metricKind: 'histogram', kindEstimated: true, fn: 'p95', agg: 'sum' });
+    if (!firstQ) return;
+    setQuery(firstQ.id, { ...firstQ, metric: name, metricKind: 'histogram', kindEstimated: true, fn: 'p95', agg: 'sum' });
   };
 
   const metricRows = model.queries.filter(q => q.kind === 'metric');
@@ -238,6 +240,13 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
         sourceOverride={plan.src === 'thanos' ? `Thanos · ${cluster}` : caps ? sourceLabel(caps.source) : undefined}
         emptyHint={model.mode === 'code' ? 'Sorguyu yazıp Çalıştır\'a basın.' : 'Bir metrik seçin; sorgu yazdıkça çalışır. Metrikleri Keşif sekmesinde gezebilirsiniz.'}
         unitFor={id => plan.items.find(i => i.id === id)?.unit} onZoom={handleZoom} onZoomReset={handleZoomReset} />
+
+      {firstQ && (
+        <LazyMount minHeight={200} rootMargin="0px">
+          <BreakdownPanel query={firstQ} onQuery={n => setQuery(firstQ.id, n)} from={from} to={to}
+            cluster={scopeOn ? cluster : undefined} scopeLabel={scopeLabel} />
+        </LazyMount>
+      )}
 
       {model.mode === 'code' && (
         <HistoryTable onRun={runCode} onEdit={q => set({ mode: 'code', code: q })} onBuilder={toBuilder} />

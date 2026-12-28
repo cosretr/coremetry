@@ -5040,6 +5040,25 @@ export interface MetricInfo {
   hiddenByRule?: boolean;
 }
 
+// GET /api/metrics/browse (Go metrics_browse.go browseResponse aynası).
+export interface MetricsBrowseRow {
+  /** Sorgunun okuduğu ad (histogramda `_bucket` serisi). */
+  name: string;
+  /** Ekrandaki ad (histogramda taban ad). */
+  label: string;
+  kind: 'counter' | 'gauge' | 'histogram' | 'summary';
+  /** Tür yalnız ad son ekinden. */
+  estimated: boolean;
+  unit?: string;
+  help?: string;
+}
+export interface MetricsBrowseResult {
+  metrics: MetricsBrowseRow[];
+  total: number;
+  families: { name: string; count: number }[];
+  source: 'vm' | 'clickhouse';
+}
+
 // MetricsCapabilities — v0.10.1837 GET /api/metrics/capabilities (Go
 // metrics_capabilities.go metricsCapabilities aynası).
 export interface MetricsCapabilityFeature {

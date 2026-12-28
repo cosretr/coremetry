@@ -19273,3 +19273,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Ajan ne hatırlar:** `state_dir/services.json` (en son ne zaman düzenli çalıştı, ne zamandır hatayla duruyor). Sunucu yeniden başlayınca ayağa kalkmayan servis bununla bulunur.
 - **Anahtar:** yerelde `receivers.services: off`. Coremetry'den ayrı anahtar yok, "Performans sayaçları" ile birlikte kapanır: ajan tanımadığı bir ayarı görünce gelen ayarın tamamını reddeder, eski ajanlar yeni anahtarla bütün ayarlarını kaybederdi.
 - **Bilinen sınır:** arka arkaya çöküp Windows'un yeniden başlattığı servis 10 dakika kesintisiz durmadığı için Problem açmaz. `collector.path` ile ayrı Collector kullanan eski kurulumda bu veri yoktur.
+
+## 2026-12-28 — Metrics: grafiklerle göz atma ve kırılım
+- **Operatör:** "metrics sayfası da grafana explorer kadar iyi olsun"; taslağı onayladı. Sıra: göz atma ve kırılım, grafikten trace'e, geçmiş ve ilişkili metrikler, sıçrama cümlesi.
+- **Keşif'in varsayılanı Grafikler:** metrik başına bir küçük grafik (sayaç hız, histogram p95, gösterge ortalama). Tablolar "Liste ve kardinalite" görünümünde aynen; `dmatch` ya da `dlabel` taşıyan eski bağlantı orayı açar.
+- **Liste sunucuda** (`GET /api/metrics/browse`): histogramın üç adı tek satır, tür ve aile süzgeci sayfalamadan önce. Ad listesi `/api/metrics/names` ile aynı 60 sn'lik önbellek girdisinden; tuş, sayfa, süzgeç başına yeni okuma yok.
+- **Yük:** karo görünür olunca sorgular, aynı anda en çok 4 sorgu, ~60 nokta, uçlar adıma yuvarlı (yenileme saati her tikte yeniden sorgulatmaz).
+  100 bin seri ya da 500 bin seri-saat üstü metrik servis seçilmeden kendiliğinden çizilmez, düğmeyle çizilir. Ölçüm (yapay veri, 4 çekirdek, tek düğümlü VM): 100 bin seri × 1 saat ~0,25 sn.
+- **Kırılım** (Sorgu sekmesi): ilk görünür metrik sorgusunun aynısı seçilen etikete bölünür; tek sorgu, sunucuda tepesi en yüksek 20 değer, ortak ölçek (taban 0; eksi değer varsa her karo kendi ölçeğinde). "Süz" ve "Dışla" sorguya süzgeç yazar.
+- **Ortak karo** `coremetry/MiniChartTile`: Explore'un seri başına grafikleri (PR 149) aynı ölçülerde kendi karosunu çiziyor; ikisi main'e girince birleşir.
+- Keşif'ten açılan metrik seçili servisin süzgecini taşır; eskiden düşüyordu.
