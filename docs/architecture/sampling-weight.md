@@ -69,7 +69,7 @@ confidence (a 5-minute bucket with 3 stored non-failing spans × 20 is ±58 %
 - `spanmetrics_1s`, `spanmetrics_10s`, `spanmetrics_1m` (tiers) — count,
   error count, duration sum, TDigest (exemplar argMax unchanged).
 - `db_summary_5m`, `db_summary_1m`, `db_caller_summary_5m`,
-  `db_statement_summary_5m`, `db_statement_summary_1m` — count, error, sum,
+  `db_statement_summary_5m`, `db_statement_summary_1m`, `db_statement_summary_10s` — count, error, sum,
   TDigest (max/argMax unchanged).
 - `messaging_summary_5m`, `messaging_summary_1m`, `messaging_caller_summary_5m`,
   `messaging_caller_summary_1m` — count, error, sum, TDigest (1m twins v0.10.2450).

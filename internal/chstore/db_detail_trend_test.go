@@ -10,10 +10,11 @@ import (
 // db_detail_trend_test.go — v0.10.1095 — /database detay grafiklerinin
 // kaynak seçimi (db_summary_1m ≤ 3 sa, aksi 5m), kapsama probu düşüşü,
 // SQL golden (üç sınır) ve kova genişliğine göre hız.
-// v0.10.2672 — üçüncü kademe db_summary_10s (≤ 1 sa, başı son 24 sa).
+// v0.10.2672 — üçüncü kademe db_summary_10s (başı son 24 sa; ≤ 1 sa idi,
+// 2026-12-28'de ≤ 3 sa — trend_density_test.go seyreklik kuralı).
 
 func TestDBTrendGrainForTable(t *testing.T) {
-	// v0.10.2672 — üç kademe: 10s (≤ 1 sa, başı son 24 sa, 10s kapsıyor),
+	// v0.10.2672 — üç kademe: 10s (≤ 3 sa, başı son 24 sa, 10s kapsıyor),
 	// 1m (≤ 3 sa, 1m kapsıyor), aksi 5m. `ago` = pencere SONUNUN now'a uzaklığı.
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	ten := DBTrendGrain{Table: "db_summary_10s", BucketSec: 10}
@@ -27,16 +28,17 @@ func TestDBTrendGrainForTable(t *testing.T) {
 	}{
 		// 10s dalı
 		{"15 dk canlı, ikisi kapsıyor", 15 * time.Minute, 0, true, true, ten},
-		{"tam 1 sa (dahil) canlı", time.Hour, 0, true, true, ten},
+		{"tam 1 sa canlı", time.Hour, 0, true, true, ten},
+		{"tam 3 sa (dahil) canlı", 3 * time.Hour, 0, true, true, ten},
 		{"1 sa, 1m kapsamıyor ama 10s kapsıyor", time.Hour, 0, true, false, ten},
 		{"1 sa, başı tam 24 sa geride (dahil)", time.Hour, 23 * time.Hour, true, true, ten},
 		{"gelecekte biten pencere (saat kayması)", 30 * time.Minute, -5 * time.Minute, true, true, ten},
 		// 10s → 1m düşüşleri
-		{"1 sa + 1 sn → 1m", time.Hour + time.Second, 0, true, true, fine},
+		{"3 sa, 10s yok → 1m", 3 * time.Hour, 0, false, true, fine},
+		{"3 sa, başı 24 sa + 1 sn geride → 1m", 3 * time.Hour, 21*time.Hour + time.Second, true, true, fine},
 		{"1 sa, başı 24 sa + 1 sn geride → 1m", time.Hour, 23*time.Hour + time.Second, true, true, fine},
 		{"30 dk, 3 gün önceki olay → 1m", 30 * time.Minute, 72 * time.Hour, true, true, fine},
 		{"1 sa, 10s yok/boş/geç başlıyor → 1m", time.Hour, 0, false, true, fine},
-		{"tam 3 sa (dahil), kapsıyor", 3 * time.Hour, 0, true, true, fine},
 		// 5m
 		{"3 sa + 1 sn", 3*time.Hour + time.Second, 0, true, true, coarse},
 		{"6 sa", 6 * time.Hour, 0, true, true, coarse},
@@ -124,12 +126,16 @@ func TestDBDetailTrendGrainProbeFallback(t *testing.T) {
 	if g := seed10(from.Add(-time.Hour)).dbDetailTrendGrainAt(ctx, from, to, now.Add(48*time.Hour)); g.Table != "db_summary_1m" {
 		t.Errorf("başı 24 sa'ten eski → 1m, %+v", g)
 	}
-	// 2 sa pencere: 10s probu koşmaz (conn nil Store'da prob koşsa panik).
+	// 3 sa pencere 10s okur; eski 2 sa'lik pencerede 10s probu koşmaz (conn
+	// nil Store'da prob koşsa panik).
+	if g := seed10(to.Add(-5*time.Hour)).dbDetailTrendGrainAt(ctx, to.Add(-3*time.Hour), to, to); g.Table != "db_summary_10s" {
+		t.Errorf("3 sa canlı → 10s, %+v", g)
+	}
 	s := &Store{}
 	p := &s.priorCoverage[priorSrcDBSummary1m]
 	p.at, p.min, p.ok = time.Now(), to.Add(-48*time.Hour), true
-	if g := s.dbDetailTrendGrainAt(ctx, to.Add(-2*time.Hour), to, now); g.Table != "db_summary_1m" {
-		t.Errorf("2 sa → 1m (10s probu koşmadan), %+v", g)
+	if g := s.dbDetailTrendGrainAt(ctx, to.Add(-2*time.Hour), to, now.Add(48*time.Hour)); g.Table != "db_summary_1m" {
+		t.Errorf("eski 2 sa → 1m (10s probu koşmadan), %+v", g)
 	}
 	if g := (&Store{}).DBDetailTrendGrain(ctx, to.Add(-24*time.Hour), to); g.Table != "db_summary_5m" {
 		t.Errorf("uzun pencere prob koşmadan 5m, %+v", g)

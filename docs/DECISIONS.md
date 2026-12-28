@@ -19198,6 +19198,15 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **İzlenen havuz denetim yüzünden geri alınmaz:** çalıştığı görülmüş uygulamayı tahminle kapatmak ters olurdu.
 - **DLL kimliği** kendi okuyucumuzla (`internal/netasm`) dosyadan okunur; uygulamanın kodu yüklenmez, .NET çağrılmaz.
 - Ölçüm tablosu ve görülmeyenler: `docs/agent/iis-tracing-plan.md`, "Ön kontrol ve ortak kitaplıklar".
+## 2026-12-28 — ≤ 10 dakikada istek ve hata çizgisi 1 saniyelik (v0.9.27'nin 10 sn tabanı kısa pencerede kalktı)
+- **Operatör:** "Saniyelik yapsak çok mu yük gelir ya da yapıyı değiştirsek Dynatrace nasıl yapıyor" → okuma ölçüldü → "Aç". v0.9.27'deki "10 saniye demiştik" kararını YALNIZ ≤ 10 dk ve son 24 saat
+  için değiştirir; uzun pencere aynen.
+- **Kaynak:** yeni tablo yok. `/api/trend/seconds` ekrandaki tek servisin, endpoint'in ya da veritabanının ham span'lerini sayar (`chstore/trend_seconds.go`; veritabanının çağıranları önce
+  `db_caller_summary_5m`'den). Explore'un çağrı sayısı ölçüleri (count, rate, per_min; route'suz) `spanmetrics_1s`'ten 1 sn okunur (`metricStepFloor`).
+- **Ölçüm** (CH 26.2, 24M uydurma span / 10 dk, 4 iş parçacığı): endpoint 21-43 ms, veritabanı 200 ms (1 çağıran) ile 490 ms (50 çağıran, 3,4M satır) arası.
+- **Süreler 10 saniyede kalır:** orta yoğunlukta endpoint saniyede 17 çağrı alıyor; o saniyenin p99'u tek çağrıdır. Hata yüzdesi saniyede 50 çağrının altında yine 10 saniyede.
+- **Sınırlar:** saniyede 5 çağrının altı ("sparse"), 20M satır, 3 sn ya da 200 çağıranın üstü ("heavy") → seri boş döner, sayfa 10 saniyelik kendi serisini çizer. Grafik başlığı kovayı yazar.
+- **Kapsam dışı:** SQL ifadesi, dış host, mesajlaşma 10 saniyede; cluster süzgeci, şekil grubu ve kıyas açıkken de. Servis sayfasında metrik kaynağı (varsayılan) kendi gönderim aralığındadır, saniyelik olamaz.
 
 ## 2026-12-28 — P1 giriş kuralı açık, gerisi Kronik
 - **Operatör:** "Aç" (2026-12-27'deki yalnız sayım kararının devamı). Kural aynı; artık önceliği belirler.
@@ -19229,6 +19238,19 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Span paneli en dar eşleşmeyi gösterir ve hangisi olduğunu başlıkta yazar: span'in örnekleri, yoksa isteğin tamamı, yoksa zaman penceresi. Uzantı varsayılanda yalnız giriş
   span'ini işaretlediği için alt span isteğin tamamını gösterir; uygulamanın başka thread'e geçen işi işaretsizdir.
 - Eşleme okurken yapılır (pod, pencere, en çok 20 profil). Uzantı yoksa davranış değişmez.
+
+## 2026-12-28 — Trace'ten üretilen detay grafikleri 3 saate kadar 10 saniyelik
+- **Operatör:** "traceten metrikler de saniyelik üremiyor hep 1 dakikalık kovalardan database endpoint vs", ardından "Aç". 10 sn verisi yazılıyordu ama grafikler onu ≤ 1 saatte
+  okuyordu; sayfalar 3 saatle açılıyor. Endpoint detayı tablo satırının 120 diliminden çizildiği için 3 saatte 2 dakikalıktı.
+- **Kural** (`chstore/trend_density.go`): /database, /external/host, SQL ifadesi ve /endpoint (span kaynağı) detayları ≤ 3 saat ve başı son 24 saat içindeyse 10 sn okur.
+  2026-12-20'nin "daha uzun pencerede panele sığmaz" gerekçesi ekranda sınandı: 20 saniyelik bir hata sıçraması 1 dakikada %10, 10 saniyede %37 görünüyor.
+- **Seyrek kimlik 1 dakikaya döner:** 1 saatten uzun pencerede kova başına ortalama 50 çağrı yoksa (saniyede 5) çizgi trafik değil örnekleme gürültüsü olur. Endpoint seyrekse
+  eski ızgarasında kalır, 60 saniyeden kaba olmaz. Başlık hangi kovanın çizildiğini yazar.
+- **Yeni tablo `db_statement_summary_10s`:** 1 dakikalık ikizin aynısı, TTL 2 gün, geriye dolmaz (kurulumdan sonra 3 saatlik pencere 3 saatte dolar).
+- **Ölçüm** (CH 26.2, 24 milyon uydurma span / 3 saat, 8.000 ifade; prod değil): 3 saatlik tek kimlik okuması 10 sn ve 1 dk tabloda da 2 granül, 12-30 ms. Yeni tablo span yazımına
+  ~%3 ekler (30 MV'yle 33,8 → 35,2 µs / span), diskte 3 saatte 145 MB (aynı sürede ham span 1,14 GB).
+- **İfade grafiğinde eksik son kova** artık çizilmez (`settledToSec`, öteki detaylarla aynı): çizgi sonda sıfıra düşüyordu.
+- **Değişmedi:** ortam / cluster / metot süzgeçli endpoint okuması (ham span, 120 dilim), dış host'ta seçili yol (ham span, ≤ 1 saat), mesajlaşma (10 sn tablosu yok), karolar ve listeler.
 
 ## 2026-12-27 — Süzgeçler solda, sayfa eylemleri sağda
 - Operatör: "Bir servisin operation sayfasına girince de filtre en sağda çıkıyor. Genel olarak filtreler solda." Süzgeç ve arama satırın solunda; CSV, yenile, kolonlar, "+ Yeni" sağda. `PageControls` / `ListPage` yuvaları zaten böyleydi, sapan yerler elle dizilmiş satırlardı.

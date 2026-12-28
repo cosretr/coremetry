@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
 import { api } from '@/lib/api';
+import { useSecondTrend } from '@/lib/secondTrend';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { timeRangeToNs } from '@/lib/utils';
@@ -113,6 +114,9 @@ export default function DatabaseDetailPage() {
     staleTime: 30_000,
   });
 
+  // ≤ 10 dk: istek ve hata çizgisi 1 saniyelik (lib/secondTrend.ts); boşsa üstteki seri kalır.
+  const seconds = useSecondTrend(refObj ? { kind: 'db', system, instance, dbName } : null, from, to);
+
   const [{ stmtLens }, setDetailParams] = useUrlParams(DB_DETAIL_URL_SPEC);
   const stmtsQ = useQuery({
     queryKey: ['database-statements', system, dbName, from, to],
@@ -213,7 +217,7 @@ export default function DatabaseDetailPage() {
 
             {/* Üç seri — tek veritabanının trend ucundan; başlık kova
                 genişliğini söyler (1 dk / 5 dk, v0.10.1095). */}
-            <DatabaseTrendCards trend={trendQ.data} pending={trendQ.isPending} xRange={xRange}
+            <DatabaseTrendCards trend={trendQ.data} seconds={seconds} pending={trendQ.isPending} xRange={xRange}
               exploreHref={aggs => spanChartHref({ aggs, root: dbFilterRoot(refObj), range })}
               onZoom={handleZoom} onZoomReset={handleZoomReset} />
 

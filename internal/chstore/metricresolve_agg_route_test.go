@@ -53,7 +53,7 @@ func TestSelectMetricTierForAggFallsBack(t *testing.T) {
 		"p95": true, "per_min": true, "": true, "RATE": true, "band": true,
 		"apdex": false, "p999": false, "min": false, "max": false,
 	} {
-		if _, ok := selectMetricTierForAgg(agg, from, to, 60, cov, now, nil, nil); ok != want {
+		if _, ok := selectMetricTierForAgg(agg, minMetricStepSec, from, to, 60, cov, now, nil, nil); ok != want {
 			t.Errorf("agg %q: kademe=%v, beklenen %v", agg, ok, want)
 		}
 	}

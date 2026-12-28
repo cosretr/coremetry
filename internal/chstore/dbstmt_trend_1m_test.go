@@ -12,13 +12,13 @@ import (
 // dbstmt_trend_1m_test.go — v0.10.1525 (operatör, prod 2026-10-24): Statement
 // detayının trend grafikleri 5 dk kovaydı. Pinlenen sözleşme:
 //
-//  1. db_statement_summary_1m katalogun SONUNDA, DDL golden; ORDER BY
+//  1. db_statement_summary_1m katalogda (ardında yalnız yeniler), DDL golden; ORDER BY
 //     stmt_hash ile başlar (filtre öznesi), kardeşin dört trend state'ini ve
 //     db_name zincirini/WHERE'ini birebir taşır (aynı *Merge okuyucusu);
 //  2. kolon kapısı (mvGuardedOff) kardeşle aynı karar; küme kipi + purge;
 //  3. seçici: ≤ 6 sa VE kapsama → 1m/60 sn, aksi 5m (bugünkü kabalaşma);
 //  4. SQL sınırları: zaman-sınırlı WHERE (alt sınır kaynağın ızgarasına
-//     hizalı, üst sınır DIŞLAYICI), LIMIT 400, max_execution_time;
+//     hizalı, üst sınır DIŞLAYICI), LIMIT 1200, max_execution_time;
 //     1m yolu en çok 361 kova (< LIMIT).
 
 const dbStmtSummary1mGolden = `CREATE MATERIALIZED VIEW IF NOT EXISTS db_statement_summary_1m ENGINE = AggregatingMergeTree ` +
@@ -39,7 +39,8 @@ func TestDBStmtSummary1mCatalogue(t *testing.T) {
 	// v0.10.2668 — ardına outbound_summary_5m + outbound_summary_1m (pinleri outbound_summary_test.go).
 	// v0.10.2672 — ardına db_summary_10s (pini db_summary_10s_test.go).
 	// v0.10.2673 — ardına outbound_summary_10s (pini outbound_summary_10s_test.go).
-	if n := len(names) - 4; names[n-6] != "db_statement_summary_1m" ||
+	// 2026-12-28 — ardına db_statement_summary_10s (pini dbstmt_trend_10s_test.go).
+	if n := len(names) - 5; names[n-6] != "db_statement_summary_1m" ||
 		names[n-5] != "service_meta_combo_5m" || names[n-4] != "db_receiver_instance_5m" || names[n-3] != traceIDTsMV ||
 		names[n-2] != "messaging_summary_1m" || names[n-1] != "messaging_caller_summary_1m" {
 		t.Fatalf("katalog sonu db_statement_summary_1m, service_meta_combo_5m, db_receiver_instance_5m, trace_id_ts, messaging_summary_1m, messaging_caller_summary_1m, outbound×2 olmalı: %v", names[n-6:])
@@ -127,7 +128,7 @@ func TestDBStmtTrendGrainFor(t *testing.T) {
 		{"sıfır pencere", 0, true, coarse(0)},
 	}
 	for _, c := range cases {
-		if got := dbStmtTrendGrainFor(to.Add(-c.window), to, c.covers); got != c.want {
+		if got := dbStmtTrendGrainFor(to.Add(-c.window), to, to, false, c.covers); got != c.want {
 			t.Errorf("%s: %+v, beklenen %+v", c.name, got, c.want)
 		}
 	}
@@ -174,7 +175,7 @@ func TestDBStmtTrendSQLBounds(t *testing.T) {
 	wc := dbStmtDetailWhereGrain(q, time.Minute)
 	sql := dbStmtTrendSQLFrom("db_statement_summary_1m", wc.sql())
 	for _, want := range []string{"FROM db_statement_summary_1m", "stmt_hash = ?", "time_bucket >= ?", "time_bucket < ?",
-		"LIMIT 400", "max_execution_time = 10"} {
+		"LIMIT 1200", "max_execution_time = 10"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("1m trend SQL %q taşımıyor:\n%s", want, sql)
 		}
@@ -191,7 +192,7 @@ func TestDBStmtTrendSQLBounds(t *testing.T) {
 		t.Error("bilinmeyen tablo 5m'e düşmeli")
 	}
 	// 1m yolu LIMIT'in altında: 6 sa = 360 kova (+1 hizalama payı).
-	if n := int64(dbStmtTrendFineMaxWindow/time.Minute) + 1; n >= 400 {
-		t.Fatalf("1m yolu %d kova — LIMIT 400 kesebilir", n)
+	if n := int64(dbStmtTrendFineMaxWindow/time.Minute) + 1; n >= 1200 {
+		t.Fatalf("1m yolu %d kova — LIMIT 1200 kesebilir", n)
 	}
 }

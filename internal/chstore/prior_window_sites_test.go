@@ -373,7 +373,8 @@ func TestEndpointsOldPriorOverlapped(t *testing.T) {
 // mu? Alt sınır dakikaya iniyor, üst `< ?`, katman grenleri 60 / 10 sn.
 // Biri değişirse EndpointsPriorWindow da yeniden türetilmeli.
 func TestEndpointsPriorWindowReaderPins(t *testing.T) {
-	body := funcBody(t, "endpoints.go", "func (s *Store) GetEndpointsMV(")
+	body := funcBody(t, "endpoints.go", "func (s *Store) GetEndpointsMV(") +
+		funcBody(t, "endpoints.go", "func (s *Store) readEndpointsMV(")
 	for _, want := range []string{
 		"from := q.From.Truncate(time.Minute)",
 		`where := "time_bucket >= ? AND time_bucket < ?"`,
