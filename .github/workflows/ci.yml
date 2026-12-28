@@ -503,7 +503,7 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 5 -o tomcat.zip "https://archive.apache.org/dist/tomcat/tomcat-10/v$TOMCAT/bin/apache-tomcat-$TOMCAT-windows-x64.zip"
           curl -fsSL --retry 5 --retry-delay 5 -o WinSW-x64.exe "https://github.com/winsw/winsw/releases/download/v$WINSW/WinSW-x64.exe"
           printf '%s *%s\n' "$TOMCAT_SHA256" tomcat.zip "$WINSW_SHA256" WinSW-x64.exe | sha256sum -c -
-          unzip -q tomcat.zip
+          /c/Windows/System32/tar.exe -xf tomcat.zip
           mv "apache-tomcat-$TOMCAT" tomcat
       - name: go vet + build
         run: |
