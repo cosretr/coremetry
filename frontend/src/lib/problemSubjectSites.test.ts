@@ -24,6 +24,7 @@ const SUBJECT_SURFACES = [
   'features/anomalies/streams.tsx',
   'pages/Inbox.tsx',
   'pages/Shift.tsx',
+  'components/coremetry/now/NowBroken.tsx',
   // v0.10.1081 — components/InboxTriageDrawer.tsx kalktı (çekmece yok).
 ];
 

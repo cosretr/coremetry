@@ -19253,6 +19253,15 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Ölçüm** (yapay veri, prod değil): 2.550 host, sorgu başına 400 ms varsayımıyla liste okuması 3,7 sn (35 sorgu), Redis'ten 1 ms. jsdom'da 2.200 satır ve 20 cluster: ilk satırlar ~3,2 sn → ~0,4 sn.
 - **Değişmedi:** listenin 2000 satır tavanı; kesildiğini sayfa cümlesi yazar.
 
+## 2026-12-28 — "Şu an" sayfası: ne bozuk, ne zamandır, o sırada ne yayınlandı
+- **Operatör:** taslağı gördü, "Şu an olsun ama herkes bir süre daha servisler ile açılsın". Sayfa `/now`, menünün en üstünde; açılış rotası `/services` olarak **kalır**.
+- **Tek liste:** açık P1 Problem'ler (Problems listesinin ve rozetinin önbellek girdisi) + trafiği kesilen ve kötüleşen servisler. Kıyas `/shift`'in kıyasıdır, eşik eklenmedi: hatalı span payı +1 puan, P99 +%25, trafik −%90; önceki eş-boy dönemle. "Kıyas yok" etiketi yok (operatör istemedi).
+- **Yalnız trafiği artan** servis bozuk sayılmaz, kapalı bölümde durur. Pencere içinde bozulup düzelen servis "Düzelenler"e iner.
+- **Başlangıç anı:** ölçünün, önceki dönem ile bu pencerenin ortalamalarının ortasını geçtiği dönemin ilk 5 dakikalık dilimi; tek dilimlik ara dönemi bölmez. Pencere başında zaten bozuksa süre "en az" diye yazılır.
+- **Yayın neden ilan edilmez:** yalnız başlangıçtan önceki yarım saatteki yayın ve arası yazılır.
+- **Triyaj Problems'te kalır:** sayfada atama, kapatma ve sayaç kutusu yok; kronik kayıtlar oraya bağlanır.
+- **Maliyet:** `GET /api/now` 60 sn önbellekli; okumalar `service_summary_5m` iki kez, exception grupları bir kez, yayın listesi bir kez. Ham span taranmaz. Varsayılan 1 saatlik görünüm yalnız sayfa son 24 saatte açıldıysa önden ısıtılır. Çağıran servisler satır açılınca okunur. Prod'da ölçülmedi.
+
 ## 2026-12-27 — /hosts satır tavanı kalktı
 - **Operatör:** "Sınırı kaldır". Liste, arama, sıralama, süzgeç sayıları ve üstteki cümle bütün host'ları kapsar.
 - **Neden vardı:** tablo bütün satırları çiziyordu; 2000'den fazlası sayfayı kilitlerdi. Artık yalnız görünen satırlar çiziliyor. "Hangi satır kalsın" seçimi ve onun için beklenen iki okuma silindi (liste o yüzden de 3 saniyeye kadar bekliyordu).
@@ -19306,3 +19315,29 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Toplanan sayıda pay** söylenir (en az %50 ve değerin önceki payının 20 puan üstü: trafiğin çoğunu zaten taşıyan değer açıklama sayılmaz). **Yüzdelik ve ortalama paylaştırılamaz:** değer başına önce ve sonra yazılır, "en çok artan" denir, neden denmez.
 - Hiçbir değer öne çıkmıyorsa "tek bir değerden gelmiyor" yazar; bakılan ve okunamayan etiketler hep yazar. Yalnız artış, yalnız bölünmemiş çizgi.
 - Hesap `metricsExplorer/spikeCause.ts` ve `jump.ts`'te, saf: Explore'un aynı cümlesi (PR 149) bunları kullanabilir.
+
+## 2026-12-27 — Explore: operasyon alanı, servise bağlı öneriler, küçük grafikler
+- **Operasyon ayrı durum değildir**, `name = X` süzgecidir: link, kayıtlı görünüm, SLO çizgisi ve özet tablo yolu değişmez. Servis başka bir ada dönünce düşer.
+- **Servis seçiliyken öneriler o servisindir**: alan adları mevcut uçtan (servis süzgeç bağlamında), değerler `/api/attribute-values?service=` (200 bin span örneklem, 20 milyon satır okuma tavanı, tavanda kısmi liste). Filo geneli Redis listesi (acache) servis bilmez, bu yolda okunmaz; cevap servis başına 5 dakika önbellekte. "Quick" satırı servis başına saklanır.
+- **Küçük grafikler (`viz=grid`)** çizginin verisini yeniden dizer: ek sorgu yok, SVG, ortak y ölçeği. Kayıt sayısı ilk-N'in 1. aşamasından (`calls`) gelir. SLO, tepe değerin iki katından uzaksa ölçeğe girmez. Kaydı az seri (p50 20, ortalama ve p95 200, p99 1000; karşılaştırmadaki sınırlar) sonda ve soluk çizilir.
+- **VE / VEYA düğmesi iki süzgeçten azken çizilmez.** Bütünüyle kaldırmak operatörün kararı (/traces'ten v0.10.659'da kaldırılmıştı).
+
+## 2026-12-27 — Explore sade görünüm (operatör onaylı taslak: docs/frontend/mockups/explore-sade.html)
+- **Sorgu tek satır:** kaynak, ölçü, hesap, servis, operasyon, süre, böl; altında süzgeçler. Ölçü ve kaynak düğme dizisi yerine seçicidir.
+- **Süre alanı** `duration_ms >= / <=` süzgecidir (operasyon alanı gibi kendi durumu yok). Özet tablo süreye göre süzemez: süre seçilince sorgu ham kayda iner.
+- **Grafikte seçilen aralık** yerel yakınlaştırma olarak kalır; şeritteki birincil düğme "Bu aralığa git" onu sayfanın aralığı yapar.
+- **Seyrek ayarlar** (adım, en çok seri, log ölçek, karşılaştırma) "Ayarlar" satırında; kapalıyken varsayılandan farklı olanların sayısı düğmede yazar. Soru kutusu ve formül istenince açılır; dolu formül hep görünür.
+- **Görünüm:** beş sık seçenek düğme, altısı "Diğer ▾" menüsünde.
+- **Seri tablosu:** Ort, Tepe, En düşük, Son önde; Bucket sütunu yerine Kayıt (nokta sayısı satır ipucunda). ⊕ / ⊖ / ⇥ tek ⋯ menüsünde, yapılamayanın sebebi menüde yazar (v0.9.848'in "menü değil" kararının yerine).
+- **VEYA kökü daraltmayı genişletmez** (`narrowGroup`): servis, ortam ve cluster her zaman VE'dir.
+
+## 2026-12-28 — Explore: sıçramanın yeri, Trace sekmesi, hazır görünümler (operatör onaylı taslak: docs/frontend/mockups/explore-trace.html)
+- **Sıçrama işareti ekrandaki noktalardan bulunur** (`pages/explore/spike.ts`), ek istek açmaz: en az iki nokta, olağan düzeyin 1,5 katı ve olağan oynamanın beş katı. Aralığın üçte birinden uzun yükseliş yeni düzey sayılır, kaydı az seri işaretlenmez.
+- **"Nereden geliyor?" yalnız basınca okunur** (`/api/spans/contribution?before=1`): seçilen aralık ile hemen öncesindeki aynı uzunlukta aralık, tek taramada; süre ve bellek sınırı, 60 saniye Redis önbelleği katkı ucununkidir. Cümle farkın en az yarısını açıklayan değeri yazar; öyle bir değer yoksa "tek bir yerde toplanmıyor" der. Yerini söyler, nedenini söylemez.
+- **Yüzdelik parçalara ayrılamaz:** p95 grafiğinde de hesap ortalama süre üzerindendir ve bu notlarda yazar.
+- **Grafikten, küçük grafikten, tablodan ve Boyutlar'dan Trace sekmesine gidilir**, /traces'e değil; servis, süzgeç, satır ve aralık taşınır. Gruplu VE / VEYA süzgecini Trace sekmesi ifade edemez, o bağlantı /traces'e gider. Nereden gelindiği ve sorulan aralık adreste değil geçmiş kaydında durur: paylaşılan link ham tarama başlatmaz.
+- **Trace ve Tekrarlar okumaları artık sayfa kapsamını (ortam, `?cluster=`) uygular**; önceden kapsam ekranda yazıyor ama isteğe girmiyordu.
+- **`exception.resolved`** (`internal/chstore/exception_key.go`): hata türü boyutu, Exceptions sayfasının hazır kolonundan okunur; düz `exception.type` anahtarının anlamı değişmez.
+- **Boyutlar:** sayım ölçülerinde satırlar o sayıya göre seçilir (`rank`), pay sütunu eklendi; toplanabilir ölçüde grafik yığılır, tepesi genel toplamdır.
+- **Hazır görünümler** kayıtlılarla aynı "Görünümler ▾" menüsünde; sorgu satırının tamamını doldurur, seçili servisi korur.
+- **Ölçüm** (yapay 16,5 milyon span, 4 çekirdek; prod değil): sıçrama okuması servis seçiliyken 37 ile 210 ms, servissiz 0,6 ile 1,1 sn; Boyutlar tablosu 56 ile 196 ms ve 0,8 ile 1,4 sn.

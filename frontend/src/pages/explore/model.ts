@@ -26,13 +26,14 @@ export type QuerySource = 'span' | 'metric';
 // Viz set — line/area/bars render on TimeSeriesPanel; stat/toplist render the
 // per-series summary (SummaryViz, Phase 4); table is the GroupTable alone;
 // heatmap keeps the LatencyHeatmap path (driven by query A).
-export type ExploreViz = 'line' | 'area' | 'bars' | 'stacked' | 'stat' | 'toplist' | 'pie' | 'table' | 'heatmap' | 'dims';
+export type ExploreViz = 'line' | 'area' | 'bars' | 'stacked' | 'stat' | 'toplist' | 'pie' | 'table' | 'heatmap' | 'dims' | 'grid';
 // v0.8.427 (DE5) — 'stacked' rides TimeSeriesPanel's existing TSMode
 // ('stacked' cum-sum bands, v0.8 Phase 1A); 'pie' is a SummaryViz
 // projection (share of current value), no new chart deps.
 // 'dims' (explore-ab S5) — boyut sütunlu tablo; ilk üreten sorguyu okur
 // (heatmap gibi), kendi okuması /api/spans/compare.
-export const EXPLORE_VIZ: ExploreViz[] = ['line', 'area', 'bars', 'stacked', 'stat', 'toplist', 'pie', 'table', 'heatmap', 'dims'];
+// 'grid' — seri başına küçük grafik (SeriesGridView); çizginin verisi, ek istek yok.
+export const EXPLORE_VIZ: ExploreViz[] = ['line', 'grid', 'area', 'bars', 'stacked', 'stat', 'toplist', 'pie', 'table', 'heatmap', 'dims'];
 
 // Aggregations differ per source (plan ground-truth #10): the metric query
 // API supports avg|sum|min|max|last|rate|increase|p50|p95|p99; span signals
@@ -256,15 +257,31 @@ export function hasGroupedFilter(q: BuilderQuery): boolean {
 // when hasGroupedFilter(q): the scope pin synthesized as a top-level
 // service.name AND leaf (matching effectiveFilters) plus the query's own
 // group. Returns null when the query has no genuine OR / nested group so the
-// caller falls back to the flat effectiveFilters path. The scope leaf is added
-// at the TOP-LEVEL join (always AND-combined with the rest), so an inner OR
-// can't bind across it — identical scoping semantics to the flat path.
+// caller falls back to the flat effectiveFilters path.
 export function effectiveFilterGroup(q: BuilderQuery): FilterGroup | null {
   if (!hasGroupedFilter(q) || !q.filterGroup) return null;
   const g = q.filterGroup;
   if (!q.scope) return g;
-  const scopeLeaf: FilterExpr = { k: 'service.name', op: '=', v: [q.scope] };
-  return { ...g, filters: [scopeLeaf, ...(g.filters ?? [])] };
+  return narrowGroup(g, [{ k: 'service.name', op: '=', v: [q.scope] }]);
+}
+
+// narrowGroup — çipler (servis, ortam, cluster) gruba her zaman VE ile eklenir.
+// Kök VEYA iken yan yana yazmak daraltma değil genişletme olurdu:
+// "servis = X VEYA hata" bütün servislerin hatalarını da sayar. Sunucu tek
+// seviye alt grup okur; alt grubu olan VEYA kökü sarmalanamaz, çipler her
+// seçeneğe dağıtılır: s VE (p VEYA (x VE y)) = (s VE p) VEYA (s VE x VE y).
+export function narrowGroup(g: FilterGroup, chips: FilterExpr[]): FilterGroup {
+  if (chips.length === 0) return g;
+  if (g.join !== 'OR') return { ...g, filters: [...chips, ...(g.filters ?? [])] };
+  // Alanı boş satır gönderilmez; dağıtılsa yalnız çiplerden bir seçenek kalırdı.
+  const named = (fs?: FilterExpr[]) => (fs ?? []).filter(f => f.k?.trim());
+  const subs = (g.groups ?? []).map(s => ({ join: s.join, filters: named(s.filters) })).filter(s => s.filters.length > 0);
+  if (subs.length === 0) return { join: 'AND', filters: chips, groups: [{ join: 'OR', filters: named(g.filters) }] };
+  const options = [
+    ...named(g.filters).map(f => [f]),
+    ...subs.flatMap(s => (s.join === 'OR' ? s.filters.map(f => [f]) : [s.filters])),
+  ];
+  return { join: 'OR', filters: [], groups: options.map(fs => ({ join: 'AND', filters: [...chips, ...fs] })) };
 }
 
 // querySignature — stable serialization of every fetch-relevant input, used
@@ -435,10 +452,21 @@ export function seriesGroupPairs(q: BuilderQuery, groupKey: string[]): PivotPair
 // (deploys/SLO overlays need a service; an OR/IN/multi-service query has no
 // single deploy stream to draw).
 export function pinnedService(q: BuilderQuery): string {
-  if (q.scope) return q.scope;
-  const eq = q.filters.filter(f =>
-    (f.k === 'service.name' || f.k === 'resource.service.name') && f.op === '=' && f.v.length === 1);
+  return q.scope || serviceOfFilters(q.filters);
+}
+
+export const SERVICE_KEYS: ReadonlySet<string> = new Set(['service.name', 'resource.service.name']);
+
+// serviceOfFilters — süzgeçlerin tek servisi ("="); yok ya da birden çoksa ''.
+export function serviceOfFilters(filters: readonly FilterExpr[]): string {
+  const eq = filters.filter(f => SERVICE_KEYS.has(f.k) && f.op === '=' && f.v.length === 1);
   return eq.length === 1 ? eq[0].v[0] : '';
+}
+
+// serviceContext — öneri isteğinin süzgeç bağlamı: servis + eldeki süzgeçler.
+export function serviceContext(service: string, filters: FilterExpr[] = []): FilterExpr[] {
+  return !service || serviceOfFilters(filters) === service
+    ? filters : [{ k: 'service.name', op: '=', v: [service] }, ...filters];
 }
 
 // pinnedOperation — exactly one `name =` chip, for operation-scoped SLO
@@ -446,6 +474,56 @@ export function pinnedService(q: BuilderQuery): string {
 export function pinnedOperation(q: BuilderQuery): string {
   const eq = q.filters.filter(f => f.k === 'name' && f.op === '=' && f.v.length === 1);
   return eq.length === 1 ? eq[0].v[0] : '';
+}
+
+// ── Operasyon alanı ─────────────────────────────────────────────────────────
+// Kendi durumu yok: seçim `name = X` süzgecidir, bu yüzden paylaşılan link,
+// kayıtlı görünüm, SLO çizgisi ve özet tablo yolu aynen çalışır.
+
+const isOperationPin = (f: FilterExpr) =>
+  (f.k === 'name' || f.k === 'operation') && f.op === '=' && f.v.length === 1;
+
+// operationOf — alanda görünen operasyon. Yok ya da birden çoksa ''.
+// null = alan çizilmez: kökü OR olan grupta operasyon AND'lenemez.
+export function operationOf(q: BuilderQuery): string | null {
+  if (q.filterGroup?.join === 'OR') return null;
+  const pins = (q.filterGroup?.filters ?? q.filters).filter(isOperationPin);
+  return pins.length === 1 ? pins[0].v[0] : '';
+}
+
+// withOperation — operasyonu seçer / değiştirir / ('') kaldırır. Gruplu
+// kurucu açıkken iki listeye de yazılır: düz AND grupta istek `filters`ten,
+// iç içe grupta gruptan kurulur.
+export function withOperation(q: BuilderQuery, op: string): BuilderQuery {
+  return putPins(q, isOperationPin, op ? [{ k: 'name', op: '=', v: [op] }] : []);
+}
+
+function putPins(q: BuilderQuery, isPin: (f: FilterExpr) => boolean, pins: FilterExpr[]): BuilderQuery {
+  const put = (fs: FilterExpr[]) => [...pins, ...fs.filter(f => !isPin(f))];
+  const g = q.filterGroup;
+  return { ...q, filters: put(q.filters), ...(g ? { filterGroup: { ...g, filters: put(g.filters ?? []) } } : {}) };
+}
+
+// ── Süre alanı ──────────────────────────────────────────────────────────────
+// Operasyon gibi: `duration_ms >= / <=` süzgecidir, kendi durumu yok.
+
+export interface DurationRange { min: string; max: string }
+const isDurationPin = (f: FilterExpr) =>
+  f.k === 'duration_ms' && (f.op === '>=' || f.op === '<=') && f.v.length === 1;
+
+// durationOf — null = alan çizilmez (kökü OR olan grup, operationOf ile aynı).
+export function durationOf(q: BuilderQuery): DurationRange | null {
+  if (q.filterGroup?.join === 'OR') return null;
+  const pins = (q.filterGroup?.filters ?? q.filters).filter(isDurationPin);
+  const at = (op: string) => pins.find(f => f.op === op)?.v[0] ?? '';
+  return { min: at('>='), max: at('<=') };
+}
+
+export function withDuration(q: BuilderQuery, { min, max }: DurationRange): BuilderQuery {
+  return putPins(q, isDurationPin, [
+    ...(min ? [{ k: 'duration_ms', op: '>=' as const, v: [min] }] : []),
+    ...(max ? [{ k: 'duration_ms', op: '<=' as const, v: [max] }] : []),
+  ]);
 }
 
 // ── Phase-3 — exemplar eligibility ──────────────────────────────────────────

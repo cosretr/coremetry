@@ -214,3 +214,19 @@ func TestSpansCompareWeightInfo(t *testing.T) {
 		t.Errorf("aralık açılıştan önce başlıyor: %+v", w)
 	}
 }
+
+// Listeye seçim ölçütü: en yoğun istek kısa sürdüğü için listeden düşmesin.
+func TestSpansCompareRank(t *testing.T) {
+	for rank, want := range map[string]string{"": "toFloat64(t_a)", SpansRankCount: "toFloat64(n_a)", SpansRankErrors: "toFloat64(e_a)"} {
+		p, err := buildComparePlan(SpansCompareQuery{Keys: []string{"name"}, Rank: rank, From: compareFrom, To: compareTo}, true, false, "x = 1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sql, _ := p.candidateSQL(); !strings.Contains(sql, "if(cls = 0, "+want+", toFloat64(n_a))") {
+			t.Errorf("%q: %q yok", rank, want)
+		}
+	}
+	if _, err := buildComparePlan(SpansCompareQuery{Rank: "p95", From: compareFrom, To: compareTo}, true, false, ""); err == nil {
+		t.Error("bilinmeyen ölçüt kabul edildi")
+	}
+}
