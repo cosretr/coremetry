@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Sparkline } from '@/components/Sparkline';
 import { Button } from '@/components/shadcn/button';
 import { fmtSmart } from '@/lib/chartFmt';
-import { tsShort } from '@/lib/format/time';
+import { edgeTime } from './spike';
 import { fmtNum } from '@/lib/utils';
 import { t, tf, useLang } from '@/lib/i18n';
 import { rowName, type GroupRow } from './GroupTable';
@@ -39,7 +39,7 @@ function Grid({ grid, onOpen, tracesOf }: {
         <span className="explore-panel-desc" title={grid.desc}>{grid.desc}</span>
         <span>{tf('exploreP.grid.scale', lang, { max: fmtSmart(grid.max, unit) })}</span>
         {slo && <span title={slo.label}>{tf(slo.inScale ? 'exploreP.grid.slo' : 'exploreP.grid.sloOff', lang, { v: fmtSmart(slo.value, unit) })}</span>}
-        {times.length > 1 && <span>{tsShort(times[0])} – {tsShort(times[times.length - 1])}</span>}
+        {times.length > 1 && <span>{edgeTime(times[0])} – {edgeTime(times[times.length - 1])}</span>}
       </div>
       <div className="explore-grid-tiles">
         {grid.tiles.map(({ row, values, calls, low }) => {
@@ -59,7 +59,7 @@ function Grid({ grid, onOpen, tracesOf }: {
                 domainMax={grid.max} threshold={slo?.inScale ? slo.value : undefined}
                 onClick={() => onOpen(row.rowKey)}
                 readout={i => (values[i] == null ? null : {
-                  title: tsShort(times[i]), rows: [{ label: name, color: row.color, value: fmtSmart(values[i]!, unit) }],
+                  title: edgeTime(times[i]), rows: [{ label: name, color: row.color, value: fmtSmart(values[i]!, unit) }],
                 })} />
               <div className="explore-grid-nums">
                 <span title={t(row.avgWhole ? 'exploreP.avg.whole' : 'exploreP.avg.buckets', lang)}>

@@ -153,7 +153,7 @@ describe('Explore: sıçrama ve trace\'ler', () => {
   }, 30000);
 
   it('hazır görünüm Boyutlar\'ı açar, servis kalır; "Trace içinde tekrar" Tekrarlar\'a geçer', async () => {
-    await open({ scope: 'cart' });
+    await open({ scope: 'cart', filters: [{ k: 'http.method', op: '=', v: ['GET'] }] });
     await click(btn('Views'));
     await click([...document.querySelectorAll('[role="menuitem"]')].find(x => x.textContent!.startsWith('Exception types')));
     await until(() => named('spansCompare').length > 0, 'tablo');
@@ -163,5 +163,7 @@ describe('Explore: sıçrama ve trace\'ler', () => {
     await click([...document.querySelectorAll('[role="menuitem"]')].find(x => x.textContent!.startsWith('Repeats inside a trace')));
     await until(() => named('spanRepeats').length > 0, 'tekrarlar');
     expect(url().get('groupBy')).toBe('db.statement');
+    // Önceki sorgunun süzgeci taşınmaz, yalnız servis kalır.
+    expect(filtersOf('spanRepeats')).toEqual([{ k: 'service.name', op: '=', v: ['cart'] }]);
   }, 30000);
 });

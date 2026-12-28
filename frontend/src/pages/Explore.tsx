@@ -53,7 +53,7 @@ import { pivotQuery, type PivotMode } from './explore/pivotQuery';
 import { clusterRuleParam } from '@/lib/clusterRule';
 import type { SourceTarget } from './explore/sourceHref';
 import { exploreTracesTarget, type CameFrom } from './explore/tracesLink';
-import { findSpike, spikeDrill, spikeMeasure, type Span, type SpikeLead } from './explore/spike';
+import { edgeTime, findSpike, spikeDrill, spikeMeasure, type Span, type SpikeLead } from './explore/spike';
 import { SpikeBand } from './explore/SpikeBand';
 import { TraceQuery } from './explore/TraceQuery';
 import { SummaryViz } from './explore/SummaryViz';
@@ -84,7 +84,6 @@ import { usePublishPageOverlay } from '@/lib/pageContextOverlay';
 import { exploreQueryAsk, exploreSelectedSeries } from './explore/panelAsk';
 import { tf, useLang, useT } from '@/lib/i18n';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
-import { tsShort } from '@/lib/format/time';
 import { fmtSmart } from '@/lib/chartFmt';
 
 // Explore (explore-v2 Phase 2) — the metric result mode is now the
@@ -877,7 +876,7 @@ function ExploreInner({ onSelfWrite }: {
     const errors: FilterExpr[] = spikeMeasure(spikeBase) === 'errors' ? [{ k: 'status_code', op: '=', v: ['error'] }] : [];
     const name = lead ? dimValue(lead.key, lead.value, lang) : whole(spikeBase);
     openTarget(tracesTarget(spikeBase,
-      { kind: 'chart', label: `${name}, ${tsShort(spikeAt.from)} – ${tsShort(spikeAt.to)}` },
+      { kind: 'chart', label: `${name}, ${edgeTime(spikeAt.from)} – ${edgeTime(spikeAt.to)}` },
       { at: spikeAt, filters: [...(lead ? [valueFilter(whyDrillKey(lead.key), lead.value)] : []), ...errors] }));
   };
   // Grafikte bir zaman dilimine basınca: o dilimdeki en yüksek seriler ve trace'leri.
@@ -925,9 +924,14 @@ function ExploreInner({ onSelfWrite }: {
   };
   const applyRepeats = () => {
     const p = REPEAT_PRESETS.find(x => x.key === 'sql')!;
+    // Önceki sorgunun süzgeci (hata türü, kind …) taşınmaz: tekrar eden ifade onda yok, liste boş gelirdi.
+    const svc = resultMode === 'metric' ? dimsTarget(builder)?.scope ?? '' : serviceOfFilters(filters);
+    setFilters(svc ? [{ k: 'service.name', op: '=', v: [svc] }] : []);
+    setDsl('');
+    setMode('builder');
     setRepeatGroupBy(p.groupBy);
     setRepeatMin(p.minRepeats);
-    switchResultMode('repeats');
+    setResultMode('repeats');
   };
   const readyMenu = {
     title: tn('exploreP.ready'), savedTitle: tn('exploreP.ready.saved'),
@@ -1038,7 +1042,7 @@ name ~ checkout`}
   // "Bu aralığa git" sayfa aralığını değiştirir (tablo ve kartlar da o aralığı okur).
   const zoomStrip = zoomWindow && (
     <div className="xp-zoom">
-      <span>{tn('exploreP.zoom.active')} <b>{tsShort(zoomWindow.from * 1e9)} – {tsShort(zoomWindow.to * 1e9)}</b></span>
+      <span>{tn('exploreP.zoom.active')} <b>{edgeTime(zoomWindow.from * 1e9)} – {edgeTime(zoomWindow.to * 1e9)}</b></span>
       <Button variant="primary" size="sm" onClick={fetchZoomWindow} title={tn('exploreP.zoom.fetchTip')}>
         {tn('exploreP.zoom.fetch')}
       </Button>
@@ -1053,9 +1057,9 @@ name ~ checkout`}
   const pointQ = point && builder.queries.find(q => q.letter === point.letter);
   const pointStrip = point && pointQ && pointRows.length > 0 && (
     <div className="xp-zoom" data-testid="point-strip">
-      <span><b>{tsShort(point.at.from)} – {tsShort(point.at.to)}</b> {tn('exploreP.point.traces')}</span>
+      <span><b>{edgeTime(point.at.from)} – {edgeTime(point.at.to)}</b> {tn('exploreP.point.traces')}</span>
       {pointRows.map(x => {
-        const t = tracesTarget(pointQ, { kind: 'chart', label: `${x.name}, ${tsShort(point.at.from)} – ${tsShort(point.at.to)}` }, { pairs: x.pairs, at: point.at });
+        const t = tracesTarget(pointQ, { kind: 'chart', label: `${x.name}, ${edgeTime(point.at.from)} – ${edgeTime(point.at.to)}` }, { pairs: x.pairs, at: point.at });
         return (
           <Button key={x.name} variant="secondary" size="sm" disabled={!t.ok} title={t.ok ? undefined : t.why}
             onClick={() => openTarget(t)}>{x.name} · {x.value}</Button>
@@ -1304,7 +1308,7 @@ name ~ checkout`}
                 ) : spike && !zoomWindow && (
                   <div className="xp-zoom">
                     <Button variant="secondary" size="sm" title={tn('exploreP.spike.askTip')} onClick={() => askSpike(spike)} data-testid="spike-mark">
-                      ▲ {tf('exploreP.spike.found', lang, { name: spikeName, at: tsShort(spike.from) })}
+                      ▲ {tf('exploreP.spike.found', lang, { name: spikeName, at: edgeTime(spike.from) })}
                     </Button>
                   </div>
                 )}
