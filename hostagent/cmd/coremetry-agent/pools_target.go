@@ -14,6 +14,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/app"
 	"github.com/cilcenk/coremetry/hostagent/internal/config"
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
+	"github.com/cilcenk/coremetry/hostagent/internal/svctrace"
 	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
@@ -77,15 +78,32 @@ func poolConfig(a *agentInfo, cfgFlag string, cfgGiven bool, self string, change
 	if a.Disabled {
 		return "", errors.New("ajan kapalı (disable): önce coremetry-agent enable çalıştırın")
 	}
-	// Another build may carry another .NET package; it and the service would
-	// rewrite the pools in turn.
+	// Another build may carry another .NET or Java package; it and the service
+	// would rewrite the pools and services in turn.
 	if !samePath(self, a.Exe) {
-		return "", fmt.Errorf("bu komutu kurulu ajanla çalıştırın: %s", poolsCommand(a.Exe))
+		return "", fmt.Errorf("bu komutu kurulu ajanla çalıştırın: %s", a.Exe)
 	}
 	return a.Config, nil
 }
 
-// undoPools takes every pool back for disable and uninstall. The error says
+// serviceTarget is poolTarget for "services".
+func serviceTarget(cfgFlag string, cfgGiven bool, dirFlag string, change bool) (*svctrace.Engine, error) {
+	a, err := installedAgent()
+	if err != nil {
+		return nil, err
+	}
+	if a == nil && change {
+		return nil, errors.New("ajan kurulu değil")
+	}
+	self, _ := os.Executable()
+	file, err := poolConfig(a, cfgFlag, cfgGiven, self, change)
+	if err != nil {
+		return nil, err
+	}
+	return app.ServiceTracing(file, installedDir(dirFlag), nil, eventLog()), nil
+}
+
+// undoPools takes every pool and every service back for disable and uninstall. The error says
 // that a pool is still set up for tracing, or that nobody can tell.
 func undoPools(dirFlag, cmd string, out io.Writer) error {
 	file := config.DefaultPath()
@@ -119,14 +137,18 @@ func undo(file, dirFlag, cmd string, out io.Writer) (found bool, err error) {
 	defer events.Close()
 	ctx, stop := interruptible()
 	defer stop()
-	still, found, err := takeBackPools(ctx, app.Tracing(file, installedDir(dirFlag), nil, events), againText(cmd, file), out, func(left string) {
+	// The services first: that needs no waiting.
+	found, serr := takeBackServices(ctx, app.ServiceTracing(file, installedDir(dirFlag), nil, events), out, func(left string) {
+		events.Warning("service-tracing-left", evlog.IDTracing, "coremetry-agent "+cmd+" could not bring the variables of these Windows services back: "+left)
+	})
+	still, pools, err := takeBackPools(ctx, app.Tracing(file, installedDir(dirFlag), nil, events), againText(cmd, file), out, func(left string) {
 		events.Warning("tracing-left", evlog.IDTracing, "coremetry-agent "+cmd+" could not bring these IIS application pools back completely: "+left)
 	})
 	switch {
 	case err != nil:
-		return found, fmt.Errorf("IIS havuzlarındaki izleme geri alınamadı: %w", err)
+		err = fmt.Errorf("IIS havuzlarındaki izleme geri alınamadı: %w", err)
 	case len(still) > 0:
-		return found, fmt.Errorf("izleme değişkenleri şu havuzlarda kaldı: %s", strings.Join(still, ", "))
+		err = fmt.Errorf("izleme değişkenleri şu havuzlarda kaldı: %s", strings.Join(still, ", "))
 	}
-	return found, nil
+	return found || pools, errors.Join(serr, err)
 }

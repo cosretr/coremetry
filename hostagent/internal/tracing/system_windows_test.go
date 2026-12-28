@@ -59,7 +59,13 @@ func TestWindowsWatchLog(t *testing.T) {
 	defer cancel()
 	heard, ended := make(chan Event, 16), make(chan error, 1)
 	go func() {
-		ended <- watchLog(ctx, "Application", eventQuery(source, time.Unix(0, 0), 76, 77), func(e Event) { heard <- e })
+		ended <- watchLog(ctx, "Application", eventQuery(source, time.Unix(0, 0), 76, 77), func(x string) {
+			e, err := parseEvent(x)
+			if err != nil {
+				t.Errorf("%v: %s", err, x)
+			}
+			heard <- e
+		})
 	}()
 	// Two in a row: the second one needs the signal to be ready again, also
 	// after a while without an entry.

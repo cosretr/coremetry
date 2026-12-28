@@ -19401,3 +19401,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Method çipi** artık en çok çağrı taşıyan method; `anyHeavy` çoğunluk yoksa rastgele seçiyordu.
 - **Eşitlik testi:** `TestCHSmokeEndpointsTwoStep`, `…StatusMinutes`, `…Refresh` (gerçek ClickHouse). Endpoints duman testleri `chsmoke.sh` seçiminde yoktu, eklendi.
 - **Ölçüm** (YAPAY veri: 36 milyon span / 6,9 saat, 300 servis, 6000 rota, tek düğüm, 4 çekirdek; prod değil): bir yenileme 11,8 milyon satır / 1,95 GiB yerine 4,5 milyon / 0,47 GiB; en büyük sorgu belleği 687 MiB yerine 56 MiB. Dakikada okunan (bu ölçümden hesap): 4,7 GiB → bakan varken ~1,5 GiB, yokken ~0,4 GiB. Prod'da ölçülmedi.
+## 2026-12-28 — Windows ajanı: Java servisleri
+- **Kapsam:** yalnız `agent.yaml`'da adı yazılan Windows servisi, yalnız Java (8+). Varsayılan hiçbiri, "hepsi" yok. Python ve IIS dışı .NET sonraki parça.
+- **Yalnız servisin kendi ayarına yazılır** (`Services\<ad>\Environment`): var olan `JAVA_TOOL_OPTIONS` korunur, `-javaagent` sona eklenir. Makine geneli ayar yok; kullanıcının `OTEL_…` değişkenleri onundur.
+- **Ajan servis başlatmaz, durdurmaz.** Kodda bunu yapan çağrı da yoktur; ayar servisin sonraki açılışında geçerli olur.
+- **Yalnız çalışan servise bakılarak yazılır:** Java olduğu, sürümü ve içindeki başka izleme aracı ancak süreçten görülür. Belirsizse yazılmaz, nedeni listede yazar.
+- **İlk açılışta tek hata yeter:** ek silinir, servis yeniden istenene kadar denenmez. Neden belirsizse de ek suçlu sayılır. On dakika sorunsuz çalışmadan sonra sınır 10 dakikada 3 hatadır.
+- **Geri alma bayt bayttır;** değer bu arada değiştiyse yalnız ajanın eki çıkar. Java dosyası silinmez: ayarı onu gösteren servis dosya yoksa açılmaz.
+- Java agent (2.34.0) exe'ye gömülür, sunucu internete çıkmaz; exe ve paket yaklaşık 25 MB büyür.
+- **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_line`). Süzülmez, belgede yazar.

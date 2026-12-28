@@ -1,2 +1,4 @@
 # The .NET instrumentation release is fetched (scripts/fetch-dotnet-auto.sh), never committed.
 /internal/dotnetauto/*.zip
+# So is the OpenTelemetry Java agent (scripts/fetch-java-auto.sh).
+/internal/javaauto/*.jar

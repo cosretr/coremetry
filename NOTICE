@@ -15,5 +15,12 @@ Copyright The OpenTelemetry Authors, Apache License 2.0
 Its LICENSE file, which also names the components it carries, is unpacked
 next to it (<install folder>\dotnet\1.21.0\LICENSE).
 
+It also contains the unmodified OpenTelemetry Java agent 2.34.0
+(opentelemetry-javaagent.jar), Copyright The OpenTelemetry Authors, Apache
+License 2.0
+(https://github.com/open-telemetry/opentelemetry-java-instrumentation). The
+licenses of the components it carries are inside the file
+(META-INF/licenses); it is unpacked to <install folder>\java\2.34.0.
+
 "Coremetry" and the Coremetry logo are names of this project; the
 Apache License does not grant permission to use them (section 6).

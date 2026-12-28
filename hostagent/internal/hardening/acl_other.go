@@ -18,3 +18,8 @@ func ReadDACL(string) ([]Entry, error) { return nil, nil }
 
 // AccountName — the SID itself.
 func AccountName(s string) string { return s }
+
+// OnlyAdmins — Windows permissions only.
+func OnlyAdmins(string) error {
+	return errors.New("hardening: permissions are only checked on Windows")
+}

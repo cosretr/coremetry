@@ -68,37 +68,46 @@ type Receivers struct {
 func (in Intent) AgentOff() bool { return in.Agent == Off }
 
 // Inactive names the accepted fields this agent version does not act on
-// yet: only IIS application pools are traced, no Windows services and no
-// other processes.
+// yet: only IIS application pools and Windows services are traced, no other
+// processes.
 func (in Intent) Inactive() []string {
+	other := func(key string) bool { return strings.HasPrefix(key, "proc:") }
 	var out []string
-	if slices.ContainsFunc(in.Exclude, notPool) {
-		out = append(out, "exclude (svc:, proc:)")
+	if slices.ContainsFunc(in.Exclude, other) {
+		out = append(out, "exclude (proc:)")
 	}
-	if slices.ContainsFunc(slices.Collect(maps.Keys(in.ServiceNames)), notPool) {
-		out = append(out, "service_names (svc:, proc:)")
+	if slices.ContainsFunc(slices.Collect(maps.Keys(in.ServiceNames)), other) {
+		out = append(out, "service_names (proc:)")
 	}
 	return out
 }
 
-// poolPrefix — process_key of an IIS application pool: iis:<name>.
-const poolPrefix = "iis:"
-
-func notPool(key string) bool { return !strings.HasPrefix(key, poolPrefix) }
+// The process_key of an IIS application pool is iis:<name>, that of a Windows
+// service svc:<name>.
+const (
+	poolPrefix = "iis:"
+	svcPrefix  = "svc:"
+)
 
 // PoolOff — does Coremetry keep this application pool from being traced? An
 // intent can only take pools away: "auto" does not choose any. Without the
 // Collector (agent: off) nobody takes what a traced pool sends.
-func (in Intent) PoolOff(pool string) bool {
+func (in Intent) PoolOff(pool string) bool { return in.off(poolPrefix, pool) }
+
+// ServiceOff is PoolOff for a Windows service.
+func (in Intent) ServiceOff(service string) bool { return in.off(svcPrefix, service) }
+
+func (in Intent) off(prefix, name string) bool {
 	if in.Instrumentation == Off || in.AgentOff() {
 		return true
 	}
 	return slices.ContainsFunc(in.Exclude, func(k string) bool {
-		if notPool(k) {
+		k, ok := strings.CutPrefix(k, prefix)
+		if !ok {
 			return false
 		}
-		want, open := strings.CutSuffix(iispool.Key(k[len(poolPrefix):]), "*")
-		name := iispool.Key(pool)
+		want, open := strings.CutSuffix(iispool.Key(k), "*")
+		name := iispool.Key(name)
 		return name == want || open && strings.HasPrefix(name, want)
 	})
 }
@@ -115,12 +124,17 @@ func (in Intent) Narrowed(next Intent) Intent {
 
 // PoolServiceName — the service.name Coremetry gives the pool, "" = none.
 // Of two keys that differ only in case the exact one wins, then the first.
-func (in Intent) PoolServiceName(pool string) string {
-	if v := in.ServiceNames[poolPrefix+pool]; v != "" {
+func (in Intent) PoolServiceName(pool string) string { return in.nameOf(poolPrefix, pool) }
+
+// ServiceServiceName is PoolServiceName for a Windows service.
+func (in Intent) ServiceServiceName(service string) string { return in.nameOf(svcPrefix, service) }
+
+func (in Intent) nameOf(prefix, name string) string {
+	if v := in.ServiceNames[prefix+name]; v != "" {
 		return v
 	}
 	for _, k := range slices.Sorted(maps.Keys(in.ServiceNames)) {
-		if !notPool(k) && iispool.Key(k[len(poolPrefix):]) == iispool.Key(pool) {
+		if n, ok := strings.CutPrefix(k, prefix); ok && iispool.Key(n) == iispool.Key(name) {
 			return in.ServiceNames[k]
 		}
 	}

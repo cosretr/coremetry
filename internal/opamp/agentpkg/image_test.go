@@ -61,8 +61,9 @@ func TestImageBuildsPublishedAgent(t *testing.T) {
 		}
 		s := strings.Join(strings.Fields(strings.ReplaceAll(string(b), "\\\n", " ")), " ")
 		for _, want := range []string{
-			`go build -trimpath -tags dotnetauto -ldflags "-s -w -X github.com/cilcenk/coremetry/hostagent/internal/app.Version=${`,
+			`go build -trimpath -tags dotnetauto,javaauto -ldflags "-s -w -X github.com/cilcenk/coremetry/hostagent/internal/app.Version=${`,
 			"scripts/fetch-dotnet-auto.sh",
+			"scripts/fetch-java-auto.sh",
 		} {
 			if !strings.Contains(s, want) {
 				t.Errorf("%s: %q yok", p, want)

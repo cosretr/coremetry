@@ -133,11 +133,11 @@ func TestParseMapRejects(t *testing.T) {
 }
 
 func TestInactive(t *testing.T) {
-	in, err := Parse([]byte("agent: on\ninstrumentation: off\nexclude: ['iis:A']\nservice_names: {'svc:a': x, 'iis:b': y}\n"))
+	in, err := Parse([]byte("agent: on\ninstrumentation: off\nexclude: ['iis:A']\nservice_names: {'proc:a': x, 'svc:a': x, 'iis:b': y}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(in.Inactive(), ","); got != "service_names (svc:, proc:)" {
+	if got := strings.Join(in.Inactive(), ","); got != "service_names (proc:)" {
 		t.Fatalf("inactive = %s", got)
 	}
 	if got := (Intent{Agent: Off, Instrumentation: Auto, Exclude: []string{"iis:A"}}).Inactive(); len(got) != 0 {

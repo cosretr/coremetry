@@ -21,35 +21,13 @@ import (
 )
 
 func windowsSystem() system {
-	return system{trusted: trusted, protect: protect, own: hardening.Own, cached: cached,
+	return system{trusted: hardening.OnlyAdmins, protect: protect, own: hardening.Own, cached: cached,
 		register: func(ctx context.Context, home string, dlls []string) error {
 			return cacheScript(ctx, registerScript, home, dlls)
 		},
 		unregister: func(ctx context.Context, home string, dlls []string) error {
 			return cacheScript(ctx, unregisterScript, home, dlls)
 		}}
-}
-
-func trusted(path string) error {
-	st, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	owner, err := hardening.ReadOwner(path)
-	if err != nil {
-		return fmt.Errorf("owner of %s: %w", path, err)
-	}
-	entries, err := hardening.ReadDACL(path)
-	if err != nil {
-		return fmt.Errorf("permissions of %s: %w", path, err)
-	}
-	if w := hardening.NonAdminControl(owner, entries, st.IsDir()); len(w) > 0 {
-		for i := range w {
-			w[i] = hardening.AccountName(w[i])
-		}
-		return fmt.Errorf("%s can be changed by %s; only administrators may (install sets that up)", path, strings.Join(w, ", "))
-	}
-	return nil
 }
 
 func protect(dir string) error { return hardening.Apply(dir, hardening.InstallDirACEs()) }

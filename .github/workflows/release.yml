@@ -194,8 +194,9 @@ jobs:
   # örnek config, sürüm sayfasına ek olarak yüklenir (operatör 2026-12-16).
   # İmzalı exe / MSI Faz 5 (agent-release). Collector bileşenleri exe'nin
   # içindedir (v0.10.2707); OpenTelemetry .NET otomatik izleme paketi de
-  # (hostagent/scripts/fetch-dotnet-auto.sh: sabit sürüm + sha256). SBOM
-  # ikisini de listeler; lisans notu: NOTICE.
+  # (hostagent/scripts/fetch-dotnet-auto.sh: sabit sürüm + sha256) ve
+  # OpenTelemetry Java agent'ı da (fetch-java-auto.sh). SBOM hepsini listeler;
+  # lisans notu: NOTICE.
   agent-windows:
     name: Windows agent (unsigned exe)
     runs-on: windows-2022
@@ -219,21 +220,23 @@ jobs:
       - name: test + build
         run: |
           bash scripts/fetch-dotnet-auto.sh
-          go vet -tags dotnetauto ./... && go test -tags dotnetauto -count=1 ./...
+          bash scripts/fetch-java-auto.sh
+          go vet -tags dotnetauto,javaauto ./... && go test -tags dotnetauto,javaauto -count=1 ./...
           mkdir -p ../agent-dist
-          CGO_ENABLED=0 go build -trimpath -tags dotnetauto \
+          CGO_ENABLED=0 go build -trimpath -tags dotnetauto,javaauto \
             -ldflags "-s -w -X github.com/cilcenk/coremetry/hostagent/internal/app.Version=${GITHUB_REF_NAME}" \
             -o ../agent-dist/coremetry-agent.exe ./cmd/coremetry-agent
           cp agent.example.yaml ../agent-dist/agent.example.yaml
       # CycloneDX SBOM from the built exe's embedded build info (exactly the
       # modules linked in, plus the Go standard library). Tool pinned. The
-      # embedded .NET package is no Go module: the script adds it.
+      # embedded .NET package and Java agent are no Go modules: the scripts add them.
       - name: SBOM (CycloneDX)
         run: |
           GOBIN="$RUNNER_TEMP/bin" go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
           "$RUNNER_TEMP/bin/cyclonedx-gomod" bin -json -std -version "${GITHUB_REF_NAME}" \
             -output ../agent-dist/coremetry-agent.cdx.json ../agent-dist/coremetry-agent.exe
           bash scripts/sbom-dotnet-auto.sh ../agent-dist/coremetry-agent.cdx.json
+          bash scripts/sbom-java-auto.sh ../agent-dist/coremetry-agent.cdx.json
           cd ../agent-dist && sha256sum coremetry-agent.exe agent.example.yaml coremetry-agent.cdx.json > SHA256SUMS.txt && cat SHA256SUMS.txt
       # Verify: gh attestation verify coremetry-agent.exe --repo cosretr/coremetry
       - uses: actions/attest-build-provenance@v4

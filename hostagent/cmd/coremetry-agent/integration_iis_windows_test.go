@@ -446,13 +446,14 @@ const traceSinkAddr = "127.0.0.1:14319"
 type traceSink struct {
 	mu    sync.Mutex
 	seen  map[[2]string]bool
+	attrs map[string]string     // of the last resource, by Windows service
 	spans map[string][]joinSpan // by trace ID, only of the traces in joinTraces
 	bad   error
 }
 
 func startTraceSink(t *testing.T) *traceSink {
 	t.Helper()
-	s := &traceSink{seen: map[[2]string]bool{}, spans: map[string][]joinSpan{}}
+	s := &traceSink{seen: map[[2]string]bool{}, attrs: map[string]string{}, spans: map[string][]joinSpan{}}
 	l, err := net.Listen("tcp", traceSinkAddr)
 	if err != nil {
 		t.Fatal(err)
@@ -483,6 +484,10 @@ func (s *traceSink) take(b []byte) {
 			if v, ok := rs.Resource().Attributes().Get(name); ok {
 				key[i] = v.AsString()
 			}
+		}
+		if v, ok := rs.Resource().Attributes().Get("windows.service.name"); ok {
+			key[1] = v.AsString() // integration_java_windows_test.go
+			s.attrs[key[1]] = fmt.Sprint(rs.Resource().Attributes().AsRaw())
 		}
 		s.seen[key] = true
 		s.keep(key[0], rs)
