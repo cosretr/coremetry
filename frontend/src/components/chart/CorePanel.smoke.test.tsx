@@ -25,6 +25,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { spanSeriesToFrames, chartTheme } from '@/lib/chart/dataFrame';
 import { AXIS_FONT_SIZE, widestLabelPx } from '@/lib/chart/axisSize';
+import { setUserLang } from '@/lib/i18n';
 import type { PanelMenuAction } from '@/lib/chart/panelMenu';
 import { MetricPanel } from '@/components/MetricPanel';
 import { metricQuery } from '@/lib/metricQuery';
@@ -540,7 +541,7 @@ describe('CorePanel menuExtra (v0.9.1163)', () => {
     // önce kapıyı açar; panelin yerlileri altta.
     expect(rowLabels(el)).toEqual([
       '⤢ Kapı A', '⧉ Kapı B',
-      'Tam ekran', 'CSV indir', 'Sorguyu göster',
+      'Full screen', 'Download CSV', 'Show query',
     ]);
     expect(el.querySelectorAll('[role="separator"]').length).toBe(1);
   });
@@ -550,7 +551,18 @@ describe('CorePanel menuExtra (v0.9.1163)', () => {
       <CorePanel title="L" storageKey="me-none" queryText="q" data={ready} />);
     openMenu(el);
     expect(el.querySelectorAll('[role="separator"]').length).toBe(0);
-    expect(rowLabels(el)).toEqual(['Tam ekran', 'CSV indir', 'Sorguyu göster']);
+    expect(rowLabels(el)).toEqual(['Full screen', 'Download CSV', 'Show query']);
+  });
+
+  // Menü metni arayüz dilini izler; İngilizce arayüzde Türkçe kalıyordu.
+  it('Türkçe arayüzde menü Türkçe', () => {
+    act(() => setUserLang('tr'));
+    try {
+      const el = render(<CorePanel title="L" storageKey="me-tr" queryText="q" data={ready} />);
+      expect(el.querySelector('[aria-label="Panel menüsü"]')).not.toBeNull();
+      openMenu(el);
+      expect(rowLabels(el)).toEqual(['Tam ekran', 'CSV indir', 'Sorguyu göster']);
+    } finally { act(() => setUserLang(null)); }
   });
 
   it('BB10 borcu kapandı: menüdeki HER satır role="menuitem" taşır', () => {
@@ -621,7 +633,7 @@ describe('CorePanel menuExtra (v0.9.1163)', () => {
     // TEK listede İKİ aile: kapı eylemleri üstte, panel eylemleri altta.
     expect(rowLabels(el)).toEqual([
       '⤢ Explore', '✎ Edit', '⟨⟩ View query', '⧉ Copy link',
-      'Tam ekran', 'CSV indir', 'Sorguyu göster',
+      'Full screen', 'Download CSV', 'Show query',
     ]);
     expect(el.querySelectorAll('[role="menu"]').length, 'iki dropdown açıldı').toBe(1);
   });
@@ -661,7 +673,7 @@ describe('CorePanel boş başlık (v0.10.978)', () => {
       <CorePanel title="" storageKey="t-empty" data={{ state: 'loading' }} />);
     expect(card(el).classList.contains('card')).toBe(true);
     expect(el.querySelector('h3')).toBeNull();
-    expect(el.querySelector('[aria-label="Panel menüsü"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Panel menu"]')).not.toBeNull();
   });
 
   it('🔴 yalnız boşluk da boş sayılır', () => {
@@ -705,7 +717,7 @@ describe('CorePanel boş başlık (v0.10.978)', () => {
     // Başlık satırı kökün İLK çocuğu olarak durur; rozet ve ⋯ aynı satırda.
     const row = badge.parentElement!;
     expect(card(el).firstElementChild).toBe(row);
-    expect(row.contains(el.querySelector('[aria-label="Panel menüsü"]'))).toBe(true);
+    expect(row.contains(el.querySelector('[aria-label="Panel menu"]'))).toBe(true);
   });
 });
 
@@ -717,7 +729,7 @@ describe('CorePanel embedded (v0.10.1908)', () => {
   it('varsayılan: kart çerçevesi + ⋯ menüsü + sürükle-seçim (drag.x/y belirtilmez = uPlot varsayılanı açık)', () => {
     const el = render(<CorePanel title="Latency" storageKey="emb-default" data={ready} />);
     expect(el.querySelector('.card')).not.toBeNull();
-    expect(el.querySelector('[aria-label="Panel menüsü"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Panel menu"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="uplot"]')!.getAttribute('data-cursor-drag')).toBe('undefined/undefined/false');
   });
 
@@ -725,7 +737,7 @@ describe('CorePanel embedded (v0.10.1908)', () => {
     const el = render(<CorePanel embedded title="Latency" storageKey="emb-on"
       data={{ ...ready, partial: 'son 2 dk eksik' }} />);
     expect(el.querySelector('.card')).toBeNull();
-    expect(el.querySelector('[aria-label="Panel menüsü"]')).toBeNull();
+    expect(el.querySelector('[aria-label="Panel menu"]')).toBeNull();
     expect(el.querySelector('h3')).toBeNull();
     expect(el.querySelector('.badge.b-warn')).toBeNull();
     const plot = el.querySelector('[data-testid="uplot"]')!;

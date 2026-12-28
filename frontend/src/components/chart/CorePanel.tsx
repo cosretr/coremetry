@@ -74,6 +74,7 @@ import { placeTooltip, tooltipClampBox } from '@/lib/chartTooltip';
 import { fmtTooltipTime } from '@/lib/chartFmt';
 import { getItem, setItem, legendCollapseKey } from '@/lib/storage';
 import { useThemeTick } from '@/lib/useThemeTick';
+import { t, useLang } from '@/lib/i18n';
 import { fmtSmart, seriesCueDashes } from '@/lib/chartFmt';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button, MenuItem } from '@/components/ui';
@@ -403,6 +404,7 @@ export function CorePanel({
   // Tema değişince config yeniden kurulmalı (renkler draw anında çözülür;
   // useThemeTick data-theme mutasyonunda sayaç artırır — mevcut desen).
   const themeTick = useThemeTick();
+  const lang = useLang();
   // v0.9.704 (self-review 🟠) — config'i KİMLİK değişimi yıkmasın.
   // Grafana UPlotChart config'i === ile karşılaştırır; farklıysa uPlot
   // DESTROY+RECREATE eder. Inline thresholds={[...]} her parent render'da
@@ -1336,7 +1338,7 @@ export function CorePanel({
             dropdown'larıyla aynı ölçü, ve devredilen etiketler daha uzun. */}
         <span ref={menuRef} style={{ marginLeft: 'auto', position: 'relative' }}>
           <IconButton variant="secondary" size="xs"
-            aria-label="Panel menüsü" aria-haspopup="menu" aria-expanded={menuOpen}
+            aria-label={t('chart.menu', lang)} aria-haspopup="menu" aria-expanded={menuOpen}
             onClick={() => setMenuOpen(o => !o)} icon="⋯" />
           {menuOpen && (
             <div role="menu" style={{
@@ -1360,15 +1362,15 @@ export function CorePanel({
                 }} />
               )}
               <MenuItem onClick={() => { setFullscreen(f => !f); setMenuOpen(false); }}>
-                {fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
+                {t(fullscreen ? 'chart.menu.exitFull' : 'chart.menu.full', lang)}
               </MenuItem>
               <MenuItem disabled={data.state !== 'ready'}
                 onClick={() => { downloadCsv(); setMenuOpen(false); }}>
-                CSV indir
+                {t('chart.menu.csv', lang)}
               </MenuItem>
               {queryText && (
                 <MenuItem onClick={() => { setShowQuery(q => !q); setMenuOpen(false); }}>
-                  Sorguyu göster
+                  {t('chart.menu.query', lang)}
                 </MenuItem>
               )}
             </div>
