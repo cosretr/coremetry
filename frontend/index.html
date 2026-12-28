@@ -53,6 +53,7 @@
           // Sade temalar kurulum bayrağına (ui.sadeShell, AuthProvider aynalar) ya da bu
           // tarayıcıdaki denemeye bağlı; ikisi de kapalıysa varsayılan. lib/theme.ts ile aynı kural.
           var on = localStorage.getItem('coremetry-sade') === '1' || localStorage.getItem('coremetry-sade-try') === '1';
+          if (on) document.documentElement.setAttribute('data-sade-shell', '');
           if (on && t === 'system') t = system[window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'];
           if (sade[t] && !on) t = null;
           // v0.8.285 — default to 'redhat' (PatternFly/OpenShift) for new

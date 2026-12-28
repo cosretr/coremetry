@@ -71,6 +71,8 @@ export interface ListPageProps {
   shell?: boolean;
   /** false → filtre satırı çizilmez (ör. ilk yükleme ve okuma hatası). Varsayılan true. */
   controls?: boolean;
+  /** Sade kabuk (dilim 2): tablo üstü + gövde tek kartta; stil styles/sadeShell.css. Sayfa sayfa açılır. */
+  sade?: boolean;
   /** Tablo + sayfalayıcı. */
   children: ReactNode;
 }
@@ -81,7 +83,7 @@ const has = (n: ReactNode) => n != null && n !== false && n !== '';
 
 export function ListPage({
   header, search, filters, filtersActive, moreFilters, saved, actions, primaryAction, belowControls, resultInfo, viewOptions, bulkBar,
-  shell = true, controls = true, children,
+  shell = true, controls = true, sade = false, children,
 }: ListPageProps) {
   // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
   // lead seçimi ve ≤640px paneli yuva başına çalışır.
@@ -105,6 +107,22 @@ export function ListPage({
   ) : undefined;
   const tableTop = has(resultInfo) || has(viewOptions);
 
+  const body = (
+    <>
+      {has(bulkBar) ? (
+        <div data-lp-zone="tableTop" data-lp-slot="bulkBar">{bulkBar}</div>
+      ) : tableTop && (
+        <div data-lp-zone="tableTop" className="mb-2 flex flex-wrap items-center gap-2 text-[length:var(--fs-sm)] text-(--text2)">
+          <div data-lp-slot="resultInfo" className="flex min-w-0 items-center gap-1.5">{resultInfo}</div>
+          {has(viewOptions) && (
+            <div data-lp-slot="viewOptions" className="ml-auto flex items-center gap-2">{viewOptions}</div>
+          )}
+        </div>
+      )}
+      {children}
+    </>
+  );
+
   // Kabuk (`#content`) filtre satırından ÖNCE yazılır: pageControls testi kabuk kabını kaynak
   // sırasıyla arar; `shell={false}` iken kabı çağıran sayfa kurar (Inbox `.page-body`).
   const wrap = (body: ReactNode) => (shell ? <PageShell>{body}</PageShell> : body);
@@ -117,17 +135,7 @@ export function ListPage({
         </FilterBar>
       )}
       {controls && has(belowControls) && <div data-lp-slot="belowControls" className="contents">{belowControls}</div>}
-      {has(bulkBar) ? (
-        <div data-lp-zone="tableTop" data-lp-slot="bulkBar">{bulkBar}</div>
-      ) : tableTop && (
-        <div data-lp-zone="tableTop" className="mb-2 flex flex-wrap items-center gap-2 text-[length:var(--fs-sm)] text-(--text2)">
-          <div data-lp-slot="resultInfo" className="flex min-w-0 items-center gap-1.5">{resultInfo}</div>
-          {has(viewOptions) && (
-            <div data-lp-slot="viewOptions" className="ml-auto flex items-center gap-2">{viewOptions}</div>
-          )}
-        </div>
-      )}
-      {children}
+      {sade ? <section data-lp-zone="card">{body}</section> : body}
     </>,
   ));
 }

@@ -1,0 +1,220 @@
+/* sadeShell.css — sade tema dilim 2 (docs/frontend/sade-tema-audit.md §7; mockup
+   docs/frontend/mockups/sade/Servisler.html). Her kural [data-sade-shell] altında: bayrak kapalıyken
+   hiçbiri eşleşmez (sadeShell.pin). Katmansız: legacy ve utilities'i yener, o yüzden seçiciler dar.
+   Bölümler: roller · kabuk · üst çubuk · sayfa başı · menü · liste sayfası · dar ekran.
+   Sayfa içi kurallar yalnız ListPage `sade` kartını taşıyan sayfada ([data-lp-zone="card"]) işler. */
+
+/* ── roller ── çerçeve = temanın sayfa zemini, sayfa = beyaz yüzey */
+[data-sade-shell] {
+  --frame: var(--bg0);
+  --frame-hover: var(--bg3);
+  --frame-text: var(--text);
+  --frame-text2: var(--text2);
+  --pill-border: var(--border-control);
+  --sheet-r: 24px;
+  --card-r: 20px;
+  --pill-r: 18px;
+  --field-r: 10px;
+}
+
+/* ── kabuk ── */
+[data-sade-shell] body, [data-sade-shell] #app { background: var(--frame); }
+[data-sade-shell] #app:not(.kiosk-bare, .cosre-bare, .sre-report-bare) > #main {
+  /* Sayfa zemini artık beyaz yüzey: yapışkan süzgeç çubuğu gibi --bg0 boyayanlar yüzeye uyar. */
+  --bg0: var(--bg1);
+  margin-right: 12px; background: var(--bg1); border-radius: var(--sheet-r) var(--sheet-r) 0 0;
+}
+[data-sade-shell]:has(#topbar) #app > #main { border-radius: 0; }
+
+/* ── üst çubuk ── */
+[data-sade-shell] #topbar {
+  height: 64px; padding: 0 8px 0 20px; gap: 10px; border: 0; background: var(--frame);
+}
+[data-sade-shell] .tb-brand { display: none; }
+[data-sade-shell] #sidebar[data-collapsed="true"] ~ #main .tb-brand { display: inline-flex; }
+[data-sade-shell] .brand-mark {
+  display: inline-flex; align-items: center; gap: 10px;
+  color: var(--frame-text); white-space: nowrap;
+}
+/* Yazı klasikteki #sidebar-header .title ile aynı (operatör: "Coremetry yazısı değişmesin"). */
+[data-sade-shell] .brand-mark__name { font-size: 15px; font-weight: 800; letter-spacing: .02em; }
+/* OTel işareti tek renk: zeminin yazı rengini alır (açıkta siyah, koyuda beyaz). */
+[data-sade-shell] .brand-mark__otel {
+  width: 24px; height: 24px; flex-shrink: 0; background: currentColor;
+  -webkit-mask: url('/opentelemetry.svg') center / contain no-repeat; mask: url('/opentelemetry.svg') center / contain no-repeat;
+}
+[data-sade-shell] #topbar .tb-search {
+  flex: 1 1 240px; max-width: none; height: 36px; padding: 0 20px; gap: 12px;
+  border: 1px solid transparent; border-radius: 24px; background: var(--field-bg); color: var(--text3); font-size: 15px;
+}
+[data-sade-shell] #topbar .tb-search:hover { border-color: var(--pill-border); }
+[data-sade-shell] #topbar .tb-search-icon { width: 18px; height: 18px; stroke-width: 1.6; }
+[data-sade-shell] #topbar .tb-search-ph { font-size: 15px; }
+[data-sade-shell] #topbar .tb-search-kbd { border: 0; background: transparent; font-size: 13px; }
+[data-sade-shell] #topbar .env-pick-wrap { width: 172px; }
+[data-sade-shell] #topbar .env-pick-wrap input,
+[data-sade-shell] #topbar .trp-btn,
+[data-sade-shell] #topbar .rp {
+  height: 40px; border: 1px solid transparent; border-radius: 20px; background: var(--field-bg);
+  color: var(--text); font-size: 14px; font-weight: 500; box-shadow: none;
+}
+[data-sade-shell] #topbar .env-pick-wrap input { padding: 0 30px 0 16px; }
+[data-sade-shell] #topbar .env-pick-wrap input::placeholder { color: var(--text); opacity: 1; }
+[data-sade-shell] #topbar .env-pick-wrap input:disabled::placeholder { color: var(--text3); }
+[data-sade-shell] #topbar .cb-caret, [data-sade-shell] #topbar .cb-clear { right: 12px; }
+[data-sade-shell] #topbar .trp-btn { padding: 0 14px; }
+[data-sade-shell] #topbar .trp-btn:hover:not(:disabled),
+[data-sade-shell] #topbar .rp:hover { border-color: var(--pill-border); }
+[data-sade-shell] #topbar .rp { padding: 0 6px; }
+[data-sade-shell] #topbar .rp-select { height: 30px; border: 0; background: transparent; color: var(--text); font-size: 14px; font-weight: 500; }
+[data-sade-shell] #topbar .rp-caption { padding-right: 8px; font-size: 12px; font-weight: 400; }
+[data-sade-shell] #topbar .topbar-prefs { gap: 0; }
+[data-sade-shell] #topbar :is(.trp-zoom, .btn-icon) {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; color: var(--text2);
+}
+[data-sade-shell] #topbar .rp .btn-icon { width: 30px; height: 30px; }
+[data-sade-shell] #topbar :is(.trp-zoom, .btn-icon):hover:not(:disabled) { background: var(--frame-hover); color: var(--text); }
+[data-sade-shell] #topbar .topbar-prefs .theme-toggle:not(.tt-text) { font-size: 18px; }
+[data-sade-shell] #topbar :is(.trp-zoom, .btn-icon) svg { width: 17px; height: 17px; }
+[data-sade-shell] #topbar .theme-toggle.tt-text { font-size: 13px; letter-spacing: 0; }
+[data-sade-shell] .trp-panel { border-radius: var(--card-r); padding: 16px; }
+
+/* "Son yenileme" yazısı seçicinin ipucunda (RefreshPicker title). */
+[data-sade-shell] #topbar .rp-caption { display: none; }
+@media (max-width: 1280px) {
+  [data-sade-shell] #topbar .tb-search-kbd { display: none; }
+  [data-sade-shell] #topbar .env-pick-wrap { width: 150px; }
+}
+[data-sade-shell] #topbar .trp-btn { white-space: nowrap; }
+
+/* ── sayfa başı ── */
+[data-sade-shell] #page-head { flex-shrink: 0; background: var(--frame); }
+[data-sade-shell] #page-head > div {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  padding: 20px 24px 18px; background: var(--bg1); border-bottom: 1px solid var(--divider);
+  border-radius: var(--sheet-r) var(--sheet-r) 0 0;
+}
+[data-sade-shell] #page-head h1 {
+  margin: 0; min-width: 0; font-size: 26px; line-height: 1.25; font-weight: 500; letter-spacing: -.015em;
+  color: var(--text); overflow-wrap: anywhere;
+}
+[data-sade-shell] #content, [data-sade-shell] .page-body { padding: 20px 24px 40px; }
+[data-sade-shell] #content.is-full { padding: 0; }
+
+/* ── menü ── */
+[data-sade-shell] #sidebar { background: transparent; border-right: 0; isolation: isolate; }
+[data-sade-shell] #sidebar-header { height: 64px; padding: 0 14px; gap: 6px; border: 0; flex-shrink: 0; }
+[data-sade-shell] #sidebar[data-collapsed="true"] #sidebar-header { padding: 0; }
+[data-sade-shell] .btn-icon.sb-collapse {
+  order: -1; margin: 0; width: 36px; height: 36px; border: 0; border-radius: 18px;
+  background: transparent; color: var(--frame-text2); font-size: 20px;
+}
+[data-sade-shell] .btn-icon.sb-collapse:hover:not(:disabled) { background: var(--frame-hover); }
+[data-sade-shell] #nav { padding: 0 12px 12px; }
+[data-sade-shell] #nav a {
+  min-height: 34px; margin-bottom: 0; padding: 0 14px; border-left: 0; border-radius: 17px; font-size: 14.5px;
+}
+[data-sade-shell] #nav a:hover { background: var(--bg3); }
+[data-sade-shell] #nav a.active { background: color-mix(in srgb, var(--bg3) 95%, var(--text)); color: var(--text); font-weight: 600; }
+[data-sade-shell] #nav .btn-disclose.nav-group-header {
+  flex-direction: row-reverse; padding: 14px 14px 5px; background: transparent; color: var(--text3);
+  font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; text-align: left;
+}
+[data-sade-shell] #nav .btn-disclose.nav-group-header:hover { color: var(--text); }
+[data-sade-shell] #nav .btn-disclose.nav-group-header .dsc-glyph { margin-left: auto; }
+[data-sade-shell] #nav .nav-badge { min-width: 20px; padding: 0 5px; background: var(--err-bg); color: var(--err); font-size: 13px; line-height: 20px; font-weight: 600; }
+[data-sade-shell] #nav .nav-badge.nb-dim { background: var(--bg3); color: var(--text2); }
+[data-sade-shell] #nav .nav-new { border-radius: 10px; padding: 0 7px; font-size: 11px; }
+[data-sade-shell] #user-menu { margin: 0 12px; padding: 6px 0; }
+[data-sade-shell] #sidebar .sb-user-trigger { border-radius: var(--pill-r); }
+[data-sade-shell] .btn-icon.sb-hamburger { font-size: 20px; }
+/* Siyah raylı temalar: siyah yüzey üst çubuğun hizasından başlar, marka çerçevede kalır. */
+[data-sade-shell]:is([data-theme="legacy"], [data-theme="redhat"]) #sidebar::before {
+  content: ''; position: absolute; inset: 64px 0 0; z-index: -1; background: var(--bg1); border-radius: 0 var(--card-r) 0 0;
+}
+[data-sade-shell]:is([data-theme="legacy"], [data-theme="redhat"]) #nav { margin-top: 12px; }
+[data-sade-shell]:is([data-theme="legacy"], [data-theme="redhat"]) #nav a.active { background: var(--accent-bg); color: var(--accent2); }
+[data-sade-shell]:is([data-theme="legacy"], [data-theme="redhat"]) #main { margin-left: 0; }
+[data-sade-shell] #sidebar[data-mobile="true"] { background: var(--frame); }
+
+/* ── liste sayfası (yalnız sade kart taşıyan) ── */
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) {
+  --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 14px; --fs-lg: 15px;
+}
+[data-sade-shell] [data-lp-zone="card"] { border: 1px solid var(--border); border-radius: var(--card-r); padding: 14px 16px 12px; }
+[data-sade-shell] [data-lp-zone="card"] [data-lp-zone="tableTop"] { min-height: 38px; margin-bottom: 4px; }
+[data-sade-shell] [data-lp-zone="card"] [data-lp-slot="resultInfo"] { color: var(--text); font-size: 16px; font-weight: 600; }
+[data-sade-shell] [data-lp-zone="card"] .table-wrap { border: 0; border-radius: 0; background: transparent; }
+[data-sade-shell] [data-lp-zone="card"] :is(td, th):first-child { padding-left: 4px; }
+/* Tablo yazısı TABLO öğesinde: kolon tabanları bu değerden ölçülür (lib/columnType readTableMetrics). */
+[data-sade-shell] [data-lp-zone="card"] table { --cell-pad-x: 8px; font-size: 13px; }
+/* Son başlık hariç: sağ dolgusu "+N sütun" payıdır (DataTableHead). */
+[data-sade-shell] [data-lp-zone="card"] :is(td, th) { padding-left: var(--cell-pad-x); }
+[data-sade-shell] [data-lp-zone="card"] :is(td, th:not(:last-child)) { padding-right: var(--cell-pad-x); }
+[data-sade-shell] [data-lp-zone="card"] thead th { font-size: 12px; }
+[data-sade-shell] [data-lp-zone="card"] .dt-menu .dt-hidden-cols { font-size: 10.5px; padding: 0 2px; }
+/* Düğmeler (mockup .gb): ikincil nötr çerçeve, basılı nötr dolgu, ana düğme --pri; hepsi hap. */
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) :is([data-lp-slot="saved"], [data-lp-slot="actions"], [data-lp-slot="primaryAction"]) button,
+[data-sade-shell] [data-lp-zone="card"] [data-lp-slot="viewOptions"] > button {
+  height: 36px; padding: 0 14px; border: 1px solid var(--pill-border); border-radius: var(--pill-r);
+  background: transparent; color: var(--text); font-size: 14px; font-weight: 500; box-shadow: none;
+}
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) :is([data-lp-slot="saved"], [data-lp-slot="actions"]) button:hover:not(:disabled),
+[data-sade-shell] [data-lp-zone="card"] [data-lp-slot="viewOptions"] > button:hover { background: var(--bg2); border-color: var(--border-strong); }
+[data-sade-shell] [data-lp-zone="card"] [data-lp-slot="viewOptions"] > button[aria-pressed="true"] { background: var(--bg3); border-color: var(--border-strong); font-weight: 600; }
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) [data-lp-slot="primaryAction"] button,
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) [data-lp-slot="primaryAction"] button:hover:not(:disabled) {
+  border-color: var(--pri); background: var(--pri); color: var(--on-accent);
+}
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) [data-lp-slot="primaryAction"] button:hover:not(:disabled) { opacity: .88; }
+/* Segment: nötr ray, beyaz seçim. */
+[data-sade-shell] [data-lp-zone="card"] [role="radiogroup"] { padding: 3px; border-radius: 19px; background: var(--bg3); }
+[data-sade-shell] [data-lp-zone="card"] [role="radiogroup"] > button { height: 30px; padding: 0 13px; border: 0; border-radius: 15px; background: transparent; color: var(--text2); font-size: 14px; box-shadow: none; }
+[data-sade-shell] [data-lp-zone="card"] [role="radiogroup"] > button[aria-checked="true"] { background: var(--bg1); color: var(--text); font-weight: 600; }
+/* Süzgeç alanları: 36 px, köşe 10. */
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) > .controls { gap: 8px; border: 0; }
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], .cb-clear, .cb-caret)) {
+  height: 36px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
+  color: var(--text); font-size: 14px; box-shadow: none;
+}
+[data-sade-shell] #content:has(> [data-lp-zone="card"]) > .controls [data-lp-slot="filters"] > button { padding: 0 12px; }
+/* Adın kuyruğu en az Nch yer tutuyordu; dil adı isme sabit aralıkla dursun. */
+[data-sade-shell] [data-lp-zone="card"] .svc-name { gap: 6px; }
+[data-sade-shell] [data-lp-zone="card"] .svc-name__text > .mid-ellipsis__head + span { min-width: 0; }
+[data-sade-shell] [data-lp-zone="card"] .svc-name__text > .mid-ellipsis__head { max-width: none; flex: 0 1 auto; }
+[data-sade-shell] [data-lp-zone="card"] .svc-name__text { display: inline-flex; }
+[data-sade-shell] .svc-lang { display: inline-flex; align-items: center; gap: 5px; }
+[data-sade-shell] .svc-lang > :is(svg, img) { filter: grayscale(1); }
+[data-sade-shell][data-scheme="dark"] .svc-lang > img { filter: grayscale(1) brightness(1.7); }
+
+/* ── dar ekran ── */
+@media (max-width: 640px) {
+  [data-sade-shell] #app:not(.kiosk-bare, .cosre-bare, .sre-report-bare) > #main { margin-right: 0; }
+  [data-sade-shell] #topbar { height: auto; min-height: 56px; padding: 8px 12px 8px 56px; gap: 6px; }
+  [data-sade-shell] #topbar .tb-brand { display: inline-flex; margin-right: auto; }
+  [data-sade-shell] #topbar .tb-search { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; justify-content: center; }
+  [data-sade-shell] #topbar .tb-search-ph { display: none; }
+  [data-sade-shell] .btn-icon.sb-hamburger { border: 0; border-radius: 18px; background: transparent; }
+  [data-sade-shell] .tb-more { position: relative; }
+  [data-sade-shell] .tb-more > summary {
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 20px;
+    color: var(--text2); font-size: 20px; cursor: pointer; list-style: none;
+  }
+  [data-sade-shell] .tb-more > summary::-webkit-details-marker { display: none; }
+  [data-sade-shell] .tb-more[open] > summary { background: var(--frame-hover); }
+  [data-sade-shell] .tb-more__pop {
+    position: absolute; right: 0; top: 46px; z-index: var(--z-dropdown);
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 240px; padding: 12px;
+    border: 1px solid var(--border); border-radius: var(--card-r); background: var(--bg1); box-shadow: var(--shadow-pop);
+  }
+  [data-sade-shell] #topbar .tb-more__pop .env-pick-wrap { width: 100%; }
+  [data-sade-shell] #topbar .tb-more__pop :is(.env-pick-wrap input, .rp) { background: var(--bg2); }
+  [data-sade-shell] #topbar .tb-more__pop .topbar-prefs { margin: 0; }
+  [data-sade-shell] #page-head > div { padding: 16px 16px 12px; }
+  [data-sade-shell] #page-head h1 { font-size: 22px; }
+  [data-sade-shell] #content, [data-sade-shell] .page-body { padding: 14px 16px 32px; }
+  /* Telefonda kart kenarlığı yok: tablo tam genişliği kullanır, yana kaymaz. */
+  [data-sade-shell] [data-lp-zone="card"] { padding: 0; border: 0; border-radius: 0; }
+  [data-sade-shell] [data-lp-zone="card"] [data-lp-slot="viewOptions"] { flex-wrap: wrap; margin-left: 0; }
+}

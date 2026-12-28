@@ -5,6 +5,7 @@ import { Star } from 'lucide-react';
 import { TrendDelta } from '@/components/TrendDelta';
 import { Sparkline } from '@/components/Sparkline';
 import { formatRuntime, friendlyLanguageName } from '@/components/ServiceRuntimeBadge';
+import { LanguageIcon } from '@/components/RuntimeIcons';
 import { IconButton } from '@/components/ui/IconButton';
 import { Badge } from '@/components/ui/Badge';
 import { HealthDot, healthFromServer } from '@/components/coremetry/HealthDot';
@@ -28,7 +29,7 @@ export type MiddleEllipsisLike = ComponentType<{ text: string; title?: string; c
 
 export function ServiceRow({
   s, i, tableNav, pinned, togglePin, prefetchService, href, onOpen, rt, rm, spanSpark, metricSpark, namespace, showDelta, sparkClick,
-  cellProps, Mid, deploy, rangeNs, team,
+  cellProps, Mid, deploy, rangeNs, team, langIcon,
 }: {
   s: Service;
   i: number;
@@ -39,6 +40,8 @@ export function ServiceRow({
   href: string;
   onOpen: () => void;
   rt: ServiceRuntime | undefined;
+  /** Sade kabuk: dil adının önünde tek renk simge. */
+  langIcon?: boolean;
   /** Örneklenmemiş RED (yoksa span değeri). */
   rm: ServiceRedMetricRow | undefined;
   spanSpark: SparklineBucket[];
@@ -98,7 +101,8 @@ export function ServiceRow({
           title={noRed ? tf('services.serverOnly.tip', lang, { name: s.name }) : s.metricOnly ? `${s.name} — ${METRIC_ONLY_TIP}` : undefined} />
         {/* Yalnız dil; runtime sürümü ipucunda ve servis sayfasında. */}
         {rt && (
-          <span className="cell-hint" title={formatRuntime(rt)}>
+          <span className="cell-hint svc-lang" title={formatRuntime(rt)}>
+            {langIcon && <LanguageIcon lang={rt.language} size={16} aria-hidden="true" />}
             {friendlyLanguageName((rt.language || '').toLowerCase()) || rt.runtimeName || formatRuntime(rt)}
           </span>
         )}

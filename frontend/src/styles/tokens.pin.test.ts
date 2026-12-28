@@ -137,6 +137,8 @@ describe('Tailwind Coremetry değişkenlerini ezemez', () => {
       "'./tokens.css'",
       // Sade tema blokları (katmansız, yalnız özel özellik + color-scheme).
       "'./sadeThemes.css'",
+      // Sade kabuk (dilim 2): her kural [data-sade-shell] altında (sadeShell.pin).
+      "'./sadeShell.css'",
     ]);
     expect(INDEX).not.toContain('preflight');
   });

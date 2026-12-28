@@ -5851,6 +5851,7 @@ export const TR: Record<string, string> = {
   'svcAtt.more': '+{n} daha → ',
   'tb.search.aria': 'Ara — komut paletini açar (⌘K)',
   'tb.search.ph': 'Servis, trace ID, sayfa veya ayar ara…',
+  'tb.more': 'Diğer kontroller',
   'tb.share': 'Linki kopyala',
   'tb.shareTip': 'Linki kopyala — filtreler dahil, zaman aralığı sabitlenir',
   'td.wasZero': 'önce 0',

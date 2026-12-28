@@ -218,7 +218,7 @@ describe('envApplies — §4.3 (b) dürüstlük sözleşmesi', () => {
   it('Topbar varsayılanı opt-in — işaretlenmemiş sayfa "uygulanmıyor" der', () => {
     const topbar = readFileSync(join(SRC, 'components/Topbar.tsx'), 'utf8');
     expect(topbar).toMatch(/envApplies\?: boolean/);
-    // Picker'a HER İKİ dalda da geçirilir (range'li ve showEnv-only).
-    expect((topbar.match(/<EnvPicker applies=\{envApplies\} \/>/g) ?? []).length).toBe(2);
+    // Picker'a her dalda geçirilir (klasik: range'li ve showEnv-only; sade kabuk: tek).
+    expect((topbar.match(/<EnvPicker applies=\{envApplies\} \/>/g) ?? []).length).toBe(3);
   });
 });

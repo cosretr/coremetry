@@ -5920,6 +5920,7 @@ export const EN: Record<string, string> = {
   'svcAtt.more': '+{n} more → ',
   'tb.search.aria': 'Search — opens the command palette (⌘K)',
   'tb.search.ph': 'Search services, trace IDs, pages or settings…',
+  'tb.more': 'More controls',
   'tb.share': 'Copy link',
   'tb.shareTip': 'Copy link — filters included, time range pinned',
   'td.wasZero': 'was 0',

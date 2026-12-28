@@ -76,7 +76,7 @@ export function RefreshPicker() {
         className={fetching > 0 ? 'rp-spin' : undefined}
         icon={<RefreshCw size={13} />}
         onClick={() => { pendingRef.current = true; setAnnounce(''); refreshNow(); }} />
-      <select className="rp-select" aria-label={t('rp.label')} title={title} value={value} disabled={manual}
+      <select className="rp-select" aria-label={t('rp.label')} title={caption ? `${title} · ${caption}` : title} value={value} disabled={manual}
         onChange={e => setSec(REFRESH_CHOICE_SECONDS[e.target.value as RefreshChoice] ?? 0)}>
         {manual
           ? <option value="off">{t('rp.manualOnly')}</option>

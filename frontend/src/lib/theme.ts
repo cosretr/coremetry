@@ -83,6 +83,13 @@ export function themePref(): ThemePref {
 export const resolveTheme = (p: ThemePref): Theme =>
   p === SYSTEM_PREF ? SYSTEM_THEMES[systemDark()?.matches ? 'dark' : 'light'] : p;
 
+const sadeSubs = new Set<() => void>();
+/** Bayrak / deneme değişimini dinler (useSadeShell). */
+export function subscribeSade(cb: () => void): () => void {
+  sadeSubs.add(cb);
+  return () => { sadeSubs.delete(cb); };
+}
+
 function setThemeOnRoot(t: Theme): void {
   const el = document.documentElement;
   el.setAttribute('data-theme', t);
@@ -104,7 +111,11 @@ export function setSadeTry(on: boolean): void { changeSade(SADE_TRY_KEY, on); }
 function changeSade(key: string, on: boolean): void {
   const before = sadeOn();
   if ((getRaw(key) === '1') !== on) setRaw(key, on ? '1' : '0');
-  if (sadeOn() !== before) setThemeOnRoot(resolveTheme(themePref()));
+  if (sadeOn() === before) return;
+  setThemeOnRoot(resolveTheme(themePref()));
+  // Yeni kabuğun bütün kuralları bu özniteliğe bağlı (styles/sadeShell.css); açılışta index.html yazar.
+  document.documentElement.toggleAttribute('data-sade-shell', sadeOn());
+  sadeSubs.forEach(cb => cb());
 }
 
 /** "Sistemle aynı" seçiliyken işletim sistemi açık/koyu değişimini izler; temizleyici döner. */

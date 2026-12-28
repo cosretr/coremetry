@@ -19431,3 +19431,17 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   yalnız `--accent`'i yazar; yeni temada ana düğme marka rengine boyanmaz.
 - Bütçe: "bütçeye takılma, dosyalar büyüyebilir". Temalar ana CSS'te (`styles/sadeThemes.css`), seçilince
   inen ayrı dosya (denetim kararı 3a) uygulanmadı. CSS 52 → 56 KB, ilk yük JS 170 → 175 KB.
+
+## 2026-12-29 — Sade tema dilim 2: yeni kabuk ve pilot Services (bayrak arkasında)
+- Kabuk CSS'i tek dosyada (`styles/sadeShell.css`) ve her kural `[data-sade-shell]` altında; bayrak ve deneme
+  kutusu kapalıyken hiçbiri eşleşmez (`sadeShell.pin`).
+- Sayfa adı üst çubuktan beyaz yaprağın başına iner. Üst çubuk denetimleri aynı kalır; telefonda ortam, yenileme,
+  bağlantı kopyalama, dil, yoğunluk ve tema "⋯" altında, arama ve zaman dışarıdadır.
+- "Son yenileme: n sn önce" yazısı yeni kabukta seçicinin ipucundadır.
+- Services düğmeleri çerçeveli ve nötrdür, dolu olan yalnız Search'tür. Butonlar "Öneri B" klasik kabukta geçerli.
+- Dil simgesi tek renktir.
+- **Operatör:** "Coremetry" yazısı değişmez (kırmızı "Core", devamı yazı rengi). Yanındaki OpenTelemetry işareti
+  yeni kabukta tek renktir: açık zeminde siyah, koyu zeminde beyaz. Mockup'taki kırmızı C simgesi kullanılmaz.
+- Tablo kolon tabanı kartın kendi hücre boşluğunu (`--cell-pad-x`) okur; 1440 px'te dokuz kolonun hepsi görünür.
+- Liste kutusunun başı görünürken sayfa kendiliğinden kaydırılmaz (`VirtualTable`; yalnız yeni kabukta).
+- Kapsam dışı: mockup'taki satır "⋯" menüsü ve "Requests/s" kolonu; diğer sayfaların içi.
