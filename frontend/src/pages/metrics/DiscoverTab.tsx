@@ -13,6 +13,10 @@
 // kardinalite uçları {supported:false} → neden yazılır, metrik listesi ad
 // aramasıyla sürer, CH kardinalitesi için Sistem › Cardinality bağlantısı.
 // Polling yok; staleTime = sunucu TTL'i.
+//
+// 2026-12-28 — varsayılan görünüm Grafikler (BrowseCharts); tablolar "Liste ve
+// kardinalite" görünümünde aynen. Seri ya da etiket süzgeci taşıyan bağlantı
+// listeyi açar: o süzgeçler yalnız orada geçerli.
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -26,13 +30,17 @@ import { KindBadge } from '@/components/coremetry/metrics';
 import { api } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/perf/useDebouncedValue';
 import type { MetricsCapabilities, MetricsTSDBEntry, MetricsTopQuery } from '@/lib/types';
+import { t, useLang } from '@/lib/i18n';
+import { readUrlParams } from '@/lib/urlParams';
+import { CARDINALITY_TOPN, cardinalityOptions } from './tileRun';
+import { BrowseCharts } from './BrowseCharts';
 import {
-  applyDiscover, decodeDiscover, fmtCount, fmtShare, highCardinality, labelRows, metricRows, openInExplorerSearch, searchMatch,
+  applyBrowse, applyDiscover, BROWSE_URL, decodeDiscover, fmtCount, fmtShare, highCardinality, labelRows, metricRows, openInExplorerSearch, searchMatch,
   type DiscoverKind, type DiscoverLabelRow, type DiscoverMetricRow,
 } from '@/lib/metricsExplorer/discover';
 
 const CARD_TTL = 10 * 60_000;
-const TOPN = 50;
+const TOPN = CARDINALITY_TOPN;
 
 const KIND_OPTS: { value: DiscoverKind; label: string }[] = [
   { value: 'all', label: 'Hepsi' }, { value: 'counter', label: 'Sayaç' }, { value: 'gauge', label: 'Gösterge' }, { value: 'histogram', label: 'Histogram' },
@@ -63,27 +71,31 @@ const TOPQ_COLS: ColumnDef<MetricsTopQuery>[] = [
 ];
 
 export interface DiscoverTabProps {
+  /** Sayfa aralığı, unix ns (yalnız Grafikler görünümü okur). */
+  from: number;
+  to: number;
   cluster: string;
   caps?: MetricsCapabilities;
   canEdit: boolean;
 }
 
-export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
+export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabProps) {
+  const lang = useLang();
   const [sp, setSearchParams] = useSearchParams();
   const p = decodeDiscover(sp);
   const set = (patch: Parameters<typeof applyDiscover>[1]) => setSearchParams(prev => applyDiscover(prev, patch), { replace: true });
+  const charts = readUrlParams(sp, BROWSE_URL).dview === 'charts' && !p.match && !p.label;
+  const setView = (dview: 'charts' | 'list') =>
+    setSearchParams(prev => applyBrowse(prev, dview === 'charts' ? { match: '', label: '' } : {}, { dview, dfam: '' }), { replace: true });
   const [search, setSearch] = useState(p.q);
   useEffect(() => { setSearch(p.q); }, [p.q]);
   const dq = useDebouncedValue(search.trim(), 300);
-  useEffect(() => { if (dq !== p.q) set({ q: dq }); }, [dq]); // eslint-disable-line react-hooks/exhaustive-deps -- yalnız debounce sonucu yazılır
+  useEffect(() => { if (!charts && dq !== p.q) set({ q: dq }); }, [dq]); // eslint-disable-line react-hooks/exhaustive-deps -- yalnız debounce sonucu yazılır
   const clusterArg = cluster || undefined;
-  const match = searchMatch(p.q, p.match);
+  // Grafikler ağır metriği bu listeden tanır: arama yazdıkça yeniden okunmasın.
+  const match = charts ? undefined : searchMatch(p.q, p.match);
 
-  const card = useQuery({
-    queryKey: ['mx-disc-card', match ?? '', clusterArg ?? ''],
-    queryFn: ({ signal }) => api.metricsDiscoverCardinality({ topN: TOPN, match, cluster: clusterArg }, signal),
-    staleTime: CARD_TTL,
-  });
+  const card = useQuery(cardinalityOptions(match, clusterArg));
   const names = useQuery({
     queryKey: ['mx-disc-names', p.q, p.service, clusterArg ?? ''],
     queryFn: ({ signal }) => api.metricNamesSearch(p.service, p.q || undefined, TOPN, 0, undefined, { cluster: clusterArg, signal }),
@@ -109,6 +121,7 @@ export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
   const rows = metricRows(stats, names.data?.names ?? [], p.kind);
   const hc = !p.q && !p.match ? highCardinality(stats) : null;
   const labels = labelRows(stats);
+  const seriesCounts = new Map((stats?.seriesCountByMetricName ?? []).map(e => [e.name, e.value]));
   const fd = focus.data;
   const values = fd && fd.supported ? fd.stats.seriesCountByFocusLabelValue : [];
   const source = caps?.source === 'clickhouse' ? 'ClickHouse' : 'VictoriaMetrics';
@@ -118,12 +131,15 @@ export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
   // Query sekmesindeki gibi beyaz kart yüzeyi (tab gövdesi beyaz yüzeyde kuralı).
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <SegmentedControl<'charts' | 'list'> size="sm" aria-label={t('mxBrowse.view', lang)} value={charts ? 'charts' : 'list'} onChange={setView}
+        options={[{ value: 'charts', label: t('mxBrowse.view.charts', lang) }, { value: 'list', label: t('mxBrowse.view.list', lang) }]} />
       <p className="text-sm">
         {stats ? (
           <>
             <b className="tabular-nums">{fmtCount(stats.totalSeries)}</b> aktif seri · <b className="tabular-nums">{fmtCount(names.data?.total)}</b> metrik adı ·{' '}
             <b className="tabular-nums">{fmtCount(stats.totalLabelValuePairs)}</b> etiket-değer çifti
-            <span className="text-muted-foreground"> · {cd && cd.supported ? cd.date : 'bugün'} · 10 dk önbellek · Kaynak: {source}{cluster ? ` · kapsam: ${cluster}` : ''}</span>
+            <span className="text-muted-foreground"> · {(cd?.supported && cd.date) || 'bugün'} · 10 dk önbellek · Kaynak: {source}{cluster ? ` · kapsam: ${cluster}` : ''}</span>
           </>
         ) : unsupported ? (
           <span className="text-muted-foreground">Kardinalite yok: {unsupported}. Metrik listesi ad aramasıyla sürer{caps?.source === 'clickhouse' ? <>; ClickHouse kardinalitesi için <Link className="text-[var(--accent2)] hover:underline" to="/system/cardinality">Sistem › Cardinality</Link></> : null}.</span>
@@ -131,6 +147,7 @@ export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
           <span className="text-status-critical">Kardinalite okunamadı: {card.error instanceof Error ? card.error.message : String(card.error)}</span>
         ) : <span className="text-muted-foreground">Kardinalite yükleniyor…</span>}
       </p>
+      </div>
       {hc && (
         <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border border-status-warn-border bg-status-warn-bg px-3 py-1.5 text-xs">
           <b>Yüksek kardinalite.</b>
@@ -141,6 +158,9 @@ export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
         </div>
       )}
 
+      {charts ? (
+        <BrowseCharts from={from} to={to} cluster={cluster} seriesOf={card.isLoading ? undefined : name => seriesCounts.get(name) ?? 0} />
+      ) : (
       <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -246,6 +266,7 @@ export function DiscoverTab({ cluster, caps, canEdit }: DiscoverTabProps) {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

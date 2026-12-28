@@ -20,15 +20,23 @@ func childEnv(environ []string, more ...string) []string {
 const listVar = "COREMETRY_GAC_LIST"
 
 // registerScript does what Register-AssembliesInGAC of the upstream module
-// does. Publish.GacInstall reports no failure, so each assembly is looked up
-// afterwards. No double quotes: it travels on a command line.
-const registerScript = `$ErrorActionPreference = 'Stop'
+// does. unregisterScript takes assemblies out. Publish reports no failure, so
+// each assembly is looked up afterwards: the file, because its folder stays
+// for a while when a process has it loaded. No double quotes: they travel on a
+// command line.
+const (
+	registerScript   = scriptHead + "$publish.GacInstall($dll)" + scriptLook + "if (-not $found) { $bad += $name.Name }" + scriptTail
+	unregisterScript = scriptHead + "$publish.GacRemove($dll)" + scriptLook + "if ($found) { $bad += $name.Name }" + scriptTail
+)
+
+const scriptHead = `$ErrorActionPreference = 'Stop'
 [void][System.Reflection.Assembly]::Load('System.EnterpriseServices, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a')
 $publish = New-Object System.EnterpriseServices.Internal.Publish
 $cache = [System.IO.Path]::Combine($env:windir, 'Microsoft.NET\assembly')
-$missing = @()
+$bad = @()
 foreach ($dll in [System.IO.File]::ReadAllLines($env:COREMETRY_GAC_LIST)) {
-  $publish.GacInstall($dll)
+  `
+const scriptLook = `
   $name = [System.Reflection.AssemblyName]::GetAssemblyName($dll)
   $token = $name.GetPublicKeyToken()
   if (-not $token) { continue }
@@ -36,10 +44,11 @@ foreach ($dll in [System.IO.File]::ReadAllLines($env:COREMETRY_GAC_LIST)) {
   $folder = 'v4.0_{0}_{1}_{2}' -f $name.Version, $name.CultureInfo.Name, $token
   $found = $false
   foreach ($kind in 'GAC_MSIL', 'GAC_64', 'GAC_32') {
-    if (Test-Path -LiteralPath ([System.IO.Path]::Combine($cache, $kind, $name.Name, $folder))) { $found = $true }
+    if (Test-Path -LiteralPath ([System.IO.Path]::Combine($cache, $kind, $name.Name, $folder) + '\' + $name.Name + '.dll')) { $found = $true }
   }
-  if (-not $found) { $missing += $name.Name }
+  `
+const scriptTail = `
 }
-if ($missing.Count -gt 0) { Write-Output ('not registered: ' + ($missing -join ', ')); exit 3 }
+if ($bad.Count -gt 0) { Write-Output ('failed for: ' + ($bad -join ', ')); exit 3 }
 exit 0
 `

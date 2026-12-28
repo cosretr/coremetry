@@ -410,7 +410,6 @@ const CEIL_DEF: Record<string, number> = {
   'pages/endpoints/detailSections.tsx': 1,
   'pages/Events.tsx': 1,
   'pages/explore/stepAlign.ts': 1,
-  'pages/metrics/ResultPanel.tsx': 1,
   'pages/Runbook.tsx': 1,
   'pages/service/DownstreamTargetsTable.tsx': 1,
   'pages/service/HeapBaselineCard.tsx': 1,

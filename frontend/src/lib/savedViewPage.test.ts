@@ -46,7 +46,7 @@ describe('savedViewPage (v0.9.1048)', () => {
     expect(mounts.size).toBeGreaterThanOrEqual(10); // tarama kapsam kaybetmesin
     const mapped = new Set(
       ['/traces', '/logs', '/explore', '/inbox', '/endpoints', '/databases',
-        '/databases/slow-queries', '/messaging', '/problems', '/anomalies', '/services']
+        '/databases/slow-queries', '/messaging', '/metrics', '/problems', '/anomalies', '/services']
         .map(p => savedViewPage(p)));
     for (const key of mounts) {
       expect(mapped.has(key), `bar page="${key}" haritada yok — ⌘K bu sayfada yetim kayıt yazar`).toBe(true);

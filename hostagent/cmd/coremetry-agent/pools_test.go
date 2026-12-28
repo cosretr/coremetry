@@ -535,6 +535,19 @@ IIS'in son ayar değişikliğini okuduğu doğrulanamadı; doğrulanana kadar hi
 	if strings.ReplaceAll(out.String(), " ", "") != strings.ReplaceAll(want, " ", "") {
 		t.Errorf("list:\n%s\nwant:\n%s", &out, want)
 	}
+	// What the look at the applications found, and what an earlier agent left.
+	rep = with(theServer(), "Payments Api", func(p *tracing.PoolStatus) { p.Notes = []string{"Payments/ uygulaması X 8 → 11", "ikinci"} })
+	rep.Shadowed = []string{"OrdersPool"}
+	f.look = []tracing.Report{rep}
+	out.Reset()
+	if err := listPools(context.Background(), f, &out); err != nil {
+		t.Fatal(err)
+	}
+	if s := out.String(); !strings.Contains(s, "seçilmedi\nÖn kontrolün notları:\n  Payments Api: Payments/ uygulaması X 8 → 11\n  Payments Api: ikinci\nEski ajan sürümünün") || !strings.Contains(s, "OrdersPool bugün onlarla çalışıyor") {
+		t.Errorf("notes:\n%s", s)
+	}
+	f.look = []tracing.Report{with(theServer(), "OrdersPool", active)}
+	f.look[0].Missing, f.look[0].Unread = []string{"Gone"}, true
 	out.Reset()
 	checkPools(context.Background(), f, &config.Tracing{Pools: config.PoolChoice{Names: []string{"OrdersPool", "Gone"}}}, &out)
 	if s := out.String(); !strings.HasPrefix(s, "IIS havuzları, seçili: OrdersPool, Gone\n  OrdersPool: aktif") || strings.Contains(s, "Payments") || !strings.Contains(s, "Gone\nIIS'in") {
