@@ -35,6 +35,11 @@ const (
 	// we read into memory before matching — a monitor pointed at a large
 	// download must never balloon the worker.
 	keywordBodyLimit = 512 * 1024 // 512 KB
+	// downKeepEvery — kapalı monitörün açık Problem'i yoklama sırası gelmese de
+	// bu aralıkla tazelenir. Evaluator'ın bayat süpürmesi 3 dakikada kapatır:
+	// ondan kısa olmalı; varsayılan 60 saniyelik yoklamadan uzun olduğu için
+	// orada ek yazım yapmaz.
+	downKeepEvery = 90 * time.Second
 	// maxProbeTimeout hard-caps any single probe so one wedged target
 	// can't pin a worker goroutine indefinitely.
 	maxProbeTimeout = 30 * time.Second
@@ -54,18 +59,30 @@ func probeTimeout(sec uint16) time.Duration {
 	return d
 }
 
+// runnerStore — runner'ın chstore.Store'dan kullandığı yüzey (testte bellek içi).
+type runnerStore interface {
+	ListMonitors(ctx context.Context) ([]chstore.Monitor, error)
+	LastMonitorStatus(ctx context.Context) (map[string]chstore.MonitorResult, error)
+	InsertMonitorResult(ctx context.Context, r chstore.MonitorResult) error
+	LazyOpenSnapshot() *chstore.LazySnapshot
+	OpenProblemsSnapshot(ctx context.Context) (*chstore.OpenProblems, error)
+	UpsertProblem(ctx context.Context, p chstore.Problem) error
+}
+
 type Runner struct {
-	store    *chstore.Store
-	notifier *notify.Notifier
-	lock     cache.Lock
-	leader   *cache.LeaderHolder // v0.5.429
-	cli      *http.Client
+	store  runnerStore
+	alert  func(ctx context.Context, p chstore.Problem) // nil = bildirim yok
+	lock   cache.Lock
+	leader *cache.LeaderHolder // v0.5.429
+	cli    *http.Client
 
 	// In-process state-change tracker — last status per monitor we
 	// observed. Avoids a CH round-trip per tick to figure out "did
 	// this monitor just flip?" — combined with the lockKey acquire
 	// only one instance writes anyway.
 	lastStatus map[string]string
+	// keptAt — kapalı monitörün Problem satırına son dokunuş (monitör kimliği).
+	keptAt map[string]time.Time
 
 	// tickSnap — v0.10.156 (inceleme D3): tick başına TEK açık-problem
 	// snapshot'ı. keepDownProblemAlive her down monitörde Upsert eder ve
@@ -80,17 +97,21 @@ type Runner struct {
 }
 
 func New(store *chstore.Store, notifier *notify.Notifier, lock cache.Lock) *Runner {
-	return &Runner{
-		store:    store,
-		notifier: notifier,
-		lock:     lock,
-		leader:   cache.NewLeaderHolder(lock, lockKey, cache.LeaderTTL(tickInterval)),
+	r := &Runner{
+		store:  store,
+		lock:   lock,
+		leader: cache.NewLeaderHolder(lock, lockKey, cache.LeaderTTL(tickInterval)),
 		// Generous timeout — gets overridden per-monitor with the
 		// monitor's TimeoutSec via http.Request context. Matches what
 		// the prod tools (Pingdom, UptimeRobot, etc.) do.
 		cli:        &http.Client{Timeout: 30 * time.Second},
 		lastStatus: map[string]string{},
+		keptAt:     map[string]time.Time{},
 	}
+	if notifier != nil {
+		r.alert = notifier.SendProblemAlert
+	}
+	return r
 }
 
 // Start runs the runner loop until ctx is canceled. Per-tick: try to
@@ -112,9 +133,12 @@ func (r *Runner) Start(ctx context.Context) {
 }
 
 func (r *Runner) tick(ctx context.Context) {
-	if !r.leader.IsLeader() {
-		return
+	if r.leader.IsLeader() {
+		r.runTick(ctx)
 	}
+}
+
+func (r *Runner) runTick(ctx context.Context) {
 	started := time.Now()
 	monitors, err := r.store.ListMonitors(ctx)
 	defer selfobs.ObserveJob("monitor", started, err) // v0.10.1422 — worker RED (liste hatası = error)
@@ -135,6 +159,7 @@ func (r *Runner) tick(ctx context.Context) {
 		last = map[string]chstore.MonitorResult{}
 	}
 	now := time.Now()
+	r.keepWaitingDowns(ctx, monitors, last, now)
 	for _, m := range monitors {
 		if !m.Enabled {
 			continue
@@ -373,6 +398,34 @@ func (r *Runner) record(ctx context.Context, m chstore.Monitor, status string,
 	r.handleStateChange(ctx, m, status, msg)
 }
 
+// keepWaitingDowns — yoklama sırası gelmemiş kapalı monitörlerin AÇIK satırını
+// tazeler (operatör 2026-12-28: "Monitörleri de düzelt"). Yoklama aralığı bayat
+// süpürmeden (3 dk) uzunsa satır iki yoklama arasında "source silent" diye
+// kapanıyor, sonraki yoklama yeni satır ve yeni bildirim üretiyordu; heartbeat'te
+// "down" bir kez yazıldığı için hiç geri gelmiyordu.
+//
+// Yalnız tazeler: satır yoksa açmaz, bildirim göndermez, hedefi yoklamaz.
+// Yavaş yoklamalardan ÖNCE koşar: sonuçların okunması ile yazım arası kısa
+// kalmalı, yoksa arada gelen heartbeat'in kapattığı satır geri açılırdı.
+func (r *Runner) keepWaitingDowns(ctx context.Context, monitors []chstore.Monitor, last map[string]chstore.MonitorResult, now time.Time) {
+	for _, m := range monitors {
+		if !m.Enabled || last[m.ID].Status != "down" || now.Sub(r.keptAt[m.ID]) < downKeepEvery {
+			continue
+		}
+		open, err := r.findOpen(ctx, "monitor:"+m.ID, m.Name)
+		if err != nil {
+			return // snapshot okunamadı; sonraki tik dener
+		}
+		r.keptAt[m.ID] = now
+		if open == nil {
+			continue
+		}
+		if err := r.store.UpsertProblem(ctx, *open); err != nil {
+			log.Printf("[monitor] keep-alive %s: %v", m.Name, err)
+		}
+	}
+}
+
 // keepDownProblemAlive — down kalan monitörün problemini canlı tutar:
 // updated_at her probe'da ilerler (stale sweep bağışıklığı); satır
 // yoksa (yanlış süpürülmüş/silinmiş) state-change yolundan yeniden
@@ -380,6 +433,7 @@ func (r *Runner) record(ctx context.Context, m chstore.Monitor, status string,
 // ile aynı); Upsert bütün alanları aynen ileri taşır (ack/assignee dahil).
 func (r *Runner) keepDownProblemAlive(ctx context.Context, m chstore.Monitor, msg string) {
 	ruleID := "monitor:" + m.ID
+	r.keptAt[m.ID] = time.Now()
 	// v0.10.156 — snapshot (5 s memo) üzerinden; monitor başına FINAL taraması yok.
 	open, err := r.findOpen(ctx, ruleID, m.Name)
 	if err == nil && open != nil {
@@ -402,6 +456,7 @@ func (r *Runner) handleStateChange(ctx context.Context, m chstore.Monitor, statu
 
 	switch status {
 	case "down":
+		r.keptAt[m.ID] = time.Now()
 		// Open a fresh problem (the existing pattern stamps it with a
 		// random ID; the snapshot lookup skips if one's already open
 		// for the same rule + service combo).
@@ -437,8 +492,8 @@ func (r *Runner) handleStateChange(ctx context.Context, m chstore.Monitor, statu
 			return
 		}
 		log.Printf("[monitor] %s flipped to DOWN — opened problem", m.Name)
-		if r.notifier != nil {
-			go r.notifier.SendProblemAlert(context.Background(), p)
+		if r.alert != nil {
+			go r.alert(context.Background(), p)
 		}
 	case "up":
 		open, err := r.findOpen(ctx, ruleID, m.Name)
