@@ -19290,3 +19290,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Kıyas** (`?compare=24h|7d`, /service ile aynı sözlük): aynı sorgu kaydırılmış pencereyle, yalnız seçilince (sorgu sayısı iki katı). Cümle aynı saatlerin ortalamasını, bölünmüş grafikte en çok değişen seriyi söyler. Eski dönem çizgisi en çok 3 seride.
 - **Ayarlar** (`mlog`, `mthr`, `mdep`): sorgu modelinin dışında, panoya giden sorguyu değiştirmez. Yayın işareti tek servis süzgeci ister.
 - Bilinen: `overlays.clampRegion` sıfır genişlikli bölgeyi çizmez, yani `MultiLineChart` deploy işaretleri ve `eventRegions` olayları bugün görünmüyor. Burada işarete genişlik verildi, ortak kod değişmedi.
+
+## 2026-12-28 — Metrics: son sorgular, ilişkili metrikler, sorgu açıklaması
+- **Son sorgular** iki kipte de (`RecentMenu`). Builder yazdıkça koştuğu için ara haller kaydedilmez: sorgu cevap verip 5 sn değişmeden durunca bir kez. Aynı sorgu listede tek satırdır, yeniden koşunca başa gelir.
+- **Yıldız** (`PUT /api/metrics/history/star`): aynı kişisel blob, yıldızlı 50'lik sınırdan düşmez; yıldızın kendi sınırı 50. Yeni tablo yok.
+- **Kayıtlı görünümler**: ortak `SavedViewsBar`, `page="metrics"`, iki sekmeyi de kapsar.
+- **İlişkili metrikler** Kırılım'ın yanında, yalnız açılınca sorgular (`mrel`). Aynı aile: adı en benzer 12. Aynı anda artanlar: bu metrikte ani artış varsa ailede ve seçili servisin en çok 48 metriğinde aranır; kaçına bakıldığı yazar. Aynı anda en çok 4 sorgu, servis yoksa çok serili metrik çizilmez.
+- **Ani artış** (`metricsExplorer/jump.ts`): önceki 10 noktanın ortancasına göre en az %30 ve olağan oynamanın 4 katı. Yavaş yükseliş, tek nokta ve düzenli tekrarlayan tepe sayılmaz. Düşüş aranmaz.
+- **Bu sorgu ne yapıyor**: yalnız builder biçimindeki sorguda; başka MetricsQL yarım anlatılmaz, bölüm çıkmaz.
+- **Otomatik adım** v0.10.1863'teki sabit 240 nokta yerine grafiğin genişliğinden (~2 px'te bir nokta), 200 px'lik kovalarla: o kararın çekincesi anahtar parçalanmasıydı. Eskisinden kaba olmaz, 15 sn'nin altına inmez. 24 saatte 1200 px: 10 dk yerine 5 dk. Panoya giden panelin adımı değişmedi.

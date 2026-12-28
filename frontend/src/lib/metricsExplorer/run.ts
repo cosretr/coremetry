@@ -4,12 +4,24 @@
 // sınırı) ve sonuç/hata okuması. Sayfa yalnız planı react-query'ye verir;
 // istek anahtarı planın TÜM girdilerini taşır (v0.5.187 dersi: anahtar
 // eksik girdiyle çakışırsa bir sorgunun sonucu diğerine sızar).
-import { stepForPoints } from '@/lib/chartStep';
+import { stepForPoints, stepForWidth } from '@/lib/chartStep';
 import { compileMxFormula, compileMxQuery, substituteIntervals } from './compile';
 import type { MxLimit, MxModel, MxQuery, MxRank, MxSrc } from './model';
 
-/** Otomatik adımın nokta bütçesi (grafik ~720 px / 3 px). */
+/** Otomatik adımın en az nokta bütçesi. */
 export const AUTO_POINTS = 240;
+/** Geniş grafik ince adım isterken inilen taban (sn): dışa aktarma aralığından sık nokta yeni veri taşımaz. */
+export const AUTO_FINE_FLOOR = 15;
+
+/**
+ * autoStepSec — adım grafiğin genişliğinden (~2 px'te bir nokta). 240 noktalık
+ * adımdan kaba olmaz, 15 saniyenin altına ancak o adım zaten iniyorsa iner.
+ * `widthPx` 200 px'lik kovalarda gelmeli (useContentWidth): sürüklerken yeniden sorgulanmaz.
+ */
+export function autoStepSec(rangeSec: number, widthPx = 0): number {
+  const base = stepForPoints(rangeSec, AUTO_POINTS);
+  return widthPx > 0 ? Math.min(base, Math.max(AUTO_FINE_FLOOR, stepForWidth(rangeSec, widthPx))) : base;
+}
 
 /**
  * v0.10.2606 — elle seçilen adımın nokta tavanı (24 sa × 1 dk). Operatör
@@ -20,8 +32,8 @@ export const AUTO_POINTS = 240;
  */
 export const MANUAL_MAX_POINTS = 1440;
 
-export function effectiveStepSec(model: Pick<MxModel, 'step'>, rangeSec: number): number {
-  return model.step > 0 ? Math.max(model.step, stepForPoints(rangeSec, MANUAL_MAX_POINTS)) : stepForPoints(rangeSec, AUTO_POINTS);
+export function effectiveStepSec(model: Pick<MxModel, 'step'>, rangeSec: number, widthPx = 0): number {
+  return model.step > 0 ? Math.max(model.step, stepForPoints(rangeSec, MANUAL_MAX_POINTS)) : autoStepSec(rangeSec, widthPx);
 }
 
 export interface RunItem {
@@ -56,8 +68,8 @@ export function queryUnit(q: MxQuery): string | undefined {
   return q.fn === 'raw' || q.fn === 'mean' || q.fn.startsWith('p') ? q.unit : undefined;
 }
 
-export function planRun(model: MxModel, rangeSec: number): RunPlan {
-  const stepSec = effectiveStepSec(model, rangeSec);
+export function planRun(model: MxModel, rangeSec: number, widthPx = 0): RunPlan {
+  const stepSec = effectiveStepSec(model, rangeSec, widthPx);
   const items: RunItem[] = [];
   const errors: RunPlan['errors'] = [];
   const base = { stepSec, limit: model.limit, rank: model.rank, src: model.src };

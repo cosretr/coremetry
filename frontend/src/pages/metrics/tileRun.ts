@@ -1,0 +1,28 @@
+// pages/metrics/tileRun — küçük grafiklerin ortak sorgusu: aynı anda en çok 4
+// istek, Keşif ve İlişkili metrikler aynı önbellek girdisini kullanır.
+import { api } from '@/lib/api';
+import { requestQueue } from '@/lib/perf/requestQueue';
+import type { TileWindow } from '@/lib/metricsExplorer/tiles';
+
+const runTile = requestQueue(4);
+
+export function tileRunOptions(query: string, w: TileWindow, cluster?: string) {
+  return {
+    queryKey: ['mx-tile', query, w.from, w.to, w.stepSec, cluster ?? ''] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      runTile(() => api.metricPromql({ query, from: w.from, to: w.to, step: w.stepSec, cluster }, signal), signal),
+    staleTime: 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  };
+}
+
+/** Metrik başına seri sayısı: ağır metriği tanımak için (Keşif'le aynı girdi). */
+export const CARDINALITY_TOPN = 50;
+export function cardinalityOptions(match?: string, cluster?: string) {
+  return {
+    queryKey: ['mx-disc-card', match ?? '', cluster ?? ''] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.metricsDiscoverCardinality({ topN: CARDINALITY_TOPN, match, cluster }, signal),
+    staleTime: 10 * 60_000,
+  };
+}

@@ -1,7 +1,7 @@
 // pages/metrics/BreakdownPanel — Sorgu › Kırılım: metriğin seçilen etiketteki
 // her değeri ayrı küçük grafik, hepsi aynı ölçekte. TEK sorgu (`by` etiket,
 // sunucuda ilk 20); bölüm görünür olunca koşar.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -28,9 +28,11 @@ export interface BreakdownPanelProps {
   to: number;
   cluster?: string;
   scopeLabel?: string;
+  /** Başlık yerine çizilen bölüm seçimi. */
+  head?: ReactNode;
 }
 
-export function BreakdownPanel({ query: q, onQuery, from, to, cluster, scopeLabel }: BreakdownPanelProps) {
+export function BreakdownPanel({ query: q, onQuery, from, to, cluster, scopeLabel, head }: BreakdownPanelProps) {
   const lang = useLang();
   const [{ brk }, setUrl] = useUrlParams(BRK_URL);
   const labelsQ = useQuery({
@@ -105,7 +107,7 @@ export function BreakdownPanel({ query: q, onQuery, from, to, cluster, scopeLabe
   return (
     <section aria-label={t('mxBrk.title', lang)} className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold">{t('mxBrk.title', lang)}</h2>
+        {head ?? <h2 className="text-sm font-semibold">{t('mxBrk.title', lang)}</h2>}
         {chips.length > 0 && (
           <SegmentedControl<string> size="sm" aria-label={t('mxBrk.label', lang)} value={label} onChange={v => setUrl({ brk: v })}
             options={chips.map(l => ({ value: l, label: <span className="font-mono">{l}</span> }))} />

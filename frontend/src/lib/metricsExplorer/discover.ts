@@ -154,7 +154,7 @@ export function labelRows(stats: MetricsTSDBStatus | undefined): DiscoverLabelRo
 export function openInExplorerSearch(prev: URLSearchParams, row: { name: string; kind: MxKind; estimated: boolean; unit?: string }): string {
   const q = tileQuery(row, prev.get('dsvc') ?? '');
   const next = new URLSearchParams(prev);
-  for (const k of ['tab', 'dq', 'dkind', 'dmatch', 'dlabel', 'dsvc', ...Object.keys(BROWSE_URL), 'brk']) next.delete(k);
+  for (const k of ['tab', 'dq', 'dkind', 'dmatch', 'dlabel', 'dsvc', ...Object.keys(BROWSE_URL), 'brk', 'mrel']) next.delete(k);
   next.set(MX_PARAM, encodeMx({ ...defaultMxModel(), queries: [q] }));
   return `?${next.toString()}`;
 }

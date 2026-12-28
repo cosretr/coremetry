@@ -14,6 +14,7 @@ import { useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
+import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { useAuthRole } from '@/components/AuthProvider';
@@ -77,10 +78,14 @@ export function MetricsShell() {
       <Topbar title={tn('nav.metrics')} context={{ ctx, hidden: CTX_HIDDEN }} />
       <PageShell>
         <Tabs value={tab} onValueChange={setTab} className="gap-3">
-          <TabsList variant="line" aria-label="Metrics bölümleri">
-            <TabsTrigger value="query">Query</TabsTrigger>
-            <TabsTrigger value="discover">Discover</TabsTrigger>
-          </TabsList>
+          <div className="flex flex-wrap items-center gap-2">
+            <TabsList variant="line" aria-label="Metrics bölümleri">
+              <TabsTrigger value="query">Query</TabsTrigger>
+              <TabsTrigger value="discover">Discover</TabsTrigger>
+            </TabsList>
+            <span className="flex-1" />
+            <SavedViewsBar page="metrics" variant="compact" size="sm" />
+          </div>
           <TabsContent value="query">
             <QueryTab model={model} onModel={setModel} from={ctx.windowNs.from} to={ctx.windowNs.to}
               cluster={ctx.params.cluster} caps={capsQ.data} canEdit={canEdit} />

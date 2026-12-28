@@ -5741,6 +5741,7 @@ export interface MetricsHistoryEntry {
   col?: number;
   /** unix ms (sunucu damgası) */
   at: number;
+  star?: boolean;
 }
 export interface MetricsHistoryResponse { entries: MetricsHistoryEntry[]; enabled: boolean; maxEntries: number }
 
