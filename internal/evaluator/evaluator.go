@@ -68,8 +68,9 @@ type Evaluator struct {
 	// görülme; runtime_vm.go gcSustained). Yalnız lider tikinden okunur / yazılır;
 	// lider değişimindeki boşluk saati sıfırlar (en çok bir bekleme gecikmesi).
 	gcSince map[string]gcBreach
-	// hostDiskAt — son disk okuması (host_disk.go).
-	hostDiskAt time.Time
+	// hostDiskAt — son disk okuması; hostDiskEmpty — okumaların boş gelmeye
+	// başladığı an (host_disk.go).
+	hostDiskAt, hostDiskEmpty time.Time
 	// dotnetSig — 2026-11-21 .NET runtime sinyal ölçüm belleği (runtime_dotnet.go).
 	dotnetSig dotnetSigMemo
 	// lastResolved stamps when a problem on (rule, service) last
