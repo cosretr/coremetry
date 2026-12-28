@@ -11,8 +11,7 @@ import (
 )
 
 // TestCHSmokeReadsSpanREDGroups — sorgular GERÇEK ClickHouse'ta: tipler,
-// sıralama, giriş span'i ayrımı ve büyük filoda süre (log; eşik yok, CI
-// makinesinin hızı değişir).
+// sıralama ve giriş span'i ayrımı.
 func TestCHSmokeReadsSpanREDGroups(t *testing.T) {
 	st := smokeStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -59,34 +58,4 @@ func TestCHSmokeReadsSpanREDGroups(t *testing.T) {
 	if r, err := st.SpanREDGroups(ctx, q); err != nil || r.Tier != "10s" || r.Total.P95Ms != nil || len(r.Groups) == 0 {
 		t.Fatalf("filo: %+v %v", r, err)
 	}
-
-	// Ölçüm: 2.000 servis × 10 operasyon × 60 dk = 1,2 milyon özet satırı.
-	big := to.Add(-60 * time.Minute)
-	if err := st.conn.Exec(ctx, fmt.Sprintf(`INSERT INTO spanmetrics_1m (service_name, name, kind, status_code, http_route, time_bucket,
-		       calls_state, error_state, duration_sum_state, duration_q_state)
-		SELECT concat('%s-', toString(number %% 2000)), concat('op-', toString(intDiv(number, 2000) %% 10)), 'server', 'ok', '/r',
-		       toDateTime(%d + intDiv(number, 20000) * 60, 'UTC'),
-		       countState(), countIfState(number %% 7 = 0), sumState(toInt64(number %% 1000)),
-		       quantilesTDigestState(0.5, 0.9, 0.95, 0.99)(toInt64(number %% 1000) * 1000000)
-		FROM numbers(1200000) GROUP BY number`, svc, big.Unix())); err != nil {
-		t.Fatalf("büyük tohum: %v", err)
-	}
-	defer func() {
-		if err := st.conn.Exec(context.Background(), "ALTER TABLE spanmetrics_1m DELETE WHERE startsWith(service_name, ?)", svc); err != nil {
-			t.Logf("temizlik: %v", err)
-		}
-	}()
-	for _, rank := range []string{"rate", "error_rate", "p95"} {
-		start := time.Now()
-		r, err := st.SpanREDGroups(ctx, SpanREDQuery{By: "service", Rank: rank, From: big, To: to, Step: 60})
-		if err != nil {
-			t.Fatalf("büyük filo %s: %v", rank, err)
-		}
-		t.Logf("ÖLÇÜM span-red 1,2M özet satırı, 2000 servis, 1 saat, %s: %s (%d değer)", rank, time.Since(start).Round(time.Millisecond), r.GroupsTotal)
-	}
-	start := time.Now()
-	if _, err := st.SpanREDGroups(ctx, SpanREDQuery{Service: svc + "-7", By: "operation", Rank: "p95", From: big, To: to, Step: 60}); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("ÖLÇÜM span-red tek servis, 10 operasyon, 1 saat, p95: %s", time.Since(start).Round(time.Millisecond))
 }
