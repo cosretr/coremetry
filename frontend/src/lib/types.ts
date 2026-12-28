@@ -1282,6 +1282,45 @@ export interface ShiftSummary {
   problemsTotal: number;             // v0.9.1073 — kesme ifşası (≤100 gösterilir)
 }
 
+// GET /api/now cevabı (internal/api/now_page.go, now_rows.go). Zamanlar unix ns.
+export interface NowDelta { before?: number; now: number }
+export interface NowPoint { t: number; rate: number; err: number | null; p99: number | null }
+export interface NowProblem { id: string; title: string; headline?: string; headlineMsg?: StdMsg; startedAt: number }
+export interface NowRelease {
+  service?: string; workload: string; namespace: string; version?: string; startedAt: number;
+  /** Bu yayından sonraki yarım saatte bozulan servis ve anı. */
+  brokeService?: string; brokeAt?: number;
+}
+export interface NowRow {
+  service: string;
+  /** Boş = servis; db | external. */
+  subjectKind?: string;
+  state: 'problem' | 'lost' | 'worse';
+  team?: string;
+  /** Kıyasta değişen ölçü; kıyas satırı yoksa boş. */
+  signal?: 'err' | 'p99' | 'rate';
+  problems?: NowProblem[];
+  sinceNs?: number;
+  /** Pencere başladığında zaten bozuktu. */
+  sinceEdge?: boolean;
+  endedNs?: number;
+  err?: NowDelta; p99?: NowDelta; rate?: NowDelta;
+  points?: NowPoint[];
+  release?: NowRelease;
+  releases?: number[];
+}
+export interface NowTraffic { service: string; before: number; now: number }
+export interface NowError { fingerprint: string; type: string; service: string; firstSeen: number; lastSeen: number; occurrences: number }
+export interface NowPage {
+  window: string; fromNs: number; toNs: number; slotSec: number;
+  rows: NowRow[]; total: number;
+  recovered: NowRow[]; trafficUp: NowTraffic[];
+  errors: NowError[]; errorsTotal: number;
+  releasesOn: boolean; releases: NowRelease[]; releasesTotal: number;
+  /** Okunamayan parçalar: problems | changes | points | errors | releases. */
+  partial: string[];
+}
+
 // RootCauseSummary — the COMPACT slice each /anomalies + /problems list row
 // carries (mirrors Go chstore.RootCauseSummary) so the collapsed ribbon renders
 // "Root cause: <suspect> (NN%)" without a per-row fetch. Backend omits it when
@@ -13467,7 +13506,7 @@ export type PageId =
   | 'endpoints' | 'endpoint' | 'databases' | 'database' | 'slow-queries' | 'statement'
   | 'dashboards' | 'dashboard' | 'service-map' | 'topology' | 'messaging' | 'external' | 'profiling'
   | 'slos' | 'alerts' | 'monitors' | 'watchers' | 'incidents' | 'incident' | 'runbooks' | 'runbook'
-  | 'runbook-exec' | 'shift' | 'status' | 'system' | 'admin' | 'ai' | 'settings' | 'users' | 'profile'
+  | 'runbook-exec' | 'now' | 'shift' | 'status' | 'system' | 'admin' | 'ai' | 'settings' | 'users' | 'profile'
   | 'login' | 'public-trace' | 'public-status' | 'design' | 'cosre' | 'unknown'
   | 'search'; // v0.10.1335 — birleşik arama sayfası (/search)
 /** Kodek bağımsız filtre: op FilterOp ya da EXISTS / NOT EXISTS. */

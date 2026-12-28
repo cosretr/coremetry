@@ -41,11 +41,13 @@ const DELETED_SPECIFIERS = [
 
 // v0.10.2177 (Clusters S9) — clusterNamespaceDetail geri geldi, tüketicisi
 // var: namespace detayı görünümü (pages/clusters/NamespaceDetail.tsx).
+// 2026-12-28 — serviceBlastRadius geri geldi, tüketicisi var: /now satır ayrıntısı
+// (components/coremetry/now/NowRowDetail.tsx).
 const REMOVED_API_METHODS = [
   'anomalyRootCause', 'copilotCompareTraces', 'correlations',
   'deployHistory', 'flowTopologyDrawIOURL', 'getMonitor', 'getSLO', 'getTopologyHidden',
   'linkAiConversation', 'metricsCompare', 'operations', 'problemRootCause', 'putAIRates',
-  'putFailureSLO', 'putTopologyHidden', 'serviceBlastRadius', 'serviceEnvironments',
+  'putFailureSLO', 'putTopologyHidden', 'serviceEnvironments',
   'serviceStructure', 'sloStatus', 'spanBreakdown', 'topology', 'topologyDrawIOURL',
   'topologyEdgeInstances', 'topologyFlow', 'topologyFlows', 'topologyOps', 'unshareAiConversation',
   'serviceAttrs', // tek tüketicisi silinen ServiceAttrsPanel'di

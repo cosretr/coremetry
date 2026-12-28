@@ -2728,6 +2728,11 @@ export const api = {
   // v0.9.1072 (Faz 3.2) — /shift vardiya özeti. w sunucu-rung'lu.
   shiftSummary: (w: string) =>
     get<import('./types').ShiftSummary>(`/api/shift?w=${encodeURIComponent(w)}`),
+  // "Şu an" sayfası (internal/api/now_page.go). w sunucuda basamaklı.
+  now: (w: string, signal?: AbortSignal) =>
+    get<import('./types').NowPage>(`/api/now?w=${encodeURIComponent(w)}`, signal),
+  serviceBlastRadius: (service: string, signal?: AbortSignal) =>
+    get<import('./types').BlastRadius>(`/api/services/${encodeURIComponent(service)}/blast-radius`, signal),
   explainShift: (w: string) =>
     request<{ explanation: string; exchangeId?: string; window: string }>(
       `/api/copilot/explain-shift?w=${encodeURIComponent(w)}`, { method: 'POST' }),
