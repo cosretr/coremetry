@@ -407,6 +407,8 @@ func classifyProblem(p Problem) stdKindInfo {
 		}
 	case id == RuleHostDisk:
 		k.family, k.kind, k.dwell, k.source, k.unit = StdFamilyRuntime, "runtime.host_disk", "na", StdSourceVM, "%"
+	case id == RuleHostService:
+		k.family, k.kind, k.dwell, k.source = StdFamilyAvailability, "host_service", "na", StdSourceVM
 	case strings.HasPrefix(id, "monitor:"):
 		k.family, k.kind, k.dwell, k.source = StdFamilyAvailability, "monitor", "na", StdSourceProbe
 	case strings.HasPrefix(id, "self-"):
@@ -902,6 +904,12 @@ func problemHeadline(p Problem, k stdKindInfo, im StdImpact) (string, *StdMsg) {
 			return sp + "JVM GC duraklaması uzun — ort. " + trMs(p.Value), stdM("h.gcPause", "sp", sp, "vMs", p.Value)
 		}
 		return sp + "JVM zamanının " + trPct(p.Value) + "'i GC'de", stdM("h.gcPct", "sp", sp, "vPct", p.Value)
+	case "host_service":
+		host, name, _ := ParseHostServiceID(p.ID)
+		if host == HostServiceFleet {
+			return name + " servisi " + trNum(p.Value) + " sunucuda hatayla durdu", stdM("h.hostServices", "name", name, "cNum", p.Value)
+		}
+		return subjectPrefix(host) + name + " servisi hatayla durdu", stdM("h.hostService", "sp", subjectPrefix(host), "name", name)
 	case "monitor":
 		name := strings.TrimPrefix(p.RuleName, "Monitor: ")
 		if name == "" {
@@ -1075,6 +1083,12 @@ func problemNextStep(p Problem, k stdKindInfo) StdNextStep {
 	case StdFamilyAvailability:
 		if k.kind == "monitor" {
 			return StdNextStep{Text: "Kontrolün son sonuçlarını aç", Href: "/monitors", Msg: stdM("next.monitor")}
+		}
+		if k.kind == "host_service" {
+			if host, _, _ := ParseHostServiceID(p.ID); host != HostServiceFleet {
+				return StdNextStep{Text: "Sunucunun sayfasını aç", Href: "/entity?id=" + url.QueryEscape("host:"+host), Msg: stdM("next.host")}
+			}
+			return StdNextStep{Text: "Sunucu listesini aç", Href: "/hosts", Msg: stdM("next.hosts")}
 		}
 		return StdNextStep{Text: "Servisin son trafiğini kontrol et", Href: "/service?name=" + svc, Msg: stdM("next.recentTraffic")}
 	case StdFamilyCluster:

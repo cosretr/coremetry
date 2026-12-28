@@ -756,6 +756,9 @@ export const api = {
     opts?: { cluster?: string; signal?: AbortSignal }) =>
     get<MetricNameSearchResult>(withMetricSource(
       `/api/metrics/names?${qs({ service, q, limit, offset, cluster: opts?.cluster })}`, src), opts?.signal),
+  // Keşif › Grafikler listesi: histogram parçaları tek satır, tür ve aile süzgeci sunucuda.
+  metricsBrowse: (p: { q?: string; service?: string; kind?: string; family?: string; limit?: number; offset?: number; cluster?: string }, signal?: AbortSignal) =>
+    get<import('./types').MetricsBrowseResult>(withMetricSource(`/api/metrics/browse?${qs(p)}`), signal),
   // v0.10.1837 — Metrics Explorer'ın sayfa başına BİR kez okuduğu yetenek
   // belgesi (backend, dil, keşif bayrakları, tavanlar). Sunucu 30 sn önbellek.
   metricsCapabilities: (src?: import('./metricSource').MetricSourceParam) =>
@@ -778,6 +781,10 @@ export const api = {
   metricsHistoryAdd: (e: Omit<import('./types').MetricsHistoryEntry, 'at'>) =>
     request<{ ok: boolean; stored: boolean }>('/api/metrics/history', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e),
+    }),
+  metricsHistoryStar: (e: { q: string; cluster?: string; star: boolean }) =>
+    request<{ ok: boolean; stored: boolean }>('/api/metrics/history/star', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e),
     }),
   metricsHistoryClear: () => request<{ ok: boolean }>('/api/metrics/history', { method: 'DELETE' }),
   metricsDiscoverTopQueries: (p: { topN?: number; maxLifetime?: string }, signal?: AbortSignal) =>
@@ -2177,6 +2184,9 @@ export const api = {
   hostStack: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostStack>(
       `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  hostServices: (host: string, fromNs: number, toNs: number) =>
+    get<import('./types').HostService[]>(
+      `/api/hosts/services?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
   /** Uygulamanın KENDİ ölçtüğü CPU / bellek; pod sayfasının yedeği. */
   hostAppUsage: (host: string, toNs: number, place: { cluster?: string; namespace?: string }, signal?: AbortSignal) =>
     get<import('./types').HostAppReading>(

@@ -767,11 +767,9 @@ function ExceptionTriageSection() {
               value={cfg.p1MinOccurrences}
               onChange={e => setCfg({ ...cfg, p1MinOccurrences: Number(e.target.value) })}
               hint={<>
-                Patlama sayılmayan ama bu kadar olay biriktirmiş bir grup, P1
-                tazelik penceresi içinde görülmüşse P1 olur. Varsayılan 500.
-                <b> Bu kapı v0.9.1189&apos;a kadar beş dakikalık bir uçurumun
-                ardındaydı</b> &mdash; 888 olaylık bir grup 1sa12dk sonra P1
-                olamıyordu; artık yukarıdaki P1 penceresini kullanıyor.
+                Patlama sayılmayan bir grubun P1 olabilmesi için gereken toplam
+                olay. Alttaki kutu açıkken bu tek başına yetmez, grup yeni ya da
+                hızlanıyor da olmalı. Varsayılan 500.
               </>} />
 
             <CheckboxField checked={!cfg.p1OldRule}

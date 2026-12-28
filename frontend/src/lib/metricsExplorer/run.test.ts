@@ -1,9 +1,19 @@
 // v0.10.1863 — çalıştırma planı + hata gövdesi (Faz 2 dilim 2.3).
 import { describe, expect, it } from 'vitest';
-import { planRun, parseRunError, runErrorTitle, effectiveStepSec, queryUnit } from './run';
+import { autoStepSec, planRun, parseRunError, runErrorTitle, effectiveStepSec, queryUnit } from './run';
 import { blankMxQuery, defaultMxModel, type MxModel } from './model';
 
 const M = 'http_server_request_duration_seconds_count';
+
+describe('otomatik adım genişlikten', () => {
+  it('geniş grafikte incelir, 15 sn altına inmez, 240 noktadan kaba olmaz', () => {
+    expect(autoStepSec(24 * 3600)).toBe(600);
+    expect(autoStepSec(24 * 3600, 1200)).toBe(300);
+    expect(autoStepSec(24 * 3600, 400)).toBe(600);
+    expect(autoStepSec(3600, 2400)).toBe(15);
+    expect(autoStepSec(900, 2400)).toBe(5);
+  });
+});
 
 describe('planRun', () => {
   const model: MxModel = {

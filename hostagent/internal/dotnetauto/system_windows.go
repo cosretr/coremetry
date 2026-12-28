@@ -17,10 +17,17 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
+	"github.com/cilcenk/coremetry/hostagent/internal/netasm"
 )
 
 func windowsSystem() system {
-	return system{trusted: trusted, protect: protect, own: hardening.Own, register: register}
+	return system{trusted: trusted, protect: protect, own: hardening.Own, cached: cached,
+		register: func(ctx context.Context, home string, dlls []string) error {
+			return cacheScript(ctx, registerScript, home, dlls)
+		},
+		unregister: func(ctx context.Context, home string, dlls []string) error {
+			return cacheScript(ctx, unregisterScript, home, dlls)
+		}}
 }
 
 func trusted(path string) error {
@@ -51,10 +58,17 @@ func protect(dir string) error { return hardening.Apply(dir, hardening.InstallDi
 // on a busy server takes a while.
 const registerLimit = 5 * time.Minute
 
-// register runs Windows PowerShell (.NET Framework; PowerShell 7 has no
+// cached — the folder of the .NET Framework 4 cache for assemblies that run
+// as 32 and as 64 bit, which all of ours are.
+func cached(n netasm.Name) (string, error) {
+	dir, err := windows.GetWindowsDirectory()
+	return filepath.Join(dir, `Microsoft.NET\assembly\GAC_MSIL`, n.Name, fmt.Sprintf("v4.0_%s__%s", n.Version, n.Token), n.Name+".dll"), err
+}
+
+// cacheScript runs Windows PowerShell (.NET Framework; PowerShell 7 has no
 // System.EnterpriseServices). The script is passed as plain text: no file, so
 // no execution policy, and an administrator can read it in the process list.
-func register(ctx context.Context, home string, dlls []string) error {
+func cacheScript(ctx context.Context, script, home string, dlls []string) error {
 	// In the protected folder: whoever can write the list decides what goes
 	// into the cache.
 	list := filepath.Join(home, gacList)
@@ -72,7 +86,7 @@ func register(ctx context.Context, home string, dlls []string) error {
 	ctx, cancel := context.WithTimeout(ctx, registerLimit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(sys, `WindowsPowerShell\v1.0\powershell.exe`),
-		"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", registerScript)
+		"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script)
 	cmd.Env = childEnv(os.Environ(), listVar+"="+list)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	var out bytes.Buffer

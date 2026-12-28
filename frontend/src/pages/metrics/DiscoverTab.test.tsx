@@ -12,7 +12,10 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { decodeMx } from '@/lib/metricsExplorer/model';
 
-const m = vi.hoisted(() => ({ supported: true, focus: [] as string[], topq: 0 }));
+const m = vi.hoisted(() => ({
+  supported: true, focus: [] as string[], topq: 0,
+  browse: [] as Record<string, unknown>[], promql: [] as Record<string, unknown>[], cardMatch: [] as (string | undefined)[],
+}));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
   const stats = {
@@ -30,7 +33,22 @@ vi.mock('@/lib/api', async (importOriginal) => {
     ...mod,
     api: {
       ...(mod.api as Record<string, unknown>),
-      metricsDiscoverCardinality: (p: { focusLabel?: string }) => {
+      metricsBrowse: (p: Record<string, unknown>) => {
+        m.browse.push(p);
+        return Promise.resolve({
+          source: 'vm', total: 60, families: [{ name: 'http', count: 9 }, { name: 'jvm', count: 4 }],
+          metrics: [
+            { name: 'http_server_request_duration_seconds_bucket', label: 'http_server_request_duration_seconds', kind: 'histogram', estimated: false, unit: 's' },
+            { name: 'jvm_memory_used_bytes', label: 'jvm_memory_used_bytes', kind: 'gauge', estimated: false, unit: 'B', help: 'JVM belleği' },
+          ],
+        });
+      },
+      metricPromql: (p: { query: string; from: number }) => {
+        m.promql.push(p);
+        return Promise.resolve({ series: [{ groupKey: [], points: [{ time: p.from, value: 1024 }, { time: p.from + 60e9, value: 3072 }] }], meta: { source: 'vm', tookMs: 1, seriesShown: 1, truncated: false, partial: false } });
+      },
+      metricsDiscoverCardinality: (p: { focusLabel?: string; match?: string }) => {
+        m.cardMatch.push(p.match);
         if (p.focusLabel) m.focus.push(p.focusLabel);
         return Promise.resolve(m.supported
           ? { supported: true, stats, topN: 50, date: '2026-11-06', focusLabel: p.focusLabel ?? '' }
@@ -48,18 +66,69 @@ import { DiscoverTab } from './DiscoverTab';
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); m.supported = true; m.focus = []; m.topq = 0; });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); m.supported = true; m.focus = []; m.topq = 0; m.browse = []; m.promql = []; m.cardMatch = []; });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); });
 
-async function mount(canEdit = false, url = '/metrics?tab=discover&range=1h') {
+async function mount(canEdit = false, url = '/metrics?tab=discover&range=1h&dview=list') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
-    root!.render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[url]}><DiscoverTab cluster="acme-prod-1" canEdit={canEdit} /></MemoryRouter></QueryClientProvider>);
+    root!.render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[url]}><DiscoverTab from={1_700_000_000e9} to={1_700_003_600e9} cluster="acme-prod-1" canEdit={canEdit} /></MemoryRouter></QueryClientProvider>);
   });
   await act(async () => { await new Promise(r => setTimeout(r, 0)); });
 }
 
-describe('DiscoverTab', () => {
+const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
+const button = (text: string) => [...document.querySelectorAll<HTMLElement>('button, [role="radio"]')].find(b => b.textContent?.includes(text))!;
+
+describe('DiscoverTab — Grafikler (varsayılan)', () => {
+  const url = '/metrics?tab=discover&range=1h';
+
+  it('karo kendi sorgusunu atar; çok serili metrik kendiliğinden çizilmez', async () => {
+    await mount(false, url);
+    await flush();
+    expect(m.promql.map(q => q.query)).toEqual(['avg(jvm_memory_used_bytes)']);
+    const heavy = document.querySelector('[data-tile="http_server_request_duration_seconds"]')!;
+    expect(heavy.textContent).toContain('1,12 M series');
+    expect(document.querySelector('[data-tile="jvm_memory_used_bytes"]')!.textContent).toMatch(/avg 2.00 KiB.*peak 3.00 KiB/);
+    await act(async () => { button('Draw anyway').click(); });
+    await flush();
+    expect(m.promql[1].query).toContain('histogram_quantile(0.95, sum by (le, vmrange) (rate(http_server_request_duration_seconds_bucket[300s])))');
+  });
+
+  it('servis seçiliyken süzgeç sorguya ve bağlantıya girer, ağır metrik de çizilir', async () => {
+    await mount(false, `${url}&dsvc=orders-api`);
+    await flush();
+    expect(m.promql.map(q => q.query)).toContain('avg(jvm_memory_used_bytes{service_name="orders-api"})');
+    expect(m.promql).toHaveLength(2);
+    const a = document.querySelector<HTMLAnchorElement>('[data-tile="jvm_memory_used_bytes"] a')!;
+    const q = decodeMx(new URLSearchParams(a.getAttribute('href')!.split('?')[1]).get('mx'))!.queries[0];
+    expect(q).toMatchObject({ metric: 'jvm_memory_used_bytes', filters: [{ k: 'service_name', op: '=', v: 'orders-api' }] });
+  });
+
+  it('tür ve aile sunucuda süzülür, sayfa başa döner; arama kardinaliteyi yeniden okutmaz', async () => {
+    await mount(false, `${url}&dpage=2&dq=mem`);
+    expect(m.browse[0]).toMatchObject({ q: 'mem', offset: 48, limit: 24, cluster: 'acme-prod-1' });
+    await act(async () => { button('jvm').click(); });
+    await flush();
+    expect(m.browse.at(-1)).toMatchObject({ family: 'jvm', offset: 0 });
+    await act(async () => { button('Gauge').click(); });
+    await flush();
+    expect(m.browse.at(-1)).toMatchObject({ family: 'jvm', kind: 'gauge', q: 'mem' });
+    expect(m.cardMatch).toEqual([undefined]);
+  });
+
+  it('seri süzgeci taşıyan bağlantı listeyi açar; Grafikler\'e geçince süzgeç kalkar', async () => {
+    await mount(false, `${url}&dmatch=${encodeURIComponent('{job="x"}')}`);
+    expect(document.querySelector('[data-tile]')).toBeNull();
+    expect(document.body.textContent).toContain('{job="x"}');
+    await act(async () => { button('Charts').click(); });
+    await flush();
+    expect(document.querySelectorAll('[data-tile]')).toHaveLength(2);
+    expect(document.body.textContent).not.toContain('{job="x"}');
+  });
+});
+
+describe('DiscoverTab — Liste', () => {
   it('özet + yüksek kardinalite + metrik satırı Sorgu sekmesine bağlantı', async () => {
     await mount();
     const t = document.body.textContent!;
