@@ -17,7 +17,7 @@ import {
 import { navHref } from '@/lib/navHref';
 import { useAuth } from './AuthProvider';
 import { ChangePasswordModal } from './ChangePasswordModal';
-import { applyTheme, currentTheme, SCHEME_LABEL, THEME_GROUPS, THEME_LABEL } from '@/lib/theme';
+import { applyTheme, currentTheme, sadeOn, SCHEME_LABEL, SYSTEM_PREF, THEME_LABEL, themeGroups, themePref } from '@/lib/theme';
 import { Wordmark } from './Wordmark';
 import { MenuItem } from '@/components/ui/Menu';
 import { IconButton } from '@/components/ui/IconButton';
@@ -559,7 +559,7 @@ export function Sidebar() {
                   onMouseEnter={() => setThemeOpen(true)} onMouseLeave={() => setThemeOpen(false)}>
                   <MenuItem icon="◐" aria-haspopup="menu" aria-expanded={themeOpen}
                     onClick={() => setThemeOpen(o => !o)}>
-                    Tema: {THEME_LABEL[currentTheme()]} <span aria-hidden style={{ marginLeft: 'auto', color: 'var(--text3)' }}>▸</span>
+                    Tema: {themePref() === SYSTEM_PREF ? t('theme.system') : THEME_LABEL[currentTheme()]} <span aria-hidden style={{ marginLeft: 'auto', color: 'var(--text3)' }}>▸</span>
                   </MenuItem>
                   {themeOpen && (
                     <div role="menu" aria-label="Tema seç" style={{
@@ -568,12 +568,19 @@ export function Sidebar() {
                       boxShadow: '0 8px 24px rgba(0,0,0,0.3)', padding: 4, zIndex: 'var(--z-dropdown)',
                     }}>
                       {/* v0.10.1849 — Açık / Koyu grupları, tema kaydından (üst şerit listesiyle aynı). */}
-                      {THEME_GROUPS.map(g => (
+                      {sadeOn() && (
+                        <MenuItem role="menuitemradio" aria-checked={themePref() === SYSTEM_PREF}
+                          icon={themePref() === SYSTEM_PREF ? '✓' : ''}
+                          onClick={() => { applyTheme(SYSTEM_PREF); setThemeOpen(false); setMenuOpen(false); }}>
+                          {t('theme.system')}
+                        </MenuItem>
+                      )}
+                      {themeGroups().map(g => (
                         <div key={g.scheme} role="group" aria-label={SCHEME_LABEL[g.scheme]}>
                           <div className="menu-group-label" aria-hidden="true">{SCHEME_LABEL[g.scheme]}</div>
                           {g.themes.map(th => (
-                            <MenuItem key={th} role="menuitemradio" aria-checked={currentTheme() === th}
-                              icon={currentTheme() === th ? '✓' : ''}
+                            <MenuItem key={th} role="menuitemradio" aria-checked={themePref() === th}
+                              icon={themePref() === th ? '✓' : ''}
                               onClick={() => { applyTheme(th); setThemeOpen(false); setMenuOpen(false); }}>
                               {THEME_LABEL[th]}
                             </MenuItem>

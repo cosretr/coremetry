@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ThemeToggle } from './ThemeToggle';
-import { THEME_GROUPS, THEME_LABEL, SCHEME_LABEL } from '@/lib/theme';
+import { themeGroups, THEME_LABEL, SCHEME_LABEL } from '@/lib/theme';
 import { themeEntry } from '@/lib/themeRegistry';
 
 const mem = vi.hoisted(() => new Map<string, string>());
@@ -40,6 +40,7 @@ afterEach(async () => {
 describe('ThemeToggle → tema listesi (v0.10.1849)', () => {
   it('tık listeyi açar: Açık/Koyu grupları kayıt sırasıyla; seçim temayı uygular', async () => {
     document.documentElement.setAttribute('data-theme', 'redhat');
+    mem.clear();
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -53,9 +54,9 @@ describe('ThemeToggle → tema listesi (v0.10.1849)', () => {
     const menu = (await waitFor(() => document.querySelector('[role="menu"]')))!;
     expect(menu).not.toBeNull();
     const labels = [...menu.querySelectorAll('[data-slot="dropdown-menu-label"]')].map(e => e.textContent);
-    expect(labels).toEqual(THEME_GROUPS.map(g => SCHEME_LABEL[g.scheme]));
+    expect(labels).toEqual(themeGroups(false).map(g => SCHEME_LABEL[g.scheme]));
     const items = [...menu.querySelectorAll('[role="menuitemradio"]')];
-    expect(items.map(e => e.textContent)).toEqual(THEME_GROUPS.flatMap(g => g.themes.map(t => THEME_LABEL[t])));
+    expect(items.map(e => e.textContent)).toEqual(themeGroups(false).flatMap(g => g.themes.map(t => THEME_LABEL[t])));
     expect(items.find(e => e.getAttribute('aria-checked') === 'true')?.textContent).toBe(THEME_LABEL.redhat);
 
     const slate = items.find(e => e.textContent === THEME_LABEL.slate) as HTMLElement;
@@ -65,6 +66,23 @@ describe('ThemeToggle → tema listesi (v0.10.1849)', () => {
     expect(document.documentElement.getAttribute('data-scheme')).toBe(themeEntry('slate').scheme);
     expect(mem.get('coremetry-theme')).toBe('slate');
     expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('sade açıkken "Sistemle aynı" en üstte; seçim `system` yazar ve çözülen temayı uygular', async () => {
+    mem.clear(); mem.set('coremetry-sade-try', '1');
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => { root!.render(<ThemeToggle />); });
+    await act(async () => { host!.querySelector<HTMLButtonElement>('button.theme-toggle')!.click(); });
+    const menu = (await waitFor(() => document.querySelector('[role="menu"]')))!;
+    const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    expect(items).toHaveLength(1 + themeGroups(true).flatMap(g => g.themes).length);
+    await act(async () => { items[0].click(); });
+    await flush();
+    expect(mem.get('coremetry-theme')).toBe('system');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('coremetry');
+    mem.clear();
   });
 
   it('döngü kalktı: kaynak cycleTheme / THEME_NEXT çağırmaz, menü tembel yüklenir', () => {

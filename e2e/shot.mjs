@@ -83,7 +83,11 @@ try {
     const t0 = Date.now();
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
     await ctx.addCookies(readJar(env.SHOT_JAR));
-    await ctx.addInitScript((t) => { try { localStorage.setItem('coremetry-theme', t); } catch { /* yok */ } }, theme);
+    await ctx.addInitScript((t) => { try {
+      localStorage.setItem('coremetry-theme', t);
+      // Sade temalar bayrak arkasında: görüntü bağlamında tarayıcı denemesi açılır.
+      if (!['redhat', 'dark', 'light', 'slate', 'contrast', 'stone'].includes(t)) localStorage.setItem('coremetry-sade-try', '1');
+    } catch { /* yok */ } }, theme);
     const page = await ctx.newPage();
     const consoleErrors = [], failed = [];
     page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push({ text: m.text().slice(0, 500), at: m.location()?.url || '' }); });

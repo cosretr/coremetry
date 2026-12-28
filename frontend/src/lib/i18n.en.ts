@@ -1802,6 +1802,7 @@ export const EN: Record<string, string> = {
   // its own literal or a surface-specific key).
 
   // User menu
+  'theme.system':         'Same as system',
   'user.signOut':         'Sign out',
   'user.online':          'Online',
   'user.changePassword':  'Change password',

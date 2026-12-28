@@ -19419,3 +19419,15 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **İzlenen havuz yükseltmede yeniden başlatılmaz:** metin havuzun kendi yeniden başlamasıyla gelir. Kullanıcının yazdığı değer korunur.
 - **Bilinen yan:** aynı .NET olaylarını dinleyen başka araç (Application Insights gibi) artık sorgunun tamamını alır; o havuzda değer `false` yapılır.
 - Tablolar ve denenmeyenler: `docs/agent/iis-tracing-plan.md`, "SQL adımları".
+
+## 2026-12-28 — Sade tema dilim 1: yeni temalar, bayrak, bütçe
+- **Operatör kararları** `docs/frontend/sade-tema-audit.md` içinde.
+- Beş yeni tema: Coremetry, Legacy (aynı içerik alanı, siyah kenar menüsü; eskiye atıf),
+  Mavi, Orman, Gece. Mevcut altı tema durur, kayıtlı seçimler değişmez, varsayılan `redhat` kalır.
+- "Sistemle aynı": açıkta Coremetry, koyuda Gece (themes-proposal'daki "eklenmesin" kararının yerine).
+- Bayrak `ui.sadeShell` (varsayılan kapalı, yönetici + denetim kaydı); ayrıca kullanıcı yalnız kendi
+  tarayıcısında deneyebilir. Kapalıyken yeni temalar listede yoktur ve uygulanmaz; seçim silinmez.
+- Roller ayrıldı: `--pri` ana düğme, `--tab` aktif sekme. Klasik temada ikisi de `--accent`. Marka rengi
+  yalnız `--accent`'i yazar; yeni temada ana düğme marka rengine boyanmaz.
+- Bütçe: "bütçeye takılma, dosyalar büyüyebilir". Temalar ana CSS'te (`styles/sadeThemes.css`), seçilince
+  inen ayrı dosya (denetim kararı 3a) uygulanmadı. CSS 52 → 56 KB, ilk yük JS 170 → 175 KB.

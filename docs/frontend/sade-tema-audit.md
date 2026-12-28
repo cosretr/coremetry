@@ -242,6 +242,8 @@ Sıra bağımlılığı: 1 → 2 → 3 → 4; 5, 6, 7 ve 8 dilim 3'ten sonra ba�
 
 1–7 ve 14 için öneriler kabul edildi: 1b, 2a, 3a, 4a, 5a, 6b, 7a, 14b. Dilim 0 ve 1'e başlama onayı verildi. 8–13 açık; ilgili dilimden önce sorulur.
 
+Sonradan eklenenler (aynı gün): "Legacy" teması (siyah kenar menüsü) dilim 1'e girdi. Bütçe büyüyebilir; bu yüzden 3a yerine temalar ana CSS'te.
+
 ## Bayat satırlar
 
 - `docs/frontend/login-redesign.md:47` "dil seçici Login'de yok" → bugün var (`LoginTopBar.tsx:38`).

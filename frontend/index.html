@@ -45,9 +45,16 @@
         // transformIndexHtml, lib/themeDefault.ts renderDefaultTheme).
         var colors = __COREMETRY_THEME_COLORS__;
         var schemes = __COREMETRY_THEME_SCHEMES__;
+        var sade = __COREMETRY_SADE_THEMES__;
+        var system = __COREMETRY_SYSTEM_THEMES__;
         var t;
         try {
           t = localStorage.getItem('coremetry-theme');
+          // Sade temalar kurulum bayrağına (ui.sadeShell, AuthProvider aynalar) ya da bu
+          // tarayıcıdaki denemeye bağlı; ikisi de kapalıysa varsayılan. lib/theme.ts ile aynı kural.
+          var on = localStorage.getItem('coremetry-sade') === '1' || localStorage.getItem('coremetry-sade-try') === '1';
+          if (on && t === 'system') t = system[window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'];
+          if (sade[t] && !on) t = null;
           // v0.8.285 — default to 'redhat' (PatternFly/OpenShift) for new
           // sessions; a saved pref still wins so existing users keep their pick.
           // v0.10.1610 — the default is written by vite.config.ts

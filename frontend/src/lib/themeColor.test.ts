@@ -7,15 +7,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { THEME_COLOR, THEMES, DEFAULT_THEME, applyTheme, syncThemeColor, themeScheme, type Theme } from './theme';
+import { THEME_COLOR, THEMES, DEFAULT_THEME, applyTheme, resolveTheme, syncSadeFlag, themePref, syncThemeColor, themeScheme, type Theme } from './theme';
 import { renderDefaultTheme } from './themeDefault';
+import { readLegacyCss } from '../styles/legacyCss';
 import { themeBlockBody } from '../styles/themeBlocks';
 
 // v0.10.1610 — index.html varsayılan temayı yer tutucuyla taşır; Vite
 // (transformIndexHtml) onu DEFAULT_THEME ile doldurur. Test aynı dönüşümü
 // uygular, yani tarayıcının gördüğü HTML'i sınar.
 const HTML = renderDefaultTheme(readFileSync(resolve(__dirname, '../../index.html'), 'utf8'));
-const CSS = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8');
+const CSS = readLegacyCss();
 
 // v0.10.1847 — blok kayıttaki kimlikle bulunur (styles/themeBlocks.ts).
 function bg0(theme: Theme): string {
@@ -60,12 +61,46 @@ describe('v0.10.1339 — theme-color', () => {
   ] as const)('açılış betiği: kayıtlı %s → %s rengi', (stored, want) => {
     const script = /<script>\s*(\(function\(\) \{[\s\S]*?coremetry-theme[\s\S]*?\}\)\(\);)\s*<\/script>/.exec(HTML);
     expect(script, 'tema açılış betiği bulunamadı').toBeTruthy();
+    localStorage.setItem('coremetry-sade', '1');
     if (stored) localStorage.setItem('coremetry-theme', stored);
     document.head.innerHTML = '<meta name="theme-color" content="#000000">';
     new Function(script![1])();
     expect(document.documentElement.getAttribute('data-theme')).toBe(want);
     expect(document.documentElement.getAttribute('data-scheme')).toBe(themeScheme(want));
     expect(meta()!.content).toBe(THEME_COLOR[want]);
+  });
+
+  // Sade temalar: bayrak kapalıyken kayıtlı sade seçim ekrana gelmez (ama silinmez);
+  // deneme anahtarı tek başına yeter; "Sistemle aynı" şemadan çözülür.
+  it.each([
+    ['mavi', {}, false, DEFAULT_THEME],
+    ['system', {}, true, DEFAULT_THEME],
+    ['slate', {}, false, 'slate'],
+    ['mavi', { 'coremetry-sade-try': '1' }, false, 'mavi'],
+    ['system', { 'coremetry-sade': '1' }, false, 'coremetry'],
+    ['system', { 'coremetry-sade': '1' }, true, 'gece'],
+  ] as const)('sade kural: %s %o koyu=%s → %s (betik = lib/theme)', (stored, flags, dark, want) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: dark }));
+    localStorage.setItem('coremetry-theme', stored);
+    for (const [k, v] of Object.entries(flags)) localStorage.setItem(k, v);
+    const script = /<script>\s*(\(function\(\) \{[\s\S]*?coremetry-theme[\s\S]*?\}\)\(\);)\s*<\/script>/.exec(HTML)!;
+    new Function(script[1])();
+    expect(document.documentElement.getAttribute('data-theme')).toBe(want);
+    expect(resolveTheme(themePref())).toBe(want);
+    expect(localStorage.getItem('coremetry-theme')).toBe(stored);
+    vi.unstubAllGlobals();
+  });
+
+  it('bayrak kapanınca klasik temaya döner, açılınca kayıtlı seçim geri gelir', () => {
+    localStorage.setItem('coremetry-sade', '1');
+    applyTheme('orman');
+    syncSadeFlag(false);
+    expect(document.documentElement.getAttribute('data-theme')).toBe(DEFAULT_THEME);
+    syncSadeFlag(true);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('orman');
+    applyTheme('light');
+    syncSadeFlag(false);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
   it('applyTheme meta\'yı ve data-scheme\'yı güncelliyor (her kayıt teması)', () => {

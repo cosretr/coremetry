@@ -67,6 +67,8 @@ func incidentsGone(w http.ResponseWriter, _ *http.Request) {
 // v0.10.2498 — `entityTrio` = servis / endpoint / pod yeni görünümü açık mı
 // (system_settings ui.entityView, süreç-içi atomic; varsayılan true, v0.10.2503). İmza
 // değişmedi: iki çağıranın biri api.go'da ve api.go'ya dokunulmaz.
+// `sadeShell` = yeni temalar sunulur mu (system_settings ui.sadeShell; varsayılan false).
 func shellFeatures(incidentsOn bool) map[string]any {
-	return map[string]any{"incidents": incidentsOn, "entityTrio": chstore.CurrentEntityView().NewView}
+	return map[string]any{"incidents": incidentsOn, "entityTrio": chstore.CurrentEntityView().NewView,
+		"sadeShell": chstore.CurrentSadeShell().Enabled}
 }

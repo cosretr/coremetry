@@ -9,19 +9,21 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/coremetry/overlay/DropdownMenu';
-import { SCHEME_LABEL, THEME_GROUPS, THEME_LABEL, type Theme } from '@/lib/theme';
+import { SCHEME_LABEL, SYSTEM_PREF, THEME_LABEL, sadeOn, themeGroups, type ThemePref } from '@/lib/theme';
+import { useT } from '@/lib/i18n';
 import { isThemeId } from '@/lib/themeRegistry';
 
 export interface ThemeMenuProps {
   open: boolean;
   onOpenChange(open: boolean): void;
-  theme: Theme;
-  onPick(theme: Theme): void;
+  theme: ThemePref;
+  onPick(theme: ThemePref): void;
   /** Kapanınca odak düğmeye döner (gizli çapa span'ine değil). */
   onCloseFocus(): void;
 }
 
 export default function ThemeMenu({ open, onOpenChange, theme, onPick, onCloseFocus }: ThemeMenuProps) {
+  const t = useT();
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       {/* Çapa: düğmenin hemen ardındaki 0×0 kardeş (akışta, satırın dibinde) —
@@ -31,13 +33,21 @@ export default function ThemeMenu({ open, onOpenChange, theme, onPick, onCloseFo
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="Tema seç"
         onCloseAutoFocus={e => { e.preventDefault(); onCloseFocus(); }}>
-        {THEME_GROUPS.map((g, i) => (
+        {sadeOn() && (
+          <>
+            <DropdownMenuRadioGroup value={theme} onValueChange={() => onPick(SYSTEM_PREF)}>
+              <DropdownMenuRadioItem value={SYSTEM_PREF}>{t('theme.system')}</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {themeGroups().map((g, i) => (
           <Fragment key={g.scheme}>
             {i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel>{SCHEME_LABEL[g.scheme]}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={theme} onValueChange={v => { if (isThemeId(v)) onPick(v); }}>
-              {g.themes.map(t => (
-                <DropdownMenuRadioItem key={t} value={t}>{THEME_LABEL[t]}</DropdownMenuRadioItem>
+              {g.themes.map(id => (
+                <DropdownMenuRadioItem key={id} value={id}>{THEME_LABEL[id]}</DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
           </Fragment>

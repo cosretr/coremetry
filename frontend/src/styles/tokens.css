@@ -33,7 +33,10 @@
   --card-foreground: var(--text);
   --popover: var(--bg1);
   --popover-foreground: var(--text);
-  --primary: var(--accent);
+  /* Roller: --pri ana düğme, --tab aktif sekme. Klasik temada = --accent; sade tema kendi yazar. */
+  --pri: var(--accent);
+  --tab: var(--accent);
+  --primary: var(--pri);
   --primary-foreground: var(--on-accent);
   --secondary: var(--bg2);
   --secondary-foreground: var(--text);

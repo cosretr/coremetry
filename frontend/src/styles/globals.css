@@ -893,7 +893,7 @@ select option { background: var(--field-bg); }
 textarea:where(:not([data-slot])) { background: var(--field-bg); color: var(--text); }
 textarea:where(:not([data-slot])):focus { border-color: var(--focus); outline: none; } /* v0.10.1782 — metin girişi odağı kenar rengiyle */
 button:where(:not([data-slot])) {
-  background: var(--accent); color: var(--on-accent); border: none;
+  background: var(--pri); color: var(--on-accent); border: none;
   border-radius: var(--radius-sm); padding: 5px 14px; font-size: 13px; cursor: pointer;
   transition: background .15s; font-family: inherit;
 }

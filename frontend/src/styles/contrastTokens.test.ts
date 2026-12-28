@@ -27,7 +27,8 @@ function block(re: RegExp): Map<string, string> {
   if (!m) throw new Error(`blok yok: ${re}`);
   return hexDecls(m[1]);
 }
-const SIDEBAR = block(/\[data-theme="redhat"\] #sidebar\s*\{([\s\S]*?)\n\}/);
+// Koyu kenar menüsü taşıyan açık temalar: Kurumsal ve Legacy.
+const RAILS = (['redhat', 'legacy'] as const).map(t => [t, block(new RegExp(`\\[data-theme="${t}"\\] #sidebar\\s*\\{([\\s\\S]*?)\\n\\}`))] as const);
 
 // v0.10.1847 — temalar kayıttan (lib/themeRegistry.ts); her blok kendi
 // tokenlarını AÇIKÇA yazar (themeRegistry.pin tamlık kapısı), yani :root'a
@@ -38,9 +39,7 @@ function tok(theme: Theme, name: string): string {
   if (!v) throw new Error(`${theme} ${name} hex değil ya da yok`);
   return v;
 }
-function sidebarTok(name: string): string {
-  return SIDEBAR.get(name) ?? tok('redhat', name);
-}
+const railTok = (theme: Theme, rail: Map<string, string>) => (name: string): string => rail.get(name) ?? tok(theme, name);
 
 const ratio = contrastRatio;
 
@@ -96,6 +95,8 @@ function failures(theme: Theme): string[] {
     out.push(`${theme}: --border-control --border-strong'dan hafif değil (hover kademesi kaybolur)`);
   need('--on-accent on --accent', t('--on-accent'), t('--accent'), T.body);
   need('--on-accent on --accent-hover', t('--on-accent'), t('--accent-hover'), T.body);
+  // Ana düğme rolü: sade tema --pri'yi kendi yazar, klasikte --accent (tokens.css).
+  need('--on-accent on --pri', t('--on-accent'), BLOCKS.get(theme)?.get('--pri') ?? t('--accent'), T.body);
   need('--on-accent on --err-solid', t('--on-accent'), t('--err-solid'), T.body);
   for (const bg of ['--bg0', '--bg1', '--bg2']) need(`--warn-solid (dolgu) vs ${bg}`, t('--warn-solid'), t(bg), 3);
   for (const s of ['ok', 'warn', 'err', 'info']) {
@@ -115,7 +116,8 @@ describe('token karşıtlığı (v0.10.920)', () => {
     });
   }
 
-  it('redhat koyu kenar çubuğu: metin ve seçili menü ≥4.5', () => {
+  it.each(RAILS)('%s koyu kenar çubuğu: metin ve seçili menü ≥4.5', (theme, rail) => {
+    const sidebarTok = railTok(theme, rail);
     const out: string[] = [];
     for (const bg of ['--bg1', '--bg2', '--bg3']) {
       for (const fg of ['--text', '--text2', '--text3', '--accent2']) {
@@ -131,7 +133,8 @@ describe('token karşıtlığı (v0.10.920)', () => {
   // remap'ini görmez. Eşlenmezse redhat rayında #e9e9e9 ayraç (~14:1) ve
   // açık gri sb-collapse kenarı çizilir. Bant temalardan geniş: ray
   // zemini #151515 ve --border'ı da (1.72) temalarınkinden sert.
-  it('redhat koyu kenar çubuğu: --divider / --border-control remap', () => {
+  it.each(RAILS)('%s koyu kenar çubuğu: --divider / --border-control remap', (theme, rail) => {
+    const sidebarTok = railTok(theme, rail);
     const out: string[] = [];
     const b1 = sidebarTok('--bg1');
     const div = ratio(sidebarTok('--divider'), b1);
@@ -148,11 +151,11 @@ describe('token karşıtlığı (v0.10.920)', () => {
 
   it('kapı boşa dönmüyor: tokenlar gerçekten çözüldü', () => {
     for (const theme of THEMES) expect(tok(theme, '--bg1')).toMatch(/^#[0-9a-f]{6}$/);
-    expect(SIDEBAR.get('--accent2')).toBeDefined();
+    for (const [t, rail] of RAILS) expect(rail.get('--accent2'), t).toBeDefined();
     // v0.10.928 — tok() eksik temayı :root'a düşürür; yeni tokenlar her
     // blokta KENDİ değeriyle yazılı olmalı, yoksa koyu değer ölçülür.
     for (const name of ['--divider', '--border-control']) {
-      for (const [label, b] of [...BLOCKS.entries(), ['#sidebar', SIDEBAR] as const]) {
+      for (const [label, b] of [...BLOCKS.entries(), ...RAILS.map(([t, r]) => [`${t} #sidebar`, r] as const)]) {
         expect(b.get(name), `${label} ${name} hex değil ya da yok`).toMatch(/^#[0-9a-f]{6}$/);
       }
     }

@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { SERIES_PALETTES, SERIES_SLOTS, SERIES_DASHES, assignSeriesSlots, preferredSlot, seriesColorsFor, inkOn, seriesDash, seriesCueDashes } from './chartFmt';
 import { THEME_IDS, byTheme, type Theme } from './themeRegistry';
+import { readLegacyCss } from '../styles/legacyCss';
 import { themeHex } from '../styles/themeBlocks';
 
 // v0.10.510 (dış skill denetimi D7, mockup onaylı) — sekiz yuvalı, tema
@@ -11,7 +10,7 @@ import { themeHex } from '../styles/themeBlocks';
 // v0.10.920 (sade palet) — durum tokenları globals.css'ten OKUNUR (sabit
 // tablo sessizce kayardı: inceleme turu, alt-dize araması yanlış blokta
 // bulunan aynı hex'le yeşil kalıyordu).
-const CSS_RAW = readFileSync(resolve(__dirname, '..', 'styles', 'globals.css'), 'utf8');
+const CSS_RAW = readLegacyCss();
 // v0.10.1847 — temalar kayıttan; blok kimlikle bulunur (styles/themeBlocks.ts).
 const STATUS: Record<Theme, string[]> = byTheme(e => ['--ok', '--warn', '--err'].map(t => themeHex(CSS_RAW, e.id, t)));
 

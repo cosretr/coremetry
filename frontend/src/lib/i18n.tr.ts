@@ -1867,6 +1867,7 @@ export const TR: Record<string, string> = {
   'login.http.avg':       'ort',
 
   // User menu
+  'theme.system':        'Sistemle aynı',
   'user.signOut':        'Çıkış yap',
   'user.online':         'Çevrimiçi',
   'user.changePassword': 'Parolayı değiştir',

@@ -7,7 +7,7 @@ import { IconButton } from '@/components/ui/IconButton';
 // v0.10.1849 (operatör onayı 2026-11-06, themes-proposal §6.4) — düğme
 // döngü yerine tema LİSTESİNİ açar (Açık / Koyu grupları, kayıttan).
 // Liste tembel yüklenir: bu düğme kabukta (Topbar), Radix ilk yüke binmez.
-import { applyTheme, currentTheme, DEFAULT_THEME, THEME_LABEL as LABEL, THEME_GLYPH as GLYPH, type Theme } from '@/lib/theme';
+import { applyTheme, currentTheme, DEFAULT_THEME, resolveTheme, THEME_LABEL as LABEL, THEME_GLYPH as GLYPH, themePref, type Theme, type ThemePref } from '@/lib/theme';
 
 const ThemeMenu = lazy(() => import('@/components/coremetry/ThemeMenu'));
 
@@ -33,7 +33,7 @@ export function ThemeToggle() {
     setTheme(currentTheme()); // kullanıcı menüsü / ⌘K arada değiştirmiş olabilir
     setOpen(true);
   };
-  const pick = (t: Theme) => { applyTheme(t); setTheme(t); setOpen(false); };
+  const pick = (p: ThemePref) => { applyTheme(p); setTheme(resolveTheme(p)); setOpen(false); };
 
   // v0.10.924 — buton bütünlüğü Faz 2: IconButton (ghost, md = 28px kare).
   // `.theme-toggle` kalıyor: .topbar-prefs üçlüsünü tek bitişik grup yapan
@@ -49,7 +49,7 @@ export function ThemeToggle() {
         icon={GLYPH[theme]} />
       {loaded && (
         <Suspense fallback={null}>
-          <ThemeMenu open={open} onOpenChange={setOpen} theme={theme} onPick={pick}
+          <ThemeMenu open={open} onOpenChange={setOpen} theme={themePref()} onPick={pick}
             onCloseFocus={() => btn.current?.focus()} />
         </Suspense>
       )}

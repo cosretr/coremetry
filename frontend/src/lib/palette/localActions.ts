@@ -8,7 +8,7 @@
 // localActions.test.ts); yan etkiler (pano, tema, yoğunluk, CoSRE olayı,
 // yardım penceresi, sabitleme) gövdede `runLocalAction` ile bağlanır.
 import { absoluteShareHref } from '@/lib/shareUrl';
-import { THEMES, THEME_LABEL, type Theme } from '@/lib/theme';
+import { offeredThemes, THEMES, THEME_LABEL, type Theme } from '@/lib/theme';
 import { DENSITY_STEPS, type Density } from '@/lib/density';
 
 export type LocalActionId =
@@ -44,7 +44,7 @@ export function localActionCatalog(ctx: LocalActionCtx): LocalActionSpec[] {
   if (ctx.copilotEnabled) {
     out.push({ id: 'ask-cosre', label: 'Ask CoSRE', hint: ctx.service ? `About ${ctx.service}` : 'Open CoSRE', keywords: ['ask', 'cosre', 'ai', 'copilot', 'sor'] });
   }
-  for (const th of THEMES) {
+  for (const th of offeredThemes()) {
     if (th === ctx.theme) continue;
     out.push({ id: `theme-${th}`, label: `Theme: ${THEME_LABEL[th]}`, hint: 'Switch theme', keywords: ['theme', 'tema', th, THEME_LABEL[th].toLowerCase()] });
   }

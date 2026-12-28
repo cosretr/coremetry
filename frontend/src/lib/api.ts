@@ -1795,6 +1795,11 @@ export const api = {
     get<import('./types').EntityViewSettings>(`/api/settings/entity-view`, signal),
   putEntityViewSettings: (newView: boolean) =>
     request<import('./types').EntityViewSettings>(`/api/settings/entity-view`, { method: 'PUT', body: JSON.stringify({ newView }) }),
+  // Sade tema bayrağı (Ayarlar › Branding): GET her rol, PUT admin + audit.
+  sadeShellSettings: (signal?: AbortSignal) =>
+    get<import('./types').SadeShellSettings>(`/api/settings/sade-shell`, signal),
+  putSadeShellSettings: (enabled: boolean) =>
+    request<import('./types').SadeShellSettings>(`/api/settings/sade-shell`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   aiGeneralQuestions: (signal?: AbortSignal) =>
     get<import('./types').AIGeneralQuestions>(`/api/ai/general-questions`, signal),
   putAIGeneralQuestions: (allow: boolean) =>

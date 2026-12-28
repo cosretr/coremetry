@@ -23,7 +23,7 @@ export const stripCssComments = (css: string): string => css.replace(/\/\*[\s\S]
 /** Seçici listesi yalnız `:root` / `[data-theme="x"]` olan kök-seviye kurallar. */
 export interface ThemeRule { selectors: string[]; themes: string[]; root: boolean; body: string }
 
-const THEME_SEL = String.raw`(?::root|\[data-theme="[\w-]+"\])`;
+const THEME_SEL = String.raw`(?::root|\[data-theme="[\w-]+"\](?:\[data-theme\])?)`;
 const THEME_RULE = new RegExp(String.raw`(?:^|\n)(${THEME_SEL}(?:\s*,\s*${THEME_SEL})*)\s*\{([\s\S]*?)\n\}`, 'g');
 
 /** Yorumsuz CSS'teki saf tema kuralları (globals.css token blokları, tokens.css seri kuralları). */
@@ -31,7 +31,7 @@ export function themeRules(css: string): ThemeRule[] {
   const out: ThemeRule[] = [];
   for (const m of stripCssComments(css).matchAll(THEME_RULE)) {
     const selectors = m[1].split(',').map(s => s.trim());
-    const themes = selectors.flatMap(s => /^\[data-theme="([\w-]+)"\]$/.exec(s)?.[1] ?? []);
+    const themes = selectors.flatMap(s => /^\[data-theme="([\w-]+)"\](?:\[data-theme\])?$/.exec(s)?.[1] ?? []);
     out.push({ selectors, themes, root: selectors.includes(':root'), body: m[2] });
   }
   return out;
