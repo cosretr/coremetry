@@ -69,7 +69,7 @@ func TestWindowsServiceJavaTracing(t *testing.T) {
 	w.wrapped(winsw, jCrash, jdk17, "crash")
 	w.wrapped(winsw, jOwn, jdk17, "", "-javaagent:"+filepath.Join(base, "app-src", "own.jar"))
 	w.wrapped(winsw, jOther, jdk17, "")
-	w.setEnv(jOrders, `JAVA_TOOL_OPTIONS=-Dit.keep="a b"`, "IT_REGION=tr", "=IT:=x")
+	w.setEnv(jOrders, `JAVA_TOOL_OPTIONS=-Dit.keep="a b"`, "IT_REGION=tr", "IT_B=2")
 	w.setEnv(jOwn, "IT_REGION=tr")
 	// Windows starts it again by itself, as administrators set it up: the
 	// agent has to be out of it by then.
