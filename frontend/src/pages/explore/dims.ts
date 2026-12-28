@@ -43,10 +43,14 @@ const DIM_LABEL: Record<PriorityDim, string> = {
 /** Hata türü boyutu (sunucu: chstore/exception_key.go). */
 export const EXCEPTION_TYPE_KEY = 'exception.resolved';
 
+const NAMED: Record<string, string> = {
+  [EXCEPTION_TYPE_KEY]: 'exploreP.dims.exception', 'db.statement': 'exploreP.dims.statement', 'db.system': 'exploreP.dims.dbSystem',
+};
+
 export function dimLabels(keys: string[], lang: Lang): string[] {
   const plain = dimensionLabels(keys);
   return keys.map((k, i) => (isPriority(k) ? t(DIM_LABEL[canonDim(k) as PriorityDim], lang)
-    : k === EXCEPTION_TYPE_KEY ? t('exploreP.dims.exception', lang) : plain[i]));
+    : NAMED[k] ? t(NAMED[k], lang) : plain[i]));
 }
 
 // Seçilen değerin zaten belirlediği boyutlar: sıradaki boyut aranırken atlanır.

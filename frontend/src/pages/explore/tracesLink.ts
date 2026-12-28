@@ -30,9 +30,9 @@ export function exploreTracesTarget(q: BuilderQuery, o: {
   const at = range(o.window);
   const fallback = exploreSourceHref({ ...q, filters: [...q.filters, ...filters] }, pairs, at, o.scope);
   if (!fallback.ok || hasGroupedFilter(q)) return fallback;
-  const all = [...effectiveFilters(q), ...filters];
-  for (const p of pairs) {
-    const f = valueFilter(p.k, p.v); // boş değer bazı alanlarda "alan yok" demektir
+  // Aynı koşul bir kez: servis hem alanda hem satırda durunca iki çip olur, Servis alanı boş görünürdü.
+  const all: FilterExpr[] = [];
+  for (const f of [...effectiveFilters(q), ...filters, ...pairs.map(p => valueFilter(p.k, p.v))]) {
     if (!all.some(x => x.k === f.k && x.op === f.op && x.v.join() === f.v.join())) all.push(f);
   }
   const qs = rebuildPreserving(o.search, [
