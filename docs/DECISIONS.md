@@ -19198,6 +19198,15 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **İzlenen havuz denetim yüzünden geri alınmaz:** çalıştığı görülmüş uygulamayı tahminle kapatmak ters olurdu.
 - **DLL kimliği** kendi okuyucumuzla (`internal/netasm`) dosyadan okunur; uygulamanın kodu yüklenmez, .NET çağrılmaz.
 - Ölçüm tablosu ve görülmeyenler: `docs/agent/iis-tracing-plan.md`, "Ön kontrol ve ortak kitaplıklar".
+## 2026-12-28 — ≤ 10 dakikada istek ve hata çizgisi 1 saniyelik (v0.9.27'nin 10 sn tabanı kısa pencerede kalktı)
+- **Operatör:** "Saniyelik yapsak çok mu yük gelir ya da yapıyı değiştirsek Dynatrace nasıl yapıyor" → okuma ölçüldü → "Aç". v0.9.27'deki "10 saniye demiştik" kararını YALNIZ ≤ 10 dk ve son 24 saat
+  için değiştirir; uzun pencere aynen.
+- **Kaynak:** yeni tablo yok. `/api/trend/seconds` ekrandaki tek servisin, endpoint'in ya da veritabanının ham span'lerini sayar (`chstore/trend_seconds.go`; veritabanının çağıranları önce
+  `db_caller_summary_5m`'den). Explore'un çağrı sayısı ölçüleri (count, rate, per_min; route'suz) `spanmetrics_1s`'ten 1 sn okunur (`metricStepFloor`).
+- **Ölçüm** (CH 26.2, 24M uydurma span / 10 dk, 4 iş parçacığı): endpoint 21-43 ms, veritabanı 200 ms (1 çağıran) ile 490 ms (50 çağıran, 3,4M satır) arası.
+- **Süreler 10 saniyede kalır:** orta yoğunlukta endpoint saniyede 17 çağrı alıyor; o saniyenin p99'u tek çağrıdır. Hata yüzdesi saniyede 50 çağrının altında yine 10 saniyede.
+- **Sınırlar:** saniyede 5 çağrının altı ("sparse"), 20M satır, 3 sn ya da 200 çağıranın üstü ("heavy") → seri boş döner, sayfa 10 saniyelik kendi serisini çizer. Grafik başlığı kovayı yazar.
+- **Kapsam dışı:** SQL ifadesi, dış host, mesajlaşma 10 saniyede; cluster süzgeci, şekil grubu ve kıyas açıkken de. Servis sayfasında metrik kaynağı (varsayılan) kendi gönderim aralığındadır, saniyelik olamaz.
 
 ## 2026-12-28 — P1 giriş kuralı açık, gerisi Kronik
 - **Operatör:** "Aç" (2026-12-27'deki yalnız sayım kararının devamı). Kural aynı; artık önceliği belirler.

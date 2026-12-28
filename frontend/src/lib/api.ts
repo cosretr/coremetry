@@ -2235,6 +2235,13 @@ export const api = {
   // veritabanının kova serisi. Sunucu kaynağı pencereye göre seçer (≤ 3 sa →
   // db_summary_1m, 1 dk kova; aksi db_summary_5m; v0.10.2672: ≤ 3 sa ve başı son
   // 24 sa içinde → db_summary_10s, 10 sn) ve yük bucketSec'i söyler.
+  // 1 saniyelik çağrı / hata sayısı (≤ 10 dk, tek öğe; lib/secondTrend.ts).
+  trendSeconds: (p: import('./secondTrend').SecondTrendParams, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').SecondTrend | null>(`/api/trend/seconds?${qs({
+      kind: p.kind, service: p.service || undefined, env: p.env || undefined, entry: p.entry ? '1' : undefined,
+      path: p.path || undefined, rpc: p.rpc ? '1' : undefined, method: p.method || undefined,
+      system: p.system || undefined, instance: p.instance || undefined, dbName: p.dbName || undefined,
+      from: fromNs, to: toNs })}`, signal),
   dbDetailTrend: (system: string, instance: string, dbName: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<import('./types').DBDetailTrend | null>(
       `/api/databases/detail/trend?system=${encodeURIComponent(system)}&instance=${encodeURIComponent(instance)}`

@@ -273,6 +273,16 @@ export interface DBDetailTrend {
   settledToSec?: number;
 }
 
+// SecondTrend — ≤ 10 dk pencerenin 1 saniyelik çağrı / hata sayısı
+// (/api/trend/seconds). points boşsa reason dolu; çağrısız saniye yoktur.
+export interface SecondTrend {
+  fromSec: number;
+  toSec: number;
+  settledToSec: number;
+  points: { s: number; c: number; e: number }[];
+  reason?: 'window' | 'sparse' | 'heavy';
+}
+
 // DBTrend — per-row sparkline (#1) + latest-bucket health snapshot
 // (#6) for the /databases + /messaging overview grid. Keyed
 // identically to DBInstance / the DepRow join key:

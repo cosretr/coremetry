@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { EndpointRow } from '@/lib/types';
 
 vi.mock('@/lib/i18n', async orig => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' }));
@@ -20,9 +21,11 @@ import { spanFailKey, spanRowOf, spanRowParams } from './spanRow';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
+const qc = new QueryClient();
+const wrap = (node: ReactNode) => <QueryClientProvider client={qc}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>;
 function mount(node: ReactNode) {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
-  act(() => root!.render(<MemoryRouter>{node}</MemoryRouter>));
+  act(() => root!.render(wrap(node)));
   return host;
 }
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
@@ -87,7 +90,7 @@ describe('SpanCharts', () => {
     const el = mount(<SpanCharts {...base} fail="ep.span.failed" />);
     expect(el.textContent).toContain('okunamadı');
     expect(el.textContent).not.toContain('pencerede yok');
-    act(() => root!.render(<MemoryRouter><SpanCharts {...base} /></MemoryRouter>));
+    act(() => root!.render(wrap(<SpanCharts {...base} />)));
     expect(el.textContent).toContain('pencerede yok');
   });
   it('gecikme seçicisi seriyi değiştirir', () => {
@@ -97,7 +100,7 @@ describe('SpanCharts', () => {
     expect(el.querySelector('[data-tile="Ortalama gecikme"]')?.getAttribute('data-v')).toBe('10,11');
     act(() => [...el.querySelectorAll('button')].find(b => b.textContent === 'p95')!.click());
     expect(pick).toHaveBeenCalledWith('p95');
-    act(() => root!.render(<MemoryRouter><SpanCharts {...base} latQ="p95" /></MemoryRouter>));
+    act(() => root!.render(wrap(<SpanCharts {...base} latQ="p95" />)));
     expect(el.querySelector('[data-tile="P95 gecikme"]')?.getAttribute('data-v')).toBe('50,55');
   });
 });
