@@ -106,6 +106,7 @@ var problemSourceRules = []srcRule{
 	{Family: SrcFamilyDB, Prefix: "db-slow-stmt"},
 	{Family: SrcFamilyRuntime, Prefix: "runtime:"},
 	{Family: SrcFamilyRuntime, Exact: RuleHostDisk},
+	{Family: SrcFamilyRuntime, Exact: RuleHostService},
 	{Family: SrcFamilyMonitor, Prefix: "monitor:"},
 	{Family: SrcFamilySelf, Prefix: "self-"},
 	{Family: SrcFamilySLO, Prefix: "slo:"},
