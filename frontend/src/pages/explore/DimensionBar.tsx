@@ -8,6 +8,7 @@ import { Button } from '@/components/shadcn/button';
 import { MAX_SPLIT_KEYS } from '@/lib/splitKeys';
 import { t, tf, useLang } from '@/lib/i18n';
 import type { FilterExpr } from '@/lib/types';
+import { serviceOfFilters } from './model';
 import { dimLabels, freeDims, moveLeft } from './dims';
 import { useSplitKeyOptions } from './SplitByPicker';
 
@@ -19,7 +20,7 @@ export function DimensionBar({ value, filters, onChange }: {
 }) {
   const lang = useLang();
   const [draft, setDraft] = useState('');
-  const options = useSplitKeyOptions(value);
+  const options = useSplitKeyOptions(value, undefined, serviceOfFilters(filters));
   const labels = dimLabels(value, lang);
   const free = freeDims(value, filters);
   const freeLabels = dimLabels(free, lang);

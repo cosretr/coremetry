@@ -104,12 +104,17 @@ func logWindowErr(ctx context.Context, err error) {
 // ya da tek okumadan.
 func (s *Store) fillTopNWindow(ctx context.Context, f SpanMetricFilter, src spanMetricSource, ranked []rankRow, sel *groupSel, res *SpanMetricTopN) {
 	byKey := make(map[string]*float64, len(ranked))
+	calls := make(map[string]uint64, len(ranked))
 	for _, r := range ranked {
+		calls[seriesMapKey(r.Key)] = r.Calls
 		if r.Rank != nil {
 			byKey[seriesMapKey(r.Key)] = finite(*r.Rank)
 		}
 	}
 	assignWindow(res.Series, byKey)
+	for i := range res.Series {
+		res.Series[i].Calls = calls[seriesMapKey(res.Series[i].GroupKey)]
+	}
 	if len(res.Others) == 0 {
 		return
 	}

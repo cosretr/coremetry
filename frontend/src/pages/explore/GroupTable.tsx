@@ -1,14 +1,15 @@
 import './GroupTable.css';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { panelsToCSV } from './exploreCsv';
-import type { DataTableColumn } from '@/lib/dataTable';
+import type { ColumnDef } from '@/components/ui/DataTable';
 import { fmtSmart, seriesColor } from '@/lib/chartFmt';
 import { seriesStats, isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtNum } from '@/lib/utils';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
 import { useCursorTime, valueAtCursor } from '@/lib/chart/cursorBus';
 import type { PanelData, PivotAffordance } from './PanelStack';
 import type { PivotMode } from './pivotQuery';
@@ -46,6 +47,7 @@ export interface GroupRow {
   sum: number;
   additive: boolean;
   buckets: number;
+  calls?: number;    // sunucunun saydığı kayıt; metrikte, formülde ve özet kademesinde yok
   points: { time: number; value: number | null }[];  // for the @imleç lookup
   others?: number;   // S2/Y9 — "Diğer" satırı: içindeki grup sayısı
   // v0.9.848 — satırdan pivot: (splitBy anahtarı, değer) çiftleri + varsa
@@ -109,22 +111,24 @@ export function deltaPct(
 // cursor frame, so making it a sort key would force a re-sort per mousemove.
 // Omitting sortValue keeps the column resizable but inert — rows stay stable.
 //
-// v0.9.806 — Min + Toplam eklendi; sıra Son·Min·Maks·Ort·Toplam. Toplam'ın
+// Sıra (docs/frontend/mockups/explore-sade.html): önce karar verdiren sayılar
+// (Ort, Tepe), sonra ayrıntı. Etiketler katalog anahtarıdır; başlık çevirir. Toplam'ın
 // sortValue'su toplanamaz birimde NULL döner: sortRows null'ı yön ne olursa
 // olsun en dibe indirir, yani "—" basan satırlar sıralamayı kirletmez.
-const SORT_COLS: DataTableColumn<GroupRow>[] = [
-  { id: 'series',  label: 'Seri',     sortValue: r => `${r.letter} ${r.label}`, naturalDir: 'asc', width: 320 },
-  { id: 'cursor',  label: '@İmleç',   numeric: true, width: 110 },
-  { id: 'last',    label: 'Son',      sortValue: r => r.last,    numeric: true, width: 110 },
-  { id: 'min',     label: 'Min',      sortValue: r => r.min,     numeric: true, width: 110 },
-  { id: 'max',     label: 'Maks',     sortValue: r => r.max,     numeric: true, width: 110 },
-  { id: 'avg',     label: 'Ort',      sortValue: r => r.avg,     numeric: true, width: 110 },
-  { id: 'sum',     label: 'Toplam',   sortValue: r => (r.additive ? r.sum : null), numeric: true, width: 110 },
-  { id: 'buckets', label: 'Bucket',   sortValue: r => r.buckets, numeric: true, width: 90 },
+const SORT_COLS: ColumnDef<GroupRow>[] = [
+  { id: 'series', label: 'exploreP.col.series', sortValue: r => `${r.letter} ${r.label}`, naturalDir: 'asc', width: 320 },
+  { id: 'avg',    label: 'exploreP.col.avg',    sortValue: r => r.avg,  numeric: true, width: 110 },
+  { id: 'max',    label: 'exploreP.col.max',    sortValue: r => r.max,  numeric: true, width: 110 },
+  { id: 'min',    label: 'exploreP.col.min',    sortValue: r => r.min,  numeric: true, width: 110 },
+  { id: 'last',   label: 'exploreP.col.last',   sortValue: r => r.last, numeric: true, width: 110 },
+  { id: 'sum',    label: 'exploreP.col.sum',    sortValue: r => (r.additive ? r.sum : null), numeric: true, width: 110 },
+  { id: 'cursor', label: 'exploreP.col.cursor', numeric: true, width: 110 },
+  { id: 'calls',  label: 'exploreP.col.calls',  sortValue: r => r.calls ?? null, numeric: true, width: 110 },
+  { id: 'actions', label: 'exploreP.col.actions', kind: 'actions', width: 48, minWidth: 48 },
 ];
 
 // S2/Y9 — "Diğer" bir grup değildir: sıralama değeri null, yön ne olursa olsun sonda.
-type GroupCol = DataTableColumn<GroupRow>;
+type GroupCol = ColumnDef<GroupRow>;
 const othersLast = (c: GroupCol): GroupCol => {
   const by = c.sortValue;
   return by ? { ...c, sortValue: r => (r.others ? null : by(r)) } : c;
@@ -140,10 +144,10 @@ const BASE_COLS = SORT_COLS.map(othersLast);
 // kolon-kümesi mührü) — bilinçli takas: sıralama (ayrı anahtar) korunuyor,
 // yalnız sürüklenmiş genişlikler tazeleniyor.
 const PREV_COL = othersLast({
-  id: 'prev', label: 'Önceki', sortValue: r => r.prevValue, numeric: true, width: 110,
+  id: 'prev', label: 'exploreP.col.prev', sortValue: r => r.prevValue, numeric: true, width: 110,
 });
 const DELTA_COL = othersLast({
-  id: 'delta', label: 'Δ %',
+  id: 'delta', label: 'exploreP.col.delta',
   // null'lar sortRows'ta yön ne olursa olsun EN DİBE iner (Toplam
   // sütununun v0.9.806'daki kuralı) — "—" basan satırlar sıralamayı
   // kirletmez ve bir başa bir sona zıplamaz.
@@ -154,12 +158,14 @@ const DELTA_COL = othersLast({
 // v0.10.1823 (operatör) — Toplam sütunu da Δ gibi KOŞULLU: hiçbir satır
 // toplanabilir birimde değilse (ör. avg(süre) sorgusu) sütun baştan aşağı
 // "—" basan ölü bir sütundu. `hasAdditive` verilmezse eski davranış (hep var).
-export function groupTableCols(hasCompare: boolean, hasAdditive = true): DataTableColumn<GroupRow>[] {
-  const base = hasAdditive ? BASE_COLS : BASE_COLS.filter(c => c.id !== 'sum');
+// Kayıt sütunu da öyle: sayı gelmeyen kaynakta (metrik, özet kademesi) hiç çıkmaz.
+export function groupTableCols(hasCompare: boolean, hasAdditive = true, hasCalls = true): ColumnDef<GroupRow>[] {
+  const base = BASE_COLS.filter(c => (c.id !== 'sum' || hasAdditive) && (c.id !== 'calls' || hasCalls));
   if (!hasCompare) return base;
-  // Δ, karşılaştırdığı sayıların (Ort / Toplam) HEMEN SAĞINDA; v0.10.2610 —
-  // önünde "Önceki" (mockup: şimdi / önceki / değişim).
-  return [...base.slice(0, -1), PREV_COL, DELTA_COL, base[base.length - 1]];
+  // Δ, karşılaştırdığı sayıların ardında; v0.10.2610 — önünde "Önceki"
+  // (mockup: şimdi / önceki / değişim).
+  const at = base.findIndex(c => c.id === 'cursor');
+  return [...base.slice(0, at), PREV_COL, DELTA_COL, ...base.slice(at)];
 }
 
 // v0.10.1823 (operatör: "neden burada A A A yazıyor") — sorgu harfi rozeti
@@ -232,6 +238,7 @@ export function buildGroupRows(panels: PanelData[]): GroupRow[] {
         sum: st.count ? st.sum : NaN,
         additive,
         buckets: st.count,
+        calls: s.calls,
         points: s.points,
         others: s.others,
         pivot: s.pivot,
@@ -289,76 +296,41 @@ export function groupTableState(panels: PanelData[]): GroupTableState | undefine
   return { kind: 'empty', message: reasons.map(r => `${r.letter}: ${r.reason}`).join(' · ') };
 }
 
-// PivotButtons (v0.9.848) — satırdan tek tıkla daraltma / hariç tutma.
-//
-// Sağ-tık ya da ⋯ menüsü DEĞİL: iki eylem var, ikisi de tek tık, ve bir
-// menü açmak (aç → oku → seç) tek bir çipin maliyetini üçe katlardı. Jest
-// dili satırın kendisiyle çakışmasın diye her ikisi de stopPropagation
-// yapıyor — düz tık hâlâ "yalnız bu seriyi göster" (izole).
+// RowMenu — satırın eylemleri tek ⋯ menüsünde: yalnız bu değer, hariç tut,
+// kaynağa git. (v0.9.848'de üç ayrı glif düğmesiydi; operatör 2026-12-27'de
+// sade taslağı onayladı.) Yapılamayan eylem kaybolmaz, pasif durur ve sebebi yazar.
 //
 // EXCLUDE ÇOK BOYUTLU SATIRDA PASİF: iki anahtarlı bir split'te satır bir
 // KOMBİNASYONDUR ve o kombinasyonun değili düz AND çiplerle yazılamaz
-// (`k1!=v1 AND k2!=v2` satırdan çok fazlasını eler). Yaklaşık bir filtreyi
-// doğruymuş gibi göstermektense düğme gri kalır, sebep title'da.
-function PivotButtons({ pivot, onPivot }: {
-  pivot: PivotAffordance;
-  onPivot: (pairs: PivotPair[], mode: PivotMode) => void;
+// (`k1!=v1 AND k2!=v2` satırdan çok fazlasını eler).
+function RowMenu({ row, name, target, onPivot, onOpenSource }: {
+  row: GroupRow;
+  name: string;
+  target?: SourceTarget;
+  onPivot?: (pairs: PivotPair[], mode: PivotMode) => void;
+  onOpenSource?: () => void;
 }) {
-  const label = pivot.pairs.map(p => `${p.k}=${p.v}`).join(' · ');
-  const excludeWhy = pivot.disabled
-    ?? (pivot.pairs.length > 1
-      ? 'Çok boyutlu satırda "hariç tut" düz AND filtresiyle yazılamaz — satırdan fazlasını elerdi'
-      : undefined);
-  const btn = (
-    disabled: string | undefined, glyph: string, aria: string, title: string,
-    mode: PivotMode,
-  ) => (
-    <IconButton
-      aria-label={aria}
-      // v0.10.926 — etkin hâl Tooltip (ata <tr> title'ı sızmaz); pasif
-      // hâlde metin devre dışı SEBEBİ → yerel title.
-      tooltip={disabled ? undefined : title}
-      title={disabled}
-      disabled={!!disabled}
-      variant="bare" size="xs"
-      onClick={e => { e.stopPropagation(); if (!disabled) onPivot(pivot.pairs, mode); }}
-      icon={glyph} />
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const { pivot } = row;
+  const item = (label: string, why: string | undefined, onSelect: () => void) => (
+    <DropdownMenuItem disabled={!!why} onSelect={onSelect}>
+      <span className="stack"><span>{label}</span>{why && <span className="cell-faint xp-why">{why}</span>}</span>
+    </DropdownMenuItem>
   );
+  const pairs = pivot?.pairs ?? [];
   return (
-    <>
-      {btn(pivot.disabled, '⊕', 'Yalnız bu değere daralt',
-        `Yalnız bu değere daralt — ${label} filtre çipi olarak eklenir, boyut splitten düşer`,
-        'only')}
-      {btn(excludeWhy, '⊖', 'Bu değeri hariç tut',
-        `Bu değeri hariç tut — ${label} için != çipi eklenir, split korunur`,
-        'exclude')}
-    </>
-  );
-}
-
-// SourceButton (v0.9.930) — "kaynağa git". ⊕/⊖ ile AYNI ailede, üçüncü çip.
-//
-// Neden ayrı bir düğme ve neden düz tık DEĞİL: düz tık zaten izole ediyor
-// (v0.9.757, operatör talebi) ve Ctrl/Cmd+tık gizle-göster. Üçüncü bir tık
-// jesti kalmadı. Enter/o klavye yolu var ama tek başına KEŞFEDİLEMEZ olurdu:
-// ekranda görünmeyen bir yetenek yok sayılır.
-//
-// İfade edilemeyen durumda düğme KAYBOLMUYOR, pasifleşiyor ve sebep title'da
-// — v0.9.848'in ⊖ kararıyla aynı dil.
-function SourceButton({ target, onOpen }: { target: SourceTarget; onOpen: () => void }) {
-  return (
-    <IconButton
-      aria-label="Kaynağa git — bu satırı üreten spanlar"
-      // v0.10.926 — PivotButtons ile aynı: etkin hâl Tooltip, pasif hâlin
-      // SEBEBİ yerel title.
-      tooltip={target.ok
-        ? 'Kaynağa git — bu satırı üreten span listesi, aynı pencere ve aynı filtrelerle (Enter)'
-        : undefined}
-      title={target.ok ? undefined : target.why}
-      disabled={!target.ok}
-      variant="bare" size="xs"
-      onClick={e => { e.stopPropagation(); if (target.ok) onOpen(); }}
-      icon="⇥" />
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <IconButton icon="⋯" size="xs" variant="bare" aria-label={`${t('exploreP.col.actions')}: ${name}`} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="xp-menu">
+        {onPivot && pivot && item(t('exploreP.row.only'), pivot.disabled, () => onPivot(pairs, 'only'))}
+        {onPivot && pivot && item(t('exploreP.row.exclude'),
+          pivot.disabled ?? (pairs.length > 1 ? t('exploreP.row.excludeMany') : undefined), () => onPivot(pairs, 'exclude'))}
+        {onOpenSource && target && item(t('exploreP.row.source'), target.ok ? undefined : target.why, onOpenSource)}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -405,7 +377,10 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
   const hasCompare = useMemo(() => panels.some(p => p.ghosts?.length), [panels]);
   const hasAdditive = useMemo(() => rows.some(r => r.additive), [rows]);
   const withLetter = useMemo(() => showLetterBadge(rows), [rows]);
-  const columns = useMemo(() => groupTableCols(hasCompare, hasAdditive), [hasCompare, hasAdditive]);
+  const hasCalls = useMemo(() => rows.some(r => r.calls !== undefined), [rows]);
+  const columns = useMemo(
+    () => groupTableCols(hasCompare, hasAdditive, hasCalls).map(c => ({ ...c, label: t(c.label, lang) })),
+    [hasCompare, hasAdditive, hasCalls, lang]);
 
   // v0.9.930 — satır "açmak" = KAYNAĞA GİTMEK. Bu tablonun düz tıkı zaten
   // izole ediyor, yani Enter'ın satırı "genişletmesi" diye bir şey yok;
@@ -445,9 +420,7 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
       {rows.length > 0 && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '6px 8px 0' }}>
           <Button variant="secondary" size="sm" onClick={exportCSV}
-            title={panels.some(p => p.more > 0 || p.rowsCapped)
-              ? 'Görünen serileri indirir (top-N kırpılmış küme) — kırpma CSV içinde # yorum satırıyla işaretlidir'
-              : 'Download every series point (long format: query, series, unit, time, value)'}>
+            title={t(panels.some(p => p.more > 0 || p.rowsCapped) ? 'exploreP.csv.cappedTip' : 'exploreP.csv.tip', lang)}>
             ⤓ CSV
           </Button>
         </div>
@@ -472,15 +445,10 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                 data-row-action
                 onMouseEnter={() => onFocus(hidden ? null : r.rowKey)}
                 onClick={(e) => (e.ctrlKey || e.metaKey) ? onToggleHidden(r.rowKey) : onIsolate(r.rowKey)}>
-                {/* v0.9.848 — hücre FLEX oldu. Pivot düğmeleri etiketin
-                    SOLUNDA ve flexShrink:0: sağına konsaydı uzun bir grup
-                    etiketi (ellipsis + nowrap) onları sessizce kırpardı —
-                    bu depoda tekrar eden bir kesilme sınıfı. Taşan tek şey
-                    etiket, ve o zaten title'da tam hâliyle duruyor. */}
                 {/* v0.10.945 (tablo standardı T7) — jest açıklaması satırdan seri
                     (kimlik + görünürlük işareti) hücresine indi: Ctrl/Cmd+tık'ın
                     tek keşif yolu bu ipucu. */}
-                <td title="Tıkla: yalnız bu seri · Ctrl/Cmd+tık: gizle-göster · Enter: kaynağa git · üzerine gel: panelde vurgula">
+                <td title={tf('exploreP.row.tip', lang, { n: fmtNum(r.buckets) })}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
                     {/* v0.9.806 — glif SERİNİN RENGİNDE. Tablo tek lejant ama
                         renksizdi: 10 serilik bir panelde satırı çizgiyle
@@ -499,36 +467,24 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                         fontSize: 10, fontWeight: 700,
                       }}>{r.letter}</span>
                     )}
-                    {onPivot && r.pivot && (
-                      <PivotButtons pivot={r.pivot}
-                        onPivot={(pairs, mode) => onPivot(r.letter, pairs, mode)} />
-                    )}
-                    {onOpenSource && target && (
-                      <SourceButton target={target}
-                        onOpen={() => onOpenSource(r.letter, r.pivot?.pairs ?? [])} />
-                    )}
                     <b title={r.label} style={{
                       marginLeft: 4, minWidth: 0,
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                     }}>{rowName(r, lang)}</b>
                   </div>
                 </td>
-                <td className="num" style={{ color: cursorSec == null ? 'var(--text3)' : 'var(--accent2)' }}>
-                  {cursorSec == null ? '·' : fmtSmart(valueAtCursor(r.points, cursorSec), r.unit)}
-                </td>
-                <td className="num">{fmtSmart(r.last, r.unit)}</td>
-                <td className="num">{fmtSmart(r.min, r.unit)}</td>
-                <td className="num">{fmtSmart(r.max, r.unit)}</td>
                 <td className="num" title={t(r.avgWhole ? 'exploreP.avg.whole' : 'exploreP.avg.buckets', lang)}>
                   {fmtSmart(r.avg, r.unit)}
                 </td>
+                <td className="num">{fmtSmart(r.max, r.unit)}</td>
+                <td className="num">{fmtSmart(r.min, r.unit)}</td>
+                <td className="num">{fmtSmart(r.last, r.unit)}</td>
                 {/* Toplam yalnız TOPLANABİLİR birimde. ms/%/latency'de
                     pod'lar arası toplam anlamsız bir sayı olurdu — "—"
                     basıp neden olduğunu title'da söylüyoruz. */}
                 {hasAdditive && (
                   <td className="num"
-                    title={r.additive ? undefined
-                      : `Toplam bu birimde anlamlı değil (${r.unit || 'birimsiz'})`}>
+                    title={r.additive ? undefined : t('exploreP.sum.none', lang)}>
                     {r.additive ? fmtSmart(r.sum, r.unit) : '—'}
                   </td>
                 )}
@@ -542,14 +498,21 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                 )}
                 {hasCompare && (
                   <td className={`num delta-${deltaTone(r.deltaPct, r.unit)}`}
-                    title={r.deltaPct == null
-                      ? 'Önceki dönemde bu serinin karşılığı yok ya da önceki değer sıfır — yüzde değişim tanımsız'
-                      : `${r.additive ? 'Toplam' : 'Ortalama'} bazında önceki döneme göre`}>
+                    title={t(r.deltaPct == null ? 'exploreP.delta.none' : r.additive ? 'exploreP.delta.sum' : 'exploreP.delta.avg', lang)}>
                     {r.deltaPct == null ? '—'
                       : `${r.deltaPct >= 0 ? '↑' : '↓'} ${Math.abs(r.deltaPct).toFixed(1)}%`}
                   </td>
                 )}
-                <td className="num">{fmtNum(r.buckets)}</td>
+                <td className="num" style={{ color: cursorSec == null ? 'var(--text3)' : 'var(--accent2)' }}>
+                  {cursorSec == null ? '·' : fmtSmart(valueAtCursor(r.points, cursorSec), r.unit)}
+                </td>
+                {hasCalls && <td className="num">{r.calls === undefined ? '—' : fmtNum(r.calls)}</td>}
+                {/* Menü satırın düz tıkını (izole) tetiklemez; portal olayları da burada durur. */}
+                <td className="col-actions" onClick={e => e.stopPropagation()}>
+                  <RowMenu row={r} name={rowName(r, lang)} target={target}
+                    onPivot={onPivot && ((pairs, mode) => onPivot(r.letter, pairs, mode))}
+                    onOpenSource={onOpenSource && (() => onOpenSource(r.letter, r.pivot?.pairs ?? []))} />
+                </td>
               </tr>
             );
           })}

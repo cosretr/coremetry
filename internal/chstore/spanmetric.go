@@ -114,6 +114,9 @@ type SpanMetricSeries struct {
 	// Window — agg'in BÜTÜN aralıktaki değeri; yalnız istenince (?window=1).
 	// Nokta ortalaması değildir (Y2, spanmetric_whole_range.go).
 	Window *float64 `json:"window,omitempty"`
+	// Calls — grubun aralıktaki kayıt sayısı; Window ile, ilk-N'in 1. aşamasından
+	// (orada zaten okunuyor, ek sorgu yok).
+	Calls uint64 `json:"calls,omitempty"`
 }
 
 type SpanMetricPoint struct {

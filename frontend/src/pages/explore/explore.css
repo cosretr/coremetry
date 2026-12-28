@@ -1,0 +1,27 @@
+/* Explore sorgu alanı (docs/frontend/mockups/explore-sade.html). Tembel
+   pakette: ilk yük CSS bütçesine girmez. */
+.xp-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); padding: var(--sp-5) var(--sp-6); }
+.xp-ask { display: flex; padding: var(--sp-5) var(--sp-6); border-top: 1px solid var(--divider); }
+.xp-q { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-4) var(--sp-5); padding: var(--sp-5) var(--sp-6); border-top: 1px solid var(--divider); }
+/* Alanlar tek hizada: seçici, kutu ve düğme aynı boyda. */
+.xp-q > .field :is(input, select), .xp-q > .field > button { height: 32px; }
+.xp-q > .field > button { background: var(--field-bg); border-color: var(--border-control); color: var(--text); white-space: nowrap; }
+.xp-q > .xp-split { flex: 1 1 240px; }
+.xp-q > .field .field-label { white-space: nowrap; }
+.xp-q-filters { flex: 1 0 100%; min-width: 0; padding-left: 38px; }
+.xp-q-filters > .xpf { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-6); }
+.xp-q-filters .trl-undo-wrap { position: static; }
+.xp-q-filters .fb-quick { flex: 1 1 320px; min-width: 0; }
+.xp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-6) var(--sp-5) 50px; }
+.xp-view { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-5); }
+.xp-view button { white-space: nowrap; }
+.xp-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-6); margin-bottom: var(--sp-5); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg1); font-size: var(--fs-sm); color: var(--text2); }
+.xp-zoom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-5); font-size: var(--fs-sm); color: var(--text2); }
+.xp-note { font-size: var(--fs-sm); color: var(--text2); }
+.xp-note.is-warn { color: var(--warn); }
+.xp-note.is-err { color: var(--err); }
+.xp-note pre { max-height: 80px; margin: var(--sp-2) 0 0; overflow: auto; white-space: pre-wrap; }
+.xp-pop { width: 18rem; }
+.xp-menu { max-width: 20rem; }
+.xp-why { white-space: normal; font-size: var(--fs-sm); }
+@media (max-width: 640px) { .xp-q-filters, .xp-foot { padding-left: 0; } .xp-foot { padding-left: var(--sp-6); } }

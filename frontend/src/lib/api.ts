@@ -863,6 +863,11 @@ export const api = {
   attributeValues: (key: string, since: GoDuration = '1h', limit = 200, q?: string, range?: { from: number; to: number }) =>
     get<{ value: string; count: number }[] | null>(
       `/api/attribute-values?${qs({ key, since, limit, q, from: range?.from, to: range?.to })}`),
+  // Seçili servisin değerleri. Pencere attributeKeys ile aynı basamaklı biçimde
+  // gider: göreli aralıkta aynı servise bakan herkes tek Redis girdisini paylaşır.
+  serviceAttributeValues: (service: string, key: string, window: import('./attrKeyWindow').AttrKeyWindow, q?: string, signal?: AbortSignal) =>
+    get<{ value: string; count: number }[] | null>(
+      `/api/attribute-values?${qs({ service, key, limit: 200, q, ...('since' in window ? window : { from: window.fromNs, to: window.toNs }) })}`, signal),
 
   // v0.9.603 (traces D2) — signal ile İPTAL EDİLEBİLİR. Sayfanın en pahalı
   // isteği bu; operatör aralığı/filtreyi hızlı değiştirdiğinde eski sorgu

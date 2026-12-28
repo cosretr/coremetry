@@ -61,6 +61,17 @@ async function mount(over: Partial<BuilderState> = {}) {
   for (let i = 0; i < 100 && !host.textContent!.includes('Other (5 groups)'); i++) await settle();
 }
 const rows = () => [...host!.querySelectorAll('tbody tr')];
+const settingsBtn = () => [...host!.querySelectorAll('button')].find(b => b.textContent!.startsWith('Settings'))!;
+const openSettings = () => act(() => { settingsBtn().click(); });
+const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+const key = (k: string) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
+async function menu(row: number): Promise<HTMLElement[]> {
+  const b = rows()[row].querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  b.focus();
+  await key('Enter');
+  await settle();
+  return menuItems();
+}
 const topSelect = () => [...host!.querySelectorAll('select')].find(s => [...s.options].map(o => o.value).join() === '5,10,20,50')!;
 
 beforeEach(() => { m.calls = []; localStorage.clear(); });
@@ -72,20 +83,22 @@ describe('Explore S2', () => {
     const rs = rows();
     expect(rs.map(r => r.querySelector('b')!.textContent)).toEqual(['pod=pod-a', 'Other (5 groups)']); // değeri büyük, yine sonda
     expect(host!.querySelector('.explore-notes')!.textContent).toMatch(/3 groups have fewer than 20 stored spans.*2 more groups/);
-    const btns = [...rs[1].querySelectorAll('button')];
-    expect(btns).toHaveLength(1); // ⊕ / ⊖ yok
-    expect(btns[0].disabled).toBe(true);
-    expect(rs[0].querySelectorAll('button')).toHaveLength(3); // klasik üç eylem duruyor
+    expect((await menu(1)).map(i => [i.textContent!.slice(0, 12), i.hasAttribute('data-disabled')])).toEqual([['Go to source', true]]);
+    expect(menuItems()[0].textContent).toContain('"Other" combines many groups'); // sebebi yazar
+    await key('Escape');
+    expect((await menu(0)).map(i => i.hasAttribute('data-disabled'))).toEqual([false, false, false]); // üç eylem duruyor
   }, 30000);
 
   it('🔴 Y6: "İlk" kutusu gerçekte çizilen sayıyı (50) yazar', async () => {
     await mount();
+    openSettings();
     expect(topSelect().value).toBe('50');
     expect(m.calls.find(c => c.name === 'spanMetricTopN')!.arg.top).toBeUndefined();
   }, 30000);
 
   it('seçilen N sunucuya gider; formül varken gitmez', async () => {
     await mount({ topN: 5 });
+    openSettings();
     expect(topSelect().value).toBe('5');
     expect(m.calls.find(c => c.name === 'spanMetricTopN')!.arg.top).toBe(5);
     act(() => { root!.unmount(); }); host!.remove(); m.calls = [];
@@ -97,7 +110,8 @@ describe('Explore S2', () => {
     await mount();
     // Testte rota yok: sayfa /traces'te de çizili kalıp adresini geri yazar; ilk gidilen adres okunur.
     const push = vi.spyOn(window.history, 'pushState');
-    act(() => { [...rows()[0].querySelectorAll('button')][2].click(); });
+    const items = await menu(0);
+    act(() => { items[2].click(); });
     await settle();
     const to = new URL(String(push.mock.calls[0]?.[2]), 'http://x');
     push.mockRestore();

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEscLayer } from '@/lib/escLayer';
 import { Button, MenuItem } from '@/components/ui';
+import { useT } from '@/lib/i18n';
 import { historyItemView, type QueryHistoryEntry } from './useQueryHistory';
 
 // RecentQueries (v0.9.849) — "Son sorgular ▾".
@@ -27,6 +28,7 @@ export function RecentQueries({ history, onApply }: {
   history: QueryHistoryEntry[];
   onApply: (search: string) => void;
 }) {
+  const tn = useT();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -59,15 +61,15 @@ export function RecentQueries({ history, onApply }: {
       <Button variant="secondary" size="sm"
         aria-haspopup="menu" aria-expanded={open}
         onClick={() => setOpen(o => !o)}
-        title="Bu tarayıcıda en son çalıştırdığın sorgular — tıkla, aynen geri yükle">
-        ⟲ Son sorgular ▾
+        title={tn('exploreP.recent.tip')}>
+        {tn('exploreP.recent')} ▾
       </Button>
       {/* v0.10.927 — satırlar SEÇİM değil EYLEM (tık = sorguyu geri yükle):
           listbox/option değil menu/MenuItem. Hover + klavye odağı `.menuitem`
           CSS'inden (JS-hover kalktı), geri yüklenemeyen kayıt `:disabled`
           (soluk + not-allowed). İki sütun `.menuitem-label` içinde. */}
       {open && (
-        <div role="menu" aria-label="Son sorgular"
+        <div role="menu" aria-label={tn('exploreP.recent')}
           style={{
             position: 'absolute', top: '100%', right: 0, zIndex: 'var(--z-dropdown)', marginTop: 4,
             minWidth: 320, maxWidth: 560,
@@ -80,7 +82,7 @@ export function RecentQueries({ history, onApply }: {
               disabled={!it.search}
               title={it.search
                 ? it.title
-                : `${it.title}\n(bu kayıt geri yüklenemiyor — eski/bozuk biçim)`}
+                : `${it.title}\n(${tn('exploreP.recent.broken')})`}
               onClick={() => { if (it.search) { setOpen(false); onApply(it.search); } }}>
               <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
                 <span style={{

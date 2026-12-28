@@ -14,7 +14,7 @@ import { errorTone } from '@/lib/format/tone';
 import { fmtNum } from '@/lib/utils';
 import { t, tf, useLang } from '@/lib/i18n';
 import type { FilterExpr } from '@/lib/types';
-import { effectiveFilters, hasGroupedFilter, type BuilderQuery } from './model';
+import { effectiveFilters, hasGroupedFilter, pinnedService, type BuilderQuery } from './model';
 import type { SourceTarget } from './sourceHref';
 import {
   compareErrorText, compareParams, dimLabels, dimRows, dimValue, dimsCSV, entryOnly, errorRate, headParams,
@@ -235,7 +235,7 @@ export default function DimsView({
           {cmp.isError && <Button variant="outline" size="xs" onClick={() => { void cmp.refetch(); }}>{t('exploreP.dims.partial.retry', lang)}</Button>}
         </div>
       )}
-      {ab && <AbBar ab={ab} onChange={onAb} onClose={onAbClose} />}
+      {ab && <AbBar ab={ab} service={pinnedService(q)} onChange={onAb} onClose={onAbClose} />}
       {trust && emptySide.length === 0 && (
         <div className="explore-band is-warn" role="note" data-testid="ab-trust">
           <span><b>{t('exploreP.ab.trust', lang)}</b> {t(`exploreP.ab.trust.${trust}`, lang)}</span>

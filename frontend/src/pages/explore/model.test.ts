@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
-  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation,
+  blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, durationOf, withDuration, effectiveFilterGroup, narrowGroup, querySignature, serviceContext, serviceOfFilters,
   seriesGroupLabel, dimensionLabels, queryDesc, queryUnit, compareOffsetNs, compareLabel,
   duplicateQueryAt, MAX_QUERIES,
   type BuilderQuery, type ExploreCompare, vizDisabledFor } from './model';
-import type { FilterExpr } from '@/lib/types';
+import type { FilterExpr, FilterGroup } from '@/lib/types';
 
 // explore-v2 Phase-3 — pins the exemplar-eligibility gate and the SLO/deploy
 // service-pin extraction. exemplarDescriptor mirrors the backend planner
@@ -97,6 +97,66 @@ describe('pinnedService / pinnedOperation', () => {
   it('operation pin from a single name = chip', () => {
     expect(pinnedOperation(q({ filters: [f('name', 'GET /cart')] }))).toBe('GET /cart');
     expect(pinnedOperation(q({}))).toBe('');
+  });
+});
+
+describe('serviceOfFilters / serviceContext — önerilerin servisi', () => {
+  const kind = f('kind', 'server');
+  it('tek "=" servis çipi; birden çok ya da başka işleçte yok', () => {
+    expect(serviceOfFilters([f('resource.service.name', 'cart'), kind])).toBe('cart');
+    expect(serviceOfFilters([f('service.name', 'cart'), f('service.name', 'pay')])).toBe('');
+    expect(serviceOfFilters([f('service.name', 'cart', '!=')])).toBe('');
+  });
+  it('servis süzgeçlerin başına bir kez eklenir', () => {
+    expect(serviceContext('cart', [kind])).toEqual([f('service.name', 'cart'), kind]);
+    expect(serviceContext('cart', [f('service.name', 'cart')])).toEqual([f('service.name', 'cart')]);
+    expect(serviceContext('', [kind])).toEqual([kind]);
+  });
+});
+
+describe('durationOf / withDuration — Süre alanı', () => {
+  const kind = f('kind', 'server');
+  it('duration_ms sınırlarını yazar, değiştirir, kaldırır; öteki süzgeçler durur', () => {
+    const next = withDuration(q({ filters: [kind] }), { min: '500', max: '' });
+    expect(next.filters).toEqual([f('duration_ms', '500', '>='), kind]);
+    expect(durationOf(next)).toEqual({ min: '500', max: '' });
+    expect(withDuration(next, { min: '100', max: '900' }).filters).toEqual([f('duration_ms', '100', '>='), f('duration_ms', '900', '<='), kind]);
+    expect(withDuration(next, { min: '', max: '' }).filters).toEqual([kind]);
+  });
+  it('özet tablo süreye göre süzemez: sorgu ham kayda iner', () => {
+    expect(exemplarDescriptor(withDuration(q({ agg: 'p95', scope: 'cart' }), { min: '500', max: '' }))).toBeNull();
+  });
+  it('kökü VEYA olan grupta alan çizilmez', () => {
+    expect(durationOf(q({ filterGroup: { join: 'OR', filters: [kind] } }))).toBeNull();
+  });
+});
+
+describe('operationOf / withOperation — Operasyon alanı', () => {
+  const kind = f('kind', 'server');
+  it('seçim `name =` süzgecidir; özet tablo yolu ve SLO eşleşmesi sürer', () => {
+    const next = withOperation(q({ agg: 'p95', scope: 'cart', filters: [kind] }), 'GET /cart');
+    expect(next.filters).toEqual([f('name', 'GET /cart'), kind]);
+    expect(operationOf(next)).toBe('GET /cart');
+    expect(pinnedOperation(next)).toBe('GET /cart');
+    expect(exemplarDescriptor(next)!.filters).toEqual({ 'service.name': 'cart', name: 'GET /cart', kind: 'server' });
+  });
+  it('yeni seçim eskisinin yerine geçer, boş seçim kaldırır; diğer süzgeçler durur', () => {
+    const one = q({ filters: [f('operation', 'GET /a'), kind] });
+    expect(operationOf(one)).toBe('GET /a');
+    expect(withOperation(one, 'GET /b').filters).toEqual([f('name', 'GET /b'), kind]);
+    expect(withOperation(one, '').filters).toEqual([kind]);
+  });
+  it('eşitlik dışı ya da birden çok ad alanda görünmez', () => {
+    expect(operationOf(q({ filters: [f('name', 'GET', 'LIKE')] }))).toBe('');
+    expect(operationOf(q({ filters: [f('name', 'a'), f('name', 'b')] }))).toBe('');
+  });
+  it('AND grupta gruba da yazılır; kökü OR olan grupta alan yok', () => {
+    const nested = q({ filterGroup: { join: 'AND', filters: [kind], groups: [{ join: 'OR', filters: [f('http.route', '/a'), f('http.route', '/b')] }] } });
+    const next = withOperation(nested, 'GET /cart');
+    expect(next.filterGroup!.filters).toEqual([f('name', 'GET /cart'), kind]);
+    expect(next.filterGroup!.groups).toEqual(nested.filterGroup!.groups);
+    expect(querySignature(next, 0)).not.toBe(querySignature(nested, 0));
+    expect(operationOf(q({ filterGroup: { join: 'OR', filters: [kind] } }))).toBeNull();
   });
 });
 
@@ -373,5 +433,38 @@ describe('exemplarDescriptor — apdex özet yoluna gitmez (Y8)', () => {
   it('apdex → null, per_min → özet', () => {
     expect(exemplarDescriptor(q({ agg: 'apdex', metric: '' }))).toBeNull();
     expect(exemplarDescriptor(q({ agg: 'per_min', metric: '' }))).not.toBeNull();
+  });
+});
+
+// Kök VEYA: servis çipi yan yana yazılınca bütün servisler sayıya giriyordu.
+// Tarif değil ANLAM sınanır: grup küçük bir kayıt kümesinde değerlendirilir.
+describe('narrowGroup — daraltma her zaman VE', () => {
+  type Rec = Record<string, string>;
+  const leaf = (r: Rec, x: FilterExpr) => r[x.k] === x.v[0];
+  // Sunucudaki kural: tek seviye alt grup, kendi alt grupları okunmaz.
+  const sub = (r: Rec, g: FilterGroup) => (g.join === 'OR' ? g.filters.some(x => leaf(r, x)) : g.filters.every(x => leaf(r, x)));
+  const hit = (r: Rec, g: FilterGroup) => {
+    const parts = [...g.filters.map(x => leaf(r, x)), ...(g.groups ?? []).filter(s => s.filters.length).map(s => sub(r, s))];
+    return g.join === 'OR' ? parts.some(Boolean) : parts.every(Boolean);
+  };
+  const bits = ['0', '1'];
+  const recs: Rec[] = ['cart', 'pay'].flatMap(s => bits.flatMap(p => bits.flatMap(x => bits.map(y => ({ 'service.name': s, p, x, y })))));
+  const P = f('p', '1'), X = f('x', '1'), Y = f('y', '1');
+  const groups: [string, FilterGroup][] = [
+    ['VEYA', { join: 'OR', filters: [P, X] }],
+    ['VEYA + VE alt grubu', { join: 'OR', filters: [P], groups: [{ join: 'AND', filters: [X, Y] }] }],
+    ['VEYA + VEYA alt grubu', { join: 'OR', filters: [], groups: [{ join: 'OR', filters: [X, Y] }, { join: 'AND', filters: [P, Y] }] }],
+    ['VE + VEYA alt grubu', { join: 'AND', filters: [P], groups: [{ join: 'OR', filters: [X, Y] }] }],
+  ];
+  it.each(groups)('%s: yalnız seçili servis, grubun kendi koşulu aynen', (_n, g) => {
+    const out = effectiveFilterGroup(q({ scope: 'cart', filterGroup: g }))!;
+    for (const r of recs) expect(hit(r, out), JSON.stringify(r)).toBe(r['service.name'] === 'cart' && hit(r, g));
+  });
+
+  it('boş kurucu satırı seçeneği genişletmez; boş grupta yalnız servis kalır', () => {
+    const blank = f('', '');
+    const out = narrowGroup({ join: 'OR', filters: [blank], groups: [{ join: 'AND', filters: [X, blank] }] }, [f('service.name', 'cart')]);
+    expect(out.groups).toEqual([{ join: 'AND', filters: [f('service.name', 'cart'), X] }]);
+    expect(narrowGroup({ join: 'OR', filters: [blank] }, [f('service.name', 'cart')]).filters).toEqual([f('service.name', 'cart')]);
   });
 });
