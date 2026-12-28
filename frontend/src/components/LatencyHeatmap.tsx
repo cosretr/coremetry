@@ -3,6 +3,7 @@ import type { LatencyHeatmap as Heatmap } from '@/lib/types';
 import { fmtSmart } from '@/lib/chartFmt';
 import { chartMonoFont } from '@/lib/chart/resolveVar';
 import { fmtClock, fmtPct } from '@/lib/utils';
+import { t, tf, useLang } from '@/lib/i18n';
 import { useThemeTick } from '@/lib/useThemeTick'; // v0.10.505 (D8)
 import { DEFAULT_RAMP_TOKENS, densityRamp, heatmapTimeLabel, type RampTokens } from '@/lib/chart/heatmapRamp';
 // v0.9.948 (UX denetimi D5 / Ö26) — paylaşılan crosshair kanalı.
@@ -131,6 +132,7 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
   // (paylaşılan imleç izinin emsali), imleç her karede canvas boyatmaz.
   overlay?: HeatmapOverlay;
 }) {
+  const lang = useLang();
   const themeTick = useThemeTick(); // v0.10.505 (D8) — tema değişiminde rampa yeniden çözülür
   const containerRef = useRef<HTMLDivElement>(null);
   // v0.9.948 (D5/Ö26) — KARDEŞ GRAFİKLERİN imleç zamanı (unix sn; null =
@@ -290,7 +292,9 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
       const spanNs = cols > 1 ? data.times[cols - 1] - data.times[0] : 0;
       const xPos = [0, Math.floor(cols / 2), cols - 1];
       for (const i of xPos) {
-        const x = padL + i * cellW + cellW / 2;
+        const last = cols > 2 && i === cols - 1; // son etiket sağa yaslı: kenarda kırpılmaz
+        ctx.textAlign = last ? 'right' : 'center';
+        const x = last ? padL + plotW : padL + i * cellW + cellW / 2;
         ctx.fillText(heatmapTimeLabel(data.times[i], spanNs), x, height - padB + 4);
       }
     };
@@ -477,7 +481,7 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
   // surface a small tag so the operator knows the cell counts
   // are extrapolated (×1/samplingRate). Shape stays accurate.
   const samplingRate = data.samplingRate ?? 1;
-  const sampledTag = samplingRate < 1 ? `Sampled at ${fmtPct(samplingRate * 100, 0)}` : null;
+  const sampledTag = samplingRate < 1 ? tf('hm.sampled', lang, { pct: fmtPct(samplingRate * 100, 0) }) : null;
 
   return (
     <div ref={containerRef}
@@ -492,7 +496,7 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
           color: 'var(--warn)',
           pointerEvents: 'none',
           fontFamily: 'var(--font-mono)',
-        }} title="Wide windows are hash-sampled by trace_id to keep the query under the execution cap; cell counts are estimated by multiplying back up.">
+        }} title={t('hm.sampledTip', lang)}>
           {sampledTag}
         </div>
       )}
@@ -587,34 +591,21 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
       )}
       {/* v0.10.505 (D8) — yoğunluk lejantı: rampanın beş dolu durağı,
           az → çok; tema tokenlarından (canvas ile aynı densityRamp). */}
-      <div aria-hidden="true" style={{
-        position: 'absolute', bottom: 6, left: 60, zIndex: 4,
-        display: 'inline-flex', alignItems: 'center', gap: 3,
-        fontSize: 10, color: 'var(--text3)', pointerEvents: 'none',
-        fontFamily: 'var(--font-mono)',
-      }} title="Hücre yoğunluğu (log ölçek): az → çok">
-        <span>az</span>
-        {densityRamp(resolveRampTokens()).slice(1).map((c, i) => (
-          <span key={i} style={{ width: 10, height: 8, background: c, borderRadius: 1, display: 'inline-block' }} />
-        ))}
-        <span>çok</span>
+      <div className="hm-legend">
+        <span className="hm-legend__scale" title={t('hm.densityTip', lang)}>
+          <span>{t('hm.few', lang)}</span>
+          {densityRamp(resolveRampTokens()).slice(1).map((c, i) => (
+            <span key={i} aria-hidden="true" className="hm-legend__stop" style={{ background: c }} />
+          ))}
+          <span>{t('hm.many', lang)}</span>
+        </span>
+        {/* Yalnız sıra dışı hücre varken; sessiz harita gürültü taşımaz. */}
+        {statsRef.current.outliers.size > 0 && (
+          <span className="cell-warn" title={tf('hm.outlierTip', lang, { z: OUTLIER_Z })}>
+            {tf('hm.outliers', lang, { n: statsRef.current.outliers.size })}
+          </span>
+        )}
       </div>
-      {/* Outlier legend — only renders when at least one outlier
-          is painted, so quiet heatmaps don't carry visual noise.
-          Sits bottom-right; mirrors the sampledTag's top-right slot. */}
-      {statsRef.current.outliers.size > 0 && (
-        <div style={{
-          position: 'absolute', bottom: 6, right: 6, zIndex: 4,
-          fontSize: 10, padding: '2px 6px', borderRadius: 10,
-          background: 'color-mix(in srgb, var(--warn) 10%, transparent)',
-          border: '1px solid color-mix(in srgb, var(--warn) 40%, transparent)',
-          color: 'var(--warn)',
-          pointerEvents: 'none',
-          fontFamily: 'var(--font-mono)',
-        }} title={`Cells with z-score ≥ ${OUTLIER_Z} (count > mean + ${OUTLIER_Z}σ over non-empty cells)`}>
-          {statsRef.current.outliers.size} outlier{statsRef.current.outliers.size === 1 ? '' : 's'}
-        </div>
-      )}
     </div>
   );
 }

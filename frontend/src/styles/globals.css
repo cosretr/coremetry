@@ -4820,6 +4820,11 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .trl-hstat-l { font-size: 9px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px; }
 a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; font-size: 12px; text-decoration: none; border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--accent2); background: var(--bg2); }
 .trl-strip { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+.trl-vol { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 8px; }
+.hm-legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 0 56px; font-size: var(--fs-2xs); color: var(--text3); }
+.hm-legend__scale { display: inline-flex; align-items: center; gap: 3px; }
+.hm-legend__stop { width: 10px; height: 8px; border-radius: 1px; }
+.trl-heat-note { margin: 6px 2px 0; font-size: var(--fs-2xs); }
 .trl-strip--skel { margin-bottom: 8px; height: 182px; display: flex; align-items: center; justify-content: center; position: relative; }
 .trl-strip--skel.is-collapsed { height: 40px; }
 .trl-strip--lat { margin-bottom: 10px; }

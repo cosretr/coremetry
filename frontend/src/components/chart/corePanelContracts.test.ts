@@ -865,7 +865,7 @@ describe('CorePanel vurgu kanalı SİLİNDİ (v0.9.799)', () => {
 
   it('renk yine TEK saf çekirdekten — üç okuma yeri de seriesRoleColor', () => {
     expect(src).toMatch(
-      /import \{ seriesRoleColor, type SeriesRole \} from '@\/lib\/chart\/seriesRole'/);
+      /import \{ panelSeriesColors, seriesRoleColor, type SeriesRole \} from '@\/lib\/chart\/seriesRole'/);
     // Üç çağrı: config lineColor + tooltip satırı + lejant swatch'ı.
     // v0.10.290 — üçüncü okuma yeri (lejant swatch'ı) PanelLegend.tsx'te.
     expect((src.match(/seriesRoleColor\(/g) ?? []).length).toBe(2);

@@ -22,7 +22,7 @@
 // `var(--err)` / `var(--ok)` olarak bildiriyor: çözülen değer üç temada
 // birebir aynı (corePanelContracts.test.ts zinciri çözüp çiviliyor).
 
-import { seriesColor } from '@/lib/chartFmt';
+import { seriesColor, seriesColorsFor } from '@/lib/chartFmt';
 
 export type SeriesRole = 'data' | 'error' | 'success' | 'muted';
 
@@ -33,6 +33,18 @@ export function seriesRoleColor(label: string, role: SeriesRole = 'data'): strin
     case 'muted':   return 'var(--text3)';
     case 'data':    return seriesColor(label);
   }
+}
+
+/** Panelin mantıksal sıradaki renkleri. Rengi verilmemiş veri serileri panel içinde ÇAKIŞMASIZ yuva
+ *  alır (iki rota aynı renk olmaz; 8 yuvadan sonrası seriesDash ile ayrılır). Adlar sıralanarak
+ *  atanır: aynı seri kümesi, değere göre sıra değişse de aynı renkleri alır. */
+export function panelSeriesColors(
+  names: readonly string[], roles?: readonly (SeriesRole | undefined)[], colors?: readonly (string | undefined)[],
+): string[] {
+  const roleOf = (i: number) => roles?.[i] ?? 'data';
+  const free = names.filter((_, i) => !colors?.[i] && roleOf(i) === 'data');
+  const slots = seriesColorsFor([...new Set(free)].sort());
+  return names.map((n, i) => colors?.[i] ?? (roleOf(i) === 'data' ? slots.get(n) : undefined) ?? seriesRoleColor(n, roleOf(i)));
 }
 
 // v0.9.799 — seriesLineColor (v0.9.798'in vurgu sarmalayıcısı) SİLİNDİ.

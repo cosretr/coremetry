@@ -19454,3 +19454,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   yazısı farklı; şimdi birleştirmek bayrak kapalıyken de görünümü değiştirirdi. Yeni kabukta ikisi aynı görünür;
   birleşme klasik görünüm emekli olunca (dilim 10) yapılır. `uiImportRatchet` tavanları bu yüzden inmedi.
 - CSS bütçesi 56 → 60 KB ("bütçeye takılma büyüyebilir dosyalar").
+
+## 2026-12-29 — Sade tema dilim 5: grafikler
+- Bir panelde rengi verilmemiş veri serileri çakışmasız yuva alır (`panelSeriesColors`): sekiz seriye kadar iki rota
+  aynı renk olmaz. Atama ad sırasıyladır, değere göre sıra değişince renk değişmez. **Klasik temalarda da geçerli.**
+- /traces üst kartına "Isı haritası" sekmesi eklendi, Gecikme noktaları kaldı (karar 9a). Ham sorgu yalnız sekme
+  seçilince gider; giriş span'lerini sayar. Uygulanamayan süzgeç (arama metni, süre, birlikte servis, yalnız kök,
+  gruplu süzgeç) ekranda adıyla yazılır.
+- Eş imleç zaten vardı (`syncKey`), değişmedi.
+- **Operatör:** sayfa başlığı büyüktü ve yer kaplıyordu. Yeni kabukta 26 → 18 px, şerit yarıya indi.

@@ -45,7 +45,7 @@ import {
 } from '@/lib/chart/axisSize';
 import { IconButton } from '@/components/ui/IconButton';
 import { PanelLegend } from './PanelLegend';
-import { seriesRoleColor, type SeriesRole } from '@/lib/chart/seriesRole';
+import { panelSeriesColors, seriesRoleColor, type SeriesRole } from '@/lib/chart/seriesRole';
 import { visibleRangeStats } from '@/lib/chart/visibleStats';
 import { resolveLegendCollapsed, isAdditiveUnit } from '@/lib/chart/legendStats';
 import {
@@ -708,6 +708,9 @@ export function CorePanel({
   const yDecRef = useRef(yTickDecimals);
   yDecRef.current = yTickDecimals;
 
+  // Panel içi çakışmasız renkler (panelSeriesColors); çizim, tooltip ve lejant aynı diziyi okur.
+  // Her çizimde hesaplanır (ucuz); config yalnız değer değişince kurulur (deps'te join).
+  const lineCols = panelSeriesColors(aligned.names, roles, colors);
   const config = useMemo(() => {
     const theme = chartTheme();
     // v0.10.1102 — ölçüm fontu = @grafana/ui'nin eksene yazdığı font
@@ -856,7 +859,7 @@ export function CorePanel({
     const lineColors: string[] = [];
     drawOrder.forEach((i) => {
       const name = aligned.names[i];
-      lineColors[i] = resolveVar(colors?.[i] ?? seriesRoleColor(name, roles?.[i] ?? 'data'));
+      lineColors[i] = resolveVar(lineCols[i] ?? seriesRoleColor(name, roles?.[i] ?? 'data'));
       b.addSeries({
         scaleKey: rightAxis?.[i] ? 'y2' : 'y', theme,
         lineColor: lineColors[i],
@@ -1111,7 +1114,7 @@ export function CorePanel({
         const full = fullNameOf(framesRef.current[i]);
         return {
           label: full || label,
-          color: resolveVar(colors?.[i] ?? seriesRoleColor(label, roles?.[i] ?? 'data')),
+          color: resolveVar(lineCols[i] ?? seriesRoleColor(label, roles?.[i] ?? 'data')),
           value: v,
           // display processor varsa text'i o üretir; TooltipRow.text'i
           // model kurar ama biz biçimli metni unit alanına gömmüyoruz —
@@ -1176,7 +1179,7 @@ export function CorePanel({
     // çıktı: oluk uPlot'un size geri çağrısında ölçülür, config kimliğine
     // girmez (measuredAxisSize).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aligned.names.join(' '), roles?.join(), colors?.join(), syncKey, effLog, zeroBase, themeTick, overlaySig, xRange?.from, xRange?.to, viz, dashed?.join(','), embedded, rightSig, rightAxisLabel, plain, bridgeNullRuns]);
+  }, [aligned.names.join(' '), roles?.join(), lineCols.join(), syncKey, effLog, zeroBase, themeTick, overlaySig, xRange?.from, xRange?.to, viz, dashed?.join(','), embedded, rightSig, rightAxisLabel, plain, bridgeNullRuns]);
 
   // ── v0.9.793 — focusedLabel (lejant hover vurgusu) ───────────────────────
   //
@@ -1517,7 +1520,7 @@ export function CorePanel({
           stats={stats} vis={vis} onVisChange={setVis}
           focusName={focusName}
           onHover={(name, leaving) => setHoverName(n => (name !== null ? name : (n === leaving ? null : n)))}
-          roles={roles} colors={colors} dashes={plain ? undefined : seriesCueDashes(aligned.names.length, roles, dashed)} fullNames={frames.map(f => fullNameOf(f))}
+          roles={roles} colors={lineCols} dashes={plain ? undefined : seriesCueDashes(aligned.names.length, roles, dashed)} fullNames={frames.map(f => fullNameOf(f))}
           fmtCell={fmtCell} sumAdditive={sumAdditive} />
       )}
     </div>

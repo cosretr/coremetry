@@ -291,6 +291,7 @@ describe('/traces liste şablonu pini (FAZ 4)', () => {
         "button:Filter by deployment.environment",
         "button:Filter by http.method",
         "button:Filter by http.route",
+        "button:Heatmap",
         "button:Latency",
         "button:Next →",
         "button:Operationall▾",
