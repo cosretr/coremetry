@@ -19351,3 +19351,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Geri alma bayt bayttır;** değer bu arada değiştiyse yalnız ajanın eki çıkar. Java dosyası silinmez: ayarı onu gösteren servis dosya yoksa açılmaz.
 - Java agent (2.34.0) exe'ye gömülür, sunucu internete çıkmaz; exe ve paket yaklaşık 25 MB büyür.
 - **Bilinen:** OpenTelemetry Java agent uygulamanın başlatma satırını da gönderir (`process.command_args`). Süzülmez, belgede yazar.
+## 2026-12-28 — Metrics: trace'lerden istek, hata oranı ve p95
+- **Operatör:** "Metric gösterimi spanden ve span metrics chart grafikler iyi olur". Servis sayfası ve Explore bunları çiziyordu, Metrics sayfasında yoktu. Keşif'te üçüncü görünüm: "Trace'lerden".
+- **İki kaynak, toplanmaz:** collector'ın span metrics'i varsa o (örneklemeden önce sayar), yoksa Coremetry'nin sakladığı trace'ler. Hangisi olduğu ve trace'lerin örneklenmiş olabileceği ekranda yazar. İstek = giriş span'i (server + consumer), ikisinde de.
+- **Trace kaynağı yalnız hazır özetlerden** (`GET /api/metrics/span-red`, `spanmetrics_10s` / `spanmetrics_1m`): ham span'e düşmez. Özet cluster tutmaz; cluster seçiliyken "süzgeç uygulanmıyor" yazar. Özet pencerenin başını kapsamıyorsa verinin başladığı an yazar.
+- **p95 pahalı parça:** bütün servislerin toplam p95'i bu kaynakta çizilmez; p95 sıralaması en çok istek alan 200 aday arasında. Oran ve p95 sıralamasında en az istek eşiği `/api/spans/metric` ile aynı ayar.
+- **Collector kaynağı sıradan metrik:** karo Sorgu sekmesinde düzenlenebilir sorgu olarak açılır. Servis seçilmeden çok serili metrik kendiliğinden çizilmez (Grafikler'deki aynı sınır). Trace karosu Explore'da açılır.
+- **Yük ölçümü, trace kaynağı** (CI makinesi, tek düğümlü ClickHouse, yapay 1,2 milyon özet satırı: 2000 servis, 10 operasyon, 1 saat): bütün istek 46-64 ms, tek servis 26 ms. Satır başına tek süre vardı; prod'da digest büyük, p95 daha yavaş olur.
+- **Yük ölçümü, collector kaynağı** (yapay veri, tek düğümlü VM, 4 çekirdek, dakikada bir örnek; 2000 servis, 100 bin kova serisi, 1 saat): istek ve hata oranı 20-35 ms, p95 toplam ~0,3 sn, p95 servis başına ~0,4 sn. Tek serviste hepsi 1-2 ms.
+- Hata oranı formül olarak açılır (B / A * 100); yalnız formül görünürken üstte boş "Sonuç" paneli artık çizilmez.

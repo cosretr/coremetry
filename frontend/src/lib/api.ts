@@ -757,6 +757,9 @@ export const api = {
     get<MetricNameSearchResult>(withMetricSource(
       `/api/metrics/names?${qs({ service, q, limit, offset, cluster: opts?.cluster })}`, src), opts?.signal),
   // Keşif › Grafikler listesi: histogram parçaları tek satır, tür ve aile süzgeci sunucuda.
+  // Trace'lerden istek / hata oranı / p95: toplam + ilk 20 değer, tek istek.
+  metricsSpanRed: (p: { service?: string; by: string; rank: string; from: number; to: number; step: number }, signal?: AbortSignal) =>
+    get<import('./types').SpanREDResult>(`/api/metrics/span-red?${qs(p)}`, signal),
   metricsBrowse: (p: { q?: string; service?: string; kind?: string; family?: string; limit?: number; offset?: number; cluster?: string }, signal?: AbortSignal) =>
     get<import('./types').MetricsBrowseResult>(withMetricSource(`/api/metrics/browse?${qs(p)}`), signal),
   // v0.10.1837 — Metrics Explorer'ın sayfa başına BİR kez okuduğu yetenek

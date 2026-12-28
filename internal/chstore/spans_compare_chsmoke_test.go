@@ -267,7 +267,9 @@ func TestCHSmokeSpansCompareHighCardinality(t *testing.T) {
 		t.Errorf("grup sayısı %d", res.Total.Groups)
 	}
 
-	p, err := buildComparePlan(q, st.hasOpGroupCol, false, "max_memory_usage = 3000000")
+	// max_untracked_memory: varsayılanda iş parçacığı başına ilk 4 MiB sayılmaz,
+	// 3 MB sınırı aşılıp aşılmadığı iş parçacığı sayısına kalırdı.
+	p, err := buildComparePlan(q, st.hasOpGroupCol, false, "max_memory_usage = 3000000, max_untracked_memory = 1")
 	if err != nil {
 		t.Fatal(err)
 	}

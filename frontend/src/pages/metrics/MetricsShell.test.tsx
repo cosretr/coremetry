@@ -215,4 +215,13 @@ describe('MetricsShell', () => {
     expect(conv.disabled).toBe(true);
     expect(document.body.textContent).toContain("WITH şablonu builder'da gösterilemez");
   });
+
+  it('yalnız formül görünürken (hata oranı) boş bir Sonuç paneli çizilmez', async () => {
+    const q = (i: string) => ({ i, h: 1, m: 'http_requests_total', t: 'counter', fn: 'rate', a: 'sum' });
+    await mount(`/metrics?mx=${encodeURIComponent(JSON.stringify({ q: [q('A'), q('B'), { i: 'F1', k: 'f', x: 'B / A * 100', u: '%' }] }))}`);
+    expect(m.promql).toHaveLength(1);
+    expect(document.querySelectorAll('[data-testid="chart"]')).toHaveLength(1);
+    expect(document.body.textContent).toContain('ƒ F1');
+    expect(document.body.textContent).toContain('8 / 12 seri');
+  });
 });
