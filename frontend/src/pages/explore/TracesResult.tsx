@@ -4,7 +4,7 @@ import { readState } from '@/lib/readState';
 import { ColumnManager } from '@/components/ColumnManager';
 import { MAX_TRACE_EXTRA_COLS } from '@/lib/traceColumns';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
-import { Button } from '@/components/ui/Button';
+import { Button } from '@/components/shadcn/button';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { fmtNum, tsLong, rowClickHandlers } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
@@ -112,7 +112,7 @@ export function TracesResult({
             {LIMITS.map(x => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
           </NativeSelect>
         </label>
-        <Button variant="secondary" size="sm" disabled={n === 0} title={t('exploreP.trace.csvTip', lang)}
+        <Button variant="outline" size="sm" disabled={n === 0} title={t('exploreP.trace.csvTip', lang)}
           onClick={() => saveCSV(tracesCSV(dt.sortedRows, extraCols))}>⤓ CSV</Button>
       </div>
       <table {...dt.tableProps}>
