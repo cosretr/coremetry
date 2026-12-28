@@ -657,6 +657,29 @@ func (s *Store) GetEndpointsMV(ctx context.Context, q EndpointsQuery) ([]Endpoin
 	keySQL, keyArgs := endpointsKeyFilter(dimCol, q.BySignature, q.OnlyServices, q.OnlyPaths)
 	where += keySQL
 	args = append(args, keyArgs...)
+	if endpointsTwoStep(q) {
+		// Önce ucuz sıralama, sonra yalnız o anahtarların ayrıntısı
+		// (endpoints_top_keys.go). WHERE'in bağları sig + 2'den başlar.
+		var rankArgs []any
+		if q.BySignature {
+			rankArgs = append(rankArgs, opSigArgs()...)
+		}
+		rankArgs = append(append(rankArgs, args[len(rankArgs)+2:]...), q.Limit)
+		rankSQL := s.weighSQL(endpointsTopKeysSQL(pathProj, s.spanmetricsSourceFor(sourceMV), where,
+			endpointsOrderBy(q.Sort, q.Dir)), from, sourceMV)
+		svcs, paths, full, err := s.endpointsTopKeys(ctx, rankSQL, rankArgs, q.Limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(svcs) == 0 {
+			return []EndpointRow{}, nil
+		}
+		if !full {
+			topSQL, topArgs := endpointsKeyFilter(dimCol, q.BySignature, svcs, paths)
+			where += topSQL
+			args = append(args, topArgs...)
+		}
+	}
 	args = append(args, nBuckets, nBuckets, nBuckets, nBuckets, nBuckets, nBuckets, q.Limit)
 
 	exSlowCol, exErrCol := smExemplarStateCols(sourceMV)
