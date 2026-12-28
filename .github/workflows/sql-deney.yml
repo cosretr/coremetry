@@ -1,0 +1,50 @@
+# GEÇİCİ: SQL deneyi (windows-agent-sql dalı). PR'dan önce silinir.
+name: sql-deney
+on:
+  push:
+    branches: [windows-agent-sql]
+permissions:
+  contents: read
+concurrency:
+  group: sql-deney
+  cancel-in-progress: true
+jobs:
+  deney:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: hostagent
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: hostagent/go.sum
+      - name: IIS + ASP.NET 4.x
+        shell: pwsh
+        run: |
+          Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools, NET-WCF-HTTP-Activation45 | Out-Null
+          sqllocaldb versions
+          sqllocaldb info
+          Get-OdbcDriver | Select-Object Name, Platform | Format-Table
+          dotnet --list-sdks
+      - run: bash scripts/fetch-dotnet-auto.sh
+      - run: |
+          mkdir -p /c/CoremetryIT/bin
+          go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+      - env:
+          CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
+          CMA_IT_POOLS: '1'
+        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestSQLDeney$' ./cmd/coremetry-agent
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sql-deney
+          path: |
+            C:\CoremetryIIS\logs
+            C:\CoremetryIIS\data
+            C:\ProgramData\OpenTelemetry .NET AutoInstrumentation\logs
+          retention-days: 3
