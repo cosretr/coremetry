@@ -5079,6 +5079,31 @@ export interface MetricInfo {
   hiddenByRule?: boolean;
 }
 
+// GET /api/metrics/span-red (Go chstore/span_red_groups.go SpanREDResult aynası).
+export interface SpanREDLine {
+  key: string;
+  calls: number;
+  /** Saniyedeki istek; isteksiz adım 0. */
+  rate: number[];
+  /** Yüzde; isteksiz adım null. */
+  errorRate: (number | null)[];
+  p95Ms?: (number | null)[];
+}
+export interface SpanREDResult {
+  tier: string;
+  stepSeconds: number;
+  /** unix ns; çizgiler bununla hizalı. */
+  times: number[];
+  total: SpanREDLine;
+  groups: SpanREDLine[];
+  groupsTotal: number;
+  /** p95 sıralaması bu kadar aday arasında yapıldı. */
+  rankPool?: number;
+  minCalls?: number;
+  /** Veri pencerenin başını kapsamıyorsa başladığı an (unix ns). */
+  since?: number;
+}
+
 // GET /api/metrics/browse (Go metrics_browse.go browseResponse aynası).
 export interface MetricsBrowseRow {
   /** Sorgunun okuduğu ad (histogramda `_bucket` serisi). */

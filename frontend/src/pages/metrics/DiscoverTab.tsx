@@ -34,13 +34,16 @@ import { t, useLang } from '@/lib/i18n';
 import { readUrlParams } from '@/lib/urlParams';
 import { CARDINALITY_TOPN, cardinalityOptions } from './tileRun';
 import { BrowseCharts } from './BrowseCharts';
+import { SpanCharts } from './SpanCharts';
 import {
   applyBrowse, applyDiscover, BROWSE_URL, decodeDiscover, fmtCount, fmtShare, highCardinality, labelRows, metricRows, openInExplorerSearch, searchMatch,
-  type DiscoverKind, type DiscoverLabelRow, type DiscoverMetricRow,
+  type DiscoverKind, type DiscoverView, type DiscoverLabelRow, type DiscoverMetricRow,
 } from '@/lib/metricsExplorer/discover';
 
 const CARD_TTL = 10 * 60_000;
 const TOPN = CARDINALITY_TOPN;
+
+const VIEWS: DiscoverView[] = ['charts', 'spans', 'list'];
 
 const KIND_OPTS: { value: DiscoverKind; label: string }[] = [
   { value: 'all', label: 'Hepsi' }, { value: 'counter', label: 'Sayaç' }, { value: 'gauge', label: 'Gösterge' }, { value: 'histogram', label: 'Histogram' },
@@ -84,9 +87,11 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
   const [sp, setSearchParams] = useSearchParams();
   const p = decodeDiscover(sp);
   const set = (patch: Parameters<typeof applyDiscover>[1]) => setSearchParams(prev => applyDiscover(prev, patch), { replace: true });
-  const charts = readUrlParams(sp, BROWSE_URL).dview === 'charts' && !p.match && !p.label;
-  const setView = (dview: 'charts' | 'list') =>
-    setSearchParams(prev => applyBrowse(prev, dview === 'charts' ? { match: '', label: '' } : {}, { dview, dfam: '' }), { replace: true });
+  const { dview } = readUrlParams(sp, BROWSE_URL);
+  const view: DiscoverView = p.match || p.label ? 'list' : dview;
+  const charts = view !== 'list';
+  const setView = (v: DiscoverView) =>
+    setSearchParams(prev => applyBrowse(prev, v === 'list' ? {} : { match: '', label: '' }, { dview: v, dfam: '' }), { replace: true });
   const [search, setSearch] = useState(p.q);
   useEffect(() => { setSearch(p.q); }, [p.q]);
   const dq = useDebouncedValue(search.trim(), 300);
@@ -124,6 +129,8 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
   const seriesCounts = new Map((stats?.seriesCountByMetricName ?? []).map(e => [e.name, e.value]));
   const fd = focus.data;
   const values = fd && fd.supported ? fd.stats.seriesCountByFocusLabelValue : [];
+  // undefined = seri sayıları yüklenmedi: ağır metrik bilinmeden çizilmez.
+  const seriesOf = card.isLoading ? undefined : (name: string) => seriesCounts.get(name) ?? 0;
   const source = caps?.source === 'clickhouse' ? 'ClickHouse' : 'VictoriaMetrics';
   const tq = topq.data && topq.data.supported ? (topq.data.queries.topByAvgDuration.length ? topq.data.queries.topByAvgDuration : topq.data.queries.topByCount) : [];
 
@@ -132,8 +139,8 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <SegmentedControl<'charts' | 'list'> size="sm" aria-label={t('mxBrowse.view', lang)} value={charts ? 'charts' : 'list'} onChange={setView}
-        options={[{ value: 'charts', label: t('mxBrowse.view.charts', lang) }, { value: 'list', label: t('mxBrowse.view.list', lang) }]} />
+      <SegmentedControl<DiscoverView> size="sm" aria-label={t('mxBrowse.view', lang)} value={view} onChange={setView}
+        options={VIEWS.map(v => ({ value: v, label: t(`mxBrowse.view.${v}`, lang) }))} />
       <p className="text-sm">
         {stats ? (
           <>
@@ -158,9 +165,9 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
         </div>
       )}
 
-      {charts ? (
-        <BrowseCharts from={from} to={to} cluster={cluster} seriesOf={card.isLoading ? undefined : name => seriesCounts.get(name) ?? 0} />
-      ) : (
+      {view === 'charts' && <BrowseCharts from={from} to={to} cluster={cluster} seriesOf={seriesOf} />}
+      {view === 'spans' && <SpanCharts from={from} to={to} cluster={cluster} caps={caps} seriesOf={seriesOf} />}
+      {view === 'list' && (
       <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">

@@ -14,23 +14,32 @@ const GAP = 8;
 const PAD = 22; // yatay iç boşluk + kenarlık
 const TILE_CHART_HEIGHT = 64;
 
+export interface MiniChartGridProps {
+  children: (chartWidth: number) => ReactNode;
+  label: string;
+  /** En çok bu kadar sütun: az sayıda karo satırı doldurur. */
+  maxCols?: number;
+}
+
 /** Karo ızgarası; grafik genişliği bir kez, kaptan ölçülür (karo başına gözlemci yok). */
-export function MiniChartGrid({ children, label }: { children: (chartWidth: number) => ReactNode; label: string }) {
+export function MiniChartGrid({ children, label, maxCols }: MiniChartGridProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(TILE_MIN - PAD);
+  const [{ width, cols }, setSize] = useState({ width: TILE_MIN - PAD, cols: 1 });
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth;
-      const cols = Math.max(1, Math.floor((w + GAP) / (TILE_MIN + GAP)));
-      setWidth(Math.max(160, Math.floor((w - GAP * (cols - 1)) / cols) - PAD));
+      const n = Math.min(maxCols ?? Infinity, Math.max(1, Math.floor((w + GAP) / (TILE_MIN + GAP))));
+      const chart = Math.max(160, Math.floor((w - GAP * (n - 1)) / n) - PAD);
+      setSize(prev => (prev.width === chart && prev.cols === n ? prev : { width: chart, cols: n }));
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [maxCols]);
   return (
-    <div ref={ref} role="group" aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(min(258px,100%),1fr))] gap-2">
+    <div ref={ref} role="group" aria-label={label} className="grid grid-cols-[repeat(auto-fill,minmax(min(258px,100%),1fr))] gap-2"
+      style={maxCols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined}>
       {children(width)}
     </div>
   );
@@ -51,12 +60,14 @@ export interface MiniChartTileProps {
   peak?: number | null;
   unit?: string;
   domainMax?: number;
+  /** Grafik yüksekliği (px). */
+  height?: number;
   /** Grafik yerine çizilen durum (yükleniyor, veri yok, hata, ağır metrik). */
   state?: ReactNode;
   footer?: ReactNode;
 }
 
-export function MiniChartTile({ name, hint, color, href, onOpen, width, times, values, avg, peak, unit, domainMax, state, footer }: MiniChartTileProps) {
+export function MiniChartTile({ name, hint, color, href, onOpen, width, times, values, avg, peak, unit, domainMax, height = TILE_CHART_HEIGHT, state, footer }: MiniChartTileProps) {
   const lang = useLang();
   const navigate = useNavigate();
   const open = onOpen ?? (href ? () => { void navigate(href); } : undefined);
@@ -73,7 +84,7 @@ export function MiniChartTile({ name, hint, color, href, onOpen, width, times, v
         {href ? <Link to={href}>{label}</Link> : label}
       </Button>
       {state ?? (values && (
-        <Sparkline values={values} width={width} height={TILE_CHART_HEIGHT} color={color} title={name}
+        <Sparkline values={values} width={width} height={height} color={color} title={name}
           domainMax={domainMax && domainMax * 1.05} onClick={open}
           readout={i => (values[i] == null ? null : {
             title: tsShort(times[i]), rows: [{ label: name, color, value: fmtSmart(values[i]!, unit) }],

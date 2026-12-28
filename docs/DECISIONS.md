@@ -19341,3 +19341,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Boyutlar:** sayım ölçülerinde satırlar o sayıya göre seçilir (`rank`), pay sütunu eklendi; toplanabilir ölçüde grafik yığılır, tepesi genel toplamdır.
 - **Hazır görünümler** kayıtlılarla aynı "Görünümler ▾" menüsünde; sorgu satırının tamamını doldurur, seçili servisi korur.
 - **Ölçüm** (yapay 16,5 milyon span, 4 çekirdek; prod değil): sıçrama okuması servis seçiliyken 37 ile 210 ms, servissiz 0,6 ile 1,1 sn; Boyutlar tablosu 56 ile 196 ms ve 0,8 ile 1,4 sn.
+
+## 2026-12-28 — Metrics: trace'lerden istek, hata oranı ve p95
+- **Operatör:** "Metric gösterimi spanden ve span metrics chart grafikler iyi olur". Servis sayfası ve Explore bunları çiziyordu, Metrics sayfasında yoktu. Keşif'te üçüncü görünüm: "Trace'lerden".
+- **İki kaynak, toplanmaz:** collector'ın span metrics'i varsa o (örneklemeden önce sayar), yoksa Coremetry'nin sakladığı trace'ler. Hangisi olduğu ve trace'lerin örneklenmiş olabileceği ekranda yazar. İstek = giriş span'i (server + consumer), ikisinde de.
+- **Trace kaynağı yalnız hazır özetlerden** (`GET /api/metrics/span-red`, `spanmetrics_10s` / `spanmetrics_1m`): ham span'e düşmez. Özet cluster tutmaz; cluster seçiliyken "süzgeç uygulanmıyor" yazar. Özet pencerenin başını kapsamıyorsa verinin başladığı an yazar.
+- **p95 pahalı parça:** bütün servislerin toplam p95'i bu kaynakta çizilmez; p95 sıralaması en çok istek alan 200 aday arasında. Oran ve p95 sıralamasında en az istek eşiği `/api/spans/metric` ile aynı ayar.
+- **Collector kaynağı sıradan metrik:** karo Sorgu sekmesinde düzenlenebilir sorgu olarak açılır. Servis seçilmeden çok serili metrik kendiliğinden çizilmez (Grafikler'deki aynı sınır). Trace karosu Explore'da açılır.
+- **Yük ölçümü, trace kaynağı** (CI makinesi, tek düğümlü ClickHouse, yapay 1,2 milyon özet satırı: 2000 servis, 10 operasyon, 1 saat): bütün istek 46-64 ms, tek servis 26 ms. Satır başına tek süre vardı; prod'da digest büyük, p95 daha yavaş olur.
+- **Yük ölçümü, collector kaynağı** (yapay veri, tek düğümlü VM, 4 çekirdek, dakikada bir örnek; 2000 servis, 100 bin kova serisi, 1 saat): istek ve hata oranı 20-35 ms, p95 toplam ~0,3 sn, p95 servis başına ~0,4 sn. Tek serviste hepsi 1-2 ms.
+- Hata oranı formül olarak açılır (B / A * 100); yalnız formül görünürken üstte boş "Sonuç" paneli artık çizilmez.
