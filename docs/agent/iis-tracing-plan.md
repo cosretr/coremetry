@@ -238,6 +238,36 @@ Kod `internal/tracing/precheck.go`, `internal/netasm`, `internal/dotnetauto` (`s
 - **Görülmeyen:** `machine.config` ve üst klasörün `web.config`'i, `bin` dışından yüklenen ya da kodla seçilen kitaplık (`AssemblyResolve`,
   `probing`), birleştirilmiş (ILMerge) kitaplık, karıştırılmış (obfuscated) kod.
 
+## Yük ölçümü (2026-12-28)
+`TestWindowsTracingLoad`, elle başlatılan iş `IIS izleme yükü` (`.github/workflows/iis-load.yml`). Aynı uygulamanın izlenmeyen iki kopyası ve izlenen
+bir kopyası; her tur havuz soğuk açılır, sıra rastgele, makinede o an tek uygulama çalışır. Fark tur tur alınır, köşeli parantez %95 aralığıdır
+(bootstrap). İzlenmeyen iki kopyanın farkı ölçümün gürültüsüdür. windows-2022, 4 işlemci, 16 tur.
+
+| İzleme açıkken fark | 64 bit | 32 bit |
+|---|---|---|
+| açılışta ilk istek | 0,24 → 4,25 sn (+4,00 [3,99; 4,01]) | 0,21 → 2,66 sn (+2,45 [2,45; 2,45]) |
+| iş isteği (5 ms dış çağrı + hesap), ortanca | 6,65 → 6,77 ms (+0,15 [0,04; 0,20]) | 5,97 → 6,03 ms (+0,06 [0,05; 0,06]) |
+| aynı istek, p95 | 7,45 → 7,58 ms (+0,14 [0,02; 0,20]) | 6,44 → 6,50 ms (+0,06 [0,05; 0,07]) |
+| aynı istek, işlemci | 1,41 → 1,52 ms (+0,10 [0,07; 0,12]) | 0,90 → 0,97 ms (+0,08 [0,07; 0,08]) |
+| boş istek, işlemci | 0,39 → 0,46 ms (+0,07 [0,05; 0,10]) | 0,29 → 0,33 ms (+0,05 [0,05; 0,05]) |
+| boş isteğin tavanı (4 işlemci dolu) | %22 düşük | %20 düşük |
+| özel bellek (64 bitte çöp toplayıcının ayırdığı alana göre oynuyor) | +22 MB [11; 147] | +32 MB [26; 33] |
+| çalışma kümesi | +62 MB [62; 64] | +67 MB [66; 67] |
+
+- **Yükten fazlası yok:** iki bitte de 200 olmayan cevap 0, çökme ve kapanan havuz 0; 15 dakikalık sürekli yükte bellek iki kopyada da düz.
+- **Trace kaybı yok:** sabit yükte iş isteği başına 2, boş istek başına 1 span'in hepsi alıcıya vardı.
+- **Göndermenin payı** 6 turluk ikinci koşuda ölçüldü (64 bit): gönderme dahil iş isteğinde +0,10 ms [0,08; 0,11], boş istekte +0,10 ms [0,09; 0,11]
+  işlemci. Ajanın iki sürecinin payı istek başına 0,01–0,03 ms.
+- **Ağır olan tek yer açılış.** Süre bütünüyle işlemci zamanıdır: bileşen .NET Framework'ün hazır derlenmiş kodunu kapatır, uygulama ilk istekte
+  yeniden derler. Hazır kodu açmak çare değil, uygulama 500 veriyor (yukarıda). Büyük uygulamada daha uzun sürmesi beklenir.
+- **Çaresi ölçüldü, varsayılan değiştirilmedi:** havuz 20 istek/sn altında yeniden başlatıldı, 64 bit, 8'er kez. En uzun cevap izlemesiz 0,19 sn,
+  izlemeyle 4,4 sn (her yeniden başlamada 70 kadar istek 1 sn'yi geçti), izleme ve IIS ön yüklemesiyle 0,03 sn. Ön yükleme IIS'in Application
+  Initialization özelliğidir: havuzda `startMode="AlwaysRunning"`, sitede `preloadEnabled="true"`, `web.config`'te `<applicationInitialization>` ile
+  uygulamanın çok kod çalıştıran bir sayfası. Yeni süreç istekleri ancak o sayfa cevap verince alır.
+
+**Ölçülmeyen:** gerçek, büyük bir uygulama; veritabanı çağrısı (SQL izlemesi); aynı anda birkaç izlenen havuz; başka profiler ya da güvenlik ürünü;
+Windows Server 2016, 2019, 2025. Yük üreten program, ajan ve alıcı aynı makinedeydi: mutlak sayılar değil farklar okunmalıdır.
+
 ## Kabul (Windows entegrasyon testi)
 Seçili havuz: yazıda pid değişmez, komşu havuz değişmez → elle recycle → `aktif`, sahte OTLP alıcısında doğru
 `service.name` ve `iis.application_pool` → seçimden çıkar → pid değişmez, değişkenler yok, koruma var → elle recycle ve

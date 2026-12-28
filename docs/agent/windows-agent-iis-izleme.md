@@ -219,6 +219,22 @@ Seçilmeyen süreçlerin örnekleri bellekte hemen atılır; diske ya da dosyaya
 - Ajan servisi başlarken, sonraki `profile` komutu, `disable` ve `uninstall` de kalan oturumu kapatır ve Windows'un yedek dosyasını siler.
 - Elle kapatmak için: `logman stop Coremetry-Profiler -ets`.
 
+## Yükü
+
+Ölçülen (küçük test uygulaması, windows-2022): istek başına 0,1 ms kadar işlemci süresi, havuz başına 60–70 MB bellek, 15 dakikalık yükte
+hata ve bellek artışı yok. Ağır olan yer açılıştır: havuz yeniden başlayınca ilk istek 0,2 saniye yerine 2,5–4 saniye sürdü, büyük uygulamada daha
+uzun sürebilir. Kullanıcı bunu beklemesin diye IIS'in ön yüklemesini açın (Application Initialization özelliği kurulu olmalı):
+
+1. Havuzda **Start Mode**: `AlwaysRunning`.
+2. Sitede **Preload Enabled**: `True`.
+3. `web.config`'te, `<system.webServer>` içinde, uygulamanın çok kod çalıştıran ve bir şey değiştirmeyen bir sayfası:
+
+```xml
+<applicationInitialization doAppInitAfterRestart="true"><add initializationPage="/sayfa" /></applicationInitialization>
+```
+
+Bu ayarları ajan yazmaz. Yazınca IIS havuzu ya da uygulamayı yeniden başlatabilir, sakin bir saatte yapın. Ölçümün tamamı: `iis-tracing-plan.md`, "Yük ölçümü".
+
 ## Bilinen sınırlar
 
 - Ajan elle yükseltilirken (`uninstall`, `install`) değişkenler silinip yeniden yazılır; Coremetry paketiyle yükseltmede yerlerinde kalır. Havuzlar bir sonraki yeniden başlamaya kadar

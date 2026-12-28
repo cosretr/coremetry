@@ -19188,6 +19188,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Span paneli "Top methods" yalnız `cpu` toplar** ve profili pod adıyla eşler (`k8s.pod.name`, `host.name`; büyük/küçük harf ve alan adı farkı sayılmaz). Adı olmayan profil ya da span'de pod'a bakılmaz.
 - `/ingest` kimliksiz kalır (operatör); ingest rolü olmayan pod 501 döner.
 
+## 2026-12-28 — Windows ajanı: izlemenin yükü ölçüldü, varsayılan değişmedi
+- **Operatör:** "Önce yükü ölç", "IIS'te biraz overhead kabul edilebilir". İstek başına yük küçük, hata ve bellek artışı yok; ağır olan tek yer açılıştır (ilk istek 0,2 → 2,5–4 sn).
+- **Çare IIS ön yüklemesi**, belgelendi; ajan yazmaz (uygulamanın sayfasını seçmek gerekir, karar operatörün). Elenen: hazır derlenmiş kodu açmak, uygulama 500 veriyor.
+- Ölçüm elle başlatılan bir iş (`IIS izleme yükü`), CI'ı tutmaz. Sayılar: `docs/agent/iis-tracing-plan.md`, "Yük ölçümü".
+
 ## 2026-12-28 — Windows ajanı: IIS uygulamasına yazmadan önce uyum bakılır, OpenTelemetry çekirdeği GAC'a konmaz
 - **Operatör:** "Ön kontrolü yaz". Amaç: ajan IIS'te çalışan uygulamayı bozmasın.
 - **Gerçek IIS'te bulunan hata:** paket GAC'a konunca, kendi eski OpenTelemetry'sini taşıyan uygulama **izlenmese de** 500 veriyordu (her 1.x sürümü kendini `1.0.0.0`
