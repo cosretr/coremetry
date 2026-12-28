@@ -297,6 +297,8 @@ export interface CorePanelProps {
   // onExpandClick. Sürükleme (>5px) ve çift-tık (zoom-geri) elenir —
   // onExpandClick'in 250ms bekleme koruması bucket-tık için de geçerli.
   onBucketClick?: (fromNs: number, toNs: number) => void;
+  /** Köşedeki ipucu; verilmezse "tık → örnek trace", boş dize gizler. */
+  bucketClickHint?: string;
   // v0.9.745 (Explore v2) — KONTROLLÜ görünürlük modu: Explore'da lejant
   // GroupTable'dadır; hiddenNames verildiğinde iç lejant durumu değil BU
   // küme görünürlüğün kaynağıdır (ada göre). hideLegend iç tabloyu
@@ -393,7 +395,7 @@ export function CorePanel({
   title, ariaLabel, data, height = 200, roles, colors, onZoom, onZoomReset, syncKey, logScale, zeroBase, storageKey, legendDefaultOpen,
   thresholds, regions, queryText,
   defaultHidden, xRange, note, onExpandClick, exemplars, onExemplarClick, onRegionClick, regionClickHint,
-  onBucketClick, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
+  onBucketClick, bucketClickHint, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
   focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain, bridgeNullRuns,
 }: CorePanelProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -1477,12 +1479,12 @@ export function CorePanel({
             rozetinin v2 karşılığı; dil ve token'lar panelin note satırıyla
             aynı (10px / var(--text3)), imleç zaten pointer. pointerEvents
             none: rozet kendi üstündeki tıkı yutmaz. */}
-        {onBucketClick && data.state === 'ready' && (
+        {onBucketClick && bucketClickHint !== '' && data.state === 'ready' && (
           <div style={{
             position: 'absolute', top: 2, right: 6, zIndex: 6,
             fontSize: 10, color: 'var(--text3)', pointerEvents: 'none', opacity: 0.75,
           }}>
-            tık → örnek trace
+            {bucketClickHint ?? <>tık → örnek trace</>}
           </div>
         )}
         {data.state === 'loading' && <Spinner />}

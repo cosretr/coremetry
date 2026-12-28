@@ -316,3 +316,77 @@ func TestSpansContributionFallback(t *testing.T) {
 		t.Errorf("yarım sonuç: %v %v", out, err)
 	}
 }
+
+func mustBefore(t *testing.T, measure string, weighted bool) contributionPlan {
+	t.Helper()
+	p, err := buildContributionPlan(SpansContributionQuery{Measure: measure, SpansCompareQuery: SpansCompareQuery{
+		Before: true, From: compareFrom, To: compareTo}}, true, weighted, "max_memory_usage = 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// "Hemen öncesi": iki bitişik eşit pencere tek taramada, sınır tek an.
+func TestSpansContributionBefore(t *testing.T) {
+	for measure, m := range map[string]string{
+		ContributionDuration: "sumIf(duration, in_b) AS m_b",
+		ContributionCount:    "countIf(in_b) AS m_b",
+		ContributionErrors:   "countIf(in_b AND status_code = 'error') AS m_b",
+	} {
+		p := mustBefore(t, measure, false)
+		sql, args := p.sql([]int{0, 1, 2, 3, 4})
+		if n := countPlaceholders(sql); n != len(args) {
+			t.Errorf("%s: %d yer tutucu, %d bağ", measure, n, len(args))
+		}
+		for _, must := range []string{"(time < ?) AS in_a", "(time >= ?) AS in_b", m, "time >= ? AND time <= ?", "max_execution_time = 25"} {
+			if !strings.Contains(sql, must) {
+				t.Errorf("%s: %q yok", measure, must)
+			}
+		}
+		if strings.Contains(sql, "(in_a OR in_b)") {
+			t.Errorf("%s: gereksiz taraf koşulu", measure)
+		}
+		// Hatalılar yalnız süre ortalamasında dışarıda kalır; sayımda sayılır.
+		if got := strings.Contains(sql, "status_code != 'error'"); got != (measure == ContributionDuration) || (p.population() == "success") != got {
+			t.Errorf("%s: başarılı süzgeci=%v, nüfus=%s", measure, got, p.population())
+		}
+		if from := p.args[0]; from != compareFrom.Add(-compareTo.Sub(compareFrom)) || p.args[1] != compareTo || args[0] != compareFrom || args[1] != compareFrom {
+			t.Errorf("%s: pencere %v, sınır %v %v", measure, p.args[:2], args[0], args[1])
+		}
+	}
+	if sql, _ := mustBefore(t, ContributionCount, true).sql([]int{0}); !strings.Contains(sql, "sumIf("+rawWeight+", in_b) AS m_b") {
+		t.Error("düzeltme açıkken istek sayısı ağırlıklı değil")
+	}
+	for name, q := range map[string]SpansContributionQuery{
+		"taraflarla":         {Measure: ContributionDuration, SpansCompareQuery: SpansCompareQuery{Before: true, A: contribA, From: compareFrom, To: compareTo}},
+		"öncesi yokken adet": {Measure: ContributionCount, SpansCompareQuery: SpansCompareQuery{A: contribA, B: contribB, From: compareFrom, To: compareTo}},
+	} {
+		if _, err := buildContributionPlan(q, true, false, ""); !errors.Is(err, ErrSpansCompareInput) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Sayımda katkı düz farktır; toplamı farkı verir, sıfırdan başlayan artış da ölçülür.
+func TestSpansContributionAdditive(t *testing.T) {
+	p := mustBefore(t, ContributionErrors, false)
+	raw := []contributionRaw{}
+	for d := range p.all {
+		raw = append(raw, rawOf(d, []cell{{"x", 5000, 10, 5000, 910}, {"y", 3000, 20, 3000, 120}, {"az", 5, 0, 20, 3}})...)
+	}
+	res := p.assemble(SpansContributionResult{}, raw)
+	if *res.A.Value != 30 || *res.B.Value != 1033 || *res.Difference != 1003 || res.Population != "all" {
+		t.Fatalf("%+v %+v %v", res.A, res.B, *res.Difference)
+	}
+	for _, d := range res.Dims {
+		if r := d.Rows[0]; r.Value != "x" || r.Contribution != 900 || r.Own != nil || dimSum(d) != 1003 {
+			t.Errorf("%s: %+v, toplam %v", d.Key, r, dimSum(d))
+		}
+	}
+	c := mustBefore(t, ContributionCount, false)
+	zero := c.assemble(SpansContributionResult{}, rawOf(0, []cell{{"yeni", 0, 0, 900, 900}}))
+	if zero.Difference == nil || *zero.Difference != 900 || *zero.A.Value != 0 || zero.Dims[0].Rows[0].A != nil {
+		t.Errorf("sıfırdan artış: %+v", zero)
+	}
+}

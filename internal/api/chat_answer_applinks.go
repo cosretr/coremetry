@@ -51,7 +51,7 @@ var appLinkRoutes = []string{
 	"/endpoint", "/endpoints", "/entity", "/errors", "/events", "/exceptions", "/explore", "/external",
 	"/external/group", "/external/host",
 	"/hosts", "/inbox", "/incident", "/incidents", "/login", "/logs", "/messaging", "/messaging/topic",
-	"/metrics", "/monitors", "/pod", "/problems", "/profile", "/profiling", "/public-status",
+	"/metrics", "/monitors", "/now", "/pod", "/problems", "/profile", "/profiling", "/public-status",
 	"/public/trace", "/rollouts", "/runbook", "/runbook-exec", "/runbooks", "/search", "/service",
 	"/service-map", "/service/backtrace", "/services", "/settings", "/settings/:section", "/shift",
 	"/slos", "/sre/report/:id", "/status", "/system", "/system/:tab", "/topology", "/trace",

@@ -60,8 +60,8 @@ describe('Aynı kural komşu yüzeylerde (v0.10.922)', () => {
     expect(shapes).not.toContain("'b-warn' : 'b-ok'");
   });
   it('Explore trace tablosu: sağlıklı → sr-only OK', () => {
-    expect(exploreTraces).toContain('<span className="sr-only">OK</span>');
-    expect(exploreTraces).not.toContain('<span className="badge b-ok">OK</span>');
+    expect(exploreTraces).toContain(`<span className="sr-only">{t('exploreP.trace.ok', lang)}</span>`);
+    expect(exploreTraces).not.toContain('b-ok');
   });
 });
 

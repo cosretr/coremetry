@@ -104,6 +104,7 @@ export const SAVED_VIEW_PAGE_BY_PATH: Readonly<Record<string, string>> = {
     '/databases': 'databases',
     '/databases/slow-queries': 'slowqueries',
     '/messaging': 'messaging',
+    '/metrics': 'metrics',
     '/problems': 'problems',
     '/anomalies': 'anomalies',
     '/services': 'services', // liste şablonu FAZ 2 (K9): Services'te compact kayıtlı görünüm
