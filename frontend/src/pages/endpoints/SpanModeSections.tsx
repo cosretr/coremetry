@@ -15,16 +15,18 @@ import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { decimal } from '@/lib/format/number';
 import { errorTone } from '@/lib/format/tone';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { secondSeries, useSecondTrend } from '@/lib/secondTrend';
 import { LAT_QS, type LatQ } from '@/lib/httpMetrics';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
-import type { EndpointRow, TimeRange } from '@/lib/types';
+import type { EndpointRow, SpanMetricSeries, TimeRange } from '@/lib/types';
 import { spanChartHref, type SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { t, tf, useLang } from '@/lib/i18n';
 import { endpointScopeMethod, type EndpointRef } from './endpointParam';
 import { endpointIdentityFilter } from './links';
 import { MetricTile } from './MetricTile';
 import { bucketsToSeries } from './series';
+import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import type { SpanFailKey } from './spanRow';
 
@@ -70,17 +72,27 @@ export function SpanCharts({ row, pending, fail, refObj, entry, range, env, clus
     () => (row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] }),
     [row, range]);
   const method = endpointScopeMethod(refObj, entry);
+  // ≤ 10 dk: istek ve hata 1 saniyelik (lib/secondTrend.ts). Şekil grubu ve cluster
+  // süzgeci ham okumada karşılıksız; o hâlde satırın kendi kovaları çizilir.
+  // Pencere satırla birlikte tazelenir (göreli aralık her çağrıda kayar).
+  const win = useMemo(() => { void row; return timeRangeToNs(range); }, [row, range]);
+  const seconds = useSecondTrend(row && !refObj.sig && !cluster
+    ? { kind: 'endpoint', service: refObj.service, path: refObj.path, env, rpc: entry === 'rpc', method } : null, win.from, win.to);
+  const sec = useMemo(() => secondSeries(seconds), [seconds]);
+  const one = (key: string, points: SpanMetricSeries['points']): SpanMetricSeries[] => [{ groupKey: [key], points }];
   const href = (agg: SpanChartAgg) => spanChartHref({
     aggs: [agg], service: refObj.service, range, env, cluster,
     root: { join: 'AND', filters: [endpointIdentityFilter({ service: refObj.service, path: refObj.path, sig: !!refObj.sig, entry }),
       ...(method ? [{ k: 'http.method', op: '=' as const, v: [method] }] : [])] },
   });
+  // Kova genişliği başlıkta (/database ve /external detayıyla aynı).
+  const title = (base: string, fine = false) => dbTrendPanelTitle(base, fine ? 1 : row?.sparkStepSec, lang);
   const common = { range, regions, pending, emptyLabel: row ? undefined : t(fail ?? 'ep.span.notInWindow', lang), onZoom, onZoomReset };
   return (
     <div className="ov-grid ov-charts-3 ov-mb red-cards">
-      <MetricTile label={t('ep.tile.calls', lang)} storageKey="calls" series={series.calls} unit="reqps" exploreHref={href('rate')} {...common} />
-      <MetricTile label={t('ep.tile.errors', lang)} storageKey="errors" series={series.errors} unit="percent" role="error" exploreHref={href('error_rate')} {...common} />
-      <MetricTile label={tf('ep.span.lat', lang, { q: latQ === 'avg' ? t('ep.tile.avg', lang) : latQ.toUpperCase() })} storageKey={latQ}
+      <MetricTile label={title(t('ep.tile.calls', lang), !!sec)} storageKey="calls" series={sec ? one('calls', sec.calls) : series.calls} unit="reqps" exploreHref={href('rate')} {...common} />
+      <MetricTile label={title(t('ep.tile.errors', lang), !!sec?.errorPct)} storageKey="errors" series={sec?.errorPct ? one('errors', sec.errorPct) : series.errors} unit="percent" role="error" exploreHref={href('error_rate')} {...common} />
+      <MetricTile label={title(tf('ep.span.lat', lang, { q: latQ === 'avg' ? t('ep.tile.avg', lang) : latQ.toUpperCase() }))} storageKey={latQ}
         chartPicker={<SegmentedControl<LatQ> size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={onLatQ}
           options={LAT_QS.map(value => ({ value, label: value }))} />}
         series={series[latQ]} bridgeNullRuns={dbTrendBridgeBuckets(row?.sparkStepSec)} unit="ms" exploreHref={href(latQ)} {...common} />

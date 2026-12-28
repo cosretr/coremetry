@@ -20,7 +20,8 @@ import { bucketsToSeries } from '@/pages/endpoints/series';
 import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import type { EndpointRef } from '@/pages/endpoints/endpointParam';
 import { spanRowOf, spanRowParams } from '@/pages/endpoints/spanRow';
-import type { EndpointRow, EntityClusterInfo, EntityTrioPodResponse, Problem, ServicePodRow, SpanMetricSeries, TimeRange } from '@/lib/types';
+import type { EndpointRow, EntityClusterInfo, EntityTrioPodResponse, Problem, ServicePodRow, SpanMetricSeries, TimeRange, SecondTrend } from '@/lib/types';
+import { secondSeries, useSecondTrend } from '@/lib/secondTrend';
 import { useEntityEnabled } from '@/lib/queries';
 import { POD_METRIC_LABELS } from '@/lib/podIdentity';
 import { epId, podId, type EndpointKey, type PodKey } from './model';
@@ -104,6 +105,10 @@ export interface RedSeries {
   win: RedWindow;
   /** Süre çizgisinde köprülenen en çok çağrısız dilim (span kaynağı). */
   bridge?: number;
+  /** Dilim genişliği, sn (span kaynağı) — panel başlığında "· 10 sn". */
+  bucketSec?: number;
+  /** ≤ 10 dk pencerede 1 saniyelik çizilen paneller (lib/secondTrend.ts). */
+  fine?: { req?: boolean; err?: boolean };
   source: 'vm' | 'pod-seen' | 'span';
   /** Klasik kaynak seçiminin sonucu ve nedeni (ⓘ / kaynak seçici). */
   src?: { value: RedSrc; why: RedSrcWhy; forced: boolean; podSel?: string };
@@ -212,10 +217,18 @@ const meanOf = (ss: SpanMetricSeries[] | null | undefined) => { const v = ptsOf(
 function spanEndpointRed(row: EndpointRow | undefined, range: TimeRange, windowSec: number, pending: boolean, error: boolean): RedSeries {
   const ser = row ? bucketsToSeries(row, range) : { calls: [], errors: [], p99: [], avg: [], p50: [], p95: [] };
   return {
-    state: pending ? 'pending' : error ? 'error' : row ? 'ok' : 'nometric', source: 'span', bridge: dbTrendBridgeBuckets(row?.sparkStepSec),
+    state: pending ? 'pending' : error ? 'error' : row ? 'ok' : 'nometric', source: 'span', bridge: dbTrendBridgeBuckets(row?.sparkStepSec), bucketSec: row?.sparkStepSec,
     rps: ser.calls, errPct: ser.errors, p95: ser.p95.length ? ser.p95 : ser.p99, p50: ser.p50,
     win: { rps: row ? row.calls / windowSec : null, errPct: row ? row.errorRate : null, p95Ms: row?.p95Ms ?? null, avgMs: row?.avgMs ?? null },
   };
+}
+
+/** SAF — span kaynaklı RED'in istek / hata çizgisi yerine 1 saniyelik seri (yoksa aynen). */
+export function withSeconds(red: RedSeries, trend: SecondTrend | null): RedSeries {
+  const sec = red.source === 'span' && red.state === 'ok' ? secondSeries(trend) : null;
+  if (!sec) return red;
+  return { ...red, rps: [{ groupKey: ['calls'], points: sec.calls }], errPct: sec.errorPct ? [{ groupKey: ['errors'], points: sec.errorPct }] : red.errPct,
+    fine: { req: true, err: !!sec.errorPct } };
 }
 
 /** SAF — EndpointKey → klasik bölümlerin kimliği (şekil kipi yeni görünümde yok). */
@@ -241,10 +254,12 @@ export function useEndpointRed(key: EndpointKey | null, forced: '' | 'span' | 'm
     enabled: on && pick.value === 'span', staleTime: 30_000, retry: 1,
   });
   const row = spanRowOf(spanQ.data?.rows, k);
+  const seconds = useSecondTrend(pick.value === 'span' && row
+    ? { kind: 'endpoint', service: k.service, path: k.path, method: k.method || undefined, env: w.env, rpc: k.entry === 'rpc' } : null, w.from, w.to);
   const src = { value: pick.value, why: pick.why, forced: !!forced };
   if (pick.value === 'pending') return { ...vm, state: 'pending', src };
   if (pick.value === 'metric') return { ...vm, src };
-  return { ...spanEndpointRed(row, w.range, w.windowSec, spanQ.isPending, spanQ.isError), src };
+  return { ...withSeconds(spanEndpointRed(row, w.range, w.windowSec, spanQ.isPending, spanQ.isError), seconds), src };
 }
 
 /** Servis RED — klasik Overview: /metric-red (aile parametreli) seri yoksa giriş span'leri (spanMetricBatch). */
@@ -263,6 +278,7 @@ export function useServiceRed(service: string, forced: '' | 'span' | 'metric', w
   const pick = pickRedSrc({ forced, fam: fam.state === 'known' ? { state: 'known', source: 'http' as const } : fam, metricEmpty: forced ? false : metricEmpty });
   const vmWin = useVmRed({ service, enabled: enabled && pick.value === 'metric' }, w);
   const spanRed = useEntrySpanRed(entryLatencyDSL(service) + envDSL(w.env), enabled && pick.value === 'span', w);
+  const seconds = useSecondTrend(enabled && pick.value === 'span' ? { kind: 'service', service, env: w.env, entry: true } : null, w.from, w.to);
   const src = { value: pick.value, why: pick.why, forced: !!forced };
   const empty: RedSeries = { state: 'pending', source: 'vm', rps: [], errPct: [], p95: [], p50: [], win: { rps: null, errPct: null, p95Ms: null, avgMs: null }, src };
   if (pick.value === 'pending') return empty;
@@ -271,7 +287,7 @@ export function useServiceRed(service: string, forced: '' | 'span' | 'metric', w
     return { ...vmWin, src, state: metricQ.isPending ? 'pending' : vmWin.state === 'pending' ? 'ok' : vmWin.state,
       rps: ser.rate ?? [], errPct: ser.error_rate ?? [], p95: ser.p95 ?? [], p50: ser.p50 ?? [] };
   }
-  return { ...spanRed, src };
+  return { ...withSeconds(spanRed, seconds), src };
 }
 
 /** SAF — giriş span RED isteği: servis Overview'un span kaynaklı grafikleriyle AYNI bütçe

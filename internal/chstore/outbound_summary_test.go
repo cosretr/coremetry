@@ -35,7 +35,8 @@ func TestOutboundSummaryCatalogueLast(t *testing.T) {
 	names := canonicalMVNames()
 	// v0.10.2672 — ardına db_summary_10s (pini db_summary_10s_test.go);
 	// v0.10.2673 — ardına outbound_summary_10s (pini outbound_summary_10s_test.go).
-	n := len(names) - 2
+	// 2026-12-28 — ardına db_statement_summary_10s (pini dbstmt_trend_10s_test.go).
+	n := len(names) - 3
 	if names[n-2] != "outbound_summary_5m" || names[n-1] != "outbound_summary_1m" {
 		t.Fatalf("outbound çifti db_summary_10s + outbound_summary_10s'ten hemen önce olmalı (5m, 1m): %v", names[n-3:])
 	}

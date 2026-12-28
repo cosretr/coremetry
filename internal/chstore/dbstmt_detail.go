@@ -11,7 +11,8 @@ package chstore
 //     display form is re-derived from. Also the compare=prior source:
 //     the API layer runs it twice (shifted window) and fills the Prior*
 //     fields — the Endpoints v0.5.404 / M1 v0.8.364 merge pattern.
-//   • GetDBStmtTrend — 5m-grain latency/error TREND series (coarsened
+//   • GetDBStmtTrend — latency/error TREND series: 10 s / 1 min / 5 min
+//     buckets by window (dbStmtTrendGrainFor; 5m coarsened
 //     to ≤ ~288 points on wide windows so the payload stays bounded).
 //   • GetDBStmtCallers — per-service breakdown; service_name is a real
 //     MV dimension, so "who issues this query" is one GROUP BY away.
@@ -156,7 +157,7 @@ func (s *Store) GetDBStmtSummary(ctx context.Context, q DBStmtDetailQuery) (*DBS
 
 // dbStmtSummaryFineSQL — v0.10.1957: özetin sayı + kuantil yarısı 1 dk tablodan
 // (db_statement_summary_1m; örnek metin ve max kolonu bu tabloda YOK, onlar 5m'den kalır).
-func dbStmtSummaryFineSQL(where string) string {
+func dbStmtSummaryFineSQL(table, where string) string {
 	return `
 		SELECT
 			countMerge(span_count_state)                AS cnt,
@@ -165,7 +166,7 @@ func dbStmtSummaryFineSQL(where string) string {
 			arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 1) / 1e6 AS p50_ms,
 			arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 2) / 1e6 AS p95_ms,
 			arrayElement(quantilesTDigestMerge(0.5, 0.95, 0.99)(duration_q_state), 3) / 1e6 AS p99_ms
-		FROM ` + dbStmtTrendTableFine + ` ` + where + `
+		FROM ` + dbStmtTrendTableOf(table) + ` ` + where + `
 		LIMIT 1
 		SETTINGS max_execution_time = 10`
 }
@@ -185,18 +186,18 @@ func mergeFineSummary(out *DBStmtSummary, cnt, errs uint64, totalMs, p50, p95, p
 }
 
 // GetDBStmtSummaryGrain — v0.10.1957 (operatör: "db summary 1 dakika yok muydu"): kısa ve
-// 1 dk tablonun kapsadığı pencerede (g = DBStmtTrendGrain, trendle aynı seçim) sayı ve
-// kuantiller 1 dk ızgarasından — 5 dk kova kenarı pencereyi kaydırmaz. 1 dk okuması hata
-// verirse 5m değerleri kalır (yumuşak).
+// ince tablonun kapsadığı pencerede (g = DBStmtTrendGrain, trendle aynı seçim: 10 sn ya da
+// 1 dk) sayı ve kuantiller o ızgaradan — 5 dk kova kenarı pencereyi kaydırmaz. İnce okuma
+// hata verirse 5m değerleri kalır (yumuşak).
 func (s *Store) GetDBStmtSummaryGrain(ctx context.Context, q DBStmtDetailQuery, g DBStmtTrendGrain) (*DBStmtSummary, error) {
 	out, err := s.GetDBStmtSummary(ctx, q)
-	if err != nil || out == nil || g.Table != dbStmtTrendTableFine {
+	if err != nil || out == nil || dbStmtTrendTableOf(g.Table) == dbStmtTrendTableCoarse {
 		return out, err
 	}
-	wc := dbStmtDetailWhereGrain(q, time.Minute)
+	wc := dbStmtDetailWhereGrain(q, time.Duration(g.GrainSec)*time.Second)
 	var cnt, errs uint64
 	var totalMs, p50, p95, p99 float64
-	if ferr := s.telemetryReadConn().QueryRow(ctx, s.weighSQL(dbStmtSummaryFineSQL(wc.sql()), q.From, dbStmtTrendTableFine), wc.args...).Scan(&cnt, &errs, &totalMs, &p50, &p95, &p99); ferr != nil {
+	if ferr := s.telemetryReadConn().QueryRow(ctx, s.weighSQL(dbStmtSummaryFineSQL(g.Table, wc.sql()), q.From, g.Table), wc.args...).Scan(&cnt, &errs, &totalMs, &p50, &p95, &p99); ferr != nil {
 		return out, nil
 	}
 	mergeFineSummary(out, cnt, errs, totalMs, p50, p95, p99)
@@ -251,6 +252,7 @@ const dbStmtTrendFineMaxWindow = 6 * time.Hour
 
 // Trend kaynakları — SQL'e YALNIZ bu sabitlerden girer.
 const (
+	dbStmtTrendTable10s    = "db_statement_summary_10s"
 	dbStmtTrendTableFine   = "db_statement_summary_1m"
 	dbStmtTrendTableCoarse = "db_statement_summary_5m"
 )
@@ -263,15 +265,35 @@ type DBStmtTrendGrain struct {
 	BucketSec int64
 }
 
-// dbStmtTrendGrainFor — SAF seçici (tablo testi dbstmt_trend_grain_test.go).
+// dbStmtTrendTableOf — tanınan ince tablo adı ya da 5m (SQL beyaz listesi).
+func dbStmtTrendTableOf(table string) string {
+	if table == dbStmtTrendTable10s || table == dbStmtTrendTableFine {
+		return table
+	}
+	return dbStmtTrendTableCoarse
+}
+
+// dbStmtTrend10sEligible — SAF: pencere 10 sn kademesinin boyunda (≤ 3 sa,
+// trend_density.go) ve garantili ufkunda mı (TTL 2 gün, dbTrend10sAgeOK).
+func dbStmtTrend10sEligible(from, to, now time.Time) bool {
+	w := to.Sub(from)
+	return w > 0 && w <= trend10sMaxWindow && dbTrend10sAgeOK(from, now)
+}
+
+// dbStmtTrendGrainFor — SAF seçici (tablo testi dbstmt_trend_1m_test.go).
 //
+//	pencere ≤ 3 sa VE başı son 24 sa içinde VE 10s tablo kapsıyor
+//	                                                  → 10s tablo, 10 sn kova
 //	pencere ≤ 6 sa VE 1m tablo pencere başını kapsıyor → 1m tablo, 60 sn kova
 //	aksi hâlde → 5m tablo, dbStmtTrendBucketSec (≥ 300 sn)
 //
 // fineCovers=false: tablo yok (kolon kapısı / ertelenmiş DDL), boş ya da
 // ilk kovası pencere başından sonra (geriye dolmaz, TTL 7 gün). Hepsinde
 // SESSİZCE 5m — eksik bir 1m serisi çizmektense doğru bir 5m serisi.
-func dbStmtTrendGrainFor(from, to time.Time, fineCovers bool) DBStmtTrendGrain {
+func dbStmtTrendGrainFor(from, to, now time.Time, covers10s, fineCovers bool) DBStmtTrendGrain {
+	if covers10s && dbStmtTrend10sEligible(from, to, now) {
+		return DBStmtTrendGrain{Table: dbStmtTrendTable10s, GrainSec: 10, BucketSec: 10}
+	}
 	if w := to.Sub(from); w > 0 && w <= dbStmtTrendFineMaxWindow && fineCovers {
 		return DBStmtTrendGrain{Table: dbStmtTrendTableFine, GrainSec: 60, BucketSec: 60}
 	}
@@ -283,24 +305,32 @@ func dbStmtTrendGrainFor(from, to time.Time, fineCovers bool) DBStmtTrendGrain {
 // kapsamıyor). Önbellek anahtarı seçimi taşır (api/dbstmt_detail.go):
 // 1m tablo yeni dolduğunda eski 5m yükü 1m anahtarında servis edilmez.
 func (s *Store) DBStmtTrendGrain(ctx context.Context, from, to time.Time) DBStmtTrendGrain {
-	fine := false
-	if w := to.Sub(from); s != nil && s.hasDBStmtHashCol && w > 0 && w <= dbStmtTrendFineMaxWindow {
-		fine = s.sourceCovers(ctx, priorSrcDBStmtSummary1m, from.Truncate(time.Minute))
+	return s.dbStmtTrendGrainAt(ctx, from, to, time.Now())
+}
+
+func (s *Store) dbStmtTrendGrainAt(ctx context.Context, from, to, now time.Time) DBStmtTrendGrain {
+	covers10s, fine := false, false
+	if s != nil && s.hasDBStmtHashCol {
+		if dbStmtTrend10sEligible(from, to, now) {
+			covers10s = s.sourceCovers(ctx, priorSrcDBStmtSummary10s, from.Truncate(10*time.Second))
+		}
+		if w := to.Sub(from); !covers10s && w > 0 && w <= dbStmtTrendFineMaxWindow {
+			fine = s.sourceCovers(ctx, priorSrcDBStmtSummary1m, from.Truncate(time.Minute))
+		}
 	}
-	return dbStmtTrendGrainFor(from, to, fine)
+	return dbStmtTrendGrainFor(from, to, now, covers10s, fine)
 }
 
 // dbStmtTrendSQL — pure builder. Buckets via intDiv over the MV's
 // time_bucket (the GetEndpointsMV sparkline shape); the two intDiv args
 // (bucket start unix, bucket width) bind BEFORE the WHERE args. LIMIT
 // carries headroom over dbStmtTrendMaxPoints for rounding at the edges.
-// v0.10.1525 — kaynak tablo parametreli (bilinmeyen ad → 5m); 1m yolu ≤ 361 kova.
+// v0.10.1525 — kaynak tablo parametreli (bilinmeyen ad → 5m); 1m yolu ≤ 361,
+// 10s yolu ≤ 1081 kova.
 func dbStmtTrendSQL(where string) string { return dbStmtTrendSQLFrom(dbStmtTrendTableCoarse, where) }
 
 func dbStmtTrendSQLFrom(table, where string) string {
-	if table != dbStmtTrendTableFine {
-		table = dbStmtTrendTableCoarse
-	}
+	table = dbStmtTrendTableOf(table)
 	return `
 		SELECT
 			intDiv(toUnixTimestamp(time_bucket) - ?, ?)     AS b,
@@ -312,7 +342,7 @@ func dbStmtTrendSQLFrom(table, where string) string {
 		FROM ` + table + ` ` + where + `
 		GROUP BY b
 		ORDER BY b
-		LIMIT 400
+		LIMIT 1200
 		SETTINGS max_execution_time = 10`
 }
 
@@ -323,18 +353,40 @@ func dbStmtTrendSQLFrom(table, where string) string {
 //
 // v0.10.1525 — g kaynağı seçer (DBStmtTrendGrain); ızgara başı g.GrainSec'e
 // hizalı, böylece istemci aynı ızgarayı yanıttaki trendGrainSec ile kurar.
-func (s *Store) GetDBStmtTrend(ctx context.Context, q DBStmtDetailQuery, g DBStmtTrendGrain) (points []DBStmtTrendPoint, bucketSec int64, err error) {
-	if g.Table != dbStmtTrendTableFine || g.GrainSec <= 0 || g.BucketSec <= 0 {
-		g = dbStmtTrendGrainFor(q.From, q.To, false)
+// Dönen grenlik OKUNAN kaynaktır: 10 sn kovaya seyrek kalan ifade 1 dk
+// tablodan ikinci kez okunur (trend_density.go).
+func (s *Store) GetDBStmtTrend(ctx context.Context, q DBStmtDetailQuery, g DBStmtTrendGrain) ([]DBStmtTrendPoint, DBStmtTrendGrain, error) {
+	if dbStmtTrendTableOf(g.Table) == dbStmtTrendTableCoarse || g.GrainSec <= 0 || g.BucketSec <= 0 {
+		g = dbStmtTrendGrainFor(q.From, q.To, time.Time{}, false, false)
 	}
+	out, err := s.readDBStmtTrend(ctx, q, g)
+	if err != nil || g.Table != dbStmtTrendTable10s {
+		return out, g, err
+	}
+	var calls uint64
+	for _, p := range out {
+		calls += p.Calls
+	}
+	if !trend10sTooSparse(calls, q.From, q.To) || !s.sourceCovers(ctx, priorSrcDBStmtSummary1m, q.From.Truncate(time.Minute)) {
+		return out, g, nil
+	}
+	fg := dbStmtTrendGrainFor(q.From, q.To, time.Time{}, false, true)
+	if fine, ferr := s.readDBStmtTrend(ctx, q, fg); ferr == nil {
+		return fine, fg, nil
+	}
+	return out, g, nil // 1 dk okunamadı: eldeki 10 sn seri doğru, yalnız gürültülü
+}
+
+// readDBStmtTrend — tek kaynağın okuması.
+func (s *Store) readDBStmtTrend(ctx context.Context, q DBStmtDetailQuery, g DBStmtTrendGrain) ([]DBStmtTrendPoint, error) {
 	grain := time.Duration(g.GrainSec) * time.Second
 	bucketStart := q.From.Truncate(grain)
-	bucketSec = g.BucketSec
+	bucketSec := g.BucketSec
 	wc := dbStmtDetailWhereGrain(q, grain)
 	args := append([]any{bucketStart.Unix(), bucketSec}, wc.args...)
 	rows, err := s.telemetryReadConn().Query(ctx, s.weighSQL(dbStmtTrendSQLFrom(g.Table, wc.sql()), bucketStart, g.Table), args...) // v0.10.2452
 	if err != nil {
-		return nil, bucketSec, err
+		return nil, err
 	}
 	defer rows.Close()
 	out := []DBStmtTrendPoint{}
@@ -343,7 +395,7 @@ func (s *Store) GetDBStmtTrend(ctx context.Context, q DBStmtDetailQuery, g DBStm
 		var p DBStmtTrendPoint
 		var totalMs, p95, p50 float64
 		if err := rows.Scan(&b, &p.Calls, &p.Errors, &totalMs, &p95, &p50); err != nil {
-			return nil, bucketSec, err
+			return nil, err
 		}
 		p.TsNs = (bucketStart.Unix() + b*bucketSec) * int64(time.Second)
 		if p.Calls > 0 {
@@ -353,7 +405,7 @@ func (s *Store) GetDBStmtTrend(ctx context.Context, q DBStmtDetailQuery, g DBStm
 		p.P50Ms = safeF(&p50)
 		out = append(out, p)
 	}
-	return out, bucketSec, rows.Err()
+	return out, rows.Err()
 }
 
 // DBStmtCaller is one service's slice of the statement class. Prior*

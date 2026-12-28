@@ -114,7 +114,7 @@ func TestCHSmokeOutboundSummary10s(t *testing.T) {
 	t.Logf("outbound_summary_10s okuması EXPLAIN:\n%s", p)
 
 	// Kapsama → seçici: ilk kovadan önce başlayan pencere 10s okumaz; sonrası
-	// (≤ 1 sa, canlı) 10s okur. Plan MV'si için 1m de kapsamalı (aynı tohum).
+	// (≤ 3 sa, canlı) 10s okur. Plan MV'si için 1m de kapsamalı (aynı tohum).
 	var first time.Time
 	var n uint64
 	if err := st.conn.QueryRow(ctx, "SELECT min(time_bucket), count() FROM outbound_summary_10s").Scan(&first, &n); err != nil || n == 0 {
@@ -132,7 +132,7 @@ func TestCHSmokeOutboundSummary10s(t *testing.T) {
 	if g := st.OutboundHostPlan(ctx, cf, cf.Add(30*time.Minute)).TrendGrain(); g.Table != outboundTable10s || g.BucketSec != 10 {
 		t.Errorf("kapsanan 30 dk canlı pencere 10s okumalı: %+v", g)
 	}
-	if g := st.OutboundHostPlan(ctx, cf, cf.Add(2*time.Hour)).TrendGrain(); g.Table == outboundTable10s {
-		t.Errorf("2 sa pencere 10s okudu: %+v", g)
+	if g := st.OutboundHostPlan(ctx, cf, cf.Add(4*time.Hour)).TrendGrain(); g.Table == outboundTable10s {
+		t.Errorf("4 sa pencere 10s okudu: %+v", g)
 	}
 }

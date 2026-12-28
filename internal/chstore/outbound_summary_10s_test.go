@@ -13,14 +13,14 @@ import (
 // host düzeyi 10 saniyelik ikizi. Pinlenen sözleşme (db_summary_10s_test.go
 // emsali):
 //
-//  1. katalogda ve dilimin SONUNDA (konumsal pinler);
+//  1. katalogda, ardında yalnız db_statement_summary_10s (konumsal pinler);
 //  2. DDL golden — host ifadesi tek düğüm metni birebir;
 //  3. 1m ikiziyle AYNI host ifadesi, popülasyon ve dört state; yol / metot /
 //     durum / servis boyutu YOK (kardinalite = host × ortam × kova);
 //  4. küme kipi: `_local` + Replicated + FROM spans_local + Distributed,
 //     kardeşle aynı shard anahtarı;
 //  5. purge + örnekleme ağırlığı + kapsama probu + sabit 2 gün enforcer;
-//  6. seçici: ≤ 1 sa VE başı son 24 sa içinde VE kapsıyor VE plan MV →
+//  6. seçici: ≤ 3 sa (2026-12-28; önce 1 sa) VE başı son 24 sa içinde VE kapsıyor VE plan MV →
 //     10 sn; aksi planın kovası. Trend dışı okumalar 10s tabloya GİREMEZ.
 
 func outboundSummary10sGolden() string {
@@ -36,8 +36,9 @@ func outboundSummary10sGolden() string {
 
 func TestOutboundSummary10sCatalogueLast(t *testing.T) {
 	names := canonicalMVNames()
-	if names[len(names)-1] != outboundTable10s {
-		t.Fatalf("outbound_summary_10s dilimin sonunda olmalı: %v", names[len(names)-3:])
+	// 2026-12-28 — ardına db_statement_summary_10s (pini dbstmt_trend_10s_test.go).
+	if names[len(names)-2] != outboundTable10s {
+		t.Fatalf("outbound_summary_10s, db_statement_summary_10s'ten hemen önce olmalı: %v", names[len(names)-3:])
 	}
 	if strings.Contains(canonicalMVDDL("outbound_summary_1m"), "INTERVAL 10 SECOND") ||
 		strings.Contains(canonicalMVDDL(outboundTable10s), "INTERVAL 1 MINUTE") {
@@ -160,8 +161,8 @@ func TestOutboundTrendGrainFor(t *testing.T) {
 		sec      int
 	}{
 		{"canlı 15 dk, kapsıyor", fine, now.Add(-15 * time.Minute), now, true, outboundTable10s, 10},
-		{"canlı tam 1 sa dahil", fine, now.Add(-time.Hour), now, true, outboundTable10s, 10},
-		{"1 sa + 1 sn → 1m", fine, now.Add(-time.Hour - time.Second), now, true, outboundTableFine, 60},
+		{"canlı tam 3 sa dahil", fine, now.Add(-3 * time.Hour), now, true, outboundTable10s, 10},
+		{"3 sa + 1 sn → 1m", fine, now.Add(-3*time.Hour - time.Second), now, true, outboundTableFine, 60},
 		{"kapsamıyor → 1m", fine, now.Add(-15 * time.Minute), now, false, outboundTableFine, 60},
 		{"başı tam 24 sa önce dahil", fine, now.Add(-24 * time.Hour), now.Add(-23 * time.Hour), true, outboundTable10s, 10},
 		{"başı 24 sa + 1 sn önce → 1m", fine, now.Add(-24*time.Hour - time.Second), now.Add(-23 * time.Hour), true, outboundTableFine, 60},

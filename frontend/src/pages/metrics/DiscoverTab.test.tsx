@@ -117,6 +117,15 @@ describe('DiscoverTab — Grafikler (varsayılan)', () => {
     expect(m.cardMatch).toEqual([undefined]);
   });
 
+  it('Trace\'lerden görünümü metrik listesini okumaz; seri süzgeci taşıyan bağlantı yine listeyi açar', async () => {
+    await mount(false, `${url}&dview=spans`);
+    await flush();
+    expect(document.querySelector('[aria-checked="true"]')!.textContent).toBe('From traces');
+    expect(m.browse).toHaveLength(0);
+    await act(async () => { button('List and cardinality').click(); });
+    expect(document.body.textContent).toContain('Etiket');
+  });
+
   it('seri süzgeci taşıyan bağlantı listeyi açar; Grafikler\'e geçince süzgeç kalkar', async () => {
     await mount(false, `${url}&dmatch=${encodeURIComponent('{job="x"}')}`);
     expect(document.querySelector('[data-tile]')).toBeNull();

@@ -757,6 +757,9 @@ export const api = {
     get<MetricNameSearchResult>(withMetricSource(
       `/api/metrics/names?${qs({ service, q, limit, offset, cluster: opts?.cluster })}`, src), opts?.signal),
   // Keşif › Grafikler listesi: histogram parçaları tek satır, tür ve aile süzgeci sunucuda.
+  // Trace'lerden istek / hata oranı / p95: toplam + ilk 20 değer, tek istek.
+  metricsSpanRed: (p: { service?: string; by: string; rank: string; from: number; to: number; step: number }, signal?: AbortSignal) =>
+    get<import('./types').SpanREDResult>(`/api/metrics/span-red?${qs(p)}`, signal),
   metricsBrowse: (p: { q?: string; service?: string; kind?: string; family?: string; limit?: number; offset?: number; cluster?: string }, signal?: AbortSignal) =>
     get<import('./types').MetricsBrowseResult>(withMetricSource(`/api/metrics/browse?${qs(p)}`), signal),
   // v0.10.1837 — Metrics Explorer'ın sayfa başına BİR kez okuduğu yetenek
@@ -2149,7 +2152,7 @@ export const api = {
     q?: string; method?: string; sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number; path?: string;
   }, signal?: AbortSignal) =>
     get<import('./types').ExternalGroupPathsPage>(`/api/external/group/paths?${qs(params)}`, signal),
-  // Host detayı — RED özeti + trend (1m/5m; v0.10.2673: ≤ 1 sa canlı pencerede
+  // Host detayı — RED özeti + trend (1m/5m; v0.10.2673: ≤ 3 sa canlı pencerede
   // 10 sn, trendBucketSec) + çağıranlar + ilk 10 yol.
   // /external/host sayfası ve topoloji düğüm kartı (yalnız açılınca).
   externalHost: (host: string, fromNs: number, toNs: number, opts: { env?: string; scope?: import('./types').OutboundScope } = {}, signal?: AbortSignal) =>
@@ -2230,8 +2233,15 @@ export const api = {
     get<import('./types').DBProblemsResponse | null>('/api/databases/problems', signal),
   // v0.10.1095 — /database detay grafikleri (Calls/s · Error % · P99): tek
   // veritabanının kova serisi. Sunucu kaynağı pencereye göre seçer (≤ 3 sa →
-  // db_summary_1m, 1 dk kova; aksi db_summary_5m; v0.10.2672: ≤ 1 sa ve başı son
+  // db_summary_1m, 1 dk kova; aksi db_summary_5m; v0.10.2672: ≤ 3 sa ve başı son
   // 24 sa içinde → db_summary_10s, 10 sn) ve yük bucketSec'i söyler.
+  // 1 saniyelik çağrı / hata sayısı (≤ 10 dk, tek öğe; lib/secondTrend.ts).
+  trendSeconds: (p: import('./secondTrend').SecondTrendParams, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').SecondTrend | null>(`/api/trend/seconds?${qs({
+      kind: p.kind, service: p.service || undefined, env: p.env || undefined, entry: p.entry ? '1' : undefined,
+      path: p.path || undefined, rpc: p.rpc ? '1' : undefined, method: p.method || undefined,
+      system: p.system || undefined, instance: p.instance || undefined, dbName: p.dbName || undefined,
+      from: fromNs, to: toNs })}`, signal),
   dbDetailTrend: (system: string, instance: string, dbName: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<import('./types').DBDetailTrend | null>(
       `/api/databases/detail/trend?system=${encodeURIComponent(system)}&instance=${encodeURIComponent(instance)}`

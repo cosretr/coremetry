@@ -54,7 +54,7 @@ func (s *Server) registerDBStmtDetailRoutes(mux *http.ServeMux) {
 // different tuples can never alias), the compare flag, and the
 // minute-bucketed window. Pinned by dbstmt_detail_key_test.go.
 //
-// v0.10.1525 — trendGrainSec (60 | 300) anahtarda: 1m kaynak yeni dolduğunda
+// v0.10.1525 — trendGrainSec (10 | 60 | 300) anahtarda: ince kaynak yeni dolduğunda
 // (kapsama probu çevrilince) eski 5m yükü aynı pencerede servis edilmesin.
 func dbStmtDetailKey(hash uint64, system, db string, compare bool, trendGrainSec int64, from, to time.Time) string {
 	h := fnv.New64a()
@@ -91,13 +91,16 @@ type dbStmtDetailPayload struct {
 	// coarsened on wide windows). Lets the frontend densify the sparse
 	// series against the window without re-deriving the coarsening rule.
 	TrendBucketSec int64 `json:"trendBucketSec,omitempty"`
-	// v0.10.1525 — kaynağın kova ızgarası (60 = db_statement_summary_1m, 300 =
+	// v0.10.1525 — kaynağın kova ızgarası (10 = db_statement_summary_10s, 60 = 1m, 300 =
 	// 5m) ve kaynak adı: istemci ızgara başını bununla hizalar ve başlıkta
 	// kova genişliğini dürüstçe söyler ("1 dk").
 	TrendGrainSec int64                  `json:"trendGrainSec,omitempty"`
 	TrendSource   string                 `json:"trendSource,omitempty"`
 	Callers       []chstore.DBStmtCaller `json:"callers"`
-	Exemplars     *dbStmtExemplars       `json:"exemplars"`
+	// SettledToSec — sayısı tamam sayılan son an (chart_settled.go): bitişi bunu
+	// aşan kova eksiktir, istemci çizmez.
+	SettledToSec int64            `json:"settledToSec,omitempty"`
+	Exemplars    *dbStmtExemplars `json:"exemplars"`
 	// v0.10.1960 — son 7 günün aynı saat dilimlerinden normal aralık (5 dk dilim, pencere başına göre).
 	Baseline []chstore.DBStmtBaselinePoint `json:"baseline,omitempty"`
 }
@@ -143,11 +146,12 @@ func (s *Server) getDBStmtDetail(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if tr, bucketSec, err := s.store.GetDBStmtTrend(ctx, dq, tg); err == nil {
+		if tr, used, err := s.store.GetDBStmtTrend(ctx, dq, tg); err == nil {
 			out.Trend = tr
-			out.TrendBucketSec = bucketSec
-			out.TrendGrainSec = tg.GrainSec
-			out.TrendSource = tg.Table
+			out.TrendBucketSec = used.BucketSec
+			out.TrendGrainSec = used.GrainSec
+			out.TrendSource = used.Table
+			out.SettledToSec = chstore.ChartSettledSec(from, to, time.Now())
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

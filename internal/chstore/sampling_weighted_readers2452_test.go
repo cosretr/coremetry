@@ -32,7 +32,7 @@ func readerSQLs2452(t *testing.T) map[string]string {
 		"rootcause_error_series": buildErrorRateSeriesQuery(2),
 		"slow_statement_buckets": slowStatementBucketsSQL(),
 		"dbstmt_summary":         dbStmtSummarySQL("WHERE stmt_hash = ?"),
-		"dbstmt_summary_fine":    dbStmtSummaryFineSQL("WHERE stmt_hash = ?"),
+		"dbstmt_summary_fine":    dbStmtSummaryFineSQL(dbStmtTrendTableFine, "WHERE stmt_hash = ?"),
 		"dbstmt_trend":           dbStmtTrendSQLFrom(dbStmtTrendTableCoarse, "WHERE stmt_hash = ?"),
 		"dbstmt_callers":         dbStmtCallersSQL("WHERE stmt_hash = ?"),
 		"dbstmt_baseline":        dbStmtBaselineSQL("WHERE stmt_hash = ?"),

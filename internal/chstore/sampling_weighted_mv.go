@@ -115,6 +115,7 @@ var weightedMVs = map[string][]weightedCol{
 	"db_caller_summary_5m":        wRED(wLevels3),
 	"db_statement_summary_5m":     wRED(wLevels3),
 	"db_statement_summary_1m":     wRED(wLevels3),
+	"db_statement_summary_10s":    wRED(wLevels3), // 2026-12-28
 	"messaging_summary_5m":        wRED(wLevels3),
 	"messaging_summary_1m":        wRED(wLevels3), // v0.10.2450
 	"messaging_caller_summary_5m": wRED(wLevels3),
