@@ -5031,6 +5031,10 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
   .controls.is-collapsible { position: relative; }
   /* Ana yüzeyde kalan tek kontrol boşluğu alsın (tipik: arama kutusu). */
   .controls.is-collapsible > :first-child { flex: 1 1 auto; min-width: 0; }
+  /* Baştaki kontrol bölmeli seçiciyse daralamaz: sığmayınca "Filtreler" alt
+     satıra iner, seçeneğin üstüne binmez. */
+  .controls.is-collapsible:has(> [role="radiogroup"]:first-child) { flex-wrap: wrap; }
+  .controls.is-collapsible > [role="radiogroup"]:first-child { flex: 0 0 auto; }
   /* v0.10.1319 K1 — eylemler KATLANMAZ: yuva panelin dışında kalır ve
      kendi satırına sağa yaslı iner (lead + "Filtreler" üst satırda).
      `has-actions` olmadan yukarıdaki `nowrap` aynen geçerli. */

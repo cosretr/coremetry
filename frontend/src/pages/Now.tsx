@@ -49,7 +49,7 @@ export default function NowPage() {
           <SegmentedControl size="sm" aria-label={t('now.window', lang)} value={w}
             onChange={v => set('w', v === NOW_DEFAULT ? null : v)}
             options={NOW_WINDOWS.map(v => ({ value: v, label: tf('now.last', lang, { d: durationSec(nowWindowSec(v), lang) }) }))} />
-          {(teams.length > 1 || team) && (
+          {(teams.length > 1 || team !== '') && (
             <NativeSelect size="sm" className={FIELD_SURFACE} aria-label={t('now.team', lang)} value={team}
               onChange={e => set('team', e.target.value || null)}>
               <NativeSelectOption value="">{t('now.teamAll', lang)}</NativeSelectOption>
