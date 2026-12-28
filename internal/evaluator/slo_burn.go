@@ -41,9 +41,10 @@ func isSLOBurnRule(ruleID string) bool { return strings.HasPrefix(ruleID, "slo:"
 // escalateStaleProblems süpürmesi ve tazeleme dalı (iki kelepçe).
 // v0.10.2242: v0.9.1294'ün self-volume-spike muafiyeti kural emekli olunca
 // kalktı (hacim artık ML anomalisi, Problem değil).
-// Disk Problem'i bildirim göndermez; yükseltme gönderirdi (host_disk.go).
+// Disk ve Windows servisi Problem'leri bildirim göndermez; yükseltme gönderirdi
+// (host_disk.go, host_service.go).
 func escalationExempt(ruleID string) bool {
-	return isSLOBurnRule(ruleID) || ruleID == chstore.RuleHostDisk
+	return isSLOBurnRule(ruleID) || ruleID == chstore.RuleHostDisk || ruleID == chstore.RuleHostService
 }
 
 // evaluateSLOs runs the burn-rate alarm pass — fired by the

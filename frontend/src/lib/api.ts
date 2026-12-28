@@ -2175,6 +2175,9 @@ export const api = {
   hostStack: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostStack>(
       `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  hostServices: (host: string, fromNs: number, toNs: number) =>
+    get<import('./types').HostService[]>(
+      `/api/hosts/services?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
   /** Uygulamanın KENDİ ölçtüğü CPU / bellek; pod sayfasının yedeği. */
   hostAppUsage: (host: string, toNs: number, place: { cluster?: string; namespace?: string }, signal?: AbortSignal) =>
     get<import('./types').HostAppReading>(
