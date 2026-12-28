@@ -756,6 +756,12 @@ export const api = {
     opts?: { cluster?: string; signal?: AbortSignal }) =>
     get<MetricNameSearchResult>(withMetricSource(
       `/api/metrics/names?${qs({ service, q, limit, offset, cluster: opts?.cluster })}`, src), opts?.signal),
+  // Keşif › Grafikler listesi: histogram parçaları tek satır, tür ve aile süzgeci sunucuda.
+  // Trace'lerden istek / hata oranı / p95: toplam + ilk 20 değer, tek istek.
+  metricsSpanRed: (p: { service?: string; by: string; rank: string; from: number; to: number; step: number }, signal?: AbortSignal) =>
+    get<import('./types').SpanREDResult>(`/api/metrics/span-red?${qs(p)}`, signal),
+  metricsBrowse: (p: { q?: string; service?: string; kind?: string; family?: string; limit?: number; offset?: number; cluster?: string }, signal?: AbortSignal) =>
+    get<import('./types').MetricsBrowseResult>(withMetricSource(`/api/metrics/browse?${qs(p)}`), signal),
   // v0.10.1837 — Metrics Explorer'ın sayfa başına BİR kez okuduğu yetenek
   // belgesi (backend, dil, keşif bayrakları, tavanlar). Sunucu 30 sn önbellek.
   metricsCapabilities: (src?: import('./metricSource').MetricSourceParam) =>
@@ -778,6 +784,10 @@ export const api = {
   metricsHistoryAdd: (e: Omit<import('./types').MetricsHistoryEntry, 'at'>) =>
     request<{ ok: boolean; stored: boolean }>('/api/metrics/history', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e),
+    }),
+  metricsHistoryStar: (e: { q: string; cluster?: string; star: boolean }) =>
+    request<{ ok: boolean; stored: boolean }>('/api/metrics/history/star', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e),
     }),
   metricsHistoryClear: () => request<{ ok: boolean }>('/api/metrics/history', { method: 'DELETE' }),
   metricsDiscoverTopQueries: (p: { topN?: number; maxLifetime?: string }, signal?: AbortSignal) =>
@@ -856,6 +866,11 @@ export const api = {
   attributeValues: (key: string, since: GoDuration = '1h', limit = 200, q?: string, range?: { from: number; to: number }) =>
     get<{ value: string; count: number }[] | null>(
       `/api/attribute-values?${qs({ key, since, limit, q, from: range?.from, to: range?.to })}`),
+  // Seçili servisin değerleri. Pencere attributeKeys ile aynı basamaklı biçimde
+  // gider: göreli aralıkta aynı servise bakan herkes tek Redis girdisini paylaşır.
+  serviceAttributeValues: (service: string, key: string, window: import('./attrKeyWindow').AttrKeyWindow, q?: string, signal?: AbortSignal) =>
+    get<{ value: string; count: number }[] | null>(
+      `/api/attribute-values?${qs({ service, key, limit: 200, q, ...('since' in window ? window : { from: window.fromNs, to: window.toNs }) })}`, signal),
 
   // v0.9.603 (traces D2) — signal ile İPTAL EDİLEBİLİR. Sayfanın en pahalı
   // isteği bu; operatör aralığı/filtreyi hızlı değiştirdiğinde eski sorgu
@@ -2172,6 +2187,9 @@ export const api = {
   hostStack: (host: string, fromNs: number, toNs: number) =>
     get<import('./types').HostStack>(
       `/api/hosts/stack?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
+  hostServices: (host: string, fromNs: number, toNs: number) =>
+    get<import('./types').HostService[]>(
+      `/api/hosts/services?host=${encodeURIComponent(host)}&from=${fromNs}&to=${toNs}`),
   /** Uygulamanın KENDİ ölçtüğü CPU / bellek; pod sayfasının yedeği. */
   hostAppUsage: (host: string, toNs: number, place: { cluster?: string; namespace?: string }, signal?: AbortSignal) =>
     get<import('./types').HostAppReading>(
@@ -2710,6 +2728,11 @@ export const api = {
   // v0.9.1072 (Faz 3.2) — /shift vardiya özeti. w sunucu-rung'lu.
   shiftSummary: (w: string) =>
     get<import('./types').ShiftSummary>(`/api/shift?w=${encodeURIComponent(w)}`),
+  // "Şu an" sayfası (internal/api/now_page.go). w sunucuda basamaklı.
+  now: (w: string, signal?: AbortSignal) =>
+    get<import('./types').NowPage>(`/api/now?w=${encodeURIComponent(w)}`, signal),
+  serviceBlastRadius: (service: string, signal?: AbortSignal) =>
+    get<import('./types').BlastRadius>(`/api/services/${encodeURIComponent(service)}/blast-radius`, signal),
   explainShift: (w: string) =>
     request<{ explanation: string; exchangeId?: string; window: string }>(
       `/api/copilot/explain-shift?w=${encodeURIComponent(w)}`, { method: 'POST' }),
@@ -5044,10 +5067,14 @@ export interface SpansCompareParams {
   aFilters?: string;    // A ve B tarafı, JSON FilterExpr[]; ikisi birlikte
   bFilters?: string;
   clusterRule?: 1;
+  rank?: 'count' | 'errors'; // tek nüfusta listeye seçim; yoksa toplam süre
 }
 
 /** `groupBy` yok: panelin beş boyutu sabittir. */
-export type SpansContributionParams = Omit<SpansCompareParams, 'groupBy'> & { measure?: 'duration' | 'slow' };
+export type SpansContributionParams = Omit<SpansCompareParams, 'groupBy' | 'rank'> & {
+  measure?: 'duration' | 'slow' | 'count' | 'errors';
+  before?: 1; // taraflar zaman: B seçilen aralık, A hemen öncesi (ölçü duration | count | errors)
+};
 
 export interface SpanMetricParams {
   agg: string;          // count | error_rate | p95 | …

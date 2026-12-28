@@ -46,6 +46,7 @@ export type PaletteResult = {
 // Profiling, External, Hosts, Events) ⌘K'da BİLEREK kalır — keşif
 // yüzeyi burasıdır.
 export const PAGES: PaletteResult[] = [
+  { kind: 'page', label: 'Right now',   navKey: 'nav.now', aliases: ['now', 'şu an', 'su an', 'home', 'broken'], hint: 'What is broken, since when, and what was released', to: '/now' },
   // Triage
   // v0.10.2486 dilim 2 — etiket nav.* (menüyle tek ad); eski adlar alias olarak aranabilir.
   { kind: 'page', label: 'Problems',    navKey: 'nav.inbox', aliases: ['inbox', 'problems', 'problemler', 'sorunlar'], hint: 'Unified triage queue', to: '/inbox' },

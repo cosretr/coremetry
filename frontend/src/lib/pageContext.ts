@@ -46,7 +46,7 @@ export const ROUTE_PAGES: Record<string, PageId> = {
   '/slos': 'slos', '/alerts': 'alerts', '/monitors': 'monitors', '/watchers': 'watchers',
   '/incidents': 'incidents', '/incident': 'incident',
   '/runbooks': 'runbooks', '/runbook': 'runbook', '/runbook-exec': 'runbook-exec',
-  '/shift': 'shift', '/status': 'status', '/system': 'system', '/system/:tab': 'system',
+  '/now': 'now', '/shift': 'shift', '/status': 'status', '/system': 'system', '/system/:tab': 'system',
   '/admin/:tab': 'admin', '/ai': 'ai', '/settings': 'settings', '/settings/:section': 'settings',
   '/users': 'users', '/users/:id': 'users', '/profile': 'profile', '/login': 'login',
   '/public/trace': 'public-trace', '/public-status': 'public-status',

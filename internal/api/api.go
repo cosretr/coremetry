@@ -752,7 +752,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/services/sparklines", s.getServiceSparklines)
 	mux.HandleFunc("GET /api/service-names", s.getServiceNames)
 	mux.HandleFunc("GET /api/attribute-keys", s.getAttributeKeys)
-	mux.HandleFunc("GET /api/attribute-values", s.getAttributeValues)
+	mux.HandleFunc("GET /api/attribute-values", s.attributeValues)
 	mux.HandleFunc("GET /api/operations", s.getOperations)
 	mux.HandleFunc("GET /api/traces", s.getTraces)
 	// CSV export — same filter shape as /api/traces but streams

@@ -68,8 +68,9 @@ type Evaluator struct {
 	// görülme; runtime_vm.go gcSustained). Yalnız lider tikinden okunur / yazılır;
 	// lider değişimindeki boşluk saati sıfırlar (en çok bir bekleme gecikmesi).
 	gcSince map[string]gcBreach
-	// hostDiskAt — son disk okuması (host_disk.go).
-	hostDiskAt time.Time
+	// hostDiskAt — son disk okuması; hostDiskEmpty — okumaların boş gelmeye
+	// başladığı an (host_disk.go).
+	hostDiskAt, hostDiskEmpty time.Time
 	// dotnetSig — 2026-11-21 .NET runtime sinyal ölçüm belleği (runtime_dotnet.go).
 	dotnetSig dotnetSigMemo
 	// lastResolved stamps when a problem on (rule, service) last
@@ -653,7 +654,8 @@ func (e *Evaluator) evaluateAll(ctx context.Context) int {
 		e.evaluateRuntimePods(ctx)
 	}
 
-	e.evaluateHostDisks(ctx, openSnap) // Windows sunucularında dolan disk; bildirimsiz
+	e.evaluateHostDisks(ctx, openSnap)    // Windows sunucularında dolan disk; bildirimsiz
+	e.evaluateHostServices(ctx, openSnap) // hatayla duran Windows servisi; bildirimsiz
 
 	// v0.9.572 — paylaşılan bağımlılık patlaması. Operatör raporu:
 	// on beşten fazla servis aynı saniyede aynı ORA-18730 hatasını aldı

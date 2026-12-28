@@ -35,6 +35,7 @@ vi.mock('@/lib/api', () => {
     entity: async () => { throw new Error('404 not found'); },
     hostDetail: async (h: unknown) => { m.hosts.push(h as string); return { host: h, services: [], trend: [] }; },
     hostStack: async (h: unknown) => ({ host: h, kind: 'windows', service: 'branch-web', disks: [{ name: 'E:', usedPct: 88, freeBytes: 1, totalBytes: 8 }], diskIO: [], network: [] }),
+    hostServices: async () => [],
   };
   return {
     api: new Proxy({}, { get: (_t, k: string) => (...a: unknown[]) => (stub[k] ?? (() => Promise.resolve({})))(...a) }),

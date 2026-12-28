@@ -1282,6 +1282,45 @@ export interface ShiftSummary {
   problemsTotal: number;             // v0.9.1073 — kesme ifşası (≤100 gösterilir)
 }
 
+// GET /api/now cevabı (internal/api/now_page.go, now_rows.go). Zamanlar unix ns.
+export interface NowDelta { before?: number; now: number }
+export interface NowPoint { t: number; rate: number; err: number | null; p99: number | null }
+export interface NowProblem { id: string; title: string; headline?: string; headlineMsg?: StdMsg; startedAt: number }
+export interface NowRelease {
+  service?: string; workload: string; namespace: string; version?: string; startedAt: number;
+  /** Bu yayından sonraki yarım saatte bozulan servis ve anı. */
+  brokeService?: string; brokeAt?: number;
+}
+export interface NowRow {
+  service: string;
+  /** Boş = servis; db | external. */
+  subjectKind?: string;
+  state: 'problem' | 'lost' | 'worse';
+  team?: string;
+  /** Kıyasta değişen ölçü; kıyas satırı yoksa boş. */
+  signal?: 'err' | 'p99' | 'rate';
+  problems?: NowProblem[];
+  sinceNs?: number;
+  /** Pencere başladığında zaten bozuktu. */
+  sinceEdge?: boolean;
+  endedNs?: number;
+  err?: NowDelta; p99?: NowDelta; rate?: NowDelta;
+  points?: NowPoint[];
+  release?: NowRelease;
+  releases?: number[];
+}
+export interface NowTraffic { service: string; before: number; now: number }
+export interface NowError { fingerprint: string; type: string; service: string; firstSeen: number; lastSeen: number; occurrences: number }
+export interface NowPage {
+  window: string; fromNs: number; toNs: number; slotSec: number;
+  rows: NowRow[]; total: number;
+  recovered: NowRow[]; trafficUp: NowTraffic[];
+  errors: NowError[]; errorsTotal: number;
+  releasesOn: boolean; releases: NowRelease[]; releasesTotal: number;
+  /** Okunamayan parçalar: problems | changes | points | errors | releases. */
+  partial: string[];
+}
+
 // RootCauseSummary — the COMPACT slice each /anomalies + /problems list row
 // carries (mirrors Go chstore.RootCauseSummary) so the collapsed ribbon renders
 // "Root cause: <suspect> (NN%)" without a per-row fetch. Backend omits it when
@@ -5040,6 +5079,50 @@ export interface MetricInfo {
   hiddenByRule?: boolean;
 }
 
+// GET /api/metrics/span-red (Go chstore/span_red_groups.go SpanREDResult aynası).
+export interface SpanREDLine {
+  key: string;
+  calls: number;
+  /** Saniyedeki istek; isteksiz adım 0. */
+  rate: number[];
+  /** Yüzde; isteksiz adım null. */
+  errorRate: (number | null)[];
+  p95Ms?: (number | null)[];
+}
+export interface SpanREDResult {
+  tier: string;
+  stepSeconds: number;
+  /** unix ns; çizgiler bununla hizalı. */
+  times: number[];
+  total: SpanREDLine;
+  groups: SpanREDLine[];
+  groupsTotal: number;
+  /** p95 sıralaması bu kadar aday arasında yapıldı. */
+  rankPool?: number;
+  minCalls?: number;
+  /** Veri pencerenin başını kapsamıyorsa başladığı an (unix ns). */
+  since?: number;
+}
+
+// GET /api/metrics/browse (Go metrics_browse.go browseResponse aynası).
+export interface MetricsBrowseRow {
+  /** Sorgunun okuduğu ad (histogramda `_bucket` serisi). */
+  name: string;
+  /** Ekrandaki ad (histogramda taban ad). */
+  label: string;
+  kind: 'counter' | 'gauge' | 'histogram' | 'summary';
+  /** Tür yalnız ad son ekinden. */
+  estimated: boolean;
+  unit?: string;
+  help?: string;
+}
+export interface MetricsBrowseResult {
+  metrics: MetricsBrowseRow[];
+  total: number;
+  families: { name: string; count: number }[];
+  source: 'vm' | 'clickhouse';
+}
+
 // MetricsCapabilities — v0.10.1837 GET /api/metrics/capabilities (Go
 // metrics_capabilities.go metricsCapabilities aynası).
 export interface MetricsCapabilityFeature {
@@ -5491,6 +5574,8 @@ export interface SpanMetricSeries {
   // window — bütün aralığın tek değeri (?window=1, explore-ab S4 / Y2). Yoksa
   // (band, ilk-N ayarı kapalıyken bölünmüş seri) dilimlerden hesap geçerlidir.
   window?: number;
+  // calls — grubun aralıktaki kayıt sayısı; window ile gelir, ilk-N yolunda.
+  calls?: number;
 }
 
 // SpanMetricResult — /api/spans/metric envelope (v0.8.x). The backend trims a
@@ -5599,7 +5684,7 @@ export interface SpansContributionDim {
 }
 export interface SpansContributionResult {
   mode: 'diff' | 'concentration';
-  measure: 'duration' | 'slow';
+  measure: 'duration' | 'slow' | 'count' | 'errors'; // count ve errors: değer adettir
   population: 'success' | 'all'; // success = yalnız başarılı istekler
   thresholdMs?: number;
   a: SpansContributionSide;
@@ -5722,6 +5807,7 @@ export interface MetricsHistoryEntry {
   col?: number;
   /** unix ms (sunucu damgası) */
   at: number;
+  star?: boolean;
 }
 export interface MetricsHistoryResponse { entries: MetricsHistoryEntry[]; enabled: boolean; maxEntries: number }
 
@@ -12047,6 +12133,19 @@ export interface HostStack {
   /** Okunamayan aileler; boş gelen bölüm bunlardaysa "yok" değil "denetlenemedi". */
   failed?: HostStackPart[];
 }
+/** GET /api/hosts/services — Windows servisleri; sıra: hatayla durmuş, durmuş, geçişte, çalışan. Go: internal/api/host_services.go. */
+export interface HostService {
+  name: string;
+  display: string;
+  state: 'running' | 'stopped' | 'failed' | 'paused' | 'changing';
+  /** Windows onu sunucuyla birlikte başlatır. */
+  auto: boolean;
+  /** Yalnız failed: Windows hata kodu ve en az ne kadardır. */
+  exitCode?: string;
+  sinceSec?: number;
+  /** Problem açılan duruş. */
+  alarming?: boolean;
+}
 export type HostStackPart = 'iis' | 'disks' | 'diskIO' | 'network' | 'windows' | 'diskLatency';
 /** GET /api/hosts/logs — /api/logs biçimi + satırların kaynağı. Go: internal/api/host_logs.go. */
 export interface HostLogsResponse extends LogsResponse {
@@ -12058,7 +12157,7 @@ export interface HostLogsResponse extends LogsResponse {
   /** Ayrı tablo açık ve hazır, ama bu sunucudan hiç kayıt gelmemiş. */
   neverSeen?: boolean;
 }
-export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full'; name: string; pct?: number }
+export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full' | 'service_failed'; name: string; pct?: number }
 /** diskRead false = disk temiz değil, okunmadı. */
 export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }
 // GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız
@@ -13409,7 +13508,7 @@ export type PageId =
   | 'endpoints' | 'endpoint' | 'databases' | 'database' | 'slow-queries' | 'statement'
   | 'dashboards' | 'dashboard' | 'service-map' | 'topology' | 'messaging' | 'external' | 'profiling'
   | 'slos' | 'alerts' | 'monitors' | 'watchers' | 'incidents' | 'incident' | 'runbooks' | 'runbook'
-  | 'runbook-exec' | 'shift' | 'status' | 'system' | 'admin' | 'ai' | 'settings' | 'users' | 'profile'
+  | 'runbook-exec' | 'now' | 'shift' | 'status' | 'system' | 'admin' | 'ai' | 'settings' | 'users' | 'profile'
   | 'login' | 'public-trace' | 'public-status' | 'design' | 'cosre' | 'unknown'
   | 'search'; // v0.10.1335 — birleşik arama sayfası (/search)
 /** Kodek bağımsız filtre: op FilterOp ya da EXISTS / NOT EXISTS. */

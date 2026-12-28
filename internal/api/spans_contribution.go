@@ -5,6 +5,8 @@ package api
 //	GET /api/spans/contribution?from=&to=
 //	    &filters=&dsl=&filterGroup=&aFilters=&bFilters=&clusterRule=1   (/api/spans/compare ile aynı)
 //	    &measure=duration|slow    fark kipinde ölçü; varsayılan duration
+//	    &before=1                 taraflar zaman: seçilen aralık ile hemen öncesi;
+//	                              ölçü duration|count|errors
 //
 // "Fark nereden geliyor?" paneli: bFilters varsa farka katkı, yoksa yavaş
 // isteklerin yoğunlaştığı değerler. Yanıt chstore.SpansContributionResult.
@@ -32,8 +34,10 @@ func (s *Server) registerSpansContributionRoutes(mux *http.ServeMux) {
 }
 
 var (
-	errContributionMeasure = spansCompareErrBody{"measure", "The measure must be duration or slow.",
-		"Ölçü duration ya da slow olmalı."}
+	errContributionMeasure = spansCompareErrBody{"measure", "The measure must be duration or slow (with before=1: duration, count or errors).",
+		"Ölçü duration ya da slow olmalı (before=1 ile: duration, count ya da errors)."}
+	errContributionBefore = spansCompareErrBody{"sides", "The time before cannot be combined with sides A and B.",
+		"Hemen öncesiyle karşılaştırma, A ve B taraflarıyla birlikte kullanılamaz."}
 	errContributionMemory = spansCompareErrBody{"memory",
 		"Memory limit exceeded: this calculation needs more memory than one query may use. Nothing is shown because a partial result would be misleading. Shorten the time range or add a filter.",
 		"Bellek sınırı aşıldı: bu hesap, tek sorguya ayrılan bellekten fazlasını istiyor. Eksik sonuç yanıltacağı için hiçbir şey gösterilmiyor. Zaman aralığını kısaltın ya da süzgeç ekleyin."}
@@ -55,6 +59,17 @@ func parseSpansContribution(r *http.Request) (chstore.SpansContributionQuery, *s
 		return out, bad
 	}
 	out.SpansCompareQuery = base
+	if out.Before = q.Get("before") == "1"; out.Before {
+		switch {
+		case len(out.A)+len(out.B) > 0:
+			return out, &errContributionBefore
+		case out.Measure == "":
+			out.Measure = chstore.ContributionDuration
+		case out.Measure != chstore.ContributionDuration && out.Measure != chstore.ContributionCount && out.Measure != chstore.ContributionErrors:
+			return out, &errContributionMeasure
+		}
+		return out, nil
+	}
 	switch {
 	case out.Measure != "" && out.Measure != chstore.ContributionDuration && out.Measure != chstore.ContributionSlow:
 		return out, &errContributionMeasure
@@ -81,7 +96,7 @@ func (s *Server) spansContribution(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.clusterRuleLoader().ensure(r.Context())
-	key := spansContributionKey(q, s.store.SpansCompareWeightInfo(q.From), s.store.ContributionDims(), chstore.KnownClustersDigest(), time.Now())
+	key := spansContributionKey(q, s.store.SpansCompareWeightInfo(q.ReadFrom()), s.store.ContributionDims(), chstore.KnownClustersDigest(), time.Now())
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		return s.store.QuerySpansContribution(ctx, q)
 	})

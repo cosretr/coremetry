@@ -37,7 +37,7 @@ function normaliseQS(qs: string): string {
 //   - Anyone signed in can save personal views.
 //   - Admins can flip "shared" so everyone on the team sees it.
 //   - You can only delete your own views (admins can delete any).
-export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery }: {
+export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, label, ready }: {
   page: string;
   // v0.10.2481 — kayıtlı sorgunun bu sayfadaki hali (uygula + "etkin görünüm"
   // karşılaştırması). Problems › Sinyaller eski Anomalies kayıtlarına ?tab=
@@ -56,6 +56,10 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery }:
   // v0.10.1524 — compact tetikleyicinin boyu. /traces grafik başlığında Reset /
   // CSV ile aynı `sm` rung'u; verilmezse atomun varsayılanı (/logs md, aynen).
   size?: 'sm';
+  /** compact düğmenin adı (hiçbir görünüm uygulanmamışken); varsayılan "Kayıtlı". */
+  label?: string;
+  /** compact menünün başında, kayıtlıların üstünde (Explore: hazır görünümler). */
+  ready?: { title: string; savedTitle: string; items: readonly { key: string; label: string; tip: string; onPick: () => void }[] };
 }) {
   const lang = useLang();
   const confirm = useConfirm();
@@ -190,19 +194,29 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery }:
     return (
       <>
         <Button ref={menuAnchorRef} variant="secondary" size={size} aria-haspopup="menu" aria-expanded={menuOpen}
-          disabled={views === undefined}
+          disabled={views === undefined && !ready}
           title={activeView ? `Saved view: ${activeView.name}`
             : modifiedView ? `Drifted from saved view "${modifiedView.name}" — open to restore`
             : tl('svb.savedTitle', lang)}
           onClick={() => { setShowSaver(false); setMenuOpen(o => !o); }}>
           <span className="ld-saved-label">
             {/* 2026-12-19 (Messaging tur 3) — düğme etiketi katalogdan (TR'de İngilizce kalıyordu); EN aynı. */}
-            {activeView ? `✓ ${activeView.name}` : modifiedView ? `● ${modifiedView.name}` : tl('svb.saved', lang)}
+            {activeView ? `✓ ${activeView.name}` : modifiedView ? `● ${modifiedView.name}` : label ?? tl('svb.saved', lang)}
           </span> ▾
         </Button>
         <Popover anchorRef={menuAnchorRef} open={menuOpen} onClose={() => setMenuOpen(false)} kind="menu"
-          ariaLabel="Saved views" width={300}>
-          {ordered.length === 0 && (
+          ariaLabel="Saved views" width={ready ? 340 : 300}>
+          {ready && <>
+            <div className="ld-menu-head">{ready.title}</div>
+            {ready.items.map(x => (
+              <MenuItem key={x.key} onClick={() => { setMenuOpen(false); x.onPick(); }}>
+                <span className="stack"><span>{x.label}</span><span className="cell-faint ld-menu-tip">{x.tip}</span></span>
+              </MenuItem>
+            ))}
+            <div className="ld-menu-sep" role="separator" />
+            <div className="ld-menu-head">{ready.savedTitle}</div>
+          </>}
+          {views !== undefined && ordered.length === 0 && (
             <div className="ld-saved-empty">(none yet — Save current view to pin a filter combo)</div>
           )}
           {ordered.map((v, i) => {
