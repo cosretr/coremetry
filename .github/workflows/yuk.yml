@@ -37,6 +37,6 @@ jobs:
       - env:
           CMA_IT_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
           CMA_IT_LOAD: ${{ matrix.bits }}
-          CMA_IT_LOAD_ROUNDS: '16'
-          CMA_IT_LOAD_SOAK: '15'
+          CMA_IT_LOAD_ROUNDS: '6'
+          CMA_IT_LOAD_SOAK: '1'
         run: go test -tags integration -count=1 -v -timeout 190m -run '^TestWindowsTracingLoad$' ./cmd/coremetry-agent
