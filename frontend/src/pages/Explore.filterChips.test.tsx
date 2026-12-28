@@ -8,7 +8,7 @@
 //     yeniden çizilince yeniden istenmez;
 //   · Tersine çevir (= → ≠), Devre dışı bırak (sorgu + URL'den çıkar, çip
 //     kalır), × + Geri al;
-//   · metrik span sorgusu: Group (AND/OR) → FilterGroupBuilder, Flatten → çipler.
+//   · metrik span sorgusu: VE / VEYA düğmesi iki süzgeçle çıkar → FilterGroupBuilder, Flatten → çipler.
 import '@/test/pageJsdom';
 import '@/test/radixJsdom';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
@@ -33,9 +33,14 @@ vi.mock('@/lib/api', () => {
     serviceNames: () => Promise.resolve({ names: ['svc-a'], total: 1 }),
     attributeKeys: () => Promise.resolve([{ key: 'http.method', count: 10 }, { key: 'kind', count: 9 }]),
     attributeValues: () => Promise.resolve([{ value: 'GET', count: 3 }, { value: 'POST', count: 2 }]),
+    serviceAttributeValues: () => Promise.resolve([{ value: 'server', count: 7 }]),
     spanMetricTopN: () => Promise.resolve({ series: [] }),
     savedViews: () => Promise.resolve([]),
     listSLOs: () => Promise.resolve([]),
+    listEvents: () => Promise.resolve([]),
+    serviceDeploys: () => Promise.resolve([]),
+    operationNames: () => Promise.resolve({ names: [], total: 0 }),
+    resolveMetric: () => Promise.resolve({ series: [], exemplars: [] }),
   };
   return {
     api: new Proxy({}, {
@@ -144,7 +149,7 @@ describe('Explore süzgeç çipleri (FAZ 4)', () => {
     await settle();
     expect(url().get('filters')).toBe(JSON.stringify([GET]));
     expect(JSON.parse(localStorage.getItem('explore-recent-filters') ?? '[]')).toEqual([GET]);
-    expect(btn(b => b.textContent === '⟲ http.method = GET')).toBeTruthy();
+    expect(btn(b => b.textContent === 'http.method = GET')).toBeTruthy();
   }, 30000);
 
   it('sabit tohum: kind değerleri listede', async () => {
@@ -188,19 +193,47 @@ describe('Explore süzgeç çipleri (FAZ 4)', () => {
     expect(JSON.parse(tracesFilters(5)!).length).toBe(2);
   }, 30000);
 
-  it('metrik span sorgusu: Group (AND/OR) ve Flatten çipleri korur', async () => {
+  it('servis seçiliyken alanlar, değerler ve son kullanılanlar o servisin', async () => {
+    localStorage.setItem('explore-recent-filters', JSON.stringify([GET]));
     const st = defaultBuilderState();
-    st.queries = [{ ...blankQuery('A'), filters: [GET] }];
+    st.queries = [{ ...blankQuery('A'), scope: 'svc-a' }];
+    await mount(`/explore?q=${encodeURIComponent(encodeBuilder(st))}&range=1h`);
+    await waitFor(() => named('resolveMetric').length + named('spanMetricTopN').length >= 1, 'açılış');
+    expect(btn(b => b.textContent === 'http.method = GET')).toBeUndefined(); // başka servisin süzgeci
+    m.calls = [];
+    await addField('kind');
+    await waitFor(() => named('serviceAttributeValues').length === 1, 'servis değerleri');
+    expect(named('attributeKeys').at(-1)!.arg[2]).toBe(JSON.stringify([{ k: 'service.name', op: '=', v: ['svc-a'] }]));
+    // Göreli aralık basamaklı gider: aynı servise bakanlar tek önbellek girdisini paylaşır.
+    expect(named('serviceAttributeValues')[0].arg.slice(0, 3)).toEqual(['svc-a', 'kind', { since: '1h' }]);
+    expect(named('attributeValues').length).toBe(0);
+    expect(item('server')).toBeTruthy();
+    expect(item('consumer')).toBeUndefined(); // sabit tohum değil, gerçek değer
+    act(() => item('server')!.click());
+    outsideClick();
+    await settle();
+    expect(JSON.parse(localStorage.getItem('explore-recent-filters:svc-a') ?? '[]')).toEqual([{ k: 'kind', op: '=', v: ['server'] }]);
+    expect(JSON.parse(localStorage.getItem('explore-recent-filters')!)).toEqual([GET]);
+  }, 30000);
+
+  it('metrik span sorgusu: VE / VEYA iki süzgeçle çıkar, Flatten çipleri korur', async () => {
+    const group = () => btn(b => b.textContent === 'Combine with AND / OR');
+    const st = defaultBuilderState();
+    st.queries = [{ ...blankQuery('A'), filters: [GET, { k: 'kind', op: '=', v: ['server'] }] }];
     await mount(`/explore?q=${encodeURIComponent(encodeBuilder(st))}&range=1h`);
     await waitFor(() => named('spanMetricTopN').length >= 1, 'açılış');
-    expect(chips().length).toBe(1);
-    act(() => btn(b => (b.textContent ?? '').includes('Group (AND/OR)'))!.click());
+    expect(chips().length).toBe(2);
+    act(() => group()!.click());
     await settle();
     expect(chips().length).toBe(0);
     expect(btn(b => (b.textContent ?? '').includes('Flatten to chips'))).toBeTruthy();
     act(() => btn(b => (b.textContent ?? '').includes('Flatten to chips'))!.click());
     await settle();
-    expect(chips().length).toBe(1);
+    expect(chips().length).toBe(2);
     expect(chips()[0].textContent).toContain('http.method');
+    act(() => chips()[1].querySelector<HTMLButtonElement>('[data-part="x"]')!.click());
+    await settle();
+    expect(chips().length).toBe(1);
+    expect(group()).toBeUndefined();
   }, 30000);
 });

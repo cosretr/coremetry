@@ -131,7 +131,7 @@ describe('Explore S5 — Boyutlar görünümü', () => {
     expect(compares()).toHaveLength(0);
     await click([...host!.querySelectorAll('button')].find(b => b.textContent!.includes('Dimensions'))!);
     await until(has('east'), 'cluster satırı');
-    expect(heads()).toEqual(['Cluster', 'Response time (p95)', 'Stored requests', 'Errors (count)', 'Traces']);
+    expect(heads()).toEqual(['Cluster', 'Response time (p95)', 'Stored requests', 'Errors (count)', 'Share of requests', 'Traces']);
     expect(JSON.parse(String(compares()[0].arg.filters))).toEqual(BASE);
     expect(state().queries[0].filters).toEqual(BASE);
     expect(host!.textContent).toContain('kind');
@@ -260,7 +260,7 @@ describe('Explore S5 — Boyutlar görünümü', () => {
     m.compare = p => Promise.resolve(serve(p, true));
     await open(link({ splitBy: ['cluster'], filters: BASE }));
     await until(has('east'), 'satır');
-    expect(heads()).toEqual(['Cluster', 'Response time (p95)', 'Requests', 'Error rate', 'Traces']);
+    expect(heads()).toEqual(['Cluster', 'Response time (p95)', 'Requests', 'Error rate', 'Share of requests', 'Traces']);
     expect(bodyRows()[0][3]).toMatch(/%$/);
   }, 30000);
 
@@ -270,7 +270,7 @@ describe('Explore S5 — Boyutlar görünümü', () => {
     const links = [...table()!.querySelectorAll('tbody a')] as HTMLAnchorElement[];
     expect(links).toHaveLength(2);
     const fs = new URL(links[0].href).searchParams.get('filters')!;
-    expect(JSON.parse(fs)).toEqual([...BASE, { k: 'cluster.resolved', op: '=', v: ['east'] }]);
+    expect(JSON.parse(fs)).toEqual([...BASE, { k: 'cluster', op: '=', v: ['east'] }]);
   }, 30000);
 
   it('🔴 kayıtlı klasik sorgu: ne isteği ne adresi değişir; "Ort" için window=1 gider', async () => {

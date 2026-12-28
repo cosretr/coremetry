@@ -29,6 +29,9 @@ func TestParseSpansContribution(t *testing.T) {
 		"fark: eşik üstü pay":     {[]string{"aFilters", fEast, "bFilters", fWest, "measure", "slow"}, "slow"},
 		"B yok: hep eşik":         {[]string{"measure", "duration"}, "slow"},
 		"tablonun bölmesi girmez": {[]string{"groupBy", "a,b,c,d,e"}, "slow"},
+		"öncesi: varsayılan süre": {[]string{"before", "1"}, "duration"},
+		"öncesi: istek sayısı":    {[]string{"before", "1", "measure", "count"}, "count"},
+		"öncesi: hata sayısı":     {[]string{"before", "1", "measure", "errors"}, "errors"},
 	} {
 		q, bad := parseSpansContribution(contributionReq(c.kv...))
 		if bad != nil || q.Measure != c.measure || len(q.Keys) != 0 || q.From.IsZero() {
@@ -41,6 +44,16 @@ func TestParseSpansContribution(t *testing.T) {
 		if _, bad := parseSpansContribution(contributionReq(kv...)); bad == nil || bad.Code != code {
 			t.Errorf("%s: %+v", code, bad)
 		}
+	}
+	for code, kv := range map[string][]string{
+		"measure": {"before", "1", "measure", "slow"}, "sides": {"before", "1", "aFilters", fEast},
+	} {
+		if _, bad := parseSpansContribution(contributionReq(kv...)); bad == nil || bad.Code != code {
+			t.Errorf("öncesi %s: %+v", code, bad)
+		}
+	}
+	if _, bad := parseSpansContribution(contributionReq("measure", "count", "aFilters", fEast, "bFilters", fWest)); bad == nil || bad.Code != "measure" {
+		t.Errorf("öncesi olmadan adet: %+v", bad)
 	}
 	w := httptest.NewRecorder()
 	(&Server{}).spansContribution(w, contributionReq("measure", "p95"))
@@ -72,6 +85,8 @@ func TestSpansContributionKey(t *testing.T) {
 	for name, k := range map[string]string{
 		"ölçü":                spansContributionKey(with("measure", "slow"), off, dims, "x", now),
 		"yer değişti":         spansContributionKey(with("aFilters", fWest, "bFilters", fEast), off, dims, "x", now),
+		"hemen öncesi":        spansContributionKey(with("aFilters", "", "bFilters", "", "before", "1"), off, dims, "x", now),
+		"öncesi, adet":        spansContributionKey(with("aFilters", "", "bFilters", "", "before", "1", "measure", "count"), off, dims, "x", now),
 		"B yok":               spansContributionKey(with("bFilters", ""), off, dims, "x", now),
 		"ortak süzgeç":        spansContributionKey(with("filters", fEast), off, dims, "x", now),
 		"grup":                spansContributionKey(with("filterGroup", `{"join":"OR","filters":`+fTwo+`}`), off, dims, "x", now),

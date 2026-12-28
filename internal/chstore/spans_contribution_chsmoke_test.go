@@ -252,3 +252,52 @@ func TestCHSmokeSpansContributionWeighted(t *testing.T) {
 		}
 	}
 }
+
+// Hemen öncesiyle karşılaştırma ve hata türü anahtarı GERÇEK ClickHouse'ta.
+func TestCHSmokeSpansContributionBefore(t *testing.T) {
+	st := smokeStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	cut := time.Now().UTC().Truncate(time.Minute).Add(-10 * time.Minute)
+	tenant := fmt.Sprintf("bef-%d", time.Now().UnixNano())
+	ins := func(svc string, start time.Time, n, ms int, status, events string) {
+		t.Helper()
+		if err := st.conn.Exec(ctx, fmt.Sprintf(`INSERT INTO spans (trace_id, span_id, name, service_name, kind, status_code, time, duration, attr_keys, attr_values, res_keys, res_values, events)
+			SELECT hex(cityHash64('%[1]s%[2]s%[3]d%[6]s', number)), hex(number), 'GET /x', '%[2]s', 'server', '%[6]s', toDateTime64(%[3]d + number %% 280, 9, 'UTC'), %[5]d * 1000000,
+			['tenant.id'], ['%[1]s'], ['k8s.cluster.name'], ['east-1'], '%[7]s' FROM numbers(%[4]d)`,
+			tenant, svc, start.Unix(), n, ms, status, events)); err != nil {
+			t.Fatalf("tohum: %v", err)
+		}
+	}
+	before, after := cut.Add(-290*time.Second), cut.Add(5*time.Second)
+	ins("slow-svc", before, 1000, 100, "ok", "[]")
+	ins("slow-svc", after, 1000, 500, "ok", "[]")
+	ins("base-svc", before, 3000, 20, "ok", "[]")
+	ins("base-svc", after, 3000, 24, "ok", "[]")
+	ins("base-svc", after, 400, 9000, "error", `[{"name":"exception","attributes":{"exception.type":"TimeoutException"}}]`)
+	tf := eq("tenant.id", tenant)
+	run := func(measure string) SpansContributionResult {
+		t.Helper()
+		res, err := st.QuerySpansContribution(ctx, SpansContributionQuery{Measure: measure, SpansCompareQuery: SpansCompareQuery{
+			Before: true, Filters: []FilterExpr{tf}, From: cut, To: cut.Add(5 * time.Minute)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkContributionSums(t, measure, res)
+		return res
+	}
+	if r := run(ContributionDuration); *r.A.Value != 40 || *r.B.Value != 143 || r.Dims[2].Rows[0].Value != "slow-svc" || math.Abs(r.Dims[2].Rows[0].Contribution-100) > 1e-6 {
+		t.Errorf("süre: A %v, B %v, %+v", *r.A.Value, *r.B.Value, r.Dims[2].Rows)
+	}
+	if r := run(ContributionCount); *r.Difference != 400 || r.Dims[2].Rows[0].Value != "base-svc" || r.Dims[2].Rows[0].Contribution != 400 {
+		t.Errorf("istek: %v %+v", *r.Difference, r.Dims[2].Rows)
+	}
+	if r := run(ContributionErrors); *r.Difference != 400 || *r.A.Value != 0 {
+		t.Errorf("hata: %v %+v", *r.Difference, r.A)
+	}
+	cmp, err := st.QuerySpansCompare(ctx, SpansCompareQuery{Keys: []string{ExceptionTypeKey}, From: cut, To: cut.Add(5 * time.Minute),
+		Filters: []FilterExpr{tf, {Key: ExceptionTypeKey, Op: "EXISTS"}}})
+	if err != nil || len(cmp.Rows) != 1 || cmp.Rows[0].Key[0] != "TimeoutException" || cmp.Rows[0].A.Errors != 400 {
+		t.Errorf("hata türü: %+v %v", cmp.Rows, err)
+	}
+}

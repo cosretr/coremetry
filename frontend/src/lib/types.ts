@@ -5535,6 +5535,8 @@ export interface SpanMetricSeries {
   // window — bütün aralığın tek değeri (?window=1, explore-ab S4 / Y2). Yoksa
   // (band, ilk-N ayarı kapalıyken bölünmüş seri) dilimlerden hesap geçerlidir.
   window?: number;
+  // calls — grubun aralıktaki kayıt sayısı; window ile gelir, ilk-N yolunda.
+  calls?: number;
 }
 
 // SpanMetricResult — /api/spans/metric envelope (v0.8.x). The backend trims a
@@ -5643,7 +5645,7 @@ export interface SpansContributionDim {
 }
 export interface SpansContributionResult {
   mode: 'diff' | 'concentration';
-  measure: 'duration' | 'slow';
+  measure: 'duration' | 'slow' | 'count' | 'errors'; // count ve errors: değer adettir
   population: 'success' | 'all'; // success = yalnız başarılı istekler
   thresholdMs?: number;
   a: SpansContributionSide;

@@ -49,6 +49,12 @@ const (
 	spansCompareMinSamples = 200
 )
 
+// Tek nüfusta listeye seçim ölçütü (SpansCompareQuery.Rank).
+const (
+	SpansRankCount  = "count"
+	SpansRankErrors = "errors"
+)
+
 // Satır sınıfları (SpansCompareRow.Class).
 const (
 	SpansCompareEnough   = "enough"   // her tarafta yeterli kayıt
@@ -69,6 +75,20 @@ type SpansCompareQuery struct {
 	FilterRoot *FilterGroup
 	A, B       []FilterExpr
 	From, To   time.Time
+	// Before — taraflar süzgeç değil ZAMAN: B = [From, To], A = hemen öncesindeki
+	// aynı uzunlukta aralık. A ve B süzgeçleriyle birlikte verilemez.
+	Before bool
+	// Rank — tek nüfusta listeye seçim: "" toplam süre, "count" istek sayısı,
+	// "errors" hata sayısı. İki tarafta yok sayılır (seçim farka katkıdır).
+	Rank string
+}
+
+// ReadFrom — SAF: okumanın başı. Before'da pencere geriye doğru iki katına çıkar.
+func (q SpansCompareQuery) ReadFrom() time.Time {
+	if q.Before {
+		return q.From.Add(-q.To.Sub(q.From))
+	}
+	return q.From
 }
 
 // SpansCompareKeys — SAF: boyutların kanonik hâli (tekil, sıralı). Boyut sırası
@@ -180,6 +200,7 @@ type comparePlan struct {
 	dims     int
 	weighted bool
 	settings string
+	rank     string
 }
 
 // compileCompareFilters — SAF: derlenemeyen yan tümce HATADIR. ApplyFilters onu
@@ -202,7 +223,10 @@ func compileCompareFilters(fs []FilterExpr) ([]string, []any, error) {
 }
 
 func buildComparePlan(q SpansCompareQuery, hasOpGroup, weighted bool, memSetting string) (comparePlan, error) {
-	p := comparePlan{sides: []string{"a"}, dims: len(q.Keys), weighted: weighted}
+	p := comparePlan{sides: []string{"a"}, dims: len(q.Keys), weighted: weighted, rank: q.Rank}
+	if q.Rank != "" && q.Rank != SpansRankCount && q.Rank != SpansRankErrors {
+		return p, fmt.Errorf("%w: unknown rank %q", ErrSpansCompareInput, q.Rank)
+	}
 	if q.From.IsZero() || !q.To.After(q.From) {
 		return p, fmt.Errorf("%w: a time range is required", ErrSpansCompareInput)
 	}
@@ -211,6 +235,9 @@ func buildComparePlan(q SpansCompareQuery, hasOpGroup, weighted bool, memSetting
 	}
 	if len(q.B) > 0 && len(q.A) == 0 {
 		return p, fmt.Errorf("%w: side B needs side A", ErrSpansCompareInput)
+	}
+	if q.Before && len(q.A)+len(q.B) > 0 {
+		return p, fmt.Errorf("%w: the time before cannot be combined with sides", ErrSpansCompareInput)
 	}
 	common := q.Filters
 	if q.FilterRoot != nil {
@@ -222,7 +249,12 @@ func buildComparePlan(q SpansCompareQuery, hasOpGroup, weighted bool, memSetting
 		p.with = append(p.with, expr+" AS "+name)
 		p.withArgs = append(p.withArgs, args...)
 	}
-	if len(q.B) == 0 {
+	if q.Before {
+		// İki bitişik pencere, tek tarama: sınır tek zaman noktasıdır.
+		p.sides = append(p.sides, "b")
+		add("in_a", "(time < ?)", []any{q.From})
+		add("in_b", "(time >= ?)", []any{q.From})
+	} else if len(q.B) == 0 {
 		// Tek nüfus: A ortak süzgeçtir, taraf bayrağı sabittir.
 		common = append(append([]FilterExpr(nil), common...), q.A...)
 		add("in_a", "1", nil)
@@ -241,7 +273,7 @@ func buildComparePlan(q SpansCompareQuery, hasOpGroup, weighted bool, memSetting
 		add(fmt.Sprintf("d%d", i), expr, args)
 	}
 	p.where = []string{"time >= ?", "time <= ?"}
-	p.args = []any{q.From, q.To}
+	p.args = []any{q.ReadFrom(), q.To}
 	conds, args, err := compileCompareFilters(common)
 	if err != nil {
 		return p, err
@@ -252,7 +284,7 @@ func buildComparePlan(q SpansCompareQuery, hasOpGroup, weighted bool, memSetting
 		ApplyFilterGroup(&wc, *q.FilterRoot)
 		p.where, p.args = append(p.where, wc.conds...), append(p.args, wc.args...)
 	}
-	if len(p.sides) == 2 {
+	if len(q.B) > 0 {
 		p.where = append(p.where, "(in_a OR in_b)")
 	}
 	// Yarım liste yok: sınır aşılınca hata, erişilemeyen parça da hata.
@@ -338,7 +370,8 @@ func (p comparePlan) candidateSQL() (string, []any) {
 	}
 	enough := func(s string) string { return fmt.Sprintf("%s >= %d", eff(s), spansCompareMinSamples) }
 	cls := "if(" + enough("a") + ", 0, 2)"
-	rank := "if(cls = 0, toFloat64(t_a), toFloat64(n_a))"
+	first := map[string]string{"": "t_a", SpansRankCount: cnt + "a", SpansRankErrors: "e_a"}[p.rank]
+	rank := "if(cls = 0, toFloat64(" + first + "), toFloat64(n_a))"
 	if len(p.sides) == 2 {
 		cls = "multiIf(" + enough("a") + " AND " + enough("b") + ", 0, (n_b = 0 AND " + enough("a") + ") OR (n_a = 0 AND " + enough("b") + "), 1, 2)"
 		// Katkı(v) = pB(v)·(xB(v) − xA) − pA(v)·(xA(v) − xA), payda açılmış hâli.
@@ -612,6 +645,8 @@ func (s *Store) QuerySpansCompare(ctx context.Context, q SpansCompareQuery) (Spa
 	}
 	if len(q.B) > 0 {
 		res.RankBy = "contribution"
+	} else if q.Rank != "" {
+		res.RankBy = q.Rank
 	}
 	p, err := buildComparePlan(q, s.hasOpGroupCol, res.Weight.Applied, s.queryMemSetting(spansCompareMemory))
 	if err != nil {
