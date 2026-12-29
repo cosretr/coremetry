@@ -25,11 +25,11 @@ const colsFor = (lang: Lang): ColumnDef<MLSvcCompareRow>[] => { const c = (k: st
   { id: 'service', label: tr('anomalies.col.service', lang), width: 180, minWidth: 120, flex: true, priority: 1, sortValue: r => r.service, naturalDir: 'asc' },
   { id: 'old', label: c('old'), width: 170, minWidth: 120, priority: 1, sortValue: r => r.oldRule ?? '' },
   { id: 'oldStart', label: c('oldStart'), width: 150, minWidth: 110, priority: 2, sortValue: r => r.oldStart ?? 0 },
-  { id: 'oldPrio', label: c('oldPrio'), width: 90, priority: 2, sortValue: r => r.oldPriority ?? '' },
+  { id: 'oldPrio', label: c('oldPrio'), width: 90, keepWidth: true, priority: 2, sortValue: r => r.oldPriority ?? '' },
   { id: 'new', label: c('new'), width: 160, minWidth: 110, priority: 1, sortValue: r => r.newDetector ?? '' },
   { id: 'newStart', label: c('newStart'), width: 150, minWidth: 110, priority: 2, sortValue: r => r.newStart ?? 0 },
-  { id: 'newPrio', label: c('newPrio'), width: 90, priority: 2, sortValue: r => r.newPriority ?? '' },
-  { id: 'diff', label: c('diff'), width: 110, priority: 1, sortValue: r => r.diff },
+  { id: 'newPrio', label: c('newPrio'), width: 90, keepWidth: true, priority: 2, sortValue: r => r.newPriority ?? '' },
+  { id: 'diff', label: c('diff'), width: 110, keepWidth: true, priority: 1, sortValue: r => r.diff },
 ]; };
 // v0.10.2307 — İngilizce katalog tembel (lib/i18n.ts): EN kolonları modül
 // yüklenirken değil ilk kullanımda (etkin dil 'en' = katalog yüklü) kurulur.

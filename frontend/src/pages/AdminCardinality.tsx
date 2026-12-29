@@ -335,7 +335,7 @@ function FinOpsPanel({ services }: {
           yükleniyor / hatası sayfada, systemStats beklemesi kartın erken dönüşünde. */}
       {top.length > 0 && bytesPerSpan > 0 && (
         <div>
-          <div style={{
+          <div lang="en" style={{
             fontSize: 11, fontWeight: 700, color: 'var(--text2)',
             textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8,
           }}>

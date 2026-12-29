@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { AlertRule, AlertRuleSeries } from '@/lib/types';
+import type { AlertRule, AlertRuleSeries, MetricRuleStatuses } from '@/lib/types';
 
 const ALERTS_KEY = ['alerts', 'rules'] as const;
 
@@ -88,6 +88,18 @@ export function useAlertRuleProblemCounts() {
     queryFn: async () => (await api.problemRuleCounts())?.counts ?? {},
     staleTime: 15_000,
     refetchInterval: 30_000,
+  });
+}
+
+// useMetricRuleStatus — vm_metric kurallarının son değerlendirme durumu; böyle
+// bir kural yoksa istek yok. Değerlendirici dakikada bir yazar.
+export function useMetricRuleStatus(enabled: boolean) {
+  return useQuery<MetricRuleStatuses>({
+    queryKey: ['alerts', 'metric-status'],
+    queryFn: () => api.alertMetricStatus(),
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
   });
 }
 

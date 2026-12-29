@@ -51,6 +51,7 @@ import { ASKABLE_PANEL_TYPES, dashboardPanelAsk } from '@/components/dashboard/p
 import { dashboardPanelLoc, formatAiParam } from '@/lib/aiSubject';
 import { stageMetricPanelAsk, usePublishPageOverlay } from '@/lib/pageContextOverlay';
 import { t, useLang, tf } from '@/lib/i18n';
+import { seedDescription, seedPanels } from '@/lib/dashboardSeedText';
 
 // Wrapper handles the Suspense requirement of useSearchParams() in App
 // Router with static export.
@@ -272,6 +273,7 @@ function Inner() {
 
   const isAdmin = user?.role === 'admin' || user?.role === 'editor';
   const panels: Panel[] = draft.panels ?? [];
+  const shownPanels = editing ? panels : seedPanels(draft.id, panels, lang); // yalnız görünüm; düzenleme kayıtlı metinle
 
   // editDraft — taslağı değiştiren HER yol buradan: önceki hâl geri-al
   // yığınına (aynı anahtarlı ardışık değişiklik tek adım, lib/dashboardEdit).
@@ -482,18 +484,19 @@ function Inner() {
                 }}
                 style={{ width: 220 }} />
               <AddPanelMenu onAdd={addPanel} />
-              <span style={{ marginLeft: 'auto' }} />
+              <span className="pc-actions">
               <Button variant="secondary" onClick={undoLast} disabled={undo.past.length === 0}
                 title={undo.past.length ? tf('ui.g.undoTheLastChangeSteps', lang, { a: undo.past.length }) : t('ui.g.nothingToUndo', lang)}>
                 {t('acd.undo', lang)}
               </Button>
               <Button variant="secondary" onClick={cancel}>Cancel</Button>
               <Button variant="primary" onClick={save} loading={busy}>Save</Button>
+              </span>
             </>
           ) : (
             <>
               {draft.description && (
-                <span style={{ color: 'var(--text2)', fontSize: 12 }}>{draft.description}</span>
+                <span style={{ color: 'var(--text2)', fontSize: 12 }}>{seedDescription(draft, lang)}</span>
               )}
               <span style={{ marginLeft: 'auto' }} />
               {/* v0.9.779 — TV modu bu sayfanın kendi şeridinde; auto-refresh
@@ -554,9 +557,9 @@ function Inner() {
               : null}
             preview={<PanelPreview panel={editingPanelObj} range={range} vars={varValues} dashboardId={id} />} />
         ) : soloId && !editing ? (
-          <SoloPanel panel={panels.find(p => p.id === soloId && p.type !== 'row')} onBack={() => setSolo(null)}>
+          <SoloPanel panel={shownPanels.find(p => p.id === soloId && p.type !== 'row')} onBack={() => setSolo(null)}>
             <DashboardGrid
-              panels={panels.filter(p => p.id === soloId).map(p => ({ ...p, width: 4, span: 12, height: 'l' }))}
+              panels={shownPanels.filter(p => p.id === soloId).map(p => ({ ...p, width: 4, span: 12, height: 'l' }))}
               range={range}
               vars={varValues}
               editing={false}
@@ -580,7 +583,7 @@ function Inner() {
           </Empty>
         ) : (
           <DashboardGrid
-            panels={panels}
+            panels={shownPanels}
             range={range}
             vars={varValues}
             editing={editing}
@@ -962,7 +965,7 @@ function PanelCard({
         opacity: 1,
         transition: 'border-color 0.1s',
       }}>
-      <div className="row-between" style={{
+      <div className="row row-between" style={{
         marginBottom: 6, fontSize: 12, color: 'var(--text2)',
       }}>
         <span className="row gap-2" style={{ minWidth: 0 }}>

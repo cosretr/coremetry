@@ -43,7 +43,8 @@ type RolloutDetail struct {
 	Generated int64                  `json:"generatedAt"` // ns
 	// Note — servis çözümü/karşılaştırma sınırlamaları (registry kaydı yok,
 	// pencere kelepçesi, liste kesildi) — çekmece boşken NEDENİ söyler.
-	Note string `json:"note,omitempty"`
+	Note    string          `json:"note,omitempty"`
+	NoteMsg *chstore.StdMsg `json:"noteMsg,omitempty"` // server_text.go
 }
 
 func (s *Server) getRolloutDetail(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +104,7 @@ func (s *Server) getRolloutDetail(w http.ResponseWriter, r *http.Request) {
 		if capped {
 			det.Note = appendDetailNote(det.Note, "servis listesi kesildi (ilk 20)")
 		}
+		det.NoteMsg = serverTextMsg(det.Note)
 		return det, nil
 	})
 }
@@ -110,9 +112,10 @@ func (s *Server) getRolloutDetail(w http.ResponseWriter, r *http.Request) {
 // rolloutDetailNoCluster — satır registry kimliği taşır, MV span DEĞERİ:
 // kayıt yoksa (silinmiş/kapalı cluster) çeviri imkânsız.
 func rolloutDetailNoCluster(row chstore.RolloutRow) *RolloutDetail {
+	const note = "cluster kaydı registry'de yok ya da kapalı — servisler çözülemez (Settings → Remote Clusters)"
 	return &RolloutDetail{Rollout: row, Services: []ServiceReportSection{},
 		Since: row.StartedAt.UnixNano(), Generated: time.Now().UnixNano(),
-		Note: "cluster kaydı registry'de yok ya da kapalı — servisler çözülemez (Settings → Remote Clusters)"}
+		Note: note, NoteMsg: serverTextMsg(note)}
 }
 
 // getRolloutDetailV2 — v0.10.984 — rollout_events satırının çekmecesi.
@@ -144,6 +147,7 @@ func (s *Server) getRolloutDetailV2(w http.ResponseWriter, r *http.Request, id c
 		if capped {
 			det.Note = appendDetailNote(det.Note, "servis listesi kesildi (ilk 20)")
 		}
+		det.NoteMsg = serverTextMsg(det.Note)
 		return det, nil
 	})
 }

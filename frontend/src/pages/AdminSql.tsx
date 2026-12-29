@@ -358,7 +358,7 @@ export default function SQLPlaygroundPage() {
 
         {/* ── Editor + results ─────────────────────────────────── */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             {/* Backend toggle (v0.5.138). Persists to local-
                 storage so the operator's last choice survives
                 reload. Swaps sample queries + run path; the
@@ -392,7 +392,7 @@ export default function SQLPlaygroundPage() {
               e.target.value = '';
             }}
               defaultValue=""
-              style={{ fontSize: 11 }}>
+              style={{ fontSize: 11, maxWidth: 220 }}>
               <option value="">Sample queries…</option>
               {(backend === 'elasticsearch' ? ES_SAMPLES : backend === 'oracle' ? ORACLE_SAMPLES : SAMPLES)
                 .map(s => <option key={s.label} value={s.label}>{s.label}</option>)}
@@ -400,7 +400,7 @@ export default function SQLPlaygroundPage() {
             <select onChange={e => {
               if (e.target.value) setQuery(e.target.value);
               e.target.value = '';
-            }} defaultValue="" style={{ fontSize: 11 }}>
+            }} defaultValue="" style={{ fontSize: 11, maxWidth: 220 }}>
               <option value="">History…</option>
               {history.map((q, i) => (
                 <option key={i} value={q}>

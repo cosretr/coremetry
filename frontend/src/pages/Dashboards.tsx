@@ -19,6 +19,7 @@ import type { DashboardEditor, DashboardSummary } from '@/lib/types';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { agoLang, t, tf, useLang, type Lang } from '@/lib/i18n';
+import { seedDescription } from '@/lib/dashboardSeedText';
 
 // STAR_PAGE (v0.9.780) — yıldızlar saved_views'te yaşıyor, YENİ ŞEMA YOK
 // (CLAUDE.md: kullanıcı-kaydı state için saved_views). Satır başına
@@ -56,14 +57,14 @@ interface ListMeta {
 }
 function dashCols({ starMap, editors, recent }: ListMeta, lang: Lang): ColumnDef<DashboardSummary>[] {
   return [
-    { id: 'star',        label: t('dashL.col.star', lang),   sortValue: r => (starMap.has(r.id) ? 1 : 0), numeric: true, width: 52, minWidth: 52, ownLink: true, priority: 1 },
+    { id: 'star',        label: t('dashL.col.star', lang),   sortValue: r => (starMap.has(r.id) ? 1 : 0), numeric: true, width: 84, minWidth: 84, ownLink: true, priority: 1 },
     { id: 'name',        label: t('dashL.col.name', lang), sortValue: r => r.name,        naturalDir: 'asc', width: 240, minWidth: 160, priority: 1 },
     { id: 'tags',        label: t('dashL.col.tags', lang),     sortValue: r => (r.tags ?? []).join(','), naturalDir: 'asc', width: 160, minWidth: 100, priority: 2 },
-    { id: 'panels',      label: t('dashL.col.panels', lang),    sortValue: r => r.panelCount ?? -1, numeric: true, width: 64, minWidth: 56, priority: 3 },
+    { id: 'panels',      label: t('dashL.col.panels', lang),    sortValue: r => r.panelCount ?? -1, numeric: true, width: 76, minWidth: 76, priority: 3 },
     { id: 'description', label: t('dashL.col.desc', lang), sortValue: r => r.description, naturalDir: 'asc', width: 260, minWidth: 140, flex: true, priority: 4, tone: () => 'muted' },
     { id: 'editor',      label: t('dashL.col.editor', lang), sortValue: r => editors.get(r.id)?.actor ?? '', naturalDir: 'asc', width: 170, minWidth: 110, priority: 3, tone: () => 'muted' },
-    { id: 'updatedAt',   label: t('dashL.col.updated', lang),  sortValue: r => r.updatedAt,   numeric: true,     width: 130, minWidth: 100, priority: 2, tone: () => 'muted' },
-    { id: 'recent',      label: t('dashL.col.recent', lang), sortValue: r => recent.get(r.id) ?? 0, numeric: true, width: 150, minWidth: 110, priority: 2, tone: () => 'muted' },
+    { id: 'updatedAt',   label: t('dashL.col.updated', lang),  sortValue: r => r.updatedAt,   numeric: true,     width: 130, minWidth: 124, priority: 2, tone: () => 'muted' },
+    { id: 'recent',      label: t('dashL.col.recent', lang), sortValue: r => recent.get(r.id) ?? 0, numeric: true, width: 160, minWidth: 150, priority: 2, tone: () => 'muted' },
   ];
 }
 
@@ -304,7 +305,7 @@ export default function DashboardsPage() {
                 );
                 case 'name': return <span className="cell-strong">{d.name}</span>;
                 case 'tags': return <span title={(d.tags ?? []).join(', ') || undefined}><TagBadges tags={d.tags} /></span>;
-                case 'description': return d.description || <span className="cell-empty">—</span>;
+                case 'description': return seedDescription(d, lang) || <span className="cell-empty">—</span>;
                 case 'panels': return d.panelCount ?? <span className="cell-empty">—</span>;
                 case 'editor': {
                   const e = editors.get(d.id);

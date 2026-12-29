@@ -1,9 +1,119 @@
-/* sadeControls.css — sade tema dilim 3: ortak düğme, segment, sekme, çip, alan ve menüler
-   (docs/frontend/sade-tema-audit.md §7; ölçüler mockup'un hesaplanmış stilinden).
-   Her kural [data-sade-shell] altında (sadeShell.pin). Yöntem: rengi ve köşeyi EZMEK yerine bileşenin
-   ÜSTÜNDE token'ı yeniden bağlar; klasik kural ve yardımcı sınıf aynı kalır, sayfanın kendi sınıfı
-   (ör. bitişik düğme grubu köşesi, kırmızı yazı) kazanmaya devam eder. */
+/* sadeControls.css — katmansız üst katman: yalnız globals.css'e (@layer legacy) taşınınca görünümü
+   DEĞİŞECEK kurallar. Neden burada: ya Tailwind yardımcı sınıflarını (@layer utilities) yener, ya da
+   öznitelik/öğe seçicisiyle birçok yüzeyin kendi kuralını birden ezer. Kabuk, menü, sayfa başı, trace
+   başlığı, ayarlar, kimlik sayfası ve temalar globals.css · entityTrio.css · cosreChat.css · tokens.css'te.
+   Buraya kural eklemeden önce globals.css'teki kendi bölümünü dene.
+   Her kural [data-sade-shell] altında (öznitelik <html>'de sabit; sadeShell.pin). Sıra kaskadı belirler:
+   üst çubuk · liste sayfası · ortak denetimler · ayrıntı kartları · giriş ve CoSRE · kart köşesi. */
+/* ── üst çubuk ── */
+[data-sade-shell] #topbar .env-pick-wrap { width: 172px; }
+[data-sade-shell] #topbar .env-pick-wrap input,
+[data-sade-shell] #topbar .trp-btn,
+[data-sade-shell] #topbar .rp {
+  height: 36px; border: 1px solid transparent; border-radius: 20px; background: var(--field-bg);
+  color: var(--text); font-size: 12.5px; font-weight: 500; box-shadow: none;
+}
+[data-sade-shell] #topbar .env-pick-wrap input { padding: 0 30px 0 16px; }
+[data-sade-shell] #topbar .env-pick-wrap input::placeholder { color: var(--text); opacity: 1; }
+[data-sade-shell] #topbar .env-pick-wrap input:disabled::placeholder { color: var(--text3); }
+[data-sade-shell] #topbar .cb-caret, [data-sade-shell] #topbar .cb-clear { right: 12px; }
+[data-sade-shell] #topbar .trp-btn { padding: 0 14px; }
+[data-sade-shell] #topbar .trp-btn:hover:not(:disabled),
+[data-sade-shell] #topbar .rp:hover { border-color: var(--pill-border); }
+[data-sade-shell] #topbar .rp-select { height: 27px; border: 0; background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500; }
+[data-sade-shell] #topbar :is(.trp-zoom, .btn-icon) {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: 0; border-radius: 18px; background: transparent; color: var(--text2);
+}
+[data-sade-shell] #topbar .rp .btn-icon { width: 27px; height: 27px; }
+[data-sade-shell] #topbar .btn-icon:is(.cb-caret, .cb-clear) { width: 18px; height: 24px; }
+[data-sade-shell] #topbar :is(.trp-zoom, .btn-icon):hover:not(:disabled) { background: var(--frame-hover); color: var(--text); }
+[data-sade-shell] #topbar .topbar-prefs .theme-toggle:not(.tt-text) { font-size: 16px; }
+[data-sade-shell] #topbar :is(.trp-zoom, .btn-icon) svg { width: 17px; height: 17px; }
+[data-sade-shell] #topbar .theme-toggle.tt-text { font-size: 12px; letter-spacing: 0; }
 
+@media (max-width: 1280px) {
+  [data-sade-shell] #topbar .env-pick-wrap { width: 136px; }
+  [data-sade-shell] #topbar .env-pick-wrap input { padding: 0 20px 0 14px; }
+  [data-sade-shell] #topbar .ctx-field > select { width: 118px; }
+  [data-sade-shell] #topbar :is(.rp-select, .ctx-field > select) { text-overflow: ellipsis; }
+}
+[data-sade-shell] #topbar .trp-btn { white-space: nowrap; }
+@media (max-width: 1024px) {
+  [data-sade-shell] #topbar .ctx-field > select { width: 108px; }
+}
+
+/* ── menü ── */
+[data-sade-shell] .btn-icon.sb-collapse {
+  order: -1; margin: 0; width: 32px; height: 32px; border: 0; border-radius: 18px;
+  background: transparent; color: var(--frame-text2); font-size: 18px;
+}
+[data-sade-shell] .btn-icon.sb-collapse:hover:not(:disabled) { background: var(--frame-hover); }
+[data-sade-shell] .btn-icon.sb-hamburger { font-size: 18px; }
+
+/* ── liste sayfası (yalnız sade kart taşıyan) ── */
+[data-sade-shell] [data-lp-zone="card"] { border: 1px solid var(--border); border-radius: var(--card-r); padding: 14px 16px 12px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-zone="tableTop"] { min-height: 34px; margin-bottom: 4px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="resultInfo"] { flex-wrap: wrap; color: var(--text2); font-size: 12px; }
+/* Sayının yanındaki açıklama ikinci derece. */
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="resultInfo"] > span:first-child:not(.badge) { color: var(--text); font-size: 14.5px; font-weight: 600; }
+[data-sade-shell] [data-lp-zone="card"] :is(.table-wrap, .vt-scroll) { border: 0; border-radius: 0; background: transparent; }
+/* Kart içinde kart yok; iki bölümlü sayfada (Databases) her tablo kendi kartında. */
+[data-sade-shell] [data-lp-zone="card"] > .card { border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
+[data-sade-shell] [data-lp-zone="cards"] .table-wrap { border-radius: var(--card-r); padding: 8px 12px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th):not(.row-cell, .cell-ctl):first-child { padding-left: 4px; }
+/* Tablo yazısı TABLO öğesinde: kolon tabanları bu değerden ölçülür (lib/columnType readTableMetrics). */
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) table { --cell-pad-x: 8px; font-size: 12px; }
+/* Son başlık hariç: sağ dolgusu "+N sütun" payıdır (DataTableHead). */
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th):not(.row-cell, .cell-ctl, .row-detail) { padding-left: var(--cell-pad-x); }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th:not(:last-child)):not(.row-cell, .cell-ctl, .row-detail) { padding-right: var(--cell-pad-x); }
+/* Bağlantılı satır: boşluk hücrede değil bağlantıda (globals.css .row-link); iki kez eklenince sayı kesiliyordu. */
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) td.row-cell > .row-link { padding-left: var(--cell-pad-x); padding-right: var(--cell-pad-x); }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) td.row-cell:first-child > .row-link { padding-left: 4px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) thead th { font-size: 11px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .dt-menu .dt-hidden-cols { font-size: 10.5px; padding: 0 2px; }
+/* Düğmeler (mockup .gb): ikincil nötr çerçeve, basılı nötr dolgu, ana düğme --pri; hepsi hap. */
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"], [data-lp-slot="primaryAction"]) button:not([role="radio"]),
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]) {
+  height: 32px; padding: 0 14px; border: 1px solid var(--pill-border); border-radius: var(--pill-r);
+  background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500; box-shadow: none;
+}
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"]) button:not([role="radio"]):hover:not(:disabled),
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]):hover { background: var(--bg2); border-color: var(--border-strong); }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"])[aria-pressed="true"] { background: var(--bg3); border-color: var(--border-strong); font-weight: 600; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]),
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]):hover:not(:disabled) {
+  border-color: var(--pri); background: var(--pri); color: var(--on-accent);
+}
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]):hover:not(:disabled) { opacity: .88; }
+/* Segment: nötr ray, beyaz seçim. */
+[data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) { padding: 3px; border-radius: 19px; background: var(--bg3); }
+[data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button { height: 27px; padding: 0 13px; border: 0; border-radius: 15px; background: transparent; color: var(--text2); font-size: 12.5px; box-shadow: none; }
+[data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button[aria-checked="true"] { background: var(--bg1); color: var(--text); font-weight: 600; }
+/* Süzgeç alanları: 32 px, köşe 10. */
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls { gap: 8px; border: 0; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, :where([data-clearable] > [data-size="icon-xs"]), .fb-slot button, .fb-chip button)) {
+  height: 32px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
+  color: var(--text); font-size: 12.5px; box-shadow: none;
+}
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="filters"] > button, [data-lp-slot="filters"] > [data-clearable] > button[aria-haspopup]) { padding: 0 12px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is(.fb-slot, .fb-chip) { height: 32px; padding: 0; border-radius: var(--field-r); font-size: 12.5px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot button { padding: 0 12px; font-size: 12.5px; }
+
+/* ── dar ekran ── */
+@media (max-width: 640px) {
+  [data-sade-shell] #topbar .trp-btn { padding: 0 10px; font-size: 12px; }
+  [data-sade-shell] #topbar .trp-btn .row { gap: 4px; }
+  [data-sade-shell] .btn-icon.sb-hamburger { border: 0; border-radius: 18px; background: transparent; }
+  [data-sade-shell] #topbar .tb-more__pop .env-pick-wrap { width: 100%; }
+  [data-sade-shell] #topbar .tb-more__pop :is(.env-pick-wrap input, .rp) { background: var(--bg2); }
+  /* Telefonda kart kenarlığı yok: tablo tam genişliği kullanır, yana kaymaz. */
+  [data-sade-shell] [data-lp-zone="card"] { padding: 0; border: 0; border-radius: 0; }
+  [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] { flex-wrap: wrap; margin-left: 0; }
+}
+
+/* Ortak denetimler. Yöntem: rengi ve köşeyi EZMEK yerine bileşenin ÜSTÜNDE token'ı yeniden bağlar;
+   sayfanın kendi sınıfı (ör. bitişik düğme grubu köşesi, kırmızı yazı) kazanmaya devam eder. */
 /* ── düğmeler ── ikincil: nötr çerçeve · ana: --pri · basılı: nötr dolgu · hepsi hap */
 [data-sade-shell] :is(button, a):is([data-variant][data-size]:not([data-slot="toggle-group-item"]), .sec, .danger, .ghost, .ghost-danger, .accent),
 [data-sade-shell] button:not([data-slot]):is(:not([class]), [class="sm"], [class="xs"], [class="lg"]) {
@@ -15,8 +125,12 @@
   --accent-bg: transparent; --accent2: var(--text); --accent-border: var(--border-control);
 }
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):hover:not(:disabled) {
-  --accent-bg: var(--bg2); --accent2: var(--text); border-color: var(--border-strong);
+  --accent-bg: var(--hover); --accent2: var(--text); border-color: var(--border-strong);
 }
+/* Basılı ton anında gelir: geri bildirim beklemez. */
+[data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):active:not(:disabled) { --accent-bg: var(--press); transition-duration: 0ms; }
+[data-sade-shell] :is(.btn-icon, .fsel-btn, #topbar .trp-btn, [data-variant="ghost"][data-size], [role="tab"][aria-selected="false"]):active:not(:disabled) { background: var(--press); transition-duration: 0ms; }
+[data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:active:not(:disabled) { opacity: .8; transition-duration: 0ms; }
 [data-sade-shell] :is(button, a)[data-variant="secondary"][data-size] { box-shadow: inset 0 0 0 1px var(--border-control); }
 /* Ana düğmenin mavi gölgesi yok. */
 [data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:not([data-slot="toggle-group-item"]) { --accent-border: transparent; }
@@ -39,6 +153,7 @@
 
 /* Üst çubuktaki seçiciler (Cluster) hap: kabukla aynı. */
 [data-sade-shell] #topbar select:not(.rp-select) { height: 36px; padding-left: 14px; border: 1px solid transparent; border-radius: 20px; font-size: 12.5px; font-weight: 500; }
+
 /* ── segment ── nötr ray, beyaz seçim (iki atom aynı görünür) */
 [data-sade-shell] [role="radiogroup"]:is([data-slot="toggle-group"], .segmented) {
   --secondary: var(--bg3); --radius-lg: 19px; --radius: 15px; --radius-sm: 19px; --bg2: var(--bg3);
@@ -53,18 +168,11 @@
 }
 
 /* ── sekme ── --tab alt çizgisi, etiket yazı rengi */
-[data-sade-shell] .tab-strip { gap: 18px; }
-[data-sade-shell] .tab-strip > button { padding: 9px 2px; font-size: 12.5px; font-weight: 400; border-bottom-width: 3px; }
-[data-sade-shell] .tab-strip > button.active { color: var(--text); font-weight: 600; border-bottom-color: var(--tab); }
 [data-sade-shell] [data-slot="tabs-list"][data-variant="default"] { --muted: var(--bg3); --radius-lg: 19px; }
 [data-sade-shell] [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { --radius: 15px; }
 
 /* ── çip ── köşe 9, nötr; seçili nötr dolgu + koyu kenar */
 [data-sade-shell] .btn-chip:not(.ch-pill) { border-radius: 9px; }
-[data-sade-shell] .btn-chip.active { --accent2: var(--text); --accent-bg: var(--bg3); --accent-border: var(--border-strong); --accent: var(--border-strong); }
-
-[data-sade-shell] .facet { padding: 5px 11px; border-radius: 9px; font-size: 12px; }
-[data-sade-shell] .facet.on { background: var(--bg3); border-color: var(--border-strong); color: var(--text); font-weight: 600; }
 
 /* ── alanlar ── 10 px köşe, belirgin kenar */
 [data-sade-shell] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"], [data-slot="select-trigger"]) { --radius: 10px; --input: var(--border-control); }
@@ -78,3 +186,57 @@
 [data-sade-shell] :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="context-menu-item"], [data-slot="select-item"], .menuitem, .pick-opt, .fsel-row) { border-radius: 9px; }
 [data-sade-shell] :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], .modal-dialog) { border-radius: 20px; }
 [data-sade-shell] [role="menu"] a:not(.mi-danger) { color: var(--text); }
+
+/* ── hareket ── yalnız geçişi anlatır, 100-220 ms; azaltılmış harekette globals.css süreyi sıfırlar.
+   Kapanışın kare adı açılıştan FARKLI olmalı: Radix aynı adda öğeyi beklemeden söker.
+   Yeri ölçülen açılırlar (.ui-popover …) büyümez, yalnız belirir: ölçüm bozulmasın. */
+[data-sade-shell] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"]):not(.cp-anchored)[data-state="open"] { animation: ui-pop 130ms var(--ease-ui); }
+[data-sade-shell] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot$="-overlay"])[data-state="closed"] { animation: ui-out 100ms both; }
+[data-sade-shell] :is([data-slot$="-overlay"], .cp-anchored)[data-state="open"],
+[data-sade-shell] :is(.ui-popover, .dt-menu-pop, .cb-list, .pick-pop) { animation: fadeIn 100ms; }
+[data-sade-shell] :is(.drawer-panel, [data-slot="sheet-content"].right-0[data-state="open"]) { animation: slideInRight 220ms var(--ease-ui); }
+[data-sade-shell] [data-slot="sheet-content"].right-0[data-state="closed"] { animation: ui-slide-out 160ms var(--ease-ui) both; }
+[data-sade-shell] [data-slot="collapsible-content"][data-state="open"] { animation: ui-unfold 180ms var(--ease-ui); }
+
+/* ── trace başlığı ── çerçevesiz; işlem adı sayfanın başlığıdır */
+/* Sayfa başlığı her yoğunlukta 16px: globals.css'te olsa `[data-density="dense"] h1, h2` (13px) yenerdi. */
+[data-sade-shell] :is(.trace-hdr__title, .pd-title) { font-size: 16px; }
+[data-sade-shell] .trace-hdr__actions .crumbs-actions button.accent { --accent-bg: transparent; height: 31px; padding: 0 14px; border-color: var(--border-control); font-size: 12.5px; font-weight: 500; }
+
+/* ── servis, endpoint ve pod ── başlık çerçevesiz; kart içinde kart yok */
+[data-sade-shell] :is(.trio-card, .trio-tb--surface, .trio-curbar) { border-radius: var(--card-r); padding: 14px 16px; box-shadow: none; }
+/* Beyaz sayfada beyaz kart: çerçeve bir ton koyu, altında yumuşak gölge (operatör 2026-12-29). İç kartlar çerçevesiz kalır. */
+[data-sade-shell] .trio :is(.trio-card, .trio-tb--surface, .card):not(:is(.trio-card, .trio-tb--surface) *) {
+  border-color: color-mix(in srgb, var(--border-strong) 35%, var(--border));
+  box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 6px 18px -6px rgb(0 0 0 / .1);
+}
+[data-sade-shell] .trio-curbar { padding: 8px 16px; }
+[data-sade-shell] .trio :is(.trio-card, .trio-tb--surface) :is(.card, .table-wrap) { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
+[data-sade-shell] .trio .card { border-radius: var(--card-r); }
+[data-sade-shell] .trio .trio-golden .ov-kpi { padding: 4px 84px 4px 0; }
+[data-sade-shell] :is(.trio-card__h, .trio .ov-card-h h3) { font-size: 13.5px; font-weight: 600; }
+[data-sade-shell] .trio .dtl-sech { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text2); }
+
+/* ── topoloji ── bağlantı hapı (.sec düğme rengini yener) */
+[data-sade-shell] .topo-golink { border-color: var(--border-control); border-radius: 999px; background: var(--bg1); }
+
+/* ── problem ve hata ayrıntısı ── düzen aynı; kart ve yazı dili ortak */
+[data-sade-shell] #content .card:has(> .ov-card-h) { border-radius: var(--card-r); }
+
+/* ── CoSRE düğmesi ── */
+[data-sade-shell] .cm-ai-fab { background: var(--bg1); border-color: var(--border); box-shadow: var(--shadow-md); }
+
+/* ── giriş ── kart köşesi 20, sağ sütunda kutu içinde kutu yok */
+[data-sade-shell] .login-card { border-radius: 20px; border-color: transparent; }
+[data-sade-shell] .login-aside { gap: 20px; border-left: 0; border-radius: 0 20px 20px 0; }
+[data-sade-shell] .login-aside .border.bg-card { border: 0; padding: 0; background: transparent; }
+
+/* ── CoSRE ── gri çerçeve içinde beyaz sayfa; kabuğun geri kalanıyla aynı */
+[data-sade-shell] .cosre-page .cosre-page__head { border: 0; background: var(--frame); }
+[data-sade-shell] .cosre-page .cosre-side { width: 260px; border: 0; background: var(--frame); }
+[data-sade-shell] .cosre-page__home { padding: 6px 14px; border: 1px solid var(--pill-border); border-radius: 999px; background: var(--bg1); color: var(--text); text-decoration: none; }
+[data-sade-shell] .cosre-page .cosre-welcome__hello { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+[data-sade-shell] .cosre-page .cm-msg-user { background: var(--bg3); }
+
+/* ── kart köşesi ── kalan sayfalar */
+[data-sade-shell] #content :is(.card, .table-wrap):not(:is(.card, .card-static, .trio-card, .trio-tb--surface) *) { border-radius: var(--card-r); }

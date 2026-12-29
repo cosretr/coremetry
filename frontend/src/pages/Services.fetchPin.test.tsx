@@ -385,19 +385,13 @@ describe('/services istek pini — Enter / Search / Reset', () => {
   });
 });
 
-describe('/services satır pini — ön yükleme ve sabitleme', () => {
-  it('üzerine gelme: servis başına tek serviceBundle, satır seçilir', async () => {
+describe('/services satır pini — üzerine gelme ve sabitleme', () => {
+  it('üzerine gelme: istek yok, satır seçilmez', async () => {
     const el = await mount();
     const n = m.calls.length;
-    const rows = svcRows(el);
-    await hover(rows[0]); await hover(rows[0]); await wait();
-    expect(since(n)).toEqual([{ fn: 'serviceBundle', args: ['svc-a', 'RANGE'] }]);
-    await hover(rows[1]); await hover(rows[0]); await wait();
-    expect(since(n)).toEqual([
-      { fn: 'serviceBundle', args: ['svc-a', 'RANGE'] },
-      { fn: 'serviceBundle', args: ['svc-b', 'RANGE'] },
-    ]);
-    expect(svcRows(el).map(r => r.className)).toEqual(['row-selected', '', '']);
+    await hover(svcRows(el)[0]); await hover(svcRows(el)[1]); await wait(400);
+    expect(since(n)).toEqual([]);
+    expect(svcRows(el).map(r => r.className)).toEqual(['', '', '']);
   });
 
   it('yıldız: satır başa gelir, kanonik anahtara yazılır, istek/gezinme/URL yok', async () => {

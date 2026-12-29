@@ -72,7 +72,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
     // (servis rozeti → başlık; v0.10.1526 — "Service ismi POST yan yana").
     const headline = trace.indexOf('<div className="trace-hdr__headline">', ident);
     const order = ['<nav className="crumbs trace-hdr__crumbs"', '<div className="trace-hdr__headline">',
-      '<SvcBadge name={root.serviceName} />', '<h2 className="trace-hdr__title"'].map(n => trace.indexOf(n, ident));
+      '<SvcBadge name={root.serviceName}', '<h2 className="trace-hdr__title"'].map(n => trace.indexOf(n, ident));
     for (const i of order) { expect(i).toBeGreaterThan(ident); expect(i).toBeLessThan(meas); }
     for (let k = 1; k < order.length; k++) expect(order[k]).toBeGreaterThan(order[k - 1]);
     // Headline'da YALNIZ rozet + başlık: headline </div>'i başlıktan hemen sonra kapanır.
@@ -223,7 +223,10 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
     // dış linkler sağa dayalı, ≤640px'te sola iner. v0.10.1526 (operatör: "hepsi
     // start time kadar olsa") — başlık, ölçü sayıları ve BAŞLANGIÇ TEK boy
     // (--fs-md): BAŞLANGIÇ'a ayrı boy yok, birim sayının boyunda (inherit).
-    expect(block).toMatch(/\.trace-hdr__title \{[^}]*font-size: var\(--fs-md\)/);
+    // Başlık 16px (v1.0.13'te 18'den indi): işlem adı sayfanın başlığıdır (operatör 2026-12-29).
+    // Boy katmansız sadeControls.css'te: dense yoğunlukta da 16px kalsın.
+    expect(readFileSync(resolve(__dirname, '../styles/sadeControls.css'), 'utf8'))
+      .toMatch(/:is\(\.trace-hdr__title, \.pd-title\) \{ font-size: 16px; \}/);
     expect(block).toMatch(/\.trace-measures dd \{[^}]*font-size: var\(--fs-md\)/);
     expect(block).not.toContain('.trace-measures__start'); // BAŞLANGIÇ'a ayrı boy yok
     expect(block).toMatch(/\.trace-measures__unit \{[^}]*font-size: inherit/);
@@ -243,7 +246,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
 
   it('kiosk — aynı küme; id ve kaynak rozetleri solda', () => {
     const r = clusterRange(kiosk);
-    for (const n of ['<SvcBadge name={root.serviceName} />', '<span className="badge b-err">ERROR</span>',
+    for (const n of ['<SvcBadge name={root.serviceName}', '<span className="badge b-err">ERROR</span>',
       'error span{errSpans', '<code className="trace-kiosk__id">', "bundle.source === 'tempo'", 'bundle.spanCapped']) {
       expectBefore(kiosk, n, r);
     }

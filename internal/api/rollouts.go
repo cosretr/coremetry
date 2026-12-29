@@ -155,6 +155,9 @@ func (s *Server) listRollouts(w http.ResponseWriter, r *http.Request) {
 			}
 			if st := note(ctx); st != "" {
 				resp["note"] = st
+				if m := serverTextMsg(st); m != nil {
+					resp["noteMsg"] = m
+				}
 			}
 		}
 		return resp, nil

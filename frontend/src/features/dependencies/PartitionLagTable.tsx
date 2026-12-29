@@ -13,6 +13,7 @@ import {
 import { fmtNum, timeRangeToNs } from '@/lib/utils';
 import { worstPartitions, PARTITION_LAG_ROWS, type PartitionLagRow } from './partitionLag';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2306 — tablo metinleri arayüz dilinde (TR aynı)
+import { serverText } from '@/lib/serverText';
 
 // v0.10.943 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında:
 // partition numarası sayı hücresi (num, S2 — başlık zaten sağa yaslıydı),
@@ -45,7 +46,7 @@ export function PartitionLagTable({ system, cluster, destination, range }: {
   const state: Omit<DataTableStateProps<PartitionLagRow>, 'dt'> =
     q.isPending ? { kind: 'loading' }
     : q.isError ? { kind: 'error' }
-    : { kind: 'empty', message: tf('kmsg.pl.empty', lang, { why: q.data?.note ?? t('kmsg.pl.notFound', lang) }) };
+    : { kind: 'empty', message: tf('kmsg.pl.empty', lang, { why: serverText(q.data?.note, q.data?.noteMsg, lang) ?? t('kmsg.pl.notFound', lang) }) };
   const hidden = total - rows.length;
   return (
     <div className="sec">

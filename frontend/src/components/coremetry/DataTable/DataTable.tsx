@@ -110,7 +110,9 @@ export function DataTable<T>(props: DataTableProps<T>) {
   };
 
   return (
-    <div data-density={density}>
+    // dt-box: sütun sığdırmanın ölçtüğü kap (DataTableColgroup); tabanlar bile
+    // sığmazsa tablo bu kutuda kayar, sayfa kaymaz.
+    <div className="dt-box" data-density={density}>
       {virtual ? (
         // Faz 1 sınırı: VirtualTable'ın trailing kolonu yok → `virtual` kipinde
         // rowActions ÇİZİLMEZ (colgroup kayardı). Gövde kararı Traces diliminde.

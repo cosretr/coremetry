@@ -242,6 +242,13 @@ export function useLang(): Lang {
   return effectiveLang(wanted);
 }
 
+// useDocumentLang — <html lang> çizilen dili izler: büyük harf (text-transform)
+// ve ekran okuyucu doğru dili kullanır ("GECİKME", "GECIKME" değil).
+export function useDocumentLang(): void {
+  const lang = useLang();
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+}
+
 // currentLang — v0.10.948: hook kullanamayan saf yardımcıların etkin dili.
 // Öncelik useT ile aynı: kullanıcı seçimi (localStorage) → son çözülen
 // (marka varsayılanı) → İngilizce; v0.10.2307: katalog yüklü değilse 'tr'.

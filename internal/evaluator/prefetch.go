@@ -91,6 +91,9 @@ func collectMeasureKeys(rules []chstore.AlertRule) (measures []measureKey, count
 		if !r.Enabled || r.LogQuery != "" || r.WatcherJSON != "" {
 			continue
 		}
+		if r.Target != nil { // kendi yolundan ölçülür (evaluateTargetRule, vm_rule.go)
+			continue
+		}
 		if !useSummaryMV(time.Duration(r.WindowSec) * time.Second) {
 			continue
 		}

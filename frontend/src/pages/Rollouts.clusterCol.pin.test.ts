@@ -13,6 +13,13 @@ describe('Rollouts cluster kolonu', () => {
   it('v0.10.2304 — Tür etiketinin TR değeri aynı', () => {
     expect(t('anomalyWindow.col.kind', 'tr')).toBe('Tür');
   });
+  // 390 px telefonda tablo kabı 356 px. Gizlenemeyen (öncelik 1) kolonların tabanı
+  // bunu aşınca Workload (auto) sıfıra iniyor, ad hiç görünmüyordu.
+  it('öncelik 1 kolonların tabanları telefona sığar', () => {
+    const always = [...src.matchAll(/\{ id: '(\w+)',.*?minWidth: (\d+),.*?priority: (\d)/g)].filter(m => m[3] === '1');
+    expect(always.map(m => m[1])).toEqual(['started', 'workload']);
+    expect(always.reduce((n, m) => n + Number(m[2]), 0)).toBeLessThanOrEqual(356);
+  });
   it('COLS: cluster, workload ile kind arasında', () => {
     const w = src.indexOf("{ id: 'workload', label: 'Workload'");
     const c = src.indexOf("{ id: 'cluster', label: 'Cluster'");

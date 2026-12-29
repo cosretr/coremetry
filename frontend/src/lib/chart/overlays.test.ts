@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { clampRegion, fitLabel, thresholdVisible, thresholdSoftRange, regionsToScale, assignLanes, mergeIntervals, regionLaneHit, fmtRegionSpan, LANE_H } from './overlays';
-import { yScaleSoftMin } from './overlays';
+import { thresholdLabelY, yScaleSoftMin } from './overlays';
 import { exemplarAt, thinExemplars, EXEMPLAR_GAP_PX, type ChartExemplar } from './overlays';
 
 vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
@@ -204,4 +204,9 @@ describe('thinExemplars — işaretler çizgiyi örtmesin', () => {
     expect(exemplarAt(u, s, [true], 110, 90)?.value).toBe(90);
     expect(exemplarAt(u, s, [true], 100, 10)).toBeNull();
   });
+});
+
+it('thresholdLabelY (O12): etiket çizginin üstünde, tepede yer yoksa altında', () => {
+  expect(thresholdLabelY(100, 10)).toBe(96);
+  expect(thresholdLabelY(20, 10)).toBe(32);
 });

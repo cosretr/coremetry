@@ -317,6 +317,11 @@ type Store struct {
 	// false ⇒ INSERT/SELECT kolonu ATLAR, okuma 'v1' sayar.
 	hasEvalRunsPathCol atomic.Bool
 
+	// hasMaintenanceRecurrenceCol — maintenance_windows.recurrence var mı.
+	// Aynı iki-boot sözleşmesi; false ⇒ okuma/INSERT eski biçimde, tekrarlayan
+	// pencere kaydı reddedilir (maintenance.go).
+	hasMaintenanceRecurrenceCol atomic.Bool
+
 	// hasMLRecordCols — ml_events olay-kaydı kolonları (class, publish_state,
 	// onset_at, record; v0.10.2199, anomali kartı H1) var mı. Aynı iki-boot
 	// sözleşmesi; false ⇒ INSERT/SELECT dördünü de ATLAR (eski biçim yazılır,
@@ -4871,6 +4876,14 @@ func (s *Store) migrate(ctx context.Context) error {
 		// Düşük hacimli state tablosu: küme kipinde ON CLUSTER, Distributed
 		// sarmalayıcı yok. Probe hasEvalRunsPathCol (iki-boot).
 		`ALTER TABLE ai_eval_runs ADD COLUMN IF NOT EXISTS path LowCardinality(String) DEFAULT 'v1'`,
+		// Tekrarlayan bakım penceresi (spec: seçenek A, ek kolon): kural, JSON
+		// metin; '' = tek seferlik pencere (eski satırların hepsi). Satırın
+		// start_at / end_at'i yalnız İLK açılışı taşır: kolonu bilmeyen eski
+		// sürüm aylarca değil, bir açılış susturur. Serbest metin → LC değil;
+		// ORDER BY'a girmez, CREATE TABLE'a bilinçli eklenmedi (kolon sırası).
+		// Küme kipinde ON CLUSTER; Distributed sarmalayıcısı yok. Probe
+		// hasMaintenanceRecurrenceCol (iki-boot).
+		`ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS recurrence String DEFAULT ''`,
 		// v0.9.415 — P1 exception gruplarına proaktif kök-sebep özeti
 		// (ExceptionExplainer, problems ai_summary'nin exception ikizi).
 		`ALTER TABLE exception_groups ADD COLUMN IF NOT EXISTS ai_summary String DEFAULT ''`,
@@ -5451,6 +5464,13 @@ func (s *Store) migrate(ctx context.Context) error {
 	s.hasEvalRunsPathCol.Store(epOK)
 	if !epOK {
 		log.Printf("[chstore] `path` column not present on ai_eval_runs (err=%v) — read/INSERT omit it; runs read as path v1 until the deferred-DDL re-probe or the next boot", epErr)
+	}
+
+	// maintenance_windows.recurrence probe'u — aynı şekil.
+	mwOK, mwErr := s.probeMaintenanceRecurrenceCol(ctx)
+	s.hasMaintenanceRecurrenceCol.Store(mwOK)
+	if !mwOK {
+		log.Printf("[chstore] `recurrence` column not present on maintenance_windows (err=%v) — one-shot windows work as before, saving a recurring window is refused until the column lands", mwErr)
 	}
 
 	// exception_groups.occurrences_at_resolve probe'u (v0.10.1072) — bölüm

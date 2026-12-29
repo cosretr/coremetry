@@ -27,7 +27,7 @@ const cols = (lang: Lang): ColumnDef<Row>[] => [
   { id: 'errors', label: t('podpage.col.errors', lang), width: 90, numeric: true, sortValue: r => r.errors, tone: r => (r.errors > 0 ? 'err' : undefined) },
   { id: 'errpct', label: t('podpage.col.errPct', lang), width: 90, numeric: true, sortValue: r => (r.spans ? r.errors / r.spans : 0) },
   { id: 'avg', label: t('podpage.col.avgMs', lang), width: 90, numeric: true, sortValue: r => r.avgMs },
-  { id: 'last', label: t('podpage.col.lastSeen', lang), width: 160, sortValue: r => r.lastSeen ?? '' },
+  { id: 'last', label: t('podpage.col.lastSeen', lang), width: 160, keepWidth: true, sortValue: r => r.lastSeen ?? '' },
   { id: 'links', label: t('podpage.col.actions', lang), kind: 'actions', width: 120 },
 ];
 

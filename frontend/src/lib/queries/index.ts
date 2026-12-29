@@ -34,7 +34,7 @@ export {
   useStatusPageSubscribers, useDeleteStatusSubscriber,
 } from './admin';
 export {
-  useAlertRules, useAlertRuleProblemCounts, useAlertRuleSeries, useAlertPreviewSeries,
+  useAlertRules, useMetricRuleStatus, useAlertRuleProblemCounts, useAlertRuleSeries, useAlertPreviewSeries,
   useCreateAlertRule, useUpdateAlertRule,
   useDeleteAlertRule, useEnableAlertRule, useDisableAlertRule,
 } from './alerts';
@@ -79,7 +79,7 @@ export { useProblemSourceBreakdown } from './problems'; // v0.10.2478 — kaynak
 export { useSREEvalRuns, useSREEvalRun, useSREEvalReview, useSREEvalCompare } from './sreEval'; // v0.10.1301 — AI SRE Faz 5 değerlendirmesi
 export { useSREReplayReports, useSREReplayReport, useSREReplayCompare } from './sreReplay'; // CoSRE replay notlaması (A2)
 export { usePendingCases } from './cases'; // v0.10.1475 — /ai onay bekleyen vakalar
-export { useStackFrameLinks } from './devops'; // v0.10.581 — tıklanabilir stack frame
+export { useStackFrameLinks, useStackOrigin, useCodeLink, useCodeLinkConfigured } from './devops'; // v0.10.581 — tıklanabilir stack frame
 export * from './copilot'; // v0.10.702 — CoSRE veri çipleri
 export { useTraceRootDef, useSaveTraceRootDef } from './traceRootDef'; // v0.10.733 — kök tanımı
 export {
@@ -91,7 +91,7 @@ export {
 } from './aiEval'; // v0.10.940 — Settings › CoSRE › Değerlendirme (evalset paneli)
 export { useOracleFunctionCodes } from './oracleFunctionCodes'; // v0.10.1003 — fonksiyon kodu → Oracle operasyon adı sözlüğü
 export { useClusterNamespaceSearch } from './clusterNamespaceSearch'; // v0.10.2691 — bütün cluster'larda namespace araması
-export { useCoverageSummary, useCoverageWorkloads } from './coverage'; // kapsama haritası dilim 1 — Clusters → Kapsama
+export { useCoverageRecheck, useCoverageSummary, useCoverageWorkloads } from './coverage'; // kapsama haritası dilim 1 — Clusters → Kapsama
 export { useOpampAgents, useOpampAgent, useOpampTokens, useCreateOpampToken, useRevokeOpampToken, useOpampConfigs, useOpampConfig, useOpampConfigWrite } from './opamp'; // opamp dilim 1d — Settings → Agents
 export { useBusinessCodeName, useBusinessCodeList, useSaveBusinessCode, useDeleteBusinessCode, useImportBusinessCodes } from './businessCodes'; // v0.10.2514 — iş kodları sözlüğü
 export { useProblemVerdicts, useSetProblemVerdict, useSetProblemVerdictPolicy } from './problemVerdicts'; // v0.10.1015 — Problems sekmesinde öğretme

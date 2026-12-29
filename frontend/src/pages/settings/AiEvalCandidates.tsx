@@ -18,10 +18,10 @@ import { FlashBox, humanize } from './shared';
 import { candidateSentence, fmtDec2 } from './aiEval';
 
 const COLS: ColumnDef<EvalsetCandidate>[] = [
-  { id: 'day',      label: 'Gün',      sortValue: c => c.day, width: 110 },
+  { id: 'day',      label: 'Gün',      sortValue: c => c.day, width: 110, keepWidth: true },
   { id: 'question', label: 'Soru',     sortValue: c => c.question, naturalDir: 'asc', truncate: 'wrap', width: 380, flex: true },
   { id: 'signals',  label: 'Neden',    sortValue: c => c.signals.join(', '), naturalDir: 'asc', truncate: 'wrap', width: 220 },
-  { id: 'action',   label: 'Durum',    sortValue: c => (c.accepted ? 1 : 0), width: 140 },
+  { id: 'action',   label: 'Durum',    sortValue: c => (c.accepted ? 1 : 0), width: 140, keepWidth: true },
 ];
 
 export function AiEvalCandidates() {

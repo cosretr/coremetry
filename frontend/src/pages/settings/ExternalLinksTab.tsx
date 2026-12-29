@@ -113,7 +113,7 @@ export function ExternalLinksTab() {
       {/* v0.10.942 — statik tablo: düzenlenebilir liste; sıra anlamlı (grupta ilk çözülen çizilir), sıralanmaz (T1).
           v0.10.967 (P-2) — durum satırı DataTableStateRow colSpan = thead'deki 6 <th>; boşken başlık kalır (S6).
           R8: shadcn Table; kolonlar ve sıraları aynı. */}
-      <Table>
+      <Table className="[&_td]:px-1 [&_th]:px-1">
         <TableHeader>
           <TableRow>
             <TableHead>Etiket</TableHead><TableHead>Şablon</TableHead><TableHead>Grup</TableHead>
@@ -124,15 +124,15 @@ export function ExternalLinksTab() {
           {!showRows ? <DataTableStateRow colSpan={6} {...linksState} /> : links.map((l, i) => (
             <TableRow key={l.label}>
               <TableCell>{l.label}</TableCell>
-              <TableCell className="whitespace-normal font-mono [overflow-wrap:anywhere]">{l.urlTemplate} <CopyButton value={l.urlTemplate} title="Şablonu kopyala" /></TableCell>
-              <TableCell>{l.group?.trim()
+              <TableCell className="whitespace-normal font-mono [overflow-wrap:anywhere]"><div className="min-w-[280px]">{l.urlTemplate} <CopyButton value={l.urlTemplate} title="Şablonu kopyala" /></div></TableCell>
+              <TableCell className="whitespace-normal">{l.group?.trim()
                 ? <span className={MONO_12}>{l.group.trim()}</span>
                 : <span className="field-hint">tek başına</span>}</TableCell>
-              <TableCell className="field-hint">{(l.requires ?? []).join(', ') || '—'}</TableCell>
-              <TableCell>{l.color
+              <TableCell className="field-hint whitespace-normal">{(l.requires ?? []).join(', ') || '—'}</TableCell>
+              <TableCell className="whitespace-normal">{l.color
                 ? <span className={MONO_12}><Swatch color={l.color} className="mr-1 size-3 align-middle" />{l.color}</span>
                 : <span className="field-hint">ikincil</span>}</TableCell>
-              <TableCell><Button variant="ghost-danger" size="sm" disabled={busy} onClick={() => save(links.filter((_, j) => j !== i))}>Sil</Button></TableCell>
+              <TableCell className="sticky right-0 bg-card"><Button variant="ghost-danger" size="sm" disabled={busy} onClick={() => save(links.filter((_, j) => j !== i))}>Sil</Button></TableCell>
             </TableRow>
           ))}
         </TableBody>

@@ -233,7 +233,7 @@ export function stdMsgText(msg: StdMsg | undefined | null, lang: Lang = 'en'): s
   if (tpl === one) return null;
   let ok = true;
   const out = tpl.replace(/\{(\w+)\}/g, (_m, ph: string) => {
-    const hit = ph in args ? ph : `${ph}K` in args ? `${ph}K` : '';
+    const hit = ph in args ? ph : `${ph}K` in args ? `${ph}K` : `${ph}M` in args ? `${ph}M` : '';
     const r = hit ? stdArg(hit, args[hit], lang) : null;
     if (r == null) { ok = false; return ''; }
     return r;

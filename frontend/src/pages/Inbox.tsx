@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { selectOnClick } from '@/lib/useTableNav';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
 import { PriorityBadge } from '@/components/ui/PriorityBadge';
 import { useQueryClient } from '@tanstack/react-query';
@@ -1088,7 +1089,6 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
         )}
         resultInfo={(
           <>
-            {showingStale && <span className="badge b-warn">{tl('inbox.stale', lang)}</span>}
             {/* v0.9.487 — "bakmadığın türlerde" + "öncelik filtresi dışında"
                 şeritleri operatör kararıyla kaldırıldı; sayılar facet
                 chip'lerinde yaşıyor. */}
@@ -1111,6 +1111,8 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 {tf('inbox.capped', lang, { total: capped.total, shown: capped.shown, sort: capSortLabel(srvSort.id, srvSort.dir, lang) })}
               </span>
             )}
+            {/* Sonda ve gecikmeli: hızlı yanıtta sayım cümlesi yana kaymaz, rozet yanıp sönmez. */}
+            {showingStale && <span className="badge b-warn wait-late">{tl('inbox.stale', lang)}</span>}
           </>
         )}
         // Liste şablonu K24 (a), 2026-12-18 — seçim varken toplu çubuk tablo üstü şeridinin
@@ -1134,8 +1136,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
             multi-line exception message + team chips), which breaks the
             VirtualTable uniform-row assumption. content-visibility keeps the
             >100-row paint cheap while letting each row size to its content. */}
-        <div className="table-wrap"
-          style={{ opacity: showingStale ? 0.45 : 1, transition: 'opacity 120ms' }}
+        <div className="table-wrap soft-wait"
           aria-busy={showingStale}>
           <table {...dt.tableProps}>
             {/* leading={[34]} — the primitive owns the <colgroup>; a
@@ -1173,10 +1174,10 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 <Fragment key={it.id}>
                 <tr
                   {...rp}
+                  {...selectOnClick(dt.nav, i)}
                   {...(link
                     ? rowClickHandlers(link.to, () => navigate(link.to, { replace: link.replace, state: link.state }))
                     : { 'data-row-action': undefined })}
-                  onMouseEnter={() => dt.nav.setSelected(i)}
                   className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}>
                   <td className="cell-ctl"
                     onClick={e => { e.stopPropagation(); }}>
@@ -1218,8 +1219,6 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                             ? <Link to={link.to} replace={link.replace} state={link.state} onClick={stopRowClick} className="cell-link">{titleInner}</Link>
                             : (head ? titleInner : undefined)}
                           code={!it.std && isExcFamily(it)}
-                          chips={<><RowChips it={it} real={verdictOf(it, verdicts) === 'real'} oraLabel={ora ? oraLabel : undefined} frequentEnforce={graphSum.data?.frequentEnforce} />
-                            {it.problem && <GraphFrequentChip row={graphSum.data?.rows?.[it.problem.id]} enforce={graphSum.data?.frequentEnforce} />}</>}
                           detail={detail}
                           detailMono={!it.std && isExcFamily(it)}
                           detailTitle={isExcFamily(it) ? it.exception?.message : (evV?.text ?? inboxRowLabel(it) ?? undefined)}
@@ -1232,6 +1231,9 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                     {it.problem && <StdOriginLine std={it.std} />}
                     {it.cluster && <GraphClusterMembers cluster={it.cluster} hrefOf={id => inboxRowLink({ to: 'detail', param: 'problem', id }, location.pathname, location.search)} />}
                     <div className="std-ctx">
+                      {/* Rozetler alt satırda: başlık bütün genişliği kullanır (2026-12-29, S5). */}
+                      <RowChips it={it} real={verdictOf(it, verdicts) === 'real'} oraLabel={ora ? oraLabel : undefined} frequentEnforce={graphSum.data?.frequentEnforce} />
+                            {it.problem && <GraphFrequentChip row={graphSum.data?.rows?.[it.problem.id]} enforce={graphSum.data?.frequentEnforce} />}
                       {/* v0.10.2121 — özne Servis, ekip Ekip kolonunda; oluşum sayısı burada. */}
                       {occLine(it, lang) && <span className="ib-occ">{occLine(it, lang)}</span>}
                       {/* v0.10.2395 — v0.10.2380'in istek bölümlü etki kısa biçimi buradan Etki kolonuna taşındı. */}
@@ -1251,12 +1253,6 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                       )}
                     </div>
                   </td>
-                  {/* v0.10.2395 — Etki · Güven · Kanıt (triage mockup liste dilimi). */}
-                  <td><ImpactCell std={it.std} /></td>
-                  <td><ConfidenceCell std={it.std} /></td>
-                  {/* v0.10.2481 — Problem satırı sinyallerini yerinde açar (kapalı başlar). */}
-                  {/* K27 — sinyal aç / kapa satırın ⋯ menüsünde; hücre yalnız sayıyı gösterir. */}
-                  <td className="num"><EvidenceCell it={it} /></td>
                   <td>
                     {ora && isSyntheticOracleService(it.service) ? (
                       <span className="mono cell-faint" title={tl('inbox.oraNoSvc', lang)}>{it.service}</span>
@@ -1266,6 +1262,12 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                         emptyFallback={<span className="cell-faint">—</span>} />
                     )}
                   </td>
+                  {/* v0.10.2395 — Etki · Güven · Kanıt (triage mockup liste dilimi). */}
+                  <td><ImpactCell std={it.std} /></td>
+                  <td><ConfidenceCell std={it.std} /></td>
+                  {/* v0.10.2481 — Problem satırı sinyallerini yerinde açar (kapalı başlar). */}
+                  {/* K27 — sinyal aç / kapa satırın ⋯ menüsünde; hücre yalnız sayıyı gösterir. */}
+                  <td className="num"><EvidenceCell it={it} /></td>
                   <td>
                     <TeamCell it={it} />
                   </td>

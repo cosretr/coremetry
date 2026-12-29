@@ -1,3 +1,5 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
+import { errorTone } from '@/lib/format/tone';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pager } from './Pager';
 import { rowActivation, stopRowClick } from '@/lib/a11y';
@@ -27,7 +29,6 @@ import type { TimeRange, DBTrend } from '@/lib/types';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2311 — tablo + çekmece metinleri arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
-import { Button as ShButton } from '@/components/shadcn/button';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Databases tur 1, D5)
 import { percent } from '@/lib/format/percent';
 
@@ -190,9 +191,11 @@ const NATURAL: Record<SortKey, 'asc' | 'desc'> = {
 export function DependenciesTable({
   rows, kind, range, compare, extraControls, openRowKey, onOpenRowChange,
   rowHref, state, pageSize, onPageRows, reorderable = false, renderHeadLabel, storageKey,
-  hideFilterStrip = false, receiverColumns = false, trendNote, head,
+  hideFilterStrip = false, receiverColumns = false, trendNote, head, busy = false,
 }: {
   rows: DepRow[];
+  /** Yeni sorgunun yanıtı yolda; satırlar önceki sorgudan (soft-wait). */
+  busy?: boolean;
   // 'db' → uses instance + filters by db.system; 'queue' → uses
   // destination + filters by messaging.system.
   kind: 'db' | 'queue';
@@ -664,13 +667,7 @@ export function DependenciesTable({
           {head}
           {extraControls}
           {rows.length > 0 && dt.typed && (
-            <ColumnsMenu source={dt}>
-              {n => (
-                <ShButton variant="secondary" size="xs" aria-haspopup="menu">
-                  {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : t('columnsMenu.trigger', lang)} ▾
-                </ShButton>
-              )}
-            </ColumnsMenu>
+            <ColumnsMenu source={dt} />
           )}
         </div>
       )}
@@ -691,27 +688,19 @@ export function DependenciesTable({
           </span>
           {/* 2026-12-18 (D8) — yalnız türlü tabloda; 2026-12-19 (M5) /messaging de türlü. */}
           {dt.typed && (
-            <ColumnsMenu source={dt}>
-              {n => (
-                <ShButton variant="secondary" size="xs" aria-haspopup="menu">
-                  {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : t('columnsMenu.trigger', lang)} ▾
-                </ShButton>
-              )}
-            </ColumnsMenu>
+            <ColumnsMenu source={dt} />
           )}
         </div>
       )}
 
       {/* v0.10.943 (tablo standardı dilim 3) — sayı hücreleri `num` (arayüz
           fontu, S2); ikincil hücreler 11px yerine renkle (S3). */}
-      <div className="table-wrap">
+      <div className="table-wrap soft-wait" aria-busy={busy}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} leading={[24]} />
           <DataTableHead dt={dt} stickyLeftBase={24} renderLabel={renderHeadLabel} leading={<th className="sticky-left" style={{ width: 24, left: 0 }} aria-label={t('deps.expand', lang)}></th>} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} leading={[24]} {...tableState} /> : pageRows.map((r, i) => {
-              // v0.10.929 (K5) — %0 hata sağlıklı: nötr rozet.
-              const errCls = r.errorRate > 5 ? 'err' : r.errorRate > 0 ? 'warn' : 'gray';
               // Key includes cluster so two rows with the same
               // (system, destination) but different physical
               // Kafka clusters don't collide in expansion state.
@@ -873,7 +862,7 @@ export function DependenciesTable({
                         case 'consumep95': return <KindP95Cell v={r.consumeP95Ms} what="consume (process)" />;
                         case 'errorRate': return (
                     <td className="num">
-                      <span className={`badge b-${errCls}`}>{percent(r.errorRate, lang, { from: 'pct' })}</span>
+                      <ErrRate pct={r.errorRate}>{percent(r.errorRate, lang, { from: 'pct' })}</ErrRate>
                       {/* v0.10.1025 (inceleme R2) — zeroPrior="was-zero". Sayfalar
                           (Databases toRow, Messaging rows) EŞLEŞEN satırın omitempty
                           priorErrorCount'unu 0'a onarıyor; yani burada prior 0 =
@@ -916,7 +905,7 @@ export function DependenciesTable({
                         {r.source === 'receiver'
                           ? <span style={{ color: 'var(--text3)', fontSize: 11 }}
                               title={t('deps.receiverNoTrend', lang)}>—</span>
-                          : <TrendCell trend={trendFor(r)} loading={trends === undefined} capped={trendsCapped} />}
+                          : <TrendCell kind={kind} trend={trendFor(r)} loading={trends === undefined} capped={trendsCapped} />}
                       </td>
                         );
                         case 'callers': return (
@@ -1126,7 +1115,8 @@ function LatencyCell({ v, row, delta }: {
 // latest-bucket gauge (curP99Ms tinted by threshold; the err
 // chip only shows when curErrorRate > 0). A missing trend (no
 // join / failed / still loading) renders a muted '—'.
-function TrendCell({ trend, loading, capped = false }: {
+function TrendCell({ kind, trend, loading, capped = false }: {
+  kind: 'db' | 'queue';
   trend: DBTrend | undefined;
   loading: boolean;
   /** 2026-12-18 (tur 2) — trend okuması tavana dayandı. */
@@ -1143,13 +1133,8 @@ function TrendCell({ trend, loading, capped = false }: {
   const rps = trend.points.map(p => p.rps);
   // Health tone from the latest-bucket gauge — drives both the
   // sparkline colour and the err chip.
-  // v0.10.929 (K5) — satırın Err% hücresiyle (errCls) BİREBİR aynı eşik:
-  // >5 err, >0 warn, aksi nötr (gray). Eski yorum ">0 warn" diyordu ama kod
-  // >1 kullanıyordu: %0.5 hata satırda amber, trend çipinde yeşil basılırdı.
-  // Sağlıklı (%0) dal nötr — yeşil değil.
-  const errTone: 'err' | 'warn' | 'gray' =
-    trend.curErrorRate > 5 ? 'err'
-    : trend.curErrorRate > 0 ? 'warn' : 'gray';
+  // Satırın Err% hücresiyle (ErrRate) aynı eşik.
+  const errTone: 'err' | 'warn' | 'gray' = errorTone(trend.curErrorRate) ?? 'gray';
   const sparkColor =
     errTone === 'err' ? 'var(--err)'
     : errTone === 'warn' ? 'var(--warn)'

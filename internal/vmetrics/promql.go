@@ -328,8 +328,6 @@ func formatQuantile(q float64) string {
 	return strconv.FormatFloat(q, 'g', -1, 64)
 }
 
-var promLabelInvalid = regexp.MustCompile(`[^a-zA-Z0-9_]`)
-
 // promLabel sanitizes an attribute key into a valid MetricsQL label name.
 //
 // This is NOT the metric-name translation rule 1 forbids — it is a
@@ -338,27 +336,7 @@ var promLabelInvalid = regexp.MustCompile(`[^a-zA-Z0-9_]`)
 // (including VictoriaMetrics' own OTLP receiver) applies the same
 // dot→underscore mapping, so this reproduces what the data already looks
 // like on the other side.
-func promLabel(k string) string {
-	k = strings.TrimSpace(k)
-	if k == "" {
-		return ""
-	}
-	// Coremetry's filter keys carry `resource.` / `span.` namespaces that
-	// name WHERE the attribute lived in OTLP. VM has no such distinction —
-	// resource attributes become plain labels — so the prefix is dropped
-	// rather than baked into a label nobody has.
-	for _, p := range []string{"resource.", "span."} {
-		if strings.HasPrefix(k, p) {
-			k = strings.TrimPrefix(k, p)
-			break
-		}
-	}
-	k = promLabelInvalid.ReplaceAllString(k, "_")
-	if k != "" && k[0] >= '0' && k[0] <= '9' {
-		k = "_" + k
-	}
-	return k
-}
+func promLabel(k string) string { return chstore.VMLabelName(k) }
 
 // serviceLabel is where service.name lands in VM. Derived through
 // promLabel rather than hard-coded so the two can never disagree.

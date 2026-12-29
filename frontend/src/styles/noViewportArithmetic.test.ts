@@ -187,7 +187,10 @@ describe('DALGA 9 — TraceCompare gerçek yerleşimden doluyor', () => {
     const css = stripCssComments(CSS);
     expect(css).toMatch(/\.tc-fill \{[^}]*min-height: 100%/);
     expect(css).toMatch(/\.tc-split \{[^}]*flex: 1[^}]*min-height: 0/);
-    expect(css).toMatch(/\.tc-wf \{[^}]*flex: 1[^}]*min-height: 0[^}]*overflow: auto/);
+    // 2026-12-29 (S8): kalan yüksekliği flex değil ızgaranın 1fr satırı verir (iki sütunun başlıkları eş boy).
+    expect(css).toMatch(/\.tc-split \{[^}]*grid-template-rows: auto minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.tc-side \{[^}]*grid-template-rows: subgrid/);
+    expect(css).toMatch(/\.tc-wf \{[^}]*min-height: 0[^}]*overflow: auto/);
   });
 
   // Telefonda iki şelale ALT ALTA geliyor; kabuk viewport'a kilitli

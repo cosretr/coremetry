@@ -30,7 +30,7 @@ export const METRIC_SORT_COLS = new Set(['spanCount', 'errorRate', 'avg', 'p99']
 export const FLEET_SORT_COLS = new Set([...METRIC_SORT_COLS, 'lastSeen', 'problems']);
 
 /** v0.10.2444 — /api/services-metric-rank sıralama bilgisi. */
-export interface ServicesRankInfo { ranked: boolean; metricRanked: number; notes?: string[] }
+export interface ServicesRankInfo { ranked: boolean; metricRanked: number; notes?: string[]; notesMsgs?: (import('./types').StdMsg | null)[] }
 
 /** Alt şeritteki sıralama tabanı notu. */
 export type ServicesSortNote = 'fleet' | 'metric' | 'spans' | null;

@@ -292,7 +292,7 @@ export default function SlowQueriesPage() {
           </Link>
         </PageControls>
 
-        <div className="table-wrap">
+        <div className="table-wrap soft-wait" aria-busy={rowsQ.isPlaceholderData}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} leading={[36]} />
             <DataTableHead dt={dt} leading={<th style={{ width: 36 }}></th>} />

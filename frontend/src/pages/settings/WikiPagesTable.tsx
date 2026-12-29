@@ -30,7 +30,7 @@ const COLS: ColumnDef<WikiPageRow>[] = [
   { id: 'project', label: 'Proje', width: 140 },
   { id: 'wiki', label: 'Wiki', width: 150 },
   { id: 'title', label: 'Sayfa', width: 320, ownLink: true },
-  { id: 'updated', label: 'Son güncelleme', width: 170 },
+  { id: 'updated', label: 'Son güncelleme', width: 170, keepWidth: true },
   { id: 'chunks', label: 'Parça', width: 80, numeric: true },
 ];
 

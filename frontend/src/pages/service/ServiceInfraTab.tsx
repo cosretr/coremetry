@@ -33,6 +33,7 @@ import { ServicePodInventory } from './ServicePodInventory';
 import { PodAllColumnsContext } from './podAllColumns';
 import { InfraSourceNote } from './InfraSourceNote';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { serverTexts } from '@/lib/serverText';
 
 // ServiceInfraTab — servis detayının Infrastructure sekmesi. CLUSTER-SEVİYESİ
 // altyapı: Clusters tablosu (seçili satır = kapsam, ?icluster), KPI şeridi
@@ -79,7 +80,7 @@ const whereCols = (lang: Lang): ColumnDef<WhereRow>[] => [
   // 2026-12-14 — 104 px'te sıralama okuyla "CPU (cor…" diye kırpılıyordu.
   { id: 'cpu',      label: 'CPU (cores)', sortValue: r => r.cpuCores, numeric: true, width: 128 },
   { id: 'mem',      label: t('svcinfra.col.mem', lang),    sortValue: r => r.memBytes, numeric: true, width: 100 },
-  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), width: 200 },
+  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), width: 200, keepWidth: true },
   { id: 'ns',       label: 'Namespace',   sortValue: r => r.namespace, naturalDir: 'asc', width: 140 },
   { id: 'restarts', label: t('svcinfra.col.restarts', lang), sortValue: r => r.restarts ?? -1, numeric: true, width: 86 },
   { id: 'src',      label: t('svcinfra.col.src', lang),    sortValue: r => r.source, naturalDir: 'asc', width: 80 },
@@ -476,7 +477,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                   // parçası; cluster detayı yanındaki ↗ linkte.
                   <td key="cluster" className="mono" title={!canOpen ? undefined : t(sel ? 'svcinfra.podsHide' : 'svcinfra.podsShow', lang)}>
                     {canOpen && <span className="pods-caret" aria-hidden="true">{sel ? '▾' : '▸'}</span>}
-                    <span className="cluster-name">{r.cluster}</span>
+                    <span lang="en" className="cluster-name">{r.cluster}</span>
                     <span onClick={e => e.stopPropagation()}>
                       {' '}<EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }}
                         className="infra-where-open" title={t('svcinfra.clusterDetail', lang)} aria-label={tf('svcinfra.clusterDetailAria', lang, { c: r.cluster })}>↗</EntityLink>
@@ -664,7 +665,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           scanned={noClusters ? t('svcinfra.scanned.none', lang) : tf('svcinfra.scanned.dot', lang, { done: podsSettled, total: podsTotal })}
           unmapped={entityQ.data?.unmappedClusters ?? []}
           ambiguous={entityQ.data?.clusterAmbiguous ?? []}
-          statusNotes={entityQ.data?.statusNotes ?? []}
+          statusNotes={serverTexts(entityQ.data?.statusNotes, entityQ.data?.statusNotesMsgs, lang)}
           truncated={truncatedClusters}
           unreachable={podErrors}
           sourcesError={sourcesError ?? ''}

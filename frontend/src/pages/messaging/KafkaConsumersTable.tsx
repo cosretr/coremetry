@@ -23,7 +23,7 @@ const COLS = (lang: Lang): ColumnDef<KafkaConsumerRow>[] => [
     tone: r => (r.lead == null ? undefined : r.lead <= 100 ? 'err' : r.lead <= 1000 ? 'warn' : undefined) },
   { id: 'rate', label: 'Consume/s', sortValue: r => r.rate ?? -1, numeric: true, naturalDir: 'desc', width: 104 },
   { id: 'poll', label: t('kmsg.lastPoll', lang), sortValue: r => r.pollSec ?? -1, numeric: true, naturalDir: 'desc', width: 92 },
-  { id: 'state', label: t('podpage.col.status', lang), sortValue: r => r.lag ?? -1, naturalDir: 'desc', width: 100 },
+  { id: 'state', label: t('podpage.col.status', lang), sortValue: r => r.lag ?? -1, naturalDir: 'desc', width: 100, keepWidth: true },
 ];
 
 export function KafkaConsumersTable({ range, win, clusterOf }: {

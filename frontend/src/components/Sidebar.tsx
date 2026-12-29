@@ -211,9 +211,13 @@ const MOBILE_BP = 640;
 // değişmiyor; yalnız o bantta ezliyoruz.
 const TABLET_BP = 1024;
 
+/** Menüdeki sayfanın ad anahtarı; menüde yoksa undefined. */
+export const navLabelKey = (path: string): string | undefined =>
+  NAV_GROUPS.flatMap(g => g.items).find(i => i.href === path)?.label;
+
 export function Sidebar() {
   const lang = useLang();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const t = useT();
@@ -349,6 +353,13 @@ export function Sidebar() {
     return () => document.removeEventListener('mousedown', onDoc);
   }, [menuOpen]);
 
+  // Seçili satır menünün görünür alanında dursun (uzun menüde altta kalıyordu).
+  const navRef = useRef<HTMLDivElement>(null);
+  const activeHref = activeNavHref(pathname, search);
+  useEffect(() => {
+    navRef.current?.querySelector('a.active')?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeHref, user]);
+
   // Close mobile drawer on route change.
   useEffect(() => { setDrawerOpen(false); }, [pathname]);
 
@@ -415,7 +426,7 @@ export function Sidebar() {
                 : undefined} />
           )}
         </div>
-        <div id="nav">
+        <div id="nav" ref={navRef}>
           {NAV_GROUPS.map((group, idx) => {
             // Two-stage filter (v0.5.251):
             //   (1) adminOnly entries hide for non-admins (unchanged).
@@ -433,7 +444,7 @@ export function Sidebar() {
             if (items.length === 0) return null;
             // Active route auto-expands its group so the operator
             // never loses the highlight when navigating.
-            const groupActive = items.some(n => isActive(pathname, n.href));
+            const groupActive = items.some(n => n.href === activeHref);
             const isOpen = expandedGroups.has(group.titleKey) || groupActive;
             // Ungrouped sections (empty titleKey) reuse the
             // index for the React key so multiple ungrouped
@@ -446,7 +457,7 @@ export function Sidebar() {
                 isOpen={isOpen}
                 onToggle={() => toggleGroup(group.titleKey)}
                 showLabels={showLabels}
-                pathname={pathname}
+                activeHref={activeHref}
                 counts={inboxCounts}
                 t={t} />
             );
@@ -520,7 +531,7 @@ export function Sidebar() {
                     fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase',
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }} title={user.org || undefined}>
-                    {user.role}{user.org ? ` · ${user.org}` : ''}
+                    <span lang="en">{user.role}</span>{user.org ? ` · ${user.org}` : ''}
                   </div>
                 </div>
                 <span style={{ color: 'var(--text3)', fontSize: 10 }} aria-hidden="true">{menuOpen ? '▾' : '▸'}</span>
@@ -632,14 +643,14 @@ export function Sidebar() {
 // children stacked since the chevron interaction makes no
 // sense at 56px wide.
 function NavGroupBlock({
-  titleKey, items, isOpen, onToggle, showLabels, pathname, counts, t,
+  titleKey, items, isOpen, onToggle, showLabels, activeHref, counts, t,
 }: {
   titleKey: string;
   items: NavItem[];
   isOpen: boolean;
   onToggle: () => void;
   showLabels: boolean;
-  pathname: string;
+  activeHref: string | null;
   counts: { triage: number; exceptions: number };
   t: (key: string) => string;
 }) {
@@ -666,7 +677,7 @@ function NavGroupBlock({
       <>
         {items.map(n => (
           <Link key={n.href} to={navHref(n.href, search)}
-            className={isActive(pathname, n.href) ? 'active' : ''}
+            className={n.href === activeHref ? 'active' : ''}
             title={navTitle(n)}
             aria-label={isNavNew(n.newUntil) ? navTitle(n) : undefined}
             style={{ justifyContent: 'center', padding: '10px 0' }}>
@@ -687,7 +698,7 @@ function NavGroupBlock({
       <>
         {items.map(n => (
           <Link key={n.href} to={navHref(n.href, search)}
-            className={isActive(pathname, n.href) ? 'active' : ''}>
+            className={n.href === activeHref ? 'active' : ''}>
             <span className="icon"><n.icon size={16} strokeWidth={1.75} /></span>
             <span className="nav-label">{t(n.label)}</span>
             <NavNewTag newUntil={n.newUntil} />
@@ -709,9 +720,11 @@ function NavGroupBlock({
         className="nav-group-header">
         <span>{t(titleKey)}</span>
       </DisclosureButton>
-      {isOpen && items.map(n => (
+      {/* Kapalı grup yerinde kalır ama erişilmez (inert); açılıp kapanma kısa bir yükseklik hareketidir. */}
+      <div className="nav-group-items" data-open={isOpen} inert={!isOpen}><div>
+      {items.map(n => (
         <Link key={n.href} to={navHref(n.href, search)}
-          className={isActive(pathname, n.href) ? 'active' : ''}>
+          className={n.href === activeHref ? 'active' : ''}>
           <span className="icon"><n.icon size={16} strokeWidth={1.75} /></span>
           <span className="nav-label">{t(n.label)}</span>
           <NavNewTag newUntil={n.newUntil} />
@@ -720,15 +733,27 @@ function NavGroupBlock({
           )}
         </Link>
       ))}
+      </div></div>
     </div>
   );
 }
 
-function isActive(pathname: string | null, href: string): boolean {
-  if (!pathname) return false;
-  if (href === '/traces'     && pathname.startsWith('/trace'))     return true;
-  if (href === '/dashboards' && pathname.startsWith('/dashboard')) return true;
-  // v0.8.9 — the System entry stays active across all its sub-nav tabs.
-  if (href === '/system'     && pathname.startsWith('/system'))    return true;
-  return pathname === href || pathname === href + '/';
+// Ayrıntı yolu → menüdeki üst sayfa. Menüde kendi satırı olan yollar ve onların
+// alt yolları (/databases/slow-queries) tabloya girmez: aşağıda önek ile çözülür.
+const DETAIL_PARENT: Record<string, string> = {
+  '/service': '/services', '/endpoint': '/endpoints', '/pod': '/clusters',
+  '/database': '/databases', '/trace': '/traces', '/dashboard': '/dashboards',
+  '/runbook': '/runbooks', '/runbook-exec': '/runbooks', '/anomalies': '/inbox',
+};
+
+/** Açık sayfanın menü satırı; menüde karşılığı yoksa null. */
+export function activeNavHref(pathname: string | null, search = ''): string | null {
+  if (!pathname) return null;
+  if (pathname === '/entity') {
+    return new URLSearchParams(search).get('id')?.startsWith('host:') ? '/hosts' : '/clusters';
+  }
+  const under = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
+  for (const g of NAV_GROUPS) for (const n of g.items) if (under(n.href)) return n.href;
+  for (const [detail, parent] of Object.entries(DETAIL_PARENT)) if (under(detail)) return parent;
+  return null;
 }

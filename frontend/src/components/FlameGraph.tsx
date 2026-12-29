@@ -1,5 +1,5 @@
 import { fmtPct } from '@/lib/utils';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { seriesColor, inkOn } from '@/lib/chartFmt';
 import type { FlameNode, ProfileUnit } from '@/lib/types';
 import { profileValue } from '@/lib/profileMethods';
@@ -20,8 +20,18 @@ const PAD_TOP = 4;
  * Top-down flame graph. Width = self+children value (proportional to root).
  * Click a frame → zoom into that subtree. Click root crumb → zoom out.
  */
-export function FlameGraph({ root, totalWidth = 1100, unit = 'count' }: { root: FlameNode; totalWidth?: number; unit?: ProfileUnit }) {
+export function FlameGraph({ root, totalWidth: fixedWidth, unit = 'count' }: { root: FlameNode; /** Verilmezse kabın genişliği ölçülür. */ totalWidth?: number; unit?: ProfileUnit }) {
   const lang = useLang();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [measured, setMeasured] = useState(1100);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || fixedWidth !== undefined || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { if (el.clientWidth > 0) setMeasured(el.clientWidth); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fixedWidth]);
+  const totalWidth = fixedWidth ?? measured;
   const [focus, setFocus] = useState<FlameNode>(root);
   const [hover, setHover] = useState<{ x: number; y: number; node: FlameNode } | null>(null);
 
@@ -54,7 +64,7 @@ export function FlameGraph({ root, totalWidth = 1100, unit = 'count' }: { root: 
         </span>
       </div>
 
-      <div style={{ overflow: 'auto', position: 'relative' }}
+      <div ref={boxRef} style={{ overflow: 'auto', position: 'relative' }}
            onMouseLeave={() => setHover(null)}>
         <svg width={totalWidth} height={height} style={{ display: 'block', fontFamily: 'var(--font-mono)' }}>
           {boxes.map((b, i) => {

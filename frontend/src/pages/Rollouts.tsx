@@ -57,7 +57,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { LinkButton } from '@/components/ui/LinkButton';
 import { Filter } from 'lucide-react';
 import { OrigLang } from '@/features/anomalies/OrigLang'; // v0.10.2304 — sunucu notu EN arayüzde "TR" işaretli
-import { serviceHref } from '@/lib/serviceHref';
+import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { SvcBadge } from '@/components/traces/shared'; // v0.10.1328 — Traces Service kolonuyla aynı hap
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { entityHref } from '@/lib/entityHref';
@@ -65,6 +65,7 @@ import { rolloutKey, statusTone, statusLabel, statusTitle, rolloutDurationSec, s
 import { ROLLOUT_SORT_DEFAULT, ROLLOUT_SORT_IDS, ROLLOUT_SORT_URL_KEY, parseRolloutSort, rolloutSortApiParams } from '@/lib/rolloutSort';
 import type { RolloutStats, WorkloadRollout } from '@/lib/types';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2304 — sayfa metinleri arayüz dilinde (TR aynı)
+import { serverText } from '@/lib/serverText';
 
 const STATUSES = ['', 'in_progress', 'completed', 'rolled_back', 'superseded', 'stalled'] as const;
 
@@ -90,7 +91,8 @@ const COLS = (lang: Lang): ColumnDef<WorkloadRollout>[] => [
   // yazılabilir") — namespace Workload hücresinin soluk eki değil, kendi
   // kolonu: ayrı genişletilir (genişlik storageKey'de kalıcı). v0.10.1267 —
   // sıralanabilir, ama SUNUCUDA (ORDER BY namespace, started_at DESC … LIMIT).
-  { id: 'namespace', label: 'Namespace', width: 190, minWidth: 120, priority: 1, sortValue: r => r.namespace, naturalDir: 'asc' },
+  // Öncelik 2: telefonda (tabanlar 428 px > 356) Workload'u sıfıra ezmek yerine "+N sütun"a geçer.
+  { id: 'namespace', label: 'Namespace', width: 190, minWidth: 120, priority: 2, sortValue: r => r.namespace, naturalDir: 'asc' },
   // v0.10.565 (operatör-raporlu): cluster adı Workload hücresinin SONUNDA
   // soluk ek olarak duruyordu ve 300px kolonda ellipsis'e kurban gidiyordu
   // ("workload · ns · c…"). Kendi kolonu: her zaman okunur, ayrı
@@ -186,12 +188,13 @@ export default function RolloutsPage() {
   // Cluster / durum / namespace SUNUCU süzgeci → sıfır satır "eşleşme yok"
   // (üç ayrı denetim, tek temizle eylemi yok); sunucu notu korunur.
   const liveFiltered = !!(cluster || ns || wl || status);
+  const layerNote = serverText(listQ.data?.note, listQ.data?.noteMsg, lang);
   const showLiveRows = !listQ.isPending && !err && rows.length > 0;
   const liveState: Omit<DataTableStateProps<WorkloadRollout>, 'dt'> =
     listQ.isPending ? { kind: 'loading' }
     : err ? { kind: 'error', message: tf('ro.listErr', lang, { e: err.message }) }
-    : liveFiltered ? { kind: 'no-match', ...(listQ.data?.note ? { message: tf('ro.noMatchNote', lang, { note: listQ.data.note }) } : {}) }
-    : { kind: 'empty', message: tf('ro.emptyLive', lang, { why: listQ.data?.note ?? t(v2 ? 'ro.emptyLive.v2' : 'ro.emptyLive.v1', lang) }) };
+    : liveFiltered ? { kind: 'no-match', ...(layerNote ? { message: tf('ro.noMatchNote', lang, { note: layerNote }) } : {}) }
+    : { kind: 'empty', message: tf('ro.emptyLive', lang, { why: layerNote ?? t(v2 ? 'ro.emptyLive.v2' : 'ro.emptyLive.v1', lang) }) };
   const enable = async () => {
     setEnabling(true);
     setEnableErr('');
@@ -265,7 +268,7 @@ export default function RolloutsPage() {
         ) : tab === 'live' ? (
           <>
             {showLiveRows && listQ.data?.capped && <div className="pod-cap">{t('ro.capped', lang)}</div>}
-            <div className="table-wrap">
+            <div className="table-wrap soft-wait" aria-busy={listQ.isPlaceholderData}>
               <table {...dt.tableProps}>
                 <DataTableColgroup dt={dt} />
                 <DataTableHead dt={dt} />
@@ -289,14 +292,15 @@ export default function RolloutsPage() {
                           {/* v0.10.1366 (operatör: "hazır +3 yazıyor, gerek yok") — alt satır kalktı;
                               hazır/trafik gecikmesi hücrenin title'ında ve çekmecenin zaman çizelgesinde. */}
                         </td>
-                        {/* v0.10.1328 (operatör-raporlu, prod): workload kutu düğme (a.sec) değil,
-                            Traces Service kolonunun servis-renkli hapı (SvcBadge; aynı hash →
-                            aynı renk). Gerçek <Link> kalır; tam bağlam hapın title'ında. */}
+                        {/* 2026-12-29 (S20) — ad düz bağlantı: ada göre renklenen hap geri almayı
+                            gizliyordu. Tam bağlam title'da. */}
                         {/* v0.10.1420 — birincil tık: satırın servisi (sunucu `service`); eşleşme yoksa
                             entity sayfası (wl: yedeği). İkincil: küçük süzgeç düğmesi (?workload=). */}
                         <DataTableCell dt={dt} col="workload" row={r} title={`${cname} / ${r.namespace} / ${r.workload}`}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
-                            <SvcBadge name={r.workload} to={r.service ? serviceHref(r.service, { range }) : wlHref} title={workloadLinkTitle(r, cname, lang)} />
+                            {r.service
+                              ? <EntityLink card={false} className="dt-trunc" to={{ kind: 'service', name: r.service, opts: { range } }} title={workloadLinkTitle(r, cname, lang)}>{r.workload}</EntityLink>
+                              : <Link className="dt-trunc" to={wlHref} title={workloadLinkTitle(r, cname, lang)}>{r.workload}</Link>}
                             <IconButton variant="bare" size="xs" aria-label={t('ro.filterWl', lang)} tooltip={tf('ro.filterWlTip', lang, { w: r.workload })}
                               active={wl === r.workload} onClick={() => setParam('workload', wl === r.workload ? '' : r.workload)}
                               icon={<Filter size={11} aria-hidden />} />
@@ -375,36 +379,43 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
         <StatTile label={statusLabel('stalled')} tone={st.stalled > 0 ? 'warn' : undefined}><span className="mono">{fmtNum(st.stalled)}</span></StatTile>
         <StatTile label={t('ro.meanDur', lang)}><span className="mono">{fmtDurShort(Math.round(st.meanDurationSec))}</span> <span className="field-hint">p95 {fmtDurShort(Math.round(st.p95DurationSec))}</span></StatTile>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 14 }}>
         <div>
           <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.topRb', lang)}</h3>
           {/* v0.10.945 — statik tablo (T1): sunucunun sıraladığı topN=10 özeti, sıralanmaz. */}
-          <table>
+          <div className="dt-box">
+          <table className="dt">
+            <colgroup><col /><col style={{ width: 96 }} /></colgroup>
             <thead><tr><th>Workload</th><th className="num">Rollback</th></tr></thead>
             <tbody>
               {/* v0.10.967 (tablo standardı dilim 5, P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>.
                   Yükleniyor / hata bölümün (istatistik yanıtı KPI'ları da belirliyor) — dışarıda kalır. */}
               {st.topRollback.length === 0
                 ? <DataTableState colSpan={2} kind="empty" message={t('ro.topRb.empty', lang)} />
-                : st.topRollback.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /> <span className="field-hint">· {w.namespace} · {clusterName(w.clusterId)}</span></td><td className="num">{w.n}</td></tr>)}
+                : st.topRollback.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /><div className="field-hint dt-trunc" title={`${w.namespace} · ${clusterName(w.clusterId)}`}>{w.namespace} · {clusterName(w.clusterId)}</div></td><td className="num">{w.n}</td></tr>)}
             </tbody>
           </table>
+          </div>
         </div>
         <div>
           <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.topDeploy', lang)}</h3>
           {/* v0.10.945 — statik tablo (T1): sunucunun sıraladığı topN=10 özeti, sıralanmaz. */}
-          <table>
+          <div className="dt-box">
+          <table className="dt">
+            <colgroup><col /><col style={{ width: 96 }} /></colgroup>
             <thead><tr><th>Workload</th><th className="num">Rollout</th></tr></thead>
             <tbody>
               {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>. */}
               {st.topDeploy.length === 0
                 ? <DataTableState colSpan={2} kind="empty" message={t('ro.topDeploy.empty', lang)} />
-                : st.topDeploy.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /> <span className="field-hint">· {w.namespace} · {clusterName(w.clusterId)}</span></td><td className="num">{w.n}</td></tr>)}
+                : st.topDeploy.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /><div className="field-hint dt-trunc" title={`${w.namespace} · ${clusterName(w.clusterId)}`}>{w.namespace} · {clusterName(w.clusterId)}</div></td><td className="num">{w.n}</td></tr>)}
             </tbody>
           </table>
+          </div>
         </div>
         <div>
           <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.byDay', lang)}</h3>
+          <div className="dt-box">
           <table {...dayDt.tableProps}>
             <DataTableColgroup dt={dayDt} />
             <DataTableHead dt={dayDt} />
@@ -421,6 +432,7 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </>

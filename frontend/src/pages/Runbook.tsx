@@ -225,7 +225,7 @@ function Inner() {
 // sayılar arayüz fontunda (S2); eylemler `kind: 'actions'` kolonu.
 const EXEC_COLS = (lang: Lang): ColumnDef<RunbookExecution>[] => [
   { id: 'id',        label: tl('runbookP.col.run', lang),        sortValue: e => e.id,                  naturalDir: 'asc', width: 150 },
-  { id: 'status',    label: tl('runbookP.col.status', lang),     sortValue: e => e.status,              naturalDir: 'asc', width: 130 },
+  { id: 'status',    label: tl('runbookP.col.status', lang),     sortValue: e => e.status,              naturalDir: 'asc', width: 130, keepWidth: true },
   { id: 'startedAt', label: tl('runbookP.col.started', lang),    sortValue: e => e.startedAt,           numeric: true, width: 180 },
   { id: 'steps',     label: tl('runbookP.col.steps', lang),      sortValue: e => e.stepStates.length,   numeric: true, width: 90 },
   { id: 'duration',  label: tl('runbookP.col.duration', lang),   sortValue: e => (e.completedAt ? e.completedAt - e.startedAt : 0), numeric: true, width: 110, tone: () => 'muted' },
@@ -335,7 +335,7 @@ function ExecutionsTab({ runbookId }: { runbookId: string }) {
 const AUDIT_COLS = (lang: Lang): ColumnDef<AuditEntry>[] => [
   // Zaman mono ve SOLA hizalı kalıyor (numeric:true başlığı sağa iterdi) —
   // yalnız sıralanabilirlik ekleniyor.
-  { id: 'time',    label: tl('runbookP.col.time', lang),    sortValue: a => a.time,                width: 170 },
+  { id: 'time',    label: tl('runbookP.col.time', lang),    sortValue: a => a.time,                width: 170, keepWidth: true },
   { id: 'actor',   label: tl('runbookP.col.actor', lang),   sortValue: a => a.actorEmail ?? '',    naturalDir: 'asc', width: 220 },
   { id: 'action',  label: tl('runbookP.col.action', lang),  sortValue: a => a.action,              naturalDir: 'asc', width: 180 },
   { id: 'details', label: tl('runbookP.col.details', lang), sortValue: a => a.details ?? '',       naturalDir: 'asc', flex: true, mono: true, tone: () => 'faint' },

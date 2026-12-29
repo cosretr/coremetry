@@ -34,14 +34,14 @@ const STORAGE_COLS: ColumnDef<TableStatRow>[] = [
   { id: 'compression', label: 'Compression', sortValue: t => t.uncompressedBytes > 0 ? t.compressedBytes / t.uncompressedBytes : 0,
                                                                                   numeric: true, naturalDir: 'desc', width: 200, tone: () => 'faint' },
   { id: 'parts',       label: 'Parts',       sortValue: t => t.parts,            numeric: true, naturalDir: 'desc', width: 90 },
-  { id: 'oldest',      label: 'Oldest',      sortValue: t => t.oldestNs,         naturalDir: 'asc',  width: 180, tone: () => 'muted' },
-  { id: 'newest',      label: 'Newest',      sortValue: t => t.newestNs,         naturalDir: 'desc', width: 180, tone: () => 'muted' },
+  { id: 'oldest',      label: 'Oldest',      sortValue: t => t.oldestNs,         naturalDir: 'asc',  width: 180, keepWidth: true, tone: () => 'muted' },
+  { id: 'newest',      label: 'Newest',      sortValue: t => t.newestNs,         naturalDir: 'desc', width: 180, keepWidth: true, tone: () => 'muted' },
 ];
 
 // Daily history. Default sort = day desc (newest first), preserving
 // the prior `[...history].reverse()` ordering.
 const HISTORY_COLS: ColumnDef<HistoryRow>[] = [
-  { id: 'day',      label: 'Day',      sortValue: d => d.day,                                naturalDir: 'desc', width: 140 },
+  { id: 'day',      label: 'Day',      sortValue: d => d.day,                                naturalDir: 'desc', width: 140, keepWidth: true },
   { id: 'traces',   label: 'Traces',   sortValue: d => d.traces,            numeric: true,   naturalDir: 'desc', width: 110 },
   { id: 'spans',    label: 'Spans',    sortValue: d => d.spans,             numeric: true,   naturalDir: 'desc', width: 110 },
   { id: 'errors',   label: 'Errors',   sortValue: d => d.errors,            numeric: true,   naturalDir: 'desc', width: 110 },

@@ -34,8 +34,8 @@ import {
 // 2026-12-19 (tasarım turu D1) — başlıklar TR + EN katalogda (İngilizce arayüzde Türkçe kalıyordu).
 function problemCols(lang: Lang): ColumnDef<Problem>[] {
   return [
-    { id: 'severity', label: t('dbProb.col.severity', lang), width: 96, sortValue: p => dbSeverityRank(p.severity) },
-    { id: 'status', label: t('dbProb.col.status', lang), width: 86, sortValue: p => (p.status === 'resolved' ? 0 : 1) },
+    { id: 'severity', label: t('dbProb.col.severity', lang), width: 96, keepWidth: true, sortValue: p => dbSeverityRank(p.severity) },
+    { id: 'status', label: t('dbProb.col.status', lang), width: 86, keepWidth: true, sortValue: p => (p.status === 'resolved' ? 0 : 1) },
     { id: 'problem', label: t('dbProb.col.problem', lang), sortValue: p => p.ruleName },
     { id: 'started', label: t('dbProb.col.started', lang), width: 150, sortValue: p => p.startedAt, numeric: true },
     { id: 'duration', label: t('dbProb.col.duration', lang), width: 80, numeric: true,

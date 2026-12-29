@@ -28,8 +28,9 @@ import { askRow, podRows, rangeRows, savedViewRows, shortcutRows } from '@/lib/p
 import { usePalettePods, usePaletteViews } from '@/lib/palette/usePaletteNav';
 import { listShortcuts } from '@/lib/keyboard';
 import { useUrlRange } from '@/lib/useUrlRange';
-import type { PaletteGroupId } from '@/lib/palette/groups';
+import { getRecentSearches, recentSearchRows, recordRecentSearch } from '@/lib/palette/recentSearches';
 import { CommandPaletteView } from './CommandPaletteView';
+import { GROUP_ICONS } from './groupIcons';
 import type { CommandPaletteGroup } from './CommandPalette';
 
 // CommandPalette gövdesi — global Cmd-K / Ctrl-K spotlight (v0.5.162).
@@ -44,10 +45,6 @@ import type { CommandPaletteGroup } from './CommandPalette';
 // üstünden `CommandPaletteView` (cmdk + coremetry/overlay/Dialog). Esc:
 // sonuç listesinde paleti kapatır (tek Esc yığını, escBridge); eylem kipinde
 // listeye döner, ikinci Esc kapatır (Q3).
-
-const SEARCH_PLACEHOLDER = 'Search or paste a trace id…';
-/** wave 3 — başlığı i18n'den gelen gruplar (palette.group.*). */
-const NAV_GROUPS: ReadonlySet<PaletteGroupId> = new Set<PaletteGroupId>(['views', 'pods', 'shortcuts', 'ask', 'range']);
 
 // v0.10.1665 (P3) — yerel eylemlerin yan etkileri; hepsi mevcut tek yollar.
 const LOCAL_EFFECTS: LocalActionEffects = {
@@ -101,6 +98,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
   const [, setRange] = useUrlRange();
   // v0.7.89 — pinned + recently-viewed services, refreshed each open.
   const [pivotSvcs, setPivotSvcs] = useState<PaletteResult[]>([]);
+  const [searches, setSearches] = useState<string[]>([]);
   // Param-prompt sub-mode (v0.5.457).
   const [activeAction, setActiveAction] = useState<Action | null>(null);
   const [paramIdx, setParamIdx] = useState(0);
@@ -158,6 +156,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     }
     // v0.7.89 — pivot rotasyonu her açılışta: ★ önce, sonra son bakılanlar.
     // PENCERESİZ, bilerek (v0.9.967/968): pencere katmanı navHref'te.
+    setSearches(getRecentSearches());
     setPivotSvcs(pivotServiceRows(getPinnedServices(), getRecentServices(), serviceHref));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resetState yalnız setState çağırır (kimliği önemsiz)
   }, [open, openSeq, takeBufferedQuery]);
@@ -176,6 +175,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     // mevcut sonuçlar, pod'lar, kısayollar, en sonda "CoSRE'ye sor".
     const head = base.length > 0 && base[0].kind === 'trace' && base[0].score === 999 ? [base[0]] : [];
     return [
+      ...recentSearchRows(searches, query),
       ...head,
       ...rangeRows(query, t),
       ...savedViewRows(savedViews, query, t),
@@ -184,7 +184,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
       ...shortcutRows(listShortcuts(), query),
       ...askRow(query, localCtx.copilotEnabled, t),
     ];
-  }, [query, services, endpoints, oracleOps, extHosts, pivotSvcs, user?.role, localizedPages, t, localCtx, savedViews, pods]);
+  }, [query, services, endpoints, oracleOps, extHosts, pivotSvcs, user?.role, localizedPages, t, localCtx, savedViews, pods, searches]);
 
   const runLocal = (id: LocalActionId) => {
     // Pencere TIK anında dondurulur; URL o anki adres çubuğu (origin dahil).
@@ -202,6 +202,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
   };
 
   const pick = (r: PaletteResult) => {
+    if (r.searchText) { setQuery(r.searchText); return; }
     // wave 3 — gezinme katmanı eylemleri.
     if (r.rangePreset) { setRange({ preset: r.rangePreset }); onOpenChange(false); return; }
     if (r.askCosre) {
@@ -214,6 +215,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     if (r.kind === 'action' && r.action) { enterAction(r.action); return; }
     if (r.to) {
       navigate(navHref(r.to, locationSearch));
+      recordRecentSearch(query);
       onOpenChange(false);
     }
   };
@@ -292,18 +294,19 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
   } else {
     groups = groupPaletteResults(results).map(g => ({
       id: g.id,
-      label: NAV_GROUPS.has(g.group) ? t(`palette.group.${g.group}`) : g.label,
+      label: t(`palette.group.${g.group}`),
       items: g.rows.map((r, i) => ({
         // Benzersiz: aynı hedef iki satırda görünebilir (cmdk değeri = seçim kimliği).
         id: `${g.id}#${i}:${r.kind}:${r.to ?? r.action?.id ?? r.local ?? r.rangePreset ?? r.askCosre ?? r.label}`,
         label: r.label,
         hint: r.hint,
+        icon: GROUP_ICONS[g.group],
         href: r.to,
         run: () => pick(r),
       })),
     }));
-    queryProp = { value: query, onChange: setQuery, placeholder: SEARCH_PLACEHOLDER };
-    empty = 'No matches.';
+    queryProp = { value: query, onChange: setQuery, placeholder: t('palette.placeholder') };
+    empty = t('palette.empty');
   }
 
   return (

@@ -229,8 +229,8 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
                 <MenuItem className="ld-saved-apply"
                   icon={isActive ? '✓' : isModified ? '●' : v.ownerId === '' ? '★' : ''}
                   onClick={() => { setMenuOpen(false); apply(v); }}
-                  title={tl(v.ownerId === '' ? 'savedV.team' : 'savedV.yours', lang) + (isModified ? tl('savedV.driftedRestore', lang) : '') + (i < 9 ? tf('savedV.press', lang, { key: i + 1 }) : '')}>
-                  {v.name}
+                  title={`${v.name}\n` + tl(v.ownerId === '' ? 'savedV.team' : 'savedV.yours', lang) + (isModified ? tl('savedV.driftedRestore', lang) : '') + (i < 9 ? tf('savedV.press', lang, { key: i + 1 }) : '')}>
+                  <span className="ld-saved-name">{v.name}</span>
                   {i < 9 && <kbd className="kbd">{i + 1}</kbd>}
                 </MenuItem>
                 {(v.ownerId === user?.id || isAdmin) && (

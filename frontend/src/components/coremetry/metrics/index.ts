@@ -3,7 +3,7 @@
 export { MetricResultNotice } from './MetricResultNotice';
 export type { MetricResultNoticeProps } from './MetricResultNotice';
 // v0.10.1862 — Faz 2 dilim 2.2: tek sorgu satırı + parçaları.
-export { QueryRow } from './QueryRow';
+export { QueryRow, Pill } from './QueryRow';
 export { FN_LABEL, AGG_LABEL, KIND_LABEL, fnsForKind, fnHint, labelMatch, FORMULA_UNITS, METRIC_PICK_LIMIT, LABEL_PICK_LIMIT } from './labels';
 export type { QueryRowProps, QueryRowScope } from './QueryRow';
 export { FormulaRow } from './FormulaRow';

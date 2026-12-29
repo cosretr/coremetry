@@ -238,6 +238,42 @@ export function assignSeriesSlots(labels: readonly string[], pinned?: ReadonlyMa
   return out;
 }
 
+// distinctColors — SAF: tek ekranda (bir trace) yan yana duran adlara çakışmayan
+// renk. Tercih ettiği yuvayı alan ad seriesColor rengini korur; yuvası dolu ad boş
+// yuvaya geçer; sekizden sonrası aynı rengin yazı rengine çekilmiş tonunu alır.
+// Kademe sayısı ad sayısından çıkar, üst sınır yok; 24'ten sonra tonlar birbirine
+// yaklaşır (ayrı ama benzer). `keep`: önce verilmiş renkler; aynen kalır, yeni ad
+// onlara çakışmaz.
+export function distinctColors(names: Iterable<string>, theme: ChartTheme = chartTheme(), keep?: ReadonlyMap<string, string>): Map<string, string> {
+  const pal = seriesPalette(theme);
+  const out = new Map(keep);
+  const used = new Set(out.values());
+  const fresh = [...new Set(names)].filter(n => !out.has(n)).sort();
+  const tiers = Math.ceil((out.size + fresh.length) / SERIES_SLOTS);
+  const step = Math.min(0.35, 0.7 / Math.max(1, tiers - 1));
+  const toward = relLum(expandHex(pal[0]).slice(1)) > 0.25 ? 255 : 0; // açık palet = koyu tema
+  const at = (slot: number) =>
+    shadeHex(expandHex(pal[slot % SERIES_SLOTS]), toward, Math.min(1, Math.floor(slot / SERIES_SLOTS) * step));
+  const put = (n: string, c: string) => { used.add(c); out.set(n, c); };
+  for (const n of fresh) {
+    const c = at(preferredSlot(n));
+    if (!used.has(c)) put(n, c);
+  }
+  let next = 0;
+  const end = (tiers + 1) * SERIES_SLOTS;
+  for (const n of fresh) {
+    if (out.has(n)) continue;
+    while (next < end && used.has(at(next))) next++;
+    put(n, at(next));
+  }
+  return out;
+}
+
+function shadeHex(hex: string, toward: number, k: number): string {
+  if (k === 0) return hex;
+  return `#${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + toward * k).toString(16).padStart(2, '0')).join('')}`;
+}
+
 // seriesDash — SAF (2026-11-21): renk dışı ikinci ipucu. Paletin SERIES_SLOTS
 // yuvası tükenince (9. veri serisinden itibaren) renkler tekrar eder; o
 // serileri kesikli desenle ayırırız. `ordinal` panel içindeki veri serisinin

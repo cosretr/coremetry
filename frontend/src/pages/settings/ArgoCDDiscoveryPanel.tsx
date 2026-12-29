@@ -74,7 +74,7 @@ const candCols = (lang: Lang): ColumnDef<CandRow>[] => [
   { id: 'note', label: t('acd.disc.col.note', lang), flex: true },
   // v0.10.974 — "Durum" durum metni de taşır (kayıtlı / eklendi / —): başlığı
   // görünür, sola yaslı (mockup Main); yalnız-eylem kolonu değil.
-  { id: 'act', label: t('acd.inst.col.status', lang), width: 140 },
+  { id: 'act', label: t('acd.inst.col.status', lang), width: 140, keepWidth: true },
 ];
 
 function HubCandidates({ name, rows, onAdd, onUndo }: {

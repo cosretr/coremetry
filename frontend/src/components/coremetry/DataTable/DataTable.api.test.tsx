@@ -54,6 +54,10 @@ describe('coremetry/DataTable — tip sözleşmesi', () => {
 });
 
 describe('coremetry/DataTable — devretme', () => {
+  // O1 — sığdırma bu kabın genişliğini ölçer, taşan tablo sayfayı değil kabı kaydırır.
+  it('tablo ölçülen kap (.dt-box) içinde', () => {
+    expect(render({}).querySelector('table')?.parentElement?.classList.contains('dt-box')).toBe(true);
+  });
   it('satırlar: her görünür kolon için hücre; değer sortValue\'dan', () => {
     const h = render({ rows: [{ id: 'a', svc: 'checkout', n: 3 }, { id: 'b', svc: 'cart', n: 7 }], getRowKey: r => r.id });
     expect(h.querySelector('table.dt, table')).not.toBeNull();

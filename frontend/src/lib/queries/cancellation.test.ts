@@ -34,7 +34,7 @@ const HEAVY: { file: string; hooks: string[] }[] = [
   // Operatör çekmeceyi kapattığında ya da başka bir span'e geçtiğinde
   // o istek kesilmezse, kimsenin bakmayacağı bir cevap için dış
   // sisteme yük binmeye devam eder.
-  { file: 'devops.ts', hooks: ['api.stackFrameLinks('] },
+  { file: 'devops.ts', hooks: ['api.stackFrameLinks(', 'api.stackOrigin(', 'api.codeLinkStatus('] },
   { file: 'exceptionSamplePage.ts', hooks: ['api.exceptionGroupSamplePage('] }, // v0.10.2529 — tam oluşum listesi (ham span sayfası); çekmece kapanınca iptal
   { file: 'clusterNamespaceSearch.ts', hooks: ['api.clusterNamespaceSearch('] }, // v0.10.2691 — yazdıkça değişen arama
   { file: 'coverage.ts', hooks: ['api.coverageSummary(', 'api.coverageWorkloads('] }, // kapsama dilim 1 — fleet sınıflaması (Redis blob + CH serves); sekme kapanınca iptal

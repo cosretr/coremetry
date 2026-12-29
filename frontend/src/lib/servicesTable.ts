@@ -26,10 +26,11 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   // Liste şablonu FAZ 3 — kolon türü (lib/columnType.ts): taban, hiza, font ve
   // kırpma türden; id + width beyanları DEĞİŞMEDİ (columnLayoutSig sabit, kayıtlı
   // genişlikler geçerli). Öncelik mockup'ın dar ekran tercihini izler (Error rate +
-  // P99 kalır). name: yıldız 26 + sağlık noktası 16 + dil ipucu ~49 = adornPx 91.
+  // P99 kalır). name: yıldız 26 + sağlık noktası 16 + dil ipucu ~49 = adornPx 91; Yer varken ad
+  // 345 px ister (uzun ad kırpılmadan okunsun); dar kapta tabana iner, sütun düşürmez.
   { id: 'name',      label: 'Service',    width: 280, sortValue: s => s.name, naturalDir: 'asc',
     // Geniş ekranda ad 460 px'te durur, kalan boşluk diğer sütunlara dağılır.
-    type: 'entity', adornPx: 91, priority: 1, maxAutoPx: 460 },
+    type: 'entity', adornPx: 91, prefPx: 345, priority: 1, maxAutoPx: 460 },
   // 2026-12-18 (operatör onaylı mockup services-kolonlar.html) — en yüksek
   // açık öncelik + açık Problem sayısı. Sıra SUNUCUDA, tüm sayfalarda
   // (/api/services-metric-rank sort=problems, internal/api/
@@ -38,8 +39,8 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   { id: 'problems',  label: 'Problems',   width: 100, type: 'status', minChars: 5, priority: 2,
     sortValue: s => (s.openProblems ?? 0) > 0 ? (4 - prioRank(s.worstPriority)) * 1e6 + (s.openProblems ?? 0) : -Infinity },
   { id: 'spanCount', label: 'Spans',      width: 130, sortValue: s => s.spanCount, type: 'number', priority: 3 },
-  // Mini-grafik 80 + aralık 8 = adornPx 88.
-  { id: 'errorRate', label: 'Error rate', width: 130, sortValue: s => s.errorRate, type: 'number', adornPx: 88, priority: 2 },
+  // Mini-grafik 80 + aralık 8 + hata hapının dolgusu 14 (ErrRate) = adornPx 102.
+  { id: 'errorRate', label: 'Error rate', width: 130, sortValue: s => s.errorRate, type: 'number', minChars: 7, adornPx: 117, priority: 2 },
   { id: 'avg',       label: 'Avg',        width: 120, sortValue: s => s.avgDurationMs, type: 'duration', priority: 3 },
   // 2026-12-18 (operatör: "kolonlar arası çok boşluk, p50'yi getirelim") —
   // span medyanı. Apdex gibi kaynak anahtarından bağımsız: değer iki kaynakta

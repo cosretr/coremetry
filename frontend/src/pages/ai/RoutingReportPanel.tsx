@@ -27,10 +27,10 @@ const reportCols = (lang: Lang): ColumnDef<RoutingReportItem>[] => [
   { id: 'score',    label: tt('rcp.rollouts.score', lang),     sortValue: r => r.score, numeric: true, width: 70, tone: r => routingScoreTone(r.score) },
   { id: 'question', label: tt('aiObs.gapCol.question', lang),     sortValue: r => r.question, naturalDir: 'asc', flex: true },
   { id: 'reasons',  label: tt('ui.ai.r.col.reasons', lang), sortValue: r => r.reasons.join(','), naturalDir: 'asc', width: 280 },
-  { id: 'tier',     label: tt('ui.ai.r.col.tier', lang), sortValue: r => routingTierLabel(r, lang), naturalDir: 'asc', width: 200 },
+  { id: 'tier',     label: tt('ui.ai.r.col.tier', lang), sortValue: r => routingTierLabel(r, lang), naturalDir: 'asc', width: 200, keepWidth: true },
   { id: 'who',      label: tt('aiObs.gapCol.who', lang),      sortValue: r => r.userEmail ?? '', naturalDir: 'asc', width: 170, tone: () => 'faint' },
   { id: 'service',  label: tt('extd.col.service', lang),   sortValue: r => r.service ?? '', naturalDir: 'asc', width: 140, tone: () => 'faint' },
-  { id: 'when',     label: tt('aiObs.negCol.when', lang), sortValue: r => r.createdAt, width: 165, tone: () => 'faint' },
+  { id: 'when',     label: tt('aiObs.negCol.when', lang), sortValue: r => r.createdAt, width: 165, keepWidth: true, tone: () => 'faint' },
   { id: 'vote',     label: '👎',       sortValue: r => (r.downvote ? 1 : 0), numeric: true, width: 56, tone: () => 'faint' },
   { id: 'archive',  label: tt('ui.ai.r.col.turn', lang),      sortValue: r => r.conversationId ?? '', naturalDir: 'asc', width: 110 },
 ];

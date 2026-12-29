@@ -56,16 +56,15 @@ describe('v0.10.929 — sağlıklı durum nötr (yeşil yok)', () => {
     });
   }
 
-  it('hata oranı %0 rozetleri gri (ok değil)', () => {
+  it('hata oranı hücresi ortak ErrRate (kendi eşiği yok)', () => {
     for (const f of ['components/DependenciesTable.tsx', 'features/dependencies/CallerSection.tsx', 'features/dependencies/DetailDrawer.tsx']) {
       const s = code(f);
-      expect(s).not.toMatch(/errCls = [^;]*'ok';/);
-      expect(s).toMatch(/errCls = [^;]*'gray';/);
+      expect(s).toMatch(/<ErrRate pct=\{\w\.errorRate\}/);
+      expect(s).not.toMatch(/errCls = /);
     }
     const t = code('components/DependenciesTable.tsx');
-    // v0.10.929 — trend çipi satırın Err% eşikleriyle AYNI (>5 err, >0 warn);
-    // >1'e geri kayarsa 0<err≤1 satırda amber, çipte gri olur.
-    expect(t).toMatch(/trend\.curErrorRate > 5 \? 'err'\s*:\s*trend\.curErrorRate > 0 \? 'warn'\s*:\s*'gray'/);
+    // Trend çipi satırın Err% hücresiyle AYNI eşikten (errorTone: ≥5 err, ≥1 warn).
+    expect(t).toContain("errorTone(trend.curErrorRate) ?? 'gray'");
     expect(t).not.toContain("'warn' : 'ok'");
     expect(t).not.toContain('var(--ok)');
   });
@@ -149,14 +148,14 @@ describe('v0.10.929 — normal durum için kırmızı/amber yok', () => {
   });
 
   it('RootCausePanel rollout durumu rolloutRow statusTone()\'dan türer (kayamaz)', () => {
-    // v0.10.929 (K5) — in_progress sürüyor (info), sapma değil; stalled /
-    // rolled_back sapma kalır; completed GEÇİŞ.
+    // v0.10.929 (K5) — stalled / rolled_back sapma kalır. 2026-12-29 (S20):
+    // in_progress ve completed nötr; renk yalnız geri alma ve takılmada.
     const s = code('components/RootCausePanel.tsx');
     expect(s).toContain("statusTone as rolloutStatusTone } from '@/lib/rolloutRow';");
     expect(s).toContain('<Badge tone={rolloutStatusTone(ev.status)}>');
     expect(s).not.toMatch(/ev\.status === '\w+' \? 'b-/);
-    expect(rolloutStatusTone('in_progress')).toBe('info');
-    expect(rolloutStatusTone('completed')).toBe('success');
+    expect(rolloutStatusTone('in_progress')).toBe('neutral');
+    expect(rolloutStatusTone('completed')).toBe('neutral');
     expect(rolloutStatusTone('stalled')).toBe('warning');
     expect(rolloutStatusTone('rolled_back')).toBe('danger');
     expect(rolloutStatusTone('superseded')).toBe('neutral');
@@ -174,13 +173,8 @@ describe('v0.10.929 — normal durum için kırmızı/amber yok', () => {
 });
 
 describe('v0.10.929 — geçiş yeşilleri BİLEREK kalır', () => {
-  it('rollout / runbook "completed" yeşil (geçiş)', () => {
-    // RootCausePanel bunu kullanır (yukarıda). v0.10.929'da bu panelde YENİ
-    // yeşil: eskiden b-gray'di; tamamlanan rollout bir GEÇİŞ (K5), rolloutRow
-    // ve Rollouts sayfasıyla aynı dil.
-    expect(rolloutStatusTone('completed')).toBe('success');
+  it('runbook "completed" yeşil (geçiş); rollout nötr (2026-12-29 S20)', () => {
     expect(code('components/ProblemRunbookPanel.tsx')).toContain("completed: 'b-ok'");
-    expect(code('lib/rolloutRow.ts')).toContain("case 'completed': return 'success';");
   });
 
   it('alarm çözüldü işareti yeşil (geçiş)', () => {

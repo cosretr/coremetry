@@ -19,6 +19,7 @@ import { kafkaDegrade, kafkaPanelLine } from '@/features/dependencies/kafkaClien
 import { t, tf, useLang } from '@/lib/i18n';
 import { kafkaStrip, kafkaStripEmpty, kafkaToNamedSeries } from './serviceKafkaClients';
 import type { TimeRange } from '@/lib/types';
+import { serverText } from '@/lib/serverText';
 
 const fmtOr = (v: number | null, f: (n: number) => string = n => fmtNum(n)) => (v === null ? '—' : f(v));
 const fmtMs = (n: number) => `${fmtNum(Math.round(n * 10) / 10)} ms`;
@@ -44,7 +45,7 @@ export function ServiceKafkaClientsPanel({ service, range, onZoom, onZoomReset, 
   const degrade = kafkaDegrade(data, lang);
   if (degrade || !data) {
     if (!kafkaPanelLine(data, hostOnly)) return null;
-    return <div className="kc-line" title={data?.note}>◌ {degrade}</div>;
+    return <div className="kc-line" title={serverText(data?.note, data?.noteMsg, lang)}>◌ {degrade}</div>;
   }
   const strip = kafkaStrip(data.blocks);
   const err = kafkaToNamedSeries(data.blocks.producer_error_rate);
@@ -72,7 +73,7 @@ export function ServiceKafkaClientsPanel({ service, range, onZoom, onZoomReset, 
       {alertOpen && (
         <KafkaAlertModal open onClose={() => setAlertOpen(false)} target={{ service }} />
       )}
-      <div className="kc-note">{data.note}</div>
+      <div className="kc-note">{serverText(data.note, data.noteMsg, lang)}</div>
       {/* v0.10.719 (mockup 3b03fe22 Infra şerh 5) — 9 tile → 4 birincil + "tümü ▸".
           Gizlenen bir ölçü uyarı/hata tonu taşıyorsa şerit AÇIK başlar ve
           toggle çizilmez: uyarı katlanıp saklanmaz (dürüstlük). */}

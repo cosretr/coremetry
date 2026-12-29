@@ -75,7 +75,7 @@ export function SamplingWeightPanel() {
 
   return (
     <form onSubmit={save} className="mt-7 border-t border-(--border) pt-5">
-      <SectionTitle>Upstream sampling weight</SectionTitle>
+      <SectionTitle lang="en">Upstream sampling weight</SectionTitle>
       <div className={INTRO}>
         When traces are sampled before they reach Coremetry (e.g. a collector keeps every failing trace plus 5 % of the rest),
         each stored span stands for more than one real span. Coremetry stamps <code>spans.sample_weight</code> at ingest from,

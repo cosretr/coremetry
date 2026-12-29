@@ -127,6 +127,15 @@ type httpEnvScope struct {
 	Failed bool `json:"failed,omitempty"`
 }
 
+// MarshalJSON — gerekçenin metin anahtarı EK `reasonMsg` (server_text.go).
+func (sc httpEnvScope) MarshalJSON() ([]byte, error) {
+	type plain httpEnvScope
+	return json.Marshal(struct {
+		plain
+		ReasonMsg *chstore.StdMsg `json:"reasonMsg,omitempty"`
+	}{plain(sc), serverTextMsg(sc.Reason)})
+}
+
 // httpEnvValuesKey — SAF (v0.10.1376): değer önbelleği anahtarı; TÜM girdiler
 // (metrik, etiket, limit, 10 dk'ya yuvarlanmış uç — pencere ondan türer).
 func httpEnvValuesKey(metric, label string, to time.Time) string {

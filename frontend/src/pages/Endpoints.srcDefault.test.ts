@@ -26,8 +26,8 @@ describe('endpoints source defaults (v0.10.454 + v0.10.788)', () => {
     // v0.10.1377 — env/cluster seçiliyse ortam eşleyicisi çözülene dek bekler.
     // v0.10.1429 — aile (HTTP / gRPC) çözülene dek de bekler; gRPC satırları ayrı okuma (toplanmaz).
     expect(list).toContain('const metricOn = metricMode && !!service && fam.ready && httpEnvScopeReady(envScope);');
-    expect(list).toContain('const metricRes = useHttpPromql(metricItems, { from, to }, metricOn);');
-    expect(list).toContain('const grpcRes = useHttpPromql(grpcItems, { from, to }, metricOn);');
+    expect(list).toContain('const metricRes = useHttpPromql(metricItems, { from, to }, metricOn, service);');
+    expect(list).toContain('const grpcRes = useHttpPromql(grpcItems, { from, to }, metricOn, service);');
   });
   it('detail page defaults to metric, ?src=span forces span, rpc entries stay span', () => {
     expect(detail).toContain("params.get('src') === 'span' || entry ? 'span' : 'metric'");

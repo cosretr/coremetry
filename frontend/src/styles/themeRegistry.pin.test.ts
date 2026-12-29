@@ -16,8 +16,7 @@ import { THEME_TOKENS, decls, hexDecls, themeBlockBody, themeRules } from './the
 //   · seri: her tema tam bir tokens.css seri kuralında, 8 değer = JS paleti.
 const STYLES = __dirname;
 const GLOBALS = readLegacyCss();
-// Sade temaların seri kuralı kendi bloğunda (sadeThemes.css).
-const TOKENS = readFileSync(resolve(STYLES, 'tokens.css'), 'utf8') + '\n' + readFileSync(resolve(STYLES, 'sadeThemes.css'), 'utf8');
+const TOKENS = readFileSync(resolve(STYLES, 'tokens.css'), 'utf8');
 
 describe('tema kaydı ↔ globals.css blokları', () => {
   it('kayıt kimlikleri tekil, en az bir koyu ve bir açık tema', () => {
@@ -62,12 +61,17 @@ describe('tema kaydı ↔ globals.css blokları', () => {
     });
   });
 
-  it('roller: sade temalar --pri / --tab yazar; klasik temalar --accent\'e düşer (eski görünüm aynı)', () => {
+  it('roller: --pri / --tab varsayılanı --accent; Coremetry ve Legacy --text (siyah ana düğme); tema bloğunda yazılmaz', () => {
+    // Katmansız `:root, [data-theme]` eşlemesi globals.css (@layer legacy) bloğunu yenerdi.
     expect(TOKENS).toContain('--pri: var(--accent);');
     expect(TOKENS).toContain('--tab: var(--accent);');
+    const own = themeRules(TOKENS).filter(r => r.themes.length > 0 && /--pri\s*:/.test(r.body));
+    expect(own).toHaveLength(1);
+    expect(own[0].themes).toEqual(['coremetry', 'legacy']);
+    expect(Object.fromEntries(decls(own[0].body))).toEqual({ '--pri': 'var(--text)', '--tab': 'var(--text)' });
     for (const e of THEME_REGISTRY) {
       const d = decls(themeBlockBody(GLOBALS, e.id));
-      expect([d.has('--pri'), d.has('--tab')], e.id).toEqual([e.sade, e.sade]);
+      expect([d.has('--pri'), d.has('--tab')], e.id).toEqual([false, false]);
     }
   });
 

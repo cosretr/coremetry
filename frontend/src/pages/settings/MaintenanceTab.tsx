@@ -6,9 +6,11 @@ import { useConfirm } from '@/components/coremetry/Confirm';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/coremetry/overlay/Dialog';
 import { cn } from '@/lib/cn';
-import { api, type MaintenanceWindow } from '@/lib/api';
-import { tsLong } from '@/lib/utils';
+import { api, apiErrorText, type MaintenanceWindow } from '@/lib/api';
+import { tsCompact, tsLong } from '@/lib/utils';
 import { formatDateTime, parseDateTime } from '@/lib/rangePicker';
+import { newDraft, ruleDetail, ruleFromDraft, ruleLabel, type RepeatDraft } from './maintenanceRecurrence';
+import { MaintenanceRepeatFields } from './MaintenanceRepeatFields';
 
 // v0.9.871 (tutarlılık denetimi MT7) — 30 günlük pencere listesi paylaşılan
 // primitife geçti. Kolon kümesi/sıra/etiket AYNEN korundu.
@@ -17,42 +19,49 @@ import { formatDateTime, parseDateTime } from '@/lib/rangePicker';
 // okuyor. Önceden `active`/`upcoming` satır içinde türetiliyordu ve sıralama
 // diye bir şey yoktu; ikisini ayrı yazmak, rozetin gösterdiğiyle sıralamanın
 // ayrışacağı klasik zemin.
-type WindowStatus = 'disabled' | 'active' | 'upcoming' | 'past';
+type WindowStatus = 'disabled' | 'unreadable' | 'active' | 'upcoming' | 'past';
 
-export function maintenanceStatus(w: MaintenanceWindow, nowNs: number): WindowStatus {
+// active / nextStart sunucudan gelir: susturmayı yapan hesapla aynı kaynak.
+function maintenanceStatus(w: MaintenanceWindow): WindowStatus {
   if (w.disabled) return 'disabled';
-  if (w.startAt <= nowNs && nowNs <= w.endAt) return 'active';
-  if (w.startAt > nowNs) return 'upcoming';
-  return 'past';
+  if (w.recurrenceError) return 'unreadable';
+  if (w.active) return 'active';
+  return w.nextStart > 0 ? 'upcoming' : 'past';
 }
 
-// Aciliyet sırası: şu an susturan pencere en üstte.
-const STATUS_RANK: Record<WindowStatus, number> = { active: 3, upcoming: 2, past: 1, disabled: 0 };
+const isRecurring = (w: MaintenanceWindow) => !!(w.recurrence || w.recurrenceError);
+// Tekrarlayan pencerenin startAt/endAt'i yalnız kaydedildiği andaki ilk açılıştır.
+const shownStart = (w: MaintenanceWindow) => (isRecurring(w) ? w.nextStart : w.startAt);
+const shownEnd = (w: MaintenanceWindow) => (isRecurring(w) ? w.nextEnd : w.endAt);
 
-// Kolonlar MODÜL kapsamında: `now` her render'da değişiyor ve kolonları
-// ona bağlamak columnLayoutSig'i her render'da tazeleyip operatörün
-// sürüklediği genişlikleri atardı. `now` yalnız sortValue'nun İÇİNDE,
-// sıralama anında okunuyor.
+// Aciliyet sırası: susturmayan bozuk kural, sonra şu an susturan pencere en üstte.
+const STATUS_RANK: Record<WindowStatus, number> = { unreadable: 4, active: 3, upcoming: 2, past: 1, disabled: 0 };
+
+// Kolonlar MODÜL kapsamında: her render'da yeniden kurmak columnLayoutSig'i
+// tazeleyip operatörün sürüklediği genişlikleri atardı.
 // v0.10.942 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında
 // (11px ikincil metin → ton, S3); eylem hücresi `kind: 'actions'` kolonu,
-// `minWidth = width` onu eski sabit `trailing` gibi kilitler.
+// Tabanlar (minWidth) dokuz sütunun hepsi 1440 px ekranda (944 px kart)
+// görünsün diye: aksi halde Repeats eklenince Status gizleniyordu.
 const WINDOW_COLS: ColumnDef<MaintenanceWindow>[] = [
-  { id: 'service',  label: 'Service',  sortValue: w => w.service,        naturalDir: 'asc', width: 180, mono: true },
-  { id: 'severity', label: 'Severity', sortValue: w => w.severity,       naturalDir: 'asc', width: 110, tone: () => 'muted' },
-  { id: 'starts',   label: 'Starts',   sortValue: w => w.startAt,        width: 175, tone: () => 'muted' },
-  { id: 'ends',     label: 'Ends',     sortValue: w => w.endAt,          width: 175, tone: () => 'muted' },
-  { id: 'reason',   label: 'Reason',   sortValue: w => w.reason ?? '',   naturalDir: 'asc', flex: true, tone: () => 'muted' },
-  { id: 'by',       label: 'By',       sortValue: w => w.createdBy ?? '', naturalDir: 'asc', width: 150, mono: true, tone: () => 'faint' },
+  { id: 'service',  label: 'Service',  sortValue: w => w.service,        naturalDir: 'asc', width: 180, minWidth: 90, mono: true },
+  { id: 'severity', label: 'Severity', sortValue: w => w.severity,       naturalDir: 'asc', width: 110, minWidth: 80, priority: 4, tone: () => 'muted' },
+  { id: 'starts',   label: 'Starts',   sortValue: shownStart,            width: 175, minWidth: 125, tone: () => 'muted' },
+  { id: 'ends',     label: 'Ends',     sortValue: shownEnd,              width: 175, minWidth: 125, tone: () => 'muted' },
+  { id: 'repeats',  label: 'Repeats',  sortValue: w => (w.recurrence ? ruleLabel(w.recurrence) : ''), naturalDir: 'asc', width: 210, minWidth: 158, tone: () => 'muted' },
+  { id: 'reason',   label: 'Reason',   sortValue: w => w.reason ?? '',   naturalDir: 'asc', flex: true, minWidth: 70, priority: 3, tone: () => 'muted' },
+  { id: 'by',       label: 'By',       sortValue: w => w.createdBy ?? '', naturalDir: 'asc', width: 150, minWidth: 66, mono: true, priority: 4, tone: () => 'faint' },
   { id: 'status',   label: 'Status',
-    sortValue: w => STATUS_RANK[maintenanceStatus(w, Date.now() * 1e6)], width: 110 },
-  { id: 'actions',  label: 'Actions',  kind: 'actions', width: 150, minWidth: 150 },
+    sortValue: w => STATUS_RANK[maintenanceStatus(w)], width: 125, minWidth: 100 },
+  { id: 'actions',  label: 'Actions',  kind: 'actions', width: 150, minWidth: 128 },
 ];
 
 // v0.10.929 (K5) — DISABLED/PAST geçmiş kayıt: nötr (eskiden kırmızı/yeşil).
 // ACTIVE amber kalır: şu an uyarıları susturan pencere bir sapma.
 // Faz 2 dilim 1 R10 — `.badge b-*` + satır içi 9px → StatusBadge `sm`.
-const STATUS_BADGE: Record<WindowStatus, { status: 'unknown' | 'warn' | 'info'; label: string }> = {
+const STATUS_BADGE: Record<WindowStatus, { status: 'unknown' | 'warn' | 'info' | 'critical'; label: string }> = {
   disabled: { status: 'unknown', label: 'DISABLED' },
+  unreadable: { status: 'critical', label: 'UNREADABLE' },
   active:   { status: 'warn',    label: 'ACTIVE' },
   upcoming: { status: 'info',    label: 'UPCOMING' },
   past:     { status: 'unknown', label: 'PAST' },
@@ -85,24 +94,26 @@ export function MaintenanceTab() {
   };
   useEffect(load, [showAll]);
 
-  const del = async (id: string) => {
+  const del = async (w: MaintenanceWindow) => {
     if (!await confirm({
       title: 'Bakım penceresi silinsin mi?',
       body: <>Pencere kaldırılacak ve bastırılan uyarılar <b>ANINDA</b>
-        yeniden ateşlemeye başlayacak.</>,
+        yeniden ateşlemeye başlayacak.{isRecurring(w) && <> Bu pencere tekrarlıyor: <b>bütün
+        gelecek açılışlar kalkar</b>.</>}</>,
       confirmLabel: 'Pencereyi sil',
       danger: true,
     })) return;
     try {
-      await api.deleteMaintenanceWindow(id);
+      await api.deleteMaintenanceWindow(w.id);
       setMsg({ kind: 'ok', text: 'Window removed' });
       load();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : 'Delete failed' });
+      setMsg({ kind: 'err', text: apiErrorText(e, 'Delete failed') });
+      // 404: pencere zaten kapalı, ekrandaki satır bayat.
+      if (e instanceof Error && e.message.startsWith('HTTP 404')) load();
     }
   };
 
-  const now = Date.now() * 1e6;
   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
   // İÇİNDE, başlık durur; ↻ aynı `load`. v0.9.865 (MT1): hata satırı "boş
   // liste değil" uyarısını ve en pahalı sonucu (aktif pencere hâlâ
@@ -116,7 +127,7 @@ export function MaintenanceTab() {
     : {
         kind: 'empty',
         message: 'Bakım penceresi yok — planlı bir deploy öncesi etkilenen servislerde uyarıları susturmak için bir pencere tanımla. '
-          + 'Pencereler kendiliğinden sona erer, temizlik gerekmez.',
+          + 'Tek seferlik pencere kendiliğinden sona erer; bitiş günü olmayan tekrarlayan pencere silinene kadar sürer.',
       };
 
   const cell = (w: MaintenanceWindow, col: ColumnDef<MaintenanceWindow>) => {
@@ -124,16 +135,19 @@ export function MaintenanceTab() {
       case 'service': return <span className="font-semibold">{w.service}</span>;
       // v0.10.942 — büyük harf satır içi textTransform yerine değerde (ASCII enum, lang=en: aynı glifler).
       case 'severity': return <span className="font-mono">{w.severity.toUpperCase()}</span>;
-      case 'starts': return <span className="font-mono">{tsLong(w.startAt)}</span>;
-      case 'ends': return <span className="font-mono">{tsLong(w.endAt)}</span>;
+      case 'starts': return <span className="font-mono" title={tsLong(shownStart(w))}>{tsCompact(shownStart(w))}</span>;
+      case 'ends': return <span className="font-mono" title={tsLong(shownEnd(w))}>{tsCompact(shownEnd(w))}</span>;
+      case 'repeats':
+        if (w.recurrenceError) return <span title={w.recurrenceError}>Rule unreadable, does not silence</span>;
+        return w.recurrence && <span title={ruleDetail(w.recurrence)}>{ruleLabel(w.recurrence)}</span>;
       case 'reason': return w.reason;
       case 'by': return w.createdBy;
       case 'status': {
-        const b = STATUS_BADGE[maintenanceStatus(w, now)];
+        const b = STATUS_BADGE[maintenanceStatus(w)];
         return <StatusBadge status={b.status} size="sm">{b.label}</StatusBadge>;
       }
       case 'actions': return !w.disabled && (
-        <Button variant="ghost-danger" size="sm" onClick={() => { void del(w.id); }}>End / delete</Button>
+        <Button variant="ghost-danger" size="sm" onClick={() => { void del(w); }}>End / delete</Button>
       );
       default: return null;
     }
@@ -144,8 +158,8 @@ export function MaintenanceTab() {
       <div className="mb-3 text-[length:var(--fs-sm)] text-(--text2)">
         While an active window matches a problem's <code>(service, severity)</code>,
         the live channel fan-out is suppressed. Problems still open + auto-resolve
-        so the post-window review on <code>/anomalies</code> + <code>/incidents</code>
-        is intact. Service supports <code>*</code> (all), an exact name, or a
+        so the post-window review on <code>/anomalies</code> + <code>/incidents</code>{' '}
+        is intact. Service supports <code>*</code> (all), an exact name, or a{' '}
         <code>name*</code> prefix.
       </div>
       <div className="controls mb-3">
@@ -186,6 +200,8 @@ function NewMaintenanceModal({ onClose, onCreated }: {
   // Trade accepted per brief: no native drop-down calendar here.
   const [startAt, setStartAt] = useState(() => formatDateTime(Date.now()));
   const [endAt, setEndAt] = useState(() => formatDateTime(Date.now() + 60 * 60_000));
+  // null = tekrar yok: form ve gönderilen gövde tek seferlik pencerenin aynısı.
+  const [repeat, setRepeat] = useState<RepeatDraft | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -193,23 +209,25 @@ function NewMaintenanceModal({ onClose, onCreated }: {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setError(null);
+    const common = { service: service.trim() || '*', severity: severity || '*', reason: reason.trim() };
     try {
+      if (repeat) {
+        const rule = ruleFromDraft(repeat);
+        if (typeof rule === 'string') throw new Error(rule);
+        await api.createMaintenanceWindow({ ...common, recurrence: rule });
+        onCreated();
+        return;
+      }
       const startMs = parseDateTime(startAt);
       const endMs = parseDateTime(endAt);
       if (startMs === null || endMs === null) {
         throw new Error('Invalid date — expected YYYY-MM-DD HH:mm:ss');
       }
       if (endMs <= startMs) throw new Error('End must be after start');
-      await api.createMaintenanceWindow({
-        service: service.trim() || '*',
-        severity: severity || '*',
-        startAt: startMs * 1e6,
-        endAt: endMs * 1e6,
-        reason: reason.trim(),
-      });
+      await api.createMaintenanceWindow({ ...common, startAt: startMs * 1e6, endAt: endMs * 1e6 });
       onCreated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Create failed');
+      setError(apiErrorText(err, 'Create failed'));
     } finally {
       setBusy(false);
     }
@@ -219,7 +237,7 @@ function NewMaintenanceModal({ onClose, onCreated }: {
   // başlık, × kapat, odak tuzağı, Esc yığını Dialog'un.
   return (
     <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-[480px]" aria-describedby={undefined}>
+      <DialogContent className="max-h-[calc(100vh-32px)] overflow-auto sm:max-w-[480px]" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>New maintenance window</DialogTitle>
         </DialogHeader>
@@ -232,16 +250,28 @@ function NewMaintenanceModal({ onClose, onCreated }: {
             <option value="warning">warning only</option>
             <option value="critical">critical only</option>
           </SelectField>
-          <div className="flex gap-3">
-            <Field label="Starts at" className="flex-1" controlClassName="font-mono" type="text" required value={startAt}
-              spellCheck={false} placeholder="2026-08-10 14:00:00" inputMode="numeric"
-              aria-invalid={parseDateTime(startAt) === null}
-              onChange={e => setStartAt(e.target.value)} />
-            <Field label="Ends at" className="flex-1" controlClassName="font-mono" type="text" required value={endAt}
-              spellCheck={false} placeholder="2026-08-10 15:00:00" inputMode="numeric"
-              aria-invalid={parseDateTime(endAt) === null}
-              onChange={e => setEndAt(e.target.value)} />
-          </div>
+          <SelectField label="Repeats" value={repeat?.freq ?? 'none'}
+            onChange={e => {
+              const freq = e.target.value as RepeatDraft['freq'] | 'none';
+              setRepeat(freq === 'none' ? null : { ...(repeat ?? newDraft()), freq });
+            }}>
+            <option value="none">No, one time only</option>
+            <option value="daily">Every day</option>
+            <option value="weekly">Days of the week</option>
+            <option value="monthly">Day of the month</option>
+          </SelectField>
+          {repeat ? <MaintenanceRepeatFields draft={repeat} onChange={setRepeat} /> : (
+            <div className="flex gap-3">
+              <Field label="Starts at" className="flex-1" controlClassName="font-mono" type="text" required value={startAt}
+                spellCheck={false} placeholder="2026-08-10 14:00:00" inputMode="numeric"
+                aria-invalid={parseDateTime(startAt) === null}
+                onChange={e => setStartAt(e.target.value)} />
+              <Field label="Ends at" className="flex-1" controlClassName="font-mono" type="text" required value={endAt}
+                spellCheck={false} placeholder="2026-08-10 15:00:00" inputMode="numeric"
+                aria-invalid={parseDateTime(endAt) === null}
+                onChange={e => setEndAt(e.target.value)} />
+            </div>
+          )}
           <Field label='Reason (optional) — e.g. "deploy payment-api v2.34"' value={reason}
             onChange={e => setReason(e.target.value)} />
           {error && (

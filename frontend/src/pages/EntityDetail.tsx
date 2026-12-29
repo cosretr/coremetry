@@ -132,7 +132,7 @@ const nodeSvcCols = (lang: Lang): ColumnDef<EntityServiceRow>[] => [
   { id: 'rate', label: t('nodepg.col.rate', lang), sortValue: s => s.spans, numeric: true, width: 100 },
   { id: 'errPct', label: t('podpage.col.errPct', lang), sortValue: s => errPctOf(s) ?? -1, numeric: true, width: 90 },
   { id: 'avgMs', label: t('podpage.col.avgMs', lang), sortValue: s => s.avgMs, numeric: true, width: 90 },
-  { id: 'traces', label: t('nodepg.col.traces', lang), width: 110 },
+  { id: 'traces', label: t('nodepg.col.traces', lang), width: 110, keepWidth: true },
 ];
 const errPctOf = (s: EntityServiceRow): number | null => (s.spans > 0 ? (100 * s.errors) / s.spans : null);
 const podSvcCols = (lang: Lang): ColumnDef<EntitySeenAgg>[] => [
@@ -142,7 +142,7 @@ const podSvcCols = (lang: Lang): ColumnDef<EntitySeenAgg>[] => [
   { id: 'spans',     label: t('podpage.col.spans', lang), sortValue: r => r.spans,     numeric: true, width: 90 },
   { id: 'errors',    label: t('podpage.col.errors', lang), sortValue: r => r.errors,    numeric: true, width: 80 },
   { id: 'avgMs',     label: t('podpage.col.avgMs', lang), sortValue: r => r.avgMs,     numeric: true, width: 90 },
-  { id: 'lastSeen',  label: t('podpage.col.lastSeen', lang), sortValue: r => Date.parse(r.lastSeen), width: 170 },
+  { id: 'lastSeen',  label: t('podpage.col.lastSeen', lang), sortValue: r => Date.parse(r.lastSeen), width: 170, keepWidth: true },
 ];
 
 // v0.10.2263 — /api/logs?entity= kapsamı olan tipler (logs_entity.go).

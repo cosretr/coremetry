@@ -145,12 +145,12 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
     [data, related]);
 
   const cols = useMemo<ColumnDef<NotificationLogEntry>[]>(() => [
-    { id: 'time',    label: 'Sent',    sortValue: n => n.sentAt,      naturalDir: 'desc', width: 130, tone: () => 'faint' },
+    { id: 'time',    label: 'Sent',    sortValue: n => n.sentAt,      naturalDir: 'desc', width: 130, keepWidth: true, tone: () => 'faint' },
     { id: 'channel', label: 'Channel', sortValue: n => n.channelKind, naturalDir: 'asc',  width: 160 },
     { id: 'target',  label: 'To',      sortValue: n => n.target,      naturalDir: 'asc',  width: 200, mono: true, tone: () => 'muted' },
     { id: 'subject', label: 'Subject', sortValue: n => n.subject,     naturalDir: 'asc',  width: 340 },
     { id: 'related', label: 'Related', sortValue: n => n.relatedKind, naturalDir: 'asc',  width: 150 },
-    { id: 'status',  label: 'Status',  sortValue: n => (n.ok ? 1 : 0), naturalDir: 'asc', width: 90 },
+    { id: 'status',  label: 'Status',  sortValue: n => (n.ok ? 1 : 0), naturalDir: 'asc', width: 90, keepWidth: true },
   ], []);
   const dt = useDataTable<NotificationLogEntry>({
     storageKey: 'notiflog', columns: cols,
@@ -197,7 +197,7 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
         </span>
       </div>
 
-      <div className="table-wrap">
+      <div className="table-wrap soft-wait" aria-busy={q.isPlaceholderData}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
@@ -302,12 +302,12 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
 
   // Shared sortable + resizable table. Actions column only for deleters.
   const eventCols = useMemo<ColumnDef<Event>[]>(() => [
-    { id: 'time',    label: 'Time',    sortValue: e => e.time,    naturalDir: 'desc', width: 150, tone: () => 'faint' },
-    { id: 'kind',    label: 'Kind',    sortValue: e => e.kind,    naturalDir: 'asc',  width: 120 },
+    { id: 'time',    label: 'Time',    sortValue: e => e.time,    naturalDir: 'desc', width: 150, keepWidth: true, tone: () => 'faint' },
+    { id: 'kind',    label: 'Kind',    sortValue: e => e.kind,    naturalDir: 'asc',  width: 120, keepWidth: true },
     { id: 'label',   label: 'Label',   sortValue: e => e.label,   naturalDir: 'asc',  width: 300 },
     { id: 'service', label: 'Service', sortValue: e => e.service, naturalDir: 'asc',  width: 170 },
     { id: 'owner',   label: 'Owner',   sortValue: e => e.owner,   naturalDir: 'asc',  width: 130, mono: true, tone: () => 'muted' },
-    { id: 'link',    label: 'Link',    width: 80 },
+    { id: 'link',    label: 'Link',    width: 80, keepWidth: true },
     ...(canDelete ? [EVENT_ACTIONS_COL] : []),
   ], [canDelete]);
   const dt = useDataTable<Event>({
@@ -347,7 +347,7 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
           </span>
         </div>
 
-        <div className="table-wrap">
+        <div className="table-wrap soft-wait" aria-busy={eventsQ.isPlaceholderData}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} />
             <DataTableHead dt={dt} />

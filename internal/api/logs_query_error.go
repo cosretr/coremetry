@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cilcenk/coremetry/internal/auth"
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logql"
 	"github.com/cilcenk/coremetry/internal/logstore"
 )
@@ -30,10 +31,13 @@ import (
 
 // logQueryErrorBody — 400 gövdesi.
 type logQueryErrorBody struct {
-	Error  string `json:"error"`
-	Pos    *int   `json:"pos,omitempty"`
-	Detail string `json:"detail,omitempty"`
-	Raw    string `json:"raw,omitempty"`
+	Error string `json:"error"`
+	// ErrorMsg / DetailMsg — metin anahtarı (server_text.go), EK alan.
+	ErrorMsg  *chstore.StdMsg `json:"errorMsg,omitempty"`
+	DetailMsg *chstore.StdMsg `json:"detailMsg,omitempty"`
+	Pos       *int            `json:"pos,omitempty"`
+	Detail    string          `json:"detail,omitempty"`
+	Raw       string          `json:"raw,omitempty"`
 	// Stage — v0.10.1821: "precheck" = sorgu arka uca HİÇ gitmedi (Go
 	// ayrıştırıcı/Lint reddi); "backend" = arka ucun kendi reddi.
 	Stage string `json:"stage,omitempty"`
@@ -100,6 +104,7 @@ func parseErrorBody(err error, search string) logQueryErrorBody {
 }
 
 func writeLogQueryErrorBody(w http.ResponseWriter, b logQueryErrorBody) {
+	b.ErrorMsg, b.DetailMsg = errorTextMsg(b.Error), serverTextMsg(b.Detail)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadRequest)
 	_ = json.NewEncoder(w).Encode(b)

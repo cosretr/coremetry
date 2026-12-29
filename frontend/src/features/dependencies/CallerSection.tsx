@@ -12,6 +12,7 @@
 // verilmezse eskisi gibi `deps-callers-${tone}`. Çekmece propu geçmiyor.
 // v0.10.939 (tablo standardı S8) — sayfaya özel sıfırlama düğmesi propu
 // kalktı: "Kolonları sıfırla" her tablonun başlık ⋯ menüsünde (DataTableHead).
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo, useRef, useState } from 'react';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
@@ -102,7 +103,7 @@ export function CallerSection({ title, rows, emptyMessage, tone, range, storageK
     { id: 'service', label: 'Service',    sortValue: r => r.service, naturalDir: 'asc', width: 200 },
     { id: 'pod',     label: 'Pod / host', sortValue: r => r.pod,     naturalDir: 'asc', width: 200, mono: true, tone: () => 'muted' },
     ...(hasRole
-      ? [{ id: 'role', label: 'Role', sortValue: (r: Caller) => r.role ?? '', naturalDir: 'asc', width: 110 } as ColumnDef<Caller>]
+      ? [{ id: 'role', label: 'Role', sortValue: (r: Caller) => r.role ?? '', naturalDir: 'asc', width: 110, keepWidth: true } as ColumnDef<Caller>]
       : []),
     { id: 'calls',   label: 'Calls', sortValue: r => r.spanCount,     numeric: true, naturalDir: 'desc', width: 90 },
     { id: 'errRate', label: 'Err %', sortValue: r => r.errorRate,     numeric: true, naturalDir: 'desc', width: 90 },
@@ -169,8 +170,6 @@ export function CallerSection({ title, rows, emptyMessage, tone, range, storageK
           <DataTableHead dt={dt} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((c, i) => {
-              // v0.10.929 (K5) — %0 hata sağlıklı: nötr rozet.
-              const errCls = c.errorRate > 5 ? 'err' : c.errorRate > 0 ? 'warn' : 'gray';
               return (
                 <tr key={`${c.service}|${c.pod}|${c.role ?? ''}|${i}`} className="cv-row">
                   <td>
@@ -195,9 +194,9 @@ export function CallerSection({ title, rows, emptyMessage, tone, range, storageK
                   )}
                   <DataTableCell dt={dt} col="calls" row={c} value={fmtNum(c.spanCount)} />
                   <DataTableCell dt={dt} col="errRate" row={c}>
-                    <span className={`badge b-${errCls}`} style={{ fontSize: 9 }}>
+                    <ErrRate pct={c.errorRate}>
                       {fmtPct(c.errorRate, 2)}
-                    </span>
+                    </ErrRate>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="avg" row={c} value={fmtMs(c.avgDurationMs)} />
                   <DataTableCell dt={dt} col="p50" row={c}

@@ -9,8 +9,7 @@
 //
 // Yeni tema = bu listeye bir girdi + globals.css'te `[data-theme="<id>"]`
 // bloğu (styles/themeBlocks.ts THEME_TOKENS'in hepsi + color-scheme) +
-// tokens.css'te seri seçicisine kimlik (sade temada blok ve seri ikisi de
-// styles/sadeThemes.css'te). Tamlık kapısı:
+// tokens.css'te seri seçicisine kimlik. Tamlık kapısı:
 // styles/themeRegistry.pin.test.ts.
 
 export type ThemeScheme = 'light' | 'dark';
@@ -55,7 +54,7 @@ interface ThemeEntryShape {
   readonly themeColor: string;
   /** /design axe kapısının CI hücresi (varsayılan yoğunluk). Gece işi hepsini koşar. */
   readonly ciCell: boolean;
-  /** Sade tema (styles/sadeThemes.css); seçicide grubunun başında durur. */
+  /** Sade tema; seçicide grubunun başında durur. */
   readonly sade: boolean;
 }
 

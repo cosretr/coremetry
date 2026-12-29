@@ -186,22 +186,23 @@ const usageCellTone = (p: number | null): CellTone | undefined =>
 
 export const NODE_COLS: ColumnDef<ClusterNodeRow>[] = [
   { id: 'node',     label: 'Node',    sortValue: r => r.node, naturalDir: 'asc', flex: true, minWidth: 200, mono: true },
-  { id: 'role',     label: 'Role',    sortValue: r => r.role ?? '', naturalDir: 'asc', width: 90 },
+  { id: 'role',     label: 'Role',    sortValue: r => r.role ?? '', naturalDir: 'asc', width: 90, keepWidth: true, priority: 3 },
   // Varsayılan sıralama: dikkat isteyenler önce (+1000), sonra bellek %.
-  { id: 'status',   label: 'Status',  sortValue: r => (nodeStatus(r).attention ? 1000 : 0) + (nodeMemPct(r) ?? 0), width: 210, tone: r => nodeStatus(r).tone },
+  { id: 'status',   label: 'Status',  sortValue: r => (nodeStatus(r).attention ? 1000 : 0) + (nodeMemPct(r) ?? 0), width: 210, keepWidth: true, tone: r => nodeStatus(r).tone },
   // Bilinmeyen pod sayısı sıralamada en alta: -1.
   { id: 'pods',     label: 'Pods',    sortValue: r => r.pods ?? -1, numeric: true, width: 100 },
-  { id: 'cpu',      label: 'CPU',     sortValue: r => nodeCpuPct(r) ?? -1, width: 190, tone: r => usageCellTone(nodeCpuPct(r)) },
-  { id: 'mem',      label: 'Memory',  sortValue: r => nodeMemPct(r) ?? -1, width: 200, tone: r => usageCellTone(nodeMemPct(r)) },
+  // headPx: imzaya girmeyen taban, "58 / 64 çekirdek · %90" sığar (minWidth sürüklenmiş genişlikleri sıfırlardı).
+  { id: 'cpu',      label: 'CPU',     sortValue: r => nodeCpuPct(r) ?? -1, width: 190, headPx: 160, tone: r => usageCellTone(nodeCpuPct(r)) },
+  { id: 'mem',      label: 'Memory',  sortValue: r => nodeMemPct(r) ?? -1, width: 200, headPx: 152, hiddenAffordPx: 10, tone: r => usageCellTone(nodeMemPct(r)) },
   { id: 'cluster',  label: 'Cluster', sortValue: r => r.cluster, naturalDir: 'asc', width: 130, tone: () => 'muted' },
-  { id: 'alloc',    label: 'Allocatable', sortValue: r => r.memAllocatableBytes ?? -1, width: 170 },
-  { id: 'reqPct',   label: 'Requests / allocatable', sortValue: r => nodeRequestPct(r).mem ?? -1, width: 170 },
-  { id: 'limits',   label: 'Limits',  sortValue: r => r.memLimitBytes ?? -1, width: 170 },
+  { id: 'alloc',    label: 'Allocatable', sortValue: r => r.memAllocatableBytes ?? -1, width: 170, keepWidth: true },
+  { id: 'reqPct',   label: 'Requests / allocatable', sortValue: r => nodeRequestPct(r).mem ?? -1, width: 170, keepWidth: true },
+  { id: 'limits',   label: 'Limits',  sortValue: r => r.memLimitBytes ?? -1, width: 170, keepWidth: true },
   { id: 'netIn',    label: 'Net in',  sortValue: r => r.netInBps ?? 0, numeric: true, width: 90 },
   { id: 'netOut',   label: 'Net out', sortValue: r => r.netOutBps ?? 0, numeric: true, width: 90 },
   { id: 'versions', label: 'Kubelet', sortValue: r => r.kubeletVersion ?? '', naturalDir: 'asc', width: 130, tone: () => 'muted' },
   // v0.10.2182 (Clusters S13) — probe'lu; seri yoksa hücre "—".
-  { id: 'taints',   label: 'Taints',  sortValue: r => (r.taints ?? []).join(','), naturalDir: 'asc', width: 200 },
+  { id: 'taints',   label: 'Taints',  sortValue: r => (r.taints ?? []).join(','), naturalDir: 'asc', width: 200, priority: 3 },
   { id: 'disk',     label: 'Disk',    sortValue: r => r.diskUsedPct ?? -1, numeric: true, width: 80,
     tone: r => usageCellTone(r.diskUsedPct ?? null) },
   { id: 'age',      label: 'Age',     sortValue: r => (r.createdUnix ? -r.createdUnix : 1), numeric: true, width: 90 },

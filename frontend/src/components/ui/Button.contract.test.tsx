@@ -358,7 +358,9 @@ describe('K3 — active (v0.10.1318)', () => {
     const body = rule![2];
     expect(body).toMatch(/background:\s*var\(--accent\)/);
     expect(body).toMatch(/color:\s*var\(--on-accent\)/);
-    expect(body).toMatch(/border-color:\s*var\(--accent\)/);
+    // Kenar katmansız ortak kuralda (sadeControls.css): basılı nötr dolgu + --border-strong.
+    const skin = readFileSync(resolve(__dirname, '..', '..', 'styles', 'sadeControls.css'), 'utf8');
+    expect(skin).toMatch(/:is\(button\.sec, button\.ghost\)\.is-active \{[^}]*border-color: var\(--border-strong\)/);
     // Seçili + disabled solmaz; yüklenen buton kendi kuralında.
     expect(css).toMatch(/button\.is-active:disabled:not\(\[aria-busy="true"\]\)\s*\{[^}]*opacity:\s*1/);
   });

@@ -38,8 +38,9 @@ describe('v0.10.929 — sağlıklı durum yeşil almaz (A–M sayfaları)', () =
   });
 
   it('hata oranı: eşikler aynı, yalnız sağlıklı dal nötr', () => {
-    expect(read('./Endpoints.tsx')).toContain("const errCls = r.errorRate >= 5 ? 'b-err' : r.errorRate >= 1 ? 'b-warn' : 'b-gray';");
-    expect(read('./MessagingTopic.tsx')).toContain("const errCls = o.errorRate > 5 ? 'err' : o.errorRate > 0 ? 'warn' : 'gray';");
+    // 2026-12-30 — tek hücre: coremetry/ErrRate (≥5 err, ≥1 warn, altı renksiz).
+    expect(read('./Endpoints.tsx')).toContain('<ErrRate pct={r.errorRate}>');
+    expect(read('./MessagingTopic.tsx')).toContain('<ErrRate pct={o.errorRate}');
   });
 
   it('Endpoints: 2xx nötr rozet, iyileşme deltası --text2 (kötüleşme kırmızı kalır)', () => {

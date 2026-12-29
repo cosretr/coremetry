@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { opCallTreeCols, targetLabel, kindGlyph, errBadgeClass, indentPx, windowEdgesLine } from './opCallTreeCols';
+import { opCallTreeCols, targetLabel, kindGlyph, indentPx, windowEdgesLine } from './opCallTreeCols';
 import { operationCardHref, traceRootOpCardRef, operationRowOpCardRef, OPCARD_ANCHOR } from './links';
 
 // v0.10.1491 — operasyon kartı (R3) saf yardımcıları + pivot kimlikleri.
@@ -24,9 +24,6 @@ describe('opCallTreeCols', () => {
   });
   it('glif / rozet / girinti / dipnot', () => {
     expect(kindGlyph('db')).not.toBe(kindGlyph('service'));
-    expect(errBadgeClass(0.5)).toBe('b-gray');
-    expect(errBadgeClass(1)).toBe('b-warn');
-    expect(errBadgeClass(5)).toBe('b-err');
     expect([1, 2, 3, 9].map(indentPx)).toEqual([0, 16, 32, 32]);
     const edges = Array.from({ length: 7 }, (_, i) => ({ childService: `s${i}`, childOp: i ? 'op' : '', calls: i }));
     const line = windowEdgesLine(edges, n => String(n));

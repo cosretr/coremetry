@@ -82,12 +82,12 @@ const TEMPLATES_LIMIT = 200;
 // 11/11.5px hücreler tablo boyunda, ikincil olanlar renkle (S3); eylem
 // kolonu `kind: 'actions'` (sahte sortValue yok, T3/T8).
 const patternCols = (lang: Lang): ColumnDef<LogPatternGroup>[] => [
-  { id: 'template', label: t('logs.x.colPattern', lang), sortValue: r => r.template, naturalDir: 'asc', flex: true, mono: true },
+  { id: 'template', label: t('logs.x.colPattern', lang), sortValue: r => r.template, naturalDir: 'asc', flex: true, minWidth: 260, mono: true },
   { id: 'count', label: t('logs.x.colCount', lang), sortValue: r => r.count, numeric: true, width: 110 },
   // v0.10.1896 (4.2) — "Δ" → "Önceki pencere": oran ifadesi + "önceki pencerede yok" / "ilk kez görüldü".
-  { id: 'trend', label: t('logs.x.prevWindow', lang), sortValue: r => r.new ? Number.MAX_SAFE_INTEGER : (r.ratio ?? 0), numeric: true, width: 190, minWidth: 120 },
+  { id: 'trend', label: t('logs.x.prevWindow', lang), sortValue: r => r.new ? Number.MAX_SAFE_INTEGER : (r.ratio ?? 0), numeric: true, width: 190, minWidth: 150, priority: 3 },
   { id: 'severity', label: t('logs.x.colSeverity', lang), sortValue: r => r.severity, numeric: true, width: 84 },
-  { id: 'services', label: t('logs.x.colServices', lang), sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
+  { id: 'services', label: t('logs.x.colServices', lang), sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, priority: 3, mono: true, tone: () => 'muted' },
   { id: 'lastSeen', label: t('logs.x.colLast', lang), sortValue: r => r.lastSeen, numeric: true, width: 96, tone: () => 'muted' },
   // v0.10.945 — eylem kolonu boyutlanmaz (T8): genişlik Ara + ⊕ + ⊖ içeriğine göre; 64px'te ⊖ kırpılıyordu.
   { id: 'act', label: t('logs.x.colActions', lang), kind: 'actions', width: 132, minWidth: 132 }, // S16 — + desen seçici
@@ -105,9 +105,9 @@ const insightCols = (lang: Lang): ColumnDef<LogPatternGroup>[] => {
 };
 
 const templateCols = (lang: Lang): ColumnDef<LogTemplate>[] => [
-  { id: 'template', label: t('logs.x.colTemplate', lang), sortValue: r => r.template, naturalDir: 'asc', flex: true, mono: true },
+  { id: 'template', label: t('logs.x.colTemplate', lang), sortValue: r => r.template, naturalDir: 'asc', flex: true, minWidth: 260, mono: true },
   { id: 'totalCount', label: t('logs.x.colTotal', lang), sortValue: r => r.totalCount, numeric: true, width: 110 },
-  { id: 'services', label: t('logs.x.colServices', lang), sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
+  { id: 'services', label: t('logs.x.colServices', lang), sortValue: r => r.services.join(','), naturalDir: 'asc', width: 170, priority: 3, mono: true, tone: () => 'muted' },
   { id: 'firstSeen', label: t('logs.x.colFirst', lang), sortValue: r => r.firstSeen, numeric: true, width: 96, tone: () => 'muted' },
   { id: 'lastSeen', label: t('logs.x.colLast', lang), sortValue: r => r.lastSeen, numeric: true, width: 96, tone: () => 'muted' },
   { id: 'act', label: t('logs.x.colActions', lang), kind: 'actions', width: 64 },
@@ -205,7 +205,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
      (açılan) satırda. */
   return (
     <div className={embedded ? 'card lp-panel lp-embedded' : 'card lp-panel'} style={embedded ? undefined : { padding: '10px 12px', marginBottom: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+      <div className="lp-bar-row">
         {!embedded && (
           <TabStrip ariaLabel={t('logs.x.patternsPanel', lang)} value={tab} onChange={switchTab} tabs={[
             { key: 'patterns', label: t('logs.x.patterns', lang), title: t('logs.x.patternsTitle', lang) },
@@ -224,7 +224,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
             {t('logs.x.prevWindow', lang)}
           </Button>
         )}
-        <span style={{ fontSize: 11, color: 'var(--text3)' }}>
+        <span className="lp-info">
           {/* v0.10.954 — hata anında bayat örnek/toplam sayıları güncel gibi sunulmaz. */}
           {tab === 'patterns' && compare ? null : tab === 'patterns' ? (d && !q.isError ? (
             <>

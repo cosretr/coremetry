@@ -38,7 +38,7 @@ function IISName({ name, services, range }: { name: string; services: readonly s
 
 const poolCols = (lang: Lang): ColumnDef<IISPool>[] => [
   { id: 'name', label: t('hoststack.col.pool', lang), sortValue: p => p.name, naturalDir: 'asc', flex: true, minWidth: 180 },
-  { id: 'state', label: t('hoststack.col.state', lang), sortValue: p => (p.state === 'stopped' ? 0 : 1), naturalDir: 'asc', width: 130,
+  { id: 'state', label: t('hoststack.col.state', lang), sortValue: p => (p.state === 'stopped' ? 0 : 1), naturalDir: 'asc', width: 130, keepWidth: true,
     tone: p => (p.state === 'stopped' ? 'err' : undefined) },
   { id: 'since', label: t('hoststack.col.since', lang), sortValue: p => p.sinceSec ?? -1, numeric: true, width: 120 },
   { id: 'queue', label: t('hoststack.col.queue', lang), sortValue: p => p.queue ?? -1, numeric: true, width: 110 },
@@ -212,7 +212,7 @@ export function HostDiskTable({ disks }: { disks: HostDisk[] }) {
 }
 
 const eventCols = (lang: Lang): ColumnDef<LogRow>[] => [
-  { id: 'time', label: t('hoststack.col.time', lang), sortValue: r => r.timestamp, width: 170 },
+  { id: 'time', label: t('hoststack.col.time', lang), sortValue: r => r.timestamp, width: 170, keepWidth: true },
   { id: 'source', label: t('hoststack.col.source', lang), sortValue: r => eventLine(r).source, naturalDir: 'asc', width: 230 },
   { id: 'message', label: t('hoststack.col.message', lang), sortValue: r => eventLine(r).message, naturalDir: 'asc', flex: true, minWidth: 240 },
 ];

@@ -8,6 +8,7 @@ import { sparkIsMetric } from '@/lib/servicesMetricRed';
 import { useTableNav } from '@/lib/useTableNav';
 import { t, tf, useLang, useT } from '@/lib/i18n';
 import { fmtNum } from '@/lib/utils';
+import { count } from '@/lib/format/number';
 import { encodeRange, encodeFilters, buildQuery } from '@/lib/urlState';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -19,6 +20,7 @@ import { Pager } from '@/components/Pager';
 import { useServicesPage, PAGE_SIZE } from './services/useServicesPage';
 import { useServicesFilters } from './services/ServicesFilters';
 import { ServiceRow, type SparkAgg } from './services/ServiceRow';
+import { serverTexts } from '@/lib/serverText';
 
 export default function ServicesPage() {
   const lang = useLang();
@@ -114,8 +116,7 @@ export default function ServicesPage() {
           sonraki okumada sökülünce arama kutusu odağı ve yazılan tuşları yitiriyordu. */}
       <ListPage controls={controlsShown} {...slots} viewOptions={data != null && slots.viewOptions}
         resultInfo={shown.length > 0 && <ServicesResultCount shown={shown.length} total={total} />}>
-        <div className="table-wrap" data-tour="services-table"
-          style={{ opacity: p.refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}
+        <div className="table-wrap soft-wait" data-tour="services-table"
           aria-busy={p.refreshing}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} />
@@ -126,7 +127,7 @@ export default function ServicesPage() {
               {shown.length === 0 && <DataTableState dt={dt} {...tableState} />}
               {shown.map((s, i) => (
                 <ServiceRow key={s.name} s={s} i={i} tableNav={tableNav}
-                  pinned={p.pinned.has(s.name)} togglePin={p.togglePin} prefetchService={p.prefetchService}
+                  pinned={p.pinned.has(s.name)} togglePin={p.togglePin}
                   href={serviceHref(s.name, { range })} onOpen={() => goToService(s.name)}
                   rt={runtimes?.[s.name]} langIcon rm={redMetric[s.name]}
                   spanSpark={sparklines[s.name] ?? []} metricSpark={redSpark[s.name]}
@@ -159,7 +160,7 @@ function ServicesResultCount({ shown, total }: { shown: number; total: number | 
   return (
     <span>
       {total != null
-        ? tf('services.pager.total', lang, { n: fmtNum(total) })
+        ? tf('services.pager.total', lang, { n: count(total, lang) })
         : tf('services.pager.page', lang, { n: shown })}
     </span>
   );
@@ -199,7 +200,7 @@ function ServicesPagerExtras({ sortBy, sortDir, env, spanSource, sortNote, rank 
       )}
       {sortNote === 'spans' && (
         <span title={'Which services are on each page follows the sampled span rank (metric values are read only for the visible page, so they cannot reorder across pages). Inside the page rows are ordered by the values shown.'
-          + (rank?.notes?.length ? ' Fleet metric rank unavailable: ' + rank.notes.join('; ') : '')}>
+          + (rank?.notes?.length ? ' Fleet metric rank unavailable: ' + serverTexts(rank.notes, rank.notesMsgs, lang).join('; ') : '')}>
           {' '}{t('services.pager.noteSpans', lang)}
         </span>
       )}

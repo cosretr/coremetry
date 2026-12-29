@@ -138,7 +138,7 @@ export function PodAppServices({ services, state, range, tracesHref }: { service
     { id: 'service', label: t('podpage.path.service', lang), flex: true, minWidth: 180, sortValue: r => r.service, naturalDir: 'asc' },
     { id: 'cpu', label: t('podpage.app.colCpu', lang), width: 200, numeric: true, sortValue: r => appCpuCell(r, state, lang).sort },
     { id: 'mem', label: t('podpage.app.colMem', lang), width: 200, numeric: true, sortValue: r => appMemCell(r, state, lang).sort },
-    { id: 'traces', label: t('podpage.svc.traces', lang), width: 110 },
+    { id: 'traces', label: t('podpage.svc.traces', lang), width: 110, keepWidth: true },
   ];
   return (
     <DataTable<HostAppService> storageKey="pod-app-services" columns={columns} rows={[...services]} getRowKey={r => r.service}

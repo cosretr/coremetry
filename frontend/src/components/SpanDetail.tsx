@@ -36,6 +36,7 @@ import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { count, fixed } from '@/lib/format/number';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { CodeOriginLine } from '@/components/coremetry/CodeOriginLine';
 
 const PANEL_MIN = 300;
 const PANEL_MAX = 1100;
@@ -360,6 +361,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
             </span>
           )}
         </div>
+        <CodeOriginLine key={span.spanId} span={span} linksOn={serviceLinks} />
         {/* v0.10.2208 (operatör) — span panelinin kendi "Ask CoSRE" düğmesi
             kalktı: trace başlığındaki "Ask CoSRE" yeterli. 2026-12-19 (S15) —
             ?ai=span:… özne türü de kaldırıldı. */}

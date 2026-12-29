@@ -17,8 +17,8 @@ import type { EntitySyncRun } from '@/lib/types';
 
 const RUN_COLS: ColumnDef<EntitySyncRun>[] = [
   { id: 'cluster', label: 'Cluster', width: 160, sortValue: r => r.ClusterID, mono: true },
-  { id: 'status', label: 'Status', width: 90, sortValue: r => r.Status },
-  { id: 'started', label: 'Started', width: 170, sortValue: r => r.StartedAt, mono: true },
+  { id: 'status', label: 'Status', width: 90, keepWidth: true, sortValue: r => r.Status },
+  { id: 'started', label: 'Started', width: 170, keepWidth: true, sortValue: r => r.StartedAt, mono: true },
   { id: 'ents', label: 'Entities', width: 90, numeric: true, sortValue: r => r.EntitiesWritten },
   { id: 'rels', label: 'Relations', width: 90, numeric: true, sortValue: r => r.RelationsWritten },
   { id: 'closed', label: 'Closed', width: 80, numeric: true, sortValue: r => r.Closed },

@@ -19,9 +19,9 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 const RUNBOOK_COLS: ColumnDef<Runbook>[] = [
   { id: 'title',   label: 'Title',   sortValue: r => r.title || '(untitled)', naturalDir: 'asc', flex: true },
   { id: 'steps',   label: 'Steps',   sortValue: r => r.steps?.length ?? 0,    numeric: true, width: 90 },
-  { id: 'enabled', label: 'Enabled', sortValue: r => (r.enabled ? 1 : 0),     width: 100 },
+  { id: 'enabled', label: 'Enabled', sortValue: r => (r.enabled ? 1 : 0),     width: 100, keepWidth: true },
   { id: 'labels',  label: 'Labels',  sortValue: r => (r.labels ?? []).join(', '), naturalDir: 'asc', width: 260 },
-  { id: 'updated', label: 'Updated', sortValue: r => r.updatedAt,             width: 165 },
+  { id: 'updated', label: 'Updated', sortValue: r => r.updatedAt,             width: 165, keepWidth: true },
   { id: 'actions', label: 'Actions', kind: 'actions', width: 260, minWidth: 260 },
 ];
 import { useAuth } from '@/components/AuthProvider';

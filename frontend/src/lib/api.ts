@@ -1,4 +1,5 @@
 import { expandTraceResources } from './traceWire'; // v0.10.2546
+import { requestErrorBody } from './serverText'; // sunucu hata metni arayüz dilinde (CoSRE hep Türkçe)
 import type {
   LogRow, LogsSearchSettings, LogsBusinessField, DisplayPref, // v0.10.1831 / v0.10.1832 / v0.10.1853
   NativeDetectorsView, ShellFeatures,
@@ -29,7 +30,7 @@ OracleLogsResponse, CopilotScopeNames, CosreRouteRED,
   OidcSettingsSnapshot, OidcSettingsInput, OidcTestResult,
   VMSnapshot, VMSettingsInput, VMTestResult,
   OracleSnapshot, OracleSettingsInput, OracleSource, OracleTestResult, OracleStatusPayload,
-  DevOpsSnapshot, DevOpsSettingsInput, DevOpsTestResult, DevOpsResolveDryRun, StackFramesResult,
+  DevOpsSnapshot, DevOpsSettingsInput, DevOpsTestResult, DevOpsResolveDryRun, StackFramesResult, CodeLinkInput, CodeLinkResult, StackOriginResult,
   EntityClustersResponse, EntityListResponse, EntityDetailResponse, EntityLogCoverage, EntityServicesResponse, EntityMetricsResponse, EntityContainersResponse, EntityLatencyResponse,
   ServicePodsResponse, EntitySyncResponse,
   ThanosClusterProbe,
@@ -139,7 +140,7 @@ async function explainStream<T>(path: string, init: RequestInit, opts: ExplainSt
     onUnauthorized?.();
     throw new UnauthorizedError(await r.text().catch(() => 'unauthorized'));
   }
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${requestErrorBody(path, await r.text())}`);
 
   const ct = r.headers.get('content-type') ?? '';
   if (!r.body || !ct.includes('text/event-stream')) {
@@ -246,7 +247,7 @@ async function insightStream(path: string, opts: InsightStreamOpts): Promise<Ins
     onUnauthorized?.();
     throw new UnauthorizedError(await r.text().catch(() => 'unauthorized'));
   }
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${requestErrorBody(path, await r.text())}`);
 
   const ct = r.headers.get('content-type') ?? '';
   if (!r.body || !ct.includes('text/event-stream')) {
@@ -354,7 +355,7 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
       onUnauthorized?.();
       throw new UnauthorizedError(await r.text().catch(() => 'unauthorized'));
     }
-    if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${requestErrorBody(path, await r.text())}`);
     // v0.10.1834 — akışlı yükleme göstergesi: Server-Timing yalnız isteyene.
     init?.onServerTiming?.(r.headers.get('Server-Timing'));
     // 204 / empty bodies → undefined
@@ -768,8 +769,8 @@ export const api = {
     get<import('./types').MetricsCapabilities>(withMetricSource('/api/metrics/capabilities', src)),
   // v0.10.1840 — metrik keşif uçları (sunucu tavanlı + önbellekli; CH'de
   // {supported:false}). top-queries admin/editor (sunucu 403).
-  metricsDiscoverLabels: (p: { match?: string; q?: string; limit?: number; since?: string; cluster?: string }, signal?: AbortSignal) =>
-    get<import('./types').MetricsDiscoverLabels>(withMetricSource(`/api/metrics/discover/labels?${qs(p)}`), signal),
+  metricsDiscoverLabels: ({ src, ...p }: { match?: string; q?: string; limit?: number; since?: string; cluster?: string; src?: import('./metricSource').MetricSourceParam }, signal?: AbortSignal) =>
+    get<import('./types').MetricsDiscoverLabels>(withMetricSource(`/api/metrics/discover/labels?${qs(p)}`, src), signal),
   // v0.10.2467 — `src`: isteği o depoya sabitler (Service → Messaging Topic seçicisi VM).
   metricsDiscoverLabelValues: ({ src, ...p }: { label: string; match?: string; q?: string; limit?: number; since?: string; cluster?: string; src?: import('./metricSource').MetricSourceParam }, signal?: AbortSignal) =>
     get<import('./types').MetricsDiscoverLabelValues>(withMetricSource(`/api/metrics/discover/label-values?${qs(p)}`, src), signal),
@@ -2644,6 +2645,15 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ service, stack, ...(version ? { version } : {}) }), signal,
     }),
+  // Kod yeri (2026-12-30): kurulu mu (ağ yok), tek kod yerinin depo linki
+  // (yalnız tıklanınca), stack izinin ilk uygulama çerçevesi (ağ yok).
+  codeLinkStatus: (signal?: AbortSignal) => request<{ configured: boolean }>(`/api/devops/code-link`, { signal }),
+  codeLink: (b: CodeLinkInput) => request<CodeLinkResult>(`/api/devops/code-link`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b),
+  }),
+  stackOrigin: (stack: string, signal?: AbortSignal) => request<StackOriginResult>(`/api/devops/stack-origin`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stack }), signal,
+  }),
   // Thanos multi-cluster config (v0.8.577, admin). Tempo contract:
   // GET is masked (per-cluster hasToken), PUT's empty token
   // preserves the stored one (matched by cluster name).
@@ -2890,7 +2900,7 @@ export const api = {
   exportConfig: async (): Promise<void> => {
     const r = await fetch(API_BASE + `/api/admin/config/export`, { credentials: 'include' });
     if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
-    if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${requestErrorBody('/api/admin/config/export', await r.text())}`);
     const blob = await r.blob();
     // Server sends a dated filename via Content-Disposition; the
     // browser fetch API surfaces the header so we honour it.
@@ -3033,8 +3043,8 @@ export const api = {
   // ── Kapsama haritası dilim 1 — Clusters → Kapsama ─────────────────────
   coverageSummary: (p: import('./types').CoverageSummaryQuery, signal?: AbortSignal) =>
     get<import('./types').CoverageSummary>(`/api/coverage/summary?${qs(p)}`, signal),
-  coverageWorkloads: (p: import('./types').CoverageWorkloadQuery, signal?: AbortSignal) =>
-    get<import('./types').CoverageWorkloadPage>(`/api/coverage/workloads?${qs(p)}`, signal),
+  coverageWorkloads: (p: import('./types').CoverageWorkloadQuery, signal?: AbortSignal, refresh = false) =>
+    get<import('./types').CoverageWorkloadPage>(`/api/coverage/workloads?${qs({ ...p, ...(refresh ? { refresh: 1 } : {}) })}`, signal),
 
   // ── OpAMP ajanları (dilim 1d) — Settings → Agents ──────────────────────
   opampAgents: (p: import('./types').OpampAgentQuery, signal?: AbortSignal) =>
@@ -4258,6 +4268,15 @@ export const api = {
       source?: import('./types').AlertSourceInfo;
     }>(`/api/alert-rules/baseline?${qs.toString()}`);
   },
+  // vm_metric kuralı: taslağın son 24 saatlik simülasyonu (yazmaz) + son değerlendirme durumu.
+  alertMetricPreview: (rule: Partial<AlertRule>, signal?: AbortSignal) =>
+    request<import('./types').MetricRulePreview>('/api/alert-rules/metric-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rule),
+      signal,
+    }),
+  alertMetricStatus: () => get<import('./types').MetricRuleStatuses>('/api/alert-rules/metric-status'),
   createAlertRule: (rule: Partial<AlertRule>) =>
     request<AlertRule>('/api/alert-rules', {
       method: 'POST',
@@ -4468,14 +4487,22 @@ export const api = {
   listMaintenanceWindows: (includeDisabled = false) =>
     get<MaintenanceWindow[] | null>(
       `/api/maintenance-windows${includeDisabled ? '?all=1' : ''}`),
+  // Tekrarlayan pencerede startAt/endAt GÖNDERİLMEZ (sunucu kuraldan hesaplar; birlikte 400).
   createMaintenanceWindow: (body: {
-    service: string; severity?: string;
-    startAt: number; endAt: number; reason?: string;
-  }) =>
+    service: string; severity?: string; reason?: string;
+  } & ({ startAt: number; endAt: number } | { recurrence: MaintenanceRecurrence })) =>
     request<MaintenanceWindow>('/api/maintenance-windows', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+    }),
+  // Yalnız hesap, yazmaz: süren + sonraki açılışlar, en çok üç.
+  previewMaintenanceWindow: (recurrence: MaintenanceRecurrence, signal?: AbortSignal) =>
+    request<{ occurrences: MaintenanceOccurrence[] }>('/api/maintenance-windows/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recurrence }),
+      signal,
     }),
   deleteMaintenanceWindow: (id: string) =>
     request<void>(`/api/maintenance-windows/${id}`, { method: 'DELETE' }),
@@ -4958,6 +4985,25 @@ export interface ClusterMember {
   leaderLocks?: string[]; // only present when this pod holds active locks
 }
 
+/** Tekrar kuralı. to <= from: bitiş ertesi gün; eşitse tam gün. */
+export interface MaintenanceRecurrence {
+  freq: 'daily' | 'weekly' | 'monthly';
+  days?: number[];         // weekly: 1 Pazartesi … 7 Pazar
+  day?: number | 'last';   // monthly: 1-31 ya da son gün
+  from: string;            // HH:MM, tz diliminde
+  to: string;
+  tz: string;              // IANA adı
+  since: string;           // YYYY-MM-DD
+  until?: string;          // YYYY-MM-DD, dahil; yoksa süresiz
+}
+
+export interface MaintenanceOccurrence {
+  startAt: number;         // unix ns
+  endAt: number;
+  startLocal: string;      // RFC3339, kuralın diliminde
+  endLocal: string;
+}
+
 export interface MaintenanceWindow {
   id: string;
   service: string;         // '*', exact name, or 'name*' prefix
@@ -4968,6 +5014,11 @@ export interface MaintenanceWindow {
   createdBy: string;
   createdAt: number;
   disabled: boolean;
+  active: boolean;         // sunucu hesaplar
+  nextStart: number;       // unix ns — süren ya da sonraki açılış; 0 = kalmadı
+  nextEnd: number;
+  recurrence?: MaintenanceRecurrence;
+  recurrenceError?: string; // saklı kural okunamadı: pencere susturmaz
 }
 
 export interface AuthUser {
@@ -5316,7 +5367,7 @@ function downloadEvalset(path: string): Promise<void> {
 async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers, fileName: string) => void, init?: RequestInit): Promise<void> {
   const r = await fetch(API_BASE + path, { ...init, credentials: 'include' });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${requestErrorBody(path, await r.text())}`);
   const blob = await r.blob();
   let fname = fallbackName;
   const m = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '');

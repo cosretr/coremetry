@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { SearchField } from '@/components/ui';
-import { useLang } from '@/lib/i18n';
+import { useLang, type Lang } from '@/lib/i18n';
 import { Time } from '@/lib/format/TimeLabel';
 import { absTime, clock, tsCompact } from '@/lib/format/time';
 import { count } from '@/lib/format/number';
@@ -28,9 +28,9 @@ export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
   const rows = health.problems;
   const cols: ColumnDef<Problem>[] = [
     { id: 'name', label: s('col.problem'), width: 360, sortValue: r => r.ruleName, naturalDir: 'asc' },
-    { id: 'sev', label: s('col.sev'), width: 110, sortValue: r => r.severity },
+    { id: 'sev', label: s('col.sev'), width: 110, keepWidth: true, sortValue: r => r.severity },
     { id: 'svc', label: s('col.service'), width: 180, sortValue: r => r.service },
-    { id: 'start', label: s('col.started'), width: 140, sortValue: r => r.startedAt },
+    { id: 'start', label: s('col.started'), width: 140, keepWidth: true, sortValue: r => r.startedAt },
   ];
   return (
     <>
@@ -78,13 +78,13 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
   const rows: TraceRow[] = q.data?.traces ?? [];
   const cols: ColumnDef<TraceRow>[] = [
     // v0.10.2512 (operatör: "traces tabında gün tarih de yok") — saat tek başına hangi gün olduğunu söylemiyordu: gün.ay + saat.
-    { id: 'time', label: s('col.time'), width: 150, sortValue: r => r.startTime },
+    { id: 'time', label: s('col.time'), width: 150, keepWidth: true, sortValue: r => r.startTime },
     { id: 'id', label: s('col.trace'), width: 150, mono: true },
     { id: 'svc', label: s('col.service'), width: 160, sortValue: r => r.serviceName },
     { id: 'op', label: s('col.op'), width: 280, mono: true, truncate: 'middle', sortValue: r => r.rootName },
     { id: 'dur', label: s('col.dur'), width: 100, numeric: true, sortValue: r => r.durationMs },
     { id: 'spans', label: s('col.spans'), width: 70, numeric: true, sortValue: r => r.spanCount },
-    { id: 'st', label: s('col.status'), width: 100, sortValue: r => (r.hasError ? 1 : 0) },
+    { id: 'st', label: s('col.status'), width: 100, keepWidth: true, sortValue: r => (r.hasError ? 1 : 0) },
   ];
   const lang = useLang();
   return (
@@ -145,11 +145,11 @@ export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScop
     return Math.abs(near.timestamp - c) <= 60e9 ? String(near.id) : '';
   }, [rows, state.t]);
   const cols: ColumnDef<LogRow>[] = [
-    { id: 'time', label: s('col.time'), width: 150, sortValue: r => r.timestamp }, // v0.10.2512 — gün.ay + saat
-    { id: 'lv', label: s('col.level'), width: 80, sortValue: r => r.severity },
+    { id: 'time', label: s('col.time'), width: 150, keepWidth: true, sortValue: r => r.timestamp }, // v0.10.2512 — gün.ay + saat
+    { id: 'lv', label: s('col.level'), width: 80, keepWidth: true, sortValue: r => r.severity },
     { id: 'ctr', label: s('col.container'), width: 140, mono: true },
     { id: 'msg', label: s('col.msg'), width: 520, truncate: 'wrap' },
-    { id: 'tr', label: s('col.trace'), width: 130, mono: true },
+    { id: 'tr', label: s('col.trace'), width: 130, keepWidth: true, mono: true },
   ];
   return (
     <>
@@ -224,20 +224,25 @@ export function useAnnotations(services: string[], from: number, to: number) {
   return { items, pending: qs.some(q => q.isPending) };
 }
 
+// Sunucu başlığı "çözüldü · <kural>" (annotation_routes.go); tür kimliği alert_resolved.
+export const changeTitle = (r: AnnotationItem, lang: Lang): string =>
+  lang !== 'tr' && r.kind === 'alert_resolved' ? r.title.replace(/^çözüldü · /, 'resolved · ') : r.title;
+
 export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pending: boolean }) {
+  const lang = useLang();
   const s = useS();
   const cols: ColumnDef<AnnotationItem>[] = [
-    { id: 'time', label: s('col.time'), width: 140, sortValue: r => r.ts },
+    { id: 'time', label: s('col.time'), width: 140, keepWidth: true, sortValue: r => r.ts },
     { id: 'title', label: s('col.change'), width: 420, truncate: 'wrap', sortValue: r => r.title },
     { id: 'svc', label: s('col.service'), width: 180, sortValue: r => r.service ?? '' },
-    { id: 'kind', label: s('col.kind'), width: 120, sortValue: r => r.kind },
+    { id: 'kind', label: s('col.kind'), width: 120, keepWidth: true, sortValue: r => r.kind },
   ];
   return (
     <DataTable<AnnotationItem> storageKey="trio-changes" columns={cols} rows={items} getRowKey={(r, i) => `${r.ts}-${i}`}
       sort={{ initial: { id: 'time', dir: 'desc' } }}
       state={pending ? { kind: 'loading' } : { kind: 'empty', message: `${s('ch.empty')} — ${s('ch.emptyBody')}` }}
       // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-      renderCell={(r, c) => c.id === 'time' ? <Time ns={r.ts} /> : c.id === 'title' ? r.title : c.id === 'svc' ? (r.service ?? '—') : r.kind} />
+      renderCell={(r, c) => c.id === 'time' ? <Time ns={r.ts} /> : c.id === 'title' ? changeTitle(r, lang) : c.id === 'svc' ? (r.service ?? '—') : r.kind} />
   );
 }
 

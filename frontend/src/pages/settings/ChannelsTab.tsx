@@ -40,12 +40,12 @@ function healthRank(h: ChannelHealthRow | undefined): number {
 // `minWidth = width` onu eski sabit `trailing` genişliğinde kilitler.
 const channelCols = (health: Map<string, ChannelHealthRow>): ColumnDef<NotificationChannel>[] => [
   { id: 'name',   label: 'Name',                 sortValue: c => c.name, naturalDir: 'asc', width: 190 },
-  { id: 'type',   label: 'Type',                 sortValue: c => c.type, naturalDir: 'asc', width: 130, mono: true },
+  { id: 'type',   label: 'Type',                 sortValue: c => c.type, naturalDir: 'asc', width: 130, keepWidth: true, mono: true },
   { id: 'target', label: 'Recipients / target',  sortValue: c => summarizeChannel(c), naturalDir: 'asc', flex: true, mono: true },
-  { id: 'sev',    label: 'Min severity',         sortValue: c => SEVERITY_RANK[String(c.minSeverity).toLowerCase()] ?? 0, width: 130 },
+  { id: 'sev',    label: 'Min severity',         sortValue: c => SEVERITY_RANK[String(c.minSeverity).toLowerCase()] ?? 0, width: 130, keepWidth: true },
   { id: 'kinds',  label: 'Türler',               sortValue: c => kindsSummary(c.matchRules?.kinds), naturalDir: 'asc', width: 150 }, // v0.10.747
-  { id: 'status', label: 'Status',               sortValue: c => (c.enabled ? 1 : 0), width: 100 },
-  { id: 'health', label: 'Sağlık',               sortValue: c => healthRank(health.get(healthKey(c.type, c.name))), naturalDir: 'desc', width: 175 },
+  { id: 'status', label: 'Status',               sortValue: c => (c.enabled ? 1 : 0), width: 100, keepWidth: true },
+  { id: 'health', label: 'Sağlık',               sortValue: c => healthRank(health.get(healthKey(c.type, c.name))), naturalDir: 'desc', width: 175, keepWidth: true },
   { id: 'actions', label: 'Eylemler',            kind: 'actions', width: 210, minWidth: 210 },
 ];
 

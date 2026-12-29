@@ -17,7 +17,7 @@ import {
 } from '@/lib/columnType';
 import {
   buildTypedFitInputs, columnLayoutSig, computeSortedRows, defaultPriority, fitColumnWidths, fitFloor, fitTypedColumnWidths, formatSortParam,
-  hiddenCellCss, parseSortParam, pickFlexColumn, readClassWidths, readPersistedHidden, readPersistedUnhidden, effectiveUserHidden, readPersistedShown, readPersistedWidths, resolveToggle, sortIdKnown, visibleColumns,
+  hiddenCellCss, parseSortParam, fitKeepingSorted, pickFlexColumn, sortedPriority, readClassWidths, readPersistedHidden, readPersistedUnhidden, effectiveUserHidden, readPersistedShown, readPersistedWidths, resolveToggle, sortIdKnown, visibleColumns,
   writeClassLayout,
   type DataTableColumn, type FitResult, type SortState,
   stickyLeftOffsets,
@@ -792,14 +792,16 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     () => new Set(typed ? effectiveUserHidden(userHiddenArr, defaultHiddenIds, unhiddenArr) : []),
     [typed, userHiddenArr, defaultHiddenIds, unhiddenArr]);
   const defaultHidden = useMemo(() => new Set(typed ? defaultHiddenIds : []), [typed, defaultHiddenIds]);
-  const fit = useMemo(() => {
+  // Etkin sıralamanın kolonu sığdıkça gizlenmez (`keep`).
+  const fit = useMemo(() => fitKeepingSorted(keep => {
     if (!layout.px) return null; // 0 = ölçüm yok (jsdom, ilk mount): fail-open
     if (typed) {
       // FAZ 3 — tür tabanlı sıra (lib/dataTable.ts fitTypedColumnWidths);
       // kullanıcının gizledikleri sığdırmaya hiç girmez.
       const fitCols = visible.filter(c => !userHidden.has(c.id));
       return fitTypedColumnWidths(
-        buildTypedFitInputs(fitCols, colWidths, forcedShown, metrics ?? FALLBACK_METRICS, DEFAULT_W),
+        buildTypedFitInputs(fitCols, colWidths, forcedShown, metrics ?? FALLBACK_METRICS, DEFAULT_W)
+          .map(c => ({ ...c, priority: sortedPriority(c.priority, keep && c.id === sort.id) })),
         layout.fixed,
         layout.px,
         lastIsWideActions(fitCols) ? 0 : HIDDEN_AFFORD_PX,
@@ -814,8 +816,9 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
         // v0.10.1057 — sürüklenen kolon; v0.10.1068: sığmazsa en son küçülür.
         pinned: colWidths[c.id] != null,
         flex: c.id === flexId && !c.flex,
-        priority: defaultPriority(c, i === 0, c.id === flexId),
+        priority: sortedPriority(defaultPriority(c, i === 0, c.id === flexId), keep && c.id === sort.id),
         forceShow: forcedShown.has(c.id),
+        afford: c.hiddenAffordPx,
       })),
       layout.fixed,
       layout.px,
@@ -823,7 +826,7 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
       // zaten sığar; pay ayrılmaz.
       lastIsWideActions(visible) ? 0 : HIDDEN_AFFORD_PX,
     );
-  }, [layout, visible, colWidths, forcedShown, typed, userHidden, metrics]);
+  }, sort.id), [layout, visible, colWidths, forcedShown, typed, userHidden, metrics, sort.id]);
   const fitHidden = useMemo(() => new Set(fit?.hidden ?? []), [fit]);
   // Çizimde gizlenen = sığmayan ∪ kullanıcının gizlediği (türsüzde yalnız sığmayan).
   const hiddenColumnIds = useMemo(
@@ -983,8 +986,10 @@ export function DataTableColgroup<T>({ dt, leading, trailing }: { dt: DataTable<
     // türlü düzeltemedik"): sanal tablonun kabı `.vt-scroll`, `.table-wrap`
     // değil → closest null → sığdırma sanal tabloda HİÇ devreye girmiyordu;
     // v0.9.1334'ün "muhafaza kaldırıldı" düzeltmesi VirtualTable'a ulaşmadı
-    // (tested-but-unreachable sınıfı, ikinci kez). İki kap da ölçülür.
-    const wrap = ref.current?.closest('.table-wrap, .vt-scroll');
+    // (tested-but-unreachable sınıfı, ikinci kez). İki kap da ölçülür. Üçüncüsü `.dt-box`: ortak tablonun
+    // (coremetry/DataTable) ve kart içinde elle çizilen tabloların çerçevesiz
+    // kabı; o yokken bu tablolar hiç sığdırılmıyor, sayfa yana kayıyordu.
+    const wrap = ref.current?.closest('.table-wrap, .vt-scroll, .dt-box');
     if (!wrap || typeof ResizeObserver === 'undefined') return;
     // v0.9.1334 — MUHAFAZA KALDIRILDI, sığdırma her kapta ölçülüyor.
     //
@@ -1010,7 +1015,9 @@ export function DataTableColgroup<T>({ dt, leading, trailing }: { dt: DataTable<
     // kararı (genişlikler + gizlenen kolonlar) başlıkla, durum satırıyla ve
     // "+N sütun" tetiğiyle ORTAK olmalı; colgroup'ta kalsaydı başlık
     // gizlenen kolonu bilemezdi.
-    const measure = () => reportLayout(wrap.clientWidth, fixedPx);
+    // Kabın kendi dolgusu tabloya ait değil (Loglar'da 24 px): düşülmezse taban o kadar aşağı iner.
+    const pad = () => { const c = getComputedStyle(wrap); return (parseFloat(c.paddingLeft) || 0) + (parseFloat(c.paddingRight) || 0); };
+    const measure = () => reportLayout(wrap.clientWidth - (wrap.clientWidth ? pad() : 0), fixedPx);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(wrap);
@@ -1041,9 +1048,13 @@ export function DataTableColgroup<T>({ dt, leading, trailing }: { dt: DataTable<
   const fitId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const nLead = (leading ?? []).length;
   const nCells = nLead + dt.visibleColumns.length + (trailing ?? []).length;
+  const last = dt.shownColumns[dt.shownColumns.length - 1];
+  const lastFlags = last?.type ? resolveColumnFlags(last) : last;
+  const padId = dt.fitHidden.size > 0 && last && last.kind !== 'actions' && (lastFlags?.align ?? (lastFlags?.numeric ? 'right' : 'left')) === 'right'
+    ? last.id : undefined;
   const hideCss = useMemo(
-    () => hiddenCellCss(fitId, nLead, nCells, dt.visibleColumns.map(c => c.id), dt.hiddenColumnIds),
-    [fitId, nLead, nCells, dt.visibleColumns, dt.hiddenColumnIds],
+    () => hiddenCellCss(fitId, nLead, nCells, dt.visibleColumns.map(c => c.id), dt.hiddenColumnIds, padId),
+    [fitId, nLead, nCells, dt.visibleColumns, dt.hiddenColumnIds, padId],
   );
   useLayoutEffect(() => {
     if (!hideCss) return;

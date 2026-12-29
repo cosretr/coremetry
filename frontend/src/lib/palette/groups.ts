@@ -11,27 +11,10 @@ export type PaletteGroupId =
   | 'operations' | 'pages' | 'identity' | 'search'
   // v0.10.2671 — dış host araması (/external/host).
   | 'external'
-  // wave 3 — gezinme katmanı (lib/palette/navLayer); başlıklar gövdede i18n ile.
+  // Boş kutuda son aramalar (lib/palette/recentSearches).
+  | 'history'
+  // wave 3 — gezinme katmanı (lib/palette/navLayer).
   | 'views' | 'pods' | 'shortcuts' | 'ask' | 'range';
-
-export const GROUP_LABELS: Record<PaletteGroupId, string> = {
-  pinned: 'Pinned',
-  recent: 'Recent',
-  trace: 'Trace',
-  actions: 'Actions',
-  services: 'Services',
-  endpoints: 'Endpoints',
-  operations: 'Operations',
-  external: 'External hosts',
-  pages: 'Pages',
-  identity: 'Problem / identity',
-  search: 'Search',
-  views: 'Saved views',
-  pods: 'Pods',
-  shortcuts: 'Keyboard shortcuts',
-  ask: 'CoSRE',
-  range: 'Time range',
-};
 
 /** Bir satırın grubu: açık `group` ezmesi > boş sorguda ★/Recent > kind. */
 export function groupOf(r: PaletteResult): PaletteGroupId {
@@ -49,8 +32,8 @@ export function groupOf(r: PaletteResult): PaletteGroupId {
 export interface PaletteResultGroup {
   /** Benzersiz (aynı grup ikinci kez görünürse `-2` eki). */
   id: string;
+  /** Başlık: i18n `palette.group.<group>`. */
   group: PaletteGroupId;
-  label: string;
   rows: PaletteResult[];
 }
 
@@ -64,7 +47,7 @@ export function groupPaletteResults(results: PaletteResult[]): PaletteResultGrou
     if (last && last.group === g) { last.rows.push(r); continue; }
     const n = (seen.get(g) ?? 0) + 1;
     seen.set(g, n);
-    out.push({ id: n === 1 ? g : `${g}-${n}`, group: g, label: GROUP_LABELS[g], rows: [r] });
+    out.push({ id: n === 1 ? g : `${g}-${n}`, group: g, rows: [r] });
   }
   return out;
 }

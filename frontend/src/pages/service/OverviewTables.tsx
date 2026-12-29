@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1356 R4
 import { rowClickHandlers, fmtMs, fmtPct } from '@/lib/utils';
@@ -27,18 +28,13 @@ import { errorTone } from '@/lib/format/tone';
 // useDataTable primitive (sortable + resizable). Operations comes from the
 // already-fetched service bundle; DB statements fetch once here.
 
-// v0.10.929 (K5) — sağlıklı dal nötr (b-gray); eşikler değişmedi, renk yalnız sapmaya.
-function errBadge(rate: number): string {
-  return `badge ${rate > 5 ? 'b-err' : rate > 1 ? 'b-warn' : 'b-gray'}`;
-}
-
 // ── Operations (compact) ────────────────────────────────────────────────
 const OP_COLS: DataTableColumn<OperationSummary>[] = [
   { id: 'name', label: 'Operation', sortValue: r => r.name, naturalDir: 'asc', width: 280 },
-  { id: 'calls', label: 'Calls', sortValue: r => r.spanCount, numeric: true, width: 80 },
-  { id: 'err', label: 'Err %', sortValue: r => r.errorRate, numeric: true, width: 76 },
+  { id: 'calls', label: 'Calls', sortValue: r => r.spanCount, numeric: true, width: 92 },
+  { id: 'err', label: 'Err %', sortValue: r => r.errorRate, numeric: true, width: 84, headPx: 88 },
   { id: 'p99', label: 'P99', sortValue: r => r.p99DurationMs, numeric: true, width: 80 },
-  { id: 'trend', label: 'Trend', width: 96 },
+  { id: 'trend', label: 'Trend', width: 96, keepWidth: true },
 ];
 
 // overviewOpHref — v0.9.861 (UX denetimi Ö6). Overview'un Operations
@@ -100,7 +96,7 @@ export function OpsCard({ service, range, operations, state }: {
           Service.tsx hesaplar (bundleErr → hata, yoksa "operasyon yok"); yükleniyor
           buraya ulaşmaz: sayfa gövdeyi ilk yüklemede bağlamaz, yenilemede satırlar
           kalır. Yeniden deneme sayfa düzeyindeki QueryError'da. */}
-      <div style={{ overflowX: 'auto' }}>
+      <div className="dt-box">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
@@ -111,7 +107,7 @@ export function OpsCard({ service, range, operations, state }: {
                   {...rowClickHandlers(opHref(r.name), () => navigate(opHref(r.name)))}>
                 <td><Link to={opHref(r.name)} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.name}>{r.name}</Link></td>
                 <td className="num">{r.spanCount >= 1000 ? `${(r.spanCount / 1000).toFixed(1)}K` : r.spanCount}</td>
-                <td className="num"><span className={errBadge(r.errorRate)}>{fmtPct(r.errorRate, 2)}</span></td>
+                <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 2)}</ErrRate></td>
                 <td className="num">{fmtMs(r.p99DurationMs)}</td>
                 <td><div style={{ width: 84, marginLeft: 'auto' }}><Sparkline values={settledSlots(r, r.sparkline ?? [])} width={84} height={22} /></div></td>
               </tr>
@@ -132,10 +128,10 @@ const dbTotalMs = (r: DBQueryStat) => r.count * r.avgMs;
 const DB_SORT_IDS = ['stmt', 'calls', 'avg', 'p99', 'total'];
 const dbCols = (lang: Lang): DataTableColumn<DBQueryStat>[] => [
   { id: 'stmt', label: 'Statement', sortValue: r => r.statement, naturalDir: 'asc', width: 240 },
-  { id: 'calls', label: 'Calls', sortValue: r => r.count, numeric: true, width: 80 },
+  { id: 'calls', label: 'Calls', sortValue: r => r.count, numeric: true, width: 92, priority: 3 },
   { id: 'avg', label: t('ov.db.avg', lang), sortValue: r => r.avgMs, numeric: true, width: 84 },
   { id: 'p99', label: 'P99', sortValue: r => r.p99Ms, numeric: true, width: 80 },
-  { id: 'total', label: t('ov.db.total', lang), sortValue: dbTotalMs, numeric: true, width: 130 },
+  { id: 'total', label: t('ov.db.total', lang), sortValue: dbTotalMs, numeric: true, width: 130, priority: 1 },
 ];
 
 interface DbCardProps { service: string; range: TimeRange; from: number; to: number }
@@ -206,7 +202,7 @@ function DbCardBody({ service, range, from, to }: DbCardProps) {
           </span>
         )}
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="dt-box">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />

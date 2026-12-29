@@ -70,8 +70,8 @@ describe('groupPaletteResults', () => {
   it('ardışık türleri birleştirir, sırayı korur; tekrar eden grup ayrı kimlik alır', () => {
     const rs: PaletteResult[] = [svc('a'), svc('b'), { kind: 'trace', label: 't', to: '/trace?id=t' }, ep('e'), { kind: 'trace', label: 'u', to: '/trace?id=u' }];
     const gs = groupPaletteResults(rs);
-    expect(gs.map(g => [g.id, g.label, g.rows.map(r => r.label).join(',')])).toEqual([
-      ['services', 'Services', 'a,b'], ['trace', 'Trace', 't'], ['endpoints', 'Endpoints', 'e'], ['trace-2', 'Trace', 'u'],
+    expect(gs.map(g => [g.id, g.group, g.rows.map(r => r.label).join(',')])).toEqual([
+      ['services', 'services', 'a,b'], ['trace', 'trace', 't'], ['endpoints', 'endpoints', 'e'], ['trace-2', 'trace', 'u'],
     ]);
     expect(gs.flatMap(g => g.rows)).toEqual(rs);
   });

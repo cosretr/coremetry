@@ -166,14 +166,16 @@ describe('/services — durumlar tablonun içinde (v0.10.967)', () => {
     expect(button(row, 'Filtreleri temizle')).toBeUndefined();
   });
 
-  it('yerel ikinci geçiş (errors-only) sayfayı eledi: eşleşme yok + temizle satırları geri getirir', async () => {
+  it('errors-only sunucuda boş döndü: eşleşme yok + temizle satırları geri getirir', async () => {
     m.rows = [svc('checkout', 0), svc('payments', 0)];
     const el = await mount();
     expect(svcRows(el)).toBe(2);
     await openMoreFilters(el);
+    m.rows = [];
     await click(errorsOnly(el));
     expect(stateRow(el)?.dataset.dtState).toBe('no-match');
     expect(svcRows(el)).toBe(0);
+    m.rows = [svc('checkout', 0), svc('payments', 0)];
     await click(button(stateRow(el)!, 'Filtreleri temizle')!);
     expect(isChecked(errorsOnly(el))).toBe(false);
     expect(svcRows(el)).toBe(2);
