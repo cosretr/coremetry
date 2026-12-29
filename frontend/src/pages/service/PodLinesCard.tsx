@@ -51,7 +51,7 @@ const toSeries = (points: PodPoint[]): SpanMetricSeries => ({ groupKey: [], poin
 
 export function PodLinesCard({
   title, info, storageKey, unit, service, from, to, pods, extra, right, threshold, status, errorText, deploys, note,
-  source, testId, onZoom, onZoomReset, smooth, summary, menu, badges, list,
+  source, testId, onZoom, onZoomReset, smooth, summary, menu, badges, renderList,
 }: {
   title: string;
   /** Bilgi simgesindeki açıklama (kaynak + kart notu). */
@@ -79,7 +79,7 @@ export function PodLinesCard({
   menu: PanelMenuAction[];
   badges?: ReactNode;
   /** Kendi pod listesi olan kart (heap bandı) pencereyi kendisi çizer. */
-  list?: (o: { open: boolean; onOpenChange: (v: boolean) => void; onPick: (pod: string) => void; pinned: string | null }) => ReactNode;
+  renderList?: (o: { open: boolean; onOpenChange: (v: boolean) => void; onPick: (pod: string) => void; pinned: string | null }) => ReactNode;
 }) {
   const tr = useT();
   const lang = useLang();
@@ -225,8 +225,8 @@ export function PodLinesCard({
           ) : undefined}
         />
       </Suspense>
-      {listOpen && (list
-        ? list({ open: listOpen, onOpenChange: setListOpen, onPick, pinned })
+      {listOpen && (renderList
+        ? renderList({ open: listOpen, onOpenChange: setListOpen, onPick, pinned })
         : <PodListDialog open={listOpen} onOpenChange={setListOpen} title={title} unit={unit} rows={listRows()} pinned={pinned} onPick={onPick} />)}
     </div>
   );

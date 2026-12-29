@@ -121,8 +121,10 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
   }, [setSp]);
 
   // 2026-12-30 (onaylı mockup legacy-grafik-trace) — sade görünüm varsayılan; seçim hatırlanır.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- url: adres değişince yeniden okunur (üst küme)
-  const mode = useMemo(() => traceMetricsMode(new URLSearchParams(window.location.search), getRaw(STORAGE_KEYS.traceMetricsMode)), [url]);
+  const mode = useMemo(() => {
+    void url; // adres değişince yeniden okunur (üst küme)
+    return traceMetricsMode(new URLSearchParams(window.location.search), getRaw(STORAGE_KEYS.traceMetricsMode));
+  }, [url]);
   const simple = mode === 'simple';
   const [menuOpen, setMenuOpen] = useState(false);
 
