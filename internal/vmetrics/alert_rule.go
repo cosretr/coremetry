@@ -21,6 +21,7 @@ package vmetrics
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -54,6 +55,8 @@ type AlertPoint struct {
 type AlertSeries struct {
 	Group  []string
 	Points []AlertPoint
+	// NonFinite — grubun cevapta olduğu ama değerinin sonlu olmadığı anlar (unix sn).
+	NonFinite []int64
 }
 
 // BuildAlertExpr — SAF. Çağıran hedefi önce chstore.ValidateRuleTarget'tan geçirir.
@@ -108,23 +111,27 @@ func (s *Service) alertQuery(ctx context.Context, path string, params url.Values
 	return res.Series, nil
 }
 
-// AlertInstant — kuralın `at` anındaki grupları. Sonlu olmayan değer = ölçüm yok.
-func (s *Service) AlertInstant(ctx context.Context, t chstore.RuleTarget, windowSec uint32, at time.Time, maxSeries int) ([]AlertSample, error) {
+// AlertInstant — kuralın `at` anındaki grupları. Değeri sonlu olmayan (±Inf, NaN) grup
+// ölçülmüş sayılmaz ama yaşıyordur: nonFinite'ta ayrı döner.
+func (s *Service) AlertInstant(ctx context.Context, t chstore.RuleTarget, windowSec uint32, at time.Time, maxSeries int) (samples []AlertSample, nonFinite [][]string, err error) {
 	q, err := BuildAlertExpr(t, windowSec)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	series, err := s.alertQuery(ctx, "/api/v1/query", url.Values{"query": {q}, "time": {promTime(at)}}, maxSeries)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]AlertSample, 0, len(series))
+	samples = make([]AlertSample, 0, len(series))
 	for _, sr := range series {
+		group := seriesGroupKey(t.GroupBy, sr.Metric)
 		if _, v, ok := promapi.Sample(sr.Value); ok {
-			out = append(out, AlertSample{Group: seriesGroupKey(t.GroupBy, sr.Metric), Value: v})
+			samples = append(samples, AlertSample{Group: group, Value: v})
+		} else {
+			nonFinite = append(nonFinite, group)
 		}
 	}
-	return out, nil
+	return samples, nonFinite, nil
 }
 
 // AlertRange — aynı ifade, [from, to] içinde stepSec aralıkla.
@@ -145,6 +152,8 @@ func (s *Service) AlertRange(ctx context.Context, t chstore.RuleTarget, windowSe
 		for _, raw := range sr.Values {
 			if ts, v, ok := promapi.Sample(raw); ok {
 				row.Points = append(row.Points, AlertPoint{T: int64(ts), V: v})
+			} else if len(raw) > 0 && json.Unmarshal(raw[0], &ts) == nil {
+				row.NonFinite = append(row.NonFinite, int64(ts))
 			}
 		}
 		out = append(out, row)

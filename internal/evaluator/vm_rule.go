@@ -80,8 +80,10 @@ type vmRuleRead struct {
 	rule    chstore.AlertRule
 	at      time.Time // sorgunun değerlendirme anı (tik başı)
 	samples []vmetrics.AlertSample
-	code    string
-	msg     string
+	// nonFinite — cevapta olan ama değeri sonlu olmayan gruplar.
+	nonFinite [][]string
+	code      string
+	msg       string
 }
 
 func (rd vmRuleRead) measured() bool { return rd.code == VMRuleOK || rd.code == VMRuleNoData }
@@ -161,7 +163,7 @@ func readVMRule(ctx context.Context, vm *vmetrics.Service, r chstore.AlertRule, 
 	qctx, cancel := context.WithTimeout(ctx, vmRuleQueryTimeout)
 	defer cancel()
 	var err error
-	rd.samples, err = vm.AlertInstant(qctx, *r.Target, r.WindowSec, now, VMRuleMaxSeries)
+	rd.samples, rd.nonFinite, err = vm.AlertInstant(qctx, *r.Target, r.WindowSec, now, VMRuleMaxSeries)
 	switch {
 	case err == nil && len(rd.samples) == 0:
 		rd.code = VMRuleNoData
@@ -305,6 +307,10 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 	measuredFrom := e.vmRuleMeasured(r.ID, now)
 	sig := chstore.VMRuleSignature(*r.Target)
 	gone := map[string]time.Time{}
+	nonFinite := make(map[string]bool, len(rd.nonFinite))
+	for _, g := range rd.nonFinite {
+		nonFinite[chstore.VMRuleGroupKey(sig, g)] = true
+	}
 	step := func(groupKey string, group []string, present bool, value float64) {
 		key := breachKey{RuleID: r.ID, Service: groupKey}
 		cur, isOpen := open[groupKey]
@@ -321,7 +327,7 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 		if isOpen && !present {
 			st.AbsentSince = e.vmRuleAbsentSince(r.ID, groupKey, cur)
 		}
-		st, act := StepVMRule(st, VMRuleSample{Present: present, Value: value, RuleData: len(rd.samples) > 0}, r, now)
+		st, act := StepVMRule(st, VMRuleSample{Present: present, Value: value, NonFinite: nonFinite[groupKey], RuleData: len(rd.samples) > 0}, r, now)
 		if !st.AbsentSince.IsZero() {
 			gone[groupKey] = st.AbsentSince
 		}

@@ -610,3 +610,97 @@ func TestVMRuleGoneSurvivesFailover(t *testing.T) {
 		t.Error("yazılamayan kapanış sonraki tikte yinelenmeli")
 	}
 }
+
+// Cevapta olan ama değeri sonlu olmayan grup yaşıyor: "pod kaldırılmış" sayılıp
+// kapanmaz, önizleme de aynı kararı verir. Sahte VM iki sorguya aynı diziyi döner.
+func TestVMRuleNonFiniteGroupIsNotGone(t *testing.T) {
+	from := time.Unix(1_700_000_040, 0)
+	for _, c := range []struct {
+		name, bad string // "" = grup cevapta yok
+		back      int    // bu dakikadan sonra grup cevapta yok
+		closedAt  int
+	}{
+		{"+Inf", "+Inf", 200, -1},
+		{"NaN", "NaN", 200, -1},
+		{"cevapta yok", "", 200, 61},
+		{"+Inf bitince süre baştan", "+Inf", 30, 90},
+	} {
+		const minutes = 120
+		value := func(m int) string {
+			switch {
+			case m == 0:
+				return "11"
+			case m < c.back:
+				return c.bad
+			}
+			return ""
+		}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			_ = req.ParseForm()
+			row := `{"metric":{"service_name":"a","pod":%q},%s}`
+			if strings.HasSuffix(req.URL.Path, "query_range") {
+				var old, other []string
+				for m := range minutes {
+					ts := from.Unix() + int64(m)*60
+					if v := value(m); v != "" {
+						old = append(old, fmt.Sprintf(`[%d,%q]`, ts, v))
+					}
+					other = append(other, fmt.Sprintf(`[%d,"1"]`, ts))
+				}
+				fmt.Fprintf(w, `{"status":"success","data":{"resultType":"matrix","result":[`+row+`,`+row+`]}}`,
+					"old", `"values":[`+strings.Join(old, ",")+`]`, "new", `"values":[`+strings.Join(other, ",")+`]`)
+				return
+			}
+			var ts float64
+			_, _ = fmt.Sscan(req.Form.Get("time"), &ts)
+			rows := fmt.Sprintf(row, "new", fmt.Sprintf(`"value":[%.0f,"1"]`, ts))
+			if v := value(int(int64(ts)-from.Unix()) / 60); v != "" {
+				rows += "," + fmt.Sprintf(row, "old", fmt.Sprintf(`"value":[%.0f,%q]`, ts, v))
+			}
+			fmt.Fprintf(w, `{"status":"success","data":{"resultType":"vector","result":[%s]}}`, rows)
+		}))
+		vm := vmetrics.New()
+		vm.Configure(vmetrics.Settings{BaseURL: srv.URL})
+		b, r, closedAt := newVMRuleBench(), vmTestRule(), -1
+		for m := range minutes {
+			now := from.Add(time.Duration(m) * time.Minute)
+			rd := readVMRule(context.Background(), vm, r, 0, now)
+			if rd.code != VMRuleOK {
+				t.Fatalf("%s: %s %s", c.name, rd.code, rd.msg)
+			}
+			b.tick(rd, now)
+			if closedAt < 0 && len(b.open) == 0 {
+				closedAt = m
+			}
+		}
+		if closedAt != c.closedAt || len(b.all) != 1 {
+			t.Errorf("%s: kapanış %d, beklenen %d (Problem %d)", c.name, closedAt, c.closedAt, len(b.all))
+		}
+		to := from.Add((minutes - 1) * time.Minute)
+		series, err := vm.AlertRange(context.Background(), *r.Target, r.WindowSec, from, to, 60, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := SimulateVMRule(series, r, from, to, 60).Groups[0]
+		if g.Opened != 1 || g.OpenNow != (c.closedAt < 0) || c.closedAt >= 0 && g.OpenSec != int64(c.closedAt)*60 {
+			t.Errorf("%s: önizleme %+v", c.name, g)
+		}
+		srv.Close()
+	}
+}
+
+// Bilinen sınır (docs/DECISIONS.md): süre kayıp grup sayısına bakmaz. Bir cluster'ın
+// akışı kesilir, öteki ölçülürse kesilenin bütün Problem'leri 1 saat sonra kapanır.
+func TestVMRuleGoneClosesEveryLostGroup(t *testing.T) {
+	b, r, t0 := newVMRuleBench(), vmTestRule(), time.Unix(1_700_000_000, 0)
+	b.tick(vmRead(r, sample("a", "p1", 11), sample("a", "p2", 11), sample("b", "p3", 11)), t0)
+	for m := 1; m <= 61; m++ {
+		if len(b.open) != 3 {
+			t.Fatalf("%d. dakikadan önce kapandı", m)
+		}
+		b.tick(vmRead(r, sample("b", "p3", 11)), t0.Add(time.Duration(m)*time.Minute))
+	}
+	if len(b.open) != 1 {
+		t.Errorf("açık %d, beklenen yalnız ölçülen grup", len(b.open))
+	}
+}

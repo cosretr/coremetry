@@ -19535,10 +19535,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Önizleme (`POST /api/alert-rules/metric-preview`) değerlendiricinin sorgusunu ve `StepVMRule`'u kullanır. Tavanı ayrıdır: 24 saatte 200 grup;
   kuralın 50 grup tavanı aynı andaki gruplaradır.
 - Ölçümü olmayan Problem yaşla şiddet kazanmaz, yeniden bildirilmez. İhlali ölçülen Problem öteki kurallar gibi yükselir ve bildirilir.
-- `keep` (2026-12-30 güncellemesi): kuralın öteki grupları ölçülürken yalnız bir grup kaybolursa (yenilenen pod) Problem'i 1 saat sonra kapanır,
+- `keep` (2026-12-30 güncellemesi): kuralın öteki grupları ölçülürken kaybolan grubun (yenilenen pod) Problem'i 1 saat sonra kapanır,
   nedeni açıklamada yazar. Süre sabittir, ayarı yok. Kuralın tamamı verisizse ya da VM okunamıyorsa Problem süresiz açık kalır.
   Süre kaybın ilk ölçüldüğü tikte başlar; kural tamamen verisiz kalırsa ya da 3 tikten uzun ölçülemezse baştan başlar. Kural durumuyla birlikte
   Redis'te taşınır (lider değişimi, yeniden başlatma); kayıt yoksa ya da Problem satırı arada ölçüm geldiğini gösteriyorsa baştan başlar:
   kapanış gecikebilir, erkene gelmez. Önizleme aynı kararı verir.
+  Cevapta olan ama değeri sonlu olmayan (±Inf, NaN) grup ölçülmüş sayılmaz, kayıp da sayılmaz: Problem'i açık kalır, süre işlemez.
+  Bilinen sınır: kaybolan grup sayısına bakılmaz. En az bir grup ölçüldükçe kaybolanların hepsi kapanır; cluster + pod gruplu kuralda bir
+  cluster'ın metrik akışı 1 saatten uzun kesilir, öteki ölçülürse kesilen cluster'ın bütün Problem'leri aynı nedenle kapanır.
 - İki ölçüm arası 3 tiki aşarsa for sayacı yeniden başlar (okuma hatası, tavan, kapalı kural). Tek tiklik zaman aşımı sayacı bozmaz.
 - Süre kıyasında 15 sn pay var (kısa sürede yarısı): tik anı oynadığı için süreye tam eşit ihlal bir tik gecikmesin.

@@ -23,9 +23,10 @@ type VMRuleState struct {
 
 // VMRuleSample — bir grubun bir andaki ölçümü.
 type VMRuleSample struct {
-	Present  bool // bu grup ölçüldü
-	Value    float64
-	RuleData bool // kuralın en az bir grubu ölçüldü
+	Present   bool // bu grup ölçüldü
+	Value     float64
+	NonFinite bool // grup cevapta var, değeri sonlu değil: ölçüm yok ama kayıp da değil
+	RuleData  bool // kuralın en az bir grubu ölçüldü
 }
 
 type VMRuleAction int
@@ -59,10 +60,11 @@ func vmRuleElapsed(since, now time.Time, sec uint32) bool {
 // Problem açılmaz; açık Problem kuralın noData seçimine göre kalır ya da kapanır.
 // Açık kalan, öteki gruplar ölçülürken vmRuleGoneAfter boyunca kayıpsa yine
 // kapanır. Kuralın tamamı verisizse bu süre sıfırlanır: kesinti "pod gitti" değildir.
+// Değeri sonlu olmayan (±Inf, NaN) grup da yaşıyordur, süre onda da sıfırlanır.
 // Süre paysız sayılır, erken kapanmaz. Düzelme: eşiği aşmayan ilk değer.
 func StepVMRule(st VMRuleState, s VMRuleSample, r chstore.AlertRule, now time.Time) (VMRuleState, VMRuleAction) {
 	switch {
-	case s.Present || !st.Open || !s.RuleData:
+	case s.Present || s.NonFinite || !st.Open || !s.RuleData:
 		st.AbsentSince = time.Time{}
 	case st.AbsentSince.IsZero():
 		st.AbsentSince = now
@@ -133,12 +135,16 @@ func SimulateVMRule(series []vmetrics.AlertSeries, r chstore.AlertRule, from, to
 		for _, p := range s.Points {
 			at[p.T] = p.V
 		}
+		nonFinite := make(map[int64]bool, len(s.NonFinite))
+		for _, t := range s.NonFinite {
+			nonFinite[t] = true
+		}
 		g, st := &out.Groups[i], VMRuleState{}
 		for k := range open {
 			t := first + int64(k)*step
 			v, present := at[t]
 			var act VMRuleAction
-			st, act = StepVMRule(st, VMRuleSample{Present: present, Value: v, RuleData: ruleData[t]}, r, time.Unix(t, 0))
+			st, act = StepVMRule(st, VMRuleSample{Present: present, Value: v, NonFinite: nonFinite[t], RuleData: ruleData[t]}, r, time.Unix(t, 0))
 			if act == VMRuleOpen {
 				g.Opened++
 			}

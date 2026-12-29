@@ -69,16 +69,16 @@ func TestAlertInstantAndRange(t *testing.T) {
 	tg := chstore.RuleTarget{MetricName: "up", Aggregation: "avg", GroupBy: []string{"pod"}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	rows, err := s.AlertInstant(ctx, tg, 300, time.Unix(60, 0), 10)
-	if err != nil || len(rows) != 1 || rows[0].Group[0] != "a" || rows[0].Value != 1.5 {
-		t.Fatalf("anlık: %+v %v", rows, err)
+	rows, nonFinite, err := s.AlertInstant(ctx, tg, 300, time.Unix(60, 0), 10)
+	if err != nil || len(rows) != 1 || rows[0].Group[0] != "a" || rows[0].Value != 1.5 || len(nonFinite) != 1 || nonFinite[0][0] != "b" {
+		t.Fatalf("anlık: %+v %v %v", rows, nonFinite, err)
 	}
 	if path != "/api/v1/query" || got.Get("time") != "60.000" || got.Get("timeout") == "" {
 		t.Fatalf("istek: %s %v", path, got)
 	}
 	instant := got.Get("query")
 	series, err := s.AlertRange(ctx, tg, 300, time.Unix(60, 0), time.Unix(180, 0), 60, 10)
-	if err != nil || len(series) != 1 || !slices.Equal(series[0].Points, []AlertPoint{{60, 1}, {180, 3}}) {
+	if err != nil || len(series) != 1 || !slices.Equal(series[0].Points, []AlertPoint{{60, 1}, {180, 3}}) || !slices.Equal(series[0].NonFinite, []int64{120}) {
 		t.Fatalf("aralık: %+v %v", series, err)
 	}
 	if got.Get("query") != instant || got.Get("step") != "60s" {
@@ -99,7 +99,7 @@ func TestAlertQueryRefusesIncompleteAnswers(t *testing.T) {
 		{"kısmi cevap", `{"status":"success","isPartial":true,"data":{"resultType":"vector","result":[` + row(1) + `]}}`, ErrPartial},
 	} {
 		s := alertVM(t, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, c.body) })
-		if _, err := s.AlertInstant(context.Background(), tg, 300, time.Unix(60, 0), 2); !errors.Is(err, c.want) {
+		if _, _, err := s.AlertInstant(context.Background(), tg, 300, time.Unix(60, 0), 2); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}
