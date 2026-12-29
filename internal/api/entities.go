@@ -216,6 +216,9 @@ func (s *Server) getEntity(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		if cur == nil && ref.Type == entity.TypeNode {
+			return s.nodeLiveDetail(ctx, ref, at) // envanterde satır yok, metrikte olabilir
+		}
 		if cur == nil {
 			return nil, errNotFound
 		}

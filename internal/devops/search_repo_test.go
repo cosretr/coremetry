@@ -18,6 +18,7 @@ func TestSearchRepo(t *testing.T) {
 		wantHits           int
 		wantNear           []string
 		searches, lists    int
+		wantUnresolved     bool
 	}{
 		{name: "mutlu yol: liste okunmaz", repo: "orders-api", repos: []string{"orders-api"}, hitRepo: "orders-api",
 			wantRepo: "orders-api", wantHits: 1, searches: 1},
@@ -32,6 +33,12 @@ func TestSearchRepo(t *testing.T) {
 		{name: "proje koleksiyondan, ek soyulur", repo: "orders-api-dev", repos: []string{"orders-api"},
 			collection: []collectionRepo{{Name: "orders-api", Project: "SHOP"}}, hitRepo: "orders-api",
 			wantRepo: "orders-api", wantNote: "depo adı sunucudan düzeltildi: orders-api-dev → orders-api", wantHits: 1, searches: 2, lists: 2},
+		{name: "servis adı proje adıyla başlıyor", repo: "shop-orders-api", repos: []string{"orders-api"},
+			collection: []collectionRepo{{Name: "orders-api", Project: "SHOP"}, {Name: "orders-api", Project: "OTHER"}}, hitRepo: "orders-api",
+			wantRepo: "orders-api", wantNote: "depo adı sunucudan düzeltildi: shop-orders-api → orders-api", wantHits: 1, searches: 2, lists: 2},
+		{name: "depo koleksiyonda yok: kodda yok denmez", repo: "shop-orders-api", repos: []string{"billing"},
+			collection: []collectionRepo{{Name: "billing", Project: "SHOP"}}, hitRepo: "billing",
+			wantRepo: "shop-orders-api", searches: 1, lists: 1, wantUnresolved: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFakeTFS(t)
@@ -48,7 +55,7 @@ func TestSearchRepo(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.Repo != tt.wantRepo || got.Note != tt.wantNote || len(got.Hits) != tt.wantHits || !reflect.DeepEqual(got.Near, tt.wantNear) {
+			if got.Repo != tt.wantRepo || got.Note != tt.wantNote || len(got.Hits) != tt.wantHits || !reflect.DeepEqual(got.Near, tt.wantNear) || (got.Unresolved != "") != tt.wantUnresolved {
 				t.Fatalf("%+v", got)
 			}
 			if f.hits["search"] != tt.searches || f.hits["list"] != tt.lists {

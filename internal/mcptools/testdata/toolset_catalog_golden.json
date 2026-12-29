@@ -1,7 +1,7 @@
 {
   "conditional/chat": {
     "count": 82,
-    "sha256": "07c1f672ffb018cc61def302af8f1de6a67749418abe749d39db19b13563964a",
+    "sha256": "ba735044baaa1dda2f28fab85db6e47a0119344bfe4014225cdc0b3ba6fb1f68",
     "names": [
       "list_services",
       "list_teams",
@@ -89,7 +89,7 @@
   },
   "conditional/chat_auto": {
     "count": 82,
-    "sha256": "07c1f672ffb018cc61def302af8f1de6a67749418abe749d39db19b13563964a",
+    "sha256": "ba735044baaa1dda2f28fab85db6e47a0119344bfe4014225cdc0b3ba6fb1f68",
     "names": [
       "list_services",
       "list_teams",
@@ -177,7 +177,7 @@
   },
   "conditional/chat_full": {
     "count": 82,
-    "sha256": "07c1f672ffb018cc61def302af8f1de6a67749418abe749d39db19b13563964a",
+    "sha256": "ba735044baaa1dda2f28fab85db6e47a0119344bfe4014225cdc0b3ba6fb1f68",
     "names": [
       "list_services",
       "list_teams",
@@ -265,7 +265,7 @@
   },
   "conditional/chat_simple": {
     "count": 78,
-    "sha256": "c504cbb25a2c52c5bbc0e8e291c7a449fdad729fb3c0c17df2716d9dd84ecfc7",
+    "sha256": "7db04f13b9b377b075b01bc56247a13608e66b06d11193768e0712ce64870029",
     "names": [
       "list_services",
       "list_teams",
@@ -354,7 +354,7 @@
   },
   "conditional/tool_list": {
     "count": 84,
-    "sha256": "f0b0694418c3c6a09bc26c5d82f7086d282025b9ea1d70d6c22fb4b1cfadcad1",
+    "sha256": "5538b651b34bc721e4ae83dfaa82cd2d4d4f8c009dcdb9e7a08e5c9125f0979b",
     "names": [
       "list_services",
       "list_teams",
@@ -444,7 +444,7 @@
   },
   "conditional/v2": {
     "count": 86,
-    "sha256": "6d4104898b740431ee97a1d9012f5baffb0a180a8baf1d7d5aa1543633e91dde",
+    "sha256": "085c7750ab5bea19c9255efebb180d486067ce537bc2d37e23d7785e38ccd6a0",
     "names": [
       "list_services",
       "list_teams",
@@ -865,7 +865,7 @@
   },
   "zero/tool_list": {
     "count": 84,
-    "sha256": "f0b0694418c3c6a09bc26c5d82f7086d282025b9ea1d70d6c22fb4b1cfadcad1",
+    "sha256": "5538b651b34bc721e4ae83dfaa82cd2d4d4f8c009dcdb9e7a08e5c9125f0979b",
     "names": [
       "list_services",
       "list_teams",

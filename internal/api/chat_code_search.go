@@ -32,6 +32,31 @@ func (s *Server) codeSearcherOrNil() mcptools.CodeSearcher {
 }
 
 func (s *Server) searchServiceCode(ctx context.Context, service, query string, limit int) (mcptools.CodeSearchResult, error) {
+	out, err := s.searchServiceRepo(ctx, service, query, limit)
+	if err != nil || (out.Outcome != "no_repo" && out.Outcome != "no_hits") {
+		return out, err
+	}
+	// 2026-12-29 (operatör: "gerekirse tfs global arasın sorulan metni") —
+	// ikinci arama da kullanıcının git çağrı sınırından düşer.
+	if ok, retry := s.sourceRateAllow(ctx, sourceRateSearch); !ok {
+		out.Hint += " · bütün depolarda aranmadı: " + sourceRateReason(sourceRateSearch, retry)
+		return out, nil
+	}
+	hits, gerr := s.devops.SearchCollection(ctx, query, limit)
+	switch {
+	case gerr != nil:
+		out.Hint += " · bütün depolarda arama başarısız: " + gerr.Error()
+	case len(hits) == 0:
+		out.Hint += " · bütün depolarda arandı, eşleşme yok"
+	default:
+		out.Elsewhere = hits
+		out.Hint += " · bütün depolarda arandı: elsewhere listesindeki isabetler BAŞKA depolardan olabilir, depo adıyla alıntıla"
+	}
+	return out, nil
+}
+
+// searchServiceRepo — yalnız servisin deposunda arama.
+func (s *Server) searchServiceRepo(ctx context.Context, service, query string, limit int) (mcptools.CodeSearchResult, error) {
 	out := mcptools.CodeSearchResult{Hits: []devops.ServiceCodeHit{}}
 	pin := ""
 	if s.store != nil {
@@ -74,6 +99,9 @@ func (s *Server) searchServiceCode(ctx context.Context, service, query string, l
 		out.Hint = "sunucuda " + found.Repo + " adlı depo yok; en yakın adlar: " + strings.Join(found.Near, ", ") + ". Kesin depo servis kataloğundaki Repository alanından gelir"
 	case err != nil:
 		out.Outcome, out.Hint = "error", err.Error()
+	case found.Unresolved != "":
+		out.Outcome = "no_repo"
+		out.Hint = "depo doğrulanamadı, bu sonuç 'kodda yok' demek değildir: " + found.Unresolved
 	case len(found.Hits) == 0:
 		out.Outcome, out.Hint = "no_hits", "depoda eşleşme yok — daha kısa ya da tam bir tanımlayıcıyla dene"
 	default:

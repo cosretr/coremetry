@@ -63,6 +63,9 @@ type RepoSearch struct {
 	// Near — depo sunucuda YOK; en yakın adlar. Boşsa: depo var ya da
 	// listeden doğrulanamadı (liste okunamadı, proje çözülemedi).
 	Near []string
+	// Unresolved — proje/depo doğrulanamadı ve isabet yok: neden. Boş sonuç
+	// "kodda yok" anlamına GELMEZ (2026-12-29, operatör-raporlu).
+	Unresolved string
 }
 
 // SearchRepo — v0.10.2684: SearchServiceCode + read_source_code ile AYNI proje
@@ -81,9 +84,13 @@ func (s *Service) SearchRepo(ctx context.Context, hint ProjectHint, repo, text s
 	}
 	cfg := s.CurrentSettings()
 	cli := s.clientFor(cfg.InsecureSkipVerify)
-	cfg.Project, _, _ = s.resolveProject(ctx, cli, cfg, hint, out.Repo)
+	var dead string
+	cfg.Project, _, dead = s.resolveProject(ctx, cli, cfg, hint, out.Repo)
 	hits, err := s.SearchServiceCode(ctx, cfg.Project, out.Repo, text, top)
 	out.Hits = hits
+	if len(hits) == 0 && err == nil && cfg.Project == "" {
+		out.Unresolved = dead
+	}
 	if len(hits) > 0 || cfg.Project == "" || ctx.Err() != nil {
 		return out, err
 	}
@@ -108,9 +115,18 @@ func (s *Service) SearchServiceCode(ctx context.Context, project, repo, text str
 	if !s.CodeSearchEnabled() {
 		return nil, fmt.Errorf("kod arama kapalı (Ayarlar → Kod entegrasyonu → Code Search)")
 	}
+	raw, err := s.codeSearchRaw(ctx, searchCodeBody{SearchText: text, Top: serviceSearchTop(project, top), Filters: serviceSearchFilters(project, repo)})
+	if err != nil {
+		return nil, err
+	}
+	return parseServiceCodeHits(raw, repo, top)
+}
+
+// codeSearchRaw — Code Search isteği; gövdeyi okur, 3xx+ hata.
+func (s *Service) codeSearchRaw(ctx context.Context, q searchCodeBody) ([]byte, error) {
 	cfg := s.CurrentSettings()
 	cli := s.clientFor(cfg.InsecureSkipVerify)
-	body, err := json.Marshal(searchCodeBody{SearchText: text, Top: serviceSearchTop(project, top), Filters: serviceSearchFilters(project, repo)})
+	body, err := json.Marshal(q)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +149,7 @@ func (s *Service) SearchServiceCode(ctx context.Context, project, repo, text str
 	if resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("kod arama http %d: %s", resp.StatusCode, firstLine(string(raw)))
 	}
-	return parseServiceCodeHits(raw, repo, top)
+	return raw, nil
 }
 
 // parseServiceCodeHits — SAF: yanıt → isabetler; başka depo / TFVC elenir,
@@ -148,25 +164,30 @@ func parseServiceCodeHits(raw []byte, repo string, top int) ([]ServiceCodeHit, e
 		if !strings.EqualFold(r.Repository.Name, repo) || strings.EqualFold(r.Repository.Type, "tfvc") {
 			continue
 		}
-		h := ServiceCodeHit{Path: strings.TrimPrefix(r.Path, "/")}
-		if len(r.Versions) > 0 {
-			h.Branch = strings.TrimPrefix(r.Versions[0].BranchName, "refs/heads/")
-		}
-		for _, m := range r.Matches.Content {
-			if m.Line > 0 {
-				h.Line = m.Line
-				sn := strings.TrimSpace(strings.ReplaceAll(m.CodeSnippet, "\n", " "))
-				if len([]rune(sn)) > 200 {
-					sn = string([]rune(sn)[:200]) + "…"
-				}
-				h.Snippet = sn
-				break
-			}
-		}
-		hits = append(hits, h)
+		hits = append(hits, r.hit())
 		if len(hits) == top {
 			break
 		}
 	}
 	return hits, nil
+}
+
+// hit — SAF: satır → isabet; parça tek satıra ve 200 karaktere kırpılır.
+func (r searchCodeRow) hit() ServiceCodeHit {
+	h := ServiceCodeHit{Path: strings.TrimPrefix(r.Path, "/")}
+	if len(r.Versions) > 0 {
+		h.Branch = strings.TrimPrefix(r.Versions[0].BranchName, "refs/heads/")
+	}
+	for _, m := range r.Matches.Content {
+		if m.Line > 0 {
+			h.Line = m.Line
+			sn := strings.TrimSpace(strings.ReplaceAll(m.CodeSnippet, "\n", " "))
+			if len([]rune(sn)) > 200 {
+				sn = string([]rune(sn)[:200]) + "…"
+			}
+			h.Snippet = sn
+			break
+		}
+	}
+	return h
 }
