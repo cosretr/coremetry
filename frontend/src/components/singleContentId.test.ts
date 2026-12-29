@@ -126,7 +126,7 @@ describe('D3 — tek #content', () => {
     const css = readLegacyCss();
     expect(css).toMatch(/#content, \.page-body \{[^}]*flex: 1[^}]*overflow: auto/);
     // Yoğunluk sayfa dolgusunu değiştirmez (yeni tasarımda hiç işlemiyordu); telefonda ikisi birlikte daralır.
-    expect(css).toMatch(/\n {2}#content, \.page-body \{ padding: 14px 16px 32px; \}/);
+    expect(css).toMatch(/\n {2}#content, \.page-body \{ padding: 14px 16px 72px; \}/);
   });
 
   // PageControls `--controls-h`i host'a yazıyor. `.page-body` host

@@ -855,21 +855,25 @@ export function buildTypedFitInputs<T>(
 // hiddenCellCss — gizlenen kolonların gövde/elle-başlık hücresini düşüren
 // kapsamlı kural (saf; test edilir). `k`: 1-tabanlı hücre sırası, `n`: tam
 // satırın hücre sayısı — `:nth-child(k):nth-last-child(n-k+1)` yalnız TAM
-// sayılı satırda eşleşir.
+// sayılı satırda eşleşir. `padId`: "+N sütun" tetiğini taşıyan sağa yaslı kolon;
+// değerleri başlıkla aynı hizada dursun diye aynı sağ payı alır (globals.css dt-menu-host--hidden).
 export function hiddenCellCss(
   fitId: string, nLead: number, nCells: number,
-  visibleIds: string[], hidden: ReadonlySet<string>,
+  visibleIds: string[], hidden: ReadonlySet<string>, padId?: string,
 ): string {
   if (!hidden.size) return '';
   const scope = `table:has(> colgroup[data-dt-fit="${fitId}"])`;
   const sels: string[] = [];
+  let pad = '';
   visibleIds.forEach((id, i) => {
-    if (!hidden.has(id)) return;
     const k = nLead + i + 1;
     const nth = `:nth-child(${k}):nth-last-child(${nCells - k + 1})`;
+    // `[data-dt-fit]` ikinci kez: sadeControls.css kart içi hücre dolgusu (0,4,1).
+    if (id === padId) pad = `\n${scope}:has(> colgroup[data-dt-fit]) > tbody > tr > td${nth} { padding-right: 82px; }`;
+    if (!hidden.has(id)) return;
     sels.push(`${scope} > tbody > tr > td${nth}`, `${scope} > thead > tr > th${nth}`);
   });
-  return `${sels.join(',\n')} { display: none; }`;
+  return `${sels.join(',\n')} { display: none; }${pad}`;
 }
 
 // stickyLeftOffsets — v0.9.1256 saf çekirdek: görünür kolon listesi +

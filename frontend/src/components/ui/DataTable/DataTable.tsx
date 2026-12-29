@@ -1048,9 +1048,13 @@ export function DataTableColgroup<T>({ dt, leading, trailing }: { dt: DataTable<
   const fitId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const nLead = (leading ?? []).length;
   const nCells = nLead + dt.visibleColumns.length + (trailing ?? []).length;
+  const last = dt.shownColumns[dt.shownColumns.length - 1];
+  const lastFlags = last?.type ? resolveColumnFlags(last) : last;
+  const padId = dt.fitHidden.size > 0 && last && last.kind !== 'actions' && (lastFlags?.align ?? (lastFlags?.numeric ? 'right' : 'left')) === 'right'
+    ? last.id : undefined;
   const hideCss = useMemo(
-    () => hiddenCellCss(fitId, nLead, nCells, dt.visibleColumns.map(c => c.id), dt.hiddenColumnIds),
-    [fitId, nLead, nCells, dt.visibleColumns, dt.hiddenColumnIds],
+    () => hiddenCellCss(fitId, nLead, nCells, dt.visibleColumns.map(c => c.id), dt.hiddenColumnIds, padId),
+    [fitId, nLead, nCells, dt.visibleColumns, dt.hiddenColumnIds, padId],
   );
   useLayoutEffect(() => {
     if (!hideCss) return;

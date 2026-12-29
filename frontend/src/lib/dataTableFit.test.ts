@@ -293,6 +293,14 @@ describe('hiddenCellCss (v0.10.1068)', () => {
     expect(css).toContain('> thead > tr > th:nth-child(4):nth-last-child(2)');
     expect(css.trim().endsWith('{ display: none; }')).toBe(true);
   });
+  // v1.0.19 — son görünür sayı kolonu "+N sütun" tetiğini taşırken başlık sağdan
+  // 82 px içeri giriyor, değerler kenarda kalıyordu (Endpoint P99).
+  it('padId: tetiği taşıyan kolonun gövde hücresi başlıkla aynı sağ payı alır', () => {
+    const css = hiddenCellCss('f1', 1, 5, ['a', 'b', 'c', 'd'], new Set(['d']), 'c');
+    expect(css).toContain('> tbody > tr > td:nth-child(4):nth-last-child(2) { padding-right: 82px; }');
+    expect(css).toContain('> tbody > tr > td:nth-child(5):nth-last-child(1)');
+    expect(hiddenCellCss('f1', 1, 5, ['a', 'b', 'c', 'd'], new Set(['d']))).not.toContain('padding-right');
+  });
 });
 
 // ── ULAŞILABİLİRLİK — v0.9.1334 ─────────────────────────────────────────
