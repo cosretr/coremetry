@@ -66,6 +66,8 @@ var mvCostClaims = map[string]string{
 	"get_db_health": "ReadDBHealth → GetDatabases → FROM db_summary_5m; " +
 		"env süzgeci ham spans'e düşürüyor (list_services ile aynı koşullu şekil). " +
 		"Ayrıca TestReadDBHealthStaysOnLightMVPath ile zaten pinli",
+	"find_db_table_usage": "Store.DBTableUsage → FROM db_statement_summary_5m (koşulsuz; özet yoksa hata, ham yola DÜŞMEZ). " +
+		"Bağlantı bilgisi ham spans'ten, yalnız örnek trace kimlikleriyle — açıklama ikisini de söylüyor",
 	"get_team_services": "ReadTeamServicesRED → GetServicesAggFilteredIn (MV toplamı); " +
 		"team_ownership_test.go'da pin var",
 	"list_problem_window_events": "ListProblemWindowEvents → FROM problems — teknik olarak " +

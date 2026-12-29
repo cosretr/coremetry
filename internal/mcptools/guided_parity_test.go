@@ -143,7 +143,8 @@ func TestGuidedParityToolsGroupedNearFamilies(t *testing.T) {
 	// v0.10.2453 — 80 → 81: dependency_path (çok-atlamalı bağımlılık yolu, taban kıyası, olası kaynak, etki alanı; salt okuma, REST eşi yok → MinRole ""; sohbet + dış MCP).
 	// v0.10.2465 — 81 → 82: traces_search (çıplak değer → cluster/env/namespace çözümü + Traces toplamları + deep link; salt okuma, REST eşi yok → MinRole ""; sohbet + dış MCP).
 	// v0.10.2540 — 82 → 83: repo_overview (kod turunun depo özeti; koşullu + YALNIZ sohbet — dış MCP'de kayıtlı değil, chatOnlyTools; salt okuma).
-	if len(tools) != 83 /* v0.10.944 — 57 → 60: list_log_fields / list_metric_labels / compare_periods (CoSRE araştırma asistanı; üçü de viewer, REST eşleri /api/logs/fields, /api/metrics label okumaları ve servis RED kıyası kapısız) */ {
+	// 2026-12-29 — 83 → 84: find_db_table_usage (tablo adı → uygulama / bağlantı / çağrı sayısı; YALNIZ dış MCP, salt okuma; aynı veri /databases ve trace detayında viewer'a açık → MinRole "").
+	if len(tools) != 84 /* v0.10.944 — 57 → 60: list_log_fields / list_metric_labels / compare_periods (CoSRE araştırma asistanı; üçü de viewer, REST eşleri /api/logs/fields, /api/metrics label okumaları ve servis RED kıyası kapısız) */ {
 		t.Errorf("katalog %d tool — sayı değiştiyse tools.go başlığındaki sayımı, "+
 			"api/mcp_authz_test.go'daki duruş notunu, discovery_test.go'daki pini ve "+
 			"docs/runbooks/mcp-claude-code.md'yi de güncelle", len(tools))
