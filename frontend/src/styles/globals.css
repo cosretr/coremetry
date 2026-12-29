@@ -701,6 +701,18 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; } /* v0.10.93
    light → dark; the "Core" span keeps its explicit var(--brand) red. */
 #sidebar-header .title { font-weight: 800; font-size: 15px; letter-spacing: .02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 #nav { flex: 1; padding: 6px 0; overflow-y: auto; overflow-x: hidden; }
+/* Operatör: Windows'un kalın, oklu beyaz çubuğu koyu menüde sırıtıyordu. İnce,
+   oksuz tutamak; yalnız imleç ya da odak menüdeyken görünür. Standart
+   scrollbar-* yalnız ::-webkit-scrollbar bilmeyen tarayıcıda: Chromium'da
+   ikisi birlikte yazılırsa standart kazanır ve oklar geri gelir. */
+#nav { --nav-thumb: transparent; }
+#nav:hover, #nav:focus-within { --nav-thumb: color-mix(in srgb, var(--text) 30%, transparent); }
+#nav::-webkit-scrollbar { width: 8px; }
+#nav::-webkit-scrollbar-track { background: transparent; }
+#nav::-webkit-scrollbar-thumb { background: var(--nav-thumb); background-clip: padding-box; border: 2px solid transparent; border-radius: var(--radius-xs); }
+@supports not selector(::-webkit-scrollbar) {
+  #nav { scrollbar-width: thin; scrollbar-color: var(--nav-thumb) transparent; }
+}
 #nav a {
   display: flex; align-items: center; gap: 10px;
   padding: 8px 16px; color: var(--text2); font-size: 13px;
@@ -5889,7 +5901,7 @@ tbody td.tpm-more-cell { color: var(--text2); }
 .cm-md-list li.is-task { list-style: none; margin-left: -18px; }
 .cm-md-hr { border: 0; border-top: 1px solid var(--divider); margin: var(--sp-7) 0; }
 .cm-md-quote { margin: 0 0 var(--sp-5); padding: var(--sp-1) var(--sp-6); border-left: 3px solid var(--border-strong); color: var(--text2); }
-.cm-msg-ai code, .cm-callout code { font-family: var(--font-mono); font-size: .88em; padding: 1px 6px; border-radius: var(--radius-xs); background: var(--bg2); color: var(--text); border: 0; font-weight: 500; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.cm-msg-ai code, .cm-callout code { font-family: var(--font-mono); font-size: .92em; padding: 0; background: none; color: var(--text); border: 0; font-weight: 500; overflow-wrap: anywhere; }
 .cm-kbd { font-family: var(--font-mono); font-size: .82em; padding: 1px 6px; border-radius: var(--radius-xs); border: 1px solid var(--border-strong); border-bottom-width: 2px; background: var(--bg1); color: var(--text); white-space: nowrap; }
 /* "**Anahtar:** değer" tanım listesi */
 .cm-md-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-2) var(--sp-6); margin: 0 0 var(--sp-5); }
@@ -5959,12 +5971,14 @@ tbody td.tpm-more-cell { color: var(--text2); }
    err kırmızı · ent (servis-benzeri ad) nötr, kenarlıklı, link değil · kv anahtarı soluk · msg (tırnaklı mesaj) yumuşak zemin, çip değil ·
    dur (süre) tabular yarı-kalın. Tümü token; her temada --*-bg zeminleri üstünde okunur. */
 /* v0.10.2389 (operatör: "bazen çok mavi oluyor açıklamalar") — teknik çip NÖTR (zemin --bg2, metin --text); renk yalnız sapan değerde: hata kırmızı. Mavi yalnız bağlantıda. */
-code.cm-hl { font-family: var(--font-mono); font-size: .88em; padding: 1px 6px; border-radius: var(--radius-xs); background: var(--bg2); color: var(--text); border: 0; font-weight: 500; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-code.cm-hl.cm-hl-err { background: var(--err-bg); color: var(--err); }
-code.cm-hl.cm-hl-ent { background: var(--bg2); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+/* v1.0.12 (operatör: "Cosre cevapları da göz yoruyor. Uzun olması sorun değil karışık") — cümle içinde KUTU YOK: tek yazı tipi, tek boy; ad yarı-kalın,
+   yalnız hata adı kırmızı. Tırnaklı mesaj ve süre düz metin (tırnak zaten ayırıyor). Sınıflar durur; kod BLOKLARI değişmedi. */
+code.cm-hl { font-family: inherit; font-size: inherit; padding: 0; background: none; color: var(--text); border: 0; font-weight: 500; overflow-wrap: anywhere; }
+code.cm-hl.cm-hl-err { background: none; color: var(--err); }
+code.cm-hl.cm-hl-ent { font-weight: 600; }
+.cm-hl-msg code.cm-hl { font-weight: 400; }
 code.cm-hl-kv .cm-hl-k { color: var(--text2); font-weight: 400; }
-.cm-hl-msg { padding: 1px var(--sp-2); border-radius: var(--radius-xs); background: var(--warn-bg); color: var(--text); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.cm-hl-dur { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.cm-hl-dur { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Çağrı zinciri (ai/callChain.ts): ≥2 oklu satır sıralı adımlar; solda ray + nokta, hata işaretli adımın noktası kırmızı.
    Ok metni DOM'da durur (.cm-chain__sep görsel gizli) — seçip kopyalayınca özgün "a → b → c". */
 .cm-chain { list-style: none; margin: var(--sp-2) 0; padding: 0; }

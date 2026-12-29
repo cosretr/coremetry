@@ -117,6 +117,8 @@ export interface HeadInfo {
   fixedChip?: Ref;
   /** Tür ikonunun yerine (servis: klasik ServiceRuntimeBadge'in LanguageIcon'u); yoksa tür ikonu. */
   icon?: ReactNode;
+  /** Servis kataloğu etiketleri (sahip, SRE, nöbet, runbook …): eni değişken olduğu için düğmelerle değil bilgi satırında. */
+  catalog?: ReactNode;
   /** Klasik sayfanın başlık eylemleri (CoSRE'ye sor, alarm, sağlık kontrolü …) — aynı bileşenler. */
   actions?: ReactNode;
   /** v0.10.2501 — grubun EN SAĞINDA duran eylem (servis: "⋮ Traces", Open in'in yanında). */
@@ -215,13 +217,14 @@ export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: 
 export function HeadMeta({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string }) {
   const s = useS();
   return (
-    <div className="trio-eh__r2">
+    <div className={head.catalog ? 'trio-eh__r2 trio-eh__r2--cat' : 'trio-eh__r2'}>
       {!head.ownerInChip && <span><b>{s('h.owner')}</b>{head.owner || '—'}</span>}
       <span><b>{s('h.env')}</b>{env || s('h.allEnv')}</span>
       {!!head.clusters?.length && <span><b>{s('h.cluster')}</b><CappedList items={head.clusters} href={c => clusterHref(c, nav.keep.range)} /></span>}
       {!!head.namespaces?.length && <span><b>{s('f.ns')}</b><CappedList items={head.namespaces}
         href={head.clusters?.length === 1 ? ns => namespaceHref(head.clusters![0], ns, nav.keep.range) : undefined} /></span>}
       {head.status && <span><b>{s('h.status')}</b>{head.status}</span>}
+      {head.catalog}
       <Chips nav={nav} fixed={head.fixedChip} />
     </div>
   );

@@ -10278,6 +10278,8 @@ export const TR: Record<string, string> = {
   'ui.g.copyFunctionCode': "Fonksiyon kodunu kopyala",
   'ui.g.copyChannelCode': "Kanal kodunu kopyala",
   'ui.g.operation2': "OPERASYON",
+  'ui.g.estimateCandidates': "tahmin · {n} aday",
+  'ui.g.estimateOneCandidate': "tahmin · {n} aday",
   'ui.g.sourceAllReplicas': "source: tüm replikalar",
   'ui.g.theDistributedReadReturned0': "Distributed okuma bu trace için 0 span döndü; spanlar clusterAllReplicas ile tüm replikalardan toplandı. ClickHouse replikaları aynı veriyi taşımıyor — Admin → ClickHouse → Replika tutarlılığı.",
   'ui.g.selectionCleared': "Seçim temizlendi",

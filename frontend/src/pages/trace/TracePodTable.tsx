@@ -76,6 +76,7 @@ import {
 import { rowErrors, tracePodColsIn, TRACE_POD_COLS, TRACE_POD_RT_COLS, TRACE_POD_RT_STORAGE_KEY, TRACE_POD_STORAGE_KEY } from './tracePodCols';
 import { TraceRuntimeCell } from './TraceRuntimeCell';
 import { RT_CELLS, type RtCell, type RtCellState, type TraceMetricsView } from './traceRuntime';
+import { fmtPct } from '@/lib/format/percent';
 import { currentLang, t, t as tl, tf, useLang, type Lang } from '@/lib/i18n';
 import { Badge, IconButton, MenuItem, Popover, PopoverLinkItem, Tooltip } from '@/components/ui';
 import { copyToClipboard } from '@/lib/clipboard';
@@ -120,8 +121,8 @@ const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean)
 
 /** v0.10.968 — kritik yol yüzdesi; sıfırdan büyük ama %0,5 altı "<%1" (yuvarlama "%0" yalanı söylemesin). */
 function critPct(share: number): string {
-  if (share > 0 && share < 0.005) return '<%1';
-  return `%${Math.round(share * 100)}`;
+  if (share > 0 && share < 0.005) return `<${fmtPct(1, 0)}`;
+  return fmtPct(share * 100, 0);
 }
 
 function headTip(id: string, stepSec: number | null, lang: Lang = currentLang()): string | null {

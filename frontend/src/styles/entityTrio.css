@@ -19,7 +19,7 @@
 
 /* başlık */
 .trio-eh { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 6px; }
-.trio-eh__r1 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
+.trio-eh__r1 { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 24px; }
 .trio-eh__id { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 360px; }
 .trio-eh__ico { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text2); flex: none; }
 .trio-eh__ico .trio-ic { width: 18px; height: 18px; margin: 0; }
@@ -34,6 +34,7 @@
 /* v0.10.2501 — satır kırılsa da düğmeler sağa dayalı. */
 .trio-eh__act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
 .trio-eh__r2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--text2); font-size: var(--fs-sm); }
+.trio-eh__r2--cat { min-height: 30px; } /* etiketler sonradan gelir; sayfa zıplamasın */
 .trio-eh__r2 b { color: var(--text3); font-weight: 400; margin-right: 6px; }
 .trio-hd { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; font-size: var(--fs-sm); }
 .trio-hd i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text3); }

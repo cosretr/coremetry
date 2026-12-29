@@ -152,9 +152,11 @@ describe('pickTraceOperation', () => {
     const p = pickTraceOperation([], spans, LNX, dict);
     expect(p?.source).toBe('dictionary');
     if (p?.source !== 'dictionary') return;
-    expect(dictionaryOperationHint(p.candidates[0])).toBe('tahmin · 16 aday');
+    expect(dictionaryOperationHint(p.candidates[0], 'tr')).toBe('tahmin · 16 aday');
+    expect(dictionaryOperationHint(p.candidates[0], 'en')).toBe('estimate · 16 candidates');
+    expect(dictionaryOperationHint({ ...p.candidates[0], total: 1 }, 'en')).toBe('estimate · 1 candidate');
     const chip = readFileSync(resolve(__dirname, '../components/traces/OracleOperationChip.tsx'), 'utf8');
-    expect(chip).toContain('hint={dictionaryOperationHint(o)} hintTone="warn" hintTitle={title}');
+    expect(chip).toContain('hint={dictionaryOperationHint(o, lang)} hintTone="warn" hintTitle={title}');
     expect(chip).not.toContain('dictionaryOperationLabel');
   });
   it('ipucu metni kaynağı söyler', () => {

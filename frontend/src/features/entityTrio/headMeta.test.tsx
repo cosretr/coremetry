@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
-import { HeadMeta, type HeadInfo } from './frame';
+import { Header, HeadMeta, type HeadInfo } from './frame';
 import { trioNavFrom } from './nav';
 import { scopedClusters } from './model';
 
@@ -68,5 +68,19 @@ describe('başlık meta satırı', () => {
     expect(scopedClusters(['c-b', 'c-a', 'c-b', ''], [])).toEqual(['c-a', 'c-b']);
     expect(scopedClusters(['c-a', 'c-b'], [undefined, 'c-b'])).toEqual(['c-b']);
     expect(scopedClusters(['c-a', 'c-b'], ['c-pod', 'c-b'])).toEqual(['c-pod']);
+  });
+});
+
+describe('katalog etiketleri düğme grubunda değil', () => {
+  // Operatör 2026-12-29: ekip adı uzun serviste düğmeler alt satıra düşüyordu.
+  it('etiketler bilgi satırında, eylem grubu yalnız düğmeleri taşır', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const head: HeadInfo = { ...base, catalog: <i data-cat /> , actions: <i data-act /> };
+    act(() => { root!.render(<MemoryRouter><Header nav={nav} head={head} env="" /></MemoryRouter>); });
+    expect(host.querySelector('.trio-eh__r2 [data-cat]')).toBeTruthy();
+    expect(host.querySelector('.trio-eh__act [data-cat]')).toBeNull();
+    expect(host.querySelector('.trio-eh__act [data-act]')).toBeTruthy();
   });
 });

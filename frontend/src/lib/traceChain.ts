@@ -183,6 +183,34 @@ export function replaceTraceLogIds(s: string, idx: TraceEvidenceLogRef[] | undef
   return out.replace(/\(\s*\)/g, '').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.;:)])/g, '$1').trim();
 }
 
+/**
+ * v1.0.12 (operatör-bildirimli: "Cosre cevapları göz yoruyor … karışık") — satır kimliği "<saat> <servis>" olarak
+ * açılınca (sunucu ya da replaceTraceLogIds) model aynı adı bir kez daha yazıyordu: "20:53 a-svc satırında a-svc, …".
+ * Paragraftaki saatlerin hepsi TEK servise aitse ad bir kez kalır; farklı servisler varsa yalnız hemen ardından
+ * yinelenen ad düşer (hangi saatin kime ait olduğu kaybolmaz). Ek almış ad ("a-svc'deki") dokunulmaz.
+ */
+export function dropRepeatedLogService(s: string, idx: TraceEvidenceLogRef[] | undefined): string {
+  const names = [...new Set((idx ?? []).map(l => l.service).filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!s || !names.length) return s;
+  const alt = names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  // Saatin ardındaki ad: ardından boşluk + satır / kayıt / log / ve / ile geliyorsa düşürülebilir.
+  const re = new RegExp(`(\\d{2}:\\d{2}:\\d{2}[.,]\\d{3}) \\x60?(${alt})\\x60?(?=\\s+(?:satır|kayıt|kayd|log|ve\\s|ile\\s))`, 'g');
+  const all = [...s.matchAll(new RegExp(`\\d{2}:\\d{2}:\\d{2}[.,]\\d{3} \\x60?(${alt})(?![\\w-])`, 'g'))].map(m => m[1]);
+  if (!all.length) return s;
+  const single = new Set(all).size === 1;
+  const again = (rest: string, svc: string) => new RegExp(`^\\s+(?:satır|kayıt|kayd|log)\\S*\\s+\\x60?${svc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(rest);
+  const cut = (keepFirst: boolean) => {
+    let n = 0;
+    return s.replace(re, (m, clock: string, svc: string, at: number) => {
+      const first = n++ === 0;
+      if (again(s.slice(at + m.length), svc)) return clock;
+      return single && !(keepFirst && first) ? clock : m;
+    });
+  };
+  const out = cut(false);
+  return !single || new RegExp(`(?<![\\w-])(?:${alt})(?![\\w-])`).test(out) ? out : cut(true);
+}
+
 /** v0.10.2523 — model metninde eşli ters tırnak = satır içi kod; eşsiz ters tırnak atılır. */
 export interface InlinePart { code: boolean; v: string }
 export function inlineCodeParts(s: string): InlinePart[] {

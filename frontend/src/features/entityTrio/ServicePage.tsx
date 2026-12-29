@@ -370,11 +370,13 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
           red.win.p95Ms == null && red.win.avgMs != null ? { label: s('m.avg'), value: durText(red.win.avgMs, lang) } : { label: s('m.p95'), value: durText(red.win.p95Ms, lang) },
         ],
         stack, onStackOpen: () => setStackOpened(true),
+        // Ekip etiketlerinin eni servise göre değişir: düğme grubunda dururken bazı
+        // servislerde bütün düğmeleri alt satıra itiyordu (operatör, 2026-12-29).
+        catalog: <ServiceCatalogPill service={service} />,
         actions: (
           <>
             <Button type="button" variant="ghost" size="icon-sm" aria-label={s(pinned ? 'h.unpin' : 'h.pin')} title={s(pinned ? 'h.unpin' : 'h.pin')}
               aria-pressed={pinned} onClick={() => setPinned(toggleServicePin(service))}>{pinned ? '★' : '☆'}</Button>
-            <ServiceCatalogPill service={service} />
             <ServiceHealthcheckButton service={service} env={w.env} />
           </>
         ),
