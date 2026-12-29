@@ -102,6 +102,8 @@ type dashPanelSkip struct {
 	Title  string `json:"title"`
 	Reason string `json:"reason"` // duplicate | invalid | cap | size
 	Detail string `json:"detail,omitempty"`
+	// DetailMsg — Detail'in dil anahtarı (server_text.go); tanınmıyorsa yok.
+	DetailMsg *chstore.StdMsg `json:"detailMsg,omitempty"`
 }
 
 // dashPanelsResult — iki ucun yanıtı.
@@ -365,6 +367,9 @@ func dashMergePanels(current, incoming []json.RawMessage, strict bool, mkID func
 		seenID[id] = true
 		out = append(out, raw)
 		added++
+	}
+	for i := range skipped {
+		skipped[i].DetailMsg = serverTextMsg(skipped[i].Detail)
 	}
 	return out, added, skipped
 }

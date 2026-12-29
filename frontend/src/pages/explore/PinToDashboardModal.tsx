@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui';
 import { Button } from '@/components/ui/Button';
 import { Field, SelectField } from '@/components/ui/Field';
 import { Spinner } from '@/components/Spinner';
+import { serverText } from '@/lib/serverText';
 import { dashboardHref } from '@/lib/dashboardHref';
 import { useT, t, useLang } from '@/lib/i18n';
 import type { DashboardPanelSkip, Panel } from '@/lib/types';
@@ -96,10 +97,11 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
         <div style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="pin-done">
           <span>{tr('dash.addFromChat.added').replace('{n}', String(done.added))}: <b>{done.name}</b></span>
           {done.skipped.length > 0 && (
+            // Sohbetten açıldıysa sunucu cümlesi Türkçe kalır (CoSRE kuralı).
             <ul className="cell-hint" style={{ margin: 0, paddingLeft: 16 }} data-testid="pin-skipped">
               {done.skipped.map((s, i) => (
                 <li key={i}>
-                  {s.title || '—'} — {tr(`dash.addFromChat.skip.${s.reason}`)}{s.detail ? ` (${s.detail})` : ''}
+                  {s.title || '—'} — {tr(`dash.addFromChat.skip.${s.reason}`)}{s.detail ? ` (${serverText(s.detail, s.detailMsg, origin ? 'tr' : lang)})` : ''}
                 </li>
               ))}
             </ul>

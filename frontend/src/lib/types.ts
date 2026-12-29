@@ -7495,7 +7495,7 @@ export interface DashboardPanelsRequest {
    *  audit satırına girer (panolar paylaşılan; kim hangi konuşmadan ekledi). Explore göndermez. */
   origin?: { conversation?: string; exchangeId?: string };
 }
-export interface DashboardPanelSkip { title: string; reason: 'duplicate' | 'invalid' | 'cap' | 'size' | string; detail?: string }
+export interface DashboardPanelSkip { title: string; reason: 'duplicate' | 'invalid' | 'cap' | 'size' | string; detail?: string; detailMsg?: StdMsg }
 export interface DashboardPanelsResult { id: string; name: string; added: number; skipped: DashboardPanelSkip[]; href: string }
 
 // ── Profiling ────────────────────────────────────────────────────────────────

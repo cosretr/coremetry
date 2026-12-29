@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/devops"
@@ -49,6 +50,7 @@ func TestServerTextDefsMatchSource(t *testing.T) {
 	dyn := map[string]bool{
 		"err.metricSource": true, "red.missing": true, "red.missingTried": true,
 		"oc.colManyMore": true, "tl.looseSpan": true, "tl.loose": true, "tl.foundSpan": true,
+		"err.logExc": true, "err.scopedRead": true, "err.podsFormat": true, "err.podsName": true, "err.podsNameMax": true, "err.podsNsMax": true, "err.podsMax": true, "err.podsNone": true,
 		"red.status5xx": true, "red.statusSpan": true, "red.statusGrpc": true, "red.statusAbsent": true, "red.statusFail": true,
 	}
 	seen := map[string]bool{}
@@ -277,6 +279,173 @@ func TestServerTextCoversProducers(t *testing.T) {
 	}
 	if n < 40 {
 		t.Fatalf("yalnız %d cümle bulundu — tarama üreticileri görmüyor", n)
+	}
+}
+
+// requestErrorSkip — TestServerTextCoversRequestErrors'ın kapsam dışı dosyaları.
+// Yeni bir dosya buraya ancak nedeni bu listelerden biriyse eklenir.
+var requestErrorSkip = struct{ prefixes, files []string }{
+	// CoSRE + MCP (ürün kuralı: Türkçe kalır) ve yönetim ekranları.
+	prefixes: []string{"admin_", "ai_", "answer_", "auth_", "chat_", "clickhouse_", "copilot_", "cosre_", "explain_", "guided_", "mcp_", "ml_", "opamp_", "rag", "sre_", "wiki"},
+	files: []string{
+		// CoSRE: cümle yalnız sohbette ya da CoSRE ucunda görünür.
+		"downstream_red.go", "metric_chart_validate.go", "problem_notes.go", "resource_bundle.go", "runbook_update.go",
+		// Yönetim ayarları ve yönetici uçları.
+		"announcement.go", "anomaly_tracked.go", "api.go", "argocd_settings_routes.go", "correlation_link.go", "entity_routes.go",
+		"entity_view_settings.go", "logs_search_settings.go", "metric_exclusions.go", "ml.go", "oracle_live_preview.go", "oracle_subject_coverage.go",
+		"promql_console_settings.go", "rollouts_v2_probe.go", "schema_catalog.go", "spool_actions.go", "thanos_identity.go",
+		"trace_root_def_settings.go", "user_directory.go",
+		// Tablonun kendisi.
+		"server_text.go",
+	},
+}
+
+// requestErrorKnown — kapsamdaki dosyalarda bilerek anahtarsız cümleler.
+var requestErrorKnown = map[string]string{
+	"geçersiz JSON ya da gövde çok büyük: x":                          "yönetici: iş kodu içe aktarma",
+	"mode: merge ya da replace":                                       "yönetici: iş kodu içe aktarma",
+	"içe aktarılacak satır yok":                                       "yönetici: iş kodu içe aktarma",
+	"en çok x satır (gelen x)":                                        "yönetici: iş kodu içe aktarma",
+	"x=x geçersiz — beklenen x":                                       "çalışma anında birleşir: err.metricSource (TestErrorBodyKeepsText)",
+	"ayar deposu bağlı değil":                                         "yönetici: rollouts ayarı",
+	"gzip: hijack desteklenmiyor":                                     "istemciye yazılmaz",
+	"durum kırılımı satır tavanına çarptı":                            "çağıran durumsuz sorguya düşer; not metninde neden olarak geçer",
+	"rootcause bubbleup: tarama yuvaları dolu (bekleme süresi doldu)": "alt okuma yumuşak düşer, yalnız log",
+	"log exception groups okunamadı":                                  "nedenle birleşir: err.logExc (TestRequestErrorMsgs)",
+	"ortam / cluster süzgeçli okuma başarısız":                        "nedenle birleşir: err.scopedRead (TestRequestErrorMsgs)",
+}
+
+// requestErrorTR — cümle Türkçe mi (İngilizce hatalar anahtarsız kalır).
+var requestErrorTR = regexp.MustCompile(`(?i)[çğışöü]|(^|[^\w.\-/])(beklen\w+|bilin\w+|desteklenm\w+|zorunlu|gerekli|parametre\w*|yok|olamaz|olabilir|sorgu\w*|kimlik|karakter|hata\w*|girin|dolu|doldu|en az|ya da|veya|tekrar|bozuk|ister|negatif)\b`)
+
+// internal/api'nin yazdığı istek hataları: writeJSONError / writePromQLError
+// metni, errors.New ve fmt.Errorf cümlesi, `bad(…)` kısayolu, bir de hatayı
+// dize olarak döndüren doğrulayıcılar. Tabloda yoksa burası kırılır.
+func TestServerTextCoversRequestErrors(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Hatayı `string` döndüren doğrulayıcılar (dönüş ifadeleri taranır).
+	returns := map[string]bool{"alertRuleSeriesUnsupported": true, "parseExternalCommon": true, "parseExternalHost": true, "parseExternalPaths": true,
+		"normalizeProblemVerdictInput": true, "logsEntityFilter": true}
+	skip := map[string]bool{}
+	for _, f := range requestErrorSkip.files {
+		if _, err := os.Stat(f); err != nil {
+			t.Errorf("kapsam dışı listede olmayan dosya: %s", f)
+		}
+		skip[f] = true
+	}
+	verb := regexp.MustCompile(`%[+#]?[.\d]*[a-z]`)
+	seenReturns, used, n := map[string]bool{}, map[string]bool{}, 0
+files:
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") || skip[f] {
+			continue
+		}
+		for _, p := range requestErrorSkip.prefixes {
+			if strings.HasPrefix(f, p) {
+				continue files
+			}
+		}
+		fset := token.NewFileSet()
+		af, err := parser.ParseFile(fset, f, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check := func(e ast.Expr, prefix string) {
+			s := prefix + verb.ReplaceAllString(strings.TrimPrefix(serverTextSample(e), "%w: "), "x")
+			if !requestErrorTR.MatchString(s) {
+				return
+			}
+			n++
+			if requestErrorKnown[s] != "" {
+				used[s] = true
+				return
+			}
+			if errorTextMsg(s) == nil {
+				t.Errorf("%s: tabloda yok: %q", fset.Position(e.Pos()), s)
+			}
+		}
+		for _, d := range af.Decls {
+			fn, _ := d.(*ast.FuncDecl)
+			ast.Inspect(d, func(nd ast.Node) bool {
+				switch v := nd.(type) {
+				case *ast.ReturnStmt:
+					if fn != nil && returns[fn.Name.Name] {
+						seenReturns[fn.Name.Name] = true
+						for _, e := range v.Results {
+							check(e, "")
+						}
+					}
+				case *ast.CallExpr:
+					name, pkg := "", ""
+					switch c := v.Fun.(type) {
+					case *ast.Ident:
+						name = c.Name
+					case *ast.SelectorExpr:
+						name = c.Sel.Name
+						if x, ok := c.X.(*ast.Ident); ok {
+							pkg = x.Name
+						}
+					}
+					switch {
+					case (name == "writeJSONError" || name == "writePromQLError") && len(v.Args) == 3:
+						check(v.Args[2], "")
+					case pkg == "errors" && name == "New", pkg == "fmt" && name == "Errorf", name == "notFoundf":
+						check(v.Args[0], "")
+					case name == "bad" && len(v.Args) > 0:
+						prefix := ""
+						if f == "trace_pod_metrics.go" { // bad() öneki kendisi ekler
+							prefix = "pods: "
+						}
+						check(v.Args[0], prefix)
+					}
+				}
+				return true
+			})
+		}
+	}
+	for f := range returns {
+		if !seenReturns[f] {
+			t.Errorf("doğrulayıcı bulunamadı: %s", f)
+		}
+	}
+	for s := range requestErrorKnown {
+		if !used[s] {
+			t.Errorf("artık üretilmeyen bilinen cümle: %q", s)
+		}
+	}
+	if n < 100 {
+		t.Fatalf("yalnız %d cümle bulundu — tarama üreticileri görmüyor", n)
+	}
+}
+
+// Çalışma anında birleşen ya da gerçek doğrulayıcıdan gelen istek hataları.
+func TestRequestErrorMsgs(t *testing.T) {
+	_, podsErr := parseTracePodRefs("tek")
+	_, _, badSig := normalizeProblemVerdictInput(problemVerdictInput{Signature: "x"}, "u", time.Now())
+	_, _, badReason := normalizeProblemVerdictInput(problemVerdictInput{Signature: "p:r1", Verdict: "noise", Reason: "zzz"}, "u", time.Now())
+	for _, c := range []struct{ text, want string }{
+		{errors.Join(errLogExcFailed, errors.New("dial tcp: refused")).Error(), "err.logExc"},
+		{errors.Join(errLogExcFailed, errors.New("boş cevap")).Error(), "err.logExc"},
+		{fmt.Errorf("%w: %w", errScopedRead, errors.New("http 502")).Error(), "err.scopedRead"},
+		{podsErr.Error(), "err.podsFormat"},
+		{badSig, "err.verdictSig"},
+		{badReason, "err.verdictReason"},
+		{validateColumnModel(columnModelBody{V: 1, Order: []string{"a"}, Sig: strings.Repeat("s", 200)}).Error(), "err.maxLong"},
+		{"gövde 16 KiB'ı aşamaz", "err.bodyKiB"},
+		{"entity id çok uzun", "err.entityIdMax"},
+		{"metin en çok 4096 bayt", "err.rcTextMax"},
+		{"host en çok 255 bayt", "err.maxBytes"},
+	} {
+		if got := msgKeys(errorTextMsg(c.text)); got != c.want {
+			t.Errorf("%s, beklenen %s (%q)", got, c.want, c.text)
+		}
+	}
+	_, _, skipped := dashMergePanels(nil, []json.RawMessage{json.RawMessage(`{"type":"yok"}`)}, false, func() string { return "a" })
+	if len(skipped) != 1 || skipped[0].Detail != `bilinmeyen panel türü "yok"` || msgKeys(skipped[0].DetailMsg) != "err.dashType" {
+		t.Errorf("atlanan panel anahtarı: %+v", skipped)
 	}
 }
 

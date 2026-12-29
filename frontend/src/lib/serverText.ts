@@ -18,7 +18,7 @@ const TR_WORD = new RegExp('(?:^|[^\\w.\\-/])(?:' + [
   'beklen\\w+', 'bilin\\w+', 'desteklenm\\w+', 'zorunlu', 'gerekli', 'parametre\\w+', 'yok', 'geldi', 'olamaz', 'olabilir',
   'gelecekte', 'sorgu\\w*', 'katalogda', 'deposu', 'terim\\w*', 'alan', 'kimlik', 'karakter', 'kesildi', 'uzak', 'eksik', 'hata\\w*',
   'girin', 'silin', 'ekleyin', 'deneyin', 'doldu', 'yeniden', 'tekrar', 'sadece', 'seri(?:si)?', 'veri(?:si)?', 'kod', 'ailesinde',
-  'ya da', 'en (?:az|fazla)',
+  'ya da', 'ister', 'en (?:az|fazla)',
 ].join('|') + ')(?![\\w\\-/])', 'i');
 export function looksTurkish(text: string): boolean {
   return TR_LETTER.test(text) || TR_WORD.test(text);
@@ -35,6 +35,27 @@ export function serverText(text: string | undefined | null, msg: StdMsg | undefi
 /** Dizi notlar: msgs[i] ↔ texts[i]. */
 export function serverTexts(texts: string[] | undefined | null, msgs: (StdMsg | null)[] | undefined | null, lang: Lang = currentLang()): string[] {
   return (texts ?? []).map((x, i) => serverText(x, msgs?.[i], lang) ?? x);
+}
+
+/**
+ * CoSRE (ve MCP) uçları: hata metni İngilizce arayüzde de Türkçe kalır. Sunucu
+ * hata yazıcısı ortak olduğu için ayrım yoldan yapılır; adında CoSRE geçmeyen
+ * üç uç (sohbetten pano, probleme not, problem kartı) yalnız CoSRE'nindir.
+ */
+const COSRE_PATH = new RegExp('^/api/(?:' + [
+  '(?:ai|copilot|cosre|insight|mcp|rag|sre)',
+  'settings/(?:ai|mcp-servers|sre)',
+  'admin/cosre(?:-v2)?',
+  'dashboards/from-chat',
+  'problems/[^/?]+/(?:insight|notes)',
+].join('|') + ')(?=[/?]|$)');
+export function isCosrePath(path: string): boolean {
+  return COSRE_PATH.test(path);
+}
+
+/** İstek hatasının gövdesi (`path` = API_BASE'siz yol): CoSRE'de Türkçe, başka uçta arayüz dilinde. */
+export function requestErrorBody(path: string, body: string): string {
+  return localizeErrorBody(body, isCosrePath(path) ? 'tr' : currentLang());
 }
 
 /**

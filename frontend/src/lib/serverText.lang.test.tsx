@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { DashboardTemplate, HttpEnvScope, MetricResultMeta, Panel, StdMsg } from './types';
 import { stdMsgText } from './problemStandardView';
-import { localizeErrorBody, looksTurkish, serverText, serverTexts } from './serverText';
+import { isCosrePath, localizeErrorBody, looksTurkish, requestErrorBody, serverText, serverTexts } from './serverText';
 import { seedDescription, seedPanels } from './dashboardSeedText';
 import seed from './dashboardSeedText.json';
 import { metricNoticeLines } from './metricMeta';
@@ -34,7 +34,8 @@ describe('katalog', () => {
       for (const [, n] of d.tr.matchAll(/‹(\w+)›/g)) args[n] = n.endsWith('M') ? { k: 'fc.flat' } : `<${n}>`;
       const en = stdMsgText({ k: d.k, a: args }, 'en');
       expect(en, d.k).toBeTruthy();
-      expect(en, d.k).not.toMatch(/[{}]\w/);
+      // Çözülmemiş yer tutucu {ad}; söz dizimi örneği ({…}, {__name__="…"}, {service,name}) serbest.
+      expect(en, d.k).not.toMatch(/\{\w+\}/);
       expect(en!.replace(/metricsrc=vm/g, ''), d.k).not.toMatch(TR_CHARS);
       // Sunucunun taşıdığı hiçbir değer (ad, sayı, neden) EN metinde kaybolmaz.
       for (const [n, v] of Object.entries(args)) expect(en, `${d.k}.${n}`).toContain(typeof v === 'string' ? v : 'flat');
@@ -104,6 +105,41 @@ describe('hata gövdesi', () => {
     await expect(api.rollouts({ from: 1, to: 2 })).rejects.toThrow('HTTP 400: {"error":"metricsrc=vm — VictoriaMetrics is not configured');
     m.lang = 'tr';
     await expect(api.rollouts({ from: 1, to: 2 })).rejects.toThrow(`HTTP 400: ${JSON.stringify({ error: VM_OFF })}`);
+  });
+});
+
+describe('CoSRE yolları Türkçe kalır', () => {
+  const TR = 'geçersiz JSON: EOF';
+  const body = JSON.stringify({ error: TR, errorMsg: { k: 'err.badJson', a: { d: 'EOF' } } });
+  const reply = () => vi.stubGlobal('fetch', async () => new Response(body, { status: 400 }));
+  it('EN arayüz: CoSRE ucunda Türkçe, başka uçta İngilizce; anahtar gövdede kalmaz', () => {
+    expect(requestErrorBody('/api/ai/rules', body)).toBe(JSON.stringify({ error: TR }));
+    expect(requestErrorBody('/api/rollouts?from=1', body)).toBe(JSON.stringify({ error: 'invalid JSON: EOF' }));
+    m.lang = 'tr';
+    expect(requestErrorBody('/api/rollouts?from=1', body)).toBe(JSON.stringify({ error: TR }));
+  });
+  it('yol ayrımı', () => {
+    for (const p of ['/api/copilot/explain-log', '/api/copilot/operation-search?q=x', '/api/ai/rules/r1', '/api/cosre/v2/briefing', '/api/insight/anomaly/a?windowSec=60',
+      '/api/sre/status', '/api/mcp', '/api/rag/config', '/api/settings/ai', '/api/settings/ai/key-reveal', '/api/settings/mcp-servers/test', '/api/settings/sre',
+      '/api/admin/cosre-v2', '/api/admin/cosre/signal-weights', '/api/dashboards/from-chat', '/api/problems/p%2F1/notes', '/api/problems/p1/insight']) expect(isCosrePath(p), p).toBe(true);
+    for (const p of ['/api/rollouts', '/api/problems/p1', '/api/problems/p1/affected', '/api/problems?x=/api/ai/', '/api/settings/airflow', '/api/dashboards/d1/panels',
+      '/api/dashboards/from-template', '/api/settings/thanos', '/api/services/insight']) expect(isCosrePath(p), p).toBe(false);
+  });
+  it('istek, açıklama akışı, kart akışı ve dosya indirme aynı ayrımı kullanır', async () => {
+    reply();
+    const tr = `HTTP 400: ${JSON.stringify({ error: TR })}`;
+    await expect(api.cosreRules()).rejects.toThrow(tr);
+    await expect(api.insight('slow-query', 'x', { onDelta: () => {} })).rejects.toThrow(tr);
+    await expect(api.runbookUpdateSuggestion('e1', { onDelta: () => {} })).rejects.toThrow(tr);
+    await expect(api.aiEvalsetExport()).rejects.toThrow(tr);
+    await expect(api.exportConfig()).rejects.toThrow('HTTP 400: {"error":"invalid JSON: EOF"}');
+  });
+});
+
+describe('söz dizimi örnekleri', () => {
+  it('EN metin Türkçedeki ayraçları korur', () => {
+    expect(stdMsgText({ k: 'err.matchName' }, 'en')).toContain('http_server_request_duration_seconds_count{…} or {__name__="…"}');
+    expect(stdMsgText({ k: 'req.navPath', a: { d: 'EOF' } }, 'en')).toBe('path: JSON [{service,name}] is expected: EOF');
   });
 });
 

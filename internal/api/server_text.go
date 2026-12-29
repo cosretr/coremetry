@@ -18,7 +18,11 @@ package api
 // Biçim: ‹ad› = ham argüman. Adı M ile biten argüman iç cümledir (o da
 // tablodan çözülür). ‹cls› = tek sözcük (sınıf ya da parametre adı). ‹x› =
 // dış hata: tanınan bir cümleyse çevrilir ("xM" gider), değilse ham kalır;
-// tanınmayan Türkçe metin taşıyorsa bütün cümle anahtarsız kalır. Kapsam dışı: CoSRE, MCP, yönetim ekranları, bildirim.
+// tanınmayan Türkçe metin taşıyorsa bütün cümle anahtarsız kalır.
+//
+// Kapsam dışı: CoSRE, MCP, yönetim ekranları, bildirim. Hata yazıcıları ortak
+// olduğu için bu uçlar da genel bir cümlede (geçersiz JSON …) anahtar alabilir;
+// CoSRE yollarında Türkçe metni istemci korur (serverText.ts isCosrePath).
 
 import (
 	"regexp"
@@ -358,6 +362,66 @@ var serverTextDefs = []serverTextDef{
 	{"dv.searchParse", "kod arama yanıtı çözümlenemedi: ‹x›"},
 	{"dv.body", "yanıt gövdesi okunamadı: ‹x›"},
 	{"dv.refs", "refs yanıtı çözümlenemedi: ‹x›"},
+	// ── öteki istek hataları (TestServerTextCoversRequestErrors tarar) ──
+	{"err.logExc", "log exception groups okunamadı\n‹x›"},
+	{"err.emptyReply", "boş cevap"},
+	{"err.scopedRead", "ortam / cluster süzgeçli okuma başarısız: ‹x›"},
+	{"err.ruleMissing", "kural bulunamadı"},
+	{"err.ruleLog", "log sorgusu kuralı — metrik dizisi yok"},
+	{"err.ruleWatcher", "watcher kuralı — metrik dizisi yok"},
+	{"err.ruleTarget", "hedefli kural — metrik dizisi yok"},
+	{"err.ruleWindow", "kuralın penceresi yok"},
+	{"err.bizMax", "en çok ‹n› kod çözülür"},
+	{"err.bizPair", "c biçimi: channel:KOD ya da function:KOD"},
+	{"err.bizKind", "kind: channel ya da function"},
+	{"err.stackMax", "stack çok uzun (‹n› bayt, tavan ‹m›)"},
+	{"err.beforeNs", "before unix ns olmalı"},
+	{"err.beforeId", "beforeId geçersiz"},
+	{"err.badCursor", "geçersiz imleç"},
+	{"err.entityIdMax", "entity id çok uzun"},
+	{"err.entityWindow", "entity kapsamı zaman penceresi ister (from < to)"},
+	{"err.entityWindowMax", "entity kapsamının penceresi en çok 7 gün"},
+	{"err.entityConflict", "service ve entity kapsamı çelişiyor"},
+	{"err.entityWorkload", "iş yükünün servisi çözülemedi (span görülmedi)"},
+	{"err.entityCluster", "cluster'ın tek bir span cluster değeri yok"},
+	{"err.msgSet", "set parametresi geçersiz: ‹v›"},
+	{"err.histStatus", "status ok ya da error olmalı"},
+	{"err.histNegative", "sayılar negatif olamaz"},
+	{"err.fromToNs", "from/to (unix ns) zorunlu ve from < to olmalı"},
+	{"err.instantVm", "instant=1 yalnız VictoriaMetrics kaynağında (metricsrc=vm)"},
+	{"err.prefStore", "tercih deposu bağlı değil"},
+	{"err.bodyKiB", "gövde ‹n› KiB'ı aşamaz"},
+	{"err.prefSmp", "smp ‹n› olmalı"},
+	{"err.prefOrder", "order 1-‹n›, hidden 0-‹m› giriş olmalı"},
+	{"err.prefColumn", "geçersiz kolon kimliği ‹v›"},
+	{"err.tourVersion", "version 1-65536 olmalı"},
+	{"err.verdictSig", "signature geçersiz: p: (alarm kuralı), e: (exception grubu) ya da a: (anomali) önekiyle başlamalı"},
+	{"err.verdictNoise", "verdict 'real', 'noise' ya da boş (kaldır) olmalı"},
+	{"err.verdictReason", "reason geçersiz: ‹v› ya da boş olmalı"},
+	{"err.verdictOther", "reason 'other' bir not (note) ister"},
+	{"err.verdictPermanent", "permanent (kalıcı gizleme) yalnız yönetici"},
+	{"err.resultType", "beklenmeyen sonuç türü ‹v›"},
+	{"err.navDepth", "path en çok ‹n› halka"},
+	{"err.navOrphan", "path: yetim işareti yalnız ilk halkada ve adsız"},
+	{"err.navStep", "path halkası: service ve name gerekli (≤‹n› bayt)"},
+	{"err.navSample", "path: örnek için grup halkası gerekli"},
+	{"err.podsFormat", "pods: ‹v› ns/pod biçiminde değil"},
+	{"err.podsName", "pods: ‹v› içinde pod adı boş"},
+	{"err.podsNameMax", "pods: pod adı en çok ‹n› karakter"},
+	{"err.podsNsMax", "pods: namespace en çok ‹n› karakter"},
+	{"err.podsMax", "pods: istek başına en çok ‹n› pod"},
+	{"err.podsNone", "pods: en az bir ns/pod gerekli"},
+	{"err.listShape", "problem listesi beklenmeyen biçimde döndü"},
+	{"err.listRows", "problem listesi satırsız döndü"},
+	{"err.dashPanels", "pano en çok ‹n› panel taşır"},
+	{"err.dashSize", "pano gövdesi 512 KiB tavanını aşardı"},
+	{"err.dashJson", "panel JSON nesnesi değil"},
+	{"err.dashType", "bilinmeyen panel türü ‹v›"},
+	{"err.dashConfig", "panel config okunamadı: ‹d›"},
+	{"err.dashQuery", "sorgu boş"},
+	{"err.dashAgg", "spanmetric paneli agg ister"},
+	{"err.maxLong", "‹cls› çok uzun"},
+	{"err.maxBytes", "‹cls› en çok ‹n› bayt"},
 	// ── Türkçeye özgü harf taşımayan istek hataları ──
 	{"req.param", "‹cls› parametresi zorunlu"},
 	{"req.destination", "system ve destination parametreleri zorunlu"},
