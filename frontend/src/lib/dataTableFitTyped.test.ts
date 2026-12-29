@@ -36,8 +36,8 @@ describe('Services — dört genişlik', () => {
   it('tabanlar beklenen', () => {
     const { inputs } = servicesFit(true, 1018);
     const f = Object.fromEntries(inputs.map(c => [c.id, c.floor]));
-    expect(f).toEqual({ name: 269, problems: 85, spanCount: 81, errorRate: 169, avg: 95, p50: 95, p99: 95, p99Delta: 74, apdex: 68, lastDeploy: 146, team: expect.any(Number), lastSeen: expect.any(Number) });
-    expect(inputs.find(c => c.id === 'name')!.pref).toBe(280); // beyan 280 metin pref'i
+    expect(f).toEqual({ name: 269, problems: 85, spanCount: 81, errorRate: 176, avg: 95, p50: 95, p99: 95, p99Delta: 74, apdex: 68, lastDeploy: 146, team: expect.any(Number), lastSeen: expect.any(Number) });
+    expect(inputs.find(c => c.id === 'name')!.pref).toBe(345); // prefPx; taban (269) yükselmez, sütun düşürmez
   });
 
   for (const [vw, px] of WIDTHS.slice(1)) {

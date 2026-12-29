@@ -17,6 +17,7 @@
 // Range is the SINGLE-source-of-truth via useUrlRange; timeRangeToNs(range)
 // only ever runs inside a useMemo([range]) (the v0.5.184 trap).
 
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, Suspense, Fragment, lazy } from 'react';
 import { ownedParamSig, nextUrlRemountKey, type UrlKeyState } from '@/lib/urlRemountKey';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
@@ -2118,9 +2119,6 @@ function AggregateTable({ agg, groupBy, dt, onDrill, state }: {
           <DataTableHead dt={dt} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...state} /> : dt.sortedRows.map(a => {
-              // v0.10.922 (sade palet adım 1) — K5: %0 hata sağlıklı hâl → nötr
-              // b-gray (eskiden yeşil b-ok); renk yalnız sapmada (warn/err).
-              const errCls = a.errorRate > 5 ? 'b-err' : a.errorRate > 0 ? 'b-warn' : 'b-gray';
               const drillable = a.withRawAvailable ?? a.traceCount;
               const missingRaw = a.traceCount - drillable;
               return (
@@ -2140,7 +2138,7 @@ function AggregateTable({ agg, groupBy, dt, onDrill, state }: {
                     )}
                   </td>
                   <td className="num" title={tl('tracesP.agg.perMinTip', lang)}>{fmtPerMin(a.perMin)}</td>
-                  <td className="num"><span className={`badge ${errCls}`}>{fmtPct(a.errorRate, 2)}</span></td>
+                  <td className="num"><ErrRate pct={a.errorRate}>{fmtPct(a.errorRate, 2)}</ErrRate></td>
                   <td className="num">{fmtMs(a.avgMs)}</td>
                   <td className="num">{fmtMs(a.p50Ms)}</td>
                   <td className="num">{fmtMs(a.p95Ms)}</td>

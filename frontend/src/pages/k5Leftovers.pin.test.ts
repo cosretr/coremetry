@@ -65,9 +65,9 @@ describe('v0.10.929 — eşikler aynı, yalnız sağlıklı dal nötr', () => {
   });
   it('endpoint + db hata oranı rozetleri', () => {
     const ep = code(read('./endpoints/detailSections.tsx'));
-    expect(ep.match(/r\.errorRate >= 5 \? 'b-err' : r\.errorRate >= 1 \? 'b-warn' : 'b-gray'/g)?.length).toBe(2);
+    expect(ep.match(/<ErrRate pct=\{r\.errorRate\}>/g)?.length).toBe(2);
     expect(code(read('./databases/detailSections.tsx')))
-      .toContain("c.errorRate > 5 ? 'b-err' : c.errorRate > 0 ? 'b-warn' : 'b-gray'");
+      .toContain('<ErrRate pct={c.errorRate}>');
   });
   // v0.10.2488 (entity tutarlılık dilim 4, Karar A2) — başlık noktası tek
   // HealthDot'tan, yalnız açık Problem'den (hata oranı eşiği kalktı). Nötr

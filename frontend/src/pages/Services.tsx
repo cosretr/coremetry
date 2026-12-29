@@ -8,6 +8,7 @@ import { sparkIsMetric } from '@/lib/servicesMetricRed';
 import { useTableNav } from '@/lib/useTableNav';
 import { t, tf, useLang, useT } from '@/lib/i18n';
 import { fmtNum } from '@/lib/utils';
+import { count } from '@/lib/format/number';
 import { encodeRange, encodeFilters, buildQuery } from '@/lib/urlState';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -158,7 +159,7 @@ function ServicesResultCount({ shown, total }: { shown: number; total: number | 
   return (
     <span>
       {total != null
-        ? tf('services.pager.total', lang, { n: fmtNum(total) })
+        ? tf('services.pager.total', lang, { n: count(total, lang) })
         : tf('services.pager.page', lang, { n: shown })}
     </span>
   );

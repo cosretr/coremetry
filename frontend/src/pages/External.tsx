@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useQueries, useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -70,7 +71,7 @@ function extCols(lang: Lang): ColumnDef<ExternalRow>[] {
     { id: 'host',      label: t('outb.col.host', lang),     sortValue: r => r.display || r.host, naturalDir: 'asc', flex: true, minWidth: 280, mono: true, priority: 1 },
     { id: 'calls',     label: t('extd.col.calls', lang),    sortValue: r => r.calls,     numeric: true, width: 96, minWidth: 90, priority: 2 },
     { id: 'rpm',       label: t('extd.tile.reqMin', lang),  sortValue: r => r.calls,     numeric: true, width: 84, minWidth: 78, priority: 3 },
-    { id: 'errorRate', label: t('extd.col.errRate', lang),  sortValue: r => r.errorRate, numeric: true, width: 80, minWidth: 74, priority: 2,
+    { id: 'errorRate', label: t('extd.col.errRate', lang),  sortValue: r => r.errorRate, numeric: true, width: 80, headPx: 88, minWidth: 74, priority: 2,
       tone: r => errorTone(r.errorRate) ?? 'faint' },
     { id: 'avgMs',     label: t('extd.col.avg', lang),      sortValue: r => r.avgMs,     numeric: true, width: 80, minWidth: 74, priority: 3 },
     { id: 'p50Ms',     label: 'P50 ms',                     sortValue: r => r.p50Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
@@ -302,7 +303,7 @@ export default function ExternalPage() {
                   );
                 case 'calls': return count(r.calls, lang);
                 case 'rpm': return fixed(r.calls / windowMin, 1, lang);
-                case 'errorRate': return fixed(r.errorRate, 2, lang);
+                case 'errorRate': return <ErrRate pct={r.errorRate}>{fixed(r.errorRate, 2, lang)}</ErrRate>;
                 case 'avgMs': return fixed(r.avgMs, 1, lang);
                 case 'p50Ms': return r.p50Ms ? fixed(r.p50Ms, 0, lang) : null;
                 case 'p95Ms': return r.p95Ms ? fixed(r.p95Ms, 0, lang) : null;

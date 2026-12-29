@@ -56,16 +56,15 @@ describe('v0.10.929 — sağlıklı durum nötr (yeşil yok)', () => {
     });
   }
 
-  it('hata oranı %0 rozetleri gri (ok değil)', () => {
+  it('hata oranı hücresi ortak ErrRate (kendi eşiği yok)', () => {
     for (const f of ['components/DependenciesTable.tsx', 'features/dependencies/CallerSection.tsx', 'features/dependencies/DetailDrawer.tsx']) {
       const s = code(f);
-      expect(s).not.toMatch(/errCls = [^;]*'ok';/);
-      expect(s).toMatch(/errCls = [^;]*'gray';/);
+      expect(s).toMatch(/<ErrRate pct=\{\w\.errorRate\}/);
+      expect(s).not.toMatch(/errCls = /);
     }
     const t = code('components/DependenciesTable.tsx');
-    // v0.10.929 — trend çipi satırın Err% eşikleriyle AYNI (>5 err, >0 warn);
-    // >1'e geri kayarsa 0<err≤1 satırda amber, çipte gri olur.
-    expect(t).toMatch(/trend\.curErrorRate > 5 \? 'err'\s*:\s*trend\.curErrorRate > 0 \? 'warn'\s*:\s*'gray'/);
+    // Trend çipi satırın Err% hücresiyle AYNI eşikten (errorTone: ≥5 err, ≥1 warn).
+    expect(t).toContain("errorTone(trend.curErrorRate) ?? 'gray'");
     expect(t).not.toContain("'warn' : 'ok'");
     expect(t).not.toContain('var(--ok)');
   });

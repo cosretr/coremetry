@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { selectOnClick } from '@/lib/useTableNav';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
@@ -1003,8 +1004,6 @@ export default function EndpointsPage() {
             <DataTableHead dt={dt} leading={<th className="cell-ctl" />} renderLabel={renderEpHead} />
             <tbody>
               {!hasRows ? <DataTableState dt={dt} leading={[22]} {...tableState} /> : dt.sortedRows.map((r, i) => {
-                // v0.10.929 (K5) — eşikler aynı; eşik altı sağlıklı dal nötr.
-                const errCls = r.errorRate >= 5 ? 'b-err' : r.errorRate >= 1 ? 'b-warn' : 'b-gray';
                 // v0.9.818 — genişletme anahtarı artık KARARLI ve
                 // URL-güvenli: eskiden satır INDEKSİNİ taşıyordu, yani
                 // sıralama/filtre değişince açık şerit başka bir satıra
@@ -1126,7 +1125,7 @@ export default function EndpointsPage() {
                         );
                         case 'errorRate': return (
                           <td className="num">
-                      <span className={`badge ${errCls}`}>{fmtPct(r.errorRate, 2)}</span>
+                      <ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 2)}</ErrRate>
                       {/* v0.9.642 — Errors varsayılandan çıktı; mutlak
                           sayı BURADA. Oran tek başına ölçek saklıyor:
                           %50 iki çağrının biri de olabilir, 2M'nin

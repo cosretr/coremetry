@@ -134,8 +134,8 @@ describe('OperationCardSection — dolu', () => {
     const links = Array.from(rows[0].querySelectorAll('a')).map(a => a.getAttribute('href') ?? '');
     expect(links.filter(h => h.startsWith('/trace?id=')).length).toBe(3);
     // Sapan hata oranı renkli, sağlıklı nötr.
-    expect(rows[0].querySelector('.badge.b-err')).not.toBeNull();
-    expect(rows[2].querySelector('.badge.b-gray')).not.toBeNull();
+    expect(rows[0].querySelector('[data-err-tone="err"]')).not.toBeNull();
+    expect(rows[2].querySelector('[data-err-tone="none"]')).not.toBeNull();
     expect(el.textContent).toMatch(/ORDER_APPROVE/);
     expect(el.textContent).toMatch(/ORD0042/);
     expect(el.textContent).toMatch(/MOBILE/);

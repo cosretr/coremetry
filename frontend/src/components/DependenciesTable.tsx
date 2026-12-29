@@ -1,3 +1,5 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
+import { errorTone } from '@/lib/format/tone';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pager } from './Pager';
 import { rowActivation, stopRowClick } from '@/lib/a11y';
@@ -712,8 +714,6 @@ export function DependenciesTable({
           <DataTableHead dt={dt} stickyLeftBase={24} renderLabel={renderHeadLabel} leading={<th className="sticky-left" style={{ width: 24, left: 0 }} aria-label={t('deps.expand', lang)}></th>} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} leading={[24]} {...tableState} /> : pageRows.map((r, i) => {
-              // v0.10.929 (K5) — %0 hata sağlıklı: nötr rozet.
-              const errCls = r.errorRate > 5 ? 'err' : r.errorRate > 0 ? 'warn' : 'gray';
               // Key includes cluster so two rows with the same
               // (system, destination) but different physical
               // Kafka clusters don't collide in expansion state.
@@ -875,7 +875,7 @@ export function DependenciesTable({
                         case 'consumep95': return <KindP95Cell v={r.consumeP95Ms} what="consume (process)" />;
                         case 'errorRate': return (
                     <td className="num">
-                      <span className={`badge b-${errCls}`}>{percent(r.errorRate, lang, { from: 'pct' })}</span>
+                      <ErrRate pct={r.errorRate}>{percent(r.errorRate, lang, { from: 'pct' })}</ErrRate>
                       {/* v0.10.1025 (inceleme R2) — zeroPrior="was-zero". Sayfalar
                           (Databases toRow, Messaging rows) EŞLEŞEN satırın omitempty
                           priorErrorCount'unu 0'a onarıyor; yani burada prior 0 =
@@ -1145,13 +1145,8 @@ function TrendCell({ trend, loading, capped = false }: {
   const rps = trend.points.map(p => p.rps);
   // Health tone from the latest-bucket gauge — drives both the
   // sparkline colour and the err chip.
-  // v0.10.929 (K5) — satırın Err% hücresiyle (errCls) BİREBİR aynı eşik:
-  // >5 err, >0 warn, aksi nötr (gray). Eski yorum ">0 warn" diyordu ama kod
-  // >1 kullanıyordu: %0.5 hata satırda amber, trend çipinde yeşil basılırdı.
-  // Sağlıklı (%0) dal nötr — yeşil değil.
-  const errTone: 'err' | 'warn' | 'gray' =
-    trend.curErrorRate > 5 ? 'err'
-    : trend.curErrorRate > 0 ? 'warn' : 'gray';
+  // Satırın Err% hücresiyle (ErrRate) aynı eşik.
+  const errTone: 'err' | 'warn' | 'gray' = errorTone(trend.curErrorRate) ?? 'gray';
   const sparkColor =
     errTone === 'err' ? 'var(--err)'
     : errTone === 'warn' ? 'var(--warn)'

@@ -115,6 +115,9 @@ export interface DataTableColumn<T> {
    *  başlangıç genişliği ve sığdırma tabanı bunun altına inmez. İmzaya
    *  (columnLayoutSig) girmez, sürüklenmiş genişlikler korunur. */
   headPx?: number;
+  /** Türlü metin kolonunun yer varken istediği genişlik (px); tabanı yükseltmez,
+   *  yani sütun düşürmez. İmzaya (columnLayoutSig) girmez. */
+  prefPx?: number;
   /** Esneyen metin kolonunun geniş ekranda duracağı üst sınır (px); fazlası
    *  sürüklenmemiş diğer kolonlara eşit dağılır. Beyan yoksa artanın tamamını
    *  metin kolonu alır. İmzaya (columnLayoutSig) girmez. */
@@ -806,7 +809,7 @@ export function buildTypedFitInputs<T>(
     const floor = spec ? typeFloorPx(c, metrics, sortable) : fitFloor(c, defaultW);
     const text = spec ? spec.text : !!c.flex;
     const pref = dragged ?? (spec
-      ? (text ? Math.max(floor, c.width ?? floor) : floor + TYPE_SLACK_PX)
+      ? (text ? Math.max(floor, c.prefPx ?? c.width ?? floor) : floor + TYPE_SLACK_PX)
       : (c.width ?? (c.flex ? FLEX_FLOOR_PX : defaultW)));
     const identity = i === 0 || c.hideable === false;
     const priority = identity ? 1 : spec ? (c.priority ?? spec.priority) : defaultPriority(c, false, !!c.flex);

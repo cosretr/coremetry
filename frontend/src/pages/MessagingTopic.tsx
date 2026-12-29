@@ -24,6 +24,7 @@
 // eksikse sayfa "linkte cluster yok" der — sessizce "(default)" VARSAYMAZ
 // (v0.9.973: varsayılan cluster, çok-cluster kurulumda canlı bir topic için
 // sıfırlanmış sayı üretiyordu ve sıfır "topic boşta" ile ayırt edilemiyordu).
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
@@ -334,8 +335,6 @@ function OperationsTable({ rows }: { rows: MsgOperationStat[] }) {
             {dt.sortedRows.length === 0 ? (
               <DataTableState dt={dt} kind="empty" message={t('mt.ops.empty', lang)} />
             ) : dt.sortedRows.map((o, i) => {
-              // v0.10.929 (K5) — %0 hata sağlıklı durum: nötr rozet, eşikler aynı.
-              const errCls = o.errorRate > 5 ? 'err' : o.errorRate > 0 ? 'warn' : 'gray';
               const missing = isOpMissing(o.operation);
               return (
                 <tr key={`${o.operation}|${i}`} className="cv-row">
@@ -346,10 +345,10 @@ function OperationsTable({ rows }: { rows: MsgOperationStat[] }) {
                   </DataTableCell>
                   <DataTableCell dt={dt} col="count" row={o} value={fmtNum(o.spanCount)} />
                   <DataTableCell dt={dt} col="errRate" row={o}>
-                    <span className={`badge b-${errCls}`} style={{ fontSize: 9 }}
+                    <ErrRate pct={o.errorRate}
                           title={tf('mt.errSpans', lang, { n: fmtNum(o.errorCount) })}>
                       {percent(o.errorRate, lang, { from: 'pct' })}
-                    </span>
+                    </ErrRate>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="avg" row={o} value={duration(o.avgDurationMs, lang)} />
                   <DataTableCell dt={dt} col="p50" row={o} value={duration(o.p50DurationMs, lang)} />

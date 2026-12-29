@@ -13,6 +13,7 @@
 // plain <table> (the group count is small — bounded by the signature cardinality
 // of the sample — so virtualisation isn't needed here).
 
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useEffect, useMemo } from 'react';
 import { useKept } from '@/lib/useKept';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
@@ -129,8 +130,6 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
           <DataTableHead dt={dt} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
-              // v0.10.922 (sade palet adım 1, K5) — %0 hata nötr; agg görünümüyle aynı.
-              const errCls = r.errorRate > 5 ? 'b-err' : r.errorRate > 0 ? 'b-warn' : 'b-gray';
               const rp = dt.rowProps(i);
               return (
                 <tr key={r.signature}
@@ -164,7 +163,7 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
                     </div>
                   </td>
                   <td className="num">{r.count.toLocaleString()}</td>
-                  <td className="num"><span className={`badge ${errCls}`}>{fmtPct(r.errorRate, 1)}</span></td>
+                  <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 1)}</ErrRate></td>
                   <td className="num">{fmtDur(r.p50)}</td>
                   <td className="num">{fmtDur(r.p95)}</td>
                   <td className="num">{fmtDur(r.p99)}</td>

@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -281,7 +282,7 @@ export default function ExternalHostDetailPage() {
                     </EntityLink>
                   );
                 case 'calls': return count(c.calls, lang);
-                case 'errorRate': return fixed(c.errorRate, 2, lang);
+                case 'errorRate': return <ErrRate pct={c.errorRate}>{fixed(c.errorRate, 2, lang)}</ErrRate>;
                 case 'avgMs': return fixed(c.avgMs, 1, lang);
                 case 'p50Ms': return c.p50Ms ? fixed(c.p50Ms, 0, lang) : null;
                 case 'p95Ms': return c.p95Ms ? fixed(c.p95Ms, 0, lang) : null;

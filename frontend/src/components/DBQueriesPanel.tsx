@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useKept } from '@/lib/useKept';
 import { rowActivation } from '@/lib/a11y'; // v0.10.451 (dış denetim D3 kalan)
@@ -257,11 +258,10 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
       case 'p99Ms': return <DataTableCell key={id} dt={dt} col="p99Ms" row={r} value={fmtMs(r.p99Ms)} />;
       case 'maxMs': return <DataTableCell key={id} dt={dt} col="maxMs" row={r} value={fmtMs(r.maxMs)} />;
       case 'errorCount': {
-        const errCls = errPct > 5 ? 'b-err' : errPct > 0 ? 'b-warn' : 'b-gray'; // v0.10.929 (K5) — ulaşılmaz dal da yeşil değil
         return (
           <td key={id} className="num">
             {r.errorCount > 0
-              ? <span className={`badge ${errCls}`}>{r.errorCount} ({fmtPct(errPct, 1)})</span>
+              ? <ErrRate pct={errPct}>{r.errorCount} ({fmtPct(errPct, 1)})</ErrRate>
               : <span className="cell-faint">0</span>}
           </td>
         );

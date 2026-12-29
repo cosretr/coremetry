@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -41,7 +42,7 @@ const hostCols = (lang: Lang, withCaller: boolean): ColumnDef<ExternalGroupHost>
   { id: 'host', label: t('outb.col.host', lang), sortValue: h => h.host, naturalDir: 'asc', flex: true, minWidth: 200, mono: true, priority: 1 },
   ...(withCaller ? [{ id: 'caller', label: t('outb.col.caller', lang), sortValue: (h: ExternalGroupHost) => h.caller, naturalDir: 'asc' as const, width: 200, minWidth: 120, priority: 2, ownLink: true }] : []),
   { id: 'calls', label: t('extd.col.calls', lang), sortValue: h => h.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2 },
-  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: h => h.errorRate, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2,
+  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: h => h.errorRate, numeric: true, naturalDir: 'desc', width: 80, headPx: 88, minWidth: 60, priority: 2,
     tone: h => errorTone(h.errorRate) },
   { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: h => h.avgMs, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
   { id: 'p50Ms', label: 'P50 ms', sortValue: h => h.p50Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
@@ -146,7 +147,7 @@ export default function ExternalGroupPathsPage() {
                             case 'host': return h.host;
                             case 'caller': return <EntityLink to={{ kind: 'service', name: h.caller, opts: { range, env: env || undefined } }}>{h.caller}</EntityLink>;
                             case 'calls': return count(h.calls, lang);
-                            case 'errorRate': return percent(h.errorRate, lang, { from: 'pct', digits: 2 });
+                            case 'errorRate': return <ErrRate pct={h.errorRate}>{percent(h.errorRate, lang, { from: 'pct', digits: 2 })}</ErrRate>;
                             case 'avgMs': return decimal(h.avgMs, lang);
                             case 'p50Ms': return decimal(h.p50Ms, lang);
                             case 'p95Ms': return decimal(h.p95Ms, lang);

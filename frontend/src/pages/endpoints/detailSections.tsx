@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { Card, PanelTitle, SectionUnavailable, SegmentedControl } from '@/components/ui';
@@ -385,7 +386,7 @@ const SPLIT_COLS: DataTableColumn<EndpointSplitValue>[] = [
   { id: 'value',     label: 'Value',  sortValue: r => r.value,     naturalDir: 'asc', width: 160, minWidth: 100 },
   { id: 'calls',     label: 'Calls',  sortValue: r => r.calls,     numeric: true, width: 70, minWidth: 66 },
   { id: 'errors',    label: 'Errors', sortValue: r => r.errors,    numeric: true, width: 72, minWidth: 72 },
-  { id: 'errorRate', label: 'Err %',  sortValue: r => r.errorRate, numeric: true, width: 74, minWidth: 72 },
+  { id: 'errorRate', label: 'Err %',  sortValue: r => r.errorRate, numeric: true, width: 74, headPx: 88, minWidth: 72 },
   { id: 'avgMs',     label: 'Avg',    sortValue: r => r.avgMs,     numeric: true, width: 78, minWidth: 76 },
   { id: 'p50Ms',     label: 'P50',    sortValue: r => r.p50Ms ?? 0, numeric: true, width: 78, minWidth: 76 },
   { id: 'p99Ms',     label: 'P99',    sortValue: r => r.p99Ms,     numeric: true, width: 78, minWidth: 76 },
@@ -469,8 +470,6 @@ export function SplitSection({ refObj, from, to, env, cluster, method }: {
             <DataTableHead dt={dt} />
             <tbody>
               {!showRows ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
-                // v0.10.929 (K5) — eşikler aynı; yalnız sağlıklı dal nötr (b-gray).
-                const errCls = r.errorRate >= 5 ? 'b-err' : r.errorRate >= 1 ? 'b-warn' : 'b-gray';
                 return (
                   <tr key={`${r.value}|${i}`}>
                     <td className="mono" title={functionCodeTitle(r.value, fnDict)}>
@@ -486,9 +485,9 @@ export function SplitSection({ refObj, from, to, env, cluster, method }: {
                     <td className="num">{fmtNum(r.calls)}</td>
                     <td className="num">{fmtNum(r.errors)}</td>
                     <td className="num">
-                      <span className={`badge ${errCls}`} style={{ fontSize: 9 }}>
+                      <ErrRate pct={r.errorRate}>
                         {percent(r.errorRate, lang, { from: 'pct' })}
-                      </span>
+                      </ErrRate>
                     </td>
                     {/* 2026-12-19 — ham "312.6ms" dar kolonda "312.…" diye kırpılıyordu; süreler
                         ev biçimiyle (lib/format/duration: "313 ms", "48.2 s"), liste sayfasıyla aynı. */}
@@ -659,7 +658,7 @@ export function WhereTheTimeGoesSection({ refObj, from, to, env, cluster, method
 const CALLER_COLS: DataTableColumn<EndpointCaller>[] = [
   { id: 'service',   label: 'Service', sortValue: r => r.service,   naturalDir: 'asc', width: 260 },
   { id: 'calls',     label: 'Calls',   sortValue: r => r.calls,     numeric: true, width: 80 },
-  { id: 'errorRate', label: 'Err %',   sortValue: r => r.errorRate, numeric: true, width: 72 },
+  { id: 'errorRate', label: 'Err %',   sortValue: r => r.errorRate, numeric: true, width: 72, headPx: 88 },
   { id: 'p95Ms',     label: 'P95',     sortValue: r => r.p95Ms,     numeric: true, width: 80 },
   // v0.9.1376 — 'Impact' → 'Time %'. Kardeş tabloyla (databases) aynı
   // başlık, çünkü ikisi de aynı TÜRDEN büyüklük: zamandan alınan pay.
@@ -737,8 +736,6 @@ export function CallersSection({ refObj, from, to, env, cluster, method }: {
           <DataTableHead dt={dt} />
           <tbody>
             {!showRows ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map(r => {
-              // v0.10.929 (K5) — eşikler aynı; yalnız sağlıklı dal nötr (b-gray).
-              const errCls = r.errorRate >= 5 ? 'b-err' : r.errorRate >= 1 ? 'b-warn' : 'b-gray';
               return (
                 <tr key={r.service}>
                   <td title={r.service}>
@@ -749,9 +746,9 @@ export function CallersSection({ refObj, from, to, env, cluster, method }: {
                   </td>
                   <td className="num">{fmtNum(r.calls)}</td>
                   <td className="num">
-                    <span className={`badge ${errCls}`} style={{ fontSize: 9 }}>
+                    <ErrRate pct={r.errorRate}>
                       {fmtPct(r.errorRate, 2)}
-                    </span>
+                    </ErrRate>
                   </td>
                   <td className="num">{fmtMs(r.p95Ms)}</td>
                   <td className="num"
