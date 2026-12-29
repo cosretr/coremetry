@@ -251,7 +251,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
         { id: 'appCpu', label: t('podpage.app.colCpu', lang), width: 180, numeric: true, sortValue: r => appCpuCell(appOf(story, r.id), story.appState, lang).sort },
         { id: 'appMem', label: t('podpage.app.colMem', lang), width: 260, numeric: true, sortValue: r => appMemCell(appOf(story, r.id), story.appState, lang).sort },
       ] satisfies ColumnDef<RedRowT>[] : []),
-      { id: 'traces', label: t('podpage.svc.traces', lang), width: 100 },
+      { id: 'traces', label: t('podpage.svc.traces', lang), width: 100, keepWidth: true },
     ] as ColumnDef<RedRowT>[],
     cell: (r: RedRowT, id: string) => {
       if (id === 'appCpu') return <AppCellText c={appCpuCell(appOf(story, r.id), story.appState, lang)} />;

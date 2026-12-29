@@ -1,3 +1,4 @@
+import { enTerms } from '@/lib/enTerms';
 import type { ReactNode } from 'react';
 
 // PanelTitle — bir `<Card header={…}>` başlığı: BÜYÜK HARF ad + isteğe
@@ -38,7 +39,7 @@ export function PanelTitle({ children, sub, right }: {
       <span style={{
         fontSize: 'var(--fs-xs)', fontWeight: 700, letterSpacing: 0.4,
         textTransform: 'uppercase', color: 'var(--text2)',
-      }}>{children}</span>
+      }}>{enTerms(children)}</span>
       {sub && (
         <span style={{ fontSize: 10.5, fontWeight: 400, color: 'var(--text3)' }}>{sub}</span>
       )}

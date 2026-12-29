@@ -54,18 +54,18 @@ func (s *Server) coverageClusters() []entity.CoverageCluster {
 		if !c.Enabled {
 			continue
 		}
-		out = append(out, entity.CoverageCluster{ID: c.EffectiveID(), Name: c.Name})
+		out = append(out, entity.CoverageCluster{ID: c.EffectiveID(), Name: c.Name, SpanCluster: c.SpanClusterKey()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
 
-// coverageBaseDigest — cluster kümesinin özeti (id + ad; ad değişirse satır
-// etiketi değişir).
+// coverageBaseDigest — cluster kümesinin özeti (id + ad + span değeri; ad
+// değişirse satır etiketi, span değeri değişirse kurulum metni değişir).
 func coverageBaseDigest(cs []entity.CoverageCluster) string {
-	parts := make([]string, 0, 2*len(cs))
+	parts := make([]string, 0, 3*len(cs))
 	for _, c := range cs {
-		parts = append(parts, c.ID, c.Name)
+		parts = append(parts, c.ID, c.Name, c.SpanCluster)
 	}
 	return fnvStr(parts...)
 }
@@ -92,10 +92,12 @@ func coverageWorkloadsKey(base string, f entity.CoverageFilter, sortKey string, 
 		strconv.FormatBool(f.IncludeSystem), sortKey, strconv.Itoa(offset), strconv.Itoa(limit))
 }
 
-// coverageBase — paylaşılan taban (5 dk, singleflight'lı).
-func (s *Server) coverageBase(ctx context.Context, cs []entity.CoverageCluster, digest string) (entity.CoverageResult, error) {
+// coverageBase — paylaşılan taban (5 dk, singleflight'lı). bypass = ?refresh=1:
+// taban da yeniden hesaplanır; yoksa "taze" istek eski tabandan dilimlenir ve
+// sonuç 5 dk daha eski kalır.
+func (s *Server) coverageBase(ctx context.Context, cs []entity.CoverageCluster, digest string, bypass bool) (entity.CoverageResult, error) {
 	var res entity.CoverageResult
-	body, _, err := s.cachedJSON(ctx, "coverage:base:"+digest, coverageTTL, false, func(ctx context.Context) (any, error) {
+	body, _, err := s.cachedJSON(ctx, "coverage:base:"+digest, coverageTTL, bypass, func(ctx context.Context) (any, error) {
 		live := entity.LiveIndexFor(s.cache)
 		in := entity.CoverageInput{Now: time.Now(), Clusters: make([]entity.CoverageCluster, len(cs))}
 		cids := make([]string, len(cs))
@@ -130,6 +132,9 @@ func (s *Server) coverageBase(ctx context.Context, cs []entity.CoverageCluster, 
 
 func coverageIncludeSystem(r *http.Request) bool { return r.URL.Query().Get("includeSystem") == "1" }
 
+// coverageBypass — ?refresh=1 (serveCached ile aynı anlam) tabana da taşınır.
+func coverageBypass(r *http.Request) bool { return r.URL.Query().Get("refresh") == "1" }
+
 func coverageGroupBy(v string) string {
 	switch v {
 	case "namespace", "team":
@@ -141,7 +146,7 @@ func coverageGroupBy(v string) string {
 func (s *Server) getCoverageSummary(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	cs := s.coverageClusters()
-	digest := coverageBaseDigest(cs)
+	digest, bypass := coverageBaseDigest(cs), coverageBypass(r)
 	cid := ""
 	if v := strings.TrimSpace(q.Get("cluster")); v != "" {
 		cid = coverageClusterID(cs, v)
@@ -150,7 +155,7 @@ func (s *Server) getCoverageSummary(w http.ResponseWriter, r *http.Request) {
 	groupBy := coverageGroupBy(q.Get("groupBy"))
 	sys := coverageIncludeSystem(r)
 	s.serveCached(w, r, coverageSummaryKey(digest, cid, ns, groupBy, sys), coverageTTL, func(ctx context.Context) (any, error) {
-		base, err := s.coverageBase(ctx, cs, digest)
+		base, err := s.coverageBase(ctx, cs, digest, bypass)
 		if err != nil {
 			return nil, err
 		}
@@ -175,7 +180,7 @@ func (s *Server) getCoverageSummary(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getCoverageWorkloads(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	cs := s.coverageClusters()
-	digest := coverageBaseDigest(cs)
+	digest, bypass := coverageBaseDigest(cs), coverageBypass(r)
 	f := entity.CoverageFilter{
 		Namespace:     strings.TrimSpace(q.Get("namespace")),
 		Team:          strings.TrimSpace(q.Get("team")),
@@ -206,7 +211,7 @@ func (s *Server) getCoverageWorkloads(w http.ResponseWriter, r *http.Request) {
 		offset = 0
 	}
 	s.serveCached(w, r, coverageWorkloadsKey(digest, f, sortKey, offset, limit), coverageTTL, func(ctx context.Context) (any, error) {
-		base, err := s.coverageBase(ctx, cs, digest)
+		base, err := s.coverageBase(ctx, cs, digest, bypass)
 		if err != nil {
 			return nil, err
 		}

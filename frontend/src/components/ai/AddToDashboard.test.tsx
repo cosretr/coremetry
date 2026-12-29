@@ -40,6 +40,7 @@ vi.mock('@/lib/api', async (orig) => {
 import { EvidenceChart } from './EvidenceChips';
 import { ChatDashContext } from './chatDash';
 import { ChatBubble } from './ChatBubble';
+import { api } from '@/lib/api';
 import { PinToDashboardModal } from '@/pages/explore/PinToDashboardModal';
 import type { ChatEvidenceChartPayload, ChatQueryEvidence, ChatTurn, Panel } from '@/lib/types';
 
@@ -143,5 +144,25 @@ describe('PinToDashboardModal — çok panel', () => {
     expect(m.calls[0][0]).toBe('append');
     expect(m.calls[0][1][0]).toBe('d1');
     expect(document.querySelector('[data-testid="pin-skipped"]')?.textContent).toContain('dup');
+  });
+  it('EN arayüz: atlanma nedeni Explore\'da İngilizce, sohbetten açılınca Türkçe', async () => {
+    const detail = 'pano en çok 100 panel taşır';
+    const pin = async (origin?: { conversation: string }) => {
+      vi.mocked(api.appendDashboardPanels).mockResolvedValueOnce({
+        id: 'd1', name: 'Orders', added: 0, href: '', skipped: [{ title: 'A', reason: 'cap', detail, detailMsg: { k: 'err.dashPanels', a: { n: '100' } } }],
+      });
+      await mount(<PinToDashboardModal key={origin ? 'c' : 'e'} panels={panels} onClose={() => {}} origin={origin} />);
+      await flush();
+      const sel = document.querySelector('select') as HTMLSelectElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, 'd1');
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await act(async () => { (btnByText('Add') ?? btnByText('Pin'))!.click(); });
+      await flush();
+      return document.querySelector('[data-testid="pin-skipped"]')?.textContent;
+    };
+    expect(await pin()).toContain('a dashboard can hold at most 100 panels');
+    expect(await pin({ conversation: 'c-1' })).toContain(detail);
   });
 });

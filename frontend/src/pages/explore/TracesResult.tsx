@@ -7,10 +7,10 @@ import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type Da
 import { Button } from '@/components/shadcn/button';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { fmtNum, tsLong, rowClickHandlers } from '@/lib/utils';
-import { fmtSmart } from '@/lib/chartFmt';
 import { t, tf, useLang } from '@/lib/i18n';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { TraceRow } from '@/lib/types';
+import { DurationBar } from '@/components/traces/shared';
 import { traceHref } from '@/lib/traceHref';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.1105 — paylaşılan Link-tıkı kesici
 import { IconButton } from '@/components/ui/IconButton';
@@ -28,12 +28,12 @@ import { csvField, saveCSV } from './exploreCsv';
 //     okuma efektlerine bağlı.
 
 const COLS: DataTableColumn<TraceRow>[] = [
-  { id: 'time',     label: 'exploreP.trace.col.started',  sortValue: r => r.startTime, width: 180 },
+  { id: 'time',     label: 'exploreP.trace.col.started',  sortValue: r => r.startTime, width: 180, keepWidth: true },
   { id: 'rootName', label: 'exploreP.trace.col.request',  sortValue: r => r.rootName || '', naturalDir: 'asc', width: 340 },
   { id: 'duration', label: 'exploreP.trace.col.duration', sortValue: r => r.durationMs, numeric: true, width: 180 },
   { id: 'spans',    label: 'exploreP.trace.col.spans',    sortValue: r => r.spanCount, numeric: true, width: 80 },
-  { id: 'status',   label: 'exploreP.trace.col.errors',   sortValue: r => r.errorSpans ?? Number(r.hasError), width: 130 },
-  { id: 'traceId',  label: 'exploreP.trace.col.id',       sortValue: r => r.traceId, naturalDir: 'asc', width: 130 },
+  { id: 'status',   label: 'exploreP.trace.col.errors',   sortValue: r => r.errorSpans ?? Number(r.hasError), width: 130, keepWidth: true },
+  { id: 'traceId',  label: 'exploreP.trace.col.id',       sortValue: r => r.traceId, naturalDir: 'asc', width: 130, keepWidth: true },
 ];
 const LIMITS = [20, 50, 100, 200, 500, 1000, 2000, 5000];
 
@@ -151,8 +151,7 @@ export function TracesResult({
                   </span>
                 </td>
                 <td className="num">
-                  <span className="xp-bar" aria-hidden="true"><i style={{ width: `${longest > 0 ? Math.max(2, (r.durationMs / longest) * 100) : 0}%` }} /></span>{' '}
-                  {fmtSmart(r.durationMs, 'ms')}
+                  <DurationBar ms={r.durationMs} err={r.hasError} max={longest} />
                 </td>
                 <td className="num">{fmtNum(r.spanCount)}</td>
                 <td>

@@ -62,6 +62,7 @@ import { withPivotCtx, pivotCtxFromSearch, type PivotDim } from '@/lib/pivotCont
 import { BrushCompare } from '@/components/coremetry/BrushCompare'; // dalga 3 — fırça → karşılaştır
 import { heatmapFilters } from './service/heatmapFilters';
 import { RATE_WINDOW_FLOOR_S } from '@/lib/httpMetrics'; // v0.10.2489 — Overview'la aynı hız penceresi tabanı
+import { serverText } from '@/lib/serverText';
 
 // v0.10.2436 — Metrics sekmesinin ilk bölümü (runtime); uPlot / CorePanel
 // zinciri yalnız sekme açılınca yüklenir.
@@ -653,7 +654,7 @@ function ServiceDetailInner() {
         )}
         {tab !== 'server' && <ServiceNoTracesNote loading={loading} bundleErr={bundleErr} info={info} operations={operations} endpoints={endpoints} />}
         {!loading && (
-          <div style={{ opacity: refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}
+          <div className="soft-wait"
             aria-busy={refreshing}>
             {/* v0.5.293 — Operator-reported: tabs go immediately
                 under the KPI / problems header so the
@@ -868,7 +869,7 @@ function ServiceSLOChip({ slo }: { slo: SLORow }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
         <span style={{ fontSize: 12, fontWeight: 600 }}>{slo.name}</span>
         <span style={{ flex: 1 }} />
-        <span className={`badge ${noData || healthy ? 'b-gray' : 'b-err'}`} style={{ fontSize: 10 }} title={st?.hint || undefined}>
+        <span className={`badge ${noData || healthy ? 'b-gray' : 'b-err'}`} style={{ fontSize: 10 }} title={serverText(st?.hint, st?.hintMsg, lang)}>
           {t(noData ? 'svc.slo.noData' : healthy ? 'svc.slo.healthy' : 'svc.slo.breached', lang)}
         </span>
       </div>

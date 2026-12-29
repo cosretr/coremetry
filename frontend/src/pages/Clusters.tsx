@@ -1,3 +1,5 @@
+import { MiddleEllipsis } from '@/components/coremetry/DataTable';
+import { HostName } from '@/components/coremetry/HostName';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery, useQueries } from '@tanstack/react-query';
@@ -140,7 +142,7 @@ const POD_COLS: ColumnDef<ClusterPodRow>[] = [
   { id: 'memPct',    label: 'clustersP.memLimit', sortValue: r => r.memPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.memPct) },
   { id: 'netIn',     label: 'clustersP.netIn', sortValue: r => r.netInBps ?? 0, numeric: true, width: 90 },
   { id: 'netOut',    label: 'clustersP.netOut', sortValue: r => r.netOutBps ?? 0, numeric: true, width: 90 },
-  { id: 'limits',    label: 'clustersP.limits', sortValue: r => r.memLimitBytes ?? 0, width: 220 },
+  { id: 'limits',    label: 'clustersP.limits', sortValue: r => r.memLimitBytes ?? 0, width: 220, keepWidth: true },
 ];
 const POD_COMPACT = { v: 1 as const, order: POD_COLS.map(c => c.id), hidden: ['cluster', 'cpuPct', 'memPct', 'netIn', 'netOut', 'limits'], sig: 'clusterpods-compact' };
 
@@ -775,7 +777,7 @@ export default function ClustersPage() {
                 const sum: ClusterSummary | undefined = q?.data;
                 const state = clusterState(q);
                 const inTelemetry = observed.has(name);
-                const nameEl = <span className="cluster-name">{name}</span>;
+                const nameEl = <span lang="en" className="cluster-name">{name}</span>;
                 // v0.10.928 (Y1) — kartı açmak gerçek link: Tab+Enter, ⌘/orta tık
                 // yeni sekme; `replace` eski geçmiş davranışı.
                 const detail = { search: clusterSearch(params, name) };
@@ -870,7 +872,7 @@ export default function ClustersPage() {
               <Button variant="link" size="xs" onClick={backToOverview}>
                 {t('coverage.back', lang)}
               </Button>
-              <span className="cl-detail-name"><span className="cluster-name">{clusterParam}</span></span>
+              <span className="cl-detail-name"><span lang="en" className="cluster-name">{clusterParam}</span></span>
               {/* v0.10.922 (sade palet adım 1) — K5: erişilebilir = normal
                   durum, NÖTR metin (yeşil rozet yok). */}
               {detailSummaryQ.isError
@@ -1232,7 +1234,7 @@ function NamespaceDrawer({ cluster, namespace, range, onClose, onZoom, onZoomRes
 function nodeCellContent(r: ClusterNodeRow, col: string, lang: Lang): ReactNode {
   const dash = (v: string, title?: string) => (v ? <span title={title}>{v}</span> : <span className="cell-empty">—</span>);
   switch (col) {
-    case 'node': return <span title={r.node}>{r.node}</span>;
+    case 'node': return <HostName name={r.node} />;
     case 'role': return dash(r.role ?? ''); // rol bir kategori: nötr düz metin
     case 'status': { const st = nodeStatus(r, lang); return dash(st.word, st.title); }
     case 'pods': return dash(nodePodsText(r));
@@ -1279,7 +1281,7 @@ function podHeaderLabel(c: ColumnDef<ClusterPodRow>, lang: Lang): ReactNode {
 // bitti"); % hücresinin istek ekseni ipucunda (v0.8.580).
 function podCellContent(r: ClusterPodRow, col: string, range: TimeRange, lang: Lang): ReactNode {
   switch (col) {
-    case 'pod': return <span title={r.pod}>{r.pod}</span>;
+    case 'pod': return <MiddleEllipsis text={r.pod} />;
     case 'namespace': return r.namespace;
     case 'service': return r.service
       ? <EntityLink to={{ kind: 'service', name: r.service, opts: { range } }}>{r.service}</EntityLink>

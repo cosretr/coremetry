@@ -636,6 +636,7 @@ export interface DBForecast {
   r2?: number;
   points: number;
   reason?: string;
+  reasonMsg?: StdMsg; // Go server_text.go
   source: string;   // vm | ch
   windowH: number;
 }
@@ -933,6 +934,7 @@ export interface MessagingClients {
   available: boolean;
   envAmbiguous?: boolean;
   note: string;
+  noteMsg?: StdMsg; // Go server_text.go
   producers: string[];
   consumers: string[];
   // v0.10.609 — span'de görünmeyip topic etiketli metrikten keşfedilenler
@@ -956,6 +958,7 @@ export interface ServiceKafkaClients {
   available: boolean;
   envAmbiguous?: boolean;
   note: string;
+  noteMsg?: StdMsg; // Go server_text.go
   blocks: Record<string, KafkaMetricBlock>;
 }
 
@@ -2493,6 +2496,28 @@ export interface StackFramesResult {
   frames: StackFrameLink[];
 }
 
+// Kod yeri (2026-12-30) — Go: internal/api/code_origin.go. Kod gövdesi alanı yok.
+export interface CodeLinkInput { service: string; version: string; class: string; file: string; line: number }
+export interface CodeLinkResult {
+  /** devops.CodeOutcome; 'ok' iken url dolu. */
+  outcome: string;
+  url: string;
+  path: string;
+  repo: string;
+  branch: string;
+  /** Boş = çalışan sürüm bilinmiyor. */
+  version: string;
+  /** Dolu = bağlantı o sürümün commit'ine; boş = dalın son hâline gider. */
+  commit: string;
+  /** Dosyanın tam yolu doğrulanamadı, başka bir dosya olabilir. */
+  uncertain: boolean;
+  /** Depo eksik okundu, dosyaların tamamına bakılmadı. */
+  capped: boolean;
+  reason: string;
+}
+/** likely = uygulama öneki ayarlı ama hiçbir çerçeve tutmadı. */
+export interface StackOriginResult { frame: { class: string; method: string; file: string; line: number; likely: boolean } | null }
+
 export interface DevOpsTestResult {
   ok: boolean;
   detectedFlavor?: DevOpsFlavor;
@@ -2889,7 +2914,7 @@ export interface ClusterFleetSummary {
 export interface CapacityForecastDays {
   status: 'ok' | 'at_limit' | 'none';
   days?: number; loDays?: number; hiDays?: number; hiOpen?: boolean; wide?: boolean;
-  r2?: number; points: number; stepMin?: number; windowDays: number; reason?: string;
+  r2?: number; points: number; stepMin?: number; windowDays: number; reason?: string; reasonMsg?: StdMsg;
 }
 // v0.9.23 — namespace içi iş yükü rollup satırı (Deployment/STS/DS;
 // "(unassigned)" = eşlenemeyen pod'lar). podNames pod tablosunun
@@ -5138,6 +5163,7 @@ export interface MetricsBrowseResult {
 export interface MetricsCapabilityFeature {
   supported: boolean;
   reason?: string;
+  reasonMsg?: StdMsg; // Go server_text.go
 }
 export interface MetricsCapabilities {
   source: 'vm' | 'clickhouse';
@@ -5158,7 +5184,7 @@ export interface MetricsCapabilities {
   /** v0.10.1838 — mode: 'topk' (VM MetricsQL pushdown) | 'post-rank' (CH, Go'da sıralama). */
   topN: { limits: number[]; default: number; max: number; ranks: string[]; mode: 'topk' | 'post-rank' };
   /** v0.10.1839 — ?cluster= neyi daraltır (CH: yalnız builder sorgusu). */
-  clusterScope: { label?: string; query: boolean; selectors: boolean; promql: boolean; reason?: string };
+  clusterScope: { label?: string; query: boolean; selectors: boolean; promql: boolean; reason?: string; reasonMsg?: StdMsg };
 }
 
 /**
@@ -5292,6 +5318,7 @@ export interface ServiceMetricRED {
   tried?: string[];
   partial?: string[];
   note: string;
+  noteMsg?: StdMsg; // Go server_text.go
   series: Record<string, SpanMetricSeries[] | undefined>;
   /** v0.10.1429 — aile: 'grpc' = gRPC sunucu histogramı (?family=grpc); yok = HTTP. */
   family?: 'http' | 'grpc';
@@ -5323,6 +5350,7 @@ export interface HttpEnvScope {
   applied: boolean;
   partial?: boolean;
   reason?: string;
+  reasonMsg?: StdMsg; // Go server_text.go
   failed?: boolean;
 }
 
@@ -5376,6 +5404,7 @@ export interface ServicesMetricRankPage {
   windowSec: number;
   queries: number;
   notes?: string[];
+  notesMsgs?: (StdMsg | null)[]; // Go server_text.go
   /** v0.10.2451 — listeye eklenen metrik-yalnız (span'siz) servis sayısı. */
   metricOnly?: number;
 }
@@ -5476,6 +5505,7 @@ export interface TraceLinkIdentity {
   /** Arama kapsamı kırpıldıysa (log penceresi / span limiti). */
   partial?: boolean;
   note: string;
+  noteMsg?: StdMsg; // Go server_text.go
 }
 
 export interface ServiceMetricThroughput {
@@ -5762,6 +5792,7 @@ export interface MetricResultMeta {
   partial: boolean;
   stepSec?: number;
   note?: string;
+  noteMsg?: StdMsg; // Go server_text.go
   /** v0.10.1838 — sunucu tarafı top-N (yalnız istek ?limit/?rank ile açtıysa). */
   limit?: number;
   rank?: 'avg' | 'max' | 'last';
@@ -5772,7 +5803,7 @@ export interface MetricResultMeta {
 // ── Metric discovery (v0.10.1840, Go internal/api/metrics_discovery.go) ────
 // Her uç ClickHouse'ta ve VM API'yi sunmadığında 200 {supported:false, reason}
 // döner; supported:true gövdeleri aşağıdaki alanları taşır.
-export interface MetricsDiscoverUnsupported { supported: false; reason: string }
+export interface MetricsDiscoverUnsupported { supported: false; reason: string; reasonMsg?: StdMsg }
 export interface MetricsDiscoverLabelRow { name: string; valueCount?: number }
 export type MetricsDiscoverLabels = MetricsDiscoverUnsupported | {
   supported: true; labels: MetricsDiscoverLabelRow[]; hasMore: boolean; partial: boolean;
@@ -6511,7 +6542,9 @@ export interface RuleTarget {
   // bağlı daraltma); değer VM'den. db_statement: stmtHash zorunlu.
   // v0.10.705 — http_route: bir servisin tek http.route'u (service + route);
   // ölçü spanmetrics_1m, metrik http_route_* ailesi.
-  kind: 'db_statement' | 'kafka_client' | 'http_route';
+  // vm_metric: VictoriaMetrics'teki herhangi bir metrik (metricName …; servis
+  // süzgeçle verilir, kuralın service alanı boş).
+  kind: 'db_statement' | 'kafka_client' | 'http_route' | 'vm_metric';
   dbSystem?: string;
   dbName?: string;
   stmtHash?: string;
@@ -6520,6 +6553,60 @@ export interface RuleTarget {
   topic?: string;
   clientId?: string;
   route?: string;
+  metricName?: string;
+  aggregation?: MetricRuleAgg;
+  metricFilters?: RuleMetricFilter[];
+  groupBy?: string[];
+  /** Veri gelmeyince açık Problem: 'keep' (boşsa da bu) açık kalır, 'resolve' kapanır. */
+  noData?: 'keep' | 'resolve';
+}
+export type MetricRuleAgg = 'avg' | 'sum' | 'max' | 'min' | 'rate';
+export interface RuleMetricFilter {
+  key: string;
+  op: '=' | '!=';
+  value: string;
+}
+// POST /api/alert-rules/metric-preview — kural son 24 saatte kaç kez açılırdı.
+export interface MetricRulePreviewSeries {
+  group: { key: string; value: string }[];
+  service: string;
+  opened: number;
+  openNow: boolean;
+  openSec: number;
+  min: number;
+  max: number;
+  last: number;
+  /** [unix saniye, değer]; yalnız ilk 5 grupta. */
+  points?: [number, number][];
+}
+export interface MetricRulePreview {
+  code: string; // ok | no_data | too_many_series | too_many_series_day | vm_not_configured
+  message?: string;
+  warnings: string[]; // counter_needs_rate | rate_on_gauge
+  query: string;
+  from: number;
+  to: number;
+  stepSec: number;
+  opened: number;
+  openNow: number;
+  maxOpen: number;
+  /** Aynı anda en çok grup (kuralın tavanı). */
+  seriesLimit: number;
+  /** 24 saatte görülen en çok grup (önizlemenin tavanı). */
+  dayLimit: number;
+  series: MetricRulePreviewSeries[];
+}
+// GET /api/alert-rules/metric-status — son değerlendirmenin durumu (at 0 = yok).
+export interface MetricRuleStatus {
+  code: string;
+  message?: string;
+  series: number;
+  breached: number;
+  open: number;
+}
+export interface MetricRuleStatuses {
+  at: number;
+  rules: Record<string, MetricRuleStatus>;
 }
 // /api/db/statements/search satırı (SQL arama seçici).
 export interface StatementSearchRow {
@@ -7187,6 +7274,7 @@ export interface SLOStatus {
   // SLI tanım ipucu (olay yok / hiç başarısız olmuyor / her olay başarısız).
   noData?: boolean;
   hint?: string;
+  hintMsg?: StdMsg;
 }
 export interface SLORow extends SLO {
   status?: SLOStatus | null;
@@ -7485,7 +7573,7 @@ export interface DashboardPanelsRequest {
    *  audit satırına girer (panolar paylaşılan; kim hangi konuşmadan ekledi). Explore göndermez. */
   origin?: { conversation?: string; exchangeId?: string };
 }
-export interface DashboardPanelSkip { title: string; reason: 'duplicate' | 'invalid' | 'cap' | 'size' | string; detail?: string }
+export interface DashboardPanelSkip { title: string; reason: 'duplicate' | 'invalid' | 'cap' | 'size' | string; detail?: string; detailMsg?: StdMsg }
 export interface DashboardPanelsResult { id: string; name: string; added: number; skipped: DashboardPanelSkip[]; href: string }
 
 // ── Profiling ────────────────────────────────────────────────────────────────
@@ -7804,7 +7892,9 @@ export interface OperationCardPayload {
   /** null = ağaç okunamadı (treeError). */
   tree: OpCallTree | null;
   treeError?: string;
+  treeErrorMsg?: StdMsg;
   windowEdgesNote?: string;
+  windowEdgesNoteMsg?: StdMsg;
   /** Kod yarısı (v0.10.1506, R4) — yalnız `code=1` isteğinde dolu, aksi hâlde null. */
   code: OperationCardCode | null;
 }
@@ -7851,6 +7941,7 @@ export interface OperationCardCode {
    *  unconfigured | deadline | …) ya da 'search-off' (Code Search kapalı). */
   outcome: string;
   reason?: string;
+  reasonMsg?: StdMsg;
   repo?: string;
   branch?: string;
   source?: string;
@@ -7883,6 +7974,7 @@ export interface MethodUsages {
   /** ok | no_hits | skipped | search-off | error */
   outcome: string;
   reason?: string;
+  reasonMsg?: StdMsg;
   hits: MethodUsage[];
   /** Eleme sonrası toplam (hits ≤10 kesilmiş olabilir). */
   total: number;
@@ -12862,7 +12954,7 @@ export interface RolloutOrigin {
   historyDepth?: number;
 }
 /** v2: true — v0.10.984, sunucu rollout_events okudu (rollouts.source="v2"); v1 cevabında anahtar yok. */
-export interface RolloutListResponse { rollouts: WorkloadRollout[]; from: number; to: number; limit: number; capped?: boolean; note?: string; disabled?: boolean; v2?: boolean;
+export interface RolloutListResponse { rollouts: WorkloadRollout[]; from: number; to: number; limit: number; capped?: boolean; note?: string; noteMsg?: StdMsg; disabled?: boolean; v2?: boolean;
   /** v0.10.1262 — sunucuda gizlenen platform namespace glob'ları (system_settings["rollouts"].excludeNamespaces; viewer de görür)
    *  ve bu cevapta uygulandı mı (açık ?namespace= süzgecinde false — açık süzgeç kazanır). */
   excludeNamespaces?: string[]; excludeApplied?: boolean }
@@ -12896,7 +12988,7 @@ export interface RolloutSettings { enabled: boolean; interval?: string; bucket?:
 /** GET/PUT /api/settings/rollouts cevabı: settings + resolved (uygulanan) + defaults. */
 export interface RolloutSettingsResponse { settings: RolloutSettings; resolved: Record<string, unknown>; defaults: RolloutSettings }
 /** GET /api/rollout/detail (v0.10.203) — çekmece. since/generatedAt NANOSANİYE (rollout.startedAt ms'tir). */
-export interface RolloutDetail { rollout: WorkloadRollout; services: ServiceReportSection[]; since: number; generatedAt: number; note?: string }
+export interface RolloutDetail { rollout: WorkloadRollout; services: ServiceReportSection[]; since: number; generatedAt: number; note?: string; noteMsg?: StdMsg }
 
 // ── SERVİS GITOPS SEKMESİ (v0.10.981) — api/service_gitops.go serviceGitOpsResponse
 // + argocd.ServiceApp / AppStatus / ServiceWorkload aynası. Zamanlar ms.
@@ -12916,17 +13008,17 @@ export interface ArgoServiceApp {
   /** Son 24 saatte tamamlanan senkronlar, faz → adet. null = okunmadı (hata / kesik sonuç); {} = senkron yok. */
   syncs24h: Record<string, number> | null;
 }
-export interface ServiceGitOpsHub { hubClusterId: string; hubName?: string; status: 'ok' | 'error' | 'skipped' | string; error?: string; apps: number; truncated?: boolean }
+export interface ServiceGitOpsHub { hubClusterId: string; hubName?: string; status: 'ok' | 'error' | 'skipped' | string; error?: string; errorMsg?: StdMsg; apps: number; truncated?: boolean }
 export interface ServiceGitOpsResponse {
   service: string; rolloutsFrom: number; workloadsFrom: number; to: number;
   workloads: ServiceGitOpsWorkload[]; workloadsCapped?: boolean; unmappedClusters?: string[];
   argo: {
-    configured: boolean; note?: string; hubs: ServiceGitOpsHub[]; apps: ArgoServiceApp[]; otherInNamespace: number;
+    configured: boolean; note?: string; noteMsg?: StdMsg; hubs: ServiceGitOpsHub[]; apps: ArgoServiceApp[]; otherInNamespace: number;
     /** v0.10.985 (Rollouts v2 P3.2) — uygulamaların kaynağı: "mapper" = argocd-metrics işçisinin eşleme tablosu
      *  (argocd_app_mapping + argocd_app_status), "live" = istek anında hub Thanos'u (v0.10.981). Argo aranmadıysa yok. */
     source?: 'mapper' | 'live';
   };
-  rollouts: { enabled: boolean; note?: string; rows: WorkloadRollout[]; capped?: boolean };
+  rollouts: { enabled: boolean; note?: string; noteMsg?: StdMsg; rows: WorkloadRollout[]; capped?: boolean };
 }
 
 // K8sCoverageRow / K8sCoverage (v0.10.36) — K8s bağlam kapsama kartı,
@@ -13323,6 +13415,7 @@ export interface ServicePodsResponse {
   chain?: ServicePodsChainItem[];
   /** kısmilik ilanları: durum (seçici tavanı / Thanos hatası) + latency (200 pod tavanı / sorgu hatası). */
   statusNotes?: string[];
+  statusNotesMsgs?: (StdMsg | null)[]; // Go server_text.go
 }
 
 // ── UI tercihleri (v0.10.248, DataTable/ContextBar audit §11) ────────────────
@@ -15586,6 +15679,7 @@ export interface CoverageGroup {
 export interface CoverageSource {
   clusterId: string;
   cluster: string;
+  spanCluster?: string; // span'lerin taşıması gereken k8s.cluster.name değeri
   state: 'ok' | 'no-data' | 'no-ksm' | 'span-only';
   gen?: number;
   ksm?: { pi: number; po: number; rs: number; jo: number };
@@ -15625,4 +15719,21 @@ export interface CoverageWorkloadPage {
   total: number;
   offset: number;
   limit: number;
+}
+
+// Problem motoru v2 gölge raporu (internal/chstore/problem_engine_setting.go).
+export interface ProblemEngineRow {
+  id: string; status: 'analysis' | 'open'; priority?: string; title?: string; startedAt: number;
+  root?: string; confidence?: string; reason?: string; affectedN: number; affected?: string[];
+  oldN: number; wouldSend?: boolean; verdict: 'both' | 'new_only';
+}
+export interface ProblemEngineOldRow {
+  id: string; ruleId: string; service?: string; severity?: string; startedAt: number;
+  verdict: 'old_only' | 'unmeasured';
+}
+export interface ProblemEngineReport {
+  at: number; mode: string; oldOpen: number; newOpen: number; newAnalysis: number; both: number;
+  oldOnly: number; newOnly: number; oldUnmeasured: number; wouldSend: number;
+  rows: ProblemEngineRow[]; oldRows: ProblemEngineOldRow[]; rowsDropped: number; oldRowsDropped: number;
+  read: { durationMs: number; mlTruncated: boolean; resolvedTruncated: boolean; topologyTruncated: boolean; failedTicks: number };
 }

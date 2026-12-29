@@ -1,3 +1,4 @@
+import { MiddleEllipsis } from '@/components/coremetry/DataTable';
 import { Suspense, useMemo, useState } from 'react';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { Link, useSearchParams } from 'react-router';
@@ -15,6 +16,7 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { api } from '@/lib/api';
 import { fmtNs, fmtPct } from '@/lib/utils';
 import type { SpanRow, TraceDetailResponse } from '@/lib/types';
+import { useTraceSvcColors } from '@/components/traces/shared';
 import { traceHref } from '@/lib/traceHref';
 import { t, tf, useLang, useT } from '@/lib/i18n';
 
@@ -69,6 +71,10 @@ function Inner() {
     enabled: !!b,
     staleTime: 5 * 60_000,
   });
+
+  // Aynı servis iki şelalede aynı renk: harita iki trace'in birleşiminden.
+  const bothSpans = useMemo(() => [...(aQ.data?.spans ?? []), ...(bQ.data?.spans ?? [])], [aQ.data, bQ.data]);
+  const svcColors = useTraceSvcColors(bothSpans);
 
   // Local input state for the second-trace picker. Operators
   // typically open compare from a single trace ("Compare ↔"
@@ -164,8 +170,8 @@ function Inner() {
                 akışta kalıyor: tablo uzadıkça sayfa kaydırır. */}
             {tab === 'split' && (
               <div className="grid-2 tc-split" style={{ gap: 12 }}>
-                <TraceSide label="A" id={a} q={aQ} otherQ={bQ} />
-                <TraceSide label="B" id={b} q={bQ} otherQ={aQ} />
+                <TraceSide label="A" id={a} q={aQ} otherQ={bQ} svcColors={svcColors} />
+                <TraceSide label="B" id={b} q={bQ} otherQ={aQ} svcColors={svcColors} />
               </div>
             )}
 
@@ -180,7 +186,8 @@ function Inner() {
   );
 }
 
-function TraceSide({ label, id, q, otherQ }: {
+function TraceSide({ label, id, q, otherQ, svcColors }: {
+  svcColors: ReadonlyMap<string, string>;
   label: 'A' | 'B';
   id: string;
   q: ReturnType<typeof useQuery<TraceDetailResponse>>;
@@ -265,7 +272,7 @@ function TraceSide({ label, id, q, otherQ }: {
           (`flex: 1; min-height: 0`) ile GERÇEK yerleşimden geliyor. */}
       {q.data && spans.length > 0 && (
         <div className="tc-wf">
-          <TraceWaterfall spans={spans} selectedId={selected} onSelect={setSelected}
+          <TraceWaterfall spans={spans} selectedId={selected} onSelect={setSelected} svcColors={svcColors}
                           criticalPathIds={critical?.ids} />
         </div>
       )}
@@ -418,7 +425,8 @@ function AlignedDiff({ aQ, bQ }: {
                   <DataTableCell dt={dt} col="pct" row={p}
                     value={p.pctChange == null ? null : `${p.pctChange >= 0 ? '+' : ''}${fmtPct(p.pctChange * 100, 0)}`} />
                   <DataTableCell dt={dt} col="path" row={p} value={p.pathLabel}>
-                    {p.pathLabel}
+                    <span className="svc-name">
+                    <MiddleEllipsis className="svc-name__text" text={p.pathLabel} tail={24} />
                     {isOnlyA && (
                       <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 9 }}>
                         only in A
@@ -429,6 +437,7 @@ function AlignedDiff({ aQ, bQ }: {
                         only in B
                       </span>
                     )}
+                    </span>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="a" row={p} value={p.a ? fmtNs(p.a.duration) : null} />
                   <DataTableCell dt={dt} col="b" row={p} value={p.b ? fmtNs(p.b.duration) : null} />

@@ -22,7 +22,7 @@ import { PageControls } from '@/components/coremetry/PageControls';
 // 10/11px hücreler tablo boyunda, ikincil olanlar renkle (S3). Filtre
 // düğmeli hücreler ton almaz: LinkButton kendi rengini taşır.
 const AUDIT_COLS: ColumnDef<AuditEntry>[] = [
-  { id: 'time',    label: 'Time',    sortValue: e => e.time,       naturalDir: 'desc', width: 170, tone: () => 'muted' },
+  { id: 'time',    label: 'Time',    sortValue: e => e.time,       naturalDir: 'desc', width: 170, keepWidth: true, tone: () => 'muted' },
   { id: 'actor',   label: 'Actor',   sortValue: e => e.actorEmail, naturalDir: 'asc', width: 220 },
   { id: 'action',  label: 'Action',  sortValue: e => e.action,     naturalDir: 'asc', width: 200, mono: true },
   { id: 'target',  label: 'Target',  sortValue: e => e.targetKind, naturalDir: 'asc', width: 200, mono: true },

@@ -53,7 +53,7 @@ const endpointCols = (lang: Lang): ColumnDef<EndpointEvidenceRow>[] => [
   { id: 'calls', label: t('mlx.ev.calls', lang), width: 90, numeric: true, sortValue: r => r.calls },
   { id: 'p95', label: t('mlx.ev.p95now', lang), width: 100, numeric: true, sortValue: r => r.p95Ms, tone: r => (r.deviates ? 'err' : undefined) },
   { id: 'prev', label: t('mlx.ev.p95prev', lang), width: 100, numeric: true, sortValue: r => r.prevP95Ms ?? 0 },
-  { id: 'go', label: t('mlx.go', lang), width: 90, sortValue: r => r.route },
+  { id: 'go', label: t('mlx.go', lang), width: 90, keepWidth: true, sortValue: r => r.route },
 ];
 
 function EndpointEvidence({ id }: { id: string }) {
@@ -84,8 +84,8 @@ function EndpointEvidence({ id }: { id: string }) {
 const patternCols = (lang: Lang): ColumnDef<PatternEvidenceRow>[] => [
   { id: 'template', label: t('mlx.ev.template', lang), flex: true, minWidth: 260, mono: true, truncate: 'wrap', sortValue: r => r.template, naturalDir: 'asc' },
   { id: 'count', label: t('mlx.ev.lines', lang), width: 80, numeric: true, sortValue: r => r.count },
-  { id: 'compare', label: t('mlx.ev.compare', lang), width: 200, sortValue: r => (r.new ? 1 : 0) },
-  { id: 'go', label: t('mlx.go', lang), width: 100, sortValue: r => r.template },
+  { id: 'compare', label: t('mlx.ev.compare', lang), width: 200, keepWidth: true, sortValue: r => (r.new ? 1 : 0) },
+  { id: 'go', label: t('mlx.go', lang), width: 100, keepWidth: true, sortValue: r => r.template },
 ];
 
 function PatternEvidence({ id }: { id: string }) {

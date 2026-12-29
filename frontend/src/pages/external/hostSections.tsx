@@ -4,6 +4,7 @@
 // bağlı üç grafik (operatörün MetricTile kartları), sunucu sayfalı yol
 // tablosu (arama + metot süzgeci + `?path=` odağı) ve odak başlığı.
 // Kabuk ve veri ExternalHostDetail.tsx'te; işlev eşlemesi functionMap.ts.
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo, type ReactNode } from 'react';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { SectionHead } from '@/components/coremetry/SectionHead';
@@ -96,7 +97,7 @@ function pathCols(lang: Lang, targets: boolean): ColumnDef<ExternalPathRow>[] {
     { id: 'methods', label: t('outb.col.methods', lang), width: 110, minWidth: 70, priority: 3 },
     ...(targets ? [{ id: 'targets', label: t('outb.col.targets', lang), sortValue: (r: ExternalPathRow) => r.targets ?? 0, numeric: true, naturalDir: 'desc' as const, width: 80, minWidth: 64, priority: 2 }] : []),
     { id: 'calls', label: t('extd.col.calls', lang), sortValue: r => r.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2 },
-    { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2,
+    { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: 'desc', width: 80, headPx: 88, minWidth: 60, priority: 2,
       tone: r => errorTone(r.errorRate) },
     { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: r => r.avgMs ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
     { id: 'p50Ms', label: 'P50 ms', sortValue: r => r.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
@@ -176,7 +177,7 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
             case 'methods': return (r.methods ?? []).filter(Boolean).join(' · ') || null;
             case 'targets': return count(r.targets ?? 0, lang);
             case 'calls': return count(r.calls, lang);
-            case 'errorRate': return percent(r.errorRate, lang, { from: 'pct', digits: 2 });
+            case 'errorRate': return <ErrRate pct={r.errorRate}>{percent(r.errorRate, lang, { from: 'pct', digits: 2 })}</ErrRate>;
             case 'avgMs': return r.avgMs ? decimal(r.avgMs, lang) : null;
             case 'p50Ms': return r.p50Ms ? decimal(r.p50Ms, lang) : null;
             case 'p95Ms': return r.p95Ms ? decimal(r.p95Ms, lang) : null;

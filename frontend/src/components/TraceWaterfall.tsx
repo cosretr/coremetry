@@ -1,3 +1,4 @@
+import { MiddleEllipsis } from '@/components/coremetry/DataTable';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Server } from 'lucide-react';
@@ -111,17 +112,20 @@ function categoryOf(s: SpanRow): SpanCategory | null {
 // Ad korunur (çağıranlar dokunulmadı), gövde kanonik svcColor'a delege.
 // (MiniWaterfall v0.10.216'da silindi — satır ön-izleme çerçevesi kalktı;
 // delege yerinde kalıyor, kanonik renk hâlâ svcColor.)
-import { svcColor } from './traces/shared';
-export const svcColorToken = svcColor;
+// Trace içinde çakışma yok: renk useTraceSvcColors haritasından (S18);
+// `svcColors` verilmezse bileşen kendi span'lerinden kurar.
+import { svcColorIn, useTraceSvcColors } from './traces/shared';
 
 // TraceServiceBreakdown — per-service SELF-time share of the trace
 // (span duration minus the sum of its direct children, clamped to 0),
 // rendered as a horizontal stacked strip + a top-5 legend. The Jaeger
 // trace-summary pattern: "stripe-api ate 83% of these 4.8s" at a
-// glance. Colours come from the same svcColorToken hash the waterfall
+// glance. Colours come from the same service map the waterfall
 // stripes use so the strip and the rows read as one palette.
-export function TraceServiceBreakdown({ spans, services, active, onPick }: {
+export function TraceServiceBreakdown({ spans, services, active, onPick, svcColors }: {
   spans: SpanRow[]; services?: TraceServiceSummary[];
+  /** Servis → renk (useTraceSvcColors); sayfanın haritası, hap ve şelale ile aynı. */
+  svcColors?: ReadonlyMap<string, string>;
   /** v0.10.1556 — seçili (odaktaki) servis; onPick verilirse lejant çip olur. */
   active?: string | null;
   /** v0.10.1556 — servise tık: o servisin span'lerine git (aynı servise ikinci tık kapatır). */
@@ -129,6 +133,8 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
 }) {
   const [showAll, setShowAll] = useState(false);
   const lang = useLang();
+  const ownColors = useTraceSvcColors(spans, services);
+  const colors = svcColors ?? ownColors;
   const breakdown = useMemo(() => {
     // v0.10.276 — sunucu özeti varsa (aralık birleşimli öz süre) onu kullan;
     // naif çocuk-toplamı yalnız analysis'siz çağıranlar (Public/Compare) için.
@@ -160,7 +166,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
       <div className="wf-svcbreak" role="img" aria-label={t('wf.selfShare', lang)}>
         {breakdown.map(b => (
           <i key={b.svc}
-             style={{ width: `${b.pct}%`, background: svcColorToken(b.svc) }}
+             style={{ width: `${b.pct}%`, background: svcColorIn(colors, b.svc) }}
              title={`${b.svc} — ${fmtNs(b.ns)} self time (${b.pct.toFixed(b.pct < 1 ? 1 : 0)}%)`} />
         ))}
       </div>
@@ -172,7 +178,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
             <Chip key={b.svc} size="xs" pill active={active === b.svc}
               title={active === b.svc ? tf('wf.unfocusSvc', lang, { s: b.svc }) : tf('wf.focusSvc', lang, { s: b.svc })}
               onClick={() => onPick(active === b.svc ? null : b.svc)}>
-              <span className="sw" style={{ background: svcColorToken(b.svc) }} />
+              <span className="sw" style={{ background: svcColorIn(colors, b.svc) }} />
               {b.svc} <span className="ms">{fmtNs(b.ns)} · {b.pct.toFixed(b.pct < 1 ? 1 : 0)}%</span>
             </Chip>
           ))}
@@ -189,7 +195,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
       <div className="wf-svcbreak-legend">
         {breakdown.slice(0, 5).map(b => (
           <span className="it" key={b.svc}>
-            <span className="sw" style={{ background: svcColorToken(b.svc) }} />
+            <span className="sw" style={{ background: svcColorIn(colors, b.svc) }} />
             {b.svc} <span className="ms">{fmtNs(b.ns)} · {b.pct.toFixed(b.pct < 1 ? 1 : 0)}%</span>
           </span>
         ))}
@@ -224,9 +230,11 @@ export function TraceWaterfall({
   spans, selectedId, onSelect, defaultCollapsed, groupSimilar = false,
   onGroupSimilarChange, serverGroups,
   criticalPathIds, matchIds, focusIds, evidenceIds, logSignals, onLogsClick, linkedSpanIds, analysis, revealSpanId,
-  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds,
+  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds, svcColors,
 }: {
   spans: SpanRow[];
+  /** Servis → renk (useTraceSvcColors); şeritle ya da karşı trace'le aynı olsun diye çağıran verir. */
+  svcColors?: ReadonlyMap<string, string>;
   selectedId: string | null;
   onSelect: (id: string) => void;
   // v0.10.1889 (Log Search 3.6, audit §4 "Birleşik görünüm") — span id →
@@ -636,7 +644,9 @@ export function TraceWaterfall({
   // colour and get a red inset outline on the bar (see the bar style below) —
   // matching the mockup, where bars are coloured by service and the red edge
   // marks the error/critical path.
-  const colorFor = (s: SpanRow) => svcColorToken(s.serviceName);
+  const ownColors = useTraceSvcColors(spans, analysis?.services);
+  const colors = svcColors ?? ownColors;
+  const colorFor = (s: SpanRow) => svcColorIn(colors, s.serviceName);
   // Critical-path toggle is "on" exactly when the parent passes the id set;
   // then non-critical bars drop to 0.62 opacity (design: critOn && !crit).
   const criticalActive = criticalPathIds !== undefined;
@@ -695,7 +705,7 @@ export function TraceWaterfall({
     if (idx < 0 || idx >= rows.length) return;
     if (virtual) { virtualizer.scrollToIndex(idx, { align: 'center' }); return; }
     const id = rows[idx].span.spanId;
-    requestAnimationFrame(() => document.querySelector(`[data-span-id="${id}"]`)?.scrollIntoView({ block: 'center' }));
+    requestAnimationFrame(() => document.querySelector(`[data-span-id="${id}"]`)?.scrollIntoView?.({ block: 'center' }));
   };
   // Derin bağlantı: bir kez, satırlar gelince.
   const revealedRef = useRef<string | null>(null);
@@ -952,13 +962,13 @@ export function TraceWaterfall({
                 {svcEntry && (
                   <span className="wf-svc"
                         title={`service.name: ${s.serviceName}`}>
-                    {s.serviceName}
+                    <MiddleEllipsis className="svc-name__text" text={s.serviceName} title={`service.name: ${s.serviceName}`} />
                   </span>
                 )}
                 {/* Küme, ait olduğu servisin yanında (operatör, 2026-12-17: çağrı tipiyle yan
                     yana aynı gri yazı ayırt edilmiyordu). Küme özniteliği yoksa rozet yok. */}
                 {rootCluster && (
-                  <span className="wf-cluster cluster-name" title={`Cluster: ${rootCluster}`}>
+                  <span lang="en" className="wf-cluster cluster-name" title={`Cluster: ${rootCluster}`}>
                     <Server size={10} aria-hidden="true" />
                     <span className="wf-cluster-t">{rootCluster}</span>
                   </span>

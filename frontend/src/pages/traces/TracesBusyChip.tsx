@@ -1,6 +1,6 @@
 // TracesBusyChip — Operator-reported 2026-12-18: "filtre yazınca sayfa
 // yüklenirken herhangi bir loading ikonu çıkmıyor; beklendiği anlaşılmıyor".
-// Sorgu sürerken tablo yalnız soluyordu (.trl-busy.is-busy). Bu çip tablonun
+// Kısa beklemeyi ortak çizgi (.soft-wait) söyler; bu çip 2 sn'yi aşan sorguda tablonun
 // üstünde, görünür alanda yapışık durur: hareketli mini histogram + metin +
 // geçen süre. Yüzde YOK: sunucu ilerleme bildirmiyor, uydurma yüzde yazılmaz.
 //
@@ -9,8 +9,8 @@
 import { useEffect, useState } from 'react';
 import { t as tl, type Lang } from '@/lib/i18n';
 
-/** Hızlı yanıtlarda çip yanıp sönmesin diye gösterim gecikmesi. */
-export const BUSY_CHIP_DELAY_MS = 350;
+/** Kısa bekleme ortak çizgide kalır; çip yalnız uzun sorguda, süresiyle birlikte gelir. */
+export const BUSY_CHIP_DELAY_MS = 2000;
 /** Süre bu saniyeden itibaren yazılır ("3 sn"); kısa beklemede yalnız metin. */
 export const BUSY_CHIP_SECS_FROM = 2;
 

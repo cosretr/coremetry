@@ -46,6 +46,13 @@ type RuleTarget struct {
 	// http_route alanı (v0.10.705): http.route şablonu ("/api/pay"); Service
 	// ile birlikte kimlik. Method MV'de yok, kapsam dışı.
 	Route string `json:"route,omitempty"`
+	// vm_metric alanları (alert_target_vm.go); diğer türlerde boş, omitempty
+	// olduğu için eski kuralların target_json'ı bayt bayt aynı kalır.
+	MetricName    string             `json:"metricName,omitempty"`
+	MetricFilters []RuleMetricFilter `json:"metricFilters,omitempty"`
+	Aggregation   string             `json:"aggregation,omitempty"`
+	GroupBy       []string           `json:"groupBy,omitempty"`
+	NoData        string             `json:"noData,omitempty"`
 }
 
 // IsKafkaClientMetric — kafka_client hedefinin metrik ailesi.
@@ -87,6 +94,9 @@ func ValidateRuleTarget(r AlertRule) error {
 		}
 		if IsHTTPRouteMetric(r.Metric) {
 			return fmt.Errorf("metric %s requires an http_route target", r.Metric)
+		}
+		if r.Metric == VMRuleMetric {
+			return fmt.Errorf("metric %s requires a vm_metric target", r.Metric)
 		}
 		return nil
 	}
@@ -137,6 +147,8 @@ func ValidateRuleTarget(r AlertRule) error {
 			return fmt.Errorf("threshold must be > 0")
 		}
 		return nil
+	case RuleTargetVMMetric:
+		return validateVMMetricTarget(r)
 	}
 	return fmt.Errorf("unknown target kind %q", t.Kind)
 }

@@ -34,6 +34,7 @@ vi.mock('@/lib/api', () => ({ api: apiMock }));
 vi.mock('@/components/AuthProvider', () => ({ useAuth: () => ({ user: { id: 'u1', role: 'editor' } }) }));
 
 import { CommandPaletteBody } from './CommandPaletteBody';
+import { getRecentSearches } from '@/lib/palette/recentSearches';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -82,7 +83,7 @@ async function type(v: string) {
 }
 const settle = (ms = 260) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
 
-beforeEach(() => { apiMock.serviceNames.mockClear(); });
+beforeEach(() => { apiMock.serviceNames.mockClear(); localStorage.clear(); });
 afterEach(async () => {
   await act(async () => { root?.unmount(); });
   host?.remove(); host = null; root = null;
@@ -159,6 +160,46 @@ describe('CommandPaletteBody (cmdk)', () => {
     await key('Enter');
     expect(document.documentElement.getAttribute('data-density')).toBe('dense');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('son aramalar: sonuca götüren sorgu saklanır; seçilince kutuya yazılır, palet açık kalır', async () => {
+    const onClose = vi.fn();
+    await mount(<Harness onClose={onClose} />);
+    await type('check');
+    await settle();
+    await key('Enter');
+    expect(getRecentSearches()).toEqual(['check']);
+    await act(async () => { root!.unmount(); });
+    await mount(<Harness onClose={onClose} />);
+    expect(headings()[0]).toBe('Recent searches');
+    await key('Enter');
+    expect(input().value).toBe('check');
+    expect(onClose).toHaveBeenCalledTimes(1); // yalnız ilk açılıştaki gezinme
+    await settle();
+    expect(headings()[0]).toBe('Services');
+  });
+
+  it('kutunun yerinde açılır: aynı genişlik, perde yok; Esc odağı açana geri verir', async () => {
+    const bar = document.createElement('div');
+    bar.id = 'topbar';
+    bar.innerHTML = '<button class="tb-search">ara</button>';
+    document.body.appendChild(bar);
+    const box = bar.querySelector('button')!;
+    box.getBoundingClientRect = () => ({ left: 240, top: 12, width: 600, height: 32, right: 840, bottom: 44, x: 240, y: 12, toJSON() {} });
+    const prev = document.elementFromPoint;
+    document.elementFromPoint = () => box;
+    try {
+      box.focus();
+      await mount(<Harness onClose={() => {}} />);
+      const dlg = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dlg.className).toContain('cp-anchored');
+      expect([dlg.style.left, dlg.style.top, dlg.style.width]).toEqual(['240px', '10px', '600px']);
+      expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull();
+      expect(document.activeElement).toBe(input());
+      await key('Escape');
+      await settle(0);
+      expect(document.activeElement).toBe(box);
+    } finally { document.elementFromPoint = prev; }
   });
 
   it('Esc yalnız paleti kapatır; alttaki katman açık kalır', async () => {

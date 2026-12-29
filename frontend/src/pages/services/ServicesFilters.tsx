@@ -9,6 +9,7 @@ import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Button } from '@/components/ui/Button';
 import { Button as ShButton } from '@/components/shadcn/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
+import { ClearableField } from '@/components/coremetry/ClearableField';
 import type { ListPageProps } from '@/components/coremetry/ListPage';
 import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
@@ -17,7 +18,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-sel
 import { Input } from '@/components/shadcn/input';
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { teamOptionsCI } from '@/lib/teamOptions';
-import { tf, useLang, useT } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import type { useServicesPage } from './useServicesPage';
 
 type FilterState = Pick<ReturnType<typeof useServicesPage>,
@@ -31,7 +32,6 @@ type ServicesSlots = Pick<ListPageProps,
 // teknoloji menüsünün açıklığı korunur.
 export function useServicesFilters(p: FilterState): ServicesSlots {
   const tn = useT();
-  const lang = useLang();
   const { uf, setUf, apply, reset } = p;
   // Takım seçenekleri katalogdan, büyük/küçük harf duyarsız tekil.
   const ownerTeamOptions = useMemo(
@@ -52,6 +52,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [p.runtimes, techSel]);
   const techAll = techSel.size === 0;
+  const techText = techAll ? '' : techOptions.filter(o => techSel.has(o.value)).map(o => o.label).join(', ');
   const [techOpen, setTechOpen] = useState(false);
   const setTech = (v: string) => setUf({ tech: v });
   const locked = p.sortBy === 'p99Delta';
@@ -68,37 +69,40 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
     filters: (
       <>
         {/* Takım seçimi sunucuda ad izin listesine çözülür: süzgeç tüm sayfalarda doğru. */}
-        <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} aria-label={tn('services.col.team')} value={uf.ownerTeam}
-          onChange={e => setUf({ ownerTeam: e.target.value })}>
-          <NativeSelectOption value="">All owner teams</NativeSelectOption>
-          {ownerTeamOptions.map(t => (
-            <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
-          ))}
-        </NativeSelect>
+        <ClearableField label={tn('services.f.ownerTeam')} value={uf.ownerTeam} onClear={() => setUf({ ownerTeam: '' })}>
+          <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} aria-label={tn('services.col.team')} value={uf.ownerTeam}
+            onChange={e => setUf({ ownerTeam: e.target.value })}>
+            <NativeSelectOption value="">All owner teams</NativeSelectOption>
+            {ownerTeamOptions.map(t => (
+              <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </ClearableField>
         {/* Seçenek yokken de görünür: runtime eşlemesi gecikince süzgeç kaybolmasın.
             Tetik bir süzgeç alanı: boyu satırdaki alanlarla aynı (FIELD_SM, 32 px; sm düğme 24 px'ti). */}
-        <DropdownMenu open={techOpen} onOpenChange={setTechOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button variant="secondary" className={FIELD_SM} aria-label={tn('services.f.tech')}>
-              {tn('services.f.tech')}: {techAll ? tn('services.f.techAll')
-                : techOptions.filter(o => techSel.has(o.value)).map(o => o.label).join(', ')} ▾
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuItem onSelect={() => setTech('')}>{tn('services.f.techAll')}</DropdownMenuItem>
-            {techOptions.map(o => (
-              <DropdownMenuCheckboxItem key={o.value} checked={!techAll && techSel.has(o.value)}
-                onSelect={e => e.preventDefault()}
-                onCheckedChange={() => {
-                  const s = new Set(techSel);
-                  if (s.has(o.value)) s.delete(o.value); else s.add(o.value);
-                  setTechSet(s);
-                }}>
-                {o.label} <span className="cell-faint">{o.count}</span>
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ClearableField label={tn('services.f.tech')} value={techText} onClear={() => setTech('')}>
+          <DropdownMenu open={techOpen} onOpenChange={setTechOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="secondary" className={FIELD_SM} aria-label={tn('services.f.tech')}>
+                {tn('services.f.tech')}: {techAll ? `${tn('services.f.techAll')} ▾` : techText}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => setTech('')}>{tn('services.f.techAll')}</DropdownMenuItem>
+              {techOptions.map(o => (
+                <DropdownMenuCheckboxItem key={o.value} checked={!techAll && techSel.has(o.value)}
+                  onSelect={e => e.preventDefault()}
+                  onCheckedChange={() => {
+                    const s = new Set(techSel);
+                    if (s.has(o.value)) s.delete(o.value); else s.add(o.value);
+                    setTechSet(s);
+                  }}>
+                  {o.label} <span className="cell-faint">{o.count}</span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ClearableField>
         <label className="svc-check">
           <Checkbox checked={uf.err} onCheckedChange={v => setUf({ err: v === true })} />
           Errors only
@@ -110,44 +114,54 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
       activeCount: [uf.minSpans, uf.minP99, uf.sreTeam, uf.cluster, uf.namespace].filter(Boolean).length,
       content: (
         <>
-          <span className="svc-num-field">
-            <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder="Min spans" aria-label="Minimum spans" value={uf.minSpans} type="number"
-              onChange={e => setUf({ minSpans: e.target.value })}
-              onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
-          </span>
-          <span className="svc-num-field">
-            <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder="Min P99 (ms)" aria-label="Minimum P99 latency in milliseconds" value={uf.minP99} type="number"
-              onChange={e => setUf({ minP99: e.target.value })}
-              onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
-          </span>
-          <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} value={uf.sreTeam}
-            onChange={e => setUf({ sreTeam: e.target.value })}>
-            <NativeSelectOption value="">All SRE teams</NativeSelectOption>
-            {sreTeamOptions.map(t => (
-              <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <ClearableField label={tn('services.f.minSpans')} value={uf.minSpans} onClear={() => setUf({ minSpans: '' })}>
+            <span className="svc-num-field">
+              <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder="Min spans" aria-label="Minimum spans" value={uf.minSpans} type="number"
+                onChange={e => setUf({ minSpans: e.target.value })}
+                onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
+            </span>
+          </ClearableField>
+          <ClearableField label={tn('services.f.minP99')} value={uf.minP99} onClear={() => setUf({ minP99: '' })}>
+            <span className="svc-num-field">
+              <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder="Min P99 (ms)" aria-label="Minimum P99 latency in milliseconds" value={uf.minP99} type="number"
+                onChange={e => setUf({ minP99: e.target.value })}
+                onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
+            </span>
+          </ClearableField>
+          <ClearableField label={tn('services.f.sreTeam')} value={uf.sreTeam} onClear={() => setUf({ sreTeam: '' })}>
+            <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} value={uf.sreTeam}
+              onChange={e => setUf({ sreTeam: e.target.value })}>
+              <NativeSelectOption value="">All SRE teams</NativeSelectOption>
+              {sreTeamOptions.map(t => (
+                <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </ClearableField>
           {/* Cluster seçimi ham span yoluna gider (MV'de cluster boyutu yok). */}
-          <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.cluster}
-            onChange={e => setUf({ cluster: e.target.value })}
-            title={p.clusterOptions.length === 0
-              ? 'No clusters detected — set k8s.cluster.name / openshift.cluster.name on your OTel SDK resource attrs'
-              : `${p.clusterOptions.length} cluster${p.clusterOptions.length === 1 ? '' : 's'} detected`}>
-            <NativeSelectOption value="">All clusters{p.clusterOptions.length > 0 ? ` (${p.clusterOptions.length})` : ''}</NativeSelectOption>
-            {p.clusterOptions.map(c => (
-              <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
-            ))}
-          </NativeSelect>
-          <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.namespace}
-            onChange={e => setUf({ namespace: e.target.value })}
-            title={p.namespaceOptions.length === 0
-              ? 'No namespaces detected — set service.namespace / k8s.namespace.name on your OTel SDK resource attrs'
-              : `${p.namespaceOptions.length} namespace${p.namespaceOptions.length === 1 ? '' : 's'} detected`}>
-            <NativeSelectOption value="">All namespaces{p.namespaceOptions.length > 0 ? ` (${p.namespaceOptions.length})` : ''}</NativeSelectOption>
-            {p.namespaceOptions.map(ns => (
-              <NativeSelectOption key={ns} value={ns}>{ns}</NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <ClearableField label={'Cluster'} value={uf.cluster} onClear={() => setUf({ cluster: '' })}>
+            <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.cluster}
+              onChange={e => setUf({ cluster: e.target.value })}
+              title={uf.cluster ? undefined : p.clusterOptions.length === 0
+                ? 'No clusters detected — set k8s.cluster.name / openshift.cluster.name on your OTel SDK resource attrs'
+                : `${p.clusterOptions.length} cluster${p.clusterOptions.length === 1 ? '' : 's'} detected`}>
+              <NativeSelectOption value="">All clusters{p.clusterOptions.length > 0 ? ` (${p.clusterOptions.length})` : ''}</NativeSelectOption>
+              {p.clusterOptions.map(c => (
+                <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </ClearableField>
+          <ClearableField label={'Namespace'} value={uf.namespace} onClear={() => setUf({ namespace: '' })}>
+            <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.namespace}
+              onChange={e => setUf({ namespace: e.target.value })}
+              title={uf.namespace ? undefined : p.namespaceOptions.length === 0
+                ? 'No namespaces detected — set service.namespace / k8s.namespace.name on your OTel SDK resource attrs'
+                : `${p.namespaceOptions.length} namespace${p.namespaceOptions.length === 1 ? '' : 's'} detected`}>
+              <NativeSelectOption value="">All namespaces{p.namespaceOptions.length > 0 ? ` (${p.namespaceOptions.length})` : ''}</NativeSelectOption>
+              {p.namespaceOptions.map(ns => (
+                <NativeSelectOption key={ns} value={ns}>{ns}</NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </ClearableField>
         </>
       ),
     },
@@ -182,13 +196,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
           onClick={() => { if (!locked) p.setCompare(!p.compare); }}>
           {tn('services.f.compare')}
         </ShButton>
-        <ColumnsMenu source={p.dt}>
-          {n => (
-            <ShButton variant="secondary" size="xs" aria-haspopup="menu">
-              {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : tn('columnsMenu.trigger')} ▾
-            </ShButton>
-          )}
-        </ColumnsMenu>
+        <ColumnsMenu source={p.dt} />
       </>
     ),
   };

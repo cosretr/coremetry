@@ -692,6 +692,9 @@ func (s *Server) getServicePods(w http.ResponseWriter, r *http.Request) {
 		if len(statusNotes) > 0 {
 			sort.Strings(statusNotes)
 			resp["statusNotes"] = statusNotes
+			if ms := serverTextMsgs(statusNotes); ms != nil {
+				resp["statusNotesMsgs"] = ms
+			}
 		}
 		if clusterID == "" && len(clusters) > 1 {
 			ids := make([]string, 0, len(clusters))

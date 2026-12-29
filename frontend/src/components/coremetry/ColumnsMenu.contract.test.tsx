@@ -25,8 +25,7 @@ async function open(s: ColumnsMenuSource) {
   document.body.appendChild(host);
   act(() => {
     root = createRoot(host!);
-    // Tetik sayfanındır; burada düz bir düğme (test).
-    root.render(<ColumnsMenu source={s}>{n => <button type="button">{`Cols${n ? ` +${n}` : ''}`}</button>}</ColumnsMenu>);
+    root.render(<ColumnsMenu source={s} />);
   });
   const trigger = host.querySelector('button')!;
   await act(async () => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
@@ -41,7 +40,7 @@ describe('ColumnsMenu', () => {
   it('tetikte +N yalnız sığmayan; satırlar, kimlik kilitli, işaret yazımı', async () => {
     const s = src();
     const trigger = await open(s);
-    expect(trigger.textContent).toBe('Cols +1');
+    expect(trigger.textContent).toBe('Columns +1 ▾');
     const rows = items('menuitemcheckbox');
     expect(rows.map(r => r.textContent)).toEqual(['Serviceidentity · always shown', 'Spans', 'Apdex']);
     expect(rows[0].getAttribute('aria-disabled')).toBe('true');

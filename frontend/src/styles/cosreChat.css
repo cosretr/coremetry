@@ -313,7 +313,10 @@
 .cm-msg-user .cm-md-code, .cm-msg-user .cm-md-tw { margin: var(--sp-2) 0 var(--sp-3); white-space: normal; }
 /* /cosre sol kenar çubuğu (Claude gibi) */
 .cosre-page__main { display: flex; flex: 1; min-height: 0; }
-.cosre-page__main > .cosre-page__body { flex: 1; min-width: 0; }
+.cosre-page__main > .cosre-page__body { flex: 1; min-width: 0; max-width: none; margin: 0 8px 0 0; border-radius: 20px 20px 0 0; background: var(--bg1); }
+@media (max-width: 640px) {
+  .cosre-page__main > .cosre-page__body { margin: 0; }
+}
 .cosre-page__menu { margin-right: var(--sp-4); flex: none; }
 .cosre-side { flex: none; width: 280px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--divider); background: var(--bg1); font-size: var(--cosre-fs-ui); line-height: var(--cosre-lh-ui); }
 .cosre-side.is-collapsed { display: none; }
@@ -324,19 +327,19 @@
 .cosre-side__search .sf-input { width: 100%; min-height: 34px; font-size: var(--cosre-fs-ui); }
 .cosre-side__list { flex: 1; overflow-y: auto; padding: 0 var(--cosre-s2) var(--cosre-s4); }
 .cosre-side__state { padding: var(--cosre-s2) var(--cosre-s3); }
-.cosre-side__foot { flex: none; padding: var(--cosre-s2) var(--cosre-s3); border-top: 1px solid var(--divider); }
+.cosre-side__foot { flex: none; padding: var(--cosre-s2) var(--cosre-s3); border: 0; }
 .cosre-side .cosre-side__rules { width: 100%; justify-content: flex-start; font-size: var(--cosre-fs-ui); }
 .cosre-side__group { margin-top: var(--cosre-s2); }
 /* Grup başlığı: 12px soluk meta, kaydırırken yapışkan (zemin = çubuk zemini) */
 .cosre-side__gh {
   position: sticky; top: 0; margin: 0; padding: var(--cosre-s2) var(--cosre-s2) var(--cosre-s1);
-  background: var(--bg1); font-size: var(--cosre-fs-meta); font-weight: var(--cosre-fw-semibold);
-  line-height: var(--cosre-lh-ui); color: var(--text3); letter-spacing: var(--cosre-ls-meta); text-transform: uppercase;
+  background: var(--frame); font-size: var(--cosre-fs-meta); font-weight: var(--cosre-fw-semibold);
+  line-height: var(--cosre-lh-ui); color: var(--text3); letter-spacing: 0; text-transform: none;
 }
 .cosre-side__group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.cosre-side__item { display: flex; align-items: center; min-height: var(--cosre-row-h); border-radius: var(--radius-sm); }
-.cosre-side__item:hover, .cosre-side__item:focus-within { background: var(--bg2); }
-.cosre-side__item.is-active { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.cosre-side__item { display: flex; align-items: center; min-height: var(--cosre-row-h); border-radius: 19px; }
+.cosre-side__item:is(:hover, :focus-within) { background: var(--frame-hover); }
+.cosre-side__item.is-active { background: var(--bg3); box-shadow: none; }
 .cosre-side__item.is-active .cosre-side__open { color: var(--text); font-weight: var(--cosre-fw-medium); }
 .cosre-side .cosre-side__open {
   flex: 1; min-width: 0; min-height: var(--cosre-row-h); padding: 0 var(--cosre-s2);

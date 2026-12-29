@@ -26,7 +26,7 @@ export function SpanK8sSection({ ctx }: { ctx: SpanK8sContext }) {
     return (
       <Row gap={2} wrap>
         <Badge tone="neutral">{ctx.reason === 'no-k8s' ? t('ui.g.noContext', lang) : ctx.reason === 'no-namespace' ? t('ui.g.noNamespace', lang) : ctx.reason === 'pending' ? t('ui.g.resolving', lang) : t('ui.g.noLink', lang)}</Badge>
-        {ctx.clusterHref && <Link to={ctx.clusterHref} className="sec cluster-name" title={ctx.clusterId}>{ctx.clusterName}</Link>}
+        {ctx.clusterHref && <Link to={ctx.clusterHref} lang="en" className="sec cluster-name" title={ctx.clusterId}>{ctx.clusterName}</Link>}
         {/* v0.10.190 — namespace'siz span: ham /pod linki (sayfa namespace'i Thanos'tan çözer) */}
         {ctx.pod && (ctx.podHref
           ? <Link to={ctx.podHref} className="sec mono" title={tf('ui.g.podPageTheNamespaceIs', lang, { a: ctx.clusterName ?? ctx.clusterValue ?? '', b: ctx.pod })}>{ctx.pod}</Link>
@@ -39,7 +39,7 @@ export function SpanK8sSection({ ctx }: { ctx: SpanK8sContext }) {
   }
   return (
     <Row gap={2} wrap>
-      {ctx.clusterHref && <Link to={ctx.clusterHref} className="sec cluster-name" title={ctx.clusterId}>{ctx.clusterName}</Link>}
+      {ctx.clusterHref && <Link to={ctx.clusterHref} lang="en" className="sec cluster-name" title={ctx.clusterId}>{ctx.clusterName}</Link>}
       {ctx.namespaceHref && <><span className="field-hint">›</span><Link to={ctx.namespaceHref} className="sec">{ctx.namespace}</Link></>}
       <span className="field-hint">›</span>
       <Link to={ctx.podHref!} className="sec" title={tf('ui.g.podDetailsAtSpanTime', lang, { a: ctx.clusterName ?? '', b: ctx.namespace ?? '', c: ctx.pod ?? '' })}>{ctx.pod}</Link>

@@ -3,6 +3,7 @@ import { Button, useConfirm } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
 import { IconSparkles } from '@/components/icons';
 import { DataTableState } from '@/components/ui/DataTable';
+import { isMetricRule } from '@/components/coremetry/alerts/metricRule';
 import { useUpdateAlertRule, useDisableAlertRule } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { tsLong } from '@/lib/utils';
@@ -92,7 +93,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
     onEditFromSuggestion({
       ...base,
       forSec:      n.suggestedForSec      ?? base.forSec      ?? 0,
-      minSamples:  n.suggestedMinSamples  ?? base.minSamples  ?? 0,
+      minSamples:  isMetricRule(base) ? 0 : n.suggestedMinSamples ?? base.minSamples ?? 0,
       cooldownSec: n.suggestedCooldownSec ?? base.cooldownSec ?? 0,
     }, n.ruleId);
   };
@@ -138,9 +139,11 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
         if (!selected.has(n.ruleId)) continue;
         const base = rules.find(r => r.id === n.ruleId);
         if (!base) continue;
+        // PUT bütün satırı yazar: taban kural taşınmazsa ad, metrik ve hedef silinir.
         const patch: Partial<AlertRule> = {
+          ...base,
           forSec:      (n.suggestedForSec      ?? 0) || base.forSec      || 0,
-          minSamples:  (n.suggestedMinSamples  ?? 0) || base.minSamples  || 0,
+          minSamples:  isMetricRule(base) ? 0 : (n.suggestedMinSamples ?? 0) || base.minSamples || 0,
           cooldownSec: (n.suggestedCooldownSec ?? 0) || base.cooldownSec || 0,
         };
         patches.push(updateRule.mutateAsync({ id: n.ruleId, patch }));

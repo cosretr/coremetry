@@ -1763,6 +1763,7 @@ function LogsInner() {
         {/* v0.10.967 — tablo HER durumda (başlık kalır); durum satırı
             logsState'ten. Pager eskisi gibi yalnız satır varken. */}
         <LogTable logs={shownLogs} nav={tableNav} state={logsState}
+          busy={!live && !cursor && staticQ.isPlaceholderData}
           display={display}
           columns={viewCols}
           onRemoveColumn={removeColumn}

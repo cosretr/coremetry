@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQueries } from '@tanstack/react-query';
@@ -37,21 +38,17 @@ import { t, tf, useLang, type Lang } from '@/lib/i18n';
 const TOP_N = 8;
 const PER_CLUSTER_LIMIT = 20;
 
-// v0.10.929 (K5) — sağlıklı dal nötr (b-gray); eşikler değişmedi, renk yalnız sapmaya.
-function errBadge(rate: number): string {
-  return `badge ${rate > 5 ? 'b-err' : rate > 1 ? 'b-warn' : 'b-gray'}`;
-}
 // v0.10.1424 — Calls column uses the shared fmtNum (K/M/B/T); the local K/M
 // copy is gone.
 
 const colsBase = (lang: Lang): DataTableColumn<ClusterEndpointRow>[] => [
   { id: 'path',  label: 'Endpoint', sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 220 },
   { id: 'calls', label: 'Calls',    sortValue: r => r.calls, numeric: true, width: 80 },
-  { id: 'err',   label: 'Err %',    sortValue: r => r.errorRate, numeric: true, width: 78 },
+  { id: 'err',   label: 'Err %',    sortValue: r => r.errorRate, numeric: true, width: 78, headPx: 88 },
   { id: 'p50',   label: 'P50',      sortValue: r => r.p50Ms ?? 0, numeric: true, width: 74 },
   { id: 'p99',   label: 'P99',      sortValue: r => r.p99Ms, numeric: true, width: 78 },
   { id: 'share', label: t('ov.ep.share', lang), sortValue: r => r.calls * r.avgMs, numeric: true, width: 120 },
-  { id: 'act',   label: '',         width: 150 },
+  { id: 'act',   label: '',         width: 150, keepWidth: true },
 ];
 const COL_CLUSTER: DataTableColumn<ClusterEndpointRow> = { id: 'cluster', label: 'Cluster', sortValue: r => r.cluster, naturalDir: 'asc', width: 120 };
 
@@ -169,7 +166,7 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
                       </td>
                     )}
                     <td className="num">{fmtNum(r.calls)}</td>
-                    <td className="num"><span className={errBadge(r.errorRate)}>{fmtPct(r.errorRate, 1)}</span></td>
+                    <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 1)}</ErrRate></td>
                     <td className="num">{r.p50Ms != null ? fmtMs(r.p50Ms) : '—'}</td>
                     <td className="num">{fmtMs(r.p99Ms)}</td>
                     <td><div title={tf('ui.g.totalTimeWithinTheWindow', lang, { a: (r.calls * r.avgMs / 60000).toFixed(1) })}

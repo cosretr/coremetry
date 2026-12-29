@@ -18,7 +18,7 @@ export function statusHeadline(s: ComponentHealth): string {
 export function Banner({ status, headline }: { status: ComponentHealth; headline: string }) {
   return (
     <div className={`status-banner status-banner-${status}`}>
-      <span className={`status-pill status-pill-${status}`}>
+      <span lang="en" className={`status-pill status-pill-${status}`}>
         <StatusIcon status={status} />
       </span>
       <span style={{ fontWeight: 700, fontSize: 18 }}>{headline}</span>
@@ -52,7 +52,7 @@ export function ComponentRow({ c }: { c: StatusComponent }) {
             {c.latencyMs}ms
           </span>
         )}
-        <span className={`status-pill status-pill-${c.status}`}>{labelOf(c.status)}</span>
+        <span lang="en" className={`status-pill status-pill-${c.status}`}>{labelOf(c.status)}</span>
       </div>
     </div>
   );

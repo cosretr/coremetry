@@ -405,8 +405,8 @@ function MLEventActions({ id, card, verdict, localized = false }: { id: string; 
 }
 
 const sampleCols = (lang: Lang): ColumnDef<MLSample>[] => [
-  { id: 't', label: tl('mlx.col.time', lang), width: 150, sortValue: s => s.t },
-  { id: 'trace', label: 'Trace', width: 160, sortValue: s => s.traceId ?? '' },
+  { id: 't', label: tl('mlx.col.time', lang), width: 150, keepWidth: true, sortValue: s => s.t },
+  { id: 'trace', label: 'Trace', width: 160, keepWidth: true, sortValue: s => s.traceId ?? '' },
   { id: 'body', label: tl('mlx.ev.lines', lang), flex: true, minWidth: 200, sortValue: s => s.body ?? '' },
 ];
 
@@ -455,8 +455,8 @@ export function contextRows(snap: MLSnapshot | null, related: MLSnapshot[], lang
 const contextCols = (lang: Lang): ColumnDef<ContextRow>[] => [
   { id: 'rel', label: tl('mlx.ctx.rel', lang), width: 120, sortValue: r => r.rel },
   { id: 'what', label: tl('mlx.ctx.what', lang), flex: true, minWidth: 240, sortValue: r => r.snap?.detector ?? r.deploy?.version ?? '' },
-  { id: 'when', label: tl('mlx.ctx.when', lang), width: 150, sortValue: r => r.t },
-  { id: 'go', label: tl('mlx.go', lang), width: 110, sortValue: r => r.kind },
+  { id: 'when', label: tl('mlx.ctx.when', lang), width: 150, keepWidth: true, sortValue: r => r.t },
+  { id: 'go', label: tl('mlx.go', lang), width: 110, keepWidth: true, sortValue: r => r.kind },
 ];
 
 function MLContext({ snap, related }: { snap: MLSnapshot | null; related: MLSnapshot[] }) {

@@ -2,6 +2,7 @@ package chstore
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -35,7 +36,7 @@ func TestValidateRuleTarget(t *testing.T) {
 func TestRuleTargetCodecAndMetricValue(t *testing.T) {
 	in := &RuleTarget{Kind: RuleTargetDBStatement, DBSystem: "oracle", DBName: "CRD", StmtHash: "42", Sample: "SELECT 1"}
 	out := decodeRuleTarget(encodeRuleTarget(in))
-	if out == nil || *out != *in {
+	if out == nil || !reflect.DeepEqual(out, in) {
 		t.Errorf("codec: %+v", out)
 	}
 	if decodeRuleTarget("") != nil || decodeRuleTarget("{bad") != nil || encodeRuleTarget(nil) != "" {

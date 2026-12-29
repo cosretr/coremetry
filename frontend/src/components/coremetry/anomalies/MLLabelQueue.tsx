@@ -15,7 +15,7 @@ import type { MLLabelQueueItem } from '@/lib/types';
 import { labelQueueHref } from './labelQueue';
 
 const cols = (lang: Lang): ColumnDef<MLLabelQueueItem>[] => [
-  { id: 'started', label: tr('anomalies.col.started', lang), width: 160, priority: 1, sortValue: r => r.startedAt, naturalDir: 'desc' },
+  { id: 'started', label: tr('anomalies.col.started', lang), width: 160, keepWidth: true, priority: 1, sortValue: r => r.startedAt, naturalDir: 'desc' },
   { id: 'service', label: tr('anomalies.col.service', lang), width: 240, minWidth: 140, priority: 1, sortValue: r => r.service, naturalDir: 'asc' },
   { id: 'detector', label: tr('labelQueue.col.detector', lang), flex: true, minWidth: 180, priority: 1, sortValue: r => mlDetectorLabel(r.detector, lang), naturalDir: 'asc' },
   { id: 'open', label: '', width: 150, minWidth: 120, priority: 1, kind: 'actions' },

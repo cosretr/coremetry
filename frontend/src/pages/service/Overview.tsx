@@ -72,6 +72,7 @@ import { errorPct, errorTotals, kpiDelta, kpiState, kpiTrend, lastOf, stepOf, to
 import { compact, count, decimal, fixed } from '@/lib/format/number';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
+import { serverText } from '@/lib/serverText';
 
 // Service Overview (v0.7.92+) — Dynatrace-style at-a-glance APM view, ported
 // from the design handoff. The new tab on /service?name=<svc> (becomes the
@@ -505,8 +506,9 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // read the same series. v0.9.483 — metin charts/scopeTitle.ts'e taşındı:
   // başlık eki ve açıklama tek yerden gelsin (ikisi ayrı yazılınca biri
   // güncellenip diğeri bayatlıyordu).
+  const redNote = serverText(metricRedQ.data?.note, metricRedQ.data?.noteMsg, lang);
   const latScopeNote = metricMode
-    ? (metricRedQ.data?.note ?? tl(metricRedQ.isError ? 'ov.src.metricErr' : 'ov.src.metricLoading', lang))
+    ? (redNote ?? tl(metricRedQ.isError ? 'ov.src.metricErr' : 'ov.src.metricLoading', lang))
     : scopeTitleTip(usingAllSpans, lang);
 
   // v0.9.844 — v0.9.484'ün "Response time · operasyon kırılımı" görünümü ve
@@ -1078,9 +1080,9 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         {ghostEnabled && <span style={{ color: 'var(--text3)' }}>{tl(metricMode ? 'ov.ghostNoteAll' : 'ov.ghostNote', lang)}</span>}
         {noPriorData && <span className="badge b-gray">{tl('ov.ghost.noPrior', lang)}</span>}
         {metricMode && metricRedQ.isError && <span className="badge b-err" title={metricRedQ.error instanceof Error ? metricRedQ.error.message : ''}>{tl('ov.redErr', lang)}</span>}
-        {(metricMode || metricAutoFellBack) && metricRedQ.data && !metricRedQ.data.metricExists && <span className="badge b-warn" title={metricRedQ.data.note}>{tl('ov.noMetric', lang)}</span>}
+        {(metricMode || metricAutoFellBack) && metricRedQ.data && !metricRedQ.data.metricExists && <span className="badge b-warn" title={redNote}>{tl('ov.noMetric', lang)}</span>}
         {metricMode && metricRedQ.data?.metricExists && (metricRedQ.data.errorsUnknown || !metricRedQ.data.latencyUnitKnown || metricRedQ.data.envAmbiguous) && (
-          <span className="badge b-warn" title={metricRedQ.data.note}>{tl('ov.missing', lang)}{[
+          <span className="badge b-warn" title={redNote}>{tl('ov.missing', lang)}{[
             // v0.10.1350 — sorgu hatası "etiket yok" diye okunmaz.
             metricRedQ.data.errorsUnknown ? tl(metricRedQ.data.statusState === 'unknown' ? 'ov.miss.statusFail' : 'ov.miss.noStatus', lang) : null,
             !metricRedQ.data.latencyUnitKnown ? tl('ov.miss.unit', lang) : null,

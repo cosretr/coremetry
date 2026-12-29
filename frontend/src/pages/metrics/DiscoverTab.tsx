@@ -39,6 +39,7 @@ import {
   applyBrowse, applyDiscover, BROWSE_URL, decodeDiscover, fmtCount, fmtShare, highCardinality, labelRows, metricRows, openInExplorerSearch, searchMatch,
   type DiscoverKind, type DiscoverView, type DiscoverLabelRow, type DiscoverMetricRow,
 } from '@/lib/metricsExplorer/discover';
+import { serverText } from '@/lib/serverText';
 
 const CARD_TTL = 10 * 60_000;
 const TOPN = CARDINALITY_TOPN;
@@ -126,7 +127,7 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
 
   const cd = card.data;
   const stats = cd && cd.supported ? cd.stats : undefined;
-  const unsupported = cd && !cd.supported ? cd.reason : null;
+  const unsupported = cd && !cd.supported ? serverText(cd.reason, cd.reasonMsg, lang) ?? null : null;
   const rows = metricRows(stats, names.data?.names ?? [], p.kind);
   const hc = !p.q && !p.match ? highCardinality(stats) : null;
   const labels = labelRows(stats);
@@ -256,7 +257,7 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
             <details className="rounded-md border px-3 py-2 text-sm" onToggle={e => setTopOpen((e.target as HTMLDetailsElement).open)}>
               <summary className="cursor-pointer">{t('mx.x.topq', lang)} <span className="text-muted-foreground">(admin / editor)</span></summary>
               <div className="mt-2">
-                {topq.data && !topq.data.supported ? <p className="text-xs text-muted-foreground">{tf('mx.x.none', lang, { r: topq.data.reason ?? '' })}</p> : (
+                {topq.data && !topq.data.supported ? <p className="text-xs text-muted-foreground">{tf('mx.x.none', lang, { r: serverText(topq.data.reason, topq.data.reasonMsg, lang) ?? '' })}</p> : (
                   <DataTable<MetricsTopQuery> storageKey="metrics-discover-topq" columns={topqCols} rows={tq} ariaLabel={t('mx.x.topq', lang)}
                     getRowKey={(r, i) => `${i}:${r.query}`}
                     sort={{ initial: { id: 'avg', dir: 'desc' } }}

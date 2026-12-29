@@ -44,7 +44,7 @@ import { useOutsideClose } from '@/lib/useOutsideClose';
 import { useCorrelatedLogs, useOracleTraceLogs, spanHasError, traceLogWindow } from '@/lib/otel';
 import { fmtNs, tsLong, tsRel, displaySpanName } from '@/lib/utils';
 import { traceBackHref } from '@/lib/traceBackHref';
-import { SvcBadge } from '@/components/traces/shared';
+import { SvcBadge, svcColorIn, useTraceSvcColors } from '@/components/traces/shared';
 import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceDetailPartial, TraceHeaderCodes, TraceLinkCandidate } from '@/lib/types';
 import { TraceWaterfall, TraceServiceBreakdown } from '@/components/TraceWaterfall';
 import { serviceFocus } from '@/lib/traceServiceFocus'; // v0.10.1556
@@ -78,6 +78,7 @@ const TraceStepsPanel = lazy(() => import('./trace/TraceStepsPanel'));
 // v0.10.2549 — kısmi dev trace'te ×N açıkken bütün trace için sunucu gruplu şelale.
 const TraceGroupedWaterfall = lazy(() => import('./trace/TraceGroupedWaterfall'));
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
+import { serverText } from '@/lib/serverText';
 
 function TraceDetailInner() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
@@ -96,6 +97,8 @@ function TraceDetailInner() {
   const [spans, setSpans] = useState<SpanRow[] | null | undefined>(undefined);
   // v0.10.276 (Dilim 1c) — sunucu analizi (ağaç/kritik yol/öz süre/servis özeti).
   const [analysis, setAnalysis] = useState<TraceAnalysis | undefined>(undefined);
+  // Servis → renk: başlık hapı, servis şeridi ve şelale aynı haritayı okur.
+  const svcColors = useTraceSvcColors(spans, analysis?.services);
   const [headerCodes, setHeaderCodes] = useState<TraceHeaderCodes | undefined>(undefined); // v0.10.2525
   // v0.5.208 — "clickhouse" when the trace lives in Coremetry's
   // store, "tempo" when getTrace fell back to the external Tempo
@@ -528,7 +531,7 @@ function TraceDetailInner() {
     // rAF: the waterfall rows render in this same commit — scroll after paint.
     // On ?tab=logs the waterfall isn't mounted and the selector finds nothing.
     requestAnimationFrame(() => {
-      document.querySelector('.wf-sel')?.scrollIntoView({ block: 'center' });
+      document.querySelector('.wf-sel')?.scrollIntoView?.({ block: 'center' });
     });
   }, [spans]);
 
@@ -640,7 +643,7 @@ function TraceDetailInner() {
             )}
           </div>
           <div className="trace-hdr__trace" role="group" data-testid="trace-hdr-traceid" aria-label={tr('trace.hdr.traceStatus')}>
-            {root && <span className="trace-hdr__svc"><SvcBadge name={root.serviceName} /></span>}
+            {root && <span className="trace-hdr__svc"><SvcBadge name={root.serviceName} color={svcColorIn(svcColors, root.serviceName)} /></span>}
             <span className="trace-split">
               <span className="trace-hdr__idlabel">{tr('trace.hdr.traceId')}</span>
               <code className="trace-hdr__id" title={id}>{id}</code>
@@ -821,7 +824,7 @@ function TraceDetailInner() {
                     {!serverGrouped && partial && canNavigatePartial(partial) && (
                       <span className="cell-hint" data-testid="trace-slice-scope">{tr('traceD.slice.scope')}</span>
                     )}
-                    {!serverGrouped && <TraceServiceBreakdown spans={spans} services={analysis?.services}
+                    {!serverGrouped && <TraceServiceBreakdown spans={spans} services={analysis?.services} svcColors={svcColors}
                       active={svcFocusInfo.ids.size > 0 ? svcFocus : null} onPick={pickSvcFocus} />}
                     {!serverGrouped && <SpanFilterBar spans={spans} value={spanFilter} onChange={setSpanFilter}
                       matchCount={spanMatchIds ? spanMatchIds.size : null}
@@ -836,11 +839,11 @@ function TraceDetailInner() {
                       jumps={jumpTargets} onJump={jumpTo} />}
                     {serverGrouped && partial ? (
                       <Suspense fallback={<Spinner />}>
-                        <TraceGroupedWaterfall traceId={id} partial={partial} onGroupOff={() => setGroupSimilar(false)}
+                        <TraceGroupedWaterfall traceId={id} partial={partial} svcColors={svcColors} onGroupOff={() => setGroupSimilar(false)}
                           onJump={(c, sid) => { setGroupSimilar(false); setCur({ id, c }); setSelectedId(sid); setJumpId(sid); }} />
                       </Suspense>
                     ) : (
-                    <TraceWaterfall spans={spans} selectedId={selectedId}
+                    <TraceWaterfall spans={spans} selectedId={selectedId} svcColors={svcColors}
                       onSelect={id => setSelectedId(prev => toggleSpanSelection(prev, id))} // v0.10.693 — tekrar tık kapatır (kiosk 685)
                       evidenceIds={evidenceIds}
                       // v0.10.2549 — kısmi trace'te istemci ×N (yüklü dilim üzerinde) yanıltıcı:
@@ -1548,7 +1551,7 @@ function ExternalLinkButtons({ spans, traceId, selectedSpanId }: { spans: SpanRo
   const rows = pickGroupedLinks(links, l => (ctx ? renderExternalLink(l.urlTemplate, ctx) : { url: undefined, missing: [t('traceD.ext.noSpan')] as string[] }));
   // Kimliğin nereden geldiğini tooltip söyler — operatör "neden bu link?"
   // sorusunu ekranda cevaplasın (log gövdesi mi, span attribute'u mu).
-  const srcNote = ident ? t('traceD.ext.srcNote').replace('{src}', ident.source === 'log' ? t('traceD.ext.srcLog') : ident.source === 'span' ? t('traceD.ext.srcSpan') : t('traceD.ext.srcNone')) + (ident.note ? ` — ${ident.note}` : '') : '';
+  const srcNote = ident ? t('traceD.ext.srcNote').replace('{src}', ident.source === 'log' ? t('traceD.ext.srcLog') : ident.source === 'span' ? t('traceD.ext.srcSpan') : t('traceD.ext.srcNone')) + (ident.note ? ` — ${serverText(ident.note, ident.noteMsg)}` : '') : '';
   // ASLA null sözleşmesi sunucuda; istemci yine de eski (identities taşımayan)
   // bir sürüme karşı dayanıklı: `?? []` → aday yok → bugünkü tek düğme.
   const identities = ident?.identities ?? [];
@@ -1556,7 +1559,7 @@ function ExternalLinkButtons({ spans, traceId, selectedSpanId }: { spans: SpanRo
     <>
       {rows.map(({ link: l, url, missing }) => (
         <ExternalLinkRow key={l.label} link={l} url={url} missing={missing}
-          ctx={ctx} identities={identities} srcNote={srcNote} />
+          ctx={ctx} identities={identities} srcNote={srcNote} truncated={!!ident?.note?.includes('gösterilmiyor')} />
       ))}
     </>
   );
@@ -1579,13 +1582,14 @@ function ExternalLinkButtons({ spans, traceId, selectedSpanId }: { spans: SpanRo
 // Satır tıklaması AYNI şablonu çözer, yalnız ctx'in kimlik alanı değişir
 // (identityOverrideCtx) — düğme ile menü zamanla ayrışamaz, çünkü tek
 // render yolu var.
-function ExternalLinkRow({ link: l, url, missing, ctx, identities, srcNote }: {
+function ExternalLinkRow({ link: l, url, missing, ctx, identities, srcNote, truncated }: {
   link: ExternalLink;
   url?: string;
   missing: string[];
   ctx: ExternalLinkCtx | null;
   identities: TraceLinkCandidate[];
   srcNote: string;
+  truncated: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -1690,7 +1694,7 @@ function ExternalLinkRow({ link: l, url, missing, ctx, identities, srcNote }: {
                 sanmasın diye kesilme notu BAŞLIKTA (tooltip'te kalsa menü açıkken
                 görünmezdi). */}
             <span style={{ fontSize: 11, color: 'var(--text3)' }} title={srcNote || undefined}>
-              {t('traceD.ext.count').replace('{n}', String(identities.length))}{srcNote.includes('gösterilmiyor') ? t('traceD.ext.truncated') : ''}
+              {t('traceD.ext.count').replace('{n}', String(identities.length))}{truncated ? t('traceD.ext.truncated') : ''}
             </span>
           </div>
           {sections.map((sec, si) => (

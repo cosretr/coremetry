@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { createElement, useEffect, useRef, type ReactNode } from 'react';
+import { rememberTopbar } from '@/lib/shellTopbar';
 import { TimeRangePicker } from './TimeRangePicker';
 import { RefreshPicker } from './RefreshPicker';
 import { TopbarShare } from './TopbarShare';
@@ -29,8 +30,10 @@ import { useT } from '@/lib/i18n';
 // envApplies: bu sayfa env filtresini GERÇEKTEN uyguluyor mu? Varsayılan
 // false; picker uygulamayan sayfada devre dışı + dürüst ipuçlu görünür.
 // Gerekçe ve neden gizlemek yerine devre dışı: EnvPicker.tsx.
-export function Topbar({ title, range, onRangeChange, showEnv, envApplies, context, sampling }: {
+export function Topbar({ title, range, onRangeChange, showEnv, envApplies, context, sampling, pending }: {
   title: string;
+  /** Yalnız RouteFallback: kontroller görünür ama işlemez (yazacakları sayfa kapandı). */
+  pending?: boolean;
   range?: TimeRange;
   onRangeChange?: (r: TimeRange) => void;
   showEnv?: boolean;
@@ -46,9 +49,16 @@ export function Topbar({ title, range, onRangeChange, showEnv, envApplies, conte
   // setPageTitle'da; applyBranding aynı bileşimi korur). Unmount yalnız KENDİ
   // başlığını temizler — sıradaki sayfanın başlığını silmez.
   useEffect(() => {
+    if (pending) return;
     setPageTitle(title);
     return () => setPageTitle('', title);
-  }, [title]);
+  }, [title, pending]);
+  useEffect(() => {
+    if (pending) return;
+    // Bağımlılıksız: sayfa kapandığında elde SON çizimin aralığı ve bağlamı olsun.
+    const kept = { range, onRangeChange, showEnv, envApplies, context };
+    rememberTopbar(next => createElement(Topbar, { ...kept, title: next, pending: true }));
+  });
   const narrow = useIsNarrow();
   const timed = !!(range && onRangeChange);
   // Başlık üst çubukta değil sayfa başındadır (#page-head). Telefonda tek satır: arama, zaman ve kalanı taşıyan "⋯" (denetim kararı 7a).
@@ -61,7 +71,7 @@ export function Topbar({ title, range, onRangeChange, showEnv, envApplies, conte
   );
   return (
     <>
-      <div id="topbar">
+      <div id="topbar" inert={pending}>
         <span className="tb-brand"><BrandMark label={false} /></span>
         <TopbarSearch />
         {context && <ContextBar {...context} />}

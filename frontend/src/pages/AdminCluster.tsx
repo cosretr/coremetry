@@ -22,8 +22,8 @@ import { Button } from '@/components/ui/Button';
 const CLUSTER_COLS: ColumnDef<ClusterMember>[] = [
   { id: 'pod',     label: 'Pod',                 sortValue: m => m.id,                    naturalDir: 'asc',  width: 280 },
   { id: 'version', label: 'Version',             sortValue: m => m.version || '',         naturalDir: 'asc',  width: 140, mono: true, tone: () => 'muted' },
-  { id: 'started', label: 'Started',             sortValue: m => m.startedAt,             naturalDir: 'desc', width: 150, tone: () => 'faint' },
-  { id: 'seen',    label: 'Last heartbeat',      sortValue: m => m.lastSeen,              naturalDir: 'desc', width: 160, tone: () => 'faint' },
+  { id: 'started', label: 'Started',             sortValue: m => m.startedAt,             naturalDir: 'desc', width: 150, keepWidth: true, tone: () => 'faint' },
+  { id: 'seen',    label: 'Last heartbeat',      sortValue: m => m.lastSeen,              naturalDir: 'desc', width: 160, keepWidth: true, tone: () => 'faint' },
   { id: 'locks',   label: 'Active leader locks', sortValue: m => m.leaderLocks?.length ?? 0, naturalDir: 'desc', width: 260, tone: () => 'muted' },
 ];
 
@@ -139,7 +139,7 @@ export default function AdminClusterPage() {
                       {/* v0.10.929 (K5) — kimlik işareti (self) ne sağlık ne geçiş:
                           b-gray tonunda nötr; biçim yandaki stale ile aynı kalır. */}
                       {m.isThisPod && (
-                        <span style={{
+                        <span lang="en" style={{
                           marginLeft: 8, fontSize: 10,
                           padding: '1px 6px', borderRadius: 3,
                           background: 'var(--bg3)',

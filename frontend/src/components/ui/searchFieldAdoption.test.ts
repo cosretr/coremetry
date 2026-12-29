@@ -131,8 +131,11 @@ describe('M8 — dönüştürülen yüzeyler', () => {
   });
 
   it('L3 — palette placeholder’ı dar modalda kesilmiyor', () => {
-    const m = /SEARCH_PLACEHOLDER = '([^']*)'/.exec(read('components/coremetry/CommandPalette/CommandPaletteBody.tsx')); // v0.10.1658 (P2): cmdk girdisine prop
-    expect(m).toBeTruthy();
-    expect(m![1].length).toBeLessThanOrEqual(40);
+    expect(read('components/coremetry/CommandPalette/CommandPaletteBody.tsx')).toContain("placeholder: t('palette.placeholder')");
+    for (const l of ['en', 'tr']) {
+      const m = /'palette\.placeholder': '([^']*)'/.exec(read(`lib/i18n.${l}.ts`));
+      expect(m, l).toBeTruthy();
+      expect(m![1].length, l).toBeLessThanOrEqual(40);
+    }
   });
 });

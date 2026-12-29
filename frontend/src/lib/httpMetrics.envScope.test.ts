@@ -117,8 +117,10 @@ describe('httpEnvScopeView — durum', () => {
     const un = httpEnvScopeView('us-x', '', { data: { ...applied, applied: false, matcher: undefined, reason: 'r' } });
     expect(un.state).toBe('unresolved');
     expect(un.envSel).toBeUndefined();
-    const f = httpEnvScopeView('eu-a', '', { data: { label: '', source: '', terms: null, applied: false, failed: true, reason: 'VM etiket sorgusu başarısız: timeout' } });
-    expect(f).toMatchObject({ state: 'error', reason: 'VM etiket sorgusu başarısız: timeout' });
+    const f = httpEnvScopeView('eu-a', '', { data: { label: '', source: '', terms: null, applied: false, failed: true, reason: 'VM etiket sorgusu başarısız: timeout', reasonMsg: { k: 'env.labelFail', a: { r: 'timeout' } } } });
+    expect(f).toMatchObject({ state: 'error' });
+    expect(f.reason).toMatch(/timeout/);
+    expect(f.reason).not.toMatch(/başarısız|\(TR\)/); // anahtarlı cümle arayüz dilinde
     expect(f.envSel).toBeUndefined();
     expect(httpEnvScopeView('eu-a', '', { error: new Error('HTTP 400: yalnız VictoriaMetrics kaynağında (metricsrc=vm)') }))
       .toEqual({ state: 'error', reason: 'HTTP 400: yalnız VictoriaMetrics kaynağında (metricsrc=vm)' });

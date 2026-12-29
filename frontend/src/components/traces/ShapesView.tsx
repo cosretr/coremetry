@@ -13,7 +13,9 @@
 // plain <table> (the group count is small — bounded by the signature cardinality
 // of the sample — so virtualisation isn't needed here).
 
-import { useEffect, useMemo, useState } from 'react';
+import { ErrRate } from '@/components/coremetry/ErrRate';
+import { useEffect, useMemo } from 'react';
+import { useKept } from '@/lib/useKept';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
 import { Link, useNavigate } from 'react-router';
 import { api } from '@/lib/api';
@@ -44,19 +46,19 @@ const SAMPLE_LIMIT = 1000;
 export function ShapesView({ range, service }: { range: TimeRange; service?: string }) {
   const navigate = useNavigate();
   const lang = useLang();
-  const [rows, setRows] = useState<TraceRow[] | null | undefined>(undefined);
+  // Konu tek: tablo servis sütunu taşır, eski satır başka servisin adıyla çizilmez.
+  const { data: rows, busy, begin } = useKept<TraceRow[]>('shapes');
 
   useEffect(() => {
-    let cancelled = false;
-    setRows(undefined);
+    const run = begin();
     const { from, to } = timeRangeToNs(range);
     api.traces({ from, to, service: service || undefined, limit: SAMPLE_LIMIT, sort: 'time', order: 'desc' })
-      .then(d => { if (!cancelled) setRows(d?.traces ?? []); })
-      .catch(() => { if (!cancelled) setRows(null); });
-    return () => { cancelled = true; };
+      .then(d => run.done(d?.traces ?? []))
+      .catch(() => run.done(null));
+    return run.cancel;
     // timeRangeToNs(range) is read inside the effect body so `now()` only
     // ticks when range actually changes — no JSX/IIFE refetch trap.
-  }, [range, service]);
+  }, [range, service, begin]);
 
   const shapes = useMemo<ShapeRow[]>(() => {
     if (!rows) return [];
@@ -93,7 +95,7 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
     { id: 'p50', label: 'P50', sortValue: r => r.p50, numeric: true, width: 90 },
     { id: 'p95', label: 'P95', sortValue: r => r.p95, numeric: true, width: 90 },
     { id: 'p99', label: 'P99', sortValue: r => r.p99, numeric: true, width: 90 },
-    { id: 'exemplar', label: 'Exemplar', width: 120 },
+    { id: 'exemplar', label: 'Exemplar', width: 120, keepWidth: true },
   ], []);
 
   // v0.9.929 — klavye gezinmesi. v0.9.918'de bilinçli ERTELENMİŞTİ: bu tablo
@@ -122,14 +124,12 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
 
   return (
     <>
-      <div className="table-wrap">
+      <div className="table-wrap soft-wait" aria-busy={busy}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
-              // v0.10.922 (sade palet adım 1, K5) — %0 hata nötr; agg görünümüyle aynı.
-              const errCls = r.errorRate > 5 ? 'b-err' : r.errorRate > 0 ? 'b-warn' : 'b-gray';
               const rp = dt.rowProps(i);
               return (
                 <tr key={r.signature}
@@ -163,7 +163,7 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
                     </div>
                   </td>
                   <td className="num">{r.count.toLocaleString()}</td>
-                  <td className="num"><span className={`badge ${errCls}`}>{fmtPct(r.errorRate, 1)}</span></td>
+                  <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 1)}</ErrRate></td>
                   <td className="num">{fmtDur(r.p50)}</td>
                   <td className="num">{fmtDur(r.p95)}</td>
                   <td className="num">{fmtDur(r.p99)}</td>

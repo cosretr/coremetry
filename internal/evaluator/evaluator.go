@@ -155,6 +155,15 @@ type Evaluator struct {
 	// Bir dağıtım sonrası eski pod'un bayat kalp atışını taze
 	// sanmamak için gerekli.
 	version string
+	// vmRuleNext / vmRuleCodes — VictoriaMetrics metrik kuralları (vm_rule.go):
+	// tavan aşılınca sıranın kaldığı yer ve son durum kodları (log yalnız
+	// değişince). Yalnız tik goroutine'i dokunur.
+	vmRuleNext  int
+	vmRuleCodes map[string]string
+	// vmRuleRuns — kural başına kesintisiz ölçüm; vmRuleBreaching — bu tikte
+	// ihlali ÖLÇÜLEN açık Problem'ler (vm_rule_run.go).
+	vmRuleRuns      map[string]vmRuleRun
+	vmRuleBreaching map[string]bool
 }
 
 type breachKey struct {
@@ -558,6 +567,7 @@ func (e *Evaluator) evaluateAll(ctx context.Context) int {
 	// düşmeyen her çift onu okur.
 	vtCh := make(chan *anomaly.AlertVMTick, 1)
 	go func(now time.Time) { vtCh <- e.prepareAlertVM(ctx, rules, now) }(time.Now())
+	vmRuleCh := e.startVMRules(ctx, rules, time.Now()) // vm_rule.go; kural yoksa nil
 	pre := prefetchMeasures(ctx, e.store, rules, time.Now())
 
 	// v0.8.520 (perf raporu #9) — açık problem seti tick başında TEK
@@ -604,6 +614,7 @@ func (e *Evaluator) evaluateAll(ctx context.Context) int {
 			e.evaluateOne(ctx, r, svc, pre, vt, openSnap)
 		}
 	}
+	e.finishVMRules(ctx, vmRuleCh)
 	vt.Publish()
 	if err := e.store.FlushRuleShadow(ctx); err != nil { // v0.10.2441 — no-op unless shadow recorded
 		log.Printf("[evaluator] sampling rule shadow flush: %v", err)
@@ -1300,7 +1311,7 @@ func (e *Evaluator) escalateStaleProblems(ctx context.Context) {
 		// geri gelirdi.
 		// v0.10.2476 — lag günlük desen satırı (P3, ML açar ve tazeler) yaşla
 		// şiddet kazanmaz: yükseltme bildirimi yeniden gönderirdi.
-		if escalationExempt(p.RuleID) || p.Metric == chstore.MLGroupLagPatternMetric {
+		if escalationExempt(p.RuleID) || p.Metric == chstore.MLGroupLagPatternMetric || e.vmRuleUnmeasured(p.ID) {
 			continue
 		}
 		openFor := now.Sub(time.Unix(0, p.StartedAt))

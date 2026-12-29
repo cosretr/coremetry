@@ -36,10 +36,10 @@ function RolesWarning({ text }: { text: string }) {
 // çıkıp 306px içeriği aşıyor, `.btn-group` sarıyor ve «Sil» ikinci satıra düşüyordu.
 const COLS: ColumnDef<AIModelProfile>[] = [
   { id: 'label',    label: 'Profil',    sortValue: p => p.label || p.id,                naturalDir: 'asc', width: 230 },
-  { id: 'provider', label: 'Sağlayıcı', sortValue: p => p.provider,                     naturalDir: 'asc', width: 115 },
+  { id: 'provider', label: 'Sağlayıcı', sortValue: p => p.provider,                     naturalDir: 'asc', width: 115, keepWidth: true },
   { id: 'model',    label: 'Model',     sortValue: p => p.model ?? '',                  naturalDir: 'asc', width: 160, mono: true, tone: () => 'muted' },
   { id: 'endpoint', label: 'Endpoint',  sortValue: p => endpointLabel(p.provider, p.baseUrl), naturalDir: 'asc', width: 210, mono: true, tone: () => 'muted' },
-  { id: 'key',      label: 'Anahtar',   sortValue: p => (p.hasKey ? 1 : 0),             width: 90 },
+  { id: 'key',      label: 'Anahtar',   sortValue: p => (p.hasKey ? 1 : 0),             width: 90, keepWidth: true },
   { id: 'tuning',   label: 'Tuning',    sortValue: p => tuningSummary(p),                width: 130, tone: () => 'muted' },
   { id: 'actions',  label: 'Eylemler',  kind: 'actions', width: 470, minWidth: 470 }, // v0.10.2504 — 340 + "Araç çağrısını sına"
 ];

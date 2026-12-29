@@ -4,6 +4,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { t, tf, useLang } from '@/lib/i18n';
+import { problemDescription } from '@/lib/metricRuleProblem';
 import { count } from '@/lib/format/number';
 import { hostProblemRule } from '@/pages/host/hostAttentionText';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
@@ -97,7 +98,7 @@ export function ProblemLine({ problems, pods, services, known, noneText, unknown
         {found.items.slice(0, PROBLEMS_SHOWN).map((p, i) => (
           <span key={p.id}>
             {i > 0 ? ' · ' : ' '}
-            <Link to={problemHref(p.id)} className="sec" title={p.description || undefined}>{`${p.pod || p.service}, ${hostProblemRule(p, lang)} →`}</Link>
+            <Link to={problemHref(p.id)} className="sec" title={problemDescription(p, lang) || undefined}>{`${p.pod || p.service}, ${hostProblemRule(p, lang)} →`}</Link>
           </span>
         ))}
         {more > 0 && ` · ${tf('hostsrv.prob.more', lang, { n: more })}`}

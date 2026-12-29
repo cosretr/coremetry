@@ -23,13 +23,13 @@ interface Row { e: AnomalyEvent; silence?: AnomalySilence }
 const colsFor = (lang: Lang): ColumnDef<Row>[] => {
   const t = (k: string) => tr(`anomalyWindow.col.${k}`, lang);
   return [
-    { id: 'kind', label: t('kind'), width: 130, sortValue: r => r.e.kind, naturalDir: 'asc' },
+    { id: 'kind', label: t('kind'), width: 130, keepWidth: true, sortValue: r => r.e.kind, naturalDir: 'asc' },
     { id: 'pattern', label: t('pattern'), width: 300, sortValue: r => r.e.pattern, naturalDir: 'asc' },
-    { id: 'started', label: t('started'), width: 150, sortValue: r => r.e.startedAt },
-    { id: 'last', label: t('last'), width: 150, sortValue: r => r.e.lastSeen },
+    { id: 'started', label: t('started'), width: 150, keepWidth: true, sortValue: r => r.e.startedAt },
+    { id: 'last', label: t('last'), width: 150, keepWidth: true, sortValue: r => r.e.lastSeen },
     { id: 'peak', label: t('peak'), width: 80, numeric: true, sortValue: r => r.e.peakRatio },
-    { id: 'status', label: t('status'), width: 90, sortValue: r => r.e.status },
-    { id: 'fb', label: t('feedback'), width: 210, sortValue: r => (r.e.verdict === 'anomaly' ? 2 : r.e.verdict === 'not_anomaly' || r.silence ? 1 : 0) },
+    { id: 'status', label: t('status'), width: 90, keepWidth: true, sortValue: r => r.e.status },
+    { id: 'fb', label: t('feedback'), width: 210, keepWidth: true, sortValue: r => (r.e.verdict === 'anomaly' ? 2 : r.e.verdict === 'not_anomaly' || r.silence ? 1 : 0) },
     { id: 'act', label: t('actions'), kind: 'actions', width: 260 },
   ];
 };

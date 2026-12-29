@@ -29,7 +29,7 @@ import type { EvalRunSummary, FailedCluster, FailedTurn, FailedTurnsView } from 
 import { emptyPromoteForm, failedSummary, latestReplayRun, promoteBody, reasonLabel, reasonsText, REPLAY_TURNS_MAX, replayIds, replayNoiseRowLabel, replayRowLabel, replayRowsFor, replaySummaryText, turnHref, type PromoteForm } from '@/pages/ai/failedTurnsView';
 
 const turnCols = (lang: Lang): ColumnDef<FailedTurn>[] => [
-  { id: 'at',       label: tt('aiObs.negCol.when', lang), sortValue: t => t.at, width: 165, tone: () => 'faint' },
+  { id: 'at',       label: tt('aiObs.negCol.when', lang), sortValue: t => t.at, width: 165, keepWidth: true, tone: () => 'faint' },
   { id: 'who',      label: tt('aiObs.gapCol.who', lang),      sortValue: t => t.userEmail ?? '', naturalDir: 'asc', width: 190, tone: () => 'faint' },
   { id: 'question', label: tt('aiObs.gapCol.question', lang),     sortValue: t => t.question, naturalDir: 'asc', flex: true },
   { id: 'reasons',  label: tt('mlTab.shadow.col.reason', lang),  sortValue: t => reasonsText(t.reasons, lang), naturalDir: 'asc', width: 240 },
@@ -38,7 +38,7 @@ const turnCols = (lang: Lang): ColumnDef<FailedTurn>[] => [
 ];
 
 const clusterCols = (lang: Lang): ColumnDef<FailedCluster>[] => [
-  { id: 'week',    label: tt('ui.ai.f.col.week', lang),     sortValue: c => c.week, width: 100, tone: () => 'faint' },
+  { id: 'week',    label: tt('ui.ai.f.col.week', lang),     sortValue: c => c.week, width: 100, keepWidth: true, tone: () => 'faint' },
   { id: 'label',   label: tt('ui.ai.f.col.group', lang),      sortValue: c => c.label, naturalDir: 'asc', flex: true },
   { id: 'count',   label: tt('loopH.turns', lang),       sortValue: c => c.count, numeric: true, width: 70 },
   { id: 'users',   label: tt('aiObs.gapCol.users', lang), sortValue: c => c.users, numeric: true, width: 90 },

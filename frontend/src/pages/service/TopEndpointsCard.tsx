@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
 import { rowClickHandlers, fmtNum, fmtMs, fmtPct } from '@/lib/utils';
@@ -23,21 +24,16 @@ import { t as tl, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2315 — 
 // sözleşmesinin dosya hali. Satır tıkı /traces'a (OpsCard davranışı);
 // D3 dilimi peek drawer'ı bunun ÜSTÜNE ekleyecek.
 
-// v0.10.929 (K5) — sağlıklı dal nötr (b-gray); eşikler değişmedi, renk yalnız sapmaya.
-function errBadge(rate: number): string {
-  return `badge ${rate > 5 ? 'b-err' : rate > 1 ? 'b-warn' : 'b-gray'}`;
-}
-
 const totalTimeOf = (r: EndpointRow) => r.calls * r.avgMs;
 
 // v0.10.2315 — kolon etiketleri dile göre, render anında (EN katalog tembel).
 const epCols = (lang: Lang): DataTableColumn<EndpointRow>[] => [
   { id: 'path', label: 'Endpoint', sortValue: r => r.path, naturalDir: 'asc', width: 250 },
-  { id: 'calls', label: 'Calls', sortValue: r => r.calls, numeric: true, width: 74 },
-  { id: 'err', label: 'Err %', sortValue: r => r.errorRate, numeric: true, width: 72 },
-  { id: 'p50', label: 'P50', sortValue: r => r.p50Ms ?? 0, numeric: true, width: 70 },
-  { id: 'p99', label: 'P99', sortValue: r => r.p99Ms, numeric: true, width: 74 },
-  { id: 'share', label: tl('ov.ep.share', lang), sortValue: totalTimeOf, numeric: true, width: 110 },
+  { id: 'calls', label: 'Calls', sortValue: r => r.calls, numeric: true, width: 92, priority: 3 },
+  { id: 'err', label: 'Err %', sortValue: r => r.errorRate, numeric: true, width: 84, headPx: 88 },
+  { id: 'p50', label: 'P50', sortValue: r => r.p50Ms ?? 0, numeric: true, width: 80, priority: 4 },
+  { id: 'p99', label: 'P99', sortValue: r => r.p99Ms, numeric: true, width: 80 },
+  { id: 'share', label: tl('ov.ep.share', lang), sortValue: totalTimeOf, numeric: true, width: 110, priority: 1 },
 ];
 
 // v0.10.1424 — Calls column uses the shared fmtNum (K/M/B/T); the local K/M
@@ -107,7 +103,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
           </Link>}
         </span>
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="dt-box">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
@@ -120,7 +116,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
                     {...rowClickHandlers(href, () => navigate(href))}>
                   <td><Link to={href} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.path}>{r.path}</Link></td>
                   <td className="num">{fmtNum(r.calls)}</td>
-                  <td className="num"><span className={errBadge(r.errorRate)}>{fmtPct(r.errorRate, 1)}</span></td>
+                  <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 1)}</ErrRate></td>
                   <td className="num">{r.p50Ms != null ? fmtMs(r.p50Ms) : '—'}</td>
                   <td className="num">{fmtMs(r.p99Ms)}</td>
                   <td>

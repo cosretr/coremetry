@@ -87,7 +87,7 @@ function Row({ it }: { it: InboxItem }) {
   return (
     <Link to={href} className="svc-att-row" title={reason || it.description || undefined}>
       <PriorityBadge p={it.priority} reason={reason} />
-      <span className="svc-att-kind">{kindLabel(it.kind, lang)}</span>
+      <span className="svc-att-kind" lang={it.kind === 'exception' ? 'en' : undefined}>{kindLabel(it.kind, lang)}</span>
       <span className="svc-att-name">
         {name}
         {sub && <span className="svc-att-sub"> · {sub}</span>}

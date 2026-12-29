@@ -1,7 +1,7 @@
 // httpMetricsViz.tsx — v0.10.1247 (operatör: HTTP Metrics "Grafana ile birebir").
 // Grafana panel karşılıkları, bağımlılıksız SVG (uPlot zaman serisi için
 // kalır; pasta/gauge uPlot'ta yok, ağır kütüphane eklenmez):
-//   stat  (colorMode background + graphMode area) → HttpStat
+//   stat  (düz zemin; renk yalnız sapan değerde)   → HttpStat
 //   gauge (SLI)                                    → HttpGauge
 //   piechart (donut + tablo lejant: değer, %)      → HttpDonut
 // Renkler tema token'larından (globals.css); sabit hex yok.
@@ -12,7 +12,7 @@ import { Badge, Button, Card, PanelTitle } from '@/components/ui';
 import { httpEnvScopeNote, type HttpEnvScopeView } from '@/lib/httpEnvScopeNote';
 import { Spinner } from '@/components/Spinner';
 import { MultiLineChart } from '@/components/MultiLineChart';
-import { seriesPalette, inkOn } from '@/lib/chartFmt';
+import { seriesPalette } from '@/lib/chartFmt';
 import {
   fmtShare, donutSlices, httpSeriesColors, httpPanelZeroBase, fillStepGaps, type BarRow, type DonutSlice, type HttpTone,
 } from '@/lib/httpMetrics';
@@ -21,39 +21,38 @@ import type { SpanMetricSeries } from '@/lib/types';
 import { t, useLang } from '@/lib/i18n'; // v0.10.2305 — panel metinleri arayüz dilinde (TR aynı)
 
 const TONE_VAR: Record<'ok' | 'warn' | 'err', string> = { ok: 'var(--ok)', warn: 'var(--warn)', err: 'var(--err)' };
-const TONE_TOKEN: Record<'ok' | 'warn' | 'err', string> = { ok: '--ok', warn: '--warn', err: '--err' };
-/** Renkli zemin üstü yazı rengi: token'ın çözülmüş değerinden (inkOn). */
-function inkFor(tone: 'ok' | 'warn' | 'err'): string {
-  const c = getComputedStyle(document.documentElement).getPropertyValue(TONE_TOKEN[tone]).trim();
-  return c ? inkOn(c) : 'var(--text)';
-}
 
 export type StatTone = HttpTone | 'ok';
 
+/** "167,49 req/s" → ["167,49", "req/s"]; birimsiz değer olduğu gibi. Çarpan
+ *  sözcüğü (6,5 bin) sayının parçasıdır, küçülmez. */
+export function splitUnit(value: string): [string, string] {
+  const m = /^(.*\d)\s+(?!(?:bin|mn|mr|mlr|tn|trn)$)(\D\S*)$/.exec(value.trim());
+  return m ? [m[1], m[2]] : [value, ''];
+}
+
 /**
- * Grafana stat paneli. `tone` verilirse arka plan eşik rengi (yeşil / sarı /
- * kırmızı, panodaki colorMode=background); verilmezse değer `accent` renginde
- * (Toplam İstek mavi, Throughput mor). Altta alan grafiği (graphMode=area).
+ * Tek sayı kutusu: düz zemin, birim küçük. Renk yalnız sapan değerde (`tone`
+ * warn / err); alttaki çizgi sapınca aynı tonu, yoksa `accent` rengini alır.
  */
 export function HttpStat({ label, value, tone, accent = 'var(--info)', spark, title }: {
   label: string; value: string; tone?: StatTone; accent?: string; spark?: (number | null)[]; title?: string;
 }) {
-  const bg = tone ? TONE_VAR[tone] : undefined;
-  const ink = tone ? inkFor(tone) : undefined;
+  const off = tone === 'warn' || tone === 'err' ? TONE_VAR[tone] : undefined;
+  const [num, unit] = splitUnit(value);
   return (
-    <div title={title} style={{
+    <div title={title} data-tone={tone} style={{
       position: 'relative', overflow: 'hidden', borderRadius: 6, minWidth: 0, minHeight: 104,
-      border: '1px solid var(--border)', padding: '8px 10px',
-      background: bg ? `color-mix(in srgb, ${bg} 82%, var(--bg1))` : 'var(--bg1)',
+      border: '1px solid var(--border)', padding: '8px 10px', background: 'var(--bg1)',
     }}>
-      <div style={{ fontSize: 12, fontWeight: 600, color: ink ?? 'var(--text2)', position: 'relative', zIndex: 1 }}>{label}</div>
+      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', position: 'relative', zIndex: 1 }}>{label}</div>
       <div style={{
-        fontSize: 30, fontWeight: 600, textAlign: 'center', marginTop: 8, position: 'relative', zIndex: 1,
-        color: ink ?? accent, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
-      }}>{value}</div>
+        fontSize: 26, fontWeight: 600, marginTop: 8, position: 'relative', zIndex: 1,
+        color: off ?? 'var(--text)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+      }}>{num}{unit && <span className="cell-muted" style={{ fontSize: 12, fontWeight: 500 }}> {unit}</span>}</div>
       {spark && spark.length > 1 && (
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, opacity: bg ? 0.45 : 0.6 }}>
-          <Sparkline values={spark} width={400} height={34} color={ink ?? accent} />
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0.6 }}>
+          <Sparkline values={spark} width={400} height={34} color={off ?? accent} />
         </div>
       )}
     </div>
@@ -78,7 +77,7 @@ export function HttpGauge({ label, ratio, tone, text }: { label: string; ratio: 
     <div style={{ borderRadius: 6, border: '1px solid var(--border)', padding: '8px 10px', background: 'var(--bg1)', minHeight: 104, minWidth: 0 }}>
       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)' }}>{label}</div>
       <svg viewBox="-4 -6 128 72" style={{ width: '100%', maxHeight: 84, display: 'block' }} role="img" aria-label={`${label}: ${text}`}>
-        <path d={arc(1)} fill="none" stroke="var(--bg2)" strokeWidth={w} strokeLinecap="round" />
+        <path d={arc(1)} fill="none" stroke="var(--bg3)" strokeWidth={w} strokeLinecap="round" />
         {/* Eşik bandı (panodaki showThresholdMarkers): %95 kırmızı · %99 sarı · üstü yeşil. */}
         <path d={band(0, 0.95)} fill="none" stroke="var(--err)" strokeWidth={3} />
         <path d={band(0.95, 0.99)} fill="none" stroke="var(--warn)" strokeWidth={3} />

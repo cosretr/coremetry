@@ -463,7 +463,7 @@ export default function DatabasesPage() {
                 2026-12-18 (tur 2) — şerit sayfada (hideFilterStrip); trend env'e
                 göre daralmaz, başlık söyler (trendNote). */}
             {/* 2026-12-19 (D2) — bölüm başlığı + kıyas + "Kolonlar ▾" TEK satır (head + extraControls). */}
-            <DependenciesTable rows={tableRows} kind="db" range={range} compare={compare}
+            <DependenciesTable rows={tableRows} kind="db" range={range} compare={compare} busy={q.isPlaceholderData}
               rowHref={databasePageHref} hideFilterStrip
               head={<SectionHeader title={`${tKey('dbList.spanTitle', lang)} (${callerCountLabel})`}
                 help={tKey('dbList.spanHelp', lang)} />}
@@ -505,7 +505,7 @@ export default function DatabasesPage() {
                 help={tKey('dbList.stmt.help', lang)}
                 note={stmtUnapplied ? tf('dbStmt.notApplied', lang, { f: stmtUnapplied }) : undefined} />
               {/* v0.9.874 (MT12) — önce kap, sonra primitif. */}
-              <div className="table-wrap">
+              <div className="table-wrap soft-wait" aria-busy={stmtsQ.isPlaceholderData}>
                 <table {...stmtDt.tableProps}>
                   <DataTableColgroup dt={stmtDt} />
                   <DataTableHead dt={stmtDt} />

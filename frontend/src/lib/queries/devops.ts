@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 // useStackFrameLinks — v0.10.581 (Aşama 1.5).
@@ -50,4 +50,36 @@ export function useStackFrameLinks(p: {
     retry: false,
     placeholderData: undefined,
   });
+}
+
+// Kod yeri (2026-12-30, components/coremetry/CodeOriginLine).
+//
+// useStackOrigin — yalnız ayrıştırma, DevOps'a gitmez; stack değişmediği için
+// bayatlamaz. placeholderData: undefined — önceki span'in çerçevesi yenisinin
+// altında görünmesin. retry yok: satır sessizce çizilmez, stack zaten ekranda.
+export function useStackOrigin(stack: string) {
+  return useQuery({
+    queryKey: ['devops', 'stack-origin', stack],
+    queryFn: ({ signal }) => api.stackOrigin(stack, signal),
+    enabled: !!stack,
+    staleTime: Infinity,
+    retry: false,
+    placeholderData: undefined,
+  });
+}
+
+// useCodeLinkConfigured — "Kodu aç" çizilsin mi; ayar okur, ağa çıkmaz.
+export function useCodeLinkConfigured(enabled: boolean) {
+  return useQuery({
+    queryKey: ['devops', 'code-link', 'configured'],
+    queryFn: ({ signal }) => api.codeLinkStatus(signal),
+    enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+// useCodeLink — DevOps'a giden TEK istek; yalnız tıklanınca (mutation).
+export function useCodeLink() {
+  return useMutation({ mutationFn: api.codeLink });
 }

@@ -1,5 +1,7 @@
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { AICodeContext, CallSite, DTOField, MethodUsages, OpCallEdge, OperationCardCode } from '@/lib/types';
+import type { Lang } from '@/lib/i18n';
+import { serverText } from '@/lib/serverText';
 import { targetLabel } from './opCallTreeCols';
 
 // opCardCode — v0.10.1506 (operasyon kartı R4, kod yarısı). "Kod" açılır
@@ -46,10 +48,11 @@ export function dtoRows(fields: DTOField[]): { id: string; k: string; v: string;
 
 /** codeNote — SAF: başta gösterilecek dürüst satır ('' = yok). Code Search
  *  kapalı / giriş bulunamadı / kısmi okuma → sunucunun gerekçesi. */
-export function codeNote(code: OperationCardCode, tr: (k: string) => string): string {
-  if (code.outcome === 'search-off') return code.reason || tr('endpoint.opcard.code.searchOff');
-  if (!code.entry) return code.reason || tr('endpoint.opcard.code.noEntry');
-  return code.outcome === 'ok' ? '' : (code.reason ?? '');
+export function codeNote(code: OperationCardCode, tr: (k: string) => string, lang?: Lang): string {
+  const reason = serverText(code.reason, code.reasonMsg, lang);
+  if (code.outcome === 'search-off') return reason || tr('endpoint.opcard.code.searchOff');
+  if (!code.entry) return reason || tr('endpoint.opcard.code.noEntry');
+  return code.outcome === 'ok' ? '' : (reason ?? '');
 }
 
 /** footerContext — SAF: CodeSourceFooter'ın AICodeContext alt kümesi (repo /
@@ -82,8 +85,9 @@ export function callSiteKindGlyph(kind: string): string {
 
 /** usagesNote — SAF (v0.10.1509): "kim kullanıyor" bölümünün dürüst satırı
  *  ('' = sonuç var, not yok). */
-export function usagesNote(u: MethodUsages, tr: (k: string) => string): string {
+export function usagesNote(u: MethodUsages, tr: (k: string) => string, lang?: Lang): string {
   if (u.outcome === 'ok') return '';
-  if (u.outcome === 'no_hits') return u.reason || tr('endpoint.opcard.usages.none');
-  return u.reason || tr('endpoint.opcard.usages.failed');
+  const reason = serverText(u.reason, u.reasonMsg, lang);
+  if (u.outcome === 'no_hits') return reason || tr('endpoint.opcard.usages.none');
+  return reason || tr('endpoint.opcard.usages.failed');
 }

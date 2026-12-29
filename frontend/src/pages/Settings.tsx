@@ -27,6 +27,7 @@ const ChannelsTab = lazy(() => import('./settings/ChannelsTab').then(m => ({ def
 const TeamRoutingTab = lazy(() => import('./settings/TeamRoutingTab').then(m => ({ default: m.TeamRoutingTab })));
 const NotifyPolicyTab = lazy(() => import('./settings/NotifyPolicyTab').then(m => ({ default: m.NotifyPolicyTab }))); // v0.10.1533
 const ApiTokensTab = lazy(() => import('./settings/ApiTokensTab').then(m => ({ default: m.ApiTokensTab })));
+const ProblemEngineTab = lazy(() => import('./settings/ProblemEngineTab').then(m => ({ default: m.ProblemEngineTab })));
 const MaintenanceTab = lazy(() => import('./settings/MaintenanceTab').then(m => ({ default: m.MaintenanceTab })));
 const AITab = lazy(() => import('./settings/AiTab').then(m => ({ default: m.AITab })));
 const AiSreTab = lazy(() => import('./settings/AiSreTab').then(m => ({ default: m.AiSreTab })));
@@ -75,6 +76,7 @@ const TAB_COMPS: Record<string, ComponentType> = {
   'team-routing': TeamRoutingTab,
   'notify-policy': NotifyPolicyTab,
   'api-tokens': ApiTokensTab,
+  'problem-engine': ProblemEngineTab,
   'maintenance': MaintenanceTab,
   'ai': AITab,
   'ai-sre': AiSreTab,

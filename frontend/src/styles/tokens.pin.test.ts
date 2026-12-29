@@ -135,13 +135,8 @@ describe('Tailwind Coremetry değişkenlerini ezemez', () => {
       "'tailwindcss/theme.css' layer(theme)",
       "'tailwindcss/utilities.css' layer(utilities) source(none)",
       "'./tokens.css'",
-      // Sade tema blokları (katmansız, yalnız özel özellik + color-scheme).
-      "'./sadeThemes.css'",
-      // Sade kabuk (dilim 2): her kural [data-sade-shell] altında (sadeShell.pin).
-      "'./sadeShell.css'",
+      // Katmansız üst katman: her kural [data-sade-shell] altında (sadeShell.pin).
       "'./sadeControls.css'",
-      "'./sadeDetail.css'",
-      "'./sadePages.css'",
     ]);
     expect(INDEX).not.toContain('preflight');
   });
@@ -218,7 +213,8 @@ describe('§7.1 öğe kuralları data-slot taşıyan (shadcn) öğeleri dışar�
     };
     const hits = walk(SRC)
       .filter(p => !p.includes(`${join('components', 'shadcn')}`))
-      .filter(p => stripTsComments(readFileSync(p, 'utf8')).includes('data-slot'))
+      // `data-slot={undefined}` = tetikleyicinin damgasını DÜŞÜRMEK (ui/Button, ui/IconButton), koymak değil.
+      .filter(p => stripTsComments(readFileSync(p, 'utf8')).replaceAll('data-slot={undefined}', '').includes('data-slot'))
       .map(p => p.slice(SRC.length + 1));
     expect(hits).toEqual([]);
   });

@@ -35,7 +35,7 @@ function stripComments(src: string): string {
 // Seçici → gerekçe. Bir muafiyet, gerekçesi ortadan kalktığında
 // ÇIKARILMALI.
 const ALLOW: Record<string, string> = {
-  'body': 'sayfa zemininin TANIMI — tek meşru kaynak',
+  // body ve #app zemini --frame (kabuk çerçevesi = --bg0, globals.css "Kabuk rolleri").
   // v0.9.1078 — `.controls.is-sticky` ve `.pager.is-sticky-bottom`
   // muafiyetleri kaldırıldı: yüzen şeritler operatör kararıyla söküldü,
   // iki kural da artık --bg0 basmıyor (biri zemin bildirmiyor, diğeri yok).

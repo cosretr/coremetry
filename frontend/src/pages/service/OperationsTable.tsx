@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { usePivotCtx, withPivotCtx } from '@/lib/pivotContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { trendSparkWidth, nextOpDetail } from './operationsTableLayout';
@@ -501,17 +502,15 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                 <td className="num">{fmtNum(agg.spans)}</td>
                 <td className="num">{duration(agg.avgMs, lang)}</td>
                 <td className="num">
-                  <span className={`badge b-${agg.errorRate > 5 ? 'err' : agg.errorRate > 0 ? 'warn' : 'gray'}`}>
+                  <ErrRate pct={agg.errorRate}>
                     {percent(agg.errorRate, lang, { from: 'pct' })}
-                  </span>
+                  </ErrRate>
                 </td>
                 <td className="num cell-faint">—</td>
                 <td className="num">{duration(agg.p99Ms, lang)}</td>
               </tr>
             )}
             {showRows && (limit ? dt.sortedRows.slice(0, limit) : dt.sortedRows).map((op, i) => {
-              // v0.10.929 (K5) — %0 hata nötr (gray), yeşil değil.
-              const errCls = op.errorRate > 5 ? 'err' : op.errorRate > 0 ? 'warn' : 'gray';
               // v0.9.498 — calls sparkline'ı ARTIK şiddet rengiyle
               // boyanmıyor (eski sparkColor kaldırıldı). Üç seri yan yana
               // duruyorsa renk METRİĞİ göstermeli: aynı seri her satırda
@@ -640,9 +639,9 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                   <td className="num">{fmtNum(op.spanCount)}</td>
                   <td className="num">{duration(op.avgDurationMs, lang)}</td>
                   <td className="num">
-                    <span className={`badge b-${errCls}`}>
+                    <ErrRate pct={op.errorRate}>
                       {percent(op.errorRate, lang, { from: 'pct' })}
-                    </span>
+                    </ErrRate>
                   </td>
                   <td className="num">{duration(op.p50DurationMs, lang)}</td>
                   <td className="num">{duration(op.p99DurationMs, lang)}</td>

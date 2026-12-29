@@ -2,8 +2,9 @@
    pakette: ilk yük CSS bütçesine girmez. */
 .xp-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); padding: var(--sp-5) var(--sp-6); }
 .xp-ask { display: flex; padding: var(--sp-5) var(--sp-6); border-top: 1px solid var(--divider); }
-.xp-q { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-4) var(--sp-5); padding: var(--sp-5) var(--sp-6); border-top: 1px solid var(--divider); }
-/* Alanlar tek hizada: seçici, kutu ve düğme aynı boyda. */
+.xp-q { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-4) var(--sp-5); padding: var(--sp-5) var(--sp-6); border-top: 1px solid var(--divider); }
+/* Alanlar üstten hizalı (Böl altında çip taşır); etiketsiz düğmeler kutu hizasına iner. */
+.xp-q > :is(.btn-icon, .row-actions) { margin-top: 20px; }
 .xp-q > .field :is(input, select), .xp-q > .field > button { height: 32px; }
 .xp-q > .field > button { background: var(--field-bg); border-color: var(--border-control); color: var(--text); white-space: nowrap; }
 .xp-q > .xp-split { flex: 1 1 240px; }

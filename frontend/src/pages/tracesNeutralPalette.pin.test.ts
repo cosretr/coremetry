@@ -39,8 +39,8 @@ describe('Traces listesi: K5 nötr sağlıklı satır (v0.10.922)', () => {
     expect(traces).not.toContain('tone="warn"');
     expect(traces).toContain("tone={headerStats.errRate > 0 ? 'err' : undefined}");
   });
-  it('agg görünümü: %0 hata nötr b-gray (yeşil değil)', () => {
-    expect(traces).toContain("a.errorRate > 0 ? 'b-warn' : 'b-gray'");
+  it('agg görünümü: %0 hata nötr (yeşil değil)', () => {
+    expect(traces).toContain('<ErrRate pct={a.errorRate}>');
     expect(traces).not.toContain("'b-warn' : 'b-ok'");
   });
 });
@@ -56,7 +56,7 @@ describe('Aynı kural komşu yüzeylerde (v0.10.922)', () => {
     expect(spanDetail).toContain('<span className="badge b-gray">normal</span>');
   });
   it('Shapes görünümü: %0 hata nötr, agg ile aynı', () => {
-    expect(shapes).toContain("r.errorRate > 0 ? 'b-warn' : 'b-gray'");
+    expect(shapes).toContain('<ErrRate pct={r.errorRate}>');
     expect(shapes).not.toContain("'b-warn' : 'b-ok'");
   });
   it('Explore trace tablosu: sağlıklı → sr-only OK', () => {

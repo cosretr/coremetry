@@ -8,7 +8,8 @@
 //  - tek Tab durağı = seçili seçenek; o devre dışıysa ilk etkin seçenek;
 //  - ←/→/↑/↓ sarar, Home/End; devre dışı atlanır; `activation="auto"` ok
 //    seçer, `"manual"` yalnız odağı taşır (seçim tık/Enter/Boşluk);
-//  - seçili öğeye tık seçimi KALDIRMAZ (Radix single'ın '' değeri yutulur).
+//  - seçili öğeye tık seçimi KALDIRMAZ (Radix single'ın '' değeri yutulur);
+//    '' değerli seçenek ("Tümü") seçilebilir ve seçili görünür (EMPTY_KEY).
 // Radix'in gezici odağı KAPALI (rovingFocus={false}): klavye mantığı
 // bugünkü atomun birebir kopyası — Radix'in setTimeout'lu odak taşıması ve
 // "devre dışı seçili" durumundaki Tab davranışı sözleşmeyi değiştirirdi.
@@ -38,6 +39,10 @@ export interface SegmentedControlProps<T extends string> {
   className?: string;
   activation?: 'auto' | 'manual';
 }
+
+// Radix boş değeri "seçim yok" sayar; '' (Tümü) seçeneği içeride bu anahtarla yaşar.
+const EMPTY_KEY = '__all__';
+const toKey = (v: string) => (v === '' ? EMPTY_KEY : v);
 
 const KEYS: Record<string, 1 | -1 | 'home' | 'end'> = {
   ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: 'home', End: 'end',
@@ -72,12 +77,12 @@ export function SegmentedControl<T extends string>({
   const selectedIdx = sel >= 0 && !options[sel].disabled ? sel : (enabled[0] ?? 0);
   return (
     <ToggleGroup type="single" rovingFocus={false} variant="default" spacing={0.5} size={size === 'sm' ? 'sm' : 'default'}
-      value={value} onValueChange={v => { if (v) onChange(v as T); }}
+      value={toKey(value)} onValueChange={v => { if (v) onChange((v === EMPTY_KEY ? '' : v) as T); }}
       aria-label={aria['aria-label']} title={title}
       className={cn('rounded-lg bg-secondary p-[3px] [&>*]:rounded-md [&>*]:text-muted-foreground [&>*:hover]:text-foreground',
         size === 'sm' ? '[&>*]:h-[22px] [&>*]:text-xs' : '[&>*]:h-[30px]', className)}>
       {options.map((o, i) => (
-        <ToggleGroupItem key={o.value} value={o.value} ref={el => { refs.current[i] = el; }}
+        <ToggleGroupItem key={o.value} value={toKey(o.value)} ref={el => { refs.current[i] = el; }}
           tabIndex={i === selectedIdx ? 0 : -1} title={o.title} disabled={o.disabled}
           onKeyDown={e => onKey(e, i)}>
           {o.label}

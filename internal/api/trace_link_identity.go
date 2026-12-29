@@ -186,8 +186,9 @@ type traceLinkIdentity struct {
 	// Partial — log tarafı okunamadı (yavaş/erişilemez backend). Yanıt
 	// yine 200: attribute yolu çalışır, ama "kimlik yok" demek yerine
 	// "bakamadım" diyoruz.
-	Partial bool   `json:"partial,omitempty"`
-	Note    string `json:"note"`
+	Partial bool            `json:"partial,omitempty"`
+	Note    string          `json:"note"`
+	NoteMsg *chstore.StdMsg `json:"noteMsg,omitempty"` // server_text.go
 	// TZ — v0.10.567 (operatör kararı 2026-09-08: "Europe/Istanbul olsun").
 	// Dış link şablonundaki {{time:FMT}} / {{endTime:FMT}} bu dilimde
 	// biçimlenir. AYARIN ADI taşınır, çözülmüş Location DEĞİL: sunucuda
@@ -797,6 +798,7 @@ func (s *Server) resolveTraceLinkIdentity(ctx context.Context, traceID, selected
 		ids, dropped := buildLinkIdentityCandidates(ordered, selected, hits, keys, o.RequestID)
 		o.Identities = ids
 		o.Note = linkIdentityDroppedNote(o.Note, dropped)
+		o.NoteMsg = serverTextMsg(o.Note)
 		return o
 	}
 	if len(ordered) == 0 {

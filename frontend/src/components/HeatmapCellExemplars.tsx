@@ -58,11 +58,11 @@ interface Props {
 // sıralaması `s_heatmap-cell-exemplars`i URL'e yazardı; /explore'da bu
 // ExploreInner'ı remount edip modalı kapatırdı. "!" hata işareti başlıksız trailing hücre.
 const EXEMPLAR_COLS: ColumnDef<TraceRow>[] = [
-  { id: 'trace',    label: 'Trace',    mono: true, width: 150 },
+  { id: 'trace',    label: 'Trace',    mono: true, width: 150, keepWidth: true },
   { id: 'service',  label: 'Service',  flex: true },
   { id: 'duration', label: 'Duration', numeric: true, width: 84 },
   { id: 'spans',    label: 'Spans',    numeric: true, width: 70 },
-  { id: 'started',  label: 'Started',  width: 168, tone: () => 'faint' },
+  { id: 'started',  label: 'Started',  width: 168, keepWidth: true, tone: () => 'faint' },
 ];
 
 export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exemplarTraceId, clusterRule, onClose }: Props & {

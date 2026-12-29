@@ -106,10 +106,10 @@ export function ArgoCDInstancesPanel({
     { id: 'job', label: 'metricsJob', width: 170, mono: true, naturalDir: 'asc', sortValue: r => r.metricsJob || null, tone: r => (bad(r, 'job') ? 'err' : 'muted') },
     { id: 'url', label: 'API URL', width: 200, mono: true, naturalDir: 'asc', sortValue: r => r.apiUrl || null,
       tone: r => (bad(r, 'url') ? 'err' : r.apiUrl ? 'muted' : 'faint') },
-    { id: 'token', label: 'Token', width: 120, naturalDir: 'asc',
+    { id: 'token', label: 'Token', width: 120, keepWidth: true, naturalDir: 'asc',
       sortValue: r => `${tokenRank(tokenState(r, tokens))} ${r.id}`,
       tone: r => { if (bad(r, 'token')) return 'err'; const s = tokenState(r, tokens); return s === 'unresolved' ? 'err' : s === 'none' ? 'faint' : 'muted'; } },
-    { id: 'status', label: t('acd.inst.col.status', lang), width: 70, naturalDir: 'asc', sortValue: r => `${r.enabled ? 0 : 1} ${r.id}`, tone: r => (bad(r, 'status') ? 'err' : r.enabled ? 'muted' : 'faint') },
+    { id: 'status', label: t('acd.inst.col.status', lang), width: 70, keepWidth: true, naturalDir: 'asc', sortValue: r => `${r.enabled ? 0 : 1} ${r.id}`, tone: r => (bad(r, 'status') ? 'err' : r.enabled ? 'muted' : 'faint') },
   ], [hn, tokens, bad, lang]);
 
   const blank = buffer?.isNew ? applyBuffer(buffer) : null;

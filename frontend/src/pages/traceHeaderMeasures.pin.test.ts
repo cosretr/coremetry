@@ -64,7 +64,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
 
   it('/trace — geri bağlantısı → başlık → ölçüler → servis → tam id + kopyala → durum → kimlik satırı → eylemler', () => {
     inOrder(['className="trace-hdr__row1"', 'traceBackHref(location.state)', '<h2 className="trace-hdr__title"', '<TraceMeasures totalNs={totalNs}',
-      'data-testid="trace-hdr-traceid"', '<SvcBadge name={root.serviceName} />', "tr('trace.hdr.traceId')",
+      'data-testid="trace-hdr-traceid"', '<SvcBadge name={root.serviceName} color=', "tr('trace.hdr.traceId')",
       '<code className="trace-hdr__id" title={id}>{id}</code>', "<CopyButton value={id} title={tr('traceD.copyId')} />",
       '<span className="badge b-err">ERROR</span>', '<span className="sr-only">OK</span>', "'traceD.errSpan'",
       '<IdentityRow>', '<OracleOperationChip ', '<TraceEntryCodes ', '<LinkedTraceChips ', 'data-testid="trace-hdr-actions"']);
@@ -124,7 +124,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
 
   it('kiosk — aynı küme; id ve kaynak rozetleri solda', () => {
     const r = clusterRange(kiosk);
-    for (const n of ['<SvcBadge name={root.serviceName} />', '<span className="badge b-err">ERROR</span>',
+    for (const n of ['<SvcBadge name={root.serviceName}', '<span className="badge b-err">ERROR</span>',
       'error span{errSpans', '<code className="trace-kiosk__id">', "bundle.source === 'tempo'", 'bundle.spanCapped']) {
       expectBefore(kiosk, n, r);
     }

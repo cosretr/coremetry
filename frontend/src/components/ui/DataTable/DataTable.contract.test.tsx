@@ -230,11 +230,11 @@ describe('VirtualTable', () => {
 // tablonun kabı `.vt-scroll` → fitColumnWidths VirtualTable'da hiç ulaşılmıyordu
 // (v0.9.1334'ün ikizi: saf çekirdek yeşil, çağrıldığı yer pinli değil).
 describe('DataTableColgroup sığdırma sanal tabloya da ulaşır (v0.10.357)', () => {
-  it("closest('.table-wrap, .vt-scroll')", async () => {
+  it("closest('.table-wrap, .vt-scroll, .dt-box')", async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const src = readFileSync(resolve(__dirname, 'DataTable.tsx'), 'utf8');
-    expect(src).toContain("closest('.table-wrap, .vt-scroll')");
+    expect(src).toContain("closest('.table-wrap, .vt-scroll, .dt-box')");
     expect(src).not.toContain("closest('.table-wrap')");
   });
 });

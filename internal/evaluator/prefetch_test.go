@@ -64,6 +64,9 @@ func TestCollectMeasureKeys(t *testing.T) {
 		{ID: "f", Metric: "p99_ms", WindowSec: 300, Enabled: false},
 		{ID: "g", Metric: "log_query", LogQuery: `level:"error"`, WindowSec: 300, Enabled: true},
 		{ID: "h", Metric: "error_rate", WindowSec: 60, MinSamples: 50, Enabled: true},
+		// Hedefli kurallar kendi yollarından ölçülür.
+		{ID: "vm", Metric: chstore.VMRuleMetric, WindowSec: 300, Enabled: true, Target: &chstore.RuleTarget{Kind: chstore.RuleTargetVMMetric}},
+		{ID: "kc", Metric: "kafka_lag_max", WindowSec: 300, Enabled: true, Target: &chstore.RuleTarget{Kind: chstore.RuleTargetKafkaClient}},
 	}
 	measures, countWindows := collectMeasureKeys(rules)
 

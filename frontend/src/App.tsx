@@ -1,15 +1,15 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useParams, useLocation } from 'react-router';
 import { AuthProvider } from './components/AuthProvider';
 import { ConfirmProvider } from './components/ui/ConfirmDialog';
 import { ConfirmGate } from './components/coremetry/Confirm/ConfirmGate';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { RouteSkeleton } from './components/ui/RouteSkeleton';
 import { EntityViewGate } from './components/coremetry/EntityViewGate';
 import { PerfMeter } from './components/perf/PerfMeter';
 import { usePrefetchOnHover, prefetchRoute } from './lib/perf/routePrefetch';
 import { INCIDENTS_RETIRED_HOME } from './lib/incidentsRetired'; // v0.10.1828
+import { useDocumentLang } from './lib/i18n';
 import { AnomaliesListRedirect } from './components/AnomaliesListRedirect'; // v0.10.2481
 
 // All route components are code-split via React.lazy so the
@@ -155,6 +155,9 @@ function HomeRedirect() {
   return <Navigate to="/services" replace />;
 }
 
+// <html lang> çizilen dili izler (Türkçe büyük harf, ekran okuyucu).
+function DocumentLang() { useDocumentLang(); return null; }
+
 export default function App() {
   // Intent-prefetch: warm a route's code-split chunk when the operator hovers
   // any internal link (one delegated listener; no nav markup touched). v0.8.6.
@@ -174,7 +177,7 @@ export default function App() {
     <ConfirmGate>
     <AuthProvider>
       <PerfMeter />
-      <Suspense fallback={<RouteSkeleton />}>
+      <DocumentLang />
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/"               element={<HomeRedirect />} />
@@ -197,7 +200,7 @@ export default function App() {
             <Route path="/endpoints"      element={<Endpoints />} />
             <Route path="/endpoint"       element={<EntityViewGate kind="endpoint"><EndpointDetail /></EntityViewGate>} />
             <Route path="/explore"        element={<Explore />} />
-            {/* v0.10.1335 — birleşik arama (GET /api/search); RouteSkeleton üstteki Suspense'ten */}
+            {/* v0.10.1335 — birleşik arama (GET /api/search); iskelet AppShell'deki Suspense'ten */}
             <Route path="/search"         element={<Search />} />
             <Route path="/runbooks"      element={<Runbooks />} />
             <Route path="/runbook"       element={<Runbook />} />
@@ -271,7 +274,6 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
-      </Suspense>
     </AuthProvider>
     </ConfirmGate>
     </ConfirmProvider>

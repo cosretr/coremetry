@@ -42,11 +42,11 @@ const CTL = 'h-8 bg-field border-(--border-control) text-[length:var(--fs-sm)] m
 // 'actions'` kolonu, `minWidth = width` eski sabit `trailing` genişliği.
 const RULE_COLS: ColumnDef<PipelineRule>[] = [
   { id: 'name',      label: 'Name',      sortValue: r => r.name,   naturalDir: 'asc', width: 200 },
-  { id: 'kind',      label: 'Kind',      sortValue: r => r.kind,   naturalDir: 'asc', width: 110 },
-  { id: 'signal',    label: 'Signal',    sortValue: r => r.signal, naturalDir: 'asc', width: 110 },
+  { id: 'kind',      label: 'Kind',      sortValue: r => r.kind,   naturalDir: 'asc', width: 110, keepWidth: true },
+  { id: 'signal',    label: 'Signal',    sortValue: r => r.signal, naturalDir: 'asc', width: 110, keepWidth: true },
   { id: 'predicate', label: 'Predicate',
     sortValue: r => `${r.when.key} ${r.when.op} ${r.when.value}`, naturalDir: 'asc', flex: true, mono: true },
-  { id: 'enabled',   label: 'Enabled',   sortValue: r => (r.enabled ? 1 : 0), width: 95 },
+  { id: 'enabled',   label: 'Enabled',   sortValue: r => (r.enabled ? 1 : 0), width: 95, keepWidth: true },
   { id: 'actions',   label: 'Actions',   kind: 'actions', width: 160, minWidth: 160 },
 ];
 

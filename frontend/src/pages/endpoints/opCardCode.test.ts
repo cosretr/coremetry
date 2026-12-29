@@ -36,8 +36,17 @@ describe('opCardCode', () => {
     expect(codeNote({ ...base, outcome: 'search-off', entry: null, reason: 'R' }, tr)).toBe('R');
     expect(codeNote({ ...base, outcome: 'search-off', entry: null }, tr)).toBe('endpoint.opcard.code.searchOff');
     expect(codeNote({ ...base, outcome: 'tree-miss', entry: null }, tr)).toBe('endpoint.opcard.code.noEntry');
-    expect(codeNote({ ...base, outcome: 'partial', reason: 'eksik' }, tr)).toBe('eksik');
+    expect(codeNote({ ...base, outcome: 'partial', reason: 'eksik' }, tr, 'tr')).toBe('eksik');
     expect(codeNote({ ...base, reason: 'not' }, tr)).toBe('');
+  });
+  it('codeNote / usagesNote: EN anahtardan, TR sunucu metni', () => {
+    const reason = 'giriş metodu bulunamadı', reasonMsg = { k: 'oc.noEntry' };
+    const c = { ...base, outcome: 'tree-miss', entry: null, reason, reasonMsg };
+    expect(codeNote(c, tr, 'en')).toBe('the entry method was not found');
+    expect(codeNote(c, tr, 'tr')).toBe(reason);
+    const u = { method: 'approve', outcome: 'no_hits', hits: [], total: 0, reason: 'x', reasonMsg: { k: 'oc.noUsage' } };
+    expect(usagesNote(u, tr, 'en')).toBe('Code Search found no other usage with this name');
+    expect(usagesNote(u, tr, 'tr')).toBe('x');
   });
   it('footerContext: giriş dosyası tek satır; giriş yoksa null', () => {
     const f = footerContext({ ...base, version: '1.4.2', commit: 'c0ffee' });
@@ -49,7 +58,7 @@ describe('opCardCode', () => {
     const u = { method: 'approve', outcome: 'ok', hits: [], total: 0 };
     expect(usagesNote(u, tr)).toBe('');
     expect(usagesNote({ ...u, outcome: 'no_hits' }, tr)).toBe('endpoint.opcard.usages.none');
-    expect(usagesNote({ ...u, outcome: 'skipped', reason: 'çok genel' }, tr)).toBe('çok genel');
+    expect(usagesNote({ ...u, outcome: 'skipped', reason: 'çok genel' }, tr, 'tr')).toBe('çok genel');
     expect(usagesNote({ ...u, outcome: 'error' }, tr)).toBe('endpoint.opcard.usages.failed');
   });
 });

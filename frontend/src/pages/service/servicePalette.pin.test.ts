@@ -54,15 +54,15 @@ describe('/service sade palet — K5 artıkları (v0.10.929)', () => {
     }
   });
 
-  it('hata oranı yardımcıları: eşikler aynı, sağlıklı dal b-gray', () => {
+  it('hata oranı yardımcıları: eşikler aynı, sağlıklı dal renksiz (tek hücre: ErrRate)', () => {
     for (const f of ['OverviewTables.tsx', 'TopEndpointsCard.tsx', 'DetailsEndpointsSection.tsx']) {
-      expect(read(f), f).toContain("return `badge ${rate > 5 ? 'b-err' : rate > 1 ? 'b-warn' : 'b-gray'}`;");
+      expect(read(f), f).toContain('<ErrRate pct={r.errorRate}>');
     }
     const ops = read('OperationsTable.tsx');
-    expect(ops).toContain("b-${agg.errorRate > 5 ? 'err' : agg.errorRate > 0 ? 'warn' : 'gray'}");
-    expect(ops).toContain("const errCls = op.errorRate > 5 ? 'err' : op.errorRate > 0 ? 'warn' : 'gray';");
+    expect(ops).toContain('<ErrRate pct={agg.errorRate}>');
+    expect(ops).toContain('<ErrRate pct={op.errorRate}>');
     expect(read('ServiceClusterBreakdown.tsx'))
-      .toContain("const errCls = c.errorRate > 5 ? 'err' : c.errorRate > 0 ? 'warn' : 'gray';");
+      .toContain('<ErrRate pct={c.errorRate}>');
   });
 
   it('normal durum rozetleri nötr: pod fazı, heap bandı, INFO seviyesi', () => {

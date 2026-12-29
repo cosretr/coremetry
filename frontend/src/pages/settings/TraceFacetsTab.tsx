@@ -31,11 +31,11 @@ type FacetRow = TraceFacet & { status?: TraceFacetStatus };
 const COLS: ColumnDef<FacetRow>[] = [
   { id: 'key', label: 'Attribute', sortValue: r => r.key, naturalDir: 'asc', width: 180, mono: true },
   { id: 'spellings', label: 'Yazımlar', sortValue: r => (r.spellings ?? []).join(','), naturalDir: 'asc', flex: true, mono: true, tone: () => 'muted' },
-  { id: 'scope', label: 'Kapsam', sortValue: r => r.scope ?? 'span', naturalDir: 'asc', width: 90 },
-  { id: 'type', label: 'Tip', sortValue: r => r.type ?? 'lc', naturalDir: 'asc', width: 70 },
+  { id: 'scope', label: 'Kapsam', sortValue: r => r.scope ?? 'span', naturalDir: 'asc', width: 90, keepWidth: true },
+  { id: 'type', label: 'Tip', sortValue: r => r.type ?? 'lc', naturalDir: 'asc', width: 70, keepWidth: true },
   { id: 'column', label: 'Kolon', sortValue: r => r.status?.column ?? '', naturalDir: 'asc', width: 170, mono: true, tone: () => 'muted' },
-  { id: 'state', label: 'Durum (bu pod)', sortValue: r => (r.status?.routed ? 2 : r.status?.columnExists ? 1 : 0), width: 150 },
-  { id: 'act', label: 'Eylemler', kind: 'actions', width: 60 },
+  { id: 'state', label: 'Durum (bu pod)', sortValue: r => (r.status?.routed ? 2 : r.status?.columnExists ? 1 : 0), width: 150, keepWidth: true },
+  { id: 'act', label: 'Eylemler', kind: 'actions', width: 76 },
 ];
 
 // v0.10.929 (K5) — 'kolona yönleniyor' normal son hâl: nötr; renk yalnız eksik kolon/indekste.

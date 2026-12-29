@@ -22,11 +22,11 @@ import { tsLong } from '@/lib/utils';
 const TOKEN_COLS: ColumnDef<APIToken>[] = [
   { id: 'name',      label: 'Ad',     sortValue: t => t.name,            naturalDir: 'asc', width: 170 },
   { id: 'prefix',    label: 'Token',  sortValue: t => t.prefix,          naturalDir: 'asc', width: 120, mono: true, tone: () => 'muted' },
-  { id: 'role',      label: 'Rol',    sortValue: t => t.role,            naturalDir: 'asc', width: 110 },
+  { id: 'role',      label: 'Rol',    sortValue: t => t.role,            naturalDir: 'asc', width: 110, keepWidth: true },
   { id: 'createdBy', label: 'Üreten', sortValue: t => t.createdBy ?? '', naturalDir: 'asc', width: 150, tone: () => 'muted' },
-  { id: 'createdAt', label: 'Tarih',  sortValue: t => t.createdAt,       width: 165, tone: () => 'muted' },
+  { id: 'createdAt', label: 'Tarih',  sortValue: t => t.createdAt,       width: 165, keepWidth: true, tone: () => 'muted' },
   // Aktif token'lar üstte: iptal edilmişler arşiv, canlı olanlar envanter.
-  { id: 'revoked',   label: 'Durum',  sortValue: t => (t.revoked ? 0 : 1), width: 110 },
+  { id: 'revoked',   label: 'Durum',  sortValue: t => (t.revoked ? 0 : 1), width: 110, keepWidth: true },
   { id: 'actions',   label: 'Eylemler', kind: 'actions', width: 120, minWidth: 120 },
 ];
 

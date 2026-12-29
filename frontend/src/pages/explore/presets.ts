@@ -169,12 +169,12 @@ export const SUMMARY_COLS: DataTableColumn<SummaryRow>[] = [
 // component via this helper.
 export function repeatCols(groupBy: string[]): DataTableColumn<RepeatedSpanRow>[] {
   return [
-    { id: 'trace',   label: 'Trace',   sortValue: r => r.traceId, naturalDir: 'asc', width: 130 },
+    { id: 'trace',   label: 'Trace',   sortValue: r => r.traceId, naturalDir: 'asc', width: 130, keepWidth: true },
     { id: 'service', label: 'Service · root', sortValue: r => `${r.service}${r.rootName ? ' · ' + r.rootName : ''}`, naturalDir: 'asc', width: 240 },
     { id: 'shape',   label: `Repeated shape (${groupBy.length ? groupBy.join(' + ') : 'db.statement'})`, sortValue: r => (r.groupValues ?? []).join(' · '), naturalDir: 'asc', width: 360 },
     { id: 'count',   label: 'Repeats',    sortValue: r => r.count,           numeric: true, width: 100 },
     { id: 'total',   label: 'Total time', sortValue: r => r.totalDurationMs, numeric: true, width: 120 },
-    { id: 'started', label: 'Started',    sortValue: r => r.startedAt,                      width: 180 },
+    { id: 'started', label: 'Started',    sortValue: r => r.startedAt,                      width: 180, keepWidth: true },
   ];
 }
 

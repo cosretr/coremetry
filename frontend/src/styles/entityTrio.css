@@ -12,28 +12,30 @@
 .trio-el { color: var(--accent2); }
 
 /* iz yolu */
-.trio-crumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; color: var(--text3); font-size: var(--fs-sm); }
+.trio-crumbs ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; color: var(--text3); font-size: 12px; }
 .trio-crumbs li + li::before { content: '›'; margin: 0 8px; color: var(--text-faint); }
 .trio-crumbs a { color: var(--accent2); }
 .trio-crumbs [aria-current] { color: var(--text); font-weight: 600; }
 
 /* başlık */
-.trio-eh { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 6px; }
+.trio-eh { background: transparent; border: 0; border-radius: var(--radius); padding: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; }
 .trio-eh__r1 { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 24px; }
 .trio-eh__id { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 360px; }
-.trio-eh__ico { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text2); flex: none; }
+.trio-eh__ico { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: var(--radius-sm); color: var(--text2); flex: none; }
 .trio-eh__ico .trio-ic { width: 18px; height: 18px; margin: 0; }
 .trio-eh__idtext { min-width: 0; }
 .trio-eh__kind { color: var(--text2); font-size: var(--fs-sm); display: flex; gap: 8px; align-items: center; }
+/* Tür adı kırıntı yolunda zaten yazıyor; içinde rozet taşıyan kalır. */
+.trio-crumbs ~ .trio-eh .trio-eh__kind:not(:has(*)) { display: none; }
 .trio-eh__nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.trio-eh__nm h1 { margin: 0; font-size: var(--fs-xl); line-height: 1.25; font-weight: 650; overflow-wrap: anywhere; }
+.trio-eh__nm h1 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; letter-spacing: -.01em; }
 .trio-eh__kpis { display: flex; gap: 24px; }
 .trio-kpi { display: flex; flex-direction: column; min-width: 72px; }
-.trio-kpi__l { color: var(--text3); font-size: var(--fs-sm); }
-.trio-kpi__v { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trio-kpi__l { color: var(--text2); font-size: var(--fs-sm); }
+.trio-kpi__v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* v0.10.2501 — satır kırılsa da düğmeler sağa dayalı. */
 .trio-eh__act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
-.trio-eh__r2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--text2); font-size: var(--fs-sm); }
+.trio-eh__r2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--text2); font-size: 12px; }
 .trio-eh__r2--cat { min-height: 30px; } /* etiketler sonradan gelir; sayfa zıplamasın */
 .trio-eh__r2 b { color: var(--text3); font-weight: 400; margin-right: 6px; }
 .trio-hd { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; font-size: var(--fs-sm); }
@@ -66,13 +68,13 @@
 /* sekmeler + gövde */
 .trio-cnt { margin-left: 5px; font-weight: 600; background: var(--err-bg); color: var(--err); border-radius: 999px; padding: 0 6px; }
 .trio-tb { display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
-.trio-tb--surface { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px 12px; }
-.trio-card { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px 12px; min-width: 0; }
+.trio-tb--surface { background: var(--bg1); border: 1px solid var(--border); }
+.trio-card { background: var(--bg1); border: 1px solid var(--border); min-width: 0; }
 /* Klasik golden signals bloğu yeni görünümde: KPI karoları ince bir şerit (operatör 2026-11-28:
    "daha dar yazsa bar gibi olur"). Yalnız yeni görünüm; klasik /service karoları aynı kalır. */
-.trio-golden .ov-kpi { min-height: 0; padding: 7px 84px 7px 16px; display: flex; flex-wrap: nowrap; align-items: baseline; gap: 10px; white-space: nowrap; }
-.trio-golden .ov-kpi .ov-lab { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.trio-golden .ov-kpi .ov-val { font-size: 19px; margin-top: 0; }
+.trio-golden .ov-kpi { min-height: 0; padding: 7px 84px 7px 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; white-space: nowrap; row-gap: 0; }
+.trio-golden .ov-kpi .ov-lab { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 0 100%; color: var(--text2); font-size: 12px; font-weight: 400; }
+.trio-golden .ov-kpi .ov-val { font-size: 22px; margin-top: 0; font-weight: 600; letter-spacing: -.02em; }
 .trio-golden .ov-kpi .ov-delta { margin-top: 0; }
 /* tek satır: "vs prior" sözcüğü şeritte yok (yüzde + ok kalır; tam metin karo title'ında). */
 .trio-golden .ov-kpi .ov-delta > span { display: none; }
@@ -82,14 +84,16 @@
 .trio-golden .ov-charts-3 > *, .trio-golden .ov-charts-3 > * > div { height: 100%; }
 .trio-golden .ov-charts-3 .card { height: 100%; box-sizing: border-box; }
 .trio-golden .ov-charts-3 .card > :nth-child(3):not(:last-child) { order: 1; }
-.trio-card__h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: var(--fs-md); font-weight: 600; }
+.trio-golden .ov-charts-3 { gap: 24px; }
+.trio-golden .ov-kpi-accent { display: none; }
+.trio-card__h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
 .trio-card__n { font-weight: 400; color: var(--text3); }
 .trio-card__r { margin-left: auto; font-weight: 400; font-size: var(--fs-sm); }
 .trio-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 1024px) { .trio-grid2 { grid-template-columns: minmax(0, 1fr); } }
 .trio-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .trio-foot { color: var(--text3); font-size: var(--fs-sm); }
-.trio-curbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; font-size: var(--fs-sm); }
+.trio-curbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--bg1); border: 1px solid var(--border); font-size: var(--fs-sm); }
 .trio-empty { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 14px; border: 1px dashed var(--border-control); border-radius: var(--radius); color: var(--text2); }
 .trio-empty b { color: var(--text); }
 .trio-tagq { display: inline-block; color: var(--warn); background: var(--warn-bg); border: 1px dashed var(--warn-solid); border-radius: var(--radius-xs); padding: 0 6px; white-space: nowrap; font-size: var(--fs-xs); }

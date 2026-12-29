@@ -20,6 +20,7 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { useT, useLang, tf, t } from '@/lib/i18n';
 import { multiplier, fixed } from '@/lib/format/number'; // v0.10.2487
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
+import { serverText } from '@/lib/serverText';
 
 // v0.6.44 — sortable columns on /slos. Forecast + 7d trend stay
 // non-sortable because their values are loaded asynchronously per
@@ -29,7 +30,7 @@ import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 —
 // v0.10.945 (tablo standardı T8) — eylem kolonu `kind: 'actions'`; id/genişlik
 // aynı → kayıtlı genişlikler korunur. İçteki `.cell-actions` (flex) düğmeleri
 // yerinde tutar.
-const SLO_ACTIONS_COL: ColumnDef<SLORow> = { id: 'actions', label: 'Actions', kind: 'actions', width: 130 };
+const SLO_ACTIONS_COL: ColumnDef<SLORow> = { id: 'actions', label: 'Actions', kind: 'actions', width: 186 };
 
 export default function SLOsPage() {
   const lang = useLang();
@@ -53,18 +54,18 @@ export default function SLOsPage() {
   const windowDays = items && items.length > 0 ? items[0].windowDays : 0;
   const sloCols = useMemo<ColumnDef<SLORow>[]>(() => [
     { id: 'name',     label: 'Name',        sortValue: o => o.name?.toLowerCase() ?? '',    naturalDir: 'asc', width: 220 },
-    { id: 'service',  label: 'Service',     sortValue: o => o.service?.toLowerCase() ?? '', naturalDir: 'asc', width: 150, mono: true },
-    { id: 'target',   label: 'Target',      sortValue: o => o.target,                       naturalDir: 'desc', numeric: true, width: 96 },
+    { id: 'service',  label: 'Service',     sortValue: o => o.service?.toLowerCase() ?? '', naturalDir: 'asc', width: 150, minWidth: 116, mono: true, truncate: 'middle' },
+    { id: 'target',   label: 'Target',      sortValue: o => o.target,                       naturalDir: 'desc', numeric: true, width: 96, minWidth: 84 },
     // v0.10.954 — başlık artık yükleniyor/boşken de görünür: pencere satırdan
     // okunuyor, satır yokken "SLI (0d)" yalan olurdu → yalnız "SLI".
-    { id: 'sli',      label: windowDays ? `SLI (${windowDays}d)` : 'SLI', sortValue: o => o.status?.sli ?? null,  naturalDir: 'desc', numeric: true, width: 110 },
-    { id: 'budget',   label: 'Budget left', sortValue: o => o.status?.budgetRemaining ?? null, naturalDir: 'desc', width: 130 },
+    { id: 'sli',      label: windowDays ? `SLI (${windowDays}d)` : 'SLI', sortValue: o => o.status?.sli ?? null,  naturalDir: 'desc', numeric: true, width: 110, minWidth: 92 },
+    { id: 'budget',   label: 'Budget left', sortValue: o => o.status?.budgetRemaining ?? null, naturalDir: 'desc', width: 130, minWidth: 110 },
     // v0.10.2487 — "Burn rate" jargonu (§1.4) katalogdan
-    { id: 'burn',     label: tn('slo.col.burn'),   sortValue: o => o.status?.burnRate ?? null,      naturalDir: 'desc', width: 110 },
-    { id: 'forecast', label: 'Forecast',    width: 120 },
-    { id: 'trend',    label: '7d trend',    width: 100 },
+    { id: 'burn',     label: tn('slo.col.burn'),   sortValue: o => o.status?.burnRate ?? null,      naturalDir: 'desc', width: 110, keepWidth: true, priority: 3 },
+    { id: 'forecast', label: 'Forecast',    width: 120, keepWidth: true, priority: 4 },
+    { id: 'trend',    label: '7d trend',    width: 100, keepWidth: true, priority: 4 },
     // v0.10.801 — sıra: ihlal (0) → olay yok (0.5) → sağlıklı (1); durum yoksa null.
-    { id: 'status',   label: 'Status',      sortValue: o => (o.status ? (o.status.noData ? 0.5 : o.status.healthy ? 1 : 0) : null), naturalDir: 'desc', width: 110 },
+    { id: 'status',   label: 'Status',      sortValue: o => (o.status ? (o.status.noData ? 0.5 : o.status.healthy ? 1 : 0) : null), naturalDir: 'desc', width: 110, minWidth: 92, priority: 1 },
     ...(isAdmin ? [SLO_ACTIONS_COL] : []),
   ], [windowDays, isAdmin, tn]);
 
@@ -136,7 +137,7 @@ export default function SLOsPage() {
                   </DataTableCell>
                   <DataTableCell dt={dt} col="service" row={o} value={o.service} />
                   <DataTableCell dt={dt} col="target" row={o} value={fmtPct(o.target * 100, 2)} />
-                  <DataTableCell dt={dt} col="sli" row={o} title={o.status?.hint || undefined}>
+                  <DataTableCell dt={dt} col="sli" row={o} title={serverText(o.status?.hint, o.status?.hintMsg, lang)}>
                     {/* v0.10.801 — olaysız pencere %100 değil "—"; ipucu varsa ⚠ (title). */}
                     {o.status && !o.status.noData ? (o.status.sli * 100).toFixed(3) + '%' : '—'}
                     {o.status?.hint && !o.status.noData && <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 10 }}>{t('ui.t.definition', lang)}</span>}
@@ -158,7 +159,7 @@ export default function SLOsPage() {
                   <DataTableCell dt={dt} col="status" row={o}>
                     {/* v0.10.801 — Honeycomb "No Events": olaysız SLO ne sağlıklı ne ihlal. */}
                     {o.status?.noData
-                      ? <span className="badge b-gray" title={o.status.hint}>{t('ui.t.noEvents', lang)}</span>
+                      ? <span className="badge b-gray" title={serverText(o.status.hint, o.status.hintMsg, lang)}>{t('ui.t.noEvents', lang)}</span>
                       : o.status?.healthy
                         // v0.10.929 (K5) — sağlıklı SLO nötr; renk yalnız Breached'te.
                         ? <span className="badge b-gray">Healthy</span>

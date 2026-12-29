@@ -92,7 +92,10 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       type={type}
       className={classes}
       aria-pressed={active === undefined ? undefined : active}
-      {...rest}>
+      {...rest}
+      // asChild tetikleyicinin data-slot'u düşer: taşısaydı shadcn sıfırlaması
+      // (tokens.css button[data-slot]) düğmenin çerçevesini ve dolgusunu silerdi.
+      data-slot={undefined}>
       <span className="btn-icon-glyph" aria-hidden="true">{icon}</span>
     </button>
   );

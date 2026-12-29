@@ -90,6 +90,6 @@ export function scrollToAttr(attr: 'data-span-id' | 'data-trace-id', value: stri
     // Öznitelik seçicisi tırnak içinde: yalnız " ve \ kaçırılır (id'ler
     // hex, ama elle üretilmiş bir değer seçiciyi bozmasın).
     const sel = `[${attr}="${value.replace(/["\\]/g, '\\$&')}"]`;
-    document.querySelector(sel)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    document.querySelector(sel)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   });
 }

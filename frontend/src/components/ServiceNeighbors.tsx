@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useKept } from '@/lib/useKept';
 import { seriesColor } from '@/lib/chartFmt';
 import { Link } from 'react-router';
 import { Spinner } from './Spinner';
@@ -47,17 +48,18 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [data, setData] = useState<ServiceNeighborsResponse | null | undefined>(undefined);
+  const { data, busy, begin } = useKept<ServiceNeighborsResponse>(service);
   // Bumped to force a refetch with refresh=1 (cache bypass).
   const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     if (!open || !service) return;
-    setData(undefined);
+    const run = begin();
     api.serviceNeighbors(service, since, refreshTick > 0)
-      .then(setData)
-      .catch(() => setData(null));
-  }, [open, service, since, refreshTick]);
+      .then(run.done)
+      .catch(() => run.done(null));
+    return run.cancel;
+  }, [open, service, since, refreshTick, begin]);
 
   const upstream = data?.upstream ?? [];
   const downstream = data?.downstream ?? [];
@@ -116,7 +118,7 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
       </div>
 
       {open && (
-        <div style={{ padding: 14, paddingTop: 10 }}>
+        <div className="soft-wait" aria-busy={busy} style={{ padding: 14, paddingTop: 10 }}>
           {data === undefined && (
             <div style={{ minHeight: 80, display: 'grid', placeItems: 'center' }}>
               <Spinner />

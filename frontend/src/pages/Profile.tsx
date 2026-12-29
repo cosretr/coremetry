@@ -37,9 +37,9 @@ import { useT } from '@/lib/i18n';
 // eski sabit `trailing` genişliğinde kilitler (T8).
 const BASELINE_COLS: ColumnDef<ProfileRow>[] = [
   // Zaman mono ve SOLA hizalı kalıyor (numeric:true başlığı sağa iterdi).
-  { id: 'when',     label: 'When',       sortValue: p => p.startTime,      width: 170, tone: () => 'muted' },
+  { id: 'when',     label: 'When',       sortValue: p => p.startTime,      width: 170, keepWidth: true, tone: () => 'muted' },
   { id: 'id',       label: 'Profile ID', sortValue: p => p.profileId,      naturalDir: 'asc', width: 180, mono: true, tone: () => 'muted' },
-  { id: 'type',     label: 'Type',       sortValue: p => p.profileType,    naturalDir: 'asc', width: 95 },
+  { id: 'type',     label: 'Type',       sortValue: p => p.profileType,    naturalDir: 'asc', width: 95, keepWidth: true },
   { id: 'host',     label: 'Host',       sortValue: p => p.hostName ?? '', naturalDir: 'asc', flex: true, tone: () => 'muted' },
   { id: 'duration', label: 'Duration',   sortValue: p => p.durationMs,     numeric: true, width: 110 },
   { id: 'samples',  label: 'Samples',    sortValue: p => p.sampleCount,    numeric: true, width: 110 },

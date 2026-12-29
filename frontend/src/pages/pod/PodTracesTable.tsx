@@ -26,14 +26,14 @@ import { effectiveSpansMode, writeSpansParam, podTraceParams, POD_TRACE_PAGE, ty
 
 // v0.10.2246 — başlıklar arayüz dilinde (podpage.col.*).
 const cols = (lang: Lang): ColumnDef<TraceRow>[] => [
-  { id: 'time', label: t('podpage.col.time', lang), width: 176 }, // v0.10.191 — fmtDateTime 19 karakter mono; 150'de saniye kırpılıyordu (operatör, prod)
-  { id: 'trace', label: 'Trace', width: 150 },
+  { id: 'time', label: t('podpage.col.time', lang), width: 176, keepWidth: true }, // v0.10.191 — fmtDateTime 19 karakter mono; 150'de saniye kırpılıyordu (operatör, prod)
+  { id: 'trace', label: 'Trace', width: 150, keepWidth: true },
   { id: 'service', label: t('podpage.col.service', lang), width: 180 },
   { id: 'op', label: t('podpage.col.op', lang), width: 320 },
   // v0.10.943 (tablo standardı dilim 3) — hatalı trace'in süresi kolon tonu (T9).
   { id: 'dur', label: t('podpage.col.dur', lang), width: 90, numeric: true, tone: r => (r.hasError ? 'err' : undefined) },
   { id: 'spans', label: t('podpage.col.spans', lang), width: 70, numeric: true },
-  { id: 'status', label: t('podpage.col.status', lang), width: 90 },
+  { id: 'status', label: t('podpage.col.status', lang), width: 90, keepWidth: true },
   // v0.10.943 — satır sonu "→" bağlantısı eylem kolonu (T8); id/width aynı.
   { id: 'links', label: t('podpage.col.actions', lang), kind: 'actions', width: 50 },
 ];

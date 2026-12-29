@@ -125,7 +125,7 @@ export function LDAPTab() {
         <CheckboxField className="mb-3.5" checked={cfg.enabled} onCheckedChange={v => update({ enabled: v })}
           label={<span className="text-[length:var(--fs-md)] font-semibold">Enable LDAP authentication</span>} />
 
-        <SectionHead title="Connection" />
+        <SectionHead titleLang="en" title="Connection" />
         <div className={ROW}>
           <Field label="Host" hint="e.g. ldap.corp.example.com" className={GROW}
             value={cfg.host} onChange={e => update({ host: e.target.value })} placeholder="ldap.example.com" />
@@ -168,7 +168,7 @@ export function LDAPTab() {
         </div>
 
         {/* ── Section 2: Search ──────────────────────────────────────── */}
-        <SectionHead title="User search" />
+        <SectionHead titleLang="en" title="User search" />
         <div className={ROW}>
           <Field label="Base DN" hint="Where to search for users" className={GROW}
             value={cfg.baseDN} onChange={e => update({ baseDN: e.target.value })} placeholder="OU=Users,DC=corp,DC=example" />
@@ -211,7 +211,7 @@ export function LDAPTab() {
         <DirectoryAttrsSection value={cfg.directoryAttrs} onChange={v => update({ directoryAttrs: v })} />
 
         {/* ── Section 3: Groups ──────────────────────────────────────── */}
-        <SectionHead title="Group lookup (optional)" description={<>
+        <SectionHead titleLang="en" title="Group lookup (optional)" description={<>
           Some directories don't populate <code>memberOf</code> on user entries.
           Set a group base + filter to do a separate group search; otherwise leave blank.
         </>} />
@@ -240,7 +240,7 @@ export function LDAPTab() {
         </div>
 
         {/* ── Section 4: Role mapping ────────────────────────────────── */}
-        <SectionHead title="Group → role mapping" description={<>
+        <SectionHead titleLang="en" title="Group → role mapping" description={<>
           When a user signs in, we walk their group memberships and pick the
           highest-privilege match. Group string can be a full DN or a CN
           fragment — match is case-insensitive substring.
@@ -343,7 +343,7 @@ function GroupSyncSection({ cfg, update }: {
 
   return (
     <>
-      <SectionHead title="Group sync (directory → members)" description={<>
+      <SectionHead titleLang="en" title="Group sync (directory → members)" description={<>
         Periyodik olarak kapsamdaki AD gruplarını ve (nested dahil) efektif
         üyelerini keşfeder; yetkilendirme için kullanılır. Login-anı grup
         aramasından bağımsızdır. Kaydettikten sonra aşağıdaki karttan

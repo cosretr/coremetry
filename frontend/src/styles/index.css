@@ -26,11 +26,7 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @import './tokens.css';
-@import './sadeThemes.css';
-@import './sadeShell.css';
 @import './sadeControls.css';
-@import './sadeDetail.css';
-@import './sadePages.css';
 @source '../components/shadcn';
 @source '../components/ai-elements';
 @source '../components/coremetry';

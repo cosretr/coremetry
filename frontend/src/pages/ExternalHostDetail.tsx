@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -263,7 +264,7 @@ export default function ExternalHostDetailPage() {
 
         <div className="card ext-sec" data-testid="ext-callers">
           <SectionHead id="ext-callers" title={tf('extd.callers', lang, { n: callers.length })} />
-          <div className="table-wrap">
+          <div className="table-wrap soft-wait" aria-busy={q.isPlaceholderData}>
           <DataTable<ExternalCaller>
             storageKey="external-host-callers"
             columns={cols}
@@ -281,7 +282,7 @@ export default function ExternalHostDetailPage() {
                     </EntityLink>
                   );
                 case 'calls': return count(c.calls, lang);
-                case 'errorRate': return fixed(c.errorRate, 2, lang);
+                case 'errorRate': return <ErrRate pct={c.errorRate}>{fixed(c.errorRate, 2, lang)}</ErrRate>;
                 case 'avgMs': return fixed(c.avgMs, 1, lang);
                 case 'p50Ms': return c.p50Ms ? fixed(c.p50Ms, 0, lang) : null;
                 case 'p95Ms': return c.p95Ms ? fixed(c.p95Ms, 0, lang) : null;

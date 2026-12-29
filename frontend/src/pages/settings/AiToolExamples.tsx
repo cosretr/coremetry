@@ -16,11 +16,11 @@ import { FlashBox, humanize } from './shared';
 const MODE_LABEL: Record<string, string> = { off: 'kapalı', shadow: 'gölge', on: 'açık' };
 
 const COLS: ColumnDef<ToolExample>[] = [
-  { id: 'at',       label: 'Tur',         sortValue: e => e.at, width: 150 },
+  { id: 'at',       label: 'Tur',         sortValue: e => e.at, width: 150, keepWidth: true },
   { id: 'team',     label: 'Takım',       sortValue: e => e.team, naturalDir: 'asc', width: 120 },
   { id: 'question', label: 'Soru',        sortValue: e => e.questionTpl, naturalDir: 'asc', truncate: 'wrap', width: 320, flex: true },
   { id: 'steps',    label: 'Araç sırası', sortValue: e => e.steps.map(s => s.tool).join(' '), naturalDir: 'asc', truncate: 'wrap', width: 300 },
-  { id: 'action',   label: 'Durum',       sortValue: e => (e.hidden ? 1 : 0), width: 120 },
+  { id: 'action',   label: 'Durum',       sortValue: e => (e.hidden ? 1 : 0), width: 120, keepWidth: true },
 ];
 
 /** Adımın argüman şekli: tool(k=v, …). */

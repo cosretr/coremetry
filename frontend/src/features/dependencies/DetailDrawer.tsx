@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { lazy, Suspense, useMemo } from 'react';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { messagingTracesHref, statementTracesHref } from '@/lib/pivotHref';
@@ -492,8 +493,6 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                   {msgOpsDt.sortedRows.length === 0 ? (
                     <DataTableState dt={msgOpsDt} kind="empty" message={t('dd.opsEmpty', lang)} />
                   ) : msgOpsDt.sortedRows.map((o, i) => {
-                    // v0.10.929 (K5) — %0 hata sağlıklı: nötr rozet.
-                    const errCls = o.errorRate > 5 ? 'err' : o.errorRate > 0 ? 'warn' : 'gray';
                     const missing = isOpMissing(o.operation);
                     return (
                       <tr key={`${o.operation}|${i}`}>
@@ -503,10 +502,10 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                         </DataTableCell>
                         <DataTableCell dt={msgOpsDt} col="count" row={o} value={fmtNum(o.spanCount)} />
                         <DataTableCell dt={msgOpsDt} col="errRate" row={o}>
-                          <span className={`badge b-${errCls}`} style={{ fontSize: 9 }}
+                          <ErrRate pct={o.errorRate}
                                 title={tf('dd.errSpans', lang, { n: fmtNum(o.errorCount) })}>
                             {percent(o.errorRate, lang, { from: 'pct' })}
-                          </span>
+                          </ErrRate>
                         </DataTableCell>
                         <DataTableCell dt={msgOpsDt} col="avg" row={o} value={duration(o.avgDurationMs, lang)} />
                         <DataTableCell dt={msgOpsDt} col="p50" row={o} value={duration(o.p50DurationMs, lang)} />

@@ -297,15 +297,7 @@ func (s *Server) postDevopsStackFrames(w http.ResponseWriter, r *http.Request) {
 	// serveCached'in DIŞINDA, bilinçli: pin bir GİRDİdir ve anahtara
 	// girmesi gerekir. service_metadata FINAL okuması alt-ms; asıl
 	// pahalı iş (depo ağacı, ağ) cache'in içinde kalıyor.
-	var pin devops.PinRead
-	if s.store != nil {
-		md, err := s.store.GetServiceMetadataStrict(r.Context(), service)
-		mdRepo := ""
-		if md != nil {
-			mdRepo = md.Repository
-		}
-		pin.Repo, pin.Abort = pinReadDecision(mdRepo, md != nil, err)
-	}
+	pin := s.devopsPin(r.Context(), service)
 	repo := devops.ResolveRepo(service, pin.Repo, s.devops.ResolveConfig()).Repo
 	key := devopsFramesKey(service, repo, devopsSettingsDigest(s.devops.Snapshot()), stack, version)
 

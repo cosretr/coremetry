@@ -96,9 +96,9 @@ export default function WatchersPage() {
   const cols = useMemo<DataTableColumn<WatcherRow>[]>(() => [
     { id: 'name',      label: 'Name',        sortValue: r => r.name,      naturalDir: 'asc',  width: 240 },
     { id: 'condition', label: 'Condition',   sortValue: r => r.threshold, naturalDir: 'desc', width: 190 },
-    { id: 'schedule',  label: 'Schedule',    sortValue: r => r.windowSec, naturalDir: 'asc',  width: 100 },
-    { id: 'status',    label: 'Status',      sortValue: r => (r.enabled ? 1 : 0), naturalDir: 'desc', width: 90 },
-    { id: 'lastFire',  label: 'Last fire',   sortValue: r => r.lastFire,  naturalDir: 'desc', width: 150 },
+    { id: 'schedule',  label: 'Schedule',    sortValue: r => r.windowSec, naturalDir: 'asc',  width: 100, keepWidth: true },
+    { id: 'status',    label: 'Status',      sortValue: r => (r.enabled ? 1 : 0), naturalDir: 'desc', width: 90, keepWidth: true },
+    { id: 'lastFire',  label: 'Last fire',   sortValue: r => r.lastFire,  naturalDir: 'desc', width: 150, keepWidth: true },
     // M4 — genişlik 100→132: saat-bazlı fire dağılım mini-bar'ı sayının
     // yanına sığsın (yalnız-sayı hücresi dağılımı gizliyordu).
     { id: 'fires24h',  label: 'Fires (24h)', sortValue: r => r.fires24h,  naturalDir: 'desc', numeric: true, width: 132 },

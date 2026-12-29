@@ -35,7 +35,7 @@ function errorCols(lang: Lang): ColumnDef<DBErrorGroup>[] {
     { id: 'share', label: t('dbErr.col.share', lang), width: 70, numeric: true, sortValue: g => g.count },
     { id: 'services', label: t('dbErr.col.services', lang), width: 190, sortValue: g => g.topService },
     { id: 'last', label: t('dbErr.col.last', lang), width: 110, numeric: true, sortValue: g => g.lastSeen },
-    { id: 'trace', label: t('dbErr.col.trace', lang), width: 70 },
+    { id: 'trace', label: t('dbErr.col.trace', lang), width: 70, keepWidth: true },
   ];
 }
 

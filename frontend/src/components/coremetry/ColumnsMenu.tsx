@@ -1,27 +1,29 @@
 // ColumnsMenu — tablo üstü sağdaki "Kolonlar ▾" (liste şablonu FAZ 3, mockup K4).
 // Kolon göster/gizle, bu genişlikte sığmayanı göster, kolonları sıfırla. Durum
 // DataTable'ın kendisi (lib/columnsMenu.ts ColumnsMenuSource; sayfa `dt`yi verir).
-// Tetik sayfanındır (`children(hiddenCount)`): sayfanın düğme diliyle aynı görünür.
-import { useState, type ReactElement } from 'react';
+// Tetik burada: dört çağıran (Servisler, Host'lar, bağımlılık tabloları) aynı düğmeyi yazıyordu.
+import { useState } from 'react';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/coremetry/overlay';
+import { Button } from '@/components/shadcn/button';
 import { columnsMenuModel, type ColumnsMenuSource } from '@/lib/columnsMenu';
 import { tf, useLang, useT } from '@/lib/i18n';
 
-export function ColumnsMenu({ source, children }: {
-  source: ColumnsMenuSource;
-  /** Tetik öğesi; `hiddenCount` = bu genişlikte sığmadığı için gizlenen kolon sayısı. */
-  children: (hiddenCount: number) => ReactElement;
-}) {
+export function ColumnsMenu({ source }: { source: ColumnsMenuSource }) {
   const tn = useT();
   const lang = useLang();
   const [open, setOpen] = useState(false);
   const m = columnsMenuModel(source);
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>{children(m.hiddenCount)}</DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild>
+        {/* +N = bu genişlikte sığmadığı için gizlenen kolon sayısı. */}
+        <Button variant="secondary" size="xs" aria-haspopup="menu">
+          {m.hiddenCount > 0 ? tf('columnsMenu.triggerHidden', lang, { n: m.hiddenCount }) : tn('columnsMenu.trigger')} ▾
+        </Button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>{tn('columnsMenu.title')}</DropdownMenuLabel>
         {m.rows.map(r => (

@@ -77,7 +77,7 @@ export function nearestToLimit(pods: readonly HeapBaselinePod[], max: number = N
 const nearCols = (lang: Lang): ColumnDef<HeapBaselinePod>[] => [
   { id: 'pod',    label: 'Pod',        sortValue: r => r.pod,          naturalDir: 'asc', flex: true, minWidth: 200 },
   { id: 'last',   label: t('ui.g.lastOfLimit', lang), sortValue: r => r.band.current, numeric: true,  width: 120 },
-  { id: 'band',   label: t('ui.g.band24h', lang), width: 120 },
+  { id: 'band',   label: t('ui.g.band24h', lang), width: 120, keepWidth: true },
   { id: 'status', label: t('ui.f.hcState', lang),      sortValue: r => ({ critical: 3, deviating: 2, ok: 1, no_baseline: 0 }[r.band.status] ?? 0), numeric: true, width: 220 },
 ];
 
@@ -210,7 +210,7 @@ export function HeapBaselineCard(props: HeapCardProps) {
 const bandCols = (lang: Lang): ColumnDef<HeapBaselinePod>[] => [
   { id: 'pod',    label: 'Pod',        sortValue: r => r.pod,          naturalDir: 'asc', flex: true, minWidth: 220 },
   { id: 'last',   label: t('panelEd.rank.last', lang),        sortValue: r => r.band.current, numeric: true,     width: 80 },
-  { id: 'band',   label: t('ui.g.band24h', lang), width: 110 },
+  { id: 'band',   label: t('ui.g.band24h', lang), width: 120, keepWidth: true },
   { id: 'z',      label: 'z',          sortValue: r => r.band.status === 'no_baseline' ? -99 : r.band.z, numeric: true, width: 70 },
   { id: 'status', label: t('ui.f.hcState', lang),      sortValue: r => ({ critical: 3, deviating: 2, ok: 1, no_baseline: 0 }[r.band.status] ?? 0), numeric: true, width: 220 },
 ];

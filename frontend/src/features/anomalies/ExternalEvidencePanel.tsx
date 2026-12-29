@@ -32,7 +32,7 @@ const BASELINE_LOOKBACK_NS = 3 * 3600e9;
 // v0.10.2285 — kolon etiketleri arayüz dilinde (ext.col.*); id / genişlik / sıralama aynı.
 const traceCols = (lang: Lang): ColumnDef<ExternalTraceRow>[] => [
   { id: 'time', label: t('ext.col.time', lang), width: 176, sortValue: r => r.startNs, numeric: true },
-  { id: 'trace', label: 'Trace', width: 150 },
+  { id: 'trace', label: 'Trace', width: 150, keepWidth: true },
   { id: 'root', label: t('ext.col.root', lang), width: 260, sortValue: r => `${r.rootService ?? ''} ${r.rootOp ?? ''}` },
   { id: 'err', label: t('ext.col.err', lang), width: 260, sortValue: r => `${r.errorService ?? ''} ${r.errorOp ?? ''}` },
   { id: 'dur', label: t('ext.col.dur', lang), width: 90, numeric: true, sortValue: r => r.durationNs },
@@ -55,7 +55,7 @@ const podCols = (lang: Lang): ColumnDef<PodHit>[] => [
 ];
 
 const sigCols = (lang: Lang): ColumnDef<LogSignature>[] => [
-  { id: 'sev', label: t('ext.col.sev', lang), width: 90, sortValue: r => r.severity },
+  { id: 'sev', label: t('ext.col.sev', lang), width: 90, keepWidth: true, sortValue: r => r.severity },
   { id: 'tpl', label: t('ext.col.tpl', lang), width: 520, sortValue: r => r.template },
   { id: 'count', label: t('ext.col.records', lang), width: 80, numeric: true, sortValue: r => r.count },
   { id: 'traces', label: 'Trace', width: 80, numeric: true, sortValue: r => r.traceCount },

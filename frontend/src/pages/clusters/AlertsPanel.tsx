@@ -32,7 +32,7 @@ export function AlertsPanel({ alerts, title = 'Firing alerts' }: { alerts: Clust
           return (
             <div key={`${a.alertName}|${a.namespace}|${a.pod}|${i}`} className="cl-alert">
               <span className={`badge ${a.severity === 'critical' ? 'b-err' : 'b-warn'}`}>{a.severity}</span>
-              <span className="cl-alert__name">{a.alertName}</span>
+              <span className="cl-alert__name" title={a.alertName}>{a.alertName}</span>
               {(a.namespace || a.pod) && (
                 <span className="mono cl-alert__where">{a.namespace}{a.pod ? `/${a.pod}` : ''}</span>
               )}

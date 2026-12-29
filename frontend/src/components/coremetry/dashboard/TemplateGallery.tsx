@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import type { DashboardTemplate } from '@/lib/types';
 import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
+import { stdMsgView } from '@/lib/problemStandardView';
 
 /** SAF: kartın ön kontrol satırı. */
 export function templateStatus(tpl: DashboardTemplate, lang: Lang = currentLang()): { tone: 'ok' | 'warn' | 'muted'; text: string } {
@@ -23,6 +24,13 @@ export function templateStatus(tpl: DashboardTemplate, lang: Lang = currentLang(
   if (!tpl.checked) return { tone: 'muted', text: t('ui.g.theRequiredMetricsCouldNot', lang) };
   return { tone: 'ok', text: t('ui.g.requiredMetricsPresent', lang) };
 }
+
+// Şablon metni sunucudan Türkçe gelir; EN arayüz şablon kimliğiyle katalogdan
+// çizer (std.m.tpl.*). Bilinmeyen kimlik / etiket sunucu metniyle kalır.
+export const templateDescription = (tpl: DashboardTemplate, lang: Lang): string =>
+  stdMsgView({ k: `tpl.${tpl.id}.desc` }, tpl.description, lang).text;
+export const templateTags = (tpl: DashboardTemplate, lang: Lang): string[] =>
+  tpl.tags.map(x => stdMsgView({ k: `tpl.tag.${x}` }, x, lang).text);
 
 export function TemplateGallery() {
   const lang = useLang();
@@ -59,14 +67,14 @@ export function TemplateGallery() {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {q.isLoading
           ? <p className="text-xs text-muted-foreground">{t('ui.t.loadingTemplates', lang)}</p>
-          : items.map(t => {
-            const st = templateStatus(t);
+          : items.map(tpl => {
+            const st = templateStatus(tpl, lang);
             return (
-              <Button key={t.id} type="button" variant="outline" loading={busy === t.id}
+              <Button key={tpl.id} type="button" variant="outline" loading={busy === tpl.id}
                 className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left whitespace-normal"
-                title={t.description} onClick={() => void create(t)}>
-                <span className="font-semibold">{t.name}</span>
-                <span className="text-xs font-normal text-muted-foreground">{t.panelCount} panel · {t.tags.join(', ')}</span>
+                title={templateDescription(tpl, lang)} onClick={() => void create(tpl)}>
+                <span className="font-semibold">{tpl.name}</span>
+                <span className="text-xs font-normal text-muted-foreground">{tpl.panelCount} panel · {templateTags(tpl, lang).join(', ')}</span>
                 {st.tone === 'warn'
                   ? <Badge variant="outline" className="max-w-full truncate text-status-warning">{st.text}</Badge>
                   : <span className="text-xs font-normal text-muted-foreground">{st.text}</span>}
