@@ -166,6 +166,7 @@ func FromLegacyProblem(p chstore.Problem, resolved bool) (pc.Event, bool) {
 
 	default: // kullanıcı kuralı, ES log kuralı, watcher, hedefli kural, builtin-*, slo:*
 		is("rule:"+rule, pc.ClsCustom)
+		out.Label = p.RuleName
 	}
 	if out.Entity == "" || out.Measure == "" {
 		return pc.Event{}, false

@@ -354,3 +354,16 @@ func TestRandomInvariants(t *testing.T) {
 		}
 	}
 }
+
+// Özel kuralın başlığında iç kural kimliği değil adı görünür.
+func TestCustomRuleTitleUsesName(t *testing.T) {
+	for _, c := range []struct{ entity, kind, want string }{
+		{"svc:kredi", "service", "kredi servisinde Kuyruk doldu"},
+		{"fleet:cf153153ef9c6f47", "fleet", "Kuyruk doldu"},
+	} {
+		got := sentence(&Event{Entity: c.entity, Kind: c.kind, Measure: "rule:cf153153ef9c6f47", Class: ClsCustom, Label: "Kuyruk doldu"})
+		if got != c.want {
+			t.Errorf("%s: %q, beklenen %q", c.entity, got, c.want)
+		}
+	}
+}

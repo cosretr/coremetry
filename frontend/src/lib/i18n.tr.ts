@@ -8903,6 +8903,7 @@ export const TR: Record<string, string> = {
   "setNav.team-routing": "Takım yönlendirme",
   "setNav.notify-policy": "Bildirim politikası",
   "setNav.api-tokens": "API anahtarları",
+  "setNav.problem-engine": "Problem motoru",
   "setNav.maintenance": "Bakım pencereleri",
   "setNav.ai": "CoSRE",
   "setNav.ai-sre": "AI SRE",

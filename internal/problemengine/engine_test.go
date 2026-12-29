@@ -176,12 +176,12 @@ func TestOffAndNonLeaderDoNothing(t *testing.T) {
 	}
 }
 
-// Ayar yokken motor koşmaz, okuma da yapmaz.
-func TestDefaultModeIsOff(t *testing.T) {
+// Ayar yokken kip gölgedir: motor koşar, yalnız kendi raporunu yazar.
+func TestDefaultModeIsShadow(t *testing.T) {
 	defer chstore.SetProblemEngineModeForTest(chstore.DefaultProblemEngine().Mode)()
 	f := &fake{ml: []chstore.MLEvent{errRate("a", "orders", t0, t0)}}
 	run(t, New(f, nil, f, lead()), f, 0, 5)
-	if m := chstore.DefaultProblemEngine().Mode; m != "off" || f.reads != 0 {
+	if m := chstore.DefaultProblemEngine().Mode; m != "shadow" || f.reads == 0 {
 		t.Fatalf("varsayılan kip %q, okuma %d", m, f.reads)
 	}
 }

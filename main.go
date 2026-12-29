@@ -1463,8 +1463,8 @@ func main() {
 		// Problem motoru v2, gölge (docs/anomaly/problem-motoru-v2.md): eski motorun
 		// olaylarını okur, yalnız problem_engine_shadow ve problem_engine_index
 		// ayarlarına yazar; problems ve bildirim değişmez. Kip problem_engine
-		// ayarındadır: varsayılan off (hiç okumaz), shadow'u yönetici açar
-		// (PUT /api/admin/problem-engine).
+		// ayarındadır: varsayılan shadow; off'ta hiç okumaz
+		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine).
 		store.LoadProblemEngine(ctx)
 		cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
 		engineLeader := cache.NewLeaderHolder(lockImpl, problemengine.LockKey, cache.LeaderTTL(time.Minute))

@@ -4,9 +4,8 @@ package chstore
 // blob'ları (docs/anomaly/problem-motoru-v2.md §4.1, §5, §8 D4).
 //
 //	problem_engine         {"mode":"off"|"shadow"}
-//	  off     VARSAYILAN (karar 2 verilene dek): motor hiç koşmaz, okuma da
-//	          yapmaz
-//	  shadow  motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
+//	  off     motor hiç koşmaz, okuma da yapmaz
+//	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
 //	          ve liste değişmez
 //	  on      bu sürümde YOK: yazılamaz, saklı bulunursa varsayılan sayılır
 //	problem_engine_shadow  iki motorun karşılaştırma raporu
@@ -45,9 +44,10 @@ type ProblemEngineSetting struct {
 	Mode string `json:"mode"`
 }
 
-// DefaultProblemEngine — kayıt yokken kapalı: gölgeyi yönetici açar (karar 2).
+// DefaultProblemEngine — kayıt yokken gölge: Problem listesini ve bildirimi
+// değiştirmez, yalnız iki motorun karşılaştırmasını üretir.
 func DefaultProblemEngine() ProblemEngineSetting {
-	return ProblemEngineSetting{Mode: ProblemEngineOff}
+	return ProblemEngineSetting{Mode: ProblemEngineShadowMode}
 }
 
 // ValidProblemEngineMode — SAF: "on" bu sürümde geçersizdir.
@@ -75,12 +75,13 @@ var (
 	problemEngineFailing atomic.Bool
 )
 
-// CurrentProblemEngine — hidrate edilmemişse varsayılan.
+// CurrentProblemEngine — hidrate edilmemişse (ayar hiç okunamadıysa) kapalı:
+// yöneticinin "off" kaydı okunamadığı için motor açılmaz.
 func CurrentProblemEngine() ProblemEngineSetting {
 	if c := problemEngineCfg.Load(); c != nil {
 		return *c
 	}
-	return DefaultProblemEngine()
+	return ProblemEngineSetting{Mode: ProblemEngineOff}
 }
 
 // SetProblemEngineModeForTest — TEST KAPISI; dönen işlev eski hâline getirir.
@@ -295,6 +296,15 @@ func (s *Store) SaveProblemEngineIndex(ctx context.Context, raw []byte) error {
 // GetProblemEngineIndex — ok=false: dizin hiç yazılmamış.
 func (s *Store) GetProblemEngineIndex(ctx context.Context) ([]byte, bool, error) {
 	raw, err := s.GetSetting(ctx, ProblemEngineIndexKey)
+	if err != nil {
+		return nil, false, err
+	}
+	return raw, len(raw) > 0, nil
+}
+
+// GetProblemEngineShadow — son gölge raporu; ok=false: motor hiç rapor yazmadı.
+func (s *Store) GetProblemEngineShadow(ctx context.Context) (json.RawMessage, bool, error) {
+	raw, err := s.GetSetting(ctx, ProblemEngineShadowKey)
 	if err != nil {
 		return nil, false, err
 	}

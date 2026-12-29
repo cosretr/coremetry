@@ -16,7 +16,7 @@ func TestProblemEngineSettingDecode(t *testing.T) {
 		raw, want string
 		bad       bool
 	}{
-		{"", ProblemEngineOff, false},
+		{"", ProblemEngineShadowMode, false},
 		{`{"mode":"shadow"}`, ProblemEngineShadowMode, false},
 		{`{"mode":"off"}`, ProblemEngineOff, false},
 		{`{"mode":"on"}`, "", true},
@@ -55,8 +55,9 @@ func TestProblemEngineLoadKeepsLastGood(t *testing.T) {
 	if m := CurrentProblemEngine().Mode; m != ProblemEngineShadowMode {
 		t.Fatalf("kip %q", m)
 	}
+	set(`{"mode":"off"}`, nil)
 	set("", nil) // satır silindi → varsayılan
-	if m := CurrentProblemEngine().Mode; m != ProblemEngineOff {
+	if m := CurrentProblemEngine().Mode; m != ProblemEngineShadowMode {
 		t.Fatalf("kip %q", m)
 	}
 }

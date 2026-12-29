@@ -154,6 +154,10 @@ func place(e *Event) string {
 func sentence(e *Event) string {
 	where := place(e)
 	switch {
+	case e.Label != "" && strings.HasPrefix(e.Entity, "fleet:"):
+		return e.Label
+	case e.Label != "":
+		return where + " " + e.Label
 	case e.Class == ClsMonitor:
 		if e.Cluster != "" {
 			return "İzleme kesildi: " + shortName(e.Entity) + ", " + e.Cluster

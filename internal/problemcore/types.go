@@ -49,6 +49,7 @@ type Event struct {
 	Namespace string
 	Service   string
 	Measure   string
+	Label     string // özel kuralın adı; yalnız başlıkta kullanılır
 	Source    string
 
 	Target    string // bağımlılık olayı: çözülmüş hedef varlık kimliği

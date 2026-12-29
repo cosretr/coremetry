@@ -19,6 +19,7 @@ export const SETTINGS_TAB_INDEX: SettingsTabRef[] = [
   { slug: 'team-routing', label: 'Team routing', alt: 'Takım yönlendirme' },
   { slug: 'notify-policy', label: 'Bildirim politikası', alt: 'Notification policy' }, // v0.10.1533 (Problem standardı R5)
   { slug: 'api-tokens', label: 'API Tokens', alt: 'API anahtarları' },
+  { slug: 'problem-engine', label: 'Problem motoru', alt: 'Problem engine' },
   { slug: 'maintenance', label: 'Maintenance windows', alt: 'Bakım pencereleri' },
   { slug: 'ai', label: 'CoSRE' },
   { slug: 'ai-sre', label: 'AI SRE' }, // v0.10.1286

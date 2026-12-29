@@ -15720,3 +15720,20 @@ export interface CoverageWorkloadPage {
   offset: number;
   limit: number;
 }
+
+// Problem motoru v2 gölge raporu (internal/chstore/problem_engine_setting.go).
+export interface ProblemEngineRow {
+  id: string; status: 'analysis' | 'open'; priority?: string; title?: string; startedAt: number;
+  root?: string; confidence?: string; reason?: string; affectedN: number; affected?: string[];
+  oldN: number; wouldSend?: boolean; verdict: 'both' | 'new_only';
+}
+export interface ProblemEngineOldRow {
+  id: string; ruleId: string; service?: string; severity?: string; startedAt: number;
+  verdict: 'old_only' | 'unmeasured';
+}
+export interface ProblemEngineReport {
+  at: number; mode: string; oldOpen: number; newOpen: number; newAnalysis: number; both: number;
+  oldOnly: number; newOnly: number; oldUnmeasured: number; wouldSend: number;
+  rows: ProblemEngineRow[]; oldRows: ProblemEngineOldRow[]; rowsDropped: number; oldRowsDropped: number;
+  read: { durationMs: number; mlTruncated: boolean; resolvedTruncated: boolean; topologyTruncated: boolean; failedTicks: number };
+}
