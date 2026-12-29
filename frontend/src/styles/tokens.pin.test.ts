@@ -141,6 +141,7 @@ describe('Tailwind Coremetry değişkenlerini ezemez', () => {
       "'./sadeShell.css'",
       "'./sadeControls.css'",
       "'./sadeDetail.css'",
+      "'./sadePages.css'",
     ]);
     expect(INDEX).not.toContain('preflight');
   });

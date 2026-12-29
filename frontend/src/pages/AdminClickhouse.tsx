@@ -2686,7 +2686,7 @@ function EmptyNote({ text }: { text: string }) {
 
 function KPI({ label, tile: { value, sub, cls, title } }: { label: string; tile: Tile }) {
   return (
-    <div title={title} style={{
+    <div className="stat-box" title={title} style={{
       padding: '10px 14px', borderRadius: 6,
       background: 'var(--bg1)', border: '1px solid var(--border)',
     }}>

@@ -246,7 +246,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
 
 function KPI({ label, value, cls }: { label: string; value: string; cls?: string }) {
   return (
-    <div style={{
+    <div className="stat-box" style={{
       padding: '4px 12px', border: '1px solid var(--border)',
       borderRadius: 6, background: 'var(--bg2)',
     }}>

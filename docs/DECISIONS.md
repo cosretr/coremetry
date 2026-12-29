@@ -19471,3 +19471,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   çekmece açıkken tıklanan düğümün yolu ayrılmış kalır (`pinnedNode`). **Klasik temalarda da geçerli.**
 - Mockup'taki "servisin içinde operasyonlar" çizimi ve rota başına çizgi yapılmadı: çağrı kenarında rota bilgisi yok,
   yeni özet tablo ister (karar 8a, ayrı onay). Apdex karosu kapalı kaldı (12a). Hatalar düzeni değişmedi (11a).
+
+## 2026-12-29 — Sade tema dilim 8 ve 9: giriş, CoSRE, ayarlar ve kalan sayfalar
+- OpenTelemetry işareti yeni kabukta tek renk (açıkta siyah, koyuda beyaz): giriş üst çubuğu ve CoSRE düğmesi. "Coremetry"
+  yazısı kırmızı-siyah kaldı. Favicon değişmedi.
+- Kurallar `styles/sadePages.css`. Sayı karoları bileşenlerde satır içi biçimli olduğu için orada `!important` var;
+  dilim 10'da sınıfa taşınınca kalkar.
+- **Klasik temalarda da değişen tek şey:** /shift üst çubuğu sayfa dolgusunun içinde çiziliyordu, dışarı alındı.
+- Yapılmadı (karar 13a): Ayarlar "Overview", toplu Assign/Mute, vardiya devir notu.

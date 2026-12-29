@@ -106,8 +106,9 @@ export default function ShiftPage() {
   const excT = useDataTable({ rows: excs, columns: EXC_COLS, storageKey: 'shift-exceptions', initialSort: { id: 'occ', dir: 'desc' } });
 
   return (
+    <>
+    <Topbar title={tn('nav.shift')} />
     <PageShell>
-      <Topbar title={tn('nav.shift')} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 16px' }}>
         <SegmentedControl size="sm" aria-label="Vardiya penceresi" value={w} onChange={setW}
           options={SHIFT_WINDOWS.map(win => ({ value: win, label: `Son ${win}` }))} />
@@ -230,6 +231,7 @@ export default function ShiftPage() {
         </>
       )}
     </PageShell>
+    </>
   );
 }
 

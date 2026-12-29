@@ -244,7 +244,7 @@ export default function LoginPage() {
       {/* 340px SABİTTİ: 320px'lik viewport'ta form yatay taşıyordu. Tavan aynı,
           taban akışkan. */}
       <div ref={cardRef} aria-hidden={zen || banging || undefined} className={cn(
-        'relative z-10 border border-border bg-card shadow-pop transition-opacity duration-500',
+        'login-card relative z-10 border border-border bg-card shadow-pop transition-opacity duration-500',
         (zen || banging) && 'pointer-events-none opacity-0', // v0.10.1977 — Space × 3 / S R E: yalnız galaksi
         // Koyu şemada kart %86 opak + blur: arkadaki siluet yazıya karışmadan sezilir (açıkta düz).
         bd.kind === 'canvas' && 'dark:bg-card/86 dark:backdrop-blur-[6px]',

@@ -19,7 +19,7 @@ function splitSelectors(sel: string): string[] {
   return [...out, cur.trim()];
 }
 
-describe.each(['sadeShell.css', 'sadeControls.css', 'sadeDetail.css'])('%s', file => {
+describe.each(['sadeShell.css', 'sadeControls.css', 'sadeDetail.css', 'sadePages.css'])('%s', file => {
   const CSS = read(file);
   const selectors = [...CSS.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
 

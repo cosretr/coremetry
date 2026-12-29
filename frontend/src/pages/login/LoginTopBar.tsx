@@ -29,7 +29,7 @@ export function LoginTopBar() {
             className="max-h-8 max-w-[160px] object-contain" />
         ) : (
           <>
-            <span aria-hidden="true" className="mr-2 text-(--brand)">✦</span>
+            <span aria-hidden="true" className="login-mark mr-2 text-(--brand)">✦</span>
             <span className="truncate"><Wordmark name={brand.appName} /></span>
           </>
         )}

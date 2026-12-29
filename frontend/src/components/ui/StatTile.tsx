@@ -52,7 +52,7 @@ export function StatTile({ label, tone, children, onClick, title }: StatTileProp
   const Part = onClick ? 'span' : 'div';
   return (
     <Frame
-      {...(onClick ? { type: 'button' as const, className: 'stat-tile-btn', onClick, title } : {})}
+      {...(onClick ? { type: 'button' as const, className: 'stat-box stat-tile-btn', onClick, title } : { className: 'stat-box' })}
       style={{
       padding: '8px 10px', border: '1px solid var(--border)',
       borderRadius: 6, background: 'var(--bg1)', minWidth: 0,

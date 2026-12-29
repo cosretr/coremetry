@@ -129,6 +129,7 @@
      dolgu kalkınca kayboluyor, --border-strong 325 düğme için fazla yüksek.
      bg1'e ≥2.0, bg2'ye ≥1.75; hover --border-strong'a çıkar. */
   --border-control: #52525b;
+  --shadow-fab:    0 2px 14px rgba(0, 0, 0, .3);   /* CoSRE düğmesi */
   --shadow-pop:    0 8px 24px rgba(0, 0, 0, .45);
   --shadow-sm:     0 1px 2px rgba(0, 0, 0, .25);
 
@@ -4531,6 +4532,7 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
    resmî OpenTelemetry ikonu). */
 @keyframes cm-ai-blink { 50% { opacity: 0; } }
 .cm-ai-cursor { display: inline-block; width: 6px; height: 13px; background: var(--accent2); vertical-align: -2px; border-radius: 1px; margin-left: 1px; animation: cm-ai-blink 1s steps(2) infinite; }
+.cm-ai-fab { background: linear-gradient(135deg, var(--accent-soft), var(--bg1)); border: 1px solid var(--accent2); box-shadow: var(--shadow-fab); }
 .cm-ai-fab { transition: transform .18s, box-shadow .18s; }
 .cm-ai-fab:hover { transform: scale(1.08); }
 /* v0.10.498 (operatör: "gerekirse animasyon olsun yanıp sönsün") — açık

@@ -6,7 +6,7 @@
 
 /* ── düğmeler ── ikincil: nötr çerçeve · ana: --pri · basılı: nötr dolgu · hepsi hap */
 [data-sade-shell] :is(button, a):is([data-variant][data-size]:not([data-slot="toggle-group-item"]), .sec, .danger, .ghost, .ghost-danger, .accent),
-[data-sade-shell] button:not([data-slot], [class]) {
+[data-sade-shell] button:not([data-slot]):is(:not([class]), [class="sm"], [class="xs"], [class="lg"]) {
   --radius: 18px; --radius-sm: 18px; --radius-xs: 18px;
 }
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec),

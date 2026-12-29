@@ -406,7 +406,7 @@ function KPI({ label, value, sub, tone }: {
   const color = tone === 'err' ? 'var(--err)'
               : tone === 'warn' ? 'var(--warn)' : 'var(--text)';
   return (
-    <div style={{
+    <div className="stat-box" style={{
       padding: '8px 12px', borderRadius: 6,
       background: 'var(--bg2)', border: '1px solid var(--border)',
       minWidth: 160,
