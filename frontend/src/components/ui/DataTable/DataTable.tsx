@@ -808,7 +808,7 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
     return fitColumnWidths(
       visible.map((c, i) => ({
         id: c.id,
-        px: colWidths[c.id] ?? (c.flex ? null : c.width ?? DEFAULT_W),
+        px: colWidths[c.id] ?? (c.flex ? null : Math.max(c.width ?? DEFAULT_W, c.headPx ?? 0)),
         min: Math.min(fitFloor({ ...c, flex: c.flex || c.id === flexId }, DEFAULT_W), colWidths[c.id] ?? Infinity),
         // v0.10.1057 — sürüklenen kolon; v0.10.1068: sığmazsa en son küçülür.
         pinned: colWidths[c.id] != null,
@@ -1065,7 +1065,7 @@ export function DataTableColgroup<T>({ dt, leading, trailing }: { dt: DataTable<
         // küme kaba sığmadığında 'auto' (fitted.auto) olur.
         const w = fitted?.widths[c.id]
           ?? (fitted?.auto === c.id ? 'auto' : undefined)
-          ?? dt.colWidths[c.id] ?? (c.flex ? 'auto' : c.width ?? DEFAULT_W);
+          ?? dt.colWidths[c.id] ?? (c.flex ? 'auto' : Math.max(c.width ?? DEFAULT_W, c.headPx ?? 0));
         return <col key={c.id} style={{ width: w }} />;
       })}
       {(trailing ?? []).map((w, i) => <col key={`trail-${i}`} style={{ width: w }} />)}

@@ -157,8 +157,8 @@ func mcpToolsListRaw(t *testing.T, srv *mcp.Server) string {
 // sabit sıra ve §6.1 tablosundaki sayılar.
 func TestToolsetsPartitionCatalog(t *testing.T) {
 	catalog := ToolList(goldenConditionalDeps())
-	if len(catalog) != 83 { // v0.10.2540 — + repo_overview (devops-code)
-		t.Fatalf("katalog %d araç, 83 bekleniyordu", len(catalog))
+	if len(catalog) != 84 { // v0.10.2540 — + repo_overview (devops-code)
+		t.Fatalf("katalog %d araç, 84 bekleniyordu", len(catalog))
 	}
 	owner := map[string]string{}
 	for _, ts := range Toolsets {
@@ -185,7 +185,7 @@ func TestToolsetsPartitionCatalog(t *testing.T) {
 		n        int
 		required bool
 	}{
-		{ToolsetServices, 23, true}, {ToolsetTraces, 14, true}, {ToolsetProblems, 10, true}, {ToolsetChanges, 4, false},
+		{ToolsetServices, 24, true}, {ToolsetTraces, 14, true}, {ToolsetProblems, 10, true}, {ToolsetChanges, 4, false},
 		{ToolsetMetrics, 6, false}, {ToolsetLogs, 8, false}, {ToolsetK8s, 4, false}, {ToolsetOracle, 1, false},
 		{ToolsetDevOpsCode, 3, false}, {ToolsetDevOpsWiki, 2, false}, {ToolsetKnowledge, 3, false}, {ToolsetMeta, 5, true},
 	}

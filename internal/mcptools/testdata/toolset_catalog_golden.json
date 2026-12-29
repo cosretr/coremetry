@@ -349,12 +349,12 @@
   },
   "conditional/mcp_tools_list": {
     "count": -1,
-    "sha256": "424a87bfc287484144fc731289bd624a8f4f12151ef1c6e337ed0388869aaf72",
+    "sha256": "158afef3ac1915d1ca70a78892cc8f497e9423897cb9104fb42a6c3c70a4c2bf",
     "names": null
   },
   "conditional/tool_list": {
-    "count": 83,
-    "sha256": "77868876534ebac158d7c25327a2802c3d2801a5c03894870477968100a3f61e",
+    "count": 84,
+    "sha256": "f0b0694418c3c6a09bc26c5d82f7086d282025b9ea1d70d6c22fb4b1cfadcad1",
     "names": [
       "list_services",
       "list_teams",
@@ -366,6 +366,7 @@
       "get_topology",
       "get_blast_radius",
       "get_db_health",
+      "find_db_table_usage",
       "get_messaging_health",
       "messaging_flow",
       "downstream_calls",
@@ -859,12 +860,12 @@
   },
   "zero/mcp_tools_list": {
     "count": -1,
-    "sha256": "424a87bfc287484144fc731289bd624a8f4f12151ef1c6e337ed0388869aaf72",
+    "sha256": "158afef3ac1915d1ca70a78892cc8f497e9423897cb9104fb42a6c3c70a4c2bf",
     "names": null
   },
   "zero/tool_list": {
-    "count": 83,
-    "sha256": "77868876534ebac158d7c25327a2802c3d2801a5c03894870477968100a3f61e",
+    "count": 84,
+    "sha256": "f0b0694418c3c6a09bc26c5d82f7086d282025b9ea1d70d6c22fb4b1cfadcad1",
     "names": [
       "list_services",
       "list_teams",
@@ -876,6 +877,7 @@
       "get_topology",
       "get_blast_radius",
       "get_db_health",
+      "find_db_table_usage",
       "get_messaging_health",
       "messaging_flow",
       "downstream_calls",

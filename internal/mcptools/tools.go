@@ -59,7 +59,7 @@
 //     doğru çağrının koşulu, orada kazanılan bayt yanlış argümanla
 //     harcanan bir tura değmez.
 //
-// Tool catalogue (83 tools · 12 toolsets — v0.10.2540 — 82 → 83: repo_overview.go (kod turunun depo özeti; koşullu, YALNIZ sohbet — dış MCP'de yok); v0.10.2465 — 81 → 82: traces_search.go (çıplak değer → cluster/env/namespace çözümü + Traces toplamları + deep link; salt okuma, sohbet + MCP); v0.10.2453 — 80 → 81: dependency_path.go (çok-atlamalı bağımlılık yolu, taban kıyası, olası kaynak; salt okuma, sohbet + MCP); v0.10.2449 — 75 → 80: endpoint_lookup.go, trace_where.go, repo_lookup.go, flow_tools.go messaging_flow + downstream_calls (endpoint / trace-nerede / repo / Kafka / aşağı bağımlılık soruları; salt okuma, sohbet + MCP); CoSRE faz D — 74 → 75: compare_baseline.go (yalnız-MV taban kıyası + grafik bloğu; salt okuma, sohbet + MCP); v0.10.1434: kaynak bazlı gruplama + operatör aç/kapa
+// Tool catalogue (84 tools · 12 toolsets — 2026-12-29 — 83 → 84: db_table_usage.go (tablo adı → uygulama / bağlantı / çağrı sayısı; salt okuma, YALNIZ dış MCP); v0.10.2540 — 82 → 83: repo_overview.go (kod turunun depo özeti; koşullu, YALNIZ sohbet — dış MCP'de yok); v0.10.2465 — 81 → 82: traces_search.go (çıplak değer → cluster/env/namespace çözümü + Traces toplamları + deep link; salt okuma, sohbet + MCP); v0.10.2453 — 80 → 81: dependency_path.go (çok-atlamalı bağımlılık yolu, taban kıyası, olası kaynak; salt okuma, sohbet + MCP); v0.10.2449 — 75 → 80: endpoint_lookup.go, trace_where.go, repo_lookup.go, flow_tools.go messaging_flow + downstream_calls (endpoint / trace-nerede / repo / Kafka / aşağı bağımlılık soruları; salt okuma, sohbet + MCP); CoSRE faz D — 74 → 75: compare_baseline.go (yalnız-MV taban kıyası + grafik bloğu; salt okuma, sohbet + MCP); v0.10.1434: kaynak bazlı gruplama + operatör aç/kapa
 // toolset.go'da, sayı DEĞİŞMEDİ; v0.10.1284 — 73 → 74: log_spike.go explain_log_spike (AI SRE Faz 1a,
 // log artışını ne açıklıyor: tepe tespiti + önceki pencereyle pod / seviye / desen payı kıyası; salt okuma, sohbet + MCP);
 // v0.10.1276 — 72 → 73: service_sweep.go service_health_sweep (CoSRE adım 7,
@@ -480,6 +480,7 @@ func ToolList(d Deps) []mcp.Tool {
 		// sağlık ikizleri, grafın hemen ardında: model kenarı görüp
 		// "peki o db nasıl" diye sorduğunda cevabı yanında bulsun.
 		getDBHealthTool(d),
+		dbTableUsageTool(d), // 2026-12-29 — tablo adı → uygulama, bağlantı, çağrı sayısı (yalnız dış MCP)
 		getMessagingHealthTool(d),
 		// v0.10.2449 (operatör eki) — Kafka/MQ topic → üretici/tüketici + lag, servis →
 		// aşağı hedefler RED (flow_tools.go); kuyruk/db sağlığının yanında.
@@ -683,7 +684,7 @@ func chatOffered(d Deps, name string) bool {
 // başına kendi dosyasında; ortak neden kompakt katalog bütçesi (sohbet onu
 // her tur yeniden yutar — short_desc_test.go) ve küçük modele ikinci, pahalı
 // bir yol açmamak.
-var externalOnlyTools = map[string]bool{"bubble_up": true}
+var externalOnlyTools = map[string]bool{"bubble_up": true, "find_db_table_usage": true}
 
 // ChatToolList — uygulama içi sohbetin gördüğü katalog: ToolList eksi
 // externalOnlyTools, sıra aynı. Sohbet yollarında ToolList DEĞİL bu çağrılır

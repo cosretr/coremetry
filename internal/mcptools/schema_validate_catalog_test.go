@@ -164,8 +164,8 @@ func walkSchemaKeys(t *testing.T, tool, path string, v any) {
 
 func TestAllCatalogSchemasValidateTheirOwnExamples(t *testing.T) {
 	tools := ToolList(Deps{})
-	if len(tools) != 83 { // v0.10.2540 — + repo_overview
-		t.Fatalf("katalog %d araç — 83 pini (discovery_test.go) ile aynı küme beklenir", len(tools))
+	if len(tools) != 84 { // v0.10.2540 — + repo_overview
+		t.Fatalf("katalog %d araç — 84 pini (discovery_test.go) ile aynı küme beklenir", len(tools))
 	}
 	typeProbes := 0
 	for _, tl := range tools {

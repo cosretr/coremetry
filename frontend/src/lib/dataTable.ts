@@ -111,6 +111,10 @@ export interface DataTableColumn<T> {
   minChars?: number;
   /** Hücredeki metin dışı sabit px (ikon, nokta, mini-grafik, kopyala düğmesi). */
   adornPx?: number;
+  /** Türsüz kolonda başlığın (yazı + huni + ok) sığdığı en az genişlik (px):
+   *  başlangıç genişliği ve sığdırma tabanı bunun altına inmez. İmzaya
+   *  (columnLayoutSig) girmez, sürüklenmiş genişlikler korunur. */
+  headPx?: number;
   /** Esneyen metin kolonunun geniş ekranda duracağı üst sınır (px); fazlası
    *  sürüklenmemiş diğer kolonlara eşit dağılır. Beyan yoksa artanın tamamını
    *  metin kolonu alır. İmzaya (columnLayoutSig) girmez. */
@@ -515,7 +519,8 @@ export interface FitResult {
 // beyanın kendisi). v0.10.1068 öncesi taban düz 48'di.
 export const FIT_MIN_PX = 48;
 export const FLEX_FLOOR_PX = 160;
-export function fitFloor(c: { width?: number; minWidth?: number; flex?: boolean }, defaultW: number): number {
+export function fitFloor(c: { width?: number; minWidth?: number; flex?: boolean; headPx?: number }, defaultW: number): number {
+  if (c.headPx != null) return Math.max(c.headPx, c.minWidth ?? 0);
   if (c.minWidth != null) return c.minWidth;
   if (c.flex) return FLEX_FLOOR_PX;
   const w = c.width ?? defaultW;

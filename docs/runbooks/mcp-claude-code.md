@@ -160,13 +160,19 @@ namespace çözümü — ucuz, düşük kardinaliteli boyutlar; hiçbiri değils
 yorumu endpoint_lookup'a — + Traces Aggregated toplamları, servis / operasyon,
 örnek trace id ve süzgeçleri kurulu `/traces` linki).
 
-82 araç, okudukları veri kaynağına göre **12 toolset**'e bölünür
+2026-12-29'da 84 oldu: `find_db_table_usage` (YALNIZ dış MCP). Tablo adı +
+`db_system` alır; tabloyu kullanan uygulamaları çağrı sayısına göre sıralı döner:
+`db_connection_string`, `db_name`, `db_user`, çağrı ve hata sayısı, tabloya dokunan
+sorgular. Sayılar 5 dakikalık sorgu özetinden gelir; bağlantı ve kullanıcı örnek
+trace'lerden okunur, bu yüzden bağlantı listesi eksik olabilir.
+
+84 araç, okudukları veri kaynağına göre **12 toolset**'e bölünür
 (`internal/mcptools/toolset.go`; her araç tam bir sette —
 `TestToolsetsPartitionCatalog`). Sayı DEĞİŞMEDİ; gruplama yeni.
 
 | Toolset | Araç | Kapatılabilir | Sağlık türevi (sorgusuz) |
 |---|---|---|---|
-| `services` | 18 | hayır | ClickHouse deposu bağlı mı |
+| `services` | 24 | hayır | ClickHouse deposu bağlı mı |
 | `traces` | 12 | hayır | ClickHouse deposu |
 | `problems` | 10 | hayır | ClickHouse deposu |
 | `changes` | 4 | evet | depo; rollouts bayrağı → not |

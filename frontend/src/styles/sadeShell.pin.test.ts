@@ -33,6 +33,15 @@ describe.each(['sadeShell.css', 'sadeControls.css', 'sadeDetail.css', 'sadePages
   });
 });
 
+describe('süzgeç kutuları', () => {
+  // Operatör 2026-12-29: `name = …` kutusunun altı kesikti; iç düğmeler dış kutunun 36 px + çerçevesini almıştı.
+  it('kutu içindeki düğmeler alan stilini almaz, kutu yuva ile aynı ölçüde', () => {
+    const css = read('sadeShell.css');
+    expect(css).toContain('.fb-slot button, .fb-chip button)) {');
+    expect(css).toMatch(/:is\(\.fb-slot, \.fb-chip\) \{ height: 36px; padding: 0;/);
+  });
+});
+
 describe('açılış', () => {
   it('öznitelik ilk boyamadan önce, yalnız bayrak ya da deneme açıkken yazılır', () => {
     expect(HTML).toContain("if (on) document.documentElement.setAttribute('data-sade-shell', '')");

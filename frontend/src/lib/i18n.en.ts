@@ -3256,6 +3256,7 @@ export const EN: Record<string, string> = {
   'traces.colFilter.excludeTip': 'Exclude traces that have this value in any span (NOT HAS)',
   'traces.colFilter.topN': 'Top {n} by trace count — search to find others',
   'traces.colFilter.counts': 'Trace counts in this window and filters',
+  'traces.colFilter.sampled': 'Counts from the newest 500 traces',
   'traces.colFilter.orBlocked': 'Column filters add AND chips; switch the filter builder back to AND to use them.',
   // v0.10.2186 — /clusters CPU birimi (fleetSummary cpuUsageText)
   'clusters.cores': 'cores',

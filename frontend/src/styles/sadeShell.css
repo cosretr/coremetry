@@ -194,12 +194,12 @@
 [data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button[aria-checked="true"] { background: var(--bg1); color: var(--text); font-weight: 600; }
 /* Süzgeç alanları: 36 px, köşe 10. */
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls { gap: 8px; border: 0; }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, .fb-slot button)) {
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, .fb-slot button, .fb-chip button)) {
   height: 36px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
   color: var(--text); font-size: 14px; box-shadow: none;
 }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls [data-lp-slot="filters"] > button { padding: 0 12px; }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot { height: 36px; border-radius: var(--field-r); font-size: 14px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is(.fb-slot, .fb-chip) { height: 36px; padding: 0; border-radius: var(--field-r); font-size: 14px; }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot button { padding: 0 12px; font-size: 14px; }
 /* Adın kuyruğu en az Nch yer tutuyordu; dil adı isme sabit aralıkla dursun. */
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name { gap: 6px; }

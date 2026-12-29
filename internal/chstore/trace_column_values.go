@@ -53,6 +53,8 @@ type TraceColumnValuesFilter struct {
 type TraceColumnValue struct {
 	Value string `json:"value"`
 	Count uint64 `json:"count"`
+	// Sampled — sayım yalnız en yeni traceColLookupTraces trace'ten (tavan doldu).
+	Sampled bool `json:"sampled,omitempty"`
 }
 
 // traceColValuesTraceCap — inner per-trace set cap (same order as the
@@ -240,6 +242,24 @@ func traceColumnValuesMVSQL(f TraceColumnValuesFilter, keyExpr string) (string, 
 // v0.10.1505 class).
 func (s *Store) GetTraceColumnValues(ctx context.Context, f TraceColumnValuesFilter) ([]TraceColumnValue, error) {
 	f.Scope = hoistAggExcludes(f.Scope) // the list's NOT HAS split (trace_exclude.go)
+	if !traceColumnNeedsLookup(f) {
+		return s.traceColumnValuesFromScope(ctx, f)
+	}
+	looked, capped, err := s.traceColumnValuesLookup(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	if !capped {
+		return topTraceColumnValues(looked, f.Limit), nil
+	}
+	own, err := s.traceColumnValuesFromScope(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	return topTraceColumnValues(mergeTraceColumnValues(own, looked), f.Limit), nil
+}
+
+func (s *Store) traceColumnValuesFromScope(ctx context.Context, f TraceColumnValuesFilter) ([]TraceColumnValue, error) {
 	var sql string
 	var args []any
 	if traceColumnValuesMVEligible(f) && !s.TraceMVGap(ctx, f.Scope.From, f.Scope.To) {

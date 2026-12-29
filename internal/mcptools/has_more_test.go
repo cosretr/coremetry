@@ -20,7 +20,8 @@ func TestLimitedToolEnvelopesCarryHasMore(t *testing.T) {
 		"team_ownership.go":    {`"has_more":         hasMore,`},
 		"guided_parity.go":     {`"has_more":       data.HeapTruncated`},
 		"analysis.go":          {`"has_more":`},
-		"bubble_up.go":         {`out["attributes"], out["count"], out["has_more"] = rows, len(rows), hasMore`},                                  // v0.10.993
+		"bubble_up.go":         {`out["attributes"], out["count"], out["has_more"] = rows, len(rows), hasMore`}, // v0.10.993
+		"db_table_usage.go":    {`"has_more": len(u.Apps) > limit || len(u.Statements) > limit || u.Truncated`},
 		"pivot_trace.go":       {`FindingsHasMore bool`, `CandidatesHasMore bool`, `res.Findings, res.FindingsHasMore = rankFindings(findings)`}, // v0.10.1275
 		"service_sweep.go":     {`FindingsHasMore bool`, `res.FindingsHasMore = more`},                                                           // v0.10.1276
 		"log_spike.go":         {`ContributorsHasMore bool`, `res.Contributors, res.ContributorsHasMore = rankSpikeContributors(`},               // v0.10.1284

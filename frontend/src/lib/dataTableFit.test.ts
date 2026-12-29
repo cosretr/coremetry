@@ -207,6 +207,8 @@ describe('fitFloor / pickFlexColumn / defaultPriority (v0.10.1068)', () => {
     [{ flex: true }, 160],              // esneyen kolon varsayılanı
     [{ flex: true, minWidth: 220 }, 220],
     [{}, 72],                           // DEFAULT_W 120 → %60
+    [{ width: 58, headPx: 74 }, 74],    // başlık sığsın (Traces "Sp…")
+    [{ width: 80, minWidth: 100, headPx: 95 }, 100],
   ])('fitFloor(%j) = %i', (col, want) => {
     expect(fitFloor(col, 120)).toBe(want);
   });

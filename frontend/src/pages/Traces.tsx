@@ -204,6 +204,8 @@ const COL_W: Record<string, number> = {
   // 1440 px'e sığsın diye daraltıldı (sürüklenebilir, tarayıcı başına kalıcı).
   'k8s.pod.name': 220, 'k8s.namespace.name': 130, 'k8s.node.name': 170, cluster: 90,
 };
+// Başlık yazısı + huni + ok bu genişliğin altında "St…" / "Sp…" diye kırpılıyordu.
+const HEAD_PX: Record<string, number> = { time: 126, duration: 104, status: 95, spans: 74 };
 const ATTR_W = 130;
 const EXTRA_COLS_LS_KEY = 'traces-extra-cols';
 // v0.10.1516 — kullanıcı sütun sırası (tam sıra; varsayılandayken anahtar yok).
@@ -1256,6 +1258,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         id,
         label: colLabel(id, lang),
         width: COL_W[id] ?? ATTR_W,
+        headPx: HEAD_PX[id],
         ...(id === 'status' ? { minWidth: COL_W.status } : {}), // rozet sığdırmada kırpılmasın
         // v0.9.542 (operatör: "boşluklar güzel durmuyor, fit olsun") —
         // artan genişliği Operation emsin. table-layout:fixed artanı
@@ -1911,7 +1914,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                       const cf = grouped ? null : cellFilter(id, t, fdraft);
                       return (
                         <td key={id} onMouseEnter={() => prefetchTrace(t.traceId)}
-                          className={(stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell') + (cf ? ' cellf-host' : '')}
+                          className={(stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell') + (cf ? ' cellf-host' : '') + (id === 'spans' ? ' num' : '')}
                           // v0.10.922 (sade palet adım 1) — hatalı satırın kırmızı zemin
                           // tonu SÖKÜLDÜ: aynı gerçeği STATUS'taki ERROR rozeti zaten
                           // söylüyor (bir gerçek = bir sinyal). Sabit hücrenin opak
