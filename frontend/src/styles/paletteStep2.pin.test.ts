@@ -138,16 +138,17 @@ describe('Y4 → Öneri B — tonlu ikincil', () => {
     }
   });
 
-  it('hover kenarı --accent2, basılı --accent (her biri background yazar)', () => {
+  // button.sec / .ib-sec hover kenarı katmansız sadeControls.css'te (nötr --border-strong), globals.css'te ölüydü.
+  it('hover ve basılı background yazar; hover kenarı ortak kuralda, basılı --accent', () => {
     for (const [hover, active] of [
       ['button.sec:hover:not(:disabled)', 'button.sec:active:not(:disabled)'],
       ['a.sec:hover', 'a.sec:active'],
       ['.btn-icon.ib-sec:hover:not(:disabled)', '.btn-icon.ib-sec:active:not(:disabled)'],
     ]) {
       expect(bodyOf(hover), hover).toMatch(/background:\s*var\(--accent-bg\)/);
-      expect(bodyOf(hover), hover).toMatch(/border-color:\s*var\(--accent2\)/);
       expect(bodyOf(active), active).toMatch(/border-color:\s*var\(--accent\)/);
     }
+    expect(CSS).toMatch(/\.sec, \.ib-sec\):hover:not\(:disabled\) \{[^}]*border-color: var\(--border-strong\)/);
   });
 
   it('`.ib-sec` `.btn-icon.active`in ÜSTÜNDE; açık ikincil anahtar hover\'da accent kalır', () => {

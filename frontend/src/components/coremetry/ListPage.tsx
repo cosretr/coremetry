@@ -71,7 +71,7 @@ export interface ListPageProps {
   shell?: boolean;
   /** false → filtre satırı çizilmez (ör. ilk yükleme ve okuma hatası). Varsayılan true. */
   controls?: boolean;
-  /** Tablo üstü + gövde tek kartta (stil styles/sadeShell.css). false → gövde
+  /** Tablo üstü + gövde tek kartta (stil styles/sadeControls.css). false → gövde
    *  kendi kartlarını çizer (Databases: iki bölüm, iki kart). */
   card?: boolean;
   /** Tablo + sayfalayıcı. */

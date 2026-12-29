@@ -27,7 +27,6 @@ import type { TimeRange, DBTrend } from '@/lib/types';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2311 — tablo + çekmece metinleri arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
-import { Button as ShButton } from '@/components/shadcn/button';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Databases tur 1, D5)
 import { percent } from '@/lib/format/percent';
 
@@ -664,13 +663,7 @@ export function DependenciesTable({
           {head}
           {extraControls}
           {rows.length > 0 && dt.typed && (
-            <ColumnsMenu source={dt}>
-              {n => (
-                <ShButton variant="secondary" size="xs" aria-haspopup="menu">
-                  {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : t('columnsMenu.trigger', lang)} ▾
-                </ShButton>
-              )}
-            </ColumnsMenu>
+            <ColumnsMenu source={dt} />
           )}
         </div>
       )}
@@ -691,13 +684,7 @@ export function DependenciesTable({
           </span>
           {/* 2026-12-18 (D8) — yalnız türlü tabloda; 2026-12-19 (M5) /messaging de türlü. */}
           {dt.typed && (
-            <ColumnsMenu source={dt}>
-              {n => (
-                <ShButton variant="secondary" size="xs" aria-haspopup="menu">
-                  {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : t('columnsMenu.trigger', lang)} ▾
-                </ShButton>
-              )}
-            </ColumnsMenu>
+            <ColumnsMenu source={dt} />
           )}
         </div>
       )}

@@ -33,7 +33,7 @@
   --card-foreground: var(--text);
   --popover: var(--bg1);
   --popover-foreground: var(--text);
-  /* Roller: --pri ana düğme, --tab aktif sekme. Klasik temada = --accent; sade tema kendi yazar. */
+  /* Roller: --pri ana düğme, --tab aktif sekme. Varsayılan --accent; Coremetry ve Legacy aşağıda --text'e bağlar. */
   --pri: var(--accent);
   --tab: var(--accent);
   --primary: var(--pri);
@@ -66,13 +66,23 @@
   --status-fatal-fg: var(--fatal);
 }
 
-:root, [data-theme="dark"], [data-theme="slate"] {
+/* Siyah ana düğme ve sekme: bu iki temada rol --accent'e değil metin rengine bağlı. */
+[data-theme="coremetry"], [data-theme="legacy"] {
+  --pri: var(--text);
+  --tab: var(--text);
+}
+
+:root, [data-theme="dark"], [data-theme="slate"], [data-theme="gece"] {
   --series-1: #288dd4; --series-2: #06d8d9; --series-3: #cb4f73; --series-4: #b5b614;
   --series-5: #95b6fe; --series-6: #d76f04; --series-7: #ac78d2; --series-8: #fca0e8;
 }
 [data-theme="light"], [data-theme="redhat"] {
   --series-1: #045c93; --series-2: #0c9999; --series-3: #921545; --series-4: #898905;
   --series-5: #567cd3; --series-6: #d46e07; --series-7: #7b489e; --series-8: #bf68ae;
+}
+[data-theme="coremetry"], [data-theme="legacy"], [data-theme="mavi"], [data-theme="orman"] {
+  --series-1: #045c93; --series-2: #009494; --series-3: #972472; --series-4: #7d7e10;
+  --series-5: #567cd3; --series-6: #c46200; --series-7: #7b489e; --series-8: #b862a7;
 }
 [data-theme="stone"] {
   --series-1: #1f6fa8; --series-2: #0d8f8a; --series-3: #972472; --series-4: #7d7e10;

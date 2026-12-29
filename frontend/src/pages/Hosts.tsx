@@ -281,13 +281,7 @@ export default function HostsPage() {
           </>
         )}
         viewOptions={(
-          <ColumnsMenu source={dt}>
-            {n => (
-              <Button variant="secondary" size="xs" aria-haspopup="menu">
-                {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : tn('columnsMenu.trigger')} ▾
-              </Button>
-            )}
-          </ColumnsMenu>
+          <ColumnsMenu source={dt} />
         )}>
         <div className="table-wrap">
           <table {...dt.tableProps} aria-rowcount={dt.sortedRows.length > WINDOW_FROM ? dt.sortedRows.length + 1 : undefined}>

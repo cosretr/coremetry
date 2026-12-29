@@ -1,5 +1,5 @@
-// sadeShell.pin — yeni kabuğun CSS'i yalnız [data-sade-shell] altında yaşar: bayrak kapalıyken
-// hiçbir kural eşleşmez, klasik görünüm değişmez. Renk yalnız tema değişkeninden gelir.
+// sadeShell.pin — katmansız üst katman (sadeControls.css) yalnız [data-sade-shell] altında yaşar:
+// önek hem katmanı işaretler hem özgüllüğü sabit tutar. Renk yalnız tema değişkeninden gelir.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -19,7 +19,7 @@ function splitSelectors(sel: string): string[] {
   return [...out, cur.trim()];
 }
 
-describe.each(['sadeShell.css', 'sadeControls.css', 'sadeDetail.css', 'sadePages.css'])('%s', file => {
+describe.each(['sadeControls.css'])('%s', file => {
   const CSS = read(file);
   const selectors = [...CSS.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
 
@@ -36,7 +36,7 @@ describe.each(['sadeShell.css', 'sadeControls.css', 'sadeDetail.css', 'sadePages
 describe('süzgeç kutuları', () => {
   // Operatör 2026-12-29: `name = …` kutusunun altı kesikti; iç düğmeler dış kutunun 36 px + çerçevesini almıştı.
   it('kutu içindeki düğmeler alan stilini almaz, kutu yuva ile aynı ölçüde', () => {
-    const css = read('sadeShell.css');
+    const css = read('sadeControls.css');
     expect(css).toContain('.fb-slot button, .fb-chip button)) {');
     expect(css).toMatch(/:is\(\.fb-slot, \.fb-chip\) \{ height: 36px; padding: 0;/);
   });
