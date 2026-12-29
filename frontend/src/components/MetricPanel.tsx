@@ -35,6 +35,12 @@ import type { PanelMenuAction } from '@/lib/chart/panelMenu';
 export interface MetricPanelBaseProps {
   title: string;
   metricQuery: MetricQuery;
+  /**
+   * v1.0.7 (operatör: QUERY penceresindeki metin Grafana'da çalışmıyor) —
+   * sunucunun GERÇEKTEN çalıştırdığı ifade (meta.executed). Doluysa "Sorguyu
+   * göster" ve kopyala bunu verir; boşsa tanımlayıcının okunur özeti kalır.
+   */
+  executedQuery?: string;
   // className/style pass through to the outer wrapper so a caller can size it
   // inside a grid without MetricPanel imposing layout.
   className?: string;
@@ -78,7 +84,7 @@ export type MetricPanelProps = MetricPanelBaseProps & (
 type MenuAction = 'explore' | 'edit' | 'view' | 'copy';
 
 export function MetricPanel(props: MetricPanelProps) {
-  const { title, metricQuery: mq, className, style, compact = false, menuOnly = false } = props;
+  const { title, metricQuery: mq, executedQuery, className, style, compact = false, menuOnly = false } = props;
   const suppressMenu = props.suppressMenu === true;
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -89,6 +95,7 @@ export function MetricPanel(props: MetricPanelProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   const href = metricExploreHref(mq);
+  const shownQuery = executedQuery?.trim() || describeMetricQuery(mq);
 
   // Close the overflow menu on outside click — mirrors the Sidebar user-menu.
   useEffect(() => {
@@ -339,7 +346,7 @@ export function MetricPanel(props: MetricPanelProps) {
               Query
             </span>
             <span style={{ flex: 1 }} />
-            <CopyButton value={describeMetricQuery(mq)} title="Copy query" />
+            <CopyButton value={shownQuery} title="Copy query" />
             <Button
               variant="secondary"
               size="sm"
@@ -358,7 +365,7 @@ export function MetricPanel(props: MetricPanelProps) {
               padding: '8px 10px',
             }}
           >
-            {describeMetricQuery(mq)}
+            {shownQuery}
           </pre>
         </div>
       )}

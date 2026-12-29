@@ -319,6 +319,18 @@ describe('HostEntityPage', () => {
     for (const id of ['host-iis', 'host-iis-more', 'host-windows', 'host-events', 'host-io', 'host-failed']) expect(el.querySelector(`[data-testid="${id}"]`)).toBeNull();
   });
 
+  it('server charts sit right under the tiles, with disks; small use of a big server stays readable', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = { ...SYS, now: { cpuPct: 12, memPct: 13, memBytes: 16 * 2 ** 30, memTotalBytes: 128 * 2 ** 30 } };
+    m.stack = { ...NO_STACK, kind: 'iis', iis: { sites: [], pools: [], requests: [ser('a', 1)], connections: [], rejectedPerMin: [], network: [] },
+      disks: [{ name: 'C:', usedPct: 87, freeBytes: 20e9, totalBytes: 149e9 }], diskUsed: [ser('C:', 87)] };
+    const el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    const ids = [...el.querySelectorAll('[data-testid^="host-chart-"]')].map(x => x.getAttribute('data-testid'));
+    expect(ids.slice(0, 4)).toEqual(['host-chart-cpu', 'host-chart-mem', 'host-chart-disk-used', 'host-chart-iis-req']);
+    expect(el.querySelector('[data-testid="host-chart-mem"]')?.textContent).toBe('Memory · 16.0 GiB of 128 GiB');
+    expect(m.charts.find(c => c.unit === 'bytes')?.lines).toBeUndefined();
+  });
+
   it('no CPU data: disk and network charts are open, on the selected range', async () => {
     m.entity = ENT(new Date().toISOString());
     m.detail = { host: 'win-host-01', services: [], trend: [] } satisfies HostDetail;

@@ -5524,6 +5524,8 @@ export interface ServiceMetricThroughput {
   presentKeysState?: 'known' | 'unknown';
   presentKeysReason?: string;
   presentKeysScope?: 'service' | 'fleet';
+  // Cluster kırılımı istendiyse kullanılan etiket; '' = metrikte cluster etiketi yok, seri bölünmedi.
+  clusterLabel?: string;
   // v0.9.683 — teknik olarak PATLAYAN adaylar. "Eşleşme yok" ile
   // "sorgu hata verdi" bambaşka şeyler; ikincisi sessiz kalırsa
   // operatör sonsuza kadar deseni kovalar.
@@ -12136,6 +12138,8 @@ export interface HostStack {
   iis?: HostIIS;
   windows?: HostWindows;
   disks: HostDisk[];
+  /** Disk başına doluluk yüzdesi, aralık boyunca. */
+  diskUsed?: SpanMetricSeries[];
   diskIO: SpanMetricSeries[];
   network: SpanMetricSeries[];
   /** Ajanın bildirdiği işletim sistemi metni. */

@@ -23,6 +23,8 @@ var Fragments = []string{
 	"/actuator/health", "/actuator/info",
 	"/ping", "/heartbeat", "/keepalive",
 	"/.well-known/", "/-/ready", "/-/healthy",
+	// 2026-12-29 (operatör: "sağlık kontrollerini gizle") — çatının yoklama uçları.
+	"/checkliveness", "/checkreadiness", "/checkstartup",
 }
 
 // Match — SAF: rota/op adı bir tesisat parçası içeriyor mu (harf duyarsız).

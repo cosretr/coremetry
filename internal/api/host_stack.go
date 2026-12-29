@@ -123,16 +123,17 @@ type HostWindows struct {
 
 // HostStack — GET /api/hosts/stack.
 type HostStack struct {
-	Host    string                     `json:"host"`
-	Service string                     `json:"service,omitempty"` // sunucunun kendi servis adı; olay günlüğü bu adla okunur
-	Kind    string                     `json:"kind"`              // iis | windows | ""
-	IIS     *HostIIS                   `json:"iis,omitempty"`
-	Windows *HostWindows               `json:"windows,omitempty"`
-	Disks   []HostDisk                 `json:"disks"`
-	DiskIO  []chstore.SpanMetricSeries `json:"diskIO"`  // read | write, bayt/sn
-	Network []chstore.SpanMetricSeries `json:"network"` // receive | transmit, bayt/sn
-	OSText  string                     `json:"osText,omitempty"`
-	Pod     *HostStackPod              `json:"pod,omitempty"`
+	Host     string                     `json:"host"`
+	Service  string                     `json:"service,omitempty"` // sunucunun kendi servis adı; olay günlüğü bu adla okunur
+	Kind     string                     `json:"kind"`              // iis | windows | ""
+	IIS      *HostIIS                   `json:"iis,omitempty"`
+	Windows  *HostWindows               `json:"windows,omitempty"`
+	Disks    []HostDisk                 `json:"disks"`
+	DiskUsed []chstore.SpanMetricSeries `json:"diskUsed"` // disk, doluluk yüzdesi
+	DiskIO   []chstore.SpanMetricSeries `json:"diskIO"`   // read | write, bayt/sn
+	Network  []chstore.SpanMetricSeries `json:"network"`  // receive | transmit, bayt/sn
+	OSText   string                     `json:"osText,omitempty"`
+	Pod      *HostStackPod              `json:"pod,omitempty"`
 	// Failed — okunamayan aileler (iis | disks | diskIO | network | windows |
 	// diskLatency). Boş bölüm "yok" demektir, buradaki "bilinmiyor".
 	Failed []string `json:"failed,omitempty"`
@@ -169,7 +170,7 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 	}
 	ids := s.entityClusterIDs() // pod kanıtı kayıtlı cluster'larda aranır
 	slices.Sort(ids)
-	key := fmt.Sprintf("hosts-stack3:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
+	key := fmt.Sprintf("hosts-stack4:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		st, err := buildHostStack(ctx, src, host, from, to)
 		if err != nil {
@@ -368,6 +369,7 @@ func buildHostStackWithin(ctx context.Context, budget time.Duration, src metricS
 		return liveSeries(set, to.Add(-hostAttentionWindow))
 	}
 	st := &HostStack{Host: host, Disks: foldHostDisks(live(fs)), DiskIO: nonNilSeries(disk), Network: nonNilSeries(net)}
+	st.DiskUsed = foldDiskUsed(fs, st.Disks)
 	if hasPoints(procQ) || hasPoints(page) || hasPoints(committed) {
 		st.Kind, st.Service = "windows", latestService(procQ, page, committed)
 		st.Windows = &HostWindows{ProcessorQueue: singleSeries(procQ), PageFilePct: singleSeries(page), CommittedBytes: singleSeries(committed)}
@@ -815,6 +817,56 @@ func foldHostDisks(fs []chstore.SpanMetricSeries) []HostDisk {
 	})
 	if len(out) > hostStackItemCap {
 		out = out[:hostStackItemCap]
+	}
+	return out
+}
+
+// hostDiskChartCap — grafikte en dolu bu kadar disk; tablo hepsini taşır.
+const hostDiskChartCap = 12
+
+// foldDiskUsed — SAF: disk başına doluluk yüzdesinin serisi (used / (used + free),
+// foldHostDisks ile aynı hesap). Yalnız tablodaki diskler, en dolu önce; iki
+// durumdan biri eksik olan an boşluk kalır.
+func foldDiskUsed(fs []chstore.SpanMetricSeries, disks []HostDisk) []chstore.SpanMetricSeries {
+	type acc struct {
+		used, free       float64
+		hasUsed, hasFree bool
+	}
+	at := map[string]map[int64]*acc{}
+	for _, ser := range fs {
+		n, state := groupKeyAt(ser, 0), groupKeyAt(ser, 1)
+		if n == "" || state != "used" && state != "free" {
+			continue
+		}
+		if at[n] == nil {
+			at[n] = map[int64]*acc{}
+		}
+		for _, p := range ser.Points {
+			a := at[n][p.Time]
+			if a == nil {
+				a = &acc{}
+				at[n][p.Time] = a
+			}
+			if state == "used" {
+				a.used, a.hasUsed = a.used+p.Value, true
+			} else {
+				a.free, a.hasFree = a.free+p.Value, true
+			}
+		}
+	}
+	out := []chstore.SpanMetricSeries{}
+	for _, d := range disks[:min(len(disks), hostDiskChartCap)] {
+		s := chstore.SpanMetricSeries{GroupKey: []string{d.Name}, Points: []chstore.SpanMetricPoint{}}
+		for ts, a := range at[d.Name] {
+			if a.hasUsed && a.hasFree && a.used+a.free > 0 {
+				s.Points = append(s.Points, chstore.SpanMetricPoint{Time: ts, Value: clampPct100(a.used / (a.used + a.free) * 100)})
+			}
+		}
+		if len(s.Points) == 0 {
+			continue
+		}
+		sort.Slice(s.Points, func(i, j int) bool { return s.Points[i].Time < s.Points[j].Time })
+		out = append(out, s)
 	}
 	return out
 }

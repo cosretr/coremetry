@@ -1,6 +1,8 @@
 import { RATE_WINDOW_FLOOR_S, statusCodeRateQuery, statusCodeSeries, totalRequestsQuery, scalarOf, HTTP_METRICS_POINTS, windowRange, infraHiddenCountQuery, infraHiddenCount } from '@/lib/httpMetrics';
 import { useShowInfraRoutes, withInfraExclude, infraRouteRegexBody } from '@/lib/infraRoutes';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
+import { ClusterSplitToggle } from '@/components/coremetry/ClusterSplitToggle';
+import { useClusterSplit } from '@/lib/clusterSplit';
 // v0.10.1360 — metrik karoları pencere değeri (HTTP Metrics sekmesiyle aynı sorgu + kanca).
 import { useHttpPromql, useRedFamily, sectionEnvScope } from '@/lib/queries/httpMetrics';
 // v0.10.1429 — RED ailesi (HTTP / gRPC): yalnız gRPC sunan serviste karolar, durum kodu, toplam istek ve
@@ -284,6 +286,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // v0.10.2434 (operatör onaylı) — tesisat rotaları (health / scrape / ping) metrik
   // RED toplamlarından ve rota grafiklerinden varsayılan dışlanır; ?infra=1 gösterir.
   const [showInfra] = useShowInfraRoutes();
+  const [byCluster] = useClusterSplit();
   const infraEx = useMemo(() => withInfraExclude([], showInfra), [showInfra]);
   const infraOpt = showInfra ? { infra: true } : {};
   const famOpt = { ...(famGrpc ? { family: 'grpc' as const } : family.id === 'http_legacy' ? { family: 'http_legacy' as const } : {}), ...infraOpt }; // v0.10.2434 — throughput: + eski semconv, tesisat süzgeci
@@ -422,7 +425,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // (Prometheus biçimli sayaç / histogram _count). v0.10.2530 — sorgu, Response time
   // route sorgusu ve iki kart RouteMetricCards'ta (pod Overview'u aynı bileşen).
   const routeM = useRouteMetrics({ service }, {
-    from, to, redMdp, env, cluster, familyId: family.id, famGrpc, famOpt, showInfra,
+    from, to, redMdp, env, cluster, familyId: family.id, famGrpc, famOpt, showInfra, byCluster,
     enabled: !wantMetric || fam.ready, lang,
   });
   const { metricTputQ, routeDim, metricName, rtStep, rtFilters, rtAvgQ, rtUnit } = routeM;
@@ -1069,6 +1072,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           <option value="metric">{tl('ep.src.metric', lang)}</option>
         </select>
         {metricMode && !famGrpc && <InfraRoutesToggle hidden={infraHidden} />}
+        {metricMode && <ClusterSplitToggle />}
         <CompareToggle value={compare} onChange={setCompare} />
         <span style={{ color: 'var(--text3)' }}>{tl(`ov.cmp.${compare}`, lang)}</span>
         {ghostEnabled && <span style={{ color: 'var(--text3)' }}>{tl(metricMode ? 'ov.ghostNoteAll' : 'ov.ghostNote', lang)}</span>}

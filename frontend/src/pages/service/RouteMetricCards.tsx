@@ -16,6 +16,7 @@ import { lazy, Suspense, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { RATE_WINDOW_FLOOR_S } from '@/lib/httpMetrics';
+import { isInfraRoute } from '@/lib/infraRoutes';
 import { stepForWidth } from '@/lib/chartStep';
 import { encodeFilters } from '@/lib/urlState';
 import { t as tl, tf, type Lang } from '@/lib/i18n';
@@ -66,6 +67,13 @@ export function scopeWiderNote(env: string, cluster: string, wider: boolean | un
   return [env ? tl('ov.scope.allEnvs', lang) : null, cluster ? tl('ov.scope.allClusters', lang) : null].filter(Boolean).join(' · ') || null;
 }
 
+/** SAF — serinin adı. Cluster kırılımında grubun SON anahtarı cluster'dır: "route · cluster". */
+export function routeSeriesName(groupKey: readonly string[] | undefined, split: boolean, lang: Lang): string {
+  const keys = groupKey ?? [];
+  const route = (split ? keys.slice(0, -1) : keys).filter(k => k).join(' · ') || tl('ov.route.unlabelled', lang);
+  return split ? `${route} · ${keys[keys.length - 1] || tl('ov.split.unknown', lang)}` : route;
+}
+
 export interface RouteMetricsOpts {
   from: number; to: number; redMdp: number; env: string;
   /** v0.10.2721 — ?cluster= seçimi; yoksa anahtar ve istek aynı. */
@@ -75,6 +83,8 @@ export interface RouteMetricsOpts {
   /** /metric-throughput ailesi + tesisat seçeneği (Overview famOpt). */
   famOpt: { family?: 'grpc' | 'http_legacy'; infra?: boolean };
   showInfra: boolean;
+  /** ?bycluster=1 — iki kart cluster'a da bölünür; kapalıyken anahtar ve istek aynı. */
+  byCluster?: boolean;
   enabled: boolean;
   lang: Lang;
 }
@@ -88,14 +98,18 @@ export function useRouteMetrics(scope: RouteScope, o: RouteMetricsOpts) {
   // breakdown='route' sabit; v0.10.1429 gRPC ailesinde ?family=grpc, kırılım
   // rpc.method (aile çözülene dek bekler). v0.10.2530 — pod yalnız varsa anahtarda.
   const metricTputQ = useQuery({
-    queryKey: ['service-metric-throughput', service, from, to, redMdp, env, o.familyId, o.showInfra, ...(pod ? [pod] : []), ...(cluster ? [{ cluster }] : [])],
+    queryKey: ['service-metric-throughput', service, from, to, redMdp, env, o.familyId, o.showInfra, ...(pod ? [pod] : []), ...(cluster ? [{ cluster }] : []), ...(o.byCluster ? ['bycluster'] : [])],
     queryFn: () => api.serviceMetricThroughput(service, from, to, undefined, redMdp,
-      { breakdown: famGrpc ? 'rpc_method' : 'route', rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, ...o.famOpt, ...(pod ? { pod } : {}), ...(cluster ? { cluster } : {}) }),
+      { breakdown: famGrpc ? (o.byCluster ? 'rpc_method_cluster' : 'rpc_method') : o.byCluster ? 'route_cluster' : 'route', rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, ...o.famOpt, ...(pod ? { pod } : {}), ...(cluster ? { cluster } : {}) }),
     enabled: o.enabled,
     staleTime: 30_000,
   });
   // Route eşdeğeri boyutu: HTTP http.route, gRPC rpc.method (Response time / Throughput panelleri + Explore linkleri).
   const routeDim = famGrpc ? 'rpc.method' : 'http.route';
+  // Cluster etiketini sunucu çözer; '' = metrikte yok, iki kart da bölünmez.
+  const clusterLabel = o.byCluster ? metricTputQ.data?.clusterLabel || '' : '';
+  const split = !!clusterLabel;
+  const rtGroupBy = split ? `${routeDim},${clusterLabel}` : routeDim;
   // v0.9.1274 — `metric` DEĞİL `rtMetric`: throughput ucu VM'de `…_seconds_count`
   // çözer; DEĞER okuyan paneller aile adını ister. `||`: alan eski gövdelerde yok.
   const metricName = metricTputQ.data?.rtMetric || metricTputQ.data?.metric || '';
@@ -114,13 +128,13 @@ export function useRouteMetrics(scope: RouteScope, o: RouteMetricsOpts) {
     ]),
     [service, env, cluster, metricTputQ.data?.envScope, pod, podLabel]);
   const rtAvgQ = useQuery({
-    queryKey: ['service-rt-avg-route', service, metricName, from, to, rtStep, env, routeDim, ...(pod ? [pod, podLabel] : []), ...(env || cluster ? [rtFilters] : [])],
+    queryKey: ['service-rt-avg-route', service, metricName, from, to, rtStep, env, rtGroupBy, ...(pod ? [pod, podLabel] : []), ...(env || cluster ? [rtFilters] : [])],
     enabled: !!metricName && (!pod || !!podLabel),
     staleTime: 30_000,
     queryFn: ({ signal }) => api.metricQueryFull({
       name: metricName,
       agg: 'avg',
-      groupBy: routeDim, // v0.10.1429 — gRPC: rpc.method
+      groupBy: rtGroupBy, // v0.10.1429 — gRPC: rpc.method
       filters: rtFilters,
       from, to,
       step: rtStep,
@@ -128,10 +142,18 @@ export function useRouteMetrics(scope: RouteScope, o: RouteMetricsOpts) {
   });
   // Sunucu top-N YOK bu yolda: kırpma istemcide, ve SÖYLENİYOR.
   const rtView = useMemo(
-    () => topRoutesByArea(rtAvgQ.data?.series, ROUTE_TOP_N, rtAvgQ.data?.rowsCapped, lang),
-    [rtAvgQ.data, lang]);
+    () => {
+      // Throughput'u sunucu süzer; bu sorgu süzmez: aynı rotalar burada düşer ("+N daha" da onları saymaz).
+      const shown = o.showInfra || famGrpc ? rtAvgQ.data?.series : rtAvgQ.data?.series?.filter(s => !isInfraRoute(s.groupKey?.[0] ?? ''));
+      const v = topRoutesByArea(shown, split ? ROUTE_TOP_N * 2 : ROUTE_TOP_N, rtAvgQ.data?.rowsCapped, lang);
+      return split ? { ...v, items: v.items.map(i => ({ ...i, name: routeSeriesName(i.series[0]?.groupKey, true, lang) })) } : v;
+    },
+    [rtAvgQ.data, lang, split, o.showInfra, famGrpc]);
   const rtUnit = metricUnitToGrafana(metricTputQ.data?.metricUnit);
-  const scopeNote = scopeWiderNote(env, cluster, metricTputQ.data?.envAmbiguous, lang);
+  const scopeNote = [
+    scopeWiderNote(env, cluster, metricTputQ.data?.envAmbiguous, lang),
+    o.byCluster && metricTputQ.data?.clusterLabel === '' ? tl('ov.split.noLabel', lang) : null,
+  ].filter(Boolean).join(' · ') || null;
   const rtNote = [
     scopeNote,
     // v0.9.799 — not SADE: "10 seri · +N daha".
@@ -139,7 +161,7 @@ export function useRouteMetrics(scope: RouteScope, o: RouteMetricsOpts) {
     // Tanınmayan birimde eksen ham sayı çizer ve bunu SÖYLER.
     rtUnit ? null : tl('ov.rt.unitUnknown', lang),
   ].filter(Boolean).join(' · ') || null;
-  return { scope, metricTputQ, routeDim, metricName, rtStep, rtFilters, rtAvgQ, rtView, rtUnit, rtNote, podLabel, scopeNote };
+  return { scope, metricTputQ, routeDim, metricName, rtStep, rtFilters, rtAvgQ, rtView, rtUnit, rtNote, podLabel, scopeNote, split, rtGroupBy };
 }
 
 export type RouteMetrics = ReturnType<typeof useRouteMetrics>;
@@ -169,7 +191,7 @@ export interface RouteMetricCardsProps {
 /** İki kart (Response time · avg by route, Throughput by route) — ızgaranın iki hücresi (sarmalayıcı yok). */
 export function RouteMetricCards(p: RouteMetricCardsProps) {
   const { m, lang, famGrpc } = p;
-  const { metricTputQ, rtAvgQ, rtView, rtUnit, rtNote, metricName, routeDim, rtStep, podLabel } = m;
+  const { metricTputQ, rtAvgQ, rtView, rtUnit, rtNote, metricName, rtGroupBy, rtStep, podLabel, split } = m;
   const { service, pod } = m.scope;
   const sfx = p.storageSuffix ?? '';
   // v0.10.2530 — pod kapsamı ipucu/sorgu metninde (servis metni aynı).
@@ -179,7 +201,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
     <>
       {/* v0.9.1163 (operatör-raporlu: "çift ⋯") — suppressMenu + fonksiyon
           çocuk: kapı eylemleri panelin KENDİ ⋯ menüsüne menuExtra ile iner. */}
-      <MetricPanel compact menuOnly suppressMenu title="Response time" metricQuery={p.rtQuery}>
+      <MetricPanel compact menuOnly suppressMenu title="Response time" metricQuery={p.rtQuery} executedQuery={rtAvgQ.data?.meta?.executed}>
         {(doorway) => (
           /* v0.9.736 (operatör düzeni): yalnız METRİK response time. */
           <Suspense key="rt-metric-v2-main" fallback={<Spinner />}>
@@ -205,7 +227,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
                 ? tl(metricName ? 'ov.noData' : 'ov.noSvcMetric', lang)
                 : undefined}
               emptyHint={metricName ? `${metricName} · service.name = ${service}${podPart}` : undefined}
-              queryText={`avg(${metricName || '?'}) by (${routeDim}), service.name="${service}"${pod ? `, ${podLabel || '?'}="${pod}"` : ''}, step=${rtStep}s`
+              queryText={`avg(${metricName || '?'}) by (${rtGroupBy}), service.name="${service}"${pod ? `, ${podLabel || '?'}="${pod}"` : ''}, step=${rtStep}s`
                 + (rtAvgQ.isError ? tf('ov.qErr', lang, { e: String(rtAvgQ.error) }) : '')}
               regions={p.regions} onRegionClick={p.onRegionClick}
               onZoom={p.onZoom} onZoomReset={p.onZoomReset} syncKey={p.syncKey}
@@ -230,8 +252,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
               items={(metricTputQ.data?.series ?? []).map((s0) => ({
                 series: [s0],
                 // v0.10.369 — BOŞ route anahtarı Response time grafiğiyle aynı adı alır.
-                name: s0.groupKey?.some(k => k) ? s0.groupKey.filter(k => k).join(' · ')
-                  : s0.groupKey?.length ? tl('ov.route.unlabelled', lang)
+                name: s0.groupKey?.length ? routeSeriesName(s0.groupKey, split, lang)
                   : tf('ov.tputSeries', lang, { by: metricTputQ.data?.matchedBy ?? 'job' }),
                 role: 'data' as const,
               }))}

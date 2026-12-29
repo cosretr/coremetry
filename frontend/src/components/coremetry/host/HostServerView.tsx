@@ -1,6 +1,7 @@
 // HostServerView — bir sunucunun sayfası, operatörün onayladığı sırayla
 // (2026-12-25, docs/frontend/mockups/hostlar-sayfasi.html): ilk cümle, açık
-// problem satırı, karolar, IIS, sunucunun CPU / belleği, diskler, servisler,
+// problem satırı, karolar, sunucunun CPU / bellek / disk grafikleri, diskler, IIS, servisler
+// (grafikler karoların hemen altında: operatör 2026-12-29),
 // ayrıntı grafikleri (açık gelir, operatör 2026-12-28), sonra kapalı bölümler. Verisi gelmeyen bölüm çizilmez, en altta adıyla yazılır.
 // İki yerde aynı gövde: host sayfası (/entity?id=host:<ad>) ve servis sayfasının
 // "Sunucu" sekmesi (`embedded`). Aralık ve yakınlaştırma çağıran sayfanındır.
@@ -171,6 +172,14 @@ function HostBody({ name, detail, stack, stackFailed, winServices, winServicesSt
   const totalMem = detail?.now?.memTotalBytes;
   const hasTrend = cpuSeries.length > 0 || memSeries.length > 0;
   const hasIO = hasData(diskIO) || hasData(network);
+  const diskUsed = stack?.diskUsed ?? [];
+  // Toplam çizgisi ekseni kendine açar: kullanım toplamın yarısından azsa eğri tabana
+  // yapışır (128 GiB'lik sunucuda 16 GiB). O zaman toplam başlığa yazılır.
+  const memLine = totalMem != null && memSeries.some(x => x.points.some(p => p.value >= totalMem / 2));
+  const usedMem = hostStale ? undefined : detail?.now?.memBytes;
+  const memTitle = totalMem == null || memLine ? t('hostpage.trend.mem', lang)
+    : usedMem == null ? tf('hostsrv.memTotalOnly', lang, { total: bytes(totalMem, lang) })
+      : tf('hostsrv.memOf', lang, { used: bytes(usedMem, lang), total: bytes(totalMem, lang) });
 
   const settled = (!!stack || stackFailed) && winServicesState !== 'reading';
   const sentence = settled ? serverSentence({
@@ -230,22 +239,21 @@ function HostBody({ name, detail, stack, stackFailed, winServices, winServicesSt
 
       <ServerTiles detail={detail} stack={stack} toNs={toNs} stale={hostStale ? lastMetricMs : undefined} />
 
-      {iis && <HostIISSection iis={iis} frame={frame} connections={currentSum(iis.connections, toNs)} services={problemServices} range={range} />}
-
-      {(hasTrend || detail === null || !hasIO) && (
+      {(hasTrend || hasData(diskUsed) || detail === null || !hasIO) && (
         <div className="pod-sec">
           <SectionHead id="host-trend" title={t('hostsrv.sec.server', lang)}
             meta={!hasTrend ? undefined : sys ? tf('hostsrv.sec.serverMeta', lang, { proc: procLbl }) : t('hostsrv.sec.procMeta', lang)} />
           {detail === null && <Empty icon="!" title={t('hostpage.loadErr', lang)} compact />}
-          {detail !== null && !hasTrend && (
+          {detail !== null && !hasTrend && !hasIO && (
             <div className="pod-cap" data-testid="host-no-metrics">{t(hasData(iis?.requests ?? []) || stack?.disks.length ? 'hostsrv.noCpuMem' : 'hostpage.trend.empty', lang)}</div>
           )}
-          {hasTrend && (
-            <div className="grid-2 ov-mb">
+          {(hasTrend || hasData(diskUsed)) && (
+            <div className={hasTrend && hasData(diskUsed) ? 'ov-grid ov-charts-3 ov-mb' : 'grid-2 ov-mb'}>
               <HostChartCards frame={frame} items={[
                 { id: 'cpu', title: t('hostpage.trend.cpu', lang), series: cpuSeries, unit: 'percent' },
-                { id: 'mem', title: t('hostpage.trend.mem', lang), series: memSeries, unit: 'bytes',
-                  line: totalMem ? { value: totalMem, label: tf('hostsrv.memTotalLine', lang, { total: bytes(totalMem, lang) }) } : undefined },
+                { id: 'mem', title: memTitle, series: memSeries, unit: 'bytes',
+                  line: memLine ? { value: totalMem, label: tf('hostsrv.memTotalLine', lang, { total: bytes(totalMem, lang) }) } : undefined },
+                { id: 'disk-used', title: t('hostsrv.chart.diskUsed', lang), series: diskUsed, unit: 'percent' },
               ]} />
             </div>
           )}
@@ -253,6 +261,8 @@ function HostBody({ name, detail, stack, stackFailed, winServices, winServicesSt
       )}
 
       {stack && <HostDiskTable disks={stack.disks} />}
+
+      {iis && <HostIISSection iis={iis} frame={frame} connections={currentSum(iis.connections, toNs)} services={problemServices} range={range} />}
       <HostServicesSection services={winServices} failed={winServicesState === 'failed'} />
 
       <div className="pod-sec">

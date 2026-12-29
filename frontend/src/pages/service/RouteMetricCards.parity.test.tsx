@@ -13,7 +13,7 @@ import { encodeFilters } from '@/lib/urlState';
 const m = vi.hoisted(() => ({
   tput: [] as unknown[][], rt: [] as Record<string, unknown>[], panels: [] as Record<string, unknown>[],
   podLabel: 'resource.host.name' as string | undefined,
-  scope: {} as Record<string, unknown>,
+  scope: {} as Record<string, unknown>, executed: '',
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -34,7 +34,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       }),
       metricQueryFull: vi.fn(async (q: Record<string, unknown>) => {
         m.rt.push(q);
-        return { series: [{ groupKey: ['/api/orders'], points: [{ time: 1e9, value: 0.02 }, { time: 2e9, value: 0.03 }] }] };
+        return { ...(m.executed ? { meta: { executed: m.executed } } : {}), series: [{ groupKey: ['/api/orders'], points: [{ time: 1e9, value: 0.02 }, { time: 2e9, value: 0.03 }] },
+          { groupKey: ['/app/demo/checkLiveness'], points: [{ time: 1e9, value: 0.001 }] }] };
       }),
     },
   };
@@ -46,7 +47,7 @@ vi.mock('@/components/chart/corePanelEntry', () => ({
   },
 }));
 
-import { metricScopeFilters, RouteMetricCards, scopeWiderNote, useRouteMetrics, type RouteScope } from './RouteMetricCards';
+import { metricScopeFilters, routeSeriesName, RouteMetricCards, scopeWiderNote, useRouteMetrics, type RouteScope } from './RouteMetricCards';
 import { metricQuery } from '@/lib/metricQuery';
 
 const FROM = 1_795_846_000e9, TO = 1_795_847_800e9, MDP = 300;
@@ -55,10 +56,10 @@ let host: HTMLDivElement | null = null;
 let qc: QueryClient;
 afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); m.tput = []; m.rt = []; m.panels = []; m.podLabel = 'resource.host.name'; m.scope = {}; });
 
-async function render(scope: RouteScope, env = '', cluster = '') {
+async function render(scope: RouteScope, env = '', cluster = '', byCluster?: boolean, showInfra = false) {
   function Probe() {
     const r = useRouteMetrics(scope, {
-      from: FROM, to: TO, redMdp: MDP, env, cluster, familyId: 'http', famGrpc: false, famOpt: {}, showInfra: false, enabled: true, lang: 'en',
+      from: FROM, to: TO, redMdp: MDP, env, cluster, familyId: 'http', famGrpc: false, famOpt: {}, showInfra, byCluster, enabled: true, lang: 'en',
     });
     const q = metricQuery({ metric: 'm', agg: 'avg' });
     return <div className="ov-grid ov-charts-3"><RouteMetricCards m={r} lang="en" redMdp={MDP} famGrpc={false} syncKey="k"
@@ -177,5 +178,52 @@ describe('RouteMetricCards — ortam ve cluster kapsamı', () => {
     expect(metricScopeFilters('x', '', { label: 'l', source: 'default', applied: true, terms: [t(['a']), t(['b'])] })).toEqual([]);
     expect(scopeWiderNote('uat', '', true, 'tr')).toBe('tüm ortamlar');
     expect(scopeWiderNote('uat', 'cl-a', false, 'tr')).toBeNull();
+  });
+});
+
+describe('RouteMetricCards — sağlık rotaları', () => {
+  const rtNames = () => (lastPanels().get('ov-response-time-metric-v2')!.items as { name: string }[]).map(i => i.name);
+  it('Response time da gizler; kutu açılınca gösterir', async () => {
+    await render({ service: 'svc-alpha' });
+    expect(rtNames()).toEqual(['/api/orders']);
+    act(() => root?.unmount()); host?.remove();
+    await render({ service: 'svc-alpha' }, '', '', undefined, true);
+    expect(rtNames()).toContain('/app/demo/checkLiveness');
+  });
+});
+describe('RouteMetricCards — sorguyu göster', () => {
+  const shown = async () => {
+    const menu = lastPanels().get('ov-response-time-metric-v2')!.menuExtra as { key: string; label: string; onClick: () => void }[];
+    act(() => menu.find(a => /query/i.test(a.label))!.onClick());
+    return document.querySelector('[role="dialog"][aria-label="Metric query"] pre')?.textContent;
+  };
+  afterEach(() => { m.executed = ''; });
+  it('sunucunun çalıştırdığı sorguyu verir; yoksa özet kalır', async () => {
+    m.executed = 'sum(rate(x_sum[5m])) / sum(rate(x_count[5m]))';
+    await render({ service: 'svc-alpha' });
+    expect(await shown()).toBe(m.executed);
+    act(() => root?.unmount()); host?.remove(); m.executed = '';
+    await render({ service: 'svc-alpha' });
+    expect(await shown()).toContain('avg');
+  });
+});
+describe('RouteMetricCards — cluster kırılımı', () => {
+  it('sunucunun çözdüğü etiketle iki kart da bölünür', async () => {
+    m.scope = { clusterLabel: 'deployment_environment_name', series: [{ groupKey: ['/api/orders', 'prod-a'], points: [{ time: 1e9, value: 2 }] }] };
+    await render({ service: 'svc-alpha' }, '', '', true);
+    expect((m.tput[0][5] as { breakdown: string }).breakdown).toBe('route_cluster');
+    expect(m.rt[0].groupBy).toBe('http.route,deployment_environment_name');
+    expect((lastPanels().get('ov-throughput-metric-v2')!.items as { name: string }[])[0].name).toBe('/api/orders · prod-a');
+  });
+  it('etiket yoksa bölünmez ve kartta yazar', async () => {
+    m.scope = { clusterLabel: '' };
+    await render({ service: 'svc-alpha' }, '', '', true);
+    expect(m.rt[0].groupBy).toBe('http.route');
+    expect(lastPanels().get('ov-throughput-metric-v2')!.note).toBe('this metric has no cluster label, not split');
+  });
+  it('ad: boş route ve boş cluster ayrı ayrı söylenir', () => {
+    expect(routeSeriesName(['', 'prod-a'], true, 'en')).toMatch(/ · prod-a$/);
+    expect(routeSeriesName(['/a', ''], true, 'en')).toBe('/a · (no cluster)');
+    expect(routeSeriesName(['/a'], false, 'en')).toBe('/a');
   });
 });

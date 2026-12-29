@@ -329,3 +329,22 @@ func (l lockedSource) QueryMetric(ctx context.Context, q chstore.MetricQueryFilt
 	defer func() { <-l.sem }()
 	return l.fakeSysSource.QueryMetric(ctx, q)
 }
+
+// Disk doluluğu grafiği: tablodaki disklerin yüzdesi, eksik an boşluk.
+func TestFoldDiskUsed(t *testing.T) {
+	fs := []chstore.SpanMetricSeries{
+		minuteSer([]float64{80, 90, 95}, "C:", "used"), minuteSer([]float64{20, 10}, "C:", "free"),
+		minuteSer([]float64{1, 1}, "D:", "used"), minuteSer([]float64{3, 1}, "D:", "free"),
+		minuteSer([]float64{5}, "X:", "used"), minuteSer([]float64{5}, "X:", "free"), // tabloda yok
+	}
+	got := foldDiskUsed(fs, []HostDisk{{Name: "C:"}, {Name: "D:"}, {Name: "E:"}})
+	if len(got) != 2 || got[0].GroupKey[0] != "C:" || got[1].GroupKey[0] != "D:" {
+		t.Fatalf("seriler: %+v", got)
+	}
+	if p := got[0].Points; len(p) != 2 || p[0].Value != 80 || p[1].Value != 90 || p[0].Time >= p[1].Time {
+		t.Errorf("C: %+v", p)
+	}
+	if p := got[1].Points; len(p) != 2 || p[0].Value != 25 || p[1].Value != 50 {
+		t.Errorf("D: %+v", p)
+	}
+}

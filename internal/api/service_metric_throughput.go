@@ -266,9 +266,9 @@ func withEnvFilter(f chstore.MetricQueryFilter, env string, src metricSource) ch
 // keyfi attr'a açmak yüksek-kardinalite kapısı olurdu.
 func breakdownGroupBy(breakdown string) []string {
 	switch breakdown {
-	case "route":
+	case "route", "route_cluster":
 		return []string{"http.route"}
-	case "rpc_method":
+	case "rpc_method", "rpc_method_cluster":
 		// v0.10.1429 — gRPC ailesinin route eşdeğeri (rpc.service sabit önek;
 		// kardinalite method sayısı kadar).
 		return []string{"rpc.method"}
@@ -309,7 +309,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 	// en çok 600 sn (Grafana referansı [3m]@1s). step bilinmiyorsa
 	// (auto) 180 sn.
 	breakdown := strings.TrimSpace(r.URL.Query().Get("breakdown"))
-	if breakdown != "" && breakdown != "route" && breakdown != "rpc_method" {
+	if !throughputBreakdowns[breakdown] {
 		breakdown = "" // bilinmeyen kırılım sessizce kapalı — 400 değil
 	}
 	rateWin, _ := strconv.Atoi(r.URL.Query().Get("rateWindow"))
@@ -379,9 +379,12 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 	mx := s.store.MetricExclusions().Digest()
 	// v0.10.2434 (operatör onaylı) — tesisat rotaları (health / scrape / ping)
 	// varsayılan dışlanır (?infra=1 dahil eder); gRPC kırılımında rota yok.
-	infraOff := r.URL.Query().Get("infra") != "1" && breakdown != "rpc_method"
+	infraOff := r.URL.Query().Get("infra") != "1" && !strings.HasPrefix(breakdown, "rpc_method")
 	key := metricThroughputCacheKey(name, metric, jobLabel, from, to, mdp, breakdown, rateWin, mx, env, src.Name()) + fmt.Sprintf(":infraOff=%t", infraOff) + podScopeKeySuffix(pod) +
 		metricScopeKeySuffix(env, cluster, serviceMetricREDLabelDigest(src))
+	if breakdownByCluster(breakdown) {
+		key += ":split=" + fnvStr(scopeMetric, serviceMetricREDLabelDigest(src))
+	}
 	pattern := chstore.JobServiceRegex(name)
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		out := map[string]any{
@@ -420,6 +423,16 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			}()
 		}
 
+		splitKey := ""
+		if breakdownByCluster(breakdown) { // service_metric_split.go
+			k, err := s.clusterSplitKey(ctx, src, scopeMetric, to)
+			if err != nil {
+				return nil, err
+			}
+			splitKey = k
+			out["clusterLabel"] = k
+		}
+
 		// 0) BAĞ HIZLI YOLU (v0.9.719). Daha önce çözülmüş kimlik varsa
 		// keşfi tamamen atla: tek rate sorgusu. Boş dönerse bağ bayat —
 		// aşağıdaki tam keşfe düş (ve keşif sonunda yeniden yazılır).
@@ -446,7 +459,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 					if b.Instrument == "histogram" {
 						rate = src.QueryMetricCountRate
 					}
-					rate = withPageScopeRate(withInfraRouteRate(withPodScopeRate(rate, pod, &podLabel), infraOff), scope, true, &scopeEmpty)
+					rate = withPageScopeRate(withInfraRouteRate(withPodScopeRate(withClusterSplitRate(rate, splitKey), pod, &podLabel), infraOff), scope, true, &scopeEmpty)
 					if ser, err := rate(ctx, withEnvFilter(f, env, src), "rate"); err == nil && len(ser) > 0 {
 						out["metric"] = b.Metric
 						out["rtMetric"] = src.LatencyMetricName(b.Metric)
@@ -533,7 +546,7 @@ func (s *Server) getServiceMetricThroughput(w http.ResponseWriter, r *http.Reque
 			out["unsupportedInstrument"] = true
 			return out, nil
 		}
-		rate = withPageScopeRate(withInfraRouteRate(withPodScopeRate(rate, pod, &podLabel), infraOff), scope, false, &scopeEmpty)
+		rate = withPageScopeRate(withInfraRouteRate(withPodScopeRate(withClusterSplitRate(rate, splitKey), pod, &podLabel), infraOff), scope, false, &scopeEmpty)
 		out["infraExcluded"] = infraOff
 
 		// 3) KİMLİK ETİKETİNİ ARA.

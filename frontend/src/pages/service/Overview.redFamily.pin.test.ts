@@ -25,10 +25,11 @@ describe('Overview RED ailesi (v0.10.1429)', () => {
   });
   it('throughput kimliği ve kırılım aileden; Response time by rpc.method', () => {
     // v0.10.2530 — sorgu RouteMetricCards.useRouteMetrics'te; Overview aileyi geçirir, pod yalnız pod sayfasında.
-    expect(src).toContain("{ breakdown: famGrpc ? 'rpc_method' : 'route', rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, ...o.famOpt, ...(pod ? { pod } : {}), ...(cluster ? { cluster } : {}) }");
-    expect(src).toContain('from, to, redMdp, env, cluster, familyId: family.id, famGrpc, famOpt, showInfra,');
+    expect(src).toContain("{ breakdown: famGrpc ? (o.byCluster ? 'rpc_method_cluster' : 'rpc_method') : o.byCluster ? 'route_cluster' : 'route', rateWindow: RATE_WINDOW_FLOOR_S, env: env || undefined, ...o.famOpt, ...(pod ? { pod } : {}), ...(cluster ? { cluster } : {}) }");
+    expect(src).toContain('from, to, redMdp, env, cluster, familyId: family.id, famGrpc, famOpt, showInfra, byCluster,');
     expect(src).toContain("const routeDim = famGrpc ? 'rpc.method' : 'http.route';");
-    expect(src).toContain('groupBy: routeDim,');
+    expect(src).toContain('const rtGroupBy = split ? `${routeDim},${clusterLabel}` : routeDim;');
+    expect(src).toContain('groupBy: rtGroupBy,');
     expect(src).toContain("title={`Response time · avg (by ${famGrpc ? 'method' : 'route'})`}");
     expect(src).toContain("statusCodeSeries(httpStatusQ.data, family)");
     expect(src).toContain("totalRequestsQuery(service, Math.max(60, (to - from) / 1e9), envSel, family, infraEx)"); // v0.10.2434 tesisat süzgeci

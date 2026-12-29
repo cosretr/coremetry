@@ -13,6 +13,7 @@ export const INFRA_ROUTE_FRAGMENTS: readonly string[] = [
   '/actuator/health', '/actuator/info',
   '/ping', '/heartbeat', '/keepalive',
   '/.well-known/', '/-/ready', '/-/healthy',
+  '/checkliveness', '/checkreadiness', '/checkstartup',
 ];
 
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
