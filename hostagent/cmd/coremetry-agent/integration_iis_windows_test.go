@@ -170,17 +170,22 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 		t.Fatalf("%s: OTEL_SERVICE_NAME = %q after the restart", crash, env)
 	}
 	crashes, began := 0, time.Now()
+	var each []string
 	for {
 		pid, env := w.hit(crash)
 		if env == "" {
 			break
 		}
 		if crashes == 4 {
+			w.rescueSteps(each)
 			t.Fatalf("%s still starts with the variables after %d crashes in %s: the next one closes it", crash, crashes, time.Since(began).Round(time.Second))
 		}
+		at := time.Now()
 		w.crash(pid)
 		crashes++
+		each = append(each, fmt.Sprintf("crash %d at %s, the next process answers after %s", crashes, at.UTC().Format("15:04:05.000"), time.Since(at).Round(time.Millisecond)))
 	}
+	w.rescueSteps(each)
 	t.Logf("RESULT %s runs without tracing after %d crashes in %s", crash, crashes, time.Since(began).Round(100*time.Millisecond))
 	if crashes < 3 {
 		t.Errorf("%s was taken back after only %d crashes", crash, crashes)
@@ -429,6 +434,24 @@ func (w *iisIT) crash(was string) {
 		_ = resp.Body.Close()
 	}
 	w.renewed(crash, was)
+}
+
+// rescueSteps prints where the time between the crashes and the first process
+// without variables went: each crash as the test sees it, and what the agent
+// says about its own steps.
+func (w *iisIT) rescueSteps(each []string) {
+	w.t.Helper()
+	b, err := os.ReadFile(filepath.Join(w.base, "logs", "agent.log"))
+	if err != nil {
+		w.t.Errorf("agent.log: %v", err)
+	}
+	said := "the agent has not taken it back yet"
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.Contains(l, " "+crash+": variables taken out ") {
+			said = strings.TrimSpace(l)
+		}
+	}
+	w.t.Logf("RESULT steps of taking %s back: %s; %s", crash, strings.Join(each, "; "), said)
 }
 
 // waitState waits until "pools" shows the state in the line of the pool.

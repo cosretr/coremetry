@@ -39,6 +39,9 @@ type record struct {
 	Old []uint32 `json:"old_pids,omitempty"`
 	// Halt — nothing is written until the pool is selected again.
 	Halt *Reason `json:"halt,omitempty"`
+	// Unsaid — the variables are to go because of Halt, IIS refused that, and
+	// the Windows event log has not heard of it.
+	Unsaid bool `json:"unsaid,omitempty"`
 	// Foreign — another tracing tool, seen in the pool's last process. A pool
 	// that is idle now would hide it.
 	Foreign string `json:"foreign,omitempty"`
@@ -235,7 +238,7 @@ func settleState(src []byte, pools []iispool.Pool, s saved, now time.Time) recor
 		case r.written() && removed(r, p):
 			// By hand, or from a backup, all of them or only the one that
 			// switches the profiler on. Somebody wanted it so: the rest goes.
-			r.Halt = gone()
+			r.Halt, r.Unsaid = gone(), false
 			c := *r.Change
 			switch c.Vars = matching(r, p); {
 			case len(c.Vars) > 0:

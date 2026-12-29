@@ -91,6 +91,10 @@ type fakeIIS struct {
 	afterErr error                                             // the file is replaced, then the agent "dies"
 	slept    time.Duration
 	slow     func() // while the package is unpacked
+	calls    []string
+	// busy — called with the context at each step that can take long; blocks
+	// as long as it likes. Its error is that of the step.
+	busy func(ctx context.Context, step string) error
 
 	// the agent around it
 	cfg     *config.Config
@@ -155,6 +159,11 @@ func (f *fakeIIS) engine() *Engine {
 		Log:    log.New(&f.log, "", 0), Events: evlog.New(&f.sink, func() time.Time { return f.now }),
 		Now: func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now },
 		Sleep: func(ctx context.Context, d time.Duration) error {
+			if d > 0 {
+				if err := f.did(ctx, "wait"); err != nil {
+					return err
+				}
+			}
 			if ctx.Err() == nil && d > 0 {
 				f.slept += d
 				f.forward(d)
@@ -210,12 +219,22 @@ func (f *fakeIIS) start(name string, clr bool) *Worker {
 
 func (f *fakeIIS) forward(d time.Duration) { f.mu.Lock(); f.now = f.now.Add(d); f.mu.Unlock() }
 
+// did — a slow step begins.
+func (f *fakeIIS) did(ctx context.Context, step string) error {
+	f.calls = append(f.calls, step)
+	if f.busy != nil {
+		return f.busy(ctx, step)
+	}
+	return nil
+}
+
 // ----- System
 
 func (f *fakeIIS) Locked(_ context.Context, g func() error) error { return g() }
 func (f *fakeIIS) Facts() (Facts, error)                          { return f.facts, nil }
 func (f *fakeIIS) ReadConfig() ([]byte, error)                    { return bytes.Clone(f.file), f.readErr }
 func (f *fakeIIS) Workers() ([]Worker, error) {
+	f.calls = append(f.calls, "workers")
 	if f.gone != nil {
 		return f.gone(), nil
 	}
@@ -223,6 +242,7 @@ func (f *fakeIIS) Workers() ([]Worker, error) {
 }
 
 func (f *fakeIIS) ReplaceConfig(old, next []byte, mend func([]byte) []byte) error {
+	f.calls = append(f.calls, "replace")
 	if f.onWrite != nil {
 		if err := f.onWrite(); err != nil {
 			return err
@@ -270,7 +290,10 @@ func (f *fakeIIS) commit(next []byte) {
 	f.file, f.seen = bytes.Clone(next), nil
 }
 
-func (f *fakeIIS) CheckConfig(context.Context) error {
+func (f *fakeIIS) CheckConfig(ctx context.Context) error {
+	if err := f.did(ctx, "check"); err != nil {
+		return err
+	}
 	f.checks++
 	if f.checkErr != nil {
 		return f.checkErr(f.checks)
@@ -278,7 +301,10 @@ func (f *fakeIIS) CheckConfig(context.Context) error {
 	return nil
 }
 
-func (f *fakeIIS) Events(_ context.Context, since time.Time) ([]Event, error) {
+func (f *fakeIIS) Events(ctx context.Context, since time.Time) ([]Event, error) {
+	if err := f.did(ctx, "events"); err != nil {
+		return nil, err
+	}
 	if f.eventErr != nil {
 		return nil, f.eventErr
 	}
@@ -321,7 +347,10 @@ func (f *fakeIIS) StopShadowing(context.Context) error {
 	}
 	return f.stopErr
 }
-func (f *fakeIIS) Ensure(context.Context, uint32) error {
+func (f *fakeIIS) Ensure(ctx context.Context, _ uint32) error {
+	if err := f.did(ctx, "package"); err != nil {
+		return err
+	}
 	if f.ensured++; f.slow != nil {
 		f.slow()
 	}

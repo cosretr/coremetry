@@ -97,7 +97,7 @@ func (w world) decide(p iispool.Pool) decision {
 	case r.Halt != nil:
 		d.why = *r.Halt
 		if r.written() {
-			d.step = takeBack
+			d.step, d.halt = takeBack, r.Unsaid
 			return d
 		}
 	default:
@@ -314,7 +314,7 @@ func (w world) apply(src []byte, ds []decision) (out []byte, next records, faile
 			r.Foreign = d.foreign
 		}
 		if d.resume {
-			r.Halt = nil
+			r.Halt, r.Unsaid = nil, false
 		}
 		if b, err := w.one(out, r, d); err != nil {
 			why := Reason{"yazılamadı", "havuz ayarı değiştirilemedi: " + err.Error()}
@@ -329,7 +329,7 @@ func (w world) apply(src []byte, ds []decision) (out []byte, next records, faile
 			out = b
 		}
 		if d.halt {
-			r.Halt = &d.why
+			r.Halt, r.Unsaid = &d.why, false
 		}
 	}
 	return out, next.tidy(), failed

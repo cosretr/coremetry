@@ -196,6 +196,12 @@ type Engine struct {
 	lines    map[string]string // last logged state per pool
 	quiet    time.Time         // no write before, see write
 	retry    time.Time         // no rewrite before, see confirm
+
+	// See rescue.go.
+	recent []Event              // crashes the watcher has seen
+	urgent time.Time            // a rescue was asked for then, zero = none
+	tried  map[string]time.Time // by pool: the write it was asked for
+	cancel context.CancelFunc   // of the round that Run has under way
 }
 
 // New prepares the engine; it touches nothing.
@@ -215,7 +221,7 @@ func New(o Options) *Engine {
 	if o.Intent == nil {
 		o.Intent = func() (intent.Intent, bool) { return intent.Intent{}, true }
 	}
-	return &Engine{o: o, kick: make(chan struct{}, 1), lines: map[string]string{}}
+	return &Engine{o: o, kick: make(chan struct{}, 1), lines: map[string]string{}, tried: map[string]time.Time{}}
 }
 
 // Kick asks for a round now; it never blocks.
@@ -229,7 +235,8 @@ func (e *Engine) Kick() {
 // Run keeps the pools as agent.yaml and Coremetry want them until ctx ends.
 // It has a round every five minutes, when kicked, and right after a crash of a
 // traced pool: IIS closes a pool after five crashes in five minutes, and by
-// then the variables must be gone (tripped).
+// then the variables must be gone (tripped). The crash that is one too many
+// does not wait for a round, see rescue.
 func (e *Engine) Run(ctx context.Context) {
 	ctx, cancel := context.WithCancel(ctx)
 	var watch sync.WaitGroup
@@ -238,7 +245,7 @@ func (e *Engine) Run(ctx context.Context) {
 	t := time.NewTicker(e.o.Every)
 	defer t.Stop()
 	for {
-		if _, err := e.guarded(ctx); errors.Is(err, ErrUnsupported) {
+		if err := e.turn(ctx); errors.Is(err, ErrUnsupported) {
 			return
 		}
 		select {
@@ -271,9 +278,11 @@ func (e *Engine) watch(ctx context.Context) {
 	}
 }
 
-// crashed asks for a round when a pool that has our variables is in trouble.
-// The round decides; pools that are none of our business cause no work.
+// crashed asks for a round when a pool that has our variables is in trouble,
+// and for a rescue when that was one crash too many. They decide; pools that
+// are none of our business cause no work.
 func (e *Engine) crashed(ev Event) {
+	seen := e.remember(ev)
 	b, err := os.ReadFile(filepath.Join(e.o.StateDir, stateFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return
@@ -287,6 +296,10 @@ func (e *Engine) crashed(ev Event) {
 		// Halted: it was to be taken back already and that failed. Trying
 		// again on every crash would not help.
 		if r := rs[iispool.Key(ev.Pool)]; r.written() && r.Halt == nil {
+			// A pool that IIS has closed starts nothing: no hurry.
+			if _, bad := tripped(seen, ev.Pool, r.Written, r.Old); bad && ev.ID != evDisabled {
+				e.hurry(ev.Pool, r.Written)
+			}
 			e.Kick()
 			return
 		}
@@ -295,14 +308,17 @@ func (e *Engine) crashed(ev Event) {
 
 // guarded — a defect here must not take the agent down.
 func (e *Engine) guarded(ctx context.Context) (r Report, err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			err = fmt.Errorf("internal error: %v", p)
-			e.o.Log.Printf("iis-tracing: %v\n%s", err, debug.Stack())
-			e.note(Report{}, err)
-		}
-	}()
+	defer e.caught(&err)
 	return e.Reconcile(ctx)
+}
+
+// caught is to be deferred.
+func (e *Engine) caught(err *error) {
+	if p := recover(); p != nil {
+		*err = fmt.Errorf("internal error: %v", p)
+		e.o.Log.Printf("iis-tracing: %v\n%s", *err, debug.Stack())
+		e.note(Report{}, *err)
+	}
 }
 
 // Reconcile does one round: it writes what is missing, takes back what is no
@@ -399,6 +415,8 @@ type scene struct {
 	state saved
 	dirty bool // the books differ from the state file
 	rep   Report
+	quick bool      // see rescue
+	wrote time.Time // when applicationHost.config was replaced, zero = not
 }
 
 func (s *scene) done() bool { return !s.rep.Server.None() }
@@ -461,6 +479,9 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, look bool) (*sce
 	}
 	s.w.intent, s.w.known = e.o.Intent()
 	s.w.look = func(a iispool.App) (AppFiles, Libs, error) {
+		if err := ctx.Err(); err != nil { // write will not write then
+			return AppFiles{}, nil, err
+		}
 		return e.look(a, s.w.facts.NetRelease)
 	}
 	since, traced := s.w.now, cfg.Tracing.Any()
@@ -477,6 +498,9 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, look bool) (*sce
 			since = old
 		}
 		if s.w.events, err = e.o.System.Events(ctx, since); err != nil {
+			if ctx.Err() != nil { // told to stop: that says nothing about the log
+				return nil, ctx.Err()
+			}
 			// Taking back must still work; only nothing new without the net.
 			s.w.blind = true
 			e.o.Log.Printf("iis-tracing: crashes unknown, event log not readable: %v", err)
@@ -592,7 +616,7 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 	}
 	for _, n := range again {
 		if r := s.w.records[iispool.Key(n)]; r != nil && r.Halt != nil {
-			r.Halt, s.dirty = nil, true
+			r.Halt, r.Unsaid, s.dirty = nil, false, true
 			if r.written() { // still there although it was to go: judge it from now on
 				r.Written = s.w.now
 			}
@@ -601,6 +625,9 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 	ds := s.decide()
 	if slices.ContainsFunc(ds, func(d decision) bool { return d.step == add || d.step == update }) {
 		if err := e.o.Package.Ensure(ctx, s.w.facts.NetRelease); err != nil {
+			if ctx.Err() != nil {
+				return Report{}, ctx.Err()
+			}
 			e.o.Log.Printf("iis-tracing: .NET instrumentation not installed: %v", err)
 			for i := range ds {
 				if ds[i].step == add || ds[i].step == update {
@@ -615,14 +642,13 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 	}
 	rep := s.w.report(next, ds, failed, false)
 	for _, d := range ds {
-		if !d.halt {
-			continue
+		still := next[iispool.Key(d.pool.Name)].written()
+		if d.halt && !still && !s.wrote.IsZero() {
+			if last := lastCrash(s.w.events, d.pool.Name); !last.IsZero() {
+				e.o.Log.Printf("iis-tracing: %s: variables taken out %s after the last crash, by a round", d.pool.Name, ms(last, s.wrote))
+			}
 		}
-		msg := "coremetry-agent switched tracing off for the IIS application pool %q and will not try again until the pool is selected again. Reason: %s"
-		if next[iispool.Key(d.pool.Name)].written() {
-			msg = "coremetry-agent wants to switch tracing off for the IIS application pool %q but cannot change the pool without restarting it (disallowRotationOnConfigChange=false). Stop the pool, and it is done within five minutes. Reason: %s"
-		}
-		e.o.Events.Warning("tracing-"+iispool.Key(d.pool.Name), evlog.IDTracing, fmt.Sprintf(msg, d.pool.Name, d.why.Text))
+		e.warn(d, still)
 	}
 	return rep, nil
 }
@@ -728,9 +754,12 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 		return errors.New("IIS refused the last change; the next try is within the hour")
 	}
 	// A file IIS cannot read already is not ours to change, and it would
-	// make the check below meaningless.
-	if err := e.o.System.CheckConfig(ctx); err != nil {
-		return fmt.Errorf("IIS cannot read its own configuration, nothing changed: %w", err)
+	// make the check below meaningless. A rescue has no time for that; should
+	// the check fail there, the old file comes back and is asked about then.
+	if !s.quick {
+		if err := e.o.System.CheckConfig(ctx); err != nil {
+			return fmt.Errorf("IIS cannot read its own configuration, nothing changed: %w", err)
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -757,6 +786,7 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 		w := s.w
 		w.now = e.o.Now()
 		text, back := w.wayBack(out, theirs, settleState(theirs, pools, saved{Pools: s.w.records}, w.now))
+		stand(back, ds)
 		if err := books(next, back); err != nil { // the pools must not restart, whatever the books say
 			e.o.Log.Printf("iis-tracing: %v", err)
 		}
@@ -765,6 +795,7 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 	if err := e.o.System.ReplaceConfig(s.src, out, mend); err != nil {
 		return err // Next stays on the books: the file tells the next round what happened
 	}
+	s.wrote = e.o.Now()
 	// From here on it is finished, also when the agent is told to stop.
 	stop := ctx
 	ctx = context.WithoutCancel(ctx)
@@ -774,6 +805,9 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 			return err
 		}
 		e.retry = time.Time{}
+		if s.quick { // the round after it does that; the next pool may be waiting
+			return nil
+		}
 		e.confirm(stop, &st) // told to stop: the next round goes on with it
 		s.w.unread = !st.Unread.IsZero()
 		return nil
@@ -800,6 +834,7 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 			back.at(d.pool.Name).Halt = &Reason{refused, "IIS değişen ayarı kabul etmedi, eski ayar geri kondu"}
 		}
 	}
+	stand(back, ds)
 	lost := books(next, back)
 	if err := e.o.System.ReplaceConfig(out, text, nil); err != nil {
 		// Next stays on the books: the next round finds out what is there.
@@ -807,7 +842,22 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 			"coremetry-agent: IIS does not accept applicationHost.config after a change (%v) and the previous file could not be put back (%v). Check the file.", bad, err))
 		return fmt.Errorf("IIS refuses the changed file: %w; previous file NOT restored: %w", bad, err)
 	}
+	if s.quick && e.o.System.CheckConfig(ctx) != nil {
+		e.quiet = time.Time{} // IIS cannot read theirs either: it was not the change
+	}
 	return errors.Join(fmt.Errorf("IIS refuses the changed file, the previous one is back: %w", bad), lost, books(back, nil))
+}
+
+// stand — the change is undone, the crashes behind it happened: the next write
+// that works takes these pools back. Going back has set the time of their last
+// write to now, so nobody would count the crashes again.
+func stand(back records, ds []decision) {
+	for _, d := range ds {
+		if r := back[iispool.Key(d.pool.Name)]; d.halt && r != nil {
+			why := d.why
+			r.Halt, r.Unsaid = &why, true
+		}
+	}
 }
 
 // stillIdle — a pool that loses its variables without the recycle setting
