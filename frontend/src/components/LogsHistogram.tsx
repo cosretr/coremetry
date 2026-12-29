@@ -174,8 +174,9 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
 }) {
   const lang = useLang();
   const bd: LogsBreakdown = breakdown ?? 'severity';
-  // Süzgeç / pencere değişince eski grafik kalır; kırılım değişince seri kimliği değişir, boşalır.
-  const { data, busy, begin } = useKept<Series[]>(`${source ?? 'logs'}:${bd}`);
+  // Arama / pencere değişince eski grafik kalır; servis ya da kırılım değişince boşalır
+  // (A servisinin grafiği B'nin altında görünmez).
+  const { data, busy, begin } = useKept<Series[]>(JSON.stringify([source, bd, filter.service]));
   // Seviye tabanı VERİYLE taşınır: eski alt kümeden yeni süzgeçle hata oranı hesaplanmaz.
   const [dataFloor, setDataFloor] = useState(false);
   const [canceled, setCanceled] = useState(false);

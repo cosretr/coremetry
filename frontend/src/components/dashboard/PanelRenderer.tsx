@@ -505,6 +505,11 @@ function MetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverride, h
   );
 }
 
+// Panelin KONUSU: değişince eski veri düşer (servis A'nın dağılımı B'nin altında kalmaz).
+// Aralık ve adım girmez; yalnız onlar değişirken eski çizim yerinde bekler.
+const heatmapIdentity = (c: HeatmapPanelConfig) => JSON.stringify([c.metricName, c.unit, c.service, c.filters]);
+const topNIdentity = (c: TopNPanelConfig) => JSON.stringify([c.agg, c.field, c.groupBy, c.filters, c.dsl]);
+
 // ── Metric histogram heatmap (C2, v0.9.109) ─────────────────────────────────
 // The first dashboard surface for the metric-histogram path: fetches
 // /api/metrics/histogram (bounds + per-time bucket counts), adapts to the
@@ -515,7 +520,7 @@ function HeatmapPanel({ cfg, range, height }: {
 }) {
   const lang = useLang();
   const boxPx = panelChartHeight(height);
-  const { data, busy, begin } = useKept<HeatmapData>(`${cfg.metricName}|${cfg.unit ?? ''}`);
+  const { data, busy, begin } = useKept<HeatmapData>(heatmapIdentity(cfg));
   const [honesty, setHonesty] = useState<{ skipped: number; rowCapped: boolean }>({ skipped: 0, rowCapped: false });
   const [error, setError] = useState<string | null>(null);
   const { ref, widthPx } = usePanelWidth();
@@ -710,7 +715,7 @@ function TopNPanel({ cfg, range, height, panelId }: {
   height?: PanelHeight; panelId?: string;
 }) {
   const boxPx = panelBoxHeight(height);
-  const { data: rows, busy, begin } = useKept<{ key: string[]; value: number | null }[]>(`${cfg.agg}|${cfg.field ?? ''}|${cfg.groupBy}`);
+  const { data: rows, busy, begin } = useKept<{ key: string[]; value: number | null }[]>(topNIdentity(cfg));
   const [more, setMore] = useState<string | null>(null);
   // F1 — eşik altı gruplar sunucuda Diğer'e katlanır; not onları sayar.
   const [note, setNote] = useState<string | null>(null);
