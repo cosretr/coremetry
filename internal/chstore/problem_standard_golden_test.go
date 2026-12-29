@@ -292,8 +292,7 @@ func TestProblemStandardMessages(t *testing.T) {
 		fx = append(fx, stdMsgFixture{Field: field, TR: tr, Msg: m})
 	}
 	for _, s := range stdGoldenStds {
-		// iis_pool: katalog anahtarı arayüzde henüz yok (iisPoolHeadline).
-		free := s.Kind == "incident" || s.Kind == "iis_pool" || (s.Kind == "anomaly_auto" && s.HeadlineMsg == nil)
+		free := s.Kind == "incident" || (s.Kind == "anomaly_auto" && s.HeadlineMsg == nil)
 		if s.HeadlineMsg == nil && !free {
 			t.Errorf("%s: manşet anahtarı yok (%q)", s.Kind, s.Headline)
 		}

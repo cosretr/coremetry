@@ -19513,3 +19513,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Problem `iis-pool`**, bildirimsiz: havuz kapandı ve geri gelmedi, ya da 15 dakikada 3 süreç kaybı. Tek çökme Problem değildir: IIS
   yeni süreci saniyeler içinde açar. 3 seçildi, çünkü Windows'un kendi kapatması (5 dakikada 5) daha yavaş döngüyü görmez.
 - WAS'ın "havuz yeniden açıldı" olayı yoktur: geri geliş durum ölçümünden okunur. Ölçüm yoksa Problem bir gün açık kalır, sonra kapanır.
+
+## 2026-12-29 — Windows sitesinin Metrics sekmesi (operatör, mockup onaylı)
+- Bütün örnekleri Windows sunucusu olan servis kendi düzenini alır: site → IIS → olaylar → runtime → sunucu → veritabanı. Kubernetes,
+  Linux ve karışık servislerde sekme değişmez. "Cluster'lar" bölümü bu düzende yoktur.
+- Site ve .NET grafikleri sunucuya süzülemez (veri sunucu taşımıyor); sunucu seçilince bölüm bunu yazar.
+- MCP: eski SSE adresi birden çok pod'da da çalışır, yanıt Redis ile akışın pod'una gider. Önerilen adres `/api/mcp` kalır.

@@ -335,6 +335,8 @@ const TITLE_KINDS = new Set(['exception_storm', 'exception_shared', 'exception_f
 const SELF_TITLE: [string, string][] = [['self-ingest-stall', 'ingest'], ['self-spool-depth', 'spool'], ['self-disk-eta', 'disk'], ['self-channel-broken', 'channel'], ['self-redis-evict', 'redis']];
 
 const ML_RULE_NAMES: Record<string, string> = { 'ML · anomali grubu': 'std.title.ml.group', 'ML · servis anomalisi': 'std.title.ml.svc' };
+// Go evaluator/iis_pool.go: aynı tür, iki sabit ad.
+const IIS_POOL_NAMES: Record<string, string> = { 'IIS uygulama havuzu durdu': 'iis_pool.stopped', 'IIS uygulama havuzu art arda çöküyor': 'iis_pool.crashes' };
 
 export function problemTitleView(p: { ruleName: string; ruleId?: string; metric?: string }, kind: string | undefined, lang: Lang = 'tr'): { text: string; orig: boolean } {
   const name = p.ruleName ?? '';
@@ -349,6 +351,7 @@ export function problemTitleView(p: { ruleName: string; ruleId?: string; metric?
   };
   let r: string | null;
   if (TITLE_KINDS.has(kind)) r = fill(kind);
+  else if (kind === 'iis_pool') r = IIS_POOL_NAMES[name] ? fill(IIS_POOL_NAMES[name]) : null;
   else if (kind === 'runtime.gc') return p.metric === 'runtime.jvm_gc_share' ? { text: fill('runtime.gc.share') ?? name, orig: false } : { text: name, orig: false };
   else if (kind === 'self') {
     const hit = SELF_TITLE.find(([pre]) => (p.ruleId ?? '').startsWith(pre));

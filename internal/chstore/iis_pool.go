@@ -23,16 +23,15 @@ func ParseIISPoolID(id string) (host, pool string, ok bool) {
 	return strings.Cut(rest, ":")
 }
 
-// iisPoolHeadline — SAF. Anahtar (HeadlineMsg) bilerek yok: katalog arayüzde,
-// eklenene kadar İngilizce arayüz bu metni "(TR)" işaretiyle gösterir.
-func iisPoolHeadline(p Problem) string {
+// iisPoolHeadline — SAF: Türkçe metin ve arayüz kataloğunun anahtarı.
+func iisPoolHeadline(p Problem) (string, *StdMsg) {
 	host, pool, _ := ParseIISPoolID(p.ID)
-	what := " havuzu durdu"
-	if p.Metric == IISPoolCrashesMetric {
-		what = " havuzu art arda çöküyor"
-	}
 	if host == IISPoolFleet {
-		return pool + " havuzu " + trNum(p.Value) + " sunucuda durdu ya da çöküyor"
+		return pool + " havuzu " + trNum(p.Value) + " sunucuda durdu ya da çöküyor", stdM("h.iisPools", "name", pool, "cNum", p.Value)
 	}
-	return subjectPrefix(host) + pool + what
+	sp := subjectPrefix(host)
+	if p.Metric == IISPoolCrashesMetric {
+		return sp + pool + " havuzu art arda çöküyor", stdM("h.iisPoolCrashes", "sp", sp, "name", pool)
+	}
+	return sp + pool + " havuzu durdu", stdM("h.iisPool", "sp", sp, "name", pool)
 }

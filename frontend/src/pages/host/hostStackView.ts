@@ -50,10 +50,20 @@ export function namedSeries(series: readonly SpanMetricSeries[], name: string): 
   return series.map(s => ({ ...s, groupKey: [name] }));
 }
 
+/** Alım, harita gövdeyi protobuf'un Go yapısı olarak yazar: {"values":[{"key":…,"value":{"Value":
+ *  {"StringValue":…}}}]} → düz nesne (Go: winevents.unwrap). Düz JSON olduğu gibi geçer. */
+function unwrapOtlp(v: unknown): unknown {
+  if (!v || typeof v !== 'object') return v;
+  const o = v as Record<string, unknown>;
+  if (o.Value && typeof o.Value === 'object') return unwrapOtlp(Object.values(o.Value)[0]);
+  if (!Array.isArray(o.values)) return v;
+  return Object.fromEntries(o.values.flatMap((x: { key?: unknown; value?: unknown } | null) => (typeof x?.key === 'string' ? [[x.key, unwrapOtlp(x.value)]] : [])));
+}
+
 /** Windows olayı: gövde JSON ise kaynak + mesaj, değilse gövdenin kendisi. */
 export function eventLine(row: Pick<LogRow, 'body' | 'attributes'>): { source: string; message: string } {
   try {
-    const b: unknown = JSON.parse(row.body);
+    const b = unwrapOtlp(JSON.parse(row.body));
     if (b && typeof b === 'object') {
       const o = b as Record<string, unknown>;
       const prov = o.provider;

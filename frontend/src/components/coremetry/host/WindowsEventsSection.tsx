@@ -21,6 +21,16 @@ import type { TimeRange, WindowsEvent, WindowsEvents } from '@/lib/types';
 const FIRST = 10;
 const MINUTE_MS = 60_000;
 
+/** Siteyi kesen son olay, sekmenin üstünde tek cümle. */
+export function WindowsIncidentLine({ text }: { text: string }) {
+  const lang = useLang();
+  return (
+    <p data-testid="svcwin-incident" className="mt-0 mb-3 text-[length:var(--fs-lg)]">
+      <strong className="text-(--err)">{text}</strong>{' '}<a href="#svc-events">{t('svcwin.ev.see', lang)}</a>
+    </p>
+  );
+}
+
 function EventRow({ e, service, range }: { e: WindowsEvent; service: string; range: TimeRange }) {
   const lang = useLang();
   const [open, setOpen] = useState(false);

@@ -913,7 +913,7 @@ func problemHeadline(p Problem, k stdKindInfo, im StdImpact) (string, *StdMsg) {
 		}
 		return subjectPrefix(host) + name + " servisi hatayla durdu", stdM("h.hostService", "sp", subjectPrefix(host), "name", name)
 	case "iis_pool":
-		return iisPoolHeadline(p), nil
+		return iisPoolHeadline(p)
 	case "monitor":
 		name := strings.TrimPrefix(p.RuleName, "Monitor: ")
 		if name == "" {

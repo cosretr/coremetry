@@ -44,7 +44,7 @@ const crit = (p: { severity: string }) => p.severity === 'critical';
 
 /** Kural adı arayüz dilinde (host listesi ve sayfası kural türünü id'den bilir). */
 export const hostProblemRule = (p: { id: string; rule: string }, lang: Lang): string =>
-  problemTitleView({ ruleName: p.rule }, p.id.startsWith('host-service:') ? 'host_service' : undefined, lang).text;
+  problemTitleView({ ruleName: p.rule }, p.id.startsWith('host-service:') ? 'host_service' : p.id.startsWith('iis-pool:') ? 'iis_pool' : undefined, lang).text;
 
 /** Açık problemlerin tek notu: adı ya da sayısı, bağlantısı, ipucunda kuralları. Boş liste → null.
  *  nameOnly: eşleşme yalnız pod adıyla; ipucu bunu söyler. */

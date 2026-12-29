@@ -885,6 +885,17 @@
   }
  },
  {
+  "field": "headline",
+  "tr": "web-01: Demo Web havuzu durdu",
+  "msg": {
+   "k": "h.iisPool",
+   "a": {
+    "name": "Demo Web",
+    "sp": "web-01: "
+   }
+  }
+ },
+ {
   "field": "evidence",
   "tr": "Tek ölçümde eşik aşıldı; log kayıtlarından.",
   "msg": {
@@ -896,6 +907,17 @@
   }
  },
  {
+  "field": "headline",
+  "tr": "web-01: Demo Web havuzu art arda çöküyor",
+  "msg": {
+   "k": "h.iisPoolCrashes",
+   "a": {
+    "name": "Demo Web",
+    "sp": "web-01: "
+   }
+  }
+ },
+ {
   "field": "impact",
   "tr": "değer 4 (eşik 4)",
   "msg": {
@@ -903,6 +925,17 @@
    "a": {
     "tNum": 4,
     "vNum": 4
+   }
+  }
+ },
+ {
+  "field": "headline",
+  "tr": "Demo Web havuzu 37 sunucuda durdu ya da çöküyor",
+  "msg": {
+   "k": "h.iisPools",
+   "a": {
+    "cNum": 37,
+    "name": "Demo Web"
    }
   }
  },

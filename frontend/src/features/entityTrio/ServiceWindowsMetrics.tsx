@@ -21,7 +21,7 @@ import { eventMarks, incidentLine } from '@/pages/service/windowsEvents';
 import { hostWindowClipped, serviceIIS, shownServers } from '@/pages/service/windowsMetrics';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { TimeRange } from '@/lib/types';
-import { WindowsEventsSection } from '@/components/coremetry/host/WindowsEventsSection';
+import { WindowsEventsSection, WindowsIncidentLine } from '@/components/coremetry/host/WindowsEventsSection';
 import { Card } from './frame';
 import { useS } from './i18n';
 import { ClosedDetailSections, DbStatements, useDetailSections } from './MetricsSections';
@@ -68,11 +68,7 @@ export default function ServiceWindowsMetrics({ service, hosts, site, range, fro
   const note = selected ? <SectionNote>{tr('notFiltered')}</SectionNote> : null;
   return (
     <>
-      {line && (
-        <p data-testid="svcwin-incident" className="mt-0 mb-3 text-[length:var(--fs-lg)]">
-          <strong className="text-(--err)">{line}</strong>{' '}<a href="#svc-events">{tr('ev.see')}</a>
-        </p>
-      )}
+      {line && <WindowsIncidentLine text={line} />}
       {hosts.length > 1 && <ServerFilter hosts={hosts} value={selected} onChange={h => setUrl({ server: h })} />}
       <section className="trio-card">
         <SectionHead id="svc-site" title={tr(iis?.pools.length || iis?.connections.length ? 'site' : 'requests')} />

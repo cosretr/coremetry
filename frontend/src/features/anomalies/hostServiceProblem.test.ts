@@ -36,5 +36,9 @@ describe('hostServiceProblem', () => {
     expect(hostProblemRule(p, 'tr')).toBe(p.rule);
     expect(hostProblemRule(p, 'en')).toBe('Windows service stopped with an error');
     expect(hostProblemRule({ id: 'x', rule: 'Kural' }, 'en')).toBe('Kural');
+    const pool = { id: 'iis-pool:web-01:Demo Web', rule: 'IIS uygulama havuzu durdu' };
+    expect(hostProblemRule(pool, 'tr')).toBe(pool.rule);
+    expect(hostProblemRule(pool, 'en')).toBe('IIS application pool stopped');
+    expect(hostProblemRule({ ...pool, rule: 'IIS uygulama havuzu art arda çöküyor' }, 'en')).toBe('IIS application pool keeps crashing');
   });
 });
