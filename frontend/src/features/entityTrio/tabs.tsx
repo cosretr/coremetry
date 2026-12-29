@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { SearchField } from '@/components/ui';
-import { useLang } from '@/lib/i18n';
+import { useLang, type Lang } from '@/lib/i18n';
 import { Time } from '@/lib/format/TimeLabel';
 import { absTime, clock, tsCompact } from '@/lib/format/time';
 import { count } from '@/lib/format/number';
@@ -224,7 +224,12 @@ export function useAnnotations(services: string[], from: number, to: number) {
   return { items, pending: qs.some(q => q.isPending) };
 }
 
+// Sunucu başlığı "çözüldü · <kural>" (annotation_routes.go); tür kimliği alert_resolved.
+export const changeTitle = (r: AnnotationItem, lang: Lang): string =>
+  lang !== 'tr' && r.kind === 'alert_resolved' ? r.title.replace(/^çözüldü · /, 'resolved · ') : r.title;
+
 export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pending: boolean }) {
+  const lang = useLang();
   const s = useS();
   const cols: ColumnDef<AnnotationItem>[] = [
     { id: 'time', label: s('col.time'), width: 140, sortValue: r => r.ts },
@@ -237,7 +242,7 @@ export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pendin
       sort={{ initial: { id: 'time', dir: 'desc' } }}
       state={pending ? { kind: 'loading' } : { kind: 'empty', message: `${s('ch.empty')} — ${s('ch.emptyBody')}` }}
       // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-      renderCell={(r, c) => c.id === 'time' ? <Time ns={r.ts} /> : c.id === 'title' ? r.title : c.id === 'svc' ? (r.service ?? '—') : r.kind} />
+      renderCell={(r, c) => c.id === 'time' ? <Time ns={r.ts} /> : c.id === 'title' ? changeTitle(r, lang) : c.id === 'svc' ? (r.service ?? '—') : r.kind} />
   );
 }
 

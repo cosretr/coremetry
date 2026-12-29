@@ -19532,3 +19532,10 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Java ile .NET Framework aynı servisteyse** yeni izleme açılmaz; önceden izlenen Java servisi olduğu gibi kalır. WinSW kendisi .NET olduğu için
   sayılmaz (program kimliğinden tanınır).
 - Yükseltme: listede zaten yazılı .NET Framework servisi izlemeye alınır (sürüm notuna yazılmalı). Eski ajana dönmeden önce `disable` gerekir.
+## 2026-12-29 — Stil katmanları birleşti (yeni tasarım dilim: CSS)
+- `sadeShell`, `sadeDetail`, `sadePages` ve `sadeThemes.css` kalktı. Kuralları `globals.css`in ilgili bölümlerine, `tokens.css`e,
+  `entityTrio.css`e ve `cosreChat.css`e yerleşti; ezildiği için hiç işlemeyen eski bildirimler silindi. Görünüm değişmedi.
+- **`sadeControls.css` bilerek katmansız kalır:** kalan kuralları Tailwind utility sınıflarını ya da daha özgül eski seçicileri
+  yener. `@layer legacy` içine alınırsa kaybederler. Kural taşınacaksa önce hesaplanan stil karşılaştırılır.
+- `coremetry/ColumnsMenu` tetik düğmesini kendi çizer; dört çağıranın kopyası kalktı. Diğer kolon seçiciler davranışça farklı
+  olduğu için ayrı durur.

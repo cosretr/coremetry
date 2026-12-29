@@ -1,0 +1,74 @@
+{
+  "preset-kafka-messaging": {
+    "intro": {
+      "tr": "**Messaging tier.** Spans where `messaging.system` is set. Producer and consumer kinds split via `kind`. The `messaging.destination` group-by surfaces hot topics (v0.9.567: bu anahtar iki semconv yazımını da birleştirir; tek yazıma bağlanmak filonun yarısını görünmez yapıyordu). Lag-by-consumer is best read from the broker's own metrics (kafka_consumergroup_lag) — wire those into the metric panels by name; they show up automatically when present.",
+      "en": "**Messaging tier.** Spans where `messaging.system` is set. Producer and consumer kinds split via `kind`. The `messaging.destination` group-by surfaces hot topics (the key merges both semconv spellings; tying the panel to one spelling would hide part of the fleet). Lag-by-consumer is best read from the broker's own metrics (kafka_consumergroup_lag) — wire those into the metric panels by name; they show up automatically when present."
+    }
+  },
+  "preset-dependencies": {
+    "description": {
+      "tr": "Bu servisler DIŞARIYA ne çağırıyor: bağımlılık başına hız, hata ve gecikme. Bir servis yavaşladığında sebebi çoğu zaman burada görünür.",
+      "en": "What these services call OUTBOUND: rate, errors and latency per dependency. When a service slows down, the cause often shows up here."
+    },
+    "intro": {
+      "tr": "**Giden bağımlılıklar.** Client ve producer span'leri, hedefe göre kırılmış. `peer` anahtarı üç kaynağı birleştirir (peer.service → server.address → net.peer.name), çünkü OTel javaagent `peer.service`'i varsayılan basmaz ve tek yazıma bağlanan paneller boş döner.\n\n**Bu bölüm boşsa** span'lerinizde üç kaynaktan hiçbiri yok demektir; aşağıdaki motor/RPC kırılımları yine çalışır (tipli kolonlardan gelirler). Kontrol: client span'lerde `peer.service`, `server.address`, `net.peer.name` attribute'larından hangisinin dolu olduğuna bakın.\n\nBir bağımlılığın P99'u sıçradığında, onu ÇAĞIRAN servisi [Services](/services) üzerinden bul; tam çağrı zincirini [Traces](/traces) gösterir. Veritabanı özelinde [Database Performance](/dashboards) daha derin.",
+      "en": "**Outbound dependencies.** Client and producer spans, broken down by target. The `peer` key merges three sources (peer.service → server.address → net.peer.name), because the OTel javaagent does not set `peer.service` by default and panels tied to a single spelling stay empty.\n\n**If this section is empty**, your spans carry none of the three sources; the engine/RPC breakdowns below still work (they come from typed columns). To check, look at which of the `peer.service`, `server.address` and `net.peer.name` attributes is set on client spans.\n\nWhen a dependency's P99 jumps, find the CALLING service in [Services](/services); [Traces](/traces) shows the full call chain. For databases, [Database Performance](/dashboards) goes deeper."
+    },
+    "row-kpi": {
+      "tr": "Giden trafik",
+      "en": "Outbound traffic"
+    },
+    "k-rate": {
+      "tr": "Çağrı/sn",
+      "en": "Calls/sec"
+    },
+    "k-err": {
+      "tr": "Hata oranı",
+      "en": "Error rate"
+    },
+    "row-peer": {
+      "tr": "Bağımlılık başına",
+      "en": "Per dependency"
+    },
+    "rate-peer": {
+      "tr": "Çağrı hızı — bağımlılığa göre",
+      "en": "Call rate — by dependency"
+    },
+    "err-peer": {
+      "tr": "Hata oranı (%) — bağımlılığa göre",
+      "en": "Error rate (%) — by dependency"
+    },
+    "p99-peer": {
+      "tr": "P99 — bağımlılığa göre",
+      "en": "P99 — by dependency"
+    },
+    "errcnt-peer": {
+      "tr": "Hata/sn — bağımlılığa göre",
+      "en": "Errors/sec — by dependency"
+    },
+    "row-caller": {
+      "tr": "Kim çağırıyor",
+      "en": "Who is calling"
+    },
+    "rate-caller": {
+      "tr": "Giden çağrı hızı — çağıran servise göre",
+      "en": "Outbound call rate — by calling service"
+    },
+    "p99-caller": {
+      "tr": "Giden P99 — çağıran servise göre",
+      "en": "Outbound P99 — by calling service"
+    },
+    "row-kind": {
+      "tr": "Bağımlılık türü",
+      "en": "Dependency type"
+    },
+    "p99-dbsys": {
+      "tr": "P99 — veritabanı motoruna göre",
+      "en": "P99 — by database engine"
+    },
+    "p99-rpc": {
+      "tr": "P99 — RPC metoduna göre",
+      "en": "P99 — by RPC method"
+    }
+  }
+}

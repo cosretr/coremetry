@@ -46,6 +46,7 @@ import { explainQuery } from '@/lib/metricsExplorer/explain';
 import { useContentWidth } from '@/lib/useContentWidth';
 import { LazyMount } from '@/components/LazyMount';
 import { histogramResultToHeatmap } from '@/components/dashboard/histogramHeatmap';
+import { serverText } from '@/lib/serverText';
 
 export interface QueryTabProps {
   model: MxModel;
@@ -178,7 +179,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
           loading: heat.isLoading,
           data: heat.data ? histogramResultToHeatmap(heat.data, firstQ.unit) : heat.isSuccess ? null : undefined,
           error: heat.error ? (heat.error instanceof Error ? heat.error.message : String(heat.error)) : null,
-          note: heat.data?.note ?? null,
+          note: serverText(heat.data?.note, heat.data?.meta?.noteMsg, lang) ?? null,
         };
 
   const switchToBucket = (name: string) => {
@@ -229,7 +230,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
         <span className="font-sans text-[10px] uppercase text-muted-foreground">{t('mx.x.scopeWord', lang)}</span>{scopeLabel} = {cluster}
         <Button type="button" variant="ghost" size="icon-xs" className="size-4" aria-label={t('mx.x.scopeRemove', lang)} onClick={() => set({ scopeOff: true })}>✕</Button>
       </span>
-    ) : <span className="text-xs text-muted-foreground">{tf('mx.x.scopeNA', lang, { r: caps?.clusterScope.reason || t('mx.x.srcNoSupport', lang) })}</span>
+    ) : <span className="text-xs text-muted-foreground">{tf('mx.x.scopeNA', lang, { r: serverText(caps?.clusterScope.reason, caps?.clusterScope.reasonMsg, lang) || t('mx.x.srcNoSupport', lang) })}</span>
   ) : null;
 
   const share = () => {
@@ -317,7 +318,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
 
       <ResultPanel model={model} results={results} stepSec={plan.stepSec}
         onModel={p => set(p)} heatmap={heatmap} onSwitchToBucket={switchToBucket}
-        traceReason={model.mode === 'code' ? (caps?.features.queryTrace?.reason ?? t('mx.x.noTrace', lang)) : undefined}
+        traceReason={model.mode === 'code' ? (serverText(caps?.features.queryTrace?.reason, caps?.features.queryTrace?.reasonMsg, lang) ?? t('mx.x.noTrace', lang)) : undefined}
         sourceOverride={plan.src === 'thanos' ? `Thanos · ${cluster}` : caps ? sourceLabel(caps.source) : undefined}
         emptyHint={model.mode === 'code' ? t('mx.x.hintCode', lang) : t('mx.x.hintBuild', lang)}
         logScale={chart.mlog} threshold={chart.mthr} regions={regions}

@@ -125,11 +125,8 @@ describe('D3 — tek #content', () => {
   it('.page-body globals.css\'te #content ile aynı kuralı paylaşıyor', () => {
     const css = readLegacyCss();
     expect(css).toMatch(/#content, \.page-body \{[^}]*flex: 1[^}]*overflow: auto/);
-    // v0.10.933 — yoğunluk 4 → 3 basamak (spacious kalktı, lib/density.ts).
-    for (const d of ['compact', 'dense']) {
-      expect(css, `[data-density="${d}"] .page-body padding kuralı eksik`)
-        .toContain(`[data-density="${d}"] .page-body`);
-    }
+    // Yoğunluk sayfa dolgusunu değiştirmez (yeni tasarımda hiç işlemiyordu); telefonda ikisi birlikte daralır.
+    expect(css).toMatch(/\n {2}#content, \.page-body \{ padding: 14px 16px 32px; \}/);
   });
 
   // PageControls `--controls-h`i host'a yazıyor. `.page-body` host

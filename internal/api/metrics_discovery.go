@@ -215,7 +215,11 @@ func vmAPIMissing(base, api string, err error, now time.Time) bool {
 }
 
 func unsupportedBody(reason string) map[string]any {
-	return map[string]any{"supported": false, "reason": reason}
+	b := map[string]any{"supported": false, "reason": reason}
+	if m := serverTextMsg(reason); m != nil {
+		b["reasonMsg"] = m
+	}
+	return b
 }
 
 func vmMissingReason(api string) string {

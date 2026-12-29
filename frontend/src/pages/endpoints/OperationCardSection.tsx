@@ -5,7 +5,8 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps,
 } from '@/components/ui/DataTable';
 import { useOperationCard } from '@/lib/queries';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
+import { serverText } from '@/lib/serverText';
 import { fmtNum, fmtMs, fmtPct } from '@/lib/utils';
 import { traceHref } from '@/lib/traceHref';
 import type { OpCallEdge } from '@/lib/types';
@@ -41,6 +42,7 @@ export function OperationCardSection({ refObj, entry, from, to, env, cluster, me
   method?: string;
 }) {
   const tr = useT();
+  const lang = useLang();
   const params = useMemo(() => ({
     service: refObj.service, path: refObj.path, from, to,
     ...(refObj.sig ? { sig: '1' as const } : {}),
@@ -76,7 +78,7 @@ export function OperationCardSection({ refObj, entry, from, to, env, cluster, me
   const tableState: Omit<DataTableStateProps<OpCallEdge>, 'dt'> =
     q.isPending ? { kind: 'loading' }
     : q.isError ? { kind: 'error', message: tr('endpoint.opcard.error') }
-    : !tree ? { kind: 'error', message: d?.treeError || tr('endpoint.opcard.error') }
+    : !tree ? { kind: 'error', message: serverText(d?.treeError, d?.treeErrorMsg, lang) || tr('endpoint.opcard.error') }
     : tree.sampledTraces === 0 ? { kind: 'empty', message: tr('endpoint.opcard.noSample') }
     : { kind: 'empty', message: tr('endpoint.opcard.empty') };
 
@@ -157,7 +159,7 @@ export function OperationCardSection({ refObj, entry, from, to, env, cluster, me
                 {tr('endpoint.opcard.window')}: {windowEdgesLine(tree.windowEdges, fmtNum)}
               </div>
             )}
-            {d?.windowEdgesNote && <div>{d.windowEdgesNote}</div>}
+            {d?.windowEdgesNote && <div>{serverText(d.windowEdgesNote, d.windowEdgesNoteMsg, lang)}</div>}
           </div>
         )}
         {/* v0.10.1506 — R4 kod yarısı: "Kod" açılır bölümü (açılınca code=1). */}

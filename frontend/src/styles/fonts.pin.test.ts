@@ -58,7 +58,7 @@ describe('yazı tipleri', () => {
     const g = read('src/styles/globals.css');
     expect(g).toContain("--font-mono: 'JetBrains Mono Variable', var(--font-mono-fallback);");
     expect(g).toContain("--font-sans: 'Inter Variable', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;");
-    expect(g).toMatch(/body \{\n {2}background: var\(--bg0\); color: var\(--text\);\n {2}font: 13px\/1\.5 var\(--font-sans\);/);
+    expect(g).toMatch(/body \{\n {2}background: var\(--frame\); color: var\(--text\);\n {2}font: 13px\/1\.5 var\(--font-sans\);/);
     // v0.10.1623 — redhat yazı tipini geri çekmez: tema bloğunda font token'ı yok,
     // yerel Red Hat Text kuralı (body / .tip) yok.
     const redhat = /\[data-theme="redhat"\] \{([\s\S]*?)\n\}/.exec(g)![1];

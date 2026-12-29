@@ -47,6 +47,7 @@ type operationCardCodeDTO struct {
 	// "search-off".
 	Outcome   string                     `json:"outcome"`
 	Reason    string                     `json:"reason,omitempty"`
+	ReasonMsg *chstore.StdMsg            `json:"reasonMsg,omitempty"` // server_text.go
 	Repo      string                     `json:"repo,omitempty"`
 	Branch    string                     `json:"branch,omitempty"`
 	Source    string                     `json:"source,omitempty"` // pin | convention
@@ -60,7 +61,14 @@ type operationCardCodeDTO struct {
 	Stats     opCardCodeStats            `json:"stats"`
 	// Usages — v0.10.1509 "Bu metodu kim kullanıyor?" (ref: araması, yalnız
 	// konum, "olası"); giriş metodu bulunamadıysa null.
-	Usages *devops.MethodUsages `json:"usages"`
+	Usages *opCardUsagesDTO `json:"usages"`
+}
+
+// opCardUsagesDTO — devops sonucu + gerekçenin metin anahtarı (devops paketi
+// chstore'u görmez; anahtar burada eklenir).
+type opCardUsagesDTO struct {
+	devops.MethodUsages
+	ReasonMsg *chstore.StdMsg `json:"reasonMsg,omitempty"`
 }
 
 type opCardCodeStats struct {
@@ -74,7 +82,7 @@ const opCardSearchOff = "search-off"
 // newOperationCardCodeDTO — boş ama nil-dilimsiz DTO (FE .map()).
 func newOperationCardCodeDTO(outcome, reason string) *operationCardCodeDTO {
 	return &operationCardCodeDTO{
-		Outcome: outcome, Reason: reason,
+		Outcome: outcome, Reason: reason, ReasonMsg: serverTextMsg(reason),
 		Request: []devops.DTOField{}, Response: []devops.DTOField{}, CallSites: []devops.CallSite{},
 	}
 }
@@ -189,7 +197,7 @@ func buildOperationCardCode(ctx context.Context, dv *devops.Service, meta opCard
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		d.Usages = &u
+		d.Usages = &opCardUsagesDTO{MethodUsages: u, ReasonMsg: serverTextMsg(u.Reason)}
 	}
 	return d, nil
 }

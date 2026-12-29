@@ -19,6 +19,7 @@ import type { DashboardEditor, DashboardSummary } from '@/lib/types';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { agoLang, t, tf, useLang, type Lang } from '@/lib/i18n';
+import { seedDescription } from '@/lib/dashboardSeedText';
 
 // STAR_PAGE (v0.9.780) — yıldızlar saved_views'te yaşıyor, YENİ ŞEMA YOK
 // (CLAUDE.md: kullanıcı-kaydı state için saved_views). Satır başına
@@ -304,7 +305,7 @@ export default function DashboardsPage() {
                 );
                 case 'name': return <span className="cell-strong">{d.name}</span>;
                 case 'tags': return <span title={(d.tags ?? []).join(', ') || undefined}><TagBadges tags={d.tags} /></span>;
-                case 'description': return d.description || <span className="cell-empty">—</span>;
+                case 'description': return seedDescription(d, lang) || <span className="cell-empty">—</span>;
                 case 'panels': return d.panelCount ?? <span className="cell-empty">—</span>;
                 case 'editor': {
                   const e = editors.get(d.id);

@@ -211,5 +211,5 @@ func classifyPromQLEvalErr(err error) error {
 func writePromQLError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	_ = json.NewEncoder(w).Encode(errorBody(msg))
 }

@@ -34,7 +34,7 @@ export const PAGE_SIZE = 50;
 // kaynağında yalnız Last seen (CH o sütunu sıralayamaz, metrik arka ucu gerekmez); diğerleri /api/services.
 // 2026-12-18 — Problem sütunu da iki kaynakta o uçtan (sıra Go'da, services_problem_sort.go).
 export const SPAN_FLEET_SORT_COLS = new Set(['lastSeen', 'problems']);
-type ServicesPageResp = { services: Service[]; hasMore: boolean; total?: number } & Partial<Pick<ServicesMetricRankPage, 'ranked' | 'metricRanked' | 'notes'>>;
+type ServicesPageResp = { services: Service[]; hasMore: boolean; total?: number } & Partial<Pick<ServicesMetricRankPage, 'ranked' | 'metricRanked' | 'notes' | 'notesMsgs'>>;
 function servicesPageFetch(fleetSort: boolean): (r: RangeParams, o: ServicesPageOpts) => Promise<ServicesPageResp> {
   return fleetSort ? api.servicesMetricRank : api.servicesPage;
 }
@@ -237,7 +237,7 @@ export function useServicesPage(
       setRefreshing(false);
       setHasMore(resp?.hasMore ?? false);
       setTotal(resp?.total ?? null);
-      setRank(rankByMetric && resp ? { ranked: !!resp.ranked, metricRanked: resp.metricRanked ?? 0, notes: resp.notes } : null);
+      setRank(rankByMetric && resp ? { ranked: !!resp.ranked, metricRanked: resp.metricRanked ?? 0, notes: resp.notes, notesMsgs: resp.notesMsgs } : null);
       const names = (resp?.services ?? []).map(s => s.name);
       // Span sparkline MV'sinde env boyutu yok: env süzgecinde istenmez (alt şerit nedenini söyler).
       if (names.length > 0 && !env) {

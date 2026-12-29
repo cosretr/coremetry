@@ -111,6 +111,7 @@ type servicesMetricRankResponse struct {
 	WindowS      int                      `json:"windowSec"`
 	Queries      int                      `json:"queries"`
 	Notes        []string                 `json:"notes,omitempty"`
+	NotesMsgs    []*chstore.StdMsg        `json:"notesMsgs,omitempty"`  // server_text.go
 	MetricOnly   int                      `json:"metricOnly,omitempty"` // v0.10.2451 — listeye eklenen metrik-yalnız servis sayısı
 }
 
@@ -490,7 +491,7 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 					page, resp.HasMore, resp.Total = s.servicesPageWithServers(ctx, page, hasMore, serverQ)
 					page = append([]chstore.ServiceSummary(nil), page...)
 					s.enrichServicesMetricRankPage(ctx, page, compare, useMV, since, from, to, cluster, env, namespace)
-					resp.Services = page
+					resp.Services, resp.NotesMsgs = page, serverTextMsgs(resp.Notes)
 					return resp, nil
 				}
 				resp.Notes = append(resp.Notes, fmt.Sprintf("%d'den fazla serviste açık Problem var — Problem sırası yapılmadı, sıra örneklenmiş span değerinden", servicesProblemSortMax))
@@ -569,7 +570,7 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 		}
 		page = append([]chstore.ServiceSummary(nil), page...) // önbellekteki evreni değiştirme
 		s.enrichServicesMetricRankPage(ctx, page, compare, useMV, since, from, to, cluster, env, namespace)
-		resp.Services = page
+		resp.Services, resp.NotesMsgs = page, serverTextMsgs(resp.Notes)
 		return resp, nil
 	})
 }

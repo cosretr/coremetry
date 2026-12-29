@@ -83,7 +83,7 @@ export function readTableMetrics(table: Element, padX: number, fontsV: number): 
   if (typeof getComputedStyle === 'undefined') return { ...FALLBACK_METRICS, padX, fontsV };
   const cs = getComputedStyle(table);
   const size = parseFloat(cs.fontSize);
-  // Sade kart hücre boşluğunu kendisi bildirir (styles/sadeShell.css); yoksa yoğunluk değeri.
+  // Sade kart hücre boşluğunu kendisi bildirir (styles/sadeControls.css); yoksa yoğunluk değeri.
   const ownPad = parseFloat(cs.getPropertyValue('--cell-pad-x'));
   const mono = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim();
   return {

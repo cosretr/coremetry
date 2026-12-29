@@ -162,6 +162,9 @@ type operationCardPayload struct {
 	// Tree — trace yarısı; okunamazsa null + TreeError.
 	Tree      *chstore.OpCallTree `json:"tree"`
 	TreeError string              `json:"treeError,omitempty"`
+	// …Msg — metin anahtarı (server_text.go), EK alan.
+	TreeErrorMsg       *chstore.StdMsg `json:"treeErrorMsg,omitempty"`
+	WindowEdgesNoteMsg *chstore.StdMsg `json:"windowEdgesNoteMsg,omitempty"`
 	// WindowEdgesNote — pencere sayısı neden yok (şekil kipi / okuma hatası).
 	WindowEdgesNote string `json:"windowEdgesNote,omitempty"`
 	// Code — kod yarısı (v0.10.1506, R4; operation_card_code.go): yalnız
@@ -179,6 +182,15 @@ type operationCardReader interface {
 // yukarı döner (önbelleğe yazılmasın, writeErr 499); diğer hatalar bölüm
 // notuna düşer.
 func buildOperationCard(ctx context.Context, rd operationCardReader, p operationCardParams) (*operationCardPayload, error) {
+	out, err := operationCardTrace(ctx, rd, p)
+	if out != nil {
+		out.TreeErrorMsg, out.WindowEdgesNoteMsg = serverTextMsg(out.TreeError), serverTextMsg(out.WindowEdgesNote)
+	}
+	return out, err
+}
+
+// operationCardTrace — kartın trace yarısı, metin anahtarları olmadan.
+func operationCardTrace(ctx context.Context, rd operationCardReader, p operationCardParams) (*operationCardPayload, error) {
 	out := &operationCardPayload{
 		Service: p.Service, Path: p.Path, Sig: p.Sig, Entry: p.Entry,
 		FromNs: p.From.UnixNano(), ToNs: p.To.UnixNano(), WindowClamped: p.Clamped,

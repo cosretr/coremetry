@@ -56,15 +56,16 @@ const (
 
 // metricMeta — see the file header for every field's provenance.
 type metricMeta struct {
-	Source      string `json:"source"`
-	Executed    string `json:"executed,omitempty"`
-	TookMs      int64  `json:"tookMs"`
-	SeriesTotal *int   `json:"seriesTotal,omitempty"`
-	SeriesShown int    `json:"seriesShown"`
-	Truncated   bool   `json:"truncated"`
-	Partial     bool   `json:"partial"`
-	StepSec     int    `json:"stepSec,omitempty"`
-	Note        string `json:"note,omitempty"`
+	Source      string          `json:"source"`
+	Executed    string          `json:"executed,omitempty"`
+	TookMs      int64           `json:"tookMs"`
+	SeriesTotal *int            `json:"seriesTotal,omitempty"`
+	SeriesShown int             `json:"seriesShown"`
+	Truncated   bool            `json:"truncated"`
+	Partial     bool            `json:"partial"`
+	StepSec     int             `json:"stepSec,omitempty"`
+	Note        string          `json:"note,omitempty"`
+	NoteMsg     *chstore.StdMsg `json:"noteMsg,omitempty"` // server_text.go
 	// Limit + Rank — v0.10.1838: the server-side top-N that produced this
 	// body (metric_topn.go); omitted when the request did not opt in.
 	Limit int    `json:"limit,omitempty"`
@@ -102,6 +103,7 @@ func buildMetricMeta(srcName string, recs []vmetrics.ResultRecord, took time.Dur
 		TookMs:      took.Milliseconds(),
 		SeriesShown: shown,
 		Note:        note,
+		NoteMsg:     serverTextMsg(note),
 	}
 	if srcName != metricSourceVM {
 		m.Executed = ch.Executed

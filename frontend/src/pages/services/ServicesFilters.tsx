@@ -17,7 +17,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-sel
 import { Input } from '@/components/shadcn/input';
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { teamOptionsCI } from '@/lib/teamOptions';
-import { tf, useLang, useT } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import type { useServicesPage } from './useServicesPage';
 
 type FilterState = Pick<ReturnType<typeof useServicesPage>,
@@ -31,7 +31,6 @@ type ServicesSlots = Pick<ListPageProps,
 // teknoloji menüsünün açıklığı korunur.
 export function useServicesFilters(p: FilterState): ServicesSlots {
   const tn = useT();
-  const lang = useLang();
   const { uf, setUf, apply, reset } = p;
   // Takım seçenekleri katalogdan, büyük/küçük harf duyarsız tekil.
   const ownerTeamOptions = useMemo(
@@ -182,13 +181,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
           onClick={() => { if (!locked) p.setCompare(!p.compare); }}>
           {tn('services.f.compare')}
         </ShButton>
-        <ColumnsMenu source={p.dt}>
-          {n => (
-            <ShButton variant="secondary" size="xs" aria-haspopup="menu">
-              {n > 0 ? tf('columnsMenu.triggerHidden', lang, { n }) : tn('columnsMenu.trigger')} ▾
-            </ShButton>
-          )}
-        </ColumnsMenu>
+        <ColumnsMenu source={p.dt} />
       </>
     ),
   };
