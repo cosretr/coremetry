@@ -72,7 +72,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
     // (servis rozeti → başlık; v0.10.1526 — "Service ismi POST yan yana").
     const headline = trace.indexOf('<div className="trace-hdr__headline">', ident);
     const order = ['<nav className="crumbs trace-hdr__crumbs"', '<div className="trace-hdr__headline">',
-      '<SvcBadge name={root.serviceName} />', '<h2 className="trace-hdr__title"'].map(n => trace.indexOf(n, ident));
+      '<SvcBadge name={root.serviceName}', '<h2 className="trace-hdr__title"'].map(n => trace.indexOf(n, ident));
     for (const i of order) { expect(i).toBeGreaterThan(ident); expect(i).toBeLessThan(meas); }
     for (let k = 1; k < order.length; k++) expect(order[k]).toBeGreaterThan(order[k - 1]);
     // Headline'da YALNIZ rozet + başlık: headline </div>'i başlıktan hemen sonra kapanır.
@@ -243,7 +243,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
 
   it('kiosk — aynı küme; id ve kaynak rozetleri solda', () => {
     const r = clusterRange(kiosk);
-    for (const n of ['<SvcBadge name={root.serviceName} />', '<span className="badge b-err">ERROR</span>',
+    for (const n of ['<SvcBadge name={root.serviceName}', '<span className="badge b-err">ERROR</span>',
       'error span{errSpans', '<code className="trace-kiosk__id">', "bundle.source === 'tempo'", 'bundle.spanCapped']) {
       expectBefore(kiosk, n, r);
     }

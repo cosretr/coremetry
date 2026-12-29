@@ -90,7 +90,8 @@ const COLS = (lang: Lang): ColumnDef<WorkloadRollout>[] => [
   // yazılabilir") — namespace Workload hücresinin soluk eki değil, kendi
   // kolonu: ayrı genişletilir (genişlik storageKey'de kalıcı). v0.10.1267 —
   // sıralanabilir, ama SUNUCUDA (ORDER BY namespace, started_at DESC … LIMIT).
-  { id: 'namespace', label: 'Namespace', width: 190, minWidth: 120, priority: 1, sortValue: r => r.namespace, naturalDir: 'asc' },
+  // Öncelik 2: telefonda (tabanlar 428 px > 356) Workload'u sıfıra ezmek yerine "+N sütun"a geçer.
+  { id: 'namespace', label: 'Namespace', width: 190, minWidth: 120, priority: 2, sortValue: r => r.namespace, naturalDir: 'asc' },
   // v0.10.565 (operatör-raporlu): cluster adı Workload hücresinin SONUNDA
   // soluk ek olarak duruyordu ve 300px kolonda ellipsis'e kurban gidiyordu
   // ("workload · ns · c…"). Kendi kolonu: her zaman okunur, ayrı

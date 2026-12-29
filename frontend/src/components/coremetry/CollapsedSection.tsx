@@ -1,3 +1,4 @@
+import { enTerms } from '@/lib/enTerms';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/shadcn/collapsible';
@@ -43,7 +44,7 @@ export function CollapsedSection({ id, title, summary, source, badges, meta, act
         <CollapsibleTrigger asChild>
           <Button variant="ghost" size="xs" className="-ml-2 uppercase tracking-[.6px]">
             <ChevronRight aria-hidden="true" className={open ? 'rotate-90 transition-transform' : 'transition-transform'} />
-            <span className="sec-head__title">{title}</span>
+            <span className="sec-head__title">{enTerms(title)}</span>
           </Button>
         </CollapsibleTrigger>
         {open ? (

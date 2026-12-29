@@ -1,3 +1,4 @@
+import { enTerms } from '@/lib/enTerms';
 import type { ReactNode } from 'react';
 import { t, useLang } from '@/lib/i18n';
 
@@ -30,7 +31,7 @@ export function SectionHead({ id, title, titleLang, source, badges, meta, action
   const lang = useLang();
   const head = (
     <div className="dtl-sech sec-head" id={id}>
-      <span className="sec-head__title" lang={titleLang}>{title}</span>
+      <span className="sec-head__title" lang={titleLang}>{enTerms(title)}</span>
       {source && <span className="badge b-gray sec-head__src" title={t('ui.t.sourceSectionReads', lang)}>{source}</span>}
       {badges}
       <span className="sec-head__rule" aria-hidden="true" />

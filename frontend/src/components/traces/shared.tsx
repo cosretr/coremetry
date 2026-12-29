@@ -18,18 +18,22 @@ import { useThemeTick } from '@/lib/useThemeTick';
 export const svcColor = (name: string): string => seriesColor(name || 'unknown');
 
 // useTraceSvcColors — tek trace içinde servis → renk, çakışmasız. Şerit, lejant ve
-// satırlar aynı haritayı okumalı: servis kümesi trace'in tamamından verilir.
-export function useTraceSvcColors(spans: readonly { serviceName: string }[], services?: readonly { service: string }[]): ReadonlyMap<string, string> {
+// satırlar ve servis hapı aynı haritayı okumalı: sayfa bir kez kurar, hepsine verir.
+// `keep`: sayfanın haritası; sonradan yüklenen span'ler onun renklerini değiştirmez.
+export function useTraceSvcColors(
+  spans: readonly { serviceName: string }[] | null | undefined,
+  services?: readonly { service: string }[],
+  keep?: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
   const tick = useThemeTick();
   return useMemo(() => {
     void tick;
-    return distinctColors([...(services ?? []).map(s => s.service), ...spans.map(s => s.serviceName)].map(n => n || 'unknown'));
-  }, [spans, services, tick]);
+    return distinctColors([...(services ?? []).map(s => s.service), ...(spans ?? []).map(s => s.serviceName)].map(n => n || 'unknown'), undefined, keep);
+  }, [spans, services, keep, tick]);
 }
 
-// svcBadgeBg — a faint, theme-safe tint of the service hue for badge fills.
-export const svcBadgeBg = (name: string): string =>
-  `color-mix(in srgb, ${svcColor(name)} 16%, transparent)`;
+// svcColorIn — haritadaki renk; haritada yoksa ürün genelindeki renk.
+export const svcColorIn = (m: ReadonlyMap<string, string>, name: string): string => m.get(name || 'unknown') ?? svcColor(name);
 
 // durColor — duration → token colour. Errors are always red; otherwise a
 // neutral/amber/red ramp by absolute latency: sub-400ms NEUTRAL (v0.10.922 (sade palet adım 1), K5 —
@@ -54,15 +58,17 @@ export function fmtDur(ms: number): string {
 // verilince AYNI hap gerçek bir <Link> olur (yeni sekme çalışır; spaLinks),
 // kutu düğme (`a.sec`) değil. `title` tam bağlamı taşır (örn. küme / ns /
 // workload); verilmezse ad. Rollouts Workload hücresi + çekmece servisleri.
-export function SvcBadge({ name, to, title }: { name: string; to?: string; title?: string }) {
+// `color`: trace sayfasında şelalenin haritasından gelen renk (svcColorIn).
+export function SvcBadge({ name, to, title, color }: { name: string; to?: string; title?: string; color?: string }) {
+  const hue = color ?? svcColor(name);
   const label = name || 'unknown';
   const style: CSSProperties = {
     fontSize: 11,
     padding: '1px 7px',
     borderRadius: 4,
     fontFamily: 'var(--font-mono)',
-    background: svcBadgeBg(name),
-    color: svcColor(name),
+    background: `color-mix(in srgb, ${hue} 16%, transparent)`, // faint, theme-safe tint
+    color: hue,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',

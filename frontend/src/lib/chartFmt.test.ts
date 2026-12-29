@@ -257,6 +257,18 @@ describe('distinctColors (S18): trace içinde renk çakışması yok', () => {
       for (const c of m.values()) expect(c).toMatch(/^#[0-9a-f]{6}$/i);
     }
   });
+  it('24 servisten sonra da çakışma yok (40, 120)', () => {
+    const many = Array.from({ length: 120 }, (_, i) => `svc-${i}`);
+    for (const theme of ['light', 'dark'] as const) for (const n of [25, 40, 120]) {
+      expect(new Set(distinctColors(many.slice(0, n), theme).values()).size).toBe(n);
+    }
+  });
+  it('keep: verilmiş renkler değişmez, sonradan gelen ad onlara çakışmaz', () => {
+    const first = distinctColors(names.slice(10), 'light');
+    const all = distinctColors(names, 'light', first);
+    for (const [n, c] of first) expect(all.get(n)).toBe(c);
+    expect(new Set(all.values()).size).toBe(names.length);
+  });
   it('çakışmayan ad ürün genelindeki rengini korur; sıra ve tekrar etkisiz', () => {
     expect(distinctColors(['ledger']).get('ledger')).toBe(seriesColor('ledger'));
     expect([...distinctColors(['b', 'a', 'b'])]).toEqual([...distinctColors(['a', 'b'])]);

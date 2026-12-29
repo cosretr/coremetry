@@ -22,8 +22,10 @@ import { t, useLang, tf } from '@/lib/i18n';
 // süzülür — EK İSTEK YOK). SpanDetail.tsx bilerek kullanılmadı: sayfa
 // linkleri, AI Explain ve 5 ayrı fetch taşıyor; kiosk bunların hiçbirini
 // çizmez. Esc ile kapanır (TraceKiosk useEscLayer).
-export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose }: {
+export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose, svcColor }: {
   span: SpanRow;
+  /** Servis hapının rengi: şelaledeki çubukla aynı. */
+  svcColor?: string;
   traceStartNs: number;
   logs: LogRow[];
   eventRows: LogRow[];
@@ -45,7 +47,7 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose }:
   return (
     <section className="kiosk-span" aria-label={t('ui.t.spanDetails', lang)}>
       <div className="kiosk-span__head">
-        <SvcBadge name={span.serviceName} />
+        <SvcBadge name={span.serviceName} color={svcColor} />
         <span className="kiosk-span__name" title={span.name}>{displaySpanName(span)}</span>
         {/* v0.10.929 (K5) — SpanDetail / TraceKiosk ile aynı kural: renk ve rozet
             yalnız sapmada (ERROR); sağlıklı span'de kelime (ok/unset) sr-only —

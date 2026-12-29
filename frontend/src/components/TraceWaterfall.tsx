@@ -113,8 +113,7 @@ function categoryOf(s: SpanRow): SpanCategory | null {
 // delege yerinde kalıyor, kanonik renk hâlâ svcColor.)
 // Trace içinde çakışma yok: renk useTraceSvcColors haritasından (S18);
 // `svcColors` verilmezse bileşen kendi span'lerinden kurar.
-import { svcColor, useTraceSvcColors } from './traces/shared';
-const colorIn = (m: ReadonlyMap<string, string>, name: string) => m.get(name || 'unknown') ?? svcColor(name);
+import { svcColorIn, useTraceSvcColors } from './traces/shared';
 
 // TraceServiceBreakdown — per-service SELF-time share of the trace
 // (span duration minus the sum of its direct children, clamped to 0),
@@ -122,8 +121,10 @@ const colorIn = (m: ReadonlyMap<string, string>, name: string) => m.get(name || 
 // trace-summary pattern: "stripe-api ate 83% of these 4.8s" at a
 // glance. Colours come from the same service map the waterfall
 // stripes use so the strip and the rows read as one palette.
-export function TraceServiceBreakdown({ spans, services, active, onPick }: {
+export function TraceServiceBreakdown({ spans, services, active, onPick, svcColors }: {
   spans: SpanRow[]; services?: TraceServiceSummary[];
+  /** Servis → renk (useTraceSvcColors); sayfanın haritası, hap ve şelale ile aynı. */
+  svcColors?: ReadonlyMap<string, string>;
   /** v0.10.1556 — seçili (odaktaki) servis; onPick verilirse lejant çip olur. */
   active?: string | null;
   /** v0.10.1556 — servise tık: o servisin span'lerine git (aynı servise ikinci tık kapatır). */
@@ -131,7 +132,8 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
 }) {
   const [showAll, setShowAll] = useState(false);
   const lang = useLang();
-  const colors = useTraceSvcColors(spans, services);
+  const ownColors = useTraceSvcColors(spans, services);
+  const colors = svcColors ?? ownColors;
   const breakdown = useMemo(() => {
     // v0.10.276 — sunucu özeti varsa (aralık birleşimli öz süre) onu kullan;
     // naif çocuk-toplamı yalnız analysis'siz çağıranlar (Public/Compare) için.
@@ -163,7 +165,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
       <div className="wf-svcbreak" role="img" aria-label={t('wf.selfShare', lang)}>
         {breakdown.map(b => (
           <i key={b.svc}
-             style={{ width: `${b.pct}%`, background: colorIn(colors, b.svc) }}
+             style={{ width: `${b.pct}%`, background: svcColorIn(colors, b.svc) }}
              title={`${b.svc} — ${fmtNs(b.ns)} self time (${b.pct.toFixed(b.pct < 1 ? 1 : 0)}%)`} />
         ))}
       </div>
@@ -175,7 +177,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
             <Chip key={b.svc} size="xs" pill active={active === b.svc}
               title={active === b.svc ? tf('wf.unfocusSvc', lang, { s: b.svc }) : tf('wf.focusSvc', lang, { s: b.svc })}
               onClick={() => onPick(active === b.svc ? null : b.svc)}>
-              <span className="sw" style={{ background: colorIn(colors, b.svc) }} />
+              <span className="sw" style={{ background: svcColorIn(colors, b.svc) }} />
               {b.svc} <span className="ms">{fmtNs(b.ns)} · {b.pct.toFixed(b.pct < 1 ? 1 : 0)}%</span>
             </Chip>
           ))}
@@ -192,7 +194,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
       <div className="wf-svcbreak-legend">
         {breakdown.slice(0, 5).map(b => (
           <span className="it" key={b.svc}>
-            <span className="sw" style={{ background: colorIn(colors, b.svc) }} />
+            <span className="sw" style={{ background: svcColorIn(colors, b.svc) }} />
             {b.svc} <span className="ms">{fmtNs(b.ns)} · {b.pct.toFixed(b.pct < 1 ? 1 : 0)}%</span>
           </span>
         ))}
@@ -643,7 +645,7 @@ export function TraceWaterfall({
   // marks the error/critical path.
   const ownColors = useTraceSvcColors(spans, analysis?.services);
   const colors = svcColors ?? ownColors;
-  const colorFor = (s: SpanRow) => colorIn(colors, s.serviceName);
+  const colorFor = (s: SpanRow) => svcColorIn(colors, s.serviceName);
   // Critical-path toggle is "on" exactly when the parent passes the id set;
   // then non-critical bars drop to 0.62 opacity (design: critOn && !crit).
   const criticalActive = criticalPathIds !== undefined;

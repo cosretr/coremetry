@@ -4789,6 +4789,10 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .kiosk-span .ps-kv td { padding: 2px 0; }
 .kiosk-span .ps-kv td:first-child { width: 1%; min-width: 0; max-width: none; white-space: nowrap; padding-right: var(--sp-8); color: var(--text2); }
 .kiosk-span .ps-kv td:last-child { color: var(--text); }
+/* Telefonda uzun anahtar satırı kutudan taşırmasın: anahtar kırılır. */
+@media (max-width: 640px) {
+  .kiosk-span .ps-kv td:first-child, .span-panel-inline .ps-kv td:first-child { width: 45%; white-space: normal; overflow-wrap: anywhere; padding-right: var(--sp-4); }
+}
 .kiosk-span__num { color: var(--info); }
 /* v0.10.1955 — span detayında renkli SQL bloğu (coremetry/SqlCode) öznitelik kolonlarının üstünde. */
 .kiosk-span__sql { margin: 0 0 var(--sp-5); }
@@ -4799,7 +4803,7 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 /* v0.10.686 (operatör: "Tempo'da attribute sütunlarının çevresinde hafif
    çerçeve var") — iki sütun kutulu: ince kenarlık, küçük yarıçap, iç dolgu. */
 .kiosk-span__cols > div { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--sp-3) var(--sp-4); min-width: 0; }
-.kiosk-span__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: var(--sp-6); }
+.kiosk-span__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--sp-6); }
 .kiosk-span__col-title { font-size: var(--fs-md); font-weight: 700; color: var(--text); margin-bottom: var(--sp-3); }
 .kiosk-span__empty { color: var(--text3); font-size: var(--fs-sm); }
 .kiosk-span__exc { font-size: var(--fs-sm); margin-bottom: var(--sp-3); }

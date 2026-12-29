@@ -44,7 +44,7 @@ import { useOutsideClose } from '@/lib/useOutsideClose';
 import { useCorrelatedLogs, useOracleTraceLogs, spanHasError, traceLogWindow } from '@/lib/otel';
 import { fmtNs, tsLong, tsRel, displaySpanName } from '@/lib/utils';
 import { traceBackHref } from '@/lib/traceBackHref';
-import { SvcBadge } from '@/components/traces/shared';
+import { SvcBadge, svcColorIn, useTraceSvcColors } from '@/components/traces/shared';
 import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceDetailPartial, TraceHeaderCodes, TraceLinkCandidate } from '@/lib/types';
 import { TraceWaterfall, TraceServiceBreakdown } from '@/components/TraceWaterfall';
 import { serviceFocus } from '@/lib/traceServiceFocus'; // v0.10.1556
@@ -92,6 +92,8 @@ function TraceDetailInner() {
   const [spans, setSpans] = useState<SpanRow[] | null | undefined>(undefined);
   // v0.10.276 (Dilim 1c) — sunucu analizi (ağaç/kritik yol/öz süre/servis özeti).
   const [analysis, setAnalysis] = useState<TraceAnalysis | undefined>(undefined);
+  // Servis → renk: başlık hapı, servis şeridi ve şelale aynı haritayı okur.
+  const svcColors = useTraceSvcColors(spans, analysis?.services);
   const [headerCodes, setHeaderCodes] = useState<TraceHeaderCodes | undefined>(undefined); // v0.10.2525
   // v0.5.208 — "clickhouse" when the trace lives in Coremetry's
   // store, "tempo" when getTrace fell back to the external Tempo
@@ -680,7 +682,7 @@ function TraceDetailInner() {
                   — servis rozeti başlığın SOLUNDA, aynı satırda (sarmaz; başlık ellipsis).
                   Trace id + kopyala + durum kimlik satırının sağına taşındı. */}
               <div className="trace-hdr__headline">
-                {root && <span className="trace-hdr__svc"><SvcBadge name={root.serviceName} /></span>}
+                {root && <span className="trace-hdr__svc"><SvcBadge name={root.serviceName} color={svcColorIn(svcColors, root.serviceName)} /></span>}
                 <h2 className="trace-hdr__title" title={root ? displaySpanName(root) : id}>{root ? displaySpanName(root) : 'Trace'}</h2>
               </div>
             </div>
@@ -868,7 +870,7 @@ function TraceDetailInner() {
                     {!serverGrouped && partial && canNavigatePartial(partial) && (
                       <span className="cell-hint" data-testid="trace-slice-scope">{tr('traceD.slice.scope')}</span>
                     )}
-                    {!serverGrouped && <TraceServiceBreakdown spans={spans} services={analysis?.services}
+                    {!serverGrouped && <TraceServiceBreakdown spans={spans} services={analysis?.services} svcColors={svcColors}
                       active={svcFocusInfo.ids.size > 0 ? svcFocus : null} onPick={pickSvcFocus} />}
                     {!serverGrouped && <SpanFilterBar spans={spans} value={spanFilter} onChange={setSpanFilter}
                       matchCount={spanMatchIds ? spanMatchIds.size : null}
@@ -883,11 +885,11 @@ function TraceDetailInner() {
                       jumps={jumpTargets} onJump={jumpTo} />}
                     {serverGrouped && partial ? (
                       <Suspense fallback={<Spinner />}>
-                        <TraceGroupedWaterfall traceId={id} partial={partial} onGroupOff={() => setGroupSimilar(false)}
+                        <TraceGroupedWaterfall traceId={id} partial={partial} svcColors={svcColors} onGroupOff={() => setGroupSimilar(false)}
                           onJump={(c, sid) => { setGroupSimilar(false); setCur({ id, c }); setSelectedId(sid); setJumpId(sid); }} />
                       </Suspense>
                     ) : (
-                    <TraceWaterfall spans={spans} selectedId={selectedId}
+                    <TraceWaterfall spans={spans} selectedId={selectedId} svcColors={svcColors}
                       onSelect={id => setSelectedId(prev => toggleSpanSelection(prev, id))} // v0.10.693 — tekrar tık kapatır (kiosk 685)
                       evidenceIds={evidenceIds}
                       // v0.10.2549 — kısmi trace'te istemci ×N (yüklü dilim üzerinde) yanıltıcı:

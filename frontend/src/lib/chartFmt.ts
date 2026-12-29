@@ -241,28 +241,32 @@ export function assignSeriesSlots(labels: readonly string[], pinned?: ReadonlyMa
 // distinctColors — SAF: tek ekranda (bir trace) yan yana duran adlara çakışmayan
 // renk. Tercih ettiği yuvayı alan ad seriesColor rengini korur; yuvası dolu ad boş
 // yuvaya geçer; sekizden sonrası aynı rengin yazı rengine çekilmiş tonunu alır.
-export function distinctColors(names: Iterable<string>, theme: ChartTheme = chartTheme()): Map<string, string> {
+// Kademe sayısı ad sayısından çıkar, üst sınır yok; 24'ten sonra tonlar birbirine
+// yaklaşır (ayrı ama benzer). `keep`: önce verilmiş renkler; aynen kalır, yeni ad
+// onlara çakışmaz.
+export function distinctColors(names: Iterable<string>, theme: ChartTheme = chartTheme(), keep?: ReadonlyMap<string, string>): Map<string, string> {
   const pal = seriesPalette(theme);
-  const sorted = [...new Set(names)].sort();
-  const slot = new Map<string, number>();
-  const taken = new Set<number>();
-  for (const n of sorted) {
-    const p = preferredSlot(n);
-    if (!taken.has(p)) { taken.add(p); slot.set(n, p); }
+  const out = new Map(keep);
+  const used = new Set(out.values());
+  const fresh = [...new Set(names)].filter(n => !out.has(n)).sort();
+  const tiers = Math.ceil((out.size + fresh.length) / SERIES_SLOTS);
+  const step = Math.min(0.35, 0.7 / Math.max(1, tiers - 1));
+  const toward = relLum(expandHex(pal[0]).slice(1)) > 0.25 ? 255 : 0; // açık palet = koyu tema
+  const at = (slot: number) =>
+    shadeHex(expandHex(pal[slot % SERIES_SLOTS]), toward, Math.min(1, Math.floor(slot / SERIES_SLOTS) * step));
+  const put = (n: string, c: string) => { used.add(c); out.set(n, c); };
+  for (const n of fresh) {
+    const c = at(preferredSlot(n));
+    if (!used.has(c)) put(n, c);
   }
   let next = 0;
-  for (const n of sorted) {
-    if (slot.has(n)) continue;
-    while (taken.has(next)) next++;
-    taken.add(next);
-    slot.set(n, next);
+  const end = (tiers + 1) * SERIES_SLOTS;
+  for (const n of fresh) {
+    if (out.has(n)) continue;
+    while (next < end && used.has(at(next))) next++;
+    put(n, at(next));
   }
-  const toward = relLum(expandHex(pal[0]).slice(1)) > 0.25 ? 255 : 0; // açık palet = koyu tema
-  return new Map(sorted.map(n => {
-    const s = slot.get(n)!;
-    const tier = Math.min(2, Math.floor(s / SERIES_SLOTS));
-    return [n, shadeHex(expandHex(pal[s % SERIES_SLOTS]), toward, tier * 0.35)];
-  }));
+  return out;
 }
 
 function shadeHex(hex: string, toward: number, k: number): string {

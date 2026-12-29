@@ -52,7 +52,7 @@ export function AiThinkingPanel() {
 
   return (
     <div className={CARD} data-thinking-surfaces-panel="">
-      <SectionTitle>Thinking mode per surface</SectionTitle>
+      <SectionTitle lang="en">Thinking mode per surface</SectionTitle>
       <div className={INTRO}>
         Qwen3 thinking (<code>enable_thinking</code>) per call surface. Default is <b>on</b> for investigation,
         verifier and other, and <b>off</b> for narration, explanation and the intent / router classifier

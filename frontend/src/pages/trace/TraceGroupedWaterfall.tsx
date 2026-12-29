@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { TraceWaterfall, type WfServerGroups } from '@/components/TraceWaterfall';
+import { useTraceSvcColors } from '@/components/traces/shared';
 import { useT, useLang } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 import { durationNs } from '@/lib/format/duration';
@@ -76,9 +77,11 @@ function buildModel(traceId: string, open: TraceGroupKey[][], levels: Levels, or
   return m;
 }
 
-export default function TraceGroupedWaterfall({ traceId, partial, onGroupOff, onJump }: {
+export default function TraceGroupedWaterfall({ traceId, partial, onGroupOff, onJump, svcColors }: {
   traceId: string;
   partial: TraceDetailPartial;
+  /** Sayfanın servis renkleri; açılan düzeylerin yeni servisleri bunlara çakışmaz. */
+  svcColors?: ReadonlyMap<string, string>;
   onGroupOff: () => void;
   onJump: (cursor: string, spanId: string) => void;
 }) {
@@ -105,6 +108,8 @@ export default function TraceGroupedWaterfall({ traceId, partial, onGroupOff, on
   });
   const orphanLabel = tr('traceD.groups.orphans');
   const model = useMemo(() => buildModel(traceId, open, levels, orphanLabel), [traceId, open, levels, orphanLabel]);
+
+  const colors = useTraceSvcColors(model.spans, undefined, svcColors);
 
   // Tek kök grubu kendiliğinden açılır (trace'in asıl gövdesi onun altında).
   const root = levels.data[0];
@@ -160,7 +165,7 @@ export default function TraceGroupedWaterfall({ traceId, partial, onGroupOff, on
       {model.spans.length === 0
         ? (model.failed.size === 0 && <div className="tgw-note">…</div>)
         : (
-          <TraceWaterfall spans={model.spans} selectedId={selected}
+          <TraceWaterfall spans={model.spans} selectedId={selected} svcColors={colors}
             onSelect={id => setSelected(prev => (prev === id ? null : id))}
             groupSimilar onGroupSimilarChange={on => { if (!on) onGroupOff(); }}
             serverGroups={server} renderDetail={renderDetail} />
