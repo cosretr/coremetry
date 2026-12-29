@@ -1,11 +1,8 @@
 package svctrace
 
 import (
-	"cmp"
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -27,8 +24,8 @@ type Facts struct {
 	Admin          bool   // may this process change services?
 	ServiceAccount string // of the installed agent, "" = not installed (yet)
 	Boot           time.Time
-	// Machine — JAVA_TOOL_OPTIONS and OTEL_* of the whole server. A service
-	// has them too, unless it says otherwise.
+	// Machine — the variables of the whole server that matter here, see
+	// ofServer. A service has them too, unless it says otherwise.
 	Machine []Var
 }
 
@@ -138,13 +135,13 @@ func blame(events []Event, r *record, s Service, boot time.Time) []Event {
 
 // Limits of the safety net.
 const (
-	// proofTime — a service has run that long with the Java agent in it, then
+	// proofTime — a service has run that long with our agent in it, then
 	// its first start was good.
 	proofTime = 10 * time.Minute
-	// jvmTime — a service that had a Java process must have one again.
-	jvmTime = 3 * time.Minute
-	// jvmAge — a Java process younger than that may still be loading.
-	jvmAge = time.Minute
+	// upTime — a service that had a process to trace must have one again.
+	upTime = 3 * time.Minute
+	// loadTime — a process younger than that may still be loading.
+	loadTime = time.Minute
 
 	crashLimit  = 3
 	crashWindow = 10 * time.Minute
@@ -153,15 +150,15 @@ const (
 // tripped — did the service get into trouble with what was written? On its
 // first start one failure is enough. After that it takes a series: a service
 // that has proved itself has reasons of its own to fail now and then.
-func tripped(events []Event, r *record, s Service, boot, now time.Time) (Reason, bool) {
+func tripped(l language, events []Event, r *record, s Service, boot, now time.Time) (Reason, bool) {
 	bad := blame(events, r, s, boot)
 	if !r.Proven {
 		if len(bad) > 0 {
 			return Reason{Code: "çöktü", Text: fmt.Sprintf("izleme açıldıktan sonraki ilk açılışta servis hata verdi (Windows olay kaydı %d)", bad[len(bad)-1].ID)}, true
 		}
-		if s.State == Running && s.Err == "" && s.Started.After(r.Written) && now.Sub(s.Started) > jvmTime &&
-			!slices.ContainsFunc(s.Java, func(j JVM) bool { return now.Sub(j.Started) > jvmAge }) {
-			return Reason{Code: "java-açılmadı", Text: "izleme açıldıktan sonra servis başladı ama Java süreci ayakta kalmadı"}, true
+		if s.State == Running && s.Err == "" && s.Started.After(r.Written) && now.Sub(s.Started) > upTime &&
+			!settled(l.processes(s, r.Change), now) {
+			return l.words().down, true
 		}
 		return Reason{}, false
 	}
@@ -179,28 +176,20 @@ func loaded(modules []string, dll string) bool {
 	})
 }
 
-// instrumentDLL is the part of Java that a -javaagent brings into the process,
-// and nothing else does: proof that one runs, ours or another.
-const instrumentDLL = "instrument.dll"
-
-// has — did this process start with what c wrote?
-func (j JVM) has(c *Change) bool {
-	v, ok := find(j.Env, varJava)
-	return ok && c != nil && strings.Contains(v, c.Option) && !slices.ContainsFunc(c.Vars, func(w Var) bool {
-		got, _ := find(j.Env, w.Name)
-		return got != w.Value
-	})
+// settled — is one of them older than loadTime?
+func settled(ps []running, now time.Time) bool {
+	return slices.ContainsFunc(ps, func(p running) bool { return now.Sub(p.started) > loadTime })
 }
 
 // proven — see proofTime.
-func proven(r *record, s Service, now time.Time) bool {
-	return slices.ContainsFunc(s.Java, func(j JVM) bool {
-		return j.has(r.Change) && loaded(j.Modules, instrumentDLL) && now.Sub(j.Started) >= proofTime
+func proven(l language, r *record, s Service, now time.Time) bool {
+	return slices.ContainsFunc(l.processes(s, r.Change), func(p running) bool {
+		return p.ours && p.loaded && now.Sub(p.started) >= proofTime
 	})
 }
 
 // evidence — is a service that has our variables traced?
-func evidence(r *record, s Service, now time.Time) (State, Reason) {
+func evidence(l language, r *record, s Service, now time.Time) (State, Reason) {
 	switch {
 	case s.PID == 0:
 		return tracing.Waiting, Reason{Code: "çalışmıyor", Text: "servis çalışmıyor; açılınca devreye girer"}
@@ -209,123 +198,21 @@ func evidence(r *record, s Service, now time.Time) (State, Reason) {
 	case s.Err != "":
 		return tracing.Waiting, Reason{Code: "okunamadı", Text: "servis yeniden başladı ama süreci okunamıyor: " + s.Err}
 	}
-	mine := false
-	for _, j := range s.Java {
-		if j.has(r.Change) {
-			if mine = true; loaded(j.Modules, instrumentDLL) {
+	ps, mine := l.processes(s, r.Change), false
+	for _, p := range ps {
+		if p.ours {
+			if mine = true; p.loaded {
 				return tracing.Active, Reason{}
 			}
 		}
 	}
 	switch {
-	case !slices.ContainsFunc(s.Java, func(j JVM) bool { return now.Sub(j.Started) > jvmAge }):
-		return tracing.Waiting, Reason{Code: "java-bekleniyor", Text: "servis yeniden başladı; Java süreci bekleniyor"}
+	case !settled(ps, now):
+		return tracing.Waiting, l.words().awaited
 	case !mine:
-		return tracing.Failed, Reason{Code: "ulaşmadı", Text: "servis yeniden başladı ama ayar Java sürecine ulaşmadı: servisi başlatan program " + varJava + " değişkenini değiştiriyor olabilir"}
+		return tracing.Failed, l.words().lost
 	}
 	return tracing.Failed, Reason{Code: "yüklenmedi", Text: "servis yeniden başladı ama izleme bileşeni yüklenmedi"}
-}
-
-var (
-	agentRE    = regexp.MustCompile(`(?i)-(?:javaagent|agentpath):`)
-	agentLibRE = regexp.MustCompile(`(?i)-agentlib:([a-z0-9_]+)`)
-	managerRE  = regexp.MustCompile(`-Djava\.security\.manager(?:=(\S*))?`)
-)
-
-// ownAgent — does the text start a Java agent? jdwp and hprof are tools of the
-// JVM itself and change no code.
-func ownAgent(text string) bool {
-	if agentRE.MatchString(text) {
-		return true
-	}
-	for _, m := range agentLibRE.FindAllStringSubmatch(text, -1) {
-		if lib := strings.ToLower(m[1]); lib != "jdwp" && lib != "hprof" {
-			return true
-		}
-	}
-	return false
-}
-
-func securityManager(text string) bool {
-	for _, m := range managerRE.FindAllStringSubmatch(text, -1) {
-		if v := strings.Trim(m[1], `"'`); v != "allow" && v != "disallow" {
-			return true
-		}
-	}
-	return false
-}
-
-// foreign names another tracing tool that the service has or will have, ""
-// = none. root holds the Java agents this program has put there.
-func foreign(s Service, root string, machine string) string {
-	texts := slices.Clone(s.Settings)
-	if es, err := s.Env.entries(); err == nil {
-		texts = append(texts, options(es)...)
-	}
-	texts = append(texts, machine)
-	for _, j := range s.Java {
-		if t := tracing.ForeignTool(j.Modules); t != "" {
-			return t
-		}
-		texts = append(append(texts, j.Line), options(j.Env)...)
-		if v, _ := find(j.Env, varJava); ourOption(v, root) == "" && loaded(j.Modules, instrumentDLL) {
-			return "servisin kendi Java agent'ı"
-		}
-	}
-	for _, t := range texts {
-		if our := ourOption(t, root); our != "" {
-			t, _ = without(t, our)
-		}
-		if ownAgent(t) {
-			return "servisin kendi Java agent'ı"
-		}
-	}
-	return ""
-}
-
-// options — where a JVM takes options from besides its command line.
-func options(env []string) []string {
-	var out []string
-	for _, n := range []string{varJava, "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "JAVA_OPTS", "CATALINA_OPTS"} {
-		if v, ok := find(env, n); ok {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
-// major — 8 of "1.8.0_392", 21 of "21.0.5", 0 when it says nothing.
-func major(version string) int {
-	parts := strings.FieldsFunc(version, func(r rune) bool { return r < '0' || r > '9' })
-	if len(parts) == 0 {
-		return 0
-	}
-	n, _ := strconv.Atoi(parts[0])
-	if n == 1 && len(parts) > 1 {
-		n, _ = strconv.Atoi(parts[1])
-	}
-	return n
-}
-
-// releaseVersion reads JAVA_VERSION from the file "release" of a Java.
-func releaseVersion(b []byte) string {
-	for l := range strings.Lines(string(b)) {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "JAVA_VERSION="); ok {
-			return strings.Trim(v, `"`)
-		}
-	}
-	return ""
-}
-
-// javaText — the versions of its Java processes for the list.
-func javaText(s Service) string {
-	var vs []string
-	for _, j := range s.Java {
-		if v := cmp.Or(j.Version, "sürümü okunamadı"); !slices.Contains(vs, v) {
-			vs = append(vs, v)
-		}
-	}
-	return strings.Join(vs, ", ")
 }
 
 func same(a, b string) bool { return iispool.Key(a) == iispool.Key(b) }

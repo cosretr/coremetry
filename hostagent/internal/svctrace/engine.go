@@ -1,11 +1,12 @@
-// Package svctrace switches the OpenTelemetry Java agent on and off for the
-// Windows services chosen in agent.yaml (docs/agent/windows-agent-design.md
-// K4). It writes nothing but the variables of the chosen service itself
+// Package svctrace switches an OpenTelemetry agent on and off for the Windows
+// services chosen in agent.yaml (docs/agent/windows-agent-design.md K4). It
+// writes nothing but the variables of the chosen service itself
 // (Services\<name>\Environment) and never starts, stops or restarts one: what
 // it wrote counts from the service's own next start. It keeps what was there,
 // can bring it back byte for byte, and takes its part out by itself when the
 // service does not run with it. Decisions are pure (env.go, facts.go,
-// plan.go, state.go); this file does the work around them, System touches
+// plan.go, state.go), the rules of each language are behind language
+// (language.go, java.go); this file does the work around them, System touches
 // Windows. Its sister for IIS application pools is package tracing.
 package svctrace
 
@@ -40,9 +41,9 @@ type System interface {
 	// the folder for the lock.
 	Locked(ctx context.Context, dir string, f func() error) error
 	Facts() (Facts, error)
-	// Services returns those of names that exist, and with java all others
-	// that have a Java process.
-	Services(ctx context.Context, names []string, java bool) ([]Service, error)
+	// Services returns those of names that exist, and with others all others
+	// that have a process some language knows.
+	Services(ctx context.Context, names []string, others bool) ([]Service, error)
 	// Marked names the services whose variables have text in them.
 	Marked(text string) ([]string, error)
 	// WriteEnv puts next in the place of old; ErrChanged when old is not there
@@ -312,7 +313,7 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, all bool) (w wor
 	if moved != nil {
 		e.o.Log.Printf("service-tracing: %v", moved)
 	}
-	w = world{now: e.o.Now(), root: e.o.Package.Root(), jar: e.o.Package.Jar()}
+	w = world{now: e.o.Now(), packs: map[Kind]pack{KindJava: {root: e.o.Package.Root(), file: e.o.Package.Jar()}}}
 	if w.facts, err = e.o.System.Facts(); err != nil {
 		return w, st, nil, fmt.Errorf("server not readable: %w", err)
 	}
@@ -331,11 +332,13 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, all bool) (w wor
 		names = append(names, r.Name)
 	}
 	if all || moved != nil { // what is ours without a record
-		marked, err := e.o.System.Marked(`"-javaagent:` + w.root + `\`)
-		if err != nil {
-			return w, st, nil, fmt.Errorf("services: %w", err)
+		for _, l := range languages {
+			marked, err := e.o.System.Marked(l.mark(w))
+			if err != nil {
+				return w, st, nil, fmt.Errorf("services: %w", err)
+			}
+			names = append(names, marked...)
 		}
-		names = append(names, marked...)
 	}
 	slices.SortFunc(names, func(a, b string) int { return strings.Compare(iispool.Key(a), iispool.Key(b)) })
 	names = slices.CompactFunc(names, same)
@@ -350,7 +353,7 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, all bool) (w wor
 		there[k] = true
 		if r := st.Services[k]; r != nil || slices.ContainsFunc(names, func(n string) bool { return same(n, s.Name) }) {
 			r = st.Services.at(s.Name)
-			r.settle(s.Env, w.root, w.machine(varJava), w.now)
+			r.settle(s.Env, s, w)
 			if r.written() && r.Old != nil && r.Old.Ended.IsZero() {
 				r.Old.Ended = e.o.System.Ended(r.Old.PID, r.Old.Started)
 			}
@@ -365,19 +368,21 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, all bool) (w wor
 		return w, st, svcs, nil
 	}
 	w.intent, w.known = e.o.Intent()
+	p := w.packs[KindJava]
 	switch {
-	case w.jar == "":
-		w.broken = "bu ajan derlemesinde yok"
+	case p.file == "":
+		p.broken = "bu ajan derlemesinde yok"
 	case !w.facts.Admin: // unfit says so
 	case all:
 		// A look changes nothing; the file comes with the first write.
 	default:
 		if w.choice.Any() || slices.ContainsFunc(svcs, func(s Service) bool { return st.Services[iispool.Key(s.Name)].written() }) {
 			if err := e.o.Package.Ensure(); err != nil {
-				w.broken = err.Error()
+				p.broken = err.Error()
 			}
 		}
 	}
+	w.packs[KindJava] = p
 	since, traced := w.now, false
 	for _, r := range st.Services {
 		if traced = traced || r.written(); r.written() && r.Written.Before(since) {
@@ -432,7 +437,8 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 				r.Written = w.now
 			}
 		}
-		if r.written() && !r.Proven && proven(r, s, w.now) {
+		l := r.language(s)
+		if l != nil && r.written() && !r.Proven && proven(l, r, s, w.now) {
 			r.Proven = true
 		}
 		d := w.decide(s, r)
@@ -445,11 +451,11 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 		}
 		rep.Services = append(rep.Services, w.status(s, r, d))
 		if d.halt {
-			msg := "coremetry-agent took its Java tracing out of the Windows service %q and will not try again until it is asked to (coremetry-agent services retry). It did not restart the service. Reason: %s"
+			msg := "coremetry-agent took its %s tracing out of the Windows service %q and will not try again until it is asked to (coremetry-agent services retry). It did not restart the service. Reason: %s"
 			if err != nil {
-				msg = "coremetry-agent wants to take its Java tracing out of the Windows service %q and cannot; it tries again every five minutes. Reason: %s"
+				msg = "coremetry-agent wants to take its %s tracing out of the Windows service %q and cannot; it tries again every five minutes. Reason: %s"
 			}
-			e.o.Events.Warning("service-tracing-"+iispool.Key(s.Name), evlog.IDTracing, fmt.Sprintf(msg, s.Name, rep.Services[len(rep.Services)-1].Reason.Text))
+			e.o.Events.Warning("service-tracing-"+iispool.Key(s.Name), evlog.IDTracing, fmt.Sprintf(msg, l.title(), s.Name, rep.Services[len(rep.Services)-1].Reason.Text))
 		}
 	}
 	return rep, errors.Join(append(errs, save(e.o.StateDir, st))...)
@@ -475,7 +481,7 @@ func (e *Engine) carryOut(s *Service, r *record, d *decision, st saved) error {
 		if err != nil {
 			return e.failed(d, err)
 		}
-		next, r.Next = v, &Change{After: v}
+		next, r.Next = v, &Change{Kind: r.Change.Kind, After: v}
 	case write:
 		next = d.change.After
 		c := d.change
@@ -516,14 +522,20 @@ func (e *Engine) failed(d *decision, err error) error {
 
 // status describes a service with what the books say now.
 func (w world) status(s Service, r *record, d decision) Status {
-	p := Status{Name: s.Name, Display: s.Display, Service: d.service, Selected: w.choice.Selects(s.Name), Run: s.State, Java: javaText(s),
+	p := Status{Name: s.Name, Display: s.Display, Service: d.service, Selected: w.choice.Selects(s.Name), Run: s.State,
 		State: tracing.NotTraced, Reason: d.why, Notes: d.notes, Written: r.written()}
-	old := slices.ContainsFunc(s.Java, func(j JVM) bool { v, _ := find(j.Env, varJava); return ourOption(v, w.root) != "" })
+	l := r.language(s)
+	old := l != nil && l.runs(w, s)
+	if l != nil {
+		p.Java = l.version(s)
+	}
 	switch {
+	case l == nil:
+		p.WrittenAt, p.State = r.Written, tracing.Failed
 	case p.Written:
 		p.WrittenAt = r.Written
 		var why Reason
-		p.State, why = evidence(r, s, w.now)
+		p.State, why = evidence(l, r, s, w.now)
 		if p.Reason.None() {
 			p.Reason = why
 		} else if d.why.Code == "yazılamadı" || d.why.Code == "biçim" {
@@ -561,6 +573,10 @@ func (e *Engine) TakeBackAll(ctx context.Context) (done []string, left []Left, e
 		}
 		for _, s := range svcs {
 			r := st.Services.at(s.Name)
+			if r.Next != nil { // settle could not tell, see errKind
+				left = append(left, Left{s.Name, errKind.Error()})
+				continue
+			}
 			if !r.written() { // a Halt stays: only the operator asks again
 				continue
 			}

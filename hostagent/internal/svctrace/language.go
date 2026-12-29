@@ -1,0 +1,109 @@
+package svctrace
+
+import (
+	"slices"
+	"strings"
+	"time"
+)
+
+// Kind names the language a service is traced in. It stands in the state
+// file: never change one.
+type Kind string
+
+// KindJava is the empty one: the records from when there was only Java have
+// none, and an agent from then still reads those of today.
+const KindJava Kind = ""
+
+// language is everything that depends on what runs in the service. Choosing,
+// writing, taking back, the safety net and the books belong to the engine and
+// are the same for all. An implementation has no state and touches nothing.
+type language interface {
+	kind() Kind
+	title() string // for messages
+	words() words
+
+	// reads — does a variable of the whole server, in capitals, matter?
+	reads(name string) bool
+	// mark is in the variables of every service that has ours, whatever the
+	// version: how they are found without a record.
+	mark(w world) string
+
+	// change puts our part and vars into what the service has. All that is
+	// there stays, in its place.
+	change(w world, before Value, vars []Var) (Change, error)
+	// strip takes our part out of an entry that is not one of c.Vars; false =
+	// nothing of it is left.
+	strip(entry string, c Change) (string, bool)
+	// mask is the entry without the place our part has in it, see alike.
+	mask(entry string, c Change) string
+	// holds — is the part without which nothing is traced still there?
+	holds(entries []string, c Change) bool
+	// adopt makes a change out of what is ours without a record: the state
+	// file got lost, or the service was copied. nil = nothing of ours.
+	adopt(w world, entries []string) *Change
+
+	// processes of the service in this language, seen with what c wrote; c may
+	// be nil.
+	processes(s Service, c *Change) []running
+	version(s Service) string // for the list, "" = no process
+	// runs — has a process of now started with ours, of whatever version?
+	runs(w world, s Service) bool
+
+	// foreign names another tracing tool that the service has or will have,
+	// "" = none.
+	foreign(w world, s Service) string
+	// refuses — why a running service that never had our variables cannot be
+	// traced. entries are its own variables.
+	refuses(w world, s Service, entries []string) Reason
+	// fits — can every process of the service live with the change?
+	fits(w world, s Service, c Change) Reason
+}
+
+// running is one process of a service, in the eyes of its language.
+type running struct {
+	started time.Time
+	ours    bool // it started with what the change wrote
+	loaded  bool // the agent is in it
+}
+
+// words are the reasons that name the language.
+type words struct {
+	down    Reason // the service started, no process of it stays
+	awaited Reason // the service started, its process is still to come
+	lost    Reason // the process does not have our variables
+}
+
+// languages — the first is the one of a service that shows none.
+var languages = []language{java{}}
+
+// languageOf returns nil for a kind that a newer agent has written.
+func languageOf(k Kind) language {
+	for _, l := range languages {
+		if l.kind() == k {
+			return l
+		}
+	}
+	return nil
+}
+
+// language — of the record when there is one, else what runs in the service.
+// nil: see languageOf.
+func (r *record) language(s Service) language {
+	for _, c := range []*Change{r.Change, r.Next} {
+		if c != nil {
+			return languageOf(c.Kind)
+		}
+	}
+	for _, l := range languages {
+		if len(l.processes(s, nil)) > 0 {
+			return l
+		}
+	}
+	return languages[0]
+}
+
+// ofServer — does this variable of the whole server matter here?
+func ofServer(name string) bool {
+	up := strings.ToUpper(name)
+	return strings.HasPrefix(up, "OTEL_") || slices.ContainsFunc(languages, func(l language) bool { return l.reads(up) })
+}
