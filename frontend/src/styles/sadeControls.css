@@ -58,8 +58,18 @@
 
 /* ── sekme ── --tab alt çizgisi, etiket yazı rengi */
 [data-sade-shell] .tab-strip { gap: 18px; }
-[data-sade-shell] .tab-strip > button { padding: 9px 2px; font-size: 12.5px; font-weight: 400; border-bottom-width: 3px; }
-[data-sade-shell] .tab-strip > button.active { color: var(--text); font-weight: 600; border-bottom-color: var(--tab); }
+/* Ağırlık sabit: seçim değişince yan sekmeler kaymaz. */
+[data-sade-shell] .tab-strip > button { padding: 9px 2px; font-size: 12.5px; font-weight: 500; border-bottom-width: 3px; }
+[data-sade-shell] .tab-strip > button.active { color: var(--text); font-weight: 500; border-bottom-color: var(--tab); }
+/* Alt çizgi seçili sekmeye kayar; anchor bilmeyen tarayıcıda yukarıdaki kenar kalır. */
+@supports (anchor-scope: --tab-on) {
+  [data-sade-shell] .tab-strip { position: relative; anchor-scope: --tab-on; }
+  [data-sade-shell] .tab-strip > button.active { anchor-name: --tab-on; border-bottom-color: transparent; }
+  [data-sade-shell] .tab-strip:has(> button.active)::after {
+    content: ''; position: absolute; position-anchor: --tab-on; left: anchor(left); right: anchor(right); bottom: anchor(bottom);
+    height: 3px; background: var(--tab); pointer-events: none; transition: left 180ms var(--ease-ui), right 180ms var(--ease-ui);
+  }
+}
 [data-sade-shell] [data-slot="tabs-list"][data-variant="default"] { --muted: var(--bg3); --radius-lg: 19px; }
 [data-sade-shell] [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { --radius: 15px; }
 
@@ -82,3 +92,18 @@
 [data-sade-shell] :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="context-menu-item"], [data-slot="select-item"], .menuitem, .pick-opt, .fsel-row) { border-radius: 9px; }
 [data-sade-shell] :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], .modal-dialog) { border-radius: 20px; }
 [data-sade-shell] [role="menu"] a:not(.mi-danger) { color: var(--text); }
+
+/* ── hareket ── yalnız geçişi anlatır, 100-220 ms; azaltılmış harekette globals.css süreyi sıfırlar.
+   Kapanışın kare adı açılıştan FARKLI olmalı: Radix aynı adda öğeyi beklemeden söker.
+   Yeri ölçülen açılırlar (.ui-popover …) büyümez, yalnız belirir: ölçüm bozulmasın. */
+[data-sade-shell] { --ease-ui: cubic-bezier(.2, 0, 0, 1); }
+[data-sade-shell] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"]):not(.cp-anchored)[data-state="open"] { animation: ui-pop 130ms var(--ease-ui); }
+[data-sade-shell] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot$="-overlay"])[data-state="closed"] { animation: ui-out 100ms both; }
+[data-sade-shell] :is([data-slot$="-overlay"], .cp-anchored)[data-state="open"],
+[data-sade-shell] :is(.ui-popover, .dt-menu-pop, .cb-list, .pick-pop) { animation: fadeIn 100ms; }
+[data-sade-shell] :is(.drawer-panel, [data-slot="sheet-content"].right-0[data-state="open"]) { animation: slideInRight 220ms var(--ease-ui); }
+[data-sade-shell] [data-slot="sheet-content"].right-0[data-state="closed"] { animation: ui-slide-out 160ms var(--ease-ui) both; }
+[data-sade-shell] [data-slot="collapsible-content"][data-state="open"] { animation: ui-unfold 180ms var(--ease-ui); }
+[data-sade-shell] #nav .nav-group-items { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 180ms var(--ease-ui); }
+[data-sade-shell] #nav .nav-group-items[data-open="false"] { grid-template-rows: 0fr; }
+[data-sade-shell] #nav .nav-group-items > div { min-height: 0; overflow: hidden; }

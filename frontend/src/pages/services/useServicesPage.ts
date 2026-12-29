@@ -25,6 +25,7 @@ import { SERVICES_SOURCE_SPEC, type ServicesSource } from '@/lib/servicesSource'
 import { getItem } from '@/lib/storage';
 import { getPinnedServices, isServicePinned, toggleServicePin } from '@/lib/recentServices';
 import { useLang } from '@/lib/i18n';
+import { useReturnSnapshot } from '@/lib/returnMemory';
 
 // 50 servis / sayfa; tek seferde 10k+ servis tarayıcıyı kilitler.
 export const PAGE_SIZE = 50;
@@ -38,11 +39,26 @@ function servicesPageFetch(fleetSort: boolean): (r: RangeParams, o: ServicesPage
   return fleetSort ? api.servicesMetricRank : api.servicesPage;
 }
 
+interface ServicesReturn {
+  data: Service[];
+  scope: string | null;
+  sparklines: Record<string, SparklineBucket[]>;
+  redMetric: Record<string, ServiceRedMetricRow>;
+  redSpark: Record<string, ServiceRedSparkRow>;
+  lastDeploy: Record<string, WorkloadRollout>;
+  lastDeployRangeNs: { from: number; to: number } | null;
+  hasMore: boolean;
+  total: number | null;
+  rank: ServicesRankInfo | null;
+}
+
 export function useServicesPage(
   range: TimeRange, env: string, page: number, setPage: (next: number | ((p: number) => number)) => void,
 ) {
   // undefined = ilk yükleme, null = okuma hatası.
-  const [data, setData] = useState<Service[] | null | undefined>(undefined);
+  // Servisten geri dönünce son satırlar hemen durur, okuma arkada yenilenir.
+  const [back, keepForReturn] = useReturnSnapshot<ServicesReturn>('services');
+  const [data, setData] = useState<Service[] | null | undefined>(back?.data);
   // Yenilemede tablo ve süzgeç satırı yerinde kalır (solgun); iskelet yalnız ilk yüklemede.
   const [refreshing, setRefreshing] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -53,17 +69,17 @@ export function useServicesPage(
   // Sayfa>0 iken bir girdi değişince eski sayfayla atılacak boşa isteği atlamak için imza.
   const fetchSigRef = useRef<string | null>(null);
   // Yan verilerin ait olduğu kapsam (aralık / ortam / cluster / kaynak).
-  const sideScopeRef = useRef<string | null>(null);
-  const [sparklines, setSparklines] = useState<Record<string, SparklineBucket[]>>({});
+  const sideScopeRef = useRef<string | null>(back?.scope ?? null);
+  const [sparklines, setSparklines] = useState<Record<string, SparklineBucket[]>>(back?.sparklines ?? {});
   // Görünen servislerin örneklenmemiş RED'i ve metrik mini-grafikleri; yoksa span değeri.
-  const [redMetric, setRedMetric] = useState<Record<string, ServiceRedMetricRow>>({});
-  const [redSpark, setRedSpark] = useState<Record<string, ServiceRedSparkRow>>({});
+  const [redMetric, setRedMetric] = useState<Record<string, ServiceRedMetricRow>>(back?.redMetric ?? {});
+  const [redSpark, setRedSpark] = useState<Record<string, ServiceRedSparkRow>>(back?.redSpark ?? {});
   // 2026-12-18 — "Son deploy": sayfadaki servislerin son rollout'u (tek istek; yoksa / hata "—").
-  const [lastDeploy, setLastDeploy] = useState<Record<string, WorkloadRollout>>({});
+  const [lastDeploy, setLastDeploy] = useState<Record<string, WorkloadRollout>>(back?.lastDeploy ?? {});
   // Noktanın ölçütü: listeyi getiren İSTEĞİN aralığı (ns). Render'da memo'lanan
   // aralık ön ayarlı pencerede (Son 1 sa) eski 'to'da kalır ve sonradan
   // başlayan rollout noktasız çıkardı (inceleme bulgusu 2026-12-18).
-  const [lastDeployRangeNs, setLastDeployRangeNs] = useState<{ from: number; to: number } | null>(null);
+  const [lastDeployRangeNs, setLastDeployRangeNs] = useState<{ from: number; to: number } | null>(back?.lastDeployRangeNs ?? null);
   const lang = useLang();
   const runtimes = useAllServiceRuntimes().data;
   // Seçici satırının ek etiketi ("Java 21 · 12.4K span"); yeni istek yok, yalnız eldeki veri.
@@ -95,10 +111,13 @@ export function useServicesPage(
     setPinned(new Set(getPinnedServices()));
   };
   const [searchParams, setSearchParams] = useSearchParams();
-  const [hasMore, setHasMore] = useState(false);
+  const [hasMore, setHasMore] = useState(back?.hasMore ?? false);
   // Kesin toplam (?withTotal=1); cluster/env süzgecinde ham yol döndürmez → null.
-  const [total, setTotal] = useState<number | null>(null);
-  const [rank, setRank] = useState<ServicesRankInfo | null>(null);
+  const [total, setTotal] = useState<number | null>(back?.total ?? null);
+  const [rank, setRank] = useState<ServicesRankInfo | null>(back?.rank ?? null);
+  useEffect(() => {
+    keepForReturn(data ? { data, scope: sideScopeRef.current, sparklines, redMetric, redSpark, lastDeploy, lastDeployRangeNs, hasMore, total, rank } : undefined);
+  }, [data, sparklines, redMetric, redSpark, lastDeploy, lastDeployRangeNs, hasMore, total, rank, keepForReturn]);
 
   // Süzgeçler URL'den türetilir (yerel kopya yok): paylaşılan link, yenileme ve geri/ileri aynen uygulanır.
   const [uf, setUf] = useUrlParams(SERVICES_URL_SPEC);

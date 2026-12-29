@@ -17,6 +17,7 @@
 // Range is the SINGLE-source-of-truth via useUrlRange; timeRangeToNs(range)
 // only ever runs inside a useMemo([range]) (the v0.5.184 trap).
 
+import { useReturnSnapshot } from '@/lib/returnMemory';
 import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, Suspense, Fragment, lazy } from 'react';
 import { ownedParamSig, nextUrlRemountKey, type UrlKeyState } from '@/lib/urlRemountKey';
@@ -525,7 +526,9 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   });
 
 
-  const [data, setData] = useState<TracesResponse | null | undefined>(undefined);
+  // Trace'ten geri dönünce son satırlar hemen durur, okuma arkada yenilenir.
+  const [back, keepForReturn] = useReturnSnapshot<{ data?: TracesResponse | null; agg?: AggregateRow[] | null }>('traces');
+  const [data, setData] = useState<TracesResponse | null | undefined>(back?.data);
   const { user: authUser } = useAuth();
   // v0.8.478 (perf dalga-3) — refetch'te ekran boşalmaz: önceki sonuç
   // solgunlaştırılarak ekranda kalır (keepPreviousData semantiği),
@@ -534,7 +537,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   const [refreshing, setRefreshing] = useState(false);
   const hasListRows = useEffectEvent(() => !!data?.traces?.length);
   const [aggRefreshing, setAggRefreshing] = useState(false);
-  const [agg, setAgg] = useState<AggregateRow[] | null | undefined>(undefined);
+  const [agg, setAgg] = useState<AggregateRow[] | null | undefined>(back?.agg);
+  useEffect(() => { keepForReturn({ data: data ?? undefined, agg: agg ?? undefined }); }, [data, agg, keepForReturn]);
   // v0.9.858 (UX denetimi K6) — aggregate sorgusunun hata metni. Liste
   // dalının listErr'ının kardeşi; ikisi de aynı Retry nonce'ını kullanır.
   const [aggErr, setAggErr] = useState<string | null>(null);

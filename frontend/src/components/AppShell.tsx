@@ -22,6 +22,7 @@ import { useT } from '@/lib/i18n';
 import { PageLoader } from './Spinner';
 import { ErrorBoundary } from './ErrorBoundary';
 import { routeIdentity } from '@/lib/routeIdentity';
+import { useScrollMemory } from '@/lib/returnMemory';
 import { RouteFallback } from './coremetry/RouteFallback';
 
 // ALWAYS_ALLOWED — routes the custom-role guard NEVER blocks, even
@@ -123,6 +124,7 @@ function SkipToContent() {
 export function AppShell() {
   const { pathname, search } = useLocation();
   const routeKey = routeIdentity(pathname, search);
+  useScrollMemory(routeKey);
   const navigate = useNavigate();
   const { user, loading, sessionEnded, relogin } = useAuth();
   const isPublic = isPublicPath(pathname);

@@ -207,7 +207,7 @@
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot button { padding: 0 12px; font-size: 12.5px; }
 /* Adın kuyruğu en az Nch yer tutuyordu; dil adı isme sabit aralıkla dursun. */
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name { gap: 6px; }
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head + span { min-width: 0; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head + span { min-width: 0; flex: none; }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head { max-width: none; flex: 0 1 auto; }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text { display: inline-flex; }
 [data-sade-shell] .svc-lang { display: inline-flex; align-items: center; gap: 5px; }

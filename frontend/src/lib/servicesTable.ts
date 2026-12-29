@@ -40,7 +40,7 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
     sortValue: s => (s.openProblems ?? 0) > 0 ? (4 - prioRank(s.worstPriority)) * 1e6 + (s.openProblems ?? 0) : -Infinity },
   { id: 'spanCount', label: 'Spans',      width: 130, sortValue: s => s.spanCount, type: 'number', priority: 3 },
   // Mini-grafik 80 + aralık 8 + hata hapının dolgusu 14 (ErrRate) = adornPx 102.
-  { id: 'errorRate', label: 'Error rate', width: 130, sortValue: s => s.errorRate, type: 'number', minChars: 7, adornPx: 102, priority: 2 },
+  { id: 'errorRate', label: 'Error rate', width: 130, sortValue: s => s.errorRate, type: 'number', minChars: 7, adornPx: 117, priority: 2 },
   { id: 'avg',       label: 'Avg',        width: 120, sortValue: s => s.avgDurationMs, type: 'duration', priority: 3 },
   // 2026-12-18 (operatör: "kolonlar arası çok boşluk, p50'yi getirelim") —
   // span medyanı. Apdex gibi kaynak anahtarından bağımsız: değer iki kaynakta

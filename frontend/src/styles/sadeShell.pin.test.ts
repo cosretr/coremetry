@@ -21,7 +21,7 @@ function splitSelectors(sel: string): string[] {
 
 describe.each(['sadeShell.css', 'sadeControls.css', 'sadeDetail.css', 'sadePages.css'])('%s', file => {
   const CSS = read(file);
-  const selectors = [...CSS.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
+  const selectors = [...CSS.replace(/@(?:media|supports)[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
 
   it('her seçici [data-sade-shell] ile başlar', () => {
     expect(selectors.length).toBeGreaterThan(10);
