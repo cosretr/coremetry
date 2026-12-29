@@ -53,6 +53,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/oracle"
 	"github.com/cilcenk/coremetry/internal/otlp"
 	"github.com/cilcenk/coremetry/internal/pipeline"
+	"github.com/cilcenk/coremetry/internal/problemengine"
 	"github.com/cilcenk/coremetry/internal/prochard"
 	"github.com/cilcenk/coremetry/internal/rag"
 	"github.com/cilcenk/coremetry/internal/rollout"
@@ -1459,6 +1460,21 @@ func main() {
 		rolloutLeader.SetOnAcquire(func() { rolloutRec.Tick(ctx) })
 		rolloutLeader.Start(chstore.WithQueryTag(ctx, "worker:rollout-reconciler"))
 		go rolloutRec.Run(ctx)
+		// Problem motoru v2, gölge (docs/anomaly/problem-motoru-v2.md): eski motorun
+		// olaylarını okur, yalnız problem_engine_shadow ve problem_engine_index
+		// ayarlarına yazar; problems ve bildirim değişmez. Kip problem_engine
+		// ayarındadır (shadow varsayılan, off tamamen durdurur).
+		store.LoadProblemEngine(ctx)
+		cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
+		engineLeader := cache.NewLeaderHolder(lockImpl, problemengine.LockKey, cache.LeaderTTL(time.Minute))
+		engineLeader.Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
+		go problemengine.New(store, evaluator.NewGraphLive(entity.LiveIndexFor(cacheImpl), func() []string {
+			var ids []string
+			for _, c := range (rolloutClusterSource{thanosSvc}).Clusters() {
+				ids = append(ids, c.ID)
+			}
+			return ids
+		}), store, engineLeader).Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
 		// v0.10.982 — ROLLOUTS v2 P2.2: canlı KSM dedektörü (rollout_events +
 		// rollout_workload_state tek yazıcısı), kendi kilidi "rollout-detector".
 		// Bayrak: rollouts.enabled VE rollouts.source="v2". Hedefler: etkin

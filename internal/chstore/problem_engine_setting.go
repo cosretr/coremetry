@@ -1,0 +1,271 @@
+package chstore
+
+// problem_engine_setting.go — Problem motoru v2'nin kip ayarı ve gölge
+// blob'ları (docs/anomaly/problem-motoru-v2.md §4.1, §5, §8 D4).
+//
+//	problem_engine         {"mode":"off"|"shadow"}
+//	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar;
+//	          problems, bildirim ve liste değişmez
+//	  off     motor hiç koşmaz, okuma da yapmaz
+//	  on      bu sürümde YOK: yazılamaz, saklı bulunursa varsayılan sayılır
+//	problem_engine_shadow  iki motorun karşılaştırma raporu
+//	problem_engine_index   lider devrinde Problem kimliğini taşıyan dizin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"sync/atomic"
+)
+
+// system_settings anahtarları.
+const (
+	ProblemEngineKey       = "problem_engine"
+	ProblemEngineShadowKey = "problem_engine_shadow"
+	ProblemEngineIndexKey  = "problem_engine_index"
+)
+
+// Kipler.
+const (
+	ProblemEngineOff        = "off"
+	ProblemEngineShadowMode = "shadow"
+)
+
+// ProblemEngineBlobMax — iki blob'un da tavanı (bayt).
+const ProblemEngineBlobMax = 256 << 10
+
+// ErrProblemEngineMode — tanınmayan ya da henüz desteklenmeyen kip.
+var ErrProblemEngineMode = errors.New("problem_engine: kip off ya da shadow olmalı")
+
+// ProblemEngineSetting — ayar blobu.
+type ProblemEngineSetting struct {
+	Mode string `json:"mode"`
+}
+
+// DefaultProblemEngine — kayıt yokken gölge (karar 2).
+func DefaultProblemEngine() ProblemEngineSetting {
+	return ProblemEngineSetting{Mode: ProblemEngineShadowMode}
+}
+
+// ValidProblemEngineMode — SAF: "on" bu sürümde geçersizdir.
+func ValidProblemEngineMode(m string) bool {
+	return m == ProblemEngineOff || m == ProblemEngineShadowMode
+}
+
+// decodeProblemEngine — SAF: boş blob = varsayılan; geçersiz kip = hata.
+func decodeProblemEngine(raw []byte) (ProblemEngineSetting, error) {
+	if len(raw) == 0 {
+		return DefaultProblemEngine(), nil
+	}
+	var c ProblemEngineSetting
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return ProblemEngineSetting{}, fmt.Errorf("problem_engine blob'u çözülemedi: %w", err)
+	}
+	if !ValidProblemEngineMode(c.Mode) {
+		return ProblemEngineSetting{}, fmt.Errorf("%w (gelen %q)", ErrProblemEngineMode, c.Mode)
+	}
+	return c, nil
+}
+
+var (
+	problemEngineCfg     atomic.Pointer[ProblemEngineSetting]
+	problemEngineFailing atomic.Bool
+)
+
+// CurrentProblemEngine — hidrate edilmemişse varsayılan.
+func CurrentProblemEngine() ProblemEngineSetting {
+	if c := problemEngineCfg.Load(); c != nil {
+		return *c
+	}
+	return DefaultProblemEngine()
+}
+
+// SetProblemEngineModeForTest — TEST KAPISI; dönen işlev eski hâline getirir.
+func SetProblemEngineModeForTest(mode string) (restore func()) {
+	prev := problemEngineCfg.Load()
+	problemEngineCfg.Store(&ProblemEngineSetting{Mode: mode})
+	return func() { problemEngineCfg.Store(prev) }
+}
+
+// LoadProblemEngine — boot hidrasyonu + 30 sn yenileme.
+func (s *Store) LoadProblemEngine(ctx context.Context) {
+	if s == nil {
+		return
+	}
+	loadProblemEngineWith(func() ([]byte, error) { return s.GetSetting(ctx, ProblemEngineKey) })
+}
+
+// loadProblemEngineWith — okunamayan ya da reddedilen değerde son iyi değer
+// korunur ("off" saklıyken geçici bir hata motoru açmaz).
+func loadProblemEngineWith(read func() ([]byte, error)) {
+	raw, err := read()
+	var c ProblemEngineSetting
+	if err == nil {
+		c, err = decodeProblemEngine(raw)
+	}
+	if err != nil {
+		if problemEngineFailing.CompareAndSwap(false, true) {
+			log.Printf("[settings] problem_engine kullanılamadı: %v; geçerli kip %q kalıyor", err, CurrentProblemEngine().Mode)
+		}
+		return
+	}
+	problemEngineFailing.Store(false)
+	problemEngineCfg.Store(&c)
+}
+
+// ProblemEngineRead — son tikte okunanlar.
+type ProblemEngineRead struct {
+	MLRows            int   `json:"mlRows"`
+	OpenRows          int   `json:"openRows"`
+	ResolvedRows      int   `json:"resolvedRows"`
+	Relations         int   `json:"relations"`
+	RelationReads     int   `json:"relationReads"`
+	DurationMs        int64 `json:"durationMs"`
+	MLTruncated       bool  `json:"mlTruncated"`
+	ResolvedTruncated bool  `json:"resolvedTruncated"`
+	// TopologyTruncated — çağrı grafı kesildi ya da okunamadı: bu tikte bağ
+	// kurulmadı.
+	TopologyTruncated bool   `json:"topologyTruncated"`
+	TopologyError     string `json:"topologyError,omitempty"`
+	LiveOK            bool   `json:"liveOk"` // pod → node görüntüsü var
+	HostOK            bool   `json:"hostOk"`
+	// SkippedTicks / FailedTicks — bu liderlik süresince.
+	SkippedTicks int `json:"skippedTicks"`
+	FailedTicks  int `json:"failedTicks"`
+}
+
+// ProblemEngineRow — v2'nin etkin bir Problemi ve eski motordaki karşılığı.
+type ProblemEngineRow struct {
+	ID         string   `json:"id"`
+	Status     string   `json:"status"` // analysis | open
+	Priority   string   `json:"priority,omitempty"`
+	Title      string   `json:"title,omitempty"`
+	StartedAt  int64    `json:"startedAt"` // unix ns
+	Root       string   `json:"root,omitempty"`
+	RootRule   string   `json:"rootRule,omitempty"`
+	Confidence string   `json:"confidence,omitempty"`
+	Reason     string   `json:"reason,omitempty"`
+	Members    int      `json:"members"`
+	Affected   []string `json:"affected,omitempty"` // en çok 10
+	AffectedN  int      `json:"affectedN"`
+	Related    []string `json:"related,omitempty"` // en çok 5
+	Frequent   bool     `json:"frequent,omitempty"`
+	WouldSend  bool     `json:"wouldSend,omitempty"`
+	Old        []string `json:"old,omitempty"` // eşleşen eski satırlar, en çok 10
+	OldN       int      `json:"oldN"`
+	// Verdict — both: iki motor da gördü · new_only: yalnız v2.
+	Verdict string `json:"verdict"`
+}
+
+// ProblemEngineOldRow — v2'de karşılığı bulunmayan eski satır.
+type ProblemEngineOldRow struct {
+	ID        string `json:"id"`
+	RuleID    string `json:"ruleId"`
+	Service   string `json:"service,omitempty"`
+	Severity  string `json:"severity,omitempty"`
+	StartedAt int64  `json:"startedAt"`
+	// Verdict — old_only: v2 bu aileyi görüyor ama Problemi yok ·
+	// unmeasured: aile v2'ye verilmiyor, kıyas ölçülmedi.
+	Verdict string `json:"verdict"`
+}
+
+// Karşılaştırma sonuçları.
+const (
+	EngineVerdictBoth       = "both"
+	EngineVerdictNewOnly    = "new_only"
+	EngineVerdictOldOnly    = "old_only"
+	EngineVerdictUnmeasured = "unmeasured"
+)
+
+// ProblemEngineShadow — gölge raporu. "Aynı" diye bir sonuç yoktur: iki
+// motorun birlikte görmediği arıza bu rapordan anlaşılamaz (Unmeasured).
+type ProblemEngineShadow struct {
+	At   int64  `json:"at"` // unix ns
+	Mode string `json:"mode"`
+
+	OldOpen       int `json:"oldOpen"`
+	NewOpen       int `json:"newOpen"`
+	NewAnalysis   int `json:"newAnalysis"`
+	Both          int `json:"both"` // eski satır sayısı
+	OldOnly       int `json:"oldOnly"`
+	NewOnly       int `json:"newOnly"`
+	OldUnmeasured int `json:"oldUnmeasured"`
+	// Unmeasured — bu rapordan okunamayacak ölçüler.
+	Unmeasured []string `json:"unmeasured"`
+
+	Rows    []ProblemEngineRow    `json:"rows"`
+	OldRows []ProblemEngineOldRow `json:"oldRows"`
+	// RowsDropped / OldRowsDropped — blob tavanı yüzünden rapora sığmayan.
+	RowsDropped    int `json:"rowsDropped"`
+	OldRowsDropped int `json:"oldRowsDropped"`
+
+	Read ProblemEngineRead `json:"read"`
+
+	WeakMembers  int     `json:"weakMembers"`
+	TotalMembers int     `json:"totalMembers"`
+	WeakShare    float64 `json:"weakShare"` // 0..1
+
+	CappedDetectors []string `json:"cappedDetectors"` // günlük tavana değen
+	CapsKnown       bool     `json:"capsKnown"`       // sayım okunabildi
+
+	IndexDropped int `json:"indexDropped"` // dizine sığmayan Problem
+	Reseeded     int `json:"reseeded"`     // lider devrinde kimliği dizinden gelmeyen
+
+	WouldSend     int            `json:"wouldSend"` // bu liderlikte, son 24 saat
+	WouldSendBy   map[string]int `json:"wouldSendBy,omitempty"`
+	Suppressed    int            `json:"suppressed"` // sık tekrar ya da bakım: şu an tutulan
+	Unmapped      map[string]int `json:"unmapped,omitempty"`
+	CoreDropped   map[string]int `json:"coreDropped,omitempty"` // 24 saat
+	Blind         []string       `json:"blind,omitempty"`
+	TargetUnknown int            `json:"targetUnknown"` // hedefi varlığa çözülemeyen bağımlılık olayı
+	TargetMany    int            `json:"targetMany"`    // birden çok varlığa uyan
+}
+
+// FitProblemEngineShadow — SAF: raporu max bayta sığdırır; önce karşılıksız
+// eski satırların, sonra v2 satırlarının sonundan düşer ve düşeni sayar.
+func FitProblemEngineShadow(r ProblemEngineShadow, max int) ([]byte, error) {
+	for {
+		raw, err := json.Marshal(r)
+		if err != nil || len(raw) <= max {
+			return raw, err
+		}
+		switch {
+		case len(r.OldRows) > 0:
+			n := len(r.OldRows)/4 + 1
+			r.OldRows, r.OldRowsDropped = r.OldRows[:len(r.OldRows)-n], r.OldRowsDropped+n
+		case len(r.Rows) > 0:
+			n := len(r.Rows)/8 + 1
+			r.Rows, r.RowsDropped = r.Rows[:len(r.Rows)-n], r.RowsDropped+n
+		default:
+			return nil, fmt.Errorf("problem_engine_shadow %d bayt, tavan %d", len(raw), max)
+		}
+	}
+}
+
+// SaveProblemEngineShadow — gölge raporunu yazar (tavana sığdırarak).
+func (s *Store) SaveProblemEngineShadow(ctx context.Context, r ProblemEngineShadow) error {
+	raw, err := FitProblemEngineShadow(r, ProblemEngineBlobMax)
+	if err != nil {
+		return err
+	}
+	return s.PutSetting(ctx, ProblemEngineShadowKey, raw)
+}
+
+// SaveProblemEngineIndex — kimlik dizinini yazar; tavanı aşan yazılmaz.
+func (s *Store) SaveProblemEngineIndex(ctx context.Context, raw []byte) error {
+	if len(raw) > ProblemEngineBlobMax {
+		return fmt.Errorf("problem_engine_index %d bayt, tavan %d", len(raw), ProblemEngineBlobMax)
+	}
+	return s.PutSetting(ctx, ProblemEngineIndexKey, raw)
+}
+
+// GetProblemEngineIndex — ok=false: dizin hiç yazılmamış.
+func (s *Store) GetProblemEngineIndex(ctx context.Context) ([]byte, bool, error) {
+	raw, err := s.GetSetting(ctx, ProblemEngineIndexKey)
+	if err != nil {
+		return nil, false, err
+	}
+	return raw, len(raw) > 0, nil
+}

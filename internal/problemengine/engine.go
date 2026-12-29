@@ -1,0 +1,715 @@
+// Package problemengine — Problem motoru v2'nin gölge kabuğu
+// (docs/anomaly/problem-motoru-v2.md §4, §5, §8 D4).
+//
+// Dakikada bir, yalnız worker liderinde: eski motorun ürettiği olayları
+// (ml_events ve problems) okur, saf çekirdeğe (problemcore) verir ve iki
+// motorun karşılaştırmasını yazar. YAZDIĞI TEK ŞEY system_settings'teki iki
+// problem_engine_* blob'udur: Problem satırı, olay ve bildirim yazan hiçbir
+// yol yoktur (Writer arayüzü; test kilitler).
+package problemengine
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"hash/fnv"
+	"log"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/entity"
+	pc "github.com/cilcenk/coremetry/internal/problemcore"
+)
+
+const (
+	// LockKey — lider kilidi.
+	LockKey = "coremetry:lock:problem-engine"
+
+	tickEvery     = time.Minute
+	tickTimeout   = 2 * tickEvery
+	slowEvery     = 5 * time.Minute // topoloji ve sayım okuması, blob yazımı
+	resolvedSince = 30 * time.Minute
+	historyFor    = 7 * 24 * time.Hour
+	day           = 24 * time.Hour
+
+	mlLimit       = 5000
+	resolvedLimit = 2000 // chstore ResolvedProblemsBetween tavanı
+	relLimit      = 5000
+	relMaxIDs     = 500
+	maxEpisodes   = 64 // imza başına
+)
+
+// Reader — motorun bütün okumaları.
+type Reader interface {
+	ProblemEngineMLEvents(ctx context.Context, now time.Time, limit int) (rows []chstore.MLEvent, truncated bool, err error)
+	ProblemEngineDetectorCounts(ctx context.Context, dayStart time.Time) (map[string]int, error)
+	OpenProblemsSnapshot(ctx context.Context) (*chstore.OpenProblems, error)
+	ResolvedProblemsBetween(ctx context.Context, from, to time.Time) ([]chstore.Problem, error)
+	EntityRelationsFor(ctx context.Context, rel string, ids []string, byChild bool, at time.Time, limit int) ([]entity.Relation, error)
+	GetProblemEngineIndex(ctx context.Context) ([]byte, bool, error)
+	GetMLConfig(ctx context.Context) chstore.MLConfig
+}
+
+// Writer — motorun bütün yazımları.
+type Writer interface {
+	SaveProblemEngineShadow(ctx context.Context, r chstore.ProblemEngineShadow) error
+	SaveProblemEngineIndex(ctx context.Context, raw []byte) error
+}
+
+// Live — canlı dizin (Redis). evaluator.GraphLiveSource ile aynı yüz.
+type Live interface {
+	ClusterViews(ctx context.Context) ([]*entity.LiveView, bool)
+	HostView(ctx context.Context) (*entity.LiveView, bool)
+}
+
+// Engine — gölge motor. Tick aynı anda tek kez koşar.
+type Engine struct {
+	r      Reader
+	live   Live
+	w      Writer
+	leader interface{ IsLeader() bool }
+	cfg    pc.Config
+
+	mu   sync.Mutex
+	term *term // liderlik süresince; nil = lider değil ya da kapalı
+}
+
+// term — tek liderlik döneminin belleği. Lider değişince ya da motor
+// kapanınca bütünüyle atılır.
+type term struct {
+	st       *pc.State       // nil: dizin henüz okunmadı
+	inherit  map[string]bool // devralınan kimlikler; yalnız ilk tikte dolu
+	reseeded int
+
+	topo   *topology
+	topoAt time.Time
+	seen   map[string]bool // topolojisi okunmuş servisler
+	relN   int
+	relR   int
+	relErr string
+	liveOK bool
+	hostOK bool
+
+	capped    []string
+	capsKnown bool
+	capsAt    time.Time
+
+	closed map[string]int64 // olay anahtarı → son kapanış; süreğenlik için
+
+	hist  map[string][]pc.Episode // imza → biten bölümler
+	mag   map[string]float64      // Problem → en büyük büyüklük
+	prio  map[string]string       // Problem → son "gönderilen" öncelik
+	sends []send
+	drops map[int64]map[string]int // saat → tavandan düşenler
+
+	skipped, failed int
+
+	index    blobGate
+	shadow   blobGate
+	lastRead chstore.ProblemEngineRead
+}
+
+type send struct {
+	at   int64
+	prio string
+}
+
+// blobGate — blob yalnız içeriği değişince ve en çok slowEvery'de bir yazılır.
+type blobGate struct {
+	sum uint64
+	at  time.Time
+}
+
+func (g *blobGate) due(sum uint64, now time.Time) bool {
+	return sum != g.sum && (g.at.IsZero() || now.Sub(g.at) >= slowEvery)
+}
+
+func digest(b []byte) uint64 {
+	h := fnv.New64a()
+	_, _ = h.Write(b)
+	return h.Sum64()
+}
+
+// New — live nil olabilir (node ve host bağı kurulmaz).
+func New(r Reader, live Live, w Writer, leader interface{ IsLeader() bool }) *Engine {
+	return &Engine{r: r, live: live, w: w, leader: leader, cfg: pc.DefaultConfig()}
+}
+
+// Start — 60 sn'de bir tik; ctx bitince döner.
+func (e *Engine) Start(ctx context.Context) {
+	t := time.NewTicker(tickEvery)
+	defer t.Stop()
+	lastErr := ""
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			began := time.Now()
+			msg := ""
+			if err := e.safeTick(ctx, began); err != nil {
+				msg = err.Error()
+			}
+			if msg != "" && msg != lastErr {
+				log.Printf("[problem-engine] tik atlandı: %s", msg)
+			}
+			lastErr = msg
+			if e.overran(time.Since(began)) {
+				select { // tik sırasında biriken tetik
+				case <-t.C:
+				default:
+				}
+			}
+		}
+	}
+}
+
+// overran — süresini aşan tikten sonra kaçan tikleri sayar; true: bekleyen
+// tetik atılmalı.
+func (e *Engine) overran(took time.Duration) bool {
+	n := int(took / tickEvery)
+	if n == 0 {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.term != nil {
+		e.term.skipped += n
+	}
+	return true
+}
+
+// safeTick — gölge motorun hatası worker'ı düşürmez: durum atılır, sonraki tik
+// dizinden kurar.
+func (e *Engine) safeTick(ctx context.Context, now time.Time) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			e.mu.Lock()
+			e.term = nil
+			e.mu.Unlock()
+			err = fmt.Errorf("panik: %v", r)
+		}
+	}()
+	tctx, cancel := context.WithTimeout(ctx, tickTimeout)
+	defer cancel()
+	return e.Tick(tctx, now)
+}
+
+// Tick — tek adım. Kapalıyken ve lider değilken hiçbir okuma yapmaz.
+func (e *Engine) Tick(ctx context.Context, now time.Time) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if chstore.CurrentProblemEngine().Mode != chstore.ProblemEngineShadowMode || !e.leader.IsLeader() {
+		e.term = nil
+		return nil
+	}
+	if e.term == nil {
+		e.term = &term{closed: map[string]int64{}, hist: map[string][]pc.Episode{}, mag: map[string]float64{},
+			prio: map[string]string{}, drops: map[int64]map[string]int{}}
+	}
+	t := e.term
+	in, err := e.read(ctx, t, now)
+	if err != nil {
+		t.failed++ // eksik girdiyle karar verilmez
+		return err
+	}
+	if t.st == nil {
+		if err := e.restore(ctx, t, in.batch, now); err != nil {
+			t.failed++
+			return err
+		}
+	}
+	ops := pc.Step(t.st, now, in.batch, t.topo, e.cfg)
+	t.countReseeded(now)
+	t.countDrops(now)
+	suppressed := t.wouldSend(ops, now)
+
+	rep := Compare(in.old, t.withMembers(), now)
+	t.fill(&rep, in, suppressed, now)
+	return e.write(ctx, t, rep, now)
+}
+
+// input — bir tikin okunan ve eşlenen girdisi.
+type input struct {
+	batch    pc.Batch
+	old      []chstore.Problem
+	unmapped map[string]int
+	none     int // hedefi hiçbir varlığa uymayan
+	many     int // birden çok varlığa uyan
+}
+
+func (e *Engine) read(ctx context.Context, t *term, now time.Time) (input, error) {
+	began := time.Now()
+	in := input{unmapped: map[string]int{}}
+	rows, truncated, err := e.r.ProblemEngineMLEvents(ctx, now, mlLimit)
+	if err != nil {
+		return in, err
+	}
+	snap, err := e.r.OpenProblemsSnapshot(ctx)
+	if err != nil {
+		return in, fmt.Errorf("açık problemler: %w", err)
+	}
+	resolved, err := e.r.ResolvedProblemsBetween(ctx, now.Add(-resolvedSince), now)
+	if err != nil {
+		return in, fmt.Errorf("kapanan problemler: %w", err)
+	}
+
+	in.old = make([]chstore.Problem, 0, snap.Len())
+	var legacy []pc.Event
+	pods := map[string]string{} // olay kimliği → pod adı
+	add := func(p chstore.Problem, done bool) {
+		ev, ok := FromLegacyProblem(p, done)
+		if !ok {
+			if !done {
+				in.unmapped[legacyFamily(p.RuleID)]++
+			}
+			return
+		}
+		if p.Pod != "" {
+			pods[ev.ID] = p.Pod
+		}
+		legacy = append(legacy, ev)
+	}
+	for _, p := range snap.All() { // görüntü paylaşımlı: yalnız kopya okunur
+		in.old = append(in.old, *p)
+		add(*p, false)
+	}
+	for _, p := range resolved {
+		add(p, true)
+	}
+
+	for _, r := range rows {
+		ev, ok := FromMLEvent(r, nil) // hedef topolojiden sonra çözülür
+		if !ok {
+			if r.Stage != chstore.MLStageClosed {
+				in.unmapped["ml:"+r.Detector]++
+			}
+			continue
+		}
+		// Sahibi susmuş açık satır (dedektör kapandı, lider değişti) ölçüm
+		// değildir: temiz de ihlal de sayılmaz.
+		if ev.State == pc.StOpen && !chstore.MLEventOpen(r, now.UnixNano()) {
+			ev.State = pc.StBlind
+		}
+		if r.Pod != "" && ev.Measure == mPodOutlier {
+			pods[ev.ID] = r.Pod
+		}
+		in.batch.Events = append(in.batch.Events, ev)
+	}
+	in.batch.Events = append(in.batch.Events, legacy...)
+	e.refreshTopology(ctx, t, in.batch.Events, now)
+	e.refreshCaps(ctx, t, now)
+
+	for i := range in.batch.Events {
+		ev := &in.batch.Events[i]
+		if ev.TargetRaw != "" {
+			id, n := ResolveTarget(ev.TargetRaw, t.topo.targets[ev.Entity])
+			ev.Target = id
+			switch {
+			case ev.State == pc.StClosed:
+			case n == 0:
+				in.none++
+			case n > 1:
+				in.many++
+			}
+		}
+		if name := pods[ev.ID]; name != "" {
+			if id, ok := t.topo.podID(name); ok {
+				ev.Entity, ev.Kind = id, "pod"
+			}
+		}
+		if ev.Class == pc.ClsMonitor && ev.State == pc.StOpen {
+			in.batch.Blind = append(in.batch.Blind, pc.Scope{Source: ev.Source, Cluster: ev.Cluster})
+		}
+	}
+	t.markChronic(in.batch.Events, now)
+
+	t.lastRead = chstore.ProblemEngineRead{MLRows: len(rows), OpenRows: len(in.old), ResolvedRows: len(resolved),
+		Relations: t.relN, RelationReads: t.relR, DurationMs: time.Since(began).Milliseconds(),
+		MLTruncated: truncated, ResolvedTruncated: len(resolved) >= resolvedLimit,
+		TopologyTruncated: t.topo.truncated, TopologyError: t.relErr, LiveOK: t.liveOK, HostOK: t.hostOK}
+	return in, nil
+}
+
+// markChronic — 24 saattir açık ya da son 24 saatte aynı (varlık, ölçü) olayı
+// kapanmış.
+func (t *term) markChronic(evs []pc.Event, now time.Time) {
+	key := func(e *pc.Event) string { return e.Entity + "|" + e.Measure + "|" + e.TargetRaw }
+	from := now.Add(-day).UnixNano()
+	for k, at := range t.closed {
+		if at < from {
+			delete(t.closed, k)
+		}
+	}
+	for i := range evs {
+		e := &evs[i]
+		if e.State != pc.StOpen {
+			continue
+		}
+		end, ok := t.closed[key(e)]
+		if (e.StartNs > 0 && e.StartNs <= from) || (ok && e.StartNs > end) {
+			e.Chronic = true
+		}
+	}
+	for i := range evs {
+		if e := &evs[i]; e.State == pc.StClosed && e.EndNs >= from {
+			t.closed[key(e)] = max(t.closed[key(e)], e.EndNs)
+		}
+	}
+}
+
+// refreshTopology — 5 dakikada bir; ayrıca topolojisi hiç okunmamış bir servis
+// olay verdiğinde (bağ yalnız olay ilk görüldüğünde aranır: bekletilirse aynı
+// arıza iki Problem açardı). Okuma başarısızsa ya da kesildiyse topoloji
+// "eksik" işaretlenir ve çekirdek o tikte bağ kurmaz.
+func (e *Engine) refreshTopology(ctx context.Context, t *term, evs []pc.Event, now time.Time) {
+	svcs, others, info := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, ev := range evs {
+		switch {
+		case ev.State == pc.StClosed:
+		case ev.Service != "" && ev.Class == pc.ClsInfo:
+			info[entity.ServiceID(ev.Service)] = true
+		case ev.Service != "":
+			svcs[entity.ServiceID(ev.Service)] = true
+		case ev.Kind == "db" || ev.Kind == "queue" || ev.Kind == "ext":
+			others[ev.Entity] = true
+		}
+	}
+	unseen := false
+	for id := range svcs {
+		unseen = unseen || !t.seen[id]
+	}
+	if t.topo != nil && !t.topo.truncated && !unseen && now.Sub(t.topoAt) < slowEvery {
+		return
+	}
+	// Bilgi olayının servisi yer kalırsa okunur; yüzlerce log olayı topolojiyi
+	// "kesildi"ye düşürüp gerçek arızaların bağını kapatmaz.
+	for _, id := range sortedKeys(info) {
+		if len(svcs) >= relMaxIDs {
+			break
+		}
+		svcs[id] = true
+	}
+	t.topoAt, t.relN, t.relR, t.relErr = now, 0, 0, ""
+
+	var rels []entity.Relation
+	truncated := false
+	fetch := func(rel string, set map[string]bool, byChild bool) []entity.Relation {
+		if len(set) == 0 || t.relErr != "" {
+			return nil
+		}
+		ids := sortedKeys(set)
+		if len(ids) > relMaxIDs {
+			ids, truncated = ids[:relMaxIDs], true
+		}
+		t.relR++
+		out, err := e.r.EntityRelationsFor(ctx, rel, ids, byChild, time.Time{}, relLimit)
+		if err != nil {
+			t.relErr, truncated = err.Error(), true
+			return nil
+		}
+		truncated = truncated || len(out) >= relLimit
+		t.relN += len(out)
+		rels = append(rels, out...)
+		return out
+	}
+	// 1. çağrılanlar; 2. kuyruk düğümünün tüketicileri; 3. çağıranlar (olayın
+	// varlığı ve bağımlılık hedefleri); 4. servis → iş yükü.
+	called := map[string]bool{}
+	bySvc := map[string][]string{}
+	for _, r := range fetch(entity.RelCalls, svcs, false) {
+		bySvc[r.ParentID] = append(bySvc[r.ParentID], r.ChildID)
+		if strings.HasPrefix(r.ChildID, "queue:") {
+			called[r.ChildID] = true
+		}
+	}
+	fetch(entity.RelCalls, called, false)
+	callersOf := map[string]bool{}
+	for id := range svcs {
+		callersOf[id] = true
+	}
+	for id := range others {
+		callersOf[id] = true
+	}
+	for _, ev := range evs {
+		if id, n := ResolveTarget(ev.TargetRaw, bySvc[ev.Entity]); n == 1 && ev.State != pc.StClosed {
+			callersOf[id] = true
+		}
+	}
+	fetch(entity.RelCalls, callersOf, true)
+	fetch(entity.RelServes, svcs, true)
+
+	var views []*entity.LiveView
+	t.liveOK, t.hostOK = false, false
+	if e.live != nil {
+		if vs, ok := e.live.ClusterViews(ctx); ok {
+			views, t.liveOK = append(views, vs...), true
+		}
+		if h, ok := e.live.HostView(ctx); ok && h != nil {
+			views, t.hostOK = append(views, h), true
+		}
+	}
+	t.topo = newTopology(rels, views, truncated, callersOf)
+	t.seen = svcs
+}
+
+func sortedKeys(m map[string]bool) []string { return slices.Sorted(maps.Keys(m)) }
+
+// refreshCaps — günlük olay tavanına değen dedektörler (5 dk'da bir). Tavan
+// UTC günüyle sayılır (ml dedektörleri).
+func (e *Engine) refreshCaps(ctx context.Context, t *term, now time.Time) {
+	if !t.capsAt.IsZero() && now.Sub(t.capsAt) < slowEvery {
+		return
+	}
+	t.capsAt = now
+	n, err := e.r.ProblemEngineDetectorCounts(ctx, now.UTC().Truncate(day))
+	t.capped, t.capsKnown = nil, err == nil
+	if err != nil {
+		return
+	}
+	limit := e.r.GetMLConfig(ctx).DailyEventCap
+	for d, c := range n {
+		if limit > 0 && c >= limit {
+			t.capped = append(t.capped, d)
+		}
+	}
+	slices.Sort(t.capped)
+}
+
+// restore — liderliğin ilk tiki: kimlikler dizinden gelir. Dizin okunamıyorsa
+// karar verilmez; bozuksa boş başlanır ve yeniden tohumlananlar sayılır.
+func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Time) error {
+	raw, ok, err := e.r.GetProblemEngineIndex(ctx)
+	if err != nil {
+		return fmt.Errorf("kimlik dizini: %w", err)
+	}
+	var idx []pc.IndexEntry
+	if ok {
+		if idx, err = decodeIndex(raw); err != nil {
+			log.Printf("[problem-engine] %v; kimlikler yeniden tohumlanıyor", err)
+		}
+		t.index.sum = digest(raw)
+	}
+	var open []pc.Event
+	for _, ev := range in.Events {
+		if ev.State == pc.StOpen {
+			open = append(open, ev)
+		}
+	}
+	t.st = pc.Restore(idx, open, t.topo, e.cfg, now)
+	if ok {
+		t.inherit = map[string]bool{}
+		for _, x := range idx {
+			t.inherit[x.ProblemID] = true
+		}
+	}
+	return nil
+}
+
+// countReseeded — devirden sonraki ilk adımda, dizinde olmayan ama dizinin
+// yazım aralığından eski Problemler: kimlikleri önceki liderinkiyle aynı
+// olmayabilir.
+func (t *term) countReseeded(now time.Time) {
+	if t.inherit == nil {
+		return
+	}
+	for _, p := range t.st.Problems() {
+		if (p.Status == "open" || p.Status == "analysis") && !t.inherit[p.ID] && now.UnixNano()-p.StartNs > int64(slowEvery) {
+			t.reseeded++
+		}
+	}
+	t.inherit = nil
+}
+
+// withMembers — karşılaştırmanın girdisi: Problemlerin kopyası, etkilenenlere
+// üye olayların varlıkları eklenmiş (çekirdek Affected'da yalnız başka
+// Problemin üyesi olanları tutar). Yalnız bilgi olayı olan varlık etkilenmiş
+// sayılmaz.
+func (t *term) withMembers() []*pc.Problem {
+	ps := t.st.Problems()
+	out := make([]*pc.Problem, 0, len(ps))
+	for _, p := range ps {
+		c := *p
+		set := map[string]bool{}
+		for _, id := range p.Affected {
+			set[id] = true
+		}
+		for _, e := range t.st.Events(p.ID) {
+			if e.Class != pc.ClsInfo {
+				set[e.Entity] = true
+			}
+		}
+		delete(set, p.Root.Entity)
+		c.Affected = sortedKeys(set)
+		out = append(out, &c)
+	}
+	return out
+}
+
+// oldChannel — eski yolda kendi bildirimi olan ya da bildirimsizliği operatör
+// kararı olan aile: v2 bunlar için göndermez (§5 tablosu).
+func oldChannel(e *pc.Event) bool {
+	return e.Class == pc.ClsCustom || e.Class == pc.ClsMonitor || e.Kind == "host" || (e.Kind == fleetKind && e.Source == srcVM)
+}
+
+// magnitude — açan olayların tabana (yoksa eşiğe) göre en büyük katı.
+func magnitude(evs []*pc.Event) float64 {
+	m := 0.0
+	for _, e := range evs {
+		if !e.Opens {
+			continue
+		}
+		ref := e.Base
+		if ref <= 0 {
+			ref = e.Threshold
+		}
+		if ref > 0 {
+			m = max(m, max(e.Peak, e.Observed)/ref)
+		}
+	}
+	return m
+}
+
+// wouldSend — "gönderirdim" sayacı. Bildirim GÖNDERİLMEZ; yalnız kural sorulur.
+// Dönen sayı: açık olup tutulan Problem (sık tekrar, bakım).
+func (t *term) wouldSend(ops []pc.Op, now time.Time) (suppressed int) {
+	nowNs := now.UnixNano()
+	byID := map[string]*pc.Problem{}
+	for _, p := range t.st.Problems() {
+		byID[p.ID] = p
+		if p.Status != "open" {
+			continue
+		}
+		evs := t.st.Events(p.ID)
+		t.mag[p.ID] = max(t.mag[p.ID], magnitude(evs))
+		past := t.hist[pc.Signature(p)]
+		p.Frequent = pc.IsFrequent(past, p.StartNs)
+		if !slices.ContainsFunc(evs, func(e *pc.Event) bool { return e.Opens && !oldChannel(e) }) {
+			continue
+		}
+		if p.Notified && t.prio[p.ID] == "" { // devralınan Problem
+			t.prio[p.ID] = p.Priority
+		}
+		hist := append(slices.Clone(past), pc.Episode{StartNs: p.StartNs, Priority: t.prio[p.ID], Magnitude: t.mag[p.ID]})
+		if ok, _ := pc.ShouldNotify(p, hist, now); ok {
+			p.Notified = true
+			t.prio[p.ID] = p.Priority
+			t.sends = append(t.sends, send{nowNs, p.Priority})
+		} else if !p.Notified {
+			suppressed++
+		}
+	}
+	for _, op := range ops {
+		p := byID[op.ProblemID]
+		if p == nil || (op.Kind != "closed" && op.Kind != "merged" && op.Kind != "transient") {
+			continue
+		}
+		if op.Kind == "closed" {
+			sig := pc.Signature(p)
+			h := append(t.hist[sig], pc.Episode{StartNs: p.StartNs, EndNs: p.EndNs, Priority: p.Priority, Magnitude: t.mag[p.ID]})
+			t.hist[sig] = h[max(0, len(h)-maxEpisodes):]
+		}
+		delete(t.mag, p.ID)
+		delete(t.prio, p.ID)
+	}
+	for sig, h := range t.hist {
+		if h = slices.DeleteFunc(h, func(x pc.Episode) bool { return x.EndNs < nowNs-int64(historyFor) }); len(h) == 0 {
+			delete(t.hist, sig)
+		} else {
+			t.hist[sig] = h
+		}
+	}
+	t.sends = slices.DeleteFunc(t.sends, func(s send) bool { return s.at < nowNs-int64(day) })
+	return suppressed
+}
+
+func (t *term) countDrops(now time.Time) {
+	hour := now.Unix() / 3600
+	for h := range t.drops {
+		if h <= hour-24 {
+			delete(t.drops, h)
+		}
+	}
+	for k, n := range t.st.Dropped() {
+		if t.drops[hour] == nil {
+			t.drops[hour] = map[string]int{}
+		}
+		t.drops[hour][k] += n
+	}
+}
+
+// fill — karşılaştırmaya motorun kendi sayaçlarını ekler.
+func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, now time.Time) {
+	r.Mode = chstore.ProblemEngineShadowMode
+	r.Read = t.lastRead
+	r.Read.SkippedTicks, r.Read.FailedTicks = t.skipped, t.failed
+	r.WeakMembers, r.TotalMembers = t.st.WeakMembers()
+	if r.TotalMembers > 0 {
+		r.WeakShare = float64(r.WeakMembers) / float64(r.TotalMembers)
+	}
+	if t.capped != nil {
+		r.CappedDetectors = t.capped
+	}
+	r.CapsKnown, r.Reseeded = t.capsKnown, t.reseeded
+	r.WouldSend, r.Suppressed = len(t.sends), suppressed
+	r.WouldSendBy = map[string]int{}
+	for _, s := range t.sends {
+		r.WouldSendBy[s.prio]++
+	}
+	r.Unmapped, r.TargetUnknown, r.TargetMany = in.unmapped, in.none, in.many
+	r.CoreDropped = map[string]int{}
+	for _, m := range t.drops {
+		for k, n := range m {
+			r.CoreDropped[k] += n
+		}
+	}
+	for _, b := range in.batch.Blind {
+		s := b.Source
+		if b.Cluster != "" {
+			s += "@" + b.Cluster
+		}
+		if !slices.Contains(r.Blind, s) {
+			r.Blind = append(r.Blind, s)
+		}
+	}
+	slices.Sort(r.Blind)
+}
+
+// write — iki blob; her biri kendi kapısından geçer.
+func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineShadow, now time.Time) error {
+	raw, dropped, err := encodeIndex(t.st.Index(), chstore.ProblemEngineBlobMax)
+	if err != nil {
+		return err
+	}
+	rep.IndexDropped = dropped
+	if sum := digest(raw); t.index.due(sum, now) {
+		if err := e.w.SaveProblemEngineIndex(ctx, raw); err != nil {
+			return fmt.Errorf("kimlik dizini yazılamadı: %w", err)
+		}
+		t.index = blobGate{sum, now}
+	}
+	sum, err := reportSum(rep)
+	if err != nil {
+		return err
+	}
+	if t.shadow.due(sum, now) {
+		if err := e.w.SaveProblemEngineShadow(ctx, rep); err != nil {
+			return fmt.Errorf("gölge raporu yazılamadı: %w", err)
+		}
+		t.shadow = blobGate{sum, now}
+	}
+	return nil
+}
+
+// reportSum — her tikte kendiliğinden değişen alanlar (an, süre, okunan satır
+// sayısı) içerik sayılmaz.
+func reportSum(r chstore.ProblemEngineShadow) (uint64, error) {
+	r.At = 0
+	r.Read.DurationMs, r.Read.MLRows, r.Read.OpenRows, r.Read.ResolvedRows, r.Read.Relations, r.Read.RelationReads = 0, 0, 0, 0, 0, 0
+	b, err := json.Marshal(r)
+	return digest(b), err
+}
