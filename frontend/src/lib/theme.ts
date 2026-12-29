@@ -1,7 +1,7 @@
 // theme.ts — v0.10.1177: tema seçimi (üst çubuk ThemeToggle + kullanıcı menüsü ortak).
 // v0.10.1847 — tüm haritalar tema kaydından (lib/themeRegistry.ts) türer.
 import { getRaw, setRaw } from '@/lib/storage';
-import { DEFAULT_THEME, type Theme } from '@/lib/themeDefault';
+import { CLASSIC_DEFAULT_THEME, DEFAULT_THEME, type Theme } from '@/lib/themeDefault';
 import { SYSTEM_THEMES, THEME_IDS, THEME_REGISTRY, byTheme, isSadeTheme, isThemeId, themeEntry, type ThemeScheme } from '@/lib/themeRegistry';
 
 // v0.10.1610 (shadcn Faz 1 R3) — tema OKUMANIN tek yeri burası: chartFmt,
@@ -65,19 +65,19 @@ const SADE_TRY_KEY = 'coremetry-sade-try'; // yalnız bu tarayıcıda deneme
 export const SYSTEM_PREF = 'system';
 export type ThemePref = Theme | typeof SYSTEM_PREF;
 
-/** Sade temalar sunulur mu: kurulum bayrağı ya da bu tarayıcıdaki deneme. */
-export const sadeOn = (): boolean => getRaw(SADE_KEY) === '1' || sadeTryOn();
+/** Sade temalar sunulur mu: kurulum bayrağı (varsayılan açık, yalnız '0' kapatır) ya da bu tarayıcıdaki deneme. */
+export const sadeOn = (): boolean => getRaw(SADE_KEY) !== '0' || sadeTryOn();
 export const sadeTryOn = (): boolean => getRaw(SADE_TRY_KEY) === '1';
 
 const systemDark = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-color-scheme: dark)') : null);
 
-/** Kayıtlı tercih; bayrak kapalıyken sade seçim (ve "Sistemle aynı") yok sayılır ama silinmez. */
+/** Kayıtlı tercih, yoksa varsayılan; bayrak kapalıyken sade tema (ve "Sistemle aynı") yok sayılır ama silinmez. */
 export function themePref(): ThemePref {
   const raw = getRaw(STORAGE_KEY);
   if (raw === SYSTEM_PREF && sadeOn()) return SYSTEM_PREF;
   const t = readTheme(raw);
-  return isSadeTheme(t) && !sadeOn() ? DEFAULT_THEME : t;
+  return isSadeTheme(t) && !sadeOn() ? CLASSIC_DEFAULT_THEME : t;
 }
 
 export const resolveTheme = (p: ThemePref): Theme =>
@@ -110,7 +110,7 @@ export function syncSadeFlag(on: boolean): void { changeSade(SADE_KEY, on); }
 export function setSadeTry(on: boolean): void { changeSade(SADE_TRY_KEY, on); }
 function changeSade(key: string, on: boolean): void {
   const before = sadeOn();
-  if ((getRaw(key) === '1') !== on) setRaw(key, on ? '1' : '0');
+  if (getRaw(key) !== (on ? '1' : '0')) setRaw(key, on ? '1' : '0');
   if (sadeOn() === before) return;
   setThemeOnRoot(resolveTheme(themePref()));
   // Yeni kabuğun bütün kuralları bu özniteliğe bağlı (styles/sadeShell.css); açılışta index.html yazar.

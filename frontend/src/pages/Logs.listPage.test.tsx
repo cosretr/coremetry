@@ -239,7 +239,7 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "button:Share ▾",
         "button:Table options",
         "button:Templates",
-        "button:Theme: Kurumsal — choose a theme",
+        "button:Theme: Legacy — choose a theme",
         "button:Time — newest first. Click to reverse; Shift+click to add a sort key",
         "button:Türkçe'ye geç",
         "button:Value: 500",

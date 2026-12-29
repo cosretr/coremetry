@@ -34,11 +34,11 @@
     -->
     <!--
       v0.10.1339 — theme-color = temanın sayfa zemini (--bg0). Varsayılan
-      redhat değeri; açılış betiği kayıtlı temaya göre ilk boyamadan önce
+      temanın değeri; açılış betiği kayıtlı temaya göre ilk boyamadan önce
       günceller, lib/theme.ts (syncThemeColor) tema değişince. Harita
       lib/themeRegistry.ts'ten yazılır (themeColor.test çiviliyor).
     -->
-    <meta name="theme-color" content="#f4f4f5" />
+    <meta name="theme-color" content="#f3f4f5" />
     <script>
       (function() {
         // v0.10.1847 — iki harita lib/themeRegistry.ts'ten (Vite
@@ -51,18 +51,18 @@
         try {
           t = localStorage.getItem('coremetry-theme');
           // Sade temalar kurulum bayrağına (ui.sadeShell, AuthProvider aynalar) ya da bu
-          // tarayıcıdaki denemeye bağlı; ikisi de kapalıysa varsayılan. lib/theme.ts ile aynı kural.
-          var on = localStorage.getItem('coremetry-sade') === '1' || localStorage.getItem('coremetry-sade-try') === '1';
+          // tarayıcıdaki denemeye bağlı; bayrak varsayılan açık, yalnız '0' kapatır. Kapalıyken klasik varsayılan. lib/theme.ts ile aynı kural.
+          var on = localStorage.getItem('coremetry-sade') !== '0' || localStorage.getItem('coremetry-sade-try') === '1';
           if (on) document.documentElement.setAttribute('data-sade-shell', '');
           if (on && t === 'system') t = system[window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'];
           if (sade[t] && !on) t = null;
-          // v0.8.285 — default to 'redhat' (PatternFly/OpenShift) for new
-          // sessions; a saved pref still wins so existing users keep their pick.
+          // Kayıtlı tercih yoksa varsayılan; seçim yapmış kullanıcının teması değişmez.
           // v0.10.1610 — the default is written by vite.config.ts
           // (transformIndexHtml) from lib/themeDefault.ts DEFAULT_THEME.
-          if (!Object.prototype.hasOwnProperty.call(colors, t)) t = '__COREMETRY_DEFAULT_THEME__';
+          if (!Object.prototype.hasOwnProperty.call(colors, t)) t = on ? '__COREMETRY_DEFAULT_THEME__' : '__COREMETRY_CLASSIC_DEFAULT_THEME__';
         } catch (e) {
           t = '__COREMETRY_DEFAULT_THEME__';
+          document.documentElement.setAttribute('data-sade-shell', '');
         }
         document.documentElement.setAttribute('data-theme', t);
         document.documentElement.setAttribute('data-scheme', schemes[t]);

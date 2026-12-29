@@ -19479,3 +19479,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   dilim 10'da sınıfa taşınınca kalkar.
 - **Klasik temalarda da değişen tek şey:** /shift üst çubuğu sayfa dolgusunun içinde çiziliyordu, dışarı alındı.
 - Yapılmadı (karar 13a): Ayarlar "Overview", toplu Assign/Mute, vardiya devir notu.
+
+## 2026-12-29 — Varsayılan tema Legacy, yeni görünüm herkese açık (operatör)
+- Operatör: "Legacy varsayılan yapalım". `DEFAULT_THEME` = `legacy`; `ui.sadeShell` kayıtlı değilse AÇIK.
+- Tema seçmiş kullanıcının renkleri değişmez, ama yerleşim (üst çubuk, menü, kartlar) onlarda da yeni görünümdür.
+- **Geri dönüş:** Ayarlar › Branding "Yeni temaları herkese aç" kutusu kapatılır; klasik görünüm ve klasik varsayılan (Kurumsal)
+  geri gelir, seçimler silinmez. Klasik CSS bu yüzden 1.0.0'da silinmez; silme, geri dönüş yolu kaldırılırken ayrıca sorulur.

@@ -5,9 +5,9 @@ package chstore
 //
 //	{"enabled":true,"updatedBy":"…","updatedAt":"…"}
 //
-// Varsayılan KAPALI: blob yok, alan yok ya da hiç yüklenmemişken önyüz bugünkü
-// görünümde kalır. Tarayıcı başına deneme istemcidedir (localStorage), sunucu
-// bilmez. Şablon entity_view_settings.go: boot'ta yükle + 30 s cfgRefresh,
+// Varsayılan AÇIK (operatör 2026-12-29, varsayılan tema Legacy): blob yok, alan
+// yok ya da hiç yüklenmemişken yeni görünüm. Yalnız kayıtlı `enabled:false`
+// klasik görünüme döndürür. Tarayıcı başına deneme istemcidedir (localStorage). Şablon entity_view_settings.go: boot'ta yükle + 30 s cfgRefresh,
 // süreç-içi atomic. Yazma yolu api/sade_shell_settings.go (admin PUT + audit);
 // istemciye oturum gövdesinin `features.sadeShell` alanıyla gider.
 //
@@ -26,12 +26,14 @@ import (
 // SadeShellKey — system_settings anahtarı.
 const SadeShellKey = "ui.sadeShell"
 
-// SadeShellSettings — blob. Sıfır değer = varsayılan (kapalı).
+// SadeShellSettings — blob. Varsayılan defaultSadeShell'dir, sıfır değer DEĞİL.
 type SadeShellSettings struct {
 	Enabled   bool      `json:"enabled"`
 	UpdatedBy string    `json:"updatedBy,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt,omitzero"`
 }
+
+func defaultSadeShell() SadeShellSettings { return SadeShellSettings{Enabled: true} }
 
 var sadeShellCur atomic.Pointer[SadeShellSettings]
 
@@ -40,7 +42,7 @@ func CurrentSadeShell() SadeShellSettings {
 	if a := sadeShellCur.Load(); a != nil {
 		return *a
 	}
-	return SadeShellSettings{}
+	return defaultSadeShell()
 }
 
 // SetSadeShell — yazımdan sonra bu pod'u hemen günceller.
@@ -49,9 +51,9 @@ func SetSadeShell(a SadeShellSettings) {
 	sadeShellCur.Store(&a)
 }
 
-// parseSadeShell — SAF: boş blob varsayılan (kapalı); bozuk blob ok=false.
+// parseSadeShell — SAF: boş blob ya da eksik alan varsayılan (açık); bozuk blob ok=false.
 func parseSadeShell(raw []byte) (SadeShellSettings, bool) {
-	var out SadeShellSettings
+	out := defaultSadeShell()
 	if len(raw) == 0 {
 		return out, true
 	}

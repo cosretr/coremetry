@@ -16,13 +16,14 @@ vi.mock('@/lib/useNarrow', async orig => ({ ...(await orig<object>()), useIsNarr
 vi.mock('./EnvPicker', () => ({ EnvPicker: () => <i data-testid="env" /> }));
 
 import { Topbar } from './Topbar';
-import { setSadeTry } from '@/lib/theme';
+import { setSadeTry, syncSadeFlag } from '@/lib/theme';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  syncSadeFlag(false); // klasikten başlar; açılış setSadeTry ile
   narrow = false;
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('ağ yok'))));
   host = document.body.appendChild(document.createElement('div'));

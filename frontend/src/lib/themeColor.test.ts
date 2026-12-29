@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { THEME_COLOR, THEMES, DEFAULT_THEME, applyTheme, resolveTheme, syncSadeFlag, themePref, syncThemeColor, themeScheme, type Theme } from './theme';
-import { renderDefaultTheme } from './themeDefault';
+import { CLASSIC_DEFAULT_THEME, renderDefaultTheme } from './themeDefault';
 import { readLegacyCss } from '../styles/legacyCss';
 import { themeBlockBody } from '../styles/themeBlocks';
 
@@ -44,7 +44,7 @@ describe('v0.10.1339 — theme-color', () => {
     for (const t of THEMES) expect(THEME_COLOR[t].toLowerCase(), t).toBe(bg0(t));
   });
 
-  it('index.html meta taşıyor (varsayılan redhat) ve betik haritası TS ile aynı', () => {
+  it('index.html meta taşıyor (varsayılan tema) ve betik haritası TS ile aynı', () => {
     const m = /<meta name="theme-color" content="(#[0-9a-fA-F]{6})"\s*\/>/.exec(HTML);
     expect(m, 'index.html theme-color meta kayboldu').toBeTruthy();
     expect(m![1]).toBe(THEME_COLOR[DEFAULT_THEME]);
@@ -73,10 +73,13 @@ describe('v0.10.1339 — theme-color', () => {
   // Sade temalar: bayrak kapalıyken kayıtlı sade seçim ekrana gelmez (ama silinmez);
   // deneme anahtarı tek başına yeter; "Sistemle aynı" şemadan çözülür.
   it.each([
-    ['mavi', {}, false, DEFAULT_THEME],
-    ['system', {}, true, DEFAULT_THEME],
-    ['slate', {}, false, 'slate'],
-    ['mavi', { 'coremetry-sade-try': '1' }, false, 'mavi'],
+    ['mavi', {}, false, 'mavi'],
+    ['redhat', {}, false, 'redhat'],
+    ['mavi', { 'coremetry-sade': '0' }, false, CLASSIC_DEFAULT_THEME],
+    ['yok', { 'coremetry-sade': '0' }, false, CLASSIC_DEFAULT_THEME],
+    ['system', { 'coremetry-sade': '0' }, true, CLASSIC_DEFAULT_THEME],
+    ['slate', { 'coremetry-sade': '0' }, false, 'slate'],
+    ['mavi', { 'coremetry-sade': '0', 'coremetry-sade-try': '1' }, false, 'mavi'],
     ['system', { 'coremetry-sade': '1' }, false, 'coremetry'],
     ['system', { 'coremetry-sade': '1' }, true, 'gece'],
   ] as const)('sade kural: %s %o koyu=%s → %s (betik = lib/theme)', (stored, flags, dark, want) => {
@@ -95,7 +98,7 @@ describe('v0.10.1339 — theme-color', () => {
     localStorage.setItem('coremetry-sade', '1');
     applyTheme('orman');
     syncSadeFlag(false);
-    expect(document.documentElement.getAttribute('data-theme')).toBe(DEFAULT_THEME);
+    expect(document.documentElement.getAttribute('data-theme')).toBe(CLASSIC_DEFAULT_THEME);
     syncSadeFlag(true);
     expect(document.documentElement.getAttribute('data-theme')).toBe('orman');
     applyTheme('light');

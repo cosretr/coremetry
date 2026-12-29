@@ -10,10 +10,13 @@ import { SYSTEM_THEMES, themeMapLiteral, type Theme } from './themeRegistry';
 export type { Theme };
 
 /** Kayıtlı tercih yoksa / okunamazsa / belge yoksa (node testleri) tema. */
-export const DEFAULT_THEME: Theme = 'redhat';
+export const DEFAULT_THEME: Theme = 'legacy';
+/** Yeni görünüm kapatılmışken (ui.sadeShell = false) varsayılan. */
+export const CLASSIC_DEFAULT_THEME: Theme = 'redhat';
 
 /** index.html kaynağındaki yer tutucu; build/dev'de DEFAULT_THEME olur. */
 export const DEFAULT_THEME_MARKER = '__COREMETRY_DEFAULT_THEME__';
+export const CLASSIC_DEFAULT_THEME_MARKER = '__COREMETRY_CLASSIC_DEFAULT_THEME__';
 /** v0.10.1847 — açılış betiğinin `id → --bg0` haritası (kayıttan). */
 export const THEME_COLORS_MARKER = '__COREMETRY_THEME_COLORS__';
 /** v0.10.1847 — açılış betiğinin `id → data-scheme` haritası (kayıttan). */
@@ -34,6 +37,7 @@ export function renderDefaultTheme(html: string, theme: Theme = DEFAULT_THEME): 
     [THEME_SCHEMES_MARKER, themeMapLiteral(e => e.scheme)],
     [SADE_THEMES_MARKER, themeMapLiteral(e => (e.sade ? '1' : ''))],
     [SYSTEM_THEMES_MARKER, `{ light: '${SYSTEM_THEMES.light}', dark: '${SYSTEM_THEMES.dark}' }`],
+    [CLASSIC_DEFAULT_THEME_MARKER, CLASSIC_DEFAULT_THEME],
     [DEFAULT_THEME_MARKER, theme],
   ];
   let out = html;

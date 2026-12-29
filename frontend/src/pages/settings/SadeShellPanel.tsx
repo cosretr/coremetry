@@ -1,5 +1,5 @@
 // SadeShellPanel — sade tema dilim 1. Ayarlar › Branding: yeni temaların kurulum
-// bayrağı (system_settings ui.sadeShell; varsayılan KAPALI) + "yalnız bu tarayıcıda dene".
+// bayrağı (system_settings ui.sadeShell; varsayılan AÇIK) + "yalnız bu tarayıcıda dene".
 // Kurulum kutusu admin + audit (sunucu kapısı esas); deneme kutusu her rolde, sunucuya
 // yazmaz (lib/theme.ts setSadeTry). Bayrak oturum gövdesinden gelir: açık sekmeler
 // yenilenince geçerli olur.
@@ -43,7 +43,7 @@ export function SadeShellPanel() {
       <SectionTitle>Yeni temalar</SectionTitle>
       {q.isError && <p className="field-hint" role="alert">Ayar okunamadı: {humanize(q.error)}</p>}
       <CheckboxField id="sade-shell-enabled" label="Yeni temaları herkese aç"
-        hint="Tema listesine Coremetry, Legacy, Mavi, Orman, Gece ve Sistemle aynı eklenir. Kimsenin seçili teması değişmez."
+        hint="Yeni görünüm ve Coremetry, Legacy, Mavi, Orman, Gece temaları. Kapatınca klasik görünüme dönülür, kimsenin seçimi silinmez."
         checked={data?.enabled ?? false} disabled={!data || !canEdit || busy}
         onCheckedChange={v => { void toggle(v); }} />
       <CheckboxField id="sade-shell-try" label="Yalnız bu tarayıcıda dene"

@@ -28,7 +28,7 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 
 import ServicesPage from './Services';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
-import { setSadeTry } from '@/lib/theme';
+import { setSadeTry, syncSadeFlag } from '@/lib/theme';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -38,6 +38,7 @@ Element.prototype.scrollIntoView = () => {};
 
 let root: Root | null = null;
 let host: HTMLElement;
+syncSadeFlag(false); // klasikten başlar; açılış setSadeTry ile
 async function draw() {
   window.history.replaceState(null, '', '/services?range=1h&namespace=ns-a');
   host = document.body.appendChild(document.createElement('div'));

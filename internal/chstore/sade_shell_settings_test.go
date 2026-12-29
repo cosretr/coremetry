@@ -5,18 +5,20 @@ import (
 	"testing"
 )
 
-func TestSadeShellDefaultOffAndLoad(t *testing.T) {
+func TestSadeShellDefaultOnAndLoad(t *testing.T) {
 	sadeShellCur.Store(nil)
 	t.Cleanup(func() { sadeShellCur.Store(nil) })
-	if CurrentSadeShell().Enabled {
-		t.Fatal("yüklenmemişken varsayılan KAPALI olmalı")
+	if !CurrentSadeShell().Enabled {
+		t.Fatal("yüklenmemişken varsayılan AÇIK olmalı")
 	}
 	steps := []struct {
 		raw  string
 		want bool
 	}{
-		{"", false},
-		{`{}`, false},
+		{"", true},
+		{`{}`, true},
+		{`{"enabled":false}`, false},
+		{`{bozuk`, false}, // bozuk blob son değeri korur
 		{`{"enabled":true,"updatedBy":" admin@example.test "}`, true},
 		{`{bozuk`, true}, // bozuk blob son değeri korur
 		{`{"enabled":false}`, false},

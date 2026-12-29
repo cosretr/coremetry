@@ -16,7 +16,7 @@ import { localizePages } from './pages';
 import { decodeRange } from '@/lib/urlState';
 import { applyDensity, currentDensity, nextDensity, DENSITY_STORAGE_KEY } from '@/lib/density';
 import { applyTheme } from '@/lib/theme';
-import { THEME_IDS, isSadeTheme } from '@/lib/themeRegistry';
+import { THEME_IDS } from '@/lib/themeRegistry';
 import { getRaw } from '@/lib/storage';
 
 // Bu ortamda localStorage yok — depo bellek haritası (anahtar ADI testin konusu).
@@ -32,7 +32,7 @@ const ctx = (o: Partial<LocalActionCtx> = {}): LocalActionCtx => ({
 });
 const ids = (c: LocalActionCtx) => localActionCatalog(c).map(a => a.id);
 // v0.10.1847 — tema eylemleri kayıttan: geçerli tema hariç her tema, kayıt sırasıyla.
-const themesBut = (cur: string) => THEME_IDS.filter(t => t !== cur && !isSadeTheme(t)).map(t => `theme-${t}`);
+const themesBut = (cur: string) => THEME_IDS.filter(t => t !== cur).map(t => `theme-${t}`);
 
 describe('localActionCatalog — bağlam', () => {
   it.each([

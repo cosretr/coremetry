@@ -38,6 +38,7 @@ afterEach(() => {
 
 describe('SadeShellPanel', () => {
   it('viewer: kurulum kutusu kilitli, deneme kutusu açık ve yalnız bu tarayıcıya yazar', async () => {
+    m.mem.set('coremetry-sade', '0');
     const el = await mount();
     expect(el('sade-shell-enabled').hasAttribute('disabled')).toBe(true);
     expect(offeredThemes()).not.toContain('coremetry');
