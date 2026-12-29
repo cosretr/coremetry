@@ -13,7 +13,7 @@ import { t, tf, fmtPctLang, type Lang } from '@/lib/i18n';
 // v0.10.2189 — EN: "14 days", "9 hours", "30 minutes" (fmtEtaDays'in sayısı aynen).
 const EN_UNIT: Record<string, string> = { 'gün': 'day', 'saat': 'hour', 'dakika': 'minute' };
 function etaLocative(days: number, lang: Lang): string {
-  const s = fmtEtaDays(days);
+  const s = fmtEtaDays(days, 'tr'); // EN çevirisi aşağıda (EN_UNIT, çoğul)
   if (lang !== 'tr') {
     const [v, u] = s.split(' ');
     return EN_UNIT[u] ? `${v} ${EN_UNIT[u]}${v === '1' ? '' : 's'}` : s;

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { diffLines, EMPTY_INTENT_FORM, formFromIntent, intentFromForm } from './opampIntent';
 import type { OpampIntent } from './types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('opampIntent', () => {
   it('niyet → form → niyet aynı kalır; boş liste ile "alan yok" ayrı', () => {

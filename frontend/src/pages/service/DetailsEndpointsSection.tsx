@@ -18,7 +18,7 @@ import { RouteAlertModal } from '@/pages/alerts/RouteAlertModal';
 import { ClusterModeToggle } from '@/components/ClusterModeToggle'; // v0.10.717
 import { topByTimeShare, mergePerCluster, shareBar, parseEndpointsMode, type ClusterEndpointRow } from './detailsEndpoints';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, useLang, tf } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 // DetailsEndpointsSection — v0.10.715 (servis sekmeleri etüdü dilim 1,
 // mockup 3b03fe22 şerh 4; operatör onayı 2026-09-13). Bugüne dek "Top
@@ -44,13 +44,13 @@ function errBadge(rate: number): string {
 // v0.10.1424 — Calls column uses the shared fmtNum (K/M/B/T); the local K/M
 // copy is gone.
 
-const COLS_BASE: DataTableColumn<ClusterEndpointRow>[] = [
+const colsBase = (lang: Lang): DataTableColumn<ClusterEndpointRow>[] => [
   { id: 'path',  label: 'Endpoint', sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 220 },
   { id: 'calls', label: 'Calls',    sortValue: r => r.calls, numeric: true, width: 80 },
   { id: 'err',   label: 'Err %',    sortValue: r => r.errorRate, numeric: true, width: 78 },
   { id: 'p50',   label: 'P50',      sortValue: r => r.p50Ms ?? 0, numeric: true, width: 74 },
   { id: 'p99',   label: 'P99',      sortValue: r => r.p99Ms, numeric: true, width: 78 },
-  { id: 'share', label: 'Süre payı', sortValue: r => r.calls * r.avgMs, numeric: true, width: 120 },
+  { id: 'share', label: t('ov.ep.share', lang), sortValue: r => r.calls * r.avgMs, numeric: true, width: 120 },
   { id: 'act',   label: '',         width: 150 },
 ];
 const COL_CLUSTER: DataTableColumn<ClusterEndpointRow> = { id: 'cluster', label: 'Cluster', sortValue: r => r.cluster, naturalDir: 'asc', width: 120 };
@@ -76,7 +76,7 @@ export function useEndpointsHeadParts({ service, range }: { service: string; ran
   const { scopeCluster, mode, setMode } = useEndpointsMode();
   const rangeParam = encodeRange(range);
   return {
-    source: mode === 'cluster' || scopeCluster ? 'spans · http.route (cluster kapsamı: ham yol)' : 'spanmetrics_1m · http.route',
+    source: mode === 'cluster' || scopeCluster ? t('ui.g.spansHttpRouteClusterScope', lang) : 'spanmetrics_1m · http.route',
     badges: <>
       <span className="badge b-gray" title={t('ui.t.entrySpansOnlyServer', lang)}>{t('ui.t.entrySpans', lang)}</span>
       {scopeCluster && <span className="badge b-info mono">cluster: {scopeCluster}</span>}
@@ -122,7 +122,10 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
   const pending = mode === 'cluster' ? (clustersQ.isPending || perCluster.some(q => q.isPending)) : combinedQ.isPending;
   const failed = mode === 'cluster' ? perCluster.some(q => q.isError) : combinedQ.isError;
 
-  const cols = useMemo(() => (mode === 'cluster' ? [COLS_BASE[0], COL_CLUSTER, ...COLS_BASE.slice(1)] : COLS_BASE), [mode]);
+  const cols = useMemo(() => {
+    const base = colsBase(lang);
+    return mode === 'cluster' ? [base[0], COL_CLUSTER, ...base.slice(1)] : base;
+  }, [mode, lang]);
   const rangeParam = encodeRange(range);
   // v0.10.1414 — satır GERÇEK link: düz tık SPA gezinmesi (eskiden
   // window.location.assign = tam sayfa yeniden yükleme), Ctrl/⌘/orta tık yeni
@@ -139,8 +142,8 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
   // satırı eskinin çaresini (pencereyi daralt / yeniden dene) taşır.
   const tableState: Omit<DataTableStateProps<ClusterEndpointRow>, 'dt'> =
     pending ? { kind: 'loading' }
-    : failed ? { kind: 'error', message: 'Endpoint listesi okunamadı — bu bir boş sonuç değil, okuma hatası; pencereyi daralt ya da yeniden dene.' }
-    : { kind: 'empty', message: "Bu pencerede giriş endpoint'i yok — servis server/consumer span üretmiyor ya da kapsam dışı." };
+    : failed ? { kind: 'error', message: t('ui.g.theEndpointListCouldNot', lang) }
+    : { kind: 'empty', message: t('ui.g.noEntryEndpointInThis', lang) };
 
   return (
     <>
@@ -169,7 +172,7 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
                     <td className="num"><span className={errBadge(r.errorRate)}>{fmtPct(r.errorRate, 1)}</span></td>
                     <td className="num">{r.p50Ms != null ? fmtMs(r.p50Ms) : '—'}</td>
                     <td className="num">{fmtMs(r.p99Ms)}</td>
-                    <td><div title={`pencere içi toplam süre ≈ ${(r.calls * r.avgMs / 60000).toFixed(1)} dk`}
+                    <td><div title={tf('ui.g.totalTimeWithinTheWindow', lang, { a: (r.calls * r.avgMs / 60000).toFixed(1) })}
                       style={{ height: 7, borderRadius: 2, width: `${Math.max(4, shareBar(r, rows) * 100)}%`,
                         background: r.errorRate > 1 ? 'var(--warn)' : 'var(--teal)' }} /></td>
                     <td onClick={e => e.stopPropagation()}>

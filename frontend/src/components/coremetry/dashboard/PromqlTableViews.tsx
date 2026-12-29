@@ -8,11 +8,12 @@
 // gerekmez, tavan sunucudadır. Kırpma "N / toplam seri" ile söylenir
 // (MetricResultNotice çağıranda). Değerler serinin pencere içi son /
 // ortalama / en büyük değeri; birim panelinkinden (fmtSmart).
+import { useMemo } from 'react';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { fmtSmart } from '@/lib/chartFmt';
 import { labelsOf, legendFor } from '@/lib/metricsExplorer/compile';
 import type { SpanMetricSeries } from '@/lib/types';
-import { t, useLang } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 
 export const PROMQL_TABLE_MAX = 50;
 export const TOPLIST_LIMITS = [5, 10, 20, 50] as const;
@@ -27,12 +28,12 @@ export interface SeriesRow {
 }
 
 /** SAF: seri → satır (son / ortalama / en büyük; NaN atılır). */
-export function seriesRows(series: readonly SpanMetricSeries[]): SeriesRow[] {
+export function seriesRows(series: readonly SpanMetricSeries[], lang: Lang = currentLang()): SeriesRow[] {
   return series.map((s, i) => {
     const vals = s.points.map(p => p.value).filter(v => Number.isFinite(v));
     // Ad: etiket DEĞERLERİ (__name__ hariç), "a · b"; etiketsiz seri sırası.
     const keys = Object.keys(labelsOf(s.groupKey ?? [])).filter(k => k !== '__name__');
-    const name = legendFor(s.groupKey ?? [], '', keys, `seri ${i + 1}`);
+    const name = legendFor(s.groupKey ?? [], '', keys, tf('ui.g.series', lang, { a: i + 1 }));
     return {
       key: `${i}\u0000${(s.groupKey ?? []).join('\u0000')}`,
       name,
@@ -50,21 +51,23 @@ export function toplistRows(rows: readonly SeriesRow[], by: 'last' | 'avg' | 'ma
     .slice(0, Math.max(1, Math.min(PROMQL_TABLE_MAX, limit)));
 }
 
-const COLS: ColumnDef<SeriesRow>[] = [
-  { id: 'name', label: 'Seri', width: 260, minWidth: 140, flex: true, priority: 1, sortValue: r => r.name, naturalDir: 'asc' },
-  { id: 'last', label: 'Son', width: 100, minWidth: 70, numeric: true, priority: 1, sortValue: r => r.last ?? -Infinity },
-  { id: 'avg', label: 'Ort', width: 100, minWidth: 70, numeric: true, priority: 2, sortValue: r => r.avg ?? -Infinity },
-  { id: 'max', label: 'Maks', width: 100, minWidth: 70, numeric: true, priority: 2, sortValue: r => r.max ?? -Infinity },
+const seriesCols = (lang: Lang): ColumnDef<SeriesRow>[] => [
+  { id: 'name', label: t('exploreP.col.series', lang), width: 260, minWidth: 140, flex: true, priority: 1, sortValue: r => r.name, naturalDir: 'asc' },
+  { id: 'last', label: t('panelEd.rank.last', lang), width: 100, minWidth: 70, numeric: true, priority: 1, sortValue: r => r.last ?? -Infinity },
+  { id: 'avg', label: t('panelEd.rank.avg', lang), width: 100, minWidth: 70, numeric: true, priority: 2, sortValue: r => r.avg ?? -Infinity },
+  { id: 'max', label: t('panelEd.rank.max', lang), width: 100, minWidth: 70, numeric: true, priority: 2, sortValue: r => r.max ?? -Infinity },
 ];
 
 export function PromqlTableView({ series, unit }: { series: readonly SpanMetricSeries[]; unit?: string }) {
-  const rows = seriesRows(series);
+  const lang = useLang();
+  const cols = useMemo(() => seriesCols(lang), [lang]);
+  const rows = seriesRows(series, lang);
   return (
     <div className="max-h-full overflow-auto">
-      <DataTable<SeriesRow> storageKey="dash-promql-table" ariaLabel="Seriler" columns={COLS} rows={rows}
+      <DataTable<SeriesRow> storageKey="dash-promql-table" ariaLabel={t('ui.g.seriesList', lang)} columns={cols} rows={rows}
         sort={{ initial: { id: 'last', dir: 'desc' } }}
         getRowKey={r => r.key}
-        state={{ kind: 'empty', message: 'Bu aralıkta seri yok' }}
+        state={{ kind: 'empty', message: t('ui.t.noSeriesRange', lang) }}
         renderCell={(r, c) => {
           if (c.id === 'name') return <span className="font-mono" title={r.name}>{r.name}</span>;
           const v = r[c.id as 'last' | 'avg' | 'max'];
@@ -78,7 +81,7 @@ export function PromqlToplistView({ series, unit, by = 'last', limit = TOPLIST_D
   series: readonly SpanMetricSeries[]; unit?: string; by?: 'last' | 'avg' | 'max'; limit?: number;
 }) {
   const lang = useLang();
-  const rows = toplistRows(seriesRows(series), by, limit);
+  const rows = toplistRows(seriesRows(series, lang), by, limit);
   if (rows.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">{t('ui.t.noSeriesRange', lang)}</p>;
   const top = Math.max(...rows.map(r => Math.abs(r[by] ?? 0)), 0) || 1;
   return (

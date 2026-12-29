@@ -58,7 +58,7 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose }:
             `.wf-row` içinde çizilir (tablo-dışı `content-visibility: auto`,
             sanal kipte `transform: translateY`) — ikisi de ui/Tooltip'in
             `position: fixed` kutusunu yakalar (Tooltip.tsx BİLİNEN SINIRLAR). */}
-        <IconButton aria-label={t('ui.t.closeSpanDetailsEsc', lang)} title="Kapat (Esc)"
+        <IconButton aria-label={t('ui.t.closeSpanDetailsEsc', lang)} title={t('tpp.closeTip', lang)}
           icon={<span aria-hidden="true">×</span>} onClick={onClose} />
       </div>
       {/* Tempo'nun span başlık satırı: Service · Duration · Start Time (trace

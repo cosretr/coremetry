@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { clampRegion, fitLabel, thresholdVisible, thresholdSoftRange, regionsToScale, assignLanes, mergeIntervals, regionLaneHit, fmtRegionSpan, LANE_H } from './overlays';
 import { yScaleSoftMin } from './overlays';
 import { exemplarAt, thinExemplars, EXEMPLAR_GAP_PX, type ChartExemplar } from './overlays';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // overlays.test.ts (Grafana-parite M3) — paylaşımlı threshold/bölge çizim
 // çekirdeğinin SAF yardımcılarını sabitler. Çizim fonksiyonlarının kendisi

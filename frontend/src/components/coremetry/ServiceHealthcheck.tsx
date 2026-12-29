@@ -26,12 +26,13 @@ import { cn } from '@/lib/cn';
 import { fmtClock } from '@/lib/utils';
 import type { HealthcheckResult, HealthcheckRow, HealthcheckState } from '@/lib/types';
 import { t, useLang, tf } from '@/lib/i18n';
+import { langStrings } from '@/lib/langStrings';
 
-/** Durum etiketi (Türkçe; renk değil metin taşır). 2026-12-19 (audit S6, D2 a):
+/** Durum etiketi (arayüz dilinde; renk değil metin taşır). 2026-12-19 (audit S6, D2 a):
  *  CoSRE HÜKÜM sözcükleri (Go healthverdict.Label*; sohbet healthcheckStateTR). */
-export const HC_STATE_LABEL: Record<HealthcheckState, string> = {
-  ok: 'Sağlıklı', warn: 'Dikkat', crit: 'Sorunlu', unknown: 'Ölçülemedi',
-};
+export const HC_STATE_LABEL: Readonly<Record<HealthcheckState, string>> = langStrings({
+  ok: 'ui.g.hc.ok', warn: 'ui.g.hc.warn', crit: 'ui.g.hc.crit', unknown: 'ui.g.hc.unknown',
+});
 
 /** SAF: durum → hücre sınıfı. İyi nötr; yalnız sapma renkli; Ölçülemedi gri. */
 export function hcStateClass(s: HealthcheckState): string {
@@ -75,7 +76,7 @@ export function HealthcheckResultView({ data }: { data: HealthcheckResult }) {
               <TableCell>{rowTitle(r)}</TableCell>
               <TableCell className={hcStateClass(r.state)}>{HC_STATE_LABEL[r.state]}</TableCell>
               <TableCell className="whitespace-normal [overflow-wrap:anywhere]">{r.seen}</TableCell>
-              <TableCell>{r.link ? <Link to={r.link}>{r.linkLabel || 'Aç'}</Link> : <span className="text-(--text3)">—</span>}</TableCell>
+              <TableCell>{r.link ? <Link to={r.link}>{r.linkLabel || t('exploreP.dims.open', lang)}</Link> : <span className="text-(--text3)">—</span>}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -110,8 +111,8 @@ export function ServiceHealthcheckPanel({ service, env = '', window = '15m', act
   if (q.isError) {
     return (
       <Empty icon="!" title={t('ui.t.healthCheckCouldNot', lang)}
-        action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Yeniden dene</Button>}>
-        {q.error instanceof Error ? q.error.message : 'Bilinmeyen hata'}
+        action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>{t('mxTile.retry', lang)}</Button>}>
+        {q.error instanceof Error ? q.error.message : t('ov.unknownErr', lang)}
       </Empty>
     );
   }

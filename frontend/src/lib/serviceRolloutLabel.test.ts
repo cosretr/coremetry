@@ -1,7 +1,9 @@
 // serviceRolloutLabel.test.ts — v0.10.984 sözleşmesi (serviceRolloutLabel.ts başlığı).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { rolloutHeadline, rolloutCounts, rolloutExplainVersion, isKsmRollout, rolloutRowKey } from './serviceRolloutLabel';
 import type { Rollout } from './types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const churn: Rollout = { timeUnixNs: 1, kind: 'deploy', podsAdded: 3, podsRemoved: 3, activePods: 3, versionBefore: '1.0', versionAfter: '1.1' };
 const ksm: Rollout = {

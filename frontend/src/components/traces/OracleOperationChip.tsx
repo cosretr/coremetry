@@ -8,7 +8,7 @@ import {
   exactTraceOperation, pickTraceOperation, oracleOperationTitle,
   exactOperationTitle, dictionaryOperationHint,
 } from '@/lib/oracleFunctionOps';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 
 // OracleOperationChip — v0.10.1003 (kuyruk: "operasyon adını trace sayfasında
 // göster"). Trace özet şeridinde bu trace'in Oracle operasyon adı. Tıklayınca
@@ -55,9 +55,9 @@ export function OracleOperationChip({ spans, headerCodes, pageRange, oracleRows 
     return (
       <>
         {pick.candidates.map(o => {
-          const title = oracleOperationTitle(o);
+          const title = oracleOperationTitle(o, lang);
           return (
-            <IdentityChip key={o.code} label="OPERASYON" value={o.operation} title={title} data-op-source="dictionary"
+            <IdentityChip key={o.code} label={t('ui.g.operation2', lang)} value={o.operation} title={title} data-op-source="dictionary"
               to={functionCodeTracesHref({ window: pageRange, attrKey: o.key, codes: [o.code] })}
               valueLabel={`${o.operation} — ${title}`}
               hint={dictionaryOperationHint(o)} hintTone="warn" hintTitle={title}
@@ -72,16 +72,16 @@ export function OracleOperationChip({ spans, headerCodes, pageRange, oracleRows 
   // kodunun diğer trace'leri; trace kod taşımıyorsa ad düz metin. "+N" = bu
   // trace'teki diğer operasyonlar (nötr ipucu hücresi; adlar kök ipucunda).
   // v0.10.1418 (operatör: "Operasyon adı kopyalanabilir olsun") — kopyala hücresi.
-  const title = exactOperationTitle(pick);
+  const title = exactOperationTitle(pick, lang);
   const fc = codes[0];
   return (
-    <IdentityChip label="OPERASYON" value={pick.main} data-op-source={pick.source}
-      title={fc ? `${title} Tıkla: bu fonksiyon kodunun diğer trace'leri.` : title}
+    <IdentityChip label={t('ui.g.operation2', lang)} value={pick.main} data-op-source={pick.source}
+      title={fc ? `${title}${t('ui.g.clickOtherTracesWithThis', lang)}` : title}
       to={fc ? functionCodeTracesHref({ window: pageRange, attrKey: fc.key, codes: [fc.code] }) : undefined}
       valueLabel={fc ? `${pick.main} — ${title}` : undefined}
       srNote={fc ? undefined : title}
       hint={pick.others.length > 0 ? `+${pick.others.length}` : undefined}
-      hintTitle={pick.others.length > 0 ? `Bu trace'teki diğer operasyonlar: ${pick.others.join(', ')}` : undefined}
+      hintTitle={pick.others.length > 0 ? tf('ui.g.otherOperationsInThisTrace2', lang, { a: pick.others.join(', ') }) : undefined}
       copyTitle={t('ui.t.copyOperationName', lang)} />
   );
 }
@@ -113,13 +113,13 @@ export function TraceEntryCodes({ headerCodes, pageRange }: { headerCodes: Trace
         <IdentityChip label="FUNCTION" value={fc.code} data-trace-codes="function" title={`${fc.key}: ${fc.code}`}
           to={functionCodeTracesHref({ window: pageRange, attrKey: fc.key, codes: [fc.code] })}
           valueTitle={t('ui.t.otherTracesWithFunction', lang)}
-          hint={fcName} hintTitle={fcName ? `İş kodları sözlüğü: ${fc.code} · ${fcName}` : undefined}
-          copyTitle="Fonksiyon kodunu kopyala" />
+          hint={fcName} hintTitle={fcName ? tf('ui.g.businessCodeDictionary', lang, { a: fc.code, b: fcName }) : undefined}
+          copyTitle={t('ui.g.copyFunctionCode', lang)} />
       )}
       {cc && (
         <IdentityChip label="CHANNEL" value={cc.code} data-trace-codes="channel" title={`${cc.key}: ${cc.code}`}
-          hint={ccName} hintTitle={ccName ? `İş kodları sözlüğü: ${cc.code} · ${ccName}` : undefined}
-          copyTitle="Kanal kodunu kopyala" />
+          hint={ccName} hintTitle={ccName ? tf('ui.g.businessCodeDictionary', lang, { a: cc.code, b: ccName }) : undefined}
+          copyTitle={t('ui.g.copyChannelCode', lang)} />
       )}
     </>
   );

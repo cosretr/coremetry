@@ -114,8 +114,8 @@ describe('/logs trace\'e göre grupla (v0.10.1884)', () => {
     expect(new URLSearchParams(window.location.search).get('group')).toBe('trace');
     const heads = [...host!.querySelectorAll('[data-testid="log-group-head"]')].map(h => h.textContent ?? '');
     expect(heads).toHaveLength(3);
-    expect(heads[0]).toContain('1,84 sn · ✕ hata var · kök POST /api/orders · 2 log (bu örnekte)');
-    expect(heads[1]).toContain('sampling Collector'); // v0.10.2467 — çip düz kimlik; durum özet metninde
+    expect(heads[0]).toContain('1.84 s · ✕ has errors · root POST /api/orders · 2 logs (in this sample)');
+    expect(heads[1]).toContain('sampling at the Collector'); // v0.10.2467 — çip düz kimlik; durum özet metninde
     expect(heads[2]).toBe('no trace_id · 1 logs (in this sample)');
     expect(host!.querySelector('[data-testid="logs-group-note"]')!.textContent).toBe('within 4 loaded rows');
     expect(m.previews).toHaveLength(1); // gruplama yeni istek atmaz

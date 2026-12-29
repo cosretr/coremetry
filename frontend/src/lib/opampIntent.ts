@@ -1,4 +1,5 @@
 import type { OpampIntent, OpampOnOff } from '@/lib/types';
+import { currentLang, t, tf } from '@/lib/i18n';
 
 // opampIntent — niyet belgesinin (S4) form karşılığı: SAF çeviri. Doğrulama
 // sunucudadır (opamp.ParseIntent); burada yalnız satır metni ↔ liste çevrilir.
@@ -54,14 +55,14 @@ export function intentFromForm(f: IntentForm): { intent: OpampIntent; error: str
   if (Object.keys(r).length > 0) intent.receivers = r;
   if (f.excludeMode) intent.exclude = f.excludeMode === 'none' ? [] : lines(f.exclude);
   let error = '';
-  if (f.channelMode === 'list' && r.windowseventlog?.length === 0) error = 'En az bir olay günlüğü kanalı yazın.';
-  if (f.excludeMode === 'list' && intent.exclude?.length === 0) error = 'En az bir hariç tutma yazın.';
+  if (f.channelMode === 'list' && r.windowseventlog?.length === 0) error = t('ui.g.enterAtLeastOneEvent', currentLang());
+  if (f.excludeMode === 'list' && intent.exclude?.length === 0) error = t('ui.g.enterAtLeastOneExclusion', currentLang());
   const names: Record<string, string> = {};
   for (const l of lines(f.serviceNames)) {
     const at = l.lastIndexOf('=');
     const key = l.slice(0, at).trim(); const value = l.slice(at + 1).trim();
-    if (at <= 0 || !key || !value) error = `Servis adı satırı "svc:Ad = servis-adi" biçiminde olmalı: ${l}`;
-    else if (key in names) error = `Aynı süreç iki kez yazılmış: ${key}`;
+    if (at <= 0 || !key || !value) error = tf('ui.g.aServiceNameLineMust', currentLang(), { a: l });
+    else if (key in names) error = tf('ui.g.theSameProcessIsEntered', currentLang(), { a: key });
     else names[key] = value;
   }
   if (Object.keys(names).length > 0) intent.serviceNames = names;

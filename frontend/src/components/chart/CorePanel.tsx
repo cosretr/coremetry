@@ -1090,7 +1090,7 @@ export function CorePanel({
         regionHTML = `<div class="ov-tt-t">▮ ${escapeHTML(hitRegion.label ?? t('mx.x.region', lang))}</div>` +
           `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(span != null ? t('mx.x.start', lang) : t('mx.x.instant', lang))}</span><b>${escapeHTML(fmtTooltipTime(hitRegion.fromSec, span ?? null))}</b></div>` +
           (span != null ? `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(t('mx.x.end', lang))}</span><b>${escapeHTML(fmtTooltipTime(hitRegion.endSec as number, span))}</b></div>` +
-            `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(t('mx.x.dur', lang))}</span><b>${escapeHTML(fmtRegionSpan(span))}</b></div>` : '') +
+            `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(t('mx.x.dur', lang))}</span><b>${escapeHTML(fmtRegionSpan(span, lang))}</b></div>` : '') +
           (clickable ? `<div class="ov-tt-hint">${escapeHTML(regionClickHintRef.current || t('mx.x.drawer', lang))}</div>` : '');
       }
       const xs = u.data[0] as number[];

@@ -13,7 +13,7 @@ export function AlertSourceBadge({ source }: { source: AlertSourceInfo }) {
   const reason = alertSourceReason(source);
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--text3)', minWidth: 0 }}>
-      <Badge tone="neutral" title={source.evidence}>{alertSourceLabel(source)}</Badge>
+      <Badge tone="neutral" title={source.evidence}>{alertSourceLabel(source, lang)}</Badge>
       {reason && <span>{tf('ui.f.vmNotUsed', lang, { r: reason })}</span>}
     </span>
   );

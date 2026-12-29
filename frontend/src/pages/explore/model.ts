@@ -17,6 +17,7 @@ import { TIER_DIM_KEYS, EXEMPLAR_AGGS } from '@/lib/resolverEligibility';
 // Saf leaf (haritanın kendisi, @grafana bağımlılığı YOK) — model.ts'in
 // "chart bundle olmadan test edilebilir" sözleşmesi bozulmuyor.
 import { otlpUnitToGrafana } from '@/lib/chart/metricUnit';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 // Per-query source: 'span' aggregates the spans table via api.spanMetric
 // (rate / error_rate / percentiles over duration_ms or any numeric attr);
@@ -121,12 +122,12 @@ export function compareOffsetNs(
 }
 
 // compareLabel — kipin insan adı (şerit başlığı + Δ sütunu title'ı).
-export function compareLabel(cmp: ExploreCompare | undefined): string {
+export function compareLabel(cmp: ExploreCompare | undefined, lang: Lang = currentLang()): string {
   switch (cmp) {
-    case '24h': return '24 saat önce';
-    case '7d':  return '7 gün önce';
-    case '30d': return '30 gün önce';
-    case 'prev': return 'önceki pencere';
+    case '24h': return t('ui.g.24HoursAgo', lang);
+    case '7d':  return t('ui.g.7DaysAgo', lang);
+    case '30d': return t('ui.g.30DaysAgo', lang);
+    case 'prev': return t('ov.ghost.prevWindow', lang);
     default:    return '';
   }
 }
@@ -573,9 +574,9 @@ export type { SpanAgg };
 // (stacked) yalnız TOPLANABİLİR birimde anlamlı. p99'un "payı %31" ya da
 // gecikmelerin yığını sayı üretir ama anlam üretmez; isAdditiveUnit
 // (lejant Σ'sının kapısı) burada da karar verir. Dönüş: viz → sebep.
-export function vizDisabledFor(units: readonly string[]): Partial<Record<ExploreViz, string>> {
+export function vizDisabledFor(units: readonly string[], lang: Lang = currentLang()): Partial<Record<ExploreViz, string>> {
   const bad = units.filter(u => !isAdditiveUnit(u));
   if (bad.length === 0) return {};
-  const why = `Birim toplanamaz (${[...new Set(bad)].join(', ')}): pay/yığın anlamsız — oran, sayaç ya da bayt seçin`;
+  const why = tf('ui.g.theUnitCannotBeSummed', lang, { a: [...new Set(bad)].join(', ') });
   return { pie: why, stacked: why };
 }

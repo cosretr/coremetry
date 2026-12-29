@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -6,6 +6,8 @@ import {
   DB_NAME_SENTINEL, DB_CAPACITY_RULE_PREFIX, dbProblemForm, dbProblemSubjectForms, keepProblemForms, dbSeverityBadgeClass, dbSeverityRank,
 } from './databaseProblems';
 import type { DBProblemCount, DBProblemForms, Problem } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.1019 — /database sayfası kendi problemlerini gösterir (operatör:
 // Databases için Dynatrace baz; "o database ile ilgili veriler gelebilir").

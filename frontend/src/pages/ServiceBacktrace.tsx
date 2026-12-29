@@ -15,7 +15,7 @@ import type { CallerRow, TimeRange } from '@/lib/types';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useLang, useT } from '@/lib/i18n';
+import { tf, useLang, useT } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -132,7 +132,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
     data === undefined ? { kind: 'loading' }
     : data === null ? { kind: 'error' }
     : filter.trim() ? { kind: 'no-match', onClearFilters: () => setFilter(''), returnFocusRef: filterRef }
-    : { kind: 'empty', message: `Bu pencerede ${svc} servisini çağıran görülmedi` };
+    : { kind: 'empty', message: tf('ui.g.noCallerOfWasSeen', lang, { a: svc }) };
 
   return (
     <>

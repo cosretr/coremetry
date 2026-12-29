@@ -15,11 +15,13 @@
 //      çeviriyor. `confirm()`ün yapısal olarak yapamadığı şey buydu.
 //   4. Odak İPTALE gidiyor: Enter'a hazır bir parmak yıkıcı yolu
 //      seçmemeli.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { ConfirmProvider, useConfirm } from './ConfirmDialog';
 import { __resetEscLayers, escLayerDepth, topEscLayer } from '@/lib/escLayer';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;

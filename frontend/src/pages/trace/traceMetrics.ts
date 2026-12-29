@@ -26,6 +26,7 @@ import {
   type PodNameParts, type TraceErrorMark, type TraceMetricsFilter, type TraceMetricsGrouping,
   type TraceMetricsModel, type TracePodGroup, type TracePodInfo,
 } from './traceMetricsModel';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 // v0.10.968 — pencere sabitleri modelde; eski içe aktarımlar buradan da bulur.
 export { TRACE_METRICS_WINDOWS, TRACE_METRICS_DEFAULT_WINDOW, type TraceMetricsWindow } from './traceMetricsModel';
@@ -476,7 +477,7 @@ export function buildRows(model: TraceMetricsModel, view: TraceMetricsRowView): 
 /** v0.10.968 — "N pod daha" satırının notları (gizlenen pod'lar üzerinden):
  *  sapan her şey görünür kalsın — daraltma bir kırmızıyı SAKLAMAZ. */
 export interface MoreNote { text: string; tone: 'err' | 'warn' | 'faint' }
-export function moreRowNotes(hidden: TracePodInfo[], metrics: (pod: string) => PodMetricState): MoreNote[] {
+export function moreRowNotes(hidden: TracePodInfo[], metrics: (pod: string) => PodMetricState, lang: Lang = currentLang()): MoreNote[] {
   const notes: MoreNote[] = [];
   let cpuHot = 0, memHot = 0, restarts = 0, bad = 0;
   const unmapped = new Map<string, number>();
@@ -492,11 +493,11 @@ export function moreRowNotes(hidden: TracePodInfo[], metrics: (pod: string) => P
       bad++;
     }
   }
-  if (cpuHot) notes.push({ text: `CPU ≥%90: ${cpuHot} pod`, tone: 'err' });
-  if (memHot) notes.push({ text: `bellek ≥%90: ${memHot} pod`, tone: 'err' });
-  if (restarts) notes.push({ text: `${restarts} restart (şu an)`, tone: 'warn' });
-  for (const [cv, n] of unmapped) notes.push({ text: `${cv || 'cluster özniteliği yok'} eşlenmemiş: ${n} pod`, tone: 'faint' });
-  if (bad) notes.push({ text: `okunamadı: ${bad} pod`, tone: 'err' });
+  if (cpuHot) notes.push({ text: tf('ui.g.cpu90Pods', lang, { a: cpuHot }), tone: 'err' });
+  if (memHot) notes.push({ text: tf('ui.g.memory90Pods', lang, { a: memHot }), tone: 'err' });
+  if (restarts) notes.push({ text: tf('ui.g.restartsNow', lang, { a: restarts }), tone: 'warn' });
+  for (const [cv, n] of unmapped) notes.push({ text: tf('ui.g.notMappedPods', lang, { c: cv || t('ui.g.noClusterAttribute', lang), n }), tone: 'faint' });
+  if (bad) notes.push({ text: tf('ui.g.couldNotBeReadPods', lang, { a: bad }), tone: 'err' });
   return notes;
 }
 
@@ -635,8 +636,8 @@ export function chunkError(e: unknown): { message: string; timeout: boolean } {
 
 /** v0.10.968 — hata nedeninin kısa metni: zaman aşımı → "10 sn zaman aşımı",
  *  değilse kırpılmış mesaj (≤80). */
-export function metricErrorReason(st: { message: string; timeout: boolean }): string {
-  if (st.timeout) return '10 sn zaman aşımı';
+export function metricErrorReason(st: { message: string; timeout: boolean }, lang: Lang = currentLang()): string {
+  if (st.timeout) return t('tpp.err.timeout', lang);
   const m = st.message.trim();
   return m.length > 80 ? m.slice(0, 79) + '…' : m;
 }
@@ -709,53 +710,53 @@ export function metricCellTone(st: PodMetricState | null, which: MetricKind): { 
   }
 }
 
-const val = (which: MetricKind, v: number) => (which === 'cpu' ? fmtCores(v) : fmtBytesTr(v));
-const short = (which: MetricKind, v: number) => (which === 'cpu' ? fmtCoresShort(v) : fmtBytesTr(v));
+const val = (which: MetricKind, v: number, lang: Lang) => (which === 'cpu' ? fmtCores(v, lang) : fmtBytesTr(v, lang));
+const short = (which: MetricKind, v: number, lang: Lang) => (which === 'cpu' ? fmtCoresShort(v, lang) : fmtBytesTr(v, lang));
 
 /** v0.10.968 — `ok` hücresinin metni + ipucu (saf; test ve panel aynı kopyayı okur). */
-export function okCellText(d: PodMetricSeries, which: MetricKind): { text: string; tip: string } {
+export function okCellText(d: PodMetricSeries, which: MetricKind, lang: Lang = currentLang()): { text: string; tip: string } {
   const at = which === 'cpu' ? d.cpuAt : d.memAt;
   const lim = which === 'cpu' ? d.cpuLimit : d.memLimit;
   const req = which === 'cpu' ? d.cpuRequest : d.memRequest;
-  if (at == null) return { text: '—', tip: 'Trace anında örnek yok (±1 adım)' };
+  if (at == null) return { text: '—', tip: t('ui.g.noSampleAtTraceTime', lang) };
   if (lim && lim > 0) {
     const pct = Math.round((at / lim) * 100);
     return {
-      text: fmtPct(at / lim),
-      tip: `${val(which, at)} · limitin %${pct}${trPossessive(pct)} (limit şu an ${val(which, lim)})`,
+      text: fmtPct(at / lim, lang),
+      tip: tf('ui.g.ofTheLimitLimitNow', lang, { v: val(which, at, lang), p: pct, s: trPossessive(pct), l: val(which, lim, lang) }),
     };
   }
-  if (d.inventory === 'absent') return { text: short(which, at), tip: 'Pod şu anki envanterde yok — limit bilinmiyor' };
-  if (d.inventory === 'unknown') return { text: short(which, at), tip: 'limit okunamadı (kube-state-metrics sorgusu başarısız)' };
+  if (d.inventory === 'absent') return { text: short(which, at, lang), tip: t('ui.g.thePodIsNotIn', lang) };
+  if (d.inventory === 'unknown') return { text: short(which, at, lang), tip: t('ui.g.theLimitCouldNotBe', lang) };
   if (d.instantPartial) {
     // v0.10.968 — kube-state-metrics'in bir kısmı düştü: limit belki hiç
     // okunmadı. "tanımsız" bir OKUMA iddiasıdır, burada dürüst olan "bilinmiyor".
-    const why = 'limit bilinmiyor (kube-state-metrics sorgusu kısmen başarısız)';
+    const why = t('ui.g.limitUnknownKubeStateMetrics', lang);
     if (req && req > 0) {
       const pct = Math.round((at / req) * 100);
-      return { text: short(which, at), tip: `${why} · isteğin %${pct}${trPossessive(pct)} (şu an)` };
+      return { text: short(which, at, lang), tip: `${why}${tf('ui.g.ofTheRequestNow', lang, { p: pct, s: trPossessive(pct) })}` };
     }
-    return { text: short(which, at), tip: why };
+    return { text: short(which, at, lang), tip: why };
   }
   if (req && req > 0) {
     const pct = Math.round((at / req) * 100);
-    return { text: short(which, at), tip: `limit tanımsız · isteğin %${pct}${trPossessive(pct)} (şu an)` };
+    return { text: short(which, at, lang), tip: `${t('tpp.h.limUnset', lang)}${tf('ui.g.ofTheRequestNow', lang, { p: pct, s: trPossessive(pct) })}` };
   }
-  return { text: short(which, at), tip: 'limit ve istek tanımsız' };
+  return { text: short(which, at, lang), tip: t('ui.g.noLimitOrRequestSet', lang) };
 }
 
 /** v0.10.968 — `ok` dışı durumların metni + ipucu. */
-export function stateCellText(st: Exclude<PodMetricState, { kind: 'ok' }>): { text: string; tip: string } {
+export function stateCellText(st: Exclude<PodMetricState, { kind: 'ok' }>, lang: Lang = currentLang()): { text: string; tip: string } {
   switch (st.kind) {
-    case 'loading': return { text: '', tip: 'Yükleniyor' };
-    case 'idle': return { text: '—', tip: "Metrik yüklenmedi — otomatik yükleme ilk 256 pod'da durur" };
+    case 'loading': return { text: '', tip: t('ui.t.loading', lang) };
+    case 'idle': return { text: '—', tip: t('ui.g.metricNotLoadedAutomaticLoading', lang) };
     case 'off': return { text: '', tip: '' };
     case 'unmapped': return st.reason === 'no_cluster_value'
-      ? { text: '—', tip: "Span'lerde cluster özniteliği yok" }
-      : { text: '—', tip: `${st.clusterValue} bir Remote Cluster kaydına eşlenmemiş` };
-    case 'no_samples': return { text: 'örnek yok', tip: 'Bu pencerede Thanos örneği yok' };
-    case 'ambiguous': return { text: 'belirsiz', tip: "Pod adı birden çok namespace'te — span'de k8s.namespace.name yok" };
-    case 'error': return { text: 'okunamadı', tip: `Veri okunamadı — bu bir hata, boş sonuç değil. ${metricErrorReason(st)}` };
+      ? { text: '—', tip: t('ui.g.theSpansHaveNoCluster', lang) }
+      : { text: '—', tip: tf('ui.g.isNotMappedToA', lang, { a: st.clusterValue }) };
+    case 'no_samples': return { text: t('ui.g.noSamples', lang), tip: t('ui.g.noThanosSamplesInThis', lang) };
+    case 'ambiguous': return { text: t('ui.g.ambiguous2', lang), tip: t('tpp.ambiguous', lang) };
+    case 'error': return { text: t('ui.g.notReadable', lang), tip: tf('ui.g.theDataCouldNotBe', lang, { r: metricErrorReason(st, lang) }) };
   }
 }
 

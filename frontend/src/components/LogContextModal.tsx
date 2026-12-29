@@ -122,7 +122,7 @@ export function LogContextModal({
         <span style={{ fontSize: 13 }}>
           Context · ±{n}
           <span style={{ color: 'var(--text3)', marginLeft: 8, fontSize: 11 }}>
-            {scopeService ? (pivot.serviceName || '(no service)') : 'tüm servisler'}
+            {scopeService ? (pivot.serviceName || '(no service)') : t('exploreP.cfg.serviceAll', lang)}
             {scopePod && pivotPod ? ` · ${pivotPod}` : ''} · {tsLong(pivot.timestamp)}
           </span>
         </span>
@@ -147,21 +147,21 @@ export function LogContextModal({
               {fmtNum(before?.length ?? 0)} log{(before?.length ?? 0) === 1 ? '' : 's'} before
               {' · '}
               {fmtNum(after?.length ?? 0)} after
-              {' · '}30 dk simetrik pencere
+              {' · '}{t('ui.g.30MinSymmetricWindow', lang)}
             </span>
             {/* v0.9.1218 — artımlı pencere + kapsam anahtarı. */}
             <Button variant="secondary" size="sm" disabled={n >= 200}
               onClick={() => setN(v => Math.min(200, v + 50))}
-              title={n >= 200 ? 'Sunucu tavanı ±200' : 'Pencereyi ±50 büyüt (tavan ±200)'}>
+              title={n >= 200 ? t('ui.g.serverLimit200', lang) : t('ui.g.widenTheWindowBy50', lang)}>
               {t('ui.t.50More', lang)}
             </Button>
             {pivot.serviceName && (
               <Button variant="secondary" size="sm"
                 onClick={() => setScopeService(v => !v)}
                 title={scopeService
-                  ? 'Servis filtresini bırak — aynı anda TÜM servislerin satırları (kaskad okuma)'
-                  : `Yalnız ${pivot.serviceName} satırlarına dön`}>
-                {scopeService ? '⇲ Tüm servisler' : `⇱ Yalnız ${pivot.serviceName}`}
+                  ? t('ui.g.dropTheServiceFilterRows', lang)
+                  : tf('ui.g.backToRowsOfOnly', lang, { a: pivot.serviceName })}>
+                {scopeService ? t('ui.g.allServices', lang) : tf('ui.g.only', lang, { a: pivot.serviceName })}
               </Button>
             )}
             {/* v0.9.1249 — pod kapsamı. Pivotun podu çıkarılamıyorsa
@@ -171,9 +171,9 @@ export function LogContextModal({
               <Button variant="secondary" size="sm"
                 onClick={() => setScopePod(v => !v)}
                 title={scopePod
-                  ? 'Pod filtresini bırak — pencerenin TÜM podları'
-                  : `Yalnız ${pivotPod} podunun satırları (kalabalık serviste komşuluk çok-pod karışımıdır)`}>
-                {scopePod ? '⌖ pod kapsamı AÇIK' : '⌖ Yalnız bu pod'}
+                  ? t('ui.g.dropThePodFilterALL', lang)
+                  : tf('ui.g.onlyRowsOfPodOn', lang, { a: pivotPod })}>
+                {scopePod ? t('ui.g.podScopeON', lang) : t('ui.g.onlyThisPod', lang)}
               </Button>
             )}
             {/* v0.9.1224 — filtre-koruma: yalnız sayfada aktif sorgu VARSA
@@ -182,9 +182,9 @@ export function LogContextModal({
               <Button variant="secondary" size="sm"
                 onClick={() => setKeepQuery(v => !v)}
                 title={keepQuery
-                  ? 'Sorgu filtresini bırak — pencerenin TÜM satırları'
-                  : 'Sayfadaki aktif sorguyu bağlam satırlarına da uygula'}>
-                {keepQuery ? '⧨ sorgu filtresi AÇIK' : '⧩ sorguyu koru'}
+                  ? t('ui.g.dropTheQueryFilterALL', lang)
+                  : t('ui.g.applyTheActiveQueryOn', lang)}>
+                {keepQuery ? t('ui.g.queryFilterON', lang) : t('ui.g.keepTheQuery', lang)}
               </Button>
             )}
           </div>

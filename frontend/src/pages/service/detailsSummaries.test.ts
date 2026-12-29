@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { deploysSummary, parseOpenSections, serializeOpenSections, sectionForHash, WINDOWS_SECTIONS, ENDPOINTS_SUMMARY } from './detailsSummaries';
+import { deploysSummary, parseOpenSections, serializeOpenSections, sectionForHash, WINDOWS_SECTIONS, ENDPOINTS_SUMMARY_KEY } from './detailsSummaries';
+import { t } from '@/lib/i18n';
 
 // v0.10.2132 (servis sekmeleri S1, plan §3) — kapalı bölüm özetleri yalnız
 // sayfada yüklü veriden; veri yoksa sabit cümle. Aç/kapa hafızası tek anahtar.
@@ -7,12 +8,12 @@ describe('detailsSummaries', () => {
   it('Dağıtımlar: sayı + sonuncusu; okunmadıysa sabit', () => {
     const now = Date.UTC(2026, 10, 14, 12, 0, 0);
     const ns = (msAgo: number) => (now - msAgo) * 1e6;
-    expect(deploysSummary([{ timeUnixNs: ns(5 * 86400e3) }, { timeUnixNs: ns(3 * 3600e3) }], now)).toBe('Son 7 günde 2 rollout, sonuncusu 3 sa önce.');
-    expect(deploysSummary([], now)).toBe('Son 7 günde rollout yok.');
-    expect(deploysSummary(undefined, now)).toBe("Son 7 günün rollout'ları ve sürümleri.");
+    expect(deploysSummary([{ timeUnixNs: ns(5 * 86400e3) }, { timeUnixNs: ns(3 * 3600e3) }], now, 'tr')).toBe('Son 7 günde 2 rollout, sonuncusu 3 sa önce.');
+    expect(deploysSummary([], now, 'tr')).toBe('Son 7 günde rollout yok.');
+    expect(deploysSummary(undefined, now, 'tr')).toBe("Son 7 günün rollout'ları ve sürümleri.");
   });
   it('Endpoints sabit cümle (sayı için istek gerekirdi — plan §7/2)', () => {
-    expect(ENDPOINTS_SUMMARY).not.toMatch(/\d+\s*endpoint/i);
+    expect(t(ENDPOINTS_SUMMARY_KEY, 'tr')).not.toMatch(/\d+\s*endpoint/i);
   });
   it('aç/kapa hafızası: bozuk/bilinmeyen yok sayılır, sıra sabit', () => {
     expect([...parseOpenSections(null)]).toEqual([]);

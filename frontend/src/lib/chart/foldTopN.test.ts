@@ -1,10 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   foldTopN, foldedCount, foldNote, isOthersSeries, OTHERS_KEY, DEFAULT_MAX_SERIES, exactOthersBlocked,
 } from './foldTopN';
 import type { SpanMetricSeries } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.9.807 — "others" katlaması SAF modülde. Testler v1 gövdesinin
 // (MultiLineChart.tsx:79-112) YAŞAYAN davranışını çiviliyor: bu modül bir

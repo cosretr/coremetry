@@ -3,7 +3,7 @@
 // açık / kapalı durumu.
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useT } from '@/lib/i18n';
+import { t, useLang, useT } from '@/lib/i18n';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { STORAGE_KEYS, getRaw, setRaw } from '@/lib/storage';
 import { Spinner } from '@/components/Spinner';
@@ -15,7 +15,7 @@ import { DBQueriesPanel } from '@/components/DBQueriesPanel';
 import { DeployHistoryPanel } from '@/components/DeployHistoryPanel';
 import { DetailsEndpointsSection, useEndpointsHeadParts } from '@/pages/service/DetailsEndpointsSection';
 import { DetailsDeploysSummary } from '@/pages/service/DetailsDeploysSummary';
-import { ENDPOINTS_SUMMARY, parseOpenSections, serializeOpenSections, sectionForHash, type CollapsibleSection } from '@/pages/service/detailsSummaries';
+import { ENDPOINTS_SUMMARY_KEY, parseOpenSections, serializeOpenSections, sectionForHash, type CollapsibleSection } from '@/pages/service/detailsSummaries';
 import type { TimeRange } from '@/lib/types';
 
 const ServiceCosreNotes = lazy(() => import('@/pages/service/ServiceCosreNotes'));
@@ -80,12 +80,13 @@ export function ClosedDetailSections({ service, range, from, to, cluster, onZoom
   sec: SectionState<CollapsibleSection>;
   titles: { endpoints: string; rollouts: string; notes: string };
 }) {
+  const lang = useLang();
   const [env] = useUrlEnv();
   const rangeNs = useMemo(() => ({ from, to }), [from, to]);
   const epHead = useEndpointsHeadParts({ service, range });
   return (
     <>
-      <CollapsedSection id="dtl-endpoints" title={titles.endpoints} summary={ENDPOINTS_SUMMARY}
+      <CollapsedSection id="dtl-endpoints" title={titles.endpoints} summary={t(ENDPOINTS_SUMMARY_KEY, lang)}
         source={epHead.source} badges={epHead.badges} meta={epHead.meta} actions={epHead.actions} {...sec('dtl-endpoints')}>
         <DetailsEndpointsSection service={service} range={range} rangeNs={rangeNs} env={env} />
       </CollapsedSection>

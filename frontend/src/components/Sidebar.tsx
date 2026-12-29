@@ -411,7 +411,7 @@ export function Sidebar() {
               // ipucu Tooltip'e geçer.
               tooltip={isTablet ? undefined : (collapsed ? 'Expand sidebar' : 'Collapse sidebar')}
               title={isTablet
-                ? 'Dar pencerede menü ikon-only kalır — genişletmek için pencereyi 1024px üstüne çıkarın'
+                ? tt('ui.g.inANarrowWindowThe', lang)
                 : undefined} />
           )}
         </div>

@@ -1,7 +1,9 @@
 // logsGroup — v0.10.1884 (Log Search Faz 3 dilim 3.5).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { groupRowsByTrace, parseLogsGroup, traceGroupSummary } from './logsGroup';
 import type { LogRow } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const r = (id: number, traceId: string) => ({ id, traceId } as LogRow);
 const dur = (ms: number) => `${ms} ms`;

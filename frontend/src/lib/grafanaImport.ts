@@ -16,6 +16,7 @@
 // tipleri — panel atlanır ya da alınan panelin notuna yazılır.
 import type { DashboardVariable, Panel, PanelHeight, PanelVizType } from './types';
 import { widthForSpan } from '@/components/coremetry/dashboard/grid';
+import { currentLang, t, tf } from '@/lib/i18n';
 
 export interface GrafanaPanelReport { title: string; as: string; notes: string[] }
 export interface GrafanaSkip { title: string; reason: string }
@@ -73,7 +74,7 @@ export function normalizeExpr(expr: string, notes: string[]): string {
   ];
   for (const [re, rep] of builtins) {
     if (re.test(out)) {
-      notes.push(`${re.source.split('|')[0].replace('\\', '')} → ${rep} (pano sabit pencere kullanır)`);
+      notes.push(tf('ui.g.theDashboardUsesAFixed', currentLang(), { a: re.source.split('|')[0].replace('\\', ''), b: rep }));
       out = out.replace(re, rep);
     }
   }
@@ -90,7 +91,7 @@ function unitOf(panel: Obj, notes: string[]): string | undefined {
   const u = str(defaults.unit);
   if (!u) return undefined;
   if (u in UNIT_MAP) return UNIT_MAP[u] || undefined;
-  notes.push(`birim "${u}" alınmadı`);
+  notes.push(tf('ui.g.unitWasNotImported', currentLang(), { a: u }));
   return undefined;
 }
 
@@ -124,8 +125,8 @@ function nextId(): string {
 /** Panelin ilk görünür Prometheus sorgusu + not; yoksa atlama nedeni. */
 function pickTarget(panel: Obj, notes: string[]): { expr: string } | { skip: string } {
   const pk = dsKind(panel.datasource);
-  if (pk === 'mixed') return { skip: 'karışık kaynak' };
-  if (pk.startsWith('other:')) return { skip: `kaynak desteklenmiyor (${pk.slice(6)})` };
+  if (pk === 'mixed') return { skip: t('ui.g.mixedDataSource', currentLang()) };
+  if (pk.startsWith('other:')) return { skip: tf('ui.g.unsupportedDataSource', currentLang(), { a: pk.slice(6) }) };
   const targets = arr(panel.targets).filter(isObj).filter(t => t.hide !== true);
   const prom = targets.filter(t => {
     const k = dsKind(t.datasource);
@@ -133,18 +134,18 @@ function pickTarget(panel: Obj, notes: string[]): { expr: string } | { skip: str
   });
   if (prom.length === 0) {
     const other = targets.map(t => dsKind(t.datasource)).find(k => k.startsWith('other:'));
-    return { skip: other ? `kaynak desteklenmiyor (${other.slice(6)})` : 'Prometheus sorgusu yok' };
+    return { skip: other ? tf('ui.g.unsupportedDataSource', currentLang(), { a: other.slice(6) }) : t('ui.g.noPrometheusQuery', currentLang()) };
   }
-  if (targets.length > 1) notes.push(`${targets.length} sorgudan yalnız ${str(prom[0].refId) || 'ilki'} alındı`);
+  if (targets.length > 1) notes.push(tf('ui.g.onlyOfQueriesWasImported', currentLang(), { n: targets.length, r: str(prom[0].refId) || t('ui.g.theFirst', currentLang()) }));
   return { expr: normalizeExpr(str(prom[0].expr).trim(), notes) };
 }
 
 function featureNotes(panel: Obj, notes: string[]) {
-  if (arr(panel.transformations).length > 0) notes.push('dönüşümler (transformations) alınmadı');
+  if (arr(panel.transformations).length > 0) notes.push(t('ui.g.transformationsWereNotImported', currentLang()));
   const fc = isObj(panel.fieldConfig) ? panel.fieldConfig : {};
-  if (arr(fc.overrides).length > 0) notes.push('alan geçersiz kılmaları (overrides) alınmadı');
-  if (str(panel.repeat)) notes.push(`repeat ("${str(panel.repeat)}") alınmadı: panel bir kez`);
-  if (isObj(panel.alert)) notes.push('panel alarmı alınmadı');
+  if (arr(fc.overrides).length > 0) notes.push(t('ui.g.fieldOverridesWereNotImported', currentLang()));
+  if (str(panel.repeat)) notes.push(tf('ui.g.repeatWasNotImportedThe', currentLang(), { a: str(panel.repeat) }));
+  if (isObj(panel.alert)) notes.push(t('ui.g.thePanelAlertWasNot', currentLang()));
 }
 
 function layout(panel: Obj): Pick<Panel, 'span' | 'width' | 'height'> {
@@ -169,46 +170,46 @@ function convertPanel(panel: Obj, rep: GrafanaImportReport): Panel | null {
   switch (type) {
     case 'timeseries':
     case 'graph': {
-      const t = pickTarget(panel, notes);
-      if ('skip' in t) { rep.skipped.push({ title, reason: t.skip }); return null; }
+      const tgt = pickTarget(panel, notes);
+      if ('skip' in tgt) { rep.skipped.push({ title, reason: tgt.skip }); return null; }
       featureNotes(panel, notes);
       const unit = unitOf(panel, notes);
       const viz = vizOf(panel);
-      return take({ ...base, type: 'promql', config: { query: t.expr, ...(unit ? { unit } : {}), ...(viz ? { viz } : {}) } }, 'MetricsQL grafiği');
+      return take({ ...base, type: 'promql', config: { query: tgt.expr, ...(unit ? { unit } : {}), ...(viz ? { viz } : {}) } }, t('ui.g.metricsqlChart', currentLang()));
     }
     case 'stat':
     case 'gauge': {
-      const t = pickTarget(panel, notes);
-      if ('skip' in t) { rep.skipped.push({ title, reason: t.skip }); return null; }
+      const tgt = pickTarget(panel, notes);
+      if ('skip' in tgt) { rep.skipped.push({ title, reason: tgt.skip }); return null; }
       featureNotes(panel, notes);
       const unit = unitOf(panel, notes);
-      const metric = { metricName: '', promql: t.expr };
+      const metric = { metricName: '', promql: tgt.expr };
       if (type === 'stat') {
-        return take({ ...base, type: 'stat', config: { source: 'metric', metric, ...(unit ? { unit } : {}) } }, 'tek değer (MetricsQL)');
+        return take({ ...base, type: 'stat', config: { source: 'metric', metric, ...(unit ? { unit } : {}) } }, t('ui.g.singleValueMetricsQL', currentLang()));
       }
       const fc = isObj(panel.fieldConfig) ? panel.fieldConfig : {};
       const d = isObj(fc.defaults) ? fc.defaults : {};
       const min = num(d.min);
       const max = num(d.max);
-      return take({ ...base, type: 'gauge', config: { source: 'metric', metric, ...(unit ? { unit } : {}), ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) } }, 'gösterge (MetricsQL)');
+      return take({ ...base, type: 'gauge', config: { source: 'metric', metric, ...(unit ? { unit } : {}), ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) } }, t('ui.g.gaugeMetricsQL', currentLang()));
     }
     case 'heatmap': {
-      const t = pickTarget(panel, notes);
-      if ('skip' in t) { rep.skipped.push({ title, reason: t.skip }); return null; }
-      const m = /([a-zA-Z_:][\w:]*)_bucket\b/.exec(t.expr);
-      if (!m) { rep.skipped.push({ title, reason: 'ısı haritası sorgusu bir histogram (_bucket) metriğine çözülemedi' }); return null; }
-      notes.push('ısı haritası metriğin tüm dağılımını çizer; sorgudaki süzgeç ve toplama alınmadı');
+      const tgt = pickTarget(panel, notes);
+      if ('skip' in tgt) { rep.skipped.push({ title, reason: tgt.skip }); return null; }
+      const m = /([a-zA-Z_:][\w:]*)_bucket\b/.exec(tgt.expr);
+      if (!m) { rep.skipped.push({ title, reason: t('ui.g.theHeatmapQueryDoesNot', currentLang()) }); return null; }
+      notes.push(t('ui.g.theHeatmapDrawsTheWhole', currentLang()));
       featureNotes(panel, notes);
-      return take({ ...base, type: 'heatmap', config: { metricName: m[1] } }, `ısı haritası (${m[1]})`);
+      return take({ ...base, type: 'heatmap', config: { metricName: m[1] } }, tf('ui.g.heatmap', currentLang(), { a: m[1] }));
     }
     case 'text': {
       const opts = isObj(panel.options) ? panel.options : {};
       const text = str(opts.content) || str(panel.content);
-      if (str(opts.mode) === 'html') notes.push('HTML içerik düz metin olarak alındı');
-      return take({ ...base, type: 'markdown', config: { text } }, 'not (markdown)');
+      if (str(opts.mode) === 'html') notes.push(t('ui.g.htmlContentWasImportedAs', currentLang()));
+      return take({ ...base, type: 'markdown', config: { text } }, t('ui.g.noteMarkdown', currentLang()));
     }
     default:
-      rep.skipped.push({ title, reason: type ? `desteklenmeyen panel tipi: ${type}` : 'panel tipi yok' });
+      rep.skipped.push({ title, reason: type ? tf('ui.g.unsupportedPanelType', currentLang(), { a: type }) : t('ui.g.noPanelType', currentLang()) });
       return null;
   }
 }
@@ -216,13 +217,13 @@ function convertPanel(panel: Obj, rep: GrafanaImportReport): Panel | null {
 function convertVariable(v: Obj, rep: GrafanaImportReport): DashboardVariable | null {
   const name = str(v.name).replace(/[^a-zA-Z0-9_]/g, '');
   const type = str(v.type);
-  if (!name) { rep.skippedVariables.push({ name: '(adsız)', reason: 'ad yok' }); return null; }
+  if (!name) { rep.skippedVariables.push({ name: t('ui.g.unnamed', currentLang()), reason: t('ui.g.noName', currentLang()) }); return null; }
   const label = str(v.label) || undefined;
   const multi = v.multi === true ? true : undefined;
   if (type === 'query') {
     const q = isObj(v.query) ? str(v.query.query) : str(v.query);
     const m = /^\s*label_values\(\s*(?:([^,()]+?)\s*,\s*)?([\w.]+)\s*\)\s*$/.exec(q);
-    if (!m) { rep.skippedVariables.push({ name, reason: `sorgu desteklenmiyor: ${q || '(boş)'}` }); return null; }
+    if (!m) { rep.skippedVariables.push({ name, reason: tf('ui.g.unsupportedQuery', currentLang(), { q: q || t('aiObs.drawer.empty', currentLang()) }) }); return null; }
     const metric = (m[1] ?? '').trim();
     rep.variables.push(name);
     return { name, label, type: 'label', labelName: m[2], ...(metric && !metric.includes('$') ? { metric } : {}), ...(multi ? { multi } : {}) };
@@ -232,7 +233,7 @@ function convertVariable(v: Obj, rep: GrafanaImportReport): DashboardVariable | 
     rep.variables.push(name);
     return { name, label, type: 'custom', options, ...(multi ? { multi } : {}) };
   }
-  rep.skippedVariables.push({ name, reason: `değişken tipi desteklenmiyor: ${type || '(yok)'}` });
+  rep.skippedVariables.push({ name, reason: tf('ui.g.unsupportedVariableType', currentLang(), { q: type || t('ui.g.none3', currentLang()) }) });
   return null;
 }
 
@@ -240,12 +241,12 @@ function convertVariable(v: Obj, rep: GrafanaImportReport): DashboardVariable | 
 export function importGrafanaDashboard(text: string): GrafanaImportResult {
   idSeq = 0;
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('geçerli JSON değil'); }
-  if (!isObj(raw)) throw new Error('JSON nesnesi bekleniyor');
+  try { raw = JSON.parse(text); } catch { throw new Error(t('ui.g.notValidJSON', currentLang())); }
+  if (!isObj(raw)) throw new Error(t('ui.g.aJSONObjectIsExpected', currentLang()));
   const dash = isObj(raw.dashboard) ? raw.dashboard : raw;
   if (!Array.isArray(dash.panels)) {
-    if (Array.isArray(dash.rows)) throw new Error('eski Grafana şeması (rows): Grafana 5+ dışa aktarımı gerekli');
-    throw new Error('"panels" dizisi yok: Grafana pano JSON\'u değil');
+    if (Array.isArray(dash.rows)) throw new Error(t('ui.g.oldGrafanaSchemaRowsAn', currentLang()));
+    throw new Error(t('ui.g.noPanelsArrayThisIs', currentLang()));
   }
   const rep: GrafanaImportReport = { panels: [], skipped: [], variables: [], skippedVariables: [], notes: [] };
 
@@ -259,8 +260,8 @@ export function importGrafanaDashboard(text: string): GrafanaImportResult {
   for (const p of arr(dash.panels).filter(isObj).sort(byPos)) {
     if (str(p.type) === 'row') {
       panels.push({ id: nextId(), type: 'row', title: str(p.title) || 'Satır', width: 4, config: p.collapsed === true ? { collapsed: true } : {} });
-      rep.panels.push({ title: str(p.title) || 'Satır', as: 'satır', notes: [] });
-      if (str(p.repeat)) rep.notes.push(`"${str(p.title)}" satırının repeat'i alınmadı`);
+      rep.panels.push({ title: str(p.title) || 'Satır', as: t('ui.g.row', currentLang()), notes: [] });
+      if (str(p.repeat)) rep.notes.push(tf('ui.g.theRepeatOfRowWas', currentLang(), { a: str(p.title) }));
       // Kapalı satırın panelleri satırın İÇİNDE durur.
       for (const c of arr(p.panels).filter(isObj).sort(byPos)) {
         const out = convertPanel(c, rep);
@@ -279,7 +280,7 @@ export function importGrafanaDashboard(text: string): GrafanaImportResult {
     if (out) variables.push(out);
   }
   const ann = isObj(dash.annotations) ? arr(dash.annotations.list).filter(isObj).filter(a => a.builtIn !== 1) : [];
-  if (ann.length > 0) rep.notes.push(`${ann.length} annotation sorgusu alınmadı`);
+  if (ann.length > 0) rep.notes.push(tf('ui.g.annotationQueriesWereNotImported', currentLang(), { a: ann.length }));
 
   const tags = arr(dash.tags).map(str).map(t => t.trim()).filter(Boolean);
   return {

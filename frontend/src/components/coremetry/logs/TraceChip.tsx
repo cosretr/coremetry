@@ -18,11 +18,15 @@ import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { CopyButton } from '@/components/CopyButton';
 import { fmtClock } from '@/lib/utils';
 import type { TracePreview } from '@/lib/types';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 
 const short = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id);
-export const fmtTraceDuration = (ms: number) =>
-  ms >= 1000 ? `${(ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} sn` : `${Math.round(ms).toLocaleString('tr-TR')} ms`;
+export const fmtTraceDuration = (ms: number, lang: Lang = currentLang()) => {
+  const loc = lang === 'tr' ? 'tr-TR' : 'en-US';
+  return ms >= 1000
+    ? tf('ui.g.s', lang, { a: (ms / 1000).toLocaleString(loc, { maximumFractionDigits: 2 }) })
+    : `${Math.round(ms).toLocaleString(loc)} ms`;
+};
 
 /** Çip metni + tonu (SAF; TraceChip.test). */
 export function traceChipView(id: string, p: TracePreview | undefined, lang: Lang = 'tr'): { text: string; tone: 'ok' | 'err' | 'muted' | 'plain'; title: string } {
@@ -31,7 +35,7 @@ export function traceChipView(id: string, p: TracePreview | undefined, lang: Lan
   switch (p.state) {
     case 'found': {
       const err = (p.errorCount ?? 0) > 0;
-      return { text: `${err ? '✕' : '✓'} ${s} · ${fmtTraceDuration(p.durationMs ?? 0)}`, tone: err ? 'err' : 'ok',
+      return { text: `${err ? '✕' : '✓'} ${s} · ${fmtTraceDuration(p.durationMs ?? 0, lang)}`, tone: err ? 'err' : 'ok',
         title: `${id} — ${err ? tf('logs.x.errSpans', lang, { n: p.errorCount ?? 0 }) : t('logs.x.noError', lang)} · ${p.spanCount ?? 0} span` };
     }
     // v0.10.1986 (operatör: "henüz yazılmadı yazmasına gerek yok" — dar kolonda kesiliyordu): yalnız ◌ + kimlik; açıklama ipucunda.
@@ -112,7 +116,7 @@ export function TraceChip({ traceId, preview, onFilter, onOpen, href }: TraceChi
           <KeyValue items={[
             { id: 'svc', k: t('logs.x.rootSvc', lang), v: preview.rootService },
             { id: 'root', k: t('logs.x.rootSpan', lang), v: preview.rootName, mono: true },
-            { id: 'dur', k: t('logs.x.duration', lang), v: fmtTraceDuration(preview.durationMs ?? 0) },
+            { id: 'dur', k: t('logs.x.duration', lang), v: fmtTraceDuration(preview.durationMs ?? 0, lang) },
             { id: 'spans', k: 'Span', v: (preview.spanCount ?? 0).toLocaleString('tr-TR') },
             { id: 'start', k: t('logs.x.start', lang), v: preview.startNs ? fmtClock(preview.startNs / 1e6) : undefined },
           ]} />

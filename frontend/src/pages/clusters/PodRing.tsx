@@ -7,6 +7,7 @@
 
 import type { CSSProperties } from 'react';
 import { podRingSegments, podRingLabel } from './podRingSegments';
+import { currentLang, tf } from '@/lib/i18n';
 
 // Clusters S2 — statik stil `.cl-podring*` sınıflarında (globals.css);
 // `size`tan hesaplanan ölçü ve yazı boyu stil nesnesi.
@@ -26,7 +27,7 @@ export function PodRing({ total, running, failing, phaseKnown, size = 30 }: {
   const circ = 2 * Math.PI * r;
   const segs = podRingSegments(total, running, failing, phaseKnown);
   const label = podRingLabel(total);
-  const tip = phaseKnown ? `${running} / ${total} pod Running` : `${total} pod — faz bilinmiyor`;
+  const tip = phaseKnown ? `${running} / ${total} pod Running` : tf('ui.g.podsPhaseUnknown', currentLang(), { a: total });
   const offsets = segs.map((_, i) => segs.slice(0, i).reduce((a, s) => a + (s.n / total) * circ, 0));
   return (
     <span role="img" aria-label={tip} title={tip}

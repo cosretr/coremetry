@@ -82,8 +82,8 @@ export function ServiceRow({
         <div className="svc-name">
         <IconButton
           aria-label={pinned
-            ? `${s.name} sabitlemesini kaldır`
-            : `${s.name} servisini listenin başına sabitle`}
+            ? tf('ui.g.unpin', lang, { a: s.name })
+            : tf('ui.g.pinToTheTopOf', lang, { a: s.name })}
           active={pinned}
           variant="bare" size="xs" className="ib-star svc-pin"
           onClick={e => { e.stopPropagation(); togglePin(s.name); }}
@@ -109,8 +109,8 @@ export function ServiceRow({
         {/* service_summary_5m'de namespace boyutu yok: çok namespace'li servisin metrikleri toplamdır. */}
         {namespace && (s.namespaceCount ?? 0) > 1 && (
           <Badge tone="neutral" className="svc-ns-badge"
-            title={`Bu servis ${s.namespaceCount} namespace'te çalışıyor; metrikler toplamdır (yalnız ${namespace} değil).`}>
-            {s.namespaceCount} ns · toplam
+            title={tf('ui.g.thisServiceRunsInNamespaces', lang, { n: s.namespaceCount ?? 0, ns: namespace })}>
+            {tf('ui.g.nsTotal', lang, { n: s.namespaceCount ?? 0 })}
           </Badge>
         )}
         </div>

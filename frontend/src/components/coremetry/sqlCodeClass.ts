@@ -3,6 +3,7 @@
 // dizinlerini tarar (styles/index.css); lib/ taranmaz ve sınıf üretilmezdi.
 // Renkler yalnız mevcut, metin kontrastı ölçülmüş tokenlar (yeni renk yok).
 import type { SqlTokenKind } from '@/lib/sqlHighlight';
+import { langStrings } from '@/lib/langStrings';
 
 export const SQL_TOKEN_CLASS: Record<Exclude<SqlTokenKind, 'plain'>, string> = {
   kw: 'font-semibold text-[color:var(--accent2)]',
@@ -13,7 +14,7 @@ export const SQL_TOKEN_CLASS: Record<Exclude<SqlTokenKind, 'plain'>, string> = {
   cmt: 'italic text-[color:var(--text3)]',
 };
 
-export const SQL_CODE_STRINGS = {
-  copy: "SQL'i kopyala",
-  copied: 'Kopyalandı',
-} as const;
+export const SQL_CODE_STRINGS = langStrings({
+  copy: 'ui.g.sql.copy',
+  copied: 'ui.g.sql.copied',
+});

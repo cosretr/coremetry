@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getRaw, setItem } from '@/lib/storage';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 // useQueryHistory — Explore's "Son sorgular" (recent queries) ring.
 //
@@ -106,12 +107,12 @@ export interface HistoryItemView {
 // NEGATİF FARK SIFIR SAYILIR. Kayıtlar localStorage'da yaşıyor ve makinenin
 // saati geri alınabilir (NTP düzeltmesi, uçuş modundan dönüş); "-3 dk önce"
 // yazan bir satır okuyanı veriden şüpheye düşürür.
-export function historyRelTime(tm: number, nowMs: number): string {
+export function historyRelTime(tm: number, nowMs: number, lang: Lang = currentLang()): string {
   const d = Math.max(0, nowMs - tm);
-  if (d < 60_000) return 'şimdi';
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)} dk önce`;
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)} sa önce`;
-  return `${Math.floor(d / 86_400_000)} gün önce`;
+  if (d < 60_000) return t('trio.ev.now', lang);
+  if (d < 3_600_000) return tf('ui.g.minAgo', lang, { a: Math.floor(d / 60_000) });
+  if (d < 86_400_000) return tf('ui.g.hAgo', lang, { a: Math.floor(d / 3_600_000) });
+  return tf('ui.g.daysAgo', lang, { a: Math.floor(d / 86_400_000) });
 }
 
 // historyItemView — bir kaydın satır gösterimi.

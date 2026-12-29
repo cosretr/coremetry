@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { kafkaBlockItems, kafkaChartItems, kafkaDegrade, kafkaPanelLine, kafkaLastRows, kafkaLastValue, kafkaPanelUnit, kafkaScopeNoteTR, kafkaSeriesLabel, KAFKA_SERIES_CAP, kafkaShortLabels } from './kafkaClients';
 import type { KafkaMetricBlock, MessagingClients } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.551 — çekmece "Kafka istemcileri" saf çekirdeği.
 const blk = (groupBy: string[], series: Array<[string[], number[]]>): KafkaMetricBlock => ({

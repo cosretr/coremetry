@@ -1,7 +1,9 @@
 // v0.10.2606 — elle adım nokta tavanı (24 sa × 1 dk).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { effectiveStepSec, MANUAL_MAX_POINTS } from './run';
 import { stepText } from './result';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('elle adım tavanı', () => {
   it('24 saatte 1 dk aynen, 7 günde büyütülür, otomatik değişmez', () => {

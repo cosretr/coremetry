@@ -40,7 +40,7 @@ export function StatementAlertModal({ open, onClose, target }: { open: boolean; 
     <Modal open={open} onClose={onClose} title={t('ui.t.alertRuleStatement', lang)}
       footer={<>
         <Button variant="secondary" onClick={onClose}>{t('ui.t.cancel', lang)}</Button>
-        <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || threshold <= 0}>Kaydet</Button>
+        <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || threshold <= 0}>{t('cosre.msg.note.save', lang)}</Button>
       </>}>
       <div style={{ display: 'grid', gap: 10 }}>
         <code className="mono cell-ellipsis" style={{ fontSize: 11, maxWidth: '100%' }} title={target.sample}>{target.sample || `#${target.stmtHash}`}</code>
@@ -52,7 +52,7 @@ export function StatementAlertModal({ open, onClose, target }: { open: boolean; 
             </select>
           </Field>
           <Field label={t('ui.t.thresholdMs', lang)}><input type="number" min={1} step={50} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
-          <Field label="Pencere">
+          <Field label={t('ui.g.cm.window', lang)}>
             <select value={windowSec} onChange={e => setWindowSec(Number(e.target.value))}>
               {WINDOWS.filter(w => w.v >= 300).map(w => <option key={w.v} value={w.v}>{w.label}</option>)}
             </select>

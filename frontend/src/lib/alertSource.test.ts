@@ -1,7 +1,9 @@
 // v0.10.1489 — kural önizlemesinin SAF yardımcıları: birim, ateşleme sayımı
 // (boşluk sayılmaz), kaynak rozeti metni.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { alertSourceLabel, alertSourceReason, previewUnit, wouldFireCount, VM_NOT_CONFIGURED_REASON } from './alertSource';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('alertSource', () => {
   it('birim değerlendiricinin birimi', () => {

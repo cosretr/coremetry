@@ -163,11 +163,10 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
   const tableState: Omit<DataTableStateProps<NotificationLogEntry>, 'dt'> =
     rows === undefined ? { kind: 'loading' }
     : rows === null ? { kind: 'error' }
-    : (kind || related) ? { kind: 'no-match', message: 'Bu pencerede süzgeçle eşleşen bildirim yok' }
+    : (kind || related) ? { kind: 'no-match', message: t('ui.g.noNotificationMatchesTheFilters', lang) }
     : {
         kind: 'empty',
-        message: 'Bu pencerede bildirim yok — bir uyarı kuralı tetiklendiğinde (ya da bir operatör kanal testi gönderdiğinde) '
-          + 'her e-posta / Slack / Teams / Zoom / webhook teslimi sonucuyla burada görünür. Kanallar Settings → Notifications altında yapılandırılır.',
+        message: t('ui.g.noNotificationsInThisWindow', lang),
       };
 
   return (
@@ -284,9 +283,9 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
   const onDelete = async (id: string) => {
     if (!canDelete) return;
     if (!await confirm({
-      title: 'Olay işareti silinsin mi?',
+      title: t('ui.g.deleteThisEventMarker', lang),
       body: <>{t('ui.t.deploymentEventMarkerWill', lang)}</>,
-      confirmLabel: 'İşareti sil',
+      confirmLabel: t('ui.g.deleteMarker', lang),
       danger: true,
     })) return;
     setBusyDelete(id);
@@ -321,11 +320,10 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
   const tableState: Omit<DataTableStateProps<Event>, 'dt'> =
     data === undefined ? { kind: 'loading' }
     : data === null ? { kind: 'error' }
-    : (serviceFilter || kindFilter) ? { kind: 'no-match', message: 'Bu pencerede süzgeçle eşleşen olay yok' }
+    : (serviceFilter || kindFilter) ? { kind: 'no-match', message: t('ui.g.noEventMatchesTheFilters', lang) }
     : {
         kind: 'empty',
-        message: 'Bu pencerede olay yok — operatörler olayları Cmd-K → "Mark event" ile işaretler; '
-          + 'her zaman serisi grafiğinde dikey işaret olarak görünürler.',
+        message: t('ui.g.noEventsInThisWindow', lang),
       };
 
   return (

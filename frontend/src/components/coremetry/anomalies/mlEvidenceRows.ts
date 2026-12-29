@@ -9,6 +9,7 @@
 //     birden çok dedektör varsa dedektör sayısı.
 // Cümle metni sunucudan (ml.ExplainSummary); burada cümle kurulmaz.
 import type { MLEvent } from '@/lib/types';
+import { currentLang, tf, type Lang } from '@/lib/i18n';
 import { signalKindOf, type SignalKind } from '@/lib/signalKind';
 import { stripServicePrefix } from './unifiedRows';
 
@@ -20,7 +21,7 @@ const clock = (ns: number) => {
 };
 
 /** SAF. headline: detayın başlık cümlesi (servis öneki kırpılmış). */
-export function evidenceRows(members: MLEvent[], headline: string, howMuch: string, service: string): EvidenceRow[] {
+export function evidenceRows(members: MLEvent[], headline: string, howMuch: string, service: string, lang: Lang = currentLang()): EvidenceRow[] {
   const byDet = new Map<string, MLEvent[]>();
   for (const m of members) {
     const l = byDet.get(m.detector);
@@ -32,17 +33,17 @@ export function evidenceRows(members: MLEvent[], headline: string, howMuch: stri
     let text = stripServicePrefix(lead.summary ?? '', service) || '';
     if (!text || text === headline) text = howMuch && howMuch !== headline ? howMuch : '';
     const others = ms.filter(m => m.id !== lead.id).sort((a, b) => a.startedAt - b.startedAt);
-    if (others.length) text = `${text}${text ? ' ' : ''}(+${others.length} olay daha: ${others.map(m => clock(m.startedAt)).join(', ')})`;
+    if (others.length) text = `${text}${text ? ' ' : ''}${tf('ui.g.moreEvents', lang, { c: others.length, l: others.map(m => clock(m.startedAt)).join(', ') })}`;
     out.push({ key: `det:${det}`, kind: signalKindOf(det, lead.signal), detector: det, text, ids: ms.map(m => m.id) });
   }
   return out;
 }
 
 /** SAF: kanıt alt başlığı. */
-export function evidenceSub(members: MLEvent[]): string | undefined {
+export function evidenceSub(members: MLEvent[], lang: Lang = currentLang()): string | undefined {
   const kinds = new Set(members.map(m => signalKindOf(m.detector, m.signal)));
-  if (kinds.size > 1) return `${kinds.size} sinyal türü aynı olayda`;
+  if (kinds.size > 1) return tf('ui.g.signalKindsInTheSame', lang, { a: kinds.size });
   const dets = new Set(members.map(m => m.detector));
-  if (dets.size > 1) return `${dets.size} dedektör aynı olayda`;
+  if (dets.size > 1) return tf('ui.g.detectorsInTheSameEvent', lang, { a: dets.size });
   return undefined;
 }

@@ -23,7 +23,7 @@ import { IconButton } from './ui/IconButton';
 import { DisclosureButton } from './ui/DisclosureButton';
 import { SqlCode } from '@/components/coremetry/SqlCode'; // v0.10.1955
 import { useDBStmtDetail } from '@/lib/queries/databases'; // v0.10.1956
-import { useT, useLang, t } from '@/lib/i18n';
+import { useT, useLang, t, tf } from '@/lib/i18n';
 import { BreakdownBar, KindBadge } from './KindBadge';
 import { useEntityEnabled, useEntityPaths, useStackFrameLinks } from '@/lib/queries';
 import { useSpanProfiles, useSpanHotspots, spanHosts, spanHotspotsTitleKey, useSpanBaselineP50 } from '@/lib/queries/spans';
@@ -540,9 +540,9 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
           {spanLogs.length === 0 ? (
             <div style={{ fontSize: 11, color: spanLogsMeta.failed || spanLogsMeta.degraded ? 'var(--warn)' : 'var(--text3)', fontStyle: 'italic' }}>
               {spanLogsMeta.failed
-                ? '⚠ Log backend\'e ulaşılamadı — log olup olmadığı bilinmiyor'
+                ? t('ui.g.logBackendIsUnreachableIt', lang)
                 : spanLogsMeta.degraded
-                  ? `⚠ Kısmi sonuç (${spanLogsMeta.degraded}) — log olup olmadığı bilinmiyor`
+                  ? tf('ui.g.partialResultItIsUnknown', lang, { a: spanLogsMeta.degraded })
                   : 'No logs attached to this trace'}
             </div>
           ) : (
@@ -812,6 +812,7 @@ function Row({ k, v, copyable, scope }: {
   const eqHref = scope ? attrTracesHref({ key: k, value: v, atNs, resource: scope === 'resource' }) : null;
   const neHref = scope ? attrTracesHref({ key: k, value: v, atNs, resource: scope === 'resource', exclude: true }) : null;
   const tr = useT();
+  const lang = useLang();
   // v0.10.34 — servis + endpoint tek çözücüde (spanEntityLinks.ts).
   // v0.10.150 — k8s attribute'ları entity odağına (k8sAttrHref).
   // v0.10.1525 — DB attribute'ları Databases / ifade detayına (dbSpanLinks.ts).
@@ -820,7 +821,7 @@ function Row({ k, v, copyable, scope }: {
   const k8sHref = svcHref || dbLink ? undefined : k8sAttrHref(k, k8s);
   const href = svcHref ?? dbLink?.href ?? k8sHref;
   const title = dbLink ? tr(DB_LINK_HINT[dbLink.kind])
-    : k8sHref ? `${k} → entity detayı (span anı)` : `Open ${v} service page`;
+    : k8sHref ? tf('ui.g.entityDetailsAtSpanTime', lang, { a: k }) : `Open ${v} service page`;
   return (
     <tr>
       <td>{k}</td>
@@ -830,12 +831,12 @@ function Row({ k, v, copyable, scope }: {
           : v}
         {copyable && v && <CopyButton value={v} title={`Copy ${k.toLowerCase()}`} />}
         {eqHref && (
-          <Link className="ps-attr-act" to={eqHref} title={`${k} = ${v} olan trace'ler (span anının son 24 saati)`}
-            aria-label={`${k} = ${v} ile trace ara`}>=</Link>
+          <Link className="ps-attr-act" to={eqHref} title={tf('ui.g.tracesWhereLast24Hours', lang, { a: k, b: v })}
+            aria-label={tf('ui.g.searchTracesWith', lang, { a: k, b: v })}>=</Link>
         )}
         {neHref && (
-          <Link className="ps-attr-act" to={neHref} title={`${k} ≠ ${v} olan trace'ler (bu değeri hariç tut)`}
-            aria-label={`${k} ≠ ${v} ile trace ara`}>≠</Link>
+          <Link className="ps-attr-act" to={neHref} title={tf('ui.g.tracesWhereExcludeThisValue', lang, { a: k, b: v })}
+            aria-label={tf('ui.g.searchTracesWith2', lang, { a: k, b: v })}>≠</Link>
         )}
       </td>
     </tr>

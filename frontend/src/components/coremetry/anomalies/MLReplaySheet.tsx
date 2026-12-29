@@ -250,7 +250,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
   const headline = stripServicePrefix(card.summary, h.service);
   const peakLine = h.kind === 'metric' ? panelPeakLine(peak, card.value?.unit, card.value?.direction, lang) : '';
   const rows = members.length
-    ? evidenceRows(members, stripServicePrefix(card.summary, h.service), card.howMuch, h.service)
+    ? evidenceRows(members, stripServicePrefix(card.summary, h.service), card.howMuch, h.service, lang)
     : [{ key: 'lead', kind: signalKindOf(h.detector, h.kind), detector: h.detector, text: card.howMuch, ids: [] as string[] }];
   const snapshotView = (
     <div className="rounded-md border border-border bg-card px-3 py-2.5">
@@ -283,7 +283,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
             logsLink={card.whereToLook.find(l => parseLogsLink(l.href))?.href} />
         ) : snapshotView}
       </Section>
-      <Section id="ml-evidence" title={tl('mlRecord.card.evidence', lang)} sub={evidenceSub(members)}>
+      <Section id="ml-evidence" title={tl('mlRecord.card.evidence', lang)} sub={evidenceSub(members, lang)}>
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="ml-evidence-rows">
           {contribLine && (
             <li data-testid="ml-contributors" className="flex flex-wrap items-baseline gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm">

@@ -134,7 +134,7 @@ export function legacyEvidenceGroups(events: AnomalyEvent[], lang: Lang = 'tr'):
     const key = isLog ? `${e.kind}|${e.service}|${e.pattern}` : `id|${e.id}`;
     let g = byKey.get(key);
     if (!g) {
-      g = { key, kind: e.kind, ids: [], text: isLog ? '' : legacyEvidenceText(e), pattern: isLog && e.pattern ? e.pattern : undefined, samples: [], source: legacySource(e, lang) };
+      g = { key, kind: e.kind, ids: [], text: isLog ? '' : legacyEvidenceText(e, lang), pattern: isLog && e.pattern ? e.pattern : undefined, samples: [], source: legacySource(e, lang) };
       byKey.set(key, g);
       out.push(g);
     }

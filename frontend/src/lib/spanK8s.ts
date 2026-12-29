@@ -16,6 +16,7 @@ import { podDetailPath } from '@/pages/service/podDetailPath';
 import { workloadOf } from '@/pages/service/podsMerge';
 import { windowRangeParam } from './urlState';
 import type { EntityPath, EntityPathHint, EntityPathReason, SpanRow, TimeRange } from './types';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export type SpanK8sReason = EntityPathReason | 'pending';
 
@@ -102,20 +103,20 @@ export function podChipLabel(ctx: Pick<SpanK8sContext, 'clusterName' | 'clusterV
   return `${head}${ctx.namespace ? `${ctx.namespace}/` : ''}${ctx.pod ?? ''}`;
 }
 
-export function podChipWhere(ctx: Pick<SpanK8sContext, 'clusterName' | 'clusterValue' | 'namespace' | 'pod' | 'reason'>): string {
+export function podChipWhere(ctx: Pick<SpanK8sContext, 'clusterName' | 'clusterValue' | 'namespace' | 'pod' | 'reason'>, lang: Lang = currentLang()): string {
   const cluster = ctx.clusterName
-    ?? (ctx.clusterValue ? `${ctx.clusterValue} (Remote Cluster kaydına eşlenmemiş)` : 'bilinmiyor (span cluster değeri taşımıyor)');
-  const ns = ctx.namespace ?? 'yok (k8s.namespace.name taşımıyor)';
+    ?? (ctx.clusterValue ? tf('ui.g.notMappedToARemote', lang, { v: ctx.clusterValue }) : t('ui.g.unknownTheSpanCarriesNo', lang));
+  const ns = ctx.namespace ?? t('ui.g.noneCarriesNoK8sNamespace', lang);
   return `cluster: ${cluster} · namespace: ${ns} · pod: ${ctx.pod ?? ''}`;
 }
 
 /** Operatöre gösterilecek açık ilan — link olmayan üç durumun gerekçesi. */
-export function spanK8sNote(ctx: SpanK8sContext): string | null {
+export function spanK8sNote(ctx: SpanK8sContext, lang: Lang = currentLang()): string | null {
   switch (ctx.reason) {
-    case 'no-k8s': return 'Bu span\'de Kubernetes bağlamı yok (k8s.pod.name taşımıyor).';
-    case 'no-cluster': return `Pod ${ctx.pod} — span cluster değeri taşımıyor; hangi cluster bilinmiyor, link yok.`;
-    case 'unmapped-cluster': return `Pod ${ctx.pod} — cluster değeri "${ctx.clusterValue}" bir Remote Cluster kaydına eşlenmemiş; link yok.`;
-    case 'no-namespace': return `Span k8s.namespace.name taşımıyor (bu cluster'ın collector'ı basmıyor) — pod linki namespace'i Thanos'tan çözen pod sayfasına gider.`;
+    case 'no-k8s': return t('ui.g.thisSpanHasNoKubernetes', lang);
+    case 'no-cluster': return tf('ui.g.podTheSpanCarriesNo', lang, { a: ctx.pod ?? '' });
+    case 'unmapped-cluster': return tf('ui.g.podClusterValueIsNot', lang, { a: ctx.pod ?? '', b: ctx.clusterValue ?? '' });
+    case 'no-namespace': return t('ui.g.theSpanCarriesNoK8s', lang);
     default: return null;
   }
 }

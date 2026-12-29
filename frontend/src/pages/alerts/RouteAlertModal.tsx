@@ -46,7 +46,7 @@ export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'h
     <Modal open={open} onClose={onClose} title={tt('ui.t.alertRuleEndpoint', lang)}
       footer={<>
         <Button variant="secondary" onClick={onClose}>{tt('ui.t.cancel', lang)}</Button>
-        <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || !target.service || !target.route || threshold <= 0}>Kaydet</Button>
+        <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || !target.service || !target.route || threshold <= 0}>{tt('cosre.msg.note.save', lang)}</Button>
       </>}>
       <div style={{ display: 'grid', gap: 10 }}>
         <div className="mono" style={{ fontSize: 11 }}>{target.service} · {target.route}</div>
@@ -62,8 +62,8 @@ export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'h
               {COMPARATORS.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label={`Eşik (${unit})`}><input type="number" min={0.01} step={unit === 'ms' ? 50 : 0.5} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
-          <Field label="Pencere">
+          <Field label={tf('ui.g.threshold3', lang, { a: unit })}><input type="number" min={0.01} step={unit === 'ms' ? 50 : 0.5} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
+          <Field label={tt('alertsP.col.window', lang)}>
             <select value={windowSec} onChange={e => setWindowSec(Number(e.target.value))}>
               {WINDOWS.map(w => <option key={w.v} value={w.v}>{w.label}</option>)}
             </select>

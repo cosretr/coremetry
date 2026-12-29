@@ -3,10 +3,12 @@
 // This table pins the contract so every panel's hover tooltip orders + formats
 // identically (the whole reason it's shared, not per-panel).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { sortedTooltipRows, capTooltipRows, type TooltipItem } from './tooltipModel';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const SRC_ROOT = join(__dirname, '..', '..');
 

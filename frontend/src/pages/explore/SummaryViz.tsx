@@ -152,7 +152,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
               {fmtSmart(r.last, r.unit)}
             </div>
             <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>
-              son · ort {fmtSmart(r.avg, r.unit)} · maks {fmtSmart(r.max, r.unit)}
+              {tf('ui.g.lastAvgMax', lang, { a: fmtSmart(r.avg, r.unit), b: fmtSmart(r.max, r.unit) })}
             </div>
           </div>
         ))}

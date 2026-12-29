@@ -24,6 +24,8 @@ vi.mock('@/lib/api', async (orig) => {
 
 import { PanelQueryEditor } from './PanelQueryEditor';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
 afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ''; });

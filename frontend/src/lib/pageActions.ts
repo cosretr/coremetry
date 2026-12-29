@@ -8,6 +8,7 @@
 import { mergeOpenHref } from './openHref';
 import { isSafeAppPath } from './safeAppPath';
 import type { CosreRuleScope, CosreRuleScopeKind, SREHypothesisKind } from './types';
+import { currentLang, t, tf } from '@/lib/i18n';
 
 export interface ApplyAction { kind: 'apply'; href: string; label: string }
 
@@ -16,7 +17,7 @@ export function parseAction(payload: unknown): ApplyAction | null {
   const p = payload as Partial<ApplyAction>;
   // v0.10.1314 — kapı isSafeAppPath ("/\evil.com" react-router v6'da dışarı açılırdı).
   if (p.kind !== 'apply' || typeof p.href !== 'string' || !isSafeAppPath(p.href)) return null;
-  return { kind: 'apply', href: p.href, label: typeof p.label === 'string' && p.label ? p.label : 'Bu sayfada uygula' };
+  return { kind: 'apply', href: p.href, label: typeof p.label === 'string' && p.label ? p.label : t('ui.g.applyOnThisPage', currentLang()) };
 }
 
 function hrefPath(href: string): string {
@@ -48,7 +49,7 @@ export function parseProblemNoteAction(payload: unknown): ProblemNoteAction | nu
   return {
     kind: 'problem_note', problemId: p.problemId, text: p.text, token: p.token,
     tool: typeof p.tool === 'string' ? p.tool : '',
-    label: typeof p.label === 'string' && p.label ? p.label : 'Bulguyu probleme not olarak kaydet',
+    label: typeof p.label === 'string' && p.label ? p.label : t('ui.g.saveTheFindingAsA', currentLang()),
   };
 }
 
@@ -68,7 +69,7 @@ export function parseSREHypothesisAction(payload: unknown): SREHypothesisAction 
     || typeof p.hypothesis !== 'string' || !SRE_HYPOTHESIS_KINDS.includes(p.hypothesis)) return null;
   return {
     kind: 'sre_hypothesis', problemId: p.problemId, hypothesis: p.hypothesis,
-    label: typeof p.label === 'string' && p.label ? p.label : 'Hipotezi doğrula',
+    label: typeof p.label === 'string' && p.label ? p.label : t('ui.g.verifyTheHypothesis', currentLang()),
   };
 }
 
@@ -114,7 +115,7 @@ export function parseCosreRuleAction(payload: unknown): CosreRuleAction | null {
     const k = cosreRuleScopeKey(sc);
     if (seen.has(k)) return;
     seen.add(k);
-    opts.push({ ...sc, label: typeof label === 'string' && label ? label : (sc.kind === 'global' ? 'genel' : `${sc.kind === 'service' ? 'servis' : 'takım'} ${sc.value}`) });
+    opts.push({ ...sc, label: typeof label === 'string' && label ? label : (sc.kind === 'global' ? t('cmem.scope.global', currentLang()) : tf(sc.kind === 'service' ? 'logs.ai.ctx.service' : 'logs.ai.ctx.team', currentLang(), { v: sc.value ?? '' })) });
   };
   if (Array.isArray(p.scopeOptions)) {
     for (const o of p.scopeOptions) {
@@ -123,12 +124,12 @@ export function parseCosreRuleAction(payload: unknown): CosreRuleAction | null {
     }
   }
   push(scope, undefined);
-  push({ kind: 'global' }, 'genel');
+  push({ kind: 'global' }, t('cmem.scope.global', currentLang()));
   return {
     kind: 'cosre_rule', text: p.text, scope, scopeOptions: opts,
     canSave: p.canSave === true,
     reason: typeof p.reason === 'string' && p.reason ? p.reason : undefined,
-    label: typeof p.label === 'string' && p.label ? p.label : 'Kuralı kaydet',
+    label: typeof p.label === 'string' && p.label ? p.label : t('ui.g.saveTheRule', currentLang()),
   };
 }
 

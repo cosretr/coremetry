@@ -17,6 +17,8 @@ vi.mock('@/lib/queries', () => ({
 
 import ImpactReplaySection, { replaySummary, replayValue } from './ImpactReplay';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function fixture(o: Partial<ImpactReplayResult> = {}): ImpactReplayResult {
@@ -56,7 +58,7 @@ describe('ImpactReplaySection (v0.10.2392)', () => {
     const el = render();
     expect(m.reqs.every(r => r === null)).toBe(true);
     expect(el.querySelector('[data-testid="impact-replay-summary"]')).toBeNull();
-    expect(el.textContent).toContain('Approximate');
+    expect(el.textContent).toContain('Yaklaşık');
     run(el);
     expect(m.reqs.at(-1)).toEqual({ days: 7, detector: 'failure_rate' });
   });

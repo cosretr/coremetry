@@ -10,6 +10,7 @@
 // serviceRolloutLabel.test.ts pinler.
 import type { Rollout } from './types';
 import { statusLabel } from './rolloutRow';
+import { currentLang, tf, type Lang } from '@/lib/i18n';
 
 export function isKsmRollout(r: Pick<Rollout, 'source'>): boolean {
   return r.source === 'ksm';
@@ -26,11 +27,11 @@ export function rolloutHeadline(r: Rollout): string {
 }
 
 /** DeployHistoryPanel sayaç çipi + ipucu. */
-export function rolloutCounts(r: Rollout): { text: string; title: string } {
+export function rolloutCounts(r: Rollout, lang: Lang = currentLang()): { text: string; title: string } {
   if (isKsmRollout(r)) {
     return {
       text: `${r.updatedReplicas ?? 0}/${r.specReplicas ?? 0}`,
-      title: `${r.updatedReplicas ?? 0} güncel şablonda · ${r.activePods} hazır · ${r.specReplicas ?? 0} istenen (KSM)`,
+      title: tf('ui.g.onTheCurrentTemplateReady', lang, { a: r.updatedReplicas ?? 0, b: r.activePods, c: r.specReplicas ?? 0 }),
     };
   }
   return { text: `+${r.podsAdded}/−${r.podsRemoved}`, title: `${r.podsAdded} new · ${r.podsRemoved} retired · ${r.activePods} now active` };

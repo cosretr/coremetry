@@ -124,8 +124,7 @@ export default function WatchersPage() {
     : rows === undefined ? { kind: 'loading' }
     : {
         kind: 'empty',
-        message: 'Henüz watcher yok — Elasticsearch Watcher tanımlarını (PUT _watcher/watch gövdesinin aynısı) içe aktar; '
-          + 'Coremetry onları kendi zamanlamalarıyla değerlendirir, fire\'lar Problem açar ve bildirim kanallarından yönlenir.',
+        message: tn('ui.g.noWatchersYetImportElasticsearch'),
         detail: canEdit && <Button variant="primary" onClick={() => setShowImport(true)}>⤓ Import ES watcher</Button>,
       };
 

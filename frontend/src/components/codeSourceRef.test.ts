@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { codeSourceRef } from './codeSourceRef';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.1044 (operatör: "Kod, dalın ucundan değil çalışan sürümden okunsun") —
 // "Kaynak:" satırı kodun okunduğu ref'i söyler: çalışan sürüm mü, dal mı.

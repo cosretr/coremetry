@@ -22,7 +22,7 @@
 
 import { useMemo } from 'react';
 import type { SpanRow } from '@/lib/types';
-import { useT, useLang } from '@/lib/i18n';
+import { t, useLang, useT } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 
 export function TraceHonesty({
@@ -119,7 +119,7 @@ export function TraceHonesty({
   if (source === 'tempo') chips.push({ label: 'source: Tempo fallback', tone: 'info', title: 'Coremetry sampled this trace out; the spans were read from the external Tempo backend.' });
   else if (source === 'mv_only') chips.push({ label: 'source: aggregates only', tone: 'warn', title: 'Raw spans aged out of retention; only the 5-min aggregate remains.' });
   // v0.10.810 — Distributed okuma 0 span döndü, tüm replikalardan toplandı: replikalar aynı veriyi taşımıyor.
-  else if (source === 'clickhouse_all_replicas') chips.push({ label: 'source: tüm replikalar', tone: 'warn', title: 'Distributed okuma bu trace için 0 span döndü; spanlar clusterAllReplicas ile tüm replikalardan toplandı. ClickHouse replikaları aynı veriyi taşımıyor — Admin → ClickHouse → Replika tutarlılığı.' });
+  else if (source === 'clickhouse_all_replicas') chips.push({ label: tr('ui.g.sourceAllReplicas'), tone: 'warn', title: t('ui.g.theDistributedReadReturned0', lang) });
 
   if (chips.length === 0) return null;
 

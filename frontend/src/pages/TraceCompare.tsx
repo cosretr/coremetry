@@ -16,7 +16,7 @@ import { api } from '@/lib/api';
 import { fmtNs, fmtPct } from '@/lib/utils';
 import type { SpanRow, TraceDetailResponse } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
-import { useT, t, useLang } from '@/lib/i18n';
+import { t, tf, useLang, useT } from '@/lib/i18n';
 
 type CompareTab = 'split' | 'diff';
 
@@ -358,13 +358,14 @@ function AlignedDiff({ aQ, bQ }: {
   // patladıysa diğer yanın satırları ÇİZİLMEZ: hizalama iki trace ister,
   // tek yanlı liste her satırı "only in B" diye yanlış etiketlerdi.
   // Yeniden deneme eskiden yoktu, eklenmedi (recipe §6).
-  const failedSides = [aQ.isError && 'A', bQ.isError && 'B'].filter(Boolean).join(' ve ');
+  const lang = useLang();
+  const failedSides = [aQ.isError && 'A', bQ.isError && 'B'].filter(Boolean).join(t('pg.origin.and', lang));
   const loading = aQ.isLoading || bQ.isLoading;
   const showRows = !loading && !failedSides && !!aligned && aligned.pairs.length > 0;
   const state: Omit<DataTableStateProps<AlignedPair>, 'dt'> =
     loading ? { kind: 'loading' }
-    : failedSides ? { kind: 'error', message: `Trace ${failedSides} okunamadı — hizalama iki trace'in de spanlarını ister.` }
-    : { kind: 'empty', message: 'Hizalanacak span yok — iki trace de spansız döndü.' };
+    : failedSides ? { kind: 'error', message: tf('ui.g.traceCouldNotBeRead', lang, { a: failedSides }) }
+    : { kind: 'empty', message: t('ui.g.noSpansToAlignBoth', lang) };
 
   return (
     <div>

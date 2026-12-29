@@ -21,7 +21,7 @@ import { t, useLang } from '@/lib/i18n';
 // localStorage'da kalır, çift tık varsayılana döner. Vermeyen çağıranlar aynen.
 // Sınırlar drawerWidth.ts'te (saf; bileşen dosyası yalnız bileşen dışa aktarır).
 
-export function Drawer({ onClose, header, width = 560, backdrop = true, closeOnEmptyClick = false, bodyStyle, children, ariaLabel = 'Detay çekmecesi', resizeKey }: {
+export function Drawer({ onClose, header, width = 560, backdrop = true, closeOnEmptyClick = false, bodyStyle, children, ariaLabel, resizeKey }: {
   onClose: () => void;
   // Başlık satırının sol tarafı (ad + rozetler); ✕ butonunu kabuk koyar.
   header: React.ReactNode;
@@ -187,7 +187,7 @@ export function Drawer({ onClose, header, width = 560, backdrop = true, closeOnE
           (max-width: 640px)` bloğunda tanımlı, dolayısıyla geniş ekranda
           tek piksel değişmiyor. */}
       <div ref={panelRef} tabIndex={-1} className="drawer-panel" data-width={effW}
-        role="dialog" aria-modal={backdrop ? true : undefined} aria-label={ariaLabel}
+        role="dialog" aria-modal={backdrop ? true : undefined} aria-label={ariaLabel ?? t('ui.g.cm.detailSheet', lang)}
         style={{
         position: 'fixed', right: 0, top: 0, bottom: 0,
         width: `min(${effW}px, 100vw)`,

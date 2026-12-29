@@ -9,7 +9,7 @@ import { useThemeTick } from '@/lib/useThemeTick';
 import type { LoadPhase } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { parseServerTiming } from '@/lib/serverTiming';
-import { t, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 // LogsHistogram — log volume over time for /logs, the service Logs tab and
 // the anomaly drawer.
@@ -320,7 +320,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
         {/* The hand-drawn version's only hint that it was draggable was a
             crosshair cursor. Say it. */}
         <span className={headerLeft ? 'lh-hint' : undefined}>
-          {totals.ratePct !== null && totals.error > 0 && `${ratePct(totals.ratePct)} hata · `}
+          {totals.ratePct !== null && totals.error > 0 && `${tf('ui.g.errors', lang, { r: ratePct(totals.ratePct) })} · `}
           {/* v0.9.287 — a severity floor narrows the denominator, so the
               rate isn't the error rate any more. Say that instead of
               printing a plausible wrong number (or nothing at all). */}

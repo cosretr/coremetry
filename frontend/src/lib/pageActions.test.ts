@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { parseAction, actionVisible, applyActionHref } from './pageActions';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.542 — aksiyon ayrıştırma (kök-göreli, kind=apply), görünürlük (aynı
 // sayfa), uygulama (sayfa-sahipli param'lar yer değiştirir, yabancı kalır).

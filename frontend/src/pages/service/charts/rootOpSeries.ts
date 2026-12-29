@@ -22,6 +22,7 @@
 // Dosya SAF: fetch yok, React yok.
 
 import type { SpanMetricSeries } from '@/lib/types';
+import { currentLang, t } from '@/lib/i18n';
 
 // rankRootOps'un VARSAYILAN kapı. 5: kartın yüksekliği ~150px ve lejant
 // tablosu varsayılan kapalı (v0.9.483) — daha fazlası okunmuyor. routeSeries
@@ -34,7 +35,7 @@ export const ROOT_OP_TOP_N = 5;
 // görünmez satır olurdu.
 // v0.10.369 — `fallback`: route kırılımı boş anahtarı "(adsız)" diye
 // değil, NE olduğunu söyleyerek etiketler (routeSeries.ROUTE_UNLABELLED).
-export function rootOpName(groupKey: readonly string[] | undefined, fallback = '(adsız)'): string {
+export function rootOpName(groupKey: readonly string[] | undefined, fallback = t('ui.g.unnamed', currentLang())): string {
   const hit = (groupKey ?? []).find(k => k != null && k !== '');
   return hit ?? fallback;
 }

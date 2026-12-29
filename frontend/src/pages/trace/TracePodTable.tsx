@@ -76,7 +76,7 @@ import {
 import { rowErrors, TRACE_POD_COLS, TRACE_POD_RT_COLS, TRACE_POD_RT_STORAGE_KEY, TRACE_POD_STORAGE_KEY } from './tracePodCols';
 import { TraceRuntimeCell } from './TraceRuntimeCell';
 import { RT_CELLS, type RtCell, type RtCellState, type TraceMetricsView } from './traceRuntime';
-import { t as tl, useLang, t, tf } from '@/lib/i18n';
+import { currentLang, t, t as tl, tf, useLang, type Lang } from '@/lib/i18n';
 import { Badge, IconButton, MenuItem, Popover, PopoverLinkItem, Tooltip } from '@/components/ui';
 import { copyToClipboard } from '@/lib/clipboard';
 import { serviceHref } from '@/lib/serviceHref';
@@ -124,13 +124,12 @@ function critPct(share: number): string {
   return `%${Math.round(share * 100)}`;
 }
 
-function headTip(id: string, stepSec: number | null): string | null {
+function headTip(id: string, stepSec: number | null, lang: Lang = currentLang()): string | null {
   switch (id) {
-    case 'self': return "Pod'daki span'ların en büyük öz süresi (alt çağrılar hariç)";
-    case 'crit': return "Trace süresinin kritik yol üzerinde bu pod'da geçen payı; pod'lar ve 'Pod bilgisi olmayan span'lar' satırı birlikte %100";
-    case 'cpu': return "Trace'i kesen örneklerin en büyüğü (±1 adım). Renk: şu anki limite oran; limit tanımsızsa mutlak değer. Thanos rate[5m]"
-      + (stepSec ? `, ${stepSec} sn adım.` : '.');
-    case 'mem': return "working_set, trace'i kesen örneklerin en büyüğü (±1 adım). Renk: şu anki limite oran.";
+    case 'self': return t('ui.g.highestSelfTimeOfThe', lang);
+    case 'crit': return t('ui.g.shareOfTheTraceTime', lang);
+    case 'cpu': return tf('ui.g.highestOfTheSamplesThat', lang, { s: stepSec ? tf('ui.g.sStep', lang, { n: stepSec }) : '.' });
+    case 'mem': return t('ui.g.workingSetTheHighestOf', lang);
     default: return null;
   }
 }
@@ -379,7 +378,7 @@ export function TracePodTable(props: TracePodTableProps) {
     return <td key={id} className={cls(cp.className, faint && 'cell-faint')}>{content}</td>;
   };
   const selfTd = (r: TraceMetricsRow, ns: number) => (model.selfKnown
-    ? numTd(r, 'self', fmtDurNs(ns))
+    ? numTd(r, 'self', fmtDurNs(ns, lang))
     : numTd(r, 'self', '—', true));
   const critTd = (r: TraceMetricsRow, share: number) => {
     if (!(share > 0)) return numTd(r, 'crit', '—', true);
@@ -470,8 +469,8 @@ export function TracePodTable(props: TracePodTableProps) {
       }
       case 'actions': {
         const a = dt.cellProps(r, 'actions');
-        if (r.kind === 'pod') return <td key="actions" {...a}>{menuButton(r, `${r.pod.pod} için eylemler`, stop)}</td>;
-        if (r.kind === 'group') return <td key="actions" {...a}>{menuButton(r, `${r.group.service} için eylemler`, stop)}</td>;
+        if (r.kind === 'pod') return <td key="actions" {...a}>{menuButton(r, tf('ui.g.actionsFor', lang, { a: r.pod.pod }), stop)}</td>;
+        if (r.kind === 'group') return <td key="actions" {...a}>{menuButton(r, tf('ui.g.actionsFor', lang, { a: r.group.service }), stop)}</td>;
         return <td key="actions" {...a} />;
       }
       default: return <td key={c.id} />;
@@ -491,7 +490,7 @@ export function TracePodTable(props: TracePodTableProps) {
       tabIndex: stop ? 0 : -1,
     } as const;
     if (r.kind === 'more') {
-      const notes = moreRowNotes(r.hidden, metrics);
+      const notes = moreRowNotes(r.hidden, metrics, lang);
       return [
         <tr key={r.key} {...common} className={cls('tpm-more', 'tpm-click', many && 'cv-row')}>
           {visible[0]?.id === 'chev' && <td className="tpm-chev" />}
@@ -536,7 +535,7 @@ export function TracePodTable(props: TracePodTableProps) {
       tr,
       <tr key="detail" role="presentation" className="tpm-detail-row" data-detail-for={r.pod.pod}>
         <td role="presentation" colSpan={visible.length} className="row-detail tpm-detail-cell">
-          <section ref={detailRef} tabIndex={-1} className="tpm-detail" aria-label={`${r.pod.pod} ayrıntısı`}>
+          <section ref={detailRef} tabIndex={-1} className="tpm-detail" aria-label={tf('ui.g.details', lang, { a: r.pod.pod })}>
             {detail}
           </section>
         </td>
@@ -551,7 +550,7 @@ export function TracePodTable(props: TracePodTableProps) {
     const p = menuRow.pod;
     const st = metrics(p.pod);
     const cluster = clusterOf(st);
-    menuLabel = `${p.pod} için eylemler`;
+    menuLabel = tf('ui.g.actionsFor', lang, { a: p.pod });
     menuBody = (
       <>
         {cluster && (
@@ -564,20 +563,20 @@ export function TracePodTable(props: TracePodTableProps) {
         <MenuItem onClick={() => { closeMenu(); onShowPodSpans(p.pod); }}>{tf('ui.f.showSpans', lang, { c: p.spans })}</MenuItem>
         <MenuItem onClick={() => {
           closeMenu();
-          void copyToClipboard(p.pod).then(ok => announce(ok ? `Pod adı kopyalandı: ${p.pod}` : `Pod adı kopyalanamadı: ${p.pod}`));
+          void copyToClipboard(p.pod).then(ok => announce(ok ? tf('ui.g.podNameCopied', lang, { a: p.pod }) : tf('ui.g.podNameCouldNotBe', lang, { a: p.pod })));
         }}>{t('ui.t.copyPodName', lang)}</MenuItem>
       </>
     );
   } else if (menuRow?.kind === 'group') {
     const svc = menuRow.group.service;
     const anyErr = menuRow.group.pods.some(p => metrics(p.pod).kind === 'error');
-    menuLabel = `${svc} için eylemler`;
+    menuLabel = tf('ui.g.actionsFor', lang, { a: svc });
     menuBody = (
       <>
         <PopoverLinkItem onSelect={closeMenu} to={serviceHref(svc, { range })}>{t('ui.t.goServicePage', lang)}</PopoverLinkItem>
         <PopoverLinkItem onSelect={closeMenu} to={serviceHref(svc, { tab: 'infra', range })}>{t('ui.t.openDeploymentTrend', lang)}</PopoverLinkItem>
         {anyErr && (
-          <MenuItem onClick={() => { closeMenu(); onRetryService(svc); }}>Bu servisin metriklerini yeniden dene</MenuItem>
+          <MenuItem onClick={() => { closeMenu(); onRetryService(svc); }}>{t('ui.g.retryTheMetricsOfThis', lang)}</MenuItem>
         )}
       </>
     );
@@ -596,7 +595,7 @@ export function TracePodTable(props: TracePodTableProps) {
               </Tooltip>
             );
           }
-          const tip = headTip(c.id, w.stepSec);
+          const tip = headTip(c.id, w.stepSec, lang);
           const label = c.id === 'cpu' || c.id === 'mem'
             ? <>{c.label} <span className="tpm-th-note">{t('ui.t.atTraceTime', lang)}</span></>
             : c.label;

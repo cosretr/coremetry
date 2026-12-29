@@ -6,6 +6,7 @@
 // (200.000) aşınca gönderilir: altında sunucu zaten örneklemez, gönderilmeyen
 // parametre istek ve önbellek anahtarını bayt-bayt bugünkü gibi bırakır.
 import type { LogFieldStats } from '@/lib/types';
+import { currentLang, tf, type Lang } from '@/lib/i18n';
 
 /** Sunucunun örnekleme eşiği (internal/logstore FieldStatsSampleTarget). */
 export const FIELD_SAMPLE_TARGET = 200_000;
@@ -17,9 +18,9 @@ export function fieldStatsEst(windowTotal: number | undefined): number | undefin
 }
 
 /** Örneklenmiş yanıtın etiketi ("~ örneklenmiş (%5)"); örneklenmediyse null. */
-export function fieldSampleLabel(d: Pick<LogFieldStats, 'sampled' | 'probability'> | undefined): string | null {
+export function fieldSampleLabel(d: Pick<LogFieldStats, 'sampled' | 'probability'> | undefined, lang: Lang = currentLang()): string | null {
   if (!d?.sampled || !d.probability) return null;
   const pct = d.probability * 100;
-  const txt = pct >= 1 ? String(Math.round(pct)) : pct.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
-  return `~ örneklenmiş (%${txt})`;
+  const txt = pct >= 1 ? String(Math.round(pct)) : pct.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 2 });
+  return tf('ui.g.sampled', lang, { a: txt });
 }

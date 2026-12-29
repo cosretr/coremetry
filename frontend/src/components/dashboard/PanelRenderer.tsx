@@ -195,7 +195,7 @@ function CapHint() {
       style={{
         position: 'absolute', top: 6, right: 8, zIndex: 2, cursor: 'help',
         fontSize: 11, color: 'var(--warn)',
-      }}>⚠ kesik</span>
+      }}>⚠ {t('ui.g.truncated', lang)}</span>
   );
 }
 
@@ -554,10 +554,10 @@ function HeatmapPanel({ cfg, range, height }: {
       {(honesty.skipped > 0 || honesty.rowCapped) && (
         <span style={{ position: 'absolute', top: 6, right: 8, zIndex: 2, cursor: 'help', fontSize: 11, color: 'var(--warn)' }}
           title={[
-            honesty.rowCapped ? 'Satır tavanı (200k) doldu — pencerenin SAĞ kenarı kesik olabilir; "trafik düştü" gibi okuma.' : '',
-            honesty.skipped > 0 ? `${honesty.skipped} seri uyumsuz bucket düzeni nedeniyle hariç tutuldu (yanlış kovaya toplamak yerine).` : '',
+            honesty.rowCapped ? t('ui.g.theRowLimit200kWas', lang) : '',
+            honesty.skipped > 0 ? tf('ui.g.seriesWereLeftOutBecause', lang, { a: honesty.skipped }) : '',
           ].filter(Boolean).join(' ')}>
-          ⚠ {honesty.rowCapped ? 'kesik' : ''}{honesty.rowCapped && honesty.skipped > 0 ? ' · ' : ''}{honesty.skipped > 0 ? `${honesty.skipped} seri hariç` : ''}
+          ⚠ {honesty.rowCapped ? t('ui.g.cut', lang) : ''}{honesty.rowCapped && honesty.skipped > 0 ? ' · ' : ''}{honesty.skipped > 0 ? tf('ui.g.seriesLeftOut', lang, { a: honesty.skipped }) : ''}
         </span>
       )}
       {data === undefined ? <PanelLoading height={boxPx} />

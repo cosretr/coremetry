@@ -182,11 +182,12 @@ function ExpandedBody({ rc, window: win }: {
   // ranks). Map them to the ScoredCause-shaped reason lines the ribbon shows.
   // v0.10.700 — kalıcı hipotez adayları varsa onlar (hop/kind/zamansal
   // gerekçe taşır), yoksa canlı correlations (eski yol).
+  const lang = useLang();
   const candidates = ribbonCandidates(rc);
   // v0.10.1090 — canlı yolda yalnız causeEligible aday; yoksa ama başka
   // servisler kıpırdadıysa panelin hükmü (bağlı + kötüleşen yok /
   // bağlantı doğrulanamadı) "Ranked candidates" yerine basılır.
-  const noCandNote = candidates.length === 0 ? ribbonNoCandidateNote(rc) : '';
+  const noCandNote = candidates.length === 0 ? ribbonNoCandidateNote(rc, lang) : '';
   const nothing = candidates.length === 0 && !noCandNote && !rc.recentDeploy && !rc.exemplar;
 
   if (nothing) {
@@ -408,14 +409,14 @@ function ExplainBlock({ anchor, id }: { anchor: 'problem' | 'anomaly'; id: strin
 function PersistedVerdictBlock({ v }: { v: PersistedRCAVerdict }) {
   const lang = useLang();
   const label =
-    v.verdict === 'root_cause_identified' ? 'Kök neden belirlendi'
-      : v.verdict === 'probable_cause' ? 'Olası neden'
-        : 'Kanıt yetersiz';
+    v.verdict === 'root_cause_identified' ? t('aiObs.rca.rootCause', lang)
+      : v.verdict === 'probable_cause' ? t('aiObs.rca.probable', lang)
+        : t('ui.g.notEnoughEvidence', lang);
   // source boş olabilir: v0.9.1281 ÖNCESİ yazılmış satırlarda kolon yok
   // (DEFAULT ''). Bilmediğimizi uydurmuyoruz — etiket düşer.
   const src =
-    v.source === 'auto' ? 'otomatik'
-      : v.source === 'operator' ? 'operatör'
+    v.source === 'auto' ? t('ui.g.automatic', lang)
+      : v.source === 'operator' ? t('ui.g.operator', lang)
         : '';
 
   return (

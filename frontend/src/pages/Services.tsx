@@ -54,17 +54,16 @@ export default function ServicesPage() {
     : data === null ? {
         kind: 'error',
         onRetry: p.retry,
-        message: `Servis listesi okunamadı${p.loadErr ? `: ${p.loadErr}` : ''} — bu bir okuma hatası; servislerin ve `
-          + 'telemetrileri etkilenmedi, bu başarılı olana dek collector tarafında arama.',
+        message: tf('ui.g.theServiceListCouldNot', lang, { e: p.loadErr ? `: ${p.loadErr}` : '' }),
       }
     : data.length > 0 || serverFiltered ? {
         kind: 'no-match',
-        message: 'Geçerli süzgeçlerle eşleşen servis yok',
+        message: t('ui.g.noServiceMatchesTheCurrent', lang),
         ...(resettable ? { onClearFilters: p.reset } : {}),
       }
     : {
         kind: 'empty',
-        message: 'Henüz servis yok',
+        message: t('ui.g.noServicesYet', lang),
         detail: (
           <span>
             {t('ui.f.otlpPoint', lang)} <code>OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:14318</code> (HTTP)

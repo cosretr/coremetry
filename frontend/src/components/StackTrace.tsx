@@ -1,5 +1,6 @@
 import { Fragment, useMemo } from 'react';
 import { SafeHref } from '@/components/ui/SafeHref'; // v0.10.1315 — olay/katalog linki XSS kapısı
+import { currentLang, tf } from '@/lib/i18n';
 import type { StackFrameLink } from '@/lib/types';
 
 // StackTrace — v0.10.581 (Aşama 1.5): exception stack trace'inin
@@ -116,7 +117,7 @@ function frameLine(line: string, f: StackFrameLink | undefined) {
 
   return (
     <SafeHref className="ex-frame-link" href={f.url}
-       title={`DevOps'ta aç: ${f.file}${f.line > 0 ? `:${f.line}` : ''}`}
+       title={tf('ui.g.openInDevOps', currentLang(), { f: `${f.file}${f.line > 0 ? `:${f.line}` : ''}` })}
        fallback={<span className="ex-frame-app">{line}</span>}>
       {line}
     </SafeHref>

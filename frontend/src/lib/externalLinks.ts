@@ -14,6 +14,8 @@
 // Eksik/çözülemeyen değişken → `missing` dolar, url yok; düğme pasif ve
 // sebebini söyler. Çözülen değerler encodeURIComponent ile kodlanır.
 
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
+
 export interface ExternalLinkCtx {
   traceId: string;
   service: string;
@@ -115,7 +117,7 @@ export function renderExternalLink(template: string, ctx: ExternalLinkCtx): { ur
       case 'attrTime': {
         const v = key ? ctx.attrs[key] : undefined;
         const parts = v ? attrTimeParts(v) : null;
-        if (!parts || !fmt) { missing.push(`${key ?? 'attr'} (zaman)`); return ''; }
+        if (!parts || !fmt) { missing.push(tf('ui.g.time', currentLang(), { a: key ?? 'attr' })); return ''; }
         return encodeURIComponent(formatParts(parts, fmt));
       }
       case 'time':
@@ -269,11 +271,11 @@ export function shortIdentity(value: string): string {
 }
 
 /** identityRoleTR — adayın NEDEN listede olduğunun operatör dilindeki karşılığı. */
-export function identityRoleTR(role: 'selected' | 'error' | 'root' | 'span'): string {
+export function identityRoleTR(role: 'selected' | 'error' | 'root' | 'span', lang: Lang = currentLang()): string {
   switch (role) {
-    case 'selected': return 'seçili span';
-    case 'error': return 'ilk hatalı span';
+    case 'selected': return t('ui.g.selectedSpan', lang);
+    case 'error': return t('ui.g.firstErrorSpan', lang);
     case 'root': return 'root span';
-    case 'span': return 'alt span';
+    case 'span': return t('ui.g.childSpan', lang);
   }
 }

@@ -1,13 +1,14 @@
 // esRequests — v0.10.1878 (Admin → Elasticsearch "giden istekler"). SAF
 // yardımcılar; esRequests.test.ts.
 import type { ESRequestSurface } from '@/lib/types';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 /** Yüzey etiketi → okunur ad. `route:GET /api/logs` → `GET /api/logs`;
  *  `worker:templater` → `arka plan · templater`; etiketsiz → `etiketsiz`. */
-export function esSurfaceText(surface: string): string {
-  if (surface === 'diğer') return 'etiketsiz';
+export function esSurfaceText(surface: string, lang: Lang = currentLang()): string {
+  if (surface === 'diğer') return t('ui.g.unlabelled', lang);
   if (surface.startsWith('route:')) return surface.slice('route:'.length);
-  if (surface.startsWith('worker:')) return `arka plan · ${surface.slice('worker:'.length)}`;
+  if (surface.startsWith('worker:')) return tf('ui.g.background', lang, { a: surface.slice('worker:'.length) });
   return surface;
 }
 

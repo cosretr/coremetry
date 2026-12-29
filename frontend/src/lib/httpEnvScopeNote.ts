@@ -13,7 +13,7 @@
 //   error      — etiket okuması / uç başarısız: süzgeçsiz çizilir, bant söyler.
 // Sessizce düşen süzgeç yok: uygulanmayan her hâlde "TÜM ortamları kapsıyor".
 import type { HttpEnvScope, HttpEnvTerm } from './types';
-import { t, tf, type Lang } from './i18n'; // v0.10.2305 — bant metni isteğe bağlı lang (varsayılan 'tr')
+import { currentLang, t, tf, type Lang } from './i18n'; // v0.10.2305 — bant metni isteğe bağlı lang (varsayılan 'tr')
 
 export type HttpEnvScopeState = 'off' | 'pending' | 'applied' | 'unresolved' | 'error';
 
@@ -35,7 +35,7 @@ export function httpEnvScopeView(
   if (q.error) return { state: 'error', reason: q.error.message };
   const sc = q.data;
   if (!sc) return { state: 'pending' };
-  if (sc.failed) return { state: 'error', scope: sc, reason: sc.reason || 'etiket okuması başarısız' };
+  if (sc.failed) return { state: 'error', scope: sc, reason: sc.reason || t('ui.g.readingTheLabelsFailed', currentLang()) };
   if (sc.applied && sc.matcher) return { state: 'applied', envSel: sc.matcher, scope: sc };
   return { state: 'unresolved', scope: sc };
 }

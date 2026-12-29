@@ -18,6 +18,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { LogsHistogram } from './LogsHistogram';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 type Cb = Record<string, unknown>;
 const m = vi.hoisted(() => ({
   calls: [] as { p: Record<string, unknown>; signal?: AbortSignal }[],

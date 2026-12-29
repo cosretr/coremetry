@@ -1,7 +1,9 @@
 // logsScope — v0.10.1855 (Log Search Faz 2 dilim 2.4).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { decideLogsScope, parseLogsScope, logsScopeRequestParam, logsScopeGate, scopeHealthLabel, type LogsScopeDecision } from './logsScope';
 import type { LogsScope } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const MINE: LogsScope = { available: true, scoped: true, reason: 'team', team: 'orders-team', services: [{ name: 'orders-api' }] };
 const NOTEAM: LogsScope = { available: true, scoped: false, reason: 'no_team', services: [] };

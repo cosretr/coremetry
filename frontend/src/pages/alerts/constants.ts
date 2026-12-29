@@ -1,4 +1,5 @@
 import type { AlertRule } from '@/lib/types';
+import { currentLang, t } from '@/lib/i18n';
 
 // Shared constants + types for the Alerts page. Split out of the
 // Alerts.tsx monolith (v0.8.252 refactor) verbatim.
@@ -37,8 +38,8 @@ export const isDbStmtMetric = (m: string | undefined) => !!m && m.startsWith('db
 // v0.10.554 — Kafka istemci hedefli kural metrikleri (Messaging Kafka Faz 5).
 // Lag = bu istemcinin gördüğü partition lag'i; consumer group lag'i DEĞİL.
 export const KAFKA_METRICS = [
-  { v: 'kafka_lag_max', label: 'İstemcinin gördüğü en yüksek lag (kayıt)' },
-  { v: 'kafka_producer_error_rate', label: 'Gönderim hatası (kayıt/sn)' },
+  { v: 'kafka_lag_max', get label() { return t('ui.g.highestLagTheClientSees', currentLang()); } },
+  { v: 'kafka_producer_error_rate', get label() { return t('ui.g.sendErrorsRecordsS', currentLang()); } },
 ];
 export const isKafkaMetric = (m: string | undefined) => !!m && m.startsWith('kafka_');
 // v0.10.705 — http_route hedefli kural metrikleri (Dynatrace paritesi #3);

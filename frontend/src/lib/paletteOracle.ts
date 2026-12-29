@@ -18,6 +18,7 @@
 import type { OracleOperationHit, OracleOperationsResponse } from '@/lib/types';
 import { functionCodeTracesHref, tracesPivotHref, type TracesPivot } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
+import { currentLang, t, tf } from '@/lib/i18n';
 
 export interface PaletteOracleResult {
   kind: 'operation' | 'trace';
@@ -42,20 +43,20 @@ function hitResults(h: OracleOperationHit, attrKey: string, window: TracesPivot[
   if (h.functionCodes.length > 0) {
     out.push({
       kind: 'operation', label: h.operation,
-      hint: `Operasyon · fonksiyon kodu ${codesLabel(h.functionCodes)} → trace'ler`, // v0.10.1573 — "Oracle" yazısı yok (operatör)
+      hint: tf('ui.g.operationFunctionCodeTraces', currentLang(), { a: codesLabel(h.functionCodes) }), // v0.10.1573 — "Oracle" yazısı yok (operatör)
       to: functionCodeTracesHref({ window, attrKey, codes: h.functionCodes }),
     });
   } else if (h.service) {
     out.push({
       kind: 'operation', label: h.operation,
-      hint: `Operasyon · fonksiyon kodu yok → ${h.service} hatalı trace'leri`,
+      hint: tf('ui.g.operationNoFunctionCodeFailed', currentLang(), { a: h.service }),
       to: tracesPivotHref({ window, service: h.service, hasError: true, view: 'list', rootOnly: false }),
     });
   }
   if (h.lastTraceId) {
     out.push({
       kind: 'trace', label: h.operation,
-      hint: 'Son hata trace\'i',
+      hint: t('ui.g.lastErrorTrace', currentLang()),
       to: traceHref(h.lastTraceId, { tab: 'logs' }),
     });
   }

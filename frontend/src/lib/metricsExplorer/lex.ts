@@ -9,6 +9,8 @@
 // Saf; tablo testli (lex.test.ts). Bilinmeyen karakter `punct` olur, metin
 // kaybolmaz: token metinlerinin birleşimi HER ZAMAN girdinin kendisidir.
 
+import { currentLang, t } from '@/lib/i18n';
+
 export type TokKind =
   | 'ws' | 'comment' | 'string' | 'number' | 'duration' | 'var'
   | 'keyword' | 'func' | 'label' | 'metric' | 'ident' | 'op' | 'punct';
@@ -25,38 +27,42 @@ export const KEYWORDS = new Set([
   'and', 'or', 'unless', 'with', 'WITH', 'default', 'keep_metric_names', 'if', 'ifnot', 'atan2',
 ]);
 
+/** `hint` okunduğu anda arayüz dilinde çözülür (modül düzeyinde metin tutulmaz). */
+const mqlFn = (name: string, hintKey: string, metricsql?: boolean): { name: string; readonly hint: string; metricsql?: boolean } =>
+  ({ name, get hint() { return t(hintKey, currentLang()); }, ...(metricsql ? { metricsql } : {}) });
+
 /** Tamamlama listesinin fonksiyonları; `metricsql` = yalnız VictoriaMetrics. */
-export const MQL_FUNCTIONS: { name: string; hint: string; metricsql?: boolean }[] = [
-  { name: 'rate', hint: 'saniyelik hız' },
-  { name: 'irate', hint: 'anlık hız' },
-  { name: 'increase', hint: 'aralıktaki artış' },
-  { name: 'sum', hint: 'toplam' },
-  { name: 'avg', hint: 'ortalama' },
-  { name: 'min', hint: 'en küçük' },
-  { name: 'max', hint: 'en büyük' },
-  { name: 'count', hint: 'seri sayısı' },
-  { name: 'topk', hint: 'en büyük k seri' },
-  { name: 'bottomk', hint: 'en küçük k seri' },
-  { name: 'histogram_quantile', hint: 'kovalardan yüzdelik' },
-  { name: 'avg_over_time', hint: 'pencere ortalaması' },
-  { name: 'max_over_time', hint: 'pencere en büyüğü' },
-  { name: 'min_over_time', hint: 'pencere en küçüğü' },
-  { name: 'sum_over_time', hint: 'pencere toplamı' },
-  { name: 'last_over_time', hint: 'penceredeki son değer' },
-  { name: 'abs', hint: 'mutlak değer' },
-  { name: 'clamp_min', hint: 'alt sınır' },
-  { name: 'absent', hint: 'seri yoksa 1' },
-  { name: 'changes', hint: 'değişim sayısı' },
-  { name: 'delta', hint: 'gösterge farkı' },
-  { name: 'deriv', hint: 'türev' },
-  { name: 'predict_linear', hint: 'doğrusal tahmin' },
-  { name: 'label_replace', hint: 'etiket yeniden yaz' },
-  { name: 'rollup_rate', hint: 'min / maks / ort hız · MetricsQL', metricsql: true },
-  { name: 'topk_avg', hint: 'ortalamaya göre en büyük k · MetricsQL', metricsql: true },
-  { name: 'topk_max', hint: 'tepeye göre en büyük k · MetricsQL', metricsql: true },
-  { name: 'histogram_quantiles', hint: 'çoklu yüzdelik · MetricsQL', metricsql: true },
-  { name: 'range_avg', hint: 'aralık ortalaması · MetricsQL', metricsql: true },
-  { name: 'running_sum', hint: 'kümülatif toplam · MetricsQL', metricsql: true },
+export const MQL_FUNCTIONS: { name: string; readonly hint: string; metricsql?: boolean }[] = [
+  mqlFn('rate', 'ui.g.perSecondRate'),
+  mqlFn('irate', 'ui.g.instantRate'),
+  mqlFn('increase', 'ui.g.increaseOverTheRange'),
+  mqlFn('sum', 'ui.g.sum'),
+  mqlFn('avg', 'mxTile.fn.raw'),
+  mqlFn('min', 'ui.g.smallest'),
+  mqlFn('max', 'ui.g.largest'),
+  mqlFn('count', 'ui.g.numberOfSeries'),
+  mqlFn('topk', 'ui.g.topKSeries'),
+  mqlFn('bottomk', 'ui.g.bottomKSeries'),
+  mqlFn('histogram_quantile', 'ui.g.percentileFromBuckets'),
+  mqlFn('avg_over_time', 'ui.g.averageOverTheWindow'),
+  mqlFn('max_over_time', 'ui.g.maximumOverTheWindow'),
+  mqlFn('min_over_time', 'ui.g.minimumOverTheWindow'),
+  mqlFn('sum_over_time', 'ui.g.sumOverTheWindow'),
+  mqlFn('last_over_time', 'ui.g.lastValueInTheWindow'),
+  mqlFn('abs', 'ui.g.absoluteValue'),
+  mqlFn('clamp_min', 'ui.g.lowerBound'),
+  mqlFn('absent', 'ui.g.1WhenThereIsNo'),
+  mqlFn('changes', 'ui.g.numberOfChanges'),
+  mqlFn('delta', 'ui.g.gaugeDifference'),
+  mqlFn('deriv', 'ui.g.derivative'),
+  mqlFn('predict_linear', 'ui.g.linearPrediction'),
+  mqlFn('label_replace', 'ui.g.rewriteALabel'),
+  mqlFn('rollup_rate', 'ui.g.minMaxAvgRateMetricsQL', true),
+  mqlFn('topk_avg', 'ui.g.topKByAverageMetricsQL', true),
+  mqlFn('topk_max', 'ui.g.topKByPeakMetricsQL', true),
+  mqlFn('histogram_quantiles', 'ui.g.multiplePercentilesMetricsQL', true),
+  mqlFn('range_avg', 'ui.g.averageOverTheRangeMetricsQL', true),
+  mqlFn('running_sum', 'ui.g.cumulativeSumMetricsQL', true),
 ];
 const FUNC_NAMES = new Set(MQL_FUNCTIONS.map(f => f.name));
 

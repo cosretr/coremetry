@@ -7,6 +7,7 @@
 import { stepForPoints, stepForWidth } from '@/lib/chartStep';
 import { compileMxFormula, compileMxQuery, substituteIntervals } from './compile';
 import type { MxLimit, MxModel, MxQuery, MxRank, MxSrc } from './model';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 /** Otomatik adımın en az nokta bütçesi. */
 export const AUTO_POINTS = 240;
@@ -113,7 +114,7 @@ export interface RunError {
  * (lib/api.ts). Gövde JSON değilse düz metin.
  */
 export function parseRunError(e: unknown): RunError {
-  const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : 'Sorgu başarısız';
+  const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : t('ui.g.theQueryFailed', currentLang());
   const m = /^HTTP (\d{3}):\s*([\s\S]*)$/.exec(raw);
   const status = m ? Number(m[1]) : undefined;
   const body = (m ? m[2] : raw).trim();
@@ -133,9 +134,9 @@ export function parseRunError(e: unknown): RunError {
 }
 
 /** Hata sınıfının tek cümlelik başlığı (audit §4 "400 ile 502 ayrı metin"). */
-export function runErrorTitle(err: RunError, sourceLabel: string): string {
-  if (err.status === 400) return 'Sorgu hatası';
-  if (err.status === 502 || err.status === 503 || err.status === 504) return `${sourceLabel} cevap vermedi`;
-  if (err.status === 403) return 'Yetki yok';
-  return 'Sorgu çalıştırılamadı';
+export function runErrorTitle(err: RunError, sourceLabel: string, lang: Lang = currentLang()): string {
+  if (err.status === 400) return t('ui.g.queryError', lang);
+  if (err.status === 502 || err.status === 503 || err.status === 504) return tf('ui.g.didNotAnswer', lang, { a: sourceLabel });
+  if (err.status === 403) return t('ui.g.noPermission', lang);
+  return t('ui.g.theQueryCouldNotBe', lang);
 }

@@ -4,10 +4,12 @@
 // atlanan her panel ve değişken nedeniyle, golden dosyayla birebir
 // karşılaştırılır. Golden'ı güncellemek: UPDATE_GOLDEN=1 TZ=UTC npx vitest run
 // src/lib/grafanaImport.test.ts — farkı gözle incele, sonra commit et.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { importGrafanaDashboard, normalizeExpr } from './grafanaImport';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const dir = resolve(__dirname, 'testdata/grafana');
 const fixture = readFileSync(resolve(dir, 'sample-dashboard.json'), 'utf8');

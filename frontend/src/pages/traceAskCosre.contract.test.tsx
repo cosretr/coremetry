@@ -155,8 +155,8 @@ describe('çağrı yerleri', () => {
   for (const file of ['Trace.tsx', 'TraceKiosk.tsx']) {
     it(`${file} i18n anahtarlarını kullanır, eski metin yok`, () => {
       const src = read(file);
-      // v0.10.2544 — useLang aynı satıra katıldı (kısmi trace bildirimi).
-      expect(src).toMatch(/import \{ useT(, useLang)?(, t)? \} from '@\/lib\/i18n';/);
+      // v0.10.2544 — useLang aynı satıra katıldı (kısmi trace bildirimi); diğer i18n adları serbest.
+      expect(src).toMatch(/import \{ [^}]*\buseT\b[^}]*\} from '@\/lib\/i18n';/);
       expect(src).toContain("<AIExplainButton subject={{ kind: 'trace', id }}");
       expect(src).toContain("title={tr('ai.askCosreTraceHint')}");
       expect(src).toContain("{tr('ai.askCosre')}");

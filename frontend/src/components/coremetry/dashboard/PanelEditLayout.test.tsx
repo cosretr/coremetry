@@ -42,8 +42,8 @@ describe('PanelEditLayout', () => {
     act(() => { topEscLayer()?.(); });
     expect(h.onCancel).toHaveBeenCalledTimes(1);
     const btn = (t: string) => [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === t)!;
-    act(() => btn('Tamam').click());
-    act(() => btn('Paneli sil').click());
+    act(() => btn('Done').click());
+    act(() => btn('Delete panel').click());
     expect(h.onDone).toHaveBeenCalledTimes(1);
     expect(h.onDelete).toHaveBeenCalledTimes(1);
   });

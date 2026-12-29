@@ -43,6 +43,8 @@ vi.mock('@/components/TraceWaterfall', () => ({ TraceWaterfall: () => null }));
 
 import TraceComparePage from './TraceCompare';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 30)); });

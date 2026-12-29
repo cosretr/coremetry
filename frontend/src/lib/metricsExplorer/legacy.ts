@@ -28,6 +28,7 @@ import {
   MX_MAX_CODE, MX_PARAM, encodeMx,
   type MxFilter, type MxModel, type MxQuery, type MxViz, type MxFn, type MxAgg, type MxLimit, type MxSrc,
 } from './model';
+import { currentLang, t, tf } from '@/lib/i18n';
 
 // ── Ortak çeviri yardımcıları (saf) ─────────────────────────────────────────
 
@@ -140,7 +141,7 @@ function filtersFrom(fs: FilterExpr[] | undefined, warnings: string[], verbatim 
   for (const f of fs ?? []) {
     const m = mxFilterFromExpr(f, verbatim);
     if (m) out.push(m);
-    else warnings.push(`Süzgeç çevrilemedi: ${f.k} ${f.op} ${(f.v ?? []).join(',')}`);
+    else warnings.push(tf('ui.g.theFilterCouldNotBe', currentLang(), { a: f.k, b: f.op, c: (f.v ?? []).join(',') }));
   }
   return out;
 }
@@ -191,7 +192,7 @@ export function mxFromExploreState(
   const metricRows = st.queries.filter(q => q.source === 'metric' && q.metric);
   if (metricRows.length === 0) return null;
   const queries = metricRows.map(q => mxFromExploreQuery(q, warnings));
-  if (st.queries.some(q => q.source !== 'metric')) warnings.push('Span satırları Metrics Explorer\'a taşınmaz');
+  if (st.queries.some(q => q.source !== 'metric')) warnings.push(t('ui.g.spanRowsAreNotCarried', currentLang()));
   if (st.formula.trim()) queries.push({ ...blankMxQuery('F1'), kind: 'formula', expr: st.formula.trim() });
   return { ...defaultMxModel(), queries, viz: vizFrom(st.viz), step: stepFrom(st.step), limit: limitFrom(st.topN) };
 }

@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { nodeLinkLabel } from './nodeLinkLabel';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.9.1337 — v0.9.1326'nın mutasyon bulgusu: `/databases` dalını ters
 // çevirmek 301 dosya / 4500+ testin HEPSİNİ yeşil bırakıyordu. Bu blok o

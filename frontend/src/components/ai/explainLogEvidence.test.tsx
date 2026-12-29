@@ -1,12 +1,14 @@
 // v0.10.1742 (operatör onayı) — "Bu trace'i açıkla" Kanıt satırı log okumasının
 // sonucunu söyler: N log satırı · log yok · log okunamadı (neden). Okunamama
 // "log yok" diye yutulmaz; künye sohbet turundan (explainEvidence) gelir.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ExplainBody } from './ExplainBody';
 import { explainEvidence } from './explainTurn';
 import { traceLogEvidence } from '@/lib/explainLogEvidence';
 import type { ChatExplainMeta } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('traceLogEvidence', () => {
   it.each([

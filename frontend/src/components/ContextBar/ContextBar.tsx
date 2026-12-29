@@ -41,7 +41,7 @@ export interface ContextBarProps {
   hidden?: ContextDim[];
 }
 
-const NOT_APPLIED = 'Bu sayfada uygulanmıyor';
+const NOT_APPLIED = 'ui.g.notAppliedOnThisPage';
 const CLUSTER_SELECT_MAX = 10;
 
 function scopeCount(p: ContextParamsResult['params']): number {
@@ -64,11 +64,11 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
       {!hide.has('cluster') && <ClusterControl value={params.cluster} options={clusters} disabled={!clusterOn}
         onChange={v => patch({ cluster: v })} />}
       {!hide.has('service') && (
-        <div className="ctx-field" title={applies.has('service') ? undefined : NOT_APPLIED}>
+        <div className="ctx-field" title={applies.has('service') ? undefined : t(NOT_APPLIED, lang)}>
           <span className="field-label">Service</span>
           {applies.has('service')
             ? <ServicePicker value={params.service} onChange={v => patch({ service: v })} placeholder="All services" width={180} />
-            : <input className="ctx-disabled" disabled aria-label="Service" placeholder="—" title={NOT_APPLIED} />}
+            : <input className="ctx-disabled" disabled aria-label="Service" placeholder="—" title={t(NOT_APPLIED, lang)} />}
         </div>
       )}
     </>
@@ -83,9 +83,9 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
         <>
           <DisclosureButton anatomy="row" className="ctx-more" expanded={open} onClick={() => setOpen(o => !o)}
             title={t('ui.t.scopeControlsBehindButton', lang)}>
-            Kapsam{scopeCount(params) ? ` (${scopeCount(params)})` : ''}
+            {t('cmem.col.scope', lang)}{scopeCount(params) ? ` (${scopeCount(params)})` : ''}
           </DisclosureButton>
-          <div role="group" aria-label="Kapsam" className={open ? 'ctx-panel is-open' : 'ctx-panel'}>{scopeControls}</div>
+          <div role="group" aria-label={t('cmem.col.scope', lang)} className={open ? 'ctx-panel is-open' : 'ctx-panel'}>{scopeControls}</div>
         </>
       ) : scopeControls}
       {applies.has('compare') && !hide.has('compare') && (
@@ -102,7 +102,7 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
 
 function ClusterControl({ value, options, disabled, onChange }: { value: string; options: string[]; disabled: boolean; onChange: (v: string) => void }) {
   const lang = useLang();
-  const title = disabled ? NOT_APPLIED : undefined;
+  const title = disabled ? t(NOT_APPLIED, lang) : undefined;
   if (disabled || options.length <= CLUSTER_SELECT_MAX) {
     return (
       <div className="ctx-field" title={title}>

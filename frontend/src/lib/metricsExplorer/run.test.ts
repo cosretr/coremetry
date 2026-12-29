@@ -1,7 +1,9 @@
 // v0.10.1863 — çalıştırma planı + hata gövdesi (Faz 2 dilim 2.3).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { autoStepSec, planRun, parseRunError, runErrorTitle, effectiveStepSec, queryUnit } from './run';
 import { blankMxQuery, defaultMxModel, type MxModel } from './model';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const M = 'http_server_request_duration_seconds_count';
 

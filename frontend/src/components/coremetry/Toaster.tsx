@@ -16,6 +16,7 @@ import { Toaster as Sonner, toast as sonner } from 'sonner';
 import { subscribeToasts, type ToastEntry } from '@/lib/toast';
 import { currentTheme, isLightTheme } from '@/lib/theme';
 import { useThemeTick } from '@/lib/useThemeTick';
+import { useLang } from '@/lib/i18n';
 import { CM_STRINGS } from './strings';
 
 const TOKENS = {
@@ -53,6 +54,7 @@ export interface CoremetryToasterProps {
 
 export default function CoremetryToaster({ queue, live }: CoremetryToasterProps) {
   useThemeTick();
+  useLang(); // CM_STRINGS arayüz dilini okur; dil değişince yeniden çiz
   // Çocuk <Sonner>'ın effect'i (ToastState aboneliği) bu effect'ten ÖNCE
   // koşar → yeniden oynatılan girdiler kaybolmaz.
   useEffect(() => {

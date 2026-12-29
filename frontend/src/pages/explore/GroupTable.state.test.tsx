@@ -11,7 +11,7 @@
 //      (sıra, metin, idle → undefined).
 //   3. dürüstlük: Explore `state=` vermiyorsa tableUnityRatchet'in dtNoState
 //      notu bunu söylemek ZORUNDA. Explore `state=` geçtiğinde not silinir.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
@@ -20,6 +20,8 @@ import { resolve } from 'node:path';
 import { GroupTable, groupTableState } from './GroupTable';
 import type { PanelData } from './PanelStack';
 import { jsxOpenTags } from '@/styles/jsxTags';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 let host: HTMLElement | null = null;
 let root: Root | null = null;

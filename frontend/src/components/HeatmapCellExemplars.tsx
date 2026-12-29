@@ -93,13 +93,11 @@ export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exempl
     traces === undefined ? { kind: 'loading' }
     : traces === null ? {
         kind: 'error',
-        message: 'Trace\'ler okunamadı — süzgeçleri genişletmeyi dene ya da zaman aralığını kontrol et.',
+        message: t('ui.g.tracesCouldNotBeRead', lang),
       }
     : {
         kind: 'empty',
-        message: 'Eşleşen trace yok — heatmap sayısı ham span\'ları yansıtır, bu arama trace kimliğiyle birleştirir. '
-          + 'Heatmap örneklenmişse exemplar\'lar eksik olabilir (hücre yine gerçek span\'ları temsil eder, '
-          + 'yalnız hepsine burada trace satırı olarak ulaşılamaz).',
+        message: t('ui.g.noMatchingTracesTheHeatmap', lang),
         detail: exemplarTraceId && (
           <span>
             {t('ui.f.cellExemplar', lang)}{' '}

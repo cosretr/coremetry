@@ -4,9 +4,11 @@
 // Sözleşme: etiket SOLA hizalı x1+4'te yazılır (uPlot eksen çiziminden sızan
 // textAlign='right' etkisiz), şerit+etiket şerit numarası kadar aşağıda, dolgu
 // birleşik aralıkla tek kat, sn bölgeleri xUnit=1000 ile ms eksenine oturur.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type uPlot from 'uplot';
 import { drawTimeRegions, isChronic, regionAt, regionLabelPlacement } from './overlays';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // Renkler LİTERAL: resolveVar yalnız `var(--x)` için DOM'a gider; node ortamında getComputedStyle yok.
 const C = '#d29922';

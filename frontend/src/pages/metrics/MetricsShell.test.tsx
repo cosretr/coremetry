@@ -105,7 +105,7 @@ describe('MetricsShell', () => {
       step: 15, limit: 8, rank: 'avg', cluster: 'acme-prod-1',
     });
     expect(document.body.textContent).toContain('Showing 8 of 12 series.');
-    expect(document.body.textContent).toContain('8 / 12 seri · adım 15 sn (otomatik) · 142 ms · Kaynak: VictoriaMetrics');
+    expect(document.body.textContent).toContain('8 / 12 series · step 15 s (automatic) · 142 ms · Source: VictoriaMetrics');
     expect(document.querySelector('[data-testid="chart"]')!.textContent).toContain('svc-0');
   });
 
@@ -213,7 +213,7 @@ describe('MetricsShell', () => {
     await mount(`/metrics?mx=${mx}&range=1h`);
     const conv = [...document.querySelectorAll('button')].find(b => b.textContent === "Convert to builder")!;
     expect(conv.disabled).toBe(true);
-    expect(document.body.textContent).toContain("WITH şablonu builder'da gösterilemez");
+    expect(document.body.textContent).toContain("A WITH template cannot be shown in the builder");
   });
 
   it('yalnız formül görünürken (hata oranı) boş bir Sonuç paneli çizilmez', async () => {
@@ -222,6 +222,6 @@ describe('MetricsShell', () => {
     expect(m.promql).toHaveLength(1);
     expect(document.querySelectorAll('[data-testid="chart"]')).toHaveLength(1);
     expect(document.body.textContent).toContain('ƒ F1');
-    expect(document.body.textContent).toContain('8 / 12 seri');
+    expect(document.body.textContent).toContain('8 / 12 series');
   });
 });

@@ -6,6 +6,7 @@ import { otlpUnitToGrafana } from '@/lib/chart/metricUnit';
 import type { MetricResultMeta, MetricsCapabilities, SpanMetricSeries } from '@/lib/types';
 import { legendFor } from './compile';
 import type { MxRank, MxSrc } from './model';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export interface MxSeriesRow {
   key: string;
@@ -81,19 +82,19 @@ export function truncationOf(metas: (MetricResultMeta | undefined)[]): Truncatio
   return { shown, ...(totalKnown ? { total } : {}), ...(limit ? { limit } : {}), ...(rank ? { rank } : {}) };
 }
 
-const RANK_TEXT: Record<MxRank, string> = { avg: 'ortalamaya', max: 'en yüksek değere', last: 'son değere' };
-export function rankText(r: MxRank | undefined, limit: number | undefined): string {
-  return `Sıralama: ${RANK_TEXT[r ?? 'avg']} göre en yüksek ${limit ?? ''}`.trim();
+const RANK_KEY: Record<MxRank, string> = { avg: 'ui.g.orderTopByAverage', max: 'ui.g.orderTopByHighestValue', last: 'ui.g.orderTopByLastValue' };
+export function rankText(r: MxRank | undefined, limit: number | undefined, lang: Lang = currentLang()): string {
+  return tf(RANK_KEY[r ?? 'avg'], lang, { n: limit ?? '' }).replace(/ {2,}/g, ' ').trim();
 }
 
 /** Adım metni: "1 dk (otomatik)" / "15 sn (elle)" / "7 dk (elle 1 dk, aralık için büyütüldü)". */
-export function stepText(stepSec: number, auto: boolean, requestedSec?: number): string {
-  const fmt = (s: number) => s >= 3600 && s % 3600 === 0 ? `${s / 3600} sa`
-    : s >= 60 && s % 60 === 0 ? `${s / 60} dk` : `${s} sn`;
+export function stepText(stepSec: number, auto: boolean, requestedSec?: number, lang: Lang = currentLang()): string {
+  const fmt = (s: number) => s >= 3600 && s % 3600 === 0 ? `${s / 3600} ${lang === 'tr' ? 'sa' : 'h'}`
+    : s >= 60 && s % 60 === 0 ? `${s / 60} ${lang === 'tr' ? 'dk' : 'min'}` : `${s} ${lang === 'tr' ? 'sn' : 's'}`;
   if (!auto && requestedSec && requestedSec > 0 && stepSec > requestedSec) {
-    return `${fmt(stepSec)} (elle ${fmt(requestedSec)}, aralık için büyütüldü)`; // v0.10.2606
+    return tf('ui.g.setToIncreasedForThe', lang, { a: fmt(stepSec), b: fmt(requestedSec) }); // v0.10.2606
   }
-  return `${fmt(stepSec)} (${auto ? 'otomatik' : 'elle'})`;
+  return `${fmt(stepSec)} (${t(auto ? 'ui.g.automatic' : 'cmem.src.manual', lang)})`;
 }
 
 export function sourceLabel(src: 'vm' | 'clickhouse' | undefined): string {
@@ -105,14 +106,14 @@ export function statusLine(args: {
   metas: (MetricResultMeta | undefined)[]; seriesCount: number; stepSec: number; auto: boolean; sourceOverride?: string;
   /** v0.10.2606 — elle seçilen adım (büyütüldüyse metinde söylenir). */
   requestedStepSec?: number;
-}): string {
+}, lang: Lang = currentLang()): string {
   const metas = args.metas.filter((m): m is MetricResultMeta => !!m);
   const tr = truncationOf(metas);
   const parts: string[] = [];
-  parts.push(tr?.total != null && tr.total > args.seriesCount ? `${args.seriesCount} / ${tr.total} seri` : `${args.seriesCount} seri`);
-  parts.push(`adım ${stepText(metas.find(m => m.stepSec)?.stepSec ?? args.stepSec, args.auto, args.requestedStepSec)}`);
+  parts.push(tr?.total != null && tr.total > args.seriesCount ? tf('ui.g.series2', lang, { a: args.seriesCount, b: tr.total }) : tf('mx.x.nSeries', lang, { n: args.seriesCount }));
+  parts.push(tf('ui.g.step', lang, { s: stepText(metas.find(m => m.stepSec)?.stepSec ?? args.stepSec, args.auto, args.requestedStepSec, lang) }));
   if (metas.length) parts.push(`${Math.max(...metas.map(m => m.tookMs))} ms`);
-  parts.push(`Kaynak: ${args.sourceOverride ?? sourceLabel(metas[0]?.source)}`);
+  parts.push(tf('ui.g.source', lang, { s: args.sourceOverride ?? sourceLabel(metas[0]?.source) }));
   return parts.join(' · ');
 }
 
@@ -123,9 +124,9 @@ export function bucketSibling(name: string): string | null {
 }
 
 /** Kod kipinin dil rozeti. */
-export function languageBadge(caps: MetricsCapabilities | undefined, src: MxSrc): string {
+export function languageBadge(caps: MetricsCapabilities | undefined, src: MxSrc, lang: Lang = currentLang()): string {
   if (src === 'thanos') return 'Thanos · PromQL';
-  if (src === 'ch' || (src === '' && caps?.source === 'clickhouse')) return 'ClickHouse · PromQL (alt küme)';
+  if (src === 'ch' || (src === '' && caps?.source === 'clickhouse')) return t('ui.g.clickhousePromQLSubset2', lang);
   return 'VictoriaMetrics · MetricsQL';
 }
 

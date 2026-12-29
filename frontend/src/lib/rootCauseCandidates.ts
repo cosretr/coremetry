@@ -1,5 +1,5 @@
 import type { ChangedService, RootCause, RootCauseHypothesis } from '@/lib/types';
-import { t, type Lang } from '@/lib/i18n'; // v0.10.2285 — localizedNote lang alır (varsayılan 'tr')
+import { currentLang, t, type Lang } from '@/lib/i18n'; // v0.10.2285 — localizedNote lang alır (varsayılan 'tr')
 
 // rootCauseCandidates.ts — v0.10.700 (Dynatrace paritesi #2, dilim 1).
 //
@@ -88,7 +88,7 @@ export function localizedNote(rc: RootCause, service: string, who = 'services be
 // ribbonNoCandidateNote — v0.10.1090. Şeridin canlı yolunda uygun aday
 // yokken "Ranked candidates" yerine basılan DÜRÜST satır: localizedNote'un
 // aynı hükmü, tek başına cümle olarak. Kıpırdayan başka servis yoksa ''.
-export function ribbonNoCandidateNote(rc: RootCause): string {
-  const note = localizedNote(rc, rc.service, 'other services').replace(/^; /, '');
+export function ribbonNoCandidateNote(rc: RootCause, lang: Lang = currentLang()): string {
+  const note = localizedNote(rc, rc.service, 'other services', lang).replace(/^; /, '');
   return note ? note.charAt(0).toUpperCase() + note.slice(1) + '.' : '';
 }

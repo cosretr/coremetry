@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
 import { useProblemAffected } from '@/lib/queries/problems';
-import { useT } from '@/lib/i18n';
+import { useT, useLang, tf } from '@/lib/i18n';
 import type { AffectedEntity } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -70,10 +70,11 @@ export function AffectedEntitiesList({ problemId, service, window: win }: {
 
 function EntityPill({ e, service, window: win }: { e: AffectedEntity; service?: string; window?: { fromNs: number; toNs: number } }) {
   const t = useT();
+  const lang = useLang();
   const rel = e.relation ? t(`affected.rel.${e.relation}`) : e.kind;
   const title = e.kind === 'service'
-    ? `${e.id} · ${rel} · ${e.calls ?? 0} çağrı, ${e.errors ?? 0} hata (${fmtPct(e.errorRate ?? 0, 1)})${e.hasOpenProblem ? ' · kendi problemi AÇIK' : ''}`
-    : e.kind === 'pod' ? `${e.id} · ${rel}${e.count ? ` · hipotez kanıtında ${e.count} kez` : ''}` : `cluster ${e.id}`;
+    ? tf('ui.g.callsErrors', lang, { e: e.id, r: rel, c: e.calls ?? 0, h: e.errors ?? 0, p: fmtPct(e.errorRate ?? 0, 1) }) + (e.hasOpenProblem ? t('ui.g.itsOwnProblemIsOPEN') : '')
+    : e.kind === 'pod' ? (e.count ? tf('ui.g.xInTheHypothesisEvidence', lang, { e: e.id, r: rel, c: e.count }) : `${e.id} · ${rel}`) : `cluster ${e.id}`;
   const label = (
     <>
       {e.kind === 'service' && <span className="dot" style={{ background: e.hasOpenProblem ? 'var(--err)' : undefined }} />}
