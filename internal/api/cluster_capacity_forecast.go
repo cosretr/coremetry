@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/forecast"
 	"github.com/cilcenk/coremetry/internal/thanos"
 )
@@ -34,17 +35,18 @@ const (
 
 // CapacityForecastDays — kart çipinin verisi (gün birimi).
 type CapacityForecastDays struct {
-	Status     string  `json:"status"` // ok | at_limit | none
-	Days       float64 `json:"days,omitempty"`
-	LoDays     float64 `json:"loDays,omitempty"`
-	HiDays     float64 `json:"hiDays,omitempty"`
-	HiOpen     bool    `json:"hiOpen,omitempty"`
-	Wide       bool    `json:"wide,omitempty"`
-	R2         float64 `json:"r2,omitempty"`
-	Points     int     `json:"points"`
-	StepMin    int     `json:"stepMin,omitempty"`
-	WindowDays int     `json:"windowDays"`
-	Reason     string  `json:"reason,omitempty"`
+	Status     string          `json:"status"` // ok | at_limit | none
+	Days       float64         `json:"days,omitempty"`
+	LoDays     float64         `json:"loDays,omitempty"`
+	HiDays     float64         `json:"hiDays,omitempty"`
+	HiOpen     bool            `json:"hiOpen,omitempty"`
+	Wide       bool            `json:"wide,omitempty"`
+	R2         float64         `json:"r2,omitempty"`
+	Points     int             `json:"points"`
+	StepMin    int             `json:"stepMin,omitempty"`
+	WindowDays int             `json:"windowDays"`
+	Reason     string          `json:"reason,omitempty"`
+	ReasonMsg  *chstore.StdMsg `json:"reasonMsg,omitempty"` // server_text.go
 }
 
 // clusterSummaryWithForecast — özet + çipler (gömülü alanlar düz kalır).
@@ -112,7 +114,9 @@ func (s *Server) clusterCapacityForecasts(ctx context.Context, cfg thanos.Cluste
 		if err != nil || len(series) == 0 {
 			return nil
 		}
-		return capacityForecastFromSeries(series[0].Points, capacity)
+		out := capacityForecastFromSeries(series[0].Points, capacity)
+		out.ReasonMsg = serverTextMsg(out.Reason)
+		return out
 	}
 	var wg sync.WaitGroup
 	wg.Add(2)

@@ -19,6 +19,7 @@ import { Pager } from '@/components/Pager';
 import { useServicesPage, PAGE_SIZE } from './services/useServicesPage';
 import { useServicesFilters } from './services/ServicesFilters';
 import { ServiceRow, type SparkAgg } from './services/ServiceRow';
+import { serverTexts } from '@/lib/serverText';
 
 export default function ServicesPage() {
   const lang = useLang();
@@ -199,7 +200,7 @@ function ServicesPagerExtras({ sortBy, sortDir, env, spanSource, sortNote, rank 
       )}
       {sortNote === 'spans' && (
         <span title={'Which services are on each page follows the sampled span rank (metric values are read only for the visible page, so they cannot reorder across pages). Inside the page rows are ordered by the values shown.'
-          + (rank?.notes?.length ? ' Fleet metric rank unavailable: ' + rank.notes.join('; ') : '')}>
+          + (rank?.notes?.length ? ' Fleet metric rank unavailable: ' + serverTexts(rank.notes, rank.notesMsgs, lang).join('; ') : '')}>
           {' '}{t('services.pager.noteSpans', lang)}
         </span>
       )}

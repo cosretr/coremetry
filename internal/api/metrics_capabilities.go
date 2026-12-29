@@ -43,8 +43,9 @@ func (s *Server) registerMetricsCapabilitiesRoutes(mux *http.ServeMux) {
 // capFeature — one capability flag; Reason is filled when unsupported so the
 // UI can print WHY (audit §3.3: "Boş durum: 'Yalnız VictoriaMetrics'").
 type capFeature struct {
-	Supported bool   `json:"supported"`
-	Reason    string `json:"reason,omitempty"`
+	Supported bool            `json:"supported"`
+	Reason    string          `json:"reason,omitempty"`
+	ReasonMsg *chstore.StdMsg `json:"reasonMsg,omitempty"` // server_text.go
 }
 
 type capMetadata struct {
@@ -88,11 +89,12 @@ type metricsCapabilities struct {
 
 // capClusterScope — which reads the ?cluster= param narrows.
 type capClusterScope struct {
-	Label     string `json:"label,omitempty"`
-	Query     bool   `json:"query"`
-	Selectors bool   `json:"selectors"`
-	PromQL    bool   `json:"promql"`
-	Reason    string `json:"reason,omitempty"`
+	Label     string          `json:"label,omitempty"`
+	Query     bool            `json:"query"`
+	Selectors bool            `json:"selectors"`
+	PromQL    bool            `json:"promql"`
+	Reason    string          `json:"reason,omitempty"`
+	ReasonMsg *chstore.StdMsg `json:"reasonMsg,omitempty"` // server_text.go
 }
 
 // capTopN — the allowed rungs and ranking modes. Mode: "topk" (VictoriaMetrics
@@ -139,7 +141,7 @@ func capabilitiesFor(src string, vmMetadataOK bool) metricsCapabilities {
 		if on {
 			return capFeature{Supported: true}
 		}
-		return capFeature{Reason: capReasonVMOnly}
+		return capFeature{Reason: capReasonVMOnly, ReasonMsg: serverTextMsg(capReasonVMOnly)}
 	}
 	// Each Faz 1 slice owns its flag here (1.4 topN, 1.5 clusterScope,
 	// 1.6 discovery*).
@@ -157,6 +159,7 @@ func capabilitiesFor(src string, vmMetadataOK bool) metricsCapabilities {
 	c.ClusterScope = capClusterScope{Query: true, Selectors: vm, PromQL: vm}
 	if !vm {
 		c.ClusterScope.Reason = "ClickHouse: yalnız builder sorgusu kapsanır; ad/etiket seçicileri ve PromQL kapsanmaz"
+		c.ClusterScope.ReasonMsg = serverTextMsg(c.ClusterScope.Reason)
 	}
 	// v0.10.1840 — discovery (metrics_discovery.go): VictoriaMetrics only. A
 	// VM that turns out not to serve one of these paths answers that endpoint
@@ -172,7 +175,7 @@ func capabilitiesFor(src string, vmMetadataOK bool) metricsCapabilities {
 	c.Limits.CardinalityTopNMax = discTSDBTopNMax
 	c.Limits.SeriesSampleMax = discSeriesLimitMax
 	c.Limits.TopQueriesMax = discTopQueriesTopNMax
-	c.Features["queryTrace"] = capFeature{Reason: "Faz 2 (kod kipi)"}
+	c.Features["queryTrace"] = capFeature{Reason: "Faz 2 (kod kipi)", ReasonMsg: serverTextMsg("Faz 2 (kod kipi)")}
 	c.Features["instantQuery"] = vmOnly(vm)
 	c.Features["hiddenByRule"] = capFeature{Supported: true}
 	return c

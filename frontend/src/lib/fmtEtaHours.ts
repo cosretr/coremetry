@@ -2,6 +2,7 @@
 // "kaç saat kaldı" okunuşu + ton + title. Saf; tablo testli (fmtEtaHours.test.ts).
 import type { DBForecast } from './types';
 import { currentLang, t, tf, type Lang } from '@/lib/i18n';
+import { serverText } from './serverText';
 
 /** Saat → okunuş: <1 sa dakika, <10 sa bir ondalık, üstü tam saat. */
 export function fmtEtaHours(h: number, lang: Lang = currentLang()): string {
@@ -31,7 +32,7 @@ export function dbEtaChip(f: DBForecast | undefined, lang: Lang = currentLang())
     return { text: t('ui.g.fullTrendAtTheCeiling2', lang), tone: 'b-err', badge: true, title: base };
   }
   if (f.status !== 'ok' || f.hours === undefined) {
-    return { text: tf('ui.g.none2', lang, { r: f.reason || t('ui.g.noForecastCouldBeBuilt', lang) }), tone: 'b-gray', badge: false,
+    return { text: tf('ui.g.none2', lang, { r: serverText(f.reason, f.reasonMsg, lang) || t('ui.g.noForecastCouldBeBuilt', lang) }), tone: 'b-gray', badge: false,
       title: tf('ui.g.theForecastIsShownOnly2', lang, { a: base }) };
   }
   const r2 = f.r2 !== undefined ? ` · R² ${f.r2.toFixed(2)}` : '';

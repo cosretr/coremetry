@@ -65,6 +65,7 @@ import { rolloutKey, statusTone, statusLabel, statusTitle, rolloutDurationSec, s
 import { ROLLOUT_SORT_DEFAULT, ROLLOUT_SORT_IDS, ROLLOUT_SORT_URL_KEY, parseRolloutSort, rolloutSortApiParams } from '@/lib/rolloutSort';
 import type { RolloutStats, WorkloadRollout } from '@/lib/types';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2304 — sayfa metinleri arayüz dilinde (TR aynı)
+import { serverText } from '@/lib/serverText';
 
 const STATUSES = ['', 'in_progress', 'completed', 'rolled_back', 'superseded', 'stalled'] as const;
 
@@ -186,12 +187,13 @@ export default function RolloutsPage() {
   // Cluster / durum / namespace SUNUCU süzgeci → sıfır satır "eşleşme yok"
   // (üç ayrı denetim, tek temizle eylemi yok); sunucu notu korunur.
   const liveFiltered = !!(cluster || ns || wl || status);
+  const layerNote = serverText(listQ.data?.note, listQ.data?.noteMsg, lang);
   const showLiveRows = !listQ.isPending && !err && rows.length > 0;
   const liveState: Omit<DataTableStateProps<WorkloadRollout>, 'dt'> =
     listQ.isPending ? { kind: 'loading' }
     : err ? { kind: 'error', message: tf('ro.listErr', lang, { e: err.message }) }
-    : liveFiltered ? { kind: 'no-match', ...(listQ.data?.note ? { message: tf('ro.noMatchNote', lang, { note: listQ.data.note }) } : {}) }
-    : { kind: 'empty', message: tf('ro.emptyLive', lang, { why: listQ.data?.note ?? t(v2 ? 'ro.emptyLive.v2' : 'ro.emptyLive.v1', lang) }) };
+    : liveFiltered ? { kind: 'no-match', ...(layerNote ? { message: tf('ro.noMatchNote', lang, { note: layerNote }) } : {}) }
+    : { kind: 'empty', message: tf('ro.emptyLive', lang, { why: layerNote ?? t(v2 ? 'ro.emptyLive.v2' : 'ro.emptyLive.v1', lang) }) };
   const enable = async () => {
     setEnabling(true);
     setEnableErr('');

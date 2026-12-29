@@ -8514,7 +8514,7 @@ func writeJSON(w http.ResponseWriter, v interface{}) {
 func writeJSONError(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	json.NewEncoder(w).Encode(errorBody(msg))
 }
 
 // serveCached lives in cache.go — multi-tier (L1 + Redis +
@@ -8546,7 +8546,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	if errors.Is(err, errNotFound) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		json.NewEncoder(w).Encode(errorBody(err.Error()))
 		return
 	}
 	// v0.9.1150 — DIŞ okuma backend'inin hatası 500 DEĞİLDİR. VM açıkken
@@ -8560,7 +8560,7 @@ func writeErr(w http.ResponseWriter, err error) {
 		log.Printf("[api] upstream error: %v", err)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		json.NewEncoder(w).Encode(errorBody(err.Error()))
 		return
 	}
 	// v0.9.1150 — "bu istek bu backend'de İFADE EDİLEMİYOR" (reddedilen
@@ -8571,13 +8571,13 @@ func writeErr(w http.ResponseWriter, err error) {
 	if errors.Is(err, errBadRequest) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		json.NewEncoder(w).Encode(errorBody(err.Error()))
 		return
 	}
 	log.Printf("[api] error%s: %v%s", reqTagSuffix(w), err, chResourceQuerySuffix(w, err)) // v0.10.918 uç etiketi; 1971 CH kaynak hatasında süzgeçler
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusInternalServerError)
-	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+	json.NewEncoder(w).Encode(errorBody(err.Error()))
 }
 
 // parseFilters decodes the JSON-encoded `filters` query parameter — a list

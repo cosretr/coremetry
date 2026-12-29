@@ -19,7 +19,8 @@ type DBForecast struct {
 	R2      float64 `json:"r2,omitempty"`
 	Points  int     `json:"points"`
 	// Reason — none'da neden ("düz", "uyum zayıf (R² 0.41)", "24 saatten uzak").
-	Reason  string `json:"reason,omitempty"`
-	Source  string `json:"source"`  // vm | ch
-	WindowH int    `json:"windowH"` // okunan pencere (saat)
+	Reason    string  `json:"reason,omitempty"`
+	ReasonMsg *StdMsg `json:"reasonMsg,omitempty"` // api/server_text.go
+	Source    string  `json:"source"`              // vm | ch
+	WindowH   int     `json:"windowH"`             // okunan pencere (saat)
 }

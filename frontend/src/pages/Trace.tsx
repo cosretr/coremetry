@@ -75,6 +75,7 @@ const TraceStepsPanel = lazy(() => import('./trace/TraceStepsPanel'));
 // v0.10.2549 — kısmi dev trace'te ×N açıkken bütün trace için sunucu gruplu şelale.
 const TraceGroupedWaterfall = lazy(() => import('./trace/TraceGroupedWaterfall'));
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
+import { serverText } from '@/lib/serverText';
 
 function TraceDetailInner() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
@@ -1627,7 +1628,7 @@ function ExternalLinkButtons({ spans, traceId, selectedSpanId }: { spans: SpanRo
   const rows = pickGroupedLinks(links, l => (ctx ? renderExternalLink(l.urlTemplate, ctx) : { url: undefined, missing: [t('traceD.ext.noSpan')] as string[] }));
   // Kimliğin nereden geldiğini tooltip söyler — operatör "neden bu link?"
   // sorusunu ekranda cevaplasın (log gövdesi mi, span attribute'u mu).
-  const srcNote = ident ? t('traceD.ext.srcNote').replace('{src}', ident.source === 'log' ? t('traceD.ext.srcLog') : ident.source === 'span' ? t('traceD.ext.srcSpan') : t('traceD.ext.srcNone')) + (ident.note ? ` — ${ident.note}` : '') : '';
+  const srcNote = ident ? t('traceD.ext.srcNote').replace('{src}', ident.source === 'log' ? t('traceD.ext.srcLog') : ident.source === 'span' ? t('traceD.ext.srcSpan') : t('traceD.ext.srcNone')) + (ident.note ? ` — ${serverText(ident.note, ident.noteMsg)}` : '') : '';
   // ASLA null sözleşmesi sunucuda; istemci yine de eski (identities taşımayan)
   // bir sürüme karşı dayanıklı: `?? []` → aday yok → bugünkü tek düğme.
   const identities = ident?.identities ?? [];
@@ -1635,7 +1636,7 @@ function ExternalLinkButtons({ spans, traceId, selectedSpanId }: { spans: SpanRo
     <>
       {rows.map(({ link: l, url, missing }) => (
         <ExternalLinkRow key={l.label} link={l} url={url} missing={missing}
-          ctx={ctx} identities={identities} srcNote={srcNote} />
+          ctx={ctx} identities={identities} srcNote={srcNote} truncated={!!ident?.note?.includes('gösterilmiyor')} />
       ))}
     </>
   );
@@ -1658,13 +1659,14 @@ function ExternalLinkButtons({ spans, traceId, selectedSpanId }: { spans: SpanRo
 // Satır tıklaması AYNI şablonu çözer, yalnız ctx'in kimlik alanı değişir
 // (identityOverrideCtx) — düğme ile menü zamanla ayrışamaz, çünkü tek
 // render yolu var.
-function ExternalLinkRow({ link: l, url, missing, ctx, identities, srcNote }: {
+function ExternalLinkRow({ link: l, url, missing, ctx, identities, srcNote, truncated }: {
   link: ExternalLink;
   url?: string;
   missing: string[];
   ctx: ExternalLinkCtx | null;
   identities: TraceLinkCandidate[];
   srcNote: string;
+  truncated: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -1769,7 +1771,7 @@ function ExternalLinkRow({ link: l, url, missing, ctx, identities, srcNote }: {
                 sanmasın diye kesilme notu BAŞLIKTA (tooltip'te kalsa menü açıkken
                 görünmezdi). */}
             <span style={{ fontSize: 11, color: 'var(--text3)' }} title={srcNote || undefined}>
-              {t('traceD.ext.count').replace('{n}', String(identities.length))}{srcNote.includes('gösterilmiyor') ? t('traceD.ext.truncated') : ''}
+              {t('traceD.ext.count').replace('{n}', String(identities.length))}{truncated ? t('traceD.ext.truncated') : ''}
             </span>
           </div>
           {sections.map((sec, si) => (

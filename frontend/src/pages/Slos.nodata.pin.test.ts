@@ -8,7 +8,7 @@ const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8');
 describe('v0.10.801 — SLO no-data state', () => {
   it('/slos: status badge, SLI/budget/burn cells and sort honour noData', () => {
     const src = read('./Slos.tsx');
-    expect(src).toContain(`<span className="badge b-gray" title={o.status.hint}>{t('ui.t.noEvents', lang)}</span>`);
+    expect(src).toContain(`<span className="badge b-gray" title={serverText(o.status.hint, o.status.hintMsg, lang)}>{t('ui.t.noEvents', lang)}</span>`);
     expect(src).toContain("o.status && !o.status.noData ? (o.status.sli * 100).toFixed(3) + '%' : '—'");
     expect(src).toContain('o.status && !o.status.noData ? <BudgetBar');
     expect(src).toContain('o.status && !o.status.noData ? <BurnBadge');
@@ -24,6 +24,6 @@ describe('v0.10.801 — SLO no-data state', () => {
   });
   it('type carries noData + hint', () => {
     const t = read('../lib/types.ts');
-    expect(t).toContain('noData?: boolean;\n  hint?: string;\n}\nexport interface SLORow');
+    expect(t).toContain('noData?: boolean;\n  hint?: string;\n  hintMsg?: StdMsg;\n}\nexport interface SLORow');
   });
 });

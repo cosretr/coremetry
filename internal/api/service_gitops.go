@@ -90,17 +90,19 @@ type serviceGitOpsWorkload struct {
 }
 
 type serviceGitOpsHub struct {
-	HubClusterID string `json:"hubClusterId"`
-	HubName      string `json:"hubName,omitempty"`
-	Status       string `json:"status"` // ok | error | skipped
-	Error        string `json:"error,omitempty"`
-	Apps         int    `json:"apps"`
-	Truncated    bool   `json:"truncated,omitempty"`
+	HubClusterID string          `json:"hubClusterId"`
+	HubName      string          `json:"hubName,omitempty"`
+	Status       string          `json:"status"` // ok | error | skipped
+	Error        string          `json:"error,omitempty"`
+	ErrorMsg     *chstore.StdMsg `json:"errorMsg,omitempty"` // server_text.go
+	Apps         int             `json:"apps"`
+	Truncated    bool            `json:"truncated,omitempty"`
 }
 
 type serviceGitOpsArgo struct {
-	Configured bool   `json:"configured"`
-	Note       string `json:"note,omitempty"`
+	Configured bool            `json:"configured"`
+	Note       string          `json:"note,omitempty"`
+	NoteMsg    *chstore.StdMsg `json:"noteMsg,omitempty"` // server_text.go
 	// Source — v0.10.985: uygulamaların kaynağı; "mapper" (argocd_app_mapping)
 	// | "live" (istek anında hub Thanos'u). Argo aranmadıysa boş.
 	Source           string              `json:"source,omitempty"`
@@ -112,6 +114,7 @@ type serviceGitOpsArgo struct {
 type serviceGitOpsRollouts struct {
 	Enabled bool                 `json:"enabled"`
 	Note    string               `json:"note,omitempty"`
+	NoteMsg *chstore.StdMsg      `json:"noteMsg,omitempty"` // server_text.go
 	Rows    []chstore.RolloutRow `json:"rows"`
 	Capped  bool                 `json:"capped,omitempty"`
 }
@@ -161,6 +164,14 @@ func (s *Server) getServiceGitOps(w http.ResponseWriter, r *http.Request) {
 
 // serviceGitOpsClusters — Remote Cluster kayıtlarından span değeri → id,
 // id → ad, normalleşmiş API server URL → id.
+// attachTextMsgs — not ve hub hatalarının metin anahtarları (server_text.go).
+func (r *serviceGitOpsResponse) attachTextMsgs() {
+	r.Rollouts.NoteMsg, r.Argo.NoteMsg = serverTextMsg(r.Rollouts.Note), serverTextMsg(r.Argo.Note)
+	for i := range r.Argo.Hubs {
+		r.Argo.Hubs[i].ErrorMsg = serverTextMsg(r.Argo.Hubs[i].Error)
+	}
+}
+
 type serviceGitOpsClusters struct {
 	bySpan   map[string]string
 	names    map[string]string
@@ -277,6 +288,7 @@ func (s *Server) buildServiceGitOps(ctx context.Context, name string, now time.T
 
 	s.serviceGitOpsRollouts(ctx, resp, workloads, rFrom, now, rolloutsOn, src)
 	s.serviceGitOpsArgo(ctx, resp, workloads, svc, cm, now)
+	resp.attachTextMsgs()
 	return resp, nil
 }
 

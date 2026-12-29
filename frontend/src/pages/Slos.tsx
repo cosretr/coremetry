@@ -20,6 +20,7 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { useT, useLang, tf, t } from '@/lib/i18n';
 import { multiplier, fixed } from '@/lib/format/number'; // v0.10.2487
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
+import { serverText } from '@/lib/serverText';
 
 // v0.6.44 — sortable columns on /slos. Forecast + 7d trend stay
 // non-sortable because their values are loaded asynchronously per
@@ -136,7 +137,7 @@ export default function SLOsPage() {
                   </DataTableCell>
                   <DataTableCell dt={dt} col="service" row={o} value={o.service} />
                   <DataTableCell dt={dt} col="target" row={o} value={fmtPct(o.target * 100, 2)} />
-                  <DataTableCell dt={dt} col="sli" row={o} title={o.status?.hint || undefined}>
+                  <DataTableCell dt={dt} col="sli" row={o} title={serverText(o.status?.hint, o.status?.hintMsg, lang)}>
                     {/* v0.10.801 — olaysız pencere %100 değil "—"; ipucu varsa ⚠ (title). */}
                     {o.status && !o.status.noData ? (o.status.sli * 100).toFixed(3) + '%' : '—'}
                     {o.status?.hint && !o.status.noData && <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 10 }}>{t('ui.t.definition', lang)}</span>}
@@ -158,7 +159,7 @@ export default function SLOsPage() {
                   <DataTableCell dt={dt} col="status" row={o}>
                     {/* v0.10.801 — Honeycomb "No Events": olaysız SLO ne sağlıklı ne ihlal. */}
                     {o.status?.noData
-                      ? <span className="badge b-gray" title={o.status.hint}>{t('ui.t.noEvents', lang)}</span>
+                      ? <span className="badge b-gray" title={serverText(o.status.hint, o.status.hintMsg, lang)}>{t('ui.t.noEvents', lang)}</span>
                       : o.status?.healthy
                         // v0.10.929 (K5) — sağlıklı SLO nötr; renk yalnız Breached'te.
                         ? <span className="badge b-gray">Healthy</span>

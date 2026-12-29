@@ -16,6 +16,7 @@
 
 import type { MetricResultMeta } from './types';
 import { currentLang, t, type Lang } from '@/lib/i18n';
+import { serverText } from './serverText';
 
 // trPossessive — sayıya Türkçe 3. tekil iyelik eki ("8'i", "12'si", "40'ı").
 // Ek, sayının OKUNUŞUNDAKİ son sözcüğün ünlüsüne göre seçilir.
@@ -44,6 +45,7 @@ export function metricNoticeLines(meta?: MetricResultMeta | null, note?: string 
     out.push(t('ui.g.partialResultSomeStorageNodes', lang));
   }
   const n = (note ?? meta?.note ?? '').trim();
-  if (n) out.push(n);
+  // not iki yerden de aynı gelir; anahtar meta zarfında (Go metric_meta.go)
+  if (n) out.push(serverText(n, n === meta?.note?.trim() ? meta.noteMsg : null, lang) ?? n);
   return out;
 }

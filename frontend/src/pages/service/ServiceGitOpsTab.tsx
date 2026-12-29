@@ -43,7 +43,8 @@ import {
 } from '@/lib/serviceGitOps';
 import type { ArgoServiceApp, ServiceGitOpsResponse, WorkloadRollout } from '@/lib/types';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2304 — sekme metinleri arayüz dilinde (TR aynı)
-import { OrigLang } from '@/features/anomalies/OrigLang';
+import { MsgText } from '@/features/anomalies/OrigLang';
+import { serverText } from '@/lib/serverText';
 
 const appKey = (a: ArgoServiceApp) => `${a.hubClusterId}|${a.instanceNamespace ?? ''}|${a.appNamespace}|${a.name}`;
 
@@ -114,17 +115,17 @@ function ArgoSection({ d, pending, err, onRetry }: {
   const state: Omit<DataTableStateProps<ArgoServiceApp>, 'dt'> =
     pending ? { kind: 'loading', skeletonRows: 3 }
     : err ? { kind: 'error', message: tf('gitops.err', lang, { e: err.message }), onRetry }
-    : !argo?.configured ? { kind: 'empty', message: argo?.note || t('gitops.notConfigured', lang), detail: <Link to="/settings/argocd">{t('gitops.settingsLink', lang)}</Link> }
+    : !argo?.configured ? { kind: 'empty', message: serverText(argo?.note, argo?.noteMsg, lang) || t('gitops.notConfigured', lang), detail: <Link to="/settings/argocd">{t('gitops.settingsLink', lang)}</Link> }
     : (d?.workloads.length ?? 0) === 0 ? { kind: 'empty', message: t('gitops.noWorkloads', lang) }
     : { kind: 'empty', message: tf('gitops.noApps', lang, { other: other > 0 ? tf('gitops.noApps.other', lang, { n: other }) : '' }),
         detail: <Link to="/settings/argocd">{t('gitops.pinLink', lang)}</Link> };
   return (
     <section>
       <SectionHead id="gitops-argo" title={t('gitops.argoTitle', lang)} source={argoSourceBadge(argo?.source, lang)} meta={meta} />
-      {!pending && !err && argo?.configured && argo.note && <div className="pod-cap" role="status"><OrigLang>{argo.note}</OrigLang></div>}
+      {!pending && !err && argo?.configured && argo.note && <div className="pod-cap" role="status"><MsgText msg={argo.noteMsg} text={argo.note} /></div>}
       {badHubs.map(h => (
         <div key={h.hubClusterId} className="pod-cap" role="status">
-          Hub {h.hubName || h.hubClusterId}: {t(h.status === 'skipped' ? 'gitops.hub.skipped' : 'gitops.hub.failed', lang)} — {h.error}
+          Hub {h.hubName || h.hubClusterId}: {t(h.status === 'skipped' ? 'gitops.hub.skipped' : 'gitops.hub.failed', lang)} — {serverText(h.error, h.errorMsg, lang)}
         </div>
       ))}
       {!pending && !err && !!d?.unmappedClusters?.length && (
@@ -170,8 +171,8 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
   const state: Omit<DataTableStateProps<WorkloadRollout>, 'dt'> =
     pending ? { kind: 'loading', skeletonRows: 4 }
     : err ? { kind: 'error', message: tf('gitops.err', lang, { e: err.message }), onRetry }
-    : !ro?.enabled ? { kind: 'empty', message: ro?.note || t('gitops.ro.off', lang), detail: <Link to="/rollouts">{t('gitops.ro.page', lang)}</Link> }
-    : ro.note ? { kind: 'error', message: ro.note, onRetry }
+    : !ro?.enabled ? { kind: 'empty', message: serverText(ro?.note, ro?.noteMsg, lang) || t('gitops.ro.off', lang), detail: <Link to="/rollouts">{t('gitops.ro.page', lang)}</Link> }
+    : ro.note ? { kind: 'error', message: serverText(ro.note, ro.noteMsg, lang), onRetry }
     : { kind: 'empty', message: t('gitops.ro.empty', lang) };
   return (
     <section>
