@@ -73,7 +73,7 @@ import {
   useDataTable, DataTableColgroup, DataTableHead, DataTableState, MiddleEllipsis,
   type CellTone, type ColumnModel,
 } from '@/components/ui/DataTable';
-import { rowErrors, TRACE_POD_COLS, TRACE_POD_RT_COLS, TRACE_POD_RT_STORAGE_KEY, TRACE_POD_STORAGE_KEY } from './tracePodCols';
+import { rowErrors, tracePodColsIn, TRACE_POD_COLS, TRACE_POD_RT_COLS, TRACE_POD_RT_STORAGE_KEY, TRACE_POD_STORAGE_KEY } from './tracePodCols';
 import { TraceRuntimeCell } from './TraceRuntimeCell';
 import { RT_CELLS, type RtCell, type RtCellState, type TraceMetricsView } from './traceRuntime';
 import { currentLang, t, t as tl, tf, useLang, type Lang } from '@/lib/i18n';
@@ -195,8 +195,9 @@ export function TracePodTable(props: TracePodTableProps) {
   const columnModel = useMemo(() => ({
     value: rt ? (runtimeDb ? null : RT_NO_DB) : hideMetrics ? METRIC_HIDDEN : null,
   }), [hideMetrics, rt, runtimeDb]);
+  const columns = useMemo(() => tracePodColsIn(rt ? TRACE_POD_RT_COLS : COLS, lang), [rt, lang]);
   const dt = useDataTable<TraceMetricsRow>({
-    storageKey: rt ? TRACE_POD_RT_STORAGE_KEY : TRACE_POD_STORAGE_KEY, columns: rt ? TRACE_POD_RT_COLS : COLS,
+    storageKey: rt ? TRACE_POD_RT_STORAGE_KEY : TRACE_POD_STORAGE_KEY, columns,
     rows, persistSort: false, columnModel,
   });
   const visible = dt.visibleColumns;

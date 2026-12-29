@@ -24,6 +24,7 @@ import {
 } from '@/lib/dataTable';
 import { getItem, setItem, dtSortKey, dtWidthKey } from '@/lib/storage';
 import { rowClickHandlers } from '@/lib/utils';
+import { useT } from '@/lib/i18n';
 import type { CellTone, ColumnDef } from './types';
 import { DataTableHeadMenu } from './HeadMenu';
 import { DEFAULT_W } from './rowHeight';
@@ -1133,6 +1134,7 @@ export function DataTableHead<T>({ dt, leading, trailing, renderLabel, stickyLef
   // v0.10.1068 — kaba sığmadığı için gizlenen kolonun başlığı BASILMAZ
   // (gövde hücresini DataTableColgroup'un kuralı düşürür); ⋯ / "+N sütun"
   // son GÖRÜNEN başlıkta.
+  const actionsLabel = useT()('trm.col.actions'); // etiketsiz eylem kolonunun adı
   const cols = dt.shownColumns;
   const menuHostId = cols.some(c => c.kind !== 'actions') ? cols[cols.length - 1]?.id : undefined;
   // v0.10.1516 — opt-in sürükle-bırak (dt.reorder). Sürüklenen id + üzerinde
@@ -1174,8 +1176,8 @@ export function DataTableHead<T>({ dt, leading, trailing, renderLabel, stickyLef
           // aria-label'ı eklenir ("N Tablo seçenekleri"). Tetik kendi adıyla
           // ayrı bir düğme olarak kalır.
           const thLabel = actions
-            ? (c.label || 'Eylemler')
-            : menuHost && typeof c.label === 'string' ? (c.label || 'Eylemler') : undefined;
+            ? (c.label || actionsLabel)
+            : menuHost && typeof c.label === 'string' ? (c.label || actionsLabel) : undefined;
           // v0.9.1256 — sola sabit başlıkların kümülatif left'i (saf
           // çekirdek; resize edilmiş genişlik anında yansır).
           const leftOff = c.stickyLeft

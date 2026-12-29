@@ -296,7 +296,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
       onChange={e => onBreakdown(parseBreakdown(e.target.value))}
       style={{ fontSize: 10, padding: '1px 4px' }}>
       {BREAKDOWNS.map(b => (
-        <option key={b} value={b}>{BREAKDOWN_LABEL[b]}</option>
+        <option key={b} value={b}>{lang === 'tr' ? BREAKDOWN_LABEL[b] : b}</option>
       ))}
     </select>
   );

@@ -194,7 +194,7 @@ export function ServiceClusterBreakdown({ service, range }: {
       </div>
       {showRows && (
         <TableViewBar foldable={fold.hidden} expanded={expanded} onExpandedChange={setExpanded}
-          allColumns={allCols} onAllColumnsChange={setAllCols} source={source} />
+          allColumns={allCols} onAllColumnsChange={setAllCols} source={source} lang={lang} />
       )}
     </>
   );

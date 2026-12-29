@@ -11,6 +11,7 @@
 // kap ne kadar dar olursa olsun (1280–1440 px pencerede, ayrıntı açıkken de)
 // değer hücresini korur.
 import type { ColumnDef } from '@/components/ui/DataTable';
+import { t, type Lang } from '@/lib/i18n';
 import type { TraceMetricsRow } from './traceMetrics';
 
 export const rowErrors = (r: TraceMetricsRow): number | null => {
@@ -27,12 +28,12 @@ export const TRACE_POD_COLS: ColumnDef<TraceMetricsRow>[] = [
   { id: 'chev', label: '', width: 24, minWidth: 24 },
   { id: 'pod', label: 'Pod', flex: true, minWidth: 200, mono: true, truncate: 'middle' },
   { id: 'spans', label: 'Span', width: 56, numeric: true },
-  { id: 'errors', label: 'Hata', width: 52, numeric: true, tone: r => { const e = rowErrors(r); return e == null ? undefined : e > 0 ? 'err' : 'faint'; } },
-  { id: 'self', label: 'Öz süre', width: 72, numeric: true },
-  { id: 'crit', label: 'Kritik yol', width: 92, numeric: true },
+  { id: 'errors', label: 'trm.col.errors', width: 52, numeric: true, tone: r => { const e = rowErrors(r); return e == null ? undefined : e > 0 ? 'err' : 'faint'; } },
+  { id: 'self', label: 'trm.col.self', width: 72, numeric: true },
+  { id: 'crit', label: 'trm.col.crit', width: 92, numeric: true },
   { id: 'cpu', label: 'CPU', width: 116, minWidth: 116, align: 'right' },
-  { id: 'mem', label: 'Bellek', width: 116, minWidth: 116, align: 'right' },
-  { id: 'actions', label: 'Eylemler', width: 36, kind: 'actions' },
+  { id: 'mem', label: 'trm.col.mem', width: 116, minWidth: 116, align: 'right' },
+  { id: 'actions', label: 'trm.col.actions', width: 36, kind: 'actions' },
 ];
 
 /** v0.10.2516 — "Runtime" görünümü: CPU / Bellek yerine Heap · GC · DB havuzu
@@ -46,5 +47,9 @@ export const TRACE_POD_RT_COLS: ColumnDef<TraceMetricsRow>[] = TRACE_POD_COLS.fl
     { id: 'db', label: 'DB', width: 116, minWidth: 116, align: 'right' as const },
   ]
   : c.id === 'mem' ? [] : [c]));
+/** Başlıklar arayüz dilinde: `trm.col.*` etiketleri katalog anahtarıdır. */
+export function tracePodColsIn(cols: ColumnDef<TraceMetricsRow>[], lang: Lang): ColumnDef<TraceMetricsRow>[] {
+  return cols.map(c => (c.label.startsWith('trm.') ? { ...c, label: t(c.label, lang) } : c));
+}
 export const TRACE_POD_STORAGE_KEY = 'trace-metrics-pods';
 export const TRACE_POD_RT_STORAGE_KEY = 'trace-metrics-pods-rt';

@@ -156,13 +156,13 @@ describe('kind: actions başlığı (T8)', () => {
     expect(last!.sort).toEqual(sortBefore);
   });
 
-  it('etiketsiz eylem kolonu "Eylemler" adını alır', () => {
+  it('etiketsiz eylem kolonu arayüz dilinde ad alır (EN "Actions")', () => {
     function P() {
       const dt = useDataTable<Row>({ storageKey: 'col-flags-anon', columns: [COLS[1], { id: 'act', label: '', kind: 'actions', width: 60 }], rows: ROWS });
       return <table><DataTableHead dt={dt} /><tbody /></table>;
     }
     const el = render(<P />);
-    expect(el.querySelector('thead th.col-actions')!.getAttribute('aria-label')).toBe('Eylemler');
+    expect(el.querySelector('thead th.col-actions')!.getAttribute('aria-label')).toBe('Actions');
   });
 
   it('diğer kolonlar sıralanabilir kalır (sayısal ok önce, etiket sonra)', () => {

@@ -329,7 +329,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
         </table>
       </div>
       <TableViewBar foldable={fold.hidden} expanded={showAllRows} onExpandedChange={setShowAllRows}
-        allColumns={allCols} onAllColumnsChange={setAllCols} source={source} />
+        allColumns={allCols} onAllColumnsChange={setAllCols} source={source} lang={lang} />
     </CollapsedSection>
   );
 }
