@@ -198,7 +198,7 @@
 [data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button[aria-checked="true"] { background: var(--bg1); color: var(--text); font-weight: 600; }
 /* Süzgeç alanları: 36 px, köşe 10. */
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls { gap: 8px; border: 0; }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, .fb-slot button, .fb-chip button)) {
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, :where([data-clearable] > [data-size="icon-xs"]), .fb-slot button, .fb-chip button)) {
   height: 32px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
   color: var(--text); font-size: 12.5px; box-shadow: none;
 }

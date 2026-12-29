@@ -22,7 +22,7 @@ export function ClearableField({ label, value, onClear, children }: {
   const box = useRef<HTMLSpanElement>(null);
   const on = value !== '';
   return (
-    <span ref={box} data-filter-set={on || undefined} title={on ? `${label}: ${value}` : undefined}
+    <span ref={box} data-clearable="" data-filter-set={on || undefined} title={on ? `${label}: ${value}` : undefined}
       className={cn('relative inline-flex min-w-0', on && SET)}>
       {children}
       {on && (

@@ -42,6 +42,14 @@ describe('süzgeç kutuları', () => {
   });
 });
 
+// Temizlenebilir süzgeç (ClearableField): alan bir span içinde; × alan stilini almaz, düğme iç boşluğunu korur.
+describe('ClearableField', () => {
+  const css = read('sadeShell.css');
+  it('× simge düğmesi alan kutusu kuralından dışarıda, özgüllük değişmeden (:where)', () => {
+    expect(css).toMatch(/button:not\([^{]*:where\(\[data-clearable\] > \[data-size="icon-xs"\]\)[^{]*\{\s*height: 32px;/);
+  });
+});
+
 describe('açılış', () => {
   it('öznitelik <html> üstünde sabit; geri dönüş anahtarı yok', () => {
     expect(HTML).toMatch(/<html [^>]*data-sade-shell>/);

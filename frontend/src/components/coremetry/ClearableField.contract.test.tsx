@@ -39,4 +39,10 @@ describe('ClearableField', () => {
     expect(host.querySelector('button')).toBeNull();
     expect(document.activeElement).toBe(host.querySelector('select'));
   });
+  // Stil sözleşmesi: sadeShell.css bu iki kancayı okur (sadeShell.pin).
+  it('stil kancaları: data-clearable, icon-xs ×', () => {
+    const { host } = mount('odeme');
+    const box = host.querySelector('[data-clearable]')!;
+    expect(box.querySelector(':scope > button')!.getAttribute('data-size')).toBe('icon-xs');
+  });
 });
