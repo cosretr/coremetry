@@ -19519,3 +19519,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   Linux ve karışık servislerde sekme değişmez. "Cluster'lar" bölümü bu düzende yoktur.
 - Site ve .NET grafikleri sunucuya süzülemez (veri sunucu taşımıyor); sunucu seçilince bölüm bunu yazar.
 - MCP: eski SSE adresi birden çok pod'da da çalışır, yanıt Redis ile akışın pod'una gider. Önerilen adres `/api/mcp` kalır.
+
+## 2026-12-29 — Stil katmanları birleşti (yeni tasarım dilim: CSS)
+- `sadeShell`, `sadeDetail`, `sadePages` ve `sadeThemes.css` kalktı. Kuralları `globals.css`in ilgili bölümlerine, `tokens.css`e,
+  `entityTrio.css`e ve `cosreChat.css`e yerleşti; ezildiği için hiç işlemeyen eski bildirimler silindi. Görünüm değişmedi.
+- **`sadeControls.css` bilerek katmansız kalır:** kalan kuralları Tailwind utility sınıflarını ya da daha özgül eski seçicileri
+  yener. `@layer legacy` içine alınırsa kaybederler. Kural taşınacaksa önce hesaplanan stil karşılaştırılır.
+- `coremetry/ColumnsMenu` tetik düğmesini kendi çizer; dört çağıranın kopyası kalktı. Diğer kolon seçiciler davranışça farklı
+  olduğu için ayrı durur.

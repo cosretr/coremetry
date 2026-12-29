@@ -135,13 +135,8 @@ describe('Tailwind Coremetry değişkenlerini ezemez', () => {
       "'tailwindcss/theme.css' layer(theme)",
       "'tailwindcss/utilities.css' layer(utilities) source(none)",
       "'./tokens.css'",
-      // Sade tema blokları (katmansız, yalnız özel özellik + color-scheme).
-      "'./sadeThemes.css'",
-      // Sade kabuk (dilim 2): her kural [data-sade-shell] altında (sadeShell.pin).
-      "'./sadeShell.css'",
+      // Katmansız üst katman: her kural [data-sade-shell] altında (sadeShell.pin).
       "'./sadeControls.css'",
-      "'./sadeDetail.css'",
-      "'./sadePages.css'",
     ]);
     expect(INDEX).not.toContain('preflight');
   });

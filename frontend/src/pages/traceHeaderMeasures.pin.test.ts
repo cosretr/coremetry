@@ -223,7 +223,10 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
     // dış linkler sağa dayalı, ≤640px'te sola iner. v0.10.1526 (operatör: "hepsi
     // start time kadar olsa") — başlık, ölçü sayıları ve BAŞLANGIÇ TEK boy
     // (--fs-md): BAŞLANGIÇ'a ayrı boy yok, birim sayının boyunda (inherit).
-    expect(block).toMatch(/\.trace-hdr__title \{[^}]*font-size: var\(--fs-md\)/);
+    // Başlık 16px (v1.0.13'te 18'den indi): işlem adı sayfanın başlığıdır (operatör 2026-12-29).
+    // Boy katmansız sadeControls.css'te: dense yoğunlukta da 16px kalsın.
+    expect(readFileSync(resolve(__dirname, '../styles/sadeControls.css'), 'utf8'))
+      .toMatch(/:is\(\.trace-hdr__title, \.pd-title\) \{ font-size: 16px; \}/);
     expect(block).toMatch(/\.trace-measures dd \{[^}]*font-size: var\(--fs-md\)/);
     expect(block).not.toContain('.trace-measures__start'); // BAŞLANGIÇ'a ayrı boy yok
     expect(block).toMatch(/\.trace-measures__unit \{[^}]*font-size: inherit/);
