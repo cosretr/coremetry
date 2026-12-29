@@ -36,7 +36,7 @@ func render(t *testing.T, in Input) map[string]any {
 func keys(v any) string {
 	mm, _ := v.(map[string]any)
 	var ks []string
-	for _, k := range []string{"hostmetrics", "windowsperfcounters", "iis", "otlp", "metrics", "logs", "traces",
+	for _, k := range []string{"hostmetrics", "windowsperfcounters", "iis", "otlp", "metrics", "logs", "traces", EventsReceiver,
 		"windowseventlog/application", "windowseventlog/system", "windowseventlog/windows_powershell", "windowseventlog/a_b", "windowseventlog/a_b-2"} {
 		if _, ok := mm[k]; ok {
 			ks = append(ks, k)

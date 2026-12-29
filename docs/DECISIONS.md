@@ -19499,3 +19499,17 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   dosyaların `globals.css` ile birleşmesi ve `ui/Button` → `shadcn/button` ayrı dilimdir.
 - **Kalan "klasik" sayfalar bu karara girmez:** servis, endpoint ve pod sayfalarının eski hâli, yeni sayfanın çizemediği
   adreslerde (`?sig=1`, cluster / namespace taşımayan pod bağlantısı, boşluklu servis adı) açılmaya devam eder.
+
+## 2026-12-29 — Önemli Windows olayları (operatör)
+- Operatör: "Windows eventlerini de yakalayalım", "olaylar açık gelsin", hedef Coremetry. Ajan 21 olayı varsayılan gönderir
+  (`receivers.events`); süzmeyi Windows yapar. Genel log toplama (`receivers.logs`) kapalı kalır. Liste:
+  `docs/agent/windows-agent-kurulum.md`; ajan ile `internal/winevents` aynı listeyi taşır (`TestAgentSendsTheSame`).
+- Merkezi Collector log kabul etmiyorsa ajan sağlıklı kalır, metrik ve trace sürer; durumu `check` ve bileşen satırı söyler. Olay
+  o sürede kaybolur, bekletilmez.
+- Sunucu: yeni tablo ve kolon yok, `server_logs` okunur; **Sunucu logları anahtarının varsayılanı kapalı kaldı**, açılmadan olay
+  görünmez ve Problem açılmaz. Uç `GET /api/hosts/events`.
+- 1000 ve 1026 yalnız "w3wp.exe" der. Havuza ancak aynı sunucuda aynı süreç kimlikli WAS olayı ya da metindeki havuz adıyla bağlanır;
+  yoksa "sunucudaki olay" kalır. Zamanın yakın olması kanıt sayılmadı.
+- **Problem `iis-pool`**, bildirimsiz: havuz kapandı ve geri gelmedi, ya da 15 dakikada 3 süreç kaybı. Tek çökme Problem değildir: IIS
+  yeni süreci saniyeler içinde açar. 3 seçildi, çünkü Windows'un kendi kapatması (5 dakikada 5) daha yavaş döngüyü görmez.
+- WAS'ın "havuz yeniden açıldı" olayı yoktur: geri geliş durum ölçümünden okunur. Ölçüm yoksa Problem bir gün açık kalır, sonra kapanır.

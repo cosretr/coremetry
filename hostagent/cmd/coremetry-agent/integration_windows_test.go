@@ -460,6 +460,26 @@ environment: %s
 	postSpan(t, "http://127.0.0.1:4318/v1/traces", spanName, 60*time.Second)
 	waitSink(t, sinkOut, from, []string{spanName}, 3*time.Minute)
 
+	// 6h. With logs off only the selected events are sent (receivers.events, on
+	// by default): Windows accepts the query and does the picking. The two
+	// events differ only in their number.
+	from = stopped(func() {
+		writeFile(t, cfgPath, strings.Replace(agentCfg("", itLogDir), "  logs: on\n", "", 1))
+	})
+	waitSink(t, sinkOut, from, []string{"system.cpu.utilization"}, 3*time.Minute)
+	time.Sleep(15 * time.Second) // let windowseventlog subscribe
+	marker = fmt.Sprintf("coremetry-it-selected-%d", time.Now().UnixNano())
+	for _, id := range []string{"1001", "1000"} {
+		powershell(t, fmt.Sprintf("Write-EventLog -LogName Application -Source 'Application Error' -EntryType Error -EventId %s -Message '%s-%s'", id, marker, id))
+	}
+	waitSink(t, sinkOut, from, []string{marker + "-1000"}, 3*time.Minute)
+	if line := sinkLine(t, sinkOut, marker+"-1000"); strings.Contains(line, marker+"-1001") || !strings.Contains(line, "coremetry.agent.kind") {
+		t.Errorf("selected events:\n%s", line)
+	}
+	if out, err := exec.Command(agent, "check", "-config", cfgPath).CombinedOutput(); err != nil || !strings.Contains(string(out), "Windows olayları") {
+		t.Errorf("check: %v: %s", err, out)
+	}
+
 	// 7. Local kill switch (operator requirement 2026-12-15): disable stops
 	// the agent and its Collector and keeps the SCM from starting it again.
 	if out, err := exec.Command(agent, "disable").CombinedOutput(); err != nil {

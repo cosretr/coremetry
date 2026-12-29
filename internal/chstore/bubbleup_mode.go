@@ -27,7 +27,7 @@ const (
 
 // bubbleNonePrefixes — span attribute kıyası anlamsız olan kural/problem id
 // önekleri (aiops §3 aileleri).
-var bubbleNonePrefixes = []string{"runtime:", "db-capacity:", "db-health:", "monitor:", "self-", RuleHostDisk, RuleHostService}
+var bubbleNonePrefixes = []string{"runtime:", "db-capacity:", "db-health:", "monitor:", "self-", RuleHostDisk, RuleHostService, RuleIISPool}
 
 // ProblemBubbleMode — SAF (bubbleup_mode_test.go tablo).
 func ProblemBubbleMode(p *Problem) BubbleMode {

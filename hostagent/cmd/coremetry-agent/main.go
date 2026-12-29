@@ -128,6 +128,9 @@ func main() {
 		for _, f := range app.AuditPermissions(abs, cfg, log.New(io.Discard, "", 0), nil) {
 			fmt.Println("warning:", f.String())
 		}
+		if s := app.DescribeEvents(cfg); s != "" {
+			fmt.Fprintln(talk.out, "Windows olayları:", s)
+		}
 		// Not an error either: the agent runs without Coremetry.
 		if cfg.OpAMP != nil {
 			if err := opampclient.Check(cfg.OpAMP); err != nil {

@@ -34,6 +34,11 @@ type Record struct {
 
 	// Receivers that do not run, and why; they are tried again.
 	Receivers map[string]string `json:"receivers,omitempty"`
+
+	// NoLogs — why the central Collector does not take the Windows events,
+	// empty = nothing says it does not. Only with Config.LogsOptional: nobody
+	// asked for logs then, so it is no failure and OK, Since, Error ignore it.
+	NoLogs string `json:"no_logs,omitempty"`
 }
 
 // Path of the record under state_dir.
@@ -77,6 +82,16 @@ func (r Record) Down() (control.Component, bool) {
 	return control.Component{Status: control.ReceiversDown + strings.Join(ids, ", "), LastError: strings.Join(why, "; ")}, true
 }
 
+// Events is a refusal of the Windows events as an entry of the health report;
+// false = none is known. Healthy: everything the server was set up for is
+// sent, and an address that takes no logs is a choice made elsewhere.
+func (r Record) Events() (control.Component, bool) {
+	if r.NoLogs == "" {
+		return control.Component{}, false
+	}
+	return control.Component{Healthy: true, Status: control.EventsRefused + r.NoLogs, Start: r.Started}, true
+}
+
 // recorder keeps the record of one Collector process.
 type recorder struct {
 	path string
@@ -112,6 +127,16 @@ func (d *recorder) note(err error) {
 		}
 	}
 	if changed || now.Sub(d.saved) >= saveEvery {
+		_ = d.save() // the next answer tries again
+	}
+}
+
+// logs notes whether the Windows events are taken; "" = they are.
+func (d *recorder) logs(why string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.r.NoLogs != why {
+		d.r.NoLogs = why
 		_ = d.save() // the next answer tries again
 	}
 }

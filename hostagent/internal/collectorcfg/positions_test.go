@@ -31,7 +31,7 @@ func TestStalePositions(t *testing.T) {
 		{"back from collector.path or an older agent", render(sample, here), now, both},
 		{"to collector.path", now, render(sample, here), nil},
 		{"System was switched off", render(builtIn, here, "Application"), now, both[1:]},
-		{"System is switched off", now, render(builtIn, here, "Application"), nil},
+		{"System is switched off", now, render(builtIn, here, "Application"), []string{EventsReceiver}}, // its selected events are read from then on
 		{"cloned, new id", render(builtIn, Host{Name: "APP-01", ID: "guid-0"}), now, both},
 		{"cloned, same id", render(builtIn, Host{Name: "TEMPLATE", ID: "guid-1"}), now, both},
 		{"id not readable this time", now, render(builtIn, Host{Name: "app-01"}), nil},

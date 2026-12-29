@@ -107,6 +107,7 @@ var problemSourceRules = []srcRule{
 	{Family: SrcFamilyRuntime, Prefix: "runtime:"},
 	{Family: SrcFamilyRuntime, Exact: RuleHostDisk},
 	{Family: SrcFamilyRuntime, Exact: RuleHostService},
+	{Family: SrcFamilyRuntime, Exact: RuleIISPool},
 	{Family: SrcFamilyMonitor, Prefix: "monitor:"},
 	{Family: SrcFamilySelf, Prefix: "self-"},
 	{Family: SrcFamilySLO, Prefix: "slo:"},

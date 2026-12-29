@@ -106,6 +106,13 @@ func stdGoldenMatrix() []stdGoldenRow {
 	ap("host-service", hs, StdFacts{Now: now})
 	hs.ID, hs.Value, hs.Threshold = HostServiceProblemID(HostServiceFleet, "OrdersSvc"), 37, 37
 	ap("host-service-fleet", hs, StdFacts{Now: now})
+	pool := p(RuleIISPool, "IIS uygulama havuzu durdu", IISPoolStoppedMetric, 1, 1, "")
+	pool.ID = IISPoolProblemID("web-01", "Demo Web")
+	ap("iis-pool", pool, StdFacts{Now: now})
+	pool.Metric, pool.Value, pool.Threshold = IISPoolCrashesMetric, 4, 4
+	ap("iis-pool-crashes", pool, StdFacts{Now: now})
+	pool.ID, pool.Value, pool.Threshold = IISPoolProblemID(IISPoolFleet, "Demo Web"), 37, 37
+	ap("iis-pool-fleet", pool, StdFacts{Now: now})
 	mon := p("monitor:m2", "", "", 0, 0, "")
 	ap("monitor-noname", mon, StdFacts{Now: now})
 	for _, id := range []string{"self-ingest-stall", "self-spool-depth", "self-disk-eta", "self-channel-broken:c", "self-volume-spike", "self-other"} {
@@ -285,7 +292,8 @@ func TestProblemStandardMessages(t *testing.T) {
 		fx = append(fx, stdMsgFixture{Field: field, TR: tr, Msg: m})
 	}
 	for _, s := range stdGoldenStds {
-		free := s.Kind == "incident" || (s.Kind == "anomaly_auto" && s.HeadlineMsg == nil)
+		// iis_pool: katalog anahtarı arayüzde henüz yok (iisPoolHeadline).
+		free := s.Kind == "incident" || s.Kind == "iis_pool" || (s.Kind == "anomaly_auto" && s.HeadlineMsg == nil)
 		if s.HeadlineMsg == nil && !free {
 			t.Errorf("%s: manşet anahtarı yok (%q)", s.Kind, s.Headline)
 		}
