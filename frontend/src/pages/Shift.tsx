@@ -1,3 +1,4 @@
+import { enTerms } from '@/lib/enTerms';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -253,7 +254,7 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
   return (
     <div style={{ marginBottom: 22 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', color: 'var(--text2)' }}>{title}</span>
+        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', color: 'var(--text2)' }}>{enTerms(title)}</span>
         {sub && <span style={{ fontSize: 10.5, color: 'var(--text3)' }}>{sub}</span>}
       </div>
       {children}

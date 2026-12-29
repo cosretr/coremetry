@@ -331,7 +331,7 @@ export function DropsPanel({ drops }: { drops: SystemStats['drops'] }) {
                 padding: 12, border: '1px solid var(--border)',
                 borderRadius: 6, background: 'var(--bg2)',
               }}>
-                <div style={{
+                <div lang="en" style={{
                   fontSize: 10, color: 'var(--text3)',
                   textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600,
                 }}>{s.label}</div>

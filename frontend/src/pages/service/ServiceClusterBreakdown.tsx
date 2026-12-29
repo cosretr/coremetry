@@ -122,7 +122,7 @@ export function ServiceClusterBreakdown({ service, range }: {
     switch (id) {
       case 'cluster': return (
         <td key={id}>
-          <Link to={`/services?cluster=${encodeURIComponent(c.cluster)}`} className="mono cluster-name"
+          <Link to={`/services?cluster=${encodeURIComponent(c.cluster)}`} lang="en" className="mono cluster-name"
                 title={`Filter /services to cluster ${c.cluster}`}>
             {c.cluster}
           </Link>

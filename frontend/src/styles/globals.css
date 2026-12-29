@@ -1143,7 +1143,7 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; } /* v0.10.93
    Dashboard/ServiceCharts/Explore çağırıyor — ama problem detayına bir
    sparkline eklendiği gün grafik adımı sessizce yanlış hesaplanır.
    Gizlenen liste artık id yerine sınıf taşıyor; stil bit bit aynı. */
-#content, .page-body { flex: 1; padding: 14px 24px 40px; overflow: auto; min-height: 0; }
+#content, .page-body { flex: 1; padding: 14px 24px 72px; overflow: auto; min-height: 0; } /* alt pay: CoSRE düğmesi son satırı örtmesin */
 
 /* Controls */
 .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
@@ -2705,7 +2705,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
 /* Operatör: detay açılınca span satırı küçülüyordu. Saran satırda alt sınır kabın
    tamamına uygulanır, ilk çizgi içerik boyuna düşer; sınır ad hücresinde de durur. */
 .wf-row > .wf-row-name { min-height: var(--wf-row-h); }
-.wf-row-detail { flex: 0 0 100%; cursor: default; border-top: 1px solid var(--divider); border-left: 3px solid var(--accent); background: var(--bg2); padding: var(--sp-4) var(--sp-5) var(--sp-5) var(--sp-6); }
+.wf-row-detail { flex: 0 0 100%; min-width: 0; cursor: default; border-top: 1px solid var(--divider); border-left: 3px solid var(--accent); background: var(--bg2); padding: var(--sp-4) var(--sp-5) var(--sp-5) var(--sp-6); }
 .wf-row-detail .kiosk-span { border: 0; border-radius: 0; background: transparent; padding: 0; }
 /* v0.10.1889 (Log Search 3.6) — birleşik görünüm: span satırının altında o span'in logları. */
 .wf-row.wf-has-logs { flex-wrap: wrap; }
@@ -3110,15 +3110,16 @@ body.cm-col-resizing { cursor: col-resize; user-select: none; }
            ├ kontroller / sekme şeridi   (kendi boyunda)
            └ `.tc-split` flex:1 + min-height:0   ← kalan yükseklik
                └ `.tc-side` (ızgara hücresi, stretch)
-                   └ `.tc-wf` flex:1 + min-height:0 + overflow:auto
+                   └ `.tc-wf` (subgrid 1fr satırı) min-height:0 + overflow:auto
 
    `min-height: 100%` (height DEĞİL) bilinçli: "Aligned diff" sekmesi normal
    akışta kalıyor ve tablo uzadığında kabuk büyüyüp `#content` kaydırmalı.
    `height: 100%` olsaydı o dal kabından taşardı. */
 .tc-fill { display: flex; flex-direction: column; min-height: 100%; }
-.tc-split { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
-.tc-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
-.tc-wf { flex: 1; min-height: 0; overflow: auto;
+/* Başlık satırı iki tarafta ortak (subgrid): uzun başlık karşı şelaleyi kaydırmaz. */
+.tc-split { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+.tc-side { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 8px; min-width: 0; min-height: 0; }
+.tc-wf { min-height: 0; overflow: auto;
          border: 1px solid var(--border); border-radius: var(--radius-sm); }
 
 /* KV table — fixed layout so the value cell can never push the table
@@ -4700,7 +4701,7 @@ td > .cell-actions.end { justify-content: flex-end; }
    kolonuna, `align-self` ile. */
 .sys-layout { display: flex; gap: 28px; align-items: flex-start; min-height: 100%; }
 .sys-subnav {
-  flex: 0 0 188px; position: sticky; top: 12px;
+  flex: 0 0 188px; position: sticky; top: 0;
   display: flex; flex-direction: column; gap: 2px;
   padding: 8px; background: transparent;
   border: 0; border-radius: var(--radius); box-shadow: none;
@@ -5142,6 +5143,10 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .kiosk-span .ps-kv td { padding: 2px 0; }
 .kiosk-span .ps-kv td:first-child { width: 1%; min-width: 0; max-width: none; white-space: nowrap; padding-right: var(--sp-8); color: var(--text2); }
 .kiosk-span .ps-kv td:last-child { color: var(--text); }
+/* Telefonda uzun anahtar satırı kutudan taşırmasın: anahtar kırılır. */
+@media (max-width: 640px) {
+  .kiosk-span .ps-kv td:first-child, .span-panel-inline .ps-kv td:first-child { width: 45%; white-space: normal; overflow-wrap: anywhere; padding-right: var(--sp-4); }
+}
 .kiosk-span__num { color: var(--info); }
 /* v0.10.1955 — span detayında renkli SQL bloğu (coremetry/SqlCode) öznitelik kolonlarının üstünde. */
 .kiosk-span__sql { margin: 0 0 var(--sp-5); }
@@ -5152,7 +5157,7 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 /* v0.10.686 (operatör: "Tempo'da attribute sütunlarının çevresinde hafif
    çerçeve var") — iki sütun kutulu: ince kenarlık, küçük yarıçap, iç dolgu. */
 .kiosk-span__cols > div { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--sp-3) var(--sp-4); min-width: 0; }
-.kiosk-span__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: var(--sp-6); }
+.kiosk-span__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--sp-6); }
 .kiosk-span__col-title { font-size: var(--fs-md); font-weight: 700; color: var(--text); margin-bottom: var(--sp-3); }
 .kiosk-span__empty { color: var(--text3); font-size: var(--fs-sm); }
 .kiosk-span__exc { font-size: var(--fs-sm); margin-bottom: var(--sp-3); }
@@ -5334,6 +5339,10 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 @media (max-width: 1280px) {
   #topbar .ctx-field > .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #topbar .tb-search-kbd { display: none; }
+  /* Daralan arama kutusu; kapsam seçicileri taban genişliğini korur. */
+  #topbar .tb-search { min-width: 40px; padding: 0 12px; }
+  #topbar .context-bar, #topbar .ctx-field { flex-shrink: 0; }
+  #topbar .rp-select { width: 92px; }
 }
 
 /* ── ≤1024px: tablet ───────────────────────────────────────────────── */
@@ -5363,7 +5372,6 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 
   /* Üst çubuk: arama simgeye iner, seçiciler küçülmez. */
   #topbar .tb-search-ph { display: none; }
-  #topbar .ctx-field { flex-shrink: 0; }
   #topbar .rp-select { width: 60px; }
   #topbar .tb-search { flex: 0 0 36px; width: 36px; height: 36px; padding: 0; justify-content: center; }
 }
@@ -5388,7 +5396,7 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
      gerektiriyor, yani telefonda öğretecek bir şey yok — yalnız yer
      yiyorlardı. Davranış değişmiyor. */
   .tb-search-kbd { display: none; }
-  #content, .page-body { padding: 14px 16px 32px; }
+  #content, .page-body { padding: 14px 16px 72px; }
 
   /* D2.6 (M2) — topbar bütçesi 390px'te 322px, tüketim ≈434px ve
      tüketicilerin hepsi `flex-shrink: 0`. Tek ezilebilen eleman `h1`
@@ -5595,7 +5603,7 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
      İç içe kaydırma (kutu başına `max-height`) BİLEREK seçilmedi:
      dokunmatik cihazda iç kaydırma ekseni sayfa eksenini yutuyor. */
   .tc-fill { min-height: 0; }
-  .tc-split { flex: none; grid-auto-rows: auto; }
+  .tc-split { flex: none; grid-template-rows: none; }
 
   /* Panel açıkken alt tepsi (55vh) şelalenin son satırlarını örtüyor.
      `:has()` panelin VARLIĞINI okuyor — panel yalnız açıkken render
@@ -5997,6 +6005,8 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .lp-row td.num { position: relative; }
 .lp-bar { position: absolute; right: 6px; top: 6px; bottom: 6px; background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 2px; pointer-events: none; }
 /* v0.10.1897 (Log Search 4.4) — Desenler "Karşılaştır:" etiketi */
+.lp-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin-bottom: var(--sp-3); }
+.lp-info { order: 1; flex: 1 0 100%; font-size: var(--fs-xs); color: var(--text3); } /* bilgi denetimlerin altında, tam genişlikte */
 .lp-cmp-label { font-size: var(--fs-xs); color: var(--text3); }
 /* v0.10.933 (T2) — `.lp-row:hover td` kalktı: sorgusu olan satır role=button
    taşır ve ortak `tbody tr[role="button"]:hover` bg2'sini alır; sorgusuz
@@ -6667,6 +6677,7 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
 .ld-saved-empty { padding: var(--sp-2) var(--sp-3); color: var(--text3); font-style: italic; }
 .ld-saved-row { display: flex; align-items: center; gap: var(--sp-1); }
 .ld-saved-row > .ld-saved-apply { flex: 1; min-width: 0; }
+.ld-saved-name { display: inline-block; max-width: calc(100% - 32px); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ld-saved-row > .ld-saved-del { flex: 0 0 auto; width: auto; }
 .ld-saved-apply .kbd { margin-left: var(--sp-3); }
 .ld-saved-share { display: flex; align-items: center; gap: var(--sp-2); color: var(--text2); }

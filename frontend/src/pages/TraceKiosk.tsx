@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui';
 import { CopyButton } from '@/components/CopyButton';
-import { SvcBadge } from '@/components/traces/shared';
+import { SvcBadge, svcColorIn, useTraceSvcColors } from '@/components/traces/shared';
 import { TraceWaterfall } from '@/components/TraceWaterfall';
 import { TraceLogsPanel } from './trace/TraceLogsPanel';
 import { KioskSpanPanel } from './trace/KioskSpanPanel'; // v0.10.681 — alt span detayı
@@ -57,6 +57,7 @@ export function TraceKiosk() {
   const bundle = bundleQ.data;
   const spans = useMemo(() => bundle?.spans ?? [], [bundle]);
   const analysis = bundle?.analysis;
+  const svcColors = useTraceSvcColors(spans, analysis?.services); // hap, şelale ve panel aynı harita
   const root = useMemo(() => pickRootSpan(spans, analysis), [spans, analysis]);
   // v0.10.681 — seçili span'in alt paneli (Tempo düzeni); Esc kapatır.
   const selectedSpan = useMemo(
@@ -159,7 +160,7 @@ export function TraceKiosk() {
           title={t('ui.t.openTraceSLogs', lang)}>≡ Logs ↗</a>
       </div>
       <div className="trace-kiosk__head">
-        {root && <SvcBadge name={root.serviceName} />}
+        {root && <SvcBadge name={root.serviceName} color={svcColorIn(svcColors, root.serviceName)} />}
         <span className="trace-kiosk__title" title={root ? displaySpanName(root) : id}>
           {root ? displaySpanName(root) : 'Trace'}
         </span>
@@ -192,6 +193,7 @@ export function TraceKiosk() {
         selectedId={selectedId}
         onSelect={id => setSelectedId(prev => toggleSpanSelection(prev, id))} // v0.10.685 — tekrar tık kapatır
         analysis={analysis}
+        svcColors={svcColors}
         revealSpanId={revealSpanId}
         logSignals={logSignals}
         renderDetail={id => (selectedSpan && selectedSpan.spanId === id ? (
@@ -199,6 +201,7 @@ export function TraceKiosk() {
              altında değil (operatör düzeltmesi). */
           <KioskSpanPanel
             span={selectedSpan}
+            svcColor={svcColorIn(svcColors, selectedSpan.serviceName)}
             traceStartNs={Number.isFinite(minT) ? minT : selectedSpan.startTime}
             logs={logsState.logs ?? []}
             eventRows={eventRows}

@@ -13,6 +13,7 @@
 // (aynı değerler, token'lar); kullanılmayan `Field.flex` /
 // `SettingsSection.maxWidth` prop'ları düştü. Davranış (rol / aria-live,
 // okuma kapısı) aynı.
+import { enTerms } from '@/lib/enTerms';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { QueryError } from '@/components/QueryError';
 
@@ -69,9 +70,10 @@ export function ConfigStatusBanner({ label, children, aside }: {
 
 // ── shared form atoms (LDAP tab — kept alongside the rest of the
 //    Settings shared primitives during the split).
-export function SectionTitle({ children }: { children: ReactNode }) {
+// `lang`: başlık sayfanın dilinde değilse (büyük harfe çevirme dile bakar: i → İ).
+export function SectionTitle({ children, lang }: { children: ReactNode; lang?: 'en' }) {
   return (
-    <div className="mt-4 mb-2 text-[12px] font-semibold tracking-[0.5px] text-(--text2) uppercase">{children}</div>
+    <div lang={lang} className="mt-4 mb-2 text-[12px] font-semibold tracking-[0.5px] text-(--text2) uppercase">{enTerms(children)}</div>
   );
 }
 

@@ -477,7 +477,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                   // parçası; cluster detayı yanındaki ↗ linkte.
                   <td key="cluster" className="mono" title={!canOpen ? undefined : t(sel ? 'svcinfra.podsHide' : 'svcinfra.podsShow', lang)}>
                     {canOpen && <span className="pods-caret" aria-hidden="true">{sel ? '▾' : '▸'}</span>}
-                    <span className="cluster-name">{r.cluster}</span>
+                    <span lang="en" className="cluster-name">{r.cluster}</span>
                     <span onClick={e => e.stopPropagation()}>
                       {' '}<EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }}
                         className="infra-where-open" title={t('svcinfra.clusterDetail', lang)} aria-label={tf('svcinfra.clusterDetailAria', lang, { c: r.cluster })}>↗</EntityLink>

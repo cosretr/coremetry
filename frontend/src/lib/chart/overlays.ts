@@ -170,11 +170,17 @@ export function drawThresholds(
     // Sağ kenarda etiket.
     if (th.label) {
       ctx.setLineDash([]);
-      const labelW = ctx.measureText(th.label).width;
-      ctx.fillText(th.label, u.bbox.left + u.bbox.width - labelW - 4, y - 4);
+      const text = fitLabel(th.label, u.bbox.width - 8, s => ctx.measureText(s).width);
+      ctx.fillText(text, u.bbox.left + u.bbox.width - ctx.measureText(text).width - 4, thresholdLabelY(y, u.bbox.top));
     }
   }
   ctx.restore();
+}
+
+// thresholdLabelY — SAF: etiket çizginin üstünde; tepede yer yoksa altında.
+const LABEL_H = 12;
+export function thresholdLabelY(y: number, top: number): number {
+  return y - 4 - LABEL_H < top ? y + LABEL_H : y - 4;
 }
 
 // Bölge görseli (mockup chart-parity-mock.html): tüm yükseklikte %7 gölge +

@@ -7,10 +7,10 @@ import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type Da
 import { Button } from '@/components/shadcn/button';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { fmtNum, tsLong, rowClickHandlers } from '@/lib/utils';
-import { fmtSmart } from '@/lib/chartFmt';
 import { t, tf, useLang } from '@/lib/i18n';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { TraceRow } from '@/lib/types';
+import { DurationBar } from '@/components/traces/shared';
 import { traceHref } from '@/lib/traceHref';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.1105 — paylaşılan Link-tıkı kesici
 import { IconButton } from '@/components/ui/IconButton';
@@ -151,8 +151,7 @@ export function TracesResult({
                   </span>
                 </td>
                 <td className="num">
-                  <span className="xp-bar" aria-hidden="true"><i style={{ width: `${longest > 0 ? Math.max(2, (r.durationMs / longest) * 100) : 0}%` }} /></span>{' '}
-                  {fmtSmart(r.durationMs, 'ms')}
+                  <DurationBar ms={r.durationMs} err={r.hasError} max={longest} />
                 </td>
                 <td className="num">{fmtNum(r.spanCount)}</td>
                 <td>

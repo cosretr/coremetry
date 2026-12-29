@@ -256,7 +256,8 @@ describe('Rollouts Canlı — v2 kaynağı (P2.3)', () => {
 // ismi gibi yazsın. Traces sayfasındaki farklı renkler güzeldi." Sözleşme:
 // hücre Traces Service kolonunun PAYLAŞILAN hapını (SvcBadge — aynı hash →
 // aynı renk) gerçek <Link> olarak basar; `.sec` yok. Toplu top-N ve çekmece
-// servis hücresi de aynı hap.
+// servis hücresi de aynı hap. 2026-12-29 (S20): Canlı tablonun Workload
+// hücresi düz bağlantı oldu; ada göre renk geri almayı gizliyordu.
 describe('Rollouts — workload hücresi servis hapı (v0.10.1328)', () => {
   const liveTable = (el: HTMLElement) => el.querySelector('.table-wrap table')!;
   const refStyle = (name: string): string => {
@@ -268,7 +269,7 @@ describe('Rollouts — workload hücresi servis hapı (v0.10.1328)', () => {
     return s;
   };
 
-  it('Canlı: Workload hücresi SvcBadge stilinde gerçek link, kutu (.sec) değil; title tam bağlam', () => {
+  it('Canlı: Workload hücresi renksiz düz link, kutu (.sec) değil; title tam bağlam', () => {
     h.list = { data: LIST, isPending: false, error: null };
     const el = mount('/rollouts');
     const row = dataRows(liveTable(el))[0];
@@ -276,8 +277,8 @@ describe('Rollouts — workload hücresi servis hapı (v0.10.1328)', () => {
     expect(a, 'workload linki çizilmedi').toBeTruthy();
     expect(a.classList.contains('sec')).toBe(false);
     expect(a.getAttribute('href')).toBeTruthy();
-    expect(a.getAttribute('style')).toBe(refStyle('checkout'));
-    expect(a.style.color).not.toBe('');
+    expect(a.style.color).toBe('');
+    expect(a.style.background).toBe('');
     // v0.10.1420 — title bağlamla başlar, ardından hedefi söyler (servis / entity yedeği).
     expect(a.title.split('\n')[0]).toBe('prod-east / shop / checkout');
     expect(a.closest('td')!.title).toBe('prod-east / shop / checkout');
@@ -295,7 +296,8 @@ describe('Rollouts — workload hücresi servis hapı (v0.10.1328)', () => {
     const src = readFileSync(resolve(__dirname, './Rollouts.tsx'), 'utf8');
     expect(src).not.toContain('className="sec">{r.workload}');
     // v0.10.1420 — birincil tık satırın servisi; eşleşme yoksa entity (wlHref).
-    expect(src).toContain('<SvcBadge name={r.workload} to={r.service ? serviceHref(r.service, { range }) : wlHref}');
+    expect(src).toContain("to={{ kind: 'service', name: r.service, opts: { range } }}");
+    expect(src).toContain('<Link className="dt-trunc" to={wlHref}');
     const drawer = readFileSync(resolve(__dirname, '../components/RolloutDrawer.tsx'), 'utf8');
     expect(drawer).not.toContain('className="sec">{s.service}');
     expect(drawer).toContain('<SvcBadge name={s.service} to={serviceHref(');

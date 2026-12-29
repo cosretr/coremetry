@@ -28,7 +28,8 @@ describe('rolloutRow', () => {
     expect(upsertRollouts(rows, [])).toBe(rows);
   });
   it('durum tonu + süre + kısa revizyon + imaj diff', () => {
-    expect(statusTone('completed')).toBe('success');
+    expect(statusTone('completed')).toBe('neutral'); // S20 — renk yalnız geri alma / takılmada
+    expect(statusTone('in_progress')).toBe('neutral');
     expect(statusTone('rolled_back')).toBe('danger');
     expect(statusTone('stalled')).toBe('warning');
     expect(statusTone('x')).toBe('neutral');
@@ -147,6 +148,7 @@ describe('v2 satırı (v0.10.984)', () => {
     expect(rolloutChangeKind(v2row)).toBe('rollback');
     expect(changeKindLabel('rollback')).toBe('Rollback');
     expect(changeKindTone('rollback')).toBe('warning');
+    expect(changeKindTone('deployment')).toBe('neutral');
     expect(rolloutChangeKind({ ...v2row, changeType: 'rollout' })).toBe('deployment');
     expect(rolloutChangeKind({ ...v2row, changeType: 'config' })).toBe('config');
     expect(rolloutChangeKind({ ...v2row, changeType: 'initial' })).toBe('initial');

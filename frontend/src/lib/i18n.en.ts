@@ -8715,7 +8715,7 @@ export const EN: Record<string, string> = {
   "savedV.label": "Saved:",
   "savedV.revert": "Revert to saved filter",
   "envPick.all": "All environments",
-  "envPick.off": "env not applied",
+  "envPick.off": "no env",
   "envPick.aria": "Environment filter",
   "envPick.more": "… +{n} more — type to search",
   "envPick.inert": "This page does not apply the environment filter — the data below covers ALL environments.\n",

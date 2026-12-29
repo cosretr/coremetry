@@ -27,7 +27,7 @@ export function ClusterChips({ clusters }: { clusters?: string[] }) {
       {clusters.map(c => (
         <Link key={c} to={`/services?cluster=${encodeURIComponent(c)}`}
           title={`Show /services scoped to ${c}`}
-          className="cluster-name"
+          lang="en" className="cluster-name"
           style={{
             fontSize: 10, padding: '1px 6px', borderRadius: 3, fontWeight: 600,
             fontFamily: 'var(--font-mono)',

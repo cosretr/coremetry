@@ -44,8 +44,7 @@ export type RolloutTone = 'info' | 'success' | 'danger' | 'warning' | 'neutral';
 
 export function statusTone(status: string): RolloutTone {
   switch (status) {
-    case 'in_progress': return 'info';
-    case 'completed': return 'success';
+    // renk yalnız geri alma ve takılmada; sürüyor / tamamlandı nötr
     case 'rolled_back': return 'danger';
     case 'superseded': return 'neutral';
     case 'stalled': return 'warning';
@@ -113,8 +112,6 @@ export function changeKindTitle(k: RolloutChangeKind, lang: Lang = 'tr'): string
 }
 export function changeKindTone(k: RolloutChangeKind): RolloutTone {
   switch (k) {
-    case 'deployment': return 'info';
-    case 'config': return 'neutral';
     case 'rollback': return 'warning'; // renk yalnız sapmada: geri dönüş sapmadır
     default: return 'neutral';
   }

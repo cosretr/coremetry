@@ -9,6 +9,7 @@ import { EntityViewGate } from './components/coremetry/EntityViewGate';
 import { PerfMeter } from './components/perf/PerfMeter';
 import { usePrefetchOnHover, prefetchRoute } from './lib/perf/routePrefetch';
 import { INCIDENTS_RETIRED_HOME } from './lib/incidentsRetired'; // v0.10.1828
+import { useDocumentLang } from './lib/i18n';
 import { AnomaliesListRedirect } from './components/AnomaliesListRedirect'; // v0.10.2481
 
 // All route components are code-split via React.lazy so the
@@ -154,6 +155,9 @@ function HomeRedirect() {
   return <Navigate to="/services" replace />;
 }
 
+// <html lang> çizilen dili izler (Türkçe büyük harf, ekran okuyucu).
+function DocumentLang() { useDocumentLang(); return null; }
+
 export default function App() {
   // Intent-prefetch: warm a route's code-split chunk when the operator hovers
   // any internal link (one delegated listener; no nav markup touched). v0.8.6.
@@ -173,6 +177,7 @@ export default function App() {
     <ConfirmGate>
     <AuthProvider>
       <PerfMeter />
+      <DocumentLang />
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/"               element={<HomeRedirect />} />

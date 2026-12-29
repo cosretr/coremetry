@@ -484,13 +484,14 @@ function Inner() {
                 }}
                 style={{ width: 220 }} />
               <AddPanelMenu onAdd={addPanel} />
-              <span style={{ marginLeft: 'auto' }} />
+              <span className="pc-actions">
               <Button variant="secondary" onClick={undoLast} disabled={undo.past.length === 0}
                 title={undo.past.length ? tf('ui.g.undoTheLastChangeSteps', lang, { a: undo.past.length }) : t('ui.g.nothingToUndo', lang)}>
                 {t('acd.undo', lang)}
               </Button>
               <Button variant="secondary" onClick={cancel}>Cancel</Button>
               <Button variant="primary" onClick={save} loading={busy}>Save</Button>
+              </span>
             </>
           ) : (
             <>
@@ -964,7 +965,7 @@ function PanelCard({
         opacity: 1,
         transition: 'border-color 0.1s',
       }}>
-      <div className="row-between" style={{
+      <div className="row row-between" style={{
         marginBottom: 6, fontSize: 12, color: 'var(--text2)',
       }}>
         <span className="row gap-2" style={{ minWidth: 0 }}>

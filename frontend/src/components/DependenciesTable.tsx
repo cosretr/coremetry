@@ -905,7 +905,7 @@ export function DependenciesTable({
                         {r.source === 'receiver'
                           ? <span style={{ color: 'var(--text3)', fontSize: 11 }}
                               title={t('deps.receiverNoTrend', lang)}>—</span>
-                          : <TrendCell trend={trendFor(r)} loading={trends === undefined} capped={trendsCapped} />}
+                          : <TrendCell kind={kind} trend={trendFor(r)} loading={trends === undefined} capped={trendsCapped} />}
                       </td>
                         );
                         case 'callers': return (
@@ -1115,7 +1115,8 @@ function LatencyCell({ v, row, delta }: {
 // latest-bucket gauge (curP99Ms tinted by threshold; the err
 // chip only shows when curErrorRate > 0). A missing trend (no
 // join / failed / still loading) renders a muted '—'.
-function TrendCell({ trend, loading, capped = false }: {
+function TrendCell({ kind, trend, loading, capped = false }: {
+  kind: 'db' | 'queue';
   trend: DBTrend | undefined;
   loading: boolean;
   /** 2026-12-18 (tur 2) — trend okuması tavana dayandı. */

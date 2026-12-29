@@ -33,8 +33,9 @@
 [data-sade-shell] #topbar .theme-toggle.tt-text { font-size: 12px; letter-spacing: 0; }
 
 @media (max-width: 1280px) {
-  [data-sade-shell] #topbar .env-pick-wrap { width: 156px; }
+  [data-sade-shell] #topbar .env-pick-wrap { width: 136px; }
   [data-sade-shell] #topbar .env-pick-wrap input { padding: 0 20px 0 14px; }
+  [data-sade-shell] #topbar .ctx-field > select { width: 118px; }
   [data-sade-shell] #topbar :is(.rp-select, .ctx-field > select) { text-overflow: ellipsis; }
 }
 [data-sade-shell] #topbar .trp-btn { white-space: nowrap; }
