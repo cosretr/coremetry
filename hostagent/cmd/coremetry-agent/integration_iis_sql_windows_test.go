@@ -107,10 +107,23 @@ func (w *iisIT) startSQL() {
 			return
 		}
 		if time.Since(start) > 4*time.Minute {
-			w.t.Fatalf("no database: %d %.3000s", status, body)
+			w.t.Errorf("no database: %d %.3000s", status, body)
+			w.t.Fatalf("SQL Server:\n%s", sqlLogs())
 		}
 		time.Sleep(5 * time.Second)
 	}
+}
+
+// sqlLogs — why it did not start. The logs are in the profile of LocalSystem;
+// the web page only says that the process failed.
+func sqlLogs() string {
+	out, _ := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `
+$d = "$env:windir\System32\config\systemprofile\AppData\Local\Microsoft\Microsoft SQL Server Local DB\Instances\MSSQLLocalDB"
+Get-ChildItem $d -ErrorAction SilentlyContinue | Format-Table Name, Length, LastWriteTime | Out-String -Width 200
+Get-ChildItem "$d\error*.log" -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+Get-Process sqlservr -ErrorAction SilentlyContinue | Format-Table Id, StartTime, WorkingSet64 | Out-String
+Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='SQLLocalDB*','MSSQL*','Application Error'} -MaxEvents 25 -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Id, Message | Out-String -Width 400`).CombinedOutput()
+	return string(out)
 }
 
 // sqlStep is one span of the SQL application; all is every value in it and its
