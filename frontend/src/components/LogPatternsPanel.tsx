@@ -205,7 +205,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
      (açılan) satırda. */
   return (
     <div className={embedded ? 'card lp-panel lp-embedded' : 'card lp-panel'} style={embedded ? undefined : { padding: '10px 12px', marginBottom: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+      <div className="lp-bar-row">
         {!embedded && (
           <TabStrip ariaLabel={t('logs.x.patternsPanel', lang)} value={tab} onChange={switchTab} tabs={[
             { key: 'patterns', label: t('logs.x.patterns', lang), title: t('logs.x.patternsTitle', lang) },
@@ -224,7 +224,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
             {t('logs.x.prevWindow', lang)}
           </Button>
         )}
-        <span style={{ fontSize: 11, color: 'var(--text3)' }}>
+        <span className="lp-info">
           {/* v0.10.954 — hata anında bayat örnek/toplam sayıları güncel gibi sunulmaz. */}
           {tab === 'patterns' && compare ? null : tab === 'patterns' ? (d && !q.isError ? (
             <>

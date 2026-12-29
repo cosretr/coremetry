@@ -13,6 +13,9 @@ import { HTTP_ROUTE_METRICS, COMPARATORS, SEVERITIES, WINDOWS, httpRouteUnit } f
 import { defaultRouteRuleName, defaultRouteThreshold } from './routeAlert';
 import { t as tt, useLang, tf } from '@/lib/i18n';
 
+// Izgara hücresini doldur: kendi genişliğinde kutu komşunun üstüne taşıyordu.
+const FULL = { width: '100%', minWidth: 0 };
+
 export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'http_route_p95_ms' }: {
   open: boolean; onClose: () => void;
   target: { service: string; route: string };
@@ -53,25 +56,25 @@ export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'h
         <Field label={tt('ui.t.ruleName', lang)}><input value={name} onChange={e => setName(e.target.value)} style={{ width: '100%' }} /></Field>
         <div className="grid-3" style={{ display: 'grid', gap: 10 }}>
           <Field label={tt('ui.t.measure', lang)}>
-            <select value={metric} onChange={e => { setMetric(e.target.value); setThreshold(defaultRouteThreshold(e.target.value)); setName(defaultRouteRuleName(target, e.target.value)); }}>
+            <select style={FULL} value={metric} onChange={e => { setMetric(e.target.value); setThreshold(defaultRouteThreshold(e.target.value)); setName(defaultRouteRuleName(target, e.target.value)); }}>
               {HTTP_ROUTE_METRICS.map(m => <option key={m.v} value={m.v}>{m.label}</option>)}
             </select>
           </Field>
           <Field label={tt('ui.t.comparison', lang)}>
-            <select value={comparator} onChange={e => setComparator(e.target.value)}>
+            <select style={FULL} value={comparator} onChange={e => setComparator(e.target.value)}>
               {COMPARATORS.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </Field>
-          <Field label={tf('ui.g.threshold3', lang, { a: unit })}><input type="number" min={0.01} step={unit === 'ms' ? 50 : 0.5} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
+          <Field label={tf('ui.g.threshold3', lang, { a: unit })}><input style={FULL} type="number" min={0.01} step={unit === 'ms' ? 50 : 0.5} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
           <Field label={tt('alertsP.col.window', lang)}>
-            <select value={windowSec} onChange={e => setWindowSec(Number(e.target.value))}>
+            <select style={FULL} value={windowSec} onChange={e => setWindowSec(Number(e.target.value))}>
               {WINDOWS.map(w => <option key={w.v} value={w.v}>{w.label}</option>)}
             </select>
           </Field>
-          <Field label={tt('ui.t.atLeastNCalls', lang)}><input type="number" min={1} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
-          <Field label={tt('ui.t.s', lang)}><input type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
+          <Field label={tt('ui.t.atLeastNCalls', lang)}><input style={FULL} type="number" min={1} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
+          <Field label={tt('ui.t.s', lang)}><input style={FULL} type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
           <Field label={tt('ui.t.severity', lang)}>
-            <select value={severity} onChange={e => setSeverity(e.target.value)}>
+            <select style={FULL} value={severity} onChange={e => setSeverity(e.target.value)}>
               {SEVERITIES.map(sv => <option key={sv} value={sv}>{sv}</option>)}
             </select>
           </Field>

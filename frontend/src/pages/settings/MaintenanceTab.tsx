@@ -144,8 +144,8 @@ export function MaintenanceTab() {
       <div className="mb-3 text-[length:var(--fs-sm)] text-(--text2)">
         While an active window matches a problem's <code>(service, severity)</code>,
         the live channel fan-out is suppressed. Problems still open + auto-resolve
-        so the post-window review on <code>/anomalies</code> + <code>/incidents</code>
-        is intact. Service supports <code>*</code> (all), an exact name, or a
+        so the post-window review on <code>/anomalies</code> + <code>/incidents</code>{' '}
+        is intact. Service supports <code>*</code> (all), an exact name, or a{' '}
         <code>name*</code> prefix.
       </div>
       <div className="controls mb-3">

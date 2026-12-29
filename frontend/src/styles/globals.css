@@ -2383,7 +2383,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
 /* Operatör: detay açılınca span satırı küçülüyordu. Saran satırda alt sınır kabın
    tamamına uygulanır, ilk çizgi içerik boyuna düşer; sınır ad hücresinde de durur. */
 .wf-row > .wf-row-name { min-height: var(--wf-row-h); }
-.wf-row-detail { flex: 0 0 100%; cursor: default; border-top: 1px solid var(--divider); border-left: 3px solid var(--accent); background: var(--bg2); padding: var(--sp-4) var(--sp-5) var(--sp-5) var(--sp-6); }
+.wf-row-detail { flex: 0 0 100%; min-width: 0; cursor: default; border-top: 1px solid var(--divider); border-left: 3px solid var(--accent); background: var(--bg2); padding: var(--sp-4) var(--sp-5) var(--sp-5) var(--sp-6); }
 .wf-row-detail .kiosk-span { border: 0; border-radius: 0; background: transparent; padding: 0; }
 /* v0.10.1889 (Log Search 3.6) — birleşik görünüm: span satırının altında o span'in logları. */
 .wf-row.wf-has-logs { flex-wrap: wrap; }
@@ -2782,15 +2782,16 @@ body.cm-col-resizing { cursor: col-resize; user-select: none; }
            ├ kontroller / sekme şeridi   (kendi boyunda)
            └ `.tc-split` flex:1 + min-height:0   ← kalan yükseklik
                └ `.tc-side` (ızgara hücresi, stretch)
-                   └ `.tc-wf` flex:1 + min-height:0 + overflow:auto
+                   └ `.tc-wf` (subgrid 1fr satırı) min-height:0 + overflow:auto
 
    `min-height: 100%` (height DEĞİL) bilinçli: "Aligned diff" sekmesi normal
    akışta kalıyor ve tablo uzadığında kabuk büyüyüp `#content` kaydırmalı.
    `height: 100%` olsaydı o dal kabından taşardı. */
 .tc-fill { display: flex; flex-direction: column; min-height: 100%; }
-.tc-split { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
-.tc-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
-.tc-wf { flex: 1; min-height: 0; overflow: auto;
+/* Başlık satırı iki tarafta ortak (subgrid): uzun başlık karşı şelaleyi kaydırmaz. */
+.tc-split { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+.tc-side { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 8px; min-width: 0; min-height: 0; }
+.tc-wf { min-height: 0; overflow: auto;
          border: 1px solid var(--border); border-radius: var(--radius-sm); }
 
 /* KV table — fixed layout so the value cell can never push the table
@@ -4358,7 +4359,7 @@ td > .cell-actions.end { justify-content: flex-end; }
    kolonuna, `align-self` ile. */
 .sys-layout { display: flex; gap: 18px; align-items: flex-start; min-height: 100%; }
 .sys-subnav {
-  flex: 0 0 188px; position: sticky; top: 12px;
+  flex: 0 0 188px; position: sticky; top: 0;
   display: flex; flex-direction: column; gap: 2px;
   padding: 8px; background: var(--bg1);
   border: 1px solid var(--border); border-radius: var(--radius);
@@ -5214,7 +5215,7 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
      İç içe kaydırma (kutu başına `max-height`) BİLEREK seçilmedi:
      dokunmatik cihazda iç kaydırma ekseni sayfa eksenini yutuyor. */
   .tc-fill { min-height: 0; }
-  .tc-split { flex: none; grid-auto-rows: auto; }
+  .tc-split { flex: none; grid-template-rows: none; }
 
   /* Panel açıkken alt tepsi (55vh) şelalenin son satırlarını örtüyor.
      `:has()` panelin VARLIĞINI okuyor — panel yalnız açıkken render
@@ -5588,6 +5589,8 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .lp-row td.num { position: relative; }
 .lp-bar { position: absolute; right: 6px; top: 6px; bottom: 6px; background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 2px; pointer-events: none; }
 /* v0.10.1897 (Log Search 4.4) — Desenler "Karşılaştır:" etiketi */
+.lp-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin-bottom: var(--sp-3); }
+.lp-info { order: 1; flex: 1 0 100%; font-size: var(--fs-xs); color: var(--text3); } /* bilgi denetimlerin altında, tam genişlikte */
 .lp-cmp-label { font-size: var(--fs-xs); color: var(--text3); }
 /* v0.10.933 (T2) — `.lp-row:hover td` kalktı: sorgusu olan satır role=button
    taşır ve ortak `tbody tr[role="button"]:hover` bg2'sini alır; sorgusuz
@@ -6258,6 +6261,7 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
 .ld-saved-empty { padding: var(--sp-2) var(--sp-3); color: var(--text3); font-style: italic; }
 .ld-saved-row { display: flex; align-items: center; gap: var(--sp-1); }
 .ld-saved-row > .ld-saved-apply { flex: 1; min-width: 0; }
+.ld-saved-name { display: inline-block; max-width: calc(100% - 32px); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ld-saved-row > .ld-saved-del { flex: 0 0 auto; width: auto; }
 .ld-saved-apply .kbd { margin-left: var(--sp-3); }
 .ld-saved-share { display: flex; align-items: center; gap: var(--sp-2); color: var(--text2); }

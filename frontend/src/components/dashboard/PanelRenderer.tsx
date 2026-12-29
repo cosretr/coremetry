@@ -1135,7 +1135,7 @@ function GaugePanel({ cfg, range, height, dataOverride }: {
             still reads as a gauge, not a partial band. */}
         <path d={arcPath(cx, cy, radius, 180, 360)}
               fill="none"
-              stroke="var(--bg2)"
+              stroke="var(--border)"
               strokeWidth={trackW}
               strokeLinecap="butt" />
         {/* Threshold band segments — coloured zones. */}
@@ -1340,7 +1340,7 @@ function MarkdownPanel({ cfg }: { cfg: MarkdownPanelConfig }) {
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/\n/g, '<br>');
   return (
-    <div style={{ padding: 12, color: 'var(--text)', fontSize: 13, lineHeight: 1.5 }}
+    <div style={{ padding: 12, color: 'var(--text)', fontSize: 13, lineHeight: 1.5, overflowWrap: 'anywhere' }}
          dangerouslySetInnerHTML={{ __html: html }} />
   );
 }

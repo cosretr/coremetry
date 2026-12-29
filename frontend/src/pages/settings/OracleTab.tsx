@@ -214,7 +214,7 @@ export function OracleTab() {
       <p className={NOTE}>
         Bir Oracle hata tablosunu (ör. <code>&lt;ŞEMA&gt;.ERROR_LOG</code>) dış kaynak
         olarak bağlar. Satırlar <b>periyodik olarak okunur</b> (worker lideri, kalıcı
-        watermark), Coremetry'de saklanır ve ilgili trace'in Logs sekmesinde <b>oracle</b>
+        watermark), Coremetry'de saklanır ve ilgili trace'in Logs sekmesinde <b>oracle</b>{' '}
         rozetiyle görünür; hata satırları Exceptions'ta (kaynak · kod · operasyon) grup olarak
         triyaj edilir. Şema, tablo ve kolon
         adları koda gömülü değildir — hepsi buradan yönetilir. Sorgu daima{' '}
