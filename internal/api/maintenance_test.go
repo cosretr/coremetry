@@ -29,6 +29,7 @@ func TestCloseMaintenanceWindowStatus(t *testing.T) {
 	}{
 		{"kapandı", nil, 0},
 		{"yok", chstore.ErrMaintenanceWindowNotFound, http.StatusNotFound},
+		{"kural kolonu inmemiş", chstore.ErrMaintenanceRecurrenceUnavailable, http.StatusServiceUnavailable},
 		{"okuma hatası", errors.New("i/o timeout"), http.StatusInternalServerError},
 	} {
 		_, err := closeMaintenanceWindow(context.Background(), fakeMaintenanceDeleter{c.err}, "w1")
@@ -39,7 +40,7 @@ func TestCloseMaintenanceWindowStatus(t *testing.T) {
 			continue
 		}
 		rec := httptest.NewRecorder()
-		writeErr(rec, err)
+		writeMaintenanceErr(rec, err)
 		if rec.Code != c.code {
 			t.Errorf("%s: %d, want %d", c.name, rec.Code, c.code)
 		}

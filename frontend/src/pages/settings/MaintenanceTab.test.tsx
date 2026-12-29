@@ -76,6 +76,12 @@ describe('tablo', () => {
     expect(one).toContain(tsCompact(base.startAt));
     expect(one).toContain('UPCOMING');
   });
+  it('boş tablo, tekrarlayan pencerenin kendiliğinden bitmeyebileceğini söyler', async () => {
+    rows = [];
+    await render();
+    expect(host.textContent).toContain('bitiş günü olmayan tekrarlayan pencere silinene kadar sürer');
+    expect(host.textContent).not.toContain('temizlik gerekmez');
+  });
   it('okunamayan kural ve kalan açılışı olmayan pencere', async () => {
     rows = [{ ...recurring, recurrence: undefined, recurrenceError: 'bad json', active: false, nextStart: 0, nextEnd: 0 },
       { ...base, nextStart: 0, nextEnd: 0 }];

@@ -145,15 +145,20 @@ func (s *Server) createMaintenanceWindow(w http.ResponseWriter, r *http.Request)
 		mw.CreatedBy = u.Email
 	}
 	if err := s.store.UpsertMaintenanceWindow(r.Context(), mw); err != nil {
-		if errors.Is(err, chstore.ErrMaintenanceRecurrenceUnavailable) {
-			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
-			return
-		}
-		writeErr(w, err)
+		writeMaintenanceErr(w, err)
 		return
 	}
 	s.audit(r, "maintenance_window.create", "maintenance_window", mw.ID, maintenanceAuditDetails(mw))
 	writeJSON(w, maintenanceView(mw, now))
+}
+
+// writeMaintenanceErr — kural kolonu henüz inmemişse 503 (sonra denenir).
+func writeMaintenanceErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, chstore.ErrMaintenanceRecurrenceUnavailable) {
+		writeJSONError(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	writeErr(w, err)
 }
 
 // maintenanceOccurrence — önizleme satırı. Yerel metinler kuralın diliminde
@@ -201,7 +206,7 @@ func (s *Server) deleteMaintenanceWindow(w http.ResponseWriter, r *http.Request)
 	id := r.PathValue("id")
 	mw, err := closeMaintenanceWindow(r.Context(), s.store, id)
 	if err != nil {
-		writeErr(w, err) // bulunamadı → 404 ve denetime "silindi" YAZILMAZ
+		writeMaintenanceErr(w, err) // bulunamadı → 404 ve denetime "silindi" YAZILMAZ
 		return
 	}
 	s.audit(r, "maintenance_window.delete", "maintenance_window", id, maintenanceAuditDetails(mw))

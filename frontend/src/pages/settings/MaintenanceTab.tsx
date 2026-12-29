@@ -127,7 +127,7 @@ export function MaintenanceTab() {
     : {
         kind: 'empty',
         message: 'Bakım penceresi yok — planlı bir deploy öncesi etkilenen servislerde uyarıları susturmak için bir pencere tanımla. '
-          + 'Pencereler kendiliğinden sona erer, temizlik gerekmez.',
+          + 'Tek seferlik pencere kendiliğinden sona erer; bitiş günü olmayan tekrarlayan pencere silinene kadar sürer.',
       };
 
   const cell = (w: MaintenanceWindow, col: ColumnDef<MaintenanceWindow>) => {

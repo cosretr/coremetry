@@ -8,6 +8,7 @@ package chstore
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -254,7 +255,7 @@ func TestMaintenanceRecurrenceRead(t *testing.T) {
 			t.Errorf("all=%v: %q, want %q", c.all, got, c.want)
 		}
 	}
-	if !strings.Contains(qs[0], "disabled = 0 AND (end_at >= now() OR recurrence != '')") || !strings.Contains(qs[0], "ORDER BY recurrence != '' DESC, end_at ASC") {
+	if !strings.Contains(qs[0], "disabled = 0 AND (end_at >= now() OR "+maintenanceLiveRule+")") || !strings.Contains(qs[0], "ORDER BY "+maintenanceLiveRule+" DESC, end_at ASC") {
 		t.Errorf("liste sorgusu: %q", qs[0])
 	}
 	if _, err := st.DeleteMaintenanceWindow(ctx, "bozuk"); err != nil {
@@ -276,6 +277,14 @@ func (c unknownColConn) Query(ctx context.Context, q string, args ...any) (drive
 	return c.episodeFakeConn.Query(ctx, q, args...)
 }
 
+// INSERT aynı sunucuda 16 ile reddedilir.
+func (c unknownColConn) PrepareBatch(ctx context.Context, q string, opts ...driver.PrepareBatchOption) (driver.Batch, error) {
+	if strings.Contains(q, "recurrence") {
+		return nil, &proto.Exception{Code: 16, Message: "No such column recurrence in table"}
+	}
+	return c.episodeFakeConn.PrepareBatch(ctx, q, opts...)
+}
+
 func TestListMaintenanceWindowsFallsBackWhenColumnUnknown(t *testing.T) {
 	var qs []string
 	st := &Store{conn: unknownColConn{episodeFakeConn{stored: [][]any{maintenanceStored("w", time.Now())}, queries: &qs}}}
@@ -283,5 +292,74 @@ func TestListMaintenanceWindowsFallsBackWhenColumnUnknown(t *testing.T) {
 	rows, err := st.ListMaintenanceWindows(context.Background(), false)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("tek seferlik pencereler kayboldu: %v %v", rows, err)
+	}
+}
+
+// Aynı ara hâlde yazma: tek seferlik oluşturma ve kapatma çalışır; kural
+// sessizce düşürülmez, açık hata döner ve satır yazılmaz.
+func TestMaintenanceWritesWhenColumnUnknown(t *testing.T) {
+	ctx := context.Background()
+	open := maintenanceStored("w", time.Now())
+	open[4] = time.Now().Add(time.Hour).UnixNano()
+	past := maintenanceStored("w", time.Now()) // bitişi geçmiş açık satır: tekrarlayan olabilir
+	del := func(st *Store) error { _, err := st.DeleteMaintenanceWindow(ctx, "w"); return err }
+	for _, c := range []struct {
+		name   string
+		stored []any
+		do     func(*Store) error
+		want   error
+	}{
+		{"tek seferlik oluşturma", open, func(st *Store) error {
+			return st.UpsertMaintenanceWindow(ctx, MaintenanceWindow{ID: "w", StartAt: 1, EndAt: 2})
+		}, nil},
+		{"tekrarlayan oluşturma", open, func(st *Store) error {
+			return st.UpsertMaintenanceWindow(ctx, recurringWindow(t))
+		}, ErrMaintenanceRecurrenceUnavailable},
+		{"açık pencereyi kapatma", open, del, nil},
+		{"kuralı olabilecek satırı kapatma", past, del, ErrMaintenanceRecurrenceUnavailable},
+	} {
+		var qs []string
+		var app [][]any
+		st := &Store{conn: unknownColConn{episodeFakeConn{stored: [][]any{c.stored}, queries: &qs, appended: &app}}}
+		st.hasMaintenanceRecurrenceCol.Store(true)
+		if err := c.do(st); !errors.Is(err, c.want) {
+			t.Errorf("%s: err = %v, want %v", c.name, err, c.want)
+		}
+		if c.want != nil && len(app) != 0 {
+			t.Errorf("%s: satır yazıldı: %v", c.name, app)
+		}
+		if c.want == nil && (len(app) != 1 || len(app[0]) != 9) {
+			t.Errorf("%s: yazılan %v, want 9 değerli tek satır", c.name, app)
+		}
+	}
+}
+
+// Süresi dolmuş 500 kural LIMIT'i doldurup canlı pencereleri düşüremez.
+func TestMaintenanceListExpiredRulesDoNotFillLimitLiveEngine(t *testing.T) {
+	bin, err := exec.LookPath("clickhouse")
+	if err != nil {
+		t.Skip("clickhouse ikilisi yok")
+	}
+	const fixture = `CREATE TABLE maintenance_windows (id String, end_at DateTime64(9), created_at DateTime64(9), disabled UInt8, version UInt64, recurrence String) ENGINE = Memory;
+		INSERT INTO maintenance_windows SELECT concat('eski', toString(number)), now() - INTERVAL 300 DAY, now(), 0, 1, '{"freq":"daily","until":"2020-01-05"}' FROM numbers(500);
+		INSERT INTO maintenance_windows VALUES ('tek', now() + INTERVAL 1 HOUR, now(), 0, 1, ''),
+			('biten-tek', now() - INTERVAL 1 HOUR, now(), 0, 1, ''),
+			('kapalı', now() - INTERVAL 1 DAY, now(), 1, 1, '{"freq":"daily"}'),
+			('süresiz', now() - INTERVAL 1 DAY, now(), 0, 1, '{"freq":"daily"}'),
+			('uzak', now() - INTERVAL 1 DAY, now(), 0, 1, '{"freq":"daily","until":"2199-12-31"}'),
+			('dün', now() - INTERVAL 1 DAY, now(), 0, 1, concat('{"until":"', toString(toDate(now('UTC')) - 1), '"}')),
+			('bozuk-until', now() - INTERVAL 1 DAY, now(), 0, 1, '{"until":"yarın"}'),
+			('bozuk', now() - INTERVAL 1 DAY, now(), 0, 1, '{');
+	`
+	out, err := exec.Command(bin, "local", "--multiquery", "--query",
+		fixture+"SELECT id FROM maintenance_windows "+maintenanceListTail(false, true)).CombinedOutput()
+	if err != nil {
+		t.Fatalf("clickhouse local: %v\n%s", err, out)
+	}
+	got := strings.Fields(string(out))
+	slices.Sort(got)
+	want := []string{"bozuk", "bozuk-until", "dün", "süresiz", "tek", "uzak"}
+	if !slices.Equal(got, want) {
+		t.Errorf("%d satır %.200v, want %v", len(got), got, want)
 	}
 }
