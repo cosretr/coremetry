@@ -3,8 +3,8 @@
 //
 // Kurulum anahtarı KAPALIYKEN kapı yalnız klasik sayfayı döndürür: DOM düğümü,
 // istek, tembel parça eklemez (EntityViewGate.test "kapalı = aynı"). Açıkken
-// yeni sayfa tembel parçadır (features/entityTrio); App'in üst Suspense'i
-// RouteSkeleton'ı çizer.
+// yeni sayfa tembel parçadır (features/entityTrio); AppShell'deki Suspense
+// iskeleti çizer.
 //
 // Bu dosya GİRİŞ PAKETİNDE (App.tsx rota tablosu): yalnız lib/entityView + tembel import;
 // düğme / radix taşımaz (bundle-budget "ilk yükte yasak kaynak").

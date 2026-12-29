@@ -211,6 +211,10 @@ const MOBILE_BP = 640;
 // değişmiyor; yalnız o bantta ezliyoruz.
 const TABLET_BP = 1024;
 
+/** Menüdeki sayfanın ad anahtarı; menüde yoksa undefined. */
+export const navLabelKey = (path: string): string | undefined =>
+  NAV_GROUPS.flatMap(g => g.items).find(i => i.href === path)?.label;
+
 export function Sidebar() {
   const lang = useLang();
   const { pathname } = useLocation();
