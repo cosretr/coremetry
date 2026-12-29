@@ -64,19 +64,19 @@ describe('ConditionPreview', () => {
   it('taslağın servisi + metriği + penceresiyle ister, VM kaynağını gösterir', async () => {
     await render({ service: 'orders-api', metric: 'error_rate', windowSec: 600, threshold: 5, comparator: '>' });
     expect(m.calls).toEqual([{ service: 'orders-api', metric: 'error_rate', windowSec: 600 }]);
-    expect(el.textContent).toContain('kaynak: VictoriaMetrics (örneklenmemiş) · HTTP');
+    expect(el.textContent).toContain('source: VictoriaMetrics (unsampled) · HTTP');
     expect(el.textContent).toContain('would have fired 1×');
     expect(el.querySelector('[data-testid="chart"]')?.textContent).toBe('%');
   });
   it('span yedeğinde gerekçe görünür', async () => {
     m.vm = false;
     await render({ service: 'orders-api', metric: 'error_rate', windowSec: 300 });
-    expect(el.textContent).toContain('kaynak: span (örneklenmiş)');
+    expect(el.textContent).toContain('source: span (sampled)');
     expect(el.textContent).toContain('VM not used: durum kodu etiketi yok');
   });
   it('servis yoksa istek yok', async () => {
     await render({ metric: 'p99_ms' });
     expect(m.calls).toHaveLength(0);
-    expect(el.textContent).toContain('servis seçin');
+    expect(el.textContent).toContain('select a service');
   });
 });

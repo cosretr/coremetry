@@ -14,7 +14,7 @@ import { SHIFT_WINDOWS, normalizeShiftWindow, shiftWindowNs } from './shift/shif
 import type { Problem, ChangedService, ExceptionGroup } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { RenderedMarkdown } from '@/components/Markdown';
-import { useT, t, useLang } from '@/lib/i18n';
+import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -29,28 +29,28 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // paylaşılabilir link yeter). AI anlatımı inline panelde (SlowQueries
 // emsali) — tek-atış sonuç, çekmece sohbeti değil.
 
-const PROBLEM_COLS: ColumnDef<Problem>[] = [
-  { id: 'prio', label: 'Öncelik', sortValue: p => p.priority ?? 'P9', width: 80 },
-  { id: 'service', label: 'Servis', sortValue: p => p.service, width: 180 },
-  { id: 'rule', label: 'Kural', sortValue: p => p.ruleName, width: 240 },
-  { id: 'opened', label: 'Açıldı', sortValue: p => p.startedAt, numeric: true, width: 150 },
-  { id: 'state', label: 'Durum', sortValue: p => (p.resolvedAt ? 1 : 0), width: 140 },
-  { id: 'rc', label: 'Kök neden', sortValue: p => p.rootCause?.topSuspect ?? '', width: 220 },
+const problemCols = (lang: Lang): ColumnDef<Problem>[] => [
+  { id: 'prio', label: t('inbox.f.priority', lang), sortValue: p => p.priority ?? 'P9', width: 80 },
+  { id: 'service', label: t('search.facet.service', lang), sortValue: p => p.service, width: 180 },
+  { id: 'rule', label: t('inbox.kind.problem', lang), sortValue: p => p.ruleName, width: 240 },
+  { id: 'opened', label: t('ui.g.opened', lang), sortValue: p => p.startedAt, numeric: true, width: 150 },
+  { id: 'state', label: t('ui.f.hcState', lang), sortValue: p => (p.resolvedAt ? 1 : 0), width: 140 },
+  { id: 'rc', label: t('case.f.cause', lang), sortValue: p => p.rootCause?.topSuspect ?? '', width: 220 },
 ];
 
-const WORSE_COLS: ColumnDef<ChangedService>[] = [
-  { id: 'service', label: 'Servis', sortValue: c => c.service, width: 200 },
-  { id: 'err', label: 'Hata oranı', sortValue: c => c.errDeltaPct, numeric: true, width: 190 },
+const worseCols = (lang: Lang): ColumnDef<ChangedService>[] => [
+  { id: 'service', label: t('search.facet.service', lang), sortValue: c => c.service, width: 200 },
+  { id: 'err', label: t('aiObs.kpi.errorRate', lang), sortValue: c => c.errDeltaPct, numeric: true, width: 190 },
   { id: 'p99', label: 'P99', sortValue: c => c.p99DeltaPct, numeric: true, width: 220 },
   { id: 'rate', label: 'Rate', sortValue: c => c.rateDeltaPct, numeric: true, width: 170 },
   { id: 'score', label: 'Skor', sortValue: c => c.score, numeric: true, width: 80 },
 ];
 
-const EXC_COLS: ColumnDef<ExceptionGroup>[] = [
-  { id: 'type', label: 'Tip', sortValue: g => g.type, width: 320 },
-  { id: 'service', label: 'Servis', sortValue: g => g.service, width: 180 },
-  { id: 'first', label: 'İlk görülme', sortValue: g => g.firstSeen, numeric: true, width: 150 },
-  { id: 'occ', label: 'Adet', sortValue: g => g.occurrences, numeric: true, width: 90 },
+const excCols = (lang: Lang): ColumnDef<ExceptionGroup>[] => [
+  { id: 'type', label: t('ui.g.type', lang), sortValue: g => g.type, width: 320 },
+  { id: 'service', label: t('search.facet.service', lang), sortValue: g => g.service, width: 180 },
+  { id: 'first', label: t('ui.g.firstSeen', lang), sortValue: g => g.firstSeen, numeric: true, width: 150 },
+  { id: 'occ', label: t('dbErr.col.count', lang), sortValue: g => g.occurrences, numeric: true, width: 90 },
 ];
 
 export default function ShiftPage() {
@@ -81,7 +81,7 @@ export default function ShiftPage() {
       const r = await api.explainShift(w);
       setAi({ busy: false, text: r.explanation, err: null });
     } catch (e) {
-      setAi({ busy: false, text: null, err: e instanceof Error ? e.message : 'Anlatım alınamadı' });
+      setAi({ busy: false, text: null, err: e instanceof Error ? e.message : t('ui.g.theNarrativeCouldNotBe', lang) });
     }
   };
 
@@ -100,19 +100,22 @@ export default function ShiftPage() {
   // her render'da yeni href üretirdi (v0.5.184 sınıfının akrabası).
   const pageWindow = useMemo(() => shiftWindowNs(w), [w, q.dataUpdatedAt]);
 
-  const probT = useDataTable({ rows: problems, columns: PROBLEM_COLS, storageKey: 'shift-problems', initialSort: { id: 'opened', dir: 'desc' } });
-  const worseT = useDataTable({ rows: worsened, columns: WORSE_COLS, storageKey: 'shift-worsened', initialSort: { id: 'score', dir: 'desc' } });
-  const lostT = useDataTable({ rows: lost, columns: WORSE_COLS, storageKey: 'shift-lost', initialSort: { id: 'score', dir: 'desc' } });
-  const betterT = useDataTable({ rows: improved, columns: WORSE_COLS, storageKey: 'shift-improved', initialSort: { id: 'score', dir: 'desc' } });
-  const excT = useDataTable({ rows: excs, columns: EXC_COLS, storageKey: 'shift-exceptions', initialSort: { id: 'occ', dir: 'desc' } });
+  const probCols = useMemo(() => problemCols(lang), [lang]);
+  const changeCols = useMemo(() => worseCols(lang), [lang]);
+  const excColumns = useMemo(() => excCols(lang), [lang]);
+  const probT = useDataTable({ rows: problems, columns: probCols, storageKey: 'shift-problems', initialSort: { id: 'opened', dir: 'desc' } });
+  const worseT = useDataTable({ rows: worsened, columns: changeCols, storageKey: 'shift-worsened', initialSort: { id: 'score', dir: 'desc' } });
+  const lostT = useDataTable({ rows: lost, columns: changeCols, storageKey: 'shift-lost', initialSort: { id: 'score', dir: 'desc' } });
+  const betterT = useDataTable({ rows: improved, columns: changeCols, storageKey: 'shift-improved', initialSort: { id: 'score', dir: 'desc' } });
+  const excT = useDataTable({ rows: excs, columns: excColumns, storageKey: 'shift-exceptions', initialSort: { id: 'occ', dir: 'desc' } });
 
   return (
     <>
     <Topbar title={tn('nav.shift')} />
     <PageShell>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 16px' }}>
-        <SegmentedControl size="sm" aria-label="Vardiya penceresi" value={w} onChange={setW}
-          options={SHIFT_WINDOWS.map(win => ({ value: win, label: `Son ${win}` }))} />
+        <SegmentedControl size="sm" aria-label={t('ui.g.shiftWindow', lang)} value={w} onChange={setW}
+          options={SHIFT_WINDOWS.map(win => ({ value: win, label: tf('ui.g.last', lang, { a: win }) }))} />
         <Button variant="secondary" size="sm" onClick={explain} disabled={ai.busy}
           title={t('ui.t.aiNarratesPreparedEvidence', lang)}>
           <IconSparkles /> {t('ui.t.narrateShift', lang)}
@@ -147,10 +150,10 @@ export default function ShiftPage() {
       )}
       {q.data && (
         <>
-          <Section title={`Pencerede açılan problemler (${q.data.problemsTotal})`}
+          <Section title={tf('ui.g.problemsOpenedInTheWindow', lang, { a: q.data.problemsTotal })}
             sub={q.data.problemsTotal > problems.length
-              ? `en yeni ${problems.length} gösteriliyor — kapananlar soluk`
-              : 'kapananlar soluk — gece ne oldu, ne kendi kendine düzeldi'}>
+              ? tf('ui.g.showingTheNewestClosedOnes', lang, { a: problems.length })
+              : t('ui.g.closedOnesAreDimmedWhat', lang)}>
             {/* v0.10.954 — tablo standardı T12: üç bölümün boş hâli tablonun
                 İÇİNDE, başlık durur (özet düzeyi yükleniyor / hata yukarıda). */}
             <table {...probT.tableProps}>
@@ -163,7 +166,7 @@ export default function ShiftPage() {
                     <td><EntityLink to={{ kind: 'subject', service: p.service, subjectKind: p.kind, opts: { range: eventLifespanWindow(p) } }} /></td>
                     <td><Link to={`/problems?problem=${encodeURIComponent(p.id)}`}>{p.ruleName}</Link></td>
                     <td className="mono">{tsLong(p.startedAt)}</td>
-                    <td>{p.resolvedAt ? `kapandı ${tsLong(p.resolvedAt)}` : p.status}</td>
+                    <td>{p.resolvedAt ? tf('ui.g.closed', lang, { a: tsLong(p.resolvedAt) }) : p.status}</td>
                     <td title={p.rootCause?.topSuspect ?? ''}>
                       {p.rootCause?.topSuspect
                         ? `${p.rootCause.topSuspect} (%${Math.round((p.rootCause.confidence ?? 0) * 100)})`
@@ -208,10 +211,10 @@ export default function ShiftPage() {
             </table>
           </Section>
 
-          <Section title={`Yeni exception imzaları (${q.data.newExceptionsTotal})`}
+          <Section title={tf('ui.g.newExceptionSignatures', lang, { a: q.data.newExceptionsTotal })}
             sub={q.data.newExceptionsTotal > excs.length
-              ? `ilk görülme bu pencerede — en yoğun ${excs.length} gösteriliyor`
-              : 'ilk görülme bu pencerede'}>
+              ? tf('ui.g.firstSeenInThisWindow', lang, { a: excs.length })
+              : t('ui.g.firstSeenInThisWindow2', lang)}>
             <table {...excT.tableProps}>
               <DataTableColgroup dt={excT} />
               <DataTableHead dt={excT} />

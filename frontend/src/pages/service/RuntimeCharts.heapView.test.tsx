@@ -112,10 +112,10 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     m.pods = 8;
     const el = await mount('/service?name=orders&tab=details&rtview=summary');
     const p = heapPanel();
-    expect(p.title).toBe('JVM heap — sınırın yüzdesi (pod başına)');
+    expect(p.title).toBe('JVM heap — percent of the limit (per pod)');
     expect(p.viz).toBe('line');
     // pod-8 %95 (en kötü); diğerleri %5..%35 → eşik (%92) üstü başka pod yok.
-    expect(names(p)).toEqual(['median', 'pod-8 · worst', 'sınır']);
+    expect(names(p)).toEqual(['median', 'pod-8 · worst', 'limit']);
     expect(p.items[0].color).toBe('var(--text2)');
     expect(p.items[2]).toMatchObject({ dashed: true, color: 'var(--err)' });
     expect(p.items[2].series[0].points.every(pt => pt.value === 100)).toBe(true);
@@ -135,7 +135,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     const p = heapPanel();
     expect(p.thresholds?.[0].value).toBe(30);
     // pod-7 %35 artık eşik üstü (varsayılan %92'de değildi).
-    expect(names(p)).toEqual(['median', 'pod-8 · worst', 'pod-7', 'sınır']);
+    expect(names(p)).toEqual(['median', 'pod-8 · worst', 'pod-7', 'limit']);
     expect(panel('GC pause').thresholds?.[0].value).toBe(1500);
   });
 
@@ -150,7 +150,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
       expect(p.items.some(i => (i as { band?: string }).band)).toBe(false);
     }
     // Kesikli yalnız sınır çizgisi; 12 pod çizgisinin hiçbiri değil.
-    expect(heapPanel().items.filter(i => i.dashed).map(i => i.name)).toEqual(['sınır']);
+    expect(heapPanel().items.filter(i => i.dashed).map(i => i.name)).toEqual(['limit']);
   });
 
   it('ayar yokken GC pause eşiği varsayılan 2000 ms', async () => {
@@ -171,8 +171,8 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     const el = await mount('/service?name=orders&tab=details');
     const p = heapPanel();
     expect(p.title).toBe('JVM heap (by pod) (MB)');
-    expect(names(p).includes('sınır')).toBe(false);
-    expect(el.textContent).toContain('sınır bilinmiyor (MB)');
+    expect(names(p).includes('limit')).toBe(false);
+    expect(el.textContent).toContain('limit unknown (MB)');
   });
 
   it('geçiş bağlantısı URL\'yi yazar, yabancı parametreleri korur', async () => {

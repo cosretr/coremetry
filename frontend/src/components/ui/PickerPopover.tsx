@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { placePickerPop, pickerOptionId } from '@/lib/pickerPopover';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
+import { count as fmtCount } from '@/lib/format/number';
 
 // PickerPopover — v0.10.1089 (operatör, prod, Services "Filter services…" ve
 // Traces "Filter by service…": "Search daha iyi bir deneyim sunabilir. Şu an
@@ -128,9 +129,9 @@ export function PickerPopover({
   }, [highlight]);
 
   const recentCount = items.filter(it => it.group === 'recent').length;
-  const head = status === 'loading' ? 'aranıyor…'
-    : status === 'error' ? 'arama başarısız'
-    : `${count.toLocaleString('tr-TR')} sonuç`;
+  const head = status === 'loading' ? t('acd.disc.searching', lang)
+    : status === 'error' ? t('fb.slot.error', lang)
+    : tf('search.results', lang, { n: fmtCount(count, lang) });
 
   const row = (it: PickerItem, i: number) => (
     <div key={`${it.group ?? 'r'}:${it.value}`}
@@ -151,7 +152,7 @@ export function PickerPopover({
     <div ref={popRef} className="pick-pop"
       onMouseDown={e => { e.preventDefault(); e.stopPropagation(); }}>
       <div className="pick-head" aria-live="polite">{head}</div>
-      <div ref={listRef} id={listId} className="pick-list" role="listbox" aria-label={ariaLabel ?? 'Sonuçlar'}>
+      <div ref={listRef} id={listId} className="pick-list" role="listbox" aria-label={ariaLabel ?? t('ui.g.results', lang)}>
         {recentCount > 0 && (
           <div role="group" aria-labelledby={`${listId}-recent`}>
             <div id={`${listId}-recent`} className="pick-group" role="presentation">{t('ui.t.recentlyUsed', lang)}</div>

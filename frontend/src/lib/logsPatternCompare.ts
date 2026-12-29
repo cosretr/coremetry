@@ -2,16 +2,18 @@
 // sekmesinin "Karşılaştır" seçimi: URL `cmp` (prev | 1d | 7d), karşılaştırma
 // aralığı (B) sayfa penceresinden (A) türetilir. Kullanıcı seçmedikçe istek yok.
 // SAF; tablo testi lib/logsPatternCompare.test.ts.
+import { langStrings } from '@/lib/langStrings';
+import { currentLang, t, type Lang } from '@/lib/i18n';
 
 export type PatternCompareMode = 'prev' | '1d' | '7d';
 
 export const PATTERN_COMPARE_MODES: PatternCompareMode[] = ['prev', '1d', '7d'];
 
-export const PATTERN_COMPARE_LABEL: Record<PatternCompareMode, string> = {
-  prev: 'Önceki aralık',
-  '1d': '1 gün önce',
-  '7d': '1 hafta önce',
-};
+export const PATTERN_COMPARE_LABEL: Readonly<Record<PatternCompareMode, string>> = langStrings<PatternCompareMode>({
+  prev: 'ui.g.previousRange',
+  '1d': 'ui.g.1DayAgo',
+  '7d': 'ui.g.1WeekAgo',
+});
 
 /** URL değeri → mod; tanınmayan / boş → null (karşılaştırma kapalı). */
 export function parsePatternCompare(v: string | null | undefined): PatternCompareMode | null {
@@ -39,12 +41,11 @@ export type CompareVerifiedText = { text: string; tone: 'ok' | 'warn' | 'muted' 
  * Doğrulama metni. kind 'new' → öbür aralık = karşılaştırılan; 'gone' → bu aralık.
  * "yes" gerçek sayımla 0; "no" örneklem kaçırmış (satır var) → yeni/kaybolan DEĞİL.
  */
-export function compareVerifiedText(kind: 'new' | 'gone', v: string | undefined): CompareVerifiedText {
-  const where = kind === 'new' ? 'karşılaştırılan aralıkta' : 'bu aralıkta';
+export function compareVerifiedText(kind: 'new' | 'gone', v: string | undefined, lang: Lang = currentLang()): CompareVerifiedText {
   switch (v) {
-    case 'yes': return { text: `doğrulandı: ${where} 0 satır`, tone: 'ok' };
-    case 'no': return { text: `${where} da var (örneklem kaçırmış)`, tone: 'warn' };
-    case 'unknown': return { text: 'doğrulanamadı (zaman aşımı ya da kısmi yanıt)', tone: 'muted' };
-    default: return { text: 'doğrulanmadı (ilk 10 dışında)', tone: 'muted' };
+    case 'yes': return { text: t(kind === 'new' ? 'ui.g.verified0LinesInThe' : 'ui.g.verified0LinesInThis', lang), tone: 'ok' };
+    case 'no': return { text: t(kind === 'new' ? 'ui.g.alsoInTheComparedRange' : 'ui.g.alsoInThisRangeThe', lang), tone: 'warn' };
+    case 'unknown': return { text: t('ui.g.couldNotBeVerifiedTimeout', lang), tone: 'muted' };
+    default: return { text: t('ui.g.notVerifiedOutsideTheTop', lang), tone: 'muted' };
   }
 }

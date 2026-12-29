@@ -1,10 +1,12 @@
 // notifyKinds.test.ts — v0.10.747 kanal başına olay türü süzgeci.
 // Saf yardımcılar + kablolama pinleri: modal `kinds`i serileştirir,
 // kanal tablosunda "Türler" kolonu var, tip sunucuyla aynı üç değer.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { NOTIFY_KIND_OPTIONS, kindsSummary, normalizeKinds, notifyKindOptionsFor, toggleKind } from './notifyKinds';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('notifyKinds — saf', () => {
   it('normalizeKinds: kırp, küçült, tekrar at, bilinmeyeni düşür, sıra korunur', () => {

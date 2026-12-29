@@ -8,6 +8,7 @@
 import { CorePanel, type CorePanelProps } from './CorePanel';
 import { spanSeriesToFrames } from '@/lib/chart/dataFrame';
 import { seriesMagnitude, stackItemOrder } from '@/lib/chart/stacking';
+import { currentLang, tf } from '@/lib/i18n';
 import type { SpanMetricSeries } from '@/lib/types';
 
 export interface CorePanelWithFramesProps
@@ -161,7 +162,7 @@ export function CorePanelMulti({
     }
   }
   for (const g of ghostItems ?? []) {
-    const fs = spanSeriesToFrames(g.series, { unit, name: g.ghostNameAsIs ? g.name : `${g.name} (önceki)` });
+    const fs = spanSeriesToFrames(g.series, { unit, name: g.ghostNameAsIs ? g.name : tf('ui.g.previous', currentLang(), { n: g.name }) });
     frames.push(...fs);
     for (let i = 0; i < fs.length; i++) {
       right.push(false);

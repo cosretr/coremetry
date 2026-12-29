@@ -18,16 +18,17 @@ import { useServerSearch } from '@/components/coremetry/metrics/useServerSearch'
 import { LABEL_PICK_LIMIT, labelMatch } from '@/components/coremetry/metrics/labels';
 import { api } from '@/lib/api';
 import type { DashboardVariable, MetricsDiscoverLabelValues } from '@/lib/types';
-import { t, useLang, tf } from '@/lib/i18n';
+import { currentLang, t, useLang, tf } from '@/lib/i18n';
 
 /** SAF: tetik düğmesinin metni. */
 export function varSummary(values: readonly string[]): string {
-  if (values.length === 0) return '(hepsi)';
+  if (values.length === 0) return t('ui.g.all', currentLang());
   if (values.length === 1) return values[0];
   return `${values[0]} +${values.length - 1}`;
 }
 
 function Trigger({ name, values, onClear }: { name: string; values: readonly string[]; onClear(): void }) {
+  const lang = useLang();
   return (
     <span className="inline-flex items-center gap-0.5">
       <PopoverTrigger asChild>
@@ -38,7 +39,7 @@ function Trigger({ name, values, onClear }: { name: string; values: readonly str
         </Button>
       </PopoverTrigger>
       {values.length > 0 && (
-        <Button type="button" variant="ghost" size="icon-xs" aria-label={`${name} seçimini temizle`} onClick={onClear}>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label={tf('ui.g.clearTheSelectionOf', lang, { a: name })} onClick={onClear}>
           <X />
         </Button>
       )}
@@ -80,9 +81,9 @@ export function LabelVarPicker({ def, values, onChange }: {
     <Popover open={open} onOpenChange={o => { setOpen(o); if (o) setQ(''); }}>
       <Trigger name={name} values={values} onClear={() => onChange([])} />
       <PopoverContent align="start" className="w-80 p-0">
-        <PickList label={`${name} değeri ara`} placeholder={t('ui.t.value', lang)} query={q} onQuery={setQ} allowFree
-          loading={res.loading} error={res.error ? `Değerler okunamadı: ${res.error}` : null}
-          items={rows.map(v => ({ value: v, label: v, aside: values.includes(v) ? 'seçili' : undefined }))}
+        <PickList label={tf('ui.g.searchValuesOf', lang, { a: name })} placeholder={t('ui.t.value', lang)} query={q} onQuery={setQ} allowFree
+          loading={res.loading} error={res.error ? tf('ui.g.valuesCouldNotBeRead', lang, { a: res.error }) : null}
+          items={rows.map(v => ({ value: v, label: v, aside: values.includes(v) ? t('ui.g.selected', lang) : undefined }))}
           footer={footer} onPick={pick} />
       </PopoverContent>
     </Popover>
@@ -111,8 +112,8 @@ export function DatabaseVarPicker({ def, values, onChange }: {
     <Popover open={open} onOpenChange={o => { setOpen(o); if (o) setQ(''); }}>
       <Trigger name={name} values={values} onClear={() => onChange([])} />
       <PopoverContent align="start" className="w-80 p-0">
-        <PickList label={`${name} veritabanı ara`} placeholder={t('ui.t.databaseName', lang)} query={q} onQuery={setQ} allowFree
-          loading={res.loading} error={res.error ? `Veritabanları okunamadı: ${res.error}` : null}
+        <PickList label={tf('ui.g.searchDatabasesFor', lang, { a: name })} placeholder={t('ui.t.databaseName', lang)} query={q} onQuery={setQ} allowFree
+          loading={res.loading} error={res.error ? tf('ui.g.databasesCouldNotBeRead', lang, { a: res.error }) : null}
           items={rows.map(v => ({ value: v, label: v }))}
           footer={<span>{tf('ui.f.srvSearch24', lang, { c: rows.length })}</span>}
           onPick={v => { onChange([v]); setOpen(false); }} />

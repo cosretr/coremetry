@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { SpanMetricSeries, MetricExemplar, ChartAnnotation, OtlpExemplar } from '@/lib/types';
 import type { TSSeries, TSThreshold } from '@/components/viz/TimeSeriesPanel';
 import { seriesColor, seriesColorsFor } from '@/lib/chartFmt';
-import { t, tf, type Lang } from '@/lib/i18n';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 import { formulaGroups, type FormulaResult } from './formulaSeries';
 import { othersNotes, type OthersInfo } from './others';
 import { alignFormulaLetters, fmtStep } from './stepAlign';
@@ -133,7 +133,7 @@ export interface GhostBuild {
 export function buildGhostSeries(
   q: BuilderQuery, desc: string, shown: TSSeries[],
   compareSeries: SpanMetricSeries[] | undefined,
-  curStepSec: number, cmpStepSec: number, offsetNs: number,
+  curStepSec: number, cmpStepSec: number, offsetNs: number, lang: Lang = currentLang()
 ): GhostBuild {
   if (offsetNs <= 0) return { ghosts: [] };
   if (compareSeries === undefined) return { ghosts: [] };   // yükleniyor — not YOK
@@ -144,14 +144,11 @@ export function buildGhostSeries(
   if (curStepSec > 0 && cmpStepSec > 0 && curStepSec !== cmpStepSec) {
     return {
       ghosts: [],
-      note: `önceki dönem ${fmtStep(cmpStepSec)} ızgarada geldi, güncel `
-        + `${fmtStep(curStepSec)} — hayalet çizilmedi (farklı uzunlukta `
-        + `pencereleri üst üste bindirmek sessiz bir ölçek hatasıdır). `
-        + `Adımı elle sabitle.`,
+      note: tf('ui.g.thePreviousPeriodCameOn', lang, { a: fmtStep(cmpStepSec, lang), b: fmtStep(curStepSec, lang) }),
     };
   }
   if (compareSeries.length === 0) {
-    return { ghosts: [], note: 'önceki dönemde veri yok' };
+    return { ghosts: [], note: t('ui.g.noDataInThePrevious', lang) };
   }
   const shownLabels = new Set(shown.map(s => s.label));
   const shownColor = new Map(shown.map(s => [s.label, s.color] as const)); // v0.10.510 (D7) — hayalet = ana serinin yuvası
@@ -167,7 +164,7 @@ export function buildGhostSeries(
     });
   }
   if (ghosts.length === 0) {
-    return { ghosts: [], note: 'önceki dönemin serileri görünen seri kümesiyle eşleşmedi' };
+    return { ghosts: [], note: t('ui.g.theSeriesOfThePrevious', lang) };
   }
   return { ghosts };
 }
@@ -264,7 +261,7 @@ export interface PanelInputs {
 
 // IDLE_HINT — the paramless-workspace sentence. Deliberately an instruction,
 // not an apology: the operator has landed on a tool with nothing asked yet.
-export const IDLE_HINT = 'Sorgunu kur — çalıştıkça burada çizilir';
+export const IDLE_HINT_KEY = 'ui.g.buildYourQueryItIs';
 
 export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData[] {
   const {
@@ -284,7 +281,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
     const desc = queryDesc(q);
     const base = { key: q.letter, letter: q.letter, desc, unit, isFormula: false };
     if (!active) {
-      out.push({ ...base, state: 'idle', emptyReason: IDLE_HINT, series: [], more: 0 });
+      out.push({ ...base, state: 'idle', emptyReason: t(IDLE_HINT_KEY, lang), series: [], more: 0 });
       continue;
     }
     // Error BEFORE the undefined check: react-query leaves data undefined on
@@ -303,7 +300,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
     // açıkken fetch'e giden şey filterGroup'tur, düz `filters` değil; oraya
     // yazılan bir çip ekranda görünür ama sorguya HİÇ girmezdi.
     const pivotBlocked = hasGroupedFilter(q)
-      ? 'Gruplu AND/OR filtresi açıkken pivot düz çipe yazılamaz — önce ⊟ Flatten to chips'
+      ? t('ui.g.aPivotCannotBeWritten', lang)
       : undefined;
     const labeled: PanelSeries[] = data.map(s => {
       const label = seriesGroupLabel(q, s.groupKey, desc);
@@ -405,7 +402,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
       // göndermek, boş panelden daha pahalı.
       emptyReason: drawn.length === 0
         ? (noteByLetter[q.letter]
-          ?? notes[0] ?? 'Bu pencerede veri yok — aralığı genişlet veya filtreleri azalt')
+          ?? notes[0] ?? t('ui.g.noDataInThisWindow', lang))
         : undefined,
       series: drawn,
       more: Math.max(0, total - shown - (drawn.length > shownSeries.length ? others!.groups : 0)),
@@ -430,7 +427,7 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
     // Üç okuma yolu step'i ayrı kelepçelediği için bu canlı bir olasılık
     // (gerekçe: stepAlign.ts). Uyuşmuyorsa formül HESAPLANMAZ ve panel
     // nedenini söyler.
-    const align = alignFormulaLetters(expr, stepByLetter);
+    const align = alignFormulaLetters(expr, stepByLetter, lang);
     // S2/Y1 — hesap grup başına; eşleşmeyen grup çizilmez, sayısı nota yazılır.
     const res: FormulaResult = align.aligned
       ? formulaGroups(expr, state.queries, byLetter) : { groups: [], unmatched: 0 };
@@ -462,16 +459,16 @@ export function buildPanels(state: BuilderState, inputs: PanelInputs): PanelData
       key: 'ƒ', letter: 'ƒ', desc: expr, unit: '', isFormula: true,
       state: fState,
       errorMessage: fState === 'error'
-        ? `Girdi sorgusu ${failed.sort().join(', ')} hata verdi`
+        ? tf('ui.g.inputQueryFailed', lang, { a: failed.sort().join(', ') })
         : undefined,
       emptyReason: fState === 'idle'
-        ? IDLE_HINT
+        ? t(IDLE_HINT_KEY, lang)
         : !align.aligned && fState === 'ready'
           ? align.note ?? undefined
           : fState === 'ready' && fShown.length === 0
             ? res.reason === 'splitMismatch' || res.reason === 'noMatch'
               ? t(`exploreP.formula.${res.reason}`, lang)
-              : 'Formül için ortak zaman aralığında veri yok'
+              : t('ui.g.noDataInACommon', lang)
             : undefined,
       series: fShown.map(g => ({
         label: g.label, color: fColors.get(g.label) ?? seriesColor(g.label), dash: [6, 4], points: g.points,

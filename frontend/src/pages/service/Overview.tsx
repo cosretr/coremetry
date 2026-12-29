@@ -27,7 +27,7 @@ import { isMLAnomaly, mlEventHref } from '@/lib/anomalyHref';
 import { anomalyEventSilenceBody } from '@/lib/inboxDrawer';
 import { readBandsParam, writeBandsParam } from '@/lib/bandsParam';
 import { toast } from '@/lib/toast';
-import { t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2315 — genel bakış metni arayüz dilinde (ov.*; TR aynı)
+import { t, t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2315 — genel bakış metni arayüz dilinde (ov.*; TR aynı)
 import { RED_CHART_HEIGHT } from '@/lib/chart/redChart';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { redHasServiceSeries } from '@/lib/metricRedSeries';
@@ -676,7 +676,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     const erPts = lat?.error_rate?.[0]?.points ?? [];
     if (!sec && ratePts.length < 2) {
       // Tek nokta / veri yok — ayrıştıracak bir şey yok, ham hız çizilir.
-      return [{ series: lat?.rate ?? [], color: 'var(--accent)', label: 'Toplam' }];
+      return [{ series: lat?.rate ?? [], color: 'var(--accent)', label: t('mxRed.total', lang) }];
     }
     const { ok, err } = sec ? { ok: sec.ok, err: sec.errors } : okErrorPoints(ratePts, erPts);
     const okLine: ChartLine = { series: [{ groupKey: [], points: ok }], color: 'var(--ok)', label: 'OK' };

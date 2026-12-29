@@ -230,13 +230,13 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
             <>
               {tf('logs.x.sampleRows', lang, { n: d.sampled.toLocaleString() })}{d.truncated ? tf('logs.x.cap', lang, { n: d.cap.toLocaleString() }) : ''}
               {' · '}{tf('logs.x.windowTotal', lang, { total: d.total.toLocaleString() })}{' · '}{tf('logs.x.distinct', lang, { distinct: d.distinct })}
-              {coveredLabel(d) && <span title={t('logs.x.cappedTitle', lang)}>{' · '}{coveredLabel(d)}</span>}
+              {coveredLabel(d, lang) && <span title={t('logs.x.cappedTitle', lang)}>{' · '}{coveredLabel(d, lang)}</span>}
               {d.baseline && (d.baseline.degraded
                 ? <span className="badge b-warn" style={{ marginLeft: 6 }} title={d.baseline.reason}>{t('logs.x.baselineFailed', lang)}</span>
                 : <span title={t('logs.x.baseTitle', lang)}>{' · '}{tf('logs.x.baseline', lang, { rows: d.baseline.sampled.toLocaleString(), distinct: d.baseline.distinct })}{d.baseline.truncated ? t('logs.x.capShort', lang) : ''}</span>)}
               {d.degraded && <span className="badge b-warn" style={{ marginLeft: 6 }}>{d.reason ?? 'degraded'}</span>}
               {/* v0.10.1896 — eğilim / ilk görülme durumu (kısmi ve hata ayrı söylenir) */}
-              {insightsNotes(d.insights).map(n => (
+              {insightsNotes(d.insights, lang).map(n => (
                 <span key={n.text} className={n.warn ? 'badge b-warn ml-1.5' : 'ml-1.5'} data-testid="patterns-insights-note">{n.warn ? n.text : `· ${n.text}`}</span>
               ))}
             </>
@@ -292,12 +292,12 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                         {(() => {
                           const c = trendCell(r, d?.baseline, d?.sampled);
                           if (c.kind !== 'new') {
-                            return <span className={c.kind === 'ratio' ? (c.up ? 'cell-err' : '') : 'cell-faint'}>{trendLabel(c)}</span>;
+                            return <span className={c.kind === 'ratio' ? (c.up ? 'cell-err' : '') : 'cell-faint'}>{trendLabel(c, lang)}</span>;
                           }
-                          const fs = firstSeenBadge(r, d?.insights?.lookbackDays);
+                          const fs = firstSeenBadge(r, d?.insights?.lookbackDays, lang);
                           return (
                             <>
-                              <span className="badge b-gray">{trendLabel(c)}</span>
+                              <span className="badge b-gray">{trendLabel(c, lang)}</span>
                               {fs && <>{' '}<span className={fs.tone === 'warn' ? 'badge b-warn' : 'cell-faint'} title={fs.title} data-testid="pattern-first-seen">{fs.text}</span></>}
                             </>
                           );
@@ -317,7 +317,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                             <IconButton variant="bare" size="xs" className="ib-add"
                               // v0.10.926 — Tooltip (tetiğe ve kutuya boş title basar;
                               // ata hücre/satır ipucu sızmaz).
-                              tooltip={`Mevcut aramaya ekle: ${r.query}`} aria-label={`Mevcut aramaya ekle: ${r.query}`}
+                              tooltip={tf('ui.g.addToTheCurrentSearch', lang, { a: r.query })} aria-label={tf('ui.g.addToTheCurrentSearch', lang, { a: r.query })}
                               onClick={e => { e.stopPropagation(); onSearch(r.query, 'and'); }} icon="⊕" />
                             <IconButton variant="bare" size="xs" className="ib-not"
                               tooltip={tf('logs.x.excludeQ', lang, { q: r.query })} aria-label={tf('logs.x.excludeQ', lang, { q: r.query })}

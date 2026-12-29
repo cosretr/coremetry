@@ -1,6 +1,9 @@
 // pendingCasesView.test.ts — v0.10.1475: /ai onay bekleyen vakalar yardımcıları.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { evalReadinessHint, isoToNs, nextCaseId, pendingCounterText, suggestionSourceLabel } from './pendingCasesView';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 const counts = { draftProblem: 41, draftException: 9, confirmedProblem: 7, confirmedException: 2, independentProblem: 4 };
 

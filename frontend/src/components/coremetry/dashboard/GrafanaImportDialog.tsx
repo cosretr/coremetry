@@ -40,12 +40,12 @@ export function GrafanaImportDialog({ open, onOpenChange, onImported }: {
     setBusy(true);
     try {
       const d = await api.createDashboard(result.dashboard);
-      toast.success(`"${d.name}" Grafana'dan içe aktarıldı`);
+      toast.success(tf('ui.g.wasImportedFromGrafana', lang, { a: d.name }));
       onOpenChange(false);
       reset();
       onImported(d.id);
     } catch (e) {
-      toast.error('İçe aktarılamadı: ' + (e instanceof Error ? e.message : String(e)));
+      toast.error(tf('ui.g.importFailed', lang, { e: e instanceof Error ? e.message : String(e) }));
     } finally {
       setBusy(false);
     }
@@ -74,7 +74,7 @@ export function GrafanaImportDialog({ open, onOpenChange, onImported }: {
             </p>
             {r.skipped.length > 0 && (
               <section>
-                <h3 className="font-semibold">Atlanan paneller</h3>
+                <h3 className="font-semibold">{t('ui.g.skippedPanels', lang)}</h3>
                 <ul className="list-disc pl-5">
                   {r.skipped.map((s, i) => <li key={i}><b>{s.title}</b>: {s.reason}</li>)}
                 </ul>

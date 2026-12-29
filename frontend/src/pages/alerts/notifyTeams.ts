@@ -2,6 +2,7 @@
 // (NotifyTeamsField + kurallar tablosu). Backend NormalizeRuleNotify'ın
 // aynası: kırp, boşları at, harfsiz kopyaları düşür, ≤10 ekip.
 import type { RuleNotify } from '@/lib/types';
+import { currentLang, t } from '@/lib/i18n';
 
 export const NOTIFY_MAX_TEAMS = 10;
 
@@ -25,7 +26,7 @@ export function removeNotifyTeam(cur: RuleNotify | undefined, team: string): Rul
 /** Tablo/özet etiketi: "→ ug-mobile, sy" (+ " · yalnız" only kipinde). */
 export function notifySummary(n: RuleNotify | undefined): string {
   if (!n || !n.teams.length) return '';
-  return `→ ${n.teams.join(', ')}${n.mode === 'only' ? ' · yalnız' : ''}`;
+  return `→ ${n.teams.join(', ')}${n.mode === 'only' ? t('ui.g.only2', currentLang()) : ''}`;
 }
 
 /** Katalog ekiplerinden seçilmemiş olanlar, harfsiz sıralı (datalist seçenekleri). */

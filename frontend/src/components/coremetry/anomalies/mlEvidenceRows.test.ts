@@ -1,10 +1,12 @@
 // v0.10.2044 — operatör: kanıt başlık cümlesini tekrar ediyordu; aynı
 // dedektörün iki olayı "2 sinyal" sayılıyordu. Panel tepesi: Messaging lag
 // paneli (en kötü partition = dedektörün max'ı). Fikstür nötr.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { MLEvent } from '@/lib/types';
 import { evidenceRows, evidenceSub } from './mlEvidenceRows';
 import { peakInRange } from './mlSourcePanel';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const T = Date.UTC(2026, 10, 12, 16, 23) * 1e6;
 const ev = (o: Partial<MLEvent>): MLEvent => ({

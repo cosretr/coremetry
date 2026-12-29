@@ -12,7 +12,7 @@ import { CopyButton } from './CopyButton';
 import { HlText, ChainFlow } from '@/components/ai/HlText'; // v0.10.2374
 import { splitChain } from '@/components/ai/callChain';
 import { splitListLabel } from '@/components/ai/listLabel';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useCatalogs, useLang } from '@/lib/i18n';
 // RenderedMarkdown — a deliberately small markdown renderer extracted
 // from the old Notebook page (v0.7.0, when Notebook was replaced by
 // Runbooks). Handles the subset operators actually use in incident
@@ -215,21 +215,25 @@ export function CodeBlock({ lang, lines, anatomy }: { lang: string; lines: strin
   // Kopya = yapıştırılabilir kod: numara öneki YOK (fare seçimiyle aynı
   // sonuç; .cm-md-code-no user-select:none), dosya başlığı yorum olarak
   // başta kalır ki referans kaybolmasın (inceleme #7).
-  const uiLang = useLang();
+  // CoSRE cevabı (anatomy) arayüz dilinden bağımsız Türkçedir; TR kataloğu
+  // geç gelirse useCatalogs yeniden çizer.
+  const pageLang = useLang();
+  useCatalogs();
+  const uiLang = anatomy ? 'tr' : pageLang;
   const plain = ((ref ? [`// ${ref.path}:${ref.from}-${ref.to}`] : headerText ? [`// ${headerText}`] : []) as string[])
     .concat(gutter ? gutterLines(body).map(g => g.text) : body.map(l => codeLineMark(l).text)).join('\n');
-  const res = resourceLabel(ref?.path);
+  const res = resourceLabel(ref?.path, uiLang);
   return (
     <div className="cm-md-code">
       <div className="cm-md-code-h">
-        <span className="cm-md-code-lang">{lang || (stack ? 'stacktrace' : 'kod')}</span>
+        <span className="cm-md-code-lang">{lang || (stack ? 'stacktrace' : t('chatB.code.lang', uiLang))}</span>
         {ref && (
-          <span className="cm-md-code-file" title={`${ref.path} · satır ${ref.from}-${ref.to}${res ? ` · ${res}` : ''}`}>
+          <span className="cm-md-code-file" title={`${tf('ui.g.lines', uiLang, { p: ref.path, a: ref.from, b: ref.to })}${res ? ` · ${res}` : ''}`}>
             {ref.path}:{ref.from}-{ref.to}{res ? <span className="cm-md-code-res"> · {res}</span> : null}
           </span>
         )}
         {!ref && headerText && <span className="cm-md-code-file" title={headerText}>{headerText}</span>}
-        <CopyButton value={plain} title="Kodu kopyala" />
+        <CopyButton value={plain} title={t('chatB.code.copyTitle', uiLang)} />
       </div>
       <pre><code>
         {rows.map((m, k) => (
@@ -243,7 +247,7 @@ export function CodeBlock({ lang, lines, anatomy }: { lang: string; lines: strin
       {fold && fold.rest.length > 0 && (
         <div className="cm-md-code-fold">
           <DisclosureButton anatomy="row" expanded={open} onClick={() => setOpen(v => !v)}>
-            {open ? 'daha az' : `${fold.rest.length} kare daha`}
+            {open ? t('entityD.less', uiLang) : tf('ui.g.moreFrames', uiLang, { a: fold.rest.length })}
           </DisclosureButton>
         </div>
       )}

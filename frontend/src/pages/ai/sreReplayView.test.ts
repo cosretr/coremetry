@@ -1,7 +1,10 @@
 // sreReplayView.test.ts — replay panelinin saf biçim yardımcıları.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { SREReplayListItem, SREReplayRun } from '@/lib/types';
 import { buildText, defaultBase, deltaText, pathCell, pathTitle, pctText, reachCell, reportMode, runLabel, runTitle, scoreText, scoreTrend, versionTrend } from './sreReplayView';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 describe('sreReplayView', () => {
   it('puan ve oran biçimi', () => {

@@ -30,6 +30,7 @@
 //     olmayan yolda tek bir nesne bile ayrılmaz.
 
 import type { SpanMetricSeries, TailPoint } from '@/lib/types';
+import { currentLang, tf, type Lang } from '@/lib/i18n';
 
 // Katlanmış serinin groupKey'i. Renk kanalı bunu tanır: v1 gövdesi
 // mutedGray'e, v2 yolu 'muted' seri ROLÜNE eşler (seriesRoleColor →
@@ -154,7 +155,7 @@ export function foldedCount(total: number, n = DEFAULT_MAX_SERIES): number {
 
 // foldNote — dürüstlük satırı (CorePanel.note). Katlama olmadıysa null:
 // boş bir not satırı "bir şey gizlendi" izlenimi verirdi.
-export function foldNote(total: number, n = DEFAULT_MAX_SERIES): string | null {
+export function foldNote(total: number, n = DEFAULT_MAX_SERIES, lang: Lang = currentLang()): string | null {
   const f = foldedCount(total, n);
-  return f > 0 ? `+${f} seri katlandı (alan bazlı)` : null;
+  return f > 0 ? tf('ui.g.seriesFoldedByArea', lang, { a: f }) : null;
 }

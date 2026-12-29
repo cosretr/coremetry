@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Re
 import type { DataTable, DataTableSelection } from './DataTable';
 import { Button } from '../Button';
 import { ActionRow } from '@/components/coremetry/ActionRow';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 // BulkBar — v0.10.939 (tablo standardı T8): toplu işlemin TEK çubuğu.
 //
@@ -84,8 +84,8 @@ export interface BulkBarProps<T> {
 }
 
 // v0.10.939 (tablo standardı T8) — canlı bölgenin iki cümlesi.
-const clearedText = 'Seçim temizlendi';
-const countText = (n: number) => `${n} seçili`;
+const clearedText = (lang: Lang) => t('ui.g.selectionCleared', lang);
+const countText = (n: number, lang: Lang) => tf('fb.value.selected', lang, { n });
 
 interface BulkBarBodyProps<T> {
   sel: DataTableSelection<T>;
@@ -111,14 +111,14 @@ function BulkBarBody<T>({ sel, n, action, children, onClear, landFocus }: BulkBa
   }, [landFocus]);
   return (
     <div ref={barRef} className="bulk-bar" role="group" aria-label={t('ui.t.bulkActions', lang)}>
-      <span className="bulk-bar-count">{countText(n)}</span>
+      <span className="bulk-bar-count">{countText(n, lang)}</span>
       {children && <span className="bulk-bar-meta">{children}</span>}
       <span className="bulk-bar-actions">
         <ActionRow inline
           secondary={
             <Button variant="secondary" size="sm" disabled={action.loading}
               onClick={() => { landFocus(); sel.clear(); onClear?.(); }}>
-              Temizle
+              {t('aiObs.clear', lang)}
             </Button>
           }
           confirm={
@@ -133,6 +133,7 @@ function BulkBarBody<T>({ sel, n, action, children, onClear, landFocus }: BulkBa
 }
 
 export function BulkBar<T>({ dt, action, children, onClear, returnFocusRef }: BulkBarProps<T>) {
+  const lang = useLang();
   const sel = dt.selection;
   const n = sel ? sel.ids.size : 0;
 
@@ -158,7 +159,7 @@ export function BulkBar<T>({ dt, action, children, onClear, returnFocusRef }: Bu
   const [said, setSaid] = useState('');
   if (n !== seenN) {
     setSeenN(n);
-    setSaid(n > 0 ? countText(n) : clearedText);
+    setSaid(n > 0 ? countText(n, lang) : clearedText(lang));
   }
 
   if (!sel) return null;

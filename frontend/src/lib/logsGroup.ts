@@ -5,6 +5,7 @@
 // içinde satırlar kendi sıralarında; trace'siz satırlar EN SONDA tek grup.
 // Başlık bilgisi (süre + hata + kök) önizleme yanıtından — ek istek yok.
 import type { LogRow, TracePreview } from '@/lib/types';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export const NO_TRACE_GROUP = '';
 
@@ -39,14 +40,14 @@ export function groupRowsByTrace(rows: readonly LogRow[]): TraceGroupedRows {
 }
 
 /** Başlık metni (çipin yanında): süre · hata · kök · N log (bu örnekte). */
-export function traceGroupSummary(p: TracePreview | undefined, count: number, fmtDur: (ms: number) => string): string {
-  const logs = `${count.toLocaleString('tr-TR')} log (bu örnekte)`;
+export function traceGroupSummary(p: TracePreview | undefined, count: number, fmtDur: (ms: number) => string, lang: Lang = currentLang()): string {
+  const logs = tf('ui.g.logsInThisSample', lang, { n: count.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US') });
   if (!p || p.state !== 'found') {
-    if (p?.state === 'sampled') return `trace ClickHouse'ta yok (sampling Collector'da) · ${logs}`;
-    if (p?.state === 'pending') return `trace henüz yazılmadı · ${logs}`;
+    if (p?.state === 'sampled') return `${t('ui.g.theTraceIsNotIn', lang)} · ${logs}`;
+    if (p?.state === 'pending') return `${t('ui.g.theTraceIsNotWritten', lang)} · ${logs}`;
     return logs;
   }
-  const err = (p.errorCount ?? 0) > 0 ? '✕ hata var' : '✓ hata yok';
-  const root = p.rootName ? ` · kök ${p.rootName}` : '';
+  const err = (p.errorCount ?? 0) > 0 ? t('logs.x.hasError', lang) : t('logs.x.okNoError', lang);
+  const root = p.rootName ? tf('ui.g.root', lang, { a: p.rootName }) : '';
   return `${fmtDur(p.durationMs ?? 0)} · ${err}${root} · ${logs}`;
 }

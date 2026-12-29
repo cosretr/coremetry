@@ -57,7 +57,7 @@ export function LoopHealthPanel() {
         <span style={{ marginLeft: 'auto' }}>
           <SegmentedControl size="sm" aria-label={tn('loopH.window')} value={String(days)}
             onChange={v => setDays(v === '30' ? 30 : v === '1' ? 1 : 7)}
-            options={([1, 7, 30] as const).map(d => ({ value: String(d), label: `${d}g` }))} />
+            options={([1, 7, 30] as const).map(d => ({ value: String(d), label: tf('aiObs.gaps.days', lang, { d }) }))} />
         </span>
       </div>
       <div className="ov-card-b">

@@ -21,6 +21,7 @@
 //      sayfayı boş gördü. "En azından son 500 satır gelse iyi olur, seçilmese
 //      de." Kapsamsız okuma 1855 öncesinin varsayılanıyla aynı maliyettir.
 import type { LogsScope, LogsScopeService } from '@/lib/types';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export type LogsScopeMode = 'mine' | 'all' | '';
 
@@ -63,26 +64,29 @@ export function logsScopeGate(d: LogsScopeDecision): boolean {
   return d.kind === 'pending';
 }
 
-const pct = (v: number) => `%${v.toLocaleString('tr-TR', { maximumFractionDigits: 1, minimumFractionDigits: v > 0 && v < 10 ? 1 : 0 })}`;
+const pct = (v: number, lang: Lang) => {
+  const n = v.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { maximumFractionDigits: 1, minimumFractionDigits: v > 0 && v < 10 ? 1 : 0 });
+  return lang === 'tr' ? `%${n}` : `${n}%`;
+};
 
 /** Seçicideki satır sonu etiketi (mockup "sağlıklı · %0,2 hata"). */
-export function scopeHealthLabel(s: LogsScopeService): string {
-  const problems = s.openProblems ? ` · ${s.openProblems} açık Problem` : '';
+export function scopeHealthLabel(s: LogsScopeService, lang: Lang = currentLang()): string {
+  const problems = s.openProblems ? tf('ui.g.openProblems', lang, { n: s.openProblems }) : '';
   switch (s.health) {
-    case 'green': return `sağlıklı · ${pct(s.errorRate ?? 0)} hata`;
-    case 'yellow': return `bozulmuş · ${pct(s.errorRate ?? 0)} hata${problems}`;
-    case 'red': return `sorunlu · ${pct(s.errorRate ?? 0)} hata${problems}`;
-    default: return `son 5 dk span yok${problems}`;
+    case 'green': return tf('ui.g.healthyErrors', lang, { p: pct(s.errorRate ?? 0, lang) });
+    case 'yellow': return tf('ui.g.degradedErrors', lang, { p: pct(s.errorRate ?? 0, lang), x: problems });
+    case 'red': return tf('ui.g.unhealthyErrors', lang, { p: pct(s.errorRate ?? 0, lang), x: problems });
+    default: return tf('ui.g.noSpansInTheLast', lang, { a: problems });
   }
 }
 
 /** Kapsam gerekçesinin okunur hâli (fallback-all notu). */
-export function scopeReasonText(reason: string): string {
+export function scopeReasonText(reason: string, lang: Lang = currentLang()): string {
   switch (reason) {
-    case 'no_team': return 'hesabınızda takım tanımlı değil';
-    case 'no_services': return 'takımınıza katalogda servis atanmamış';
-    case 'no_identity': return 'oturum kimliği yok';
-    case 'error': return 'kapsam şu an okunamadı';
-    default: return 'kapsam çözülemedi';
+    case 'no_team': return t('ui.g.noTeamIsSetOn', lang);
+    case 'no_services': return t('ui.g.noServiceIsAssignedTo', lang);
+    case 'no_identity': return t('ui.g.noSessionIdentity', lang);
+    case 'error': return t('ui.g.theScopeCouldNotBe', lang);
+    default: return t('ui.g.theScopeCouldNotBe2', lang);
   }
 }

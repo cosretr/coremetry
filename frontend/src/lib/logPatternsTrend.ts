@@ -12,6 +12,7 @@
 //     yalnız ayar açıkken) AYRI etiket: ilki örneklem ipucu, ikincisi yoklama.
 import type { LogPatternGroup, LogPatternInsights, LogPatternsBaseline } from './types';
 import { ratioPhrase } from './ratioPhrase';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export type TrendCell =
   | { kind: 'none' }                     // taban istenmedi / okunamadı
@@ -30,9 +31,9 @@ export function trendCell(g: LogPatternGroup, base: LogPatternsBaseline | undefi
   return { kind: 'ratio', ratio: r, up: r >= 1.8, flat: r >= 1 / 1.12 && r < 1.12 };
 }
 
-export function trendLabel(c: TrendCell): string {
-  if (c.kind === 'new') return 'önceki pencerede yok';
-  if (c.kind === 'ratio') return ratioPhrase(c.ratio, 1);
+export function trendLabel(c: TrendCell, lang: Lang = currentLang()): string {
+  if (c.kind === 'new') return t('ui.g.notInThePreviousWindow', lang);
+  if (c.kind === 'ratio') return ratioPhrase(c.ratio, 1, lang);
   return '—';
 }
 
@@ -49,12 +50,12 @@ export type FirstSeenBadge = { text: string; tone: 'warn' | 'muted'; title: stri
 // firstSeenBadge — SAF: 7 günlük yoklamanın etiketi. "first" → "ilk kez
 // görüldü"; "seen" → etiket yok (yalnız "önceki pencerede yok" kalır);
 // "unknown" → "ölçülemedi" (yokluk iddia edilmez).
-export function firstSeenBadge(g: LogPatternGroup, lookbackDays = 7): FirstSeenBadge {
+export function firstSeenBadge(g: LogPatternGroup, lookbackDays = 7, lang: Lang = currentLang()): FirstSeenBadge {
   switch (g.firstSeen7d) {
     case 'first':
-      return { text: 'ilk kez görüldü', tone: 'warn', title: `Pencereden geriye ${lookbackDays} gün içinde bu desene uyan satır yok (Elasticsearch yoklaması).` };
+      return { text: t('mlx.ev.firstSeen', lang), tone: 'warn', title: tf('ui.g.noLineMatchesThisPattern', lang, { a: lookbackDays }) };
     case 'unknown':
-      return { text: 'ilk görülme ölçülemedi', tone: 'muted', title: `${lookbackDays} günlük yoklama zaman aşımına uğradı ya da kısmi döndü; "ilk kez" denemez.` };
+      return { text: t('ui.g.firstSeenCouldNotBe', lang), tone: 'muted', title: tf('ui.g.theDayProbeTimedOut', lang, { a: lookbackDays }) };
     default:
       return null;
   }
@@ -62,19 +63,19 @@ export function firstSeenBadge(g: LogPatternGroup, lookbackDays = 7): FirstSeenB
 
 // insightsNotes — SAF: eğilim / ilk görülme zarfının düz Türkçe notları.
 // Kısmi ve hata AYRI söylenir ("yok" diye sunulmaz); sorun yoksa boş.
-export function insightsNotes(m: LogPatternInsights | undefined): { text: string; warn: boolean }[] {
+export function insightsNotes(m: LogPatternInsights | undefined, lang: Lang = currentLang()): { text: string; warn: boolean }[] {
   if (!m) return [];
   const out: { text: string; warn: boolean }[] = [];
   switch (m.trend) {
-    case 'unsupported': out.push({ text: 'eğilim bu log arka ucunda yok', warn: false }); break;
-    case 'error': out.push({ text: 'eğilim alınamadı', warn: true }); break;
-    case 'partial': out.push({ text: 'eğilim kısmi (zaman aşımı ya da shard hatası)', warn: true }); break;
+    case 'unsupported': out.push({ text: t('ui.g.trendIsNotAvailableOn', lang), warn: false }); break;
+    case 'error': out.push({ text: t('ui.g.trendCouldNotBeRead', lang), warn: true }); break;
+    case 'partial': out.push({ text: t('ui.g.trendIsPartialTimeoutOr', lang), warn: true }); break;
   }
   switch (m.firstSeen) {
-    case 'no-service': out.push({ text: 'ilk görülme ölçülmedi: tek servis seçin', warn: false }); break;
-    case 'no-baseline': out.push({ text: 'ilk görülme için "Önceki pencere"yi açın', warn: false }); break;
-    case 'error': out.push({ text: 'ilk görülme yoklaması alınamadı', warn: true }); break;
-    case 'partial': out.push({ text: 'ilk görülme yoklaması kısmi', warn: true }); break;
+    case 'no-service': out.push({ text: t('ui.g.firstSeenWasNotMeasured', lang), warn: false }); break;
+    case 'no-baseline': out.push({ text: t('ui.g.turnOnPreviousWindowTo', lang), warn: false }); break;
+    case 'error': out.push({ text: t('ui.g.theFirstSeenProbeCould', lang), warn: true }); break;
+    case 'partial': out.push({ text: t('ui.g.theFirstSeenProbeIs', lang), warn: true }); break;
   }
   return out;
 }

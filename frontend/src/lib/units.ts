@@ -6,13 +6,19 @@
 // kalır (kayıtlı dashboard'lardaki özel ek — "req/dk" gibi — kaybolmaz,
 // fmtSmart onu düz ek olarak basar).
 
-export const PANEL_UNITS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: '', label: '— (yok)' },
-  { value: 'ms', label: 'ms (milisaniye)' },
-  { value: 's', label: 's (saniye)' },
-  { value: '%', label: '% (yüzde)' },
+import { currentLang, t } from '@/lib/i18n';
+
+/** Etiket okunduğu anda arayüz dilinde çözülür. */
+const unit = (value: string, labelKey: string): { value: string; readonly label: string } =>
+  ({ value, get label() { return t(labelKey, currentLang()); } });
+
+export const PANEL_UNITS: ReadonlyArray<{ value: string; readonly label: string }> = [
+  unit('', 'ui.g.none4'),
+  unit('ms', 'ui.g.msMilliseconds'),
+  unit('s', 'ui.g.sSeconds'),
+  unit('%', 'ui.g.percent'),
   { value: 'bytes', label: 'bytes (B/KiB/MiB…)' },
-  { value: 'rps', label: 'rps (istek/sn)' },
+  unit('rps', 'ui.g.rpsRequestsS'),
 ];
 
 const ALIASES: Record<string, string> = {

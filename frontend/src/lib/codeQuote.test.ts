@@ -1,6 +1,8 @@
 // codeQuote.test.ts — v0.10.165 sözleşmesi (codeQuote.ts başlığı).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { stripMarker, parseFileHeader, splitHeader, hasGutter, gutterLines, resourceLabel, isStackTrace, foldStack } from './codeQuote';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('dosya başlığı + oluk', () => {
   it('// yol:a-b (ve # / -- / /* */) başlığı çözülür; bozuk aralık reddedilir', () => {

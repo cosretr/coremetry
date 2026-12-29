@@ -2,18 +2,19 @@
 // GÖSTERİM özeti (sunucu: internal/logstore/exception_summary.go) için istemci
 // yardımcıları. SAF; logException.test.ts. Gruplama kimliğine dokunmaz.
 import type { LogException, LogRow } from '@/lib/types';
+import { currentLang, t, type Lang } from '@/lib/i18n';
 
-const CLASS_LABEL: Record<string, string> = {
-  resource: 'kaynak tükenmesi',
-  timeout: 'zaman aşımı',
-  connectivity: 'bağlantı',
-  database: 'veritabanı',
-  null: 'boş referans',
-  auth: 'yetki',
+const CLASS_KEY: Record<string, string> = {
+  resource: 'ui.g.resourceExhaustion',
+  timeout: 'ai.tn.logs.reason.timeout',
+  connectivity: 'ui.g.connection',
+  database: 'pbd.dep.fam.db',
+  null: 'ui.g.nullReference',
+  auth: 'ui.g.permission',
 };
 
-export function exceptionClassLabel(cls?: string): string {
-  return (cls && CLASS_LABEL[cls]) || '';
+export function exceptionClassLabel(cls?: string, lang: Lang = currentLang()): string {
+  return cls && CLASS_KEY[cls] ? t(CLASS_KEY[cls], lang) : '';
 }
 
 /** Nitelikli tür adının son parçası (java.lang.OutOfMemoryError → OutOfMemoryError). */
@@ -23,8 +24,8 @@ export function shortExceptionType(t: string): string {
 }
 
 /** Rozet metni: "▲ OutOfMemoryError · kaynak tükenmesi" (rozet + metin birlikte). */
-export function exceptionBadgeText(e: LogException): string {
-  const cls = exceptionClassLabel(e.class);
+export function exceptionBadgeText(e: LogException, lang: Lang = currentLang()): string {
+  const cls = exceptionClassLabel(e.class, lang);
   return `${e.critical ? '▲ ' : ''}${shortExceptionType(e.type)}${cls ? ` · ${cls}` : ''}`;
 }
 

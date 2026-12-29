@@ -20,6 +20,7 @@
 // yere iddia etmiş oluruz ve bu, susmaktan kötüdür.
 
 import type { PhysicalAddrs } from '@/lib/types';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export interface AddressScopeNotice {
   /** Kısa etiket — Scope satırının yanına. */
@@ -39,7 +40,7 @@ export interface AddressScopeNotice {
  */
 export function addressScopeNotice(
   p: PhysicalAddrs | undefined,
-  instance: string,
+  instance: string, lang: Lang = currentLang()
 ): AddressScopeNotice | null {
   if (!p || !p.probed) return null;
   const addrs = p.addrs ?? [];
@@ -50,21 +51,18 @@ export function addressScopeNotice(
     // sorusunu ölçüyle cevaplamış oluyor. Ama yalnız prob KOŞTUYSA
     // söylenebilir — yukarıdaki kapı onu garanti ediyor.
     return {
-      label: '1 fiziksel adres',
-      detail: `Bu pencerede ${instance} tek bir fiziksel adrese çözüldü: ${addrs[0]}`,
+      label: t('ui.g.1PhysicalAddress', lang),
+      detail: tf('ui.g.inThisWindowResolvedTo', lang, { a: instance, b: addrs[0] }),
       multiple: false,
     };
   }
 
   const n = p.capped ? `${addrs.length}+` : `${addrs.length}`;
   return {
-    label: `${n} fiziksel adres`,
+    label: tf('ui.g.physicalAddresses', lang, { a: n }),
     detail:
-      `⚠ Aşağıdaki sayılar ${n} ayrı fiziksel adresin TOPLAMI. ` +
-      `"${instance}" bir makine değil, bir peer.service etiketi; aynı etiketi ` +
-      `paylaşan adresler tek satıra çöküyor (ör. RAC SCAN + Data Guard). ` +
-      `Bu pencerede görülenler: ${addrs.join(', ')}` +
-      (p.capped ? ` (liste kırpıldı — daha fazlası olabilir)` : ''),
+      tf('ui.g.theNumbersBelowAreThe', lang, { n, i: instance, a: addrs.join(', ') }) +
+      (p.capped ? t('ui.g.theListWasCutThere', lang) : ''),
     multiple: true,
   };
 }

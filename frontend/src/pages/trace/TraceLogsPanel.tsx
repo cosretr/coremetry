@@ -5,7 +5,7 @@ import { TraceLogTable } from './TraceLogTable';
 import { Chip } from '@/components/ui/Chip';
 import { traceServicesWithoutTraceField } from '@/lib/traceEventLogs';
 import type { LogRow } from '@/lib/types';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 
 // pages/trace/TraceLogsPanel.tsx — v0.10.675 (trace kiosk modu Dilim 4):
 // Trace.tsx'ten AYNEN taşındı (davranış değişmedi) — TraceKiosk sayfası
@@ -103,7 +103,7 @@ export function TraceLogsPanel({ logs, degraded, logsTotal, eventRows, oracleRow
       )}
       {/* v0.10.1940 — sayaç + çip TraceLogTable'ın üst satırında, Görünüm ▾ sağda. */}
       <TraceLogTable rows={sorted}
-        state={degraded ? { kind: 'error', message: "Log backend'i yavaş/erişilemez — liste boş gösterilmedi." } : undefined}
+        state={degraded ? { kind: 'error', message: t('ui.g.theLogBackendIsSlow', lang) } : undefined}
         head={<>
         <span>
           {/* v0.9.461 (dürüstlük A5) — sunucu toplamı sayfadan büyükse
@@ -111,12 +111,12 @@ export function TraceLogsPanel({ logs, degraded, logsTotal, eventRows, oracleRow
               v0.10.577 — metnin tamamı Türkçe: iki dal iki DİLDEYDİ, yani
               ekran verinin durumuna göre dil değiştiriyordu. */}
           {logsTotal && logsTotal > logs.length
-            ? `ilk ${logs.length} / ${logsTotal.toLocaleString()} log satırı`
-            : `${logs.length} log satırı`}
-          {eventRows.length > 0 && ` + ${eventRows.length} span event'i`}
-          {oracleRows.length > 0 && ` + ${oracleRows.length} Oracle satırı`}
-          {oracleError && ' (Oracle satırları yüklenemedi)'}
-          {hiddenGrpcMsgs > 0 && ` (${hiddenGrpcMsgs} gürültü event'i gizlendi)`}
+            ? tf('ui.g.firstLogLines', lang, { a: logs.length, b: logsTotal.toLocaleString() })
+            : tf('ui.g.logLines2', lang, { a: logs.length })}
+          {eventRows.length > 0 && tf('ui.g.spanEvents', lang, { a: eventRows.length })}
+          {oracleRows.length > 0 && tf('ui.g.oracleRows', lang, { a: oracleRows.length })}
+          {oracleError && t('ui.g.oracleRowsCouldNotBe', lang)}
+          {hiddenGrpcMsgs > 0 && tf('ui.g.noiseEventsHidden', lang, { a: hiddenGrpcMsgs })}
         </span>
         {grpcChip}
         </>} />

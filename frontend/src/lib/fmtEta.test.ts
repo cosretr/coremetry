@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { fmtEtaDays, fixedHalfEven, etaChipLabel, evaluatorQuietLabel, diskHistoryChip, clusterCapacityChip } from './fmtEta';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.901 — fmtDays (Go) ile aynı tablo: her birim bir vaka; tam-ikili
 // yarımlar Go'nun çifte yuvarlamasıyla (10.5 saat → "10", 1.25 → "1.2").

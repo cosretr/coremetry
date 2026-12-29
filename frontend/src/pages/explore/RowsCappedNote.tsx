@@ -24,10 +24,7 @@ export function cappedLetters(panels: PanelData[]): string[] {
     .sort();
 }
 
-export const ROWS_CAPPED_HINT =
-  'Sorgu 50k satır tavanına çarptı — seriler grup anahtarına göre ALFABETİK '
-  + 'kesildi; geç harfli seriler eksik olabilir ve "daha" sayısı gerçek evreni '
-  + 'bilemez. Pencereyi daralt, adımı büyüt ya da filtre ekle.';
+export const ROWS_CAPPED_HINT_KEY = 'ui.g.theQueryHitThe50k';
 
 export function RowsCappedNote({ panels }: { panels: PanelData[] }) {
   const lang = useLang();
@@ -37,7 +34,7 @@ export function RowsCappedNote({ panels }: { panels: PanelData[] }) {
     <div role="status" style={{
       display: 'flex', alignItems: 'flex-start', gap: 6,
       fontSize: 11, color: 'var(--warn)', marginBottom: 8,
-    }} title={ROWS_CAPPED_HINT}>
+    }} title={t(ROWS_CAPPED_HINT_KEY, lang)}>
       <span aria-hidden>⚠</span>
       <span>
         {tf('ui.f.rowsCapped', lang, { q: letters.join(', ') })}

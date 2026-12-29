@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SpanMetricSeries } from '@/lib/types';
 import { ROOT_OP_TOP_N, rankRootOps, rootOpName } from './rootOpSeries';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.9.484 — Response time kartının operasyon kırılımı. v0.9.845 sonrası bu
 // dosyada YALNIZ hâlâ canlı olan çekirdek test ediliyor: ad türetimi ve alan

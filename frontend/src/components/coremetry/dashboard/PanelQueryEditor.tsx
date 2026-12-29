@@ -92,9 +92,9 @@ export function PanelQueryEditor({ panel, onQuery, explorerHref }: PanelQueryEdi
   };
 
   return (
-    <section aria-label="Sorgu" className="flex flex-col gap-2 rounded-md border p-2.5">
+    <section aria-label={t('runbookP.kind.query', lang)} className="flex flex-col gap-2 rounded-md border p-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl aria-label="Sorgu kipi" size="sm" value={st.mode} onChange={switchMode}
+        <SegmentedControl aria-label={t('mx.x.queryMode', lang)} size="sm" value={st.mode} onChange={switchMode}
           options={[{ value: 'builder', label: 'Builder' }, { value: 'code', label: 'MetricsQL' }]} />
         <span className="flex-1" />
         {explorerHref && (
@@ -104,8 +104,8 @@ export function PanelQueryEditor({ panel, onQuery, explorerHref }: PanelQueryEdi
       {st.mode === 'builder'
         ? <QueryRow query={st.query} showLegend={false} onChange={q => emit({ ...st, query: q })} />
         : <MetricsQLEditor value={st.code} onChange={v => emit({ ...st, code: v })} onRun={() => undefined}
-            metricsql={metricsql} metricsqlReason={metricsql ? undefined : 'ClickHouse: PromQL alt kümesi'}
-            ariaLabel="Panel sorgusu (MetricsQL)" />}
+            metricsql={metricsql} metricsqlReason={metricsql ? undefined : t('ui.g.clickhousePromQLSubset', lang)}
+            ariaLabel={t('ui.g.panelQueryMetricsQL', lang)} />}
       {reason && <p role="status" className="text-xs text-status-warning">{reason}</p>}
       {st.notes.length > 0 && <p className="text-xs text-muted-foreground">{st.notes.join(' · ')}</p>}
     </section>

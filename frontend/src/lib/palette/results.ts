@@ -9,6 +9,7 @@ import { paletteIdentityQuery, identityTracesHref, paletteProblemId, problemDisp
 import { searchSeeAllHref } from '@/lib/searchUrl'; // v0.10.1335
 import type { PaletteResult } from './pages';
 import type { LocalActionSpec } from './localActions';
+import { currentLang, t } from '@/lib/i18n';
 
 export const TRACE_ID_RE = /^[a-f0-9]{16,32}$/i;
 // v0.10.350 — kimlik adayı (function_id gibi): kalıp + değer artık
@@ -93,14 +94,14 @@ export function buildPaletteResults(inp: PaletteResultInput): PaletteResult[] {
     if (pid) {
       scored = [
         ...scored,
-        { kind: 'page', group: 'identity', label: `Problem ${pid}`, hint: 'Görüntü kimliğiyle problemi aç', to: problemDisplayHref(pid), score: 720 },
+        { kind: 'page', group: 'identity', label: `Problem ${pid}`, hint: t('ui.g.openTheProblemByIts', currentLang()), to: problemDisplayHref(pid), score: 720 },
       ];
     }
     const idv = paletteIdentityQuery(query);
     if (idv) {
       scored = [
         ...scored,
-        { kind: 'trace', group: 'identity', label: idv, hint: 'Kimlikle trace ara (function_id gibi)', to: identityTracesHref(idv), score: 700 },
+        { kind: 'trace', group: 'identity', label: idv, hint: t('ui.g.searchTracesByAnId', currentLang()), to: identityTracesHref(idv), score: 700 },
       ];
     }
   }

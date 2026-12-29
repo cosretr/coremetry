@@ -77,9 +77,9 @@ export default function MonitorsPage() {
                 onEdit={() => setEditing(m)}
                 onDelete={async () => {
                   if (!await confirm({
-                    title: 'Monitör silinsin mi?',
+                    title: t('ui.g.deleteThisMonitor', lang),
                     body: <><b>{m.name}</b>: {t('ui.f.monDelete', lang)}</>,
-                    confirmLabel: 'Monitörü sil',
+                    confirmLabel: t('ui.g.deleteMonitor', lang),
                     danger: true,
                   })) return;
                   await deleteMonitor.mutateAsync(m.id);

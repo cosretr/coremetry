@@ -17,12 +17,14 @@
 //   • v0.10.939 (tablo standardı T8) — duyuru: kalıcı, görünmez TEK canlı
 //     bölge; ilk seçim dahil her değişimde "N seçili", boşalınca "Seçim
 //     temizlendi". Sayaç kendisi canlı bölge DEĞİL (çift duyuru olmasın).
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, useRef, type RefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { useDataTable, BulkBar, type ColumnDef, type BulkBarAction } from './index';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
@@ -129,7 +131,7 @@ describe('BulkBar — görünürlük', () => {
     check(el, 'gamma');
     expect(bar(el)!.querySelector('.bulk-bar-count')!.textContent).toBe('2 seçili');
     expect(bar(el)!.getAttribute('role')).toBe('group');
-    expect(bar(el)!.getAttribute('aria-label')).toBe('Bulk actions');
+    expect(bar(el)!.getAttribute('aria-label')).toBe('Toplu işlem');
     expect(bar(el)!.parentElement, 'çubuk her zaman bağlı kabın içinde').toBe(hostOf(el));
   });
 });

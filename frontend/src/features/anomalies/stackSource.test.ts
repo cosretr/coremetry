@@ -2,11 +2,13 @@
 // bağlantıları hâlâ daldan açılıyor; kod incelemesi artık sürümden okuyor.
 // İkisi aynı yere baksın."). Stack ve frame linklerinin sürümü AYNI örnekten;
 // linklerin gittiği ref AI panelinin kelimeleriyle (codeSourceRef).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ExceptionSample, StackFramesResult } from '@/lib/types';
 import { representativeStack, frameLinksRef } from './stackSource';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const sample = (p: Partial<ExceptionSample>): ExceptionSample => ({
   traceId: 't', spanId: 's', time: 0, message: 'm', stacktrace: '', spanName: 'op', statusMsg: '', ...p,

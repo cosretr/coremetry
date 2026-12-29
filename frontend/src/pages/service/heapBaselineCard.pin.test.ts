@@ -1,10 +1,12 @@
 // v0.10.887 (paritesi #4 dilim 1) — heap bandı kartı: boş küme kaybolur, bant
 // kesikli iki seri, cümle kaynağı/n'i söyler, "problem açmaz" yazar; yalnız JVM.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { heapBandSentence, HEAP_STATUS } from './HeapBaselineCard';
 import type { HeapBaselinePod } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const src = readFileSync(resolve(__dirname, 'HeapBaselineCard.tsx'), 'utf8');
 const tab = readFileSync(resolve(__dirname, 'ServiceRuntimeSection.tsx'), 'utf8');
@@ -12,7 +14,7 @@ const tab = readFileSync(resolve(__dirname, 'ServiceRuntimeSection.tsx'), 'utf8'
 describe('HeapBaselineCard — dürüstlük pinleri', () => {
   it('boş küme → kart yok; hata tek satır; bant dolgulu iki kenar; odaklı pod hep çizilir; problem açmaz', () => {
     expect(src).toContain('if (!data || pods.length === 0) return null;');
-    expect(src).toContain('heap bandı okunamadı:');
+    expect(src).toContain("tf('ui.g.theHeapBandCouldNot'");
     // v0.10.2443 — bant paylaşılan motorda alt–üst dolgu (CorePanel.fillBetween).
     expect(src).toContain("band: 'lo'");
     expect(src).toContain("band: 'hi'");

@@ -3,6 +3,7 @@ import { SafeHref } from '@/components/ui/SafeHref'; // v0.10.1315 — olay/kata
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { api } from '@/lib/api';
+import { t, useLang } from '@/lib/i18n';
 import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import { shouldShowAnnouncement, announcementDismissValue, type AnnouncementView } from '@/lib/announcement';
 
@@ -13,6 +14,7 @@ import { shouldShowAnnouncement, announcementDismissValue, type AnnouncementView
 // herkese yeniden görünür. 5 dk staleTime — poll yok, duyuru anlık
 // olmak zorunda değil.
 export function AnnouncementBanner() {
+  const lang = useLang();
   const q = useQuery<AnnouncementView>({
     queryKey: ['announcement'],
     queryFn: () => api.getAnnouncement(),
@@ -49,7 +51,7 @@ export function AnnouncementBanner() {
         </SafeHref>
       )}
       <span style={{ flex: 1 }} />
-      <Button variant="secondary" size="sm" aria-label="Duyuruyu kapat"
+      <Button variant="secondary" size="sm" aria-label={t('ui.g.closeTheAnnouncement', lang)}
         onClick={() => {
           const rev = announcementDismissValue(a!);
           setRaw(STORAGE_KEYS.announcementDismissed, rev);

@@ -6,6 +6,8 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { FilterBar, type FilterBarProps, type FilterChip } from './index';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 // Bileşim kanıtı: FilterBar PageControls'ü sarıyor (karar k).
 vi.mock('@/components/coremetry/PageControls', () => ({
   PageControls: ({ children, actions, sticky }: { children?: ReactNode; actions?: ReactNode; sticky?: boolean }) =>

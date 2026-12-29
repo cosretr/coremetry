@@ -43,7 +43,7 @@ describe('ContextBar', () => {
     expect(el.querySelector('[role="group"][aria-label="Query context"]')).not.toBeNull();
     const cluster = el.querySelector('select[aria-label="Cluster"]') as HTMLSelectElement;
     expect(cluster.disabled).toBe(true);
-    expect(cluster.closest('.ctx-field')!.getAttribute('title')).toContain('uygulanmıyor');
+    expect(cluster.closest('.ctx-field')!.getAttribute('title')).toContain('Not applied on this page');
     // v0.10.710 — Namespace kutusu çubuktan kaldırıldı (hiçbir sayfa uygulamıyordu).
     expect(el.querySelector('input[aria-label="Namespace"]')).toBeNull();
     expect(el.querySelector('button[aria-pressed]')).toBeNull(); // compare uygulanmıyor → çip yok

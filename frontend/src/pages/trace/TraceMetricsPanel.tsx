@@ -225,10 +225,10 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
   const wasRetrying = useRef(false);
   useEffect(() => {
     if (wasRetrying.current && !retrying) {
-      announce(failedServices.size > 0 ? `${failedServices.size} servis hâlâ okunamadı.` : 'Metrikler yeniden yüklendi.');
+      announce(failedServices.size > 0 ? tf('ui.g.servicesStillCouldNotBe', lang, { a: failedServices.size }) : t('ui.g.metricsWereReloaded', lang));
     }
     wasRetrying.current = retrying;
-  }, [retrying, failedServices.size, announce]);
+  }, [retrying, failedServices.size, announce, lang]);
 
   // ── seçim ───────────────────────────────────────────────────────────
   const selectedPod = url.pod;
@@ -326,12 +326,12 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
 
   const clusterCount = model.clusterValues.filter(Boolean).length;
   const filterOpts: { value: TraceMetricsFilter; label: string; title?: string; disabled?: boolean }[] = [
-    { value: 'all', label: `Hepsi ${model.counts.all}` },
-    { value: 'err', label: `Hatalı ${model.counts.err}`, title: "En az bir hatalı span taşıyan pod'lar" },
-    { value: 'crit', label: `Kritik yol ${model.counts.crit}`, title: "Trace süresinin en az %3'ü kritik yol üzerinde bu pod'da geçti" },
+    { value: 'all', label: tf('ui.g.all3', lang, { a: model.counts.all }) },
+    { value: 'err', label: tf('ui.g.errors3', lang, { a: model.counts.err }), title: t('ui.g.podsWithAtLeastOne', lang) },
+    { value: 'crit', label: tf('ui.g.criticalPath', lang, { a: model.counts.crit }), title: t('ui.g.atLeast3OfThe', lang) },
     model.selfKnown
-      ? { value: 'slow', label: `Yavaş ${model.counts.slow}`, title: "Trace'in öz süresi en büyük 5 span'ından birini taşıyan pod'lar" }
-      : { value: 'slow', label: 'Yavaş', title: 'Sunucu analizi yok: öz süre gösterilemiyor', disabled: true },
+      ? { value: 'slow', label: tf('ui.g.slow', lang, { a: model.counts.slow }), title: t('ui.g.podsHoldingOneOfThe', lang) }
+      : { value: 'slow', label: t('ui.g.slow2', lang), title: t('ui.t.noServerAnalysisSelf', lang), disabled: true },
   ];
 
   const panelProps: TracePodPanelProps | null = selectedInfo ? {
@@ -350,7 +350,7 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
     <div className="tpm">
       <div className="tpm-strip">
         <div className="tpm-strip-left">
-          <span>{model.pods.length} pod · {model.groups.length} servis · {clusterCount} cluster</span>
+          <span>{tf('ui.g.podsServicesClusters', lang, { p: model.pods.length, s: model.groups.length, c: clusterCount })}</span>
           {coverageGap && (<><span aria-hidden="true">·</span><TraceMetricsCoverage summary={coverage} /></>)}
           {baseWin.openWindow && (
             <><span aria-hidden="true">·</span><span className="tpm-muted">{tf('ui.f.traceAgo', lang, { m: baseWin.agoMin })}</span></>
@@ -366,10 +366,10 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
           )}
         </div>
         <div className="tpm-strip-right">
-          <span className="tpm-muted">Pencere: trace ±</span>
-          <SegmentedControl<string> size="sm" aria-label="Metrik penceresi" value={String(url.win)}
+          <span className="tpm-muted">{t('ui.g.windowTrace', lang)}</span>
+          <SegmentedControl<string> size="sm" aria-label={t('ui.g.metricWindow', lang)} value={String(url.win)}
             onChange={v => write({ win: Number(v) as TraceMetricsWindow })}
-            options={TRACE_METRICS_WINDOWS.map(w => ({ value: String(w), label: w === 60 ? '1 sa' : `${w} dk` }))} />
+            options={TRACE_METRICS_WINDOWS.map(w => ({ value: String(w), label: w === 60 ? t('ui.g.1H', lang) : tf('ui.g.min2', lang, { a: w }) }))} />
         </div>
       </div>
 
@@ -389,7 +389,7 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
         <SegmentedControl<TraceMetricsFilter> size="sm" aria-label={t('ui.t.podFilter', lang)} value={url.filter}
           onChange={setFilter} options={filterOpts} />
         <SearchField value={draft} onChange={setDraft} hint="/" width={240}
-          aria-label="Servis veya pod ara" placeholder="Servis veya pod ara" data-shortcut-search=""
+          aria-label={t('ui.g.searchServiceOrPod', lang)} placeholder={t('ui.g.searchServiceOrPod', lang)} data-shortcut-search=""
           onKeyDown={e => {
             if (e.key !== 'Escape') return;
             e.preventDefault();
@@ -405,14 +405,14 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
           <Tooltip content={t('ui.t.firstServiceWhereError', lang)}>
             <span className="tpm-order" tabIndex={0}>{t('ui.t.orderTraceRelevance', lang)}</span>
           </Tooltip>
-          <SegmentedControl<string> size="sm" aria-label="Gruplama" value={url.grouping}
+          <SegmentedControl<string> size="sm" aria-label={t('ui.g.grouping', lang)} value={url.grouping}
             onChange={v => write({ grouping: v === 'flat' ? 'flat' : 'service' })}
-            options={[{ value: 'service', label: 'Servis' }, { value: 'flat', label: 'Düz' }]} />
-          <Button variant="ghost" size="sm" onClick={toggleAll}>{allOpen && url.grouping === 'service' ? 'Tümünü kapat' : 'Tümünü aç'}</Button>
+            options={[{ value: 'service', label: t('search.facet.service', lang) }, { value: 'flat', label: t('ui.g.flat', lang) }]} />
+          <Button variant="ghost" size="sm" onClick={toggleAll}>{allOpen && url.grouping === 'service' ? t('ui.g.collapseAll', lang) : t('topo.expandAll', lang)}</Button>
           {idleChunks.length > 0 && !loadRest && (
             <Button variant="secondary" size="sm" onClick={() => {
               setLoadRest(true);
-              announce(`${idlePods} pod'un metrikleri yükleniyor.`);
+              announce(tf('ui.g.loadingTheMetricsOfPods', lang, { a: idlePods }));
             }}>
               {tf('ui.f.loadRest', lang, { p: idlePods, r: idleChunks.length })}
             </Button>

@@ -1,4 +1,5 @@
 import { SegmentedControl } from '@/components/ui';
+import { t, useLang } from '@/lib/i18n';
 
 // ClusterModeToggle — v0.10.717 (multi-cluster ilkesi). Bölüm başlığındaki
 // "birleşik | cluster başına" parçalı anahtarı; DetailsEndpointsSection'ın
@@ -9,14 +10,15 @@ import { SegmentedControl } from '@/components/ui';
 export function ClusterModeToggle({ value, onChange, label }: {
   value: boolean; onChange: (byCluster: boolean) => void; label: string;
 }) {
+  const lang = useLang();
   return (
     <SegmentedControl size="sm" aria-label={label}
       value={value ? 'cluster' : 'combined'}
       onChange={v => onChange(v === 'cluster')}
       options={[
-        { value: 'combined', label: 'birleşik' },
-        { value: 'cluster', label: 'cluster başına',
-          title: "Her cluster ayrı okunur (cluster süzgeci MV'yi diskalifiye eder → ham yol)" },
+        { value: 'combined', label: t('ui.g.combined', lang) },
+        { value: 'cluster', label: t('svcinfra.perCluster', lang),
+          title: t('ui.g.eachClusterIsReadSeparately', lang) },
       ]} />
   );
 }

@@ -39,9 +39,9 @@ export function PanelEditLayout({ title, onTitle, dashboardName, preview, option
         <Input ref={titleRef} value={title} aria-label={t('ui.t.panelTitle', lang)} className="h-8 min-w-48 flex-1 sm:max-w-md bg-field dark:bg-field"
           onChange={e => onTitle(e.target.value)} />
         <span className="flex-1" />
-        <Button type="button" variant="ghost-danger" onClick={onDelete}>Paneli sil</Button>
+        <Button type="button" variant="ghost-danger" onClick={onDelete}>{t('ui.g.deletePanel', lang)}</Button>
         <Button type="button" variant="outline" onClick={onCancel} title={t('ui.t.undoChangesCloseEsc', lang)}>{t('ui.t.cancel', lang)}</Button>
-        <Button type="button" onClick={onDone}>Tamam</Button>
+        <Button type="button" onClick={onDone}>{t('fb.value.done', lang)}</Button>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-2">

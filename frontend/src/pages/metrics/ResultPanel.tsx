@@ -96,7 +96,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
   const fetching = results.some(r => r.fetching);
   const errors = results.filter(r => r.error);
   const status = results.length
-    ? statusLine({ metas, seriesCount: formulaOnly ? formulas.reduce((n, f) => n + (f.series?.length ?? 0), 0) : rows.length, stepSec, auto: model.step === 0, requestedStepSec: model.step, sourceOverride: sourceOverride ?? results[0]?.sourceLabel })
+    ? statusLine({ metas, seriesCount: formulaOnly ? formulas.reduce((n, f) => n + (f.series?.length ?? 0), 0) : rows.length, stepSec, auto: model.step === 0, requestedStepSec: model.step, sourceOverride: sourceOverride ?? results[0]?.sourceLabel }, lang)
     : '';
   const mainUnit = main.length === 1 ? chartUnit(unitFor(main[0].item.id)) : undefined;
   const thresholds = useMemo(() => (threshold == null ? undefined : [{ value: threshold, label: fmtSmart(threshold, unitText(mainUnit)) }]), [threshold, mainUnit]);
@@ -126,7 +126,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
       {tr && (
         <div role="status" className="flex flex-wrap items-center gap-2 border-b border-status-warn-border bg-status-warn-bg px-3 py-1.5 text-xs">
           <b>{tr.total != null ? tf('mx.x.truncOf', lang, { total: tr.total, shown: tr.shown, shownPoss: trPossessive(tr.shown) }) : tf('mx.x.truncFirst', lang, { shown: tr.shown })}</b>
-          {tr.limit && <span>{rankText(tr.rank, tr.limit)}.</span>}
+          {tr.limit && <span>{rankText(tr.rank, tr.limit, lang)}.</span>}
           <span className="flex-1" />
           {tr.total != null && tr.total <= 50 && model.limit < nextLimit && (
             <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onModel({ limit: nextLimit })}>
@@ -157,7 +157,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           : null)}
         {errors.map(r => (
           <div key={`e-${r.item.id}`} role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-status-critical-border bg-status-critical-bg px-3 py-2 text-sm">
-            <b className="text-status-critical">{results.length > 1 ? `${r.item.id}: ` : ''}{runErrorTitle(r.error!, sourceOverride ?? 'VictoriaMetrics')}</b>
+            <b className="text-status-critical">{results.length > 1 ? `${r.item.id}: ` : ''}{runErrorTitle(r.error!, sourceOverride ?? 'VictoriaMetrics', lang)}</b>
             <span className="min-w-0 flex-1 break-words">{r.error!.message}</span>
             <Button type="button" variant="outline" size="xs" onClick={r.refetch}><RotateCw aria-hidden="true" />{t('mx.x.retry', lang)}</Button>
           </div>

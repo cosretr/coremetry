@@ -7,6 +7,7 @@
 // role="status": hata değil, sonucun nasıl okunacağına dair bilgi.
 // Yerleşim yeniden tasarımı Faz 2'de (durum satırı); bu bileşen yalnız
 // bugünkü editör + pano panellerine bilgi taşır.
+import { useLang } from '@/lib/i18n';
 import { metricNoticeLines } from '@/lib/metricMeta';
 import type { MetricResultMeta } from '@/lib/types';
 
@@ -20,7 +21,8 @@ export interface MetricResultNoticeProps {
 }
 
 export function MetricResultNotice({ meta, note, prefix, className }: MetricResultNoticeProps) {
-  const lines = metricNoticeLines(meta, note);
+  const lang = useLang();
+  const lines = metricNoticeLines(meta, note, lang);
   if (lines.length === 0) return null;
   return (
     <div role="status" data-testid="metric-result-notice"

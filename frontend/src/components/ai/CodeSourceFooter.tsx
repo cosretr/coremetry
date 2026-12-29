@@ -1,5 +1,6 @@
 import { SafeHref } from '@/components/ui/SafeHref';
 import type { AICodeContext } from '@/lib/types';
+import { useCatalogs } from '@/lib/i18n';
 import { codeSourceRef } from '../codeSourceRef'; // v0.10.1044 — çalışan sürüm / dal
 
 // CodeSourceFooter — v0.10.1406 (Tek CoSRE adım 3; operatör: "Trace ve exception
@@ -13,12 +14,13 @@ import { codeSourceRef } from '../codeSourceRef'; // v0.10.1044 — çalışan s
 // dayandığından şüphelenen operatör bunu görmeden anlayamaz. Dosya yoksa hiç
 // çizilmez (okunamama nedeni CodeStatusNote'ta).
 export function CodeSourceFooter({ code }: { code: AICodeContext | null | undefined }) {
+  useCatalogs(); // sabit Türkçe; TR kataloğu geç gelirse yeniden çizilir
   if (!code || !code.files?.length) return null;
   return (
     <div data-code-source="" style={{ marginTop: 10, fontSize: 10.5, color: 'var(--text3)', lineHeight: 1.6 }}>
       <div>
         📄 Kaynak: <strong>{code.repo}</strong>
-        {codeSourceRef(code)}
+        {codeSourceRef(code, 'tr')}
         {code.source === 'pin' ? ' · katalog pini' : code.source === 'convention' ? ' · ad konvansiyonu' : ''}
       </div>
       {/* v0.9.1236 — kod GELDİĞİNDE de bir not olabilir: depo adı sunucunun

@@ -1,5 +1,6 @@
 import type uPlot from 'uplot';
 import { resolveVar, chartMonoFont } from './resolveVar';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 // overlays.ts (Grafana-parite M3) — paylaşımlı ÇİZİM çekirdeği: y-threshold
 // çizgileri + x-ekseni zaman-bölgesi (problem/anomali penceresi) gölgeleme.
@@ -289,12 +290,12 @@ export function regionAt(u: uPlot, regions: ChartTimeRegion[] | undefined, xUnit
 }
 
 /** Bölge süresi, kısa Türkçe: 45 s · 12 dk · 3.5 sa · 2.1 g */
-export function fmtRegionSpan(sec: number): string {
+export function fmtRegionSpan(sec: number, lang: Lang = currentLang()): string {
   if (!(sec > 0)) return '—';
   if (sec < 90) return `${Math.round(sec)} s`;
-  if (sec < 5400) return `${Math.round(sec / 60)} dk`;
-  if (sec < 172800) return `${(sec / 3600).toFixed(1)} sa`;
-  return `${(sec / 86400).toFixed(1)} g`;
+  if (sec < 5400) return tf('ui.g.min2', lang, { a: Math.round(sec / 60) });
+  if (sec < 172800) return tf('ui.g.h2', lang, { a: (sec / 3600).toFixed(1) });
+  return tf('ui.g.d2', lang, { a: (sec / 86400).toFixed(1) });
 }
 
 // regionLabelPlacement — v0.10.1077: etiket bandın İÇİNE mi, SOLUNA mı?
@@ -374,7 +375,7 @@ export function drawTimeRegions(u: uPlot, regions: ChartTimeRegion[], xUnit = 1)
     // Küçük etiket — şeridin altında; bant içine sığmazsa SOLA (v0.10.1077,
     // regionLabelPlacement), orada da yer yoksa kısalt, hiç sığmazsa çizme (fitLabel).
     if (rg.label) {
-      const full = (rg.subtle ? '' : '▮ ') + rg.label + (chronic[ri] && !rg.noChronicLabel ? ' · pencere boyu' : ''); // v0.10.1365 noChronicLabel
+      const full = (rg.subtle ? '' : '▮ ') + rg.label + (chronic[ri] && !rg.noChronicLabel ? t('ui.g.wholeWindow', currentLang()) : ''); // v0.10.1365 noChronicLabel
       const labelW = ctx.measureText(full).width;
       let floorX = u.bbox.left;
       for (let j = 0; j < regions.length; j++) {

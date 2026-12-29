@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { AlertSourceBadge } from '@/components/AlertSourceBadge';
+import { tf, useLang } from '@/lib/i18n';
 
 // ThresholdField — the numeric threshold input plus a ✨
 // "suggest" button that reads the metric's last 7d
@@ -24,6 +25,7 @@ export function ThresholdField({ value, service, metric, comparator, windowSec, 
   onChange: (v: number) => void;
   onApplySeverity: (s: string) => void;
 }) {
+  const lang = useLang();
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<Awaited<ReturnType<typeof api.alertBaseline>> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +87,7 @@ export function ThresholdField({ value, service, metric, comparator, windowSec, 
             Last 7d{service ? ` · ${service}` : ' · all services'}
             {data.sampleCount > 0 && ` · n=${data.sampleCount.toLocaleString()}`}
             {/* v0.10.877 — p95/p99 5-dk kova ORTALAMALARI üstünde: dakika tepesi daha yüksek olabilir; operatör bunu görerek uygular. */}
-            {(data.bucketSec ?? 0) > 0 && ` · ${(data.bucketSec ?? 0) / 60}-dk kova ortalamaları üstünde`}
+            {(data.bucketSec ?? 0) > 0 && tf('ui.g.onMinBucketAverages', lang, { a: (data.bucketSec ?? 0) / 60 })}
             {data.sampleCount < 100 && data.sampleCount > 0 && (
               <span style={{ marginLeft: 6, color: 'var(--warn)' }}>· thin data</span>
             )}

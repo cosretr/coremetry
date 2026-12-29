@@ -36,7 +36,7 @@ describe('BAĞLANMA (lib/palette/results.ts — ⌘K sonuç kurucusu)', () => {
   const src = readFileSync(resolve(__dirname, './palette/results.ts'), 'utf8');
   it('kimlik önerisi ham sorgudan türer, küçük harfli q ile değil', () => {
     expect(src).toContain('paletteIdentityQuery(query)');
-    const i = src.indexOf('Kimlikle trace ara');
+    const i = src.indexOf("t('ui.g.searchTracesByAnId'");
     expect(i).toBeGreaterThan(-1);
     const line = src.slice(src.lastIndexOf('\n', i), src.indexOf('\n', i));
     expect(line).toContain('identityTracesHref(idv)');

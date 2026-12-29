@@ -8,7 +8,7 @@ import type { ColumnDef } from '@/components/ui/DataTable';
 import { fmtSmart, seriesColor } from '@/lib/chartFmt';
 import { seriesStats, isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtNum } from '@/lib/utils';
-import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
 import { useCursorTime, valueAtCursor } from '@/lib/chart/cursorBus';
 import type { PanelData, PivotAffordance } from './PanelStack';
@@ -179,8 +179,8 @@ export function showLetterBadge(rows: Pick<GroupRow, 'letter'>[]): boolean {
 // YALNIZ gösterim; rowKey / renk / Δ eşleşmesi ham `label` ile kalır. SAF.
 // Boş cluster adı ayrı cümledir (S3): ad da, bilinen adla eşleşen ortam da yok.
 export function displaySeriesLabel(label: string, lang: Lang = 'tr'): string {
-  if (label === '') return '(boş)';
-  return label.replace(/(^|,\s)cluster=(?=$|,)/g, `$1${t('exploreP.clusterUnknown', lang)}`).replace(/(^|[,\s])([^=,\s]+)=(?=$|,)/g, '$1$2=(boş)');
+  if (label === '') return t('aiObs.drawer.empty', lang);
+  return label.replace(/(^|,\s)cluster=(?=$|,)/g, `$1${t('exploreP.clusterUnknown', lang)}`).replace(/(^|[,\s])([^=,\s]+)=(?=$|,)/g, `$1$2=${t('aiObs.drawer.empty', lang)}`);
 }
 
 // rowName — satırın ekrandaki adı; tablo ve özet görünümleri aynısını yazar. SAF.
@@ -277,15 +277,15 @@ export type GroupTableState = Omit<DataTableStateProps<GroupRow>, 'dt'>;
 // formülün "Girdi sorgusu A hata verdi"si tekrar basılmaz. Boş metni
 // panelin emptyReason'ı (sunucunun "neden boş" notu dahil): harfler aynı
 // sebebi söylüyorsa bir kez, farklıysa harf harf.
-export function groupTableState(panels: PanelData[]): GroupTableState | undefined {
+export function groupTableState(panels: PanelData[], lang: Lang = currentLang()): GroupTableState | undefined {
   if (panels.every(p => p.state === 'idle')) return undefined;
   if (panels.some(p => p.state === 'loading')) return { kind: 'loading' };
   const failed = panels.filter(p => p.state === 'error');
   if (failed.length > 0) {
     const letters = failed.filter(p => !p.isFormula);
     const msgs = (letters.length > 0 ? letters : failed).map(p => (p.isFormula
-      ? p.errorMessage ?? `Formül ${p.desc} hesaplanamadı`
-      : `Sorgu ${p.letter} hata verdi${p.errorMessage ? `: ${p.errorMessage}` : ''}`));
+      ? p.errorMessage ?? tf('ui.g.formulaCouldNotBeComputed', lang, { d: p.desc })
+      : tf('ui.g.queryFailed', lang, { q: p.letter }) + (p.errorMessage ? `: ${p.errorMessage}` : '')));
     return { kind: 'error', message: msgs.join(' · ') };
   }
   const reasons = panels.filter(p => p.state === 'ready' && p.emptyReason)

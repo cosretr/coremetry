@@ -971,7 +971,7 @@ export function TraceWaterfall({
                 {isCol && hasChildren && node && node.subtreeCount > 1 && (
                   /* v0.10.276 — katlanmış alt ağaç özeti (sunucu analizi). */
                   <span className="wf-sub"
-                        title={`Katlı alt ağaç: ${node.subtreeCount - 1} span · ${fmtNs(node.subtreeNs)} duvar saati` + (node.subtreeErrors ? ` · ${node.subtreeErrors} hata` : '')}>
+                        title={tf('ui.g.collapsedSubtreeSpansWallClock', lang, { n: node.subtreeCount - 1, d: fmtNs(node.subtreeNs) }) + (node.subtreeErrors ? tf('ui.g.errors2', lang, { c: node.subtreeErrors }) : '')}>
                     ▸ {node.subtreeCount - 1} · {fmtNs(node.subtreeNs)}{node.subtreeErrors ? ` · ${node.subtreeErrors} err` : ''}
                   </span>
                 )}

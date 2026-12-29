@@ -6,6 +6,7 @@
 // sunucunun `total` süresini, başlık yoksa (ingress sildi / CH yolu / eski
 // sunucu) istemcinin ölçtüğü süreyi gösterir.
 import type { LoadTiming } from './types';
+import { currentLang, tf, type Lang } from '@/lib/i18n';
 
 /** Başlık → {totalMs, esMs, cache}; tanınmayan girdi yok sayılır. */
 export function parseServerTiming(header: string | null | undefined): Omit<LoadTiming, 'clientMs'> {
@@ -38,21 +39,22 @@ export function loadTimingMs(t: LoadTiming | undefined): number | undefined {
 }
 
 /** ms → "0,4 sn" (tr-TR; < 0,1 sn → "<0,1 sn"; ≥ 10 sn tam sayı). */
-export function formatLoadSec(ms: number | undefined): string {
+export function formatLoadSec(ms: number | undefined, lang: Lang = currentLang()): string {
   if (ms === undefined || !Number.isFinite(ms)) return '';
   const s = ms / 1000;
-  if (s < 0.1) return '<0,1 sn';
-  if (s >= 10) return `${Math.round(s)} sn`;
-  return `${s.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} sn`;
+  const unit = lang === 'tr' ? 'sn' : 's';
+  if (s < 0.1) return lang === 'tr' ? '<0,1 sn' : '<0.1 s';
+  if (s >= 10) return `${Math.round(s)} ${unit}`;
+  return `${s.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${unit}`;
 }
 
 /** Çipin ipucu: kaynak + kırılım (sunucu toplamı / ES / önbellek / istemci). */
-export function loadTimingTitle(t: LoadTiming | undefined): string {
+export function loadTimingTitle(t: LoadTiming | undefined, lang: Lang = currentLang()): string {
   if (!t) return '';
   const parts: string[] = [];
-  if (t.totalMs !== undefined) parts.push(`sunucu ${formatLoadSec(t.totalMs)}`);
-  if (t.esMs !== undefined) parts.push(`ES ${formatLoadSec(t.esMs)}`);
-  if (t.cache) parts.push(`önbellek ${t.cache}`);
-  parts.push(`tarayıcı ${formatLoadSec(t.clientMs)}`);
+  if (t.totalMs !== undefined) parts.push(tf('ui.g.server', lang, { s: formatLoadSec(t.totalMs, lang) }));
+  if (t.esMs !== undefined) parts.push(`ES ${formatLoadSec(t.esMs, lang)}`);
+  if (t.cache) parts.push(tf('ui.g.cache', lang, { c: t.cache }));
+  parts.push(tf('ui.g.browser', lang, { s: formatLoadSec(t.clientMs, lang) }));
   return parts.join(' · ');
 }

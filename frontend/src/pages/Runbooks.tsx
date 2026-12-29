@@ -93,9 +93,7 @@ export default function RunbooksPage() {
     : runbooks === null ? { kind: 'error', onRetry: () => void runbooksQ.refetch() }
     : {
         kind: 'empty',
-        message: 'Runbook yok — runbook\'lar ekip içi bilgiyi tekrarlanabilir, çalıştırılabilir prosedürlere çevirir: '
-          + 'nöbetçinin gece 3\'te başvurduğu kılavuz. '
-          + (canEdit ? 'İlkini yazmak için + New runbook\'a tıkla.' : 'Bir editörden ya da yöneticiden bir tane yazmasını iste.'),
+        message: t(canEdit ? 'ui.g.noRunbooksRunbooksTurnTeam' : 'ui.g.noRunbooksRunbooksTurnTeam2', lang),
       };
 
   const createRb  = useCreateRunbook();
@@ -116,9 +114,9 @@ export default function RunbooksPage() {
 
   const remove = async (id: string, title: string) => {
     if (!await confirm({
-      title: 'Runbook silinsin mi?',
+      title: t('ui.g.deleteThisRunbook', lang),
       body: <><b>{title}</b>: {t('ui.f.rbDelete', lang)}</>,
-      confirmLabel: 'Runbook’u sil',
+      confirmLabel: t('runbookP.del.confirm', lang),
       danger: true,
     })) return;
     await deleteRb.mutateAsync(id);

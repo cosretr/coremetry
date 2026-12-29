@@ -1,4 +1,5 @@
 import { fmtSmart } from '@/lib/chartFmt';
+import { currentLang, tf } from '@/lib/i18n';
 
 // tooltipModel (v0.9.101, Grafana-parity Adım 1) — the pure model behind the
 // "all series" hover tooltip every uPlot panel shows. Grafana's time-series
@@ -70,7 +71,7 @@ export function capTooltipRows(rows: TooltipRow[], max = 8): TooltipRow[] {
   if (max <= 0 || rows.length <= max) return rows;
   const kept = rows.slice(0, max);
   kept.push({
-    label: `+${rows.length - max} seri daha`,
+    label: tf('ui.g.moreSeries', currentLang(), { a: rows.length - max }),
     color: 'var(--text3)',
     text: '',
     value: NaN,

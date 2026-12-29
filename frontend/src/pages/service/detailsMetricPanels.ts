@@ -2,6 +2,7 @@ import type { MetricInfo } from '@/lib/types';
 // v0.9.801 — birim eşlemesi bu dosyadan ORTAK leaf'e taşındı: Explore'un
 // metrik-kaynaklı panelleri de aynı haritadan geçiyor (lib/chart/metricUnit).
 import { otlpUnitToGrafana } from '@/lib/chart/metricUnit';
+import { currentLang, t, type Lang } from '@/lib/i18n';
 
 // detailsMetricPanels — v0.9.784. Service /details sekmesinin "Metrikler"
 // bölümünü KATALOGDAN kuran saf çekirdek.
@@ -77,6 +78,7 @@ function gcPauseRank(name: string): number | null {
 
 interface Rule {
   key: string;
+  /** Katalog anahtarı; metin panel kurulurken arayüz dilinde çözülür. */
   title: string;
   agg: 'avg' | 'rate';
   groupBy?: string;
@@ -85,7 +87,7 @@ interface Rule {
   /** Gerekli instrument(lar); verilmezse hepsi kabul. */
   instrument?: readonly string[];
   rank(name: string): number | null;
-  label(name: string): string;
+  label(name: string, lang: Lang): string;
   /** Metrik-başına birim (aile geneli yetmediğinde). */
   unitOf?(name: string, info: MetricInfo): string | undefined;
 }
@@ -107,21 +109,21 @@ const RULES: readonly Rule[] = [
   // agg='sum' kümülatif tırmanma çizerdi.
   {
     key: 'http-rate',
-    title: 'HTTP istek hızı',
+    title: 'ui.g.httpRequestRate',
     agg: 'rate',
     unitOverride: 'reqps',
     instrument: ['sum'],
     rank: n => rankIn(HTTP_RATE_TAILS, afterPrefix(n, 'http.server.')),
-    label: () => 'istek',
+    label: (_, lang) => t('trc.vol.u.requests', lang),
   },
   // 2 — HTTP süre ORTALAMASI. p95 YASAK (dosya başlığı: v0.9.774).
   {
     key: 'http-duration',
-    title: 'HTTP süre ortalaması',
+    title: 'ui.g.httpDurationAverage',
     agg: 'avg',
     instrument: HIST,
     rank: n => rankIn(HTTP_DUR_TAILS, afterPrefix(n, 'http.server.')),
-    label: () => 'ortalama',
+    label: (_, lang) => t('mxTile.fn.raw', lang),
   },
   // 3 — Aktif / kuyruk istekler: iki metrik TEK kartta iki seri (ikisi de
   // boyutsuz gauge, aynı eksende okunur). instrument'ta 'sum' da kabul:
@@ -129,11 +131,11 @@ const RULES: readonly Rule[] = [
   // değil — yalnız gauge'a bakmak prod'da paneli gizlerdi.
   {
     key: 'http-inflight',
-    title: 'Aktif / kuyruk istekler',
+    title: 'ui.g.activeQueuedRequests',
     agg: 'avg',
     instrument: ['gauge', 'sum'],
     rank: n => rankIn(INFLIGHT_TAILS, n.split('.').slice(-1)[0]),
-    label: n => (n.endsWith('active_requests') ? 'aktif' : 'kuyruk'),
+    label: (n, lang) => t(n.endsWith('active_requests') ? 'rt.line.dbActive' : 'ui.g.queued', lang),
   },
   // 4 — DB bağlantı havuzu. groupBy='state' TEK burada: semconv
   // db.client.connections.usage'ın state attr'ı (used|idle) sabit ve
@@ -141,7 +143,7 @@ const RULES: readonly Rule[] = [
   // (groupKeyExprMetric bilinmeyen anahtarda '' üretir) — zararsız.
   {
     key: 'db-pool',
-    title: 'DB bağlantı havuzu',
+    title: 'ui.g.dbConnectionPool',
     agg: 'avg',
     groupBy: 'state',
     rank: n => rankIn(DB_POOL_TAILS, afterPrefix(n, 'db.client.connections.')),
@@ -155,7 +157,7 @@ const RULES: readonly Rule[] = [
   // By → 'bytes': ölçekleme DİSPLAY katmanında, elle çarpan YOK.
   {
     key: 'process-memory',
-    title: 'Süreç belleği',
+    title: 'svcinfra.host.procMem',
     agg: 'avg',
     rank: n => {
       const segs = n.split('.');
@@ -172,7 +174,7 @@ const RULES: readonly Rule[] = [
   // sözleşmesi: ham değer taşınır, birim gösterimi çözer).
   {
     key: 'cpu-utilization',
-    title: 'CPU kullanımı',
+    title: 'mlRecord.metric.cpu',
     agg: 'avg',
     unitOverride: 'percentunit',
     rank: n => (n === 'cpu.utilization' || n.endsWith('.cpu.utilization') ? 0 : null),
@@ -181,7 +183,7 @@ const RULES: readonly Rule[] = [
   // 7a — Goroutine sayısı. İKİ adlandırma stili de eşlenir.
   {
     key: 'runtime-goroutines',
-    title: 'Goroutine sayısı',
+    title: 'ui.g.goroutineCount',
     agg: 'avg',
     rank: n => rankIn(GOROUTINE_NAMES, n),
     label: () => 'goroutines',
@@ -192,7 +194,7 @@ const RULES: readonly Rule[] = [
   // yayıyor, katalog boş 'unit' döndürüyor.
   {
     key: 'runtime-gc',
-    title: 'GC duraklaması (ort.)',
+    title: 'ui.g.gcPauseAvg',
     agg: 'avg',
     rank: gcPauseRank,
     label: () => 'gc pause',
@@ -211,7 +213,7 @@ const RULES: readonly Rule[] = [
  *  - Bir panelin birimi TEK: birinci serinin birimi panelin birimidir,
  *    birimi ayrışan aday panele ALINMAZ (birim karıştırma yasağı).
  */
-export function buildDetailsMetricPanels(catalog: MetricInfo[]): DetailsPanelSpec[] {
+export function buildDetailsMetricPanels(catalog: MetricInfo[], lang: Lang = currentLang()): DetailsPanelSpec[] {
   const claimed = new Set<string>();
   const out: DetailsPanelSpec[] = [];
   // Ada göre tekilleştir: sunucu kataloğu zaten `GROUP BY metric` ile
@@ -243,11 +245,11 @@ export function buildDetailsMetricPanels(catalog: MetricInfo[]): DetailsPanelSpe
     for (const h of kept) claimed.add(h.name);
     out.push({
       key: rule.key,
-      title: rule.title,
+      title: t(rule.title, lang),
       agg: rule.agg,
       ...(unit ? { unit } : {}),
       ...(rule.groupBy ? { groupBy: rule.groupBy } : {}),
-      metrics: kept.map(h => ({ name: h.name, label: rule.label(h.name) })),
+      metrics: kept.map(h => ({ name: h.name, label: rule.label(h.name, lang) })),
     });
   }
   return out;

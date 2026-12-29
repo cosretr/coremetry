@@ -12,7 +12,7 @@ import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import type { ColumnModel } from '@/lib/columnModel';
 import type { ServiceClusterStat } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, useLang, tf } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 // ServiceClusterBreakdown — sortable RED stats per cluster the
 // service emitted spans from. Renders silently when there's
@@ -26,12 +26,12 @@ import { t, useLang, tf } from '@/lib/i18n';
 // varsayılan görünüm 5 kolon: Cluster, Çağrı, Hata, p99, Pod (Pod yalnız
 // Thanos kaynağı varken). Trend / Ort. / p50 / p95 SİLİNMEDİ: "Tüm kolonlar"
 // ile gelir (columnModel.hidden; tercih tarayıcı başına).
-const CLUSTER_COLS: DataTableColumn<ServiceClusterStat>[] = [
+const clusterCols = (lang: Lang): DataTableColumn<ServiceClusterStat>[] => [
   { id: 'cluster', label: 'Cluster', sortValue: r => r.cluster,       naturalDir: 'asc', width: 220 },
-  { id: 'calls',   label: 'Çağrı',   sortValue: r => r.spanCount,     numeric: true,     width: 110 },
+  { id: 'calls',   label: t('extd.tile.calls', lang),   sortValue: r => r.spanCount,     numeric: true,     width: 110 },
   { id: 'trend',   label: 'Trend',   width: 130 }, // v0.10.883 — çağrı serisi (MV yolu)
-  { id: 'errRate', label: 'Hata',    sortValue: r => r.errorRate,     numeric: true,     width: 90 },
-  { id: 'avg',     label: 'Ort.',    sortValue: r => r.avgDurationMs, numeric: true,     width: 90 },
+  { id: 'errRate', label: t('traceD.steps.col.errors', lang),    sortValue: r => r.errorRate,     numeric: true,     width: 90 },
+  { id: 'avg',     label: t('tracesP.agg.avg', lang),    sortValue: r => r.avgDurationMs, numeric: true,     width: 90 },
   { id: 'p50',     label: 'p50',     sortValue: r => r.p50DurationMs ?? -1, numeric: true, width: 80 }, // v0.10.883
   { id: 'p95',     label: 'p95',     sortValue: r => r.p95DurationMs ?? -1, numeric: true, width: 80 },
   { id: 'p99',     label: 'p99',     sortValue: r => r.p99DurationMs, numeric: true,     width: 90 },
@@ -72,7 +72,7 @@ export function ServiceClusterBreakdown({ service, range }: {
   // v0.9.56 — ns/deploy artık pivotta kullanılmıyor (hedef Infrastructure
   // sekmesi, eşleşmeyi kendi zinciri yapar); metaQ yalnız hasPivot için.
   const hasPivot = thanosSet.size > 0;
-  const cols = useMemo(() => hasPivot ? [...CLUSTER_COLS, PODS_COL] : CLUSTER_COLS, [hasPivot]);
+  const cols = useMemo(() => hasPivot ? [...clusterCols(lang), PODS_COL] : clusterCols(lang), [hasPivot, lang]);
   const [allCols, setAllColsState] = useState(() => getRaw(STORAGE_KEYS.svcClustersAllCols) === '1');
   const setAllCols = (v: boolean) => { setAllColsState(v); setRaw(STORAGE_KEYS.svcClustersAllCols, v ? '1' : '0'); };
   const columnModel = useMemo(() => {
@@ -172,7 +172,7 @@ export function ServiceClusterBreakdown({ service, range }: {
       {tf('ui.f.clusterTraces', lang, { c: clusters.length })} ·{' '}
       {q.data?.source && (
         <span className={`badge ${q.data.source === 'mv' ? 'b-gray' : 'b-warn'}`}
-          title={q.data.source === 'mv' ? 'service_env_summary_5m' : 'MV bu pencereyi kapsamıyor — ham spans; p50/p95 ve seri yok'}>
+          title={q.data.source === 'mv' ? 'service_env_summary_5m' : t('ui.g.theMVDoesNotCover', lang)}>
           {q.data.source === 'mv' ? 'MV' : 'spans'}
         </span>
       )}
@@ -194,7 +194,7 @@ export function ServiceClusterBreakdown({ service, range }: {
       </div>
       {showRows && (
         <TableViewBar foldable={fold.hidden} expanded={expanded} onExpandedChange={setExpanded}
-          allColumns={allCols} onAllColumnsChange={setAllCols} source={source} />
+          allColumns={allCols} onAllColumnsChange={setAllCols} source={source} lang={lang} />
       )}
     </>
   );

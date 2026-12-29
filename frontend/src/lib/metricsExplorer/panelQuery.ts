@@ -20,6 +20,7 @@ import { blankMxQuery, kindOf, type MxQuery } from './model';
 import { compileMxQuery, hasIntervalVars, substituteIntervals } from './compile';
 import { parseBuilderForm } from './parse';
 import { mxFilterFromExpr, mxFnAggFromLegacy, promLabel } from './legacy';
+import { currentLang, t, tf } from '@/lib/i18n';
 
 export type PanelQueryMode = 'builder' | 'code';
 
@@ -47,7 +48,7 @@ function parseFilters(raw: string | undefined, notes: string[]): FilterExpr[] {
     const v = JSON.parse(raw) as unknown;
     return Array.isArray(v) ? (v as FilterExpr[]) : [];
   } catch {
-    notes.push('Süzgeç JSON\'u okunamadı; süzgeçler alınmadı');
+    notes.push(t('ui.g.theFilterJSONCouldNot', currentLang()));
     return [];
   }
 }
@@ -61,10 +62,10 @@ export function mxFromLegacyMetricPanel(cfg: MetricPanelConfig, notes: string[] 
   for (const f of parseFilters(cfg.filters, notes)) {
     const m = mxFilterFromExpr(f);
     if (m) filters.push(m);
-    else notes.push(`Süzgeç çevrilemedi: ${f.k} ${f.op} ${(f.v ?? []).join(',')}`);
+    else notes.push(tf('ui.g.theFilterCouldNotBe', currentLang(), { a: f.k, b: f.op, c: (f.v ?? []).join(',') }));
   }
   const by = (cfg.groupBy ?? '').split(',').map(s => promLabel(s)).filter(Boolean);
-  if ((cfg.agg ?? '').toLowerCase() === 'last') notes.push('"last" toplaması en büyük son değer (max) olarak açıldı');
+  if ((cfg.agg ?? '').toLowerCase() === 'last') notes.push(t('ui.g.theLastAggregationWasOpened', currentLang()));
   return {
     ...blankMxQuery('A'),
     metric: name,

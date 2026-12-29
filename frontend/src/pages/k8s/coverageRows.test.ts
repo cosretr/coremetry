@@ -1,10 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   fieldState, fieldPct, fleetSummary, fieldSeen, COVERAGE_FIELDS, coverageHeaderTitle,
   podSeenWindow, podStabilityWarning,
 } from './coverageRows';
 import type { K8sCoverageRow, PodRow } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.36 — K8s entity katmanı Faz 0: bağlam kapsama kartı.
 //

@@ -94,10 +94,10 @@ export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo, 
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-      <MetricArea title="CPU (cores)" series={cpu} seriesName="CPU" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
-      <MetricArea title="Memory" unit="bytes" series={mem} seriesName="Memory" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
-      <MetricArea title="Network in (B/s)" unit="bytes" series={nin} seriesName="In" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
-      <MetricArea title="Network out (B/s)" unit="bytes" series={nout} seriesName="Out" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricArea lang={lang} title="CPU (cores)" series={cpu} seriesName="CPU" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricArea lang={lang} title="Memory" unit="bytes" series={mem} seriesName="Memory" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricArea lang={lang} title="Network in (B/s)" unit="bytes" series={nin} seriesName="In" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
+      <MetricArea lang={lang} title="Network out (B/s)" unit="bytes" series={nout} seriesName="Out" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
     </div>
   );
 }

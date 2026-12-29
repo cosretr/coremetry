@@ -51,7 +51,7 @@ export function SpikeFacts({ event }: { event: AnomalyEvent }) {
       {/* v0.10.1792 — tabansız olayda "×0.0" değil "taban yok" (Davis F1.4).
           v0.10.2027 — tabansız olayda alan hiç çizilmez ("taban yok" bilgi değil). */}
       {event.baselineKind !== 'none' && event.peakRatio > 0 && (
-        <Fact k={t('aed.fact.peak', lang)} v={anomalyRatioLabel(event)}
+        <Fact k={t('aed.fact.peak', lang)} v={anomalyRatioLabel(event, event.peakRatio, lang)}
           title={t('aed.fact.peak.title', lang)} />
       )}
       {event.currentRatio > 0 && (

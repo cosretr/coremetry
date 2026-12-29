@@ -10,7 +10,7 @@ import { Field } from '@/pages/settings/shared';
 import { useCreateAlertRule } from '@/lib/queries/alerts';
 import type { RuleTarget } from '@/lib/types';
 import { KAFKA_METRICS, SEVERITIES, WINDOWS } from './constants';
-import { t as tt, useLang } from '@/lib/i18n';
+import { t as tt, tf, useLang } from '@/lib/i18n';
 
 export function defaultKafkaRuleName(t: Pick<RuleTarget, 'service' | 'topic' | 'clientId'>, metric: string): string {
   const what = metric === 'kafka_producer_error_rate' ? 'Kafka gönderim hatası' : 'Kafka lag';
@@ -46,16 +46,16 @@ export function KafkaAlertModal({ open, onClose, target, services, defaultMetric
       setErr(e instanceof Error ? e.message : 'save failed');
     }
   };
-  const unit = metric === 'kafka_lag_max' ? 'kayıt' : 'kayıt/sn';
+  const unit = metric === 'kafka_lag_max' ? tt('aed.subjUnit.consumer_lag', lang) : tt('ui.g.recordsS', lang);
   return (
     <Modal open={open} onClose={onClose} title={tt('ui.t.alertRuleKafkaClient', lang)}
       footer={<>
         <Button variant="secondary" onClick={onClose}>{tt('ui.t.cancel', lang)}</Button>
-        <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || !service || threshold <= 0}>Kaydet</Button>
+        <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || !service || threshold <= 0}>{tt('cosre.msg.note.save', lang)}</Button>
       </>}>
       <div style={{ display: 'grid', gap: 10 }}>
         <div className="mono" style={{ fontSize: 11 }}>
-          {service || '—'}{target.topic ? ` · topic ${target.topic}` : ' · tüm topic\'ler'}{target.clientId ? ` · istemci ${target.clientId}` : ''}
+          {service || '—'}{target.topic ? ` · topic ${target.topic}` : tt('ui.g.allTopics', lang)}{target.clientId ? tf('ui.g.client', lang, { c: target.clientId }) : ''}
         </div>
         {!target.service && (services?.length ?? 0) > 1 && (
           <Field label={tt('ui.t.serviceConsumer', lang)}>
@@ -71,13 +71,13 @@ export function KafkaAlertModal({ open, onClose, target, services, defaultMetric
               {KAFKA_METRICS.map(m => <option key={m.v} value={m.v}>{m.label}</option>)}
             </select>
           </Field>
-          <Field label={`Eşik (${unit}, >)`}><input type="number" min={0.1} step={metric === 'kafka_lag_max' ? 100 : 0.5} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
-          <Field label="Pencere">
+          <Field label={tf('ui.g.threshold2', lang, { a: unit })}><input type="number" min={0.1} step={metric === 'kafka_lag_max' ? 100 : 0.5} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
+          <Field label={tt('alertsP.col.window', lang)}>
             <select value={windowSec} onChange={e => setWindowSec(Number(e.target.value))}>
               {WINDOWS.map(w => <option key={w.v} value={w.v}>{w.label}</option>)}
             </select>
           </Field>
-          <Field label="En az N kova"><input type="number" min={1} max={60} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
+          <Field label={tt('ui.g.atLeastNBuckets', lang)}><input type="number" min={1} max={60} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
           <Field label={tt('ui.t.s', lang)}><input type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
           <Field label={tt('ui.t.severity', lang)}>
             <select value={severity} onChange={e => setSeverity(e.target.value)}>

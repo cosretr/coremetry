@@ -96,7 +96,7 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
     expect(el.querySelector('[data-testid="tsp"]')).toBeNull();
     expect(m.panels).toBe(0);
     expect(podCells(el)).toEqual(['pod-b', 'pod-d', 'pod-f', 'pod-c', 'pod-g']);
-    expect(el.textContent).toContain('Sınıra en yakın 5 pod');
+    expect(el.textContent).toContain('5 pods closest to the limit');
     expect(el.textContent).toContain('5 / 7 pod');
     expect(el.textContent).toContain('This card opens no problems.');
   });
@@ -136,7 +136,7 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
     // v0.10.2464 — pod çizgileri düz (plain: seri dolgusu yok); tek dolgu taban bandı.
     expect([m.viz, m.plain]).toEqual(['line', true]);
     expect(m.items.filter(i => !i.band).every(i => !i.dashed)).toBe(true);
-    expect(edges[1].name).toBe('bant üst · pod-a');
+    expect(edges[1].name).toBe('band high · pod-a');
   });
 
   it('?rtview=lines: baseline yokken bant kenarı çizilmez', async () => {
@@ -153,6 +153,6 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
     act(() => { root?.unmount(); }); qc.clear(); host?.remove();
     m.fail = true;
     el = await mount('/service?name=orders&tab=infra&rtview=summary');
-    expect(el.querySelector('tr[data-dt-state="error"]')?.textContent).toContain('heap bandı okunamadı: 503 heap');
+    expect(el.querySelector('tr[data-dt-state="error"]')?.textContent).toContain('the heap band could not be read: 503 heap');
   });
 });

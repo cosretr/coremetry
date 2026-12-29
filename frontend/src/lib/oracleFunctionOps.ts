@@ -10,6 +10,7 @@
 
 import type { BusinessCodeKind, LogRow, OracleFunctionCodesResponse, SpanRow, TraceHeaderCode } from '@/lib/types';
 import { ENTRY_SPAN_KINDS } from '@/lib/entrySpans';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 // v0.10.2525 — fonksiyon / kanal kodlarının span'lerden seçimi (kod biçimi
 // denetimi, kök → giriş → kalan sıra) SUNUCUDA: GET /api/traces/{id}
@@ -78,12 +79,12 @@ export function traceOracleOperations(codes: readonly TraceHeaderCode[], dict: O
 /** Çipin ipucu metni: adın nereden geldiğini ve tek olmadığını dürüstçe söyler.
  *  v0.10.1329 — yalnız SÖZLÜK yedeğinde çizilir: metin bunun bir tahmin olduğunu
  *  (trace'in kendi Oracle satırı yok) ve aday listesini açıkça söyler. */
-export function oracleOperationTitle(o: TraceOracleOperation): string {
-  const base = `Kaynak: fonksiyon kodu sözlüğü — kesin DEĞİL. Bu trace'in kendi Oracle satırı ya da operasyon attribute'u yok; ad span'lerdeki ${o.key} = ${o.code} üzerinden son 7 günün Oracle hata tablosundan, en çok satırlı aday olarak seçildi.`;
-  if (o.total <= 1) return `${base} Tıkla: bu fonksiyon kodunun diğer trace'leri.`;
+export function oracleOperationTitle(o: TraceOracleOperation, lang: Lang = currentLang()): string {
+  const base = tf('ui.g.sourceTheFunctionCodeDictionary', lang, { a: o.key, b: o.code });
+  if (o.total <= 1) return `${base}${t('ui.g.clickOtherTracesWithThis', lang)}`;
   const names = [o.operation, ...o.others].join(', ');
-  const more = o.total > 1 + o.others.length ? ` (+${o.total - 1 - o.others.length} daha)` : '';
-  return `${base} Bu kod ${o.total} operasyonda görülüyor: ${names}${more}. Tıkla: bu fonksiyon kodunun diğer trace'leri.`;
+  const more = o.total > 1 + o.others.length ? tf('ui.g.more', lang, { n: o.total - 1 - o.others.length }) : '';
+  return `${base}${tf('ui.g.thisCodeIsSeenIn', lang, { n: o.total, l: names, m: more })}${t('ui.g.clickOtherTracesWithThis', lang)}`;
 }
 
 // functionCodeLabel / functionCodeTitle — endpoint "Break down by function_code"
@@ -100,11 +101,11 @@ export function functionCodeOpSuffix(value: string, dict: OracleFunctionCodesRes
   if (!e?.ops?.length) return '';
   return ` · ${e.ops[0]}${e.total > 1 ? ` (+${e.total - 1})` : ''}`;
 }
-export function functionCodeTitle(value: string, dict: OracleFunctionCodesResponse | null | undefined): string {
+export function functionCodeTitle(value: string, dict: OracleFunctionCodesResponse | null | undefined, lang: Lang = currentLang()): string {
   const e = dict?.enabled ? dict.codes?.[value] : undefined;
   if (!e?.ops?.length) return value;
-  const more = e.total > e.ops.length ? ` (+${e.total - e.ops.length} daha)` : '';
-  return `${value} — Oracle operasyonu: ${e.ops.join(', ')}${more}`;
+  const more = e.total > e.ops.length ? tf('ui.g.more', lang, { n: e.total - e.ops.length }) : '';
+  return tf('ui.g.oracleOperation', lang, { a: value, b: e.ops.join(', '), c: more });
 }
 
 // ── v0.10.1329 (operatör-bildirimli) — KESİN kaynak önce ───────────────────
@@ -220,13 +221,13 @@ export function pickTraceOperation(
 }
 
 /** Kesin kaynağın ipucu/aria metni: adın NEREDEN geldiğini söyler. */
-export function exactOperationTitle(p: Exclude<TraceOperationPick, { source: 'dictionary' }>): string {
-  const others = p.others.length > 0 ? ` Bu trace'teki diğer operasyonlar: ${p.others.join(', ')}.` : '';
+export function exactOperationTitle(p: Exclude<TraceOperationPick, { source: 'dictionary' }>, lang: Lang = currentLang()): string {
+  const others = p.others.length > 0 ? tf('ui.g.otherOperationsInThisTrace', lang, { l: p.others.join(', ') }) : '';
   if (p.source === 'oracle') {
-    return `Kaynak: bu trace'in kendi Oracle hata satırları (operation.code, ${p.rows} satır) — kesin.${others}`;
+    return tf('ui.g.sourceThisTracesOwnOracle', lang, { a: p.rows, b: others });
   }
-  const where = p.where === 'root' ? 'kök span' : p.where === 'entry' ? 'giriş span' : 'span';
-  return `Kaynak: ${where} attribute'u ${p.key} — kesin.${others}`;
+  const where = p.where === 'root' ? t('ui.g.rootSpan', lang) : p.where === 'entry' ? t('ui.g.entrySpan', lang) : 'span';
+  return tf('ui.g.sourceAttributeCertain', lang, { a: where, b: p.key, c: others });
 }
 
 /** Sözlük adayının ipucu hücresi — tahmin olduğu ve kaç aday olduğu yazının içinde.

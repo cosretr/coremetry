@@ -8,6 +8,8 @@
 // "hiç veri yok" ile "%0" ekranda aynı görünürse, motor daha hiç
 // çalışmamışken operatör "hiç kök neden bulamıyor" okur. Aynı hata
 // sınıfı v0.9.560'ta etki rakamlarında düzeltildi ("ölçülemedi" ≠ 0).
+import { percent } from '@/lib/format/percent';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 import type { RCAVerdictQuality, RCAConfidenceBucket } from '@/lib/types';
 
 /**
@@ -22,9 +24,9 @@ export function rcaPct(part: number, total: number): number | null {
 }
 
 /** Yüzde metni; ölçülemeyende em-dash. */
-export function rcaPctText(part: number, total: number): string {
+export function rcaPctText(part: number, total: number, lang: Lang = currentLang()): string {
   const p = rcaPct(part, total);
-  return p === null ? '—' : `%${p.toFixed(0)}`;
+  return percent(p, lang, { from: 'pct', digits: 0 });
 }
 
 /**
@@ -48,36 +50,39 @@ export function rcaEngineTone(q: RCAVerdictQuality): 'ok' | 'warn' | 'err' | und
   return 'ok';
 }
 
+/** Oy payı + oy sayısı; oy yoksa "oy yok". */
+function votesText(up: number, down: number, lang: Lang): string {
+  const votes = up + down;
+  if (votes <= 0) return t('ui.ai.rca.noVotes', lang);
+  return tf('ui.ai.rca.votes', lang, { p: percent((up / votes) * 100, lang, { from: 'pct', digits: 0 }), n: votes });
+}
+
 /**
  * Memnuniyet metni.
  *
  * Oy YOKSA "%0" değil "oy yok" — oylama seyrek bir jest ve sıfır oyu
  * sıfır memnuniyet diye okumak motoru haksız yere kötü gösterir.
  */
-export function rcaSatisfactionText(q: RCAVerdictQuality): string {
-  const votes = q.thumbsUp + q.thumbsDown;
-  if (votes <= 0) return 'oy yok';
-  return `%${((q.thumbsUp / votes) * 100).toFixed(0)} (${votes} oy)`;
+export function rcaSatisfactionText(q: RCAVerdictQuality, lang: Lang = currentLang()): string {
+  return votesText(q.thumbsUp, q.thumbsDown, lang);
 }
 
 /**
  * v0.10.410 — güven kovası etiketi; sınırlar SUNUCUDAN gelir (tek kaynak),
  * burada yalnız yazım kuralı: low üstü hariç, mid iki ucu dahil, high altı hariç.
  */
-export function rcaBucketLabel(b: RCAConfidenceBucket): string {
+export function rcaBucketLabel(b: RCAConfidenceBucket, lang: Lang = currentLang()): string {
   const f = (x: number) => x.toFixed(2);
   switch (b.bucket) {
-    case 'low': return `düşük (<${f(b.hi)})`;
-    case 'mid': return `orta (${f(b.lo)}–${f(b.hi)})`;
-    default: return `yüksek (>${f(b.lo)})`;
+    case 'low': return tf('ui.ai.rca.low', lang, { b: f(b.hi) });
+    case 'mid': return tf('ui.ai.rca.mid', lang, { a: f(b.lo), b: f(b.hi) });
+    default: return tf('ui.ai.rca.high', lang, { a: f(b.lo) });
   }
 }
 
 /** Kova memnuniyeti — oy yoksa "oy yok" (rcaSatisfactionText ile aynı kural). */
-export function rcaBucketSatisfaction(b: RCAConfidenceBucket): string {
-  const votes = b.thumbsUp + b.thumbsDown;
-  if (votes <= 0) return 'oy yok';
-  return `%${((b.thumbsUp / votes) * 100).toFixed(0)} (${votes} oy)`;
+export function rcaBucketSatisfaction(b: RCAConfidenceBucket, lang: Lang = currentLang()): string {
+  return votesText(b.thumbsUp, b.thumbsDown, lang);
 }
 
 /**
@@ -85,11 +90,11 @@ export function rcaBucketSatisfaction(b: RCAConfidenceBucket): string {
  * 👎 aldıysa güven sayısı güvenilir değildir; operatöre bunu söyle.
  * Aksi hâlde null: az oyla hüküm vermek oylamayı cezalandırır.
  */
-export function rcaCalibrationNote(buckets: RCAConfidenceBucket[]): string | null {
+export function rcaCalibrationNote(buckets: RCAConfidenceBucket[], lang: Lang = currentLang()): string | null {
   const high = buckets.find(b => b.bucket === 'high');
   if (!high) return null;
   const votes = high.thumbsUp + high.thumbsDown;
   if (votes < 5) return null;
-  if (high.thumbsUp / votes < 0.5) return 'yüksek güven kovası çoğunlukla 👎 — güven sayısı kalibre değil';
+  if (high.thumbsUp / votes < 0.5) return t('ui.ai.rca.calib', lang);
   return null;
 }

@@ -403,10 +403,10 @@ describe('/services satır pini — ön yükleme ve sabitleme', () => {
   it('yıldız: satır başa gelir, kanonik anahtara yazılır, istek/gezinme/URL yok', async () => {
     const el = await mount();
     const n = m.calls.length; const h = history.length;
-    await click(svcRows(el)[2].querySelector('button[aria-label="svc-c servisini listenin başına sabitle"]') as HTMLElement);
+    await click(svcRows(el)[2].querySelector('button[aria-label="Pin svc-c to the top of the list"]') as HTMLElement);
     expect(rowNames(el)).toEqual(['svc-c', 'svc-a', 'svc-b']);
     expect(localStorage.getItem('coremetry.pinnedServices')).toBe('["svc-c"]');
-    await click(svcRows(el)[0].querySelector('button[aria-label="svc-c sabitlemesini kaldır"]') as HTMLElement);
+    await click(svcRows(el)[0].querySelector('button[aria-label="Unpin svc-c"]') as HTMLElement);
     expect(rowNames(el)).toEqual(['svc-a', 'svc-b', 'svc-c']);
     expect(localStorage.getItem('coremetry.pinnedServices')).toBe('[]');
     expect(since(n)).toEqual([]);

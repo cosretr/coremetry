@@ -1,8 +1,10 @@
 // v0.10.1836 — kırpılma/kısmi/not bildirimi sözleşmesi (audit §6 "seri kesme
 // dürüstlüğü: kesilen her sonuçta bildirim").
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { metricNoticeLines, trPossessive } from './metricMeta';
 import type { MetricResultMeta } from './types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const base: MetricResultMeta = { source: 'vm', tookMs: 12, seriesShown: 8, truncated: false, partial: false };
 

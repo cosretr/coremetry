@@ -111,9 +111,9 @@ export function LogQueryInput({
   }
   if (nameTok && (names.length > 0 || hint.kind === 'clipped-no-match')) {
     const note = hint.kind === 'clipped' || hint.kind === 'clipped-no-match'
-      ? `katalog ilk ${hint.shown.toLocaleString()}/${hint.total.toLocaleString()} alan` : undefined;
+      ? tf('ui.g.catalogFirstFields', uiLang, { a: hint.shown.toLocaleString(), b: hint.total.toLocaleString() }) : undefined;
     rows.push({
-      heading: 'Alanlar', note,
+      heading: t('fb.field.list', uiLang), note,
       items: names.map(n => ({ kind: (KQL_OPERATORS as readonly string[]).includes(n) ? 'op' : 'field', text: n, key: `f:${n}` })),
     });
   }

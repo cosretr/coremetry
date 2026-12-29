@@ -6,7 +6,7 @@
 // bu global'leri yerleşik taşıyor, CI'ın Node 22.si TAŞIMIYOR — yani test
 // lokalde ÇALIŞMA ZAMANI SÜRÜMÜ sayesinde geçiyordu, kendi hakkıyla değil.
 // jsdom onları sürümden bağımsız sağlar.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   mergeHistory,
   parseHistory,
@@ -16,6 +16,8 @@ import {
   HISTORY_LABEL_MAX,
   type QueryHistoryEntry,
 } from './useQueryHistory';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // explore-v2 Phase-1 — pins the recent-queries ("Son sorgular") ring
 // semantics. The ring is the entry-screen's "jump back to what I was

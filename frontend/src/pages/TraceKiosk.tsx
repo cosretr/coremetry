@@ -19,7 +19,7 @@ import { spanHasError } from '@/lib/otel';
 import { fmtNs, tsLong, displaySpanName } from '@/lib/utils';
 import { logsHref } from '@/lib/logsUrl';
 import { useBranding } from '@/lib/branding';
-import { useT, useLang, t } from '@/lib/i18n';
+import { t, tf, useLang, useT } from '@/lib/i18n';
 import { partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY } from './trace/tracePartial'; // v0.10.2544
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
 import { TelescopeIcon } from '@/components/TelescopeIcon';
@@ -213,7 +213,7 @@ export function TraceKiosk() {
             ? (
               <Button variant="secondary" size="xs" loading={bundleQ.isFetching}
                 onClick={() => setLogLimit(KIOSK_LOG_LIMIT_MAX)}>
-                Daha fazla (ilk {KIOSK_LOG_LIMIT_MAX})
+                {tf('ui.g.moreFirst', lang, { n: KIOSK_LOG_LIMIT_MAX })}
               </Button>
             ) : (
               <a href={allLogsHref} target="_blank" rel="noopener">{t('ui.t.openAllLogs', lang)}</a>

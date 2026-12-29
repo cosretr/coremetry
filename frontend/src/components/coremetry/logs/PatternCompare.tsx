@@ -74,8 +74,8 @@ function Section({ kind, title, rows, state, onSearch }: {
             case 'a': return r.countA ? r.countA.toLocaleString('tr-TR') : '—';
             case 'b': return r.countB ? r.countB.toLocaleString('tr-TR') : '—';
             case 'state': {
-              if (kind === 'rising') return <span className="text-status-critical">{ratioPhrase(r.shareA, r.shareB)}</span>;
-              const v = compareVerifiedText(kind === 'new' ? 'new' : 'gone', r.verified);
+              if (kind === 'rising') return <span className="text-status-critical">{ratioPhrase(r.shareA, r.shareB, lang)}</span>;
+              const v = compareVerifiedText(kind === 'new' ? 'new' : 'gone', r.verified, lang);
               return <span className={TONE[v.tone]}>{v.text}</span>;
             }
             case 'act': return r.query
@@ -104,7 +104,7 @@ export function PatternCompare({ params, mode, onSearch }: PatternCompareProps) 
   return (
     <div className="grid gap-3" data-testid="pattern-compare">
       <p className="m-0 text-sm">
-        {tf('logs.x.comparing', lang, { a: fmtWin(params.from!, params.to!), label: PATTERN_COMPARE_LABEL[mode].toLocaleLowerCase('tr-TR'), b: fmtWin(win.bfrom, win.bto) })}
+        {tf('logs.x.comparing', lang, { a: fmtWin(params.from!, params.to!), label: PATTERN_COMPARE_LABEL[mode].toLocaleLowerCase(lang === 'tr' ? 'tr-TR' : 'en-US'), b: fmtWin(win.bfrom, win.bto) })}
         {d && !q.isError && <> {d.degraded ? <span className="text-status-warn">{t('logs.x.cmpNoBackend', lang)}</span> : compareSummary(d, lang)}</>}
       </p>
       <Section kind="new" title={t('logs.x.new', lang)} rows={d?.new ?? []} onSearch={onSearch} state={state(t('logs.x.noNew', lang))} />

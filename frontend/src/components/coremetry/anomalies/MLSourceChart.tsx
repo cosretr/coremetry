@@ -139,8 +139,8 @@ function KafkaLag({ panel, win, lead, marks, fallback, onContributors, onPeak, d
   lead: SourceChartProps['lead']; marks: string; fallback: ReactNode; onContributors?: (c: Contributors) => void;
   onPeak?: (p: number | null) => void; direction?: string;
 }) {
-  const def = useMemo(() => kafkaPanels({ service: panel.service }).find(p => p.id === 'lag'), [panel.service]);
   const lang = useLang();
+  const def = useMemo(() => kafkaPanels({ service: panel.service }, lang).find(p => p.id === 'lag'), [panel.service, lang]);
   const items = useMemo(() => (def ? def.queries.map((q, i) => ({ id: `lag#${i}`, expr: q.expr, instant: false })) : []), [def]);
   const r = useHttpPromql(items, { from: win.fromNs, to: win.toNs }, !!def);
   const series: SpanMetricSeries[] = useMemo(

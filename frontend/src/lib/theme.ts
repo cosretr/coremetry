@@ -3,6 +3,7 @@
 import { getRaw, setRaw } from '@/lib/storage';
 import { DEFAULT_THEME, type Theme } from '@/lib/themeDefault';
 import { SYSTEM_THEMES, THEME_IDS, THEME_REGISTRY, byTheme, isSadeTheme, isThemeId, themeEntry, type ThemeScheme } from '@/lib/themeRegistry';
+import { langStrings } from '@/lib/langStrings';
 
 // v0.10.1610 (shadcn Faz 1 R3) — tema OKUMANIN tek yeri burası: chartFmt,
 // dataFrame ve gelecek okuyucular currentTheme()/isLightTheme() kullanır;
@@ -14,7 +15,7 @@ const STORAGE_KEY = 'coremetry-theme';
 export const THEME_GLYPH: Record<Theme, string> = byTheme(e => e.glyph);
 
 /** v0.10.1177 — kullanıcı menüsü de aynı döngüyü kullanır (Sidebar). */
-export const THEME_LABEL: Record<Theme, string> = byTheme(e => e.label);
+export const THEME_LABEL: Readonly<Record<Theme, string>> = langStrings<Theme>(byTheme(e => `ui.g.theme.${e.id}`)); // arayüz dilinde; TR = kayıttaki `label`
 
 /** v0.10.1339 — `<meta name="theme-color">` değeri = temanın sayfa zemini
  *  (`--bg0`, globals.css). Mobil tarayıcı adres çubuğu / PWA başlığı bununla
@@ -97,7 +98,7 @@ export function watchSystemTheme(): () => void {
 }
 
 /** v0.10.1849 — seçici grup başlıkları (themes-proposal §1: "Açık" / "Koyu"). */
-export const SCHEME_LABEL: Record<ThemeScheme, string> = { light: 'Açık', dark: 'Koyu' };
+export const SCHEME_LABEL: Readonly<Record<ThemeScheme, string>> = langStrings<ThemeScheme>({ light: 'ui.g.scheme.light', dark: 'ui.g.scheme.dark' });
 
 /** v0.10.1849 — seçici grupları (önce Açık, sonra Koyu); grup içinde sade temalar önde,
  *  sonra kayıt sırası. Üst şerit listesi (coremetry/ThemeMenu) ve kullanıcı menüsü ortak. */

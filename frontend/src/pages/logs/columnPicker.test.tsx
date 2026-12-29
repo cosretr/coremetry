@@ -126,7 +126,7 @@ describe('doc viewer sekme hafızası (v0.10.1502; v0.10.1880 detay çekmecesi)'
     await click(jsonTab()!);
     expect(localStorage.getItem('logs.docTab')).toBe('json');
     expect(document.querySelector('[data-testid="log-detail-json"]')).not.toBeNull();
-    await click([...document.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Kapat')); // çekmeceyi kapat
+    await click([...document.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Close')); // çekmeceyi kapat
     expect(document.querySelector('[data-testid="log-detail"]')).toBeNull();
     act(() => { root?.unmount(); }); host?.remove();
     await mountLogs(first);

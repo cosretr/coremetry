@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { parseServerTiming, formatLoadSec, loadTimingMs, loadTimingTitle } from './serverTiming';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.1834 — Server-Timing okuma + akışlı yükleme çipinin süre biçimi.
 describe('serverTiming', () => {

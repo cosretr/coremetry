@@ -5,14 +5,14 @@
 // servisin her istemcisinde tekrarlar — sütun başlığı "(servis)" der).
 import type { CorePanelMultiItem } from '@/components/chart/corePanelEntry';
 import type { KafkaMetricBlock, MessagingClients, SpanMetricSeries } from '@/lib/types';
-import { t, type Lang } from '@/lib/i18n';
+import { currentLang, t, type Lang } from '@/lib/i18n';
 
 /** Çekmece kartında okunabilir seri tavanı (E2E paneliyle aynı genişlik). */
 export const KAFKA_SERIES_CAP = 12;
 
 export function kafkaSeriesLabel(groupKey: string[] | null | undefined): string {
   const parts = (groupKey ?? []).map(s => (s ?? '').trim()).filter(Boolean);
-  return parts.length ? parts.join(' · ') : '(tümü)';
+  return parts.length ? parts.join(' · ') : t('ui.g.all2', currentLang());
 }
 
 // v0.10.595 — GRAFİK/TOOLTIP etiketleri kısa. Operatör ekranı: her tooltip
@@ -36,7 +36,7 @@ export function kafkaShortLabels(series: Array<{ groupKey?: string[] | null }>):
   const cols2 = keep.length ? keep : (cols ? [cols - 1] : []);
   const short = keys.map(k => {
     const parts = cols2.map(c => (k[c] ?? '').replace(UUID_RE, '$1…')).filter(Boolean);
-    return parts.length ? parts.join(' · ') : '(tümü)';
+    return parts.length ? parts.join(' · ') : t('ui.g.all2', currentLang());
   });
   const seen = new Map<string, number>();
   for (const l of short) seen.set(l, (seen.get(l) ?? 0) + 1);

@@ -1,5 +1,6 @@
 import type { MetricUnit } from '@/lib/metricQuery';
 import type { AlertSourceInfo } from '@/lib/types';
+import { currentLang, t, type Lang } from '@/lib/i18n';
 
 // alertSource.ts — v0.10.1489: kural önizlemesi / taban önerisinin SAF
 // yardımcıları. Kaynak rozeti metni değerlendiricinin kanıt satırıyla aynı
@@ -25,9 +26,9 @@ export function wouldFireCount(values: (number | null)[], comparator: string, th
 }
 
 // alertSourceLabel — rozetin kısa metni.
-export function alertSourceLabel(s: AlertSourceInfo): string {
-  if (s.vm) return `kaynak: VictoriaMetrics (örneklenmemiş)${s.family ? ` · ${s.family}` : ''}`;
-  return 'kaynak: span (örneklenmiş)';
+export function alertSourceLabel(s: AlertSourceInfo, lang: Lang = currentLang()): string {
+  if (s.vm) return t('ui.g.sourceVictoriaMetricsUnsampled', lang) + (s.family ? ` · ${s.family}` : '');
+  return t('ui.g.sourceSpanSampled', lang);
 }
 
 // VM_NOT_CONFIGURED_REASON — Go anomaly.redReasonNotConfigured ile aynı metin.

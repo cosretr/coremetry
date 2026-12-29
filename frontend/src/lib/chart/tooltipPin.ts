@@ -23,6 +23,8 @@
 // u.over dblclick dinleyicisi pin'i deterministik çözer (zoom-geri sonrası
 // bayat pinli tooltip kalamaz; jitter'lı re-pin senaryosu kapanır).
 
+import { currentLang, t } from '@/lib/i18n';
+
 export type PinDecision =
   | { action: 'pin'; idx: number }
   | { action: 'unpin' }
@@ -105,10 +107,10 @@ export function decidePinGesture(args: {
 // başa eklenen satır kalıcıdır; unpin sonrası ilk setCursor innerHTML'i
 // yeniden yazar ve satır kendiliğinden gider (clearPinStyle yine de siler).
 // v0.10.928 — ipucu satırının alt çizgisi iç ayraç: --divider.
-const PIN_HINT_HTML =
+const pinHintHtml = () =>
   '<div class="tt-pin-hint" style="display:flex;align-items:center;gap:5px;' +
   'margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid var(--divider);' +
-  'color:var(--text2);font-size:10px">\u{1F4CC} sabit — tık / Esc çözer</div>';
+  'color:var(--text2);font-size:10px">\u{1F4CC} ' + t('ui.g.pinnedClickEscReleases', currentLang()) + '</div>';
 
 // applyPinStyle — tooltip'i pinli moda al: fare girebilir (metin kopyalanır),
 // kenarlık accent'e döner, başa 📌 ipucu satırı eklenir. İçerik/pozisyon
@@ -116,7 +118,7 @@ const PIN_HINT_HTML =
 export function applyPinStyle(tip: HTMLElement): void {
   tip.style.pointerEvents = 'auto';
   tip.style.borderColor = 'var(--accent)';
-  if (!tip.querySelector('.tt-pin-hint')) tip.insertAdjacentHTML('afterbegin', PIN_HINT_HTML);
+  if (!tip.querySelector('.tt-pin-hint')) tip.insertAdjacentHTML('afterbegin', pinHintHtml());
 }
 
 // clearPinStyle — pin stilini geri al + tooltip'i gizle (bir sonraki hover

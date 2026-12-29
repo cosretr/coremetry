@@ -35,7 +35,7 @@ import { DetailsPropsStrip } from './service/DetailsPropsStrip';
 import { DetailsEndpointsSection, useEndpointsHeadParts } from './service/DetailsEndpointsSection'; // v0.10.715
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection'; // v0.10.2132 (S1)
 import { DetailsDeploysSummary } from './service/DetailsDeploysSummary';
-import { ENDPOINTS_SUMMARY, parseOpenSections, serializeOpenSections, sectionForHash, type CollapsibleSection } from './service/detailsSummaries';
+import { ENDPOINTS_SUMMARY_KEY, parseOpenSections, serializeOpenSections, sectionForHash, type CollapsibleSection } from './service/detailsSummaries';
 import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import { SectionHead } from '@/components/coremetry/SectionHead'; // v0.10.715
 import { ClusterModeToggle } from '@/components/ClusterModeToggle'; // v0.10.717
@@ -773,7 +773,7 @@ function ServiceDetailInner() {
                 </div>
                 {/* v0.10.2132 (S1) — aşağıdaki bölümler varsayılan KAPALI satır:
                     gövde (ve okumaları) yalnız açılınca. */}
-                <CollapsedSection id="dtl-endpoints" title="Endpoints" summary={ENDPOINTS_SUMMARY}
+                <CollapsedSection id="dtl-endpoints" title="Endpoints" summary={t(ENDPOINTS_SUMMARY_KEY, lang)}
                   source={endpointsHead.source} badges={endpointsHead.badges} meta={endpointsHead.meta} actions={endpointsHead.actions}
                   open={sectionOpen('dtl-endpoints')} onOpenChange={setSectionOpen('dtl-endpoints')}>
                   <DetailsEndpointsSection service={svc} range={range} rangeNs={rangeNs} env={env} />

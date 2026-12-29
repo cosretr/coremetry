@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { graphShadowLines, graphCriterionLines, type ProblemGraphShadowReport } from './problemGraph';
 
 const base: ProblemGraphShadowReport = {
@@ -141,6 +141,8 @@ describe('graphCriterionLines', () => {
 
 // v0.10.2475 — "Tekrar" bloğu: ölçü adı (consumer lag), benzer saatler, bildirim önceliği.
 import { repeatRows, similarHoursWindow, type FrequentVerdict } from './problemGraph';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('repeatRows (consumer lag)', () => {
   const T = (k: string, v?: Record<string, string | number>) => tf(k, 'tr', v ?? {});

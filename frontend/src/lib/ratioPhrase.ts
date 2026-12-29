@@ -7,21 +7,23 @@
 //   taban 0, gözlenen > 0 → normalde hiç görülmez
 // SAF; tablo testi lib/ratioPhrase.test.ts. Go merdiveniyle aynı eşikler.
 
-export function ratioPhrase(observed: number, base: number): string {
-  if (!(base > 0)) return observed > 0 ? 'normalde hiç görülmez' : 'normal aralıkta';
-  if (!(observed > 0)) return 'durdu';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
+
+export function ratioPhrase(observed: number, base: number, lang: Lang = currentLang()): string {
+  if (!(base > 0)) return observed > 0 ? t('ui.g.normallyNeverSeen', lang) : t('ui.g.withinTheNormalRange', lang);
+  if (!(observed > 0)) return t('ui.g.stopped', lang);
   const r = observed / base;
   if (r >= 1) {
-    if (r < 1.12) return 'normal aralıkta';
-    if (r < 1.3) return 'biraz yüksek';
-    if (r < 1.8) return 'yaklaşık 1,5 kat';
-    if (r > 20) return '20 kattan fazla';
-    return `yaklaşık ${Math.round(r)} kat`;
+    if (r < 1.12) return t('ui.g.withinTheNormalRange', lang);
+    if (r < 1.3) return t('ui.g.slightlyHigh', lang);
+    if (r < 1.8) return t('ui.g.about15x', lang);
+    if (r > 20) return t('ui.g.moreThan20x', lang);
+    return tf('ui.g.aboutX', lang, { a: Math.round(r) });
   }
   const d = base / observed;
-  if (d < 1.12) return 'normal aralıkta';
-  if (d < 1.3) return 'biraz düşük';
-  if (d < 1.8) return 'yaklaşık 1,5 kat az';
-  if (d > 20) return 'neredeyse durdu';
-  return `yaklaşık ${Math.round(d)} kat az`;
+  if (d < 1.12) return t('ui.g.withinTheNormalRange', lang);
+  if (d < 1.3) return t('ui.g.slightlyLow', lang);
+  if (d < 1.8) return t('ui.g.about15xLower', lang);
+  if (d > 20) return t('ui.g.almostStopped', lang);
+  return tf('ui.g.aboutXLower', lang, { a: Math.round(d) });
 }

@@ -8,10 +8,12 @@
 //
 // Reddedilen dallar da pinli: bir gün biri "metrik satırından da pivotlasak"
 // diye açarsa, o değişikliğin bilinçli olması gerekiyor.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { exploreSourceHref, mergeAndChips } from './sourceHref';
 import { blankQuery, type BuilderQuery } from './model';
 import type { FilterGroup } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const WINDOW = { preset: '30m' } as const;
 

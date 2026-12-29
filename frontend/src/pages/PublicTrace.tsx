@@ -11,7 +11,7 @@ import { LogTable } from '@/components/LogTable';
 import { fmtNs, tsLong } from '@/lib/utils';
 import { useOutsideClose } from '@/lib/useOutsideClose';
 import type { SpanRow, LogRow } from '@/lib/types';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 
 // Public read-only trace viewer. Hit by /public/trace?token=xxx;
 // the URL encoding lets the snapshot link be plain HTTP-shareable
@@ -179,7 +179,7 @@ function PublicTraceInner() {
             }}>
               <span>
                 {logsTrunc > 0
-                  ? `ilk ${logs.length} log satırı — paylaşım anında toplam ${logsTrunc.toLocaleString()} vardı`
+                  ? tf('ui.g.firstLogLinesThereWere', lang, { a: logs.length, b: logsTrunc.toLocaleString() })
                   : `${logs.length} log line${logs.length === 1 ? '' : 's'} · captured at share time`}
               </span>
             </div>
@@ -187,7 +187,7 @@ function PublicTraceInner() {
           <LogTable logs={[...logs].sort((a, b) => a.timestamp - b.timestamp)} hideTraceColumn
             state={{
               kind: 'empty',
-              message: "Bu anlık görüntüde log yok — loglar paylaşım bağlantısı oluşturulurken paylaşıma dondurulur. Bu paylaşım log yakalama gelmeden önce oluşturulmuş ya da trace'in paylaşım anında ilişkili log satırı yoktu.",
+              message: t('ui.g.noLogsInThisSnapshot', lang),
             }} />
         </>
       )}

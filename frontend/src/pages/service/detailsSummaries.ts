@@ -6,17 +6,16 @@
 // v0.10.2436 — Latency (heatmap) bölümü kalktı, Uygulama metrikleri açık
 // bölüm oldu: ikisinin özeti ve kapanır kimliği de kalktı.
 import type { Rollout } from '@/lib/types';
-import { agoTR } from '@/lib/utils';
+import { agoLang, currentLang, t, tf, type Lang } from '@/lib/i18n';
 
-export const ENDPOINTS_SUMMARY = "HTTP route'ları: çağrı payı, hata oranı, p50 / p99.";
-const DEPLOYS_STATIC = "Son 7 günün rollout'ları ve sürümleri.";
+export const ENDPOINTS_SUMMARY_KEY = 'ui.g.httpRoutesCallShareError';
 
 /** SAF: Dağıtımlar satırı. rollouts undefined = henüz okunmadı → sabit. */
-export function deploysSummary(rollouts: ReadonlyArray<Pick<Rollout, 'timeUnixNs'>> | undefined, nowMs = Date.now()): string {
-  if (!rollouts) return DEPLOYS_STATIC;
-  if (rollouts.length === 0) return 'Son 7 günde rollout yok.';
+export function deploysSummary(rollouts: ReadonlyArray<Pick<Rollout, 'timeUnixNs'>> | undefined, nowMs = Date.now(), lang: Lang = currentLang()): string {
+  if (!rollouts) return t('ui.g.rolloutsAndVersionsOfThe', lang);
+  if (rollouts.length === 0) return t('ui.g.noRolloutsInTheLast', lang);
   const last = Math.max(...rollouts.map(r => r.timeUnixNs));
-  return `Son 7 günde ${rollouts.length} rollout, sonuncusu ${agoTR(last, nowMs)}.`;
+  return tf('ui.g.rolloutsInTheLast7', lang, { n: rollouts.length, a: agoLang(last, lang, nowMs) });
 }
 
 // ── Aç/kapa hafızası (ana oturum kararı 2026-11-14, plan §7 S1/1) ────────

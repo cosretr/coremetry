@@ -26,6 +26,8 @@ vi.mock('@/lib/api', () => ({
 import { api } from '@/lib/api';
 import { ServicePicker } from '@/components/ServicePicker';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 let host: HTMLDivElement;
 let root: Root;
 
@@ -172,7 +174,7 @@ describe('PickerPopover — Son kullanılan', () => {
     root = createRoot(host);
     input = mount({ recentKey: 'service' });
     focusIn(input);
-    expect(document.querySelector('.pick-group')?.textContent).toBe('Recently used');
+    expect(document.querySelector('.pick-group')?.textContent).toBe('Son kullanılan');
     expect(opts().map(o => o.textContent)).toEqual(['beta', 'alpha', 'alpine']);
   });
 
@@ -209,7 +211,7 @@ describe('PickerPopover — başlık ve durumlar', () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'zzz');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(document.querySelector('.pick-state')?.textContent).toContain('no match');
+    expect(document.querySelector('.pick-state')?.textContent).toContain('eşleşme yok');
   });
 
   it('aranıyor… ve arama başarısız', () => {

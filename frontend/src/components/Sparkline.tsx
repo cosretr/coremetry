@@ -3,6 +3,7 @@ import { SparkReadout, type SparkReadoutRow } from './SparkReadout';
 import { SPARK_DEFAULT_WIDTH, barGeometry, barIndexAt, classifyThreshold, downsampleBuckets, maxBarsForWidth, maxLinePointsForWidth, sparkMarkerX, sparkRenderMode } from '@/lib/sparkline';
 import { downsampleXY } from '@/lib/perf/lttb';
 import { fmtNum, fmtPct } from '@/lib/utils';
+import { t, currentLang } from '@/lib/i18n';
 
 // Tiny inline SVG sparkline — no chart library. Auto-scales to its own
 // y-range so a service with 5 spans/min looks just as readable as one
@@ -134,7 +135,7 @@ export function Sparkline({
     return (
       <svg width={width} height={height} className={className}
            role="img" aria-label={title || 'all zero'} style={{ display: 'inline-block' }}>
-        <title>{title || 'sıfır — ölçüm var, değer yok'}</title>
+        <title>{title || t('ui.g.zeroMeasuredNoValue', currentLang())}</title>
         <line x1={1} y1={y} x2={width - 1} y2={y}
               stroke={ZERO_STROKE} strokeWidth={1.5} strokeLinecap="round" opacity={0.55} />
         {markerAt !== undefined && <SparkMarker x={sparkMarkerX(markerAt, values.length, width)} height={height} />}

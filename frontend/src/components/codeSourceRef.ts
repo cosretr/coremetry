@@ -1,12 +1,13 @@
 import type { AICodeContext } from '@/lib/types';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 // codeSourceRef.ts — v0.10.1044 (operatör: "Kod, dalın ucundan değil çalışan
 // sürümden okunsun"). "Kaynak:" satırının ref parçası — kodun HANGİ ref'ten
 // okunduğu dürüstçe: çalışan sürümün commit'i mi, dalın ucu mu. İki çizim
 // yeri (CopilotExplain) aynı metni bu tek fonksiyondan alır.
-export function codeSourceRef(code: Pick<AICodeContext, 'version' | 'branch'>): string {
-  if (code.version) return ` · ${code.version} (çalışan sürüm)`;
-  if (code.branch) return ` · ${code.branch} (dal)`;
+export function codeSourceRef(code: Pick<AICodeContext, 'version' | 'branch'>, lang: Lang = currentLang()): string {
+  if (code.version) return tf('ui.g.runningVersion', lang, { a: code.version });
+  if (code.branch) return tf('ui.g.branch', lang, { a: code.branch });
   return '';
 }
 
@@ -30,27 +31,27 @@ export type CodeStatusLine =
 
 const NO_STACK = 'bu kayıtta stacktrace yok';
 
-export function codeStatusLine(code: AICodeContext | null | undefined): CodeStatusLine | null {
+export function codeStatusLine(code: AICodeContext | null | undefined, lang: Lang = currentLang()): CodeStatusLine | null {
   if (!code) return null;
   const files = code.files ?? [];
   const op = code.operation ?? '';
   const candidate = code.operationSource === 'function-code';
   if (!files.length) {
     if (code.source === 'operation' && code.operationLookup === 'none') {
-      return { kind: 'missing', detail: `${NO_STACK}; trace'in operasyon adı bulunamadı` };
+      return { kind: 'missing', detail: t('ui.g.noStacktraceInThisRecord', lang) };
     }
     const cands = code.operationCandidates ?? [];
     if (candidate && cands.length && code.operationLookup === 'failed') {
       // Sunucu gerekçesi zaten "bu kayıtta stacktrace yok; …adayları…" ise tekrar edilmez.
       const why = code.reason && !code.reason.startsWith(NO_STACK) ? `: ${code.reason}` : '';
-      return { kind: 'missing', detail: `${NO_STACK}; fonksiyon kodu adayları ${cands.join(', ')} için depoda kod bulunamadı${why}` };
+      return { kind: 'missing', detail: tf('ui.g.noStacktraceInThisRecord2', lang, { c: cands.join(', '), w: why }) };
     }
     if (op && code.operationLookup === 'off') {
-      return { kind: 'missing', detail: 'bu kayıtta stacktrace yok — operasyon kodu araması için Code Search kapalı' };
+      return { kind: 'missing', detail: t('ui.g.noStacktraceInThisRecord3', lang) };
     }
     if (op && code.operationLookup === 'failed') {
       const why = code.reason ? `: ${code.reason}` : '';
-      return { kind: 'missing', detail: `bu kayıtta stacktrace yok; operasyon ${op} için depoda kod bulunamadı${why}` };
+      return { kind: 'missing', detail: tf('ui.g.noStacktraceInThisRecord4', lang, { a: op, b: why }) };
     }
     return { kind: 'missing', detail: code.reason ?? '' };
   }
@@ -68,19 +69,21 @@ export function codeStatusLine(code: AICodeContext | null | undefined): CodeStat
     operation: op,
     others: code.otherOperations?.length ?? 0,
     ...(candidate ? { candidate: true } : {}),
-    file: { label: `${base}#L${entry.fromLine}`, url: entry.url, title: `DevOps'ta aç: ${entry.path} satır ${entry.fromLine}` },
+    file: { label: `${base}#L${entry.fromLine}`, url: entry.url, title: tf('ui.g.openInDevOpsLine', lang, { a: entry.path, b: entry.fromLine }) },
   };
 }
 
 /** codeStatusLead — satırın başı: kesin operasyon ya da (v0.10.1349) fonksiyon kodu ADAYI. */
-export function codeStatusLead(s: { candidate?: boolean }): string {
+export function codeStatusLead(s: { candidate?: boolean }, lang: Lang = currentLang()): string {
   return s.candidate
-    ? 'stacktrace yok → fonksiyon kodu ADAYININ kodu üzerinden incelendi (kesin değil):'
-    : 'stacktrace yok → operasyon kodu üzerinden incelendi:';
+    ? t('ui.g.noStacktraceReviewedTheCode', lang)
+    : t('ui.g.noStacktraceReviewedTheOperations', lang);
 }
 
 /** codeStatusOperationTail — "(operasyon: X, +N diğer operasyon okunmadı)"; aday: "(operasyon adayı: X, +N aday okunmadı)". */
-export function codeStatusOperationTail(s: { operation: string; others: number; candidate?: boolean }): string {
-  if (s.candidate) return ` (operasyon adayı: ${s.operation}${s.others > 0 ? `, +${s.others} aday okunmadı` : ''})`;
-  return ` (operasyon: ${s.operation}${s.others > 0 ? `, +${s.others} diğer operasyon okunmadı` : ''})`;
+export function codeStatusOperationTail(s: { operation: string; others: number; candidate?: boolean }, lang: Lang = currentLang()): string {
+  const key = s.candidate
+    ? (s.others > 0 ? 'ui.g.candidateOperationCandidatesNotRead' : 'ui.g.candidateOperation')
+    : (s.others > 0 ? 'ui.g.operationOtherOperationsNotRead' : 'ui.g.operation');
+  return tf(key, lang, { o: s.operation, n: s.others });
 }

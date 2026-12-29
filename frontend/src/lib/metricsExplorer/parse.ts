@@ -9,6 +9,7 @@
 // builder'da yok.
 import { lex, type Tok } from './lex';
 import { blankMxQuery, kindOf, type MxAgg, type MxFilter, type MxFilterOp, type MxFn, type MxQuery } from './model';
+import { currentLang, t as tr, tf } from '@/lib/i18n';
 
 export type ParseResult =
   | { ok: true; query: MxQuery; notes: string[] }
@@ -41,7 +42,7 @@ function labelList(p: P): string[] {
   const out: string[] = [];
   while (!p.is(')')) {
     const t = p.peek();
-    if (!t || (t.kind !== 'ident' && t.kind !== 'metric' && t.kind !== 'keyword' && t.kind !== 'label')) throw new Error('etiket adı bekleniyordu');
+    if (!t || (t.kind !== 'ident' && t.kind !== 'metric' && t.kind !== 'keyword' && t.kind !== 'label')) throw new Error(tr('ui.g.aLabelNameWasExpected', currentLang()));
     out.push(t.text); p.i++;
     if (p.is(',')) p.i++;
   }
@@ -62,10 +63,10 @@ function selector(p: P): { name: string; filters: MxFilter[] } {
       const key = k.kind === 'string' ? unquote(k.text) : k.text;
       p.i++;
       const op = p.peek();
-      if (!op || !['=', '!=', '=~', '!~'].includes(op.text)) throw new Error('eşleyici işleci bekleniyordu');
+      if (!op || !['=', '!=', '=~', '!~'].includes(op.text)) throw new Error(tr('ui.g.aMatcherOperatorWasExpected', currentLang()));
       p.i++;
       const v = p.peek();
-      if (!v || v.kind !== 'string') throw new Error('tırnaklı değer bekleniyordu');
+      if (!v || v.kind !== 'string') throw new Error(tr('ui.g.aQuotedValueWasExpected', currentLang()));
       p.i++;
       if (key === '__name__' && op.text === '=') name = unquote(v.text);
       else filters.push({ k: key, op: op.text as MxFilterOp, v: unquote(v.text) });
@@ -73,17 +74,17 @@ function selector(p: P): { name: string; filters: MxFilter[] } {
     }
     p.eat('}');
   }
-  if (!name) throw new Error('metrik adı yok');
+  if (!name) throw new Error(tr('ui.g.noMetricName', currentLang()));
   return { name, filters };
 }
 
 function windowed(p: P): void {
   p.eat('[');
   const w = p.peek();
-  if (!w || (w.kind !== 'duration' && w.kind !== 'var' && w.kind !== 'number')) throw new Error('pencere bekleniyordu');
-  if (w.kind !== 'var') p.notes.push(`Pencere [${w.text}] builder'da otomatik pencereye döner`);
+  if (!w || (w.kind !== 'duration' && w.kind !== 'var' && w.kind !== 'number')) throw new Error(tr('ui.g.aWindowWasExpected', currentLang()));
+  if (w.kind !== 'var') p.notes.push(tf('ui.g.theWindowBecomesTheAutomatic', currentLang(), { a: w.text }));
   p.i++;
-  if (p.peek()?.text.startsWith(':')) throw new Error('alt sorgu builder\'da yok');
+  if (p.peek()?.text.startsWith(':')) throw new Error(tr('ui.g.subqueriesAreNotInThe', currentLang()));
   p.eat(']');
 }
 
@@ -91,7 +92,7 @@ function windowed(p: P): void {
 function inner(p: P): { fn: MxFn; name: string; filters: MxFilter[] } {
   const t = p.peek();
   if (t?.kind === 'func') {
-    if (!ROLLUPS.has(t.text)) throw new Error(`fonksiyon builder'da yok: ${t.text}`);
+    if (!ROLLUPS.has(t.text)) throw new Error(tf('ui.g.theFunctionIsNotIn', currentLang(), { a: t.text }));
     p.i++;
     p.eat('(');
     const s = selector(p);
@@ -104,28 +105,28 @@ function inner(p: P): { fn: MxFn; name: string; filters: MxFilter[] } {
 
 function body(p: P): MxQuery {
   const t = p.peek();
-  if (!t) throw new Error('boş sorgu');
+  if (!t) throw new Error(tr('ui.g.emptyQuery', currentLang()));
   // histogram_quantile(φ, sum by (le, …) (rate(x_bucket[w])))
   if (t.kind === 'func' && t.text === 'histogram_quantile') {
     p.i++; p.eat('(');
     const q = p.peek();
     const fn = q ? QUANTS[q.text] : undefined;
-    if (!fn) throw new Error('yüzdelik yalnız 0.5 / 0.9 / 0.95 / 0.99');
+    if (!fn) throw new Error(tr('ui.g.onlyThe050', currentLang()));
     p.i++; p.eat(',');
-    if (!p.is('sum')) throw new Error('kovalar sum by (le, …) ile toplanmalı');
+    if (!p.is('sum')) throw new Error(tr('ui.g.bucketsMustBeSummedWith', currentLang()));
     p.i++;
     let by: string[] = [];
     if (p.is('by')) { p.i++; by = labelList(p); }
     p.eat('(');
     const r = p.peek();
-    if (r?.text !== 'rate' && r?.text !== 'increase') throw new Error('kovalar rate(…) ile okunmalı');
+    if (r?.text !== 'rate' && r?.text !== 'increase') throw new Error(tr('ui.g.bucketsMustBeReadWith', currentLang()));
     p.i++; p.eat('(');
     const s = selector(p);
     windowed(p);
     p.eat(')'); p.eat(')');
     if (p.is('by')) { p.i++; by = labelList(p); }
     p.eat(')');
-    if (!by.includes('le')) throw new Error('by listesinde le yok');
+    if (!by.includes('le')) throw new Error(tr('ui.g.leIsMissingFromThe', currentLang()));
     const { kind } = kindOf(s.name);
     return {
       ...blankMxQuery('A'), metric: s.name, metricKind: kind === 'unknown' ? 'histogram' : kind, kindEstimated: true,
@@ -137,7 +138,7 @@ function body(p: P): MxQuery {
     p.i++;
     let by: string[] = [];
     if (p.is('by')) { p.i++; by = labelList(p); }
-    if (p.is('without')) throw new Error('without builder\'da yok (yalnız by)');
+    if (p.is('without')) throw new Error(tr('ui.g.withoutIsNotInThe', currentLang()));
     p.eat('(');
     const x = inner(p);
     p.eat(')');
@@ -164,19 +165,19 @@ function body(p: P): MxQuery {
 /** parseBuilderForm — metin → builder satırı ya da reddin nedeni. */
 export function parseBuilderForm(src: string, id = 'A'): ParseResult {
   const toks = lex(src).filter(t => t.kind !== 'ws' && t.kind !== 'comment');
-  if (toks.length === 0) return { ok: false, reason: 'Sorgu boş' };
-  if (toks.some(t => t.text === 'WITH' || t.text === 'with')) return { ok: false, reason: 'WITH şablonu builder\'da gösterilemez. Şablonu açarsanız çevrilir.' };
-  if (toks.some(t => t.text === 'offset' || t.text === '@')) return { ok: false, reason: 'offset / @ builder\'da yok' };
+  if (toks.length === 0) return { ok: false, reason: tr('ui.g.theQueryIsEmpty', currentLang()) };
+  if (toks.some(t => t.text === 'WITH' || t.text === 'with')) return { ok: false, reason: tr('ui.g.aWITHTemplateCannotBe', currentLang()) };
+  if (toks.some(t => t.text === 'offset' || t.text === '@')) return { ok: false, reason: tr('ui.g.offsetAreNotInThe', currentLang()) };
   const p = new P(toks);
   try {
     const q = body(p);
     if (!p.done()) {
       const t = p.peek()!;
-      if (t.kind === 'op' || ['and', 'or', 'unless'].includes(t.text)) return { ok: false, reason: 'İkili işleç builder satırında yok; formül satırını kullanın' };
-      return { ok: false, reason: `Builder biçimi değil: "${t.text}" fazlası` };
+      if (t.kind === 'op' || ['and', 'or', 'unless'].includes(t.text)) return { ok: false, reason: tr('ui.g.binaryOperatorsAreNotIn', currentLang()) };
+      return { ok: false, reason: tf('ui.g.notInBuilderFormExtra', currentLang(), { a: t.text }) };
     }
     return { ok: true, query: { ...q, id }, notes: p.notes };
   } catch (e) {
-    return { ok: false, reason: `Builder biçimi değil: ${e instanceof Error ? e.message : String(e)}` };
+    return { ok: false, reason: tf('ui.g.notInBuilderForm', currentLang(), { a: e instanceof Error ? e.message : String(e) }) };
   }
 }

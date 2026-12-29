@@ -28,6 +28,7 @@ import { encodeFilters, encodeFilterGroup } from '@/lib/urlState';
 import type { FilterExpr, FilterGroup } from '@/lib/types';
 import { CLUSTER_RULE_KEY, toClusterRuleFilters, toClusterRuleGroup, toClusterRuleKey } from '@/lib/clusterRule';
 import { hasGroupedFilter, type BuilderQuery, type PivotPair } from './model';
+import { currentLang, t } from '@/lib/i18n';
 
 export type SourceTarget =
   /** state: geçişle taşınan geçmiş durumu (tracesLink.ts CameFrom). */
@@ -53,14 +54,14 @@ export function exploreSourceHref(
   // servis edilebiliyorsa geçerlidir ve o AYRI bir yol — burada yalanmış
   // gibi davranmaktansa sebebi söylüyoruz.
   if (q.source !== 'span') {
-    return { ok: false, why: 'Metrik sorgusunun gezilebilir ham kaynağı yok — kaynağa iniş yalnız span sinyalinde' };
+    return { ok: false, why: t('ui.g.aMetricQueryHasNo', currentLang()) };
   }
   // DSL /traces'e TAŞINAMAZ. Sayfanın okuduğu paramlar arasında `dsl` yok
   // (Traces.tsx URL sözleşmesi), yani DSL'li bir sorgudan pivot, panelin
   // gösterdiğinden DAHA GENİŞ bir liste açardı — "hedef başka bir soruyu
   // cevaplıyor" sınıfının ta kendisi.
   if (q.dsl.trim()) {
-    return { ok: false, why: 'Gelişmiş DSL /traces sorgusuna taşınamıyor — kaynağa iniş panelden daha geniş bir liste açardı' };
+    return { ok: false, why: t('ui.g.advancedDSLCannotBeCarried', currentLang()) };
   }
 
   // Cluster adı kuralı hedefte de AYNI ifade (lib/clusterRule): düz `cluster`
@@ -100,7 +101,7 @@ export function exploreSourceHref(
   const g = toClusterRuleGroup(q.filterGroup as FilterGroup);
   const merged = mergeAndChips(g, pairChips);
   if (!merged) {
-    return { ok: false, why: 'İç içe gruplu filtre + satır daraltması /traces\'in tek seviyeli grup kodlamasına sığmıyor' };
+    return { ok: false, why: t('ui.g.aNestedFilterGroupPlus', currentLang()) };
   }
   const encoded = encodeFilterGroup(merged);
   // encodeFilterGroup düz-AND gruba '' döndürür (back-compat: onu `filters=`

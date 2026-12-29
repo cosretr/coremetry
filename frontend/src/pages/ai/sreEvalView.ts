@@ -2,53 +2,75 @@
 // ölçümü. SREEvalPanel'in SAF yardımcıları (bileşen dosyası yalnız bileşen
 // dışa aktarsın — react-refresh). Ölçüler Go'da (sre.scoreEval) hesaplanır;
 // burada yalnız biçim + vaka satırının isabet etiketi (Go ile aynı kural).
-import type { SREEvalCase, SREEvalCaseState, SREEvalDetOutcome, SREEvalDetOutcomeValue, SREEvalHit, SREEvalRatio, SREEvalRun, SREHypothesisKind } from '@/lib/types';
+import { fixed } from '@/lib/format/number';
+import { percent } from '@/lib/format/percent';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
+import type { SREEvalCase, SREEvalCaseState, SREEvalCompare, SREEvalDetOutcome, SREEvalDetOutcomeValue, SREEvalHit, SREEvalRatio, SREEvalRun, SREHypothesisKind } from '@/lib/types';
 
-/** Go hypothesisTable etiketlerinin aynası (eval özetleri etiket taşımaz). */
-export const HYP_KIND_LABEL: Record<SREHypothesisKind, string> = {
-  deploy: 'Deploy',
-  config: 'Konfigürasyon değişikliği',
-  saturation: 'Doygunluk / OOM',
-  dependency: 'Bağımlılık arızası',
-  external: 'Dış servis kesintisi',
-  db_slow: 'Veritabanı yavaşlığı',
-  traffic_surge: 'Trafik sıçraması',
-  code_regression: 'Kod gerilemesi / yeni exception',
+/** Go hypothesisTable türleri → katalog anahtarı (eval özetleri etiket taşımaz);
+ *  Deploy iki dilde aynı. */
+export const HYP_KIND_KEY: Record<SREHypothesisKind, string | null> = {
+  deploy: null,
+  config: 'ui.ai.hyp.config',
+  saturation: 'ui.ai.hyp.saturation',
+  dependency: 'ui.ai.hyp.dependency',
+  external: 'ui.ai.hyp.external',
+  db_slow: 'ui.ai.hyp.db_slow',
+  traffic_surge: 'ui.ai.hyp.traffic_surge',
+  code_regression: 'ui.ai.hyp.code_regression',
 };
 
-/** incident_cases kategorileri (cosrelearn.CaseCategories) — Türkçe ad. */
-export const CATEGORY_LABEL: Record<string, string> = {
-  deploy: 'deploy', config: 'konfigürasyon', capacity: 'kapasite', dependency: 'bağımlılık',
-  code_bug: 'kod hatası', infra: 'altyapı', data: 'veri', external: 'dış servis', noise: 'gürültü', other: 'diğer',
-};
-
-export function categoryLabel(c: string): string {
-  return CATEGORY_LABEL[c] ?? c;
+export function hypKindLabel(k: SREHypothesisKind, lang: Lang = currentLang()): string {
+  const key = HYP_KIND_KEY[k];
+  return key ? t(key, lang) : k === 'deploy' ? 'Deploy' : k;
 }
 
-export const CASE_STATE_LABEL: Record<SREEvalCaseState, string> = {
-  queued: 'kuyrukta', running: 'tekrar ediliyor', done: 'bitti', partial: 'kısmi',
-  error: 'tamamlanamadı', skipped: 'atlandı', unmapped: 'eşlenmiyor',
+/** incident_cases kategorileri (cosrelearn.CaseCategories) → katalog anahtarı. */
+export const CATEGORY_KEY: Record<string, string | null> = {
+  deploy: null,
+  config: 'ui.ai.cat.config',
+  capacity: 'ui.ai.cat.capacity',
+  dependency: 'ui.ai.cat.dependency',
+  code_bug: 'ui.ai.cat.code_bug',
+  infra: 'ui.ai.cat.infra',
+  data: 'ui.ai.cat.data',
+  external: 'ui.ai.cat.external',
+  noise: 'ui.ai.cat.noise',
+  other: 'ui.ai.cat.other',
 };
 
-/** Oran (0..1) → "%NN"; payda yoksa (null) "—". */
-export function evalPct(v: number | null | undefined): string {
-  return v == null || !Number.isFinite(v) ? '—' : `%${Math.round(v * 100)}`;
+export function categoryLabel(c: string, lang: Lang = currentLang()): string {
+  const key = CATEGORY_KEY[c];
+  return key ? t(key, lang) : c;
+}
+
+const CASE_STATE_KEY: Record<SREEvalCaseState, string> = {
+  queued: 'inv.state.queued', running: 'ui.ai.st.replaying', done: 'ui.ai.st.done', partial: 'inv.state.partial',
+  error: 'ui.ai.st.incomplete', skipped: 'inv.state.skipped', unmapped: 'ui.ai.st.unmapped',
+};
+
+export function caseStateLabel(s: SREEvalCaseState, lang: Lang = currentLang()): string {
+  return CASE_STATE_KEY[s] ? t(CASE_STATE_KEY[s], lang) : s;
+}
+
+/** Oran (0..1) → TR "%NN" / EN "NN%"; payda yoksa (null) "—". */
+export function evalPct(v: number | null | undefined, lang: Lang = currentLang()): string {
+  return v == null || !Number.isFinite(v) ? '—' : percent(Math.round(v * 100), lang, { from: 'pct' });
 }
 
 /** Kapsam yüzdesi (0..100) → "%NN". */
-export function coveragePct(v: number | null | undefined): string {
-  return v == null || !Number.isFinite(v) ? '—' : `%${Math.round(v)}`;
+export function coveragePct(v: number | null | undefined, lang: Lang = currentLang()): string {
+  return v == null || !Number.isFinite(v) ? '—' : percent(Math.round(v), lang, { from: 'pct' });
 }
 
-/** Süre (ms) → "42 sn" / "3,5 dk" / "1,2 sa". */
-export function durationTR(ms: number | null | undefined): string {
+/** Süre (ms) → TR "42 sn" / "3,5 dk" / "1,2 sa", EN "42 s" / "3.5 min" / "1.2 h". */
+export function evalDuration(ms: number | null | undefined, lang: Lang = currentLang()): string {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return '—';
   const s = ms / 1000;
-  if (s < 90) return `${Math.round(s)} sn`;
+  if (s < 90) return tf('ui.ai.u.sec', lang, { x: Math.round(s) });
   const m = s / 60;
-  if (m < 90) return `${m.toFixed(1).replace('.', ',')} dk`;
-  return `${(m / 60).toFixed(1).replace('.', ',')} sa`;
+  if (m < 90) return tf('ui.ai.u.min', lang, { x: fixed(m, 1, lang) });
+  return tf('ui.ai.u.hour', lang, { x: fixed(m / 60, 1, lang) });
 }
 
 /** Vaka puanlandı mı (Go scoreEval paydası: biten tekrar + veri + hipotez). */
@@ -66,15 +88,22 @@ export function caseHit(c: SREEvalCase): CaseHit | null {
   return top.some(h => h.category === c.category) ? 'top3' : 'miss';
 }
 
-export const HIT_LABEL: Record<CaseHit, string> = { top1: 'ilk sırada', top3: 'ilk 3\'te', miss: 'kaçtı' };
+const HIT_KEY: Record<SREEvalHit, string> = {
+  top1: 'ui.ai.hit.top1', top3: 'ui.ai.hit.top3', miss: 'ui.ai.hit.miss', unscored: 'ui.ai.hit.unscored',
+};
+
+/** İsabet etiketi (vaka satırı + eşli karşılaştırma). */
+export function hitLabel(h: SREEvalHit, lang: Lang = currentLang()): string {
+  return HIT_KEY[h] ? t(HIT_KEY[h], lang) : h;
+}
 
 /** Vaka puanlanmadıysa neden (satırın soluk notu). */
-export function caseUnscoredReason(c: SREEvalCase): string | null {
+export function caseUnscoredReason(c: SREEvalCase, lang: Lang = currentLang()): string | null {
   if (caseScored(c)) return null;
   if (c.state === 'done' || c.state === 'partial') {
-    return (c.top?.length ?? 0) === 0 ? 'hipotez yok' : 'veri yok — pencere saklama dışında';
+    return (c.top?.length ?? 0) === 0 ? t('ui.ai.e.noHyp', lang) : t('ui.ai.e.noDataWindow', lang);
   }
-  return c.reason || CASE_STATE_LABEL[c.state] || c.state;
+  return c.reason || caseStateLabel(c.state, lang);
 }
 
 /** Kapsam metni: "3/5 okuyucu veri döndü". */
@@ -101,60 +130,78 @@ export function dateInputMs(v: string, endOfDay = false): number | null {
 }
 
 /** Form doğrulaması — sunucuyla aynı sınırlar (limit 1–50, from < to, ≤366 gün). */
-export function validateEvalForm(from: string, to: string, limit: number): { from: number; to: number; limit: number } | string {
+export function validateEvalForm(from: string, to: string, limit: number, lang: Lang = currentLang()): { from: number; to: number; limit: number } | string {
   const f = dateInputMs(from);
-  const t = dateInputMs(to, true);
-  if (f == null || t == null) return 'tarih yyyy-aa-gg olmalı';
-  if (t <= f) return 'başlangıç bitişten önce olmalı';
-  if (t - f > 366 * 86_400_000) return 'pencere en çok 366 gün';
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50) return 'vaka sayısı 1–50';
-  return { from: f, to: t, limit };
+  const end = dateInputMs(to, true);
+  if (f == null || end == null) return t('ui.ai.e.err.date', lang);
+  if (end <= f) return t('ui.ai.e.err.order', lang);
+  if (end - f > 366 * 86_400_000) return t('ui.ai.e.err.window', lang);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) return t('ui.ai.e.err.limit', lang);
+  return { from: f, to: end, limit };
 }
 
 // ── v0.10.1450 — dondurulmuş küme + karşılaştırma (program 2a) ─────────────
 
-/** Deterministik sonuç (Go evalDetOutcome) — Türkçe ad. */
-export const DET_OUTCOME_LABEL: Record<SREEvalDetOutcomeValue, string> = {
-  confirmed: 'doğrulandı', likely: 'olası', ambiguous: 'belirsiz', inconclusive: 'sonuçsuz', no_data: 'veri yok', error: 'hata',
+/** Deterministik sonuç (Go evalDetOutcome) → katalog anahtarı. */
+const DET_OUTCOME_KEY: Record<SREEvalDetOutcomeValue, string> = {
+  confirmed: 'ui.ai.det.confirmed', likely: 'ui.ai.det.likely', ambiguous: 'ui.ai.det.ambiguous',
+  inconclusive: 'ui.ai.det.inconclusive', no_data: 'ui.ai.det.no_data', error: 'entityD.err',
 };
 
-const DET_REASON_LABEL: Record<string, string> = { low_score: 'düşük skor', low_coverage: 'düşük kapsam', no_steps: 'adım yok' };
-
-/** "olası" / "sonuçsuz (düşük kapsam)"; sonuç yoksa "—". */
-export function detOutcomeText(o: SREEvalDetOutcome | undefined): string {
-  if (!o) return '—';
-  const v = DET_OUTCOME_LABEL[o.value] ?? o.value;
-  return o.reason ? `${v} (${DET_REASON_LABEL[o.reason] ?? o.reason})` : v;
+export function detOutcomeLabel(v: SREEvalDetOutcomeValue, lang: Lang = currentLang()): string {
+  return DET_OUTCOME_KEY[v] ? t(DET_OUTCOME_KEY[v], lang) : v;
 }
 
-export const PAIR_HIT_LABEL: Record<SREEvalHit, string> = { top1: 'ilk sırada', top3: 'ilk 3\'te', miss: 'kaçtı', unscored: 'puansız' };
+const DET_REASON_KEY: Record<string, string> = {
+  low_score: 'ui.ai.detr.low_score', low_coverage: 'ui.ai.detr.low_coverage', no_steps: 'ui.ai.detr.no_steps',
+};
+
+/** "olası" / "sonuçsuz (düşük kapsam)"; sonuç yoksa "—". */
+export function detOutcomeText(o: SREEvalDetOutcome | undefined, lang: Lang = currentLang()): string {
+  if (!o) return '—';
+  const v = detOutcomeLabel(o.value, lang);
+  if (!o.reason) return v;
+  const key = DET_REASON_KEY[o.reason];
+  return `${v} (${key ? t(key, lang) : o.reason})`;
+}
 
 /** Oran farkı (0..1 ölçeği) → yüzde puanı: "+5 puan" / "−12 puan" / "0"; null "—". */
-export function evalDelta(v: number | null | undefined, scale = 100): string {
+export function evalDelta(v: number | null | undefined, scale = 100, lang: Lang = currentLang()): string {
   if (v == null || !Number.isFinite(v)) return '—';
   const p = Math.sign(v) * Math.round(Math.abs(v * scale)); // simetrik yuvarlama (−12,5 → −13)
   if (p === 0) return '0';
-  return `${p > 0 ? '+' : '−'}${Math.abs(p)} puan`;
+  return tf('ui.ai.u.pts', lang, { x: `${p > 0 ? '+' : '−'}${Math.abs(p)}` });
 }
 
 /** Oran + pay/payda: "%67 (2/3)"; payda 0 → "— (0/0)". */
-export function ratioText(r: SREEvalRatio | undefined): string {
+export function ratioText(r: SREEvalRatio | undefined, lang: Lang = currentLang()): string {
   if (!r) return '—';
-  return `${evalPct(r.v)} (${r.n}/${r.d})`;
+  return `${evalPct(r.v, lang)} (${r.n}/${r.d})`;
 }
 
 /** Koşunun kipi (2c "döngü" doldurur). */
-export function runMode(r: Pick<SREEvalRun, 'loop' | 'contextPack'>): 'deterministik' | 'döngü' | 'det. + paket' {
-  if (r.loop) return 'döngü';
-  return r.contextPack ? 'det. + paket' : 'deterministik';
+export function runMode(r: Pick<SREEvalRun, 'loop' | 'contextPack'>, lang: Lang = currentLang()): string {
+  if (r.loop) return t('ui.ai.mode.loop', lang);
+  return t(r.contextPack ? 'ui.ai.mode.pack' : 'ui.ai.mode.det', lang);
 }
 
 /** Manşet (bağımsız) top-1 metni; bayrak bilinmiyorsa null (eski koşu). */
-export function independentTop1(r: Pick<SREEvalRun, 'score' | 'suggestionKnown'>): { pct: string; hint: string } | null {
+export function independentTop1(r: Pick<SREEvalRun, 'score' | 'suggestionKnown'>, lang: Lang = currentLang()): { pct: string; hint: string } | null {
   if (!r.suggestionKnown) return null;
   const sc = r.score;
   return {
-    pct: evalPct(sc.independentTop1Acc),
-    hint: `${sc.independentTop1Hits ?? 0}/${sc.independentScored ?? 0} vaka · ${sc.acceptedSuggestion ?? 0} öneri aynen kabul (manşet dışı)`,
+    pct: evalPct(sc.independentTop1Acc, lang),
+    hint: tf('ui.ai.e.indepHint', lang, { a: sc.independentTop1Hits ?? 0, b: sc.independentScored ?? 0, c: sc.acceptedSuggestion ?? 0 }),
   };
+}
+
+/** Karşılaştırmanın okuma notu. Sunucu notu (sre.EvalCompareNote + ekleri)
+ *  sabit Türkçe metindir: TR'de olduğu gibi, EN'de aynı koşullardan katalogla. */
+export function compareNote(c: SREEvalCompare | undefined, lang: Lang = currentLang()): string {
+  if (!c) return t('ui.ai.c.note', lang);
+  if (lang === 'tr') return c.note;
+  const parts = [t('ui.ai.c.noteMain', lang)];
+  if (!c.independentKnown) parts.push(t('ui.ai.c.noteLegacy', lang));
+  if (!!c.base.contextPack !== !!c.cand.contextPack) parts.push(t('ui.ai.c.notePack', lang));
+  return parts.join(' ');
 }

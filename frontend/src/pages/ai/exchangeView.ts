@@ -4,32 +4,35 @@
 
 import type { AIExchange, AIExchangeCall, AIExchangeFeedbackFilter } from '@/lib/types';
 import { feedbackReasonLabel } from '@/lib/aiFeedbackReasons';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
-/** Sunucunun kademe adları (Go: aisurface.Tier*) → ekran etiketi. */
-const TIER_LABELS: Record<string, string> = {
-  scope: 'Kapsam / komut',
-  wiki: 'Wiki',
-  guided: 'Guided',
-  drawer: 'Çekmece',
-  rag: 'Doküman (RAG)',
-  intent: 'Niyet sınıflandırıcı',
-  'doc-rows': 'Doküman satırı',
-  operation: 'Operasyon seçimi',
-  memory: 'Hafıza (kurallar)', // v0.10.1289 — "bunu hatırla" (chat_memory.go)
-  explain: 'Açıklama turu', // v0.10.1400 — trace/exception ✨ sohbet içinde (chat_explain_turn.go)
-  'step-redirect': 'Adım yönlendirme (red / durdur-özetle)', // v0.10.2368 — chat_step_redirect.go
-  'turn-limit': 'Tur sınırı (LLM yok)', // chat_turn_limit.go
-  'code-sticky': 'Kod kilidi (yerel profil yok)', // v0.10.1465 — kod okunmuş konuşma, LLM'siz kapalı cevap (chat_code_sticky.go)
-  clarify: 'Netleştirme sorusu', // v0.10.1571 — düz metin "Coremetry mi, wiki mi?" (chat_clarify.go)
-  loop: 'Serbest döngü',
-  other: 'Diğer',
+/** Sunucunun kademe adları (Go: aisurface.Tier*, kapalı küme) → etiketin katalog anahtarı. */
+const TIER_KEYS: Record<string, string> = {
+  scope: 'ui.ai.tier.scope',
+  wiki: 'ui.ai.tier.wiki',
+  guided: 'ui.ai.tier.guided',
+  drawer: 'ui.ai.tier.drawer',
+  rag: 'ui.ai.tier.rag',
+  intent: 'ui.ai.tier.intent',
+  'doc-rows': 'ui.ai.tier.doc-rows',
+  operation: 'ui.ai.tier.operation',
+  memory: 'ui.ai.tier.memory', // v0.10.1289 — "bunu hatırla" (chat_memory.go)
+  explain: 'ui.ai.tier.explain', // v0.10.1400 — trace/exception ✨ sohbet içinde (chat_explain_turn.go)
+  'step-redirect': 'ui.ai.tier.step-redirect', // v0.10.2368 — chat_step_redirect.go
+  'turn-limit': 'ui.ai.tier.turn-limit', // chat_turn_limit.go
+  'code-sticky': 'ui.ai.tier.code-sticky', // v0.10.1465 — kod okunmuş konuşma, LLM'siz kapalı cevap (chat_code_sticky.go)
+  clarify: 'ui.ai.tier.clarify', // v0.10.1571 — düz metin "Coremetry mi, wiki mi?" (chat_clarify.go)
+  loop: 'ui.ai.tier.loop',
+  other: 'exploreP.others',
 };
 
 /** "LLM yok" — model çağrısı olmadan (deterministik) cevaplanan tur. */
-export const NO_LLM_LABEL = 'LLM yok';
+export function noLlmLabel(lang: Lang = currentLang()): string {
+  return t('ui.ai.x.noLlm', lang);
+}
 
-export function exchangeTierLabel(ex: Pick<AIExchange, 'tier' | 'route'>): string {
-  const base = TIER_LABELS[ex.tier] ?? ex.tier ?? '—';
+export function exchangeTierLabel(ex: Pick<AIExchange, 'tier' | 'route'>, lang: Lang = currentLang()): string {
+  const base = TIER_KEYS[ex.tier] ? t(TIER_KEYS[ex.tier], lang) : ex.tier ?? '—';
   return ex.route ? `${base} · ${ex.route}` : base;
 }
 
@@ -38,8 +41,8 @@ export function exchangeUsedLLM(ex: Pick<AIExchange, 'llmCalls'>): boolean {
 }
 
 /** Model sütunu: LLM'siz turda işaret; aksi hâlde turun modelleri (+ profil). */
-export function exchangeModelLabel(ex: Pick<AIExchange, 'llmCalls' | 'models' | 'profileId'>): string {
-  if (!exchangeUsedLLM(ex)) return NO_LLM_LABEL;
+export function exchangeModelLabel(ex: Pick<AIExchange, 'llmCalls' | 'models' | 'profileId'>, lang: Lang = currentLang()): string {
+  if (!exchangeUsedLLM(ex)) return noLlmLabel(lang);
   const models = (ex.models ?? []).filter(Boolean).join(', ') || '—';
   return ex.profileId ? `${models} (${ex.profileId})` : models;
 }
@@ -62,17 +65,22 @@ export function exchangeFeedbackLabel(ex: Pick<AIExchange, 'feedback' | 'feedbac
 
 // ── v0.10.1280 (CoSRE adım 8) — 👍/👎 süzgeci, sayımlar, arşiv bağı ──────
 
-/** Panelin süzgeç seçenekleri (URL `?fb=`; '' = hepsi). */
-export const EXCHANGE_FEEDBACK_FILTERS: ReadonlyArray<{ value: AIExchangeFeedbackFilter; label: string; title: string }> = [
-  { value: '', label: 'Tümü', title: 'Bütün turlar' },
-  { value: 'down', label: '👎', title: 'Yalnız 👎 alan turlar (inceleme kuyruğu)' },
-  { value: 'up', label: '👍', title: 'Yalnız 👍 alan turlar' },
-  { value: 'rated', label: 'Oylanan', title: 'Oylanmış her tur' },
-];
+/** Panelin süzgeç değerleri (URL `?fb=`; '' = hepsi). */
+const FEEDBACK_FILTER_VALUES: readonly AIExchangeFeedbackFilter[] = ['', 'down', 'up', 'rated'];
+
+/** Süzgeç seçenekleri: değer + dile göre etiket ve ipucu. */
+export function exchangeFeedbackFilters(lang: Lang = currentLang()): { value: AIExchangeFeedbackFilter; label: string; title: string }[] {
+  return [
+    { value: '', label: t('search.status.all', lang), title: t('ui.ai.x.fb.allTitle', lang) },
+    { value: 'down', label: '👎', title: t('ui.ai.x.fb.downTitle', lang) },
+    { value: 'up', label: '👍', title: t('ui.ai.x.fb.upTitle', lang) },
+    { value: 'rated', label: t('ui.ai.x.fb.rated', lang), title: t('ui.ai.x.fb.ratedTitle', lang) },
+  ];
+}
 
 /** URL değeri → süzgeç; kapalı küme dışı '' (sunucu da aynı kuralı uygular). */
 export function parseExchangeFeedbackFilter(v: string | null | undefined): AIExchangeFeedbackFilter {
-  return EXCHANGE_FEEDBACK_FILTERS.some(f => f.value === v) ? (v as AIExchangeFeedbackFilter) : '';
+  return FEEDBACK_FILTER_VALUES.some(f => f === v) ? (v as AIExchangeFeedbackFilter) : '';
 }
 
 /** /api/ai/exchanges isteğinin TÜM girdileri — sorgu anahtarı da istek de
@@ -89,7 +97,7 @@ export interface AIExchangesQueryParams {
   q: string;
   /** v0.10.1646 — kullanıcı (e-posta ya da kimlik, seçiciden). */
   user: string;
-  /** v0.10.1646 — kademe (EXCHANGE_TIER_OPTIONS). */
+  /** v0.10.1646 — kademe (exchangeTierOptions). */
   tier: string;
 }
 
@@ -144,13 +152,15 @@ export interface ExchangesUrlState {
 const URL_KEYS = { feedback: 'fb', q: 'xq', user: 'xuser', tier: 'xtier', page: 'xpage' } as const satisfies Record<keyof ExchangesUrlState, string>;
 
 /** Kademe süzgeci seçenekleri: Tümü + sunucunun kademe kümesi (kapalı). */
-export const EXCHANGE_TIER_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: '', label: 'Tüm kademeler' },
-  ...Object.entries(TIER_LABELS).map(([value, label]) => ({ value, label })),
-];
+export function exchangeTierOptions(lang: Lang = currentLang()): { value: string; label: string }[] {
+  return [
+    { value: '', label: t('ui.ai.tier.all', lang) },
+    ...Object.entries(TIER_KEYS).map(([value, key]) => ({ value, label: t(key, lang) })),
+  ];
+}
 
 export function parseExchangeTier(v: string | null | undefined): string {
-  return v && Object.prototype.hasOwnProperty.call(TIER_LABELS, v) ? v : '';
+  return v && Object.prototype.hasOwnProperty.call(TIER_KEYS, v) ? v : '';
 }
 
 export function readExchangesUrlState(sp: URLSearchParams): ExchangesUrlState {
@@ -209,11 +219,11 @@ export function exchangeFeedbackCounts(rows: ReadonlyArray<Pick<AIExchange, 'fee
 }
 
 /** Sonuç rozeti: ok / hata / iptal (istemci cevap gelmeden gitti) / bulunamadı. */
-export function exchangeStatusBadge(ex: Pick<AIExchange, 'status'>): { label: string; cls: string } {
+export function exchangeStatusBadge(ex: Pick<AIExchange, 'status'>, lang: Lang = currentLang()): { label: string; cls: string } {
   if (ex.status === 'ok') return { label: 'ok', cls: 'b-gray' };
-  if (ex.status === 'aborted') return { label: 'iptal', cls: 'b-warn' };
-  if (ex.status === 'not_found') return { label: 'bulunamadı', cls: 'b-gray' }; // v0.10.2201
-  return { label: 'hata', cls: 'b-err' };
+  if (ex.status === 'aborted') return { label: t('ui.ai.x.st.aborted', lang), cls: 'b-warn' };
+  if (ex.status === 'not_found') return { label: t('ui.ai.x.st.notFound', lang), cls: 'b-gray' }; // v0.10.2201
+  return { label: t('entityD.err', lang), cls: 'b-err' };
 }
 
 /** Konuşma arşivi bağı (/cosre?chat=<id>); kimlik yoksa null. */
@@ -229,8 +239,8 @@ export function exchangeIsLoopSum(ex: Pick<AIExchange, 'tier'>): boolean {
 }
 
 /** Token satırının anahtarı — döngüde "turların toplamı" olduğunu söyler. */
-export function exchangeTokensKey(ex: Pick<AIExchange, 'tier'>): string {
-  return exchangeIsLoopSum(ex) ? 'Token (turların toplamı, gir / çık)' : 'Token (gir / çık)';
+export function exchangeTokensKey(ex: Pick<AIExchange, 'tier'>, lang: Lang = currentLang()): string {
+  return t(exchangeIsLoopSum(ex) ? 'ui.ai.x.tokensSum' : 'ui.ai.x.tokens', lang);
 }
 
 /** v0.10.2297 — döngü satır(lar)ının kaydettiği tur sayısı + en büyük tek
@@ -255,16 +265,16 @@ export function fmtTokenK(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n);
 }
 
-/** v0.10.2318 — ms → "2.1 sn". */
-function fmtSec(ms: number): string {
-  return `${(ms / 1000).toFixed(1)} sn`;
+/** v0.10.2318 — ms → TR "2.1 sn" / EN "2.1 s". */
+function fmtSec(ms: number, lang: Lang): string {
+  return tf('ui.ai.u.sec', lang, { x: (ms / 1000).toFixed(1) });
 }
 
 /** v0.10.2318 — döngü satırının süre/araç kırılımı tek satır:
  *  "ilk token 2.1 sn · model 9.4 sn · araç 1.8 sn · 4 araç çağrısı (bir turda en çok 2)".
  *  Yalnız kademe loop; bilinmeyen (alan yok / 0) parça yazılmaz, hiçbiri
  *  bilinmiyorsa null (satır gösterilmez). */
-export function exchangeLoopTiming(ex: Pick<AIExchange, 'calls'> & Partial<Pick<AIExchange, 'tier'>>): string | null {
+export function exchangeLoopTiming(ex: Pick<AIExchange, 'calls'> & Partial<Pick<AIExchange, 'tier'>>, lang: Lang = currentLang()): string | null {
   if (ex.tier !== 'loop') return null;
   const rows = (ex.calls ?? []).filter(c => c.llm && c.modelRounds);
   if (!rows.length) return null;
@@ -275,25 +285,26 @@ export function exchangeLoopTiming(ex: Pick<AIExchange, 'calls'> & Partial<Pick<
   const calls = sum(c => c.loopToolCalls);
   const maxRound = Math.max(...rows.map(c => c.loopMaxRoundToolCalls ?? 0));
   const parts: string[] = [];
-  if (ttft > 0) parts.push(`ilk token ${fmtSec(ttft)}`);
-  if (model > 0) parts.push(`model ${fmtSec(model)}`);
-  if (tool > 0) parts.push(`araç ${fmtSec(tool)}`);
-  if (calls > 0) parts.push(maxRound > 0 ? `${calls} araç çağrısı (bir turda en çok ${maxRound})` : `${calls} araç çağrısı`);
+  if (ttft > 0) parts.push(tf('ui.ai.x.ttft', lang, { x: fmtSec(ttft, lang) }));
+  if (model > 0) parts.push(`model ${fmtSec(model, lang)}`);
+  if (tool > 0) parts.push(tf('ui.ai.x.toolTime', lang, { x: fmtSec(tool, lang) }));
+  if (calls > 0) parts.push(tf(maxRound > 0 ? 'ui.ai.x.toolCallsMax' : 'ui.ai.x.toolCalls', lang, { n: calls, m: maxRound }));
   return parts.length ? parts.join(' · ') : null;
 }
 
 /** Model çağrısı sayısı metni (alt çağrı tablosunun başlığı). */
-export function exchangeCallsSummary(ex: Pick<AIExchange, 'llmCalls' | 'calls'> & Partial<Pick<AIExchange, 'tier'>>): string {
+export function exchangeCallsSummary(ex: Pick<AIExchange, 'llmCalls' | 'calls'> & Partial<Pick<AIExchange, 'tier'>>, lang: Lang = currentLang()): string {
   const markers = (ex.calls ?? []).filter(c => !c.llm).length;
-  if (!exchangeUsedLLM(ex)) return markers ? `${NO_LLM_LABEL} · ${markers} işaret satırı` : NO_LLM_LABEL;
+  const markerText = markers ? ` · ${tf('ui.ai.x.markers', lang, { n: markers })}` : '';
+  if (!exchangeUsedLLM(ex)) return `${noLlmLabel(lang)}${markerText}`;
   const lr = exchangeLoopRounds(ex);
   const calls = lr
-    ? `${lr.rounds} tur · en büyük prompt ${fmtTokenK(lr.peakInputTokens)} token` +
-      (lr.compactedResults ? ` · bağlam daraltıldı: ${lr.compactedResults} araç sonucu kısaltıldı` : '')
+    ? tf('ui.ai.x.rounds', lang, { n: lr.rounds, k: fmtTokenK(lr.peakInputTokens) }) +
+      (lr.compactedResults ? ` · ${tf('ui.ai.x.compacted', lang, { n: lr.compactedResults })}` : '')
     : ex.tier === 'loop'
-      ? `${ex.llmCalls} çağrı kaydı (döngü turlarının toplamı)`
-      : `${ex.llmCalls} model çağrısı`;
-  return markers ? `${calls} · ${markers} işaret satırı` : calls;
+      ? tf('ui.ai.x.records', lang, { n: ex.llmCalls })
+      : tf('ui.ai.x.modelCalls', lang, { n: ex.llmCalls });
+  return `${calls}${markerText}`;
 }
 
 // ── v0.10.1645 — açıklanan öznenin TAM kimliği ─────────────────────────────
@@ -357,12 +368,14 @@ export function exchangeSubjectRef(ex: Pick<AIExchange, 'question' | 'traceId' |
 }
 
 /** Çekmecedeki kimlik satırının etiketi. */
-export const EXCHANGE_SUBJECT_LABELS: Record<ExchangeSubjectKind, string> = {
-  trace: 'Trace',
-  exception: 'Exception grubu',
-  span: 'Span',
-  problem: 'Problem',
-  incident: 'Olay',
-  anomaly: 'Anomali',
-  runbook: 'Problem (runbook)',
-};
+export function exchangeSubjectLabel(kind: ExchangeSubjectKind, lang: Lang = currentLang()): string {
+  switch (kind) {
+    case 'trace': return 'Trace';
+    case 'exception': return t('ui.ai.x.subj.exception', lang);
+    case 'span': return 'Span';
+    case 'problem': return 'Problem';
+    case 'incident': return t('ui.ai.x.subj.incident', lang);
+    case 'anomaly': return t('anomalyWindow.anomaly', lang);
+    default: return 'Problem (runbook)';
+  }
+}

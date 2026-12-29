@@ -13,7 +13,7 @@ import { Chip } from '@/components/ui/Chip';
 import { Button } from '@/components/ui/Button';
 import { Combobox } from '@/components/Combobox';
 import { addNotifyTeam, removeNotifyTeam, notifyTeamOptions, NOTIFY_MAX_TEAMS } from './notifyTeams';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export function NotifyTeamsField({ value, onChange }: { value?: RuleNotify; onChange: (n: RuleNotify | undefined) => void }) {
   const lang = useLang();
@@ -33,15 +33,15 @@ export function NotifyTeamsField({ value, onChange }: { value?: RuleNotify; onCh
             zaten yüklü katalogdan; serbest metin Enter ile kalır. */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <Combobox value={text} onChange={setText} options={options} width="100%"
-            placeholder={teams.length ? 'Ekip ekle…' : 'Varsayılan: sahip + SRE. Ekip ekle…'}
-            disabled={teams.length >= NOTIFY_MAX_TEAMS} onEnter={add} ariaLabel="Bildirim ekibi" />
+            placeholder={teams.length ? t('ui.g.addATeam', lang) : t('ui.g.defaultOwnerSREAddA', lang)}
+            disabled={teams.length >= NOTIFY_MAX_TEAMS} onEnter={add} ariaLabel={t('ui.g.notificationTeam', lang)} />
         </div>
-        <Button variant="secondary" size="sm" onClick={add} disabled={!text.trim() || teams.length >= NOTIFY_MAX_TEAMS}>Ekle</Button>
+        <Button variant="secondary" size="sm" onClick={add} disabled={!text.trim() || teams.length >= NOTIFY_MAX_TEAMS}>{t('exploreP.dims.add', lang)}</Button>
       </div>
       {teams.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center', marginTop: 6 }}>
-          {teams.map(t => (
-            <Chip key={t} size="xs" pill onRemove={() => onChange(removeNotifyTeam(value, t))} removeLabel={`${t} ekibini çıkar`}>{t}</Chip>
+          {teams.map(tm => (
+            <Chip key={tm} size="xs" pill onRemove={() => onChange(removeNotifyTeam(value, tm))} removeLabel={tf('ui.g.removeTeam', lang, { a: tm })}>{tm}</Chip>
           ))}
           <label style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center', fontSize: 11, color: 'var(--text2)' }}>
             <span>

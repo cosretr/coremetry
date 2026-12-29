@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ratioPhrase } from './ratioPhrase';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.1896 — oran ifadesi merdiveni (Go ml.RatioPhrase kısa biçimiyle aynı eşikler).
 describe('ratioPhrase', () => {

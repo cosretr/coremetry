@@ -1,7 +1,9 @@
 // logDetail — v0.10.1880 (Log Search Faz 3 dilim 3.1).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { plainLogSentence, severityStatus, severityLabel, detailFields, technicalFields, neighborRow, firstLine } from './logDetail';
 import type { LogRow } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const row = (p: Partial<LogRow> = {}): LogRow => ({
   id: 7, timestamp: 1759494800000000000, severity: 17, severityText: 'ERROR',

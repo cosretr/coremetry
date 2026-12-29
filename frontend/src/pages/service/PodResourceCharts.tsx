@@ -86,16 +86,16 @@ export function PodResourceCharts({ service, cluster, ns, deploy, cFrom, cTo, cl
         {t('ui.t.serviceHasNoOtel', lang)}
       </div>
       <div className="grid-2" style={{ display: 'grid', gap: 14 }}>
-        <MetricArea title={`CPU (cores) · ${suffix}`} labelTrimPrefix={deploy}
+        <MetricArea lang={lang} title={`CPU (cores) · ${suffix}`} labelTrimPrefix={deploy}
           series={cpuQ.data?.series} seriesName="CPU" totalSeries={cpuQ.data?.totalSeries}
           onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
-        <MetricArea title={`Memory · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
+        <MetricArea lang={lang} title={`Memory · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
           series={memQ.data?.series} seriesName="Memory" totalSeries={memQ.data?.totalSeries}
           onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
-        <MetricArea title={`Network in (B/s) · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
+        <MetricArea lang={lang} title={`Network in (B/s) · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
           series={inQ.data?.series} seriesName="In" totalSeries={inQ.data?.totalSeries}
           onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
-        <MetricArea title={`Network out (B/s) · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
+        <MetricArea lang={lang} title={`Network out (B/s) · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
           series={outQ.data?.series} seriesName="Out" totalSeries={outQ.data?.totalSeries}
           onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
       </div>
