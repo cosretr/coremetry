@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-// Sade kabuk (dilim 2) — işlev kaybı yok: aynı veri klasik ve yeni kabukta çizilir;
-// düğmeler, alanlar, sütunlar, bağlantılar ve satır hücreleri birebir aynı olmalı.
+// Sade kabuk (dilim 2) — liste tek kartta çizilir, denetimleri ve sütunları tamdır.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
@@ -28,7 +27,6 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 
 import ServicesPage from './Services';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
-import { setSadeTry, syncSadeFlag } from '@/lib/theme';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -38,7 +36,6 @@ Element.prototype.scrollIntoView = () => {};
 
 let root: Root | null = null;
 let host: HTMLElement;
-syncSadeFlag(false); // klasikten başlar; açılış setSadeTry ile
 async function draw() {
   window.history.replaceState(null, '', '/services?range=1h&namespace=ns-a');
   host = document.body.appendChild(document.createElement('div'));
@@ -54,7 +51,7 @@ function clear() {
   root = null;
   host?.remove();
 }
-afterEach(() => { clear(); act(() => setSadeTry(false)); });
+afterEach(clear);
 
 const label = (e: Element) => `${e.tagName}|${e.getAttribute('aria-label') ?? ''}|${e.getAttribute('placeholder') ?? ''}|${e.textContent?.trim()}`;
 const functions = () => ({
@@ -65,22 +62,16 @@ const functions = () => ({
 });
 
 describe('/services — sade kabuk', () => {
-  it('klasikteki her işlev yeni kabukta da var; tablo kart içinde', async () => {
+  it('tablo kart içinde; satır, sütun ve denetimler tam', async () => {
     await draw();
-    const classic = functions();
-    expect(classic.rows.length).toBeGreaterThanOrEqual(2);
-    expect(classic.headers.length).toBeGreaterThan(7);
-    expect(classic.controls.length).toBeGreaterThan(8);
-    expect(host.querySelector('[data-lp-zone="card"]')).toBeNull();
-    clear();
-    act(() => setSadeTry(true));
-    await draw();
-    expect(functions()).toEqual(classic);
+    const f = functions();
+    expect(f.rows.length).toBeGreaterThanOrEqual(2);
+    expect(f.headers.length).toBeGreaterThan(7);
+    expect(f.controls.length).toBeGreaterThan(8);
     expect(host.querySelector('[data-lp-zone="card"] table')).not.toBeNull();
   });
 
   it('klavye: j seçer, Enter servisi açar', async () => {
-    act(() => setSadeTry(true));
     await draw();
     const press = (key: string) => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); });
     press('j');

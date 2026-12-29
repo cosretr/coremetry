@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { stripTsComments } from '../styles/zLayers.test';
 import { DEFAULT_THEME, readTheme, currentTheme, isLightTheme } from './theme';
-import { CLASSIC_DEFAULT_THEME, CLASSIC_DEFAULT_THEME_MARKER, DEFAULT_THEME_MARKER, THEME_COLORS_MARKER, renderDefaultTheme } from './themeDefault';
+import { DEFAULT_THEME_MARKER, THEME_COLORS_MARKER, renderDefaultTheme } from './themeDefault';
 import { THEME_REGISTRY, THEME_IDS } from './themeRegistry';
 
 // theme.singleSource.pin — v0.10.1610 (shadcn Faz 1 R3, plan §2.4 + §12).
@@ -35,7 +35,7 @@ describe('tema varsayılanı tek kaynak', () => {
   it('index.html literal tema taşımaz; üç yer tutucu (öznitelik + iki geri dönüş)', () => {
     const raw = readFileSync(resolve(FE, 'index.html'), 'utf8');
     expect(raw.split(DEFAULT_THEME_MARKER).length - 1).toBe(3);
-    expect(raw).toContain(`<html lang="en" data-theme="${DEFAULT_THEME_MARKER}">`);
+    expect(raw).toContain(`<html lang="en" data-theme="${DEFAULT_THEME_MARKER}" data-sade-shell>`);
     const ids = THEME_IDS.join('|');
     expect(raw).not.toMatch(new RegExp(`<html[^>]*data-theme="(${ids})"`));
     expect(raw).not.toMatch(new RegExp(`t = '(${ids})';`));
@@ -43,10 +43,8 @@ describe('tema varsayılanı tek kaynak', () => {
     expect(raw).not.toMatch(new RegExp(`(${ids}): '#`));
     expect(raw).not.toMatch(new RegExp(`t !== '(${ids})'`));
     const html = renderDefaultTheme(raw);
-    expect(html).toContain(`<html lang="en" data-theme="${DEFAULT_THEME}">`);
-    expect(html).toContain(`t = on ? '${DEFAULT_THEME}' : '${CLASSIC_DEFAULT_THEME}';`);
+    expect(html).toContain(`<html lang="en" data-theme="${DEFAULT_THEME}" data-sade-shell>`);
     expect(html).toContain(`t = '${DEFAULT_THEME}';`);
-    expect(html).not.toContain(CLASSIC_DEFAULT_THEME_MARKER);
     expect(html).not.toContain(DEFAULT_THEME_MARKER);
   });
 
@@ -58,7 +56,7 @@ describe('tema varsayılanı tek kaynak', () => {
 
   it('renderDefaultTheme yer tutucusuz HTML\'i reddeder', () => {
     expect(() => renderDefaultTheme('<html data-theme="redhat">')).toThrow(DEFAULT_THEME_MARKER);
-    expect(() => renderDefaultTheme(`<html data-theme="${DEFAULT_THEME_MARKER}">`)).toThrow(THEME_COLORS_MARKER);
+    expect(() => renderDefaultTheme(`<html data-theme="${DEFAULT_THEME_MARKER}" data-sade-shell>`)).toThrow(THEME_COLORS_MARKER);
   });
 
   it('readTheme: geçerli ad aynen, başka her şey DEFAULT_THEME', () => {

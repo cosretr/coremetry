@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
-// Sade tema dilim 4 — kart düzeni ListPage'in kendisinde: yeni kabukta her liste tek kart alır,
-// `card={false}` olan (Databases, Logs) kendi kartlarını çizer; klasikte sarmalayıcı YOK.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// Sade tema dilim 4 — kart düzeni ListPage'in kendisinde: her liste tek kart alır,
+// `card={false}` olan (Databases, Logs) kendi kartlarını çizer.
+import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
-const shell = vi.hoisted(() => ({ on: false }));
-vi.mock('@/lib/useSadeShell', () => ({ useSadeShell: () => shell.on }));
 import { ListPage } from './ListPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -33,26 +31,16 @@ const page = (card?: boolean) => render(
   </ListPage>,
 ).container;
 
-beforeEach(() => { shell.on = false; });
 afterEach(cleanup);
 
 describe('ListPage sade kart', () => {
-  it('klasik kabukta sarmalayıcı yok, card verilse de DOM aynı', () => {
-    const a = page().innerHTML;
-    cleanup();
-    expect(page(false).innerHTML).toBe(a);
-    expect(a).not.toMatch(/data-lp-zone="cards?"/);
-  });
-
-  it('yeni kabukta sonuç satırı, görünüm düğmeleri ve tablo aynı kartta; süzgeç satırı dışında', () => {
-    shell.on = true;
+  it('sonuç satırı, görünüm düğmeleri ve tablo aynı kartta; süzgeç satırı dışında', () => {
     const card = page().querySelector('[data-lp-zone="card"]')!;
     for (const s of ['[data-lp-slot="resultInfo"]', '[data-lp-slot="viewOptions"]', '[data-testid="t"]']) expect(card.querySelector(s), s).not.toBeNull();
     expect(card.querySelector('[data-lp-slot="search"]')).toBeNull();
   });
 
   it('card={false}: içerik aynı, tek kart çizilmez', () => {
-    shell.on = true;
     const c = page(false);
     expect(c.querySelector('[data-lp-zone="card"]')).toBeNull();
     expect(c.querySelector('[data-lp-zone="cards"] [data-testid="t"]')).not.toBeNull();

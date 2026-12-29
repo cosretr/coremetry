@@ -9,7 +9,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/coremetry/overlay/DropdownMenu';
-import { SCHEME_LABEL, SYSTEM_PREF, THEME_LABEL, sadeOn, themeGroups, type ThemePref } from '@/lib/theme';
+import { SCHEME_LABEL, SYSTEM_PREF, THEME_LABEL, themeGroups, type ThemePref } from '@/lib/theme';
 import { useT, t as tt, useLang } from '@/lib/i18n';
 import { isThemeId } from '@/lib/themeRegistry';
 
@@ -34,14 +34,10 @@ export default function ThemeMenu({ open, onOpenChange, theme, onPick, onCloseFo
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label={tt('ui.t.chooseTheme', lang)}
         onCloseAutoFocus={e => { e.preventDefault(); onCloseFocus(); }}>
-        {sadeOn() && (
-          <>
-            <DropdownMenuRadioGroup value={theme} onValueChange={() => onPick(SYSTEM_PREF)}>
-              <DropdownMenuRadioItem value={SYSTEM_PREF}>{t('theme.system')}</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-          </>
-        )}
+        <DropdownMenuRadioGroup value={theme} onValueChange={() => onPick(SYSTEM_PREF)}>
+          <DropdownMenuRadioItem value={SYSTEM_PREF}>{t('theme.system')}</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
         {themeGroups().map((g, i) => (
           <Fragment key={g.scheme}>
             {i > 0 && <DropdownMenuSeparator />}

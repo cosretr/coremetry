@@ -1,4 +1,4 @@
-// BrandMark — sade kabukta marka: klasikteki "Coremetry" yazısı (Wordmark, kırmızı + metin rengi) aynen,
+// BrandMark — marka: "Coremetry" yazısı (Wordmark, kırmızı + metin rengi) aynen,
 // yanında OpenTelemetry işareti tek renk: açık zeminde siyah, koyu zeminde beyaz (operatör, 2026-12-29).
 import { Wordmark } from '@/components/Wordmark';
 

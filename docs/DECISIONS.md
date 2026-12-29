@@ -19489,3 +19489,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 ## 2026-12-29 — v1.0.0 (operatör)
 - Yeni görünüm ayrı ana sürüm numarası alır: `v0.10.X` serisi v0.10.2736'da kapandı, sonraki sürümler `v1.0.X`.
   2026-08-25 ertelemesi aşıldı. `jwtSecret` değişmez.
+
+## 2026-12-29 — Klasik görünüm kaldırıldı, yeni tasarım tek tasarım dili (operatör)
+- Operatör: "Klasik görünümü kaldırabiliriz", "Bu yeni tasarım dilini benimseyelim". `ui.sadeShell` bayrağı, Ayarlar › Branding
+  "Yeni temalar" kutusu, tarayıcı denemesi ve `/api/settings/sade-shell` silindi. Yukarıdaki "Geri dönüş" maddesi geçersizdir.
+- Bayrağı kapatmış kurulum bu sürümle yeni görünüme geçer. Kayıtlı ayar satırı okunmaz, zararsızdır.
+- On bir temanın hepsi durur, kimsenin seçimi değişmez.
+- `data-sade-shell` özniteliği `<html>` üstünde sabittir. `sade*.css` kuralları ona bağlı kaldığı için görünüm değişmez; o
+  dosyaların `globals.css` ile birleşmesi ve `ui/Button` → `shadcn/button` ayrı dilimdir.
+- **Kalan "klasik" sayfalar bu karara girmez:** servis, endpoint ve pod sayfalarının eski hâli, yeni sayfanın çizemediği
+  adreslerde (`?sig=1`, cluster / namespace taşımayan pod bağlantısı, boşluklu servis adı) açılmaya devam eder.

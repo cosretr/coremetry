@@ -13,7 +13,6 @@ import { setPageTitle } from '@/lib/branding';
 import { SamplingCorrectionBadge } from './coremetry/SamplingCorrectionBadge';
 import type { SamplingSurface } from '@/lib/samplingCorrection';
 import { BrandMark } from './coremetry/BrandMark';
-import { useSadeShell } from '@/lib/useSadeShell';
 import { useIsNarrow } from '@/lib/useNarrow';
 import { useT } from '@/lib/i18n';
 
@@ -50,74 +49,33 @@ export function Topbar({ title, range, onRangeChange, showEnv, envApplies, conte
     setPageTitle(title);
     return () => setPageTitle('', title);
   }, [title]);
-  const sade = useSadeShell();
   const narrow = useIsNarrow();
   const timed = !!(range && onRangeChange);
-  if (sade) {
-    // Sade kabuk (dilim 2): başlık üst çubuktan sayfa başına (#page-head) iner; aynı kontroller,
-    // aynı koşullar. Telefonda tek satır: arama, zaman ve kalanı taşıyan "⋯" (denetim kararı 7a).
-    const env = (showEnv || timed) && !context && <EnvPicker applies={envApplies} />;
-    const refresh = !context && (range || showEnv) && <RefreshPicker />;
-    const prefs = (
-      <div className="topbar-prefs">
-        <TopbarShare /><LangToggle /><DensityToggle /><ThemeToggle />
-      </div>
-    );
-    return (
-      <>
-        <div id="topbar">
-          <span className="tb-brand"><BrandMark label={false} /></span>
-          <TopbarSearch />
-          {context && <ContextBar {...context} />}
-          {!narrow && env}
-          {!context && timed && <TimeRangePicker value={range} onChange={onRangeChange} />}
-          {narrow ? <TopbarMore>{env}{refresh}{prefs}</TopbarMore> : <>{refresh}{prefs}</>}
-        </div>
-        <div id="page-head">
-          <div>
-            <h1>{title}</h1>
-            {sampling && range && <SamplingCorrectionBadge surface={sampling} range={range} />}
-          </div>
-        </div>
-      </>
-    );
-  }
-  return (
-    <div id="topbar">
-      <h1>{title}</h1>
-      {sampling && range && <SamplingCorrectionBadge surface={sampling} range={range} />}
-      {/* v0.9.1019 (G1) — global aramanın GÖRÜNÜR kapısı.
-          Öncelik sırası dar topbar'da şu: başlık ezilir (`h1` zaten tek
-          esneyebilen eleman, D2.6), sonra arama kutusunun kısayol
-          ipuçları düşer, sonra yer tutucu metni kısalır. Range/env/live
-          hiç dokunulmuyor — onlar sayfanın SORGUSUNU değiştiriyor,
-          arama yalnız gezinme. Bir operatörün yanlışlıkla pencereyi
-          daraltması, arama kutusunu kaybetmesinden pahalı. */}
-      <TopbarSearch />
-      {context ? <ContextBar {...context} /> : (
-        <>
-          {showEnv && !(range && onRangeChange) && <EnvPicker applies={envApplies} />}
-          {range && onRangeChange && (
-            <>
-              <EnvPicker applies={envApplies} />
-              <TimeRangePicker value={range} onChange={onRangeChange} />
-            </>
-          )}
-          {/* v0.10.1430 — Grafana tarzı global yenileme: zaman seçicinin
-              hemen sağında (operatör: "sağ üstte zaman yanında"). Zaman ya
-              da env taşıyan her sayfada; saat yalnız allowlist rotalarda
-              çalışır, ↻ her yerde (lib/autoRefresh.ts). */}
-          {(range || showEnv) && <RefreshPicker />}
-        </>
-      )}
-      {(range || context || showEnv) && <div className="topbar-prefs-sep" />}
-      <div className="topbar-prefs">
-        <TopbarShare />
-        <LangToggle />
-        <DensityToggle />
-        <ThemeToggle />
-      </div>
+  // Başlık üst çubukta değil sayfa başındadır (#page-head). Telefonda tek satır: arama, zaman ve kalanı taşıyan "⋯" (denetim kararı 7a).
+  const env = (showEnv || timed) && !context && <EnvPicker applies={envApplies} />;
+  const refresh = !context && (range || showEnv) && <RefreshPicker />;
+  const prefs = (
+    <div className="topbar-prefs">
+      <TopbarShare /><LangToggle /><DensityToggle /><ThemeToggle />
     </div>
+  );
+  return (
+    <>
+      <div id="topbar">
+        <span className="tb-brand"><BrandMark label={false} /></span>
+        <TopbarSearch />
+        {context && <ContextBar {...context} />}
+        {!narrow && env}
+        {!context && timed && <TimeRangePicker value={range} onChange={onRangeChange} />}
+        {narrow ? <TopbarMore>{env}{refresh}{prefs}</TopbarMore> : <>{refresh}{prefs}</>}
+      </div>
+      <div id="page-head">
+        <div>
+          <h1>{title}</h1>
+          {sampling && range && <SamplingCorrectionBadge surface={sampling} range={range} />}
+        </div>
+      </div>
+    </>
   );
 }
 

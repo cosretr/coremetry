@@ -4,7 +4,7 @@ import { api, setUnauthorizedHandler, UnauthorizedError, type AuthUser } from '@
 import { isPublicPath, normalizePath } from '@/lib/auth-paths';
 import { isKioskBare } from '@/lib/kioskMode';
 import { EntityTrioEnabledCtx } from '@/lib/entityView';
-import { syncSadeFlag, watchSystemTheme } from '@/lib/theme';
+import { watchSystemTheme } from '@/lib/theme';
 import {
   savePostLoginRedirect, consumePostLoginRedirect, peekPostLoginRedirect, firstAuthedRenderAction,
 } from '@/lib/postLoginRedirect';
@@ -212,9 +212,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     navigate('/login');
   }, [navigate]);
 
-  // Sade tema: bayrak oturum gövdesinden (ek istek yok); açılış betiği bir sonraki yüklemede aynasını okur.
-  const sadeShell = user?.features?.sadeShell;
-  useEffect(() => { if (sadeShell !== undefined) syncSadeFlag(sadeShell); }, [sadeShell]);
   useEffect(() => watchSystemTheme(), []);
 
   // v0.7.79 — memoise the context value. AuthProvider re-renders on

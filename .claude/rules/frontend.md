@@ -4,6 +4,8 @@ paths:
 ---
 # Önyüz kuralları (yalnız `frontend/src/` altında çalışırken yüklenir)
 
+- Tek tasarım dili yeni görünümdür (operatör 2026-12-29): `styles/sade*.css` + `components/coremetry`. Klasik kabuk yok; yeni iş ona göre
+  çizilir, eskiye dönüş anahtarı eklenmez. Dolu ana renk yalnız ana eylemde, seçili durum nötr, liste tek beyaz kartta.
 - `components/ui` DONUK (ratchet yalnız aşağı). Yeni parça `components/coremetry` ya da `components/shadcn`.
 - `styles/globals.css` SONUNA CSS eklenmez; yeni kural ilgili bölüme ya da bileşenin kendi dosyasına.
 - Sayı, süre, yüzde, bayt ve zaman yalnız `lib/format/` üzerinden (`formatUnityRatchet`); ham `toFixed`,

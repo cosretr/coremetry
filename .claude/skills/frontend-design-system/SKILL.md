@@ -345,7 +345,7 @@ eşleşmeli** (`var(--warn, #facc15)` reddedilir; yedek, :root'taki gerçek
 TraceMinimap yedeklerini :root'a karşı çiviliyor). Motor marka rengi ise
 dosya-içi gerekçe yorumu şart.
 
-**Butonlar "Öneri B" (v0.10.1888, operatör seçimi):** `shadcn/button` `outline`/`secondary` mavi TONLU (`--accent-bg` + `--accent2`), birincil dolu, seçim (`aria-pressed`, toggle açık, SegmentedControl) DOLU birincil. Seçimi elle `--accent-bg` tonuyla çizme — ton artık boşta görünüm.
+**Butonlar "Öneri B" (v0.10.1888, operatör seçimi):** `shadcn/button` `outline`/`secondary` mavi TONLU (`--accent-bg` + `--accent2`), birincil dolu, seçim (`aria-pressed`, toggle açık, SegmentedControl) DOLU birincil. **Ekranda bunun üstüne yeni tasarım dili gelir (2026-12-29, tek görünüm): `styles/sadeControls.css` ikincil düğmeyi çerçeveli nötr, seçimi nötr dolgu, ana eylemi `--pri` yapar; yeni iş buna göre tasarlanır.** Seçimi elle `--accent-bg` tonuyla çizme — ton artık boşta görünüm.
 
 **Renk rolleri (v0.10.920, sade palet):** `--accent` = DOLGU (birincil
 buton, seçim rayı; üstünde `--on-accent`), `--accent2` = bağlantı/vurgu

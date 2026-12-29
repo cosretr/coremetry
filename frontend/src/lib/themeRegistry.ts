@@ -55,8 +55,7 @@ interface ThemeEntryShape {
   readonly themeColor: string;
   /** /design axe kapısının CI hücresi (varsayılan yoğunluk). Gece işi hepsini koşar. */
   readonly ciCell: boolean;
-  /** Sade tema (styles/sadeThemes.css); yalnız ui.sadeShell ya da
-   *  tarayıcıdaki deneme açıkken sunulur ve uygulanır (lib/theme.ts). */
+  /** Sade tema (styles/sadeThemes.css); seçicide grubunun başında durur. */
   readonly sade: boolean;
 }
 

@@ -14,10 +14,10 @@ const read = (f: string) => readFileSync(resolve(__dirname, f), 'utf8');
 const code = (s: string) => s.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '');
 
 describe('RefreshPicker yerleşimi', () => {
-  it('Topbar: TimeRangePicker → RefreshPicker; env-only sayfada da; ayraç üçünü de kapsar', () => {
+  it('Topbar: TimeRangePicker → RefreshPicker; env-only sayfada da', () => {
     const src = code(read('Topbar.tsx'));
-    expect(src).toMatch(/<TimeRangePicker value=\{range\} onChange=\{onRangeChange\} \/>[\s\S]*?\{\(range \|\| showEnv\) && <RefreshPicker \/>\}/);
-    expect(src).toContain('{(range || context || showEnv) && <div className="topbar-prefs-sep" />}');
+    expect(src).toMatch(/<TimeRangePicker value=\{range\} onChange=\{onRangeChange\} \/>[\s\S]*?\{refresh\}/);
+    expect(src).toContain('const refresh = !context && (range || showEnv) && <RefreshPicker />;');
   });
   it('ContextBar: TimeRangePicker → RefreshPicker', () => {
     const src = code(read('ContextBar/ContextBar.tsx'));
