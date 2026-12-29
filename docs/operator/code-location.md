@@ -4,10 +4,13 @@ Trace'te bir span açılınca, bilgi varsa tek satır görünür:
 
 - **Kod yeri:** span'in `code.*` özniteliklerinden. Örnek: `OrderService.place() · OrderService.java:130`
 - **Hatanın çıktığı yer:** `code.*` yoksa, span'deki son hatanın stack izinden ilk uygulama satırı. Çerçeve ve kitaplık satırları atlanır.
+  Yalnız Java ve .NET izi okunur; Node.js izinde satır çizilmez. Ayarlardaki uygulama öneki hiçbir satırı tutmuyorsa "olası" yazar.
 - İkisi de yoksa satır çizilmez.
 
 **Kodu aç**, Ayarlar › Kod entegrasyonu kuruluysa görünür ve yalnız tıklanınca DevOps'a sorar. Çalışan sürüm (konteyner imaj
-etiketi) bir commit ile eşleşirse o commit açılır; eşleşmezse dalın son hâli açılır ve bu yazılır. Kod metni Coremetry'de gösterilmez.
+etiketi) bir commit ile eşleşirse o commit açılır; eşleşmezse dalın son hâli açılır ve bu yazılır.
+Java'da paket yolunun tamamı tutmalı, yoksa dosya açılmaz. .NET ve Kotlin'de yolun yalnız sonu tutuyorsa dosya açılır ve doğrulanamadığı
+yazılır. Kod metni Coremetry'de gösterilmez.
 
 ## Okunan öznitelikler
 
@@ -18,7 +21,7 @@ etiketi) bir commit ile eşleşirse o commit açılır; eşleşmezse dalın son 
 | Satır | `code.line.number` | `code.lineno` |
 
 Yeni adlar kararlı, eskiler kaldırılmak üzere işaretli ([kaynak][registry]).
-`com.ibm.ctg.` ile başlayan değer gösterilmez: o sınıf mainframe sürücüsüdür, servisin kodu değildir.
+Kitaplık ve çerçeve sınıfı (`org.springframework.`, `com.ibm.` gibi) gösterilmez, stack izine bakılır: o sınıf servisin kodu değildir.
 
 ## Java (OpenTelemetry Java ajanı)
 

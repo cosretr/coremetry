@@ -3,6 +3,7 @@ import { Button } from '@/components/shadcn/button';
 import { codeLocationFromAttrs, codeLocationLabel, codeLocationTitle, spanStack } from '@/lib/codeOrigin';
 import { useCodeLink, useCodeLinkConfigured, useStackOrigin } from '@/lib/queries';
 import { runningVersion } from '@/lib/runningVersion';
+import { appLinkKind, openSafeLink } from '@/lib/safeAppPath';
 import { tf, useLang, useT } from '@/lib/i18n';
 import type { CodeLinkResult, SpanRow } from '@/lib/types';
 
@@ -31,7 +32,8 @@ function LinkNote({ r }: { r: CodeLinkResult }) {
   const lang = useLang();
   const tr = useT();
   if (!r.url) {
-    return <span role="status" title={r.reason || undefined}>{tf(FAIL_KEY[r.outcome] ?? 'codeOrigin.fail.other', lang, { repo: r.repo })}</span>;
+    const cappedMiss = r.outcome === 'tree-miss' && r.capped;
+    return <span role="status" title={r.reason || undefined}>{tf(cappedMiss ? 'codeOrigin.fail.capped' : FAIL_KEY[r.outcome] ?? 'codeOrigin.fail.other', lang, { repo: r.repo })}</span>;
   }
   const branch = r.branch || tr('codeOrigin.defaultBranch');
   return (
@@ -39,6 +41,7 @@ function LinkNote({ r }: { r: CodeLinkResult }) {
       {r.commit ? tf('codeOrigin.ref.commit', lang, { v: r.version, sha: r.commit.slice(0, 8) })
         : r.version ? tf('codeOrigin.ref.versionMissing', lang, { v: r.version, branch })
           : tf('codeOrigin.ref.versionUnknown', lang, { branch })}
+      {r.uncertain && ` ${tr('codeOrigin.ref.uncertain')}`}
     </span>
   );
 }
@@ -59,17 +62,18 @@ export function CodeOriginLine({ span, linksOn }: {
 
   const open = () => link.mutate(
     { service: span.serviceName, version: runningVersion(span.resourceAttributes), class: loc.class, file: loc.file, line: loc.line },
-    { onSuccess: r => { if (r.url) window.open(r.url, '_blank', 'noopener,noreferrer'); } },
+    { onSuccess: r => { openSafeLink(r.url, () => {}); } },
   );
+  const url = link.data && appLinkKind(link.data.url) === 'external' ? link.data.url : '';
   const label = <>{tr('codeOrigin.open')}<ExternalLink aria-hidden="true" /></>;
   return (
     <div className="kiosk-span__facts items-center" data-testid="span-code-origin">
       <span>
-        <b>{fromAttrs ? tr('codeOrigin.label') : tr('codeOrigin.errorLabel')}:</b>{' '}
+        <b>{fromAttrs ? tr('codeOrigin.label') : tr(stackQ.data?.frame?.likely ? 'codeOrigin.errorLabelLikely' : 'codeOrigin.errorLabel')}:</b>{' '}
         <code className="break-all" title={codeLocationTitle(loc)}>{codeLocationLabel(loc)}</code>
       </span>
-      {linkable && configured && (link.data?.url
-        ? <Button asChild variant="secondary" size="xs"><a href={link.data.url} target="_blank" rel="noopener noreferrer">{label}</a></Button>
+      {linkable && configured && (url
+        ? <Button asChild variant="secondary" size="xs"><a href={url} target="_blank" rel="noopener noreferrer">{label}</a></Button>
         : <Button variant="secondary" size="xs" loading={link.isPending} onClick={open}>{label}</Button>)}
       {link.data && <LinkNote r={link.data} />}
       {link.isError && <span role="status">{tr('codeOrigin.fail.other')}</span>}

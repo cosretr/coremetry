@@ -2506,9 +2506,14 @@ export interface CodeLinkResult {
   version: string;
   /** Dolu = bağlantı o sürümün commit'ine; boş = dalın son hâline gider. */
   commit: string;
+  /** Dosyanın tam yolu doğrulanamadı, başka bir dosya olabilir. */
+  uncertain: boolean;
+  /** Depo eksik okundu, dosyaların tamamına bakılmadı. */
+  capped: boolean;
   reason: string;
 }
-export interface StackOriginResult { frame: { class: string; method: string; file: string; line: number } | null }
+/** likely = uygulama öneki ayarlı ama hiçbir çerçeve tutmadı. */
+export interface StackOriginResult { frame: { class: string; method: string; file: string; line: number; likely: boolean } | null }
 
 export interface DevOpsTestResult {
   ok: boolean;

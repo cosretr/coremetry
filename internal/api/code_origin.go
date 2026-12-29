@@ -59,13 +59,17 @@ type codeLinkResponse struct {
 	// commit'ine; boş = dalın son hâline gider.
 	Version string `json:"version"`
 	Commit  string `json:"commit"`
-	Reason  string `json:"reason"`
+	// Uncertain — dosyanın tam yolu doğrulanamadı. Capped — depo eksik okundu.
+	Uncertain bool   `json:"uncertain"`
+	Capped    bool   `json:"capped"`
+	Reason    string `json:"reason"`
 }
 
 func codeLinkPayload(l devops.CodeOriginLink) codeLinkResponse {
 	out := codeLinkResponse{
 		Outcome: string(l.Outcome), URL: l.URL, Path: l.Path,
 		Repo: l.Repo, Branch: l.Branch, Reason: l.Reason,
+		Uncertain: l.Uncertain, Capped: l.Capped,
 	}
 	if rv := l.Revision; rv != nil {
 		out.Version = rv.Version
@@ -123,17 +127,24 @@ type stackOriginFrame struct {
 	Method string `json:"method"`
 	File   string `json:"file"`
 	Line   int    `json:"line"`
+	// Likely — uygulama öneki ayarlı ama hiçbir çerçeve tutmadı: yer olasıdır.
+	Likely bool `json:"likely"`
 }
 
 // stackOrigin — SAF: stack izinin ilk uygulama çerçevesi (kök neden bölümü
-// önce); yalnız kitaplık çerçevesi varsa nil.
+// önce); yalnız kitaplık çerçevesi varsa ya da iz JavaScript'inse nil.
 func stackOrigin(stack string, appPrefixes []string) *stackOriginFrame {
+	if stackparse.LooksJavaScript(stack) {
+		return nil
+	}
 	sum := stackparse.SummarizeAppFrames(stack, 1, appPrefixes)
 	if len(sum.App) == 0 {
 		return nil
 	}
 	f := sum.App[0]
-	return &stackOriginFrame{Class: f.Class, Method: f.Method, File: f.File, Line: f.Line}
+	prefixed := strings.TrimSpace(strings.Join(appPrefixes, "")) != ""
+	return &stackOriginFrame{Class: f.Class, Method: f.Method, File: f.File, Line: f.Line,
+		Likely: prefixed && !stackparse.HasAppPrefix(f.Class, appPrefixes)}
 }
 
 func (s *Server) postStackOrigin(w http.ResponseWriter, r *http.Request) {

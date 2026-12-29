@@ -21,27 +21,36 @@ func TestMatchOriginPath(t *testing.T) {
 		paths []string
 		loc   CodeLocation
 		want  string
-		amb   bool
+		m     OriginMatch
 	}{
-		{"yalnız sınıf, paket seçer", java, CodeLocation{Class: "com.example.card.CardService"}, java[0], false},
-		{"iç sınıf / vekil", java, CodeLocation{Class: "com.example.other.CardService$Inner$1"}, java[1], false},
-		{"dosya adı + sınıf", java, CodeLocation{Class: "com.example.card.CardService", File: "CardService.java"}, java[0], false},
-		{"tam derleme yolu", java, CodeLocation{File: "/build/src/main/java/com/example/other/CardService.java"}, java[1], false},
-		{"paket tutmuyor: tahmin yok", java, CodeLocation{Class: "org.vendor.lib.CardService"}, "", false},
-		{"paketsiz sınıf iki dosyada", java, CodeLocation{Class: "CardService"}, "", true},
-		{"dosya adı iki dosyada", java, CodeLocation{File: "CardService.java"}, "", true},
-		{"kaynak olmayan uzantı", java, CodeLocation{Class: "README"}, "", false},
-		{"dosya yok", java, CodeLocation{Class: "com.example.card.Missing"}, "", false},
-		{".NET Windows yolu", net, CodeLocation{File: `C:\agent\src\Example.Orders\Services\OrderService.cs`}, net[0], false},
-		{".NET ad alanı noktalı dizinde", net, CodeLocation{Class: "Example.Orders.Program"}, net[1], false},
-		{".NET iç sınıf", net, CodeLocation{Class: "Example.Orders.Services.OrderService+State"}, net[0], false},
-		{"boş", java, CodeLocation{}, "", false},
+		{"yalnız sınıf, paket seçer", java, CodeLocation{Class: "com.example.card.CardService"}, java[0], OriginExact},
+		{"iç sınıf / vekil", java, CodeLocation{Class: "com.example.other.CardService$Inner$1"}, java[1], OriginExact},
+		{"dosya adı + sınıf", java, CodeLocation{Class: "com.example.card.CardService", File: "CardService.java"}, java[0], OriginExact},
+		{"tam derleme yolu", java, CodeLocation{File: "/build/src/main/java/com/example/other/CardService.java"}, java[1], OriginExact},
+		{"paket tutmuyor: tahmin yok", java, CodeLocation{Class: "org.vendor.lib.CardService"}, "", OriginMiss},
+		{"paketsiz sınıf iki dosyada", java, CodeLocation{Class: "CardService"}, "", OriginAmbiguous},
+		{"dosya adı iki dosyada", java, CodeLocation{File: "CardService.java"}, "", OriginAmbiguous},
+		{"kaynak olmayan uzantı", java, CodeLocation{Class: "README"}, "", OriginMiss},
+		{"dosya yok", java, CodeLocation{Class: "com.example.card.Missing"}, "", OriginMiss},
+		{".NET Windows yolu", net, CodeLocation{File: `C:\agent\src\Example.Orders\Services\OrderService.cs`}, net[0], OriginExact},
+		{".NET ad alanı noktalı dizinde", net, CodeLocation{Class: "Example.Orders.Program"}, net[1], OriginExact},
+		{".NET iç sınıf", net, CodeLocation{Class: "Example.Orders.Services.OrderService+State"}, net[0], OriginExact},
+		{"boş", java, CodeLocation{}, "", OriginMiss},
+		{"dosya adı tuttu, paket tutmadı", []string{"/src/main/java/com/example/orders/Config.java"}, CodeLocation{Class: "net.vendor.lib.Config", File: "Config.java", Line: 900}, "", OriginMiss},
+		{"dosya adı tuttu, dizin tutmadı", []string{"/lib/index.js"}, CodeLocation{File: "/app/src/index.js"}, "", OriginMiss},
+		{"node_modules dosyası depoda aranmaz", []string{"/src/index.js", "/lib/router/index.js"}, CodeLocation{File: "/app/node_modules/express/lib/router/index.js", Line: 300}, "", OriginMiss},
+		{"Java: paketin yalnız sonu tutuyor", []string{"/src/main/java/com/example/service/CardService.java"}, CodeLocation{Class: "org.vendor.service.CardService"}, "", OriginMiss},
+		{"Java: paketin yalnız sonu tutuyor, dosya adı var", []string{"/src/main/java/com/example/service/CardService.java"}, CodeLocation{Class: "org.vendor.service.CardService", File: "CardService.java"}, "", OriginMiss},
+		{"Kotlin: ortak kök atlanmış", []string{"/src/main/kotlin/card/CardService.kt"}, CodeLocation{Class: "com.example.card.CardService"}, "/src/main/kotlin/card/CardService.kt", OriginPartial},
+		{".NET: ad alanının sonu tutuyor", []string{"/Orders/Services/OrderService.cs"}, CodeLocation{Class: "Example.Orders.Services.OrderService", File: "OrderService.cs"}, "/Orders/Services/OrderService.cs", OriginPartial},
+		{"yalnız dosya adı, tek aday", java, CodeLocation{File: "MyCardService.java"}, java[2], OriginNameOnly},
+		{"Go: modül yolu dizinle tutuyor", []string{"/store/open.go"}, CodeLocation{Class: "github.com/example/shop/store.(*DB)", File: "open.go"}, "/store/open.go", OriginExact},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, amb := MatchOriginPath(tc.paths, tc.loc)
-			if got != tc.want || amb != tc.amb {
-				t.Fatalf("got %q/%v, istenen %q/%v", got, amb, tc.want, tc.amb)
+			got, m := MatchOriginPath(tc.paths, tc.loc)
+			if got != tc.want || m != tc.m {
+				t.Fatalf("got %q/%v, istenen %q/%v", got, m, tc.want, tc.m)
 			}
 		})
 	}
@@ -80,6 +89,25 @@ func TestResolveCodeOrigin(t *testing.T) {
 		}
 		if miss := svc.ResolveCodeOrigin(context.Background(), svcName, PinRead{}, CodeLocation{Class: "com.example.card.Missing"}, ""); miss.Outcome != CodeTreeMiss || miss.URL != "" {
 			t.Fatalf("dosya yok: %+v", miss)
+		}
+	})
+	t.Run("eksik okunan ağaç: söylenir", func(t *testing.T) {
+		f := newFakeTFS(t)
+		f.tree = []string{"/src/main/java/com/example/card/CardService.java", "/b/B.java", "/c/C.java"}
+		svc := New()
+		svc.Configure(f.settings())
+		svc.treeMaxPaths = 2
+		ask := func(l CodeLocation) CodeOriginLink {
+			return svc.ResolveCodeOrigin(context.Background(), svcName, PinRead{}, l, "")
+		}
+		if got := ask(CodeLocation{File: "C.java"}); got.Outcome != CodeTreeMiss || !got.Capped {
+			t.Fatalf("bulunamadı: %+v", got)
+		}
+		if got := ask(CodeLocation{File: "CardService.java"}); got.Outcome != CodeOK || !got.Uncertain {
+			t.Fatalf("yalnız adla bulundu, tek olduğu bilinmiyor: %+v", got)
+		}
+		if got := ask(loc); got.Outcome != CodeOK || got.Uncertain {
+			t.Fatalf("paket tam tuttu: %+v", got)
 		}
 	})
 	t.Run("bağlantı yok", func(t *testing.T) {

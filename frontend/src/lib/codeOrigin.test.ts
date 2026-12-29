@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeLocationFromAttrs, codeLocationLabel, spanStack } from './codeOrigin';
+import { codeLocationFromAttrs, codeLocationLabel, codeLocationTitle, spanStack } from './codeOrigin';
 
 describe('codeLocationFromAttrs', () => {
   const cases: [string, Record<string, string>, string | null, string?][] = [
@@ -19,6 +19,14 @@ describe('codeLocationFromAttrs', () => {
     ['mainframe, eski ad', { 'code.namespace': 'com.ibm.ctg.client.JavaGateway', 'code.function': 'flow' }, null],
     ['mainframe, yeni ad', { 'code.function.name': 'com.ibm.ctg.client.JavaGateway.flow' }, null],
     ['benzer önek mainframe değil', { 'code.namespace': 'com.example.ctgish.Client', 'code.function': 'x' }, 'Client.x()', 'com.example.ctgish.Client'],
+    ['çerçeve sınıfı servisin kodu değil', { 'code.namespace': 'org.springframework.boot.autoconfigure.web.servlet.error.BasicErrorController', 'code.function': 'error' }, null],
+    ['kuyruk sürücüsü servisin kodu değil', { 'code.namespace': 'com.ibm.mq.MQQueue', 'code.function': 'put' }, null],
+    ['kitaplık, yalnız sınıf', { 'code.namespace': 'com.ibm.mq.MQQueue' }, null],
+    ['işlev adı ad alanıyla başlıyor', { 'code.namespace': 'orders', 'code.function': 'orders_list' }, 'orders.orders_list()', 'orders'],
+    ['eski işlev adı zaten tam', { 'code.namespace': 'com.example.A', 'code.function': 'com.example.A.b' }, 'A.b()', 'com.example.A'],
+    ['tam yeni ada eski ad alanı eklenmez', { 'code.function.name': 'com.example.New.run', 'code.namespace': 'com.other.Old' }, 'New.run()', 'com.example.New'],
+    ['ayraçsız yeni ada ad alanı eklenir', { 'code.function.name': 'run', 'code.namespace': 'com.example.Old' }, 'Old.run()', 'com.example.Old'],
+    ['Spring vekili', { 'code.namespace': 'com.example.A$$SpringCGLIB$$0', 'code.function': 'b' }, 'A.b()', 'com.example.A$$SpringCGLIB$$0'],
     ['öznitelik yok', { 'http.route': '/x' }, null],
   ];
   it.each(cases)('%s', (_n, attrs, label, cls) => {
@@ -27,6 +35,22 @@ describe('codeLocationFromAttrs', () => {
     if (l) expect(l.class).toBe(cls);
   });
   it('null öznitelik', () => expect(codeLocationFromAttrs(null)).toBeNull());
+});
+
+describe('derleyicinin ürettiği adlar', () => {
+  it.each([
+    ['.NET lambda', 'Example.W.<>c__DisplayClass5_0', '<Run>b__0', 'W.Run()'],
+    ['.NET async lambda', 'Example.W.<>c.<<RunAsync>b__0_0>d', 'MoveNext', 'W.RunAsync()'],
+    ['.NET kurucu', 'Example.W.', 'ctor', 'new W()'],
+    ['.NET genel tür', 'Example.Repo`1', 'Get', 'Repo.Get()'],
+    ['Java kurucu', 'com.example.A', '<init>', 'new A()'],
+    ['Java lambda', 'com.example.A', 'lambda$run$0', 'A.run()'],
+    ['Java iç sınıf olduğu gibi', 'com.example.A$Inner', 'run', 'A$Inner.run()'],
+  ])('%s', (_n, cls, method, label) => {
+    const l = { class: cls, method, file: '', line: 0 };
+    expect(codeLocationLabel(l)).toBe(label);
+    expect(codeLocationTitle(l)).toBe(`${cls}.${method}`);
+  });
 });
 
 describe('spanStack', () => {

@@ -38,6 +38,11 @@ type CodeOriginLink struct {
 	Path     string
 	URL      string
 	Revision *Revision
+	// Uncertain — dosya bulundu ama tam yolu doğrulanamadı: dizinin yalnız sonu
+	// tuttu ya da eksik okunan ağaçta yalnız adıyla bulundu.
+	Uncertain bool
+	// Capped — depo ağacı tavana takıldı, dosyaların tamamına bakılmadı.
+	Capped bool
 	// Reason — teknik gerekçe (kod içermez, PAT'tan arındırılmış).
 	Reason string
 }
@@ -51,52 +56,109 @@ func originClass(class string) string {
 	return strings.Trim(c, ".")
 }
 
+// OriginMatch — eşlemenin ne kadar sağlam olduğu.
+type OriginMatch int
+
+const (
+	OriginMiss      OriginMatch = iota
+	OriginAmbiguous             // aynı derecede uyan birden çok dosya
+	OriginNameOnly              // dizin bilinmiyor, dosya adı tek
+	OriginPartial               // dizinin yalnız sonu tutuyor
+	OriginExact                 // paket ya da dizin tam tutuyor
+)
+
+// originPackage — SAF: sınıfın dizin yolu ve kısa adı. Go'nun modül yolunda
+// ("github.com/x/repo/pkg.(*T)") dizin son "/" parçasının ilk noktasına kadardır.
+func originPackage(class string) (pkg, simple string, modulePath bool) {
+	if i := strings.LastIndex(class, "/"); i >= 0 {
+		last, _, _ := strings.Cut(class[i+1:], ".")
+		return class[:i+1] + last, "", true
+	}
+	if i := strings.LastIndex(class, "."); i >= 0 {
+		return strings.ReplaceAll(class[:i], ".", "/"), class[i+1:], false
+	}
+	return "", class, false
+}
+
+// isDependencyPath — SAF: dosya bir kitaplık kurulum dizininde; servisin
+// deposunda aranırsa aynı adlı ilgisiz dosya çıkar (index.js).
+func isDependencyPath(file string) bool {
+	return strings.Contains(file, "node_modules/") || strings.Contains(file, "site-packages/")
+}
+
 // MatchOriginPath — SAF, tablo-testli: kod yerini depo ağacının yollarıyla
 // eşler. Dosya adı biliniyorsa o ad, yoksa sınıfın kısa adı (bilinen bir kaynak
-// uzantısıyla) aranır. Adaylar dizin yakınlığıyla sıralanır: paket yolu ya da
-// derleme yolunun dizinleri, sondan başa. En iyide eşitlik → ambiguous.
-// Yalnız sınıf adıyla aranırken paket hiç tutmuyorsa eşleşme sayılmaz.
-func MatchOriginPath(paths []string, loc CodeLocation) (best string, ambiguous bool) {
+// uzantısıyla) aranır; adaylar dizin yakınlığıyla sıralanır. En iyide eşitlik →
+// OriginAmbiguous.
+//
+// Paket ya da dizin biliniyorsa hiç tutmayan aday eşleşme DEĞİLDİR (aynı adlı
+// ilgisiz dosya). Java, Scala ve Groovy'de paket dizine bire bir düşer: tamamı
+// tutmalı. Kotlin ortak kökü atlayabilir, .NET'te dizin ad alanından ayrı
+// olabilir: orada sonu tutan aday OriginPartial döner, çağıran bunu söyler.
+func MatchOriginPath(paths []string, loc CodeLocation) (string, OriginMatch) {
 	file := strings.ReplaceAll(strings.TrimSpace(loc.File), `\`, "/")
-	class := originClass(loc.Class)
-	base, fileDir := path.Base(file), path.Dir(file)
-	pkg, simple := "", class
-	if i := strings.LastIndex(class, "."); i >= 0 {
-		pkg, simple = strings.ReplaceAll(class[:i], ".", "/"), class[i+1:]
+	pkg, simple, modulePath := originPackage(originClass(loc.Class))
+	base, fileDir := path.Base(file), strings.Trim(path.Dir(file), "./")
+	if (file == "" && simple == "") || isDependencyPath(file) {
+		return "", OriginMiss
 	}
-	if file == "" && (simple == "" || strings.Contains(class, "/")) {
-		return "", false
-	}
-	score, ties := -1, 0
+	best, match, score, ties := "", OriginMiss, -1, 0
 	for _, p := range paths {
 		name := path.Base(p)
+		ext := sourceExt(name)
 		if file != "" {
 			if name != base {
 				continue
 			}
-		} else if ext := sourceExt(name); !sourceAllowExt[ext] || ext == "sql" || name[:len(name)-len(ext)-1] != simple {
+		} else if !sourceAllowExt[ext] || ext == "sql" || name[:len(name)-len(ext)-1] != simple {
 			continue
 		}
-		// .NET'te dizin adı noktalı olabilir (Example.Orders/Services).
-		dotted := strings.ReplaceAll(path.Dir(p), ".", "/") + "/x"
-		sc := max(packageAffinity(p, pkg), packageAffinity(dotted, pkg))
-		if file == "" && pkg != "" && sc == 0 {
+		m, sc := originAffinity(p, ext, pkg, fileDir, modulePath)
+		if m == OriginMiss {
 			continue
-		}
-		if file != "" {
-			sc = max(sc, packageAffinity(p, fileDir))
 		}
 		switch {
-		case sc > score:
-			best, score, ties = p, sc, 1
-		case sc == score:
+		case m > match || (m == match && sc > score):
+			best, match, score, ties = p, m, sc, 1
+		case m == match && sc == score:
 			ties++
 		}
 	}
 	if ties > 1 {
-		return "", true
+		return "", OriginAmbiguous
 	}
-	return best, false
+	return best, match
+}
+
+// originAffinity — SAF: adı tutan bir adayın dizini ne kadar tutuyor.
+func originAffinity(p, ext, pkg, fileDir string, modulePath bool) (OriginMatch, int) {
+	if pkg == "" && fileDir == "" {
+		return OriginNameOnly, 0
+	}
+	// .NET'te dizin adı noktalı olabilir (Example.Orders/Services).
+	dotted := strings.ReplaceAll(path.Dir(p), ".", "/") + "/x"
+	byPkg := max(packageAffinity(p, pkg), packageAffinity(dotted, pkg))
+	exact := pkg != "" && byPkg == len(splitNonEmpty(pkg, "/"))
+	if pkg != "" && (ext == "java" || ext == "scala" || ext == "groovy") {
+		if !exact {
+			return OriginMiss, 0
+		}
+		return OriginExact, byPkg
+	}
+	// Derleme yolu ve Go modül yolu depo kökünü de içerir: adayın dizininin
+	// tamamı tutuyorsa kesindir.
+	depth := len(splitNonEmpty(path.Dir(p), "/"))
+	byDir := packageAffinity(p, fileDir)
+	exact = exact || (modulePath && byPkg > 0 && byPkg == depth) ||
+		(byDir > 0 && (byDir == depth || byDir == len(splitNonEmpty(fileDir, "/"))))
+	sc := max(byPkg, byDir)
+	switch {
+	case sc == 0:
+		return OriginMiss, 0
+	case exact:
+		return OriginExact, sc
+	}
+	return OriginPartial, sc
 }
 
 // ResolveCodeOrigin — kod yeri → DevOps dosya linki. Ağa yalnız depo çözülünce çıkar.
@@ -140,17 +202,19 @@ func (s *Service) ResolveCodeOrigin(ctx context.Context, service string, pin Pin
 	if sc.chain.class != "" {
 		return fail(sc.chain.class, sc.chain.reason)
 	}
-	p, ambiguous := MatchOriginPath(sc.paths, loc)
-	switch {
-	case ambiguous:
+	out.Capped = sc.capped
+	p, match := MatchOriginPath(sc.paths, loc)
+	switch match {
+	case OriginAmbiguous:
 		return fail(CodeOriginAmbiguous, "")
-	case p == "":
+	case OriginMiss:
 		return fail(CodeTreeMiss, cappedTreeNote(sc.capped, sc.why, len(sc.paths), s.treePathCap(), nil, 0))
 	}
 	out.URL = FileURLAt(cfg, project, out.Repo, sc.src, p, loc.Line)
 	if out.URL == "" {
 		return fail(CodeOther, "")
 	}
+	out.Uncertain = match == OriginPartial || (match == OriginNameOnly && sc.capped)
 	out.Outcome, out.Path = CodeOK, strings.TrimPrefix(p, "/")
 	return out
 }
