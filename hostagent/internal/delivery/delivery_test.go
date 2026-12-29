@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/cilcenk/coremetry/hostagent/internal/control"
 )
 
@@ -103,5 +106,77 @@ func TestReceiversDown(t *testing.T) {
 	d.receiver("otlp", nil)
 	if c, ok := down(); ok {
 		t.Fatalf("%+v", c)
+	}
+}
+
+// A central Collector without a logs pipeline: the Windows events are noted
+// apart, the exporter hears "taken", and the metrics' own note stays as it is.
+// With logs somebody asked for, nothing changes.
+func TestOptionalLogs(t *testing.T) {
+	code := http.StatusNotFound
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/logs" {
+			w.WriteHeader(code)
+		}
+	}))
+	defer srv.Close()
+	for _, optional := range []bool{true, false} {
+		e := &ext{rec: recorder{path: filepath.Join(t.TempDir(), "d.json"), now: time.Now}, logsOptional: optional}
+		_ = e.Start(context.Background(), nil)
+		wrap, _ := e.GetHTTPRoundTripper(context.Background())
+		rt, _ := wrap(context.Background(), http.DefaultTransport)
+		post := func(path string) int {
+			t.Helper()
+			req, _ := http.NewRequest(http.MethodPost, srv.URL+path, nil)
+			resp, err := rt.RoundTrip(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			return resp.StatusCode
+		}
+		code = http.StatusNotFound
+		post("/v1/metrics")
+		got := post("/v1/logs")
+		r, _ := Read(e.rec.path)
+		c, refused := r.Events()
+		if !optional {
+			if got != code || refused || r.Error == "" {
+				t.Errorf("logs asked for: %d %+v", got, r)
+			}
+			continue
+		}
+		if got != http.StatusOK || !refused || !c.Healthy || c.Status != control.EventsRefused+"answered 404 Not Found" ||
+			r.OK.IsZero() || !r.Since.IsZero() || r.Error != "" {
+			t.Errorf("%d %+v %+v", got, c, r)
+		}
+		code = http.StatusServiceUnavailable // the exporter tries again
+		if got := post("/v1/logs"); got != code {
+			t.Errorf("busy: %d", got)
+		}
+		code = http.StatusOK
+		post("/v1/logs")
+		if r, _ = Read(e.rec.path); r.NoLogs != "" {
+			t.Errorf("taken again: %+v", r)
+		}
+	}
+}
+
+func TestOptionalLogsGRPC(t *testing.T) {
+	e := &ext{rec: recorder{path: filepath.Join(t.TempDir(), "d.json"), now: time.Now}, logsOptional: true}
+	_ = e.Start(context.Background(), nil)
+	for _, c := range []struct {
+		code codes.Code
+		pass bool // reaches the exporter
+		note string
+	}{
+		{codes.Unimplemented, false, "no"}, {codes.Unavailable, true, "no"}, {codes.OK, false, ""}, {codes.PermissionDenied, false, "no"},
+	} {
+		if err := e.optionalGRPC(status.Error(c.code, "no")); (err != nil) != c.pass {
+			t.Errorf("%s: %v", c.code, err)
+		}
+		if r, _ := Read(e.rec.path); r.NoLogs != c.note || !r.Since.IsZero() {
+			t.Errorf("%s: %+v", c.code, r)
+		}
 	}
 }

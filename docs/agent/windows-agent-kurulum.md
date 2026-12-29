@@ -1,7 +1,8 @@
 # Windows ajanı kurulumu
 
 `coremetry-agent`, Windows sunucusunun CPU, bellek, disk, ağ ve IIS ölçümlerini merkezi OpenTelemetry
-Collector'a (gateway) gönderen Windows servisidir. İstenirse Windows olay günlüklerini ve uygulama loglarını da gönderir.
+Collector'a (gateway) gönderen Windows servisidir. Birkaç önemli Windows olayını da gönderir; olay günlüklerinin tamamı ve
+uygulama logları istenirse gönderilir.
 Sunucuya ayrıca Collector kurulmaz; veriyi ajan kendisi toplar.
 
 İki yol vardır: Coremetry'den indirilen **paketle tek komut** (önerilen, v0.10.2719) ve [elle kurulum](#elle-kurulum).
@@ -263,9 +264,45 @@ ekibini gönderiyorsa o kalır; katalogda elle yazılmış ekip değişmez. Ayn�
 Bir Windows diski %85 dolunca Coremetry o sürücü için Problem açar, %83'ün altına inince kapatır. Bildirim göndermez. CD ve ISO sürücülerine bakılmaz.
 Metriklerin VictoriaMetrics'te olması gerekir.
 
+## Önemli Windows olayları (varsayılan açık)
+
+Ajan bir siteyi ya da sunucuyu durduran birkaç olayı gönderir. Süzmeyi Windows yapar: başka hiçbir olay okunmaz, gönderilmez.
+
+| Günlük | Kaynak ve kimlik | Ne demek |
+|---|---|---|
+| System | `Microsoft-Windows-WAS` 5002 · 5057 · 5059 | Uygulama havuzu durdu, site cevap vermez |
+| System | `Microsoft-Windows-WAS` 5009 · 5010 · 5011 · 5012 | Havuzun çalışan süreci çöktü ya da yanıt vermedi |
+| System | `Microsoft-Windows-WAS` 5074–5080 · 5117 | Havuz yenilendi (süre, istek sayısı, saat, bellek, elle, ayar değişikliği) |
+| System | `Service Control Manager` 7031 · 7034 | Bir Windows servisi beklenmedik biçimde kapandı |
+| System | `Microsoft-Windows-Kernel-Power` 41, `EventLog` 6008 | Sunucu düzgün kapanmadan yeniden başladı |
+| Application | `Application Error` 1000 | Bir program çöktü |
+| Application | `.NET Runtime` 1026 | Bir .NET programı yakalanmayan istisnayla kapandı (metinde istisna ve yığın izi vardır) |
+
+Kaynak: Microsoft Learn —
+[WAS havuz](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-r2-and-2008/cc735151(v=ws.10)),
+[WAS yenileme](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-r2-and-2008/cc735206(v=ws.10)),
+[WAS süreç](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-r2-and-2008/cc735119(v=ws.10)),
+[süreç çökmesi](https://learn.microsoft.com/en-us/troubleshoot/developer/webapps/iis/site-behavior-performance/process-termination-crash),
+[7031](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-r2-and-2008/cc756337(v=ws.10)),
+[7034](https://learn.microsoft.com/en-us/archive/technet-wiki/1363.windows-server-2008-event-id-7034-service-stop-operations),
+[41 ve 6008](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/event-id-41-restart).
+WAS'ın "havuz yeniden açıldı" olayı yoktur; Coremetry bunu havuzun durum ölçümünden okur.
+
+- **Kapatmak:** `receivers:` bölümüne `events: "off"` yazıp servisi yeniden başlatın. Coremetry'den olay günlüğü "hiçbiri"
+  seçilirse bu olaylar da gitmez.
+- **`logs: on` ya da Coremetry'den seçilmiş kanal** o günlüğü bütün olarak gönderir; seçilmiş olaylar o günlük için ayrıca
+  gönderilmez, aynı olay iki kez gelmez.
+- **Merkezi Collector log kabul etmiyorsa** olaylar gitmez, başka hiçbir şey değişmez: ölçümler ve istek izleri gider, ajan
+  sağlıklı görünür. `coremetry-agent.exe check` bunu "Windows olayları:" satırında söyler, `agent.log` bir kez yazar. Collector'da
+  log hattı açılınca (`docs/operator/server-logs.md`, 2. adım) servis yeniden başlatılmadan gitmeye başlar; o ana kadarki olaylar gelmez.
+- `collector.path` ile ayrı Collector kullanan sunucuda bu özellik yoktur.
+- Önce ajanı güncelleyin: eski ajan `events` satırını tanımaz ve başlamaz.
+
+Olayların Coremetry'de saklanması ve site sayfasında görünmesi için: `docs/operator/server-logs.md`.
+
 ## Loglar (varsayılan kapalı)
 
-Ajan log göndermez. Açmak için ayar dosyasındaki `receivers:` bölümüne `logs: on` yazıp servisi yeniden başlatın:
+Ajan yukarıdaki olaylar dışında log göndermez. Açmak için ayar dosyasındaki `receivers:` bölümüne `logs: on` yazıp servisi yeniden başlatın:
 
 ```yaml
 receivers:
@@ -282,9 +319,9 @@ Ajanın log hattından çıkan her kayıt `coremetry.agent.kind = windows-agent`
 
 ## Ajan kapalıyken yazılan olaylar
 
-Bu bölüm loglar açıkken geçerlidir.
+Bu bölüm önemli Windows olayları ve açıksa olay günlükleri için geçerlidir.
 
-Ajan her olay günlüğünde (Application, System) nerede kaldığını ayar dosyasının yanındaki `state\eventlog` klasöründe tutar (`state_dir`
+Ajan her olay günlüğünde (seçilmiş olaylar için ayrıca bir tane) nerede kaldığını ayar dosyasının yanındaki `state\eventlog` klasöründe tutar (`state_dir`
 yazılıysa onun altında). Güncelleme, yeniden başlatma ya da çökme sırasında yazılan olaylar, servis yeniden açılınca kendi zamanlarıyla
 gönderilir. Ayar gerekmez.
 
@@ -327,6 +364,7 @@ portunu başka bir program kullanıyor; bir IIS sayacı eksik ya da bozuk.
   görünür, neden `receivers` bileşenindedir. `install` da bunu ekrana yazar.
 - Ajan önce birkaç saniyede bir, sonra dakikada bir yeniden dener. Neden ortadan kalkınca alıcı servis yeniden başlatılmadan açılır
   ve `agent.log`'a `runs again` yazılır.
+- Seçilmiş Windows olayları da böyledir (`windowseventlog/coremetry_events`).
 - Olay günlüğü kanalları bunun dışındadır: açılamayan bir kanal Collector'ı durdurur (Coremetry'den gelen hatalı kanal ayarı böyle
   anlaşılır ve geri alınır).
 - Ayar dosyasında `collector.path` olan sunucularda bu özellik yoktur.

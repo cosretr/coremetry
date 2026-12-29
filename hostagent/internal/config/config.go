@@ -43,6 +43,12 @@ const (
 	ServicesOff = "off"
 )
 
+// Windows events switch.
+const (
+	EventsOn  = "on"
+	EventsOff = "off"
+)
+
 // Exporter protocols toward the organisation's gateway Collector.
 const (
 	ProtocolGRPC = "grpc"
@@ -98,6 +104,11 @@ type Receivers struct {
 	// Services: which Windows services run, stand still or ended with an error.
 	// Read only, by the built-in Collector.
 	Services string `yaml:"services"` // on (default) | off
+	// Events: the few Windows events that explain an outage (a stopped or
+	// crashed IIS pool, a crashed program, a restart nobody asked for), picked
+	// out by Windows itself. Not the logs: those stay with Logs. Read by the
+	// built-in Collector. On by default (operator 2026-12-29).
+	Events string `yaml:"events"` // on (default) | off
 }
 
 // Config is the whole agent configuration file.
@@ -201,6 +212,9 @@ func (c *Config) applyDefaults(baseDir string) {
 	}
 	if c.Receivers.Services == "" {
 		c.Receivers.Services = ServicesOn
+	}
+	if c.Receivers.Events == "" {
+		c.Receivers.Events = EventsOn
 	}
 	if c.Receivers.OTLPGRPCPort == 0 {
 		c.Receivers.OTLPGRPCPort = 4317
@@ -320,6 +334,11 @@ func (c *Config) Validate() error {
 	case ServicesOn, ServicesOff:
 	default:
 		add("receivers.services: %q (want on or off)", c.Receivers.Services)
+	}
+	switch c.Receivers.Events {
+	case EventsOn, EventsOff:
+	default:
+		add("receivers.events: %q (want on or off)", c.Receivers.Events)
 	}
 	for _, p := range []struct {
 		name string

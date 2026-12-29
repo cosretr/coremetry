@@ -69,7 +69,7 @@ func runManaged(ctx context.Context, cfg *config.Config, logger *log.Logger, eve
 		Start:   func() control.Collector { return control.StartSupervised(spec, logger, events) },
 		// Does the central Collector take the data?
 		Delivery:  deliveryOf(cfg),
-		Receivers: receiversOf(cfg),
+		Receivers: receiversOf(cfg), WindowsEvents: eventsOf(cfg),
 		// Which pools are traced is chosen on the server; Coremetry can switch
 		// it off and rename.
 		OnIntent: pools.heard, Extra: pools.component,
