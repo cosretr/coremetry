@@ -1,4 +1,5 @@
 // ServiceRow — /services tablosunun bir satırı ve hücre yardımcıları.
+import { selectOnClick } from '@/lib/useTableNav';
 import type { ComponentType, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Star } from 'lucide-react';
@@ -28,7 +29,7 @@ export type ServiceCellProps = (row: Service, colId: string, value?: unknown) =>
 export type MiddleEllipsisLike = ComponentType<{ text: string; title?: string; className?: string }>;
 
 export function ServiceRow({
-  s, i, tableNav, pinned, togglePin, prefetchService, href, onOpen, rt, rm, spanSpark, metricSpark, namespace, showDelta, sparkClick,
+  s, i, tableNav, pinned, togglePin, href, onOpen, rt, rm, spanSpark, metricSpark, namespace, showDelta, sparkClick,
   cellProps, Mid, deploy, rangeNs, team, langIcon,
 }: {
   s: Service;
@@ -36,7 +37,6 @@ export function ServiceRow({
   tableNav: TableNav<Service>;
   pinned: boolean;
   togglePin: (name: string) => void;
-  prefetchService: (name: string) => void;
   href: string;
   onOpen: () => void;
   rt: ServiceRuntime | undefined;
@@ -73,10 +73,7 @@ export function ServiceRow({
         // Kendi <tr>'sini basan tablo: oto-kaydırma ve j/k arbitrajı bu kimliği arar.
         data-table-id={tableNav.pageId}
         className={isSelected ? 'row-selected' : undefined}
-        onMouseEnter={() => {
-          tableNav.setSelected(i);
-          prefetchService(s.name);
-        }}
+        {...selectOnClick(tableNav, i)}
         {...rowClickHandlers(href, onOpen)}>
       <td {...cellProps(s, 'name')}>
         <div className="svc-name">

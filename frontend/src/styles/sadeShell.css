@@ -8,6 +8,9 @@
 [data-sade-shell] {
   --frame: var(--bg0);
   --frame-hover: var(--bg3);
+  /* Üzerine gelme ve basma tonu: beş temada metin renginden türer. */
+  --hover: color-mix(in srgb, var(--text) 6%, var(--bg1));
+  --press: color-mix(in srgb, var(--text) 13%, var(--bg1));
   --frame-text: var(--text);
   --frame-text2: var(--text2);
   --pill-border: var(--border-control);
@@ -128,6 +131,7 @@
   min-height: 31px; margin-bottom: 0; padding: 0 14px; border-left: 0; border-radius: 17px; font-size: 13px;
 }
 [data-sade-shell] #nav a:hover { background: var(--bg3); }
+[data-sade-shell] #nav a:active { background: color-mix(in srgb, var(--bg3) 88%, var(--text)); transition-duration: 0ms; }
 [data-sade-shell] #nav a.active { background: color-mix(in srgb, var(--bg3) 95%, var(--text)); color: var(--text); font-weight: 600; }
 [data-sade-shell] #nav .btn-disclose.nav-group-header {
   flex-direction: row-reverse; padding: 14px 14px 5px; background: transparent; color: var(--text3);

@@ -1206,14 +1206,6 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // çift-tık geri aynen kalır. dataExtent yardımcısı volumeSeries'te durur.
   const clearBrush = handleZoomReset;
 
-  // Hover-prefetch the trace spans (server-cached 5m) so the row click is a HIT.
-  const prefetched = useRef<Set<string>>(new Set());
-  const prefetchTrace = (id: string) => {
-    if (prefetched.current.has(id)) return;
-    prefetched.current.add(id);
-    api.trace(id).catch(() => {});
-  };
-
   const exportRangeNs = listRangeNs;
 
   // ── useDataTable: the shared sortable + resizable + j/k/Enter + "/" focus
@@ -1913,8 +1905,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                       // (= / ≠) TASLAĞA yazar, Ara ile uygulanır. Gruplu kipte yok.
                       const cf = grouped ? null : cellFilter(id, t, fdraft);
                       return (
-                        <td key={id} onMouseEnter={() => prefetchTrace(t.traceId)}
-                          className={(stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell') + (cf ? ' cellf-host' : '') + (id === 'spans' ? ' num' : '')}
+                        <td key={id} className={(stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell') + (cf ? ' cellf-host' : '') + (id === 'spans' ? ' num' : '')}
                           // v0.10.922 (sade palet adım 1) — hatalı satırın kırmızı zemin
                           // tonu SÖKÜLDÜ: aynı gerçeği STATUS'taki ERROR rozeti zaten
                           // söylüyor (bir gerçek = bir sinyal). Sabit hücrenin opak

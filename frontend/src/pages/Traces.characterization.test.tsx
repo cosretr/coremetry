@@ -256,12 +256,11 @@ describe('S0 — satır sözleşmesi (yalnız tıklanabilen yer tıklanabilir g�
     expect(rows[0].querySelectorAll('td')[nameIdx].querySelector('a.row-link.row-link--name')).not.toBeNull();
   });
 
-  it('hover prefetch: hücreye girince api.trace bir kez (aynı id ikinci kez değil)', async () => {
+  it('üzerine gelme veri istemez: api.trace yok', async () => {
     await mountTraces('/traces?range=1h');
     const td = bodyRows()[0].querySelector('td')!;
     act(() => { td.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })); });
-    act(() => { td.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })); });
-    expect(m.prefetch).toEqual(['0'.repeat(31) + '1']);
+    expect(m.prefetch).toEqual([]);
   });
 
   // v0.10.2116 (operatör kararı 2026-11-13) — iddia DEĞİŞTİ: satır-içi kiosk

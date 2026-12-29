@@ -125,7 +125,7 @@ export default function ServicesPage() {
               {shown.length === 0 && <DataTableState dt={dt} {...tableState} />}
               {shown.map((s, i) => (
                 <ServiceRow key={s.name} s={s} i={i} tableNav={tableNav}
-                  pinned={p.pinned.has(s.name)} togglePin={p.togglePin} prefetchService={p.prefetchService}
+                  pinned={p.pinned.has(s.name)} togglePin={p.togglePin}
                   href={serviceHref(s.name, { range })} onOpen={() => goToService(s.name)}
                   rt={runtimes?.[s.name]} langIcon rm={redMetric[s.name]}
                   spanSpark={sparklines[s.name] ?? []} metricSpark={redSpark[s.name]}

@@ -15,8 +15,12 @@
   --accent-bg: transparent; --accent2: var(--text); --accent-border: var(--border-control);
 }
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):hover:not(:disabled) {
-  --accent-bg: var(--bg2); --accent2: var(--text); border-color: var(--border-strong);
+  --accent-bg: var(--hover); --accent2: var(--text); border-color: var(--border-strong);
 }
+/* Basılı ton anında gelir: geri bildirim beklemez. */
+[data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):active:not(:disabled) { --accent-bg: var(--press); transition-duration: 0ms; }
+[data-sade-shell] :is(.btn-icon, .fsel-btn, #topbar .trp-btn, [data-variant="ghost"][data-size], [role="tab"][aria-selected="false"]):active:not(:disabled) { background: var(--press); transition-duration: 0ms; }
+[data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:active:not(:disabled) { opacity: .8; transition-duration: 0ms; }
 [data-sade-shell] :is(button, a)[data-variant="secondary"][data-size] { box-shadow: inset 0 0 0 1px var(--border-control); }
 /* Ana düğmenin mavi gölgesi yok. */
 [data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:not([data-slot="toggle-group-item"]) { --accent-border: transparent; }

@@ -1897,9 +1897,10 @@ tbody tr:last-child { border-bottom: none; }
      [data-row-action]    rowClickHandlers, dt.rowProps (onOpen varken),
                           VirtualTable onRowClick, elle onClick'li satır
      :has(> td > .row-link) satır = gerçek bağlantı (Traces, Problems)
-   Tek hover tonu --bg2. Seçim/açık hâli yalnız `.row-selected`. */
+   Tek hover tonu --hover, basılı --press (sadeShell.css). Seçim/açık hâli yalnız `.row-selected`. */
 tbody tr[role="button"], tbody tr[data-row-action], tbody tr:has(> td > .row-link) { cursor: pointer; }
-tbody tr[role="button"]:hover, tbody tr[data-row-action]:hover, tbody tr:has(> td > .row-link):hover { background: var(--bg2); }
+tbody tr[role="button"]:hover, tbody tr[data-row-action]:hover, tbody tr:has(> td > .row-link):hover { background: var(--row-tone, var(--hover)); }
+tbody tr:is([role="button"], [data-row-action], :has(> td > .row-link)):active:not(:has(button:active, input:active)) { --row-tone: var(--press); }
 /* Aggregate "All" row at the top of a list table — sticky-bordered + slight tint
    so the totals are visually distinct from per-row entries. */
 tbody tr.agg-row { background: var(--bg2); border-bottom: 2px solid var(--border); }
@@ -2079,7 +2080,7 @@ th.sticky-right, td.sticky-right {
   box-shadow: -6px 0 8px -8px rgba(0, 0, 0, .5);
 }
 /* v0.10.933 (T2) — sabit hücre hover'ı yalnız tıklanabilir satırda (satırın ikizi). */
-tbody tr[role="button"]:hover td.sticky-right, tbody tr[data-row-action]:hover td.sticky-right, tbody tr:has(> td > .row-link):hover td.sticky-right { background: var(--bg2); }
+tbody tr[role="button"]:hover td.sticky-right, tbody tr[data-row-action]:hover td.sticky-right, tbody tr:has(> td > .row-link):hover td.sticky-right { background: var(--row-tone, var(--hover)); }
 /* v0.9.1256 — SOL sabit kimlik kolonları (operatör: /endpoints geniş
    tabloda kaydırınca service/path kayboluyordu). left ofseti INLINE
    gelir (stickyLeftOffsets — resize'lı genişliklerle kümülatif);
@@ -2089,7 +2090,7 @@ th.sticky-left, td.sticky-left {
   background: var(--bg1);
   box-shadow: 6px 0 8px -8px rgba(0, 0, 0, .5);
 }
-tbody tr[role="button"]:hover td.sticky-left, tbody tr[data-row-action]:hover td.sticky-left, tbody tr:has(> td > .row-link):hover td.sticky-left { background: var(--bg2); }
+tbody tr[role="button"]:hover td.sticky-left, tbody tr[data-row-action]:hover td.sticky-left, tbody tr:has(> td > .row-link):hover td.sticky-left { background: var(--row-tone, var(--hover)); }
 /* v0.10.933 (tablo standardı T2) — seçili satırın sabit hücresi satırın
    KENDİ tonu (--accent-bg). Eskiden %10 accent karışımıydı: geniş seçili
    satır iki ayrı renk gösteriyordu. `!important` `.row-selected`in kendi

@@ -1,4 +1,5 @@
 import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { selectOnClick } from '@/lib/useTableNav';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -8,7 +9,7 @@ import { Topbar } from '@/components/Topbar';
 import { ServicePicker } from '@/components/ServicePicker';
 import { api } from '@/lib/api';
 import { useEndpoints, useClusters } from '@/lib/queries';
-import { timeRangeToNs, rangeToSince, fmtNum, fmtPct, fmtFixed } from '@/lib/utils';
+import { rowClickHandlers, timeRangeToNs, rangeToSince, fmtNum, fmtPct, fmtFixed } from '@/lib/utils';
 import { encodeRange } from '@/lib/urlState';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
@@ -468,7 +469,7 @@ export default function EndpointsPage() {
   // v0.10.1359 — metrik satırı method taşır (?method=): detay karoları satırla
   // aynı (method, route) dilimini okur. Route etiketsiz satırın detayı yok.
   // v0.10.1429 — gRPC satırı ?family=grpc taşır (detay gRPC ailesinin PromQL'ini okur).
-  const openEndpointPage = (r: EndpointRow) => (metricMode && !r.path) ? undefined : navigate(endpointDetailHref(
+  const endpointPageHref = (r: EndpointRow) => (metricMode && !r.path) ? undefined : endpointDetailHref(
     { service: r.service, path: r.path, sig: bySignature, ...(metricMode && r.method ? { method: r.method } : {}), ...(metricMode && r.family === 'grpc' ? { family: 'grpc' as const } : {}) },
     {
       range: encodeRange(range),
@@ -481,7 +482,8 @@ export default function EndpointsPage() {
       // Metrik satırında yazılmaz (detay varsayılanı zaten metrik).
       src: metricMode ? undefined : 'span',
     },
-  ));
+  );
+  const openEndpointPage = (r: EndpointRow) => { const to = endpointPageHref(r); if (to) navigate(to); };
 
 
   // v0.8.356 — serverSort mode (v0.8.251 Services / v0.8.318 inbox
@@ -1014,24 +1016,18 @@ export default function EndpointsPage() {
                 const isExpanded = expandedRows.has(rowKey);
                 // v0.10.943 — cv-row rowProps sınıfıyla BİRLEŞİR; tek başına className row-selected'ı ezerdi.
                 const rp = dt.rowProps(i);
+                const pageHref = endpointPageHref(r);
                 return (
                   // v0.10.378 (dış skill denetimi C11) — anahtar YALNIZ rowKey:
                   // `|${i}` eki sıralamada her satırın anahtarını değiştirip
                   // tüm tbody'yi remount ediyordu (açık şerit + odak kaybı).
                   <React.Fragment key={reactKey /* v0.10.1359 */}>
                   <tr {...rp} className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}
-                    // v0.10.933 (tablo standardı T2) — elle onClick: imleç + hover bu işaretle (globals.css)
-                    data-row-action
-                    onMouseEnter={() => dt.nav.setSelected(i)}
-                    onClick={e => {
-                      // v0.9.839 — row click NAVIGATES to the full
-                      // endpoint page (was: the 620px drawer).
-                      // Links / buttons inside the row (service
-                      // link, expander, sparkline, traces →) keep
-                      // their own affordances.
-                      if ((e.target as HTMLElement).closest('a, button')) return;
-                      openEndpointPage(r);
-                    }}>
+                    {...selectOnClick(dt.nav, i)}
+                    // Satır tıkı endpoint sayfasını açar (⌘/Ctrl/orta tık yeni sekme); satır içi
+                    // bağlantı ve düğmeler kendi işini yapar. Route'suz metrik satırının sayfası
+                    // yok: tıklanabilir de görünmez.
+                    {...(pageHref ? rowClickHandlers(pageHref, () => navigate(pageHref)) : { 'data-row-action': undefined })}>
                     {/* v0.10.973 — tablo standardı T9 ("renk yalnız sapan değerde,
                         dolgu yok"): hata oranı ≥%5 satırın kırmızı zemini (ve
                         sabit Traces hücresindeki opak ikizi) kalktı. Sapmayı
@@ -1084,9 +1080,10 @@ export default function EndpointsPage() {
                     </td>
                         );
                         case 'path': return (
-                          <td className="mono sticky-left" style={{ left: leftOffs['path'] }} title={r.path}>
+                          <td className={pageHref ? 'mono sticky-left row-cell' : 'mono sticky-left'} style={{ left: leftOffs['path'] }} title={r.path}>
                       {/* v0.10.1359 — metrik: http_route etiketsiz seriler (sekmedeki "(route yok)"). */}
-                      {r.path || (metricMode ? <span className="cell-muted">{t('hm.noRoute', lang)}</span> : r.path)}
+                      {pageHref ? <Link to={pageHref} className="row-link row-link--name">{r.path}</Link>
+                        : r.path || (metricMode ? <span className="cell-muted">{t('hm.noRoute', lang)}</span> : r.path)}
                     </td>
                         );
                         /* v0.10.1348 — Method rozet (tek nötr ton: renk yalnız

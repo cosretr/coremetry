@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { selectOnClick } from '@/lib/useTableNav';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
 import { PriorityBadge } from '@/components/ui/PriorityBadge';
 import { useQueryClient } from '@tanstack/react-query';
@@ -1173,10 +1174,10 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 <Fragment key={it.id}>
                 <tr
                   {...rp}
+                  {...selectOnClick(dt.nav, i)}
                   {...(link
                     ? rowClickHandlers(link.to, () => navigate(link.to, { replace: link.replace, state: link.state }))
                     : { 'data-row-action': undefined })}
-                  onMouseEnter={() => dt.nav.setSelected(i)}
                   className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}>
                   <td className="cell-ctl"
                     onClick={e => { e.stopPropagation(); }}>

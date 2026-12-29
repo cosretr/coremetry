@@ -49,12 +49,12 @@ describe('T2 — imleç ve hover yalnız tıklanabilir satırda', () => {
     expect(rulesFor('tbody tr:hover td.sticky-right')).toEqual([]);
   });
 
-  it('pointer + bg2 hover üç işaretin HER birinde', () => {
+  it('pointer + --hover tonu üç işaretin HER birinde', () => {
     for (const sel of INTERACTIVE) {
       expect(bodyOf(sel), sel).toMatch(/cursor:\s*pointer/);
-      expect(bodyOf(`${sel}:hover`), `${sel}:hover`).toMatch(/background:\s*var\(--bg2\)/);
-      expect(bodyOf(`${sel}:hover td.sticky-left`)).toMatch(/background:\s*var\(--bg2\)/);
-      expect(bodyOf(`${sel}:hover td.sticky-right`)).toMatch(/background:\s*var\(--bg2\)/);
+      expect(bodyOf(`${sel}:hover`), `${sel}:hover`).toMatch(/background:\s*var\(--row-tone, var\(--hover\)\)/);
+      expect(bodyOf(`${sel}:hover td.sticky-left`)).toMatch(/background:\s*var\(--row-tone, var\(--hover\)\)/);
+      expect(bodyOf(`${sel}:hover td.sticky-right`)).toMatch(/background:\s*var\(--row-tone, var\(--hover\)\)/);
     }
   });
 

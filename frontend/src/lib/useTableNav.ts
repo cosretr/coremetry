@@ -62,6 +62,16 @@ export interface TableNav<T> {
   pageId?: string;
 }
 
+/** Tıklanan satır klavye seçimini alır (üzerine gelmek seçmez). Satır içi düğme ve kutu
+ *  satır seçmez; yakalama evresi: hücrelerin stopPropagation'ı seçimi kesmesin. */
+export function selectOnClick(nav: { setSelected: (i: number) => void }, i: number) {
+  return {
+    onClickCapture: (e: { target: EventTarget }) => {
+      if (!(e.target as Element).closest('button, input, select, textarea')) nav.setSelected(i);
+    },
+  };
+}
+
 export function useTableNav<T>(
   items: T[],
   options: {
@@ -108,7 +118,7 @@ export function useTableNav<T>(
         ? `[data-table-id="${options.pageId}"][data-row-idx="${selected}"]`
         : `[data-row-idx="${selected}"]`,
     ) as HTMLElement | null;
-    if (sel) sel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    sel?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
   }, [selected, options.pageId]);
 
   // v0.9.1018 — sayfa sınırı makinesi.

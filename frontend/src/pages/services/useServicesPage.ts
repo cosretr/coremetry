@@ -1,5 +1,5 @@
 // useServicesPage — /services liste durumu: URL süzgeçleri, sunucu sıralaması,
-// sayfa isteği + satır istekleri, sabitleme ve ön yükleme. Görünüm Services.tsx.
+// sayfa isteği + satır istekleri, sabitleme. Görünüm Services.tsx.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { sparkMaxSlotsForWidth, SPARK_DEFAULT_WIDTH } from '@/lib/sparkline';
@@ -307,16 +307,6 @@ export function useServicesPage(
     setUf({ ...SERVICES_FILTERS_EMPTY, cluster, namespace });
   };
 
-  // Üzerine gelince detay paketini ısıt; aralık başına servis başına bir kez.
-  const prefetchedRef = useRef<Set<string>>(new Set());
-  useEffect(() => { prefetchedRef.current = new Set(); }, [range]);
-  const prefetchService = (name: string) => {
-    if (prefetchedRef.current.has(name)) return;
-    prefetchedRef.current.add(name);
-    const r = timeRangeToNs(range);
-    api.serviceBundle(name, r).catch(() => {});
-  };
-
   return {
     data, refreshing, loadErr, retry: () => setRetryNonce(n => n + 1),
     sparklines, redMetric, redSpark, lastDeploy, lastDeployRangeNs, runtimes, pickerMeta, catalog,
@@ -325,6 +315,5 @@ export function useServicesPage(
     serviceFilter, setServiceFilter, apply, reset,
     source, setSource,
     dt, sortBy, sortDir, showDelta, displayRows, metricSortNote, compare, setCompare,
-    prefetchService,
   };
 }
