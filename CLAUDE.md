@@ -24,7 +24,7 @@ OpenTelemetry-native APM. Single Go binary + ClickHouse + Redis + optional exter
 ## Tech stack
 - **Backend:** Go 1.22+, ClickHouse 24+, Redis 7+ / Valkey 7.2+ (bundled default Valkey 8.1). `main.go` wires `chstore.Store`, `logstore.Store` (CH or ES via `COREMETRY_LOGS_BACKEND`), `tempo.Service`, `cache.Cache`, `auth.Service`, `notify.Notifier`, `copilot.Service`.
 - **Frontend:** React + Vite, Tailwind v4 + shadcn (`components/shadcn`, generated; land in Phase 1 R4/R5) + `components/coremetry` composites; `components/ui` FROZEN (ratchet only down); tokens in `styles/globals.css` + `styles/tokens.css`. React Query, react-router v7 (`react-router` package; `react-router-dom` removed 2026-11-21; `<BrowserRouter useTransitions={false}>` keeps v6 synchronous navigation — tests that assert location after navigate mirror it). No state library — URL is source of truth for shareable views; new URL state goes through `lib/urlSchema` (zod-validated codec over `lib/urlParams`). Charts: `uPlot` only — never Chart.js or heavy chart libs. Global shadcn migration supersedes Option B; CoSRE v2 builds on it (DECISIONS 2026-10-30, `docs/frontend/shadcn-phase1-plan.md`).
-- **Versioning:** git tags `v0.10.X`; 1.0 deferred by operator ([docs/RELEASE-1.0.md](docs/RELEASE-1.0.md)). Build vs displayed version (ldflag / `COREMETRY_VERSION`) → `/release`.
+- **Versioning:** git tags `v1.0.X` (first: v1.0.0, 2026-12-29; `v0.10.X` closed at v0.10.2736). Build vs displayed version (ldflag / `COREMETRY_VERSION`) → `/release`.
 
 ## Architectural invariants
 1. **OTel is the source of truth** — OTLP/gRPC + HTTP only; attributes kept verbatim.
@@ -52,12 +52,12 @@ OpenTelemetry-native APM. Single Go binary + ClickHouse + Redis + optional exter
 ```
 edit → scripts/gate.sh all   (fe: tsc → eslint → vitest → bundle:check;
    go: build → vet → test; output = failures + summary only) → make audit
-→ git add <files> → commit (heredoc) → tag v0.10.X
+→ git add <files> → commit (heredoc) → tag v1.0.X
 → git push && git push --tags → deploy (background, ONE at a time)
 ```
 `make audit`: 🔴 critical blocks the tag; 🟡 reviewed, ship if known false positive.
 
-**Commit format:** `v0.10.X — title (≤70)` + body (what/why/root cause, 72 cols, operator bugs start "Operator-reported: …") + oturumun bildirdiği imza satırı (model adıyla).
+**Commit format:** `v1.0.X — title (≤70)` + body (what/why/root cause, 72 cols, operator bugs start "Operator-reported: …") + oturumun bildirdiği imza satırı (model adıyla).
 
 **Skills (`.claude/skills/`) — run BEFORE the matching change:**
 - `/release`, `/bugfix`, `/spec` (3+ files), `/kuyruk`, `/tdd` (new backend feature / pure helper), `/review-changes` (pre-commit diff review; before `/release` on non-trivial work), `/where-is` ("X nerede").

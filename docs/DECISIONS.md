@@ -19485,3 +19485,7 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Tema seçmiş kullanıcının renkleri değişmez, ama yerleşim (üst çubuk, menü, kartlar) onlarda da yeni görünümdür.
 - **Geri dönüş:** Ayarlar › Branding "Yeni temaları herkese aç" kutusu kapatılır; klasik görünüm ve klasik varsayılan (Kurumsal)
   geri gelir, seçimler silinmez. Klasik CSS bu yüzden 1.0.0'da silinmez; silme, geri dönüş yolu kaldırılırken ayrıca sorulur.
+
+## 2026-12-29 — v1.0.0 (operatör)
+- Yeni görünüm ayrı ana sürüm numarası alır: `v0.10.X` serisi v0.10.2736'da kapandı, sonraki sürümler `v1.0.X`.
+  2026-08-25 ertelemesi aşıldı. `jwtSecret` değişmez.

@@ -1,4 +1,4 @@
-<!-- Başlık: `v0.10.X — type(scope): kısa başlık` (≤70). Gövde 72 sütun. -->
+<!-- Başlık: `v1.0.X — type(scope): kısa başlık` (≤70). Gövde 72 sütun. -->
 
 ## Ne / neden
 

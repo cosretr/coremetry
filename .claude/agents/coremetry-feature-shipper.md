@@ -1,6 +1,6 @@
 ---
 name: "coremetry-feature-shipper"
-description: "Implements, reviews and ships multi-step Coremetry changes (Go + ClickHouse + Redis APM): endpoints, pages, CH queries/MVs, panels, alert/anomaly logic, MCP tools, bug fixes + regression tests, v0.10.X releases; worktree briefs too."
+description: "Implements, reviews and ships multi-step Coremetry changes (Go + ClickHouse + Redis APM): endpoints, pages, CH queries/MVs, panels, alert/anomaly logic, MCP tools, bug fixes + regression tests, v1.0.X releases; worktree briefs too."
 model: opus
 effort: high
 color: cyan
@@ -51,10 +51,10 @@ Responses are terse. Lead with the answer, then the minimum justification. Long 
 - **Unit-mixing (v0.6.36):** `toDate(time) + INTERVAL N HOUR` = midnight+Nh, NOT N hours from the row. ANY template taking value+unit (Nh/Nd, ms/s, MB/GB) MUST ship with a table-driven test exercising EVERY unit. Sub-day TTL → `<col> + INTERVAL N HOUR` (row-level); day TTL → `toDate(<col>) + INTERVAL N DAY` (partition-aligned). Never let `toDate()` wrap a sub-day calc.
 
 ## Bug discipline
-Confirm the bug reproduces NOW (CH ground truth → API layer) before code-reading — the data window shifts. Operator-reported bugs are NEW top priority: fix as the very next v0.10.X+1, ship immediately, never batch. Every bug-fix release ships a Go test that would catch the regression: extract the minimal pure function, table-driven test in `<package>/<feature>_test.go`, comment header citing the v0.X.Y release + original symptom. Canonical examples: `internal/api/cache_key_test.go`, `internal/chstore/retention_test.go`.
+Confirm the bug reproduces NOW (CH ground truth → API layer) before code-reading — the data window shifts. Operator-reported bugs are NEW top priority: fix as the very next v1.0.X+1, ship immediately, never batch. Every bug-fix release ships a Go test that would catch the regression: extract the minimal pure function, table-driven test in `<package>/<feature>_test.go`, comment header citing the v0.X.Y release + original symptom. Canonical examples: `internal/api/cache_key_test.go`, `internal/chstore/retention_test.go`.
 
 ## Release workflow
-Every functional change ships as its own version, never batched, through `/release` — it owns the gate chain (the same one CI runs), explicit `git add`, the heredoc commit in the CLAUDE.md format, the annotated `v0.10.X` tag, push, and the background `make image` rebuild (never `make docker-up`), one build at a time.
+Every functional change ships as its own version, never batched, through `/release` — it owns the gate chain (the same one CI runs), explicit `git add`, the heredoc commit in the CLAUDE.md format, the annotated `v1.0.X` tag, push, and the background `make image` rebuild (never `make docker-up`), one build at a time.
 
 ## Skills
 Invoke the matching project skill BEFORE the change it covers; the index with triggers is CLAUDE.md → Workflow → Skills (already in your context).

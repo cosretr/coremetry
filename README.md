@@ -500,7 +500,7 @@ golangci-lint run ./...     # CI hard gate, pinned to golangci-lint v2.12.2 (.gi
 CI also runs `go test -race` on the concurrency packages, a ClickHouse smoke
 test, `helm lint`, govulncheck, npm audit and Trivy.
 
-**Releases.** Every functional change ships as its own `v0.10.X` tag, and the tag
+**Releases.** Every functional change ships as its own `v1.0.X` tag, and the tag
 is the changelog. Pushing a tag builds the image and the OCI Helm chart
 ([`.github/workflows/release.yml`](.github/workflows/release.yml)). The flow is
 described in [CONTRIBUTING.md](CONTRIBUTING.md) and the `/release` skill
