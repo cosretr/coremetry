@@ -234,8 +234,11 @@ func (s *Store) reprobePromotedAttrs() {
 		// v0.10.2484 — anomaly_verdicts.origin: bayrak false kaldıkça kuyruk
 		// işareti yazılmaz (oy organik sayılır).
 		originDone := s.reprobeVerdictOriginCol(ctx)
+		// maintenance_windows.recurrence: bayrak false kaldıkça tekrarlayan
+		// pencere yalnız ilk açılışında susturur, yenisi kaydedilmez.
+		maintRecurDone := s.reprobeMaintenanceRecurrenceCol(ctx)
 		cancel()
-		if attrsDone && episodeDone && snapDone && srcDone && focusDone && p1EntryDone && verifiedDone && subjectDone && promotionDone && dirDone && evalPathDone && mlRecordDone && reasonDone && originDone {
+		if attrsDone && episodeDone && snapDone && srcDone && focusDone && p1EntryDone && verifiedDone && subjectDone && promotionDone && dirDone && evalPathDone && mlRecordDone && reasonDone && originDone && maintRecurDone {
 			return
 		}
 	}
@@ -268,6 +271,9 @@ func (s *Store) reprobePromotedAttrs() {
 	}
 	if !s.hasExP1EntryCols.Load() {
 		log.Printf("[chstore] exception_groups P1 giriş kolonları hâlâ doğrulanamadı — giriş damgası yazılmıyor, sonraki boot yeniden deneyecek")
+	}
+	if !s.hasMaintenanceRecurrenceCol.Load() {
+		log.Printf("[chstore] maintenance_windows.recurrence hâlâ doğrulanamadı — tekrarlayan pencere kaydedilemiyor, okuma ve kayıt anında yeniden denenecek")
 	}
 	if !s.hasEvalRunsPathCol.Load() {
 		log.Printf("[chstore] ai_eval_runs.path hâlâ doğrulanamadı — koşu yolu yazılmıyor ('v1' okunur), sonraki boot yeniden deneyecek")
