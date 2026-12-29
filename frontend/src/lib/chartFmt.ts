@@ -238,6 +238,38 @@ export function assignSeriesSlots(labels: readonly string[], pinned?: ReadonlyMa
   return out;
 }
 
+// distinctColors — SAF: tek ekranda (bir trace) yan yana duran adlara çakışmayan
+// renk. Tercih ettiği yuvayı alan ad seriesColor rengini korur; yuvası dolu ad boş
+// yuvaya geçer; sekizden sonrası aynı rengin yazı rengine çekilmiş tonunu alır.
+export function distinctColors(names: Iterable<string>, theme: ChartTheme = chartTheme()): Map<string, string> {
+  const pal = seriesPalette(theme);
+  const sorted = [...new Set(names)].sort();
+  const slot = new Map<string, number>();
+  const taken = new Set<number>();
+  for (const n of sorted) {
+    const p = preferredSlot(n);
+    if (!taken.has(p)) { taken.add(p); slot.set(n, p); }
+  }
+  let next = 0;
+  for (const n of sorted) {
+    if (slot.has(n)) continue;
+    while (taken.has(next)) next++;
+    taken.add(next);
+    slot.set(n, next);
+  }
+  const toward = relLum(expandHex(pal[0]).slice(1)) > 0.25 ? 255 : 0; // açık palet = koyu tema
+  return new Map(sorted.map(n => {
+    const s = slot.get(n)!;
+    const tier = Math.min(2, Math.floor(s / SERIES_SLOTS));
+    return [n, shadeHex(expandHex(pal[s % SERIES_SLOTS]), toward, tier * 0.35)];
+  }));
+}
+
+function shadeHex(hex: string, toward: number, k: number): string {
+  if (k === 0) return hex;
+  return `#${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + toward * k).toString(16).padStart(2, '0')).join('')}`;
+}
+
 // seriesDash — SAF (2026-11-21): renk dışı ikinci ipucu. Paletin SERIES_SLOTS
 // yuvası tükenince (9. veri serisinden itibaren) renkler tekrar eder; o
 // serileri kesikli desenle ayırırız. `ordinal` panel içindeki veri serisinin

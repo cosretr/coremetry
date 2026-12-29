@@ -57,7 +57,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { LinkButton } from '@/components/ui/LinkButton';
 import { Filter } from 'lucide-react';
 import { OrigLang } from '@/features/anomalies/OrigLang'; // v0.10.2304 — sunucu notu EN arayüzde "TR" işaretli
-import { serviceHref } from '@/lib/serviceHref';
+import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { SvcBadge } from '@/components/traces/shared'; // v0.10.1328 — Traces Service kolonuyla aynı hap
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { entityHref } from '@/lib/entityHref';
@@ -289,14 +289,15 @@ export default function RolloutsPage() {
                           {/* v0.10.1366 (operatör: "hazır +3 yazıyor, gerek yok") — alt satır kalktı;
                               hazır/trafik gecikmesi hücrenin title'ında ve çekmecenin zaman çizelgesinde. */}
                         </td>
-                        {/* v0.10.1328 (operatör-raporlu, prod): workload kutu düğme (a.sec) değil,
-                            Traces Service kolonunun servis-renkli hapı (SvcBadge; aynı hash →
-                            aynı renk). Gerçek <Link> kalır; tam bağlam hapın title'ında. */}
+                        {/* 2026-12-29 (S20) — ad düz bağlantı: ada göre renklenen hap geri almayı
+                            gizliyordu. Tam bağlam title'da. */}
                         {/* v0.10.1420 — birincil tık: satırın servisi (sunucu `service`); eşleşme yoksa
                             entity sayfası (wl: yedeği). İkincil: küçük süzgeç düğmesi (?workload=). */}
                         <DataTableCell dt={dt} col="workload" row={r} title={`${cname} / ${r.namespace} / ${r.workload}`}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
-                            <SvcBadge name={r.workload} to={r.service ? serviceHref(r.service, { range }) : wlHref} title={workloadLinkTitle(r, cname, lang)} />
+                            {r.service
+                              ? <EntityLink card={false} className="dt-trunc" to={{ kind: 'service', name: r.service, opts: { range } }} title={workloadLinkTitle(r, cname, lang)}>{r.workload}</EntityLink>
+                              : <Link className="dt-trunc" to={wlHref} title={workloadLinkTitle(r, cname, lang)}>{r.workload}</Link>}
                             <IconButton variant="bare" size="xs" aria-label={t('ro.filterWl', lang)} tooltip={tf('ro.filterWlTip', lang, { w: r.workload })}
                               active={wl === r.workload} onClick={() => setParam('workload', wl === r.workload ? '' : r.workload)}
                               icon={<Filter size={11} aria-hidden />} />

@@ -9,11 +9,23 @@
 import { fmtMs } from '@/lib/utils';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
-import { seriesColor } from '@/lib/chartFmt';
+import { useMemo } from 'react';
+import { distinctColors, seriesColor } from '@/lib/chartFmt';
+import { useThemeTick } from '@/lib/useThemeTick';
 
 // svcColor — the shared per-service hue. Empty / unknown collapses to a stable
 // 'unknown' bucket so blank service rows still get a deterministic colour.
 export const svcColor = (name: string): string => seriesColor(name || 'unknown');
+
+// useTraceSvcColors — tek trace içinde servis → renk, çakışmasız. Şerit, lejant ve
+// satırlar aynı haritayı okumalı: servis kümesi trace'in tamamından verilir.
+export function useTraceSvcColors(spans: readonly { serviceName: string }[], services?: readonly { service: string }[]): ReadonlyMap<string, string> {
+  const tick = useThemeTick();
+  return useMemo(() => {
+    void tick;
+    return distinctColors([...(services ?? []).map(s => s.service), ...spans.map(s => s.serviceName)].map(n => n || 'unknown'));
+  }, [spans, services, tick]);
+}
 
 // svcBadgeBg — a faint, theme-safe tint of the service hue for badge fills.
 export const svcBadgeBg = (name: string): string =>

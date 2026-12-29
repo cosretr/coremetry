@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtSmart, niceTickValues, fmtXTicks, fmtAxisTick , seriesColor, fmtTooltipTime } from './chartFmt';
+import { fmtSmart, niceTickValues, fmtXTicks, fmtAxisTick , seriesColor, distinctColors, fmtTooltipTime } from './chartFmt';
 
 // v0.8.58 — fmtXTicks regression (operator-reported: multi-day metric x-axis
 // labels overlapped). Same-day ranges stay HH:MM; multi-day ranges keep HH:MM
@@ -247,14 +247,27 @@ describe('fmtTooltipTime — hover zaman satırı (v0.9.483 + v0.9.488)', () => 
 // v0.9.398 — renk tekleştirme pinleri: kanonik kaynak seriesColor;
 // waterfall/mini-waterfall delegasyonları aynı servise aynı rengi verir.
 import { svcColor } from '@/components/traces/shared';
-import { svcColorToken } from '@/components/TraceWaterfall';
+
+describe('distinctColors (S18): trace içinde renk çakışması yok', () => {
+  const names = Array.from({ length: 20 }, (_, i) => `svc-${i}`);
+  it('8 ve 20 serviste hepsi ayrı renk, hepsi #rrggbb (inkOn okur)', () => {
+    for (const theme of ['light', 'dark'] as const) for (const n of [8, 20]) {
+      const m = distinctColors(names.slice(0, n), theme);
+      expect(new Set(m.values()).size).toBe(n);
+      for (const c of m.values()) expect(c).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+  it('çakışmayan ad ürün genelindeki rengini korur; sıra ve tekrar etkisiz', () => {
+    expect(distinctColors(['ledger']).get('ledger')).toBe(seriesColor('ledger'));
+    expect([...distinctColors(['b', 'a', 'b'])]).toEqual([...distinctColors(['a', 'b'])]);
+  });
+});
 
 describe('renk tekleştirme (v0.9.398)', () => {
   it('aynı servis her yüzeyde aynı renk', () => {
     for (const name of ['payment-service', 'api-gateway', 'ledger']) {
       const c = seriesColor(name);
       expect(svcColor(name)).toBe(c);
-      expect(svcColorToken(name)).toBe(c);
     }
   });
   it('deterministik — çağrılar arası sabit', () => {

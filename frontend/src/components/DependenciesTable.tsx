@@ -711,7 +711,7 @@ export function DependenciesTable({
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} leading={[24]} {...tableState} /> : pageRows.map((r, i) => {
               // v0.10.929 (K5) — %0 hata sağlıklı: nötr rozet.
-              const errCls = r.errorRate > 5 ? 'err' : r.errorRate > 0 ? 'warn' : 'gray';
+              const errCls = depErrTone(r.errorRate, kind);
               // Key includes cluster so two rows with the same
               // (system, destination) but different physical
               // Kafka clusters don't collide in expansion state.
@@ -916,7 +916,7 @@ export function DependenciesTable({
                         {r.source === 'receiver'
                           ? <span style={{ color: 'var(--text3)', fontSize: 11 }}
                               title={t('deps.receiverNoTrend', lang)}>—</span>
-                          : <TrendCell trend={trendFor(r)} loading={trends === undefined} capped={trendsCapped} />}
+                          : <TrendCell kind={kind} trend={trendFor(r)} loading={trends === undefined} capped={trendsCapped} />}
                       </td>
                         );
                         case 'callers': return (
@@ -1118,6 +1118,13 @@ function LatencyCell({ v, row, delta }: {
   );
 }
 
+// depErrTone — hata oranı rozetinin tonu. Veritabanında sarı %1'in üstünde
+// başlar (lib/health ile aynı): bir iki hata her satırı sarı yapıyordu.
+// Mesajlaşmada her hata sarı kalır.
+export function depErrTone(pct: number, kind: 'db' | 'queue'): 'err' | 'warn' | 'gray' {
+  return pct > 5 ? 'err' : pct > (kind === 'db' ? 1 : 0) ? 'warn' : 'gray';
+}
+
 // TrendCell renders the #1 RED sparkline + #6 latest-bucket
 // health chips for one overview row. Plots the call-rate (rps)
 // series; the sparkline tints red when the trend's CURRENT error
@@ -1126,7 +1133,8 @@ function LatencyCell({ v, row, delta }: {
 // latest-bucket gauge (curP99Ms tinted by threshold; the err
 // chip only shows when curErrorRate > 0). A missing trend (no
 // join / failed / still loading) renders a muted '—'.
-function TrendCell({ trend, loading, capped = false }: {
+function TrendCell({ kind, trend, loading, capped = false }: {
+  kind: 'db' | 'queue';
   trend: DBTrend | undefined;
   loading: boolean;
   /** 2026-12-18 (tur 2) — trend okuması tavana dayandı. */
@@ -1144,12 +1152,9 @@ function TrendCell({ trend, loading, capped = false }: {
   // Health tone from the latest-bucket gauge — drives both the
   // sparkline colour and the err chip.
   // v0.10.929 (K5) — satırın Err% hücresiyle (errCls) BİREBİR aynı eşik:
-  // >5 err, >0 warn, aksi nötr (gray). Eski yorum ">0 warn" diyordu ama kod
-  // >1 kullanıyordu: %0.5 hata satırda amber, trend çipinde yeşil basılırdı.
+  // ikisi de depErrTone okur, ayrışamaz.
   // Sağlıklı (%0) dal nötr — yeşil değil.
-  const errTone: 'err' | 'warn' | 'gray' =
-    trend.curErrorRate > 5 ? 'err'
-    : trend.curErrorRate > 0 ? 'warn' : 'gray';
+  const errTone = depErrTone(trend.curErrorRate, kind);
   const sparkColor =
     errTone === 'err' ? 'var(--err)'
     : errTone === 'warn' ? 'var(--warn)'
