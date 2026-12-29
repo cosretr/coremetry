@@ -95,7 +95,7 @@ describe('CommandPaletteBody (cmdk)', () => {
     await mount(<Harness onClose={() => {}} />);
     const dlg = document.querySelector('[role="dialog"]')!;
     expect(dlg.getAttribute('aria-labelledby')).toBeTruthy();
-    expect(document.getElementById(dlg.getAttribute('aria-labelledby')!)!.textContent).toBe('Komut paleti');
+    expect(document.getElementById(dlg.getAttribute('aria-labelledby')!)!.textContent).toBe('Command palette');
     expect(document.activeElement).toBe(input());
     expect(input().getAttribute('role')).toBe('combobox');
     expect(headings()).toContain('Pages');

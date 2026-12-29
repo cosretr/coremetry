@@ -10,7 +10,6 @@
 // hayatta kalması için, try/catch'li.
 import type { PageContext } from './types';
 import { timeRangeToNs } from './utils';
-import { currentLang, t, tf } from '@/lib/i18n';
 
 const NO_PIN: ReadonlySet<string> = new Set(['login', 'settings', 'admin', 'users', 'profile', 'ai', 'system', 'status', 'public-status', 'public-trace', 'dashboards', 'cosre', 'unknown']);
 
@@ -31,8 +30,8 @@ export function pinLabelTR(ctx: PageContext): string {
   if (ctx.cluster || ctx.namespace) parts.push([ctx.cluster, ctx.namespace].filter(Boolean).join('/'));
   if (ctx.workload) parts.push(ctx.workload);
   if (ctx.pod) parts.push(ctx.pod);
-  if (ctx.timeRange) parts.push(ctx.timeRange.preset === 'custom' ? t('ui.g.customRange', currentLang()) : ctx.timeRange.preset);
-  if (ctx.activeFilters?.length) parts.push(tf('ui.g.filters', currentLang(), { a: ctx.activeFilters.length }));
+  if (ctx.timeRange) parts.push(ctx.timeRange.preset === 'custom' ? 'özel aralık' : ctx.timeRange.preset);
+  if (ctx.activeFilters?.length) parts.push(`${ctx.activeFilters.length} filtre`);
   return parts.join(' · ');
 }
 

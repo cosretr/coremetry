@@ -12,7 +12,7 @@ import { CopyButton } from './CopyButton';
 import { HlText, ChainFlow } from '@/components/ai/HlText'; // v0.10.2374
 import { splitChain } from '@/components/ai/callChain';
 import { splitListLabel } from '@/components/ai/listLabel';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useCatalogs, useLang } from '@/lib/i18n';
 // RenderedMarkdown — a deliberately small markdown renderer extracted
 // from the old Notebook page (v0.7.0, when Notebook was replaced by
 // Runbooks). Handles the subset operators actually use in incident
@@ -215,7 +215,11 @@ export function CodeBlock({ lang, lines, anatomy }: { lang: string; lines: strin
   // Kopya = yapıştırılabilir kod: numara öneki YOK (fare seçimiyle aynı
   // sonuç; .cm-md-code-no user-select:none), dosya başlığı yorum olarak
   // başta kalır ki referans kaybolmasın (inceleme #7).
-  const uiLang = useLang();
+  // CoSRE cevabı (anatomy) arayüz dilinden bağımsız Türkçedir; TR kataloğu
+  // geç gelirse useCatalogs yeniden çizer.
+  const pageLang = useLang();
+  useCatalogs();
+  const uiLang = anatomy ? 'tr' : pageLang;
   const plain = ((ref ? [`// ${ref.path}:${ref.from}-${ref.to}`] : headerText ? [`// ${headerText}`] : []) as string[])
     .concat(gutter ? gutterLines(body).map(g => g.text) : body.map(l => codeLineMark(l).text)).join('\n');
   const res = resourceLabel(ref?.path, uiLang);

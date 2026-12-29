@@ -1,8 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { hasPinnableContext, pinLabelTR, legacyFromPinned } from './pinnedContext';
 import type { PageContext } from './types';
-
-vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.540 — pin yardımcıları: sabitlenebilirlik, çip etiketi, eski alan türetimi.
 describe('pinnedContext', () => {

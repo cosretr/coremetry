@@ -1,8 +1,6 @@
 // esRequests — v0.10.1878.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { esSurfaceText, esChange, esChangeIsSpike, esChangeText, fmtPerMin, fmtMs, fmtCount } from './esRequests';
-
-vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('esRequests', () => {
   it('surface labels read naturally', () => {

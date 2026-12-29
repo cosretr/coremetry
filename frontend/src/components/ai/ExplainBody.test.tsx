@@ -2,11 +2,9 @@
 // Karar satırı, Kanıt satırı, oluklu kod bloğu (satır numarası sütunu, hata
 // satırı vurgusu, dosya başlığı, mapper etiketi) gövdeden ÖNCE; stack çiti
 // yerinde ve katlı; akış sürerken anatomi yok.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ExplainBody } from './ExplainBody';
-
-vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const TEXT = [
   '**Hata ve Anlamı**',

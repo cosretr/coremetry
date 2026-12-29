@@ -24,7 +24,7 @@ describe('codeSourceRef', () => {
   // balonunun kod turu (CodeSourceFooter.test.tsx).
   it('"Kaynak:" satırı tek bileşenden (aynı fonksiyondan) çizilir', () => {
     const footer = readFileSync(resolve(__dirname, 'ai/CodeSourceFooter.tsx'), 'utf8');
-    expect(footer.match(/\{codeSourceRef\(code\)\}/g)?.length).toBe(1);
+    expect(footer.match(/\{codeSourceRef\(code, 'tr'\)\}/g)?.length).toBe(1);
     expect(footer).not.toMatch(/code\.branch \? ` · \$\{code\.branch\}` : ''/);
     // Sohbet balonunun kod turu aynı bileşeni çizer (kopya yok).
     const bubble = readFileSync(resolve(__dirname, 'ai/ChatBubble.tsx'), 'utf8');

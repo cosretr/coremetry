@@ -20,8 +20,6 @@ import { CosreRuleConfirm } from './CosreRuleConfirm';
 import { parseCosreRuleAction, type CosreRuleAction } from '@/lib/pageActions';
 import { ruleTextError, singleLine } from './cosreRules';
 
-vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
-
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; m.creates = []; });

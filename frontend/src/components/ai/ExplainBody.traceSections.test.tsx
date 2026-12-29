@@ -8,12 +8,10 @@
 // toparlamasından SONRAKİ hâl; model çıktısı değil): bağımlılıkta zaman aşımı
 // (kök = en yavaş bileşen), kök ≠ en yavaş bileşen, hata yok. Arşivdeki eski
 // biçim (Özet + Olası Neden'in ilk cümlesi şeritte) aynen çizilir.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { ExplainBody, type ExplainEvidence } from './ExplainBody';
-
-vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 /** Kartın görünen metni: blok öğeleri satır, madde "- " ile. */
 function cardText(text: string, evidence?: ExplainEvidence): string[] {
