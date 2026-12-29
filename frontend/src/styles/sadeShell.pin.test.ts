@@ -1,0 +1,40 @@
+// sadeShell.pin — yeni kabuğun CSS'i yalnız [data-sade-shell] altında yaşar: bayrak kapalıyken
+// hiçbir kural eşleşmez, klasik görünüm değişmez. Renk yalnız tema değişkeninden gelir.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const read = (f: string) => readFileSync(resolve(__dirname, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const HTML = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
+
+/** Üst düzey virgülle böl (:is(a, b) içindekiler hariç). */
+function splitSelectors(sel: string): string[] {
+  const out: string[] = [];
+  let depth = 0, cur = '';
+  for (const c of sel) {
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (c === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += c;
+  }
+  return [...out, cur.trim()];
+}
+
+describe.each(['sadeShell.css', 'sadeControls.css', 'sadeDetail.css', 'sadePages.css'])('%s', file => {
+  const CSS = read(file);
+  const selectors = [...CSS.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
+
+  it('her seçici [data-sade-shell] ile başlar', () => {
+    expect(selectors.length).toBeGreaterThan(10);
+    expect(selectors.filter(s => !s.startsWith('[data-sade-shell]'))).toEqual([]);
+  });
+
+  it('hex renk yok', () => {
+    expect(CSS).not.toMatch(/#[0-9a-f]{3,8}\b(?=[;\s,)])/i);
+  });
+});
+
+describe('açılış', () => {
+  it('öznitelik ilk boyamadan önce, yalnız bayrak ya da deneme açıkken yazılır', () => {
+    expect(HTML).toContain("if (on) document.documentElement.setAttribute('data-sade-shell', '')");
+  });
+});

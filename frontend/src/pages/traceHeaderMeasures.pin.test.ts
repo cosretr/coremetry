@@ -197,7 +197,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
     const keys = ['trace.hdr.duration', 'trace.hdr.critical', 'trace.hdr.spans', 'trace.hdr.start'].map(k => src.indexOf(`tr('${k}')`));
     for (const i of keys) expect(i).toBeGreaterThan(-1);
     for (let k = 1; k < keys.length; k++) expect(keys[k]).toBeGreaterThan(keys[k - 1]);
-    expect(src).toContain('<dl className="trace-measures"');
+    expect(src).toContain('<dl lang={lang} className="trace-measures"');
     expect(src).not.toMatch(/useQuery|api\./); // ek istek yok
   });
 

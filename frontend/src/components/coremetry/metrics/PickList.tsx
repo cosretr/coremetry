@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/shadcn/command';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { t, useLang } from '@/lib/i18n';
 
 export interface PickItem {
   value: string;
@@ -42,6 +43,7 @@ const FREE = '\u0000free';
 export function PickList({
   query, onQuery, items, loading, error, onPick, placeholder, label, heading, footer, allowFree, emptyText, className,
 }: PickListProps) {
+  const lang = useLang();
   const free = allowFree && query.trim() !== '' && !items.some(i => i.value === query.trim());
   return (
     <Command shouldFilter={false} loop label={label} className={cn('h-auto', className)}>
@@ -51,7 +53,7 @@ export function PickList({
           <CommandGroup>
             <CommandItem value={FREE} onSelect={() => onPick(query.trim())} className="font-mono text-xs">
               <span className="truncate">{query.trim()}</span>
-              <span className="ml-auto text-muted-foreground">↵ kullan</span>
+              <span className="ml-auto text-muted-foreground">↵ {t('mx.x.kbUse', lang)}</span>
             </CommandItem>
           </CommandGroup>
         )}
@@ -68,13 +70,13 @@ export function PickList({
           </CommandGroup>
         )}
         {!loading && !error && items.length === 0 && !free && (
-          <div className="px-3 py-4 text-center text-xs text-muted-foreground">{emptyText ?? 'Sonuç yok'}</div>
+          <div className="px-3 py-4 text-center text-xs text-muted-foreground">{emptyText ?? t('mx.x.noResult', lang)}</div>
         )}
       </CommandList>
       <div className="flex items-center gap-2 border-t px-3 py-1.5 text-xs text-muted-foreground" role="status">
-        {loading && <Loader2 className="size-3 animate-spin" aria-label="Aranıyor" />}
+        {loading && <Loader2 className="size-3 animate-spin" aria-label={t('mx.x.searchingAria', lang)} />}
         {error ? <span className="text-status-critical">{error}</span> : footer}
-        <span className="ml-auto"><kbd className="font-mono">↑↓</kbd> gez · <kbd className="font-mono">↵</kbd> seç</span>
+        <span className="ml-auto"><kbd className="font-mono">↑↓</kbd> {t('mx.x.kbMove', lang)} · <kbd className="font-mono">↵</kbd> {t('mx.x.kbPick', lang)}</span>
       </div>
     </Command>
   );

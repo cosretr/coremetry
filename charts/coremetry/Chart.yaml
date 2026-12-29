@@ -2,8 +2,8 @@ apiVersion: v2
 name: coremetry
 description: Enterprise OpenTelemetry APM — traces, metrics, logs, profiles on ClickHouse
 type: application
-version: 0.10.695
-appVersion: "0.10.695"
+version: 1.0.0
+appVersion: "1.0.0"
 home: https://github.com/cosretr/coremetry
 keywords:
   - apm

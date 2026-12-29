@@ -348,6 +348,10 @@ func (s *Store) getServiceMapAt(
 		traceIDs = append(traceIDs, id)
 	}
 	tr.Close()
+	// Yarıda kesilen sorgu boş liste gibi görünür; hata okunmazsa "servis yok" önbelleğe girer.
+	if err := tr.Err(); err != nil {
+		return nil, err
+	}
 	if len(traceIDs) == 0 {
 		// Non-nil empty slices — Go marshals a nil []T as JSON null,
 		// which makes the SPA's `for (const n of data.nodes)` blow up

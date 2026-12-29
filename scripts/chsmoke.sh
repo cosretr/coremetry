@@ -34,7 +34,7 @@ case "${1:-}" in
     run_tests
     ;;
   changed)
-    base="$(git describe --tags --abbrev=0 --match 'v0.10.*' HEAD 2>/dev/null)" || exit 0 # taban yok → koş
+    base="$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null)" || exit 0 # taban yok → koş
     # Önce değişkene: `| grep -q` erken kapanınca pipefail SIGPIPE'ı hata sayar.
     files="$(git diff --name-only "$base"; git ls-files --others --exclude-standard)"
     echo "$base"

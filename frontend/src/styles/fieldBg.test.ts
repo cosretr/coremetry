@@ -70,10 +70,11 @@ describe('--field-bg her temada tanımlı', () => {
     expect(decl(SIDEBAR, '--field-bg')).toBe('var(--bg2)');
   });
 
-  // v0.10.1849 — tanım sayısı kayıttan: tema başına bir + redhat koyu ray remap'i.
+  // Tanım sayısı kayıttan: tema başına bir (Coremetry + Legacy ortak blok = bir) + redhat ve
+  // legacy koyu ray remap'leri.
   it('--field-bg yalnız tema bloklarında tanımlanır (tema başına + ray, renk literali yok)', () => {
     const defs = [...CSS.matchAll(/--field-bg\s*:\s*([^;]+);/g)].map(m => m[1].trim());
-    expect(defs).toHaveLength(THEME_IDS.length + 1);
+    expect(defs).toHaveLength(THEME_IDS.length - 1 + 2);
     for (const v of defs) expect(v).toMatch(/^var\(--bg[12]\)$/);
   });
 });

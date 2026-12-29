@@ -84,11 +84,10 @@ describe('redhat zinc paleti', () => {
     expect(ratio(tok('--border-strong')!, b1)).toBeGreaterThanOrEqual(3);
   });
 
-  it('meta theme-color + açılış betiği redhat zeminini izliyor', () => {
+  it('açılış betiği redhat zeminini izliyor', () => {
     // v0.10.1847 — harita lib/themeRegistry.ts'te; index.html betiğine render'da yazılır.
     expect(THEME_COLOR.redhat).toBe(tok('--bg0'));
     const html = renderDefaultTheme(readFileSync(resolve(__dirname, '../../index.html'), 'utf8'));
     expect(html).toContain(`redhat: '${tok('--bg0')}'`);
-    expect(html).toContain(`<meta name="theme-color" content="${tok('--bg0')}" />`);
   });
 });

@@ -14,6 +14,7 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import { useUrlPage } from '@/lib/useUrlPage';
 import type { Service, SpanAgg } from '@/lib/types';
 import { serviceHref } from '@/lib/serviceHref';
+import { useSadeShell } from '@/lib/useSadeShell';
 import { ListPage } from '@/components/coremetry/ListPage';
 import { Pager } from '@/components/Pager';
 import { useServicesPage, PAGE_SIZE } from './services/useServicesPage';
@@ -22,6 +23,7 @@ import { ServiceRow, type SparkAgg } from './services/ServiceRow';
 
 export default function ServicesPage() {
   const tn = useT();
+  const sade = useSadeShell();
   const navigate = useNavigate();
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
   // Topbar ortam seçicisi; sunucuda deploy_env koşulu (sayfalama doğru kalır).
@@ -128,7 +130,7 @@ export default function ServicesPage() {
                 <ServiceRow key={s.name} s={s} i={i} tableNav={tableNav}
                   pinned={p.pinned.has(s.name)} togglePin={p.togglePin} prefetchService={p.prefetchService}
                   href={serviceHref(s.name, { range })} onOpen={() => goToService(s.name)}
-                  rt={runtimes?.[s.name]} rm={redMetric[s.name]}
+                  rt={runtimes?.[s.name]} langIcon={sade} rm={redMetric[s.name]}
                   spanSpark={sparklines[s.name] ?? []} metricSpark={redSpark[s.name]}
                   namespace={namespace} showDelta={p.showDelta} sparkClick={sparkClick}
                   cellProps={dt.cellProps} Mid={MiddleEllipsis}

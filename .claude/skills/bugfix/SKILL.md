@@ -1,13 +1,13 @@
 ---
 name: bugfix
-description: 'Operator-observed product bug → repro → root cause → minimal fix + regression test → own v0.10.X+1. WHEN: operator reports a defect in the running product. WHEN NOT: your own build/type/lint/test errors, "why does X" questions.'
+description: 'Operator-observed product bug → repro → root cause → minimal fix + regression test → own v1.0.X+1. WHEN: operator reports a defect in the running product. WHEN NOT: your own build/type/lint/test errors, "why does X" questions.'
 ---
 
 # /bugfix — production bug → fix → release
 
 Bug reports interrupt feature work. The workflow per `CLAUDE.md`:
 
-> Bug reports: investigate root cause, write the fix as v0.10.X+1
+> Bug reports: investigate root cause, write the fix as v1.0.X+1
 > *immediately* after the prior release rather than batching.
 
 This skill enforces that discipline: investigate first, fix once
@@ -143,13 +143,13 @@ Investigate more.
   variables, don't reorganise imports.
 - Add a brief code comment if the fix is non-obvious. Reference
   the version that introduced or surfaced the issue if you can
-  trace it: `(v0.10.X — operator-reported: …)`.
+  trace it: `(v1.0.X — operator-reported: …)`.
 - Type-check + build before considering the fix done.
 
 ### 4a. Regression test — bug-fix releases ship with one (v0.5.447)
 
 CLAUDE.md "Ship checklist" item 11: every
-`v0.10.X — bug-fix` release ships with a Go test that fails on
+`v1.0.X — bug-fix` release ships with a Go test that fails on
 re-regression. This catches future copy-paste-induced
 re-occurrences of the SAME class of bug.
 
@@ -232,7 +232,7 @@ the bug; the release confirmation already covered that.
   binding (`go test ./...` is a release gate since v0.5.447) —
   extract the pure seam and pin the bug class. Back-filling tests
   for untouched code you read on the way is scope creep.
-- **Don't blame past code.** "v0.10.X introduced this" in the body
+- **Don't blame past code.** "v1.0.X introduced this" in the body
   is fine; "the previous developer should have…" isn't.
 - **Don't over-explain the conversation.** The commit message is
   for future operators reading `git log`. Keep it terse.

@@ -316,14 +316,7 @@ export default function ServiceMapPage() {
               input manually. */}
           {focus && (
             <EntityLink to={{ kind: 'service', name: focus, opts: { range } }}
-                  className="sec"
-                  style={{
-                    fontSize: 12, padding: '3px 10px',
-                    textDecoration: 'none',
-                    color: 'var(--text)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 6,
-                  }}>
+                  className="sec topo-golink">
               {tf('smap.detailLink', lang, { svc: focus })}
             </EntityLink>
           )}
@@ -336,15 +329,8 @@ export default function ServiceMapPage() {
               (v0.9.307). */}
           {focus && (
             <Link to={`/endpoints?service=${encodeURIComponent(focus)}&range=${encodeURIComponent(encodeRange(range))}`}
-                  className="sec"
-                  title={tn('smap.endpointsTitle')}
-                  style={{
-                    fontSize: 12, padding: '3px 10px',
-                    textDecoration: 'none',
-                    color: 'var(--text)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 6,
-                  }}>
+                  className="sec topo-golink"
+                  title={tn('smap.endpointsTitle')}>
               {tf('smap.endpointsLink', lang, { svc: focus })}
             </Link>
           )}
@@ -379,7 +365,7 @@ export default function ServiceMapPage() {
           {/* Overview cap (v0.8.215) — bound the graph to the heaviest N
               services so a 1000s-service prod map renders readably instead of
               a hairball. Server-side prune; "Top" = no cap (full sampled graph). */}
-          <span style={{ fontSize: 12, color: 'var(--text2)' }}>{tn('exploreP.zone.show')}</span>
+          <span style={{ fontSize: 12, color: 'var(--text2)' }}>{tn('smap.show')}</span>
           <select value={topN}
                   onChange={e => setTopN(Number(e.target.value))}
                   style={{ fontSize: 12 }}
@@ -512,6 +498,7 @@ export default function ServiceMapPage() {
             hoverNode={hoverNode}
             onHoverNode={setHoverNode}
             onSelectNode={selectNode}
+            pinnedNode={nodeParam || null} // karar 10b: çekmece açıkken yol ayrılmış kalır
           />
         )}
 

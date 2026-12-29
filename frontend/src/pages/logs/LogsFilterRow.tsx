@@ -27,7 +27,7 @@ import { TeamPicker } from '@/components/TeamPicker';
 import { compileSearch, keepPinned, type LogFilter } from '@/lib/logFilters';
 import type { LogsUrlFilter } from '@/lib/logsUrl';
 import { isSameTeam } from '@/lib/logsTeam';
-import { t as tl, useLang, useT } from '@/lib/i18n';
+import { t as tl, tf, useLang, useT } from '@/lib/i18n';
 import { logFilterToPart, logsChipSource, partToLogFilter } from './logsChips';
 
 export interface LogsFilterRowProps {
@@ -112,22 +112,22 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
   return (
     <>
     {any && (
-    <div ref={groupRef} role="group" aria-label="Etkin süzgeçler" className="ld-frow" onKeyDown={onKeyDown}>
+    <div ref={groupRef} role="group" aria-label={tl('logs.x.activeFilters', lang)} className="ld-frow" onKeyDown={onKeyDown}>
         <>
           {p.scope && (
             <span className={CHIP} data-testid="logs-scope-chip"
               title={p.scope.team ? `users.team (${p.scope.team}) → katalogda sahip olunan servisler` : 'katalogda sahip olunan servisler'}>
               {p.scope.mode === 'mine' ? (
                 <>
-                  <span>Kapsam: Servislerim ({p.scope.count})</span>
+                  <span>{tf('logs.x.scopeMineN', lang, { n: p.scope.count })}</span>
                   <Button variant="ghost" size="xs" data-testid="logs-scope-all" onClick={p.scope.onAll}
-                    title="Kapsamı kaldır: tüm servislerde ara (pencereyle sınırlı)">Tüm servisler</Button>
+                    title={tl('logs.x.scopeAllTitle', lang)}>{tl('logs.x.allSvcs', lang)}</Button>
                 </>
               ) : (
                 <>
-                  <span>Kapsam: tüm servisler</span>
+                  <span>{tl('logs.x.scopeAll', lang)}</span>
                   <Button variant="ghost" size="xs" data-testid="logs-scope-mine" onClick={p.scope.onMine}
-                    title="Yalnız kendi servislerin">Servislerim ({p.scope.count})</Button>
+                    title={tl('logs.x.onlyMine', lang)}>{tf('logs.x.myServicesN', lang, { n: p.scope.count })}</Button>
                 </>
               )}
             </span>
@@ -146,11 +146,11 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
           {/* v0.10.1071 — desen süzgeci ÇİP: sunucu dedektörün yüklemini uygular. */}
           {filter.pattern && (
             <span className={CHIP} data-testid="logs-pattern-chip">
-              <span>desen:</span>
-              <code title="Küratörlü log deseni — dedektörün eşleşme yüklemi sunucuda uygulanır">{filter.pattern}</code>
+              <span>{tl('logs.x.patternChip', lang)}</span>
+              <code title={tl('logs.x.patternTitle', lang)}>{filter.pattern}</code>
               <Button variant="ghost" size="xs" onClick={p.onClearPattern}
-                aria-label={`Desen süzgecini kaldır: ${filter.pattern}`}
-                title="Desen süzgecini kaldır (arama metni ve diğer süzgeçler kalır)">×</Button>
+                aria-label={tf('logs.x.patternRemoveN', lang, { p: filter.pattern })}
+                title={tl('logs.x.patternRemove', lang)}>×</Button>
             </span>
           )}
           {/* v0.10.1477 — takım süzgeci ÇİP: "Değiştir" TeamPicker'ı açar. */}
@@ -190,8 +190,8 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
         <>
           {unpinned > 0 && (
             <Button variant="ghost" size="xs" onClick={clearAll}
-              title="Sabit olmayan alan süzgeçlerini kaldır (sabit haplar ve serbest metin kalır)">
-              Tümünü temizle
+              title={tl('logs.x.clearTitle', lang)}>
+              {tl('logs.x.clearAll', lang)}
             </Button>
           )}
           {suggestTeam && (
@@ -215,7 +215,7 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
               <PopoverContent align="end" aria-label={tr('logs.dv.appliedSearch')} className="grid w-[420px] gap-1.5 break-all">
                 <div className="ld-kql-head">
                   <span>{tr('logs.dv.appliedSearch')}</span>
-                  <CopyButton value={compiledSearch} title="Arama cümlesini kopyala (KQL/Lucene alt kümesi)" />
+                  <CopyButton value={compiledSearch} title={tl('logs.x.copySearch', lang)} />
                 </div>
                 <code title={compiledSearch}>{compiledSearch}</code>
               </PopoverContent>

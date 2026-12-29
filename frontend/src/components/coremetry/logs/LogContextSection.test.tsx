@@ -21,6 +21,7 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 import { LogContextSection, CONTEXT_RUNGS } from './LogContextSection';
+import { setUserLang } from '@/lib/i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const TS = 1759494800000000000;
@@ -43,6 +44,9 @@ function mount(onOpenRow = vi.fn()) {
   return onOpenRow;
 }
 const btn = (text: string) => [...host!.querySelectorAll('button')].find(b => b.textContent?.includes(text)) as HTMLButtonElement | undefined;
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('LogContextSection', () => {
   it('kapalı başlar: istek yok', () => {

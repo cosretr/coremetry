@@ -13,7 +13,7 @@ import { IconButton } from '@/components/ui/IconButton';
 // (v0.9.163, varyant B) ve .cm-ai-spark çizim animasyonu kaldırıldı.
 export function AiMark({ size = 26 }: { size?: number }) {
   return (
-    <img src="/favicon.svg" width={size} height={size} alt="" aria-hidden="true" draggable={false}
+    <img className="cm-ai-mark" src="/favicon.svg" width={size} height={size} alt="" aria-hidden="true" draggable={false}
       style={{ display: 'block', width: size, height: size }} />
   );
 }
@@ -36,10 +36,8 @@ export function CopilotFab({ criticalOpen, onClick }: { criticalOpen: number; on
       style={{
         position: 'fixed', right: 18, bottom: 18, zIndex: 'var(--z-fab)',
         width: 48, height: 48, borderRadius: 24,
-        background: 'linear-gradient(135deg, var(--accent-soft), var(--bg1))',
-        border: '1px solid var(--accent2)',
         display: 'grid', placeItems: 'center',
-        cursor: 'pointer', boxShadow: '0 2px 14px rgba(0,0,0,0.3)',
+        cursor: 'pointer',
       }}
       icon={<>
         <AiMark size={26} />

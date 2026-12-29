@@ -1,13 +1,13 @@
 ---
 name: release
-description: 'Cut a v0.10.X release: tag from git, scripts/gate.sh + make audit, explicit git add, commit, tag, push, background make image; ship checklist. WHEN: operator asks to release/ship/tag. WHEN NOT: a bare commit without tag.'
+description: 'Cut a v1.0.X release: tag from git, scripts/gate.sh + make audit, explicit git add, commit, tag, push, background make image; ship checklist. WHEN: operator asks to release/ship/tag. WHEN NOT: a bare commit without tag.'
 ---
 
 # /release — ship a Coremetry change
 
 Use this skill to turn the current working-tree state into a shipped
 Coremetry release. Follows the conventions in `CLAUDE.md` —
-small frequent commits, monotonic v0.10.X tags, push, background
+small frequent commits, monotonic v1.0.X tags, push, background
 rebuild.
 
 ## Args
@@ -36,11 +36,11 @@ operator may want them.
 ### 2. Determine the next version
 
 ```
-git tag --sort=-v:refname | grep -E '^v0\.10\.[0-9]+$' | head -1
+git tag --sort=-v:refname | grep -E '^v1\.0\.[0-9]+$' | head -1
 ```
 
-Increment the patch component by 1. Example: previous tag `v0.10.932`
-→ next is `v0.10.933`. The series is monotonic; never re-use a tag —
+Increment the patch component by 1. Example: previous tag `v1.0.3`
+→ next is `v1.0.4`. The series is monotonic; never re-use a tag —
 and a gap (a skipped number) is fine, re-using one is not.
 
 ### 3. Type-check, lint, unit tests, build — the gate
@@ -66,7 +66,7 @@ silently. The operator decides whether to fix-forward or abort.
 
 Run after the build gate. The regression-test discipline
 (CLAUDE.md "Ship checklist" item 11) ships a test per
-`v0.10.X — bug-fix` release, so the suite grows over time and
+`v1.0.X — bug-fix` release, so the suite grows over time and
 catches recurrence of historical bug classes.
 
 - Exit non-zero: STOP. Surface the failing test name to the
@@ -114,13 +114,13 @@ user via `git diff --cached --stat`.
 Format per CLAUDE.md exactly, using a HEREDOC so newlines preserve:
 
 ```
-v0.10.X — <short title, max 70 chars>
+v1.0.X — <short title, max 70 chars>
 
 <body — what changed and why; wrap at 72 chars. If this is a
 bug fix, start the body with "Operator-reported: <one-line
 description of the original report>". Include the root cause
 when it's non-obvious. Keep the body tight — 3-12 lines is
-typical for v0.10.X commits.>
+typical for v1.0.X commits.>
 
 <the signature line the session provides, model name included — CLAUDE.md "Commit format">
 ```
@@ -137,9 +137,9 @@ git commit -m "$(cat <<'EOF'
 ... message from step 5 ...
 EOF
 )"
-git tag -a v0.10.X -m "v0.10.X — <short title>"
+git tag -a v1.0.X -m "v1.0.X — <short title>"
 git push origin main
-git push origin v0.10.X
+git push origin v1.0.X
 ```
 
 Tag annotation message can be just the title — the full body lives
@@ -176,7 +176,7 @@ that rebuild is running. No multi-paragraph summary — the diff is
 visible in the commit, the operator knows what they shipped.
 
 Example confirmation:
-> v0.10.933 commit/push tamam, rebuild arkada. <release title>
+> v1.0.4 commit/push tamam, rebuild arkada. <release title>
 
 ## Common pitfalls
 
@@ -186,13 +186,13 @@ Example confirmation:
 - **Don't push --force.** Ever. Even on a tag.
 - **Don't skip the type-check / build.** A red build that ships
   breaks the rebuild cycle and the operator has to revert.
-- **Don't re-use a tag.** If `v0.10.X` exists, the next is X+1, even
+- **Don't re-use a tag.** If `v1.0.X` exists, the next is X+1, even
   if X was a no-op or got reverted.
 - **Don't combine unrelated changes.** If the working tree has two
   logical units of work, do two separate releases — the small
   commit cadence is the workflow.
 - **Bug fix commits go IMMEDIATELY.** Don't batch a bug fix into a
-  feature commit — ship the bug fix as its own v0.10.X+1 right after
+  feature commit — ship the bug fix as its own v1.0.X+1 right after
   the prior release.
 - **Don't `make image` while another rebuild is in flight.**
   BuildKit serialises layer cache; concurrent rebuilds fight and

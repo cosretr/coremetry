@@ -300,7 +300,7 @@ export function TopologyFlowGraph({
   const [hoverEdgeAt, setHoverEdgeAt] = useState<{ key: string; scope: string } | null>(null);
   const [pinnedEdge, setPinnedEdge] = useState<string | null>(null);
   useEffect(() => { setPinnedEdge(null); setHoverEdgeAt(null); }, [focus]);
-  const pinNode = focusMode && pinnedNode && neighbours.has(pinnedNode) ? pinnedNode : null;
+  const pinNode = pinnedNode && neighbours.has(pinnedNode) ? pinnedNode : null;
 
   // ── Katmanlı + namespace şeritli yerleşim ───────────────────────────
   // v0.10.1261 (operatör 2026-10-17: "aynı sütunda birbirini çağıran

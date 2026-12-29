@@ -1,0 +1,80 @@
+/* sadeControls.css — sade tema dilim 3: ortak düğme, segment, sekme, çip, alan ve menüler
+   (docs/frontend/sade-tema-audit.md §7; ölçüler mockup'un hesaplanmış stilinden).
+   Her kural [data-sade-shell] altında (sadeShell.pin). Yöntem: rengi ve köşeyi EZMEK yerine bileşenin
+   ÜSTÜNDE token'ı yeniden bağlar; klasik kural ve yardımcı sınıf aynı kalır, sayfanın kendi sınıfı
+   (ör. bitişik düğme grubu köşesi, kırmızı yazı) kazanmaya devam eder. */
+
+/* ── düğmeler ── ikincil: nötr çerçeve · ana: --pri · basılı: nötr dolgu · hepsi hap */
+[data-sade-shell] :is(button, a):is([data-variant][data-size]:not([data-slot="toggle-group-item"]), .sec, .danger, .ghost, .ghost-danger, .accent),
+[data-sade-shell] button:not([data-slot]):is(:not([class]), [class="sm"], [class="xs"], [class="lg"]) {
+  --radius: 18px; --radius-sm: 18px; --radius-xs: 18px;
+}
+[data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec),
+[data-sade-shell] .btn-icon.ib-sec,
+[data-sade-shell] .fsel-btn {
+  --accent-bg: transparent; --accent2: var(--text); --accent-border: var(--border-control);
+}
+[data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):hover:not(:disabled) {
+  --accent-bg: var(--bg2); --accent2: var(--text); border-color: var(--border-strong);
+}
+[data-sade-shell] :is(button, a)[data-variant="secondary"][data-size] { box-shadow: inset 0 0 0 1px var(--border-control); }
+/* Ana düğmenin mavi gölgesi yok. */
+[data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:not([data-slot="toggle-group-item"]) { --accent-border: transparent; }
+/* Basılı / açık: dolu siyah yalnız ana eylemde kalır. */
+[data-sade-shell] :is(button, a)[data-variant][data-size][aria-pressed="true"]:not([data-slot="toggle-group-item"]) {
+  --primary: var(--bg3); --primary-foreground: var(--text); border-color: var(--border-strong);
+}
+[data-sade-shell] :is(button.sec, button.ghost).is-active {
+  --accent: var(--bg3); --accent-hover: var(--bg3); --on-accent: var(--text); border-color: var(--border-strong);
+}
+/* Tonlu mavi 'accent' düğmesi: nötr dolgu (mavi yalnız bağlantı ve odakta). */
+[data-sade-shell] :is(button, a).accent:not([data-variant]) { --accent-bg: var(--bg3); --accent2: var(--text); border-color: var(--border-strong); }
+/* Aç/kapa süzgeci ("Errors only", "Live tail"): alanlarla aynı köşe, basılıyken nötr dolgu. */
+[data-sade-shell] [data-slot="toggle"] { --radius: 10px; --radius-sm: 10px; --radius-lg: 10px; --input: var(--border-control); }
+[data-sade-shell] [data-slot="toggle"][data-state="on"] { --primary: var(--bg3); --primary-foreground: var(--text); }
+/* Boy: yalnız çağıranın değiştirmediği standart basamak (.h-8) büyür. */
+[data-sade-shell] :is(button, a)[data-variant][data-size].h-8:not([data-slot="toggle-group-item"]) { height: 34px; }
+[data-sade-shell] .btn-icon.ib-sec { --radius-sm: 50%; }
+[data-sade-shell] .fsel-btn { --radius-sm: 10px; }
+
+/* Üst çubuktaki seçiciler (Cluster) hap: kabukla aynı. */
+[data-sade-shell] #topbar select:not(.rp-select) { height: 40px; padding-left: 14px; border: 1px solid transparent; border-radius: 20px; font-size: 14px; font-weight: 500; }
+/* ── segment ── nötr ray, beyaz seçim (iki atom aynı görünür) */
+[data-sade-shell] [role="radiogroup"]:is([data-slot="toggle-group"], .segmented) {
+  --secondary: var(--bg3); --radius-lg: 19px; --radius: 15px; --radius-sm: 19px; --bg2: var(--bg3);
+  border: 0; overflow: visible;
+}
+[data-sade-shell] [role="radiogroup"].segmented { padding: 3px; }
+[data-sade-shell] [role="radiogroup"]:is([data-slot="toggle-group"], .segmented) > button { border: 0; border-radius: 15px; }
+[data-sade-shell] [role="radiogroup"].segmented > button { padding: 3px 13px; }
+[data-sade-shell] [role="radiogroup"].segmented.sg-sm > button { padding: 1px 9px; }
+[data-sade-shell] [role="radiogroup"]:is([data-slot="toggle-group"], .segmented) > button[aria-checked="true"] {
+  background: var(--bg1); color: var(--text); font-weight: 600;
+}
+
+/* ── sekme ── --tab alt çizgisi, etiket yazı rengi */
+[data-sade-shell] .tab-strip { gap: 18px; }
+[data-sade-shell] .tab-strip > button { padding: 9px 2px; font-size: 14px; font-weight: 400; border-bottom-width: 3px; }
+[data-sade-shell] .tab-strip > button.active { color: var(--text); font-weight: 600; border-bottom-color: var(--tab); }
+[data-sade-shell] [data-slot="tabs-list"][data-variant="default"] { --muted: var(--bg3); --radius-lg: 19px; }
+[data-sade-shell] [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { --radius: 15px; }
+
+/* ── çip ── köşe 9, nötr; seçili nötr dolgu + koyu kenar */
+[data-sade-shell] .btn-chip:not(.ch-pill) { border-radius: 9px; }
+[data-sade-shell] .btn-chip.active { --accent2: var(--text); --accent-bg: var(--bg3); --accent-border: var(--border-strong); --accent: var(--border-strong); }
+
+[data-sade-shell] .facet { padding: 5px 11px; border-radius: 9px; font-size: 13px; }
+[data-sade-shell] .facet.on { background: var(--bg3); border-color: var(--border-strong); color: var(--text); font-weight: 600; }
+
+/* ── alanlar ── 10 px köşe, belirgin kenar */
+[data-sade-shell] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"], [data-slot="select-trigger"]) { --radius: 10px; --input: var(--border-control); }
+[data-sade-shell] :is(input, select, textarea):where(:not([data-slot], [type="checkbox"], [type="radio"], [type="range"], [type="color"])) { --radius-sm: 10px; }
+[data-sade-shell] :is(input, select, textarea):where(:not([data-slot], [type="checkbox"], [type="radio"], [type="range"], [type="color"], :focus, [aria-invalid="true"])) { border-color: var(--border-control); }
+
+/* ── menü ve açılır yüzey ── */
+[data-sade-shell] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="select-content"], .ui-popover, .dt-menu-pop, .cb-list, .pick-pop, .fsel-panel) {
+  --radius: 14px; border-radius: 14px;
+}
+[data-sade-shell] :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="context-menu-item"], [data-slot="select-item"], .menuitem, .pick-opt, .fsel-row) { border-radius: 9px; }
+[data-sade-shell] :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], .modal-dialog) { border-radius: 20px; }
+[data-sade-shell] [role="menu"] a:not(.mi-danger) { color: var(--text); }

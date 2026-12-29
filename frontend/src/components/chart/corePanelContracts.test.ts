@@ -588,7 +588,9 @@ describe('CorePanel tooltip pin (v0.9.792)', () => {
     expect(src).toMatch(/applyPinStyle\(tt\)/);
     expect(src).toMatch(/clearPinStyle\(ttRef\.current, 'display'\)/);
     // İpucu: note satırıyla aynı token'lar, tooltip'in ALTINDA.
-    expect(src).toMatch(/Shift\+tık: sabitle/);
+    // Metin katalogda: kaynak anahtarı okur, TR değeri katalogda aynen.
+    expect(src).toContain("t('mx.x.pinTip', lang)");
+    expect(readFileSync(resolve(__dirname, '../../lib/i18n.tr.ts'), 'utf8')).toContain('Shift+tık: sabitle');
     expect(src).toMatch(/color:var\(--text3\);font-size:10px/);
     expect(src).toMatch(/\.join\(''\) \+ \(embedded \? '' : PIN_TIP_HTML\);/ /* v0.10.1921: gömülü panelde ipucu yok */);
   });
@@ -865,7 +867,7 @@ describe('CorePanel vurgu kanalı SİLİNDİ (v0.9.799)', () => {
 
   it('renk yine TEK saf çekirdekten — üç okuma yeri de seriesRoleColor', () => {
     expect(src).toMatch(
-      /import \{ seriesRoleColor, type SeriesRole \} from '@\/lib\/chart\/seriesRole'/);
+      /import \{ panelSeriesColors, seriesRoleColor, type SeriesRole \} from '@\/lib\/chart\/seriesRole'/);
     // Üç çağrı: config lineColor + tooltip satırı + lejant swatch'ı.
     // v0.10.290 — üçüncü okuma yeri (lejant swatch'ı) PanelLegend.tsx'te.
     expect((src.match(/seriesRoleColor\(/g) ?? []).length).toBe(2);

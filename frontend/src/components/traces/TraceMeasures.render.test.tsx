@@ -49,7 +49,7 @@ describe('TraceMeasures', () => {
   it('dört ölçü bu sırayla, TR etiketler; sayı + küçük birim', () => {
     const dl = mount();
     expect(dl.getAttribute('aria-label')).toBe('Trace ölçüleri');
-    expect([...dl.querySelectorAll('dt')].map(d => d.textContent)).toEqual(['SÜRE', 'KRİTİK YOL', 'SPAN', 'BAŞLANGIÇ']);
+    expect([...dl.querySelectorAll('dt')].map(d => d.textContent)).toEqual(['Süre', 'Kritik yol', 'Span', 'Başlangıç']);
     const dd = [...dl.querySelectorAll('dd')] as HTMLElement[];
     expect(dd.map(d => d.textContent)).toEqual(['25 ms', '5.26 ms', // v0.10.2484 — 3 anlamlı hane (lib/format/duration)
  '4 · 2 servis', tsLong(1_760_000_000_000_000_000)]);

@@ -1,8 +1,8 @@
 // theme.ts — v0.10.1177: tema seçimi (üst çubuk ThemeToggle + kullanıcı menüsü ortak).
 // v0.10.1847 — tüm haritalar tema kaydından (lib/themeRegistry.ts) türer.
-import { setRaw } from '@/lib/storage';
-import { DEFAULT_THEME, type Theme } from '@/lib/themeDefault';
-import { THEME_IDS, THEME_REGISTRY, byTheme, isThemeId, themeEntry, type ThemeScheme } from '@/lib/themeRegistry';
+import { getRaw, setRaw } from '@/lib/storage';
+import { CLASSIC_DEFAULT_THEME, DEFAULT_THEME, type Theme } from '@/lib/themeDefault';
+import { SYSTEM_THEMES, THEME_IDS, THEME_REGISTRY, byTheme, isSadeTheme, isThemeId, themeEntry, type ThemeScheme } from '@/lib/themeRegistry';
 
 // v0.10.1610 (shadcn Faz 1 R3) — tema OKUMANIN tek yeri burası: chartFmt,
 // dataFrame ve gelecek okuyucular currentTheme()/isLightTheme() kullanır;
@@ -56,25 +56,86 @@ export function themeScopeAttrs(t: Theme): { 'data-theme': Theme; 'data-scheme':
   return { 'data-theme': t, 'data-scheme': themeScheme(t) };
 }
 
+// ── Sade temalar: bayrak ve "Sistemle aynı" ────────────────────
+// Kural index.html açılış betiğiyle AYNI (themeColor.test ikisini de sınar).
+const SADE_KEY = 'coremetry-sade';         // ui.sadeShell aynası (açılışta oturum gövdesi henüz yok)
+const SADE_TRY_KEY = 'coremetry-sade-try'; // yalnız bu tarayıcıda deneme
+
+/** Kayıtlı tercih: bir tema ya da "Sistemle aynı". */
+export const SYSTEM_PREF = 'system';
+export type ThemePref = Theme | typeof SYSTEM_PREF;
+
+/** Sade temalar sunulur mu: kurulum bayrağı (varsayılan açık, yalnız '0' kapatır) ya da bu tarayıcıdaki deneme. */
+export const sadeOn = (): boolean => getRaw(SADE_KEY) !== '0' || sadeTryOn();
+export const sadeTryOn = (): boolean => getRaw(SADE_TRY_KEY) === '1';
+
+const systemDark = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-color-scheme: dark)') : null);
+
+/** Kayıtlı tercih, yoksa varsayılan; bayrak kapalıyken sade tema (ve "Sistemle aynı") yok sayılır ama silinmez. */
+export function themePref(): ThemePref {
+  const raw = getRaw(STORAGE_KEY);
+  if (raw === SYSTEM_PREF && sadeOn()) return SYSTEM_PREF;
+  const t = readTheme(raw);
+  return isSadeTheme(t) && !sadeOn() ? CLASSIC_DEFAULT_THEME : t;
+}
+
+export const resolveTheme = (p: ThemePref): Theme =>
+  p === SYSTEM_PREF ? SYSTEM_THEMES[systemDark()?.matches ? 'dark' : 'light'] : p;
+
+const sadeSubs = new Set<() => void>();
+/** Bayrak / deneme değişimini dinler (useSadeShell). */
+export function subscribeSade(cb: () => void): () => void {
+  sadeSubs.add(cb);
+  return () => { sadeSubs.delete(cb); };
+}
+
 function setThemeOnRoot(t: Theme): void {
   const el = document.documentElement;
   el.setAttribute('data-theme', t);
   el.setAttribute('data-scheme', themeScheme(t));
   syncThemeColor(t);
-  setRaw(STORAGE_KEY, t);
 }
 
 /** v0.10.1182 — seçilen temayı doğrudan uygular (kullanıcı menüsünün yan menüsü). */
 export const THEMES: readonly Theme[] = THEME_IDS;
-export function applyTheme(t: Theme): void {
-  setThemeOnRoot(t);
+export function applyTheme(p: ThemePref): void {
+  setRaw(STORAGE_KEY, p);
+  setThemeOnRoot(resolveTheme(p));
+}
+
+/** Oturum gövdesindeki bayrağı aynalar; durum değiştiyse temayı kayıtlı tercihe eşitler. */
+export function syncSadeFlag(on: boolean): void { changeSade(SADE_KEY, on); }
+/** "Yalnız bu tarayıcıda dene" (Ayarlar › Branding). */
+export function setSadeTry(on: boolean): void { changeSade(SADE_TRY_KEY, on); }
+function changeSade(key: string, on: boolean): void {
+  const before = sadeOn();
+  if (getRaw(key) !== (on ? '1' : '0')) setRaw(key, on ? '1' : '0');
+  if (sadeOn() === before) return;
+  setThemeOnRoot(resolveTheme(themePref()));
+  // Yeni kabuğun bütün kuralları bu özniteliğe bağlı (styles/sadeShell.css); açılışta index.html yazar.
+  document.documentElement.toggleAttribute('data-sade-shell', sadeOn());
+  sadeSubs.forEach(cb => cb());
+}
+
+/** "Sistemle aynı" seçiliyken işletim sistemi açık/koyu değişimini izler; temizleyici döner. */
+export function watchSystemTheme(): () => void {
+  const mq = systemDark();
+  const on = () => { if (themePref() === SYSTEM_PREF) setThemeOnRoot(resolveTheme(SYSTEM_PREF)); };
+  mq?.addEventListener('change', on);
+  return () => mq?.removeEventListener('change', on);
 }
 
 /** v0.10.1849 — seçici grup başlıkları (themes-proposal §1: "Açık" / "Koyu"). */
 export const SCHEME_LABEL: Record<ThemeScheme, string> = { light: 'Açık', dark: 'Koyu' };
 
-/** v0.10.1849 — seçici grupları (önce Açık, sonra Koyu), grup içi kayıt sırası.
- *  Üst şerit listesi (coremetry/ThemeMenu) ve kullanıcı menüsü (Sidebar) ortak.
- *  Döngü (cycleTheme / THEME_NEXT) kalktı: düğme listeyi açar. */
-export const THEME_GROUPS: readonly { scheme: ThemeScheme; themes: readonly Theme[] }[] = (['light', 'dark'] as const)
-  .map(scheme => ({ scheme, themes: THEME_REGISTRY.filter(e => e.scheme === scheme).map(e => e.id) }));
+/** Seçicide sunulan temalar (bayrak kapalıyken sade temalar yok). */
+export const offeredThemes = (sade = sadeOn()): readonly Theme[] =>
+  THEME_REGISTRY.filter(e => sade || !e.sade).map(e => e.id);
+
+/** v0.10.1849 — seçici grupları (önce Açık, sonra Koyu); grup içinde sade temalar önde,
+ *  sonra kayıt sırası. Üst şerit listesi (coremetry/ThemeMenu) ve kullanıcı menüsü ortak. */
+export function themeGroups(sade = sadeOn()): readonly { scheme: ThemeScheme; themes: readonly Theme[] }[] {
+  const list = [...offeredThemes(sade)].sort((a, b) => Number(isSadeTheme(b)) - Number(isSadeTheme(a)));
+  return (['light', 'dark'] as const).map(scheme => ({ scheme, themes: list.filter(t => themeScheme(t) === scheme) }));
+}

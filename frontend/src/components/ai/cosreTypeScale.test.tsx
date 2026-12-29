@@ -22,9 +22,9 @@ const CSS = readLegacyCss()
   .replace(/\/\*[\s\S]*?\*\//g, '');
 const CHAT = readFileSync(resolve(__dirname, '../CopilotChat.tsx'), 'utf8');
 
-/** İlk `selector {` bloğunun gövdesi (yorumlar ayıklanmış). */
+/** Satır başındaki ilk `selector {` bloğunun gövdesi (yorumlar ayıklanmış; `[data-sade-shell] …` ezmeleri sayılmaz). */
 function block(selector: string): string {
-  const i = CSS.indexOf(`${selector} {`);
+  const i = CSS.indexOf(`\n${selector} {`);
   expect(i, `${selector} kuralı yok`).toBeGreaterThanOrEqual(0);
   return CSS.slice(i, CSS.indexOf('}', i));
 }

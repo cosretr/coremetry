@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { stripTsComments } from '../styles/zLayers.test';
 import { DEFAULT_THEME, readTheme, currentTheme, isLightTheme } from './theme';
-import { DEFAULT_THEME_MARKER, THEME_COLORS_MARKER, renderDefaultTheme } from './themeDefault';
+import { CLASSIC_DEFAULT_THEME, CLASSIC_DEFAULT_THEME_MARKER, DEFAULT_THEME_MARKER, THEME_COLORS_MARKER, renderDefaultTheme } from './themeDefault';
 import { THEME_REGISTRY, THEME_IDS } from './themeRegistry';
 
 // theme.singleSource.pin — v0.10.1610 (shadcn Faz 1 R3, plan §2.4 + §12).
@@ -44,7 +44,9 @@ describe('tema varsayılanı tek kaynak', () => {
     expect(raw).not.toMatch(new RegExp(`t !== '(${ids})'`));
     const html = renderDefaultTheme(raw);
     expect(html).toContain(`<html lang="en" data-theme="${DEFAULT_THEME}">`);
-    expect(html.match(new RegExp(`t = '${DEFAULT_THEME}';`, 'g'))?.length).toBe(2);
+    expect(html).toContain(`t = on ? '${DEFAULT_THEME}' : '${CLASSIC_DEFAULT_THEME}';`);
+    expect(html).toContain(`t = '${DEFAULT_THEME}';`);
+    expect(html).not.toContain(CLASSIC_DEFAULT_THEME_MARKER);
     expect(html).not.toContain(DEFAULT_THEME_MARKER);
   });
 

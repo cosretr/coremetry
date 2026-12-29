@@ -17,7 +17,7 @@
 // Range is the SINGLE-source-of-truth via useUrlRange; timeRangeToNs(range)
 // only ever runs inside a useMemo([range]) (the v0.5.184 trap).
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, Suspense, Fragment } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, Suspense, Fragment, lazy } from 'react';
 import { ownedParamSig, nextUrlRemountKey, type UrlKeyState } from '@/lib/urlRemountKey';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { rowActivation } from '@/lib/a11y';
@@ -101,6 +101,7 @@ import { STRIP_STATS, STRIP_STAT_DEFAULT, parseStripStat, type StripStat } from 
 import { stripScope, stripRootOnly, volumeEmptyNote, volumeUnitFor, stripHeaderStats, errorStripUnit, errorStripHint, stripReadState, stripStateNote } from '@/components/traces/volumeSeries';
 import { traceScopeParams, errorStripEligible, errorStripScopeOnly, chipStripEligible } from './traces/scopeParams'; // v0.10.1082; v0.10.1101 çipsiz; v0.10.1801 çip-trace
 import { groupLeaves } from '@/lib/urlState';
+import { HelpTip } from '@/components/coremetry/HelpTip';
 import { LatencyScatter } from '@/components/traces/LatencyScatter';
 import { ShapesView } from '@/components/traces/ShapesView';
 import { SvcBadge, DurationBar, fmtDur } from '@/components/traces/shared';
@@ -108,6 +109,9 @@ import { useEntityEnabled, useTraceRootDef } from '@/lib/queries';
 import { isTraceK8sCol, withK8sColumns, canAddK8sColumns } from '@/lib/traceK8sLinks';
 import { businessCodeKindOfKey, pageBusinessCodes } from '@/lib/oracleFunctionOps'; // v0.10.2525
 import { useBusinessCodeLabels } from '@/components/coremetry/BusinessCode'; // v0.10.2525
+
+// Pahalı ham sorgu: yalnız sekmesi seçilince yüklenir ve sorar.
+const TracesHeatmap = lazy(() => import('./traces/TracesHeatmap'));
 
 // v0.9.304 (operatör) — 'relations' kaldırıldı. Yapısal self-join
 // sorgusu ham spans üzerinde koşuyordu, yani sayfadaki en pahalı okuma
@@ -512,7 +516,10 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // v0.10.513 — yanıt-süresi çizgisinin istatistiği (p50/p95/p99), URL
   // `?rt=`; varsayılan (p99, v0.10.1524; önce p50 v0.10.725) URL'ye yazılmaz (stripStat.ts).
   const [stripStat, setStripStat] = useState<StripStat>(() => parseStripStat(searchParams.get('rt')));
-  const [viz, setViz] = useState<'volume' | 'latency'>(() => searchParams.get('viz') === 'latency' ? 'latency' : 'volume');
+  const [viz, setViz] = useState<'volume' | 'latency' | 'heatmap'>(() => {
+    const v = searchParams.get('viz');
+    return v === 'latency' || v === 'heatmap' ? v : 'volume';
+  });
 
 
   const [data, setData] = useState<TracesResponse | null | undefined>(undefined);
@@ -1517,6 +1524,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         </Tooltip>
         <SegmentedControl aria-label={tl('trc.strip.vizAria', lang)} value={viz} onChange={setViz} options={[
           { value: 'volume', label: tl('tracesP.viz.volume', lang) }, { value: 'latency', label: tl('tracesP.viz.latency', lang) },
+          { value: 'heatmap', label: tl('tracesP.viz.heatmap', lang) },
         ]} />
         {zoomDepth > 0 && (
           <Button variant="outline" size="xs" onClick={clearBrush}
@@ -1586,16 +1594,23 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           {/* v0.10.922 (sade palet adım 1) — lejant, LatencyScatter.tsx'in
               nokta renkleriyle aynı ton (noktalar yarı saydam çizilir): ok
               nötr (--text3), hata kırmızı. */}
-          <span className="trl-lat-legend">
+          {viz === 'heatmap' && <HelpTip text={tl('tracesP.heat.full', lang)} />}
+          {viz === 'latency' && <span className="trl-lat-legend">
             <span className="trl-dot" /> {tl('tracesP.legend.ok', lang)}
             <span className="trl-dot is-err" /> {tl('tracesP.legend.err', lang)}
             <span className="trl-ml8">{tl('tracesP.legend.hint', lang)}</span>
-          </span>
+          </span>}
           <span className="trl-lat-right">
             {vizStats}
           </span>
         </div>
-        {!stripCollapsed && <LatencyScatter rows={displayRows} onOpen={openTrace} onBrush={applyBrush} onZoomReset={clearBrush} />}
+        {!stripCollapsed && viz === 'heatmap' && (
+          <Suspense fallback={<Spinner />}>
+            <TracesHeatmap basic={filter} chips={advFilters} env={env || undefined} cluster={clusterScope || undefined} grouped={grouped}
+              range={listRangeNs} onOpenTrace={id => navigate(traceHref(id, { pageRange: range }))} onBrush={applyBrush} />
+          </Suspense>
+        )}
+        {!stripCollapsed && viz === 'latency' && <LatencyScatter rows={displayRows} onOpen={openTrace} onBrush={applyBrush} onZoomReset={clearBrush} />}
       </div>
     );
   })();

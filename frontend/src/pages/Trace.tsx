@@ -604,15 +604,7 @@ function TraceDetailInner() {
                     promoted. */}
                 <Link to={`/trace/compare?a=${encodeURIComponent(id)}`}
                       title={tr('traceD.compareTip')}
-                      style={{
-                        fontSize: 12, padding: '4px 12px',
-                        display: 'inline-flex', alignItems: 'center', gap: 6,
-                        textDecoration: 'none', fontWeight: 600,
-                        background: 'var(--accent-soft)',
-                        color: 'var(--accent2)',
-                        border: '1px solid color-mix(in oklab, var(--accent) 45%, transparent)',
-                        borderRadius: 6,
-                      }}>
+                      className="trace-hdr__compare">
                   {tr('traceD.compare')}
                 </Link>
                 {/* v0.10.1969 (operatör: "Logs, Metrics düğmelerine gerek yok; Share en sağda, Export ve

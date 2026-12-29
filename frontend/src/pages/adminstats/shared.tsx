@@ -15,7 +15,7 @@ export function SectionHeader({ title, sub }: { title: string; sub?: string }) {
 
 export function KPI({ label, value, sub, cls }: { label: string; value: string; sub?: string; cls?: string }) {
   return (
-    <div style={{
+    <div className="stat-box" style={{
       padding: 12, border: '1px solid var(--border)',
       borderRadius: 6, background: 'var(--bg2)',
     }}>

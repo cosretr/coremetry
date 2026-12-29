@@ -17,11 +17,13 @@ import {
 import { navHref } from '@/lib/navHref';
 import { useAuth } from './AuthProvider';
 import { ChangePasswordModal } from './ChangePasswordModal';
-import { applyTheme, currentTheme, SCHEME_LABEL, THEME_GROUPS, THEME_LABEL } from '@/lib/theme';
+import { applyTheme, currentTheme, sadeOn, SCHEME_LABEL, SYSTEM_PREF, THEME_LABEL, themeGroups, themePref } from '@/lib/theme';
 import { Wordmark } from './Wordmark';
 import { MenuItem } from '@/components/ui/Menu';
 import { IconButton } from '@/components/ui/IconButton';
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
+import { BrandMark } from '@/components/coremetry/BrandMark';
+import { useSadeShell } from '@/lib/useSadeShell';
 import { NavNewTag } from '@/components/coremetry/NavNewTag';
 import { isNavNew } from '@/lib/navNew';
 import { requestTourRestart } from '@/features/tour/restart'; // v0.10.1334
@@ -198,6 +200,7 @@ const NAV_GROUPS: NavGroup[] = [
 const SIDEBAR_WIDTH_KEY     = 'coremetry-sidebar-w';
 const SIDEBAR_COLLAPSED_KEY = 'coremetry-sidebar-collapsed';
 const COLLAPSED_W = 56;
+const SADE_COLLAPSED_W = 72;
 const MIN_W = 160;
 const MAX_W = 360;
 // v0.9.980 (dar ekran denetimi D2) — eşikler globals.css'teki "DAR EKRAN
@@ -360,8 +363,9 @@ export function Sidebar() {
   // kayıtlı `collapsed` tercihi DEĞİŞMİYOR (localStorage'a yazılmıyor);
   // yalnız bu bantta etkisi eziliyor, ≥1024'te tercih aynen geri geliyor.
   const effCollapsed = collapsed || isTablet;
+  const sade = useSadeShell();
   const showLabels = isMobile || !effCollapsed;
-  const computedWidth = isMobile ? 240 : (effCollapsed ? COLLAPSED_W : width);
+  const computedWidth = isMobile ? 240 : (effCollapsed ? (sade ? SADE_COLLAPSED_W : COLLAPSED_W) : width);
 
   return (
     <>
@@ -396,8 +400,12 @@ export function Sidebar() {
           } : {}),
         }}>
         <div id="sidebar-header">
-          <TelescopeIcon size={22} />
-          {showLabels && <span className="title"><Wordmark /></span>}
+          {sade ? showLabels && <BrandMark /> : (
+            <>
+              <TelescopeIcon size={22} />
+              {showLabels && <span className="title"><Wordmark /></span>}
+            </>
+          )}
           {!isMobile && (
             // Tablet bandında düğme DEVRE DIŞI + dürüst ipuçlu, gizli
             // değil: gizlemek "bu sürümde kayboldu" gibi okunurdu.
@@ -405,7 +413,7 @@ export function Sidebar() {
             <IconButton onClick={toggleCollapsed}
               disabled={isTablet}
               aria-label={effCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              icon={effCollapsed ? '»' : '«'}
+              icon={sade ? '☰' : effCollapsed ? '»' : '«'}
               variant="secondary" size="md" className="sb-collapse"
               // v0.10.926 — Tooltip pilotu: tablet bandında düğme devre dışı ve
               // metin eylem değil SEBEP → yerel `title`da kalır; etkin hâlin
@@ -559,7 +567,7 @@ export function Sidebar() {
                   onMouseEnter={() => setThemeOpen(true)} onMouseLeave={() => setThemeOpen(false)}>
                   <MenuItem icon="◐" aria-haspopup="menu" aria-expanded={themeOpen}
                     onClick={() => setThemeOpen(o => !o)}>
-                    Tema: {THEME_LABEL[currentTheme()]} <span aria-hidden style={{ marginLeft: 'auto', color: 'var(--text3)' }}>▸</span>
+                    Tema: {themePref() === SYSTEM_PREF ? t('theme.system') : THEME_LABEL[currentTheme()]} <span aria-hidden style={{ marginLeft: 'auto', color: 'var(--text3)' }}>▸</span>
                   </MenuItem>
                   {themeOpen && (
                     <div role="menu" aria-label="Tema seç" style={{
@@ -568,12 +576,19 @@ export function Sidebar() {
                       boxShadow: '0 8px 24px rgba(0,0,0,0.3)', padding: 4, zIndex: 'var(--z-dropdown)',
                     }}>
                       {/* v0.10.1849 — Açık / Koyu grupları, tema kaydından (üst şerit listesiyle aynı). */}
-                      {THEME_GROUPS.map(g => (
+                      {sadeOn() && (
+                        <MenuItem role="menuitemradio" aria-checked={themePref() === SYSTEM_PREF}
+                          icon={themePref() === SYSTEM_PREF ? '✓' : ''}
+                          onClick={() => { applyTheme(SYSTEM_PREF); setThemeOpen(false); setMenuOpen(false); }}>
+                          {t('theme.system')}
+                        </MenuItem>
+                      )}
+                      {themeGroups().map(g => (
                         <div key={g.scheme} role="group" aria-label={SCHEME_LABEL[g.scheme]}>
                           <div className="menu-group-label" aria-hidden="true">{SCHEME_LABEL[g.scheme]}</div>
                           {g.themes.map(th => (
-                            <MenuItem key={th} role="menuitemradio" aria-checked={currentTheme() === th}
-                              icon={currentTheme() === th ? '✓' : ''}
+                            <MenuItem key={th} role="menuitemradio" aria-checked={themePref() === th}
+                              icon={themePref() === th ? '✓' : ''}
                               onClick={() => { applyTheme(th); setThemeOpen(false); setMenuOpen(false); }}>
                               {THEME_LABEL[th]}
                             </MenuItem>

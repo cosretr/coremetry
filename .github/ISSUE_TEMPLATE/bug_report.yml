@@ -7,7 +7,7 @@ body:
     attributes:
       label: Operatör bildirimi mi?
       options:
-        - label: Evet — üretimde görüldü; kuyruğun önüne geçer, kendi `v0.10.X+1` sürümü olur.
+        - label: Evet — üretimde görüldü; kuyruğun önüne geçer, kendi `v1.0.X+1` sürümü olur.
   - type: input
     id: version
     attributes:

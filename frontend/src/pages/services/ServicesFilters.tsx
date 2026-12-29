@@ -68,7 +68,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
     filters: (
       <>
         {/* Takım seçimi sunucuda ad izin listesine çözülür: süzgeç tüm sayfalarda doğru. */}
-        <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} value={uf.ownerTeam}
+        <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} aria-label={tn('services.col.team')} value={uf.ownerTeam}
           onChange={e => setUf({ ownerTeam: e.target.value })}>
           <NativeSelectOption value="">All owner teams</NativeSelectOption>
           {ownerTeamOptions.map(t => (

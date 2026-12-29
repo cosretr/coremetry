@@ -6,7 +6,7 @@
 // tabana AYNEN döndüğü burada çivilenir: pin → aydınlık piller sabitlenen
 // satıra toplanır + tam ad; hover hiçbir şeyi oynatmaz; odak pin'i, Esc, boşluğa
 // tık, kenar pin'i ve yeniden tık taban yerleşimi geri getirir; aynı veriyle
-// tazeleme yeniden canlandırmaz; genel harita (columns yok) dokunulmaz.
+// tazeleme yeniden canlandırmaz; genel haritada (columns yok) pin yalnız yolu ayırır, piller oynamaz.
 import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -276,11 +276,17 @@ describe('toplanma tetiklenmeyen durumlar', () => {
     expect(topo().className).not.toContain('pin-move');
     expect(host!.querySelector('svg.topo-edges')!.getAttribute('class')).toBe('topo-edges');
   });
-  it('genel harita (columns yok): pinnedNode verilse de çıktı bayt bayt aynı', () => {
+  it('genel harita (columns yok): pinnedNode yolu ayırır (karar 10b), piller yerinde kalır', () => {
     const render = (extra: GraphProps) => renderToString(wrap(
       <TopologyFlowGraph data={data0} focus={null} hoverNode={null} onHoverNode={() => {}} onSelectNode={() => {}} {...extra} />));
     const plain = render({});
-    expect(render({ pinnedNode: PIN })).toBe(plain);
+    const pinned = render({ pinnedNode: PIN });
+    const spots = (h: string) => [...h.matchAll(/<[^>]*class="topo-node[^>]*>/g)].map(m => /left:[^;"]+;top:[^;"]+/.exec(m[0])?.[0]);
+    expect(spots(pinned)).toEqual(spots(plain));
+    expect(spots(plain).length).toBeGreaterThan(3);
+    expect(plain).not.toMatch(/topo-node[^"]* dim/);
+    expect(pinned).toMatch(/topo-node[^"]* dim/);
+    expect(pinned).not.toContain('gathered');
     expect(plain).not.toContain('gathered');
     expect(plain).not.toContain('pin-move');
   });

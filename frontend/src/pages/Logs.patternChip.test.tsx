@@ -20,6 +20,7 @@ import type { LogsResponse } from '@/lib/types';
 // testin 5 s bütçesinden ödeniyordu — tam paket yükünde zaman aşımı +
 // sızan mount ile ardışık düşüş. Toplama aşamasının süre tavanı yok.
 import Logs from './Logs';
+import { setUserLang } from '@/lib/i18n';
 
 const m = vi.hoisted(() => ({
   logsCalls: [] as Record<string, unknown>[],
@@ -94,6 +95,9 @@ afterEach(() => {
 const chip = () => host!.querySelector('[data-testid="logs-pattern-chip"]') as HTMLElement | null;
 const searchBox = () => host!.querySelector('input[data-shortcut-search]') as HTMLInputElement | null;
 const RANGE = 'custom:1759494780000-1759497240000';
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('/logs desen çipi (v0.10.1071)', () => {
   it('?pattern= → çip; arama kutusu boş; liste ve histogram okumaları pattern taşır, q yok', async () => {

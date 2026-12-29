@@ -115,6 +115,11 @@ export function VirtualTable<T>({
     if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0 }); else el.scrollTop = 0;
     // Kutu kendisi dikey kaydırmıyorsa (yükseklik = içerik) sayfa kaydırıcısını
     // kutunun başına getir. jsdom scrollIntoView taşımaz → koruma.
+    // Kutunun başı zaten görünürse dokunma: açılışta anahtar bir kez daha değişince
+    // (Traces) sayfa kendiliğinden aşağı kayıp hacim şeridini gizliyordu.
+    // Yalnız sade kabukta; klasik davranış aynen.
+    const portTop = el.closest('#content, .page-body')?.getBoundingClientRect().top ?? 0;
+    if (document.documentElement.hasAttribute('data-sade-shell') && el.getBoundingClientRect().top > portTop) return;
     if (el.scrollHeight <= el.clientHeight + 1 && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'start' });
     }

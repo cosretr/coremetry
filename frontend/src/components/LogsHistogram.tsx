@@ -9,6 +9,7 @@ import { useThemeTick } from '@/lib/useThemeTick';
 import type { LoadPhase } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { parseServerTiming } from '@/lib/serverTiming';
+import { t, useLang, type Lang } from '@/lib/i18n';
 
 // LogsHistogram — log volume over time for /logs, the service Logs tab and
 // the anomaly drawer.
@@ -170,6 +171,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   // Yalnız servis + arama + seviye + pencere gider; seviye bantlı.
   source?: 'logs' | 'anomaly';
 }) {
+  const lang = useLang();
   const [data, setData] = useState<Series[] | null | undefined>(undefined);
   const [canceled, setCanceled] = useState(false);
   const onPhaseRef = useRef(onPhase); onPhaseRef.current = onPhase;
@@ -271,9 +273,9 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
     // OTHER'a yığılırdı).
     () => (bd === 'severity'
       ? collapse(data ?? [], filter.severity > 0)
-      : collapseGroups(data ?? [])),
+      : collapseGroups(data ?? [], lang)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, filter.severity, bd, themeTick]);
+    [data, filter.severity, bd, themeTick, lang]);
 
   if (data === undefined && !headerLeft) return <div style={{ height: 104, marginBottom: 10 }} />;
   // v0.9.1220 review — hata/boş durumda TAMAMEN kaybolmak, kırılım
@@ -282,15 +284,15 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   // taşıyan kullanımda gövde yerine tek satırlık dürüst not çizilir;
   // seçicisiz kullanımlar (servis sekmesi, anomali çekmecesi) eski
   // davranışta (hiç çizme).
-  const degraded = data === undefined ? 'yükleniyor…'
-    : data === null ? (canceled ? 'histogram iptal edildi' : 'histogram yüklenemedi')
-    : times.length === 0 ? 'bu pencerede seri yok' : '';
+  const degraded = data === undefined ? t('logs.x.loading', lang)
+    : data === null ? (canceled ? t('logs.x.histCanceled', lang) : t('logs.x.histFailed', lang))
+    : times.length === 0 ? t('logs.x.noSeries', lang) : '';
   if (degraded && !onBreakdown) return null;
 
   // v0.10.1501 — "kırılım" satır etiketi kalktı (başlık tek satır); seçicinin
   // adı aria-label + title'da. Sabit küçük küme → düz select.
   const breakdownSelect = onBreakdown && (
-    <select value={bd} aria-label="Histogram kırılımı" title="Histogram kırılımı"
+    <select value={bd} aria-label={t('logs.x.histBreakdown', lang)} title={t('logs.x.histBreakdown', lang)}
       onChange={e => onBreakdown(parseBreakdown(e.target.value))}
       style={{ fontSize: 10, padding: '1px 4px' }}>
       {BREAKDOWNS.map(b => (
@@ -323,8 +325,8 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
               rate isn't the error rate any more. Say that instead of
               printing a plausible wrong number (or nothing at all). */}
           {bd === 'severity' && totals.ratePct === null && filter.severity > 0 && (
-            <span title="Hata oranı tüm loglara göre hesaplanır. Seviye süzgeci açıkken payda zaten süzülmüş oluyor, o yüzden oran gösterilmiyor — süzgeci kaldırınca geri gelir.">
-              seviye süzgeci açık — oran yok ·{' '}
+            <span title={t('logs.x.rateTitle', lang)}>
+              {t('logs.x.sevNoRate', lang)}{' '}
             </span>
           )}
           {/* v0.9.373 — ipucu dürüst: kablosuz grafikte "sürükle" yazıp
@@ -334,8 +336,8 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
               edilir (dürüst ipucu sınıfı, v0.9.373 devamı). */}
           {degraded ? degraded
             : onRangeSelect
-              ? (onZoomReset ? 'sürükle = zaman seç · çift tık = geri' : 'sürükle = zaman seç')
-              : 'hover = detay'}
+              ? (onZoomReset ? t('logs.x.dragZoom', lang) : t('logs.x.drag', lang))
+              : t('logs.x.hover', lang)}
         </span>
       </div>
       {data === undefined && <div style={{ height }} aria-hidden="true" />}
@@ -411,7 +413,7 @@ function ratePct(v: number): string {
 // (useThemeTick memo bağımlılığı), collapseGroups çağrı anında paleti çözer.
 const GROUP_SLOTS = 5;
 function groupColors(): readonly string[] { return seriesPalette().slice(0, GROUP_SLOTS); }
-export function collapseGroups(input: Series[]) {
+export function collapseGroups(input: Series[], lang: Lang = 'tr') {
   const empty = {
     times: [] as number[],
     series: [] as TimeChartSeries[],
@@ -464,7 +466,7 @@ export function collapseGroups(input: Series[]) {
   }));
   if (rest.length > 0) {
     series.push({
-      key: 'rest', label: 'diğer', data: toData(rest),
+      key: 'rest', label: t('logs.x.other', lang), data: toData(rest),
       type: 'line', axis: 'left',
       color: 'color-mix(in srgb, var(--text3) 55%, transparent)', width: 1.2,
     });

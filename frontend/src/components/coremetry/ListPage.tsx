@@ -36,6 +36,7 @@ import type { ReactNode } from 'react';
 import { PageShell } from './PageShell';
 import { FilterBar, type FilterChip } from './FilterBar';
 import { MoreFilters } from './MoreFilters';
+import { useSadeShell } from '@/lib/useSadeShell';
 
 export interface ListPageProps {
   /** Filtre satırının üstü (FAZ 4, K7: Endpoints HTTP/RPC sekmeleri). Verilmezse DOM bugünküyle aynı. */
@@ -71,6 +72,9 @@ export interface ListPageProps {
   shell?: boolean;
   /** false → filtre satırı çizilmez (ör. ilk yükleme ve okuma hatası). Varsayılan true. */
   controls?: boolean;
+  /** Yalnız sade kabukta: tablo üstü + gövde tek kartta (stil styles/sadeShell.css). false → gövde
+   *  kendi kartlarını çizer (Databases: iki bölüm, iki kart). Klasik kabukta DOM aynı. */
+  card?: boolean;
   /** Tablo + sayfalayıcı. */
   children: ReactNode;
 }
@@ -81,8 +85,9 @@ const has = (n: ReactNode) => n != null && n !== false && n !== '';
 
 export function ListPage({
   header, search, filters, filtersActive, moreFilters, saved, actions, primaryAction, belowControls, resultInfo, viewOptions, bulkBar,
-  shell = true, controls = true, children,
+  shell = true, controls = true, card = true, children,
 }: ListPageProps) {
+  const sade = useSadeShell();
   // Dizi (Fragment değil): PageControls `Children.toArray` ile çocukları tek tek görür —
   // lead seçimi ve ≤640px paneli yuva başına çalışır.
   const left = [
@@ -105,6 +110,22 @@ export function ListPage({
   ) : undefined;
   const tableTop = has(resultInfo) || has(viewOptions);
 
+  const body = (
+    <>
+      {has(bulkBar) ? (
+        <div data-lp-zone="tableTop" data-lp-slot="bulkBar">{bulkBar}</div>
+      ) : tableTop && (
+        <div data-lp-zone="tableTop" className="mb-2 flex flex-wrap items-center gap-2 text-[length:var(--fs-sm)] text-(--text2)">
+          <div data-lp-slot="resultInfo" className="flex min-w-0 items-center gap-1.5">{resultInfo}</div>
+          {has(viewOptions) && (
+            <div data-lp-slot="viewOptions" className="ml-auto flex items-center gap-2">{viewOptions}</div>
+          )}
+        </div>
+      )}
+      {children}
+    </>
+  );
+
   // Kabuk (`#content`) filtre satırından ÖNCE yazılır: pageControls testi kabuk kabını kaynak
   // sırasıyla arar; `shell={false}` iken kabı çağıran sayfa kurar (Inbox `.page-body`).
   const wrap = (body: ReactNode) => (shell ? <PageShell>{body}</PageShell> : body);
@@ -117,17 +138,7 @@ export function ListPage({
         </FilterBar>
       )}
       {controls && has(belowControls) && <div data-lp-slot="belowControls" className="contents">{belowControls}</div>}
-      {has(bulkBar) ? (
-        <div data-lp-zone="tableTop" data-lp-slot="bulkBar">{bulkBar}</div>
-      ) : tableTop && (
-        <div data-lp-zone="tableTop" className="mb-2 flex flex-wrap items-center gap-2 text-[length:var(--fs-sm)] text-(--text2)">
-          <div data-lp-slot="resultInfo" className="flex min-w-0 items-center gap-1.5">{resultInfo}</div>
-          {has(viewOptions) && (
-            <div data-lp-slot="viewOptions" className="ml-auto flex items-center gap-2">{viewOptions}</div>
-          )}
-        </div>
-      )}
-      {children}
+      {sade ? <section data-lp-zone={card ? 'card' : 'cards'}>{body}</section> : body}
     </>,
   ));
 }

@@ -11,6 +11,7 @@ import type { MetricsDiscoverLabels, MetricsDiscoverLabelValues } from '@/lib/ty
 import { PickList } from './PickList';
 import { useServerSearch } from './useServerSearch';
 import { LABEL_PICK_LIMIT, labelMatch } from './labels';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export interface LabelNamePickProps {
   metric: string;
@@ -21,7 +22,8 @@ export interface LabelNamePickProps {
   label?: string;
 }
 
-export function LabelNamePick({ metric, cluster, exclude, onPick, label = 'Etiket ara' }: LabelNamePickProps) {
+export function LabelNamePick({ metric, cluster, exclude, onPick, label }: LabelNamePickProps) {
+  const lang = useLang();
   const [q, setQ] = useState('');
   const match = labelMatch(metric);
   const res = useServerSearch<MetricsDiscoverLabels>(true, `${match ?? ''}\u0000${q}\u0000${cluster ?? ''}`,
@@ -29,14 +31,14 @@ export function LabelNamePick({ metric, cluster, exclude, onPick, label = 'Etike
   const d = res.data;
   const rows = d && d.supported ? d.labels.filter(l => l.name !== '__name__' && !(exclude ?? []).includes(l.name)) : [];
   const footer = d && !d.supported
-    ? <span>Öneri yok: {d.reason} · adı yazıp ↵</span>
+    ? <span>{tf('mx.x.noSuggestName', lang, { reason: d.reason ?? '' })}</span>
     : d && d.supported
-      ? <span>Sunucu araması{metric ? ' · bu metrikte' : ''} · {rows.length}{d.hasMore ? '+' : ''} etiket{d.partial ? ' · kısmi' : ''}</span>
+      ? <span>{t('mx.x.serverSearch', lang)}{metric ? t('mx.x.inMetric', lang) : ''} · {tf('mx.x.nLabels', lang, { n: `${rows.length}${d.hasMore ? '+' : ''}` })}{d.partial ? t('mx.x.partialDot', lang) : ''}</span>
       : null;
   return (
-    <PickList label={label} placeholder="Etiket adı" query={q} onQuery={setQ} allowFree
-      loading={res.loading} error={res.error ? `Etiketler okunamadı: ${res.error}` : null}
-      items={rows.map(l => ({ value: l.name, label: l.name, aside: l.valueCount != null ? `${l.valueCount} değer` : undefined }))}
+    <PickList label={label ?? t('mx.x.labelSearch', lang)} placeholder={t('mx.x.labelName', lang)} query={q} onQuery={setQ} allowFree
+      loading={res.loading} error={res.error ? tf('mx.x.labelsUnread', lang, { e: res.error }) : null}
+      items={rows.map(l => ({ value: l.name, label: l.name, aside: l.valueCount != null ? tf('mx.x.nValues', lang, { n: l.valueCount }) : undefined }))}
       footer={footer} onPick={onPick} />
   );
 }
@@ -50,6 +52,7 @@ export interface LabelValuePickProps {
 }
 
 export function LabelValuePick({ metric, labelName, cluster, onPick, initial = '' }: LabelValuePickProps) {
+  const lang = useLang();
   const [q, setQ] = useState(initial);
   const match = labelMatch(metric);
   const res = useServerSearch<MetricsDiscoverLabelValues>(!!labelName, `${labelName}\u0000${match ?? ''}\u0000${q}\u0000${cluster ?? ''}`,
@@ -57,13 +60,13 @@ export function LabelValuePick({ metric, labelName, cluster, onPick, initial = '
   const d = res.data;
   const rows = d && d.supported ? d.values : [];
   const footer = d && !d.supported
-    ? <span>Öneri yok: {d.reason} · değeri yazıp ↵</span>
+    ? <span>{tf('mx.x.noSuggestValue', lang, { reason: d.reason ?? '' })}</span>
     : d && d.supported
-      ? <span>Değer önerileri{metric ? ' · bu metrikte' : ''}, son {Math.round(d.windowSec / 3600)} sa · {rows.length}{d.hasMore ? '+' : ''} değer</span>
+      ? <span>{t('mx.x.valueSuggest', lang)}{metric ? t('mx.x.inMetric', lang) : ''}{tf('mx.x.lastHours', lang, { h: Math.round(d.windowSec / 3600) })} · {tf('mx.x.nValues', lang, { n: `${rows.length}${d.hasMore ? '+' : ''}` })}</span>
       : null;
   return (
-    <PickList label={`${labelName} değeri ara`} placeholder="Değer (ya da regex)" query={q} onQuery={setQ} allowFree
-      loading={res.loading} error={res.error ? `Değerler okunamadı: ${res.error}` : null}
+    <PickList label={tf('mx.x.searchValueOf', lang, { label: labelName })} placeholder={t('mx.x.valuePh', lang)} query={q} onQuery={setQ} allowFree
+      loading={res.loading} error={res.error ? tf('mx.x.valuesUnread', lang, { e: res.error }) : null}
       items={rows.map(v => ({ value: v, label: v }))} footer={footer} onPick={onPick} />
   );
 }

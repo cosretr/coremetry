@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn';
 import { compileMxFormula } from '@/lib/metricsExplorer/compile';
 import type { MxQuery } from '@/lib/metricsExplorer/model';
 import { FORMULA_UNITS } from './labels';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export interface FormulaRowProps {
   query: MxQuery;
@@ -26,23 +27,24 @@ export interface FormulaRowProps {
 }
 
 export function FormulaRow({ query: q, queries, onChange, onRemove, className }: FormulaRowProps) {
+  const lang = useLang();
   const [unitOpen, setUnitOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const comp = q.expr.trim() ? compileMxFormula(q.expr, queries) : null;
   const unitLabel = FORMULA_UNITS.find(u => u.value === (q.unit ?? ''))?.label ?? q.unit ?? 'birimsiz';
   const set = (p: Partial<MxQuery>) => onChange({ ...q, ...p });
   return (
-    <div role="group" aria-label={`Formül ${q.id}`} data-testid={`formula-row-${q.id}`}
+    <div role="group" aria-label={tf('mx.x.formula', lang, { id: q.id })} data-testid={`formula-row-${q.id}`}
       className={cn('flex flex-col gap-1 border-b py-1.5 last:border-b-0', className)}>
       <div className={cn('flex flex-wrap items-center gap-1.5', q.hidden && '[&>*:not([data-keep])]:opacity-60')}>
-        <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-dashed px-1 font-mono text-xs font-semibold" title={`Formül ${q.id}`}>ƒ</span>
+        <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-dashed px-1 font-mono text-xs font-semibold" title={tf('mx.x.formula', lang, { id: q.id })}>ƒ</span>
         <Input value={q.expr} onChange={e => set({ expr: e.target.value })} placeholder="B / A * 100"
-          aria-label={`Formül ${q.id} ifadesi`} aria-invalid={comp?.ok === false || undefined}
+          aria-label={tf('mx.x.formulaExpr', lang, { id: q.id })} aria-invalid={comp?.ok === false || undefined}
           className="h-6 w-56 px-1.5 font-mono text-xs md:text-xs bg-field dark:bg-field" />
-        <span className="text-xs text-muted-foreground">birim</span>
+        <span className="text-xs text-muted-foreground">{t('mx.x.unit', lang)}</span>
         <DropdownMenu open={unitOpen} onOpenChange={setUnitOpen}>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="xs" aria-label={`Formül birimi: ${unitLabel}`}>{unitLabel}</Button>
+            <Button type="button" variant="outline" size="xs" aria-label={tf('mx.x.formulaUnit', lang, { unit: unitLabel })}>{unitLabel}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuRadioGroup value={q.unit ?? ''} onValueChange={v => set({ unit: v || undefined })}>
@@ -52,23 +54,23 @@ export function FormulaRow({ query: q, queries, onChange, onRemove, className }:
         </DropdownMenu>
         <label className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           legend
-          <Input value={q.legend} onChange={e => set({ legend: e.target.value })} placeholder="hata % {{service_name}}"
-            className="h-6 w-48 px-1.5 font-mono text-xs md:text-xs bg-field dark:bg-field" aria-label={`Formül ${q.id} lejant biçimi`} />
+          <Input value={q.legend} onChange={e => set({ legend: e.target.value })} placeholder={t('mx.x.errPct', lang)}
+            className="h-6 w-48 px-1.5 font-mono text-xs md:text-xs bg-field dark:bg-field" aria-label={tf('mx.x.formulaLegend', lang, { id: q.id })} />
         </label>
         <span className="flex-1" />
-        <span className="text-xs text-muted-foreground">Sunucuda hesaplanır; seriler etiketleriyle eşleşir.</span>
+        <span className="text-xs text-muted-foreground">{t('mx.x.serverCalc', lang)}</span>
         <Button type="button" variant="ghost" size="icon-xs" data-keep
-          aria-label={q.hidden ? `${q.id} formülünü grafikte göster` : `${q.id} formülünü grafikte gizle`}
+          aria-label={q.hidden ? tf('mx.x.formulaShow', lang, { id: q.id }) : tf('mx.x.formulaHide', lang, { id: q.id })}
           aria-pressed={q.hidden} onClick={() => set({ hidden: !q.hidden })}>
           {q.hidden ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
         </Button>
         {onRemove && (
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size="icon-xs" data-keep aria-label={`Formül ${q.id} menüsü`}><MoreHorizontal aria-hidden="true" /></Button>
+              <Button type="button" variant="ghost" size="icon-xs" data-keep aria-label={tf('mx.x.formulaMenu', lang, { id: q.id })}><MoreHorizontal aria-hidden="true" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={onRemove} variant="destructive">Sil</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onRemove} variant="destructive">{t('mx.x.delete', lang)}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

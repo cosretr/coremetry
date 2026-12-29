@@ -15,6 +15,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { LogsResponse, LogRow } from '@/lib/types';
 import Logs from './Logs';
+import { setUserLang } from '@/lib/i18n';
 
 const T0 = 1759494780000000000;
 const row = (i: number): LogRow => ({
@@ -81,6 +82,9 @@ const lastSort = () => m.calls.at(-1)!.sort;
 
 beforeEach(() => { m.calls = []; m.reject = ''; });
 afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); root = null; host = null; document.body.innerHTML = ''; });
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('/logs çoklu sıralama (v0.10.1833)', () => {
   it('eski link: istekte sort yok; Time tıkı eski asc düğmesi', async () => {

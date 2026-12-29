@@ -12513,6 +12513,8 @@ export interface ShellFeatures {
   incidents?: boolean;
   /** v0.10.2498 — servis / endpoint / pod yeni görünümü (system_settings ui.entityView; sunucu varsayılanı açık, v0.10.2503); alan yoksa kapalı. */
   entityTrio?: boolean;
+  /** Sade tema (system_settings ui.sadeShell, varsayılan açık); alan yoksa eski sunucu — bilinen değer korunur. */
+  sadeShell?: boolean;
 }
 
 // EntityTrioPodResponse — GET /api/entity-trio/pod (v0.10.2498). Go: api.entityTrioPodResp;
@@ -12525,6 +12527,12 @@ export interface EntityTrioPodResponse {
 }
 
 // EntityViewSettings — /api/settings/entity-view (v0.10.2498). Go: chstore.EntityViewSettings.
+export interface SadeShellSettings {
+  enabled: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
 export interface EntityViewSettings {
   newView: boolean;
   updatedBy?: string;

@@ -187,9 +187,9 @@ describe('topbarTitleRatchet (denetim M10, hedef 0)', () => {
 // TR 948 + EN 1562; Topbar sabit başlık ürün 53 + yönetim 9. (Denetimin 2103/1138
 // TR/EN ayrımı dosya toplamlarıyla tutuyor ama dil sınıfı ters düşmüş — ör.
 // PanelEditor 93'ün ~85'i İngilizce; bu test sınıfı yeniden ölçtü.)
-const TOTAL_TR = 695; // 2026-12-28 yarı İngilizce sayfalar kataloğa 725 → 695; Explore sade görünüm (sorgu satırı, seri tablosu, formül kataloğa) 734 → 725; Explore VE / VEYA düğmesi kataloğa 736 → 734; v0.10.2695 (pod JMX kartı kataloğa) 739 → 736; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı, metinler kataloğa) 742 → 741; 2026-12-19 S16 (tek "Logları açıkla": LogsExplain / ServiceLogSummary / LogsAiAnswer / Desenleri anlat kalktı) 752 → 742; 2026-12-19 audit S9 (Logs araç çubuğu + Görünüm ▾ + servis başlığı TR / EN) 768 → 752; 2026-12-18 Databases tur 2 (liste + detay kataloğa) 778 → 768; filtre çubuğu FAZ 4 (Logs) FilterChipRow + FilterChipEditor silindi 783 → 778; 2026-12-16 /services toplam satırı ve Δ kolon ipucu kalktı 784 → 783; 2026-12-14 Infrastructure sekmesi TR / EN 817 → 784; v0.10.2564 HeadMenu + Inbox çipleri 819 → 817; v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824; v0.10.2529 CoSRE Not/Düzelt 824 → 819
-const TOTAL_EN = 1353; // 2026-12-28 yarı İngilizce sayfalar kataloğa (Endpoints, SQL ifadeleri, topoloji) 1541 → 1353; Explore sade görünüm 1554 → 1541; Explore VE / VEYA düğmesi kataloğa 1556 → 1554; metot ekranı (Hotspots metinleri kataloğa) 1561 → 1556; Explore 1. sürüm (panel başlığı ve seri etiketleri kataloğa) 1562 → 1561; v0.10.2721 (servis karosu farkları + Genel boş cümleleri kataloğa) 1568 → 1562; 2026-12-25 /hosts listesi (açıklama paragrafı cümleye, metinler kataloğa) 1572 → 1571; v0.10.2695 (endpoint RED şeridi + span grafikleri + pod JMX kartı kataloğa) 1595 → 1576; v0.10.2690 (cluster namespace kutusu kataloğa) 1599 → 1595; v0.10.2671 (External dilim 4, liste + karolar kataloğa) 1603 → 1599; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı, metinler kataloğa) 1612 → 1605; 2026-12-19 S16 (tek "Logları açıkla") 1615 → 1612; 2026-12-19 audit S9 (Logs araç çubuğu + Görünüm ▾ + servis başlığı TR / EN) 1638 → 1615; 2026-12-19 Messaging tur 2 (liste, topic sayfası, çekmece, Kafka tabloları TR / EN) 1679 → 1638; 2026-12-19 tasarım turu (Endpoints / Databases: grafik kartı alt satırları, yol kaynağı cümlesi kataloğa) 1685 → 1679; 2026-12-18 Databases tur 2 + detay grafikleri + Receiver paneli 1734 → 1685; 2026-12-18 Endpoints tur 2 (detay hata başlığı + Compare ipucu kataloğa) 1736 → 1734; 2026-12-18 Messaging tur 1 (Kafka şeridi topic karosu kataloğa) 1737 → 1736; 2026-12-18 Databases tur 1 (detay ifade kartı alt başlığı kataloğa) 1738 → 1737; 2026-12-18 /services liste kaynağı (env ipucu kataloğa, TR + EN) 1739 → 1738; liste şablonu K27 Problemler satır menüsü (ProblemVerdictRow düğmeleri menüye, satır hücresi yalnız durum) 1740 → 1739; FilterQueryBox silindi 1745 → 1740; dar ekran "Filtreler" düğmesi kataloğa 1746 → 1745; filtre çubuğu FAZ 4 (Logs) FilterChipRow + FilterChipEditor silindi 1750 → 1746; Log Search v2 S2 satır "Çevre loglar" düğmesi kataloğa 1752 → 1750; liste şablonu FAZ 3 (DataTable tip takma adı, 'Record' yanlış pozitifi) 1753 → 1752; services-ui FAZ 3 (sayfa bölündü; tip imzasındaki 'Promise' yanlış pozitifi .ts dosyasına geçti) 1754 → 1753; 2026-12-16 /services toplam satırı, alt şerit metni katalogda 1759 → 1754; 2026-12-16 /hosts çekmecesi kalktı (host entity sayfası) 1765 → 1759; 2026-12-14 Infrastructure sekmesi TR / EN 1777 → 1765; 2026-12-14 Infrastructure tanı cümlesi kataloğa 1778 → 1777; v0.10.2610 metrik sorgu satırı başlıkları 1781 → 1778; v0.10.2609 Explore Configure view 1784 → 1781; v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
-const TOTAL_ADMIN_TR = 1098; // + 6 = Ayarlar › Anomali iki P1 kuralının sayımı ve geçiş anahtarı (yönetim ekranı çevrilmez); + 7 = ClickHouse sayfası Sağlık kontrolü ve sayı kutuları (yönetim ekranı çevrilmez); + 34 = Settings › Agents › Sunucu ekle ve Kurulum (yönetim ekranı çevrilmez); + 7 = Settings › Agents › Sunucu logları kartı (yönetim ekranı çevrilmez); + 2 = v0.10.2703 Settings › API Tokens MCP adresi ve bağlantı komutu başlıkları (yönetim ekranı çevrilmez); + 1 = Konfigler revizyonunda "Yayına girmedi" (yönetim ekranı çevrilmez); + 37 = OpAMP dilim 2a Settings › Agents › Konfigler (katman formu, revizyonlar, onay; yönetim ekranı çevrilmez); + 7 = Ayarlar › Pipeline trace saklama kartı (yönetim ekranı çevrilmez); + 1 = araç dizisi örnekleri dilim 1 Ayarlar › CoSRE › Değerlendirme havuz listesi (yönetim ekranı çevrilmez); + 28 = OpAMP dilim 1d Settings › Agents sekmesi (liste, çekmece, token'lar; yönetim ekranı çevrilmez); + 1 = v0.10.2582 Ayarlar › CoSRE "Ayrıntı devri" anahtarı; + 4 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı (yönetim ekranı çevrilmez); + 2 = v0.10.2498 Ayarlar › Branding "yeni görünüm" kutusu (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 948 + 8 = aynı sürümdeki gölge kuralı ayar ekranı (Settings › ML, yönetim ekranı çevrilmez); + 3 = v0.10.2493 Settings › AI SRE errorDetailRead / shadowVerdict anahtarları; + 1 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi
+const TOTAL_TR = 509; // 2026-12-29 Logs / Metrics / grafik yazıları kataloğa 688 → 509; 2026-12-29 trace şelalesi + ölçüler kataloğa 693 → 688; 2026-12-29 ısı haritası lejantı kataloğa 695 → 693; 2026-12-28 yarı İngilizce sayfalar kataloğa 725 → 695; Explore sade görünüm (sorgu satırı, seri tablosu, formül kataloğa) 734 → 725; Explore VE / VEYA düğmesi kataloğa 736 → 734; v0.10.2695 (pod JMX kartı kataloğa) 739 → 736; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı, metinler kataloğa) 742 → 741; 2026-12-19 S16 (tek "Logları açıkla": LogsExplain / ServiceLogSummary / LogsAiAnswer / Desenleri anlat kalktı) 752 → 742; 2026-12-19 audit S9 (Logs araç çubuğu + Görünüm ▾ + servis başlığı TR / EN) 768 → 752; 2026-12-18 Databases tur 2 (liste + detay kataloğa) 778 → 768; filtre çubuğu FAZ 4 (Logs) FilterChipRow + FilterChipEditor silindi 783 → 778; 2026-12-16 /services toplam satırı ve Δ kolon ipucu kalktı 784 → 783; 2026-12-14 Infrastructure sekmesi TR / EN 817 → 784; v0.10.2564 HeadMenu + Inbox çipleri 819 → 817; v0.10.2486 dilim 2: 954 → 825; v0.10.2498 Healthcheck düğmesi 825 → 824; v0.10.2529 CoSRE Not/Düzelt 824 → 819
+const TOTAL_EN = 1282; // 2026-12-29 Logs / Metrics / grafik yazıları kataloğa 1348 → 1282; 2026-12-29 trace şelalesi + ölçüler kataloğa 1351 → 1348; 2026-12-29 ısı haritası lejantı kataloğa 1353 → 1351; 2026-12-28 yarı İngilizce sayfalar kataloğa (Endpoints, SQL ifadeleri, topoloji) 1541 → 1353; Explore sade görünüm 1554 → 1541; Explore VE / VEYA düğmesi kataloğa 1556 → 1554; metot ekranı (Hotspots metinleri kataloğa) 1561 → 1556; Explore 1. sürüm (panel başlığı ve seri etiketleri kataloğa) 1562 → 1561; v0.10.2721 (servis karosu farkları + Genel boş cümleleri kataloğa) 1568 → 1562; 2026-12-25 /hosts listesi (açıklama paragrafı cümleye, metinler kataloğa) 1572 → 1571; v0.10.2695 (endpoint RED şeridi + span grafikleri + pod JMX kartı kataloğa) 1595 → 1576; v0.10.2690 (cluster namespace kutusu kataloğa) 1599 → 1595; v0.10.2671 (External dilim 4, liste + karolar kataloğa) 1603 → 1599; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı, metinler kataloğa) 1612 → 1605; 2026-12-19 S16 (tek "Logları açıkla") 1615 → 1612; 2026-12-19 audit S9 (Logs araç çubuğu + Görünüm ▾ + servis başlığı TR / EN) 1638 → 1615; 2026-12-19 Messaging tur 2 (liste, topic sayfası, çekmece, Kafka tabloları TR / EN) 1679 → 1638; 2026-12-19 tasarım turu (Endpoints / Databases: grafik kartı alt satırları, yol kaynağı cümlesi kataloğa) 1685 → 1679; 2026-12-18 Databases tur 2 + detay grafikleri + Receiver paneli 1734 → 1685; 2026-12-18 Endpoints tur 2 (detay hata başlığı + Compare ipucu kataloğa) 1736 → 1734; 2026-12-18 Messaging tur 1 (Kafka şeridi topic karosu kataloğa) 1737 → 1736; 2026-12-18 Databases tur 1 (detay ifade kartı alt başlığı kataloğa) 1738 → 1737; 2026-12-18 /services liste kaynağı (env ipucu kataloğa, TR + EN) 1739 → 1738; liste şablonu K27 Problemler satır menüsü (ProblemVerdictRow düğmeleri menüye, satır hücresi yalnız durum) 1740 → 1739; FilterQueryBox silindi 1745 → 1740; dar ekran "Filtreler" düğmesi kataloğa 1746 → 1745; filtre çubuğu FAZ 4 (Logs) FilterChipRow + FilterChipEditor silindi 1750 → 1746; Log Search v2 S2 satır "Çevre loglar" düğmesi kataloğa 1752 → 1750; liste şablonu FAZ 3 (DataTable tip takma adı, 'Record' yanlış pozitifi) 1753 → 1752; services-ui FAZ 3 (sayfa bölündü; tip imzasındaki 'Promise' yanlış pozitifi .ts dosyasına geçti) 1754 → 1753; 2026-12-16 /services toplam satırı, alt şerit metni katalogda 1759 → 1754; 2026-12-16 /hosts çekmecesi kalktı (host entity sayfası) 1765 → 1759; 2026-12-14 Infrastructure sekmesi TR / EN 1777 → 1765; 2026-12-14 Infrastructure tanı cümlesi kataloğa 1778 → 1777; v0.10.2610 metrik sorgu satırı başlıkları 1781 → 1778; v0.10.2609 Explore Configure view 1784 → 1781; v0.10.2564 HeadMenu + Inbox çipleri + deploy sürümü 1787 → 1784; v0.10.2550 CosreChatV2 bağlam satırı şeride 1788 → 1787; v0.10.2544 TraceKiosk yükleme hatası 1789 → 1788; v0.10.2486 dilim 2: 2317 → 1796; v0.10.2490 RuntimeIcons 1796 → 1795; v0.10.2529 CoSRE Not/Düzelt 1795 → 1790, PodRuntimeSection 1790 → 1789
+const TOTAL_ADMIN_TR = 1101; // + 3 = Ayarlar › Branding yeni temalar kutuları (yönetim ekranı çevrilmez); + 6 = Ayarlar › Anomali iki P1 kuralının sayımı ve geçiş anahtarı (yönetim ekranı çevrilmez); + 7 = ClickHouse sayfası Sağlık kontrolü ve sayı kutuları (yönetim ekranı çevrilmez); + 34 = Settings › Agents › Sunucu ekle ve Kurulum (yönetim ekranı çevrilmez); + 7 = Settings › Agents › Sunucu logları kartı (yönetim ekranı çevrilmez); + 2 = v0.10.2703 Settings › API Tokens MCP adresi ve bağlantı komutu başlıkları (yönetim ekranı çevrilmez); + 1 = Konfigler revizyonunda "Yayına girmedi" (yönetim ekranı çevrilmez); + 37 = OpAMP dilim 2a Settings › Agents › Konfigler (katman formu, revizyonlar, onay; yönetim ekranı çevrilmez); + 7 = Ayarlar › Pipeline trace saklama kartı (yönetim ekranı çevrilmez); + 1 = araç dizisi örnekleri dilim 1 Ayarlar › CoSRE › Değerlendirme havuz listesi (yönetim ekranı çevrilmez); + 28 = OpAMP dilim 1d Settings › Agents sekmesi (liste, çekmece, token'lar; yönetim ekranı çevrilmez); + 1 = v0.10.2582 Ayarlar › CoSRE "Ayrıntı devri" anahtarı; + 4 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı (yönetim ekranı çevrilmez); + 2 = v0.10.2498 Ayarlar › Branding "yeni görünüm" kutusu (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 948 + 8 = aynı sürümdeki gölge kuralı ayar ekranı (Settings › ML, yönetim ekranı çevrilmez); + 3 = v0.10.2493 Settings › AI SRE errorDetailRead / shadowVerdict anahtarları; + 1 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi
 const TOTAL_ADMIN_EN = 1661; // + 2 = Ayarlar › Anomali iki P1 kuralının sayımı ve geçiş anahtarı (yönetim ekranı çevrilmez); + 27 = Settings › Agents › Sunucu ekle ve Kurulum (Türkçe harf taşımayan parçalar; yönetim ekranı çevrilmez); + 6 = Settings › Agents › Sunucu logları kartı ve Data retention satırı (Türkçe harf taşımayan parçalar; yönetim ekranı çevrilmez); + 25 = OpAMP dilim 2a Konfigler (Türkçe harf taşımayan kısa etiketler); + 6 = 2026-12-20 Settings › Elastic "Severity fields / numeric scale / error marker fields" (yönetim ekranı çevrilmez); + 1 = QA 2026-12-19 Settings › CoSRE profil formu "Presence penalty" alanı (yönetim ekranı çevrilmez); + 1 = 2026-12-19 Settings › CoSRE profil formu "Max concurrent calls" alanı (yönetim ekranı çevrilmez); + 6 = FAZ 1 sorgu güvenilirliği Admin › ClickHouse "Span metric top-N" paneli (yönetim ekranı çevrilmez); + 12 = OpAMP dilim 1d Settings › Agents sekmesi (OpAMP / Collector / token terimleri; yönetim ekranı çevrilmez); + 3 = v0.10.2579 Ayarlar › Bildirim politikası "Varsayılan SLO" bölümü (yönetim ekranı çevrilmez); + 1 = v0.10.2540 Ayarlar › Bildirim politikası "Soru kanalı linki" alanı yer tutucusu (yönetim ekranı çevrilmez); + 1 = v0.10.2539 Ayarlar › Kod entegrasyonu kayıtlı PAT göster / kopyala (yönetim ekranı çevrilmez); önceki: hedef dışı (yönetim), yalnız aşağı; 1562 + 6 = aynı sürümdeki gölge kuralı ayar ekranı; + 2 = v0.10.2494 Settings › CoSRE salt-okur dış araç listesi (yer tutucu ad)
 const TOTAL_TOPBAR_ADMIN = 9; // hedef dışı (Settings 2, System 1, Users 2, settings/UserDetail 4)
 
@@ -213,11 +213,9 @@ const CEIL: Record<string, number> = {
   'components/FlameDiff.tsx': 3,
   'components/HeatmapCellExemplars.tsx': 3,
   'components/KindBadge.tsx': 1,
-  'components/LatencyHeatmap.tsx': 4,
   'components/LogContextModal.tsx': 3,
-  'components/LogPatternsPanel.tsx': 12,
-  'components/LogTable.tsx': 11,
-  'components/LogsHistogram.tsx': 3,
+  'components/LogPatternsPanel.tsx': 1,
+  'components/LogTable.tsx': 8,
   'components/Markdown.tsx': 2,
   'components/MethodHotspots.tsx': 7,
   'components/MetricPanel.tsx': 5,
@@ -240,7 +238,7 @@ const CEIL: Record<string, number> = {
   'components/Sparkline.tsx': 1,
   'components/coremetry/entity/EntityLink.tsx': 2, // v0.10.2488 — SubjectLink'ten taşındı (DB / EXT rozeti)
   'components/TimeRangePicker.tsx': 2,
-  'components/TraceWaterfall.tsx': 9,
+  'components/TraceWaterfall.tsx': 3,
   'components/TrendSpark.tsx': 1,
   'components/TriageCrumb.tsx': 1,
   'components/Wordmark.tsx': 2,
@@ -273,8 +271,7 @@ const CEIL: Record<string, number> = {
   'components/ai/TraceExplainNudge.tsx': 6,
   'components/ai/TraceNarrativeBody.tsx': 1,
   'components/ai/useChatHistory.tsx': 4,
-  'components/chart/CorePanel.tsx': 11,
-  'components/chart/StatsLegend.tsx': 1,
+  'components/chart/CorePanel.tsx': 1,
   'components/charts/AnnotationLane.tsx': 2,
   'components/charts/CompareToggle.tsx': 1,
   'components/charts/TimeChart.tsx': 1,
@@ -297,25 +294,16 @@ const CEIL: Record<string, number> = {
   'components/coremetry/dashboard/TemplateGallery.tsx': 4,
   'components/coremetry/dashboard/VarDefFields.tsx': 5,
   'components/coremetry/dashboard/VariablePickers.tsx': 3,
-  'components/coremetry/logs/CompactLogSearch.tsx': 7,
-  'components/coremetry/logs/FieldSidebar.tsx': 28,
-  'components/coremetry/logs/LoadStatus.tsx': 2,
-  'components/coremetry/logs/LogContextSection.tsx': 6,
-  'components/coremetry/logs/LogDetailSheet.tsx': 21,
-  'components/coremetry/logs/LogQueryErrorLine.tsx': 1,
-  'components/coremetry/logs/LogQueryInput.tsx': 10,
-  'components/coremetry/logs/PatternCompare.tsx': 6,
-  'components/coremetry/logs/StackBlock.tsx': 3,
-  'components/coremetry/logs/TraceChip.tsx': 8,
-  'components/coremetry/logs/TraceLogsView.tsx': 18,
-  'components/coremetry/metrics/AddToDashboardDialog.tsx': 10,
-  'components/coremetry/metrics/FilterPopover.tsx': 3,
-  'components/coremetry/metrics/FormulaRow.tsx': 6,
-  'components/coremetry/metrics/LabelPick.tsx': 2,
-  'components/coremetry/metrics/MetricPicker.tsx': 2,
-  'components/coremetry/metrics/MetricsQLEditor.tsx': 5,
-  'components/coremetry/metrics/PickList.tsx': 4,
-  'components/coremetry/metrics/QueryRow.tsx': 8, // v0.10.2610 başlıklar katalogda
+  'components/coremetry/logs/CompactLogSearch.tsx': 2,
+  'components/coremetry/logs/FieldSidebar.tsx': 1,
+  'components/coremetry/logs/LoadStatus.tsx': 1,
+  'components/coremetry/logs/LogQueryInput.tsx': 4,
+  'components/coremetry/logs/StackBlock.tsx': 2,
+  'components/coremetry/logs/TraceLogsView.tsx': 1,
+  'components/coremetry/metrics/AddToDashboardDialog.tsx': 1,
+  'components/coremetry/metrics/FormulaRow.tsx': 2,
+  'components/coremetry/metrics/MetricsQLEditor.tsx': 1,
+  'components/coremetry/metrics/QueryRow.tsx': 2, // v0.10.2610 başlıklar katalogda
   'components/cosre/conversation/CosreChatV2.tsx': 2, // v0.10.2550 — 3 → 2
   'components/cosre/conversation/CosreSheet.tsx': 1,
   'components/cosre/conversation/CosreWelcomeV2.tsx': 1,
@@ -330,7 +318,6 @@ const CEIL: Record<string, number> = {
   'components/traces/LatencyScatter.tsx': 1,
   'components/traces/OracleOperationChip.tsx': 4,
   'components/traces/TraceHonesty.tsx': 1,
-  'components/traces/TraceMeasures.tsx': 2,
   'components/ui/ConfirmDialog.tsx': 3,
   'components/ui/DataTable/BulkBar.tsx': 2,
   'components/ui/DataTable/DataTable.tsx': 4,
@@ -375,7 +362,7 @@ const CEIL: Record<string, number> = {
   'pages/Endpoints.tsx': 7, // 2026-12-19 tasarım turu E4 30 → 25
   'pages/Events.tsx': 19,
   'pages/Inbox.tsx': 20,
-  'pages/Logs.tsx': 15,
+  'pages/Logs.tsx': 14,
   'pages/Monitors.tsx': 41,
   'pages/Pod.tsx': 2,
   'pages/Profile.tsx': 8,
@@ -426,17 +413,14 @@ const CEIL: Record<string, number> = {
   'pages/inbox/InboxCells.tsx': 1,
   'pages/inbox/ProblemSignals.tsx': 2,
   'pages/login/LoginPage.tsx': 2,
-  'pages/logs/LogsFilterRow.tsx': 15,
-  'pages/logs/LogsKeyHints.tsx': 2,
-  'pages/logs/LogsNLQuery.tsx': 9,
+  'pages/logs/LogsFilterRow.tsx': 4,
   'pages/logs/LogsNotices.tsx': 1,
   'pages/logs/LogsQueryBar.tsx': 2, // 2026-12-19 audit S9 (Live tail, Search, cluster seçici TR / EN) 11 → 2
-  'pages/metrics/CodePanel.tsx': 13,
-  'pages/metrics/DiscoverTab.tsx': 24,
-  'pages/metrics/HistoryTable.tsx': 6,
-  'pages/metrics/MetricsShell.tsx': 3,
-  'pages/metrics/QueryTab.tsx': 12,
-  'pages/metrics/ResultPanel.tsx': 24,
+  'pages/metrics/CodePanel.tsx': 3,
+  'pages/metrics/DiscoverTab.tsx': 2,
+  'pages/metrics/MetricsShell.tsx': 2,
+  'pages/metrics/QueryTab.tsx': 6,
+  'pages/metrics/ResultPanel.tsx': 8,
   'pages/pod/PodContextTables.tsx': 10,
   'pages/pod/PodIdentityLine.tsx': 5,
   'pages/pod/PodMetaRow.tsx': 1,

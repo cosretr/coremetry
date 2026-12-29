@@ -15,7 +15,9 @@ describe('degraded log backend surfaces (B1)', () => {
     expect(src).toContain('data={live ? liveNotes : staticQ.data} />');
     // v0.10.967 — tablo standardı T12: degraded boş durumu artık tablonun
     // içinde hata satırı (⚠ + ↻ Retry); kapı aynı, metin logsState'te.
-    expect(src).toContain('message: `Log backend yavaş — bu liste eksik:');
+    // Metin katalogda: kaynak anahtarı okur, TR değeri katalogda aynen.
+    expect(src).toContain("message: tf('logs.x.slowList', uiLang");
+    expect(read('../lib/i18n.tr.ts')).toContain('Log backend yavaş — bu liste eksik: {reason}.');
     expect(src).toContain("(live || !staticQ.data?.degraded) ? (");
   });
   it('ProblemLogEvidence: degraded → partial → boş sırası (v0.10.452)', () => {

@@ -129,6 +129,7 @@
      dolgu kalkınca kayboluyor, --border-strong 325 düğme için fazla yüksek.
      bg1'e ≥2.0, bg2'ye ≥1.75; hover --border-strong'a çıkar. */
   --border-control: #52525b;
+  --shadow-fab:    0 2px 14px rgba(0, 0, 0, .3);   /* CoSRE düğmesi */
   --shadow-pop:    0 8px 24px rgba(0, 0, 0, .45);
   --shadow-sm:     0 1px 2px rgba(0, 0, 0, .25);
 
@@ -893,7 +894,7 @@ select option { background: var(--field-bg); }
 textarea:where(:not([data-slot])) { background: var(--field-bg); color: var(--text); }
 textarea:where(:not([data-slot])):focus { border-color: var(--focus); outline: none; } /* v0.10.1782 — metin girişi odağı kenar rengiyle */
 button:where(:not([data-slot])) {
-  background: var(--accent); color: var(--on-accent); border: none;
+  background: var(--pri); color: var(--on-accent); border: none;
   border-radius: var(--radius-sm); padding: 5px 14px; font-size: 13px; cursor: pointer;
   transition: background .15s; font-family: inherit;
 }
@@ -2330,6 +2331,10 @@ a.dep-prob-mark:hover { text-decoration: none; }
   width: 6px; flex-shrink: 0; pointer-events: none;
 }
 .wf-tick-label { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 10px; color: var(--text2); font-family: var(--font-mono); white-space: nowrap; pointer-events: none; }
+/* Dar cetvel: saatler üst üste binmesin; önce ara saatler, sonra ara çizgi yazıları düşer. */
+.wf-header .wf-col-bar { container-type: inline-size; }
+@container (max-width: 520px) { .wf-col-bar > span:not(:first-child, :last-child) .wf-tick-abs { visibility: hidden; } }
+@container (max-width: 300px) { .wf-col-bar > span:not(:first-child, :last-child) .wf-tick-label { display: none !important; } .wf-col-bar > span .wf-tick-abs { display: none; } }
 .wf-vline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--divider); pointer-events: none; }
 /* ── Waterfall row, Tempo-style ──────────────────────────────────────── */
 /* Compact rows — Tempo's new (Grafana 11+) trace view runs at
@@ -4137,6 +4142,7 @@ tbody td.infra-where-note { color: var(--text2); }
 .topo-nsbracket-label.left { transform: translate(-100%, -50%) rotate(180deg); }
 /* v0.10.1307 — odak kipi: çağıran tarafı boş (yer ayrılmaz) → odağın solunda, başlık satırında tek soluk not; sola yaslı kutu, sağa hizalı metin, en çok iki satır. */
 .topo-colhdr.topo-colhdr-empty { transform: translate(0, -50%); white-space: normal; text-align: right; text-transform: none; letter-spacing: 0; font-weight: 400; font-style: italic; line-height: 1.2; }
+.topo-golink { padding: 3px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font-size: var(--fs-sm); text-decoration: none; }
 .topo-legend { position: absolute; left: 10px; bottom: 10px; z-index: var(--z-sticky-foot); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); max-width: 38%; padding: 4px 8px; font-size: var(--fs-2xs); color: var(--text3); background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .topo-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .topo-legend-ns { width: 3px; height: 10px; border-radius: 1px; display: inline-block; }
@@ -4526,6 +4532,7 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
    resmî OpenTelemetry ikonu). */
 @keyframes cm-ai-blink { 50% { opacity: 0; } }
 .cm-ai-cursor { display: inline-block; width: 6px; height: 13px; background: var(--accent2); vertical-align: -2px; border-radius: 1px; margin-left: 1px; animation: cm-ai-blink 1s steps(2) infinite; }
+.cm-ai-fab { background: linear-gradient(135deg, var(--accent-soft), var(--bg1)); border: 1px solid var(--accent2); box-shadow: var(--shadow-fab); }
 .cm-ai-fab { transition: transform .18s, box-shadow .18s; }
 .cm-ai-fab:hover { transform: scale(1.08); }
 /* v0.10.498 (operatör: "gerekirse animasyon olsun yanıp sönsün") — açık
@@ -4820,6 +4827,11 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .trl-hstat-l { font-size: 9px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px; }
 a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; font-size: 12px; text-decoration: none; border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--accent2); background: var(--bg2); }
 .trl-strip { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+.trl-vol { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 8px; }
+.hm-legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 0 56px; font-size: var(--fs-2xs); color: var(--text3); }
+.hm-legend__scale { display: inline-flex; align-items: center; gap: 3px; }
+.hm-legend__stop { width: 10px; height: 8px; border-radius: 1px; }
+.trl-heat-note { margin: 6px 2px 0; font-size: var(--fs-2xs); }
 .trl-strip--skel { margin-bottom: 8px; height: 182px; display: flex; align-items: center; justify-content: center; position: relative; }
 .trl-strip--skel.is-collapsed { height: 40px; }
 .trl-strip--lat { margin-bottom: 10px; }
@@ -6390,6 +6402,7 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
    kendi satırında önce gelir. Yana kayma yok.
    Pin: pages/traceHeaderMeasures.pin.test.ts. */
 .trace-hdr { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-4); padding: var(--sp-5) var(--sp-7); border-radius: var(--radius); }
+.trace-hdr__compare { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent2); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; }
 .trace-hdr__actions { justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); }
 .trace-hdr__actions > .crumbs-actions { flex-shrink: 1; min-width: 0; justify-content: flex-end; }
 .trace-hdr__row1 { display: flex; align-items: center; gap: var(--sp-7); min-width: 0; }
@@ -6406,7 +6419,7 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
 .trace-share__more-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .trace-measures { margin: 0; flex-shrink: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1) var(--sp-7); text-align: right; }
 .trace-measures__item { display: flex; flex-direction: column; justify-content: flex-start; gap: 0; min-width: 0; }
-.trace-measures dt { font-size: var(--fs-3xs); font-weight: 600; letter-spacing: 0.05em; line-height: 1.4; color: var(--text2); white-space: nowrap; }
+.trace-measures dt { text-transform: uppercase; font-size: var(--fs-3xs); font-weight: 600; letter-spacing: 0.05em; line-height: 1.4; color: var(--text2); white-space: nowrap; }
 .trace-measures dd { margin: 0; font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
 .trace-measures dd.trace-measures__none { color: var(--text3); }
 .trace-measures__unit { font-size: inherit; font-weight: 400; color: var(--text2); }

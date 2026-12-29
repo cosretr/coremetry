@@ -781,7 +781,7 @@ function KPI({ label, value, cls }: { label: string; value: string; cls?: 'ok' |
   const color = cls === 'err' ? 'var(--err)'
     : cls === 'warn' ? 'var(--warn)' : 'var(--text)';
   return (
-    <div style={{
+    <div className="stat-box" style={{
       padding: '10px 12px', borderRadius: 6,
       background: 'var(--bg2)', border: '1px solid var(--border)',
     }}>

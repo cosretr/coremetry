@@ -23,6 +23,7 @@ vi.mock('@/lib/api', () => ({
 }));
 
 import { FieldSidebar, fieldsPanelOpen } from './FieldSidebar';
+import { setUserLang } from '@/lib/i18n';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = ((q: string) => ({
@@ -56,6 +57,9 @@ function mount(props: Partial<Parameters<typeof FieldSidebar>[0]> = {}) {
   return host;
 }
 const click = (el: Element | null) => act(() => { (el as HTMLElement).click(); });
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('FieldSidebar', () => {
   it('fieldsPanelOpen: saklı tercih kazanır, yoksa genişlik', () => {

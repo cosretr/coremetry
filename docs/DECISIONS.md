@@ -19419,3 +19419,73 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **İzlenen havuz yükseltmede yeniden başlatılmaz:** metin havuzun kendi yeniden başlamasıyla gelir. Kullanıcının yazdığı değer korunur.
 - **Bilinen yan:** aynı .NET olaylarını dinleyen başka araç (Application Insights gibi) artık sorgunun tamamını alır; o havuzda değer `false` yapılır.
 - Tablolar ve denenmeyenler: `docs/agent/iis-tracing-plan.md`, "SQL adımları".
+
+## 2026-12-28 — Sade tema dilim 1: yeni temalar, bayrak, bütçe
+- **Operatör kararları** `docs/frontend/sade-tema-audit.md` içinde.
+- Beş yeni tema: Coremetry, Legacy (aynı içerik alanı, siyah kenar menüsü; eskiye atıf),
+  Mavi, Orman, Gece. Mevcut altı tema durur, kayıtlı seçimler değişmez, varsayılan `redhat` kalır.
+- "Sistemle aynı": açıkta Coremetry, koyuda Gece (themes-proposal'daki "eklenmesin" kararının yerine).
+- Bayrak `ui.sadeShell` (varsayılan kapalı, yönetici + denetim kaydı); ayrıca kullanıcı yalnız kendi
+  tarayıcısında deneyebilir. Kapalıyken yeni temalar listede yoktur ve uygulanmaz; seçim silinmez.
+- Roller ayrıldı: `--pri` ana düğme, `--tab` aktif sekme. Klasik temada ikisi de `--accent`. Marka rengi
+  yalnız `--accent`'i yazar; yeni temada ana düğme marka rengine boyanmaz.
+- Bütçe: "bütçeye takılma, dosyalar büyüyebilir". Temalar ana CSS'te (`styles/sadeThemes.css`), seçilince
+  inen ayrı dosya (denetim kararı 3a) uygulanmadı. CSS 52 → 56 KB, ilk yük JS 170 → 175 KB.
+
+## 2026-12-29 — Sade tema dilim 2: yeni kabuk ve pilot Services (bayrak arkasında)
+- Kabuk CSS'i tek dosyada (`styles/sadeShell.css`) ve her kural `[data-sade-shell]` altında; bayrak ve deneme
+  kutusu kapalıyken hiçbiri eşleşmez (`sadeShell.pin`).
+- Sayfa adı üst çubuktan beyaz yaprağın başına iner. Üst çubuk denetimleri aynı kalır; telefonda ortam, yenileme,
+  bağlantı kopyalama, dil, yoğunluk ve tema "⋯" altında, arama ve zaman dışarıdadır.
+- "Son yenileme: n sn önce" yazısı yeni kabukta seçicinin ipucundadır.
+- Services düğmeleri çerçeveli ve nötrdür, dolu olan yalnız Search'tür. Butonlar "Öneri B" klasik kabukta geçerli.
+- Dil simgesi tek renktir.
+- **Operatör:** "Coremetry" yazısı değişmez (kırmızı "Core", devamı yazı rengi). Yanındaki OpenTelemetry işareti
+  yeni kabukta tek renktir: açık zeminde siyah, koyu zeminde beyaz. Mockup'taki kırmızı C simgesi kullanılmaz.
+- Tablo kolon tabanı kartın kendi hücre boşluğunu (`--cell-pad-x`) okur; 1440 px'te dokuz kolonun hepsi görünür.
+- Liste kutusunun başı görünürken sayfa kendiliğinden kaydırılmaz (`VirtualTable`; yalnız yeni kabukta).
+- Kapsam dışı: mockup'taki satır "⋯" menüsü ve "Requests/s" kolonu; diğer sayfaların içi.
+
+## 2026-12-29 — Sade tema dilim 3: ortak denetimler (bayrak arkasında)
+- `styles/sadeControls.css`: düğme, segment, sekme, çip, alan, aç/kapa ve menü bütün sayfalarda yeni görünür.
+  Renk ve köşe ezilmez; bileşenin üstünde token yeniden bağlanır, sayfanın kendi sınıfı kazanır.
+- Dolu siyah (`--pri`) yalnız ana eylemdedir. Basılı ve seçili durum nötr dolgudur, mavi bağlantı ve odakta kalır.
+- **Atom birleşmesi (`ui/Button` → `shadcn/button`) ertelendi, denetim planından sapma:** iki atomun klasik boyu ve
+  yazısı farklı; şimdi birleştirmek bayrak kapalıyken de görünümü değiştirirdi. Yeni kabukta ikisi aynı görünür;
+  birleşme klasik görünüm emekli olunca (dilim 10) yapılır. `uiImportRatchet` tavanları bu yüzden inmedi.
+- CSS bütçesi 56 → 60 KB ("bütçeye takılma büyüyebilir dosyalar").
+
+## 2026-12-29 — Sade tema dilim 5: grafikler
+- Bir panelde rengi verilmemiş veri serileri çakışmasız yuva alır (`panelSeriesColors`): sekiz seriye kadar iki rota
+  aynı renk olmaz. Atama ad sırasıyladır, değere göre sıra değişince renk değişmez. **Klasik temalarda da geçerli.**
+- /traces üst kartına "Isı haritası" sekmesi eklendi, Gecikme noktaları kaldı (karar 9a). Ham sorgu yalnız sekme
+  seçilince gider; giriş span'lerini sayar. Uygulanamayan süzgeç (arama metni, süre, birlikte servis, yalnız kök,
+  gruplu süzgeç) ekranda adıyla yazılır.
+- Eş imleç zaten vardı (`syncKey`), değişmedi.
+- **Operatör:** sayfa başlığı büyüktü ve yer kaplıyordu. Yeni kabukta 26 → 18 px, şerit yarıya indi.
+
+## 2026-12-29 — Sade tema dilim 6 ve 7: ayrıntı sayfaları ve topoloji
+- Kendi başlığı olan sayfada (trace, servis, endpoint, pod) ortak sayfa başlığı yeni kabukta görünmez; ad iki kez
+  yazılmaz. Ekran okuyucu için sayfada kalır. Kurallar `styles/sadeDetail.css`.
+- **Topoloji tıklama (karar 10b):** odak görünümü zaten yolu ayırıp ayrıntı kartını açıyordu. Genel haritada da
+  çekmece açıkken tıklanan düğümün yolu ayrılmış kalır (`pinnedNode`). **Klasik temalarda da geçerli.**
+- Mockup'taki "servisin içinde operasyonlar" çizimi ve rota başına çizgi yapılmadı: çağrı kenarında rota bilgisi yok,
+  yeni özet tablo ister (karar 8a, ayrı onay). Apdex karosu kapalı kaldı (12a). Hatalar düzeni değişmedi (11a).
+
+## 2026-12-29 — Sade tema dilim 8 ve 9: giriş, CoSRE, ayarlar ve kalan sayfalar
+- OpenTelemetry işareti yeni kabukta tek renk (açıkta siyah, koyuda beyaz): giriş üst çubuğu ve CoSRE düğmesi. "Coremetry"
+  yazısı kırmızı-siyah kaldı. Favicon değişmedi.
+- Kurallar `styles/sadePages.css`. Sayı karoları bileşenlerde satır içi biçimli olduğu için orada `!important` var;
+  dilim 10'da sınıfa taşınınca kalkar.
+- **Klasik temalarda da değişen tek şey:** /shift üst çubuğu sayfa dolgusunun içinde çiziliyordu, dışarı alındı.
+- Yapılmadı (karar 13a): Ayarlar "Overview", toplu Assign/Mute, vardiya devir notu.
+
+## 2026-12-29 — Varsayılan tema Legacy, yeni görünüm herkese açık (operatör)
+- Operatör: "Legacy varsayılan yapalım". `DEFAULT_THEME` = `legacy`; `ui.sadeShell` kayıtlı değilse AÇIK.
+- Tema seçmiş kullanıcının renkleri değişmez, ama yerleşim (üst çubuk, menü, kartlar) onlarda da yeni görünümdür.
+- **Geri dönüş:** Ayarlar › Branding "Yeni temaları herkese aç" kutusu kapatılır; klasik görünüm ve klasik varsayılan (Kurumsal)
+  geri gelir, seçimler silinmez. Klasik CSS bu yüzden 1.0.0'da silinmez; silme, geri dönüş yolu kaldırılırken ayrıca sorulur.
+
+## 2026-12-29 — v1.0.0 (operatör)
+- Yeni görünüm ayrı ana sürüm numarası alır: `v0.10.X` serisi v0.10.2736'da kapandı, sonraki sürümler `v1.0.X`.
+  2026-08-25 ertelemesi aşıldı. `jwtSecret` değişmez.

@@ -26,6 +26,7 @@ import { languageBadge } from '@/lib/metricsExplorer/result';
 import { formatMql } from '@/lib/metricsExplorer/lex';
 import { parseBuilderForm } from '@/lib/metricsExplorer/parse';
 import { applySnippet, SNIPPETS } from '@/lib/metricsExplorer/snippets';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export interface CodePanelProps {
   code: string;
@@ -47,17 +48,18 @@ export interface CodePanelProps {
 export function CodePanel({
   code, src, caps, canThanos, thanosCluster, onRun, onSrc, error, errorPos, scopeChip, cluster, onToBuilder,
 }: CodePanelProps) {
+  const lang = useLang();
   const [draft, setDraft] = useState(code);
   const [snipOpen, setSnipOpen] = useState(false);
   useEffect(() => { setDraft(code); }, [code]);
   const tooLong = draft.length > MX_MAX_CODE;
   const run = () => { if (!tooLong && draft.trim()) onRun(draft); };
   const metricsql = src === 'thanos' ? false : src === 'ch' ? false : src === 'vm' ? true : (caps ? caps.metricsql : true);
-  const mqlReason = src === 'thanos' ? 'Thanos PromQL konuşur' : 'Yalnız VictoriaMetrics (MetricsQL); ClickHouse PromQL alt kümesi desteklemez';
+  const mqlReason = src === 'thanos' ? t('mx.x.thanosPromql', lang) : t('mx.x.vmOnlyCh', lang);
   const conv = draft.trim() ? parseBuilderForm(draft) : null;
   const applied = draft.trim() === code.trim();
   const showErr = applied && error;
-  const errLine = showErr && error!.line && error!.col ? `Satır ${error!.line}, sütun ${error!.col}: ` : '';
+  const errLine = showErr && error!.line && error!.col ? tf('mx.x.errLine', lang, { line: error!.line ?? 0, col: error!.col ?? 0 }) : '';
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -65,9 +67,9 @@ export function CodePanel({
         {scopeChip}
         <span className="flex-1" />
         <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-          Kaynak
-          <NativeSelect className="bg-field dark:bg-field" size="sm" value={src} onChange={e => onSrc(e.target.value as MxSrc)} aria-label="Sorgu kaynağı">
-            <NativeSelectOption value="">Varsayılan</NativeSelectOption>
+          {t('mx.x.source', lang)}
+          <NativeSelect className="bg-field dark:bg-field" size="sm" value={src} onChange={e => onSrc(e.target.value as MxSrc)} aria-label={t('mx.x.querySource', lang)}>
+            <NativeSelectOption value="">{t('mx.x.default', lang)}</NativeSelectOption>
             <NativeSelectOption value="vm">VictoriaMetrics</NativeSelectOption>
             <NativeSelectOption value="ch">ClickHouse</NativeSelectOption>
             <NativeSelectOption value="thanos" disabled={!canThanos}>Thanos{canThanos ? '' : ' (editor+)'}</NativeSelectOption>
@@ -75,7 +77,7 @@ export function CodePanel({
         </label>
         <DropdownMenu open={snipOpen} onOpenChange={setSnipOpen}>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm">Parçacık ekle <ChevronDown aria-hidden="true" /></Button>
+            <Button type="button" variant="outline" size="sm">{t('mx.x.snippet', lang)} <ChevronDown aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-72">
             {SNIPPETS.map(s => (
@@ -87,28 +89,28 @@ export function CodePanel({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button type="button" variant="outline" size="sm" onClick={() => setDraft(d => formatMql(d))} disabled={!draft.trim()}>Biçimlendir</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setDraft(d => formatMql(d))} disabled={!draft.trim()}>{t('mx.x.format', lang)}</Button>
         <Button type="button" size="sm" onClick={run} disabled={tooLong || !draft.trim()}>
-          Çalıştır <kbd className="font-mono text-xs opacity-80">⌘↵</kbd>
+          {t('mx.x.run', lang)} <kbd className="font-mono text-xs opacity-80">⌘↵</kbd>
         </Button>
       </div>
       {src === 'thanos' && !thanosCluster && (
-        <p role="status" className="text-xs text-status-warn">Thanos sorgusu bir cluster ister: bağlam çubuğundan cluster seçin.</p>
+        <p role="status" className="text-xs text-status-warn">{t('mx.x.thanosNeeds', lang)}</p>
       )}
       <MetricsQLEditor value={draft} onChange={setDraft} onRun={run} errorPos={showErr ? errorPos : undefined}
         metricsql={metricsql} metricsqlReason={mqlReason} cluster={cluster} />
-      {tooLong && <p role="alert" className="text-xs text-status-critical">Sorgu 8 KiB sınırını aşıyor.</p>}
+      {tooLong && <p role="alert" className="text-xs text-status-critical">{t('mx.x.tooLong', lang)}</p>}
       {showErr && (
         <div role="alert" className="rounded-md border border-status-critical-border bg-status-critical-bg px-3 py-2 text-sm">
-          <b className="text-status-critical">{error!.status === 400 ? 'Sözdizimi hatası' : 'Sorgu çalıştırılamadı'}</b>{' '}
-          {errLine}{error!.detail || error!.message}{error!.status === 400 ? ' Sorgu çalıştırılmadı; son başarılı sonuç aşağıda duruyor.' : ''}
+          <b className="text-status-critical">{error!.status === 400 ? t('mx.x.syntaxErr', lang) : t('mx.x.runFailed', lang)}</b>{' '}
+          {errLine}{error!.detail || error!.message}{error!.status === 400 ? ` ${t('mx.x.notRunKept', lang)}` : ''}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground"><kbd className="font-mono">Ctrl Space</kbd> tamamlama</span>
+        <span className="text-xs text-muted-foreground"><kbd className="font-mono">Ctrl Space</kbd> {t('mx.x.completion', lang)}</span>
         <span className="flex-1" />
         <Button type="button" variant="outline" size="sm" disabled={!conv || !conv.ok}
-          onClick={() => { if (conv?.ok) onToBuilder(conv.query, conv.notes); }}>Builder'a çevir</Button>
+          onClick={() => { if (conv?.ok) onToBuilder(conv.query, conv.notes); }}>{t('mx.x.toBuilder', lang)}</Button>
         {conv && !conv.ok && <span className="text-xs text-muted-foreground">{conv.reason}</span>}
       </div>
     </div>

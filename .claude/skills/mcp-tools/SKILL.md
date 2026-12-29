@@ -295,7 +295,7 @@ found, no `decode args` error, expected shape, count reasonable.
 
 ### 12. Ship via `/release`
 
-Single `v0.10.X — MCP tool <name>` release. Brief body
+Single `v1.0.X — MCP tool <name>` release. Brief body
 describing what it surfaces + when an LLM would reach for it.
 Update the `## Tool catalogue` comment block at top of `tools.go`.
 

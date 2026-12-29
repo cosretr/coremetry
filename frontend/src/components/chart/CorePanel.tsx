@@ -45,7 +45,7 @@ import {
 } from '@/lib/chart/axisSize';
 import { IconButton } from '@/components/ui/IconButton';
 import { PanelLegend } from './PanelLegend';
-import { seriesRoleColor, type SeriesRole } from '@/lib/chart/seriesRole';
+import { panelSeriesColors, seriesRoleColor, type SeriesRole } from '@/lib/chart/seriesRole';
 import { visibleRangeStats } from '@/lib/chart/visibleStats';
 import { resolveLegendCollapsed, isAdditiveUnit } from '@/lib/chart/legendStats';
 import {
@@ -79,6 +79,7 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { Button, MenuItem } from '@/components/ui';
 import type { PanelMenuAction } from '@/lib/chart/panelMenu';
 import { escapeHTML } from '@/lib/utils';
+import { t, useLang, type Lang } from '@/lib/i18n';
 
 // bucketWindowAt (v0.9.789) — sayfa koordinatındaki bir tıkı, tıklanan
 // bucket'ın ns penceresine çevirir. Çizim alanı DIŞINDA (eksen şeridi,
@@ -168,10 +169,10 @@ class MeasuredAxisConfigBuilder extends UPlotConfigBuilder {
 }
 
 // v0.10.928 — ipucu içindeki ayraç iç çizgi: --divider.
-const PIN_TIP_HTML =
+const pinTipHtml = (lang: Lang) =>
   '<div class="ov-tt-tip" style="margin-top:4px;padding-top:4px;' +
   'border-top:1px solid var(--divider);color:var(--text3);font-size:10px">' +
-  'Shift+tık: sabitle</div>';
+  `${escapeHTML(t('mx.x.pinTip', lang))}</div>`;
 
 export type PanelData =
   | { state: 'loading' }
@@ -398,6 +399,7 @@ export function CorePanel({
   onBucketClick, bucketClickHint, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
   focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain, bridgeNullRuns,
 }: CorePanelProps) {
+  const lang = useLang();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   // Tema değişince config yeniden kurulmalı (renkler draw anında çözülür;
@@ -586,6 +588,7 @@ export function CorePanel({
     [stacked, stackedBars, aligned.names.length, hiddenIdx, rawIdx]);
   // v0.9.788 — bant imzası: yalnız yığın bantları (prop bands v0.10.284'te
   // silindi); imzada tutmak sahte rebuild üretirdi.
+  const PIN_TIP_HTML = pinTipHtml(lang);
   const overlaySig = JSON.stringify([
     thresholds ?? null, regions ?? null, stackedBands,
     // v0.10.2443 — alt–üst bant çifti (içerikçe; prop bands değil).
@@ -708,6 +711,9 @@ export function CorePanel({
   const yDecRef = useRef(yTickDecimals);
   yDecRef.current = yTickDecimals;
 
+  // Panel içi çakışmasız renkler (panelSeriesColors); çizim, tooltip ve lejant aynı diziyi okur.
+  // Her çizimde hesaplanır (ucuz); config yalnız değer değişince kurulur (deps'te join).
+  const lineCols = panelSeriesColors(aligned.names, roles, colors);
   const config = useMemo(() => {
     const theme = chartTheme();
     // v0.10.1102 — ölçüm fontu = @grafana/ui'nin eksene yazdığı font
@@ -856,7 +862,7 @@ export function CorePanel({
     const lineColors: string[] = [];
     drawOrder.forEach((i) => {
       const name = aligned.names[i];
-      lineColors[i] = resolveVar(colors?.[i] ?? seriesRoleColor(name, roles?.[i] ?? 'data'));
+      lineColors[i] = resolveVar(lineCols[i] ?? seriesRoleColor(name, roles?.[i] ?? 'data'));
       b.addSeries({
         scaleKey: rightAxis?.[i] ? 'y2' : 'y', theme,
         lineColor: lineColors[i],
@@ -1081,11 +1087,11 @@ export function CorePanel({
         const clickable = !!regionClickRef.current && !!hitRegion.id;
         u.over.style.cursor = clickable ? 'pointer' : 'default';
         const span = hitRegion.endSec != null ? hitRegion.endSec - hitRegion.fromSec : null;
-        regionHTML = `<div class="ov-tt-t">▮ ${escapeHTML(hitRegion.label ?? 'bölge')}</div>` +
-          `<div class="ov-tt-r"><span class="ov-lbl">${span != null ? 'başlangıç' : 'an'}</span><b>${escapeHTML(fmtTooltipTime(hitRegion.fromSec, span ?? null))}</b></div>` +
-          (span != null ? `<div class="ov-tt-r"><span class="ov-lbl">son</span><b>${escapeHTML(fmtTooltipTime(hitRegion.endSec as number, span))}</b></div>` +
-            `<div class="ov-tt-r"><span class="ov-lbl">süre</span><b>${escapeHTML(fmtRegionSpan(span))}</b></div>` : '') +
-          (clickable ? `<div class="ov-tt-hint">${escapeHTML(regionClickHintRef.current || 'tıkla → çekmece')}</div>` : '');
+        regionHTML = `<div class="ov-tt-t">▮ ${escapeHTML(hitRegion.label ?? t('mx.x.region', lang))}</div>` +
+          `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(span != null ? t('mx.x.start', lang) : t('mx.x.instant', lang))}</span><b>${escapeHTML(fmtTooltipTime(hitRegion.fromSec, span ?? null))}</b></div>` +
+          (span != null ? `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(t('mx.x.end', lang))}</span><b>${escapeHTML(fmtTooltipTime(hitRegion.endSec as number, span))}</b></div>` +
+            `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(t('mx.x.dur', lang))}</span><b>${escapeHTML(fmtRegionSpan(span))}</b></div>` : '') +
+          (clickable ? `<div class="ov-tt-hint">${escapeHTML(regionClickHintRef.current || t('mx.x.drawer', lang))}</div>` : '');
       }
       const xs = u.data[0] as number[];
       const tMs = xs[idx];
@@ -1111,7 +1117,7 @@ export function CorePanel({
         const full = fullNameOf(framesRef.current[i]);
         return {
           label: full || label,
-          color: resolveVar(colors?.[i] ?? seriesRoleColor(label, roles?.[i] ?? 'data')),
+          color: resolveVar(lineCols[i] ?? seriesRoleColor(label, roles?.[i] ?? 'data')),
           value: v,
           // display processor varsa text'i o üretir; TooltipRow.text'i
           // model kurar ama biz biçimli metni unit alanına gömmüyoruz —
@@ -1176,7 +1182,7 @@ export function CorePanel({
     // çıktı: oluk uPlot'un size geri çağrısında ölçülür, config kimliğine
     // girmez (measuredAxisSize).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aligned.names.join(' '), roles?.join(), colors?.join(), syncKey, effLog, zeroBase, themeTick, overlaySig, xRange?.from, xRange?.to, viz, dashed?.join(','), embedded, rightSig, rightAxisLabel, plain, bridgeNullRuns]);
+  }, [aligned.names.join(' '), roles?.join(), lineCols.join(), syncKey, effLog, zeroBase, themeTick, overlaySig, xRange?.from, xRange?.to, viz, dashed?.join(','), embedded, rightSig, rightAxisLabel, plain, bridgeNullRuns, lang]);
 
   // ── v0.9.793 — focusedLabel (lejant hover vurgusu) ───────────────────────
   //
@@ -1320,7 +1326,7 @@ export function CorePanel({
             yalnız gap'e bir öğe katıyordu — yerleşim kaymaz. */}
         {title.trim() !== '' && <h3 style={{ margin: 0, fontSize: 12 }}>{title}</h3>}
         {data.state === 'ready' && data.partial && (
-          <span className="badge b-warn" title={data.partial}>kısmi</span>
+          <span className="badge b-warn" title={data.partial}>{t('mx.x.partial', lang)}</span>
         )}
         {/* FAZ 2D — panel menüsü: tam ekran / CSV / sorguyu göster / log.
             v0.9.1163 (operatör-raporlu) — PANEL BAŞINA TEK ⋯. Saran kabuğun
@@ -1336,7 +1342,7 @@ export function CorePanel({
             dropdown'larıyla aynı ölçü, ve devredilen etiketler daha uzun. */}
         <span ref={menuRef} style={{ marginLeft: 'auto', position: 'relative' }}>
           <IconButton variant="secondary" size="xs"
-            aria-label="Panel menüsü" aria-haspopup="menu" aria-expanded={menuOpen}
+            aria-label={t('mx.x.panelMenu', lang)} aria-haspopup="menu" aria-expanded={menuOpen}
             onClick={() => setMenuOpen(o => !o)} icon="⋯" />
           {menuOpen && (
             <div role="menu" style={{
@@ -1360,15 +1366,15 @@ export function CorePanel({
                 }} />
               )}
               <MenuItem onClick={() => { setFullscreen(f => !f); setMenuOpen(false); }}>
-                {fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
+                {fullscreen ? t('mx.x.exitFull', lang) : t('mx.x.full', lang)}
               </MenuItem>
               <MenuItem disabled={data.state !== 'ready'}
                 onClick={() => { downloadCsv(); setMenuOpen(false); }}>
-                CSV indir
+                {t('mx.x.csv', lang)}
               </MenuItem>
               {queryText && (
                 <MenuItem onClick={() => { setShowQuery(q => !q); setMenuOpen(false); }}>
-                  Sorguyu göster
+                  {t('mx.x.showQuery', lang)}
                 </MenuItem>
               )}
             </div>
@@ -1484,12 +1490,12 @@ export function CorePanel({
             position: 'absolute', top: 2, right: 6, zIndex: 6,
             fontSize: 10, color: 'var(--text3)', pointerEvents: 'none', opacity: 0.75,
           }}>
-            {bucketClickHint ?? <>tık → örnek trace</>}
+            {bucketClickHint ?? t('mx.x.sampleTrace', lang)}
           </div>
         )}
         {data.state === 'loading' && <Spinner />}
         {data.state === 'error' && (
-          <Empty icon="⚠" title="Grafik yüklenemedi">{data.message}</Empty>
+          <Empty icon="⚠" title={t('mx.x.chartFailed', lang)}>{data.message}</Empty>
         )}
         {data.state === 'empty' && (
           <Empty icon="◫" title={data.reason}>{data.hint ?? ''}</Empty>
@@ -1501,8 +1507,8 @@ export function CorePanel({
             plotRef={(u) => { plotRef.current = u; }} />
         )}
         {data.state === 'ready' && aligned.data[0].length < 2 && (
-          <Empty icon="◫" title="Bu aralıkta çizilecek nokta yok">
-            Aralığı genişletmeyi deneyin.
+          <Empty icon="◫" title={t('mx.x.noPoints', lang)}>
+            {t('mx.x.widen', lang)}
           </Empty>
         )}
       </div>
@@ -1517,7 +1523,7 @@ export function CorePanel({
           stats={stats} vis={vis} onVisChange={setVis}
           focusName={focusName}
           onHover={(name, leaving) => setHoverName(n => (name !== null ? name : (n === leaving ? null : n)))}
-          roles={roles} colors={colors} dashes={plain ? undefined : seriesCueDashes(aligned.names.length, roles, dashed)} fullNames={frames.map(f => fullNameOf(f))}
+          roles={roles} colors={lineCols} dashes={plain ? undefined : seriesCueDashes(aligned.names.length, roles, dashed)} fullNames={frames.map(f => fullNameOf(f))}
           fmtCell={fmtCell} sumAdditive={sumAdditive} />
       )}
     </div>

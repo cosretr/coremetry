@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 // pages/metrics/HistoryTable — v0.10.1864 (Metrics Explorer Faz 2 dilim 2.4;
 // mockup görünüm 2 "Sorgu geçmişi · kişisel · son 50 · sunucuda saklanır").
 //
@@ -13,13 +14,14 @@ import { fmtClock } from '@/lib/utils';
 import type { MetricsHistoryEntry } from '@/lib/types';
 import { parseBuilderForm } from '@/lib/metricsExplorer/parse';
 import { METRICS_HISTORY_KEY } from './useMetricsRun';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
-const COLS: ColumnDef<MetricsHistoryEntry>[] = [
-  { id: 'at', label: 'Zaman', width: 80, minWidth: 64, numeric: true, priority: 1, sortValue: e => e.at },
-  { id: 'q', label: 'Sorgu', width: 520, minWidth: 200, flex: true, priority: 1, sortValue: e => e.q },
-  { id: 'series', label: 'Seri', width: 70, minWidth: 56, numeric: true, priority: 2, sortValue: e => e.series },
-  { id: 'dur', label: 'Süre', width: 80, minWidth: 64, numeric: true, priority: 2, sortValue: e => e.durationMs },
-  { id: 'status', label: 'Durum', width: 130, minWidth: 90, priority: 1, sortValue: e => e.status },
+const COLS = (lang: Lang): ColumnDef<MetricsHistoryEntry>[] => [
+  { id: 'at', label: t('mx.x.cTime', lang), width: 80, minWidth: 64, numeric: true, priority: 1, sortValue: e => e.at },
+  { id: 'q', label: t('mx.x.cQuery', lang), width: 520, minWidth: 200, flex: true, priority: 1, sortValue: e => e.q },
+  { id: 'series', label: t('mx.x.cSeries', lang), width: 70, minWidth: 56, numeric: true, priority: 2, sortValue: e => e.series },
+  { id: 'dur', label: t('mx.x.cDur', lang), width: 80, minWidth: 64, numeric: true, priority: 2, sortValue: e => e.durationMs },
+  { id: 'status', label: t('mx.x.cStatus', lang), width: 130, minWidth: 90, priority: 1, sortValue: e => e.status },
   { id: 'act', label: '', width: 140, minWidth: 120, priority: 1, kind: 'actions' },
 ];
 
@@ -30,6 +32,8 @@ export interface HistoryTableProps {
 }
 
 export function HistoryTable({ onRun, onEdit, onBuilder }: HistoryTableProps) {
+  const lang = useLang();
+  const columns = useMemo(() => COLS(lang), [lang]);
   const q = useQuery({
     queryKey: METRICS_HISTORY_KEY,
     queryFn: ({ signal }) => api.metricsHistory(signal),
@@ -38,14 +42,14 @@ export function HistoryTable({ onRun, onEdit, onBuilder }: HistoryTableProps) {
   const rows = q.data?.entries ?? [];
   if (q.data && !q.data.enabled) return null;
   return (
-    <section aria-label="Sorgu geçmişi" className="flex flex-col gap-1.5">
-      <h3 className="text-sm font-semibold">Sorgu geçmişi <span className="font-normal text-muted-foreground">kişisel · son {q.data?.maxEntries ?? 50} · sunucuda saklanır</span></h3>
-      <DataTable<MetricsHistoryEntry> storageKey="metrics-history" columns={COLS} rows={rows} ariaLabel="Sorgu geçmişi"
+    <section aria-label={t('mx.x.history', lang)} className="flex flex-col gap-1.5">
+      <h3 className="text-sm font-semibold">{t('mx.x.history', lang)} <span className="font-normal text-muted-foreground">{tf('mx.x.historyMeta', lang, { n: q.data?.maxEntries ?? 50 })}</span></h3>
+      <DataTable<MetricsHistoryEntry> storageKey="metrics-history" columns={columns} rows={rows} ariaLabel={t('mx.x.history', lang)}
         getRowKey={(e, i) => `${e.at}:${i}`}
         sort={{ initial: { id: 'at', dir: 'desc' } }}
         state={q.isLoading ? { kind: 'loading' }
-          : q.isError ? { kind: 'error', onRetry: () => void q.refetch(), message: 'Geçmiş okunamadı' }
-            : { kind: 'empty', message: 'Henüz çalıştırılmış sorgu yok — Çalıştır\'a basınca burada görünür.' }}
+          : q.isError ? { kind: 'error', onRetry: () => void q.refetch(), message: t('mx.x.historyFail', lang) }
+            : { kind: 'empty', message: t('mx.x.historyEmpty', lang) }}
         renderCell={(e, c) => {
           switch (c.id) {
             case 'at': return <span title={new Date(e.at).toISOString()}>{fmtClock(e.at)}</span>;
@@ -53,12 +57,12 @@ export function HistoryTable({ onRun, onEdit, onBuilder }: HistoryTableProps) {
             case 'series': return e.status === 'ok' ? e.series : '—';
             case 'dur': return `${e.durationMs} ms`;
             case 'status': return e.status === 'ok'
-              ? 'tamam'
-              : <span className="cell-err">hata{e.col ? ` · sütun ${e.col}` : ''}</span>;
+              ? t('mx.x.ok', lang)
+              : <span className="cell-err">{t('mx.x.err', lang)}{e.col ? tf('mx.x.errCol', lang, { col: e.col }) : ''}</span>;
             case 'act': {
-              if (e.status === 'error') return <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onEdit(e.q)}>Düzenle</Button>;
-              if (parseBuilderForm(e.q).ok) return <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onBuilder(e.q)}>Builder'da aç</Button>;
-              return <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onRun(e.q)}>Yeniden çalıştır</Button>;
+              if (e.status === 'error') return <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onEdit(e.q)}>{t('mx.x.edit', lang)}</Button>;
+              if (parseBuilderForm(e.q).ok) return <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onBuilder(e.q)}>{t('mx.x.openBuilder', lang)}</Button>;
+              return <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onRun(e.q)}>{t('mx.x.rerun', lang)}</Button>;
             }
           }
           return null;

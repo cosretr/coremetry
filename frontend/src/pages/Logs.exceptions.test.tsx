@@ -79,7 +79,7 @@ describe('/logs exception farkındalığı (v0.10.1882)', () => {
     expect(rows()[0].textContent).toContain('▲ OutOfMemoryError · kaynak tükenmesi');
     expect(rows()[1].textContent).toContain('InvalidOperationException');
     expect(rows()[1].textContent).not.toContain('▲');
-    const toggle = [...rows()[0].querySelectorAll('button')].find(b => b.textContent?.includes('çerçeve (1 uygulama)'));
+    const toggle = [...rows()[0].querySelectorAll('button')].find(b => b.textContent?.includes('frames (1 app)'));
     await click(toggle);
     expect(rows()[0].querySelector('[data-testid="stack-block"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="log-detail"]')).toBeNull();
@@ -100,7 +100,7 @@ describe('/logs exception farkındalığı (v0.10.1882)', () => {
     await mountLogs(`&doc=${TS}.1`);
     const sec = document.querySelector('[data-testid="log-exception"]')!;
     expect(sec.textContent).toContain('java.lang.OutOfMemoryError: Java heap space');
-    expect(sec.textContent).toContain('1 uygulama · 1 framework çerçevesi');
+    expect(sec.textContent).toContain('1 app · 1 framework frames');
   });
 
   it('pin: diğer LogTable tüketicileri exceptions vermez (trace paneli v0.10.1940\'tan beri TraceLogTable ile verir)', () => {

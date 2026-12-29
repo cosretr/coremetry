@@ -16,7 +16,8 @@ import { THEME_TOKENS, decls, hexDecls, themeBlockBody, themeRules } from './the
 //   · seri: her tema tam bir tokens.css seri kuralında, 8 değer = JS paleti.
 const STYLES = __dirname;
 const GLOBALS = readLegacyCss();
-const TOKENS = readFileSync(resolve(STYLES, 'tokens.css'), 'utf8');
+// Sade temaların seri kuralı kendi bloğunda (sadeThemes.css).
+const TOKENS = readFileSync(resolve(STYLES, 'tokens.css'), 'utf8') + '\n' + readFileSync(resolve(STYLES, 'sadeThemes.css'), 'utf8');
 
 describe('tema kaydı ↔ globals.css blokları', () => {
   it('kayıt kimlikleri tekil, en az bir koyu ve bir açık tema', () => {
@@ -59,6 +60,15 @@ describe('tema kaydı ↔ globals.css blokları', () => {
       expect(css.map(m => m[2])).toEqual([...SERIES_PALETTES[id]]);
       expect(SERIES_PALETTES[id]).toEqual(SERIES_PALETTE_SETS[entry.series]);
     });
+  });
+
+  it('roller: sade temalar --pri / --tab yazar; klasik temalar --accent\'e düşer (eski görünüm aynı)', () => {
+    expect(TOKENS).toContain('--pri: var(--accent);');
+    expect(TOKENS).toContain('--tab: var(--accent);');
+    for (const e of THEME_REGISTRY) {
+      const d = decls(themeBlockBody(GLOBALS, e.id));
+      expect([d.has('--pri'), d.has('--tab')], e.id).toEqual([e.sade, e.sade]);
+    }
   });
 
   // v0.10.1851 — ısı haritası düşük ucu: --heat tema bloğunda bir rol tokenına

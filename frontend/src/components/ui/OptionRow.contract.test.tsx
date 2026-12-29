@@ -68,7 +68,7 @@ describe('StatTile onClick', () => {
     let n = 0;
     const el = render(<StatTile label="CPU" title="CPU grafiğine git" onClick={() => { n++; }}>42%</StatTile>);
     const b = btn(el);
-    expect(b.className).toBe('stat-tile-btn');
+    expect(b.className).toBe('stat-box stat-tile-btn');
     expect(b.type).toBe('button');
     expect(b.title).toBe('CPU grafiğine git');
     expect(b.querySelector('div')).toBeNull();

@@ -1158,6 +1158,11 @@ func main() {
 		log.Printf("[entity-view] load persisted settings: %v", err)
 	}
 	cfgRefresh.Add("entity-view", store.LoadEntityView)
+	// Sade tema bayrağı (system_settings ui.sadeShell); yüklenemezse varsayılan AÇIK.
+	if err := store.LoadSadeShell(ctx); err != nil {
+		log.Printf("[sade-shell] load persisted settings: %v", err)
+	}
+	cfgRefresh.Add("sade-shell", store.LoadSadeShell)
 	// v0.10.2324 — CoSRE konuşma kalitesi blobu (system_settings
 	// cosre_conversation; state / style / verification). Yüklenemezse
 	// varsayılan: state AÇIK, diğer ikisi kapalı.

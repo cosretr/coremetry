@@ -68,7 +68,7 @@ export function VolumeChart({
     // 12px padding + 10px margin around a 140px plot it read as the
     // headline instead, and the trace rows — the point of the page —
     // started below the fold. Operator-reported.
-    <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}
+    <div className="trl-vol"
       data-collapsed={collapsed || undefined}>
       {/* v0.9.103 (Grafana-parity #1) — renk-anahtarı kaldırıldı; TimeChart
           artık altında StatsLegend (swatch+label+istatistik) gösteriyor.

@@ -105,7 +105,7 @@ her hook ailesinin `signal` geçirdiğini doğrulayan kapı.
 ```go
 package api
 
-// widgets.go — v0.10.XXXX (<hangi brief / hangi sayfa>).
+// widgets.go — v1.0.XXXX (<hangi brief / hangi sayfa>).
 //
 // api.go BÜYÜMEYECEK kuralı (TestApiGoDoesNotGrow): yüzeyin rotaları
 // kendi dosyasında, kayıt init()'te registerRoutesExtra ile.

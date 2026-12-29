@@ -1,6 +1,6 @@
 # Coremetry'ye katkı
 
-Kısa sürüm: küçük commit, her mantıksal değişiklik kendi `v0.10.X` tag'i, kapılar
+Kısa sürüm: küçük commit, her mantıksal değişiklik kendi `v1.0.X` tag'i, kapılar
 lokalde yeşil, müşteri tanımlayıcısı asla. Uzun sürüm aşağıda. Mimari kısıtların
 tam listesi [CLAUDE.md](CLAUDE.md), olay hikâyeleri [docs/INCIDENTS.md](docs/INCIDENTS.md),
 kararlar [docs/DECISIONS.md](docs/DECISIONS.md), hazırlık denetimi
@@ -61,10 +61,10 @@ Ağır kapılar: `make test-race` (agent/notify/sse/cache), CH duman testi
 
 ## 4. Commit, tag, sürüm
 
-- Her mantıksal değişiklik **kendi sürümü**: `v0.10.X — type(scope): başlık` (≤70),
+- Her mantıksal değişiklik **kendi sürümü**: `v1.0.X — type(scope): başlık` (≤70),
   gövde 72 sütun (ne / neden / kök neden; operatör bildirimi "Operator-reported: …"
   ile başlar). Bug fix'ler batch'lenmez.
-- Tag = changelog (`git tag v0.10.X` + `git push --tags`). Tag push
+- Tag = changelog (`git tag v1.0.X` + `git push --tags`). Tag push
   `.github/workflows/release.yml`'i tetikler: imaj `ghcr.io/cosretr/coremetry:<sürüm>`,
   chart `oci://ghcr.io/cosretr/charts/coremetry`. Chart'a dokunan iş
   `Chart.yaml` version/appVersion'ı birlikte bump'lar.

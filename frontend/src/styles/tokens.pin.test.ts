@@ -79,7 +79,7 @@ describe('tokens.css — referansla, yeni renk yok', () => {
   // = SERIES_PALETTES[tema] (palet seçimi kayıttaki `series` alanı).
   it('--series-N aynası SERIES_PALETTES ile eşit (kayıttaki her tema)', () => {
     for (const t of THEMES) {
-      const rules = themeRules(TOKENS).filter(r => r.themes.includes(t) && r.body.includes('--series-1'));
+      const rules = themeRules(TOKENS + '\n' + GLOBALS).filter(r => r.themes.includes(t) && r.body.includes('--series-1'));
       expect(rules, `${t}: seri kuralı`).toHaveLength(1);
       const series = [...rules[0].body.matchAll(/--series-(\d):\s*(#[0-9a-f]{6});/g)].map(m => [Number(m[1]), m[2]] as const);
       expect(series.map(([n]) => n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -135,6 +135,13 @@ describe('Tailwind Coremetry değişkenlerini ezemez', () => {
       "'tailwindcss/theme.css' layer(theme)",
       "'tailwindcss/utilities.css' layer(utilities) source(none)",
       "'./tokens.css'",
+      // Sade tema blokları (katmansız, yalnız özel özellik + color-scheme).
+      "'./sadeThemes.css'",
+      // Sade kabuk (dilim 2): her kural [data-sade-shell] altında (sadeShell.pin).
+      "'./sadeShell.css'",
+      "'./sadeControls.css'",
+      "'./sadeDetail.css'",
+      "'./sadePages.css'",
     ]);
     expect(INDEX).not.toContain('preflight');
   });

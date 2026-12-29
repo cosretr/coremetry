@@ -19,6 +19,7 @@ import { useServerSearch } from './useServerSearch';
 import { KindBadge } from './KindBadge';
 import { kindOf } from '@/lib/metricsExplorer/model';
 import { labelMatch } from './labels';
+import { t, tf, useLang } from '@/lib/i18n';
 
 const TOK_CLASS: Partial<Record<TokKind, string>> = {
   keyword: 'text-[var(--sig-trace)]',
@@ -47,7 +48,8 @@ export interface MetricsQLEditorProps {
 
 interface Item { key: string; insert: string; label: string; hint?: string; kind?: ReturnType<typeof kindOf>; disabled?: string }
 
-export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, metricsqlReason, cluster, ariaLabel = 'MetricsQL düzenleyici' }: MetricsQLEditorProps) {
+export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, metricsqlReason, cluster, ariaLabel }: MetricsQLEditorProps) {
+  const lang = useLang();
   const ta = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
   const [open, setOpen] = useState(false);
@@ -69,9 +71,9 @@ export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, m
     const ns = names.data?.names ?? [];
     if (word.length >= 2) {
       groups.push({
-        heading: `Metrikler · "${word}" · sunucu araması`,
+        heading: tf('mx.x.metricsHead', lang, { w: word }),
         items: ns.map(m => ({ key: `m:${m.name}`, insert: m.name, label: m.name, hint: m.help || m.description, kind: kindOf(m.name, m.typeSource === 'inferred' ? undefined : m.type) })),
-        note: names.loading ? 'aranıyor…' : names.error ? `okunamadı: ${names.error}` : ns.length === 0 ? 'eşleşme yok' : undefined,
+        note: names.loading ? t('mx.x.searching', lang) : names.error ? tf('mx.x.unreadable', lang, { e: names.error }) : ns.length === 0 ? t('mx.x.noMatch', lang) : undefined,
       });
     }
     const fs = MQL_FUNCTIONS.filter(f => f.name.startsWith(word.toLowerCase()));
@@ -80,23 +82,23 @@ export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, m
         heading: 'Fonksiyonlar',
         items: fs.map(f => ({
           key: `f:${f.name}`, insert: `${f.name}(`, label: `${f.name}()`, hint: f.hint,
-          ...(f.metricsql && !metricsql ? { disabled: metricsqlReason ?? 'Yalnız VictoriaMetrics (MetricsQL)' } : {}),
+          ...(f.metricsql && !metricsql ? { disabled: metricsqlReason ?? t('mx.x.vmOnly', lang) } : {}),
         })),
       });
     }
   } else if (ctx.kind === 'label') {
     const d = labels.data;
     groups.push({
-      heading: `Etiketler · ${ctx.metric || 'tüm seriler'}`,
-      items: d && d.supported ? d.labels.filter(l => l.name !== '__name__').map(l => ({ key: `l:${l.name}`, insert: l.name, label: l.name, hint: l.valueCount != null ? `${l.valueCount} değer` : undefined })) : [],
-      note: labels.loading ? 'aranıyor…' : d && !d.supported ? d.reason : undefined,
+      heading: tf('mx.x.labelsHead', lang, { m: ctx.metric || t('mx.x.allSeries', lang) }),
+      items: d && d.supported ? d.labels.filter(l => l.name !== '__name__').map(l => ({ key: `l:${l.name}`, insert: l.name, label: l.name, hint: l.valueCount != null ? tf('mx.x.nValues', lang, { n: l.valueCount }) : undefined })) : [],
+      note: labels.loading ? t('mx.x.searching', lang) : d && !d.supported ? d.reason : undefined,
     });
   } else if (ctx.kind === 'value') {
     const d = values.data;
     groups.push({
-      heading: `Değerler · ${ctx.label}`,
+      heading: tf('mx.x.valuesHead', lang, { l: ctx.label ?? '' }),
       items: d && d.supported ? d.values.map(v => ({ key: `v:${v}`, insert: v, label: v })) : [],
-      note: values.loading ? 'aranıyor…' : d && !d.supported ? d.reason : undefined,
+      note: values.loading ? t('mx.x.searching', lang) : d && !d.supported ? d.reason : undefined,
     });
   }
   const flat = groups.flatMap(g => g.items).filter(i => !i.disabled);
@@ -148,7 +150,7 @@ export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, m
             {'\n'}
           </pre>
           <Textarea ref={ta} value={value} wrap="off" spellCheck={false} rows={Math.max(4, lines)}
-            aria-label={ariaLabel} aria-invalid={err !== undefined || undefined}
+            aria-label={ariaLabel ?? t('mx.x.editor', lang)} aria-invalid={err !== undefined || undefined}
             role="combobox" aria-expanded={shown} aria-controls={shown ? listId : undefined} aria-autocomplete="list"
             aria-activedescendant={shown && activeKey ? `${listId}-${activeKey}` : undefined}
             className="absolute inset-0 h-full min-h-0 resize-none overflow-hidden rounded-none border-0 bg-transparent px-3 py-2 font-mono text-xs leading-5 whitespace-pre text-transparent caret-foreground shadow-none focus-visible:ring-0 md:text-xs dark:bg-transparent"
@@ -157,7 +159,7 @@ export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, m
         </div>
       </div>
       {shown && (
-        <div id={listId} role="listbox" aria-label="Tamamlama önerileri" className="max-h-64 overflow-y-auto rounded-md border bg-popover text-sm shadow-md">
+        <div id={listId} role="listbox" aria-label={t('mx.x.completions', lang)} className="max-h-64 overflow-y-auto rounded-md border bg-popover text-sm shadow-md">
           {groups.map(g => (
             <div key={g.heading} role="group" aria-label={g.heading}>
               <div className="px-2 py-1 text-xs font-medium text-muted-foreground">{g.heading}{g.note ? ` · ${g.note}` : ''}</div>
@@ -173,7 +175,7 @@ export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, m
               ))}
             </div>
           ))}
-          <div className="border-t px-2 py-1 text-xs text-muted-foreground"><kbd>↑↓</kbd> gez · <kbd>↵</kbd> seç · <kbd>Esc</kbd> kapat · etiket değerleri de sunucudan gelir</div>
+          <div className="border-t px-2 py-1 text-xs text-muted-foreground"><kbd>↑↓</kbd> {t('mx.x.kbMove', lang)} · <kbd>↵</kbd> {t('mx.x.kbPick', lang)} · <kbd>Esc</kbd> {t('mx.x.kbClose', lang)} · {t('mx.x.kbServer', lang)}</div>
         </div>
       )}
     </div>

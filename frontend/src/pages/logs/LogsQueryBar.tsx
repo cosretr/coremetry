@@ -93,7 +93,7 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
   const { draft } = p;
   const refreshMode = !p.dirty && !p.live;
   return (
-    <ListPage
+    <ListPage card={false}
       search={(
         <LogQueryInput
           className="ld-kql"
