@@ -14,7 +14,7 @@ import { wfBarAreaPx, wfLabelPlacement, wfOutsideRightLeft } from './traceWaterf
 import { nameColWidth, NAME_MIN, NAME_MAX, INDENT_PX } from '@/lib/traceNameCol';
 import type { CriticalSegments } from '@/lib/criticalSegments';
 import { clampTraceZoom, clipBar, type TraceZoom } from '@/lib/traceZoom';
-import { useT, useLang } from '@/lib/i18n';
+import { t, tf, useT, useLang } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 
 // v0.10.278 — sanal satır eşiği ve harita eşiği (ölçüm: 1000-1500 satır arası
@@ -128,6 +128,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
   onPick?: (service: string | null) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const lang = useLang();
   const breakdown = useMemo(() => {
     // v0.10.276 — sunucu özeti varsa (aralık birleşimli öz süre) onu kullan;
     // naif çocuk-toplamı yalnız analysis'siz çağıranlar (Public/Compare) için.
@@ -156,7 +157,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
   if (breakdown.length === 0) return null;
   return (
     <div style={{ marginBottom: 10 }}>
-      <div className="wf-svcbreak" role="img" aria-label="Self-time share per service">
+      <div className="wf-svcbreak" role="img" aria-label={t('wf.selfShare', lang)}>
         {breakdown.map(b => (
           <i key={b.svc}
              style={{ width: `${b.pct}%`, background: svcColorToken(b.svc) }}
@@ -166,10 +167,10 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
       {/* v0.10.2467 (operatör: "ince servis şeridi yeter") — şerit 4px; tek
           servisli trace'te "svc · 100%" satırı bilgi taşımaz → yalnız şerit. */}
       {breakdown.length < 2 ? null : onPick ? (
-        <div className="wf-svcbreak-legend wf-svcbreak-legend--pick" role="group" aria-label="Servise git">
+        <div className="wf-svcbreak-legend wf-svcbreak-legend--pick" role="group" aria-label={t('wf.goService', lang)}>
           {(showAll ? breakdown : breakdown.slice(0, 5)).map(b => (
             <Chip key={b.svc} size="xs" pill active={active === b.svc}
-              title={active === b.svc ? `${b.svc} odağını kaldır` : `${b.svc} span'lerine git (diğerleri soluk)`}
+              title={active === b.svc ? tf('wf.unfocusSvc', lang, { s: b.svc }) : tf('wf.focusSvc', lang, { s: b.svc })}
               onClick={() => onPick(active === b.svc ? null : b.svc)}>
               <span className="sw" style={{ background: svcColorToken(b.svc) }} />
               {b.svc} <span className="ms">{fmtNs(b.ns)} · {b.pct.toFixed(b.pct < 1 ? 1 : 0)}%</span>
@@ -177,11 +178,11 @@ export function TraceServiceBreakdown({ spans, services, active, onPick }: {
           ))}
           {breakdown.length > 5 && (
             <Chip size="xs" pill onClick={() => setShowAll(v => !v)}>
-              {showAll ? 'daha az' : `+${breakdown.length - 5} servis`}
+              {showAll ? t('wf.less', lang) : tf('wf.moreSvc', lang, { n: breakdown.length - 5 })}
             </Chip>
           )}
           {active && (
-            <Chip size="xs" pill onClick={() => onPick(null)} title="Servis odağını kaldır">✕ odağı kaldır</Chip>
+            <Chip size="xs" pill onClick={() => onPick(null)} title={t('wf.clearFocusTip', lang)}>{t('wf.clearFocus', lang)}</Chip>
           )}
         </div>
       ) : (
@@ -737,10 +738,10 @@ export function TraceWaterfall({
           {onGroupSimilarChange && (
             <Chip pill size="xs" className="wf-grp-toggle" active={groupSimilar}
               title={groupSimilar
-                ? 'Gruplama AÇIK — aynı (servis, işlem) kardeş span\'ler tek ×N satırında. Kapatmak için tıkla.'
-                : 'Aynı (servis, işlem) kardeş span\'leri tek ×N satırında katla — N+1 desenlerini okunur kılar.'}
+                ? tt('wf.groupOn')
+                : tt('wf.groupOff')}
               onClick={e => { e.stopPropagation(); onGroupSimilarChange(!groupSimilar); }}>
-              ×N grupla
+              {tt('wf.group')}
             </Chip>
           )}
         </div>
@@ -776,7 +777,7 @@ export function TraceWaterfall({
                   {/* Absolute wall-clock — small, top line.
                       Operators correlate with logs / dashboards
                       that all show real time, not "+150ms". */}
-                  <span style={{ fontSize: 10, opacity: 0.7,
+                  <span className="wf-tick-abs" style={{ fontSize: 10, opacity: 0.7,
                                  fontVariantNumeric: 'tabular-nums' }}>
                     {fmtClock(minT + offsetNs)}
                   </span>
@@ -965,7 +966,7 @@ export function TraceWaterfall({
                 {here && <span className="sr-only">{tt('trace.thisPod')}</span>}
                 {linkedSpanIds?.has(s.spanId) && (
                   /* v0.10.274 — span link rozeti; detay panelinde Links bölümü. */
-                  <span className="wf-link" title="Bu span OTel span link taşıyor (giden ya da gelen) — detay panelinde Links">⛓</span>
+                  <span className="wf-link" title={tt('wf.linkTip')}>⛓</span>
                 )}
                 {isCol && hasChildren && node && node.subtreeCount > 1 && (
                   /* v0.10.276 — katlanmış alt ağaç özeti (sunucu analizi). */

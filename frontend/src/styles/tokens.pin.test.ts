@@ -140,6 +140,7 @@ describe('Tailwind Coremetry değişkenlerini ezemez', () => {
       // Sade kabuk (dilim 2): her kural [data-sade-shell] altında (sadeShell.pin).
       "'./sadeShell.css'",
       "'./sadeControls.css'",
+      "'./sadeDetail.css'",
     ]);
     expect(INDEX).not.toContain('preflight');
   });

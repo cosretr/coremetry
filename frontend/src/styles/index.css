@@ -29,6 +29,7 @@
 @import './sadeThemes.css';
 @import './sadeShell.css';
 @import './sadeControls.css';
+@import './sadeDetail.css';
 @source '../components/shadcn';
 @source '../components/ai-elements';
 @source '../components/coremetry';

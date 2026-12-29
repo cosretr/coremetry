@@ -1,4 +1,4 @@
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import { fmtNs, tsLong } from '@/lib/utils';
 
 // TraceMeasures — v0.10.1514 (trace başlığı A, operatör onayı 2026-10-24).
@@ -33,17 +33,18 @@ export function TraceMeasures({ totalNs, criticalNs, criticalSpans, spanCount, s
   startNs: number | undefined;
 }) {
   const tr = useT();
+  const lang = useLang(); // <dl lang>: klasikteki büyük harf CSS'ten; Türkçe i → İ doğru çıksın
   const svcLabel = tr(svcCount === 1 ? 'trace.hdr.serviceOne' : 'trace.hdr.serviceMany').replace('{n}', svcCapped ? `${svcCount}+` : String(svcCount));
   return (
-    <dl className="trace-measures" aria-label={tr('trace.hdr.measures')} data-testid="trace-measures">
+    <dl lang={lang} className="trace-measures" aria-label={tr('trace.hdr.measures')} data-testid="trace-measures">
       <div className="trace-measures__item">
         <dt>{tr('trace.hdr.duration')}</dt>
-        <dd className="trace-summary__dur" title="Trace toplam süresi: ilk span başlangıcından son span bitişine"><Num text={fmtNs(totalNs)} /></dd>
+        <dd className="trace-summary__dur" title={tr('trace.hdr.durTip')}><Num text={fmtNs(totalNs)} /></dd>
       </div>
       <div className="trace-measures__item">
         <dt>{tr('trace.hdr.critical')}</dt>
         {criticalNs != null && criticalSpans > 0 ? (
-          <dd title={`Kritik yol: kökten yaprağa ${criticalSpans} span; kök span duvar süresi ${fmtNs(criticalNs)}. İç içe span süreleri toplanmaz. Odaklamak için alttaki "Critical path focus" düğmesi.`}>
+          <dd title={tr('trace.hdr.critTip').replace('{n}', String(criticalSpans)).replace('{d}', fmtNs(criticalNs))}>
             <Num text={fmtNs(criticalNs)} />
           </dd>
         ) : <dd className="trace-measures__none">—</dd>}
@@ -54,7 +55,7 @@ export function TraceMeasures({ totalNs, criticalNs, criticalSpans, spanCount, s
       </div>
       <div className="trace-measures__item">
         <dt>{tr('trace.hdr.start')}</dt>
-        <dd title="Trace başlangıcı (kök span)">{startNs ? tsLong(startNs) : '—'}</dd>
+        <dd title={tr('trace.hdr.startTip')}>{startNs ? tsLong(startNs) : '—'}</dd>
       </div>
     </dl>
   );

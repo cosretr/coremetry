@@ -19,12 +19,12 @@ function splitSelectors(sel: string): string[] {
   return [...out, cur.trim()];
 }
 
-describe.each(['sadeShell.css', 'sadeControls.css'])('%s', file => {
+describe.each(['sadeShell.css', 'sadeControls.css', 'sadeDetail.css'])('%s', file => {
   const CSS = read(file);
   const selectors = [...CSS.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
 
   it('her seçici [data-sade-shell] ile başlar', () => {
-    expect(selectors.length).toBeGreaterThan(20);
+    expect(selectors.length).toBeGreaterThan(10);
     expect(selectors.filter(s => !s.startsWith('[data-sade-shell]'))).toEqual([]);
   });
 

@@ -19463,3 +19463,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   gruplu süzgeç) ekranda adıyla yazılır.
 - Eş imleç zaten vardı (`syncKey`), değişmedi.
 - **Operatör:** sayfa başlığı büyüktü ve yer kaplıyordu. Yeni kabukta 26 → 18 px, şerit yarıya indi.
+
+## 2026-12-29 — Sade tema dilim 6 ve 7: ayrıntı sayfaları ve topoloji
+- Kendi başlığı olan sayfada (trace, servis, endpoint, pod) ortak sayfa başlığı yeni kabukta görünmez; ad iki kez
+  yazılmaz. Ekran okuyucu için sayfada kalır. Kurallar `styles/sadeDetail.css`.
+- **Topoloji tıklama (karar 10b):** odak görünümü zaten yolu ayırıp ayrıntı kartını açıyordu. Genel haritada da
+  çekmece açıkken tıklanan düğümün yolu ayrılmış kalır (`pinnedNode`). **Klasik temalarda da geçerli.**
+- Mockup'taki "servisin içinde operasyonlar" çizimi ve rota başına çizgi yapılmadı: çağrı kenarında rota bilgisi yok,
+  yeni özet tablo ister (karar 8a, ayrı onay). Apdex karosu kapalı kaldı (12a). Hatalar düzeni değişmedi (11a).

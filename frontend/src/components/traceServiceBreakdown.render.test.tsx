@@ -33,7 +33,7 @@ describe('TraceServiceBreakdown — servise git', () => {
     const active = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('orders'))!;
     expect(active.getAttribute('aria-pressed')).toBe('true');
     act(() => active.click());
-    const clear = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('odağı kaldır'))!;
+    const clear = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('✕'))!;
     act(() => clear.click());
     expect(picks).toEqual(['orders', null, null]);
   });
