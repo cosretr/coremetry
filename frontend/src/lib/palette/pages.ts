@@ -34,6 +34,8 @@ export type PaletteResult = {
   rangePreset?: string;
   shortcut?: boolean;
   askCosre?: string;
+  // Son arama satırı: seçilince bu metin kutuya yazılır, palet açık kalır.
+  searchText?: string;
   score?: number;
 };
 
