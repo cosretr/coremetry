@@ -7,6 +7,7 @@
 // yazım (↵) yine çalışır (desteklenmeyen kapalı, yol kapanmaz).
 import { useState } from 'react';
 import { api } from '@/lib/api';
+import type { MetricSourceParam } from '@/lib/metricSource';
 import type { MetricsDiscoverLabels, MetricsDiscoverLabelValues } from '@/lib/types';
 import { PickList } from './PickList';
 import { useServerSearch } from './useServerSearch';
@@ -18,16 +19,18 @@ export interface LabelNamePickProps {
   cluster?: string;
   /** Zaten seçili adlar (listede soluk değil, gizli). */
   exclude?: string[];
+  /** Öneriler hangi depodan; yoksa sayfanın / kurulumun kaynağı. */
+  src?: MetricSourceParam;
   onPick(name: string): void;
   label?: string;
 }
 
-export function LabelNamePick({ metric, cluster, exclude, onPick, label }: LabelNamePickProps) {
+export function LabelNamePick({ metric, cluster, exclude, src, onPick, label }: LabelNamePickProps) {
   const lang = useLang();
   const [q, setQ] = useState('');
   const match = labelMatch(metric);
-  const res = useServerSearch<MetricsDiscoverLabels>(true, `${match ?? ''}\u0000${q}\u0000${cluster ?? ''}`,
-    signal => api.metricsDiscoverLabels({ match, q: q.trim() || undefined, limit: LABEL_PICK_LIMIT, cluster }, signal));
+  const res = useServerSearch<MetricsDiscoverLabels>(true, `${match ?? ''}\u0000${q}\u0000${cluster ?? ''}\u0000${src ?? ''}`,
+    signal => api.metricsDiscoverLabels({ match, q: q.trim() || undefined, limit: LABEL_PICK_LIMIT, cluster, src }, signal));
   const d = res.data;
   const rows = d && d.supported ? d.labels.filter(l => l.name !== '__name__' && !(exclude ?? []).includes(l.name)) : [];
   const footer = d && !d.supported
@@ -47,16 +50,17 @@ export interface LabelValuePickProps {
   metric: string;
   labelName: string;
   cluster?: string;
+  src?: MetricSourceParam;
   onPick(value: string): void;
   initial?: string;
 }
 
-export function LabelValuePick({ metric, labelName, cluster, onPick, initial = '' }: LabelValuePickProps) {
+export function LabelValuePick({ metric, labelName, cluster, src, onPick, initial = '' }: LabelValuePickProps) {
   const lang = useLang();
   const [q, setQ] = useState(initial);
   const match = labelMatch(metric);
-  const res = useServerSearch<MetricsDiscoverLabelValues>(!!labelName, `${labelName}\u0000${match ?? ''}\u0000${q}\u0000${cluster ?? ''}`,
-    signal => api.metricsDiscoverLabelValues({ label: labelName, match, q: q.trim() || undefined, limit: LABEL_PICK_LIMIT, cluster }, signal));
+  const res = useServerSearch<MetricsDiscoverLabelValues>(!!labelName, `${labelName}\u0000${match ?? ''}\u0000${q}\u0000${cluster ?? ''}\u0000${src ?? ''}`,
+    signal => api.metricsDiscoverLabelValues({ label: labelName, match, q: q.trim() || undefined, limit: LABEL_PICK_LIMIT, cluster, src }, signal));
   const d = res.data;
   const rows = d && d.supported ? d.values : [];
   const footer = d && !d.supported

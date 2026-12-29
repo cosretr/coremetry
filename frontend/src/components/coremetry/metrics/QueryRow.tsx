@@ -58,7 +58,7 @@ export interface QueryRowProps {
   className?: string;
 }
 
-function Pill({ children, onRemove, removeLabel, className }: {
+export function Pill({ children, onRemove, removeLabel, className }: {
   children: React.ReactNode; onRemove?(): void; removeLabel?: string; className?: string;
 }) {
   const lang = useLang();

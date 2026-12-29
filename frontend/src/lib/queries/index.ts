@@ -34,7 +34,7 @@ export {
   useStatusPageSubscribers, useDeleteStatusSubscriber,
 } from './admin';
 export {
-  useAlertRules, useAlertRuleProblemCounts, useAlertRuleSeries, useAlertPreviewSeries,
+  useAlertRules, useMetricRuleStatus, useAlertRuleProblemCounts, useAlertRuleSeries, useAlertPreviewSeries,
   useCreateAlertRule, useUpdateAlertRule,
   useDeleteAlertRule, useEnableAlertRule, useDisableAlertRule,
 } from './alerts';

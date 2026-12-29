@@ -20,7 +20,7 @@ import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 
 const h = vi.hoisted(() => ({
   noisy: vi.fn<(since: string, limit: number) => Promise<{ rules: unknown[] }>>(),
-  mutate: vi.fn(() => Promise.resolve()),
+  mutate: vi.fn((_arg: unknown) => Promise.resolve()),
 }));
 vi.mock('@/lib/api', () => ({
   api: {
@@ -139,6 +139,26 @@ describe('NoisyRulesPanel — hata tablonun içinde (P-2), self-hide aynen', () 
     expect(h.mutate).toHaveBeenCalledTimes(1);
     expect(stateRow(el, 'error'), 'düşen tazeleme bayat öneri listesinin arkasında kayboldu').not.toBeNull();
     expect(dataRows(el)).toHaveLength(0);
+  });
+});
+
+// PUT bütün satırı yazar: toplu uygulama kuralın geri kalanını da taşır.
+describe('NoisyRulesPanel — toplu uygulama kuralı eksiltmez', () => {
+  const applyAll = async (rule: AlertRule, noisy: NoisyRule) => {
+    h.noisy.mockResolvedValue({ rules: [noisy] });
+    const el = await mount([rule]);
+    await act(async () => { el.querySelector<HTMLInputElement>('tbody input[type="checkbox"]')!.click(); });
+    await act(async () => { button(el, /^Apply 1 suggestion$/)!.click(); });
+    await flush();
+  };
+  it('ad, metrik, eşik ve açıklık korunur', async () => {
+    await applyAll(RULES[0], NOISY);
+    expect(h.mutate).toHaveBeenCalledWith({ id: 'r1', patch: { ...RULES[0], forSec: 300 } });
+  });
+  it('metrik kuralı: hedef korunur, minSamples 0 kalır (sunucu kabul etmez)', async () => {
+    const vm: AlertRule = { ...RULES[0], service: '', metric: 'vm_metric', target: { kind: 'vm_metric', metricName: 'queue_depth', aggregation: 'avg' } };
+    await applyAll(vm, { ...NOISY, suggestedMinSamples: 20 });
+    expect(h.mutate).toHaveBeenCalledWith({ id: 'r1', patch: { ...vm, forSec: 300, minSamples: 0 } });
   });
 });
 

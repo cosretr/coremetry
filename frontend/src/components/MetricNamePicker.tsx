@@ -26,7 +26,7 @@ import type { MetricSourceParam } from '@/lib/metricSource';
  * görünüyor" iddiası tarayıcıya göre doğru ya da yanlıştı.
  */
 export function MetricNamePicker({
-  service, value, onChange, placeholder, width, onEnter, onPick, src,
+  service, value, onChange, placeholder, width, onEnter, onPick, src, ariaLabel,
 }: {
   service: string;
   value: string;
@@ -42,6 +42,7 @@ export function MetricNamePicker({
   // ?src=vm|ch seçimi). Yoksa sayfanın ?metricsrc= denemesi / varsayılan.
   // Kapsama (scope) girer: kaynak değişince aynı metinle arama tazelenir.
   src?: MetricSourceParam;
+  ariaLabel?: string;
 }) {
   // v0.10.1089 — ortak debounce kancası (180 ms, /api/metrics/names,
   // servis kapsamı, 200 satır — davranış aynı).
@@ -112,6 +113,7 @@ export function MetricNamePicker({
       status={search.status}
       recentKey={recentKey}
       placeholder={placeholder}
+      ariaLabel={ariaLabel}
       width={width}
       onEnter={() => onEnter?.(undefined)}
       optionMeta={metaOf}

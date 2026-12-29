@@ -9,7 +9,7 @@ import { useAuth } from '@/components/AuthProvider';
 import {
   useAlertRules, useAlertRuleProblemCounts,
   useCreateAlertRule, useUpdateAlertRule,
-  useDeleteAlertRule, useEnableAlertRule, useDisableAlertRule,
+  useDeleteAlertRule, useEnableAlertRule, useDisableAlertRule, useMetricRuleStatus,
 } from '@/lib/queries';
 import { api } from '@/lib/api';
 import type { AlertRule } from '@/lib/types';
@@ -23,6 +23,11 @@ import { NotifyTeamsField } from './alerts/NotifyTeamsField';
 import { RuleSaveError, RunbookUrlHint } from './alerts/RuleSaveError'; // v0.10.1341
 import { useRuleSaveError } from './alerts/useRuleSaveError'; // v0.10.1341
 import { notifySummary } from './alerts/notifyTeams';
+import { MetricRuleFields } from '@/components/coremetry/alerts/MetricRuleFields';
+import {
+  METRIC_RULE, copyRuleDraft, isMetricRule, metricRuleIssues, metricRuleSentence, metricRuleService, metricRuleStatusText,
+  metricRuleToSave, toBuiltInDraft, toMetricRuleDraft,
+} from '@/components/coremetry/alerts/metricRule';
 import { ConditionPreview } from './alerts/ConditionPreview';
 import { NoisyRulesPanel } from './alerts/NoisyRulesPanel';
 import { WatcherImportModal } from './alerts/WatcherImportModal';
@@ -37,6 +42,7 @@ import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 function alertTypeLabel(r: AlertRule): string {
   return r.target?.kind === 'http_route' ? 'HTTP ROUTE' // v0.10.705
     : r.target?.kind === 'kafka_client' ? 'KAFKA CLIENT' // v0.10.554
+    : isMetricRule(r) ? 'metric'
     : r.target ? 'DB STATEMENT'
     : r.metric === 'watcher' ? 'ES WATCHER'
     : r.metric === 'log_query' ? 'WATCHER'
@@ -55,7 +61,7 @@ type AlertRuleRow = AlertRule & { openProblems: number };
 
 const alertRuleCols = (lang: Lang): DataTableColumn<AlertRuleRow>[] => [
   { id: 'name',      label: t('alertsP.col.name', lang),      sortValue: r => r.name,                     naturalDir: 'asc', width: 220 },
-  { id: 'service',   label: t('alertsP.col.service', lang),   sortValue: r => r.service ?? '',            naturalDir: 'asc', width: 160 },
+  { id: 'service',   label: t('alertsP.col.service', lang),   sortValue: r => r.service || metricRuleService(r),            naturalDir: 'asc', width: 160 },
   // Condition hücresi üç ayrı şekil basıyor (ES watcher / log watcher /
   // metrik); ortak eksen kuralın metriği, gruplamayı o veriyor.
   { id: 'condition', label: t('alertsP.col.condition', lang), sortValue: r => r.metric,                   naturalDir: 'asc', flex: true },
@@ -273,6 +279,10 @@ export default function AlertsPage() {
     storageKey: 'alert-rules-list', columns: ruleCols,
     rows: (rules ?? []).map(r => ({ ...r, openProblems: problemCounts[r.id] ?? 0 })),
   });
+  // Metrik kurallarının son değerlendirme durumu; böyle kural yoksa istek yok.
+  const hasMetricRules = !!rulesAll?.some(isMetricRule);
+  const metricStatus = useMetricRuleStatus(hasMetricRules).data?.rules ?? {};
+  const actionCol = [hasMetricRules ? 330 : 250]; // Kopyala yalnız metrik kuralında
   const createRule = useCreateAlertRule();
   const updateRule = useUpdateAlertRule();
   const deleteRule  = useDeleteAlertRule();
@@ -338,6 +348,14 @@ export default function AlertsPage() {
     setEditingId(r.id);
     setShowForm(true);
   };
+  // Kopya kaydedilmemiş bir taslaktır: taban boş, "yeni kural" onu sessizce silmez.
+  const startCopy = (r: AlertRule) => {
+    setDraft(copyRuleDraft(r, lang));
+    formBaseline.current = emptyDraft;
+    setEditingId(null);
+    setShowForm(true);
+    setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 0);
+  };
   const cancelForm = () => {
     setShowForm(false);
     setEditingId(null);
@@ -367,12 +385,19 @@ export default function AlertsPage() {
   };
 
   // ── v0.10.1341 — kaydetme reddi (400 runbookUrl …) formda satır içi; form açık kalır.
-  const ruleSave = useRuleSaveError(showForm ? (editingId ?? 'new') : null);
+  const formKey = showForm ? (editingId ?? 'new') : null;
+  const ruleSave = useRuleSaveError(formKey);
+  // Metrik kuralında kaydetme eksikle denendiyse eksikler alanlarında yazılır.
+  const [triedForm, setTriedForm] = useState<string | null>(null);
+  if (triedForm !== null && triedForm !== formKey) setTriedForm(null);
   const save = async () => {
-    if (!draft.name || !draft.metric) return;
+    const isVm = isMetricRule(draft);
+    if (isVm && metricRuleIssues(draft).length > 0) { setTriedForm(formKey); return; }
+    const rule = isVm ? metricRuleToSave(draft) : draft;
+    if (!rule.name || !rule.metric) return;
     const ok = await ruleSave.run(() => editingId
-      ? updateRule.mutateAsync({ id: editingId, patch: draft })
-      : createRule.mutateAsync(draft));
+      ? updateRule.mutateAsync({ id: editingId, patch: rule })
+      : createRule.mutateAsync(rule));
     if (ok) cancelForm();
   };
   // ── /v0.10.1341
@@ -398,6 +423,31 @@ export default function AlertsPage() {
   const enable = async (id: string) => {
     await enableRule.mutateAsync(id);
   };
+
+  // Bütün kuralların ortak alanları.
+  const commonFields = (
+    <>
+      {/* Runbook URL — optional. Surfaces on Problem
+          detail when the rule fires so the oncall lands
+          on the team's playbook in one click. */}
+      <div style={{ marginTop: 10 }}>
+        <Field label={tn('alertsP.f.runbook')}>
+          <input value={draft.runbookUrl ?? ''}
+            onChange={e => setDraft({ ...draft, runbookUrl: e.target.value })} /* i18n-exempt: örnek URL */
+            placeholder="https://wiki.internal/runbook/high-error-rate"
+            style={{ width: '100%' }} />
+          <RunbookUrlHint url={draft.runbookUrl} />{/* v0.10.1341 */}
+        </Field>
+      </div>
+      {/* v0.10.519 — kural bazında ekip bildirimi: bu kural açılınca hangi
+          ekip(ler) mail alır; boş = sahip + SRE (Settings → Team routing). */}
+      <div style={{ marginTop: 10 }}>
+        <Field label={tn('alertsP.f.notify')}>
+          <NotifyTeamsField value={draft.notify} onChange={n => setDraft(d => ({ ...d, notify: n }))} />
+        </Field>
+      </div>
+    </>
+  );
 
   return (
     <>
@@ -521,6 +571,13 @@ export default function AlertsPage() {
                 )}
               </div>
             )}
+            {isMetricRule(draft) ? (
+              <MetricRuleFields key={formKey} draft={draft} setDraft={setDraft} showIssues={triedForm !== null}
+                onBack={() => setDraft(toBuiltInDraft)}>
+                {commonFields}
+              </MetricRuleFields>
+            ) : (
+            <>
             <div className="grid-3" style={{ display: 'grid', gap: 10 }}>
               <Field label={tn('alertsP.col.name')}>
                 <input value={draft.name ?? ''}
@@ -564,8 +621,11 @@ export default function AlertsPage() {
               )}
               <Field label={tn('alertsP.f.metric')}>
                 <select value={draft.metric}
-                  onChange={e => setDraft({ ...draft, metric: e.target.value })}>
+                  onChange={e => setDraft(e.target.value === METRIC_RULE ? toMetricRuleDraft(draft) : { ...draft, metric: e.target.value })}>
                   {targetMetrics(draft.target?.kind).map(m => <option key={m.v} value={m.v}>{m.label}</option>)}
+                  {!draft.target && !draft.logQuery && !draft.watcherJson && !draft.builtIn && (
+                    <option value={METRIC_RULE}>{tn('alertsP.m.option')}</option>
+                  )}
                 </select>
               </Field>
               <Field label={tn('alertsP.f.comparator')}>
@@ -628,29 +688,13 @@ export default function AlertsPage() {
                   style={{ width: '100%' }} />
               </Field>
             </div>
-            {/* Runbook URL — optional. Surfaces on Problem
-                detail when the rule fires so the oncall lands
-                on the team's playbook in one click. */}
-            <div style={{ marginTop: 10 }}>
-              <Field label={tn('alertsP.f.runbook')}>
-                <input value={draft.runbookUrl ?? ''}
-                  onChange={e => setDraft({ ...draft, runbookUrl: e.target.value })} /* i18n-exempt: örnek URL */
-                  placeholder="https://wiki.internal/runbook/high-error-rate"
-                  style={{ width: '100%' }} />
-                <RunbookUrlHint url={draft.runbookUrl} />{/* v0.10.1341 */}
-              </Field>
-            </div>
-            {/* v0.10.519 — kural bazında ekip bildirimi: bu kural açılınca hangi
-                ekip(ler) mail alır; boş = sahip + SRE (Settings → Team routing). */}
-            <div style={{ marginTop: 10 }}>
-              <Field label={tn('alertsP.f.notify')}>
-                <NotifyTeamsField value={draft.notify} onChange={n => setDraft(d => ({ ...d, notify: n }))} />
-              </Field>
-            </div>
+            {commonFields}
             {/* Live condition preview — the rule's metric over the last hour with
                 the threshold line + a "would have fired N×" count, so the
                 operator tunes the threshold against real data before saving. */}
             <ConditionPreview draft={draft} />
+            </>
+            )}
             {editingId && (
               <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text3)' }}>
                 {tfNodes(tn('alertsP.editing'), { id: <code>{editingId}</code> })}
@@ -723,10 +767,10 @@ export default function AlertsPage() {
         )}
         <div className="table-wrap">
           <table {...dt.tableProps}>
-            <DataTableColgroup dt={dt} trailing={[250]} />
+            <DataTableColgroup dt={dt} trailing={actionCol} />
             <DataTableHead dt={dt} trailing={<th />} />
             <tbody>
-              {dt.sortedRows.length === 0 ? <DataTableState dt={dt} trailing={[250]} {...tableState} /> : dt.sortedRows.map(r => {
+              {dt.sortedRows.length === 0 ? <DataTableState dt={dt} trailing={actionCol} {...tableState} /> : dt.sortedRows.map(r => {
                 // v0.5.305 — Watchers (Logs → Create watcher;
                 // saved-search alerts) live in the same
                 // alert_rules table with metric='log_query'.
@@ -742,6 +786,9 @@ export default function AlertsPage() {
                 // v0.10.331 — hedefli kural (DB ifadesi): örnek SQL + ölçü.
                 const isTarget = !!r.target;
                 const isRoute = r.target?.kind === 'http_route'; // v0.10.705
+                const isVm = isMetricRule(r);
+                const vmStatus = isVm && r.enabled ? metricStatus[r.id] : undefined;
+                const vmStatusText = metricRuleStatusText(vmStatus?.code, lang);
                 return (
                 <tr key={r.id} className="cv-row">
                   <td>
@@ -751,7 +798,13 @@ export default function AlertsPage() {
                       <div className="mono" style={{ fontSize: 10, color: 'var(--text3)' }} title={tn('alertsP.notifyTitle')}>{notifySummary(r.notify)}</div>
                     ) : null}
                   </td>
-                  <td className="mono">{isRoute ? r.target!.service : isTarget ? tn('alertsP.cell.allCallers') : (r.service || (isWatcher || isEsWatcher ? tn('alertsP.cell.logs') : tn('alertsP.cell.all')))}</td>
+                  <td className="mono">{isRoute ? r.target!.service : isVm ? (metricRuleService(r) || '—') : isTarget ? tn('alertsP.cell.allCallers') : (r.service || (isWatcher || isEsWatcher ? tn('alertsP.cell.logs') : tn('alertsP.cell.all')))}</td>
+                  {isVm ? (
+                  <td className="cell-wrap">
+                    {metricRuleSentence(r, lang)}
+                    {vmStatusText && <div className="cell-warn" title={vmStatus?.message}>{vmStatusText}</div>}
+                  </td>
+                  ) : (
                   <td className="mono" style={{ maxWidth: 380 }}>
                     {isRoute ? (
                       <>
@@ -790,6 +843,7 @@ export default function AlertsPage() {
                       <>{r.metric} {r.comparator} {r.threshold}</>
                     )}
                   </td>
+                  )}
                   <td>{tf('alertsP.cell.windowMin', lang, { n: r.windowSec / 60 })}</td>
                   <td><SeverityBadge s={r.severity} /></td>
                   <td>
@@ -826,6 +880,7 @@ export default function AlertsPage() {
                     {canEdit && (
                       <>
                         <Button variant="secondary" size="sm" onClick={() => startEdit(r)}>{tn('alertsP.edit')}</Button>
+                        {isVm && <Button variant="secondary" size="sm" onClick={() => startCopy(r)}>{tn('alertsP.m.copy')}</Button>}
                         {r.enabled
                           ? <Button variant="secondary" size="sm" onClick={() => disable(r.id)}
                               title={tn('alertsP.disableTitle')}>
