@@ -1973,6 +1973,7 @@ func main() {
 		// get_trace / query_metric / list_problems / list_anomalies
 		// / get_service_health via tools/call.
 		mcptools.Register(mcpSvc, srv.MCPDeps())
+		mcpSvc.SetRelay(cacheSw) // eski SSE yolu çok pod'da: yanıt akışın pod'una gider
 		staticRes, tplRes := mcpSvc.ResourceCount()
 		log.Printf("[mcp] server ready (%d tools, %d resources, %d templates, %d prompts)",
 			mcpSvc.ToolCount(), staticRes, tplRes, mcpSvc.PromptCount())

@@ -437,11 +437,11 @@ type PromptRenderer func(ctx context.Context, args map[string]string) ([]PromptM
 // existing api.Server mux as /api/mcp/sse and /api/mcp/messages
 // behind the standard auth middleware. Session state is in-memory
 // only; a session is local to the pod the client first connected
-// to. In distributed deploy + multi-replica api, a sticky-session
-// LB rule (or session affinity at the ingress) is required —
-// documented in v0.6.4's CHANGELOG.
+// to. A POST that lands on another replica runs there and its
+// response reaches the stream over Redis (relay.go).
 type Server struct {
-	info ServerInfo
+	info  ServerInfo
+	relay Relay // nil = tek pod
 
 	mu       sync.RWMutex
 	sessions map[string]*session
@@ -741,6 +741,10 @@ func (s *Server) HandleSSE(w http.ResponseWriter, r *http.Request) {
 
 	sess := s.newSession()
 	defer s.removeSession(sess.id)
+	remote := s.relayOpen(r.Context(), sess.id)
+	if remote != nil {
+		defer s.relayClose(sess.id)
+	}
 
 	// Spec requirement: first SSE event names the endpoint the
 	// client should POST requests to. Path is absolute and
@@ -764,6 +768,17 @@ func (s *Server) HandleSSE(w http.ResponseWriter, r *http.Request) {
 			// separately exposed and rides as a JSON-RPC message.
 			fmt.Fprint(w, ": keepalive\n\n")
 			flusher.Flush()
+			if remote != nil {
+				s.relayTouch(ctx, sess.id)
+			}
+		case msg, ok := <-remote:
+			if !ok {
+				remote = nil // abonelik bitti; bu pod'un yanıtları sürer
+				s.relayClose(sess.id)
+				continue
+			}
+			fmt.Fprintf(w, "event: message\ndata: %s\n\n", msg)
+			flusher.Flush()
 		case msg := <-sess.out:
 			fmt.Fprintf(w, "event: message\ndata: %s\n\n", msg)
 			flusher.Flush()
@@ -786,7 +801,7 @@ func (s *Server) HandleMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := s.lookupSession(sessID)
-	if sess == nil {
+	if sess == nil && !s.relayKnows(r.Context(), sessID) {
 		http.Error(w, "unknown session — connect to /api/mcp/sse first", http.StatusNotFound)
 		return
 	}
@@ -803,6 +818,11 @@ func (s *Server) HandleMessage(w http.ResponseWriter, r *http.Request) {
 		// We still accept it but log the deviation — MCP spec
 		// strictly requires "2.0".
 		log.Printf("[mcp] session=%s non-2.0 jsonrpc %q", sessID, req.JSONRPC)
+	}
+
+	if sess == nil {
+		s.handleRemote(w, r, sessID, &req)
+		return
 	}
 
 	// Notifications get no response on the SSE channel. ACK with
