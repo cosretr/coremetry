@@ -477,6 +477,8 @@ func (r *episodeFakeRows) Scan(dest ...any) error {
 			*p = row[k].(float64)
 		case *uint32:
 			*p = row[k].(uint32)
+		case *uint8:
+			*p = row[k].(uint8)
 		default:
 			return errors.New("beklenmeyen Scan hedefi")
 		}
