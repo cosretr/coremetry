@@ -80,8 +80,8 @@ export function TeamCell({ it }: { it: InboxItem }) {
 export function AssigneePill({ v }: { v: string }) {
   const isTeam = !v.includes('@');
   return (
-    <span className="badge b-gray">
-      {isTeam && <Users size={11} strokeWidth={1.75} />}{v}
+    <span className="badge b-gray" title={v}>
+      {isTeam && <Users size={11} strokeWidth={1.75} />}<span className="dt-trunc">{v}</span>
     </span>
   );
 }

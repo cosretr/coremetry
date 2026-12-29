@@ -30,14 +30,14 @@ import { t, tf, useLang, type Lang } from '@/lib/i18n';
 const clusterCols = (lang: Lang): DataTableColumn<ServiceClusterStat>[] => [
   { id: 'cluster', label: 'Cluster', sortValue: r => r.cluster,       naturalDir: 'asc', width: 220 },
   { id: 'calls',   label: t('extd.tile.calls', lang),   sortValue: r => r.spanCount,     numeric: true,     width: 110 },
-  { id: 'trend',   label: 'Trend',   width: 130 }, // v0.10.883 — çağrı serisi (MV yolu)
+  { id: 'trend',   label: 'Trend',   width: 130, keepWidth: true }, // v0.10.883 — çağrı serisi (MV yolu)
   { id: 'errRate', label: t('traceD.steps.col.errors', lang),    sortValue: r => r.errorRate,     numeric: true,     width: 90 },
   { id: 'avg',     label: t('tracesP.agg.avg', lang),    sortValue: r => r.avgDurationMs, numeric: true,     width: 90 },
   { id: 'p50',     label: 'p50',     sortValue: r => r.p50DurationMs ?? -1, numeric: true, width: 80 }, // v0.10.883
   { id: 'p95',     label: 'p95',     sortValue: r => r.p95DurationMs ?? -1, numeric: true, width: 80 },
   { id: 'p99',     label: 'p99',     sortValue: r => r.p99DurationMs, numeric: true,     width: 90 },
 ];
-const PODS_COL: DataTableColumn<ServiceClusterStat> = { id: 'pods', label: 'Pod', width: 70 };
+const PODS_COL: DataTableColumn<ServiceClusterStat> = { id: 'pods', label: 'Pod', width: 70, keepWidth: true };
 const CLUSTER_DEFAULT_HIDDEN = ['trend', 'avg', 'p50', 'p95'];
 const FOLD_METRICS = [(r: ServiceClusterStat) => r.errorRate, (r: ServiceClusterStat) => r.p99DurationMs];
 

@@ -1,3 +1,4 @@
+import { MiddleEllipsis } from '@/components/coremetry/DataTable';
 import { Suspense, useMemo, useState } from 'react';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { Link, useSearchParams } from 'react-router';
@@ -418,7 +419,8 @@ function AlignedDiff({ aQ, bQ }: {
                   <DataTableCell dt={dt} col="pct" row={p}
                     value={p.pctChange == null ? null : `${p.pctChange >= 0 ? '+' : ''}${fmtPct(p.pctChange * 100, 0)}`} />
                   <DataTableCell dt={dt} col="path" row={p} value={p.pathLabel}>
-                    {p.pathLabel}
+                    <span className="svc-name">
+                    <MiddleEllipsis className="svc-name__text" text={p.pathLabel} tail={24} />
                     {isOnlyA && (
                       <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 9 }}>
                         only in A
@@ -429,6 +431,7 @@ function AlignedDiff({ aQ, bQ }: {
                         only in B
                       </span>
                     )}
+                    </span>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="a" row={p} value={p.a ? fmtNs(p.a.duration) : null} />
                   <DataTableCell dt={dt} col="b" row={p} value={p.b ? fmtNs(p.b.duration) : null} />

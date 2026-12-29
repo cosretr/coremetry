@@ -28,12 +28,12 @@ import { csvField, saveCSV } from './exploreCsv';
 //     okuma efektlerine bağlı.
 
 const COLS: DataTableColumn<TraceRow>[] = [
-  { id: 'time',     label: 'exploreP.trace.col.started',  sortValue: r => r.startTime, width: 180 },
+  { id: 'time',     label: 'exploreP.trace.col.started',  sortValue: r => r.startTime, width: 180, keepWidth: true },
   { id: 'rootName', label: 'exploreP.trace.col.request',  sortValue: r => r.rootName || '', naturalDir: 'asc', width: 340 },
   { id: 'duration', label: 'exploreP.trace.col.duration', sortValue: r => r.durationMs, numeric: true, width: 180 },
   { id: 'spans',    label: 'exploreP.trace.col.spans',    sortValue: r => r.spanCount, numeric: true, width: 80 },
-  { id: 'status',   label: 'exploreP.trace.col.errors',   sortValue: r => r.errorSpans ?? Number(r.hasError), width: 130 },
-  { id: 'traceId',  label: 'exploreP.trace.col.id',       sortValue: r => r.traceId, naturalDir: 'asc', width: 130 },
+  { id: 'status',   label: 'exploreP.trace.col.errors',   sortValue: r => r.errorSpans ?? Number(r.hasError), width: 130, keepWidth: true },
+  { id: 'traceId',  label: 'exploreP.trace.col.id',       sortValue: r => r.traceId, naturalDir: 'asc', width: 130, keepWidth: true },
 ];
 const LIMITS = [20, 50, 100, 200, 500, 1000, 2000, 5000];
 

@@ -1,9 +1,10 @@
+import { HostName } from '@/components/coremetry/HostName';
 import { podCpuText, podMemText, podLimitHint, podReadyText, podReadyTone, podReadySortValue } from './podUsage';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
-import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
+import { DataTable, MiddleEllipsis, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { TableViewBar } from '@/components/coremetry/TableViewBar';
 import { Spinner } from '@/components/Spinner';
@@ -124,16 +125,16 @@ export function NamespaceDetail({
 
   const wlCols = useMemo<ColumnDef<WorkloadView>[]>(() => [
     { id: 'deployment', label: 'Workload', sortValue: r => r.deployment, naturalDir: 'asc', flex: true, minWidth: 200 },
-    { id: 'kind', label: t('clusters.ns.colKind', lang), sortValue: r => r.kind ?? '', naturalDir: 'asc', width: 110 },
-    { id: 'status', label: 'Status', sortValue: r => (workloadStatusWord(r.status).tone ? 1 : 0), width: 130, tone: r => cellTone(workloadStatusWord(r.status).tone) },
+    { id: 'kind', label: t('clusters.ns.colKind', lang), sortValue: r => r.kind ?? '', naturalDir: 'asc', width: 110, keepWidth: true },
+    { id: 'status', label: 'Status', sortValue: r => (workloadStatusWord(r.status).tone ? 1 : 0), width: 130, keepWidth: true, tone: r => cellTone(workloadStatusWord(r.status).tone) },
     { id: 'replicas', label: 'Replicas', sortValue: r => (r.status ? (r.desiredReplicas > 0 ? r.readyReplicas / r.desiredReplicas : 1) : -1), numeric: true, width: 90 },
-    { id: 'cpu', label: t('clusters.ns.colCpu', lang), sortValue: r => r.cpuCores, width: 170 },
-    { id: 'mem', label: t('clusters.ns.colMem', lang), sortValue: r => workloadMemText(r.memBytes, r.memLim).pct ?? -1, width: 190,
+    { id: 'cpu', label: t('clusters.ns.colCpu', lang), sortValue: r => r.cpuCores, width: 170, keepWidth: true },
+    { id: 'mem', label: t('clusters.ns.colMem', lang), sortValue: r => workloadMemText(r.memBytes, r.memLim).pct ?? -1, width: 190, keepWidth: true,
       tone: r => { const p = workloadMemText(r.memBytes, r.memLim).pct; return p != null && p > 85 ? 'err' : p != null && p > 65 ? 'warn' : undefined; } },
   ], [lang]);
   const podCols = useMemo<ColumnDef<ClusterPodRow>[]>(() => [
     { id: 'pod', label: 'Pod', sortValue: r => r.pod, naturalDir: 'asc', flex: true, minWidth: 200, mono: true },
-    { id: 'status', label: 'Status', sortValue: r => podProblemSortValue(r, waiting[r.pod]), width: 190, tone: r => cellTone(podStatusWord(r, waiting[r.pod]).tone) },
+    { id: 'status', label: 'Status', sortValue: r => podProblemSortValue(r, waiting[r.pod]), width: 190, keepWidth: true, tone: r => cellTone(podStatusWord(r, waiting[r.pod]).tone) },
     // v0.10.2245 — OpenShift Console "Ready" (hazır / toplam container).
     { id: 'ready', label: 'Ready', sortValue: podReadySortValue, numeric: true, width: 80, tone: podReadyTone },
     { id: 'node', label: 'Node', sortValue: r => r.node ?? '', naturalDir: 'asc', width: 160, ownLink: true },
@@ -220,12 +221,12 @@ export function NamespaceDetail({
           getRowHref={podHref}
           renderCell={(r, col) => {
             switch (col.id) {
-              case 'pod': return r.pod;
+              case 'pod': return <MiddleEllipsis text={r.pod} />;
               case 'status': return podStatusWord(r, waiting[r.pod], lang).word || '—';
               case 'ready': return podReadyText(r) || '—';
               case 'node': {
                 const to = r.node ? nodeHref(r.cluster, r.node) : null;
-                if (to) return <Link to={to} title={r.node} onClick={e => e.stopPropagation()}>{r.node}</Link>;
+                if (to) return <Link to={to} title={r.node} onClick={e => e.stopPropagation()}><HostName name={r.node!} /></Link>;
                 return r.node || (r.phase === 'Pending' ? t('clusters.ns.unassigned', lang) : '—');
               }
               case 'cpu': return `${podCpuText(r.cpuCores, lang) || '—'} ${podLimitHint(r.cpuPct, lang)}`.trim();

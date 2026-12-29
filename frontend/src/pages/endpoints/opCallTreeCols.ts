@@ -16,9 +16,9 @@ export function opCallTreeCols(tr: (k: string) => string): DataTableColumn<OpCal
   return [
     { id: 'target', label: tr('endpoint.opcard.colTarget'), sortValue: r => r.target, naturalDir: 'asc', flex: true, minWidth: 180, priority: 1 },
     { id: 'op', label: tr('endpoint.opcard.colOp'), sortValue: r => r.op, naturalDir: 'asc', width: 240, minWidth: 140, priority: 1 },
-    { id: 'protocol', label: tr('endpoint.opcard.colProtocol'), sortValue: r => r.protocol, naturalDir: 'asc', width: 84, minWidth: 64, priority: 3 },
-    { id: 'calls', label: tr('endpoint.opcard.colCalls'), sortValue: r => r.calls, numeric: true, width: 76, minWidth: 60, priority: 2 },
-    { id: 'errPct', label: tr('endpoint.opcard.colErr'), sortValue: r => r.errPct, numeric: true, width: 76, headPx: 88, minWidth: 60, priority: 2 },
+    { id: 'protocol', label: tr('endpoint.opcard.colProtocol'), sortValue: r => r.protocol, naturalDir: 'asc', width: 92, minWidth: 80, priority: 3 },
+    { id: 'calls', label: tr('endpoint.opcard.colCalls'), sortValue: r => r.calls, numeric: true, width: 88, minWidth: 80, priority: 2 },
+    { id: 'errPct', label: tr('endpoint.opcard.colErr'), sortValue: r => r.errPct, numeric: true, width: 80, headPx: 88, minWidth: 74, priority: 2 },
     { id: 'p95Ms', label: 'P95', sortValue: r => r.p95Ms, numeric: true, width: 84, minWidth: 64, priority: 2 },
     { id: 'samples', label: tr('endpoint.opcard.colSamples'), width: 150, minWidth: 110, priority: 3 },
   ];

@@ -30,26 +30,26 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // emsali) — tek-atış sonuç, çekmece sohbeti değil.
 
 const problemCols = (lang: Lang): ColumnDef<Problem>[] => [
-  { id: 'prio', label: t('inbox.f.priority', lang), sortValue: p => p.priority ?? 'P9', width: 80 },
+  { id: 'prio', label: t('inbox.f.priority', lang), sortValue: p => p.priority ?? 'P9', width: 80, keepWidth: true },
   { id: 'service', label: t('search.facet.service', lang), sortValue: p => p.service, width: 180 },
   { id: 'rule', label: t('inbox.kind.problem', lang), sortValue: p => p.ruleName, width: 240 },
-  { id: 'opened', label: t('ui.g.opened', lang), sortValue: p => p.startedAt, numeric: true, width: 150 },
-  { id: 'state', label: t('ui.f.hcState', lang), sortValue: p => (p.resolvedAt ? 1 : 0), width: 140 },
+  { id: 'opened', label: t('ui.g.opened', lang), sortValue: p => p.startedAt, numeric: true, width: 164 },
+  { id: 'state', label: t('ui.f.hcState', lang), sortValue: p => (p.resolvedAt ? 1 : 0), width: 216, keepWidth: true },
   { id: 'rc', label: t('case.f.cause', lang), sortValue: p => p.rootCause?.topSuspect ?? '', width: 220 },
 ];
 
 const worseCols = (lang: Lang): ColumnDef<ChangedService>[] => [
   { id: 'service', label: t('search.facet.service', lang), sortValue: c => c.service, width: 200 },
-  { id: 'err', label: t('aiObs.kpi.errorRate', lang), sortValue: c => c.errDeltaPct, numeric: true, width: 190 },
+  { id: 'err', label: t('aiObs.kpi.errorRate', lang), sortValue: c => c.errDeltaPct, numeric: true, width: 230 },
   { id: 'p99', label: 'P99', sortValue: c => c.p99DeltaPct, numeric: true, width: 220 },
-  { id: 'rate', label: 'Rate', sortValue: c => c.rateDeltaPct, numeric: true, width: 170 },
+  { id: 'rate', label: 'Rate', sortValue: c => c.rateDeltaPct, numeric: true, width: 210 },
   { id: 'score', label: 'Skor', sortValue: c => c.score, numeric: true, width: 80 },
 ];
 
 const excCols = (lang: Lang): ColumnDef<ExceptionGroup>[] => [
   { id: 'type', label: t('ui.g.type', lang), sortValue: g => g.type, width: 320 },
   { id: 'service', label: t('search.facet.service', lang), sortValue: g => g.service, width: 180 },
-  { id: 'first', label: t('ui.g.firstSeen', lang), sortValue: g => g.firstSeen, numeric: true, width: 150 },
+  { id: 'first', label: t('ui.g.firstSeen', lang), sortValue: g => g.firstSeen, numeric: true, width: 164 },
   { id: 'occ', label: t('dbErr.col.count', lang), sortValue: g => g.occurrences, numeric: true, width: 90 },
 ];
 
@@ -156,6 +156,7 @@ export default function ShiftPage() {
               : t('ui.g.closedOnesAreDimmedWhat', lang)}>
             {/* v0.10.954 — tablo standardı T12: üç bölümün boş hâli tablonun
                 İÇİNDE, başlık durur (özet düzeyi yükleniyor / hata yukarıda). */}
+            <div className="dt-box">
             <table {...probT.tableProps}>
               <DataTableColgroup dt={probT} />
               <DataTableHead dt={probT} />
@@ -176,10 +177,12 @@ export default function ShiftPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </Section>
 
           <Section title={t('ui.t.servicesThatGotWorse', lang)}
             sub={t('ui.t.windowVsPreviousWindow', lang)}>
+            <div className="dt-box">
             <table {...worseT.tableProps}>
               <DataTableColgroup dt={worseT} />
               <DataTableHead dt={worseT} />
@@ -187,10 +190,12 @@ export default function ShiftPage() {
                 {worsened.length === 0 ? <DataTableState dt={worseT} kind="empty" message={t('ui.t.nothingNotableNoService', lang)} /> : worseT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
+            </div>
           </Section>
 
           <Section title={t('ui.t.servicesThatLostTraffic', lang)}
             sub={t('ui.t.trafficDropped90Neither', lang)}>
+            <div className="dt-box">
             <table {...lostT.tableProps}>
               <DataTableColgroup dt={lostT} />
               <DataTableHead dt={lostT} />
@@ -198,10 +203,12 @@ export default function ShiftPage() {
                 {lost.length === 0 ? <DataTableState dt={lostT} kind="empty" message={t('ui.t.noServiceLostIts', lang)} /> : lostT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
+            </div>
           </Section>
 
           <Section title={t('ui.t.servicesThatImproved', lang)}
             sub={t('ui.t.errorsP99DroppedOr', lang)}>
+            <div className="dt-box">
             <table {...betterT.tableProps}>
               <DataTableColgroup dt={betterT} />
               <DataTableHead dt={betterT} />
@@ -209,12 +216,14 @@ export default function ShiftPage() {
                 {improved.length === 0 ? <DataTableState dt={betterT} kind="empty" message={t('ui.t.noServiceImproved', lang)} /> : betterT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
+            </div>
           </Section>
 
           <Section title={tf('ui.g.newExceptionSignatures', lang, { a: q.data.newExceptionsTotal })}
             sub={q.data.newExceptionsTotal > excs.length
               ? tf('ui.g.firstSeenInThisWindow', lang, { a: excs.length })
               : t('ui.g.firstSeenInThisWindow2', lang)}>
+            <div className="dt-box">
             <table {...excT.tableProps}>
               <DataTableColgroup dt={excT} />
               <DataTableHead dt={excT} />
@@ -231,6 +240,7 @@ export default function ShiftPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </Section>
         </>
       )}

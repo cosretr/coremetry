@@ -22,8 +22,8 @@ import { Button } from '@/components/ui/Button';
 const CLUSTER_COLS: ColumnDef<ClusterMember>[] = [
   { id: 'pod',     label: 'Pod',                 sortValue: m => m.id,                    naturalDir: 'asc',  width: 280 },
   { id: 'version', label: 'Version',             sortValue: m => m.version || '',         naturalDir: 'asc',  width: 140, mono: true, tone: () => 'muted' },
-  { id: 'started', label: 'Started',             sortValue: m => m.startedAt,             naturalDir: 'desc', width: 150, tone: () => 'faint' },
-  { id: 'seen',    label: 'Last heartbeat',      sortValue: m => m.lastSeen,              naturalDir: 'desc', width: 160, tone: () => 'faint' },
+  { id: 'started', label: 'Started',             sortValue: m => m.startedAt,             naturalDir: 'desc', width: 150, keepWidth: true, tone: () => 'faint' },
+  { id: 'seen',    label: 'Last heartbeat',      sortValue: m => m.lastSeen,              naturalDir: 'desc', width: 160, keepWidth: true, tone: () => 'faint' },
   { id: 'locks',   label: 'Active leader locks', sortValue: m => m.leaderLocks?.length ?? 0, naturalDir: 'desc', width: 260, tone: () => 'muted' },
 ];
 

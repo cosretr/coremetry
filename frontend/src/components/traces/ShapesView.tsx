@@ -95,7 +95,7 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
     { id: 'p50', label: 'P50', sortValue: r => r.p50, numeric: true, width: 90 },
     { id: 'p95', label: 'P95', sortValue: r => r.p95, numeric: true, width: 90 },
     { id: 'p99', label: 'P99', sortValue: r => r.p99, numeric: true, width: 90 },
-    { id: 'exemplar', label: 'Exemplar', width: 120 },
+    { id: 'exemplar', label: 'Exemplar', width: 120, keepWidth: true },
   ], []);
 
   // v0.9.929 — klavye gezinmesi. v0.9.918'de bilinçli ERTELENMİŞTİ: bu tablo

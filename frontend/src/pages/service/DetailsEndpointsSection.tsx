@@ -48,7 +48,7 @@ const colsBase = (lang: Lang): DataTableColumn<ClusterEndpointRow>[] => [
   { id: 'p50',   label: 'P50',      sortValue: r => r.p50Ms ?? 0, numeric: true, width: 74 },
   { id: 'p99',   label: 'P99',      sortValue: r => r.p99Ms, numeric: true, width: 78 },
   { id: 'share', label: t('ov.ep.share', lang), sortValue: r => r.calls * r.avgMs, numeric: true, width: 120 },
-  { id: 'act',   label: '',         width: 150 },
+  { id: 'act',   label: '',         width: 150, keepWidth: true },
 ];
 const COL_CLUSTER: DataTableColumn<ClusterEndpointRow> = { id: 'cluster', label: 'Cluster', sortValue: r => r.cluster, naturalDir: 'asc', width: 120 };
 

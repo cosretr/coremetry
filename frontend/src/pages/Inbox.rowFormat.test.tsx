@@ -4,7 +4,7 @@
 // güzel"). Problems kuyruğu satırı Exceptions listesinin biçiminde:
 //   • kolonlar (v0.10.2121, Problems sadeleştirme S1 — operatör onaylı mockup;
 //     v0.10.2395 triage mockup'ı Etki · Güven · Kanıt'ı geri getirdi):
-//     Öncelik · Ne bozuk · Etki · Güven · Kanıt · Servis · Ekip · Tür · Ne zamandan beri · İlgilenen
+//     Öncelik · Ne bozuk · Servis · Etki · Güven · Kanıt · Ekip · Tür · Ne zamandan beri · İlgilenen
 //     (ayrı Source kolonu yok; oluşum sayısı başlığın alt satırında);
 //   • başlık hücresi ORTAK bileşen (TriageTitleCell): 1. satır kalın başlık
 //     (incident/problem → olayın cümlesi, exception → tip; mono + hata rengi)
@@ -119,7 +119,7 @@ describe('Problems satırı — Exceptions biçimi (v0.10.1084)', () => {
     // Güven / Karar / Occurrences / Last seen kalktı; Servis · Ekip · Tür geldi.
     // v0.10.2395 (operatör 2026-11-20, triage mockup'ı) — Etki · Güven · Kanıt geri;
     // Karar ayrı kolon olarak gelmedi (triyaj İlgilenen hücresinde).
-    const labels = ['Öncelik', 'Ne bozuk', 'Etki', 'Güven', 'Kanıt', 'Servis', 'Ekip', 'Tür', 'Ne zamandan beri', 'İlgilenen'];
+    const labels = ['Öncelik', 'Ne bozuk', 'Servis', 'Etki', 'Güven', 'Kanıt', 'Ekip', 'Tür', 'Ne zamandan beri', 'İlgilenen'];
     let at = -1;
     for (const l of labels) {
       // Sıralama oku başlığın başında ya da sonunda olabilir (sayısal kolon).
@@ -141,10 +141,11 @@ describe('Problems satırı — Exceptions biçimi (v0.10.1084)', () => {
     const head = titleCell.querySelector('.triage-title')!;
     expect(head.classList.contains('triage-title--code')).toBe(false);
     expect(head.querySelector('.dt-trunc')?.textContent).toBe(SENT);
-    expect(head.textContent).toContain('open'); // durum çipi başlık satırında
+    expect(head.textContent).toBe(SENT); // S5 — rozetler başlığı daraltmaz
+    expect(titleCell.querySelector('.std-ctx')?.textContent).toContain('open'); // durum çipi alt satırda
     expect(titleCell.querySelector('.triage-sub')?.textContent).toBe('Incident · db:couchbase@orders — DB health · couchbase');
     // v0.10.2121 — özne Servis kolonunda; katlanmış problem sayısı başlığın alt satırında.
-    expect(cells[6].textContent).toContain('orders');
+    expect(cells[3].textContent).toContain('orders');
     expect(titleCell.querySelector('.std-ctx .ib-occ')?.textContent).toBe('2 problem');
     expect(cells[8].textContent).toBe('Incident');
     expect(r.textContent).not.toContain('Declared incident');
@@ -190,9 +191,9 @@ describe('Problems satırı — Exceptions biçimi (v0.10.1084)', () => {
     expect(cells[2].querySelector('.triage-sub')?.textContent).toContain('eşiğin üstünde');
     expect(cells[2].querySelector('.std-ctx')?.textContent).toContain('yakın deploy: v2.3.1');
     // v0.10.2395 — Etki ve Güven listede yine (v0.10.2121'de kalkmıştı); Servis · Ekip · Tür kalır.
-    expect(cells[3].querySelector('.std-impact__main')?.textContent).toBe('%0,7 hata · normal %0,05 (14×)');
-    expect(cells[4].textContent).toBe('YÜKSEK');
-    expect(cells[6].textContent).toContain('mobile-bff');
+    expect(cells[4].querySelector('.std-impact__main')?.textContent).toBe('%0,7 hata · normal %0,05 (14×)');
+    expect(cells[5].textContent).toBe('YÜKSEK');
+    expect(cells[3].textContent).toContain('mobile-bff');
     expect(cells[8].textContent).toBe('Kural') // v0.10.2486 — tek ad (alarm kuralı = Kural);
     expect(cells[9].textContent).toContain('beri');
     expect(cells[9].textContent).toContain('5 sa 40 dk · sürüyor');

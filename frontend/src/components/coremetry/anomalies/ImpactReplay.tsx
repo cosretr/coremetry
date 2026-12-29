@@ -52,7 +52,7 @@ const replayCols = (lang: Lang): ColumnDef<ImpactReplayEpisode>[] => [
   { id: 'start', label: t('trace.hdr.start', lang), width: 130, priority: 1, numeric: true, sortValue: r => r.start },
   { id: 'duration', label: t('aiObs.col.duration', lang), width: 90, priority: 1, numeric: true, sortValue: r => r.durationSec },
   { id: 'peak', label: t('ui.g.peakUsual', lang), width: 170, priority: 1, numeric: true, sortValue: r => (r.normal > 0 ? r.peak / r.normal : r.peak) },
-  { id: 'priority', label: t('inbox.f.priority', lang), width: 80, priority: 1, sortValue: r => prioRank[r.priority] ?? 0 },
+  { id: 'priority', label: t('inbox.f.priority', lang), width: 80, keepWidth: true, priority: 1, sortValue: r => prioRank[r.priority] ?? 0 },
 ];
 
 export default function ImpactReplaySection() {

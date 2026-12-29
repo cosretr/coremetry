@@ -1057,14 +1057,14 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     ...(groupBy !== 'service'
       ? [{ id: 'service', label: tl('tracesP.group.service', lang), width: 170 } as DataTableColumn<AggregateRow>]
       : []),
-    { id: 'count',     label: tl('tracesP.agg.traces', lang), sortValue: r => r.traceCount, numeric: true, width: 130 },
-    { id: 'perMin',    label: tl('tracesP.agg.perMin', lang), sortValue: r => r.perMin,     numeric: true, width: 100 },
+    { id: 'count',     label: tl('tracesP.agg.traces', lang), sortValue: r => r.traceCount, numeric: true, width: 190 },
+    { id: 'perMin',    label: tl('tracesP.agg.perMin', lang), sortValue: r => r.perMin,     numeric: true, width: 100, priority: 3 },
     { id: 'errorRate', label: tl('tracesP.agg.errPct', lang), sortValue: r => r.errorRate,  numeric: true, width: 100 },
-    { id: 'avg',       label: tl('tracesP.agg.avg', lang), sortValue: r => r.avgMs,      numeric: true, width: 95 },
-    { id: 'p50',       label: 'P50',     sortValue: r => r.p50Ms,      numeric: true, width: 95 },
-    { id: 'p95',       label: 'P95',     sortValue: r => r.p95Ms,      numeric: true, width: 95 },
-    { id: 'p99',       label: 'P99',     sortValue: r => r.p99Ms,      numeric: true, width: 95 },
-    { id: 'max',       label: tl('tracesP.agg.max', lang), sortValue: r => r.maxMs,      numeric: true, width: 95 },
+    { id: 'avg',       label: tl('tracesP.agg.avg', lang), sortValue: r => r.avgMs,      numeric: true, width: 95, minWidth: 84, priority: 3 },
+    { id: 'p50',       label: 'P50',     sortValue: r => r.p50Ms,      numeric: true, width: 95, minWidth: 84, priority: 3 },
+    { id: 'p95',       label: 'P95',     sortValue: r => r.p95Ms,      numeric: true, width: 95, minWidth: 84 },
+    { id: 'p99',       label: 'P99',     sortValue: r => r.p99Ms,      numeric: true, width: 95, minWidth: 84 },
+    { id: 'max',       label: tl('tracesP.agg.max', lang), sortValue: r => r.maxMs,      numeric: true, width: 95, minWidth: 84, priority: 3 },
   ], [groupBy, groupAttr, lang]);
 
   // Eski link köprüsü: `?aggSort=p99&aggOrder=asc`. Önceliği `s_traces-agg`in

@@ -1988,6 +1988,14 @@ button.btn-chip-label:hover { background: transparent; color: var(--accent2); }
    beyaz başlık şeridi + gri satırlar oluyordu — tasarım kademesi değil,
    kaza. 104 çağrı noktası, 13 rotanın TEK yüzeyi. */
 .table-wrap { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; overflow-y: hidden; }
+/* .dt-box: ortak tablonun çerçevesiz kabı (coremetry/DataTable) ve kart içinde
+   elle çizilen tablolar. Sütun sığdırma bunu ölçer; tabanlar bile sığmazsa tablo
+   BU kutuda kayar, sayfa kaymaz. Zaten `.table-wrap` içindeyse kayan o kaptır
+   (iç kutu kaysa yapışkan başlık ona bağlanıp düşerdi). */
+.dt-box { min-width: 0; overflow-x: auto; }
+.table-wrap .dt-box { overflow-x: visible; }
+/* Servis / endpoint / pod sekme çubuğu: sığmayan sekmeler çubuğun içinde kayar (dolgu alt çizgiye yer). */
+.trio-tabs { overflow-x: auto; scrollbar-width: thin; padding-bottom: 6px; margin-bottom: -6px; }
 /* v0.10.933 (tablo standardı T10) — TEK çerçeve: kenarlık + köşe yalnız
    sayfada DOĞRUDAN duran tabloda. Kart / çekmece / modal / DrawerSection
    içinde kap zaten bir yüzey; ikinci kutu çizilmez (26 dosyada kutu içinde
@@ -2448,6 +2456,8 @@ a.cell-link--block.svc-deploy { display: flex; align-items: center; min-width: 0
 .svc-name > * { flex: none; }
 .svc-name > .svc-name__text { flex: 0 1 auto; min-width: 0; }
 :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name { gap: 6px; }
+/* Host adının alan adı (HostName): makine adından önce yer verir. */
+.svc-name > .svc-name__dom { flex: 0 99 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--text3); }
 /* Esnek kutu kendini içerik boyuna (baş + kuyruk) çeker; baş ise `100% - Nch`
    ile sınırlı ve `ch` ('0') harften geniş → kırpılmayan ad bile "…" alıyordu.
    Kuyruk burada en az Nch: kutu baş + Nch olur, baş sığdığında tam görünür. */
@@ -2518,6 +2528,7 @@ thead th.dt-menu-host--hidden.col-actions, [data-density] thead th.dt-menu-host-
    KALIR; esneme gerekirse içteki `.cell-actions` sarmalayıcısında (aşağıdaki
    `td > .cell-actions`) — iki ad ayrı: kolon türü ≠ iç sarmalayıcı. */
 td.col-actions, th.col-actions { text-align: right; }
+tbody td.col-actions { text-overflow: clip; }
 /* v0.10.939 (tablo standardı T11) — <MiddleEllipsis>: kimliği ORTADAN kırpar.
    Baş "…" alır, kuyruk (son N karakter) hiç kırpılmaz; ölçüm yok. SATIR İÇİ
    kutular (flex DEĞİL): flex iki span'i bloklaştırıp kopyala-yapıştırı ve
@@ -2803,8 +2814,9 @@ a.dep-prob-mark:hover { text-decoration: none; }
   font-weight: 600;
   color: var(--text);
   font-family: var(--font-sans);
-  flex-shrink: 0;
-  max-width: 160px;
+  flex: 0 1 auto;
+  min-width: 100px;
+  max-width: max(160px, 45%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2814,6 +2826,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
   align-items: center;
   gap: 6px;
 }
+.wf-svc ~ .wf-name { flex-shrink: 99; }
 .wf-svc-line { position: absolute; right: 0; bottom: 0; height: 2px; pointer-events: none; }
 
 /* v0.9.1277 — şelale başlığındaki "×N grupla" anahtarı. Gövdesi `.facet`
@@ -2907,8 +2920,8 @@ a.dep-prob-mark:hover { text-decoration: none; }
 
 .wf-cluster {
   display: inline-flex; align-items: center; gap: 3px;
-  /* .wf-name is flex:1 — without this the name column crushes the tag. */
-  flex-shrink: 0; max-width: 140px; height: 16px;
+  /* Dar sütunda önce küme kısalır, sonra servis adı (sonu görünür kalır). */
+  flex: 0 99 auto; min-width: 52px; max-width: 140px; height: 16px;
   padding: 0 6px; margin-right: 8px; border-radius: 999px;
   background: var(--bg3); color: var(--text2);
   font: 600 9.5px/1 var(--font-sans); letter-spacing: 0.2px;
@@ -4187,7 +4200,7 @@ button.cosre-cap__row > .row { align-items: flex-start; min-width: 0; }
 /* Service Details tab (v0.8.370) — question-grouped sections in an
    equal 2-col grid + slim uppercase section headers. */
 .dtl-cols { grid-template-columns: 1fr 1fr; }
-.dtl-sech { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px;
+.dtl-sech { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 18px 0 10px;
   font-size: 10.5px; font-weight: 700; letter-spacing: 1.1px;
   text-transform: uppercase; color: var(--text3); }
 .dtl-sech::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
@@ -4546,6 +4559,7 @@ td > .cell-actions.end { justify-content: flex-end; }
 /* v0.10.1882 (Log Search Faz 3 dilim 3.3) — mesaj hücresinde exception rozeti + satır içi katlı stack. */
 .logtbl-dense .lt-ex-badge { margin-right: var(--sp-3); }
 .logtbl-dense .lt-ex-stack { display: block; margin-top: var(--sp-2); white-space: normal; }
+.logtbl-dense .lt-ex-stack > button { justify-content: flex-start; white-space: nowrap; }
 /* v0.10.1884 (dilim 3.5) — trace grubu başlık satırı. */
 .logtbl-dense > tbody > tr.lt-group > td { background: var(--bg2); font-family: var(--font-sans, inherit); white-space: normal; }
 .logtbl-dense .lt-group-text { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); color: var(--text2); font-size: var(--fs-xs); }
@@ -5701,10 +5715,10 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .cl-bar__fill { height: 100%; border-radius: 3px; transition: width .4s ease; }
 /* Node ısı ızgarası (NodeHeatmap). */
 .cl-heat { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-4); }
-.cl-heat__tile { display: grid; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg1); }
+.cl-heat__tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg1); }
 .cl-heat__head { display: flex; align-items: center; gap: var(--sp-3); }
 .cl-heat__dot { width: 6px; height: 6px; border-radius: 2px; flex-shrink: 0; }
-.cl-heat__name { font-family: var(--font-mono); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-heat__name { font-family: var(--font-mono); font-size: var(--fs-xs); min-width: 0; }
 .cl-heat__bars { display: grid; gap: var(--sp-2); }
 .cl-heat__bar { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-2xs); color: var(--text3); }
 .cl-heat__bar > span { width: 26px; }
@@ -5828,10 +5842,10 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .cl-ov-closed { margin-top: 14px; }
 .cl-ov-net { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text2); }
 .cl-ov-note { margin: 0 0 var(--sp-4); font-size: var(--fs-sm); color: var(--text3); }
-.cl-alerts { display: grid; gap: 2px; max-height: 320px; overflow-y: auto; }
+.cl-alerts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 320px; overflow-y: auto; }
 .cl-alert { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 3px; }
 .cl-alert:hover { background: var(--bg2); }
-.cl-alert__name { font-size: var(--fs-sm); font-weight: 600; }
+.cl-alert__name { font-size: var(--fs-sm); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cl-alert__where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text3); }
 .cl-alert__age { flex-shrink: 0; margin-left: auto; font-size: var(--fs-xs); color: var(--text3); }
 /* Clusters S9 (plan §0 D7, §9) — namespace detayı görünümü: ekmek kırıntısı,
@@ -5970,7 +5984,10 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 
 /* v0.10.282 — /logs satırında pod pivotu: hücre üstüne gelince ⊕/⊖ (KvRow
    .kv-actions deseninin hücre-kapsamlı ikizi). */
-.lt-pivot .kv-actions { opacity: 0; }
+.lt-pivot { position: relative; }
+/* Düğmeler adın sonunda üste biner: gizliyken yer tutup adı kısaltmaz.
+   transform YOK: içteki position: fixed ipucunun konum başvurusunu değiştirir. */
+.lt-pivot .kv-actions { opacity: 0; position: absolute; right: 4px; top: 0; bottom: 0; height: fit-content; margin: auto 0; padding-left: 4px; background: var(--bg2); }
 .lt-pivot:hover .kv-actions, .lt-pivot:focus-within .kv-actions { opacity: 1; }
 
 /* v0.10.298 — /logs Desenler paneli: sayı hücresinde pay çubuğu */
@@ -6083,6 +6100,7 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
 /* v0.10.2121 — Problems sadeleştirme S1: İlgilenen hücresi (atanan + hover
    triyajı alt alta), çok ekipli satır sayısı, alt satırdaki oluşum sayısı. */
 .ib-owner { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
+.ib-owner > .badge { max-width: 100%; }
 .ib-team { color: var(--text2); white-space: nowrap; }
 .ib-occ { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* v0.10.2122 — S2 üst sayım cümlesi (tek satır, akışta; şerit değil). */

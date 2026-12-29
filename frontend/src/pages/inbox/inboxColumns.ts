@@ -54,13 +54,15 @@ const PRIO_RANK: Record<string, number> = { P1: 3, P2: 2, P3: 1 };
 export const inboxCols = (lang: Lang, closed = false): ColumnDef<InboxItem>[] => [
   { id: 'priority', label: t('inbox.col.priority', lang), sortValue: it => PRIO_RANK[it.priority] ?? 0, naturalDir: 'desc', width: 84, minWidth: 80, priority: 1 },
   // v0.9.648 — ESNEK kolon: başlık serbest metin ve en geniş olan.
-  { id: 'detail',   label: t('inbox.col.detail', lang),  sortValue: it => it.std?.headline ?? inboxRowHeadline(it), naturalDir: 'asc', flex: true, minWidth: 260, priority: 1 },
+  { id: 'detail',   label: t('inbox.col.detail', lang),  sortValue: it => it.std?.headline ?? inboxRowHeadline(it), naturalDir: 'asc', flex: true, minWidth: 326, priority: 1 },
+  // Servis özneyi adıyla taşır: "Ne bozuk"un hemen sağında, kendi önceliğinde en son
+  // gizlenen (eşitlikte sağdaki önce). Telefonda gizlenir, yoksa "Ne bozuk" okunmaz.
+  { id: 'service',  label: t('inbox.col.service', lang), sortValue: it => it.service, naturalDir: 'asc', width: 170, minWidth: 114, priority: 2 },
   // v0.10.2482 — Etki: etki özetinin büyüklüğü (sunucu sıralar; özetsiz −1 en altta).
-  { id: 'impact',   label: t('inbox.col.impact', lang), sortValue: it => impactSortValue(it.std), naturalDir: 'desc', numeric: true, width: 260, minWidth: 150, priority: 2 },
-  { id: 'confidence', label: t('inbox.col.confidence', lang), sortValue: it => stdConfidenceRank(it.std), naturalDir: 'desc', width: 92, minWidth: 80, priority: 2 },
+  { id: 'impact',   label: t('inbox.col.impact', lang), sortValue: it => impactSortValue(it.std), naturalDir: 'desc', numeric: true, width: 190, minWidth: 130, priority: 2 },
+  { id: 'confidence', label: t('inbox.col.confidence', lang), sortValue: it => stdConfidenceRank(it.std), naturalDir: 'desc', width: 92, minWidth: 80, priority: 3 },
   { id: 'evidence', label: t('inbox.col.evidence', lang), sortValue: it => it.eventCount ?? 0, naturalDir: 'desc', numeric: true, width: 84, minWidth: 72, priority: 4 },
-  { id: 'service',  label: t('inbox.col.service', lang), sortValue: it => it.service, naturalDir: 'asc', width: 170, minWidth: 120, priority: 3 },
-  { id: 'team',     label: t('inbox.col.team', lang), width: 150, minWidth: 110, priority: 2 },
+  { id: 'team',     label: t('inbox.col.team', lang), width: 150, minWidth: 110, priority: 3 },
   { id: 'kind',     label: t('inbox.col.kind', lang), width: 110, minWidth: 90, priority: 4 },
   { id: 'firstSeen', label: t(closed ? 'inbox.col.closedAt' : 'inbox.col.firstSeen', lang), sortValue: it => it.startedAt, naturalDir: 'desc', width: 160, minWidth: 140, priority: 2 },
   { id: 'assignee', label: t('inbox.col.assignee', lang), sortValue: it => it.assignee ?? '', naturalDir: 'asc', width: 236, minWidth: 150, priority: 2 },

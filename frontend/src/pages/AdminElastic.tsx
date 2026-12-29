@@ -19,7 +19,7 @@ import { EsRequestsPanel } from '@/components/coremetry/admin/EsRequestsPanel';
 // v0.10.942 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında;
 // 11px ikincil hücreler tablo boyunda, hiyerarşi renkle (S3).
 const ES_ERR_COLS: ColumnDef<ESQueryError>[] = [
-  { id: 'time',   label: 'Time',   sortValue: e => e.at,     width: 150, tone: () => 'muted' },
+  { id: 'time',   label: 'Time',   sortValue: e => e.at,     width: 150, keepWidth: true, tone: () => 'muted' },
   { id: 'op',     label: 'Op',     sortValue: e => e.op,     naturalDir: 'asc', width: 170 },
   { id: 'status', label: 'Status', sortValue: e => e.status, numeric: true, width: 90 },
   { id: 'index',  label: 'Index',  sortValue: e => e.index,  naturalDir: 'asc', width: 260, mono: true, tone: () => 'muted' },
@@ -69,10 +69,10 @@ const HEALTH_COLOUR: Record<string, string> = {
 // Body-cell order below MUST match this order.
 const ELASTIC_COLS: ColumnDef<Row>[] = [
   { id: 'name',      label: 'Index',     sortValue: r => r.name,      naturalDir: 'asc',  width: 320, mono: true },
-  { id: 'health',    label: 'Health',    sortValue: r => r.health,    naturalDir: 'asc',  width: 100 },
+  { id: 'health',    label: 'Health',    sortValue: r => r.health,    naturalDir: 'asc',  width: 100, keepWidth: true },
   { id: 'docCount',  label: 'Docs',      sortValue: r => r.docCount,  naturalDir: 'desc', numeric: true, width: 120 },
   { id: 'sizeBytes', label: 'Size',      sortValue: r => r.sizeBytes, naturalDir: 'desc', numeric: true, width: 120 },
-  { id: 'ilmPhase',  label: 'ILM phase', sortValue: r => r.ilmPhase,  naturalDir: 'asc',  width: 120 },
+  { id: 'ilmPhase',  label: 'ILM phase', sortValue: r => r.ilmPhase,  naturalDir: 'asc',  width: 120, keepWidth: true },
   { id: 'ilmPolicy', label: 'Policy',    sortValue: r => r.ilmPolicy, naturalDir: 'asc',  width: 200, tone: () => 'muted' },
 ];
 
@@ -110,6 +110,7 @@ function QueryErrorsPanel() {
         </span>
       </div>
       {/* v0.10.954 — tablo standardı T12: boş durum tablonun İÇİNDE, başlık durur. */}
+      <div className="dt-box">
       <table {...errDt.tableProps}>
         <DataTableColgroup dt={errDt} />
         <DataTableHead dt={errDt} />
@@ -149,6 +150,7 @@ function QueryErrorsPanel() {
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
@@ -402,6 +404,7 @@ export default function AdminElasticPage() {
                 {fmtBytes(rows.reduce((s, r) => s + r.sizeBytes, 0))}
               </div>
             )}
+            <div className="dt-box">
             <table {...dt.tableProps}>
               <DataTableColgroup dt={dt} />
               <DataTableHead dt={dt} />
@@ -432,6 +435,7 @@ export default function AdminElasticPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </>
         )}
 

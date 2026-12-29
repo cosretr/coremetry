@@ -248,7 +248,7 @@ export function FieldSidebar({
   if (!open) {
     return (
       <Button variant="outline" size="xs" onClick={toggleOpen} title={t('logs.x.showFields', lang)}
-        className="h-auto w-6 self-stretch p-0 [writing-mode:vertical-rl]">
+        className="h-21 w-6 self-start p-0 [writing-mode:vertical-rl]">
         {t('logs.x.fields', lang)}
       </Button>
     );

@@ -78,10 +78,10 @@ const CASE_COLS: ColumnDef<EvalCaseResult>[] = [
 // Koşu geçmişi: Sürüm/Model kimlik gibi (mono); Durum nokta + metin (T9);
 // Fark: eksi kırmızı, artı --text2, kıyas yoksa soluk "—".
 const RUN_COLS: ColumnDef<RunRow>[] = [
-  { id: 'started', label: 'Zaman', sortValue: r => r.startedAt, width: 150 },
+  { id: 'started', label: 'Zaman', sortValue: r => r.startedAt, width: 150, keepWidth: true },
   { id: 'version', label: 'Sürüm', sortValue: r => r.appVersion, naturalDir: 'asc', mono: true, width: 120 },
   { id: 'model',   label: 'Model', sortValue: r => r.model, naturalDir: 'asc', mono: true, width: 180, flex: true },
-  { id: 'status',  label: 'Durum', sortValue: r => r.status, naturalDir: 'asc', width: 140, tone: r => runStatusView(r.status).tone },
+  { id: 'status',  label: 'Durum', sortValue: r => r.status, naturalDir: 'asc', width: 140, keepWidth: true, tone: r => runStatusView(r.status).tone },
   { id: 'pass',    label: 'Geçti', sortValue: r => r.pass, numeric: true, width: 210 },
   { id: 'delta',   label: 'Fark',  sortValue: r => r.delta, numeric: true, width: 80,
     tone: r => (r.delta === null ? undefined : r.delta < 0 ? 'err' : r.delta > 0 ? 'muted' : undefined) },

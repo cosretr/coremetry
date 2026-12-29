@@ -80,7 +80,7 @@ const whereCols = (lang: Lang): ColumnDef<WhereRow>[] => [
   // 2026-12-14 — 104 px'te sıralama okuyla "CPU (cor…" diye kırpılıyordu.
   { id: 'cpu',      label: 'CPU (cores)', sortValue: r => r.cpuCores, numeric: true, width: 128 },
   { id: 'mem',      label: t('svcinfra.col.mem', lang),    sortValue: r => r.memBytes, numeric: true, width: 100 },
-  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), width: 200 },
+  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), width: 200, keepWidth: true },
   { id: 'ns',       label: 'Namespace',   sortValue: r => r.namespace, naturalDir: 'asc', width: 140 },
   { id: 'restarts', label: t('svcinfra.col.restarts', lang), sortValue: r => r.restarts ?? -1, numeric: true, width: 86 },
   { id: 'src',      label: t('svcinfra.col.src', lang),    sortValue: r => r.source, naturalDir: 'asc', width: 80 },

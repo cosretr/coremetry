@@ -377,36 +377,43 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
         <StatTile label={statusLabel('stalled')} tone={st.stalled > 0 ? 'warn' : undefined}><span className="mono">{fmtNum(st.stalled)}</span></StatTile>
         <StatTile label={t('ro.meanDur', lang)}><span className="mono">{fmtDurShort(Math.round(st.meanDurationSec))}</span> <span className="field-hint">p95 {fmtDurShort(Math.round(st.p95DurationSec))}</span></StatTile>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 14 }}>
         <div>
           <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.topRb', lang)}</h3>
           {/* v0.10.945 — statik tablo (T1): sunucunun sıraladığı topN=10 özeti, sıralanmaz. */}
-          <table>
+          <div className="dt-box">
+          <table className="dt">
+            <colgroup><col /><col style={{ width: 96 }} /></colgroup>
             <thead><tr><th>Workload</th><th className="num">Rollback</th></tr></thead>
             <tbody>
               {/* v0.10.967 (tablo standardı dilim 5, P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>.
                   Yükleniyor / hata bölümün (istatistik yanıtı KPI'ları da belirliyor) — dışarıda kalır. */}
               {st.topRollback.length === 0
                 ? <DataTableState colSpan={2} kind="empty" message={t('ro.topRb.empty', lang)} />
-                : st.topRollback.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /> <span className="field-hint">· {w.namespace} · {clusterName(w.clusterId)}</span></td><td className="num">{w.n}</td></tr>)}
+                : st.topRollback.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /><div className="field-hint dt-trunc" title={`${w.namespace} · ${clusterName(w.clusterId)}`}>{w.namespace} · {clusterName(w.clusterId)}</div></td><td className="num">{w.n}</td></tr>)}
             </tbody>
           </table>
+          </div>
         </div>
         <div>
           <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.topDeploy', lang)}</h3>
           {/* v0.10.945 — statik tablo (T1): sunucunun sıraladığı topN=10 özeti, sıralanmaz. */}
-          <table>
+          <div className="dt-box">
+          <table className="dt">
+            <colgroup><col /><col style={{ width: 96 }} /></colgroup>
             <thead><tr><th>Workload</th><th className="num">Rollout</th></tr></thead>
             <tbody>
               {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>. */}
               {st.topDeploy.length === 0
                 ? <DataTableState colSpan={2} kind="empty" message={t('ro.topDeploy.empty', lang)} />
-                : st.topDeploy.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /> <span className="field-hint">· {w.namespace} · {clusterName(w.clusterId)}</span></td><td className="num">{w.n}</td></tr>)}
+                : st.topDeploy.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /><div className="field-hint dt-trunc" title={`${w.namespace} · ${clusterName(w.clusterId)}`}>{w.namespace} · {clusterName(w.clusterId)}</div></td><td className="num">{w.n}</td></tr>)}
             </tbody>
           </table>
+          </div>
         </div>
         <div>
           <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.byDay', lang)}</h3>
+          <div className="dt-box">
           <table {...dayDt.tableProps}>
             <DataTableColgroup dt={dayDt} />
             <DataTableHead dt={dayDt} />
@@ -423,6 +430,7 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </>

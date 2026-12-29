@@ -16,9 +16,9 @@ const answerCols = (lang: Lang): ColumnDef<CosreWorstAnswer>[] => [
   { id: 'score',    label: t('rcp.rollouts.score', lang),     sortValue: r => r.score, numeric: true, width: 70, tone: r => scoreTone(r.score) },
   { id: 'question', label: t('aiObs.gapCol.question', lang),     sortValue: r => r.question, naturalDir: 'asc', flex: true },
   { id: 'reasons',  label: t('anomalies.col.signals', lang), sortValue: r => r.reasons.join(','), naturalDir: 'asc', width: 260 },
-  { id: 'tier',     label: t('loopH.f.tier', lang),   sortValue: r => r.tier, naturalDir: 'asc', width: 90, tone: () => 'faint' },
+  { id: 'tier',     label: t('loopH.f.tier', lang),   sortValue: r => r.tier, naturalDir: 'asc', width: 90, keepWidth: true, tone: () => 'faint' },
   { id: 'tools',    label: t('ui.ai.q.col.tools', lang), sortValue: r => r.tools.length, numeric: true, width: 80 },
-  { id: 'when',     label: t('aiObs.negCol.when', lang), sortValue: r => r.createdAt, width: 165, tone: () => 'faint' },
+  { id: 'when',     label: t('aiObs.negCol.when', lang), sortValue: r => r.createdAt, width: 165, keepWidth: true, tone: () => 'faint' },
   { id: 'who',      label: t('aiObs.gapCol.who', lang),      sortValue: r => r.userEmail ?? '', naturalDir: 'asc', width: 175, tone: () => 'faint' },
 ];
 

@@ -129,7 +129,7 @@ type ShardPolicyRow = { table: string; expr: string };
 // table-layout:fixed — no per-cell maxWidth/nowrap needed.
 const SLOW_COLS: ColumnDef<Slow>[] = [
   { id: 'host', label: 'Node', sortValue: q => q.host, naturalDir: 'asc', width: 150 },
-  { id: 'time',     label: 'Time',      sortValue: q => q.eventTimeNs, naturalDir: 'desc', width: 110 },
+  { id: 'time',     label: 'Time',      sortValue: q => q.eventTimeNs, naturalDir: 'desc', width: 110, keepWidth: true },
   { id: 'user',     label: 'User',      sortValue: q => q.user ?? '',  naturalDir: 'asc',  width: 120 },
   { id: 'elapsed',  label: 'Elapsed',   sortValue: q => q.elapsedMs, numeric: true, naturalDir: 'desc', width: 100 },
   { id: 'memory',   label: 'Memory',    sortValue: q => q.memoryMb,  numeric: true, naturalDir: 'desc', width: 100 },
@@ -412,7 +412,7 @@ const DDL_HOST_COLS: ColumnDef<DDLHostRow>[] = [
 const DDL_ENTRY_COLS: ColumnDef<DDLEntryRow>[] = [
   { id: 'entry',  label: 'Girdi', sortValue: e => e.entry,      naturalDir: 'asc', width: 170 },
   { id: 'host',   label: 'Host',  sortValue: e => e.host,       naturalDir: 'asc', width: 180 },
-  { id: 'status', label: 'Durum', sortValue: e => e.status,     naturalDir: 'asc', width: 120 },
+  { id: 'status', label: 'Durum', sortValue: e => e.status,     naturalDir: 'asc', width: 120, keepWidth: true },
   { id: 'age',    label: 'Yaş',   sortValue: e => e.ageSeconds, numeric: true, naturalDir: 'desc', width: 90 },
   { id: 'query',  label: 'Sorgu', sortValue: e => e.query,      naturalDir: 'asc', flex: true },
 ];

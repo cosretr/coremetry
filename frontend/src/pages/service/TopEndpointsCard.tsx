@@ -29,11 +29,11 @@ const totalTimeOf = (r: EndpointRow) => r.calls * r.avgMs;
 // v0.10.2315 — kolon etiketleri dile göre, render anında (EN katalog tembel).
 const epCols = (lang: Lang): DataTableColumn<EndpointRow>[] => [
   { id: 'path', label: 'Endpoint', sortValue: r => r.path, naturalDir: 'asc', width: 250 },
-  { id: 'calls', label: 'Calls', sortValue: r => r.calls, numeric: true, width: 74 },
-  { id: 'err', label: 'Err %', sortValue: r => r.errorRate, numeric: true, width: 72, headPx: 88 },
-  { id: 'p50', label: 'P50', sortValue: r => r.p50Ms ?? 0, numeric: true, width: 70 },
-  { id: 'p99', label: 'P99', sortValue: r => r.p99Ms, numeric: true, width: 74 },
-  { id: 'share', label: tl('ov.ep.share', lang), sortValue: totalTimeOf, numeric: true, width: 110 },
+  { id: 'calls', label: 'Calls', sortValue: r => r.calls, numeric: true, width: 92, priority: 3 },
+  { id: 'err', label: 'Err %', sortValue: r => r.errorRate, numeric: true, width: 84, headPx: 88 },
+  { id: 'p50', label: 'P50', sortValue: r => r.p50Ms ?? 0, numeric: true, width: 80, priority: 4 },
+  { id: 'p99', label: 'P99', sortValue: r => r.p99Ms, numeric: true, width: 80 },
+  { id: 'share', label: tl('ov.ep.share', lang), sortValue: totalTimeOf, numeric: true, width: 110, priority: 1 },
 ];
 
 // v0.10.1424 — Calls column uses the shared fmtNum (K/M/B/T); the local K/M
@@ -103,7 +103,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
           </Link>}
         </span>
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="dt-box">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />

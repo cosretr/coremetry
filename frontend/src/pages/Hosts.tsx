@@ -1,3 +1,4 @@
+import { HostName } from '@/components/coremetry/HostName';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
@@ -9,7 +10,7 @@ import { timeRangeToNs, rowClickHandlers } from '@/lib/utils';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { useUrlParams } from '@/lib/urlSchema';
 import {
-  useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, MiddleEllipsis, resolveInitialSort, ROW_H,
+  useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, resolveInitialSort, ROW_H,
   type DataTableStateProps, type SortState,
 } from '@/components/ui/DataTable';
 import type { ClusterNodesResponse, HostKindsGap, TimeRange } from '@/lib/types';
@@ -308,7 +309,7 @@ export default function HostsPage() {
                     {...(href ? rowClickHandlers(href, () => navigate(href)) : { 'data-row-action': undefined })}>
                     <td>
                       {href
-                        ? <Link to={href} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.host}><MiddleEllipsis text={r.host} /></Link>
+                        ? <Link to={href} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.host}><HostName name={r.host} /></Link>
                         : <span className="mono" title={r.host}>{r.host}</span>}
                     </td>
                     <DataTableCell dt={dt} col="kind" row={r} title={(!kindsQ.isPending && r.kindTitle) || undefined}

@@ -45,9 +45,9 @@ const CATALOG_COLS: DataTableColumn<Row>[] = [
   { id: 'owner',    label: 'Owner team',        sortValue: r => r.meta.ownerTeam ?? '', naturalDir: 'asc', width: 150 },
   { id: 'sre',      label: 'SRE team',          sortValue: r => r.meta.sreTeam ?? '',   naturalDir: 'asc', width: 150 },
   { id: 'chat',     label: 'Zoom Chat channel', sortValue: r => r.meta.chatChannel ?? '', naturalDir: 'asc', width: 170 },
-  { id: 'runbook',  label: 'Runbook',           width: 90 },
-  { id: 'oncall',   label: 'Oncall',            width: 90 },
-  { id: 'repo',     label: 'Repo',              width: 90 },
+  { id: 'runbook',  label: 'Runbook',           width: 90, keepWidth: true },
+  { id: 'oncall',   label: 'Oncall',            width: 90, keepWidth: true },
+  { id: 'repo',     label: 'Repo',              width: 90, keepWidth: true },
   { id: 'actions',  label: '',                  width: 130 },
 ];
 

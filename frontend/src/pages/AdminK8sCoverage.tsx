@@ -75,7 +75,7 @@ const COVERAGE_COLS: ColumnDef<K8sCoverageRow>[] = [
     sortValue: (r: K8sCoverageRow) => fieldPct(fieldSeen(r, f.key), r.sampled) ?? -1,
     numeric: true,
     naturalDir: 'asc' as const,
-    width: 64,
+    width: 84,
     tone: (r: K8sCoverageRow) => FIELD_TONE[fieldState(fieldSeen(r, f.key), r.sampled)],
   })),
 ];

@@ -39,7 +39,7 @@ export function patternsTotalLabel(d: Pick<LogPatternsResult, 'total' | 'totalIs
 
 // v0.10.2286 — kolon etiketleri arayüz dilinde (plog.col.*); id / genişlik / sıralama aynı.
 const cols = (lang: Lang): DataTableColumn<LogPatternGroup>[] => [
-  { id: 'sev', label: t('plog.col.sev', lang), width: 84, sortValue: r => r.severity },
+  { id: 'sev', label: t('plog.col.sev', lang), width: 84, keepWidth: true, sortValue: r => r.severity },
   { id: 'tpl', label: t('plog.col.tpl', lang), width: 460, sortValue: r => r.template, naturalDir: 'asc', flex: true },
   { id: 'count', label: t('plog.col.count', lang), width: 76, numeric: true, sortValue: r => r.count },
   { id: 'svc', label: t('plog.col.svc', lang), width: 70, numeric: true, sortValue: r => r.serviceCount },

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  defaultPriority, fitColumnWidths, fitFloor, hiddenCellCss, pickFlexColumn,
+  defaultPriority, fitColumnWidths, fitKeepingSorted, fitFloor, hiddenCellCss, pickFlexColumn, sortedPriority,
   type FitColumnInput, type FitResult,
 } from './dataTable';
 import { readFileSync } from 'node:fs';
@@ -198,6 +198,49 @@ describe('fitColumnWidths (v0.9.1030 → v0.10.1068)', () => {
   });
 });
 
+describe('dar ekran: esneyen kolon 0 px olmaz, sıralı kolon en son gizlenir', () => {
+  // Loglar 390 px (kap 322, dolgu düşülünce 298): Mesaj 0 px'e düşüyordu.
+  const LOGS: FitColumnInput[] = [
+    c('time', 150, 150, { priority: 1 }), c('cluster', 120, 120, { priority: 3 }),
+    c('message', null, 290, { priority: 1 }), c('service', 140, 120, { priority: 2 }),
+    c('pod', 140, 130, { priority: 3 }), c('trace', 120, 120, { priority: 1, afford: 20 }),
+  ];
+  it('e — aday kalmayınca flex kolon tabanını px olarak alır, tablo kabında kayar', () => {
+    const out = fit(LOGS, 0, 298, 76);
+    expect(out.hidden).toEqual(['pod', 'cluster', 'service']);
+    expect(out.widths).toEqual({ time: 150, message: 290, trace: 140 });
+    expect(out.auto).toBeNull();
+  });
+  it('Loglar 1280 px (kap 700): yalnız pod ve cluster gizlenir, Mesaj tabanında', () => {
+    const out = fit(LOGS, 0, 700, 76);
+    expect(out.hidden).toEqual(['pod', 'cluster']);
+    expect(drawn(LOGS, out, 0, 700).fixedSum).toBeLessThanOrEqual(700 - 290);
+  });
+  it('e — seçilmiş metin kolonu ve birden çok flex de tabanında; son kolon flex ise "+N" payını alır', () => {
+    expect(fit([c('a', 200, 200), c('t', 300, 180, { flex: true })], 0, 300))
+      .toEqual({ widths: { a: 200, t: 180 }, hidden: [], auto: null });
+    expect(fit([c('x', 100, 100, { priority: 2 }), c('a', null, 110), c('b', null, 180)], 0, 200, 76))
+      .toEqual({ widths: { a: 110, b: 256 }, hidden: ['x'], auto: null });
+  });
+  it('sıralı kolon diğer adaylardan sonra gizlenir ama öncelik 1 olmaz', () => {
+    expect(sortedPriority(2, true)).toBe(1.5);
+    expect(sortedPriority(2, false)).toBe(2);
+    expect(sortedPriority(4, true)).toBe(4); // sayfanın kararı (Hatalar: ilk görülme)
+    expect(sortedPriority(1, true)).toBe(1);
+    const cols = [c('service', 200, 120), c('err', 230, 230, { priority: 2 }), c('score', 80, 80, { priority: sortedPriority(2, true) })];
+    expect(fit(cols, 0, 350, 76).hidden).toEqual(['err']);
+    expect(fit(cols, 0, 200, 76).hidden).toEqual(['err', 'score']);
+  });
+  it('sıralı kolon yine de sığmıyorsa diğer adaylar onun için gizlenmez', () => {
+    const run = (keep: boolean) => fit([
+      c('ad', 160, 160), c('kosul', 100, 100, { priority: 2 }), c('son', 200, 200, { priority: sortedPriority(2, keep) }),
+    ], 0, 340, 76);
+    expect(run(true).hidden).toEqual(['kosul', 'son']);
+    expect(fitKeepingSorted(run, 'son')?.hidden).toEqual(['son']);
+    expect(fitKeepingSorted(run, null)?.hidden).toEqual(['kosul', 'son']);
+  });
+});
+
 describe('fitFloor / pickFlexColumn / defaultPriority (v0.10.1068)', () => {
   it.each([
     [{ width: 168, minWidth: 150 }, 150],
@@ -207,6 +250,11 @@ describe('fitFloor / pickFlexColumn / defaultPriority (v0.10.1068)', () => {
     [{ flex: true }, 160],              // esneyen kolon varsayılanı
     [{ flex: true, minWidth: 220 }, 220],
     [{}, 72],                           // DEFAULT_W 120 → %60
+    // O2 — sayı, tarih ve eylem kolonu beyanının altına inmez; açık minWidth kazanır
+    [{ width: 90, numeric: true }, 90],
+    [{ width: 168, keepWidth: true }, 168],
+    [{ width: 132, kind: 'actions' }, 132],
+    [{ width: 110, numeric: true, minWidth: 92 }, 92],
     [{ width: 58, headPx: 74 }, 74],    // başlık sığsın (Traces "Sp…")
     [{ width: 80, minWidth: 100, headPx: 95 }, 100],
   ])('fitFloor(%j) = %i', (col, want) => {
@@ -261,10 +309,12 @@ describe('fitColumnWidths ULAŞILABİLİR (v0.9.1334)', () => {
     // Yorumları soy: şerhler tarihi anlatmak için bu kelimeleri KULLANIYOR.
     return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   };
-  it('ölçüm overflow/computed-style muhafazasına BAĞLI DEĞİL ve kabın genişliğini alıyor', () => {
+  it('ölçüm overflow muhafazasına BAĞLI DEĞİL ve kabın genişliğini alıyor', () => {
     const src = code();
     expect(src).not.toContain('overflowX');
-    expect(src).not.toContain('getComputedStyle');
+    // Hesaplanmış stilden yalnız kabın kendi dolgusu okunur (genişlikten düşülür).
+    expect(src.match(/getComputedStyle\(/g)).toHaveLength(1);
+    expect(src).toContain('const c = getComputedStyle(wrap); return (parseFloat(c.paddingLeft)');
     expect(src).toContain('reportLayout(wrap.clientWidth');
   });
 

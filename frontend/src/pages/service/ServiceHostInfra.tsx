@@ -43,7 +43,7 @@ export function useServiceHosts(service: string) {
 
 const hostCols = (lang: 'tr' | 'en'): ColumnDef<HostInfraRow>[] => [
   { id: 'host',    label: 'Host',                         sortValue: r => r.host, naturalDir: 'asc', flex: true, minWidth: 170 },
-  { id: 'os',      label: 'OS',                           sortValue: r => r.os, naturalDir: 'asc', width: 100 },
+  { id: 'os',      label: 'OS',                           sortValue: r => r.os, naturalDir: 'asc', width: 100, keepWidth: true },
   { id: 'runtime', label: 'Runtime',                      sortValue: r => r.runtime, naturalDir: 'asc', width: 150 },
   { id: 'cpu',     label: t('svcinfra.host.cpu', lang),   sortValue: r => r.cpuPct ?? -1, numeric: true, width: 90 },
   { id: 'memPct',  label: t('svcinfra.host.memPct', lang), sortValue: r => r.memPct ?? -1, numeric: true, width: 90 },

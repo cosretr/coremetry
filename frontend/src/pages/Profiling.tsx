@@ -20,9 +20,9 @@ import { Button, SegmentedControl, TabStrip } from '@/components/ui'; // v0.10.9
 
 // Columns for the shared sortable + resizable DataTable.
 const PROFILE_COLS: ColumnDef<ProfileRow>[] = [
-  { id: 'time',    label: 'Time',    sortValue: p => p.startTime,        naturalDir: 'desc', width: 170 },
+  { id: 'time',    label: 'Time',    sortValue: p => p.startTime,        naturalDir: 'desc', width: 170, keepWidth: true },
   { id: 'service', label: 'Service', sortValue: p => p.serviceName,      naturalDir: 'asc',  width: 200 },
-  { id: 'type',    label: 'Type',    sortValue: p => p.profileType,      naturalDir: 'asc',  width: 110 },
+  { id: 'type',    label: 'Type',    sortValue: p => p.profileType,      naturalDir: 'asc',  width: 110, keepWidth: true },
   { id: 'window',  label: 'Window',  sortValue: p => p.durationMs,       naturalDir: 'desc', numeric: true, width: 110 },
   { id: 'samples', label: 'Samples', sortValue: p => p.sampleCount,      naturalDir: 'desc', numeric: true, width: 120 },
   { id: 'host',    label: 'Host',    sortValue: p => p.hostName ?? '',   naturalDir: 'asc',  width: 180 },
@@ -185,7 +185,7 @@ export default function ProfilingPage() {
                         <Link to={profileHref(p)} onClick={stopRowClick} className="cell-link">{tsShort(p.startTime)}</Link>
                       </td>
                       <td>
-                        <span style={{ fontSize: 11, padding: '1px 6px', background: 'var(--bg3)', borderRadius: 3, fontFamily: 'var(--font-mono)' }}>
+                        <span className="dt-trunc" title={p.serviceName} style={{ display: 'inline-block', maxWidth: '100%', verticalAlign: 'bottom', fontSize: 11, padding: '1px 6px', background: 'var(--bg3)', borderRadius: 3, fontFamily: 'var(--font-mono)' }}>
                           {p.serviceName}
                         </span>
                       </td>

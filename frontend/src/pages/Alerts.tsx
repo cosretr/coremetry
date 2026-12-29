@@ -65,11 +65,11 @@ const alertRuleCols = (lang: Lang): DataTableColumn<AlertRuleRow>[] => [
   // Condition hücresi üç ayrı şekil basıyor (ES watcher / log watcher /
   // metrik); ortak eksen kuralın metriği, gruplamayı o veriyor.
   { id: 'condition', label: t('alertsP.col.condition', lang), sortValue: r => r.metric,                   naturalDir: 'asc', flex: true },
-  { id: 'window',    label: t('alertsP.col.window', lang),    sortValue: r => r.windowSec,                numeric: true, width: 95 },
-  { id: 'severity',  label: t('alertsP.col.severity', lang),  sortValue: r => SEVERITIES.indexOf(r.severity), width: 105 },
-  { id: 'problems',  label: t('alertsP.col.problems', lang), sortValue: r => r.openProblems,         numeric: true, width: 125 },
-  { id: 'enabled',   label: t('alertsP.col.enabled', lang),   sortValue: r => (r.enabled ? 1 : 0),        width: 95 },
-  { id: 'type',      label: t('alertsP.col.type', lang),      sortValue: r => alertTypeLabel(r),          naturalDir: 'asc', width: 120 },
+  { id: 'window',    label: t('alertsP.col.window', lang),    sortValue: r => r.windowSec,                numeric: true, width: 95, priority: 3 },
+  { id: 'severity',  label: t('alertsP.col.severity', lang),  sortValue: r => SEVERITIES.indexOf(r.severity), width: 105, keepWidth: true, priority: 1 },
+  { id: 'problems',  label: t('alertsP.col.problems', lang), sortValue: r => r.openProblems,         numeric: true, width: 125, priority: 3 },
+  { id: 'enabled',   label: t('alertsP.col.enabled', lang),   sortValue: r => (r.enabled ? 1 : 0),        width: 95, keepWidth: true },
+  { id: 'type',      label: t('alertsP.col.type', lang),      sortValue: r => alertTypeLabel(r),          naturalDir: 'asc', width: 120, keepWidth: true, priority: 3 },
 ];
 
 export default function AlertsPage() {

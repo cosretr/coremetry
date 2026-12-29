@@ -278,7 +278,7 @@ const GROUP_COLS: ColumnDef<UserLdapGroup>[] = [
 
 const AUDIT_COLS: ColumnDef<AuditEntry>[] = [
   { id: 'time', label: 'Zaman', sortValue: e => e.time, numeric: true, width: 170 },
-  { id: 'action', label: 'İşlem', sortValue: e => e.action, naturalDir: 'asc', width: 190, mono: true },
+  { id: 'action', label: 'İşlem', sortValue: e => e.action, naturalDir: 'asc', width: 190, keepWidth: true, mono: true },
   { id: 'actor', label: 'Yapan', sortValue: e => e.actorEmail, naturalDir: 'asc', width: 220 },
   { id: 'details', label: 'Ayrıntı', sortValue: e => e.details, flex: true, mono: true, tone: () => 'muted' },
 ];

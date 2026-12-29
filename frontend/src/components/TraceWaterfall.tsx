@@ -1,3 +1,4 @@
+import { MiddleEllipsis } from '@/components/coremetry/DataTable';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Server } from 'lucide-react';
@@ -952,7 +953,7 @@ export function TraceWaterfall({
                 {svcEntry && (
                   <span className="wf-svc"
                         title={`service.name: ${s.serviceName}`}>
-                    {s.serviceName}
+                    <MiddleEllipsis className="svc-name__text" text={s.serviceName} title={`service.name: ${s.serviceName}`} />
                   </span>
                 )}
                 {/* Küme, ait olduğu servisin yanında (operatör, 2026-12-17: çağrı tipiyle yan

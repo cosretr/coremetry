@@ -57,30 +57,30 @@ export const USER_COLS: DataTableColumn<UserRow>[] = [
   // olarak en çok yer isteyen kolon bu (adres + altında ad · birim).
   { id: 'email',      label: 'Email',       sortValue: u => u.email,             naturalDir: 'asc', flex: true, minWidth: USERS_EMAIL_MIN },
   // 115 = select minWidth 90 + hücre dolgusu 24.
-  { id: 'role',       label: 'Role',        sortValue: u => u.role,              naturalDir: 'asc',  width: 115 },
+  { id: 'role',       label: 'Role',        sortValue: u => u.role,              naturalDir: 'asc',  width: 115, keepWidth: true },
   // 155 = select minWidth 130 + 24.
-  { id: 'customRole', label: 'Custom role', width: 155 },
+  { id: 'customRole', label: 'Custom role', width: 155, keepWidth: true },
   // 145 = input minWidth 120 + 24. ARTIK SABİT: flex'ken 0'a çöküyor
   // ve kolon tamamen kayboluyordu.
   { id: 'team',       label: 'Team',        sortValue: u => u.team ?? '',        naturalDir: 'asc', width: 145 },
   // 80 = "LDAP" rozeti (10px büyük harf ≈ 45) + rozet dolgusu + 24.
   // Eskiden 110'du; içerik hiçbir zaman o kadar yer istemedi.
-  { id: 'provider',   label: 'Provider',    sortValue: u => u.authProvider ?? '', naturalDir: 'asc', width: 80 },
+  { id: 'provider',   label: 'Provider',    sortValue: u => u.authProvider ?? '', naturalDir: 'asc', width: 80, keepWidth: true },
   // v0.8.403 — presence. Sort key puts online users first, then most
   // recently seen; never-seen (no stamp) sinks to the bottom.
   // 95 = "● online" rozeti ≈ 62 + 24.
-  { id: 'seen',       label: 'Last seen',   sortValue: u => u.lastSeenAt ?? 0,   naturalDir: 'desc', width: 95 },
+  { id: 'seen',       label: 'Last seen',   sortValue: u => u.lastSeenAt ?? 0,   naturalDir: 'desc', width: 95, keepWidth: true },
   // v0.8.450 — kalıcı son LOGIN anı (operatör isteği). "Last seen"
   // Redis-TTL'li aktivite damgası; bu kolon users tablosundan gelir
   // ve hiç sönmez. 90 = "20h ago" mono ≈ 55 + 24.
-  { id: 'lastLogin',  label: 'Last login',  sortValue: u => u.lastLoginAt ?? 0,  naturalDir: 'desc', width: 90 },
+  { id: 'lastLogin',  label: 'Last login',  sortValue: u => u.lastLoginAt ?? 0,  naturalDir: 'desc', width: 90, keepWidth: true },
   // 145: hücre artık SANİYESİZ yazıyor ("05.08.2026 10:09"), tam damga
   // title'da. Bir hesabın oluşturulma saniyesi kolon genişliğine
   // değmiyor; 170px'ti ve tablodaki en pahalı ikinci kolondu.
-  { id: 'created',    label: 'Created',     sortValue: u => u.createdAt,         naturalDir: 'desc', width: 145 },
+  { id: 'created',    label: 'Created',     sortValue: u => u.createdAt,         naturalDir: 'desc', width: 145, keepWidth: true },
   // 195 = "Reset password" (.sec ≈ 105) + 6 boşluk + "⋯" menüsü (≈ 32)
   // + 24. Eskiden 230'du; fazlalık doğrudan taşmaya gidiyordu. v0.10.1558:
   // Engelle eklenince Delete ile birlikte "⋯" taşma menüsüne geçti
   // (üçüncü düğme bütçeyi 95px aşıyordu — usersColumns.test.ts).
-  { id: 'actions',    label: 'Actions',     align: 'right', width: 195 },
+  { id: 'actions',    label: 'Actions',     align: 'right', width: 195, keepWidth: true, priority: 1 },
 ];

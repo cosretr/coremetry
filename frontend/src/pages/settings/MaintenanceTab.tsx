@@ -45,12 +45,12 @@ const STATUS_RANK: Record<WindowStatus, number> = { unreadable: 4, active: 3, up
 // görünsün diye: aksi halde Repeats eklenince Status gizleniyordu.
 const WINDOW_COLS: ColumnDef<MaintenanceWindow>[] = [
   { id: 'service',  label: 'Service',  sortValue: w => w.service,        naturalDir: 'asc', width: 180, minWidth: 90, mono: true },
-  { id: 'severity', label: 'Severity', sortValue: w => w.severity,       naturalDir: 'asc', width: 110, minWidth: 80, tone: () => 'muted' },
+  { id: 'severity', label: 'Severity', sortValue: w => w.severity,       naturalDir: 'asc', width: 110, minWidth: 80, priority: 4, tone: () => 'muted' },
   { id: 'starts',   label: 'Starts',   sortValue: shownStart,            width: 175, minWidth: 125, tone: () => 'muted' },
   { id: 'ends',     label: 'Ends',     sortValue: shownEnd,              width: 175, minWidth: 125, tone: () => 'muted' },
   { id: 'repeats',  label: 'Repeats',  sortValue: w => (w.recurrence ? ruleLabel(w.recurrence) : ''), naturalDir: 'asc', width: 210, minWidth: 158, tone: () => 'muted' },
-  { id: 'reason',   label: 'Reason',   sortValue: w => w.reason ?? '',   naturalDir: 'asc', flex: true, minWidth: 70, tone: () => 'muted' },
-  { id: 'by',       label: 'By',       sortValue: w => w.createdBy ?? '', naturalDir: 'asc', width: 150, minWidth: 66, mono: true, tone: () => 'faint' },
+  { id: 'reason',   label: 'Reason',   sortValue: w => w.reason ?? '',   naturalDir: 'asc', flex: true, minWidth: 70, priority: 3, tone: () => 'muted' },
+  { id: 'by',       label: 'By',       sortValue: w => w.createdBy ?? '', naturalDir: 'asc', width: 150, minWidth: 66, mono: true, priority: 4, tone: () => 'faint' },
   { id: 'status',   label: 'Status',
     sortValue: w => STATUS_RANK[maintenanceStatus(w)], width: 125, minWidth: 100 },
   { id: 'actions',  label: 'Actions',  kind: 'actions', width: 150, minWidth: 128 },

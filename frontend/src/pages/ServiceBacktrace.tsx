@@ -33,17 +33,17 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // Columns for the shared sortable + resizable DataTable.
 const BACKTRACE_COLS: DataTableColumn<CallerRow>[] = [
   { id: 'callerService', label: 'Caller service', sortValue: r => r.callerService, naturalDir: 'asc', width: 200 },
-  { id: 'hostInstance',  label: 'Host / Instance', width: 180 },
+  { id: 'hostInstance',  label: 'Host / Instance', width: 180, priority: 3 },
   // v0.10.2584 — çağıranın cluster'ı (operatör: Backtrace'te cluster kolonu)
-  { id: 'callerCluster', label: 'Cluster', sortValue: r => r.callerCluster ?? '', naturalDir: 'asc', width: 130 },
+  { id: 'callerCluster', label: 'Cluster', sortValue: r => r.callerCluster ?? '', naturalDir: 'asc', width: 130, priority: 3 },
   { id: 'clientUa',      label: 'Client IP / User-Agent', flex: true },
   { id: 'calls',      label: 'Calls', sortValue: r => r.calls,      numeric: true, naturalDir: 'desc', width: 90 },
   { id: 'errorRate',  label: 'Err %', sortValue: r => r.errorRate,  numeric: true, naturalDir: 'desc', width: 90 },
-  { id: 'p50Ms',      label: 'p50',   sortValue: r => r.p50Ms,      numeric: true, naturalDir: 'desc', width: 80 },
+  { id: 'p50Ms',      label: 'p50',   sortValue: r => r.p50Ms,      numeric: true, naturalDir: 'desc', width: 80, priority: 3 },
   { id: 'p95Ms',      label: 'p95',   sortValue: r => r.p95Ms,      numeric: true, naturalDir: 'desc', width: 80 },
   { id: 'p99Ms',      label: 'p99',   sortValue: r => r.p99Ms,      numeric: true, naturalDir: 'desc', width: 80 },
-  { id: 'lastSeenNs', label: 'Last seen', sortValue: r => r.lastSeenNs, naturalDir: 'desc', width: 160 },
-  { id: 'actions',    label: '', width: 96 },
+  { id: 'lastSeenNs', label: 'Last seen', sortValue: r => r.lastSeenNs, naturalDir: 'desc', width: 160, keepWidth: true, priority: 3 },
+  { id: 'actions',    label: '', width: 96, keepWidth: true, priority: 1 },
 ];
 
 function BacktraceInner() {

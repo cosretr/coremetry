@@ -43,7 +43,7 @@ import type { TimeRange } from '@/lib/types';
 // 2026-12-14 — kolon adları arayüz dilinde (podCols(lang)); id / genişlik / sıralama aynı.
 const podCols = (lang: Lang): DataTableColumn<MergedPodRow>[] => [
   { id: 'pod',      label: 'Pod',         sortValue: r => r.pod, naturalDir: 'asc', width: 280, minWidth: 180, stickyLeft: true },
-  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 130 },
+  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 130, keepWidth: true },
   { id: 'restarts', label: '↻ / OOM',     sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 140 },
   // v0.10.2622 — hazır olma süresi (Thanos satırı, kube-state-metrics); başlık dilde (ServicePodsTable).
   { id: 'readyTime', label: t('ui.g.timeToReady', lang), sortValue: r => podReadyTimeSortValue({ readySeconds: r.thanos?.readySeconds }), numeric: true, width: 120 },
@@ -57,7 +57,7 @@ const podCols = (lang: Lang): DataTableColumn<MergedPodRow>[] => [
   { id: 'spans',    label: 'Spans',       sortValue: r => r.spans ?? -1, numeric: true, width: 80 },
   { id: 'err',      label: 'Err %',       sortValue: r => (r.spans ? (r.errors ?? 0) / r.spans : -1), numeric: true, width: 72 },
   { id: 'p95',      label: 'P95 ms',      sortValue: r => r.p95Ms ?? -1, numeric: true, width: 80 },
-  { id: 'act',      label: '',            width: 170 },
+  { id: 'act',      label: '',            width: 170, keepWidth: true },
 ];
 // Varsayılan gizli: Kaynak (E/T), Node, Workload, Net. "Tüm kolonlar" hepsini getirir.
 // v0.10.2508 (operatör: "cluster kolonu açık olsun") — Cluster varsayılan AÇIK; v0.10.2145'in

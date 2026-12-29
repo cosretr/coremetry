@@ -65,7 +65,7 @@ const dbqCols = (lang: Lang): ColumnDef<DBRow>[] => [
   // closest to the numbers it explains; "Traces" stays rightmost where
   // operators have clicked it since v0.5.x.
   { id: 'detail',     label: '',       width: 84 },
-  { id: 'traces',     label: '',       width: 90 },
+  { id: 'traces',     label: '',       width: 90, keepWidth: true },
 ];
 const DBQ_DEFAULT_HIDDEN = ['avgMs', 'p95Ms', 'maxMs', 'detail', 'traces'];
 // v0.10.717 — cluster başına kipte araya giren sütun (Statement'tan sonra).

@@ -42,7 +42,7 @@ const CAP = 20;
 const HEALTH_RANK: Record<ServiceReportSection['health'], number> = { red: 3, yellow: 2, green: 1, '': 0 };
 const SVC_COLS = (lang: Lang): ColumnDef<ServiceReportSection>[] => [
   { id: 'service', label: t('search.facet.service', lang), sortValue: s => s.service,             naturalDir: 'asc',  flex: true, mono: true },
-  { id: 'health',  label: t('aiToolsets.col.health', lang), sortValue: s => HEALTH_RANK[s.health], naturalDir: 'desc', width: 90 },
+  { id: 'health',  label: t('aiToolsets.col.health', lang), sortValue: s => HEALTH_RANK[s.health], naturalDir: 'desc', width: 90, keepWidth: true },
   { id: 'err',     label: t('rod.col.err', lang), numeric: true, width: 130, truncate: 'wrap' },
   { id: 'p99',     label: t('rod.col.p99', lang), numeric: true, width: 140, truncate: 'wrap' },
   { id: 'rps',     label: t('rod.col.rps', lang), numeric: true, width: 160, truncate: 'wrap' },

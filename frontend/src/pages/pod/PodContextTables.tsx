@@ -119,8 +119,8 @@ function UsageCells({ u }: { u: ContainerUsage | undefined }) {
 const sibCols = (lang: Lang): ColumnDef<SiblingRow>[] => [
   { id: 'pod', label: 'Pod', width: 280, sortValue: r => r.name, naturalDir: 'asc' },
   { id: 'node', label: 'Node', width: 150, sortValue: r => r.node ?? '', mono: true, truncate: 'middle' },
-  { id: 'status', label: t('podpage.col.status', lang), width: 90, sortValue: r => entityLiveness(r.rec) },
-  { id: 'phase', label: t('podpage.col.phase', lang), width: 110, sortValue: r => r.phase ?? '' },
+  { id: 'status', label: t('podpage.col.status', lang), width: 90, keepWidth: true, sortValue: r => entityLiveness(r.rec) },
+  { id: 'phase', label: t('podpage.col.phase', lang), width: 110, keepWidth: true, sortValue: r => r.phase ?? '' },
   { id: 'restarts', label: t('podpage.ctr.restarts', lang), width: 90, numeric: true, sortValue: r => r.restarts ?? -1, tone: r => ((r.restarts ?? 0) > 0 ? 'warn' : undefined) },
   { id: 'cpu', label: 'CPU', width: 90, numeric: true, sortValue: r => r.cpuCores ?? -1 },
   { id: 'mem', label: t('podpage.col.mem', lang), width: 100, numeric: true, sortValue: r => r.memBytes ?? -1 },

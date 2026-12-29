@@ -154,10 +154,10 @@ function AdminAIObservabilityPage() {
   // v0.10.947 (tablo standardı) — hücre görünümü kolon bayraklarında; 11px
   // ikincil hücreler tablo boyunda, hiyerarşi renkle (S3).
   const callCols = useMemo<ColumnDef<AICall>[]>(() => [
-    { id: 'time',     label: t('aiObs.col.time', lang),              sortValue: c => c.createdAt, width: 165, tone: () => 'muted' },
+    { id: 'time',     label: t('aiObs.col.time', lang),              sortValue: c => c.createdAt, width: 165, keepWidth: true, tone: () => 'muted' },
     { id: 'surface',  label: t('aiObs.col.surface', lang),           sortValue: c => c.surface,   naturalDir: 'asc', flex: true, mono: true },
     { id: 'model',    label: t('aiObs.col.model', lang),  sortValue: c => `${c.provider} ${c.model ?? ''}`, naturalDir: 'asc', width: 210 },
-    { id: 'status',   label: t('aiObs.col.status', lang),            sortValue: c => c.status,    naturalDir: 'asc', width: 95 },
+    { id: 'status',   label: t('aiObs.col.status', lang),            sortValue: c => c.status,    naturalDir: 'asc', width: 95, keepWidth: true },
     { id: 'duration', label: t('aiObs.col.duration', lang),          sortValue: c => c.durationMs, numeric: true, width: 105 },
     { id: 'tokens',   label: t('aiObs.col.tokens', lang),   sortValue: c => c.inputTokens + c.outputTokens, numeric: true, width: 140, tone: () => 'faint' },
     // Oran tablosunda olmayan bir model için costForCall null döner;
@@ -622,11 +622,11 @@ function RCAQualityPanel({ range }: { range: TimeRange }) {
 // soranların e-postaları (uç yalnız admin; e-postasız eski satır "—").
 const gapCols = (lang: Lang): ColumnDef<RouterGap>[] => [
   { id: 'question', label: t('aiObs.gapCol.question', lang), sortValue: g => g.question, naturalDir: 'asc', flex: true, mono: true },
-  { id: 'kind',     label: t('aiObs.gapCol.kind', lang), sortValue: g => g.kind, naturalDir: 'asc', width: 120, tone: () => 'faint' },
+  { id: 'kind',     label: t('aiObs.gapCol.kind', lang), sortValue: g => g.kind, naturalDir: 'asc', width: 120, keepWidth: true, tone: () => 'faint' },
   { id: 'count',    label: t('aiObs.gapCol.count', lang), sortValue: g => g.count, numeric: true, width: 80 },
   { id: 'users',    label: t('aiObs.gapCol.users', lang), sortValue: g => g.users, numeric: true, width: 100, tone: () => 'faint' },
   { id: 'who',      label: t('aiObs.gapCol.who', lang), sortValue: g => gapWho(g), naturalDir: 'asc', width: 200, tone: () => 'faint' },
-  { id: 'last',     label: t('aiObs.gapCol.last', lang), sortValue: g => g.lastAt, width: 165, tone: () => 'faint' },
+  { id: 'last',     label: t('aiObs.gapCol.last', lang), sortValue: g => g.lastAt, width: 165, keepWidth: true, tone: () => 'faint' },
 ];
 
 function RouterGapsPanel() {
@@ -710,7 +710,7 @@ const negCols = (lang: Lang): ColumnDef<NegativeFeedbackCall>[] => [
   { id: 'surface', label: t('aiObs.col.surface', lang), sortValue: r => r.surface, naturalDir: 'asc', width: 190 },
   { id: 'prompt',  label: t('aiObs.gapCol.question', lang), sortValue: r => r.prompt, naturalDir: 'asc', flex: true, mono: true },
   { id: 'comment', label: t('aiObs.negCol.comment', lang), sortValue: r => r.comment ?? '', naturalDir: 'asc', width: 280 },
-  { id: 'when',    label: t('aiObs.negCol.when', lang), sortValue: r => r.createdAt, width: 165, tone: () => 'faint' },
+  { id: 'when',    label: t('aiObs.negCol.when', lang), sortValue: r => r.createdAt, width: 165, keepWidth: true, tone: () => 'faint' },
   { id: 'who',     label: t('aiObs.gapCol.who', lang), sortValue: r => r.userEmail ?? '', naturalDir: 'asc', width: 175, tone: () => 'faint' },
 ];
 

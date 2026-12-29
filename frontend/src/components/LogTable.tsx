@@ -39,7 +39,7 @@ import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 // omits `sortValue`, which makes DataTableHead render a plain,
 // non-clickable label that still carries the resize grip, and makes
 // dt.sortedRows === the input rows in server order.
-const TRACE_COL: DataTableColumn<LogRow> = { id: 'trace', label: 'Trace', width: 120 };
+const TRACE_COL: DataTableColumn<LogRow> = { id: 'trace', label: 'Trace', width: 120, keepWidth: true, priority: 1, hiddenAffordPx: 20 };
 // v0.9.489 (operatör: "level kalkabilir; TIME cluster Message service ve
 // pod şeklinde olabilir, trace de sonda") — 'message' artık SIRALANABİLİR
 // bir işaretçi: columns listesinde nereye konursa Message oraya gelir.
@@ -76,6 +76,15 @@ export function isRemovableLogColumn(id: string): boolean {
 const COL_WIDTHS: Record<string, number> = {
   level: 80, service: 140, cluster: 120, pod: 140,
 };
+const COL_MIN: Record<string, number> = { level: 80, service: 120, cluster: 120, pod: 130 };
+/** Dar kapta önce pod ve cluster, sonra servis gizlenir ("+N sütun"); zaman, mesaj ve
+ *  Trace kalır. Kullanıcının eklediği alan ve onunla birlikte servis hiç gizlenmez:
+ *  sığmazsa tablo kabında kayar. */
+export function logColumnPriority(id: string, colIds: readonly string[]): number {
+  if (id === 'cluster' || id === 'pod') return 3;
+  if (id !== 'service') return 1;
+  return colIds.some(c => !DEFAULT_LOG_COLUMNS.includes(c)) ? 1 : 2;
+}
 
 // v0.10.1502 — doc viewer sekme hafızası (localStorage, try/catch'li
 // lib/storage). Bilinmeyen/boş değer → 'table' (bugünkü varsayılan).
@@ -348,10 +357,10 @@ export function LogTable({
   // keeps its width across add/remove. The Trace column joins the set
   // only when its deep-link column is shown.
   const dtColumns = useMemo<DataTableColumn<LogRow>[]>(() => [
-    { id: 'time', label: 'Time', width: 150 },
+    { id: 'time', label: 'Time', width: 150, keepWidth: true, priority: 1 },
     ...colIds.map(id => id === 'message'
-      ? { id: 'message', label: 'Message', width: 480 }
-      : { id, label: COL_LABELS[id] ?? id, width: COL_WIDTHS[id] ?? 140 }),
+      ? { id: 'message', label: 'Message', width: 480, minWidth: 290, flex: true, priority: 1 }
+      : { id, label: COL_LABELS[id] ?? id, width: COL_WIDTHS[id] ?? 140, minWidth: COL_MIN[id] ?? 110, priority: logColumnPriority(id, colIds) }),
     ...(hideTraceColumn ? [] : [TRACE_COL]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [colKey, hideTraceColumn]);
@@ -568,8 +577,8 @@ function LogRow({
   // (trace Logs sekmesi) yalnız değer. Sınıf `.lt-pivot` hover'da açar.
   const canPivot = !!(onFilterAdd || onFilterExclude);
   const pivotCell = (key: string, value: string, shown: React.ReactNode) => (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-      <span>{shown}</span>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', verticalAlign: 'bottom' }}>
+      <span className="dt-trunc">{shown}</span>
       {canPivot && value && (
         <span className="kv-actions" style={{ display: 'inline-flex', gap: 2 }}>
           {onFilterAdd && (
@@ -660,7 +669,8 @@ function LogRow({
             return (
               <td key={id} className={canPivot && l.serviceName ? 'lt-pivot' : undefined}>
                 {pivotCell('service.name', l.serviceName || '', (
-                  <span style={{
+                  <span className="dt-trunc" title={l.serviceName || undefined} style={{
+                    display: 'inline-block', maxWidth: '100%', verticalAlign: 'bottom',
                     fontSize: 11, padding: '1px 6px',
                     background: 'var(--bg3)', borderRadius: 3,
                     fontFamily: 'var(--font-mono)',

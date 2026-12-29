@@ -1,3 +1,4 @@
+import { HostName } from '@/components/coremetry/HostName';
 import type { CSSProperties } from 'react';
 import { MiniBar } from './MiniBar';
 import type { ClusterNodeRow } from '@/lib/types';
@@ -36,7 +37,7 @@ export function NodeHeatmap({ nodes }: { nodes: ClusterNodeRow[] }) {
             <div className="cl-heat__head">
               <span className="cl-heat__dot" style={dotFill(roleColor)}
                 title={n.role || 'node'} />
-              <span className="cl-heat__name" title={n.node}>{n.node}</span>
+              <span className="cl-heat__name"><HostName name={n.node} /></span>
             </div>
             <div className="cl-heat__bars">
               <div className="cl-heat__bar">

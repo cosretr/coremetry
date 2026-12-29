@@ -103,7 +103,7 @@ export function CallerSection({ title, rows, emptyMessage, tone, range, storageK
     { id: 'service', label: 'Service',    sortValue: r => r.service, naturalDir: 'asc', width: 200 },
     { id: 'pod',     label: 'Pod / host', sortValue: r => r.pod,     naturalDir: 'asc', width: 200, mono: true, tone: () => 'muted' },
     ...(hasRole
-      ? [{ id: 'role', label: 'Role', sortValue: (r: Caller) => r.role ?? '', naturalDir: 'asc', width: 110 } as ColumnDef<Caller>]
+      ? [{ id: 'role', label: 'Role', sortValue: (r: Caller) => r.role ?? '', naturalDir: 'asc', width: 110, keepWidth: true } as ColumnDef<Caller>]
       : []),
     { id: 'calls',   label: 'Calls', sortValue: r => r.spanCount,     numeric: true, naturalDir: 'desc', width: 90 },
     { id: 'errRate', label: 'Err %', sortValue: r => r.errorRate,     numeric: true, naturalDir: 'desc', width: 90 },

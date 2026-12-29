@@ -57,12 +57,12 @@ const UNIFIED_PAGE_SIZE = 50;
 // kararı, sunucu; sıralanmaz).
 function unifiedCols(t: (k: string) => string, held: boolean, why: boolean): ColumnDef<UnifiedAnomalyRow>[] {
   return [
-    { id: 'started', label: t('anomalies.col.started'), width: 110, priority: 1, sortValue: r => r.start, naturalDir: 'desc' },
-    { id: 'service', label: t('anomalies.col.service'), width: 260, minWidth: 160, priority: 1, sortValue: r => r.service, naturalDir: 'asc' },
-    { id: 'headline', label: t('anomalies.col.headline'), flex: true, minWidth: 280 },
+    { id: 'started', label: t('anomalies.col.started'), width: 110, keepWidth: true, priority: 1, sortValue: r => r.start, naturalDir: 'desc' },
+    { id: 'service', label: t('anomalies.col.service'), width: 200, minWidth: 160, priority: 1, sortValue: r => r.service, naturalDir: 'asc' },
+    { id: 'headline', label: t('anomalies.col.headline'), flex: true, minWidth: 210 },
     // v0.10.2473 — yalnız Elenenler: neden sunucu sıralamasında yok (sortValue yok).
     ...(held ? [{ id: 'heldReason', label: t('anomalies.col.heldReason'), width: 300, minWidth: 200, priority: 1 }] : []),
-    ...(why ? [{ id: 'whyNot', label: t('signals.col.why'), width: 300, minWidth: 200, priority: 1 }] : []),
+    ...(why ? [{ id: 'whyNot', label: t('signals.col.why'), width: 200, minWidth: 160, priority: 1 }] : []),
     { id: 'signals', label: t('anomalies.col.signals'), width: 190, minWidth: 120, priority: 2, sortValue: r => r.signals.join(','), naturalDir: 'asc' },
     { id: 'status', label: t('anomalies.col.status'), width: 170, minWidth: 130, priority: 1, sortValue: r => r.status, naturalDir: 'desc' },
   ];

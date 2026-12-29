@@ -1219,8 +1219,6 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                             ? <Link to={link.to} replace={link.replace} state={link.state} onClick={stopRowClick} className="cell-link">{titleInner}</Link>
                             : (head ? titleInner : undefined)}
                           code={!it.std && isExcFamily(it)}
-                          chips={<><RowChips it={it} real={verdictOf(it, verdicts) === 'real'} oraLabel={ora ? oraLabel : undefined} frequentEnforce={graphSum.data?.frequentEnforce} />
-                            {it.problem && <GraphFrequentChip row={graphSum.data?.rows?.[it.problem.id]} enforce={graphSum.data?.frequentEnforce} />}</>}
                           detail={detail}
                           detailMono={!it.std && isExcFamily(it)}
                           detailTitle={isExcFamily(it) ? it.exception?.message : (evV?.text ?? inboxRowLabel(it) ?? undefined)}
@@ -1233,6 +1231,9 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                     {it.problem && <StdOriginLine std={it.std} />}
                     {it.cluster && <GraphClusterMembers cluster={it.cluster} hrefOf={id => inboxRowLink({ to: 'detail', param: 'problem', id }, location.pathname, location.search)} />}
                     <div className="std-ctx">
+                      {/* Rozetler alt satırda: başlık bütün genişliği kullanır (2026-12-29, S5). */}
+                      <RowChips it={it} real={verdictOf(it, verdicts) === 'real'} oraLabel={ora ? oraLabel : undefined} frequentEnforce={graphSum.data?.frequentEnforce} />
+                            {it.problem && <GraphFrequentChip row={graphSum.data?.rows?.[it.problem.id]} enforce={graphSum.data?.frequentEnforce} />}
                       {/* v0.10.2121 — özne Servis, ekip Ekip kolonunda; oluşum sayısı burada. */}
                       {occLine(it, lang) && <span className="ib-occ">{occLine(it, lang)}</span>}
                       {/* v0.10.2395 — v0.10.2380'in istek bölümlü etki kısa biçimi buradan Etki kolonuna taşındı. */}
@@ -1252,12 +1253,6 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                       )}
                     </div>
                   </td>
-                  {/* v0.10.2395 — Etki · Güven · Kanıt (triage mockup liste dilimi). */}
-                  <td><ImpactCell std={it.std} /></td>
-                  <td><ConfidenceCell std={it.std} /></td>
-                  {/* v0.10.2481 — Problem satırı sinyallerini yerinde açar (kapalı başlar). */}
-                  {/* K27 — sinyal aç / kapa satırın ⋯ menüsünde; hücre yalnız sayıyı gösterir. */}
-                  <td className="num"><EvidenceCell it={it} /></td>
                   <td>
                     {ora && isSyntheticOracleService(it.service) ? (
                       <span className="mono cell-faint" title={tl('inbox.oraNoSvc', lang)}>{it.service}</span>
@@ -1267,6 +1262,12 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                         emptyFallback={<span className="cell-faint">—</span>} />
                     )}
                   </td>
+                  {/* v0.10.2395 — Etki · Güven · Kanıt (triage mockup liste dilimi). */}
+                  <td><ImpactCell std={it.std} /></td>
+                  <td><ConfidenceCell std={it.std} /></td>
+                  {/* v0.10.2481 — Problem satırı sinyallerini yerinde açar (kapalı başlar). */}
+                  {/* K27 — sinyal aç / kapa satırın ⋯ menüsünde; hücre yalnız sayıyı gösterir. */}
+                  <td className="num"><EvidenceCell it={it} /></td>
                   <td>
                     <TeamCell it={it} />
                   </td>

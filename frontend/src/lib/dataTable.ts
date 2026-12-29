@@ -118,6 +118,11 @@ export interface DataTableColumn<T> {
   /** Türlü metin kolonunun yer varken istediği genişlik (px); tabanı yükseltmez,
    *  yani sütun düşürmez. İmzaya (columnLayoutSig) girmez. */
   prefPx?: number;
+  /** Kısa değerli kolon (tarih, süre, durum): sığdırma bu kolonu beyan
+   *  genişliğinin altına indirmez, sığmıyorsa kolon "+N sütun"un arkasına
+   *  geçer. `numeric` ve `kind: 'actions'` kolonlarında zaten varsayılan;
+   *  açık `minWidth` bunu ezer. İmzaya (columnLayoutSig) girmez. */
+  keepWidth?: boolean;
   /** Esneyen metin kolonunun geniş ekranda duracağı üst sınır (px); fazlası
    *  sürüklenmemiş diğer kolonlara eşit dağılır. Beyan yoksa artanın tamamını
    *  metin kolonu alır. İmzaya (columnLayoutSig) girmez. */
@@ -488,6 +493,8 @@ export function readPersistedShown(stored: unknown, sig: string): string[] {
 //      (forceShow) kolon gizlenmez. Gizleme varsa son görünür kolona
 //      "+N sütun" tetiği için `reservePx` eklenir.
 //   e. Kalan öncelik-1 tabanlar bile sığmıyorsa herkes tabanda, kap kaydırır.
+//      Esneyen kolon da tabanını px olarak alır: 'auto' kalsaydı artan alan
+//      sıfır olduğundan 0 px'e düşerdi (Loglar 390 px'te Mesaj okunmuyordu).
 
 export interface FitColumnInput {
   id: string;
@@ -505,6 +512,8 @@ export interface FitColumnInput {
   /** v0.10.1068 — `flex` beyan etmemiş tablonun seçilmiş metin kolonu
    *  (pickFlexColumn): küme sığmadığında 'auto' olur (sonuçta `auto`). */
   flex?: boolean;
+  /** Son görünür kolonken "+N sütun" payı (kolonun `hiddenAffordPx`i). */
+  afford?: number;
 }
 
 export interface FitResult {
@@ -518,15 +527,18 @@ export interface FitResult {
 
 // fitFloor — sığdırmanın OKUNURLUK tabanı (resize'ın sürükleme tabanı değil:
 // operatör elle 48'e kadar daraltabilir). minWidth beyan edilmişse o; yoksa
-// esneyen kolon için 160, diğerleri için beyanın %60'ı (en az 48, en çok
-// beyanın kendisi). v0.10.1068 öncesi taban düz 48'di.
+// esneyen kolon için 160, sayı / tarih / eylem kolonu için beyanın KENDİSİ
+// ("799…", "29.12.2026 22:57…", yarım düğme okunmaz: daralan yalnız ad ve
+// metin kolonu olsun), diğerleri için beyanın %60'ı (en az 48, en çok beyanın
+// kendisi). v0.10.1068 öncesi taban düz 48'di.
 export const FIT_MIN_PX = 48;
 export const FLEX_FLOOR_PX = 160;
-export function fitFloor(c: { width?: number; minWidth?: number; flex?: boolean; headPx?: number }, defaultW: number): number {
+export function fitFloor(c: { width?: number; minWidth?: number; flex?: boolean; headPx?: number; numeric?: boolean; kind?: string; keepWidth?: boolean }, defaultW: number): number {
   if (c.headPx != null) return Math.max(c.headPx, c.minWidth ?? 0);
   if (c.minWidth != null) return c.minWidth;
   if (c.flex) return FLEX_FLOOR_PX;
   const w = c.width ?? defaultW;
+  if (c.numeric || c.keepWidth || c.kind === 'actions') return w;
   return Math.min(w, Math.max(FIT_MIN_PX, Math.round(w * 0.6)));
 }
 
@@ -560,6 +572,21 @@ export function defaultPriority(
   if (c.priority != null) return c.priority;
   if (isFirst || isFlex || c.kind === 'actions') return 1;
   return 2;
+}
+
+// sortedPriority — etkin sıralamanın kolonu öncelik-2 adayların EN SONU olur:
+// liste neye göre sıralıysa o değer ve ok başlıkta kalsın. Öncelik 1 değil:
+// telefonda yine gizlenebilir, tablo boşuna kaymaz. Sayfanın bilerek 3 ve
+// üstüne koyduğu kolon (ör. Hatalar'da ilk görülme) olduğu gibi kalır.
+export function sortedPriority(priority: number, sorted: boolean): number {
+  return sorted && priority === 2 ? 1.5 : priority;
+}
+
+// fitKeepingSorted — sıralı kolonu koruyarak sığdırır; o da sığmıyorsa korumasız
+// sonuç döner (diğer adaylar onun için boşuna gizlenmiş olmasın).
+export function fitKeepingSorted(run: (keep: boolean) => FitResult | null, sortedId: string | null): FitResult | null {
+  const kept = run(true);
+  return sortedId && kept?.hidden.includes(sortedId) ? run(false) : kept;
 }
 
 // waterfall — oransal küçültme, taban kilitlemeli: tabana çarpan kolon
@@ -608,7 +635,9 @@ export function fitColumnWidths(
   // d — gizleme: tabanlar (+ gizleme varsa tetik payı) bütçeye sığana dek.
   const shown = [...work];
   const hidden: string[] = [];
-  const need = () => shown.reduce((s, c) => s + c.min, 0) + (hidden.length ? reservePx : 0);
+  const reserveNow = () => (hidden.length ? Math.min(shown[shown.length - 1]?.afford ?? reservePx, reservePx) : 0);
+  const need = () => shown.reduce((s, c) => s + c.min, 0) + reserveNow();
+  let overflow = false;
   while (need() > budget) {
     let pick = -1;
     for (let i = 0; i < shown.length; i++) {
@@ -617,12 +646,12 @@ export function fitColumnWidths(
       if (p <= 1 || c.forceShow) continue;
       if (pick < 0 || p >= (shown[pick].priority ?? 1)) pick = i; // eşitlikte sağdaki
     }
-    if (pick < 0) break; // e — gizlenecek aday yok: tabanlarda taşar
+    if (pick < 0) { overflow = true; break; } // e — gizlenecek aday yok: tabanlarda taşar
     hidden.push(shown[pick].id);
     shown.splice(pick, 1);
   }
   const out: Record<string, number> = {};
-  const reserve = hidden.length ? reservePx : 0;
+  const reserve = reserveNow();
   // 'auto' (sürüklenmemiş esneyen) kolon kalan alanı alır ama tabanını ister.
   const autoMin = shown.reduce((s, c) => s + (c.px == null ? c.min : 0), 0);
   const avail = budget - autoMin - reserve;
@@ -648,6 +677,12 @@ export function fitColumnWidths(
   if (reserve > 0) {
     const last = shown[shown.length - 1];
     if (last && last.px != null) out[last.id] = (out[last.id] ?? last.px) + reserve;
+    else if (last && overflow) out[last.id] = last.min + reserve;
+  }
+  // e — esneyen kolon tabanında; 'auto' kolon kalmaz, tablo kabında kayar.
+  if (overflow) {
+    for (const c of shown) if (c.px == null) out[c.id] ??= c.min;
+    return { widths: out, hidden, auto: null };
   }
   return { widths: splitAutos(shown, out, budget), hidden, auto };
 }

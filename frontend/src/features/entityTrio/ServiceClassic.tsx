@@ -207,11 +207,11 @@ export function ServiceExceptions({ service, env }: { service: string; env: stri
   const rows = q.data?.items ?? [];
   const href = (g: ExceptionGroup) => excDetailHref('/problems', new URLSearchParams({ service }), g.fingerprint);
   const cols: ColumnDef<ExceptionGroup>[] = [
-    { id: 'priority', label: s('col.prio'), width: 68, sortValue: g => g.priority ?? '', naturalDir: 'desc' },
-    { id: 'state', label: s('col.state'), width: 120, sortValue: g => g.state },
+    { id: 'priority', label: s('col.prio'), width: 84, keepWidth: true, sortValue: g => g.priority ?? '', naturalDir: 'desc' },
+    { id: 'state', label: s('col.state'), width: 120, keepWidth: true, sortValue: g => g.state },
     { id: 'type', label: s('col.exception'), width: 420, truncate: 'middle', sortValue: g => g.type, naturalDir: 'asc' },
     { id: 'occurrences', label: s('col.occurrences'), width: 110, numeric: true, sortValue: g => g.occurrences },
-    { id: 'lastSeen', label: s('col.lastSeen'), width: 150, sortValue: g => g.lastSeen },
+    { id: 'lastSeen', label: s('col.lastSeen'), width: 150, keepWidth: true, sortValue: g => g.lastSeen },
   ];
   return (
     <Card title={s('card.exceptions')} count={q.isPending ? null : (q.data?.total ?? rows.length)}
@@ -253,7 +253,7 @@ export function ServiceSlos({ service }: { service: string }) {
     { id: 'sli', label: 'SLI', width: 90, numeric: true, sortValue: r => r.status?.sli ?? -1 },
     { id: 'budget', label: s('col.budget'), width: 110, numeric: true, sortValue: r => r.status?.budgetRemaining ?? -1 },
     { id: 'burn', label: s('col.burn'), width: 90, numeric: true, sortValue: r => r.status?.burnRate ?? -1 },
-    { id: 'st', label: s('col.status'), width: 110, sortValue: r => (r.status?.healthy ? 1 : 0) },
+    { id: 'st', label: s('col.status'), width: 110, keepWidth: true, sortValue: r => (r.status?.healthy ? 1 : 0) },
   ];
   if (!q.isPending && !q.isError && rows.length === 0) return null;
   return (
