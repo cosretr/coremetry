@@ -32,6 +32,7 @@ import { useServiceHosts } from '@/pages/service/ServiceHostInfra';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { clusterHref } from '@/lib/entityHref';
 import { hostStackMode, k8sInstanceCount } from './hostStack';
+import { useMetricsLayout } from './metricsLayout';
 import { ServiceGitOpsTab } from '@/pages/service/ServiceGitOpsTab';
 import { ServiceHttpMetricsTab } from '@/pages/service/ServiceHttpMetricsTab';
 import { ServiceMessagingTab, } from '@/pages/service/ServiceMessagingTab';
@@ -60,11 +61,13 @@ import { errorTone } from '@/lib/format/tone';
 import { Spinner } from '@/components/Spinner';
 import { useServerTab } from './serverTab';
 import { CallerLine, TopIncreaseLine } from './ServiceLines';
+import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { parseCompareParam } from '@/lib/chart/compareParam';
 import { failedBundleSections, failedSections } from './failedSections';
 
 // "Sunucu" sekmesi: klasik sayfayla aynı gövde, yalnız açılınca iner.
 const ServiceServerTab = lazy(() => import('@/pages/service/ServiceServerTab'));
+const ServiceWindowsMetrics = lazy(() => import('./ServiceWindowsMetrics'));
 // Üç karonun okumaları (Overview.tsx, useHttpPromql).
 const TILE_READS: ReadonlySet<string> = new Set(['service-metric-red', 'service-metric-throughput', 'service-rt-avg-total', 'ov-http-total', 'http-metrics', 'service-overview-red', 'service-overview-entry-red']);
 const NO_SERVER_TAB: readonly TrioTab[] = ['sunucu'];
@@ -173,6 +176,13 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const svcHosts = useServiceHosts(service);
   const instNames = (pods.data?.pods ?? []).map(p => p.pod);
   const stackMode = hostStackMode(instNames, svcHosts.names);
+  // Metrik sekmesi: bütün örnekleri Windows sunucusu olan serviste ayrı düzen (metricsLayout.ts).
+  const metricsLayout = useMetricsLayout({
+    hosts: svcHosts.isPending ? undefined : svcHosts.names,
+    instances: pods.data ? instNames : pods.isError ? null : undefined,
+    os: runtimeQ.isPending ? undefined : rt?.os ?? '',
+    from: w.from, to: w.to, active: state.tab === 'metrik',
+  });
   const hostLink = (h: string) => (
     <EntityLink to={{ kind: 'record', rec: { type: 'host', id: `host:${h}`, name: h, clusterId: '(host)' }, opts: { range: w.range } }} className="mono">{h}</EntityLink>
   );
@@ -258,12 +268,16 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
         ? <Card title={s('card.classicLogs')}><ServiceLogsTab service={service} range={w.range} windowNs={{ from: w.from, to: w.to }} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} /></Card>
         : <LogsTab nav={nav} from={w.from} to={w.to}
           scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, pod: podKey.pod } : { service, ...(ep ? { note: s('lg.svcNote') } : {}) }} />;
-      case 'metrik': return (
-        <>
-          <RedMetricPanels nav={nav} red={red} regions={regions} onRegionClick={bands.onRegionClick} syncKey={`trio:service:${service}`} xRange={w.xRange} emptyText={s('e.nometric')} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
-          <ServiceMetricsBody service={service} range={w.range} from={w.from} to={w.to} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
-        </>
-      );
+      case 'metrik': {
+        const syncKey = `trio:service:${service}`;
+        const redPanels = (key: string) => <RedMetricPanels nav={nav} red={red} regions={regions} onRegionClick={bands.onRegionClick} syncKey={key} xRange={w.xRange} emptyText={s('e.nometric')} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
+        const body = { service, range: w.range, from: w.from, to: w.to, cluster: scopeCluster || podKey?.cluster || '', onZoom: w.handleZoom, onZoomReset: w.handleZoomReset };
+        if (metricsLayout === 'pending') return <Spinner />;
+        // Sunucu grafikleri MultiLineChart: imleç grubu adını o ekliyor, RED aynı gruba katılır.
+        return metricsLayout === 'windows'
+          ? <Suspense fallback={<Spinner />}><ServiceWindowsMetrics hosts={svcHosts.names} site={redPanels(msSyncKey(syncKey) ?? syncKey)} syncKey={syncKey} {...body} /></Suspense>
+          : <>{redPanels(syncKey)}<ServiceMetricsBody {...body} /></>;
+      }
       case 'iliski': return (
         <>
           {/* Klasik Overview "Bağlam": upstream / downstream bloğu AYNEN (aynı bileşen, aynı pencere tavanı). */}

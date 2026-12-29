@@ -33,27 +33,33 @@ export function deploysSummary(rollouts: ReadonlyArray<Pick<Rollout, 'timeUnixNs
 export const COLLAPSIBLE_SECTIONS = ['dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'] as const;
 export type CollapsibleSection = typeof COLLAPSIBLE_SECTIONS[number];
 
+/** Windows servisinin Metrics sekmesinde Özellikler ve Uygulama metrikleri de kapanır
+ *  (docs/frontend/mockups/windows-servis-metrikleri.html). */
+export const WINDOWS_SECTIONS = ['dtl-props', 'dtl-metrics', ...COLLAPSIBLE_SECTIONS] as const;
+export type WindowsSection = typeof WINDOWS_SECTIONS[number];
+const DEFAULT_IDS: readonly string[] = COLLAPSIBLE_SECTIONS;
+
 /** SAF: saklı ham değer → açık bölüm kümesi (bozuk / bilinmeyen kimlik yok sayılır). */
-export function parseOpenSections(raw: string | null | undefined): Set<CollapsibleSection> {
-  const out = new Set<CollapsibleSection>();
+export function parseOpenSections<T extends string = CollapsibleSection>(raw: string | null | undefined, ids: readonly T[] = DEFAULT_IDS as readonly T[]): Set<T> {
+  const out = new Set<T>();
   if (!raw) return out;
   try {
     const v: unknown = JSON.parse(raw);
     if (Array.isArray(v)) {
-      for (const x of v) if ((COLLAPSIBLE_SECTIONS as readonly string[]).includes(x)) out.add(x as CollapsibleSection);
+      for (const x of v) if ((ids as readonly string[]).includes(x)) out.add(x as T);
     }
   } catch { /* bozuk değer = hepsi kapalı */ }
   return out;
 }
 
 /** SAF: küme → saklanacak ham değer (sabit sıra). */
-export function serializeOpenSections(s: ReadonlySet<CollapsibleSection>): string {
-  return JSON.stringify(COLLAPSIBLE_SECTIONS.filter(id => s.has(id)));
+export function serializeOpenSections<T extends string = CollapsibleSection>(s: ReadonlySet<T>, ids: readonly T[] = DEFAULT_IDS as readonly T[]): string {
+  return JSON.stringify(ids.filter(id => s.has(id)));
 }
 
 /** SAF: adres çapası → açılacak bölüm. `#deploys` Dağıtımlar'ın çapası. */
-export function sectionForHash(hash: string): CollapsibleSection | null {
-  const id = hash.replace(/^#/, '');
-  if (id === 'deploys') return 'dtl-runtime';
-  return (COLLAPSIBLE_SECTIONS as readonly string[]).includes(id) ? (id as CollapsibleSection) : null;
+export function sectionForHash<T extends string = CollapsibleSection>(hash: string, ids: readonly T[] = DEFAULT_IDS as readonly T[]): T | null {
+  const raw = hash.replace(/^#/, '');
+  const id = raw === 'deploys' ? 'dtl-runtime' : raw;
+  return ids.find(x => x === id) ?? null;
 }

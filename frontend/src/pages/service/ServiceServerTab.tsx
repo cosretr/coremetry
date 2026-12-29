@@ -3,14 +3,12 @@
 // en az bir sunucusu olduğunu söyleyince görünür (/api/services/{name}/servers).
 import { tf, useLang } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
-import { urlSpec, useUrlParams, zParam, zText } from '@/lib/urlSchema';
+import { useUrlParams } from '@/lib/urlSchema';
 import { HostChooser } from '@/components/coremetry/host/HostChooser';
 import { HostServerView } from '@/components/coremetry/host/HostServerView';
 import { Spinner } from '@/components/Spinner';
 import type { ServiceServers, TimeRange } from '@/lib/types';
-import { pickServer } from './serverPick';
-
-const URL_SPEC = urlSpec({ server: zParam(zText(255), '') });
+import { pickServer, SERVER_URL } from './serverPick';
 
 export default function ServiceServerTab({ servers, range, windowNs, onZoom, onZoomReset }: {
   /** undefined = eşleme okunuyor ya da açılış sekmesi henüz belli değil. */
@@ -21,7 +19,7 @@ export default function ServiceServerTab({ servers, range, windowNs, onZoom, onZ
   onZoomReset: () => void;
 }) {
   const lang = useLang();
-  const [{ server }, setUrl] = useUrlParams(URL_SPEC);
+  const [{ server }, setUrl] = useUrlParams(SERVER_URL);
   if (!servers) return <Spinner />;
   const host = pickServer(servers, server);
   if (!host) return null;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deploysSummary, parseOpenSections, serializeOpenSections, sectionForHash, ENDPOINTS_SUMMARY } from './detailsSummaries';
+import { deploysSummary, parseOpenSections, serializeOpenSections, sectionForHash, WINDOWS_SECTIONS, ENDPOINTS_SUMMARY } from './detailsSummaries';
 
 // v0.10.2132 (servis sekmeleri S1, plan §3) — kapalı bölüm özetleri yalnız
 // sayfada yüklü veriden; veri yoksa sabit cümle. Aç/kapa hafızası tek anahtar.
@@ -34,6 +34,11 @@ describe('detailsSummaries', () => {
     expect([...parseOpenSections('["dtl-latency","dtl-metrics","dtl-runtime"]')]).toEqual(['dtl-runtime']);
     expect(sectionForHash('#dtl-latency')).toBeNull();
     expect(sectionForHash('#dtl-metrics')).toBeNull();
+  });
+  it('Windows düzeninde Özellikler ve Uygulama metrikleri de kapanır ve çapayla açılır', () => {
+    expect([...parseOpenSections('["dtl-props","dtl-runtime","x"]', WINDOWS_SECTIONS)]).toEqual(['dtl-props', 'dtl-runtime']);
+    expect(serializeOpenSections(new Set(['dtl-runtime', 'dtl-props'] as const), WINDOWS_SECTIONS)).toBe('["dtl-props","dtl-runtime"]');
+    expect(['#dtl-props', '#dtl-metrics', '#deploys', '#dtl-db'].map(h => sectionForHash(h, WINDOWS_SECTIONS))).toEqual(['dtl-props', 'dtl-metrics', 'dtl-runtime', null]);
   });
   it('çapa → bölüm: #deploys Dağıtımlar, açık bölüm çapaları değil', () => {
     expect(sectionForHash('#deploys')).toBe('dtl-runtime');
