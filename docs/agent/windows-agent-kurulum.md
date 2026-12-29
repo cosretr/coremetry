@@ -298,7 +298,7 @@ WAS'ın "havuz yeniden açıldı" olayı yoktur; Coremetry bunu havuzun durum ö
 - `collector.path` ile ayrı Collector kullanan sunucuda bu özellik yoktur.
 - Önce ajanı güncelleyin: eski ajan `events` satırını tanımaz ve başlamaz.
 
-Olayların Coremetry'de saklanması ve site sayfasında görünmesi için: `docs/operator/server-logs.md`.
+Olayların Coremetry'de saklanması, site sayfasında görünmesi ve duran site için Problem kuralı: `docs/operator/server-logs.md`.
 
 ## Loglar (varsayılan kapalı)
 

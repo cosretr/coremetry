@@ -49,7 +49,7 @@ func ProblemCategory(p Problem) string {
 	case p.Kind == ProblemKindExternal || strings.HasPrefix(rule, RuleExtSeriesPrefix):
 		return CategoryCustom
 	// Sentetik monitör, susan servis, trafik çöküşü, platform sağlığı.
-	case strings.HasPrefix(rule, "monitor:") || metric == "uptime" || rule == RuleHostService:
+	case strings.HasPrefix(rule, "monitor:") || metric == "uptime" || rule == RuleHostService || rule == RuleIISPool:
 		return CategoryAvailability
 	case strings.HasSuffix(rule, ":service_silent"):
 		return CategoryAvailability

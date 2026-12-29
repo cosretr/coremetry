@@ -544,6 +544,57 @@
   ]
  },
  {
+  "name": "iis-pool",
+  "kind": "iis_pool",
+  "headline": "web-01: Demo Web havuzu durdu",
+  "impact": "değer 1 (eşik 1)",
+  "evidence": "Tek ölçümde eşik aşıldı; log kayıtlarından.",
+  "next": "Sunucunun sayfasını aç",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
+  "name": "iis-pool-crashes",
+  "kind": "iis_pool",
+  "headline": "web-01: Demo Web havuzu art arda çöküyor",
+  "impact": "değer 4 (eşik 4)",
+  "evidence": "Tek ölçümde eşik aşıldı; log kayıtlarından.",
+  "next": "Sunucunun sayfasını aç",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
+  "name": "iis-pool-fleet",
+  "kind": "iis_pool",
+  "headline": "Demo Web havuzu 37 sunucuda durdu ya da çöküyor",
+  "impact": "değer 37 (eşik 37)",
+  "evidence": "Tek ölçümde eşik aşıldı; log kayıtlarından.",
+  "next": "Sunucu listesini aç",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
   "name": "monitor-noname",
   "kind": "monitor",
   "headline": "svc-a: sentetik kontrol başarısız",

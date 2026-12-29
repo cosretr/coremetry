@@ -885,6 +885,28 @@
   }
  },
  {
+  "field": "evidence",
+  "tr": "Tek ölçümde eşik aşıldı; log kayıtlarından.",
+  "msg": {
+   "k": "ev.sentence",
+   "a": {
+    "baseK": "ev.base.single",
+    "srcK": "ev.src.logs"
+   }
+  }
+ },
+ {
+  "field": "impact",
+  "tr": "değer 4 (eşik 4)",
+  "msg": {
+   "k": "imp.rule",
+   "a": {
+    "tNum": 4,
+    "vNum": 4
+   }
+  }
+ },
+ {
   "field": "headline",
   "tr": "svc-a: sentetik kontrol başarısız",
   "msg": {
