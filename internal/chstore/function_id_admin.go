@@ -188,6 +188,9 @@ func (s *Store) FunctionIDColumnPreflight(ctx context.Context) (FunctionIDColumn
 			}
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			out.ProbeErrors = append(out.ProbeErrors, "system.clusters: "+err.Error())
+		}
 	}
 	if ok, err := s.tableExists(ctx, "spans_local"); err != nil {
 		out.ProbeErrors = append(out.ProbeErrors, "spans_local: "+err.Error())
@@ -212,6 +215,9 @@ func (s *Store) FunctionIDColumnPreflight(ctx context.Context) (FunctionIDColumn
 			}
 		}
 		kRows.Close()
+		if err := kRows.Err(); err != nil {
+			out.ProbeErrors = append(out.ProbeErrors, "anahtar yazımı: "+err.Error())
+		}
 	}
 	_, out.ColumnExists = s.spansColumnExpr(ctx, functionIDCol)
 	out.IndexExists = s.spansIndexExists(ctx, functionIDIdx)

@@ -177,3 +177,5 @@ func TestBatchingVerdictAndLogHonesty(t *testing.T) {
 		t.Error("log yanlış iddia taşıyor (CH 26.2 varsayılanı 0; attach anında okunur)")
 	}
 }
+
+func (*batchingRows) Err() error { return nil }

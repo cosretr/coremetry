@@ -104,6 +104,9 @@ func (s *Store) GetServiceAttrs(
 			out = append(out, r)
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

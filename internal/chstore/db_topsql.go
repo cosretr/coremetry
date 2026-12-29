@@ -232,5 +232,8 @@ func scanTopSQL(ctx context.Context, s *Store, q string, args []any) ([]DBTopSQL
 			AvgElapsedMs: avgMs,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }

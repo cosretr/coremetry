@@ -457,6 +457,7 @@ func (s *Store) AttrKVHAliasStatus(ctx context.Context, pods []AttrKVHPod) AttrK
 			}
 		}
 		rows.Close()
+		LogCutRows("kvh ön kontrol: host listesi", rows.Err())
 		out.Checks = append(out.Checks, AttrKVHCheck{Name: "host erişimi", Blocking: true, OK: len(out.HostInfo) >= hosts,
 			Detail: fmt.Sprintf("%d/%d host yanıt verdi (ON CLUSTER DDL erişilemeyen host'ta asılı kalır)", len(out.HostInfo), hosts)})
 		vs := make([]string, 0, len(versions))
@@ -483,6 +484,9 @@ func (s *Store) AttrKVHAliasStatus(ctx context.Context, pods []AttrKVHPod) AttrK
 			}
 		}
 		drows.Close()
+		if err := drows.Err(); err != nil { // eksik host listesi "disk yeterli" sayılmaz
+			minRatio, minHost = 0, "(okuma yarıda kesildi)"
+		}
 		out.Checks = append(out.Checks, AttrKVHCheck{Name: "disk boşluğu", OK: minRatio >= attrKVHDiskMinFreeRatio,
 			Detail: fmt.Sprintf("en dolu host %s: %%%.0f boş (MATERIALIZE için ≥ %%%.0f; 1-4 adımları metadata, disk boşaltır)", minHost, minRatio*100, attrKVHDiskMinFreeRatio*100)})
 	}
@@ -556,6 +560,7 @@ func (s *Store) AttrKVHAliasStatus(ctx context.Context, pods []AttrKVHPod) AttrK
 			}
 		}
 		mrows.Close()
+		LogCutRows("kvh mutasyon listesi", mrows.Err())
 	}
 	all, matIDs := attrKVHMaterializedPartitions(doneCmds)
 	if prows, err := s.conn.Query(ctx, `SELECT partition_id, any(partition), count(), sum(rows), sum(bytes_on_disk) FROM `+src("system.parts")+`
@@ -569,6 +574,7 @@ func (s *Store) AttrKVHAliasStatus(ctx context.Context, pods []AttrKVHPod) AttrK
 			}
 		}
 		prows.Close()
+		LogCutRows("kvh partition listesi", prows.Err())
 	}
 	if m := out.step(AttrKVHStepMaterialize); m != nil {
 		left := 0

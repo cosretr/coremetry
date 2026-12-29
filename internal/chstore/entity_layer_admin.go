@@ -238,6 +238,9 @@ func (s *Store) EntityLayerPreflight(ctx context.Context) (EntityLayerPreflightR
 			}
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			out.ProbeErrors = append(out.ProbeErrors, "system.clusters: "+err.Error())
+		}
 	}
 	if ok, err := s.tableExists(ctx, "spans_local"); err != nil {
 		out.ProbeErrors = append(out.ProbeErrors, "spans_local: "+err.Error())

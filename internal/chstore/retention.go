@@ -506,6 +506,12 @@ func (s *Store) mvInnerTablesCluster(ctx context.Context, mv string) []string {
 		}
 		out = append(out, ".inner_id."+uuid)
 	}
+	if err := rows.Err(); err != nil {
+		LogCutRows("MV iç tablo listesi: "+mv, err)
+		if inner, ok := s.mvInnerTable(ctx, mv); ok && len(out) == 0 {
+			return []string{inner} // sorgu hiç açılmamış gibi: yerel yol
+		}
+	}
 	sort.Strings(out) // deterministik sıra: log ve ALTER sırası kararlı olsun
 	return out
 }
@@ -548,6 +554,9 @@ func (s *Store) columnTypeCluster(ctx context.Context, table string, cols []stri
 		if _, seen := out[n]; !seen {
 			out[n] = t
 		}
+	}
+	if rows.Err() != nil {
+		return out, false
 	}
 	return out, true
 }

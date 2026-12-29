@@ -400,6 +400,9 @@ func (s *Store) ComponentUptime(ctx context.Context, monitorID string, days int)
 		}
 		byDay[day.Format("2006-01-02")] = ratio
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	out := make([]float64, days)
 	now := time.Now().UTC()
 	for i := 0; i < days; i++ {

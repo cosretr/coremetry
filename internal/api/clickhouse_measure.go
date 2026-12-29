@@ -214,6 +214,9 @@ func (s *Server) getCHMeasure(w http.ResponseWriter, r *http.Request) {
 				out.Parts = append(out.Parts, p)
 			}
 			rows.Close()
+			if err := rows.Err(); err != nil {
+				out.PartsNote = "system.parts okuması yarıda kesildi: " + err.Error()
+			}
 		}
 
 		if rows, err := conn.Query(ctx, chMeasureEventsQuery(cn)); err != nil {
@@ -228,6 +231,9 @@ func (s *Server) getCHMeasure(w http.ResponseWriter, r *http.Request) {
 				out.Events = append(out.Events, e)
 			}
 			rows.Close()
+			if err := rows.Err(); err != nil {
+				out.EventsNote = "system.events okuması yarıda kesildi: " + err.Error()
+			}
 		}
 
 		if rows, err := conn.Query(ctx, chMeasureAsyncQuery(cn)); err != nil {
@@ -242,6 +248,9 @@ func (s *Server) getCHMeasure(w http.ResponseWriter, r *http.Request) {
 				out.Async = append(out.Async, a)
 			}
 			rows.Close()
+			if err := rows.Err(); err != nil {
+				out.AsyncNote = "system.asynchronous_inserts okuması yarıda kesildi: " + err.Error()
+			}
 		}
 
 		if rows, err := conn.Query(ctx, chMeasureInsertSizeQuery(cn)); err != nil {
@@ -257,6 +266,9 @@ func (s *Server) getCHMeasure(w http.ResponseWriter, r *http.Request) {
 				out.InsertSize = append(out.InsertSize, i)
 			}
 			rows.Close()
+			if err := rows.Err(); err != nil {
+				out.InsertSizeNote = "system.query_log okuması yarıda kesildi: " + err.Error()
+			}
 		}
 		return out, nil
 	})

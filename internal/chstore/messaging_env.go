@@ -172,6 +172,7 @@ func (s *Store) getMessagingRaw(ctx context.Context, from, to time.Time, env str
 			}
 		}
 		kRows.Close()
+		LogCutRows("messaging (ham): üretici/tüketici ayrımı", kRows.Err())
 	}
 	if !includeCallers {
 		return ov, nil
@@ -193,5 +194,6 @@ func (s *Store) getMessagingRaw(ctx context.Context, from, to time.Time, env str
 		}
 		out[i].Callers = append(out[i].Callers, svc)
 	}
+	LogCutRows("messaging (ham): çağıranlar", cRows.Err())
 	return ov, nil
 }

@@ -96,6 +96,9 @@ func (s *Store) DumpAIExportTable(ctx context.Context, t AIExportTable, from, to
 		cols = append(cols, c)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return info, err
+	}
 	if len(cols) == 0 {
 		info.Missing = true
 		return info, nil

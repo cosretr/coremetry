@@ -201,6 +201,7 @@ func (s *Store) GetServiceMessagingSpans(
 		}
 		out.Series[i].Points = append(out.Series[i].Points, svcMsgPointOf(ns, n, e, p95, g.BucketSec))
 	}
+	LogCutRows("servis messaging serisi", srows.Err())
 	sort.SliceStable(out.Series, func(a, b int) bool {
 		if out.Series[a].Destination != out.Series[b].Destination {
 			return out.Series[a].Destination < out.Series[b].Destination

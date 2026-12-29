@@ -281,6 +281,9 @@ func (s *Store) queryPgDatabases(
 		}
 		out = append(out, db)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -319,6 +322,9 @@ func (s *Store) queryPgLocks(
 		}
 		out = append(out, e)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -353,6 +359,9 @@ func scanMetricMap(ctx context.Context, s *Store, q string, args []any) (map[str
 			v = 0 // counter reset → suppress
 		}
 		out[strings.TrimSpace(m)] = v
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

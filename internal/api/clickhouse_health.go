@@ -371,6 +371,7 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			rows.Close()
+			chstore.LogCutRows("admin/clickhouse engine sayıları", rows.Err())
 		}
 
 		// ZooKeeper / Keeper probe — non-fatal if absent. A
@@ -387,6 +388,7 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			rows.Close()
+			chstore.LogCutRows("admin/clickhouse zookeeper probu", rows.Err())
 		}
 
 		// ── In-flight merges ───────────────────────────────────
@@ -425,6 +427,7 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 				}
 				out.Merges = append(out.Merges, m)
 			}
+			chstore.LogCutRows("admin/clickhouse süren birleştirmeler", rows.Err())
 		} else {
 			// Sessiz yutma ARTIK YOK: ölçüm yapılamadıysa operatör
 			// bunu bilsin, boş listeyi "merge yok" sanmasın.
@@ -468,6 +471,7 @@ func (s *Server) getClickHouseHealth(w http.ResponseWriter, r *http.Request) {
 				}
 				out.AsyncInserts = append(out.AsyncInserts, a)
 			}
+			chstore.LogCutRows("admin/clickhouse async insert kuyruğu", rows.Err())
 		}
 
 		// ── Bütün düğümlerden: yavaş sorgular, parçalar, mutasyonlar,

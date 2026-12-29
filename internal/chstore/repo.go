@@ -808,6 +808,9 @@ func (s *Store) GetServiceClusterBreakdown(
 		}
 		out = append(out, r)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -1331,6 +1334,7 @@ func (s *Store) queryOperationsFromMV(ctx context.Context, service string, winSt
 			}
 		}
 	}
+	LogCutRows("operations sparkline (MV)", bucketRows.Err())
 	for i, sums := range sumByIdx {
 		for b := 0; b < nBuckets; b++ {
 			if out[i].Sparkline[b] > 0 {
@@ -1682,6 +1686,7 @@ func (s *Store) getOperationSummary(ctx context.Context, service string, since t
 			}
 		}
 	}
+	LogCutRows("operations sparkline (ham)", sparkRows.Err())
 	for i, sums := range rawSums {
 		for b := 0; b < nBuckets; b++ {
 			if out[i].Sparkline[b] > 0 {

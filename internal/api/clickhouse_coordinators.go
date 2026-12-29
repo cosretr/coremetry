@@ -221,6 +221,9 @@ func (s *Server) getCHCoordinatorSpread(w http.ResponseWriter, r *http.Request) 
 				out.Nodes = append(out.Nodes, c)
 			}
 			rows.Close()
+			if err := rows.Err(); err != nil {
+				return nil, fmt.Errorf("query_log okuması yarıda kesildi: %w", err)
+			}
 			out.SelectImbalance = imbalance(selects)
 			out.InsertImbalance = imbalance(inserts)
 			out.InitialImbalance = imbalance(initial)
@@ -257,6 +260,9 @@ func (s *Server) getCHCoordinatorSpread(w http.ResponseWriter, r *http.Request) 
 			esel = append(esel, c.Selects)
 			eins = append(eins, c.Inserts)
 			out.Nodes = append(out.Nodes, c)
+		}
+		if err := erows.Err(); err != nil {
+			return nil, fmt.Errorf("system.events okuması yarıda kesildi: %w", err)
 		}
 		out.InitialImbalance = imbalance(einit)
 		out.SelectImbalance = imbalance(esel)

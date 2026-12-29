@@ -135,6 +135,9 @@ func (s *Store) GetScopedAttrs(ctx context.Context, scope AttrScope, from, to ti
 			out = append(out, r)
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("scoped attrs: %w", err)
+		}
 	}
 	return out, nil
 }

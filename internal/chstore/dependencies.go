@@ -570,6 +570,7 @@ func (s *Store) GetDatabaseDetail(
 		}
 		out.Callers = append(out.Callers, b)
 	}
+	LogCutRows("database detayı: çağıranlar", rows.Err())
 
 	// 2026-12-18 (D3) — "Top operations" ham taraması (substring(db_statement,
 	// 1, 80) GROUP BY, 15 sn bütçe) KALDIRILDI; bkz. DBDetail.TopOps. Aşağıda
@@ -766,6 +767,7 @@ func (s *Store) GetMessagingDetail(
 		}
 		out.Callers = append(out.Callers, b)
 	}
+	LogCutRows("messaging detayı: çağıranlar", rows.Err())
 
 	// End-to-end produce→consume latency — v0.8.372 (Stage-2 M2).
 	// span_links-correlated, one bounded scan (messaging_e2e.go).
@@ -799,6 +801,7 @@ func (s *Store) GetMessagingDetail(
 		}
 		out.TopOps = append(out.TopOps, op)
 	}
+	LogCutRows("messaging detayı: operasyonlar", opRows.Err())
 	return out, nil
 }
 
@@ -1083,6 +1086,7 @@ func (s *Store) GetDatabases(ctx context.Context, q DatabasesQuery) (*DatabasesO
 				}
 			}
 			cRows.Close()
+			LogCutRows("databases: çağıranlar", cRows.Err())
 		}
 		// Hata ÖLÜMCÜL DEĞİL — çağıranlar opsiyonel dekorasyon.
 	}
@@ -1270,6 +1274,7 @@ func (s *Store) getDatabasesRaw(
 		out[i].Callers = append(out[i].Callers, svc)
 	}
 	cRows.Close()
+	LogCutRows("databases (ham): çağıranlar", cRows.Err())
 	ov.Rows = out
 	return ov, nil
 }
@@ -1354,6 +1359,9 @@ func (s *Store) discoverReceiverInstances(
 			Source:   DBSourceReceiver,
 			Callers:  []string{},
 		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
 	}
 	// Tavan kontrolü OKUNAN satır sayısından, filtrelenmiş çıktıdan
 	// DEĞİL: alreadyCovered eleyince çıktı tavanın altında kalır ama
@@ -1617,6 +1625,7 @@ func (s *Store) getMessaging(ctx context.Context, from, to time.Time, includeCal
 			}
 		}
 		kRows.Close()
+		LogCutRows("messaging: üretici/tüketici ayrımı", kRows.Err())
 	}
 
 	if !includeCallers {
@@ -1642,6 +1651,7 @@ func (s *Store) getMessaging(ctx context.Context, from, to time.Time, includeCal
 			out[i].Callers = append(out[i].Callers, svc)
 		}
 	}
+	LogCutRows("messaging: çağıranlar", cRows.Err())
 	return out, nil
 }
 

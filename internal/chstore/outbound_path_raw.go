@@ -90,6 +90,9 @@ func (s *Store) outboundPathRawTrend(ctx context.Context, host, path, method, en
 		svcs = append(svcs, sv)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	if len(svcs) == 0 {
 		return nil, nil
 	}

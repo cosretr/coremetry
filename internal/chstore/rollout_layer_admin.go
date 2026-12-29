@@ -293,6 +293,9 @@ func (s *Store) RolloutLayerPreflight(ctx context.Context) (RolloutLayerPrefligh
 			}
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			out.ProbeErrors = append(out.ProbeErrors, "system.clusters: "+err.Error())
+		}
 	}
 	if ok, err := s.tableExists(ctx, "spans_local"); err != nil {
 		out.ProbeErrors = append(out.ProbeErrors, "spans_local: "+err.Error())
@@ -342,6 +345,9 @@ func (s *Store) RolloutLayerPreflight(ctx context.Context) (RolloutLayerPrefligh
 				}
 			}
 			covRows.Close()
+			if err := covRows.Err(); err != nil {
+				out.ProbeErrors = append(out.ProbeErrors, "kapsama: "+err.Error())
+			}
 		}
 		totRows, err := s.conn.Query(ctx, `
 			SELECT cluster AS c, count() AS total FROM spans
@@ -367,6 +373,9 @@ func (s *Store) RolloutLayerPreflight(ctx context.Context) (RolloutLayerPrefligh
 				out.Coverage = append(out.Coverage, row)
 			}
 			totRows.Close()
+			if err := totRows.Err(); err != nil {
+				out.ProbeErrors = append(out.ProbeErrors, "cluster sayımı: "+err.Error())
+			}
 		}
 	}
 	out.MVGate = out.Layer0011 && rolloutLayerMVGateOK(out.Coverage, rolloutLayerMVGate)
@@ -767,6 +776,9 @@ func (s *Store) RolloutV2LayerPreflight(ctx context.Context, cluster string) (Ro
 			}
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			out.ProbeErrors = append(out.ProbeErrors, "system.clusters: "+err.Error())
+		}
 	}
 	if ok, err := s.tableExists(ctx, "spans_local"); err != nil {
 		out.ProbeErrors = append(out.ProbeErrors, "spans_local: "+err.Error())

@@ -102,6 +102,7 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 			}
 		}
 		rows.Close()
+		LogCutRows("cardinality servisler", rows.Err())
 	}
 
 	// ── Top metrics (24h point count) ─────────────────────────
@@ -121,6 +122,7 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 			}
 		}
 		rows.Close()
+		LogCutRows("cardinality metrikler", rows.Err())
 	}
 
 	// ── Top attribute keys (sampled cardinality from spans) ──
@@ -159,6 +161,7 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 			}
 		}
 		rows.Close()
+		LogCutRows("cardinality öznitelikler", rows.Err())
 	}
 
 	// ── Top columns by compressed bytes (system.columns) ─────
@@ -185,6 +188,7 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 			}
 		}
 		rows.Close()
+		LogCutRows("cardinality sütunlar", rows.Err())
 	}
 
 	return out, nil

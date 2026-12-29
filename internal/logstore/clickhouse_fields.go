@@ -72,5 +72,8 @@ func (s *CHStore) ListFieldsBounded(ctx context.Context) (ListFieldsResult, erro
 		fields = append(fields, k)
 		types[k] = "keyword" // attr/res değerleri String; tam eşleşme
 	}
+	if err := rows.Err(); err != nil {
+		return ListFieldsResult{Fields: fields, Total: len(fields), Types: types}, err
+	}
 	return ListFieldsResult{Fields: fields, Total: len(fields), Types: types}, nil
 }

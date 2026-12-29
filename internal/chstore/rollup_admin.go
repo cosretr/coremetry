@@ -345,6 +345,9 @@ func (s *Store) RollupPreflight(ctx context.Context) (RollupPreflightResult, err
 			out.Clusters = append(out.Clusters, c)
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			out.ProbeErrors = append(out.ProbeErrors, "system.clusters: "+err.Error())
+		}
 	}
 
 	// ── tablo varlıkları ──

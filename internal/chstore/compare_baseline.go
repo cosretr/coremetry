@@ -247,6 +247,9 @@ func (s *Store) ReadBaseline(ctx context.Context, q BaselineQuery) (BaselineRaw,
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, errs, fmt.Errorf("baseline red: %w", err)
+	}
 
 	if pts, err := s.readBaselineSeries(ctx, out.SQL.Series, serA); err != nil {
 		errs["series"] = err

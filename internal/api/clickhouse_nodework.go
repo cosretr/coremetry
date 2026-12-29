@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
 // Node iş dağılımı — v0.9.543. "Hangi node ne yapıyor, ve neden CPU'su
@@ -188,6 +190,9 @@ func (s *Server) getCHNodeWork(w http.ResponseWriter, r *http.Request) {
 			out.Nodes = append(out.Nodes, n)
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("system.events okuması yarıda kesildi: %w", err)
+		}
 
 		if len(out.Nodes) == 0 {
 			if scanErr != nil {
@@ -217,6 +222,7 @@ func (s *Server) getCHNodeWork(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				srows.Close()
+				chstore.LogCutRows("admin/clickhouse shard etiketleri", srows.Err())
 				for i := range out.Nodes {
 					if v, ok := byHost[out.Nodes[i].Host]; ok {
 						out.Nodes[i].Shard, out.Nodes[i].Replica = v.shard, v.replica

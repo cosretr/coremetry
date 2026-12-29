@@ -339,6 +339,9 @@ func (s *Server) sqlSchema(w http.ResponseWriter, r *http.Request) {
 			byName[t.Table] = len(out)
 			out = append(out, t)
 		}
+		if err := tableRows.Err(); err != nil {
+			return nil, err
+		}
 		// Pull every column in one shot, then bucket by table.
 		colRows, err := conn.Query(ctx, `
 			SELECT table, name, type
@@ -358,6 +361,9 @@ func (s *Server) sqlSchema(w http.ResponseWriter, r *http.Request) {
 			if i, ok := byName[t]; ok {
 				out[i].Columns = append(out[i].Columns, SchemaColumn{Name: n, Type: ty})
 			}
+		}
+		if err := colRows.Err(); err != nil {
+			return nil, err
 		}
 		return out, nil
 	})

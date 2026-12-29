@@ -150,6 +150,7 @@ func (s *Store) serviceClusterBreakdownMV(ctx context.Context, service string, f
 		}
 		points[cl][int64(b)] = c
 	}
+	LogCutRows("servis cluster serisi", srows.Err())
 	for i := range out {
 		out[i].Series = fillBuckets(points[out[i].Cluster], from, to, step)
 	}

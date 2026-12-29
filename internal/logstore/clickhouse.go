@@ -566,6 +566,7 @@ func (s *CHStore) countOnePattern(
 					Service: svc, Count: cnt,
 				})
 			}
+			chstore.LogCutRows("log deseni: servisler", topRows.Err())
 		}
 	}
 	return out, nil

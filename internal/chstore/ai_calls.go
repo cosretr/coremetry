@@ -839,6 +839,9 @@ func (s *Store) ComputeAIStats(ctx context.Context, from, to time.Time, src AICa
 		st.BySurface = append(st.BySurface, row)
 	}
 	sRows.Close()
+	if err := sRows.Err(); err != nil {
+		return nil, err
+	}
 
 	// v0.8.399 — thumbs up/down quality per surface, JOIN-free: one
 	// small second read over the tiny ai_feedback state table (FINAL
@@ -873,6 +876,9 @@ func (s *Store) ComputeAIStats(ctx context.Context, from, to time.Time, src AICa
 		st.ByProvider = append(st.ByProvider, row)
 	}
 	pRows.Close()
+	if err := pRows.Err(); err != nil {
+		return nil, err
+	}
 	// v0.10.409 — hata sınıfı + TTFT (kolonlar varsa).
 	if aiCallsExtended.Load() {
 		st.Extended = true
@@ -891,6 +897,7 @@ func (s *Store) ComputeAIStats(ctx context.Context, from, to time.Time, src AICa
 				}
 			}
 			eRows.Close()
+			LogCutRows("ai_calls hata sınıfı kırılımı", eRows.Err())
 		}
 		var ttft float64
 		if err := s.conn.QueryRow(ctx, qs.TTFT,
@@ -924,6 +931,7 @@ func (s *Store) ComputeAIStats(ctx context.Context, from, to time.Time, src AICa
 				}
 			}
 			cRows.Close()
+			LogCutRows("ai_calls model başına cached_tokens", cRows.Err())
 			for i := range st.ByProvider {
 				st.ByProvider[i].CachedTokens = byKey[st.ByProvider[i].Provider+"\x00"+st.ByProvider[i].Model]
 			}

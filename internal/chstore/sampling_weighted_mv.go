@@ -489,6 +489,9 @@ func (s *Store) weightedQueryMatchesInner(ctx context.Context, sel, inner string
 		want[name] = typ
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("describe new query: %w", err)
+	}
 	have := map[string]string{}
 	rows, err = s.conn.Query(ctx, `SELECT name, type FROM system.columns
 		WHERE database = currentDatabase() AND table = ? SETTINGS max_execution_time = 15`, inner)
@@ -504,6 +507,9 @@ func (s *Store) weightedQueryMatchesInner(ctx context.Context, sel, inner string
 		have[n] = t
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	return weightedShapeMismatch(want, have)
 }
 

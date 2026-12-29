@@ -155,6 +155,9 @@ func (s *Store) thinningRefs(ctx context.Context, since time.Time) (ids []string
 			}
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			notes = append(notes, src.name+": "+err.Error())
+		}
 	}
 	return ids, truncated, strings.Join(notes, "; ")
 }
