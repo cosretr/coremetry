@@ -19519,3 +19519,17 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   Linux ve karışık servislerde sekme değişmez. "Cluster'lar" bölümü bu düzende yoktur.
 - Site ve .NET grafikleri sunucuya süzülemez (veri sunucu taşımıyor); sunucu seçilince bölüm bunu yazar.
 - MCP: eski SSE adresi birden çok pod'da da çalışır, yanıt Redis ile akışın pod'una gider. Önerilen adres `/api/mcp` kalır.
+
+## 2026-12-29 — Herhangi bir metriğe alarm, dilim 1: arka uç
+- VictoriaMetrics'teki her metriğe sabit eşikli kural kurulabilir. Tanım `alert_rules.target_json` içinde yeni tür `vm_metric`; şema ve
+  eski kurallar değişmedi. Varsayılan kural yok. Serbest PromQL yok: ad, `=` / `!=` süzgeç, avg / sum / max / min / rate, en çok 2 gruplama etiketi.
+- Ad birebir eşleşir. Grafik OTel adının bütün olası yazımlarını dener; alarmda bu iki ayrı metriği tek değerde toplardı.
+- Kural + grup başına tek Problem. Grup `Problem.ID` içindedir (`vmrule:<kural>:<tanım>:<grup>:<açılış>`); metrik, süzgeç, toplama ya da
+  gruplama değişince eski tanımın açık Problem'i kapanır.
+- `Problem.service`: serinin `service.name` etiketi, yoksa `service.name = x` süzgeci, o da yoksa boş (log ve watcher kurallarının sözleşmesi).
+  `Problem.metric` = `vm:<ad>`: Coremetry'nin kendi metrik adlarıyla karışıp birim ya da aile almasın.
+- Veri yoksa Problem açılmaz, açık olan kalır (`keep`); `resolve` seçilirse kapanır. İki durumda da for sayacı sıfırlanır.
+- Tavanlar: tikte 100 kural, kuralda 50 grup, sorguda 5 sn, toplam 20 sn. Aşan kural eksik veriyle değerlendirilmez, açık Problem'leri kalır;
+  durumu `GET /api/alert-rules/metric-status` ve log söyler. Atlanan kural sonraki tikte sıranın başındadır.
+- Birikimli metrikte rate dışındaki toplama uyarıdır, ret değil: ad eki (`_count`) kesin kanıt değildir.
+- Önizleme (`POST /api/alert-rules/metric-preview`) değerlendiricinin sorgusunu ve `StepVMRule`'u kullanır.

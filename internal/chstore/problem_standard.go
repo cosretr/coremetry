@@ -420,6 +420,10 @@ func classifyProblem(p Problem) stdKindInfo {
 	case strings.HasPrefix(id, "builtin-"):
 		k.family, k.kind = familyOfRuleMetric(p.Metric), "rule.builtin"
 		k.traffic = k.family == StdFamilyError || k.family == StdFamilyLatency
+	case strings.HasPrefix(p.Metric, VMProblemMetricPrefix):
+		// Operatörün VictoriaMetrics kuralı: aile ve birim serbest metrik adından
+		// tahmin edilmez ("http_latency_seconds" ms değildir).
+		k.family, k.kind, k.source = StdFamilyRule, "rule.user", StdSourceVM
 	default:
 		k.family, k.kind = familyOfRuleMetric(p.Metric), "rule.user"
 		k.traffic = k.family == StdFamilyError || k.family == StdFamilyLatency
@@ -792,6 +796,8 @@ func problemImpact(p Problem, k stdKindInfo, f StdFacts, ratio float64) StdImpac
 // guessRuleUnit — SAF: kural metriğinden birim.
 func guessRuleUnit(m string) string {
 	switch {
+	case strings.HasPrefix(m, VMProblemMetricPrefix):
+		return ""
 	case strings.HasSuffix(m, "_ms") || strings.Contains(m, "p99") || strings.Contains(m, "p95") || strings.Contains(m, "latency"):
 		return "ms"
 	case strings.Contains(m, "error_rate") || strings.HasSuffix(m, "_pct") || strings.Contains(m, "percent"):

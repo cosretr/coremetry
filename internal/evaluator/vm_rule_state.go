@@ -1,0 +1,119 @@
+package evaluator
+
+// vm_rule_state.go — SAF: VictoriaMetrics metrik kuralının açma / kapatma kararı.
+// Değerlendirici her tikte (vm_rule.go), önizleme son 24 saatin her adımında
+// (SimulateVMRule) AYNI StepVMRule'u çağırır; ikisi ayrı karar veremez.
+
+import (
+	"time"
+
+	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
+)
+
+// VMRuleState — bir kural × grubun iki değerlendirme arasında taşınan hâli.
+type VMRuleState struct {
+	Open        bool
+	BreachSince time.Time // kesintisiz ihlalin başı; sıfır = ihlal yok
+	ResolvedAt  time.Time // son kapanış (bekleme süresi için)
+}
+
+type VMRuleAction int
+
+const (
+	VMRuleNone    VMRuleAction = iota
+	VMRuleOpen                 // yeni Problem
+	VMRuleRefresh              // açık Problem, ihlal sürüyor
+	VMRuleHold                 // açık Problem, ölçüm yok: açık kalır
+	VMRuleResolve              // kapanır
+)
+
+// StepVMRule — tek adım. present=false: bu grup için pencerede ölçüm yok.
+//
+// Ölçüm yokken for sayacı sıfırlanır (kesintisiz ihlal kanıtlanamaz) ve yeni
+// Problem açılmaz; açık Problem kuralın noData seçimine göre kalır ya da kapanır.
+// Düzelme: eşiği aşmayan ilk değer.
+func StepVMRule(st VMRuleState, present bool, value float64, r chstore.AlertRule, now time.Time) (VMRuleState, VMRuleAction) {
+	if !present || !compare(value, r.Comparator, r.Threshold) {
+		st.BreachSince = time.Time{}
+		switch {
+		case !st.Open:
+			return st, VMRuleNone
+		case !present && (r.Target == nil || r.Target.NoData != chstore.VMNoDataResolve):
+			return st, VMRuleHold
+		}
+		st.Open, st.ResolvedAt = false, now
+		return st, VMRuleResolve
+	}
+	if st.BreachSince.IsZero() {
+		st.BreachSince = now
+	}
+	if st.Open {
+		return st, VMRuleRefresh
+	}
+	if now.Sub(st.BreachSince) < time.Duration(r.ForSec)*time.Second {
+		return st, VMRuleNone
+	}
+	if !st.ResolvedAt.IsZero() && now.Sub(st.ResolvedAt) < time.Duration(r.CooldownSec)*time.Second {
+		return st, VMRuleNone
+	}
+	st.Open = true
+	return st, VMRuleOpen
+}
+
+// VMRuleGroupSim — bir grubun simülasyon sonucu.
+type VMRuleGroupSim struct {
+	Opened  int
+	OpenNow bool
+	OpenSec int64 // Problem'in açık kaldığı toplam süre
+}
+
+// VMRuleSim — bütün grupların toplamı.
+type VMRuleSim struct {
+	Opened  int
+	OpenNow int
+	MaxOpen int // aynı anda açık en çok Problem
+	Groups  []VMRuleGroupSim
+}
+
+// SimulateVMRule — SAF: kural [from, to] boyunca stepSec'te bir değerlendirilseydi.
+// Başlangıçta açık Problem yok sayılır. Noktaların damgası ızgaradadır (from + k·step).
+func SimulateVMRule(series []vmetrics.AlertSeries, r chstore.AlertRule, from, to time.Time, stepSec int) VMRuleSim {
+	out := VMRuleSim{Groups: make([]VMRuleGroupSim, len(series))}
+	if stepSec <= 0 {
+		return out
+	}
+	first, last, step := from.Unix(), to.Unix(), int64(stepSec)
+	open := make([]int, max((last-first)/step+1, 0))
+	for i, s := range series {
+		at := make(map[int64]float64, len(s.Points))
+		for _, p := range s.Points {
+			at[p.T] = p.V
+		}
+		g, st := &out.Groups[i], VMRuleState{}
+		for k := range open {
+			t := first + int64(k)*step
+			v, present := at[t]
+			var act VMRuleAction
+			st, act = StepVMRule(st, present, v, r, time.Unix(t, 0))
+			if act == VMRuleOpen {
+				g.Opened++
+			}
+			if st.Open {
+				open[k]++
+				if k+1 < len(open) {
+					g.OpenSec += step
+				}
+			}
+		}
+		g.OpenNow = st.Open
+		out.Opened += g.Opened
+		if st.Open {
+			out.OpenNow++
+		}
+	}
+	for _, n := range open {
+		out.MaxOpen = max(out.MaxOpen, n)
+	}
+	return out
+}
