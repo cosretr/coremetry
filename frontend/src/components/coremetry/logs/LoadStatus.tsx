@@ -12,6 +12,7 @@
 import { Button } from '@/components/shadcn/button';
 import type { LoadPhase } from '@/lib/types';
 import { formatLoadSec, loadTimingMs, loadTimingTitle } from '@/lib/serverTiming';
+import { t, useLang } from '@/lib/i18n';
 
 export interface LoadStatusItem {
   key: string;
@@ -38,6 +39,7 @@ function chipText(label: string, p: LoadPhase): string {
 }
 
 export function LoadStatus({ items, onCancel }: LoadStatusProps) {
+  const lang = useLang();
   const shown = items.filter(i => i.phase);
   const busy = shown.some(i => i.phase!.state === 'loading');
   return (
@@ -64,7 +66,7 @@ export function LoadStatus({ items, onCancel }: LoadStatusProps) {
         <Button variant="ghost" size="sm" className={busy ? 'h-6 px-2 text-xs' : 'invisible h-6 px-2 text-xs'}
           aria-hidden={busy ? undefined : true} tabIndex={busy ? undefined : -1}
           onClick={onCancel}>
-          Sorguyu iptal et
+          {t('logs.x.cancelQuery', lang)}
         </Button>
       )}
     </span>

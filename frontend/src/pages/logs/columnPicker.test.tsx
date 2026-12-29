@@ -120,7 +120,7 @@ describe('doc viewer sekme hafızası (v0.10.1502; v0.10.1880 detay çekmecesi)'
   it('JSON seçimi hatırlanır: çekmece kapanıp yeniden açılınca JSON ile başlar', async () => {
     const first = `/logs?doc=${1.7e18 + 1}.1&range=${RANGE}`;
     await mountLogs(first);
-    const jsonTab = () => [...document.querySelectorAll('[role="radiogroup"][aria-label="Tablo / JSON"] [role="radio"]')]
+    const jsonTab = () => [...document.querySelectorAll('[role="radiogroup"][aria-label="Table / JSON"] [role="radio"]')]
       .find(b => b.textContent?.includes('JSON')) as HTMLButtonElement | undefined;
     expect(jsonTab()).toBeTruthy();
     await click(jsonTab()!);

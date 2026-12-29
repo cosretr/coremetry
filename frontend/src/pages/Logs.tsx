@@ -54,7 +54,7 @@ import type { LogFilter } from '@/lib/logFilters';
 import { logsUrlSig, writeLogsParams, readLogsUrlState, buildDocPermalink, parseDocParam, logsUrlHasFilterState, parseLogsLang, logsHref } from '@/lib/logsUrl';
 import { decideLogsScope, parseLogsScope, logsScopeRequestParam, logsScopeGate, scopeHealthLabel } from '@/lib/logsScope'; // v0.10.1855 (dilim 2.4)
 import { useAuth } from '@/components/AuthProvider';
-import { useT } from '@/lib/i18n';
+import { t, tf, useLang, useT } from '@/lib/i18n';
 import type { LogsResponse, LogsNoticeFlags, LogRow, TimeRange, LogsQueryHistoryEntry, LogsDisplay, LoadPhase } from '@/lib/types';
 import { LogsQueryBar } from './logs/LogsQueryBar';
 import { parseLogQueryError, logQueryErrorMessage } from '@/lib/logQueryError';
@@ -167,6 +167,7 @@ function logsWindowNs(traceId: string, range: TimeRange, _refresh: number): Logs
 
 function LogsInner() {
   'use memo'; // React Compiler pilotu (annotation modu, vite.config.ts)
+  const uiLang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -1356,10 +1357,10 @@ function LogsInner() {
     else openTraceView(a.traceId, tableNav.selectedItem?.timestamp);
   };
   useShortcuts([
-    { keys: 'f', label: 'Seçili satırın servisine süz', group: 'Logs', handler: e => runRowKey('f', e) },
-    { keys: 'e', label: 'Seçili satırın servisini hariç tut', group: 'Logs', handler: e => runRowKey('e', e) },
-    { keys: 't', label: "Seçili satırın trace + loglarını aç", group: 'Logs', handler: e => runRowKey('t', e) },
-  ], [tableNav.selectedItem, filters, pillDraft]);
+    { keys: 'f', label: t('logs.x.sc.filterSvc', uiLang), group: 'Logs', handler: e => runRowKey('f', e) },
+    { keys: 'e', label: t('logs.x.sc.excludeSvc', uiLang), group: 'Logs', handler: e => runRowKey('e', e) },
+    { keys: 't', label: t('logs.x.sc.openTrace', uiLang), group: 'Logs', handler: e => runRowKey('t', e) },
+  ], [tableNav.selectedItem, filters, pillDraft, uiLang]);
   // "Filtreleri temizle" (yerel daraltma) kendini kaldırınca odak kutuya döner.
   const narrowRef = useRef<HTMLInputElement>(null);
 
@@ -1375,7 +1376,7 @@ function LogsInner() {
   const logsState: Omit<DataTableStateProps<LogRow>, 'dt' | 'leading' | 'trailing'> =
     !live && rowsCanceled ? {
       kind: 'error',
-      message: 'Sorgu iptal edildi — satırlar yüklenmedi.',
+      message: t('logs.x.canceled', uiLang),
       onRetry: () => { setRowsCanceled(false); void staticQ.refetch(); },
     }
     : data === undefined ? { kind: 'loading', skeletonRows: 12 }
@@ -1387,7 +1388,7 @@ function LogsInner() {
       kind: 'error',
       // v0.10.1818 — sözdizimi reddi artık 400 {error, pos, detail}: başlık
       // operatör cümlesi, kutuda arka ucun gerekçe cümlesi (ham JSON değil).
-      message: logQueryErrorMessage(staticQ.error, 'Log sorgusu çalışmadı — log backend sorguyu reddetti ya da zamanında cevap vermedi.'),
+      message: logQueryErrorMessage(staticQ.error, t('logs.x.queryFailed', uiLang)),
       onRetry: () => void staticQ.refetch(),
       detail: (
         <div style={{ color: 'var(--text2)' }}>
@@ -1406,7 +1407,7 @@ function LogsInner() {
               // v0.10.1833 — sıralama reddi: sözdizimi öğüdü değil, kaldırma eylemi.
               <Button variant="ghost" size="sm"
                 onClick={() => setSortKeys(sortKeys.filter(k => k.field !== queryErr.field))}>
-                “{queryErr.field}” sıralamasını kaldır
+                {tf('logs.x.removeSort', uiLang, { field: queryErr.field })}
               </Button>
             ) : (<>
             Most often the search text isn’t valid KQL — check quotes and
@@ -1425,7 +1426,7 @@ function LogsInner() {
     // durumu var (aşağıdaki no-match); burada boş durum çizilmez.
     : data && loadedRows.length === 0 && !live && !!staticQ.data?.degraded ? {
       kind: 'error',
-      message: `Log backend yavaş — bu liste eksik: ${staticQ.data?.reason ?? 'log backend slow/unreachable'}. Sonuç 15 sn önbellekte — pencereyi daralt, servis filtresi ekle ya da yeniden dene.`,
+      message: tf('logs.x.slowList', uiLang, { reason: staticQ.data?.reason ?? 'log backend slow/unreachable' }),
       onRetry: () => void staticQ.refetch(),
     }
     : data && loadedRows.length === 0 && (live || !staticQ.data?.degraded) ? (
@@ -1433,17 +1434,17 @@ function LogsInner() {
       // yeni satır üretmez; "backend'de kaydı yok" teşhisi burada yalan olurdu.
       filter.traceId && live ? {
         kind: 'empty',
-        message: "Canlı kuyruk bu trace'e kilitli — yalnız YENİ satırlar akar. Trace'in geçmiş logları için canlı kuyruğu kapat; tamamlanmış bir trace yeni satır üretmez.",
+        message: t('logs.x.liveTrace', uiLang),
       }
       // v0.10.420 — canlı kuyruk ileri-yönlü; "pencereyi genişlet" öğüdü
       // burada anlamsız (akış from/to taşımaz).
       : live ? {
         kind: 'empty',
-        message: 'Canlı kuyruk açık — yeni satır bekleniyor. Yalnız akış açıldıktan sonra yazılan satırlar gelir; geçmişi görmek için canlı kuyruğu kapat.',
+        message: t('logs.x.liveWait', uiLang),
       }
       : filter.traceId ? {
         kind: 'empty',
-        message: 'Bu trace için log kaydı yok',
+        message: t('logs.x.noTraceLogs', uiLang),
         // "removing the span filter" kendini kaldıran bir eylem: tık spanId'yi
         // boşaltır, detail (açıklama) yerinde kalır ama bağlantı gider —
         // yuva yeniden bağlansın ki odak <body>'ye düşmesin.
@@ -1462,7 +1463,7 @@ function LogsInner() {
       }
       : {
         kind: 'empty',
-        message: 'Log bulunamadı',
+        message: t('logs.x.noLogs', uiLang),
         detail: (
           <div style={{ color: 'var(--text2)' }}>
             Widen the time range, drop the service/cluster filter, or
@@ -1478,7 +1479,7 @@ function LogsInner() {
     // no-match yalnız YÜKLENEN satırlar varken (kaynak dolu, süzgeç eledi).
     : {
       kind: 'no-match',
-      message: `Yüklenen ${loadedRows.length.toLocaleString()} satırın hiçbiri "${narrow.trim()}" içermiyor — bu süzgeç yalnız sayfadakilere bakar; tüm pencerede aramak için terimi yukarıdaki sorguya yaz.`,
+      message: tf('logs.x.narrowNone', uiLang, { n: loadedRows.length.toLocaleString(), term: narrow.trim() }),
       onClearFilters: () => setNarrow(''),
       returnFocusRef: narrowRef,
     };
@@ -1668,8 +1669,8 @@ function LogsInner() {
         {docMiss && (
           <div style={{ fontSize: 11, color: 'var(--warn)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
             <span>{docMiss === 'degraded'
-              ? 'kalıcı doküman linki şimdilik çözülemedi — log backend yavaş/erişilemez, yeniden dene'
-              : 'kalıcı doküman linki çözülemedi — kayıt pencere/retention dışında olabilir'}</span>
+              ? t('logs.x.docDegraded', uiLang)
+              : t('logs.x.docMissing', uiLang)}</span>
             <Button variant="secondary" size="sm" onClick={() => setDocMiss(false)}>×</Button>
           </div>
         )}
@@ -1705,14 +1706,14 @@ function LogsInner() {
             o arada KOŞMAZ (logsListEnabled); histogram + seviye çipleri her
             görünümde bağlamdır. Canlı kuyrukta desen görünümleri kapalı. */}
         <div className="ld-viewbar">
-          <SegmentedControl<LogsView> aria-label="Logs görünümü" size="sm"
+          <SegmentedControl<LogsView> aria-label={t('logs.x.view', uiLang)} size="sm"
             value={view} onChange={setView}
             options={[
-              { value: 'logs', label: 'Logs', title: 'Satırlar (tablo)' },
-              { value: 'patterns', label: 'Desenler', disabled: live, title: live ? 'Canlı kuyrukta desen görünümü yok — kuyruğu durdur' : 'Penceredeki mesajlar imzaya göre gruplanır (örneklemeli)' },
-              { value: 'templates', label: 'Şablonlar', disabled: live, title: live ? 'Canlı kuyrukta şablon görünümü yok — kuyruğu durdur' : "Drain templater'ın kalıcı şablonları (5 dk'da ≤1000 satır örneklenir)" },
+              { value: 'logs', label: 'Logs', title: t('logs.x.rowsTable', uiLang) },
+              { value: 'patterns', label: t('logs.x.patterns', uiLang), disabled: live, title: live ? t('logs.x.livePat', uiLang) : t('logs.x.patternsTitle', uiLang) },
+              { value: 'templates', label: t('logs.x.templates', uiLang), disabled: live, title: live ? t('logs.x.liveTpl', uiLang) : t('logs.x.templatesTitle', uiLang) },
               // v0.10.1889 (3.6) — yalnız bir trace açıkken (URL `trace=`).
-              ...(traceTarget ? [{ value: 'trace' as const, label: 'Trace', title: 'Trace şelalesi + o trace’in logları' }] : []),
+              ...(traceTarget ? [{ value: 'trace' as const, label: 'Trace', title: t('logs.x.waterfall', uiLang) }] : []),
             ]} />
         </div>
         {view === 'trace' ? (
@@ -1751,10 +1752,10 @@ function LogsInner() {
           live={live} asc={asc} onToggleAsc={toggleAsc}
           status={live ? undefined : (
             <LoadStatus onCancel={cancelAll} items={[
-              { key: 'rows', label: 'Satırlar', phase: rowsPhase },
+              { key: 'rows', label: t('logs.x.rows', uiLang), phase: rowsPhase },
               { key: 'histogram', label: 'Histogram', phase: histPhase },
-              { key: 'trace', label: 'Trace önizleme', phase: tracePhase },
-              { key: 'fields', label: 'Alan istatistikleri', phase: fieldsPhase },
+              { key: 'trace', label: t('logs.x.tracePreviewLoad', uiLang), phase: tracePhase },
+              { key: 'fields', label: t('logs.x.fieldStats', uiLang), phase: fieldsPhase },
             ]} />
           )}
           explain={<LogsExplainControl ctx={explainCtx} surface="logs" disabled={live || scopeGate} />}
@@ -1785,7 +1786,7 @@ function LogsInner() {
             if (prev && (prev.traceId || NO_TRACE_GROUP) === k) return null;
             const count = grouped.counts?.get(k) ?? 0;
             return k === NO_TRACE_GROUP ? (
-              <span className="lt-group-text">trace_id yok · {count.toLocaleString('tr-TR')} log (bu örnekte)</span>
+              <span className="lt-group-text">{tf('logs.x.noTraceGroup', uiLang, { n: count.toLocaleString('tr-TR') })}</span>
             ) : (
               <span className="lt-group-text">
                 <TraceChip traceId={k} preview={tracePreviews?.[k]} href={traceHref(k)} onFilter={tid => filterToTrace(tid)} onOpen={tid => openTraceView(tid, l.timestamp)} />
@@ -1802,8 +1803,8 @@ function LogsInner() {
           extraExpanded={l => (l.partial ? (
             <span className="ld-tbar-note" role="status">
               {fullDocs[l.id] === 'error'
-                ? 'Tam doküman alınamadı — yalnız yüklenen alanlar gösteriliyor.'
-                : 'Tam doküman yükleniyor…'}
+                ? t('logs.x.fullPartial', uiLang)
+                : t('logs.x.fullLoadingShort', uiLang)}
             </span>
           ) : null)}
           onFilterAdd={addFromRow}
@@ -1854,7 +1855,7 @@ function LogsInner() {
             {...(windowTotal !== undefined ? { count: 'exact' as const, total: windowTotal } : { count: 'skip' as const })}
             loaded={logs.length}
             hasMore={!!data.nextCursor}
-            moreLabel={`Daha fazla yükle (sonraki ${sample.toLocaleString('tr-TR')})`}
+            moreLabel={tf('logs.x.loadMore', uiLang, { n: sample.toLocaleString('tr-TR') })}
             onMore={loadNext}
             loading={staticQ.isFetching}
             extras={accDropped === 0 && autoLoadCapped ? (

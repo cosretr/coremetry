@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // LogPatternsPanel.contract.test.tsx — v0.10.298: satırlar, dürüst altbilgi
 // (örnek/tavan/toplam), "Ara" → türetilmiş sorgu; kapalıyken fetch YOK.
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
@@ -26,6 +26,7 @@ vi.mock('@/lib/api', () => ({ api: { logsPatterns, logsTemplates } }));
 
 import { LogPatternsPanel, agoLabel, templatesSinceRung } from './LogPatternsPanel';
 import { settleUntil } from '@/test/actWait';
+import { setUserLang } from '@/lib/i18n';
 
 let host: HTMLDivElement | null = null; let root: Root | null = null;
 // v0.10.954 — testler yenilemeyi (refetch) elle tetikleyebilsin diye dışarıda.
@@ -49,6 +50,9 @@ afterEach(() => {
   logsPatterns.mockClear(); logsTemplates.mockClear();
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('LogPatternsPanel', () => {
   it('açıkken satırları ve dürüst altbilgiyi çizer; Ara türetilmiş sorguyu verir', async () => {

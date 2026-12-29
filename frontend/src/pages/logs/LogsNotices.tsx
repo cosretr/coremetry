@@ -9,7 +9,7 @@
 // uygulanamadı rozetleri orada da görünür, partial / degraded yalnız statikte.
 import type { LogsNoticeFlags } from '@/lib/types';
 import { scopeReasonText } from '@/lib/logsScope';
-import { useT } from '@/lib/i18n';
+import { t, tf, useLang, useT } from '@/lib/i18n';
 
 export interface LogsNoticesProps {
   live: boolean;
@@ -26,6 +26,7 @@ export interface LogsNoticesProps {
 }
 
 export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFallback }: LogsNoticesProps) {
+  const lang = useLang();
   const tr = useT();
   const shardsFailed = data?.shardsFailed ?? 0;
   const items = [
@@ -33,8 +34,8 @@ export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFa
        kullanıcıda sayfa boş kalmaz, tüm servislerde arar ve bunu söyler. */
     !!scopeFallback && (
       <span key="scope" className="badge b-info" data-testid="logs-scope-fallback"
-        title={'Varsayılan kapsam "Servislerim" uygulanamadı; arama tüm servislerde, seçili zaman penceresiyle sınırlı çalışıyor. Daraltmak için üstteki seçiciden bir servis seçin.'}>
-        Tüm servislerde aranıyor — {scopeReasonText(scopeFallback)}
+        title={t('logs.x.scopeFallbackTitle', lang)}>
+        {t('logs.x.allSearching', lang)} {scopeReasonText(scopeFallback)}
       </span>
     ),
     /* v0.8.400 — HONEST env-filter chip (the v0.8.398 pattern: state that
@@ -83,8 +84,8 @@ export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFa
        sonuç 15 sn sunucu önbelleğinde, boş durumda ↻ Retry var. */
     !live && !!data?.degraded && (
       <span key="degraded" className="badge b-warn"
-        title={'Log backend zaman aşımı/erişilemezlik nedeniyle cevap vermedi; sunucu 5xx yerine boş liste + bu bayrakla döndü.\nBu SAYFADAKİ hiçbir sayı gerçek değil — satır sayısı, seviye çipleri, histogram.'}>
-        ⚠ log backend yavaş/erişilemez — bu liste eksik
+        title={t('logs.x.degradedTitle', lang)}>
+        {t('logs.x.degradedBadge', lang)}
         {data?.reason ? ` (${data.reason})` : ''}
       </span>
     ),

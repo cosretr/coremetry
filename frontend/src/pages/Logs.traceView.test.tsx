@@ -18,6 +18,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { LogsResponse } from '@/lib/types';
 import Logs from './Logs';
+import { setUserLang } from '@/lib/i18n';
 
 const TID = '0af7651916cd43dd8448eb211c80319c';
 const T0 = 1_759_495_000_000_000_000; // ns
@@ -117,6 +118,9 @@ afterEach(() => {
 });
 
 const RANGE = 'custom:1759494780000-1759497240000';
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('/logs birleşik trace + log görünümü (v0.10.1889)', () => {
   it('derin link: tek bundle (hint dakikaya yuvarlı), liste yok, histogram süzgeci değişmez', async () => {

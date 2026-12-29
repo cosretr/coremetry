@@ -26,7 +26,7 @@ import type { LatencyHeatmap as Heatmap } from '@/lib/types';
 import { ghostItemsFrom } from '@/lib/chart/compareParam';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { compareRows, type MxCompare } from '@/lib/metricsExplorer/compare';
-import { fmtPctLang, t, tf, useLang } from '@/lib/i18n';
+import { fmtPctLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 import type { RunResult } from './useMetricsRun';
 
 // CorePanel @grafana/data'ya bağlı: statik bağlamak vendor'ı şişirir (corePanelEntry notu).
@@ -110,7 +110,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
   return (
     <section aria-label="Result" className="rounded-lg border bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <SegmentedControl<MxViz> size="sm" aria-label="Görselleştirme" value={model.viz} onChange={viz => onModel({ viz })} options={VIZ_OPTS} />
+        <SegmentedControl<MxViz> size="sm" aria-label={t('mx.x.viz', lang)} value={model.viz} onChange={viz => onModel({ viz })} options={VIZ_OPTS} />
         <span className="text-xs text-muted-foreground">Step</span>
         <SegmentedControl<string> size="sm" aria-label="Step" value={String(model.step)} onChange={v => onModel({ step: Number(v) })}
           options={MX_STEPS.map(s => ({ value: String(s), label: STEP_LABEL[s] }))} />
@@ -119,32 +119,32 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
         {fetching && <Spinner />}
         {status && <span role="status" className="font-mono text-xs text-muted-foreground tabular-nums">{status}</span>}
         {traceReason !== undefined && (
-          <Button type="button" variant="ghost" size="xs" disabled title={traceReason}>Sorgu izi</Button>
+          <Button type="button" variant="ghost" size="xs" disabled title={traceReason}>{t('mx.x.queryTrace', lang)}</Button>
         )}
       </div>
 
       {tr && (
         <div role="status" className="flex flex-wrap items-center gap-2 border-b border-status-warn-border bg-status-warn-bg px-3 py-1.5 text-xs">
-          <b>{tr.total != null ? `${tr.total} seriden ${trPossessive(tr.shown)} gösteriliyor.` : `İlk ${tr.shown} seri gösteriliyor; toplam bilinmiyor.`}</b>
+          <b>{tr.total != null ? tf('mx.x.truncOf', lang, { total: tr.total, shown: tr.shown, shownPoss: trPossessive(tr.shown) }) : tf('mx.x.truncFirst', lang, { shown: tr.shown })}</b>
           {tr.limit && <span>{rankText(tr.rank, tr.limit)}.</span>}
           <span className="flex-1" />
           {tr.total != null && tr.total <= 50 && model.limit < nextLimit && (
             <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => onModel({ limit: nextLimit })}>
-              Tümünü göster ({tr.total})
+              {tf('mx.x.showAll', lang, { n: tr.total })}
             </Button>
           )}
           <DropdownMenu open={limitOpen} onOpenChange={setLimitOpen}>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="link" size="xs" className="h-auto px-0">Sınırı değiştir</Button>
+              <Button type="button" variant="link" size="xs" className="h-auto px-0">{t('mx.x.changeLimit', lang)}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup value={String(model.limit)} onValueChange={v => onModel({ limit: Number(v) as MxLimit })}>
-                {MX_LIMITS.map(l => <DropdownMenuRadioItem key={l} value={String(l)}>{l} seri</DropdownMenuRadioItem>)}
+                {MX_LIMITS.map(l => <DropdownMenuRadioItem key={l} value={String(l)}>{tf('mx.x.nSeries', lang, { n: l })}</DropdownMenuRadioItem>)}
               </DropdownMenuRadioGroup>
               <DropdownMenuRadioGroup value={model.rank} onValueChange={v => onModel({ rank: v as MxModel['rank'] })}>
-                <DropdownMenuRadioItem value="avg">Ortalamaya göre</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="max">En yüksek değere göre</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="last">Son değere göre</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="avg">{t('mx.x.rankAvg', lang)}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="max">{t('mx.x.rankMax', lang)}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="last">{t('mx.x.rankLast', lang)}</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -159,14 +159,14 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           <div key={`e-${r.item.id}`} role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-status-critical-border bg-status-critical-bg px-3 py-2 text-sm">
             <b className="text-status-critical">{results.length > 1 ? `${r.item.id}: ` : ''}{runErrorTitle(r.error!, sourceOverride ?? 'VictoriaMetrics')}</b>
             <span className="min-w-0 flex-1 break-words">{r.error!.message}</span>
-            <Button type="button" variant="outline" size="xs" onClick={r.refetch}><RotateCw aria-hidden="true" />Yeniden dene</Button>
+            <Button type="button" variant="outline" size="xs" onClick={r.refetch}><RotateCw aria-hidden="true" />{t('mx.x.retry', lang)}</Button>
           </div>
         ))}
 
         {prior && rows.length > 0 && <CompareLine prior={prior} rows={rows} priorRows={priorRows} unit={unitText(mainUnit)} />}
         {strip}
         {results.length === 0 ? (
-          <Empty compact icon={null} title="Sorgu yok">{emptyHint}</Empty>
+          <Empty compact icon={null} title={t('mx.x.noQuery', lang)}>{emptyHint}</Empty>
         ) : model.viz === 'heatmap' ? (
           <HeatmapBody state={heatmap} onSwitch={onSwitchToBucket} />
         ) : formulaOnly ? null : model.viz === 'table' ? (
@@ -180,8 +180,8 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
                 onZoom={onZoom} onZoomReset={onZoomReset}
                 viz={model.viz === 'stacked' ? 'stacked' : model.viz === 'area' ? 'area' : 'line'}
                 loading={loading && rows.length === 0}
-                emptyReason={!loading && errors.length === 0 && rows.length === 0 ? 'Bu aralıkta seri yok' : undefined}
-                emptyHint="Aralığı genişletin ya da süzgeçleri gevşetin"
+                emptyReason={!loading && errors.length === 0 && rows.length === 0 ? t('mx.x.noSeries', lang) : undefined}
+                emptyHint={t('mx.x.widenRelax', lang)}
                 unit={mainUnit} logScale={logScale} thresholds={thresholds} regions={regions} ghostItems={ghosts}
                 onBucketClick={rows.length > 0 ? onPoint : undefined} bucketClickHint="" note={rows.length > 0 && onPoint ? t('mxChart.pointHint', lang) : null}
                 items={rows.map(r => ({ series: [r.series], name: r.legend }))} />
@@ -194,15 +194,15 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           const u = chartUnit(unitFor(f.item.id));
           return (
             <div key={f.item.id} className="flex flex-col gap-1">
-              <p className="text-xs"><span className="font-mono font-semibold">ƒ {f.item.id}</span> <span className="text-muted-foreground">{f.item.refs?.join(', ')} üzerinden · ayrı panel (birim farklı olabilir)</span></p>
+              <p className="text-xs"><span className="font-mono font-semibold">ƒ {f.item.id}</span> <span className="text-muted-foreground">{f.item.refs?.join(', ')} {t('mx.x.over', lang)}</span></p>
               {model.viz === 'table' ? <SeriesTable rows={frows} unit={unitText(u)} loading={f.loading} />
                 : model.viz === 'stat' ? <StatGrid rows={frows} unit={unitText(u)} loading={f.loading} />
                   : (
                     <Suspense fallback={<Spinner />}>
-                      <CorePanelMulti title={`Formül ${f.item.id}`} height={formulaOnly ? 240 : 160} storageKey={`metrics-explorer:formula:${f.item.id}`} onZoom={onZoom} onZoomReset={onZoomReset}
+                      <CorePanelMulti title={tf('mx.x.formula', lang, { id: f.item.id })} height={formulaOnly ? 240 : 160} storageKey={`metrics-explorer:formula:${f.item.id}`} onZoom={onZoom} onZoomReset={onZoomReset}
                         loading={f.loading && frows.length === 0} unit={u}
-                        emptyReason={!f.loading && !f.error && frows.length === 0 ? 'Formül seri üretmedi' : undefined}
-                        emptyHint="Sorguların etiketleri eşleşmeli (aynı by)"
+                        emptyReason={!f.loading && !f.error && frows.length === 0 ? t('mx.x.formulaNoSeries', lang) : undefined}
+                        emptyHint={t('mx.x.formulaHint', lang)}
                         items={frows.map(r => ({ series: [r.series], name: r.legend, dashed: true }))} />
                     </Suspense>
                   )}
@@ -233,19 +233,20 @@ function CompareLine({ prior, rows, priorRows, unit }: {
 }
 
 function HeatmapBody({ state, onSwitch }: { state: HeatmapState; onSwitch?(name: string): void }) {
+  const lang = useLang();
   if (state.blocked) {
     return (
-      <Empty compact icon={null} title="Isı haritası histogram ister."
+      <Empty compact icon={null} title={t('mx.x.heatNeeds', lang)}
         action={state.blocked.sibling && onSwitch
-          ? <Button type="button" variant="outline" size="sm" onClick={() => onSwitch(state.blocked!.sibling!)}>{state.blocked.sibling} metriğine geç</Button>
+          ? <Button type="button" variant="outline" size="sm" onClick={() => onSwitch(state.blocked!.sibling!)}>{tf('mx.x.goMetric', lang, { m: state.blocked.sibling })}</Button>
           : undefined}>
         {state.blocked.reason}
       </Empty>
     );
   }
-  if (state.loading && !state.data) return <Spinner label="Isı haritası yükleniyor" />;
-  if (state.error) return <Empty compact icon={null} title="Isı haritası okunamadı">{state.error}</Empty>;
-  if (!state.data) return <Empty compact icon={null} title="Bu aralıkta kova verisi yok">{state.note || 'Aralığı genişletin ya da süzgeçleri gevşetin.'}</Empty>;
+  if (state.loading && !state.data) return <Spinner label={t('mx.x.heatLoading', lang)} />;
+  if (state.error) return <Empty compact icon={null} title={t('mx.x.heatFail', lang)}>{state.error}</Empty>;
+  if (!state.data) return <Empty compact icon={null} title={t('mx.x.noBuckets', lang)}>{state.note || t('mx.x.widenRelaxDot', lang)}</Empty>;
   return (
     <div className="flex flex-col gap-1">
       <LatencyHeatmap data={state.data} />
@@ -254,20 +255,22 @@ function HeatmapBody({ state, onSwitch }: { state: HeatmapState; onSwitch?(name:
   );
 }
 
-const TABLE_COLS: ColumnDef<MxSeriesRow>[] = [
-  { id: 'legend', label: 'Seri', width: 360, minWidth: 160, flex: true, priority: 1, sortValue: r => r.legend },
-  { id: 'last', label: 'Son', width: 110, minWidth: 80, numeric: true, priority: 1, sortValue: r => r.last ?? -Infinity },
+const TABLE_COLS = (lang: Lang): ColumnDef<MxSeriesRow>[] => [
+  { id: 'legend', label: t('mx.x.cSeries', lang), width: 360, minWidth: 160, flex: true, priority: 1, sortValue: r => r.legend },
+  { id: 'last', label: t('mx.x.cLast', lang), width: 110, minWidth: 80, numeric: true, priority: 1, sortValue: r => r.last ?? -Infinity },
   { id: 'min', label: 'Min', width: 110, minWidth: 80, numeric: true, priority: 2, sortValue: r => r.min ?? -Infinity },
-  { id: 'max', label: 'Maks', width: 110, minWidth: 80, numeric: true, priority: 2, sortValue: r => r.max ?? -Infinity },
-  { id: 'avg', label: 'Ort', width: 110, minWidth: 80, numeric: true, priority: 2, sortValue: r => r.avg ?? -Infinity },
+  { id: 'max', label: t('mx.x.cMax', lang), width: 110, minWidth: 80, numeric: true, priority: 2, sortValue: r => r.max ?? -Infinity },
+  { id: 'avg', label: t('mx.x.cOrt', lang), width: 110, minWidth: 80, numeric: true, priority: 2, sortValue: r => r.avg ?? -Infinity },
 ];
 
 function SeriesTable({ rows, unit, loading }: { rows: MxSeriesRow[]; unit?: string; loading: boolean }) {
+  const lang = useLang();
+  const columns = useMemo(() => TABLE_COLS(lang), [lang]);
   return (
-    <DataTable<MxSeriesRow> storageKey="metrics-explorer-series" columns={TABLE_COLS} rows={rows} ariaLabel="Seriler"
+    <DataTable<MxSeriesRow> storageKey="metrics-explorer-series" columns={columns} rows={rows} ariaLabel={t('mx.x.seriesAria', lang)}
       getRowKey={r => r.key}
       sort={{ initial: { id: 'avg', dir: 'desc' } }}
-      state={loading ? { kind: 'loading' } : { kind: 'empty', message: 'Bu aralıkta seri yok' }}
+      state={loading ? { kind: 'loading' } : { kind: 'empty', message: t('mx.x.noSeries', lang) }}
       renderCell={(r, c) => (c.id === 'legend'
         ? <span className="font-mono" title={r.legend}>{r.legend}</span>
         : fmtSmart(r[c.id as 'last' | 'min' | 'max' | 'avg'], unit))} />
@@ -275,15 +278,16 @@ function SeriesTable({ rows, unit, loading }: { rows: MxSeriesRow[]; unit?: stri
 }
 
 function StatGrid({ rows, unit, loading }: { rows: MxSeriesRow[]; unit?: string; loading: boolean }) {
-  if (loading && rows.length === 0) return <Spinner label="Yükleniyor" />;
-  if (rows.length === 0) return <Empty compact icon={null} title="Bu aralıkta seri yok">Aralığı genişletin ya da süzgeçleri gevşetin.</Empty>;
+  const lang = useLang();
+  if (loading && rows.length === 0) return <Spinner label={t('mx.x.loading', lang)} />;
+  if (rows.length === 0) return <Empty compact icon={null} title={t('mx.x.noSeries', lang)}>{t('mx.x.widenRelaxDot', lang)}</Empty>;
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
       {rows.map(r => (
         <div key={r.key} className="flex flex-col gap-1 rounded-md border p-3">
           <span className="truncate font-mono text-xs text-muted-foreground" title={r.legend}>{r.legend}</span>
           <span className="text-2xl font-semibold tabular-nums">{fmtSmart(r.last, unit)}</span>
-          <span className="text-xs text-muted-foreground tabular-nums">son değer · ort {fmtSmart(r.avg, unit)}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{t('mx.x.lastAvg', lang)} {fmtSmart(r.avg, unit)}</span>
         </div>
       ))}
     </div>

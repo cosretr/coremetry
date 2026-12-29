@@ -32,6 +32,7 @@ import {
 import { useEscLayer } from '@/lib/escLayer';
 import { cn } from '@/lib/cn';
 import type { LogsQueryLang } from '@/lib/types';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export interface LogQueryInputProps {
   value: string;
@@ -64,6 +65,7 @@ export function LogQueryInput({
   value, onChange, onSubmit, since, fields, fieldsTotal, history, lang, forcedLucene, onToggleLang, onLint,
   placeholder, className, 'data-pc-lead': pcLead,
 }: LogQueryInputProps) {
+  const uiLang = useLang();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(0);
@@ -105,7 +107,7 @@ export function LogQueryInput({
 
   const rows: { heading: string; note?: string; items: Row[] }[] = [];
   if (valueTok && values.length > 0) {
-    rows.push({ heading: `Değerler · ${valueTok.field}`, items: values.map(v => ({ kind: 'value', text: v, key: `v:${v}` })) });
+    rows.push({ heading: tf('logs.x.valuesOf', uiLang, { field: valueTok.field }), items: values.map(v => ({ kind: 'value', text: v, key: `v:${v}` })) });
   }
   if (nameTok && (names.length > 0 || hint.kind === 'clipped-no-match')) {
     const note = hint.kind === 'clipped' || hint.kind === 'clipped-no-match'
@@ -116,7 +118,7 @@ export function LogQueryInput({
     });
   }
   if (hist.length > 0) {
-    rows.push({ heading: 'Geçmiş', items: hist.map((h, i) => ({ kind: 'history', text: h, key: `h:${i}:${h}` })) });
+    rows.push({ heading: t('logs.x.history', uiLang), items: hist.map((h, i) => ({ kind: 'history', text: h, key: `h:${i}:${h}` })) });
   }
   const itemCount = rows.reduce((a, r) => a + r.items.length, 0);
   // Liste içeriği değişince (yazım / imleç) seçim İLK öğeye döner — yoksa
@@ -194,24 +196,24 @@ export function LogQueryInput({
   const langLabel = lang === 'lucene' ? 'Lucene' : 'KQL';
 
   return (
-    <Command shouldFilter={false} loop value={selected} onValueChange={setSelected} label="Log sorgusu"
+    <Command shouldFilter={false} loop value={selected} onValueChange={setSelected} label={t('logs.x.queryLabel', uiLang)}
       className={cn('relative h-auto overflow-visible bg-transparent', className)}>
       <div className="flex w-full items-center gap-1.5">
         <Button type="button" variant="outline" size="xs" onClick={onToggleLang}
           className="shrink-0 font-mono" aria-pressed={forcedLucene} data-testid="log-query-lang"
-          aria-label={`Sorgu dili: ${langLabel}. ${forcedLucene ? 'Otomatik (KQL) kipine dön' : 'Lucene geçiş kipine zorla'}`}
+          aria-label={`${tf('logs.x.langAria', uiLang, { lang: langLabel })} ${t(forcedLucene ? 'logs.x.toAuto' : 'logs.x.toLucene', uiLang)}`}
           title={forcedLucene
-            ? 'Lucene geçiş kipi zorlandı: arama metni Elasticsearch\'e aynen gider. Tık → otomatik (KQL yazımları Lucene\'e çevrilir).'
+            ? t('logs.x.forcedTitle', uiLang)
             : lang === 'lucene'
-              ? 'Sorgu Lucene\'e özgü sözdizimi taşıyor (~ ^ /regex/ +): metin aynen gidiyor. Tık → her zaman Lucene.'
-              : 'KQL: küçük harf and/or/not operatördür, `alan: değer` ve `alan >= n` yazılabilir. Tık → Lucene geçiş kipi.'}>
+              ? t('logs.x.luceneTitle', uiLang)
+              : t('logs.x.kqlTitle', uiLang)}>
           {langLabel}
         </Button>
         <div className="relative min-w-0 flex-1">
         <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input ref={inputRef} type="text" value={value}
           role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={listDomId}
-          aria-activedescendant={open ? activeId : undefined} aria-label={placeholder ?? 'Log sorgusu'}
+          aria-activedescendant={open ? activeId : undefined} aria-label={placeholder ?? t('logs.x.queryLabel', uiLang)}
           placeholder={placeholder} spellCheck={false} autoComplete="off"
           data-shortcut-search="" {...(pcLead ? { 'data-pc-lead': '' } : {})}
           className="h-8 bg-field pl-7 dark:bg-field font-mono text-sm"
@@ -223,12 +225,12 @@ export function LogQueryInput({
           onBlur={() => setFocused(false)} />
         </div>
       </div>
-      <CommandList ref={listRef} hidden={!open} aria-label="Sorgu önerileri"
+      <CommandList ref={listRef} hidden={!open} aria-label={t('logs.x.suggestions', uiLang)}
         onMouseDown={e => e.preventDefault()}
         className="absolute top-full left-0 z-50 mt-1 w-full min-w-64 rounded-md border bg-popover shadow-md">
         {open && itemCount === 0 && (
           <CommandItem disabled value="__state" className="text-muted-foreground">
-            {loading ? 'Aranıyor…' : 'Bu önekle eşleşen alan yok'}
+            {loading ? t('logs.x.searching', uiLang) : t('logs.x.noPrefix', uiLang)}
           </CommandItem>
         )}
         {open && rows.map(g => (
@@ -242,10 +244,10 @@ export function LogQueryInput({
         ))}
         {open && (
           <div aria-hidden="true" className="flex flex-wrap gap-3 border-t px-2 py-1 text-xs text-muted-foreground">
-            <span><kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> seç</span>
-            <span><kbd className="kbd">Tab</kbd> tamamla</span>
-            <span><kbd className="kbd">Enter</kbd> seç · kapalıyken ara</span>
-            <span><kbd className="kbd">Esc</kbd> kapat</span>
+            <span><kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> {t('logs.x.kbSelect', uiLang)}</span>
+            <span><kbd className="kbd">Tab</kbd> {t('logs.x.kbComplete', uiLang)}</span>
+            <span><kbd className="kbd">Enter</kbd> {t('logs.x.kbSelectSearch', uiLang)}</span>
+            <span><kbd className="kbd">Esc</kbd> {t('logs.x.close', uiLang)}</span>
           </div>
         )}
       </CommandList>

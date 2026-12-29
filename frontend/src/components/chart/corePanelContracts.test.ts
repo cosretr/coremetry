@@ -588,7 +588,9 @@ describe('CorePanel tooltip pin (v0.9.792)', () => {
     expect(src).toMatch(/applyPinStyle\(tt\)/);
     expect(src).toMatch(/clearPinStyle\(ttRef\.current, 'display'\)/);
     // İpucu: note satırıyla aynı token'lar, tooltip'in ALTINDA.
-    expect(src).toMatch(/Shift\+tık: sabitle/);
+    // Metin katalogda: kaynak anahtarı okur, TR değeri katalogda aynen.
+    expect(src).toContain("t('mx.x.pinTip', lang)");
+    expect(readFileSync(resolve(__dirname, '../../lib/i18n.tr.ts'), 'utf8')).toContain('Shift+tık: sabitle');
     expect(src).toMatch(/color:var\(--text3\);font-size:10px/);
     expect(src).toMatch(/\.join\(''\) \+ \(embedded \? '' : PIN_TIP_HTML\);/ /* v0.10.1921: gömülü panelde ipucu yok */);
   });

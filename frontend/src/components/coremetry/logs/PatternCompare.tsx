@@ -13,6 +13,7 @@ import type { LogPatternsCompareResult, LogPatternsCompareRow } from '@/lib/type
 import { PATTERN_COMPARE_LABEL, compareVerifiedText, patternCompareWindow, type PatternCompareMode } from '@/lib/logsPatternCompare';
 import { ratioPhrase } from '@/lib/ratioPhrase';
 import { tsDateTime } from '@/lib/utils';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 export interface PatternCompareProps {
   params: LogsParams;
@@ -22,14 +23,14 @@ export interface PatternCompareProps {
 
 type Kind = 'new' | 'rising' | 'gone';
 
-const cols = (kind: Kind): ColumnDef<LogPatternsCompareRow>[] => [
-  { id: 'template', label: 'Desen', flex: true, mono: true, sortValue: r => r.template, naturalDir: 'asc' },
-  { id: 'a', label: 'Bu aralık (satır)', numeric: true, width: 130, sortValue: r => r.countA, priority: 2 },
-  { id: 'b', label: 'Karşılaştırılan (satır)', numeric: true, width: 150, sortValue: r => r.countB, priority: 2 },
+const cols = (kind: Kind, lang: Lang): ColumnDef<LogPatternsCompareRow>[] => [
+  { id: 'template', label: t('logs.x.colPattern', lang), flex: true, mono: true, sortValue: r => r.template, naturalDir: 'asc' },
+  { id: 'a', label: t('logs.x.thisRangeRows', lang), numeric: true, width: 130, sortValue: r => r.countA, priority: 2 },
+  { id: 'b', label: t('logs.x.otherRangeRows', lang), numeric: true, width: 150, sortValue: r => r.countB, priority: 2 },
   kind === 'rising'
-    ? { id: 'state', label: 'Değişim', width: 170, sortValue: r => r.ratio ?? 0, numeric: true }
-    : { id: 'state', label: 'Doğrulama', width: 260, minWidth: 160, sortValue: r => r.verified ?? '' },
-  { id: 'act', label: 'Eylemler', kind: 'actions', width: 64, minWidth: 64 },
+    ? { id: 'state', label: t('logs.x.change', lang), width: 170, sortValue: r => r.ratio ?? 0, numeric: true }
+    : { id: 'state', label: t('logs.x.verification', lang), width: 260, minWidth: 160, sortValue: r => r.verified ?? '' },
+  { id: 'act', label: t('logs.x.colActions', lang), kind: 'actions', width: 64, minWidth: 64 },
 ];
 
 const TONE: Record<'ok' | 'warn' | 'muted', string> = {
@@ -41,13 +42,15 @@ const TONE: Record<'ok' | 'warn' | 'muted', string> = {
 const fmtWin = (fromNs: number, toNs: number) => `${tsDateTime(fromNs).slice(0, 16)} – ${tsDateTime(toNs).slice(0, 16)}`;
 
 // summary — SAF: tek düz cümle. Örneklem boyu ve doğrulama durumu açık.
-export function compareSummary(d: LogPatternsCompareResult): string {
-  const parts = [`${d.new.length} yeni`, `${d.rising.length} artan`, `${d.gone.length} kaybolan desen`];
-  const base = `${parts.join(', ')} (bu aralıkta ${d.a.sampled.toLocaleString('tr-TR')}, karşılaştırılanda ${d.b.sampled.toLocaleString('tr-TR')} örnek satır).`;
+export function compareSummary(d: LogPatternsCompareResult, lang: Lang = 'tr'): string {
+  const base = tf('logs.x.cmpSummary', lang, {
+    new: d.new.length, rising: d.rising.length, gone: d.gone.length,
+    a: d.a.sampled.toLocaleString('tr-TR'), b: d.b.sampled.toLocaleString('tr-TR'),
+  });
   switch (d.verify) {
-    case 'unsupported': return `${base} Yeni ve kaybolanlar bu log arka ucunda gerçek sayımla doğrulanamıyor.`;
-    case 'error': return `${base} Gerçek sayımla doğrulama alınamadı.`;
-    case 'partial': return `${base} Doğrulamanın bir kısmı zaman aşımına uğradı.`;
+    case 'unsupported': return `${base} ${t('logs.x.cmpUnsupported', lang)}`;
+    case 'error': return `${base} ${t('logs.x.cmpError', lang)}`;
+    case 'partial': return `${base} ${t('logs.x.cmpPartial', lang)}`;
     default: return base;
   }
 }
@@ -57,10 +60,11 @@ function Section({ kind, title, rows, state, onSearch }: {
   state: { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'empty'; message: string };
   onSearch: PatternCompareProps['onSearch'];
 }) {
+  const lang = useLang();
   return (
     <section className="grid gap-1" aria-label={title} data-testid={`compare-${kind}`}>
       <h4 className="m-0 text-sm font-semibold">{title} <span className="font-normal text-muted-foreground">({rows.length})</span></h4>
-      <DataTable<LogPatternsCompareRow> storageKey={`logs-patterns-compare-${kind}`} columns={cols(kind)} rows={rows}
+      <DataTable<LogPatternsCompareRow> storageKey={`logs-patterns-compare-${kind}`} columns={cols(kind, lang)} rows={rows}
         ariaLabel={title} getRowKey={r => r.hash}
         sort={{ initial: kind === 'rising' ? { id: 'state', dir: 'desc' } : { id: kind === 'gone' ? 'b' : 'a', dir: 'desc' } }}
         state={state}
@@ -75,7 +79,7 @@ function Section({ kind, title, rows, state, onSearch }: {
               return <span className={TONE[v.tone]}>{v.text}</span>;
             }
             case 'act': return r.query
-              ? <Button variant="outline" size="xs" title={`Ara: ${r.query}`} onClick={e => { e.stopPropagation(); onSearch(r.query); }}>Ara</Button>
+              ? <Button variant="outline" size="xs" title={tf('logs.x.searchQ', lang, { q: r.query })} onClick={e => { e.stopPropagation(); onSearch(r.query); }}>{t('logs.x.search', lang)}</Button>
               : null;
           }
           return null;
@@ -85,26 +89,27 @@ function Section({ kind, title, rows, state, onSearch }: {
 }
 
 export function PatternCompare({ params, mode, onSearch }: PatternCompareProps) {
+  const lang = useLang();
   const win = useMemo(() => patternCompareWindow(mode, params.from, params.to), [mode, params.from, params.to]);
   const q = useLogsPatternsCompare({ ...params, bfrom: win?.bfrom ?? 0, bto: win?.bto ?? 0 }, !!win);
   if (!win) {
     return <p className="m-0 text-sm text-muted-foreground" data-testid="compare-unavailable">
-      Karşılaştırma için sınırlı bir zaman aralığı gerekli (en çok 31 gün).
+      {t('logs.x.compareWindow', lang)}
     </p>;
   }
   const d = q.data;
   const state = (empty: string) => q.isPending ? { kind: 'loading' as const }
-    : q.isError ? { kind: 'error' as const, message: q.error instanceof Error ? `Karşılaştırma alınamadı: ${q.error.message}` : 'Karşılaştırma alınamadı' }
+    : q.isError ? { kind: 'error' as const, message: q.error instanceof Error ? tf('logs.x.cmpErrMsg', lang, { msg: q.error.message }) : t('logs.x.compareFailed', lang) }
       : { kind: 'empty' as const, message: empty };
   return (
     <div className="grid gap-3" data-testid="pattern-compare">
       <p className="m-0 text-sm">
-        Bu aralık ({fmtWin(params.from!, params.to!)}) ile {PATTERN_COMPARE_LABEL[mode].toLocaleLowerCase('tr-TR')} ({fmtWin(win.bfrom, win.bto)}) karşılaştırılıyor.
-        {d && !q.isError && <> {d.degraded ? <span className="text-status-warn">Log arka ucu yavaş ya da erişilemiyor; sonuç yok.</span> : compareSummary(d)}</>}
+        {tf('logs.x.comparing', lang, { a: fmtWin(params.from!, params.to!), label: PATTERN_COMPARE_LABEL[mode].toLocaleLowerCase('tr-TR'), b: fmtWin(win.bfrom, win.bto) })}
+        {d && !q.isError && <> {d.degraded ? <span className="text-status-warn">{t('logs.x.cmpNoBackend', lang)}</span> : compareSummary(d, lang)}</>}
       </p>
-      <Section kind="new" title="Yeni" rows={d?.new ?? []} onSearch={onSearch} state={state('Bu aralıkta olup karşılaştırılan aralıkta olmayan desen yok.')} />
-      <Section kind="rising" title="Artan" rows={d?.rising ?? []} onSearch={onSearch} state={state('Örneklemdeki payı yaklaşık 2 kattan fazla artan desen yok.')} />
-      <Section kind="gone" title="Kaybolan" rows={d?.gone ?? []} onSearch={onSearch} state={state('Karşılaştırılan aralıkta olup bu aralıkta olmayan desen yok.')} />
+      <Section kind="new" title={t('logs.x.new', lang)} rows={d?.new ?? []} onSearch={onSearch} state={state(t('logs.x.noNew', lang))} />
+      <Section kind="rising" title={t('logs.x.rising', lang)} rows={d?.rising ?? []} onSearch={onSearch} state={state(t('logs.x.noRising', lang))} />
+      <Section kind="gone" title={t('logs.x.gone', lang)} rows={d?.gone ?? []} onSearch={onSearch} state={state(t('logs.x.noGone', lang))} />
     </div>
   );
 }

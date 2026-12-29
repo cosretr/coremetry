@@ -12,12 +12,14 @@ import { Button } from '@/components/shadcn/button';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { exceptionBadgeText, exceptionClassLabel, exceptionStackText, foldStack, stackLines } from '@/lib/logException';
 import type { LogException, LogRow } from '@/lib/types';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export function ExceptionBadge({ e }: { e: LogException }) {
+  const lang = useLang();
   const cls = exceptionClassLabel(e.class);
   return (
     <StatusBadge size="sm" status={e.critical ? 'critical' : 'warn'}
-      title={`${e.type}${cls ? ` — ${cls}` : ''}${e.cause ? ` · kök sebep ${e.cause}` : ''}`}>
+      title={`${e.type}${cls ? ` — ${cls}` : ''}${e.cause ? ` · ${tf('logs.x.rootCauseLc', lang, { cause: e.cause })}` : ''}`}>
       {exceptionBadgeText(e)}
     </StatusBadge>
   );
@@ -33,6 +35,7 @@ export interface StackBlockProps {
 }
 
 export function StackBlock({ stack, appLines, defaultOpen = false, stopPropagation = false }: StackBlockProps) {
+  const lang = useLang();
   const [open, setOpen] = useState(defaultOpen);
   const lines = stackLines(stack, appLines);
   const { shown, hidden } = foldStack(lines);
@@ -48,7 +51,7 @@ export function StackBlock({ stack, appLines, defaultOpen = false, stopPropagati
       </pre>
       {hidden > 0 && (
         <Button variant="ghost" size="xs" className="justify-self-start" aria-expanded={open} onClick={toggle}>
-          {open ? '▾ framework çerçevelerini gizle' : `▸ ${hidden} framework çerçevesi gizli — aç/kapat`}
+          {open ? t('logs.x.hideFw', lang) : tf('logs.x.hiddenFw', lang, { n: hidden })}
         </Button>
       )}
     </div>
@@ -57,6 +60,7 @@ export function StackBlock({ stack, appLines, defaultOpen = false, stopPropagati
 
 /** Detay çekmecesinin "Exception" bölümü (mockup görünüm 2). */
 export function LogExceptionSection({ row }: { row: LogRow }) {
+  const lang = useLang();
   const e = row.exception;
   if (!e) return null;
   const stack = exceptionStackText(row, e);
@@ -66,13 +70,13 @@ export function LogExceptionSection({ row }: { row: LogRow }) {
         <h3 className="m-0 text-[length:var(--fs-sm)] font-semibold">Exception</h3>
         <ExceptionBadge e={e} />
         <span className="text-[length:var(--fs-xs)] text-(--text3)">
-          {e.appFrames} uygulama · {Math.max(0, e.frames - e.appFrames)} framework çerçevesi
+          {tf('logs.x.frameSplit', lang, { app: e.appFrames, fw: Math.max(0, e.frames - e.appFrames) })}
         </span>
       </div>
       <p className="m-0 font-mono text-[length:var(--fs-sm)] break-words">
         {e.type}{e.message ? `: ${e.message}` : ''}
       </p>
-      {e.cause && <p className="m-0 text-[length:var(--fs-xs)] text-(--text2)">Kök sebep: <span className="font-mono">{e.cause}</span></p>}
+      {e.cause && <p className="m-0 text-[length:var(--fs-xs)] text-(--text2)">{t('logs.x.rootCause', lang)} <span className="font-mono">{e.cause}</span></p>}
       {e.frames > 0 && <StackBlock stack={stack} appLines={e.appLines} />}
     </section>
   );

@@ -21,7 +21,7 @@ describe('effective search clause chip (B7)', () => {
     // kapısıyla — `filters.length > 0` içine düşerse yalnız pill varken görünür.
     const chip = src.indexOf('<CopyButton value={compiledSearch}');
     // v0.10.1854 — "Clear all" → "Tümünü temizle" (FilterChipRow trailing yuvası).
-    const barClose = src.indexOf('Tümünü temizle\n            </Button>\n          )}');
+    const barClose = src.indexOf("{tl('logs.x.clearAll', lang)}\n            </Button>\n          )}");
     expect(barClose).toBeGreaterThan(0);
     expect(chip).toBeGreaterThan(barClose);
     expect(src.indexOf('{compiledSearch && (')).toBeGreaterThan(barClose);

@@ -46,6 +46,7 @@ import { LogsExplainControl } from './LogsExplainControl'; // 2026-12-19 (S16) �
 import { LogExceptionSection } from './StackBlock';
 import { TraceChip } from './TraceChip';
 import { traceHref } from '@/lib/traceHref';
+import { t, tf, useLang } from '@/lib/i18n';
 
 const PAGE = 200;
 const NO_LOGS: LogRow[] = [];
@@ -87,6 +88,7 @@ export function compactLogsHref(p: {
 }
 
 export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoomReset, rangeParam }: CompactLogSearchProps) {
+  const uiLang = useLang();
   const navigate = useNavigate();
   const userId = useAuth().user?.id;
   const [sp, setSp] = useSearchParams();
@@ -229,18 +231,18 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
     q.isLoading ? { kind: 'loading', skeletonRows: 10 }
     : q.isError ? {
         kind: 'error',
-        message: logQueryErrorMessage(q.error, 'Log sorgusu çalışmadı — log backend sorguyu reddetti ya da zamanında cevap vermedi.'),
+        message: logQueryErrorMessage(q.error, t('logs.x.queryFailed', uiLang)),
         onRetry: () => void q.refetch(),
       }
     : q.data?.degraded ? {
         kind: 'error',
-        message: `Log backend'i yanıt veremedi — ${q.data.reason || 'Elasticsearch yavaş ya da erişilemez — pencerede log olmadığı anlamına gelmez.'}`,
+        message: tf('logs.x.backendFail', uiLang, { reason: q.data.reason || t('logs.x.esSlow', uiLang) }),
       }
-    : (search || lvl !== 'all') ? { kind: 'no-match', message: `Bu pencerede ${service} için süzgeçle eşleşen log yok` }
-    : { kind: 'empty', message: `Bu pencerede ${service} için log yok` };
+    : (search || lvl !== 'all') ? { kind: 'no-match', message: tf('logs.x.noMatchSvc', uiLang, { service }) }
+    : { kind: 'empty', message: tf('logs.x.noLogSvc', uiLang, { service }) };
 
   const lvlOptions = [
-    { value: 'all' as const, label: `Tümü · ${counts.all.toLocaleString('tr-TR')}` },
+    { value: 'all' as const, label: `${t('logs.x.all', uiLang)} · ${counts.all.toLocaleString('tr-TR')}` },
     ...LOG_LEVEL_BANDS.map(l => ({ value: l, label: `${l.toUpperCase()} · ${(counts[l] ?? 0).toLocaleString('tr-TR')}` })),
   ];
   const href = compactLogsHref({ service, search, lvl, rangeParam, env, lucene, cols });
@@ -255,20 +257,20 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
   return (
     <div className="cls" data-testid="compact-log-search">
       <div className="cls-bar">
-        <span className="cls-svc" title="Servis süzgeci sabit">service: <b>{service}</b></span>
+        <span className="cls-svc" title={t('logs.x.svcFixed', uiLang)}>service: <b>{service}</b></span>
         <LogQueryInput className="cls-q" value={draft} onChange={setDraft} onSubmit={() => applySearch(draft)}
           since={rangeToSince(range).since} fields={fieldsQ.data?.fields} fieldsTotal={fieldsQ.data?.total}
           history={historyTexts} lang={lucene ? 'lucene' : (q.data?.queryLang ?? 'kql')} forcedLucene={lucene}
           onToggleLang={() => setParam('llang', lucene ? null : 'lucene')}
-          placeholder='Ara… (KQL: level:error and message:"timeout")' />
-        <Button size="sm" onClick={() => applySearch(draft)}>Ara</Button>
+          placeholder={t('logs.x.searchPh', uiLang)} />
+        <Button size="sm" onClick={() => applySearch(draft)}>{t('logs.x.search', uiLang)}</Button>
         <Button variant="outline" size="sm" asChild>
-          <Link to={href} title="Aynı arama, seviye, pencere ve kolonlarla Log Search">Logs'ta aç →</Link>
+          <Link to={href} title={t('logs.x.openInTitle', uiLang)}>{t('logs.x.openIn', uiLang)}</Link>
         </Button>
         <LogsExplainControl ctx={explainCtx} surface="service-tab" scopes={['query', 'service']} />
       </div>
       <div className="cls-levels">
-        <SegmentedControl<'all' | LogLevelBand> aria-label="Log seviyesi" size="sm" value={lvl}
+        <SegmentedControl<'all' | LogLevelBand> aria-label={t('logs.x.level', uiLang)} size="sm" value={lvl}
           onChange={v => setParam('llvl', v === 'all' ? null : v)} options={lvlOptions} />
       </div>
       <div className="card cls-hist">
@@ -288,8 +290,8 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
           <div className="cls-main-h">
             <h3>Logs</h3>
             <span className="cls-sub">
-              {rows.length.toLocaleString('tr-TR')} satır{lvl !== 'all' ? ` · ${lvl}` : ''}
-              {total > logs.length && ` · pencerede ${total.toLocaleString('tr-TR')}${q.data?.totalIsLowerBound ? '+' : ''} satır, en yeni ${logs.length} gösteriliyor`}
+              {tf('logs.x.rowsN', uiLang, { n: rows.length.toLocaleString('tr-TR') })}{lvl !== 'all' ? ` · ${lvl}` : ''}
+              {total > logs.length && tf('logs.x.inWindow', uiLang, { total: `${total.toLocaleString('tr-TR')}${q.data?.totalIsLowerBound ? '+' : ''}`, shown: logs.length })}
             </span>
           </div>
           <LogTable logs={showRows ? rows : NO_LOGS} state={showRows ? undefined : state} columns={cols}
@@ -303,7 +305,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
             onContextOpen={openContext} />
           {showRows && (
             <Pager mode="cursor" count="skip" hasMore={!pagingDone} onMore={loadMore} loading={pagingBusy}
-              loaded={logs.length} moreLabel="200 satır daha"
+              loaded={logs.length} moreLabel={t('logs.x.more200', uiLang)}
               /* v0.10.2529 (operatör): düğme ortada; dibe gelince kendiliğinden yükler, 1000 satırdan sonra yalnız düğme. */
               autoLoad autoLoadUntil={1000} centered />
           )}

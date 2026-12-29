@@ -23,10 +23,11 @@ import { detailFields, plainLogSentence, severityLabel, severityStatus, technica
 import { fmtClock, isoStampLocal } from '@/lib/utils';
 import { getRaw, setRaw } from '@/lib/storage';
 import type { LogRow } from '@/lib/types';
+import { t, tf, useLang } from '@/lib/i18n';
 
 const TAB_KEY = 'logs.docTab'; // LogTable'ın doküman sekmesi hafızasıyla aynı anahtar
 type DocTab = 'table' | 'json';
-const TABS = [{ value: 'table' as const, label: 'Tablo' }, { value: 'json' as const, label: 'JSON' }];
+const TABS = [{ value: 'table' as const, label: 'logs.x.tabTable' }, { value: 'json' as const, label: 'JSON' }];
 const readTab = (): DocTab => (getRaw(TAB_KEY) === 'json' ? 'json' : 'table');
 
 export interface LogDetailSheetProps {
@@ -65,6 +66,7 @@ export function LogDetailSheet({
   row, onClose, fullDoc, columns = [], onFilter, onExclude, onToggleColumn, onPrev, onNext,
   onOpenTrace, permalink, actions, exception, context, resizeKey = 'logs.detailSheet.w',
 }: LogDetailSheetProps) {
+  const lang = useLang();
   const [tab, setTabState] = useState<DocTab>(readTab);
   const setTab = (t: DocTab) => { setTabState(t); setRaw(TAB_KEY, t); };
   const [needle, setNeedle] = useState('');
@@ -77,13 +79,13 @@ export function LogDetailSheet({
   const svc = row?.serviceName ?? '';
   return (
     <DetailSheet open={open} onOpenChange={o => { if (!o) onClose(); }} resizeKey={resizeKey} width={640}
-      ariaLabel="Log kaydı detayı"
-      title={`Log kaydı · ${clock}`}
+      ariaLabel={t('logs.x.detailAria', lang)}
+      title={tf('logs.x.recTitle', lang, { clock })}
       badges={row && (
         <span className="inline-flex items-center gap-1.5">
           <StatusBadge status={severityStatus(row.severity)} size="sm">{severityLabel(row)}</StatusBadge>
-          {onPrev && <Button variant="outline" size="icon-xs" aria-label="Önceki kayıt (k)" title="Önceki (k)" onClick={onPrev}><ChevronUp /></Button>}
-          {onNext && <Button variant="outline" size="icon-xs" aria-label="Sonraki kayıt (j)" title="Sonraki (j)" onClick={onNext}><ChevronDown /></Button>}
+          {onPrev && <Button variant="outline" size="icon-xs" aria-label={t('logs.x.prevRec', lang)} title={t('logs.x.prevK', lang)} onClick={onPrev}><ChevronUp /></Button>}
+          {onNext && <Button variant="outline" size="icon-xs" aria-label={t('logs.x.nextRec', lang)} title={t('logs.x.nextJ', lang)} onClick={onNext}><ChevronDown /></Button>}
         </span>
       )}>
       {row && (
@@ -93,28 +95,28 @@ export function LogDetailSheet({
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             {row.traceId && onOpenTrace && (
-              <Button size="sm" onClick={() => onOpenTrace(row.traceId)} title="Bu kaydın trace'i ve logları (t)">Trace + loglar (t)</Button>
+              <Button size="sm" onClick={() => onOpenTrace(row.traceId)} title={t('logs.x.traceTitle', lang)}>{t('logs.x.traceLogs', lang)}</Button>
             )}
             {svc && onFilter && (
-              <Button variant="outline" size="sm" onClick={() => onFilter('service.name', svc)} title={`service.name: ${svc} (f)`}>Bu servise filtrele (f)</Button>
+              <Button variant="outline" size="sm" onClick={() => onFilter('service.name', svc)} title={`service.name: ${svc} (f)`}>{t('logs.x.filterSvcF', lang)}</Button>
             )}
             {svc && onExclude && (
-              <Button variant="outline" size="sm" onClick={() => onExclude('service.name', svc)} title={`NOT service.name: ${svc} (e)`}>Hariç tut (e)</Button>
+              <Button variant="outline" size="sm" onClick={() => onExclude('service.name', svc)} title={`NOT service.name: ${svc} (e)`}>{t('logs.x.excludeE', lang)}</Button>
             )}
-            {permalink && <CopyButton value={permalink} title="Kalıcı doküman linkini kopyala (pencereden bağımsız çözülür)" />}
+            {permalink && <CopyButton value={permalink} title={t('logs.x.permalinkShort', lang)} />}
             {actions}
           </div>
-          {fullDoc === 'loading' && <p className="m-0 text-[length:var(--fs-xs)] text-(--text3)" role="status">Tam doküman yükleniyor… (liste yalnız görünen alanları okur)</p>}
-          {fullDoc === 'error' && <p className="m-0 text-[length:var(--fs-xs)] text-status-warn" role="status">Tam doküman okunamadı — yalnız listede yüklenen alanlar gösteriliyor.</p>}
+          {fullDoc === 'loading' && <p className="m-0 text-[length:var(--fs-xs)] text-(--text3)" role="status">{t('logs.x.fullLoading', lang)}</p>}
+          {fullDoc === 'error' && <p className="m-0 text-[length:var(--fs-xs)] text-status-warn" role="status">{t('logs.x.fullError', lang)}</p>}
 
           {exception}
 
-          <section aria-label="Alanlar" className="grid gap-2">
+          <section aria-label={t('logs.x.fieldsAria', lang)} className="grid gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="m-0 text-[length:var(--fs-sm)] font-semibold">Alanlar</h3>
-              <SegmentedControl size="sm" aria-label="Tablo / JSON" options={TABS} value={tab} onChange={setTab} />
+              <h3 className="m-0 text-[length:var(--fs-sm)] font-semibold">{t('logs.x.fieldsAria', lang)}</h3>
+              <SegmentedControl size="sm" aria-label={t('logs.x.tableJson', lang)} options={TABS.map(o => (o.value === 'table' ? { ...o, label: t(o.label, lang) } : o))} value={tab} onChange={setTab} />
               {tab === 'table' && (
-                <Input className="h-7 w-40 text-[length:var(--fs-sm)] bg-field dark:bg-field" placeholder="Alan süz…" aria-label="Alan süz"
+                <Input className="h-7 w-40 text-[length:var(--fs-sm)] bg-field dark:bg-field" placeholder={t('logs.x.fieldFilterPh', lang)} aria-label={t('logs.x.fieldFilter', lang)}
                   value={needle} onChange={e => setNeedle(e.target.value)} />
               )}
             </div>
@@ -126,22 +128,22 @@ export function LogDetailSheet({
                   {fields.map(f => (
                     <KeyValueRow key={f.key} k={f.key} v={f.value} mono={f.mono} actions={f.actionable ? (
                       <>
-                        {onFilter && <Button variant="ghost" size="icon-xs" aria-label={`Filtrele: ${f.key}: ${f.value}`} title="Filtrele" onClick={() => onFilter(f.key, f.value)}><Plus /></Button>}
-                        {onExclude && <Button variant="ghost" size="icon-xs" aria-label={`Hariç tut: ${f.key}: ${f.value}`} title="Hariç tut" onClick={() => onExclude(f.key, f.value)}><Minus /></Button>}
+                        {onFilter && <Button variant="ghost" size="icon-xs" aria-label={tf('logs.x.filterF', lang, { field: f.key, value: f.value })} title={t('logs.x.filter', lang)} onClick={() => onFilter(f.key, f.value)}><Plus /></Button>}
+                        {onExclude && <Button variant="ghost" size="icon-xs" aria-label={tf('logs.x.excludeF', lang, { field: f.key, value: f.value })} title={t('logs.x.exclude', lang)} onClick={() => onExclude(f.key, f.value)}><Minus /></Button>}
                         {onToggleColumn && f.key !== 'level' && (
                           <Button variant="ghost" size="icon-xs" aria-pressed={colSet.has(f.key)}
-                            aria-label={`${colSet.has(f.key) ? 'Kolonu kaldır' : 'Kolon ekle'}: ${f.key}`}
-                            title={colSet.has(f.key) ? 'Kolonu kaldır' : 'Kolon ekle'} onClick={() => onToggleColumn(f.key)}><Columns3 /></Button>
+                            aria-label={`${colSet.has(f.key) ? t('logs.x.colRemove', lang) : t('logs.x.colAdd', lang)}: ${f.key}`}
+                            title={colSet.has(f.key) ? t('logs.x.colRemove', lang) : t('logs.x.colAdd', lang)} onClick={() => onToggleColumn(f.key)}><Columns3 /></Button>
                         )}
                       </>
                     ) : undefined} />
                   ))}
                 </KeyValue>
-                {fields.length === 0 && needle && <p className="m-0 text-[length:var(--fs-xs)] text-(--text3)">"{needle}" ile eşleşen alan yok</p>}
+                {fields.length === 0 && needle && <p className="m-0 text-[length:var(--fs-xs)] text-(--text3)">{tf('logs.x.noFieldMatch', lang, { needle })}</p>}
               </>
             ) : (
               <div className="grid gap-1">
-                <div className="flex justify-end"><CopyButton value={json} title="JSON dokümanı kopyala" /></div>
+                <div className="flex justify-end"><CopyButton value={json} title={t('logs.x.copyJson', lang)} /></div>
                 <pre className="m-0 max-h-[60vh] overflow-auto rounded-sm border bg-(--bg2) p-2 font-mono text-[length:var(--fs-xs)] break-words whitespace-pre-wrap" data-testid="log-detail-json">{json}</pre>
               </div>
             )}
@@ -151,7 +153,7 @@ export function LogDetailSheet({
 
           {tech.length > 0 && (
             <details className="rounded-sm border px-2 py-1.5" data-testid="log-detail-tech">
-              <summary className="cursor-pointer text-[length:var(--fs-xs)] text-(--text2)">Teknik kanıt: kaynak öznitelikleri, indeks, doküman kimliği</summary>
+              <summary className="cursor-pointer text-[length:var(--fs-xs)] text-(--text2)">{t('logs.x.tech', lang)}</summary>
               <KeyValue labelWidth="wide" className="mt-2" items={tech.map(t => ({ id: t.key, k: t.key, v: t.value, mono: true }))} />
             </details>
           )}

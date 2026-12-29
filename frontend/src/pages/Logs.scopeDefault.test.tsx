@@ -116,7 +116,7 @@ describe('/logs varsayılan kapsam scope=mine (v0.10.1855)', () => {
     await mountLogs(`/logs?range=${RANGE}`);
     expect(urlParam('scope')).toBe('mine');
     expect(window.history.length).toBe(before);
-    expect(q('[data-testid="logs-scope-chip"]')!.textContent).toContain('Servislerim (2)');
+    expect(q('[data-testid="logs-scope-chip"]')!.textContent).toContain('My services (2)');
     expect(m.logsCalls.length).toBe(1);
     expect(m.logsCalls.every(c => c.scope === 'mine' && c.team === undefined)).toBe(true);
     expect(m.tsCalls.length).toBeGreaterThan(0);
@@ -152,7 +152,7 @@ describe('/logs varsayılan kapsam scope=mine (v0.10.1855)', () => {
     expect(q('[data-testid="logs-need-service"]')).toBeNull();
     const note = q('[data-testid="logs-scope-fallback"]');
     expect(note).not.toBeNull();
-    expect(note!.textContent).toContain('Tüm servislerde aranıyor');
+    expect(note!.textContent).toContain('Searching all services');
     expect(note!.textContent).toContain('takım tanımlı değil');
   });
 
@@ -177,13 +177,13 @@ describe('/logs varsayılan kapsam scope=mine (v0.10.1855)', () => {
     await settle();
     expect(urlParam('scope')).toBe('all');
     expect(m.logsCalls.at(-1)!.scope).toBeUndefined();
-    expect(q('[data-testid="logs-scope-chip"]')!.textContent).toContain('tüm servisler');
+    expect(q('[data-testid="logs-scope-chip"]')!.textContent).toContain('all services');
     await act(async () => { (q('[data-testid="logs-scope-mine"]') as HTMLButtonElement).click(); });
     await settle();
     expect(urlParam('scope')).toBe('mine');
     // Kapsamlı yanıt zaten önbellekte (aynı anahtar) — yeni kapsamsız istek yok.
     expect(m.logsCalls.filter(c => c.scope === undefined)).toHaveLength(1);
-    expect(q('[data-testid="logs-scope-chip"]')!.textContent).toContain('Servislerim (2)');
+    expect(q('[data-testid="logs-scope-chip"]')!.textContent).toContain('My services (2)');
   });
 
   it('seçici: Servislerim önde, satır sonunda sağlık (yeni istek yok)', async () => {

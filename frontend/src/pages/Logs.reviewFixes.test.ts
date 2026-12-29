@@ -17,7 +17,8 @@ describe('log-search slice 1 review fixes (v0.10.420)', () => {
   });
   it('canlı kuyruk bekleme boş durumu', () => {
     // v0.10.967 — tablo standardı T12: boş durum tablonun içinde (logsState).
-    expect(src).toContain("message: 'Canlı kuyruk açık — yeni satır bekleniyor.");
+    expect(src).toContain("message: t('logs.x.liveWait', uiLang)");
+    expect(readFileSync(resolve(__dirname, '../lib/i18n.tr.ts'), 'utf8')).toContain('Canlı kuyruk açık — yeni satır bekleniyor.');
   });
   it('statik sorgu canlıyken kapalı', () => {
     // v0.10.1477 — takım kararı beklenirken de kapalı; v0.10.1499 — desen görünümünde de.

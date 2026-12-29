@@ -5,12 +5,14 @@
 import { Badge } from '@/components/shadcn/badge';
 import type { MxKind } from '@/lib/metricsExplorer/model';
 import { KIND_LABEL } from './labels';
+import { t, useLang } from '@/lib/i18n';
 
 export function KindBadge({ kind, estimated }: { kind: MxKind; estimated?: boolean }) {
+  const lang = useLang();
   return (
     <Badge variant="secondary" className="font-sans font-normal"
-      title={estimated ? 'Tür ad son ekinden tahmin edildi' : undefined}>
-      {KIND_LABEL[kind]}{estimated ? ' · tahmini' : ''}
+      title={estimated ? t('mx.x.kindGuessed', lang) : undefined}>
+      {KIND_LABEL[kind]}{estimated ? t('mx.x.estimated', lang) : ''}
     </Badge>
   );
 }

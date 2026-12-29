@@ -15,14 +15,16 @@ import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import { api } from '@/lib/api';
 import { nlSeverityLabel } from '@/lib/logsNLQuery';
 import type { LogsNLQueryResponse } from '@/lib/types';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export function LogsNLToggle({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {
+  const lang = useLang();
   const enabled = useCopilotEnabled();
   if (enabled !== true) return null;
   return (
     <Toggle variant="outline" size="sm" pressed={open} onPressedChange={onOpenChange} className="px-3"
-      data-testid="logs-nl-toggle" title="Ne aradığını cümleyle yaz; CoSRE KQL sorgusu önerir. Sorgu sen Search’e basmadan çalışmaz.">
-      <IconSparkles /> Doğal dille
+      data-testid="logs-nl-toggle" title={t('logs.x.nl.title', lang)}>
+      <IconSparkles /> {t('logs.x.nl.toggle', lang)}
     </Toggle>
   );
 }
@@ -37,6 +39,7 @@ export interface LogsNLQueryRowProps {
 type St = { status: 'idle' } | { status: 'loading' } | { status: 'error'; message: string } | { status: 'done'; res: LogsNLQueryResponse };
 
 export function LogsNLQueryRow({ fields, onUse, onClose }: LogsNLQueryRowProps) {
+  const lang = useLang();
   const [text, setText] = useState('');
   const [st, setSt] = useState<St>({ status: 'idle' });
   const [used, setUsed] = useState(false);
@@ -59,28 +62,28 @@ export function LogsNLQueryRow({ fields, onUse, onClose }: LogsNLQueryRowProps) 
   const res = st.status === 'done' ? st.res : null;
   const sev = res ? nlSeverityLabel(res.severityMin) : '';
   return (
-    <section aria-label="Doğal dille sorgu" className="grid gap-2 rounded-md border bg-(--bg2) px-3 py-2.5" data-testid="logs-nl-row">
+    <section aria-label={t('logs.x.nl.aria', lang)} className="grid gap-2 rounded-md border bg-(--bg2) px-3 py-2.5" data-testid="logs-nl-row">
       <div className="flex flex-wrap items-center gap-2">
         <Input className="h-8 min-w-[18rem] flex-1 bg-field dark:bg-field" value={text} onChange={e => setText(e.target.value)} maxLength={1024}
-          aria-label="Ne arıyorsun?" placeholder="Ne arıyorsun? ör. son 1 saatte orders-api zaman aşımı hataları"
+          aria-label={t('logs.x.nl.what', lang)} placeholder={t('logs.x.nl.ph', lang)}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); run(); } }} />
-        <Button variant="secondary" size="sm" onClick={run} disabled={!text.trim() || st.status === 'loading'}>Sorgu öner</Button>
-        <Button variant="ghost" size="sm" onClick={onClose}>Kapat</Button>
+        <Button variant="secondary" size="sm" onClick={run} disabled={!text.trim() || st.status === 'loading'}>{t('logs.x.nl.suggest', lang)}</Button>
+        <Button variant="ghost" size="sm" onClick={onClose}>{t('logs.x.nl.close', lang)}</Button>
       </div>
-      {st.status === 'loading' && <Spinner label="CoSRE sorguyu yazıyor…" />}
+      {st.status === 'loading' && <Spinner label={t('logs.x.nl.writing', lang)} />}
       {st.status === 'error' && <p className="m-0 text-[length:var(--fs-xs)] text-status-critical" role="alert">{st.message}</p>}
       {res && (
         <div className="grid gap-1.5" data-testid="logs-nl-result">
           {res.query && <code className="block rounded-sm border bg-(--bg1) px-2 py-1 font-mono text-[length:var(--fs-xs)] break-all">{res.query}</code>}
           <p className="m-0 text-[length:var(--fs-xs)] text-(--text2)">
-            {[res.explain, sev && `seviye ≥ ${sev}`, res.range && `önerilen aralık: son ${res.range} (zaman seçiciden değiştir)`].filter(Boolean).join(' · ')}
+            {[res.explain, sev && tf('logs.x.nl.sev', lang, { sev }), res.range && tf('logs.x.nl.range', lang, { range: res.range })].filter(Boolean).join(' · ')}
           </p>
-          {!res.valid && <p className="m-0 text-[length:var(--fs-xs)] text-status-warn" role="status">{res.error || 'Sorgu kullanılamaz.'}</p>}
+          {!res.valid && <p className="m-0 text-[length:var(--fs-xs)] text-status-warn" role="status">{res.error || t('logs.x.nl.unusable', lang)}</p>}
           {res.valid && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => { onUse(res.query, res.severityMin); setUsed(true); }}>Sorgu kutusuna koy</Button>
+              <Button variant="outline" size="sm" onClick={() => { onUse(res.query, res.severityMin); setUsed(true); }}>{t('logs.x.nl.use', lang)}</Button>
               <span className="text-[length:var(--fs-xs)] text-(--text3)" role="status">
-                {used ? 'Kutuya kondu — çalıştırmak için Search’e bas.' : 'Sorgu çalıştırılmadı.'}
+                {used ? t('logs.x.nl.used', lang) : t('logs.x.nl.notRun', lang)}
               </span>
             </div>
           )}

@@ -20,7 +20,7 @@ import { AIExplainButton } from './ai/AIExplainButton';
 import { ExceptionBadge, StackBlock } from '@/components/coremetry/logs/StackBlock'; // v0.10.1882
 import { exceptionStackText } from '@/lib/logException';
 import { IconSparkles } from './icons';
-import { useT } from '@/lib/i18n'; // v0.10.1338
+import { useT, useLang, t, tf } from '@/lib/i18n'; // v0.10.1338
 import { getRaw, setRaw } from '@/lib/storage'; // v0.10.1502 — doc viewer sekme hafızası
 import { Button, IconButton } from '@/components/ui';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
@@ -362,6 +362,7 @@ export function LogTable({
       if (next.join('\x1f') !== colKey) onReorderColumns(next);
     },
   } : undefined), [onReorderColumns, colKey]);
+  const lang = useLang();
   const dt = useDataTable<LogRow>({ storageKey: 'logs', columns: dtColumns, rows: logs, reorderable: !!onReorderColumns, columnModel });
   // colSpan for the expanded row: Time + (dynamics incl. Message) (+ Trace).
   const cols = 1 + colIds.length + (hideTraceColumn ? 0 : 1);
@@ -382,7 +383,7 @@ export function LogTable({
     const timeDefault = c.id === 'time' && sort.keys.length === 0;
     const badge = timeDefault ? (sort.timeAsc ? '↑' : '↓') : logsSortBadge(sort.keys, c.id);
     const aria = timeDefault
-      ? `${c.label} — ${sort.timeAsc ? 'eskiden yeniye' : 'yeniden eskiye'}. Tıkla: yönü çevir; Shift+tık: ek sıralama anahtarı`
+      ? tf('logs.x.sortAria', lang, { label: c.label, dir: t(sort.timeAsc ? 'logs.x.sortOld' : 'logs.x.sortNew', lang) })
       : logsSortAriaLabel(sort.keys, c.id, c.label);
     return (
       <Button variant="ghost" size="xs" className="lt-sort" aria-label={aria} title={aria} data-col={c.id}
@@ -521,6 +522,7 @@ function LogRow({
   // v0.10.1830 — 1 tek satır (+ title), 2/3 kırpma, 'auto' tam sarma.
   rowLines: LogsLines;
 }) {
+  const lang = useLang();
   const wrap = rowLines !== 1;
   const clamp = rowLines === 2 || rowLines === 3;
   // v0.10.1882 — satır içi katlı stack (yalnız `exceptions` açıkken).
@@ -619,7 +621,7 @@ function LogRow({
                     bir DB satırı" der. */}
                 {l.origin === 'oracle' && (
                   <span className="badge b-info" style={{ marginRight: 6, fontSize: 9 }}
-                        title="Oracle hata tablosundan (ERROR_LOG) alınan satır — uygulama logu değil">
+                        title={t('logs.x.oracleRow', lang)}>
                     oracle
                   </span>
                 )}
@@ -632,7 +634,7 @@ function LogRow({
                   <span className="lt-ex-stack">
                     <Button variant="ghost" size="xs" aria-expanded={stackOpen}
                       onClick={e => { e.stopPropagation(); setStackOpen(o => !o); }}>
-                      {stackOpen ? '▾ stack' : `▸ ${ex.frames} çerçeve (${ex.appFrames} uygulama) — aç/kapat`}
+                      {stackOpen ? '▾ stack' : `▸ ${tf('logs.x.frames', lang, { frames: ex.frames, app: ex.appFrames })}`}
                     </Button>
                     {stackOpen && <StackBlock stack={exceptionStackText(l, ex)} appLines={ex.appLines} stopPropagation />}
                   </span>
@@ -746,7 +748,7 @@ function LogRow({
                 and ±50-context actions sit right of the tab strip
                 so they're reachable from either tab. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-              <TabStrip ariaLabel="Log kaydı görünümü" value={docTab} onChange={setDocTab} stopPropagation
+              <TabStrip ariaLabel={t('logs.x.recordView', lang)} value={docTab} onChange={setDocTab} stopPropagation
                 tabs={[{ key: 'table', label: 'Table' }, { key: 'json', label: 'JSON' }]} />
               <div style={{ flex: 1 }} />
               {/* span-event / Oracle satırı logstore'da yok → çevresi okunamaz, düğme yok. */}
@@ -761,7 +763,7 @@ function LogRow({
                   /logs geçirir; ts+id çifti mevcut context ucuyla çözülür. */}
               {permalink && (
                 <CopyButton value={permalink(l)}
-                  title="Kalıcı doküman linkini kopyala (ts+id — pencereden bağımsız çözülür)" />
+                  title={t('logs.x.permalink', lang)} />
               )}
               {extraExpanded && extraExpanded(l)}
             </div>

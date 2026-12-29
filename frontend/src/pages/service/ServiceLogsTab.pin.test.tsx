@@ -194,7 +194,7 @@ describe('servis Logs sekmesi — kompakt Log Search ES bütçesi (v0.10.1900)',
     try { localStorage.clear(); } catch { /* özel pencere */ }
     await mountTab();
     expect(m.other).not.toContain('logsFields');
-    const rail = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Alanlar'));
+    const rail = [...host!.querySelectorAll('button')].find(b => b.textContent?.includes('Fields'));
     await click(rail);
     expect(m.other.filter(k => k === 'logsFields')).toHaveLength(1);
   });
@@ -205,10 +205,10 @@ describe('servis Logs sekmesi — kompakt Log Search ES bütçesi (v0.10.1900)',
     await act(async () => { setter.call(input, 'timeout'); input.dispatchEvent(new Event('input', { bubbles: true })); });
     await settle();
     expect(m.logsCalls).toHaveLength(1);
-    await click([...host!.querySelectorAll('button')].find(b => b.textContent === 'Ara'));
+    await click([...host!.querySelectorAll('button')].find(b => b.textContent === 'Search'));
     expect(m.logsCalls).toHaveLength(2);
     expect(m.logsCalls[1]).toMatchObject({ service: 'orders-api', search: 'timeout', limit: 200 });
-    const link = [...host!.querySelectorAll('a')].find(a => a.textContent?.includes("Logs'ta aç"))!;
+    const link = [...host!.querySelectorAll('a')].find(a => a.textContent?.includes('Open in Logs'))!;
     const p = new URLSearchParams(link.getAttribute('href')!.split('?')[1]);
     expect(p.get('service')).toBe('orders-api');
     expect(p.get('q')).toBe('timeout');

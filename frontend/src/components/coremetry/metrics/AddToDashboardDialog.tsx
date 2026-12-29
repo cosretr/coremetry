@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import type { DashboardSummary, Panel } from '@/lib/types';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export interface AddToDashboardDialogProps {
   open: boolean;
@@ -21,6 +22,7 @@ export interface AddToDashboardDialogProps {
 }
 
 export function AddToDashboardDialog({ open, onOpenChange, buildPanels }: AddToDashboardDialogProps) {
+  const lang = useLang();
   const navigate = useNavigate();
   const [list, setList] = useState<DashboardSummary[] | null>(null);
   const [target, setTarget] = useState('new');
@@ -36,12 +38,12 @@ export function AddToDashboardDialog({ open, onOpenChange, buildPanels }: AddToD
 
   const save = async () => {
     const panels = buildPanels();
-    if (!panels.length) { toast.error('Eklenecek sorgu yok: en az bir görünür sorgu kurun.'); return; }
+    if (!panels.length) { toast.error(t('mx.x.nothingToAdd', lang)); return; }
     setSaving(true);
     try {
       let id: string;
       if (target === 'new') {
-        id = (await api.createDashboard({ name: name.trim() || 'Yeni pano', description: '', panels, variables: [] })).id;
+        id = (await api.createDashboard({ name: name.trim() || t('mx.x.newDash', lang), description: '', panels, variables: [] })).id;
       } else {
         const d = await api.getDashboard(target);
         await api.updateDashboard(target, { name: d.name, description: d.description, panels: [...(d.panels ?? []), ...panels], variables: d.variables ?? [], tags: d.tags });
@@ -62,26 +64,26 @@ export function AddToDashboardDialog({ open, onOpenChange, buildPanels }: AddToD
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add to dashboard</DialogTitle>
-          <DialogDescription>Görünür her sorgu bir panel olur; panel çalışan MetricsQL'i taşır.</DialogDescription>
+          <DialogDescription>{t('mx.x.addDesc', lang)}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm">
-            Pano
-            <NativeSelect value={target} onChange={e => setTarget(e.target.value)} disabled={list === null} aria-label="Hedef pano" className="w-full bg-field dark:bg-field">
-              <NativeSelectOption value="new">+ Yeni pano</NativeSelectOption>
+            {t('mx.x.dash', lang)}
+            <NativeSelect value={target} onChange={e => setTarget(e.target.value)} disabled={list === null} aria-label={t('mx.x.targetDash', lang)} className="w-full bg-field dark:bg-field">
+              <NativeSelectOption value="new">{t('mx.x.plusDash', lang)}</NativeSelectOption>
               {(list ?? []).map(d => <NativeSelectOption key={d.id} value={d.id}>{d.name}</NativeSelectOption>)}
             </NativeSelect>
           </label>
           {target === 'new' && (
             <label className="flex flex-col gap-1 text-sm">
-              Yeni panonun adı
-              <Input className="bg-field dark:bg-field" value={name} onChange={e => setName(e.target.value)} placeholder="Yeni pano" aria-label="Yeni panonun adı" />
+              {t('mx.x.newDashName', lang)}
+              <Input className="bg-field dark:bg-field" value={name} onChange={e => setName(e.target.value)} placeholder={t('mx.x.newDash', lang)} aria-label={t('mx.x.newDashName', lang)} />
             </label>
           )}
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Vazgeç</Button>
-          <Button type="button" onClick={() => { void save(); }} loading={saving} disabled={list === null}>Ekle</Button>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t('mx.x.cancel', lang)}</Button>
+          <Button type="button" onClick={() => { void save(); }} loading={saving} disabled={list === null}>{t('mx.x.add', lang)}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

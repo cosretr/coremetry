@@ -35,10 +35,10 @@ describe('Explore metrik satırı → ortak QueryRow', () => {
     const row = document.querySelector('[data-testid="query-row-A"]')!;
     expect(row).not.toBeNull();
     expect(row.textContent).toContain('service.name = orders-api');
-    expect(document.querySelector('[aria-label^="Toplama:"]')).toBeNull();
+    expect(document.querySelector('[aria-label^="Aggregation:"]')).toBeNull();
     expect(row.textContent).toMatch(/sum(Split by|Kırılım)/);
     expect(document.querySelector('select[aria-label="Source"]')).not.toBeNull();
-    act(() => document.querySelector<HTMLElement>('[aria-label="A sorgusunu grafikte gizle"]')!.click());
+    act(() => document.querySelector<HTMLElement>('[aria-label="Hide query A on the chart"]')!.click());
     expect(last).toEqual({ ...q, enabled: false });
   });
 });
