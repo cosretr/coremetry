@@ -55,11 +55,7 @@ func (r *record) written() bool { return r != nil && r.Change != nil }
 
 func (r *record) value(name string) string {
 	if r.written() {
-		for _, v := range r.Change.Vars {
-			if v.Name == name {
-				return v.Value
-			}
-		}
+		return r.Change.value(name)
 	}
 	return ""
 }

@@ -24,6 +24,7 @@ type Facts struct {
 	Admin          bool   // may this process change services?
 	ServiceAccount string // of the installed agent, "" = not installed (yet)
 	Boot           time.Time
+	NetRelease     uint32 // .NET Framework 4 "Release", 0 = none
 	// Machine — the variables of the whole server that matter here, see
 	// ofServer. A service has them too, unless it says otherwise.
 	Machine []Var
@@ -49,6 +50,7 @@ type Service struct {
 	// Settings — the Java options a Procrun service (Tomcat) has in the registry.
 	Settings []string
 	Java     []JVM
+	Net      []NetProcess
 	Err      string // its processes cannot be read
 }
 

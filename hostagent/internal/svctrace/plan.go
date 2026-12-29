@@ -40,6 +40,8 @@ type world struct {
 	events []Event
 	blind  bool // the event log cannot be read: no safety net
 	packs  map[Kind]pack
+	// files looks at a .NET program and at what our package has against it.
+	files func(exe string) (tracing.AppFiles, tracing.Libs, error)
 }
 
 // pack is what one language's agent is on this server.
@@ -84,8 +86,9 @@ const (
 	codeForeign = "başka-izleme"
 	codeUnknown = "niyet-bilinmiyor"
 	codeFile    = "paket"
-	codeNoJava  = "java-değil"
-	codeKind    = "tür"
+	// codeNoRuntime — the name is from when there was only Java.
+	codeNoRuntime = "java-değil"
+	codeKind      = "tür"
 )
 
 func (w world) decide(s Service, r *record) decision {
@@ -146,7 +149,7 @@ func (w world) decide(s Service, r *record) decision {
 		d.why = Reason{Code: "biçim", Text: err.Error()}
 		return d
 	}
-	d.notes = notes
+	d.notes = append(notes, l.notes(w, s)...)
 	if !r.written() || !alike(l, d.change.After, s.Env, d.change) {
 		if d.why = l.fits(w, s, d.change); d.why.None() {
 			d.step = write
@@ -202,9 +205,11 @@ func (w world) stranger(l language, s Service, entries []string) Reason {
 	case !s.Single:
 		return Reason{Code: "ortak-süreç", Text: "servis sürecini başka servislerle paylaşıyor"}
 	case s.PID == 0 || s.State != Running:
-		return Reason{Code: "çalışmıyor", Text: "servis çalışmıyor; Java olup olmadığı ve başka bir izleme aracı taşıyıp taşımadığı çalışırken görülür"}
+		return Reason{Code: "çalışmıyor", Text: "servis çalışmıyor; Java mı .NET mi olduğu ve başka bir izleme aracı taşıyıp taşımadığı çalışırken görülür"}
 	case s.Err != "":
 		return Reason{Code: "süreç-okunamadı", Text: "servisin süreci okunamıyor: " + s.Err}
+	case len(runningIn(s)) > 1:
+		return Reason{Code: "iki-dil", Text: "serviste hem Java hem .NET Framework süreci var; hangisinin izleneceği belli değil"}
 	}
 	return l.refuses(w, s, entries)
 }

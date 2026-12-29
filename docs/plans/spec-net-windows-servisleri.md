@@ -1,6 +1,7 @@
 # Windows servisi olarak çalışan .NET uygulamalarını izleme (IIS dışı)
 
-Durum: öneri, 2026-12-29, taban v1.0.9. Yalnız belge; kod yazılmadı, hiçbir şey Windows'ta denenmedi.
+Durum: dilim 1 ve 2 (.NET Framework) yazıldı, Windows'ta henüz denenmedi (CI işi `hostagent-windows-net`). Dilim 3 (.NET 10+) yapılmadı.
+Aşağısı 2026-12-29 önerisidir, taban v1.0.9.
 Kısaltmalar: `H/` = `hostagent/internal/`, `C/` = `hostagent/cmd/coremetry-agent/`. "Framework" = .NET Framework, ".NET" = .NET (Core).
 
 ## 1. Özet

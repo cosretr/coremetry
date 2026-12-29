@@ -89,13 +89,23 @@ func (other) processes(s Service, _ *Change) (out []running) {
 func (o other) runs(_ world, s Service) bool {
 	return slices.ContainsFunc(o.processes(s, nil), func(p running) bool { return p.ours })
 }
+func (other) knows(Service) bool                      { return false }
+func (other) notes(world, Service) []string           { return nil }
 func (other) foreign(world, Service) string           { return "" }
 func (other) refuses(world, Service, []string) Reason { return Reason{} }
 func (other) fits(world, Service, Change) Reason      { return Reason{} }
 
+// notOther is Java beside it.
+type notOther struct{ java }
+
+func (notOther) processes(s Service, c *Change) []running {
+	s.Java = slices.DeleteFunc(slices.Clone(s.Java), func(j JVM) bool { return j.Version == "other" })
+	return java{}.processes(s, c)
+}
+
 func withOther(t *testing.T) {
 	was := languages
-	languages = []language{other{}, java{}}
+	languages = []language{other{}, notOther{}}
 	t.Cleanup(func() { languages = was })
 }
 
@@ -204,7 +214,7 @@ func TestUnknownKind(t *testing.T) {
 }
 
 func TestOfServer(t *testing.T) {
-	for name, want := range map[string]bool{"Java_Tool_Options": true, "otel_service_name": true, "OTEL": false, "PATH": false, "COR_PROFILER": false} {
+	for name, want := range map[string]bool{"Java_Tool_Options": true, "otel_service_name": true, "OTEL": false, "PATH": false, "Cor_Profiler": true, "CORECLR_ENABLE_PROFILING": true, "DOTNET_STARTUP_HOOKS": true, "DOTNET_ROOT": false} {
 		if ofServer(name) != want {
 			t.Error(name)
 		}

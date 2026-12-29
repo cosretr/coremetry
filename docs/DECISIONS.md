@@ -19519,3 +19519,16 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   Linux ve karışık servislerde sekme değişmez. "Cluster'lar" bölümü bu düzende yoktur.
 - Site ve .NET grafikleri sunucuya süzülemez (veri sunucu taşımıyor); sunucu seçilince bölüm bunu yazar.
 - MCP: eski SSE adresi birden çok pod'da da çalışır, yanıt Redis ile akışın pod'una gider. Önerilen adres `/api/mcp` kalır.
+
+## 2026-12-29 — Windows ajanı: .NET Framework servisleri (IIS dışı)
+- **Operatör:** sunuculardaki servisler .NET Framework 4.7, 4.8 ve üstü; önce Framework. .NET 6, 8, 9 "izlenemez" görünür, .NET 10+ ayrı dilim.
+- **Java ile aynı motor** (`hostagent/internal/svctrace`): yalnız adı yazılan servis, yalnız kendi `Environment` değeri, yeniden başlatma yok, ilk
+  açılışta tek hatada geri alma, bayt bayt eski hâl. `install` servis sormaz.
+- **GAC'a yazılmaz.** Dayanak: IIS'te paket GAC'sız da trace gönderdi (`docs/agent/iis-tracing-plan.md`). Serviste ölçülmedi; CI işi
+  `hostagent-windows-net` gelen WCF, giden HTTP ve SQL metniyle ölçer. Biri gelmezse iş kırılır ve karar yeniden açılır.
+- **Başkasının profiler'ına dokunulmaz:** serviste ya da sunucuda `COR_…`, `CORECLR_…`, `DOTNET_STARTUP_HOOKS` varsa yazılmaz, nedeni listede.
+- Uygulama denetimi IIS'tekiyle aynı kurallar, `<program>.exe.config` ve programın klasörüyle (`probing privatePath` dahil).
+- **SQL metni açık** (IIS ile aynı); `powershell.exe` ve `pwsh.exe` alt süreçleri hariç.
+- **Java ile .NET Framework aynı servisteyse** yeni izleme açılmaz; önceden izlenen Java servisi olduğu gibi kalır. WinSW kendisi .NET olduğu için
+  sayılmaz (program kimliğinden tanınır).
+- Yükseltme: listede zaten yazılı .NET Framework servisi izlemeye alınır (sürüm notuna yazılmalı). Eski ajana dönmeden önce `disable` gerekir.

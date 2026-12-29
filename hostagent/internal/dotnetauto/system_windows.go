@@ -18,10 +18,14 @@ import (
 
 	"github.com/cilcenk/coremetry/hostagent/internal/hardening"
 	"github.com/cilcenk/coremetry/hostagent/internal/netasm"
+	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
 func windowsSystem() system {
 	return system{trusted: hardening.OnlyAdmins, protect: protect, own: hardening.Own, cached: cached,
+		lock: func(ctx context.Context, dir string) (func(), error) {
+			return tracing.TakeLock(ctx, filepath.Join(dir, lockFile))
+		},
 		register: func(ctx context.Context, home string, dlls []string) error {
 			return cacheScript(ctx, registerScript, home, dlls)
 		},
@@ -29,6 +33,9 @@ func windowsSystem() system {
 			return cacheScript(ctx, unregisterScript, home, dlls)
 		}}
 }
+
+// lockFile lies in the install folder, which only administrators can write.
+const lockFile = "dotnet.lock"
 
 func protect(dir string) error { return hardening.Apply(dir, hardening.InstallDirACEs()) }
 

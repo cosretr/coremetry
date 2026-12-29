@@ -403,7 +403,7 @@ listede kalır.
 - *Event Log:* 102 uygulandı / kapatıldı, 121 uygulanamadı.
 - *Kabul ediliyor, bu sürümde etkisiz:* `exclude` ve `service_names` içindeki `proc:` girdileri. Reddedilmez, sağlıktaki
   `remote-config` bileşeninde bildirilir. `iis:` ve `svc:` girdileri ile `instrumentation: off` IIS havuzlarında (`iis-tracing-plan.md`)
-  ve Java servislerinde (`windows-agent-java-izleme.md`) uygulanır.
+  ve Java ile .NET Framework servislerinde (`windows-agent-java-izleme.md`, `windows-agent-net-servis-izleme.md`) uygulanır.
 - *Bilinen sınır:* HTTPS poll'da duran ajan sunucuda en çok ~6,5 dk "bağlı" görünür (düz HTTP'de veda mesajı yok).
 - *Yapılmadı:* K7 paket yükseltme, restart komutu, süreç envanteri (sunucu belgesi açık kararları S5, S7).
 

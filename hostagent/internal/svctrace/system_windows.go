@@ -65,6 +65,9 @@ func (s *server) Facts() (f Facts, err error) {
 	if f.ServiceAccount, err = tracing.AgentAccount(); err != nil {
 		return f, err
 	}
+	if f.NetRelease, err = tracing.NetRelease(); err != nil {
+		return f, fmt.Errorf(".NET Framework version: %w", err)
+	}
 	f.Boot = time.Now().Add(-windows.DurationSinceBoot())
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`, registry.QUERY_VALUE|registry.WOW64_64KEY)
 	if err != nil {
@@ -99,6 +102,10 @@ func (s *server) Services(ctx context.Context, names []string, others bool) ([]S
 	if err != nil {
 		return nil, fmt.Errorf("processes: %w", err)
 	}
+	release, err := tracing.NetRelease()
+	if err != nil {
+		return nil, fmt.Errorf(".NET Framework version: %w", err)
+	}
 	var out []Service
 	for _, n := range names {
 		x, ok, err := s.service(m, n)
@@ -106,7 +113,7 @@ func (s *server) Services(ctx context.Context, names []string, others bool) ([]S
 			return nil, err
 		}
 		if ok {
-			x.look(procs)
+			x.look(procs, release)
 			out = append(out, x)
 		}
 	}
@@ -126,7 +133,7 @@ func (s *server) Services(ctx context.Context, names []string, others bool) ([]S
 		}
 		// What cannot be read is not shown: nobody has asked for it.
 		if x, ok, err := s.service(m, n); err == nil && ok && x.Single && x.PID != 0 {
-			if x.look(procs); known(x) {
+			if x.look(procs, release); known(x) {
 				out = append(out, x)
 			}
 		}
@@ -136,7 +143,7 @@ func (s *server) Services(ctx context.Context, names []string, others bool) ([]S
 
 // known — does a language know a process of the service?
 func known(s Service) bool {
-	return slices.ContainsFunc(languages, func(l language) bool { return len(l.processes(s, nil)) > 0 })
+	return slices.ContainsFunc(languages, func(l language) bool { return l.knows(s) })
 }
 
 // service reads one with the least rights; false = there is none.
@@ -348,10 +355,16 @@ func snapshot() (processes, error) {
 }
 
 // look reads the process of the service and all below it.
-func (x *Service) look(procs processes) {
+func (x *Service) look(procs processes, release uint32) {
 	if x.PID == 0 {
 		return
 	}
+	netErr := ""
+	defer func() {
+		if len(x.Java) == 0 { // a .NET helper is no reason against tracing a Java
+			x.Err = cmp.Or(x.Err, netErr)
+		}
+	}()
 	first, err := tracing.ReadProcess(x.PID)
 	x.Started = first.Started
 	if err != nil {
@@ -366,6 +379,7 @@ func (x *Service) look(procs processes) {
 	}
 	seen := map[uint32]bool{x.PID: true}
 	x.add(x.PID, first)
+	netErr = x.addNet(x.PID, first, release)
 	for queue := []node{{x.PID, first.Started}}; len(queue) > 0; queue = queue[1:] {
 		for _, pid := range procs[queue[0].pid] {
 			if seen[pid] {
@@ -381,6 +395,7 @@ func (x *Service) look(procs processes) {
 				x.Err = cmp.Or(x.Err, fmt.Sprintf("%s: %v", name, err))
 			}
 			x.add(pid, p)
+			netErr = cmp.Or(netErr, x.addNet(pid, p, release))
 		}
 	}
 }

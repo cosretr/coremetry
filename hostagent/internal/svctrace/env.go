@@ -118,6 +118,15 @@ type Change struct {
 	Base string `json:"base,omitempty"`
 }
 
+func (c Change) value(name string) string {
+	for _, v := range c.Vars {
+		if v.Name == name {
+			return v.Value
+		}
+	}
+	return ""
+}
+
 // nothing — c takes everything back, see record.Next.
 func (c Change) nothing() bool { return c.Option == "" && len(c.Vars) == 0 }
 

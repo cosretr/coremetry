@@ -32,10 +32,10 @@ func (f *fakeServices) TakeBackAll(context.Context) ([]string, []svctrace.Left, 
 
 func someServices() *fakeServices {
 	return &fakeServices{rep: svctrace.Report{Missing: []string{"Gone"}, Services: []svctrace.Status{
-		{Name: "Orders Api", Service: "orders-api", Selected: true, Written: true, Run: svctrace.Running, Java: "17.0.9", State: tracing.Active},
+		{Name: "Orders Api", Service: "orders-api", Selected: true, Written: true, Run: svctrace.Running, Runtime: "Java 17.0.9", State: tracing.Active},
 		{Name: "Shop", Service: "shop", Selected: true, Run: svctrace.Stopped, State: tracing.TakenBack, Reason: svctrace.Reason{Code: "c", Text: "hata verdi"}},
-		{Name: "Tomcat10", Service: "web01-tomcat10", Run: svctrace.Running, Java: "21.0.5", State: tracing.NotTraced},
-		{Name: "Old", Service: "old", Run: svctrace.Running, Java: "1.7.0", State: tracing.Blocked, Reason: svctrace.Reason{Code: "s", Text: "Java 1.7.0"}},
+		{Name: "Billing", Service: "billing", Run: svctrace.Running, Runtime: ".NET Framework 4.8", State: tracing.NotTraced},
+		{Name: "Old", Service: "old", Run: svctrace.Running, Runtime: "Java 1.7.0", State: tracing.Blocked, Reason: svctrace.Reason{Code: "s", Text: "Java 1.7.0"}},
 	}}}
 }
 
@@ -45,9 +45,9 @@ func TestListServices(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"  Orders Api  çalışıyor  17.0.9  orders-api          aktif\n",
-		"  Tomcat10    çalışıyor  21.0.5  web01-tomcat10      seçilmedi\n",
-		"  Old         çalışıyor  1.7.0   -                   seçilmedi, izlenemez: Java 1.7.0\n",
+		"  Orders Api  çalışıyor  Java 17.0.9         orders-api          aktif\n",
+		"  Billing     çalışıyor  .NET Framework 4.8  billing             seçilmedi\n",
+		"  Old         çalışıyor  Java 1.7.0          -                   seçilmedi, izlenemez: Java 1.7.0\n",
 		`services retry "Shop"`, "olmayan servis: Gone",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -73,7 +73,7 @@ func TestRetryService(t *testing.T) {
 	if err := retryService(context.Background(), f, "Orders Api", &out); err != nil || f.retried != nil {
 		t.Errorf("active one: %v %q", err, f.retried)
 	}
-	for _, n := range []string{"Tomcat10", "Nobody"} {
+	for _, n := range []string{"Billing", "Nobody"} {
 		if err := retryService(context.Background(), f, n, &out); err == nil || f.retried != nil {
 			t.Errorf("%s: %v", n, err)
 		}
@@ -83,7 +83,7 @@ func TestRetryService(t *testing.T) {
 func TestCheckSelectedServices(t *testing.T) {
 	var out bytes.Buffer
 	checkSelectedServices(context.Background(), someServices(), &config.ServiceTracing{Services: []string{"Shop"}}, &out)
-	if s := out.String(); !strings.Contains(s, "seçili: Shop") || !strings.Contains(s, "Shop: geri-alındı") || strings.Contains(s, "Tomcat10") {
+	if s := out.String(); !strings.Contains(s, "seçili: Shop") || !strings.Contains(s, "Shop: geri-alındı") || strings.Contains(s, "Billing") {
 		t.Error(s)
 	}
 }

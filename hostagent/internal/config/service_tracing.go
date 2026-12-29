@@ -10,7 +10,7 @@ import (
 )
 
 // ServiceTracing says which Windows services of this server are traced
-// (package svctrace; Java only). Without the block none is, and there is no
+// (package svctrace; Java and .NET Framework). Without the block none is, and there is no
 // "all": every service is named. Coremetry can only take services away from
 // this choice or rename them, never add one.
 type ServiceTracing struct {

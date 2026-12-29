@@ -45,7 +45,10 @@ type language interface {
 	// processes of the service in this language, seen with what c wrote; c may
 	// be nil.
 	processes(s Service, c *Change) []running
-	version(s Service) string // for the list, "" = no process
+	version(s Service) string // for the list, with the name; "" = no process
+	// knows — is there a process of the language, also one that cannot be
+	// traced?
+	knows(s Service) bool
 	// runs — has a process of now started with ours, of whatever version?
 	runs(w world, s Service) bool
 
@@ -55,6 +58,8 @@ type language interface {
 	// refuses — why a running service that never had our variables cannot be
 	// traced. entries are its own variables.
 	refuses(w world, s Service, entries []string) Reason
+	// notes — what there is to know about a service that can be traced.
+	notes(w world, s Service) []string
 	// fits — can every process of the service live with the change?
 	fits(w world, s Service, c Change) Reason
 }
@@ -74,7 +79,7 @@ type words struct {
 }
 
 // languages — the first is the one of a service that shows none.
-var languages = []language{java{}}
+var languages = []language{java{}, framework{}}
 
 // languageOf returns nil for a kind that a newer agent has written.
 func languageOf(k Kind) language {
@@ -94,12 +99,25 @@ func (r *record) language(s Service) language {
 			return languageOf(c.Kind)
 		}
 	}
+	if ls := runningIn(s); len(ls) > 0 {
+		return ls[0]
+	}
 	for _, l := range languages {
-		if len(l.processes(s, nil)) > 0 {
+		if l.knows(s) {
 			return l
 		}
 	}
 	return languages[0]
+}
+
+// runningIn — the languages with a process that can be traced.
+func runningIn(s Service) (out []language) {
+	for _, l := range languages {
+		if len(l.processes(s, nil)) > 0 {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // ofServer — does this variable of the whole server matter here?

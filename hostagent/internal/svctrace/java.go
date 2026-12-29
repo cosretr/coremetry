@@ -69,10 +69,13 @@ func (java) processes(s Service, c *Change) []running {
 	return out
 }
 
+func (java) knows(s Service) bool          { return len(s.Java) > 0 }
+func (java) notes(world, Service) []string { return nil }
+
 func (java) version(s Service) string {
 	var vs []string
 	for _, j := range s.Java {
-		if v := cmp.Or(j.Version, "sürümü okunamadı"); !slices.Contains(vs, v) {
+		if v := "Java " + cmp.Or(j.Version, "sürümü okunamadı"); !slices.Contains(vs, v) {
 			vs = append(vs, v)
 		}
 	}
@@ -317,7 +320,7 @@ func (java) fits(w world, s Service, c Change) Reason {
 
 func (java) refuses(w world, s Service, entries []string) Reason {
 	if len(s.Java) == 0 {
-		return Reason{Code: codeNoJava, Text: "servisin Java süreci yok"}
+		return Reason{Code: codeNoRuntime, Text: "servisin Java ya da .NET süreci yok"}
 	}
 	expect, own := find(entries, varJava)
 	if !own {

@@ -19,6 +19,12 @@ func AgentAccount() (string, error) { return serviceAccount() }
 // MachineVar — a variable of the whole server, "" = none.
 func MachineVar(name string) (string, error) { return machineVar(name) }
 
+// NetRelease — the "Release" value of .NET Framework 4, 0 = none.
+func NetRelease() (uint32, error) {
+	n, err := number(`SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full`, "Release")
+	return uint32(n), err
+}
+
 // TakeLock opens path for this process alone, see takeLock.
 func TakeLock(ctx context.Context, path string) (unlock func(), err error) {
 	return takeLock(ctx, path)

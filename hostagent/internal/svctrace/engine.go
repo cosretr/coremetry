@@ -6,7 +6,7 @@
 // can bring it back byte for byte, and takes its part out by itself when the
 // service does not run with it. Decisions are pure (env.go, facts.go,
 // plan.go, state.go), the rules of each language are behind language
-// (language.go, java.go); this file does the work around them, System touches
+// (language.go, java.go, framework.go); this file does the work around them, System touches
 // Windows. Its sister for IIS application pools is package tracing.
 package svctrace
 
@@ -28,6 +28,7 @@ import (
 	"github.com/cilcenk/coremetry/hostagent/internal/evlog"
 	"github.com/cilcenk/coremetry/hostagent/internal/iispool"
 	"github.com/cilcenk/coremetry/hostagent/internal/intent"
+	"github.com/cilcenk/coremetry/hostagent/internal/netasm"
 	"github.com/cilcenk/coremetry/hostagent/internal/tracing"
 )
 
@@ -44,6 +45,9 @@ type System interface {
 	// Services returns those of names that exist, and with others all others
 	// that have a process some language knows.
 	Services(ctx context.Context, names []string, others bool) ([]Service, error)
+	// Program reads the files of a .NET program; ours says which libraries
+	// matter.
+	Program(exe string, ours func(name string) bool) (tracing.AppFiles, error)
 	// Marked names the services whose variables have text in them.
 	Marked(text string) ([]string, error)
 	// WriteEnv puts next in the place of old; ErrChanged when old is not there
@@ -66,10 +70,23 @@ type Package interface {
 	Ensure() error // the file is there, whole, and only administrators can change it
 }
 
+// NetPackage is the .NET instrumentation that comes with this program.
+type NetPackage interface {
+	Root() string // folder of all versions
+	Home() string // this version; "" = not part of this build
+	// Libs — the assemblies in it, by lower-case name.
+	Libs(netRelease uint32) (map[string]netasm.Name, error)
+	There() bool // it has been unpacked, and not been taken away
+	// Unpack puts it in place, whole, where only administrators can change it.
+	// It does not touch the global assembly cache.
+	Unpack(ctx context.Context) error
+}
+
 // Options wire the engine to the server.
 type Options struct {
 	System  System
 	Package Package
+	Net     NetPackage
 	// Load reads agent.yaml anew.
 	Load func() (*config.Config, error)
 	// Intent is what Coremetry says; false = not known (yet).
@@ -88,7 +105,7 @@ type Status struct {
 	Service       string // service.name it has, or would get
 	Selected      bool   // in agent.yaml
 	Run           RunState
-	Java          string // version; "" = no Java process
+	Runtime       string // "Java 17.0.9", ".NET Framework 4.8"; "" = no process
 	State         State
 	Reason        Reason // also for one that is not selected: why it cannot be
 	Notes         []string
@@ -271,7 +288,7 @@ func (e *Engine) choice(cfg *config.Config) {
 	e.mu.Unlock()
 }
 
-// Look reports the selected services and every other one with a Java process,
+// Look reports the selected services and every other one with a Java or .NET process,
 // without changing anything. For one that is not selected, Reason says what
 // stands against it.
 func (e *Engine) Look(ctx context.Context) (Report, error) {
@@ -313,11 +330,14 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, all bool) (w wor
 	if moved != nil {
 		e.o.Log.Printf("service-tracing: %v", moved)
 	}
-	w = world{now: e.o.Now(), packs: map[Kind]pack{KindJava: {root: e.o.Package.Root(), file: e.o.Package.Jar()}}}
+	w = world{now: e.o.Now(), packs: map[Kind]pack{
+		KindJava:      {root: e.o.Package.Root(), file: e.o.Package.Jar()},
+		KindFramework: {root: e.o.Net.Root(), file: e.o.Net.Home()},
+	}}
 	if w.facts, err = e.o.System.Facts(); err != nil {
 		return w, st, nil, fmt.Errorf("server not readable: %w", err)
 	}
-	w.server = w.facts.Host
+	w.server, w.files = w.facts.Host, e.programs(w.facts.NetRelease)
 	var names []string
 	if cfg != nil {
 		w.choice, w.port, w.otlp = cfg.ServiceTracing, cfg.Receivers.OTLPHTTPPort, cfg.Receivers.OTLP == config.OTLPOn
@@ -376,13 +396,27 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, all bool) (w wor
 	case all:
 		// A look changes nothing; the file comes with the first write.
 	default:
-		if w.choice.Any() || slices.ContainsFunc(svcs, func(s Service) bool { return st.Services[iispool.Key(s.Name)].written() }) {
+		if e.wanted(w, st, svcs, KindJava) {
 			if err := e.o.Package.Ensure(); err != nil {
 				p.broken = err.Error()
 			}
 		}
 	}
 	w.packs[KindJava] = p
+	// The .NET package is large: it comes with the first write, see ready.
+	// Here only one that was taken away is put back.
+	n := w.packs[KindFramework]
+	if n.file == "" {
+		n.broken = "bu ajan derlemesinde yok"
+	} else if w.facts.Admin && !all && !e.o.Net.There() && slices.ContainsFunc(svcs, func(s Service) bool {
+		r := st.Services[iispool.Key(s.Name)]
+		return r.written() && r.Change.Kind == KindFramework
+	}) {
+		if err := e.o.Net.Unpack(ctx); err != nil {
+			n.broken = err.Error()
+		}
+	}
+	w.packs[KindFramework] = n
 	since, traced := w.now, false
 	for _, r := range st.Services {
 		if traced = traced || r.written(); r.written() && r.Written.Before(since) {
@@ -400,6 +434,51 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, all bool) (w wor
 		}
 	}
 	return w, st, svcs, nil
+}
+
+// wanted — is a service of that kind selected or written?
+func (e *Engine) wanted(w world, st saved, svcs []Service, k Kind) bool {
+	return slices.ContainsFunc(svcs, func(s Service) bool {
+		r := st.Services[iispool.Key(s.Name)]
+		if !r.written() && !w.choice.Selects(s.Name) {
+			return false
+		}
+		if r == nil {
+			r = &record{}
+		}
+		l := r.language(s)
+		return l != nil && l.kind() == k
+	})
+}
+
+// programs looks at every program once in a round.
+func (e *Engine) programs(netRelease uint32) func(string) (tracing.AppFiles, tracing.Libs, error) {
+	type answer struct {
+		files tracing.AppFiles
+		err   error
+	}
+	seen := map[string]answer{}
+	return func(exe string) (tracing.AppFiles, tracing.Libs, error) {
+		libs, err := e.o.Net.Libs(netRelease)
+		if err != nil {
+			return tracing.AppFiles{}, nil, err
+		}
+		k := strings.ToLower(exe)
+		a, ok := seen[k]
+		if !ok {
+			a.files, a.err = e.o.System.Program(exe, tracing.Libs(libs).Has)
+			seen[k] = a
+		}
+		return a.files, libs, a.err
+	}
+}
+
+// ready puts the package that c points to in place, just before c is written.
+func (e *Engine) ready(ctx context.Context, c Change) error {
+	if c.Kind != KindFramework {
+		return nil // Java: scene did
+	}
+	return e.o.Net.Unpack(ctx)
 }
 
 // eventsBack — how far back a round looks for troubles.
@@ -442,6 +521,11 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 			r.Proven = true
 		}
 		d := w.decide(s, r)
+		if d.step == write {
+			if err := e.ready(ctx, d.change); err != nil {
+				d.step, d.why = leave, Reason{Code: codeFile, Text: l.title() + " izleme dosyası kullanılamıyor: " + err.Error()}
+			}
+		}
 		if err := ctx.Err(); err != nil {
 			return rep, errors.Join(err, save(e.o.StateDir, st))
 		}
@@ -527,7 +611,7 @@ func (w world) status(s Service, r *record, d decision) Status {
 	l := r.language(s)
 	old := l != nil && l.runs(w, s)
 	if l != nil {
-		p.Java = l.version(s)
+		p.Runtime = l.version(s)
 	}
 	switch {
 	case l == nil:

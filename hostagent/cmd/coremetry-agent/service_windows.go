@@ -293,7 +293,7 @@ func leftDirs(s *mgr.Service) []string {
 	out := []string{"install dir: " + filepath.Dir(args[0])}
 	if pkg := dotnetauto.New(filepath.Dir(args[0])).Root(); isDir(pkg) {
 		// A running application may still have it loaded.
-		out = append(out, ".NET instrumentation: "+pkg+" (its assemblies are also in the global assembly cache)")
+		out = append(out, ".NET instrumentation: "+pkg+" (delete it only after the pools and services traced with it have restarted; if a pool was ever traced, its assemblies are also in the global assembly cache)")
 	}
 	if pkg := javaauto.New(filepath.Dir(args[0])).Root(); isDir(pkg) {
 		// A Java that started with it still reads from it.

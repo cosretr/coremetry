@@ -96,18 +96,24 @@ const (
 // variables is what a traced pool gets; home is the unpacked package, port
 // the agent's own OTLP/HTTP receiver.
 func variables(pool, service, home string, port int) []iispool.Var {
-	return []iispool.Var{
-		{Name: "COR_ENABLE_PROFILING", Value: "1"},
-		{Name: varProfiler, Value: profilerCLSID},
-		{Name: "COR_PROFILER_PATH_32", Value: home + `\win-x86\` + nativeDLL},
-		{Name: "COR_PROFILER_PATH_64", Value: home + `\win-x64\` + nativeDLL},
-		{Name: "OTEL_DOTNET_AUTO_HOME", Value: home},
+	return append(profiler(home), []iispool.Var{
 		{Name: varService, Value: service},
 		{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Value: fmt.Sprintf("http://127.0.0.1:%d", port)},
 		{Name: "OTEL_EXPORTER_OTLP_PROTOCOL", Value: "http/protobuf"},
 		{Name: "OTEL_LOGS_EXPORTER", Value: "none"},
 		{Name: varResource, Value: poolAttr + percent(pool)},
 		{Name: varSQLText, Value: sqlTextOn},
+	}...)
+}
+
+// profiler — what makes .NET Framework load the package in home.
+func profiler(home string) []iispool.Var {
+	return []iispool.Var{
+		{Name: "COR_ENABLE_PROFILING", Value: "1"},
+		{Name: varProfiler, Value: profilerCLSID},
+		{Name: "COR_PROFILER_PATH_32", Value: home + `\win-x86\` + nativeDLL},
+		{Name: "COR_PROFILER_PATH_64", Value: home + `\win-x64\` + nativeDLL},
+		{Name: "OTEL_DOTNET_AUTO_HOME", Value: home},
 	}
 }
 

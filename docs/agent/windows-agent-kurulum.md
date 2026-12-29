@@ -162,7 +162,8 @@ Start-Service coremetry-agent
 - Ayar dosyası zaten varsa bu dört seçenek kabul edilmez; dosya değişmeden kullanılır.
 - Sunucuda IIS varsa hangi uygulama havuzlarının izleneceğini sorar; Enter hepsidir, istemezseniz `hiçbiri` yazın. Ayrıntı:
   [IIS uygulamalarını izleme](windows-agent-iis-izleme.md). Java servisleri (Tomcat, WinSW…):
-  [Java servislerini izleme](windows-agent-java-izleme.md).
+  [Java servislerini izleme](windows-agent-java-izleme.md). .NET Framework servisleri:
+  [.NET servislerini izleme](windows-agent-net-servis-izleme.md).
 - Hiç seçenek yazmadan `install` çalıştırırsanız ve dosya yoksa doldurulacak bir `agent.yaml` oluşturur, yerini yazar ve durur.
   Adresi yazıp aynı komutu yeniden çalıştırın.
 
