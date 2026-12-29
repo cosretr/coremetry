@@ -83,6 +83,14 @@ func (f *fake) GetProblemEngineIndex(context.Context) ([]byte, bool, error) {
 	f.reads++
 	return f.index, len(f.index) > 0, f.indexErr
 }
+func (f *fake) GetProblemEngineShadow(context.Context) (json.RawMessage, bool, error) {
+	f.reads++
+	if len(f.reports) == 0 {
+		return nil, false, nil
+	}
+	raw, err := json.Marshal(f.reports[len(f.reports)-1])
+	return raw, true, err
+}
 func (f *fake) GetMLConfig(context.Context) chstore.MLConfig {
 	f.reads++
 	return chstore.DefaultMLConfig()
@@ -200,7 +208,7 @@ func TestWriterSurfaceLocked(t *testing.T) {
 	if got := strings.Join(names((*Writer)(nil)), ","); got != "SaveProblemEngineIndex,SaveProblemEngineShadow" {
 		t.Errorf("Writer: %s", got)
 	}
-	if got := strings.Join(names((*Reader)(nil)), ","); got != "EntityRelationsFor,GetMLConfig,GetProblemEngineIndex,OpenProblemsSnapshot,ProblemEngineDetectorCounts,ProblemEngineMLEvents,ResolvedProblemsBetween" {
+	if got := strings.Join(names((*Reader)(nil)), ","); got != "EntityRelationsFor,GetMLConfig,GetProblemEngineIndex,GetProblemEngineShadow,OpenProblemsSnapshot,ProblemEngineDetectorCounts,ProblemEngineMLEvents,ResolvedProblemsBetween" {
 		t.Errorf("Reader: %s", got)
 	}
 }
@@ -435,6 +443,24 @@ func TestHandoverWhileBlind(t *testing.T) {
 
 // Lider devri: kimlikler ve "bildirildi" dizinden gelir; açılış bir daha
 // sayılmaz.
+// Devir sırasında arıza biterse Problem kapanana dek kendi başlığını korur.
+func TestHandoverKeepsTitleWhenEventsEnd(t *testing.T) {
+	f := &fake{ml: []chstore.MLEvent{errRate("a", "orders", t0, t0)}}
+	run(t, New(f, nil, f, lead()), f, 0, 8)
+	want := f.reports[len(f.reports)-1].Rows[0]
+	f.ml = nil
+	e := New(f, nil, f, lead())
+	run(t, e, f, 9, 10)
+	ps := actives(e)
+	if len(ps) != 1 || ps[0].ID != want.ID || ps[0].Title != want.Title || want.Title == "" {
+		t.Fatalf("%+v; beklenen %q", ps, want.Title)
+	}
+	run(t, e, f, 11, 25)
+	if ps = actives(e); len(ps) != 0 {
+		t.Fatalf("kapanmadı: %+v", ps)
+	}
+}
+
 func TestLeaderHandoverKeepsIDs(t *testing.T) {
 	f := &fake{rels: []entity.Relation{calls("svc:shop", "svc:orders")}}
 	f.ml = []chstore.MLEvent{errRate("a", "shop", t0, t0), errRate("b", "orders", t0, t0), errRate("c", "far", t0, t0)}

@@ -16,7 +16,7 @@ const CONFIDENCE: Record<string, string> = { strong: 'güçlü', weak: 'zayıf',
 const NEW_COLS: ColumnDef<ProblemEngineRow>[] = [
   { id: 'prio', label: 'Öncelik', sortValue: r => r.priority ?? '', naturalDir: 'asc', width: 84, minWidth: 72 },
   { id: 'title', label: 'Ne bozuk', sortValue: r => r.title ?? '', naturalDir: 'asc', flex: true, minWidth: 240, truncate: 'wrap' },
-  { id: 'confidence', label: 'Kök neden', sortValue: r => r.confidence ?? '', naturalDir: 'asc', width: 110, minWidth: 90, tone: () => 'muted' },
+  { id: 'confidence', label: 'Kök güveni', sortValue: r => r.confidence ?? '', naturalDir: 'asc', width: 110, minWidth: 90, tone: () => 'muted' },
   { id: 'affected', label: 'Etkilenen', sortValue: r => r.affectedN, numeric: true, width: 96, minWidth: 80 },
   { id: 'old', label: 'Bugünkü kayıt', sortValue: r => r.oldN, numeric: true, width: 122, minWidth: 106 },
   { id: 'status', label: 'Durum', sortValue: r => r.status, naturalDir: 'asc', width: 112, minWidth: 100 },

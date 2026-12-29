@@ -148,6 +148,7 @@ type IndexEntry struct {
 	OpenNs    int64
 	Notified  bool
 	Events    []string // en çok 4 olay kimliği
+	Title     string   // yalnız devirde: olayı artık gelmeyen Problemin son başlığı; dizine yazılmaz
 }
 
 // Config — adım işlevinin süreleri (dakika) ve tavanları.

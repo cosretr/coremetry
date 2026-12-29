@@ -176,7 +176,7 @@ func Restore(idx []IndexEntry, open []Event, topo Topology, cfg Config, now time
 			continue
 		}
 		p := &probRec{Problem: Problem{ID: e.ProblemID, Status: "analysis", StartNs: e.StartNs, OpenNs: e.OpenNs, Notified: e.Notified,
-			Title: "Devralınan Problem; olayı bekleniyor"}, SeedSrc: e.SeedEvent, CreatedNs: s.now, Dirty: true}
+			Title: cmp.Or(e.Title, "Devralınan Problem; olayı bekleniyor")}, SeedSrc: e.SeedEvent, CreatedNs: s.now, Dirty: true}
 		if e.OpenNs > 0 {
 			p.Status = "open"
 		}

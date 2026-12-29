@@ -52,6 +52,7 @@ type Reader interface {
 	ResolvedProblemsBetween(ctx context.Context, from, to time.Time) ([]chstore.Problem, error)
 	EntityRelationsFor(ctx context.Context, rel string, ids []string, byChild bool, at time.Time, limit int) ([]entity.Relation, error)
 	GetProblemEngineIndex(ctx context.Context) ([]byte, bool, error)
+	GetProblemEngineShadow(ctx context.Context) (json.RawMessage, bool, error)
 	GetMLConfig(ctx context.Context) chstore.MLConfig
 }
 
@@ -492,6 +493,7 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Tim
 			log.Printf("[problem-engine] %v; kimlikler yeniden tohumlanıyor", err)
 		}
 		t.index.sum = digest(raw)
+		e.titles(ctx, idx)
 	}
 	var open []pc.Event // ölçülemeyenler de: çekirdek yalnız dizinde adı geçeni devralır
 	for _, ev := range in.Events {
@@ -507,6 +509,26 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Tim
 		}
 	}
 	return nil
+}
+
+// titles — devralınan Problemlerin son başlığı önceki rapordan gelir. Yalnız
+// görünüm içindir: rapor okunamazsa ya da bozuksa devir sürer.
+func (e *Engine) titles(ctx context.Context, idx []pc.IndexEntry) {
+	raw, ok, err := e.r.GetProblemEngineShadow(ctx)
+	if err != nil || !ok {
+		return
+	}
+	var rep chstore.ProblemEngineShadow
+	if json.Unmarshal(raw, &rep) != nil {
+		return
+	}
+	by := make(map[string]string, len(rep.Rows))
+	for _, x := range rep.Rows {
+		by[x.ID] = x.Title
+	}
+	for i := range idx {
+		idx[i].Title = by[idx[i].ProblemID]
+	}
 }
 
 // countReseeded — devirden sonraki ilk adımda, dizinde olmayan ama dizinin
