@@ -218,7 +218,8 @@ describe('§7.1 öğe kuralları data-slot taşıyan (shadcn) öğeleri dışar�
     };
     const hits = walk(SRC)
       .filter(p => !p.includes(`${join('components', 'shadcn')}`))
-      .filter(p => stripTsComments(readFileSync(p, 'utf8')).includes('data-slot'))
+      // `data-slot={undefined}` = tetikleyicinin damgasını DÜŞÜRMEK (ui/Button, ui/IconButton), koymak değil.
+      .filter(p => stripTsComments(readFileSync(p, 'utf8')).replaceAll('data-slot={undefined}', '').includes('data-slot'))
       .map(p => p.slice(SRC.length + 1));
     expect(hits).toEqual([]);
   });

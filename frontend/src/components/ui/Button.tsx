@@ -113,7 +113,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading || undefined}
       // v0.10.1318 — `{...rest}`ten ÖNCE: çağıranın açık aria-pressed'i kazanır.
       aria-pressed={active === undefined ? undefined : active}
-      {...rest}>
+      {...rest}
+      // asChild tetikleyicinin data-slot'u düşer: taşısaydı shadcn sıfırlaması
+      // (tokens.css button[data-slot]) düğmenin çerçevesini ve dolgusunu silerdi.
+      data-slot={undefined}>
       <span className="row gap-2">
         {leftIcon}
         {children}
