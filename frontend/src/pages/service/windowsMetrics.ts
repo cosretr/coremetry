@@ -25,8 +25,11 @@ export interface ServiceIIS {
   pools: { host: string; pool: IISPool }[];
   connections: SpanMetricSeries[];
   rejected: SpanMetricSeries[];
+  waiting: SpanMetricSeries[];
   connectionsNow: number | null;
   queue: number | null;
+  /** Aralıkta aynı anda en çok bekleyen istek (sunucuların toplamı) ve zamanı; hiç beklemediyse null. */
+  queuePeak: { value: number; time: number } | null;
   /** Penceredeki toplam. */
   rejectedTotal: number | null;
   /** IIS ölçümü okunamayan sunucular. */
@@ -37,6 +40,15 @@ const sum = (v: readonly (number | null)[]): number | null => {
   const known = v.filter(x => x != null);
   return known.length ? known.reduce((a, b) => a + b, 0) : null;
 };
+
+/** Serilerin aynı andaki toplamının en yükseği. */
+function peakSum(series: readonly SpanMetricSeries[]): { value: number; time: number } | null {
+  const at = new Map<number, number>();
+  for (const s of series) for (const p of s.points) at.set(p.time, (at.get(p.time) ?? 0) + p.value);
+  let best: { value: number; time: number } | null = null;
+  for (const [time, value] of at) if (value > (best?.value ?? 0)) best = { value, time };
+  return best;
+}
 
 /** Çizgi adı: sunucu; bir sunucuda birden çok site / havuz eşlenirse adı da yazılır. */
 function labelled(host: string, names: readonly string[], series: readonly SpanMetricSeries[]): SpanMetricSeries[] {
@@ -49,6 +61,7 @@ export function serviceIIS(service: string, reads: readonly ServerRead<HostStack
   const pools: ServiceIIS['pools'] = [];
   const connections: SpanMetricSeries[] = [];
   const rejected: SpanMetricSeries[] = [];
+  const waiting: SpanMetricSeries[] = [];
   const unread: string[] = [];
   let matched = false;
   for (const { host, data } of reads) {
@@ -62,12 +75,14 @@ export function serviceIIS(service: string, reads: readonly ServerRead<HostStack
     pools.push(...mine.map(pool => ({ host, pool })));
     connections.push(...labelled(host, sites, iis.connections));
     rejected.push(...labelled(host, mine.map(p => p.name), iis.rejectedPerMin));
+    waiting.push(...labelled(host, mine.map(p => p.name), iis.queue ?? []));
   }
   if (!matched && !unread.length) return null;
   return {
-    pools, connections, rejected, unread,
+    pools, connections, rejected, waiting, unread,
     connectionsNow: currentSum(connections, toNs),
     queue: sum(pools.map(p => p.pool.queue)),
+    queuePeak: peakSum(waiting),
     rejectedTotal: sum(pools.map(p => p.pool.rejected)),
   };
 }

@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { t, tf, useLang } from '@/lib/i18n';
 import { bytes } from '@/lib/format/bytes';
 import { count } from '@/lib/format/number';
+import { tsCompact } from '@/lib/format/time';
 import { Spinner } from '@/components/Spinner';
 import { LazyMount } from '@/components/LazyMount';
 import { SectionHead } from '@/components/coremetry/SectionHead';
@@ -61,7 +62,8 @@ export function ServiceIISSection({ iis, frame, clipped }: { iis: ServiceIIS | u
       sub: !pool.same ? pool.hosts.join(', ') : hosts > 1 ? tf('svcwin.poolAll', lang, { n: count(hosts, lang) }) : iis.pools[0].pool.name,
       tone: pool.state === 'stopped' ? 'err' as const : undefined },
     iis.connectionsNow != null && { id: 'conn', label: t('hoststack.col.conn', lang), value: count(iis.connectionsNow, lang), sub: t('svcwin.last', lang) },
-    iis.queue != null && { id: 'queue', label: t('svcwin.queue', lang), value: count(iis.queue, lang), sub: t('svcwin.last', lang) },
+    iis.queue != null && { id: 'queue', label: t('svcwin.queue', lang), value: count(iis.queue, lang),
+      sub: iis.queuePeak ? tf('svcwin.queuePeak', lang, { n: count(iis.queuePeak.value, lang), at: tsCompact(iis.queuePeak.time) }) : t('svcwin.last', lang) },
     iis.rejectedTotal != null && { id: 'rejected', label: t('hostsrv.tile.rejected', lang), value: count(iis.rejectedTotal, lang),
       sub: t(clipped ? 'svcwin.last6h' : 'svcwin.inRange', lang), tone: iis.rejectedTotal >= 1 ? 'err' as const : undefined },
   ].filter(x => !!x);
@@ -74,10 +76,11 @@ export function ServiceIISSection({ iis, frame, clipped }: { iis: ServiceIIS | u
           {tiles.map(x => <Stat key={x.id} label={x.label} value={x.value} sub={x.sub} tone={x.tone} />)}
         </div>
       )}
-      {iis && (hasData(iis.connections) || hasData(iis.rejected)) && (
-        <div className="grid-2 mt-3">
+      {iis && (hasData(iis.connections) || hasData(iis.waiting) || hasData(iis.rejected)) && (
+        <div className={hasData(iis.waiting) ? 'ov-grid ov-charts-3 mt-3' : 'grid-2 mt-3'}>
           <HostChartCards frame={frame} items={[
             { id: 'svcwin-conn', title: t('hoststack.col.conn', lang), series: iis.connections },
+            { id: 'svcwin-queue', title: t('svcwin.queue', lang), series: iis.waiting },
             { id: 'svcwin-rejected', title: t('svcwin.rejectedChart', lang), series: iis.rejected },
           ]} />
         </div>

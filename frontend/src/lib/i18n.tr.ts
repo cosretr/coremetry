@@ -7813,6 +7813,7 @@ export const TR: Record<string, string> = {
   'svcwin.poolAll': "{n} sunucuda da",
   'svcwin.last': "son ölçüm",
   'svcwin.queue': "Bekleyen istek",
+  'svcwin.queuePeak': "en çok {n}, {at}",
   'svcwin.inRange': "seçili aralıkta",
   'svcwin.last6h': "son 6 saatte",
   'svcwin.rejectedChart': "Reddedilen istek (dakikada)",

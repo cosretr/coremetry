@@ -9,7 +9,7 @@ const site = (name: string) => ({ name, requestsPerSec: 1, getPerSec: null, post
 const stack = (host: string, p: Partial<HostStack> = {}): HostStack => ({ host, kind: 'iis', disks: [], diskIO: [], network: [], ...p });
 const iis = (names: string[], pools = names.map(n => pool(n))) => ({
   sites: names.map(site), pools, requests: [], network: [],
-  connections: names.map((n, i) => ser(n, 10 * (i + 1))), rejectedPerMin: names.map(n => ser(n, 2)),
+  connections: names.map((n, i) => ser(n, 10 * (i + 1))), rejectedPerMin: names.map(n => ser(n, 2)), queue: names.map(n => ser(n, 4)),
 });
 const HOSTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
@@ -33,6 +33,8 @@ describe('serviceIIS', () => {
     expect(v.pools.map(p => [p.host, p.pool.name])).toEqual([['w1', 'Demo Web'], ['w2', 'demo-web']]);
     expect(v.connections.map(x => x.groupKey[0])).toEqual(['w1', 'w2']);
     expect([v.connectionsNow, v.queue, v.rejectedTotal]).toEqual([20, 2, 0]);
+    expect(v.waiting.map(x => x.groupKey[0])).toEqual(['w1', 'w2']);
+    expect(v.queuePeak).toEqual({ value: 8, time: T });
   });
   it('eşleşen yoksa bölüm yok; okunamayan sunucu "yok" sayılmaz', () => {
     expect(serviceIIS('demo-web', [{ host: 'w1', data: stack('w1', { iis: iis(['other']) }) }], T)).toBeNull();

@@ -7898,6 +7898,7 @@ export const EN: Record<string, string> = {
   'svcwin.poolAll': "on all {n} servers",
   'svcwin.last': "last measurement",
   'svcwin.queue': "Waiting requests",
+  'svcwin.queuePeak': "peak {n}, {at}",
   'svcwin.inRange': "in the selected range",
   'svcwin.last6h': "in the last 6 hours",
   'svcwin.rejectedChart': "Rejected requests (per minute)",

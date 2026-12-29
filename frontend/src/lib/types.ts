@@ -12125,6 +12125,8 @@ export interface HostIIS {
   requests: SpanMetricSeries[];
   connections: SpanMetricSeries[];
   rejectedPerMin: SpanMetricSeries[];
+  /** Havuz başına bekleyen istek; yayın sırasında eski podun cevabında yok. */
+  queue?: SpanMetricSeries[];
   network: SpanMetricSeries[];
 }
 /** readMs / writeMs: son 15 dk'da işlem başına süre; yoksa ölçülemedi ya da işlem olmadı. */
