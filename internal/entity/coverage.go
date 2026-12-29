@@ -102,10 +102,13 @@ func (w WorkloadCoverage) InventoryTeam() string            { return w.Team }
 func (w WorkloadCoverage) InventoryStatus() CoverageStatus  { return w.Status }
 
 // CoverageCluster — sınıflamaya giren cluster; View nil = blob yok.
+// SpanCluster = span'lerin bu cluster için taşıması gereken k8s.cluster.name
+// değeri ("Nasıl izlenir" metnine yazılır; başka değer eşleşmez).
 type CoverageCluster struct {
-	ID, Name string
-	SpanOnly bool
-	View     *LiveView
+	ID, Name    string
+	SpanCluster string
+	SpanOnly    bool
+	View        *LiveView
 }
 
 // ServeEdge — açık serves (wl→svc) kenarı + son görülme.
@@ -126,6 +129,7 @@ type CoverageInput struct {
 type CoverageSource struct {
 	ClusterID    string   `json:"clusterId"`
 	Cluster      string   `json:"cluster"`
+	SpanCluster  string   `json:"spanCluster,omitempty"`
 	State        string   `json:"state"`
 	Gen          int64    `json:"gen,omitempty"` // canlı tick (unix ms)
 	KSM          *LiveKSM `json:"ksm,omitempty"`
@@ -172,7 +176,7 @@ func ClassifyCoverage(in CoverageInput) CoverageResult {
 	}
 	out := CoverageResult{Workloads: []WorkloadCoverage{}, Sources: make([]CoverageSource, 0, len(in.Clusters))}
 	for _, c := range in.Clusters {
-		src := CoverageSource{ClusterID: c.ID, Cluster: c.Name, State: CoverageSrcOK}
+		src := CoverageSource{ClusterID: c.ID, Cluster: c.Name, SpanCluster: c.SpanCluster, State: CoverageSrcOK}
 		switch {
 		case c.SpanOnly || (c.View != nil && c.View.SpanOnly):
 			src.State = CoverageSrcSpanOnly

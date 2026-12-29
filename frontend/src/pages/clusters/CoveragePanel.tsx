@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -19,7 +19,8 @@ import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { urlSpec, useUrlParams, z, zInt, zParam } from '@/lib/urlSchema';
 import type { Status } from '@/lib/statusTone';
 import type { CoverageGroup, CoverageGroupBy, CoverageSignal, CoverageSource, CoverageStatus, CoverageWorkload } from '@/lib/types';
-import { clusterNames, coveredRatio, groupFilter, groupLabel, signalGlyph } from './coverageModel';
+import { INSTRUMENT_LANGS, type InstrumentLang } from '@/components/coremetry/coverage/instrumentGuide';
+import { canInstrument, clusterNames, coveredRatio, groupFilter, groupLabel, signalGlyph } from './coverageModel';
 
 // CoveragePanel — kapsama haritası dilim 1 (docs/specs/coverage-map-spec.md,
 // operatör onayı 2026-12-16): Clusters → "Kapsama". KSM'nin gördüğü iş
@@ -30,8 +31,11 @@ import { clusterNames, coveredRatio, groupFilter, groupLabel, signalGlyph } from
 // cvPage sayfa; arama sayfanın ?q='su (detayda sayfanın FilterBar'ı yazar,
 // filo görünümünde panelin kendi FilterBar'ı). Satır → /entity?id=wl:…
 // (ayrı sayfa, çekmece yok). Yoklama yok: global refresh saatine bağlı;
-// staleTime = sunucu TTL'i. pages/clusters Tailwind kaynağı DEĞİL →
+// staleTime = sunucu TTL'i. İz göndermeyen satırda "Nasıl izlenir" (?cvHow=
+// iş yükü id'si, ?cvLang= dil) kurulum panelini açar. pages/clusters Tailwind kaynağı DEĞİL →
 // yerleşim globals.css Clusters bölümündeki `.cl-cov*` sınıflarıyla.
+
+const InstrumentSheet = lazy(() => import('@/components/coremetry/coverage/InstrumentSheet').then(m => ({ default: m.InstrumentSheet })));
 
 const PAGE_SIZE = 50;
 const DEBOUNCE_MS = 300;
@@ -45,6 +49,7 @@ function zPick<const T extends string>(values: readonly T[]) {
 
 interface UrlVals {
   cvBy: CoverageGroupBy; cvGroup: string; cvStatus: '' | CoverageStatus; cvSys: number; cvPage: number; q: string;
+  cvHow: string; cvLang: '' | InstrumentLang;
 }
 
 const URL_SPEC = urlSpec<UrlVals>({
@@ -54,6 +59,8 @@ const URL_SPEC = urlSpec<UrlVals>({
   cvSys: zParam(zInt({ min: 0, max: 1 }), 0),
   cvPage: zParam(zInt({ min: 0, max: 1000 }), 0),
   q: zParam(z.string().check(z.maxLength(128)), ''),
+  cvHow: zParam(z.string().check(z.maxLength(1024)), ''),
+  cvLang: zParam(zPick<'' | InstrumentLang>(['', ...INSTRUMENT_LANGS]), ''),
 });
 
 function statusLabel(s: CoverageStatus, lang: Lang) { return t(`coverage.status.${s}`, lang); }
@@ -82,6 +89,7 @@ function workloadCols(lang: Lang, singleCluster: boolean): ColumnDef<CoverageWor
     { id: 'service', label: t('coverage.col.service', lang), width: 160, minWidth: 100, priority: 2 },
     { id: 'team', label: t('coverage.col.team', lang), width: 120, minWidth: 84, priority: 3 },
     { id: 'lastTrace', label: t('coverage.col.lastTrace', lang), width: 120, minWidth: 96, priority: 3, tone: () => 'muted' },
+    { id: 'actions', label: t('coverage.how.col', lang), kind: 'actions', width: 112, minWidth: 104 },
   ];
   // Filo görünümünde cluster sütunu: namespace'in önünde.
   if (!singleCluster) cols.splice(2, 0, { id: 'cluster', label: t('coverage.by.cluster', lang), width: 130, minWidth: 90, priority: 2 });
@@ -203,6 +211,10 @@ export function CoveragePanel({ cluster = '', namespace = '', ownSearch = false 
       case 'service': { const s = r.services.join(', '); return s ? <span className="dt-trunc" title={s}>{s}</span> : null; }
       case 'team': return r.team ? <span className="dt-trunc" title={r.team}>{r.team}</span> : null;
       case 'lastTrace': return r.lastTraceAt ? <span title={tsLong(r.lastTraceAt * 1e6)}>{tsCompact(r.lastTraceAt * 1e6)}</span> : null;
+      case 'actions': return canInstrument(r) && (
+        <Button variant="ghost" size="xs" aria-label={tf('coverage.how.openAria', lang, { name: r.name })}
+          onClick={e => { e.stopPropagation(); setU({ cvHow: r.id }); }}>{t('coverage.how.open', lang)}</Button>
+      );
       default: return null;
     }
   };
@@ -294,6 +306,13 @@ export function CoveragePanel({ cluster = '', namespace = '', ownSearch = false 
           )}
         </div>
       </div>
+
+      {u.cvHow !== '' && (
+        <Suspense fallback={null}>
+          <InstrumentSheet id={u.cvHow} appLang={u.cvLang} onAppLang={v => setU({ cvLang: v })}
+            sources={sources} onClose={() => setU({ cvHow: '', cvLang: '' })} />
+        </Suspense>
+      )}
     </div>
   );
 }

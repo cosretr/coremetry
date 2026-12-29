@@ -51,6 +51,9 @@ func TestCoverageKeysDistinct(t *testing.T) {
 	if coverageBaseDigest([]entity.CoverageCluster{{ID: "c-1", Name: "a"}}) == coverageBaseDigest([]entity.CoverageCluster{{ID: "c-1", Name: "b"}}) {
 		t.Error("taban özeti cluster adını taşımalı")
 	}
+	if coverageBaseDigest([]entity.CoverageCluster{{ID: "c-1", Name: "a", SpanCluster: "x"}}) == coverageBaseDigest([]entity.CoverageCluster{{ID: "c-1", Name: "a", SpanCluster: "y"}}) {
+		t.Error("taban özeti span cluster değerini taşımalı")
+	}
 }
 
 func withF(f entity.CoverageFilter, mut func(*entity.CoverageFilter)) entity.CoverageFilter {

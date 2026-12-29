@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { clusterNames, coveredRatio, groupFilter, groupLabel, signalGlyph, TEAMLESS_KEY } from './coverageModel';
+import { canInstrument, clusterNames, coveredRatio, groupFilter, groupLabel, signalGlyph, TEAMLESS_KEY } from './coverageModel';
 import type { CoverageGroup } from '@/lib/types';
 
 const g = (over: Partial<CoverageGroup>): CoverageGroup => ({ key: '', total: 0, none: 0, partial: 0, full: 0, unknown: 0, ...over });
 
 describe('coverageModel', () => {
+  it('canInstrument: yalnız iz göndermediği bilinen uygulama satırı', () => {
+    const w = (trace: 'yes' | 'no' | 'stale' | 'unknown', system = false) => ({ signals: { trace, metric: 'yes' as const, log: 'unknown' as const }, system });
+    expect(canInstrument(w('no'))).toBe(true);
+    for (const x of [w('yes'), w('stale'), w('unknown'), w('no', true)]) expect(canInstrument(x)).toBe(false);
+  });
+
   it('groupFilter: anahtar → liste süzgeci', () => {
     expect(groupFilter('cluster', 'c-1')).toEqual({ cluster: 'c-1' });
     expect(groupFilter('namespace', 'c-1/shop')).toEqual({ cluster: 'c-1', namespace: 'shop' });

@@ -54,18 +54,18 @@ func (s *Server) coverageClusters() []entity.CoverageCluster {
 		if !c.Enabled {
 			continue
 		}
-		out = append(out, entity.CoverageCluster{ID: c.EffectiveID(), Name: c.Name})
+		out = append(out, entity.CoverageCluster{ID: c.EffectiveID(), Name: c.Name, SpanCluster: c.SpanClusterKey()})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
 
-// coverageBaseDigest — cluster kümesinin özeti (id + ad; ad değişirse satır
-// etiketi değişir).
+// coverageBaseDigest — cluster kümesinin özeti (id + ad + span değeri; ad
+// değişirse satır etiketi, span değeri değişirse kurulum metni değişir).
 func coverageBaseDigest(cs []entity.CoverageCluster) string {
-	parts := make([]string, 0, 2*len(cs))
+	parts := make([]string, 0, 3*len(cs))
 	for _, c := range cs {
-		parts = append(parts, c.ID, c.Name)
+		parts = append(parts, c.ID, c.Name, c.SpanCluster)
 	}
 	return fnvStr(parts...)
 }
