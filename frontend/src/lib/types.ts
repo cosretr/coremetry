@@ -15623,6 +15623,7 @@ export interface CoverageGroup {
 export interface CoverageSource {
   clusterId: string;
   cluster: string;
+  spanCluster?: string; // span'lerin taşıması gereken k8s.cluster.name değeri
   state: 'ok' | 'no-data' | 'no-ksm' | 'span-only';
   gen?: number;
   ksm?: { pi: number; po: number; rs: number; jo: number };

@@ -260,3 +260,11 @@ func TestSortCoverage(t *testing.T) {
 		t.Fatalf("pod sırası = %v", got)
 	}
 }
+
+// "Nasıl izlenir" metni k8s.cluster.name değerini kaynak satırından okur.
+func TestClassifyCoverageCarriesSpanCluster(t *testing.T) {
+	res := ClassifyCoverage(CoverageInput{Now: covNow, Clusters: []CoverageCluster{{ID: "c-1", Name: "edge", SpanCluster: "edge-spans"}}})
+	if len(res.Sources) != 1 || res.Sources[0].SpanCluster != "edge-spans" {
+		t.Fatalf("spanCluster taşınmadı: %+v", res.Sources)
+	}
+}
