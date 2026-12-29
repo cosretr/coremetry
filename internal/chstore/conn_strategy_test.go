@@ -393,6 +393,8 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// 2026-12-29 (MCP find_db_table_usage) — SAF telemetri: db_statement_summary_5m +
 		// spans (zaman, trace kimliği, LIMIT ve süre sınırlı).
 		"db_table_usage.go": true,
+		// v1.0.2 (başlık süzgeci) — SAF telemetri: spans (zaman sınırlı, LIMIT 500).
+		"trace_column_lookup.go": true,
 		// TAŞINMAZ ÜÇÜNCÜ SINIF: sysstats.go + cluster.go system.* okuyor.
 		// Bunlar NODE-LOKAL tablolar; RoundRobin'e verilirse disk/utilizasyon
 		// panelleri her çağrıda BAŞKA node'u raporlar (SQL konsolunun in-order

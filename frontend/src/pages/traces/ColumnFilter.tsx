@@ -233,7 +233,7 @@ function ValuesBody({ colId, kind, scope, status, onAction }: {
       </div>
       <div className="tcf-foot">
         <span className="tcf-hint">
-          {res.data && res.data.length >= VALUE_LIMIT ? tr('traces.colFilter.topN').replace('{n}', String(VALUE_LIMIT)) : tr('traces.colFilter.counts')}
+          {res.data?.some(r => r.sampled) ? tr('traces.colFilter.sampled') : res.data && res.data.length >= VALUE_LIMIT ? tr('traces.colFilter.topN').replace('{n}', String(VALUE_LIMIT)) : tr('traces.colFilter.counts')}
         </span>
         <Button variant="primary" size="xs" disabled={!dirty}
           onClick={() => onAction({ kind: 'multi', values: picked })}>

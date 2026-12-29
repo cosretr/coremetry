@@ -3223,6 +3223,7 @@ export const TR: Record<string, string> = {
   'traces.colFilter.excludeTip': 'Herhangi bir span\'inde bu değer olan trace\'leri hariç tut (NOT HAS)',
   'traces.colFilter.topN': 'Trace sayısına göre ilk {n} — diğerleri için ara',
   'traces.colFilter.counts': 'Bu pencere ve filtrelerdeki trace sayıları',
+  'traces.colFilter.sampled': 'Sayılar en yeni 500 trace\'ten',
   'traces.colFilter.orBlocked': 'Kolon filtreleri AND çipi ekler; kullanmak için filtre kurucusunu AND\'e çevirin.',
   'clusters.cores': 'çekirdek',
   'clusters.pod.ofLimit': '· limit: {pct}',

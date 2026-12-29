@@ -7112,6 +7112,8 @@ export interface TimeRange {
 export interface TraceColumnValue {
   value: string;
   count: number;
+  /** Counted over the newest 500 matching traces only (cap reached). */
+  sampled?: boolean;
 }
 
 // Query of one popover read. Scope fields are the Aggregated tab's params

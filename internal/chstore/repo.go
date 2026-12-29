@@ -6293,12 +6293,25 @@ func aggregateInnerWhere(f AggregateFilter, clusterExpr string) (wc whereClause,
 	// v0.10.349 — 341'in ikizi: arama iç HAVING'de TRACE düzeyi, çip WHERE'de
 	// SPAN düzeyi → aynı span tuzağı. Arama varken çipler iç HAVING'e
 	// (aggregateChipHaving); arama yokken WHERE (indeks budaması, aynı SQL).
-	chipTraceLevel, chipHaving, chipArgs := aggregateChipHaving(f)
+	//
+	// v1.0.2 — v0.10.1155'in ikizi (splitServiceChips): servis seçiliyken özel
+	// attribute çipi (function_code …) trace'i seçer, servisin kendi span'ini
+	// değil. Liste bunu yapıyordu; bu sekme ve başlık süzgeci aynı span'de
+	// arayıp boş dönüyordu.
+	cf := f
+	tf := TraceFilter{Service: f.Service, From: f.From, To: f.To, Filters: f.Filters, FilterRoot: f.FilterRoot}
+	if semi, rest, ok := splitServiceChips(tf); ok {
+		if cond, cargs := semiJoinChain(tf, semi, promotedCols()); cond != "" {
+			wc.add(cond, cargs...)
+		}
+		cf.Filters, cf.FilterRoot = rest, nil
+	}
+	chipTraceLevel, chipHaving, chipArgs := aggregateChipHaving(cf)
 	if !chipTraceLevel {
-		if f.FilterRoot != nil {
-			ApplyFilterGroup(&wc, *f.FilterRoot)
+		if cf.FilterRoot != nil {
+			ApplyFilterGroup(&wc, *cf.FilterRoot)
 		} else {
-			ApplyFilters(&wc, f.Filters)
+			ApplyFilters(&wc, cf.Filters)
 		}
 	}
 	// Trace-level NOT HAS — the list's own anti-join (same window rule).
