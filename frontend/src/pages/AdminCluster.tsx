@@ -139,7 +139,7 @@ export default function AdminClusterPage() {
                       {/* v0.10.929 (K5) — kimlik işareti (self) ne sağlık ne geçiş:
                           b-gray tonunda nötr; biçim yandaki stale ile aynı kalır. */}
                       {m.isThisPod && (
-                        <span style={{
+                        <span lang="en" style={{
                           marginLeft: 8, fontSize: 10,
                           padding: '1px 6px', borderRadius: 3,
                           background: 'var(--bg3)',

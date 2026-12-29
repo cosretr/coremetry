@@ -775,7 +775,7 @@ export default function ClustersPage() {
                 const sum: ClusterSummary | undefined = q?.data;
                 const state = clusterState(q);
                 const inTelemetry = observed.has(name);
-                const nameEl = <span className="cluster-name">{name}</span>;
+                const nameEl = <span lang="en" className="cluster-name">{name}</span>;
                 // v0.10.928 (Y1) — kartı açmak gerçek link: Tab+Enter, ⌘/orta tık
                 // yeni sekme; `replace` eski geçmiş davranışı.
                 const detail = { search: clusterSearch(params, name) };
@@ -870,7 +870,7 @@ export default function ClustersPage() {
               <Button variant="link" size="xs" onClick={backToOverview}>
                 {t('coverage.back', lang)}
               </Button>
-              <span className="cl-detail-name"><span className="cluster-name">{clusterParam}</span></span>
+              <span className="cl-detail-name"><span lang="en" className="cluster-name">{clusterParam}</span></span>
               {/* v0.10.922 (sade palet adım 1) — K5: erişilebilir = normal
                   durum, NÖTR metin (yeşil rozet yok). */}
               {detailSummaryQ.isError

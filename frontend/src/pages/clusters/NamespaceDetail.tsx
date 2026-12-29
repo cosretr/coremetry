@@ -152,7 +152,7 @@ export function NamespaceDetail({
       <nav className="cl-ns-crumbs" aria-label={t('clusters.ns.crumbs', lang)}>
         <Button variant="link" size="xs" onClick={onClusters}>Clusters</Button>
         <span aria-hidden="true">/</span>
-        <Button variant="link" size="xs" onClick={onCluster}><span className="cluster-name">{cluster}</span></Button>
+        <Button variant="link" size="xs" onClick={onCluster}><span lang="en" className="cluster-name">{cluster}</span></Button>
         <span aria-hidden="true">/</span>
         <Button variant="link" size="xs" onClick={onNamespaces}>Namespaces</Button>
       </nav>

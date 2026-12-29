@@ -11,6 +11,8 @@ import { t, useLang } from '@/lib/i18n';
 export interface SectionHeadProps {
   id?: string;
   title: ReactNode;
+  /** Başlık sayfanın dilinde değilse (büyük harfe çevirme dile bakar: i → İ). */
+  titleLang?: 'en';
   /** Okunan kaynak (tablo/MV/depo adı) — mono rozet. */
   source?: string;
   /** Kapsam vb. ek rozetler (başlığın hemen sağında). */
@@ -24,11 +26,11 @@ export interface SectionHeadProps {
   description?: ReactNode;
 }
 
-export function SectionHead({ id, title, source, badges, meta, actions, description }: SectionHeadProps) {
+export function SectionHead({ id, title, titleLang, source, badges, meta, actions, description }: SectionHeadProps) {
   const lang = useLang();
   const head = (
     <div className="dtl-sech sec-head" id={id}>
-      <span className="sec-head__title">{title}</span>
+      <span className="sec-head__title" lang={titleLang}>{title}</span>
       {source && <span className="badge b-gray sec-head__src" title={t('ui.t.sourceSectionReads', lang)}>{source}</span>}
       {badges}
       <span className="sec-head__rule" aria-hidden="true" />

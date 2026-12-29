@@ -85,8 +85,14 @@
 [data-sade-shell] #topbar .rp-caption { display: none; }
 @media (max-width: 1280px) {
   [data-sade-shell] #topbar .tb-search-kbd { display: none; }
-  [data-sade-shell] #topbar .env-pick-wrap { width: 156px; }
+  /* Daralan arama kutusu; kapsam seçicileri taban genişliğini korur. */
+  [data-sade-shell] #topbar .tb-search { min-width: 40px; padding: 0 12px; }
+  [data-sade-shell] #topbar .context-bar { flex-shrink: 0; }
+  [data-sade-shell] #topbar .env-pick-wrap { width: 136px; }
   [data-sade-shell] #topbar .env-pick-wrap input { padding: 0 20px 0 14px; }
+  [data-sade-shell] #topbar .ctx-field { flex-shrink: 0; }
+  [data-sade-shell] #topbar .ctx-field > select { width: 118px; }
+  [data-sade-shell] #topbar .rp-select { width: 92px; }
   [data-sade-shell] #topbar :is(.rp-select, .ctx-field > select) { text-overflow: ellipsis; }
   [data-sade-shell] #topbar .ctx-field > .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
@@ -96,7 +102,6 @@
   [data-sade-shell] #topbar .tb-search { flex: 0 0 36px; width: 36px; height: 36px; padding: 0; justify-content: center; }
   [data-sade-shell] #topbar .tb-search-ph { display: none; }
   [data-sade-shell] #topbar .rp-select { width: 60px; }
-  [data-sade-shell] #topbar .ctx-field { flex-shrink: 0; }
   [data-sade-shell] #topbar .ctx-field > select { width: 108px; }
 }
 
@@ -111,7 +116,7 @@
   margin: 0; min-width: 0; font-size: 16px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em;
   color: var(--text); overflow-wrap: anywhere;
 }
-[data-sade-shell] #content, [data-sade-shell] .page-body { padding: 14px 24px 40px; }
+[data-sade-shell] #content, [data-sade-shell] .page-body { padding: 14px 24px 72px; } /* alt pay: CoSRE düğmesi son satırı örtmesin */
 [data-sade-shell] #content.is-full { padding: 0; }
 
 /* ── menü ── */
@@ -242,7 +247,7 @@
   [data-sade-shell] #topbar .tb-more__pop :is(.env-pick-wrap input, .rp) { background: var(--bg2); }
   [data-sade-shell] #topbar .tb-more__pop .topbar-prefs { margin: 0; }
   [data-sade-shell] #page-head > div { padding: 10px 16px 8px; }
-  [data-sade-shell] #content, [data-sade-shell] .page-body { padding: 14px 16px 32px; }
+  [data-sade-shell] #content, [data-sade-shell] .page-body { padding: 14px 16px 72px; }
   /* Telefonda kart kenarlığı yok: tablo tam genişliği kullanır, yana kaymaz. */
   [data-sade-shell] [data-lp-zone="card"] { padding: 0; border: 0; border-radius: 0; }
   [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] { flex-wrap: wrap; margin-left: 0; }
