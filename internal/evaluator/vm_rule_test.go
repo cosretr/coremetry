@@ -50,7 +50,7 @@ func TestStepVMRule(t *testing.T) {
 			var x float64
 			_, err := fmt.Sscan(v, &x)
 			var act VMRuleAction
-			st, act = StepVMRule(st, err == nil, x, r, now)
+			st, act = StepVMRule(st, VMRuleSample{Present: err == nil, Value: x}, r, now)
 			got = append(got, name[act])
 			now = now.Add(time.Minute)
 		}
@@ -382,7 +382,7 @@ func TestVMRuleTickJitterMatchesPreview(t *testing.T) {
 		t.Fatalf("önizleme %d, değerlendirici %d", sim.Opened, len(b.all))
 	}
 	r.ForSec = 30 // kısa süre ilk ihlalde açılmaya dönüşmez
-	if _, act := StepVMRule(VMRuleState{}, true, 11, r, from); act != VMRuleNone {
+	if _, act := StepVMRule(VMRuleState{}, VMRuleSample{Present: true, Value: 11, RuleData: true}, r, from); act != VMRuleNone {
 		t.Error("for=30 ilk ihlalde açılmamalı")
 	}
 }
@@ -473,7 +473,140 @@ func TestDescribeVMRule(t *testing.T) {
 	if got := describeVMRule(r, []string{"orders", "p1"}, 11); got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
-	if vmRuleNoDataSuffix != " · şu an veri gelmiyor" || vmRuleChangedSuffix != " · kural tanımı değişti, bu grup artık ölçülmüyor" {
+	if vmRuleNoDataSuffix != " · şu an veri gelmiyor" || vmRuleGoneSuffix != " · 1 saattir ölçüm gelmiyor (pod kaldırılmış olabilir)" || vmRuleChangedSuffix != " · kural tanımı değişti, bu grup artık ölçülmüyor" {
 		t.Error("ek metni değişti")
+	}
+}
+
+// Kayıp grup: öteki gruplar ölçülürken 1 saat sonra kapanır. Her dakika bir harf:
+// "x" grup kayıp, "0" kuralın tamamı verisiz, "e" okunamadı, "+" ihlal. Beklenen:
+// Problem'in kapandığı dakika (-1 = açık kaldı). Önizleme aynı diziden aynı kararı verir.
+func TestVMRuleGoneGroupExpires(t *testing.T) {
+	x := func(n int) string { return strings.Repeat("x", n) }
+	from := time.Unix(1_700_000_040, 0)
+	for _, c := range []struct {
+		name, noData, minutes string
+		closedAt              int
+		liveOnly              bool // okuma hatası önizlemede yok
+	}{
+		{"59 dakika yetmez", "", "+" + x(60), -1, false},
+		{"1 saat dolunca kapanır", chstore.VMNoDataKeep, "+" + x(61), 61, false},
+		{"grup geri gelirse süre baştan", "", "+" + x(59) + "+" + x(60), -1, false},
+		{"kural verisiz: açık kalır", "", "+" + strings.Repeat("0", 200), -1, false},
+		{"araya giren tam kesinti süreyi baştan başlatır", "", "+" + x(50) + "0" + x(60), -1, false},
+		{"kesintiden sonra 1 saat", "", "+" + x(50) + "0" + x(61), 112, false},
+		{"okunamıyor: açık kalır", "", "+" + x(30) + strings.Repeat("e", 200), -1, true},
+		{"uzun okuma kesintisi süreyi baştan başlatır", "", "+" + x(50) + strings.Repeat("e", 30) + x(60), -1, true},
+		{"tek tiklik zaman aşımı süreyi bozmaz", "", "+" + x(30) + "e" + x(30), 61, true},
+		{"kapat seçiliyse hemen", chstore.VMNoDataResolve, "+x", 1, false},
+	} {
+		r := vmTestRule()
+		r.Target.NoData = c.noData
+		b, lost, other, closedAt := newVMRuleBench(), vmetrics.AlertSeries{}, vmetrics.AlertSeries{}, -1
+		for i, m := range c.minutes {
+			now := from.Add(time.Duration(i) * time.Minute)
+			rd := vmRead(r)
+			switch m {
+			case 'e':
+				rd.code = VMRuleTimeout
+			case '+':
+				rd = vmRead(r, sample("a", "old", 11), sample("a", "new", 1))
+				lost.Points = append(lost.Points, vmetrics.AlertPoint{T: now.Unix(), V: 11})
+			case 'x':
+				rd = vmRead(r, sample("a", "new", 1))
+			}
+			if m == '+' || m == 'x' {
+				other.Points = append(other.Points, vmetrics.AlertPoint{T: now.Unix(), V: 1})
+			}
+			if st := b.tick(rd, now); st.Open != len(b.open) {
+				t.Errorf("%s: durum %d açık diyor, %d var", c.name, st.Open, len(b.open))
+			}
+			if closedAt < 0 && len(b.open) == 0 {
+				closedAt = i
+			}
+		}
+		if closedAt != c.closedAt || len(b.all) != 1 {
+			t.Errorf("%s: kapanış %d, beklenen %d (Problem %d)", c.name, closedAt, c.closedAt, len(b.all))
+		}
+		for _, p := range b.all {
+			want := c.closedAt >= 0 && c.noData != chstore.VMNoDataResolve
+			if strings.HasSuffix(p.Description, vmRuleGoneSuffix) != want || want && strings.Contains(p.Description, vmRuleNoDataSuffix) {
+				t.Errorf("%s: açıklama %s", c.name, p.Description)
+			}
+		}
+		if c.liveOnly {
+			continue
+		}
+		g := SimulateVMRule([]vmetrics.AlertSeries{lost, other}, r, from, from.Add(time.Duration(len(c.minutes)-1)*time.Minute), 60).Groups[0]
+		if g.Opened != 1 || g.OpenNow != (c.closedAt < 0) || c.closedAt >= 0 && g.OpenSec != int64(c.closedAt)*60 {
+			t.Errorf("%s: önizleme %+v", c.name, g)
+		}
+	}
+}
+
+// Kayıp süresi lider değişiminde sürer; bayat ya da kayıp damga yalnız uzatır.
+func TestVMRuleGoneSurvivesFailover(t *testing.T) {
+	ctx, r, t0 := context.Background(), vmTestRule(), time.Unix(1_700_000_000, 0)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	gone := vmRead(r, sample("a", "new", 1))
+	breach := vmRead(r, sample("a", "old", 11), sample("a", "new", 1))
+	tick := func(b *vmRuleBench, rd vmRuleRead, m int, publish bool) {
+		b.e.loadVMRuleRuns(ctx)
+		st := b.tick(rd, at(m))
+		b.e.vmRuleRuns[r.ID].stamp(&st)
+		if publish {
+			b.e.publishVMRuleStatus(ctx, VMRuleStatuses{Rules: map[string]VMRuleStatus{r.ID: st}})
+		}
+	}
+	start := func() *vmRuleBench {
+		b := newVMRuleBench()
+		tick(b, breach, 0, true)
+		for m := 1; m <= 40; m++ {
+			tick(b, gone, m, true)
+		}
+		return b
+	}
+	leader := func(b *vmRuleBench) {
+		b.e = &Evaluator{breachSince: map[breachKey]time.Time{}, lastResolved: map[breachKey]time.Time{}, stamps: b.e.stamps}
+	}
+	closes := func(b *vmRuleBench, from int) int {
+		for m := from; m < from+200; m++ {
+			if tick(b, gone, m, true); len(b.open) == 0 {
+				return m
+			}
+		}
+		return -1
+	}
+
+	b := start()
+	leader(b)
+	if m := closes(b, 41); m != 61 {
+		t.Errorf("yeni lider %d. dakikada kapattı, beklenen 61", m)
+	}
+	b = start()
+	leader(b)
+	b.e.stamps = newFakeStampCache() // durum kayboldu
+	if m := closes(b, 41); m != 101 {
+		t.Errorf("damga kaybolunca %d. dakikada kapandı, beklenen 101", m)
+	}
+	// Grup başka liderde ölçüldü ama durum yayımlanamadı: eski damga kullanılmaz.
+	b = start()
+	old := b.e
+	leader(b)
+	tick(b, breach, 41, false)
+	b.e = old
+	if m := closes(b, 42); m != 102 {
+		t.Errorf("bayat damgayla %d. dakikada kapandı, beklenen 102", m)
+	}
+	// Kapanış yazılamazsa Problem açık kalır, sonraki tikte kapanır.
+	b = start()
+	for m := 41; m <= 60; m++ {
+		tick(b, gone, m, true)
+	}
+	b.fail = true
+	tick(b, gone, 61, true)
+	b.fail = false
+	if len(b.open) != 1 || closes(b, 62) != 62 {
+		t.Error("yazılamayan kapanış sonraki tikte yinelenmeli")
 	}
 }

@@ -1,12 +1,13 @@
 package evaluator
 
-// vm_rule_run.go — metrik kuralının ÖLÇÜLEN süresi. Ölçüm yokken iki şey
-// ilerlemez: "for" sayacı (kesintisiz ihlal kanıtlanamaz) ve açık Problem'in
+// vm_rule_run.go — metrik kuralının ÖLÇÜLEN süresi ve kayıp grupların süresi.
+// Ölçüm yokken iki şey ilerlemez: "for" sayacı (kesintisiz ihlal kanıtlanamaz) ve açık Problem'in
 // yaşla şiddet kazanması (yükseltme bildirimi yeniden gönderirdi).
 
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -17,7 +18,12 @@ import (
 const vmRuleMaxGapTicks = 3
 
 // vmRuleRun — kuralın kesintisiz ölçüldüğü aralık.
-type vmRuleRun struct{ From, At time.Time }
+type vmRuleRun struct {
+	From, At time.Time
+	// Gone — açık Problem'i olan kayıp grup → kaybın başı (VMRuleState.AbsentSince).
+	// Her ölçümde baştan kurulur; ölçüm kesilirse sıfırlanır, süre yalnız uzar.
+	Gone map[string]time.Time
+}
 
 // vmRuleMeasured — kural bu tikte ölçüldü; kesintisiz ölçümün başını döner.
 // Kuralın kaydı yoksa (yeni, yeniden açılmış) ölçüm şimdi başlar.
@@ -28,7 +34,7 @@ func (e *Evaluator) vmRuleMeasured(ruleID string, now time.Time) time.Time {
 	}
 	run, ok := e.vmRuleRuns[ruleID]
 	if !ok || now.Sub(run.At) > vmRuleMaxGapTicks*tick {
-		run.From = now
+		run.From, run.Gone = now, nil
 	}
 	run.At = now
 	if e.vmRuleRuns == nil {
@@ -65,8 +71,41 @@ func (e *Evaluator) loadVMRuleRuns(ctx context.Context) {
 			if e.vmRuleRuns == nil {
 				e.vmRuleRuns = map[string]vmRuleRun{}
 			}
-			e.vmRuleRuns[id] = vmRuleRun{From: time.Unix(0, s.MeasuredFrom), At: at}
+			run := vmRuleRun{From: time.Unix(0, s.MeasuredFrom), At: at, Gone: make(map[string]time.Time, len(s.Gone))}
+			for key, ns := range s.Gone {
+				run.Gone[key] = time.Unix(0, ns)
+			}
+			e.vmRuleRuns[id] = run
 		}
+	}
+}
+
+// vmRuleAbsentSince — açık Problem'in grubu ne zamandır kayıp. Son yazılan satır
+// "veri gelmiyor" demiyorsa grup o arada ölçülmüştür (başka lider, yayımlanamayan
+// durum): eldeki damga bayattır, süre yeniden başlar.
+func (e *Evaluator) vmRuleAbsentSince(ruleID, groupKey string, p chstore.Problem) time.Time {
+	if !strings.HasSuffix(p.Description, vmRuleNoDataSuffix) {
+		return time.Time{}
+	}
+	return e.vmRuleRuns[ruleID].Gone[groupKey]
+}
+
+// setVMRuleGone — bu tikte kayıp olan grupların tamamı.
+func (e *Evaluator) setVMRuleGone(ruleID string, gone map[string]time.Time) {
+	run := e.vmRuleRuns[ruleID]
+	run.Gone = gone
+	e.vmRuleRuns[ruleID] = run
+}
+
+// stamp — ölçüm kaydını yayımlanan duruma yazar (loadVMRuleRuns okur).
+func (run vmRuleRun) stamp(s *VMRuleStatus) {
+	s.MeasuredFrom, s.MeasuredAt = run.From.UnixNano(), run.At.UnixNano()
+	if len(run.Gone) == 0 {
+		return
+	}
+	s.Gone = make(map[string]int64, len(run.Gone))
+	for key, at := range run.Gone {
+		s.Gone[key] = at.UnixNano()
 	}
 }
 

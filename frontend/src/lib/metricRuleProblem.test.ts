@@ -11,6 +11,8 @@ describe('problemDescription', () => {
     expect(problemDescription(p(TR), 'tr')).toBe(TR);
     expect(problemDescription(p(TR), 'en')).toBe(EN);
     expect(problemDescription(p(`${TR} · şu an veri gelmiyor`), 'en')).toBe(`${EN} · no data right now`);
+    expect(problemDescription(p(`${TR} · 1 saattir ölçüm gelmiyor (pod kaldırılmış olabilir)`), 'en'))
+      .toBe(`${EN} · no measurement for 1 hour (the pod may have been removed)`);
     expect(problemDescription(p(`${TR} · şu an veri gelmiyor · kural tanımı değişti, bu grup artık ölçülmüyor`), 'en'))
       .toBe(`${EN} · no data right now · the rule definition changed, this group is no longer measured`);
   });

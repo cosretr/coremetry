@@ -32,7 +32,7 @@ const (
 	// adlarıyla (error_rate, p99_ms…) karışıp yanlış aile / birim almasın.
 	VMProblemMetricPrefix = "vm:"
 
-	VMNoDataKeep    = "keep"    // varsayılan: açık Problem açık kalır, yenisi açılmaz
+	VMNoDataKeep    = "keep"    // varsayılan: açık Problem açık kalır, yenisi açılmaz; yalnız bir grubu kaybolan 1 saat sonra kapanır
 	VMNoDataResolve = "resolve" // veri yoksa açık Problem kapanır
 
 	VMRuleMaxFilters  = 10

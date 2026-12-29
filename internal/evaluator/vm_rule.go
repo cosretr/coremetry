@@ -66,6 +66,8 @@ type VMRuleStatus struct {
 	// Kesintisiz ölçümün başı ve sonu, ns (vm_rule_run.go).
 	MeasuredFrom int64 `json:"measuredFrom,omitempty"`
 	MeasuredAt   int64 `json:"measuredAt,omitempty"`
+	// Gone — kayıp grup anahtarı → kaybın başı, ns (vm_rule_run.go).
+	Gone map[string]int64 `json:"gone,omitempty"`
 }
 
 // VMRuleStatuses — VMRuleStatusKey'in içeriği.
@@ -238,7 +240,7 @@ func (e *Evaluator) finishVMRules(ctx context.Context, ch <-chan []vmRuleRead) {
 		// Karar anı sorgunun anıdır: okumaların bitişi tikten tike oynar.
 		s := e.settleVMRule(ctx, sink, rd, open[rd.rule.ID], rd.at)
 		if run, ok := e.vmRuleRuns[rd.rule.ID]; ok {
-			s.MeasuredFrom, s.MeasuredAt = run.From.UnixNano(), run.At.UnixNano()
+			run.stamp(&s)
 		}
 		st.Rules[rd.rule.ID] = s
 	}
@@ -275,6 +277,7 @@ func openVMRuleProblems(all []*chstore.Problem) map[string]map[string]chstore.Pr
 
 const (
 	vmRuleNoDataSuffix  = " · şu an veri gelmiyor"
+	vmRuleGoneSuffix    = " · 1 saattir ölçüm gelmiyor (pod kaldırılmış olabilir)" // vmRuleGoneAfter
 	vmRuleChangedSuffix = " · kural tanımı değişti, bu grup artık ölçülmüyor"
 )
 
@@ -301,6 +304,7 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 	}
 	measuredFrom := e.vmRuleMeasured(r.ID, now)
 	sig := chstore.VMRuleSignature(*r.Target)
+	gone := map[string]time.Time{}
 	step := func(groupKey string, group []string, present bool, value float64) {
 		key := breachKey{RuleID: r.ID, Service: groupKey}
 		cur, isOpen := open[groupKey]
@@ -314,7 +318,13 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 				st.ResolvedAt, _ = e.resolvedAt(ctx, key)
 			}
 		}
-		st, act := StepVMRule(st, present, value, r, now)
+		if isOpen && !present {
+			st.AbsentSince = e.vmRuleAbsentSince(r.ID, groupKey, cur)
+		}
+		st, act := StepVMRule(st, VMRuleSample{Present: present, Value: value, RuleData: len(rd.samples) > 0}, r, now)
+		if !st.AbsentSince.IsZero() {
+			gone[groupKey] = st.AbsentSince
+		}
 		if st.BreachSince.IsZero() {
 			e.clearBreach(ctx, key)
 		}
@@ -353,12 +363,16 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 				cur.Description += vmRuleNoDataSuffix
 			}
 			write("hold", cur)
-		case VMRuleResolve:
+		case VMRuleResolve, VMRuleExpire:
+			if act == VMRuleExpire {
+				cur.Description = strings.TrimSuffix(cur.Description, vmRuleNoDataSuffix) + vmRuleGoneSuffix
+			}
 			chstore.MarkResolved(&cur, now.UnixNano())
 			if !write("resolve", cur) {
 				status.Open++
 				return
 			}
+			delete(gone, groupKey)
 			e.countResolved()
 			e.stampResolved(ctx, key, now, r.CooldownSec)
 			log.Printf("[evaluator] PROBLEM RESOLVED (metric rule): %s", cur.Description)
@@ -384,6 +398,7 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 		}
 		seen[key] = true
 	}
+	e.setVMRuleGone(r.ID, gone)
 	e.clearUnseenBreaches(ctx, r.ID, seen)
 	return status
 }
