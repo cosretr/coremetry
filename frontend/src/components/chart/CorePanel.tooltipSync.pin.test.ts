@@ -13,7 +13,7 @@ const SRC = readFileSync(new URL('./CorePanel.tsx', import.meta.url), 'utf8');
 const CODE = SRC.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 
 describe('CorePanel tooltip — senkron kardeşte çizilmez', () => {
-  const guard = /const realHover = \(u\.cursor as \{ event\?: unknown \}\)\.event != null;\s*if \(!realHover\) \{\s*tt\.style\.display = 'none';\s*return;\s*\}/;
+  const guard = /const ev = \(u\.cursor as \{ event\?: MouseEvent \| null \}\)\.event;\s*const realHover = forceTipRef\.current \|\| ev != null;\s*if \(!realHover\) \{\s*tt\.style\.display = 'none';\s*return;\s*\}/;
   it('uzak imleç guard\'ı var', () => {
     expect(CODE).toMatch(guard);
   });

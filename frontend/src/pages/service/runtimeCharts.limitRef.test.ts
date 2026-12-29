@@ -11,6 +11,7 @@ const src = readFileSync(resolve(__dirname, 'RuntimeCharts.tsx'), 'utf8');
 const dotnet = readFileSync(resolve(__dirname, 'DotnetRuntimePanel.tsx'), 'utf8');
 const pool = readFileSync(resolve(__dirname, 'RuntimePoolCards.tsx'), 'utf8');
 const chart = readFileSync(resolve(__dirname, 'RuntimePodChart.tsx'), 'utf8');
+const card = readFileSync(resolve(__dirname, 'PodLinesCard.tsx'), 'utf8');
 
 describe('RuntimeCharts limit / etiket (S0)', () => {
   it('heap ve non-heap limit serisi ref:true; referans kesik', () => {
@@ -33,6 +34,7 @@ describe('Runtime grafikleri tek motor (v0.10.2436)', () => {
     }
   });
   it('RuntimePodChart CorePanelMulti\'yi lazy yükler, görünüm ?rtview\'dan', () => {
+    expect(card).toContain("lazy(() =>\n  import('@/components/chart/corePanelEntry')");
     expect(chart).toContain("lazy(() =>\n  import('@/components/chart/corePanelEntry')");
     expect(chart).toContain("parseRtView(params.get('rtview'))");
     expect(chart).toContain("reducePods(gens ? [] : (pods ?? [])"); // v0.10.2443 — nesil kartı runtimeGenReduce'ta
@@ -44,14 +46,12 @@ describe('Runtime grafikleri tek motor (v0.10.2436)', () => {
   });
 });
 
-// v0.10.2149 (S10) — non-heap düzse cümle; yalnız JVM non-heap kartı aday,
-// düzlük ham + kesilmemiş kümeden ve okumalar oturunca söylenir.
-describe('RuntimeCharts non-heap düzlük (S10)', () => {
-  it('aday yalnız JVM non-heap; okumalar oturmadan "düz" denmez', () => {
-    expect(src).toContain("const isFlatCandidate = (family: string | null, card: CardSpec) => family === 'jvm' && card.key === 'nonheap';");
-    expect(src).toContain("isFlatCandidate(family, card) && status === 'ready' ? flatSummary(flatInput) : null;");
-  });
-  it('cümle yalnız varsayılan görünümde; nonheap / lines grafiği açar', () => {
-    expect(src).toContain('flat && !view.lines && !view.nonheap ? (');
+// v0.10.2149 (S10), 2026-12-30 — düz metrik tek cümle; düzlük ham kümeden ve okumalar
+// oturunca söylenir, sınırına yaklaşan metrik katlanmaz.
+describe('RuntimeCharts düz metrik', () => {
+  it('adaylar JVM non-heap + thread, Go nesne sayısı; okumalar oturmadan "düz" denmez', () => {
+    expect(src).toContain("{ jvm: ['nonheap', 'threads'], go: ['objects'] }");
+    expect(src).toContain("flatKeyOf(family, card) && status === 'ready' ? flatSummary(flatInput) : null;");
+    expect(src).toContain('measured.max >= limit * FLAT_LIMIT_NEAR ? null : measured');
   });
 });

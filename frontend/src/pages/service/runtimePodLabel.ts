@@ -80,3 +80,8 @@ export function divideByCount<P extends { time: number; value: number | null }>(
     return p.value != null && n > 1 ? { ...p, value: p.value / n } : p;
   });
 }
+
+/** Serinin grafikler arası kimliği: pod adı ve cluster (PodSeries alanları). */
+export function podIdentity(groupKey: string[], fallback: string): { pod: string; cluster?: string } {
+  return { pod: podLineLabel(groupKey, fallback), cluster: podClusterOf(groupKey) || undefined };
+}

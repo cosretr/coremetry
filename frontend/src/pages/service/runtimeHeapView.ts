@@ -15,21 +15,23 @@ import { median } from '@/lib/normalFold';
 // JVM) yüzdeye çevrilmez: mutlak değer (ortalama okumasından), sınır çizgisi yok.
 
 export interface HeapPoint { time: number; value: number | null }
-export interface HeapPodLine { label: string; points: HeapPoint[] }
-// ── ?rtview ── Virgüllü küme: `lines` = Tüm pod'lar (her runtime grafiği +
-// non-heap grafiği açık); `nonheap` = yalnız non-heap grafiğini aç (S10).
-// Bilinmeyen değer yok sayılır (varsayılan görünüm).
+export interface HeapPodLine { label: string; points: HeapPoint[]; pod?: string; cluster?: string }
+// ── ?rtview ── Virgüllü küme: `summary` = özet görünüm; `nonheap` / `threads` /
+// `objects` = düz giden o metriğin grafiğini aç. Bilinmeyen değer yok sayılır.
+// 2026-12-30: düz metrik varsayılan görünümde de tek cümle (operatör onaylı mockup).
 // v0.10.2446 (operatör 2026-11-22): varsayılan = Tüm pod'lar; özet görünüm
 // (medyan + en kötü + eşik üstü) `summary` ile. Eski `lines` linkleri aynı
 // (varsayılan) görünümü açar.
-export interface RtView { lines: boolean; nonheap: boolean }
+export const FLAT_KEYS = ['nonheap', 'threads', 'objects'] as const;
+export type FlatKey = typeof FLAT_KEYS[number];
+export interface RtView { lines: boolean; open: FlatKey[] }
 export function parseRtView(v: string | null | undefined): RtView {
   const set = new Set((v ?? '').split(',').map(x => x.trim()).filter(Boolean));
-  return { lines: !set.has('summary'), nonheap: set.has('nonheap') };
+  return { lines: !set.has('summary'), open: FLAT_KEYS.filter(k => set.has(k)) };
 }
 /** Parametre değeri; varsayılan görünümde '' (parametre silinir). */
 export function rtViewParam(v: RtView): string {
-  return [v.lines ? '' : 'summary', v.nonheap && !v.lines ? 'nonheap' : ''].filter(Boolean).join(',');
+  return [v.lines ? '' : 'summary', ...FLAT_KEYS.filter(k => v.open.includes(k))].filter(Boolean).join(',');
 }
 
 const finite = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
@@ -52,7 +54,7 @@ export function toPercentOfLimit(points: readonly HeapPoint[], limit: readonly H
 }
 
 /** Pod kimliğiyle (grup anahtarı) eşlenen ham seri. */
-export interface HeapKeyedLine { key: string; label: string; points: HeapPoint[] }
+export interface HeapKeyedLine { key: string; label: string; points: HeapPoint[]; pod?: string; cluster?: string }
 
 /**
  * Pod başına yüzde: her pod KENDİ sınır serisine bölünür (anahtar eşleşmesi).
@@ -65,7 +67,7 @@ export function podPercentLines(used: readonly HeapKeyedLine[], limit: readonly 
     const lim = byKey.get(u.key);
     if (!lim) continue;
     const points = toPercentOfLimit(u.points, lim);
-    if (points.some(p => finite(p.value))) out.push({ label: u.label, points });
+    if (points.some(p => finite(p.value))) out.push({ label: u.label, pod: u.pod, cluster: u.cluster, points });
   }
   return out;
 }

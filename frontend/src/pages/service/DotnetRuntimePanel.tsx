@@ -32,7 +32,7 @@ import type { PodSeries } from './runtimePodReduce';
 import type { GenPodSeries } from './runtimeGenReduce';
 import { runtimeThresholds } from './runtimeThresholds';
 import type { FilterExpr, RuntimePodEntity, RuntimeResolvedSignal, RuntimeSignal, SpanMetricSeries } from '@/lib/types';
-import { podLineLabel, podScopeLabel, isAnonPodSeries, divideByCount, POD_SCOPE_KEYS, GEN_KEY_IDX } from './runtimePodLabel';
+import { podLineLabel, podScopeLabel, podIdentity, isAnonPodSeries, divideByCount, POD_SCOPE_KEYS, GEN_KEY_IDX } from './runtimePodLabel';
 import { useRuntimeProfile } from './runtimeFamily';
 import { runtimeSourceBadge } from './runtimeSource';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -293,6 +293,7 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
       } else if (sp.line.group === 'pod') {
         data.forEach(s => pods.push({
           label: podScopeLabel(podLineLabel(s.groupKey, sp.line.signal), s.groupKey),
+          ...podIdentity(s.groupKey, sp.line.signal),
           points: pts(s),
         }));
       } else if (sp.line.group === 'gen') {
@@ -326,14 +327,14 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
     <div className="rt-cards" data-testid={`${runtime}-runtime`}>
       <RuntimeSignalList signals={profQ.data.signals ?? []} mode={profQ.data.mode} />
       <RuntimePodLinks service={service} entities={profQ.data.podEntities} />
-      {cards.map(({ card, pods, gens, extra, podless, src, unit, status, threshold, right }) => (
+      <div className="rt-grid">{cards.map(({ card, pods, gens, extra, podless, src, unit, status, threshold, right }) => (
         <RuntimePodChart key={card.key} testId={`rt-card-${card.key}`}
           title={tr(card.titleKey)} storageKey={`rt-${runtime}-${card.key}`} unit={unit}
           service={service} from={from} to={to}
           pods={pods} gens={gens} podless={podless} extra={extra} threshold={threshold} right={right}
           status={status} errorText={tr('rt.err')} deploys={deployNs} mode={card.mode}
           source={src} onZoom={onZoom} onZoomReset={onZoomReset} />
-      ))}
+      ))}</div>
     </div>
   );
 }

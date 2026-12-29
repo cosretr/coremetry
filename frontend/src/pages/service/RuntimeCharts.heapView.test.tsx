@@ -9,7 +9,7 @@
 // CorePanelMulti ile (Metrics panelleriyle aynı motor); pod etiketi olmayan (test dili EN)
 // seri tek çizgi + "pod etiketi yok".
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -60,7 +60,10 @@ vi.mock('@/lib/queries', async (importOriginal) => {
   return { ...mod, useServiceDeploys: () => ({ data: [] }) };
 });
 vi.mock('@/components/chart/corePanelEntry', () => ({
-  CorePanelMulti: (p: Record<string, unknown>) => { m.panels.push(p); return <div data-testid="cpm" />; },
+  CorePanelMulti: (p: Record<string, unknown>) => {
+    m.panels.push(p);
+    return <div data-testid="cpm">{p.headValue as ReactNode}{p.subline as ReactNode}{p.footer as ReactNode}</div>;
+  },
 }));
 
 import { RuntimeCharts } from './RuntimeCharts';
@@ -88,7 +91,7 @@ async function mount(url: string, alerts?: RuntimeAlertConfig): Promise<HTMLElem
       </QueryClientProvider>,
     );
   });
-  for (let i = 0; i < 40 && host.querySelectorAll('[data-testid="cpm"]').length < 3; i++) {
+  for (let i = 0; i < 40 && host.querySelectorAll('[data-testid="cpm"]').length < 2; i++) {
     await act(async () => { await new Promise(r => setTimeout(r, 10)); });
   }
   await act(async () => { await new Promise(r => setTimeout(r, 10)); });
@@ -97,6 +100,7 @@ async function mount(url: string, alerts?: RuntimeAlertConfig): Promise<HTMLElem
 /** Başlığa göre son çizim. */
 const panel = (title: string) => [...m.panels].reverse().find(p => String(p.title).startsWith(title)) as unknown as Panel;
 const heapPanel = () => panel('JVM heap');
+const menuOf = (p: Panel) => (p as unknown as { menuExtra?: { key: string; label: string; onClick: () => void }[] }).menuExtra?.find(a => a.key === 'pods');
 const names = (p: Panel) => p.items.map(i => i.name);
 
 beforeEach(() => { m.pods = 4; m.limit = true; m.nonheap = 'flat'; m.anonGc = false; });
@@ -112,18 +116,18 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     m.pods = 8;
     const el = await mount('/service?name=orders&tab=details&rtview=summary');
     const p = heapPanel();
-    expect(p.title).toBe('JVM heap — percent of the limit (per pod)');
+    expect(p.title).toBe('JVM heap, percent of the limit');
     expect(p.viz).toBe('line');
     // pod-8 %95 (en kötü); diğerleri %5..%35 → eşik (%92) üstü başka pod yok.
-    expect(names(p)).toEqual(['median', 'pod-8 · worst', 'limit']);
-    expect(p.items[0].color).toBe('var(--text2)');
+    expect(names(p)).toEqual(['Median', 'pod-8', 'limit']);
+    expect(p.items[0].color).toBe('var(--text)');
     expect(p.items[2]).toMatchObject({ dashed: true, color: 'var(--err)' });
     expect(p.items[2].series[0].points.every(pt => pt.value === 100)).toBe(true);
     expect(p.thresholds?.[0].value).toBe(92);
     expect(m.queries).toContain('jvm.memory.used|sum|pod');
     expect(m.queries).toContain('jvm.memory.limit|sum|pod');
-    expect(el.textContent).toContain('median + worst pod · 8 pods');
-    expect(el.textContent).toContain('All pods');
+    expect(el.querySelector('[data-testid="rt-card-heap"]')?.textContent).toContain('List 8 pods');
+    expect(menuOf(p)?.label).toBe('Show all pods');
   });
 
   it('v0.10.2443 — eşikler operatörün runtime_alerts ayarından (heap %, GC pause ms)', async () => {
@@ -135,8 +139,8 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     const p = heapPanel();
     expect(p.thresholds?.[0].value).toBe(30);
     // pod-7 %35 artık eşik üstü (varsayılan %92'de değildi).
-    expect(names(p)).toEqual(['median', 'pod-8 · worst', 'pod-7', 'limit']);
-    expect(panel('GC pause').thresholds?.[0].value).toBe(1500);
+    expect(names(p)).toEqual(['Median', 'pod-8', 'pod-7', 'limit']);
+    expect(panel('GC pause, average').thresholds?.[0].value).toBe(1500);
   });
 
   it('v0.10.2464 — tüm JVM kartları düz çizgi: viz=line + plain, bant yok, pod çizgisi kesiksiz', async () => {
@@ -155,39 +159,54 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
 
   it('ayar yokken GC pause eşiği varsayılan 2000 ms', async () => {
     await mount('/service?name=orders&tab=details');
-    expect(panel('GC pause').thresholds?.[0].value).toBe(2000);
+    expect(panel('GC pause, average').thresholds?.[0].value).toBe(2000);
   });
 
   it('varsayılan = "Tüm pod\'lar": 45 pod\'un hepsi çizilir (tavan yok), çizgi modu', async () => {
     m.pods = 45;
     const el = await mount('/service?name=orders&tab=details');
-    expect(heapPanel().items.length).toBe(45 + 1);
-    expect(el.textContent).toContain('45 pod');
-    expect(el.textContent).toContain('Summary');
+    const p = heapPanel();
+    expect(p.items.length).toBe(45 + 2); // ortanca + sınır
+    // Ortanca, en yüksek üç pod, sınır, sonra soluk pod'lar (ince, tek renk).
+    expect(names(p).slice(0, 5)).toEqual(['Median', 'pod-44', 'pod-43', 'pod-42', 'limit']);
+    expect(new Set(p.items.slice(1, 4).map(i => i.color)).size).toBe(3);
+    expect(new Set(p.items.slice(5).map(i => i.color))).toEqual(new Set(['var(--border)']));
+    expect(el.textContent).toContain('42 other pods');
+    expect(menuOf(p)?.label).toBe('Show summary only');
+    expect(el.querySelector('[data-testid="rtp-value"]')?.className).toContain('cell-err'); // %220, eşik üstü
   });
 
   it('sınır serisi yok: mutlak MB, yüzde denmez, sınır çizgisi yok', async () => {
     m.limit = false;
     const el = await mount('/service?name=orders&tab=details');
     const p = heapPanel();
-    expect(p.title).toBe('JVM heap (by pod) (MB)');
+    expect(p.title).toBe('JVM heap');
     expect(names(p).includes('limit')).toBe(false);
-    expect(el.textContent).toContain('limit unknown (MB)');
+    expect(el.textContent).toContain('190 MiB');
   });
 
   it('geçiş bağlantısı URL\'yi yazar, yabancı parametreleri korur', async () => {
     const el = await mount('/service?name=orders&tab=details&rtview=summary');
-    const toAll = [...el.querySelectorAll('a')].find(a => a.textContent === 'All pods')!;
-    expect(toAll.getAttribute('href')).toBe('/service?name=orders&tab=details');
-    await act(async () => { toAll.click(); });
+    await act(async () => { menuOf(heapPanel())!.onClick(); });
     await act(async () => { await new Promise(r => setTimeout(r, 10)); });
     expect(el.querySelector('[data-testid="loc"]')?.textContent).toBe('?name=orders&tab=details');
+  });
+
+  it('lejanttan sabitlenen pod URL\'ye yazılır; ikinci tık bırakır', async () => {
+    const el = await mount('/service?name=orders&tab=details');
+    const key = () => el.querySelector<HTMLElement>('[data-testid="rt-card-heap"] .rtp-legend button')!;
+    await act(async () => { key().click(); });
+    expect(el.querySelector('[data-testid="loc"]')?.textContent).toContain('rtpod=pod-4');
+    expect(key().getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('[data-testid="rtp-sub"]')?.textContent).toContain('pod-4');
+    await act(async () => { key().click(); });
+    expect(el.querySelector('[data-testid="loc"]')?.textContent).not.toContain('rtpod');
   });
 
   it('pod etiketi olmayan seri: tek çizgi + "pod etiketi yok"', async () => {
     m.anonGc = true;
     const el = await mount('/service?name=orders&tab=details');
-    const gc = panel('GC pause');
+    const gc = panel('GC pause, average');
     expect(names(gc)).toEqual(['gc']);
     const card = el.querySelector('[data-testid="rt-card-gc"]')!;
     expect(card.textContent).toContain('no pod label');
@@ -202,26 +221,26 @@ describe('RuntimeCharts JVM non-heap düz → cümle (S10)', () => {
   it('düz: grafik yerine tek cümle (pod sayısı + aralık) ve "Grafiği göster"', async () => {
     const el = await mount('/service?name=orders&tab=details&rtview=summary');
     const card = flatCard(el)!;
-    expect(card.querySelector('h3')?.textContent).toBe('JVM non-heap (by pod) (MB)');
+    expect(card.querySelector('h3')?.textContent).toBe('Non-heap memory');
     expect(card.querySelector('[data-testid="cpm"]')).toBeNull();
-    expect(card.textContent).toContain('Flat: 2 pods, in the range 100–120 MB');
+    expect(card.textContent).toContain('Flat: 2 pods, in the range 100 MiB–120 MiB');
     const a = [...card.querySelectorAll('a')].find(x => x.textContent === 'Show chart')!;
     expect(a.getAttribute('href')).toBe('/service?name=orders&tab=details&rtview=summary%2Cnonheap');
-    expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(3);
+    expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(2); // heap + GC; thread de düz
+    expect(card.textContent).toContain('Thread count');
   });
 
   it('tek pod bile oynuyorsa grafik çizilir, cümle yok (sızıntı gizlenmez)', async () => {
     m.nonheap = 'moving';
     const el = await mount('/service?name=orders&tab=details');
-    expect(flatCard(el)).toBeNull();
-    expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(4);
-    expect(el.textContent).not.toContain('Show chart');
+    expect(flatCard(el)?.textContent).not.toContain('Non-heap');
+    expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(3);
   });
 
   it('?rtview=summary,nonheap: düz olsa da grafik + "Grafiği gizle"', async () => {
     const el = await mount('/service?name=orders&tab=details&rtview=summary,nonheap');
-    expect(flatCard(el)).toBeNull();
-    expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(4);
+    expect(flatCard(el)?.textContent).not.toContain('Non-heap');
+    expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(3);
     const hide = [...el.querySelectorAll('a')].find(x => x.textContent === 'Hide chart')!;
     expect(hide.getAttribute('href')).toBe('/service?name=orders&tab=details&rtview=summary');
   });

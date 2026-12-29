@@ -15,7 +15,10 @@ import { SectionHead } from '@/components/coremetry/SectionHead';
 import { Spinner } from '@/components/Spinner';
 import { useT, useLang, tf, t } from '@/lib/i18n';
 import { HelpTip } from '@/components/coremetry/HelpTip';
+import { Button } from '@/components/shadcn/button';
 import { RuntimeCharts } from './RuntimeCharts';
+import { RuntimeFocusProvider, useRuntimeFocus } from './runtimePodFocus';
+import { podName, shortPod } from './podLines';
 import { HeapBaselineCard } from './HeapBaselineCard'; // v0.10.887 — paritesi #4 dilim 1
 import { PodResourceCharts } from './PodResourceCharts';
 import { useRuntimeFamily, useRuntimeProfile, useRuntimeScope, type RuntimeFamily } from './runtimeFamily';
@@ -93,12 +96,32 @@ function PodResourcesFallback({ service, range, onZoom, onZoomReset }: {
   );
 }
 
-export function ServiceRuntimeSection({ service, range, onZoom, onZoomReset }: {
+interface SectionProps {
   service: string;
   range: TimeRange;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
-}) {
+}
+
+export function ServiceRuntimeSection(props: SectionProps) {
+  return <RuntimeFocusProvider><RuntimeSectionBody {...props} /></RuntimeFocusProvider>;
+}
+
+/** Sabitlenen pod: bölüm başlığının sağında adı ve "Bırak". */
+function PinnedPod() {
+  const lang = useLang();
+  const { pinned, unpin } = useRuntimeFocus();
+  if (!pinned) return null;
+  const pod = podName(pinned);
+  return (
+    <span className="rtp-pinned" data-testid="rt-pinned" title={pinned.replace('@', ' · ')}>
+      {tf('rt.pl.pinned', lang, { p: shortPod(pod) })}
+      <Button variant="outline" size="xs" onClick={unpin}>{t('rt.pl.unpin', lang)}</Button>
+    </span>
+  );
+}
+
+function RuntimeSectionBody({ service, range, onZoom, onZoomReset }: SectionProps) {
   const tr = useT();
   const lang = useLang();
   // Sayfanın çözülmüş penceresi (unix ns) — RQ anahtarları hizalı; bare JSX'te değil.
@@ -112,6 +135,7 @@ export function ServiceRuntimeSection({ service, range, onZoom, onZoomReset }: {
   const surf = runtimeSurfaces(family, ownMetrics);
   const pending = famPending || (needOwn && profQ.isPending);
   const gen = profQ.data?.profile?.dotnetGen;
+  const genName = gen === 'semconv' ? 'dotnet.*' : gen === 'instrumentation' ? 'process.runtime.dotnet.*' : tr('rt.gen.mixed');
   const sigs = profQ.data?.signals ?? [];
   const panelRuntime = surf.dotnet ? 'dotnet' : surf.python ? 'python' : null;
   // Follow-up 2026-11-21 — Topbar ortam / küme kapsamı: sunucu profil metriğiyle
@@ -121,15 +145,25 @@ export function ServiceRuntimeSection({ service, range, onZoom, onZoomReset }: {
   const scopeReady = !(scope.env || scope.cluster) || !profQ.isPending;
   const scopeNote = profQ.data?.scopeNote;
   const missing = !famPending && runtimeMetricsMissing(family, !!profQ.data, profQ.data?.profile?.signals);
+  const runtimeGrid = (surf.jvmCharts || surf.goCharts) && scopeReady;
+  const heapBand = <HeapBaselineCard service={service} from={th.from} to={th.to} onZoom={onZoom} onZoomReset={onZoomReset} />;
+  const poolCards = hasDBPool(profQ.data?.profile?.signals) ? (
+    <Suspense fallback={null}>
+      <RuntimePoolCards service={service} from={th.from} to={th.to} onZoom={onZoom} onZoomReset={onZoomReset} />
+    </Suspense>
+  ) : undefined;
   return (
     <>
-      <SectionHead id="runtime-sec" title="Runtime" source={panelRuntime ? 'OTel runtime · VM / metric_points' : 'OTel · metric_points'}
+      <SectionHead id="runtime-sec" title="Runtime" 
         badges={<>
-          {family && <span className="badge b-info">{FAMILY_LABEL[family]}</span>}
-          {surf.dotnet && gen && <span className="badge b-gray mono" title={tr('rt.gen.hint')}>{gen === 'semconv' ? 'dotnet.*' : gen === 'instrumentation' ? 'process.runtime.dotnet.*' : tr('rt.gen.mixed')}</span>}
-          <span className="badge b-gray" title={t('ui.t.sourceSectionOtelRuntime', lang)}>{t('ui.t.independentThanos', lang)}</span>
+          {family && <span className="cell-muted">{FAMILY_LABEL[family]}</span>}
+          <HelpTip testId="rt-source" text={[
+            panelRuntime ? 'OTel runtime · VM / metric_points' : 'OTel · metric_points',
+            language, surf.dotnet && gen ? `${genName} (${tr('rt.gen.hint')})` : '',
+            t('ui.t.sourceSectionOtelRuntime', lang),
+          ].filter(Boolean).join(' · ')} />
         </>}
-        meta={language ? <span className="mono">{language}</span> : undefined} />
+        actions={<PinnedPod />} />
       {scopeNote && <div className="kc-line" data-testid="rt-scope-note">◌ {scopeNote}</div>}
       {missing && family && (
         <div className="kc-line" data-testid="rt-missing">
@@ -142,25 +176,21 @@ export function ServiceRuntimeSection({ service, range, onZoom, onZoomReset }: {
           <RuntimeSignalList signals={sigs} mode={profQ.data.mode} />
         </Suspense>
       )}
-      {(surf.jvmCharts || surf.goCharts) && scopeReady && (
+      {/* Heap bandı heap kartının yanında, havuz kartları düz metriklerden önce: tek ızgara. */}
+      {runtimeGrid && (
         <RuntimeCharts service={service} family={family} from={th.from} to={th.to} onZoom={onZoom} onZoomReset={onZoomReset} hideHeader
-          scopeFilters={profQ.data?.scopeFilters} alerts={profQ.data?.runtimeAlerts} />
+          scopeFilters={profQ.data?.scopeFilters} alerts={profQ.data?.runtimeAlerts}
+          afterHeap={surf.heapBand ? heapBand : undefined} beforeFlat={poolCards} />
       )}
       {/* v0.10.887 (paritesi #4 dilim 1, Onay 2026-09-23) — yalnız JVM: heap-after-GC pod
           başına adaptif bant; problem açmaz; JVM pod / metrik yoksa kart yok. */}
-      {surf.heapBand && (
-        <HeapBaselineCard service={service} from={th.from} to={th.to} onZoom={onZoom} onZoomReset={onZoomReset} />
-      )}
+      {surf.heapBand && !runtimeGrid && <div className="rt-grid">{heapBand}</div>}
       {panelRuntime && (
         <Suspense fallback={<Spinner />}>
           <DotnetRuntimePanel service={service} runtime={panelRuntime} from={th.from} to={th.to} onZoom={onZoom} onZoomReset={onZoomReset} />
         </Suspense>
       )}
-      {hasDBPool(profQ.data?.profile?.signals) && (
-        <Suspense fallback={null}>
-          <RuntimePoolCards service={service} from={th.from} to={th.to} />
-        </Suspense>
-      )}
+      {poolCards && !runtimeGrid && <div className="rt-grid">{poolCards}</div>}
       <Suspense fallback={null}>
         <DownstreamTargetsTable service={service} from={th.from} to={th.to} env={scope.env} cluster={scope.cluster} />
       </Suspense>

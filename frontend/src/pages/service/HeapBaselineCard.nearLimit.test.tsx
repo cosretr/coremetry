@@ -8,7 +8,7 @@
 // `?rtview=lines` eski kartı (grafik + TÜM pod'lar) açar; hata ve boş küme
 // eskisi gibi (hata tabloda, boş küme = kart yok).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -31,8 +31,8 @@ vi.mock('@/lib/queries', async (importOriginal) => {
 });
 // v0.10.2443 — grafik paylaşılan motorda (CorePanelMulti, lazy giriş).
 vi.mock('@/components/chart/corePanelEntry', () => ({
-  CorePanelMulti: (p: { items: { name: string; band?: string; dashed?: boolean }[]; plain?: boolean; viz?: string }) => {
-    m.panels++; m.items = p.items; m.plain = p.plain; m.viz = p.viz; return <div data-testid="tsp" />;
+  CorePanelMulti: (p: { items: { name: string; band?: string; dashed?: boolean }[]; plain?: boolean; viz?: string; footer?: ReactNode }) => {
+    m.panels++; m.items = p.items; m.plain = p.plain; m.viz = p.viz; return <div data-testid="tsp">{p.footer}</div>;
   },
 }));
 
@@ -128,22 +128,29 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
     const el = await mount('/service?name=orders&tab=infra&rtview=lines');
     expect(el.querySelector('[data-testid="heap-baseline-card"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="tsp"]')).not.toBeNull();
-    expect(podCells(el).length).toBe(7);
-    // Odaklı (en kötü) pod önce; bandı alt–üst kesikli kenar + dolgu çifti.
-    expect(m.items[0].name).toBe('pod-a');
+    // Tablo artık "pod'ları listele" penceresinde; satır pod'u sabitler ve pencereyi kapatır.
+    expect(podCells(el)).toEqual([]);
+    await act(async () => { el.querySelector<HTMLElement>('[data-testid="rtp-list"]')!.click(); });
+    const dlg = document.querySelector<HTMLElement>('[data-testid="rtp-pod-list"]')!;
+    expect(podCells(dlg).length).toBe(7);
+    // Ortanca önce, sonra en yüksek üç pod; band en kötü pod'un alt–üst kesikli kenarı.
+    expect(m.items.slice(0, 4).map(i => i.name)).toEqual(['Median', 'pod-b', 'pod-d', 'pod-f']);
     const edges = m.items.filter(i => i.band);
     expect(edges.map(i => [i.band, i.dashed])).toEqual([['lo', true], ['hi', true]]);
     // v0.10.2464 — pod çizgileri düz (plain: seri dolgusu yok); tek dolgu taban bandı.
     expect([m.viz, m.plain]).toEqual(['line', true]);
     expect(m.items.filter(i => !i.band).every(i => !i.dashed)).toBe(true);
     expect(edges[1].name).toBe('band high · pod-a');
+    await act(async () => { [...dlg.querySelectorAll('tbody tr')].find(r => r.textContent?.includes('pod-d'))!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(document.querySelector('[data-testid="rtp-pod-list"]')).toBeNull();
+    expect(m.items.find(i => i.band === 'hi')?.name).toBe('band high · pod-d');
   });
 
   it('?rtview=lines: baseline yokken bant kenarı çizilmez', async () => {
     m.resp = resp(SEVEN.map(p => ({ ...p, band: { ...p.band, status: 'no_baseline' } })));
     await mount('/service?name=orders&tab=infra&rtview=lines');
     expect(m.items.some(i => i.band)).toBe(false);
-    expect(m.items).toHaveLength(7);
+    expect(m.items).toHaveLength(8); // 7 pod + ortanca
   });
 
   it('boş küme: kart yok; okuma hatası tablonun içinde', async () => {

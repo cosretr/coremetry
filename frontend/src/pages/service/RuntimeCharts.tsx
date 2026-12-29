@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery, useQueries } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -6,13 +6,14 @@ import { panelMaxDataPoints } from '@/lib/chartStep';
 import { useServiceDeploys } from '@/lib/queries';
 import type { FilterExpr, RuntimeAlertConfig, SpanMetricSeries } from '@/lib/types';
 import { runtimeThresholds } from './runtimeThresholds';
-import { podLineLabel, podClusterOf, podScopeLabel, isAnonPodSeries, POD_SCOPE_KEYS } from './runtimePodLabel';
+import { podLineLabel, podClusterOf, podScopeLabel, podIdentity, isAnonPodSeries, POD_SCOPE_KEYS } from './runtimePodLabel';
 import { runtimeSourceBadge } from './runtimeSource';
 import { currentLang, t, tf, useLang, useT } from '@/lib/i18n';
 import { familyFromResource } from './runtimeFamily';
-import { podPercentLines, flatSummary, parseRtView, rtViewParam, type FlatSummary, type HeapKeyedLine, type HeapPodLine, type RtView } from './runtimeHeapView';
+import { podPercentLines, flatSummary, parseRtView, rtViewParam, type FlatKey, type FlatSummary, type HeapKeyedLine, type HeapPodLine, type RtView } from './runtimeHeapView';
 import { RuntimePodChart, type RuntimeExtraLine } from './RuntimePodChart';
 import type { PodSeries } from './runtimePodReduce';
+import { runtimeValue } from './podLines';
 
 // RuntimeCharts (v0.9.87, operatör talebi) — Service Overview'da dil
 // ailesine göre JVM / .NET / Go heap+GC runtime grafikleri.
@@ -93,7 +94,7 @@ const POD_GROUP = `resource.k8s.pod.name,resource.host.name,resource.service.ins
 // v0.10.2443 — eşik operatörün runtime_alerts ayarından (runtimeThresholds;
 // ayar yoksa chstore.DefaultRuntimeAlerts varsayılanı).
 type Thresholds = ReturnType<typeof runtimeThresholds>;
-interface CardSpec { key: string; title: string; unit: string; lines: LineSpec[]; mode?: 'area' | 'line'; thresholdOf?: (t: Thresholds) => number }
+interface CardSpec { key: string; titleKey: string; unit: string; lines: LineSpec[]; mode?: 'area' | 'line'; thresholdOf?: (t: Thresholds) => number }
 
 // v0.10.2436 — 40 pod tavanı (v0.9.95) kalktı: varsayılan görünüm medyan +
 // en kötü + eşik üstü ≤5 pod (runtimePodReduce), "Tüm pod'lar" hepsini çizer.
@@ -102,25 +103,25 @@ interface CardSpec { key: string; title: string; unit: string; lines: LineSpec[]
 
 const FAMILY_CARDS: Record<string, CardSpec[]> = {
   jvm: [
-    { key: 'heap', title: 'JVM heap (by pod)', unit: ' MB', lines: [
+    { key: 'heap', titleKey: 'rt.card.jvmHeap', unit: ' MB', lines: [
       { metric: 'jvm.memory.used', label: 'used', color: 'var(--accent)', filters: HEAP,
         scale: MB, groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel },
       // limit tüm pod'larda aynı JVM ayarı — tek kesikli referans çizgisi;
       // pod çizgisi limite yaklaşınca "doldu" gözle okunur.
       { metric: 'jvm.memory.limit', label: 'limit', color: 'var(--err)', filters: HEAP, scale: MB, ref: true },
     ] },
-    { key: 'nonheap', title: 'JVM non-heap (by pod)', unit: ' MB', lines: [
+    { key: 'nonheap', titleKey: 'rt.card.jvmNonheap', unit: ' MB', lines: [
       { metric: 'jvm.memory.used', label: 'used', color: 'var(--purple)', filters: NONHEAP,
         scale: MB, groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel },
       // Metaspace limiti çoğu kurulumda ayarsız (-1 → seri yok) — çizgi
       // o zaman hiç gelmez; MaxMetaspaceSize verilen kurulumda referans.
       { metric: 'jvm.memory.limit', label: 'limit', color: 'var(--err)', filters: NONHEAP, scale: MB, ref: true },
     ] },
-    { key: 'gc', title: 'GC pause by pod (avg)', unit: ' ms', mode: 'line', thresholdOf: t => t.gcPauseMs, lines: [
+    { key: 'gc', titleKey: 'rt.card.gcPause', unit: ' ms', mode: 'line', thresholdOf: t => t.gcPauseMs, lines: [
       { metric: 'jvm.gc.duration', label: 'gc', color: 'var(--warn)',
         groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel, scale: 1000 },
     ] },
-    { key: 'threads', title: 'Threads (by pod)', unit: '', mode: 'line', lines: [
+    { key: 'threads', titleKey: 'rt.card.threadCount', unit: '', mode: 'line', lines: [
       { metric: 'jvm.thread.count', label: 'threads', color: 'var(--teal)',
         groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel },
     ] },
@@ -130,17 +131,17 @@ const FAMILY_CARDS: Record<string, CardSpec[]> = {
   go: [
     // v0.10.2436 — her kart pod kırılımlı (madde 5): in-use pod başına; sys /
     // alloc servis ortalaması kesik referans çizgileri.
-    { key: 'heap', title: 'Go heap in-use (by pod)', unit: ' MB', lines: [
+    { key: 'heap', titleKey: 'rt.card.goHeap', unit: ' MB', lines: [
       { metric: 'process.runtime.go.mem.heap_inuse', label: 'in-use', color: 'var(--accent)', scale: MB,
         groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel },
       { metric: 'process.runtime.go.mem.heap_sys', get label() { return tf('ui.g.serviceAvg', currentLang(), { n: 'sys' }); }, color: 'var(--purple)', scale: MB, ref: true },
       { metric: 'process.runtime.go.mem.heap_alloc', get label() { return tf('ui.g.serviceAvg', currentLang(), { n: 'alloc' }); }, color: 'var(--teal)', scale: MB, ref: true },
     ] },
-    { key: 'gc', title: 'GC pause by pod (avg)', unit: ' ms', mode: 'line', lines: [
+    { key: 'gc', titleKey: 'rt.card.gcPause', unit: ' ms', mode: 'line', lines: [
       { metric: 'process.runtime.go.gc.pause_ns', label: 'pause', color: 'var(--warn)', scale: 1 / 1e6,
         groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel },
     ] },
-    { key: 'objects', title: 'Heap objects (by pod)', unit: '', mode: 'line', lines: [
+    { key: 'objects', titleKey: 'rt.card.goObjects', unit: '', mode: 'line', lines: [
       { metric: 'process.runtime.go.mem.heap_objects', label: 'objects', color: 'var(--teal)',
         groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel },
     ] },
@@ -174,13 +175,13 @@ const HEAP_SUMMARY_LINES: LineSpec[] = [
   { metric: 'jvm.memory.limit', label: 'limit', color: 'var(--err)', filters: HEAP, groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel, agg: 'sum', role: 'pctLimit' },
 ];
 
-// v0.10.2149 (servis sekmeleri S10) — JVM non-heap kartı pencere boyunca DÜZSE
-// (her pod (max − min) / ortanca < %10; runtimeHeapView.flatSummary, eşik sabit)
-// grafik yerine tek cümle: düz bir çizgi yığını bilgi taşımaz, yer kaplar.
-// Oynayan tek bir pod bile grafiği geri getirir (Metaspace sızıntısı gizlenmez).
-// "Grafiği göster" `?rtview=nonheap`; `?rtview=lines` de grafiği açar.
-const isFlatCandidate = (family: string | null, card: CardSpec) => family === 'jvm' && card.key === 'nonheap';
-const fmtMB = (v: number) => (v >= 10 ? v.toFixed(0) : v.toFixed(1));
+// v0.10.2149 (S10) — pencere boyunca DÜZ giden metrik (her pod (max − min) / ortanca
+// < %10; runtimeHeapView.flatSummary, eşik sabit) grafik yerine tek cümle. Oynayan tek bir
+// pod grafiği geri getirir. 2026-12-30: varsayılan görünümde de geçerli, thread / nesne
+// sayısı da aday; sınırına yaklaşmış (%85) metrik düz olsa da katlanmaz.
+const FLAT_CARDS: Record<string, readonly FlatKey[]> = { jvm: ['nonheap', 'threads'], go: ['objects'] };
+const flatKeyOf = (family: string | null, card: CardSpec): FlatKey | null => FLAT_CARDS[family ?? '']?.find(k => k === card.key) ?? null;
+const FLAT_LIMIT_NEAR = 0.85;
 
 /** `?rtview` bağlantısı: yabancı parametreler korunur, varsayılanda parametre silinir. */
 function rtViewSearch(params: URLSearchParams, next: RtView): string {
@@ -191,7 +192,7 @@ function rtViewSearch(params: URLSearchParams, next: RtView): string {
   return q ? `?${q}` : '';
 }
 
-export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHeader = false, family: familyProp, scopeFilters, alerts }: {
+export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHeader = false, family: familyProp, scopeFilters, alerts, afterHeap, beforeFlat }: {
   service: string;
   /** v0.10.2443 — operatörün runtime_alerts eşikleri (/runtime-signals); yoksa varsayılan. */
   alerts?: RuntimeAlertConfig;
@@ -207,6 +208,9 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
   onZoomReset?: () => void;
   // v0.10.720 — başlık üst bileşende (SectionHead).
   hideHeader?: boolean;
+  /** Heap kartından sonra / düz metrik kartından önce aynı ızgaraya giren kartlar. */
+  afterHeap?: ReactNode;
+  beforeFlat?: ReactNode;
 }) {
   const lang = useLang();
   // Parent Service.tsx ile AYNI anahtar → RQ cache'inden dolar, ek istek yok.
@@ -293,7 +297,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
         if (!line.fanout) {
           const s = data[0];
           // Referans (limit / servis ortalaması) kesikli; yumuşatma çizimde.
-          if (s) extra.push({ label: line.label, color: line.color, dashed: !!line.ref, points: scaled(s) });
+          if (s) extra.push({ label: line.label, color: line.color, dashed: !!line.ref, ceiling: line.label === 'limit', points: scaled(s) });
           return;
         }
         // Pod etiketi yok (host.name / k8s.pod.name / instance id üçü de boş):
@@ -307,16 +311,17 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
             : line.labelOf ? line.labelOf(s.groupKey, line.label)
               : (s.groupKey.filter(Boolean).join('/') || line.label);
           const label = anon ? base : podScopeLabel(base, s.groupKey);
+          const ident = podIdentity(s.groupKey, label);
           const points = scaled(s);
           if (heapCard) {
-            const keyed: HeapKeyedLine = { key: s.groupKey.join('\u0000'), label, points };
+            const keyed: HeapKeyedLine = { key: s.groupKey.join('\u0000'), label, ...ident, points };
             if (line.role === 'pctUsed') pctUsed.push(keyed);
             else if (line.role === 'pctLimit') pctLimit.push(keyed);
             else absPods.push(keyed);
             continue;
           }
-          pods.push({ label, points });
-          if (isFlatCandidate(family, card)) flatInput.push({ label: s.groupKey.join('/'), points });
+          pods.push({ label, ...ident, points });
+          if (flatKeyOf(family, card)) flatInput.push({ label: s.groupKey.join('/'), points });
         }
       });
       const cardQs = specs
@@ -339,14 +344,16 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
           unit = '%';
           threshold = thr.heapRawPct;
           const times = [...new Set(pct.flatMap(p => p.points.map(x => x.time)))].sort((a, b) => a - b);
-          extra.push({ label: t('ui.g.limit', lang), color: 'var(--err)', dashed: true, points: times.map(time => ({ time, value: 100 })) });
+          extra.push({ label: t('ui.g.limit', lang), color: 'var(--err)', dashed: true, ceiling: true, points: times.map(time => ({ time, value: 100 })) });
         } else {
           pods = absPods;
         }
       }
       if (pods.some(p => p.points.length) || extra.some(x => x.points.length)) anyData = true;
       // Düzlük yalnız okumalar oturunca söylenir (yarım veriyle "düz" denmez).
-      const flat: FlatSummary | null = isFlatCandidate(family, card) && status === 'ready' ? flatSummary(flatInput) : null;
+      const limit = Math.max(0, ...extra.filter(x => x.ceiling).flatMap(x => x.points.map(p => p.value ?? 0)));
+      const measured: FlatSummary | null = flatKeyOf(family, card) && status === 'ready' ? flatSummary(flatInput) : null;
+      const flat = measured && limit > 0 && measured.max >= limit * FLAT_LIMIT_NEAR ? null : measured;
       const note = [
         cardClusters.size > 1 ? `${cardClusters.size} cluster` : '',
         heapCard && !percent && status === 'ready' ? t('ui.g.limitUnknownMB', lang) : '',
@@ -354,17 +361,23 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
       return { card, pods, extra, podless, status, flat, unit, threshold, percent, note };
     });
     return { byCard, anyData };
-  }, [family, cards, specs, queries, thr]);
+  }, [family, cards, specs, queries, thr, lang]);
 
-  // Aile bilinmiyor ya da (yüklendi + hiç veri yok) → section hiç yok
-  // (runtime metriği göndermeyen servise boş kart duvarı gösterme).
-  const settled = queries.length > 0 && queries.every(q => !q.isPending);
-  if (!family || !built || (settled && !built.anyData)) return null;
-  if (!settled && !built.anyData) return null; // ilk yükleme: flash yok
+  // Aile bilinmiyor ya da hiç veri yok → runtime kartı yok (boş kart duvarı gösterme);
+  // ızgaradaki komşu kartlar yerinde kalır.
+  const byCard = family && built?.anyData ? built.byCard : [];
+  const isFolded = (c: (typeof byCard)[number]) => !!c.flat && !view.open.includes(flatKeyOf(family, c.card)!);
+  const folded = byCard.filter(isFolded);
+  const titleOf = (c: CardSpec, percent: boolean) => (percent ? t('ui.g.jvmHeapPercentOfThe', lang) : tr(c.titleKey));
+  const toggleOpen = (key: FlatKey, open: boolean) =>
+    rtViewSearch(params, { ...view, open: open ? [...view.open, key] : view.open.filter(k => k !== key) });
+  if (byCard.length === 0 && !afterHeap && !beforeFlat) return null;
+  // Aynı anahtarla aynı dizide: kartlar sonradan gelince komşu yeniden kurulmaz.
+  const heapNeighbour = <Fragment key="after-heap">{afterHeap}</Fragment>;
 
   return (
     <>
-      {!hideHeader && <div className="rt-head">
+      {!hideHeader && family && byCard.length > 0 && <div className="rt-head">
         <div className="rt-head__title">
           Runtime — {FAMILY_TITLE[family]}
         </div>
@@ -373,45 +386,53 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
           {family === 'go' && <>Go runtime <code>process.runtime.go.*</code> metrics.</>}
         </div>
       </div>}
-      {/* Full-width istifli kartlar; ortak syncKey: bir karta hover TÜM
-          kartlarda crosshair çizer (heap spike ↔ GC pause korele). */}
-      <div className="rt-cards">
-        {built.byCard.map(({ card, pods, extra, podless, status, flat, unit, threshold, percent, note }) => (
-          flat && !view.lines && !view.nonheap ? (
-            <div key={card.key} className="card" data-testid="rt-flat-card">
-              <div className="ov-card-h"><h3 title={srcOf(card).tip}>{card.title}{card.unit ? ` (${card.unit.trim()})` : ''}</h3>
-                <span className="badge b-gray" title={srcOf(card).tip}>{srcOf(card).label}</span></div>
-              <div className="ov-card-b rt-flat">
-                <span>
-                  {tf('ui.f.flat', lang, { c: flat.pods, v: `${flat.min === flat.max ? fmtMB(flat.min) : `${fmtMB(flat.min)}–${fmtMB(flat.max)}`}${card.unit}` })}
-                </span>
-                <Link replace to={{ search: rtViewSearch(params, { ...view, nonheap: true }) }}>{t('ui.t.showChart', lang)}</Link>
+      {/* Ortak syncKey: imleç bütün kartlarda aynı anda; pod odağı runtimePodFocus. */}
+      <div className="rt-grid">
+        {byCard.length === 0 ? [heapNeighbour] : byCard.flatMap(c => {
+          const { card, pods, extra, podless, status, flat, unit, threshold, percent, note } = c;
+          const flatKey = flatKeyOf(family, card);
+          return [
+            isFolded(c) ? null : (
+              <div key={card.key}>
+                <RuntimePodChart
+                  title={titleOf(card, percent)}
+                  storageKey={`rt-${family}-${card.key}`}
+                  unit={unit}
+                  service={service} from={from} to={to}
+                  pods={pods} podless={podless} extra={extra}
+                  threshold={threshold}
+                  status={status}
+                  deploys={deployNs}
+                  note={note}
+                  source={srcOf(card)}
+                  testId={`rt-card-${card.key}`}
+                  onZoom={onZoom} onZoomReset={onZoomReset} />
+                {flat && flatKey && (
+                  <div className="rt-view-note">
+                    <Link replace to={{ search: toggleOpen(flatKey, false) }}>{t('ui.t.hideChart', lang)}</Link>
+                  </div>
+                )}
               </div>
-            </div>
-          ) : (
-            <div key={card.key}>
-              <RuntimePodChart
-                title={percent ? t('ui.g.jvmHeapPercentOfThe', lang) : `${card.title}${card.unit ? ` (${card.unit.trim()})` : ''}`}
-                storageKey={`rt-${family}-${card.key}`}
-                unit={unit}
-                service={service} from={from} to={to}
-                pods={pods} podless={podless} extra={extra}
-                threshold={threshold}
-                status={status}
-                deploys={deployNs}
-                mode={percent ? 'line' : card.mode ?? 'area'}
-                note={note}
-                source={srcOf(card)}
-                testId={`rt-card-${card.key}`}
-                onZoom={onZoom} onZoomReset={onZoomReset} />
-              {flat && view.nonheap && !view.lines && (
-                <div className="rt-view-note">
-                  <Link replace to={{ search: rtViewSearch(params, { ...view, nonheap: false }) }}>{t('ui.t.hideChart', lang)}</Link>
+            ),
+            card.key === 'heap' ? heapNeighbour : null,
+          ];
+        })}
+        {beforeFlat}
+        {folded.length > 0 && (
+          <div className="card" data-testid="rt-flat-card">
+            {folded.map(({ card, flat, unit, percent }) => {
+              const f = flat!;
+              const lo = runtimeValue(f.min, unit, lang), hi = runtimeValue(f.max, unit, lang);
+              return (
+                <div key={card.key} className="ov-card-b rt-flat" title={srcOf(card).tip}>
+                  <h3>{titleOf(card, percent)}</h3>
+                  <span>{tf('ui.f.flat', lang, { c: f.pods, v: lo === hi ? lo : `${lo}–${hi}` })}</span>
+                  <Link replace to={{ search: toggleOpen(flatKeyOf(family, card)!, true) }}>{t('ui.t.showChart', lang)}</Link>
                 </div>
-              )}
-            </div>
-          )
-        ))}
+              );
+            })}
+          </div>
+        )}
       </div>
     </>
   );

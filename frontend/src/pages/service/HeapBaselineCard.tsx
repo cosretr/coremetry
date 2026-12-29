@@ -1,17 +1,20 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useMemo, type ReactNode } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { fmtClock, fmtPct } from '@/lib/utils'; // v0.10.891 — tek saat biçimleyici (24 sa kilidi)
 import { useServiceDeploys } from '@/lib/queries';
-import { Spinner } from '@/components/Spinner';
-import { msSyncKey } from '@/lib/chart/syncNamespace';
-import type { ChartTimeRegion } from '@/lib/chart/overlays';
-import type { CorePanelMultiItem } from '@/components/chart/corePanelEntry';
-import type { SpanMetricSeries } from '@/lib/types';
+import { Empty } from '@/components/Spinner';
+import { decimal } from '@/lib/format/number';
 import { rowActivation } from '@/lib/a11y';
-import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
+import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, MiddleEllipsis, type ColumnDef } from '@/components/ui/DataTable';
 import { parseRtView, rtViewParam } from './runtimeHeapView';
+import { PodLinesCard } from './PodLinesCard';
+import { PodListShell } from './PodListDialog';
+import { resolvePod, shortPod } from './podLines';
+import type { RuntimeExtraLine } from './runtimeChartUnits';
+import type { PodSeries } from './runtimePodReduce';
+import { useRuntimeFocus } from './runtimePodFocus';
 import type { HeapBaselinePod, HeapBaselineResponse } from '@/lib/types';
 import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 
@@ -24,9 +27,9 @@ import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 // Dürüstlük: pods boşsa kart HİÇ çizilmez (metrik akmıyor / JVM pod yok —
 // boş küme kaybolur, sıfır göstermez); n < needBuckets → "baseline yok",
 // bant çizilmez; başlık bandın kaynağını (24 s, n) ve deponun adını söyler.
-// v0.10.2443 — grafik paylaşılan motorda (CorePanelMulti, lazy): odaklı pod'un
-// bandı alt–üst kenar serileri arası DOLGU (CorePanel.fillBetween; eskiden
-// TimeSeriesPanel'de iki yatay eşik çizgisiydi). Hata durumu tek satır (kart
+// 2026-12-30 — grafik öteki runtime kartlarıyla aynı (PodLinesCard): bütün pod'lar,
+// sabitlenen (yoksa en kötü) pod'un bandı alt–üst kenar arası DOLGU; bant / z / durum
+// tablosu "pod'ları listele" penceresinde. Hata durumu tek satır (kart
 // yok ≠ hata); ölmüş pod "sessiz · N dk önce" der.
 
 /** `label` katalog anahtarı; metin StatusCell'de çözülür. */
@@ -37,33 +40,15 @@ export const HEAP_STATUS: Record<string, { icon: string; label: string; tone: st
   no_baseline: { icon: '◌', label: 'ui.g.noBaseline', tone: 'b-gray' },
 };
 
-const LINES_MAX = 12; // grafikte çizilen pod sayısı (tablo hepsini listeler)
-
-// CorePanel LAZY (RuntimePodChart emsali): @grafana/* Service sayfasının ilk
-// chunk'ına girmez.
-const CorePanelMultiLazy = lazy(() =>
-  import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
-
-const toSeries = (points: { time: number; value: number | null }[]): SpanMetricSeries =>
-  ({ groupKey: [], points: points as SpanMetricSeries['points'] });
-
-/** Pod çizgileri + odaklı pod'un bant kenarları (alt/üst, kesikli, arası dolu). SAF. */
-export function heapChartItems(pods: readonly HeapBaselinePod[], focused: HeapBaselinePod | undefined, max: number = LINES_MAX, lang: Lang = currentLang()): CorePanelMultiItem[] {
-  // Odaklı pod HER ZAMAN çizilir (bant neyin bandı belli olsun), kalan max-1.
-  const drawn = focused ? [focused, ...pods.filter(p => p !== focused)].slice(0, max) : pods.slice(0, max);
-  const items: CorePanelMultiItem[] = drawn.map(p => ({
-    name: p.pod, series: [toSeries(p.series.map(pt => ({ time: pt.t, value: pt.v })))],
-  }));
-  if (focused && focused.band.status !== 'no_baseline' && focused.series.length > 0) {
-    const edge = (v: number) => toSeries(focused.series.map(pt => ({ time: pt.t, value: v })));
-    items.push(
-      { name: t('ui.g.bandLow', lang), series: [edge(focused.band.lower)], color: 'var(--text3)', dashed: true, band: 'lo' },
-      { name: tf('ui.g.bandHigh', lang, { a: focused.pod }), series: [edge(focused.band.upper)], color: 'var(--text3)', dashed: true, band: 'hi' },
-    );
-  }
-  return items;
+/** Odaklı pod'un bant kenarları (alt / üst, kesikli, arası dolu); bandı yoksa boş. SAF. */
+export function heapBandEdges(focused: HeapBaselinePod | undefined, lang: Lang = currentLang()): RuntimeExtraLine[] {
+  if (!focused || focused.band.status === 'no_baseline' || focused.series.length === 0) return [];
+  const edge = (value: number) => focused.series.map(pt => ({ time: pt.t, value }));
+  return [
+    { label: t('ui.g.bandLow', lang), points: edge(focused.band.lower), color: 'var(--text3)', dashed: true, band: 'lo' },
+    { label: tf('ui.g.bandHigh', lang, { a: shortPod(focused.pod) }), points: edge(focused.band.upper), color: 'var(--text3)', dashed: true, band: 'hi' },
+  ];
 }
-const HEAP_TITLE = 'Heap after GC — % of limit (by pod)'; // v0.10.954 — kart ve hata kartı aynı başlık
 
 /** Bant cümlesi — SAF (pin testli): kaynağı ve örnek sayısını söyler, yoksa neden yok. */
 export function heapBandSentence(p: HeapBaselinePod | undefined, d: Pick<HeapBaselineResponse, 'needBuckets' | 'bucketSec' | 'historyHours'>, lang: Lang = currentLang()): string {
@@ -188,7 +173,7 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
   if (!data || pods.length === 0) return null; // metrik akmıyor / JVM pod yok → kart yok
   const sourceName = data.source === 'vm' ? 'VictoriaMetrics' : 'ClickHouse';
   return (
-    <div className="card" data-testid="heap-near-limit-card">
+    <div className="card rt-grid__wide" data-testid="heap-near-limit-card">
       <div className="ov-card-h">
         <h3>{title}</h3>
         <span className="rt-view-note">
@@ -223,141 +208,117 @@ export function HeapBaselineCard(props: HeapCardProps) {
 }
 
 const bandCols = (lang: Lang): ColumnDef<HeapBaselinePod>[] => [
-  { id: 'pod',    label: 'Pod',        sortValue: r => r.pod,          naturalDir: 'asc', width: 240 },
+  { id: 'pod',    label: 'Pod',        sortValue: r => r.pod,          naturalDir: 'asc', flex: true, minWidth: 220 },
   { id: 'last',   label: t('panelEd.rank.last', lang),        sortValue: r => r.band.current, numeric: true,     width: 80 },
-  { id: 'band',   label: t('ui.g.band24h', lang), width: 120 },
+  { id: 'band',   label: t('ui.g.band24h', lang), width: 110 },
   { id: 'z',      label: 'z',          sortValue: r => r.band.status === 'no_baseline' ? -99 : r.band.z, numeric: true, width: 70 },
-  { id: 'status', label: t('ui.f.hcState', lang),      sortValue: r => ({ critical: 3, deviating: 2, ok: 1, no_baseline: 0 }[r.band.status] ?? 0), numeric: true, width: 200 },
+  { id: 'status', label: t('ui.f.hcState', lang),      sortValue: r => ({ critical: 3, deviating: 2, ok: 1, no_baseline: 0 }[r.band.status] ?? 0), numeric: true, width: 220 },
 ];
+
+/** Kartın pod penceresi: bant, z ve durum bütün pod'larla; satır pod'u sabitler. */
+function HeapPodTable({ data, q, focused, onPick }: { data: HeapBaselineResponse; q: string; focused?: HeapBaselinePod; onPick: (pod: string) => void }) {
+  const lang = useLang();
+  const cols = useMemo(() => bandCols(lang), [lang]);
+  const rows = useMemo(() => (q ? data.pods.filter(p => p.pod.toLowerCase().includes(q)) : data.pods), [data, q]);
+  const dt = useDataTable<HeapBaselinePod>({
+    storageKey: 'service-heap-baseline', columns: cols, rows, initialSort: { id: 'status', dir: 'desc' },
+  });
+  return (
+    <div className="table-wrap">
+      <table {...dt.tableProps}>
+        <DataTableColgroup dt={dt} />
+        <DataTableHead dt={dt} />
+        <tbody>
+          {rows.length === 0 && <DataTableState dt={dt} kind="empty" message={t('rt.pl.noMatch', lang)} />}
+          {dt.sortedRows.map(p => {
+            const noBand = p.band.status === 'no_baseline';
+            return (
+              <tr key={p.pod} {...rowActivation(() => onPick(p.pod))}
+                  className={focused?.pod === p.pod ? 'cv-row row-selected' : 'cv-row'}
+                  aria-current={focused?.pod === p.pod ? 'true' : undefined}>
+                <td className="mono" title={p.pod}><MiddleEllipsis text={p.pod} tail={16} /></td>
+                <td className="num">{heapPct(p.band.current)}</td>
+                <td className="num">{noBand ? '—' : `${heapPct(p.band.lower)}–${heapPct(p.band.upper)}`}</td>
+                <td className="num">{noBand ? '—' : decimal(p.band.z, lang)}</td>
+                <StatusCell p={p} data={data} />
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardProps) {
   const lang = useLang();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const q = useHeapBaseline(service, from, to);
   const deploysQ = useServiceDeploys(service, from, to);
   const deployNs = useMemo(() => {
     const d = deploysQ.data;
     return d && d.length ? d.map(x => x.timeUnixNs) : undefined;
   }, [deploysQ.data]);
-  const [focus, setFocus] = useState<string | null>(null);
+  const { pinned } = useRuntimeFocus();
   const data = q.data ?? undefined;
   const pods = useMemo(() => data?.pods ?? [], [data]);
-  const focused = pods.find(p => p.pod === focus) ?? pods.find(p => p.pod === data?.worst) ?? pods[0];
+  const pinnedPod = resolvePod(pods.map(p => p.pod), pinned);
+  const focused = pods.find(p => p.pod === pinnedPod) ?? pods.find(p => p.pod === data?.worst) ?? pods[0];
+  const lines = useMemo<PodSeries[]>(
+    () => pods.map(p => ({ label: p.pod, pod: p.pod, points: p.series.map(pt => ({ time: pt.t, value: pt.v })) })), [pods]);
+  const edges = useMemo(() => heapBandEdges(focused, lang), [focused, lang]);
 
-  const items = useMemo(() => heapChartItems(pods, focused, LINES_MAX, lang), [pods, focused, lang]);
-  const xRange = useMemo(() => ({ from: from / 1e9, to: to / 1e9 }), [from, to]);
-  const regions = useMemo<ChartTimeRegion[] | undefined>(() => {
-    if (!deployNs?.length) return undefined;
-    const spanSec = Math.max(1, (to - from) / 1e9);
-    return deployNs.map(ns => ({ fromSec: ns / 1e9, toSec: ns / 1e9 + spanSec * 0.004, color: 'var(--purple)', label: '▼ deploy' }));
-  }, [deployNs, from, to]);
-
-  // Hook koşulsuz, boş-küme erken dönüşünün ÜSTÜNDE (useDataTable kuralı).
-  const cols = useMemo(() => bandCols(lang), [lang]);
-  const dt = useDataTable<HeapBaselinePod>({
-    storageKey: 'service-heap-baseline',
-    columns: cols,
-    rows: pods,
-    initialSort: { id: 'status', dir: 'desc' },
-  });
-
-  // v0.10.954 — tablo standardı T12: tablo (başlığıyla) TEK yerde; hata
-  // kartı da aynı tabloyu çizer, durum satırı gövdede.
-  const renderTable = (body: ReactNode) => (
-    <div className="table-wrap heap-wrap">
-      <table {...dt.tableProps}>
-        <DataTableColgroup dt={dt} />
-        <DataTableHead dt={dt} />
-        <tbody>{body}</tbody>
-      </table>
-    </div>
-  );
-
+  const title = t('rt.card.heapAfterGc', lang);
   if (q.isError) { // hata ≠ boş küme: sessizce kaybolmaz (ship checklist #8)
-    // v0.10.954 — tablo standardı T12: hata artık kartın tablosunun İÇİNDE
-    // (başlık durur); grafik / rozetler / dipnot cevaptan türediği için
-    // hata kartında yok — eski tek satırla aynı bilgi, sunucu metni dahil.
     return (
       <div className="card" data-testid="heap-baseline-error">
-        <div className="ov-card-h"><h3>{HEAP_TITLE}</h3></div>
-        <div className="ov-card-b rt-card-b">
-          {renderTable(
-            <DataTableState dt={dt} kind="error"
-              message={tf('ui.g.theHeapBandCouldNot', lang, { a: q.error instanceof Error ? q.error.message : String(q.error) })} />,
-          )}
-        </div>
+        <div className="ov-card-h"><h3>{title}</h3></div>
+        <div role="alert"><Empty icon="!" title={tf('ui.g.theHeapBandCouldNot', lang, { a: q.error instanceof Error ? q.error.message : String(q.error) })} /></div>
       </div>
     );
   }
   if (!data || pods.length === 0) return null; // metrik akmıyor / JVM pod yok → kart yok
 
   const sourceName = data.source === 'vm' ? 'VictoriaMetrics' : 'ClickHouse';
-  const bandTxt = heapBandSentence(focused, data, lang);
+  const summary = () => {
+    const p = new URLSearchParams(params);
+    p.set('rtview', rtViewParam({ ...parseRtView(params.get('rtview')), lines: false }));
+    navigate({ search: `?${p}` }, { replace: true });
+  };
   return (
-    <div className="card" data-testid="heap-baseline-card">
-      <div className="ov-card-h">
-        <h3>{HEAP_TITLE}</h3>
-        <span className="heap-meta">
-          <span className="badge b-gray" title={tf('ui.f.source', lang, { s: sourceName })}>{data.source}</span>
-          {focused && <span className="badge b-gray" title={tf('ui.f.focusedPod', lang, { p: focused.pod })}>{bandTxt}</span>}
-          {pods.length > LINES_MAX && <span>{tf('ui.f.podsDrawn', lang, { a: LINES_MAX, b: pods.length })}</span>}
-          {data.truncated > 0 && <span>· {tf('ui.f.podsCut', lang, { c: data.truncated })}</span>}
-          {data.capped && <span className="badge b-warn" title={t('ui.t.sourceRowCapWas', lang)}>{t('ui.t.sourceRowCap', lang)}</span>}
-          {/* v0.10.891 — dedektörün gölge hükmü: "açılırdı" (Problem yazılmadı). Canlı kip 892. */}
-          <VerdictBadge data={data} />
-        </span>
-      </div>
-      <div className="ov-card-b rt-card-b">
-        <Suspense fallback={<div className="rt-slot"><Spinner /></div>}>
-          <CorePanelMultiLazy
-            title=""
-            ariaLabel={HEAP_TITLE}
-            storageKey="service-heap-baseline-chart"
-            height={220}
-            unit="percent"
-            viz="line"
-            plain /* v0.10.2464: pod çizgileri dolgusuz; taban bandı (fillBetween) kalır */
-            xRange={xRange}
-            items={items}
-            regions={regions}
-            onZoom={onZoom}
-            onZoomReset={onZoomReset}
-            syncKey={msSyncKey(`runtime:${service}`)}
-          />
-        </Suspense>
-        {focused && (
-          <div className="kc-line heap-line">
-            {t('ui.f.worstPod', lang)} <span className="mono">{data.worst || '—'}</span>
-            {' · '}{t('ui.f.focus', lang)} <span className="mono">{focused.pod}</span> · {heapPct(focused.band.current)}
-            {focused.band.status !== 'no_baseline' && <> · z {focused.band.z.toFixed(1)} · {t('ui.f.band', lang)} {heapPct(focused.band.lower)}–{heapPct(focused.band.upper)}</>}
-          </div>
-        )}
-        {renderTable(
-          dt.sortedRows.map(p => {
-            const noBand = p.band.status === 'no_baseline';
-            /* v0.10.933 (tablo standardı T2) — odaklı pod satırı satır içi
-               bg3 zemin yerine tek seçili görünüm `.row-selected`.
-               v0.10.943 (T7) — "odakla" ipucu satırdan kimlik hücresine; odaklı
-               satır AT'ye aria-current ile. */
-            return (
-              <tr key={p.pod} {...rowActivation(() => setFocus(p.pod))}
-                  className={focused?.pod === p.pod ? 'row-selected' : undefined}
-                  aria-current={focused?.pod === p.pod ? 'true' : undefined}>
-                <td className="mono" title={t('ui.t.focusBandPod', lang)}>{p.pod}</td>
-                <td className="num">{heapPct(p.band.current)}</td>
-                <td className="num">{noBand ? '—' : `${heapPct(p.band.lower)}–${heapPct(p.band.upper)}`}</td>
-                <td className="num">{noBand ? '—' : p.band.z.toFixed(1)}</td>
-                <StatusCell p={p} data={data} />
-              </tr>
-            );
-          }),
-        )}
-        <div className="kc-line heap-line">
-          {tf('ui.f.bandFoot', lang, { h: data.historyHours, m: Math.round(data.bucketSec / 60), s: sourceName })}{' '}
-          {data.mode === 'shadow' || data.mode === 'on'
-            ? t(data.mode === 'on' ? 'ui.f.modeOn' : 'ui.f.modeShadow', lang)
-            : <>{t('ui.t.problemModeOffSettings', lang)}</>}
-        </div>
-      </div>
-    </div>
+    <PodLinesCard
+      testId="heap-baseline-card"
+      title={title}
+      info={[
+        heapBandSentence(focused, data, lang),
+        tf('ui.f.bandFoot', lang, { h: data.historyHours, m: Math.round(data.bucketSec / 60), s: sourceName }),
+        data.mode === 'shadow' || data.mode === 'on'
+          ? t(data.mode === 'on' ? 'ui.f.modeOn' : 'ui.f.modeShadow', lang)
+          : t('ui.t.problemModeOffSettings', lang),
+      ].filter(Boolean).join(' · ')}
+      badges={<>
+        {data.truncated > 0 && <span className="badge b-warn">{tf('ui.f.podsCut', lang, { c: data.truncated })}</span>}
+        {data.capped && <span className="badge b-warn" title={t('ui.t.sourceRowCapWas', lang)}>{t('ui.t.sourceRowCap', lang)}</span>}
+        <VerdictBadge data={data} />
+      </>}
+      storageKey="service-heap-baseline-chart"
+      unit="%"
+      service={service} from={from} to={to}
+      pods={lines}
+      extra={edges}
+      status="ready"
+      deploys={deployNs}
+      smooth={false}
+      summary={false}
+      menu={[{ key: 'pods', label: t('rt.pl.summaryOnly', lang), onClick: summary }]}
+      onZoom={onZoom}
+      onZoomReset={onZoomReset}
+      list={o => (
+        <PodListShell open={o.open} onOpenChange={o.onOpenChange} title={title} count={pods.length}>
+          {find => <HeapPodTable data={data} q={find} focused={focused} onPick={o.onPick} />}
+        </PodListShell>
+      )}
+    />
   );
 }

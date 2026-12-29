@@ -26,27 +26,28 @@
 // Service sayfasının vendor chunk'ı ~1 MB olurdu.
 import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
 import { lazy, Suspense, useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Spinner } from '@/components/Spinner';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
 import { urlSpec, zParam, z, useUrlParams } from '@/lib/urlSchema';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import type { ChartThreshold, ChartTimeRegion } from '@/lib/chart/overlays';
 import type { CorePanelMultiItem } from '@/components/chart/corePanelEntry';
+import type { PanelMenuAction } from '@/lib/chart/panelMenu';
 import type { SpanMetricSeries } from '@/lib/types';
 import { parseRtView, rtViewParam } from './runtimeHeapView';
 import { reducePods, POD_REDUCE_MIN, type PodPoint, type PodSeries } from './runtimePodReduce';
 import { smoothPoints } from './runtimeSmooth';
+import { runtimeValue } from './podLines';
+import { PodLinesCard } from './PodLinesCard';
+import { runtimeUnitId, type RuntimeExtraLine, type RuntimeRightLine } from './runtimeChartUnits';
 import { reduceGenerations, genPodChoices, type GenPodSeries } from './runtimeGenReduce';
 
 const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
-/** Pod'a bağlı olmayan çizgi (sınır, tavan, servis ortalaması …). */
-export interface RuntimeExtraLine { label: string; points: PodPoint[]; color?: string; dashed?: boolean }
-/** Sağ eksen bindirmesi (ör. servis p99'u) — kendi birimi, kesikli. */
-export interface RuntimeRightLine { label: string; unit: string; points: PodPoint[] }
+export type { RuntimeExtraLine, RuntimeRightLine } from './runtimeChartUnits';
 
 // `?rtgen=<pod>` — nesil kartlarının seçili pod'u (boş = medyan). Uzunluk
 // tavanlı: sunucuya gitmez ama URL'e sınırsız metin yazılmaz.
@@ -66,20 +67,6 @@ export function genViewSearch(search: string, all: boolean): string {
   return q ? `?${q}` : '';
 }
 
-/** Kart başlığındaki birim yazımı → CorePanel (Grafana) birim kimliği. */
-export function runtimeUnitId(unit: string | undefined): string | undefined {
-  switch ((unit ?? '').trim()) {
-    case 'MB': return 'mbytes';
-    case 'ms': return 'ms';
-    case '%': return 'percent';
-    case '/min': return 'cpm';
-    case '/s': return 'cps';
-    case 'MB/s': return 'MiBs';
-    case '': return 'short';
-    default: return undefined;
-  }
-}
-
 /** `?rtview` görünümü: Tüm pod'lar (lines) + geçiş bağlantısının araması. */
 export function useRuntimePodView() {
   const [params] = useSearchParams();
@@ -97,11 +84,9 @@ export function useRuntimePodView() {
 // null nokta = boşluk (spanSeriesToFrames null'ı taşır; sıfır uydurulmaz).
 const toSeries = (points: PodPoint[]): SpanMetricSeries => ({ groupKey: [], points: points as SpanMetricSeries['points'] });
 
-const fmtThr = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : String(Number(v.toFixed(2))));
-
 export function RuntimePodChart({
   title, storageKey, unit, service, from, to, pods, podless, extra, threshold, status, errorText,
-  deploys, note, source, testId, onZoom, onZoomReset, smooth = true, right, gens,
+  deploys, note, source, testId, onZoom, onZoomReset, smooth = true, right, gens, info, menu,
 }: {
   title: string;
   storageKey: string;
@@ -133,8 +118,14 @@ export function RuntimePodChart({
   right?: RuntimeRightLine | null;
   /** v0.10.2443 — nesil kırılımlı kart: pod × nesil serileri (verilirse `pods` yok sayılır). */
   gens?: GenPodSeries[];
+  /** Bilgi simgesindeki açıklama (pod kartında). */
+  info?: string;
+  /** Kartın ⋯ menüsüne eklenen eylemler. */
+  menu?: PanelMenuAction[];
 }) {
   const tr = useT();
+  const lang = useLang();
+  const navigate = useNavigate();
   const { all, searchFor } = useRuntimePodView();
   const [params] = useSearchParams();
   const [{ rtgen, rtgenview }, setGen] = useUrlParams(GEN_SPEC);
@@ -178,11 +169,10 @@ export function RuntimePodChart({
   }, [deploys, from, to]);
   const thresholds = useMemo<ChartThreshold[] | undefined>(
     () => (red.thresholdKind === 'signal' && red.threshold != null
-      ? [{ value: red.threshold, label: `${tr('rt.pv.threshold')} ${fmtThr(red.threshold)}${(unit ?? '').trim()}` }]
+      ? [{ value: red.threshold, label: `${tr('rt.pv.threshold')} ${runtimeValue(red.threshold, unit, lang)}` }]
       : undefined),
-    [red.thresholdKind, red.threshold, unit, tr]);
+    [red.thresholdKind, red.threshold, unit, lang, tr]);
 
-  const u = (unit ?? '').trim();
   const podTotal = gred ? gred.total : red.total;
   const canToggle = !podless && podTotal >= POD_REDUCE_MIN;
   // Nesil kartında geçiş kendi parametresini yazar (?rtgenview), ?rtview'e dokunmaz.
@@ -195,9 +185,24 @@ export function RuntimePodChart({
         : gred.total > 0 ? `${gred.total} pod` : null)
     : red.reduced
       ? `${tr('rt.pv.reduced').replace('{n}', String(red.total))}${red.overCount > 0
-        ? ` · ${tr('rt.pv.over').replace('{n}', String(red.overCount))}${red.threshold != null ? ` (> ${fmtThr(red.threshold)}${u}${red.thresholdKind === 'relative' ? ` · ${tr('rt.pv.relative')}` : ''})` : ''}`
+        ? ` · ${tr('rt.pv.over').replace('{n}', String(red.overCount))}${red.threshold != null ? ` (> ${runtimeValue(red.threshold, unit, lang)}${red.thresholdKind === 'relative' ? ` · ${tr('rt.pv.relative')}` : ''})` : ''}`
         : ''}`
       : red.total > 0 ? `${red.total} pod` : null;
+
+  // Pod kırılımlı kart (2026-12-30): bütün pod'lar soluk, en yüksek üçü renkli. Pod etiketi
+  // taşımayan, nesil kırılımlı ve 1–2 pod'lu kart aşağıdaki düz görünümde kalır.
+  if (!gens && !podless && red.total >= POD_REDUCE_MIN) {
+    return (
+      <PodLinesCard title={title} info={info} storageKey={storageKey} unit={unit} service={service} from={from} to={to}
+        pods={pods ?? []} extra={extra} right={right} threshold={threshold} status={status} errorText={errorText}
+        deploys={deploys} note={[note, all ? null : summary].filter(Boolean).join(' · ')} source={source} testId={testId} onZoom={onZoom} onZoomReset={onZoomReset}
+        smooth={smooth} summary={!all}
+        menu={[
+          { key: 'pods', label: all ? tr('rt.pl.summaryOnly') : tr('rt.pl.allPods'), onClick: () => navigate({ search: searchFor(!all) }, { replace: true }) },
+          ...(menu ?? []),
+        ]} />
+    );
+  }
 
   return (
     <div data-testid={testId}>
@@ -241,6 +246,7 @@ export function RuntimePodChart({
           queryText={source ? `${source.label} · ${source.tip}` : undefined}
           onZoom={onZoom}
           onZoomReset={onZoomReset}
+          menuExtra={menu}
           syncKey={msSyncKey(`runtime:${service}`)}
           rightAxisLabel={right && right.points.length ? `${right.label}${right.unit ? ` (${right.unit.trim()})` : ''}` : undefined}
         />
