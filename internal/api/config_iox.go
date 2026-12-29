@@ -358,6 +358,11 @@ func (s *Server) diffConfig(w http.ResponseWriter, r *http.Request) {
 			dbVer[id] = ver
 		}
 		rows.Close()
+		// Yarım okuma "kayıt yok, eklenecek" diye görünürdü.
+		if err := rows.Err(); err != nil {
+			writeErr(w, fmt.Errorf("read %s: %w", t, err))
+			return
+		}
 
 		td := tableDiff{
 			WillAdd:       []string{},
@@ -582,6 +587,10 @@ func (s *Server) loadConfigTable(ctx context.Context, table string, te tableExpo
 		colInfos = append(colInfos, ci)
 	}
 	crows.Close()
+	// Eksik sütun listesiyle içe aktarma o alanları sessizce boş yazardı.
+	if err := crows.Err(); err != nil {
+		return 0, fmt.Errorf("describe %s: %w", table, err)
+	}
 	if len(colInfos) == 0 {
 		return 0, fmt.Errorf("table %s has no columns (does it exist?)", table)
 	}

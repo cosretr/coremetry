@@ -215,4 +215,5 @@ func (s *Store) applyServerProcessCPU(ctx context.Context, host string, wrap fun
 			st.ProcessCPUCores = v
 		}
 	}
+	LogCutRows("server_stats CPU", rows.Err())
 }

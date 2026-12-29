@@ -7153,7 +7153,6 @@ func (s *Server) copilotSuggestServiceTags(w http.ResponseWriter, r *http.Reques
 		WHERE service_name = ? AND time_bucket >= now() - INTERVAL 24 HOUR
 		GROUP BY name ORDER BY c DESC LIMIT 10
 		SETTINGS max_execution_time = 5`, service); err == nil {
-		defer rows.Close()
 		for rows.Next() {
 			var name string
 			var c uint64
@@ -7161,6 +7160,7 @@ func (s *Server) copilotSuggestServiceTags(w http.ResponseWriter, r *http.Reques
 				got.ops = append(got.ops, name)
 			}
 		}
+		chstore.LogCutRows("servis etiketi önerisi: operasyonlar", errors.Join(rows.Err(), rows.Close()))
 	}
 
 	// Build the user prompt — compact JSON-ish so the model

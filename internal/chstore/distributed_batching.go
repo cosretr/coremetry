@@ -89,6 +89,7 @@ func (s *Store) ensureDistributedBatching(ctx context.Context) {
 		engines = append(engines, ef)
 	}
 	rows.Close()
+	LogCutRows("distributed batching keşfi", rows.Err())
 	for _, ef := range engines {
 		if hasDistributedBatching(ef) {
 			continue
@@ -161,6 +162,10 @@ func (s *Store) DistributedBatchingState(ctx context.Context) BatchingState {
 		if hasDistributedBatching(ef) {
 			st.TablesWithSetting++
 		}
+	}
+	if err := rows.Err(); err != nil {
+		st.Hint = "Distributed tablo listesi yarıda kesildi: " + err.Error()
+		return st
 	}
 	st.Effective, st.Hint = batchingVerdict(st.ProfileValue, st.TablesWithSetting, st.TablesTotal)
 	return st

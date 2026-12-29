@@ -254,6 +254,9 @@ func (s *Store) bubbleUpSampled(
 				}
 				keys = append(keys, k)
 			}
+			if err := keysRows.Err(); err != nil {
+				return nil, fmt.Errorf("bubbleup keys: %w", err)
+			}
 			return keys, nil
 		},
 		perKey: func(ctx context.Context, key string, selTotal, baseTotal uint64) (BubbleUpAttribute, error) {
@@ -540,6 +543,9 @@ func (s *Store) bubbleUpKey(ctx context.Context, key string, in keyQueryInputs) 
 			BaselinePct:    basePct,
 			Score:          selPct - basePct,
 		})
+	}
+	if err := valRows.Err(); err != nil {
+		return attr, fmt.Errorf("bubbleup values for %s: %w", key, err)
 	}
 	return attr, nil
 }

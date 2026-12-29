@@ -484,6 +484,9 @@ func (s *Store) queryOracleTablespaces(
 			t.MaxBytes = v
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	out := make([]OracleTablespace, 0, len(byName))
 	for _, t := range byName {
 		if t.MaxBytes > 0 {
@@ -562,6 +565,9 @@ func (s *Store) queryOracleSessionsByStatus(
 			inactive = v
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, err
+	}
 	return active, inactive, nil
 }
 
@@ -611,6 +617,9 @@ func (s *Store) queryOracleWaitClasses(
 			}
 		}
 		out = append(out, OracleWaitClass{Name: name, PerSec: rate})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -684,6 +693,9 @@ func (s *Store) queryOracleTopSQL(
 			Executions:   execs,
 			AvgElapsedMs: avgMs,
 		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

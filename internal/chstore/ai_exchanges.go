@@ -597,6 +597,7 @@ func (s *Store) aiExchangeConversations(ctx context.Context, from, to time.Time,
 			out[id] = c
 		}
 	}
+	LogCutRows("ai_exchanges konuşma bilgisi", rows.Err())
 	return out
 }
 

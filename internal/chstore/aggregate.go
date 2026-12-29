@@ -179,6 +179,9 @@ func (s *Store) AggregateServiceStructure(
 		traceIDs = append(traceIDs, id)
 	}
 	tr.Close()
+	if err := tr.Err(); err != nil {
+		return nil, 0, 0, err
+	}
 	if len(traceIDs) == 0 {
 		return nil, 0, 0, nil
 	}

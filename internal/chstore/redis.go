@@ -268,6 +268,9 @@ func (s *Store) queryRedisKeyspaces(
 			entry.Expires = v
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	out := make([]RedisDB, 0, len(byName))
 	for _, e := range byName {
 		out = append(out, *e)

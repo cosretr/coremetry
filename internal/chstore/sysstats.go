@@ -551,6 +551,7 @@ func (s *Store) GetSystemStats(ctx context.Context) (*SystemStats, error) {
 			out.Snapshot.TotalDiskBytes += t.BytesOnDisk
 		}
 		rows.Close()
+		LogCutRows("sysstats tablo boyutları", rows.Err())
 	} else {
 		log.Printf("[sysstats] storage query: %v — surfacing dashboard with empty Tables", err)
 	}
@@ -687,6 +688,7 @@ func (s *Store) GetSystemStats(ctx context.Context) (*SystemStats, error) {
 			out.History = append(out.History, d)
 		}
 		histRows.Close()
+		LogCutRows("sysstats 30 günlük geçmiş", histRows.Err())
 	} else {
 		log.Printf("[sysstats] 30-day history query: %v — dashboard renders without history strip", err)
 	}

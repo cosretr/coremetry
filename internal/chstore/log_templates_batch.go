@@ -49,6 +49,7 @@ func (s *Store) UpsertLogTemplates(ctx context.Context, ts []LogTemplate) error 
 			}
 		}
 		_ = rows.Close()
+		LogCutRows("log_templates önceki kayıtlar", rows.Err())
 	}
 
 	batch, err := s.conn.PrepareBatch(ctx,
