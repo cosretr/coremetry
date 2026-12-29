@@ -38,7 +38,7 @@ export function ProblemGraphShadowSection() {
             <div className="flex flex-col gap-0.5 text-sm" data-testid="problem-graph-criterion">
               {graphCriterionLines(q.data.modes, q.data.criterion, fmtDateTime(new Date((q.data.criterion?.windowStart ?? 0) * 1000))).map(l => <div key={l}>{l}</div>)}
               {(q.data.report.mergeReport?.becameP1?.length ?? 0) > 0 && (
-                <div data-testid="problem-graph-merge-p1">Tutulacakken P1'e çıkan üyeler: {q.data.report.mergeReport!.becameP1!.map(p => `${p.name} (${p.id})`).join(', ')}</div>
+                <div data-testid="problem-graph-merge-p1">{tr('ui.f.becameP1', lang)} {q.data.report.mergeReport!.becameP1!.map(p => `${p.name} (${p.id})`).join(', ')}</div>
               )}
             </div>
             <div className="flex flex-col gap-0.5 text-sm" data-testid="problem-graph-shadow-lines">

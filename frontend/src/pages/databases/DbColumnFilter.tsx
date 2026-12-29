@@ -10,7 +10,7 @@ import { ColumnFilterShell } from '@/pages/traces/ColumnFilter';
 import { Input } from '@/components/shadcn/input'; // ui/SearchField donmuş (uiImportRatchet)
 
 const SEARCH_CTL = 'h-7 bg-field dark:bg-field';
-import { useT } from '@/lib/i18n';
+import { useT, tf, useLang } from '@/lib/i18n';
 import { dbFilterValues } from './dbFilterValues';
 
 export function DbColumnFilter({ label, value, values, onPick }: {
@@ -24,6 +24,7 @@ export function DbColumnFilter({ label, value, values, onPick }: {
 }
 
 function Body({ label, value, values, onPick }: { label: string; value: string; values: readonly string[]; onPick: (v: string) => void }) {
+  const lang = useLang();
   const tr = useT();
   const [q, setQ] = useState('');
   const { shown, more } = useMemo(() => dbFilterValues(values, q, value), [values, q, value]);
@@ -41,7 +42,7 @@ function Body({ label, value, values, onPick }: { label: string; value: string; 
           </label>
         ))}
       </div>
-      {more > 0 && <p className="tcf-hint">+{more} — aramayı daralt</p>}
+      {more > 0 && <p className="tcf-hint">{tf('ui.f.narrowSearch', lang, { c: more })}</p>}
     </>
   );
 }

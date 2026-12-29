@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, SelectField } from '@/components/ui/Field';
 import { Spinner } from '@/components/Spinner';
 import { dashboardHref } from '@/lib/dashboardHref';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang } from '@/lib/i18n';
 import type { DashboardPanelSkip, Panel } from '@/lib/types';
 
 // PinToDashboardModal (v0.8.419, DE4) — target picker for an Explore
@@ -32,6 +32,7 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
   /** Yeni pano adı önerisi (sohbet: soru). */
   defaultName?: string;
 }) {
+  const lang = useLang();
   const tr = useT();
   const qc = useQueryClient();
   const listQ = useQuery({
@@ -84,7 +85,7 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
         <Button variant="secondary" onClick={onClose}>Kapat</Button>
       ) : (
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>Vazgeç</Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>{t('ui.t.cancel', lang)}</Button>
           <Button variant="primary" onClick={() => { void pin(); }} loading={busy}
             disabled={busy || panels.length === 0 || (target === 'new' && !newName.trim())}>
             {origin ? tr('dash.addFromChat.submit') : 'Pinle'}
@@ -104,13 +105,13 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
             </ul>
           )}
           <Link to={dashboardHref(done.id)} style={{ color: 'var(--accent2)' }}>
-            Dashboard&apos;u aç →
+            {t('ui.t.openDashboard', lang)}
           </Link>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {single ? (
-            <Field label="Panel başlığı" value={title}
+            <Field label={t('ui.t.panelTitle', lang)} value={title}
               onChange={e => setTitle(e.target.value)} />
           ) : (
             <div style={{ fontSize: 13 }} data-testid="pin-panel-list">
@@ -130,7 +131,7 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
             </SelectField>
           )}
           {target === 'new' && (
-            <Field label="Yeni dashboard adı" value={newName}
+            <Field label={t('ui.t.newDashboardName', lang)} value={newName}
               onChange={e => setNewName(e.target.value)}
               placeholder={origin ? undefined : 'Explore pins'} />
           )}

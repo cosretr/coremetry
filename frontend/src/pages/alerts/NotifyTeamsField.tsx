@@ -13,8 +13,10 @@ import { Chip } from '@/components/ui/Chip';
 import { Button } from '@/components/ui/Button';
 import { Combobox } from '@/components/Combobox';
 import { addNotifyTeam, removeNotifyTeam, notifyTeamOptions, NOTIFY_MAX_TEAMS } from './notifyTeams';
+import { t, useLang } from '@/lib/i18n';
 
 export function NotifyTeamsField({ value, onChange }: { value?: RuleNotify; onChange: (n: RuleNotify | undefined) => void }) {
+  const lang = useLang();
   const [text, setText] = useState('');
   const catalogQ = useServicesMetadata();
   const catalogTeams = useMemo(() => {
@@ -48,7 +50,7 @@ export function NotifyTeamsField({ value, onChange }: { value?: RuleNotify; onCh
             </span>
             <span>
               <input type="radio" name="notify-mode" checked={value?.mode === 'only'}
-                onChange={() => onChange({ teams, mode: 'only' })} /> yalnız bu ekipler
+                onChange={() => onChange({ teams, mode: 'only' })} /> {t('ui.t.onlyTheseTeams', lang)}
             </span>
           </label>
         </div>

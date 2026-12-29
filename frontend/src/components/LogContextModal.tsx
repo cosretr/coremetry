@@ -7,6 +7,7 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import type { LogRow } from '@/lib/types';
 import { highlightSegments } from '@/lib/logFilters';
 import { podOfLog } from '@/lib/logPod';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // LogContextModal — v0.5.402. Datadog "Context" tab for /logs.
 // Operator clicks "≡ ±50" on an expanded log row → this modal
@@ -40,6 +41,7 @@ export function LogContextModal({
   // açılırsa iki bağlam yarısına da taşınır (Kibana context filtreleri).
   search?: string;
 }) {
+  const lang = useLang();
   // v0.9.1218 (Kibana paritesi, dilim 2) — artımlı pencere + kapsam.
   // n yalnız TIKLAMAYLA büyür (sunucu tavanı 200; her (n, kapsam) kendi
   // 15 sn'lik sunucu cache anahtarı — ES disiplini korunur, otomatik
@@ -134,7 +136,7 @@ export function LogContextModal({
       )}
       {degraded && (
         <div style={{ fontSize: 12, color: 'var(--warn)', marginBottom: 8 }}>
-          ⚠ {degraded} — bağlam eksik olabilir; sonuç 15 sn önbellekte, sonra yeniden dene.
+          ⚠ {tf('ui.f.ctxPartial', lang, { d: degraded })}
         </div>
       )}
       {rows && (
@@ -151,7 +153,7 @@ export function LogContextModal({
             <Button variant="secondary" size="sm" disabled={n >= 200}
               onClick={() => setN(v => Math.min(200, v + 50))}
               title={n >= 200 ? 'Sunucu tavanı ±200' : 'Pencereyi ±50 büyüt (tavan ±200)'}>
-              ±50 daha
+              {t('ui.t.50More', lang)}
             </Button>
             {pivot.serviceName && (
               <Button variant="secondary" size="sm"

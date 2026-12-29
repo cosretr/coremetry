@@ -23,7 +23,7 @@ vi.mock('@/lib/api', () => ({
         points: [{ t: p.fromNs + 300e9, v: 2 }, { t: p.fromNs + 600e9, v: 9 }, { t: p.fromNs + 900e9, v: null }],
         source: m.vm
           ? { vm: true, family: 'HTTP', evidence: 'kaynak: VictoriaMetrics (örneklenmemiş) · HTTP sunucu histogramı' }
-          : { vm: false, reason: 'durum kodu etiketi yok', evidence: 'kaynak: span (örneklenmiş) — VM kullanılmadı: durum kodu etiketi yok' },
+          : { vm: false, reason: 'durum kodu etiketi yok', evidence: 'kaynak: span (örneklenmiş) — VM not used: durum kodu etiketi yok' },
       };
     },
   },
@@ -72,7 +72,7 @@ describe('ConditionPreview', () => {
     m.vm = false;
     await render({ service: 'orders-api', metric: 'error_rate', windowSec: 300 });
     expect(el.textContent).toContain('kaynak: span (örneklenmiş)');
-    expect(el.textContent).toContain('VM kullanılmadı: durum kodu etiketi yok');
+    expect(el.textContent).toContain('VM not used: durum kodu etiketi yok');
   });
   it('servis yoksa istek yok', async () => {
     await render({ metric: 'p99_ms' });

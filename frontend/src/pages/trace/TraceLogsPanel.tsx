@@ -5,6 +5,7 @@ import { TraceLogTable } from './TraceLogTable';
 import { Chip } from '@/components/ui/Chip';
 import { traceServicesWithoutTraceField } from '@/lib/traceEventLogs';
 import type { LogRow } from '@/lib/types';
+import { t, useLang } from '@/lib/i18n';
 
 // pages/trace/TraceLogsPanel.tsx — v0.10.675 (trace kiosk modu Dilim 4):
 // Trace.tsx'ten AYNEN taşındı (davranış değişmedi) — TraceKiosk sayfası
@@ -40,6 +41,7 @@ export function TraceLogsPanel({ logs, degraded, logsTotal, eventRows, oracleRow
   onToggleGrpcMsgs: () => void;
   traceServices: string[];
 }) {
+  const lang = useLang();
   // v0.10.577 — gizlenen event'leri geri getiren çip; emsali "Critical path
   // focus". Yalnız gizlenen VARSA ya da tercih açıkken çizilir — hiçbir gRPC
   // event'i olmayan bir trace'te ekranda anlamsız bir düğme durmasın.
@@ -47,9 +49,9 @@ export function TraceLogsPanel({ logs, degraded, logsTotal, eventRows, oracleRow
   // dalı yerine Chip (gerçek düğme; `active` aria-pressed basar).
   const grpcChip = (hiddenGrpcMsgs > 0 || showGrpcMsgs) ? (
     <Chip pill active={showGrpcMsgs}
-      title="Bilgi taşımayan span event'leri: gRPC SENT/RECEIVED mesajları ve hiç attribute taşımayan işaretçiler (redis.encode.start gibi). ERROR ve üstü asla gizlenmez."
+      title={t('ui.t.spanEventsThatCarry', lang)}
       onClick={onToggleGrpcMsgs}>
-      Gürültü event'leri
+      {t('ui.t.noiseEvents', lang)}
       {hiddenGrpcMsgs > 0 && <span className="mono">{hiddenGrpcMsgs}</span>}
     </Chip>
   ) : null;
@@ -77,7 +79,7 @@ export function TraceLogsPanel({ logs, degraded, logsTotal, eventRows, oracleRow
     if (hiddenGrpcMsgs > 0) {
       return (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 10px', fontSize: 11, color: 'var(--text3)' }}>
-          <span>{hiddenGrpcMsgs} gürültü event'i gizlendi, başka log satırı yok</span>
+          <span>{hiddenGrpcMsgs} {t('ui.t.noiseEventsHiddenNo', lang)}</span>
           {grpcChip}
         </div>
       );

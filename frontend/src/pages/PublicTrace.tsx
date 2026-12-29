@@ -11,6 +11,7 @@ import { LogTable } from '@/components/LogTable';
 import { fmtNs, tsLong } from '@/lib/utils';
 import { useOutsideClose } from '@/lib/useOutsideClose';
 import type { SpanRow, LogRow } from '@/lib/types';
+import { t, useLang } from '@/lib/i18n';
 
 // Public read-only trace viewer. Hit by /public/trace?token=xxx;
 // the URL encoding lets the snapshot link be plain HTTP-shareable
@@ -38,6 +39,7 @@ interface PublicTraceResponse {
 }
 
 function PublicTraceInner() {
+  const lang = useLang();
   const [sp] = useSearchParams();
   const token = sp.get('token') ?? '';
   const [selectedId, setSelectedId] = useState<string | null>(sp.get('span'));
@@ -138,9 +140,9 @@ function PublicTraceInner() {
             {/* v0.10.1347 — /trace özet şeridiyle aynı: ölçüler (süre · sayı ·
                 başlangıç) sağa dayalı küme; süre şeridin belirgin sayısı. */}
             <span className="trace-summary__measures">
-              <span className="trace-summary__dur" title="Trace toplam süresi: ilk span başlangıcından son span bitişine">⏱ {fmtNs(totalNs)}</span>
+              <span className="trace-summary__dur" title={t('ui.t.totalTraceDurationFirst', lang)}>⏱ {fmtNs(totalNs)}</span>
               <span className="trace-summary__counts">{data.spans.length} spans</span>
-              {root && <span className="trace-summary__start" title="Trace başlangıcı (kök span)">{tsLong(root.startTime)}</span>}
+              {root && <span className="trace-summary__start" title={t('ui.t.traceStartRootSpan', lang)}>{tsLong(root.startTime)}</span>}
             </span>
           </>
         )}
@@ -150,7 +152,7 @@ function PublicTraceInner() {
           trace page so the recipient sees the exact same anatomy.
           The Logs tab renders the SNAPSHOT frozen at share time; it
           never queries the live logstore from this anonymous route. */}
-      <TabStrip ariaLabel="Trace görünümü" value={tab} onChange={setTab} style={{ marginBottom: 10 }} tabs={[
+      <TabStrip ariaLabel={t('ui.t.traceView', lang)} value={tab} onChange={setTab} style={{ marginBottom: 10 }} tabs={[
         { key: 'waterfall', label: <>Waterfall <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{data.spans.length}</span></> },
         { key: 'logs', label: <>Logs <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{logs.length}</span></> },
       ]} />

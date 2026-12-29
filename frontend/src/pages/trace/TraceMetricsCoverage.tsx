@@ -15,6 +15,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { LinkButton, Popover } from '@/components/ui';
 import type { CoverageLine, CoverageSummary } from './traceMetrics';
+import { t, useLang } from '@/lib/i18n';
 
 function lineText(l: CoverageLine): { lead: string; rest: string } {
   const n = `${l.pods} pod`;
@@ -43,6 +44,7 @@ function resultParts(c: CoverageSummary): string[] {
 }
 
 export function TraceMetricsCoverage({ summary }: { summary: CoverageSummary }) {
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const warn = summary.mapped < summary.total && !summary.pending;
@@ -52,10 +54,10 @@ export function TraceMetricsCoverage({ summary }: { summary: CoverageSummary }) 
       <LinkButton ref={ref} underline="dotted" className={warn ? 'tpm-cov is-warn' : 'tpm-cov'}
         aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen(o => !o)}>
-        Metrik kapsamı {summary.mapped}/{summary.total} pod ⓘ
+        {t('ui.t.metricCoverage', lang)} {summary.mapped}/{summary.total} pod ⓘ
       </LinkButton>
-      <Popover anchorRef={ref} open={open} onClose={() => setOpen(false)} kind="dialog" ariaLabel="Metrik kapsamı" width={380}>
-        <div className="tpm-cov-title">Metrik kapsamı</div>
+      <Popover anchorRef={ref} open={open} onClose={() => setOpen(false)} kind="dialog" ariaLabel={t('ui.t.metricCoverage', lang)} width={380}>
+        <div className="tpm-cov-title">{t('ui.t.metricCoverage', lang)}</div>
         <ul className="tpm-cov-list">
           {summary.lines.map(l => {
             const t = lineText(l);

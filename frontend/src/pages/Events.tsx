@@ -259,6 +259,7 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
 
 // ── Annotations tab (the original operator-marked events) ───────────
 function AnnotationsTab({ from, to }: { from: number; to: number }) {
+  const lang = useLang();
   const confirm = useConfirm();
   const { user } = useAuth();
   const canDelete = user?.role === 'admin' || user?.role === 'editor';
@@ -284,8 +285,7 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
     if (!canDelete) return;
     if (!await confirm({
       title: 'Olay işareti silinsin mi?',
-      body: <>Bu dağıtım/olay işareti tüm grafiklerin zaman ekseninden
-        kaldırılacak. Korelasyon bağlamı kaybolur.</>,
+      body: <>{t('ui.t.deploymentEventMarkerWill', lang)}</>,
       confirmLabel: 'İşareti sil',
       danger: true,
     })) return;

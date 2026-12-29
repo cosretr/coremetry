@@ -172,7 +172,7 @@ describe('PickerPopover — Son kullanılan', () => {
     root = createRoot(host);
     input = mount({ recentKey: 'service' });
     focusIn(input);
-    expect(document.querySelector('.pick-group')?.textContent).toBe('Son kullanılan');
+    expect(document.querySelector('.pick-group')?.textContent).toBe('Recently used');
     expect(opts().map(o => o.textContent)).toEqual(['beta', 'alpha', 'alpine']);
   });
 
@@ -209,7 +209,7 @@ describe('PickerPopover — başlık ve durumlar', () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'zzz');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(document.querySelector('.pick-state')?.textContent).toContain('eşleşme yok');
+    expect(document.querySelector('.pick-state')?.textContent).toContain('no match');
   });
 
   it('aranıyor… ve arama başarısız', () => {

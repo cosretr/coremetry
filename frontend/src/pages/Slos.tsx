@@ -17,7 +17,7 @@ import type { SLIType, SLORow } from '@/lib/types';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { readState } from '@/lib/readState';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, useLang, tf } from '@/lib/i18n';
+import { useT, useLang, tf, t } from '@/lib/i18n';
 import { multiplier, fixed } from '@/lib/format/number'; // v0.10.2487
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 
@@ -32,6 +32,7 @@ import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 —
 const SLO_ACTIONS_COL: ColumnDef<SLORow> = { id: 'actions', label: 'Actions', kind: 'actions', width: 130 };
 
 export default function SLOsPage() {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const confirm = useConfirm();
   const { user } = useAuth();
@@ -85,7 +86,7 @@ export default function SLOsPage() {
   const onDelete = async (id: string, name: string) => {
     if (!await confirm({
       title: 'SLO silinsin mi?',
-      body: <><b>{name}</b> hedefi ve hata bütçesi geçmişi kalıcı olarak silinecek.</>,
+      body: <><b>{name}</b>: {t('ui.f.sloDelete', lang)}</>,
       confirmLabel: 'SLO’yu sil',
       danger: true,
     })) return;
@@ -138,7 +139,7 @@ export default function SLOsPage() {
                   <DataTableCell dt={dt} col="sli" row={o} title={o.status?.hint || undefined}>
                     {/* v0.10.801 — olaysız pencere %100 değil "—"; ipucu varsa ⚠ (title). */}
                     {o.status && !o.status.noData ? (o.status.sli * 100).toFixed(3) + '%' : '—'}
-                    {o.status?.hint && !o.status.noData && <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 10 }}>⚠ tanım</span>}
+                    {o.status?.hint && !o.status.noData && <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 10 }}>{t('ui.t.definition', lang)}</span>}
                   </DataTableCell>
                   <DataTableCell dt={dt} col="budget" row={o} className="mono">
                     {o.status && !o.status.noData ? <BudgetBar value={o.status.budgetRemaining} /> : '—'}
@@ -157,7 +158,7 @@ export default function SLOsPage() {
                   <DataTableCell dt={dt} col="status" row={o}>
                     {/* v0.10.801 — Honeycomb "No Events": olaysız SLO ne sağlıklı ne ihlal. */}
                     {o.status?.noData
-                      ? <span className="badge b-gray" title={o.status.hint}>Olay yok</span>
+                      ? <span className="badge b-gray" title={o.status.hint}>{t('ui.t.noEvents', lang)}</span>
                       : o.status?.healthy
                         // v0.10.929 (K5) — sağlıklı SLO nötr; renk yalnız Breached'te.
                         ? <span className="badge b-gray">Healthy</span>

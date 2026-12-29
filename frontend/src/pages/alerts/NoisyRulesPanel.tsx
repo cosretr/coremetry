@@ -8,7 +8,8 @@ import { api } from '@/lib/api';
 import { tsLong } from '@/lib/utils';
 import type { AlertRule, NoisyRule } from '@/lib/types';
 import { RenderedMarkdown } from '@/components/Markdown';
-import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
+import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark';
+import { t, useLang, tf } from '@/lib/i18n'; // wave 3 — AI içeriği etiketi
 
 // NoisyRulesPanel — surfaces rules that have opened problems most
 // often in the last 24h with a one-click "Apply" affordance that
@@ -29,6 +30,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
   rules: AlertRule[] | undefined;
   onEditFromSuggestion: (draft: Partial<AlertRule>, ruleId: string) => void;
 }) {
+  const lang = useLang();
   const confirm = useConfirm();
   // Noisy-rules report (v0.5.131). 24h window by default; server
   // caches the heavy GROUP BY for 5 min so a fleet of operators
@@ -165,9 +167,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
     const ids = Array.from(selected);
     if (!await confirm({
       title: 'Seçili kurallar devre dışı bırakılsın mı?',
-      body: <><b>{ids.length}</b> alert kuralı susturulacak. Bu YUMUŞAK bir
-        kapatma: tanımlar duruyor, aşağıdaki listeden tek tıkla geri
-        açılabilir.</>,
+      body: <>{tf('ui.f.rulesOff', lang, { c: ids.length })}</>,
       confirmLabel: `${ids.length} kuralı kapat`,
       danger: true,
     })) {
@@ -210,8 +210,8 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
               {list.length} rule{list.length === 1 ? '' : 's'} could be tightened
             </span>
             <Button variant="secondary" size="sm" onClick={explainNoise} disabled={ai.busy}
-              title="Son 24 saatin gürültü paketini AI anlatır: baskın desen + önce sıkılacak vida">
-              <IconSparkles /> Gürültüyü anlat
+              title={t('ui.t.aiNarratesLast24', lang)}>
+              <IconSparkles /> {t('ui.t.narrateNoise', lang)}
             </Button>
           </>
         )}
@@ -246,7 +246,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
           fontSize: 12.5, lineHeight: 1.55,
         }}>
           <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, color: 'var(--text2)', marginBottom: 6 }}>
-            AI GÜRÜLTÜ ANLATIMI {ai.text && <AiGeneratedMark style={{ marginLeft: 6 }} />}
+            {t('ui.t.aiNoiseNarrative', lang)} {ai.text && <AiGeneratedMark style={{ marginLeft: 6 }} />}
           </div>
           {ai.busy && <Spinner />}
           {ai.err && <span style={{ color: 'var(--err)' }}>{ai.err}</span>}
@@ -277,7 +277,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
             {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 7 <th>. */}
             {failed ? (
               <DataTableState colSpan={7} kind="error"
-                message="Gürültülü kural raporu okunamadı — ayar önerileri yok değil, alınamadı."
+                message={t('ui.t.noisyRulesReportCould', lang)}
                 onRetry={load} />
             ) : list.map(n => {
               const hasKnob = (n.suggestedForSec ?? 0) > 0

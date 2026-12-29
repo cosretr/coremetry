@@ -3,6 +3,7 @@ import { downsampleBuckets, maxBarsForWidth, barIndexAt, sparkRenderMode, sparkB
 import { fmtNum } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
 import { SparkReadout } from './SparkReadout';
+import { t, useLang } from '@/lib/i18n';
 
 // TrendSpark — v0.10.697 (operatör: Operations tablosundaki üç mikro sparkline
 // "kullanışsız"; mockup B onaylı). Tek geniş trend grafiği: çubuklar çağrı
@@ -35,6 +36,7 @@ export function TrendSpark({ calls, errors, p99, width = 160, height = 30, class
   /** Okumanın son, soluk satırı (ör. "tıkla: grafik"). */
   hint?: string;
 }) {
+  const lang = useLang();
   const n = Math.min(maxBarsForWidth(width, 3), Math.max(calls.length, 1));
   const c = useMemo(() => downsampleBuckets(calls, n, 'sum'), [calls, n]);
   const e = useMemo(() => downsampleBuckets(errors ?? [], n, 'sum'), [errors, n]);
@@ -64,7 +66,7 @@ export function TrendSpark({ calls, errors, p99, width = 160, height = 30, class
     ? sparkBucketWindow(hi, N, calls.length, fromMs, toMs) : null;
   return (
     <span className={`trend-spark${className ? ' ' + className : ''}`} style={{ width, height }}>
-      <svg ref={svgRef} width={width} height={height} role="img" aria-label="çağrı · hata · p99 trendi"
+      <svg ref={svgRef} width={width} height={height} role="img" aria-label={t('ui.t.callsErrorsP99Trend', lang)}
         onPointerMove={ev => {
           if (ev.pointerType && ev.pointerType !== 'mouse') return;
           const r = ev.currentTarget.getBoundingClientRect();

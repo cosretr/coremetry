@@ -30,9 +30,9 @@ describe('PanelEditLayout', () => {
   it('odak başlıkta; önizleme ve seçenekler yan yana bölgelerde', () => {
     const h = { onCancel: vi.fn(), onDone: vi.fn(), onDelete: vi.fn(), onTitle: vi.fn() };
     const el = mount(h);
-    expect(document.activeElement).toBe(el.querySelector('input[aria-label="Panel başlığı"]'));
-    expect(el.querySelector('[aria-label="Önizleme"] [data-preview]')).not.toBeNull();
-    expect(el.querySelector('[aria-label="Seçenekler"] [data-options]')).not.toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('input[aria-label="Panel title"]'));
+    expect(el.querySelector('[aria-label="Preview"] [data-preview]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Options"] [data-options]')).not.toBeNull();
   });
 
   it('Esc = Vazgeç; Tamam ve Sil kendi çağrıları', () => {

@@ -96,9 +96,9 @@ describe('OracleOperationChip (v0.10.1329)', () => {
     expect(cell(chip, 'hint')!.textContent).toBe('+1');
     expect(cell(chip, 'hint')!.classList.contains('is-warn')).toBe(false);
     expect(cell(chip, 'hint')!.title).toBe(`Bu trace'teki diğer operasyonlar: ${INQ}`);
-    const copy = chip.querySelector('button[title="Operasyon adını kopyala"]');
+    const copy = chip.querySelector('button[title="Copy operation name"]');
     expect(copy).not.toBeNull();
-    expect(copy!.getAttribute('aria-label')).toBe('Operasyon adını kopyala');
+    expect(copy!.getAttribute('aria-label')).toBe('Copy operation name');
     expect(chip.textContent).not.toContain('(+15)');
     expect(chip.title).toContain("Kaynak: bu trace'in kendi Oracle hata satırları (operation.code, 2 satır) — kesin.");
     expect(chip.title).toContain(`Bu trace'teki diğer operasyonlar: ${INQ}.`);
@@ -120,7 +120,7 @@ describe('OracleOperationChip (v0.10.1329)', () => {
     expect(hint.textContent).toBe('tahmin · 16 aday');
     expect(hint.classList.contains('is-warn')).toBe(true);
     expect(hint.title).toContain('kesin DEĞİL');
-    expect(chip.querySelector('button[title="Operasyon adını kopyala"]')).not.toBeNull();
+    expect(chip.querySelector('button[title="Copy operation name"]')).not.toBeNull();
     expect(chip.title).toContain('kesin DEĞİL');
     expect(chip.title).toContain(`Bu kod 16 operasyonda görülüyor: ${INQ}, ${TRX}, OTHER_REST (+13 daha).`);
     const a = chip.querySelector('a')!;
@@ -169,7 +169,7 @@ describe('TraceEntryCodes (v0.10.1497; v0.10.1514 kimlik çipi)', () => {
     expect(fn.title).toBe('FUNCTION_CODE: SXQ0112');
     const a = fn.querySelector('a.idchip__val')!;
     expect(a.getAttribute('href')).toContain('SXQ0112');
-    expect(a.getAttribute('title')).toBe("Bu fonksiyon kodunun diğer trace'leri");
+    expect(a.getAttribute('title')).toBe("Other traces with this function code");
     expect(fn.querySelector('button[aria-label="Fonksiyon kodunu kopyala"]')).not.toBeNull();
     expect(ch.textContent).toBe('CHANNEL060203⧉');
     expect(ch.title).toBe('channel_code: 060203');

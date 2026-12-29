@@ -4,6 +4,7 @@ import type { AnnotationItem } from '@/lib/types';
 import { fmtClock } from '@/lib/utils';
 import { appLinkKind } from '@/lib/safeAppPath';
 import { anomalyEventHref } from '@/lib/anomalyHref';
+import { t, useLang } from '@/lib/i18n';
 
 // AnnotationLane — v0.9.395, Faz C-2 Ş2 (mockup 52b05851 operatör onaylı).
 // Chart'ın ALTINDA x-hizalı ince olay bandı: deploy ▲ / rollout ↻ /
@@ -75,6 +76,7 @@ export function AnnotationLane({ items, fromNs, toNs, onZoomTo }: {
   // Küme tıkı — anın ±15dk penceresi (unix sec); sayfa zoom yığınına push.
   onZoomTo?: (fromSec: number, toSec: number) => void;
 }) {
+  const lang = useLang();
   const clusters = useMemo(
     () => clusterAnnotations(items, fromNs, toNs), [items, fromNs, toNs]);
   const [open, setOpen] = useState<number | null>(null);
@@ -175,15 +177,15 @@ export function AnnotationLane({ items, fromNs, toNs, onZoomTo }: {
               return (
                 <span key={j} style={{ color: KIND_COLOR[it.kind] }}>
                   {KIND_GLYPH[it.kind] ?? '•'} {it.title}
-                  {href && linkKind === 'internal' && <Link to={href} style={{ marginLeft: 5 }}>aç →</Link>}
-                  {href && linkKind === 'external' && <a href={href} target="_blank" rel="noreferrer" style={{ marginLeft: 5 }}>aç →</a>}
+                  {href && linkKind === 'internal' && <Link to={href} style={{ marginLeft: 5 }}>{t('ui.t.open', lang)}</Link>}
+                  {href && linkKind === 'external' && <a href={href} target="_blank" rel="noreferrer" style={{ marginLeft: 5 }}>{t('ui.t.open', lang)}</a>}
                 </span>
               );
             })}
           </div>
           {onZoomTo && (
             <div style={{ marginTop: 5, color: 'var(--text3)', fontSize: 10.5 }}>
-              tık = pencereyi ±15dk'ya daralt · çift tık = geri
+              {t('ui.t.clickNarrowWindow15', lang)}
             </div>
           )}
         </div>

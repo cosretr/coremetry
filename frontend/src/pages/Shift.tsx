@@ -14,7 +14,7 @@ import { SHIFT_WINDOWS, normalizeShiftWindow, shiftWindowNs } from './shift/shif
 import type { Problem, ChangedService, ExceptionGroup } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { RenderedMarkdown } from '@/components/Markdown';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang } from '@/lib/i18n';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -54,6 +54,7 @@ const EXC_COLS: ColumnDef<ExceptionGroup>[] = [
 ];
 
 export default function ShiftPage() {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const [searchParams, setSearchParams] = useSearchParams();
   const w = normalizeShiftWindow(searchParams.get('w'));
@@ -113,8 +114,8 @@ export default function ShiftPage() {
         <SegmentedControl size="sm" aria-label="Vardiya penceresi" value={w} onChange={setW}
           options={SHIFT_WINDOWS.map(win => ({ value: win, label: `Son ${win}` }))} />
         <Button variant="secondary" size="sm" onClick={explain} disabled={ai.busy}
-          title="Bu pencerenin hazır kanıt paketini AI anlatır">
-          <IconSparkles /> Vardiyayı anlat
+          title={t('ui.t.aiNarratesPreparedEvidence', lang)}>
+          <IconSparkles /> {t('ui.t.narrateShift', lang)}
         </Button>
       </div>
 
@@ -130,7 +131,7 @@ export default function ShiftPage() {
           fontSize: 12.5, lineHeight: 1.55,
         }}>
           <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, color: 'var(--text2)', marginBottom: 6 }}>
-            AI VARDİYA ANLATIMI {ai.text && <AiGeneratedMark style={{ marginLeft: 6 }} />}
+            {t('ui.t.aiShiftNarrative', lang)} {ai.text && <AiGeneratedMark style={{ marginLeft: 6 }} />}
           </div>
           {ai.busy && <Spinner />}
           {ai.err && <span style={{ color: 'var(--err)' }}>{ai.err}</span>}
@@ -140,8 +141,8 @@ export default function ShiftPage() {
 
       {q.isPending && <Spinner />}
       {q.isError && (
-        <Empty icon="✗" title="Vardiya özeti yüklenemedi">
-          /api/shift isteği hata verdi — sunucu logunu kontrol edin.
+        <Empty icon="✗" title={t('ui.t.shiftSummaryCouldNot', lang)}>
+          {t('ui.t.apiShiftRequestFailed', lang)}
         </Empty>
       )}
       {q.data && (
@@ -156,7 +157,7 @@ export default function ShiftPage() {
               <DataTableColgroup dt={probT} />
               <DataTableHead dt={probT} />
               <tbody>
-                {problems.length === 0 ? <DataTableState dt={probT} kind="empty" message="Pencerede problem açılmadı — sakin bir vardiya." /> : probT.sortedRows.map((p: Problem) => (
+                {problems.length === 0 ? <DataTableState dt={probT} kind="empty" message={t('ui.t.noProblemsOpenedWindow', lang)} /> : probT.sortedRows.map((p: Problem) => (
                   <tr key={p.id} style={p.resolvedAt ? { opacity: 0.45 } : undefined}>
                     <td>{p.priority && <span className={`badge ${p.priority === 'P1' ? 'b-err' : p.priority === 'P2' ? 'b-warn' : 'b-info'}`}>{p.priority}</span>}</td>
                     <td><EntityLink to={{ kind: 'subject', service: p.service, subjectKind: p.kind, opts: { range: eventLifespanWindow(p) } }} /></td>
@@ -174,35 +175,35 @@ export default function ShiftPage() {
             </table>
           </Section>
 
-          <Section title="En çok kötüleşen servisler"
-            sub="pencere vs önceki eş-boy pencere (MV kıyası)">
+          <Section title={t('ui.t.servicesThatGotWorse', lang)}
+            sub={t('ui.t.windowVsPreviousWindow', lang)}>
             <table {...worseT.tableProps}>
               <DataTableColgroup dt={worseT} />
               <DataTableHead dt={worseT} />
               <tbody>
-                {worsened.length === 0 ? <DataTableState dt={worseT} kind="empty" message="Kayda değer kötüleşme yok — önceki pencereye göre kötüleşen servis bulunmadı." /> : worseT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
+                {worsened.length === 0 ? <DataTableState dt={worseT} kind="empty" message={t('ui.t.nothingNotableNoService', lang)} /> : worseT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
           </Section>
 
-          <Section title="Trafiği kesilen servisler"
-            sub="trafik ≥ %90 düştü — ne iyileşme ne kötüleşme, ayrı bir olay">
+          <Section title={t('ui.t.servicesThatLostTraffic', lang)}
+            sub={t('ui.t.trafficDropped90Neither', lang)}>
             <table {...lostT.tableProps}>
               <DataTableColgroup dt={lostT} />
               <DataTableHead dt={lostT} />
               <tbody>
-                {lost.length === 0 ? <DataTableState dt={lostT} kind="empty" message="Trafiği kesilen servis yok." /> : lostT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
+                {lost.length === 0 ? <DataTableState dt={lostT} kind="empty" message={t('ui.t.noServiceLostIts', lang)} /> : lostT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
           </Section>
 
-          <Section title="İyileşen servisler"
-            sub="hata / p99 düştü ya da yalnız trafik azaldı">
+          <Section title={t('ui.t.servicesThatImproved', lang)}
+            sub={t('ui.t.errorsP99DroppedOr', lang)}>
             <table {...betterT.tableProps}>
               <DataTableColgroup dt={betterT} />
               <DataTableHead dt={betterT} />
               <tbody>
-                {improved.length === 0 ? <DataTableState dt={betterT} kind="empty" message="İyileşen servis yok." /> : betterT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
+                {improved.length === 0 ? <DataTableState dt={betterT} kind="empty" message={t('ui.t.noServiceImproved', lang)} /> : betterT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
           </Section>
@@ -215,7 +216,7 @@ export default function ShiftPage() {
               <DataTableColgroup dt={excT} />
               <DataTableHead dt={excT} />
               <tbody>
-                {excs.length === 0 ? <DataTableState dt={excT} kind="empty" message="Yeni imza yok — bu pencerede ilk kez görülen exception grubu bulunmadı." /> : excT.sortedRows.map((g: ExceptionGroup) => (
+                {excs.length === 0 ? <DataTableState dt={excT} kind="empty" message={t('ui.t.noNewSignatureNo', lang)} /> : excT.sortedRows.map((g: ExceptionGroup) => (
                   <tr key={g.fingerprint}>
                     <td className="mono" title={g.type}>
                       <Link to={`/problems?exc=${encodeURIComponent(g.fingerprint)}`}>{g.type}</Link>

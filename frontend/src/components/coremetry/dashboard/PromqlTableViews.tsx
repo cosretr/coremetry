@@ -12,6 +12,7 @@ import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { fmtSmart } from '@/lib/chartFmt';
 import { labelsOf, legendFor } from '@/lib/metricsExplorer/compile';
 import type { SpanMetricSeries } from '@/lib/types';
+import { t, useLang } from '@/lib/i18n';
 
 export const PROMQL_TABLE_MAX = 50;
 export const TOPLIST_LIMITS = [5, 10, 20, 50] as const;
@@ -76,11 +77,12 @@ export function PromqlTableView({ series, unit }: { series: readonly SpanMetricS
 export function PromqlToplistView({ series, unit, by = 'last', limit = TOPLIST_DEFAULT }: {
   series: readonly SpanMetricSeries[]; unit?: string; by?: 'last' | 'avg' | 'max'; limit?: number;
 }) {
+  const lang = useLang();
   const rows = toplistRows(seriesRows(series), by, limit);
-  if (rows.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">Bu aralıkta seri yok</p>;
+  if (rows.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">{t('ui.t.noSeriesRange', lang)}</p>;
   const top = Math.max(...rows.map(r => Math.abs(r[by] ?? 0)), 0) || 1;
   return (
-    <ol className="flex flex-col gap-1" aria-label="Sıralı liste">
+    <ol className="flex flex-col gap-1" aria-label={t('ui.t.sortedList', lang)}>
       {rows.map(r => {
         const v = r[by] ?? 0;
         return (

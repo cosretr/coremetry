@@ -19,6 +19,7 @@ import { thanosMaxDataPoints } from '@/lib/chartStep';
 import { api } from '@/lib/api';
 import { MetricArea } from '@/pages/clusters/MetricArea';
 import type { ClusterNamedSeries } from '@/lib/types';
+import { t, useLang } from '@/lib/i18n';
 
 // keepPod — byPod serilerinden YALNIZ bu pod'unkini süzer.
 //
@@ -41,6 +42,7 @@ export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo, 
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
 }) {
+  const lang = useLang();
   const ok = cluster !== '' && ns !== '' && deploy !== '' && pod !== '';
   // Dört sorgu AÇIK yazıldı (PodResourceCharts emsali): hook'ları bir
   // yardımcıdan çağırmak Rules of Hooks ihlali.
@@ -76,7 +78,7 @@ export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo, 
 
   const loading = cpuQ.isLoading || memQ.isLoading || inQ.isLoading || outQ.isLoading;
   if (loading && !any) {
-    return <div style={{ fontSize: 12, color: 'var(--text3)' }}>Kaynak metrikleri yükleniyor…</div>;
+    return <div style={{ fontSize: 12, color: 'var(--text3)' }}>{t('ui.t.loadingResourceMetrics', lang)}</div>;
   }
   // Hiç seri yoksa DÜRÜST kal: uydurma bir boş kart duvarı yerine tek
   // cümle. Bu pod Thanos'ta hiç görünmüyor olabilir (yeni pod, farklı
@@ -85,7 +87,7 @@ export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo, 
   if (!any) {
     return (
       <div style={{ fontSize: 12, color: 'var(--text3)' }}>
-        Bu pod için Thanos'ta kaynak metriği (CPU/bellek/ağ) de bulunamadı.
+        {t('ui.t.thanosHasNoResource', lang)}
       </div>
     );
   }

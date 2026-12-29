@@ -53,7 +53,7 @@ describe('ContextBar', () => {
     const el = render(<ContextBar ctx={ctx} />);
     const cluster = el.querySelector('select[aria-label="Cluster"]') as HTMLSelectElement;
     expect(cluster.disabled).toBe(false);
-    const remove = el.querySelector('button[aria-label="Karşılaştırmayı kapat"]') as HTMLButtonElement;
+    const remove = el.querySelector('button[aria-label="Turn off comparison"]') as HTMLButtonElement;
     expect(remove).not.toBeNull();
     act(() => { remove.click(); });
     expect(ctx.set).toHaveBeenCalledWith({ compare: '' });

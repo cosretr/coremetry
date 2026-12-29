@@ -8,6 +8,7 @@ import {
   exactTraceOperation, pickTraceOperation, oracleOperationTitle,
   exactOperationTitle, dictionaryOperationHint,
 } from '@/lib/oracleFunctionOps';
+import { t, useLang } from '@/lib/i18n';
 
 // OracleOperationChip — v0.10.1003 (kuyruk: "operasyon adını trace sayfasında
 // göster"). Trace özet şeridinde bu trace'in Oracle operasyon adı. Tıklayınca
@@ -35,6 +36,7 @@ export function OracleOperationChip({ spans, headerCodes, pageRange, oracleRows 
   pageRange: TimeRange;
   oracleRows: LogRow[] | undefined;
 }) {
+  const lang = useLang();
   const codes = headerCodes?.functionCodes ?? NO_CODES;
   const exact = useMemo(
     () => (oracleRows === undefined ? undefined : exactTraceOperation(oracleRows, spans)),
@@ -59,7 +61,7 @@ export function OracleOperationChip({ spans, headerCodes, pageRange, oracleRows 
               to={functionCodeTracesHref({ window: pageRange, attrKey: o.key, codes: [o.code] })}
               valueLabel={`${o.operation} — ${title}`}
               hint={dictionaryOperationHint(o)} hintTone="warn" hintTitle={title}
-              copyTitle="Operasyon adını kopyala" />
+              copyTitle={t('ui.t.copyOperationName', lang)} />
           );
         })}
       </>
@@ -80,7 +82,7 @@ export function OracleOperationChip({ spans, headerCodes, pageRange, oracleRows 
       srNote={fc ? undefined : title}
       hint={pick.others.length > 0 ? `+${pick.others.length}` : undefined}
       hintTitle={pick.others.length > 0 ? `Bu trace'teki diğer operasyonlar: ${pick.others.join(', ')}` : undefined}
-      copyTitle="Operasyon adını kopyala" />
+      copyTitle={t('ui.t.copyOperationName', lang)} />
   );
 }
 
@@ -99,6 +101,7 @@ export function OracleOperationChip({ spans, headerCodes, pageRange, oracleRows 
 // v0.10.2525 — kodlar sunucuda seçilir (headerCodes; Go trace_header_codes.go,
 // traceBizCode): önyüzde ikinci kural tanımı yok, aynı sıra (kök → giriş → kalan).
 export function TraceEntryCodes({ headerCodes, pageRange }: { headerCodes: TraceHeaderCodes | undefined; pageRange: TimeRange }) {
+  const lang = useLang();
   const fc = headerCodes?.function;
   const cc = headerCodes?.channel;
   const fcName = useBusinessCodeLabel('function', fc?.code);
@@ -109,7 +112,7 @@ export function TraceEntryCodes({ headerCodes, pageRange }: { headerCodes: Trace
       {fc && (
         <IdentityChip label="FUNCTION" value={fc.code} data-trace-codes="function" title={`${fc.key}: ${fc.code}`}
           to={functionCodeTracesHref({ window: pageRange, attrKey: fc.key, codes: [fc.code] })}
-          valueTitle="Bu fonksiyon kodunun diğer trace'leri"
+          valueTitle={t('ui.t.otherTracesWithFunction', lang)}
           hint={fcName} hintTitle={fcName ? `İş kodları sözlüğü: ${fc.code} · ${fcName}` : undefined}
           copyTitle="Fonksiyon kodunu kopyala" />
       )}

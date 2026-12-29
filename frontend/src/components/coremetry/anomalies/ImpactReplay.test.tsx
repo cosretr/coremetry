@@ -56,7 +56,7 @@ describe('ImpactReplaySection (v0.10.2392)', () => {
     const el = render();
     expect(m.reqs.every(r => r === null)).toBe(true);
     expect(el.querySelector('[data-testid="impact-replay-summary"]')).toBeNull();
-    expect(el.textContent).toContain('Yaklaşık');
+    expect(el.textContent).toContain('Approximate');
     run(el);
     expect(m.reqs.at(-1)).toEqual({ days: 7, detector: 'failure_rate' });
   });

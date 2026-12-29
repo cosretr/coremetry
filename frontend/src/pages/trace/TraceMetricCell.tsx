@@ -20,6 +20,7 @@ import { Sparkline } from '@/components/Sparkline';
 import { Skeleton } from '@/components/Skeleton';
 import { okCellText, stateCellText, type MetricKind } from './traceMetrics';
 import type { PodMetricSeries, PodMetricState } from './traceMetricsModel';
+import { t, useLang } from '@/lib/i18n';
 
 export function TraceMetricCell({ state, which, markerAt }: {
   state: PodMetricState | null;
@@ -27,10 +28,11 @@ export function TraceMetricCell({ state, which, markerAt }: {
   /** Trace anının kesirli kova indeksi (seri başına). */
   markerAt: (d: PodMetricSeries) => number | undefined;
 }) {
+  const lang = useLang();
   if (!state || state.kind === 'off') return null;
   if (state.kind === 'loading') {
     return (
-      <span className="tpm-mcell" role="img" aria-label="Yükleniyor">
+      <span className="tpm-mcell" role="img" aria-label={t('ui.t.loading', lang)}>
         <Skeleton width={48} height={8} inline />
       </span>
     );

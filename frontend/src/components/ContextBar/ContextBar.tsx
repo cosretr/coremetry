@@ -49,6 +49,7 @@ function scopeCount(p: ContextParamsResult['params']): number {
 }
 
 export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarProps) {
+  const lang = useLang();
   const { params, applies, set, windowNs } = ctx;
   const hide = new Set<ContextDim>(hidden);
   const narrow = useIsNarrow();
@@ -81,7 +82,7 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
       {narrow ? (
         <>
           <DisclosureButton anatomy="row" className="ctx-more" expanded={open} onClick={() => setOpen(o => !o)}
-            title="Kapsam kontrolleri bu düğmenin arkasında">
+            title={t('ui.t.scopeControlsBehindButton', lang)}>
             Kapsam{scopeCount(params) ? ` (${scopeCount(params)})` : ''}
           </DisclosureButton>
           <div role="group" aria-label="Kapsam" className={open ? 'ctx-panel is-open' : 'ctx-panel'}>{scopeControls}</div>
@@ -89,8 +90,8 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
       ) : scopeControls}
       {applies.has('compare') && !hide.has('compare') && (
         params.compare
-          ? <Chip active pill onRemove={() => patch({ compare: '' })} removeLabel="Karşılaştırmayı kapat">Compare: prior</Chip>
-          : <Chip pill onClick={() => patch({ compare: 'prior' })} title="Önceki eş-boy pencereyle karşılaştır">Compare</Chip>
+          ? <Chip active pill onRemove={() => patch({ compare: '' })} removeLabel={t('ui.t.turnOffComparison', lang)}>Compare: prior</Chip>
+          : <Chip pill onClick={() => patch({ compare: 'prior' })} title={t('ui.t.compareWithPreviousWindow', lang)}>Compare</Chip>
       )}
       {applies.has('range') && <TimeRangePicker value={params.range} onChange={r => patch({ range: r })} />}
       {/* v0.10.1430 — global yenileme, Topbar'daki yuvanın aynısı (zaman seçicinin sağı). */}

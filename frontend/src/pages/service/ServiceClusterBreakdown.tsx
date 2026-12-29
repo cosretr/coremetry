@@ -12,6 +12,7 @@ import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import type { ColumnModel } from '@/lib/columnModel';
 import type { ServiceClusterStat } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // ServiceClusterBreakdown — sortable RED stats per cluster the
 // service emitted spans from. Renders silently when there's
@@ -43,6 +44,7 @@ export function ServiceClusterBreakdown({ service, range }: {
   service: string;
   range: import('@/lib/types').TimeRange;
 }) {
+  const lang = useLang();
   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
   // v0.8.116 — fetch via React Query under a key shared with
   // ServiceLatencyHeatmap's cluster dropdown, so the two collapse into one
@@ -128,8 +130,8 @@ export function ServiceClusterBreakdown({ service, range }: {
       case 'calls': return <td key={id} className="num">{fmtNum(c.spanCount)}</td>;
       case 'trend': return (
         <td key={id}>{c.series && c.series.length > 1
-          ? <Sparkline values={c.series} width={120} height={18} title="çağrı / kova (service_env_summary_5m)" />
-          : <span className="cell-faint" title="seri yalnız MV yolunda">—</span>}</td>
+          ? <Sparkline values={c.series} width={120} height={18} title={t('ui.t.callsBucketServiceEnv', lang)} />
+          : <span className="cell-faint" title={t('ui.t.seriesOnlyMvPath', lang)}>—</span>}</td>
       );
       case 'errRate': {
         const errCls = c.errorRate > 5 ? 'err' : c.errorRate > 0 ? 'warn' : 'gray'; // v0.10.929 (K5)
@@ -167,7 +169,7 @@ export function ServiceClusterBreakdown({ service, range }: {
   // (p50/p95/seri yok); v0.10.929 (K5) — bu geri düşüş GERÇEK sapma → amber.
   const source = showRows && (
     <>
-      trace'ler · yalnız trace'i gelen {clusters.length} cluster (yalnız metriği gelenler Infrastructure sekmesinde) ·{' '}
+      {tf('ui.f.clusterTraces', lang, { c: clusters.length })} ·{' '}
       {q.data?.source && (
         <span className={`badge ${q.data.source === 'mv' ? 'b-gray' : 'b-warn'}`}
           title={q.data.source === 'mv' ? 'service_env_summary_5m' : 'MV bu pencereyi kapsamıyor — ham spans; p50/p95 ve seri yok'}>

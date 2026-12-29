@@ -6,6 +6,7 @@ import { alertSeriesToSpan } from '@/features/anomalies/alertMetricSeries';
 import type { AlertRule } from '@/lib/types';
 import { AlertSourceBadge } from '@/components/AlertSourceBadge';
 import { previewUnit, wouldFireCount } from '@/lib/alertSource';
+import { t, useLang } from '@/lib/i18n';
 
 // ConditionPreview — the prototype's live Alert-rule preview: the rule's metric
 // over the last hour with a dashed threshold line + a "would have fired N×"
@@ -20,6 +21,7 @@ import { previewUnit, wouldFireCount } from '@/lib/alertSource';
 // metrik) okunuyordu. Kural servis başına değerlendirildiği için servis seçilmeden
 // dizi çizilmez.
 export function ConditionPreview({ draft }: { draft: Partial<AlertRule> }) {
+  const lang = useLang();
   const metric = draft.metric ?? 'error_rate';
   const svc = draft.service ?? '';
   const windowSec = draft.windowSec || 300;
@@ -54,13 +56,13 @@ export function ConditionPreview({ draft }: { draft: Partial<AlertRule> }) {
         </span>
       </div>
       {!svc ? (
-        <div style={box}>Önizleme için servis seçin — kural servis başına değerlendirilir.</div>
+        <div style={box}>{t('ui.t.chooseServicePreviewRule', lang)}</div>
       ) : q.isLoading ? (
         <div style={box}>Loading…</div>
       ) : q.isError ? (
-        <div style={box}>Önizleme okunamadı.</div>
+        <div style={box}>{t('ui.t.previewCouldNotBe', lang)}</div>
       ) : data === null ? (
-        <div style={box}>Bu metrik için önizleme dizisi yok.</div>
+        <div style={box}>{t('ui.t.thereNoPreviewSeries', lang)}</div>
       ) : pts.filter(p => p.v != null).length < 2 ? (
         <div style={box}>No data for {svc} in the last hour</div>
       ) : (

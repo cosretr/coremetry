@@ -15,6 +15,7 @@ import { Button } from '@/components/shadcn/button';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import type { DashboardTemplate } from '@/lib/types';
+import { t, useLang } from '@/lib/i18n';
 
 /** SAF: kartın ön kontrol satırı. */
 export function templateStatus(t: DashboardTemplate): { tone: 'ok' | 'warn' | 'muted'; text: string } {
@@ -24,6 +25,7 @@ export function templateStatus(t: DashboardTemplate): { tone: 'ok' | 'warn' | 'm
 }
 
 export function TemplateGallery() {
+  const lang = useLang();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
@@ -50,13 +52,13 @@ export function TemplateGallery() {
   if (q.isError) return null; // galeri yardımcı; hata listeyi gölgelemez
   const items = q.data?.templates ?? [];
   return (
-    <section aria-label="Şablondan oluştur" className="mb-3 flex flex-col gap-1.5">
+    <section aria-label={t('ui.t.createFromTemplate', lang)} className="mb-3 flex flex-col gap-1.5">
       <h2 className="text-sm font-semibold">
-        Şablondan oluştur <span className="font-normal text-muted-foreground">MetricsQL panelleri · gereken metrikler önceden denetlenir</span>
+        {t('ui.t.createFromTemplate', lang)} <span className="font-normal text-muted-foreground">{t('ui.t.metricsqlPanelsRequiredMetrics', lang)}</span>
       </h2>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {q.isLoading
-          ? <p className="text-xs text-muted-foreground">Şablonlar yükleniyor…</p>
+          ? <p className="text-xs text-muted-foreground">{t('ui.t.loadingTemplates', lang)}</p>
           : items.map(t => {
             const st = templateStatus(t);
             return (

@@ -15,6 +15,7 @@ import type { ImpactReplayDetector, ImpactReplayEpisode, ImpactReplayResult } fr
 import { fmtDateTime, fmtDurShort } from '@/lib/utils';
 import { SearchX } from 'lucide-react';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { t, useLang } from '@/lib/i18n';
 
 type Days = '1' | '3' | '7' | '14';
 const DAY_OPTS: { value: Days; label: string }[] = [
@@ -54,6 +55,7 @@ const COLS: ColumnDef<ImpactReplayEpisode>[] = [
 ];
 
 export default function ImpactReplaySection() {
+  const lang = useLang();
   const [days, setDays] = useState<Days>('7');
   const [det, setDet] = useState<ImpactReplayDetector>('failure_rate');
   const [req, setReq] = useState<{ days: number; detector: string } | null>(null);
@@ -62,22 +64,20 @@ export default function ImpactReplaySection() {
   return (
     <details data-testid="impact-replay" className="rounded-md border border-border px-3 py-2">
       <summary className="cursor-pointer text-[length:var(--fs-sm)] font-semibold text-muted-foreground">
-        Etki kuralı geri oynatma
+        {t('ui.t.impactRuleReplay', lang)}
       </summary>
       <div className="mt-2 flex flex-col gap-2">
         <p className="m-0 text-xs text-muted-foreground">
-          Seçilen etki kuralı son N günde hangi serviste, ne zaman, ne kadar ateşlerdi ve kaç Problem açardı.
-          Yaklaşık: kuralın 1 dakikalık örnekleri saklanmadığı için dedektörün 5 dakikalık serisi aynı kuralla yargılanır;
-          5 dakikadan kısa olaylar eksik sayılabilir.
+          {t('ui.t.whichServicesSelectedImpact', lang)}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl<Days> value={days} onChange={setDays} options={DAY_OPTS} aria-label="Gün" size="sm" />
-          <SegmentedControl<ImpactReplayDetector> value={det} onChange={setDet} options={DET_OPTS} aria-label="Dedektör" size="sm" />
+          <SegmentedControl<Days> value={days} onChange={setDays} options={DAY_OPTS} aria-label={t('ui.t.days', lang)} size="sm" />
+          <SegmentedControl<ImpactReplayDetector> value={det} onChange={setDet} options={DET_OPTS} aria-label={t('ui.t.detector', lang)} size="sm" />
           <Button size="sm" variant="outline" loading={q.isFetching}
             onClick={() => setReq({ days: Number(days), detector: det })}>Oynat</Button>
         </div>
         {q.isLoading && <Spinner />}
-        {q.error && <Empty icon={<SearchX size={28} strokeWidth={1.5} />} title="Oynatma alınamadı">Bir süre sonra yeniden deneyin.</Empty>}
+        {q.error && <Empty icon={<SearchX size={28} strokeWidth={1.5} />} title={t('ui.t.replayCouldNotBe', lang)}>{t('ui.t.tryAgainWhile', lang)}</Empty>}
         {d && (
           <>
             <p className="m-0 text-sm" data-testid="impact-replay-summary">{replaySummary(d)}</p>
@@ -95,7 +95,7 @@ export default function ImpactReplaySection() {
             <DataTable<ImpactReplayEpisode>
               storageKey="anomalies-impact-replay" columns={COLS} rows={d.episodes} contentVisibility={d.episodes.length > 100}
               state={{ kind: 'empty', message: 'Bu pencerede kural hiç ateşlemezdi.' }} sort={{ initial: { id: 'start', dir: 'desc' } }}
-              getRowKey={r => `${r.service}|${r.subject ?? ''}|${r.start}`} ariaLabel="Geri oynatma epizotları"
+              getRowKey={r => `${r.service}|${r.subject ?? ''}|${r.start}`} ariaLabel={t('ui.t.replayEpisodes', lang)}
               renderCell={(r, c) => {
                 switch (c.id) {
                   case 'service': return (

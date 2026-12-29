@@ -7,7 +7,7 @@ import type { Rollout, DeployImpact, TimeRange } from '@/lib/types';
 import { AiThinking } from '@/components/ai/AiThinking'; // v0.10.1384 — tek tip "düşünüyor"
 import { rolloutHeadline, rolloutCounts, rolloutExplainVersion, rolloutRowKey } from '@/lib/serviceRolloutLabel';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
-import { useLang } from '@/lib/i18n';
+import { useLang, t } from '@/lib/i18n';
 import { count, fixed } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -44,6 +44,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
   // çalışır). Verilmezse buton hiç çizilmez (panel başka yerde de yaşar).
   onZoomWindow?: (timeUnixNs: number) => void;
 }) {
+  const lang = useLang();
   const [rows, setRows] = useState<Rollout[] | null | undefined>(undefined);
   const [tracked, setTracked] = useState(true);
   const [ksm, setKsm] = useState(false);
@@ -167,7 +168,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
                 {/* v0.10.717 — rollout'un cluster'ı, cluster detayına link (entity). */}
                 {r.cluster && (
                   <EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }}
-                    className="badge b-gray mono" title="Cluster detayı"
+                    className="badge b-gray mono" title={t('ui.t.clusterDetails', lang)}
                     onClick={e => e.stopPropagation()}>
                     {r.cluster}
                   </EntityLink>
@@ -179,7 +180,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
                 {onZoomWindow && (
                   <Button variant="secondary" size="xs"
                     onClick={(e) => { e.stopPropagation(); onZoomWindow(r.timeUnixNs); }}
-                    title="Grafikleri bu rollout'un ±30 dakikasına daralt (çift-tık = geri)">
+                    title={t('ui.t.narrowCharts30Minutes', lang)}>
                     ⏱ pencereye git
                   </Button>
                 )}
@@ -203,7 +204,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
                     return (
                       <div style={{ marginTop: 10 }}
                         onClick={e => e.stopPropagation()}>
-                        {st.kind === 'busy' && <AiThinking variant="row" label="CoSRE düşünüyor…" />}
+                        {st.kind === 'busy' && <AiThinking variant="row" label={t('ui.t.cosreThinking', lang)} />}
                         {(st.kind === 'idle' || st.kind === 'err') && (
                           <Button variant="accent" size="sm"
                             onClick={() => askCopilot(r)}

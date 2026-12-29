@@ -3,6 +3,7 @@ import { thanosMaxDataPoints } from '@/lib/chartStep';
 import { clampSuffix } from '@/lib/thanosWindow';
 import { api } from '@/lib/api';
 import { MetricArea } from '@/pages/clusters/MetricArea';
+import { t, useLang } from '@/lib/i18n';
 
 // PodResourceCharts — v0.9.546. Pods sekmesinin OTel-runtime YEDEĞİ.
 //
@@ -36,6 +37,7 @@ export function PodResourceCharts({ service, cluster, ns, deploy, cFrom, cTo, cl
   onZoom?: (fromSec: number, toSec: number) => void;
   onZoomReset?: () => void;
 }) {
+  const lang = useLang();
   const ok = cluster !== '' && ns !== '' && deploy !== '';
   // Dört sorgu AÇIK yazıldı: hook'ları bir yardımcı fonksiyondan
   // çağırmak Rules of Hooks ihlali (çağrı sırası sabit olsa bile
@@ -78,11 +80,10 @@ export function PodResourceCharts({ service, cluster, ns, deploy, cFrom, cTo, cl
   return (
     <div style={{ marginTop: 18 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>
-        Kaynak kullanımı — pod başına
+        {t('ui.t.resourceUsagePerPod', lang)}
       </div>
       <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>
-        Bu serviste OTel dil-runtime metriği (jvm/dotnet/go) yok; CPU, bellek ve
-        ağ Thanos'tan geliyor. Lejantta bir pod'a tıkla = izole.
+        {t('ui.t.serviceHasNoOtel', lang)}
       </div>
       <div className="grid-2" style={{ display: 'grid', gap: 14 }}>
         <MetricArea title={`CPU (cores) · ${suffix}`} labelTrimPrefix={deploy}

@@ -10,7 +10,7 @@ import {
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/coremetry/overlay/DropdownMenu';
 import { SCHEME_LABEL, SYSTEM_PREF, THEME_LABEL, sadeOn, themeGroups, type ThemePref } from '@/lib/theme';
-import { useT } from '@/lib/i18n';
+import { useT, t as tt, useLang } from '@/lib/i18n';
 import { isThemeId } from '@/lib/themeRegistry';
 
 export interface ThemeMenuProps {
@@ -23,6 +23,7 @@ export interface ThemeMenuProps {
 }
 
 export default function ThemeMenu({ open, onOpenChange, theme, onPick, onCloseFocus }: ThemeMenuProps) {
+  const lang = useLang();
   const t = useT();
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -31,7 +32,7 @@ export default function ThemeMenu({ open, onOpenChange, theme, onPick, onCloseFo
       <DropdownMenuTrigger asChild>
         <span aria-hidden="true" tabIndex={-1} className="pointer-events-none inline-block size-0 self-end" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label="Tema seç"
+      <DropdownMenuContent align="end" aria-label={tt('ui.t.chooseTheme', lang)}
         onCloseAutoFocus={e => { e.preventDefault(); onCloseFocus(); }}>
         {sadeOn() && (
           <>

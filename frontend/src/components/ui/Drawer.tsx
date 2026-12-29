@@ -7,6 +7,7 @@ import { isEmptyAreaClick } from '@/lib/emptyAreaClose';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Sparkline } from '@/components/Sparkline';
+import { t, useLang } from '@/lib/i18n';
 
 // Drawer — sağ-kenar çekmece kabuğunun TEK evi (v0.8.465,
 // sadeleştirme #11). Overlay + slide-in panel + Esc/✕/overlay kapatma
@@ -49,6 +50,7 @@ export function Drawer({ onClose, header, width = 560, backdrop = true, closeOnE
   resizeKey?: string;
   children: React.ReactNode;
 }) {
+  const lang = useLang();
   const panelRef = useRef<HTMLDivElement>(null);
   const [userW, setUserW] = useState<number | null>(() => {
     if (!resizeKey) return null;
@@ -211,7 +213,7 @@ export function Drawer({ onClose, header, width = 560, backdrop = true, closeOnE
       }}>
         {resizeKey && (
           <div className="drawer-resizer" role="separator" aria-orientation="vertical"
-            aria-label="Çekmece genişliği" title="Sürükle: genişlet · çift tık: varsayılan genişlik"
+            aria-label={t('ui.t.drawerWidth', lang)} title={t('ui.t.dragResizeDoubleClick', lang)}
             onPointerDown={onResizeStart} onDoubleClick={onResetWidth} />
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', marginBottom: 'var(--sp-2)' }}>

@@ -66,7 +66,7 @@ import { TracePodPanel } from './TracePodPanel';
 import { TraceMetricsCoverage } from './TraceMetricsCoverage';
 import { useTraceRuntime } from './useTraceRuntime';
 import { effectiveView, type TraceMetricsView } from './traceRuntime';
-import { t as tl, useLang } from '@/lib/i18n';
+import { t as tl, useLang, t, tf } from '@/lib/i18n';
 import {
   buildRows, buildTraceMetricsModel, coverageSummary, defaultOpenGroups, defaultTracePod, podMetricState,
   traceWindowNs, tracePodChunks,
@@ -318,7 +318,7 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
   if (model.pods.length === 0) {
     return (
       <div className="tpm">
-        <Empty icon="—" title="Bu trace'in span'larında k8s.pod.name yok — pod metrikleri gösterilemiyor." />
+        <Empty icon="—" title={t('ui.t.spansTraceHaveNo', lang)} />
         <span ref={liveRef} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />
       </div>
     );
@@ -353,14 +353,14 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
           <span>{model.pods.length} pod · {model.groups.length} servis · {clusterCount} cluster</span>
           {coverageGap && (<><span aria-hidden="true">·</span><TraceMetricsCoverage summary={coverage} /></>)}
           {baseWin.openWindow && (
-            <><span aria-hidden="true">·</span><span className="tpm-muted">Trace {baseWin.agoMin} dk önce — metrikler henüz tamamlanmamış olabilir</span></>
+            <><span aria-hidden="true">·</span><span className="tpm-muted">{tf('ui.f.traceAgo', lang, { m: baseWin.agoMin })}</span></>
           )}
           {(failedServices.size > 0 || retrying) && (
             <>
               <span aria-hidden="true">·</span>
-              {failedServices.size > 0 && <span className="cell-err tpm-strong">{failedServices.size} servis okunamadı</span>}
+              {failedServices.size > 0 && <span className="cell-err tpm-strong">{tf('ui.f.svcFail', lang, { c: failedServices.size })}</span>}
               <Button variant="ghost" size="xs" aria-busy={retrying || undefined} disabled={retrying} onClick={retryFailed}>
-                {retrying ? 'Yükleniyor…' : 'Yeniden dene'}
+                {t(retrying ? 'ui.f.loading' : 'ui.f.retry', lang)}
               </Button>
             </>
           )}
@@ -375,18 +375,18 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
 
       {(!model.selfKnown || model.truncated || thanosOff) && (
         <div className="tpm-notes">
-          {!model.selfKnown && <span className="cell-warn">Sunucu analizi yok: öz süre gösterilemiyor</span>}
-          {model.truncated && <span className="cell-warn">Trace kırpılmış: sıra kısmi veriye dayanır</span>}
+          {!model.selfKnown && <span className="cell-warn">{t('ui.t.noServerAnalysisSelf', lang)}</span>}
+          {model.truncated && <span className="cell-warn">{t('ui.t.traceTruncatedOrderBased', lang)}</span>}
           {thanosOff && (
             <span className="tpm-muted">
-              Thanos Remote Cluster tanımlı değil — CPU ve Bellek kolonları gizlendi; tablo yalnız trace verisiyle sıralandı.
+              {t('ui.t.noThanosRemoteCluster', lang)}
             </span>
           )}
         </div>
       )}
 
       <div className="tpm-toolbar">
-        <SegmentedControl<TraceMetricsFilter> size="sm" aria-label="Pod süzgeci" value={url.filter}
+        <SegmentedControl<TraceMetricsFilter> size="sm" aria-label={t('ui.t.podFilter', lang)} value={url.filter}
           onChange={setFilter} options={filterOpts} />
         <SearchField value={draft} onChange={setDraft} hint="/" width={240}
           aria-label="Servis veya pod ara" placeholder="Servis veya pod ara" data-shortcut-search=""
@@ -402,8 +402,8 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
               onChange={v => write({ view: v })}
               options={[{ value: 'runtime', label: tl('trm.view.runtime', lang) }, { value: 'res', label: tl('trm.view.res', lang) }]} />
           )}
-          <Tooltip content="Önce hatanın kaynağı olan servis, sonra hatalı pod'u olan servisler; ardından kritik yol payı, en büyük öz süre, span sayısı. Metrikler sırayı değiştirmez.">
-            <span className="tpm-order" tabIndex={0}>Sıra: trace ilgisi ⓘ</span>
+          <Tooltip content={t('ui.t.firstServiceWhereError', lang)}>
+            <span className="tpm-order" tabIndex={0}>{t('ui.t.orderTraceRelevance', lang)}</span>
           </Tooltip>
           <SegmentedControl<string> size="sm" aria-label="Gruplama" value={url.grouping}
             onChange={v => write({ grouping: v === 'flat' ? 'flat' : 'service' })}
@@ -414,7 +414,7 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
               setLoadRest(true);
               announce(`${idlePods} pod'un metrikleri yükleniyor.`);
             }}>
-              Kalan {idlePods} pod'un metriklerini yükle ({idleChunks.length} istek)
+              {tf('ui.f.loadRest', lang, { p: idlePods, r: idleChunks.length })}
             </Button>
           )}
         </span>
@@ -433,7 +433,7 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
       </section>
 
       <div className="tpm-foot">
-        Kaynak: trace span'ları (sıra, hata, kritik yol) · Thanos (CPU, bellek{stepSec ? `; ${stepSec} sn adım` : ''}) · limitler şu anki değerdir.
+        {tf('ui.f.tpmFoot', lang, { s: stepSec ? tf('ui.f.step', lang, { x: stepSec }) : '' })}
       </div>
       {/* v0.10.962 — HER ZAMAN bağlı tek canlı bölge (içerik değişmeden önce ağaçta olmalı). */}
       <span ref={liveRef} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />

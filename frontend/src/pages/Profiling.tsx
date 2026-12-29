@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.451 (dış denetim D3 kalan); v0.10.1356 R4
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang } from '@/lib/i18n';
 import { IconFlame } from '@/components/icons';
 import { ServicePicker } from '@/components/ServicePicker';
 import { MethodHotspotsView } from '@/components/coremetry/profiling/MethodHotspotsView';
@@ -41,6 +41,7 @@ const TYPES = [
 const profileHref = (p: ProfileRow) => `/profile?id=${p.profileId}`;
 
 export default function ProfilingPage() {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   // URL-bound state so the service detail page can deep-link
   // operators into a pre-filtered profiling view (v0.5.161).
@@ -136,7 +137,7 @@ export default function ProfilingPage() {
               window. Hotspot tab needs a service; the empty
               state nudges the operator if they switch without
               picking one. */}
-          <SegmentedControl aria-label="Profil görünümü" value={view} onChange={setView}
+          <SegmentedControl aria-label={t('ui.t.profileView', lang)} value={view} onChange={setView}
             options={[{ value: 'list', label: 'Profiles' }, { value: 'hotspots', label: 'Hotspots' }]} />
           <ServicePicker value={service} onChange={setService}
             placeholder="Service…" width={170} />

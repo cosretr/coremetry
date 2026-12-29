@@ -8,7 +8,7 @@ import type { FilterExpr, RuntimeAlertConfig, SpanMetricSeries } from '@/lib/typ
 import { runtimeThresholds } from './runtimeThresholds';
 import { podLineLabel, podClusterOf, podScopeLabel, isAnonPodSeries, POD_SCOPE_KEYS } from './runtimePodLabel';
 import { runtimeSourceBadge } from './runtimeSource';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang, tf } from '@/lib/i18n';
 import { familyFromResource } from './runtimeFamily';
 import { podPercentLines, flatSummary, parseRtView, rtViewParam, type FlatSummary, type HeapKeyedLine, type HeapPodLine, type RtView } from './runtimeHeapView';
 import { RuntimePodChart, type RuntimeExtraLine } from './RuntimePodChart';
@@ -208,6 +208,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
   // v0.10.720 — başlık üst bileşende (SectionHead).
   hideHeader?: boolean;
 }) {
+  const lang = useLang();
   // Parent Service.tsx ile AYNI anahtar → RQ cache'inden dolar, ek istek yok.
   const runtimeQ = useQuery({
     queryKey: ['svc-runtime', service],
@@ -382,10 +383,9 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
                 <span className="badge b-gray" title={srcOf(card).tip}>{srcOf(card).label}</span></div>
               <div className="ov-card-b rt-flat">
                 <span>
-                  Düz: {flat.pods} pod, {flat.min === flat.max ? fmtMB(flat.min) : `${fmtMB(flat.min)}–${fmtMB(flat.max)}`}{card.unit} aralığında;
-                  bu pencerede hiçbir pod %10&#39;dan fazla oynamadı.
+                  {tf('ui.f.flat', lang, { c: flat.pods, v: `${flat.min === flat.max ? fmtMB(flat.min) : `${fmtMB(flat.min)}–${fmtMB(flat.max)}`}${card.unit}` })}
                 </span>
-                <Link replace to={{ search: rtViewSearch(params, { ...view, nonheap: true }) }}>Grafiği göster</Link>
+                <Link replace to={{ search: rtViewSearch(params, { ...view, nonheap: true }) }}>{t('ui.t.showChart', lang)}</Link>
               </div>
             </div>
           ) : (
@@ -406,7 +406,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
                 onZoom={onZoom} onZoomReset={onZoomReset} />
               {flat && view.nonheap && !view.lines && (
                 <div className="rt-view-note">
-                  <Link replace to={{ search: rtViewSearch(params, { ...view, nonheap: false }) }}>Grafiği gizle</Link>
+                  <Link replace to={{ search: rtViewSearch(params, { ...view, nonheap: false }) }}>{t('ui.t.hideChart', lang)}</Link>
                 </div>
               )}
             </div>

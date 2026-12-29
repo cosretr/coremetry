@@ -106,8 +106,8 @@ export const QueryPanel = memo(function QueryPanel({
             {panel.series.filter(s => !s.others).length} seri{panel.more > 0 ? ` · +${panel.more} daha (alan bazlı kırpıldı)` : ''}
             {panel.rowsCapped && (
               <span style={{ color: 'var(--warn)' }}
-                title="Sorgu 50k satır tavanına çarptı — seriler grup anahtarına göre ALFABETİK kesildi; geç harfli seriler eksik olabilir ve 'daha' sayısı gerçek evreni bilemez. Pencereyi daralt, adımı büyüt ya da filtre ekle.">
-                {' '}· ⚠ satır tavanı doldu — liste eksik olabilir
+                title={t('ui.t.queryHit50kRow2', lang)}>
+                {' '}{t('ui.t.rowCapReachedList', lang)}
               </span>
             )}
             {panel.unit ? ` · ${panel.unit}` : ''}
@@ -122,7 +122,7 @@ export const QueryPanel = memo(function QueryPanel({
         )}
         {onPin && (
           <Button variant="ghost" size="sm" onClick={onPin}
-            title="Dashboard'a pinle — bu sorgu canlı bir panel olarak eklenir"
+            title={t('ui.t.pinDashboardQueryAdded', lang)}
             aria-label={`Pin query ${panel.letter} to a dashboard`}>
             📌
           </Button>

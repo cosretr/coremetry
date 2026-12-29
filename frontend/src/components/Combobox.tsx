@@ -3,6 +3,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { PickerPopover, type PickerItem, type PickerStatus } from '@/components/ui/PickerPopover';
 import { pickerOptionId } from '@/lib/pickerPopover';
 import { getPickerRecents, recordPickerRecent } from '@/lib/pickerRecents';
+import { t, useLang } from '@/lib/i18n';
 
 /**
  * Free-text input with a custom dropdown panel that filters as you
@@ -119,6 +120,7 @@ export function Combobox({
   // birebir eşleşmeli sunucu süzgeci (Rollouts Workload) yalnız seçimde uygular.
   onPick?: (value: string) => void;
 }) {
+  const lang = useLang();
   const id = useId();
   const listId = `${id}-list`;
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -335,7 +337,7 @@ export function Combobox({
           current={value}
           count={resultCount ?? matched.length}
           status={status}
-          emptyHint="Enter yazılanı kullanır"
+          emptyHint={t('ui.t.enterUsesTypedValue', lang)}
           footer={footer}
           ariaLabel={ariaLabel ?? placeholder} />
       )}

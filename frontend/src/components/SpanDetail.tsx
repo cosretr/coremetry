@@ -23,7 +23,7 @@ import { IconButton } from './ui/IconButton';
 import { DisclosureButton } from './ui/DisclosureButton';
 import { SqlCode } from '@/components/coremetry/SqlCode'; // v0.10.1955
 import { useDBStmtDetail } from '@/lib/queries/databases'; // v0.10.1956
-import { useT, useLang } from '@/lib/i18n';
+import { useT, useLang, t } from '@/lib/i18n';
 import { BreakdownBar, KindBadge } from './KindBadge';
 import { useEntityEnabled, useEntityPaths, useStackFrameLinks } from '@/lib/queries';
 import { useSpanProfiles, useSpanHotspots, spanHosts, spanHotspotsTitleKey, useSpanBaselineP50 } from '@/lib/queries/spans';
@@ -328,7 +328,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
             bölümleri buraya eridi. */}
         <div className="kiosk-span__facts">
           <span><b>Service:</b> {serviceLinks ? <EntityLink to={{ kind: 'service', name: span.serviceName, opts: { range: spanLinkCtx.window } }}>{span.serviceName}</EntityLink> : span.serviceName}</span>
-          {endpointLink && <span><b>Endpoint:</b> <Link to={endpointLink.href} title="Bu endpoint'in sayfasını aç">{endpointLink.label}</Link></span>}
+          {endpointLink && <span><b>Endpoint:</b> <Link to={endpointLink.href} title={t('ui.t.openEndpointSPage', lang)}>{endpointLink.label}</Link></span>}
           {dbLinks && (
             <span>
               <b>DB:</b>{' '}
@@ -342,7 +342,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
           <span><b>Duration:</b> {duration(span.durationMs, lang)}{traceSpans && traceSpans.length > 0 && (() => {
             const self = selfTimeMs(span, traceSpans);
             const pct = span.durationMs > 0 ? (self / span.durationMs) * 100 : 100;
-            return <span title="Öz süre: çocukların kapsamadığı kısım"> · self {duration(self, lang)} ({percent(pct, lang, { from: 'pct', digits: 0 })})</span>;
+            return <span title={t('ui.t.selfTimePartNot', lang)}> · self {duration(self, lang)} ({percent(pct, lang, { from: 'pct', digits: 0 })})</span>;
           })()}</span>
           <span><b>Start Time:</b> {Number.isFinite(traceStartNs) ? `+${fmtNs(Math.max(0, span.startTime - traceStartNs))} ` : ''}({tsLong(span.startTime)})</span>
           <span><b>Kind:</b> {span.kind || 'internal'}</span>
@@ -381,7 +381,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
         <div className="kiosk-span__cols">
           <div>
             <div className="kiosk-span__col-title">Span attributes <span className="kiosk-span__cnt">{attrCount}</span></div>
-            {attrGroups.length === 0 && <div className="kiosk-span__empty">Attribute yok.</div>}
+            {attrGroups.length === 0 && <div className="kiosk-span__empty">{t('ui.t.noAttributes', lang)}</div>}
             {attrGroups.map(g => (
               <details key={g.key} open className="kiosk-span__group">
                 <summary className="ps-sec-title">{g.label} <span className="kiosk-span__cnt">{g.entries.length}</span></summary>
@@ -391,7 +391,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
           </div>
           <div>
             <div className="kiosk-span__col-title">Resource attributes <span className="kiosk-span__cnt">{resCount}</span></div>
-            {resGroups.length === 0 && <div className="kiosk-span__empty">Resource attribute yok.</div>}
+            {resGroups.length === 0 && <div className="kiosk-span__empty">{t('ui.t.noResourceAttributes', lang)}</div>}
             {resGroups.map(g => (
               <details key={g.key} open={resourceGroupOpen(g.key)} className="kiosk-span__group">
                 <summary className="ps-sec-title">{g.label} <span className="kiosk-span__cnt">{g.entries.length}</span></summary>
@@ -467,9 +467,9 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
                   </span>{' '}
                   {sameTrace ? (
                     <>
-                      <span style={{ color: 'var(--text2)' }}>bu trace · span </span>
+                      <span style={{ color: 'var(--text2)' }}>{t('ui.t.traceSpan', lang)} </span>
                       {onSelectSpan
-                        ? <a href="#" className="mono" onClick={e => { e.preventDefault(); onSelectSpan(otherSpan); }} title="Aynı trace içinde hedef span'e git">{otherSpan.slice(0, 8)}…</a>
+                        ? <a href="#" className="mono" onClick={e => { e.preventDefault(); onSelectSpan(otherSpan); }} title={t('ui.t.goTargetSpanSame', lang)}>{otherSpan.slice(0, 8)}…</a>
                         : <span className="mono">{otherSpan.slice(0, 8)}…</span>}
                     </>
                   ) : (
@@ -522,9 +522,9 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
                 süzgecin içinde: traceTermsAny alan terimlerine EK olarak
                 gövdeyi de eşler (logstore/elasticsearch.go). */}
             <Link to={logsHref({ window: logsLinkRange || null, traceId: span.traceId, spanId: span.spanId })}
-              title="Bu span'in logları (trace_id + span_id süzgeci)"
+              title={t('ui.t.logsSpanTraceId', lang)}
               style={{ marginLeft: 8, fontSize: 10, fontWeight: 400, color: 'var(--accent2)' }}>
-              bu span'in logları ↗
+              {t('ui.t.logsSpan', lang)}
             </Link>
             {/* v0.10.2530 — "Bu anın logları": span'in pod'unun (pod yoksa servisinin) logları,
                 başlangıç ±5 dk, Logs sayfasında. Kaldırılan varlık çekmecesinin işlevi
