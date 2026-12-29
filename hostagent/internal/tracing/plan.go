@@ -83,7 +83,7 @@ func (w world) decide(p iispool.Pool) decision {
 	}
 	d.resume = r.Halt != nil && !selected
 	if r.written() {
-		if why, bad := tripped(w.events, p.Name, r.Written, r.Old); bad {
+		if why, bad := tripped(w.events, p.Name, r.counts(), r.Old); bad {
 			d.step, d.why, d.halt = takeBack, why, selected
 			return d
 		}
@@ -377,7 +377,8 @@ func (w world) one(src []byte, r *record, d *decision) ([]byte, error) {
 		return nil, err
 	}
 	r.Replaced = d.step == update
-	r.Change, r.Written, r.AutoName, r.Old = &c, w.now, d.auto && vars != nil, nil
+	r.Change, r.AutoName, r.Old = &c, d.auto && vars != nil, nil
+	r.wrote(w.now)
 	if vars == nil && !c.Keep { // the pool has that setting on its own
 		r.Change = nil
 	}
@@ -408,7 +409,7 @@ func (w world) wayBack(ours, text []byte, rs records) ([]byte, records) {
 		}
 		if p.KeepOnChange {
 			if rs[k].guarded() {
-				rs[k].Written = w.now
+				rs[k].wrote(w.now)
 			}
 			continue
 		}
@@ -423,7 +424,8 @@ func (w world) wayBack(ours, text []byte, rs records) ([]byte, records) {
 		}
 		text = out
 		r := rs.at(p.Name)
-		r.Change, r.Written = &c, w.now
+		r.Change = &c
+		r.wrote(w.now)
 	}
 	return text, rs
 }

@@ -297,8 +297,8 @@ func (e *Engine) crashed(ev Event) {
 		// again on every crash would not help.
 		if r := rs[iispool.Key(ev.Pool)]; r.written() && r.Halt == nil {
 			// A pool that IIS has closed starts nothing: no hurry.
-			if _, bad := tripped(seen, ev.Pool, r.Written, r.Old); bad && ev.ID != evDisabled {
-				e.hurry(ev.Pool, r.Written)
+			if _, bad := tripped(seen, ev.Pool, r.counts(), r.Old); bad && ev.ID != evDisabled {
+				e.hurry(ev.Pool, r.counts())
 			}
 			e.Kick()
 			return
@@ -488,8 +488,8 @@ func (e *Engine) scene(ctx context.Context, cfg *config.Config, look bool) (*sce
 	for _, r := range s.w.records {
 		if r.written() {
 			traced = true
-			if r.Written.Before(since) {
-				since = r.Written
+			if t := r.counts(); t.Before(since) {
+				since = t
 			}
 		}
 	}
@@ -618,7 +618,7 @@ func (e *Engine) round(ctx context.Context, again []string) (Report, error) {
 		if r := s.w.records[iispool.Key(n)]; r != nil && r.Halt != nil {
 			r.Halt, r.Unsaid, s.dirty = nil, false, true
 			if r.written() { // still there although it was to go: judge it from now on
-				r.Written = s.w.now
+				r.wrote(s.w.now)
 			}
 		}
 	}
@@ -711,7 +711,7 @@ func (e *Engine) confirmed(ctx context.Context, st *saved) error {
 		if err := e.o.System.ReplaceConfig(src, src, nil); err != nil {
 			return err
 		}
-		st.rewritten(t)
+		st.rewritten(t, time.Time{})
 		if err := save(e.o.StateDir, *st); err != nil {
 			return err
 		}
@@ -774,7 +774,7 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 		st.Unread = s.w.now
 	}
 	st.Pools, st.Next = nil, next
-	st.rewritten(now)
+	st.rewritten(now, s.w.now)
 	if err := books(s.w.records, next); err != nil {
 		return err
 	}
@@ -827,7 +827,7 @@ func (e *Engine) write(ctx context.Context, s *scene, out []byte, next records, 
 			st.Unread = now
 		}
 		st.Pools, st.Next = nil, back
-		st.rewritten(w.now)
+		st.rewritten(w.now, w.now)
 	}
 	for _, d := range ds {
 		if d.step == add || d.step == update {

@@ -177,7 +177,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 			break
 		}
 		if crashes == 4 {
-			w.rescueSteps(each)
+			w.rescueSteps(each, 0)
 			t.Fatalf("%s still starts with the variables after %d crashes in %s: the next one closes it", crash, crashes, time.Since(began).Round(time.Second))
 		}
 		at := time.Now()
@@ -185,7 +185,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 		crashes++
 		each = append(each, fmt.Sprintf("crash %d at %s, the next process answers after %s", crashes, at.UTC().Format("15:04:05.000"), time.Since(at).Round(time.Millisecond)))
 	}
-	w.rescueSteps(each)
+	w.rescueSteps(each, 30*time.Second)
 	t.Logf("RESULT %s runs without tracing after %d crashes in %s", crash, crashes, time.Since(began).Round(100*time.Millisecond))
 	if crashes < 3 {
 		t.Errorf("%s was taken back after only %d crashes", crash, crashes)
@@ -438,17 +438,27 @@ func (w *iisIT) crash(was string) {
 
 // rescueSteps prints where the time between the crashes and the first process
 // without variables went: each crash as the test sees it, and what the agent
-// says about its own steps.
-func (w *iisIT) rescueSteps(each []string) {
+// says about its own steps. That line comes after IIS's check of the written
+// file, so a process without variables can be there first: wait is for it.
+func (w *iisIT) rescueSteps(each []string, wait time.Duration) {
 	w.t.Helper()
-	b, err := os.ReadFile(filepath.Join(w.base, "logs", "agent.log"))
-	if err != nil {
-		w.t.Errorf("agent.log: %v", err)
-	}
-	said := "the agent has not taken it back yet"
-	for _, l := range strings.Split(string(b), "\n") {
-		if strings.Contains(l, " "+crash+": variables taken out ") {
-			said = strings.TrimSpace(l)
+	said := ""
+	for end := time.Now().Add(wait); ; time.Sleep(500 * time.Millisecond) {
+		b, err := os.ReadFile(filepath.Join(w.base, "logs", "agent.log"))
+		for _, l := range strings.Split(string(b), "\n") {
+			if strings.Contains(l, " "+crash+": variables taken out ") {
+				said = strings.TrimSpace(l)
+			}
+		}
+		if said != "" {
+			break
+		}
+		if !time.Now().Before(end) {
+			if err != nil {
+				w.t.Errorf("agent.log: %v", err)
+			}
+			said = fmt.Sprintf("the agent has not written its line about it, waited %s", wait)
+			break
 		}
 	}
 	w.t.Logf("RESULT steps of taking %s back: %s; %s", crash, strings.Join(each, "; "), said)

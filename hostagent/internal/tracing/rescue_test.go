@@ -426,3 +426,109 @@ func TestRescueIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Two pools got their variables in one write that is not confirmed yet, and
+// both crash. Taking one back says nothing about the crashes of the other.
+func TestRescueKeepsTheOtherPoolsCrashes(t *testing.T) {
+	bg := context.Background()
+	unconfirmed := func(t *testing.T) (*fakeIIS, *Engine) {
+		f := newIIS(t, "OrdersPool", "Payments Api")
+		f.start("OrdersPool", true)
+		f.start("Payments Api", true)
+		e := f.engine()
+		ctx, cancel := context.WithCancel(bg)
+		f.onWrite = func() error { cancel(); return nil } // ends the wait for IIS
+		if _, err := e.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.onWrite = nil
+		if st, _, err := load(f.dir, "id-WEB01", "WEB01"); err != nil || st.Unread.IsZero() || !f.has("OrdersPool") || !f.has("Payments Api") {
+			t.Fatalf("not the state this is about: %+v %v", st, err)
+		}
+		return f, e
+	}
+	first := func(t *testing.T, f *fakeIIS, e *Engine) {
+		crashing(f, e, "Payments Api", 2)
+		crashing(f, e, "OrdersPool", 3)
+		f.forward(time.Second)
+		if err := e.rescue(bg, f.now); err != nil || f.has("OrdersPool") || !f.has("Payments Api") {
+			t.Fatalf("%v\n%s", err, f.file)
+		}
+		e.urgent = time.Time{}
+	}
+	t.Run("the next rescue", func(t *testing.T) {
+		f, e := unconfirmed(t)
+		first(t, f, e)
+		if crashing(f, e, "Payments Api", 1); !e.asked() {
+			t.Fatal("the third crash asks for no rescue")
+		}
+		if err := e.rescue(bg, f.now); err != nil || f.has("Payments Api") {
+			t.Fatalf("%v\n%s", err, f.file)
+		}
+		st, _, err := load(f.dir, "id-WEB01", "WEB01")
+		if r := st.Pools.at("Payments Api"); err != nil || r.Halt == nil || !has(r.Halt.Text, "3 kez", "ntdll.dll") {
+			t.Errorf("books: %+v %v", r, err)
+		}
+	})
+	t.Run("a round", func(t *testing.T) { // of an agent that remembers nothing
+		f, e := unconfirmed(t)
+		first(t, f, e)
+		crashing(f, e, "Payments Api", 1)
+		want(t, round(t, f.engine()), "Payments Api", TakenBack, "çöktü")
+	})
+	t.Run("a rescue that IIS refuses", func(t *testing.T) {
+		f, e := unconfirmed(t)
+		crashing(f, e, "Payments Api", 2)
+		crashing(f, e, "OrdersPool", 3)
+		f.forward(time.Second)
+		f.checkErr = func(int) error { return errBoom }
+		if err := e.rescue(bg, f.now); !errors.Is(err, errBoom) {
+			t.Fatal(err)
+		}
+		f.checkErr, e.urgent = nil, time.Time{}
+		if crashing(f, e, "Payments Api", 1); !e.asked() {
+			t.Error("the third crash asks for no rescue")
+		}
+	})
+	// The recycle setting still waits for a process from after the last write:
+	// until that one is confirmed, IIS may not have read the first either.
+	t.Run("the recycle setting", func(t *testing.T) {
+		f, e := unconfirmed(t)
+		f.forward(time.Second)
+		f.start("Payments Api", true)
+		crashing(f, e, "OrdersPool", 3)
+		f.forward(time.Second)
+		if err := e.rescue(bg, f.now); err != nil {
+			t.Fatal(err)
+		}
+		f.forward(time.Hour)
+		if round(t, e); !f.pool("Payments Api").KeepOnChange {
+			t.Fatal("gone although the process is older than the write")
+		}
+		f.start("Payments Api", true)
+		f.forward(time.Hour)
+		if round(t, e); f.pool("Payments Api").KeepOnChange {
+			t.Error("stays although a new process has the variables")
+		}
+	})
+	// Windows says that IIS missed the write: what crashed before the next
+	// one had no variables.
+	t.Run("a write IIS missed", func(t *testing.T) {
+		f := newIIS(t, "OrdersPool")
+		f.start("OrdersPool", true)
+		e := f.engine()
+		f.miss = 1
+		ctx, cancel := context.WithCancel(bg)
+		f.onWrite = func() error { cancel(); return nil }
+		if _, err := e.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.onWrite = nil
+		crashing(f, e, "OrdersPool", 2)
+		f.forward(time.Minute)
+		round(t, e)
+		if crashing(f, e, "OrdersPool", 1); e.asked() {
+			t.Error("counts crashes from before IIS read the variables")
+		}
+	})
+}

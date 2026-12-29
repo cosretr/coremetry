@@ -125,7 +125,7 @@ func (e *Engine) rescued(ctx context.Context, asked, locked time.Time) error {
 		if !r.written() || r.Halt != nil && !r.Unsaid {
 			continue
 		}
-		why, bad := tripped(s.w.events, p.Name, r.Written, r.Old)
+		why, bad := tripped(s.w.events, p.Name, r.counts(), r.Old)
 		if r.Unsaid { // the write just before this one was undone
 			why, bad = *r.Halt, true
 		}
@@ -200,7 +200,7 @@ func (e *Engine) explain(ctx context.Context, was records, ds []decision) {
 	defer cancel()
 	since := e.o.Now()
 	for _, d := range ds {
-		if t := was[iispool.Key(d.pool.Name)].Written; t.Before(since) {
+		if t := was[iispool.Key(d.pool.Name)].counts(); t.Before(since) {
 			since = t
 		}
 	}
@@ -214,7 +214,7 @@ func (e *Engine) explain(ctx context.Context, was records, ds []decision) {
 	}
 	for i := range ds {
 		k := iispool.Key(ds[i].pool.Name)
-		if why, bad := tripped(events, ds[i].pool.Name, was[k].Written, was[k].Old); bad {
+		if why, bad := tripped(events, ds[i].pool.Name, was[k].counts(), was[k].Old); bad {
 			ds[i].why = why
 			if r := st.Pools[k]; r != nil && r.Halt != nil {
 				r.Halt = &why

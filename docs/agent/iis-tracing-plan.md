@@ -213,6 +213,8 @@ Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
   - Hızlı yolun yapamadığını tur yapar: `disallowRotationOnConfigChange="false"` olan havuz, okunamayan `agent.yaml`, meşgul dosya. Bir
     yazım için bir kez denenir.
   - Geri alma yazımı bozulursa (IIS reddeder ya da son anda başkası yazar) çökme kararı kayıtta kalır; eskiden sayım sıfırdan başlıyordu.
+  - Aynı yazımda açılan iki havuzdan biri geri alınınca, o yazım henüz doğrulanmamış olsa da ötekinin çökme sayımı sürer (kayıtta
+    `counting`). Sayım yalnız havuzun kendisi yazılınca ya da Windows, IIS'in yazımı okumadığını bildirince baştan başlar.
   - Sınır: konsol komutu (`pools select`) kilidi 15 saniyeyi aşkın tutabilir; hızlı yol başka süreci kesmez, bekler.
   - `agent.log`: `variables taken out … after the last crash (noticed, lock, read, written)`; test aynı satırı `RESULT` olarak yazar.
 - **Birleşme testi** (`integration_iis_join_windows_test.go`): dışarıdan `traceparent` ile gelen istek 64 bit havuza girer; oradan

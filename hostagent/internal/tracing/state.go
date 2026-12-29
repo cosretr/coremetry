@@ -28,8 +28,12 @@ type record struct {
 	// Change is in the file now: the variables, or, once they are taken back,
 	// only the recycle setting that goes last. nil = nothing.
 	Change *iispool.Change `json:"change,omitempty"`
-	// Written — time of the last write to the pool.
+	// Written — time of the last write to the pool, or of a later one to
+	// another pool, as long as IIS may not have read this one (rewritten).
 	Written time.Time `json:"written,omitzero"`
+	// Counting — crashes after it count, when that is not Written: a write
+	// to another pool does not make this one's crashes undone. See counts.
+	Counting time.Time `json:"counting,omitzero"`
 	// Replaced — the pool had other variables of ours just before.
 	Replaced bool `json:"replaced,omitempty"`
 	// AutoName — nobody chose the service name; it stays what it was when
@@ -57,6 +61,17 @@ func (r *record) written() bool { return r != nil && r.Change != nil && len(r.Ch
 
 // guarded — is the recycle setting in the file ours?
 func (r *record) guarded() bool { return r != nil && r.Change != nil && r.Change.Keep }
+
+// counts — the time after which a crash of the pool is held against tracing.
+func (r *record) counts() time.Time {
+	if r.Counting.IsZero() {
+		return r.Written
+	}
+	return r.Counting
+}
+
+// wrote — the pool itself was written at t; its crashes count anew.
+func (r *record) wrote(t time.Time) { r.Written, r.Counting = t, time.Time{} }
 
 func (r *record) empty() bool {
 	return r.Change == nil && r.Halt == nil && r.Foreign == "" && !r.Unsure
@@ -109,11 +124,16 @@ type saved struct {
 }
 
 // rewritten — what IIS has not read counts as written at t: a process that
-// started before has the old environment.
-func (s *saved) rewritten(t time.Time) {
+// started before has the old environment. The crashes of a pool written before
+// others, that is in an earlier pass, go on counting from where they did; the
+// zero time is for a write that IIS has missed, nobody had its variables.
+func (s *saved) rewritten(t, others time.Time) {
 	for _, rs := range []records{s.Pools, s.Next} {
 		for _, r := range rs {
 			if r.Change != nil && !r.Written.Before(s.Unread) {
+				if r.Written.Before(others) {
+					r.Counting = r.counts()
+				}
 				r.Written = t
 			}
 		}
@@ -255,7 +275,8 @@ func settleState(src []byte, pools []iispool.Pool, s saved, now time.Time) recor
 				a := out.at(p.Name)
 				c.Keep = a.guarded()
 				a.Unsure = p.KeepOnChange && !c.Keep
-				a.Change, a.AutoName, a.Written = c, true, now
+				a.Change, a.AutoName = c, true
+				a.wrote(now)
 				if !complete(c.Vars) {
 					a.Halt = gone()
 				} else if a.Halt != nil && a.Halt.Code == haltGone {
