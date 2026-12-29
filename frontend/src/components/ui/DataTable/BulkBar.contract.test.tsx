@@ -129,7 +129,7 @@ describe('BulkBar — görünürlük', () => {
     check(el, 'gamma');
     expect(bar(el)!.querySelector('.bulk-bar-count')!.textContent).toBe('2 seçili');
     expect(bar(el)!.getAttribute('role')).toBe('group');
-    expect(bar(el)!.getAttribute('aria-label')).toBe('Toplu işlem');
+    expect(bar(el)!.getAttribute('aria-label')).toBe('Bulk actions');
     expect(bar(el)!.parentElement, 'çubuk her zaman bağlı kabın içinde').toBe(hostOf(el));
   });
 });

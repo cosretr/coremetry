@@ -22,6 +22,7 @@ import { tracesPivotHref } from '@/lib/pivotHref';
 import { stmtDetailHref } from '@/pages/slowqueries/stmtParam';
 import { databasesFilterHref } from '@/pages/databases/databaseParam';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { t, useLang } from '@/lib/i18n';
 
 // Database query analyzer — Datadog DBM-style "where is my
 // query time going" view for a single service in a time
@@ -91,6 +92,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
   // independently.
   defaultOpen?: boolean;
 }) {
+  const lang = useLang();
   const [open, setOpen] = useState(defaultOpen);
   const [data, setData] = useState<DBQueryStat[] | null | undefined>(undefined);
   // v0.9.349 — "daha fazlası var mı" sondası. Bkz. fetch aşağıda.
@@ -218,7 +220,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
       case 'cluster': return (
         <td key={id} className="mono" onClick={e => e.stopPropagation()}>
           {r.cluster
-            ? <EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }} title="Cluster detayı">{r.cluster}</EntityLink>
+            ? <EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }} title={t('ui.t.clusterDetails', lang)}>{r.cluster}</EntityLink>
             : '—'}
         </td>
       );
@@ -241,7 +243,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
         return (
           <td key={id} className="num">
             {fmtMs(r.totalMs)}
-            {pct != null && <span className="dbq-share" title="Listelenen ifadelerin toplam süresindeki pay">%{pct.toFixed(pct >= 10 ? 0 : 1)}</span>}
+            {pct != null && <span className="dbq-share" title={t('ui.t.shareTotalTimeListed', lang)}>%{pct.toFixed(pct >= 10 ? 0 : 1)}</span>}
           </td>
         );
       }
@@ -272,7 +274,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
   const source = cluster || byCluster ? 'spans · db.statement (cluster kapsamı)' : 'spans · db.statement';
   return (
     <CollapsedSection title="Sorgular" open={open} onOpenChange={setOpen}
-      summary="Servisin en çok süre harcadığı veritabanı sorguları."
+      summary={t('ui.t.databaseQueriesServiceSpends', lang)}
       meta={view && view.length > 0 ? `${view.length} ifade` : undefined}
       badges={capped && (
         // v0.9.349 — sınır varsa görünür olacak. Yalnız GERÇEKTEN kırpıldıysa

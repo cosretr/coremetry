@@ -130,7 +130,7 @@ describe('CodeStatusNote — operasyon kodu durum satırı (v0.10.1330)', () => 
     const t = host.textContent ?? '';
     expect(t).toContain('stacktrace yok → operasyon kodu üzerinden incelendi:');
     expect(t).toContain(`CreditProductInformationController.java#L123 ↗ (operasyon: ${OP}, +2 diğer operasyon okunmadı)`);
-    expect(t).not.toContain('Kod okunamadı');
+    expect(t).not.toContain('The code could not be read');
     expect(host.querySelector('a[href="https://tfs/x?line=123"]')).not.toBeNull();
   });
   it('v0.10.2683 — desen araması: olası yer linki, "Kod okunamadı" YOK', async () => {
@@ -140,7 +140,7 @@ describe('CodeStatusNote — operasyon kodu durum satırı (v0.10.1330)', () => 
     const txt = host.textContent ?? '';
     expect(txt).toMatch(/olası yer|possible location/);
     expect(txt).toMatch(/OrderClient\.java#L9 ↗ \+1 /);
-    expect(txt).not.toContain('Kod okunamadı');
+    expect(txt).not.toContain('The code could not be read');
     expect(host.querySelector('a[href="https://tfs/y?line=9"]')).not.toBeNull();
   });
   it('v0.10.1349 — fonksiyon kodu adayı: "kesin değil" satırı, "Kod okunamadı" YOK', async () => {
@@ -148,18 +148,18 @@ describe('CodeStatusNote — operasyon kodu durum satırı (v0.10.1330)', () => 
     const t = host.textContent ?? '';
     expect(t).toContain('stacktrace yok → fonksiyon kodu ADAYININ kodu üzerinden incelendi (kesin değil):');
     expect(t).toContain(`CreditProductInformationController.java#L123 ↗ (operasyon adayı: ${OP}, +1 aday okunmadı)`);
-    expect(t).not.toContain('Kod okunamadı');
+    expect(t).not.toContain('The code could not be read');
   });
   it('v0.10.1349 — operasyon adı yok: dürüst not', async () => {
     await mountTrace({ files: [], source: 'operation', operationLookup: 'none', reason: 'x' });
     const t = host.textContent ?? '';
-    expect(t).toContain('Kod okunamadı');
+    expect(t).toContain('The code could not be read');
     expect(t).toContain("(bu kayıtta stacktrace yok; trace'in operasyon adı bulunamadı)");
   });
   it('Code Search kapalı: dürüst not + neden', async () => {
     await mountTrace({ files: [], source: 'operation', operation: OP, operationLookup: 'off' });
     const t = host.textContent ?? '';
-    expect(t).toContain('Kod okunamadı');
+    expect(t).toContain('The code could not be read');
     expect(t).toContain('bu kayıtta stacktrace yok — operasyon kodu araması için Code Search kapalı');
   });
 });

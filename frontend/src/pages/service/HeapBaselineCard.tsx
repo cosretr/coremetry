@@ -13,6 +13,7 @@ import { rowActivation } from '@/lib/a11y';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
 import { parseRtView, rtViewParam } from './runtimeHeapView';
 import type { HeapBaselinePod, HeapBaselineResponse } from '@/lib/types';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // HeapBaselineCard — v0.10.887 (Dynatrace paritesi #4, dilim 1; spec Onay
 // 2026-09-23). Pods sekmesi › Runtime, RuntimeCharts altı, yalnız JVM ailesi.
@@ -113,16 +114,18 @@ function useHeapBaseline(service: string, from: number, to: number) {
 
 /** Dedektörün gölge hükmü: "açılırdı" (Problem yazılmadı). İki görünümde de görünür. */
 function VerdictBadge({ data }: { data: HeapBaselineResponse }) {
+  const lang = useLang();
   if (!(data.mode !== 'off' && data.verdict?.wouldOpen)) return null;
   return (
     <span className="badge b-warn" title={`dedektör (${data.verdict.source}, kip ${data.verdict.mode}): pod ${data.verdict.pod} · z ${data.verdict.z.toFixed(1)} · ${heapPct(data.verdict.current)} vs medyan ${heapPct(data.verdict.median)} · ${fmtClock(data.verdict.at * 1000)}${data.verdict.wouldP1 ? ' · P1 olurdu' : ' · P2 olurdu'}`}>
-      ◐ gölge: problem AÇILIRDI · {data.verdict.pod}{data.verdict.wouldP1 ? ' · P1' : ''}
+      ◐ {t('ui.f.shadowWould', lang)} · {data.verdict.pod}{data.verdict.wouldP1 ? ' · P1' : ''}
     </span>
   );
 }
 
 /** Durum hücresi: rozet + kaç kova / neden bant yok / ne zamandır sessiz. */
 function StatusCell({ p, data }: { p: HeapBaselinePod; data: HeapBaselineResponse }) {
+  const lang = useLang();
   const st = HEAP_STATUS[p.band.status] ?? HEAP_STATUS.no_baseline;
   const noBand = p.band.status === 'no_baseline';
   const silentAfter = 3 * data.bucketSec; // son kova bundan eskiyse "sessiz"
@@ -132,12 +135,13 @@ function StatusCell({ p, data }: { p: HeapBaselinePod; data: HeapBaselineRespons
       <span className={`badge ${st.tone}`}>{st.icon} {st.label}</span>
       {!noBand && p.band.status !== 'ok' && <span className="cell-faint"> · {p.band.dwell} kova</span>}
       {noBand && <span className="cell-faint"> · {heapBandSentence(p, data)}</span>}
-      {silentFor > silentAfter && <span className="cell-faint"> · sessiz · {Math.round(silentFor / 60)} dk önce</span>}
+      {silentFor > silentAfter && <span className="cell-faint"> · {tf('ui.f.silentAgo', lang, { m: Math.round(silentFor / 60) })}</span>}
     </td>
   );
 }
 
 function HeapNearLimit({ service, from, to }: HeapCardProps) {
+  const lang = useLang();
   const q = useHeapBaseline(service, from, to);
   const [params] = useSearchParams();
   const data = q.data ?? undefined;
@@ -184,10 +188,10 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
         <h3>{title}</h3>
         <span className="rt-view-note">
           <span>{rows.length} / {pods.length} pod</span>
-          {data.truncated > 0 && <span>· {data.truncated} pod kesildi</span>}
-          {data.capped && <span className="badge b-warn" title="Kaynak satır tavanına çarpıldı (ClickHouse LIMIT); bazı pod'lar eksik ya da kısmi olabilir.">kaynak satır tavanı</span>}
+          {data.truncated > 0 && <span>· {tf('ui.f.podsCut', lang, { c: data.truncated })}</span>}
+          {data.capped && <span className="badge b-warn" title={t('ui.t.sourceRowCapWas', lang)}>{t('ui.t.sourceRowCap', lang)}</span>}
           <VerdictBadge data={data} />
-          <Link replace to={{ search: linesSearch }}>Tüm pod&#39;lar ve bant grafiği</Link>
+          <Link replace to={{ search: linesSearch }}>{t('ui.t.allPodsBandChart', lang)}</Link>
         </span>
       </div>
       <div className="ov-card-b heap-near-b">
@@ -200,8 +204,7 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
           </tr>
         )))}
         <div className="kc-line heap-near-foot">
-          GC sonrası heap doluluğu (jvm.memory.used_after_last_gc / jvm.memory.limit), {Math.round(data.bucketSec / 60)}-dk kova,
-          bant son {data.historyHours} saatten; kaynak: {sourceName}. Bu kart problem açmaz.
+          {tf('ui.f.heapFoot', lang, { m: Math.round(data.bucketSec / 60), h: data.historyHours, s: sourceName })}
         </div>
       </div>
     </div>
@@ -223,6 +226,7 @@ const COLS: ColumnDef<HeapBaselinePod>[] = [
 ];
 
 function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardProps) {
+  const lang = useLang();
   const q = useHeapBaseline(service, from, to);
   const deploysQ = useServiceDeploys(service, from, to);
   const deployNs = useMemo(() => {
@@ -287,11 +291,11 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
       <div className="ov-card-h">
         <h3>{HEAP_TITLE}</h3>
         <span className="heap-meta">
-          <span className="badge b-gray" title={`kaynak: ${sourceName}`}>{data.source}</span>
-          {focused && <span className="badge b-gray" title={`odaklı pod: ${focused.pod}`}>{bandTxt}</span>}
-          {pods.length > LINES_MAX && <span>{LINES_MAX} / {pods.length} pod çizildi</span>}
-          {data.truncated > 0 && <span>· {data.truncated} pod kesildi</span>}
-          {data.capped && <span className="badge b-warn" title="Kaynak satır tavanına çarpıldı (ClickHouse LIMIT); bazı pod'lar eksik ya da kısmi olabilir.">kaynak satır tavanı</span>}
+          <span className="badge b-gray" title={tf('ui.f.source', lang, { s: sourceName })}>{data.source}</span>
+          {focused && <span className="badge b-gray" title={tf('ui.f.focusedPod', lang, { p: focused.pod })}>{bandTxt}</span>}
+          {pods.length > LINES_MAX && <span>{tf('ui.f.podsDrawn', lang, { a: LINES_MAX, b: pods.length })}</span>}
+          {data.truncated > 0 && <span>· {tf('ui.f.podsCut', lang, { c: data.truncated })}</span>}
+          {data.capped && <span className="badge b-warn" title={t('ui.t.sourceRowCapWas', lang)}>{t('ui.t.sourceRowCap', lang)}</span>}
           {/* v0.10.891 — dedektörün gölge hükmü: "açılırdı" (Problem yazılmadı). Canlı kip 892. */}
           <VerdictBadge data={data} />
         </span>
@@ -316,9 +320,9 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
         </Suspense>
         {focused && (
           <div className="kc-line heap-line">
-            en kötü pod: <span className="mono">{data.worst || '—'}</span>
-            {' · '}odak: <span className="mono">{focused.pod}</span> · {heapPct(focused.band.current)}
-            {focused.band.status !== 'no_baseline' && <> · z {focused.band.z.toFixed(1)} · bant {heapPct(focused.band.lower)}–{heapPct(focused.band.upper)}</>}
+            {t('ui.f.worstPod', lang)} <span className="mono">{data.worst || '—'}</span>
+            {' · '}{t('ui.f.focus', lang)} <span className="mono">{focused.pod}</span> · {heapPct(focused.band.current)}
+            {focused.band.status !== 'no_baseline' && <> · z {focused.band.z.toFixed(1)} · {t('ui.f.band', lang)} {heapPct(focused.band.lower)}–{heapPct(focused.band.upper)}</>}
           </div>
         )}
         {renderTable(
@@ -332,7 +336,7 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
               <tr key={p.pod} {...rowActivation(() => setFocus(p.pod))}
                   className={focused?.pod === p.pod ? 'row-selected' : undefined}
                   aria-current={focused?.pod === p.pod ? 'true' : undefined}>
-                <td className="mono" title="Bandı bu poda odakla">{p.pod}</td>
+                <td className="mono" title={t('ui.t.focusBandPod', lang)}>{p.pod}</td>
                 <td className="num">{heapPct(p.band.current)}</td>
                 <td className="num">{noBand ? '—' : `${heapPct(p.band.lower)}–${heapPct(p.band.upper)}`}</td>
                 <td className="num">{noBand ? '—' : p.band.z.toFixed(1)}</td>
@@ -342,12 +346,10 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
           }),
         )}
         <div className="kc-line heap-line">
-          Bant = bu pod'un son {data.historyHours} saatteki GC-sonrası heap doluluğu
-          (jvm.memory.used_after_last_gc / jvm.memory.limit), {Math.round(data.bucketSec / 60)}-dk kova, kaynak: {sourceName}.
-          Bu kart problem açmaz.{' '}
+          {tf('ui.f.bandFoot', lang, { h: data.historyHours, m: Math.round(data.bucketSec / 60), s: sourceName })}{' '}
           {data.mode === 'shadow' || data.mode === 'on'
-            ? <>Problem kipi: <b>{data.mode === 'on' ? 'açık (bu sürümde gölge gibi)' : 'gölge'}</b> — dedektör hükmü rozette (Settings › Anomaly).</>
-            : <>Problem kipi kapalı (Settings › Anomaly › JVM heap bandı).</>}
+            ? t(data.mode === 'on' ? 'ui.f.modeOn' : 'ui.f.modeShadow', lang)
+            : <>{t('ui.t.problemModeOffSettings', lang)}</>}
         </div>
       </div>
     </div>

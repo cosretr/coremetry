@@ -204,8 +204,8 @@ describe('RuntimeCharts JVM non-heap düz → cümle (S10)', () => {
     const card = flatCard(el)!;
     expect(card.querySelector('h3')?.textContent).toBe('JVM non-heap (by pod) (MB)');
     expect(card.querySelector('[data-testid="cpm"]')).toBeNull();
-    expect(card.textContent).toContain('Düz: 2 pod, 100–120 MB aralığında');
-    const a = [...card.querySelectorAll('a')].find(x => x.textContent === 'Grafiği göster')!;
+    expect(card.textContent).toContain('Flat: 2 pods, in the range 100–120 MB');
+    const a = [...card.querySelectorAll('a')].find(x => x.textContent === 'Show chart')!;
     expect(a.getAttribute('href')).toBe('/service?name=orders&tab=details&rtview=summary%2Cnonheap');
     expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(3);
   });
@@ -215,14 +215,14 @@ describe('RuntimeCharts JVM non-heap düz → cümle (S10)', () => {
     const el = await mount('/service?name=orders&tab=details');
     expect(flatCard(el)).toBeNull();
     expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(4);
-    expect(el.textContent).not.toContain('Grafiği göster');
+    expect(el.textContent).not.toContain('Show chart');
   });
 
   it('?rtview=summary,nonheap: düz olsa da grafik + "Grafiği gizle"', async () => {
     const el = await mount('/service?name=orders&tab=details&rtview=summary,nonheap');
     expect(flatCard(el)).toBeNull();
     expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(4);
-    const hide = [...el.querySelectorAll('a')].find(x => x.textContent === 'Grafiği gizle')!;
+    const hide = [...el.querySelectorAll('a')].find(x => x.textContent === 'Hide chart')!;
     expect(hide.getAttribute('href')).toBe('/service?name=orders&tab=details&rtview=summary');
   });
 });

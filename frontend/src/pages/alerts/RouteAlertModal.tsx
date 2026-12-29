@@ -11,6 +11,7 @@ import { useCreateAlertRule } from '@/lib/queries/alerts';
 import type { RuleTarget } from '@/lib/types';
 import { HTTP_ROUTE_METRICS, COMPARATORS, SEVERITIES, WINDOWS, httpRouteUnit } from './constants';
 import { defaultRouteRuleName, defaultRouteThreshold } from './routeAlert';
+import { t as tt, useLang, tf } from '@/lib/i18n';
 
 export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'http_route_p95_ms' }: {
   open: boolean; onClose: () => void;
@@ -19,6 +20,7 @@ export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'h
   env?: string;
   defaultMetric?: string;
 }) {
+  const lang = useLang();
   const create = useCreateAlertRule();
   const [metric, setMetric] = useState<string>(defaultMetric);
   const [name, setName] = useState(() => defaultRouteRuleName(target, defaultMetric));
@@ -41,21 +43,21 @@ export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'h
   };
   const unit = httpRouteUnit(metric);
   return (
-    <Modal open={open} onClose={onClose} title="Endpoint için alarm kuralı"
+    <Modal open={open} onClose={onClose} title={tt('ui.t.alertRuleEndpoint', lang)}
       footer={<>
-        <Button variant="secondary" onClick={onClose}>Vazgeç</Button>
+        <Button variant="secondary" onClick={onClose}>{tt('ui.t.cancel', lang)}</Button>
         <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || !target.service || !target.route || threshold <= 0}>Kaydet</Button>
       </>}>
       <div style={{ display: 'grid', gap: 10 }}>
         <div className="mono" style={{ fontSize: 11 }}>{target.service} · {target.route}</div>
-        <Field label="Kural adı"><input value={name} onChange={e => setName(e.target.value)} style={{ width: '100%' }} /></Field>
+        <Field label={tt('ui.t.ruleName', lang)}><input value={name} onChange={e => setName(e.target.value)} style={{ width: '100%' }} /></Field>
         <div className="grid-3" style={{ display: 'grid', gap: 10 }}>
-          <Field label="Ölçü">
+          <Field label={tt('ui.t.measure', lang)}>
             <select value={metric} onChange={e => { setMetric(e.target.value); setThreshold(defaultRouteThreshold(e.target.value)); setName(defaultRouteRuleName(target, e.target.value)); }}>
               {HTTP_ROUTE_METRICS.map(m => <option key={m.v} value={m.v}>{m.label}</option>)}
             </select>
           </Field>
-          <Field label="Karşılaştırma">
+          <Field label={tt('ui.t.comparison', lang)}>
             <select value={comparator} onChange={e => setComparator(e.target.value)}>
               {COMPARATORS.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
@@ -66,18 +68,17 @@ export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'h
               {WINDOWS.map(w => <option key={w.v} value={w.v}>{w.label}</option>)}
             </select>
           </Field>
-          <Field label="En az N çağrı"><input type="number" min={1} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
-          <Field label="Süreklilik (sn)"><input type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
-          <Field label="Şiddet">
+          <Field label={tt('ui.t.atLeastNCalls', lang)}><input type="number" min={1} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
+          <Field label={tt('ui.t.s', lang)}><input type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
+          <Field label={tt('ui.t.severity', lang)}>
             <select value={severity} onChange={e => setSeverity(e.target.value)}>
               {SEVERITIES.map(sv => <option key={sv} value={sv}>{sv}</option>)}
             </select>
           </Field>
         </div>
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          Ölçü spanmetrics'ten (service + http.route), 1 dk kovalar, yalnız tam kovalar; hız = çağrı / pencere saniyesi.
-          Problem servis öznesiyle açılır ve açıklaması endpoint sayfasını taşır.
-          {env && <> <b>Not:</b> satır <code>env={env}</code> altında okundu; kural TÜM env&apos;leri birlikte ölçer (MV&apos;de env boyutu yok).</>}
+          {tt('ui.t.measuredFromSpanmetricsService', lang)}
+          {env && <> {tf('ui.f.routeEnv', lang, { v: env })}</>}
         </div>
         {err && <div style={{ fontSize: 11, color: 'var(--err)' }}>{err}</div>}
       </div>

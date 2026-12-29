@@ -12,6 +12,7 @@ import { CopyButton } from './CopyButton';
 import { HlText, ChainFlow } from '@/components/ai/HlText'; // v0.10.2374
 import { splitChain } from '@/components/ai/callChain';
 import { splitListLabel } from '@/components/ai/listLabel';
+import { t, useLang } from '@/lib/i18n';
 // RenderedMarkdown — a deliberately small markdown renderer extracted
 // from the old Notebook page (v0.7.0, when Notebook was replaced by
 // Runbooks). Handles the subset operators actually use in incident
@@ -214,6 +215,7 @@ export function CodeBlock({ lang, lines, anatomy }: { lang: string; lines: strin
   // Kopya = yapıştırılabilir kod: numara öneki YOK (fare seçimiyle aynı
   // sonuç; .cm-md-code-no user-select:none), dosya başlığı yorum olarak
   // başta kalır ki referans kaybolmasın (inceleme #7).
+  const uiLang = useLang();
   const plain = ((ref ? [`// ${ref.path}:${ref.from}-${ref.to}`] : headerText ? [`// ${headerText}`] : []) as string[])
     .concat(gutter ? gutterLines(body).map(g => g.text) : body.map(l => codeLineMark(l).text)).join('\n');
   const res = resourceLabel(ref?.path);
@@ -233,7 +235,7 @@ export function CodeBlock({ lang, lines, anatomy }: { lang: string; lines: strin
         {rows.map((m, k) => (
           <span key={k} className={m.hl ? 'cm-md-code-line hl' : 'cm-md-code-line'}>
             {gutter && <span className="cm-md-code-no" aria-hidden="true">{m.no ?? ''}</span>}
-            {m.hl && <span className="sr-only">hata satırı: </span>}
+            {m.hl && <span className="sr-only">{t('ui.t.errorLine', uiLang)} </span>}
             {m.text}{'\n'}
           </span>
         ))}

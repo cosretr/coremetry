@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import type { RuleTarget, StatementSearchRow } from '@/lib/types';
 import { Button, OptionRow } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
+import { t, useLang } from '@/lib/i18n';
 
 export function statementTargetOf(row: StatementSearchRow): RuleTarget {
   return { kind: 'db_statement', dbSystem: row.dbSystem, dbName: row.dbName, stmtHash: row.stmtHash, sample: row.sample.slice(0, 300) };
@@ -15,6 +16,7 @@ export function statementTargetOf(row: StatementSearchRow): RuleTarget {
 // çağırdığı ifadelerle sınırlı (operatör: "ilgili servisin query'sini
 // bulurken" 241). Seçim sonrası kural yine tüm çağıranları kapsar.
 export function StatementPicker({ value, onChange, service = '' }: { value?: RuleTarget; onChange: (t: RuleTarget | undefined) => void; service?: string }) {
+  const lang = useLang();
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<StatementSearchRow[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,16 +39,16 @@ export function StatementPicker({ value, onChange, service = '' }: { value?: Rul
       <div className="stmt-pick" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <span className="badge b-gray mono" style={{ fontSize: 10 }}>{value.dbSystem || 'db'}{value.dbName && value.dbName !== 'default' ? ` · ${value.dbName}` : ''}</span>
         <code className="mono cell-ellipsis" style={{ flex: 1, minWidth: 0, fontSize: 11 }} title={value.sample || value.stmtHash}>{value.sample || `#${value.stmtHash}`}</code>
-        <Button variant="secondary" size="xs" onClick={() => onChange(undefined)} title="Hedefi kaldır (sıradan servis kuralına dön)">×</Button>
+        <Button variant="secondary" size="xs" onClick={() => onChange(undefined)} title={t('ui.t.removeTargetBackRegular', lang)}>×</Button>
       </div>
     );
   }
   return (
     <div className="stmt-pick">
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder="SQL ara (≥3 karakter): tablo adı, kolon, şekil…" style={{ width: '100%' }} />
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('ui.t.searchSql3Characters', lang)} style={{ width: '100%' }} />
       {busy && <Spinner />}
       {err && <div style={{ fontSize: 11, color: 'var(--err)', marginTop: 4 }}>{err}</div>}
-      {rows && rows.length === 0 && !busy && <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>Son 24 saatte eşleşen ifade yok{service ? ` (${service} kapsamında)` : ''}.</div>}
+      {rows && rows.length === 0 && !busy && <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>{t('ui.t.noMatchingStatementLast', lang)}{service ? ` (${service} kapsamında)` : ''}.</div>}
       {rows && rows.length > 0 && (
         <div style={{ marginTop: 6, maxHeight: 220, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
           {/* v0.10.927 — sonuç satırı OptionRow; .stmt-pick-row yalnız ayırıcı çizgi. */}

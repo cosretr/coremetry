@@ -6,6 +6,7 @@ import { clusterRuleParam } from '@/lib/clusterRule';
 import { Spinner } from './Spinner';
 import { Chip } from './ui/Chip';
 import { fmtNum, fmtPct } from '@/lib/utils';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // Örnekleme oranı (0..1) → "%"; küçük oranlar iki ondalıkla (24 sa ≈ %0.21).
 function sampledPct(r: number): string {
@@ -50,6 +51,7 @@ export function BubbleUpPanel({
   // Explore cluster adı kuralı (lib/clusterRule); yalnız spanBubbleUp kipinde.
   clusterRule?: boolean;
 }) {
+  const lang = useLang();
   const [data, setData] = useState<BubbleUpResult | null | undefined>(undefined);
 
   useEffect(() => {
@@ -132,12 +134,12 @@ export function BubbleUpPanel({
           açıklayıcı bir anahtar bu kapılardan geçmemiş olabilir — boş
           sonuç "hiçbir şey ayırt etmiyor" kanıtı DEĞİLDİR. */}
       <div style={{ fontSize: 10.5, color: 'var(--text3)', marginBottom: 8 }}
-        title="Sınırlar sorguyu milyar-span ölçeğinde sınırlı tutmak için: en sık görülen 30 anahtar × anahtar başına en güçlü 6 değer; toplam sayısı 5'in altındaki değerler gürültü diye elenir; panel ilk 10 anahtarı gösterir. Nadir-ama-açıklayıcı bir attribute bu kapılara takılmış olabilir — kesin dışlama için Explore'da elle filtrele.">
-        Örneklemeli okuma: ilk 30 anahtar · 6 değer/anahtar · toplam ≥5 · ilk 10 gösterilir
+        title={t('ui.t.limitsThatKeepQuery', lang)}>
+        {t('ui.t.sampledReadFirst30', lang)}
       </div>
       {data.attributes.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--text3)', fontStyle: 'italic' }}>
-          Bu örneklem kapılarında hiçbir anahtar seçimi baseline'dan ayırt etmedi — nadir bir anahtar kapılara takılmış olabilir; kesin dışlama değildir.
+          {t('ui.t.noKeySeparatedSelection', lang)}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -147,7 +149,7 @@ export function BubbleUpPanel({
           ))}
           {data.attributes.length > 10 && (
             <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-              +{data.attributes.length - 10} anahtar daha skorlandı ama gösterilmiyor (ilk 10)
+              {tf('ui.f.moreKeys', lang, { c: data.attributes.length - 10 })}
             </div>
           )}
         </div>

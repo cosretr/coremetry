@@ -19,7 +19,7 @@ import { spanHasError } from '@/lib/otel';
 import { fmtNs, tsLong, displaySpanName } from '@/lib/utils';
 import { logsHref } from '@/lib/logsUrl';
 import { useBranding } from '@/lib/branding';
-import { useT, useLang } from '@/lib/i18n';
+import { useT, useLang, t } from '@/lib/i18n';
 import { partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY } from './trace/tracePartial'; // v0.10.2544
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
 import { TelescopeIcon } from '@/components/TelescopeIcon';
@@ -100,13 +100,13 @@ export function TraceKiosk() {
     () => perSpanLogSignals(logsState.logs ?? undefined, eventRows),
     [logsState.logs, eventRows]);
 
-  if (!id) return <Empty icon="?" title="Trace id yok" />;
+  if (!id) return <Empty icon="?" title={t('ui.t.noTraceId', lang)} />;
   if (bundleQ.isLoading) return <Spinner />;
   // v0.10.2544 — ham "yüklenemedi" yerine neden (zaman aşımı / çok büyük).
   if (bundleQ.isError || !bundle) return <Empty icon="⚠" title={tr(TRACE_LOAD_FAILURE_KEY[traceLoadFailureKind(bundleQ.error)])} />;
   if (spans.length === 0) {
     return bundle.source === 'mv_only'
-      ? <Empty icon="≡" title="Trace aged out of raw spans">Ham span'ler saklama süresini aştı; yalnız 5 dk özet kaldı.</Empty>
+      ? <Empty icon="≡" title="Trace aged out of raw spans">{t('ui.t.rawSpansPastRetention', lang)}</Empty>
       : <Empty icon="≡" title="Trace not found" />;
   }
 
@@ -140,7 +140,7 @@ export function TraceKiosk() {
           : <TelescopeIcon size={26} />}
         <div>
           <div className="trace-kiosk__brand-name"><Wordmark name={brand.appName} /></div>
-          <div className="trace-kiosk__brand-sub">Trace kiosk · salt-okunur görünüm</div>
+          <div className="trace-kiosk__brand-sub">{t('ui.t.traceKioskReadOnly', lang)}</div>
         </div>
         <div className="trace-kiosk__brand-spacer" />
         {/* v0.10.680 (operatör: "sağ tarafta log izleme linki de olsa") — bu
@@ -156,7 +156,7 @@ export function TraceKiosk() {
           title={tr('ai.askCosreTraceHint')}
           label={<><IconSparkles /> <span style={{ marginLeft: 6 }}>{tr('ai.askCosre')}</span></>} />
         <a className="trace-kiosk__brand-link" href={allLogsHref} target="_blank" rel="noopener noreferrer"
-          title="Bu trace'in loglarını Logs sayfasında aç (yeni pencere)">≡ Logs ↗</a>
+          title={t('ui.t.openTraceSLogs', lang)}>≡ Logs ↗</a>
       </div>
       <div className="trace-kiosk__head">
         {root && <SvcBadge name={root.serviceName} />}
@@ -171,15 +171,15 @@ export function TraceKiosk() {
         <code className="trace-kiosk__id">{id}<CopyButton value={id} title="Copy trace ID" /></code>
         {bundle.source === 'tempo' && <span className="badge b-info" title="source: Tempo fallback">Tempo</span>}
         {bundle.spanCapped && (
-          <span className="badge b-warn" title="50k span tavanı doldu; şelale kesik">
-            span tavanı{bundle.spanTotal ? ` · ${bundle.spanTotal.toLocaleString()}` : ''}
+          <span className="badge b-warn" title={t('ui.t.50kSpanCapWas', lang)}>
+            {t('ui.f.spanCap', lang)}{bundle.spanTotal ? ` · ${bundle.spanTotal.toLocaleString()}` : ''}
           </span>
         )}
         {/* v0.10.1347 — /trace özet şeridiyle aynı: ölçüler sağa dayalı küme. */}
         <span className="trace-summary__measures">
-          <span className="trace-summary__dur" title="Trace toplam süresi: ilk span başlangıcından son span bitişine">⏱ {fmtNs(totalNs)}</span>
+          <span className="trace-summary__dur" title={t('ui.t.totalTraceDurationFirst', lang)}>⏱ {fmtNs(totalNs)}</span>
           <span>{spanCount} spans · {svcCount} service{svcCount === 1 ? '' : 's'}</span>
-          {root && <span title="Trace başlangıcı (kök span)">{tsLong(root.startTime)}</span>}
+          {root && <span title={t('ui.t.traceStartRootSpan', lang)}>{tsLong(root.startTime)}</span>}
         </span>
       </div>
       {partial && (
@@ -216,7 +216,7 @@ export function TraceKiosk() {
                 Daha fazla (ilk {KIOSK_LOG_LIMIT_MAX})
               </Button>
             ) : (
-              <a href={allLogsHref} target="_blank" rel="noopener">Tümünü Logs'ta aç ↗</a>
+              <a href={allLogsHref} target="_blank" rel="noopener">{t('ui.t.openAllLogs', lang)}</a>
             ))}
         </div>
         <TraceLogsPanel

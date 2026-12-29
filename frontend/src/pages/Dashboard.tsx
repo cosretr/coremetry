@@ -50,6 +50,7 @@ import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import { ASKABLE_PANEL_TYPES, dashboardPanelAsk } from '@/components/dashboard/panelAsk';
 import { dashboardPanelLoc, formatAiParam } from '@/lib/aiSubject';
 import { stageMetricPanelAsk, usePublishPageOverlay } from '@/lib/pageContextOverlay';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // Wrapper handles the Suspense requirement of useSearchParams() in App
 // Router with static export.
@@ -58,6 +59,7 @@ export default function DashboardPage() {
 }
 
 function Inner() {
+  const lang = useLang();
   const [sp, setSp] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -371,9 +373,7 @@ function Inner() {
         if (!isDashboardConflict(e)) throw e;
         if (!await confirm({
           title: 'Pano başka biri tarafından kaydedildi',
-          body: <>Siz düzenlerken <b>{doc.name}</b> başka bir sekmede ya da kullanıcı tarafından kaydedildi.
-            Kaydederseniz onun değişiklikleri sizinkilerle değiştirilir. Vazgeçip sayfayı yenilerseniz
-            güncel sürümü görürsünüz (taslağınız kaybolur).</>,
+          body: tf('ui.f.dashConflict', lang, { d: doc.name }),
           confirmLabel: 'Yine de kaydet',
           cancelLabel: 'Vazgeç',
           danger: true,
@@ -405,8 +405,7 @@ function Inner() {
   const removeDashboard = async () => {
     if (!await confirm({
       title: 'Pano silinsin mi?',
-      body: <><b>{doc?.name || id}</b> panosu, panelleri ve değişkenleriyle birlikte
-        kalıcı olarak silinecek. Kaybetmek istemiyorsan önce <b>↓ Export JSON</b> al.</>,
+      body: <><b>{doc?.name || id}</b>: {t('ui.f.dashDelete', lang)}</>,
       confirmLabel: 'Panoyu sil',
       danger: true,
     })) return;
@@ -447,9 +446,9 @@ function Inner() {
       {kiosk && (
         <Button variant="secondary" size="sm" onClick={() => setKiosk(false)}
           className="is-overlay"
-          title="Kiosk modundan çık (ESC)"
+          title={t('ui.t.exitKioskModeEsc', lang)}
           style={{ position: 'fixed', top: 10, right: 12, zIndex: 'var(--z-fab)' }}>
-          Kiosk'tan çık ✕
+          {t('ui.t.exitKiosk', lang)}
         </Button>
       )}
       <PageShell>
@@ -468,8 +467,8 @@ function Inner() {
                   zaten kendi sözlüğünü kuruyor. Ayrıştırma kaydederken
                   değil YAZARKEN yapılıyor ki draft tek doğru olsun. */}
               <input value={tagsInput ?? (draft.tags ?? []).join(', ')}
-                placeholder="Etiketler (virgülle)" aria-label="Dashboard tags"
-                title="Virgülle ayrılmış etiketler — panolar listesinde görünür ve aranabilir"
+                placeholder={t('ui.t.tagsCommaSeparated', lang)} aria-label="Dashboard tags"
+                title={t('ui.t.commaSeparatedTagsShown', lang)}
                 onChange={e => {
                   // HAM metin ayrı tutuluyor: gösterilen değeri
                   // ayrıştırılmış diziden türetseydik, yazılan virgül
@@ -500,13 +499,13 @@ function Inner() {
               {/* v0.9.779 — TV modu bu sayfanın kendi şeridinde; auto-refresh
                   v0.10.1430'da Topbar'ın global RefreshPicker'ına taşındı. */}
               <Button variant="secondary" size="sm" onClick={() => setKiosk(true)}
-                title="TV/kiosk modu — sol menüyü gizler, panoyu tam genişliğe açar. ESC ile çıkılır.">
+                title={t('ui.t.tvKioskModeHides', lang)}>
                 ⛶ TV
               </Button>
               {/* v0.10.1998 (dilim 3.4) — pano bağlantısı: değişkenler + aralık
                   (mutlak zamana sabitlenir) + kiosk/tek panel aynı URL'de. */}
-              <ShareButton size="sm" label="Paylaş" copiedLabel="Bağlantı kopyalandı"
-                title="Pano bağlantısını kopyala — zaman penceresi mutlak zamana sabitlenir" />
+              <ShareButton size="sm" label={t('ui.t.share', lang)} copiedLabel={t('ui.t.linkCopied', lang)}
+                title={t('ui.t.copyDashboardLinkTime', lang)} />
               {/* Export is read-only → available to every role so a
                   viewer can grab a board to share / version. */}
               <Button variant="secondary" onClick={exportDashboard}
@@ -1026,8 +1025,9 @@ function PanelCard({
 function PanelPreview({ panel, range, vars, dashboardId }: {
   panel: Panel; range: TimeRange; vars?: Record<string, string>; dashboardId: string;
 }) {
+  const lang = useLang();
   const settled = useDebouncedValue(panel, 300);
-  if (settled.type === 'row') return <Empty icon="◫" title="Satır paneli">Satır yalnız bir başlıktır; önizlenecek veri yok.</Empty>;
+  if (settled.type === 'row') return <Empty icon="◫" title={t('ui.t.rowPanel', lang)}>{t('ui.t.rowOnlyHeadingThere', lang)}</Empty>;
   return (
     <PanelRenderer panel={{ ...settled, height: settled.height ?? 'l' }} range={range} vars={vars}
       syncKey={`dashboard-edit:${dashboardId}`} />
@@ -1038,13 +1038,14 @@ function PanelPreview({ panel, range, vars, dashboardId }: {
 // URL'i ?panel=<id>"). Panoyu tek panele indirir: tam genişlik, uzun gövde.
 // Değişkenler, aralık ve kiosk aynı URL'de kalır; "Panoya dön" ?panel'i siler.
 function SoloPanel({ panel, children, onBack }: { panel: Panel | undefined; children: ReactNode; onBack: () => void }) {
+  const lang = useLang();
   return (
     <div>
       <div className="controls" style={{ marginBottom: 10 }}>
-        <Button variant="secondary" size="sm" onClick={onBack}>← Panoya dön</Button>
+        <Button variant="secondary" size="sm" onClick={onBack}>{t('ui.t.backDashboard', lang)}</Button>
         <b>{panel?.title ?? 'Panel bulunamadı'}</b>
       </div>
-      {panel ? children : <Empty icon="◫" title="Panel bulunamadı">Bağlantıdaki panel bu panoda yok; panoya dönün.</Empty>}
+      {panel ? children : <Empty icon="◫" title={t('ui.t.panelNotFound', lang)}>{t('ui.t.panelLinkNotDashboard', lang)}</Empty>}
     </div>
   );
 }

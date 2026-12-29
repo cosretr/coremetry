@@ -5,7 +5,7 @@ import { useHealth } from '@/lib/queries/health';
 import { useInboxCount } from '@/lib/queries/inbox';
 import { usePresenceOnline } from '@/lib/queries/users';
 import { useUrlEnv } from '@/lib/useUrlEnv';
-import { useT } from '@/lib/i18n';
+import { useT, t as tt, useLang } from '@/lib/i18n';
 import { getRaw, setRaw, getItem, setItem, STORAGE_KEYS } from '@/lib/storage';
 import { TelescopeIcon } from './TelescopeIcon';
 import {
@@ -216,6 +216,7 @@ const MOBILE_BP = 640;
 const TABLET_BP = 1024;
 
 export function Sidebar() {
+  const lang = useLang();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -570,7 +571,7 @@ export function Sidebar() {
                     Tema: {themePref() === SYSTEM_PREF ? t('theme.system') : THEME_LABEL[currentTheme()]} <span aria-hidden style={{ marginLeft: 'auto', color: 'var(--text3)' }}>▸</span>
                   </MenuItem>
                   {themeOpen && (
-                    <div role="menu" aria-label="Tema seç" style={{
+                    <div role="menu" aria-label={tt('ui.t.chooseTheme', lang)} style={{
                       position: 'absolute', left: '100%', bottom: 0, marginLeft: 4, minWidth: 140,
                       background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6,
                       boxShadow: '0 8px 24px rgba(0,0,0,0.3)', padding: 4, zIndex: 'var(--z-dropdown)',

@@ -16,7 +16,7 @@ import { api } from '@/lib/api';
 import { fmtNs, fmtPct } from '@/lib/utils';
 import type { SpanRow, TraceDetailResponse } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang } from '@/lib/i18n';
 
 type CompareTab = 'split' | 'diff';
 
@@ -186,6 +186,7 @@ function TraceSide({ label, id, q, otherQ }: {
   q: ReturnType<typeof useQuery<TraceDetailResponse>>;
   otherQ: ReturnType<typeof useQuery<TraceDetailResponse>>;
 }) {
+  const lang = useLang();
   const [selected, setSelected] = useState<string | null>(null);
   const spans: SpanRow[] = q.data?.spans ?? [];
   const totalNs = useMemo(() => {
@@ -241,7 +242,7 @@ function TraceSide({ label, id, q, otherQ }: {
                 kök duvar süresi (lib/criticalPath.ts gerekçesi). */}
             {critical && critical.spanCount > 0 && (
               <span style={{ color: 'var(--text3)', fontSize: 11 }}
-                title="Kritik yol: kökten yaprağa span sayısı ve kök span duvar süresi; iç içe süreler toplanmaz">
+                title={t('ui.t.criticalPathNumberSpans', lang)}>
                 critical path · {critical.spanCount} span{critical.spanCount === 1 ? '' : 's'} · root {fmtNs(critical.rootWallNs)}
               </span>
             )}

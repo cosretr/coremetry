@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { placePickerPop, pickerOptionId } from '@/lib/pickerPopover';
+import { t, useLang } from '@/lib/i18n';
 
 // PickerPopover — v0.10.1089 (operatör, prod, Services "Filter services…" ve
 // Traces "Filter by service…": "Search daha iyi bir deneyim sunabilir. Şu an
@@ -73,6 +74,7 @@ export function PickerPopover({
   anchorRef, listId, items, highlight, onHighlight, onPick, query, current,
   count, status, emptyHint, footer, ariaLabel,
 }: PickerPopoverProps) {
+  const lang = useLang();
   const popRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -152,20 +154,20 @@ export function PickerPopover({
       <div ref={listRef} id={listId} className="pick-list" role="listbox" aria-label={ariaLabel ?? 'Sonuçlar'}>
         {recentCount > 0 && (
           <div role="group" aria-labelledby={`${listId}-recent`}>
-            <div id={`${listId}-recent`} className="pick-group" role="presentation">Son kullanılan</div>
+            <div id={`${listId}-recent`} className="pick-group" role="presentation">{t('ui.t.recentlyUsed', lang)}</div>
             {items.slice(0, recentCount).map((it, i) => row(it, i))}
           </div>
         )}
         {recentCount > 0 && items.length > recentCount && (
-          <div className="pick-group" role="presentation">Tümü</div>
+          <div className="pick-group" role="presentation">{t('ui.t.all', lang)}</div>
         )}
         {items.slice(recentCount).map((it, i) => row(it, i + recentCount))}
         {items.length === 0 && status === 'error' && (
-          <div className="pick-state is-err" role="presentation">Arama başarısız — yeniden deneyin</div>
+          <div className="pick-state is-err" role="presentation">{t('ui.t.searchFailedTryAgain', lang)}</div>
         )}
         {items.length === 0 && status !== 'error' && status !== 'loading' && (
           <div className="pick-state" role="presentation">
-            eşleşme yok{emptyHint && <span className="pick-state-hint"> — {emptyHint}</span>}
+            {t('ui.t.noMatch', lang)}{emptyHint && <span className="pick-state-hint"> — {emptyHint}</span>}
           </div>
         )}
       </div>

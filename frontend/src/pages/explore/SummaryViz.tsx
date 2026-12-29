@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtSmart } from '@/lib/chartFmt';
-import { useLang } from '@/lib/i18n';
+import { useLang, tf, t } from '@/lib/i18n';
 import { buildGroupRows, rowName } from './GroupTable';
 import type { PanelData } from './PanelStack';
 
@@ -62,7 +62,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
           if (badUnit !== undefined) {
             return (
               <div key={letter} style={{ background: 'var(--bg1)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 14px', color: 'var(--text2)', fontSize: 12 }}>
-                <b>{letter}</b> · pay hesaplanmadı: birim toplanamaz ({badUnit || 'birimsiz'}). Oran, sayaç ya da bayt için pasta; gecikme/yüzde için Stat ya da Top list.
+                <b>{letter}</b> · {tf('ui.f.noShare', lang, { u: badUnit || t('ui.f.unitless', lang) })}
               </div>
             );
           }
@@ -103,11 +103,11 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                   <LetterBadge letter={letter} isFormula={list[0]?.isFormula ?? false} />
                   <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-                    güncel değerin payı
+                    {t('ui.f.shareNow', lang)}
                     {(moreByLetter.get(letter) ?? 0) > 0 && (
                       <span style={{ color: 'var(--warn)' }}
-                        title={`Pay yalnız gösterilen ilk ${list.length} serinin toplamına göredir — ${moreByLetter.get(letter)} seri kırpıldı, gerçek bütünün payı bilinmiyor.`}>
-                        {' '}(ilk {list.length} seri; +{moreByLetter.get(letter)} dışarıda)
+                        title={tf('ui.f.shareTopTip', lang, { a: list.length, b: moreByLetter.get(letter) ?? 0 })}>
+                        {' '}{tf('ui.f.shareTop', lang, { a: list.length, b: moreByLetter.get(letter) ?? 0 })}
                       </span>
                     )}
                   </span>
@@ -122,7 +122,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
                   </div>
                 ))}
                 {slices.length > 8 && (
-                  <div style={{ fontSize: 11, color: 'var(--text3)' }}>+{slices.length - 8} daha</div>
+                  <div style={{ fontSize: 11, color: 'var(--text3)' }}>{tf('ui.f.more', lang, { c: slices.length - 8 })}</div>
                 )}
               </div>
             </div>

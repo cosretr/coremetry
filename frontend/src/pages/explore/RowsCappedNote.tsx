@@ -14,6 +14,7 @@
 // sorgu eksik" sorusunun cevabı gerekli.
 
 import type { PanelData } from './PanelStack';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // cappedLetters — tavana çarpan harfler, alfabetik. Saf; tablo-testli.
 export function cappedLetters(panels: PanelData[]): string[] {
@@ -29,6 +30,7 @@ export const ROWS_CAPPED_HINT =
   + 'bilemez. Pencereyi daralt, adımı büyüt ya da filtre ekle.';
 
 export function RowsCappedNote({ panels }: { panels: PanelData[] }) {
+  const lang = useLang();
   const letters = cappedLetters(panels);
   if (letters.length === 0) return null;
   return (
@@ -38,10 +40,10 @@ export function RowsCappedNote({ panels }: { panels: PanelData[] }) {
     }} title={ROWS_CAPPED_HINT}>
       <span aria-hidden>⚠</span>
       <span>
-        Satır tavanı doldu (sorgu {letters.join(', ')}) — liste eksik olabilir.
+        {tf('ui.f.rowsCapped', lang, { q: letters.join(', ') })}
         {' '}
         <span style={{ color: 'var(--text2)' }}>
-          Pencereyi daralt, adımı büyüt ya da filtre ekle.
+          {t('ui.t.narrowWindowIncreaseStep', lang)}
         </span>
       </span>
     </div>

@@ -18,6 +18,7 @@ import { useServerSearch } from '@/components/coremetry/metrics/useServerSearch'
 import { LABEL_PICK_LIMIT, labelMatch } from '@/components/coremetry/metrics/labels';
 import { api } from '@/lib/api';
 import type { DashboardVariable, MetricsDiscoverLabelValues } from '@/lib/types';
+import { t, useLang, tf } from '@/lib/i18n';
 
 /** SAF: tetik düğmesinin metni. */
 export function varSummary(values: readonly string[]): string {
@@ -50,6 +51,7 @@ export function LabelVarPicker({ def, values, onChange }: {
   values: readonly string[];
   onChange(values: string[]): void;
 }) {
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const name = def.label || def.name;
@@ -68,17 +70,17 @@ export function LabelVarPicker({ def, values, onChange }: {
     }
   };
   const footer = !def.labelName
-    ? <span>Değişkende etiket adı tanımlı değil</span>
+    ? <span>{t('ui.t.variableHasNoLabel', lang)}</span>
     : d && !d.supported
-      ? <span>Öneri yok: {d.reason} · değeri yazıp ↵</span>
+      ? <span>{tf('ui.f.noSuggest', lang, { r: d.reason ?? '' })}</span>
       : d && d.supported
-        ? <span>Sunucu araması · {rows.length}{d.hasMore ? '+' : ''} değer{def.multi ? ' · çoklu seçim' : ''}</span>
+        ? <span>{tf('ui.f.srvSearch', lang, { c: `${rows.length}${d.hasMore ? '+' : ''}` })}{def.multi ? ` · ${t('ui.f.multi', lang)}` : ''}</span>
         : null;
   return (
     <Popover open={open} onOpenChange={o => { setOpen(o); if (o) setQ(''); }}>
       <Trigger name={name} values={values} onClear={() => onChange([])} />
       <PopoverContent align="start" className="w-80 p-0">
-        <PickList label={`${name} değeri ara`} placeholder="Değer" query={q} onQuery={setQ} allowFree
+        <PickList label={`${name} değeri ara`} placeholder={t('ui.t.value', lang)} query={q} onQuery={setQ} allowFree
           loading={res.loading} error={res.error ? `Değerler okunamadı: ${res.error}` : null}
           items={rows.map(v => ({ value: v, label: v, aside: values.includes(v) ? 'seçili' : undefined }))}
           footer={footer} onPick={pick} />
@@ -92,6 +94,7 @@ export function DatabaseVarPicker({ def, values, onChange }: {
   values: readonly string[];
   onChange(values: string[]): void;
 }) {
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const name = def.label || def.name;
@@ -108,10 +111,10 @@ export function DatabaseVarPicker({ def, values, onChange }: {
     <Popover open={open} onOpenChange={o => { setOpen(o); if (o) setQ(''); }}>
       <Trigger name={name} values={values} onClear={() => onChange([])} />
       <PopoverContent align="start" className="w-80 p-0">
-        <PickList label={`${name} veritabanı ara`} placeholder="Veritabanı adı" query={q} onQuery={setQ} allowFree
+        <PickList label={`${name} veritabanı ara`} placeholder={t('ui.t.databaseName', lang)} query={q} onQuery={setQ} allowFree
           loading={res.loading} error={res.error ? `Veritabanları okunamadı: ${res.error}` : null}
           items={rows.map(v => ({ value: v, label: v }))}
-          footer={<span>Sunucu araması · son 24 sa · ilk {rows.length}</span>}
+          footer={<span>{tf('ui.f.srvSearch24', lang, { c: rows.length })}</span>}
           onPick={v => { onChange([v]); setOpen(false); }} />
       </PopoverContent>
     </Popover>

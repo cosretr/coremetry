@@ -736,7 +736,7 @@ function ServiceDetailInner() {
                 {hasMetricPanels && (
                   <>
                     <SectionHead id="dtl-metrics" title="Uygulama metrikleri" source="metric_points"
-                      badges={<span className="badge b-gray" title="metric_points'te operasyon boyutu yok">tüm servis</span>} />
+                      badges={<span className="badge b-gray" title={t('ui.t.metricPointsHasNo', lang)}>{t('ui.t.wholeService', lang)}</span>} />
                     <LazyMount minHeight={240}>
                       <DetailsMetricsSection service={svc} rangeNs={rangeNs}
                         onZoom={handleZoom} onZoomReset={handleZoomReset} />
@@ -756,7 +756,7 @@ function ServiceDetailInner() {
                 <SectionHead id="dtl-db" title="Database"
                   badges={<>
                     {scopeCluster && <span className="badge b-info mono">cluster: {scopeCluster}</span>}
-                    {!scopeCluster && <ClusterModeToggle value={dbByCluster} onChange={setDbByCluster} label="DB ifadeleri kırılımı" />}
+                    {!scopeCluster && <ClusterModeToggle value={dbByCluster} onChange={setDbByCluster} label={t('ui.t.breakdownDbStatement', lang)} />}
                   </>}
                   actions={<Link to="/databases/slow-queries">{tr('stmt.allStatements')} →</Link>} />
                 <div className="ov-mb">

@@ -130,14 +130,14 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
               title={open ? 'Metrikleri gizle' : 'Metrikleri göster'}>{open ? '▾' : '▸'}</span>}
             <Link to={podHref(r)} className="row-link">{r.pod}</Link>
             {live === 'gone' && <Badge tone="danger" className="pods-live" title={`Artık mevcut değil · son görülme ${fmtDateTime(new Date(r.entity!.entity!.lastSeen))}`}>gone</Badge>}
-            {live === 'stale' && <Badge tone="warning" className="pods-live" title="Son senkronda görülmedi">stale</Badge>}
+            {live === 'stale' && <Badge tone="warning" className="pods-live" title={t('ui.t.notSeenLastSync', lang)}>stale</Badge>}
           </td>
         );
       }
       case 'status': return (
         <td key={id}>{r.statusKnown && r.phase
           ? <span className={`badge ${podPhaseBadge(r.phase)}`}>{r.phase}</span>
-          : <span className="field-hint" title="Thanos'ta bu pod için seri yok (ölü ya da KSM dışı) — durum bilinmiyor">durum bilinmiyor</span>}</td>
+          : <span className="field-hint" title={t('ui.t.thanosHasNoSeries', lang)}>durum bilinmiyor</span>}</td>
       );
       // v0.10.973 — tablo standardı T5/T9: ton satır içi renk yerine sınıf
       // (restartColor ile aynı eşik ve token; bilinmeyen = soluk).
@@ -162,7 +162,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
       }
       case 'cluster': return (
         <td key={id} className="mono" onClick={e => e.stopPropagation()}>
-          <EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.clusterId ?? r.cluster }, opts: { range } }} title="Cluster detayı">{r.cluster}</EntityLink>
+          <EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.clusterId ?? r.cluster }, opts: { range } }} title={t('ui.t.clusterDetails', lang)}>{r.cluster}</EntityLink>
         </td>
       );
       case 'node': return (
@@ -195,7 +195,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
         <td key={id} className="pods-act" onClick={e => e.stopPropagation()}>
           {r.spans != null && <Link to={tracesHref(r)} className="accent">Traces</Link>}
           <Link to={logsHref({ window: rangeParam ?? range, service, filters: podFilters(r) })} className="accent">Logs</Link>
-          <Link to={podHref(r)} className="accent" title="Pod detay sayfası">/pod →</Link>
+          <Link to={podHref(r)} className="accent" title={t('ui.t.podDetailsPage', lang)}>/pod →</Link>
         </td>
       );
       default: return <td key={id} />;

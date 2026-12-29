@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t, useLang } from '@/lib/i18n';
 
 // SectionHead — v0.10.715 (Faz 2 dilim 1 R4: ui/ → coremetry/, değişmeden + `description`) (servis sekmeleri tasarım etüdü, mockup 3b03fe22,
 // operatör onayı 2026-09-13). Sayfa içi bölüm başlığının TEK atomu: ad ·
@@ -24,10 +25,11 @@ export interface SectionHeadProps {
 }
 
 export function SectionHead({ id, title, source, badges, meta, actions, description }: SectionHeadProps) {
+  const lang = useLang();
   const head = (
     <div className="dtl-sech sec-head" id={id}>
       <span className="sec-head__title">{title}</span>
-      {source && <span className="badge b-gray sec-head__src" title="Bu bölümün okuduğu kaynak">{source}</span>}
+      {source && <span className="badge b-gray sec-head__src" title={t('ui.t.sourceSectionReads', lang)}>{source}</span>}
       {badges}
       <span className="sec-head__rule" aria-hidden="true" />
       {meta && <span className="sec-head__meta">{meta}</span>}

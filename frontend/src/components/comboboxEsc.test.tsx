@@ -265,7 +265,7 @@ describe('Combobox — serverFiltered', () => {
     const input = host.querySelector('input') as HTMLInputElement;
     focusIn(input);
     expect(document.body.textContent).not.toContain('payment-api');
-    expect(document.body.textContent).toContain('eşleşme yok');
+    expect(document.body.textContent).toContain('no match');
   });
 
   it('footer kesinti notunu listeye ekler', () => {

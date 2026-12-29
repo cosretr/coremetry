@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Re
 import type { DataTable, DataTableSelection } from './DataTable';
 import { Button } from '../Button';
 import { ActionRow } from '@/components/coremetry/ActionRow';
+import { t, useLang } from '@/lib/i18n';
 
 // BulkBar — v0.10.939 (tablo standardı T8): toplu işlemin TEK çubuğu.
 //
@@ -100,6 +101,7 @@ interface BulkBarBodyProps<T> {
 // bileşen çünkü useLayoutEffect temizliği silinen bileşende, altındaki DOM
 // düğümleri kaldırılmadan ÖNCE çalışır: odak hâlâ düğmedeyken yakalanır.
 function BulkBarBody<T>({ sel, n, action, children, onClear, landFocus }: BulkBarBodyProps<T>) {
+  const lang = useLang();
   const barRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const barEl = barRef.current;
@@ -108,7 +110,7 @@ function BulkBarBody<T>({ sel, n, action, children, onClear, landFocus }: BulkBa
     };
   }, [landFocus]);
   return (
-    <div ref={barRef} className="bulk-bar" role="group" aria-label="Toplu işlem">
+    <div ref={barRef} className="bulk-bar" role="group" aria-label={t('ui.t.bulkActions', lang)}>
       <span className="bulk-bar-count">{countText(n)}</span>
       {children && <span className="bulk-bar-meta">{children}</span>}
       <span className="bulk-bar-actions">

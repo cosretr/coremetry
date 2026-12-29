@@ -10,6 +10,7 @@ import { Field } from '@/pages/settings/shared';
 import { useCreateAlertRule } from '@/lib/queries/alerts';
 import type { RuleTarget } from '@/lib/types';
 import { KAFKA_METRICS, SEVERITIES, WINDOWS } from './constants';
+import { t as tt, useLang } from '@/lib/i18n';
 
 export function defaultKafkaRuleName(t: Pick<RuleTarget, 'service' | 'topic' | 'clientId'>, metric: string): string {
   const what = metric === 'kafka_producer_error_rate' ? 'Kafka gönderim hatası' : 'Kafka lag';
@@ -24,6 +25,7 @@ export function KafkaAlertModal({ open, onClose, target, services, defaultMetric
   services?: string[];
   defaultMetric?: 'kafka_lag_max' | 'kafka_producer_error_rate';
 }) {
+  const lang = useLang();
   const create = useCreateAlertRule();
   const [service, setService] = useState(target.service || services?.[0] || '');
   const [metric, setMetric] = useState<string>(defaultMetric);
@@ -46,9 +48,9 @@ export function KafkaAlertModal({ open, onClose, target, services, defaultMetric
   };
   const unit = metric === 'kafka_lag_max' ? 'kayıt' : 'kayıt/sn';
   return (
-    <Modal open={open} onClose={onClose} title="Kafka istemcisi için alarm kuralı"
+    <Modal open={open} onClose={onClose} title={tt('ui.t.alertRuleKafkaClient', lang)}
       footer={<>
-        <Button variant="secondary" onClick={onClose}>Vazgeç</Button>
+        <Button variant="secondary" onClick={onClose}>{tt('ui.t.cancel', lang)}</Button>
         <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || !service || threshold <= 0}>Kaydet</Button>
       </>}>
       <div style={{ display: 'grid', gap: 10 }}>
@@ -56,15 +58,15 @@ export function KafkaAlertModal({ open, onClose, target, services, defaultMetric
           {service || '—'}{target.topic ? ` · topic ${target.topic}` : ' · tüm topic\'ler'}{target.clientId ? ` · istemci ${target.clientId}` : ''}
         </div>
         {!target.service && (services?.length ?? 0) > 1 && (
-          <Field label="Servis (tüketici)">
+          <Field label={tt('ui.t.serviceConsumer', lang)}>
             <select value={service} onChange={e => { setService(e.target.value); setName(defaultKafkaRuleName({ ...target, service: e.target.value }, metric)); }}>
               {services!.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </Field>
         )}
-        <Field label="Kural adı"><input value={name} onChange={e => setName(e.target.value)} style={{ width: '100%' }} /></Field>
+        <Field label={tt('ui.t.ruleName', lang)}><input value={name} onChange={e => setName(e.target.value)} style={{ width: '100%' }} /></Field>
         <div className="grid-3" style={{ display: 'grid', gap: 10 }}>
-          <Field label="Ölçü">
+          <Field label={tt('ui.t.measure', lang)}>
             <select value={metric} onChange={e => { setMetric(e.target.value); setThreshold(e.target.value === 'kafka_lag_max' ? 1000 : 1); setName(defaultKafkaRuleName({ ...target, service }, e.target.value)); }}>
               {KAFKA_METRICS.map(m => <option key={m.v} value={m.v}>{m.label}</option>)}
             </select>
@@ -76,16 +78,15 @@ export function KafkaAlertModal({ open, onClose, target, services, defaultMetric
             </select>
           </Field>
           <Field label="En az N kova"><input type="number" min={1} max={60} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
-          <Field label="Süreklilik (sn)"><input type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
-          <Field label="Şiddet">
+          <Field label={tt('ui.t.s', lang)}><input type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
+          <Field label={tt('ui.t.severity', lang)}>
             <select value={severity} onChange={e => setSeverity(e.target.value)}>
               {SEVERITIES.map(sv => <option key={sv} value={sv}>{sv}</option>)}
             </select>
           </Field>
         </div>
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          Değer VictoriaMetrics'ten (OTel Java agent kafka-clients-metrics), kova ≈ 1 dk; pencere değeri en kötü kova.
-          Lag = bu istemcinin gördüğü partition lag'i, consumer group lag'i DEĞİL. Problem servis öznesiyle açılır.
+          {tt('ui.t.valueComesFromVictoriametrics', lang)}
         </div>
         {err && <div style={{ fontSize: 11, color: 'var(--err)' }}>{err}</div>}
       </div>

@@ -12,7 +12,7 @@ import { fmtSmart } from '@/lib/chartFmt';
 import { wideSplitParam } from '@/lib/splitKeys';
 import { normalizeUnit } from '@/lib/units'; // v0.10.506 (D9)
 import type { MetricResultMeta, SpanMetricExactFields } from '@/lib/types';
-import { useLang } from '@/lib/i18n';
+import { useLang, t, tf } from '@/lib/i18n';
 import { MetricResultNotice } from '@/components/coremetry/metrics/MetricResultNotice'; // v0.10.1836
 import { lazy, Suspense } from 'react';
 
@@ -189,8 +189,9 @@ export type PanelDataOverride = SpanMetricExactFields & {
 // CapHint — v0.9.459: 50k satır tavanı dolduğunda panel köşesi ⚠.
 // Şerit değil ipucu: dashboard panelleri yoğun, tooltip nedeni anlatır.
 function CapHint() {
+  const lang = useLang();
   return (
-    <span title="Sorgu 50k satır tavanına çarptı — seriler grup anahtarına göre ALFABETİK kesildi; geç harfli seriler eksik olabilir. Pencereyi daralt, adımı büyüt ya da filtre ekle."
+    <span title={t('ui.t.queryHit50kRow', lang)}
       style={{
         position: 'absolute', top: 6, right: 8, zIndex: 2, cursor: 'help',
         fontSize: 11, color: 'var(--warn)',
@@ -511,6 +512,7 @@ function MetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverride, h
 function HeatmapPanel({ cfg, range, height }: {
   cfg: HeatmapPanelConfig; range: TimeRange; height?: PanelHeight;
 }) {
+  const lang = useLang();
   const boxPx = panelChartHeight(height);
   const [data, setData] = useState<HeatmapData | null | undefined>(undefined);
   const [honesty, setHonesty] = useState<{ skipped: number; rowCapped: boolean }>({ skipped: 0, rowCapped: false });
@@ -578,7 +580,7 @@ function HeatmapPanel({ cfg, range, height }: {
               onBoxSelect={pivotable ? setBoxSel : undefined} />
             {pivotable && (
               <div style={{ fontSize: 10, color: 'var(--text3)', marginTop: 4 }}>
-                tek hücre = örnek trace · sürükle = zaman × gecikme bandı seç
+                {t('ui.t.singleCellExampleTrace', lang)}
               </div>
             )}
             {boxSel && (
@@ -588,7 +590,7 @@ function HeatmapPanel({ cfg, range, height }: {
                 padding: '4px 10px', fontSize: 12, width: 'fit-content',
                 background: 'var(--bg1)',
               }}>
-                <b>{boxSel.count.toLocaleString()} örnek</b>
+                <b>{tf('ui.f.samples', lang, { c: boxSel.count.toLocaleString() })}</b>
                 <Link to={heatmapTracesHref(boxSel, cfg.service)}
                   style={{ textDecoration: 'none' }}>Traces →</Link>
                 <span onClick={() => setBoxSel(null)}
@@ -756,7 +758,7 @@ function TopNPanel({ cfg, range, height, panelId }: {
       ))}
       {more && (
         <div style={{ fontSize: 11, color: 'var(--text3)', padding: '4px 2px 2px' }}
-          title="Sunucu yüksek kardinaliteli group-by'ı en büyük 50 seriye kırpar; bu satır kalanı sayar.">
+          title={t('ui.t.serverTrimsHighCardinality', lang)}>
           {more}
         </div>
       )}

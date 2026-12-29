@@ -8,8 +8,10 @@
 import { Link } from 'react-router';
 import { Row, Badge } from '@/components/ui';
 import { spanK8sNote, type SpanK8sContext } from '@/lib/spanK8s';
+import { t, useLang } from '@/lib/i18n';
 
 export function SpanK8sSection({ ctx }: { ctx: SpanK8sContext }) {
+  const lang = useLang();
   const note = spanK8sNote(ctx);
   // Yol çipleri: pod → iş yükü → servis (yalnız çözülenler).
   const chain = (
@@ -30,7 +32,7 @@ export function SpanK8sSection({ ctx }: { ctx: SpanK8sContext }) {
           ? <Link to={ctx.podHref} className="sec mono" title={`Pod sayfası · ${ctx.clusterName ?? ctx.clusterValue ?? ''} / ${ctx.pod} · namespace Thanos'tan çözülmeye çalışılır (topk 500 dışındaysa çözülemez)`}>{ctx.pod}</Link>
           : <span className="mono">{ctx.pod}</span>)}
         {ctx.podHref && chain}
-        {ctx.nodeHref && <><span className="field-hint">on</span><Link to={ctx.nodeHref} className="sec" title="Node detayı">{ctx.node}</Link></>}
+        {ctx.nodeHref && <><span className="field-hint">on</span><Link to={ctx.nodeHref} className="sec" title={t('ui.t.nodeDetails', lang)}>{ctx.node}</Link></>}
         {note && <span className="field-hint">{note}</span>}
       </Row>
     );
@@ -42,7 +44,7 @@ export function SpanK8sSection({ ctx }: { ctx: SpanK8sContext }) {
       <span className="field-hint">›</span>
       <Link to={ctx.podHref!} className="sec" title={`Pod detayı · ${ctx.clusterName} / ${ctx.namespace} / ${ctx.pod} · span anı`}>{ctx.pod}</Link>
       {chain}
-      {ctx.nodeHref && <><span className="field-hint">on</span><Link to={ctx.nodeHref} className="sec" title="Node detayı">{ctx.node}</Link></>}
+      {ctx.nodeHref && <><span className="field-hint">on</span><Link to={ctx.nodeHref} className="sec" title={t('ui.t.nodeDetails', lang)}>{ctx.node}</Link></>}
     </Row>
   );
 }

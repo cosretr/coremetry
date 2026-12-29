@@ -41,14 +41,14 @@ describe('HealthcheckResultView', () => {
     const first = host.querySelector('p');
     expect(first?.textContent).toBe(data.sentence);
     const heads = [...host.querySelectorAll('th')].map(th => th.textContent);
-    expect(heads).toEqual(['Kontrol', 'Durum', 'Ne görüldü', 'Nereye bakmalı']);
+    expect(heads).toEqual(['Check', 'Status', 'What was seen', 'Where to look']);
     const states = [...host.querySelectorAll('tbody tr')].map(tr => tr.children[1]);
     expect(states.map(s => s.textContent)).toEqual(['Sağlıklı', 'Sorunlu', 'Ölçülemedi']);
     expect(states[0].className).not.toMatch(/--err|--warn|--text3/);
     expect(states[1].className).toMatch(/--err/);
     expect(states[2].className).toMatch(/--text3/);
     expect(host.querySelector('tbody tr:nth-child(2) td')?.textContent).toBe('Pod restart ve OOM · cluster-a');
-    expect(host.textContent).toContain('Uygulanmadı (bu serviste veri yok): Kafka consumer lag');
+    expect(host.textContent).toContain('Not applied (no data for this service): Kafka consumer lag');
     expect(host.querySelector('details')).not.toBeNull();
   });
 
@@ -68,8 +68,8 @@ describe('HealthcheckResultView', () => {
     draw('');
     const tr = host.querySelector('tr[data-builtin="healthcheck"]');
     expect(tr?.children.length).toBe(6);
-    expect(tr?.textContent).toContain('Yerleşik');
-    const runBtn = () => [...host!.querySelectorAll('button')].find(b => b.textContent === 'Çalıştır');
+    expect(tr?.textContent).toContain('Built-in');
+    const runBtn = () => [...host!.querySelectorAll('button')].find(b => b.textContent === 'Run');
     expect(runBtn()?.disabled).toBe(true);
     draw('orders-api');
     act(() => { runBtn()?.click(); });

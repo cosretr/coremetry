@@ -16,7 +16,7 @@ import { buildWatcherTimeline, summarizeWatcherHistory, type WatcherTimelineEntr
 import { WatcherImportModal } from './alerts/WatcherImportModal';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang } from '@/lib/i18n';
 import { TriageStatusBadge } from '@/features/anomalies/statusTone'; // v0.10.929 (K5) — tek durum sözlüğü (hafif yaprak)
 
 // /watchers (v0.9.196) — dedicated surface for the imported ES
@@ -241,6 +241,7 @@ function WatcherHistoryDrawer({ watcher, onClose }: {
   watcher: WatcherRow;
   onClose: () => void;
 }) {
+  const lang = useLang();
   const historyQ = useWatcherHistory(watcher.id);
   const history = historyQ.isPending ? undefined : historyQ.isError ? null : historyQ.data;
   // v0.9.197 — drawer-içi severity düzenleme (kanal minSeverity uyumu).
@@ -292,7 +293,7 @@ function WatcherHistoryDrawer({ watcher, onClose }: {
             hiç denenmemiş bir haberi denenmiş göstermek olurdu. */}
         {sum && sum.unmatched24h > 0 && (
           <span style={{ color: 'var(--err)' }}
-            title="Bu fire'lar hiçbir bildirim kanalıyla eşleşmedi ve ekip-yönlendirme de kimseyi bulamadı — gerekçe problemin Bildirim panelinde">
+            title={t('ui.t.theseFiresMatchedNo', lang)}>
             <b>{sum.unmatched24h} fire kimseye gitmedi</b>
           </span>
         )}

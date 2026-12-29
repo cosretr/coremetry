@@ -13,7 +13,7 @@ export function CodeStatusNote({ code }: { code: AICodeContext | null | undefine
     return (
       <div style={{ fontSize: 11, color: 'var(--warn, var(--text3))', marginBottom: 8, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
         <span>⚠</span>
-        <span>Kod okunamadı — <strong>kodsuz</strong> analiz.{s.detail ? ` (${s.detail})` : ''}</span>
+        <span>{t('ui.f.codeUnread', lang)}{s.detail ? ` (${s.detail})` : ''}</span>
       </div>
     );
   }

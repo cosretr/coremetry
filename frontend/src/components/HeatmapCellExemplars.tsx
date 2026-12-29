@@ -12,6 +12,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
+import { t, useLang } from '@/lib/i18n';
 
 // HeatmapCellExemplars — v0.5.260. Honeycomb-classic "click the
 // slow band → see what traces ran there" workflow. Modal opens
@@ -72,6 +73,7 @@ export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exempl
   // Explore cluster adı kuralı (lib/clusterRule); pano paneli geçmez.
   clusterRule?: boolean;
 }) {
+  const lang = useLang();
   const [traces, setTraces] = useState<TraceRow[] | null | undefined>(undefined);
   // sortIds: [] — bayat bir `?s_heatmap-cell-exemplars=` / kayıtlı sıralama
   // hiçbir başlığı `sorted` göstermesin (sıralanabilir kolon yok).
@@ -100,9 +102,9 @@ export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exempl
           + 'yalnız hepsine burada trace satırı olarak ulaşılamaz).',
         detail: exemplarTraceId && (
           <span>
-            Yine de hücrenin temsilci trace&#39;i elimizde:{' '}
+            {t('ui.f.cellExemplar', lang)}{' '}
             <Link className="mono" to={traceHref(exemplarTraceId)}>
-              ◆ {exemplarTraceId.slice(0, 16)}… (hücredeki en yavaş)
+              ◆ {exemplarTraceId.slice(0, 16)}… {t('ui.f.cellSlowest', lang)}
             </Link>
           </span>
         ),
@@ -182,7 +184,7 @@ export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exempl
 
         {traces && traces.length > 0 && exemplarTraceId && (
           <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 6 }}>
-            ◆ temsilci (en yavaş):{' '}
+            ◆ {t('ui.f.exemplarSlowest', lang)}{' '}
             <Link className="mono" to={traceHref(exemplarTraceId)}>
               {exemplarTraceId.slice(0, 16)}…
             </Link>

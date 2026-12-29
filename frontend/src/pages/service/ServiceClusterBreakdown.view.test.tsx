@@ -117,8 +117,8 @@ describe('ServiceClusterBreakdown — sade görünüm (S3)', () => {
 
   it('kaynak satırı tablonun altında: trace kapsamı + MV', async () => {
     const el = await mount();
-    expect(el.textContent).toContain("kaynak: trace'ler · yalnız trace'i gelen 8 cluster");
-    expect(el.textContent).toContain('Infrastructure sekmesinde');
+    expect(el.textContent).toContain("traces · 8 clusters that send traces");
+    expect(el.textContent).toContain('on the Infrastructure tab');
     expect(el.textContent).toContain('MV');
   });
 });

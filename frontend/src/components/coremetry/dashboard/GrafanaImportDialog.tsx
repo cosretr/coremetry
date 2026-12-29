@@ -11,12 +11,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from '@/lib/api';
 import { importGrafanaDashboard, type GrafanaImportResult } from '@/lib/grafanaImport';
 import { toast } from '@/lib/toast';
+import { t, useLang, tf } from '@/lib/i18n';
 
 export function GrafanaImportDialog({ open, onOpenChange, onImported }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   onImported(id: string): void;
 }) {
+  const lang = useLang();
   const fileRef = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<GrafanaImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,24 +55,22 @@ export function GrafanaImportDialog({ open, onOpenChange, onImported }: {
     <Dialog open={open} onOpenChange={o => { onOpenChange(o); if (!o) reset(); }}>
       <DialogContent className="max-h-[85vh] overflow-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Grafana panosu içe aktar</DialogTitle>
+          <DialogTitle>{t('ui.t.importGrafanaDashboard', lang)}</DialogTitle>
           <DialogDescription>
-            Önce rapor: Prometheus / VictoriaMetrics kaynaklı grafik, tek değer, gösterge, ısı haritası, not ve satır
-            panelleri alınır. Dönüşümler, geçersiz kılmalar, karışık kaynak, Loki / Tempo, repeat ve alarmlar alınmaz.
+            {t('ui.t.reportFirstGraphStat', lang)}
           </DialogDescription>
         </DialogHeader>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" aria-hidden="true" tabIndex={-1}
           onChange={e => { const f = e.target.files?.[0]; if (f) void onFile(f); }} />
         <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>Grafana JSON dosyası seç</Button>
+          <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>{t('ui.t.chooseGrafanaJsonFile', lang)}</Button>
           {result && <span className="truncate text-sm font-medium">{result.dashboard.name}</span>}
         </div>
-        {error && <p role="alert" className="text-sm text-status-critical">Okunamadı: {error}</p>}
+        {error && <p role="alert" className="text-sm text-status-critical">{tf('ui.f.unreadable', lang, { e: error })}</p>}
         {r && (
-          <div className="flex flex-col gap-3 text-sm" aria-label="Kuru çalıştırma raporu">
+          <div className="flex flex-col gap-3 text-sm" aria-label={t('ui.t.dryRunReport', lang)}>
             <p>
-              <b>{r.panels.length}</b> panel alınacak, <b>{r.skipped.length}</b> panel atlanacak · <b>{r.variables.length}</b> değişken
-              alınacak, <b>{r.skippedVariables.length}</b> değişken atlanacak.
+              {tf('ui.f.gfCounts', lang, { a: r.panels.length, b: r.skipped.length, c: r.variables.length, d: r.skippedVariables.length })}
             </p>
             {r.skipped.length > 0 && (
               <section>
@@ -82,14 +82,14 @@ export function GrafanaImportDialog({ open, onOpenChange, onImported }: {
             )}
             {r.skippedVariables.length > 0 && (
               <section>
-                <h3 className="font-semibold">Atlanan değişkenler</h3>
+                <h3 className="font-semibold">{t('ui.t.skippedVariables', lang)}</h3>
                 <ul className="list-disc pl-5">
                   {r.skippedVariables.map((s, i) => <li key={i}><span className="font-mono">{s.name}</span>: {s.reason}</li>)}
                 </ul>
               </section>
             )}
             <section>
-              <h3 className="font-semibold">Alınan paneller</h3>
+              <h3 className="font-semibold">{t('ui.t.importedPanels', lang)}</h3>
               <ul className="list-disc pl-5">
                 {r.panels.map((p, i) => (
                   <li key={i}>
@@ -103,9 +103,9 @@ export function GrafanaImportDialog({ open, onOpenChange, onImported }: {
           </div>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Vazgeç</Button>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t('ui.t.cancel', lang)}</Button>
           <Button type="button" disabled={!result || r?.panels.length === 0} loading={busy} onClick={() => void commit()}>
-            İçe aktar
+            {t('ui.t.import', lang)}
           </Button>
         </DialogFooter>
       </DialogContent>

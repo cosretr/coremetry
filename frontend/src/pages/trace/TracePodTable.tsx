@@ -76,7 +76,7 @@ import {
 import { rowErrors, TRACE_POD_COLS, TRACE_POD_RT_COLS, TRACE_POD_RT_STORAGE_KEY, TRACE_POD_STORAGE_KEY } from './tracePodCols';
 import { TraceRuntimeCell } from './TraceRuntimeCell';
 import { RT_CELLS, type RtCell, type RtCellState, type TraceMetricsView } from './traceRuntime';
-import { t as tl, useLang } from '@/lib/i18n';
+import { t as tl, useLang, t, tf } from '@/lib/i18n';
 import { Badge, IconButton, MenuItem, Popover, PopoverLinkItem, Tooltip } from '@/components/ui';
 import { copyToClipboard } from '@/lib/clipboard';
 import { serviceHref } from '@/lib/serviceHref';
@@ -371,7 +371,7 @@ export function TracePodTable(props: TracePodTableProps) {
   };
   const noPodMetricTd = (key: string) => (
     <td key={key} className="tpm-mtd cell-faint">
-      <Tooltip content="Bu span'larda k8s.pod.name yok"><span className="tpm-mcell">—</span></Tooltip>
+      <Tooltip content={t('ui.t.theseSpansHaveNo', lang)}><span className="tpm-mcell">—</span></Tooltip>
     </td>
   );
   const numTd = (r: TraceMetricsRow, id: string, content: ReactNode, faint = false) => {
@@ -405,8 +405,8 @@ export function TracePodTable(props: TracePodTableProps) {
             <td key="pod" {...dt.cellProps(r, 'pod', p.pod)}>
               <span className={cls('tpm-podcell', r.level === 2 && 'is-l2')}>
                 <PodName p={p} primaryCluster={model.primaryCluster} />
-                {p.rootCause && <Badge tone="danger" className="tpm-badge">kök hata</Badge>}
-                {p.entry && <Badge tone="neutral" className="tpm-badge">giriş</Badge>}
+                {p.rootCause && <Badge tone="danger" className="tpm-badge">{t('ui.t.rootError', lang)}</Badge>}
+                {p.entry && <Badge tone="neutral" className="tpm-badge">{t('ui.t.entry', lang)}</Badge>}
               </span>
             </td>
           );
@@ -497,7 +497,7 @@ export function TracePodTable(props: TracePodTableProps) {
           {visible[0]?.id === 'chev' && <td className="tpm-chev" />}
           <td colSpan={Math.max(1, visible.length - (visible[0]?.id === 'chev' ? 1 : 0))} className="tpm-more-cell">
             <span className="tpm-podcell is-l2">
-              <span>{r.hidden.length} pod daha (işaretsiz)</span>
+              <span>{tf('ui.f.podsMore', lang, { c: r.hidden.length })}</span>
               {notes.map(n => (
                 <span key={n.text} className={cls('tpm-note', n.tone === 'err' ? 'cell-err tpm-strong' : n.tone === 'warn' ? 'cell-warn' : 'cell-faint')}>
                   · {n.text}
@@ -558,14 +558,14 @@ export function TracePodTable(props: TracePodTableProps) {
           <PopoverLinkItem onSelect={closeMenu}
             to={traceMetricsPodHref({ pod: p.pod, cluster, namespace: nsOf(p, st), service: p.service },
               { from: w.fromNs, to: w.toNs, startNs: w.startNs })}>
-            Pod sayfasında aç ↗
+            {t('ui.t.openPodPage', lang)}
           </PopoverLinkItem>
         )}
-        <MenuItem onClick={() => { closeMenu(); onShowPodSpans(p.pod); }}>Span'ları Trace'te göster ({p.spans})</MenuItem>
+        <MenuItem onClick={() => { closeMenu(); onShowPodSpans(p.pod); }}>{tf('ui.f.showSpans', lang, { c: p.spans })}</MenuItem>
         <MenuItem onClick={() => {
           closeMenu();
           void copyToClipboard(p.pod).then(ok => announce(ok ? `Pod adı kopyalandı: ${p.pod}` : `Pod adı kopyalanamadı: ${p.pod}`));
-        }}>Pod adını kopyala</MenuItem>
+        }}>{t('ui.t.copyPodName', lang)}</MenuItem>
       </>
     );
   } else if (menuRow?.kind === 'group') {
@@ -574,8 +574,8 @@ export function TracePodTable(props: TracePodTableProps) {
     menuLabel = `${svc} için eylemler`;
     menuBody = (
       <>
-        <PopoverLinkItem onSelect={closeMenu} to={serviceHref(svc, { range })}>Servis sayfasına git</PopoverLinkItem>
-        <PopoverLinkItem onSelect={closeMenu} to={serviceHref(svc, { tab: 'infra', range })}>Deployment trendini aç ↗</PopoverLinkItem>
+        <PopoverLinkItem onSelect={closeMenu} to={serviceHref(svc, { range })}>{t('ui.t.goServicePage', lang)}</PopoverLinkItem>
+        <PopoverLinkItem onSelect={closeMenu} to={serviceHref(svc, { tab: 'infra', range })}>{t('ui.t.openDeploymentTrend', lang)}</PopoverLinkItem>
         {anyErr && (
           <MenuItem onClick={() => { closeMenu(); onRetryService(svc); }}>Bu servisin metriklerini yeniden dene</MenuItem>
         )}
@@ -598,7 +598,7 @@ export function TracePodTable(props: TracePodTableProps) {
           }
           const tip = headTip(c.id, w.stepSec);
           const label = c.id === 'cpu' || c.id === 'mem'
-            ? <>{c.label} <span className="tpm-th-note">(trace anı)</span></>
+            ? <>{c.label} <span className="tpm-th-note">{t('ui.t.atTraceTime', lang)}</span></>
             : c.label;
           return tip ? <Tooltip content={tip}><span className="tpm-th">{label}</span></Tooltip> : label;
         }} />

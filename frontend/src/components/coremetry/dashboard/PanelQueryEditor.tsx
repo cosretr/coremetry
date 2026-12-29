@@ -28,6 +28,7 @@ import {
 } from '@/lib/metricsExplorer/panelQuery';
 import type { MxQuery } from '@/lib/metricsExplorer/model';
 import type { MetricPanelConfig, Panel } from '@/lib/types';
+import { t, useLang } from '@/lib/i18n';
 
 export interface PanelQueryEditorProps {
   panel: Panel;
@@ -38,6 +39,7 @@ export interface PanelQueryEditorProps {
 }
 
 export function PanelQueryEditor({ panel, onQuery, explorerHref }: PanelQueryEditorProps) {
+  const lang = useLang();
   const legacy = isLegacyMetricPanel(panel);
   const metricName = legacy ? ((panel.config as MetricPanelConfig).metricName ?? '').trim() : '';
   // Eski builder paneli: metriğin türü (ad zarfı). Tek istek, açılışta.
@@ -96,7 +98,7 @@ export function PanelQueryEditor({ panel, onQuery, explorerHref }: PanelQueryEdi
           options={[{ value: 'builder', label: 'Builder' }, { value: 'code', label: 'MetricsQL' }]} />
         <span className="flex-1" />
         {explorerHref && (
-          <Button asChild variant="ghost" size="xs"><Link to={explorerHref}>Explorer'da aç</Link></Button>
+          <Button asChild variant="ghost" size="xs"><Link to={explorerHref}>{t('ui.t.openExplorer', lang)}</Link></Button>
         )}
       </div>
       {st.mode === 'builder'

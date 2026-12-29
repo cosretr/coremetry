@@ -13,7 +13,7 @@
 import { lazy, Suspense, useMemo } from 'react';
 import { SectionHead } from '@/components/coremetry/SectionHead';
 import { Spinner } from '@/components/Spinner';
-import { useT, useLang, tf } from '@/lib/i18n';
+import { useT, useLang, tf, t } from '@/lib/i18n';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { RuntimeCharts } from './RuntimeCharts';
 import { HeapBaselineCard } from './HeapBaselineCard'; // v0.10.887 — paritesi #4 dilim 1
@@ -127,7 +127,7 @@ export function ServiceRuntimeSection({ service, range, onZoom, onZoomReset }: {
         badges={<>
           {family && <span className="badge b-info">{FAMILY_LABEL[family]}</span>}
           {surf.dotnet && gen && <span className="badge b-gray mono" title={tr('rt.gen.hint')}>{gen === 'semconv' ? 'dotnet.*' : gen === 'instrumentation' ? 'process.runtime.dotnet.*' : tr('rt.gen.mixed')}</span>}
-          <span className="badge b-gray" title="Bu bölümün kaynağı: OTel runtime metrikleri — Thanos düşse de burası çalışır.">Thanos&#39;tan bağımsız</span>
+          <span className="badge b-gray" title={t('ui.t.sourceSectionOtelRuntime', lang)}>{t('ui.t.independentThanos', lang)}</span>
         </>}
         meta={language ? <span className="mono">{language}</span> : undefined} />
       {scopeNote && <div className="kc-line" data-testid="rt-scope-note">◌ {scopeNote}</div>}
@@ -165,7 +165,7 @@ export function ServiceRuntimeSection({ service, range, onZoom, onZoomReset }: {
         <DownstreamTargetsTable service={service} from={th.from} to={th.to} env={scope.env} cluster={scope.cluster} />
       </Suspense>
       {!pending && surf.podResources && !missing && (
-        <div className="kc-line" title="Dil-runtime ailesinin kendi metrik ailesi yok — yerine pod başına Thanos kaynak grafikleri.">
+        <div className="kc-line" title={t('ui.t.languageRuntimeHasNo', lang)}>
           ◌ {tr('rt.generic')}{family ? ` (${FAMILY_LABEL[family]})` : language ? ` (${language})` : ''}
         </div>
       )}

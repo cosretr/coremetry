@@ -137,8 +137,8 @@ describe('AI özeti basan HER yüzey markdown\'ı ele alıyor', () => {
 // basmıyor.
 describe('sayfa-içi AI anlatım panelleri markdown basıyor', () => {
   const PANELS = [
-    { rel: '../pages/Shift.tsx', access: /\bai\.text\b/, heading: 'AI VARDİYA ANLATIMI' },
-    { rel: '../pages/alerts/NoisyRulesPanel.tsx', access: /\bai\.text\b/, heading: 'AI GÜRÜLTÜ ANLATIMI' },
+    { rel: '../pages/Shift.tsx', access: /\bai\.text\b/, heading: "t('ui.t.aiShiftNarrative', lang)" },
+    { rel: '../pages/alerts/NoisyRulesPanel.tsx', access: /\bai\.text\b/, heading: "t('ui.t.aiNoiseNarrative', lang)" },
     // 2026-12-19 (S16) — Logs.tsx'in AI DESEN ANLATIMI kutusu kalktı (cevap CoSRE sohbet turu).
   ];
 

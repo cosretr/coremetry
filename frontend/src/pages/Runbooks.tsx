@@ -32,7 +32,7 @@ import {
 } from '@/lib/queries';
 import { tsLong } from '@/lib/utils';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang } from '@/lib/i18n';
 
 // Runbooks list (v0.7.0) — operator-authored executable procedures
 // (OneUptime model). This page is the catalogue: title, step count,
@@ -45,6 +45,7 @@ import { useT } from '@/lib/i18n';
 // column buttons) so they still SEES state per CLAUDE.md invariant 7.
 
 export default function RunbooksPage() {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -116,8 +117,7 @@ export default function RunbooksPage() {
   const remove = async (id: string, title: string) => {
     if (!await confirm({
       title: 'Runbook silinsin mi?',
-      body: <><b>{title}</b> prosedürü ve tanımı kalıcı olarak silinecek.
-        Geçmiş çalıştırmalar denetim için SAKLANIR.</>,
+      body: <><b>{title}</b>: {t('ui.f.rbDelete', lang)}</>,
       confirmLabel: 'Runbook’u sil',
       danger: true,
     })) return;

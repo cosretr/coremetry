@@ -7,6 +7,7 @@
 import { Star } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import type { TagCount } from '@/lib/dashboardList';
+import { t, useLang } from '@/lib/i18n';
 
 export interface DashboardListFiltersProps {
   chips: TagCount[];
@@ -17,8 +18,9 @@ export interface DashboardListFiltersProps {
 }
 
 export function DashboardListFilters({ chips, selected, fav, onToggleTag, onFav }: DashboardListFiltersProps) {
+  const lang = useLang();
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Etiket süzgeci">
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('ui.t.tagFilter', lang)}>
       {chips.map(c => {
         const on = selected.includes(c.tag);
         return (
@@ -30,7 +32,7 @@ export function DashboardListFilters({ chips, selected, fav, onToggleTag, onFav 
         );
       })}
       <Button type="button" variant="outline" size="xs" aria-pressed={fav} onClick={() => onFav(!fav)}>
-        <Star aria-hidden="true" />Yalnız favoriler
+        <Star aria-hidden="true" />{t('ui.t.favoritesOnly', lang)}
       </Button>
     </div>
   );

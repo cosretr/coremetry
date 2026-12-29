@@ -45,7 +45,7 @@ describe('görünümler', () => {
     const el = render(<PromqlToplistView series={series} limit={2} />);
     expect(el.querySelectorAll('ol li').length).toBe(2);
     const empty = render(<PromqlToplistView series={[]} />);
-    expect(empty.textContent).toContain('seri yok');
+    expect(empty.textContent).toContain('No series');
   });
   it('tablo / sıralı liste bundle dışında (sunucu top-N kendi isteğinde)', () => {
     const p = (viz?: 'table' | 'toplist') => ({ id: 'q', type: 'promql' as const, title: '', width: 2 as const, config: { query: 'up', ...(viz ? { viz } : {}) } });

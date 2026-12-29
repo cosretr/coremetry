@@ -101,10 +101,10 @@ describe('NoisyRulesPanel — hata tablonun içinde (P-2), self-hide aynen', () 
     expect(row, 'hata tablonun içinde değil').not.toBeNull();
     expect(el.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(row!.querySelector('td')!.colSpan).toBe(7);
-    expect(row!.textContent).toContain('Gürültülü kural raporu okunamadı — ayar önerileri yok değil, alınamadı.');
+    expect(row!.textContent).toContain('The noisy rules report could not be read. Tuning suggestions may exist; they could not be fetched.');
     // Satırdan türeyen başlık parçaları hata hâlinde yok.
     expect(el.textContent).not.toMatch(/could be tightened/);
-    expect(button(el, /Gürültüyü anlat/)).toBeUndefined();
+    expect(button(el, /Narrate the noise/)).toBeUndefined();
     // Retry = aynı load: yükleniyor (panel sessiz) → yeni okuma.
     h.noisy.mockResolvedValue({ rules: [NOISY] });
     const retry = button(row!, /Retry/);
@@ -122,7 +122,7 @@ describe('NoisyRulesPanel — hata tablonun içinde (P-2), self-hide aynen', () 
     expect(el.querySelector('tbody tr[data-dt-state]')).toBeNull();
     expect(dataRows(el)).toHaveLength(1);
     expect(el.textContent).toContain('1 rule could be tightened');
-    expect(button(el, /Gürültüyü anlat/)).toBeDefined();
+    expect(button(el, /Narrate the noise/)).toBeDefined();
   });
 
   it('toplu Apply sonrası tazeleme düştü: eski öneriler sessizce kalmaz, hata satırı gelir', async () => {

@@ -14,6 +14,7 @@ import { fmtDurShort, fmtDateTime, fmtMs, fmtPct } from '@/lib/utils';
 import { ribbonCandidates, ribbonNoCandidateNote } from '@/lib/rootCauseCandidates';
 import { traceHref } from '@/lib/traceHref';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // RootCauseRibbon (rc #3) — the in-page "Root cause: <suspect> (NN%) ▸" chip on
 // each /anomalies + /problems row. The COLLAPSED chip renders straight from the
@@ -405,6 +406,7 @@ function ExplainBlock({ anchor, id }: { anchor: 'problem' | 'anomaly'; id: strin
 // bilmeli. Tarihsiz gösterseydik bayat bir karar tazeymiş gibi okunurdu
 // — kod tabanının tekrar eden hata sınıfı (v0.5.394 sürüm damgası).
 function PersistedVerdictBlock({ v }: { v: PersistedRCAVerdict }) {
+  const lang = useLang();
   const label =
     v.verdict === 'root_cause_identified' ? 'Kök neden belirlendi'
       : v.verdict === 'probable_cause' ? 'Olası neden'
@@ -439,7 +441,7 @@ function PersistedVerdictBlock({ v }: { v: PersistedRCAVerdict }) {
           </span>
         )}
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-          %{Math.round((v.confidence || 0) * 100)} güven
+          {tf('ui.f.confidence', lang, { p: Math.round((v.confidence || 0) * 100) })}
         </span>
       </div>
       {v.body && (
@@ -449,10 +451,10 @@ function PersistedVerdictBlock({ v }: { v: PersistedRCAVerdict }) {
       )}
       {/* Provenance — küçük, panelin dilinde, ama HER ZAMAN görünür. */}
       <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text3)' }}>
-        kalıcı kayıt · {fmtDateTime(v.createdAt / 1e6)}{src ? ` · ${src}` : ''}
+        {t('ui.f.persisted', lang)} · {fmtDateTime(v.createdAt / 1e6)}{src ? ` · ${src}` : ''}
         {' · '}
         <span style={{ fontStyle: 'italic' }}>
-          ✨ Explain güncel kanıtla yeniden değerlendirir
+          {t('ui.t.explainReEvaluatesWith', lang)}
         </span>
       </div>
     </div>

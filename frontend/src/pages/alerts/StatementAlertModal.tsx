@@ -9,6 +9,7 @@ import { Field } from '@/pages/settings/shared';
 import { useCreateAlertRule } from '@/lib/queries/alerts';
 import type { RuleTarget } from '@/lib/types';
 import { DB_STMT_METRICS, SEVERITIES, WINDOWS } from './constants';
+import { t, useLang } from '@/lib/i18n';
 
 export function defaultStatementRuleName(sample: string): string {
   const one = sample.replace(/\s+/g, ' ').trim();
@@ -16,6 +17,7 @@ export function defaultStatementRuleName(sample: string): string {
 }
 
 export function StatementAlertModal({ open, onClose, target }: { open: boolean; onClose: () => void; target: RuleTarget }) {
+  const lang = useLang();
   const create = useCreateAlertRule();
   const [name, setName] = useState(() => defaultStatementRuleName(target.sample || ''));
   const [metric, setMetric] = useState('db_stmt_p95_ms');
@@ -35,35 +37,35 @@ export function StatementAlertModal({ open, onClose, target }: { open: boolean; 
     }
   };
   return (
-    <Modal open={open} onClose={onClose} title="Bu ifade için alarm kuralı"
+    <Modal open={open} onClose={onClose} title={t('ui.t.alertRuleStatement', lang)}
       footer={<>
-        <Button variant="secondary" onClick={onClose}>Vazgeç</Button>
+        <Button variant="secondary" onClick={onClose}>{t('ui.t.cancel', lang)}</Button>
         <Button variant="primary" onClick={save} loading={create.isPending} disabled={!name || threshold <= 0}>Kaydet</Button>
       </>}>
       <div style={{ display: 'grid', gap: 10 }}>
         <code className="mono cell-ellipsis" style={{ fontSize: 11, maxWidth: '100%' }} title={target.sample}>{target.sample || `#${target.stmtHash}`}</code>
-        <Field label="Kural adı"><input value={name} onChange={e => setName(e.target.value)} style={{ width: '100%' }} /></Field>
+        <Field label={t('ui.t.ruleName', lang)}><input value={name} onChange={e => setName(e.target.value)} style={{ width: '100%' }} /></Field>
         <div className="grid-3" style={{ display: 'grid', gap: 10 }}>
-          <Field label="Ölçü">
+          <Field label={t('ui.t.measure', lang)}>
             <select value={metric} onChange={e => setMetric(e.target.value)}>
               {DB_STMT_METRICS.map(m => <option key={m.v} value={m.v}>{m.label}</option>)}
             </select>
           </Field>
-          <Field label="Eşik (ms, >)"><input type="number" min={1} step={50} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
+          <Field label={t('ui.t.thresholdMs', lang)}><input type="number" min={1} step={50} value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></Field>
           <Field label="Pencere">
             <select value={windowSec} onChange={e => setWindowSec(Number(e.target.value))}>
               {WINDOWS.filter(w => w.v >= 300).map(w => <option key={w.v} value={w.v}>{w.label}</option>)}
             </select>
           </Field>
-          <Field label="Yürütme tabanı (pencerede)"><input type="number" min={0} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
-          <Field label="Süreklilik (sn)"><input type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
-          <Field label="Şiddet">
+          <Field label={t('ui.t.minimumExecutionsWindow', lang)}><input type="number" min={0} value={minSamples} onChange={e => setMinSamples(Number(e.target.value))} /></Field>
+          <Field label={t('ui.t.s', lang)}><input type="number" min={0} step={60} value={forSec} onChange={e => setForSec(Number(e.target.value))} /></Field>
+          <Field label={t('ui.t.severity', lang)}>
             <select value={severity} onChange={e => setSeverity(e.target.value)}>
               {SEVERITIES.map(sv => <option key={sv} value={sv}>{sv}</option>)}
             </select>
           </Field>
         </div>
-        <div style={{ fontSize: 11, color: 'var(--text3)' }}>Kapsam: ifadeyi çalıştıran tüm servisler. Problem veritabanı öznesiyle açılır; DB sahibi ve SRE takımına mevcut yönlendirmeyle mail gider.</div>
+        <div style={{ fontSize: 11, color: 'var(--text3)' }}>{t('ui.t.scopeEveryServiceThat', lang)}</div>
         {err && <div style={{ fontSize: 11, color: 'var(--err)' }}>{err}</div>}
       </div>
     </Modal>

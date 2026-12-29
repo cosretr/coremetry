@@ -9,7 +9,7 @@ import { tsLong } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang } from '@/lib/i18n';
 
 // Runbook execution runner (v0.7.0) — step through a live run. Manual steps
 // are ticked here (Done / Skip / Fail + note); automated steps
@@ -34,6 +34,7 @@ export default function RunbookExecutionPage() {
 }
 
 function Inner() {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const confirm = useConfirm();
   const [sp] = useSearchParams();
@@ -105,9 +106,7 @@ function Inner() {
               onClick={async () => {
                 if (!await confirm({
                   title: 'Çalıştırma iptal edilsin mi?',
-                  body: <>Bu runbook çalıştırması <b>iptal edildi</b> olarak
-                    kapatılacak. Tamamlanmamış adımlar bir daha
-                    işaretlenemez; geçmiş kayıt denetim için kalır.</>,
+                  body: t('ui.f.runAbort', lang),
                   confirmLabel: 'Çalıştırmayı iptal et',
                   danger: true,
                 })) return;

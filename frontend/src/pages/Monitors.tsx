@@ -14,7 +14,7 @@ import { QueryError } from '@/components/QueryError';
 import { readState } from '@/lib/readState';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { useT, t, useLang } from '@/lib/i18n';
 
 // /monitors — synthetic uptime + heartbeat dashboard.
 //
@@ -25,6 +25,7 @@ import { useT } from '@/lib/i18n';
 //                 the cron job. State flips down when the gap exceeds
 //                 the monitor's `intervalSec` (treated as grace window).
 export default function MonitorsPage() {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const confirm = useConfirm();
   const { user } = useAuth();
@@ -77,8 +78,7 @@ export default function MonitorsPage() {
                 onDelete={async () => {
                   if (!await confirm({
                     title: 'Monitör silinsin mi?',
-                    body: <><b>{m.name}</b> monitörü ve geçmiş kontrol sonuçları
-                      silinecek; bu uç nokta artık izlenmeyecek.</>,
+                    body: <><b>{m.name}</b>: {t('ui.f.monDelete', lang)}</>,
                     confirmLabel: 'Monitörü sil',
                     danger: true,
                   })) return;

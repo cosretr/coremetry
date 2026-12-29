@@ -22,6 +22,7 @@ import { useServicesFilters } from './services/ServicesFilters';
 import { ServiceRow, type SparkAgg } from './services/ServiceRow';
 
 export default function ServicesPage() {
+  const lang = useLang();
   const tn = useT();
   const sade = useSadeShell();
   const navigate = useNavigate();
@@ -68,8 +69,8 @@ export default function ServicesPage() {
         message: 'Henüz servis yok',
         detail: (
           <span>
-            OTLP exporter&apos;ını collector&apos;a yönelt — <code>OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:14318</code> (HTTP)
-            ya da <code>:14317</code> (gRPC).
+            {t('ui.f.otlpPoint', lang)} <code>OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:14318</code> (HTTP)
+            {t('ui.f.or', lang)} <code>:14317</code> (gRPC).
           </span>
         ),
       };

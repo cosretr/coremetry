@@ -18,6 +18,7 @@ import { RouteAlertModal } from '@/pages/alerts/RouteAlertModal';
 import { ClusterModeToggle } from '@/components/ClusterModeToggle'; // v0.10.717
 import { topByTimeShare, mergePerCluster, shareBar, parseEndpointsMode, type ClusterEndpointRow } from './detailsEndpoints';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // DetailsEndpointsSection — v0.10.715 (servis sekmeleri etüdü dilim 1,
 // mockup 3b03fe22 şerh 4; operatör onayı 2026-09-13). Bugüne dek "Top
@@ -71,19 +72,20 @@ export function useEndpointsMode() {
 /** v0.10.2132 (S1) — açık bölüm başlığının parçaları (eski SectionHead'in
  *  rozet / meta / eylem / kaynak yuvaları; içerik aynı). */
 export function useEndpointsHeadParts({ service, range }: { service: string; range: TimeRange }) {
+  const lang = useLang();
   const { scopeCluster, mode, setMode } = useEndpointsMode();
   const rangeParam = encodeRange(range);
   return {
     source: mode === 'cluster' || scopeCluster ? 'spans · http.route (cluster kapsamı: ham yol)' : 'spanmetrics_1m · http.route',
     badges: <>
-      <span className="badge b-gray" title="Yalnız giriş span'leri (server + consumer).">giriş span&#39;leri</span>
+      <span className="badge b-gray" title={t('ui.t.entrySpansOnlyServer', lang)}>{t('ui.t.entrySpans', lang)}</span>
       {scopeCluster && <span className="badge b-info mono">cluster: {scopeCluster}</span>}
       {!scopeCluster && (
-        <ClusterModeToggle value={mode === 'cluster'} onChange={v => setMode(v ? 'cluster' : 'combined')} label="Endpoint kırılımı" />
+        <ClusterModeToggle value={mode === 'cluster'} onChange={v => setMode(v ? 'cluster' : 'combined')} label={t('ui.t.breakdownEndpoint', lang)} />
       )}
     </>,
-    meta: <>süre payına göre ilk {TOP_N}</>,
-    actions: <Link to={`/endpoints?service=${encodeURIComponent(service)}&range=${rangeParam}${scopeCluster ? `&cluster=${encodeURIComponent(scopeCluster)}` : ''}`}>Tüm endpoint&#39;ler →</Link>,
+    meta: tf('ui.f.topByTime', lang, { c: TOP_N }),
+    actions: <Link to={`/endpoints?service=${encodeURIComponent(service)}&range=${rangeParam}${scopeCluster ? `&cluster=${encodeURIComponent(scopeCluster)}` : ''}`}>{t('ui.t.allEndpoints', lang)}</Link>,
   };
 }
 
@@ -93,6 +95,7 @@ export function useEndpointsHeadParts({ service, range }: { service: string; ran
 export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
   service: string; range: TimeRange; rangeNs: { from: number; to: number }; env: string;
 }) {
+  const lang = useLang();
   const { scopeCluster, mode } = useEndpointsMode();
   const { user } = useAuth();
   const canEditRules = user?.role === 'admin' || user?.role === 'editor';
@@ -158,7 +161,7 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
                     {mode === 'cluster' && (
                       <td className="mono" onClick={e => e.stopPropagation()}>
                         {r.cluster
-                          ? <EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }} title="Cluster detayı">{r.cluster}</EntityLink>
+                          ? <EntityLink to={{ kind: 'record', rec: { type: 'cluster', id: r.cluster, name: r.cluster, clusterId: r.cluster }, opts: { range } }} title={t('ui.t.clusterDetails', lang)}>{r.cluster}</EntityLink>
                           : '—'}
                       </td>
                     )}
@@ -172,8 +175,8 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
                     <td onClick={e => e.stopPropagation()}>
                       <Link to={tracesLink(r, range, env || undefined, (r.cluster || scopeCluster) || undefined)} className="accent" style={{ fontSize: 11, padding: '2px 8px' }}>Traces →</Link>
                       {canEditRules && (
-                        <IconButton size="sm" icon={<span aria-hidden="true">⚠</span>} aria-label="Bu route için alarm kuralı"
-                          tooltip="Bu route için eşik alarmı (p95/p99/hata oranı/hız)" onClick={() => setAlertRow(r)} />
+                        <IconButton size="sm" icon={<span aria-hidden="true">⚠</span>} aria-label={t('ui.t.alertRuleRoute', lang)}
+                          tooltip={t('ui.t.thresholdAlertRouteP95', lang)} onClick={() => setAlertRow(r)} />
                       )}
                     </td>
                   </tr>

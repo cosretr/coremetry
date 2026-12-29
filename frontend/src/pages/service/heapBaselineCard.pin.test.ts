@@ -22,9 +22,9 @@ describe('HeapBaselineCard — dürüstlük pinleri', () => {
     // v0.10.933 (tablo standardı T2) — odaklı satır tek seçili görünümle, satır içi bg3 yok.
     expect(src).toContain("className={focused?.pod === p.pod ? 'row-selected' : undefined}");
     expect(src).not.toContain("? 'var(--bg3)'");
-    expect(src).toContain('sessiz · ');
-    expect(src).toContain('Bu kart problem açmaz.');
-    expect(src).toContain('gölge: problem AÇILIRDI'); // v0.10.891 — dedektör hükmü rozeti
+    expect(src).toContain("tf('ui.f.silentAgo'");
+    expect(src).toContain("tf('ui.f.heapFoot'");
+    expect(src).toContain("t('ui.f.shadowWould'"); // v0.10.891 — dedektör hükmü rozeti
     expect(src).toContain("data.mode !== 'off' && data.verdict?.wouldOpen"); // off'ta bayat rozet yok
     expect(src).toContain('fmtClock(data.verdict.at * 1000)'); // 24 sa kilidi
     expect(src).not.toContain('toLocaleTimeString');

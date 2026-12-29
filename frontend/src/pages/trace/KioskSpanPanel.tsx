@@ -8,6 +8,7 @@ import { formatAttrValue } from './kioskModel';
 import { spanHasError } from '@/lib/otel';
 import { fmtNs, tsLong, displaySpanName } from '@/lib/utils';
 import type { LogRow, SpanRow } from '@/lib/types';
+import { t, useLang, tf } from '@/lib/i18n';
 
 // KioskSpanPanel — v0.10.681 (operatör: "kiosk'ta attribute'lar çıkmıyor;
 // Tempo'da span'e tıklayınca alttan çıkıyordu, o hâle getirebilir miyiz").
@@ -28,6 +29,7 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose }:
   eventRows: LogRow[];
   onClose: () => void;
 }) {
+  const lang = useLang();
   const attrGroups = useMemo(() => groupSpanAttrs(span.attributes), [span.attributes]);
   const resGroups = useMemo(() => groupResourceAttrs(span.resourceAttributes), [span.resourceAttributes]);
   const spanLogs = useMemo(
@@ -41,7 +43,7 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose }:
   const resCount = resGroups.reduce((n, g) => n + g.entries.length, 0);
 
   return (
-    <section className="kiosk-span" aria-label="Span detayı">
+    <section className="kiosk-span" aria-label={t('ui.t.spanDetails', lang)}>
       <div className="kiosk-span__head">
         <SvcBadge name={span.serviceName} />
         <span className="kiosk-span__name" title={span.name}>{displaySpanName(span)}</span>
@@ -56,7 +58,7 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose }:
             `.wf-row` içinde çizilir (tablo-dışı `content-visibility: auto`,
             sanal kipte `transform: translateY`) — ikisi de ui/Tooltip'in
             `position: fixed` kutusunu yakalar (Tooltip.tsx BİLİNEN SINIRLAR). */}
-        <IconButton aria-label="Span detayını kapat (Esc)" title="Kapat (Esc)"
+        <IconButton aria-label={t('ui.t.closeSpanDetailsEsc', lang)} title="Kapat (Esc)"
           icon={<span aria-hidden="true">×</span>} onClick={onClose} />
       </div>
       {/* Tempo'nun span başlık satırı: Service · Duration · Start Time (trace
@@ -75,12 +77,12 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose }:
       <div className="kiosk-span__cols">
         <div>
           <div className="kiosk-span__col-title">Span attributes <span className="kiosk-span__cnt">{attrCount}</span></div>
-          {attrGroups.length === 0 && <div className="kiosk-span__empty">Attribute yok.</div>}
+          {attrGroups.length === 0 && <div className="kiosk-span__empty">{t('ui.t.noAttributes', lang)}</div>}
           {attrGroups.map(g => <AttrGroup key={g.key} label={g.label} entries={g.entries} />)}
         </div>
         <div>
           <div className="kiosk-span__col-title">Resource attributes <span className="kiosk-span__cnt">{resCount}</span></div>
-          {resGroups.length === 0 && <div className="kiosk-span__empty">Resource attribute yok.</div>}
+          {resGroups.length === 0 && <div className="kiosk-span__empty">{t('ui.t.noResourceAttributes', lang)}</div>}
           {resGroups.map(g => <AttrGroup key={g.key} label={g.label} entries={g.entries} open={resourceGroupOpen(g.key)} />)}
         </div>
       </div>
@@ -98,10 +100,10 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose }:
         </div>
       )}
       <div className="ps-sec">
-        <div className="ps-sec-title">Bu span'in logları · {spanLogs.length}</div>
+        <div className="ps-sec-title">{tf('ui.f.spanLogs', lang, { c: spanLogs.length })}</div>
         {spanLogs.length > 0
           ? <LogTable logs={spanLogs} hideTraceColumn />
-          : <div className="kiosk-span__empty">Bu span'e bağlı log satırı yok (yüklü trace loglarında span_id eşleşmedi).</div>}
+          : <div className="kiosk-span__empty">{t('ui.t.noLogRowLinked', lang)}</div>}
       </div>
     </section>
   );

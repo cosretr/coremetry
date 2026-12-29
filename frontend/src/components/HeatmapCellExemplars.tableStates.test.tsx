@@ -121,7 +121,7 @@ describe('HeatmapCellExemplars — durumlar tablonun içinde (v0.10.967)', () =>
     const el = await mount(EXEMPLAR);
     expect(stateRow(el)).toBeNull();
     expect(dataRows(el)).toBe(2);
-    expect(el.textContent).toContain('temsilci (en yavaş)');
+    expect(el.textContent).toContain('representative (slowest)');
   });
 
   it('başka hücrenin okuması düştü: önceki satırlar bayat kalmaz, hata görünür', async () => {

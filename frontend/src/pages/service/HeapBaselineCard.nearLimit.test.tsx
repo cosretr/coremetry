@@ -98,7 +98,7 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
     expect(podCells(el)).toEqual(['pod-b', 'pod-d', 'pod-f', 'pod-c', 'pod-g']);
     expect(el.textContent).toContain('Sınıra en yakın 5 pod');
     expect(el.textContent).toContain('5 / 7 pod');
-    expect(el.textContent).toContain('Bu kart problem açmaz.');
+    expect(el.textContent).toContain('This card opens no problems.');
   });
 
   it('ton yalnız sınıra yaklaşan değerde (≥ %75 uyarı, ≥ %90 hata)', async () => {
@@ -115,12 +115,12 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
       verdict: { service: 'orders', status: 'critical', pod: 'pod-b', z: 5, current: 92, median: 50, mode: 'shadow', source: 'ch', at: 1700000000, wouldOpen: true, wouldP1: false, livePods: 7 },
     } as Partial<HeapBaselineResponse>);
     const el = await mount('/service?name=orders&tab=infra&rtview=summary');
-    expect(el.textContent).toContain('gölge: problem AÇILIRDI · pod-b');
+    expect(el.textContent).toContain('shadow: a problem WOULD HAVE opened · pod-b');
   });
 
   it('bağlantı varsayılan (Tüm pod\'lar) görünümü açar (rtview silinir), yabancı parametreler korunur', async () => {
     const el = await mount('/service?name=orders&tab=infra&rtview=summary');
-    const a = [...el.querySelectorAll('a')].find(x => x.textContent?.includes('bant grafiği'))!;
+    const a = [...el.querySelectorAll('a')].find(x => x.textContent?.includes('band chart'))!;
     expect(a.getAttribute('href')).toBe('/service?name=orders&tab=infra');
   });
 
