@@ -705,7 +705,7 @@ export function TraceWaterfall({
     if (idx < 0 || idx >= rows.length) return;
     if (virtual) { virtualizer.scrollToIndex(idx, { align: 'center' }); return; }
     const id = rows[idx].span.spanId;
-    requestAnimationFrame(() => document.querySelector(`[data-span-id="${id}"]`)?.scrollIntoView({ block: 'center' }));
+    requestAnimationFrame(() => document.querySelector(`[data-span-id="${id}"]`)?.scrollIntoView?.({ block: 'center' }));
   };
   // Derin bağlantı: bir kez, satırlar gelince.
   const revealedRef = useRef<string | null>(null);

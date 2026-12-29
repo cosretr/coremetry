@@ -1,9 +1,8 @@
-import { Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { Sidebar } from './Sidebar';
 import { AnnouncementBanner } from './AnnouncementBanner';
 import { ShortcutsHelp } from './ShortcutsHelp';
-import { TourProvider } from '@/features/tour'; // v0.10.1334 — rehberli tur
 import { CommandPalette } from './CommandPalette';
 import { CopilotChatGate } from './CopilotChatGate'; // v0.10.1599 — sohbet tembel yüklenir
 import { GlobalShortcuts } from './GlobalShortcuts';
@@ -24,6 +23,9 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { routeIdentity } from '@/lib/routeIdentity';
 import { useScrollMemory } from '@/lib/returnMemory';
 import { RouteFallback } from './coremetry/RouteFallback';
+
+// Rehberli tur açılış paketinde taşınmaz.
+const TourProvider = lazy(() => import('@/features/tour/TourProvider').then(m => ({ default: m.TourProvider })));
 
 // ALWAYS_ALLOWED — routes the custom-role guard NEVER blocks, even
 // when the user has a restrictive role. Profile/Login/PublicStatus
@@ -282,7 +284,7 @@ export function AppShell() {
       <ShortcutsHelp />
       {/* v0.10.1334 — rehberli tur (features/tour): yalnız bu tam-kromlu
           dalda; kiosk-/cosre-çıplak dallar ve public sayfalar çizmez. */}
-      <TourProvider />
+      <Suspense fallback={null}><TourProvider /></Suspense>
       {/* CommandPalette (v0.5.162) — global Cmd-K / Ctrl-K
           spotlight. Self-contained: owns its hotkey binding +
           modal render; mounting here keeps it available on every

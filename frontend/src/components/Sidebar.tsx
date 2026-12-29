@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { navHref } from '@/lib/navHref';
 import { useAuth } from './AuthProvider';
-import { ChangePasswordModal } from './ChangePasswordModal';
 import { applyTheme, currentTheme, SCHEME_LABEL, SYSTEM_PREF, THEME_LABEL, themeGroups, themePref } from '@/lib/theme';
 import { MenuItem } from '@/components/ui/Menu';
 import { IconButton } from '@/components/ui/IconButton';
@@ -27,6 +26,7 @@ import { requestTourRestart } from '@/features/tour/restart'; // v0.10.1334
 
 // v0.10.1736 — "Kim çevrimiçi" listesi tembel: kabuk coremetry/overlay'i
 // statik import edemez (eslint kabuk bloğu; Radix ilk yüke binerdi).
+const ChangePasswordModal = lazy(() => import('./ChangePasswordModal').then(m => ({ default: m.ChangePasswordModal })));
 const OnlineUsersSheet = lazy(() => import('./coremetry/OnlineUsersSheet'));
 
 // adminOnly entries are hidden from non-admin users in the
@@ -624,7 +624,7 @@ export function Sidebar() {
         )}
 
         {showChangePw && (
-          <ChangePasswordModal onClose={() => setShowChangePw(false)} />
+          <Suspense fallback={null}><ChangePasswordModal onClose={() => setShowChangePw(false)} /></Suspense>
         )}
         {onlineOpen && user && (
           <Suspense fallback={null}>

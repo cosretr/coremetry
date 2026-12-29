@@ -527,7 +527,7 @@ function TraceDetailInner() {
     // rAF: the waterfall rows render in this same commit — scroll after paint.
     // On ?tab=logs the waterfall isn't mounted and the selector finds nothing.
     requestAnimationFrame(() => {
-      document.querySelector('.wf-sel')?.scrollIntoView({ block: 'center' });
+      document.querySelector('.wf-sel')?.scrollIntoView?.({ block: 'center' });
     });
   }, [spans]);
 
