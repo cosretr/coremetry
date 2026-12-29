@@ -2,7 +2,8 @@ package chstore
 
 // server_logs_settings.go — sunucu logları anahtarı (spec §4).
 //
-// system_settings `ingest.server_logs`: {"enabled":false}. Blob yoksa KAPALI.
+// system_settings `ingest.server_logs`: {"enabled":false}. Blob yoksa AÇIK (operatör
+// 2026-12-29); kayıtlı seçim korunur. Tablo hazır değilse loglar `logs`'a gider.
 // Şablon ingest_sampling_settings.go: boot'ta yükleme + 30 sn'lik cfgRefresh,
 // pod-yerel atomik; ingest podları admin PUT'unu en geç 30 sn'de öğrenir.
 //
@@ -89,9 +90,9 @@ func markServerLogsTableMissing(now time.Time) {
 	}
 }
 
-// parseServerLogs — SAF: boş blob = kapalı, bozuk blob = ok false.
+// parseServerLogs — SAF: boş blob = açık, bozuk blob = ok false.
 func parseServerLogs(raw []byte) (ServerLogsSettings, bool) {
-	var c ServerLogsSettings
+	c := ServerLogsSettings{Enabled: true}
 	if len(raw) == 0 {
 		return c, true
 	}

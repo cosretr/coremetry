@@ -19092,7 +19092,7 @@ yeniden başlamamış havuzda korumayı bırakır ve adını yazar. Belge: `docs
 yerel OTLP alıcısına gelen uygulama loglarını birlikte açar; ölçüm ve trace etkilenmez. Coremetry'den açıkça seçilen kanal listesi
 yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:** önceki sürümlerde olay günlükleri açıktı.
 
-## 2026-12-25 — Sunucu logları ayrı ClickHouse tablosunda (`server_logs`), varsayılan kapalı
+## 2026-12-25 — Sunucu logları ayrı ClickHouse tablosunda (`server_logs`), varsayılan kapalı (2026-12-29'da açık oldu)
 
 **Karar (operatör, 2026-12-25):** Windows ajanının log hattından gelen her şey (olay günlükleri + uygulama logları), anahtar açıkken
 `logs` yerine ayrı `server_logs` tablosuna yazılır. Saklama 3 gün, kendi anahtarıyla (`retention.server_logs`). Sunucu başına tavan yok.
@@ -19506,8 +19506,8 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   `docs/agent/windows-agent-kurulum.md`; ajan ile `internal/winevents` aynı listeyi taşır (`TestAgentSendsTheSame`).
 - Merkezi Collector log kabul etmiyorsa ajan sağlıklı kalır, metrik ve trace sürer; durumu `check` ve bileşen satırı söyler. Olay
   o sürede kaybolur, bekletilmez.
-- Sunucu: yeni tablo ve kolon yok, `server_logs` okunur; **Sunucu logları anahtarının varsayılanı kapalı kaldı**, açılmadan olay
-  görünmez ve Problem açılmaz. Uç `GET /api/hosts/events`.
+- Sunucu: yeni tablo ve kolon yok, `server_logs` okunur; **Sunucu logları anahtarı varsayılan açık** (operatör: "Default açık olsun";
+  2026-12-25 kararının varsayılanı değişti). Kayıtlı "kapalı" korunur; kapalıyken olay görünmez ve Problem açılmaz. Uç `GET /api/hosts/events`.
 - 1000 ve 1026 yalnız "w3wp.exe" der. Havuza ancak aynı sunucuda aynı süreç kimlikli WAS olayı ya da metindeki havuz adıyla bağlanır;
   yoksa "sunucudaki olay" kalır. Zamanın yakın olması kanıt sayılmadı.
 - **Problem `iis-pool`**, bildirimsiz: havuz kapandı ve geri gelmedi, ya da 15 dakikada 3 süreç kaybı. Tek çökme Problem değildir: IIS

@@ -1,13 +1,13 @@
 # Sunucu loglarını Coremetry'de ayrı tabloda tutmak
 
-Coremetry Windows ajanının gönderdiği loglar (önemli Windows olayları, istenirse olay günlüklerinin tamamı ve uygulama logları) istenirse ClickHouse'ta
-ayrı bir tabloya (`server_logs`) yazılır ve sunucu sayfasında oradan okunur. **Varsayılan kapalıdır.** Kayıtlar 3 gün saklanır.
+Coremetry Windows ajanının gönderdiği loglar (önemli Windows olayları, istenirse olay günlüklerinin tamamı ve uygulama logları) ClickHouse'ta
+ayrı bir tabloya (`server_logs`) yazılır ve sunucu sayfasında oradan okunur. **Varsayılan açıktır** (v1.0.8); daha önce kapatıldıysa kapalı kalır. Kayıtlar 3 gün saklanır.
 
 Loglar sayfası (`/logs`) bu özellikle değişmez: ana log deposunu okumaya devam eder. Aşağıdaki adlar ve adresler örnektir.
 
 ## Adımlar (sırayla)
 
-Sıra önemlidir: anahtar ajanlardan önce açılırsa ilk kayıtlar da doğru tabloya düşer. Eski kayıtlar sonradan taşınmaz.
+Sıra önemlidir: Collector hattı ajanlardan önce hazır olmazsa o sırada çıkan olaylar kaybolur. Eski kayıtlar sonradan taşınmaz.
 
 ### 1. Coremetry'yi güncelleyin
 
@@ -54,12 +54,13 @@ service:
 
 `filter` işlemcisi `otelcol-contrib` dağıtımındadır. `receivers`, `memory_limiter` ve `batch` adlarını kendi dosyanızdakilerle eşleyin.
 
-### 3. Coremetry'de anahtarı açın
+### 3. Coremetry'de anahtara bakın
 
-Settings → Agents → **Sunucu logları** → "Sunucu loglarını ayrı tabloda tut" (yalnız yönetici; denetim kaydına yazılır). Bütün podlar en geç
-30 saniyede uygular. Tablo bütün ClickHouse sunucularında yoksa anahtar açılmaz ve hiçbir şey değişmez.
+Settings → Agents → **Sunucu logları** → "Sunucu loglarını ayrı tabloda tut" açık gelir. Kapatıp açmak yalnız yöneticinindir, denetim kaydına
+yazılır; bütün podlar en geç 30 saniyede uygular. Kart tablonun bütün ClickHouse sunucularında olduğunu söylemeli: eksikse loglar ana depoyla
+aynı yoldan gider, olay listesi boş kalır.
 
-Ana log deponuz **ClickHouse** ise (Elasticsearch değilse): bu andan sonra sunucu logları Loglar sayfasında, trace'in Loglar sekmesinde ve log
+Ana log deponuz **ClickHouse** ise (Elasticsearch değilse): anahtar açıkken sunucu logları Loglar sayfasında, trace'in Loglar sekmesinde ve log
 desenlerinde görünmez. Ana depo Elasticsearch ise bu yüzeyler etkilenmez.
 
 ### 4. Ajanı güncelleyin
