@@ -202,7 +202,7 @@
   height: 32px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
   color: var(--text); font-size: 12.5px; box-shadow: none;
 }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls [data-lp-slot="filters"] > button { padding: 0 12px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="filters"] > button, [data-lp-slot="filters"] > [data-clearable] > button[aria-haspopup]) { padding: 0 12px; }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is(.fb-slot, .fb-chip) { height: 32px; padding: 0; border-radius: var(--field-r); font-size: 12.5px; }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot button { padding: 0 12px; font-size: 12.5px; }
 /* Adın kuyruğu en az Nch yer tutuyordu; dil adı isme sabit aralıkla dursun. */

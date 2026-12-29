@@ -39,10 +39,13 @@ describe('ClearableField', () => {
     expect(host.querySelector('button')).toBeNull();
     expect(document.activeElement).toBe(host.querySelector('select'));
   });
-  // Stil sözleşmesi: sadeShell.css bu iki kancayı okur (sadeShell.pin).
-  it('stil kancaları: data-clearable, icon-xs ×', () => {
+  // Stil sözleşmesi: sadeShell.css bu iki kancayı okur (sadeShell.pin); vurgu rengi kapta çözülür,
+  // ikincil düğmenin saydam --accent-bg'si onu ezmez; telefonda alan satırı doldurur.
+  it('stil kancaları: data-clearable, icon-xs ×, kaptaki vurgu rengi, telefonda tam genişlik', () => {
     const { host } = mount('odeme');
     const box = host.querySelector('[data-clearable]')!;
     expect(box.querySelector(':scope > button')!.getAttribute('data-size')).toBe('icon-xs');
+    expect(box.className).toContain('[--set-bg:var(--accent-bg)]');
+    expect(box.className).toContain('max-sm:[&>:first-child]:w-full');
   });
 });

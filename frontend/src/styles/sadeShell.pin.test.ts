@@ -48,6 +48,9 @@ describe('ClearableField', () => {
   it('× simge düğmesi alan kutusu kuralından dışarıda, özgüllük değişmeden (:where)', () => {
     expect(css).toMatch(/button:not\([^{]*:where\(\[data-clearable\] > \[data-size="icon-xs"\]\)[^{]*\{\s*height: 32px;/);
   });
+  it('sarılı düğme de 12 px iç boşluk alır', () => {
+    expect(css).toMatch(/:is\(\[data-lp-slot="filters"\] > button, \[data-lp-slot="filters"\] > \[data-clearable\] > button\[aria-haspopup\]\) \{ padding: 0 12px; \}/);
+  });
 });
 
 describe('açılış', () => {
