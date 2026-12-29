@@ -74,7 +74,7 @@ export function normalizeExpr(expr: string, notes: string[]): string {
   ];
   for (const [re, rep] of builtins) {
     if (re.test(out)) {
-      notes.push(tf('ui.g.theDashboardUsesAFixed', currentLang(), { a: re.source.split('|')[0].replace('\\', ''), b: rep }));
+      notes.push(tf('ui.g.theDashboardUsesAFixed', currentLang(), { a: re.source.split('|')[0].replace(/\\/g, ''), b: rep }));
       out = out.replace(re, rep);
     }
   }
