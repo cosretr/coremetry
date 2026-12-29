@@ -13186,6 +13186,8 @@ export interface EntityDetailResponse {
   containers?: EntityRecord[];
   /** v0.10.1420 — istenen wl: kimliği birebir yoktu; aynı cluster/namespace/ad'ın envanter kaydına düşüldü (entity.id çözülen kimlik). */
   resolvedFrom?: string;
+  /** Node envanterde yok; kayıt yalnız canlı metrikten (ömür bilgisi yok). */
+  liveOnly?: boolean;
   /** host: host → servis ilişkisi (entity modeli; entity_hosts.go). */
   services?: string[];
   /** host: canlı blob'da görüldü mü / kalıcı satır var mı. */

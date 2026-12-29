@@ -378,6 +378,8 @@ export const TR: Record<string, string> = {
   'entityD.disabled': 'Entity katmanı kapalı.',
   'entityD.disabledHint': 'Settings → K8s entity katmanı\'ndan açılır; bu sayfa o kayıtları gösterir.',
   'entityD.notFound': 'Kayıt bulunamadı.',
+  'entityD.readErr': 'Kayıt okunamadı.',
+  'entityD.liveOnly': 'Envanterde kaydı yok, bilgiler canlı metrikten',
   'entityD.searchServices': 'Servislerde ara: {name}',
   'entityD.workloadChanges': 'Bu workload\'un değişiklikleri',
   'entityD.col.pods': 'Pod',

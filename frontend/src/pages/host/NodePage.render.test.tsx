@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClusterNodeRow, EntityDetailResponse, EntityServicesResponse, NodeDisk, NodeTopPods } from '@/lib/types';
 
 const m = vi.hoisted(() => ({
-  row: null as unknown, disk: null as unknown, top: null as unknown, problems: null as unknown, diskArgs: [] as unknown[], trendArgs: [] as unknown[],
+  row: null as unknown, disk: null as unknown, top: null as unknown, problems: null as unknown, ent: null as unknown, diskArgs: [] as unknown[], trendArgs: [] as unknown[],
   charts: [] as { unit?: string; lines?: string[] }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -20,7 +20,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...(mod.api as Record<string, unknown>),
       entitySettings: async () => ({ enabled: true }),
-      entity: async () => ENT,
+      entity: async () => { if (m.ent instanceof Error) throw m.ent; return m.ent ?? ENT; },
       entityServices: async () => SVC,
       entityLatency: async () => ({ entity: ENT.entity.id, cluster: 'kume-a', latency: { entrySpans: 100, errors: 1, p50Ms: 5, p95Ms: 30, p99Ms: 80 } }),
       clusterNodes: async () => (m.row ? { cluster: 'kume-a', nodes: [m.row], count: 1 } : fail()),
@@ -163,5 +163,25 @@ describe('node page', () => {
     expect(el.textContent).toContain('Root disk could not be read');
     expect(id('host-chart-node-cpu')).toBeTruthy();
     expect(el.textContent).toContain('Services on this node');
+  });
+
+  // Operatör 2026-12-29: listedeki node'un sayfası "Record not found" diyordu (envanterde satırı yok).
+  it('envanterde olmayan node canlı metrikle açılır ve bunu yazar', async () => {
+    m.ent = { ...ENT, liveOnly: true };
+    const el = await mount();
+    expect(el.textContent).toContain('Not in the inventory; details come from live metrics');
+    expect(el.querySelector('[data-testid="node-tiles"]')).not.toBeNull();
+    m.ent = null;
+  });
+
+  it.each([
+    ['HTTP 404: {"error":"not found"}', 'Record not found.', 'Could not read'],
+    ['HTTP 502: {"error":"timeout"}', 'Could not read the record.', 'not found'],
+  ])('%s → doğru cümle', async (msg, want, not) => {
+    m.ent = new Error(msg);
+    const el = await mount();
+    expect(el.textContent).toContain(want);
+    expect(el.textContent).not.toContain(not);
+    m.ent = null;
   });
 });

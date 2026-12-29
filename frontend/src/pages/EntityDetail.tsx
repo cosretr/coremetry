@@ -80,8 +80,9 @@ function GenericEntityDetail({ id, at }: { id: string; at: number }) {
         {!!id && enabled && (entQ.isPending
           ? <Spinner />
           : (entQ.error || !entQ.data)
-            ? <Empty icon="—" title={t('entityD.notFound', lang)}>
+            ? <Empty icon="—" title={t(!entQ.error || isNotFound(entQ.error) ? 'entityD.notFound' : 'entityD.readErr', lang)}>
                 <span className="mono">{id}</span>
+                {entQ.error && !isNotFound(entQ.error) && <div>{String(entQ.error.message)}</div>}
                 <EntityNotFoundLinks id={id} />
               </Empty>
             : <Body data={entQ.data} svc={svcQ.data} svcError={svcQ.error ? String(svcQ.error) : undefined} at={at} pageRange={range} from={from} to={to} onZoom={handleZoom} onZoomReset={handleZoomReset} />)}
@@ -89,6 +90,9 @@ function GenericEntityDetail({ id, at }: { id: string; at: number }) {
     </>
   );
 }
+
+// "Kayıt yok" (404) ile "okunamadı" (5xx, zaman aşımı) ayrı söylenir.
+const isNotFound = (e: Error) => /^HTTP 404\b/.test(e.message);
 
 // v0.10.1420 (operatör: "Deployment Workload basınca service'e girsin, şu an
 // bulamıyor") — envanterde olmayan bir iş yükü kimliği çıkmaz sokak değil:
@@ -219,7 +223,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
       </Row>
       <Row gap={2} wrap>
         <span className="field-hint">
-          {live === 'gone'
+          {data.liveOnly ? t('entityD.liveOnly', lang) : live === 'gone'
             ? tf('entityD.lifeGone', lang, { seen: fmtDateTime(new Date(entity.lastSeen)), from: fmtDateTime(new Date(entity.validFrom)), to: entity.validTo ? fmtDateTime(new Date(entity.validTo)) : '—' })
             : tf('entityD.lifeLive', lang, { from: fmtDateTime(new Date(entity.validFrom)), seen: fmtDateTime(new Date(entity.lastSeen)) })}
           {' · '}{tf('entityD.source', lang, { source: entity.source })}{entity.uid ? ` · uid ${entity.uid}` : ''}
