@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  instrumentationYaml, parseCollector, parseWorkloadId, patchCommand, podTemplateFragment, resolveTarget, shellQuote,
+  findCoverageRow, instrumentationYaml, parseCollector, parseWorkloadId, patchCommand, podTemplateFragment, resolveTarget, shellQuote,
   undoCommand, yamlFragment, type InstrumentKind, type InstrumentLang,
 } from './instrumentGuide';
 
@@ -63,6 +63,20 @@ describe('instrumentGuide', () => {
     expect(resolveTarget('Rollout', 'web')).toEqual({ mode: 'manual', name: 'web' });
     expect(podTemplateFragment('web', 'python')).toBe(
       `metadata:\n  annotations:\n    instrumentation.opentelemetry.io/inject-python: "${REF}"\n    ${SVC}: "web"`);
+  });
+
+  it('DeploymentConfig: yeni sürüm açılınca aynı iş yükünün satırı bulunur', () => {
+    const r = (name: string, over: Partial<{ kind: string; namespace: string; clusterId: string }> = {}) => {
+      const x = { clusterId: 'c-1', namespace: 'shop', kind: 'ReplicationController', ...over };
+      return { ...x, name, id: `wl:${x.clusterId}/${x.namespace}/${x.kind}/${name}` };
+    };
+    const id = r('web-12').id;
+    const others = [r('web-api-99'), r('web-99', { namespace: 'ops' }), r('web-99', { clusterId: 'c-2' }), r('web-99', { kind: 'Deployment' })];
+    expect(findCoverageRow([...others, r('web-13')], id)?.name).toBe('web-13');
+    expect(findCoverageRow([r('web-9'), r('web-12'), r('web-10')], id)?.name).toBe('web-12');
+    expect(findCoverageRow(others, id)).toBeUndefined();
+    // Sürümsüz türde yalnız tam id.
+    expect(findCoverageRow([r('web-13', { kind: 'Deployment' })], r('web-12', { kind: 'Deployment' }).id)).toBeUndefined();
   });
 
   it('iş yükü id biçimi', () => {

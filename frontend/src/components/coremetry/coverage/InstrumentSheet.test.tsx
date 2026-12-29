@@ -9,12 +9,17 @@ import { TR } from '@/lib/i18n.tr';
 import { EN } from '@/lib/i18n.en';
 import { InstrumentSheet, type InstrumentSheetProps } from './InstrumentSheet';
 
-const state = vi.hoisted(() => ({ row: null as unknown, lang: 'tr' as 'tr' | 'en' }));
+const state = vi.hoisted(() => ({ row: null as unknown, lang: 'tr' as 'tr' | 'en', query: null as unknown, failed: false }));
+const recheck = vi.hoisted(() => vi.fn());
 const copy = vi.hoisted(() => vi.fn(async (_s: string) => true));
 vi.mock('@/lib/clipboard', () => ({ copyToClipboard: copy }));
 vi.mock('@/lib/i18n', async orig => ({ ...await orig<typeof import('@/lib/i18n')>(), useLang: () => state.lang }));
 vi.mock('@/lib/queries', () => ({
-  useCoverageWorkloads: () => ({ data: { items: state.row ? [state.row] : [] }, isPending: false, isError: false, isFetching: false, refetch: vi.fn() }),
+  useCoverageWorkloads: (p: unknown) => {
+    state.query = p;
+    return { data: { items: state.row ? [state.row] : [] }, isPending: false, isError: false, isFetching: false };
+  },
+  useCoverageRecheck: () => ({ mutate: recheck, isPending: false, isError: state.failed }),
 }));
 
 const ID = 'wl:c-1/shop/Deployment/web';
@@ -26,14 +31,14 @@ const row = (over: Partial<CoverageWorkload> = {}): CoverageWorkload => ({
 let host: HTMLDivElement; let root: Root;
 beforeEach(() => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  state.lang = 'tr'; state.row = row(); copy.mockClear();
+  state.lang = 'tr'; state.row = row(); state.failed = false; copy.mockClear(); recheck.mockClear();
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 function show(over: Partial<InstrumentSheetProps> = {}) {
   act(() => root.render(
-    <MemoryRouter><InstrumentSheet id={ID} appLang="" onAppLang={() => {}} onClose={() => {}}
+    <MemoryRouter><InstrumentSheet id={ID} appLang="" onAppLang={() => {}} onClose={() => {}} sourcesState="ready" onRetrySources={() => {}}
       sources={[{ clusterId: 'c-1', cluster: 'edge', spanCluster: 'edge-spans', state: 'ok', workloads: 1, derived: 0, derivedRatio: 0 }]} {...over} /></MemoryRouter>));
   return document.body.textContent ?? '';
 }
@@ -75,6 +80,64 @@ describe('InstrumentSheet', () => {
     expect(show()).toContain(t('coverage.how.st.arrived', 'tr'));
     state.row = row({ signals: { trace: 'unknown', metric: 'unknown', log: 'unknown' } });
     expect(show()).toContain(t('coverage.how.st.unknown', 'tr'));
+  });
+
+  it('metriği gelen satır: zaten izleniyor olabilir uyarısı', () => {
+    expect(show()).toContain(t('coverage.how.already', 'tr'));
+    expect(show()).not.toContain(t('coverage.how.maybeOtel', 'tr'));
+    state.row = row({ signals: { trace: 'no', metric: 'yes', log: 'unknown' } });
+    expect(show()).toContain(t('coverage.how.maybeOtel', 'tr'));
+    state.row = row({ signals: { trace: 'yes', metric: 'yes', log: 'unknown' } });
+    const txt = show();
+    expect(txt).not.toContain(t('coverage.how.maybeOtel', 'tr'));
+    expect(txt).not.toContain(t('coverage.how.already', 'tr'));
+  });
+
+  it('DeploymentConfig: web-12 paneli web-13 satırını ve geri almayı gösterir', () => {
+    const id = 'wl:c-1/shop/ReplicationController/web-12';
+    state.row = row({ id: id.replace('-12', '-13'), kind: 'ReplicationController', name: 'web-13', signals: { trace: 'yes', metric: 'no', log: 'unknown' } });
+    const txt = show({ id, appLang: 'java' });
+    expect(state.query).toMatchObject({ q: 'web', cluster: 'c-1', namespace: 'shop' });
+    expect(txt).toContain(t('coverage.how.st.arrived', 'tr'));
+    expect(txt).toContain(t('coverage.how.undoLabel', 'tr'));
+    expect(txt).toContain('oc patch deploymentconfig web -n shop');
+  });
+
+  it('kaynak özeti yüklenirken yanlış uyarı ve eksik metin yok; hatada yeniden dene', () => {
+    const missing = t('coverage.how.clusterMissing', 'tr');
+    const yaml = () => document.querySelector(`pre[aria-label="${t('coverage.how.crLabel', 'tr')}"]`);
+    expect(show({ sources: [], sourcesState: 'loading' })).not.toContain(missing);
+    expect(yaml()).toBeNull();
+    const onRetrySources = vi.fn();
+    const txt = show({ sources: [], sourcesState: 'error', onRetrySources });
+    expect(txt).toContain(t('coverage.how.clusterErr', 'tr'));
+    expect(txt).not.toContain(missing);
+    act(() => [...document.querySelectorAll('button')].find(b => b.textContent === t('coverage.how.retry', 'tr'))!.click());
+    expect(onRetrySources).toHaveBeenCalledOnce();
+    expect(show({ sources: [], sourcesState: 'ready' })).toContain(missing);
+    expect(yaml()?.textContent).toContain('<CLUSTER-ADI>');
+  });
+
+  it('https Collector: sertifika notu', () => {
+    const tls = t('coverage.how.tls', 'tr');
+    expect(show()).not.toContain(tls);
+    const input = document.querySelector('input')!;
+    const type = (v: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    type('https://otel.example.internal');
+    expect(document.body.textContent).toContain(tls);
+    type('otel.example.internal');
+    expect(document.body.textContent).not.toContain(tls);
+  });
+
+  it('yeniden denetle taze okur, başarısızsa söyler', () => {
+    show();
+    act(() => [...document.querySelectorAll('button')].find(b => b.textContent === t('coverage.how.check', 'tr'))!.click());
+    expect(recheck).toHaveBeenCalledOnce();
+    state.failed = true;
+    expect(show()).toContain(t('coverage.err', 'tr'));
   });
 
   it('okumada olmayan iş yükü açıkça söylenir', () => {

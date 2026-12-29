@@ -15,7 +15,12 @@ dönemi). Hiçbir adım bu depoda gerçek bir cluster'da denenmedi.
 3. Paneldeki `Instrumentation` kaynağını Collector adresini doldurarak uygulayın. Kaynak uygulama pod'larından **önce**
    hazır olmalı; yoksa pod izlenmeden açılır. Doğrulandı.
 4. Paneldeki komutu tek bir test iş yükünde çalıştırın. **Uygulama yeniden başlar.** CronJob'da bir sonraki çalışma beklenir.
-5. Haritada iz görünmesini bekleyin; kapsama sunucuda 5 dakikada bir yenilenir.
+5. Panelde **Yeniden denetle**'ye basın. İlk izin panele yansıması birkaç dakika sürebilir. Liste önbellekten okunur,
+   orada görünmesi 10 dakikayı aşabilir.
+
+**Önce denetleyin:** uygulama zaten OpenTelemetry ile izleniyorsa komutu çalıştırmayın, ikinci bir izleme eklenir. Haritadaki
+"iz yok", bu iş yüküne *bağlanan* iz olmadığı anlamına gelir; span'lerde `k8s.pod.name`, `k8s.namespace.name` ya da
+`k8s.cluster.name` eksik veya farklıysa iz gönderen uygulama da böyle görünür. Metrik sütununda ✓ varsa olasılık yüksektir.
 
 İzleme gelmezse: `kubectl get events -n <namespace>` çıktısında `opentelemetry-auto-instrumentation` ile başlayan init
 container'ı, `kubectl describe otelinst -n opentelemetry` ile kaynağı denetleyin.
@@ -30,6 +35,7 @@ container'ı, `kubectl describe otelinst -n opentelemetry` ile kaynağı denetle
 | Operatör `k8s.cluster.name` yazmaz. Kaynaktaki değer, Settings → Remote clusters kaydının span cluster değeriyle aynı olmalı; panel bu değeri doldurur | Doğrulandı |
 | Operatör DeploymentConfig'i tanımaz, servis adı pod adına düşer. Panel bu yüzden `resource.opentelemetry.io/service.name` işaretini de ekler | Doğrulandı (kaynak kod) |
 | Örnek kaynak `OTEL_LOGS_EXPORTER=none` içerir: loglar başka yoldan toplanıyorsa iki kez gelmesin. Log da isteniyorsa silin | Varsayılanın `otlp` olduğu doğrulandı |
+| Collector `https://` ile yazılır ve sertifikası iç bir CA'dan gelirse `spec.exporter.tls` (`configMapName`, `ca_file`) gerekir; ConfigMap her uygulamanın namespace'inde olmalı | Alan adları doğrulandı (kaynak kod), cluster'da denenmedi |
 | Birden çok container'da yalnız ilki izlenir; `instrumentation.opentelemetry.io/container-names` ile değişir | Doğrulandı |
 | Uygulama zaten `JAVA_TOOL_OPTIONS`, `NODE_OPTIONS` ya da `DOTNET_STARTUP_HOOKS` kullanıyorsa ekleme atlanabilir | Koşulları doğrulanmadı |
 | Kapsama haritası Job ve CronJob satırlarını göstermez | Coremetry'nin bugünkü davranışı |

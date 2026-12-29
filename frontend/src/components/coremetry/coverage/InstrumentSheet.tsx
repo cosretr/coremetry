@@ -14,10 +14,10 @@ import { copyToClipboard } from '@/lib/clipboard';
 import { entityHref } from '@/lib/entityHref';
 import { tsCompact } from '@/lib/format/time';
 import { t, tf, useLang } from '@/lib/i18n';
-import { useCoverageWorkloads } from '@/lib/queries';
-import type { CoverageSource, CoverageWorkload } from '@/lib/types';
+import { useCoverageRecheck, useCoverageWorkloads } from '@/lib/queries';
+import type { CoverageSource, CoverageWorkload, CoverageWorkloadQuery } from '@/lib/types';
 import {
-  INSTRUMENT_KINDS, INSTRUMENTATION_NAMESPACE, instrumentationYaml, parseCollector, parseWorkloadId, patchCommand,
+  findCoverageRow, INSTRUMENT_KINDS, INSTRUMENTATION_NAMESPACE, instrumentationYaml, parseCollector, parseWorkloadId, patchCommand,
   podTemplateFragment, resolveTarget, undoCommand, yamlFragment, type InstrumentKind, type InstrumentLang,
 } from './instrumentGuide';
 
@@ -68,44 +68,53 @@ export interface InstrumentSheetProps {
   appLang: '' | InstrumentLang;
   onAppLang: (v: InstrumentLang) => void;
   sources: readonly CoverageSource[];
+  /** Kaynak özeti: yüklenirken ya da okunamazken "ad yok" denmez. */
+  sourcesState: 'loading' | 'error' | 'ready';
+  onRetrySources: () => void;
   onClose: () => void;
 }
 
-export function InstrumentSheet({ id, appLang, onAppLang, sources, onClose }: InstrumentSheetProps) {
+export function InstrumentSheet({ id, appLang, onAppLang, sources, sourcesState, onRetrySources, onClose }: InstrumentSheetProps) {
   const lang = useLang();
   const ref = parseWorkloadId(id);
-  const q = useCoverageWorkloads({
-    cluster: ref?.clusterId, namespace: ref?.namespace, q: ref?.name.slice(0, 128), includeSystem: '1', offset: 0, limit: 200,
-  }, ref !== null);
-  const row = q.data?.items.find(r => r.id === id);
+  // DeploymentConfig'te sürüm değişir; arama sürümsüz adla yapılır.
+  const name = ref ? resolveTarget(ref.kind, ref.name).name : '';
+  const query: CoverageWorkloadQuery = {
+    cluster: ref?.clusterId, namespace: ref?.namespace, q: name.slice(0, 128), includeSystem: '1', offset: 0, limit: 200,
+  };
+  const q = useCoverageWorkloads(query, ref !== null);
+  const recheck = useCoverageRecheck(query);
+  const check = () => recheck.mutate();
+  const row = findCoverageRow(q.data?.items ?? [], id);
   const src = sources.find(s => s.clusterId === ref?.clusterId);
 
   let body: ReactNode = <Empty icon="◇" title={t('coverage.how.notFound', lang)} />;
   if (row) {
     body = (
-      <Guide key={row.id} row={row} spanCluster={src?.spanCluster} appLang={appLang} onAppLang={onAppLang}
-        checking={q.isFetching} onCheck={() => { void q.refetch(); }} />
+      <Guide key={id} row={row} spanCluster={src?.spanCluster} sourcesState={sourcesState} onRetrySources={onRetrySources}
+        appLang={appLang} onAppLang={onAppLang} checking={q.isFetching || recheck.isPending} checkFailed={recheck.isError} onCheck={check} />
     );
   } else if (q.isError) {
     body = (
       <Empty icon="◇" title={t('coverage.err', lang)}>
-        <Button variant="outline" size="sm" onClick={() => { void q.refetch(); }}>{t('coverage.how.check', lang)}</Button>
+        <Button variant="outline" size="sm" disabled={recheck.isPending} onClick={check}>{t('coverage.how.check', lang)}</Button>
       </Empty>
     );
   } else if (ref && (q.isPending || q.isPlaceholderData)) body = <Spinner />;
 
   return (
     <DetailSheet open onOpenChange={o => { if (!o) onClose(); }} width={680} ariaLabel={t('coverage.how.open', lang)}
-      title={ref ? tf('coverage.how.title', lang, { name: ref.name }) : t('coverage.how.open', lang)}
-      pageHref={ref ? entityHref({ type: 'workload', id, name: ref.name, clusterId: ref.clusterId }) : undefined}>
+      title={ref ? tf('coverage.how.title', lang, { name }) : t('coverage.how.open', lang)}
+      pageHref={ref ? entityHref({ type: 'workload', id: row?.id ?? id, name: row?.name ?? ref.name, clusterId: ref.clusterId }) : undefined}>
       {body}
     </DetailSheet>
   );
 }
 
-function Guide({ row, spanCluster, appLang, onAppLang, checking, onCheck }: {
+function Guide({ row, spanCluster, sourcesState, onRetrySources, appLang, onAppLang, checking, checkFailed, onCheck }: {
   row: CoverageWorkload; spanCluster?: string; appLang: '' | InstrumentLang; onAppLang: (v: InstrumentLang) => void;
-  checking: boolean; onCheck: () => void;
+  sourcesState: InstrumentSheetProps['sourcesState']; onRetrySources: () => void;
+  checking: boolean; checkFailed: boolean; onCheck: () => void;
 }) {
   const lang = useLang();
   const resolved = resolveTarget(row.kind, row.name);
@@ -153,7 +162,12 @@ function Guide({ row, spanCluster, appLang, onAppLang, checking, onCheck }: {
           <p className={TEXT} role="status">{status}</p>
           <Button variant="outline" size="xs" disabled={checking} onClick={onCheck}>{t('coverage.how.check', lang)}</Button>
         </div>
+        {checkFailed && <p className={`${TEXT} text-status-warn`} role="alert">{t('coverage.err', lang)}</p>}
         <p className={`${TEXT} text-(--text3)`}>{t('coverage.how.fresh', lang)}</p>
+        {trace === 'no' && row.signals.metric === 'yes' && (
+          <p className={`${TEXT} font-semibold text-status-warn`}>{t('coverage.how.maybeOtel', lang)}</p>
+        )}
+        {trace === 'no' && <p className={TEXT}>{t('coverage.how.already', lang)}</p>}
       </div>
 
       <Section title={t('coverage.how.s1', lang)}>
@@ -180,11 +194,18 @@ function Guide({ row, spanCluster, appLang, onAppLang, checking, onCheck }: {
         <Field label={t('coverage.how.addr', lang)} value={address} onChange={e => setAddress(e.target.value)} autoComplete="off"
           controlClassName="font-mono" hint={t('coverage.how.addrHint', lang)} error={badAddress ? t('coverage.how.addrBad', lang) : undefined} />
         {!collector && <p className={`${TEXT} text-status-warn`}>{t('coverage.how.addrMissing', lang)}</p>}
-        {!spanCluster && <p className={`${TEXT} text-status-warn`}>{t('coverage.how.clusterMissing', lang)}</p>}
-        <CopyBlock label={t('coverage.how.crLabel', lang)} text={instrumentationYaml({ collector, spanCluster }, {
+        {collector?.scheme === 'https' && <p className={TEXT}>{t('coverage.how.tls', lang)}</p>}
+        {!spanCluster && sourcesState === 'ready' && <p className={`${TEXT} text-status-warn`}>{t('coverage.how.clusterMissing', lang)}</p>}
+        {!spanCluster && sourcesState === 'error' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className={`${TEXT} text-status-warn`}>{t('coverage.how.clusterErr', lang)}</p>
+            <Button variant="outline" size="xs" onClick={onRetrySources}>{t('coverage.how.retry', lang)}</Button>
+          </div>
+        )}
+        {!spanCluster && sourcesState === 'loading' ? <Spinner /> : <CopyBlock label={t('coverage.how.crLabel', lang)} text={instrumentationYaml({ collector, spanCluster }, {
           collectorPlaceholder: t('coverage.how.phCollector', lang), clusterPlaceholder: t('coverage.how.phCluster', lang),
           logsComment: t('coverage.how.cLogs', lang), nodeComment: t('coverage.how.cNode', lang),
-        })} />
+        })} />}
       </Section>
 
       <Section title={t('coverage.how.s3', lang)}>

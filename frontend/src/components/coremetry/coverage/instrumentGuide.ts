@@ -51,6 +51,24 @@ export function parseWorkloadId(id: string): { clusterId: string; namespace: str
   return m ? { clusterId: m[1], namespace: m[2], kind: m[3], name: m[4] } : null;
 }
 
+/**
+ * Paneldeki iş yükünün kapsama satırı. ReplicationController'da pod şablonu
+ * değişince OpenShift yeni sürüm açar (web-12 → web-13) ve eskisi pod'suz kalıp
+ * okumadan düşer: aynı DeploymentConfig'in en yüksek sürümlü satırı alınır.
+ */
+export function findCoverageRow<R extends { id: string; clusterId: string; namespace: string; kind: string; name: string }>(
+  rows: readonly R[], id: string,
+): R | undefined {
+  const ref = parseWorkloadId(id);
+  const target = ref && resolveTarget(ref.kind, ref.name);
+  if (!ref || !target?.fromRC) return rows.find(r => r.id === id);
+  const revision = (r: R) => Number(r.name.slice(target.name.length + 1));
+  return rows
+    .filter(r => r.clusterId === ref.clusterId && r.namespace === ref.namespace && r.kind === ref.kind
+      && resolveTarget(r.kind, r.name).fromRC && resolveTarget(r.kind, r.name).name === target.name)
+    .reduce<R | undefined>((best, r) => (best && revision(best) >= revision(r) ? best : r), undefined);
+}
+
 /** POSIX kabuk sözcüğü: güvenli karakter dışında her şey tek tırnağa girer. */
 export function shellQuote(s: string): string {
   return /^[A-Za-z0-9_./][A-Za-z0-9_./-]*$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;

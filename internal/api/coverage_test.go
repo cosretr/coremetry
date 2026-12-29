@@ -91,3 +91,48 @@ func TestCoverageWorkloadsPageCap(t *testing.T) {
 		t.Fatalf("özet kodu %d", rec.Code)
 	}
 }
+
+// ?refresh=1 ortak tabanı da yeniden hesaplar; yalnız liste anahtarını
+// atlamak eski tabandan dilimlerdi ("Yeniden denetle" hiçbir şey değiştirmezdi).
+func TestCoverageRefreshRecomputesBase(t *testing.T) {
+	s := &Server{cache: &fakeCache{}, l1: newL1Cache(8), stats: newCacheStats()}
+	old, err := json.Marshal(entity.CoverageResult{
+		Workloads: []entity.WorkloadCoverage{{ID: "wl:c-1/shop/Deployment/web", ClusterID: "c-1", Namespace: "shop", Kind: "Deployment", Name: "web"}},
+		Sources:   []entity.CoverageSource{{ClusterID: "c-1", Cluster: "edge"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseKey := "coverage:base:" + coverageBaseDigest(nil)
+	total := func(q string) int {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.getCoverageWorkloads(rec, httptest.NewRequest(http.MethodGet, "/api/coverage/workloads"+q, nil))
+		var body struct {
+			Total int `json:"total"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Total
+	}
+	s.l1.set(baseKey, old, coverageTTL)
+	if n := total(""); n != 1 {
+		t.Fatalf("önbellekli taban: total %d, want 1", n)
+	}
+	if n := total("?refresh=1"); n != 0 {
+		t.Errorf("refresh=1 eski tabandan okudu: total %d, want 0", n)
+	}
+	s.l1.set(baseKey, old, coverageTTL)
+	rec := httptest.NewRecorder()
+	s.getCoverageSummary(rec, httptest.NewRequest(http.MethodGet, "/api/coverage/summary?refresh=1", nil))
+	var sum struct {
+		Sources []json.RawMessage `json:"sources"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &sum); err != nil {
+		t.Fatal(err)
+	}
+	if len(sum.Sources) != 0 {
+		t.Errorf("özet refresh=1 eski tabandan okudu: %d kaynak", len(sum.Sources))
+	}
+}
