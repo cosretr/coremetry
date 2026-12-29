@@ -261,28 +261,31 @@ type searchCodeBody struct {
 // Alanlar TOLERANSLI okunuyor: uç sürümleri arasında zarf değişebiliyor
 // ve eksik bir alan tüm aramayı düşürmemeli.
 type searchCodeResponse struct {
-	Results []struct {
-		Path       string `json:"path"`
-		Repository struct {
-			Name string `json:"name"`
-			Type string `json:"type"`
-		} `json:"repository"`
-		Project struct {
-			Name string `json:"name"`
-		} `json:"project"`
-		Versions []struct {
-			BranchName string `json:"branchName"`
-		} `json:"versions"`
-		// Matches — v0.10.1208 (search_code): içerik isabetleri. Satır /
-		// kod parçası sunucu sürümüne göre gelmeyebilir (0 / "" = yok).
-		Matches struct {
-			Content []struct {
-				CharOffset  int    `json:"charOffset"`
-				Line        int    `json:"line"`
-				CodeSnippet string `json:"codeSnippet"`
-			} `json:"content"`
-		} `json:"matches"`
-	} `json:"results"`
+	Results []searchCodeRow `json:"results"`
+}
+
+// searchCodeRow — yanıtın tek isabeti.
+type searchCodeRow struct {
+	Path       string `json:"path"`
+	Repository struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+	} `json:"repository"`
+	Project struct {
+		Name string `json:"name"`
+	} `json:"project"`
+	Versions []struct {
+		BranchName string `json:"branchName"`
+	} `json:"versions"`
+	// Matches — v0.10.1208 (search_code): içerik isabetleri. Satır /
+	// kod parçası sunucu sürümüne göre gelmeyebilir (0 / "" = yok).
+	Matches struct {
+		Content []struct {
+			CharOffset  int    `json:"charOffset"`
+			Line        int    `json:"line"`
+			CodeSnippet string `json:"codeSnippet"`
+		} `json:"content"`
+	} `json:"matches"`
 }
 
 // searchURL — {base}/{collection}/_apis/search/codesearchresults
