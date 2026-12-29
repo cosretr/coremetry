@@ -12,6 +12,7 @@ import { PickList } from './PickList';
 import { useServerSearch } from './useServerSearch';
 import { LABEL_PICK_LIMIT, labelMatch } from './labels';
 import { t, tf, useLang } from '@/lib/i18n';
+import { serverText } from '@/lib/serverText';
 
 export interface LabelNamePickProps {
   metric: string;
@@ -31,7 +32,7 @@ export function LabelNamePick({ metric, cluster, exclude, onPick, label }: Label
   const d = res.data;
   const rows = d && d.supported ? d.labels.filter(l => l.name !== '__name__' && !(exclude ?? []).includes(l.name)) : [];
   const footer = d && !d.supported
-    ? <span>{tf('mx.x.noSuggestName', lang, { reason: d.reason ?? '' })}</span>
+    ? <span>{tf('mx.x.noSuggestName', lang, { reason: serverText(d.reason, d.reasonMsg, lang) ?? '' })}</span>
     : d && d.supported
       ? <span>{t('mx.x.serverSearch', lang)}{metric ? t('mx.x.inMetric', lang) : ''} · {tf('mx.x.nLabels', lang, { n: `${rows.length}${d.hasMore ? '+' : ''}` })}{d.partial ? t('mx.x.partialDot', lang) : ''}</span>
       : null;
@@ -60,7 +61,7 @@ export function LabelValuePick({ metric, labelName, cluster, onPick, initial = '
   const d = res.data;
   const rows = d && d.supported ? d.values : [];
   const footer = d && !d.supported
-    ? <span>{tf('mx.x.noSuggestValue', lang, { reason: d.reason ?? '' })}</span>
+    ? <span>{tf('mx.x.noSuggestValue', lang, { reason: serverText(d.reason, d.reasonMsg, lang) ?? '' })}</span>
     : d && d.supported
       ? <span>{t('mx.x.valueSuggest', lang)}{metric ? t('mx.x.inMetric', lang) : ''}{tf('mx.x.lastHours', lang, { h: Math.round(d.windowSec / 3600) })} · {tf('mx.x.nValues', lang, { n: `${rows.length}${d.hasMore ? '+' : ''}` })}</span>
       : null;

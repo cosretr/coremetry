@@ -85,6 +85,7 @@ import { exploreQueryAsk, exploreSelectedSeries } from './explore/panelAsk';
 import { tf, useLang, useT } from '@/lib/i18n';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtSmart } from '@/lib/chartFmt';
+import { serverText } from '@/lib/serverText';
 
 // Explore (explore-v2 Phase 2) — the metric result mode is now the
 // multi-query builder: up to four queries A–D (span signals or catalogue
@@ -634,7 +635,7 @@ function ExploreInner({ onSelfWrite }: {
         .then(h => {
           if (!g.ok()) return;
           setHeatmap(h ? histogramResultToHeatmap(h, a.unit) : null);
-          setHeatmapNote(h?.note ?? null);
+          setHeatmapNote(serverText(h?.note, h?.meta?.noteMsg) ?? null);
           setBusy(false);
         })
         .catch(() => { if (!g.ok()) return; setHeatmap(null); setHeatmapNote(null); setBusy(false); });

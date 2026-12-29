@@ -1,4 +1,5 @@
 import { expandTraceResources } from './traceWire'; // v0.10.2546
+import { localizeErrorBody } from './serverText'; // sunucu hata metni arayüz dilinde
 import type {
   LogRow, LogsSearchSettings, LogsBusinessField, DisplayPref, // v0.10.1831 / v0.10.1832 / v0.10.1853
   NativeDetectorsView, ShellFeatures,
@@ -139,7 +140,7 @@ async function explainStream<T>(path: string, init: RequestInit, opts: ExplainSt
     onUnauthorized?.();
     throw new UnauthorizedError(await r.text().catch(() => 'unauthorized'));
   }
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${localizeErrorBody(await r.text())}`);
 
   const ct = r.headers.get('content-type') ?? '';
   if (!r.body || !ct.includes('text/event-stream')) {
@@ -246,7 +247,7 @@ async function insightStream(path: string, opts: InsightStreamOpts): Promise<Ins
     onUnauthorized?.();
     throw new UnauthorizedError(await r.text().catch(() => 'unauthorized'));
   }
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${localizeErrorBody(await r.text())}`);
 
   const ct = r.headers.get('content-type') ?? '';
   if (!r.body || !ct.includes('text/event-stream')) {
@@ -354,7 +355,7 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
       onUnauthorized?.();
       throw new UnauthorizedError(await r.text().catch(() => 'unauthorized'));
     }
-    if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${localizeErrorBody(await r.text())}`);
     // v0.10.1834 — akışlı yükleme göstergesi: Server-Timing yalnız isteyene.
     init?.onServerTiming?.(r.headers.get('Server-Timing'));
     // 204 / empty bodies → undefined
@@ -2890,7 +2891,7 @@ export const api = {
   exportConfig: async (): Promise<void> => {
     const r = await fetch(API_BASE + `/api/admin/config/export`, { credentials: 'include' });
     if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
-    if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${localizeErrorBody(await r.text())}`);
     const blob = await r.blob();
     // Server sends a dated filename via Content-Disposition; the
     // browser fetch API surfaces the header so we honour it.
@@ -5316,7 +5317,7 @@ function downloadEvalset(path: string): Promise<void> {
 async function downloadFile(path: string, fallbackName: string, onHeaders?: (h: Headers, fileName: string) => void, init?: RequestInit): Promise<void> {
   const r = await fetch(API_BASE + path, { ...init, credentials: 'include' });
   if (r.status === 401) { onUnauthorized?.(); throw new UnauthorizedError(); }
-  if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${localizeErrorBody(await r.text())}`);
   const blob = await r.blob();
   let fname = fallbackName;
   const m = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '');

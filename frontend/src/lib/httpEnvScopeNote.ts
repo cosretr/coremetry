@@ -14,6 +14,7 @@
 // Sessizce düşen süzgeç yok: uygulanmayan her hâlde "TÜM ortamları kapsıyor".
 import type { HttpEnvScope, HttpEnvTerm } from './types';
 import { currentLang, t, tf, type Lang } from './i18n'; // v0.10.2305 — bant metni isteğe bağlı lang (varsayılan 'tr')
+import { serverText } from './serverText';
 
 export type HttpEnvScopeState = 'off' | 'pending' | 'applied' | 'unresolved' | 'error';
 
@@ -35,7 +36,7 @@ export function httpEnvScopeView(
   if (q.error) return { state: 'error', reason: q.error.message };
   const sc = q.data;
   if (!sc) return { state: 'pending' };
-  if (sc.failed) return { state: 'error', scope: sc, reason: sc.reason || t('ui.g.readingTheLabelsFailed', currentLang()) };
+  if (sc.failed) return { state: 'error', scope: sc, reason: serverText(sc.reason, sc.reasonMsg) || t('ui.g.readingTheLabelsFailed', currentLang()) };
   if (sc.applied && sc.matcher) return { state: 'applied', envSel: sc.matcher, scope: sc };
   return { state: 'unresolved', scope: sc };
 }
@@ -98,7 +99,7 @@ export function httpEnvScopeNote(v: HttpEnvScopeView, lang: Lang = 'tr'): HttpEn
       const miss = terms.find(t => t.tier === 'none');
       const why = miss
         ? tf('hm.env.miss', lang, { l: miss.label || sc?.label || '?', w: miss.want })
-        : sc?.reason || t('hm.env.noMatch', lang);
+        : serverText(sc?.reason, sc?.reasonMsg, lang) || t('hm.env.noMatch', lang);
       return { tone: 'warning', text: tf('hm.env.unresolved', lang, { why, all: ALL_ENVS }), title: how };
     }
     case 'error':

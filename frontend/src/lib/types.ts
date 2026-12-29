@@ -636,6 +636,7 @@ export interface DBForecast {
   r2?: number;
   points: number;
   reason?: string;
+  reasonMsg?: StdMsg; // Go server_text.go
   source: string;   // vm | ch
   windowH: number;
 }
@@ -933,6 +934,7 @@ export interface MessagingClients {
   available: boolean;
   envAmbiguous?: boolean;
   note: string;
+  noteMsg?: StdMsg; // Go server_text.go
   producers: string[];
   consumers: string[];
   // v0.10.609 — span'de görünmeyip topic etiketli metrikten keşfedilenler
@@ -956,6 +958,7 @@ export interface ServiceKafkaClients {
   available: boolean;
   envAmbiguous?: boolean;
   note: string;
+  noteMsg?: StdMsg; // Go server_text.go
   blocks: Record<string, KafkaMetricBlock>;
 }
 
@@ -2889,7 +2892,7 @@ export interface ClusterFleetSummary {
 export interface CapacityForecastDays {
   status: 'ok' | 'at_limit' | 'none';
   days?: number; loDays?: number; hiDays?: number; hiOpen?: boolean; wide?: boolean;
-  r2?: number; points: number; stepMin?: number; windowDays: number; reason?: string;
+  r2?: number; points: number; stepMin?: number; windowDays: number; reason?: string; reasonMsg?: StdMsg;
 }
 // v0.9.23 — namespace içi iş yükü rollup satırı (Deployment/STS/DS;
 // "(unassigned)" = eşlenemeyen pod'lar). podNames pod tablosunun
@@ -5138,6 +5141,7 @@ export interface MetricsBrowseResult {
 export interface MetricsCapabilityFeature {
   supported: boolean;
   reason?: string;
+  reasonMsg?: StdMsg; // Go server_text.go
 }
 export interface MetricsCapabilities {
   source: 'vm' | 'clickhouse';
@@ -5158,7 +5162,7 @@ export interface MetricsCapabilities {
   /** v0.10.1838 — mode: 'topk' (VM MetricsQL pushdown) | 'post-rank' (CH, Go'da sıralama). */
   topN: { limits: number[]; default: number; max: number; ranks: string[]; mode: 'topk' | 'post-rank' };
   /** v0.10.1839 — ?cluster= neyi daraltır (CH: yalnız builder sorgusu). */
-  clusterScope: { label?: string; query: boolean; selectors: boolean; promql: boolean; reason?: string };
+  clusterScope: { label?: string; query: boolean; selectors: boolean; promql: boolean; reason?: string; reasonMsg?: StdMsg };
 }
 
 /**
@@ -5292,6 +5296,7 @@ export interface ServiceMetricRED {
   tried?: string[];
   partial?: string[];
   note: string;
+  noteMsg?: StdMsg; // Go server_text.go
   series: Record<string, SpanMetricSeries[] | undefined>;
   /** v0.10.1429 — aile: 'grpc' = gRPC sunucu histogramı (?family=grpc); yok = HTTP. */
   family?: 'http' | 'grpc';
@@ -5323,6 +5328,7 @@ export interface HttpEnvScope {
   applied: boolean;
   partial?: boolean;
   reason?: string;
+  reasonMsg?: StdMsg; // Go server_text.go
   failed?: boolean;
 }
 
@@ -5376,6 +5382,7 @@ export interface ServicesMetricRankPage {
   windowSec: number;
   queries: number;
   notes?: string[];
+  notesMsgs?: (StdMsg | null)[]; // Go server_text.go
   /** v0.10.2451 — listeye eklenen metrik-yalnız (span'siz) servis sayısı. */
   metricOnly?: number;
 }
@@ -5476,6 +5483,7 @@ export interface TraceLinkIdentity {
   /** Arama kapsamı kırpıldıysa (log penceresi / span limiti). */
   partial?: boolean;
   note: string;
+  noteMsg?: StdMsg; // Go server_text.go
 }
 
 export interface ServiceMetricThroughput {
@@ -5762,6 +5770,7 @@ export interface MetricResultMeta {
   partial: boolean;
   stepSec?: number;
   note?: string;
+  noteMsg?: StdMsg; // Go server_text.go
   /** v0.10.1838 — sunucu tarafı top-N (yalnız istek ?limit/?rank ile açtıysa). */
   limit?: number;
   rank?: 'avg' | 'max' | 'last';
@@ -5772,7 +5781,7 @@ export interface MetricResultMeta {
 // ── Metric discovery (v0.10.1840, Go internal/api/metrics_discovery.go) ────
 // Her uç ClickHouse'ta ve VM API'yi sunmadığında 200 {supported:false, reason}
 // döner; supported:true gövdeleri aşağıdaki alanları taşır.
-export interface MetricsDiscoverUnsupported { supported: false; reason: string }
+export interface MetricsDiscoverUnsupported { supported: false; reason: string; reasonMsg?: StdMsg }
 export interface MetricsDiscoverLabelRow { name: string; valueCount?: number }
 export type MetricsDiscoverLabels = MetricsDiscoverUnsupported | {
   supported: true; labels: MetricsDiscoverLabelRow[]; hasMore: boolean; partial: boolean;
@@ -7187,6 +7196,7 @@ export interface SLOStatus {
   // SLI tanım ipucu (olay yok / hiç başarısız olmuyor / her olay başarısız).
   noData?: boolean;
   hint?: string;
+  hintMsg?: StdMsg;
 }
 export interface SLORow extends SLO {
   status?: SLOStatus | null;
@@ -12862,7 +12872,7 @@ export interface RolloutOrigin {
   historyDepth?: number;
 }
 /** v2: true — v0.10.984, sunucu rollout_events okudu (rollouts.source="v2"); v1 cevabında anahtar yok. */
-export interface RolloutListResponse { rollouts: WorkloadRollout[]; from: number; to: number; limit: number; capped?: boolean; note?: string; disabled?: boolean; v2?: boolean;
+export interface RolloutListResponse { rollouts: WorkloadRollout[]; from: number; to: number; limit: number; capped?: boolean; note?: string; noteMsg?: StdMsg; disabled?: boolean; v2?: boolean;
   /** v0.10.1262 — sunucuda gizlenen platform namespace glob'ları (system_settings["rollouts"].excludeNamespaces; viewer de görür)
    *  ve bu cevapta uygulandı mı (açık ?namespace= süzgecinde false — açık süzgeç kazanır). */
   excludeNamespaces?: string[]; excludeApplied?: boolean }
@@ -12896,7 +12906,7 @@ export interface RolloutSettings { enabled: boolean; interval?: string; bucket?:
 /** GET/PUT /api/settings/rollouts cevabı: settings + resolved (uygulanan) + defaults. */
 export interface RolloutSettingsResponse { settings: RolloutSettings; resolved: Record<string, unknown>; defaults: RolloutSettings }
 /** GET /api/rollout/detail (v0.10.203) — çekmece. since/generatedAt NANOSANİYE (rollout.startedAt ms'tir). */
-export interface RolloutDetail { rollout: WorkloadRollout; services: ServiceReportSection[]; since: number; generatedAt: number; note?: string }
+export interface RolloutDetail { rollout: WorkloadRollout; services: ServiceReportSection[]; since: number; generatedAt: number; note?: string; noteMsg?: StdMsg }
 
 // ── SERVİS GITOPS SEKMESİ (v0.10.981) — api/service_gitops.go serviceGitOpsResponse
 // + argocd.ServiceApp / AppStatus / ServiceWorkload aynası. Zamanlar ms.
@@ -12916,17 +12926,17 @@ export interface ArgoServiceApp {
   /** Son 24 saatte tamamlanan senkronlar, faz → adet. null = okunmadı (hata / kesik sonuç); {} = senkron yok. */
   syncs24h: Record<string, number> | null;
 }
-export interface ServiceGitOpsHub { hubClusterId: string; hubName?: string; status: 'ok' | 'error' | 'skipped' | string; error?: string; apps: number; truncated?: boolean }
+export interface ServiceGitOpsHub { hubClusterId: string; hubName?: string; status: 'ok' | 'error' | 'skipped' | string; error?: string; errorMsg?: StdMsg; apps: number; truncated?: boolean }
 export interface ServiceGitOpsResponse {
   service: string; rolloutsFrom: number; workloadsFrom: number; to: number;
   workloads: ServiceGitOpsWorkload[]; workloadsCapped?: boolean; unmappedClusters?: string[];
   argo: {
-    configured: boolean; note?: string; hubs: ServiceGitOpsHub[]; apps: ArgoServiceApp[]; otherInNamespace: number;
+    configured: boolean; note?: string; noteMsg?: StdMsg; hubs: ServiceGitOpsHub[]; apps: ArgoServiceApp[]; otherInNamespace: number;
     /** v0.10.985 (Rollouts v2 P3.2) — uygulamaların kaynağı: "mapper" = argocd-metrics işçisinin eşleme tablosu
      *  (argocd_app_mapping + argocd_app_status), "live" = istek anında hub Thanos'u (v0.10.981). Argo aranmadıysa yok. */
     source?: 'mapper' | 'live';
   };
-  rollouts: { enabled: boolean; note?: string; rows: WorkloadRollout[]; capped?: boolean };
+  rollouts: { enabled: boolean; note?: string; noteMsg?: StdMsg; rows: WorkloadRollout[]; capped?: boolean };
 }
 
 // K8sCoverageRow / K8sCoverage (v0.10.36) — K8s bağlam kapsama kartı,
@@ -13323,6 +13333,7 @@ export interface ServicePodsResponse {
   chain?: ServicePodsChainItem[];
   /** kısmilik ilanları: durum (seçici tavanı / Thanos hatası) + latency (200 pod tavanı / sorgu hatası). */
   statusNotes?: string[];
+  statusNotesMsgs?: (StdMsg | null)[]; // Go server_text.go
 }
 
 // ── UI tercihleri (v0.10.248, DataTable/ContextBar audit §11) ────────────────

@@ -1,0 +1,42 @@
+// serverText — sunucunun anahtarlı metinleri (Go internal/api/server_text.go;
+// docs/i18n/server-text-design.md). TR arayüz sunucu metnini AYNEN gösterir;
+// EN arayüz `std.m.<k>` kataloğundan çizer, çizemezse sunucu metni + "(TR)".
+// JSX içinde <MsgText>; düz metin isteyen yerlerde (title, tf argümanı) bu dosya.
+import type { StdMsg } from './types';
+import { currentLang, type Lang } from './i18n';
+import { prioReasonTitle, stdMsgText } from './problemStandardView';
+
+/** Düz metin; metin yoksa undefined (çağıranın `|| yedek` zinciri aynen çalışır). */
+export function serverText(text: string | undefined | null, msg: StdMsg | undefined | null, lang: Lang = currentLang()): string | undefined {
+  if (!text) return undefined;
+  // Dış sistemden gelen İngilizce hata (ör. Argo CD) "(TR)" işareti almaz.
+  if (!msg && !/[çğışöüÇĞİŞÖÜ]/.test(text)) return text;
+  return prioReasonTitle(text, msg, lang);
+}
+
+/** Dizi notlar: msgs[i] ↔ texts[i]. */
+export function serverTexts(texts: string[] | undefined | null, msgs: (StdMsg | null)[] | undefined | null, lang: Lang = currentLang()): string[] {
+  return (texts ?? []).map((x, i) => serverText(x, msgs?.[i], lang) ?? x);
+}
+
+/**
+ * Hata gövdesi: `errorMsg` / `detailMsg` anahtarları gövdeden çıkarılır (ham
+ * gövdeyi basan yüzeyler onları göstermesin); EN'de metin anahtardan yazılır.
+ * Anahtar yoksa gövde bayt bayt aynı döner.
+ */
+export function localizeErrorBody(body: string, lang: Lang = currentLang()): string {
+  if (!body.includes('Msg"')) return body;
+  let o: unknown;
+  try { o = JSON.parse(body); } catch { return body; }
+  if (typeof o !== 'object' || o === null || Array.isArray(o)) return body;
+  const r = { ...(o as Record<string, unknown>) };
+  let hit = false;
+  for (const f of ['error', 'detail']) {
+    const msg = r[`${f}Msg`] as StdMsg | undefined;
+    if (typeof r[f] !== 'string' || typeof msg?.k !== 'string') continue;
+    hit = true;
+    delete r[`${f}Msg`];
+    if (lang !== 'tr') r[f] = stdMsgText(msg, lang) ?? r[f];
+  }
+  return hit ? JSON.stringify(r) : body;
+}

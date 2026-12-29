@@ -133,5 +133,7 @@ func (s *Server) dbForecast(ctx context.Context, metric, instance string, limit 
 		return nil
 	}
 	pts, reason := pickTrendSeries(series, instance)
-	return dbForecastFrom(pts, limit, source, reason)
+	out := dbForecastFrom(pts, limit, source, reason)
+	out.ReasonMsg = serverTextMsg(out.Reason)
+	return out
 }

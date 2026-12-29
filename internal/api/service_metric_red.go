@@ -160,6 +160,7 @@ type serviceMetricREDResponse struct {
 	Tried            []string                              `json:"tried,omitempty"`
 	Partial          []string                              `json:"partial,omitempty"`
 	Note             string                                `json:"note"`
+	NoteMsg          *chstore.StdMsg                       `json:"noteMsg,omitempty"` // server_text.go
 	Series           map[string][]chstore.SpanMetricSeries `json:"series"`
 	// v0.10.1429 — aile: "http" | "grpc"; FamilyID katalog kimliği; RouteLabel
 	// route eşdeğeri OTel anahtarı (http.route / rpc.method — Overview'ın
@@ -466,6 +467,7 @@ func buildServiceMetricRED(ctx context.Context, src metricSource, id httpMetricI
 		if label == "" {
 			resp.PodUnresolved = true
 			resp.Note = serviceMetricREDNote(resp)
+			resp.NoteMsg = serverTextMsg(resp.Note)
 			return resp, nil
 		}
 		resp.PodLabel = label
@@ -539,6 +541,7 @@ func buildServiceMetricRED(ctx context.Context, src metricSource, id httpMetricI
 		}
 	}
 	resp.Note = serviceMetricREDNote(resp)
+	resp.NoteMsg = serverTextMsg(resp.Note)
 	return resp, nil
 }
 
@@ -705,6 +708,7 @@ func (s *Server) getServiceMetricRED(w http.ResponseWriter, r *http.Request) {
 				resp.Family, resp.FamilyID = redKindHTTP, p.Family
 			}
 			resp.Note = serviceMetricREDNote(resp)
+			resp.NoteMsg = serverTextMsg(resp.Note)
 			return resp, nil
 		}
 		// v0.10.1377 — closure'ın kendi ctx'i (SWR tazelemesi istek bağlamına bağlanmaz).

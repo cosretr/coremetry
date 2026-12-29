@@ -33,6 +33,7 @@ import { ServicePodInventory } from './ServicePodInventory';
 import { PodAllColumnsContext } from './podAllColumns';
 import { InfraSourceNote } from './InfraSourceNote';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { serverTexts } from '@/lib/serverText';
 
 // ServiceInfraTab — servis detayının Infrastructure sekmesi. CLUSTER-SEVİYESİ
 // altyapı: Clusters tablosu (seçili satır = kapsam, ?icluster), KPI şeridi
@@ -664,7 +665,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           scanned={noClusters ? t('svcinfra.scanned.none', lang) : tf('svcinfra.scanned.dot', lang, { done: podsSettled, total: podsTotal })}
           unmapped={entityQ.data?.unmappedClusters ?? []}
           ambiguous={entityQ.data?.clusterAmbiguous ?? []}
-          statusNotes={entityQ.data?.statusNotes ?? []}
+          statusNotes={serverTexts(entityQ.data?.statusNotes, entityQ.data?.statusNotesMsgs, lang)}
           truncated={truncatedClusters}
           unreachable={podErrors}
           sourcesError={sourcesError ?? ''}

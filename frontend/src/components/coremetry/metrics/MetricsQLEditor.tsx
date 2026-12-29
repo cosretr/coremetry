@@ -20,6 +20,7 @@ import { KindBadge } from './KindBadge';
 import { kindOf } from '@/lib/metricsExplorer/model';
 import { labelMatch } from './labels';
 import { t, tf, useLang } from '@/lib/i18n';
+import { serverText } from '@/lib/serverText';
 
 const TOK_CLASS: Partial<Record<TokKind, string>> = {
   keyword: 'text-[var(--sig-trace)]',
@@ -91,14 +92,14 @@ export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, m
     groups.push({
       heading: tf('mx.x.labelsHead', lang, { m: ctx.metric || t('mx.x.allSeries', lang) }),
       items: d && d.supported ? d.labels.filter(l => l.name !== '__name__').map(l => ({ key: `l:${l.name}`, insert: l.name, label: l.name, hint: l.valueCount != null ? tf('mx.x.nValues', lang, { n: l.valueCount }) : undefined })) : [],
-      note: labels.loading ? t('mx.x.searching', lang) : d && !d.supported ? d.reason : undefined,
+      note: labels.loading ? t('mx.x.searching', lang) : d && !d.supported ? serverText(d.reason, d.reasonMsg, lang) : undefined,
     });
   } else if (ctx.kind === 'value') {
     const d = values.data;
     groups.push({
       heading: tf('mx.x.valuesHead', lang, { l: ctx.label ?? '' }),
       items: d && d.supported ? d.values.map(v => ({ key: `v:${v}`, insert: v, label: v })) : [],
-      note: values.loading ? t('mx.x.searching', lang) : d && !d.supported ? d.reason : undefined,
+      note: values.loading ? t('mx.x.searching', lang) : d && !d.supported ? serverText(d.reason, d.reasonMsg, lang) : undefined,
     });
   }
   const flat = groups.flatMap(g => g.items).filter(i => !i.disabled);

@@ -287,13 +287,15 @@ func TestPromQLConsoleSettingsPUTValidation(t *testing.T) {
 			t.Errorf("%s: status %d, beklenen %d — %s", c.name, rec.Code, c.code, rec.Body)
 			continue
 		}
-		var e map[string]string
+		var e struct {
+			Error string `json:"error"` // errorMsg (server_text.go) ek alandır
+		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil {
 			t.Errorf("%s: gövde JSON değil (writeJSONError kullanılmalı): %s", c.name, rec.Body)
 			continue
 		}
-		if !strings.Contains(e["error"], c.frag) {
-			t.Errorf("%s: error %q, %q içermeli", c.name, e["error"], c.frag)
+		if !strings.Contains(e.Error, c.frag) {
+			t.Errorf("%s: error %q, %q içermeli", c.name, e.Error, c.frag)
 		}
 	}
 	if got := currentPromQLConsoleSettings(); got.TimeoutS != 30 {

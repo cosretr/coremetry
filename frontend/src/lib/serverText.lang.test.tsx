@@ -1,0 +1,135 @@
+// Sunucu metinleri (Go internal/api/server_text.go) — TR arayüz sunucu metnini
+// AYNEN, EN arayüz katalog karşılığını gösterir; tabloda olmayan metin düşmez.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { DashboardTemplate, HttpEnvScope, MetricResultMeta, Panel, StdMsg } from './types';
+import { stdMsgText } from './problemStandardView';
+import { localizeErrorBody, serverText, serverTexts } from './serverText';
+import { seedDescription, seedPanels } from './dashboardSeedText';
+import seed from './dashboardSeedText.json';
+import { metricNoticeLines } from './metricMeta';
+import { api } from './api';
+import { templateDescription, templateTags } from '@/components/coremetry/dashboard/TemplateGallery';
+import { changeTitle } from '@/features/entityTrio/tabs';
+
+const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr' }));
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => m.lang }));
+
+const GO = readFileSync(resolve(__dirname, '../../../internal/api/server_text.go'), 'utf8');
+const DEFS = [...GO.matchAll(/^\t\{"([a-zA-Z0-9.]+)", (?:"((?:[^"\\]|\\.)*)"|`([^`]*)`)\}/gm)]
+  .map(x => ({ k: x[1], tr: x[3] ?? (JSON.parse(`"${x[2]}"`) as string) }));
+const TR_CHARS = /[çğışöüÇĞİŞÖÜ]/;
+const VM_OFF = 'metricsrc=vm — VictoriaMetrics yapılandırılmamış (Settings → Metrics backend: base URL girin)';
+const VM_MSG: StdMsg = { k: 'err.vmNotConfigured', a: { p: 'metricsrc' } };
+
+afterEach(() => { m.lang = 'en'; vi.unstubAllGlobals(); });
+
+describe('katalog', () => {
+  it('tablodaki her anahtar EN katalogda, yer tutucu ve Türkçe kalmadan çizilir', () => {
+    expect(DEFS.length).toBe((GO.match(/^\t\{"[a-z]/gm) ?? []).length);
+    expect(DEFS.length).toBeGreaterThan(150);
+    for (const d of DEFS) {
+      const args: Record<string, string | StdMsg> = {};
+      for (const [, n] of d.tr.matchAll(/‹(\w+)›/g)) args[n] = n.endsWith('M') ? { k: 'fc.flat' } : `<${n}>`;
+      const en = stdMsgText({ k: d.k, a: args }, 'en');
+      expect(en, d.k).toBeTruthy();
+      expect(en, d.k).not.toMatch(/[{}]\w/);
+      expect(en!.replace(/metricsrc=vm/g, ''), d.k).not.toMatch(TR_CHARS);
+      // Sunucunun taşıdığı hiçbir değer (ad, sayı, neden) EN metinde kaybolmaz.
+      for (const [n, v] of Object.entries(args)) expect(en, `${d.k}.${n}`).toContain(typeof v === 'string' ? v : 'flat');
+    }
+  });
+  it('birleşik notlar', () => {
+    const x: StdMsg = { k: 'fc.flat' }, y: StdMsg = { k: 'fc.falling' };
+    for (const [k, w] of [['semi', '; '], ['dot', ' · '], ['dash', ' — '], ['space', ' ']]) {
+      expect(stdMsgText({ k: `join.${k}`, a: { xM: x, yM: y } }, 'en')).toBe(`flat${w}falling`);
+    }
+  });
+});
+
+describe('metin seçimi', () => {
+  it('TR aynen; EN katalog; anahtarsız metin (TR) işaretiyle; boş metin undefined', () => {
+    expect(serverText('servis listesi kesildi (ilk 20)', { k: 'ro.servicesCut' }, 'tr')).toBe('servis listesi kesildi (ilk 20)');
+    expect(serverText('servis listesi kesildi (ilk 20)', { k: 'ro.servicesCut' }, 'en')).toBe('the service list was cut (first 20)');
+    expect(serverText('yeni cümle', undefined, 'en')).toBe('yeni cümle (TR)');
+    expect(serverText('connection refused', undefined, 'en')).toBe('connection refused');
+    expect(serverText('', { k: 'fc.flat' }, 'en')).toBeUndefined();
+    expect(serverTexts(['düz', 'yeni cümle'], [{ k: 'fc.flat' }, null], 'en')).toEqual(['flat', 'yeni cümle (TR)']);
+    expect(serverTexts(undefined, undefined, 'en')).toEqual([]);
+  });
+  it('metrik notu: tek satır, meta anahtarıyla', () => {
+    const meta = { note: 'yatay', noteMsg: { k: 'fc.flat' } } as MetricResultMeta;
+    expect(metricNoticeLines(meta, 'yatay', 'en')).toEqual(['flat']);
+    expect(metricNoticeLines(meta, 'yatay', 'tr')).toEqual(['yatay']);
+  });
+});
+
+describe('hata gövdesi', () => {
+  const body = JSON.stringify({ error: VM_OFF, errorMsg: VM_MSG });
+  it('EN: cümle çevrilir, anahtar gövdede kalmaz; TR: cümle aynen', () => {
+    expect(JSON.parse(localizeErrorBody(body, 'en'))).toEqual({ error: 'metricsrc=vm — VictoriaMetrics is not configured (Settings → Metrics backend: enter a base URL)' });
+    expect(localizeErrorBody(body, 'tr')).toBe(JSON.stringify({ error: VM_OFF }));
+  });
+  it('anahtarsız / JSON olmayan gövde bayt bayt aynı; bilinmeyen anahtar metni düşürmez', () => {
+    for (const b of ['{"error": "x"}', 'Bad Gateway', '"Msg"', '[{"errorMsg":1}]', '{"error":"x","errorMsg":3}']) expect(localizeErrorBody(b, 'en')).toBe(b);
+    expect(localizeErrorBody('{"error":"x","errorMsg":{"k":"err.yok"}}', 'en')).toBe('{"error":"x"}');
+  });
+  it('log sorgu hatası: detail de', () => {
+    const b = JSON.stringify({ error: 'a', errorMsg: { k: 'lq.quote' }, detail: 'b', detailMsg: { k: 'lq.emptyParen' }, code: 'syntax', position: 3 });
+    expect(JSON.parse(localizeErrorBody(b, 'en'))).toEqual({ error: 'unclosed quote', detail: 'empty parentheses', code: 'syntax', position: 3 });
+  });
+  it('api isteği hatayı arayüz dilinde fırlatır', async () => {
+    vi.stubGlobal('fetch', async () => new Response(body, { status: 400 }));
+    await expect(api.rollouts({ from: 1, to: 2 })).rejects.toThrow('HTTP 400: {"error":"metricsrc=vm — VictoriaMetrics is not configured');
+    m.lang = 'tr';
+    await expect(api.rollouts({ from: 1, to: 2 })).rejects.toThrow(`HTTP 400: ${JSON.stringify({ error: VM_OFF })}`);
+  });
+});
+
+describe('pano şablonları ve hazır panolar', () => {
+  it('şablon galerisi açıklaması ve etiketi', () => {
+    const src = readFileSync(resolve(__dirname, '../../../internal/api/dashboard_templates.go'), 'utf8');
+    const ids = [...new Set([...src.matchAll(/"(vm-[a-z-]+)"/g)].map(x => x[1]))];
+    expect(ids).toHaveLength(4);
+    for (const id of ids) {
+      const tpl = { id, description: 'Türkçe açıklama', tags: ['servis', 'vm'] } as DashboardTemplate;
+      expect(templateDescription(tpl, 'en')).not.toMatch(TR_CHARS);
+      expect(templateDescription(tpl, 'tr')).toBe('Türkçe açıklama');
+      expect(templateTags(tpl, 'en')).toEqual(['service', 'vm']);
+      expect(templateTags(tpl, 'tr')).toEqual(['servis', 'vm']);
+    }
+  });
+  const dep = seed['preset-dependencies'];
+  const panels = [
+    { id: 'row-kpi', type: 'row', title: dep['row-kpi'].tr, width: 4, config: {} },
+    { id: 'intro', type: 'markdown', title: '', width: 4, config: { text: dep.intro.tr } },
+    { id: 'rate-peer', type: 'spanmetric', title: 'Benim başlığım', width: 2, config: {} },
+  ] as unknown as Panel[];
+  it('EN: tohum metni çevrilir, kullanıcının düzenlediği ve kaydettiği kalır', () => {
+    const before = JSON.stringify(panels);
+    const out = seedPanels('preset-dependencies', panels, 'en');
+    expect(out[0].title).toBe('Outbound traffic');
+    expect((out[1].config as { text: string }).text).toBe(dep.intro.en);
+    expect(out[2]).toBe(panels[2]);
+    expect(JSON.stringify(panels)).toBe(before);
+    expect(seedPanels('kullanici-panosu', panels, 'en')).toBe(panels);
+    expect(seedPanels('preset-dependencies', panels, 'tr')).toBe(panels);
+  });
+  it('açıklama', () => {
+    expect(seedDescription({ id: 'preset-dependencies', description: dep.description.tr }, 'en')).toBe(dep.description.en);
+    expect(seedDescription({ id: 'preset-dependencies', description: dep.description.tr }, 'tr')).toBe(dep.description.tr);
+    expect(seedDescription({ id: 'preset-dependencies', description: 'benim' }, 'en')).toBe('benim');
+  });
+});
+
+it('değişiklik satırı: çözülen alarm öneki', () => {
+  const r = { kind: 'alert_resolved', title: 'çözüldü · Yüksek hata' } as Parameters<typeof changeTitle>[0];
+  expect(changeTitle(r, 'en')).toBe('resolved · Yüksek hata');
+  expect(changeTitle(r, 'tr')).toBe(r.title);
+});
+
+it('env kapsamı gerekçesi tipi anahtar taşır', () => {
+  const sc: Pick<HttpEnvScope, 'reason' | 'reasonMsg'> = { reason: 'süzgeç terimi yok', reasonMsg: { k: 'env.noTerm' } };
+  expect(serverText(sc.reason, sc.reasonMsg, 'en')).toBe('no filter term');
+});

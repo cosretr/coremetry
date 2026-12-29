@@ -48,6 +48,8 @@ type SLOStatus struct {
 	// Hint (v0.10.801) — SLI tanım kontrolü ipucu: olay yok / hiç başarısız
 	// olmuyor / her olay başarısız. Boş = ipucu yok.
 	Hint string `json:"hint,omitempty"`
+	// HintMsg — ipucunun metin anahtarı (std_msg.go); EK alan.
+	HintMsg *StdMsg `json:"hintMsg,omitempty"`
 }
 
 // sloNeverFailsMinTotal — "SLI hiç başarısız olmuyor" ipucu için taban:
@@ -68,14 +70,17 @@ func sloStatusFrom(total, good uint64, target float64) SLOStatus {
 		st.SLI = 1.0
 		st.NoData = true
 		st.Hint = "Olay yok: servis / operasyon adı ve pencereyi kontrol et (yanlış ad kalıcı yeşil görünürdü)"
+		st.HintMsg = stdM("slo.noEvents")
 	}
 	st.Healthy = !st.NoData && st.SLI >= target
 	if !st.NoData {
 		switch {
 		case st.Bad == 0 && st.Total >= sloNeverFailsMinTotal:
 			st.Hint = "SLI hiç başarısız olmuyor: eşik / operasyon tanımını kontrol et"
+			st.HintMsg = stdM("slo.neverFails")
 		case st.Bad == st.Total:
 			st.Hint = "Her olay başarısız: SLI mantığı ters olabilir"
+			st.HintMsg = stdM("slo.alwaysFails")
 		}
 	}
 	budget := 1.0 - target

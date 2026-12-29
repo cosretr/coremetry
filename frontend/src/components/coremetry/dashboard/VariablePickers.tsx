@@ -19,6 +19,7 @@ import { LABEL_PICK_LIMIT, labelMatch } from '@/components/coremetry/metrics/lab
 import { api } from '@/lib/api';
 import type { DashboardVariable, MetricsDiscoverLabelValues } from '@/lib/types';
 import { currentLang, t, useLang, tf } from '@/lib/i18n';
+import { serverText } from '@/lib/serverText';
 
 /** SAF: tetik düğmesinin metni. */
 export function varSummary(values: readonly string[]): string {
@@ -73,7 +74,7 @@ export function LabelVarPicker({ def, values, onChange }: {
   const footer = !def.labelName
     ? <span>{t('ui.t.variableHasNoLabel', lang)}</span>
     : d && !d.supported
-      ? <span>{tf('ui.f.noSuggest', lang, { r: d.reason ?? '' })}</span>
+      ? <span>{tf('ui.f.noSuggest', lang, { r: serverText(d.reason, d.reasonMsg, lang) ?? '' })}</span>
       : d && d.supported
         ? <span>{tf('ui.f.srvSearch', lang, { c: `${rows.length}${d.hasMore ? '+' : ''}` })}{def.multi ? ` · ${t('ui.f.multi', lang)}` : ''}</span>
         : null;

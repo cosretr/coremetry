@@ -28,7 +28,8 @@ import type { RolloutIdParam } from '@/lib/rolloutRow';
 import type { ServiceReportSection } from '@/lib/types';
 import { useMemo } from 'react';
 import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2304 — çekmece metinleri arayüz dilinde (TR aynı)
-import { OrigLang } from '@/features/anomalies/OrigLang';
+import { MsgText, OrigLang } from '@/features/anomalies/OrigLang';
+import { serverText } from '@/lib/serverText';
 
 function pct(n: number, lang: Lang = 'tr') { return percent(n, lang, { from: 'pct', digits: 1 }); }
 function rps(n: number) { return `${n.toFixed(2)}/s`; }
@@ -70,7 +71,7 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
       {q.isPending && <Spinner />}
       {q.isError && <Empty icon="!" title={t('rod.err', lang)}>{(q.error as Error).message}</Empty>}
       {d && (d.rollout.note || d.note) && (
-        <div className="field-hint" style={{ marginBottom: 8 }}><OrigLang>{[d.rollout.note, d.note].filter(Boolean).join(' · ')}</OrigLang></div>
+        <div className="field-hint" style={{ marginBottom: 8 }}>{d.rollout.note && <OrigLang>{d.rollout.note}</OrigLang>}{d.rollout.note && d.note ? ' · ' : ''}{d.note && <MsgText msg={d.noteMsg} text={d.note} />}</div>
       )}
       {d && (() => {
         // v0.10.234 — Operator-reported: "hangi versiyondan hangisine geçti
@@ -145,7 +146,7 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
                 <tbody>
                   {dt.sortedRows.length === 0 ? (
                     <DataTableState dt={dt} kind="empty"
-                      message={tf('rod.noSvc', lang, { why: d.note || t('rod.noSvc.mv', lang) })} />
+                      message={tf('rod.noSvc', lang, { why: serverText(d.note, d.noteMsg, lang) || t('rod.noSvc.mv', lang) })} />
                   ) : dt.sortedRows.map(s => (
                     <tr key={s.service}>
                       <DataTableCell dt={dt} col="service" row={s} value={s.service}>
