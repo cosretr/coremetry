@@ -6549,7 +6549,7 @@ export interface MetricRulePreviewSeries {
   points?: [number, number][];
 }
 export interface MetricRulePreview {
-  code: string; // ok | no_data | too_many_series | vm_not_configured
+  code: string; // ok | no_data | too_many_series | too_many_series_day | vm_not_configured
   message?: string;
   warnings: string[]; // counter_needs_rate | rate_on_gauge
   query: string;
@@ -6559,7 +6559,10 @@ export interface MetricRulePreview {
   opened: number;
   openNow: number;
   maxOpen: number;
+  /** Aynı anda en çok grup (kuralın tavanı). */
   seriesLimit: number;
+  /** 24 saatte görülen en çok grup (önizlemenin tavanı). */
+  dayLimit: number;
   series: MetricRulePreviewSeries[];
 }
 // GET /api/alert-rules/metric-status — son değerlendirmenin durumu (at 0 = yok).

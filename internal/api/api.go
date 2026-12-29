@@ -7711,8 +7711,7 @@ func (s *Server) createAlertRule(w http.ResponseWriter, r *http.Request) {
 		s.writeRuleErr(w, err)
 		return
 	}
-	details, _ := json.Marshal(map[string]any{"name": rule.Name, "service": rule.Service, "metric": rule.Metric, "notify": rule.Notify})
-	s.audit(r, "alert_rule.create", "alert_rule", rule.ID, string(details))
+	s.audit(r, "alert_rule.create", "alert_rule", rule.ID, alertRuleAudit(rule))
 	writeJSON(w, rule)
 }
 
@@ -7757,8 +7756,7 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request) {
 		s.writeRuleErr(w, err)
 		return
 	}
-	details, _ := json.Marshal(map[string]any{"name": rule.Name, "service": rule.Service, "metric": rule.Metric, "notify": rule.Notify})
-	s.audit(r, "alert_rule.update", "alert_rule", rule.ID, string(details))
+	s.audit(r, "alert_rule.update", "alert_rule", rule.ID, alertRuleAudit(rule))
 	writeJSON(w, rule)
 }
 

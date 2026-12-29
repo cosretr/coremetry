@@ -12,7 +12,7 @@ package api
 // Önizleme değerlendiricinin sorgusunu (vmetrics.BuildAlertExpr) ve karar
 // işlevini (evaluator.StepVMRule) kullanır; ayrı bir taklit değildir.
 // VictoriaMetrics'e giden iş sınırlı: tek aralık sorgusu, 60 sn adım, 24 saat,
-// VMRuleMaxSeries grup, 15 sn; aynı taslak 5 dakikalık pencerede önbellekten.
+// metricRulePreviewMaxSeries grup, 15 sn; aynı taslak 5 dakikalık pencerede önbellekten.
 
 import (
 	"context"
@@ -44,6 +44,11 @@ const (
 	metricRulePreviewTTL     = 5 * time.Minute
 	metricRulePreviewTimeout = 15 * time.Second
 	metricRulePreviewCharts  = 5 // noktaları dönen grup sayısı
+	// 24 saatte görülen BÜTÜN gruplar (yenilenen pod'lar dahil). Kuralın kendi
+	// tavanı (VMRuleMaxSeries) ise tek andaki gruplaradır, ona ayrıca bakılır.
+	metricRulePreviewMaxSeries = 200
+	// metricRuleTooManyDay — yalnız önizlemenin tavanı aşıldı; kural çalışabilir.
+	metricRuleTooManyDay = "too_many_series_day"
 )
 
 // metricRuleGroupLabel — grubun bir etiketi, kuraldaki yazımıyla.
@@ -79,7 +84,8 @@ type metricRulePreviewResponse struct {
 	Opened      int                       `json:"opened"`
 	OpenNow     int                       `json:"openNow"`
 	MaxOpen     int                       `json:"maxOpen"`
-	SeriesLimit int                       `json:"seriesLimit"`
+	SeriesLimit int                       `json:"seriesLimit"` // kuralın tek andaki tavanı
+	DayLimit    int                       `json:"dayLimit"`    // önizlemenin 24 saatlik tavanı
 	Series      []metricRulePreviewSeries `json:"series"`
 }
 
@@ -134,7 +140,7 @@ func newMetricRulePreview(code, query string, to time.Time) metricRulePreviewRes
 	return metricRulePreviewResponse{
 		Code: code, Query: query, Warnings: []string{}, Series: []metricRulePreviewSeries{},
 		From: to.Add(-metricRulePreviewWindow).UnixNano(), To: to.UnixNano(),
-		StepSec: metricRulePreviewStep, SeriesLimit: evaluator.VMRuleMaxSeries,
+		StepSec: metricRulePreviewStep, SeriesLimit: evaluator.VMRuleMaxSeries, DayLimit: metricRulePreviewMaxSeries,
 	}
 }
 
@@ -150,15 +156,19 @@ func buildMetricRulePreview(ctx context.Context, vm *vmetrics.Service, rule chst
 	from := to.Add(-metricRulePreviewWindow)
 	qctx, cancel := context.WithTimeout(ctx, metricRulePreviewTimeout)
 	defer cancel()
-	series, err := vm.AlertRange(qctx, *rule.Target, rule.WindowSec, from, to, metricRulePreviewStep, evaluator.VMRuleMaxSeries)
+	series, err := vm.AlertRange(qctx, *rule.Target, rule.WindowSec, from, to, metricRulePreviewStep, metricRulePreviewMaxSeries)
 	switch {
 	case errors.Is(err, vmetrics.ErrAlertTooManySeries):
-		out.Code, out.Message = evaluator.VMRuleTooMany, err.Error()
+		out.Code, out.Message = metricRuleTooManyDay, err.Error()
 		return out, nil
 	case errors.Is(err, context.Canceled):
 		return out, err
 	case err != nil:
 		return out, fmt.Errorf("%w: metric rule preview: %v", errUpstream, err)
+	}
+	if n := maxGroupsAtOnce(series); n > evaluator.VMRuleMaxSeries {
+		out.Code, out.Message = evaluator.VMRuleTooMany, fmt.Sprintf("%d groups at once, limit %d", n, evaluator.VMRuleMaxSeries)
+		return out, nil
 	}
 	sim := evaluator.SimulateVMRule(series, rule, from, to, metricRulePreviewStep)
 	out.Opened, out.OpenNow, out.MaxOpen = sim.Opened, sim.OpenNow, sim.MaxOpen
@@ -200,6 +210,29 @@ func buildMetricRulePreview(ctx context.Context, vm *vmetrics.Service, rule chst
 		out.Series = append(out.Series, row)
 	}
 	return out, nil
+}
+
+// maxGroupsAtOnce — SAF: aynı anda ölçülen en çok grup.
+func maxGroupsAtOnce(series []vmetrics.AlertSeries) int {
+	at, most := map[int64]int{}, 0
+	for _, s := range series {
+		for _, p := range s.Points {
+			at[p.T]++
+			most = max(most, at[p.T])
+		}
+	}
+	return most
+}
+
+// alertRuleAudit — SAF: kural yazımının audit ayrıntısı. Hedefli kuralda ölçülen
+// şey Metric / Service alanlarında değil hedeftedir; o da kaydedilir.
+func alertRuleAudit(r chstore.AlertRule) string {
+	d := map[string]any{"name": r.Name, "service": r.Service, "metric": r.Metric, "notify": r.Notify}
+	if r.Target != nil {
+		d["target"], d["comparator"], d["threshold"] = r.Target, r.Comparator, r.Threshold
+	}
+	b, _ := json.Marshal(d)
+	return string(b)
 }
 
 // metricRuleStatus — değerlendiricinin yayımladığı durum. at=0: henüz durum yok

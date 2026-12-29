@@ -59,7 +59,7 @@ const vm: AlertRule = {
   target: { kind: 'vm_metric', metricName: 'queue_depth', aggregation: 'max', metricFilters: [{ key: 'env', op: '!=', value: 'dev' }], groupBy: ['host'] },
 };
 const result = {
-  code: 'ok', warnings: ['counter_needs_rate'], query: 'q', from: 0, to: 1, stepSec: 60, opened: 3, openNow: 1, maxOpen: 2, seriesLimit: 50,
+  code: 'ok', warnings: ['counter_needs_rate'], query: 'q', from: 0, to: 1, stepSec: 60, opened: 3, openNow: 1, maxOpen: 2, seriesLimit: 50, dayLimit: 200,
   series: [{ group: [{ key: 'host', value: 'h1' }], service: '', opened: 3, openNow: true, openSec: 60, min: 1, max: 9, last: 2, points: [[60, 1], [120, 9]] }],
 };
 

@@ -19532,4 +19532,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Tavanlar: tikte 100 kural, kuralda 50 grup, sorguda 5 sn, toplam 20 sn. Aşan kural eksik veriyle değerlendirilmez, açık Problem'leri kalır;
   durumu `GET /api/alert-rules/metric-status` ve log söyler. Atlanan kural sonraki tikte sıranın başındadır.
 - Birikimli metrikte rate dışındaki toplama uyarıdır, ret değil: ad eki (`_count`) kesin kanıt değildir.
-- Önizleme (`POST /api/alert-rules/metric-preview`) değerlendiricinin sorgusunu ve `StepVMRule`'u kullanır.
+- Önizleme (`POST /api/alert-rules/metric-preview`) değerlendiricinin sorgusunu ve `StepVMRule`'u kullanır. Tavanı ayrıdır: 24 saatte 200 grup;
+  kuralın 50 grup tavanı aynı andaki gruplaradır.
+- Ölçümü olmayan Problem yaşla şiddet kazanmaz, yeniden bildirilmez. İhlali ölçülen Problem öteki kurallar gibi yükselir ve bildirilir.
+- `keep` süresizdir: grubu tamamen kaybolan (yenilenen pod) Problem elle kapatılana kadar açık kalır; form bunu yazar. Üst süre operatör kararı bekliyor.
+- İki ölçüm arası 3 tiki aşarsa for sayacı yeniden başlar (okuma hatası, tavan, kapalı kural). Tek tiklik zaman aşımı sayacı bozmaz.
+- Süre kıyasında 15 sn pay var (kısa sürede yarısı): tik anı oynadığı için süreye tam eşit ihlal bir tik gecikmesin.

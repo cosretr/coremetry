@@ -101,7 +101,7 @@ func TestMetricRulePreviewAnswers(t *testing.T) {
 		status           int
 		want             string
 	}{
-		{"tavan bir cevaptır", metricDraft, auth.RoleAdmin, reply(200, many), 200, `"code":"too_many_series"`},
+		{"tavan bir cevaptır", metricDraft, auth.RoleAdmin, reply(200, many), 200, `"code":"too_many_series","message"`},
 		{"veri yok", metricDraft, auth.RoleAdmin, reply(200, `{"status":"success","data":{"resultType":"matrix","result":[]}}`), 200, `"code":"no_data"`},
 		{"VM hatası", metricDraft, auth.RoleAdmin, reply(500, `x`), 502, "error"},
 		{"VM kurulu değil", metricDraft, auth.RoleAdmin, nil, 200, `"code":"vm_not_configured"`},
@@ -113,6 +113,40 @@ func TestMetricRulePreviewAnswers(t *testing.T) {
 		w := postMetricPreview(metricRuleServer(t, c.h), c.body, c.role)
 		if w.Code != c.status || !strings.Contains(w.Body.String(), c.want) {
 			t.Errorf("%s: %d %s", c.name, w.Code, w.Body)
+		}
+	}
+}
+
+// Gün içinde yenilenen pod'lar: toplam çok, aynı anda bir → önizleme hesaplanır.
+func TestMetricRulePreviewChurn(t *testing.T) {
+	churn := func(n, perMinute int) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			_ = r.ParseForm()
+			if !strings.HasSuffix(r.URL.Path, "query_range") {
+				fmt.Fprint(w, `{"status":"success","data":{}}`)
+				return
+			}
+			start, _ := strconv.ParseFloat(r.Form.Get("start"), 64)
+			rows := make([]string, n)
+			for i := range rows {
+				rows[i] = fmt.Sprintf(`{"metric":{"service_name":"p%d"},"values":[[%d,"1"]]}`, i, int64(start)+int64(i/perMinute)*60)
+			}
+			fmt.Fprintf(w, `{"status":"success","data":{"resultType":"matrix","result":[%s]}}`, strings.Join(rows, ","))
+		}
+	}
+	for _, c := range []struct {
+		name         string
+		n, perMinute int
+		want         string
+	}{
+		{"gün boyu 80 pod, dakikada 1", 80, 1, evaluator.VMRuleOK},
+		{"aynı anda 51", 80, 51, evaluator.VMRuleTooMany},
+		{"günlük tavan", 201, 1, metricRuleTooManyDay},
+	} {
+		var got metricRulePreviewResponse
+		w := postMetricPreview(metricRuleServer(t, churn(c.n, c.perMinute)), metricDraft, auth.RoleAdmin)
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Code != c.want {
+			t.Errorf("%s: %d %s, beklenen %s", c.name, w.Code, got.Code, c.want)
 		}
 	}
 }
@@ -160,5 +194,21 @@ func TestMetricRuleStatus(t *testing.T) {
 	_ = s.cache.Set(context.Background(), evaluator.VMRuleStatusKey, []byte(`{"at":5,"rules":{"r1":{"code":"timeout"}}}`), 0)
 	if b := get(); !strings.Contains(b, `"code":"timeout"`) {
 		t.Fatalf("durum: %s", b)
+	}
+}
+
+func TestAlertRuleAudit(t *testing.T) {
+	plain := chstore.AlertRule{Name: "n", Service: "a", Metric: "error_rate", Threshold: 5}
+	if got := alertRuleAudit(plain); got != `{"metric":"error_rate","name":"n","notify":null,"service":"a"}` {
+		t.Errorf("hedefsiz kuralın kaydı değişti: %s", got)
+	}
+	var in chstore.AlertRule
+	if err := json.Unmarshal([]byte(metricDraft), &in); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"metricName":"jobs_total"`, `"aggregation":"max"`, `"groupBy":["service.name"]`, `"comparator":"\u003e"`, `"threshold":10`} {
+		if got := alertRuleAudit(in); !strings.Contains(got, want) {
+			t.Errorf("%s yok: %s", want, got)
+		}
 	}
 }

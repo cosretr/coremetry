@@ -320,3 +320,160 @@ func TestPublishVMRuleStatus(t *testing.T) {
 		t.Fatalf("durum: %s", b)
 	}
 }
+
+// Ölçümsüz geçen süre "kesintisiz ihlal" sayılmaz; tek tiklik zaman aşımı sayacı bozmaz.
+func TestVMRuleMeasurementGapRestartsFor(t *testing.T) {
+	t0 := time.Unix(1_700_000_000, 0)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	r := vmTestRule()
+	r.ForSec = 300
+	breach := func() vmRuleRead { return vmRead(r, sample("a", "p", 11)) }
+	run := func(minutes int, between func(b *vmRuleBench, m int)) *vmRuleBench {
+		b := newVMRuleBench()
+		b.tick(breach(), at(0))
+		for m := 1; m < minutes; m++ {
+			between(b, m)
+		}
+		b.tick(breach(), at(minutes))
+		return b
+	}
+	timeout := func(b *vmRuleBench, m int) { b.tick(vmRuleRead{rule: r, code: VMRuleTimeout}, at(m)) }
+	if b := run(60, timeout); len(b.all) != 0 {
+		t.Error("59 dakika ölçüm yokken geçen süre for'a sayıldı")
+	}
+	if b := run(48*60, func(*vmRuleBench, int) {}); len(b.all) != 0 {
+		t.Error("kapalı geçen süre for'a sayıldı")
+	}
+	b := run(60, timeout)
+	for m := 61; m <= 65; m++ {
+		b.tick(breach(), at(m))
+	}
+	if len(b.open) != 1 {
+		t.Error("ölçüm dönünce for yeniden dolup açılmalı")
+	}
+	if b := run(5, func(b *vmRuleBench, m int) {
+		if m == 3 {
+			timeout(b, m)
+		} else {
+			b.tick(breach(), at(m))
+		}
+	}); len(b.open) != 1 {
+		t.Error("tek tiklik zaman aşımı sayacı sıfırlamamalı")
+	}
+}
+
+// Tik anı birkaç saniye oynasa da for'a tam eşit ihlal önizlemedeki gibi açılır.
+func TestVMRuleTickJitterMatchesPreview(t *testing.T) {
+	r := vmTestRule()
+	r.ForSec = 300
+	from := time.Unix(1_700_000_040, 0)
+	b, s := newVMRuleBench(), vmetrics.AlertSeries{}
+	for i := range 6 {
+		late := time.Second
+		if i == 0 {
+			late = 2 * time.Second
+		}
+		now := from.Add(time.Duration(i) * time.Minute)
+		s.Points = append(s.Points, vmetrics.AlertPoint{T: now.Unix(), V: 11})
+		b.tick(vmRead(r, sample("a", "p", 11)), now.Add(late))
+	}
+	sim := SimulateVMRule([]vmetrics.AlertSeries{s}, r, from, from.Add(5*time.Minute), 60)
+	if sim.Opened != 1 || len(b.all) != 1 {
+		t.Fatalf("önizleme %d, değerlendirici %d", sim.Opened, len(b.all))
+	}
+	r.ForSec = 30 // kısa süre ilk ihlalde açılmaya dönüşmez
+	if _, act := StepVMRule(VMRuleState{}, true, 11, r, from); act != VMRuleNone {
+		t.Error("for=30 ilk ihlalde açılmamalı")
+	}
+}
+
+// Ölçümü olmayan Problem yaşla şiddet kazanmaz (yükseltme yeniden bildirirdi);
+// ihlali ölçülen kazanır, öteki kurallar etkilenmez.
+func TestVMRuleHoldIsNotEscalated(t *testing.T) {
+	b, r, now := newVMRuleBench(), vmTestRule(), time.Unix(1_700_000_000, 0)
+	next := func(rd vmRuleRead) chstore.Problem {
+		now = now.Add(time.Minute)
+		b.e.vmRuleBreaching = nil // finishVMRules'un tik başı
+		b.tick(rd, now)
+		for _, p := range b.open {
+			return p
+		}
+		t.Fatal("Problem kapandı")
+		return chstore.Problem{}
+	}
+	next(vmRead(r, sample("a", "old", 11)))
+	if p := next(vmRead(r, sample("a", "old", 12))); b.e.vmRuleUnmeasured(p.ID) {
+		t.Error("ihlali ölçülen Problem yükseltilebilmeli")
+	}
+	for name, rd := range map[string]vmRuleRead{
+		"pod gitti":   vmRead(r, sample("a", "new", 1)),
+		"veri yok":    vmRead(r),
+		"zaman aşımı": {rule: r, code: VMRuleTimeout},
+	} {
+		if p := next(rd); !b.e.vmRuleUnmeasured(p.ID) || p.Severity != "warning" {
+			t.Errorf("%s: ölçümsüz Problem yükseltilebiliyor (%s)", name, p.Severity)
+		}
+	}
+	// Süpürmenin yükselttiği şiddeti tazeleme geri indirmez.
+	p := next(vmRead(r, sample("a", "old", 12)))
+	p.Severity = "critical"
+	b.open[p.ID] = p
+	if p = next(vmRead(r, sample("a", "old", 13))); p.Severity != "critical" {
+		t.Errorf("tazeleme şiddeti indirdi: %s", p.Severity)
+	}
+	if b.e.vmRuleUnmeasured("abc123") {
+		t.Error("başka kuralın Problem'i bu kapıya girmemeli")
+	}
+}
+
+// Lider değişince for sayacı sürer; eski liderin bayat belleği kullanılmaz.
+func TestVMRuleRunSurvivesFailover(t *testing.T) {
+	ctx, t0, r := context.Background(), time.Unix(1_700_000_000, 0), vmTestRule()
+	c := newFakeStampCache()
+	a, b := &Evaluator{stamps: c}, &Evaluator{stamps: c}
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	publish := func(e *Evaluator) {
+		run := e.vmRuleRuns[r.ID]
+		e.publishVMRuleStatus(ctx, VMRuleStatuses{Rules: map[string]VMRuleStatus{r.ID: {Code: VMRuleOK, MeasuredFrom: run.From.UnixNano(), MeasuredAt: run.At.UnixNano()}}})
+	}
+	a.vmRuleMeasured(r.ID, at(0))
+	publish(a)
+	for m := 1; m <= 9; m++ {
+		b.loadVMRuleRuns(ctx)
+		if from := b.vmRuleMeasured(r.ID, at(m)); !from.Equal(at(0)) {
+			t.Fatalf("yeni lider ölçümü %s'den başlattı", from)
+		}
+		publish(b)
+	}
+	a.loadVMRuleRuns(ctx)
+	if from := a.vmRuleMeasured(r.ID, at(10)); !from.Equal(at(0)) {
+		t.Fatalf("geri gelen lider ölçümü %s'den başlattı", from)
+	}
+}
+
+// Kapatılan kuralın bekleyen ihlali silinir, başka kuralınki kalır.
+func TestVMRuleDisabledDropsPending(t *testing.T) {
+	b, r := newVMRuleBench(), vmTestRule()
+	r.ForSec = 300
+	b.tick(vmRead(r, sample("a", "p", 11)), time.Unix(1_700_000_000, 0))
+	other := breachKey{RuleID: "x", Service: "a"}
+	b.e.breachSince[other] = time.Unix(1, 0)
+	b.e.finishVMRules(context.Background(), nil)
+	if _, ok := b.e.breachSince[other]; !ok || len(b.e.breachSince) != 1 || len(b.e.vmRuleRuns) != 0 {
+		t.Fatalf("damgalar: %v, ölçüm: %v", b.e.breachSince, b.e.vmRuleRuns)
+	}
+}
+
+// Metnin biçimi arayüzde İngilizceye çevrilir: değişirse
+// frontend/src/lib/metricRuleProblem.ts ve testi de değişir.
+func TestDescribeVMRule(t *testing.T) {
+	r := vmTestRule()
+	r.Target.MetricFilters = []chstore.RuleMetricFilter{{Key: "env", Op: "=", Value: "prod"}, {Key: "zone", Op: "!=", Value: "b"}}
+	want := "Kuyruk · service.name=orders · pod=p1 — queue_depth (en yüksek) 11, eşik > 10, 300 sn pencere · süzgeç: env=prod zone!=b"
+	if got := describeVMRule(r, []string{"orders", "p1"}, 11); got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+	if vmRuleNoDataSuffix != " · şu an veri gelmiyor" || vmRuleChangedSuffix != " · kural tanımı değişti, bu grup artık ölçülmüyor" {
+		t.Error("ek metni değişti")
+	}
+}

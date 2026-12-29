@@ -160,6 +160,10 @@ type Evaluator struct {
 	// değişince). Yalnız tik goroutine'i dokunur.
 	vmRuleNext  int
 	vmRuleCodes map[string]string
+	// vmRuleRuns — kural başına kesintisiz ölçüm; vmRuleBreaching — bu tikte
+	// ihlali ÖLÇÜLEN açık Problem'ler (vm_rule_run.go).
+	vmRuleRuns      map[string]vmRuleRun
+	vmRuleBreaching map[string]bool
 }
 
 type breachKey struct {
@@ -1307,7 +1311,7 @@ func (e *Evaluator) escalateStaleProblems(ctx context.Context) {
 		// geri gelirdi.
 		// v0.10.2476 — lag günlük desen satırı (P3, ML açar ve tazeler) yaşla
 		// şiddet kazanmaz: yükseltme bildirimi yeniden gönderirdi.
-		if escalationExempt(p.RuleID) || p.Metric == chstore.MLGroupLagPatternMetric {
+		if escalationExempt(p.RuleID) || p.Metric == chstore.MLGroupLagPatternMetric || e.vmRuleUnmeasured(p.ID) {
 			continue
 		}
 		openFor := now.Sub(time.Unix(0, p.StartedAt))

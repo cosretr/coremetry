@@ -43,6 +43,12 @@ func TestValidateVMMetricTarget(t *testing.T) {
 		{"__name__ süzgeci", func(r *AlertRule) { r.Target.MetricFilters[0].Key = "__name__" }, "metricName"},
 		{"grup sayısı", func(r *AlertRule) { r.Target.GroupBy = []string{"a", "b", "c"} }, "at most 2"},
 		{"aynı grup iki yazımla", func(r *AlertRule) { r.Target.GroupBy = []string{"pod.name", "pod_name"} }, "repeated"},
+		{"önekten sonra boş süzgeç adı", func(r *AlertRule) { r.Target.MetricFilters[0].Key = "resource." }, "valid label"},
+		{"önekten sonra boş grup adı", func(r *AlertRule) { r.Target.GroupBy = []string{"span."} }, "valid label"},
+		{"önekli __name__", func(r *AlertRule) {
+			r.Target.MetricFilters = []RuleMetricFilter{{"resource.__name__", "=", "a_bucket"}}
+		}, "metricName"},
+		{"aynı grup önekli ve öneksiz", func(r *AlertRule) { r.Target.GroupBy = []string{"resource.pod", "pod"} }, "repeated"},
 		{"süzgeçsiz kova", func(r *AlertRule) {
 			r.Target.MetricName, r.Target.MetricFilters = "x_bucket", []RuleMetricFilter{{"le", "!=", "1"}}
 		}, "bucket"},

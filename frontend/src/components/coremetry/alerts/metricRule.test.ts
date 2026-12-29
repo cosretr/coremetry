@@ -97,7 +97,7 @@ describe('metin', () => {
     expect(metricRuleService(rule)).toBe('');
     const s = { service: '', opened: 1, openNow: false, openSec: 60, min: 1, max: 2, last: 1 };
     expect(previewChartSeries({
-      code: 'ok', warnings: [], query: '', from: 0, to: 0, stepSec: 60, opened: 1, openNow: 0, maxOpen: 1, seriesLimit: 50,
+      code: 'ok', warnings: [], query: '', from: 0, to: 0, stepSec: 60, opened: 1, openNow: 0, maxOpen: 1, seriesLimit: 50, dayLimit: 200,
       series: [{ ...s, group: [{ key: 'host', value: 'h1' }], points: [[60, 1], [120, 2]] }, { ...s, group: [] }],
     }, 'queue_depth')).toEqual([{ groupKey: ['h1'], points: [{ time: 60e9, value: 1 }, { time: 120e9, value: 2 }] }]);
   });

@@ -18,6 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { Spinner } from '@/components/Spinner';
 import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot';
 import { fmtPctLang, tf, useLang, useT } from '@/lib/i18n';
+import { problemDescription } from '@/lib/metricRuleProblem';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { absTime, clock } from '@/lib/format/time';
 import { clusterHref, namespaceHref } from '@/lib/entityHref';
@@ -267,12 +268,13 @@ export function StackList({ lines }: { lines: StackLine[] }) {
 
 function ProblemStrip({ nav, problems }: { nav: TrioNav; problems: Problem[] }) {
   const s = useS();
+  const lang = useLang();
   if (!problems.length) return null;
   const p = [...problems].sort((a, b) => b.startedAt - a.startedAt)[0];
   return (
     <Link className="trio-pstrip" to={nav.href({ tab: 'problem', panel: '' })}>
       <b>{s('ps.title')}</b>
-      <span className="trio-pstrip__s">{p.ruleName}{p.description ? ` — ${p.description}` : ''}</span>
+      <span className="trio-pstrip__s">{p.ruleName}{p.description ? ` — ${problemDescription(p, lang)}` : ''}</span>
       {problems.length > 1 && <span>{s('ps.more', { n: problems.length - 1 })}</span>}
       <time title={absTime(p.startedAt)}>{clock(p.startedAt / 1e6)}</time>
     </Link>

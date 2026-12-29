@@ -156,6 +156,7 @@ export function MetricRuleFields({ draft, setDraft, showIssues, onBack, children
               {cooldownOptions(draft.cooldownSec).map(v => <option key={v} value={v}>{secs(v)}</option>)}
             </SelectField>
             <SelectField label={t('alertsP.m.noData', lang)} value={tg.noData || 'keep'}
+              hint={groups.length > 0 && tg.noData !== 'resolve' ? t('alertsP.m.noData.keepHint', lang) : undefined}
               onChange={e => setTarget({ noData: e.target.value === 'resolve' ? 'resolve' : 'keep' })}>
               <option value="keep">{t('alertsP.m.noData.keep', lang)}</option>
               <option value="resolve">{t('alertsP.m.noData.resolve', lang)}</option>

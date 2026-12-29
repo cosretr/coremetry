@@ -63,6 +63,9 @@ type VMRuleStatus struct {
 	Series   int    `json:"series"`   // okunan grup
 	Breached int    `json:"breached"` // eşiği aşan grup
 	Open     int    `json:"open"`     // açık Problem
+	// Kesintisiz ölçümün başı ve sonu, ns (vm_rule_run.go).
+	MeasuredFrom int64 `json:"measuredFrom,omitempty"`
+	MeasuredAt   int64 `json:"measuredAt,omitempty"`
 }
 
 // VMRuleStatuses — VMRuleStatusKey'in içeriği.
@@ -73,6 +76,7 @@ type VMRuleStatuses struct {
 
 type vmRuleRead struct {
 	rule    chstore.AlertRule
+	at      time.Time // sorgunun değerlendirme anı (tik başı)
 	samples []vmetrics.AlertSample
 	code    string
 	msg     string
@@ -135,7 +139,7 @@ func readVMRules(ctx context.Context, vm *vmetrics.Service, rules []chstore.Aler
 }
 
 func readVMRule(ctx context.Context, vm *vmetrics.Service, r chstore.AlertRule, i int, now time.Time) vmRuleRead {
-	rd := vmRuleRead{rule: r}
+	rd := vmRuleRead{rule: r, at: now}
 	switch {
 	case !vm.Available(): // varsayılan kaynak olmasa da kural VM'i açıkça seçer
 		rd.code = VMRuleNoBackend
@@ -195,17 +199,20 @@ type vmRuleSink struct {
 	upsert   func(ctx context.Context, p chstore.Problem) error
 	notify   func(p chstore.Problem)
 	assignee func(ctx context.Context, service string) string
-	esc      chstore.ProblemEscalationConfig
 	// serviceLabel — Ayarlar'daki servis etiketi ("" = yalnız service_name).
 	serviceLabel string
 }
 
 // finishVMRules — okumaları bekler, Problem'leri yazar, durumu yayımlar.
 func (e *Evaluator) finishVMRules(ctx context.Context, ch <-chan []vmRuleRead) {
+	e.vmRuleBreaching = nil
 	if ch == nil {
+		e.dropVMRuleRuns(ctx, nil)
 		return
 	}
 	reads := <-ch
+	e.loadVMRuleRuns(ctx)
+	e.dropVMRuleRuns(ctx, reads)
 	e.advanceVMRules(reads)
 	// Taze anlık görüntü: tikin başındaki, sorgular sürerken elle kapatılan bir
 	// Problem'i açık gösterip geri açtırabilirdi. Okunamazsa yazım yok: açık
@@ -218,7 +225,6 @@ func (e *Evaluator) finishVMRules(ctx context.Context, ch <-chan []vmRuleRead) {
 	sink := vmRuleSink{
 		upsert:       e.store.UpsertProblem,
 		assignee:     e.defaultAssignee,
-		esc:          e.escalationCfg(ctx),
 		serviceLabel: e.vmetrics.MetricLabelMap().Get(vmetrics.RoleService),
 		notify: func(p chstore.Problem) {
 			if e.notifier != nil {
@@ -226,11 +232,15 @@ func (e *Evaluator) finishVMRules(ctx context.Context, ch <-chan []vmRuleRead) {
 			}
 		},
 	}
-	now := time.Now()
-	st := VMRuleStatuses{At: now.UnixNano(), Rules: make(map[string]VMRuleStatus, len(reads))}
+	st := VMRuleStatuses{At: time.Now().UnixNano(), Rules: make(map[string]VMRuleStatus, len(reads))}
 	open := openVMRuleProblems(snap.All())
 	for _, rd := range reads {
-		st.Rules[rd.rule.ID] = e.settleVMRule(ctx, sink, rd, open[rd.rule.ID], now)
+		// Karar anı sorgunun anıdır: okumaların bitişi tikten tike oynar.
+		s := e.settleVMRule(ctx, sink, rd, open[rd.rule.ID], rd.at)
+		if run, ok := e.vmRuleRuns[rd.rule.ID]; ok {
+			s.MeasuredFrom, s.MeasuredAt = run.From.UnixNano(), run.At.UnixNano()
+		}
+		st.Rules[rd.rule.ID] = s
 	}
 	e.publishVMRuleStatus(ctx, st)
 }
@@ -289,6 +299,7 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 		status.Open = len(open)
 		return status
 	}
+	measuredFrom := e.vmRuleMeasured(r.ID, now)
 	sig := chstore.VMRuleSignature(*r.Target)
 	step := func(groupKey string, group []string, present bool, value float64) {
 		key := breachKey{RuleID: r.ID, Service: groupKey}
@@ -297,7 +308,7 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 		if present && compare(value, r.Comparator, r.Threshold) {
 			status.Breached++
 			if r.ForSec > 0 {
-				st.BreachSince, _ = e.breachStart(ctx, key, now, r.ForSec)
+				st.BreachSince = e.vmRuleBreachStart(ctx, key, now, measuredFrom, r.ForSec)
 			}
 			if !isOpen && r.CooldownSec > 0 {
 				st.ResolvedAt, _ = e.resolvedAt(ctx, key)
@@ -330,7 +341,11 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 			sink.notify(p)
 		case VMRuleRefresh:
 			cur.Value, cur.Threshold, cur.Comparator = value, r.Threshold, r.Comparator
-			cur.Severity = effectiveSeverity(r.Severity, now.Sub(time.Unix(0, cur.StartedAt)), sink.esc)
+			// Şiddete dokunulmaz: yaşla yükseltme (ve bildirimi) escalateStaleProblems'in.
+			if e.vmRuleBreaching == nil {
+				e.vmRuleBreaching = map[string]bool{}
+			}
+			e.vmRuleBreaching[cur.ID] = true
 			cur.Description = describeVMRule(r, group, value)
 			write("refresh", cur)
 		case VMRuleHold:

@@ -28,6 +28,16 @@ const (
 	VMRuleResolve              // kapanır
 )
 
+// vmRuleTickSlack — tik anı saniyelerle oynar: süreye tam eşit ihlal bir sonraki
+// tike kalmasın. Kısa sürede yarısıyla sınırlı, "for" hiç yok sayılmaz.
+const vmRuleTickSlack = 15 * time.Second
+
+// vmRuleElapsed — SAF: since'ten bu yana sec saniye doldu mu (paylı).
+func vmRuleElapsed(since, now time.Time, sec uint32) bool {
+	need := time.Duration(sec) * time.Second
+	return now.Sub(since) >= need-min(vmRuleTickSlack, need/2)
+}
+
 // StepVMRule — tek adım. present=false: bu grup için pencerede ölçüm yok.
 //
 // Ölçüm yokken for sayacı sıfırlanır (kesintisiz ihlal kanıtlanamaz) ve yeni
@@ -51,10 +61,10 @@ func StepVMRule(st VMRuleState, present bool, value float64, r chstore.AlertRule
 	if st.Open {
 		return st, VMRuleRefresh
 	}
-	if now.Sub(st.BreachSince) < time.Duration(r.ForSec)*time.Second {
+	if !vmRuleElapsed(st.BreachSince, now, r.ForSec) {
 		return st, VMRuleNone
 	}
-	if !st.ResolvedAt.IsZero() && now.Sub(st.ResolvedAt) < time.Duration(r.CooldownSec)*time.Second {
+	if !st.ResolvedAt.IsZero() && !vmRuleElapsed(st.ResolvedAt, now, r.CooldownSec) {
 		return st, VMRuleNone
 	}
 	st.Open = true

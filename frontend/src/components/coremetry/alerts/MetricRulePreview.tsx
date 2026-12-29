@@ -14,6 +14,7 @@ const TOP_GROUPS = 5;
 const CODE_KEY: Record<string, string> = {
   no_data: 'alertsP.m.pv.noData',
   too_many_series: 'alertsP.m.pv.tooMany',
+  too_many_series_day: 'alertsP.m.pv.tooManyDay',
   vm_not_configured: 'alertsP.m.pv.noVm',
 };
 
@@ -71,7 +72,7 @@ function Result({ p, draft, onUseRate }: { p: Preview; draft: Partial<AlertRule>
   return (
     <div className="flex flex-col gap-2">
       <div className="text-sm">
-        {codeKey ? tf(codeKey, lang, { n: p.seriesLimit }) : (
+        {codeKey ? tf(codeKey, lang, { n: p.seriesLimit, day: p.dayLimit }) : (
           <>
             <b>{p.opened === 0 ? t('alertsP.m.pv.never', lang) : tf('alertsP.m.pv.times', lang, { n: count(p.opened, lang) })}</b>
             {p.opened > 0 && <span className="text-(--text2)"> · {tf('alertsP.m.pv.now', lang, { n: count(p.openNow, lang), max: count(p.maxOpen, lang) })}</span>}

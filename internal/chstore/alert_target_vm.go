@@ -65,11 +65,31 @@ func cleanRuleText(s string, limit int) bool {
 		strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
+// VMLabelName — SAF: süzgeç / gruplama adı → VictoriaMetrics etiketi. "resource."
+// ve "span." öznitelliğin OTLP'deki yerini söyler, VM'de karşılığı yoktur: atılır.
+// Sorgu (vmetrics promLabel) ve doğrulama AYNI dönüşümü kullanır; ayrı olsalardı
+// sorgunun gördüğü ad doğrulanmamış olurdu.
+func VMLabelName(k string) string {
+	k = strings.TrimSpace(k)
+	for _, p := range []string{"resource.", "span."} {
+		if rest, ok := strings.CutPrefix(k, p); ok {
+			k = rest
+			break
+		}
+	}
+	k = vmRuleKeyInvalid.ReplaceAllString(k, "_")
+	if k != "" && k[0] >= '0' && k[0] <= '9' {
+		k = "_" + k
+	}
+	return k
+}
+
 func checkVMRuleKey(field, k string) error {
-	if !vmRuleKeyRe.MatchString(k) {
+	name := VMLabelName(k)
+	if !vmRuleKeyRe.MatchString(k) || name == "" {
 		return fmt.Errorf("target.%s: %q is not a valid label name", field, k)
 	}
-	if vmRuleKeyInvalid.ReplaceAllString(k, "_") == "__name__" {
+	if name == "__name__" {
 		return fmt.Errorf("target.%s: use target.metricName instead of __name__", field)
 	}
 	return nil
@@ -126,7 +146,7 @@ func validateVMMetricTarget(r AlertRule) error {
 		if err := checkVMRuleKey("groupBy", g); err != nil {
 			return err
 		}
-		n := vmRuleKeyInvalid.ReplaceAllString(g, "_")
+		n := VMLabelName(g)
 		if seen[n] {
 			return fmt.Errorf("target.groupBy: %q is repeated", g)
 		}
