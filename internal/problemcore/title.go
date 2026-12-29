@@ -185,6 +185,10 @@ func sentence(e *Event) string {
 			verb = " çağrıları hata veriyor"
 		}
 		return where + " " + shortName(t) + verb
+	case e.Measure == MDepErr: // hedefin çağıranlardan doğan olayı
+		return shortName(e.Entity) + " çağrıları hata veriyor"
+	case e.Measure == MDepLat:
+		return shortName(e.Entity) + " çağrıları yavaşladı"
 	case e.Measure == MErr:
 		return where + " hata oranı " + change(e.Base, peak(e), percent)
 	case e.Measure == MMedian || e.Measure == MP90:

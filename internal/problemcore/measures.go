@@ -17,6 +17,7 @@ const (
 	MWorkloadDown = "workload_down"
 	MHostService  = "host_service_down"
 	MProbe        = "probe_fail"
+	MHung         = "hung" // istek gelmiyor ve çağıranlar bu hedefe hata alıyor (karar 4)
 	MCrash        = "crash"
 	MOOM          = "oom_kill" // tek kill ClsResource + Opens, döngü ClsError
 
@@ -123,7 +124,7 @@ func shortName(id string) string {
 		return id
 	}
 	switch p {
-	case "svc", "db", "queue", "ext", "host":
+	case "svc", "endpoint", "db", "queue", "ext", "host":
 		return rest
 	case "node", "pod", "wl":
 		return rest[strings.LastIndex(rest, "/")+1:]

@@ -157,6 +157,35 @@ func TestRootCauseEvidence(t *testing.T) {
 	eq(t, "bağımlılıktan düşen iş yükü", root(calls(a+">"+b), slow, pick(depEv("a", b, MDepErr), 0), pick(errEv("b", 0, 1, 9), 0), pick(wl, 1)).Entity, b)
 }
 
+// Hedefin yalnız açan kaynak olayı görülmüşken (hata oranı henüz ateşlememiş)
+// kök, onu çağıran değil hedeftir. Yoksa ağ geçidinin iki ayrı arızası birleşir.
+func TestRootTargetWithOnlyResourceEvent(t *testing.T) {
+	x, y, g := svc("x"), svc("y"), svc("gw")
+	disk := ev(y, MDisk, ClsResource)
+	disk.Opens = true
+	tp := calls(g+">"+x, g+">"+y)
+	eq(t, "kök", RootCause(&Problem{}, []*Event{pick(disk, 6), pick(depEv("gw", y, MDepErr), 6)}, tp).Entity, y)
+
+	r := start(t, tp,
+		src{ev: errEv("x", 0.002, 0.1, 200), to: 40}, src{ev: depEv("gw", x, MDepErr), to: 40},
+		src{ev: errEv("gw", 0.002, 0.1, 400), to: 40},
+		src{ev: disk, from: 4, to: 40},
+		src{ev: errEv("y", 0.002, 0.1, 200), from: 6, to: 40}, src{ev: depEv("gw", y, MDepErr), from: 6, to: 40}).to(0, 25)
+	ps := r.want(2, x, y)
+	if !slices.Contains(ps[0].Affected, g) && !slices.Contains(ps[1].Affected, g) {
+		t.Error("ağ geçidi hiçbirinde etkilenen değil")
+	}
+}
+
+func TestTitleDerivedServiceAndEndpoint(t *testing.T) {
+	e := errEv("a", 0.002, 0.1, 100)
+	e.Entity, e.Kind, e.Service = "endpoint:a/islem", "endpoint", "a"
+	p := &Problem{Root: Root{Entity: svc("a")}}
+	eq(t, "endpoint", Title(p, []*Event{pick(e, 0)}), "a servisinde /islem hata oranı %0,2'den %10'a çıktı")
+	d := ev(svc("a"), MDepErr, ClsError)
+	eq(t, "türeyen", Title(p, []*Event{pick(d, 0)}), "a çağrıları hata veriyor")
+}
+
 // TestRandomInvariants — rastgele olay akışı: çökme yok, her olayın tek sahibi
 // var, sayılar tutarlı, biten Problem yeniden işlem üretmez.
 func TestRandomInvariants(t *testing.T) {

@@ -506,7 +506,9 @@ func (s *stepper) mergeAll(r *evRec, hits []*hit, home *probRec) {
 		}
 		insert(&q.Related, p.ID)
 		insert(&p.Related, q.ID)
-		if !slices.ContainsFunc(q.Members, func(m string) bool { x := s.st.Evs[m]; return x != nil && x.Entity == r.Entity }) {
+		// Bağımlılık olayı hedefinin Problemine gittiyse çağıran burada da
+		// etkilenendir (takeDeps ile aynı sonuç, geliş sırasından bağımsız).
+		if isDep(&r.Event) || !slices.ContainsFunc(q.Members, func(m string) bool { x := s.st.Evs[m]; return x != nil && x.Entity == r.Entity }) {
 			insert(&q.Affected, r.Entity)
 		}
 	}

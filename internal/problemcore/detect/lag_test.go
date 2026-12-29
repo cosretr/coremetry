@@ -94,6 +94,21 @@ func TestLagRules(t *testing.T) {
 	}
 }
 
+// Tepenin döndüğü dakikada net hız karışıktır: 38.200 kayıt 2.000/dk net hızla 19
+// dakika görünür, bir dakika sonra gerçek hız 9 dakikadan kısa çıkar.
+func TestLagTurningMinuteWaits(t *testing.T) {
+	up := []float64{0, 200, 200, 200, 200, 7000, 15000, 23000, 31000, 39000}
+	if v := Lag(mins(0, append(up, 38200)...), 200, 6000, 4000, true); v.Fire {
+		t.Errorf("dönüş dakikası: %+v", v)
+	}
+	if v := Lag(mins(0, append(up, 38200, 34200)...), 200, 6000, 2000, true); v.Fire {
+		t.Errorf("iniş: %+v", v)
+	}
+	if v := Lag(mins(0, append(up, 38200, 37200)...), 200, 6000, 5000, true); !v.Fire {
+		t.Errorf("yavaş iniş ikinci dakikada açmalı: %+v", v)
+	}
+}
+
 func TestLagCut(t *testing.T) {
 	cut := func(last float64, missing int) []Sample {
 		s := mins(0, 3000, last)

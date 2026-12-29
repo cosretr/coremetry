@@ -55,11 +55,23 @@ func Lag(samples []Sample, base, consumeRate, produceRate float64, ratesOK bool)
 	if !v.Fire {
 		return v
 	}
-	if ratesOK && drainMin(v.Observed, consumeRate, produceRate) > lagDrainMaxMin {
+	if ratesOK && (consumeRate <= produceRate || !turning(samples)) &&
+		drainMin(v.Observed, consumeRate, produceRate) > lagDrainMaxMin {
 		return v
 	}
 	v.Fire, v.Reason = lagSustained(rule, samples[off:], thr)
 	return v
+}
+
+// turning — lag bu dakika tepeden döndü. O dakikanın net hızı çıkış ile inişin
+// karışımıdır; erime süresi ondan hesaplanmaz, bir dakika beklenir.
+func turning(samples []Sample) bool {
+	n := len(samples)
+	if n < 3 {
+		return false
+	}
+	a, b, c := samples[n-3], samples[n-2], samples[n-1]
+	return measured(a) && measured(b) && measured(c) && a.Value < b.Value && c.Value < b.Value
 }
 
 // drainMin — hızlardan tahmini erime süresi (dk). Hız geçersizse 0: karar

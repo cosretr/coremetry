@@ -88,6 +88,22 @@ func (v *view) graph(evs []*Event) *graph {
 			n.evs = append(n.evs, e)
 		}
 	}
+	// Belirtisi henüz görülmeyen ama kendi açan olayı olan hedef de düğümdür:
+	// yoksa kök, onu çağıran varlık görünür.
+	targets := map[string]bool{}
+	for _, n := range g.nodes {
+		for _, e := range n.evs {
+			if isDep(e) && e.Target != "" && g.nodes[e.Target] == nil {
+				targets[e.Target] = true
+			}
+		}
+	}
+	for _, e := range evs {
+		if targets[e.Entity] && e.Class == ClsResource && opens(e) {
+			n := g.add(e.Entity, e.StartNs)
+			n.evs = append(n.evs, e)
+		}
+	}
 	for id := range g.nodes {
 		g.ids = append(g.ids, id)
 	}

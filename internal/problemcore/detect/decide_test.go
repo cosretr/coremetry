@@ -199,6 +199,24 @@ func TestUnmeasuredNeitherViolationNorClean(t *testing.T) {
 	}
 }
 
+// 60 istek/dk'da tek başarısız istek dakikayı eşiğin (%1,2) üstüne çıkarır; beş
+// dakikanın havuzu temizse olay kapanır. Arıza dakikası penceredeyken kapanmaz.
+func TestLowTrafficNoiseDoesNotBlockClose(t *testing.T) {
+	const one = 1.0 / 60
+	s := mins(60, 0.6, 0, one, 0, one, 0)
+	if v := Decide(problemcore.MErr, s, 0.002, poolOf(s, 0.002)); !v.Clear || v.CleanRun != window || v.Fire {
+		t.Errorf("gürültülü temiz pencere: %+v", v)
+	}
+	s = mins(60, 0.6, 0.6, 0, one, 0, 0)
+	if v := Decide(problemcore.MErr, s, 0.002, poolOf(s, 0.002)); v.Clear || v.CleanRun != 2 {
+		t.Errorf("arıza pencerede: %+v", v)
+	}
+	s = mins(60, 0, math.NaN(), one, 0, 0)
+	if v := Decide(problemcore.MErr, s, 0.002, poolOf(s, 0.002)); v.Clear {
+		t.Errorf("eksik ölçülmüş pencere: %+v", v)
+	}
+}
+
 func TestDecideAbsolute(t *testing.T) {
 	for _, c := range []struct {
 		name        string

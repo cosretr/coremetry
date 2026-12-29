@@ -7,6 +7,7 @@ package detect
 import (
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/problemcore"
@@ -82,6 +83,11 @@ func (r Rule) judge(s Sample, thr float64) minuteState {
 	return minViolation
 }
 
+// unclear — pencerede yük azlığından yargılanamayan yüksek dakika var.
+func (r Rule) unclear(samples []Sample, thr float64) bool {
+	return slices.ContainsFunc(samples[max(0, len(samples)-window):], func(s Sample) bool { return r.judge(s, thr) == minUnclear })
+}
+
 func measured(s Sample) bool { return s.OK && !math.IsNaN(s.Value) }
 
 func newVerdict() Verdict { return Verdict{Onset: -1, PValue: 1} }
@@ -92,8 +98,9 @@ func newVerdict() Verdict { return Verdict{Onset: -1, PValue: 1} }
 //
 // Hata ölçülerinde üç şart birlikte: 5'te 3 ihlal, havuz oranı ≥ eşik, havuzdaki
 // başarısız sayı ≥ MinFailed ve Poisson p < 1e-6. Açık hata olayı penceredeki
-// tek ihlalle uzar; Observed en yeni dakikadır. Yanıt süresinde açılış da
-// uzatma da havuzu ister; Observed havuz yüzdeliğidir.
+// tek ihlalle uzar; Observed en yeni dakikadır. Tam ölçülmüş pencerenin havuzu
+// eşiğin altındaysa pencere temizdir (Clear), tek tek dakikalar aşsa da. Yanıt
+// süresinde açılış da uzatma da havuzu ister; Observed havuz yüzdeliğidir.
 func Decide(measure string, samples []Sample, base float64, pool Pool) Verdict {
 	rule, ok := RuleOf(measure)
 	if !ok {
@@ -114,6 +121,11 @@ func Decide(measure string, samples []Sample, base float64, pool Pool) Verdict {
 		v.Hold = over && v.Violations >= minViolations
 	} else if poolOK {
 		v.PValue = TailP(pool.Failed, pool.Expected)
+		if !over && v.Measured >= window && !rule.unclear(samples, v.Threshold) {
+			// Beş ölçülmüş dakikanın toplamı eşiğin altında: tek başarısız isteğin
+			// eşiği aştırdığı az trafikli dakika kapanışı geciktirmez.
+			v.Clear, v.CleanRun = true, max(v.CleanRun, window)
+		}
 	}
 	if !v.Fire {
 		return v
