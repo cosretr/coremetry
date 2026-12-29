@@ -22,6 +22,8 @@ type framework struct{}
 
 const (
 	varHome    = "OTEL_DOTNET_AUTO_HOME"
+	varEnable  = "COR_ENABLE_PROFILING"
+	varPath    = "COR_PROFILER_PATH" // counts where the next two are missing
 	varPath32  = "COR_PROFILER_PATH_32"
 	varPath64  = "COR_PROFILER_PATH_64"
 	varExclude = "OTEL_DOTNET_AUTO_EXCLUDE_PROCESSES"
@@ -86,7 +88,51 @@ func (framework) change(w world, before Value, vars []Var) (Change, error) {
 	return c, nil
 }
 
-// All of ours are variables of our own: remove finds them in Change.Vars.
+// removable — when another profiler has moved in, what turns profiling on is
+// its too, and so is the CLSID when it is a second OpenTelemetry.
+func (framework) removable(entries []string, c Change) []Var {
+	id, elsewhere := movedIn(entries, c.value(varHome), varPath, varPath32, varPath64)
+	return slices.DeleteFunc(slices.Clone(c.Vars), func(v Var) bool {
+		return v.Name == varEnable && (id || elsewhere) || v.Name == tracing.VarProfiler && elsewhere
+	})
+}
+
+// movedIn — is there a COR_PROFILER that is not ours, and is there a path to a
+// profiler outside root? A variable that is missing says neither.
+func movedIn(entries []string, root string, paths ...string) (id, elsewhere bool) {
+	for _, e := range entries {
+		n, v := split(e)
+		switch {
+		case v == "":
+		case strings.EqualFold(n, tracing.VarProfiler):
+			id = id || !strings.EqualFold(v, tracing.ProfilerCLSID)
+		case slices.ContainsFunc(paths, func(p string) bool { return strings.EqualFold(n, p) }):
+			elsewhere = elsewhere || !tracing.Under(v, root)
+		}
+	}
+	return id, elsewhere
+}
+
+func (framework) replaced(w world, entries []string) bool {
+	return otherProfiler(entries, w.packs[KindFramework].root) != ""
+}
+
+// otherProfiler names the profiler in the variables when it is not ours.
+func otherProfiler(entries []string, root string) string {
+	id, _ := find(entries, tracing.VarProfiler)
+	_, elsewhere := movedIn(entries, root, varPath32, varPath64)
+	switch {
+	case id == "":
+		return ""
+	case !strings.EqualFold(id, tracing.ProfilerCLSID):
+		return "COR_PROFILER değişkeninde tanımlı"
+	case elsewhere || !oursIn(entries, root):
+		return "ayrı kurulmuş bir OpenTelemetry"
+	}
+	return ""
+}
+
+// All of ours are variables of our own: remove finds them by removable.
 func (framework) strip(entry string, _ Change) (string, bool) { return entry, true }
 func (framework) mask(entry string, _ Change) string          { return entry }
 
@@ -175,10 +221,9 @@ func (framework) processes(s Service, c *Change) []running {
 	for _, p := range traceable(s) {
 		x := running{started: p.Started}
 		if c != nil {
-			x.ours = !slices.ContainsFunc(c.Vars, func(v Var) bool {
-				got, _ := find(p.Env, v.Name)
-				return got != v.Value
-			})
+			// Only what traces: the rest is the operator's to change (SQL text,
+			// excluded programs, OTEL_…), and the service is traced all the same.
+			x.ours = framework{}.holds(p.Env, *c)
 			x.loaded = slices.ContainsFunc(p.Modules, func(m string) bool {
 				return strings.EqualFold(fileName(m), tracing.NativeDLL) && tracing.Under(m, c.value(varHome))
 			})
@@ -215,26 +260,16 @@ func (framework) runs(w world, s Service) bool {
 
 func (framework) foreign(w world, s Service) string {
 	root := w.packs[KindFramework].root
-	other := func(entries []string) string {
-		id, _ := find(entries, tracing.VarProfiler)
-		switch {
-		case id == "" || oursIn(entries, root):
-			return ""
-		case strings.EqualFold(id, tracing.ProfilerCLSID):
-			return "ayrı kurulmuş bir OpenTelemetry"
-		}
-		return "COR_PROFILER değişkeninde tanımlı"
-	}
-	if t := other([]string{tracing.VarProfiler + "=" + w.machine(tracing.VarProfiler)}); t != "" {
+	if t := otherProfiler([]string{tracing.VarProfiler + "=" + w.machine(tracing.VarProfiler)}, root); t != "" {
 		return t
 	}
 	if es, err := s.Env.entries(); err == nil {
-		if t := other(es); t != "" {
+		if t := otherProfiler(es, root); t != "" {
 			return t
 		}
 	}
 	for _, p := range netApps(s) {
-		if t := cmp.Or(tracing.ForeignProfiler(p.Modules, root), other(p.Env)); t != "" {
+		if t := cmp.Or(tracing.ForeignProfiler(p.Modules, root), otherProfiler(p.Env, root)); t != "" {
 			return t
 		}
 	}
@@ -287,16 +322,29 @@ func (framework) refuses(w world, s Service, entries []string) Reason {
 	if v, there := find(entries, tracing.VarPrecompiled); on(v) || !there && on(w.machine(tracing.VarPrecompiled)) {
 		return Reason{Code: "derlenmiş-kod", Text: tracing.VarPrecompiled + " açık; izleme onunla birlikte açılırsa uygulama hata verirdi"}
 	}
+	why, unseen := framework{}.clashes(w, s)
+	if why.None() {
+		return unseen
+	}
+	return why
+}
+
+func (framework) clashes(w world, s Service) (why, unseen Reason) {
+	apps := traceable(s)
+	if len(apps) == 0 {
+		return why, Reason{Code: "çalışmıyor", Text: "programın dosyalarına servis çalışırken bakılır"}
+	}
 	for _, p := range apps {
 		files, ours, err := w.files(p.Exe)
 		if err != nil {
-			return Reason{Code: "uygulama-okunamadı", Text: fmt.Sprintf("%s programının dosyaları okunamıyor: %v", fileName(p.Exe), err)}
+			unseen = Reason{Code: "uygulama-okunamadı", Text: fmt.Sprintf("%s programının dosyaları okunamıyor: %v", fileName(p.Exe), err)}
+			continue
 		}
-		if why, _ := files.Verdict(ours); !why.None() {
-			return Reason{Code: why.Code, Text: fileName(p.Exe) + ": " + why.Text}
+		if v, _ := files.Verdict(ours); !v.None() {
+			return Reason{Code: v.Code, Text: fileName(p.Exe) + ": " + v.Text}, unseen
 		}
 	}
-	return Reason{}
+	return why, unseen
 }
 
 // takenName — a profiler or a hook is set up by somebody else, or was.

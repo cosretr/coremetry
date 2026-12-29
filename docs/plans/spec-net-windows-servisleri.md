@@ -1,6 +1,10 @@
 # Windows servisi olarak çalışan .NET uygulamalarını izleme (IIS dışı)
 
 Durum: dilim 1 ve 2 (.NET Framework) yazıldı, Windows'ta henüz denenmedi (CI işi `hostagent-windows-net`). Dilim 3 (.NET 10+) yapılmadı.
+**Dilim 0 (ölçüm) ayrı yapılmadı;** Framework için bir bölümü aynı CI işine taşındı: GAC'sız WCF, HTTP ve SQL, 64 ve 32 bit, yeniden başlatmadan
+sonraki ilk cevabın süresi, ilk açılışta çöken servis (kurtarma ayarı varken). Karar 4 (GAC) o iş geçene kadar varsayımdır. Testi olmayanlar: GAC'lı
+kurulumla karşılaştırma, alt süreç, `Timer` servisi, kuyruk tüketicisi, SCM'ye geç cevap veren servis, kurtarma ayarı olmayan servis ve bütün .NET
+(Core) maddeleri (eksik kanca dosyası dahil). §7 tablosu bu yüzden sayıyla dolmadı.
 Aşağısı 2026-12-29 önerisidir, taban v1.0.9.
 Kısaltmalar: `H/` = `hostagent/internal/`, `C/` = `hostagent/cmd/coremetry-agent/`. "Framework" = .NET Framework, ".NET" = .NET (Core).
 

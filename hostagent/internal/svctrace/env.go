@@ -148,9 +148,10 @@ func remove(now Value, c Change) (Value, error) {
 		return now, err
 	}
 	var out []string
+	mine := l.removable(es, c)
 	for _, e := range es {
 		n, v := split(e)
-		if slices.Contains(c.Vars, Var{n, v}) {
+		if slices.Contains(mine, Var{n, v}) {
 			continue
 		}
 		e, ok := l.strip(e, c)

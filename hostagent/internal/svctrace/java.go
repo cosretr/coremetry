@@ -69,8 +69,11 @@ func (java) processes(s Service, c *Change) []running {
 	return out
 }
 
-func (java) knows(s Service) bool          { return len(s.Java) > 0 }
-func (java) notes(world, Service) []string { return nil }
+func (java) knows(s Service) bool                   { return len(s.Java) > 0 }
+func (java) notes(world, Service) []string          { return nil }
+func (java) clashes(world, Service) (why, _ Reason) { return why, why }
+func (java) removable(_ []string, c Change) []Var   { return c.Vars }
+func (java) replaced(world, []string) bool          { return false }
 
 func (java) version(s Service) string {
 	var vs []string

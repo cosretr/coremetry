@@ -634,6 +634,9 @@ func (w world) status(s Service, r *record, d decision) Status {
 		}
 	case old:
 		p.State, p.Reason, p.Restart = tracing.Waiting, Reason{Code: "geri-alındı", Text: "geri alındı; servis yeniden başlayınca izleme biter"}, true
+		if d.chosen && !d.why.None() && l.kind() != KindJava { // Java's list says it as it always did
+			p.Reason = Reason{Code: d.why.Code, Text: d.why.Text + "; servis yeniden başlayınca izleme biter"}
+		}
 	case p.Selected && d.why.Code == codeFile, d.why.Code == "yazılamadı":
 		p.State = tracing.Failed
 	case !d.why.None() && d.why.Code != tracing.CodeRemoteOff:

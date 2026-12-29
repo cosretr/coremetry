@@ -31,6 +31,9 @@ type language interface {
 	// change puts our part and vars into what the service has. All that is
 	// there stays, in its place.
 	change(w world, before Value, vars []Var) (Change, error)
+	// removable — those of c.Vars that are only ours: another tool may have
+	// come to need the same variable with the same value.
+	removable(entries []string, c Change) []Var
 	// strip takes our part out of an entry that is not one of c.Vars; false =
 	// nothing of it is left.
 	strip(entry string, c Change) (string, bool)
@@ -38,6 +41,8 @@ type language interface {
 	mask(entry string, c Change) string
 	// holds — is the part without which nothing is traced still there?
 	holds(entries []string, c Change) bool
+	// replaced — has another tool put its own in the place of that part?
+	replaced(w world, entries []string) bool
 	// adopt makes a change out of what is ours without a record: the state
 	// file got lost, or the service was copied. nil = nothing of ours.
 	adopt(w world, entries []string) *Change
@@ -58,6 +63,9 @@ type language interface {
 	// refuses — why a running service that never had our variables cannot be
 	// traced. entries are its own variables.
 	refuses(w world, s Service, entries []string) Reason
+	// clashes — what the files of the running application have against ours
+	// (why), or why they could not be looked at (unseen).
+	clashes(w world, s Service) (why, unseen Reason)
 	// notes — what there is to know about a service that can be traced.
 	notes(w world, s Service) []string
 	// fits — can every process of the service live with the change?
@@ -67,7 +75,7 @@ type language interface {
 // running is one process of a service, in the eyes of its language.
 type running struct {
 	started time.Time
-	ours    bool // it started with what the change wrote
+	ours    bool // it started with the part of the change that traces
 	loaded  bool // the agent is in it
 }
 

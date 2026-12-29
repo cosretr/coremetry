@@ -17,8 +17,11 @@ Coremetry'de ne görüneceği servisin işine bağlıdır:
 |---|---|
 | WCF sunucusu | Gelen istek: istek sayısı, hata oranı ve süre dolar |
 | Giden HTTP, SQL Server | Trace'te adım olarak |
-| RabbitMQ.Client 5 ve 6, Confluent.Kafka | Mesaj başına adım. Kafka'da süre mesajın alınma süresidir, işlenme süresi değil |
+| RabbitMQ.Client 5 ve 6 | Mesaj başına adım |
+| Confluent.Kafka 1.4 ve üstü, 3.0'dan küçük | Mesaj başına adım. Süre mesajın alınma süresidir, işlenme süresi değil; mesaj işlenirken yapılan SQL ve HTTP çağrıları bu adıma bağlanmaz. 3.0 ve üstünde adım gelmez |
 | MSMQ, IBM MQ, zamanlayıcı (`Timer`), dosya izleyici | Gelen iş görünmez, istek ölçümleri boş kalır; yalnız giden HTTP ve SQL adımları gelir |
+
+Kuyruk satırları izleme bileşeninin kendi belgesine ve koduna dayanır; bu üründe ölçülmedi. Otomatik test yalnız WCF, HTTP ve SQL'i sınar.
 
 Ajan servisi LocalSystem hesabıyla çalışmalı ve yerel OTLP alıcısı açık olmalı (ikisi de varsayılan).
 
@@ -55,6 +58,13 @@ Ajan servise yazmadan önce programın klasörüne ve `<program>.exe.config` dos
 | Dosyalar okunamıyor | `izlenemez`: uyumu görülemiyor |
 | Uygulamanın kitaplıkları izlemenin taşıdığından eski | İzlenir, not düşülür: izlenirken yeni sürümle çalışır. Önce test ortamında deneyin |
 | `Microsoft.Data.SqlClient` 3.x | İzlenir, not düşülür: SQL adımları görünmez |
+
+Ayar yazıldıktan sonra da her turda yeniden bakar:
+
+- Servis henüz yeniden başlamadıysa ve ilk iki satırdaki durum sonradan oluştuysa ajan ekini geri alır; neden listede yazar.
+- Ajan yükselip izleme paketi değişince de aynıdır. Dosyalara bakılamıyorsa (okunamıyor ya da servis çalışmıyor) yeni paket yazılmaz, önceki kalır.
+- Servis izlemeyle zaten çalışıyorsa ajan dokunmaz, nedeni not olarak yazar. **Not çıktıysa** servisi listeden çıkarın ve yeniden başlatın.
+- Ajan durmuş serviste dosyalara bakamaz. Servisi durdurup yeni sürüm kurar ve hemen açarsanız geri alma yetişmez; açılıştan sonra listeye bakın.
 
 ## Yeniden başlatma
 
@@ -101,6 +111,8 @@ Ajanın ayarıyla ilk açılan servis hata verir ya da çökerse ajan kendi ekin
 | Coremetry'de `instrumentation: off`, `agent: off` ya da `exclude: svc:<servis>` | Aynısı, uzaktan |
 
 - Değer bayt bayt eski hâline döner. Bu arada başkası değiştirdiyse onun değişikliği kalır, yalnız ajanın eki çıkar.
+- Başka bir izleme aracı `COR_PROFILER` ya da yolunu kendininkiyle değiştirdiyse ajan ekini çıkarır ve neden olarak başka aracı yazar.
+  `COR_ENABLE_PROFILING=1` iki araçta da aynıdır ve öteki araç için kalır.
 - Hiçbiri servisi yeniden başlatmaz. Çalışan uygulama kendi yeniden başlamasına kadar veri üretmeyi sürdürür.
 - `COR_…` değişkenlerinden birini ya da `OTEL_DOTNET_AUTO_HOME`'u elle silmek de izlemeyi kapatır; servis yeniden istenene kadar yazılmaz.
 - Paket klasörü kalır. **Klasörü silmeden önce izlenmiş servisleri ve havuzları yeniden başlatın.**
@@ -113,6 +125,7 @@ Ajanın ayarıyla ilk açılan servis hata verir ya da çökerse ajan kendi ekin
 | `çalışmıyor` | Ajan yalnız çalışan servise yazar: türü ve içinde başka araç olup olmadığı ancak o zaman görülür. Servisi başlatın |
 | `serviste COR_… zaten tanımlı` | Başka bir profiler kurulmuş ya da kalıntısı var. Kullanılmıyorsa değişkeni siz silin |
 | `ayar .NET sürecine ulaşmadı` | Servisi başlatan program (WinSW'nin `<env>` satırı, bir `.bat`) değişkenleri değiştiriyor. Ajan karışmaz |
+| `başka bir izleme aracı var` | Aynı süreçte iki araç çalışmaz; ajan ekini çıkarmıştır. Öteki aracı kaldırırsanız ajan yeniden yazar |
 | `izleme bileşeni yüklenmedi` | `C:\ProgramData\OpenTelemetry .NET AutoInstrumentation\logs` klasörüne ve Windows Uygulama günlüğündeki `.NET Runtime` kayıtlarına bakın |
 | `hem Java hem .NET Framework süreci var` | Ajan hangisinin istendiğini bilemez ve yazmaz. WinSW'nin kendisi .NET sayılmaz |
 | `aktif` ama Coremetry'de trace yok | Servis istek almış ya da dışarı çağrı yapmış mı bakın (yukarıdaki tablo); sonra `check` ve `agent.log` |

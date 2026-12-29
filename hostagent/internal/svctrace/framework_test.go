@@ -309,6 +309,211 @@ func TestFrameworkForeignLater(t *testing.T) {
 	}
 }
 
+// set gives variables of the service other values, as an operator or another
+// tool does: in place, or at the end.
+func (b *bench) set(name string, vars ...Var) {
+	b.t.Helper()
+	es := b.env(name)
+	for _, v := range vars {
+		i := slices.IndexFunc(es, func(e string) bool { n, _ := split(e); return strings.EqualFold(n, v.Name) })
+		if i < 0 {
+			es = append(es, "")
+			i = len(es) - 1
+		}
+		es[i] = v.Name + "=" + v.Value
+	}
+	b.scm.svcs[name].Env = encode(es)
+}
+
+// Another tool takes the place of our profiler. COR_ENABLE_PROFILING=1 is the
+// same for both, and so is COR_PROFILER when it is OpenTelemetry as well:
+// without them it would not load any more.
+func TestFrameworkReplaced(t *testing.T) {
+	const other, id = `C:\tool\`, "{00000000-0000-0000-0000-000000000001}"
+	for name, c := range map[string]struct {
+		theirs []Var
+		want   []string
+	}{
+		"another tool": {[]Var{{tracing.VarProfiler, id}, {varPath32, other + "32.dll"}, {varPath64, other + "64.dll"}},
+			[]string{"A=1", "COR_ENABLE_PROFILING=1", "COR_PROFILER=" + id, varPath32 + "=" + other + "32.dll", varPath64 + "=" + other + "64.dll"}},
+		"only its CLSID": {[]Var{{tracing.VarProfiler, id}, {varPath, other + "x.dll"}},
+			[]string{"A=1", "COR_ENABLE_PROFILING=1", "COR_PROFILER=" + id, varPath + "=" + other + "x.dll"}},
+		"another OpenTelemetry": {[]Var{{varPath32, other + "32.dll"}, {varPath64, other + "64.dll"}, {varHome, other}},
+			[]string{"A=1", "COR_ENABLE_PROFILING=1", "COR_PROFILER=" + tracing.ProfilerCLSID, varPath32 + "=" + other + "32.dll", varPath64 + "=" + other + "64.dll", varHome + "=" + other}},
+		"another one, 64 bit": {[]Var{{varPath64, other + "64.dll"}},
+			[]string{"A=1", "COR_ENABLE_PROFILING=1", "COR_PROFILER=" + tracing.ProfilerCLSID, varPath64 + "=" + other + "64.dll"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			start := func() *bench {
+				b := netBench(t, encode([]string{"A=1"}), "Billing")
+				b.after(time.Minute, "Billing")
+				b.set("Billing", c.theirs...)
+				return b
+			}
+			check := func(b *bench) {
+				t.Helper()
+				if got := b.env("Billing"); !slices.Equal(got, c.want) {
+					t.Errorf("%q\nwant %q", got, c.want)
+				}
+			}
+			b := start()
+			b.want(b.after(time.Minute, "Billing"), tracing.Blocked, codeForeign)
+			check(b)
+			b.restart("Billing")
+			b.want(b.after(time.Hour, "Billing"), tracing.Blocked, codeForeign)
+			check(b)
+
+			// The service already ran with ours: the reason is still said.
+			b = netBench(t, encode([]string{"A=1"}), "Billing")
+			b.after(time.Minute, "Billing")
+			b.restart("Billing")
+			b.after(time.Hour, "Billing")
+			b.set("Billing", c.theirs...)
+			for range 2 {
+				b.want(b.after(time.Minute, "Billing"), tracing.Waiting, codeForeign)
+			}
+			check(b)
+
+			b = start()
+			if done, left, err := b.engine.TakeBackAll(context.Background()); len(done) != 1 || left != nil || err != nil {
+				t.Errorf("%q %+v %v", done, left, err)
+			}
+			check(b)
+		})
+	}
+}
+
+// Files that came after the agent has written, before the service has started
+// with it: nobody would see the application answer with errors.
+func TestFrameworkFilesChange(t *testing.T) {
+	own := tracing.AppFiles{Libs: []netasm.Name{{Name: "OpenTelemetry", Version: netasm.Version{1}, Token: "7bd6737fe5b67e3c"}}}
+	before := encode([]string{"A=1"})
+	b := netBench(t, before, "Billing")
+	b.after(time.Minute, "Billing")
+	b.scm.fails[testExe] = errors.New("in use") // no reason by itself
+	b.want(b.after(time.Minute, "Billing"), tracing.Waiting, "yeniden-başlamadı")
+	delete(b.scm.fails, testExe)
+	b.scm.files[testExe] = own
+	for range 2 {
+		b.want(b.after(time.Minute, "Billing"), tracing.Blocked, "kendi-izlemesi")
+		if !b.scm.svcs["Billing"].Env.equal(before) || b.scm.writes != 2 {
+			t.Fatalf("%d writes, %q", b.scm.writes, b.env("Billing"))
+		}
+	}
+	delete(b.scm.files, testExe) // put right
+	if s := b.after(time.Minute, "Billing"); !s.Written {
+		t.Errorf("%+v", s)
+	}
+
+	// It runs with ours already: it stays, and the list says it.
+	b = netBench(t, before, "Billing")
+	b.after(time.Minute, "Billing")
+	b.restart("Billing")
+	b.after(proofTime+time.Second, "Billing")
+	b.scm.files[testExe] = own
+	s := b.after(time.Minute, "Billing")
+	b.want(s, tracing.Active, "")
+	if b.scm.writes != 1 || len(s.Notes) != 1 || !strings.Contains(s.Notes[0], "OpenTelemetry") {
+		t.Errorf("%d writes, %+v", b.scm.writes, s)
+	}
+}
+
+// A new package is not written over the old one without a look at the files.
+func TestFrameworkNewPackageLooksAgain(t *testing.T) {
+	before := encode([]string{"A=1"})
+	start := func() *bench {
+		b := netBench(t, before, "Billing")
+		b.net.home = testNetRoot + `\1.20.0`
+		b.after(time.Minute, "Billing")
+		b.restart("Billing")
+		b.after(proofTime+time.Second, "Billing")
+		b.net.home = testHome
+		return b
+	}
+	home := func(b *bench) string { v, _ := find(b.env("Billing"), varHome); return v }
+
+	b := start()
+	b.scm.files[testExe] = tracing.AppFiles{Redirects: []tracing.Redirect{{Name: "System.Diagnostics.DiagnosticSource", To: netasm.Version{65535}, New: netasm.Version{8}}}}
+	b.want(b.after(time.Minute, "Billing"), tracing.Waiting, "sürüm-yönlendirme")
+	if !b.scm.svcs["Billing"].Env.equal(before) || b.scm.writes != 2 {
+		t.Errorf("%d writes, %q", b.scm.writes, b.env("Billing"))
+	}
+	b.restart("Billing")
+	b.want(b.after(time.Minute, "Billing"), tracing.Blocked, "sürüm-yönlendirme")
+
+	// What cannot be looked at keeps the version it has.
+	b = start()
+	b.scm.fails[testExe] = errors.New("in use")
+	s := b.after(time.Minute, "Billing")
+	b.want(s, tracing.Active, "")
+	if home(b) != testNetRoot+`\1.20.0` || len(s.Notes) != 1 {
+		t.Errorf("%q %+v", home(b), s)
+	}
+	delete(b.scm.fails, testExe)
+	b.scm.stop("Billing", 0)
+	b.want(b.after(time.Minute, "Billing"), tracing.Waiting, "çalışmıyor")
+	if home(b) != testNetRoot+`\1.20.0` {
+		t.Errorf("%q", home(b))
+	}
+	b.scm.start("Billing")
+	if b.after(time.Minute, "Billing"); home(b) != testHome {
+		t.Errorf("%q", home(b))
+	}
+}
+
+// The two settings the operator's guide tells to change, and others that
+// tracing does without: the service is traced as before.
+func TestFrameworkTheirsLater(t *testing.T) {
+	for _, v := range []Var{
+		{tracing.VarSQLText, "false"},
+		{varExclude, excluded + ",tool.exe"},
+		{varService, "mine"},
+		{varEndpoint, "http://127.0.0.1:9999"},
+	} {
+		t.Run(v.Name, func(t *testing.T) {
+			writes := 1
+			if v.Name == varEndpoint { // an address of theirs: our protocol goes
+				writes = 2
+			}
+			before := encode([]string{"A=1"})
+			check := func(b *bench) {
+				t.Helper()
+				b.restart("Billing")
+				b.want(b.after(2*time.Minute, "Billing"), tracing.Active, "")
+				b.want(b.after(proofTime, "Billing"), tracing.Active, "")
+				if s, _ := b.engine.Summary(); !s.Healthy {
+					t.Errorf("%+v", s)
+				}
+				st, _, _ := load(b.dir, "h", "WEB01")
+				if got, _ := find(b.env("Billing"), v.Name); !st.Services.at("Billing").Proven || got != v.Value || b.scm.writes != writes {
+					t.Errorf("proven %v, %q, %d writes", st.Services.at("Billing").Proven, got, b.scm.writes)
+				}
+				// It has proved itself: one crash is its own.
+				b.scm.stop("Billing", evDied)
+				b.scm.start("Billing")
+				b.want(b.after(2*time.Minute, "Billing"), tracing.Active, "")
+				b.cfg.ServiceTracing.Services = nil
+				if b.after(time.Minute, "Billing"); !slices.Equal(b.env("Billing"), []string{"A=1", v.Name + "=" + v.Value}) {
+					t.Errorf("%q", b.env("Billing"))
+				}
+			}
+			b := netBench(t, before, "Billing") // before the first restart
+			b.after(time.Minute, "Billing")
+			b.set("Billing", v)
+			b.after(time.Minute, "Billing")
+			check(b)
+
+			b = netBench(t, before, "Billing") // after it
+			b.after(time.Minute, "Billing")
+			b.restart("Billing")
+			b.after(proofTime+time.Second, "Billing")
+			b.set("Billing", v)
+			b.after(time.Minute, "Billing")
+			check(b)
+		})
+	}
+}
+
 func TestLookShowsNet(t *testing.T) {
 	b := netBench(t, Value{})
 	b.netService("New", Value{}, NetProcess{Exe: `C:\n.exe`, Runtime: NetCore, Version: "8.0.11"})

@@ -150,7 +150,24 @@ func (w world) decide(s Service, r *record) decision {
 		return d
 	}
 	d.notes = append(notes, l.notes(w, s)...)
-	if !r.written() || !alike(l, d.change.After, s.Env, d.change) {
+	anew := !r.written() || !alike(l, d.change.After, s.Env, d.change)
+	if r.written() { // refuses has looked at the others
+		// The files may have changed since. A process that already runs with
+		// ours is left alone: only its next start would change anything.
+		why, unseen := l.clashes(w, s)
+		switch {
+		case !why.None() && (anew || !s.Started.After(r.Written)):
+			d.step, d.why = takeBack, why
+			return d
+		case !why.None():
+			d.notes = append(d.notes, why.Text)
+		case anew && !unseen.None() && d.change.value(varHome) != r.value(varHome):
+			// Not another package without a look; the old one is still there.
+			d.notes = append(d.notes, "yeni izleme sürümü henüz yazılmadı, önceki yerinde: "+unseen.Text)
+			return d
+		}
+	}
+	if anew {
 		if d.why = l.fits(w, s, d.change); d.why.None() {
 			d.step = write
 		}

@@ -172,8 +172,11 @@ func (r *record) settle(now Value, s Service, w world) {
 		return
 	}
 	if !l.holds(es, *r.Change) {
-		// By hand, or from a backup. Somebody wanted it so: the rest goes.
-		r.Halt = gone()
+		// By hand, or from a backup. Somebody wanted it so: the rest goes. When
+		// another tool has taken the place, that is the reason, see foreign.
+		if !l.replaced(w, es) {
+			r.Halt = gone()
+		}
 		if left, err := remove(now, *r.Change); err != nil || left.equal(now) {
 			r.Change = nil
 		}
