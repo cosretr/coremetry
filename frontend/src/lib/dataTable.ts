@@ -111,6 +111,14 @@ export interface DataTableColumn<T> {
   minChars?: number;
   /** Hücredeki metin dışı sabit px (ikon, nokta, mini-grafik, kopyala düğmesi). */
   adornPx?: number;
+  /** Esneyen metin kolonunun geniş ekranda duracağı üst sınır (px); fazlası
+   *  sürüklenmemiş diğer kolonlara eşit dağılır. Beyan yoksa artanın tamamını
+   *  metin kolonu alır. İmzaya (columnLayoutSig) girmez. */
+  maxAutoPx?: number;
+  /** "+N sütun" düğmesi bu kolonun başlığına binince gereken ek pay (px).
+   *  Hücresi başlığından geniş kolonda düğme büyük ölçüde boş yere sığar.
+   *  Beyan yoksa tablonun sabit payı (76). */
+  hiddenAffordPx?: number;
 }
 
 // visibleColumns — `<colgroup>`/`<thead>`de GERÇEKTEN çizilen kolonlar.
@@ -680,6 +688,10 @@ export interface TypedFitInput {
   forceShow: boolean;
   /** Kimlik kolonu: asla gizlenmez. */
   identity: boolean;
+  /** Artan genişlikte üst sınır (kolonun `maxAutoPx`i). */
+  maxAuto?: number;
+  /** Son görünür kolonken "+N sütun" payı (kolonun `hiddenAffordPx`i). */
+  afford?: number;
 }
 
 export function fitTypedColumnWidths(
@@ -692,7 +704,8 @@ export function fitTypedColumnWidths(
   const budget = containerPx - fixedExtraPx;
   const shown = [...cols];
   const hidden: string[] = [];
-  const need = () => shown.reduce((s, c) => s + Math.min(c.floor, c.pref), 0) + (hidden.length ? reservePx : 0);
+  const reserveNow = () => (hidden.length ? Math.min(shown[shown.length - 1]?.afford ?? reservePx, reservePx) : 0);
+  const need = () => shown.reduce((s, c) => s + Math.min(c.floor, c.pref), 0) + reserveNow();
   while (need() > budget) {
     let pick = -1;
     for (let i = 0; i < shown.length; i++) {
@@ -704,7 +717,7 @@ export function fitTypedColumnWidths(
     hidden.push(shown[pick].id);
     shown.splice(pick, 1);
   }
-  const reserve = hidden.length ? reservePx : 0;
+  const reserve = reserveNow();
   const avail = budget - reserve;
   const out: Record<string, number> = {};
   const sum = (xs: TypedFitInput[], f: (c: TypedFitInput) => number) => xs.reduce((s, c) => s + f(c), 0);
@@ -718,6 +731,16 @@ export function fitTypedColumnWidths(
     const extra = avail - sum(shown, c => c.pref);
     const floorSum = sum(textFree, c => c.floor) || 1;
     for (const c of textFree) out[c.id] = c.pref + Math.floor(extra * (c.floor / floorSum));
+    // Sınırı aşan pay diğer serbest kolonlara eşit; alacak kolon yoksa sınır uygulanmaz.
+    if (nonText.length) {
+      let over = 0;
+      for (const c of textFree) {
+        const cap = c.maxAuto == null ? Infinity : Math.max(c.maxAuto, c.pref);
+        if (out[c.id] > cap) { over += out[c.id] - cap; out[c.id] = cap; }
+      }
+      const share = Math.floor(over / nonText.length);
+      for (const c of nonText) out[c.id] += share;
+    }
   } else {
     const roomNonText = avail - sum(textFree, c => c.pref) - sum(pinned, c => c.pref);
     if (sum(nonText, c => c.floor) <= roomNonText) {
@@ -782,7 +805,7 @@ export function buildTypedFitInputs<T>(
       : (c.width ?? (c.flex ? FLEX_FLOOR_PX : defaultW)));
     const identity = i === 0 || c.hideable === false;
     const priority = identity ? 1 : spec ? (c.priority ?? spec.priority) : defaultPriority(c, false, !!c.flex);
-    return { id: c.id, pref, floor, text, pinned: dragged != null, priority, forceShow: forcedShown.has(c.id), identity };
+    return { id: c.id, pref, floor, text, pinned: dragged != null, priority, forceShow: forcedShown.has(c.id), identity, maxAuto: c.maxAutoPx, afford: c.hiddenAffordPx };
   });
 }
 

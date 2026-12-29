@@ -693,9 +693,9 @@ describe('/services yeni sütunlar (2026-12-18)', () => {
     detectedBy: 'ksm', spanCount: 0, note: '', updatedAt: startedAt,
   });
 
-  it('varsayılan sütun sırası; Team ve Last seen gizli', async () => {
+  it('varsayılan sütun sırası; Team ve Last seen açık (2026-12-29)', async () => {
     const el = await mount();
-    expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error span %', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy']);
+    expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error span %', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy', 'Team', 'Last seen']);
   });
 
   it('Problem hücresi: en yüksek öncelik + sayı, Problems sayfasına servis süzgeciyle; yoksa —', async () => {
@@ -754,8 +754,8 @@ describe('/services yeni sütunlar (2026-12-18)', () => {
     expect(rowNames(el)).toEqual(['svc-a', 'svc-b', 'svc-c']);
   });
 
-  it('Team: Kolonlar menüsünden açılınca katalogdaki sahip takım, yoksa —', async () => {
-    localStorage.setItem('dt.services.widths', JSON.stringify({ sig: 'old', widths: {}, unhidden: ['team'] }));
+  it('Team: katalogdaki sahip takım, yoksa —; kullanıcının kapattığı sütun kapalı kalır', async () => {
+    localStorage.setItem('dt.services.widths', JSON.stringify({ sig: 'old', widths: {}, hidden: ['lastSeen'], hv: 1 }));
     const el = await mount();
     expect(headLabels(el)).toEqual(['Service', 'Problems', 'Spans', 'Error span %', 'Avg', 'P50', 'P99', 'Apdex', 'Last deploy', 'Team']);
     expect(cellOf(el, 'svc-a', 9).textContent).toBe('team-a');
@@ -777,7 +777,7 @@ describe('/services yeni sütunlar (2026-12-18)', () => {
   it('Türkçe başlıklar', async () => {
     localStorage.setItem('coremetry.lang', 'tr');
     const el = await mount();
-    expect(headLabels(el)).toEqual(['Service', 'Problem', 'Spans', 'Hatalı span %', 'Avg', 'P50', 'P99', 'Apdex', 'Son deploy']);
+    expect(headLabels(el)).toEqual(['Service', 'Problem', 'Spans', 'Hatalı span %', 'Avg', 'P50', 'P99', 'Apdex', 'Son deploy', 'Takım', 'Last seen']);
   });
 });
 

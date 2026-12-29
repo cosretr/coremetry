@@ -80,9 +80,9 @@ describe('SERVICE_COLS — server-sort column contract', () => {
 describe('Services default view (2026-12-18 mockup)', () => {
   it('default visible order and default-hidden set', () => {
     const hidden = SERVICE_COLS.filter(c => c.defaultHidden).map(c => c.id);
-    expect(hidden).toEqual(['team', 'lastSeen']);
+    expect(hidden).toEqual([]); // operatör 2026-12-29: Team ve Last seen açık gelir
     expect(serviceColumns(true).filter(c => !c.defaultHidden).map(c => c.id))
-      .toEqual(['name', 'problems', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastDeploy']);
+      .toEqual(['name', 'problems', 'spanCount', 'errorRate', 'avg', 'p50', 'p99', 'p99Delta', 'apdex', 'lastDeploy', 'team', 'lastSeen']);
   });
   it('labels in both languages', () => {
     expect(serviceColLabel('problems', 'tr')).toBe('Problem');
