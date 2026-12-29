@@ -28,7 +28,8 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   // genişlikler geçerli). Öncelik mockup'ın dar ekran tercihini izler (Error rate +
   // P99 kalır). name: yıldız 26 + sağlık noktası 16 + dil ipucu ~49 = adornPx 91.
   { id: 'name',      label: 'Service',    width: 280, sortValue: s => s.name, naturalDir: 'asc',
-    type: 'entity', adornPx: 91, priority: 1 },
+    // Geniş ekranda ad 460 px'te durur, kalan boşluk diğer sütunlara dağılır.
+    type: 'entity', adornPx: 91, priority: 1, maxAutoPx: 460 },
   // 2026-12-18 (operatör onaylı mockup services-kolonlar.html) — en yüksek
   // açık öncelik + açık Problem sayısı. Sıra SUNUCUDA, tüm sayfalarda
   // (/api/services-metric-rank sort=problems, internal/api/
@@ -74,15 +75,16 @@ export const SERVICE_COLS: DataTableColumn<Service>[] = [
   // 2026-12-18 — son rollout'un imaj etiketi + yaşı (sayfa geldikten sonra
   // tek istek: /api/services-last-deploy). Sıralanmaz.
   // minChars 20: 1440'ta Δ açıkken de sığar; dar kalırsa yalnız etiket kırpılır, nokta ve yaş kalır (.svc-deploy; tarayıcıda görüldü 2026-12-18).
-  { id: 'lastDeploy', label: 'Last deploy', width: 180, type: 'status', minChars: 20, priority: 3 },
+  { id: 'lastDeploy', label: 'Last deploy', width: 180, type: 'status', minChars: 20, priority: 3,
+    // Team ve Last seen 1440'ta düşünce "+N sütun" bu başlığa biner; hücre başlıktan geniş.
+    hiddenAffordPx: 14 },
   // 2026-12-18 — sahip takım (sayfanın zaten çektiği servis kataloğundan).
-  // Varsayılan gizli, Kolonlar menüsünde. Sıralanmaz.
-  { id: 'team',      label: 'Team',       width: 140, type: 'status', minChars: 10, priority: 3, defaultHidden: true },
-  // 2026-12-18 — varsayılan görünümden çıktı (operatör), Kolonlar menüsünde
-  // kapalı durur; açılınca sıralaması aynen çalışır. Kayıtlı seçimi olan
-  // operatörün seçimi korunur (lib/dataTable.ts defaultHidden / unhidden).
-  { id: 'lastSeen',  label: 'Last seen', width: 130, sortValue: s => s.lastSeen ?? 0, type: 'time', minChars: 10, priority: 3,
-    defaultHidden: true },
+  // Varsayılan açık (operatör, 2026-12-29). Sıralanmaz.
+  { id: 'team',      label: 'Team',       width: 140, type: 'status', minChars: 10, priority: 3 },
+  // 2026-12-18'de varsayılan görünümden çıkmıştı; operatör 2026-12-29'da geri
+  // istedi. Dar ekranda önce bu, sonra Team düşer ("+N sütun"). minChars 14:
+  // başlığın sağındaki menü düğmesi "Last seen" yazısını kırpmasın.
+  { id: 'lastSeen',  label: 'Last seen', width: 130, sortValue: s => s.lastSeen ?? 0, type: 'time', minChars: 14, priority: 3 },
 ];
 
 function prioRank(p: string | undefined): number {

@@ -13,8 +13,8 @@ const HIDDEN_AFFORD = 76;
 // Sidebar açık /services kapları (FAZ 1 ölçümü: 1280/1440/1920/2560 → tablo genişliği).
 const WIDTHS: [number, number][] = [[1280, 1018], [1440, 1178], [1920, 1658], [2560, 2298]];
 
-// 2026-12-18 — varsayılan gizli kolonlar (Team, Last seen) sığdırmaya girmez
-// (DataTable fitCols kullanıcı-gizlileri dışlar; defaultHidden onlara katılır).
+// Varsayılan gizli kolon sığdırmaya girmez (DataTable fitCols dışlar). 2026-12-29'dan
+// beri /services'te yok: Team ve Last seen açık gelir.
 function servicesFit(showDelta: boolean, px: number, dragged: Record<string, number> = {}) {
   const vis = visibleColumns(serviceColumns(showDelta), false).filter(c => !c.defaultHidden);
   const inputs = buildTypedFitInputs(vis, dragged, new Set(), M, 120);
@@ -28,7 +28,7 @@ const drawn = (fit: ReturnType<typeof fitTypedColumnWidths>, inputs: TypedFitInp
 
 // Pin güncellemesi (2026-12-18): P50 (HEAD 2cfe5b465, bu pini güncellememişti)
 // + onaylı mockup'ın Problem ve Son deploy sütunları varsayılan görünüme girdi,
-// Last seen çıktı. Sonuç: 1280'de (kap 1018) tabanlar sığmıyor → öncelik-3
+// Last seen çıktı (2026-12-29: Team ile birlikte geri geldi, dar ekranda ilk düşenler). Sonuç: 1280'de (kap 1018) tabanlar sığmıyor → öncelik-3
 // sütunlardan Son deploy ve Apdex "+N sütun"a düşer (mockup'ın açık kararı:
 // "dar ekranda ilk düşecek sütunlar: Takım, Apdex, Son deploy"). 1440 ve
 // üstünde gizlenen yok; artan genişlik yine yalnız ada gider.
@@ -36,47 +36,55 @@ describe('Services — dört genişlik', () => {
   it('tabanlar beklenen', () => {
     const { inputs } = servicesFit(true, 1018);
     const f = Object.fromEntries(inputs.map(c => [c.id, c.floor]));
-    expect(f).toEqual({ name: 269, problems: 85, spanCount: 81, errorRate: 169, avg: 95, p50: 95, p99: 95, p99Delta: 74, apdex: 68, lastDeploy: 146 });
+    expect(f).toEqual({ name: 269, problems: 85, spanCount: 81, errorRate: 169, avg: 95, p50: 95, p99: 95, p99Delta: 74, apdex: 68, lastDeploy: 146, team: expect.any(Number), lastSeen: expect.any(Number) });
     expect(inputs.find(c => c.id === 'name')!.pref).toBe(280); // beyan 280 metin pref'i
   });
 
   for (const [vw, px] of WIDTHS.slice(1)) {
-    it(`${vw} (kap ${px}), Δ kapalı: gizlenen yok, ad otomatik`, () => {
+    it(`${vw} (kap ${px}), Δ kapalı: 1440'ta yalnız Team + Last seen düşer, ad otomatik`, () => {
       const { inputs, fit } = servicesFit(false, px);
-      expect(fit.hidden).toEqual([]);
+      expect(fit.hidden).toEqual(vw === 1440 ? ['lastSeen', 'team'] : []);
       expect(fit.auto).toBe('name');
       const d = drawn(fit, inputs, px);
       expect(Object.values(d).reduce((s, w) => s + w, 0)).toBe(px);
-      for (const c of inputs) expect(d[c.id]).toBeGreaterThanOrEqual(c.floor);
+      for (const c of inputs) if (c.id in d) expect(d[c.id]).toBeGreaterThanOrEqual(c.floor);
     });
-    it(`${vw} (kap ${px}), Δ açık: gizlenen yok`, () => {
+    it(`${vw} (kap ${px}), Δ açık: 1440'ta Team, Last seen ve Last deploy düşer`, () => {
       const { inputs, fit } = servicesFit(true, px);
-      expect(fit.hidden).toEqual([]);
+      expect(fit.hidden).toEqual(vw === 1440 ? ['lastSeen', 'team', 'lastDeploy'] : []);
       const d = drawn(fit, inputs, px);
-      for (const c of inputs) expect(d[c.id]).toBeGreaterThanOrEqual(c.floor);
+      for (const c of inputs) if (c.id in d) expect(d[c.id]).toBeGreaterThanOrEqual(c.floor);
     });
   }
 
-  it('1920 ve 2560: sayılar pref\'te, artan yalnız ada', () => {
-    for (const px of [1658, 2298]) {
-      const { inputs, fit } = servicesFit(false, px);
-      for (const c of inputs) if (c.id !== 'name') expect(fit.widths[c.id]).toBe(c.pref);
-      expect(drawn(fit, inputs, px).name).toBe(px - inputs.filter(c => c.id !== 'name').reduce((s, c) => s + c.pref, 0));
-    }
+  it('1920: sayılar pref\'te, artan ada', () => {
+    const { inputs, fit } = servicesFit(false, 1658);
+    for (const c of inputs) if (c.id !== 'name') expect(fit.widths[c.id]).toBe(c.pref);
+  });
+  // Operatör 2026-12-29: "çok boşluk kalıyor" — ad 460'ta durur, kalan eşit dağılır.
+  it('2560: ad 460 px\'te durur, artan diğer sütunlara eşit dağılır', () => {
+    const { inputs, fit } = servicesFit(false, 2298);
+    const d = drawn(fit, inputs, 2298);
+    expect(Object.values(d).reduce((s, w) => s + w, 0)).toBe(2298);
+    expect(d.name).toBeGreaterThanOrEqual(460);
+    expect(d.name).toBeLessThan(460 + inputs.length); // yalnız yuvarlama artığı
+    const shares = new Set(inputs.filter(c => c.id !== 'name').map(c => d[c.id] - c.pref));
+    expect(shares.size).toBe(1);
+    expect([...shares][0]).toBeGreaterThan(0);
   });
 
   // İnceleme bulgusu (2026-12-18): Δ açıkken P99 Δ gizlenmez (operatör onu
   // açıkça istedi; serviceColumns(true) önceliğini 2 yapar) — yerine P50 düşer.
   // Son deploy + Apdex'in 1280'de düşmesi onaylı mockup'ın açık kararı.
   it('1280 (kap 1018): önce Son deploy, sonra Apdex gizlenir; Δ açıkken P99 Δ kalır, P50 düşer', () => {
-    expect(servicesFit(false, 1018).fit.hidden).toEqual(['lastDeploy', 'apdex']);
+    expect(servicesFit(false, 1018).fit.hidden).toEqual(['lastSeen', 'team', 'lastDeploy', 'apdex']);
     const on = servicesFit(true, 1018).fit.hidden;
     expect(on).not.toContain('p99Delta');
-    expect(on).toEqual(['lastDeploy', 'apdex', 'p50']);
+    expect(on).toEqual(['lastSeen', 'team', 'lastDeploy', 'apdex', 'p50']);
   });
 
   it('~840 px: Son deploy, Apdex, P50, Avg gizlenir', () => {
-    expect(servicesFit(false, 840).fit.hidden).toEqual(['lastDeploy', 'apdex', 'p50', 'avg']);
+    expect(servicesFit(false, 840).fit.hidden).toEqual(['lastSeen', 'team', 'lastDeploy', 'apdex', 'p50', 'avg']);
   });
 });
 
