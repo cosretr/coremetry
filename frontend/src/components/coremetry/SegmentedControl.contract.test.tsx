@@ -97,4 +97,24 @@ describe('SegmentedControl', () => {
     const el = render(undefined, { initial: 'c' });
     expect(btns(el).map(x => x.tabIndex)).toEqual([0, -1, -1, -1]);
   });
+
+  // O4 (2026-12-29): "Tümü" ('' değerli seçenek) seçili görünmüyor, geri dönülemiyordu.
+  it("'' değerli seçenek seçili görünür ve yeniden seçilebilir", () => {
+    const seen: string[] = [];
+    function AllHarness() {
+      const [v, setV] = useState('');
+      return <SegmentedControl<string> aria-label="Cluster" value={v} onChange={x => { seen.push(x); setV(x); }}
+        options={[{ value: '', label: 'Tümü' }, { value: 'c1', label: 'c1' }]} />;
+    }
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    act(() => { root!.render(<AllHarness />); });
+    const checked = () => btns(host!).map(b => b.getAttribute('aria-checked'));
+    expect(checked()).toEqual(['true', 'false']);
+    act(() => { btns(host!)[1].click(); });
+    expect(checked()).toEqual(['false', 'true']);
+    act(() => { btns(host!)[0].click(); });
+    expect(checked()).toEqual(['true', 'false']);
+    act(() => { btns(host!)[0].click(); }); // seçili öğeye tık seçimi kaldırmaz
+    expect(seen).toEqual(['c1', '']);
+  });
 });
