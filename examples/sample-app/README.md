@@ -38,3 +38,18 @@ Profil 10 saniyede bir gönderilir; ilk veri bir dakika içinde görünür.
 
 Pod logunda `Error uploading snapshot` varsa `COREMETRY_URL`'ye, `Failed to export spans` varsa trace adresine
 ulaşılamıyordur. Collector örnekleme yapıyorsa bazı trace'ler saklanmaz; o isteklerin profili yine gelir.
+
+## Aynı veriyi Datadog'a göndermek
+
+Karşılaştırma için: Datadog'un ajanı ve bu uygulama kendi bilgisayarınızda birlikte çalışır. Docker gerekir.
+Datadog profili yalnız kendi Java ajanından aldığı için uygulama bu kipte OpenTelemetry yerine onu kullanır.
+
+```sh
+cd examples/sample-app
+read -s "DD_API_KEY?Datadog API key: " && export DD_API_KEY   # bash'te: read -s -p "Datadog API key: " DD_API_KEY
+docker compose -f datadog.compose.yaml up --build
+```
+
+Bölgeniz `datadoghq.com` değilse `DD_SITE` de verin. Birkaç dakika sonra Datadog'da APM > Services altında
+`coremetry-sample-app` görünür; bir trace açınca Profiles sekmesi o isteğin metotlarını gösterir. Durdurmak için
+`Ctrl+C`, sonra `docker compose -f datadog.compose.yaml down`.
