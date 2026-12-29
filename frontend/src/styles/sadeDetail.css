@@ -36,6 +36,11 @@
 [data-sade-shell] .trio-kpi__l { color: var(--text2); }
 [data-sade-shell] .trio-kpi__v { font-size: 20px; font-weight: 600; }
 [data-sade-shell] :is(.trio-card, .trio-tb--surface, .trio-curbar) { border-radius: var(--card-r); padding: 14px 16px; box-shadow: none; }
+/* Beyaz sayfada beyaz kart: çerçeve bir ton koyu, altında yumuşak gölge (operatör 2026-12-29). İç kartlar çerçevesiz kalır. */
+[data-sade-shell] .trio :is(.trio-card, .trio-tb--surface, .card):not(:is(.trio-card, .trio-tb--surface) *) {
+  border-color: color-mix(in srgb, var(--border-strong) 35%, var(--border));
+  box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 6px 18px -6px rgb(0 0 0 / .1);
+}
 [data-sade-shell] .trio-curbar { padding: 8px 16px; }
 [data-sade-shell] .trio :is(.trio-card, .trio-tb--surface) :is(.card, .table-wrap) { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
 [data-sade-shell] .trio .card { border-radius: var(--card-r); }
