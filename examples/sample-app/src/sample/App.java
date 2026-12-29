@@ -31,26 +31,19 @@ import java.util.concurrent.ThreadLocalRandom;
  * Bağımlılık yok. Trace'i OpenTelemetry ajanı, profili onun Pyroscope uzantısı üretir.
  */
 public final class App {
-    private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
-            .connectTimeout(Duration.ofSeconds(2)).build();
-
     public static void main(String[] args) throws Exception {
         int port = (int) number("PORT", 8080);
         String backend = env("SAMPLE_BACKEND_URL", "http://127.0.0.1:" + port);
 
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 64);
         server.setExecutor(Executors.newFixedThreadPool(16));
-        route(server, "/orders", () -> {
-            String receipt = PriceCalculator.digest(ThreadLocalRandom.current().nextInt(), 150);
-            HttpResponse<String> stock = HTTP.send(HttpRequest.newBuilder(URI.create(backend + "/stock"))
-                    .timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofString());
-            return "order " + receipt + ", stock " + stock.body();
-        });
-        route(server, "/stock", () -> StockCounter.count(60) + "");
-        route(server, "/report", () -> ReportBuilder.build(300_000) + " chars");
-        route(server, "/transfer", () -> Ledger.post(1) + "");
-        route(server, "/wait", () -> { Thread.sleep(400); return "waited"; });
-        route(server, "/fail", () -> { throw new IllegalStateException("sample failure"); });
+        Endpoints.backend = backend;
+        route(server, "/orders", Endpoints::orders);
+        route(server, "/stock", Endpoints::stock);
+        route(server, "/report", Endpoints::report);
+        route(server, "/transfer", Endpoints::transfer);
+        route(server, "/wait", Endpoints::sleep);
+        route(server, "/fail", Endpoints::fail);
         server.createContext("/healthz", x -> reply(x, 200, "ok"));
         server.start();
         System.out.println("coremetry-sample-app listening on " + port);
@@ -117,6 +110,41 @@ public final class App {
 
     private static double number(String key, double dflt) {
         return Double.parseDouble(env(key, String.valueOf(dflt)));
+    }
+}
+
+/** Uç başına bir metot: profilde okunur ad, Datadog kipinde de iz adı (start.sh DD_TRACE_METHODS). */
+final class Endpoints {
+    private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(2)).build();
+    static volatile String backend;
+
+    static String orders() throws Exception {
+        String receipt = PriceCalculator.digest(ThreadLocalRandom.current().nextInt(), 150);
+        HttpResponse<String> stock = HTTP.send(HttpRequest.newBuilder(URI.create(backend + "/stock"))
+                .timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofString());
+        return "order " + receipt + ", stock " + stock.body();
+    }
+
+    static String stock() {
+        return String.valueOf(StockCounter.count(60));
+    }
+
+    static String report() {
+        return ReportBuilder.build(300_000) + " chars";
+    }
+
+    static String transfer() throws InterruptedException {
+        return String.valueOf(Ledger.post(1));
+    }
+
+    static String sleep() throws InterruptedException {
+        Thread.sleep(400);
+        return "waited";
+    }
+
+    static String fail() {
+        throw new IllegalStateException("sample failure");
     }
 }
 

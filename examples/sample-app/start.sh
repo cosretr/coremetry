@@ -9,6 +9,8 @@ if [ "${SAMPLE_AGENT:-coremetry}" = datadog ]; then
   export DD_SERVICE="${DD_SERVICE:-coremetry-sample-app}"
   export DD_ENV="${DD_ENV:-sample}"
   export DD_PROFILING_ENABLED="${DD_PROFILING_ENABLED:-true}"
+  # Datadog ajanı JDK'nın yerleşik HTTP sunucusunu izlemez; uçların metotları iz olur.
+  export DD_TRACE_METHODS="${DD_TRACE_METHODS:-sample.Endpoints[orders,stock,report,transfer,sleep,fail]}"
   # shellcheck disable=SC2086
   exec java -javaagent:"$APP_HOME/dd-java-agent.jar" ${JAVA_OPTS:-} -cp "$APP_HOME/app.jar" sample.App
 fi

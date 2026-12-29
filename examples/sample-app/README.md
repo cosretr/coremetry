@@ -51,5 +51,6 @@ docker compose -f datadog.compose.yaml up --build
 ```
 
 Bölgeniz `datadoghq.com` değilse `DD_SITE` de verin. Birkaç dakika sonra Datadog'da APM > Services altında
-`coremetry-sample-app` görünür; bir trace açınca Profiles sekmesi o isteğin metotlarını gösterir. Durdurmak için
-`Ctrl+C`, sonra `docker compose -f datadog.compose.yaml down`.
+`coremetry-sample-app` görünür. Datadog ajanı JDK'nın yerleşik HTTP sunucusunu izlemediği için iz adları
+`Endpoints.orders` biçimindedir ve `/stock` ayrı bir iz olarak gelir. Bir trace açınca Profiles
+sekmesi o isteğin metotlarını gösterir. Durdurmak için `Ctrl+C`, sonra `docker compose -f datadog.compose.yaml down`.
