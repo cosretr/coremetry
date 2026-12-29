@@ -305,6 +305,8 @@ export const EN: Record<string, string> = {
   'entityD.disabled': 'Entity layer is off.',
   'entityD.disabledHint': 'Turn it on in Settings → K8s entity layer; this page shows those records.',
   'entityD.notFound': 'Record not found.',
+  'entityD.readErr': 'Could not read the record.',
+  'entityD.liveOnly': 'Not in the inventory; details come from live metrics',
   'entityD.searchServices': 'Search services: {name}',
   'entityD.workloadChanges': 'Changes for this workload',
   'entityD.col.pods': 'Pods',

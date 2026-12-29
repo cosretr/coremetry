@@ -36,6 +36,9 @@ type CodeSearchResult struct {
 	RepoSource string                  `json:"repo_source,omitempty"`
 	Hits       []devops.ServiceCodeHit `json:"hits"`
 	Hint       string                  `json:"hint,omitempty"`
+	// Elsewhere — servisin deposunda isabet yokken aynı metnin bütün
+	// koleksiyondaki isabetleri (2026-12-29); servisin kodu DEĞİL.
+	Elsewhere []devops.CollectionCodeHit `json:"elsewhere,omitempty"`
 }
 
 // CodeSearcher — api/chat_code_search.go; nil = araç sunulmaz.
@@ -64,6 +67,7 @@ func searchCodeTool(d Deps) mcp.Tool {
 			"Use exact identifiers (class, method, error code, log text) as query. " +
 			"kind narrows to code elements: def = where a method/symbol is DEFINED, ref = where it is USED/called (e.g. who calls approve), class = the class definition; " +
 			"with def/ref/class the query must be ONE identifier (no dots, spaces or quotes). Default kind text = plain search. " +
+			"When that repository has no hit (or cannot be resolved) the same query runs across ALL repositories and those hits come back in elsewhere with their project and repo; cite them with the repo name, never as this service's code. " +
 			"Matches are by NAME, not type: another method with the same name also matches. limit default 5, max 10. Read-only.",
 		InputSchema: map[string]any{
 			"type": "object",
