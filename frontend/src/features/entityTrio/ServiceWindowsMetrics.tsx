@@ -3,7 +3,7 @@
 // runtime → sunucu → veritabanı → kapalı bölümler. Klasik gövdeden farkı yalnız sıra, IIS / sunucu
 // bölümleri ve "Cluster'lar" bölümünün olmaması; öteki bölümler aynı bileşenler.
 import { lazy, Suspense, useMemo, type ReactNode } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { t, useLang } from '@/lib/i18n';
 import { useUrlParams } from '@/lib/urlSchema';
@@ -17,8 +17,11 @@ import { DetailsPropsStrip } from '@/pages/service/DetailsPropsStrip';
 import { DetailsMetricsSection, useDetailsMetricPanels } from '@/pages/service/DetailsMetricsSection';
 import { WINDOWS_SECTIONS } from '@/pages/service/detailsSummaries';
 import { SERVER_URL } from '@/pages/service/serverPick';
+import { eventMarks, incidentLine } from '@/pages/service/windowsEvents';
 import { hostWindowClipped, serviceIIS, shownServers } from '@/pages/service/windowsMetrics';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { TimeRange } from '@/lib/types';
+import { WindowsEventsSection } from '@/components/coremetry/host/WindowsEventsSection';
 import { Card } from './frame';
 import { useS } from './i18n';
 import { ClosedDetailSections, DbStatements, useDetailSections } from './MetricsSections';
@@ -29,7 +32,7 @@ export default function ServiceWindowsMetrics({ service, hosts, site, range, fro
   service: string;
   hosts: readonly string[];
   /** RED grafikleri (RedMetricPanels), çağıranın kapsamıyla. */
-  site: ReactNode;
+  site: (marks: ChartTimeRegion[]) => ReactNode;
   range: TimeRange; from: number; to: number; cluster: string;
   /** `site` grafikleriyle ortak imleç. */
   syncKey: string;
@@ -49,20 +52,35 @@ export default function ServiceWindowsMetrics({ service, hosts, site, range, fro
   const stacks = useMemo(() => shown.map((host, i) => ({ host, data: datas[i] })), [shown, datas]);
   const iis = useMemo(() => serviceIIS(service, stacks, to), [service, stacks, to]);
   const iisPending = stacks.some(x => x.data === undefined) && !iis?.pools.length;
-  const frame: ChartFrame = useMemo(() => ({ xRange: { from: from / 1e9, to: to / 1e9 }, syncKey, onZoom, onZoomReset }), [from, to, syncKey, onZoom, onZoomReset]);
+  // Havuz adları bilinmeden sorulmaz: 1000 / 1026 olayı havuzuna onlarla bağlanır.
+  const pools = useMemo(() => [...new Set(iis?.pools.map(p => p.pool.name) ?? [])].sort(), [iis]);
+  const ev = useQuery({
+    queryKey: ['windows-events', service, shown, pools, from, to], enabled: shown.length > 0 && !stacks.some(x => x.data === undefined),
+    queryFn: ({ signal }) => api.windowsEvents({ hosts: shown, pools, service, from, to }, signal), staleTime: 60_000, retry: 1,
+  });
+  const events = ev.data?.events;
+  const marks = useMemo(() => eventMarks(events ?? []), [events]);
+  const line = useMemo(() => incidentLine(events ?? [], lang), [events, lang]);
+  const frame: ChartFrame = useMemo(() => ({ xRange: { from: from / 1e9, to: to / 1e9 }, syncKey, onZoom, onZoomReset, regions: marks }), [from, to, syncKey, onZoom, onZoomReset, marks]);
   const { panels } = useDetailsMetricPanels(service, true);
   const sec = useDetailSections(WINDOWS_SECTIONS);
   // Süreç, runtime ve span verisi sunucuya süzülemiyor: seçim varken bölüm bunu söyler.
   const note = selected ? <SectionNote>{tr('notFiltered')}</SectionNote> : null;
   return (
     <>
+      {line && (
+        <p data-testid="svcwin-incident" className="mt-0 mb-3 text-[length:var(--fs-lg)]">
+          <strong className="text-(--err)">{line}</strong>{' '}<a href="#svc-events">{tr('ev.see')}</a>
+        </p>
+      )}
       {hosts.length > 1 && <ServerFilter hosts={hosts} value={selected} onChange={h => setUrl({ server: h })} />}
       <section className="trio-card">
         <SectionHead id="svc-site" title={tr(iis?.pools.length || iis?.connections.length ? 'site' : 'requests')} />
         {note}
-        {site}
+        {site(marks)}
       </section>
       {(iisPending || iis) && <ServiceIISSection iis={iisPending ? undefined : iis ?? undefined} frame={frame} clipped={clipped} />}
+      <WindowsEventsSection service={service} range={range} data={ev.isError ? null : ev.data} />
       <Card title={s('card.runtimeSec')}>
         {note}
         <Suspense fallback={<Spinner />}><ServiceRuntimeSection service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} /></Suspense>

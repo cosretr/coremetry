@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useLang } from '@/lib/i18n';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { NeighborStat } from '@/lib/types';
 import { epId, epLabel, parseEpId, parsePodId, scopedClusters, scopeIds, type TrioTab } from './model';
 import type { TrioNav } from './nav';
@@ -270,12 +271,12 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
           scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, pod: podKey.pod } : { service, ...(ep ? { note: s('lg.svcNote') } : {}) }} />;
       case 'metrik': {
         const syncKey = `trio:service:${service}`;
-        const redPanels = (key: string) => <RedMetricPanels nav={nav} red={red} regions={regions} onRegionClick={bands.onRegionClick} syncKey={key} xRange={w.xRange} emptyText={s('e.nometric')} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
+        const redPanels = (key: string, marks?: ChartTimeRegion[]) => <RedMetricPanels nav={nav} red={red} regions={marks ? [...regions, ...marks] : regions} withRate={!!marks} onRegionClick={bands.onRegionClick} syncKey={key} xRange={w.xRange} emptyText={s('e.nometric')} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
         const body = { service, range: w.range, from: w.from, to: w.to, cluster: scopeCluster || podKey?.cluster || '', onZoom: w.handleZoom, onZoomReset: w.handleZoomReset };
         if (metricsLayout === 'pending') return <Spinner />;
         // Sunucu grafikleri MultiLineChart: imleç grubu adını o ekliyor, RED aynı gruba katılır.
         return metricsLayout === 'windows'
-          ? <Suspense fallback={<Spinner />}><ServiceWindowsMetrics hosts={svcHosts.names} site={redPanels(msSyncKey(syncKey) ?? syncKey)} syncKey={syncKey} {...body} /></Suspense>
+          ? <Suspense fallback={<Spinner />}><ServiceWindowsMetrics hosts={svcHosts.names} site={marks => redPanels(msSyncKey(syncKey) ?? syncKey, marks)} syncKey={syncKey} {...body} /></Suspense>
           : <>{redPanels(syncKey)}<ServiceMetricsBody {...body} /></>;
       }
       case 'iliski': return (

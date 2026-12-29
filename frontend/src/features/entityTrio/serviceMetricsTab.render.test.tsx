@@ -88,11 +88,11 @@ async function mount(extra = ''): Promise<HTMLElement> {
   await wait();
   return host;
 }
-const SECTIONS = '[data-testid="b-red"], [id^="dtl-"], [data-testid="b-runtime"], [data-testid="svcwin-iis"], [data-testid="svcwin-host"]';
+const SECTIONS = '[data-testid="b-red"], [id^="dtl-"], [data-testid="b-runtime"], [data-testid="svcwin-iis"], [data-testid="svcwin-events"], [data-testid="svcwin-host"]';
 const order = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(SECTIONS)].map(x => x.dataset.testid ?? x.id);
 const reads = (k: string) => m.calls.filter(c => c.k === k).map(c => c.a[0]);
 const CLASSIC = ['b-red', 'b-red', 'dtl-props', 'b-runtime', 'dtl-metrics', 'dtl-clusters', 'dtl-db', 'dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'];
-const WINDOWS = ['b-red', 'b-red', 'svcwin-iis', 'b-runtime', 'svcwin-host', 'dtl-db', 'dtl-props', 'dtl-metrics', 'dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'];
+const WINDOWS = ['b-red', 'b-red', 'b-red', 'svcwin-iis', 'svcwin-events', 'b-runtime', 'svcwin-host', 'dtl-db', 'dtl-props', 'dtl-metrics', 'dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'];
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -105,7 +105,7 @@ beforeEach(() => {
     anomalySilences: () => [], anomalyEvents: () => ({ items: [] }), annotations: () => ({ items: [] }), httpMetricsPromql: () => [],
     serviceMetricRED: () => ({ metricExists: true, series: { rate: [{ groupKey: [''], points: [{ time: 1, value: 2 }] }] } }),
     spanMetricBatch: () => ({ series: {} }), endpoints: () => ({ rows: [] }),
-    hostStack: h => stack(String(h)), hostDetail: h => detail(String(h)),
+    windowsEvents: () => ({ status: 'none', events: [] }), hostStack: h => stack(String(h)), hostDetail: h => detail(String(h)),
   };
 });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
@@ -120,7 +120,7 @@ describe('klasik düzen aynen', () => {
     const el = await mount('&server=lin-demo-01');
     expect(order(el)).toEqual(CLASSIC);
     expect(el.querySelector('[data-testid="svcwin-servers"]')).toBeNull();
-    expect([...reads('hostStack'), ...reads('hostDetail')]).toEqual([]);
+    expect([...reads('hostStack'), ...reads('hostDetail'), ...reads('windowsEvents')]).toEqual([]);
   });
 });
 
@@ -161,6 +161,30 @@ describe('Windows düzeni', () => {
     await act(async () => { radio('win-demo-01').click(); });
     await wait();
     expect(window.location.search).toContain('server=win-demo-01');
+  });
+
+  it('olaylar: havuz adlarıyla bir kez sorulur; üst cümle, "bu site" süzgeci, satır açılır', async () => {
+    on(['win-demo-01', 'win-demo-02'], 'windows');
+    const ev = (p: object) => ({ time: NOW * 1e6, host: 'win-demo-01', provider: 'P', eventId: 1, text: 'ham metin', belongs: true, pool: 'demo-web', ...p });
+    m.stub.windowsEvents = () => ({ status: 'ok', events: [ev({ kind: 'pool_crash' }), ev({ kind: 'service_crash', belongs: false, winService: 'Demo Backup' })] });
+    const el = await mount();
+    await has(el, '[data-testid="svcwin-incident"]');
+    expect(m.calls.filter(c => c.k === 'windowsEvents').map(c => c.a[0])).toEqual([expect.objectContaining({ hosts: ['win-demo-01', 'win-demo-02'], pools: ['demo-web'], service: 'demo-web' })]);
+    const box = el.querySelector<HTMLElement>('[data-testid="svcwin-events"]')!;
+    expect(box.querySelectorAll('li')).toHaveLength(1);
+    expect(box.textContent).not.toContain('ham metin');
+    await act(async () => { box.querySelector<HTMLElement>('li button')!.click(); });
+    expect(box.textContent).toContain('ham metin');
+    await act(async () => { [...box.querySelectorAll<HTMLElement>('[role="radio"]')][1].click(); });
+    expect(box.querySelectorAll('li')).toHaveLength(2);
+  });
+
+  it.each([['off', 'sunucu logları kapalı'], ['degraded', 'Olaylar okunamadı'], ['none', 'önemli olay yok'], ['no_table', 'henüz hazır değil']])('olay durumu %s düz cümleyle', async (status, text) => {
+    on(['win-demo-01'], 'windows');
+    m.stub.windowsEvents = () => ({ status, events: [] });
+    const el = await mount();
+    await vi.waitFor(async () => { await wait(1); if (!el.querySelector('[data-testid="svcwin-events"]')?.textContent?.includes(text)) throw new Error(text); }, { timeout: 15_000 });
+    expect(el.querySelector('[data-testid="svcwin-incident"]')).toBeNull();
   });
 
   it('5 ten çok sunucu: ilk 5 i okunur ve söylenir', async () => {

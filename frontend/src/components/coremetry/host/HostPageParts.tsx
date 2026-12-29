@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { t, tf, useLang } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 import { hostProblemRule } from '@/pages/host/hostAttentionText';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { SpanMetricSeries } from '@/lib/types';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { MultiLineChart } from '@/components/MultiLineChart';
@@ -19,6 +20,8 @@ export interface ChartFrame {
   syncKey: string;
   onZoom?: (fromSec: number, toSec: number) => void;
   onZoomReset?: () => void;
+  /** Olay işaretleri. */
+  regions?: ChartTimeRegion[];
 }
 
 export interface ChartItem {
@@ -39,7 +42,7 @@ function HostChartCard({ item, frame }: { item: ChartItem; frame: ChartFrame }) 
   return (
     <div className="card" data-testid={`host-chart-${id}`}>
       <div className="field-hint">{title}</div>
-      <MultiLineChart series={series} height={180} unit={unit} xRange={frame.xRange} syncKey={frame.syncKey} thresholds={thresholds}
+      <MultiLineChart series={series} height={180} unit={unit} xRange={frame.xRange} syncKey={frame.syncKey} regions={frame.regions} thresholds={thresholds}
         legendStorageKey={`host-page-${id}`} onZoom={frame.onZoom} onZoomReset={frame.onZoomReset} zeroBase />
     </div>
   );
