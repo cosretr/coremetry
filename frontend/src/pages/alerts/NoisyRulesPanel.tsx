@@ -138,7 +138,9 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
         if (!selected.has(n.ruleId)) continue;
         const base = rules.find(r => r.id === n.ruleId);
         if (!base) continue;
+        // PUT bütün satırı yazar: taban kural taşınmazsa ad, metrik ve hedef silinir.
         const patch: Partial<AlertRule> = {
+          ...base,
           forSec:      (n.suggestedForSec      ?? 0) || base.forSec      || 0,
           minSamples:  (n.suggestedMinSamples  ?? 0) || base.minSamples  || 0,
           cooldownSec: (n.suggestedCooldownSec ?? 0) || base.cooldownSec || 0,
