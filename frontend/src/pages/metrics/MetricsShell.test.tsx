@@ -104,14 +104,14 @@ describe('MetricsShell', () => {
       query: 'sum by (http_route) (rate(http_server_request_duration_seconds_count{service_name="orders-api"}[300s]))',
       step: 15, limit: 8, rank: 'avg', cluster: 'acme-prod-1',
     });
-    expect(document.body.textContent).toContain("12 seriden 8'i gösteriliyor.");
+    expect(document.body.textContent).toContain('Showing 8 of 12 series.');
     expect(document.body.textContent).toContain('8 / 12 seri · adım 15 sn (otomatik) · 142 ms · Kaynak: VictoriaMetrics');
     expect(document.querySelector('[data-testid="chart"]')!.textContent).toContain('svc-0');
   });
 
   it('kapsam çipi ✕ → istekte cluster yok', async () => {
     await mount('/metrics?metric=up&agg=avg&range=1h&cluster=acme-prod-1');
-    const x = document.querySelector<HTMLElement>('[aria-label="Kapsamı kaldır: tüm cluster\'lar"]')!;
+    const x = document.querySelector<HTMLElement>('[aria-label="Remove scope: all clusters"]')!;
     await act(async () => { x.click(); });
     await act(async () => { await new Promise(r => setTimeout(r, 350)); });
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
@@ -157,7 +157,7 @@ describe('MetricsShell', () => {
     expect(sp.get('service')).toBe('orders-api');
     expect(sp.get('range')).toBe(`custom:${1_699_999_700_000}-${1_700_000_000_000}`); // rate 5 dk geriye bakar
     expect(href('Logs')).toContain('/logs?');
-    await act(async () => { document.querySelector<HTMLElement>('[aria-label="Kapsamı kaldır: tüm cluster\'lar"]')?.click(); document.querySelector<HTMLElement>('[aria-label="Clear selection"]')!.click(); });
+    await act(async () => { document.querySelector<HTMLElement>('[aria-label="Remove scope: all clusters"]')?.click(); document.querySelector<HTMLElement>('[aria-label="Clear selection"]')!.click(); });
     expect(href('Traces')).toBeUndefined();
   });
 
@@ -180,13 +180,13 @@ describe('MetricsShell', () => {
   it('boş sorgu → boş durum (Keşif yönlendirmesi), istek yok', async () => {
     await mount('/metrics');
     expect(m.promql).toHaveLength(0);
-    expect(document.body.textContent).toContain('Bir metrik seçin');
+    expect(document.body.textContent).toContain('Pick a metric');
   });
 
   it('?tab=discover Keşif içeriğini gösterir; ?editor=0 oraya taşınır', async () => {
     await mount('/metrics?editor=0');
     expect(new URLSearchParams(loc).get('tab')).toBe('discover');
-    expect(document.body.textContent).toContain('Kardinalite yok: Yalnız VictoriaMetrics');
+    expect(document.body.textContent).toContain('No cardinality: Yalnız VictoriaMetrics');
   });
 
   it('kod kipi (2.4): Çalıştır → istek + geçmişe bir kez yazılır; hata konumu operatörün metnine', async () => {
@@ -194,8 +194,8 @@ describe('MetricsShell', () => {
     await mount(`/metrics?mx=${mx}&range=1h`);
     expect(m.hist).toHaveLength(0); // açılış koşusu geçmişe yazılmaz
     m.fail400 = true;
-    const btn = [...document.querySelectorAll('button')].find(b => b.textContent?.startsWith('Çalıştır'))!;
-    const ta = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="MetricsQL düzenleyici"]')!;
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent?.startsWith('Run'))!;
+    const ta = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="MetricsQL editor"]')!;
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
     await act(async () => { setter.call(ta, 'sum(up)) '); ta.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => { btn.click(); });
@@ -204,14 +204,14 @@ describe('MetricsShell', () => {
     expect(m.promql[m.promql.length - 1].query).toBe('sum(up))');
     expect(m.hist).toHaveLength(1);
     expect(m.hist[0]).toMatchObject({ q: 'sum(up))', status: 'error', line: 1, col: 8 });
-    expect(document.body.textContent).toContain('Satır 1, sütun 8: unparsed data left');
-    expect(document.body.textContent).toContain('Sorgu geçmişi');
+    expect(document.body.textContent).toContain('Line 1, column 8: unparsed data left');
+    expect(document.body.textContent).toContain('Query history');
   });
 
   it('kod → builder yalnız builder biçiminde; WITH nedeniyle kapalı', async () => {
     const mx = encodeURIComponent(JSON.stringify({ md: 'c', c: 'WITH (f = {a="b"}) sum(up{f})' }));
     await mount(`/metrics?mx=${mx}&range=1h`);
-    const conv = [...document.querySelectorAll('button')].find(b => b.textContent === "Builder'a çevir")!;
+    const conv = [...document.querySelectorAll('button')].find(b => b.textContent === "Convert to builder")!;
     expect(conv.disabled).toBe(true);
     expect(document.body.textContent).toContain("WITH şablonu builder'da gösterilemez");
   });

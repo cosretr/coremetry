@@ -27,7 +27,7 @@ import { t, tf, useLang } from '@/lib/i18n';
 
 const TAB_KEY = 'logs.docTab'; // LogTable'ın doküman sekmesi hafızasıyla aynı anahtar
 type DocTab = 'table' | 'json';
-const TABS = [{ value: 'table' as const, label: 'Tablo' }, { value: 'json' as const, label: 'JSON' }];
+const TABS = [{ value: 'table' as const, label: 'logs.x.tabTable' }, { value: 'json' as const, label: 'JSON' }];
 const readTab = (): DocTab => (getRaw(TAB_KEY) === 'json' ? 'json' : 'table');
 
 export interface LogDetailSheetProps {
@@ -114,7 +114,7 @@ export function LogDetailSheet({
           <section aria-label={t('logs.x.fieldsAria', lang)} className="grid gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="m-0 text-[length:var(--fs-sm)] font-semibold">{t('logs.x.fieldsAria', lang)}</h3>
-              <SegmentedControl size="sm" aria-label={t('logs.x.tableJson', lang)} options={TABS} value={tab} onChange={setTab} />
+              <SegmentedControl size="sm" aria-label={t('logs.x.tableJson', lang)} options={TABS.map(o => (o.value === 'table' ? { ...o, label: t(o.label, lang) } : o))} value={tab} onChange={setTab} />
               {tab === 'table' && (
                 <Input className="h-7 w-40 text-[length:var(--fs-sm)] bg-field dark:bg-field" placeholder={t('logs.x.fieldFilterPh', lang)} aria-label={t('logs.x.fieldFilter', lang)}
                   value={needle} onChange={e => setNeedle(e.target.value)} />

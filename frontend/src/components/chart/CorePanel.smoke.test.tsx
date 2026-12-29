@@ -270,7 +270,7 @@ describe('CorePanel render duman testi (UPlotChart vi.mock ile stub)', () => {
     const el = render(
       <CorePanel title="Latency" storageKey="smoke-error"
         data={{ state: 'error', message: 'ClickHouse timeout' }} />);
-    expect(el.textContent).toContain('Grafik yüklenemedi');
+    expect(el.textContent).toContain('Chart failed to load');
     expect(el.textContent).toContain('ClickHouse timeout');
     expect(el.textContent).not.toContain('Aralığı genişletmeyi deneyin');
     expect(el.querySelector('[data-testid="uplot"]')).toBeNull();
@@ -291,7 +291,7 @@ describe('CorePanel render duman testi (UPlotChart vi.mock ile stub)', () => {
     ], {});
     const el = render(
       <CorePanel title="Latency" storageKey="smoke-one" data={{ state: 'ready', frames: one }} />);
-    expect(el.textContent).toContain('Bu aralıkta çizilecek nokta yok');
+    expect(el.textContent).toContain('No points to draw in this range');
     expect(el.querySelector('[data-testid="uplot"]')).toBeNull();
   });
 
@@ -370,7 +370,7 @@ describe('CorePanel render duman testi (UPlotChart vi.mock ile stub)', () => {
         data={{ state: 'ready', frames: TWO_SERIES }} />);
     expect(el.querySelector('[data-testid="uplot"]')).not.toBeNull();
     // bucket-tık afordansı (v0.9.789) ready durumda görünür.
-    expect(el.textContent).toContain('tık → örnek trace');
+    expect(el.textContent).toContain('click → sample trace');
   });
 
   // ── v0.9.793 focusedLabel: efektin GERÇEKTEN yazdığını ölç ───────────────
@@ -540,7 +540,7 @@ describe('CorePanel menuExtra (v0.9.1163)', () => {
     // önce kapıyı açar; panelin yerlileri altta.
     expect(rowLabels(el)).toEqual([
       '⤢ Kapı A', '⧉ Kapı B',
-      'Tam ekran', 'CSV indir', 'Sorguyu göster',
+      'Full screen', 'Download CSV', 'Show query',
     ]);
     expect(el.querySelectorAll('[role="separator"]').length).toBe(1);
   });
@@ -550,7 +550,7 @@ describe('CorePanel menuExtra (v0.9.1163)', () => {
       <CorePanel title="L" storageKey="me-none" queryText="q" data={ready} />);
     openMenu(el);
     expect(el.querySelectorAll('[role="separator"]').length).toBe(0);
-    expect(rowLabels(el)).toEqual(['Tam ekran', 'CSV indir', 'Sorguyu göster']);
+    expect(rowLabels(el)).toEqual(['Full screen', 'Download CSV', 'Show query']);
   });
 
   it('BB10 borcu kapandı: menüdeki HER satır role="menuitem" taşır', () => {
@@ -586,7 +586,7 @@ describe('CorePanel menuExtra (v0.9.1163)', () => {
     openMenu(el);
     clickRow(el, 'A');
     expect(n).toBe(1);
-    expect(el.querySelector('[role="menu"]'), 'keepOpen menüyü kapattı').not.toBeNull();
+    expect(el.querySelector('[role="menu"]'), 'keepOpen menüyü closetı').not.toBeNull();
   });
 
   it('disabled satır basılı ve tık YUTULUR', () => {
@@ -621,7 +621,7 @@ describe('CorePanel menuExtra (v0.9.1163)', () => {
     // TEK listede İKİ aile: kapı eylemleri üstte, panel eylemleri altta.
     expect(rowLabels(el)).toEqual([
       '⤢ Explore', '✎ Edit', '⟨⟩ View query', '⧉ Copy link',
-      'Tam ekran', 'CSV indir', 'Sorguyu göster',
+      'Full screen', 'Download CSV', 'Show query',
     ]);
     expect(el.querySelectorAll('[role="menu"]').length, 'iki dropdown açıldı').toBe(1);
   });
@@ -661,7 +661,7 @@ describe('CorePanel boş başlık (v0.10.978)', () => {
       <CorePanel title="" storageKey="t-empty" data={{ state: 'loading' }} />);
     expect(card(el).classList.contains('card')).toBe(true);
     expect(el.querySelector('h3')).toBeNull();
-    expect(el.querySelector('[aria-label="Panel menüsü"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Panel menu"]')).not.toBeNull();
   });
 
   it('🔴 yalnız boşluk da boş sayılır', () => {
@@ -701,11 +701,11 @@ describe('CorePanel boş başlık (v0.10.978)', () => {
     expect(el.querySelector('h3')).toBeNull();
     const badge = el.querySelector('.badge.b-warn')!;
     expect(badge).not.toBeNull();
-    expect(badge.textContent).toBe('kısmi');
+    expect(badge.textContent).toBe('partial');
     // Başlık satırı kökün İLK çocuğu olarak durur; rozet ve ⋯ aynı satırda.
     const row = badge.parentElement!;
     expect(card(el).firstElementChild).toBe(row);
-    expect(row.contains(el.querySelector('[aria-label="Panel menüsü"]'))).toBe(true);
+    expect(row.contains(el.querySelector('[aria-label="Panel menu"]'))).toBe(true);
   });
 });
 
@@ -717,7 +717,7 @@ describe('CorePanel embedded (v0.10.1908)', () => {
   it('varsayılan: kart çerçevesi + ⋯ menüsü + sürükle-seçim (drag.x/y belirtilmez = uPlot varsayılanı açık)', () => {
     const el = render(<CorePanel title="Latency" storageKey="emb-default" data={ready} />);
     expect(el.querySelector('.card')).not.toBeNull();
-    expect(el.querySelector('[aria-label="Panel menüsü"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label="Panel menu"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="uplot"]')!.getAttribute('data-cursor-drag')).toBe('undefined/undefined/false');
   });
 
@@ -725,7 +725,7 @@ describe('CorePanel embedded (v0.10.1908)', () => {
     const el = render(<CorePanel embedded title="Latency" storageKey="emb-on"
       data={{ ...ready, partial: 'son 2 dk eksik' }} />);
     expect(el.querySelector('.card')).toBeNull();
-    expect(el.querySelector('[aria-label="Panel menüsü"]')).toBeNull();
+    expect(el.querySelector('[aria-label="Panel menu"]')).toBeNull();
     expect(el.querySelector('h3')).toBeNull();
     expect(el.querySelector('.badge.b-warn')).toBeNull();
     const plot = el.querySelector('[data-testid="uplot"]')!;

@@ -123,7 +123,7 @@ describe('DiscoverTab — Grafikler (varsayılan)', () => {
     expect(document.querySelector('[aria-checked="true"]')!.textContent).toBe('From traces');
     expect(m.browse).toHaveLength(0);
     await act(async () => { button('List and cardinality').click(); });
-    expect(document.body.textContent).toContain('Etiket');
+    expect(document.body.textContent).toContain('Label');
   });
 
   it('seri süzgeci taşıyan bağlantı listeyi açar; Grafikler\'e geçince süzgeç kalkar', async () => {
@@ -141,10 +141,10 @@ describe('DiscoverTab — Liste', () => {
   it('özet + yüksek kardinalite + metrik satırı Sorgu sekmesine bağlantı', async () => {
     await mount();
     const t = document.body.textContent!;
-    expect(t).toContain('1,84 M aktif seri');
-    expect(t).toContain('412 metrik adı');
-    expect(t).toContain('Yüksek kardinalite.');
-    expect(t).toContain("toplamın %61'i");
+    expect(t).toContain('1,84 M active series');
+    expect(t).toContain('412 metric names');
+    expect(t).toContain('High cardinality.');
+    expect(t).toContain('%61 of the total');
     const a = [...document.querySelectorAll<HTMLAnchorElement>('a')].find(x => x.textContent?.includes('http_server_request_duration_seconds_count'))!;
     const sp = new URLSearchParams(a.getAttribute('href')!.split('?')[1]);
     expect(a.getAttribute('href')!.startsWith('/metrics?')).toBe(true);
@@ -163,7 +163,7 @@ describe('DiscoverTab — Liste', () => {
 
   it('viewer pahalı sorguları görmez, gerekçeyi okur; editor açınca okunur', async () => {
     await mount(false);
-    expect(document.body.textContent).toContain('admin ve editor rolüne açık');
+    expect(document.body.textContent).toContain('available to admin and editor roles');
     act(() => root!.unmount()); root = createRoot(host!);
     await mount(true);
     expect(m.topq).toBe(0); // açılmadan okunmaz
@@ -176,7 +176,7 @@ describe('DiscoverTab — Liste', () => {
   it('CH: kardinalite yok → neden, ad listesi sürer', async () => {
     m.supported = false;
     await mount();
-    expect(document.body.textContent).toContain('Kardinalite yok: Yalnız VictoriaMetrics');
+    expect(document.body.textContent).toContain('No cardinality: Yalnız VictoriaMetrics');
     expect(document.body.textContent).toContain('jvm_memory_used_bytes');
   });
 });

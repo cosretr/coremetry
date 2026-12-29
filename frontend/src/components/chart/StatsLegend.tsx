@@ -100,7 +100,7 @@ export function StatsLegend({ series, onToggle, isVisible, defaultCollapsed, sto
   return (
     <div style={{ marginTop: 8 }}>
       <DisclosureButton expanded={!collapsed} onClick={toggleCollapsed}
-        title={collapsed ? 'İstatistikleri göster' : 'İstatistikleri gizle'}>
+        title={collapsed ? t('mx.x.statsShow', lang) : t('mx.x.statsHide', lang)}>
         {t('legend.series', lang)} ({series.length})
       </DisclosureButton>
       {!collapsed && (
@@ -127,7 +127,7 @@ export function StatsLegend({ series, onToggle, isVisible, defaultCollapsed, sto
                     // v0.10.926 — gizli seri soluklaşması hücrelerde (`.sl-off`):
                     // satırdaki opaklık ⊕ ipucunu yarı saydam çiziyordu.
                     className={on ? undefined : 'sl-off'}
-                    title={onToggle ? 'Tıkla: yalnız bu seri · Ctrl/Cmd-tık: gizle/göster' : undefined}>
+                    title={onToggle ? t('mx.x.legendClick', lang) : undefined}>
                     <td style={{ ...td, textAlign: 'left', color: 'var(--text2)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'inherit' }}>
                       <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: s.color, marginRight: 7, verticalAlign: 'middle' }} />
                       <span style={{ verticalAlign: 'middle' }}>{s.label}</span>
@@ -154,7 +154,7 @@ export function StatsLegend({ series, onToggle, isVisible, defaultCollapsed, sto
             {showSum && addIdx.length > 0 && (
               <tfoot>
                 <tr>
-                  <td style={{ ...td, textAlign: 'left', color: 'var(--text2)', borderTop: '1px solid var(--text3)', fontFamily: 'inherit', fontWeight: 600 }}>Toplam</td>
+                  <td style={{ ...td, textAlign: 'left', color: 'var(--text2)', borderTop: '1px solid var(--text3)', fontFamily: 'inherit', fontWeight: 600 }}>{t('mx.x.total', lang)}</td>
                   <td style={{ ...td, borderTop: '1px solid var(--text3)', color: 'var(--text2)', fontWeight: 600 }}>{num(totalLast, totalUnit)}</td>
                   <td style={{ ...td, borderTop: '1px solid var(--text3)' }}>—</td>
                   <td style={{ ...td, borderTop: '1px solid var(--text3)' }}>—</td>

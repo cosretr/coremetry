@@ -36,7 +36,7 @@ import { CHART_URL } from './chartUrl';
 import { compareOffsetNs } from '@/lib/chart/compareParam';
 import { useServiceDeploys } from '@/lib/queries/services';
 import { useUrlParams } from '@/lib/urlParams';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 import { pointPivot, pointWindow } from '@/lib/metricsExplorer/pointPivot';
 import { SpikeOffer, WhyStrip, type Spike } from './WhyStrip';
 import { findJumpIn } from '@/lib/metricsExplorer/jump';
@@ -163,14 +163,14 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
     refetchOnWindowFocus: false,
   });
   const heatmap: HeatmapState = model.mode === 'code'
-    ? { loading: false, blocked: { reason: 'Isı haritası builder kipinde, histogram metriğiyle çalışır.' } }
+    ? { loading: false, blocked: { reason: t('mx.x.heatBuilder', lang) } }
     : !firstQ
-      ? { loading: false, blocked: { reason: 'Önce bir metrik seçin.' } }
+      ? { loading: false, blocked: { reason: t('mx.x.pickFirst', lang) } }
       : heatKind !== 'histogram'
         ? {
           loading: false,
           blocked: {
-            reason: `Bu sorgunun metriği ${heatKind === 'counter' ? 'bir sayaç' : heatKind === 'gauge' ? 'bir gösterge' : 'histogram değil'}. Süre dağılımı için kova metriğine geçin.`,
+            reason: tf('mx.x.heatWrong', lang, { what: t(heatKind === 'counter' ? 'mx.x.aCounter' : heatKind === 'gauge' ? 'mx.x.aGauge' : 'mx.x.notHist', lang) }),
             ...(bucketSibling(firstQ.metric) ? { sibling: bucketSibling(firstQ.metric)! } : {}),
           },
         }
@@ -225,24 +225,24 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
   const codeErr = code0?.error ?? null;
   const scopeChipCode = cluster && !model.scopeOff ? (
     scopeSupported ? (
-      <span className="inline-flex h-6 items-center gap-1 rounded-md border border-dashed bg-muted px-1.5 font-mono text-xs" title="Sorgu metni değişmez; kapsam ayrı uygulanır">
-        <span className="font-sans text-[10px] uppercase text-muted-foreground">kapsam</span>{scopeLabel} = {cluster}
-        <Button type="button" variant="ghost" size="icon-xs" className="size-4" aria-label="Kapsamı kaldır: tüm cluster'lar" onClick={() => set({ scopeOff: true })}>✕</Button>
+      <span className="inline-flex h-6 items-center gap-1 rounded-md border border-dashed bg-muted px-1.5 font-mono text-xs" title={t('mx.x.scopeSeparate', lang)}>
+        <span className="font-sans text-[10px] uppercase text-muted-foreground">{t('mx.x.scopeWord', lang)}</span>{scopeLabel} = {cluster}
+        <Button type="button" variant="ghost" size="icon-xs" className="size-4" aria-label={t('mx.x.scopeRemove', lang)} onClick={() => set({ scopeOff: true })}>✕</Button>
       </span>
-    ) : <span className="text-xs text-muted-foreground">kapsam uygulanmıyor: {caps?.clusterScope.reason || 'kaynak desteklemiyor'}</span>
+    ) : <span className="text-xs text-muted-foreground">{tf('mx.x.scopeNA', lang, { r: caps?.clusterScope.reason || t('mx.x.srcNoSupport', lang) })}</span>
   ) : null;
 
   const share = () => {
     void navigator.clipboard?.writeText(window.location.href).then(
-      () => toast.success('Bağlantı kopyalandı'),
-      () => toast.error('Bağlantı kopyalanamadı'));
+      () => toast.success(t('mx.x.linkCopied', lang)),
+      () => toast.error(t('mx.x.linkFail', lang)));
   };
 
   return (
     <div className="flex flex-col gap-3">
-      <section aria-label="Sorgu" className="rounded-lg border bg-card px-3 py-2">
+      <section aria-label={t('mx.x.cQuery', lang)} className="rounded-lg border bg-card px-3 py-2">
         <div className="flex flex-wrap items-center gap-2 pb-2">
-          <SegmentedControl<'builder' | 'code'> size="sm" aria-label="Sorgu kipi" value={model.mode}
+          <SegmentedControl<'builder' | 'code'> size="sm" aria-label={t('mx.x.queryMode', lang)} value={model.mode}
             onChange={mode => {
               // Builder → kod her zaman: görünür sorguların derlenmiş metni taşınır.
               if (mode === 'code' && !model.code.trim() && generated.length) set({ mode, code: generated[0].text });
@@ -252,7 +252,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
           <span className="flex-1" />
           <RecentMenu onOpen={openRecent} />
           <Button type="button" variant="outline" size="sm" onClick={() => setDashOpen(true)} disabled={!canEdit}
-            title={canEdit ? undefined : 'Pano düzenleme editor ve üstü rol ister'}>Add to dashboard</Button>
+            title={canEdit ? undefined : t('mx.x.dashRole', lang)}>Add to dashboard</Button>
           <Button type="button" variant="outline" size="sm" onClick={share}><Link2 aria-hidden="true" />Share</Button>
         </div>
 
@@ -277,7 +277,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
                 onClick={() => set({ queries: [...model.queries, blankMxFormula(nextMxFormulaId(model.queries))] })}>+ Formula</Button>
               {model.scopeOff && cluster && (
                 <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => set({ scopeOff: false })}>
-                  Kapsamı geri aç ({cluster})
+                  {tf('mx.x.scopeBack', lang, { c: cluster })}
                 </Button>
               )}
               <span className="flex-1" />
@@ -292,7 +292,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
                   </div>
                 ))}
                 <Button type="button" variant="link" size="xs" className="h-auto px-0"
-                  onClick={() => set({ mode: 'code', code: generated[0].text })}>MetricsQL kipinde aç →</Button>
+                  onClick={() => set({ mode: 'code', code: generated[0].text })}>{t('mx.x.openMql', lang)}</Button>
               </details>
             )}
           </>
@@ -317,9 +317,9 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
 
       <ResultPanel model={model} results={results} stepSec={plan.stepSec}
         onModel={p => set(p)} heatmap={heatmap} onSwitchToBucket={switchToBucket}
-        traceReason={model.mode === 'code' ? (caps?.features.queryTrace?.reason ?? 'Sorgu izi bu sürümde yok') : undefined}
+        traceReason={model.mode === 'code' ? (caps?.features.queryTrace?.reason ?? t('mx.x.noTrace', lang)) : undefined}
         sourceOverride={plan.src === 'thanos' ? `Thanos · ${cluster}` : caps ? sourceLabel(caps.source) : undefined}
-        emptyHint={model.mode === 'code' ? 'Sorguyu yazıp Çalıştır\'a basın.' : 'Bir metrik seçin; sorgu yazdıkça çalışır. Metrikleri Keşif sekmesinde gezebilirsiniz.'}
+        emptyHint={model.mode === 'code' ? t('mx.x.hintCode', lang) : t('mx.x.hintBuild', lang)}
         logScale={chart.mlog} threshold={chart.mthr} regions={regions}
         prior={offsetNs ? { mode: chart.compare, offsetNs, results: priorResults } : undefined}
         tools={<ChartTools value={chart} onChange={setChart} unit={plan.items.length === 1 ? plan.items[0].unit : undefined}

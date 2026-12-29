@@ -18,6 +18,7 @@ import { PickList } from './PickList';
 import { KindBadge } from './KindBadge';
 import { useServerSearch } from './useServerSearch';
 import { METRIC_PICK_LIMIT } from './labels';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 export interface MetricPickerProps {
   value: string;
@@ -31,16 +32,17 @@ export interface MetricPickerProps {
   disabled?: boolean;
 }
 
-function typeSourceText(m: MetricInfo): string {
+function typeSourceText(m: MetricInfo, lang: Lang): string {
   switch (m.typeSource) {
-    case 'catalog': return 'Tür kaynağı: katalog.';
-    case 'vm-metadata': return 'Tür kaynağı: VictoriaMetrics metadata.';
-    case 'inferred': return 'Tür kaynağı: tahmini (ad son eki).';
+    case 'catalog': return t('mx.x.srcCatalog', lang);
+    case 'vm-metadata': return t('mx.x.srcVm', lang);
+    case 'inferred': return t('mx.x.srcGuess', lang);
     default: return '';
   }
 }
 
 export function MetricPicker({ value, onPick, kind, kindEstimated, cluster, src, disabled }: MetricPickerProps) {
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const res = useServerSearch<MetricNameSearchResult | null>(open, `${q}\u0000${cluster ?? ''}\u0000${src ?? ''}`,
@@ -51,26 +53,26 @@ export function MetricPicker({ value, onPick, kind, kindEstimated, cluster, src,
     <Popover open={open} onOpenChange={o => { setOpen(o); if (o) setQ(value); }}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="xs" disabled={disabled}
-          className="max-w-[28rem] gap-1.5 font-mono" aria-label={value ? `Metrik: ${value}` : 'Metrik seç'}>
-          <span className="truncate">{value || 'Metrik seç'}</span>
+          className="max-w-[28rem] gap-1.5 font-mono" aria-label={value ? tf('mx.x.metricAria', lang, { m: value }) : t('mx.x.pickMetric', lang)}>
+          <span className="truncate">{value || t('mx.x.pickMetric', lang)}</span>
           {value && kind && <KindBadge kind={kind} estimated={kindEstimated} />}
           <ChevronDown aria-hidden="true" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[34rem] max-w-[calc(100vw-2rem)] p-0">
-        <PickList label="Metrik ara" placeholder="Metrik ara (sunucu araması)" query={q} onQuery={setQ}
-          loading={res.loading} error={res.error ? `Metrik listesi okunamadı: ${res.error}` : null}
-          emptyText={q.trim() ? `"${q.trim()}" ile eşleşen metrik yok` : 'Metrik yok'}
+        <PickList label={t('mx.x.searchMetric', lang)} placeholder={t('mx.x.searchMetricPh', lang)} query={q} onQuery={setQ}
+          loading={res.loading} error={res.error ? tf('mx.x.listUnread', lang, { e: res.error }) : null}
+          emptyText={q.trim() ? tf('mx.x.noMatchMetric', lang, { q: q.trim() }) : t('mx.x.noMetric', lang)}
           items={rows.map(m => {
             const k = kindOf(m.name, m.type);
             return {
               value: m.name,
               label: m.name,
               aside: <span className="inline-flex items-center gap-1.5"><KindBadge kind={k.kind} estimated={m.typeSource === 'inferred' || k.estimated} />{m.unit && <span>{m.unit}</span>}</span>,
-              detail: [m.help || m.description, typeSourceText(m)].filter(Boolean).join(' ') || undefined,
+              detail: [m.help || m.description, typeSourceText(m, lang)].filter(Boolean).join(' ') || undefined,
             };
           })}
-          footer={<span>Sunucu araması · {total > rows.length ? `${total} sonuçtan ilk ${rows.length}` : `${rows.length} sonuç`}{cluster ? ` · kapsam: ${cluster}` : ''}</span>}
+          footer={<span>{t('mx.x.serverSearch', lang)} · {total > rows.length ? tf('mx.x.firstOf', lang, { total, n: rows.length }) : tf('mx.x.results', lang, { n: rows.length })}{cluster ? tf('mx.x.scope', lang, { c: cluster }) : ''}</span>}
           onPick={name => {
             const m = rows.find(r => r.name === name);
             if (m) onPick(m);

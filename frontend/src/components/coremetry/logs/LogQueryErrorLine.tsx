@@ -34,7 +34,7 @@ export function LogQueryErrorLine({ lint, error, query }: LogQueryErrorLineProps
         {msg}{notRun ? t('logs.x.notRun', lang) : ''}
       </div>
       {pos !== undefined && (
-        <pre className="m-0 mt-1 overflow-x-auto font-mono text-xs leading-snug" aria-label={`Hata konumu: ${pos + 1}. karakter`}>
+        <pre className="m-0 mt-1 overflow-x-auto font-mono text-xs leading-snug" aria-label={tf('logs.x.errPos', lang, { pos: pos + 1 })}>
           {query}{'\n'}{' '.repeat(pos)}<span className="text-status-critical">^</span>
         </pre>
       )}

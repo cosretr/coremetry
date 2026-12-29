@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { QueryRow } from './QueryRow';
 import { FormulaRow } from './FormulaRow';
 import { blankMxQuery, type MxQuery } from '@/lib/metricsExplorer/model';
+import { setUserLang } from '@/lib/i18n';
 
 const m = vi.hoisted(() => ({ names: [] as { q?: string; limit: number; cluster?: string; signal?: AbortSignal }[] }));
 vi.mock('@/lib/api', () => ({
@@ -53,6 +54,9 @@ function Harness({ initial }: { initial: MxQuery }) {
 }
 
 const byLabel = (l: string) => document.querySelector<HTMLElement>(`[aria-label="${l}"]`);
+
+// Türkçe metinler bu dosyada Türkçe arayüzle doğrulanır.
+beforeEach(() => { setUserLang('tr'); });
 
 describe('QueryRow', () => {
   it('anatomi: harf, metrik, kapsam, süzgeç, fonksiyon notu, by', () => {

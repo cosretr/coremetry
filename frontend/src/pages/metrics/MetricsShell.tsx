@@ -79,7 +79,7 @@ export function MetricsShell() {
       <PageShell>
         <Tabs value={tab} onValueChange={setTab} className="gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <TabsList variant="line" aria-label="Metrics bölümleri">
+            <TabsList variant="line" aria-label={tn('mx.x.sections')}>
               <TabsTrigger value="query">Query</TabsTrigger>
               <TabsTrigger value="discover">Discover</TabsTrigger>
             </TabsList>

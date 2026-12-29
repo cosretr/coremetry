@@ -20,9 +20,9 @@ const tdWith = (src: string, needle: string) => {
 describe('Metrics Keşif — sayı kolonları numeric (T4)', () => {
   const src = read('./metrics/DiscoverTab.tsx');
   it('Seri / Pay / Değer kolonları numeric', () => {
-    expect(src).toMatch(/id: 'series', label: 'Seri',[^\n]*numeric: true/);
-    expect(src).toMatch(/id: 'share', label: 'Pay',[^\n]*numeric: true/);
-    expect(src).toMatch(/id: 'values', label: 'Değer',[^\n]*numeric: true/);
+    expect(src).toMatch(/id: 'series', label: t\('mx\.x\.cSeries', lang\),[^\n]*numeric: true/);
+    expect(src).toMatch(/id: 'share', label: t\('mx\.x\.cShare', lang\),[^\n]*numeric: true/);
+    expect(src).toMatch(/id: 'values', label: t\('mx\.x\.cValue', lang\),[^\n]*numeric: true/);
   });
 });
 
