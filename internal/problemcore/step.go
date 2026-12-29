@@ -354,7 +354,7 @@ func (s *stepper) add(e Event, key string) *evRec {
 	}
 	e.ID = id
 	e.Peak = max(e.Peak, e.Observed)
-	r := &evRec{Event: e, Src: src, Fresh: true, Floor: e.StartNs, SeenNs: s.now}
+	r := &evRec{Event: e, Src: src, Fresh: true, Floor: e.StartNs, SeenNs: s.now, BornNs: s.now}
 	if e.State != StOpen && e.State != StBlind { // anlık bilgi olayı
 		if r.EndNs == 0 {
 			r.EndNs = r.LastNs
@@ -470,7 +470,7 @@ func (s *stepper) sharedTarget(x string, deps []*evRec, r *evRec, own bool) {
 			id += "+"
 		}
 		e.ID = id
-		n[id] = &evRec{Event: e, Syn: true, Fresh: true, SeenNs: s.now}
+		n[id] = &evRec{Event: e, Syn: true, Fresh: true, SeenNs: s.now, BornNs: s.now}
 	}
 }
 
@@ -595,7 +595,24 @@ func (s *stepper) lifecycle() {
 	}
 }
 
-// confirm — teyit: 2 ölçülmüş dakika temizse geçici, değilse aç.
+// persists — ihlaller 5 dakikalık karar penceresine sığmayacak kadar uzun bir
+// aralığa yayılmış: kısa sıçrama değildir, aradaki temiz dakikalar teyidi bozmaz.
+func persists(e *Event) bool { return lastViolation(e)-e.StartNs >= persistNs }
+
+// again — aynı varlık ve ölçü az önce geçici sayılmıştı: on dakika içinde ikinci
+// kez ateşleyen seri kısa sıçrama değildir.
+func (s *stepper) again(p *probRec) bool {
+	for _, o := range s.st.Probs {
+		if o.Status == "transient" && o != p && o.SeedKey == p.SeedKey && p.CreatedNs-o.DoneNs <= int64(s.cfg.FlapMin)*minuteNs {
+			return true
+		}
+	}
+	return false
+}
+
+// confirm — teyit: son 2 ölçülmüş dakika temizse geçici, son dakika ihlalse aç.
+// Yalnız son dakika temizse bir dakika daha beklenir. Olay doğalı 5 dk olmuş ve
+// hâlâ karar yoksa (veri kesildi ya da kararsız) açılır.
 func (s *stepper) confirm(p *probRec, recs []*evRec) {
 	if len(recs) == 0 {
 		if s.now-p.CreatedNs >= int64(s.cfg.CloseWaitMin)*minuteNs {
@@ -603,14 +620,16 @@ func (s *stepper) confirm(p *probRec, recs []*evRec) {
 		}
 		return
 	}
-	open, clean := false, true
+	open, clean, again := false, true, s.again(p)
 	for _, r := range recs {
-		quiet := r.EndNs != 0 || (r.Meas >= s.cfg.ConfirmMin && r.CleanRun >= s.cfg.ConfirmMin)
+		measured, long := r.Meas >= s.cfg.ConfirmMin, again || persists(&r.Event)
+		quiet := r.EndNs != 0 || (measured && r.CleanRun >= s.cfg.ConfirmMin && !long)
 		clean = clean && quiet
-		open = open || r.Class == ClsUnavail || (!quiet && r.Meas >= s.cfg.ConfirmMin)
+		open = open || r.Class == ClsUnavail || (!quiet &&
+			((measured && (r.CleanRun == 0 || long)) || s.now-r.BornNs >= int64(s.cfg.ConfirmMaxMin)*minuteNs))
 	}
 	switch {
-	case open || (!clean && s.now-p.CreatedNs >= int64(s.cfg.ConfirmMaxMin)*minuteNs):
+	case open:
 		p.Status = "open"
 		p.OpenNs = s.now
 		s.markRepeat(p)
@@ -756,6 +775,11 @@ func (s *stepper) reap() {
 		}
 	}
 	keep := int64(s.cfg.FlapMin)*minuteNs + linkSlackNs
+	for _, id := range sortedKeys(s.st.Probs) {
+		if p := s.st.Probs[id]; p.active() && len(p.Members) > maxOldInfo {
+			s.trim(p, keep)
+		}
+	}
 	for id, r := range s.st.Evs {
 		switch {
 		case gone[r.Owner]:
@@ -765,6 +789,59 @@ func (s *stepper) reap() {
 		default:
 			delete(s.st.Evs, id)
 		}
+	}
+}
+
+// trim — uzun süren Problemin, artık yeniden açılamayacak ve yeni bağ
+// kuramayacak kadar eski kapanmış üyeleri: en yenileri tutulur (100 bilgi, 200
+// öteki), kalanı bırakılır. Bırakılan varlık "etkilenen" olarak görünmeye devam
+// eder; tohum ve hedefin çekirdekte doğan olayı bırakılmaz.
+func (s *stepper) trim(p *probRec, keep int64) {
+	var info, rest []*evRec
+	for _, m := range p.Members {
+		r := s.st.Evs[m]
+		switch {
+		case r == nil || r.EndNs == 0 || r.Syn || r.ID == p.Seed || s.now-r.ClosedNs <= keep:
+		case r.Class == ClsInfo:
+			info = append(info, r)
+		default:
+			rest = append(rest, r)
+		}
+	}
+	gone := map[string]bool{}
+	left := 0 // kökün kalan olayları: sonuncusu bırakılmaz, yoksa kök değişirdi
+	for _, m := range p.Members {
+		if r := s.st.Evs[m]; r != nil && r.Entity == p.Root.Entity && r.Class != ClsInfo {
+			left++
+		}
+	}
+	drop := func(recs []*evRec, limit int) {
+		if len(recs) <= limit {
+			return
+		}
+		slices.SortFunc(recs, func(a, b *evRec) int {
+			return cmp.Or(cmp.Compare(b.ClosedNs, a.ClosedNs), byStart(&b.Event, &a.Event))
+		})
+		for _, r := range recs[limit:] {
+			if r.Class != ClsInfo && r.Entity == p.Root.Entity {
+				if left == 1 {
+					continue
+				}
+				left--
+			}
+			gone[r.ID] = true
+			if r.Class != ClsInfo {
+				insert(&p.Affected, r.Entity)
+			}
+			delete(s.st.Evs, r.ID)
+			s.st.Drops["old"]++
+		}
+	}
+	drop(info, maxOldInfo)
+	drop(rest, maxOldMembers)
+	if len(gone) > 0 {
+		p.Members = slices.DeleteFunc(p.Members, func(id string) bool { return gone[id] })
+		p.Dirty = true
 	}
 }
 

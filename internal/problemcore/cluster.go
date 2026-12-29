@@ -2,6 +2,7 @@ package problemcore
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strings"
 )
@@ -271,7 +272,7 @@ func (s *stepper) place(r *evRec) {
 		switch {
 		case s.aged(p, e):
 			related = append(related, h.pid)
-		case s.isBridge(p, h, e):
+		case s.isBridge(p, h, e) || s.rival(p, r):
 			related = append(related, h.pid)
 			bridge = append(bridge, h)
 		case s.tooFar(p, h):
@@ -319,7 +320,8 @@ func (s *stepper) aged(p *probRec, e *Event) bool {
 
 // isBridge — olay bu Probleme yalnız "üyenin çağırdığı" olarak bağlı ve o üye
 // kökün üstündeki bir çağıran: kök olayı çağırmıyorsa iki ayrı arızadır,
-// ortak çağıran köprü olmaz (§3.1 adım 3).
+// ortak çağıran köprü olmaz (§3.1 adım 3). Kökün kendisi çağırıyor ama ondan
+// çok önce ayrıca bozulmuşsa da öyle.
 func (s *stepper) isBridge(p *probRec, h *hit, e *Event) bool {
 	for _, l := range h.links {
 		if l.rule != RuleCall || l.dir > 0 {
@@ -330,20 +332,29 @@ func (s *stepper) isBridge(p *probRec, h *hit, e *Event) bool {
 	if i.root.Entity == "" || i.root.Confidence == ConfUnclear || s.sameNode(i.root.Entity, e) {
 		return false
 	}
-	for _, o := range h.recs {
-		if s.sameNode(i.root.Entity, &o.Event) {
-			return false
+	if !slices.ContainsFunc(h.recs, func(o *evRec) bool { return s.sameNode(i.root.Entity, &o.Event) }) {
+		return true
+	}
+	// Kök olayı çağırıyor; kökün kendi belirtisi çok daha eskiyse yine iki arızadır.
+	var own []*Event
+	for _, m := range s.st.members(p) {
+		if s.sameNode(i.root.Entity, m) {
+			own = append(own, m)
 		}
 	}
-	return true
+	return s.view.apart(own, e.Entity, e.StartNs) || s.view.apart(own, s.view.caller(e), e.StartNs)
 }
 
 func (s *stepper) sameNode(root string, e *Event) bool {
 	return e.Entity == root || s.view.caller(e) == root || slices.Contains(s.tc.ancestors(s.view.caller(e)), root)
 }
 
-// tooFar — olay yalnız çağıran olarak bağlı ve kökten 3 adımdan uzakta.
+// tooFar — olay yalnız çağıran olarak, zayıf bağla bağlı ve kökten 3 adımdan
+// uzakta. Güçlü bağda her halka ölçülmüştür; zincir uzunluğu arızayı bölmez.
 func (s *stepper) tooFar(p *probRec, h *hit) bool {
+	if h.strong {
+		return false
+	}
 	for _, l := range h.links {
 		if l.rule != RuleCall || l.dir < 0 {
 			return false
@@ -412,7 +423,7 @@ func (s *stepper) join(r *evRec, h *hit, loose []*evRec) *probRec {
 	// Yalnız çağıran olarak katılan olay kökü değiştirmez; büyük ortak arızada
 	// kök her üyede yeniden hesaplanmaz.
 	if known && i.dist != nil {
-		near := maxHops + 1
+		near := math.MaxInt
 		for k, l := range h.links {
 			if l.rule != RuleCall || l.dir < 0 {
 				near = -1
@@ -422,7 +433,7 @@ func (s *stepper) join(r *evRec, h *hit, loose []*evRec) *probRec {
 				near = min(near, d+1)
 			}
 		}
-		if near > 0 && near <= maxHops {
+		if near > 0 && near != math.MaxInt {
 			me := s.view.caller(&r.Event)
 			if d, ok := i.dist[me]; !ok || d > near {
 				i.dist[me] = near
@@ -449,24 +460,128 @@ func (s *stepper) adopt(p *probRec, r *evRec, loose []*evRec) {
 	}
 }
 
-// takeDeps — ayrı Problemi olan hedefin bağımlılık olayları o Probleme geçer;
-// ortak çağıran eskisinde üye, yenisinde de üye görünür.
+// takeDeps — ayrı Problemi olan hedefin bağımlılık olayları o Probleme geçer.
+// Yalnız bu hedefi yüzünden bozuk olan çağıran bütün olaylarıyla gider; ortak
+// çağıran eskisinde üye kalır, yenisinde de üye görünür.
 func (s *stepper) takeDeps(p *probRec, h *hit, e *Event) {
 	q := s.st.Probs[h.pid]
 	if q == nil || !q.active() {
 		return
 	}
+	move := map[string]bool{}
 	for _, o := range h.recs {
-		if !isDep(&o.Event) || o.Owner != q.ID || o.ID == q.Seed || !s.view.matches(o.Target, e) {
+		if !isDep(&o.Event) || o.Owner != q.ID || !s.view.matches(o.Target, e) {
 			continue
 		}
-		q.Members = slices.DeleteFunc(q.Members, func(id string) bool { return id == o.ID })
-		q.Dirty = true
-		delete(s.roots, q.ID)
+		move[o.ID] = true
+		mine := s.sameCaller(q, &o.Event)
+		if slices.ContainsFunc(mine, func(x *evRec) bool { return isDep(&x.Event) && !s.view.matches(x.Target, e) }) {
+			insert(&q.Affected, o.Entity)
+			continue
+		}
+		if s.hasOther(q, mine, move) {
+			for _, x := range mine {
+				move[x.ID] = true
+			}
+		} else {
+			insert(&q.Affected, o.Entity)
+		}
+	}
+	if !s.hasOther(q, nil, move) { // Problem üyesiz kalmaz
+		delete(move, q.Seed)
+	}
+	for _, id := range sortedKeys(move) {
+		o := s.st.Evs[id]
+		q.Members = slices.DeleteFunc(q.Members, func(m string) bool { return m == id })
 		o.Owner = ""
 		s.attach(p, o, true)
-		insert(&q.Affected, o.Entity)
 	}
+	if move[q.Seed] { // kimlik değişmez; dizin kalan ilk açan olayı gösterir
+		for _, m := range s.st.members(q) {
+			if r := s.st.Evs[m.ID]; opens(m) && r.Src != "" {
+				q.Seed, q.SeedSrc = r.ID, r.Src
+				break
+			}
+		}
+	}
+	q.Dirty = true
+	delete(s.roots, q.ID)
+}
+
+// sameCaller — q'nun, e ile aynı çağırana ait üyeleri.
+func (s *stepper) sameCaller(q *probRec, e *Event) []*evRec {
+	var out []*evRec
+	for _, m := range q.Members {
+		if r := s.st.Evs[m]; r != nil && !r.Syn && (r.Entity == e.Entity || sameService(&r.Event, e)) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// hasOther — moving ve gone çıkınca q'da açık bir açan olay kalıyor mu.
+func (s *stepper) hasOther(q *probRec, moving []*evRec, gone map[string]bool) bool {
+	return slices.ContainsFunc(q.Members, func(m string) bool {
+		r := s.st.Evs[m]
+		return r != nil && r.EndNs == 0 && opens(&r.Event) && !gone[m] && !slices.Contains(moving, r)
+	})
+}
+
+// anchor — olay, çağıranlarının bağımlılık olaylarıyla gösterdiği ve kendisi
+// kimseyi suçlamayan bir hedefin olayı: kendi başına bir arızanın dibi.
+func (s *stepper) anchor(r *evRec) bool {
+	if r.Syn {
+		return true
+	}
+	if !opens(&r.Event) || !isSymptom(&r.Event) || isDep(&r.Event) || slices.ContainsFunc(s.view.ents[r.Entity], isDep) {
+		return false
+	}
+	callers := map[string]bool{}
+	for _, d := range s.view.target[r.Entity] {
+		callers[s.view.caller(d)] = true
+	}
+	return len(callers) >= 2
+}
+
+// rival — p'de, x'ten ayrı bir arızanın dibi var: ikisi arasında çağrı yolu ve
+// ikisinin de altında bozuk ortak bir host ya da node yok. Ortak çağıran iki dibi
+// tek arıza yapmaz.
+func (s *stepper) rival(p *probRec, x *evRec) bool {
+	if x.EndNs != 0 || !s.anchor(x) {
+		return false
+	}
+	return slices.ContainsFunc(p.Members, func(m string) bool {
+		o := s.st.Evs[m]
+		return o != nil && o.EndNs == 0 && o.Entity != x.Entity && !sameService(&o.Event, &x.Event) && s.anchor(o) &&
+			!s.path(o.Entity, x.Entity) && !s.path(x.Entity, o.Entity) && !s.sharedBase(o.Entity, x.Entity)
+	})
+}
+
+// path — topolojide from'dan to'ya en çok 3 çağrı adımı; olay aranmaz.
+func (s *stepper) path(from, to string) bool {
+	seen, level := map[string]bool{from: true}, []string{from}
+	for hop := 0; hop < maxHops && len(level) > 0; hop++ {
+		var next []string
+		for _, u := range level {
+			for _, w := range append(slices.Clone(s.tc.calleesOf(u)), s.tc.ancestors(u)...) {
+				if w == to {
+					return true
+				}
+				if !seen[w] {
+					seen[w] = true
+					next = append(next, w)
+				}
+			}
+		}
+		level = next
+	}
+	return false
+}
+
+func (s *stepper) sharedBase(a, b string) bool {
+	return slices.ContainsFunc(s.tc.ancestors(a), func(x string) bool {
+		return len(s.view.ents[x]) > 0 && slices.Contains(s.tc.ancestors(b), x)
+	})
 }
 
 // ── Birleşme ──
@@ -524,6 +639,9 @@ func (s *stepper) mergeable(p, q *probRec, strong bool) bool {
 	if !strong && !both {
 		return false
 	}
+	if slices.ContainsFunc(q.Members, func(m string) bool { r := s.st.Evs[m]; return r != nil && s.rival(p, r) }) {
+		return false
+	}
 	a, b := s.rootOf(p).root.Entity, s.rootOf(q).root.Entity
 	if a == "" || b == "" {
 		return false
@@ -535,16 +653,16 @@ func (s *stepper) mergeable(p, q *probRec, strong bool) bool {
 		o := s.st.Evs[e.ID].Owner
 		return o == p.ID || o == q.ID
 	}
-	return s.reach(a, b, in, !both) || s.reach(b, a, in, !both)
+	return s.reach(a, b, in, true) || s.reach(b, a, in, true) || (both && (s.reach(a, b, in, false) || s.reach(b, a, in, false)))
 }
 
-// reach — from kökü, iki Problemin olayları üzerinden en çok 3 adımda to'ya
-// iniyor mu.
+// reach — from kökü, iki Problemin olayları üzerinden to'ya iniyor mu. Yalnız
+// güçlü bağla uzunluk sınırsız, zayıf bağ da varsa en çok 3 adım.
 func (s *stepper) reach(from, to string, in func(*Event) bool, onlyStrong bool) bool {
 	v := s.view
 	seen := map[string]bool{from: true}
 	level := []string{from}
-	for hop := 0; hop < maxHops && len(level) > 0; hop++ {
+	for hop := 0; (onlyStrong || hop < maxHops) && len(level) > 0; hop++ {
 		var next []string
 		for _, u := range level {
 			var ids []string
@@ -581,15 +699,25 @@ func (s *stepper) reach(from, to string, in func(*Event) bool, onlyStrong bool) 
 
 func (s *stepper) step(evs []*Event, w string, in func(*Event) bool, onlyStrong bool) bool {
 	v := s.view
+	start := int64(math.MaxInt64)
+	for _, b := range v.ents[w] {
+		if in(b) && isSymptom(b) {
+			start = min(start, b.StartNs)
+		}
+	}
+	apart := v.apart(evs, w, start)
 	for _, a := range evs {
-		if isDep(a) && a.Target == w && len(v.ents[w]) == 0 {
+		if isDep(a) && a.Target == w && len(v.ents[w]) == 0 && !apart {
 			return true // olayı olmayan ortak hedef: bağımlılık olayının kendisi kanıt
 		}
 		for _, b := range v.ents[w] {
 			if !in(b) {
 				continue
 			}
-			r := v.callDir(a, b)
+			var r linkRes
+			if !apart {
+				r = v.callDir(a, b)
+			}
 			if !r.ok() {
 				r = v.vertical(a, b)
 			}

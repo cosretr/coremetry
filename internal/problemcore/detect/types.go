@@ -1,6 +1,6 @@
 // Package detect — Problem motoru v2'nin saf tespit kuralları
 // (docs/anomaly/problem-motoru-v2.md §2.2–2.3, §8 D0 ve D2). Bu dosyada mantık
-// yok ve D0'dan sonra dondurulmuştur.
+// yok.
 package detect
 
 // Sample — bir dakikalık örnek. OK = false: o dakika ölçülmedi. Birimler
@@ -13,11 +13,14 @@ type Sample struct {
 }
 
 // Pool — 5 dakikalık havuz. Expected = max(taban, 0,001) × Calls; çağıran doldurur.
+// Spread = serinin geçmiş havuzlarının Poisson'dan fazla oynaklığı (Spread
+// işlevi); 0 = ölçülmedi ya da yok, güven şartı düz Poisson'dur.
 type Pool struct {
 	Value    float64
 	Calls    float64
 	Failed   float64
 	Expected float64
+	Spread   float64
 	OK       bool
 }
 
@@ -29,7 +32,7 @@ type Rule struct {
 	MinLoad   float64 // istek/dk
 	MinFailed float64 // havuzdaki başarısız istek
 	Pooled    bool    // havuz şartı var
-	Tail      bool    // Poisson güven şartı var
+	Tail      bool    // güven şartı var (TailNB)
 }
 
 // Verdict — tespit kararı.
@@ -41,7 +44,7 @@ type Verdict struct {
 	Violations int
 	Measured   int
 	Onset      int // örnekler içinde ilk ihlalin indisi; −1 = yok
-	CleanRun   int // sondan art arda ölçülmüş temiz dakika
+	CleanRun   int // sondan art arda ölçülmüş temiz dakika; güven şartlı ölçüde rastlantı dakikası da temizdir
 	Threshold  float64
 	Observed   float64
 	Peak       float64

@@ -347,6 +347,17 @@ func (w *World) Pool(entity, measure string, minute int) detect.Pool {
 	return p
 }
 
+// Past — dünya başlamadan önceki 3 günün art arda 5 dakikalık havuzları
+// (detect.Spread girdisi). Yalnız hata ölçülerinde.
+func (w *World) Past(entity, measure string) []detect.Pool {
+	const days = 3
+	out := make([]detect.Pool, 0, days*288)
+	for m := -5 * days * 288; m < 0; m += 5 {
+		out = append(out, w.Pool(entity, measure, m+4))
+	}
+	return out
+}
+
 // Baseline — arızasız beklenen değer: eğri dahil, bozulmalar hariç. Yeni
 // serviste ok = false.
 func (w *World) Baseline(entity, measure string, minute int) (float64, bool) {
@@ -366,7 +377,7 @@ func (w *World) Baseline(entity, measure string, minute int) (float64, bool) {
 	}
 	switch m {
 	case problemcore.MErr, problemcore.MDepErr:
-		return f.errBase, true
+		return f.errBase * (1 + f.baseBias), true
 	case M4xx:
 		return f.http4xx, true
 	case problemcore.MLoad:

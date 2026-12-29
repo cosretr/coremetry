@@ -1,6 +1,9 @@
 package problemcore
 
-import "slices"
+import (
+	"math"
+	"slices"
+)
 
 // Bağ kuralları (§3.2). Her ret adlıdır.
 const (
@@ -416,11 +419,32 @@ func (v *view) shared(a, b *Event) linkRes {
 	return linkRes{rule: RuleShared}
 }
 
-// sharedStrong — güçlü kademe: olay veren çağıran ≥ 5, ya da ≥ 2 ve payı ≥ %30.
+// apart — evs çağıran düğümün olayları, to çağrılan, start çağrılanın ilk
+// belirtisi. Çağıranın kendi belirtisi, bu hedefe ait ilk kanıttan (hedefin olayı
+// ya da çağırandaki bağımlılık olayı) 5 dk'dan önce başladıysa çağrılan onun
+// nedeni olamaz: neden sonuçtan sonra gelmez. Bağımlılık olayı yoksa karar yoktur
+// (zayıf bağın kendi zaman penceresi geçerlidir).
+func (v *view) apart(evs []*Event, to string, start int64) bool {
+	own, dep := int64(math.MaxInt64), int64(math.MaxInt64)
+	for _, e := range evs {
+		switch {
+		case !isSymptom(e):
+		case !isDep(e):
+			own = min(own, e.StartNs)
+		case e.Target == to || (e.Target != "" && slices.Contains(v.ancestors(e.Target), to)):
+			dep = min(dep, e.StartNs)
+		}
+	}
+	return own != math.MaxInt64 && dep != math.MaxInt64 && min(dep, start)-own > linkSlackNs
+}
+
+// sharedStrong — güçlü kademe: şu an ihlalde olan çağıran ≥ 5, ya da ≥ 2 ve payı
+// ≥ %30. Olayı açık ama son dakikası temiz çağıran sayılmaz: sırayla kısa süre
+// bozulan servisler ortak arıza değildir.
 func (v *view) sharedStrong(target string) bool {
 	seen := map[string]bool{}
 	for _, e := range v.target[target] {
-		if e.EndNs == 0 {
+		if e.EndNs == 0 && e.CleanRun == 0 {
 			seen[v.caller(e)] = true
 			if len(seen) >= sharedMin {
 				return true
@@ -449,6 +473,20 @@ func (v *view) sharedWeak(target string) bool {
 		}
 	}
 	return false
+}
+
+// soleDep — hedef tek çağıranlı bir veritabanı ya da kuyruk ve çağıranın bozuk
+// tek bağımlılığı: kendi olayı doğamaz (B-ORTAK ≥ 2 çağıran ister) ama zayıf kök
+// adayıdır. Başka çağıranı olan hedef aday değildir: ötekiler sağlamsa sorun
+// çağıranda olabilir.
+func (v *view) soleDep(evs []*Event, target string) bool {
+	if k := kindOf(target); (k != "db" && k != "queue") || v.topo == nil {
+		return false
+	}
+	if n, ok := v.topo.Callers(target); !ok || n != 1 {
+		return false
+	}
+	return !slices.ContainsFunc(evs, func(e *Event) bool { return isDep(e) && e.Target != target })
 }
 
 // Link — iki olayın bağı: kural, güç ya da adlı ret. Bağımlılık kanıtı için

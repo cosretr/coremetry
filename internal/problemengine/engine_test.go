@@ -22,18 +22,19 @@ var (
 )
 
 type fake struct {
-	ml       []chstore.MLEvent
-	mlTrunc  bool
-	open     []chstore.Problem
-	resolved []chstore.Problem
-	rels     []entity.Relation
-	relErr   error
-	relFull  bool
-	counts   map[string]int
-	index    []byte
-	indexErr error
-	mlErr    error
-	saveErr  error
+	ml           []chstore.MLEvent
+	mlTrunc      bool
+	open         []chstore.Problem
+	resolved     []chstore.Problem
+	rels         []entity.Relation
+	relErr       error
+	relFull      bool
+	counts       map[string]int
+	index        []byte
+	indexErr     error
+	mlErr        error
+	saveErr      error
+	indexSaveErr error
 
 	reads    int
 	relReads int
@@ -93,11 +94,12 @@ func (f *fake) SaveProblemEngineShadow(_ context.Context, r chstore.ProblemEngin
 	return f.saveErr
 }
 func (f *fake) SaveProblemEngineIndex(_ context.Context, raw []byte) error {
-	if f.saveErr == nil {
+	err := errors.Join(f.saveErr, f.indexSaveErr)
+	if err == nil {
 		f.indexes = append(f.indexes, raw)
 		f.index = raw
 	}
-	return f.saveErr
+	return err
 }
 
 type leader bool
@@ -105,6 +107,12 @@ type leader bool
 func (l *leader) IsLeader() bool { return bool(*l) }
 
 func lead() *leader { l := leader(true); return &l }
+
+// Testler gölge kipinde koşar; varsayılan kapalıdır.
+func TestMain(m *testing.M) {
+	chstore.SetProblemEngineModeForTest(chstore.ProblemEngineShadowMode)
+	m.Run()
+}
 
 var t0 = time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
 
@@ -152,7 +160,6 @@ func TestOffAndNonLeaderDoNothing(t *testing.T) {
 	run(t, e, f, 0, 10)
 	restore()
 	*l = false
-	defer chstore.SetProblemEngineModeForTest(chstore.ProblemEngineShadowMode)()
 	run(t, e, f, 0, 10)
 	if f.reads != 0 || len(f.reports)+len(f.indexes) != 0 {
 		t.Fatalf("okuma %d, rapor %d, dizin %d", f.reads, len(f.reports), len(f.indexes))
@@ -169,9 +176,13 @@ func TestOffAndNonLeaderDoNothing(t *testing.T) {
 	}
 }
 
-func TestDefaultModeRuns(t *testing.T) {
-	if m := chstore.DefaultProblemEngine().Mode; m != "shadow" {
-		t.Fatalf("varsayılan kip %q", m)
+// Ayar yokken motor koşmaz, okuma da yapmaz.
+func TestDefaultModeIsOff(t *testing.T) {
+	defer chstore.SetProblemEngineModeForTest(chstore.DefaultProblemEngine().Mode)()
+	f := &fake{ml: []chstore.MLEvent{errRate("a", "orders", t0, t0)}}
+	run(t, New(f, nil, f, lead()), f, 0, 5)
+	if m := chstore.DefaultProblemEngine().Mode; m != "off" || f.reads != 0 {
+		t.Fatalf("varsayılan kip %q, okuma %d", m, f.reads)
 	}
 }
 
@@ -235,12 +246,78 @@ func TestTruncatedTopologyBuildsNoLinks(t *testing.T) {
 		if r := f.reports[0]; !r.Read.TopologyTruncated || (f.relErr != nil) != (r.Read.TopologyError != "") {
 			t.Errorf("%s: rapor %+v", name, r.Read)
 		}
-		// Okuma düzelince bağ sonradan kurulur.
+		// Hatadan sonraki tik yeniden okur: Problemler henüz teyitte, birleşir.
 		f.relFull, f.relErr = false, nil
-		run(t, e, f, 2, 4)
-		if n := len(actives(e)); n != 1 {
-			t.Errorf("%s: düzelince %d Problem", name, n)
+		if name == "hata" {
+			run(t, e, f, 2, 4)
+			if n := len(actives(e)); n != 1 {
+				t.Errorf("%s: düzelince %d Problem", name, n)
+			}
+			continue
 		}
+		// Tavana takılan okuma 5 dakikada bir yenilenir: açılmış iki Problem
+		// zayıf bağla birleşmez, ilgili olur.
+		run(t, e, f, 2, 7)
+		ps := actives(e)
+		if len(ps) != 2 || e.term.topo.truncated || !slices.Contains(ps[0].Related, ps[1].ID) {
+			t.Errorf("%s: düzelince %+v", name, ps)
+		}
+	}
+}
+
+// Yüzlerce log olayı topolojiyi "kesildi"ye düşürmez; okuma bütçesi de artmaz.
+func TestInfoServicesDoNotStarveTopology(t *testing.T) {
+	f := &fake{}
+	for i := range 700 {
+		f.ml = append(f.ml, chstore.MLEvent{ID: fmt.Sprint("i", i), Detector: "log_volume", Signal: chstore.MLSignalLog, Stage: "shadow",
+			Service: fmt.Sprintf("a%03d", i), StartedAt: t0.UnixNano(), LastSeen: t0.UnixNano()})
+	}
+	for i := range 8 {
+		n := fmt.Sprintf("z%d", i)
+		f.ml = append(f.ml, errRate("e"+n, n, t0, t0))
+		f.rels = append(f.rels, calls("svc:"+n, "svc:orders"))
+	}
+	f.ml = append(f.ml, errRate("o", "orders", t0, t0))
+	e := New(f, nil, f, lead())
+	run(t, e, f, 0, 4)
+	if ps := actives(e); len(ps) != 1 || ps[0].Root.Entity != "svc:orders" {
+		t.Errorf("%d Problem", len(ps))
+	}
+	if f.reports[0].Read.TopologyTruncated || f.relReads != 3 { // kuyruk yok: 3 okuma
+		t.Errorf("kesik %v, okuma %d", f.reports[0].Read.TopologyTruncated, f.relReads)
+	}
+}
+
+// Tavana takılan topoloji okuması her dakika yinelenmez; yeni servis bekletmez.
+func TestTruncatedTopologyIsNotRereadEveryTick(t *testing.T) {
+	f := &fake{relFull: true, ml: []chstore.MLEvent{errRate("a", "shop", t0, t0)}}
+	e := New(f, nil, f, lead())
+	run(t, e, f, 0, 0)
+	first := f.relReads
+	run(t, e, f, 1, 4)
+	if f.relReads != first {
+		t.Errorf("5 dk dolmadan %d → %d okuma", first, f.relReads)
+	}
+	f.ml = append(f.ml, errRate("b", "orders", at(5), at(5)))
+	run(t, e, f, 4, 4)
+	if f.relReads != 2*first {
+		t.Errorf("yeni serviste %d okuma, beklenen %d", f.relReads, 2*first)
+	}
+}
+
+// Olay okuması kesikken bağ kurulmaz; okuma tamamlanınca kurulur.
+func TestTruncatedEventReadBuildsNoLinks(t *testing.T) {
+	f := &fake{mlTrunc: true, ml: []chstore.MLEvent{errRate("a", "shop", t0, t0), errRate("b", "orders", t0, t0)},
+		rels: []entity.Relation{calls("svc:shop", "svc:orders")}}
+	e := New(f, nil, f, lead())
+	run(t, e, f, 0, 1)
+	if n := len(actives(e)); n != 2 || e.term.topo.truncated {
+		t.Errorf("kesik okumada %d Problem, graf kesik %v", n, e.term.topo.truncated)
+	}
+	f.mlTrunc = false
+	run(t, e, f, 2, 2)
+	if n := len(actives(e)); n != 1 {
+		t.Errorf("tam okumada %d Problem", n)
 	}
 }
 
@@ -304,6 +381,55 @@ func TestSaveFailureRetries(t *testing.T) {
 	run(t, e, f, 1, 1)
 	if len(f.reports) != 1 || len(f.indexes) != 1 {
 		t.Fatalf("sonraki tikte yazılmadı: %d, %d", len(f.reports), len(f.indexes))
+	}
+}
+
+// Dizin yazılamasa da rapor denenir; yazılamayan sayılır ve raporda görünür.
+func TestWriteFailuresCounted(t *testing.T) {
+	f := &fake{indexSaveErr: errors.New("CH yok")}
+	e := New(f, nil, f, lead())
+	for m := range 3 {
+		if e.Tick(context.Background(), at(m)) == nil {
+			t.Fatal("yazım hatası yutuldu")
+		}
+	}
+	if len(f.reports) != 1 || f.reports[0].Read.WriteFailures != 1 || e.term.writeFailed != 3 {
+		t.Fatalf("%d rapor, sayılan %d", len(f.reports), e.term.writeFailed)
+	}
+	f.saveErr = errors.New("rapor da yok")
+	if err := e.Tick(context.Background(), at(5)); err == nil || !strings.Contains(err.Error(), "dizini") || !strings.Contains(err.Error(), "raporu") {
+		t.Errorf("iki hata: %v", err)
+	}
+	f.saveErr, f.indexSaveErr = nil, nil
+	run(t, e, f, 6, 6)
+	if r := f.reports[len(f.reports)-1]; len(f.indexes) != 1 || r.Read.WriteFailures != 5 {
+		t.Errorf("düzelince %d dizin, sayılan %d", len(f.indexes), r.Read.WriteFailures)
+	}
+}
+
+// Devir ölçüm kesikken olursa Problem açık ve kimliği aynı kalır; ölçüm dönünce
+// ikinci Problem ve ikinci bildirim doğmaz.
+func TestHandoverWhileBlind(t *testing.T) {
+	f := &fake{ml: []chstore.MLEvent{errRate("a", "orders", t0, t0)}}
+	e1 := New(f, nil, f, lead())
+	run(t, e1, f, 0, 10)
+	id := actives(e1)[0].ID
+	tick := func(e *Engine, from, to int) { // olay tazelenmez: ölçülemiyor
+		for m := from; m <= to; m++ {
+			if err := e.Tick(context.Background(), at(m)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	tick(e1, 11, 40)
+	e2 := New(f, nil, f, lead())
+	tick(e2, 41, 100)
+	if ps := actives(e2); len(ps) != 1 || ps[0].ID != id || ps[0].Status != "open" || len(ps[0].Members) != 1 {
+		t.Fatalf("devirden sonra %+v", ps)
+	}
+	run(t, e2, f, 101, 110)
+	if ps := actives(e2); len(ps) != 1 || ps[0].ID != id || len(e2.term.sends) != 0 {
+		t.Errorf("ölçüm dönünce %+v, gönderim %d", ps, len(e2.term.sends))
 	}
 }
 

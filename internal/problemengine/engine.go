@@ -11,6 +11,7 @@ package problemengine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"log"
@@ -106,7 +107,7 @@ type term struct {
 	sends []send
 	drops map[int64]map[string]int // saat → tavandan düşenler
 
-	skipped, failed int
+	skipped, failed, writeFailed int
 
 	index    blobGate
 	shadow   blobGate
@@ -223,7 +224,11 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	ops := pc.Step(t.st, now, in.batch, t.topo, e.cfg)
+	var topo pc.Topology = t.topo
+	if in.partial {
+		topo = cutTopology{t.topo}
+	}
+	ops := pc.Step(t.st, now, in.batch, topo, e.cfg)
 	t.countReseeded(now)
 	t.countDrops(now)
 	suppressed := t.wouldSend(ops, now)
@@ -237,6 +242,7 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 type input struct {
 	batch    pc.Batch
 	old      []chstore.Problem
+	partial  bool // olay okuması kesildi: bu tikte bağ kurulmaz
 	unmapped map[string]int
 	none     int // hedefi hiçbir varlığa uymayan
 	many     int // birden çok varlığa uyan
@@ -327,6 +333,7 @@ func (e *Engine) read(ctx context.Context, t *term, now time.Time) (input, error
 		}
 	}
 	t.markChronic(in.batch.Events, now)
+	in.partial = truncated || len(resolved) >= resolvedLimit
 
 	t.lastRead = chstore.ProblemEngineRead{MLRows: len(rows), OpenRows: len(in.old), ResolvedRows: len(resolved),
 		Relations: t.relN, RelationReads: t.relR, DurationMs: time.Since(began).Milliseconds(),
@@ -364,15 +371,15 @@ func (t *term) markChronic(evs []pc.Event, now time.Time) {
 
 // refreshTopology — 5 dakikada bir; ayrıca topolojisi hiç okunmamış bir servis
 // olay verdiğinde (bağ yalnız olay ilk görüldüğünde aranır: bekletilirse aynı
-// arıza iki Problem açardı). Okuma başarısızsa ya da kesildiyse topoloji
-// "eksik" işaretlenir ve çekirdek o tikte bağ kurmaz.
+// arıza iki Problem açardı) ve son okuma hata verdiyse. Okuma başarısızsa ya da
+// kesildiyse topoloji "eksik" işaretlenir ve çekirdek o tikte bağ kurmaz. Tavana
+// takılan okuma her tikte yinelenmez: aynı kümeyle yine kesilirdi. Yalnız bilgi
+// olayı veren servis hiç okunmaz: bağ kurmaz, yüzlercesi tavanı doldururdu.
 func (e *Engine) refreshTopology(ctx context.Context, t *term, evs []pc.Event, now time.Time) {
-	svcs, others, info := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	svcs, others := map[string]bool{}, map[string]bool{}
 	for _, ev := range evs {
 		switch {
-		case ev.State == pc.StClosed:
-		case ev.Service != "" && ev.Class == pc.ClsInfo:
-			info[entity.ServiceID(ev.Service)] = true
+		case ev.State == pc.StClosed || ev.Class == pc.ClsInfo:
 		case ev.Service != "":
 			svcs[entity.ServiceID(ev.Service)] = true
 		case ev.Kind == "db" || ev.Kind == "queue" || ev.Kind == "ext":
@@ -383,16 +390,8 @@ func (e *Engine) refreshTopology(ctx context.Context, t *term, evs []pc.Event, n
 	for id := range svcs {
 		unseen = unseen || !t.seen[id]
 	}
-	if t.topo != nil && !t.topo.truncated && !unseen && now.Sub(t.topoAt) < slowEvery {
+	if t.topo != nil && t.relErr == "" && !unseen && now.Sub(t.topoAt) < slowEvery {
 		return
-	}
-	// Bilgi olayının servisi yer kalırsa okunur; yüzlerce log olayı topolojiyi
-	// "kesildi"ye düşürüp gerçek arızaların bağını kapatmaz.
-	for _, id := range sortedKeys(info) {
-		if len(svcs) >= relMaxIDs {
-			break
-		}
-		svcs[id] = true
 	}
 	t.topoAt, t.relN, t.relR, t.relErr = now, 0, 0, ""
 
@@ -494,9 +493,9 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Tim
 		}
 		t.index.sum = digest(raw)
 	}
-	var open []pc.Event
+	var open []pc.Event // ölçülemeyenler de: çekirdek yalnız dizinde adı geçeni devralır
 	for _, ev := range in.Events {
-		if ev.State == pc.StOpen {
+		if ev.State == pc.StOpen || ev.State == pc.StBlind {
 			open = append(open, ev)
 		}
 	}
@@ -646,7 +645,7 @@ func (t *term) countDrops(now time.Time) {
 func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, now time.Time) {
 	r.Mode = chstore.ProblemEngineShadowMode
 	r.Read = t.lastRead
-	r.Read.SkippedTicks, r.Read.FailedTicks = t.skipped, t.failed
+	r.Read.SkippedTicks, r.Read.FailedTicks, r.Read.WriteFailures = t.skipped, t.failed, t.writeFailed
 	r.WeakMembers, r.TotalMembers = t.st.WeakMembers()
 	if r.TotalMembers > 0 {
 		r.WeakShare = float64(r.WeakMembers) / float64(r.TotalMembers)
@@ -679,30 +678,36 @@ func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, no
 	slices.Sort(r.Blind)
 }
 
-// write — iki blob; her biri kendi kapısından geçer.
+// write — iki blob; her biri kendi kapısından geçer ve biri yazılamasa da öteki
+// denenir. Yazılamayan sayılır, sonraki tikte yeniden denenir.
 func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineShadow, now time.Time) error {
 	raw, dropped, err := encodeIndex(t.st.Index(), chstore.ProblemEngineBlobMax)
 	if err != nil {
 		return err
 	}
 	rep.IndexDropped = dropped
+	var failed error
 	if sum := digest(raw); t.index.due(sum, now) {
 		if err := e.w.SaveProblemEngineIndex(ctx, raw); err != nil {
-			return fmt.Errorf("kimlik dizini yazılamadı: %w", err)
+			t.writeFailed++
+			failed = fmt.Errorf("kimlik dizini yazılamadı: %w", err)
+		} else {
+			t.index = blobGate{sum, now}
 		}
-		t.index = blobGate{sum, now}
 	}
+	rep.Read.WriteFailures = t.writeFailed
 	sum, err := reportSum(rep)
 	if err != nil {
-		return err
+		return errors.Join(failed, err)
 	}
 	if t.shadow.due(sum, now) {
 		if err := e.w.SaveProblemEngineShadow(ctx, rep); err != nil {
-			return fmt.Errorf("gölge raporu yazılamadı: %w", err)
+			t.writeFailed++
+			return errors.Join(failed, fmt.Errorf("gölge raporu yazılamadı: %w", err))
 		}
 		t.shadow = blobGate{sum, now}
 	}
-	return nil
+	return failed
 }
 
 // reportSum — her tikte kendiliğinden değişen alanlar (an, süre, okunan satır

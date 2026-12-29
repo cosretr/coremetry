@@ -51,6 +51,7 @@ type series struct {
 	ring    []detect.Sample // en eski → en yeni
 	ep      episode
 	cut     episode // yalnız lag: ölçüm kesildi
+	spread  float64 // geçmiş oynaklık; −1 = henüz okunmadı
 }
 
 type factKey struct{ kind, entity, detail string }
@@ -81,7 +82,7 @@ func newDetector(w *sim.World, denied string) *detector {
 	for _, e := range w.Entities() {
 		d.ents[e.ID] = e
 		for _, m := range w.Measures(e.ID) {
-			s := &series{ent: e, source: w.Source(e.ID), key: m}
+			s := &series{ent: e, source: w.Source(e.ID), key: m, spread: -1}
 			s.measure, s.target = sim.SplitMeasure(m)
 			for i := -ringSize; i < 0; i++ {
 				s.ring = append(s.ring, w.Minute(e.ID, m, i))
@@ -133,10 +134,11 @@ func (d *detector) tick(minute int) []problemcore.Event {
 			d.judge(s, minute, out)
 		}
 	})
-	evs := d.factEvents(minute, blind)
+	var evs []problemcore.Event
 	for _, p := range parts {
 		evs = append(evs, p...)
 	}
+	evs = append(evs, d.factEvents(minute, blind, d.brokenOn(evs))...)
 	evs = append(evs, d.hungServices(minute, evs)...)
 	for i := range evs {
 		evs[i].Maint = d.active(sim.FactMaintenance, evs[i].Entity, minute)
@@ -191,8 +193,14 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 			rule = detect.M4xx
 		}
 		v = detect.Decide(rule, s.ring, base, detect.Pool{})
-		if s.ep.open || v.Violations >= 3 { // havuz yalnız sonucu değiştirebilecekken okunur
+		if s.ep.open || v.Violations >= 2 { // havuz yalnız sonucu değiştirebilecekken okunur
 			pool = d.w.Pool(s.ent.ID, s.key, minute)
+			if r, _ := detect.RuleOf(rule); r.Tail {
+				if s.spread < 0 {
+					s.spread = detect.Spread(d.w.Past(s.ent.ID, s.key))
+				}
+				pool.Spread = s.spread
+			}
 			v = detect.Decide(rule, s.ring, base, pool)
 		}
 	}
@@ -363,7 +371,43 @@ func (d *detector) active(kind, entity string, minute int) bool {
 	return f != nil && f.activeAt(minute)
 }
 
-func (d *detector) factEvents(minute int, blind []problemcore.Scope) []problemcore.Event {
+// brokenOn — node ve host başına, üstünde şu an bozuk olan ayrı varlık sayısı:
+// belirti veren servisler ve çağıranlarında hata görünen bağımlılık hedefleri.
+func (d *detector) brokenOn(evs []problemcore.Event) map[string]int {
+	topo := d.w.Topology(0)
+	seen, out := map[string]bool{}, map[string]int{}
+	for _, e := range evs {
+		id := e.Entity
+		if e.Target != "" {
+			id = e.Target
+		}
+		if e.State != problemcore.StOpen || e.CleanRun > 0 || !e.Opens || seen[id] {
+			continue
+		}
+		seen[id] = true
+		up := map[string]bool{}
+		for level := []string{id}; len(level) > 0; {
+			var next []string
+			for _, x := range level {
+				for _, p := range topo.Parents(x) {
+					if !up[p] {
+						up[p] = true
+						next = append(next, p)
+					}
+				}
+			}
+			level = next
+		}
+		for p := range up {
+			if k := d.ents[p].Kind; k == "node" || k == "host" {
+				out[p]++
+			}
+		}
+	}
+	return out
+}
+
+func (d *detector) factEvents(minute int, blind []problemcore.Scope, broken map[string]int) []problemcore.Event {
 	var out []problemcore.Event
 	for _, f := range d.w.Facts(minute) {
 		k := factKey{f.Kind, f.Entity, f.Detail}
@@ -392,6 +436,9 @@ func (d *detector) factEvents(minute int, blind []problemcore.Scope) []problemco
 			d.counted(f, minute, &out)
 		default:
 			if r, ok := ruleOfFact(f.factKey); ok {
+				if ent.Kind == "node" || ent.Kind == "host" {
+					r.window, r.need = detect.DownEvidence(r.window, r.need, broken[f.entity])
+				}
 				d.lasting(f, r, minute, &out)
 			}
 		}

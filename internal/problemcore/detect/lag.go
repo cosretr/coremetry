@@ -26,12 +26,13 @@ const (
 //
 // Eşik şartı (lag ≥ max(1.000, 2 × taban)) sağlanınca iki yoldan biri açar:
 //
-//	hız biliniyor   5'te 3 ihlal ve tahmini erime > 10 dk. Üretim tüketimden
+//	hız biliniyor   5'te 3 ihlal ve tahmini erime art arda iki dakikada > 10 dk. Üretim tüketimden
 //	                hızlıysa net hız erime vermez; o zaman üretim şimdi dursa bile
 //	                gereken süre (lag ÷ tüketim) alınır. Kısa dalganın yükselişi
 //	                böylece elenir, duran tüketici hemen görülür.
 //	süren birikme   10 dakikadır eşiğin altına inmedi ve "azalmıyor" (dakikada
-//	                < %2 düşüş) ya da azalma hızıyla erime > 10 dk.
+//	                < %2 düşüş) ya da azalma hızıyla erime > 10 dk. İki tepeli
+//	                dalga kesintisiz birikme değildir (dipped).
 //
 // Açık olay, son 5 dakikada ihlal kaldıkça uzar; hız bilgisi kapanışı etkilemez.
 func Lag(samples []Sample, base, consumeRate, produceRate float64, ratesOK bool) Verdict {
@@ -55,38 +56,61 @@ func Lag(samples []Sample, base, consumeRate, produceRate float64, ratesOK bool)
 	if !v.Fire {
 		return v
 	}
-	if ratesOK && (consumeRate <= produceRate || !turning(samples)) &&
-		drainMin(v.Observed, consumeRate, produceRate) > lagDrainMaxMin {
+	if ratesOK && produceRate >= 0 && drainsSlowly(samples, v.Observed, consumeRate, produceRate) {
+		return v
+	}
+	if ratesOK && consumeRate > 0 && v.Observed <= consumeRate*lagDrainMaxMin && dipped(samples[off:]) {
+		v.Fire, v.Reason = false, "tüketici bu pencerede eritti, kalanı da 10 dakikada eritir"
 		return v
 	}
 	v.Fire, v.Reason = lagSustained(rule, samples[off:], thr)
 	return v
 }
 
-// turning — lag bu dakika tepeden döndü. O dakikanın net hızı çıkış ile inişin
-// karışımıdır; erime süresi ondan hesaplanmaz, bir dakika beklenir.
-func turning(samples []Sample) bool {
+// drainsSlowly — tahmini erime art arda iki dakikada da 10 dakikadan uzun mu. Lag'ın yön
+// değiştirdiği dakikanın net hızı çıkış, düzlük ve inişin karışımıdır; tek
+// dakikanın hızıyla karar verilmez. Önceki dakikanın net hızı lag'ın kendi
+// değişimidir.
+func drainsSlowly(samples []Sample, lag, consume, produce float64) bool {
 	n := len(samples)
-	if n < 3 {
+	if n < 3 || !measured(samples[n-3]) || !measured(samples[n-2]) {
 		return false
 	}
-	a, b, c := samples[n-3], samples[n-2], samples[n-1]
-	return measured(a) && measured(b) && measured(c) && a.Value < b.Value && c.Value < b.Value
+	prev := samples[n-2].Value
+	return drainMin(lag, consume, consume-produce) > lagDrainMaxMin &&
+		drainMin(prev, consume, samples[n-3].Value-prev) > lagDrainMaxMin
 }
 
-// drainMin — hızlardan tahmini erime süresi (dk). Hız geçersizse 0: karar
-// süren birikme yoluna kalır.
-func drainMin(lag, consume, produce float64) float64 {
-	if math.IsNaN(consume) || math.IsNaN(produce) || consume < 0 || produce < 0 {
+// drainMin — net erime hızından (kayıt/dk) tahmini süre (dk). Dakikada %2'nin
+// altındaki düşüş "azalıyor" sayılmaz (ölçüm oynaması). Hız geçersizse 0:
+// karar süren birikme yoluna kalır.
+func drainMin(lag, consume, net float64) float64 {
+	if math.IsNaN(consume) || math.IsNaN(net) || consume < 0 {
 		return 0
 	}
-	if net := consume - produce; net > 0 {
+	if net > 0 && net >= lag*lagDeclineShare {
 		return lag / net
 	}
 	if consume == 0 {
 		return math.Inf(1)
 	}
 	return lag / consume
+}
+
+// dipped — lag pencere içinde tepesinden en az %20 indi (10 dk × dakikada %2):
+// birikme kesintisiz değil. Yalnız hız bilinirken sorulur; hız yoksa testere
+// dişli birikme gerçek sayılır.
+func dipped(w []Sample) bool {
+	top := 0.0
+	for _, s := range w {
+		if !measured(s) {
+			continue
+		}
+		if top = math.Max(top, s.Value); s.Value < top*(1-lagDeclineShare*lagWindow) {
+			return true
+		}
+	}
+	return false
 }
 
 // lagSustained — hızdan bağımsız yol; w = son 10 dakika. Azalma hızı

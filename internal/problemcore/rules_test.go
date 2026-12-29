@@ -87,18 +87,24 @@ func TestUnresolvedTarget(t *testing.T) {
 	eq(t, "üye", len(p.Members), 7) // 6 çağıran + ortak hedefin olayı
 }
 
+// Zincirin her halkası ölçülmüşse uzunluk arızayı bölmez; yalnız zayıf bağla
+// (bağımlılık ölçülmüyor) kökten 3 adım tavanı geçerlidir.
 func TestHopLimit(t *testing.T) {
-	names := []string{"a", "b", "c", "d", "e"}
+	names := []string{"a", "b", "c", "d", "e", "f", "g"}
 	var edges []string
-	var srcs []src
+	var weak, srcs []src
 	for i, n := range names {
-		srcs = append(srcs, src{ev: errEv(n, 0, 0.1, 100), to: 40, delay: len(names) - i})
+		weak = append(weak, src{ev: errEv(n, 0, 0.1, 100), to: 40, delay: len(names) - i})
 		if i > 0 {
 			edges = append(edges, svc(names[i-1])+">"+svc(n))
 			srcs = append(srcs, src{ev: depEv(names[i-1], svc(n), MDepErr), to: 40, delay: len(names) - i + 1})
 		}
 	}
-	r := start(t, calls(edges...), srcs...)
+	strong := start(t, calls(edges...), append(srcs, weak...)...)
+	strong.to(0, 20).want(1, svc("g"))
+	eq(t, "bildirim", strong.sent, 1)
+
+	r := start(t, calls(edges...), weak...)
 	hops := 0
 	r.onTick = func(int) { hops += r.st.Dropped()["hop"] }
 	ps := r.to(0, 20).want(2)
@@ -108,6 +114,86 @@ func TestHopLimit(t *testing.T) {
 	for _, p := range ps {
 		if len(p.Related) != 1 {
 			t.Errorf("%s ilgili bağı taşımıyor", p.ID)
+		}
+	}
+}
+
+// Çağıran kendi hatasıyla bozuk; sonradan çağırdığı servis ya da veritabanı da
+// bozuluyor. İki arıza, iki kök: neden sonuçtan sonra gelmez.
+func TestCallerBrokenLongBefore(t *testing.T) {
+	a, d := svc("a"), svc("d")
+	for _, gap := range []int{8, 20} {
+		for delay := range 3 { // bağımlılık olayı hedefinkinden önce, birlikte, sonra
+			tp := calls(a + ">" + d)
+			tp.clean = map[string]bool{a + ">" + d: true} // bağımlılık olayı doğabiliyorsa kenar ölçülüyordur
+			r := start(t, tp, src{ev: errEv("a", 0.002, 0.3, 300), to: 70},
+				src{ev: errEv("d", 0.002, 0.2, 300), from: gap, to: 60, delay: 1}, src{ev: depEv("a", d, MDepErr), from: gap, to: 60, delay: delay})
+			ps := r.to(0, gap+20).want(2, a, d)
+			eq(t, "bildirim", r.sent, 2)
+			eq(t, "kök değişimi", r.count("root_changed"), 0)
+			if !slices.Contains(ps[0].Related, ps[1].ID) {
+				t.Errorf("ara %d, gecikme %d: ilgili bağı yok", gap, delay)
+			}
+		}
+	}
+	// 5 dakika içinde bozulan çağrılan yine nedendir.
+	start(t, calls(a+">"+d), src{ev: errEv("a", 0.002, 0.3, 300), to: 40},
+		src{ev: errEv("d", 0.002, 0.2, 300), from: 4, to: 40}, src{ev: depEv("a", d, MDepErr), from: 4, to: 40}).to(0, 20).want(1, d)
+	// Kendi olayı olmayan veritabanı 20 dk sonra bozulursa kök çağıran kalır.
+	start(t, calls(a+">"+db), src{ev: errEv("a", 0.002, 0.3, 300), to: 70},
+		src{ev: depEv("a", db, MDepErr), from: 20, to: 60}).to(0, 40).want(1, a)
+}
+
+// Tek çağıranlı veritabanı zayıf kök adayıdır; başka çağıranı varsa ya da çağıranın
+// iki ayrı bağımlılığı bozuksa kök çağırandır.
+func TestSoleCallerDependency(t *testing.T) {
+	a := svc("a")
+	srcs := []src{{ev: errEv("a", 0.002, 0.6, 100), to: 40}, {ev: depEv("a", db, MDepErr), to: 40}}
+	p := start(t, calls(a+">"+db), srcs...).to(0, 20).want(1, db)[0]
+	eq(t, "güven", p.Root.Confidence, ConfWeak)
+	eq(t, "gerekçe", p.Root.Reason, "Tek çağıranının bozulan veritabanı pg@orders")
+	eq(t, "başlık", p.Title, "Veritabanı pg@orders hata veriyor, 1 servis etkileniyor")
+
+	tp := calls(a + ">" + db)
+	tp.callers[db] = 4
+	start(t, tp, srcs...).to(0, 20).want(1, a)
+	delete(tp.callers, db) // çağıran sayısı bilinmiyor
+	start(t, tp, srcs...).to(0, 20).want(1, a)
+	start(t, calls(a+">"+db, a+">queue:q"), append(srcs, src{ev: depEv("a", "queue:q", MDepErr), to: 40})...).to(0, 20).want(1, a)
+}
+
+// İki veritabanı aynı anda bozuk, iki ortak çağıran: olayların geliş sırası ne
+// olursa olsun iki Problem, iki kök, iki bildirim.
+func TestTwoSharedTargetsStayApart(t *testing.T) {
+	x, y := "db:pg@x", "db:pg@y"
+	var edges []string
+	var base []src
+	for i := range 10 {
+		n := fmt.Sprintf("c%02d", i)
+		base = append(base, src{ev: errEv(n, 0.002, 0.6, 60), to: 40})
+		for _, d := range []string{x, y} {
+			if (d == x && i < 6) || (d == y && i >= 4) {
+				edges = append(edges, svc(n)+">"+d)
+				base = append(base, src{ev: depEv(n, d, MDepErr), to: 40})
+			}
+		}
+	}
+	rnd := rand.New(rand.NewSource(104))
+	for k := range 300 {
+		srcs := slices.Clone(base)
+		for i := range srcs {
+			srcs[i].delay = rnd.Intn(3)
+		}
+		r := start(t, calls(edges...), srcs...).to(0, 25)
+		ps := r.live()
+		if len(ps) != 2 || ps[0].Root.Entity == ps[1].Root.Entity || kindOf(ps[0].Root.Entity) != "db" || kindOf(ps[1].Root.Entity) != "db" {
+			for _, p := range ps {
+				t.Logf("%s kök %+v üye %d", p.ID, p.Root, len(p.Members))
+			}
+			t.Fatalf("sıra %d: %d Problem", k, len(ps))
+		}
+		if r.sent > 3 { // 2 dk geç gelen kanıtta tek çağıran önce bildirilmiş olabilir
+			t.Errorf("sıra %d: %d bildirim", k, r.sent)
 		}
 	}
 }

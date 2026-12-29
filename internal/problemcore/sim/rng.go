@@ -28,6 +28,11 @@ func (r *rng) float() float64 {
 	return (float64(mix(r.s)>>11) + 0.5) / (1 << 53)
 }
 
+// normal — Box-Muller.
+func (r *rng) normal() float64 {
+	return math.Sqrt(-2*math.Log(r.float())) * math.Cos(2*math.Pi*r.float())
+}
+
 func lgamma(x float64) float64 {
 	v, _ := math.Lgamma(x)
 	return v

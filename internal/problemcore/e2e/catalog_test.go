@@ -101,6 +101,9 @@ func TestCatalog(t *testing.T) {
 		}
 		t.Logf("%-14s kayma %2d  Problem %d/%d  bildirim %d/%d  tespit %v (≤%d)  kapanış %v (≤%d)  %s", r.name, r.rep.OffsetSec,
 			n, e.Problems, r.res.Notifications, e.Notifications, r.res.Detect, e.DetectMaxMin, r.res.Close, e.CloseMaxMin, verdict)
+		if note := sim.Tuned(r.sc); note != "" {
+			t.Logf("%-14s ayarlanmış kurgu: %s", r.name, note)
+		}
 		if e.Problems == 0 {
 			continue
 		}

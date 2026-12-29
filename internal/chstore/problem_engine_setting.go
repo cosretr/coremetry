@@ -4,9 +4,10 @@ package chstore
 // blob'ları (docs/anomaly/problem-motoru-v2.md §4.1, §5, §8 D4).
 //
 //	problem_engine         {"mode":"off"|"shadow"}
-//	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar;
-//	          problems, bildirim ve liste değişmez
-//	  off     motor hiç koşmaz, okuma da yapmaz
+//	  off     VARSAYILAN (karar 2 verilene dek): motor hiç koşmaz, okuma da
+//	          yapmaz
+//	  shadow  motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
+//	          ve liste değişmez
 //	  on      bu sürümde YOK: yazılamaz, saklı bulunursa varsayılan sayılır
 //	problem_engine_shadow  iki motorun karşılaştırma raporu
 //	problem_engine_index   lider devrinde Problem kimliğini taşıyan dizin
@@ -44,9 +45,9 @@ type ProblemEngineSetting struct {
 	Mode string `json:"mode"`
 }
 
-// DefaultProblemEngine — kayıt yokken gölge (karar 2).
+// DefaultProblemEngine — kayıt yokken kapalı: gölgeyi yönetici açar (karar 2).
 func DefaultProblemEngine() ProblemEngineSetting {
-	return ProblemEngineSetting{Mode: ProblemEngineShadowMode}
+	return ProblemEngineSetting{Mode: ProblemEngineOff}
 }
 
 // ValidProblemEngineMode — SAF: "on" bu sürümde geçersizdir.
@@ -89,6 +90,33 @@ func SetProblemEngineModeForTest(mode string) (restore func()) {
 	return func() { problemEngineCfg.Store(prev) }
 }
 
+// ReadProblemEngine — kayıtlı ayar; satır yoksa varsayılan, okunamıyorsa ya da
+// saklı değer geçersizse hata.
+func (s *Store) ReadProblemEngine(ctx context.Context) (ProblemEngineSetting, error) {
+	raw, err := s.GetSetting(ctx, ProblemEngineKey)
+	if err != nil {
+		return ProblemEngineSetting{}, err
+	}
+	return decodeProblemEngine(raw)
+}
+
+// SaveProblemEngine — ayarı yazar ve bu süreçte yayınlar; öteki pod'lar 30 sn
+// içinde okur. Geçersiz kip yazılmaz.
+func (s *Store) SaveProblemEngine(ctx context.Context, c ProblemEngineSetting) error {
+	if !ValidProblemEngineMode(c.Mode) {
+		return fmt.Errorf("%w (gelen %q)", ErrProblemEngineMode, c.Mode)
+	}
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	if err := s.PutSetting(ctx, ProblemEngineKey, raw); err != nil {
+		return err
+	}
+	problemEngineCfg.Store(&c)
+	return nil
+}
+
 // LoadProblemEngine — boot hidrasyonu + 30 sn yenileme.
 func (s *Store) LoadProblemEngine(ctx context.Context) {
 	if s == nil {
@@ -98,7 +126,7 @@ func (s *Store) LoadProblemEngine(ctx context.Context) {
 }
 
 // loadProblemEngineWith — okunamayan ya da reddedilen değerde son iyi değer
-// korunur ("off" saklıyken geçici bir hata motoru açmaz).
+// korunur; hiç okunamadıysa kip kapalıdır.
 func loadProblemEngineWith(read func() ([]byte, error)) {
 	raw, err := read()
 	var c ProblemEngineSetting
@@ -126,7 +154,7 @@ type ProblemEngineRead struct {
 	MLTruncated       bool  `json:"mlTruncated"`
 	ResolvedTruncated bool  `json:"resolvedTruncated"`
 	// TopologyTruncated — çağrı grafı kesildi ya da okunamadı: bu tikte bağ
-	// kurulmadı.
+	// kurulmadı. Olay okuması kesildiyse de (iki alan üstte) bağ kurulmaz.
 	TopologyTruncated bool   `json:"topologyTruncated"`
 	TopologyError     string `json:"topologyError,omitempty"`
 	LiveOK            bool   `json:"liveOk"` // pod → node görüntüsü var
@@ -134,6 +162,9 @@ type ProblemEngineRead struct {
 	// SkippedTicks / FailedTicks — bu liderlik süresince.
 	SkippedTicks int `json:"skippedTicks"`
 	FailedTicks  int `json:"failedTicks"`
+	// WriteFailures — yazılamayan blob (dizin ya da rapor); sonraki tikte
+	// yeniden denenir.
+	WriteFailures int `json:"writeFailures"`
 }
 
 // ProblemEngineRow — v2'nin etkin bir Problemi ve eski motordaki karşılığı.

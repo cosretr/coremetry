@@ -471,6 +471,7 @@ func catalogRows() []row {
 		q := b.queue("stok", "hareket", 200, true, knot{t0, 200}, knot{t0 + 5, 40200}, knot{t0 + 15, 200})
 		q.capacity = 6000 // olağan 2.000 + dakikada 4.000 eritme
 	})
+	reviewRows(p)
 	return rs
 }
 
@@ -577,3 +578,17 @@ func (b *bld) breakSvc(name string, from, dur float64, hit func(*flow)) {
 	}
 	b.incident(id, from, dur)
 }
+
+// tuned — kurgusu kuralın eşiğine ya da sınıra göre seçilmiş satırlar. Geçmeleri
+// kuralın o sınırda doğru işlediğini gösterir, sahada ne sıklıkta doğru karar
+// verileceğini göstermez.
+var tuned = map[string]string{
+	"11":  "servis hataları node'dan 5 dk sonra başlıyor; aynı anda başlayan hâli 111",
+	"20b": "dönüş, 10 dk kapanış beklemesinin 2 dk dışında",
+	"20c": "dönüş, 10 dk kapanış beklemesinin 2 dk içinde",
+	"21":  "çağıranlar 0, 7, 8. dakikalarda: B-ORTAK'ın iki kademesi de önce kaçsın diye; başka tohumda birleşmeye gerek kalmayabilir",
+	"44":  "çağıranların kendi girişi sağlam kurgulandı",
+}
+
+// Tuned — satır ayarlanmış kurguysa nedeni, değilse "".
+func Tuned(s Scenario) string { return tuned[fmt.Sprint(s.ID)+s.Variant] }

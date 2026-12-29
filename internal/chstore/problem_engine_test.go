@@ -16,7 +16,7 @@ func TestProblemEngineSettingDecode(t *testing.T) {
 		raw, want string
 		bad       bool
 	}{
-		{"", ProblemEngineShadowMode, false},
+		{"", ProblemEngineOff, false},
 		{`{"mode":"shadow"}`, ProblemEngineShadowMode, false},
 		{`{"mode":"off"}`, ProblemEngineOff, false},
 		{`{"mode":"on"}`, "", true},
@@ -50,9 +50,46 @@ func TestProblemEngineLoadKeepsLastGood(t *testing.T) {
 			t.Fatalf("kip %q, off kalmalı", m)
 		}
 	}
-	set("", nil) // satır silindi → varsayılan
+	set(`{"mode":"shadow"}`, nil)
+	set("", errors.New("kapalı")) // açıkken geçici hata kapatmaz da
 	if m := CurrentProblemEngine().Mode; m != ProblemEngineShadowMode {
 		t.Fatalf("kip %q", m)
+	}
+	set("", nil) // satır silindi → varsayılan
+	if m := CurrentProblemEngine().Mode; m != ProblemEngineOff {
+		t.Fatalf("kip %q", m)
+	}
+}
+
+// Hiç okunamadıysa ya da saklı değer bozuksa motor kapalıdır.
+func TestProblemEngineUnreadIsOff(t *testing.T) {
+	defer SetProblemEngineModeForTest(ProblemEngineOff)()
+	for _, raw := range []string{"", "{", `{"mode":"on"}`} {
+		problemEngineCfg.Store(nil)
+		loadProblemEngineWith(func() ([]byte, error) {
+			if raw == "" {
+				return nil, errors.New("kapalı")
+			}
+			return []byte(raw), nil
+		})
+		if m := CurrentProblemEngine().Mode; m != ProblemEngineOff {
+			t.Errorf("%q: kip %q", raw, m)
+		}
+	}
+}
+
+func TestSaveProblemEngine(t *testing.T) {
+	defer SetProblemEngineModeForTest(ProblemEngineOff)()
+	c := &engineConn{}
+	s := &Store{conn: c}
+	if err := s.SaveProblemEngine(context.Background(), ProblemEngineSetting{Mode: "on"}); !errors.Is(err, ErrProblemEngineMode) || len(c.puts) != 0 {
+		t.Errorf("on yazıldı: %v, %v", err, c.puts)
+	}
+	if err := s.SaveProblemEngine(context.Background(), ProblemEngineSetting{Mode: ProblemEngineShadowMode}); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.puts) != 1 || c.keys[0] != ProblemEngineKey || c.puts[0] != `{"mode":"shadow"}` || CurrentProblemEngine().Mode != ProblemEngineShadowMode {
+		t.Errorf("yazılan %v %v, kip %q", c.keys, c.puts, CurrentProblemEngine().Mode)
 	}
 }
 

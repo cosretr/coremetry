@@ -16,10 +16,15 @@ import (
 const (
 	window        = 5 // karar penceresi: son N bir dakikalık örnek
 	minViolations = 3 // penceredeki asgari ihlal
+	minRepeat     = 2 // önceki pencere de bozuksa yeten ihlal
 	stepSec       = 60
 
 	// maxTailP — hata artışının rastlantı sayılmadığı üst olasılık (§2.2, öneri).
 	maxTailP = 1e-6
+
+	// chanceP — bundan olası sapma tek başına ihlal kanıtı değildir: temiz dakika
+	// sayımında rastlantı sayılır.
+	chanceP = 1e-3
 
 	// Tabanı olmayan servisin mutlak kuralı (§2.2, karar 4).
 	absErrRate   = 0.20
@@ -83,9 +88,12 @@ func (r Rule) judge(s Sample, thr float64) minuteState {
 	return minViolation
 }
 
-// unclear — pencerede yük azlığından yargılanamayan yüksek dakika var.
-func (r Rule) unclear(samples []Sample, thr float64) bool {
-	return slices.ContainsFunc(samples[max(0, len(samples)-window):], func(s Sample) bool { return r.judge(s, thr) == minUnclear })
+// unclear — pencerede yük azlığından yargılanamayan ve rastlantıyla da
+// açıklanamayan yüksek dakika var.
+func (r Rule) unclear(samples []Sample, thr float64, pool Pool) bool {
+	return slices.ContainsFunc(samples[max(0, len(samples)-window):], func(s Sample) bool {
+		return r.judge(s, thr) == minUnclear && !(pool.Calls > 0 && chance(s.Failed, s.Load, 1, pool))
+	})
 }
 
 func measured(s Sample) bool { return s.OK && !math.IsNaN(s.Value) }
@@ -97,9 +105,12 @@ func newVerdict() Verdict { return Verdict{Onset: -1, PValue: 1} }
 // bakar: tabanı olmayan servis DecideAbsolute ile yargılanır.
 //
 // Hata ölçülerinde üç şart birlikte: 5'te 3 ihlal, havuz oranı ≥ eşik, havuzdaki
-// başarısız sayı ≥ MinFailed ve Poisson p < 1e-6. Açık hata olayı penceredeki
-// tek ihlalle uzar; Observed en yeni dakikadır. Tam ölçülmüş pencerenin havuzu
-// eşiğin altındaysa pencere temizdir (Clear), tek tek dakikalar aşsa da. Yanıt
+// başarısız sayı ≥ MinFailed ve kuyruk olasılığı p < 1e-6 (TailNB; Pool.Spread
+// 0 ise Poisson). Aralıklı arıza için ikinci yol: 5'te 2 ihlal, ama önceki 5
+// dakikanın havuzu da aynı üç şartı sağlıyor (samples en az 10 dakika ister).
+// Açık hata olayı penceredeki tek ihlalle uzar; Observed en yeni dakikadır. Tam
+// ölçülmüş pencerenin havuzu eşiğin altındaysa pencere temizdir (Clear), tek tek
+// dakikalar aşsa da. Yanıt
 // süresinde açılış da uzatma da havuzu ister; Observed havuz yüzdeliğidir.
 func Decide(measure string, samples []Sample, base float64, pool Pool) Verdict {
 	rule, ok := RuleOf(measure)
@@ -120,8 +131,14 @@ func Decide(measure string, samples []Sample, base float64, pool Pool) Verdict {
 		}
 		v.Hold = over && v.Violations >= minViolations
 	} else if poolOK {
-		v.PValue = TailP(pool.Failed, pool.Expected)
-		if !over && v.Measured >= window && !rule.unclear(samples, v.Threshold) {
+		v.PValue = TailNB(pool.Failed, pool.Expected, pool.Spread)
+		if pool.Calls > 0 {
+			v.CleanRun = rule.tailCleanRun(samples, v.Threshold, pool)
+		}
+		if on := rule.repeating(samples, v, pool); on >= 0 {
+			v.Fire, v.Reason, v.Onset = true, "", on
+		}
+		if !over && v.Measured >= window && !rule.unclear(samples, v.Threshold, pool) {
 			// Beş ölçülmüş dakikanın toplamı eşiğin altında: tek başarısız isteğin
 			// eşiği aştırdığı az trafikli dakika kapanışı geciktirmez.
 			v.Clear, v.CleanRun = true, max(v.CleanRun, window)
@@ -145,6 +162,63 @@ func Decide(measure string, samples []Sample, base float64, pool Pool) Verdict {
 	}
 	v.Fire = v.Reason == ""
 	return v
+}
+
+// chance — k dakikadaki sapma serinin olağan oynaklığıyla açıklanabilir mi.
+// Spread 5 dakikalık havuzdandır; kısa pencerenin oynaklığı orantıyla büyür.
+func chance(failed, calls, k float64, pool Pool) bool {
+	return TailNB(failed, pool.Expected/pool.Calls*calls, math.Min(maxSpread, pool.Spread*window/k)) >= chanceP
+}
+
+// tailCleanRun — cleanRun'ın güven şartlı hâli. Sondan k dakika temizdir: her
+// biri eşiğin altında ya da rastlantı, toplamları da öyle. Sıçramadan sonraki tek
+// rastlantı hatası teyidi ve kapanışı bozmaz.
+func (r Rule) tailCleanRun(samples []Sample, thr float64, pool Pool) int {
+	i := len(samples) - 1
+	for i >= 0 && !measured(samples[i]) {
+		i--
+	}
+	n, run, calls, failed := 0, 0, 0.0, 0.0
+	for ; i >= 0; i-- {
+		s := samples[i]
+		st := r.judge(s, thr)
+		if st == minBlind || (st != minClean && !chance(s.Failed, s.Load, 1, pool)) {
+			break
+		}
+		run++
+		calls, failed = calls+s.Load, failed+s.Failed
+		if failed < thr*calls || chance(failed, calls, float64(run), pool) {
+			n = run
+		}
+	}
+	return n
+}
+
+// repeating — aralıklı arıza: bu pencerede yalnız 2 ihlal var ama önceki 5
+// dakikanın havuzu da eşiğin üstünde ve rastlantı değil. İlk ihlalin indisi;
+// yoksa −1. Bu pencerenin şartlarına Decide bakar.
+func (r Rule) repeating(samples []Sample, v Verdict, pool Pool) int {
+	last := len(samples) - 1
+	if v.Fire || v.Violations < minRepeat || !(pool.Calls > 0) || len(samples) < 2*window || r.judge(samples[last], v.Threshold) != minViolation {
+		return -1
+	}
+	on, calls, failed := -1, 0.0, 0.0
+	for i := last - 2*window + 1; i <= last-window; i++ {
+		switch r.judge(samples[i], v.Threshold) {
+		case minBlind:
+			continue
+		case minViolation:
+			if on < 0 {
+				on = i
+			}
+		}
+		calls, failed = calls+samples[i].Load, failed+samples[i].Failed
+	}
+	if on < 0 || failed < r.MinFailed || failed < v.Threshold*calls ||
+		TailNB(failed, pool.Expected/pool.Calls*calls, pool.Spread) >= maxTailP {
+		return -1
+	}
+	return on
 }
 
 // decideWindow — 5'te 3 kuralı, havuzsuz.
@@ -253,4 +327,15 @@ func EndpointEligible(routeLoad, serviceLoad float64) bool {
 		return false
 	}
 	return !(serviceLoad > 0) || routeLoad >= serviceLoad*endpointMinPart
+}
+
+// DownEvidence — node "hazır değil" ve host servisi durdu olayının kanıt süresi
+// (son window dakikanın need dakikası). Üstünde aynı anda bozuk en az iki varlık
+// varsa onlar da kanıttır, süre 5'te 3'e iner: yoksa node'un olayı gelene kadar
+// her servis ayrı Problem açıp bildirirdi.
+func DownEvidence(window, need, brokenOnIt int) (int, int) {
+	if brokenOnIt >= 2 {
+		return min(window, 5), min(need, minViolations)
+	}
+	return window, need
 }

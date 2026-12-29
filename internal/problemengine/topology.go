@@ -37,6 +37,12 @@ func NewTopology(rels []entity.Relation, views []*entity.LiveView, truncated boo
 	return newTopology(rels, views, truncated, nil)
 }
 
+// cutTopology — aynı graf, "eksik" işaretli: olay listesi kesildiyse görünen
+// olaylardan bağ kurmak yanlış kök üretir.
+type cutTopology struct{ *topology }
+
+func (cutTopology) Truncated() bool { return true }
+
 type set map[string]map[string]bool
 
 func (s set) add(k, v string) {

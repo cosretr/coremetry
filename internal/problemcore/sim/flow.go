@@ -26,22 +26,24 @@ type effect struct {
 }
 
 type flow struct {
-	idx     uint64
-	rate    float64 // istek/dk, eğri çarpanı 1 iken
-	errBase float64
-	med     float64 // ms
-	sigma   float64 // log-normal yayılımı
-	http4xx float64 // 0 = seri yok
-	flat    bool    // eğri yok
-	newborn bool    // taban yok
-	hasErr  bool    // hata serisi var
-	hasLat  bool    // süre serisi var
-	fx      []effect
-	one     *outlier
-	probs   hist // bozulmasız kova olasılıkları
-	q50     float64
-	q90     float64
-	q95     float64
+	idx      uint64
+	rate     float64 // istek/dk, eğri çarpanı 1 iken
+	errBase  float64
+	med      float64 // ms
+	sigma    float64 // log-normal yayılımı
+	http4xx  float64 // 0 = seri yok
+	flat     bool    // eğri yok
+	newborn  bool    // taban yok
+	jitter   float64 // dakikalık hata oranının log-normal oynaklığı (ortalama değişmez)
+	baseBias float64 // hata tabanının kestirim hatası: taban = errBase × (1 + baseBias)
+	hasErr   bool    // hata serisi var
+	hasLat   bool    // süre serisi var
+	fx       []effect
+	one      *outlier
+	probs    hist // bozulmasız kova olasılıkları
+	q50      float64
+	q90      float64
+	q95      float64
 }
 
 // outlier — tek bir yavaş istek.
@@ -128,6 +130,7 @@ const (
 	chLat
 	ch4xx
 	chLag
+	chJitter
 )
 
 // segments — dakikayı bozulma sınırlarından böler ve her parçaya Poisson istek
@@ -175,9 +178,13 @@ func (f *flow) segments(dst []seg, seed uint64, minute int, curve float64) []seg
 
 func (f *flow) failed(segs []seg, seed uint64, minute int) int {
 	r := keyed(seed, f.idx, uint64(int64(minute)), chErr)
-	k := 0
+	k, base := 0, f.errBase
+	if f.jitter > 0 {
+		j := keyed(seed, f.idx, uint64(int64(minute)), chJitter)
+		base = min(1, base*math.Exp(f.jitter*j.normal()-f.jitter*f.jitter/2))
+	}
 	for _, s := range segs {
-		k += r.binomial(s.n, f.errBase*(1-s.errShare)+s.err*s.errShare)
+		k += r.binomial(s.n, base*(1-s.errShare)+s.err*s.errShare)
 	}
 	return k
 }

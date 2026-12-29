@@ -10,12 +10,14 @@ import (
 
 // TestCatalogSeeds — katalog başka tohumlarla: kabul tek tohumun şansına
 // dayanmasın. Oran sınırı (%98) belgede yok; düşen koşular adıyla yazılır.
+// Gürültü senaryosunda pay yoktur: sağlıklı seride açılan her Problem düşüştür.
 // 25 ile 1 günden uzun senaryolar süre yüzünden dışarıda.
 func TestCatalogSeeds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("koşmadı: ek tohumlar -short ile atlanır")
 	}
 	runs, bad := 0, 0
+	per := map[string]int{}
 	for _, sc := range sim.Catalog() {
 		if sc.Minutes > 1440 || sc.ID == 25 {
 			continue
@@ -28,12 +30,16 @@ func TestCatalogSeeds(t *testing.T) {
 				runs++
 				if !r.rep.Pass {
 					bad++
+					per[r.name]++
+					if sc.Noise {
+						t.Errorf("%s gürültüde Problem: ek tohum %d kayma %d", r.name, k+1, off)
+					}
 					t.Logf("%s ek tohum %d kayma %d: %s", r.name, k+1, off, strings.Join(r.rep.Fails, "; "))
 				}
 			}
 		}
 	}
-	t.Logf("ek tohumlar: %d koşu, %d düştü", runs, bad)
+	t.Logf("ek tohumlar: %d koşu, %d düştü: %v", runs, bad, per)
 	if float64(bad) > 0.02*float64(runs) {
 		t.Errorf("%d / %d koşu düştü", bad, runs)
 	}

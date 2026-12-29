@@ -200,7 +200,7 @@ func (r *runner) times(in sim.Incident) (detect, closed int) {
 	var own, other []problemcore.Problem
 	for _, p := range r.res.Problems {
 		at := r.minuteOf(p.StartNs)
-		if (p.Status != "open" && p.Status != "closed") || at < in.Start-startSlack || at >= in.End+1 {
+		if (p.Status != "open" && p.Status != "closed") || at < math.Floor(in.Start)-startSlack || at >= in.End+1 {
 			continue
 		}
 		if p.Root.Entity == in.Root || (in.Root == "" && p.Class == problemcore.ClsMonitor) {

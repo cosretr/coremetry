@@ -109,6 +109,31 @@ func TestLagTurningMinuteWaits(t *testing.T) {
 	}
 }
 
+// Tepede düzlük ve iki tepe: hız her dakika lag'ın kendi değişiminden. Dalga
+// hiçbir dakikada ateşlemez; aynı tepe erimeden kalırsa ateşler.
+func TestLagWaveShapes(t *testing.T) {
+	const consume = 5000.0
+	for name, series := range map[string][]float64{
+		"düzlük":         {200, 200, 200, 7500, 15000, 22500, 30000, 30050, 29950, 28700, 25000, 21300, 17500, 13800, 10000, 6300, 2500, 200, 200},
+		"iki tepe":       {200, 200, 200, 7000, 14000, 20000, 16000, 12000, 14500, 17000, 19500, 22000, 21500, 19000, 16300, 13500, 10800, 8000, 5300, 2500, 200},
+		"yavaş iki tepe": {200, 200, 200, 3000, 9000, 20000, 18000, 14000, 12000, 13000, 15000, 18000, 21000, 22000, 18000, 14000, 9000, 4000, 200},
+	} {
+		for m := 2; m < len(series); m++ {
+			if v := Lag(at(series, m), 200, consume, consume+series[m]-series[m-1], true); v.Fire {
+				t.Errorf("%s, dakika %d: %+v", name, m, v)
+			}
+		}
+	}
+	stuck := []float64{200, 200, 7500, 15000, 30000, 30050, 29950, 30000, 29990, 30020, 30000, 30010, 29980, 30000}
+	fired := false
+	for m := 2; m < len(stuck); m++ {
+		fired = fired || Lag(at(stuck, m), 200, consume, consume+stuck[m]-stuck[m-1], true).Fire
+	}
+	if !fired {
+		t.Error("erimeyen tepe ateşlemedi")
+	}
+}
+
 func TestLagCut(t *testing.T) {
 	cut := func(last float64, missing int) []Sample {
 		s := mins(0, 3000, last)

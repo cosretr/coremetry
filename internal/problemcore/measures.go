@@ -39,13 +39,16 @@ const minuteNs = int64(60 * 1e9)
 
 // Belgedeki sabit süreler (§3.1–3.3); Config'te yer almazlar.
 const (
-	linkSlackNs  = 5 * minuteNs    // "en çok 5 dk önce kapanmış", B-ORTAK başlangıç farkı
-	infoBeforeNs = 30 * minuteNs   // bilgi ve kaynak olayı belirtiden en çok 30 dk önce
-	historyNs    = 1440 * minuteNs // kapanmış Problem durumda bu kadar tutulur
-	maxHops      = 3               // kökten en çok 3 çağrı adımı
-	maxExcGroups = 5               // Problem başına exception grubu
-	sharedMin    = 5               // B-ORTAK güçlü kademe: çağıran sayısı
-	sharedShare  = 0.30            // B-ORTAK güçlü kademe: çağıran payı
+	linkSlackNs   = 5 * minuteNs    // "en çok 5 dk önce kapanmış", B-ORTAK başlangıç farkı
+	persistNs     = 7 * minuteNs    // bundan uzun aralığa yayılan ihlal kısa sıçrama değildir
+	infoBeforeNs  = 30 * minuteNs   // bilgi ve kaynak olayı belirtiden en çok 30 dk önce
+	historyNs     = 1440 * minuteNs // kapanmış Problem durumda bu kadar tutulur
+	maxOldInfo    = 100             // etkin Problemde tutulan eski kapanmış bilgi olayı
+	maxOldMembers = 200             // etkin Problemde tutulan öteki eski kapanmış üye
+	maxHops       = 3               // zayıf bağla kökten en çok 3 çağrı adımı
+	maxExcGroups  = 5               // Problem başına exception grubu
+	sharedMin     = 5               // B-ORTAK güçlü kademe: çağıran sayısı
+	sharedShare   = 0.30            // B-ORTAK güçlü kademe: çağıran payı
 )
 
 func isDep(e *Event) bool {

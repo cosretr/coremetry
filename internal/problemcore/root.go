@@ -1,6 +1,7 @@
 package problemcore
 
 import (
+	"math"
 	"slices"
 	"strings"
 )
@@ -23,7 +24,7 @@ type rnode struct {
 	id    string
 	evs   []*Event
 	start int64
-	weak  bool // zayıf ortak hedef ya da tek çağıranın dış bağımlılığı
+	weak  bool // kendi olayı olmayan hedef: zayıf ortak hedef ya da tek çağıranın bağımlılığı
 	out   map[string]bool
 	in    map[string]bool // değer: kenar güçlü mü
 	vert  map[string]bool // out içindeki dikey kenarlar
@@ -116,7 +117,10 @@ func (v *view) graph(evs []*Event) *graph {
 			if !isDep(e) || t == "" || g.nodes[t] != nil && !g.nodes[t].weak || v.carried(g, t) {
 				continue
 			}
-			if g.nodes[t] != nil || kindOf(t) == "ext" || v.sharedWeak(t) {
+			if v.apart(g.nodes[id].evs, t, math.MaxInt64) {
+				continue
+			}
+			if g.nodes[t] != nil || kindOf(t) == "ext" || v.sharedWeak(t) || v.soleDep(g.nodes[id].evs, t) {
 				n := g.add(t, e.StartNs)
 				n.weak = true
 				g.edge(g.nodes[id], n, true, false)
@@ -169,7 +173,7 @@ func (v *view) edges(g *graph, n *rnode) {
 	}
 	for _, id := range to {
 		m := g.nodes[id]
-		if m == nil || m == n || m.weak || n.out[id] {
+		if m == nil || m == n || m.weak || n.out[id] || v.apart(n.evs, id, m.start) {
 			continue
 		}
 		if ok, strong := v.anyLink(n, m, v.callDir); ok {
@@ -336,8 +340,15 @@ func (v *view) root(evs []*Event) (Root, map[string]int) {
 	if len(g.ids) == 1 && !n.weak {
 		reason = "Bozulan tek varlık " + shortName(pick)
 	}
-	if n.weak && kindOf(pick) == "ext" && len(n.in) == 1 {
-		reason = "Çağıranın bozulan dış bağımlılığı " + shortName(pick)
+	if n.weak && len(n.in) == 1 {
+		switch kindOf(pick) {
+		case "ext":
+			reason = "Çağıranın bozulan dış bağımlılığı " + shortName(pick)
+		case "db":
+			reason = "Tek çağıranının bozulan veritabanı " + shortName(pick)
+		case "queue":
+			reason = "Tek çağıranının bozulan kuyruğu " + shortName(pick)
+		}
 	}
 
 	if by := v.loadBringer(n, evs); by != "" {

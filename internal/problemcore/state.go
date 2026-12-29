@@ -20,6 +20,7 @@ type evRec struct {
 	Fresh    bool   // bağı aranacak
 	Floor    int64  // başlangıç bundan geriye çekilmez (önceki bölümün sonu)
 	SeenNs   int64  // son kez ölçüldüğü tik
+	BornNs   int64  // durumda doğduğu tik
 	ClosedNs int64  // kapandığı tik
 	Meas     int    // ilk görülüşten sonra gelen ölçülmüş dakika
 	Gaps     int    // son ölçümden beri ölçülemeyen tik
@@ -86,7 +87,7 @@ func byStart(a, b *Event) int {
 }
 
 // Dropped — SON adımda tavan yüzünden düşenler: info, event, problem,
-// neighbor, hop; ayrıca eksik alanlı olaylar için invalid. Her adımda sıfırlanır.
+// neighbor, hop, old (uzun süren Problemin eski kapanmış üyeleri); ayrıca eksik alanlı olaylar için invalid. Her adımda sıfırlanır.
 func (st *State) Dropped() map[string]int {
 	out := make(map[string]int, len(st.Drops))
 	for k, v := range st.Drops {
@@ -164,7 +165,9 @@ func boolCmp(a, b bool) int {
 
 // Restore — lider devri: dizindeki Problemler kimlikleriyle geri gelir, açık
 // olaylar önce dizinden, sonra bağla sahiplerine döner. Bağlanamayan olay
-// durumdan bırakılır; ilk adımda yeni olay gibi işlenir.
+// durumdan bırakılır; ilk adımda yeni olay gibi işlenir. Şu an ölçülemeyen
+// (StBlind) olay yalnız dizinde adı geçiyorsa açık sayılıp devralınır; ölçülemedi
+// süresi son ölçümünden işler.
 func Restore(idx []IndexEntry, open []Event, topo Topology, cfg Config, now time.Time) *State {
 	st := NewState(cfg)
 	s := newStepper(st, now, topo, cfg)
@@ -184,7 +187,24 @@ func Restore(idx []IndexEntry, open []Event, topo Topology, cfg Config, now time
 			}
 		}
 	}
-	s.ingest(Batch{Events: open})
+	evs := make([]Event, 0, len(open))
+	blind := map[string]bool{}
+	for _, e := range open {
+		if e.State == StBlind {
+			if e.ID == "" || st.Claims[e.ID] == "" {
+				continue
+			}
+			blind[e.ID] = true
+			e.State = StOpen
+		}
+		evs = append(evs, e)
+	}
+	s.ingest(Batch{Events: evs})
+	for _, r := range st.Evs {
+		if blind[r.Src] {
+			r.SeenNs = min(r.LastNs, r.SeenNs)
+		}
+	}
 	s.sharedTargets()
 	s.view = newView(s.tc, cfg, s.activeEvents())
 	all := make([]*evRec, 0, len(st.Evs))
@@ -209,8 +229,8 @@ func Restore(idx []IndexEntry, open []Event, topo Topology, cfg Config, now time
 // reattach — sahipsiz olayları yaş istisnası olmadan komşularının Problemine
 // bağlar; zincir tamamlanana dek yineler.
 func (s *stepper) reattach() {
-	for range 2 * maxHops {
-		moved := false
+	for moved := true; moved; {
+		moved = false
 		for _, id := range sortedKeys(s.st.Evs) {
 			r := s.st.Evs[id]
 			if r.Owner != "" || r.Class == ClsMonitor {
@@ -221,9 +241,6 @@ func (s *stepper) reattach() {
 				s.attach(s.st.Probs[hits[0].pid], r, hits[0].strong)
 				moved = true
 			}
-		}
-		if !moved {
-			return
 		}
 	}
 }
