@@ -44,6 +44,7 @@ var serverTextDefs = []serverTextDef{
 	{"err.fromRequired", "from zorunlu ve to'dan önce olmalı"},
 	{"err.serviceRequired", "service gerekli"},
 	{"err.serviceName", "servis adı zorunlu"},
+	{"err.codeLinkParams", "service ve class ya da file zorunlu"},
 	{"err.logBackendOff", "log arka ucu yapılandırılmamış"},
 	{"err.logBackendNone", "log arka ucu yok"},
 	{"err.clusterMax", "cluster en çok ‹n› karakter"},
