@@ -945,6 +945,9 @@ func problemHeadline(p Problem, k stdKindInfo, im StdImpact) (string, *StdMsg) {
 	if name == "" {
 		name = p.RuleID
 	}
+	if g := vmRuleGroupText(p); g != "" {
+		sp = subjectPrefix(strings.TrimPrefix(strings.TrimSuffix(sp, ": ")+" · "+g, " · "))
+	}
 	return sp + "kural ihlali — " + name, stdM("h.rule", "sp", sp, "name", name)
 }
 

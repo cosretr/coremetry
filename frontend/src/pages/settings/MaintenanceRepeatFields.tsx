@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Field, SelectField, CheckboxField } from '@/components/coremetry/Field';
-import { api, apiErrorText, type MaintenanceOccurrence, type MaintenanceRecurrence } from '@/lib/api';
+import { apiErrorText, type MaintenanceRecurrence } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/perf/useDebouncedValue';
+import { useMaintenancePreview } from '@/lib/queries/maintenance';
 import { WEEKDAYS, endNote, isWallClock, occurrenceText, ruleFromDraft, type RepeatDraft } from './maintenanceRecurrence';
 
 // Tekrarlayan bakım penceresinin form alanları + "Next three openings".
@@ -56,32 +58,20 @@ export function MaintenanceRepeatFields({ draft, onChange }: {
   );
 }
 
-type Preview = { key: string; rows?: MaintenanceOccurrence[]; error?: string };
-
 function NextOpenings({ rule }: { rule: MaintenanceRecurrence | string }) {
   const key = typeof rule === 'string' ? '' : JSON.stringify(rule);
-  const [preview, setPreview] = useState<Preview | null>(null);
-  useEffect(() => {
-    if (!key) return;
-    const ctl = new AbortController();
-    const timer = setTimeout(() => {
-      api.previewMaintenanceWindow(JSON.parse(key) as MaintenanceRecurrence, ctl.signal)
-        .then(r => { if (!ctl.signal.aborted) setPreview({ key, rows: r.occurrences }); })
-        .catch(e => { if (!ctl.signal.aborted) setPreview({ key, error: apiErrorText(e, 'Preview failed') }); });
-    }, PREVIEW_DELAY_MS);
-    return () => { clearTimeout(timer); ctl.abort(); };
-  }, [key]);
-
-  // Başka bir kuralın sonucu gösterilmez: anahtar tutmuyorsa hâlâ hesaplanıyor.
-  const cur = preview?.key === key ? preview : null;
+  const settled = useDebouncedValue(key, PREVIEW_DELAY_MS);
+  const preview = useMaintenancePreview(settled);
+  // Bekleyen değişiklik varken eski kuralın sonucu gösterilmez.
+  const cur = settled === key && !preview.isFetching ? preview : null;
   return (
     <div role="status" className="rounded-sm border border-(--border) p-2 text-[length:var(--fs-sm)]">
       <div className="text-(--text2)">Next three openings</div>
       {typeof rule === 'string' ? <div className={NOTE}>{rule}</div>
         : !cur ? <div className={NOTE}>Calculating…</div>
-        : cur.error ? <div className="text-(--err)">{cur.error}</div>
-        : !cur.rows?.length ? <div className={NOTE}>No opening left: this rule would never silence anything.</div>
-        : cur.rows.map(o => {
+        : cur.error ? <div className="text-(--err)">{apiErrorText(cur.error, 'Preview failed')}</div>
+        : !cur.data?.occurrences.length ? <div className={NOTE}>No opening left: this rule would never silence anything.</div>
+        : cur.data.occurrences.map(o => {
           const text = occurrenceText(o);
           return (
             <div key={o.startAt}>

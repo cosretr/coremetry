@@ -203,3 +203,27 @@ func ParseVMRuleProblemID(id string) (groupKey string, ok bool) {
 	}
 	return parts[2] + ":" + parts[3], true
 }
+
+// vmRuleGroupText — SAF: metrik kuralının grubu ("pod=x"), Problem açıklamasından
+// (evaluator describeVMRule: "<ad> · k=v — <metrik> (…"). Aynı kuralın Problem'leri listede
+// yalnız grupla ayrılır. Değeri zaten servis olan grup yinelenmez.
+func vmRuleGroupText(p Problem) string {
+	if _, ok := ParseVMRuleProblemID(p.ID); !ok {
+		return ""
+	}
+	rest, ok := strings.CutPrefix(p.Description, p.RuleName+" · ")
+	if !ok {
+		return ""
+	}
+	groups, _, ok := strings.Cut(rest, " — "+strings.TrimPrefix(p.Metric, VMProblemMetricPrefix)+" (")
+	if !ok {
+		return ""
+	}
+	var keep []string
+	for _, g := range strings.Split(groups, " · ") {
+		if _, v, _ := strings.Cut(g, "="); p.Service == "" || v != p.Service {
+			keep = append(keep, g)
+		}
+	}
+	return strings.Join(keep, " · ")
+}

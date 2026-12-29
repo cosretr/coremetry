@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Bakım pencereleri ekranı: tek seferlik akışın gövdesi aynı kalır; tekrar
 // seçilince kural + önizleme; tablo sunucunun active/nextStart alanlarını okur.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@/test/radixJsdom';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act } from 'react';
@@ -32,7 +33,7 @@ let host: HTMLDivElement; let root: Root; const realFetch = globalThis.fetch;
 const settle = (ms = 0) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
 async function render() {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
-  await act(async () => { root.render(<MemoryRouter><ConfirmGate><MaintenanceTab /></ConfirmGate></MemoryRouter>); });
+  await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ConfirmGate><MaintenanceTab /></ConfirmGate></MemoryRouter></QueryClientProvider>); });
   await settle();
 }
 const button = (t: string) => [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === t)!;
@@ -111,20 +112,20 @@ describe('form', () => {
     expect(control('Starts at')).toBeNull();
     expect(document.body.textContent).toContain('Shorter months use their last day');
     expect(document.body.textContent).toContain('No end date');
-    await settle(400);
-    expect(document.body.textContent).toContain('Sun 03.01.2027 03:00 - 05:00');
-    expect(posts('/preview')).toHaveLength(1); // ara değerler istek üretmez
+    await vi.waitFor(async () => { await settle(50); expect(document.body.textContent).toContain('Sun 03.01.2027 03:00 - 05:00'); }, 4000);
+    expect(posts('/preview')).toHaveLength(2); // ilk kural + son hali; ara değerler istek üretmez
     await click(button('Create'));
     const want = { freq: 'monthly', day: 31, from: '02:00', to: '04:00', tz: 'Europe/Berlin', since: '2027-01-01' };
-    expect(posts('/preview')[0].body).toEqual({ recurrence: want });
+    expect(posts('/preview')[1].body).toEqual({ recurrence: want });
     expect(posts('/maintenance-windows')[0].body).toEqual({ service: '*', severity: '*', reason: '', recurrence: want });
   });
   it('sunucunun reddi cümle olarak görünür, form açık kalır', async () => {
     respond = (url, method) => method !== 'POST' ? undefined : url.endsWith('/preview')
       ? json({ error: 'recurrence: tz: unknown' }, 400) : json({ error: 'not available yet' }, 503);
     await render(); await click(button('+ New maintenance window')); await set('Repeats', 'daily');
-    await settle(400);
-    expect(document.querySelector('[role="status"]')!.textContent).toContain('recurrence: tz: unknown');
+    await vi.waitFor(async () => {
+      await settle(50); expect(document.querySelector('[role="status"]')!.textContent).toContain('recurrence: tz: unknown');
+    }, 4000);
     await click(button('Create'));
     expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe('not available yet');
   });

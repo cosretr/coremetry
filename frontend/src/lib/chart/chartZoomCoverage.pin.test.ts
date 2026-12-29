@@ -25,6 +25,7 @@ const EXEMPT: Record<string, string> = {
   'components/coremetry/anomalies/MLSourceChart.tsx': 'sabit olay penceresi',
   'components/coremetry/anomalies/MLTraceDots.tsx': 'sabit olay penceresi',
   'features/anomalies/ExternalEvidencePanel.tsx': 'sabit olay penceresi',
+  'components/coremetry/alerts/MetricRulePreview.tsx': 'kural önizlemesi, sabit pencere',
   'pages/AdminQuery.tsx': 'sorgu sonucu; pencere sorgunun içinde',
   'pages/ai/LoopHealthPanel.tsx': 'yönetim ekranı, sabit pencere',
   'pages/alerts/ConditionPreview.tsx': 'kural önizlemesi, sabit pencere',
