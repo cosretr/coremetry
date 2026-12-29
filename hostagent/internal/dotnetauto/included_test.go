@@ -17,6 +17,7 @@ func TestIncludedArchive(t *testing.T) {
 	n := map[string]int{}
 	fx := ""
 	p.system = system{trusted: func(string) error { return nil }, protect: func(string) error { return nil }, own: func(string) error { return nil },
+		lock:     func(context.Context, string) (func(), error) { return func() {}, nil },
 		register: func(_ context.Context, _ string, dlls []string) error { n[fx] = len(dlls); return nil }}
 	for _, r := range []struct {
 		release uint32
@@ -26,6 +27,9 @@ func TestIncludedArchive(t *testing.T) {
 		if err := p.Ensure(context.Background(), r.release); err != nil {
 			t.Fatalf("%s: %v", r.fx, err)
 		}
+	}
+	if !p.There() {
+		t.Error("the profilers are not where There looks")
 	}
 	t.Logf("assemblies: %v", n)
 	if n["net472"] < 40 || n["net462"] <= n["net472"] || n["net47"] <= n["net472"] || n["net471"] <= n["net472"] {

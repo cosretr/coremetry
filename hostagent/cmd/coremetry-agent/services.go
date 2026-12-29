@@ -51,16 +51,16 @@ func listServices(ctx context.Context, eng serviceEngine, out io.Writer) error {
 		return fmt.Errorf("servisler okunamadı: %w", err)
 	}
 	if len(rep.Services) == 0 {
-		fmt.Fprintln(out, "Bu sunucuda çalışan Java servisi yok.")
+		fmt.Fprintln(out, "Bu sunucuda çalışan Java ya da .NET servisi yok.")
 	} else {
 		w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "  Servis\tDurum\tJava\tCoremetry'deki adı\tİzleme")
+		fmt.Fprintln(w, "  Servis\tDurum\tTür\tCoremetry'deki adı\tİzleme")
 		for _, s := range rep.Services {
 			name := s.Service
 			if s.State == tracing.Blocked && !s.Written {
 				name = "-"
 			}
-			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\n", s.Name, s.Run, cmp.Or(s.Java, "-"), cmp.Or(name, "-"), serviceText(s))
+			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\n", s.Name, s.Run, cmp.Or(s.Runtime, "-"), cmp.Or(name, "-"), serviceText(s))
 		}
 		_ = w.Flush()
 	}
@@ -99,7 +99,7 @@ func retryService(ctx context.Context, eng serviceEngine, name string, out io.Wr
 	s, ok := rep.Service(name)
 	switch {
 	case !ok:
-		return fmt.Errorf("servis bulunamadı ya da çalışan Java süreci yok: %s", name)
+		return fmt.Errorf("servis bulunamadı ya da çalışan Java ya da .NET süreci yok: %s", name)
 	case !s.Selected:
 		return fmt.Errorf("%s seçili değil: önce agent.yaml'daki service_tracing.services listesine yazın", s.Name)
 	case s.State != tracing.TakenBack:

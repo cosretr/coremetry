@@ -38,10 +38,17 @@ type world struct {
 	known  bool // false: nobody can say what Coremetry took away
 	facts  Facts
 	events []Event
-	blind  bool   // the event log cannot be read: no safety net
-	root   string // our Java agents
-	jar    string // the one of this build, "" = none
-	broken string // why that file cannot be used, "" = it can
+	blind  bool // the event log cannot be read: no safety net
+	packs  map[Kind]pack
+	// files looks at a .NET program and at what our package has against it.
+	files func(exe string) (tracing.AppFiles, tracing.Libs, error)
+}
+
+// pack is what one language's agent is on this server.
+type pack struct {
+	root   string // folder of all versions
+	file   string // the one of this build, "" = none
+	broken string // why that cannot be used, "" = it can
 }
 
 func (w world) machine(name string) string {
@@ -79,7 +86,9 @@ const (
 	codeForeign = "başka-izleme"
 	codeUnknown = "niyet-bilinmiyor"
 	codeFile    = "paket"
-	codeNoJava  = "java-değil"
+	// codeNoRuntime — the name is from when there was only Java.
+	codeNoRuntime = "java-değil"
+	codeKind      = "tür"
 )
 
 func (w world) decide(s Service, r *record) decision {
@@ -90,9 +99,16 @@ func (w world) decide(s Service, r *record) decision {
 		d.chosen, d.why = false, Reason{Code: tracing.CodeRemoteOff, Text: "izleme Coremetry'den kapatıldı"}
 	}
 	d.resume = r.Halt != nil && !selected
+	l := r.language(s)
+	if l == nil { // it cannot be judged: it stays until it is not wanted
+		if d.service, d.why = r.value(varService), (Reason{Code: codeKind, Text: errKind.Error()}); r.written() && !d.chosen {
+			d.step = takeBack
+		}
+		return d
+	}
 	base := s.Env
 	if r.written() {
-		if why, bad := tripped(w.events, r, s, w.facts.Boot, w.now); bad {
+		if why, bad := tripped(l, w.events, r, s, w.facts.Boot, w.now); bad {
 			d.step, d.why, d.halt = takeBack, why, selected
 			return d
 		}
@@ -120,22 +136,39 @@ func (w world) decide(s Service, r *record) decision {
 		d.why = Reason{Code: "biçim", Text: err.Error()}
 		return d
 	}
-	if d.why = w.against(s, r, entries); !d.why.None() {
-		// One tool per process: ours goes, the other one stays. And a Java does
-		// not start with a file that is not there.
+	if d.why = w.against(l, s, r, entries); !d.why.None() {
+		// One tool per process: ours goes, the other one stays. And a process
+		// may not start with a file that is not there.
 		if r.written() && (d.why.Code == codeForeign || d.why.Code == codeFile) {
 			d.step = takeBack
 		}
 		return d
 	}
 	vars, notes := w.vars(s, d.service, entries)
-	if d.change, err = add(base, javaOption(w.jar), w.machine(varJava), vars); err != nil {
+	if d.change, err = l.change(w, base, vars); err != nil {
 		d.why = Reason{Code: "biçim", Text: err.Error()}
 		return d
 	}
-	d.notes = notes
-	if !r.written() || !alike(d.change.After, s.Env, d.change.Option) {
-		if d.why = w.fits(s, d.change); d.why.None() {
+	d.notes = append(notes, l.notes(w, s)...)
+	anew := !r.written() || !alike(l, d.change.After, s.Env, d.change)
+	if r.written() { // refuses has looked at the others
+		// The files may have changed since. A process that already runs with
+		// ours is left alone: only its next start would change anything.
+		why, unseen := l.clashes(w, s)
+		switch {
+		case !why.None() && (anew || !s.Started.After(r.Written)):
+			d.step, d.why = takeBack, why
+			return d
+		case !why.None():
+			d.notes = append(d.notes, why.Text)
+		case anew && !unseen.None() && d.change.value(varHome) != r.value(varHome):
+			// Not another package without a look; the old one is still there.
+			d.notes = append(d.notes, "yeni izleme sürümü henüz yazılmadı, önceki yerinde: "+unseen.Text)
+			return d
+		}
+	}
+	if anew {
+		if d.why = l.fits(w, s, d.change); d.why.None() {
 			d.step = write
 		}
 	}
@@ -143,18 +176,18 @@ func (w world) decide(s Service, r *record) decision {
 }
 
 // against — why the service cannot be traced.
-func (w world) against(s Service, r *record, entries []string) Reason {
+func (w world) against(l language, s Service, r *record, entries []string) Reason {
 	if why := w.unfit(); !why.None() {
 		return why
 	}
-	if t := foreign(s, w.root, w.machine(varJava)); t != "" {
+	if t := l.foreign(w, s); t != "" {
 		return Reason{Code: codeForeign, Text: "başka bir izleme aracı var (" + t + "); aynı süreçte iki araç çalışmaz"}
 	}
-	if w.broken != "" {
-		return Reason{Code: codeFile, Text: "Java izleme dosyası kullanılamıyor: " + w.broken}
+	if b := w.packs[l.kind()].broken; b != "" {
+		return Reason{Code: codeFile, Text: l.title() + " izleme dosyası kullanılamıyor: " + b}
 	}
 	if !r.written() {
-		if why := w.stranger(s, entries); !why.None() {
+		if why := w.stranger(l, s, entries); !why.None() {
 			return why
 		}
 	}
@@ -180,90 +213,27 @@ func (w world) unfit() Reason {
 	return Reason{}
 }
 
-// minJava — what the OpenTelemetry Java agent runs with.
-const minJava = 8
-
 // stranger looks at a service that never had our variables. It must run: only
-// its process shows whether it is Java, and what else is in it.
-func (w world) stranger(s Service, entries []string) Reason {
+// its process shows what it is, and what else is in it.
+func (w world) stranger(l language, s Service, entries []string) Reason {
 	switch {
 	case strings.EqualFold(s.Name, evlog.Source):
 		return Reason{Code: "ajanın-kendisi", Text: "bu, ajanın kendi servisi"}
 	case !s.Single:
 		return Reason{Code: "ortak-süreç", Text: "servis sürecini başka servislerle paylaşıyor"}
 	case s.PID == 0 || s.State != Running:
-		return Reason{Code: "çalışmıyor", Text: "servis çalışmıyor; Java olup olmadığı ve başka bir izleme aracı taşıyıp taşımadığı çalışırken görülür"}
+		return Reason{Code: "çalışmıyor", Text: "servis çalışmıyor; Java mı .NET mi olduğu ve başka bir izleme aracı taşıyıp taşımadığı çalışırken görülür"}
 	case s.Err != "":
 		return Reason{Code: "süreç-okunamadı", Text: "servisin süreci okunamıyor: " + s.Err}
-	case len(s.Java) == 0:
-		return Reason{Code: codeNoJava, Text: "servisin Java süreci yok"}
+	case len(runningIn(s)) > 1:
+		return Reason{Code: "iki-dil", Text: "serviste hem Java hem .NET Framework süreci var; hangisinin izleneceği belli değil"}
 	}
-	expect, own := find(entries, varJava)
-	if !own {
-		expect = w.machine(varJava)
-	}
-	if !closed(expect) {
-		return Reason{Code: "tırnak", Text: varJava + " değerinde kapanmayan tırnak var"}
-	}
-	texts := append(slices.Clone(s.Settings), expect)
-	for _, j := range s.Java {
-		switch v := major(j.Version); {
-		case loaded(j.Modules, "j9vm29.dll") || strings.Contains(strings.ToLower(strings.Join(j.Modules, "|")), "j9vm"):
-			return Reason{Code: "java-türü", Text: "OpenJ9 (IBM) Java: bununla denenmedi"}
-		case v == 0:
-			return Reason{Code: "java-sürümü", Text: "Java sürümü okunamadı"}
-		case v < minJava:
-			return Reason{Code: "java-sürümü", Text: fmt.Sprintf("Java %s: en az Java %d gerekir", j.Version, minJava)}
-		}
-		// The process shows what a wrapper (WinSW, Procrun, a script) makes of
-		// the variable. When it is not what the registry says, ours would be
-		// lost the same way, or take the place of theirs.
-		// A process that still runs with ours from before counts without it.
-		got, _ := find(j.Env, varJava)
-		if our := ourOption(got, w.root); our != "" {
-			got, _ = without(got, our)
-		}
-		if got != expect {
-			return Reason{Code: "değişken-başka", Text: "Java süreci " + varJava + " değişkenini servisin ayarından almıyor: servisi başlatan program ya da servis hesabı kendi değerini koyuyor, ya da servis bu değişken değiştikten sonra yeniden başlamadı"}
-		}
-		texts = append(append(texts, j.Line), options(j.Env)...)
-	}
-	if slices.ContainsFunc(texts, securityManager) {
-		return Reason{Code: "security-manager", Text: "uygulama Java Security Manager ile çalışıyor; izleme bileşeni izin hatalarına yol açardı"}
-	}
-	return Reason{}
+	return l.refuses(w, s, entries)
 }
 
-// oldJavaLimit — Java 8 ignores the whole variable from 1024 characters on:
-// options of the service would be lost.
-const oldJavaLimit = 1000
-
-var pathRE = regexp.MustCompile(`^[A-Za-z]:[A-Za-z0-9 ._()\\-]+$`)
-
-// fits — can every Java of the service read the changed variable?
-func (w world) fits(s Service, c Change) Reason {
-	if !pathRE.MatchString(w.jar) {
-		return Reason{Code: "kurulum-yolu", Text: "ajanın kurulum klasörünün adında Java'nın okuyamayabileceği bir karakter var: " + w.jar}
-	}
-	es, err := c.After.entries()
-	if err != nil {
-		return Reason{Code: "biçim", Text: err.Error()}
-	}
-	v, _ := find(es, varJava)
-	if !closed(v) {
-		return Reason{Code: "tırnak", Text: varJava + " değerinde kapanmayan tırnak var"}
-	}
-	for _, j := range s.Java {
-		if m := major(j.Version); m < 9 && len(v) > oldJavaLimit {
-			return Reason{Code: "uzun", Text: fmt.Sprintf("%s çok uzun olurdu (%d karakter): Java 8 o zaman hepsini yok sayar", varJava, len(v))}
-		}
-	}
-	return Reason{}
-}
-
-// vars — the variables besides JAVA_TOOL_OPTIONS. What the service or the
-// server has already is the operator's and stays; an exporter setting of
-// theirs is not mixed with ours.
+// vars — the variables every language gets. What the service or the server has
+// already is the operator's and stays; an exporter setting of theirs is not
+// mixed with ours.
 func (w world) vars(s Service, name string, entries []string) (out []Var, notes []string) {
 	theirs := func(name string) bool {
 		_, there := find(entries, name)

@@ -556,6 +556,77 @@ jobs:
             C:\JavaIT\tomcat\logs
           retention-days: 7
 
+  # Windows servisi olarak çalışan .NET Framework uygulamalarının izlenmesi
+  # (hostagent/internal/svctrace; docs/agent/windows-agent-net-servis-izleme.md),
+  # makinedeki csc.exe ile derlenen gerçek servislerle: 64 ve 32 bit WCF
+  # servisi, ilk açılışta çöken servis, kendi OpenTelemetry'si ve kendi
+  # profiler'ı olan servis. Kabul: ajan hiçbirini yeniden başlatmaz; elle
+  # yeniden başlatınca trace doğru adla gelir; kaldırınca kayıt defteri bayt
+  # bayt eskisidir. Ölçülen: GAC'a hiçbir şey yazılmadan gelen WCF çağrısı,
+  # giden HTTP ve SQL metni. IIS işiyle aynı makinede koşmaz: o GAC'a yazar.
+  hostagent-windows-net:
+    name: hostagent (.NET Framework services, windows-2022)
+    needs: hostagent-changes
+    if: needs.hostagent-changes.outputs.hostagent == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: hostagent
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache-dependency-path: hostagent/go.sum
+      # Aynı adım ve nedeni: hostagent-windows-iis.
+      - name: LocalDB on a disk with 4096-byte sectors
+        shell: pwsh
+        run: |
+          "C: " + ((fsutil fsinfo sectorinfo C:) -match 'PhysicalBytesPerSector' -join '; ')
+          @('create vdisk file="C:\localdb.vhdx" maximum=4096 type=expandable', 'attach vdisk', 'create partition primary', 'format fs=ntfs quick', 'assign letter=V') | Set-Content C:\localdb.txt -Encoding ascii
+          diskpart /s C:\localdb.txt
+          if ($LASTEXITCODE -ne 0) { throw "diskpart: $LASTEXITCODE" }
+          $sectors = (fsutil fsinfo sectorinfo V:) -match 'PhysicalBytesPerSector' -join '; '
+          "V: $sectors"
+          if ($sectors -match '8192') { throw 'the virtual disk has 8192-byte sectors too' }
+          New-Item -ItemType Directory -Path V:\localdb | Out-Null
+          $parent = "$env:windir\System32\config\systemprofile\AppData\Local\Microsoft"
+          New-Item -ItemType Directory -Force -Path $parent | Out-Null
+          New-Item -ItemType Junction -Path "$parent\Microsoft SQL Server Local DB" -Target V:\localdb | Out-Null
+          $program = "$env:ProgramFiles\Microsoft SQL Server\150\LocalDB"
+          robocopy $program V:\program /E /COPYALL /NFL /NDL /NJH /NP
+          if ($LASTEXITCODE -ge 8) { throw "robocopy: $LASTEXITCODE" }
+          Rename-Item $program LocalDB.c
+          New-Item -ItemType Junction -Path $program -Target V:\program | Out-Null
+          exit 0
+      - name: OpenTelemetry .NET package
+        run: bash scripts/fetch-dotnet-auto.sh
+      - name: go vet + build
+        run: |
+          go vet -tags dotnetauto,integration ./internal/dotnetauto ./internal/svctrace ./cmd/coremetry-agent
+          mkdir -p /c/CoremetryIT/bin
+          go build -tags dotnetauto -o /c/CoremetryIT/bin/coremetry-agent.exe ./cmd/coremetry-agent
+      - name: Windows reads (.NET of real processes)
+        run: go test -count=1 -v -run '^TestWindowsNetRuntimes$' ./internal/svctrace
+      - name: integration test
+        env:
+          CMA_IT_NET_AGENT: C:\CoremetryIT\bin\coremetry-agent.exe
+          CMA_IT_NET_SQL: '1'
+        run: go test -tags integration -count=1 -v -timeout 30m -run '^TestWindowsServiceNetTracing$' ./cmd/coremetry-agent
+      - name: logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hostagent-windows-net-logs
+          path: |
+            C:\CoremetryNet\logs
+            C:\CoremetryNet\data
+            C:\ProgramData\OpenTelemetry .NET AutoInstrumentation\logs
+          retention-days: 7
+
   # "coremetry-agent profile": bir IIS havuzunun CPU profilini yerel dosyaya
   # yazan komut (docs/agent/iis-profiling-plan.md, dilim 1), gerçek IIS'te.
   # 64 ve 32 bit çağrı zinciri, sınırlar, kalan oturumun kendiliğinden

@@ -66,6 +66,9 @@ type system struct {
 	register func(ctx context.Context, home string, dlls []string) error
 	// unregister takes them out again.
 	unregister func(ctx context.Context, home string, dlls []string) error
+	// lock keeps every other agent process, and the other engine of this one,
+	// from unpacking below dir at the same time.
+	lock func(ctx context.Context, dir string) (unlock func(), err error)
 	// cached — where the cache keeps an assembly.
 	cached func(n netasm.Name) (string, error)
 }
@@ -102,11 +105,8 @@ func (p *Package) Ensure(ctx context.Context, netRelease uint32) error {
 	if err != nil {
 		return err
 	}
-	if err := p.system.trusted(p.install); err != nil {
+	if err := p.Unpack(ctx); err != nil {
 		return err
-	}
-	if err := p.unpack(ctx); err != nil {
-		return fmt.Errorf("unpack: %w", err)
 	}
 	mark := filepath.Join(p.Home(), gacFile+fx)
 	if is(mark, p.sum) {
@@ -120,6 +120,42 @@ func (p *Package) Ensure(ctx context.Context, netRelease uint32) error {
 		return fmt.Errorf("global assembly cache: %w", err)
 	}
 	return os.WriteFile(mark, []byte(p.sum), 0o644)
+}
+
+// Unpack is Ensure without the global assembly cache: what a Windows service
+// gets. The cache matters to every .NET Framework application of the server,
+// and measured on IIS the instrumentation works without it
+// (docs/agent/iis-tracing-plan.md): it then loads from its own folder.
+func (p *Package) Unpack(ctx context.Context) error {
+	if len(p.zip) == 0 {
+		return ErrNotIncluded
+	}
+	if err := p.system.trusted(p.install); err != nil {
+		return err
+	}
+	unlock, err := p.system.lock(ctx, p.install)
+	if err != nil {
+		return fmt.Errorf("lock: %w", err)
+	}
+	defer unlock()
+	if err := p.unpack(ctx); err != nil {
+		return fmt.Errorf("unpack: %w", err)
+	}
+	return nil
+}
+
+// There is the cheap question between two Unpacks: has the package of this
+// version been taken away?
+func (p *Package) There() bool {
+	if len(p.zip) == 0 || !is(filepath.Join(p.Home(), doneFile), p.sum) {
+		return false
+	}
+	for _, f := range []string{"win-x64", "win-x86"} {
+		if _, err := os.Stat(filepath.Join(p.Home(), f, "OpenTelemetry.AutoInstrumentation.Native.dll")); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func is(file, content string) bool {

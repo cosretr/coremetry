@@ -2,15 +2,16 @@
 
 Ajan, seçtiğiniz Windows servislerinde çalışan Java uygulamalarının trace ve metriklerini kod değişikliği olmadan Coremetry'ye
 gönderir: Tomcat, WinSW ya da benzeri bir programla servis yapılmış `java -jar`. Seçmediğiniz servise hiçbir şey yazılmaz.
-IIS uygulamaları için: [windows-agent-iis-izleme.md](windows-agent-iis-izleme.md). Kurulum: [windows-agent-kurulum.md](windows-agent-kurulum.md).
+IIS uygulamaları için: [windows-agent-iis-izleme.md](windows-agent-iis-izleme.md). .NET Framework servisleri:
+[windows-agent-net-servis-izleme.md](windows-agent-net-servis-izleme.md). Kurulum: [windows-agent-kurulum.md](windows-agent-kurulum.md).
 
 ## Neler izlenir
 
 | | |
 |---|---|
 | İzlenir | Kendi sürecinde ya da alt sürecinde Java 8 ve üstü (HotSpot: OpenJDK, Oracle, Temurin…) çalışan servis |
-| İzlenmez, listede nedeni yazar | Kendi Java agent'ı (`-javaagent`, `-agentpath`) ya da OneAgent'ı olan; OpenJ9 (IBM) ile, Java Security Manager ile ya da Java 7 ve öncesiyle çalışan; sürecini başka servislerle paylaşan; seçildiği sırada çalışmayan servis |
-| Bu sürümde yok | Python ve IIS dışındaki .NET uygulamaları; servis olmayan (elle ya da zamanlanmış görevle başlatılan) Java |
+| İzlenmez, listede nedeni yazar | Kendi Java agent'ı (`-javaagent`, `-agentpath`) ya da OneAgent'ı olan; OpenJ9 (IBM) ile, Java Security Manager ile ya da Java 7 ve öncesiyle çalışan; aynı serviste .NET Framework süreci de olan (WinSW'nin kendisi sayılmaz); sürecini başka servislerle paylaşan; seçildiği sırada çalışmayan servis |
+| Bu sürümde yok | Python; servis olmayan (elle ya da zamanlanmış görevle başlatılan) Java |
 
 Ajan servisi LocalSystem hesabıyla çalışmalı ve yerel OTLP alıcısı açık olmalı (ikisi de varsayılan).
 

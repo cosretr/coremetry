@@ -77,7 +77,7 @@ func newTracing(sys tracing.System, cfgPath, installDir, stateDir, hostID, machi
 
 func newServiceTracing(sys svctrace.System, cfgPath, installDir, stateDir, hostID, machine string, in func() (intent.Intent, bool), logger *log.Logger, events *evlog.Log) *svctrace.Engine {
 	return svctrace.New(svctrace.Options{
-		System: sys, Package: javaauto.New(installDir),
+		System: sys, Package: javaauto.New(installDir), Net: dotnetauto.New(installDir),
 		Load:   func() (*config.Config, error) { return config.Load(cfgPath) },
 		Intent: in, StateDir: stateDir, HostID: hostID, Machine: machine, Log: logger, Events: events,
 	})

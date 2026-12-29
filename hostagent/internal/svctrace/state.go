@@ -38,7 +38,7 @@ type record struct {
 	// Change is in the registry now; nil = nothing.
 	Change *Change `json:"change,omitempty"`
 	// Next is what was about to be written; still here at the next round =
-	// the agent died in it. A Next without an Option takes everything back.
+	// the agent died in it. A Next with nothing in it takes everything back.
 	Next    *Change   `json:"next,omitempty"`
 	Written time.Time `json:"written,omitzero"`
 	// AutoName — nobody chose the service.name.
@@ -55,11 +55,7 @@ func (r *record) written() bool { return r != nil && r.Change != nil }
 
 func (r *record) value(name string) string {
 	if r.written() {
-		for _, v := range r.Change.Vars {
-			if v.Name == name {
-				return v.Value
-			}
-		}
+		return r.Change.value(name)
 	}
 	return ""
 }
@@ -142,62 +138,57 @@ func gone() *Reason {
 	return &Reason{Code: "elle-silindi", Text: "izleme ayarı servisten elle silinmiş; yeniden istenince yazılır"}
 }
 
-// settle makes the record match the registry: the registry wins. root holds
-// the Java agents this program has put there, machine is the server's own
-// JAVA_TOOL_OPTIONS.
-func (r *record) settle(now Value, root, machine string, at time.Time) {
+// settle makes the record match the registry: the registry wins.
+func (r *record) settle(now Value, s Service, w world) {
+	l := r.language(s)
+	if l == nil { // only what is certain: a write that did happen
+		if n := r.Next; n != nil && now.equal(n.After) {
+			if r.Change, r.Next = n, nil; n.nothing() {
+				r.Change = nil
+			}
+		}
+		return
+	}
+	es, err := now.entries()
 	if n := r.Next; n != nil { // the agent died around a write
 		r.Next = nil
 		switch {
-		case n.Option == "" && now.equal(n.After):
+		case n.nothing() && now.equal(n.After):
 			r.Change = nil // taken back
-		case n.Option != "" && (r.Change == nil || !now.equal(r.Change.After)) && holds(now, n.Option):
+		case !n.nothing() && (r.Change == nil || !now.equal(r.Change.After)) && err == nil && l.holds(es, *n):
 			r.Change = n
 		}
 	}
-	es, err := now.entries()
 	if err != nil {
 		return // somebody else's form; remove will say so
 	}
 	if r.Change == nil {
-		if c := adopt(es, root, machine); c != nil {
-			r.Change, r.Written, r.AutoName, r.Old, r.Proven = c, at, true, nil, false
+		for _, l := range languages {
+			if c := l.adopt(w, es); c != nil {
+				r.Change, r.Written, r.AutoName, r.Old, r.Proven = c, w.now, true, nil, false
+				return
+			}
 		}
 		return
 	}
-	if !holds(now, r.Change.Option) {
-		// By hand, or from a backup. Somebody wanted it so: the rest goes.
-		r.Halt = gone()
+	if !l.holds(es, *r.Change) {
+		// By hand, or from a backup. Somebody wanted it so: the rest goes. When
+		// another tool has taken the place, that is the reason, see foreign.
+		if !l.replaced(w, es) {
+			r.Halt = gone()
+		}
 		if left, err := remove(now, *r.Change); err != nil || left.equal(now) {
 			r.Change = nil
 		}
 	}
 }
 
-func holds(v Value, option string) bool {
-	es, err := v.entries()
-	if err != nil {
-		return false
-	}
-	j, _ := find(es, varJava)
-	return option != "" && strings.Contains(j, option)
-}
-
-// adopt makes a change out of what is ours without a record: the state file
-// got lost, or the service was copied. nil = nothing of ours.
-func adopt(es []string, root, machine string) *Change {
-	j, _ := find(es, varJava)
-	opt := ourOption(j, root)
-	if opt == "" {
-		return nil
-	}
-	rest, _ := without(j, opt)
-	c := &Change{Option: opt, Own: rest != "" && rest != machine, Base: machine}
-	if !c.Own {
-		c.Base = rest
-	}
+// marked finds the variables every language gets (world.vars) among es, when
+// serviceAttr says that they are ours; else nothing can be told from the
+// service's own.
+func marked(es []string) (out []Var) {
 	if v, _ := find(es, varResource); !strings.HasPrefix(v, serviceAttr) {
-		return c // nothing else can be told from the service's own
+		return nil
 	}
 	for _, e := range es {
 		n, v := split(e)
@@ -205,8 +196,8 @@ func adopt(es []string, root, machine string) *Change {
 		case n == varService, n == varResource,
 			n == varEndpoint && strings.HasPrefix(v, "http://127.0.0.1:"),
 			n == varProtocol && v == protocol, n == varLogs && v == "none":
-			c.Vars = append(c.Vars, Var{n, v})
+			out = append(out, Var{n, v})
 		}
 	}
-	return c
+	return out
 }

@@ -255,7 +255,7 @@ func TestBlocked(t *testing.T) {
 		"OneAgent": {codeForeign, func(b *bench) {
 			jvm(b).Modules = append(jvm(b).Modules, `C:\Program Files\dynatrace\oneagent\agent\lib64\oneagentjava.dll`)
 		}},
-		"not Java":                {codeNoJava, func(b *bench) { b.scm.svcs["Orders"].Java = nil }},
+		"not Java":                {codeNoRuntime, func(b *bench) { b.scm.svcs["Orders"].Java = nil }},
 		"stopped":                 {"çalışmıyor", func(b *bench) { b.scm.stop("Orders", 0) }},
 		"starting":                {"çalışmıyor", func(b *bench) { b.scm.svcs["Orders"].State = Between }},
 		"shared process":          {"ortak-süreç", func(b *bench) { b.scm.svcs["Orders"].Single = false }},
@@ -531,7 +531,7 @@ func TestLook(t *testing.T) {
 		t.Fatalf("%+v %v", rep, err)
 	}
 	tomcat, _ := rep.Service("tomcat10")
-	if tomcat.State != tracing.NotTraced || tomcat.Service != "web01-tomcat10" || tomcat.Java != "17.0.9" || tomcat.Selected {
+	if tomcat.State != tracing.NotTraced || tomcat.Service != "web01-tomcat10" || tomcat.Runtime != "Java 17.0.9" || tomcat.Selected {
 		t.Errorf("%+v", tomcat)
 	}
 	if own, _ := rep.Service("Own"); own.Reason.Code != codeForeign {

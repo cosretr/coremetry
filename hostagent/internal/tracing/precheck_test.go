@@ -166,6 +166,56 @@ func TestInspect(t *testing.T) {
 	}
 }
 
+// A program that is no web application: <program>.exe.config, and the
+// libraries next to it and where the configuration says.
+func TestInspectProgram(t *testing.T) {
+	d := t.TempDir()
+	exe := filepath.Join(d, "Billing.exe")
+	put := func(name string, b []byte) {
+		t.Helper()
+		p := filepath.Join(d, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o755), os.WriteFile(p, b, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	look := func() AppFiles {
+		t.Helper()
+		a, err := InspectProgram(exe, Libs(testLibs).Has)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	put("web.config", []byte("<configuration>")) // not its own
+	put("System.Memory.dll", asmtest.File("System.Memory", [4]uint16{4}, nil))
+	put("bin/OpenTelemetry.dll", asmtest.File("OpenTelemetry", [4]uint16{1}, asmtest.Key))
+	if a := look(); len(a.Libs) != 1 || a.Libs[0].Name != "System.Memory" || a.Redirects != nil {
+		t.Fatalf("%+v", a)
+	}
+	const ds = "System.Diagnostics.DiagnosticSource"
+	put("Billing.exe.config", []byte(webConfig(redirect(ds, msToken, "0.0.0.0-65535.0.0.0", "8.0.0.1"))))
+	if why, notes := look().Verdict(testLibs); why.Code != "sürüm-yönlendirme" || !strings.HasPrefix(why.Text, "Billing.exe.config dosyası") || notes != nil {
+		t.Fatalf("%+v %q", why, notes)
+	}
+	// Folders that lead outside are not looked at, one that is not there is no
+	// error.
+	put("Billing.exe.config", []byte(webConfig(`<probing privatePath="nope; ..\outside;sub\lib;bin" />`)))
+	why, _ := look().Verdict(testLibs)
+	if why.Code != codeOwn || !strings.HasPrefix(why.Text, "programın klasöründe") {
+		t.Fatalf("%+v", why)
+	}
+	if got := privatePaths([]byte(webConfig(`<probing privatePath="nope; ..\outside;sub\lib;bin;." />`))); !slices.Equal(got, []string{"nope", filepath.Join("sub", "lib"), "bin"}) {
+		t.Errorf("%q", got)
+	}
+	put("Billing.exe.config", []byte("<configuration>"))
+	if _, err := InspectProgram(exe, Libs(testLibs).Has); err == nil {
+		t.Error("a broken configuration was accepted")
+	}
+	if _, err := InspectProgram(filepath.Join(d, "gone", "x.exe"), Libs(testLibs).Has); err == nil {
+		t.Error("a folder that is not there was accepted")
+	}
+}
+
 func old8() []netasm.Name {
 	n := testLibs["system.diagnostics.diagnosticsource"]
 	n.Version = netasm.Version{8}

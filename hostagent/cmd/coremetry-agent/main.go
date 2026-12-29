@@ -17,7 +17,7 @@
 //	coremetry-agent pools                        (Windows, admin) list the IIS application pools and their state
 //	coremetry-agent pools select [-iis-pools all|none|"A,B"] [-recycle-pools]
 //	                          (Windows, admin) choose them again; a pool is restarted only when asked for here
-//	coremetry-agent services                     (Windows, admin) list the Windows services that run Java and their state
+//	coremetry-agent services                     (Windows, admin) list the Windows services that run Java or .NET and their state
 //	coremetry-agent services retry <name>        (Windows, admin) trace one again that was taken back after a failure;
 //	                          the services are chosen in agent.yaml (service_tracing); none is ever restarted
 //	coremetry-agent uninstall (Windows, admin; stops, takes the IIS pools and services back, removes the service; leaves the
@@ -388,7 +388,7 @@ func usage() {
                 in the folder of an unpacked Coremetry package: installs or upgrades and starts; the addresses come from the package
   pools         list the IIS application pools and whether they are traced
   pools select  [-iis-pools all|none|"A,B"] [-recycle-pools]
-  services      list the Windows services that run Java and whether they are traced (chosen in agent.yaml: service_tracing)
+  services      list the Windows services that run Java or .NET and whether they are traced (chosen in agent.yaml: service_tracing)
   services retry name   trace a service again that was taken back after a failure
   profile       -pool name [-out file] [-duration 10s] [-send]   CPU profile (pprof) of one IIS application pool, to a file (default: in the log dir); -send: also to Coremetry
   disable, uninstall   also take the IIS application pools and Windows services back; none is restarted`)

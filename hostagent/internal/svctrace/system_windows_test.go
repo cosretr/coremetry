@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +94,60 @@ func TestWindowsJavaVersions(t *testing.T) {
 		t.Logf("Java %s: %q, file %q", v, got, raw)
 		if major(got) != map[string]int{"8": 8, "11": 11, "17": 17, "21": 21}[v] || major(raw) != major(got) {
 			t.Errorf("Java %s: %q, file %q", v, got, raw)
+		}
+	}
+}
+
+// The .NET of real processes: Framework, the one of the server, and one that a
+// program brings along.
+func TestWindowsNetRuntimes(t *testing.T) {
+	release, err := tracing.NetRelease()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		exe  string
+		args []string
+		want Runtime
+	}{
+		{filepath.Join(os.Getenv("windir"), `System32\WindowsPowerShell\v1.0\powershell.exe`), []string{"-NoProfile", "-Command", "Start-Sleep 90"}, NetFramework},
+		{filepath.Join(os.Getenv("windir"), `SysWOW64\WindowsPowerShell\v1.0\powershell.exe`), []string{"-NoProfile", "-Command", "Start-Sleep 90"}, NetFramework},
+		{"pwsh.exe", []string{"-NoProfile", "-Command", "Start-Sleep 90"}, NetBundled},
+		{"dotnet.exe", []string{"fsi", "--nologo"}, NetCore},
+	} {
+		exe, err := exec.LookPath(c.exe)
+		if err != nil {
+			t.Logf("no %s here", c.exe)
+			continue
+		}
+		cmd := exec.Command(exe, c.args...)
+		in, err := cmd.StdinPipe() // dotnet fsi waits for it
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		var x Service
+		for end := time.Now().Add(time.Minute); len(x.Net) == 0 && time.Now().Before(end); time.Sleep(500 * time.Millisecond) {
+			procs, err := snapshot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			x = Service{PID: uint32(cmd.Process.Pid)}
+			x.look(procs, release)
+		}
+		_ = cmd.Process.Kill()
+		_ = in.Close()
+		_ = cmd.Wait()
+		if len(x.Net) == 0 {
+			t.Errorf("%s: no .NET seen, %q", exe, x.Err)
+			continue
+		}
+		p := x.Net[0]
+		t.Logf("%s: %s, %q, %d variables", exe, p, p.Assembly, len(p.Env))
+		if p.Runtime != c.want || p.Version == "" || !strings.EqualFold(p.Exe, exe) && c.want != NetBundled {
+			t.Errorf("%s: %s %q %q", exe, p.Runtime, p.Version, p.Exe)
 		}
 	}
 }

@@ -65,6 +65,7 @@ func fake(t *testing.T, files map[string]string) (*Package, *calls) {
 			}
 			return c.err
 		},
+		lock:   func(context.Context, string) (func(), error) { return func() {}, nil },
 		cached: func(n netasm.Name) (string, error) { return filepath.Join(c.cache, n.Name+".dll"), nil },
 		unregister: func(_ context.Context, _ string, dlls []string) error {
 			for _, d := range dlls {
@@ -127,6 +128,42 @@ func TestEnsure(t *testing.T) {
 	es, err := os.ReadDir(p.Root())
 	if err != nil || len(es) != 1 || es[0].Name() != Version {
 		t.Fatalf("left in %s: %v %v", p.Root(), es, err)
+	}
+}
+
+// A Windows service gets the folder, and nothing in the cache.
+func TestUnpack(t *testing.T) {
+	const native = "OpenTelemetry.AutoInstrumentation.Native.dll"
+	p, c := fake(t, map[string]string{"win-x64/" + native: "64", "win-x86/" + native: "32", "netfx/A.dll": "a", "netfx/net472/_._": ""})
+	ctx := context.Background()
+	if p.There() {
+		t.Fatal("there before it was unpacked")
+	}
+	c.open = errors.New("everybody may write")
+	if err := p.Unpack(ctx); err == nil || p.There() {
+		t.Fatal("unpacked into a folder that is not safe")
+	}
+	c.open = nil
+	for range 2 {
+		if err := p.Unpack(ctx); err != nil || !p.There() || c.n != 0 {
+			t.Fatalf("%v, there %v, registered %d times", err, p.There(), c.n)
+		}
+	}
+	if err := os.Remove(filepath.Join(p.Home(), "win-x86", native)); err != nil {
+		t.Fatal(err)
+	}
+	if p.There() {
+		t.Error("a missing file was not noticed")
+	}
+	if err := p.Unpack(ctx); err != nil || !p.There() {
+		t.Errorf("not put back: %v", err)
+	}
+	// An IIS pool comes later: the same folder, and now the cache.
+	if err := p.Ensure(ctx, 533320); err != nil || c.n != 1 {
+		t.Errorf("%v, registered %d times", err, c.n)
+	}
+	if err := (&Package{}).Unpack(ctx); !errors.Is(err, ErrNotIncluded) {
+		t.Errorf("%v", err)
 	}
 }
 

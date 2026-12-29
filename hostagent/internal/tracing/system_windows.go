@@ -142,11 +142,11 @@ func (s *server) Facts() (Facts, error) {
 	if err != nil {
 		return f, err
 	}
-	net, err := number(`SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full`, "Release")
+	net, err := NetRelease()
 	if err != nil {
 		return f, err
 	}
-	f.IISMajor, f.NetRelease = int(iis), uint32(net)
+	f.IISMajor, f.NetRelease = int(iis), net
 	for _, svc := range []string{"W3SVC", "WAS"} {
 		vars, err := serviceEnv(svc)
 		if err != nil {

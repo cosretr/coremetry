@@ -1,0 +1,65 @@
+{
+  "host_id": "h",
+  "machine": "WEB01",
+  "services": {
+    "ORDERS": {
+      "name": "Orders",
+      "written": "2026-12-28T12:01:00Z",
+      "auto_name": true,
+      "old": {
+        "pid": 102,
+        "started": "2026-12-28T12:00:00Z",
+        "ended": "2026-12-28T12:02:00Z"
+      },
+      "halt": {
+        "code": "çöktü",
+        "text": "izleme açıldıktan sonraki ilk açılışta servis hata verdi (Windows olay kaydı 7000)"
+      }
+    },
+    "SHOP": {
+      "name": "Shop",
+      "change": {
+        "before": {
+          "exists": false
+        },
+        "after": {
+          "exists": true,
+          "type": 7,
+          "data": "SgBBAFYAQQBfAFQATwBPAEwAXwBPAFAAVABJAE8ATgBTAD0ALQBEAHMAZQByAHYAZQByAD0AMQAgACIALQBqAGEAdgBhAGEAZwBlAG4AdAA6AEQAOgBcAEMAbwByAGUAbQBlAHQAcgB5AFwAQQBnAGUAbgB0AFwAagBhAHYAYQBcADIALgAzADQALgAwAFwAbwBwAGUAbgB0AGUAbABlAG0AZQB0AHIAeQAtAGoAYQB2AGEAYQBnAGUAbgB0AC4AagBhAHIAIgAAAE8AVABFAEwAXwBTAEUAUgBWAEkAQwBFAF8ATgBBAE0ARQA9AHMAaABvAHAAAABPAFQARQBMAF8ARQBYAFAATwBSAFQARQBSAF8ATwBUAEwAUABfAEUATgBEAFAATwBJAE4AVAA9AGgAdAB0AHAAOgAvAC8AMQAyADcALgAwAC4AMAAuADEAOgA0ADMAMQA4AAAATwBUAEUATABfAEUAWABQAE8AUgBUAEUAUgBfAE8AVABMAFAAXwBQAFIATwBUAE8AQwBPAEwAPQBoAHQAdABwAC8AcAByAG8AdABvAGIAdQBmAAAATwBUAEUATABfAEwATwBHAFMAXwBFAFgAUABPAFIAVABFAFIAPQBuAG8AbgBlAAAATwBUAEUATABfAFIARQBTAE8AVQBSAEMARQBfAEEAVABUAFIASQBCAFUAVABFAFMAPQB3AGkAbgBkAG8AdwBzAC4AcwBlAHIAdgBpAGMAZQAuAG4AYQBtAGUAPQBTAGgAbwBwAAAAAAA="
+        },
+        "option": "\"-javaagent:D:\\Coremetry\\Agent\\java\\2.34.0\\opentelemetry-javaagent.jar\"",
+        "vars": [
+          {
+            "name": "OTEL_SERVICE_NAME",
+            "value": "shop"
+          },
+          {
+            "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+            "value": "http://127.0.0.1:4318"
+          },
+          {
+            "name": "OTEL_EXPORTER_OTLP_PROTOCOL",
+            "value": "http/protobuf"
+          },
+          {
+            "name": "OTEL_LOGS_EXPORTER",
+            "value": "none"
+          },
+          {
+            "name": "OTEL_RESOURCE_ATTRIBUTES",
+            "value": "windows.service.name=Shop"
+          }
+        ],
+        "base": "-Dserver=1"
+      },
+      "written": "2026-12-28T12:01:00Z",
+      "auto_name": true,
+      "old": {
+        "pid": 104,
+        "started": "2026-12-28T12:00:00Z",
+        "ended": "2026-12-28T12:02:00Z"
+      },
+      "proven": true
+    }
+  }
+}

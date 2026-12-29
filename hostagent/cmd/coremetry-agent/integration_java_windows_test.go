@@ -228,6 +228,8 @@ type javaIT struct {
 	base  string
 	m     *mgr.Mgr
 	ports map[string]int
+	// call answers for hit, integration_net_windows_test.go.
+	call func(name string) (pid, service, keep string)
 }
 
 const itJava = `import com.sun.net.httpserver.*;
@@ -377,6 +379,9 @@ func (w *javaIT) samePIDs(when string, was map[string]string) {
 // hit calls the application: its process, OTEL_SERVICE_NAME and it.keep.
 func (w *javaIT) hit(name string) (pid, service, keep string) {
 	w.t.Helper()
+	if w.call != nil {
+		return w.call(name)
+	}
 	url := fmt.Sprintf("http://127.0.0.1:%d/", w.ports[name])
 	if name == jTomcat {
 		url += "it.jsp"
