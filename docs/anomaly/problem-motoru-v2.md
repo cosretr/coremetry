@@ -1,0 +1,394 @@
+# Problem motoru v2 — tasarım (Faz 0, inceleme sonrası)
+Tarih 2026-12-30 · taban `origin/main` 5efe9e4b5 · yalnız kod ve belge okundu; test, sorgu, derleme, benzetim, tarayıcı bu oturumda KOŞMADI. Girdi: dört keşif dosyası ve iki bağımsız inceleme (29 bulgu; kod dayanakları yeniden okundu, sonuç §10).
+Yollar `internal/` köküne göre. "Ölçülmedi" = prod'da ya da testte sayısı alınmadı. "Öneri" = gölgede ölçülmeden kesinleşmez. Kodlayan ajan yalnız bu belgeyi okur: §8'deki imzalar ve dosya sınırları bağlayıcıdır.
+
+## 0. Karar özeti
+| Seçenek | Ne | Ödünleşim |
+|---|---|---|
+| A. Yamala | Bugünkü üreticilere kapı ve süzgeç eklemeye devam | En ucuz. Aynı yol altı kez denendi (`api/inbox.go:1422-1437`); sorun süzgeç değil model |
+| B. Her şeyi sıfırdan | Tespit dahil yeni kod | Testli saf çekirdekler (5'te 3 kuralı, takvim, bağ kuralları) boşa gider; aylar sürer |
+| **C. Önerilen** | Olay sözleşmesi + yeni birleştirme, kök neden, yaşam döngüsü, öncelik çekirdeği. Tespit kuralları taşınır, eski üreticiler önce olay kaynağı olur | Geçiş boyunca iki motor yan yana; kısa süre kod ikizliği |
+
+Hedef: bir arıza = bir Problem. Başlığı düz cümle; kök neden varlığı, etkilenenler ve zaman çizgisi belli; gürültü yok. Dört katman: **ölçüm** (1 dk örnek) → **olay** (bir varlıkta bir ölçünün sapması; başı ve sonu var) → **Problem** (birbirine bağlı olaylar) → **bildirim** (Problem başına). Dedektör yalnız olay üretir; Problemi, kökü, önceliği ve bildirimi tek çekirdek belirler. Bugün her üretici dördünü de kendi yapıyor.
+
+## 1. Bugünkü motorun kusurları
+1. **Exception hep açık, anomali kapalı.** Exception yolları mutlak eşikli ve hep çalışır; anomali üreten ML'in ana anahtarı kod varsayılanında kapalı (`chstore/ml_settings.go:363`). Prod değeri ölçülmedi.
+2. **Tek arıza çok satır.** Birleşme yalnız üç aileyi kapsar (`chstore/problem_owner.go:72-93`). Exception, kural, fırtına, dış kaynak kümeye giremez (`evaluator/problem_graph.go:133-150`).
+3. **Kümeleme yalnız görünüm.** Bildirim tutması kod sabitiyle kapalı (`chstore/problem_graph_enforce.go:31`); her üye ayrı bildirim yoluna girer. 50 çağıranlı DB arızasında koddan türetilen sayı 50 bildirim; ölçülmedi.
+4. **Hub kuralı ters.** Ortak bağımlılığı 20'den çok servis çağırıyorsa bağ kurulmaz (`evaluator/problem_graph.go:26,302`). En büyük arızada birleşme yok.
+5. **Çağrı bağı kanıt istemez.** Çağrı kenarı ve 30 dk yakınlık yeter; bağımlılık kanıtı ölçülür ama şart değil (`evaluator/problem_graph.go:272-279`).
+6. **İki kök neden motoru, çelişir.** Graf kökeni deploy'u ilk sıraya koyar (`evaluator/problem_graph_origin.go:155-184`). Hipotez deploy'a 0,80, yayılıma 0,70 verir (`correlator/hypothesis.go:50,58`) ve hata yoksa yayılım üretmez (`correlator/propagation.go:100`): yavaşlamaya kör.
+7. **Bağımlılık özne değil.** DB üç ayrı adla anılır (`chstore/identity.go:378-386`, `ml/dependency.go:61`); eşleşme kesin eşitlik (`evaluator/problem_graph.go:211-235`). HTTP bağımlılığında hata oranı hiç ölçülmez (`ml/dependency.go:60`).
+8. **İki öncelik, ikisi de etkiye bakmıyor.** Liste exception dışını P3'e zorlar (`api/inbox.go:1148`). Hatasız serviste %1 hata doğrudan P1 olur (`ml/svc_shadow.go:113,134`); etkilenen istek sayısı sorulmaz.
+9. **Kimlik sabit, geçmiş eziliyor.** Kimlik `anomaly-auto:svc:<servis>` (`ml/svc_shadow.go:516-518`), tablo `ORDER BY id` (`chstore/store.go:3235`): ikinci arıza birincinin satırının üstüne yazar.
+10. **Sessiz kapsama tavanları, sınama zemini yok.** 15.000 seri anahtarı dolunca yeni seri sessizce atılır (`ml/trace_red.go:42,501`); bağımlılık olayları dedektör başına günde 200'de kesilir (`chstore/ml_settings.go:365`, `ml/change_point.go:232-242`). Aşılıp aşılmadığı ölçülmedi. Ham seriden tek Probleme giden yolu koşan test yok.
+
+## 2. Hedef davranış
+### 2.1 Olay sınıfları (ağırdan hafife)
+| Sıra | Sınıf | Örnek | Tek başına Problem açar mı |
+|---|---|---|---|
+| 1 | İzleme kesildi | Veri alımı durdu, VM ya da bir cluster'ın Thanos'u yanıt vermiyor | Evet, kaynak × cluster başına tek kayıt; yalnız o kapsamdan beslenen olaylar dondurulur |
+| 2 | Erişilemezlik | Hazır pod yok, sonda düştü, dış kaynak yoklaması, host servisi durdu | Evet; teyit beklemez |
+| 3 | Hata | Hata oranı artışı, bağımlılık hatası, OOM ya da çökme döngüsü | Evet |
+| 4 | Yavaşlama | Yanıt süresi, bağımlılık gecikmesi, Kafka lag | Evet |
+| 5 | Kaynak | CPU kısma, GC, heap, havuz, disk, node baskısı | Hayır; istisna: disk dolmak üzere, kapasite kritik |
+| 6 | Özel | Kullanıcı kuralı, SLO, watcher | Evet, kendi yolundan; kök neden analizi almaz |
+| 7 | Bilgi | Deploy, rollout, exception grubu, log şablonu, yük değişimi | Hayır; açık Probleme kanıt olur |
+
+Problem içindeki en ağır olayın sınıfını alır. Sınıf ve öncelik yalnız yükselir (Davis ile aynı; "P1 yapışkan" kararıyla uyumlu).
+### 2.2 Ortak tespit kuralı
+- **Pencere ve eşik:** 1 dakikalık örnek; son 5 dakikanın en az 3'ü ihlal ve en yeni dakika da ihlal (`ml/impact_rule.go:111-161`). Eşik = `max(alt sınır, taban × göreli, taban + mutlak)` (`impact_rule.go:74-79`).
+- **Hata ölçülerinde üç şart birlikte:** (1) 5'te 3 ihlal; (2) 5 dakikalık havuz oranı ≥ eşik; (3) havuzdaki başarısız istek sayısı, tabandan beklenene göre tek kuyruk Poisson p < 1e-6 (öneri). Neden: bugünkü hata kuralında havuz da güven de yok (`impact_rule.go:63`; havuz yalnız yanıt süresinde, `:201-213`). Elle hesap: 100 istek/dk, taban %2 (eşik %3) → tek dakikanın eşiği aşma olasılığı 0,32; "5'te 3 ve en yenisi" her dakika 0,13 olasılıkla sağlanır. İnceleme benzetimi (bu oturumda yeniden koşmadı) arızasız seride servis başına günde 8–21 olay, üç şartla 30 günde 0 buldu. Bedel: 20 istek/dk ve taban %2'de açılış havuzda ≥ 13 başarısız istek ister, 100 istek/dk'da ≥ 29; daha küçük artış o hacimde görülmez.
+- **Taban:** haftanın saatine göre q50 bandı (`ml/baseline_band.go:43`, tablo `ml_baseline_obs`); yoksa 21 günlük takvim sınıfı × saat medyanı. En az 20 taban örneği yoksa göreli kural susar, servis "öğreniyor" sayılır; yalnız mutlak kural çalışır: havuzda hata ≥ %20 ve ≥ 30 başarısız istek (karar 4).
+- **Durum bildirimi:** kaynak her tikte her olay için dört durumdan birini söyler: sürüyor, temiz, ölçülemedi, kapandı. Partide hiç gelmeyen olay "ölçülemedi" sayılır; yokluk temizlik değildir.
+- **Kapanış:** 5 ölçülmüş temiz dakika. Ölçülmemiş dakika ne ihlal ne temiz; yük kapısına takılan yüksek dakika da öyle.
+- **Kaynak:** yalnız örneklemesiz metrik (VM, Thanos). Collector başarılı trace'lerin %5'ini gönderdiği için span'den oran hesaplanmaz (`docs/anomaly/detector-roles-audit.md:562`). Metrik yoksa motor "ölçülemedi" der, span'e düşmez.
+- **Davis'ten ortak fark:** taban 7 gün yerine 21 gün ve takvim sınıflı (hafta içi, hafta sonu, resmî tatil). 15 dakikalık ikinci pencere yok; yerine havuz, güven şartı ve teyit (§3.1 adım 5) var.
+### 2.3 Sinyal kuralları
+| Sinyal · özne | Kaynak | Eşik (taban üstü) | Asgari hacim | Rol | Davis'ten fark ve neden |
+|---|---|---|---|---|---|
+| Yanıt süresi · servis, endpoint | VM giriş histogramı | Medyan ≥ 1,5× VE +100 ms, YA DA p90 ≥ 2× VE +1 sn; havuz yüzdeliği de eşiğin üstünde | 10 istek/dk; endpoint ayrıca servis yükünün ≥ %1'i | Açar | Sayılar aynı. Havuz şartı tek yavaş isteği eler |
+| Hata oranı · servis, endpoint | Aynı. Başarısız = 5xx, gRPC 2/4/12/13/14/15, span ERROR | ≥ max(%1, 1,5×, +1 puan); üç şart (§2.2) | 10 istek/dk VE havuzda ≥ 5 başarısız istek | Açar | Davis örneği mutlak 0 puan. Bizde alt sınır ve güven şartı: sabit %2 hatalı sağlıklı servis Problem olmaz |
+| Yük düşüşü · servis | VM istek sayısı | Beklenenin ≤ %50'si, 5 dk; taban ≥ 100 istek/5 dk ve ≥ 7 gün | — | Kanıt (karar 4). Açık Problemi olan serviste kapanışı durdurur, önceliği bir kademe artırır | Davis açar. Bizde servis sessizliği bilerek kapalı |
+| Yük artışı · servis | Aynı | Beklenenin ≥ %200'ü, 5 dk | — | Kanıt; batch profilinde hiç değerlendirilmez (`ml/batch.go:115`) | Davis'te de isteğe bağlı |
+| Kafka lag · tüketici servis × topic | VM `kafka_consumer_records_lag_max`; broker tarafı `kafka_consumergroup_lag` varsa o (`api/metric_chart_templates.go:136`) | lag ≥ max(1.000, 2× taban) VE (tahmini erime > 10 dk YA DA artış ≥ 10 dk sürüyor). Erime = lag ÷ (tüketim − üretim hızı); hız yoksa son 10 dk eğimi. "Azalıyor" = dakikada ≥ %2 düşüş | — | Açar | Davis'te hazır eşik yok. 1.000 tabanı operatör kararı, kalır. 10 dk'da eriyen gece dalgası olay değildir |
+| Tüketici ölçümü kesildi · aynı özne | Aynı seri | Seri ≥ 10 dk yok VE son lag > 0 | — | Açar (karar 10). Batch profilinde ve broker metriği varken yalnız kanıt | Yeni. Tüketici ölürse istemci metriği kesilir; lag büyür ama görünmez |
+| DB · veritabanı örneği | VM `db_client_operation_duration`, çağıran tarafından | Hata ≥ %1 (üç şart); p95 ≥ 2× VE +100 ms | 10 çağrı/dk, ≥ 5 hata | Çağıranda bağımlılık olayı (açar). DB'nin kendi olayı ve kök adaylığı §3.2 B-ORTAK ile | Davis DB servisini kendi tabanıyla ölçer. Bizde DB ajanı yok |
+| DB kapasite, yavaş SQL | VM alıcı gauge'ı; CH ifade özeti | %85 uyarı, %90 kritik; 1 sn, 5 sn | ≥ 20 yürütme | Kapasite kritik: açar (P3). SQL: kanıt | Sabit eşik; Davis önerisiyle aynı |
+| Dış bağımlılık · hedef host | VM `http_client_request_duration` | Hata ve süre: servis kuralıyla aynı | 10 çağrı/dk, ≥ 5 hata | Açar; çağıranın girişi 200 dönse de. Kök olarak adıyla gösterilir | Davis dış servisi kök göstermez. Hata oranı bugün ölçülmüyor: yeni (Faz 2) |
+| İş yükü · ayakta değil, OOM, çökme döngüsü | Thanos hazır pod, restart ve neden | 15 dk içinde ≥ 10 dk hazır pod yok → erişilemezlik, P1. 30 dk'da ≥ 3 kill ya da pod'ların ≥ %50'si → hata. Tek kill → P3 | — | Açar (karar 5) | İlki Davis önerisiyle aynı. OOM Davis'te uyarı; bizde operatör kararı 2026-11-26 (`ml/pod_oom.go:7-43`) |
+| Node, host | Thanos `kube_node_*`; VM ajan | Node hazır değil: 20 dk içinde ≥ 10 dk. CPU > %95 ya da bellek > %90: 3/5 dk. Disk boş < %3 ya da 24 saatte doluyor | — | Hazır değil ve disk: açar. CPU, bellek: kanıt | Node dedektörü bugün yok: yeni |
+| Host servisi, IIS havuzu | VM ajan, `server_logs` | Servis ≥ 10 dk duruk; 15 dk'da ≥ 3 çökme | — | Açar | Bildirimsizlik kararı korunur (`evaluator/evaluator.go:657-659`) |
+| Kaynak baskısı · iş yükü, servis × pod | Thanos; VM (JVM, .NET) | CPU kısma: 30 dakikanın ≥ 25'inde ≥ %50. GC duraklama ≥ 3 sn, 5 dk; GC payı ≥ %25; GC sonrası heap ≥ %90; havuz ≥ %90 ve bekleyen > 0 | — | Kanıt; kök nedeni yalnız §3.3 K-KAYNAK şartlarıyla. Tek başına açmaz (karar 5) | Mevcut kritik eşikler (`chstore/runtime_alerts.go:36-47`) |
+| Sonda, dış kaynak yoklaması | Monitor, yoklayıcı | 3 başarısız yoklama | — | Açar, P1 | Aynı |
+- Davis sütunundaki sayılar Dynatrace'in örnek değerleridir; resmî varsayılan doğrulanamadı (keşif C §4.2).
+- Yalnız kanıt olan ek ölçüler: 4xx oranı (3× VE +5 puan), yavaş istek payı (3× VE +2 puan), bellek artışı (6 saatte ≥ %20 ve ≥ 100 MiB).
+- Kapanış istisnaları: iş yükü ve node 10 temiz dakika; OOM son kill'den 30 dk sonra; sonda ilk başarılı yoklamadan 5 dk sonra; kapasite 2 puan histerezis.
+- Batch servis (profil `ml/profile.go:99`, ad kuralı yedek): yük değerlendirilmez; hata oranı ve süre değerlendirilir. Servis sessizliği dedektörü kapalı kalır.
+### 2.4 Exception'ın rolü
+Exception bilgi olayıdır, **Problem açmaz**. Açık Problemin etkilenen servislerindeki yeni ya da artan gruplar o Probleme kanıt olarak bağlanır (en çok 5, artışa göre). Ömür boyu sayaç hiçbir karara girmez. Problem açan üç dar durum:
+- **Ölçüm körlüğü yedeği:** servisin giriş metriği yok VE grup yeni ya da geri dönmüş VE patlama var (≥ 100/dk ve ≥ 1.000 toplam). Başlık "hata oranı ölçülemiyor" der.
+- **Altyapı-ölümcül tip** (`chstore/fatal_exception.go:40-42`): 5 dk'da ≥ 3 oluşum. Bugün tek oluşum yetiyor (karar 6).
+- **Fırtına:** 10 dk'da yeni grup görülen servis sayısı ≥ max(8, son 7 günün aynı saatindeki 10 dakikalık sayının 3 katı) VE en az 2 kat patlama. Servislerinin ≥ %50'si açık bir Problemin üyesiyse o Probleme kanıt; değilse tek "çok serviste yeni hata" olayı (hata, P2). Olağan hız ölçülmedi.
+### 2.5 Öncelik: tek değer, etkiye göre
+Liste ve bildirim aynı değeri okur. Sayılar öneri; dayanak bildirim etki tabanlarıdır (5 dk'da 30 başarısız istek, %1; `chstore/notify_policy.go:148-155`).
+- **P1:** erişilemezlik; ya da 5 dk'da ≥ 300 başarısız istek ve hata oranı ≥ %5; ya da ≥ 30 başarısız istek ve oran ≥ %50 (az trafikte tam kesinti); ya da medyan ≥ 3× ve ≥ +1 sn ve ≥ 300 istek/5 dk; ya da güçlü bağla bağlı ≥ 5 servis ve toplam ≥ 300 etkilenen istek/5 dk. Zayıf bağlı üye sayıma girmez.
+- **P2:** Problem açan diğer hata, yavaşlama ve lag. **P3:** yalnız kaynak ya da tek OOM kökenli; servis belirtisi yok.
+- Serviste açık yük düşüşü olayı varken (istek gelmiyorsa hata oranı ölçülemez; durum kötüleşmiştir) öncelik bir kademe artar.
+
+## 3. Birleştirme ve kök neden
+### 3.1 Adım işlevi (saf)
+```
+Adım(durum, şimdi, parti{olaylar, körKapsamlar}, topoloji):
+ 1 OLAY   sürüyor → açık aynı (varlık, ölçü) varsa uzat. Yoksa: son 10 dk'da kapanan aynısı var VE sahibi Problem kapanmamış (ya da olay
+          sahipsiz) ise onu yeniden aç (titreme); değilse yeni olay, yeni başlangıç
+          temiz | kapandı → kapat (bitiş, neden). ölçülemedi ya da partide yok → dokunma; 3 saat sonra "ölçülemedi" notuyla kapat
+          kör kapsam (kaynak × cluster) → o kapsamın açık olayları donar: kapanmaz, yeni karar üretmez. Başka kapsamlar etkilenmez
+ 2 BAĞ    her yeni olay e için adaylar: aynı varlık, dikey komşu, çağrı komşusu (en çok 64) üzerindeki açık ya da son 5 dk'da kapanmış olaylar
+          her aday a için Bağ(e, a) → (kural, güçlü | zayıf) ya da adlı ret (§3.2)
+          e bağımlılık olayı ve hedefi çözülmüşse hedef X'in çağıran kümesine girer; B-ORTAK kademesi sağlanınca X sentetik varlık olur
+ 3 KÜME   bağ yok → e açar türdense yeni Problem (durum: analiz), değilse sahipsiz olay (kayıtlı, Problem yok)
+          bağ var → e sıralamadaki ilk Probleme üye: güçlü bağ > zayıf bağ; sonra e'nin çağırdığı taraf; sonra en erken başlayan
+            yaş istisnası: Problem 90 dk'dan yaşlı VE e açar VE (e başka varlıkta YA DA e'nin sınıfı o varlığın üye sınıflarından farklı ya da
+            ağır) → yeni Problem, eskisine "ilgili" bağı. Aynı sınıfın uzaması üye kalır
+          e birden çok Probleme bağlıysa çiftler tek tek denenir; iki Problem ancak iki şart birlikte sağlanırsa birleşir:
+            (a) kökleri aynı varlık, ya da birinin kökü ötekinin kökünü geçerli bir bağla çağırıyor
+            (b) bağ güçlü, ya da iki Problem de "analiz" durumunda (zayıf bağ duyurulmuş iki Problemi birleştirmez)
+            sağlanmazsa: iki Problem "ilgili" olur, e ötekinde yalnız "etkilenen" görünür. Ortak çağıran köprü değildir
+          birleşmede en erken başlayan kalır (eşitlikte küçük kimlik); öteki "birleşti → kalan"
+ 4 ÖZET   değişen her Problem: başlangıç = en erken üye; sınıf = en ağır üye; kök = KökSeç; öncelik yalnız artar; başlık = Cümle
+ 5 DURUM  analiz → açık: erişilemezlik hemen. Ötekiler TEYİT bekler: açar olaydan sonra 2 ölçülmüş dakika gelince karar verilir;
+          açar üyelerin hepsinde son 2 ölçülmüş dakika temizse Problem "geçici" olur (açılmaz, bildirilmez; olay kayıtta kalır)
+          5 dk içinde 2 ölçülmüş dakika gelmezse açılır (veri kesildiyse susmak yerine bildirmek). Sayaç tabanlı kurallarda (OOM,
+          çökme, yoklama) temiz dakika sayacı kapanış şartı dolana kadar 0'dır: teyit onları elemez, yalnız bekletir
+          açık → kapalı: bütün üyeler kapalı ve üstünden 10 dk geçti. Serviste açık yük düşüşü olayı varken kapanmaz (en çok 3 saat)
+ 6 ÇIKTI  işlemler: Aç, Güncelle, ÖncelikArttı, KökDeğişti, Birleşti, Kapandı, Geçici. Bildirim kararı ayrı saf işlev (§3.4); çağıran kabuk
+```
+### 3.2 Bağ kuralları
+| Kural | Koşul |
+|---|---|
+| B-AYNI | Aynı varlıkta başka ölçü. Bağlanır; 90 dk yaş istisnası §3.1 adım 3 |
+| B-DİKEY | Pod → iş yükü → servis; servis → node ya da host. **Node "hazır değil":** o node'da olay veren ≥ 2 servis ya da `PodShare` ≥ %50. **Node CPU ya da bellek:** yalnız servisin o node'daki pod'unda pod düzeyi olay varsa ya da `PodShare` ≥ %50 (bugün: bütün pod'lar tek node'da, `problem_graph.go:325`) |
+| B-ÇAĞRI | A, B'yi çağırıyor. **olay** → güçlü bağ; her sınıf çifti uyumlu (çağrılan yavaş + çağıran zaman aşımı hatası; çağrılan erişilemez + çağıran yalnız yavaş dahil; bugün de sınıf şartı yok, `problem_graph.go:272-279`). Zaman ölçütü örtüşme: B'nin olayı A'nınki başladığında açık ya da en çok 5 dk önce kapanmış. **temiz** → ret. **bilinmiyor** → zayıf bağ: başlangıç farkı ≤ 15 dk; tek ret "çağrılan hata, çağıran yalnız yavaş". HTTP istemcisinde hata oranı ölçülene kadar servis → servis hata bağı bilinmiyor sayılır (`ml/dependency.go:60`) |
+| B-ORTAK | Hedef X tek varlığa çözülmüş olmalı; olaylar aynı anda açık. **Zayıf kademe:** ≥ 2 çağıranda X hedefli bağımlılık olayı, başlangıç farkı ≤ 5 dk → X zayıf kök adayı. **Güçlü kademe:** olay veren çağıranların payı ≥ %30 ya da sayısı ≥ 5 → X'in kendi olayı doğar (açar), bağ güçlü. **Çağıran sayısı üst sınır değildir** (bugün 20, `problem_graph.go:26`). Çözülemeyen ya da birden çok varlığa uyan hedefte kademe en çok zayıftır ve ortak kök adı verilmez |
+| B-BİLGİ | Deploy, exception, log şablonu, yük değişimi: aynı varlığın Problemine, başlangıcından 30 dk önce ile kapanışı arasında |
+- Temel bugünkü `judgePair` (`evaluator/problem_graph.go:255`); her ret adlı kalır. Bağımlılık durumu çekirdekte üç değerlidir: A'da hedefi B olan açık bağımlılık olayı varsa **olay**; yoksa ve `Measured(A, B, B'nin sınıfı)` doğruysa **temiz**; değilse **bilinmiyor** (ölçülmüyor ya da hedef varlığa eşlenemedi).
+- Zayıf bağ penceresi 30 dk'dan 15 dk'ya iner (`problem_graph.go:25`). Emme sınırı 90 dk kalır (`chstore/problem_graph_enforce.go:77`) ve aynı varlığa da uygulanır.
+### 3.3 Kök neden: tek motor, sıralı kurallar, puan yok
+Adaylar: üye varlıklar, sentetik ortak bağımlılıklar, bilgi olayları. Sıra "çağrılan yönünde en derin olay taşıyan varlık" üstüne kuruludur; ilk tek aday çıkaran kural kazanır. Güven üç kademe: **güçlü** (≥ 2 kural aynı adayı gösteriyor ve yol güçlü bağlardan), **zayıf** (tek kural, zayıf bağ ya da çözülemeyen hedef), **belirsiz** ("kök neden belirsiz; ilk bozulan X"). Yüzde gösterilmez. Tek varlıklı Problem de kök alır. Hipotez motorunun kanıt toplayıcıları girdi olarak kalır; puanlaması emekli olur (karar 8).
+1. **K-ALT:** erişilemezlik olayı taşıyan en alttaki dikey varlık (node, iş yükü, host servisi, DB), başlangıcı diğerlerinden en çok 5 dk sonra. Kaynak olayı bu kurala girmez.
+2. **K-DERİN:** çağrı zincirinde olay taşıyan başka bir üyeyi çağırmayan üye; sentetik ortak bağımlılık da düğümdür. Yön: hata ve yavaşlamada neden çağrılandır; kaynak darlığı + yük artışında neden yükü getiren çağırandır.
+3. **K-ORTAK:** yalnız aynı derinlikteki adaylar arasında eşitlik bozar; yalnız gelen (çağıran → çağrılan) kenarlar sayılır. Tek lider yoksa sonraki kural.
+4. **K-KAYNAK:** seçilen varlığın kendisindeki ya da dikey altındaki kaynak olayı "neden" yazılır, ancak üçü birlikte: o varlıkta daha derin bağımlılık olayı yok; başlangıcı servis belirtisinden 30 dk önce ile aynı dakika arasında; kronik değil (`Chronic` yanlış). Havuz, thread ve GC olayı, açık bağımlılık olayı varken her zaman "sonuç" yazılır.
+5. **K-DEPLOY:** seçilen (ya da tek varlıklı Problemin) servisinde başlangıçtan önceki 30 dk'da deploy ya da rollout var VE ölçülen gerileme ya da takılı/geri alınmış rollout var → "deploy sonrası". Daha derinde bozuk bağımlılık varken deploy kök olmaz. Çağrılanın deploy'u da aranır.
+6. **K-İLK:** başlangıcı diğerlerinden ≥ 5 dk önce olan. Ölçü olayın ilk ihlal dakikasıdır, Problemin açılış anı değil.
+### 3.4 Yaşam döngüsü kuralları
+- **Kararlı kimlik:** `pm:<fnv64(tohum olayın varlığı | ölçüsü)>:<tohumun başlangıç dakikası>`; tohum = Problemi açan olay. Kimlik açılışta bir kez üretilir, saklanır ve bir daha hesaplanmaz (lider devri dahil). Kök değişse, Problem büyüse, başlangıç geriye çekilse de aynıdır.
+- **Titreme penceresi = kapanış beklemesi = 10 dk.** Olay yalnız sahibi Problem kapanmamışken yeniden açılır. Problem kapandıysa geri gelen arıza yeni olay, yeni başlangıç, yeni kimlik ve yeni bildirim alır ("tekrar" bağıyla); kapanmış satır ezilmez (§1 madde 9).
+- **Geç gelen olay:** başlangıcı daha erkense Problemin başlangıcı geriye çekilir. Kapanış beklemesindeki Probleme katılır.
+- **Birleşme:** en erken başlayan kalır. Diğeri "birleşti" durumuna geçer ve kalana işaret eder; silinmez, yeni açılış bildirimi gitmez, zaman çizgisine yazılır.
+- **Kapanma:** bütün üyeler kapalı + 10 dk. Veri yoksa ne açılır ne kapanır; 3 saat sonra "ölçülemedi" notuyla kapanır (`ml/no_data.go`).
+- **Sık tekrar:** önceki 24 saatte ≥ 3 bölüm ya da 7 günde ≥ 4 ayrı gün (bugünkü kural, `chstore/problem_frequent.go:128-173`); imza = kök varlık, sınıf, yön. Problem listede işaretli görünür, bildirim tutulur. Tutma açık Problem için her tikte yeniden değerlendirilir ve üç nedenden biriyle kalkar: öncelik arttı; büyüklük ≥ 2× (bugünkü baypas, `chstore/notify_policy.go:479-491`); **açık süre, penceredeki en uzun bölümün 2 katını ve 30 dakikayı geçti** (bugün süre hiç sorulmuyor).
+- **Deploy:** bilgi olayıdır; açmaz, bastırmaz. Kısa sıçramayı 5'te 3 değil teyit eler: 120 saniyelik %50 hata dakika hizasına göre üç dakikaya yayılıp kuralı sağlar; ardından gelen 2 temiz dakika Problemi "geçici" yapar.
+- **Bakım penceresi:** tespit sürer; olay "bakımda" işaretlenir (`chstore/maintenance.go:135`). Bütün açan olayları bakımda olan Problem bildirilmez; pencere bitince hâlâ açıksa o an bildirilir.
+- **İzleme kesildi:** kapsam kaynak × cluster. O kapsam için tek Problem açılır, yalnız o kaynaktan beslenen olaylar dondurulur; öteki cluster'larda tespit sürer.
+### 3.5 Karmaşıklık ve tavanlar
+- Adım maliyeti O(yeni olay × 64 komşu); kümeleme union-find, tam çift tarama yok. Tavanlar: 5.000 açık olay, 500 açık Problem, olay başına 64 komşu, kökten 3 adım. Üye sayısı sınırsız (bugün 25, `problem_graph.go:27`); ekranda ilk 25 ve "N servis daha". Yeni tespitte olay başına günlük tavan yok; koruma Problem ve bildirim düzeyindedir.
+- Hiçbir tavan sessiz değil: aşımda önce bilgi olayları düşer, düşen sayı rapora yazılır. Kesilmiş topoloji ya da olay okuması o tikte bağ kurmaz ve rapora "eksik" notu düşer.
+
+## 4. Mimari
+| Paket | İçerik | Kural |
+|---|---|---|
+| `problemcore` | Olay ve Problem modeli, adım işlevi, bağ, kök, öncelik, başlık, bildirim kararı | Saf. Yalnız standart kütüphane; `chstore` ve `ml` içe aktarılmaz |
+| `problemcore/detect` | Kural tablosu, 5'te 3 kararı, havuz, güven şartı, lag, hacim kapıları | Saf. Kurallar `ml/impact_rule.go`'dan kopyalanır; geçiş bitene kadar `ml` kendi kopyasını kullanır (eski motor bayt bayt aynı kalmalı) |
+| `problemcore/sim` | Dünya üreticisi, senaryo kataloğu, puanlayıcı | Saf, sabit tohum. Yalnız test ve eval |
+| `problemengine` | Olay kaynakları, hedef çözücü, topoloji okuyucu, durum yazıcı, lider tiki | G/Ç burada. Çekirdeği çağırır, karar vermez |
+- **Atılanlar (silme ayrı onayla, karar 8):** `anomaly/anomaly.go` ana döngüsü (örneklenmiş kaynak); `anomaly/clustering.go` (üyeleri kapatır, grafla çelişir); hipotez puanlaması (§1 madde 6); `forceNonExceptionP3`.
+- **İşçi:** yalnız worker rolünde (evaluator gibi, `main.go:739-750`), tek lider, Redis kilidi; tik 60 sn. Lider değilken sıfır iş. Tik 60 sn'yi aşarsa sonraki atlanır ve sayılır.
+### 4.1 Durum (şema değişmez; var olan tablo bozulmaz, silinmez)
+| Veri | Gölgede | `on` kipinde |
+|---|---|---|
+| Motor durumu | Bellekte. Yeni lider açık olayları kaynaktan yeniden okur ve `Restore` ile kurar | Asıl kayıt açık `pm:` satırları + `ml_events` üyeleri (`evidence.problem_id`, emsal `chstore/problem_member.go:160-179`). Yeni lider önce bunları okur; okuyamadan karar üretmez, bildirim göndermez |
+| Kimlik dizini | `system_settings` anahtarı `problem_engine_index`: ≤ 500 Problem × ≤ 4 olay kimliği | Kimlik satırdan okunur |
+| Rapor (kök, etkilenenler, karşılaştırma, sayaçlar) | `problem_engine_shadow` blob'u, ≤ 256 KB (emsal `chstore/problem_graph_shadow.go:33`); sığmayan Problem sayısı raporda | Kök ve zaman çizgisi `root_cause_hypotheses` JSON alanlarında (30 gün) |
+| Olay | Yazılmaz; kaynağı zaten `ml_events` | `ml_events` (`record` JSON'unda varlık, cluster, namespace) |
+| Problem | Yazılmaz | `problems` satırı; `rule_id` ve `id` öneki `pm:` |
+| "Bildirildi" | "Gönderirdim" sayacı raporda | `notification_log`'dan okunur; kanalların tekrar defteri süreç belleğindedir ve yeniden başlatmada silinir (`notify/problem_dedup.go:65-70`) |
+- Blob'lar yalnız içerik değişince ve en çok 5 dakikada bir yazılır (emsal `evaluator/problem_graph_shadow.go:47,261`): her `PutSetting` bütün pod'larda ayar önbelleğinin neslini düşürür (`chstore/settings.go:85`). Dizin kaybı en çok 5 dk'lık Problemi etkiler; tohum olay açıksa kimlik aynı çıkar, değilse rapor "yeniden tohumlandı" sayar. Dizine ya da blob'a sığmayan Problem varken motor `on` kipine geçmez.
+### 4.2 Sorgu bütçesi
+- **Faz 1 (gölge, olay kaynağı eski motor):** VM sorgusu 0. Dakikada: `ml_events` için ayrı okuyucu (açıklar + son 15 dk'da kapananlar, yalnız gereken kolonlar, karar okuması yok, `LIMIT` + 1, 5 sn; mevcut `ListMLEvents` 2.000'de keser, kapalıları da getirir ve ayrıca karar okur, `chstore/ml_events.go:34,396-433`); açık `problems` (bellek görüntüsü, `chstore/problem.go:1877`); son 30 dk'da çözülen `problems` (`chstore/notify_resolved.go:237`; açık görüntü kapanışı göstermez, `problem.go:1898`). 5 dakikada bir: açık olayların varlık kümesi için en çok 4 `entity_relations` okuması (`chstore/entity_relations.go:39`; ≤ 500 kimlik, `LIMIT` 5.000, dolan okuma "kesildi"), Redis canlı dizin görüntüsü, dedektör başına günlük olay sayımı. Graf gölgesinin hatırlaması kullanılmaz: özel alan, yalnız birleşen aileler, < 2 birimde okuma yok (`evaluator/problem_graph_shadow.go:156-176,217`). Exception grubu Faz 1'de okunmaz.
+- **Faz 2 (kendi tespiti):** taban saatte bir belleğe; tikte taban okuması 0. VM'de yalnız anlık sorgu. Servis düzeyi her dakika; endpoint düzeyi iki kademe: 5 dk'da bir tam tarama, dakikalık okuma yalnız eşiğe yakın ya da servisi ihlaldeki rotalar. Aile başına backoff ve 1e9 örnek sınırı korunur (`ml/vm_budget.go`). Hedef (öneri): tik ≤ 20 sn, dakikada ≤ 8 VM sorgusu.
+- Kapsama her tikte raporlanır: kapsanan / toplam servis ve rota, tabanı olmayan, yük kapısı altında kalan, okunan satır ve süre.
+- **Yük altında:** VM ailesi backoff'taysa yalnız o ailenin olayları dondurulur. CH yazılamıyorsa durum bellekte kalır, sonraki tikte yazılır; `on` kipinde yazılamayan Problem bildirilmez (satır yoksa devir de yok).
+
+## 5. Eski motorla geçiş
+Tek ayar: `system_settings` anahtarı `problem_engine`, kip `off`, `shadow` ya da `on`. Hiçbir veri silinmez.
+
+| Kip | v2 ne yapar | Bildirim kimden |
+|---|---|---|
+| `off` | Koşmaz | Eski motor |
+| `shadow` | Koşar; yalnız kendi iki blob'una yazar. `problems` tablosuna yazmaz, liste değişmez | Eski motor; bugünküyle bayt bayt aynı. v2 "gönderirdim" diye sayar |
+| `on` | `pm:` Problem satırlarını yazar ve bildirir | Sahiplendiği ailelerde v2; kullanıcı kuralı, SLO ve öz sağlıkta eski yol |
+- **Faz 1 gölgesi neyi ölçer:** yalnız birleştirme ve kök kalitesini. Olay kaynağı 5 dakikalık ML tikidir (`chstore/ml_settings.go:364`) ve kapanış 3 kaçırma ister (`ml/quality.go:97`): tespit gecikmesi, kapanış süresi ve kapsama Faz 1'de ölçülmez; eski hattın kapsama tavanları gölgeye aynen taşınır. Faz 1'de `Measured` hep yanlıştır (hangi çağıran × hedef serisinin var olduğunu yalnız Faz 2 okuyucusu bilir): gölge fazla birleştirir, rapor zayıf bağ payını ayrı yazar. Karşılaştırma raporu iki motorun birlikte görmediğini "aynı" diye değil "ölçülmedi" diye yazar.
+- **`on` kipinin dokunduğu yerler (Faz 3); hepsi tek yüklemden geçer: `chstore.IsEngineProblem` (`pm:` öneki).** (1) `SendProblemAlert` girişi (`notify/notify.go:484`): v2'nin sahiplendiği ailenin eski bildirimi düşer, düşen açılış kaydedilir. (2) Exception P1 anons maili o kapıdan geçmez, `sendOne`'ı doğrudan çağırır (`notify/exception_notifier.go:586`); aynı sahiplik yüklemine bağlanır (karar 1). (3) Bayat süpürme 3 tik tazelenmeyen satırı kapatır (`evaluator/evaluator.go:1143-1197`): `pm:` muaf. (4) Yaşla yükseltme şiddeti artırıp yeniden bildirir (`evaluator.go:1278-1328`): `pm:` muaf. (5) `ProblemMergeClass` (`chstore/problem_owner.go:72`) ve `ProblemNotifyKind` (`chstore/notify_kind.go:68`) `pm:` için açık değer döner. (6) Graf kümesi görünümü ve hipotez işçisi `pm:` satırını atlar. (7) Problems listesi aynı aileleri varsayılandan süzer. (8) ÇÖZÜLDÜ döngüsü kapanışları `problems`'tan okur (`notify/resolved_notify.go:81-95`): "motor kapatıldı" kapanışı adlı nedenle muaf. Eski üreticiler hesaplamayı ve satır yazmayı **sürdürür**.
+- **Açılış (`shadow` → `on`):** ilk tikte, açık ve bildirilmiş eski satırların kapsadığı v2 Problemleri `PreNotified` işaretiyle açılır: açılış bildirimi gitmez, öncelik artışı gider. Neden: eski kimlik `anomaly-auto:svc:…`, yeni kimlik `pm:…`; tekrar defteri bunu aynı arıza saymaz.
+- **Geri dönüş (`on` → `shadow`):** v2 açık `pm:` satırlarını "motor kapatıldı" nedeniyle çözer. Kapı (1)'de düşen açılışlar kayıttan okunur; hâlâ açık olup v2'nin bildirmediği (kanıt saydığı, sık tekrar diye tuttuğu, teyitte bekleyen) eski satırlar bir kez bildirilir. Neden: eski motor yalnız açılışta ve P1'e yükselişte bildirir, tazelemede bildirmez (`ml/group_live.go:482-511`); düşen açılış kendiliğinden geri gelmez.
+- **v2 bildirimi** aynı `SendProblemAlert` yolundan gider: bakım, susturma, onay, politika kapıları aynen çalışır.
+- **`on` ölçütü (karar 3):** Faz 2 tespiti gölgede açıldıktan sonra en az 7 gün; operatörün bildiği gerçek arızaların tümü yakalanmış; eski motorun P1'lerinden v2'nin hiç açmadıkları tek tek gözden geçirilmiş; v2'nin günlük Problem sayısı eskisinden az; §7 sentetik eşikleri geçmiş. Açılış, geri dönüş ve "tik ortasında lider değişimi, 320 açık Problem" `on` diliminin kabul testleridir.
+
+| Eski üretici | Gölgede | `on` kipinde |
+|---|---|---|
+| ML `svc_error_rate`, `svc_response_time`, `endpoint_impact`, `metric_kafka` | Olay verir | v2 sahiplenir; `anomaly-auto:svc` ve `group` bildirimi susar. Faz 2'de tespit v2'ye taşınır |
+| ML `svc_breadth`, `op_latency`, `new_template`, ES log dedektörleri, gölge `endpoint_tail` | Olay verir | Kanıt |
+| ML `dependency_error_rate`, `dependency_latency`, gölge `svc_downstream_error` | Hedefli olay verir; hedef `ResolveTarget` ile varlığa çözülür | DB, kuyruk, dış bağımlılık öznesi bunlardan doğar |
+| ML `pod_oom`, `pod_cpu_throttle`, `pod_mem_leak` | Olay verir | v2 sahiplenir (§2.3) |
+| `exception-storm`, `exception:shared-dependency`, `exception:fatal-infrastructure` | Olay verir | Susar; §2.4 kuralları geçerli |
+| Exception grupları (liste satırı, kendi bildirimi, P1 anons maili) | Okunmaz (Faz 2: bilgi olayı) | Hatalar sayfası aynen kalır; liste varsayılanı ve bildirimi karar 1 |
+| `anomaly:<servis>:*`, `anomaly-cluster:`, özne terfisi, `svc-slowdown` | Kapalı, beslemez | Silme adayı (karar 8) |
+| `db-health`, `db-capacity`, `db-slow-stmt`, `runtime:jvm-gc*`, `runtime:dotnet-*` | Açıksa olay verir | Kapasite ve çalışma zamanı kaynak olayı; yavaş SQL kanıt |
+| `monitor:*`, `anomaly:ext-down:*`, dış kaynak serileri (Oracle, Influx), `ext-cap`, host diski, host servisi, IIS havuzu | Olay verir | v2 sahiplenir; Oracle'ın gölge kipi kuralı ve host bildirimsizliği korunur |
+| Kullanıcı kuralı, ES log kuralı, watcher, hedefli kural, `builtin-*`, `slo:*` | Özel olay | **Değişmez:** kendi Problemi, kendi bildirimi. Açık bir v2 Problemine üye olarak bağlanabilir |
+| `self-*` | "İzleme kesildi" olayı ve kör kapsam (satırda cluster yoksa kaynağın tümü) | Değişmez; ek olarak yalnız kendi kapsamını dondurur |
+| Graf kümesi görünümü, hipotez işçisi | Koşar | Graf v2'nin bağ katmanına taşınır; hipotez puanlaması emekli (karar 8) |
+
+## 6. Arayüz
+Mevcut liste ve detayın işlev dökümü önce çıkarılır, sonra eşlenir; düşen her işlev gerekçesiyle listelenir. Önce mockup, onaydan sonra kod. **Hatalar sayfasına dokunulmaz.** Gölgede kullanıcıya görünen hiçbir şey değişmez; yalnız admin için iki motoru yan yana gösteren karşılaştırma raporu eklenir.
+- **Liste:** bir satır = bir v2 Problemi. Sütunlar: öncelik · başlık (düz cümle) · kök neden · etkilenen (N servis) · başladı · süre · durum. Örnek başlıklar: "Sipariş servisinde hata oranı %0,2'den %8'e çıktı", "Ortak veritabanı yavaşladı, 8 servis etkileniyor", "Ödeme kuyruğunda bekleyen kayıt birikiyor".
+- İşaretler: sık tekrar, bakımda, deploy sonrası, birleşti, ilgili. Renk yalnız sapan değerde. Tek öncelik. Varsayılan süzgeç yalnız Problem (karar 1); exception ve anomali çipleri sayılarıyla kalır.
+- **Detay** (iskelet `frontend/src/features/anomalies/ProblemDetail.tsx`): (1) düz cümle: ne oldu, ne zamandan beri, kimi etkiliyor, sürüyor mu; (2) kök neden: varlık bağlantısı, tek cümle gerekçe, güven; tek anlatım; (3) etkilenenler, en çok 10 satır, her varlık kendi sayfasına gider; (4) zaman çizgisi; (5) teknik kanıt, kapalı gelir: taban ve eşik sayıları, bağ kuralları ve ret nedenleri, exception grupları, örnek trace.
+
+## 7. Ölçme
+### 7.1 Sentetik senaryolar (benzetimci, `go test`, sabit tohum)
+| # | Senaryo | Problem | Beklenen kök / not (elle hesap) |
+|---|---|---|---|
+| 2 | Servis geneli hata %0,2 → %8, 1.000 istek/dk | 1 | Servis; P1 (5 dk'da 400 başarısız). 2b: 50 istek/dk'da %100 hata → P1 (250 başarısız, oran ≥ %50) |
+| 3 | DB p95 20 → 800 ms; 8 çağıran × 60 istek/dk yavaşlıyor | 1 | DB; P1 (8 güçlü bağlı servis, 2.400 istek/5 dk). 3b: bir çağıranın havuzu 2 dk sonra %90 → kök yine DB. 3c: bir çağıranda 3 gündür CPU kısma → kök yine DB |
+| 4 | DB çöktü, 50 çağıran; 1. tikte 3, 2. tikte 20 çağıran eşiği aşıyor | 1 | DB; açılış bildirimi 1. 4b: 20 çağıranlı DB'de 4 çağıran bozuk → 1, kök DB "zayıf" |
+| 5 | 3 + çağıranlardan birinde 20 dk önce ilgisiz deploy | 1 | DB; deploy yalnız bilgi |
+| 17 | Zincir A → B → C, C bozuk | 1 | C. 17b: A1, A2, A3 → B → C → kök C. 17c: bağımlılık ölçülmüyor (bilinmiyor) → 1, kök C "zayıf" |
+| 18 | Aynı anda iki ilgisiz arıza, çağrı bağı yok | 2 | Ayrı kökler. 18b: bir ağ geçidi ikisini de çağırıyor (09:00 deploy, 09:06 disk) → yine 2; ağ geçidi birinde üye, ötekinde etkilenen |
+| 19 | İki arıza, çağrı kenarı var, hedef ölçülüyor ve temiz | 2 | Ayrı kökler (B-ÇAĞRI ret) |
+| 20 | Arıza 20 dk sürüp kapanıyor, 2 saat sonra aynısı | 2 | İkincisi "tekrar". 20b: olay 10:00'da kapandı, arıza 10:12'de döndü → 2 Problem, 2 kimlik, 2 bildirim. 20c: 10:08'de döndü → 1 |
+| 21 | Geç gelen olay, kökü aynı iki Problemi bağlıyor | 1 | Biri "birleşti" |
+| 23 | Her gün 5 kez aynı kısa yavaşlama, 4. gün | 1 | "Sık tekrar"; bildirim 0 |
+| 24 | Bakım penceresinde DB yeniden başlatma | 1 | "Bakımda"; bildirim 0 |
+| 25 | 1300 servis × 10 rota, eşzamanlı 3 arıza | 3 | Kapsama tam; adım bütçe içinde |
+| 39 | Çağrılan medyan 200 ms → 6 sn; çağıranın süre sınırı 3 sn, girişi %40 hata | 1 | Çağrılan |
+| 40 | Tüketicide lag Problemi 5 gündür açık; 3. gün aynı serviste hata %0,2 → %4,5, 2.000 istek/dk | 2 | İkincisi "ilgili"; bildirim 2 |
+| 41 | B 08:00'de yavaş; az trafikli A 08:20'de eşiği aşıyor, A'da B hedefli olay açık | 1 | B (örtüşme; başlangıç farkı sorulmaz) |
+| 42 | Tüketici öldü: lag serisi kesildi, son lag 4.000 | 1 | Tüketici × topic (karar 10; onaysız 0) |
+| 43 | Gün içinde 3 × 6 dk yavaşlama, akşam aynı büyüklükte 180 dk | 4 | Bildirim 4: ilk üçü ve sonuncusu 30. dakikada |
+| 44 | K8s dışı giriş servisi 3.000 istek/dk iken asılıyor; çağıranlarda o hedefe hata | 1 | Servis, erişilemezlik (karar 4; onaysız 0) |
+| 45 | Yeni servis ilk gün %100 hata, 60 istek/dk | 1 | Mutlak kural (karar 4; onaysız 0) |
+| 46 | Bir cluster'ın Thanos'u yanıt vermiyor; başka cluster'da hata artışı | 2 | "İzleme kesildi" + arıza; öteki cluster donmaz |
+- Tek Problem, kök belli: **1** tek endpoint p90 3×, 20 dk, 60 istek/dk → servis, başlıkta endpoint, P2 · **6** kötü deploy, 3 dk sonra hata %5 → servis, deploy sonrası · **7** çağrılana kötü deploy, 3 çağıran → çağrılan, deploy sonrası · **8** lag 200 → 50.000, 30 dk → tüketici × topic, P2 · **9** dış API zaman aşımı, giriş 200 → dış bağımlılık · **10** 8 pod'dan biri %100 hata → pod · **11** node hazır değil, 6 servisin pod'u → node · **12** 30 dk'da 4 OOM + hata → iş yükü · **13** 12 dk hazır pod yok → iş yükü, P1 · **14** iki cluster'dan birinde servis bozuk → başlıkta cluster · **15** host servisi durdu + IIS havuzu çöküyor → host · **16** GC payı %30 + servis yavaş → servis, neden GC · **22** batch serviste yük 10× ve hata %0 → %6 → servis.
+- Gürültü; beklenen Problem sayısı **0**: **26** gece batch yükü 10×, hata ve süre normal · **27** mesai açılışı: yük 4×, süre +%20 · **28** resmî tatilde trafik düşüşü · **29** dakikada 2 istek, 1 hata · **30** dakikada 20 istekli serviste tek 6 sn'lik istek · **31** rollout sırasında 90 sn %3 hata; 31b: 90 sn %20 hata · **32** 120 sn %50 hata, sonra normal · **33** VM 10 dk veri vermiyor (açık olan da kapanmaz) · **34** Collector yeniden başlıyor, sayaç sıfırlanıyor · **35** lag 0 → 12 · **36** kalıcı %30 4xx, taban aynı · **37** bir saatlik sağlıklı yeni servis · **38** günde 20 kez bilinen exception, hata oranı normal · **47** arızasız sabit hata: yük {20, 100, 200} istek/dk × taban {%0,5, %2, %5}, 30 gün · **48** gece dalgası: topic'e 5 dk'da 40.000 kayıt, 10 dk'da eriyor.
+- 20 dakikadan kısa her senaryo (en az 31, 31b, 32, 20b, 20c) altı dakika kaymasıyla koşar: 0, 10, 20, 30, 45, 59 sn. Tek hizayla geçen test kabul sayılmaz.
+### 7.2 Kabul eşikleri (sentetik; veri payı 2 dk (`chstore/ml_settings.go:366`), tik 1 dk)
+| Sınıf | Tespit: arıza başı → Problem açık | Kapanış: arıza sonu → kapalı | Elle hesap |
+|---|---|---|---|
+| Hata, yavaşlama, hız ölçülü lag | medyan ≤ 8 dk, en kötü ≤ 10 dk | ≤ 20 dk | 3–4 ihlal dk + 2 pay + 1 tik + 2 teyit; 5 temiz + 2 + 1 + 10 |
+| İş yükü, node, hız ölçüsüz lag | ≤ 16 dk | ≤ 25 dk | 10 kanıt + 2 + 1 (+ 2 teyit); 10 temiz + 3 + 10 |
+| OOM döngüsü | 3. kill'den sonra ≤ 6 dk | ≤ 45 dk | 2 pay + 1 tik + 2 teyit; son kill + 30 + 10 + 3 |
+| Sonda, dış kaynak yoklaması | 3 yoklama + 1 tik | ≤ 20 dk | ilk başarılı yoklama + 5 + 10 + 3 |
+- Yakalama: açması gereken senaryoların tümü. Problem sayısı: her senaryo, varyant ve kaymada tam beklenen. Gürültüde 0.
+- Kök isabeti ≥ %90; yanlış kök ≤ %5 (kalanı "belirsiz"). Arızasız 7 günlük 1300 servislik koşuda (yük 20–500 istek/dk, taban hata %0,2–%5 karışık) ≤ 2 Problem/gün.
+- Bildirim: arıza başına 1 açılış, en çok 1 öncelik artışı. Ölçek: 5.000 açık olay ve 500 Problemde adım p99 ≤ 200 ms.
+### 7.3 Ancak prod verisiyle ölçülecekler
+- Taban kapsaması ve giriş metriği olmayan servis payı; seri tavanları ve dedektör günlük tavanı gerçekleşiyor mu.
+- 20–200 istek/dk ve taban hata %0,5–%5 aralığındaki servis sayısı (güven şartının bedeli); hedef çözülme oranı (`ResolveTarget` n = 1 payı); ortak bağımlılık çağıran dağılımı (%30 ve 5 eşikleri); 10 dakikalık yeni exception grubu servis sayısının olağan dağılımı.
+- Günlük Problem sayısı ve eski motorla fark. Depodaki tek kayıtlı not: 7 günde 291 Problem (`api/inbox.go:1435`).
+- Operatörün bildiği gerçek arızalarda yakalama ve kök isabeti; liste operatörden gelmeli. Sentetik başarı gerçek isabeti kanıtlamaz. P1 eşikleri ve tik maliyeti de burada ölçülür.
+
+## 8. Faz planı ve bu gecenin dilimleri
+Faz 0 bu belge → **Faz 1 (bu gece): ortak tipler + çekirdek + tespit kuralları + benzetimci + gölge kabuk** → Faz 2: kendi tespiti gölgede, prod ölçümü → Faz 3: `on` kipi ve arayüz → Faz 4: eski kodun silinmesi.
+Sıra: **D0 önce ve tek başına.** Sonra D1, D2, D3 birlikte. D4, D0 ve D1'i; D5, D1–D3'ü bekler. Her dilim yalnız kendi dosya sınırına yazar; var olan hiçbir üretici dosyasına dokunulmaz. D0 dosyaları D0'dan sonra dondurulur: değişiklik gerekirse düzenlenmez, raporlanır.
+Doğrulama dilim başına yalnız kendi paketinde: `go build`, `go vet`, `go test`, `golangci-lint run`; tam kapı koordinatörde. Sonuç gerçek çıktının son satırıyla yazılır; koşmayan "koşmadı". Fikstürde gerçek ad yok.
+### D0 — Ortak tipler · dosya sınırı: aşağıdaki üç dosya (yeni). Yalnız tip, sabit ve `DefaultConfig`; mantık yok
+```go
+// internal/problemcore/types.go — yalnız standart kütüphane
+type Class uint8   // ClsMonitor = 1, ClsUnavail, ClsError, ClsSlow, ClsResource, ClsCustom, ClsInfo
+type EvState uint8 // StOpen (sürüyor), StClean (ölçüldü, temiz), StBlind (ölçülemedi), StClosed (kaynağı kapattı)
+const (MErr = "error_rate"; MMedian = "resp_median"; MP90 = "resp_p90"; MDepErr = "dep_error"; MDepLat = "dep_latency"; MLag = "lag"; MLagCut = "lag_cut"; MLoad = "load")
+type Event struct {
+	ID, Entity, Kind, Cluster, Namespace, Service, Measure, Source string // Kind: service|endpoint|pod|workload|node|host|db|queue|ext
+	Target, TargetRaw string     // bağımlılık olayı: çözülmüş hedef varlık kimliği; çözülemediyse Target "" ve TargetRaw dolu
+	Class Class; State EvState
+	Opens, Maint, Chronic bool   // Chronic: son 24 saatte aynı (varlık, ölçü) olayı vardı ya da 24 saattir açık
+	StartNs, LastNs, EndNs int64 // LastNs = son ölçülmüş dakikanın sonu; EndNs 0 = açık
+	CleanRun int                 // sondan art arda ölçülmüş temiz dakika; son ihlal = LastNs − CleanRun dk; sayaç tabanlı kuralda kapanışa dek 0
+	Base, Observed, Threshold, Peak, Affected, Failed, Load float64 // Affected, Failed: son 5 dk
+	EndReason string
+}
+type Scope struct{ Source, Cluster string }                 // Cluster "" = kaynağın tümü
+type Batch struct{ Events []Event; Blind []Scope }
+type Root struct{ Entity, Rule, Confidence, Reason string } // Confidence: strong | weak | unclear
+type Problem struct {
+	ID, Status, Priority, Title, MergedInto string // Status: analysis | open | closed | merged | transient
+	Class Class; StartNs, OpenNs, EndNs int64
+	Members, Affected, Related []string            // üye olay kimlikleri; yalnız etkilenen varlıklar; ilgili Problem kimlikleri
+	Root Root; Frequent, Maint, Notified, PreNotified bool
+}
+type Op struct{ Kind, ProblemID, Other, Note string; AtNs int64 } // Kind: open | update | prio_up | root_changed | merged | closed | transient
+type Episode struct{ StartNs, EndNs int64; Priority string; Magnitude float64 }
+type IndexEntry struct{ ProblemID, SeedEvent string; StartNs, OpenNs int64; Notified bool; Events []string } // Events ≤ 4
+type Config struct{ ConfirmMin, ConfirmMaxMin, CloseWaitMin, FlapMin, AbsorbMin, BlindMaxMin, WeakWindowMin, MaxEvents, MaxProblems, MaxNeighbors int }
+func DefaultConfig() Config // 2, 5, 10, 10, 90, 180, 15, 5000, 500, 64
+type Topology interface {
+	Callees(entity string) []string                             // en çok 64, sıralı
+	Callers(entity string) (n int, ok bool)                     // ok = false: bilinmiyor
+	Parents(entity string) []string                             // pod → iş yükü → node; servis → iş yükü, host
+	Measured(caller, callee string, calleeClass Class) bool     // çağıranın o hedefe istemci ölçüsü var VE hedef varlığa eşlendi
+	PodShare(service, node string) (onNode, total int, ok bool) // servisin canlı pod'ları
+	Truncated() bool
+}
+// internal/problemcore/detect/types.go
+type Sample struct{ Value, Load, Failed float64; OK bool }           // 1 dk
+type Pool struct{ Value, Calls, Failed, Expected float64; OK bool } // 5 dk; Expected = max(taban, 0,001) × Calls; çağıran doldurur
+type Rule struct{ Rel, Abs, Floor, MinLoad, MinFailed float64; Pooled, Tail bool }
+type Verdict struct{ Fire, Hold, Clear bool; Reason string; Violations, Measured, Onset, CleanRun int; Threshold, Observed, Peak, PValue float64 }
+// internal/problemcore/sim/types.go
+type Fact struct{ Minute, DurMin int; Kind, Entity, Detail string } // Kind: deploy | rollout_stuck | exception_new | oom_kill | node_notready | node_pressure | workload_down | host_service_down | probe_fail | maintenance | source_cut | series_cut
+type Entity struct{ ID, Kind, Cluster, Service, Profile string }    // Profile: "" | batch
+type Expect struct{ Problems, Notifications int; Root, RootConfidence, Priority string; DetectMaxMin, CloseMaxMin int }
+type Scenario struct{ ID int; Variant, Name, Needs string; Seed int64; Minutes int; OffsetsSec []int; Noise bool; Expect, ExpectDenied Expect } // Needs: bekleyen karar ("" | "4" | "10")
+type Outcome struct{ Problems []problemcore.Problem; Notifications, DetectMin, CloseMin, Dropped int; StepMax time.Duration }
+type Report struct{ ID int; Variant, Name string; OffsetSec int; Pass bool; Fails []string }
+```
+### D1 — Çekirdek · dosya sınırı: `internal/problemcore/*.go` (yeni; `types.go` hariç)
+```go
+func NewState(cfg Config) *State
+func Restore(idx []IndexEntry, open []Event, topo Topology, cfg Config, now time.Time) *State // kimlik dizinden alınır, yeniden hesaplanmaz
+func (st *State) Index() []IndexEntry
+func (st *State) Problems() []*Problem // kimliğe göre sıralı
+func (st *State) Events(problemID string) []*Event
+func (st *State) Dropped() map[string]int // tavan aşımında düşenler, türüne göre
+func Step(st *State, now time.Time, in Batch, topo Topology, cfg Config) []Op
+func Link(st *State, a, b *Event, topo Topology, cfg Config) (rule string, strong bool, reason string)
+func RootCause(p *Problem, evs []*Event, topo Topology) Root
+func Priority(p *Problem, evs []*Event) (prio, reason string)
+func Title(p *Problem, evs []*Event) string
+func ProblemID(seed *Event) string
+func ShouldNotify(p *Problem, hist []Episode, now time.Time) (send bool, reason string) // bakım, sık tekrar tutması ve üç baypas
+```
+Kabul (standart kütüphane dışında içe aktarma yok; elle kurulmuş olaylarla tablo testleri): senaryo 3, 3b, 3c, 4, 4b, 5, 17, 17b, 17c, 18, 18b, 19, 20, 20b, 20c, 21, 39, 40, 41, 43, 46. Ek: dört olay durumu ve partide olmayan olay; kör kapsam yalnız kendi kaynak × cluster'ını dondurur; teyit (2 temiz dakika → `transient`; veri gelmezse 5 dk'da `open`; erişilemezlik hemen; sayaç tabanlı olay elenmez); öncelik (5 servis × 10 istek/dk +110 ms → P2; zayıf bağlı üye P1 sayımına girmez; yük düşüşü bir kademe artırır); `Restore` (320 açık Problem, tohumu kapanmış olanlar dahil → aynı kimlikler, sıfır `open` işlemi). Aynı parti karışık sırada aynı çıktı. `State` JSON gidiş dönüşü eşit. 5.000 olay / 500 Problem benchmark'ı; ölçülen süre rapora yazılır.
+### D2 — Tespit kuralları · dosya sınırı: `internal/problemcore/detect/*.go` (yeni; `types.go` hariç). `internal/ml` değişmez, içe aktarılmaz
+```go
+func RuleOf(measure string) (Rule, bool)
+func Decide(measure string, samples []Sample, base float64, pool Pool) Verdict // hata ölçülerinde üç şart; Expected ≤ 0 ise ateşlemez
+func DecideAbsolute(pool Pool) Verdict                                          // tabansız servis: hata ≥ %20 ve ≥ 30 başarısız istek
+func TailP(failed, expected float64) float64                                    // tek kuyruk Poisson P(X ≥ failed | λ = expected)
+func Emit(v Verdict, open bool) bool
+func RunStart(end time.Time, n, onset int, openStartNs int64) int64
+func EndpointEligible(routeLoad, serviceLoad float64) bool
+func Lag(samples []Sample, base, consumeRate, produceRate float64, ratesOK bool) Verdict // samples: son 10 dk
+func LagCut(samples []Sample, batch bool) Verdict                                        // seri ≥ 10 dk yok ve son lag > 0
+func LoadShift(samples []Sample, expected float64, profile string) Verdict
+```
+Kabul: `ml/impact_rule_test.go` ve `ml/svc_response_time_pooled_test.go` vakaları kopyalanır ve aynı sonuçla geçer. `TailP`: (13, 2) < 1e-6 < (12, 2) ve (29, 10) < 1e-6 < (28, 10). Hata kuralı sabit tohumlu rastgele seride: yük {20, 100, 200} istek/dk × taban {%0,5, %2, %5}, 30 gün, arıza yok → 0 ateşleme; %2 → %8, 100 istek/dk, 200 deneme → ≥ %95'inde en geç 5. dakikada ateşler. Lag: 0 → 12 ateşlemez; 5 dk'da 1.000 → 40.000 olup 10 dk'da eriyen dalga ateşlemez; 50.000 → 49.900 (dakikada < %2 düşüş) 10 dk sonra ateşler; seri kesildi + son lag 4.000 → `LagCut` ateşler, batch'te ateşlemez. 10 istek/dk'da 1 hata ateşlemez; batch profilinde yük ateşlemez; ölçülmemiş dakika ne ihlal ne temiz.
+### D3 — Benzetimci · dosya sınırı: `internal/problemcore/sim/*.go` (yeni; `types.go` hariç)
+```go
+func Build(sc Scenario, offsetSec int) *World // saf, sabit tohum; offsetSec arızayı dakika sınırına göre kaydırır
+func (w *World) Entities() []Entity
+func (w *World) Minute(entity, measure string, minute int) detect.Sample
+func (w *World) Pool(entity, measure string, minute int) detect.Pool
+func (w *World) Baseline(entity, measure string, minute int) (float64, bool)
+func (w *World) Rates(entity string, minute int) (consume, produce float64, ok bool)
+func (w *World) Facts(minute int) []Fact
+func (w *World) Topology(minute int) problemcore.Topology // Measured ve PodShare gerçeği senaryodan
+func Catalog() []Scenario                                  // §7.1'in bütün satır ve varyantları
+func Score(sc Scenario, offsetSec int, o Outcome) Report
+```
+Kabul: aynı tohum aynı baytı üretir. Eğride gün, hafta ve tatil var; istek sayısı Poisson, hata sayısı binom (tam sayı). Katalog §7.1'in tümünü içerir; kısa senaryolarda `OffsetsSec` altı değer taşır. 1300 × 10 dünyası kurulur; ölçülen süre ve bellek rapora yazılır.
+### D4 — Gölge kabuk · dosya sınırı: `internal/problemengine/*.go`, `internal/chstore/problem_engine_setting.go`, `internal/chstore/problem_engine_read.go` (hepsi yeni); `main.go`'da worker bloğunda tek bağlama bloğu
+```go
+// chstore/problem_engine_setting.go
+type ProblemEngineSetting struct{ Mode string `json:"mode"` } // off | shadow; "on" bu dilimde reddedilir
+func CurrentProblemEngine() ProblemEngineSetting
+func (s *Store) LoadProblemEngine(ctx context.Context)                                    // emsal LoadProblemGraphMerge, main.go:762-763
+func (s *Store) SaveProblemEngineShadow(ctx context.Context, r ProblemEngineShadow) error // anahtar problem_engine_shadow, ≤ 256 KB
+func (s *Store) SaveProblemEngineIndex(ctx context.Context, raw []byte) error             // anahtar problem_engine_index, ≤ 256 KB
+func (s *Store) GetProblemEngineIndex(ctx context.Context) ([]byte, bool, error)
+// chstore/problem_engine_read.go — salt okuma; ikisi de FINAL, max_execution_time = 5
+func (s *Store) ProblemEngineMLEvents(ctx context.Context, now time.Time, limit int) (rows []MLEvent, truncated bool, err error)
+func (s *Store) ProblemEngineDetectorCounts(ctx context.Context, dayStart time.Time) (map[string]int, error)
+// problemengine
+func ResolveTarget(targetRaw string, callees []string) (id string, n int) // SAF; n = uyan varlık sayısı, yalnız n == 1 çözülmüş
+func FromMLEvent(e chstore.MLEvent, callees []string) (problemcore.Event, bool)
+func FromLegacyProblem(p chstore.Problem, resolved bool) (problemcore.Event, bool)
+func NewTopology(rels []entity.Relation, views []*entity.LiveView, truncated bool) problemcore.Topology // SAF; Measured Faz 1'de hep false
+func New(r Reader, live Live, w Writer, leader interface{ IsLeader() bool }) *Engine
+func (e *Engine) Start(ctx context.Context) // 60 sn tik
+func (e *Engine) Tick(ctx context.Context, now time.Time) error
+func Compare(old []chstore.Problem, cur []*problemcore.Problem, now time.Time) chstore.ProblemEngineShadow
+```
+`Reader` = iki yeni okuma + `OpenProblemsSnapshot`, `ResolvedProblemsBetween`, `EntityRelationsFor`, `GetProblemEngineIndex`, `GetMLConfig`. `Writer` = iki `Save…`. `Live` = `ClusterViews`, `HostView` (imzalar `evaluator/problem_graph_shadow.go:71-75` ile aynı; `evaluator` içe aktarılmaz, `main.go` var olan nesneyi verir). Kilit anahtarı `coremetry:lock:problem-engine` (emsal `notify/resolved_notify.go:62`). `ProblemEngineMLEvents`: `last_seen ≥ now − 3 saat VE (stage ≠ closed YA DA last_seen ≥ now − 15 dk)`; kolonlar id, detector, signal, stage, service, pod, code, started_at, last_seen, baseline, observed, direction, evidence; `ORDER BY id LIMIT limit + 1`, limit ≤ 5.000. `FromMLEvent`: `stage = closed` → `StClosed`; kanıtta `noDataSince` → `StBlind`; kanıtta `endReason` → `EndReason` (`ml/no_data.go:65-66`); bağımlılık dedektöründe hedef `code`'dan alınır ve `ResolveTarget` ile çözülür. `self-*` satırı `ClsMonitor` olayı olur ve `Tick` kapsamını `Batch.Blind`'a ekler.
+Kabul: §5 tablosundaki her aile için eşleme testi; eşlenemeyen aile sayılır. Üç durum eşlemesi. `ResolveTarget`: ad, "@" sonrası örnek adı ve port'suz host eşleşir; iki varlığa uyan ad n = 2 döner (kural emsali `evaluator/problem_graph.go:211-235`). Kesilen okuma o tikte bağ kurdurmaz ve rapora yazılır. Yazma arayüzünde yalnız iki metot var, ikisi de yalnız `problem_engine_*` anahtarına yazar; test kilitler. Blob yalnız içerik değişince ve en çok 5 dakikada bir yazılır. `off` kipinde sıfır okuma; lider değilken sıfır iş. Lider devri: dizin + açık olaylardan `Restore`, kimlikler aynı. Bildirim ve `problems` yazımı yok. Kod varsayılanı karar 2'ye kadar `off`. Rapor alanları: okunan satır ve süre, kesilme, zayıf bağ payı, günlük tavana değen dedektörler, dizine sığmayan Problem, "gönderirdim" sayısı.
+### D5 — Uçtan uca kabul · dosya sınırı: `internal/problemcore/e2e/*.go` (yeni)
+`func Run(sc sim.Scenario, offsetSec int) sim.Outcome`: dünya → `detect` → `Batch` → `Step` → `ShouldNotify`; veri payı 2 dk, tik 1 dk. Kabul: katalog her satır, varyant ve kaymada §7.2 eşikleriyle koşar; beklenen ve bulunan tablo olarak yazılır. Geçmeyen senaryo gizlenmez, adıyla raporlanır; `Needs` dolu senaryo iki beklentiyle (onaylı, onaysız) koşar. Arızasız 7 günlük 1300 servis koşusu ayrı testtir (`-short` ile atlanır; atlandıysa "koşmadı" yazılır).
+### Sonraya kalanlar (sırayla)
+Admin gölge karşılaştırma ekranı · prod'da kapsama sorgusu · v2 tespit kabuğu (VM okuyucu, saatlik taban bandı, `Measured` gerçeği, kapsama sayaçları) · kuyruk tüketen servisin giriş metriği · HTTP istemci hata oranı · node dedektörü · exception'ın Probleme bağlanması ve fırtına tabanı · `on` kipi (§5'teki sekiz yer, açılış ve geri dönüş adımları, `pm:` yazımı, satırdan devir) · arayüz mockup ve kod · cluster boyutu · sessiz ara halkayı trace kanıtıyla geçme · bakım verisinin tabandan çıkarılması · eski kodun silinmesi.
+
+## 9. Operatöre kalan kararlar
+1. **Exception'ın yeri.** Problems varsayılanında yalnız Problem görünsün; exception ve anomali çipleri kalsın. `on` kipinde exception'ın kendi P1/P2 bildirimi ve P1 anons maili kapansın, yalnız §2.4'teki üç durum bildirsin. *Öneri: evet.* Mevcut işlev ve bildirim değişir.
+2. **Gölge varsayılan açık gelsin mi.** Görünen hiçbir şey değişmez; dakikada üç sınırlı CH okuması, 5 dakikada bir topoloji okuması ve en çok iki blob yazımı ekler. *Öneri: evet.*
+3. **`on` kipine geçiş ölçütü** (§5). *Öneri: Faz 2 tespiti gölgedeyken 7 gün + gözden geçirilmiş P1 farkı. Motor kendiliğinden geçmez; kararı sen verirsin.*
+4. **Trafiği kesilen ve tabanı olmayan servis.** Servis sessizliği kapalı kalır. (a) Yük düşüşü tek başına açmasın. *Öneri: açmasın.* (b) Yük düşüşü + çağıranlarda o hedefe hata ya da sonda düşmesi birlikteyse erişilemezlik Problemi açılsın. *Öneri: evet.* (c) Tabanı henüz olmayan serviste mutlak kural (hata ≥ %20 ve ≥ 30 başarısız istek/5 dk) açsın. *Öneri: evet.*
+5. **Tek OOM ve CPU kısma.** Bugün ikisi de Problem açıyor (kararlar 2026-11-26, 2026-12-18). *Öneri: OOM kalsın (tek kill P3, döngü P2/P1); CPU kısma tek başına açmasın, kanıt olsun.*
+6. **`UnknownHost` tek oluşumda P1.** *Öneri: 5 dk'da ≥ 3 oluşum.*
+7. **Prod VM'de kayıt kuralı** (servis × rota, 1 dk: sayı, hata, p50, p90). Tahmini 52 bin seri; motor onsuz da çalışır. *Öneri: Faz 2'den önce kur.*
+8. **Eski kodun silinmesi:** hipotez puanlaması, `anomaly-cluster:`, özne terfisi, incident artıkları, kapalı yerleşik dedektörler. *Öneri: `on` kipinde 30 sorunsuz günden sonra, ayrı onayla.*
+9. **Aynı adlı servis iki cluster'da:** cluster başına ayrı Problem, VM seri sayısını artırır. *Öneri: yalnız birden çok cluster'da koşan servislerde, maliyet ölçüldükten sonra.*
+10. **Tüketici ölçümü kesildi.** Lag serisi 10 dk kesilir ve son lag sıfırdan büyükse Problem açılsın mı? Servis sessizliğinin dar bir benzeridir; batch tüketicide açmaz. *Öneri: evet.*
+
+## 10. İnceleme bulguları
+İki inceleme, 17 (S) + 12 (R) bulgu. Kod dayanakları bu oturumda yeniden okundu ve doğru çıktı; reddedilen bulgu yok. Okunmayan iki ayrıntı: bildirim tekrar anahtarının tam biçimi (yalnız dosya başlığı okundu) ve keşif dosyalarına yapılan Davis atıfları. S1'in benzetim sayıları yeniden koşmadı; yön elle hesapla doğrulandı (§2.2).
+İşlendiği yer: S1 §2.2, D2 · S2, S3 §3.3 · S4, S15, R1 §3.2 · S5, S12 §3.1 adım 3 · S6, S10 §3.1 adım 5 ve B-ORTAK · S7, S14 §3.4 · S8, R8 §4.1, `Restore` · S9 §2.3 · S11 §2.5 · S13 §2.1, §2.4, §3.4 · S16 §2.2, §2.5, karar 4 · S17, R6 §7.2 · R2, R9, R10, R11 §5 · R3 `EvState`, D4 · R4, R7, R12 D4 · R5 D0, D3.
+Önerilen değişiklikten sapılan yerler, birer satır gerekçeyle:
+- **S7:** 15/15 yerine 10/10. Eşitlik yetiyor; 15 dk kapanışı 20 dk eşiğinin dışına iterdi. Yeniden açma ayrıca sahibi Problemin kapanmamış olmasına bağlandı.
+- **S6, S10, S17, R6:** "hata P1'i 2 tik bekler" ile "P1'de 1 dk teyit" tek kurala indi: erişilemezlik dışındaki her Problem 2 ölçülmüş dakika bekler. Bu yüzden servis ölçüsünde "en kötü ≤ 10 dk" korundu ama medyan 6'dan 8'e çıktı; hız ölçüsü olmayan lag 10 dk eğim beklediği için ikinci sınıfa (≤ 16 dk) alındı.
+- **S12:** "zayıf bağ birleştiremez" kuralına "ikisi de analiz durumundaysa birleştirir" istisnası eklendi; yoksa bağımlılığı ölçülmeyen zincir (17c) geliş sırasına göre 1 ya da 2 Problem verirdi. Birleşme şartı "kökler aynı ya da biri ötekini çağırıyor" diye yazıldı; ortak çağıran bu şartı sağlamaz.
+- **S4:** zayıf bağda tam sınıf eşliği yerine tek adlı ret kaldı (çağrılan hata, çağıran yalnız yavaş). Tam eşlik, metrik yokken "çağrılan yavaş, çağıran zaman aşımı" vakasını yine bölerdi.
+- **S9, S11:** "tüketici ölçümü kesildi" olayının Problem açması karar 10'a bağlandı (servis sessizliği operatör kararıyla kapalı). "≥ 5 servis ve ≥ 300 istek" şartında 5 servis × 12 istek/dk tam 300 eder ve P1 verir; test vakası 10 istek/dk ile yazıldı.
+- **R7:** DB tek kimliği `dbEntityID` ile değil, çağıranın `calls` kenarları üzerinden çözülüyor. `dbEntityID` bilerek hiçbir okuma yoluna bağlı değil ve bunu bir test kilitliyor (`chstore/identity.go:388-396`).
+- **R1, R3, R4:** Faz 1'de "temiz" bağımlılık durumu üretilmiyor; hangi çağıran × hedef serisinin var olduğunu yalnız Faz 2 okuyucusu bilir ve yanlış "temiz" gerçek bağı reddederdi. İlişki ve canlı dizin okuması için yeni depo metodu yazılmadı: var olan `EntityRelationsFor` ve `entity.LiveIndex` görüntüsü (`entity/live.go:280,364`) yetiyor.
