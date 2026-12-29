@@ -3196,8 +3196,6 @@ tr.wf-evidence > td:first-child { border-left: 3px dashed var(--accent2); }
 .topbar-prefs .theme-toggle:first-of-type { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .topbar-prefs .theme-toggle:last-of-type  { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-right: 1px solid var(--border); }
 .topbar-prefs .theme-toggle:hover { position: relative; z-index: 1; }
-/* Vertical separator between the time-range picker and the pref group */
-.topbar-prefs-sep { width: 1px; height: 20px; background: var(--border); flex-shrink: 0; margin: 0 8px; }
 
 /* ── ContextBar (v0.10.250) — Topbar'ın EnvPicker+TimeRangePicker yuvası;
    token-only, satır içi ölçü yok. Yoğunluk cascade'i alan/input ölçülerini
@@ -5011,7 +5009,6 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
   .rp-caption { display: none; }
   .rp-select { padding: 4px 2px; font-size: 11px; }
   .topbar-prefs { margin-left: auto; }
-  .topbar-prefs-sep { display: none; }
 
   /* Kontroller + tablo yoğunluğu */
   .controls { gap: 6px; }
