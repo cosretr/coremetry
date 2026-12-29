@@ -25,14 +25,14 @@ describe('tablo yazısı tabanı 11 px', () => {
 
 describe('CELL_PAD_X ve başlık fontu globals.css\'e bağlı', () => {
   it('dolgular', () => {
-    expect(css).toMatch(new RegExp(`tbody td \\{ padding: 9px ${CELL_PAD_X.comfortable}px;`));
+    expect(css).toMatch(new RegExp(`tbody td \\{ padding: 7px ${CELL_PAD_X.comfortable}px;`));
     expect(css).toMatch(new RegExp(`\\[data-density="compact"\\] tbody td \\{ padding: 3px ${CELL_PAD_X.compact}px; \\}`));
     expect(css).toMatch(new RegExp(`\\[data-density="dense"\\] tbody td \\{ padding: 2px ${CELL_PAD_X.dense}px; \\}`));
     expect(css).toMatch(new RegExp(`thead th, tbody td \\{ padding: 6px ${CELL_PAD_X.narrow}px; \\}`));
   });
   it('başlık 11 px / 600', () => {
     expect([HEAD_FONT_PX, HEAD_FONT_WEIGHT]).toEqual([11, 600]);
-    expect(css).toMatch(/thead th \{\s*padding: 9px 12px; text-align: left;[\s\S]*?font-weight: 600; color: var\(--text2\); font-size: var\(--fs-xs\);/);
+    expect(css).toMatch(/thead th \{\s*padding: 7px 12px; text-align: left;[\s\S]*?font-weight: 600; color: var\(--text2\); font-size: var\(--fs-xs\);/);
     expect(css).toMatch(/--fs-xs:\s*11px/);
   });
 });

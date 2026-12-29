@@ -223,7 +223,7 @@
   /* v0.10.933 (tablo standardı T6) — satır ritmi. Bu RAHAT (varsayılan)
      değer; compact/dense kendi değerini dolgu kurallarının yanında
      bildirir. rowHeight.ts `ROW_H` ile eşit olmak ZORUNDA (rowHeight.test). */
-  --row-h: 36px;
+  --row-h: 32px;
   /* v0.10.1317 K5 WCAG 2.5.8 taban — küçük tetiklerin (button.sm/xs,
      sg-sm, ch-xs, dsc-row, yoğunluk .controls) en az isabet yüksekliği.
      compact aynı (24); dense bilinçli istisna 20 (satır ritmi). Kapı:
@@ -1773,7 +1773,7 @@ table.dt { table-layout: fixed; width: 100%; }
 /* v0.10.933 (tablo standardı T5) — tablo içindeki `.mono` boyutu miras alır:
    kural `code, pre, .mono`nun hemen altında (`:where(table) .mono`). */
 thead th {
-  padding: 9px 12px; text-align: left;
+  padding: 7px 12px; text-align: left;
   /* v0.10.928 (Y3) — düz başlık: büyük harf + izleme kalktı ("p95 (ms)"
      artık "P95 (MS)" değil). Ayrım ağırlık (600) + --text2 + alt çizgi.
      `none`/`normal` bilerek YAZILI: ikisi de miras alınır, büyük harfli
@@ -1903,7 +1903,7 @@ tbody tr[role="button"]:hover, tbody tr[data-row-action]:hover, tbody tr:has(> t
 /* Aggregate "All" row at the top of a list table — sticky-bordered + slight tint
    so the totals are visually distinct from per-row entries. */
 tbody tr.agg-row { background: var(--bg2); border-bottom: 2px solid var(--border); }
-tbody td { padding: 9px 12px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+tbody td { padding: 7px 12px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* v0.10.338 — Operator-reported: çekmecedeki tam kimlik hücreleri (revizyon,
    imaj repo:tag) yukarıdaki genel nowrap+320px kuralıyla "…" oluyordu; okunması
    gereken tam metin kırpılamaz. Hücre sarar, kırpmaz. */
@@ -4334,7 +4334,7 @@ td > .cell-actions.end { justify-content: flex-end; }
 /* v0.10.933 (tablo standardı T6) — virtualizer satır yüksekliğini JS'te
    (ROW_H) sabit tahmin eder ve [data-density]yi görmez; kutunun içinde
    ritim rahat değerde kalır. rowHeight.test ROW_H ile eşitliği çiviler. */
-.vt-scroll { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); --row-h: 36px; }
+.vt-scroll { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius); --row-h: 32px; }
 /* v0.10.726 — 721'in fill kipi ve 722'nin fill kolonu kuralları
    KALDIRILDI: operatör test ortamında gördü, Dynatrace SAYFAYI kaydırır
    (chart+filtreler yukarı kayar, liste sayfanın sonuna kadar akar), kutuyu

@@ -76,8 +76,8 @@ describe('S0 pin — URL sahip parametre kümesi (v0.10.1218)', () => {
 });
 
 describe('S0 pin — satır yüksekliği ve sayfa boyu', () => {
-  it('ROW_H 36 ve liste VirtualTable\'a ROW_H verir', () => {
-    expect(ROW_H).toBe(36);
+  it('ROW_H 32 ve liste VirtualTable\'a ROW_H verir', () => {
+    expect(ROW_H).toBe(32);
     expect(code).toContain('rowHeight={ROW_H}');
   });
   it('50 satır/sayfa üç yerde aynı: istek, useDataTable server demeti, Pager', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // shadcn/table sözleşmesi — v0.10.1613 (shadcn Faz 1 R5, plan §5.4).
-// İzinli düzenleme: satır ritmi --row-h'den (36/24/20, [data-density]
+// İzinli düzenleme: satır ritmi --row-h'den (32/24/20, [data-density]
 // yeniden eşlemesi; ui/DataTable/rowHeight.ts ROW_H eşitliği ayrıca çivili),
 // sabit h-10 / p-2 değil. data-slot her parçada (globals.css'in eleman
 // kuralları `:where(:not([data-slot]))` ile bunları atlıyor, R4).
@@ -40,9 +40,9 @@ describe('shadcn Table — yoğunluk ritmi', () => {
     for (const el of [host.querySelector('table')!, th, td]) expect(el.getAttribute('data-slot')).toBeTruthy();
   });
 
-  it('--row-h her yoğunlukta globals.css\'te tanımlı (36 / 24 / 22)', () => {
+  it('--row-h her yoğunlukta globals.css\'te tanımlı (32 / 24 / 22)', () => {
     const g = readLegacyCss();
-    expect(g).toMatch(/--row-h: 36px;/);
+    expect(g).toMatch(/--row-h: 32px;/);
     expect(g).toMatch(/\[data-density="compact"\] \{ --row-h: 24px;/);
     // Liste şablonu FAZ 3 — dense tablo yazısı 11 px → satır 22.
     expect(g).toMatch(/\[data-density="dense"\] \{ --row-h: 22px;/);

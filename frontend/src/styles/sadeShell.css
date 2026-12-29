@@ -28,7 +28,7 @@
 
 /* ── üst çubuk ── */
 [data-sade-shell] #topbar {
-  height: 64px; padding: 0 8px 0 20px; gap: 10px; border: 0; background: var(--frame);
+  height: 58px; padding: 0 8px 0 20px; gap: 10px; border: 0; background: var(--frame);
 }
 [data-sade-shell] .tb-brand { display: none; }
 [data-sade-shell] #sidebar[data-collapsed="true"] ~ #main .tb-brand { display: inline-flex; }
@@ -44,19 +44,19 @@
   -webkit-mask: url('/opentelemetry.svg') center / contain no-repeat; mask: url('/opentelemetry.svg') center / contain no-repeat;
 }
 [data-sade-shell] #topbar .tb-search {
-  flex: 1 1 240px; max-width: none; height: 36px; padding: 0 20px; gap: 12px;
-  border: 1px solid transparent; border-radius: 24px; background: var(--field-bg); color: var(--text3); font-size: 15px;
+  flex: 1 1 240px; max-width: none; height: 32px; padding: 0 20px; gap: 12px;
+  border: 1px solid transparent; border-radius: 24px; background: var(--field-bg); color: var(--text3); font-size: 13.5px;
 }
 [data-sade-shell] #topbar .tb-search:hover { border-color: var(--pill-border); }
 [data-sade-shell] #topbar .tb-search-icon { width: 18px; height: 18px; stroke-width: 1.6; }
-[data-sade-shell] #topbar .tb-search-ph { font-size: 15px; }
-[data-sade-shell] #topbar .tb-search-kbd { border: 0; background: transparent; font-size: 13px; }
+[data-sade-shell] #topbar .tb-search-ph { font-size: 13.5px; }
+[data-sade-shell] #topbar .tb-search-kbd { border: 0; background: transparent; font-size: 12px; }
 [data-sade-shell] #topbar .env-pick-wrap { width: 172px; }
 [data-sade-shell] #topbar .env-pick-wrap input,
 [data-sade-shell] #topbar .trp-btn,
 [data-sade-shell] #topbar .rp {
-  height: 40px; border: 1px solid transparent; border-radius: 20px; background: var(--field-bg);
-  color: var(--text); font-size: 14px; font-weight: 500; box-shadow: none;
+  height: 36px; border: 1px solid transparent; border-radius: 20px; background: var(--field-bg);
+  color: var(--text); font-size: 12.5px; font-weight: 500; box-shadow: none;
 }
 [data-sade-shell] #topbar .env-pick-wrap input { padding: 0 30px 0 16px; }
 [data-sade-shell] #topbar .env-pick-wrap input::placeholder { color: var(--text); opacity: 1; }
@@ -66,19 +66,19 @@
 [data-sade-shell] #topbar .trp-btn:hover:not(:disabled),
 [data-sade-shell] #topbar .rp:hover { border-color: var(--pill-border); }
 [data-sade-shell] #topbar .rp { padding: 0 6px; }
-[data-sade-shell] #topbar .rp-select { height: 30px; border: 0; background: transparent; color: var(--text); font-size: 14px; font-weight: 500; }
-[data-sade-shell] #topbar .rp-caption { padding-right: 8px; font-size: 12px; font-weight: 400; }
+[data-sade-shell] #topbar .rp-select { height: 27px; border: 0; background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500; }
+[data-sade-shell] #topbar .rp-caption { padding-right: 8px; font-size: 11px; font-weight: 400; }
 [data-sade-shell] #topbar .topbar-prefs { gap: 0; }
 [data-sade-shell] #topbar :is(.trp-zoom, .btn-icon) {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: transparent; color: var(--text2);
+  width: 32px; height: 32px; padding: 0; border: 0; border-radius: 18px; background: transparent; color: var(--text2);
 }
-[data-sade-shell] #topbar .rp .btn-icon { width: 30px; height: 30px; }
+[data-sade-shell] #topbar .rp .btn-icon { width: 27px; height: 27px; }
 [data-sade-shell] #topbar .btn-icon:is(.cb-caret, .cb-clear) { width: 18px; height: 24px; }
 [data-sade-shell] #topbar :is(.trp-zoom, .btn-icon):hover:not(:disabled) { background: var(--frame-hover); color: var(--text); }
-[data-sade-shell] #topbar .topbar-prefs .theme-toggle:not(.tt-text) { font-size: 18px; }
+[data-sade-shell] #topbar .topbar-prefs .theme-toggle:not(.tt-text) { font-size: 16px; }
 [data-sade-shell] #topbar :is(.trp-zoom, .btn-icon) svg { width: 17px; height: 17px; }
-[data-sade-shell] #topbar .theme-toggle.tt-text { font-size: 13px; letter-spacing: 0; }
+[data-sade-shell] #topbar .theme-toggle.tt-text { font-size: 12px; letter-spacing: 0; }
 [data-sade-shell] .trp-panel { border-radius: var(--card-r); padding: 16px; }
 
 /* "Son yenileme" yazısı seçicinin ipucunda (RefreshPicker title). */
@@ -93,7 +93,7 @@
 [data-sade-shell] #topbar .trp-btn { white-space: nowrap; }
 /* Kapsam (ortam + cluster + zaman) sığsın: arama simgeye iner. */
 @media (max-width: 1024px) {
-  [data-sade-shell] #topbar .tb-search { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; justify-content: center; }
+  [data-sade-shell] #topbar .tb-search { flex: 0 0 36px; width: 36px; height: 36px; padding: 0; justify-content: center; }
   [data-sade-shell] #topbar .tb-search-ph { display: none; }
   [data-sade-shell] #topbar .rp-select { width: 60px; }
   [data-sade-shell] #topbar .ctx-field { flex-shrink: 0; }
@@ -108,7 +108,7 @@
   border-radius: var(--sheet-r) var(--sheet-r) 0 0;
 }
 [data-sade-shell] #page-head h1 {
-  margin: 0; min-width: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em;
+  margin: 0; min-width: 0; font-size: 16px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em;
   color: var(--text); overflow-wrap: anywhere;
 }
 [data-sade-shell] #content, [data-sade-shell] .page-body { padding: 14px 24px 40px; }
@@ -116,34 +116,34 @@
 
 /* ── menü ── */
 [data-sade-shell] #sidebar { background: transparent; border-right: 0; isolation: isolate; }
-[data-sade-shell] #sidebar-header { height: 64px; padding: 0 14px; gap: 6px; border: 0; flex-shrink: 0; }
+[data-sade-shell] #sidebar-header { height: 58px; padding: 0 14px; gap: 6px; border: 0; flex-shrink: 0; }
 [data-sade-shell] #sidebar[data-collapsed="true"] #sidebar-header { padding: 0; }
 [data-sade-shell] .btn-icon.sb-collapse {
-  order: -1; margin: 0; width: 36px; height: 36px; border: 0; border-radius: 18px;
-  background: transparent; color: var(--frame-text2); font-size: 20px;
+  order: -1; margin: 0; width: 32px; height: 32px; border: 0; border-radius: 18px;
+  background: transparent; color: var(--frame-text2); font-size: 18px;
 }
 [data-sade-shell] .btn-icon.sb-collapse:hover:not(:disabled) { background: var(--frame-hover); }
 [data-sade-shell] #nav { padding: 0 12px 12px; }
 [data-sade-shell] #nav a {
-  min-height: 34px; margin-bottom: 0; padding: 0 14px; border-left: 0; border-radius: 17px; font-size: 14.5px;
+  min-height: 31px; margin-bottom: 0; padding: 0 14px; border-left: 0; border-radius: 17px; font-size: 13px;
 }
 [data-sade-shell] #nav a:hover { background: var(--bg3); }
 [data-sade-shell] #nav a.active { background: color-mix(in srgb, var(--bg3) 95%, var(--text)); color: var(--text); font-weight: 600; }
 [data-sade-shell] #nav .btn-disclose.nav-group-header {
   flex-direction: row-reverse; padding: 14px 14px 5px; background: transparent; color: var(--text3);
-  font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; text-align: left;
+  font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; text-align: left;
 }
 [data-sade-shell] #nav .btn-disclose.nav-group-header:hover { color: var(--text); }
 [data-sade-shell] #nav .btn-disclose.nav-group-header .dsc-glyph { margin-left: auto; }
-[data-sade-shell] #nav .nav-badge { min-width: 20px; padding: 0 5px; background: var(--err-bg); color: var(--err); font-size: 13px; line-height: 20px; font-weight: 600; }
+[data-sade-shell] #nav .nav-badge { min-width: 20px; padding: 0 5px; background: var(--err-bg); color: var(--err); font-size: 12px; line-height: 20px; font-weight: 600; }
 [data-sade-shell] #nav .nav-badge.nb-dim { background: var(--bg3); color: var(--text2); }
 [data-sade-shell] #nav .nav-new { border-radius: 10px; padding: 0 7px; font-size: 11px; }
 [data-sade-shell] #user-menu { margin: 0 12px; padding: 6px 0; }
 [data-sade-shell] #sidebar .sb-user-trigger { border-radius: var(--pill-r); }
-[data-sade-shell] .btn-icon.sb-hamburger { font-size: 20px; }
+[data-sade-shell] .btn-icon.sb-hamburger { font-size: 18px; }
 /* Siyah raylı temalar: siyah yüzey üst çubuğun hizasından başlar, marka çerçevede kalır. */
 [data-sade-shell]:is([data-theme="legacy"], [data-theme="redhat"]) #sidebar::before {
-  content: ''; position: absolute; inset: 64px 0 0; z-index: -1; background: var(--bg1); border-radius: 0 var(--card-r) 0 0;
+  content: ''; position: absolute; inset: 58px 0 0; z-index: -1; background: var(--bg1); border-radius: 0 var(--card-r) 0 0;
 }
 [data-sade-shell]:is([data-theme="legacy"], [data-theme="redhat"]) #nav { margin-top: 12px; }
 [data-sade-shell]:is([data-theme="legacy"], [data-theme="redhat"]) #nav a.active { background: var(--accent-bg); color: var(--accent2); }
@@ -152,33 +152,33 @@
 
 /* ── liste sayfası (yalnız sade kart taşıyan) ── */
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) {
-  --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 14px; --fs-lg: 15px;
+  --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 12.5px; --fs-md: 12.5px; --fs-lg: 13.5px;
 }
 [data-sade-shell] [data-lp-zone="card"] { border: 1px solid var(--border); border-radius: var(--card-r); padding: 14px 16px 12px; }
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-zone="tableTop"] { min-height: 38px; margin-bottom: 4px; }
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="resultInfo"] { flex-wrap: wrap; color: var(--text2); font-size: 13px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-zone="tableTop"] { min-height: 34px; margin-bottom: 4px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="resultInfo"] { flex-wrap: wrap; color: var(--text2); font-size: 12px; }
 /* Sayının yanındaki açıklama ikinci derece. */
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="resultInfo"] > span:first-child:not(.badge) { color: var(--text); font-size: 16px; font-weight: 600; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="resultInfo"] > span:first-child:not(.badge) { color: var(--text); font-size: 14.5px; font-weight: 600; }
 [data-sade-shell] [data-lp-zone="card"] :is(.table-wrap, .vt-scroll) { border: 0; border-radius: 0; background: transparent; }
 /* Kart içinde kart yok; iki bölümlü sayfada (Databases) her tablo kendi kartında. */
 [data-sade-shell] [data-lp-zone="card"] > .card { border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
 [data-sade-shell] [data-lp-zone="cards"] .table-wrap { border-radius: var(--card-r); padding: 8px 12px; }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th):not(.row-cell, .cell-ctl):first-child { padding-left: 4px; }
 /* Tablo yazısı TABLO öğesinde: kolon tabanları bu değerden ölçülür (lib/columnType readTableMetrics). */
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) table { --cell-pad-x: 8px; font-size: 13px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) table { --cell-pad-x: 8px; font-size: 12px; }
 /* Son başlık hariç: sağ dolgusu "+N sütun" payıdır (DataTableHead). */
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th):not(.row-cell, .cell-ctl, .row-detail) { padding-left: var(--cell-pad-x); }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) :is(td, th:not(:last-child)):not(.row-cell, .cell-ctl, .row-detail) { padding-right: var(--cell-pad-x); }
 /* Bağlantılı satır: boşluk hücrede değil bağlantıda (globals.css .row-link); iki kez eklenince sayı kesiliyordu. */
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) td.row-cell > .row-link { padding-left: var(--cell-pad-x); padding-right: var(--cell-pad-x); }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) td.row-cell:first-child > .row-link { padding-left: 4px; }
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) thead th { font-size: 12px; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) thead th { font-size: 11px; }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .dt-menu .dt-hidden-cols { font-size: 10.5px; padding: 0 2px; }
 /* Düğmeler (mockup .gb): ikincil nötr çerçeve, basılı nötr dolgu, ana düğme --pri; hepsi hap. */
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"], [data-lp-slot="primaryAction"]) button:not([role="radio"]),
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]) {
-  height: 36px; padding: 0 14px; border: 1px solid var(--pill-border); border-radius: var(--pill-r);
-  background: transparent; color: var(--text); font-size: 14px; font-weight: 500; box-shadow: none;
+  height: 32px; padding: 0 14px; border: 1px solid var(--pill-border); border-radius: var(--pill-r);
+  background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500; box-shadow: none;
 }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"]) button:not([role="radio"]):hover:not(:disabled),
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]):hover { background: var(--bg2); border-color: var(--border-strong); }
@@ -190,17 +190,17 @@
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]):hover:not(:disabled) { opacity: .88; }
 /* Segment: nötr ray, beyaz seçim. */
 [data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) { padding: 3px; border-radius: 19px; background: var(--bg3); }
-[data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button { height: 30px; padding: 0 13px; border: 0; border-radius: 15px; background: transparent; color: var(--text2); font-size: 14px; box-shadow: none; }
+[data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button { height: 27px; padding: 0 13px; border: 0; border-radius: 15px; background: transparent; color: var(--text2); font-size: 12.5px; box-shadow: none; }
 [data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button[aria-checked="true"] { background: var(--bg1); color: var(--text); font-weight: 600; }
 /* Süzgeç alanları: 36 px, köşe 10. */
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls { gap: 8px; border: 0; }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, .fb-slot button, .fb-chip button)) {
-  height: 36px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
-  color: var(--text); font-size: 14px; box-shadow: none;
+  height: 32px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
+  color: var(--text); font-size: 12.5px; box-shadow: none;
 }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls [data-lp-slot="filters"] > button { padding: 0 12px; }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is(.fb-slot, .fb-chip) { height: 36px; padding: 0; border-radius: var(--field-r); font-size: 14px; }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot button { padding: 0 12px; font-size: 14px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is(.fb-slot, .fb-chip) { height: 32px; padding: 0; border-radius: var(--field-r); font-size: 12.5px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot button { padding: 0 12px; font-size: 12.5px; }
 /* Adın kuyruğu en az Nch yer tutuyordu; dil adı isme sabit aralıkla dursun. */
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name { gap: 6px; }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head + span { min-width: 0; }
@@ -221,7 +221,7 @@
   /* Kapsam taşıyan sayfada (Traces) ortam + zaman tek satıra sığmaz: taşmaz, sarar. */
   [data-sade-shell] #topbar .context-bar { flex: 1 1 100%; flex-wrap: wrap; order: 9; margin-left: -44px; }
   [data-sade-shell] #topbar { padding-right: 8px; }
-  [data-sade-shell] #topbar .trp-btn { padding: 0 10px; font-size: 13px; }
+  [data-sade-shell] #topbar .trp-btn { padding: 0 10px; font-size: 12px; }
   [data-sade-shell] #topbar .trp-btn .row { gap: 4px; }
   [data-sade-shell] #topbar { gap: 2px; }
   [data-sade-shell] #topbar :is(.trp, .tb-more) { flex-shrink: 0; }
@@ -229,7 +229,7 @@
   [data-sade-shell] .tb-more { position: relative; }
   [data-sade-shell] .tb-more > summary {
     display: grid; place-items: center; width: 40px; height: 40px; border-radius: 20px;
-    color: var(--text2); font-size: 20px; cursor: pointer; list-style: none;
+    color: var(--text2); font-size: 18px; cursor: pointer; list-style: none;
   }
   [data-sade-shell] .tb-more > summary::-webkit-details-marker { display: none; }
   [data-sade-shell] .tb-more[open] > summary { background: var(--frame-hover); }

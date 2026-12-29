@@ -38,7 +38,7 @@ describe('süzgeç kutuları', () => {
   it('kutu içindeki düğmeler alan stilini almaz, kutu yuva ile aynı ölçüde', () => {
     const css = read('sadeShell.css');
     expect(css).toContain('.fb-slot button, .fb-chip button)) {');
-    expect(css).toMatch(/:is\(\.fb-slot, \.fb-chip\) \{ height: 36px; padding: 0;/);
+    expect(css).toMatch(/:is\(\.fb-slot, \.fb-chip\) \{ height: 32px; padding: 0;/);
   });
 });
 

@@ -9,32 +9,32 @@
 /* ── trace başlığı ── çerçevesiz; işlem adı sayfanın başlığıdır */
 [data-sade-shell] .trace-hdr { padding: 0; margin-bottom: 6px; gap: 8px; border: 0; background: transparent; box-shadow: none; }
 [data-sade-shell] .trace-hdr__actions { margin-bottom: 4px; }
-[data-sade-shell] .trace-hdr__crumbs { font-size: 13px; }
-[data-sade-shell] .trace-hdr__title { font-family: inherit; font-size: 18px; letter-spacing: -.01em; }
+[data-sade-shell] .trace-hdr__crumbs { font-size: 12px; }
+[data-sade-shell] .trace-hdr__title { font-family: inherit; font-size: 16px; letter-spacing: -.01em; }
 [data-sade-shell] .trace-hdr__row2 { padding-top: 0; border-top: 0; }
-[data-sade-shell] .trace-hdr .trace-measures dt { font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text2); }
-[data-sade-shell] .trace-hdr .trace-measures dd { font-family: inherit; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+[data-sade-shell] .trace-hdr .trace-measures dt { font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text2); }
+[data-sade-shell] .trace-hdr .trace-measures dd { font-family: inherit; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 [data-sade-shell] .trace-hdr__compare {
-  height: 34px; padding: 0 14px; border-color: var(--border-control); border-radius: var(--pill-r);
-  background: transparent; color: var(--text); font-size: 14px; font-weight: 500;
+  height: 31px; padding: 0 14px; border-color: var(--border-control); border-radius: var(--pill-r);
+  background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500;
 }
 [data-sade-shell] .trace-hdr__compare:hover { background: var(--bg2); border-color: var(--border-strong); }
-[data-sade-shell] .trace-hdr__actions .crumbs-actions button.accent { --accent-bg: transparent; height: 34px; padding: 0 14px; border-color: var(--border-control); font-size: 14px; font-weight: 500; }
-[data-sade-shell] .trace-hdr__ask > .chip { min-height: 32px; border-radius: var(--pill-r); padding: 0 13px; font-size: 13px; }
+[data-sade-shell] .trace-hdr__actions .crumbs-actions button.accent { --accent-bg: transparent; height: 31px; padding: 0 14px; border-color: var(--border-control); font-size: 12.5px; font-weight: 500; }
+[data-sade-shell] .trace-hdr__ask > .chip { min-height: 29px; border-radius: var(--pill-r); padding: 0 13px; font-size: 12px; }
 
 /* ── trace şelalesi ── */
 [data-sade-shell] #wf-outer { border-radius: 14px; }
 
 /* ── servis, endpoint ve pod ── başlık çerçevesiz; kart içinde kart yok */
 [data-sade-shell] .trio-eh { padding: 0; border: 0; background: transparent; box-shadow: none; }
-[data-sade-shell] .trio-crumbs ol { font-size: 13px; }
+[data-sade-shell] .trio-crumbs ol { font-size: 12px; }
 /* Tür adı kırıntı yolunda zaten yazıyor; içinde rozet taşıyan kalır. */
 [data-sade-shell] .trio-crumbs ~ .trio-eh .trio-eh__kind:not(:has(*)) { display: none; }
-[data-sade-shell] .trio-eh__ico { width: 28px; height: 28px; border: 0; }
-[data-sade-shell] .trio-eh__nm h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
-[data-sade-shell] .trio-eh__r2 { font-size: 13px; }
+[data-sade-shell] .trio-eh__ico { width: 26px; height: 26px; border: 0; }
+[data-sade-shell] .trio-eh__nm h1 { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+[data-sade-shell] .trio-eh__r2 { font-size: 12px; }
 [data-sade-shell] .trio-kpi__l { color: var(--text2); }
-[data-sade-shell] .trio-kpi__v { font-size: 20px; font-weight: 600; }
+[data-sade-shell] .trio-kpi__v { font-size: 18px; font-weight: 600; }
 [data-sade-shell] :is(.trio-card, .trio-tb--surface, .trio-curbar) { border-radius: var(--card-r); padding: 14px 16px; box-shadow: none; }
 /* Beyaz sayfada beyaz kart: çerçeve bir ton koyu, altında yumuşak gölge (operatör 2026-12-29). İç kartlar çerçevesiz kalır. */
 [data-sade-shell] .trio :is(.trio-card, .trio-tb--surface, .card):not(:is(.trio-card, .trio-tb--surface) *) {
@@ -47,11 +47,11 @@
 [data-sade-shell] .trio .trio-golden .ov-kpi { padding: 4px 84px 4px 0; }
 [data-sade-shell] .trio-golden .ov-kpi-accent { display: none; }
 [data-sade-shell] .trio-golden .ov-kpi { flex-wrap: wrap; row-gap: 0; }
-[data-sade-shell] .trio-golden .ov-kpi .ov-lab { flex: 0 0 100%; color: var(--text2); font-size: 13px; font-weight: 400; }
-[data-sade-shell] .trio-golden .ov-kpi .ov-val { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+[data-sade-shell] .trio-golden .ov-kpi .ov-lab { flex: 0 0 100%; color: var(--text2); font-size: 12px; font-weight: 400; }
+[data-sade-shell] .trio-golden .ov-kpi .ov-val { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
 [data-sade-shell] .trio-golden .ov-charts-3 { gap: 24px; }
-[data-sade-shell] :is(.trio-card__h, .trio .ov-card-h h3) { font-size: 15px; font-weight: 600; }
-[data-sade-shell] .trio .dtl-sech { font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--text2); }
+[data-sade-shell] :is(.trio-card__h, .trio .ov-card-h h3) { font-size: 13.5px; font-weight: 600; }
+[data-sade-shell] .trio .dtl-sech { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text2); }
 
 /* ── topoloji ── noktalı zemin, beyaz düğüm */
 [data-sade-shell] .topo-golink { border-color: var(--border-control); border-radius: 999px; background: var(--bg1); }
@@ -62,6 +62,6 @@
 
 /* ── problem ve hata ayrıntısı ── düzen aynı; kart ve yazı dili ortak */
 [data-sade-shell] .std-card { border-radius: var(--card-r); padding: 14px 16px; background: var(--bg1); }
-[data-sade-shell] .std-card__label { font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text2); }
-[data-sade-shell] .pd-title { font-size: 18px; }
+[data-sade-shell] .std-card__label { font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text2); }
+[data-sade-shell] .pd-title { font-size: 16px; }
 [data-sade-shell] #content .card:has(> .ov-card-h) { border-radius: var(--card-r); }

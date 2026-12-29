@@ -21,8 +21,8 @@ const body = (selector: string): string => {
 const rowH = (b: string) => /--row-h\s*:\s*(\d+)px/.exec(b)?.[1];
 
 describe('T6 — satır ritmi tek sabit', () => {
-  it('ROW_H 36 (evin satırı)', () => {
-    expect(ROW_H).toBe(36);
+  it('ROW_H 32 (evin satırı)', () => {
+    expect(ROW_H).toBe(32);
   });
 
   it(':root --row-h (rahat) === ROW_H', () => {
@@ -47,9 +47,9 @@ describe('T6 — satır ritmi tek sabit', () => {
     expect(b).toMatch(/contain-intrinsic-size:\s*auto var\(--row-h\)/);
   });
 
-  it('VirtualTable varsayılanı ROW_H (literal 36 yok)', () => {
+  it('VirtualTable varsayılanı ROW_H (literal yok)', () => {
     const src = readFileSync(resolve(__dirname, 'VirtualTable.tsx'), 'utf8');
     expect(src).toContain('rowHeight = ROW_H');
-    expect(src).not.toMatch(/rowHeight = 36\b/);
+    expect(src).not.toMatch(/rowHeight = \d\b/);
   });
 });

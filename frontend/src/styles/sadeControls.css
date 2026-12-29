@@ -33,12 +33,12 @@
 [data-sade-shell] [data-slot="toggle"] { --radius: 10px; --radius-sm: 10px; --radius-lg: 10px; --input: var(--border-control); }
 [data-sade-shell] [data-slot="toggle"][data-state="on"] { --primary: var(--bg3); --primary-foreground: var(--text); }
 /* Boy: yalnız çağıranın değiştirmediği standart basamak (.h-8) büyür. */
-[data-sade-shell] :is(button, a)[data-variant][data-size].h-8:not([data-slot="toggle-group-item"]) { height: 34px; }
+[data-sade-shell] :is(button, a)[data-variant][data-size].h-8:not([data-slot="toggle-group-item"]) { height: 31px; }
 [data-sade-shell] .btn-icon.ib-sec { --radius-sm: 50%; }
 [data-sade-shell] .fsel-btn { --radius-sm: 10px; }
 
 /* Üst çubuktaki seçiciler (Cluster) hap: kabukla aynı. */
-[data-sade-shell] #topbar select:not(.rp-select) { height: 40px; padding-left: 14px; border: 1px solid transparent; border-radius: 20px; font-size: 14px; font-weight: 500; }
+[data-sade-shell] #topbar select:not(.rp-select) { height: 36px; padding-left: 14px; border: 1px solid transparent; border-radius: 20px; font-size: 12.5px; font-weight: 500; }
 /* ── segment ── nötr ray, beyaz seçim (iki atom aynı görünür) */
 [data-sade-shell] [role="radiogroup"]:is([data-slot="toggle-group"], .segmented) {
   --secondary: var(--bg3); --radius-lg: 19px; --radius: 15px; --radius-sm: 19px; --bg2: var(--bg3);
@@ -54,7 +54,7 @@
 
 /* ── sekme ── --tab alt çizgisi, etiket yazı rengi */
 [data-sade-shell] .tab-strip { gap: 18px; }
-[data-sade-shell] .tab-strip > button { padding: 9px 2px; font-size: 14px; font-weight: 400; border-bottom-width: 3px; }
+[data-sade-shell] .tab-strip > button { padding: 9px 2px; font-size: 12.5px; font-weight: 400; border-bottom-width: 3px; }
 [data-sade-shell] .tab-strip > button.active { color: var(--text); font-weight: 600; border-bottom-color: var(--tab); }
 [data-sade-shell] [data-slot="tabs-list"][data-variant="default"] { --muted: var(--bg3); --radius-lg: 19px; }
 [data-sade-shell] [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] { --radius: 15px; }
@@ -63,7 +63,7 @@
 [data-sade-shell] .btn-chip:not(.ch-pill) { border-radius: 9px; }
 [data-sade-shell] .btn-chip.active { --accent2: var(--text); --accent-bg: var(--bg3); --accent-border: var(--border-strong); --accent: var(--border-strong); }
 
-[data-sade-shell] .facet { padding: 5px 11px; border-radius: 9px; font-size: 13px; }
+[data-sade-shell] .facet { padding: 5px 11px; border-radius: 9px; font-size: 12px; }
 [data-sade-shell] .facet.on { background: var(--bg3); border-color: var(--border-strong); color: var(--text); font-weight: 600; }
 
 /* ── alanlar ── 10 px köşe, belirgin kenar */
