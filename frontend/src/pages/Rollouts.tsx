@@ -267,7 +267,7 @@ export default function RolloutsPage() {
         ) : tab === 'live' ? (
           <>
             {showLiveRows && listQ.data?.capped && <div className="pod-cap">{t('ro.capped', lang)}</div>}
-            <div className="table-wrap">
+            <div className="table-wrap soft-wait" aria-busy={listQ.isPlaceholderData}>
               <table {...dt.tableProps}>
                 <DataTableColgroup dt={dt} />
                 <DataTableHead dt={dt} />

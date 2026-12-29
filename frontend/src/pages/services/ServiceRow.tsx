@@ -1,4 +1,5 @@
 // ServiceRow — /services tablosunun bir satırı ve hücre yardımcıları.
+import { selectOnClick } from '@/lib/useTableNav';
 import type { ComponentType, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Star } from 'lucide-react';
@@ -8,6 +9,8 @@ import { formatRuntime, friendlyLanguageName } from '@/components/ServiceRuntime
 import { LanguageIcon } from '@/components/RuntimeIcons';
 import { IconButton } from '@/components/ui/IconButton';
 import { Badge } from '@/components/ui/Badge';
+import { ErrRate } from '@/components/coremetry/ErrRate';
+import { UnitValue } from '@/components/coremetry/UnitValue';
 import { HealthDot, healthFromServer } from '@/components/coremetry/HealthDot';
 import { ServiceOpenProblemsLink } from '@/components/ServiceAttentionStrip';
 import { encodeRolloutParam, shortRevision } from '@/lib/rolloutRow';
@@ -28,7 +31,7 @@ export type ServiceCellProps = (row: Service, colId: string, value?: unknown) =>
 export type MiddleEllipsisLike = ComponentType<{ text: string; title?: string; className?: string }>;
 
 export function ServiceRow({
-  s, i, tableNav, pinned, togglePin, prefetchService, href, onOpen, rt, rm, spanSpark, metricSpark, namespace, showDelta, sparkClick,
+  s, i, tableNav, pinned, togglePin, href, onOpen, rt, rm, spanSpark, metricSpark, namespace, showDelta, sparkClick,
   cellProps, Mid, deploy, rangeNs, team, langIcon,
 }: {
   s: Service;
@@ -36,7 +39,6 @@ export function ServiceRow({
   tableNav: TableNav<Service>;
   pinned: boolean;
   togglePin: (name: string) => void;
-  prefetchService: (name: string) => void;
   href: string;
   onOpen: () => void;
   rt: ServiceRuntime | undefined;
@@ -73,10 +75,7 @@ export function ServiceRow({
         // Kendi <tr>'sini basan tablo: oto-kaydırma ve j/k arbitrajı bu kimliği arar.
         data-table-id={tableNav.pageId}
         className={isSelected ? 'row-selected' : undefined}
-        onMouseEnter={() => {
-          tableNav.setSelected(i);
-          prefetchService(s.name);
-        }}
+        {...selectOnClick(tableNav, i)}
         {...rowClickHandlers(href, onOpen)}>
       <td {...cellProps(s, 'name')}>
         <div className="svc-name">
@@ -120,7 +119,7 @@ export function ServiceRow({
         <ServiceOpenProblemsLink service={s.name} worst={s.worstPriority} count={s.openProblems} />
       </td>
       <td {...cellProps(s, 'spanCount')}>
-        {noRed ? NO_VALUE : <SparkCell value={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)}
+        {noRed ? NO_VALUE : <SparkCell value={<UnitValue text={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)} pad={lang === 'tr'} />}
                    title={sp.metric ? `Requests per step for ${s.name} (unsampled metric)` : `Spans/5m for ${s.name} (sampled spans)`}
                    onClick={() => sparkClick(s.name, 'rate')} />}
       </td>
@@ -132,18 +131,18 @@ export function ServiceRow({
         onClick={() => sparkClick(s.name, 'error_rate')} />}
       </td>
       <td {...cellProps(s, 'avg')}>
-        {noRed ? NO_VALUE : <SparkCell value={fmtMs(rm?.avgMs ?? s.avgDurationMs)}
+        {noRed ? NO_VALUE : <SparkCell value={<UnitValue text={fmtMs(rm?.avgMs ?? s.avgDurationMs)} pad />}
                    title={`Avg latency (ms) for ${s.name}`}
                    onClick={() => sparkClick(s.name, 'avg')} />}
       </td>
       {/* P50 yalnız span'den (metrik sorgusu yok); metrik-yalnız ya da alanı olmayan satır "—". */}
       <td {...cellProps(s, 'p50')}>
         {!s.metricOnly && s.p50DurationMs != null
-          ? <span title={`P50 latency (ms) for ${s.name} (sampled spans)`}>{fmtMs(s.p50DurationMs)}</span>
+          ? <span title={`P50 latency (ms) for ${s.name} (sampled spans)`}><UnitValue text={fmtMs(s.p50DurationMs)} pad /></span>
           : <span className="cell-faint">—</span>}
       </td>
       <td {...cellProps(s, 'p99')}>
-        {noRed ? NO_VALUE : <SparkCell value={fmtMs(rm?.p99Ms ?? s.p99DurationMs)}
+        {noRed ? NO_VALUE : <SparkCell value={<UnitValue text={fmtMs(rm?.p99Ms ?? s.p99DurationMs)} pad />}
                    title={`P99 latency (ms) for ${s.name}`}
                    onClick={() => sparkClick(s.name, 'p99')} />}
       </td>
@@ -244,12 +243,8 @@ function errSparkColor(pct: number): string {
   return tone === 'err' ? 'var(--err)' : tone === 'warn' ? 'var(--warn)' : SPARK_NEUTRAL;
 }
 
-// Err%: 0 soluk; sapmayan (<%1) nötr; ≥%1 warn, ≥%5 err — renk yalnız metinde,
-// dolgu yok; sayı her durumda yazılı.
 function ErrRateValue({ pct }: { pct: number }) {
-  if (!(pct > 0)) return <span className="cell-faint">{fmtPct(pct, 2)}</span>;
-  const tone = errorTone(pct);
-  return <span className={tone ? `cell-${tone}` : undefined}>{fmtPct(pct, 2)}</span>;
+  return <ErrRate pct={pct}>{fmtPct(pct, 2)}</ErrRate>;
 }
 
 const NO_VALUE = <span className="cell-faint">—</span>;

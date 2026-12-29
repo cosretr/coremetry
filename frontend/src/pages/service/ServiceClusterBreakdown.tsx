@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Sparkline } from '@/components/Sparkline'; // v0.10.883
@@ -134,8 +135,7 @@ export function ServiceClusterBreakdown({ service, range }: {
           : <span className="cell-faint" title={t('ui.t.seriesOnlyMvPath', lang)}>—</span>}</td>
       );
       case 'errRate': {
-        const errCls = c.errorRate > 5 ? 'err' : c.errorRate > 0 ? 'warn' : 'gray'; // v0.10.929 (K5)
-        return <td key={id} className="num"><span className={`badge b-${errCls}`}>{fmtPct(c.errorRate, 2)}</span></td>;
+        return <td key={id} className="num"><ErrRate pct={c.errorRate}>{fmtPct(c.errorRate, 2)}</ErrRate></td>;
       }
       case 'avg': return <td key={id} className="num">{fmtMs(c.avgDurationMs)}</td>;
       case 'p50': return <td key={id} className="num">{c.p50DurationMs != null ? fmtMs(c.p50DurationMs) : '—'}</td>;

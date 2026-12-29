@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { lazy, Suspense, useMemo, type ComponentProps, type KeyboardEvent } from 'react';
 import { useT, useLang, tf, t as tKey, type Lang } from '@/lib/i18n';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
@@ -498,8 +499,6 @@ export function DatabaseCallersSection({ callers, range, env, refObj }: {
               <DataTableState dt={dt} kind="empty"
                 message={tKey('dbDetail.callers.empty', lang)} />
             ) : dt.sortedRows.map((c, i) => {
-              // v0.10.929 (K5) — %0 hata nötr (b-gray); eşikler aynı.
-              const errCls = c.errorRate > 5 ? 'b-err' : c.errorRate > 0 ? 'b-warn' : 'b-gray';
               const impact = c.spanCount * c.avgDurationMs;
               return (
                 <tr key={`${c.service}|${c.pod}|${i}`} className="cv-row">
@@ -539,9 +538,9 @@ export function DatabaseCallersSection({ callers, range, env, refObj }: {
                   ) : <DataTableCell dt={dt} col="pod" row={c} value={c.pod} />}
                   <DataTableCell dt={dt} col="calls" row={c} value={fmtNum(c.spanCount)} />
                   <DataTableCell dt={dt} col="errRate" row={c}>
-                    <span className={`badge ${errCls}`} style={{ fontSize: 9 }}>
+                    <ErrRate pct={c.errorRate}>
                       {percent(c.errorRate, lang, { from: 'pct' })}
-                    </span>
+                    </ErrRate>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="p95" row={c}
                     value={c.p95DurationMs === undefined ? null : duration(c.p95DurationMs, lang)} />

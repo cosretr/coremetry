@@ -21,7 +21,7 @@ function splitSelectors(sel: string): string[] {
 
 describe.each(['sadeControls.css'])('%s', file => {
   const CSS = read(file);
-  const selectors = [...CSS.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
+  const selectors = [...CSS.replace(/@(?:media|supports)[^{]*\{/g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => splitSelectors(m[1].trim()));
 
   it('her seçici [data-sade-shell] ile başlar', () => {
     expect(selectors.length).toBeGreaterThan(10);
@@ -39,6 +39,17 @@ describe('süzgeç kutuları', () => {
     const css = read('sadeControls.css');
     expect(css).toContain('.fb-slot button, .fb-chip button)) {');
     expect(css).toMatch(/:is\(\.fb-slot, \.fb-chip\) \{ height: 32px; padding: 0;/);
+  });
+});
+
+// Temizlenebilir süzgeç (ClearableField): alan bir span içinde; × alan stilini almaz, düğme iç boşluğunu korur.
+describe('ClearableField', () => {
+  const css = read('sadeControls.css');
+  it('× simge düğmesi alan kutusu kuralından dışarıda, özgüllük değişmeden (:where)', () => {
+    expect(css).toMatch(/button:not\([^{]*:where\(\[data-clearable\] > \[data-size="icon-xs"\]\)[^{]*\{\s*height: 32px;/);
+  });
+  it('sarılı düğme de 12 px iç boşluk alır', () => {
+    expect(css).toMatch(/:is\(\[data-lp-slot="filters"\] > button, \[data-lp-slot="filters"\] > \[data-clearable\] > button\[aria-haspopup\]\) \{ padding: 0 12px; \}/);
   });
 });
 

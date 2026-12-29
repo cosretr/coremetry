@@ -283,7 +283,7 @@ export default function HostsPage() {
         viewOptions={(
           <ColumnsMenu source={dt} />
         )}>
-        <div className="table-wrap">
+        <div className="table-wrap soft-wait" aria-busy={q.isPlaceholderData}>
           <table {...dt.tableProps} aria-rowcount={dt.sortedRows.length > WINDOW_FROM ? dt.sortedRows.length + 1 : undefined}>
             <DataTableColgroup dt={dt} />
             <DataTableHead dt={dt} renderLabel={c => (gaps.heads[c.id]

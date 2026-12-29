@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { Sidebar } from './Sidebar';
 import { AnnouncementBanner } from './AnnouncementBanner';
@@ -21,6 +21,9 @@ import { useBranding } from '@/lib/branding';
 import { useT } from '@/lib/i18n';
 import { PageLoader } from './Spinner';
 import { ErrorBoundary } from './ErrorBoundary';
+import { routeIdentity } from '@/lib/routeIdentity';
+import { useScrollMemory } from '@/lib/returnMemory';
+import { RouteFallback } from './coremetry/RouteFallback';
 
 // ALWAYS_ALLOWED — routes the custom-role guard NEVER blocks, even
 // when the user has a restrictive role. Profile/Login/PublicStatus
@@ -120,6 +123,8 @@ function SkipToContent() {
 // "zaten dışarıdalar, bu kontrol gereksiz" diye yanlış yönlendirirdi.
 export function AppShell() {
   const { pathname, search } = useLocation();
+  const routeKey = routeIdentity(pathname, search);
+  useScrollMemory(routeKey);
   const navigate = useNavigate();
   const { user, loading, sessionEnded, relogin } = useAuth();
   const isPublic = isPublicPath(pathname);
@@ -202,7 +207,7 @@ export function AppShell() {
   if (isPublic) {
     // v0.8.298 — route-scoped boundary on public pages too; key on the
     // path so navigating away from a crashed page auto-recovers.
-    return <ErrorBoundary key={pathname}><Outlet /></ErrorBoundary>;
+    return <ErrorBoundary key={routeKey}><Suspense fallback={<RouteFallback bare />}><Outlet /></Suspense></ErrorBoundary>;
   }
   if (loading) {
     // v0.5.262 — centered OTel-mark loader instead of the bare
@@ -227,8 +232,8 @@ export function AppShell() {
       <div id="app" className="kiosk-bare">
         <main id="main">
           {sessionEnded && <SessionEndedCard onRelogin={relogin} />}
-          <ErrorBoundary key={pathname}>
-            <Outlet />
+          <ErrorBoundary key={routeKey}>
+            <Suspense fallback={<RouteFallback bare />}><Outlet /></Suspense>
           </ErrorBoundary>
         </main>
       </div>
@@ -243,8 +248,8 @@ export function AppShell() {
     return (
       <div id="app" className={reportBare ? 'sre-report-bare' : 'cosre-bare'}>
         <div id="main">
-          <ErrorBoundary key={pathname}>
-            <Outlet />
+          <ErrorBoundary key={routeKey}>
+            <Suspense fallback={<RouteFallback bare />}><Outlet /></Suspense>
           </ErrorBoundary>
         </div>
       </div>
@@ -263,11 +268,12 @@ export function AppShell() {
             shell: a page-render crash no longer unmounts the sidebar/nav
             (the App.tsx global boundary stays as last resort, but before
             this the operator lost the whole console to one bad row and
-            could only Reload). key={pathname} remounts the boundary on
+            could only Reload). key={routeKey} remounts the boundary on
             navigation, so picking another page in the surviving sidebar
             auto-clears the fallback. */}
-        <ErrorBoundary key={pathname}>
-          <Outlet />
+        <ErrorBoundary key={routeKey}>
+          {/* Suspense kabuğun İÇİNDE: sayfa kodu inerken menü ve üst çubuk yerinde kalır. */}
+          <Suspense fallback={<RouteFallback />}><Outlet /></Suspense>
         </ErrorBoundary>
       </main>
       {/* ShortcutsHelp owns its own '?' binding + the modal

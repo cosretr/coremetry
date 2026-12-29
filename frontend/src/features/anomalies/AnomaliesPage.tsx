@@ -770,8 +770,7 @@ export default function ProblemsPage() {
             )}
           </div>
         )}
-        <div className="table-wrap"
-          style={{ opacity: refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}
+        <div className="table-wrap soft-wait"
           aria-busy={refreshing}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} leading={[24]} />

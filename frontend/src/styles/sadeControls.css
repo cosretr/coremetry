@@ -91,11 +91,11 @@
 [data-sade-shell] :is([data-lp-zone], .controls [data-lp-slot]) [role="radiogroup"]:not(.facet-grp) > button[aria-checked="true"] { background: var(--bg1); color: var(--text); font-weight: 600; }
 /* Süzgeç alanları: 32 px, köşe 10. */
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls { gap: 8px; border: 0; }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, .fb-slot button, .fb-chip button)) {
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="search"], [data-lp-slot="filters"], [data-lp-slot="moreFilters"]) :is(input:not([type="checkbox"]), select, button:not([role="checkbox"], [role="radio"], .cb-clear, .cb-caret, :where([data-clearable] > [data-size="icon-xs"]), .fb-slot button, .fb-chip button)) {
   height: 32px; border: 1px solid var(--pill-border); border-radius: var(--field-r); background-color: var(--field-bg);
   color: var(--text); font-size: 12.5px; box-shadow: none;
 }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls [data-lp-slot="filters"] > button { padding: 0 12px; }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is([data-lp-slot="filters"] > button, [data-lp-slot="filters"] > [data-clearable] > button[aria-haspopup]) { padding: 0 12px; }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls :is(.fb-slot, .fb-chip) { height: 32px; padding: 0; border-radius: var(--field-r); font-size: 12.5px; }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) > .controls .fb-slot button { padding: 0 12px; font-size: 12.5px; }
 
@@ -124,8 +124,12 @@
   --accent-bg: transparent; --accent2: var(--text); --accent-border: var(--border-control);
 }
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):hover:not(:disabled) {
-  --accent-bg: var(--bg2); --accent2: var(--text); border-color: var(--border-strong);
+  --accent-bg: var(--hover); --accent2: var(--text); border-color: var(--border-strong);
 }
+/* Basılı ton anında gelir: geri bildirim beklemez. */
+[data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):active:not(:disabled) { --accent-bg: var(--press); transition-duration: 0ms; }
+[data-sade-shell] :is(.btn-icon, .fsel-btn, #topbar .trp-btn, [data-variant="ghost"][data-size], [role="tab"][aria-selected="false"]):active:not(:disabled) { background: var(--press); transition-duration: 0ms; }
+[data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:active:not(:disabled) { opacity: .8; transition-duration: 0ms; }
 [data-sade-shell] :is(button, a)[data-variant="secondary"][data-size] { box-shadow: inset 0 0 0 1px var(--border-control); }
 /* Ana düğmenin mavi gölgesi yok. */
 [data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:not([data-slot="toggle-group-item"]) { --accent-border: transparent; }
@@ -181,6 +185,17 @@
 [data-sade-shell] :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="context-menu-item"], [data-slot="select-item"], .menuitem, .pick-opt, .fsel-row) { border-radius: 9px; }
 [data-sade-shell] :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], .modal-dialog) { border-radius: 20px; }
 [data-sade-shell] [role="menu"] a:not(.mi-danger) { color: var(--text); }
+
+/* ── hareket ── yalnız geçişi anlatır, 100-220 ms; azaltılmış harekette globals.css süreyi sıfırlar.
+   Kapanışın kare adı açılıştan FARKLI olmalı: Radix aynı adda öğeyi beklemeden söker.
+   Yeri ölçülen açılırlar (.ui-popover …) büyümez, yalnız belirir: ölçüm bozulmasın. */
+[data-sade-shell] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"]):not(.cp-anchored)[data-state="open"] { animation: ui-pop 130ms var(--ease-ui); }
+[data-sade-shell] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot$="-overlay"])[data-state="closed"] { animation: ui-out 100ms both; }
+[data-sade-shell] :is([data-slot$="-overlay"], .cp-anchored)[data-state="open"],
+[data-sade-shell] :is(.ui-popover, .dt-menu-pop, .cb-list, .pick-pop) { animation: fadeIn 100ms; }
+[data-sade-shell] :is(.drawer-panel, [data-slot="sheet-content"].right-0[data-state="open"]) { animation: slideInRight 220ms var(--ease-ui); }
+[data-sade-shell] [data-slot="sheet-content"].right-0[data-state="closed"] { animation: ui-slide-out 160ms var(--ease-ui) both; }
+[data-sade-shell] [data-slot="collapsible-content"][data-state="open"] { animation: ui-unfold 180ms var(--ease-ui); }
 
 /* ── trace başlığı ── çerçevesiz; işlem adı sayfanın başlığıdır */
 /* Sayfa başlığı her yoğunlukta 16px: globals.css'te olsa `[data-density="dense"] h1, h2` (13px) yenerdi. */

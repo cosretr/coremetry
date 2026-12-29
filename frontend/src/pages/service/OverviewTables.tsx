@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1356 R4
 import { rowClickHandlers, fmtMs, fmtPct } from '@/lib/utils';
@@ -27,16 +28,11 @@ import { errorTone } from '@/lib/format/tone';
 // useDataTable primitive (sortable + resizable). Operations comes from the
 // already-fetched service bundle; DB statements fetch once here.
 
-// v0.10.929 (K5) — sağlıklı dal nötr (b-gray); eşikler değişmedi, renk yalnız sapmaya.
-function errBadge(rate: number): string {
-  return `badge ${rate > 5 ? 'b-err' : rate > 1 ? 'b-warn' : 'b-gray'}`;
-}
-
 // ── Operations (compact) ────────────────────────────────────────────────
 const OP_COLS: DataTableColumn<OperationSummary>[] = [
   { id: 'name', label: 'Operation', sortValue: r => r.name, naturalDir: 'asc', width: 280 },
   { id: 'calls', label: 'Calls', sortValue: r => r.spanCount, numeric: true, width: 80 },
-  { id: 'err', label: 'Err %', sortValue: r => r.errorRate, numeric: true, width: 76 },
+  { id: 'err', label: 'Err %', sortValue: r => r.errorRate, numeric: true, width: 76, headPx: 88 },
   { id: 'p99', label: 'P99', sortValue: r => r.p99DurationMs, numeric: true, width: 80 },
   { id: 'trend', label: 'Trend', width: 96 },
 ];
@@ -111,7 +107,7 @@ export function OpsCard({ service, range, operations, state }: {
                   {...rowClickHandlers(opHref(r.name), () => navigate(opHref(r.name)))}>
                 <td><Link to={opHref(r.name)} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.name}>{r.name}</Link></td>
                 <td className="num">{r.spanCount >= 1000 ? `${(r.spanCount / 1000).toFixed(1)}K` : r.spanCount}</td>
-                <td className="num"><span className={errBadge(r.errorRate)}>{fmtPct(r.errorRate, 2)}</span></td>
+                <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 2)}</ErrRate></td>
                 <td className="num">{fmtMs(r.p99DurationMs)}</td>
                 <td><div style={{ width: 84, marginLeft: 'auto' }}><Sparkline values={settledSlots(r, r.sparkline ?? [])} width={84} height={22} /></div></td>
               </tr>

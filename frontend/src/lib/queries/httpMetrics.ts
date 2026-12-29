@@ -21,10 +21,14 @@ export interface HttpPromqlResult {
   data: Record<string, SpanMetricSeries[] | null | undefined>;
   pending: (id: string) => boolean;
   error: (id: string) => Error | null;
+  /** Gösterilen sonuç önceki sorgudan (yenisi yolda). */
+  stale: boolean;
 }
 
 export function useHttpPromql(
   items: readonly HttpPromqlItem[], win: { from: number; to: number }, enabled = true,
+  // Liste sayfası konuyu (servis) yerinde değiştirir: önceki servisin serisi yenisinin adıyla çizilmez.
+  subject = '',
 ): HttpPromqlResult {
   const results = useQueries({
     queries: items.map(q => ({
@@ -36,6 +40,9 @@ export function useHttpPromql(
       staleTime: 30_000,
       retry: false,
       enabled,
+      meta: { subject },
+      placeholderData: (prev: SpanMetricSeries[] | null | undefined, prevQ?: { meta?: Record<string, unknown> }) =>
+        (prevQ?.meta?.subject === subject ? prev : undefined),
     })),
   });
   const data: Record<string, SpanMetricSeries[] | null | undefined> = {};
@@ -45,6 +52,7 @@ export function useHttpPromql(
     data,
     pending: id => { const i = idx.get(id); return i === undefined ? false : !!results[i]?.isPending; },
     error: id => { const i = idx.get(id); return i === undefined ? null : ((results[i]?.error as Error | null) ?? null); },
+    stale: enabled && results.some(r => r.isPlaceholderData),
   };
 }
 
@@ -69,6 +77,7 @@ export function useRedFamily(service: string, env: string, cluster: string, toNs
     enabled: on,
     staleTime: 60_000,
     retry: false,
+    placeholderData: (prev, prevQ) => (prevQ?.queryKey[1] === service ? prev : undefined),
   });
   // v0.10.2434 — başarılı ama BOŞ cevap sonsuz "pending" değildir (Endpoints
   // kaynak varsayılanı çözümü bekler): hata gibi → HTTP varsayılanı, span kaynağı.

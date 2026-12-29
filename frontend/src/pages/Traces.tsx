@@ -17,6 +17,8 @@
 // Range is the SINGLE-source-of-truth via useUrlRange; timeRangeToNs(range)
 // only ever runs inside a useMemo([range]) (the v0.5.184 trap).
 
+import { useReturnSnapshot } from '@/lib/returnMemory';
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, Suspense, Fragment, lazy } from 'react';
 import { ownedParamSig, nextUrlRemountKey, type UrlKeyState } from '@/lib/urlRemountKey';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
@@ -524,7 +526,9 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   });
 
 
-  const [data, setData] = useState<TracesResponse | null | undefined>(undefined);
+  // Trace'ten geri dönünce son satırlar hemen durur, okuma arkada yenilenir.
+  const [back, keepForReturn] = useReturnSnapshot<{ data?: TracesResponse | null; agg?: AggregateRow[] | null }>('traces');
+  const [data, setData] = useState<TracesResponse | null | undefined>(back?.data);
   const { user: authUser } = useAuth();
   // v0.8.478 (perf dalga-3) — refetch'te ekran boşalmaz: önceki sonuç
   // solgunlaştırılarak ekranda kalır (keepPreviousData semantiği),
@@ -533,7 +537,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   const [refreshing, setRefreshing] = useState(false);
   const hasListRows = useEffectEvent(() => !!data?.traces?.length);
   const [aggRefreshing, setAggRefreshing] = useState(false);
-  const [agg, setAgg] = useState<AggregateRow[] | null | undefined>(undefined);
+  const [agg, setAgg] = useState<AggregateRow[] | null | undefined>(back?.agg);
+  useEffect(() => { keepForReturn({ data: data ?? undefined, agg: agg ?? undefined }); }, [data, agg, keepForReturn]);
   // v0.9.858 (UX denetimi K6) — aggregate sorgusunun hata metni. Liste
   // dalının listErr'ının kardeşi; ikisi de aynı Retry nonce'ını kullanır.
   const [aggErr, setAggErr] = useState<string | null>(null);
@@ -1206,14 +1211,6 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // çift-tık geri aynen kalır. dataExtent yardımcısı volumeSeries'te durur.
   const clearBrush = handleZoomReset;
 
-  // Hover-prefetch the trace spans (server-cached 5m) so the row click is a HIT.
-  const prefetched = useRef<Set<string>>(new Set());
-  const prefetchTrace = (id: string) => {
-    if (prefetched.current.has(id)) return;
-    prefetched.current.add(id);
-    api.trace(id).catch(() => {});
-  };
-
   const exportRangeNs = listRangeNs;
 
   // ── useDataTable: the shared sortable + resizable + j/k/Enter + "/" focus
@@ -1833,7 +1830,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
             sayı etiketleri eskisi gibi yalnız satır varken. */}
         {/* v0.10.1336 — data-tour="traces-table": rehberli tur adım 4 (ilk satır, yedek: tablo). */}
         {view === 'list' && (
-          <div data-tour="traces-table" className={(refreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')}
+          <div data-tour="traces-table" className={'soft-wait trl-busy' + (filterPending ? ' trl-stale' : '')}
             aria-busy={refreshing || data === undefined}>
             {(refreshing || data === undefined) && <TracesBusyChip lang={lang} />}
             {/* Filtre çubuğu FAZ 3 (B) — sonuç UYGULANMIŞ süzgeçlere göre; bekleyen değişiklik bandı. */}
@@ -1913,8 +1910,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                       // (= / ≠) TASLAĞA yazar, Ara ile uygulanır. Gruplu kipte yok.
                       const cf = grouped ? null : cellFilter(id, t, fdraft);
                       return (
-                        <td key={id} onMouseEnter={() => prefetchTrace(t.traceId)}
-                          className={(stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell') + (cf ? ' cellf-host' : '') + (id === 'spans' ? ' num' : '')}
+                        <td key={id} className={(stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell') + (cf ? ' cellf-host' : '') + (id === 'spans' ? ' num' : '')}
                           // v0.10.922 (sade palet adım 1) — hatalı satırın kırmızı zemin
                           // tonu SÖKÜLDÜ: aynı gerçeği STATUS'taki ERROR rozeti zaten
                           // söylüyor (bir gerçek = bir sinyal). Sabit hücrenin opak
@@ -2013,7 +2009,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         {/* Aggregate view. v0.10.967 — tablo HER durumda; yükleniyor / hata /
             boş (anahtar önerisi düğmesiyle) tablonun içinde (aggState). */}
         {view === 'aggregate' && (
-          <div className={(aggRefreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')} aria-busy={aggRefreshing || agg === undefined}>
+          <div className={'soft-wait trl-busy' + (filterPending ? ' trl-stale' : '')} aria-busy={aggRefreshing || agg === undefined}>
           {(aggRefreshing || agg === undefined) && <TracesBusyChip lang={lang} />}
           {filterPending && <div className="trl-stale-band" role="status">{tl('tracesP.stale', lang)}</div>}
           <AggregateTable agg={agg ?? []} groupBy={groupBy} dt={aggDt} state={aggState}
@@ -2127,9 +2123,6 @@ function AggregateTable({ agg, groupBy, dt, onDrill, state }: {
           <DataTableHead dt={dt} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...state} /> : dt.sortedRows.map(a => {
-              // v0.10.922 (sade palet adım 1) — K5: %0 hata sağlıklı hâl → nötr
-              // b-gray (eskiden yeşil b-ok); renk yalnız sapmada (warn/err).
-              const errCls = a.errorRate > 5 ? 'b-err' : a.errorRate > 0 ? 'b-warn' : 'b-gray';
               const drillable = a.withRawAvailable ?? a.traceCount;
               const missingRaw = a.traceCount - drillable;
               return (
@@ -2149,7 +2142,7 @@ function AggregateTable({ agg, groupBy, dt, onDrill, state }: {
                     )}
                   </td>
                   <td className="num" title={tl('tracesP.agg.perMinTip', lang)}>{fmtPerMin(a.perMin)}</td>
-                  <td className="num"><span className={`badge ${errCls}`}>{fmtPct(a.errorRate, 2)}</span></td>
+                  <td className="num"><ErrRate pct={a.errorRate}>{fmtPct(a.errorRate, 2)}</ErrRate></td>
                   <td className="num">{fmtMs(a.avgMs)}</td>
                   <td className="num">{fmtMs(a.p50Ms)}</td>
                   <td className="num">{fmtMs(a.p95Ms)}</td>

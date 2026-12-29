@@ -221,7 +221,10 @@ export function LogTable({
   exceptions = false,
   renderTrace,
   groupHeader,
+  busy = false,
 }: {
+  /** Yeni sorgunun yanıtı yolda; satırlar önceki sorgudan (soft-wait). */
+  busy?: boolean;
   // v0.10.1884 (Log Search Faz 3 dilim 3.5) — grup başlığı: satırdan ÖNCE
   // tam genişlik başlık satırı (null = yok). Yalnız /logs "Trace'e göre grupla".
   groupHeader?: (l: LogRow, prev: LogRow | undefined) => React.ReactNode | null;
@@ -395,7 +398,7 @@ export function LogTable({
     );
   };
   return (
-    <div className={display?.density === 'expanded' ? 'table-wrap lt-den-expanded' : 'table-wrap'}
+    <div className={display?.density === 'expanded' ? 'table-wrap soft-wait lt-den-expanded' : 'table-wrap soft-wait'} aria-busy={busy}
       data-density={display?.density === 'compact' ? 'compact' : undefined}>
       <table className={tableCls}>
         <DataTableColgroup dt={dt} />

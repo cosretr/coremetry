@@ -1,3 +1,4 @@
+import { useKept } from '@/lib/useKept';
 import { useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { fmtPct } from '@/lib/utils';
 import { api } from '@/lib/api';
@@ -172,7 +173,12 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   source?: 'logs' | 'anomaly';
 }) {
   const lang = useLang();
-  const [data, setData] = useState<Series[] | null | undefined>(undefined);
+  const bd: LogsBreakdown = breakdown ?? 'severity';
+  // Arama / pencere değişince eski grafik kalır; servis ya da kırılım değişince boşalır
+  // (A servisinin grafiği B'nin altında görünmez).
+  const { data, busy, begin } = useKept<Series[]>(JSON.stringify([source, bd, filter.service]));
+  // Seviye tabanı VERİYLE taşınır: eski alt kümeden yeni süzgeçle hata oranı hesaplanmaz.
+  const [dataFloor, setDataFloor] = useState(false);
   const [canceled, setCanceled] = useState(false);
   const onPhaseRef = useRef(onPhase); onPhaseRef.current = onPhase;
   const ctlRef = useRef<AbortController | null>(null);
@@ -183,7 +189,6 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   // fetch effect.
   const onSeriesRef = useRef(onSeries); onSeriesRef.current = onSeries;
   const themeTick = useThemeTick(); // v0.10.510 (D7) — kırılım renkleri paletten; tema değişince yeniden kur
-  const bd: LogsBreakdown = breakdown ?? 'severity';
 
   // v0.10.1834 — iptal: yalnız uçuştaki isteği keser (bitmiş grafik kalır).
   useEffect(() => {
@@ -194,15 +199,15 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   }, [cancelToken]);
 
   useEffect(() => {
-    setData(undefined);
     setCanceled(false);
     // v0.10.1477 — ebeveyn süzgeç kararını bekliyor ("Takımım" varsayılanı
     // çözülüyor): süzgeçsiz bir ES isteği atılıp hemen çöpe gitmesin.
     if (paused) return;
+    const run = begin();
     if (!range.from && !range.to && !filter.traceId) {
       // No bounded window AND no trace pin → don't blow the chart up on full
       // retention; the table below applies its own bound.
-      setData([]);
+      run.done([]);
       return;
     }
     let alive = true;
@@ -244,7 +249,8 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
         // bantları "servis" çizgisi olarak çizilirdi) ne çipleri (ERROR
         // tabanının alt-küme toplamları All sayımı olarak kalırdı) ezebilir.
         if (!alive) return;
-        setData(d ?? []);
+        setDataFloor(filter.severity > 0);
+        run.done(d ?? []);
         report?.({ state: 'done', timing: { ...parseServerTiming(header), clientMs: performance.now() - t0 } });
         // Seviye sözleşmesi (v0.9.358): servis kırılımında sessiz kal —
         // ebeveynin çip sayaçları o zaman kendi seviye sorgusuna döner.
@@ -257,14 +263,14 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
       })
       .catch(() => {
         if (!alive) return;
-        setData(null);
+        run.done(null);
         report?.({ state: ctl.signal.aborted ? 'canceled' : 'error' });
         // v0.9.1220 — hata da bir sonuçtur: fold modundaki ebeveyn sonsuz
         // '·' yerine rozet gösterebilsin (v0.9.215 sınıfı).
         if (bd === 'severity') onSeriesRef.current?.(null);
       });
-    return () => { alive = false; ctl.abort(); };
-  }, [range.from, range.to, range.fallbackFrom, range.fallbackTo, filter.service, filter.cluster, filter.env, filter.search, filter.pattern, filter.team, filter.scope, filter.severity, filter.traceId, filter.hasTrace, filter.lang, bd, paused, source]);
+    return () => { alive = false; run.cancel(); ctl.abort(); };
+  }, [range.from, range.to, range.fallbackFrom, range.fallbackTo, filter.service, filter.cluster, filter.env, filter.search, filter.pattern, filter.team, filter.scope, filter.severity, filter.traceId, filter.hasTrace, filter.lang, bd, paused, source, begin]);
 
   const { times, series, totals } = useMemo(
     // v0.9.1250 — seviye DIŞINDAKİ her eksen grup katlamasını kullanır
@@ -272,10 +278,10 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
     // bantlarına sokardı: cluster adları severityBandOf'tan geçip
     // OTHER'a yığılırdı).
     () => (bd === 'severity'
-      ? collapse(data ?? [], filter.severity > 0)
+      ? collapse(data ?? [], dataFloor)
       : collapseGroups(data ?? [], lang)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, filter.severity, bd, themeTick, lang]);
+    [data, dataFloor, bd, themeTick, lang]);
 
   if (data === undefined && !headerLeft) return <div style={{ height: 104, marginBottom: 10 }} />;
   // v0.9.1220 review — hata/boş durumda TAMAMEN kaybolmak, kırılım
@@ -302,7 +308,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   );
 
   return (
-    <div data-testid="logs-histogram" style={{
+    <div data-testid="logs-histogram" className="soft-wait" aria-busy={busy} style={{
       background: 'var(--bg1)', border: '1px solid var(--border)',
       borderRadius: 6, padding: 8, marginBottom: 10,
     }}>
@@ -324,7 +330,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
           {/* v0.9.287 — a severity floor narrows the denominator, so the
               rate isn't the error rate any more. Say that instead of
               printing a plausible wrong number (or nothing at all). */}
-          {bd === 'severity' && totals.ratePct === null && filter.severity > 0 && (
+          {bd === 'severity' && totals.ratePct === null && dataFloor && (
             <span title={t('logs.x.rateTitle', lang)}>
               {t('logs.x.sevNoRate', lang)}{' '}
             </span>

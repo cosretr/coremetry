@@ -63,36 +63,27 @@ const HINT = 'hata oranı eşiği: hücre rengi için lib/format/tone.ts errorTo
 // 50 / 33 dosya. Dilim 4 (v0.10.2488): 50 → 48 — Service.tsx serviceHeadDot
 // (>5 / >1, iki satır) kalktı. lib/health.ts healthToken (topoloji düğüm
 // tonu) eşiği pinli kalır (k5Residue: >5 / >1); errorTone'a geçişi dilim 5.
-const TOTAL = 43; // 2026-12-28 topoloji kutusu errorTone 44 → 43; v0.10.2695 (endpoint span şeridi errorTone) 45 → 44; v0.10.2671 (External dilim 4, errorTone) 46 → 45; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı) 47 → 46; 2026-12-19 tasarım turu E2 48 → 47
+const TOTAL = 27; // 2026-12-30 hata oranı hücresi tek yerde (coremetry/ErrRate) 42 → 27; 2026-12-28 topoloji kutusu errorTone 44 → 43; v0.10.2695 (endpoint span şeridi errorTone) 45 → 44; v0.10.2671 (External dilim 4, errorTone) 46 → 45; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı) 47 → 46; 2026-12-19 tasarım turu E2 48 → 47
 const CEIL: Record<string, number> = {
-  'components/DBQueriesPanel.tsx': 1,
-  'components/DependenciesTable.tsx': 2,
+  'components/DependenciesTable.tsx': 1,
   'components/ExternalPaths.tsx': 2,
   'components/RootCausePanel.tsx': 1,
   'components/ServiceMapNodeDrawer.tsx': 2,
   'components/TopologyFlowGraph.tsx': 2,
   'components/ai/ServiceReportCard.tsx': 1,
   'components/topology/FocusedNeighborhood.tsx': 2,
-  'components/traces/ShapesView.tsx': 1,
   'features/anomalies/ProblemDetail.tsx': 1,
-  'features/dependencies/CallerSection.tsx': 1,
-  'features/dependencies/DetailDrawer.tsx': 2,
+  'features/dependencies/DetailDrawer.tsx': 1,
   'lib/health.ts': 1,
-  'lib/serviceFilters.ts': 1,
   'pages/AIObservability.tsx': 1,
   'pages/AdminStats.tsx': 1,
-  'pages/Endpoints.tsx': 3,
-  'pages/MessagingTopic.tsx': 1,
+  'pages/Endpoints.tsx': 2,
   'pages/ServiceBacktrace.tsx': 2,
-  'pages/Traces.tsx': 1,
-  'pages/databases/detailSections.tsx': 2,
-  'pages/endpoints/detailSections.tsx': 2,
-  'pages/endpoints/opCallTreeCols.ts': 1,
+  'pages/databases/detailSections.tsx': 1,
   'pages/search/SearchDetailDrawer.tsx': 1,
   'pages/service/DetailsEndpointsSection.tsx': 1,
   'pages/service/DownstreamTargetsTable.tsx': 1,
-  'pages/service/OperationsTable.tsx': 3,
-  'pages/service/ServiceClusterBreakdown.tsx': 1,
+  'pages/service/OperationsTable.tsx': 1,
   'pages/service/ServicePodsTable.tsx': 1,
   'pages/service/TopEndpointsCard.tsx': 1,
 };

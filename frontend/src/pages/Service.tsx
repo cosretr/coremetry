@@ -654,7 +654,7 @@ function ServiceDetailInner() {
         )}
         {tab !== 'server' && <ServiceNoTracesNote loading={loading} bundleErr={bundleErr} info={info} operations={operations} endpoints={endpoints} />}
         {!loading && (
-          <div style={{ opacity: refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}
+          <div className="soft-wait"
             aria-busy={refreshing}>
             {/* v0.5.293 — Operator-reported: tabs go immediately
                 under the KPI / problems header so the

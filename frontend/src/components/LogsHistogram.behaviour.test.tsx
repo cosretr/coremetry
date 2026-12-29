@@ -140,4 +140,18 @@ describe('LogsHistogram davranış çivisi', () => {
     root = null;
     expect(second.aborted).toBe(true);
   });
+
+  it('servis değişince önceki servisin grafiği hemen düşer; arama değişince yerinde bekler', async () => {
+    await mount();
+    const show = (f: Partial<typeof FILTER>) =>
+      act(() => { root!.render(<LogsHistogram range={RANGE} filter={{ ...FILTER, ...f }} />); });
+    const chart = () => host!.querySelector('[data-testid="logs-histogram"]');
+    show({ search: 'timeout' });
+    expect(chart()?.getAttribute('aria-busy')).toBe('true');
+    await settle();
+    show({ search: 'timeout', service: 'payments-mobile' });
+    expect(chart()).toBeNull();
+    await settle();
+    expect(chart()).not.toBeNull();
+  });
 });

@@ -211,6 +211,10 @@ const MOBILE_BP = 640;
 // değişmiyor; yalnız o bantta ezliyoruz.
 const TABLET_BP = 1024;
 
+/** Menüdeki sayfanın ad anahtarı; menüde yoksa undefined. */
+export const navLabelKey = (path: string): string | undefined =>
+  NAV_GROUPS.flatMap(g => g.items).find(i => i.href === path)?.label;
+
 export function Sidebar() {
   const lang = useLang();
   const { pathname } = useLocation();
@@ -709,7 +713,9 @@ function NavGroupBlock({
         className="nav-group-header">
         <span>{t(titleKey)}</span>
       </DisclosureButton>
-      {isOpen && items.map(n => (
+      {/* Kapalı grup yerinde kalır ama erişilmez (inert); açılıp kapanma kısa bir yükseklik hareketidir. */}
+      <div className="nav-group-items" data-open={isOpen} inert={!isOpen}><div>
+      {items.map(n => (
         <Link key={n.href} to={navHref(n.href, search)}
           className={isActive(pathname, n.href) ? 'active' : ''}>
           <span className="icon"><n.icon size={16} strokeWidth={1.75} /></span>
@@ -720,6 +726,7 @@ function NavGroupBlock({
           )}
         </Link>
       ))}
+      </div></div>
     </div>
   );
 }

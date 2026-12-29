@@ -32,14 +32,16 @@ describe('/services sade palet (v0.10.922)', () => {
     expect(src).not.toMatch(/var\(--ok\)/);
   });
 
-  it('Err% sıfırda soluk metin, >0 warn/err metin rengi (rozet/dolgu yok)', () => {
+  it('Err% ortak ErrRate hücresinden (kendi eşiği yok)', () => {
     const fn = src.match(/function ErrRateValue[\s\S]*?\n}/)?.[0] ?? '';
-    expect(fn).toContain('if (!(pct > 0)) return <span className="cell-faint">');
-    // Denetim 2026-12-19 S11 (B13): ton errorTone'dan (≥5 err, ≥1 warn, altı nötr).
-    expect(fn).toContain('const tone = errorTone(pct);');
-    expect(fn).toContain('className={tone ? `cell-${tone}` : undefined}');
+    expect(fn).toContain('<ErrRate pct={pct}>{fmtPct(pct, 2)}</ErrRate>');
     expect(fn).not.toContain('badge');
     expect(src.match(/<ErrRateValue pct=\{/g)?.length).toBe(1);
+  });
+
+  it('liste toplamı tam sayı ("1.412 servis"), kısaltılmış değil', () => {
+    const page = readFileSync(resolve(__dirname, 'Services.tsx'), 'utf8');
+    expect(page).toContain("tf('services.pager.total', lang, { n: count(total, lang) })");
   });
 
   it('Apdex: iyi skor düz --text2, Fair/Poor warn/err metin rengi', () => {

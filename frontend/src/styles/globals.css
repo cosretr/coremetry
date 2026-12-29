@@ -874,6 +874,10 @@
 :root {
   --frame: var(--bg0);
   --frame-hover: var(--bg3);
+  /* Üzerine gelme ve basma tonu: beş temada metin renginden türer. */
+  --hover: color-mix(in srgb, var(--text) 6%, var(--bg1));
+  --press: color-mix(in srgb, var(--text) 13%, var(--bg1));
+  --ease-ui: cubic-bezier(.2, 0, 0, 1);
   --frame-text: var(--text);
   --frame-text2: var(--text2);
   --pill-border: var(--border-control);
@@ -955,6 +959,10 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; } /* v0.10.93
   white-space: nowrap;
 }
 #nav a:hover { background: var(--bg3); color: var(--text); text-decoration: none; }
+#nav a:active { background: color-mix(in srgb, var(--bg3) 88%, var(--text)); transition-duration: 0ms; }
+#nav .nav-group-items { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 180ms var(--ease-ui); }
+#nav .nav-group-items[data-open="false"] { grid-template-rows: 0fr; }
+#nav .nav-group-items > div { min-height: 0; overflow: hidden; }
 #nav a.active { background: color-mix(in srgb, var(--bg3) 95%, var(--text)); color: var(--text); font-weight: 600; }
 [data-theme="redhat"] #nav a.active, [data-theme="legacy"] #nav a.active { background: var(--accent-bg); color: var(--accent2); }
 [data-theme="redhat"] #nav, [data-theme="legacy"] #nav { margin-top: 12px; }
@@ -1800,7 +1808,7 @@ button.btn-chip-label:hover { background: transparent; color: var(--accent2); }
   border-bottom: 3px solid transparent;
   color: var(--text2);
   font-size: 12.5px;
-  font-weight: 400;
+  font-weight: 500;             /* ağırlık sabit: seçim değişince yan sekmeler kaymaz */
   padding: 9px 2px;
   margin-bottom: -1px;          /* overlap the strip's 1px line */
   cursor: pointer;
@@ -1812,8 +1820,17 @@ button.btn-chip-label:hover { background: transparent; color: var(--accent2); }
 }
 .tab-strip > button.active {
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
   border-bottom-color: var(--tab);
+}
+/* Alt çizgi seçili sekmeye kayar; anchor bilmeyen tarayıcıda yukarıdaki kenar kalır. */
+@supports (anchor-scope: --tab-on) {
+  .tab-strip { position: relative; anchor-scope: --tab-on; }
+  .tab-strip > button.active { anchor-name: --tab-on; border-bottom-color: transparent; }
+  .tab-strip:has(> button.active)::after {
+    content: ''; position: absolute; position-anchor: --tab-on; left: anchor(left); right: anchor(right); bottom: anchor(bottom);
+    height: 3px; background: var(--tab); pointer-events: none; transition: left 180ms var(--ease-ui), right 180ms var(--ease-ui);
+  }
 }
 .tab-strip > button:disabled {
   opacity: 0.45;
@@ -2183,9 +2200,10 @@ tbody tr:last-child { border-bottom: none; }
      [data-row-action]    rowClickHandlers, dt.rowProps (onOpen varken),
                           VirtualTable onRowClick, elle onClick'li satır
      :has(> td > .row-link) satır = gerçek bağlantı (Traces, Problems)
-   Tek hover tonu --bg2. Seçim/açık hâli yalnız `.row-selected`. */
+   Tek hover tonu --hover, basılı --press (:root). Seçim/açık hâli yalnız `.row-selected`. */
 tbody tr[role="button"], tbody tr[data-row-action], tbody tr:has(> td > .row-link) { cursor: pointer; }
-tbody tr[role="button"]:hover, tbody tr[data-row-action]:hover, tbody tr:has(> td > .row-link):hover { background: var(--bg2); }
+tbody tr[role="button"]:hover, tbody tr[data-row-action]:hover, tbody tr:has(> td > .row-link):hover { background: var(--row-tone, var(--hover)); }
+tbody tr:is([role="button"], [data-row-action], :has(> td > .row-link)):active:not(:has(button:active, input:active)) { --row-tone: var(--press); }
 /* Aggregate "All" row at the top of a list table — sticky-bordered + slight tint
    so the totals are visually distinct from per-row entries. */
 tbody tr.agg-row { background: var(--bg2); border-bottom: 2px solid var(--border); }
@@ -2365,7 +2383,7 @@ th.sticky-right, td.sticky-right {
   box-shadow: -6px 0 8px -8px rgba(0, 0, 0, .5);
 }
 /* v0.10.933 (T2) — sabit hücre hover'ı yalnız tıklanabilir satırda (satırın ikizi). */
-tbody tr[role="button"]:hover td.sticky-right, tbody tr[data-row-action]:hover td.sticky-right, tbody tr:has(> td > .row-link):hover td.sticky-right { background: var(--bg2); }
+tbody tr[role="button"]:hover td.sticky-right, tbody tr[data-row-action]:hover td.sticky-right, tbody tr:has(> td > .row-link):hover td.sticky-right { background: var(--row-tone, var(--hover)); }
 /* v0.9.1256 — SOL sabit kimlik kolonları (operatör: /endpoints geniş
    tabloda kaydırınca service/path kayboluyordu). left ofseti INLINE
    gelir (stickyLeftOffsets — resize'lı genişliklerle kümülatif);
@@ -2375,7 +2393,7 @@ th.sticky-left, td.sticky-left {
   background: var(--bg1);
   box-shadow: 6px 0 8px -8px rgba(0, 0, 0, .5);
 }
-tbody tr[role="button"]:hover td.sticky-left, tbody tr[data-row-action]:hover td.sticky-left, tbody tr:has(> td > .row-link):hover td.sticky-left { background: var(--bg2); }
+tbody tr[role="button"]:hover td.sticky-left, tbody tr[data-row-action]:hover td.sticky-left, tbody tr:has(> td > .row-link):hover td.sticky-left { background: var(--row-tone, var(--hover)); }
 /* v0.10.933 (tablo standardı T2) — seçili satırın sabit hücresi satırın
    KENDİ tonu (--accent-bg). Eskiden %10 accent karışımıydı: geniş seçili
    satır iki ayrı renk gösteriyordu. `!important` `.row-selected`in kendi
@@ -2512,7 +2530,7 @@ td.col-actions, th.col-actions { text-align: right; }
   display: inline-block; max-width: calc(100% - var(--mid-tail-w, 8ch)); vertical-align: bottom;
   overflow: hidden; text-overflow: ellipsis; white-space: pre;
 }
-:is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head + span { min-width: 0; }
+:is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head + span { min-width: 0; flex: none; }
 :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text > .mid-ellipsis__head { max-width: none; flex: 0 1 auto; }
 :is([data-lp-zone="card"], [data-lp-zone="cards"]) .svc-name__text { display: inline-flex; }
 .svc-lang { display: inline-flex; align-items: center; gap: 5px; }
@@ -3215,13 +3233,13 @@ canvas { max-width: 100%; }
 .empty.empty-compact .empty-action { margin-top: var(--sp-5); }
 
 /* Spinner */
-.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite, wait-in 150ms 200ms both; }
 /* `.spinner.sm` (v0.9.884) — Button's loading indicator. The 14px base
    is taller than an `sm` button's 11px line box, so reusing it made the
    button GROW mid-request (layout jump right when the operator is
    waiting). `currentColor` keeps it legible on solid primary/danger
    fills, where `--accent` on `--accent` would be invisible. */
-.spinner.sm { width: 10px; height: 10px; border-width: 1.5px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
+.spinner.sm { animation: spin .7s linear infinite; width: 10px; height: 10px; border-width: 1.5px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Logs filtered to a trace/span (banner above the table) */
@@ -3369,7 +3387,7 @@ tr.wf-evidence > td:first-child { border-left: 3px dashed var(--accent2); }
     var(--bg2) 100%
   );
   background-size: 200% 100%;
-  animation: skeleton-shimmer 1.4s linear infinite;
+  animation: skeleton-shimmer 1.4s linear infinite, wait-in 150ms 200ms both;
 }
 @keyframes skeleton-shimmer {
   0%   { background-position: 200% 0; }
@@ -4106,6 +4124,10 @@ button.cosre-cap__row > .row { align-items: flex-start; min-width: 0; }
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+@keyframes ui-pop { from { opacity: 0; scale: .97; } }
+@keyframes ui-out { to { opacity: 0; } }
+@keyframes ui-slide-out { to { transform: translateX(100%); } }
+@keyframes ui-unfold { from { height: 0; opacity: 0; overflow: hidden; } to { height: var(--radix-collapsible-content-height, auto); overflow: hidden; } }
 @keyframes slideInRight {
   from { transform: translateX(100%); }
   to   { transform: translateX(0); }
@@ -5202,12 +5224,25 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .trl-require-l { color: var(--text2); font-weight: 600; }
 .trl-push { margin-left: auto; }
 .row.trl-flatten-row { align-items: center; justify-content: flex-end; margin-bottom: -4px; }
-.trl-busy > * { transition: opacity 120ms; }
-.trl-busy.is-busy > :not(.trl-loading-anchor) { opacity: 0.55; }
+/* Tek bekleme dili: eski veri yerinde kalır. aria-busy iken 200 ms sonra üstte 2px çizgi,
+   400 ms sonra içerik 0.8. Gecikme CSS'te: hızlı yanıtta hiçbir şey çizilmez. */
+.soft-wait { position: relative; }
+.soft-wait > *, [data-lp-slot="resultInfo"] { transition: opacity 150ms cubic-bezier(.2, 0, 0, 1); }
+.soft-wait[aria-busy="true"] > *,
+[data-lp-zone]:has(.soft-wait[aria-busy="true"]) [data-lp-slot="resultInfo"] { opacity: .8; transition-delay: 400ms; }
+.soft-wait[aria-busy="true"]::before {
+  content: ""; position: absolute; z-index: 4; top: 0; left: 0; right: 0; height: 2px; pointer-events: none;
+  background: linear-gradient(var(--focus), var(--focus)) no-repeat -50% 0 / 32% 100%;
+  animation: wait-in 150ms 200ms both, wait-run 1.15s 200ms cubic-bezier(.4, 0, .4, 1) infinite;
+}
+.wait-late { animation: wait-in 150ms 200ms both; }
+@keyframes wait-in { from { opacity: 0; } }
+@keyframes wait-run { to { background-position: 150% 0; } }
+@media (prefers-reduced-motion: reduce) { .soft-wait[aria-busy="true"]::before { background-size: 100% 100%; background-position: 0 0; animation: wait-in 150ms 200ms both; } }
 /* Sorgu sürerken gösterge (TracesBusyChip): sıfır yükseklikli yapışık çapa,
    çip tablonun üstünde ve kaydırılsa da görünür alanda; soldurma çipe işlemez. */
 .trl-loading-anchor { position: sticky; top: 72px; z-index: 6; height: 0; display: flex; justify-content: center; pointer-events: none; }
-.trl-busy.is-busy > .trl-loading-anchor, .trl-busy.trl-stale > .trl-loading-anchor { opacity: 1; }
+.trl-busy[aria-busy="true"] > .trl-loading-anchor, .trl-busy.trl-stale > .trl-loading-anchor { opacity: 1; }
 .trl-loading { position: absolute; top: 56px; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; font-size: 13px; font-weight: 600; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-pop); white-space: nowrap; }
 .trl-loading-secs { color: var(--text3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .trl-loading-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
@@ -6490,7 +6525,6 @@ code.cm-hl-kv .cm-hl-k { color: var(--text2); font-weight: 400; }
 }
 .srch-open:hover { color: var(--accent2); background: var(--bg2); }
 .srch-mark { background: color-mix(in srgb, var(--warn) 28%, transparent); color: inherit; border-radius: var(--radius-xs); }
-.drawer-panel:has(> .srch-drawer) { animation: slideInRight 160ms ease-out; }
 .srch-drawer { display: flex; flex-direction: column; gap: var(--sp-6); }
 .srch-dh { display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; }
 .srch-dh-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }

@@ -7,18 +7,28 @@
 // Satır seçimi `item.run()`; `href` yalnız bilgi (gezinmeyi çağıran yapar).
 // Inline stil yok; irtifa `z-[var(--z-modal)]` (çekmece panelinin üstü,
 // zLayers.test) — perde aynı rungu .cp-dialog kardeş kuralından alır (tokens.css, utilities katmanı).
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '../overlay/Dialog';
 import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut,
 } from '@/components/shadcn/command';
+import { useT } from '@/lib/i18n';
 import { CM_STRINGS } from '../strings';
+import { useSearchAnchor } from './anchor';
 import type { CommandPaletteProps } from './CommandPalette';
 
 export const CP_DIALOG_CLASS =
   'cp-dialog z-[var(--z-modal)] top-[12vh] translate-y-0 w-[min(640px,92vw)] max-w-none sm:max-w-none gap-0 overflow-hidden p-0';
 
+/** Arama kutusunun yerinde: ortalama ve kaydırma yok; yer `style`dan gelir. */
+export const CP_ANCHORED_CLASS =
+  'cp-dialog cp-anchored z-[var(--z-modal)] translate-x-0 translate-y-0 max-w-none sm:max-w-none gap-0 overflow-hidden p-0';
+
 export function CommandPaletteView({ open, onOpenChange, groups, query, loading, empty }: CommandPaletteProps) {
+  const t = useT();
+  const anchorStyle = useSearchAnchor(open);
+  // Perdesiz (modal olmayan) diyalogda Radix odağı geri vermez: açan öğeyi biz saklarız.
+  const opener = useRef<HTMLElement | null>(null);
   const visible = groups.filter(g => g.items.length > 0);
   // Seçim = cmdk değeri, burada denetimli: liste değişince (sunucu sonuçları
   // geldi, sorgu değişti, kip değişti) imleç İLK satıra döner — eski paletin
@@ -33,8 +43,16 @@ export function CommandPaletteView({ open, onOpenChange, groups, query, loading,
     setValue(ids[0] ?? '');
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className={CP_DIALOG_CLASS} aria-describedby={undefined}>
+    <Dialog open={open} onOpenChange={onOpenChange} modal={!anchorStyle}>
+      <DialogContent showCloseButton={false} aria-describedby={undefined}
+        className={anchorStyle ? CP_ANCHORED_CLASS : CP_DIALOG_CLASS} style={anchorStyle ?? undefined}
+        onOpenAutoFocus={() => { opener.current = document.activeElement as HTMLElement | null; }}
+        onCloseAutoFocus={e => {
+          if (!anchorStyle) return;
+          e.preventDefault();
+          // Dışarıda başka bir öğeye tıklandıysa odak orada kalır.
+          if (document.activeElement === document.body) opener.current?.focus({ preventScroll: true });
+        }}>
         <DialogTitle className="sr-only">{CM_STRINGS.commandPaletteTitle}</DialogTitle>
         <Command shouldFilter={false} loop label={CM_STRINGS.commandPaletteTitle} value={value} onValueChange={setValue}
           className="rounded-none bg-[var(--bg)] text-[var(--text)]">
@@ -57,6 +75,9 @@ export function CommandPaletteView({ open, onOpenChange, groups, query, loading,
               </CommandGroup>
             ))}
           </CommandList>
+          <div aria-hidden="true" className="flex gap-4 border-t px-3 py-1.5 text-xs text-(--text3) max-sm:hidden">
+            <span>↑↓ {t('palette.keys.move')}</span><span>Enter {t('palette.keys.open')}</span><span>Esc {t('palette.keys.close')}</span>
+          </div>
         </Command>
       </DialogContent>
     </Dialog>

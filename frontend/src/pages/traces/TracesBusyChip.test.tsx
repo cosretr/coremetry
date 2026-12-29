@@ -44,7 +44,7 @@ describe('TracesBusyChip', () => {
     expect(chip?.getAttribute('role')).toBe('status');
     expect(chip?.textContent).toContain('aranıyor');
     expect(chip?.textContent).not.toContain('%');
-    expect(container.querySelector('.trl-loading-secs')).toBeNull();
+    expect(container.querySelector('.trl-loading-secs')?.textContent).toBe('2 sn');
   });
 
   it('uzun beklemede geçen saniyeyi yazar', () => {

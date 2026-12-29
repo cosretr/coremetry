@@ -1,3 +1,4 @@
+import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Badge, Card, PanelTitle } from '@/components/ui';
@@ -14,7 +15,7 @@ import type { EndpointRef } from './endpointParam';
 import { OPCARD_ANCHOR } from './links';
 import { OperationCardCodeSection } from './OperationCardCodeSection';
 import {
-  opCallTreeCols, targetLabel, kindGlyph, errBadgeClass, indentPx, windowEdgesLine,
+  opCallTreeCols, targetLabel, kindGlyph, indentPx, windowEdgesLine,
 } from './opCallTreeCols';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { BusinessCode } from '@/components/coremetry/BusinessCode';
@@ -133,7 +134,7 @@ export function OperationCardSection({ refObj, entry, from, to, env, cluster, me
                   <td>{r.protocol || '—'}</td>
                   <td className="num">{fmtNum(r.calls)}</td>
                   <td className="num">
-                    <span className={`badge ${errBadgeClass(r.errPct)}`}>{fmtPct(r.errPct, 1)}</span>
+                    <ErrRate pct={r.errPct}>{fmtPct(r.errPct, 1)}</ErrRate>
                   </td>
                   <td className="num">{fmtMs(r.p95Ms)}</td>
                   <td>
