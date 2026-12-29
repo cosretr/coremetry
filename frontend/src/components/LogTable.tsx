@@ -384,7 +384,7 @@ export function LogTable({
     const badge = timeDefault ? (sort.timeAsc ? '↑' : '↓') : logsSortBadge(sort.keys, c.id);
     const aria = timeDefault
       ? tf('logs.x.sortAria', lang, { label: c.label, dir: t(sort.timeAsc ? 'logs.x.sortOld' : 'logs.x.sortNew', lang) })
-      : logsSortAriaLabel(sort.keys, c.id, c.label);
+      : logsSortAriaLabel(sort.keys, c.id, c.label, lang);
     return (
       <Button variant="ghost" size="xs" className="lt-sort" aria-label={aria} title={aria} data-col={c.id}
         data-sorted={badge ? 'true' : undefined}

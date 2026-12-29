@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { buildPanels, buildGhostSeries, IDLE_HINT, type PanelInputs } from './PanelStack';
+import { describe, expect, it, vi } from 'vitest';
+import { buildPanels, buildGhostSeries, IDLE_HINT_KEY, type PanelInputs } from './PanelStack';
+import { t } from '@/lib/i18n';
 import { blankQuery, defaultBuilderState, seriesGroupLabel, type BuilderState } from './model';
 import type { SpanMetricSeries } from '@/lib/types';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.9.804 regression — buildPanels had exactly ONE branch for "no data":
 //
@@ -51,13 +54,13 @@ describe('buildPanels — dört durum', () => {
       name: 'from=0 (paramsız /explore) → idle, spinner DEĞİL',
       inputs: { byLetter: {}, from: 0 },
       wantState: 'idle',
-      wantEmptyReason: IDLE_HINT,
+      wantEmptyReason: t(IDLE_HINT_KEY, 'tr'),
     },
     {
       name: 'from=0 + elde veri olsa bile idle (hiç sorulmadı)',
       inputs: { byLetter: { A: [series('x')] }, from: 0 },
       wantState: 'idle',
-      wantEmptyReason: IDLE_HINT,
+      wantEmptyReason: t(IDLE_HINT_KEY, 'tr'),
     },
     {
       name: 'aktif + data undefined → loading',

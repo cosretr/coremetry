@@ -116,7 +116,7 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
         <>
           {p.scope && (
             <span className={CHIP} data-testid="logs-scope-chip"
-              title={p.scope.team ? `users.team (${p.scope.team}) → katalogda sahip olunan servisler` : 'katalogda sahip olunan servisler'}>
+              title={p.scope.team ? tf('ui.g.usersTeamServicesOwnedIn', lang, { a: p.scope.team }) : tl('ui.g.servicesOwnedInTheCatalog', lang)}>
               {p.scope.mode === 'mine' ? (
                 <>
                   <span>{tf('logs.x.scopeMineN', lang, { n: p.scope.count })}</span>

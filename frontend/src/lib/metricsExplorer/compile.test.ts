@@ -1,10 +1,12 @@
 // v0.10.1862 — builder satırı → MetricsQL (Faz 2 dilim 2.2).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   unsubstitutePos, compileMxQuery, compileMxFormula, selectorText, substituteIntervals, rateWindowSec, legendFor, labelsOf,
   hasIntervalVars, quoteProm,
 } from './compile';
 import { blankMxQuery, type MxQuery } from './model';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const q = (p: Partial<MxQuery>): MxQuery => ({ ...blankMxQuery('A'), ...p });
 const M = 'http_server_request_duration_seconds_count';

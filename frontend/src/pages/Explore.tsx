@@ -1268,7 +1268,7 @@ name ~ checkout`}
           <>
             <div className="xp-view">
               <VizRail value={builder.viz} onChange={chooseViz}
-                disabled={vizDisabledFor(builder.queries.map(queryUnit))} />
+                disabled={vizDisabledFor(builder.queries.map(queryUnit), lang)} />
               <Button variant="secondary" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(o => !o)}>
                 {tn('exploreP.settings')}{changed > 0 && ` (${changed})`} ▾
               </Button>

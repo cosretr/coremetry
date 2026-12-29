@@ -54,7 +54,7 @@ describe('RecentQueries', () => {
     // İki sütun: ad + zaman, .menuitem-label içinde.
     const label = items[0].querySelector('.menuitem-label')!;
     expect(label.textContent).toContain('spans · count by service');
-    expect(label.textContent).toContain('önce');
+    expect(label.textContent).toContain('ago');
   });
 
   it('tık geri yükler ve kapanır; geri yüklenemeyen kayıt disabled + açıklamalı title', () => {

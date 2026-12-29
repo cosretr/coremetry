@@ -82,13 +82,13 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
       footer={done ? (
         // v0.9.1006 (M4/O6) — bir KAPATMA sayfanın en davetkâr öğesi
         // olmamalı; iş zaten bitti, burada birincil bir eylem yok.
-        <Button variant="secondary" onClick={onClose}>Kapat</Button>
+        <Button variant="secondary" onClick={onClose}>{t('ui.g.cm.close', lang)}</Button>
       ) : (
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>{t('ui.t.cancel', lang)}</Button>
           <Button variant="primary" onClick={() => { void pin(); }} loading={busy}
             disabled={busy || panels.length === 0 || (target === 'new' && !newName.trim())}>
-            {origin ? tr('dash.addFromChat.submit') : 'Pinle'}
+            {origin ? tr('dash.addFromChat.submit') : t('ui.g.pin', lang)}
           </Button>
         </>
       )}>
@@ -122,9 +122,9 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
             </div>
           )}
           {listQ.isLoading ? <Spinner /> : (
-            <SelectField label="Hedef dashboard" value={target}
+            <SelectField label={t('ui.g.targetDashboard', lang)} value={target}
               onChange={e => setTarget(e.target.value)}>
-              <option value="new">+ Yeni dashboard…</option>
+              <option value="new">{t('ui.g.newDashboard', lang)}</option>
               {dashboards.map(d => (
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}

@@ -2,11 +2,13 @@
 // "Builder'a çevir" (Faz 2 dilim 2.4). Kabul: builder → kod HER ZAMAN
 // (derleyici çıktısı ayrıştırıcıdan kayıpsız döner), kod → builder YALNIZ
 // builder biçiminde (diğerleri nedenle reddedilir).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { lex, completionContext, formatMql, lineColOf } from './lex';
 import { parseBuilderForm } from './parse';
 import { compileMxQuery } from './compile';
 import { blankMxQuery, type MxQuery } from './model';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const M = 'http_server_request_duration_seconds_count';
 

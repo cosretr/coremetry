@@ -1,10 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   blankQuery, exemplarDescriptor, pinnedService, pinnedOperation, operationOf, withOperation, durationOf, withDuration, effectiveFilterGroup, narrowGroup, querySignature, serviceContext, serviceOfFilters,
   seriesGroupLabel, dimensionLabels, queryDesc, queryUnit, compareOffsetNs, compareLabel,
   duplicateQueryAt, MAX_QUERIES,
   type BuilderQuery, type ExploreCompare, vizDisabledFor } from './model';
 import type { FilterExpr, FilterGroup } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // explore-v2 Phase-3 — pins the exemplar-eligibility gate and the SLO/deploy
 // service-pin extraction. exemplarDescriptor mirrors the backend planner

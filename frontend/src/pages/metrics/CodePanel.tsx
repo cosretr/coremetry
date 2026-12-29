@@ -63,7 +63,7 @@ export function CodePanel({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">{languageBadge(caps, src)}</Badge>
+        <Badge variant="secondary">{languageBadge(caps, src, lang)}</Badge>
         {scopeChip}
         <span className="flex-1" />
         <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">

@@ -21,6 +21,7 @@ import { decidePinClick, decidePinGesture, applyPinStyle, clearPinStyle } from '
 import { toggleSeriesVisibility, isolateSeriesVisibility } from '@/lib/chart/legendVisibility';
 import { drawThresholds, drawTimeRegions, type ChartTimeRegion } from '@/lib/chart/overlays';
 import type { ChartAnnotation } from '@/lib/types';
+import { currentLang, t, tf, useLang } from '@/lib/i18n';
 import { thinExemplars, peakThreshold } from './exemplarThin';
 
 // TimeSeriesPanel (v0.8 Phase 1A — Grafana-grade) — the single chart primitive
@@ -829,7 +830,7 @@ export function TimeSeriesPanel({
                 exemplarRow =
                   `<div style="display:flex;gap:8px;align-items:center;line-height:1.5;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid var(--divider)">` +
                     `<span style="color:${c}">◆</span>` +
-                    `<span style="flex:1">${escapeHTML(near.kind)} trace ${escapeHTML(near.traceId.slice(0, 8))}… · tıkla→aç</span>` +
+                    `<span style="flex:1">${escapeHTML(near.kind)} trace ${escapeHTML(near.traceId.slice(0, 8))}… · ${escapeHTML(t('ui.g.clickOpen', currentLang()))}</span>` +
                   `</div>`;
               }
             }
@@ -1128,6 +1129,7 @@ function TimeSeriesLegend({ rows, isVisible, onToggle }: {
   isVisible: (dataIdx0: number) => boolean;
   onToggle: (dataIdx0: number, additive: boolean) => void;
 }) {
+  const lang = useLang();
   const [collapsed, setCollapsed] = useState(true);
   return (
     <div style={{ marginTop: 8 }}>
@@ -1151,7 +1153,7 @@ function TimeSeriesLegend({ rows, isVisible, onToggle }: {
             return (
               <span key={r.label + i}
                 onClick={e => onToggle(i, e.ctrlKey || e.metaKey)}
-                title={`${r.label} · son ${fmtSmart(r.last, r.unit)} · tıkla=izole, Ctrl/Cmd-tıkla=aç/kapa`}
+                title={tf('ui.g.lastClickIsolateCtrlCmd', lang, { a: r.label, b: fmtSmart(r.last, r.unit) })}
                 style={{
                   cursor: 'pointer', opacity: on ? 1 : 0.4, userSelect: 'none',
                   whiteSpace: 'nowrap', maxWidth: 240, overflow: 'hidden',

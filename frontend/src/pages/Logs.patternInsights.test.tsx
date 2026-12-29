@@ -19,6 +19,8 @@ import { encodeFiltersParam } from '@/lib/logFilters';
 // sızan mount ile ardışık düşüş. Toplama aşamasının süre tavanı yok.
 import Logs from './Logs';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 const m = vi.hoisted(() => ({
   logsCalls: [] as Record<string, unknown>[],
   tsCalls: [] as Record<string, unknown>[],

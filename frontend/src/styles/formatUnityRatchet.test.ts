@@ -186,7 +186,6 @@ const CEIL_RAW: Record<string, number> = {
   'components/TraceWaterfall.tsx': 6,
   'components/TrendDelta.tsx': 1,
   'components/TrendSpark.tsx': 2,
-  'components/ui/PickerPopover.tsx': 1,
   'features/anomalies/alertMetricSeries.ts': 2,
   'features/anomalies/anomalyDetailParts.tsx': 1,
   'features/anomalies/detailSummary.ts': 1,

@@ -43,7 +43,7 @@ describe('HealthcheckResultView', () => {
     const heads = [...host.querySelectorAll('th')].map(th => th.textContent);
     expect(heads).toEqual(['Check', 'Status', 'What was seen', 'Where to look']);
     const states = [...host.querySelectorAll('tbody tr')].map(tr => tr.children[1]);
-    expect(states.map(s => s.textContent)).toEqual(['Sağlıklı', 'Sorunlu', 'Ölçülemedi']);
+    expect(states.map(s => s.textContent)).toEqual(['Healthy', 'Failing', 'Not measured']);
     expect(states[0].className).not.toMatch(/--err|--warn|--text3/);
     expect(states[1].className).toMatch(/--err/);
     expect(states[2].className).toMatch(/--text3/);
@@ -79,7 +79,7 @@ describe('HealthcheckResultView', () => {
   it('durum sınıfları: yalnız sapma renkli', () => {
     expect(hcStateClass('ok')).toBe('');
     expect(hcStateClass('warn')).toMatch(/--warn/);
-    expect(HC_STATE_LABEL.unknown).toBe('Ölçülemedi');
+    expect(HC_STATE_LABEL.unknown).toBe('Not measured');
   });
 });
 

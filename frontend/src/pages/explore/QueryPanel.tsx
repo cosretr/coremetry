@@ -6,7 +6,7 @@ import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/Button';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { publishCursor } from '@/lib/chart/cursorBus';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 import type { PanelData } from './PanelStack';
 import type { ChartTimeRegion, ChartThreshold } from '@/lib/chart/overlays';
 import { metricPanelMenuAction } from '@/components/ai/metricPanelAsk'; // v0.10.1435
@@ -103,7 +103,7 @@ export const QueryPanel = memo(function QueryPanel({
         <span style={{ flex: 1 }} />
         {panel.state === 'ready' && (
           <span style={{ color: 'var(--text3)', flexShrink: 0 }}>
-            {panel.series.filter(s => !s.others).length} seri{panel.more > 0 ? ` · +${panel.more} daha (alan bazlı kırpıldı)` : ''}
+            {tf('mx.x.nSeries', lang, { n: panel.series.filter(s => !s.others).length })}{panel.more > 0 ? tf('ui.g.moreCutByArea', lang, { n: panel.more }) : ''}
             {panel.rowsCapped && (
               <span style={{ color: 'var(--warn)' }}
                 title={t('ui.t.queryHit50kRow2', lang)}>
@@ -147,7 +147,7 @@ export const QueryPanel = memo(function QueryPanel({
           color: 'var(--err)', fontSize: 12, textAlign: 'center', padding: '0 16px',
         }}>
           <span style={{ fontSize: 18 }}>⚠</span>
-          <span>Sorgu {panel.letter} hata verdi</span>
+          <span>{tf('ui.g.queryFailed', lang, { q: panel.letter })}</span>
           <span style={{ color: 'var(--text2)', wordBreak: 'break-word' }}>
             {panel.errorMessage}
           </span>

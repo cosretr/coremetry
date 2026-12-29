@@ -1,8 +1,10 @@
 // v0.10.519 — kural bazında ekip bildirimi: saf yardımcılar + kaynak pinleri.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { addNotifyTeam, removeNotifyTeam, notifySummary, notifyTeamOptions, NOTIFY_MAX_TEAMS } from './notifyTeams';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('notifyTeams', () => {
   it('ekle: kırpar, harfsiz kopyayı ve boşu yok sayar, varsayılan kip add', () => {

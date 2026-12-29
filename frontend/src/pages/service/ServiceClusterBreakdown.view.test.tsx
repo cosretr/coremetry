@@ -80,19 +80,19 @@ afterEach(() => {
 describe('ServiceClusterBreakdown — sade görünüm (S3)', () => {
   it('varsayılan 5 kolon', async () => {
     const el = await mount();
-    expect(heads(el)).toEqual(['Cluster', 'Çağrı', 'Hata', 'p99', 'Pod']);
+    expect(heads(el)).toEqual(['Cluster', 'Calls', 'Errors', 'p99', 'Pod']);
     expect(el.querySelector('tbody tr')!.children.length).toBe(5);
   });
 
   it('Thanos kaynağı yokken Pod kolonu yok (4 kolon)', async () => {
     m.thanos = [];
-    expect(heads(await mount())).toEqual(['Cluster', 'Çağrı', 'Hata', 'p99']);
+    expect(heads(await mount())).toEqual(['Cluster', 'Calls', 'Errors', 'p99']);
   });
 
   it('"Tüm kolonlar" dokuz kolonu getirir ve tercihi saklar', async () => {
     const el = await mount();
     await act(async () => { button(el, 'Tüm kolonlar')!.click(); });
-    expect(heads(el)).toEqual(['Cluster', 'Çağrı', 'Trend', 'Hata', 'Ort.', 'p50', 'p95', 'p99', 'Pod']);
+    expect(heads(el)).toEqual(['Cluster', 'Calls', 'Trend', 'Errors', 'Avg', 'p50', 'p95', 'p99', 'Pod']);
     expect(el.querySelector('tbody tr')!.children.length).toBe(9);
     expect(store.get('svc.clusters.allcols')).toBe('1');
     act(() => { root?.unmount(); });

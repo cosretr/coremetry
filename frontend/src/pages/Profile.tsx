@@ -133,7 +133,7 @@ function ProfileDetailInner() {
   const pickerState: Omit<DataTableStateProps<ProfileRow>, 'dt'> =
     recentProfiles === undefined ? { kind: 'loading' }
     : recentProfiles === null ? { kind: 'error' }
-    : { kind: 'empty', message: 'Son 24 saatte bu servis için karşılaştırılacak başka profil yok' };
+    : { kind: 'empty', message: tn('ui.g.noOtherProfileToCompare') };
 
   function setBaseline(profileId: string) {
     const next = new URLSearchParams(searchParams);

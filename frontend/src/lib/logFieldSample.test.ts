@@ -1,6 +1,8 @@
 // logFieldSample — v0.10.1852 (Log Search Faz 2 dilim 2.1).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { fieldStatsEst, fieldSampleLabel, FIELD_SAMPLE_TARGET } from './logFieldSample';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('fieldStatsEst', () => {
   it('eşiğin altında / bilinmiyorsa gönderilmez (istek bugünkü gibi)', () => {

@@ -153,7 +153,7 @@ describe('/logs varsayılan kapsam scope=mine (v0.10.1855)', () => {
     const note = q('[data-testid="logs-scope-fallback"]');
     expect(note).not.toBeNull();
     expect(note!.textContent).toContain('Searching all services');
-    expect(note!.textContent).toContain('takım tanımlı değil');
+    expect(note!.textContent).toContain('no team is set on your account');
   });
 
   it('CH log yolu (available:false) ve uç hatası: sayfa bugünkü gibi', async () => {
@@ -194,8 +194,8 @@ describe('/logs varsayılan kapsam scope=mine (v0.10.1855)', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 250)); });
     const text = document.body.textContent ?? '';
     expect(text).toContain('orders-api');
-    expect(text).toContain('sağlıklı · %0,2 hata');
-    expect(text).toContain('bozulmuş · %3,1 hata');
+    expect(text).toContain('healthy · 0.2% errors');
+    expect(text).toContain('degraded · 3.1% errors');
     expect(m.scopeCalls).toBe(1);
   });
 });

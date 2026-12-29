@@ -9,6 +9,7 @@
 // ve asılı boolean operatör — üçü de query_string'de sözdizimi hatası.
 // Şüpheli-ama-geçerli hiçbir şey engellenmez (yanlış pozitif, operatörü
 // kilitler).
+import { currentLang, t as tr } from '@/lib/i18n';
 
 const DANGLING_OP_RE = /(?:^|[\s(])(AND|OR|NOT)\s*$/;
 const LEADING_OP_RE = /^\s*(AND|OR)(?:[\s)]|$)/;
@@ -31,12 +32,12 @@ export function kqlLint(q: string): string | null {
     if (c === '(') depth++;
     else if (c === ')') {
       depth--;
-      if (depth < 0) return 'Fazla kapama parantezi — eşleşen "(" yok.';
+      if (depth < 0) return tr('ui.g.extraClosingParenthesisThereIs', currentLang());
     }
   }
-  if (quotes % 2 === 1) return 'Kapanmamış tırnak — çift tırnağı kapatın.';
-  if (depth > 0) return 'Kapanmamış parantez — ")" eksik.';
-  if (DANGLING_OP_RE.test(t)) return 'Sonda asılı operatör (AND/OR/NOT) — sağına bir terim ekleyin.';
-  if (LEADING_OP_RE.test(t)) return 'Sorgu AND/OR ile başlayamaz — soluna bir terim ekleyin.';
+  if (quotes % 2 === 1) return tr('ui.g.unclosedQuoteCloseTheDouble', currentLang());
+  if (depth > 0) return tr('ui.g.unclosedParenthesisIsMissing', currentLang());
+  if (DANGLING_OP_RE.test(t)) return tr('ui.g.danglingOperatorAtTheEnd', currentLang());
+  if (LEADING_OP_RE.test(t)) return tr('ui.g.aQueryCannotStartWith', currentLang());
   return null;
 }

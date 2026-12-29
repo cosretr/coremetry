@@ -81,13 +81,13 @@ export default function SLOsPage() {
   const tableState: Omit<DataTableStateProps<SLORow>, 'dt'> =
     rs === 'loading' ? { kind: 'loading' }
     : rs === 'error' ? { kind: 'error', onRetry: () => void slosQ.refetch() }
-    : { kind: 'empty', message: isAdmin ? 'Tanımlı SLO yok — hata bütçesi takibine başlamak için bir tane oluştur.' : 'Tanımlı SLO yok — SLO tanımlaması için bir admin\'e başvur.' };
+    : { kind: 'empty', message: t(isAdmin ? 'ui.g.noSLOsDefinedCreateOne' : 'ui.g.noSLOsDefinedAskAn', lang) };
 
   const onDelete = async (id: string, name: string) => {
     if (!await confirm({
-      title: 'SLO silinsin mi?',
+      title: t('ui.g.deleteThisSLO', lang),
       body: <><b>{name}</b>: {t('ui.f.sloDelete', lang)}</>,
-      confirmLabel: 'SLO’yu sil',
+      confirmLabel: t('ui.g.deleteSLO', lang),
       danger: true,
     })) return;
     await deleteSLO.mutateAsync(id);
@@ -219,6 +219,7 @@ const AUTO_COLS: ColumnDef<AutoSuggestion>[] = [
 // baseline + a generated target. Commit re-POSTs with no
 // dry_run flag and bulk-writes the non-skipped suggestions.
 function AutoSLOModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const lang = useLang();
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof api.autocreateSLOs>>['suggestions'] | null>(null);
@@ -247,8 +248,8 @@ function AutoSLOModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
   // boş durumu tablonun İÇİNDE, başlık durur (hata = sunucunun metni).
   // Oluşturma (commit) bir eylem: onun spinner'ı ve hata satırı yukarıda kalır.
   const autoState: Omit<DataTableStateProps<AutoSuggestion>, 'dt'> =
-    preview === null ? (error !== null ? { kind: 'error', message: `Öneriler okunamadı: ${error}` } : { kind: 'loading' })
-    : { kind: 'empty', message: 'Önerilecek SLO yok — ya son 7 günde trafiği olan servis yok ya da her servisin zaten bir availability ve bir latency SLO\'su var.' };
+    preview === null ? (error !== null ? { kind: 'error', message: tf('ui.g.suggestionsCouldNotBeRead', lang, { a: error }) } : { kind: 'loading' })
+    : { kind: 'empty', message: t('ui.g.noSLOToSuggestEither', lang) };
   return (
     <div role="dialog" style={{
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)',

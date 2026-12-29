@@ -33,6 +33,7 @@
 
 import type { SpanMetricSeries } from '@/lib/types';
 import { exprRefs } from '@/lib/metricFormula';
+import { currentLang, tf, type Lang } from '@/lib/i18n';
 
 // measureStepSec — dönen serilerin bucket ızgarasından efektif step
 // (saniye). Ardışık nokta farklarının EN KÜÇÜĞÜ alınır: veri boşluğu olan
@@ -86,7 +87,7 @@ export interface FormulaStepAlignment {
 // aksi hâlde tek noktalı bir sorgu formülü sebepsiz kapatırdı.
 export function alignFormulaLetters(
   expr: string,
-  stepByLetter: Record<string, number | undefined>,
+  stepByLetter: Record<string, number | undefined>, lang: Lang = currentLang()
 ): FormulaStepAlignment {
   const refs = exprRefs(expr);
   const known = refs
@@ -107,23 +108,20 @@ export function alignFormulaLetters(
     return { aligned: true, baseStepSec, droppedLetters: [], note: null };
   }
   const detail = dropped
-    .map(id => `${id} ${fmtStep(stepByLetter[id] ?? 0)}`)
+    .map(id => `${id} ${fmtStep(stepByLetter[id] ?? 0, lang)}`)
     .join(', ');
   return {
     aligned: false,
     baseStepSec,
     droppedLetters: dropped,
-    note: `${detail} — taban ${fmtStep(baseStepSec)}. Farklı çözünürlükteki `
-      + `harfler formül dışı: aynı bucket'ta farklı uzunlukta pencereler `
-      + `birleştirilirse sonuç sessizce ölçek hatası taşır. Adımı elle sabitle `
-      + `(step) ya da harfleri aynı kaynağa taşı.`,
+    note: tf('ui.g.baseLettersWithADifferent', lang, { d: detail, b: fmtStep(baseStepSec, lang) }),
   };
 }
 
 // fmtStep — saniyeyi kısa okunur adım metnine çevirir ("15s", "5dk", "1sa").
-export function fmtStep(sec: number): string {
+export function fmtStep(sec: number, lang: Lang = currentLang()): string {
   if (!(sec > 0)) return '?';
-  if (sec % 3600 === 0) return `${sec / 3600}sa`;
-  if (sec % 60 === 0) return `${sec / 60}dk`;
+  if (sec % 3600 === 0) return tf('ui.g.h3', lang, { a: sec / 3600 });
+  if (sec % 60 === 0) return tf('ui.g.m', lang, { a: sec / 60 });
   return `${sec}s`;
 }

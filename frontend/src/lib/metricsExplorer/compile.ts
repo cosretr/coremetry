@@ -16,6 +16,7 @@
 // — VM'in `$__interval` kabulü doğrulanmadı (audit §9 #5).
 
 import { isPercentileFn, type MxFilter, type MxQuery } from './model';
+import { currentLang, t, tf } from '@/lib/i18n';
 
 export const RATE_WINDOW_FLOOR_SEC = 300;
 
@@ -98,7 +99,7 @@ export type FormulaCompile = { ok: true; expr: string; refs: string[] } | { ok: 
  */
 export function compileMxFormula(expr: string, queries: MxQuery[]): FormulaCompile {
   const src = expr.trim();
-  if (!src) return { ok: false, error: 'Formül boş' };
+  if (!src) return { ok: false, error: t('ui.g.theFormulaIsEmpty', currentLang()) };
   const byId = new Map(queries.filter(q => q.kind === 'metric').map(q => [q.id, q]));
   const refs: string[] = [];
   let out = '';
@@ -110,24 +111,24 @@ export function compileMxFormula(expr: string, queries: MxQuery[]): FormulaCompi
       while (j < src.length && /[A-Za-z0-9_]/.test(src[j])) j++;
       const id = src.slice(i, j);
       const q = byId.get(id);
-      if (!q) return { ok: false, error: `Bilinmeyen sorgu: ${id}` };
+      if (!q) return { ok: false, error: tf('ui.g.unknownQuery', currentLang(), { a: id }) };
       const compiled = compileMxQuery(q);
-      if (!compiled) return { ok: false, error: `${id} sorgusunda metrik seçilmedi` };
+      if (!compiled) return { ok: false, error: tf('ui.g.noMetricIsSelectedIn', currentLang(), { a: id }) };
       if (!refs.includes(id)) refs.push(id);
       out += `(${compiled})`;
       i = j;
       continue;
     }
     if (/[0-9.\s+\-*/%^()]/.test(c)) { out += c; i++; continue; }
-    return { ok: false, error: `Formülde izin verilmeyen karakter: ${c}` };
+    return { ok: false, error: tf('ui.g.characterNotAllowedInThe', currentLang(), { a: c }) };
   }
-  if (refs.length === 0) return { ok: false, error: 'Formül en az bir sorguya başvurmalı (A, B, …)' };
+  if (refs.length === 0) return { ok: false, error: t('ui.g.theFormulaMustReferTo', currentLang()) };
   let depth = 0;
   for (const ch of out) {
     if (ch === '(') depth++;
     else if (ch === ')' && --depth < 0) break;
   }
-  if (depth !== 0) return { ok: false, error: 'Formülde parantezler dengesiz' };
+  if (depth !== 0) return { ok: false, error: t('ui.g.unbalancedParenthesesInTheFormula', currentLang()) };
   return { ok: true, expr: out.replace(/\s+/g, ' ').trim(), refs };
 }
 

@@ -63,7 +63,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
       const r = await api.explainAlertNoise();
       setAi({ busy: false, text: r.explanation, err: null });
     } catch (e) {
-      setAi({ busy: false, text: null, err: e instanceof Error ? e.message : 'Anlatım alınamadı' });
+      setAi({ busy: false, text: null, err: e instanceof Error ? e.message : t('ui.g.theNarrativeCouldNotBe', lang) });
     }
   };
   const updateRule = useUpdateAlertRule();
@@ -166,9 +166,9 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
     if (selected.size === 0) return;
     const ids = Array.from(selected);
     if (!await confirm({
-      title: 'Seçili kurallar devre dışı bırakılsın mı?',
+      title: t('ui.g.disableTheSelectedRules', lang),
       body: <>{tf('ui.f.rulesOff', lang, { c: ids.length })}</>,
-      confirmLabel: `${ids.length} kuralı kapat`,
+      confirmLabel: tf('ui.g.disableRules', lang, { a: ids.length }),
       danger: true,
     })) {
       return;

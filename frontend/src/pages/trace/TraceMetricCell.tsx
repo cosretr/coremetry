@@ -38,7 +38,7 @@ export function TraceMetricCell({ state, which, markerAt }: {
     );
   }
   if (state.kind !== 'ok') {
-    const { text, tip } = stateCellText(state);
+    const { text, tip } = stateCellText(state, lang);
     return (
       <Tooltip content={tip}>
         <span className="tpm-mcell">{text}</span>
@@ -46,7 +46,7 @@ export function TraceMetricCell({ state, which, markerAt }: {
     );
   }
   const d = state.data;
-  const { text, tip } = okCellText(d, which);
+  const { text, tip } = okCellText(d, which, lang);
   const series = which === 'cpu' ? d.cpu : d.mem;
   const lim = which === 'cpu' ? d.cpuLimit : d.memLimit;
   const lv = which === 'cpu' ? d.cpuLevel : d.memLevel;

@@ -118,9 +118,9 @@ export default function ProfilingPage() {
   // boş sonuç "eşleşme yok"; ikisi de boşken liste gerçekten boş.
   const profileState: Omit<DataTableStateProps<ProfileRow>, 'dt'> =
     data === undefined ? { kind: 'loading' }
-    : data === null ? { kind: 'error', message: 'Profiller okunamadı — sunucu isteği reddetti; zaman aralığını genişletmeyi dene.' }
-    : (service || ptype) ? { kind: 'no-match', message: 'Bu pencerede süzgeçle eşleşen profil yok' }
-    : { kind: 'empty', message: 'Henüz profil yok — demo her 10 sn\'de bir POST /v1/profiles adresine profil gönderir.' };
+    : data === null ? { kind: 'error', message: t('ui.g.profilesCouldNotBeRead', lang) }
+    : (service || ptype) ? { kind: 'no-match', message: t('ui.g.noProfileMatchesTheFilters', lang) }
+    : { kind: 'empty', message: t('ui.g.noProfilesYetTheDemo', lang) };
   // Setup recipes accordion — empty/no profiles is the common
   // first-run state, and operators end up grepping the demo source
   // to figure out the wire format. Surfacing copy-paste snippets
@@ -472,7 +472,8 @@ function push(data: Buffer, kind: 'cpu' | 'heap', startNs: bigint, durNs: bigint
 }
 
 function JavaAgentRecipe({ endpoint }: { endpoint: string }) {
-  const code = `# Distributed kurulumda adres ingest servisidir; api pod'u 501 döner.
+  const lang = useLang();
+  const code = `# ${t('ui.g.inADistributedSetupThe', lang)}
 JAVA_TOOL_OPTIONS="-javaagent:/opt/pyroscope.jar"
 PYROSCOPE_SERVER_ADDRESS=${endpoint}
 PYROSCOPE_APPLICATION_NAME=$OTEL_SERVICE_NAME

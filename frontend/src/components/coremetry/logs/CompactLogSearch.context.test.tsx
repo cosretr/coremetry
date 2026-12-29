@@ -14,6 +14,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LogRow, LogsResponse } from '@/lib/types';
 import { CompactLogSearch } from './CompactLogSearch';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 const TS = 1759494800000000000;
 const mk = (i: number): LogRow => ({
   id: 200 + i, timestamp: TS + i, severity: 9, severityText: 'INFO',

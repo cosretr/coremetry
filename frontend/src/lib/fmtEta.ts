@@ -12,6 +12,8 @@
 // x·10^d = (tek·5^d)/2 kesin yarımdır — çarpma ikinin kuvvetiyle olduğundan
 // sınama kayıpsız. (v0.6.36 birim-karışımı dersi: değer+birim taşıyan her
 // şablon HER birimiyle tablo-testli — fmtEta.test.ts.)
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
+
 export function fixedHalfEven(x: number, d: number): string {
   const t = x * 2 ** (d + 1);
   if (Number.isInteger(t) && Math.abs(t) % 2 === 1) {
@@ -22,24 +24,24 @@ export function fixedHalfEven(x: number, d: number): string {
   return x.toFixed(d);
 }
 
-export function fmtEtaDays(days: number): string {
+export function fmtEtaDays(days: number, lang: Lang = currentLang()): string {
   if (!Number.isFinite(days) || days < 0) return '—';
   if (days < 1) {
     const h = days * 24;
-    if (h < 1) return `${Math.floor(h * 60 + 0.5)} dakika`;
-    return `${fixedHalfEven(h, 0)} saat`;
+    if (h < 1) return tf('ui.g.min', lang, { a: Math.floor(h * 60 + 0.5) });
+    return tf('ui.g.h', lang, { a: fixedHalfEven(h, 0) });
   }
-  if (days < 10) return `${fixedHalfEven(days, 1)} gün`;
-  return `${fixedHalfEven(days, 0)} gün`;
+  if (days < 10) return tf('ui.g.days', lang, { a: fixedHalfEven(days, 1) });
+  return tf('ui.g.days', lang, { a: fixedHalfEven(days, 0) });
 }
 
 // etaChipLabel — rozet metni. 0 gün = regresyon doğrusu ZATEN tavanda
 // (forecast.StatusAtLimit → diskETADays 0): "≈ 0 dakika kaldı" bitmiş bir
 // geri sayım gibi okunur, oysa anlam "projeksiyon dolu" — SLO rozetinin
 // 'breached' emsali.
-export function etaChipLabel(days: number): string {
-  if (Number.isFinite(days) && days <= 0) return 'dolu (projeksiyon tavanda)';
-  return `≈ ${fmtEtaDays(days)} kaldı`;
+export function etaChipLabel(days: number, lang: Lang = currentLang()): string {
+  if (Number.isFinite(days) && days <= 0) return t('ui.g.fullProjectionAtTheCeiling', lang);
+  return tf('ui.g.left', lang, { d: fmtEtaDays(days, lang) });
 }
 
 // diskHistoryChip — v0.10.911 (parite #6 dilim 4): problem YOKKEN 7 günlük
@@ -50,18 +52,18 @@ export interface DiskHistoryFc {
   days: number; critical: boolean; status?: string; reason?: string; r2?: number;
   loDays?: number; hiDays?: number; hiOpen?: boolean; wide?: boolean; points?: number; windowDays?: number;
 }
-export function diskHistoryChip(f: DiskHistoryFc, source = 'kalıcı disk serisi', horizonDays = 30): { text: string; tone: 'b-err' | 'b-warn' | 'b-gray'; badge: boolean; title: string } {
-  const base = `Son ${f.windowDays || 7} günün doğrusal eğilimi (${f.points ?? 0} nokta) · ${source}.`;
-  if (f.status === 'at_limit') return { text: '⏳ dolu (eğilim tavanda)', tone: 'b-err', badge: true, title: base };
+export function diskHistoryChip(f: DiskHistoryFc, source?: string, horizonDays = 30, lang: Lang = currentLang()): { text: string; tone: 'b-err' | 'b-warn' | 'b-gray'; badge: boolean; title: string } {
+  const base = tf('ui.g.linearTrendOfTheLast', lang, { d: f.windowDays || 7, p: f.points ?? 0, s: source ?? t('ui.g.persistentDiskSeries', lang) });
+  if (f.status === 'at_limit') return { text: t('ui.g.fullTrendAtTheCeiling', lang), tone: 'b-err', badge: true, title: base };
   if (f.status !== 'ok') {
-    return { text: `⏳ yok · ${f.reason || 'tahmin kurulamadı'}`, tone: 'b-gray', badge: false,
-      title: `${base} Tahmin yalnız eğim pozitif, uyum R² ≥ 0.6 ve ufuk ≤ ${horizonDays} günse gösterilir.` };
+    return { text: tf('ui.g.none', lang, { r: f.reason || t('ui.g.noForecastCouldBeBuilt', lang) }), tone: 'b-gray', badge: false,
+      title: tf('ui.g.theForecastIsShownOnly', lang, { a: base, b: horizonDays }) };
   }
   const tone = f.days < 2 ? 'b-err' : f.days < 7 ? 'b-warn' : 'b-gray';
   const r2 = f.r2 !== undefined ? ` · R² ${f.r2.toFixed(2)}` : '';
   const range = f.loDays !== undefined && f.loDays > 0
-    ? ` Aralık ${fmtEtaDays(f.loDays)} – ${f.hiOpen ? 'üst sınır yok' : fmtEtaDays(f.hiDays ?? f.days)}.` : '';
-  const text = f.wide ? `⏳ ${fmtEtaDays(f.loDays ?? f.days)}+` : `⏳ ≈ ${fmtEtaDays(f.days)}`;
+    ? tf('ui.g.range', lang, { a: fmtEtaDays(f.loDays, lang), b: f.hiOpen ? t('ui.g.noUpperBound', lang) : fmtEtaDays(f.hiDays ?? f.days, lang) }) : '';
+  const text = f.wide ? `⏳ ${fmtEtaDays(f.loDays ?? f.days, lang)}+` : `⏳ ≈ ${fmtEtaDays(f.days, lang)}`;
   return { text: text + r2, tone, badge: true, title: base + range };
 }
 
@@ -69,22 +71,22 @@ export function diskHistoryChip(f: DiskHistoryFc, source = 'kalıcı disk serisi
 export function clusterCapacityChip(f: {
   status: string; days?: number; loDays?: number; hiDays?: number; hiOpen?: boolean; wide?: boolean;
   r2?: number; points: number; stepMin?: number; windowDays: number; reason?: string;
-} | undefined) {
+} | undefined, lang: Lang = currentLang()) {
   if (!f) return null;
-  const step = f.stepMin ? `${f.stepMin} dk adım, ` : '';
-  return diskHistoryChip({ ...f, days: f.days ?? 0, critical: (f.days ?? 0) < 2 }, `${step}Thanos küme toplamı; kapasite = allocatable`, 30);
+  const step = f.stepMin ? tf('ui.g.minStep', lang, { m: f.stepMin }) : '';
+  return diskHistoryChip({ ...f, days: f.days ?? 0, critical: (f.days ?? 0) < 2 }, tf('ui.g.thanosClusterTotalCapacityAllocatable', lang, { s: step }), 30, lang);
 }
 
 // evaluatorQuietLabel — rozetin sayısı değerlendiricinin son tikinden
 // gelir; değerlendirici susarsa satır (ve rozet) donar. Kalp atışı
 // (/api/problems/evaluator, v0.9.550) ok değilse rozet soluklaşır ve bu
 // ek yazılır. 'unknown' = ölçemedik; asla "iyi" sayılmaz.
-export function evaluatorQuietLabel(h: { status: string; ageSec: number } | undefined): string {
+export function evaluatorQuietLabel(h: { status: string; ageSec: number } | undefined, lang: Lang = currentLang()): string {
   if (!h || h.status === 'ok') return '';
   if (h.status === 'stale') {
     const min = h.ageSec >= 0 ? Math.round(h.ageSec / 60) : 0;
-    return min > 0 ? `değerlendirici ${min} dk sessiz` : 'değerlendirici sessiz';
+    return min > 0 ? tf('ui.g.evaluatorSilentForMin', lang, { a: min }) : t('ui.g.evaluatorSilent', lang);
   }
-  if (h.status === 'failing') return 'değerlendirici hata veriyor';
-  return 'değerlendirici durumu bilinmiyor';
+  if (h.status === 'failing') return t('ui.g.evaluatorReportsErrors', lang);
+  return t('ui.g.evaluatorStateUnknown', lang);
 }

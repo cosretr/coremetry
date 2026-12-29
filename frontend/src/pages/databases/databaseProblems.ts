@@ -32,6 +32,7 @@
 
 import type { DBProblemCount, DBProblemForms, DBProblemSeverity, Problem } from '@/lib/types';
 import { parseDbHealthRuleId } from '@/lib/problemSubject';
+import { currentLang, tf, type Lang } from '@/lib/i18n';
 
 /** chstore.DBSubjectID'nin ikizi: system küçük harf + kırpılmış; biri boşsa ''. */
 export function dbSubjectId(system: string, instance: string): string {
@@ -170,11 +171,11 @@ export function dbProblemsForWindow(lists: (Problem[] | null | undefined)[], fro
 }
 
 /** Süre metni: açık problemde şimdiye, çözülmüşte çözülme anına dek. */
-export function problemDurationText(p: Pick<Problem, 'status' | 'startedAt' | 'resolvedAt'>, nowNs: number): string {
+export function problemDurationText(p: Pick<Problem, 'status' | 'startedAt' | 'resolvedAt'>, nowNs: number, lang: Lang = currentLang()): string {
   const end = p.status === 'resolved' ? (p.resolvedAt ?? p.startedAt) : nowNs;
   const sec = Math.max(0, Math.round((end - p.startedAt) / 1e9));
-  if (sec < 60) return `${sec} sn`;
-  if (sec < 3600) return `${Math.round(sec / 60)} dk`;
-  if (sec < 86400) return `${(sec / 3600).toFixed(1)} sa`;
-  return `${(sec / 86400).toFixed(1)} gün`;
+  if (sec < 60) return tf('ui.g.s', lang, { a: sec });
+  if (sec < 3600) return tf('ui.g.min2', lang, { a: Math.round(sec / 60) });
+  if (sec < 86400) return tf('ui.g.h2', lang, { a: (sec / 3600).toFixed(1) });
+  return tf('ui.g.days', lang, { a: (sec / 86400).toFixed(1) });
 }

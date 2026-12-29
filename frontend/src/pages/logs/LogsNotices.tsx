@@ -35,7 +35,7 @@ export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFa
     !!scopeFallback && (
       <span key="scope" className="badge b-info" data-testid="logs-scope-fallback"
         title={t('logs.x.scopeFallbackTitle', lang)}>
-        {t('logs.x.allSearching', lang)} {scopeReasonText(scopeFallback)}
+        {t('logs.x.allSearching', lang)} {scopeReasonText(scopeFallback, lang)}
       </span>
     ),
     /* v0.8.400 — HONEST env-filter chip (the v0.8.398 pattern: state that

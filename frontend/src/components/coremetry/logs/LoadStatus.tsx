@@ -12,7 +12,7 @@
 import { Button } from '@/components/shadcn/button';
 import type { LoadPhase } from '@/lib/types';
 import { formatLoadSec, loadTimingMs, loadTimingTitle } from '@/lib/serverTiming';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
 export interface LoadStatusItem {
   key: string;
@@ -26,13 +26,13 @@ export interface LoadStatusProps {
   onCancel?: () => void;
 }
 
-function chipText(label: string, p: LoadPhase): string {
+function chipText(label: string, p: LoadPhase, lang: Lang): string {
   switch (p.state) {
     case 'loading': return `◌ ${label}…`;
-    case 'error': return `⚠ ${label} hata`;
-    case 'canceled': return `⊘ ${label} iptal`;
+    case 'error': return `⚠ ${tf('cosre.flow.errors', lang, { n: label })}`;
+    case 'canceled': return `⊘ ${tf('ui.g.canceled', lang, { n: label })}`;
     default: {
-      const t = formatLoadSec(loadTimingMs(p.timing));
+      const t = formatLoadSec(loadTimingMs(p.timing), lang);
       return t ? `✓ ${label} ${t}` : `✓ ${label}`;
     }
   }
@@ -49,16 +49,16 @@ export function LoadStatus({ items, onCancel }: LoadStatusProps) {
             aynı min-genişlik): çipler sırayla belirdikçe araç çubuğu iki-üç
             satıra sarılıp tabloyu aşağı itiyordu (/logs CLS 0,81). */}
         {items.map(i => !i.phase ? (
-          <span key={i.key} aria-hidden className="invisible inline-block min-w-[8.5em] whitespace-nowrap">{chipText(i.label, { state: 'done' })}</span>
+          <span key={i.key} aria-hidden className="invisible inline-block min-w-[8.5em] whitespace-nowrap">{chipText(i.label, { state: 'done' }, lang)}</span>
         ) : (
           <span key={i.key} data-phase={i.phase!.state} data-testid={`load-${i.key}`}
-            title={i.phase!.state === 'done' ? loadTimingTitle(i.phase!.timing) : undefined}
+            title={i.phase!.state === 'done' ? loadTimingTitle(i.phase!.timing, lang) : undefined}
             className={[
               'inline-block min-w-[8.5em] whitespace-nowrap tabular-nums',
               i.phase!.state === 'error' ? 'text-destructive' : '',
               i.phase!.state === 'loading' ? 'motion-safe:animate-pulse' : '',
             ].filter(Boolean).join(' ')}>
-            {chipText(i.label, i.phase!)}
+            {chipText(i.label, i.phase!, lang)}
           </span>
         ))}
       </span>

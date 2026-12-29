@@ -76,7 +76,7 @@ const click = async (el: Element | null | undefined) => { expect(el).toBeTruthy(
 describe('/logs exception farkındalığı (v0.10.1882)', () => {
   it('rozet + metin; satır içi stack satırı açmaz', async () => {
     await mountLogs();
-    expect(rows()[0].textContent).toContain('▲ OutOfMemoryError · kaynak tükenmesi');
+    expect(rows()[0].textContent).toContain('▲ OutOfMemoryError · resource exhaustion');
     expect(rows()[1].textContent).toContain('InvalidOperationException');
     expect(rows()[1].textContent).not.toContain('▲');
     const toggle = [...rows()[0].querySelectorAll('button')].find(b => b.textContent?.includes('frames (1 app)'));

@@ -21,7 +21,7 @@ export function VariableEditor({ value, onChange }: {
   return (
     <div className="card" style={{ padding: 10, marginBottom: 10 }}>
       <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-        Değişkenler <span style={{ color: 'var(--text3)', fontWeight: 400 }}>
+        {t('ui.g.variables', lang)} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>
           {t('ui.f.varUse', lang)}</span>
       </div>
       {value.length === 0 && (
@@ -39,7 +39,7 @@ export function VariableEditor({ value, onChange }: {
             <option value="service">service</option>
             <option value="database">database</option>
             <option value="custom">custom</option>
-            <option value="label">metrik etiketi</option>
+            <option value="label">{t('ui.g.metricLabel', lang)}</option>
           </select>
           {v.type === 'custom' && (
             <input value={(v.options ?? []).join(',')} placeholder={t('ui.t.optionsCommaSeparated', lang)}

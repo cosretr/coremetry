@@ -15,6 +15,7 @@
 // Kırpma yoksa ve not yoksa liste boş → bileşen hiçbir şey çizmez.
 
 import type { MetricResultMeta } from './types';
+import { currentLang, t, type Lang } from '@/lib/i18n';
 
 // trPossessive — sayıya Türkçe 3. tekil iyelik eki ("8'i", "12'si", "40'ı").
 // Ek, sayının OKUNUŞUNDAKİ son sözcüğün ünlüsüne göre seçilir.
@@ -32,13 +33,15 @@ export function trPossessive(n: number): string {
   return `${v}${suffix}`;
 }
 
-export function metricNoticeLines(meta?: MetricResultMeta | null, note?: string | null): string[] {
+export function metricNoticeLines(meta?: MetricResultMeta | null, note?: string | null, lang: Lang = currentLang()): string[] {
   const out: string[] = [];
   if (meta?.truncated && meta.seriesTotal != null && meta.seriesTotal > meta.seriesShown) {
-    out.push(`${meta.seriesTotal} seriden ${trPossessive(meta.seriesShown)} gösteriliyor`);
+    out.push(lang === 'tr'
+      ? `${meta.seriesTotal} seriden ${trPossessive(meta.seriesShown)} gösteriliyor` // ek sayıya göre
+      : `Showing ${meta.seriesShown} of ${meta.seriesTotal} series`);
   }
   if (meta?.partial) {
-    out.push('Kısmi sonuç: bazı depolama düğümleri cevap vermedi, sayılar eksik olabilir');
+    out.push(t('ui.g.partialResultSomeStorageNodes', lang));
   }
   const n = (note ?? meta?.note ?? '').trim();
   if (n) out.push(n);

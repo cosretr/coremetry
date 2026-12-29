@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderExternalLink, attrTimeParts, formatParts, collectLinkCtx, pickGroupedLinks, zonedParts, identityKeysFromLinks, identityOverrideCtx, shortIdentity, identityRoleTR } from './externalLinks';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.345 — dış link şablonu (operatörün log platformu örneği: date=ddMMyyyyHHmm,
 // functionId, channelCode; tarih function_id içindeki zamandan).

@@ -7,7 +7,7 @@
 import { Star } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import type { TagCount } from '@/lib/dashboardList';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export interface DashboardListFiltersProps {
   chips: TagCount[];
@@ -25,7 +25,7 @@ export function DashboardListFilters({ chips, selected, fav, onToggleTag, onFav 
         const on = selected.includes(c.tag);
         return (
           <Button key={c.tag} type="button" variant="outline" size="xs" aria-pressed={on}
-            title={on ? `"${c.tag}" süzgecini kaldır` : `Yalnız "${c.tag}" etiketli panolar (${c.n})`}
+            title={on ? tf('ui.g.clearTheFilter', lang, { a: c.tag }) : tf('ui.g.onlyDashboardsTagged', lang, { a: c.tag, b: c.n })}
             onClick={() => onToggleTag(c.tag)}>
             {c.tag}
           </Button>

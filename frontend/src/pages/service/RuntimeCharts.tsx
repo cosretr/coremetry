@@ -8,7 +8,7 @@ import type { FilterExpr, RuntimeAlertConfig, SpanMetricSeries } from '@/lib/typ
 import { runtimeThresholds } from './runtimeThresholds';
 import { podLineLabel, podClusterOf, podScopeLabel, isAnonPodSeries, POD_SCOPE_KEYS } from './runtimePodLabel';
 import { runtimeSourceBadge } from './runtimeSource';
-import { useT, t, useLang, tf } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, useT } from '@/lib/i18n';
 import { familyFromResource } from './runtimeFamily';
 import { podPercentLines, flatSummary, parseRtView, rtViewParam, type FlatSummary, type HeapKeyedLine, type HeapPodLine, type RtView } from './runtimeHeapView';
 import { RuntimePodChart, type RuntimeExtraLine } from './RuntimePodChart';
@@ -133,8 +133,8 @@ const FAMILY_CARDS: Record<string, CardSpec[]> = {
     { key: 'heap', title: 'Go heap in-use (by pod)', unit: ' MB', lines: [
       { metric: 'process.runtime.go.mem.heap_inuse', label: 'in-use', color: 'var(--accent)', scale: MB,
         groupBy: POD_GROUP, fanout: true, labelOf: podLineLabel },
-      { metric: 'process.runtime.go.mem.heap_sys', label: 'sys · servis ort.', color: 'var(--purple)', scale: MB, ref: true },
-      { metric: 'process.runtime.go.mem.heap_alloc', label: 'alloc · servis ort.', color: 'var(--teal)', scale: MB, ref: true },
+      { metric: 'process.runtime.go.mem.heap_sys', get label() { return tf('ui.g.serviceAvg', currentLang(), { n: 'sys' }); }, color: 'var(--purple)', scale: MB, ref: true },
+      { metric: 'process.runtime.go.mem.heap_alloc', get label() { return tf('ui.g.serviceAvg', currentLang(), { n: 'alloc' }); }, color: 'var(--teal)', scale: MB, ref: true },
     ] },
     { key: 'gc', title: 'GC pause by pod (avg)', unit: ' ms', mode: 'line', lines: [
       { metric: 'process.runtime.go.gc.pause_ns', label: 'pause', color: 'var(--warn)', scale: 1 / 1e6,
@@ -339,7 +339,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
           unit = '%';
           threshold = thr.heapRawPct;
           const times = [...new Set(pct.flatMap(p => p.points.map(x => x.time)))].sort((a, b) => a - b);
-          extra.push({ label: 'sınır', color: 'var(--err)', dashed: true, points: times.map(time => ({ time, value: 100 })) });
+          extra.push({ label: t('ui.g.limit', lang), color: 'var(--err)', dashed: true, points: times.map(time => ({ time, value: 100 })) });
         } else {
           pods = absPods;
         }
@@ -349,7 +349,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
       const flat: FlatSummary | null = isFlatCandidate(family, card) && status === 'ready' ? flatSummary(flatInput) : null;
       const note = [
         cardClusters.size > 1 ? `${cardClusters.size} cluster` : '',
-        heapCard && !percent && status === 'ready' ? 'sınır bilinmiyor (MB)' : '',
+        heapCard && !percent && status === 'ready' ? t('ui.g.limitUnknownMB', lang) : '',
       ].filter(Boolean).join(' · ') || null;
       return { card, pods, extra, podless, status, flat, unit, threshold, percent, note };
     });
@@ -391,7 +391,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
           ) : (
             <div key={card.key}>
               <RuntimePodChart
-                title={percent ? 'JVM heap — sınırın yüzdesi (pod başına)' : `${card.title}${card.unit ? ` (${card.unit.trim()})` : ''}`}
+                title={percent ? t('ui.g.jvmHeapPercentOfThe', lang) : `${card.title}${card.unit ? ` (${card.unit.trim()})` : ''}`}
                 storageKey={`rt-${family}-${card.key}`}
                 unit={unit}
                 service={service} from={from} to={to}

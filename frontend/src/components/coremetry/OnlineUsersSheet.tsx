@@ -9,23 +9,25 @@ import { Users } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from './overlay';
 import { Spinner, Empty } from '@/components/Spinner';
 import { usePresenceOnline, usePresencePages } from '@/lib/queries';
-import { agoTR } from '@/lib/utils';
 import type { OnlineUser, PresencePage } from '@/lib/types';
 import { decodePagePath } from '@/lib/presencePage';
+import { agoLang, useLang } from '@/lib/i18n';
+import { langStrings } from '@/lib/langStrings';
 
-export const ONLINE_STRINGS = {
-  title: 'Çevrimiçi',
-  description: 'Son 5 dakikada etkin olan kullanıcılar',
-  empty: 'Şu an kimse çevrimiçi değil',
-  error: 'Çevrimiçi listesi yüklenemedi',
-  loading: 'Yükleniyor…',
-} as const;
+export const ONLINE_STRINGS = langStrings({
+  title: 'ui.g.online.title',
+  description: 'ui.g.online.description',
+  empty: 'ui.g.online.empty',
+  error: 'ui.g.online.error',
+  loading: 'ui.g.online.loading',
+});
 
 export function OnlineUsersSheet({ open, onOpenChange, isAdmin }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   isAdmin: boolean;
 }) {
+  useLang(); // ONLINE_STRINGS arayüz dilini okur
   const q = usePresenceOnline(open);
   const pages = usePresencePages(open && isAdmin); // v0.10.2601 — yalnız admin: açık sayfa
   return (
@@ -55,6 +57,7 @@ export function OnlineUsersBody({ isLoading, isError, rows, isAdmin, pages, onNa
   onNavigate?: () => void;
   nowMs?: number;
 }) {
+  const lang = useLang();
   if (isLoading) return <div className="px-2 py-4"><Spinner label={ONLINE_STRINGS.loading} /></div>;
   if (isError) return <Empty compact icon={<Users className="size-5" />} title={ONLINE_STRINGS.error} />;
   if (!rows || rows.length === 0) return <Empty compact icon={<Users className="size-5" />} title={ONLINE_STRINGS.empty} />;
@@ -74,7 +77,7 @@ export function OnlineUsersBody({ isLoading, isError, rows, isAdmin, pages, onNa
                 className="block truncate font-mono text-xs text-muted-foreground hover:underline">{decodePagePath(pages[u.id].page)}</Link>
             )}
           </span>
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{agoTR(u.lastSeenAt, nowMs)}</span>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{agoLang(u.lastSeenAt, lang, nowMs)}</span>
         </li>
       ))}
     </ul>

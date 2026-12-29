@@ -4,7 +4,7 @@
 // sabit İngilizce metinleri TEK Türkçe varsayılandan (coremetry/strings) ve
 // YALNIZ sarmalayıcı düzeyinde: üretilen dosyalar olduğu gibi kalır (orada
 // "Close" durur), sarmalayıcı üretileni kapatır ve kendi etiketini çizer.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
@@ -12,6 +12,8 @@ import { resolve } from 'node:path';
 import { CM_STRINGS } from './strings';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from './overlay/Dialog';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from './overlay/Sheet';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const here = (p: string) => readFileSync(resolve(__dirname, p), 'utf8');
 

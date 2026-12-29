@@ -13,7 +13,7 @@ import { rowActivation } from '@/lib/a11y';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
 import { parseRtView, rtViewParam } from './runtimeHeapView';
 import type { HeapBaselinePod, HeapBaselineResponse } from '@/lib/types';
-import { t, useLang, tf } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 
 // HeapBaselineCard — v0.10.887 (Dynatrace paritesi #4, dilim 1; spec Onay
 // 2026-09-23). Pods sekmesi › Runtime, RuntimeCharts altı, yalnız JVM ailesi.
@@ -29,11 +29,12 @@ import { t, useLang, tf } from '@/lib/i18n';
 // TimeSeriesPanel'de iki yatay eşik çizgisiydi). Hata durumu tek satır (kart
 // yok ≠ hata); ölmüş pod "sessiz · N dk önce" der.
 
+/** `label` katalog anahtarı; metin StatusCell'de çözülür. */
 export const HEAP_STATUS: Record<string, { icon: string; label: string; tone: string }> = {
-  critical:    { icon: '●', label: 'kritik sapma', tone: 'b-err' },
-  deviating:   { icon: '▲', label: 'sapıyor',      tone: 'b-warn' },
-  ok:          { icon: '○', label: 'bant içinde',  tone: 'b-gray' }, // v0.10.929 (K5) — sağlıklı = nötr
-  no_baseline: { icon: '◌', label: 'baseline yok', tone: 'b-gray' },
+  critical:    { icon: '●', label: 'ui.g.criticalDeviation', tone: 'b-err' },
+  deviating:   { icon: '▲', label: 'ui.g.deviating', tone: 'b-warn' },
+  ok:          { icon: '○', label: 'ui.g.withinBand', tone: 'b-gray' }, // v0.10.929 (K5) — sağlıklı = nötr
+  no_baseline: { icon: '◌', label: 'ui.g.noBaseline', tone: 'b-gray' },
 };
 
 const LINES_MAX = 12; // grafikte çizilen pod sayısı (tablo hepsini listeler)
@@ -47,7 +48,7 @@ const toSeries = (points: { time: number; value: number | null }[]): SpanMetricS
   ({ groupKey: [], points: points as SpanMetricSeries['points'] });
 
 /** Pod çizgileri + odaklı pod'un bant kenarları (alt/üst, kesikli, arası dolu). SAF. */
-export function heapChartItems(pods: readonly HeapBaselinePod[], focused: HeapBaselinePod | undefined, max: number = LINES_MAX): CorePanelMultiItem[] {
+export function heapChartItems(pods: readonly HeapBaselinePod[], focused: HeapBaselinePod | undefined, max: number = LINES_MAX, lang: Lang = currentLang()): CorePanelMultiItem[] {
   // Odaklı pod HER ZAMAN çizilir (bant neyin bandı belli olsun), kalan max-1.
   const drawn = focused ? [focused, ...pods.filter(p => p !== focused)].slice(0, max) : pods.slice(0, max);
   const items: CorePanelMultiItem[] = drawn.map(p => ({
@@ -56,8 +57,8 @@ export function heapChartItems(pods: readonly HeapBaselinePod[], focused: HeapBa
   if (focused && focused.band.status !== 'no_baseline' && focused.series.length > 0) {
     const edge = (v: number) => toSeries(focused.series.map(pt => ({ time: pt.t, value: v })));
     items.push(
-      { name: 'bant alt', series: [edge(focused.band.lower)], color: 'var(--text3)', dashed: true, band: 'lo' },
-      { name: `bant üst · ${focused.pod}`, series: [edge(focused.band.upper)], color: 'var(--text3)', dashed: true, band: 'hi' },
+      { name: t('ui.g.bandLow', lang), series: [edge(focused.band.lower)], color: 'var(--text3)', dashed: true, band: 'lo' },
+      { name: tf('ui.g.bandHigh', lang, { a: focused.pod }), series: [edge(focused.band.upper)], color: 'var(--text3)', dashed: true, band: 'hi' },
     );
   }
   return items;
@@ -65,12 +66,12 @@ export function heapChartItems(pods: readonly HeapBaselinePod[], focused: HeapBa
 const HEAP_TITLE = 'Heap after GC — % of limit (by pod)'; // v0.10.954 — kart ve hata kartı aynı başlık
 
 /** Bant cümlesi — SAF (pin testli): kaynağı ve örnek sayısını söyler, yoksa neden yok. */
-export function heapBandSentence(p: HeapBaselinePod | undefined, d: Pick<HeapBaselineResponse, 'needBuckets' | 'bucketSec' | 'historyHours'>): string {
+export function heapBandSentence(p: HeapBaselinePod | undefined, d: Pick<HeapBaselineResponse, 'needBuckets' | 'bucketSec' | 'historyHours'>, lang: Lang = currentLang()): string {
   if (!p) return '';
   if (p.band.status === 'no_baseline') {
-    return `baseline yok (< ${Math.round(d.needBuckets * d.bucketSec / 60)} dk veri)`;
+    return tf('ui.g.noBaselineMinOfData', lang, { a: Math.round(d.needBuckets * d.bucketSec / 60) });
   }
-  return `bant: ardışık ${d.historyHours}s · n=${p.band.n}`;
+  return tf('ui.g.bandConsecutiveHN', lang, { a: d.historyHours, b: p.band.n });
 }
 
 const heapPct = (v: number) => fmtPct(v, 0);
@@ -88,11 +89,11 @@ export function nearestToLimit(pods: readonly HeapBaselinePod[], max: number = N
   return [...pods].sort((a, b) => b.band.current - a.band.current || a.pod.localeCompare(b.pod)).slice(0, max);
 }
 
-const NEAR_COLS: ColumnDef<HeapBaselinePod>[] = [
+const nearCols = (lang: Lang): ColumnDef<HeapBaselinePod>[] => [
   { id: 'pod',    label: 'Pod',        sortValue: r => r.pod,          naturalDir: 'asc', flex: true, minWidth: 200 },
-  { id: 'last',   label: 'Son (% sınır)', sortValue: r => r.band.current, numeric: true,  width: 120 },
-  { id: 'band',   label: 'Bant (24s)', width: 120 },
-  { id: 'status', label: 'Durum',      sortValue: r => ({ critical: 3, deviating: 2, ok: 1, no_baseline: 0 }[r.band.status] ?? 0), numeric: true, width: 220 },
+  { id: 'last',   label: t('ui.g.lastOfLimit', lang), sortValue: r => r.band.current, numeric: true,  width: 120 },
+  { id: 'band',   label: t('ui.g.band24h', lang), width: 120 },
+  { id: 'status', label: t('ui.f.hcState', lang),      sortValue: r => ({ critical: 3, deviating: 2, ok: 1, no_baseline: 0 }[r.band.status] ?? 0), numeric: true, width: 220 },
 ];
 
 type HeapCardProps = {
@@ -117,7 +118,10 @@ function VerdictBadge({ data }: { data: HeapBaselineResponse }) {
   const lang = useLang();
   if (!(data.mode !== 'off' && data.verdict?.wouldOpen)) return null;
   return (
-    <span className="badge b-warn" title={`dedektör (${data.verdict.source}, kip ${data.verdict.mode}): pod ${data.verdict.pod} · z ${data.verdict.z.toFixed(1)} · ${heapPct(data.verdict.current)} vs medyan ${heapPct(data.verdict.median)} · ${fmtClock(data.verdict.at * 1000)}${data.verdict.wouldP1 ? ' · P1 olurdu' : ' · P2 olurdu'}`}>
+    <span className="badge b-warn" title={tf('ui.g.detectorModePodZVs', lang, {
+      s: data.verdict.source, m: data.verdict.mode, pod: data.verdict.pod ?? '', z: data.verdict.z.toFixed(1),
+      cur: heapPct(data.verdict.current), med: heapPct(data.verdict.median), at: fmtClock(data.verdict.at * 1000), p: data.verdict.wouldP1 ? 'P1' : 'P2',
+    })}>
       ◐ {t('ui.f.shadowWould', lang)} · {data.verdict.pod}{data.verdict.wouldP1 ? ' · P1' : ''}
     </span>
   );
@@ -132,9 +136,9 @@ function StatusCell({ p, data }: { p: HeapBaselinePod; data: HeapBaselineRespons
   const silentFor = p.lastTs > 0 ? Math.max(0, data.to / 1e9 - p.lastTs - data.bucketSec) : 0;
   return (
     <td>
-      <span className={`badge ${st.tone}`}>{st.icon} {st.label}</span>
-      {!noBand && p.band.status !== 'ok' && <span className="cell-faint"> · {p.band.dwell} kova</span>}
-      {noBand && <span className="cell-faint"> · {heapBandSentence(p, data)}</span>}
+      <span className={`badge ${st.tone}`}>{st.icon} {t(st.label, lang)}</span>
+      {!noBand && p.band.status !== 'ok' && <span className="cell-faint"> · {tf('mlRecord.gate.buckets', lang, { n: p.band.dwell })}</span>}
+      {noBand && <span className="cell-faint"> · {heapBandSentence(p, data, lang)}</span>}
       {silentFor > silentAfter && <span className="cell-faint"> · {tf('ui.f.silentAgo', lang, { m: Math.round(silentFor / 60) })}</span>}
     </td>
   );
@@ -148,8 +152,9 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
   const pods = useMemo(() => data?.pods ?? [], [data]);
   const rows = useMemo(() => nearestToLimit(pods), [pods]);
   // Hook koşulsuz, erken dönüşlerin ÜSTÜNDE (useDataTable kuralı).
+  const cols = useMemo(() => nearCols(lang), [lang]);
   const dt = useDataTable<HeapBaselinePod>({
-    storageKey: 'service-heap-near-limit', columns: NEAR_COLS, rows,
+    storageKey: 'service-heap-near-limit', columns: cols, rows,
     initialSort: { id: 'last', dir: 'desc' },
   });
   const linesSearch = (() => {
@@ -168,14 +173,14 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
       </table>
     </div>
   );
-  const title = `Sınıra en yakın ${NEAR_LIMIT_MAX} pod — GC sonrası heap`;
+  const title = tf('ui.g.podsClosestToTheLimit', lang, { a: NEAR_LIMIT_MAX });
   if (q.isError) { // hata ≠ boş küme: sessizce kaybolmaz
     return (
       <div className="card" data-testid="heap-baseline-error">
         <div className="ov-card-h"><h3>{title}</h3></div>
         <div className="ov-card-b heap-near-b">
           {table(<DataTableState dt={dt} kind="error"
-            message={`heap bandı okunamadı: ${q.error instanceof Error ? q.error.message : String(q.error)}`} />)}
+            message={tf('ui.g.theHeapBandCouldNot', lang, { a: q.error instanceof Error ? q.error.message : String(q.error) })} />)}
         </div>
       </div>
     );
@@ -217,12 +222,12 @@ export function HeapBaselineCard(props: HeapCardProps) {
   return parseRtView(params.get('rtview')).lines ? <HeapBaselineLines {...props} /> : <HeapNearLimit {...props} />;
 }
 
-const COLS: ColumnDef<HeapBaselinePod>[] = [
+const bandCols = (lang: Lang): ColumnDef<HeapBaselinePod>[] => [
   { id: 'pod',    label: 'Pod',        sortValue: r => r.pod,          naturalDir: 'asc', width: 240 },
-  { id: 'last',   label: 'Son',        sortValue: r => r.band.current, numeric: true,     width: 80 },
-  { id: 'band',   label: 'Bant (24s)', width: 120 },
+  { id: 'last',   label: t('panelEd.rank.last', lang),        sortValue: r => r.band.current, numeric: true,     width: 80 },
+  { id: 'band',   label: t('ui.g.band24h', lang), width: 120 },
   { id: 'z',      label: 'z',          sortValue: r => r.band.status === 'no_baseline' ? -99 : r.band.z, numeric: true, width: 70 },
-  { id: 'status', label: 'Durum',      sortValue: r => ({ critical: 3, deviating: 2, ok: 1, no_baseline: 0 }[r.band.status] ?? 0), numeric: true, width: 200 },
+  { id: 'status', label: t('ui.f.hcState', lang),      sortValue: r => ({ critical: 3, deviating: 2, ok: 1, no_baseline: 0 }[r.band.status] ?? 0), numeric: true, width: 200 },
 ];
 
 function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardProps) {
@@ -238,7 +243,7 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
   const pods = useMemo(() => data?.pods ?? [], [data]);
   const focused = pods.find(p => p.pod === focus) ?? pods.find(p => p.pod === data?.worst) ?? pods[0];
 
-  const items = useMemo(() => heapChartItems(pods, focused), [pods, focused]);
+  const items = useMemo(() => heapChartItems(pods, focused, LINES_MAX, lang), [pods, focused, lang]);
   const xRange = useMemo(() => ({ from: from / 1e9, to: to / 1e9 }), [from, to]);
   const regions = useMemo<ChartTimeRegion[] | undefined>(() => {
     if (!deployNs?.length) return undefined;
@@ -247,9 +252,10 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
   }, [deployNs, from, to]);
 
   // Hook koşulsuz, boş-küme erken dönüşünün ÜSTÜNDE (useDataTable kuralı).
+  const cols = useMemo(() => bandCols(lang), [lang]);
   const dt = useDataTable<HeapBaselinePod>({
     storageKey: 'service-heap-baseline',
-    columns: COLS,
+    columns: cols,
     rows: pods,
     initialSort: { id: 'status', dir: 'desc' },
   });
@@ -276,7 +282,7 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
         <div className="ov-card-b rt-card-b">
           {renderTable(
             <DataTableState dt={dt} kind="error"
-              message={`heap bandı okunamadı: ${q.error instanceof Error ? q.error.message : String(q.error)}`} />,
+              message={tf('ui.g.theHeapBandCouldNot', lang, { a: q.error instanceof Error ? q.error.message : String(q.error) })} />,
           )}
         </div>
       </div>
@@ -285,7 +291,7 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
   if (!data || pods.length === 0) return null; // metrik akmıyor / JVM pod yok → kart yok
 
   const sourceName = data.source === 'vm' ? 'VictoriaMetrics' : 'ClickHouse';
-  const bandTxt = heapBandSentence(focused, data);
+  const bandTxt = heapBandSentence(focused, data, lang);
   return (
     <div className="card" data-testid="heap-baseline-card">
       <div className="ov-card-h">

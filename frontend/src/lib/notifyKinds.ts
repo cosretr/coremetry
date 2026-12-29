@@ -8,20 +8,25 @@
  * (incident açılış/çözüm bildirimi üreticisi) açıldı.
  */
 import type { NotifyKind } from './types';
+import { currentLang, t } from '@/lib/i18n';
 
 export interface NotifyKindOption {
   value: NotifyKind;
-  label: string;
-  hint: string;
+  readonly label: string;
+  readonly hint: string;
 }
+
+/** Metin okunduğu anda arayüz dilinde çözülür. */
+const kindOption = (value: NotifyKind, labelKey: string, hintKey: string): NotifyKindOption =>
+  ({ value, get label() { return t(labelKey, currentLang()); }, get hint() { return t(hintKey, currentLang()); } });
 
 /** UI'daki seçenekler, sırayla. */
 export const NOTIFY_KIND_OPTIONS: NotifyKindOption[] = [
-  { value: 'problem', label: 'Problem', hint: 'Operatör kuralları: alert rule, builtin, SLO, DB, runtime, watcher' },
-  { value: 'anomaly', label: 'Anomali', hint: 'Anomali motoru: metrik anomalisi, service silent, dış tarayıcı, exception fırtınası / paylaşılan bağımlılık' },
-  { value: 'incident', label: 'Incident', hint: 'Incident açılışı ve çözümü (otomatik korelasyon + manuel); critical incident P1, warning P2' },
+  kindOption('problem', 'search.type.problem', 'ui.g.operatorRulesAlertRuleBuiltin'),
+  kindOption('anomaly', 'anomalyWindow.anomaly', 'ui.g.anomalyEngineMetricAnomalyService'),
+  kindOption('incident', 'inbox.bd.fam.incident', 'ui.g.incidentOpenedAndResolvedAutomatic'),
   // v0.10.782 — OPT-IN: boş süzgeç bu türü KAPSAMAZ (8.5K gruplu kurulumda sel olurdu); kanal açıkça seçer.
-  { value: 'exception', label: 'Exception / HTTP hatası', hint: 'Inbox merdiveninde P1/P2 olan TAZE exception ve HTTP-hata grupları (yeni: ilk 15 dk; regressed); grup başına bir kez. Boş süzgeç bu türü kapsamaz — açıkça seçin.' },
+  kindOption('exception', 'ui.g.exceptionHTTPError', 'ui.g.newExceptionAndHTTPError'),
 ];
 
 /** v0.10.1828 — seçicide görünen türler: Incidents emekliyken `incident`

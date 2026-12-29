@@ -14,6 +14,7 @@
 // listesi) — reddedilirse satır içi hata + "sıralamayı kaldır".
 
 import type { LogsSortKey } from './types';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export const LOGS_SORT_MAX = 3;
 
@@ -66,8 +67,8 @@ export function logsSortBadge(keys: readonly LogsSortKey[], field: string): stri
 }
 
 /** Başlık düğmesinin erişilebilir adı. */
-export function logsSortAriaLabel(keys: readonly LogsSortKey[], field: string, label: string): string {
+export function logsSortAriaLabel(keys: readonly LogsSortKey[], field: string, label: string, lang: Lang = currentLang()): string {
   const i = keys.findIndex(k => k.field === field);
-  const state = i < 0 ? 'sıralı değil' : `${keys[i].desc ? 'azalan' : 'artan'}${keys.length > 1 ? `, ${i + 1}. anahtar` : ''}`;
-  return `${label} — ${state}. Tıkla: bu alana göre sırala; Shift+tık: ek sıralama anahtarı`;
+  const state = i < 0 ? t('ui.g.notSorted', lang) : `${t(keys[i].desc ? 'services.pager.desc' : 'services.pager.asc', lang)}${keys.length > 1 ? tf('ui.g.key', lang, { n: i + 1 }) : ''}`;
+  return tf('ui.g.clickSortByThisField', lang, { a: label, b: state });
 }

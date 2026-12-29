@@ -2,7 +2,7 @@
 // eşlenmemiş cluster → link yok + değer; eşlenmiş → at = span zamanı (ms),
 // cluster id linkte; aynı pod adı iki cluster'da iki ayrı link
 // ayrık pod sayımı + hata sayısı + servisler.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { spanK8sContext as ctxOf, spanK8sNote, spanK8sHint } from './spanK8s';
 import type { EntityClusterInfo, EntityPath } from './types';
 
@@ -137,6 +137,8 @@ describe('podChipLabel / podChipWhere (v0.10.148)', () => {
 // "trace attribute'larından tıklanabilsin"); şeritte çip başına "link yok"
 // yok, toplu not var.
 import { k8sAttrHref } from './spanK8s';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('k8sAttrHref (v0.10.150)', () => {
   const ok = spanK8sContext(span({ 'k8s.pod.name': 'api-1', 'k8s.namespace.name': 'pay', 'k8s.node.name': 'w1', 'k8s.cluster.name': 'prod-eu-west' }), clusters);

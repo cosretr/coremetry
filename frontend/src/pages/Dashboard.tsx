@@ -372,10 +372,10 @@ function Inner() {
       } catch (e) {
         if (!isDashboardConflict(e)) throw e;
         if (!await confirm({
-          title: 'Pano başka biri tarafından kaydedildi',
+          title: t('ui.g.someoneElseSavedThisDashboard', lang),
           body: tf('ui.f.dashConflict', lang, { d: doc.name }),
-          confirmLabel: 'Yine de kaydet',
-          cancelLabel: 'Vazgeç',
+          confirmLabel: t('ui.g.saveAnyway', lang),
+          cancelLabel: t('ui.t.cancel', lang),
           danger: true,
         })) return;
         updated = await api.updateDashboard(id, body);
@@ -404,9 +404,9 @@ function Inner() {
   };
   const removeDashboard = async () => {
     if (!await confirm({
-      title: 'Pano silinsin mi?',
+      title: t('ui.g.deleteThisDashboard', lang),
       body: <><b>{doc?.name || id}</b>: {t('ui.f.dashDelete', lang)}</>,
-      confirmLabel: 'Panoyu sil',
+      confirmLabel: t('ui.g.deleteDashboard', lang),
       danger: true,
     })) return;
     await api.deleteDashboard(id);
@@ -484,8 +484,8 @@ function Inner() {
               <AddPanelMenu onAdd={addPanel} />
               <span style={{ marginLeft: 'auto' }} />
               <Button variant="secondary" onClick={undoLast} disabled={undo.past.length === 0}
-                title={undo.past.length ? `Son değişikliği geri al (${undo.past.length} adım)` : 'Geri alınacak değişiklik yok'}>
-                Geri al
+                title={undo.past.length ? tf('ui.g.undoTheLastChangeSteps', lang, { a: undo.past.length }) : t('ui.g.nothingToUndo', lang)}>
+                {t('acd.undo', lang)}
               </Button>
               <Button variant="secondary" onClick={cancel}>Cancel</Button>
               <Button variant="primary" onClick={save} loading={busy}>Save</Button>
@@ -627,6 +627,7 @@ function usePanelActions({ panel, vars, range, canEdit, onDuplicate, onEdit, onS
 }): PanelMenuAction[] {
   const navigate = useNavigate();
   const [, setAi] = useAiSubject();
+  const lang = useLang();
   const [copied, setCopied] = useState(false);
   // A panel's own range override wins — Explore should open the window the
   // operator is actually looking at, not the dashboard's.
@@ -651,17 +652,17 @@ function usePanelActions({ panel, vars, range, canEdit, onDuplicate, onEdit, onS
   }, [askable, loc, panel.rangeOverride, zoomBase, range, selected]);
 
   const out: PanelMenuAction[] = [];
-  if (askSubject) out.push({ key: 'ask', label: "CoSRE'ye sor", onClick: () => {
+  if (askSubject) out.push({ key: 'ask', label: t('search.askCosre', lang), onClick: () => {
     const ask = dashboardPanelAsk(panel, plainVars(vars) ?? {});
     if (ask) stageMetricPanelAsk(formatAiParam(askSubject), ask);
     setAi(askSubject);
   } });
-  if (canEdit) out.push({ key: 'edit', label: 'Düzenle', onClick: () => onEdit(panel.id) });
-  out.push({ key: 'solo', label: 'Tek başına aç', onClick: () => onSolo(panel.id) });
-  if (exploreHref) out.push({ key: 'explore', label: "Explorer'da aç", onClick: () => navigate(exploreHref) });
-  if (canEdit) out.push({ key: 'dup', label: 'Çoğalt', onClick: () => onDuplicate(panel.id) });
+  if (canEdit) out.push({ key: 'edit', label: t('alertsP.edit', lang), onClick: () => onEdit(panel.id) });
+  out.push({ key: 'solo', label: t('ui.g.openOnItsOwn', lang), onClick: () => onSolo(panel.id) });
+  if (exploreHref) out.push({ key: 'explore', label: t('ui.t.openExplorer', lang), onClick: () => navigate(exploreHref) });
+  if (canEdit) out.push({ key: 'dup', label: t('mx.x.duplicate', lang), onClick: () => onDuplicate(panel.id) });
   out.push({
-    key: 'share', label: copied ? 'Kopyalandı' : 'Bağlantıyı kopyala', keepOpen: true,
+    key: 'share', label: copied ? t('traceD.share.copied', lang) : t('logs.dv.copyLink', lang), keepOpen: true,
     onClick: () => {
       void copyToClipboard(absoluteShareHref(panelShareUrl(window.location.href, panel.id), Date.now())).then(ok => {
         if (!ok) return;
@@ -917,6 +918,7 @@ function PanelCard({
   onPanelFocus: (panelId: string, names: string[]) => void;
   dataOverride: PanelDataOverride;
 }) {
+  const lang = useLang();
   const actions = usePanelActions({
     panel: p, vars, range, canEdit, onDuplicate: onDuplicatePanel, onEdit: onEditRequest, onSolo,
     dashboardId, zoomBase, selected, editing,
@@ -1000,7 +1002,7 @@ function PanelCard({
                 onClick={() => onDeletePanel(p.id)} icon="×" />
             </>
           )}
-          {!frame.hosted && <PanelFrameMenu actions={actions} label={`${p.title || 'Panel'} menüsü`} />}
+          {!frame.hosted && <PanelFrameMenu actions={actions} label={tf('ui.g.menu', lang, { a: p.title || 'Panel' })} />}
         </span>
       </div>
       <PanelMenuProvider actions={actions} claim={frame.claim}>
@@ -1043,7 +1045,7 @@ function SoloPanel({ panel, children, onBack }: { panel: Panel | undefined; chil
     <div>
       <div className="controls" style={{ marginBottom: 10 }}>
         <Button variant="secondary" size="sm" onClick={onBack}>{t('ui.t.backDashboard', lang)}</Button>
-        <b>{panel?.title ?? 'Panel bulunamadı'}</b>
+        <b>{panel?.title ?? t('ui.t.panelNotFound', lang)}</b>
       </div>
       {panel ? children : <Empty icon="◫" title={t('ui.t.panelNotFound', lang)}>{t('ui.t.panelLinkNotDashboard', lang)}</Empty>}
     </div>

@@ -739,7 +739,7 @@ export default function ProblemsPage() {
               // sayı sunucudan (tabansız sayım − toplam), yani "tabanın
               // altında, tek serviste" olanlar (v0.10.949 — regressed değil).
               <>
-                <span title={spreadOff ? spreadOffFloorTitle(defFloor) : defaultFloorTitle(defFloor, floorMeta.spreadWindowMin)}>
+                <span title={spreadOff ? spreadOffFloorTitle(defFloor, lang) : defaultFloorTitle(defFloor, floorMeta.spreadWindowMin, lang)}>
                   {/* v0.10.949 — regressed istisnası her iki dilde (yayılımdan bağımsız, operatör kararı 2026-09-26). */}
                   Showing <b style={{ color: 'var(--text2)' }}>{defFloor}+</b> groups{spreadOff ? ' and regressed groups' : <>, regressed groups and groups (2+ occurrences) seen in ≥2 services at the same time{floorMeta.spreadWindowMin ? ` (±${floorMeta.spreadWindowMin} min)` : ''}</>}
                   {floorMeta.floorDefault === true && (floorMeta.hiddenByMinOcc ?? 0) > 0 && <> · <b style={{ color: 'var(--text2)' }}>{floorMeta.hiddenByMinOcc}</b> {spreadOff ? 'hidden' : <>groups below {defFloor}, single service, hidden</>}</>}
@@ -817,7 +817,7 @@ export default function ProblemsPage() {
                     )}
                     {/* v0.10.949 — aynı exception aynı anda N serviste (Inbox ile aynı işaret). */}
                     {spread && (
-                      <div className="cell-faint" title={spreadTitle(spread.n, spread.partners, floorMeta.spreadWindowMin)}
+                      <div className="cell-faint" title={spreadTitle(spread.n, spread.partners, floorMeta.spreadWindowMin, lang)}
                         style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2, fontSize: 10.5, whiteSpace: 'nowrap' }}>
                         <span className="dot" aria-hidden="true"
                           style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor', flex: 'none' }} />

@@ -15,13 +15,13 @@ import { Button } from '@/components/shadcn/button';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import type { DashboardTemplate } from '@/lib/types';
-import { t, useLang } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 
 /** SAF: kartın ön kontrol satırı. */
-export function templateStatus(t: DashboardTemplate): { tone: 'ok' | 'warn' | 'muted'; text: string } {
-  if (t.missing.length > 0) return { tone: 'warn', text: `eksik: ${t.missing.join(', ')}` };
-  if (!t.checked) return { tone: 'muted', text: 'Gereken metrikler denetlenemedi' };
-  return { tone: 'ok', text: 'Gereken metrikler: var' };
+export function templateStatus(tpl: DashboardTemplate, lang: Lang = currentLang()): { tone: 'ok' | 'warn' | 'muted'; text: string } {
+  if (tpl.missing.length > 0) return { tone: 'warn', text: tf('ui.g.missing', lang, { a: tpl.missing.join(', ') }) };
+  if (!tpl.checked) return { tone: 'muted', text: t('ui.g.theRequiredMetricsCouldNot', lang) };
+  return { tone: 'ok', text: t('ui.g.requiredMetricsPresent', lang) };
 }
 
 export function TemplateGallery() {
@@ -40,10 +40,10 @@ export function TemplateGallery() {
     try {
       const d = await api.createDashboardFromTemplate(t.id);
       await qc.invalidateQueries({ queryKey: ['dashboards', 'list'] });
-      toast.success(`"${d.name}" şablondan oluşturuldu`);
+      toast.success(tf('ui.g.wasCreatedFromTheTemplate', lang, { a: d.name }));
       navigate(`/dashboard?id=${encodeURIComponent(d.id)}`);
     } catch (e) {
-      toast.error('Şablondan oluşturulamadı: ' + (e instanceof Error ? e.message : String(e)));
+      toast.error(tf('ui.g.couldNotCreateFromThe', lang, { e: e instanceof Error ? e.message : String(e) }));
     } finally {
       setBusy(null);
     }

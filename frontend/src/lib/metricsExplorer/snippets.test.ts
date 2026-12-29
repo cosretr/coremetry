@@ -1,6 +1,8 @@
 // v0.10.1864 — MetricsQL parçacıkları (Faz 2 dilim 2.4).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applySnippet, SNIPPETS } from './snippets';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('applySnippet', () => {
   it.each([

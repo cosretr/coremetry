@@ -105,9 +105,9 @@ function Inner() {
             <Button variant="danger" size="sm" style={{ marginLeft: 'auto' }}
               onClick={async () => {
                 if (!await confirm({
-                  title: 'Çalıştırma iptal edilsin mi?',
+                  title: t('ui.g.abortThisRun', lang),
                   body: t('ui.f.runAbort', lang),
-                  confirmLabel: 'Çalıştırmayı iptal et',
+                  confirmLabel: t('ui.g.abortRun', lang),
                   danger: true,
                 })) return;
                 cancelExec.mutateAsync(execId).catch(e => setErr(e instanceof Error ? e.message : String(e)));

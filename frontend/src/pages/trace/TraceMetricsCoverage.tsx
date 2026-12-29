@@ -15,17 +15,17 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { LinkButton, Popover } from '@/components/ui';
 import type { CoverageLine, CoverageSummary } from './traceMetrics';
-import { t, useLang } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 
-function lineText(l: CoverageLine): { lead: string; rest: string } {
+function lineText(l: CoverageLine, lang: Lang = currentLang()): { lead: string; rest: string } {
   const n = `${l.pods} pod`;
   switch (l.status) {
-    case 'mapped': return { lead: l.name, rest: ` · Thanos · ${n} eşlendi` };
-    case 'unmapped': return { lead: l.clusterValue, rest: ` · eşlenmemiş · ${n} — bu cluster için Remote Cluster kaydı yok` };
-    case 'no_cluster': return { lead: '(cluster yok)', rest: ` · eşlenmemiş · ${n} — cluster özniteliği yok` };
-    case 'off': return { lead: l.clusterValue || '(cluster yok)', rest: ` · ${n} — Thanos Remote Cluster tanımlı değil` };
-    case 'pending': return { lead: l.clusterValue || '(cluster yok)', rest: ` · yükleniyor · ${n}` };
-    default: return { lead: l.clusterValue || '(cluster yok)', rest: ` · okunamadı · ${n}` };
+    case 'mapped': return { lead: l.name, rest: tf('ui.g.thanosMapped', lang, { a: n }) };
+    case 'unmapped': return { lead: l.clusterValue, rest: tf('ui.g.notMappedNoRemoteCluster', lang, { a: n }) };
+    case 'no_cluster': return { lead: t('ov.split.unknown', lang), rest: tf('ui.g.notMappedNoClusterAttribute', lang, { a: n }) };
+    case 'off': return { lead: l.clusterValue || t('ov.split.unknown', lang), rest: tf('ui.g.noThanosRemoteClusterIs', lang, { a: n }) };
+    case 'pending': return { lead: l.clusterValue || t('ov.split.unknown', lang), rest: tf('ui.g.loading', lang, { a: n }) };
+    default: return { lead: l.clusterValue || t('ov.split.unknown', lang), rest: tf('ui.g.couldNotBeRead', lang, { a: n }) };
   }
 }
 
@@ -33,13 +33,13 @@ function lineText(l: CoverageLine): { lead: string; rest: string } {
 const names = (xs: string[]) => (xs.length > 3 ? `${xs.slice(0, 3).join(', ')} +${xs.length - 3}` : xs.join(', '));
 
 /** v0.10.968 — sonuç satırı: sıfır olan parça yazılmaz. */
-function resultParts(c: CoverageSummary): string[] {
+function resultParts(c: CoverageSummary, lang: Lang = currentLang()): string[] {
   const parts: string[] = [];
-  if (c.withData) parts.push(`${c.withData} pod'da veri var`);
-  if (c.noSamples.length) parts.push(`${c.noSamples.length} pod'da örnek yok (${names(c.noSamplesSvcs)})`);
-  if (c.failed.length) parts.push(`${c.failed.length} pod okunamadı (${names(c.failedSvcs)}${c.timeout ? ', 10 sn zaman aşımı' : ''})`);
-  if (c.ambiguous.length) parts.push(`${c.ambiguous.length} belirsiz`);
-  if (c.idle.length) parts.push(`${c.idle.length} yüklenmedi`);
+  if (c.withData) parts.push(tf('ui.g.podsHaveData', lang, { a: c.withData }));
+  if (c.noSamples.length) parts.push(tf('ui.g.podsHaveNoSamples', lang, { a: c.noSamples.length, b: names(c.noSamplesSvcs) }));
+  if (c.failed.length) parts.push(tf('ui.g.podsCouldNotBeRead', lang, { n: c.failed.length, s: names(c.failedSvcs), x: c.timeout ? t('ui.g.10STimeout', lang) : '' }));
+  if (c.ambiguous.length) parts.push(tf('ui.g.ambiguous', lang, { a: c.ambiguous.length }));
+  if (c.idle.length) parts.push(tf('ui.g.notLoaded', lang, { a: c.idle.length }));
   return parts;
 }
 
@@ -48,7 +48,7 @@ export function TraceMetricsCoverage({ summary }: { summary: CoverageSummary }) 
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const warn = summary.mapped < summary.total && !summary.pending;
-  const parts = resultParts(summary);
+  const parts = resultParts(summary, lang);
   return (
     <>
       <LinkButton ref={ref} underline="dotted" className={warn ? 'tpm-cov is-warn' : 'tpm-cov'}
@@ -60,16 +60,16 @@ export function TraceMetricsCoverage({ summary }: { summary: CoverageSummary }) 
         <div className="tpm-cov-title">{t('ui.t.metricCoverage', lang)}</div>
         <ul className="tpm-cov-list">
           {summary.lines.map(l => {
-            const t = lineText(l);
+            const ln = lineText(l, lang);
             return (
               <li key={l.clusterValue || '·'} className={l.status === 'mapped' ? undefined : 'tpm-cov-off'}>
-                <span className="mono">{t.lead}</span>{t.rest}
+                <span className="mono">{ln.lead}</span>{ln.rest}
               </li>
             );
           })}
         </ul>
         {parts.length > 0 && <div className="tpm-cov-result">{parts.join(' · ')}</div>}
-        <Link to="/settings/clusters" className="tpm-cov-link" onClick={() => setOpen(false)}>Ayarlar › Remote Cluster ↗</Link>
+        <Link to="/settings/clusters" className="tpm-cov-link" onClick={() => setOpen(false)}>{t('tpp.settingsLink', lang)}</Link>
       </Popover>
     </>
   );

@@ -19,6 +19,8 @@
 //   - stack trace: ilk N kare + kalanı katlı; N en derin UYGULAMA
 //     karesini kapsar (framework kareleri atlanır), 8..24.
 
+import { currentLang, tf, type Lang } from '@/lib/i18n';
+
 export interface FileRef { path: string; from: number; to: number }
 export interface GutterLine { no: number | null; text: string; hl: boolean }
 
@@ -78,10 +80,10 @@ export function gutterLines(lines: string[]): GutterLine[] {
 }
 
 /** Uzantı sezgisi: mapper XML / SQL pencereleri «hata satırı» taşımaz, kaynak penceresidir. */
-export function resourceLabel(path: string | undefined): string | null {
+export function resourceLabel(path: string | undefined, lang: Lang = currentLang()): string | null {
   if (!path) return null;
-  if (/\.xml$/i.test(path)) return /mapper[^/\\]*\.xml$/i.test(path) ? 'kaynak penceresi (mapper)' : 'kaynak penceresi (XML)';
-  if (/\.sql$/i.test(path)) return 'kaynak penceresi (SQL)';
+  if (/\.xml$/i.test(path)) return /mapper[^/\\]*\.xml$/i.test(path) ? tf('ui.g.sourceWindow', lang, { k: 'mapper' }) : tf('ui.g.sourceWindow', lang, { k: 'XML' });
+  if (/\.sql$/i.test(path)) return tf('ui.g.sourceWindow', lang, { k: 'SQL' });
   return null;
 }
 

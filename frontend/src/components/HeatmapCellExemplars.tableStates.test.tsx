@@ -94,7 +94,7 @@ describe('HeatmapCellExemplars — durumlar tablonun içinde (v0.10.967)', () =>
     const row = stateRow(el)!;
     expect(row.dataset.dtState).toBe('empty');
     expect(row.querySelectorAll('td').length).toBe(1);
-    expect(row.textContent).toContain('Eşleşen trace yok');
+    expect(row.textContent).toContain('No matching traces');
     const link = row.querySelector('[data-dt-state-detail] a') as HTMLAnchorElement;
     expect(link).not.toBeNull();
     expect(link.getAttribute('href')).toContain(EXEMPLAR);
@@ -112,7 +112,7 @@ describe('HeatmapCellExemplars — durumlar tablonun içinde (v0.10.967)', () =>
     const el = await mount(EXEMPLAR);
     const row = stateRow(el)!;
     expect(row.dataset.dtState).toBe('error');
-    expect(row.textContent).toContain('süzgeçleri genişletmeyi dene');
+    expect(row.textContent).toContain('Traces could not be read');
     expect(row.querySelector('button')).toBeNull();
   });
 

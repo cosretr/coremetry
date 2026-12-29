@@ -9,6 +9,7 @@ import { fmtNum, tsLong, rowClickHandlers } from '@/lib/utils';
 import type { RepeatedSpanRow } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
 import { repeatCols } from './presets';
+import { t, tf, useLang } from '@/lib/i18n';
 
 // RepeatsResult — the Explore "Repeats" result-mode table (N+1 /
 // fan-out finder; the block that renders BELOW the query console).
@@ -41,6 +42,7 @@ export function RepeatsResult({
   onRetry?: () => void;
 }) {
   const navigate = useNavigate();
+  const lang = useLang();
 
   // Repeats (N+1 / fan-out) table. The "Repeated shape" column
   // label tracks the active split-by, so columns are memoised on
@@ -66,12 +68,12 @@ export function RepeatsResult({
       kind: 'error',
       onRetry,
       message: errorText
-        ? `Tekrarlanan span desenleri hesaplanamadı: ${errorText} — daha dar bir zaman aralığıyla yeniden dene.`
-        : 'Tekrarlanan span desenleri hesaplanamadı — bu bir hata, temiz sonuç değil. Daha dar bir zaman aralığıyla yeniden dene.',
+        ? tf('ui.g.repeatedSpanPatternsCouldNot', lang, { a: errorText })
+        : t('ui.g.repeatedSpanPatternsCouldNot2', lang),
     }
     : {
       kind: 'empty',
-      message: `Tekrarlanan span deseni bulunamadı — bu pencerede aynı (group-by) deseni ≥ ${repeatMin} kez tekrarlayan trace yok. Eşiği düşürmeyi ya da split-by'ı değiştirmeyi dene (ör. konuşkan RPC için name + peer.service, endpoint fan-out için http.route).`,
+      message: tf('ui.g.noRepeatedSpanPatternFound', lang, { a: repeatMin }),
     };
 
   return (
@@ -81,7 +83,7 @@ export function RepeatsResult({
           {/* v0.9.469 (dürüstlük A17) — len==limit tavan işaretidir:
               "200 trace" tam sayım gibi okunmasın. */}
           {repeats.length >= 200
-            ? `ilk ${repeats.length} trace (tavan doldu — daha fazlası olabilir), ≥ ${repeatMin} tekrar, en ağır üstte.`
+            ? tf('ui.g.firstTracesLimitReachedThere', lang, { a: repeats.length, b: repeatMin })
             : `${repeats.length} trace${repeats.length === 1 ? '' : 's'} with ≥ ${repeatMin} repeats of the same span shape — heaviest at the top.`}
         </div>
       )}

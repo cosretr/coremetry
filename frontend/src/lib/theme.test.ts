@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 // theme.test.ts — v0.10.1177: kullanıcı menüsü tema döngüsü + viewer menüsü.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { currentTheme, applyTheme, THEMES, themeGroups, SCHEME_LABEL } from './theme';
 import { THEME_IDS, themeEntry } from './themeRegistry';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('theme', () => {
   // v0.10.1849 — döngü kalktı (düğme liste açar); gruplar kayıttan:

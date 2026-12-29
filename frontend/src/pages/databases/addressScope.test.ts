@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { addressScopeNotice } from './addressScope';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.19 — F0.8'in ölçümlü yarısı. /database'in Scope satırı
 // `system / instance` yazıyor ve operatör bunu bir MAKİNE sanıyor.

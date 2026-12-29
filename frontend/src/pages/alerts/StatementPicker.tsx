@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import type { RuleTarget, StatementSearchRow } from '@/lib/types';
 import { Button, OptionRow } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export function statementTargetOf(row: StatementSearchRow): RuleTarget {
   return { kind: 'db_statement', dbSystem: row.dbSystem, dbName: row.dbName, stmtHash: row.stmtHash, sample: row.sample.slice(0, 300) };
@@ -48,13 +48,13 @@ export function StatementPicker({ value, onChange, service = '' }: { value?: Rul
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('ui.t.searchSql3Characters', lang)} style={{ width: '100%' }} />
       {busy && <Spinner />}
       {err && <div style={{ fontSize: 11, color: 'var(--err)', marginTop: 4 }}>{err}</div>}
-      {rows && rows.length === 0 && !busy && <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>{t('ui.t.noMatchingStatementLast', lang)}{service ? ` (${service} kapsamında)` : ''}.</div>}
+      {rows && rows.length === 0 && !busy && <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 4 }}>{t('ui.t.noMatchingStatementLast', lang)}{service ? tf('ui.g.scopedTo', lang, { a: service }) : ''}.</div>}
       {rows && rows.length > 0 && (
         <div style={{ marginTop: 6, maxHeight: 220, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}>
           {/* v0.10.927 — sonuç satırı OptionRow; .stmt-pick-row yalnız ayırıcı çizgi. */}
           {rows.map(r => (
             <OptionRow key={`${r.dbSystem}|${r.dbName}|${r.stmtHash}`} className="stmt-pick-row" onClick={() => onChange(statementTargetOf(r))}
-              title={`${r.sample}\n${r.execs.toLocaleString()} yürütme/24s · p95 ${Math.round(r.p95Ms)} ms · ${r.services.join(', ')}`}>
+              title={`${r.sample}\n${tf('ui.g.executions24hP95Ms', lang, { n: r.execs.toLocaleString(), p: Math.round(r.p95Ms), s: r.services.join(', ') })}`}>
               <span className="badge b-gray mono" style={{ fontSize: 10 }}>{r.dbSystem}{r.dbName && r.dbName !== 'default' ? ` · ${r.dbName}` : ''}</span>
               <code className="mono cell-ellipsis" style={{ flex: 1, minWidth: 0, fontSize: 11 }}>{r.sample}</code>
               <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', whiteSpace: 'nowrap' }}>{r.execs.toLocaleString()}× · p95 {Math.round(r.p95Ms)} ms</span>

@@ -4,7 +4,7 @@ import { Empty, Spinner } from '@/components/Spinner';
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { api } from '@/lib/api';
 import { fmtNum, timeRangeToNs, fmtMs, fmtPct } from '@/lib/utils';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 import { encodeFilters } from '@/lib/urlState';
 import type { DBForecast, FilterExpr } from '@/lib/types';
 import { dbEtaChip } from '@/lib/fmtEtaHours';
@@ -121,7 +121,8 @@ export function GaugeStat({ label, usage, limit, sub, onClick, forecast }: {
   /** v0.10.909 (parite #6 dilim 3) — "kaç saat kaldı" (istek anı projeksiyonu). */
   forecast?: DBForecast;
 }) {
-  const eta = dbEtaChip(forecast);
+  const lang = useLang();
+  const eta = dbEtaChip(forecast, lang);
   const pct = limit > 0 ? (usage / limit) * 100 : 0;
   const tone: 'ok' | 'warn' | 'err' =
     pct >= 90 ? 'err' : pct >= 75 ? 'warn' : 'ok';
@@ -384,9 +385,10 @@ export function TopSQLSection({ rows, instance, hint, range }: {
   hint: string;
   range: TimeRange;
 }) {
+  const lang = useLang();
   return (
     <TopSQLTable rows={rows} instance={instance} range={range}
-      state={{ kind: 'empty', message: `Motorun kendi statement metrikleri yok — ${hint}` }} />
+      state={{ kind: 'empty', message: tf('ui.g.theEngineReportsNoStatement', lang, { a: hint }) }} />
   );
 }
 

@@ -9,6 +9,7 @@
 import type { LogRow } from '@/lib/types';
 import type { Status } from '@/lib/statusTone';
 import { podOfLog } from '@/lib/logPod';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export const DETAIL_SENTENCE_MAX = 160;
 
@@ -37,14 +38,14 @@ export function firstLine(body: string, max = DETAIL_SENTENCE_MAX): string {
 }
 
 /** Düz cümle — mockup "önce düz cümle" kuralı. clock: HH:MM:SS.mmm metni. */
-export function plainLogSentence(l: LogRow, clock: string): string {
-  const svc = (l.serviceName ?? '').trim() || 'Bilinmeyen servis';
+export function plainLogSentence(l: LogRow, clock: string, lang: Lang = currentLang()): string {
+  const svc = (l.serviceName ?? '').trim() || t('ui.g.unknownService', lang);
   const pod = podOfLog(l);
   const who = pod ? `${svc} (pod ${pod})` : svc;
   const msg = firstLine(l.body);
   const said = msg ? `: “${msg}”` : '.';
-  const trace = l.traceId ? ' Kayıt bir trace\'e bağlı.' : '';
-  return `${who} ${clock}'de ${severityLabel(l)} seviyesinde bir kayıt yazdı${said}${trace}`;
+  const trace = l.traceId ? t('ui.g.theRecordIsLinkedTo', lang) : '';
+  return tf('ui.g.wroteARecordAt', lang, { who, clock, sev: severityLabel(l), said, trace });
 }
 
 export interface DetailField {

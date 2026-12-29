@@ -20,6 +20,7 @@ import { Button } from '@/components/shadcn/button';
 import { cn } from '@/lib/cn';
 import { copyToClipboard } from '@/lib/clipboard';
 import { tokenizeSql } from '@/lib/sqlHighlight';
+import { useLang } from '@/lib/i18n';
 import { SQL_TOKEN_CLASS, SQL_CODE_STRINGS } from './sqlCodeClass';
 
 export interface SqlCodeProps {
@@ -31,6 +32,7 @@ export interface SqlCodeProps {
 
 export function SqlCode({ sql, dense, className }: SqlCodeProps) {
   const tokens = useMemo(() => tokenizeSql(sql), [sql]);
+  useLang(); // SQL_CODE_STRINGS arayüz dilini okur
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);

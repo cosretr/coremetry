@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { SpanRow, TraceAnalysis, TracePodMetricsResponse } from '@/lib/types';
 import { computeCriticalPath, type CriticalPath } from '@/lib/criticalPath';
 import { decodeRange } from '@/lib/urlState';
@@ -13,6 +13,8 @@ import {
   TRACE_POD_AUTO_CHUNKS, TRACE_POD_CHUNK_MAX, TRACE_POD_CHUNK_REGEX_MAX,
   type PodMetricSeries, type PodMetricState, type TraceMetricsModel,
 } from './traceMetricsModel';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.968 — Trace › Metrics yeniden tasarımı (operatör onayı 2026-09-27):
 // model (pod çıkarma, hata kuralı, öz süre, kritik yol payı, kök neden, sıra,

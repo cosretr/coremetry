@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { apiErrorText } from '@/lib/api';
+import { currentLang, t } from '@/lib/i18n';
 
 // useRuleSaveError — v0.10.1341: /alerts kural formunun kaydetme hatası
 // (gösterim: RuleSaveError.tsx). Ayrı dosya: react-refresh yalnız-bileşen kuralı.
@@ -20,7 +21,7 @@ export function useRuleSaveError(formKey: string | null) {
       await fn();
       return true;
     } catch (e) {
-      setErr(apiErrorText(e, 'Kural kaydedilemedi'));
+      setErr(apiErrorText(e, t('ui.g.theRuleCouldNotBe', currentLang())));
       return false;
     }
   }, []);

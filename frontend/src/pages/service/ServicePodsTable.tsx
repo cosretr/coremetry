@@ -14,7 +14,7 @@ import { podDetailPath } from './podDetailPath';
 import type { MergedPodRow } from './podsMerge';
 import type { TimeRange } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 import { podReadyTimeText } from '@/pages/clusters/podUsage';
 
 // ServicePodsTable — v0.10.720 (servis sekmeleri etüdü, Pods dilimi; mockup
@@ -46,10 +46,11 @@ function ms(v?: number): string {
   return v < 10 ? v.toFixed(1) : v.toFixed(0);
 }
 
+/** `title` katalog anahtarı. */
 const SRC_LABEL: Record<MergedPodRow['source'], { text: string; title: string }> = {
-  both: { text: 'E+T', title: 'Entity katmanı (span\'ler) ve Thanos envanteri ikisi de görüyor' },
-  entity: { text: 'E', title: 'Yalnız entity katmanı (span\'ler gördü); Thanos envanterinde eşleşme yok — ad kalıbı ya da cluster eşlemesi' },
-  thanos: { text: 'T', title: 'Yalnız Thanos envanteri; bu pencerede span görülmedi' },
+  both: { text: 'E+T', title: 'ui.g.seenByBothTheEntity' },
+  entity: { text: 'E', title: 'ui.g.entityLayerOnlySeenIn' },
+  thanos: { text: 'T', title: 'ui.g.thanosInventoryOnlyNoSpans' },
 };
 
 export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, cTo, rangeParam, state, jmx = true, onZoom, onZoomReset }: {
@@ -127,9 +128,9 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
             onClick={e => { if ((e.target as HTMLElement).closest('a')) e.stopPropagation(); }}>
             {/* v0.10.943 — satır title'ı (T7) kalktı; açılır satırın açıklaması işarete, durumu aria-expanded'a taşındı (§3.10). */}
             {expandable && <span className="pods-caret" aria-hidden="true"
-              title={open ? 'Metrikleri gizle' : 'Metrikleri göster'}>{open ? '▾' : '▸'}</span>}
+              title={open ? t('ui.g.hideMetrics', lang) : t('ui.g.showMetrics', lang)}>{open ? '▾' : '▸'}</span>}
             <Link to={podHref(r)} className="row-link">{r.pod}</Link>
-            {live === 'gone' && <Badge tone="danger" className="pods-live" title={`Artık mevcut değil · son görülme ${fmtDateTime(new Date(r.entity!.entity!.lastSeen))}`}>gone</Badge>}
+            {live === 'gone' && <Badge tone="danger" className="pods-live" title={tf('ui.g.noLongerExistsLastSeen', lang, { a: fmtDateTime(new Date(r.entity!.entity!.lastSeen)) })}>gone</Badge>}
             {live === 'stale' && <Badge tone="warning" className="pods-live" title={t('ui.t.notSeenLastSync', lang)}>stale</Badge>}
           </td>
         );
@@ -137,13 +138,13 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
       case 'status': return (
         <td key={id}>{r.statusKnown && r.phase
           ? <span className={`badge ${podPhaseBadge(r.phase)}`}>{r.phase}</span>
-          : <span className="field-hint" title={t('ui.t.thanosHasNoSeries', lang)}>durum bilinmiyor</span>}</td>
+          : <span className="field-hint" title={t('ui.t.thanosHasNoSeries', lang)}>{t('svcinfra.st.unknown', lang)}</span>}</td>
       );
       // v0.10.973 — tablo standardı T5/T9: ton satır içi renk yerine sınıf
       // (restartColor ile aynı eşik ve token; bilinmeyen = soluk).
       case 'restarts': return (
         <td key={id} className={`num ${r.restartsUnknown ? 'cell-faint' : restartToneClass(r.restarts ?? 0)}`}
-          title={r.restartsUnknown ? 'Restart serisi yok (KSM eksik ya da seri tavanı) — 0 değil, bilinmiyor.' : undefined}>
+          title={r.restartsUnknown ? t('ui.g.noRestartSeriesKSMMissing', lang) : undefined}>
           {r.restartsUnknown ? '—' : fmtNum(r.restarts ?? 0)}
           {r.lastTermReason && (
             <span className={`badge b-${termReasonTone(r.lastTermReason)} pods-term`}
@@ -185,7 +186,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
         <td key={id} className="num">{(r.netInBps ?? 0) > 0 || (r.netOutBps ?? 0) > 0
           ? `${fmtBps(r.netInBps ?? 0)} / ${fmtBps(r.netOutBps ?? 0)}` : '—'}</td>
       );
-      case 'spans': return <td key={id} className="num" title={r.spans == null ? 'Bu pencerede span görülmedi (entity katmanı)' : undefined}>{r.spans == null ? '—' : fmtNum(r.spans)}</td>;
+      case 'spans': return <td key={id} className="num" title={r.spans == null ? t('ui.g.noSpansInThisWindow', lang) : undefined}>{r.spans == null ? '—' : fmtNum(r.spans)}</td>;
       case 'err': {
         const errPct = r.spans ? (100 * (r.errors ?? 0)) / r.spans : null;
         return <td key={id} className={`num ${errPct != null && errPct >= 5 ? 'cell-err' : ''}`}>{errPct == null ? '—' : errPct.toFixed(1)}</td>;

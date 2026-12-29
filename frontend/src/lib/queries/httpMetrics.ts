@@ -4,6 +4,7 @@ import { HTTP_METRICS_POINTS } from '@/lib/httpMetrics';
 import { httpEnvScopeView, type HttpEnvScopeView } from '@/lib/httpEnvScopeNote';
 import { redFamilyView, type RedFamilySection, type RedFamilyView } from '@/lib/redFamily';
 import type { SpanMetricSeries } from '@/lib/types';
+import { currentLang, t } from '@/lib/i18n';
 
 // useHttpPromql — v0.10.1352. Service → HTTP Metrics sekmesinin VM PromQL
 // okuması tek kancada; endpoint sayfasının metrik kipi AYNI kancayı
@@ -71,7 +72,7 @@ export function useRedFamily(service: string, env: string, cluster: string, toNs
   });
   // v0.10.2434 — başarılı ama BOŞ cevap sonsuz "pending" değildir (Endpoints
   // kaynak varsayılanı çözümü bekler): hata gibi → HTTP varsayılanı, span kaynağı.
-  const empty = q.isSuccess && !q.data ? new Error('red-family: boş cevap') : null;
+  const empty = q.isSuccess && !q.data ? new Error(t('ui.g.redFamilyEmptyResponse', currentLang())) : null;
   return redFamilyView({ data: q.data ?? undefined, error: (q.error as Error | null) ?? empty }, on);
 }
 

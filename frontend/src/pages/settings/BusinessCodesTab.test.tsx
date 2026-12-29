@@ -27,6 +27,8 @@ vi.mock('@/components/AuthProvider', () => ({ useAuth: () => ({ user: { role: au
 import { BusinessCodesTab } from './BusinessCodesTab';
 import { ConfirmGate } from '@/components/coremetry/Confirm';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 const LIST: BusinessCodeList = {
   items: [{ kind: 'channel', code: 'MOB', name: 'Mobil' }, { kind: 'function', code: 'FN1024', name: 'Sipariş Oluşturma', note: 'örnek' }],
   total: 2, offset: 0, limit: 50, count: 2, channels: 1, functions: 1, cap: 20000, bytes: 120, byteCap: 3145728,

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { Modal } from './Modal';
 import { Button } from './Button';
+import { t, useLang } from '@/lib/i18n';
 
 // ConfirmDialog + useConfirm (v0.9.1008, etkileşim denetimi M6 / KN-3).
 //
@@ -93,6 +94,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     p?.resolve(ok);
   }, []);
 
+  const lang = useLang();
   const confirm = useCallback((opts: ConfirmOptions) => new Promise<boolean>(resolve => {
     if (pendingRef.current) pendingRef.current.resolve(false);
     const next = { opts, resolve };
@@ -116,7 +118,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           footer={(
             <>
               <Button variant="secondary" data-confirm-cancel onClick={() => settle(false)}>
-                {pending.opts.cancelLabel ?? 'Vazgeç'}
+                {pending.opts.cancelLabel ?? t('ui.t.cancel', lang)}
               </Button>
               <Button variant={pending.opts.danger ? 'danger' : 'primary'}
                 onClick={() => settle(true)}>

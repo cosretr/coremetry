@@ -3,7 +3,7 @@
 // ve admin raporunun SAF metin yardımcıları. Kural kimlikleri (M-*, N-*)
 // sunucuyla sözleşmedir; cümleler burada kimlikten kurulur.
 
-import { t as tr, tf, type Lang } from './i18n';
+import { currentLang, t as tr, tf, type Lang } from './i18n';
 
 export const GRAPH_LINK_RULES = ['M-SVC', 'M-CALL', 'M-DEP', 'M-WL', 'M-NODE', 'M-HOST'] as const;
 export const GRAPH_NOLINK_REASONS = ['N-REL', 'N-TIME', 'N-CAP', 'N-HUB', 'N-KIND', 'N-SIZE', 'N-GRAPH'] as const;
@@ -490,18 +490,18 @@ export function episodeText(e: FrequentEpisode, t: GraphT, when: (ns: number) =>
 /** v0.10.2341 — SAF: admin raporunun geçiş ölçütü satırları (tasarım §9).
  *  Operatör ekranı: yalnız Türkçe, i18n anahtarı yok. since = sayaç penceresi
  *  başlangıcının biçimlenmiş hâli (çağıran biçimler). */
-export function graphCriterionLines(modes: ProblemGraphModes | undefined, c: ProblemGraphCriterion | undefined, since: string): string[] {
-  const on = (b?: boolean) => (b ? 'açık' : 'kapalı');
+export function graphCriterionLines(modes: ProblemGraphModes | undefined, c: ProblemGraphCriterion | undefined, since: string, lang: Lang = currentLang()): string[] {
+  const on = (b?: boolean) => tr(b ? 'mlTab.shadow.status.on' : 'aiGeneralQ.off', lang);
   const out = [
     `S4: ${on(modes?.s4)} / S5: ${on(modes?.s5)}`,
-    'Açma ölçütü (tasarım §9): en az 7 gün gölge; tutulacak bildirimler arasında sonradan P1\'e çıkan ya da onaylı vakaya dönen SIFIR; yanlış bağ örnekleri (aşağıdaki en büyük 20 küme) operatörce gözden geçirilmiş.',
+    tr('ui.g.criterionToTurnItOn', lang),
   ];
   if (!c) return out;
   out.push(
-    `Sayaç penceresi: ${since} başından, en çok 24 saat (lider değişince sıfırlanır; 7 günlük süreyi operatör sayar).`,
-    `Birleşme (S4): sonradan bağlanan ${c.mergeJoined} üye; açılış bildirimi tutulacak ${c.mergeWouldHold}; bunlardan sonradan P1'e çıkan ${c.mergeHeldP1} (hedef 0); geç katılan ${c.late}.`,
-    `Sık tekrar (S5): açılış bildirimi tutulacak ${c.frequentWouldHold}; bunlardan sonradan P1'e çıkan ${c.frequentHeldP1} (hedef 0).`,
-    'Onaylı vakaya dönüş ürün içinde sayılmıyor: tutulacak üyeler listesi operatörce gözden geçirilir.',
+    tf('ui.g.counterWindowFromAtMost', lang, { a: since }),
+    tf('ui.g.mergeS4MembersLinkedLater', lang, { a: c.mergeJoined, b: c.mergeWouldHold, c: c.mergeHeldP1, d: c.late }),
+    tf('ui.g.frequentRepeatS5OpeningNotifications', lang, { a: c.frequentWouldHold, b: c.frequentHeldP1 }),
+    tr('ui.g.turningIntoAConfirmedCase', lang),
   );
   return out;
 }

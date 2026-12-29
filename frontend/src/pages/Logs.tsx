@@ -293,8 +293,8 @@ function LogsInner() {
   const scopeNames = useMemo(() => scopeServices.map(s => s.name), [scopeServices]);
   const serviceMeta = useMemo(() => {
     const by = new Map(scopeServices.map(s => [s.name, s] as const));
-    return (name: string) => { const s = by.get(name); return s ? scopeHealthLabel(s) : undefined; };
-  }, [scopeServices]);
+    return (name: string) => { const s = by.get(name); return s ? scopeHealthLabel(s, uiLang) : undefined; };
+  }, [scopeServices, uiLang]);
   // v0.10.298 — "Desenler" paneli (log-search Dilim 2b); v0.10.448 (C8) —
   // `?panel=patterns|templates` URL'den adreslenir (görünüm ipucu; süzgeç
   // kimliğine GİRMEZ — logsUrlSig'e girse her tık sayfalamayı sıfırlardı).
@@ -1790,7 +1790,7 @@ function LogsInner() {
             ) : (
               <span className="lt-group-text">
                 <TraceChip traceId={k} preview={tracePreviews?.[k]} href={traceHref(k)} onFilter={tid => filterToTrace(tid)} onOpen={tid => openTraceView(tid, l.timestamp)} />
-                <span>{traceGroupSummary(tracePreviews?.[k], count, fmtTraceDuration)}</span>
+                <span>{traceGroupSummary(tracePreviews?.[k], count, fmtTraceDuration, uiLang)}</span>
               </span>
             );
           } : undefined}

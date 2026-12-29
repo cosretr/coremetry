@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ribbonCandidates, pctLabel, coMovingCause, localizedNote, ribbonNoCandidateNote } from './rootCauseCandidates';
 import type { ChangedService, RootCause, RootCauseHypothesis } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.700 — ribbon adayları: kalıcı hipotez varsa o (sıra korunur, kendisi
 // süzülür, yüzde etiketi, zamansal gerekçe), yoksa canlı correlations.

@@ -22,7 +22,7 @@ import { tracesPivotHref } from '@/lib/pivotHref';
 import { stmtDetailHref } from '@/pages/slowqueries/stmtParam';
 import { databasesFilterHref } from '@/pages/databases/databaseParam';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, tf, type Lang } from '@/lib/i18n';
 
 // Database query analyzer — Datadog DBM-style "where is my
 // query time going" view for a single service in a time
@@ -48,16 +48,16 @@ type DBRow = DBQueryStat & { cluster?: string }; // v0.10.717 — cluster başı
 // p99, Hata. Ort. / p95 / En uzun ve iki pivot kolonu SİLİNMEDİ: "Tüm
 // kolonlar" ile gelir; pivotlar (Detay, Trace'ler) ayrıca satır açılınca
 // detayda her zaman durur.
-const DBQ_COLS: ColumnDef<DBRow>[] = [
-  { id: 'statement',  label: 'Sorgu',      sortValue: r => r.statement,      naturalDir: 'asc', flex: true, minWidth: 160 },
-  { id: 'dbSystem',   label: 'Veritabanı', sortValue: r => r.dbSystem || '', naturalDir: 'asc', width: 100 },
-  { id: 'count',      label: 'Çağrı',      sortValue: r => r.count,      numeric: true, width: 80 },
-  { id: 'totalMs',    label: 'Toplam süre', sortValue: r => r.totalMs,   numeric: true, width: 130 },
-  { id: 'avgMs',      label: 'Ort.',       sortValue: r => r.avgMs,      numeric: true, width: 80 },
+const dbqCols = (lang: Lang): ColumnDef<DBRow>[] => [
+  { id: 'statement',  label: t('runbookP.kind.query', lang),      sortValue: r => r.statement,      naturalDir: 'asc', flex: true, minWidth: 160 },
+  { id: 'dbSystem',   label: t('page.database', lang), sortValue: r => r.dbSystem || '', naturalDir: 'asc', width: 100 },
+  { id: 'count',      label: t('extd.tile.calls', lang),      sortValue: r => r.count,      numeric: true, width: 80 },
+  { id: 'totalMs',    label: t('traceD.steps.col.total', lang), sortValue: r => r.totalMs,   numeric: true, width: 130 },
+  { id: 'avgMs',      label: t('tracesP.agg.avg', lang),       sortValue: r => r.avgMs,      numeric: true, width: 80 },
   { id: 'p95Ms',      label: 'p95',        sortValue: r => r.p95Ms,      numeric: true, width: 80 },
   { id: 'p99Ms',      label: 'p99',        sortValue: r => r.p99Ms,      numeric: true, width: 80 },
-  { id: 'maxMs',      label: 'En uzun',    sortValue: r => r.maxMs,      numeric: true, width: 80 },
-  { id: 'errorCount', label: 'Hata',       sortValue: r => r.errorCount, numeric: true, width: 110 },
+  { id: 'maxMs',      label: t('traceD.steps.col.max', lang),    sortValue: r => r.maxMs,      numeric: true, width: 80 },
+  { id: 'errorCount', label: t('traceD.steps.col.errors', lang),       sortValue: r => r.errorCount, numeric: true, width: 110 },
   // Two layout-only drill columns (no sortValue → not sortable, still
   // resizable). Order matters: "Detail" is the deeper answer and sits
   // closest to the numbers it explains; "Traces" stays rightmost where
@@ -147,7 +147,10 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
     ? (clustersQ.isPending || perCluster.some(q => q.isPending) ? undefined
       : perCluster.some(q => q.isError) && merged.length === 0 ? null : merged)
     : data;
-  const cols = useMemo(() => (byCluster ? [DBQ_COLS[0], DBQ_CLUSTER_COL, ...DBQ_COLS.slice(1)] : DBQ_COLS), [byCluster]);
+  const cols = useMemo(() => {
+    const base = dbqCols(lang);
+    return byCluster ? [base[0], DBQ_CLUSTER_COL, ...base.slice(1)] : base;
+  }, [byCluster, lang]);
   const [allCols, setAllColsState] = useState(() => getRaw(STORAGE_KEYS.svcDbAllCols) === '1');
   const setAllCols = (v: boolean) => { setAllColsState(v); setRaw(STORAGE_KEYS.svcDbAllCols, v ? '1' : '0'); };
   const columnModel = useMemo(() => {
@@ -183,7 +186,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
     : view === null ? { kind: 'error' }
     : {
       kind: 'empty',
-      message: `Bu pencerede veritabanı ifadesi yok — ${service} servisinden gelen hiçbir span db.statement taşımıyor. DB enstrümantasyonu güvenlik için ifadeleri siliyorsa bu beklenen bir durum.`,
+      message: tf('ui.g.noDatabaseStatementsInThis', lang, { a: service }),
     };
 
   const links = (r: DBRow) => {
@@ -271,16 +274,16 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
   // (CollapsedSection); kaynak rozeti başlıktan tablonun altına indi.
   // v0.10.717 — panel ham spans okur (db_statement_summary_5m yalnız
   // /slow-queries + alarm).
-  const source = cluster || byCluster ? 'spans · db.statement (cluster kapsamı)' : 'spans · db.statement';
+  const source = cluster || byCluster ? t('ui.g.spansDbStatementClusterScope', lang) : 'spans · db.statement';
   return (
-    <CollapsedSection title="Sorgular" open={open} onOpenChange={setOpen}
+    <CollapsedSection title={t('ui.g.queries', lang)} open={open} onOpenChange={setOpen}
       summary={t('ui.t.databaseQueriesServiceSpends', lang)}
       meta={view && view.length > 0 ? `${view.length} ifade` : undefined}
       badges={capped && (
         // v0.9.349 — sınır varsa görünür olacak. Yalnız GERÇEKTEN kırpıldıysa
         // çıkıyor: tam 100 statement'ı olan bir servis uyarı görmüyor.
         <span className="badge b-warn"
-          title={`En ağır ${DBQ_LIMIT} statement gösteriliyor — bu serviste daha fazlası var. Sıralama sunucuda, yani kırpılan kuyruk en hafif olanlar.`}>
+          title={tf('ui.g.showingTheHeaviestStatementsThis', lang, { a: DBQ_LIMIT })}>
           ilk {DBQ_LIMIT}
         </span>
       )}>

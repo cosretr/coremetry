@@ -10,6 +10,7 @@ import { publishCursor } from '@/lib/chart/cursorBus';
 import { Spinner } from '@/components/Spinner';
 import { metricCatalogueHref } from '@/pages/explore/urlCodec';
 import { buildDetailsMetricPanels, type DetailsPanelSpec } from './detailsMetricPanels';
+import { t, useLang } from '@/lib/i18n';
 
 // DetailsMetricsSection — v0.9.784. Service /details sekmesinin OTLP
 // metrik satırı.
@@ -41,7 +42,7 @@ const CorePanelMultiLazy = lazy(() =>
 // Katalog penceresi sunucuda 7 gün (metricNameLookback, repo.go). "Panel
 // kurulmadı" bu yüzden "metrik yok" değil "7 gündür sessiz" de olabilir —
 // boş-durum hint'i bunu söylüyor ki operatör yanlış yere bakmasın.
-const CATALOG_NOTE = 'Katalog penceresi 7 gün; metrik son 7 günde görüldü, seçili aralıkta veri yok.';
+const CATALOG_NOTE_KEY = 'ui.g.theCatalogWindowIs7';
 
 /**
  * useDetailsMetricPanels — katalog sorgusu + kurulacak panel listesi.
@@ -51,6 +52,7 @@ const CATALOG_NOTE = 'Katalog penceresi 7 gün; metrik son 7 günde görüldü, 
  * staleTime ⇒ React Query dedupe eder, ikinci ağ isteği YOK.
  */
 export function useDetailsMetricPanels(service: string, enabled = true) {
+  const lang = useLang();
   const q = useQuery({
     queryKey: ['details-metric-catalog', service],
     queryFn: () => api.metricNamesSearch(service, '', 500),
@@ -60,8 +62,8 @@ export function useDetailsMetricPanels(service: string, enabled = true) {
     staleTime: 60_000,
   });
   const panels = useMemo(
-    () => buildDetailsMetricPanels(q.data?.names ?? []),
-    [q.data],
+    () => buildDetailsMetricPanels(q.data?.names ?? [], lang),
+    [q.data, lang],
   );
   return { panels, isLoading: q.isPending && enabled && !!service };
 }
@@ -73,6 +75,7 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
   onZoom?: (fromSec: number, toSec: number) => void;
   onZoomReset?: () => void;
 }) {
+  const lang = useLang();
   const navigate = useNavigate();
   const { panels } = useDetailsMetricPanels(service);
   const { from, to } = rangeNs;
@@ -150,13 +153,13 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
                 items={items}
                 loading={loading}
                 error={errored
-                  ? (errored.r?.error instanceof Error ? errored.r.error.message : 'Metrik sorgusu başarısız')
+                  ? (errored.r?.error instanceof Error ? errored.r.error.message : t('ui.g.theMetricQueryFailed', lang))
                   : undefined}
-                emptyReason={empty ? 'Bu pencerede veri yok' : undefined}
+                emptyReason={empty ? t('ep.tileEmpty', lang) : undefined}
                 emptyHint={empty
-                  ? `${panel.metrics.map(x => x.name).join(' · ')} — ${CATALOG_NOTE}`
+                  ? `${panel.metrics.map(x => x.name).join(' · ')} — ${t(CATALOG_NOTE_KEY, lang)}`
                   : undefined}
-                note={rowsCapped ? '⚠ satır tavanı doldu — seriler eksik olabilir' : null}
+                note={rowsCapped ? t('ui.g.rowLimitReachedSeriesMay', lang) : null}
                 queryText={queryText(panel, service, step)}
                 // Doorway: metrik KAYNAKLI Explore sorgusu. MetricPanel
                 // descriptor'ı KULLANILMAZ — seedFromMetricDescriptor

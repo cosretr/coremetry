@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { trendCell, trendLabel, trendSortValue, firstSeenBadge, insightsNotes } from './logPatternsTrend';
 import type { LogPatternGroup, LogPatternsBaseline } from './types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const g = (o: Partial<LogPatternGroup>): LogPatternGroup => ({
   hash: 'h', template: 't', count: 10, sample: '', severity: 9, firstSeen: 0, lastSeen: 0, services: [], serviceCount: 0, query: '', ...o,

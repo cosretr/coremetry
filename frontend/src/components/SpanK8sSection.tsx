@@ -8,16 +8,16 @@
 import { Link } from 'react-router';
 import { Row, Badge } from '@/components/ui';
 import { spanK8sNote, type SpanK8sContext } from '@/lib/spanK8s';
-import { t, useLang } from '@/lib/i18n';
+import { t, tf, useLang } from '@/lib/i18n';
 
 export function SpanK8sSection({ ctx }: { ctx: SpanK8sContext }) {
   const lang = useLang();
-  const note = spanK8sNote(ctx);
+  const note = spanK8sNote(ctx, lang);
   // Yol çipleri: pod → iş yükü → servis (yalnız çözülenler).
   const chain = (
     <>
-      {ctx.workloadHref && <><span className="field-hint">→</span><Link to={ctx.workloadHref} className="sec" title={`İş yükü · ${ctx.workloadKind ?? ''}`}>{ctx.workloadName}</Link></>}
-      {ctx.serviceHref && <><span className="field-hint">→</span><Link to={ctx.serviceHref} className="sec" title="Servis">{ctx.serviceName}</Link></>}
+      {ctx.workloadHref && <><span className="field-hint">→</span><Link to={ctx.workloadHref} className="sec" title={tf('ui.g.workload', lang, { a: ctx.workloadKind ?? '' })}>{ctx.workloadName}</Link></>}
+      {ctx.serviceHref && <><span className="field-hint">→</span><Link to={ctx.serviceHref} className="sec" title={t('search.facet.service', lang)}>{ctx.serviceName}</Link></>}
     </>
   );
   if (ctx.reason !== 'ok') {
@@ -25,11 +25,11 @@ export function SpanK8sSection({ ctx }: { ctx: SpanK8sContext }) {
     // linki ham /pod yolu (namespace'i sayfa Thanos'tan çözmeye çalışır).
     return (
       <Row gap={2} wrap>
-        <Badge tone="neutral">{ctx.reason === 'no-k8s' ? 'bağlam yok' : ctx.reason === 'no-namespace' ? 'namespace\'siz' : ctx.reason === 'pending' ? 'çözülüyor' : 'link yok'}</Badge>
+        <Badge tone="neutral">{ctx.reason === 'no-k8s' ? t('ui.g.noContext', lang) : ctx.reason === 'no-namespace' ? t('ui.g.noNamespace', lang) : ctx.reason === 'pending' ? t('ui.g.resolving', lang) : t('ui.g.noLink', lang)}</Badge>
         {ctx.clusterHref && <Link to={ctx.clusterHref} className="sec cluster-name" title={ctx.clusterId}>{ctx.clusterName}</Link>}
         {/* v0.10.190 — namespace'siz span: ham /pod linki (sayfa namespace'i Thanos'tan çözer) */}
         {ctx.pod && (ctx.podHref
-          ? <Link to={ctx.podHref} className="sec mono" title={`Pod sayfası · ${ctx.clusterName ?? ctx.clusterValue ?? ''} / ${ctx.pod} · namespace Thanos'tan çözülmeye çalışılır (topk 500 dışındaysa çözülemez)`}>{ctx.pod}</Link>
+          ? <Link to={ctx.podHref} className="sec mono" title={tf('ui.g.podPageTheNamespaceIs', lang, { a: ctx.clusterName ?? ctx.clusterValue ?? '', b: ctx.pod })}>{ctx.pod}</Link>
           : <span className="mono">{ctx.pod}</span>)}
         {ctx.podHref && chain}
         {ctx.nodeHref && <><span className="field-hint">on</span><Link to={ctx.nodeHref} className="sec" title={t('ui.t.nodeDetails', lang)}>{ctx.node}</Link></>}
@@ -42,7 +42,7 @@ export function SpanK8sSection({ ctx }: { ctx: SpanK8sContext }) {
       {ctx.clusterHref && <Link to={ctx.clusterHref} className="sec cluster-name" title={ctx.clusterId}>{ctx.clusterName}</Link>}
       {ctx.namespaceHref && <><span className="field-hint">›</span><Link to={ctx.namespaceHref} className="sec">{ctx.namespace}</Link></>}
       <span className="field-hint">›</span>
-      <Link to={ctx.podHref!} className="sec" title={`Pod detayı · ${ctx.clusterName} / ${ctx.namespace} / ${ctx.pod} · span anı`}>{ctx.pod}</Link>
+      <Link to={ctx.podHref!} className="sec" title={tf('ui.g.podDetailsAtSpanTime', lang, { a: ctx.clusterName ?? '', b: ctx.namespace ?? '', c: ctx.pod ?? '' })}>{ctx.pod}</Link>
       {chain}
       {ctx.nodeHref && <><span className="field-hint">on</span><Link to={ctx.nodeHref} className="sec" title={t('ui.t.nodeDetails', lang)}>{ctx.node}</Link></>}
     </Row>

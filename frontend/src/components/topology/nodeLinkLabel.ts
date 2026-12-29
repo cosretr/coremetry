@@ -23,6 +23,8 @@
 // yalnız kararı TEST EDİLEBİLİR hale getiriyor. Dizeleri burada
 // değiştirmek, ölçülmemiş bir dil kararını sessizce vermek olurdu.
 
+import { currentLang, t, type Lang } from '@/lib/i18n';
+
 export type NodeLinkKind = 'database' | 'queue';
 
 /**
@@ -32,15 +34,15 @@ export type NodeLinkKind = 'database' | 'queue';
  * düğümün alanları değil: link nereye gidiyorsa etiket onu söylemeli, ve
  * hedefi üreten mantık (`nodeDetailHref`) tek sahiptir.
  */
-export function nodeLinkLabel(kind: NodeLinkKind, href: string): string {
+export function nodeLinkLabel(kind: NodeLinkKind, href: string, lang: Lang = currentLang()): string {
   if (kind === 'database') {
     // Katalog hedefi = instance ÇÖZÜLEMEDİ.
     return href.startsWith('/databases')
-      ? 'Veritabanı kataloğunda göster →'
+      ? t('ui.g.showInTheDatabaseCatalog', lang)
       : 'Open instance →';
   }
   // queue: `destination=` varsa çekmece açılabilir, yoksa katalog.
   return href.includes('destination=')
-    ? 'Topiği aç →'
-    : 'Messaging kataloğunda göster →';
+    ? t('ui.g.openTopic', lang)
+    : t('ui.g.showInTheMessagingCatalog', lang);
 }
