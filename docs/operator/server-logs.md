@@ -1,13 +1,13 @@
 # Sunucu loglarını Coremetry'de ayrı tabloda tutmak
 
-Coremetry Windows ajanının gönderdiği loglar (olay günlükleri ve sunucudaki uygulamaların ajana verdiği loglar) istenirse ClickHouse'ta
-ayrı bir tabloya (`server_logs`) yazılır ve sunucu sayfasında oradan okunur. **Varsayılan kapalıdır.** Kayıtlar 3 gün saklanır.
+Coremetry Windows ajanının gönderdiği loglar (önemli Windows olayları, istenirse olay günlüklerinin tamamı ve uygulama logları) ClickHouse'ta
+ayrı bir tabloya (`server_logs`) yazılır ve sunucu sayfasında oradan okunur. **Varsayılan açıktır** (v1.0.8); daha önce kapatıldıysa kapalı kalır. Kayıtlar 3 gün saklanır.
 
 Loglar sayfası (`/logs`) bu özellikle değişmez: ana log deposunu okumaya devam eder. Aşağıdaki adlar ve adresler örnektir.
 
 ## Adımlar (sırayla)
 
-Sıra önemlidir: anahtar ajanlardan önce açılırsa ilk kayıtlar da doğru tabloya düşer. Eski kayıtlar sonradan taşınmaz.
+Sıra önemlidir: Collector hattı ajanlardan önce hazır olmazsa o sırada çıkan olaylar kaybolur. Eski kayıtlar sonradan taşınmaz.
 
 ### 1. Coremetry'yi güncelleyin
 
@@ -54,17 +54,21 @@ service:
 
 `filter` işlemcisi `otelcol-contrib` dağıtımındadır. `receivers`, `memory_limiter` ve `batch` adlarını kendi dosyanızdakilerle eşleyin.
 
-### 3. Coremetry'de anahtarı açın
+### 3. Coremetry'de anahtara bakın
 
-Settings → Agents → **Sunucu logları** → "Sunucu loglarını ayrı tabloda tut" (yalnız yönetici; denetim kaydına yazılır). Bütün podlar en geç
-30 saniyede uygular. Tablo bütün ClickHouse sunucularında yoksa anahtar açılmaz ve hiçbir şey değişmez.
+Settings → Agents → **Sunucu logları** → "Sunucu loglarını ayrı tabloda tut" açık gelir. Kapatıp açmak yalnız yöneticinindir, denetim kaydına
+yazılır; bütün podlar en geç 30 saniyede uygular. Kart tablonun bütün ClickHouse sunucularında olduğunu söylemeli: eksikse loglar ana depoyla
+aynı yoldan gider, olay listesi boş kalır.
 
-Ana log deponuz **ClickHouse** ise (Elasticsearch değilse): bu andan sonra sunucu logları Loglar sayfasında, trace'in Loglar sekmesinde ve log
+Ana log deponuz **ClickHouse** ise (Elasticsearch değilse): anahtar açıkken sunucu logları Loglar sayfasında, trace'in Loglar sekmesinde ve log
 desenlerinde görünmez. Ana depo Elasticsearch ise bu yüzeyler etkilenmez.
 
-### 4. Birkaç sunucuda ajan loglarını açın
+### 4. Ajanı güncelleyin
 
-Ajan logları kendiliğinden göndermez. Önce ajanı bu özelliği getiren sürüme güncelleyin, sonra ayar dosyasına yazıp servisi yeniden başlatın:
+Güncel ajan önemli Windows olaylarını (site durması, çökme, beklenmedik yeniden başlama) ayar istemeden gönderir; liste ve kapatma:
+`docs/agent/windows-agent-kurulum.md`, "Önemli Windows olayları". Yalnız bunlar yetiyorsa 5. adıma geçin.
+
+Olay günlüklerinin **tamamı** ve uygulama logları varsayılan kapalıdır. Birkaç sunucuda açmak için ayar dosyasına yazıp servisi yeniden başlatın:
 
 ```yaml
 receivers:
@@ -75,6 +79,9 @@ receivers:
 
 ### 5. Geldiğini doğrulayın
 
+- Yalnız önemli olaylar geliyorsa sağlıklı sunucuda hiç kayıt olmaması doğaldır. Denemek için bir **test** sunucusunda bir
+  havuzun `w3wp.exe` sürecini Görev Yöneticisi'nden sonlandırın: 5009 ya da 5011 olayı gelir. Yenileme olaylarını Windows yalnız havuzun
+  "Generate Recycle Event Log Entry" ayarında seçili nedenler için yazar.
 - Sunucu sayfası → "Olay günlüğündeki hatalar" → **Göster**. Bölüm yalnız hata olaylarını listeler; sunucuda hata yoksa boş olması doğaldır.
 - Settings → Agents → Sunucu logları kartı "loglar geliyor" der. Kart yalnız cevap veren podu sayar; alım ayrı podlardaysa kart bunu yazar,
   sayıyı ClickHouse'tan okuyun:
@@ -105,7 +112,8 @@ satırından değişir.
 
 | Belirti | Bakılacak yer |
 |---|---|
-| Sunucu sayfası "bu sunucudan henüz kayıt yok" diyor | Ajan ayarında `logs: on` var mı, servis yeniden başladı mı, ajan bu özelliği getiren sürümde mi |
+| Sunucu sayfası "bu sunucudan henüz kayıt yok" diyor | Yalnız önemli olaylar gidiyorsa olağan: henüz böyle bir olay olmamıştır. Değilse ajan güncel mi, ayarda `logs: on` var mı, servis yeniden başladı mı |
+| Hiçbir sunucudan önemli olay gelmiyor | Sunucuda `coremetry-agent.exe check`, "Windows olayları:" satırı. "merkezi Collector log kabul etmiyor" diyorsa 2. adım eksik |
 | Sunucu sayfası "… öncesindeki olaylar bu listede eksik olabilir" diyor | Arıza değil: tablo o andan öncesini bütün taşımıyor (yeni açıldı, saklama süresi doldu, ajan yeni güncellendi ya da ClickHouse sunucularından birine ulaşılamadı). Eskisi için "Loglar'da aç" |
 | Ajan gönderiyor, tablo boş | Merkezi Collector'da `logs/serverlogs` hattı var mı, Coremetry adresine ulaşıyor mu |
 | Loglar geliyor ama ana log deposuna yazılıyor | Ajan eski (kayıtta `coremetry.agent.kind` yok) ya da anahtar kapalı |
@@ -121,6 +129,22 @@ processors:
     attributes:
       - {key: coremetry.agent.kind, value: windows-agent, action: upsert}
 ```
+
+## Duran site için Problem
+
+Anahtar açıkken Coremetry her dakika son 30 dakikanın havuz olaylarına bakar. Problem **bildirim göndermez** ve kendiliğinden yükselmez.
+
+| Durum | Sonuç |
+|---|---|
+| Windows havuzu kapattı (5002, 5057, 5059) ve 2 dakika sonra hâlâ kapalı | Problem açılır. Havuz durumu ölçülmüyorsa 10 dakika beklenir |
+| 15 dakikada en az 3 süreç çöktü ya da yanıt vermedi (5009–5012) | Problem açılır |
+| Bir ya da iki çökme, IIS yenisini açtı | Yalnız olay listesinde görünür |
+| Yenileme (5074–5080, 5117), elle durdurma | Problem açılmaz |
+| Aynı havuz en az 10 sunucuda | Tek Problem |
+
+Havuz çalışıyorsa ve 30 dakikadır çökme yoksa Problem kapanır. Aynı sunucuda IIS'in Windows servisi (W3SVC, WAS) için zaten Problem açıksa
+havuz için ikincisi açılmaz. Problem, havuzla aynı adla izlenen servise; öyle bir servis yoksa sunucunun kendi servisine yazılır.
+Anahtar kapalıysa bu kural çalışmaz.
 
 ## Geri alma
 

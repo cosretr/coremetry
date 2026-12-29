@@ -258,8 +258,10 @@ func TestServerLogsSettingHelpers(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	if c, ok := parseServerLogs(nil); !ok || c.Enabled {
-		t.Error("blob yoksa KAPALI")
+	for raw, want := range map[string]bool{"": true, `{"enabled":true}`: true, `{"enabled":false}`: false} {
+		if c, ok := parseServerLogs([]byte(raw)); !ok || c.Enabled != want {
+			t.Errorf("parseServerLogs(%q) = %v, beklenen %v (kayıt yoksa AÇIK, kayıtlı seçim korunur)", raw, c.Enabled, want)
+		}
 	}
 	if _, ok := parseServerLogs([]byte("{")); ok {
 		t.Error("bozuk blob ok=false")
@@ -467,22 +469,32 @@ func TestInsertServerLogsQueuedBatches(t *testing.T) {
 	}
 }
 
-// Kapalıyken yenileyici yalnız kendi ayarını okur: tablo yoklanmaz.
+// Kapatılmışsa yenileyici yalnız kendi ayarını okur: tablo yoklanmaz.
 func TestLoadServerLogsOffProbesNothing(t *testing.T) {
-	for _, blob := range []string{"", `{"enabled":false}`} {
+	withServerLogs(t, nil)
+	conn := &srvLogConn{settings: map[string]string{ServerLogsKey: `{"enabled":false}`}}
+	if err := (&Store{conn: conn}).LoadServerLogs(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(conn.queries) != 1 || !strings.Contains(conn.queries[0], "system_settings") {
+		t.Errorf("sorgular %v", conn.queries)
+	}
+	if CurrentServerLogs().Routing() {
+		t.Error("yönlendirme açık")
+	}
+}
+
+// Hiç ayar yazılmamış kurulum açık gelir: tablo hazırsa yazılır, değilse
+// loglar `logs` yolunda kalır.
+func TestLoadServerLogsDefaultOn(t *testing.T) {
+	for _, withTable := range []uint64{2, 1} {
 		withServerLogs(t, nil)
-		conn := &srvLogConn{settings: map[string]string{}}
-		if blob != "" {
-			conn.settings[ServerLogsKey] = blob
-		}
-		if err := (&Store{conn: conn}).LoadServerLogs(context.Background()); err != nil {
+		conn := &srvLogConn{settings: map[string]string{}, status: [3]uint64{2, withTable, withTable}}
+		if err := (&Store{conn: conn, cfg: config.CHConfig{ClusterName: "c"}}).LoadServerLogs(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if len(conn.queries) != 1 || !strings.Contains(conn.queries[0], "system_settings") {
-			t.Errorf("blob %q: sorgular %v", blob, conn.queries)
-		}
-		if CurrentServerLogs().Routing() {
-			t.Errorf("blob %q: yönlendirme açık", blob)
+		if st := CurrentServerLogs(); !st.Settings.Enabled || st.Routing() != (withTable == 2) {
+			t.Errorf("%d/2 replikada tablo: %+v", withTable, st)
 		}
 	}
 }

@@ -54,7 +54,7 @@ export function ServerLogsCard({ isAdmin }: { isAdmin: boolean }) {
     <div className="card-static flex max-w-[720px] flex-col gap-3" data-testid="server-logs-card">
       <CheckboxField label="Sunucu loglarını ayrı tabloda tut" checked={s.settings.enabled} disabled={!isAdmin || busy}
         onCheckedChange={v => { void toggle(v); }}
-        hint="Windows ajanının gönderdiği olay günlükleri ve uygulama logları. Varsayılan kapalı." />
+        hint="Windows ajanının gönderdiği olay günlükleri ve uygulama logları. Varsayılan açık." />
       <div className={BODY} data-testid="server-logs-state">{serverLogsState(s)}</div>
       {serverLogsWarnings(s).map(w => (
         <div key={w.text} className={`${BODY} ${w.lost ? 'text-(--err)' : 'text-(--warn)'}`}>{w.text}</div>
@@ -66,8 +66,8 @@ export function ServerLogsCard({ isAdmin }: { isAdmin: boolean }) {
           ? [{ k: 'Açıldığı zaman', v: tsMinute(Date.parse(s.settings.enabledSince) * 1e6) }] : []),
       ]} />
       <div className={`${BODY} text-(--text2)`} data-testid="server-logs-prereq">
-        <b>Logların gelmesi için iki koşul:</b> sunucudaki ajanın ayar dosyasında <code>logs: on</code> yazmalı ve merkezi Collector
-        logları Coremetry&apos;nin OTLP adresine de yollamalı. Örnek ve sıralı adımlar: <code>docs/operator/server-logs.md</code>
+        <b>Logların gelmesi için</b> merkezi Collector sunucu loglarını Coremetry&apos;nin OTLP adresine de yollamalı. Güncel ajan önemli
+        Windows olaylarını kendiliğinden gönderir; olay günlüklerinin tamamı ve uygulama logları için ajanın ayar dosyasında <code>logs: on</code> yazmalı. Örnek ve sıralı adımlar: <code>docs/operator/server-logs.md</code>
       </div>
       <details className={BODY}>
         <summary className="cursor-pointer text-(--text2)">Ayrıntı</summary>

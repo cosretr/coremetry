@@ -2200,6 +2200,11 @@ export const api = {
   // Tek sunucunun son logları; kaynağı (server_logs ya da ana log deposu) sunucu seçer.
   hostLogs: (p: { host: string; service?: string; from: number; to: number; severity?: number; limit?: number }, signal?: AbortSignal) =>
     get<import('./types').HostLogsResponse>(`/api/hosts/logs?${qs(p)}`, signal),
+  /** Önemli Windows olayları; en çok 5 sunucu, ayrı sunucu logları tablosundan. */
+  windowsEvents: (p: { hosts: readonly string[]; pools: readonly string[]; service: string; from: number; to: number }, signal?: AbortSignal) => {
+    const q = new URLSearchParams([...p.hosts.map(h => ['host', h]), ...p.pools.map(x => ['pool', x]), ['service', p.service], ['from', String(p.from)], ['to', String(p.to)]]);
+    return get<import('./types').WindowsEvents>(`/api/hosts/events?${q}`, signal);
+  },
   // Bu adı kendi servis adı olarak kullanan sunucular (servis sayfası "Sunucu" sekmesi).
   serviceServers: (service: string, toNs?: number, signal?: AbortSignal) =>
     get<import('./types').ServiceServers>(

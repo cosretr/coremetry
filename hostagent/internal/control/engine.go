@@ -78,6 +78,10 @@ const (
 	// does not run (its port is taken, an IIS counter is missing).
 	ComponentReceivers = "receivers"
 	ReceiversDown      = "not running: "
+	// ComponentEvents — only while the central Collector takes no logs and the
+	// selected Windows events (receivers.events) are the only ones. Healthy.
+	ComponentEvents = "windows-events"
+	EventsRefused   = "not sent, the central Collector does not take logs: "
 )
 
 // Component is one entry of the health report.
@@ -144,6 +148,8 @@ type Options struct {
 	OnIntent func(in intent.Intent, known bool)
 	// Extra adds health components of other parts of the agent; nil = none.
 	Extra func() map[string]Component
+	// WindowsEvents — ComponentEvents; false or nil = nothing to say.
+	WindowsEvents func() (Component, bool)
 
 	Log    *log.Logger
 	Events *evlog.Log
@@ -870,6 +876,12 @@ func (e *Engine) health() Health {
 			if h.Healthy { // no data at all is the worse news
 				h.Healthy, h.Status, h.LastError = false, "receivers "+r.Status, r.LastError
 			}
+		}
+	}
+	if c.Healthy && e.o.WindowsEvents != nil {
+		if w, ok := e.o.WindowsEvents(); ok {
+			w.Status = clip(collectorcfg.RedactText(w.Status), 500)
+			h.Components[ComponentEvents] = w
 		}
 	}
 	if later := in.Inactive(); len(later) > 0 {

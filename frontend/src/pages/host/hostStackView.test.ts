@@ -17,6 +17,9 @@ describe('cells', () => {
   });
   it('eventLine reads the Windows event shape and plain text', () => {
     expect(eventLine({ body: '{"provider":{"name":"Disk"},"message":"low space"}', attributes: {} })).toEqual({ source: 'Disk', message: 'low space' });
+    const str = (key: string, StringValue: string) => ({ key, value: { Value: { StringValue } } });
+    const stored = { values: [{ key: 'provider', value: { Value: { KvlistValue: { values: [str('name', 'Disk')] } } } }, str('message', 'low space')] };
+    expect(eventLine({ body: JSON.stringify(stored), attributes: {} })).toEqual({ source: 'Disk', message: 'low space' });
     expect(eventLine({ body: 'plain', attributes: { 'provider.name': 'X' } })).toEqual({ source: 'X', message: 'plain' });
   });
 });

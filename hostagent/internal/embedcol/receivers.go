@@ -3,6 +3,7 @@ package embedcol
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -10,6 +11,8 @@ import (
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/receiver"
 	"go.uber.org/zap"
+
+	"github.com/cilcenk/coremetry/hostagent/internal/collectorcfg"
 )
 
 // A receiver that does not start ends the whole Collector: with port 4317 or
@@ -18,9 +21,10 @@ import (
 // itself: the others run, it is tried again until it starts, and the delivery
 // extension notes what does not run for the agent's log and health report.
 //
-// Not for the event log. Its channels can come from Coremetry, and a Collector
-// that ends is how a channel that cannot be opened is refused and the settings
-// before it put back (internal/control).
+// Of the event log only the selected events (receivers.events), which nobody
+// asked for. Its channels can come from Coremetry, and a Collector that ends is
+// how a channel that cannot be opened is refused and the settings before it put
+// back (internal/control).
 
 // Between the attempts: this long at first (the port of a Collector that was
 // just killed), then twice as long each time.
@@ -29,9 +33,21 @@ const (
 	receiverRetryMax   = time.Minute
 )
 
-func patient(up receiver.Factory) receiver.Factory { return patientEvery(up, receiverRetryFirst) }
+func patient(up receiver.Factory) receiver.Factory {
+	return patientEvery(up, receiverRetryFirst, func(component.ID) bool { return true })
+}
 
-func patientEvery(up receiver.Factory, first time.Duration) receiver.Factory {
+func patientEvents(up receiver.Factory) receiver.Factory {
+	return patientEvery(up, receiverRetryFirst, isEvents)
+}
+
+// isEvents — by name: the type has two spellings (see the alias below).
+func isEvents(id component.ID) bool {
+	_, name, _ := strings.Cut(collectorcfg.EventsReceiver, "/")
+	return id.Name() == name
+}
+
+func patientEvery(up receiver.Factory, first time.Duration, which func(component.ID) bool) receiver.Factory {
 	// One config is one receiver, whatever the number of pipelines it feeds:
 	// otlp opens its ports once for metrics, logs and traces.
 	var mu sync.Mutex
@@ -40,6 +56,9 @@ func patientEvery(up receiver.Factory, first time.Duration) receiver.Factory {
 		c, err := create(context.Background()) // a bad config still fails "validate"
 		if err != nil {
 			return nil, err
+		}
+		if !which(set.ID) {
+			return c, nil
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -82,6 +101,7 @@ type patientReceiver struct {
 	first  time.Duration
 	create []func(context.Context) (component.Component, error) // one per pipeline
 	forget func()
+	last   string // the reason logged last
 
 	startOnce, stopOnce sync.Once
 	stop                context.CancelFunc
@@ -153,7 +173,10 @@ func (r *patientReceiver) again(ctx context.Context, host component.Host) error 
 
 func (r *patientReceiver) failed(host component.Host, err error) {
 	note(host, r.id, err)
-	r.log.Warn("receiver does not start: it is tried again, the others run", zap.Error(err))
+	if why := err.Error(); why != r.last { // it can go on for as long as the server runs
+		r.last = why
+		r.log.Warn("receiver does not start: it is tried again, the others run", zap.Error(err))
+	}
 }
 
 func (r *patientReceiver) Shutdown(ctx context.Context) (err error) {

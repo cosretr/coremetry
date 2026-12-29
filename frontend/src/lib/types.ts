@@ -12125,6 +12125,8 @@ export interface HostIIS {
   requests: SpanMetricSeries[];
   connections: SpanMetricSeries[];
   rejectedPerMin: SpanMetricSeries[];
+  /** Havuz başına bekleyen istek; yayın sırasında eski podun cevabında yok. */
+  queue?: SpanMetricSeries[];
   network: SpanMetricSeries[];
 }
 /** readMs / writeMs: son 15 dk'da işlem başına süre; yoksa ölçülemedi ya da işlem olmadı. */
@@ -12172,6 +12174,34 @@ export interface HostLogsResponse extends LogsResponse {
   completeFrom?: string;
   /** Ayrı tablo açık ve hazır, ama bu sunucudan hiç kayıt gelmemiş. */
   neverSeen?: boolean;
+}
+/** GET /api/hosts/events — önemli Windows olayları. Go: internal/api/windows_events.go. */
+export interface WindowsEvent {
+  time: number; // ns
+  host: string;
+  kind: string;
+  reason?: string;
+  provider: string;
+  eventId: number;
+  /** Yalnız kanıtlıysa dolu. */
+  pool?: string;
+  app?: string;
+  module?: string;
+  winService?: string;
+  exceptionType?: string;
+  text: string;
+  textCut?: boolean;
+  /** İstenen havuzun ya da servisin olayı. */
+  belongs: boolean;
+}
+export interface WindowsEvents {
+  /** off = sunucu logları kapalı; no_table = tablo hazır değil; degraded = okunamadı ("olay yok" değil). */
+  status: 'off' | 'no_table' | 'none' | 'ok' | 'degraded';
+  events: WindowsEvent[];
+  truncated?: boolean;
+  completeFrom?: string;
+  /** Henüz hiç kayıt yollamamış sunucular. */
+  neverSeen?: string[];
 }
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full' | 'service_failed'; name: string; pct?: number }
 /** diskRead false = disk temiz değil, okunmadı. */

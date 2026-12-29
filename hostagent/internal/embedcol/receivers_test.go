@@ -97,6 +97,35 @@ func TestTakenPortStopsOnlyItsReceiver(t *testing.T) {
 	until("the application's metric", app.Load)
 }
 
+// Of the event log only the selected events do not end the Collector; a channel
+// from Coremetry that cannot be opened must (it is how it is refused).
+func TestPatientEvents(t *testing.T) {
+	for id, want := range map[string]bool{collectorcfg.EventsReceiver: true, "windowseventlog/system": false,
+		"windowseventlog/coremetry_events-2": false} {
+		var c component.ID
+		if err := c.UnmarshalText([]byte(id)); err != nil {
+			t.Fatal(err)
+		}
+		if isEvents(c) != want {
+			t.Errorf("%s: %v", id, !want)
+		}
+	}
+	f := &flaky{failures: 1}
+	typ := component.MustNewType("flaky")
+	p := patientEvents(receiver.NewFactory(typ, func() component.Config { return &struct{}{} },
+		receiver.WithLogs(func(context.Context, receiver.Settings, component.Config, consumer.Logs) (receiver.Logs, error) {
+			return flakyPart{f}, nil
+		}, component.StabilityLevelStable)))
+	set := receiver.Settings{ID: component.NewIDWithName(typ, "system"), TelemetrySettings: componenttest.NewNopTelemetrySettings()}
+	r, err := p.CreateLogs(context.Background(), set, p.CreateDefaultConfig(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Start(context.Background(), noteHost{}) == nil {
+		t.Error("a channel that cannot be opened was let through")
+	}
+}
+
 // flaky is a receiver whose first starts fail.
 type flaky struct {
 	failures int // of the starts to come
@@ -148,7 +177,7 @@ func TestPatientReceiver(t *testing.T) {
 				f.created++
 				return flakyPart{f}, f.noCreate
 			}, component.StabilityLevelStable))
-		p := patientEvery(up, first)
+		p := patientEvery(up, first, func(component.ID) bool { return true })
 		cfg := p.CreateDefaultConfig()
 		set := receiver.Settings{ID: component.NewID(typ), TelemetrySettings: componenttest.NewNopTelemetrySettings()}
 		set.Logger = zap.NewNop()

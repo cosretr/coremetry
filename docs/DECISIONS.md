@@ -19092,7 +19092,7 @@ yeniden başlamamış havuzda korumayı bırakır ve adını yazar. Belge: `docs
 yerel OTLP alıcısına gelen uygulama loglarını birlikte açar; ölçüm ve trace etkilenmez. Coremetry'den açıkça seçilen kanal listesi
 yerel `off`'u ezer (iki onaylı, bilinçli seçim). **Davranış değişikliği:** önceki sürümlerde olay günlükleri açıktı.
 
-## 2026-12-25 — Sunucu logları ayrı ClickHouse tablosunda (`server_logs`), varsayılan kapalı
+## 2026-12-25 — Sunucu logları ayrı ClickHouse tablosunda (`server_logs`), varsayılan kapalı (2026-12-29'da açık oldu)
 
 **Karar (operatör, 2026-12-25):** Windows ajanının log hattından gelen her şey (olay günlükleri + uygulama logları), anahtar açıkken
 `logs` yerine ayrı `server_logs` tablosuna yazılır. Saklama 3 gün, kendi anahtarıyla (`retention.server_logs`). Sunucu başına tavan yok.
@@ -19499,3 +19499,23 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   dosyaların `globals.css` ile birleşmesi ve `ui/Button` → `shadcn/button` ayrı dilimdir.
 - **Kalan "klasik" sayfalar bu karara girmez:** servis, endpoint ve pod sayfalarının eski hâli, yeni sayfanın çizemediği
   adreslerde (`?sig=1`, cluster / namespace taşımayan pod bağlantısı, boşluklu servis adı) açılmaya devam eder.
+
+## 2026-12-29 — Önemli Windows olayları (operatör)
+- Operatör: "Windows eventlerini de yakalayalım", "olaylar açık gelsin", hedef Coremetry. Ajan 21 olayı varsayılan gönderir
+  (`receivers.events`); süzmeyi Windows yapar. Genel log toplama (`receivers.logs`) kapalı kalır. Liste:
+  `docs/agent/windows-agent-kurulum.md`; ajan ile `internal/winevents` aynı listeyi taşır (`TestAgentSendsTheSame`).
+- Merkezi Collector log kabul etmiyorsa ajan sağlıklı kalır, metrik ve trace sürer; durumu `check` ve bileşen satırı söyler. Olay
+  o sürede kaybolur, bekletilmez.
+- Sunucu: yeni tablo ve kolon yok, `server_logs` okunur; **Sunucu logları anahtarı varsayılan açık** (operatör: "Default açık olsun";
+  2026-12-25 kararının varsayılanı değişti). Kayıtlı "kapalı" korunur; kapalıyken olay görünmez ve Problem açılmaz. Uç `GET /api/hosts/events`.
+- 1000 ve 1026 yalnız "w3wp.exe" der. Havuza ancak aynı sunucuda aynı süreç kimlikli WAS olayı ya da metindeki havuz adıyla bağlanır;
+  yoksa "sunucudaki olay" kalır. Zamanın yakın olması kanıt sayılmadı.
+- **Problem `iis-pool`**, bildirimsiz: havuz kapandı ve geri gelmedi, ya da 15 dakikada 3 süreç kaybı. Tek çökme Problem değildir: IIS
+  yeni süreci saniyeler içinde açar. 3 seçildi, çünkü Windows'un kendi kapatması (5 dakikada 5) daha yavaş döngüyü görmez.
+- WAS'ın "havuz yeniden açıldı" olayı yoktur: geri geliş durum ölçümünden okunur. Ölçüm yoksa Problem bir gün açık kalır, sonra kapanır.
+
+## 2026-12-29 — Windows sitesinin Metrics sekmesi (operatör, mockup onaylı)
+- Bütün örnekleri Windows sunucusu olan servis kendi düzenini alır: site → IIS → olaylar → runtime → sunucu → veritabanı. Kubernetes,
+  Linux ve karışık servislerde sekme değişmez. "Cluster'lar" bölümü bu düzende yoktur.
+- Site ve .NET grafikleri sunucuya süzülemez (veri sunucu taşımıyor); sunucu seçilince bölüm bunu yazar.
+- MCP: eski SSE adresi birden çok pod'da da çalışır, yanıt Redis ile akışın pod'una gider. Önerilen adres `/api/mcp` kalır.

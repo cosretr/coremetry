@@ -342,7 +342,7 @@ export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom
 }
 
 /** Metrik sekmesi (servis / endpoint): imleç çubuğu + VM yüzdelik ve hata payı panelleri (şeritle aynı seriler). */
-export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText, onRegionClick, onZoom, onZoomReset }: { nav: TrioNav; red: RedSeries; regions: ChartTimeRegion[]; syncKey: string; xRange: { from: number; to: number }; emptyText: string; onZoom?: (a: number, b: number) => void; onZoomReset?: () => void; onRegionClick?: (r: ChartTimeRegion) => void }) {
+export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText, withRate, onRegionClick, onZoom, onZoomReset }: { nav: TrioNav; red: RedSeries; regions: ChartTimeRegion[]; syncKey: string; xRange: { from: number; to: number }; emptyText: string; /** İstek sayısı da üçüncü panel (Windows düzeni). */ withRate?: boolean; onZoom?: (a: number, b: number) => void; onZoomReset?: () => void; onRegionClick?: (r: ChartTimeRegion) => void }) {
   const s = useS();
   const t = nav.state.t;
   const regs = useMemo(() => momentRegions(regions, t, t == null ? '' : s('chip.moment', { t: clock(t * 1000) })), [regions, t, s]);
@@ -353,13 +353,20 @@ export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText,
       <div className="trio-curbar">
         {t != null ? <><span>{s('mt.cursor', { t: absTime(t * 1e9) })}</span><Link to={nav.href({ tab: 'log', panel: '' })}>{s('mt.toLog')}</Link></> : <span>{s('mt.pick')}</span>}
       </div>
-      <div className="trio-grid2">
+      <div className={withRate ? 'ov-grid ov-charts-3' : 'trio-grid2'}>
         <Suspense fallback={<Spinner />}>
           <div {...pick.wrap}>
             <CorePanelMulti title={s('mt.pct')} bridgeNullRuns={red.bridge} storageKey="trio-mt-pct" height={220} unit="ms" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
               loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}
               items={red.source === 'pod-seen' ? [{ series: red.p50, name: s('l.avg') }] : [{ series: red.p95, name: s('l.p95') }, { series: red.p50, name: s('l.p50'), role: 'muted' }]} />
           </div>
+          {withRate && (
+            <div {...pick.wrap}>
+              <CorePanelMulti title={s('s.req')} storageKey="trio-mt-req" height={220} unit="reqps" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
+                loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}
+                items={[{ series: red.rps, name: s('s.req') }]} />
+            </div>
+          )}
           <div {...pick.wrap}>
             <CorePanelMulti title={s('mt.err5')} storageKey="trio-mt-err" height={220} unit="percent" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
               loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}

@@ -42,7 +42,9 @@ func mustCfg(t *testing.T, y string) *config.Config {
 
 // receivers.logs is off unless the file says so (operator 2026-12-25): no
 // event log, no application logs, everything else unchanged. A channel list
-// set in Coremetry still counts.
+// set in Coremetry still counts. The selected events (receivers.events) are on
+// by default, for the channels that are not read as a whole; "no event log"
+// from Coremetry takes them away too.
 func TestRenderLogsOff(t *testing.T) {
 	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
 	for _, c := range []struct {
@@ -51,11 +53,16 @@ func TestRenderLogsOff(t *testing.T) {
 		receivers string // keys() order
 		logs      string // receivers of the logs pipeline, "" = no pipeline
 	}{
-		{"default", "", nil, "hostmetrics windowsperfcounters otlp", ""},
-		{"off", "receivers:\n  logs: off\n", nil, "hostmetrics windowsperfcounters otlp", ""},
+		{"default", "", nil, "hostmetrics windowsperfcounters otlp windowseventlog/coremetry_events", "windowseventlog/coremetry_events"},
+		{"off", "receivers:\n  logs: off\n", nil, "hostmetrics windowsperfcounters otlp windowseventlog/coremetry_events", "windowseventlog/coremetry_events"},
+		{"events off", "receivers:\n  events: off\n", nil, "hostmetrics windowsperfcounters otlp", ""},
+		{"no event log from Coremetry", "", []string{}, "hostmetrics windowsperfcounters otlp", ""},
 		{"on", "receivers:\n  logs: on\n", nil, "hostmetrics windowsperfcounters otlp windowseventlog/application windowseventlog/system",
 			"windowseventlog/application windowseventlog/system otlp"},
-		{"channel from Coremetry", "", []string{"System"}, "hostmetrics windowsperfcounters otlp windowseventlog/system", "windowseventlog/system"},
+		{"channel from Coremetry", "", []string{"System"}, "hostmetrics windowsperfcounters otlp windowseventlog/coremetry_events windowseventlog/system",
+			"windowseventlog/system windowseventlog/coremetry_events"},
+		{"both channels from Coremetry", "", []string{"system", "APPLICATION"}, "hostmetrics windowsperfcounters otlp windowseventlog/application windowseventlog/system",
+			"windowseventlog/system windowseventlog/application"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg, err := config.Parse([]byte(embedded+c.add), "/base")
@@ -392,7 +399,7 @@ func TestRenderServerLogMarker(t *testing.T) {
 		for _, on := range []bool{true, false} {
 			cfg := mustCfg(t, y)
 			if !on {
-				cfg.Receivers.Logs = config.LogsOff
+				cfg.Receivers.Logs, cfg.Receivers.Events = config.LogsOff, config.EventsOff
 			}
 			b, _, err := Render(Input{Cfg: cfg, IIS: true, Host: Host{Name: "APP-01", OSType: "windows"}})
 			if err != nil {

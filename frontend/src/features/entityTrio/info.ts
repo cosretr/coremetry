@@ -44,6 +44,7 @@ export const INFO: Record<Kind, InfoGroup[]> = {
       r('İlişkiler', 'Relations', 'GET /api/services/{name}/neighbors (topology_edges_5m).', 'GET /api/services/{name}/neighbors (topology_edges_5m).', 'real'),
       r('Değişiklikler', 'Changes', 'GET /api/annotations?service=.', 'GET /api/annotations?service=.', 'real'),
       r('Metrik: klasik Metrics sekmesi', 'Metrics: classic Metrics tab', 'Klasik bileşenler aynen: DetailsPropsStrip, ServiceRuntimeSection, DetailsMetricsSection, ServiceClusterBreakdown, DBQueriesPanel, DetailsEndpointsSection, DeployHistoryPanel, ServiceCosreNotes.', 'Classic components as-is: DetailsPropsStrip, ServiceRuntimeSection, DetailsMetricsSection, ServiceClusterBreakdown, DBQueriesPanel, DetailsEndpointsSection, DeployHistoryPanel, ServiceCosreNotes.', 'real'),
+      r('Metrik: Windows sunucusundaki servis', 'Metrics: service on a Windows server', 'GET /api/hosts/stack ve /api/hosts/detail, gösterilen her sunucu için (en çok 5): IIS havuzu / sitesi, CPU, bellek, disk. Ötekiler klasik bileşenler.', 'GET /api/hosts/stack and /api/hosts/detail for every server shown (at most 5): IIS pool / site, CPU, memory, disk. The rest are the classic components.', 'real'),
       r('RED kaynağı', 'RED source', "Klasik Overview: /metric-red (aile parametreli); seri yoksa giriş span'leri (spanMetricBatch). ?src= ile zorlanır.", 'Classic Overview: /metric-red (family param); without series, entry spans (spanMetricBatch). Forced with ?src=.', 'real'),
     ] },
   ],

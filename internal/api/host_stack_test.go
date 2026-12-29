@@ -111,6 +111,9 @@ func TestBuildHostStackIIS(t *testing.T) {
 	if r := st.IIS.RejectedPerMin; len(r) != 1 || r[0].Points[1].Value != 60 {
 		t.Errorf("rejected %+v", r)
 	}
+	if q := st.IIS.Queue; len(q) != 1 || q[0].GroupKey[0] != "orders" || q[0].Points[0].Value != 2 {
+		t.Errorf("queue %+v", q)
+	}
 	if len(st.Disks) != 2 || st.Disks[0].Name != "E:" || st.Disks[0].UsedPct != 88 {
 		t.Errorf("disks %+v", st.Disks)
 	}

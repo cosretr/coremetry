@@ -29,22 +29,14 @@ import { RowLink } from './tables';
 import { api } from '@/lib/api';
 import { useLang, useT } from '@/lib/i18n';
 import { useAuth } from '@/components/AuthProvider';
-import { useUrlEnv } from '@/lib/useUrlEnv';
 import { Spinner } from '@/components/Spinner';
 import { LazyMount } from '@/components/LazyMount';
-import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
-import { SectionHead } from '@/components/coremetry/SectionHead';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
-import { ClusterModeToggle } from '@/components/ClusterModeToggle';
-import { DBQueriesPanel } from '@/components/DBQueriesPanel';
-import { DeployHistoryPanel } from '@/components/DeployHistoryPanel';
 import { DetailsPropsStrip } from '@/pages/service/DetailsPropsStrip';
 import { DetailsMetricsSection, useDetailsMetricPanels } from '@/pages/service/DetailsMetricsSection';
 import { ServiceClusterBreakdown } from '@/pages/service/ServiceClusterBreakdown';
-import { DetailsEndpointsSection, useEndpointsHeadParts } from '@/pages/service/DetailsEndpointsSection';
-import { DetailsDeploysSummary } from '@/pages/service/DetailsDeploysSummary';
-import { ENDPOINTS_SUMMARY, parseOpenSections, serializeOpenSections, sectionForHash, type CollapsibleSection } from '@/pages/service/detailsSummaries';
-import { STORAGE_KEYS, getRaw, setRaw } from '@/lib/storage';
+import { COLLAPSIBLE_SECTIONS } from '@/pages/service/detailsSummaries';
+import { ClosedDetailSections, DbStatements, useDetailSections } from './MetricsSections';
 import { AnomalyWindowTable } from '@/features/anomalies/AnomalyWindowTable';
 import { useAnomalyEvents, useAnomalySilences, useCreateAnomalySilence, usePutAnomalyVerdict } from '@/lib/queries';
 import { anomalyRegions, silencedSet, windowAnomalies } from '@/lib/anomalyRegions';
@@ -63,7 +55,6 @@ import { useS } from './i18n';
 import { failedBundleSections } from './failedSections';
 
 const ServiceRuntimeSection = lazy(() => import('@/pages/service/ServiceRuntimeSection'));
-const ServiceCosreNotes = lazy(() => import('@/pages/service/ServiceCosreNotes'));
 
 /** Klasik Metrics (details) sekmesi: özellik şeridi, runtime, uygulama metrikleri, cluster'lar, DB, endpoint ayrıntısı, rollout'lar, CoSRE notları. */
 export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, onZoomReset }: {
@@ -71,41 +62,9 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
   onZoom: (a: number, b: number) => void; onZoomReset: () => void;
 }) {
   const s = useS();
-  const tr = useT();
-  const [env] = useUrlEnv();
   const rangeNs = useMemo(() => ({ from, to }), [from, to]);
   const { panels } = useDetailsMetricPanels(service, true);
-  // Klasik Service.tsx ile AYNI adres / depo sözleşmesi: ?dbmode=cluster (replace, yabancı parametre
-  // korunur); kapanır bölümlerin açık hâli tarayıcıda kalıcı (svcDetailsOpen); #deploys / #dtl-*
-  // çapası kapalı bölümü açar ve oraya kaydırır (/deploys "history →" bağlantısı, CoSRE hedefleri).
-  const [sp, setSp] = useSearchParams();
-  const dbByCluster = sp.get('dbmode') === 'cluster';
-  const setDbByCluster = (on: boolean) => setSp(prev => { const n = new URLSearchParams(prev); if (on) n.set('dbmode', 'cluster'); else n.delete('dbmode'); return n; }, { replace: true });
-  const [openSections, setOpenSections] = useState<Set<CollapsibleSection>>(() => parseOpenSections(getRaw(STORAGE_KEYS.svcDetailsOpen)));
-  const [hashSection, setHashSection] = useState<CollapsibleSection | null>(null);
-  useEffect(() => {
-    const go = () => {
-      const id = window.location.hash.replace(/^#/, '');
-      if (!id) return;
-      const hs = sectionForHash(window.location.hash);
-      if (hs) setHashSection(hs);
-      requestAnimationFrame(() => requestAnimationFrame(() => { document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
-    };
-    go();
-    window.addEventListener('hashchange', go);
-    return () => window.removeEventListener('hashchange', go);
-  }, []);
-  const sec = (id: CollapsibleSection) => ({
-    open: openSections.has(id) || hashSection === id,
-    onOpenChange: (v: boolean) => {
-      const n = new Set(openSections);
-      if (v) n.add(id); else n.delete(id);
-      setOpenSections(n);
-      setRaw(STORAGE_KEYS.svcDetailsOpen, serializeOpenSections(n));
-      if (!v && hashSection === id) setHashSection(null);
-    },
-  });
-  const epHead = useEndpointsHeadParts({ service, range });
+  const sec = useDetailSections(COLLAPSIBLE_SECTIONS);
   return (
     <>
       <div id="dtl-props"><Card title={s('card.props')}><DetailsPropsStrip service={service} range={range} /></Card></div>
@@ -118,27 +77,10 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
         </Card></div>
       )}
       <div id="dtl-clusters"><Card title={s('card.clusters')}><LazyMount minHeight={140}><ServiceClusterBreakdown service={service} range={range} /></LazyMount></Card></div>
+      <DbStatements service={service} range={range} from={from} to={to} cluster={cluster} title={s('card.dbStmts')} />
       <section className="trio-card">
-        <SectionHead id="dtl-db" title={s('card.dbStmts')}
-          badges={cluster ? <span className="badge b-info mono">cluster: {cluster}</span> : <ClusterModeToggle value={dbByCluster} onChange={setDbByCluster} label={s('card.dbStmts')} />}
-          actions={<Link to="/databases/slow-queries">{tr('stmt.allStatements')} →</Link>} />
-        <LazyMount minHeight={300}>
-          <DBQueriesPanel service={service} from={from} to={to} cluster={cluster} env={env} byCluster={dbByCluster && !cluster} range={range} defaultOpen />
-        </LazyMount>
-      </section>
-      <section className="trio-card">
-        <CollapsedSection id="dtl-endpoints" title={s('card.epDetails')} summary={ENDPOINTS_SUMMARY}
-          source={epHead.source} badges={epHead.badges} meta={epHead.meta} actions={epHead.actions} {...sec('dtl-endpoints')}>
-          <DetailsEndpointsSection service={service} range={range} rangeNs={rangeNs} env={env} />
-        </CollapsedSection>
-        <CollapsedSection id="dtl-runtime" title={s('card.rollouts')} summary={<DetailsDeploysSummary service={service} />} {...sec('dtl-runtime')}>
-          <div id="deploys"><LazyMount minHeight={160}>
-            <DeployHistoryPanel service={service} cluster={cluster} range={range} onZoomWindow={tNs => onZoom(tNs / 1e9 - 1800, tNs / 1e9 + 1800)} />
-          </LazyMount></div>
-        </CollapsedSection>
-        <CollapsedSection id="dtl-cosre-notes" title={s('card.cosreNotes')} {...sec('dtl-cosre-notes')}>
-          <Suspense fallback={<Spinner />}><ServiceCosreNotes service={service} /></Suspense>
-        </CollapsedSection>
+        <ClosedDetailSections service={service} range={range} from={from} to={to} cluster={cluster} onZoom={onZoom} sec={sec}
+          titles={{ endpoints: s('card.epDetails'), rollouts: s('card.rollouts'), notes: s('card.cosreNotes') }} />
       </section>
     </>
   );

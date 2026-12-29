@@ -75,7 +75,7 @@ describe('ServerLogsCard', () => {
   it('viewer durumu ve ön koşulu görür, değiştiremez', async () => {
     const el = await render('viewer', status());
     expect(el.querySelector('[data-testid="server-logs-state"]')?.textContent).toContain('Kapalı');
-    expect(el.querySelector('[data-testid="server-logs-prereq"]')?.textContent).toMatch(/logs: on.*merkezi Collector/s);
+    expect(el.querySelector('[data-testid="server-logs-prereq"]')?.textContent).toMatch(/merkezi Collector.*logs: on/s);
     expect(el.textContent).toContain('3 gün (varsayılan)');
     expect(box().disabled).toBe(true);
     expect(el.querySelector('a[href="/settings/retention"]')).toBeNull();

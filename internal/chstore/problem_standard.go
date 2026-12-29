@@ -409,6 +409,8 @@ func classifyProblem(p Problem) stdKindInfo {
 		k.family, k.kind, k.dwell, k.source, k.unit = StdFamilyRuntime, "runtime.host_disk", "na", StdSourceVM, "%"
 	case id == RuleHostService:
 		k.family, k.kind, k.dwell, k.source = StdFamilyAvailability, "host_service", "na", StdSourceVM
+	case id == RuleIISPool:
+		k.family, k.kind, k.dwell, k.source = StdFamilyAvailability, "iis_pool", "na", StdSourceLogs
 	case strings.HasPrefix(id, "monitor:"):
 		k.family, k.kind, k.dwell, k.source = StdFamilyAvailability, "monitor", "na", StdSourceProbe
 	case strings.HasPrefix(id, "self-"):
@@ -910,6 +912,8 @@ func problemHeadline(p Problem, k stdKindInfo, im StdImpact) (string, *StdMsg) {
 			return name + " servisi " + trNum(p.Value) + " sunucuda hatayla durdu", stdM("h.hostServices", "name", name, "cNum", p.Value)
 		}
 		return subjectPrefix(host) + name + " servisi hatayla durdu", stdM("h.hostService", "sp", subjectPrefix(host), "name", name)
+	case "iis_pool":
+		return iisPoolHeadline(p)
 	case "monitor":
 		name := strings.TrimPrefix(p.RuleName, "Monitor: ")
 		if name == "" {
@@ -1084,8 +1088,12 @@ func problemNextStep(p Problem, k stdKindInfo) StdNextStep {
 		if k.kind == "monitor" {
 			return StdNextStep{Text: "Kontrolün son sonuçlarını aç", Href: "/monitors", Msg: stdM("next.monitor")}
 		}
-		if k.kind == "host_service" {
-			if host, _, _ := ParseHostServiceID(p.ID); host != HostServiceFleet {
+		if k.kind == "host_service" || k.kind == "iis_pool" {
+			host, _, ok := ParseHostServiceID(p.ID)
+			if !ok {
+				host, _, _ = ParseIISPoolID(p.ID)
+			}
+			if host != HostServiceFleet {
 				return StdNextStep{Text: "Sunucunun sayfasını aç", Href: "/entity?id=" + url.QueryEscape("host:"+host), Msg: stdM("next.host")}
 			}
 			return StdNextStep{Text: "Sunucu listesini aç", Href: "/hosts", Msg: stdM("next.hosts")}

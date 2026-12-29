@@ -656,6 +656,7 @@ func (e *Evaluator) evaluateAll(ctx context.Context) int {
 
 	e.evaluateHostDisks(ctx, openSnap)    // Windows sunucularında dolan disk; bildirimsiz
 	e.evaluateHostServices(ctx, openSnap) // hatayla duran Windows servisi; bildirimsiz
+	e.evaluateIISPools(ctx, openSnap)     // duran ya da art arda çöken IIS havuzu; bildirimsiz
 
 	// v0.9.572 — paylaşılan bağımlılık patlaması. Operatör raporu:
 	// on beşten fazla servis aynı saniyede aynı ORA-18730 hatasını aldı

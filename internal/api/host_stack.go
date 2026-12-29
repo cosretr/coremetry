@@ -99,6 +99,7 @@ type HostIIS struct {
 	Requests       []chstore.SpanMetricSeries `json:"requests"`       // site, /sn
 	Connections    []chstore.SpanMetricSeries `json:"connections"`    // site
 	RejectedPerMin []chstore.SpanMetricSeries `json:"rejectedPerMin"` // havuz, /dk
+	Queue          []chstore.SpanMetricSeries `json:"queue"`          // havuz, bekleyen istek
 	Network        []chstore.SpanMetricSeries `json:"network"`        // sent | received, bayt/sn
 }
 
@@ -170,7 +171,7 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 	}
 	ids := s.entityClusterIDs() // pod kanıtı kayıtlı cluster'larda aranır
 	slices.Sort(ids)
-	key := fmt.Sprintf("hosts-stack4:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
+	key := fmt.Sprintf("hosts-stack5:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		st, err := buildHostStack(ctx, src, host, from, to)
 		if err != nil {
@@ -384,6 +385,7 @@ func buildHostStackWithin(ctx context.Context, budget time.Duration, src metricS
 			Requests:       sumSeriesBy(requests, 0),
 			Connections:    sumSeriesBy(conns, 0),
 			RejectedPerMin: scaleSeries(sumSeriesBy(rejected, 0), 60),
+			Queue:          sumSeriesBy(queue, 0),
 			Network:        sumSeriesBy(siteNet, 1),
 		}
 	}
