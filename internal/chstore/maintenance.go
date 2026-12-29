@@ -2,8 +2,12 @@ package chstore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"log"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -38,53 +42,183 @@ type MaintenanceWindow struct {
 	CreatedBy string `json:"createdBy"`
 	CreatedAt int64  `json:"createdAt"`
 	Disabled  bool   `json:"disabled"`
+
+	// Recurrence — nil = tek seferlik pencere. Doluysa StartAt/EndAt yalnız
+	// İLK açılıştır; susturma kuraldan hesaplanır (maintenance_recurrence.go).
+	Recurrence *Recurrence `json:"recurrence,omitempty"`
+	// RecurrenceError — saklı kural okunamadı. Böyle bir pencere SUSTURMAZ,
+	// StartAt/EndAt aralığında bile.
+	RecurrenceError string `json:"recurrenceError,omitempty"`
+	// recurrenceRaw — saklı metin, olduğu gibi: tam satır yazımında (kapatma)
+	// okunamayan kural da kaybolmadan taşınır.
+	recurrenceRaw string
+}
+
+// ActiveAt — pencere (servis ve şiddetten bağımsız) t anında açık mı.
+func (w MaintenanceWindow) ActiveAt(t time.Time) bool {
+	switch {
+	case w.Disabled || w.RecurrenceError != "":
+		return false
+	case w.Recurrence != nil:
+		return ActiveAt(*w.Recurrence, t)
+	default:
+		tns := t.UnixNano()
+		return tns >= w.StartAt && tns <= w.EndAt
+	}
+}
+
+// NextOccurrence — t anında süren ya da t'den sonraki ilk açılış; kalmadıysa
+// (geçmiş, kapalı, kuralı okunamayan) ok=false.
+func (w MaintenanceWindow) NextOccurrence(t time.Time) (o Occurrence, ok bool) {
+	switch {
+	case w.Disabled || w.RecurrenceError != "":
+		return o, false
+	case w.Recurrence != nil:
+		if next := Occurrences(*w.Recurrence, t, 1); len(next) == 1 {
+			return next[0], true
+		}
+		return o, false
+	default:
+		return Occurrence{Start: time.Unix(0, w.StartAt), End: time.Unix(0, w.EndAt)}, t.UnixNano() <= w.EndAt
+	}
 }
 
 // ErrMaintenanceWindowNotFound: verilen kimlikte açık (kapatılmamış) pencere yok.
 var ErrMaintenanceWindowNotFound = errors.New("maintenance window not found")
 
+// ErrMaintenanceRecurrenceUnavailable: recurrence kolonu henüz yok (küme
+// kipinde DDL ertelenir); kural yazılsaydı sessizce tek seferlik olurdu.
+var ErrMaintenanceRecurrenceUnavailable = errors.New("recurring maintenance windows are not available yet: the maintenance_windows table is missing the recurrence column")
+
+// probeMaintenanceRecurrenceCol — kolon şemada mı (system.columns metadata).
+func (s *Store) probeMaintenanceRecurrenceCol(ctx context.Context) (bool, error) {
+	var n uint64
+	err := s.conn.QueryRow(ctx,
+		`SELECT count() FROM system.columns
+		 WHERE database = currentDatabase() AND table = 'maintenance_windows'
+		   AND name = 'recurrence'
+		 SETTINGS max_execution_time = 5`).Scan(&n)
+	return err == nil && n == 1, err
+}
+
+// reprobeMaintenanceRecurrenceCol — bayrağın güncel hâli; false ise yeniden
+// dener (false → true bir kez loglanır). Ertelenen DDL sonrasının yanında her
+// okuma ve yazma da buradan geçer: kolonu başka bir pod'un DDL'i indirdiyse bu
+// pod, restart beklemeden tekrarlayan pencereleri görür. Kolon yokken bedeli
+// 30 saniyede bir metadata okumasıdır.
+func (s *Store) reprobeMaintenanceRecurrenceCol(ctx context.Context) bool {
+	if s.hasMaintenanceRecurrenceCol.Load() {
+		return true
+	}
+	if ok, _ := s.probeMaintenanceRecurrenceCol(ctx); ok && s.hasMaintenanceRecurrenceCol.CompareAndSwap(false, true) {
+		log.Printf("[chstore] maintenance_windows.recurrence görüldü — tekrarlayan bakım pencereleri devrede (restart gerekmedi)")
+	}
+	return s.hasMaintenanceRecurrenceCol.Load()
+}
+
 // maintenanceSelectCols: liste ve nokta okumanın ortak kolonları;
-// scanMaintenanceWindow ile aynı sırada.
-const maintenanceSelectCols = `id, service, severity,
+// scanMaintenanceWindow ile aynı sırada. Kolon yoksa eski sorgu.
+func maintenanceSelectCols(recurrence bool) string {
+	cols := `id, service, severity,
 		       toUnixTimestamp64Nano(start_at),
 		       toUnixTimestamp64Nano(end_at),
 		       reason, created_by,
 		       toUnixTimestamp64Nano(created_at),
 		       disabled`
+	if recurrence {
+		cols += `, recurrence`
+	}
+	return cols
+}
 
-func scanMaintenanceWindow(rows driver.Rows) (MaintenanceWindow, error) {
+func scanMaintenanceWindow(rows driver.Rows, recurrence bool) (MaintenanceWindow, error) {
 	var w MaintenanceWindow
 	var dis uint8
-	if err := rows.Scan(&w.ID, &w.Service, &w.Severity,
+	dest := []any{&w.ID, &w.Service, &w.Severity,
 		&w.StartAt, &w.EndAt, &w.Reason, &w.CreatedBy,
-		&w.CreatedAt, &dis); err != nil {
+		&w.CreatedAt, &dis}
+	if recurrence {
+		dest = append(dest, &w.recurrenceRaw)
+	}
+	if err := rows.Scan(dest...); err != nil {
 		return w, err
 	}
 	w.Disabled = dis != 0
+	if w.recurrenceRaw != "" {
+		if rule, err := ParseRecurrence([]byte(w.recurrenceRaw)); err != nil {
+			w.RecurrenceError = err.Error()
+			logUnreadableRecurrence(w)
+		} else {
+			w.Recurrence = &rule
+		}
+	}
 	return w, nil
+}
+
+// unreadableRecurrences — loglanan (kimlik, metin) çiftleri: bildirim yolu
+// listeyi 30 saniyede bir okur, aynı bozuk kural her seferinde loglanmaz.
+var unreadableRecurrences sync.Map
+
+func logUnreadableRecurrence(w MaintenanceWindow) {
+	if _, seen := unreadableRecurrences.LoadOrStore([2]string{w.ID, w.recurrenceRaw}, true); !seen && !w.Disabled {
+		log.Printf("[maintenance] window %s: stored rule is unreadable, it does NOT silence anything: %s", w.ID, w.RecurrenceError)
+	}
 }
 
 // ListMaintenanceWindows returns every active or future
 // window, sorted earliest-end first so the about-to-expire
 // row is on top (typical operator question: "how much longer
 // is this silenced?"). Past + disabled rows are hidden.
+//
+// Tekrarlayan pencere, ilk açılışı (end_at) geçmişte kalsa da listelenir ve
+// başa sıralanır (LIMIT onu düşürmesin); açılışı kalmamış kural Go'da elenir.
 func (s *Store) ListMaintenanceWindows(ctx context.Context, includeDisabled bool) ([]MaintenanceWindow, error) {
-	where := "WHERE disabled = 0 AND end_at >= now()"
+	recurrence := s.reprobeMaintenanceRecurrenceCol(ctx) // tek anlık görüntü (SQL == Scan)
+	out, err := s.queryMaintenanceWindows(ctx, recurrence, maintenanceListTail(includeDisabled, recurrence))
+	if recurrence && isUnknownIdentifier(err) {
+		// Kolon bu sunucuya henüz inmemiş (probe başka bir replikayı gördü).
+		// Hata dönmek yeni açılan pod'da BÜTÜN pencereleri etkisiz bırakırdı.
+		out, err = s.queryMaintenanceWindows(ctx, false, maintenanceListTail(includeDisabled, false))
+	}
+	if err != nil || includeDisabled {
+		return out, err
+	}
+	now := time.Now()
+	return slices.DeleteFunc(out, func(w MaintenanceWindow) bool {
+		if w.Recurrence == nil {
+			return false // tek seferlik satırı SQL eledi; okunamayan kural görünür kalır
+		}
+		_, ok := w.NextOccurrence(now)
+		return !ok
+	}), nil
+}
+
+// maintenanceListTail — SAF: listenin WHERE / ORDER BY / LIMIT'i.
+func maintenanceListTail(includeDisabled, recurrence bool) string {
+	where, order := "disabled = 0 AND end_at >= now()", "end_at ASC"
 	if includeDisabled {
 		// Son 30 günde oluşturulan YA DA son yazımı (kapatma) son 30 günde
 		// olan satırlar. İkinci koşul, created_at artık silmede bugüne
 		// dönmediği için gerekli: yoksa eski bir pencere kapatılır kapatılmaz
 		// bu görünümden düşerdi.
-		where = "WHERE created_at >= now() - INTERVAL 30 DAY OR version >= toUnixTimestamp64Nano(now64(9) - INTERVAL 30 DAY)"
+		where = "created_at >= now() - INTERVAL 30 DAY OR version >= toUnixTimestamp64Nano(now64(9) - INTERVAL 30 DAY)"
 	}
-	return s.queryMaintenanceWindows(ctx, where+`
-		ORDER BY end_at ASC
-		LIMIT 500`)
+	if recurrence {
+		order = "recurrence != '' DESC, " + order
+		if includeDisabled {
+			where += " OR (disabled = 0 AND recurrence != '')"
+		} else {
+			where = "disabled = 0 AND (end_at >= now() OR recurrence != '')"
+		}
+	}
+	return "WHERE " + where + `
+		ORDER BY ` + order + `
+		LIMIT 500`
 }
 
-func (s *Store) queryMaintenanceWindows(ctx context.Context, tail string, args ...any) ([]MaintenanceWindow, error) {
+func (s *Store) queryMaintenanceWindows(ctx context.Context, recurrence bool, tail string, args ...any) ([]MaintenanceWindow, error) {
 	rows, err := s.conn.Query(ctx, `
-		SELECT `+maintenanceSelectCols+`
+		SELECT `+maintenanceSelectCols(recurrence)+`
 		FROM maintenance_windows FINAL
 		`+tail+`
 		SETTINGS max_execution_time = 10`, args...)
@@ -94,7 +228,7 @@ func (s *Store) queryMaintenanceWindows(ctx context.Context, tail string, args .
 	defer rows.Close()
 	var out []MaintenanceWindow
 	for rows.Next() {
-		w, err := scanMaintenanceWindow(rows)
+		w, err := scanMaintenanceWindow(rows, recurrence)
 		if err != nil {
 			return nil, err
 		}
@@ -108,7 +242,22 @@ func (s *Store) queryMaintenanceWindows(ctx context.Context, tail string, args .
 // keyed by id so re-upsert replaces the WHOLE row: created_at
 // de taşınır (0 = yeni satır, şimdi).
 func (s *Store) UpsertMaintenanceWindow(ctx context.Context, w MaintenanceWindow) error {
-	b, err := s.conn.PrepareBatch(ctx, "INSERT INTO maintenance_windows (id, service, severity, start_at, end_at, reason, created_by, created_at, disabled)")
+	rule := w.recurrenceRaw
+	if rule == "" && w.Recurrence != nil {
+		raw, err := json.Marshal(w.Recurrence)
+		if err != nil {
+			return err
+		}
+		rule = string(raw)
+	}
+	cols := "id, service, severity, start_at, end_at, reason, created_by, created_at, disabled"
+	recurrence := s.reprobeMaintenanceRecurrenceCol(ctx)
+	if recurrence {
+		cols += ", recurrence"
+	} else if rule != "" {
+		return ErrMaintenanceRecurrenceUnavailable
+	}
+	b, err := s.conn.PrepareBatch(ctx, "INSERT INTO maintenance_windows ("+cols+")")
 	if err != nil {
 		return err
 	}
@@ -124,12 +273,16 @@ func (s *Store) UpsertMaintenanceWindow(ctx context.Context, w MaintenanceWindow
 	if w.CreatedAt > 0 {
 		created = time.Unix(0, w.CreatedAt)
 	}
-	if err := b.Append(
+	args := []any{
 		w.ID, w.Service, sev,
 		time.Unix(0, w.StartAt).UTC(),
 		time.Unix(0, w.EndAt).UTC(),
 		w.Reason, w.CreatedBy, created.UTC(), dis,
-	); err != nil {
+	}
+	if recurrence {
+		args = append(args, rule)
+	}
+	if err := b.Append(args...); err != nil {
 		return err
 	}
 	return b.Send()
@@ -144,7 +297,7 @@ func (s *Store) UpsertMaintenanceWindow(ctx context.Context, w MaintenanceWindow
 // Bulunamayan ya da zaten kapalı kimlik ErrMaintenanceWindowNotFound döner;
 // başarıda kapatılan satır döner (denetim kaydı için).
 func (s *Store) DeleteMaintenanceWindow(ctx context.Context, id string) (MaintenanceWindow, error) {
-	rows, err := s.queryMaintenanceWindows(ctx, "WHERE id = ? AND disabled = 0\n\t\tLIMIT 1", id)
+	rows, err := s.queryMaintenanceWindows(ctx, s.reprobeMaintenanceRecurrenceCol(ctx), "WHERE id = ? AND disabled = 0\n\t\tLIMIT 1", id)
 	if err != nil {
 		return MaintenanceWindow{}, err
 	}
@@ -167,12 +320,8 @@ func (s *Store) DeleteMaintenanceWindow(ctx context.Context, id string) (Mainten
 // Caller is expected to refresh the list periodically — the
 // evaluator does this once per tick.
 func IsMaintenanceActive(windows []MaintenanceWindow, service, severity string, t time.Time) bool {
-	tns := t.UnixNano()
 	for _, w := range windows {
-		if w.Disabled {
-			continue
-		}
-		if tns < w.StartAt || tns > w.EndAt {
+		if !w.ActiveAt(t) {
 			continue
 		}
 		if !matchSeverity(w.Severity, severity) {
