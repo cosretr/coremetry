@@ -60,12 +60,7 @@
 //     <body>'ye düşüyordu. Ayrıntı satırının anahtarı SABİT ("detail"): seçim
 //     başka pod'a taşınınca React düğümü TAŞIR, yeniden bağlamaz (v0.10.2207 —
 //     karşılaştırma ve onun `d:<pod>` odak isteği kalktı).
-//   • Kaydırma YALNIZ tablonun kendi kabında (.tpm-scroll) ve yalnız satırdan
-//     AÇILAN pod ya da ilk bağlanmada AÇIK derin link (mpod dolu) için; alt
-//     kenar taşması kadar, seçili satır yapışkan başlığın altında görünür
-//     kalır; prefers-reduced-motion → anlık. Varsayılan seçim, grup yeniden
-//     açılışı, süzgeç geri-gösterimi ve kapanış KAYDIRMAZ. Element.scrollIntoView
-//     KULLANILMAZ: her kaydırılabilir atayı (#content = sayfa) da kaydırırdı.
+//   • Tablonun iç dikey kaydırması yok (2026-12-30): tablo sayfayla kayar.
 //   • CPU/Bellek kolonlarının küçültme tabanı = beyan genişliği (116 px):
 //     sığdırma onları DEFAULT_MIN'e çekemez (tracePodTable.cols.test.ts).
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
@@ -251,14 +246,9 @@ export function TracePodTable(props: TracePodTableProps) {
     tbodyRef.current?.querySelector<HTMLElement>(`tr[data-ri="${i}"]`)?.focus();
   }, [focusN, focusKey, rows, model]);
 
-  // v0.10.976 — açılış kaydırması + odak. Kaydırma YALNIZ tablonun kendi
-  // kabında (.tpm-scroll) ve yalnız (a) satırdan AÇILAN pod (pendingDetail) ya
-  // da (b) ilk bağlanmada AÇIK derin link (mpod dolu) için. Varsayılan seçim,
-  // grup yeniden açılışı ve süzgeç geri-gösterimi kaydırmaz.
-  // Element.scrollIntoView KULLANILMAZ: her kaydırılabilir atayı (#content =
-  // sayfa kaydırıcısı) da kaydırır; sekmeye girişte özet şeridi / araç çubuğu
-  // görünümden çıkıyordu. Miktar: alt kenar taşması kadar; üst sınır seçili
-  // satırın yapışkan başlığın altında görünür kalması (ayrıntı kaptan uzunsa).
+  // v0.10.976 — açılış kaydırması + odak: YALNIZ satırdan açılan pod ya da ilk bağlanmada
+  // açık derin link; varsayılan seçim, grup yeniden açılışı ve süzgeç kaydırmaz. 2026-12-30:
+  // tablonun iç kaydırması yok, sayfa (#content) alt taşma kadar kayar; satır görünür kalır.
   useEffect(() => {
     const el = detailRef.current;
     if (!detailPod || !el) return;
@@ -266,13 +256,12 @@ export function TracePodTable(props: TracePodTableProps) {
     const deepLink = firstDetail.current && detailFromUrl;
     firstDetail.current = false;
     if (!opened && !deepLink) return;
-    const wrap = el.closest<HTMLElement>('.tpm-scroll');
+    const wrap = el.closest<HTMLElement>('#content');
     if (wrap) {
       const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const w = wrap.getBoundingClientRect();
-      const headH = wrap.querySelector('thead')?.getBoundingClientRect().height ?? 0;
       const rowTop = (el.closest('tr')?.previousElementSibling ?? el).getBoundingClientRect().top;
-      const d = Math.max(0, Math.min(el.getBoundingClientRect().bottom - w.bottom, rowTop - (w.top + headH)));
+      const d = Math.max(0, Math.min(el.getBoundingClientRect().bottom - w.bottom, rowTop - w.top));
       if (d > 0) {
         if (typeof wrap.scrollBy === 'function') wrap.scrollBy({ top: d, behavior: reduce ? 'auto' : 'smooth' });
         else wrap.scrollTop += d; // jsdom
@@ -585,7 +574,7 @@ export function TracePodTable(props: TracePodTableProps) {
   }
 
   return (
-    <div className="table-wrap is-scroll tpm-scroll">
+    <div className="table-wrap tpm-table">
       <table {...dt.tableProps} role="treegrid" aria-label="Bu trace'teki pod'lar">
         <DataTableColgroup dt={dt} />
         <DataTableHead dt={dt} renderLabel={c => {

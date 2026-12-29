@@ -8,19 +8,12 @@
 
 /* ── trace başlığı ── çerçevesiz; işlem adı sayfanın başlığıdır */
 [data-sade-shell] .trace-hdr { padding: 0; margin-bottom: 6px; gap: 8px; border: 0; background: transparent; box-shadow: none; }
-[data-sade-shell] .trace-hdr__actions { margin-bottom: 4px; }
-[data-sade-shell] .trace-hdr__crumbs { font-size: 12px; }
-[data-sade-shell] .trace-hdr__title { font-family: inherit; font-size: 16px; letter-spacing: -.01em; }
-[data-sade-shell] .trace-hdr__row2 { padding-top: 0; border-top: 0; }
+[data-sade-shell] .trace-hdr__title { font-size: 16px; letter-spacing: -.01em; }
 [data-sade-shell] .trace-hdr .trace-measures dt { font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text2); }
 [data-sade-shell] .trace-hdr .trace-measures dd { font-family: inherit; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-[data-sade-shell] .trace-hdr__compare {
-  height: 31px; padding: 0 14px; border-color: var(--border-control); border-radius: var(--pill-r);
-  background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500;
-}
-[data-sade-shell] .trace-hdr__compare:hover { background: var(--bg2); border-color: var(--border-strong); }
-[data-sade-shell] .trace-hdr__actions .crumbs-actions button.accent { --accent-bg: transparent; height: 31px; padding: 0 14px; border-color: var(--border-control); font-size: 12.5px; font-weight: 500; }
-[data-sade-shell] .trace-hdr__ask > .chip { min-height: 29px; border-radius: var(--pill-r); padding: 0 13px; font-size: 12px; }
+[data-sade-shell] :is(.trace-hdr__actrow .chip, .trace-hdr__compare) { min-height: 31px; padding: 0 14px; border-radius: var(--pill-r); font-size: 12.5px; }
+[data-sade-shell] :is(.trace-hdr__actrow .chip, .trace-hdr__compare):hover { background: var(--bg2); border-color: var(--border-strong); }
+[data-sade-shell] .trace-hdr__actrow button.accent { --accent-bg: transparent; height: 31px; padding: 0 14px; border-color: var(--border-control); font-size: 12.5px; font-weight: 500; }
 
 /* ── trace şelalesi ── */
 [data-sade-shell] #wf-outer { border-radius: 14px; }

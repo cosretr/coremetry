@@ -192,6 +192,7 @@ const flush = () => act(async () => { await new Promise(r => setTimeout(r, 20));
 async function settle(n = 14) { for (let i = 0; i < n; i++) await flush(); }
 
 async function mount(search: string, spans: SpanRow[] = SPANS): Promise<HTMLElement> {
+  window.localStorage.setItem('cm.trace.metricsMode', 'table'); // bu dosya ayrıntılı tabloyu çivler
   window.history.replaceState({}, '', `/trace${search}`);
   host = document.createElement('div');
   document.body.appendChild(host);

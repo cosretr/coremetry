@@ -67,8 +67,8 @@ describe('applyTraceMetricsPatch — üst kümeden yazar', () => {
     const w = applyTraceMetricsPatch('', { win: 60, filter: 'slow', query: 'fraud', grouping: 'flat' });
     expect(w.toString()).toBe('mwin=60&mf=slow&mq=fraud&mgrp=flat');
   });
-  it('TRACE_METRICS_URL_PARAMS altısını listeler (v0.10.2516 mset); temizleyici hepsini siler, yabancıya dokunmaz', () => {
-    expect([...TRACE_METRICS_URL_PARAMS]).toEqual(['mpod', 'mwin', 'mf', 'mq', 'mgrp', 'mset']);
+  it('TRACE_METRICS_URL_PARAMS yedisini listeler (mset, mview); temizleyici hepsini siler, yabancıya dokunmaz', () => {
+    expect([...TRACE_METRICS_URL_PARAMS]).toEqual(['mpod', 'mwin', 'mf', 'mq', 'mgrp', 'mset', 'mview']);
     const s = sp(`${SEARCH}&mpod=-&mwin=5&mf=err&mq=x&mgrp=flat&mset=res`);
     clearTraceMetricsParams(s);
     expect(s.toString()).toBe('id=4f1c9e2a7b3d8e60&span=00ab&tab=metrics&xn=1&range=1h');

@@ -50,146 +50,47 @@ function expectBefore(src: string, needle: string, [a]: [number, number]) {
 }
 
 describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () => {
-  // v0.10.1514 (trace başlığı A, operatör onayı 2026-10-24) — /trace v0.10.1347
-  // kümesinden iki satırlı karta geçti: satır 1 solda kimlik (breadcrumb ·
-  // başlık · rozet · id + kopyala · ERROR · hatalı span), SAĞDA TraceMeasures
-  // (SÜRE · KRİTİK YOL · SPAN · BAŞLANGIÇ); satır 2'de kimlik çipleri, sağda
-  // operasyon kartı + CoSRE'ye sor. Sıra ve yerleşim burada çivili.
-  // v0.10.1522 (operatör, prod: "üstteki bar çok büyük… Ask CoSRE solda, Log
-  // İzleme sağda") — başlık + meta tek satır (.trace-hdr__headline); satır 2'de
-  // çiplerin altında TEK eylem satırı: CoSRE → kart → gateway → dış linkler.
-  it('/trace — satır 1: kimlik solda, TraceMeasures sağda; satır 2: çipler, sonra eylem satırı', () => {
-    const row1 = trace.indexOf('<div className="trace-hdr__row1">');
-    const ident = trace.indexOf('<div className="trace-hdr__ident">');
-    const meas = trace.indexOf('<TraceMeasures totalNs={totalNs}');
-    const row2 = trace.indexOf('<div className="trace-hdr__row2">');
-    expect(row1).toBeGreaterThan(-1);
-    expect(ident).toBeGreaterThan(row1);
-    expect(meas).toBeGreaterThan(ident);
-    expect(row2).toBeGreaterThan(meas);
-    expect(trace.indexOf('<TraceMeasures', meas + 1), 'tek küme olmalı').toBe(-1);
-    // Satır 1 kimliği ölçülerden ÖNCE (solda), sırasıyla: breadcrumb → headline
-    // (servis rozeti → başlık; v0.10.1526 — "Service ismi POST yan yana").
-    const headline = trace.indexOf('<div className="trace-hdr__headline">', ident);
-    const order = ['<nav className="crumbs trace-hdr__crumbs"', '<div className="trace-hdr__headline">',
-      '<SvcBadge name={root.serviceName} />', '<h2 className="trace-hdr__title"'].map(n => trace.indexOf(n, ident));
-    for (const i of order) { expect(i).toBeGreaterThan(ident); expect(i).toBeLessThan(meas); }
-    for (let k = 1; k < order.length; k++) expect(order[k]).toBeGreaterThan(order[k - 1]);
-    // Headline'da YALNIZ rozet + başlık: headline </div>'i başlıktan hemen sonra kapanır.
-    const hlEnd = trace.indexOf('</div>', order[3]);
-    expect(trace.slice(headline, hlEnd)).not.toMatch(/CopyButton|trace-hdr__id|b-err|errSpans/);
-    expect(trace).not.toContain('trace-hdr__meta');
-    // Trace id + kopyala + durum satır 1'de DEĞİL (v0.10.1528 — kartın önündeki gri satırda).
-    for (const n of ['<code className="trace-hdr__id"', '<CopyButton value={id}', '<span className="badge b-err">ERROR</span>', "tr(errSpans === 1 ? 'traceD.errSpan' : 'traceD.errSpans')"]) {
-      expect(trace.indexOf(n), `${n} satır 1'de olmamalı`).toBeLessThan(row1);
-    }
-    // Başlık: ellipsis + tam ad title'da.
-    expect(trace).toContain('<h2 className="trace-hdr__title" title={root ? displaySpanName(root) : id}>');
-    // Ölçüler sayfanın elindeki veriden: kritik yol kök duvar süresi, span/servis sayısı.
-    const m = trace.slice(meas, trace.indexOf('/>', meas));
-    for (const n of ['criticalPath.rootWallNs', 'criticalPath?.spanCount', 'spanCount={hdrTotals.spanCount}' /* v0.10.2544 — kısmi trace'te MV toplamı */, 'svcCount={hdrSvc.n}' /* v0.10.2551 — kısmi trace'te bütün trace */, 'startNs={root?.startTime}']) {
-      expect(m).toContain(n);
-    }
-    // Satır 2: kimlik çipleri → eylem satırı (solda CoSRE, kart çipi, gateway;
-    // sağda dış linkler). v0.10.1528 — trace id grubu kartta DEĞİL (gri eylem satırında).
-    const ops = trace.indexOf('<div className="trace-summary__ops" role="list"');
-    const act = trace.indexOf('<div className="trace-hdr__actrow" data-testid="trace-hdr-actions">');
-    const ask = trace.indexOf('<div className="trace-hdr__ask">');
-    expect(ops).toBeGreaterThan(row2);
-    expect(act).toBeGreaterThan(ops);
-    expect(ask).toBeGreaterThan(act);
-    const card = trace.indexOf('data-testid="trace-opcard-chip"');
-    const gw = trace.indexOf('data-testid="trace-opcard-gateway"');
-    const cosre = trace.indexOf("<AIExplainButton subject={{ kind: 'trace', id }} emphasis=\"strong\"");
-    expect(cosre).toBeGreaterThan(ask);
-    expect(card).toBeGreaterThan(cosre);
-    expect(gw).toBeGreaterThan(card);
-    expect(trace.indexOf('<AIExplainButton', cosre + 1), 'tek CoSRE düğmesi').toBe(-1);
-    // Eski 1514 yerleşimi (CoSRE sağ kümenin sonunda) geri gelmez.
-    expect(trace).not.toMatch(/trace-opcard-gateway[\s\S]{0,800}<AIExplainButton subject=\{\{ kind: 'trace'/);
-    // Compare / Logs / Metrics / Share gri alanda (kartın DIŞINDA, önünde) kalır.
-    const actions = trace.indexOf('{traceActions && <span className="crumbs-actions">{traceActions}</span>}');
-    expect(actions).toBeGreaterThan(-1);
-    expect(actions).toBeLessThan(trace.indexOf('<section className="trace-summary trace-hdr"'));
-    // Eski tek satır şerit ve gri alandaki yinelenen kritik yol metni geri gelmez.
-    expect(trace).not.toContain('<span className="trace-summary__measures">');
-    expect(trace).not.toContain('Critical path · {criticalPath.spanCount}');
-    expect(trace).not.toContain("style={{ color: 'var(--text2)', fontSize: 12 }}>{spans.length} spans");
-  });
+  // 2026-12-30 (onaylı mockup legacy-grafik-trace): tek başlık kartı. Satır 1 geri bağlantısı +
+  // saran başlık, sağda ölçüler; satır 2 servis, TAM trace id + kopyala, durum; kimlik satırı;
+  // sırası sabit eylem satırı. v0.10.1514-1528 yerleşimi (üstte gri satır, sağa dayalı dış
+  // linkler, altta bağlı trace şeridi) geçmiştir.
+  const sec = trace.slice(trace.indexOf('<section className="trace-summary trace-hdr"'));
+  const card = sec.slice(0, sec.indexOf('</section>'));
+  const inOrder = (needles: string[]) => {
+    const at = needles.map(n => card.indexOf(n));
+    at.forEach((x, k) => expect(x, needles[k]).toBeGreaterThan(-1));
+    for (let k = 1; k < at.length; k++) expect(at[k], needles[k]).toBeGreaterThan(at[k - 1]);
+  };
 
-  it('/trace gri eylem satırı (v0.10.1528) — "Trace ID: <12 hex>…" + kopyala (TAM id) + ERROR + hatalı span, Compare trace ile aynı satırda SOLDA; kartta ve sekme satırında değil', () => {
-    // Operatör (prod 2026-10-24): "Trace id beyaz alanda değil. Sol üstte Compare
-    // trace ile aynı hizada gri alanda olabilir".
-    const row = trace.indexOf('<div className="crumbs-row trace-hdr__actions">');
-    const tid = trace.indexOf('<div className="trace-hdr__trace" role="group" data-testid="trace-hdr-traceid" aria-label={tr(\'trace.hdr.traceStatus\')}>');
-    const btns = trace.indexOf('{traceActions && <span className="crumbs-actions">{traceActions}</span>}');
-    const sec = trace.indexOf('<section className="trace-summary trace-hdr"');
-    const secEnd = trace.indexOf('</section>', sec);
-    expect(row, 'gri eylem satırı yok').toBeGreaterThan(-1);
-    expect(tid, 'trace id grubu gri satırın içinde, ilk öğe').toBeGreaterThan(row);
-    expect(btns, 'eylem düğmeleri id grubundan SONRA (sağda)').toBeGreaterThan(tid);
-    expect(sec, 'gri satır kartın önünde').toBeGreaterThan(btns);
-    // Gri satır span beklemeden çizilir (yükleniyor / bulunamadı / yaşlandı):
-    // satırın önünde span / traceActions koşulu yok; koşul yalnız düğmelerde.
-    const pre = trace.slice(trace.lastIndexOf('*/}', row), row);
-    expect(pre).not.toMatch(/traceActions &&|spans &&/);
-    const groupEnd = trace.indexOf('{traceActions && <span', tid);
-    const group = trace.slice(tid, groupEnd);
-    // Sıra: etiket → TAM id (v0.10.1965, kırpma yok) → kopyala → ERROR → hatalı span.
-    const seq = ["<span className=\"trace-hdr__idlabel\">{tr('trace.hdr.traceId')}:</span>",
-      '<code className="trace-hdr__id" title={id}>{id}</code>',
-      "<CopyButton value={id} title={tr('traceD.copyId')} />", // v0.10.2486 — metinler katalogda
-      '{spans && spans.length > 0 && (',
-      '<span className="badge b-err">ERROR</span>', '<span className="sr-only">OK</span>', "tr(errSpans === 1 ? 'traceD.errSpan' : 'traceD.errSpans')"].map(n => group.indexOf(n));
-    for (const i of seq) expect(i).toBeGreaterThan(-1);
-    for (let k = 1; k < seq.length; k++) expect(seq[k]).toBeGreaterThan(seq[k - 1]);
-    // Etiket / id / kopyala span koşulundan ÖNCE (span'siz de görünür); durum koşulun içinde.
-    expect(group.slice(0, seq[3])).not.toMatch(/spans/);
-    for (const n of ['<code className="trace-hdr__id"', '<CopyButton value={id}', "tr(errSpans === 1 ? 'traceD.errSpan' : 'traceD.errSpans')", 'data-testid="trace-hdr-traceid"']) {
-      expect(trace.split(n).length - 1, n).toBe(1);
+  it('/trace — geri bağlantısı → başlık → ölçüler → servis → tam id + kopyala → durum → kimlik satırı → eylemler', () => {
+    inOrder(['className="trace-hdr__row1"', 'traceBackHref(location.state)', '<h2 className="trace-hdr__title"', '<TraceMeasures totalNs={totalNs}',
+      'data-testid="trace-hdr-traceid"', '<SvcBadge name={root.serviceName} />', "tr('trace.hdr.traceId')",
+      '<code className="trace-hdr__id" title={id}>{id}</code>', "<CopyButton value={id} title={tr('traceD.copyId')} />",
+      '<span className="badge b-err">ERROR</span>', '<span className="sr-only">OK</span>', "'traceD.errSpan'",
+      '<IdentityRow>', '<OracleOperationChip ', '<TraceEntryCodes ', '<LinkedTraceChips ', 'data-testid="trace-hdr-actions"']);
+    for (const n of ['criticalPath.rootWallNs', 'criticalPath?.spanCount', 'spanCount={hdrTotals.spanCount}', 'svcCount={hdrSvc.n}', 'svcCapped={hdrSvc.capped}', 'startNs={root?.startTime}']) {
+      expect(card).toContain(n);
     }
-    // Kopyala kısaltılmış metni değil tam id'yi alır.
+    expect(trace.split('<TraceMeasures').length - 1).toBe(1);
     expect(trace).not.toMatch(/<CopyButton value=\{id\.slice/);
-    // Kartta (section) trace id / kopyala / durum YOK; eski kimlik satırı kalktı.
-    const card = trace.slice(sec, secEnd);
-    expect(card).not.toMatch(/trace-hdr-traceid|trace-hdr__id\b|CopyButton value=\{id\}|b-err|errSpans|trace-hdr__idrow/);
-    expect(trace).not.toContain('trace-hdr__idrow');
-    // Sekme satırında değil: 1527 .trace-tabrow kalktı, şerit 1527 öncesi hâlinde.
-    expect(trace).not.toContain('trace-tabrow');
-    expect(css).not.toContain('.trace-tabrow {');
-    expect(css).not.toContain('.trace-tabrow > .tab-strip');
-    expect(trace).toContain("<TabStrip ariaLabel={tr('traceD.tabsAria')} value={tab} onChange={setTab} style={{ marginBottom: 10 }} tabs={["); // v0.10.2486 — aria katalogda
-    // i18n etiketi iki dilde.
-    const i18n = read('../lib/i18n.tr.ts') + read('../lib/i18n.en.ts'); // v0.10.2307 — EN ayrı dosyada
-    expect(i18n.split("'trace.hdr.traceId':").length - 1).toBe(2);
-    // CSS: gri satır sarar, id solda (margin-left:auto yok), düğmeler sağa dayalı;
-    // ≤640px'te id kendi satırında önce.
-    const b = css.indexOf('v0.10.1514 BEGIN — trace başlığı');
-    const block = css.slice(b, css.indexOf('v0.10.1514 END', b));
-    expect(block).toMatch(/\.trace-hdr__actions \{[^}]*justify-content: flex-start[^}]*flex-wrap: wrap/);
-    expect(block).toMatch(/\.trace-hdr__actions > \.crumbs-actions \{[^}]*min-width: 0[^}]*justify-content: flex-end/);
-    expect(block).toMatch(/\.trace-hdr__trace \{[^}]*justify-content: flex-start/);
-    expect(block).not.toMatch(/\.trace-hdr__trace \{[^}]*margin-left: auto/);
-    expect(css).toMatch(/\.crumbs-actions \{[^}]*margin-left: auto/);
-    const m640 = /@media \(max-width: 640px\) \{([\s\S]*?)\n\}/.exec(block);
-    expect(m640![1]).toMatch(/\.trace-hdr__actions > \.trace-hdr__trace \{[^}]*flex-basis: 100%/);
   });
 
-  it('/trace eylem satırı — CoSRE (AIExplainButton) dış link düğmesinden ÖNCE; dış linkler kartın İÇİNDE, altta ayrı satır yok', () => {
-    const sec = trace.indexOf('<section className="trace-summary trace-hdr"');
-    const secEnd = trace.indexOf('</section>', sec);
-    const act = trace.indexOf('<div className="trace-hdr__actrow" data-testid="trace-hdr-actions">');
-    expect(act).toBeGreaterThan(sec);
-    const cosre = trace.indexOf('<AIExplainButton', act);
-    const ext = trace.indexOf('<div className="trace-extlinks">', act);
-    const btns = trace.indexOf('<ExternalLinkButtons spans={spans ?? []} traceId={id} selectedSpanId={selectedId} />', act);
-    expect(cosre, 'CoSRE eylem satırında').toBeGreaterThan(act);
-    expect(ext, 'dış linkler CoSRE\'den sonra (sağda)').toBeGreaterThan(cosre);
-    expect(btns).toBeGreaterThan(ext);
-    expect(btns, 'dış linkler başlık kartının içinde').toBeLessThan(secEnd);
-    // Tek çağrı yeri: kartın altındaki ayrı .trace-extlinks satırı kalktı.
+  it('/trace — trace id span beklemeden çizilir; başlığın üstünde ya da altında ayrı satır yok', () => {
+    const before = trace.slice(trace.lastIndexOf('return (', trace.indexOf('<section className="trace-summary trace-hdr"')), trace.indexOf('<section className="trace-summary trace-hdr"'));
+    expect(before).not.toMatch(/spans &&|traceActions/);
+    const row2 = card.slice(card.indexOf('data-testid="trace-hdr-traceid"'), card.indexOf('<CopyButton value={id}'));
+    expect(row2).not.toMatch(/spans/);
+    for (const old of ['trace-hdr__actions', 'trace-extlinks', '<LinkedTracesSection', 'trace-tabrow', 'trace-hdr__idrow']) expect(trace).not.toContain(old);
+  });
+
+  it('/trace eylem satırı — sıra sabit: CoSRE → soru → operasyon kartı → dış linkler → Karşılaştır / Paylaş', () => {
+    inOrder(['data-testid="trace-hdr-actions"', "<AIExplainButton subject={{ kind: 'trace', id }} emphasis=\"strong\"", '<TraceExplainNudge />',
+      'data-testid="trace-opcard-chip"', 'data-testid="trace-opcard-svc"', 'data-testid="trace-opcard-gateway"',
+      '<ExternalLinkButtons spans={spans} traceId={id} selectedSpanId={selectedId} />', '{traceActions}']);
     expect(trace.split('<ExternalLinkButtons ').length - 1).toBe(1);
-    expect(trace.split('<div className="trace-extlinks">').length - 1).toBe(1);
+    // Soru satıra sığmazsa düğmelerin altına iner; sabit konumlu değildir.
+    expect(css).toMatch(/\.cm-ai-nudge\.is-below \{[^}]*order: 1/);
+    expect(css.slice(css.indexOf('.cm-ai-nudge {'), css.indexOf('}', css.indexOf('.cm-ai-nudge {')))).not.toContain('fixed');
   });
 
   it('/trace ölçü bileşeni — SÜRE · KRİTİK YOL · SPAN · BAŞLANGIÇ bu sırayla, i18n etiketli', () => {
@@ -206,37 +107,18 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
     expect(b, 'işaretli blok yok').toBeGreaterThan(-1);
     const block = css.slice(b, css.indexOf('v0.10.1514 END', b));
     const m1280 = /@media \(max-width: 1280px\) \{([\s\S]*?)\n\}/.exec(block);
-    expect(m1280, '1280px katmanı yok').toBeTruthy();
     expect(m1280![1]).toMatch(/\.trace-hdr__row1 \{[^}]*flex-direction: column/);
     expect(m1280![1]).toMatch(/\.trace-measures \{[^}]*justify-content: flex-start/);
-    const m640 = /@media \(max-width: 640px\) \{([\s\S]*?)\n\}/.exec(block);
-    expect(m640, '640px katmanı yok').toBeTruthy();
-    expect(block).toMatch(/\.trace-hdr__row2 > \.trace-summary__ops \{[^}]*flex: 1 1 100%/);
-    expect(m640![1]).toMatch(/\.trace-hdr__actions > \.trace-hdr__trace \{/);
-    // Taşmayan çip: kök max-width 100%, değer ellipsis; id kelime ortasından kırılır.
+    // Başlık kırpılmaz, sarar; id tam; kimlik satırı tek satır (fazlası "+N").
+    expect(block).toMatch(/\.trace-hdr__title \{[^}]*font-size: var\(--fs-md\)[^}]*overflow-wrap: anywhere/);
+    expect(block).not.toMatch(/\.trace-hdr__title \{[^}]*ellipsis/);
+    expect(block).toMatch(/\.trace-hdr__id \{[^}]*overflow-wrap: anywhere/);
+    expect(block).toMatch(/\.trace-hdr__ids > \.trace-summary__ops \{[^}]*overflow: hidden/);
+    expect(block).toMatch(/\.trace-hdr__actrow \{[^}]*display: flex[^}]*flex-wrap: wrap/);
     expect(block).toMatch(/\.idchip \{[^}]*max-width: 100%/);
     expect(block).toMatch(/\.idchip__val \{[^}]*text-overflow: ellipsis/);
-    expect(block).toMatch(/\.trace-hdr__id \{[^}]*overflow-wrap: anywhere/);
-    expect(block).toMatch(/\.trace-hdr__title \{[^}]*text-overflow: ellipsis/);
-    expect(block).toContain('.trace-extlinks:empty { display: none; }');
-    // v0.10.1522 — sıkı kart: etiket --fs-3xs, kimlik çipi 26px; eylem satırında
-    // dış linkler sağa dayalı, ≤640px'te sola iner. v0.10.1526 (operatör: "hepsi
-    // start time kadar olsa") — başlık, ölçü sayıları ve BAŞLANGIÇ TEK boy
-    // (--fs-md): BAŞLANGIÇ'a ayrı boy yok, birim sayının boyunda (inherit).
-    expect(block).toMatch(/\.trace-hdr__title \{[^}]*font-size: var\(--fs-md\)/);
     expect(block).toMatch(/\.trace-measures dd \{[^}]*font-size: var\(--fs-md\)/);
-    expect(block).not.toContain('.trace-measures__start'); // BAŞLANGIÇ'a ayrı boy yok
-    expect(block).toMatch(/\.trace-measures__unit \{[^}]*font-size: inherit/);
-    expect(block).not.toMatch(/\.trace-(hdr__title|measures dd)[^{]*\{[^}]*font-size: var\(--fs-(lg|xl)\)/);
-    expect(block).not.toContain('calc(var(--fs-xl) * 1.2)');
     expect(block).toMatch(/\.trace-measures dt \{[^}]*font-size: var\(--fs-3xs\)/);
-    expect(block).toMatch(/\.idchip \{[^}]*min-height: calc\(var\(--hit-min\) \+ var\(--sp-1\)\)/);
-    // Servis rozeti + başlık TEK satır: headline sarmaz, rozet daralabilir.
-    expect(block).toMatch(/\.trace-hdr__headline \{[^}]*display: flex[^}]*flex-wrap: nowrap/);
-    expect(block).toMatch(/\.trace-hdr__svc \{[^}]*min-width: 0[^}]*max-width: 40%/);
-    expect(block).toMatch(/\.trace-hdr__actrow \{[^}]*display: flex[^}]*flex-wrap: wrap/);
-    expect(block).toMatch(/\.trace-hdr__actrow > \.trace-extlinks \{[^}]*margin-left: auto/);
-    expect(m640![1]).toMatch(/\.trace-hdr__actrow > \.trace-extlinks \{[^}]*margin-left: 0/);
     // Yalnız token: blokta hex/rgb renk yok.
     expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });

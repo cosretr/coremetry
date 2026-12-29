@@ -4554,14 +4554,9 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .cm-ai-fab.is-alert::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; z-index: -1;
   border: 2px solid var(--accent2); opacity: 0; animation: cm-ai-pulse 2.4s ease-out infinite; pointer-events: none; }
 @keyframes cm-ai-pulse { 0% { transform: scale(.92); opacity: .75; } 70% { transform: scale(1.38); opacity: 0; } 100% { transform: scale(1.38); opacity: 0; } }
-/* v0.10.432 (D8) — trace ilk açılış CoSRE baloncuğu: FAB'a bağlı callout
-   (18px kenar + 48px FAB + 12px boşluk = bottom 78px), FAB katmanında. */
-.cm-ai-nudge { position: fixed; right: 18px; bottom: 78px; z-index: var(--z-fab); max-width: 320px;
-  display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5) var(--sp-6);
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg1)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-  border-radius: var(--radius); box-shadow: var(--shadow-pop); font-size: var(--fs-md); color: var(--text); }
-.cm-ai-nudge-text { display: flex; align-items: center; gap: var(--sp-3); }
-.cm-ai-nudge-actions { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
+/* v0.10.432 (D8) — trace ilk açılış CoSRE sorusu: başlıkta düğmesinin yanında tek satır. */
+.cm-ai-nudge { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3) 0 var(--sp-5); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); border-radius: 999px; font-size: var(--fs-sm); color: var(--text); }
+.cm-ai-nudge.is-below { order: 1; margin-right: 40%; }
 @media (prefers-reduced-motion: reduce) { .cm-ai-cursor { animation: none; } .cm-ai-fab.is-alert::before { animation: none; opacity: .55; transform: none; } }
 
 /* ── Sohbet balonu markdown blokları (v0.9.1148, AI Faz 4.2) ─────────
@@ -5805,6 +5800,8 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
    dar ise hücreler ALT ALTA iner (viewport eşiği yan çubuğun 220 / 56 px'ini
    göremiyordu). v0.10.1096 — ızgara tam genişlik ve panelin en üstünde; 2–4
    hücre (JVM servisinde heap + GC da), viewport kuralı artık yok. */
+.tpp-chart-row:empty { display: none; }
+.tpp-chart-row > .tpp-chart:only-child { max-width: 640px; }
 .tpp-chart-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--sp-5); min-width: 0; align-items: start; }
 .tpp-rt-more { text-align: right; font-size: var(--fs-xs); }
 /* v0.10.1096 — tek satır grafik başlığı ("Bellek 9,03 GiB · limit 16 GiB"):
@@ -5831,8 +5828,6 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
 .tpm-notes { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); font-size: var(--fs-xs); }
 .tpm-toolbar { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
 .tpm-toolbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
-.tpm-order { color: var(--text2); font-size: var(--fs-xs); cursor: help; }
-.tpm-order:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-xs); }
 .tpm-main { min-width: 0; }
 /* v0.10.976 — SATIR ALTI AYRINTI (operatör: "inline daha iyi olur", 2026-09-27).
    400 px yan panel (.tpm-body.has-side / .tpm-side, yapışkan, ≤1024 alt alta)
@@ -5841,15 +5836,14 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
    (role=presentation, data-ri yok — ok tuşları atlar, tıklanır görünmez: hover
    ve el imleci yok). Hücre ev kuralı `td.row-detail` (T6: bg2 kademesi, sarar);
    seçili satırın 3 px vurgu rayı ayrıntıya da iner. Bölge odaklanabilir grup
-   (tabIndex -1): halka yalnız klavye odağında. Ayrıntı tablonun kendi kaydırma
-   kabında kayar (kap değişmedi). */
-.tpm-scroll tbody tr.tpm-detail-row > td.tpm-detail-cell { box-shadow: inset 3px 0 0 var(--accent); }
+   (tabIndex -1): halka yalnız klavye odağında. Tablo sayfayla kayar. */
+.tpm-table tbody tr.tpm-detail-row > td.tpm-detail-cell { box-shadow: inset 3px 0 0 var(--accent); }
 .tpm-detail { display: block; min-width: 0; outline: none; }
 .tpm-detail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius-xs); }
 /* row-detail zemini bg2: durum kutusu (bg2) görünsün diye bir kademe üst. */
 .tpm-detail .tpp-msg { background: var(--bg3); }
-.tpm-foot { font-size: var(--fs-2xs); color: var(--text3); }
-.table-wrap.is-scroll.tpm-scroll { max-height: calc(100vh - 220px); }
+.tpm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); color: var(--text2); }
+.tpm-simple { display: grid; gap: var(--sp-3); min-width: 0; }
 /* Kapsam tetiği + diyaloğu (TraceMetricsCoverage). */
 .btn-link.tpm-cov { font-size: var(--fs-sm); color: var(--text2); }
 .btn-link.tpm-cov.is-warn { color: var(--warn); font-weight: 600; }
@@ -5862,9 +5856,9 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
 /* Tıklanabilir satır: işleyici tbody'ye DEVREDİLMİŞ (treegrid satırı role=row
    kalır; rowActivation role=button basardı) — el imleci + hover yalnız bu
    işaretli satırda, taban T2 kuralıyla aynı ton. */
-.tpm-scroll tbody tr.tpm-click { cursor: pointer; }
-.tpm-scroll tbody tr.tpm-click:hover { background: var(--bg2); }
-.tpm-scroll tbody tr[role="row"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tpm-table tbody tr.tpm-click { cursor: pointer; }
+.tpm-table tbody tr.tpm-click:hover { background: var(--bg2); }
+.tpm-table tbody tr[role="row"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tpm-th { cursor: help; }
 .tpm-th-note { color: var(--text3); font-weight: 400; }
 /* v0.10.968 — CPU/Bellek sayısal değer: onaylı mockup + ev kuralı (td.num) sağa yaslı. */
@@ -6378,53 +6372,31 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
 .tcf-dur-f { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text3); }
 .tcf-dur-f input { width: 84px; }
 
-/* ── v0.10.1514 BEGIN — trace başlığı (A, operatör onayı "A iyi" 2026-10-24) ──
-   Kart iki satır. Satır 1: solda breadcrumb · mono operasyon/rota başlığı
-   (ellipsis + title) · servis rozeti, trace id, kopyala, durum; sağda ölçü
-   kümesi (.trace-measures: SÜRE · KRİTİK YOL · SPAN · BAŞLANGIÇ, büyük mono
-   sayı + küçük etiket). Satır 2 (ince çizgi): TEK kimlik çipi anatomisi
-   (.idchip — ui/IdentityChip: etiket · değer · ipucu · kopyala) solda;
-   operasyon kartı çipi + birincil "CoSRE'ye sor" sağda. Compare / Logs /
-   Metrics / Share gri alanda (.crumbs-row) kalır. ≤1280px: ölçüler başlığın
-   altına iner; ≤640px: çipler sarar, hiçbir şey yana kaymaz. Kiosk ve public
-   trace v0.10.1347 kümesini (.trace-summary__measures) kullanmaya devam eder.
-   v0.10.1522 (operatör, prod: "üstteki bar çok büyük") — kart sıkıştı: başlık
-   --fs-lg ve meta aynı satırda (.trace-hdr__headline), ölçü sayısı --fs-xl,
-   etiket --fs-3xs, çip 26px; satır 2 altında TEK eylem satırı
-   (.trace-hdr__actrow): solda "CoSRE'ye sor" + operasyon kartı çipleri, sağda
-   dış link düğmeleri (.trace-extlinks — eskiden kartın altında ayrı satırdı).
-   v0.10.1526 (operatör, prod: "Service ismi POST yan yana… yazı büyüklükleri
-   aynı değil… Traceid ve error status channel/operation ile aynı hizada sağda")
-   — başlık satırı: servis rozeti + başlık TEK satırda (sarmaz, başlık ellipsis);
-   başlık, ölçü sayıları ve BAŞLANGIÇ TEK boyda (--fs-md), birim aynı boyda
-   ama ince/gri; etiketler küçük harf. Trace id + kopyala + durum satır 2'nin
-   kimlik satırında (.trace-hdr__idrow) SAĞA dayalı (.trace-hdr__trace,
-   margin-left:auto); ≤640px'te çiplerin altına, sola iner.
-   v0.10.1527 (operatör, prod: "Traceid … Trace / Logs / Metrics başlıkları ile
-   aynı hizada solda … Log İzleme üstünde boşu boşuna bir satır kaplıyor") —
-   .trace-hdr__trace karttan SEKME SATIRINA (.trace-tabrow) taşındı: sekmelerin
-   hemen ardından solda "Trace ID: <12 hex>…" + kopyala + durum. Alt çizgi
-   şeritten satıra geçti (sekme düğmesinin -1px bindirmesi aynen çalışır);
-   ≤640px satır sarar, yana kayma yok. Kartta .trace-hdr__idrow kalktı.
-   v0.10.1528 (operatör, prod: "Trace id beyaz alanda değil. Sol üstte Compare
-   trace ile aynı hizada gri alanda") — .trace-tabrow geri alındı (sekme şeridi
-   1527 öncesi hâlinde, alt çizgisi şeritte). .trace-hdr__trace gri eylem
-   satırının (.crumbs-row.trace-hdr__actions) SOL ucunda; düğmeler
-   (.crumbs-actions margin-left:auto) sağa dayalı. Satır sarar; ≤640px'te id
-   kendi satırında önce gelir. Yana kayma yok.
+/* ── v0.10.1514 BEGIN — trace başlığı ── 2026-12-30 (onaylı mockup legacy-grafik-trace):
+   satır 1 geri bağlantısı + saran başlık, sağda ölçüler; satır 2 servis, tam Trace ID,
+   durum; tek satır kimlik çipleri (fazlası "+N"); sırası sabit eylem satırı. Kiosk ve public
+   trace v0.10.1347 kümesini (.trace-summary__measures) kullanır.
    Pin: pages/traceHeaderMeasures.pin.test.ts. */
 .trace-hdr { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-4); padding: var(--sp-5) var(--sp-7); border-radius: var(--radius); }
-.trace-hdr__compare { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent2); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; }
-.trace-hdr__actions { justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); }
-.trace-hdr__actions > .crumbs-actions { flex-shrink: 1; min-width: 0; justify-content: flex-end; }
-.trace-hdr__row1 { display: flex; align-items: center; gap: var(--sp-7); min-width: 0; }
-.trace-hdr__ident { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-.trace-hdr__crumbs { margin-bottom: 0; font-size: var(--fs-xs); color: var(--text2); }
-.trace-hdr__crumbs .crumbs__cur { font-weight: 400; }
-.trace-hdr__headline { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4); min-width: 0; }
-.trace-hdr__svc { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 40%; }
-.trace-hdr__title { margin: 0; flex: 0 1 auto; min-width: 0; max-width: 100%; font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; line-height: 1.3; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trace-hdr__row1 { display: flex; align-items: flex-start; gap: var(--sp-7); min-width: 0; }
+.trace-hdr__headline { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--sp-5); min-width: 0; }
+.trace-hdr__back { flex: none; font-size: var(--fs-sm); white-space: nowrap; }
+.trace-hdr__title { margin: 0; min-width: 0; font-size: var(--fs-md); font-weight: 600; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+.trace-hdr__svc { display: inline-flex; min-width: 0; max-width: 100%; }
+.trace-hdr__trace { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); min-width: 0; }
+.trace-hdr__idlabel { margin-right: var(--sp-2); font-size: var(--fs-sm); color: var(--text2); white-space: nowrap; }
 .trace-hdr__id { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; color: var(--text); overflow-wrap: anywhere; min-width: 0; }
+.trace-hdr__trace > .cell-hint { margin-left: 0; }
+/* Kimlik satırı: tek çip yüksekliğinde kırpılır, taşanı "+N" listeler (IdentityRow). */
+.trace-hdr__ids { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.trace-hdr__ids:has(> .trace-summary__ops:empty) { display: none; }
+.trace-hdr__ids > .trace-summary__ops { flex: 0 1 auto; min-width: 0; height: calc(var(--hit-min) + var(--sp-1) + 2px); overflow: hidden; gap: var(--sp-3); }
+.trace-hdr__ids-list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
+.trace-hdr__ids-list .idchip__val { white-space: normal; overflow-wrap: anywhere; }
+.trace-hdr__actrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); min-width: 0; }
+.trace-hdr__actrow .chip, .trace-hdr__compare { display: inline-flex; align-items: center; min-height: calc(var(--hit-min) + var(--sp-2)); padding: 0 var(--sp-5); border: 1px solid var(--border-control); border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
+.trace-hdr__ask-label { margin-left: var(--sp-2); }
+.trace-split { display: inline-flex; align-items: center; gap: var(--sp-1); }
 /* v0.10.1969 — Share menüsünde Export JSON + Kiosk bölümü. */
 .trace-share__more { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .trace-share__more-h { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 6px; }
@@ -6435,20 +6407,6 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
 .trace-measures dd { margin: 0; font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 600; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
 .trace-measures dd.trace-measures__none { color: var(--text3); }
 .trace-measures__unit { font-size: inherit; font-weight: 400; color: var(--text2); }
-.trace-hdr__row2 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--divider); min-width: 0; }
-/* Kimlik çipleri satırı (sarar); trace id gri eylem satırında (v0.10.1528). */
-.trace-hdr__row2 > .trace-summary__ops { flex: 1 1 100%; min-width: 0; gap: var(--sp-3); }
-/* Gri eylem satırının sol ucu: "Trace ID: <12 hex>…" + kopyala + durum. */
-.trace-hdr__trace { flex: 0 1 auto; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-start; gap: var(--sp-3); min-width: 0; max-width: 100%; }
-.trace-hdr__idlabel { font-size: var(--fs-sm); color: var(--text2); white-space: nowrap; }
-.trace-hdr__trace > .cell-hint { margin-left: 0; }
-/* Eylem satırı: solda CoSRE + kart çipleri, sağda dış linkler (margin-left:auto). */
-.trace-hdr__actrow { flex: 1 1 100%; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); min-width: 0; }
-.trace-hdr__ask { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); min-width: 0; }
-.trace-hdr__ask > .chip { min-height: calc(var(--hit-min) + var(--sp-2)); padding: 0 var(--sp-5); border-radius: var(--radius-sm); font-size: var(--fs-sm); text-decoration: none; }
-.trace-hdr__ask-label { margin-left: var(--sp-2); }
-.trace-extlinks { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-3); min-width: 0; max-width: 100%; }
-.trace-hdr__actrow > .trace-extlinks { margin-left: auto; }
 /* v0.10.2544 — çok büyük trace kısmi açıldı: başlığın altında tek satır bildirim
    (Trace + kiosk). Uyarı kenarı, metin nötr. */
 .trace-partial-banner {
@@ -6477,7 +6435,6 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
 .trace-steps__samples-title { font-size: var(--fs-sm); font-weight: 600; color: var(--text2); margin-right: var(--sp-2); }
 .trace-steps__sample { font-variant-numeric: tabular-nums; }
 .trace-steps__sample.is-err { color: var(--err); }
-.trace-extlinks:empty { display: none; }
 /* Kimlik çipi — etiket · değer · ipucu · kopyala hücreleri tek çerçevede. */
 .idchip { display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; min-height: calc(var(--hit-min) + var(--sp-1)); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg1); font-size: var(--fs-sm); }
 .idchip__label { display: inline-flex; align-items: center; flex-shrink: 0; padding: 0 var(--sp-3); background: var(--bg2); color: var(--text2); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.06em; border-right: 1px solid var(--divider); white-space: nowrap; }
@@ -6493,9 +6450,8 @@ a.idchip__val:hover { color: var(--accent2); text-decoration: underline; }
 }
 @media (max-width: 640px) {
   .trace-hdr { padding: var(--sp-4) var(--sp-5); }
+  .trace-hdr__headline { flex-direction: column; gap: var(--sp-1); }
   .trace-measures { gap: var(--sp-2) var(--sp-6); }
-  .trace-hdr__actions > .trace-hdr__trace { flex-basis: 100%; }
-  .trace-hdr__actrow > .trace-extlinks { margin-left: 0; justify-content: flex-start; }
 }
 /* ── v0.10.1514 END ──────────────────────────────────────────────────── */
 

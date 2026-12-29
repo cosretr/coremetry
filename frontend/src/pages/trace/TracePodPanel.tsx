@@ -92,6 +92,7 @@ import { fmtClockNs, fmtDurNs, fmtPct } from './traceMetricsFmt';
 import { traceMetricsPodHref } from './traceMetrics';
 import { TraceJvmPanel } from './TraceJvmPanel';
 import { PodChart } from './TracePodCharts';
+import type { PodSignalId } from './tracePodSignals';
 import { TraceRuntimeCharts } from './TraceRuntimeCharts';
 import { t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2316 — panel metni arayüz dilinde (tpp.*; TR aynı)
 import { podChartsCaption, usePodChartBuilds } from './usePodChartBuilds';
@@ -399,13 +400,17 @@ function TechFold({ children }: { children: ReactNode }) {
  *  başlığında. Bölge (aria-label "<pod> ayrıntısı") ve odak TracePodTable'da;
  *  burası içerik. */
 export function TracePodPanel(props: TracePodPanelProps) {
-  const { model, selected: p, metrics, window: w, onClose, onShowSpans, onOpenSpan, onRetry, announce, runtime } = props;
+  const { model, selected: p, metrics, window: w, onClose, onShowSpans, onOpenSpan, onRetry, announce, runtime, focusCharts } = props;
   const lang = useLang();
   const state = metrics(p.pod);
   // v0.10.2516 — ClickHouse (metric_points) JVM paneli yalnız profil heap / GC
   // için hiçbir şey çözmediğinde (profil okunurken bekler): aynı sinyal iki
   // kaynaktan çizilmez. Runtime verisi verilmeyen çağıranda eski davranış.
-  const showChJvm = !runtime || (!runtime.pending && !runtime.heapGcResolved);
+  // Sade görünümde yalnız eşiği aşan metriklerin grafiği; pod değişince seçim sıfırlanır.
+  const [allFor, setAllFor] = useState('');
+  const focus = focusCharts && allFor !== p.pod ? focusCharts : null;
+  const has = (id: PodSignalId) => !focus || focus.includes(id);
+  const showChJvm = !focus && (!runtime || (!runtime.pending && !runtime.heapGcResolved));
   const rtCluster = clusterNameOf(state);
   const rtPodHref = rtCluster ? traceMetricsPodHref(
     { pod: p.pod, cluster: rtCluster, namespace: (state.kind === 'ok' ? state.data.namespace : '') || p.namespace, service: p.service },
@@ -431,8 +436,8 @@ export function TracePodPanel(props: TracePodPanelProps) {
       </div>
       {/* v0.10.2516 — runtime profili (ya da JMX datasource) çözülen pod'da İLK blok:
           Heap · GC · DB havuzu (en çok üç); CPU / bellek aşağıda aynen. */}
-      {runtime && (
-        <TraceRuntimeCharts charts={runtime.charts} pending={runtime.pending} height={DETAIL_CHART_H}
+      {runtime && (!focus || runtime.charts.some(c => has(c.id))) && (
+        <TraceRuntimeCharts charts={runtime.charts.filter(c => has(c.id))} pending={runtime.pending} height={DETAIL_CHART_H}
           xRange={builds.xRange} traceStartNs={w.startNs} traceEndNs={w.endNs} syncKey={`trace-rt-${p.service}`}
           podHref={rtPodHref} />
       )}
@@ -440,10 +445,10 @@ export function TracePodPanel(props: TracePodPanelProps) {
       <div className="tpp-chart-row">
         {state.kind === 'ok' ? (
           <>
-            <PodChart build={builds.mem} height={DETAIL_CHART_H} syncKey={builds.syncKey} xRange={builds.xRange}
-              head={<ChartHead h={chartHeadline('mem', state.data, lang)} />} />
-            <PodChart build={builds.cpu} height={DETAIL_CHART_H} syncKey={builds.syncKey} xRange={builds.xRange}
-              head={<ChartHead h={chartHeadline('cpu', state.data, lang)} />} />
+            {has('mem') && <PodChart build={builds.mem} height={DETAIL_CHART_H} syncKey={builds.syncKey} xRange={builds.xRange}
+              head={<ChartHead h={chartHeadline('mem', state.data, lang)} />} />}
+            {has('cpu') && <PodChart build={builds.cpu} height={DETAIL_CHART_H} syncKey={builds.syncKey} xRange={builds.xRange}
+              head={<ChartHead h={chartHeadline('cpu', state.data, lang)} />} />}
           </>
         ) : (
           <StateBlock state={state} pod={p.pod} onRetry={onRetry} height={80} />
@@ -451,6 +456,12 @@ export function TracePodPanel(props: TracePodPanelProps) {
         {/* v0.10.2516 — tek kaynak: profil heap / GC çözdüyse ClickHouse JVM grafikleri çizilmez. */}
         {showChJvm && <JvmSection model={model} p={p} window={w} onNote={setJvmNote} />}
       </div>
+      {focusCharts && (
+        <div className="tpp-actions">
+          {focusCharts.length === 0 && ok && <span className="tpp-note">{tl('tpp.noneOver', lang)}</span>}
+          <Button variant="ghost" size="xs" aria-expanded={!focus} onClick={() => setAllFor(focus ? p.pod : '')}>{tl(focus ? 'tpp.allCharts' : 'tpp.focusCharts', lang)}</Button>
+        </div>
+      )}
       <PodFactsRow model={model} p={p} state={state} onOpenSpan={onOpenSpan} />
       <TechFold>
         <div className="tpp-kv3">

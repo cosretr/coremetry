@@ -20,9 +20,10 @@
 // bir, URL'de mpod (replace), açılışta odak bölgeye / Esc'te satıra, ok
 // tuşları ayrıntıyı atlar, yan panel sınıfları CSS'ten silindi. İnceleme
 // turu: satır AYNI DOM düğümü kalır ve satırdan kapanışta odak satırda
-// (test 2); kaydırma YALNIZ .tpm-scroll kabında scrollBy ile, scrollIntoView
+// (test 2); kaydırma sayfada (#content) scrollBy ile, scrollIntoView
 // hiç (sayfayı kaydırırdı), varsayılan seçim / grup yeniden açılışı kaydırmaz
 // (test 4); çip yolu seçimi taşıyınca odak yeni bölgeye (test 6).
+import '@/test/radixJsdom';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readLegacyCss } from '@/styles/legacyCss';
 import { act, useState, type ReactNode } from 'react';
@@ -172,8 +173,10 @@ function Toggle({ children }: { children: ReactNode }) {
 }
 
 async function mount(search: string, spans: SpanRow[] = SPANS, opts: { analysis?: boolean } = {}): Promise<HTMLElement> {
+  window.localStorage.setItem('cm.trace.metricsMode', 'table'); // bu dosya ayrıntılı tabloyu çivler
   window.history.replaceState({}, '', `/trace${search}`);
   host = document.createElement('div');
+  host.id = 'content'; // sayfanın kaydırıcısı
   document.body.appendChild(host);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const analysis = opts.analysis === false ? undefined : analysisOf(spans, {});
@@ -309,7 +312,10 @@ describe('TraceMetricsPanel — v0.10.968', () => {
     const el = await mount('?id=tr-synthetic&tab=metrics');
     const strip = el.querySelector('.tpm-strip')!;
     expect(strip.querySelector('.tpm-strip-left')!.textContent).toBe('5 pod · 3 servis · 2 cluster');
-    expect(strip.querySelector('.tpm-strip-right [aria-label="Metrik penceresi"]')).not.toBeNull();
+    // 2026-12-30 — şeritte tek görünüm düğmesi; pencere, gruplama ve aç/kapa tek menüde.
+    expect([...strip.querySelectorAll('.tpm-strip-right button')].map(b => b.textContent)).toEqual(['Sade görünüm']);
+    expect(el.querySelector('[data-testid="tpm-options"]')!.textContent).toContain('±15 dk, servise göre');
+    expect(el.querySelector('.table-wrap.is-scroll')).toBeNull();
     expect(el.textContent).not.toContain('Metrik kapsamı');
     expect(el.textContent).not.toContain('Kritik yolun');
     expect(el.textContent).not.toContain('dk önce');
@@ -500,7 +506,9 @@ describe('TraceMetricsPanel — v0.10.968 inceleme turu', () => {
     expect(rowKeys(el)).toContain('n:');
     expect(rowOf(el, `p:${P_F2}`).getAttribute('aria-selected')).toBe('true');
     // Sonraki yazım: pencere 5 dk → yalnız mwin eklenir; seçim ve süzgeç ZIPLAMAZ.
-    const win = [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Metrik penceresi"] [role="radio"]')].find(r => r.textContent === '5 dk')!;
+    key(el.querySelector('[data-testid="tpm-options"]')!, 'Enter');
+    await settle(1);
+    const win = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(r => r.textContent === '5 dk')!;
     click(win);
     await settle(2);
     expect([params().get('mwin'), params().get('tab'), params().get('id'), params().has('mf')]).toEqual(['5', 'metrics', 'tr-synthetic', false]);
@@ -692,7 +700,7 @@ describe('TraceMetricsPanel — v0.10.976 satır altı ayrıntı', () => {
     expect(rowOf(el, `p:${P_F2}`).nextElementSibling!.contains(region(el, P_F2))).toBe(true);
   });
 
-  it('4. kaydırma YALNIZ .tpm-scroll kabında (scrollBy, taşma kadar; scrollIntoView HİÇ): varsayılan seçim ve grup yeniden açılışı kaydırmaz; derin link kayar ama odak ÇALMAZ; satırdan açılış kayar + odak bölgeye; reduced-motion → auto; sığıyorsa kaydırma yok', async () => {
+  it('4. kaydırma sayfada (#content; scrollBy, taşma kadar; scrollIntoView HİÇ): varsayılan seçim ve grup yeniden açılışı kaydırmaz; derin link kayar ama odak ÇALMAZ; satırdan açılış kayar + odak bölgeye; reduced-motion → auto; sığıyorsa kaydırma yok', async () => {
     const sb: { el: Element; opts: unknown }[] = [];
     const siv: Element[] = [];
     type Proto = { scrollIntoView?: (o?: unknown) => void; scrollBy?: (o?: unknown) => void; getBoundingClientRect: () => DOMRect };
@@ -701,7 +709,7 @@ describe('TraceMetricsPanel — v0.10.976 satır altı ayrıntı', () => {
     const origSb = proto.scrollBy;
     const origRect = proto.getBoundingClientRect;
     const origMM = window.matchMedia;
-    // Sahte geometri: kap 0–400, yapışkan thead 30, seçili satır 200–220,
+    // Sahte geometri: kap 0–400, seçili satır 200–220,
     // ayrıntı 220–detailBottom → alt kenar taşması = detailBottom − 400.
     let detailBottom = 520;
     const rect = (x: Partial<DOMRect>): DOMRect =>
@@ -709,8 +717,7 @@ describe('TraceMetricsPanel — v0.10.976 satır altı ayrıntı', () => {
     proto.scrollIntoView = function (this: Element) { siv.push(this); };
     proto.scrollBy = function (this: Element, opts?: unknown) { sb.push({ el: this, opts }); };
     proto.getBoundingClientRect = function (this: Element) {
-      if (this.classList.contains('tpm-scroll')) return rect({ top: 0, bottom: 400, height: 400 });
-      if (this.tagName === 'THEAD') return rect({ top: 0, bottom: 30, height: 30 });
+      if (this.id === 'content') return rect({ top: 0, bottom: 400, height: 400 });
       if (this.classList.contains('tpm-detail')) return rect({ top: 220, bottom: detailBottom, height: detailBottom - 220 });
       if (this.tagName === 'TR') return rect({ top: 200, bottom: 220, height: 20 });
       return rect({});
@@ -732,7 +739,7 @@ describe('TraceMetricsPanel — v0.10.976 satır altı ayrıntı', () => {
       host?.remove();
       // Soğuk derin link (mpod dolu): kabı taşma kadar kaydırır, odak <body>'de kalır.
       el = await mount(`?id=tr-synthetic&tab=metrics&mpod=${P_AU}`);
-      const wrap = el.querySelector('.tpm-scroll')!;
+      const wrap = host!;
       expect(region(el, P_AU)).not.toBeNull();
       expect(document.activeElement).toBe(document.body);
       expect(sb).toHaveLength(1);
@@ -787,5 +794,29 @@ describe('TraceMetricsPanel — v0.10.976 satır altı ayrıntı', () => {
     expect(rowOf(el, `p:${P_F1}`).nextElementSibling!.classList.contains('tpm-detail-row')).toBe(true);
     // Ayrıntı satırı >100 satır kipinin cv-row'unu ALMAZ (grafik ölçümü kırpılmasın).
     expect(detailRows(el)[0].classList.contains('cv-row')).toBe(false);
+  });
+});
+
+describe('sade görünüm (2026-12-30)', () => {
+  const pods = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.tpm-simple tbody .tpm-pod-name')].map(n => n.title);
+  it('en ilgili pod açık başlar; yalnız hatalı / sınırı aşan pod listede; kalanı tek satırdan açılır; düğme tabloya geçer', async () => {
+    m.cpu[P_AU] = 0.95;
+    const el = await mount('?id=tr-synthetic&tab=metrics&mview=simple');
+    expect(el.querySelector('.tpm-strip-left')!.textContent).toContain("Bir pod'da uyarı sınırı aşıldı.");
+    expect(pods(el).sort()).toEqual([P_AU, P_F1, P_F2].sort());
+    expect(stubs.panel!.selected).toMatchObject({ pod: P_F2 });
+    expect(stubs.panel!.focusCharts).toEqual([]);
+    const rest = [...el.querySelectorAll('button')].find(b => b.textContent!.includes('Diğer 2 pod'))!;
+    click(rest);
+    expect(pods(el)).toHaveLength(5);
+    click(el.querySelector(`.tpm-simple [title="${P_AU}"]`)!.closest('tr')!);
+    await settle(1);
+    expect(params().get('mpod')).toBe(P_AU);
+    expect(stubs.panel!.focusCharts).toEqual(['cpu']);
+    click([...el.querySelectorAll('button')].find(b => b.textContent === 'Ayrıntılı tablo')!);
+    await settle(1);
+    expect(params().get('mview')).toBe('table');
+    expect(window.localStorage.getItem('cm.trace.metricsMode')).toBe('table');
+    expect(el.querySelector('[role="treegrid"]')).not.toBeNull();
   });
 });

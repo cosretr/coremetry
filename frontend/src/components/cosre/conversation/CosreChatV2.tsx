@@ -72,7 +72,6 @@ import { pageStarters as buildPageStarters } from '@/lib/cosre/pageStarters'; //
 import { useCosreDock, useCosreDockPref } from '@/lib/cosre/dock'; // v0.10.2459 — docked isteğe bağlı
 import { AI_DRAWER_WIDTH } from '@/components/ai/answerCard';
 import { CopilotFab } from '@/components/ai/CopilotFab';
-import { TraceExplainNudge } from '@/components/ai/TraceExplainNudge';
 import { useCosreAskContext, useCosreComposerInput, useCosreWelcomeData } from '@/components/ai/cosreAsk';
 import { useStickToBottomState } from '@/components/ai/stickToBottom';
 import { explainAskFor, explainAskSubject, explainTurnSendOpts, withoutFresh } from '@/components/ai/explainTurn';
@@ -578,7 +577,6 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
 
   return (
     <>
-      {!open && <TraceExplainNudge />}
       {!open && <CopilotFab criticalOpen={criticalOpen} onClick={() => setOpen(true)} />}
       <CosreSheet
         open={open}
