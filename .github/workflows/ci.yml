@@ -442,6 +442,31 @@ jobs:
         run: |
           Install-WindowsFeature Web-Server, Web-Asp-Net45, Web-Mgmt-Tools, NET-WCF-HTTP-Activation45 | Out-Null
           Get-Service W3SVC
+      # LocalDB, sektörü 4096'dan büyük bildiren diskte açılmaz (SQL Server
+      # hatası 5178) ve runner'ların bir kısmının diski 8192 bildirir. İki klasör
+      # 4096 bildiren bir sanal diske taşınır: LocalDB'nin programı (sistem
+      # veritabanı mssqlsystemresource oradadır) ve veritabanları (havuz
+      # LocalSystem ile çalıştığı için onun profilindedir).
+      - name: LocalDB on a disk with 4096-byte sectors
+        shell: pwsh
+        run: |
+          "C: " + ((fsutil fsinfo sectorinfo C:) -match 'PhysicalBytesPerSector' -join '; ')
+          @('create vdisk file="C:\localdb.vhdx" maximum=4096 type=expandable', 'attach vdisk', 'create partition primary', 'format fs=ntfs quick', 'assign letter=V') | Set-Content C:\localdb.txt -Encoding ascii
+          diskpart /s C:\localdb.txt
+          if ($LASTEXITCODE -ne 0) { throw "diskpart: $LASTEXITCODE" }
+          $sectors = (fsutil fsinfo sectorinfo V:) -match 'PhysicalBytesPerSector' -join '; '
+          "V: $sectors"
+          if ($sectors -match '8192') { throw 'the virtual disk has 8192-byte sectors too' }
+          New-Item -ItemType Directory -Path V:\localdb | Out-Null
+          $parent = "$env:windir\System32\config\systemprofile\AppData\Local\Microsoft"
+          New-Item -ItemType Directory -Force -Path $parent | Out-Null
+          New-Item -ItemType Junction -Path "$parent\Microsoft SQL Server Local DB" -Target V:\localdb | Out-Null
+          $program = "$env:ProgramFiles\Microsoft SQL Server\150\LocalDB"
+          robocopy $program V:\program /E /COPYALL /NFL /NDL /NJH /NP
+          if ($LASTEXITCODE -ge 8) { throw "robocopy: $LASTEXITCODE" }
+          Rename-Item $program LocalDB.c
+          New-Item -ItemType Junction -Path $program -Target V:\program | Out-Null
+          exit 0
       - name: OpenTelemetry .NET package
         run: bash scripts/fetch-dotnet-auto.sh
       - name: build agent
