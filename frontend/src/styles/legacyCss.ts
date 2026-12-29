@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export const LEGACY_CSS_FILES = ['globals.css', 'sadeThemes.css', 'sadeShell.css', 'sadeControls.css', 'sadeDetail.css', 'cosreChat.css', 'sadePages.css'] as const;
+export const LEGACY_CSS_FILES = ['globals.css', 'sadeThemes.css', 'sadeShell.css', 'sadeControls.css', 'sadeDetail.css', 'sadePages.css', 'cosreChat.css'] as const;
 
 export function readLegacyCss(): string {
   return LEGACY_CSS_FILES.map((f) => readFileSync(resolve(__dirname, f), 'utf8')).join('\n');
