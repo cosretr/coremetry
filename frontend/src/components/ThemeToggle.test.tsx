@@ -55,9 +55,9 @@ describe('ThemeToggle → tema listesi (v0.10.1849)', () => {
     const menu = (await waitFor(() => document.querySelector('[role="menu"]')))!;
     expect(menu).not.toBeNull();
     const labels = [...menu.querySelectorAll('[data-slot="dropdown-menu-label"]')].map(e => e.textContent);
-    expect(labels).toEqual(themeGroups(true).map(g => SCHEME_LABEL[g.scheme]));
+    expect(labels).toEqual(themeGroups().map(g => SCHEME_LABEL[g.scheme]));
     const items = [...menu.querySelectorAll('[role="menuitemradio"]')];
-    expect(items.map(e => e.textContent)).toEqual([tr('theme.system', currentLang()), ...themeGroups(true).flatMap(g => g.themes.map(t => THEME_LABEL[t]))]);
+    expect(items.map(e => e.textContent)).toEqual([tr('theme.system', currentLang()), ...themeGroups().flatMap(g => g.themes.map(t => THEME_LABEL[t]))]);
     expect(items.find(e => e.getAttribute('aria-checked') === 'true')?.textContent).toBe(THEME_LABEL.redhat);
 
     const slate = items.find(e => e.textContent === THEME_LABEL.slate) as HTMLElement;
@@ -69,8 +69,8 @@ describe('ThemeToggle → tema listesi (v0.10.1849)', () => {
     expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 
-  it('sade açıkken "Sistemle aynı" en üstte; seçim `system` yazar ve çözülen temayı uygular', async () => {
-    mem.clear(); mem.set('coremetry-theme', 'redhat'); mem.set('coremetry-sade-try', '1');
+  it('"Sistemle aynı" en üstte; seçim `system` yazar ve çözülen temayı uygular', async () => {
+    mem.clear(); mem.set('coremetry-theme', 'redhat');
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -78,7 +78,7 @@ describe('ThemeToggle → tema listesi (v0.10.1849)', () => {
     await act(async () => { host!.querySelector<HTMLButtonElement>('button.theme-toggle')!.click(); });
     const menu = (await waitFor(() => document.querySelector('[role="menu"]')))!;
     const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-    expect(items).toHaveLength(1 + themeGroups(true).flatMap(g => g.themes).length);
+    expect(items).toHaveLength(1 + themeGroups().flatMap(g => g.themes).length);
     await act(async () => { items[0].click(); });
     await flush();
     expect(mem.get('coremetry-theme')).toBe('system');

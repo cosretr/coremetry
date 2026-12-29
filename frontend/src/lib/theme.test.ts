@@ -9,16 +9,14 @@ import { THEME_IDS, themeEntry } from './themeRegistry';
 describe('theme', () => {
   // v0.10.1849 — döngü kalktı (düğme liste açar); gruplar kayıttan:
   // önce Açık, sonra Koyu, grup içi kayıt sırası, her tema tam bir kez.
-  it('themeGroups: Açık → Koyu; bayrak kapalıyken yalnız klasik, açıkken sade temalar önde', () => {
-    for (const sade of [false, true]) {
-      const groups = themeGroups(sade);
-      expect(groups.map(g => SCHEME_LABEL[g.scheme])).toEqual(['Açık', 'Koyu']);
-      expect(groups.flatMap(g => g.themes).sort()).toEqual(THEME_IDS.filter(t => sade || !themeEntry(t).sade).sort());
-      for (const g of groups) for (const t of g.themes) expect(themeEntry(t).scheme).toBe(g.scheme);
-    }
-    expect(themeGroups(false).map(g => g.themes)).toEqual([['light', 'redhat', 'stone'], ['dark', 'slate', 'contrast']]);
-    expect(themeGroups(true)[0].themes.slice(0, 4)).toEqual(['coremetry', 'legacy', 'mavi', 'orman']);
-    expect(themeGroups(true)[1].themes[0]).toBe('gece');
+  it('themeGroups: Açık → Koyu; sade temalar önde, her tema bir kez', () => {
+    const groups = themeGroups();
+    expect(groups.map(g => SCHEME_LABEL[g.scheme])).toEqual(['Açık', 'Koyu']);
+    expect(groups.flatMap(g => g.themes).sort()).toEqual([...THEME_IDS].sort());
+    for (const g of groups) for (const t of g.themes) expect(themeEntry(t).scheme).toBe(g.scheme);
+    expect(groups.map(g => g.themes)).toEqual([
+      ['coremetry', 'legacy', 'mavi', 'orman', 'light', 'redhat', 'stone'], ['gece', 'dark', 'slate', 'contrast'],
+    ]);
     for (const t of THEME_IDS) { applyTheme(t); expect(currentTheme()).toBe(t); }
   });
   it('yan menü: seçilen tema doğrudan uygulanır (v0.10.1182)', () => {

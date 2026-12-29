@@ -43,7 +43,8 @@ describe('süzgeç kutuları', () => {
 });
 
 describe('açılış', () => {
-  it('öznitelik ilk boyamadan önce, yalnız bayrak ya da deneme açıkken yazılır', () => {
-    expect(HTML).toContain("if (on) document.documentElement.setAttribute('data-sade-shell', '')");
+  it('öznitelik <html> üstünde sabit; geri dönüş anahtarı yok', () => {
+    expect(HTML).toMatch(/<html [^>]*data-sade-shell>/);
+    expect(HTML).not.toContain('coremetry-sade');
   });
 });
