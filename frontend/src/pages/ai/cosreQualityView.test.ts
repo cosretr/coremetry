@@ -1,5 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { reasonLabel, reasonIsPositive, pct, scoreTone, prefixStatsLine } from './cosreQualityView';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 describe('cosreQualityView (CoSRE öğrenme Faz 2)', () => {
   it('bilinen türler Türkçe etiket, bilinmeyen aynen', () => {

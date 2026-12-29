@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { gapWho, gapChainTitle, GAP_KIND_LABEL, gapKindOptions, filterGapsByKind } from './routerGapsView';
+import { describe, expect, it, vi } from 'vitest';
+import { gapWho, gapChainTitle, gapKindLabel, gapKindOptions, filterGapsByKind } from './routerGapsView';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 describe('routerGapsView (v0.10.2448)', () => {
   it('Kim: e-postalar virgülle; e-postasız eski satır boş', () => {
@@ -19,7 +22,7 @@ describe('routerGapsView (v0.10.2448)', () => {
 describe('routerGapsView (v0.10.2465 — netleştirme türü)', () => {
   const gaps = [{ kind: 'loop' as const }, { kind: 'clarify' as const }, { kind: 'clarify' as const }, { kind: 'general' as const }];
   it('etiket + süzgeç seçenekleri sayılarıyla', () => {
-    expect(GAP_KIND_LABEL.clarify).toBe('Netleştirme');
+    expect(gapKindLabel('clarify')).toBe('Netleştirme');
     expect(gapKindOptions(gaps).map(o => o.label)).toEqual(['Tümü · 4', 'Serbest döngü · 1', 'Genel soru · 1', 'Netleştirme · 2']);
   });
   it('süzgeç: tür seçilince yalnız o tür, Tümü hepsi', () => {

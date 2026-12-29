@@ -3,10 +3,13 @@
 // Hepsi tek bir soruyu koruyor: operatör bu panelden YANLIŞ bir sonuç
 // çıkarabilir mi? "Hiç veri yok" ile "%0" aynı görünürse, motor daha
 // hiç çalışmamışken "hiç kök neden bulamıyor" okunur.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { rcaPct, rcaPctText, rcaEngineTone, rcaSatisfactionText, rcaBucketLabel, rcaBucketSatisfaction, rcaCalibrationNote } from './rcaQualityView';
 import type { RCAConfidenceBucket } from '@/lib/types';
 import type { RCAVerdictQuality } from '@/lib/types';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 const base: RCAVerdictQuality = {
   total: 0, rootCauseIdentified: 0, probableCause: 0, insufficientEvidence: 0,

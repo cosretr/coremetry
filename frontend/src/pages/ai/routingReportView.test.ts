@@ -1,5 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { routingReasonLabel, routingReasonTitle, routingTierLabel, routingArchiveHref, routingSummary, routingScoreTone } from './routingReportView';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 describe('routingReportView (v0.10.1464)', () => {
   it('neden etiketleri; bilinmeyen aynen', () => {

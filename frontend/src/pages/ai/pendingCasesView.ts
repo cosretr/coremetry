@@ -1,5 +1,6 @@
 // pendingCasesView — v0.10.1475 — /ai "Onay bekleyen vakalar" panelinin SAF
 // yardımcıları (bileşen dosyası yalnız bileşen — react-refresh kuralı).
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 import type { IncidentCase, PendingCaseCounts } from '@/lib/types';
 
 /** ISO zaman → ns (tsCompact/tsLong ns ister); geçersiz → 0 ("—"). */
@@ -9,17 +10,17 @@ export function isoToNs(iso: string): number {
 }
 
 /** Sayaç başlığı: değerlendirme yalnız PROBLEM vakalarını sayar. */
-export function pendingCounterText(c: PendingCaseCounts): string {
-  return `onaylı: ${c.confirmedProblem} / taslak: ${c.draftProblem}`;
+export function pendingCounterText(c: PendingCaseCounts, lang: Lang = currentLang()): string {
+  return tf('ui.ai.p.counter', lang, { a: c.confirmedProblem, b: c.draftProblem });
 }
 
 /** Değerlendirme eşiği ipucu — eşik yalnız bilgi, hiçbir şeyi kilitlemez. */
-export function evalReadinessHint(c: PendingCaseCounts, min: number): { ready: boolean; text: string } {
+export function evalReadinessHint(c: PendingCaseCounts, min: number, lang: Lang = currentLang()): { ready: boolean; text: string } {
   const have = c.confirmedProblem;
   if (have >= min) {
-    return { ready: true, text: `Değerlendirme için yeterli (${have} ≥ ${min} onaylı problem vakası) — /ai › AI SRE doğruluğu'ndan koşturulabilir` };
+    return { ready: true, text: tf('ui.ai.p.ready', lang, { a: have, b: min }) };
   }
-  return { ready: false, text: `AI SRE doğruluk ölçümü en az ${min} onaylı problem vakası ister — ${min - have} vaka daha` };
+  return { ready: false, text: tf('ui.ai.p.notReady', lang, { a: min, b: min - have }) };
 }
 
 /** Sıradaki açılacak satır: onaylanan/atlanan satırın ardından gelen ilk
@@ -32,10 +33,12 @@ export function nextCaseId(rows: Pick<IncidentCase, 'caseId'>[], current: string
   return null;
 }
 
-const SOURCE_LABEL: Record<string, string> = { rca_verdict: 'RCA hükmü', hypothesis: 'hipotez', ai_summary: 'AI özeti' };
+const SOURCE_KEY: Record<string, string> = {
+  rca_verdict: 'ui.ai.p.src.rca_verdict', hypothesis: 'ui.ai.p.src.hypothesis', ai_summary: 'ui.ai.p.src.ai_summary',
+};
 
 /** Öneri kaynağı etiketi (cosrelearn.SuggestedCause sırası). */
-export function suggestionSourceLabel(s?: string): string {
+export function suggestionSourceLabel(s?: string, lang: Lang = currentLang()): string {
   if (!s) return '—';
-  return SOURCE_LABEL[s] ?? s;
+  return SOURCE_KEY[s] ? t(SOURCE_KEY[s], lang) : s;
 }

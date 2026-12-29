@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EvalReplayTurn, EvalRunSummary } from '@/lib/types';
 import { emptyPromoteForm, failedSummary, latestReplayRun, parseAnon, parseList, promoteBody, reasonsText, REPLAY_TURNS_MAX, replayIds, replayNoiseRowLabel, replayPassRate, replayRowLabel, replayRowsFor, replaySummaryText, turnHref } from './failedTurnsView';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 const turn = { exchangeId: 'ex-1', question: 'checkout kafka lag var mı', reasons: ['reask', 'verify_mismatch'], tier: 'guided' };
 

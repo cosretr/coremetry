@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { rowActivation } from '@/lib/a11y';
 import { timeRangeToNs, tsCompact, tsLong, fmtNum } from '@/lib/utils';
+import { count } from '@/lib/format/number';
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import type { AIExchange, AIExchangeCall, AIExchangeFeedbackFilter, TimeRange } from '@/lib/types';
 import { SegmentedControl } from '@/components/ui';
 import { DetailSheet, SheetSection, useSheetParam } from '@/components/coremetry/DetailSheet';
@@ -20,13 +22,13 @@ import {
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
 import {
-  NO_LLM_LABEL, EXCHANGE_FEEDBACK_FILTERS, EXCHANGE_TIER_OPTIONS, EXCHANGES_CSV_MAX_ROWS, EXCHANGES_MAX_OFFSET, EXCHANGES_PAGE_SIZE,
+  noLlmLabel, exchangeFeedbackFilters, exchangeTierOptions, EXCHANGES_CSV_MAX_ROWS, EXCHANGES_MAX_OFFSET, EXCHANGES_PAGE_SIZE,
   aiExchangesCSVParams, aiExchangesQueryKey, aiExchangesRequestParams,
   exchangeCallsSummary, exchangeLoopTiming, exchangeTokensKey, exchangeConversationHref, exchangeFeedbackCounts, exchangeFeedbackLabel,
   exchangeModelLabel, exchangeStatusBadge, exchangeTierLabel, exchangeTokensLabel, exchangeUsedLLM,
   exchangesQueryParams, exchangesUrlSig, readExchangesUrlState, writeExchangesUrlState,
   type ExchangesUrlState,
-  EXCHANGE_SUBJECT_LABELS, exchangeSubjectRef,
+  exchangeSubjectLabel, exchangeSubjectRef,
 } from './exchangeView';
 import { ExchangeUserPicker } from './ExchangeUserPicker';
 import { CopyButton } from '@/components/CopyButton';
@@ -67,32 +69,34 @@ const SAMPLE_STYLE: CSSProperties = {
 };
 
 // v0.10.1646 — sortValue YOK: sıra sunucuda (created_at ↓), tablo resize-only.
-const COLS: ColumnDef<AIExchange>[] = [
-  { id: 'time', label: 'Zaman', width: 120, minWidth: 96, priority: 3, tone: () => 'muted' },
-  { id: 'question', label: 'Soru', flex: true, priority: 1 },
-  { id: 'tier', label: 'Kademe', width: 190, minWidth: 120, priority: 1 },
+const exchangeCols = (lang: Lang): ColumnDef<AIExchange>[] => [
+  { id: 'time', label: t('aiObs.col.time', lang), width: 120, minWidth: 96, priority: 3, tone: () => 'muted' },
+  { id: 'question', label: t('aiObs.gapCol.question', lang), flex: true, priority: 1 },
+  { id: 'tier', label: t('loopH.f.tier', lang), width: 190, minWidth: 120, priority: 1 },
   { id: 'model', label: 'Model', width: 170, minWidth: 100, priority: 2,
     tone: x => (exchangeUsedLLM(x) ? undefined : 'faint') },
-  { id: 'duration', label: 'Süre', numeric: true, width: 90, minWidth: 70, priority: 2 },
-  { id: 'tokens', label: 'Token (gir / çık)', numeric: true, width: 130, minWidth: 90, priority: 2, tone: () => 'faint' },
-  { id: 'status', label: 'Sonuç', width: 85, minWidth: 70, priority: 1 },
-  { id: 'feedback', label: 'Oy', numeric: true, width: 100, minWidth: 60, priority: 2 },
-  { id: 'user', label: 'Kullanıcı', width: 170, minWidth: 100, priority: 3, tone: () => 'faint' },
+  { id: 'duration', label: t('aiObs.col.duration', lang), numeric: true, width: 90, minWidth: 70, priority: 2 },
+  { id: 'tokens', label: t('ui.ai.x.tokens', lang), numeric: true, width: 130, minWidth: 90, priority: 2, tone: () => 'faint' },
+  { id: 'status', label: t('chatB.col.result', lang), width: 85, minWidth: 70, priority: 1 },
+  { id: 'feedback', label: t('ui.ai.x.vote', lang), numeric: true, width: 100, minWidth: 60, priority: 2 },
+  { id: 'user', label: t('aiObs.col.user', lang), width: 170, minWidth: 100, priority: 3, tone: () => 'faint' },
 ];
 
-const CALL_COLS: ColumnDef<AIExchangeCall>[] = [
-  { id: 'surface', label: 'Yüzey', sortValue: c => c.surface, naturalDir: 'asc', flex: true, mono: true, priority: 1 },
+const callCols = (lang: Lang): ColumnDef<AIExchangeCall>[] => [
+  { id: 'surface', label: t('aiObs.col.surface', lang), sortValue: c => c.surface, naturalDir: 'asc', flex: true, mono: true, priority: 1 },
   { id: 'model', label: 'Model', sortValue: c => c.model, naturalDir: 'asc', width: 140, minWidth: 90, priority: 2, tone: () => 'muted' },
-  { id: 'duration', label: 'Süre', sortValue: c => c.durationMs, numeric: true, width: 80, minWidth: 64, priority: 2 },
-  { id: 'tokens', label: 'Token', sortValue: c => c.inputTokens + c.outputTokens, numeric: true, width: 100, minWidth: 80, priority: 2, tone: () => 'faint' },
-  { id: 'status', label: 'Durum', sortValue: c => c.status, naturalDir: 'asc', width: 80, minWidth: 64, priority: 1 },
+  { id: 'duration', label: t('aiObs.col.duration', lang), sortValue: c => c.durationMs, numeric: true, width: 80, minWidth: 64, priority: 2 },
+  { id: 'tokens', label: t('ui.ai.x.col.token', lang), sortValue: c => c.inputTokens + c.outputTokens, numeric: true, width: 100, minWidth: 80, priority: 2, tone: () => 'faint' },
+  { id: 'status', label: t('aiObs.col.status', lang), sortValue: c => c.status, naturalDir: 'asc', width: 80, minWidth: 64, priority: 1 },
 ];
 
 const SEARCH_DEBOUNCE_MS = 300;
 // CSV tavanı tam sayıyla (fmtNum kısaltır: "50.0K" bir tavan beyanı için belirsiz).
-const CSV_CAP_LABEL = EXCHANGES_CSV_MAX_ROWS.toLocaleString('tr-TR');
+const csvCapLabel = (lang: Lang) => count(EXCHANGES_CSV_MAX_ROWS, lang);
 
 export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpenCall: (id: string) => void }) {
+  const lang = useLang();
+  const cols = useMemo(() => exchangeCols(lang), [lang]);
   const [searchParams, setSearchParams] = useSearchParams();
   const [sheetId, setSelected] = useSheetParam('exchange');
   const selectedId = sheetId ?? '';
@@ -149,15 +153,15 @@ export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpen
   const hasMore = q.data?.hasMore ?? false;
   const filtered = !!(st.feedback || st.q || st.user || st.tier);
 
-  const dt = useDataTable<AIExchange>({ storageKey: 'ai-exchanges', columns: COLS, rows: rows ?? [] });
+  const dt = useDataTable<AIExchange>({ storageKey: 'ai-exchanges', columns: cols, rows: rows ?? [] });
   const state: Omit<DataTableStateProps<AIExchange>, 'dt'> =
     rows === undefined ? { kind: 'loading' }
     : rows === null ? { kind: 'error' }
     : st.page > 0 && total > 0
-      ? { kind: 'empty', message: 'Bu sayfa boş — ilk sayfaya dönün.' }
+      ? { kind: 'empty', message: t('ui.ai.x.pageEmpty', lang) }
     : filtered
-      ? { kind: 'empty', message: 'Bu pencerede süzgece uyan CoSRE turu yok — süzgeçleri temizleyin ya da pencereyi genişletin.' }
-      : { kind: 'empty', message: 'Bu pencerede CoSRE etkileşimi yok — CoSRE penceresinde ya da bir AI çekmecesinde soru sorulunca burada görünür.' };
+      ? { kind: 'empty', message: t('ui.ai.x.filteredEmpty', lang) }
+      : { kind: 'empty', message: t('ui.ai.x.empty', lang) };
   const noLLM = useMemo(() => (rows ?? []).filter(x => !exchangeUsedLLM(x)).length, [rows]);
   const votes = useMemo(() => exchangeFeedbackCounts(rows ?? []), [rows]);
   const selected = selectedId ? (rows ?? []).find(x => x.exchangeId === selectedId) : undefined;
@@ -178,15 +182,15 @@ export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpen
   return (
     <div className="card" style={{ marginTop: 16 }}>
       <div className="ov-card-h">
-        <h3>CoSRE etkileşimleri</h3>
+        <h3>{t('ui.ai.x.title', lang)}</h3>
         <span className="ov-sub">
-          her kullanıcı turu bir satır — LLM'siz cevaplar dahil; alt çağrılar satırın çekmecesinde
+          {t('ui.ai.x.sub', lang)}
         </span>
         <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 10, alignItems: 'center' }}>
           {rows && rows.length > 0 && (
             <span style={{ fontSize: 11, color: 'var(--text3)' }}
-              title="Toplam: süzgece uyan bütün turlar. LLM yok ve 👍/👎 sayımı bu sayfanın satırları. v0.10.1393 — AI cevaplarında 👍/👎 artık sorulmuyor; sayımlar yalnız geçmiş oylar (yeni turlarda Oy '—')">
-              {fmtNum(total)} tur · sayfada {fmtNum(noLLM)} {NO_LLM_LABEL} · 👍 {fmtNum(votes.up)} · 👎 {fmtNum(votes.down)}
+              title={t('ui.ai.x.countsTitle', lang)}>
+              {tf('ui.ai.x.counts', lang, { a: fmtNum(total), b: fmtNum(noLLM), c: fmtNum(votes.up), d: fmtNum(votes.down) })}
             </span>
           )}
         </span>
@@ -194,27 +198,27 @@ export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpen
       <div className="ov-card-b">
         <PageControls className="ai-exch-controls" actions={
           <>
-            {csvErr && <span className="ai-exch-csv-err" title={csvErr}>CSV indirilemedi</span>}
+            {csvErr && <span className="ai-exch-csv-err" title={csvErr}>{t('ui.ai.x.csvFail', lang)}</span>}
             <Button variant="secondary" size="sm" onClick={downloadCSV} loading={csvBusy}
               disabled={!rows || total === 0}
-              title={`Süzgece uyan turları CSV olarak indir (en çok ${CSV_CAP_LABEL} satır, en yeni önce; fazlası kesilir)`}>
-              {`↓ CSV (en çok ${CSV_CAP_LABEL})`}
+              title={tf('ui.ai.x.csvTitle', lang, { m: csvCapLabel(lang) })}>
+              {tf('ui.ai.x.csv', lang, { m: csvCapLabel(lang) })}
             </Button>
           </>
         }>
           <Input type="search" className={cn('ai-exch-search', FIELD_SURFACE)} value={qText} onChange={e => onSearch(e.target.value)}
-            placeholder="Soru içinde ara…" aria-label="Soru içinde ara" />
+            placeholder={t('ui.ai.x.searchPh', lang)} aria-label={t('ui.ai.x.search', lang)} />
           <ExchangeUserPicker value={userText} onChange={setUserText}
             onCommit={v => setUrl({ user: v })} from={win.from} to={win.to} />
           {/* Kapalı küme (aisurface kademeleri, ~15) — katalog değil, sunucu araması gerekmez. */}
           <NativeSelect size="sm" className={cn('ai-exch-tier', FIELD_SURFACE)} value={st.tier} onChange={e => setUrl({ tier: e.target.value })}
-            aria-label="Kademe süzgeci">
-            {EXCHANGE_TIER_OPTIONS.map(o => <NativeSelectOption key={o.value} value={o.value}>{o.label}</NativeSelectOption>)}
+            aria-label={t('ui.ai.x.tierAria', lang)}>
+            {exchangeTierOptions(lang).map(o => <NativeSelectOption key={o.value} value={o.value}>{o.label}</NativeSelectOption>)}
           </NativeSelect>
-          <SegmentedControl size="sm" aria-label="Geri bildirim süzgeci"
-            value={st.feedback} onChange={setFeedback} options={EXCHANGE_FEEDBACK_FILTERS} />
+          <SegmentedControl size="sm" aria-label={t('ui.ai.x.fbAria', lang)}
+            value={st.feedback} onChange={setFeedback} options={exchangeFeedbackFilters(lang)} />
           {filtered && (
-            <Button variant="secondary" size="sm" onClick={clearFilters}>Temizle</Button>
+            <Button variant="secondary" size="sm" onClick={clearFilters}>{t('aiObs.clear', lang)}</Button>
           )}
         </PageControls>
         <div className="table-wrap">
@@ -228,9 +232,9 @@ export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpen
                   {/* v0.10.1645 — satır kompakt kalır; title açıklanan öznenin TAM kimliğini taşır */}
                   <DataTableCell dt={dt} col="question" row={x} value={x.question || null} title={exchangeSubjectRef(x)?.question || x.question || undefined} />
                   <DataTableCell dt={dt} col="tier" row={x}>
-                    {exchangeTierLabel(x)}{x.deep && <span className="badge b-info" style={{ marginLeft: 6 }}>derin</span>}
+                    {exchangeTierLabel(x, lang)}{x.deep && <span className="badge b-info" style={{ marginLeft: 6 }}>{t('ui.ai.x.deepBadge', lang)}</span>}
                   </DataTableCell>
-                  <DataTableCell dt={dt} col="model" row={x} value={exchangeModelLabel(x)} />
+                  <DataTableCell dt={dt} col="model" row={x} value={exchangeModelLabel(x, lang)} />
                   <DataTableCell dt={dt} col="duration" row={x} value={`${fmtNum(x.durationMs)} ms`} />
                   <DataTableCell dt={dt} col="tokens" row={x} value={exchangeTokensLabel(x)} />
                   <DataTableCell dt={dt} col="status" row={x}>
@@ -254,84 +258,86 @@ export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpen
 }
 
 function StatusBadge({ ex }: { ex: AIExchange }) {
-  const b = exchangeStatusBadge(ex);
+  const b = exchangeStatusBadge(ex, useLang());
   return <span className={`badge ${b.cls}`} title={ex.errorMsg || undefined}>{b.label}</span>;
 }
 
 function ExchangeDrawer({ ex, onClose, onOpenCall }: { ex: AIExchange; onClose: () => void; onOpenCall: (id: string) => void }) {
-  const callDt = useDataTable<AIExchangeCall>({ storageKey: 'ai-exchange-calls', columns: CALL_COLS, rows: ex.calls ?? [] });
+  const lang = useLang();
+  const cols = useMemo(() => callCols(lang), [lang]);
+  const callDt = useDataTable<AIExchangeCall>({ storageKey: 'ai-exchange-calls', columns: cols, rows: ex.calls ?? [] });
   const convHref = exchangeConversationHref(ex);
   // v0.10.1645 — açıklanan öznenin tam kimliği (eski satırda bağlam kimliğinden).
   const subj = exchangeSubjectRef(ex);
-  const loopTiming = exchangeLoopTiming(ex); // v0.10.2318
+  const loopTiming = exchangeLoopTiming(ex, lang); // v0.10.2318
   return (
     <DetailSheet open onOpenChange={o => { if (!o) onClose(); }} width={680} resizeKey="coremetry-ai-exchange-drawer-w"
-      title={exchangeTierLabel(ex)}
+      title={exchangeTierLabel(ex, lang)}
       badges={
         <>
           <StatusBadge ex={ex} />
-          {!exchangeUsedLLM(ex) && <span className="badge b-gray">{NO_LLM_LABEL}</span>}
+          {!exchangeUsedLLM(ex) && <span className="badge b-gray">{noLlmLabel(lang)}</span>}
         </>
       }>
       <div style={{ paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <KeyValue items={[
-          { k: 'Zaman', v: tsLong(ex.createdAt) },
-          { k: 'Kademe', v: exchangeTierLabel(ex) },
-          { k: 'Derin düşün', v: ex.deep ? 'açık' : 'kapalı' },
-          { k: 'Model', v: exchangeModelLabel(ex) },
-          { k: 'Süre', v: `${fmtNum(ex.durationMs)} ms` },
+          { k: t('aiObs.col.time', lang), v: tsLong(ex.createdAt) },
+          { k: t('loopH.f.tier', lang), v: exchangeTierLabel(ex, lang) },
+          { k: t('ui.ai.x.deep', lang), v: ex.deep ? t('aiGeneralQ.on', lang) : t('aiGeneralQ.off', lang) },
+          { k: 'Model', v: exchangeModelLabel(ex, lang) },
+          { k: t('aiObs.col.duration', lang), v: `${fmtNum(ex.durationMs)} ms` },
           // v0.10.2318 — döngü kırılımı yalnız biliniyorsa (eski satır: satır yok).
-          ...(loopTiming ? [{ k: 'Döngü süreleri', v: loopTiming }] : []),
-          { k: exchangeTokensKey(ex), v: exchangeTokensLabel(ex) },
-          { k: 'Geri bildirim', v: ex.feedbackComment ? `${exchangeFeedbackLabel(ex)} — ${ex.feedbackComment}` : exchangeFeedbackLabel(ex) },
+          ...(loopTiming ? [{ k: t('ui.ai.x.loopTimes', lang), v: loopTiming }] : []),
+          { k: exchangeTokensKey(ex, lang), v: exchangeTokensLabel(ex) },
+          { k: t('anomalyWindow.col.feedback', lang), v: ex.feedbackComment ? `${exchangeFeedbackLabel(ex)} — ${ex.feedbackComment}` : exchangeFeedbackLabel(ex) },
           // v0.10.1280 — oyun bağlandığı ai_calls satırı (boş = exchange düzeyinde oy).
-          { k: 'Oylanan çağrı', v: ex.feedbackCallId || null, mono: true },
-          { k: 'Kullanıcı', v: ex.userEmail || ex.userId || null },
+          { k: t('ui.ai.x.ratedCall', lang), v: ex.feedbackCallId || null, mono: true },
+          { k: t('aiObs.col.user', lang), v: ex.userEmail || ex.userId || null },
           {
-            k: 'Konuşma',
+            k: t('ui.ai.x.conv', lang),
             v: convHref
-              ? <Link to={convHref} title="Konuşma arşivi yalnız sahibine açılır">{ex.turn ? `${ex.turn}. tur · arşivi aç` : 'arşivi aç'}</Link>
+              ? <Link to={convHref} title={t('ui.ai.conv.ownerOnly', lang)}>{ex.turn ? tf('ui.ai.conv.turnOpen', lang, { t: ex.turn }) : t('ui.ai.conv.open', lang)}</Link>
               : null,
           },
           { k: 'Exchange', v: ex.exchangeId, mono: true },
           ...(subj ? [{
-            k: EXCHANGE_SUBJECT_LABELS[subj.kind],
+            k: exchangeSubjectLabel(subj.kind, lang),
             v: !subj.full
-              ? <span title="Bu eski kayıtta tam kimlik saklanmamış">{subj.id}</span>
+              ? <span title={t('ui.ai.x.shortId', lang)}>{subj.id}</span>
               : subj.kind === 'trace'
-                ? <Link to={traceHref(subj.id)} title="Açıklanan trace'i aç">{subj.id}</Link>
+                ? <Link to={traceHref(subj.id)} title={t('ui.ai.x.openTrace', lang)}>{subj.id}</Link>
                 : subj.id,
             mono: true,
-            actions: subj.full ? <CopyButton value={subj.id} title="Kimliği kopyala" /> : undefined,
+            actions: subj.full ? <CopyButton value={subj.id} title={t('ui.ai.x.copyId', lang)} /> : undefined,
           }] : []),
         ]} />
         {ex.errorMsg && (
-          <SheetSection title="Hata">
+          <SheetSection title={t('aiObs.drawer.error', lang)}>
             <pre style={{ ...SAMPLE_STYLE, color: 'var(--err)' }}>{ex.errorMsg}</pre>
           </SheetSection>
         )}
-        <SheetSection title="Soru">
-          <pre style={SAMPLE_STYLE}>{subj?.question || ex.question || '(boş)'}</pre>
+        <SheetSection title={t('aiObs.gapCol.question', lang)}>
+          <pre style={SAMPLE_STYLE}>{subj?.question || ex.question || t('aiObs.drawer.empty', lang)}</pre>
         </SheetSection>
-        <SheetSection title="Cevap (örnek)">
-          <pre style={SAMPLE_STYLE}>{ex.answer || '(boş)'}</pre>
+        <SheetSection title={t('ui.ai.x.answer', lang)}>
+          <pre style={SAMPLE_STYLE}>{ex.answer || t('aiObs.drawer.empty', lang)}</pre>
         </SheetSection>
-        <SheetSection title={`Alt çağrılar — ${exchangeCallsSummary(ex)}`}>
+        <SheetSection title={tf('ui.ai.x.subCalls', lang, { x: exchangeCallsSummary(ex, lang) })}>
           <div className="table-wrap">
             <table {...callDt.tableProps}>
               <DataTableColgroup dt={callDt} />
               <DataTableHead dt={callDt} />
               <tbody>
                 {callDt.sortedRows.length === 0
-                  ? <DataTableState dt={callDt} kind="empty" message={`${NO_LLM_LABEL} — bu tur model çağırmadan cevaplandı.`} />
+                  ? <DataTableState dt={callDt} kind="empty" message={t('ui.ai.x.noCalls', lang)} />
                   : callDt.sortedRows.map(c => (
                     <tr key={c.id} className="cv-row" {...rowActivation(() => onOpenCall(c.id))}>
                       <DataTableCell dt={callDt} col="surface" row={c}>
-                        {c.llm ? c.surface : `${c.surface} (işaret)`}
+                        {c.llm ? c.surface : tf('ui.ai.x.marker', lang, { x: c.surface })}
                         {/* v0.10.1280 — oyun bağlandığı çağrı (cevabı üreten satır) */}
                         {ex.feedbackCallId === c.id && ex.feedback && (
                           <span className={`badge ${ex.feedback === -1 ? 'b-err' : 'b-ok'}`} style={{ marginLeft: 6 }}
-                            title="Geri bildirim bu çağrıya bağlı">{exchangeFeedbackLabel(ex)}</span>
+                            title={t('ui.ai.x.fbHere', lang)}>{exchangeFeedbackLabel(ex)}</span>
                         )}
                       </DataTableCell>
                       <DataTableCell dt={callDt} col="model" row={c} value={c.model || null} />

@@ -1,13 +1,16 @@
 // v0.10.1153 — /ai "CoSRE etkileşimleri" görünüm modeli (SAF).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AIExchange } from '@/lib/types';
 import {
-  NO_LLM_LABEL, exchangeCallsSummary, exchangeFeedbackLabel, exchangeModelLabel, exchangeTokensKey,
+  noLlmLabel, exchangeCallsSummary, exchangeFeedbackLabel, exchangeModelLabel, exchangeTokensKey,
   exchangeTierLabel, exchangeTokensLabel, exchangeUsedLLM, exchangeLoopRounds, exchangeLoopTiming, fmtTokenK,
   AI_EXCHANGES_QUERY_FIELDS, aiExchangesQueryKey, aiExchangesRequestParams,
   exchangeConversationHref, exchangeFeedbackCounts, exchangeStatusBadge,
   parseExchangeFeedbackFilter, type AIExchangesQueryParams,
 } from './exchangeView';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 const base: AIExchange = {
   exchangeId: 'aaaa0000aaaa0000aaaa0000aaaa0000', createdAt: 1, tier: 'scope', question: '/help',
@@ -17,9 +20,9 @@ const base: AIExchange = {
 describe('exchangeView', () => {
   it('LLM\'siz tur "LLM yok" işaretini ve token yerine — gösterir', () => {
     expect(exchangeUsedLLM(base)).toBe(false);
-    expect(exchangeModelLabel(base)).toBe(NO_LLM_LABEL);
+    expect(exchangeModelLabel(base)).toBe(noLlmLabel());
     expect(exchangeTokensLabel(base)).toBe('—');
-    expect(exchangeCallsSummary(base)).toBe(NO_LLM_LABEL);
+    expect(exchangeCallsSummary(base)).toBe(noLlmLabel());
   });
 
   it('LLM\'li tur modelleri, profili ve token toplamını gösterir', () => {

@@ -3,20 +3,26 @@
 // "Router boşlukları" panelinin saf yardımcıları. Sunucu satırı TUR başına
 // sayar (chstore.RouterGaps exchange kökü); e-postalar uç yalnız admin'e açık.
 
+import { count } from '@/lib/format/number';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 import type { RouterGap, RouterGapKind } from '@/lib/types';
 
 // v0.10.2465 (operator-reported) — netleştirme turları (kaynak sorusu
 // doc_or_entity_ask vb., LLM'siz) da router boşluğu: "Netleştirme" türü + süzgeç.
-export const GAP_KIND_LABEL: Record<RouterGapKind, string> = { loop: 'Serbest döngü', general: 'Genel soru', clarify: 'Netleştirme' };
+const GAP_KIND_KEY: Record<RouterGapKind, string> = { loop: 'ui.ai.tier.loop', general: 'ui.ai.g.general', clarify: 'ui.ai.g.clarify' };
+
+export function gapKindLabel(k: RouterGapKind, lang: Lang = currentLang()): string {
+  return GAP_KIND_KEY[k] ? t(GAP_KIND_KEY[k], lang) : k;
+}
 
 export type GapKindFilter = 'all' | RouterGapKind;
 
 /** Tür süzgeci seçenekleri (Tümü önce; sayılar satır sayısı). */
-export function gapKindOptions(gaps: Pick<RouterGap, 'kind'>[]): { value: GapKindFilter; label: string }[] {
+export function gapKindOptions(gaps: Pick<RouterGap, 'kind'>[], lang: Lang = currentLang()): { value: GapKindFilter; label: string }[] {
   const n = (k: RouterGapKind) => gaps.filter(g => g.kind === k).length;
   return [
-    { value: 'all', label: `Tümü · ${gaps.length}` },
-    ...(['loop', 'general', 'clarify'] as const).map(k => ({ value: k, label: `${GAP_KIND_LABEL[k]} · ${n(k)}` })),
+    { value: 'all', label: `${t('search.status.all', lang)} · ${gaps.length}` },
+    ...(['loop', 'general', 'clarify'] as const).map(k => ({ value: k, label: `${gapKindLabel(k, lang)} · ${n(k)}` })),
   ];
 }
 
@@ -31,8 +37,8 @@ export function gapWho(g: Pick<RouterGap, 'emails'>): string {
 }
 
 /** Tür hücresinin title'ı: önce «none» sonra serbest döngüye düşen tur sayısı. */
-export function gapChainTitle(g: Pick<RouterGap, 'kind' | 'viaGeneral'>): string | undefined {
+export function gapChainTitle(g: Pick<RouterGap, 'kind' | 'viaGeneral'>, lang: Lang = currentLang()): string | undefined {
   const n = g.viaGeneral ?? 0;
   if (g.kind !== 'loop' || n <= 0) return undefined;
-  return `${n.toLocaleString('tr-TR')} tur önce genel soru (sınıflandırıcı «none») → sonra serbest döngü; tek tur sayıldı`;
+  return tf('ui.ai.g.chain', lang, { n: count(n, lang) });
 }

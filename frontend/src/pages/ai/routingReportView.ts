@@ -2,38 +2,42 @@
 // yardımcıları. Neden adları Go'daki ai_routing_report.go reason* sabitleri;
 // kademe etiketi ve arşiv bağı CoSRE etkileşimleri paneliyle aynı üretimden.
 
+import { count } from '@/lib/format/number';
+import { percent } from '@/lib/format/percent';
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 import type { RoutingReport } from '@/lib/types';
 import { exchangeTierLabel, exchangeConversationHref } from './exchangeView';
 
-const REASON_LABEL: Record<string, string> = {
-  error: 'hata',
-  empty: 'boş cevap',
-  rag_no_evidence: "doküman 'bilgi yok'",
-  loop_no_evidence: "döngü 'veri bulunamadı'",
-  router_miss: "guided'a oturmadı",
-  reask: 'hemen yeniden soruldu',
-  no_evidence: 'kanıtsız cevap',
-  aborted: 'yarıda bırakıldı',
+/** Şüphe nedeni → katalog anahtarı. */
+const REASON_KEY: Record<string, string> = {
+  error: 'entityD.err',
+  empty: 'ui.ai.sig.empty',
+  rag_no_evidence: 'ui.ai.rr.rag_no_evidence',
+  loop_no_evidence: 'ui.ai.rr.loop_no_evidence',
+  router_miss: 'ui.ai.rr.router_miss',
+  reask: 'ui.ai.rr.reask',
+  no_evidence: 'ui.ai.sig.no_evidence',
+  aborted: 'ui.ai.sig.abandon',
 };
 
-const REASON_TITLE: Record<string, string> = {
-  rag_no_evidence: 'Doküman (RAG) kademesi "bilgi yok" dedi ve yine de cevap verdi (v0.10.1446 sınıfı)',
-  loop_no_evidence: 'Serbest araç döngüsü veri bulamadı (v0.10.1447 sınıfı)',
-  router_miss: 'Telemetri şekilli soru guided rotasına oturmadı: serbest döngü, doküman, genel cevap ya da konu dışı',
-  reask: 'Aynı konuşmada 10 dk içinde benzer soru ya da tekrar dene / yeniden üret / düzenle',
+const REASON_TITLE_KEY: Record<string, string> = {
+  rag_no_evidence: 'ui.ai.rt.rag_no_evidence',
+  loop_no_evidence: 'ui.ai.rt.loop_no_evidence',
+  router_miss: 'ui.ai.rt.router_miss',
+  reask: 'ui.ai.rt.reask',
 };
 
-export function routingReasonLabel(kind: string): string {
-  return REASON_LABEL[kind] ?? kind;
+export function routingReasonLabel(kind: string, lang: Lang = currentLang()): string {
+  return REASON_KEY[kind] ? t(REASON_KEY[kind], lang) : kind;
 }
 
-export function routingReasonTitle(kind: string): string | undefined {
-  return REASON_TITLE[kind];
+export function routingReasonTitle(kind: string, lang: Lang = currentLang()): string | undefined {
+  return REASON_TITLE_KEY[kind] ? t(REASON_TITLE_KEY[kind], lang) : undefined;
 }
 
 /** Kademe · rota (CoSRE etkileşimleri paneliyle aynı etiket). */
-export function routingTierLabel(r: { tier: string; route?: string }): string {
-  return exchangeTierLabel({ tier: r.tier, route: r.route ?? '' });
+export function routingTierLabel(r: { tier: string; route?: string }, lang: Lang = currentLang()): string {
+  return exchangeTierLabel({ tier: r.tier, route: r.route ?? '' }, lang);
 }
 
 /** "arşivi aç" bağı (konuşma kimliği yoksa null). */
@@ -42,10 +46,11 @@ export function routingArchiveHref(r: { conversationId?: string }): string | nul
 }
 
 /** Panelin özet satırı: "1 240 turdan 37'si şüpheli (%3)". */
-export function routingSummary(rep: Pick<RoutingReport, 'turns' | 'suspicious' | 'truncated'>): string {
+export function routingSummary(rep: Pick<RoutingReport, 'turns' | 'suspicious' | 'truncated'>, lang: Lang = currentLang()): string {
   const pct = rep.turns > 0 ? Math.round((rep.suspicious / rep.turns) * 100) : 0;
-  const base = `${rep.turns.toLocaleString('tr-TR')} turdan ${rep.suspicious.toLocaleString('tr-TR')} tanesi şüpheli (%${pct})`;
-  return rep.truncated ? `${base} — okuma tavanına ulaşıldı, yalnız en yeni turlar` : base;
+  return tf(rep.truncated ? 'ui.ai.r.summaryCut' : 'ui.ai.r.summary', lang, {
+    a: count(rep.turns, lang), b: count(rep.suspicious, lang), p: percent(pct, lang, { from: 'pct' }),
+  });
 }
 
 /** Yalnız sapan değer renklenir: yüksek puan kırmızı, orta sarı. */

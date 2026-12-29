@@ -5,7 +5,7 @@
 // sayfa başa döner) ve istek parametrelerini çiviler.
 import { describe, expect, it } from 'vitest';
 import {
-  EXCHANGE_TIER_OPTIONS, EXCHANGES_PAGE_SIZE, aiExchangesCSVParams, aiExchangesRequestParams,
+  exchangeTierOptions, EXCHANGES_PAGE_SIZE, aiExchangesCSVParams, aiExchangesRequestParams,
   exchangesQueryParams, exchangesUrlSig, parseExchangeTier, readExchangesUrlState, writeExchangesUrlState,
 } from './exchangeView';
 
@@ -59,9 +59,9 @@ describe('exchanges URL durumu', () => {
 
 describe('kademe süzgeci', () => {
   it('seçenekler sunucunun kademe kümesi (Tümü + bilinenler)', () => {
-    expect(EXCHANGE_TIER_OPTIONS[0].value).toBe('');
+    expect(exchangeTierOptions()[0].value).toBe('');
     for (const t of ['scope', 'explain', 'drawer', 'loop', 'clarify']) {
-      expect(EXCHANGE_TIER_OPTIONS.some(o => o.value === t)).toBe(true);
+      expect(exchangeTierOptions().some(o => o.value === t)).toBe(true);
     }
     expect(parseExchangeTier('explain')).toBe('explain');
     expect(parseExchangeTier('x')).toBe('');
