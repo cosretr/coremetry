@@ -176,6 +176,42 @@ func projectsForRepo(repo string, repos []collectionRepo) (projects []string, ru
 	return nil, ""
 }
 
+// stripProjectPrefix — SAF: "shop-orders-api" + proje "SHOP" → "orders-api".
+// Önek projenin adı değilse ya da geriye ad kalmıyorsa "".
+func stripProjectPrefix(name, project string) string {
+	project = strings.TrimSpace(project)
+	n := len(project)
+	if n == 0 || len(name) <= n+1 || !strings.EqualFold(name[:n], project) || !strings.ContainsRune("-_.", rune(name[n])) {
+		return ""
+	}
+	return name[n+1:]
+}
+
+// projectsByNamePrefix — SAF (2026-12-29, operatör: "Neden service ismi prod
+// diye aradı"): servis adı "<proje>-<depo>-<ortam>", sunucudaki depo adı yalnız
+// "<depo>". Öneki ayara yazdırmadan bulur ama tahmin etmez: önek, o adı taşıyan
+// deponun KENDİ projesinin adı olmalı. Tam ad önce, ortam eki soyulmuş ad sonra.
+func projectsByNamePrefix(repo string, repos []collectionRepo) []string {
+	repo = strings.TrimSpace(repo)
+	for _, name := range []string{repo, stripDeploySuffix(repo)} {
+		seen := map[string]bool{}
+		var out []string
+		for _, r := range repos {
+			rest := stripProjectPrefix(name, r.Project)
+			if rest == "" || seen[r.Project] || MatchRepoName(rest, []string{r.Name}).Name == "" {
+				continue
+			}
+			seen[r.Project] = true
+			out = append(out, r.Project)
+		}
+		if len(out) > 0 {
+			sort.Strings(out)
+			return out
+		}
+	}
+	return nil
+}
+
 // collectionLookupNote — koleksiyon araması sonuç vermediğinde çıkmaz
 // cümlesine eklenen parça. SAF; tablo-testli.
 func collectionLookupNote(repo string, projects []string, truncated bool, err error) string {
@@ -218,6 +254,9 @@ func (s *Service) resolveProject(ctx context.Context, cli *http.Client, cfg Sett
 		if base := stripDeploySuffix(repo); base != repo {
 			projects, _ = projectsForRepo(base, e.repos)
 		}
+	}
+	if len(projects) == 0 {
+		projects = projectsByNamePrefix(repo, e.repos)
 	}
 	if len(projects) == 1 {
 		return projects[0], ProjectSourceCollection, ""

@@ -74,6 +74,9 @@ func (s *Server) searchServiceCode(ctx context.Context, service, query string, l
 		out.Hint = "sunucuda " + found.Repo + " adlı depo yok; en yakın adlar: " + strings.Join(found.Near, ", ") + ". Kesin depo servis kataloğundaki Repository alanından gelir"
 	case err != nil:
 		out.Outcome, out.Hint = "error", err.Error()
+	case found.Unresolved != "":
+		out.Outcome = "no_repo"
+		out.Hint = "depo doğrulanamadı, bu sonuç 'kodda yok' demek değildir: " + found.Unresolved
 	case len(found.Hits) == 0:
 		out.Outcome, out.Hint = "no_hits", "depoda eşleşme yok — daha kısa ya da tam bir tanımlayıcıyla dene"
 	default:

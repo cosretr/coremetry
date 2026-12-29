@@ -236,6 +236,13 @@ func (s *Service) recoverRepoName(ctx context.Context, cli *http.Client, cfg Set
 				return b.Name, nil
 			}
 		}
+		// 2026-12-29 — ad projenin adıyla başlıyor ("shop-orders-api", proje
+		// SHOP), depo önsüz yazılmış.
+		for _, n := range []string{want, stripDeploySuffix(want)} {
+			if b := MatchRepoName(stripProjectPrefix(n, cfg.Project), names); b.Name != "" {
+				return b.Name, nil
+			}
+		}
 		return "", m.Near
 	}
 	if m.Name == want {

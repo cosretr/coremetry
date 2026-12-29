@@ -63,6 +63,9 @@ type RepoSearch struct {
 	// Near — depo sunucuda YOK; en yakın adlar. Boşsa: depo var ya da
 	// listeden doğrulanamadı (liste okunamadı, proje çözülemedi).
 	Near []string
+	// Unresolved — proje/depo doğrulanamadı ve isabet yok: neden. Boş sonuç
+	// "kodda yok" anlamına GELMEZ (2026-12-29, operatör-raporlu).
+	Unresolved string
 }
 
 // SearchRepo — v0.10.2684: SearchServiceCode + read_source_code ile AYNI proje
@@ -81,9 +84,13 @@ func (s *Service) SearchRepo(ctx context.Context, hint ProjectHint, repo, text s
 	}
 	cfg := s.CurrentSettings()
 	cli := s.clientFor(cfg.InsecureSkipVerify)
-	cfg.Project, _, _ = s.resolveProject(ctx, cli, cfg, hint, out.Repo)
+	var dead string
+	cfg.Project, _, dead = s.resolveProject(ctx, cli, cfg, hint, out.Repo)
 	hits, err := s.SearchServiceCode(ctx, cfg.Project, out.Repo, text, top)
 	out.Hits = hits
+	if len(hits) == 0 && err == nil && cfg.Project == "" {
+		out.Unresolved = dead
+	}
 	if len(hits) > 0 || cfg.Project == "" || ctx.Err() != nil {
 		return out, err
 	}
