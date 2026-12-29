@@ -1,0 +1,47 @@
+# Değiştirilecek iki yer: image ve COREMETRY_URL.
+# oc apply -n <namespace> -f openshift.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coremetry-sample-app
+  labels: { app: coremetry-sample-app }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: coremetry-sample-app }
+  template:
+    metadata:
+      labels: { app: coremetry-sample-app }
+    spec:
+      containers:
+        - name: app
+          image: registry.example.com/coremetry-sample-app:1.0.0
+          env:
+            # Coremetry'nin kendi adresi. Ayrı ingest rolü varsa onun servisi.
+            - name: COREMETRY_URL
+              value: http://coremetry:8088
+            # Trace'ler collector'dan geçecekse aç (OTLP/HTTP portu). Profil yine COREMETRY_URL'ye gider.
+            # - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            #   value: http://otel-collector:4318
+            - name: SAMPLE_RPS
+              value: "3"
+            - name: JAVA_OPTS
+              value: -XX:MaxRAMPercentage=50
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { cpu: "1", memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}

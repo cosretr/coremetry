@@ -1,0 +1,19 @@
+# Örnek uygulama + Datadog ajanı, tek bilgisayarda. Kullanım: README.md
+name: coremetry-sample-datadog
+services:
+  datadog-agent:
+    image: registry.datadoghq.com/agent:7
+    environment:
+      DD_API_KEY: ${DD_API_KEY:?DD_API_KEY is required}
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      DD_HOSTNAME: coremetry-sample
+      DD_APM_ENABLED: "true"
+      DD_APM_NON_LOCAL_TRAFFIC: "true"
+  app:
+    build: .
+    environment:
+      SAMPLE_AGENT: datadog
+      DD_AGENT_HOST: datadog-agent
+      JAVA_OPTS: -XX:MaxRAMPercentage=50
+    mem_limit: 768m
+    depends_on: [datadog-agent]
