@@ -30,7 +30,7 @@ OracleLogsResponse, CopilotScopeNames, CosreRouteRED,
   OidcSettingsSnapshot, OidcSettingsInput, OidcTestResult,
   VMSnapshot, VMSettingsInput, VMTestResult,
   OracleSnapshot, OracleSettingsInput, OracleSource, OracleTestResult, OracleStatusPayload,
-  DevOpsSnapshot, DevOpsSettingsInput, DevOpsTestResult, DevOpsResolveDryRun, StackFramesResult,
+  DevOpsSnapshot, DevOpsSettingsInput, DevOpsTestResult, DevOpsResolveDryRun, StackFramesResult, CodeLinkInput, CodeLinkResult, StackOriginResult,
   EntityClustersResponse, EntityListResponse, EntityDetailResponse, EntityLogCoverage, EntityServicesResponse, EntityMetricsResponse, EntityContainersResponse, EntityLatencyResponse,
   ServicePodsResponse, EntitySyncResponse,
   ThanosClusterProbe,
@@ -2645,6 +2645,15 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ service, stack, ...(version ? { version } : {}) }), signal,
     }),
+  // Kod yeri (2026-12-30): kurulu mu (ağ yok), tek kod yerinin depo linki
+  // (yalnız tıklanınca), stack izinin ilk uygulama çerçevesi (ağ yok).
+  codeLinkStatus: (signal?: AbortSignal) => request<{ configured: boolean }>(`/api/devops/code-link`, { signal }),
+  codeLink: (b: CodeLinkInput) => request<CodeLinkResult>(`/api/devops/code-link`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b),
+  }),
+  stackOrigin: (stack: string, signal?: AbortSignal) => request<StackOriginResult>(`/api/devops/stack-origin`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stack }), signal,
+  }),
   // Thanos multi-cluster config (v0.8.577, admin). Tempo contract:
   // GET is masked (per-cluster hasToken), PUT's empty token
   // preserves the stored one (matched by cluster name).

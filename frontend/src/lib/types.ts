@@ -2496,6 +2496,28 @@ export interface StackFramesResult {
   frames: StackFrameLink[];
 }
 
+// Kod yeri (2026-12-30) — Go: internal/api/code_origin.go. Kod gövdesi alanı yok.
+export interface CodeLinkInput { service: string; version: string; class: string; file: string; line: number }
+export interface CodeLinkResult {
+  /** devops.CodeOutcome; 'ok' iken url dolu. */
+  outcome: string;
+  url: string;
+  path: string;
+  repo: string;
+  branch: string;
+  /** Boş = çalışan sürüm bilinmiyor. */
+  version: string;
+  /** Dolu = bağlantı o sürümün commit'ine; boş = dalın son hâline gider. */
+  commit: string;
+  /** Dosyanın tam yolu doğrulanamadı, başka bir dosya olabilir. */
+  uncertain: boolean;
+  /** Depo eksik okundu, dosyaların tamamına bakılmadı. */
+  capped: boolean;
+  reason: string;
+}
+/** likely = uygulama öneki ayarlı ama hiçbir çerçeve tutmadı. */
+export interface StackOriginResult { frame: { class: string; method: string; file: string; line: number; likely: boolean } | null }
+
 export interface DevOpsTestResult {
   ok: boolean;
   detectedFlavor?: DevOpsFlavor;

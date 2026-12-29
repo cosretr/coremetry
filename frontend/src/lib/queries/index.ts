@@ -79,7 +79,7 @@ export { useProblemSourceBreakdown } from './problems'; // v0.10.2478 — kaynak
 export { useSREEvalRuns, useSREEvalRun, useSREEvalReview, useSREEvalCompare } from './sreEval'; // v0.10.1301 — AI SRE Faz 5 değerlendirmesi
 export { useSREReplayReports, useSREReplayReport, useSREReplayCompare } from './sreReplay'; // CoSRE replay notlaması (A2)
 export { usePendingCases } from './cases'; // v0.10.1475 — /ai onay bekleyen vakalar
-export { useStackFrameLinks } from './devops'; // v0.10.581 — tıklanabilir stack frame
+export { useStackFrameLinks, useStackOrigin, useCodeLink, useCodeLinkConfigured } from './devops'; // v0.10.581 — tıklanabilir stack frame
 export * from './copilot'; // v0.10.702 — CoSRE veri çipleri
 export { useTraceRootDef, useSaveTraceRootDef } from './traceRootDef'; // v0.10.733 — kök tanımı
 export {

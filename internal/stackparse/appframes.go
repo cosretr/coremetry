@@ -51,15 +51,47 @@ var extraLibraryPrefixes = []string{
 	"reactor.", "org.reactivestreams.", "org.slf4j.", "ch.qos.logback.", "com.zaxxer.",
 	"com.mchange.", "org.keycloak.", "redis.clients.", "io.lettuce.", "com.mongodb.",
 	"org.elasticsearch.", "co.elastic.",
+	"com.hazelcast.", "org.redisson.", "com.rabbitmq.", "io.confluent.", "com.datastax.", "com.couchbase.",
+	"com.github.benmanes.", "org.thymeleaf.", "freemarker.", "com.querydsl.", "org.jooq.", "org.flywaydb.",
+	"liquibase.", "org.modelmapper.", "org.mapstruct.", "retrofit2.", "com.squareup.", "org.camunda.",
+	"org.flowable.", "org.activiti.", "org.drools.", "org.kie.", "net.sf.", "javassist.", "org.antlr.",
+	"org.dom4j.", "org.xml.", "org.w3c.", "org.json.", "org.yaml.", "org.jsoup.", "org.joda.",
+	"org.bouncycastle.", "io.jsonwebtoken.", "com.nimbusds.", "com.amazonaws.", "software.amazon.",
+	"com.azure.", "io.swagger.", "org.springdoc.", "org.junit.", "org.mockito.", "org.opensearch.",
+	"io.prometheus.", "net.logstash.",
 	// JVM — dil çalışma zamanları
 	"kotlin.", "kotlinx.", "scala.", "akka.", "groovy.", "org.codehaus.groovy.",
 	// JVM — JDBC sürücüleri
+	"com.sap.", "com.sybase.", "com.informix.", "net.sourceforge.jtds.", "org.hsqldb.", "org.sqlite.",
 	"oracle.jdbc.", "oracle.ucp.", "oracle.net.", "com.mysql.", "org.postgresql.",
 	"com.microsoft.sqlserver.", "org.h2.", "org.mariadb.",
 	// .NET — BCL + yaygın kütüphaneler
 	"System.", "Microsoft.", "Npgsql.", "Oracle.ManagedDataAccess.", "Newtonsoft.",
 	"Castle.", "Polly.", "StackExchange.", "Serilog.", "NLog.", "Grpc.", "Dapper.",
 	"Swashbuckle.", "Hangfire.", "MassTransit.", "MediatR.", "AutoMapper.",
+	"RestSharp.", "FluentValidation.", "Quartz.", "Confluent.", "RabbitMQ.", "MongoDB.", "MySql.",
+	"MySqlConnector.", "Elasticsearch.Net.", "Elastic.", "Nest.", "Autofac.", "Ninject.", "SimpleInjector.",
+	"NHibernate.", "log4net.", "Refit.", "Flurl.", "Ocelot.", "Yarp.", "OpenTelemetry.", "IdentityModel.",
+	"IdentityServer4.", "Azure.", "Amazon.", "Google.", "NServiceBus.", "Rebus.", "HotChocolate.", "GraphQL.",
+	"NSwag.", "Topshelf.", "CsvHelper.", "OfficeOpenXml.", "ServiceStack.", "IBM.", "Devart.",
+}
+
+// LibraryPrefixes — IsLibraryClass'ın bütün önekleri (kopya). Önyüzün
+// libraryPrefixes.ts listesi bununla birebir pinlidir (internal/api testi).
+func LibraryPrefixes() []string {
+	return append(append([]string{}, frameworkPrefixes...), extraLibraryPrefixes...)
+}
+
+// jsFrameRe — V8 / tarayıcı çerçevesi: "…:satır:sütun" ya da .js/.ts dosyası.
+// JVM ve .NET çerçevesinde sütun yoktur.
+var jsFrameRe = regexp.MustCompile(`(?m)^\s*at\s.*(?::\d+:\d+\)?|\.[cm]?[jt]sx?(?::\d+)?\))\s*$`)
+
+// LooksJavaScript — SAF: iz JavaScript / TypeScript'ten mi? ParseJava
+// "at Layer.handle (/app/layer.js:95:5)" satırını da çerçeve sanar (sütunu
+// satır diye okur). JVM kaynak parantezi varsa iz JVM'indir (içinde betik
+// motoru çerçevesi geçebilir).
+func LooksJavaScript(stack string) bool {
+	return jsFrameRe.MatchString(stack) && !looksDotnet(stack) && !javaSourceRe.MatchString(stack)
 }
 
 // IsLibraryClass — sınıf JDK / uygulama sunucusu / çerçeve / kütüphane mi?

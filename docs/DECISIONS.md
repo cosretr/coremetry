@@ -19539,3 +19539,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   yener. `@layer legacy` içine alınırsa kaybederler. Kural taşınacaksa önce hesaplanan stil karşılaştırılır.
 - `coremetry/ColumnsMenu` tetik düğmesini kendi çizer; dört çağıranın kopyası kalktı. Diğer kolon seçiciler davranışça farklı
   olduğu için ayrı durur.
+
+## 2026-12-30 — Span ayrıntısında "Kod yeri"
+- Kaynak: span'in `code.*` öznitelikleri; yoksa stack izinin ilk uygulama çerçevesi, ayrı adla ("Hatanın çıktığı yer"). Yoksa satır yok.
+  Kitaplık sınıfı gösterilmez; liste stackparse'ta, önyüz kopyası testle pinli. JavaScript izi okunmaz.
+- Java, Scala, Groovy'de paketin tamamı tutmalı. .NET ve Kotlin'de sonu tutan dosya "doğrulanamadı" notuyla açılır.
+- "Kodu aç" yalnız tıklanınca DevOps'a gider ve var olan depo / sürüm zincirini kullanır (`devops.ResolveCodeOrigin`). Eşit iki aday varsa
+  dosya seçilmez, söylenir.
+- Kod metni gösterilmez: v0.9.1254 kuralı yalnız CoSRE cevabının andığı satırlar için kalktı (2026-12-17). Burada göstermek operatör kararı bekler.
