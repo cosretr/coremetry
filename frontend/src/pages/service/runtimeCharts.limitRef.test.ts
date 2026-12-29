@@ -47,11 +47,10 @@ describe('Runtime grafikleri tek motor (v0.10.2436)', () => {
 });
 
 // v0.10.2149 (S10), 2026-12-30 — düz metrik tek cümle; düzlük ham kümeden ve okumalar
-// oturunca söylenir, sınırına yaklaşan metrik katlanmaz.
+// oturunca söylenir, sınırı okunan metrik katlanmaz.
 describe('RuntimeCharts düz metrik', () => {
   it('adaylar JVM non-heap + thread, Go nesne sayısı; okumalar oturmadan "düz" denmez', () => {
     expect(src).toContain("{ jvm: ['nonheap', 'threads'], go: ['objects'] }");
-    expect(src).toContain("flatKeyOf(family, card) && status === 'ready' ? flatSummary(flatInput) : null;");
-    expect(src).toContain('measured.max >= limit * FLAT_LIMIT_NEAR ? null : measured');
+    expect(src).toContain("flatKeyOf(family, card) && status === 'ready' && !hasLimit ? flatSummary(flatInput) : null;");
   });
 });

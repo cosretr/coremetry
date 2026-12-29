@@ -17,7 +17,7 @@ import { useT, useLang, tf, t } from '@/lib/i18n';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { Button } from '@/components/shadcn/button';
 import { RuntimeCharts } from './RuntimeCharts';
-import { RuntimeFocusProvider, useRuntimeFocus } from './runtimePodFocus';
+import { RuntimeFocusProvider, useFocusTick, useRuntimeFocus } from './runtimePodFocus';
 import { podName, shortPod } from './podLines';
 import { HeapBaselineCard } from './HeapBaselineCard'; // v0.10.887 — paritesi #4 dilim 1
 import { PodResourceCharts } from './PodResourceCharts';
@@ -110,12 +110,13 @@ export function ServiceRuntimeSection(props: SectionProps) {
 /** Sabitlenen pod: bölüm başlığının sağında adı ve "Bırak". */
 function PinnedPod() {
   const lang = useLang();
-  const { pinned, unpin } = useRuntimeFocus();
+  const { focus, pinned, unpin } = useRuntimeFocus();
+  useFocusTick(focus);
   if (!pinned) return null;
   const pod = podName(pinned);
   return (
     <span className="rtp-pinned" data-testid="rt-pinned" title={pinned.replace('@', ' · ')}>
-      {tf('rt.pl.pinned', lang, { p: shortPod(pod) })}
+      {tf(focus.pinnedMissing() ? 'rt.pl.pinnedGone' : 'rt.pl.pinned', lang, { p: shortPod(pod) })}
       <Button variant="outline" size="xs" onClick={unpin}>{t('rt.pl.unpin', lang)}</Button>
     </span>
   );

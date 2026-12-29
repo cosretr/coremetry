@@ -12,6 +12,7 @@ import { resolveVar } from '@/lib/chart/resolveVar';
 import { seriesPalette } from '@/lib/chartFmt';
 import { clock } from '@/lib/format/time';
 import { tf, useLang, useT } from '@/lib/i18n';
+import { useThemeTick } from '@/lib/useThemeTick';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import type { ChartThreshold, ChartTimeRegion } from '@/lib/chart/overlays';
 import type { PanelMenuAction } from '@/lib/chart/panelMenu';
@@ -35,7 +36,8 @@ const CEILING_NEAR = 0.98;
 interface Line { key: string; name: string; pod: string; cluster: string; points: PodPoint[]; peak: number; last: { time: number; value: number } | null }
 interface CardModel {
   lines: Line[];
-  top: { line: Line; color: string }[];
+  /** Yuva numarası; renk temaya bağlı olduğundan çizimde çözülür. */
+  top: { line: Line; slot: number }[];
   rest: Line[];
   median: PodPoint[];
   medianLast: number | null;
@@ -98,7 +100,6 @@ export function PodLinesCard({
       const keep = new Set(reducePods(pods, { threshold }).lines.filter(l => l.role !== 'median').map(keyOfSeries));
       topLines = lines.filter(l => keep.has(l.key));
     }
-    const pal = seriesPalette();
     const slots = focus.slotsFor(topLines.map(l => l.key));
     const shown = new Set(topLines.map(l => l.key));
     // 1–2 pod'da ortanca ayrı bir bilgi değildir; çizilmez.
@@ -106,7 +107,7 @@ export function PodLinesCard({
     const lastTime = lines.reduce((m, l) => Math.max(m, l.last?.time ?? 0), 0);
     return {
       lines,
-      top: topLines.map((line, i) => ({ line, color: pal[slots[i]] })),
+      top: topLines.map((line, i) => ({ line, slot: slots[i] })),
       rest: summary ? [] : lines.filter(l => !shown.has(l.key)),
       median,
       medianLast: lastPoint(median)?.value ?? null,
@@ -118,17 +119,20 @@ export function PodLinesCard({
     };
   }, [pods, extra, smooth, summary, threshold, focus]);
 
+  // Palet tema başına sabit dizi: tema değişince yalnız renkler yeniden çözülür.
+  useThemeTick();
+  const pal = seriesPalette();
   // Sıra önem sırası: CorePanel `frontFirst` ile ilk öğe en üste boyanır.
   const items = useMemo<CorePanelMultiItem[]>(() => [
     ...(model.median.length ? [{ name: tr('rt.pl.median'), series: [toSeries(model.median)], color: MEDIAN_COLOR, width: 2.75 }] : []),
-    ...model.top.map(t => ({ name: t.line.name, series: [toSeries(t.line.points)], color: t.color, width: 1.75 })),
+    ...model.top.map(t => ({ name: t.line.name, series: [toSeries(t.line.points)], color: pal[t.slot], width: 1.75 })),
     ...model.extras.map(x => ({ name: x.label, series: [toSeries(x.points)], color: x.color, dashed: x.dashed, band: x.band })),
     ...(right && right.points.length ? [{
       name: right.label, series: [toSeries(smooth ? smoothPoints(right.points) : right.points)], color: 'var(--text3)', dashed: true,
       axis: 'right' as const, unit: runtimeUnitId(right.unit),
     }] : []),
     ...model.rest.map(l => ({ name: l.name, series: [toSeries(l.points)], color: REST_COLOR, width: 1 })),
-  ], [model, right, smooth, tr]);
+  ], [model, right, smooth, tr, pal]);
   // Mantıksal öğe → u.data sütunu (ters çizim sırası, 0. sütun zaman).
   const cols = useMemo(() => {
     const n = items.length;
@@ -143,15 +147,26 @@ export function PodLinesCard({
 
   const keys = useMemo(() => model.lines.filter(l => cols.pod.has(l.key)).map(l => l.key), [model, cols]);
   const plotRef = useRef<PodPlot | null>(null);
-  const activeKey = () => resolvePod(keys, focus.pinned ?? (focus.active ? focus.hover : null));
+  // Sabitlenen pod bu kartta yoksa (yeniden başlamış pod, eski bağlantı) imleç yine çalışır.
+  const pinnedKey = () => resolvePod(keys, focus.pinned);
+  const activeKey = () => pinnedKey() ?? (focus.active ? resolvePod(keys, focus.hover) : null);
+  // Sabit cluster'sız, kartın anahtarı cluster'lı olabilir: aynı pod'a tık yine bırakır.
+  const pin = (key: string) => togglePin(focus.pinned && pinnedKey() === key ? focus.pinned : key);
+  const card = useRef({});
+  useEffect(() => {
+    const id = card.current;
+    focus.report(id, status === 'ready' ? model.lines.map(l => l.key) : null);
+    return () => focus.report(id);
+  }, [focus, model, status]);
   const viewRef = useRef<PodPlotView>(null!);
   viewRef.current = {
     pods: keys.map(key => ({ key, col: cols.pod.get(key)! })),
     active: activeKey,
-    colorOf: key => model.top.find(t => t.line.key === key)?.color ?? seriesPalette()[HIGHLIGHT_SLOT],
+    pinned: () => (pinnedKey() ? focus.pinned : null),
+    colorOf: key => pal[model.top.find(t => t.line.key === key)?.slot ?? HIGHLIGHT_SLOT],
     dotFill: () => resolveVar('var(--bg1)'),
     ariaLabel: tf('rt.pl.plotAria', lang, { t: title }),
-    onPin: togglePin,
+    onPin: pin,
   };
   const onPlot = useCallback((u: Parameters<typeof attachPodPlot>[0]) => {
     plotRef.current?.detach();
@@ -201,12 +216,12 @@ export function PodLinesCard({
           rightAxisLabel={right && right.points.length ? `${right.label}${right.unit ? ` (${right.unit.trim()})` : ''}` : undefined}
           menuExtra={menu}
           onPlot={onPlot}
-          onExpandClick={() => { const p = plotRef.current?.pressed(); if (p) togglePin(p); }}
+          onExpandClick={() => { const p = plotRef.current?.pressed(); if (p) pin(p); }}
           titleExtra={<><HelpTip text={[info, note, source?.tip, tr('rt.pl.tipHint')].filter(Boolean).join(' · ')} />{badges}</>}
           headValue={model.lines.length > 0 ? <HeadValue read={read} /> : undefined}
           subline={model.lines.length > 0 ? <HeadPod read={read} /> : undefined}
           footer={model.lines.length > 0 ? (
-            <Legend read={read} pinned={resolvePod(keys, pinned)} onPin={togglePin} onList={() => setListOpen(true)} />
+            <Legend read={read} pal={pal} pinned={resolvePod(keys, pinned)} onPin={pin} onList={() => setListOpen(true)} />
           ) : undefined}
         />
       </Suspense>
@@ -266,7 +281,7 @@ function HeadPod({ read }: { read: CardRead }) {
   );
 }
 
-function Legend({ read, pinned, onPin, onList }: { read: CardRead; pinned: string | null; onPin: (pod: string) => void; onList: () => void }) {
+function Legend({ read, pal, pinned, onPin, onList }: { read: CardRead; pal: readonly string[]; pinned: string | null; onPin: (pod: string) => void; onList: () => void }) {
   useFocusTick(read.focus);
   const tr = useT();
   const lang = useLang();
@@ -280,7 +295,7 @@ function Legend({ read, pinned, onPin, onList }: { read: CardRead; pinned: strin
           <Button key={t.line.key} variant="ghost" size="xs" className="rtp-key" aria-pressed={pinned === t.line.key}
             data-active={line?.key === t.line.key || undefined}
             title={[t.line.pod, t.line.cluster].filter(Boolean).join(' · ')} onClick={() => onPin(t.line.key)}>
-            <i className="rtp-swatch" style={{ background: t.color }} aria-hidden="true" />
+            <i className="rtp-swatch" style={{ background: pal[t.slot] }} aria-hidden="true" />
             <span className="rtp-name">{shortPod(t.line.pod)}</span>
             <b>{at(cols.pod.get(t.line.key)!, t.line.last?.value ?? null)}</b>
           </Button>

@@ -178,10 +178,10 @@ const HEAP_SUMMARY_LINES: LineSpec[] = [
 // v0.10.2149 (S10) — pencere boyunca DÜZ giden metrik (her pod (max − min) / ortanca
 // < %10; runtimeHeapView.flatSummary, eşik sabit) grafik yerine tek cümle. Oynayan tek bir
 // pod grafiği geri getirir. 2026-12-30: varsayılan görünümde de geçerli, thread / nesne
-// sayısı da aday; sınırına yaklaşmış (%85) metrik düz olsa da katlanmaz.
+// sayısı da aday; sınırı okunan metrik katlanmaz: kullanım ve sınır havuz ORTALAMASI olarak
+// gelir, dolmuş tek havuz (Metaspace) o oranda görünmez.
 const FLAT_CARDS: Record<string, readonly FlatKey[]> = { jvm: ['nonheap', 'threads'], go: ['objects'] };
 const flatKeyOf = (family: string | null, card: CardSpec): FlatKey | null => FLAT_CARDS[family ?? '']?.find(k => k === card.key) ?? null;
-const FLAT_LIMIT_NEAR = 0.85;
 
 /** `?rtview` bağlantısı: yabancı parametreler korunur, varsayılanda parametre silinir. */
 function rtViewSearch(params: URLSearchParams, next: RtView): string {
@@ -351,9 +351,8 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
       }
       if (pods.some(p => p.points.length) || extra.some(x => x.points.length)) anyData = true;
       // Düzlük yalnız okumalar oturunca söylenir (yarım veriyle "düz" denmez).
-      const limit = Math.max(0, ...extra.filter(x => x.ceiling).flatMap(x => x.points.map(p => p.value ?? 0)));
-      const measured: FlatSummary | null = flatKeyOf(family, card) && status === 'ready' ? flatSummary(flatInput) : null;
-      const flat = measured && limit > 0 && measured.max >= limit * FLAT_LIMIT_NEAR ? null : measured;
+      const hasLimit = extra.some(x => x.ceiling && x.points.some(p => (p.value ?? 0) > 0));
+      const flat: FlatSummary | null = flatKeyOf(family, card) && status === 'ready' && !hasLimit ? flatSummary(flatInput) : null;
       const note = [
         cardClusters.size > 1 ? `${cardClusters.size} cluster` : '',
         heapCard && !percent && status === 'ready' ? t('ui.g.limitUnknownMB', lang) : '',

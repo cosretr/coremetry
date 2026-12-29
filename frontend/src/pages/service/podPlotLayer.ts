@@ -11,6 +11,8 @@ export interface PodPlotView {
   pods: readonly PlotPod[];
   /** Öne çıkacak pod (sabitlenen ya da imleçteki); bu grafikte yoksa null. */
   active: () => string | null;
+  /** Sabitlenen pod bu grafikte varsa sabitin kendisi; tık onu bırakır. */
+  pinned: () => string | null;
   colorOf: (key: string) => string;
   dotFill: () => string;
   ariaLabel: string;
@@ -125,7 +127,12 @@ export function attachPodPlot(u: uPlot, focus: PodFocus, view: () => PodPlotView
     e.preventDefault();
   };
   const onBlur = () => { u.setCursor({ left: -10, top: -10 }); focus.leave(me); };
-  const onDown = () => { pressedPod = focus.pinned ?? focus.hover; };
+  // Basılan yerin pod'u olayın kendi konumundan: dokunmada pointerdown, imleci taşıyan
+  // taklit mousemove'dan ÖNCE gelir; focus.hover o an boş ya da önceki dokunuşundur.
+  const onDown = (e: PointerEvent) => {
+    const box = u.over.getBoundingClientRect();
+    pressedPod = view().pinned() ?? nearest(u.posToIdx(e.clientX - box.left), e.clientY - box.top);
+  };
 
   u.hooks.setCursor = [...(u.hooks.setCursor ?? []), onCursor];
   u.hooks.draw = [...(u.hooks.draw ?? []), draw];

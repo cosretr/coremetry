@@ -669,7 +669,6 @@ function TraceDetailInner() {
               <AIExplainButton subject={{ kind: 'trace', id }} emphasis="strong"
                 title={tr('ai.askCosreTraceHint')}
                 label={<><IconSparkles /> <span className="trace-hdr__ask-label">{tr('ai.askCosre')}</span></>} />
-              <TraceExplainNudge />
               {/* Operasyon kartı: kök span'in rotası → /endpoint#opcard, trace başlangıcı ±30 dk.
                   Kök gateway ise ana düğme arkasındaki ilk iç servise, ok gateway'e de gider. */}
               {opCardRef && opCardPick && root && (
@@ -708,6 +707,7 @@ function TraceDetailInner() {
                   eksikleri söyleyen pasif düğme. */}
               <ExternalLinkButtons spans={spans} traceId={id} selectedSpanId={selectedId} />
               {traceActions}
+              <TraceExplainNudge />
             </div>
           </>
           )}

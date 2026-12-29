@@ -7078,6 +7078,7 @@ export const EN: Record<string, string> = {
   'rt.pl.summaryOnly': "Show summary only",
   'rt.pl.allPods': "Show all pods",
   'rt.pl.pinned': "{p} pinned in every chart",
+  'rt.pl.pinnedGone': "{p} pinned, not in this window",
   'rt.pl.unpin': "Unpin",
   'rt.pl.plotAria': "{t}. Arrow keys change the time and pod, Enter pins the pod.",
   'rt.pl.tipHint': "Click to pin a pod; hold Shift to read every pod in the box.",

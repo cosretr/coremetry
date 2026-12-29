@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { runtimeValue, lastPoint, nearestIndex, podKey, resolvePod, shortPod, valueNear } from './podLines';
 import { HIGHLIGHT_SLOT, PodFocus } from './runtimePodFocus';
 
@@ -46,5 +46,24 @@ describe('renk yuvası', () => {
     expect(new Set(crowded).size).toBe(3);
     expect([crowded[0], crowded[2]]).toEqual([a[0], a[1]]);
     expect(crowded).not.toContain(HIGHLIGHT_SLOT);
+  });
+});
+
+describe('sabitlenen pod hiçbir kartta yok', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('yalnız bütün kartlar okununca söylenir; tek kartta bile varsa söylenmez', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const f = new PodFocus(), a = {}, b = {};
+    f.setPinned('gone');
+    expect(f.pinnedMissing()).toBe(false); // kart yok
+    f.report(a, ['p1']);
+    f.report(b, null);
+    expect(f.pinnedMissing()).toBe(false); // biri okunuyor
+    f.report(b, []);
+    expect(f.pinnedMissing()).toBe(true);
+    f.report(b, ['gone@c1']);
+    expect(f.pinnedMissing()).toBe(false);
+    f.report(b);
+    expect(f.pinnedMissing()).toBe(true); // kart kalktı
   });
 });

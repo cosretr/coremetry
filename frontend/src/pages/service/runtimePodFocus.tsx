@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useEscLayer } from '@/lib/escLayer';
 import { SERIES_SLOTS } from '@/lib/chartFmt';
-import { podName } from './podLines';
+import { podName, resolvePod } from './podLines';
 import { urlSpec, useUrlParams, z, zParam } from '@/lib/urlSchema';
 
 const PIN_SPEC = urlSpec({ rtpod: zParam(z.string().check(z.maxLength(320)), '') });
@@ -38,6 +38,17 @@ export class PodFocus {
   leave(source: object) {
     if (this.source !== source) return;
     this.source = null; this.hover = null; this.active = false; this.schedule();
+  }
+  private readonly cards = new Map<object, readonly string[] | null>();
+  /** Kart çizdiği pod'ları bildirir; null = okuma sürüyor ya da hatalı, verilmezse kart kalktı. */
+  report(card: object, pods?: readonly string[] | null) {
+    if (pods === undefined) this.cards.delete(card); else this.cards.set(card, pods);
+    this.schedule();
+  }
+  /** Sabitlenen pod hiçbir kartta yok; okunmamış kart varken söylenmez. */
+  pinnedMissing(): boolean {
+    const lists = [...this.cards.values()];
+    return !!this.pinned && lists.length > 0 && lists.every(k => k !== null && !resolvePod(k, this.pinned));
   }
   setPinned(pod: string | null) { if (pod !== this.pinned) { this.pinned = pod; this.notify(); } }
 

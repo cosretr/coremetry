@@ -7009,6 +7009,7 @@ export const TR: Record<string, string> = {
   'rt.pl.summaryOnly': "Yalnız özeti göster",
   'rt.pl.allPods': "Tüm pod'ları göster",
   'rt.pl.pinned': "{p} bütün grafiklerde sabit",
+  'rt.pl.pinnedGone': "{p} sabit, bu pencerede yok",
   'rt.pl.unpin': "Bırak",
   'rt.pl.plotAria': "{t}. Ok tuşları anı ve pod'u değiştirir, Enter pod'u sabitler.",
   'rt.pl.tipHint': "Tıklayınca pod sabitlenir; Shift basılıyken bütün pod'ların değeri kutuda okunur.",

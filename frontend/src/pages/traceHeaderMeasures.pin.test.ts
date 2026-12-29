@@ -83,13 +83,12 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
     for (const old of ['trace-hdr__actions', 'trace-extlinks', '<LinkedTracesSection', 'trace-tabrow', 'trace-hdr__idrow']) expect(trace).not.toContain(old);
   });
 
-  it('/trace eylem satırı — sıra sabit: CoSRE → soru → operasyon kartı → dış linkler → Karşılaştır / Paylaş', () => {
-    inOrder(['data-testid="trace-hdr-actions"', "<AIExplainButton subject={{ kind: 'trace', id }} emphasis=\"strong\"", '<TraceExplainNudge />',
+  it('/trace eylem satırı — sıra sabit: CoSRE → operasyon kartı → dış linkler → Karşılaştır / Paylaş → soru', () => {
+    inOrder(['data-testid="trace-hdr-actions"', "<AIExplainButton subject={{ kind: 'trace', id }} emphasis=\"strong\"",
       'data-testid="trace-opcard-chip"', 'data-testid="trace-opcard-svc"', 'data-testid="trace-opcard-gateway"',
-      '<ExternalLinkButtons spans={spans} traceId={id} selectedSpanId={selectedId} />', '{traceActions}']);
+      '<ExternalLinkButtons spans={spans} traceId={id} selectedSpanId={selectedId} />', '{traceActions}', '<TraceExplainNudge />']);
     expect(trace.split('<ExternalLinkButtons ').length - 1).toBe(1);
-    // Soru satıra sığmazsa düğmelerin altına iner; sabit konumlu değildir.
-    expect(css).toMatch(/\.cm-ai-nudge\.is-below \{[^}]*order: 1/);
+    // Soru en sonda: kapanınca hiçbir düğme kaymaz; sabit konumlu değildir.
     expect(css.slice(css.indexOf('.cm-ai-nudge {'), css.indexOf('}', css.indexOf('.cm-ai-nudge {')))).not.toContain('fixed');
   });
 

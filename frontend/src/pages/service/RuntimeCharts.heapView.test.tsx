@@ -14,7 +14,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const m = vi.hoisted(() => ({ pods: 4, limit: true, anonGc: false, panels: [] as Record<string, unknown>[], queries: [] as string[], nonheap: 'flat' as 'flat' | 'moving' }));
+const m = vi.hoisted(() => ({ pods: 4, limit: true, anonGc: false, panels: [] as Record<string, unknown>[], queries: [] as string[], nonheap: 'flat' as 'flat' | 'moving', nonheapLimit: false }));
 const MB = 1024 * 1024;
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -28,6 +28,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
         const heap = (q.filters ?? '').includes('"heap"');
         const two = (v: number) => [{ time: 1e9, value: v }, { time: 2e9, value: v }];
         if (q.name === 'jvm.memory.limit') {
+          if (!heap && m.nonheapLimit) return [{ groupKey: [], points: two(507 * MB) }];
           if (!heap || !m.limit) return [];
           // Toplam okumada kova başına 3 export × sınır bildiren 1 havuz.
           return q.groupBy
@@ -103,7 +104,7 @@ const heapPanel = () => panel('JVM heap');
 const menuOf = (p: Panel) => (p as unknown as { menuExtra?: { key: string; label: string; onClick: () => void }[] }).menuExtra?.find(a => a.key === 'pods');
 const names = (p: Panel) => p.items.map(i => i.name);
 
-beforeEach(() => { m.pods = 4; m.limit = true; m.nonheap = 'flat'; m.anonGc = false; });
+beforeEach(() => { m.pods = 4; m.limit = true; m.nonheap = 'flat'; m.nonheapLimit = false; m.anonGc = false; });
 afterEach(() => {
   act(() => { root?.unmount(); });
   qc?.clear();
@@ -235,6 +236,14 @@ describe('RuntimeCharts JVM non-heap düz → cümle (S10)', () => {
     const el = await mount('/service?name=orders&tab=details');
     expect(flatCard(el)?.textContent).not.toContain('Non-heap');
     expect(el.querySelectorAll('[data-testid="cpm"]').length).toBe(3);
+  });
+
+  it('sınır okunuyorsa düz olsa da katlanmaz: havuz ortalaması dolmuş Metaspace\'i göstermez', async () => {
+    m.nonheapLimit = true; // 250/256 MB Metaspace, ortalamada 120/507 MB
+    const el = await mount('/service?name=orders&tab=details');
+    expect(flatCard(el)?.textContent).not.toContain('Non-heap');
+    expect(names(panel('Non-heap memory'))).toContain('limit');
+    expect(flatCard(el)?.textContent).toContain('Thread count'); // sınırsız düz metrik yine cümle
   });
 
   it('?rtview=summary,nonheap: düz olsa da grafik + "Grafiği gizle"', async () => {

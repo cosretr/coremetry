@@ -819,4 +819,20 @@ describe('sade görünüm (2026-12-30)', () => {
     expect(window.localStorage.getItem('cm.trace.metricsMode')).toBe('table');
     expect(el.querySelector('[role="treegrid"]')).not.toBeNull();
   });
+
+  it('dar alanda not ayrı sütun değil, pod adının altında; pod sütunu yer bulur', async () => {
+    const g = globalThis as { ResizeObserver?: unknown };
+    const origRO = g.ResizeObserver;
+    g.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(358);
+    try {
+      m.cpu[P_AU] = 0.95;
+      const el = await mount('?id=tr-synthetic&tab=metrics&mview=simple');
+      expect(el.querySelectorAll('.tpm-simple thead th')).toHaveLength(3);
+      const cell = el.querySelector(`.tpm-simple [title="${P_AU}"]`)!.closest('td')!;
+      expect(cell.querySelector('.tpm-podnote')!.textContent).toContain('95');
+      const cols = [...el.querySelectorAll<HTMLElement>('.tpm-simple col')].map(c => parseInt(c.style.width) || 0);
+      expect(358 - cols.reduce((x, y) => x + y, 0)).toBeGreaterThanOrEqual(120);
+    } finally { width.mockRestore(); g.ResizeObserver = origRO; }
+  });
 });

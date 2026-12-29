@@ -4554,9 +4554,8 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .cm-ai-fab.is-alert::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; z-index: -1;
   border: 2px solid var(--accent2); opacity: 0; animation: cm-ai-pulse 2.4s ease-out infinite; pointer-events: none; }
 @keyframes cm-ai-pulse { 0% { transform: scale(.92); opacity: .75; } 70% { transform: scale(1.38); opacity: 0; } 100% { transform: scale(1.38); opacity: 0; } }
-/* v0.10.432 (D8) — trace ilk açılış CoSRE sorusu: başlıkta düğmesinin yanında tek satır. */
+/* v0.10.432 (D8) — trace ilk açılış CoSRE sorusu: başlıktaki eylem satırının sonunda. */
 .cm-ai-nudge { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3) 0 var(--sp-5); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); border-radius: 999px; font-size: var(--fs-sm); color: var(--text); }
-.cm-ai-nudge.is-below { order: 1; margin-right: 40%; }
 @media (prefers-reduced-motion: reduce) { .cm-ai-cursor { animation: none; } .cm-ai-fab.is-alert::before { animation: none; opacity: .55; transform: none; } }
 
 /* ── Sohbet balonu markdown blokları (v0.9.1148, AI Faz 4.2) ─────────
@@ -5844,6 +5843,7 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
 .tpm-detail .tpp-msg { background: var(--bg3); }
 .tpm-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); color: var(--text2); }
 .tpm-simple { display: grid; gap: var(--sp-3); min-width: 0; }
+.tpm-podnote { white-space: normal; font-size: var(--fs-sm); }
 /* Kapsam tetiği + diyaloğu (TraceMetricsCoverage). */
 .btn-link.tpm-cov { font-size: var(--fs-sm); color: var(--text2); }
 .btn-link.tpm-cov.is-warn { color: var(--warn); font-weight: 600; }
