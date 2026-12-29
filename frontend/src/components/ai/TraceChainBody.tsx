@@ -27,7 +27,7 @@ import { traceHref } from '@/lib/traceHref';
 import { formatTraceClock } from '@/lib/traceAiContext';
 import type { AICodeContext, TraceEvidenceFlow, TraceEvidenceLogRef, TraceEvidenceView } from '@/lib/types';
 import { TRACE_LABEL_KEY, fmtTraceMs, traceLogsNote, traceOtherEvidence } from '@/lib/traceNarrative';
-import { inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
+import { dropRepeatedLogService, inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
 import { CodeFinding } from './CodeFinding';
 import { ChainBlock, CriticalBlock, PrevalenceLine, TraceOtherEvidenceRows } from './TraceNarrativeBody';
 
@@ -151,7 +151,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
   const c = useMemo(() => {
     const p = parseTraceChain(text, busy);
     // v0.10.2523 — metne sızan satır kimliği (Belirleyici satır hariç) saat + servis olur ya da düşer.
-    const fix = (s: string) => replaceTraceLogIds(s, view?.logIndex, clockOf);
+    const fix = (s: string) => dropRepeatedLogService(replaceTraceLogIds(s, view?.logIndex, clockOf), view?.logIndex);
     return { ...p, paras: p.paras.map(fix), logs: fix(p.logs), next: p.next.map(fix), code: fix(p.code), fix: fix(p.fix) };
   }, [text, busy, view]);
   const ids = useMemo(() => traceIdentityRows(view, fmtTraceMs), [view]);

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { TraceChainBody } from './TraceChainBody';
 import { formatTraceClock } from '@/lib/traceAiContext';
-import { inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
+import { dropRepeatedLogService, inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
 import type { TraceEvidenceView } from '@/lib/types';
 
 const T = '4bf92f3577b34da6a3ce929d0e0e4736';
@@ -144,6 +144,21 @@ describe('traceChain', () => {
     expect(traceShowSlowest(VIEW, 'Zaman aşımı')).not.toBeNull();
     expect(traceShowSlowest(VIEW, 'Zaman aşımı')!.row).toBe(-1);
     expect(traceShowSlowest({ ...VIEW, slowest: { ...VIEW.slowest!, spanId: 'a3' } }, 'Zaman aşımı')!.row).toBe(1);
+  });
+
+  // v1.0.12 (operatör-bildirimli, prod): "20:53 a-svc satırında a-svc, …" — aynı ad iki kez yazılıyordu.
+  it('log saatinin yanındaki servis adı yinelenmez; saat-servis eşlemesi kaybolmaz', () => {
+    const one = [{ service: 'orders-bff-prod' }] as never;
+    const two = [{ service: 'orders-bff-prod' }, { service: 'payments-api' }] as never;
+    for (const [idx, inn, want] of [
+      [one, '10:00:00.003 orders-bff-prod satırında `orders-bff-prod`, hata yazıyor.', '10:00:00.003 satırında `orders-bff-prod`, hata yazıyor.'],
+      [one, '10:00:00.003 orders-bff-prod satırında orders-bff-prod düştü. 10:00:00.004 orders-bff-prod ve 10:00:00.002 orders-bff-prod satırları aynı.', '10:00:00.003 satırında orders-bff-prod düştü. 10:00:00.004 ve 10:00:00.002 satırları aynı.'],
+      [one, '10:00:00.003 orders-bff-prod ve 10:00:00.004 orders-bff-prod satırları.', '10:00:00.003 orders-bff-prod ve 10:00:00.004 satırları.'],
+      [one, "10:00:00.003 orders-bff-prod'deki kayıt.", "10:00:00.003 orders-bff-prod'deki kayıt."],
+      [two, '10:00:00.003 orders-bff-prod ve 10:00:00.004 payments-api satırları.', '10:00:00.003 orders-bff-prod ve 10:00:00.004 payments-api satırları.'],
+      [two, '10:00:00.003 orders-bff-prod satırında orders-bff-prod; 10:00:00.004 payments-api satırı.', '10:00:00.003 satırında orders-bff-prod; 10:00:00.004 payments-api satırı.'],
+      [undefined, 'Ad yok.', 'Ad yok.'],
+    ] as const) expect(dropRepeatedLogService(inn, idx)).toBe(want);
   });
 
   // v0.10.2523 (operatör-bildirimli, prod) — metne sızan satır kimliği, ham ters tırnak, bölünen etiket,
