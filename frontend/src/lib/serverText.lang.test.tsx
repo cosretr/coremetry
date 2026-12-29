@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { DashboardTemplate, HttpEnvScope, MetricResultMeta, Panel, StdMsg } from './types';
 import { stdMsgText } from './problemStandardView';
-import { localizeErrorBody, serverText, serverTexts } from './serverText';
+import { localizeErrorBody, looksTurkish, serverText, serverTexts } from './serverText';
 import { seedDescription, seedPanels } from './dashboardSeedText';
 import seed from './dashboardSeedText.json';
 import { metricNoticeLines } from './metricMeta';
@@ -62,6 +62,26 @@ describe('metin seçimi', () => {
     const meta = { note: 'yatay', noteMsg: { k: 'fc.flat' } } as MetricResultMeta;
     expect(metricNoticeLines(meta, 'yatay', 'en')).toEqual(['flat']);
     expect(metricNoticeLines(meta, 'yatay', 'tr')).toEqual(['yatay']);
+  });
+});
+
+describe('Türkçe tanıma', () => {
+  it('tablodaki her sunucu cümlesi, Türkçeye özgü harf taşımasa da tanınır', () => {
+    // Yalnız yer tutucu ve noktalama taşıyan biçimlerin kendi dili yoktur.
+    const missed = DEFS.filter(d => /[a-z]{2}/i.test(d.tr.replace(/‹\w+›/g, '')) && !looksTurkish(d.tr.replace(/‹\w+›/g, 'x'))).map(d => d.k);
+    expect(missed).toEqual([]);
+  });
+  it('anahtarsız ASCII Türkçe metin (TR) işareti alır; İngilizce hata almaz', () => {
+    expect(serverText('katalogda yok', undefined, 'en')).toBe('katalogda yok (TR)');
+    expect(serverText('beklenmeyen karakter "x"', undefined, 'en')).toBe('beklenmeyen karakter "x" (TR)');
+    for (const en of ['connection refused', 'http 401 — check the PAT and its scopes (Code: Read)', 'unknown field "x"', 'series limit exceeded: 30 > 10',
+      'dial tcp: lookup sorgu-api.example.test: no such host', 'context deadline exceeded', 'cannot parse terms', 'limit']) {
+      expect(serverText(en, undefined, 'en'), en).toBe(en);
+    }
+  });
+  it('‹x› argümanı: tanınan iç hata çevrilir, ham hata aynen', () => {
+    expect(stdMsgText({ k: 'dv.searchHttp', a: { n: '500', xM: { k: 'dv.branches' } } }, 'en')).toBe('code search http 500: the branch list could not be parsed');
+    expect(stdMsgText({ k: 'dv.searchHttp', a: { n: '500', x: 'boom' } }, 'en')).toBe('code search http 500: boom');
   });
 });
 

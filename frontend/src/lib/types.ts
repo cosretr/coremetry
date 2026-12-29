@@ -7814,7 +7814,9 @@ export interface OperationCardPayload {
   /** null = ağaç okunamadı (treeError). */
   tree: OpCallTree | null;
   treeError?: string;
+  treeErrorMsg?: StdMsg;
   windowEdgesNote?: string;
+  windowEdgesNoteMsg?: StdMsg;
   /** Kod yarısı (v0.10.1506, R4) — yalnız `code=1` isteğinde dolu, aksi hâlde null. */
   code: OperationCardCode | null;
 }
@@ -7861,6 +7863,7 @@ export interface OperationCardCode {
    *  unconfigured | deadline | …) ya da 'search-off' (Code Search kapalı). */
   outcome: string;
   reason?: string;
+  reasonMsg?: StdMsg;
   repo?: string;
   branch?: string;
   source?: string;
@@ -7893,6 +7896,7 @@ export interface MethodUsages {
   /** ok | no_hits | skipped | search-off | error */
   outcome: string;
   reason?: string;
+  reasonMsg?: StdMsg;
   hits: MethodUsage[];
   /** Eleme sonrası toplam (hits ≤10 kesilmiş olabilir). */
   total: number;

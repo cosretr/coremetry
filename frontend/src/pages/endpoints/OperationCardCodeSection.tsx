@@ -7,7 +7,7 @@ import {
 import { SafeHref } from '@/components/ui/SafeHref';
 import { CodeSourceFooter } from '@/components/ai/CodeSourceFooter';
 import { useOperationCardCode } from '@/lib/queries';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
 import type { CallSite, MethodUsages, OpCallEdge } from '@/lib/types';
 import {
   callSiteCols, callSiteKindGlyph, codeNote, dtoRows, fileTail, footerContext, matchedEdge, matchedLabel, usagesNote,
@@ -30,6 +30,7 @@ export function OperationCardCodeSection({ params, treeRows }: {
   treeRows: OpCallEdge[] | null | undefined;
 }) {
   const tr = useT();
+  const lang = useLang();
   const [open, setOpen] = useState(false);
   const q = useOperationCardCode(params, open);
   const code = q.data?.code ?? null;
@@ -37,7 +38,7 @@ export function OperationCardCodeSection({ params, treeRows }: {
   const columns = useMemo(() => callSiteCols(tr), [tr]);
   const dt = useDataTable<CallSite>({ storageKey: 'endpoint-callsites', columns, rows, persistSort: false });
 
-  const note = code ? codeNote(code, tr) : '';
+  const note = code ? codeNote(code, tr, lang) : '';
   const focusRow = (key: string) => {
     const el = document.querySelector<HTMLElement>(`[data-opcard-key="${CSS.escape(key)}"]`);
     if (!el) return;
@@ -147,7 +148,8 @@ export function OperationCardCodeSection({ params, treeRows }: {
 // eşleşme olduğu için her satır "olası".
 function MethodUsagesBlock({ u }: { u: MethodUsages }) {
   const tr = useT();
-  const note = usagesNote(u, tr);
+  const lang = useLang();
+  const note = usagesNote(u, tr, lang);
   return (
     <div data-testid="opcard-usages" style={{ marginTop: 12 }}>
       <div style={{ fontSize: 10.5, color: 'var(--text3)', marginBottom: 4 }}>

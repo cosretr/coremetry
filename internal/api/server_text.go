@@ -16,7 +16,9 @@ package api
 // yok → Türkçe metin.
 //
 // Biçim: ‹ad› = ham argüman. Adı M ile biten argüman iç cümledir (o da
-// tablodan çözülür). Kapsam dışı: CoSRE, MCP, yönetim ekranları, bildirim.
+// tablodan çözülür). ‹cls› = tek sözcük (sınıf ya da parametre adı). ‹x› =
+// dış hata: tanınan bir cümleyse çevrilir ("xM" gider), değilse ham kalır;
+// tanınmayan Türkçe metin taşıyorsa bütün cümle anahtarsız kalır. Kapsam dışı: CoSRE, MCP, yönetim ekranları, bildirim.
 
 import (
 	"regexp"
@@ -126,11 +128,18 @@ var serverTextDefs = []serverTextDef{
 	{"lq.fieldValueGot", "'‹f›:' sonrasında değer bekleniyordu, ‹tM› geldi"},
 	{"lq.fieldValue", "'‹f›' sonrasında değer bekleniyordu"},
 	{"lq.noExprAfter", "'‹f›' sonrasında ifade yok"},
+	{"lq.close", "')' bekleniyordu, ‹tM› geldi"},
+	{"lq.exprEnd", "ifade bekleniyordu, sorgu bitti"},
+	{"lq.to", "'TO' bekleniyordu"},
+	{"lq.rangeClose", "']' ya da '}' bekleniyordu"},
+	{"lq.badChar", "beklenmeyen karakter ‹c›"},
+	{"lq.unexpected", "beklenmeyen ‹tM›"},
 	{"lq.tok.end", "sorgu sonu"},
 	{"lq.tok.range", "aralık ayracı"},
 	{"lq.tok.phrase", "tırnaklı ifade"},
 	{"lq.tok.field", "alan '‹f›:'"},
 	{"lq.tok.term", "terim '‹f›'"},
+	{"lq.tok.sign", "'‹f›'"},
 	{"lq.emptyParenHint", "Boş parantez. İçine bir ifade yazın ya da () silin."},
 	{"lq.extraParen", "Fazladan ). Bu ) karakterini silin ya da öncesine ( ekleyin."},
 	{"lq.extraClose", "Fazladan ‹c›. Aralığı [ ile açın ya da bu karakteri silin."},
@@ -281,6 +290,101 @@ var serverTextDefs = []serverTextDef{
 	{"kc.clientFilter", "client_id=‹t› süzgeci uygulandı."},
 	{"kc.podView", "Pod bazlı görünüm (‹p›): blok başına ilk ‹n› pod + \"diğer N\"."},
 	{"red.metric", "‹m›, kimlik ‹b›."},
+	// ── operasyon kartı: ağaç, kod yarısı, kullanımlar (internal/devops) ──
+	{"oc.treeFail", "Çağrı ağacı okunamadı (örneklem sorgusu başarısız) — sayfanın diğer bölümleri geçerli."},
+	{"oc.edgesShape", "Şekil kipinde pencere geneli çağrı sayısı yok (MV span adıyla tutuluyor)."},
+	{"oc.edgesFail", "Pencere geneli çağrı sayısı okunamadı."},
+	{"oc.offCard", "kod entegrasyonu yapılandırılmamış (Ayarlar → Kod entegrasyonu) — kart trace yarısıyla geçerli"},
+	{"oc.offSettings", "kod entegrasyonu yapılandırılmamış (Ayarlar → Kod entegrasyonu)"},
+	{"oc.off", "kod entegrasyonu yapılandırılmamış"},
+	{"oc.searchOff", "giriş metodu için Code Search gerekli (Ayarlar → Kod entegrasyonu → Code Search kapalı) — kart trace yarısıyla geçerli"},
+	{"oc.usageSearchOff", "kullanım araması için Code Search gerekli (Ayarlar → Kod entegrasyonu)"},
+	{"oc.catalogFail", "servis kataloğu okunamadı — yanlış depoya düşmemek için kod bağlamı atlandı"},
+	{"oc.noRepo", "servis için depo çözülemedi"},
+	{"oc.noService", "servis adı yok"},
+	{"oc.badService", "servis adı konvansiyona uymuyor: ‹s›"},
+	{"oc.deadCol", "proje adı çözülemedi: Ayarlar → Kod entegrasyonu'nda Project boş, ‹pM› — Project'i doldurun, katalogdaki depo pinini proje bileşeniyle yazın (SHOP/depo ya da tam URL) ya da servis önekini Ayarlar → Kod entegrasyonu'na ekleyin, ‹cM›"},
+	{"oc.dead", "proje adı çözülemedi: Ayarlar → Kod entegrasyonu'nda Project boş, ‹pM› — Project'i doldurun, katalogdaki depo pinini proje bileşeniyle yazın (SHOP/depo ya da tam URL) ya da servis önekini Ayarlar → Kod entegrasyonu'na ekleyin"},
+	{"oc.pinNone", "katalogda depo pini yok, ‹nM›"},
+	{"oc.pinName", "katalog pini yalnız depo adı taşıyor (proje bileşeni yok), ‹nM›"},
+	{"oc.prefixList", "servis adı (‹s›) bilinen öneklerden (‹p›) hiçbiriyle başlamıyor"},
+	{"oc.prefix", "servis adı (‹s›) bilinen öneklerden hiçbiriyle başlamıyor"},
+	{"oc.colFail", "koleksiyon depo listesi okunamadı (‹x›)"},
+	{"oc.colManyMore", "koleksiyonda '‹r›' adlı depo birden çok projede var (‹p› ve ‹n› proje daha); hangisi olduğu seçilmedi, katalog pinini proje bileşeniyle yazın"},
+	{"oc.colMany", "koleksiyonda '‹r›' adlı depo birden çok projede var (‹p›); hangisi olduğu seçilmedi, katalog pinini proje bileşeniyle yazın"},
+	{"oc.colCut", "koleksiyon depo listesinin okunan bölümünde '‹r›' adlı depo yok (liste tavanda kesildi)"},
+	{"oc.colNone", "koleksiyonun depo listesinde '‹r›' adlı depo yok"},
+	{"oc.colBad", "koleksiyon depo listesi çözümlenemedi"},
+	{"oc.colUnread", "koleksiyon depo listesi okunamadı"},
+	{"oc.deadline", "DevOps ‹t› içinde yanıt vermedi — kodsuz analiz"},
+	{"oc.repoFixed", "depo adı sunucudan düzeltildi: ‹a› → ‹b›"},
+	{"oc.emptyTree", "depo ağacı boş döndü (proje ‹p›, depo ‹r›, branş ‹b›)"},
+	{"oc.revMissing", "çalışan sürüm ‹v› depoda bulunamadı (‹r›), ‹b› dalından okundu"},
+	{"oc.revFail", "çalışan sürüm ‹v› okunamadı (‹x›), ‹b› dalından okundu"},
+	{"oc.refFail", "ref sorgusu başarısız: ‹x›"},
+	{"oc.commitSlow", "commit ağacı süre payında okunamadı: ‹s›"},
+	{"oc.commitFail", "commit ağacı okunamadı: ‹s›"},
+	{"oc.noSegment", "rotada aranabilir sabit parça yok (‹r›)"},
+	{"oc.rpcShape", "RPC girişi Servis/Metot biçiminde değil — giriş metodu aranmadı"},
+	{"oc.noEntryHit", "giriş metodu bulunamadı: Code Search bu operasyonun handler'ını döndürmedi"},
+	{"oc.noEntry", "giriş metodu bulunamadı"},
+	{"oc.entryCut", "giriş metodu ‹n› satır — ilk ‹m› satır modele verilir"},
+	{"oc.dtoCap", "‹cls› okunmadı (DTO dosya tavanı ‹n›)"},
+	{"oc.dtoMissing", "‹cls› tipi depoda bulunamadı"},
+	{"oc.calleeMissing", "çağrılan ‹cls› dosyası okunan ağaçta yok"},
+	{"oc.step.callee", "çağrılan ‹cls› okunamadı"},
+	{"oc.calleesLeft", "‹n› çağrılan daha okunmadı (tavan ‹m›)"},
+	{"oc.sitesCut", "‹n› çağrı yerinden ilk ‹m›'i gösteriliyor"},
+	{"oc.cancelled", "istek iptal edildi — kod yarısı toplanamadı"},
+	{"oc.badMethod", "metot adı aranabilir biçimde değil"},
+	{"oc.genericMethod", "metot adı (‹m›) çok genel — ad bazlı arama gürültü olurdu, aranmadı"},
+	{"oc.noUsage", "Code Search bu adla başka bir kullanım bulmadı"},
+	{"oc.step.usage", "kullanım araması başarısız"},
+	{"oc.step.entryFile", "giriş dosyası okunamadı"},
+	{"oc.step.operation", "operasyon kodu araması başarısız"},
+	{"oc.step.route", "rota araması başarısız"},
+	{"oc.step.rpc", "RPC araması başarısız"},
+	{"oc.step.type", "‹cls› araması başarısız"},
+	{"oc.step.typeFile", "‹cls› dosyası okunamadı"},
+	{"oc.cap", "‹wM›: kart istek tavanı doldu (≤‹a› arama, ≤‹b› dosya)"},
+	// ── DevOps istemci hataları (‹x› içinde de geçer) ──
+	{"dv.near", "‹x› (sunucudaki en yakın adlar: ‹n›)"},
+	{"dv.noBranch", "depo ‹r›: ‹b› branşlarının hiçbiri yok ve varsayılan branş okunamadı"},
+	{"dv.noRepo", "depo ‹r› bulunamadı"},
+	{"dv.branches", "branş listesi çözümlenemedi"},
+	{"dv.tree", "depo ağacı çözümlenemedi (çok büyük ya da beklenmeyen yanıt)"},
+	{"dv.html", "dosya yerine HTML döndü — uç bir giriş sayfasının arkasında olabilir"},
+	{"dv.searchHttp", "kod arama http ‹n›: ‹x›"},
+	{"dv.searchParse", "kod arama yanıtı çözümlenemedi: ‹x›"},
+	{"dv.body", "yanıt gövdesi okunamadı: ‹x›"},
+	{"dv.refs", "refs yanıtı çözümlenemedi: ‹x›"},
+	// ── Türkçeye özgü harf taşımayan istek hataları ──
+	{"req.param", "‹cls› parametresi zorunlu"},
+	{"req.destination", "system ve destination parametreleri zorunlu"},
+	{"req.unixNs", "‹cls› zorunlu (unix ns)"},
+	{"req.mlSignal", "signal (log|trace|metric) ve service zorunlu"},
+	{"req.stdRef", "ref=<problem|exception|anomaly|incident>:<id> zorunlu"},
+	{"req.mute", "muteNotifications zorunlu (true | false)"},
+	{"req.rolloutId", "cluster, workload, revision, startedAt (ms) zorunlu"},
+	{"req.rolloutV2", "cluster, namespace, kind, workload, incarnationAt (ms) ve generation zorunlu"},
+	{"req.identity", "kimlik gerekli"},
+	{"req.pod", "en az bir pod gerekli"},
+	{"req.version", "v=1 bekleniyor"},
+	{"req.date", "date=‹v› — YYYY-MM-DD bekleniyor"},
+	{"req.dateFuture", "date gelecekte olamaz"},
+	{"req.navPath", "path: JSON [{service,name}] bekleniyor: ‹d›"},
+	{"req.logPattern", "bilinmeyen log deseni"},
+	{"req.category", "bilinmeyen kategori ‹v›"},
+	{"req.source", "bilinmeyen kaynak ‹v› (vm | ch)"},
+	{"req.entityType", "desteklenmeyen entity tipi ‹v›"},
+	{"req.noConfig", "panel config nesnesi yok"},
+	{"req.vmOnlyQuery", "‹v› — MetricsQL sorgusu kaynak 'vm' ister"},
+	{"req.notInCatalog", "katalogda yok"},
+	{"req.settingsStore", "ayar deposu yok"},
+	{"req.oracleOff", "oracle servisi bu podda yok"},
+	{"req.need", "‹cls› zorunlu"},
+	// en geniş biçim, hep son: tanınan adım + ham hata
+	{"oc.stepErr", "‹wM›: ‹x›"},
 }
 
 var (
@@ -310,8 +414,13 @@ func serverTextCompile() {
 		at := 0
 		for _, l := range locs {
 			b.WriteString(regexp.QuoteMeta(d.T[at:l[0]]))
-			b.WriteString(`(.+?)`)
-			sh.names = append(sh.names, d.T[l[2]:l[3]])
+			name := d.T[l[2]:l[3]]
+			if name == "cls" {
+				b.WriteString(`([\w.$<>\[\]]+?)`)
+			} else {
+				b.WriteString(`(.+?)`)
+			}
+			sh.names = append(sh.names, name)
 			at = l[1]
 		}
 		b.WriteString(regexp.QuoteMeta(d.T[at:]) + `$`)
@@ -388,6 +497,12 @@ next:
 					continue next
 				}
 				v = in
+			} else if n == "x" {
+				if in := serverTextOne(g[i+1]); in != nil {
+					n, v = "xM", in
+				} else if !serverTextRawOK(g[i+1]) {
+					continue next
+				}
 			} else if serverTextSpansSentences(n, g[i+1]) {
 				continue next
 			}
@@ -410,6 +525,25 @@ func serverTextSpansSentences(name, v string) bool {
 		}
 	}
 	return false
+}
+
+// serverTextTRChars — Türkçeye özgü harfler.
+const serverTextTRChars = "çğışöüÇĞİŞÖÜ"
+
+// serverTextRawOK — ‹x› ham kalabilir mi: Türkçe metin taşımıyor ve ardındaki
+// ayrı cümleyi yutmamış (ayraçtan sonraki parçalardan hiçbiri tabloda değil).
+func serverTextRawOK(v string) bool {
+	if strings.ContainsAny(v, serverTextTRChars) {
+		return false
+	}
+	for _, sep := range []string{"; ", " · "} {
+		for i, part := range strings.Split(v, sep) {
+			if i > 0 && serverTextOne(part) != nil {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // serverTextMsgs — dizi notlar için: msgs[i] ↔ texts[i] (nil = tanınmadı).

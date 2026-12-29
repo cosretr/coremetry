@@ -4,15 +4,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/devops"
+	"github.com/cilcenk/coremetry/internal/logql"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
@@ -42,7 +48,7 @@ func TestServerTextDefsMatchSource(t *testing.T) {
 	// Parçaları çalışma anında birleşen cümleler; üreticileriyle TestServerTextMsg'de.
 	dyn := map[string]bool{
 		"err.metricSource": true, "red.missing": true, "red.missingTried": true,
-		"tl.looseSpan": true, "tl.loose": true, "tl.foundSpan": true,
+		"oc.colManyMore": true, "tl.looseSpan": true, "tl.loose": true, "tl.foundSpan": true,
 		"red.status5xx": true, "red.statusSpan": true, "red.statusGrpc": true, "red.statusAbsent": true, "red.statusFail": true,
 	}
 	seen := map[string]bool{}
@@ -56,7 +62,7 @@ func TestServerTextDefsMatchSource(t *testing.T) {
 		}
 		for _, piece := range serverTextPH.Split(d.T, -1) {
 			// "%s Aile: …" gibi birleşimlerde uçlardaki tırnak ve nokta ayrı literaldir.
-			piece = strings.Trim(piece, " .'()\"")
+			piece = strings.Trim(piece, " .,'()\"")
 			if len(piece) >= 4 && !strings.Contains(src, piece) {
 				t.Errorf("%s: kaynakta yok: %q", d.K, piece)
 			}
@@ -68,8 +74,8 @@ func msgKeys(m *chstore.StdMsg) string {
 	if m == nil {
 		return "-"
 	}
-	if x, ok := m.A["xM"].(*chstore.StdMsg); ok {
-		return msgKeys(x) + "," + msgKeys(m.A["yM"].(*chstore.StdMsg))
+	if y, ok := m.A["yM"].(*chstore.StdMsg); ok { // join.*
+		return msgKeys(m.A["xM"].(*chstore.StdMsg)) + "," + msgKeys(y)
 	}
 	return m.K
 }
@@ -176,5 +182,150 @@ func TestEnvScopeReasonMsg(t *testing.T) {
 	raw, _ = json.Marshal(httpEnvScope{Label: "env"})
 	if strings.Contains(string(raw), "reason") {
 		t.Errorf("boş gerekçede alan olmamalı: %s", raw)
+	}
+}
+
+// serverTextSample — dize ifadesinden örnek cümle: literal aynen, tanınmayan
+// parça "x". Bilinen yardımcılar kendi cümlesiyle.
+func serverTextSample(e ast.Expr) string {
+	switch v := e.(type) {
+	case *ast.BasicLit:
+		if s, err := strconv.Unquote(v.Value); err == nil {
+			return s
+		}
+	case *ast.ParenExpr:
+		return serverTextSample(v.X)
+	case *ast.BinaryExpr:
+		return serverTextSample(v.X) + serverTextSample(v.Y)
+	case *ast.CallExpr:
+		name := ""
+		switch f := v.Fun.(type) {
+		case *ast.Ident:
+			name = f.Name
+		case *ast.SelectorExpr:
+			name = f.Sel.Name
+		}
+		switch name {
+		case "tokDesc":
+			return "terim 'x'"
+		case "closeHint":
+			return "Sonuna ) ekleyin."
+		case "Sprintf":
+			return regexp.MustCompile(`%[+#]?[.\d]*[a-z]`).ReplaceAllString(serverTextSample(v.Args[0]), "x")
+		}
+	}
+	return "x"
+}
+
+// Üreticinin yazdığı HER cümle tabloda olmalı: yeni bir ayrıştırıcı ya da
+// operasyon kartı metni tabloya eklenmezse burası kırılır (harf taramasına
+// bağlı değil — "'TO' bekleniyordu" gibi ASCII cümleler de yakalanır).
+func TestServerTextCoversProducers(t *testing.T) {
+	var files []string
+	for _, g := range []string{"../logql/*.go", "../devops/operation_card.go", "../devops/method_usages.go"} {
+		m, err := filepath.Glob(g)
+		if err != nil || len(m) == 0 {
+			t.Fatalf("%s: %v %v", g, m, err)
+		}
+		files = append(files, m...)
+	}
+	n := 0
+	check := func(pos token.Position, e ast.Expr, suffix string) {
+		s := serverTextSample(e) + suffix
+		if strings.Trim(s, "x ") == "" || strings.HasPrefix(s, "x: ") { // yalnız değişken: cümle başka yerde üretiliyor
+			return
+		}
+		n++
+		if serverTextMsg(s) == nil {
+			t.Errorf("%s: tabloda yok: %q", pos, s)
+		}
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		fset := token.NewFileSet()
+		af, err := parser.ParseFile(fset, f, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(af, func(nd ast.Node) bool {
+			switch v := nd.(type) {
+			case *ast.KeyValueExpr:
+				if k, ok := v.Key.(*ast.Ident); ok && (k.Name == "Msg" || k.Name == "Reason") {
+					check(fset.Position(v.Pos()), v.Value, "")
+				}
+			case *ast.AssignStmt:
+				for i, l := range v.Lhs {
+					if sel, ok := l.(*ast.SelectorExpr); ok && sel.Sel.Name == "Reason" && i < len(v.Rhs) {
+						check(fset.Position(v.Pos()), v.Rhs[i], "")
+					}
+				}
+			case *ast.CallExpr:
+				if id, ok := v.Fun.(*ast.Ident); ok && len(v.Args) > 0 {
+					switch id.Name {
+					case "addNote":
+						check(fset.Position(v.Pos()), v.Args[0], "")
+					case "errNote":
+						check(fset.Position(v.Pos()), v.Args[0], ": http 500")
+						check(fset.Position(v.Pos()), v.Args[0], ": kart istek tavanı doldu (≤4 arama, ≤8 dosya)")
+					}
+				}
+			}
+			return true
+		})
+	}
+	if n < 40 {
+		t.Fatalf("yalnız %d cümle bulundu — tarama üreticileri görmüyor", n)
+	}
+}
+
+// Gerçek hatalı sorgular: iki yol da (ayrıştırıcı, dostça Lint) anahtar verir.
+func TestLogqlErrorsHaveKeys(t *testing.T) {
+	for _, q := range []string{"a:[1 5]", "a:[1 TO 5", "a:[TO 5]", "a:>", "a]", "(a", "(a b:[1 TO 2]", ")", "a OR", "AND", "a:(b:c)", "*", "\"x", "a:)", "x >=", "TO", "}", "NOT", "_exists_:(", ">", "()", "a AND OR b", "a:("} {
+		errs := []string{}
+		if _, err := logql.Parse(q); err != nil {
+			errs = append(errs, err.Error())
+		}
+		if pe := logql.Check(q); pe != nil {
+			errs = append(errs, pe.Error(), pe.Msg)
+		}
+		if len(errs) == 0 {
+			t.Errorf("%q hata vermedi", q)
+		}
+		for _, e := range errs {
+			if serverTextMsg(e) == nil {
+				t.Errorf("%q: anahtarsız: %q", q, e)
+			}
+		}
+	}
+}
+
+func TestOperationCardMsgs(t *testing.T) {
+	dead := devops.ResolveRepo("payments-api", "", devops.ResolveConfig{})
+	for _, c := range []struct{ text, want string }{
+		{"depo adı sunucudan düzeltildi: Pay → pay · giriş metodu bulunamadı", "oc.repoFixed,oc.noEntry"},
+		{"RPC araması başarısız: http 401 — check the PAT and its scopes (Code: Read); giriş metodu bulunamadı", "oc.stepErr,oc.noEntry"},
+		{"rota araması başarısız: kod arama http 500: boom", "oc.stepErr"},
+		{"OrderDto araması başarısız: kart istek tavanı doldu (≤4 arama, ≤8 dosya)", "oc.cap"},
+		{"çalışan sürüm 1.4 okunamadı (ref sorgusu başarısız: http 500), main dalından okundu", "oc.revFail"},
+		{"DevOps 15s içinde yanıt vermedi — kodsuz analiz", "oc.deadline"},
+		{`depo "pay" bulunamadı (sunucudaki en yakın adlar: pay-api, pay-web)`, "dv.near"},
+		{"proje adı çözülemedi: Ayarlar → Kod entegrasyonu'nda Project boş, " + dead.Project.Reason + " — Project'i doldurun, katalogdaki depo pinini proje bileşeniyle yazın (SHOP/depo ya da tam URL) ya da servis önekini Ayarlar → Kod entegrasyonu'na ekleyin, koleksiyonun depo listesinde 'pay' adlı depo yok", "oc.deadCol"},
+		{"koleksiyonda 'pay' adlı depo birden çok projede var (A, B ve 2 proje daha); hangisi olduğu seçilmedi, katalog pinini proje bileşeniyle yazın", "oc.colManyMore"},
+		{"rota araması başarısız: tanınmayan Türkçe açıklama", "-"},
+	} {
+		if got := msgKeys(serverTextMsg(c.text)); got != c.want {
+			t.Errorf("%s, beklenen %s (%q)", got, c.want, c.text)
+		}
+	}
+	if m := serverTextMsg("rota araması başarısız: kod arama http 500: boom"); m == nil || msgKeys(m.A["xM"].(*chstore.StdMsg)) != "dv.searchHttp" {
+		t.Errorf("iç hata çevrilmedi: %+v", m)
+	}
+	raw, _ := json.Marshal(opCardUsagesDTO{MethodUsages: devops.MethodUsages{Method: "approve", Reason: "r"}, ReasonMsg: chstore.NewStdMsg("oc.noUsage")})
+	for _, w := range []string{`"method":"approve"`, `"reason":"r"`, `"reasonMsg":{"k":"oc.noUsage"}`} {
+		if !strings.Contains(string(raw), w) {
+			t.Errorf("%s yok: %s", w, raw)
+		}
 	}
 }

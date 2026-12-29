@@ -162,8 +162,6 @@ func (s *Server) getServiceGitOps(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// serviceGitOpsClusters — Remote Cluster kayıtlarından span değeri → id,
-// id → ad, normalleşmiş API server URL → id.
 // attachTextMsgs — not ve hub hatalarının metin anahtarları (server_text.go).
 func (r *serviceGitOpsResponse) attachTextMsgs() {
 	r.Rollouts.NoteMsg, r.Argo.NoteMsg = serverTextMsg(r.Rollouts.Note), serverTextMsg(r.Argo.Note)
@@ -172,6 +170,8 @@ func (r *serviceGitOpsResponse) attachTextMsgs() {
 	}
 }
 
+// serviceGitOpsClusters — Remote Cluster kayıtlarından span değeri → id,
+// id → ad, normalleşmiş API server URL → id.
 type serviceGitOpsClusters struct {
 	bySpan   map[string]string
 	names    map[string]string

@@ -6,11 +6,29 @@ import type { StdMsg } from './types';
 import { currentLang, type Lang } from './i18n';
 import { prioReasonTitle, stdMsgText } from './problemStandardView';
 
+/**
+ * Metin Türkçe mi? Türkçeye özgü harf YETMEZ: "q zorunlu", "katalogda yok",
+ * "'TO' bekleniyordu" onları taşımaz. Bu yüzden sunucu cümlelerinde geçen ASCII
+ * sözcükler de aranır. İngilizce metinde ya da tanımlayıcı içinde (nokta, tire,
+ * alt çizgi komşuluğu) sayılmaz. Tablodaki her cümleyi tanıdığı
+ * serverText.lang.test.tsx'te sınanır; yeni bir kaçakta sözcüğü buraya ekle.
+ */
+const TR_LETTER = /[çğışöüÇĞİŞÖÜ]/;
+const TR_WORD = new RegExp('(?:^|[^\\w.\\-/])(?:' + [
+  'beklen\\w+', 'bilin\\w+', 'desteklenm\\w+', 'zorunlu', 'gerekli', 'parametre\\w+', 'yok', 'geldi', 'olamaz', 'olabilir',
+  'gelecekte', 'sorgu\\w*', 'katalogda', 'deposu', 'terim\\w*', 'alan', 'kimlik', 'karakter', 'kesildi', 'uzak', 'eksik', 'hata\\w*',
+  'girin', 'silin', 'ekleyin', 'deneyin', 'doldu', 'yeniden', 'tekrar', 'sadece', 'seri(?:si)?', 'veri(?:si)?', 'kod', 'ailesinde',
+  'ya da', 'en (?:az|fazla)',
+].join('|') + ')(?![\\w\\-/])', 'i');
+export function looksTurkish(text: string): boolean {
+  return TR_LETTER.test(text) || TR_WORD.test(text);
+}
+
 /** Düz metin; metin yoksa undefined (çağıranın `|| yedek` zinciri aynen çalışır). */
 export function serverText(text: string | undefined | null, msg: StdMsg | undefined | null, lang: Lang = currentLang()): string | undefined {
   if (!text) return undefined;
   // Dış sistemden gelen İngilizce hata (ör. Argo CD) "(TR)" işareti almaz.
-  if (!msg && !/[çğışöüÇĞİŞÖÜ]/.test(text)) return text;
+  if (!msg && !looksTurkish(text)) return text;
   return prioReasonTitle(text, msg, lang);
 }
 
