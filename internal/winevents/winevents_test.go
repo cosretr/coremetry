@@ -162,3 +162,16 @@ func TestAgentSendsTheSame(t *testing.T) {
 		t.Error("chstore'un ön süzgeci bu yazımı arar (server_events.go)")
 	}
 }
+
+// Sığmayan süreç kimliği başka bir sürece dönüşmez.
+func TestNum(t *testing.T) {
+	for _, c := range []struct {
+		s    string
+		base int
+		want int
+	}{{"6700", 10, 6700}, {"0x1A2C", 16, 6700}, {"-1", 10, 0}, {"4294974000", 10, 0}, {"", 10, 0}} {
+		if got := num(c.s, c.base); got != c.want {
+			t.Errorf("num(%q, %d) = %d, beklenen %d", c.s, c.base, got, c.want)
+		}
+	}
+}

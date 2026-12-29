@@ -320,7 +320,7 @@ func num(s string, base int) int {
 	if base == 16 {
 		s = strings.TrimPrefix(strings.ToLower(s), "0x")
 	}
-	n, err := strconv.ParseInt(s, base, 64)
+	n, err := strconv.ParseInt(s, base, 32) // sığmayan sayı kimlik değildir
 	if err != nil || n < 0 {
 		return 0
 	}
