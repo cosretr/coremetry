@@ -55,6 +55,7 @@ import { copyToClipboard } from '@/lib/clipboard';
 import { QueryErrorInline } from '@/components/QueryError';
 import { serviceHref, eventLifespanWindow } from '@/lib/serviceHref';
 import { hostServiceProblem } from './hostServiceProblem';
+import { problemDescription } from '@/lib/metricRuleProblem';
 import { lagProblemLinks } from './lagLinks'; // v0.10.2475 — consumer lag "Ne yapılabilir"
 import { logsHref } from '@/lib/logsUrl';
 import { tracesPivotHref } from '@/lib/pivotHref';
@@ -1653,7 +1654,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                     margin: 0, fontSize: 11.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
                     color: 'var(--text2)', background: 'var(--bg2)',
                     borderRadius: 'var(--radius-sm)', padding: '8px 10px',
-                  }}>{problem.description}</pre>
+                  }}>{problemDescription(problem, lang)}</pre>
                 </Sect>
               )}
           </div>

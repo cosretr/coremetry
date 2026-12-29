@@ -155,6 +155,11 @@ describe('NoisyRulesPanel — toplu uygulama kuralı eksiltmez', () => {
     await applyAll(RULES[0], NOISY);
     expect(h.mutate).toHaveBeenCalledWith({ id: 'r1', patch: { ...RULES[0], forSec: 300 } });
   });
+  it('metrik kuralı: hedef korunur, minSamples 0 kalır (sunucu kabul etmez)', async () => {
+    const vm: AlertRule = { ...RULES[0], service: '', metric: 'vm_metric', target: { kind: 'vm_metric', metricName: 'queue_depth', aggregation: 'avg' } };
+    await applyAll(vm, { ...NOISY, suggestedMinSamples: 20 });
+    expect(h.mutate).toHaveBeenCalledWith({ id: 'r1', patch: { ...vm, forSec: 300, minSamples: 0 } });
+  });
 });
 
 // v0.10.1069 — yerleşik kurallar varsayılan kapalı. 24 saatlik rapor (5 dk

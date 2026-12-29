@@ -72,6 +72,8 @@ func (e *Evaluator) evaluateTargetRule(ctx context.Context, r chstore.AlertRule,
 		e.evaluateKafkaTargetRule(ctx, r, openSnap)
 	case chstore.RuleTargetHTTPRoute: // v0.10.705
 		e.evaluateHTTPRouteTargetRule(ctx, r, openSnap)
+	case chstore.RuleTargetVMMetric:
+		// vm_rule.go: bütün kurallar birlikte, tavanlarla (startVMRules / finishVMRules).
 	}
 }
 

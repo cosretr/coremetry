@@ -769,8 +769,8 @@ export const api = {
     get<import('./types').MetricsCapabilities>(withMetricSource('/api/metrics/capabilities', src)),
   // v0.10.1840 — metrik keşif uçları (sunucu tavanlı + önbellekli; CH'de
   // {supported:false}). top-queries admin/editor (sunucu 403).
-  metricsDiscoverLabels: (p: { match?: string; q?: string; limit?: number; since?: string; cluster?: string }, signal?: AbortSignal) =>
-    get<import('./types').MetricsDiscoverLabels>(withMetricSource(`/api/metrics/discover/labels?${qs(p)}`), signal),
+  metricsDiscoverLabels: ({ src, ...p }: { match?: string; q?: string; limit?: number; since?: string; cluster?: string; src?: import('./metricSource').MetricSourceParam }, signal?: AbortSignal) =>
+    get<import('./types').MetricsDiscoverLabels>(withMetricSource(`/api/metrics/discover/labels?${qs(p)}`, src), signal),
   // v0.10.2467 — `src`: isteği o depoya sabitler (Service → Messaging Topic seçicisi VM).
   metricsDiscoverLabelValues: ({ src, ...p }: { label: string; match?: string; q?: string; limit?: number; since?: string; cluster?: string; src?: import('./metricSource').MetricSourceParam }, signal?: AbortSignal) =>
     get<import('./types').MetricsDiscoverLabelValues>(withMetricSource(`/api/metrics/discover/label-values?${qs(p)}`, src), signal),
@@ -4268,6 +4268,15 @@ export const api = {
       source?: import('./types').AlertSourceInfo;
     }>(`/api/alert-rules/baseline?${qs.toString()}`);
   },
+  // vm_metric kuralı: taslağın son 24 saatlik simülasyonu (yazmaz) + son değerlendirme durumu.
+  alertMetricPreview: (rule: Partial<AlertRule>, signal?: AbortSignal) =>
+    request<import('./types').MetricRulePreview>('/api/alert-rules/metric-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rule),
+      signal,
+    }),
+  alertMetricStatus: () => get<import('./types').MetricRuleStatuses>('/api/alert-rules/metric-status'),
   createAlertRule: (rule: Partial<AlertRule>) =>
     request<AlertRule>('/api/alert-rules', {
       method: 'POST',

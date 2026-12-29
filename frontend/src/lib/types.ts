@@ -6542,7 +6542,9 @@ export interface RuleTarget {
   // bağlı daraltma); değer VM'den. db_statement: stmtHash zorunlu.
   // v0.10.705 — http_route: bir servisin tek http.route'u (service + route);
   // ölçü spanmetrics_1m, metrik http_route_* ailesi.
-  kind: 'db_statement' | 'kafka_client' | 'http_route';
+  // vm_metric: VictoriaMetrics'teki herhangi bir metrik (metricName …; servis
+  // süzgeçle verilir, kuralın service alanı boş).
+  kind: 'db_statement' | 'kafka_client' | 'http_route' | 'vm_metric';
   dbSystem?: string;
   dbName?: string;
   stmtHash?: string;
@@ -6551,6 +6553,60 @@ export interface RuleTarget {
   topic?: string;
   clientId?: string;
   route?: string;
+  metricName?: string;
+  aggregation?: MetricRuleAgg;
+  metricFilters?: RuleMetricFilter[];
+  groupBy?: string[];
+  /** Veri gelmeyince açık Problem: 'keep' (boşsa da bu) açık kalır, 'resolve' kapanır. */
+  noData?: 'keep' | 'resolve';
+}
+export type MetricRuleAgg = 'avg' | 'sum' | 'max' | 'min' | 'rate';
+export interface RuleMetricFilter {
+  key: string;
+  op: '=' | '!=';
+  value: string;
+}
+// POST /api/alert-rules/metric-preview — kural son 24 saatte kaç kez açılırdı.
+export interface MetricRulePreviewSeries {
+  group: { key: string; value: string }[];
+  service: string;
+  opened: number;
+  openNow: boolean;
+  openSec: number;
+  min: number;
+  max: number;
+  last: number;
+  /** [unix saniye, değer]; yalnız ilk 5 grupta. */
+  points?: [number, number][];
+}
+export interface MetricRulePreview {
+  code: string; // ok | no_data | too_many_series | too_many_series_day | vm_not_configured
+  message?: string;
+  warnings: string[]; // counter_needs_rate | rate_on_gauge
+  query: string;
+  from: number;
+  to: number;
+  stepSec: number;
+  opened: number;
+  openNow: number;
+  maxOpen: number;
+  /** Aynı anda en çok grup (kuralın tavanı). */
+  seriesLimit: number;
+  /** 24 saatte görülen en çok grup (önizlemenin tavanı). */
+  dayLimit: number;
+  series: MetricRulePreviewSeries[];
+}
+// GET /api/alert-rules/metric-status — son değerlendirmenin durumu (at 0 = yok).
+export interface MetricRuleStatus {
+  code: string;
+  message?: string;
+  series: number;
+  breached: number;
+  open: number;
+}
+export interface MetricRuleStatuses {
+  at: number;
+  rules: Record<string, MetricRuleStatus>;
 }
 // /api/db/statements/search satırı (SQL arama seçici).
 export interface StatementSearchRow {

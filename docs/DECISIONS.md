@@ -19547,3 +19547,28 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - "Kodu aç" yalnız tıklanınca DevOps'a gider ve var olan depo / sürüm zincirini kullanır (`devops.ResolveCodeOrigin`). Eşit iki aday varsa
   dosya seçilmez, söylenir.
 - Kod metni gösterilmez: v0.9.1254 kuralı yalnız CoSRE cevabının andığı satırlar için kalktı (2026-12-17). Burada göstermek operatör kararı bekler.
+## 2026-12-29 — Herhangi bir metriğe alarm, dilim 1: arka uç
+- VictoriaMetrics'teki her metriğe sabit eşikli kural kurulabilir. Tanım `alert_rules.target_json` içinde yeni tür `vm_metric`; şema ve
+  eski kurallar değişmedi. Varsayılan kural yok. Serbest PromQL yok: ad, `=` / `!=` süzgeç, avg / sum / max / min / rate, en çok 2 gruplama etiketi.
+- Ad birebir eşleşir. Grafik OTel adının bütün olası yazımlarını dener; alarmda bu iki ayrı metriği tek değerde toplardı.
+- Kural + grup başına tek Problem. Grup `Problem.ID` içindedir (`vmrule:<kural>:<tanım>:<grup>:<açılış>`); metrik, süzgeç, toplama ya da
+  gruplama değişince eski tanımın açık Problem'i kapanır.
+- `Problem.service`: serinin `service.name` etiketi, yoksa `service.name = x` süzgeci, o da yoksa boş (log ve watcher kurallarının sözleşmesi).
+  `Problem.metric` = `vm:<ad>`: Coremetry'nin kendi metrik adlarıyla karışıp birim ya da aile almasın.
+- Veri yoksa Problem açılmaz, açık olan kalır (`keep`); `resolve` seçilirse kapanır. İki durumda da for sayacı sıfırlanır.
+- Tavanlar: tikte 100 kural, kuralda 50 grup, sorguda 5 sn, toplam 20 sn. Aşan kural eksik veriyle değerlendirilmez, açık Problem'leri kalır;
+  durumu `GET /api/alert-rules/metric-status` ve log söyler. Atlanan kural sonraki tikte sıranın başındadır.
+- Birikimli metrikte rate dışındaki toplama uyarıdır, ret değil: ad eki (`_count`) kesin kanıt değildir.
+- Önizleme (`POST /api/alert-rules/metric-preview`) değerlendiricinin sorgusunu ve `StepVMRule`'u kullanır. Tavanı ayrıdır: 24 saatte 200 grup;
+  kuralın 50 grup tavanı aynı andaki gruplaradır.
+- Ölçümü olmayan Problem yaşla şiddet kazanmaz, yeniden bildirilmez. İhlali ölçülen Problem öteki kurallar gibi yükselir ve bildirilir.
+- `keep` (2026-12-30 güncellemesi): kuralın öteki grupları ölçülürken kaybolan grubun (yenilenen pod) Problem'i 1 saat sonra kapanır,
+  nedeni açıklamada yazar. Süre sabittir, ayarı yok. Kuralın tamamı verisizse ya da VM okunamıyorsa Problem süresiz açık kalır.
+  Süre kaybın ilk ölçüldüğü tikte başlar; kural tamamen verisiz kalırsa ya da 3 tikten uzun ölçülemezse baştan başlar. Kural durumuyla birlikte
+  Redis'te taşınır (lider değişimi, yeniden başlatma); kayıt yoksa ya da Problem satırı arada ölçüm geldiğini gösteriyorsa baştan başlar:
+  kapanış gecikebilir, erkene gelmez. Önizleme aynı kararı verir.
+  Cevapta olan ama değeri sonlu olmayan (±Inf, NaN) grup ölçülmüş sayılmaz, kayıp da sayılmaz: Problem'i açık kalır, süre işlemez.
+  Bilinen sınır: kaybolan grup sayısına bakılmaz. En az bir grup ölçüldükçe kaybolanların hepsi kapanır; cluster + pod gruplu kuralda bir
+  cluster'ın metrik akışı 1 saatten uzun kesilir, öteki ölçülürse kesilen cluster'ın bütün Problem'leri aynı nedenle kapanır.
+- İki ölçüm arası 3 tiki aşarsa for sayacı yeniden başlar (okuma hatası, tavan, kapalı kural). Tek tiklik zaman aşımı sayacı bozmaz.
+- Süre kıyasında 15 sn pay var (kısa sürede yarısı): tik anı oynadığı için süreye tam eşit ihlal bir tik gecikmesin.
