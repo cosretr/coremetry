@@ -60,7 +60,7 @@ export function OracleOperationChip({ spans, headerCodes, pageRange, oracleRows 
             <IdentityChip key={o.code} label={t('ui.g.operation2', lang)} value={o.operation} title={title} data-op-source="dictionary"
               to={functionCodeTracesHref({ window: pageRange, attrKey: o.key, codes: [o.code] })}
               valueLabel={`${o.operation} — ${title}`}
-              hint={dictionaryOperationHint(o)} hintTone="warn" hintTitle={title}
+              hint={dictionaryOperationHint(o, lang)} hintTone="warn" hintTitle={title}
               copyTitle={t('ui.t.copyOperationName', lang)} />
           );
         })}

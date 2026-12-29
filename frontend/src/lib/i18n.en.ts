@@ -10380,6 +10380,8 @@ export const EN: Record<string, string> = {
   'ui.g.copyFunctionCode': "Copy function code",
   'ui.g.copyChannelCode': "Copy channel code",
   'ui.g.operation2': "OPERATION",
+  'ui.g.estimateCandidates': "estimate · {n} candidates",
+  'ui.g.estimateOneCandidate': "estimate · {n} candidate",
   'ui.g.sourceAllReplicas': "source: all replicas",
   'ui.g.theDistributedReadReturned0': "The Distributed read returned 0 spans for this trace; the spans were collected from all replicas with clusterAllReplicas. The ClickHouse replicas do not hold the same data — Admin → ClickHouse → Replica consistency.",
   'ui.g.selectionCleared': "Selection cleared",

@@ -233,6 +233,6 @@ export function exactOperationTitle(p: Exclude<TraceOperationPick, { source: 'di
 /** Sözlük adayının ipucu hücresi — tahmin olduğu ve kaç aday olduğu yazının içinde.
  *  v0.10.1514: uzun "Operasyon (fonksiyon kodundan, N aday):" etiketinin yerine
  *  kimlik çipinin amber hücresi; kaynağın uzun hâli oracleOperationTitle ipucunda. */
-export function dictionaryOperationHint(o: TraceOracleOperation): string {
-  return `tahmin · ${o.total} aday`;
+export function dictionaryOperationHint(o: TraceOracleOperation, lang: Lang): string {
+  return tf(o.total === 1 ? 'ui.g.estimateOneCandidate' : 'ui.g.estimateCandidates', lang, { n: o.total });
 }
