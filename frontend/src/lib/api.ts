@@ -4468,14 +4468,22 @@ export const api = {
   listMaintenanceWindows: (includeDisabled = false) =>
     get<MaintenanceWindow[] | null>(
       `/api/maintenance-windows${includeDisabled ? '?all=1' : ''}`),
+  // Tekrarlayan pencerede startAt/endAt GÖNDERİLMEZ (sunucu kuraldan hesaplar; birlikte 400).
   createMaintenanceWindow: (body: {
-    service: string; severity?: string;
-    startAt: number; endAt: number; reason?: string;
-  }) =>
+    service: string; severity?: string; reason?: string;
+  } & ({ startAt: number; endAt: number } | { recurrence: MaintenanceRecurrence })) =>
     request<MaintenanceWindow>('/api/maintenance-windows', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+    }),
+  // Yalnız hesap, yazmaz: süren + sonraki açılışlar, en çok üç.
+  previewMaintenanceWindow: (recurrence: MaintenanceRecurrence, signal?: AbortSignal) =>
+    request<{ occurrences: MaintenanceOccurrence[] }>('/api/maintenance-windows/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recurrence }),
+      signal,
     }),
   deleteMaintenanceWindow: (id: string) =>
     request<void>(`/api/maintenance-windows/${id}`, { method: 'DELETE' }),
@@ -4958,6 +4966,25 @@ export interface ClusterMember {
   leaderLocks?: string[]; // only present when this pod holds active locks
 }
 
+/** Tekrar kuralı. to <= from: bitiş ertesi gün; eşitse tam gün. */
+export interface MaintenanceRecurrence {
+  freq: 'daily' | 'weekly' | 'monthly';
+  days?: number[];         // weekly: 1 Pazartesi … 7 Pazar
+  day?: number | 'last';   // monthly: 1-31 ya da son gün
+  from: string;            // HH:MM, tz diliminde
+  to: string;
+  tz: string;              // IANA adı
+  since: string;           // YYYY-MM-DD
+  until?: string;          // YYYY-MM-DD, dahil; yoksa süresiz
+}
+
+export interface MaintenanceOccurrence {
+  startAt: number;         // unix ns
+  endAt: number;
+  startLocal: string;      // RFC3339, kuralın diliminde
+  endLocal: string;
+}
+
 export interface MaintenanceWindow {
   id: string;
   service: string;         // '*', exact name, or 'name*' prefix
@@ -4968,6 +4995,11 @@ export interface MaintenanceWindow {
   createdBy: string;
   createdAt: number;
   disabled: boolean;
+  active: boolean;         // sunucu hesaplar
+  nextStart: number;       // unix ns — süren ya da sonraki açılış; 0 = kalmadı
+  nextEnd: number;
+  recurrence?: MaintenanceRecurrence;
+  recurrenceError?: string; // saklı kural okunamadı: pencere susturmaz
 }
 
 export interface AuthUser {
