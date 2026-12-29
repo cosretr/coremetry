@@ -203,6 +203,20 @@ Planın kendi bağlayıcı kuralıyla çeliştiği ya da sustuğu yerler.
   5 dakikalık turlar sürer.
 - **Sınır:** `rapidFailProtectionMaxCrashes` değeri 5'ten küçük olan havuz ve bir saniyeden sık çöken uygulama. Çökmeden hata dönen ya da
   yavaşlayan uygulama görülmez.
+- **Hızlı yol (2026-12-30, `rescue.go`):** CI'da geri alma 11 koşunun hepsinde 4. çökmeden sonra yetişti, bir koşuda 5. süreç de
+  değişkenlerle açıldı. O koşunun günlüğü: 3. çökme 20:45:01, dosyanın yazılması 20:45:04–05 (20:45:20'deki satır, yazımdan sonra IIS'in
+  okuması için beklenen 15 saniyenin sonudur), 4. çökme 20:45:05. Yani 3–5 saniye yazımdan önceki işlere gitti: süren turun bitmesi,
+  süreç dökümü, iki `wevtutil`, `appcmd` ön kontrolü. Bunların payı günlükten ayrılamıyor.
+  - Üçüncü çökmeyi abonelik kendisi sayar (kural aynı: `tripped`), süren turu keser ve yalnız çöken havuzun değişkenlerini siler. Okunan:
+    `agent.yaml`, ajanın kaydı, sunucu bilgisi, `applicationHost.config`. Kilit, "dosya değiştiyse baştan" ve IIS reddederse eskisini geri
+    koyma aynı. `appcmd` kontrolü, çöken modülün adı ve 15 saniyelik doğrulama yazımdan sonradır; doğrulamayı ardından gelen tur yapar.
+  - Hızlı yolun yapamadığını tur yapar: `disallowRotationOnConfigChange="false"` olan havuz, okunamayan `agent.yaml`, meşgul dosya. Bir
+    yazım için bir kez denenir.
+  - Geri alma yazımı bozulursa (IIS reddeder ya da son anda başkası yazar) çökme kararı kayıtta kalır; eskiden sayım sıfırdan başlıyordu.
+  - Aynı yazımda açılan iki havuzdan biri geri alınınca, o yazım henüz doğrulanmamış olsa da ötekinin çökme sayımı sürer (kayıtta
+    `counting`). Sayım yalnız havuzun kendisi yazılınca ya da Windows, IIS'in yazımı okumadığını bildirince baştan başlar.
+  - Sınır: konsol komutu (`pools select`) kilidi 15 saniyeyi aşkın tutabilir; hızlı yol başka süreci kesmez, bekler.
+  - `agent.log`: `variables taken out … after the last crash (noticed, lock, read, written)`; test aynı satırı `RESULT` olarak yazar.
 - **Birleşme testi** (`integration_iis_join_windows_test.go`): dışarıdan `traceparent` ile gelen istek 64 bit havuza girer; oradan
   HttpWebRequest ve WCF ile 32 bit havuza, HttpClient ile sunucu dışındaki servise gider. Bütün span'ler tek trace'te ve kopuksuz olmalı.
   Çağıran "kaydetme" (`00`) derse kimlik yine taşınır ama span oluşmaz: örnekleyici varsayılanı böyledir.
