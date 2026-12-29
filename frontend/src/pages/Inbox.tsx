@@ -1088,7 +1088,6 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
         )}
         resultInfo={(
           <>
-            {showingStale && <span className="badge b-warn">{tl('inbox.stale', lang)}</span>}
             {/* v0.9.487 — "bakmadığın türlerde" + "öncelik filtresi dışında"
                 şeritleri operatör kararıyla kaldırıldı; sayılar facet
                 chip'lerinde yaşıyor. */}
@@ -1111,6 +1110,8 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 {tf('inbox.capped', lang, { total: capped.total, shown: capped.shown, sort: capSortLabel(srvSort.id, srvSort.dir, lang) })}
               </span>
             )}
+            {/* Sonda ve gecikmeli: hızlı yanıtta sayım cümlesi yana kaymaz, rozet yanıp sönmez. */}
+            {showingStale && <span className="badge b-warn wait-late">{tl('inbox.stale', lang)}</span>}
           </>
         )}
         // Liste şablonu K24 (a), 2026-12-18 — seçim varken toplu çubuk tablo üstü şeridinin
@@ -1134,8 +1135,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
             multi-line exception message + team chips), which breaks the
             VirtualTable uniform-row assumption. content-visibility keeps the
             >100-row paint cheap while letting each row size to its content. */}
-        <div className="table-wrap"
-          style={{ opacity: showingStale ? 0.45 : 1, transition: 'opacity 120ms' }}
+        <div className="table-wrap soft-wait"
           aria-busy={showingStale}>
           <table {...dt.tableProps}>
             {/* leading={[34]} — the primitive owns the <colgroup>; a

@@ -246,7 +246,7 @@ export default function ExternalPage() {
         {page?.scopeIgnored && <HostStrip>{t('outb.scopeIgnored', lang)}</HostStrip>}
         {page?.groupIgnored && <HostStrip>{t('outb.grp.ignored', lang)}</HostStrip>}
         <div className="card">
-          <div className="table-wrap">
+          <div className="table-wrap soft-wait" aria-busy={listQ.isPlaceholderData}>
           <DataTable<ExternalRow>
             storageKey="external"
             columns={columns}

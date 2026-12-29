@@ -1833,7 +1833,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
             sayı etiketleri eskisi gibi yalnız satır varken. */}
         {/* v0.10.1336 — data-tour="traces-table": rehberli tur adım 4 (ilk satır, yedek: tablo). */}
         {view === 'list' && (
-          <div data-tour="traces-table" className={(refreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')}
+          <div data-tour="traces-table" className={'soft-wait trl-busy' + (filterPending ? ' trl-stale' : '')}
             aria-busy={refreshing || data === undefined}>
             {(refreshing || data === undefined) && <TracesBusyChip lang={lang} />}
             {/* Filtre çubuğu FAZ 3 (B) — sonuç UYGULANMIŞ süzgeçlere göre; bekleyen değişiklik bandı. */}
@@ -2013,7 +2013,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         {/* Aggregate view. v0.10.967 — tablo HER durumda; yükleniyor / hata /
             boş (anahtar önerisi düğmesiyle) tablonun içinde (aggState). */}
         {view === 'aggregate' && (
-          <div className={(aggRefreshing ? 'trl-busy is-busy' : 'trl-busy') + (filterPending ? ' trl-stale' : '')} aria-busy={aggRefreshing || agg === undefined}>
+          <div className={'soft-wait trl-busy' + (filterPending ? ' trl-stale' : '')} aria-busy={aggRefreshing || agg === undefined}>
           {(aggRefreshing || agg === undefined) && <TracesBusyChip lang={lang} />}
           {filterPending && <div className="trl-stale-band" role="status">{tl('tracesP.stale', lang)}</div>}
           <AggregateTable agg={agg ?? []} groupBy={groupBy} dt={aggDt} state={aggState}

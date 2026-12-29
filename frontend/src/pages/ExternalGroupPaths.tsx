@@ -128,7 +128,7 @@ export default function ExternalGroupPathsPage() {
                     <FocusHead path={path} onClear={() => setP({ path: '' })} />
                     <SectionHead id="ext-group-hosts" title={tf('outb.grp.pathHosts', lang, { n: focus ? count(focus.total, lang) : '…' })}
                       meta={focus && focus.total > focus.hosts.length ? tf('outb.capped', lang, { n: count(EXTERNAL_LIST_CAP, lang) }) : undefined} />
-                    <div className="table-wrap">
+                    <div className="table-wrap soft-wait" aria-busy={q.isPlaceholderData}>
                       <DataTable<ExternalGroupHost>
                         storageKey="external-group-path-hosts"
                         columns={cols}

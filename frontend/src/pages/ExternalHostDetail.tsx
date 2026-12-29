@@ -263,7 +263,7 @@ export default function ExternalHostDetailPage() {
 
         <div className="card ext-sec" data-testid="ext-callers">
           <SectionHead id="ext-callers" title={tf('extd.callers', lang, { n: callers.length })} />
-          <div className="table-wrap">
+          <div className="table-wrap soft-wait" aria-busy={q.isPlaceholderData}>
           <DataTable<ExternalCaller>
             storageKey="external-host-callers"
             columns={cols}

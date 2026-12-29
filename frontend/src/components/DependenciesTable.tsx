@@ -190,9 +190,11 @@ const NATURAL: Record<SortKey, 'asc' | 'desc'> = {
 export function DependenciesTable({
   rows, kind, range, compare, extraControls, openRowKey, onOpenRowChange,
   rowHref, state, pageSize, onPageRows, reorderable = false, renderHeadLabel, storageKey,
-  hideFilterStrip = false, receiverColumns = false, trendNote, head,
+  hideFilterStrip = false, receiverColumns = false, trendNote, head, busy = false,
 }: {
   rows: DepRow[];
+  /** Yeni sorgunun yanıtı yolda; satırlar önceki sorgudan (soft-wait). */
+  busy?: boolean;
   // 'db' → uses instance + filters by db.system; 'queue' → uses
   // destination + filters by messaging.system.
   kind: 'db' | 'queue';
@@ -704,7 +706,7 @@ export function DependenciesTable({
 
       {/* v0.10.943 (tablo standardı dilim 3) — sayı hücreleri `num` (arayüz
           fontu, S2); ikincil hücreler 11px yerine renkle (S3). */}
-      <div className="table-wrap">
+      <div className="table-wrap soft-wait" aria-busy={busy}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} leading={[24]} />
           <DataTableHead dt={dt} stickyLeftBase={24} renderLabel={renderHeadLabel} leading={<th className="sticky-left" style={{ width: 24, left: 0 }} aria-label={t('deps.expand', lang)}></th>} />

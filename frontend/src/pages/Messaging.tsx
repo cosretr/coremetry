@@ -349,6 +349,7 @@ export default function MessagingPage() {
           pageSize={50} onPageRows={onPageRows} /* v0.10.1974 — sayfalı (tavan 200 yerine 2000 satır) */
           kind="queue"
           range={range}
+          busy={q.isPlaceholderData}
           compare={compare}
           openRowKey={openRowKey}
           onOpenRowChange={setOpenRow}

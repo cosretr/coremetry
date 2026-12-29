@@ -2918,13 +2918,13 @@ canvas { max-width: 100%; }
 .empty.empty-compact .empty-action { margin-top: var(--sp-5); }
 
 /* Spinner */
-.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite, wait-in 150ms 200ms both; }
 /* `.spinner.sm` (v0.9.884) — Button's loading indicator. The 14px base
    is taller than an `sm` button's 11px line box, so reusing it made the
    button GROW mid-request (layout jump right when the operator is
    waiting). `currentColor` keeps it legible on solid primary/danger
    fills, where `--accent` on `--accent` would be invisible. */
-.spinner.sm { width: 10px; height: 10px; border-width: 1.5px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
+.spinner.sm { animation: spin .7s linear infinite; width: 10px; height: 10px; border-width: 1.5px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Logs filtered to a trace/span (banner above the table) */
@@ -3072,7 +3072,7 @@ tr.wf-evidence > td:first-child { border-left: 3px dashed var(--accent2); }
     var(--bg2) 100%
   );
   background-size: 200% 100%;
-  animation: skeleton-shimmer 1.4s linear infinite;
+  animation: skeleton-shimmer 1.4s linear infinite, wait-in 150ms 200ms both;
 }
 @keyframes skeleton-shimmer {
   0%   { background-position: 200% 0; }
@@ -4883,12 +4883,25 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .trl-require-l { color: var(--text2); font-weight: 600; }
 .trl-push { margin-left: auto; }
 .row.trl-flatten-row { align-items: center; justify-content: flex-end; margin-bottom: -4px; }
-.trl-busy > * { transition: opacity 120ms; }
-.trl-busy.is-busy > :not(.trl-loading-anchor) { opacity: 0.55; }
+/* Tek bekleme dili: eski veri yerinde kalır. aria-busy iken 200 ms sonra üstte 2px çizgi,
+   400 ms sonra içerik 0.8. Gecikme CSS'te: hızlı yanıtta hiçbir şey çizilmez. */
+.soft-wait { position: relative; }
+.soft-wait > *, [data-lp-slot="resultInfo"] { transition: opacity 150ms cubic-bezier(.2, 0, 0, 1); }
+.soft-wait[aria-busy="true"] > *,
+[data-lp-zone]:has(.soft-wait[aria-busy="true"]) [data-lp-slot="resultInfo"] { opacity: .8; transition-delay: 400ms; }
+.soft-wait[aria-busy="true"]::before {
+  content: ""; position: absolute; z-index: 4; top: 0; left: 0; right: 0; height: 2px; pointer-events: none;
+  background: linear-gradient(var(--focus), var(--focus)) no-repeat -50% 0 / 32% 100%;
+  animation: wait-in 150ms 200ms both, wait-run 1.15s 200ms cubic-bezier(.4, 0, .4, 1) infinite;
+}
+.wait-late { animation: wait-in 150ms 200ms both; }
+@keyframes wait-in { from { opacity: 0; } }
+@keyframes wait-run { to { background-position: 150% 0; } }
+@media (prefers-reduced-motion: reduce) { .soft-wait[aria-busy="true"]::before { background-size: 100% 100%; background-position: 0 0; animation: wait-in 150ms 200ms both; } }
 /* Sorgu sürerken gösterge (TracesBusyChip): sıfır yükseklikli yapışık çapa,
    çip tablonun üstünde ve kaydırılsa da görünür alanda; soldurma çipe işlemez. */
 .trl-loading-anchor { position: sticky; top: 72px; z-index: 6; height: 0; display: flex; justify-content: center; pointer-events: none; }
-.trl-busy.is-busy > .trl-loading-anchor, .trl-busy.trl-stale > .trl-loading-anchor { opacity: 1; }
+.trl-busy[aria-busy="true"] > .trl-loading-anchor, .trl-busy.trl-stale > .trl-loading-anchor { opacity: 1; }
 .trl-loading { position: absolute; top: 56px; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; font-size: 13px; font-weight: 600; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-pop); white-space: nowrap; }
 .trl-loading-secs { color: var(--text3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .trl-loading-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }

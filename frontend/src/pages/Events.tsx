@@ -197,7 +197,7 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
         </span>
       </div>
 
-      <div className="table-wrap">
+      <div className="table-wrap soft-wait" aria-busy={q.isPlaceholderData}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
@@ -347,7 +347,7 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
           </span>
         </div>
 
-        <div className="table-wrap">
+        <div className="table-wrap soft-wait" aria-busy={eventsQ.isPlaceholderData}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} />
             <DataTableHead dt={dt} />

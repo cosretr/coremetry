@@ -1,3 +1,4 @@
+import { useKept } from '@/lib/useKept';
 import { useEffect, useState, useMemo } from 'react';
 import { bandThresholdLines } from '@/lib/chart/thresholdLines';
 import type { PanelThresholdBand } from '@/lib/types';
@@ -514,7 +515,7 @@ function HeatmapPanel({ cfg, range, height }: {
 }) {
   const lang = useLang();
   const boxPx = panelChartHeight(height);
-  const [data, setData] = useState<HeatmapData | null | undefined>(undefined);
+  const { data, busy, begin } = useKept<HeatmapData>(`${cfg.metricName}|${cfg.unit ?? ''}`);
   const [honesty, setHonesty] = useState<{ skipped: number; rowCapped: boolean }>({ skipped: 0, rowCapped: false });
   const [error, setError] = useState<string | null>(null);
   const { ref, widthPx } = usePanelWidth();
@@ -533,24 +534,27 @@ function HeatmapPanel({ cfg, range, height }: {
     const { from, to } = timeRangeToNs(range);
     const step = effectivePanelStep(cfg.step, (to - from) / 1e9, widthPx);
     if (step === null) return; // panel width not measured yet — defer
-    setData(undefined); setError(null);
+    const run = begin();
+    setError(null);
     api.metricHistogram({
       name: cfg.metricName, service: cfg.service,
       filters: cfg.filters, from, to, step,
     })
       .then(r => {
-        setData(r ? histogramResultToHeatmap(r, cfg.unit) : null);
+        if (!run.live()) return;
+        run.done(r ? histogramResultToHeatmap(r, cfg.unit) : null);
         // v0.9.473 (dürüstlük A13) — backend'in dürüst alanları yere
         // düşmesin: skipped (uyumsuz bucket düzenli seriler hariç) +
         // rowCapped (sağ kenar kesik olabilir).
         setHonesty({ skipped: r?.skipped ?? 0, rowCapped: r?.rowCapped ?? false });
       })
-      .catch(e => setError(e.message));
-  }, [JSON.stringify(cfg), range, widthPx]);
+      .catch(e => { if (run.live()) { setError(e.message); run.done(null); } });
+    return run.cancel;
+  }, [JSON.stringify(cfg), range, widthPx, begin]);
 
   if (error) return <PanelError msg={error} height={boxPx} />;
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
+    <div ref={ref} className="soft-wait" aria-busy={busy}>
       {(honesty.skipped > 0 || honesty.rowCapped) && (
         <span style={{ position: 'absolute', top: 6, right: 8, zIndex: 2, cursor: 'help', fontSize: 11, color: 'var(--warn)' }}
           title={[
@@ -706,7 +710,7 @@ function TopNPanel({ cfg, range, height, panelId }: {
   height?: PanelHeight; panelId?: string;
 }) {
   const boxPx = panelBoxHeight(height);
-  const [rows, setRows] = useState<{ key: string[]; value: number | null }[] | undefined>(undefined);
+  const { data: rows, busy, begin } = useKept<{ key: string[]; value: number | null }[]>(`${cfg.agg}|${cfg.field ?? ''}|${cfg.groupBy}`);
   const [more, setMore] = useState<string | null>(null);
   // F1 — eşik altı gruplar sunucuda Diğer'e katlanır; not onları sayar.
   const [note, setNote] = useState<string | null>(null);
@@ -724,23 +728,26 @@ function TopNPanel({ cfg, range, height, panelId }: {
     const { from, to } = timeRangeToNs(range);
     const step = topNStep(from, to);
     const windowSec = topNWindowSec(from, to);
-    setRows(undefined); setError(null);
+    const run = begin();
+    setError(null);
     api.spanMetricTopN({
       agg: cfg.agg, field: cfg.field, groupBy: cfg.groupBy, wideSplit: wideSplitParam(cfg.groupBy),
       filters: cfg.filters, dsl: cfg.dsl,
       from, to, step,
     }).then(r => {
       // Sıralama, "+N more" ve eşik notu tek saf yerde (topN.ts topNBarView).
+      if (!run.live()) return;
       const v = topNBarView(r, cfg.agg, step, windowSec, limit, lang);
-      setRows(v.rows);
+      run.done(v.rows);
       setMore(v.more);
       setNote(v.note);
       setCapped(r?.rowsCapped ?? false);
-    }).catch(e => setError(e.message));
-  }, [JSON.stringify(cfg), range, limit, lang]);
+    }).catch(e => { if (run.live()) { setError(e.message); run.done(null); } });
+    return run.cancel;
+  }, [JSON.stringify(cfg), range, limit, lang, begin]);
 
   if (error) return <PanelError msg={error} height={boxPx} />;
-  if (rows === undefined) return <PanelLoading height={boxPx} />;
+  if (rows == null) return <PanelLoading height={boxPx} />;
   // F1 — hiçbir grup eşiği geçmediyse boş panel değil, eşik notu.
   if (rows.length === 0) return <PanelEmpty height={boxPx} note={note} />;
 
@@ -750,8 +757,8 @@ function TopNPanel({ cfg, range, height, panelId }: {
   const max = Math.max(...rows.map(r => Math.abs(r.value ?? 0)), 0);
 
   return (
-    <div data-panel-id={panelId}
-      style={{ position: 'relative', height: boxPx, overflowY: 'auto', padding: '4px 10px' }}>
+    <div data-panel-id={panelId} className="soft-wait" aria-busy={busy}
+      style={{ height: boxPx, overflowY: 'auto', padding: '4px 10px' }}>
       {capped && <CapHint />}
       {rows.map((r, i) => (
         <TopNRow key={i} row={r} max={max} cfg={cfg} range={range} />

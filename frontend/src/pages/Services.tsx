@@ -114,8 +114,7 @@ export default function ServicesPage() {
           sonraki okumada sökülünce arama kutusu odağı ve yazılan tuşları yitiriyordu. */}
       <ListPage controls={controlsShown} {...slots} viewOptions={data != null && slots.viewOptions}
         resultInfo={shown.length > 0 && <ServicesResultCount shown={shown.length} total={total} />}>
-        <div className="table-wrap" data-tour="services-table"
-          style={{ opacity: p.refreshing ? 0.55 : 1, transition: 'opacity 120ms' }}
+        <div className="table-wrap soft-wait" data-tour="services-table"
           aria-busy={p.refreshing}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} />

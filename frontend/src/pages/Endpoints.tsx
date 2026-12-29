@@ -694,9 +694,9 @@ export default function EndpointsPage() {
     ? listQueries(endpointListScope(service, searchQ, envSelGrpc, grpcFamily), windowSec, metricN, compare)
     : []), [metricMode, service, searchQ, envSelGrpc, windowSec, metricN, compare, grpcFamily]);
   const metricOn = metricMode && !!service && fam.ready && httpEnvScopeReady(envScope);
-  const metricRes = useHttpPromql(metricItems, { from, to }, metricOn);
-  const grpcRes = useHttpPromql(grpcItems, { from, to }, metricOn);
-  const infraRes = useHttpPromql(infraItems, { from, to }, metricOn);
+  const metricRes = useHttpPromql(metricItems, { from, to }, metricOn, service);
+  const grpcRes = useHttpPromql(grpcItems, { from, to }, metricOn, service);
+  const infraRes = useHttpPromql(infraItems, { from, to }, metricOn, service);
   const infraHidden = infraHiddenCount(infraRes.data.infraN);
   const md = metricRes.data;
   const gd = grpcRes.data;
@@ -716,6 +716,7 @@ export default function EndpointsPage() {
     [md.total, md.err5, md.avg, md.p50, md.p95, md.p99, md.cls, md.pTotal, md.pErr5, md.pAvg, md.pP99,
       gd.total, gd.err5, gd.avg, gd.p50, gd.p95, gd.p99, gd.cls, gd.pTotal, gd.pErr5, gd.pAvg, gd.pP99, grpcFamily, httpFamily, compare, windowSec, service]);
   const metricPending = !fam.ready || metricItems.some(q => metricRes.pending(q.id)) || grpcItems.some(q => grpcRes.pending(q.id));
+  const rowsStale = metricMode ? metricRes.stale || grpcRes.stale : rowsQ.isPlaceholderData;
   const metricErr = [...metricItems.map(q => metricRes.error(q.id)), ...grpcItems.map(q => grpcRes.error(q.id))].find((e): e is Error => !!e) ?? null;
   // v0.9.812 — zarf: satırlar + sıralama havuzunun gerçeği.
   // v0.9.818 — MEMO. Üçlü koşul her render'da YENİ bir dizi kimliği
@@ -994,7 +995,7 @@ export default function EndpointsPage() {
             combination EXPLICITLY rather than rendering an empty table
             under an "RPC & Messaging" heading; the reason rides the error
             row (rpcNeedsMv) so the refusal is actionable. */}
-        <div className="table-wrap">
+        <div className="table-wrap soft-wait" aria-busy={rowsStale}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} leading={[22]} />
             <DataTableHead dt={dt} leading={<th className="cell-ctl" />} renderLabel={renderEpHead} />

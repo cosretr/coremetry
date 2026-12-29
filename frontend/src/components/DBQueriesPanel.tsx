@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useKept } from '@/lib/useKept';
 import { rowActivation } from '@/lib/a11y'; // v0.10.451 (dış denetim D3 kalan)
 import { Link } from 'react-router';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
@@ -94,14 +95,14 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
 }) {
   const lang = useLang();
   const [open, setOpen] = useState(defaultOpen);
-  const [data, setData] = useState<DBQueryStat[] | null | undefined>(undefined);
+  const { data, busy, begin } = useKept<DBQueryStat[]>(service);
   // v0.9.349 — "daha fazlası var mı" sondası. Bkz. fetch aşağıda.
   const [capped, setCapped] = useState(false);
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open || !service || byCluster) return; // v0.10.717 — cluster başına kip ayrı okur
-    setData(undefined);
+    const run = begin();
     // v0.9.349 — limit+1 sondası (/services'in probeLimit deseni).
     //
     // Panel 100 satır çekiyor ve bunu HİÇBİR YERDE söylemiyordu: 100'den
@@ -115,11 +116,12 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
     api.serviceDBQueries(service, { from, to, limit: DBQ_LIMIT + 1, cluster: cluster || undefined, env: env || undefined })
       .then(rows => {
         const all = rows ?? [];
-        setCapped(all.length > DBQ_LIMIT);
-        setData(all.slice(0, DBQ_LIMIT));
+        if (run.live()) setCapped(all.length > DBQ_LIMIT);
+        run.done(all.slice(0, DBQ_LIMIT));
       })
-      .catch(() => { setCapped(false); setData(null); });
-  }, [open, service, from, to, cluster, env, byCluster]);
+      .catch(() => { if (run.live()) setCapped(false); run.done(null); });
+    return run.cancel;
+  }, [open, service, from, to, cluster, env, byCluster, begin]);
 
   // Shared sortable + resizable table. Client sort — the panel holds
   // its whole result set (one bounded fetch, limit 100), so there is
@@ -287,7 +289,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
           ilk {DBQ_LIMIT}
         </span>
       )}>
-      <div className="table-wrap">
+      <div className="table-wrap soft-wait" aria-busy={byCluster ? perCluster.some(q => q.isPlaceholderData) : busy}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />

@@ -13,7 +13,8 @@
 // plain <table> (the group count is small — bounded by the signature cardinality
 // of the sample — so virtualisation isn't needed here).
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useKept } from '@/lib/useKept';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
 import { Link, useNavigate } from 'react-router';
 import { api } from '@/lib/api';
@@ -44,19 +45,19 @@ const SAMPLE_LIMIT = 1000;
 export function ShapesView({ range, service }: { range: TimeRange; service?: string }) {
   const navigate = useNavigate();
   const lang = useLang();
-  const [rows, setRows] = useState<TraceRow[] | null | undefined>(undefined);
+  // Konu tek: tablo servis sütunu taşır, eski satır başka servisin adıyla çizilmez.
+  const { data: rows, busy, begin } = useKept<TraceRow[]>('shapes');
 
   useEffect(() => {
-    let cancelled = false;
-    setRows(undefined);
+    const run = begin();
     const { from, to } = timeRangeToNs(range);
     api.traces({ from, to, service: service || undefined, limit: SAMPLE_LIMIT, sort: 'time', order: 'desc' })
-      .then(d => { if (!cancelled) setRows(d?.traces ?? []); })
-      .catch(() => { if (!cancelled) setRows(null); });
-    return () => { cancelled = true; };
+      .then(d => run.done(d?.traces ?? []))
+      .catch(() => run.done(null));
+    return run.cancel;
     // timeRangeToNs(range) is read inside the effect body so `now()` only
     // ticks when range actually changes — no JSX/IIFE refetch trap.
-  }, [range, service]);
+  }, [range, service, begin]);
 
   const shapes = useMemo<ShapeRow[]>(() => {
     if (!rows) return [];
@@ -122,7 +123,7 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
 
   return (
     <>
-      <div className="table-wrap">
+      <div className="table-wrap soft-wait" aria-busy={busy}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />

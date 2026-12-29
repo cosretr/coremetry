@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { sparkMaxSlotsForWidth, SPARK_DEFAULT_WIDTH } from '@/lib/sparkline';
-import { passesLocalDisplayFilters } from '@/lib/serviceFilters';
 import { formatRuntime } from '@/components/ServiceRuntimeBadge';
 import { useDataTable } from '@/components/ui/DataTable';
 import {
@@ -53,6 +52,8 @@ export function useServicesPage(
   dataRef.current = data;
   // Sayfa>0 iken bir girdi değişince eski sayfayla atılacak boşa isteği atlamak için imza.
   const fetchSigRef = useRef<string | null>(null);
+  // Yan verilerin ait olduğu kapsam (aralık / ortam / cluster / kaynak).
+  const sideScopeRef = useRef<string | null>(null);
   const [sparklines, setSparklines] = useState<Record<string, SparklineBucket[]>>({});
   // Görünen servislerin örneklenmemiş RED'i ve metrik mini-grafikleri; yoksa span değeri.
   const [redMetric, setRedMetric] = useState<Record<string, ServiceRedMetricRow>>({});
@@ -142,21 +143,19 @@ export function useServicesPage(
     setUf({ q: v });
   };
 
-  // Sıra sunucuda; errors-only / min spans / min p99 de sunucuda (HAVING). Yerel geçiş
-  // yalnız süzgeç değişimiyle yeni sayfa arasında bayat satırı gizler. Sabitlenenler önde.
+  // Sıra ve bütün süzgeçler sunucuda (HAVING). Yeni sayfa gelene dek eski satırlar OLDUĞU
+  // GİBİ kalır (soft-wait söyler): yerel süzme listeyi önce kısaltıp sonra uzatıyordu.
+  // Sabitlenenler önde.
   const sorted = useMemo(() => {
-    if (!data) return data;
-    const f = { errorsOnly, minSpans: parseFloat(minSpans), minP99: parseFloat(minP99) };
-    const filtered = data.filter(s => passesLocalDisplayFilters(s, f));
-    if (pinned.size === 0) return filtered;
-    const pinnedRows: typeof filtered = [];
-    const restRows: typeof filtered = [];
-    for (const row of filtered) {
+    if (!data || pinned.size === 0) return data;
+    const pinnedRows: Service[] = [];
+    const restRows: Service[] = [];
+    for (const row of data) {
       if (pinned.has(row.name)) pinnedRows.push(row);
       else restRows.push(row);
     }
     return [...pinnedRows, ...restRows];
-  }, [data, errorsOnly, minSpans, minP99, pinned]);
+  }, [data, pinned]);
 
   // Sıralama durumu DataTable'da (serverSort): sütun kimliği = sunucunun ?sort= anahtarı.
   // Eski ?sort=&dir= linkleri yalnız açılışta okunur.
@@ -202,11 +201,11 @@ export function useServicesPage(
     } else {
       setData(undefined);
     }
-    setSparklines({});
-    setRedMetric({});
-    setRedSpark({});
-    setLastDeploy({});
-    setRank(null);
+    setLoadErr(null);
+    // Yan veriler (mini grafik, metrik RED, son deploy) istek başında SİLİNMEZ: eski satırlar
+    // eksiksiz kalır. Kapsam (aralık / ortam / cluster / kaynak) değiştiyse yeni sayfayla aynı
+    // anda silinir: eski aralığın eğrisi yeni sayıların yanında durmaz.
+    const scope = JSON.stringify([encodeRange(range), env, cluster, metricSource]);
     // Eski bir yanıt en son gelip taze sayfayı ezmesin.
     let cancelled = false;
     const r = timeRangeToNs(range);
@@ -239,9 +238,13 @@ export function useServicesPage(
       setTotal(resp?.total ?? null);
       setRank(rankByMetric && resp ? { ranked: !!resp.ranked, metricRanked: resp.metricRanked ?? 0, notes: resp.notes } : null);
       const names = (resp?.services ?? []).map(s => s.name);
+      if (sideScopeRef.current !== scope) {
+        sideScopeRef.current = scope;
+        setSparklines({}); setRedMetric({}); setRedSpark({}); setLastDeploy({});
+      }
       // Span sparkline MV'sinde env boyutu yok: env süzgecinde istenmez (alt şerit nedenini söyler).
       if (names.length > 0 && !env) {
-        api.serviceSparklines(r, names, sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH)).then(d => { if (!cancelled) setSparklines(d ?? {}); }).catch(() => {});
+        api.serviceSparklines(r, names, sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH)).then(d => { if (!cancelled) setSparklines(d ?? {}); }).catch(() => { if (!cancelled) setSparklines({}); });
       }
       // Son deploy: sayfa başına TEK istek, iki kaynakta da (metrik ucu yok); hata → "—".
       if (names.length > 0) {
@@ -249,7 +252,7 @@ export function useServicesPage(
           if (cancelled) return;
           setLastDeploy(d?.enabled ? d.services ?? {} : {});
           setLastDeployRangeNs(r);
-        }).catch(() => {});
+        }).catch(() => { if (!cancelled) setLastDeploy({}); });
       }
       // Metrik kaynağında sayfa başına tek RED çağrısı; başarısızsa span değerleri kalır.
       if (metricSource && names.length > 0) {
@@ -259,14 +262,14 @@ export function useServicesPage(
           setRedMetric(rm);
           // Metrik mini-grafikleri yalnız kaynağı çözülmüş servisler için, aynı env/cluster kapsamı.
           const ms = Object.keys(rm).sort();
-          if (ms.length === 0) return;
+          if (ms.length === 0) { setRedSpark({}); return; }
           api.servicesRedMetricSpark(r, ms, ms.map(n => rm[n].source), sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH), { env, cluster })
-            .then(sp => { if (!cancelled) setRedSpark(sp?.services ?? {}); }).catch(() => {});
-        }).catch(() => {});
+            .then(sp => { if (!cancelled) setRedSpark(sp?.services ?? {}); }).catch(() => { if (!cancelled) setRedSpark({}); });
+        }).catch(() => { if (!cancelled) { setRedMetric({}); setRedSpark({}); } });
       }
     }).catch(e => {
       if (cancelled) return;
-      setData(null); setRefreshing(false); setHasMore(false);
+      setData(null); setRefreshing(false); setHasMore(false); setTotal(null); setRank(null);
       setLoadErr(e instanceof Error ? e.message : String(e));
     });
     return () => { cancelled = true; };
