@@ -19532,3 +19532,10 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Java ile .NET Framework aynı servisteyse** yeni izleme açılmaz; önceden izlenen Java servisi olduğu gibi kalır. WinSW kendisi .NET olduğu için
   sayılmaz (program kimliğinden tanınır).
 - Yükseltme: listede zaten yazılı .NET Framework servisi izlemeye alınır (sürüm notuna yazılmalı). Eski ajana dönmeden önce `disable` gerekir.
+
+## 2026-12-30 — Span ayrıntısında "Kod yeri"
+- Kaynak: span'in `code.*` öznitelikleri; yoksa stack izinin ilk uygulama çerçevesi, ayrı adla ("Hatanın çıktığı yer"). Yoksa satır yok.
+  `com.ibm.ctg.*` gösterilmez (mainframe sürücüsü).
+- "Kodu aç" yalnız tıklanınca DevOps'a gider ve var olan depo / sürüm zincirini kullanır (`devops.ResolveCodeOrigin`). Eşit iki aday varsa
+  dosya seçilmez, söylenir.
+- Kod metni gösterilmez: v0.9.1254 kuralı yalnız CoSRE cevabının andığı satırlar için kalktı (2026-12-17). Burada göstermek operatör kararı bekler.

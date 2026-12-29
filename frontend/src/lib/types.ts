@@ -2493,6 +2493,23 @@ export interface StackFramesResult {
   frames: StackFrameLink[];
 }
 
+// Kod yeri (2026-12-30) — Go: internal/api/code_origin.go. Kod gövdesi alanı yok.
+export interface CodeLinkInput { service: string; version: string; class: string; file: string; line: number }
+export interface CodeLinkResult {
+  /** devops.CodeOutcome; 'ok' iken url dolu. */
+  outcome: string;
+  url: string;
+  path: string;
+  repo: string;
+  branch: string;
+  /** Boş = çalışan sürüm bilinmiyor. */
+  version: string;
+  /** Dolu = bağlantı o sürümün commit'ine; boş = dalın son hâline gider. */
+  commit: string;
+  reason: string;
+}
+export interface StackOriginResult { frame: { class: string; method: string; file: string; line: number } | null }
+
 export interface DevOpsTestResult {
   ok: boolean;
   detectedFlavor?: DevOpsFlavor;
