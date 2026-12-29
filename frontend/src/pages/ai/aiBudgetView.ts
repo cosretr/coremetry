@@ -4,6 +4,7 @@
 // Fiyatı bilinmeyen model maliyeti null döner; maliyet tavanı varken
 // maliyet bilinmiyorsa o eksen YARGILANMAZ ve rozet bunu söyler —
 // yalnız yerel model koşan kurulum "$0, bütçe içinde" okumasın.
+import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 import type { AIBudgetStatus } from '@/lib/types';
 
 export type BudgetTone = 'ok' | 'warn' | 'over';
@@ -29,24 +30,24 @@ const RANK: Record<BudgetTone, number> = { ok: 0, warn: 1, over: 2 };
  * Bütçe kararı — yargılanan her eksende oran; en kötü ton kazanır.
  * @param cost son 24 saatin dolar maliyeti; null = fiyatı bilinmeyen model(ler)
  */
-export function budgetVerdict(st: AIBudgetStatus | null | undefined, cost: number | null): BudgetVerdict {
-  if (!st || !st.configured) return { text: 'bütçe yok' };
+export function budgetVerdict(st: AIBudgetStatus | null | undefined, cost: number | null, lang: Lang = currentLang()): BudgetVerdict {
+  if (!st || !st.configured) return { text: t('ui.ai.budget.none', lang) };
   const parts: string[] = [];
   let tone: BudgetTone | undefined;
-  const bump = (t: BudgetTone) => { if (tone === undefined || RANK[t] > RANK[tone]) tone = t; };
+  const bump = (n: BudgetTone) => { if (tone === undefined || RANK[n] > RANK[tone]) tone = n; };
   const b = st.budget;
   const u = st.usage;
   if (b.dailyTokens > 0) {
     const r = (u.inputTokens + u.outputTokens) / b.dailyTokens;
-    parts.push(`token %${(r * 100).toFixed(0)}`);
+    parts.push(tf('ui.ai.budget.tokens', lang, { p: (r * 100).toFixed(0) }));
     bump(toneOf(r));
   }
   if (b.dailyCostUsd > 0) {
     if (cost === null) {
-      parts.push('maliyet ?');
+      parts.push(t('ui.ai.budget.costUnknown', lang));
     } else {
       const r = cost / b.dailyCostUsd;
-      parts.push(`maliyet %${(r * 100).toFixed(0)}`);
+      parts.push(tf('ui.ai.budget.cost', lang, { p: (r * 100).toFixed(0) }));
       bump(toneOf(r));
     }
   }

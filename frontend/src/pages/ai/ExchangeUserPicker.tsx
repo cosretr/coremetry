@@ -2,6 +2,7 @@ import { Combobox } from '@/components/Combobox';
 import { usePickerSearch } from '@/components/usePickerSearch';
 import { api } from '@/lib/api';
 import { fmtNum } from '@/lib/utils';
+import { t, tf, useLang } from '@/lib/i18n';
 
 // ExchangeUserPicker — v0.10.1646: /ai "CoSRE etkileşimleri" kullanıcı
 // süzgeci. Picker = sunucu araması (ServicePicker deseni): yazılan değer
@@ -16,6 +17,7 @@ export function ExchangeUserPicker({ value, onChange, onCommit, from, to }: {
   from: number;
   to: number;
 }) {
+  const lang = useLang();
   const search = usePickerSearch(value, `${from}:${to}`, q =>
     api.aiExchangeUsers({ from, to, q, limit: 20 }).then(r => {
       const items = (r ?? []).map(u => u.user);
@@ -31,11 +33,11 @@ export function ExchangeUserPicker({ value, onChange, onCommit, from, to }: {
       serverFiltered
       resultCount={search.total}
       status={search.status}
-      placeholder="Kullanıcı…"
-      ariaLabel="Kullanıcı süzgeci"
+      placeholder={t('ui.ai.x.userPh', lang)}
+      ariaLabel={t('ui.ai.x.userAria', lang)}
       width={200}
-      title="Pencerede soru sormuş kullanıcılar — yazdıkça sunucuda aranır"
-      footer={search.items.length >= 20 ? `ilk ${fmtNum(20)} — daraltmak için yazın` : undefined}
+      title={t('ui.ai.x.userTitle', lang)}
+      footer={search.items.length >= 20 ? tf('ui.ai.x.userMore', lang, { m: fmtNum(20) }) : undefined}
     />
   );
 }

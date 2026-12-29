@@ -1,9 +1,12 @@
 // sreEvalView.test.ts — v0.10.1301 — AI SRE Faz 5: vaka isabeti Go
 // scoreEval kuralıyla aynı (puanlı = biten tekrar + veri + hipotez), biçimler,
 // form sınırları sunucuyla aynı.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { SREEvalCase, SREHypothesisKind } from '@/lib/types';
-import { DET_OUTCOME_LABEL, detOutcomeText, evalDelta, independentTop1, ratioText, runMode, caseHit, caseScored, caseUnscoredReason, coverageText, dateInputMs, durationTR, evalPct, coveragePct, validateEvalForm, defaultEvalWindow, HYP_KIND_LABEL, CATEGORY_LABEL } from './sreEvalView';
+import { detOutcomeLabel, detOutcomeText, evalDelta, independentTop1, ratioText, runMode, caseHit, caseScored, caseUnscoredReason, coverageText, dateInputMs, evalDuration, evalPct, coveragePct, validateEvalForm, defaultEvalWindow, HYP_KIND_KEY, CATEGORY_KEY } from './sreEvalView';
+
+// Dil verilmeyen yardımcılar etkin dili okur; bu dosya Türkçe metni pinler.
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), currentLang: () => 'tr' as const }));
 
 const base: SREEvalCase = { caseId: 'p:1', problemId: '1', service: 'pay', category: 'dependency', finalCause: 'db', startedAt: 0, state: 'done',
   coverage: { data: 2, noData: 1, failed: 0 } };
@@ -27,9 +30,9 @@ describe('sreEvalView', () => {
     expect(evalPct(null)).toBe('—');
     expect(evalPct(0.6667)).toBe('%67');
     expect(coveragePct(45.5)).toBe('%46');
-    expect(durationTR(42_000)).toBe('42 sn');
-    expect(durationTR(210_000)).toBe('3,5 dk');
-    expect(durationTR(null)).toBe('—');
+    expect(evalDuration(42_000)).toBe('42 sn');
+    expect(evalDuration(210_000)).toBe('3,5 dk');
+    expect(evalDuration(null)).toBe('—');
     expect(coverageText(base)).toBe('2/3');
     expect(coverageText({ ...base, coverage: undefined })).toBeNull();
   });
@@ -43,8 +46,8 @@ describe('sreEvalView', () => {
     expect(defaultEvalWindow(Date.parse('2026-10-17T12:00:00Z'))).toEqual({ from: '2026-07-19', to: '2026-10-17' });
   });
   it('Go aynaları: 8 hipotez türü, 10 vaka kategorisi', () => {
-    expect(Object.keys(HYP_KIND_LABEL)).toHaveLength(8);
-    expect(Object.keys(CATEGORY_LABEL).sort()).toEqual(['capacity', 'code_bug', 'config', 'data', 'dependency', 'deploy', 'external', 'infra', 'noise', 'other']);
+    expect(Object.keys(HYP_KIND_KEY)).toHaveLength(8);
+    expect(Object.keys(CATEGORY_KEY).sort()).toEqual(['capacity', 'code_bug', 'config', 'data', 'dependency', 'deploy', 'external', 'infra', 'noise', 'other']);
   });
   it('v0.10.1450 karşılaştırma biçimleri', () => {
     expect(evalDelta(null)).toBe('—');
@@ -57,7 +60,7 @@ describe('sreEvalView', () => {
     expect(ratioText({ n: 0, d: 0, v: null })).toBe('— (0/0)');
     expect(detOutcomeText(undefined)).toBe('—');
     expect(detOutcomeText({ value: 'inconclusive', reason: 'low_coverage', confidence: 0.8, coverage: 0.3 })).toBe('sonuçsuz (düşük kapsam)');
-    expect(detOutcomeText({ value: 'likely', confidence: 0.6, coverage: 1 })).toBe(DET_OUTCOME_LABEL.likely);
+    expect(detOutcomeText({ value: 'likely', confidence: 0.6, coverage: 1 })).toBe(detOutcomeLabel('likely'));
     expect(runMode({})).toBe('deterministik');
     expect(runMode({ loop: true })).toBe('döngü');
     expect(runMode({ contextPack: true })).toBe('det. + paket'); // v0.10.1494

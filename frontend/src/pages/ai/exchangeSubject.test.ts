@@ -60,7 +60,7 @@ describe('v0.10.1645 — exchangeSubjectRef', () => {
 
   it('çekmece genişletilmiş soruyu ve kimlik satırını çizer', () => {
     const src = readFileSync(resolve(__dirname, 'ExchangesPanel.tsx'), 'utf8');
-    expect(src).toContain("{subj?.question || ex.question || '(boş)'}");
+    expect(src).toContain("{subj?.question || ex.question || t('aiObs.drawer.empty', lang)}");
     expect(src).toContain('<Link to={traceHref(subj.id)}');
     expect(src).toContain('<CopyButton value={subj.id}');
   });

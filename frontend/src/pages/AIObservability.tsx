@@ -20,7 +20,7 @@ import { useUrlRange } from '@/lib/useUrlRange';
 import { rcaPctText, rcaEngineTone, rcaSatisfactionText, rcaBucketLabel, rcaBucketSatisfaction, rcaCalibrationNote } from './ai/rcaQualityView';
 import type { RCAVerdictQuality, AIBudgetStatus, NegativeFeedbackCall, RouterGap, RouterGapsView } from '@/lib/types';
 import { budgetVerdict, budgetCls } from './ai/aiBudgetView';
-import { gapWho, gapChainTitle, GAP_KIND_LABEL, gapKindOptions, filterGapsByKind, type GapKindFilter } from './ai/routerGapsView'; // v0.10.2448 — kim sordu, tur başına satır; v0.10.2465 netleştirme türü + süzgeç
+import { gapWho, gapChainTitle, gapKindLabel, gapKindOptions, filterGapsByKind, type GapKindFilter } from './ai/routerGapsView'; // v0.10.2448 — kim sordu, tur başına satır; v0.10.2465 netleştirme türü + süzgeç
 import { timeRangeToNs, tsLong, fmtNum } from '@/lib/utils';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import {
@@ -280,7 +280,7 @@ function AdminAIObservabilityPage() {
               dayCost += c;
             }
           }
-          const bv = budgetVerdict(budget, dayCost);
+          const bv = budgetVerdict(budget, dayCost, lang);
           return (
           <>
             <div style={{
@@ -540,25 +540,25 @@ function RCAQualityPanel({ range }: { range: TimeRange }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
             <KPI label={tn('aiObs.rca.verdict')} value={fmtNum(q.total)} />
             <KPI label={tn('aiObs.rca.rootCause')}
-              value={`${fmtNum(q.rootCauseIdentified)} · ${rcaPctText(q.rootCauseIdentified, q.total)}`} />
+              value={`${fmtNum(q.rootCauseIdentified)} · ${rcaPctText(q.rootCauseIdentified, q.total, lang)}`} />
             <KPI label={tn('aiObs.rca.probable')}
-              value={`${fmtNum(q.probableCause)} · ${rcaPctText(q.probableCause, q.total)}`} />
+              value={`${fmtNum(q.probableCause)} · ${rcaPctText(q.probableCause, q.total, lang)}`} />
             {/* Kanıt yetersiz NÖTR çizilir: bir arıza değil, geçerli
                 bir cevap. Kırmızı yapmak modeli tam da kaçınmasını
                 istemediğimiz yöne — kendinden emin ve yanlış cevaba —
                 iter (prompt ona açıkça "bunu demek ayıp değil" diyor). */}
             <KPI label={tn('aiObs.rca.insufficient')}
-              value={`${fmtNum(q.insufficientEvidence)} · ${rcaPctText(q.insufficientEvidence, q.total)}`} />
+              value={`${fmtNum(q.insufficientEvidence)} · ${rcaPctText(q.insufficientEvidence, q.total, lang)}`} />
             <KPI label={tn('aiObs.rca.unparsed')}
-              value={`${fmtNum(q.unparsed)} · ${rcaPctText(q.unparsed, q.total)}`}
+              value={`${fmtNum(q.unparsed)} · ${rcaPctText(q.unparsed, q.total, lang)}`}
               cls={rcaEngineTone(q)} />
             <KPI label={tn('aiObs.rca.shielded')}
-              value={`${fmtNum(q.shielded)} · ${rcaPctText(q.shielded, q.total)}`}
+              value={`${fmtNum(q.shielded)} · ${rcaPctText(q.shielded, q.total, lang)}`}
               cls={rcaEngineTone(q)} />
             <KPI label={tn('aiObs.rca.repaired')}
-              value={`${fmtNum(q.repaired)} · ${rcaPctText(q.repaired, q.total)}`} />
+              value={`${fmtNum(q.repaired)} · ${rcaPctText(q.repaired, q.total, lang)}`} />
             <KPI label={tn('aiObs.rca.avgConf')} value={fixed(q.avgConfidence, 2, lang)} />
-            <KPI label={tn('aiObs.rca.satisfaction')} value={rcaSatisfactionText(q)} />
+            <KPI label={tn('aiObs.rca.satisfaction')} value={rcaSatisfactionText(q, lang)} />
           </div>
         )}
         {/* v0.10.410 (CoSRE denetimi E4) — güven kalibrasyonu: "0.8 dediğinde
@@ -567,8 +567,8 @@ function RCAQualityPanel({ range }: { range: TimeRange }) {
           <div style={{ marginTop: 12 }}>
             <div className="ov-sub" style={{ marginBottom: 6 }}>
               {tn('aiObs.rca.calib')}
-              {rcaCalibrationNote(q.calibration) && (
-                <span className="badge b-warn" style={{ marginLeft: 8 }}>{rcaCalibrationNote(q.calibration)}</span>
+              {rcaCalibrationNote(q.calibration, lang) && (
+                <span className="badge b-warn" style={{ marginLeft: 8 }}>{rcaCalibrationNote(q.calibration, lang)}</span>
               )}
             </div>
             <table style={{ width: "auto", minWidth: 420 }}>
@@ -578,11 +578,11 @@ function RCAQualityPanel({ range }: { range: TimeRange }) {
               <tbody>
                 {q.calibration.map(b => (
                   <tr key={b.bucket}>
-                    <td>{rcaBucketLabel(b)}</td>
+                    <td>{rcaBucketLabel(b, lang)}</td>
                     <td>{fmtNum(b.total)}</td>
                     <td>{fmtNum(b.thumbsUp)}</td>
                     <td>{fmtNum(b.thumbsDown)}</td>
-                    <td>{rcaBucketSatisfaction(b)}</td>
+                    <td>{rcaBucketSatisfaction(b, lang)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -677,7 +677,7 @@ function RouterGapsPanel() {
         {data && data.gaps.length > 0 && (
           <div style={{ marginBottom: 8 }}>
             <SegmentedControl size="sm" aria-label={tn('aiObs.gapCol.kind')} value={kind}
-              onChange={v => setKind(v as GapKindFilter)} options={gapKindOptions(data.gaps)} />
+              onChange={v => setKind(v as GapKindFilter)} options={gapKindOptions(data.gaps, lang)} />
           </div>
         )}
         <div className="table-wrap">
@@ -688,7 +688,7 @@ function RouterGapsPanel() {
               {gapDt.sortedRows.length === 0 ? <DataTableState dt={gapDt} {...gapState} /> : gapDt.sortedRows.map(g => (
                 <tr key={`${g.kind}:${g.question}`}>
                   <DataTableCell dt={gapDt} col="question" row={g} value={g.question} />
-                  <DataTableCell dt={gapDt} col="kind" row={g} value={GAP_KIND_LABEL[g.kind] ?? g.kind} title={gapChainTitle(g)} />
+                  <DataTableCell dt={gapDt} col="kind" row={g} value={gapKindLabel(g.kind, lang)} title={gapChainTitle(g, lang)} />
                   <DataTableCell dt={gapDt} col="count" row={g} value={count(g.count, lang)} />
                   <DataTableCell dt={gapDt} col="users" row={g} value={g.users} />
                   <DataTableCell dt={gapDt} col="who" row={g} value={gapWho(g) || null} title={gapWho(g) || undefined} />

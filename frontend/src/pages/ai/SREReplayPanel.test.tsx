@@ -4,6 +4,8 @@
 // etiket ↔ koşu notları, admin "Replay başlat" → POST (varyant dahil) ve
 // haftalık aç/kapa → PUT; viewer formu görmez.
 import { describe, it, expect, vi, afterEach } from 'vitest';
+// Türkçe ekran metni pinlenir (İngilizcesi: aiPanels.lang.test.tsx).
+vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
