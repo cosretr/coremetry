@@ -19581,7 +19581,7 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - En çok bir kez: kayıt gönderimden önce kapatılır. Arada çökme bildirimi kaybettirir; yinelenen mesaj yerine bu seçildi.
   Toplu bırakmada kayıtlar mesajdan hemen önce tek yazımda kapatılır; düzenli kapanış süren mesajı 20 sn'ye kadar bekler.
 - Kayıt açılış başınadır (`nmw:<problemId>:<heldAt>`): aynı kimlik pencerede yeniden açılırsa eski kaydın kapanışı yenisini ezmez, yalnız
-  son açılış bildirilir. Sonuçlanan kaydın boş satırı saved_views'ta kalır; otomatik silme operatör kararı bekliyor.
+  son açılış bildirilir. Sonuçlanan kaydın boş satırı 7 gün sonra saatlik süpürücüyle silinir; bekleyen kayıt silinmez.
 - "Zaten bildirildi" ölçüsü atlanma anından sonraki gönderimdir; StartedAt'e bakılmaz (kimliği sabit Problem'de önceki açılışa aittir).
 - Pencere listesi, Problem ya da gönderim geçmişi okunamazsa gönderilmez, kayıt kalır. Bu sürümden önce atlananlar bildirilmez.
 - Bir kanala aynı anda 5'ten çok bildirim düşecekse tek özet gider (`maintSummaryOver`); süzgeçler ve tekilleştirme yine Problem başınadır.

@@ -82,3 +82,19 @@ func TestMaintenanceNoticeRowAndSQL(t *testing.T) {
 		}
 	}
 }
+
+// Süpürme yalnız sonuçlanmış eski kayıtları siler: bekleyen ya da birleşmemiş
+// "pending" sürümü duran kimlik listelenmez.
+func TestMaintenanceNoticeSweepSQL(t *testing.T) {
+	for _, want := range []string{"page = ?", "HAVING max(name) = '' AND max(version) < ?", "LIMIT ?", "max_execution_time"} {
+		if !strings.Contains(maintenanceSweepListSQL, want) {
+			t.Errorf("liste %q içermiyor", want)
+		}
+	}
+	if strings.Contains(maintenanceSweepListSQL, "FINAL") {
+		t.Error("FINAL birleşmemiş bekleyen sürümü gizler")
+	}
+	if want := "DELETE WHERE page = ? AND name = '' AND version < ? AND id IN (?)"; !strings.HasSuffix(maintenanceSweepDeleteSQL, want) {
+		t.Errorf("silme yüklemi: %s", maintenanceSweepDeleteSQL)
+	}
+}
