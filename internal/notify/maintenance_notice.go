@@ -121,8 +121,10 @@ func maintDescription(ctx context.Context, c chstore.NotificationChannel, desc s
 
 // maintBook — döngünün süreç-içi defteri + test kancaları (nil = store).
 type maintBook struct {
-	mu   sync.Mutex
-	done map[string]maintDone // problem kimliği → bu süreçte kapatılan kayıt
+	mu sync.Mutex
+	// done — bu süreçte kapatılan kayıt → kapatıldığı an: gecikmiş replika aynı
+	// kaydı yeniden gösterirse ikinci gönderim olmasın.
+	done map[chstore.MaintenanceNotice]int64
 
 	put      func(ctx context.Context, m chstore.MaintenanceNotice) error
 	clear    func(ctx context.Context, ms []chstore.MaintenanceNotice) error
@@ -132,10 +134,6 @@ type maintBook struct {
 	sends    func(ctx context.Context, ms []chstore.MaintenanceNotice) (map[string]int64, error)
 	send     func(ctx context.Context, p chstore.Problem)
 }
-
-// maintDone — kapatılan kaydın kimliği (heldAt): gecikmiş replika aynı kaydı
-// yeniden gösterirse ikinci gönderim olmasın.
-type maintDone struct{ heldAt, at int64 }
 
 // holdForMaintenance — SendProblemAlert, pencere yüzünden göndermediğinde.
 func (n *Notifier) holdForMaintenance(ctx context.Context, p chstore.Problem) {
@@ -219,9 +217,17 @@ func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading 
 		return
 	}
 	pol := chstore.CurrentNotifyPolicy()
+	newest := map[string]int64{}
+	for _, m := range pending {
+		newest[m.ProblemID] = max(newest[m.ProblemID], m.HeldAt)
+	}
 	var due []maintDue
 	var dropped []chstore.MaintenanceNotice
 	for _, m := range pending {
+		if m.HeldAt < newest[m.ProblemID] { // aynı Problem pencerede yeniden açıldı: yalnız son kayıt bildirilir
+			dropped = append(dropped, m)
+			continue
+		}
 		p, ok := byID[m.ProblemID]
 		var pp *chstore.Problem
 		if ok {
@@ -261,7 +267,9 @@ func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading 
 			return true
 		})
 	}
-	n.settleMaintenance(ctx, dropped, now)
+	if !n.settleMaintenance(ctx, dropped, now) {
+		return
+	}
 	n.releaseMaintenance(ctx, due, now, leading)
 }
 
@@ -269,14 +277,14 @@ func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading 
 func (n *Notifier) maintUndone(all []chstore.MaintenanceNotice, now time.Time) []chstore.MaintenanceNotice {
 	n.maint.mu.Lock()
 	defer n.maint.mu.Unlock()
-	for id, d := range n.maint.done {
-		if now.UnixNano()-d.at > int64(maintDoneTTL) {
-			delete(n.maint.done, id)
+	for m, at := range n.maint.done {
+		if now.UnixNano()-at > int64(maintDoneTTL) {
+			delete(n.maint.done, m)
 		}
 	}
 	var out []chstore.MaintenanceNotice
 	for _, m := range all {
-		if n.maint.done[m.ProblemID].heldAt != m.HeldAt {
+		if _, done := n.maint.done[m]; !done {
 			out = append(out, m)
 		}
 	}
@@ -343,10 +351,10 @@ func (n *Notifier) settleMaintenance(ctx context.Context, ms []chstore.Maintenan
 	n.maint.mu.Lock()
 	defer n.maint.mu.Unlock()
 	if n.maint.done == nil {
-		n.maint.done = map[string]maintDone{}
+		n.maint.done = map[chstore.MaintenanceNotice]int64{}
 	}
 	for _, m := range ms {
-		n.maint.done[m.ProblemID] = maintDone{heldAt: m.HeldAt, at: now.UnixNano()}
+		n.maint.done[m] = now.UnixNano()
 	}
 	return true
 }
@@ -483,7 +491,7 @@ func (n *Notifier) releaseMaintenance(ctx context.Context, due []maintDue, now t
 		n.flushMaintenance(ctx, col, now, stopped)
 	}
 	released := 0
-	for _, r := range rels {
+	for _, r := range slices.Backward(rels) { // aynı konuyu paylaşan Problem'lerde son yazan önce geri alınır
 		if r.settled {
 			released++
 			continue

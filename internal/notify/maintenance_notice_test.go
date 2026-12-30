@@ -23,7 +23,7 @@ import (
 // kanalları gerçek gönderim yolundan geçer.
 type maintRig struct {
 	mu       sync.Mutex
-	notices  map[string]chstore.MaintenanceNotice
+	notices  map[chstore.MaintenanceNotice]bool // satır kimliği gibi: Problem + atlanma anı
 	rows     map[string]chstore.Problem
 	wins     []chstore.MaintenanceWindow
 	winErr   error
@@ -38,7 +38,7 @@ type maintRig struct {
 }
 
 func newMaintRig(t *testing.T, types ...string) *maintRig {
-	r := &maintRig{notices: map[string]chstore.MaintenanceNotice{}, rows: map[string]chstore.Problem{}, last: map[string]int64{}}
+	r := &maintRig{notices: map[chstore.MaintenanceNotice]bool{}, rows: map[string]chstore.Problem{}, last: map[string]int64{}}
 	r.srv = httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
 		b, _ := io.ReadAll(req.Body)
 		r.mu.Lock()
@@ -56,7 +56,7 @@ func newMaintRig(t *testing.T, types ...string) *maintRig {
 }
 
 func (r *maintRig) attach(n *Notifier) *Notifier {
-	n.maint.put = func(_ context.Context, m chstore.MaintenanceNotice) error { r.notices[m.ProblemID] = m; return nil }
+	n.maint.put = func(_ context.Context, m chstore.MaintenanceNotice) error { r.notices[m] = true; return nil }
 	n.maint.clear = func(_ context.Context, ms []chstore.MaintenanceNotice) error {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -65,13 +65,13 @@ func (r *maintRig) attach(n *Notifier) *Notifier {
 		}
 		r.clears = append(r.clears, [2]int{len(ms), len(r.bodies)})
 		for _, m := range ms {
-			delete(r.notices, m.ProblemID)
+			delete(r.notices, m)
 		}
 		return nil
 	}
 	n.maint.list = func(context.Context) ([]chstore.MaintenanceNotice, error) {
 		var out []chstore.MaintenanceNotice
-		for _, m := range r.notices {
+		for m := range r.notices {
 			out = append(out, m)
 		}
 		return out, nil
@@ -134,6 +134,15 @@ func (r *maintRig) open(n *Notifier, ctx context.Context, p chstore.Problem) {
 	n.mwList, n.mwAt = r.wins, time.Now()
 	n.mwMu.Unlock()
 	n.SendProblemAlert(ctx, p)
+}
+
+func (r *maintRig) pending(id string) (chstore.MaintenanceNotice, bool) {
+	for m := range r.notices {
+		if m.ProblemID == id {
+			return m, true
+		}
+	}
+	return chstore.MaintenanceNotice{}, false
 }
 
 func leads() bool { return true }
@@ -215,7 +224,7 @@ func TestMaintenanceNoticeRecurringEachOccurrence(t *testing.T) {
 		id := fmt.Sprintf("p-%d", day)
 		at := func(h, m int) time.Time { return time.Date(2027, 1, day, h, m, 0, 0, time.UTC) }
 		r.rows[id] = holdProblem(id, time.Second)
-		r.notices[id] = chstore.MaintenanceNotice{ProblemID: id, HeldAt: at(3, 0).UnixNano()}
+		r.notices[chstore.MaintenanceNotice{ProblemID: id, HeldAt: at(3, 0).UnixNano()}] = true
 		n.maintNoticeRound(context.Background(), at(3, 59), leads)
 		if len(r.funnel) != day-5 {
 			t.Fatalf("gün %d: açılış sürerken gönderildi", day)
@@ -252,7 +261,7 @@ func TestMaintenanceNoticeNotSent(t *testing.T) {
 			if len(r.funnel) != 0 {
 				t.Fatal("gönderildi")
 			}
-			if _, kept := r.notices["p-1"]; kept != c.keep {
+			if _, kept := r.pending("p-1"); kept != c.keep {
 				t.Fatalf("kayıt kaldı=%v, want %v", kept, c.keep)
 			}
 		})
@@ -284,10 +293,10 @@ func TestMaintenanceNoticeReheldByNewWindow(t *testing.T) {
 	r := newMaintRig(t, "slack")
 	n := r.attach(New(nil))
 	r.rows["p-1"] = holdProblem("p-1", time.Second)
-	r.notices["p-1"] = chstore.MaintenanceNotice{ProblemID: "p-1", HeldAt: 1}
+	r.notices[chstore.MaintenanceNotice{ProblemID: "p-1", HeldAt: 1}] = true
 	r.wins = []chstore.MaintenanceWindow{r.window(-time.Second, time.Hour)}
 	n.maintNoticeRound(context.Background(), time.Now().Add(-time.Minute), leads) // karar pencereden önceki anla
-	if m, ok := r.notices["p-1"]; len(r.bodies) != 0 || !ok || m.HeldAt == 1 {
+	if m, ok := r.pending("p-1"); len(r.bodies) != 0 || !ok || m.HeldAt == 1 {
 		t.Fatalf("gövde %d, kayıt %+v %v", len(r.bodies), m, ok)
 	}
 }
@@ -298,12 +307,13 @@ func TestMaintenanceNoticeOpenHold(t *testing.T) {
 	n := r.attach(New(nil))
 	setHoldPolicy(t, chstore.NotifyModeEnforce, 90)
 	r.rows["p-1"] = holdProblem("p-1", time.Second)
-	r.notices["p-1"] = chstore.MaintenanceNotice{ProblemID: "p-1", HeldAt: time.Now().Add(-30 * time.Second).UnixNano()}
+	r.notices[chstore.MaintenanceNotice{ProblemID: "p-1", HeldAt: time.Now().Add(-30 * time.Second).UnixNano()}] = true
 	r.tick(n, 0)
 	if len(r.funnel) != 0 {
 		t.Fatal("bekletme dolmadan bırakıldı")
 	}
-	r.notices["p-1"] = chstore.MaintenanceNotice{ProblemID: "p-1", HeldAt: time.Now().Add(-100 * time.Second).UnixNano()}
+	clear(r.notices)
+	r.notices[chstore.MaintenanceNotice{ProblemID: "p-1", HeldAt: time.Now().Add(-100 * time.Second).UnixNano()}] = true
 	r.tick(n, 0)
 	if len(r.bodies) != 1 {
 		t.Fatalf("bekletme dolmuşken gönderim: %d", len(r.bodies))
@@ -318,7 +328,7 @@ func TestMaintenanceNoticeSummaryAboveThreshold(t *testing.T) {
 		for i := range c.count {
 			id := fmt.Sprintf("p-%02d", i)
 			r.rows[id] = holdProblem(id, time.Duration(i+1)*time.Second)
-			r.notices[id] = chstore.MaintenanceNotice{ProblemID: id, HeldAt: 1}
+			r.notices[chstore.MaintenanceNotice{ProblemID: id, HeldAt: 1}] = true
 		}
 		r.tick(n, 0)
 		if len(r.bodies) != c.messages*3 {
@@ -374,7 +384,7 @@ func TestMaintenanceNoticeStopsWhenNotLeader(t *testing.T) {
 	r := newMaintRig(t, "slack")
 	n := r.attach(New(nil))
 	r.rows["p-1"] = holdProblem("p-1", time.Second)
-	r.notices["p-1"] = chstore.MaintenanceNotice{ProblemID: "p-1", HeldAt: 1}
+	r.notices[chstore.MaintenanceNotice{ProblemID: "p-1", HeldAt: 1}] = true
 	n.maintNoticeRound(context.Background(), time.Now(), func() bool { return false })
 	if len(r.funnel) != 0 || len(r.notices) != 1 {
 		t.Fatal("liderliği yitiren süreç gönderdi ya da kaydı kapattı")
@@ -423,7 +433,7 @@ func (r *maintRig) batch(count int) {
 		p := holdProblem(fmt.Sprintf("p-%02d", i), time.Second)
 		p.Service, p.Severity, p.Value = fmt.Sprintf("svc-%02d", i), "critical", 100
 		r.rows[p.ID] = p
-		r.notices[p.ID] = chstore.MaintenanceNotice{ProblemID: p.ID, HeldAt: 1}
+		r.notices[chstore.MaintenanceNotice{ProblemID: p.ID, HeldAt: 1}] = true
 	}
 }
 
@@ -539,7 +549,7 @@ func TestMaintenanceNoticeBatchDigest(t *testing.T) {
 	}
 	queued := 0
 	n.enf.enqueue = func(_ context.Context, it chstore.DigestItem) error {
-		if _, open := r.notices[it.ProblemID]; open {
+		if _, open := r.pending(it.ProblemID); open {
 			t.Error("kayıt kapanmadan kuyruğa yazıldı")
 		}
 		queued++
@@ -577,5 +587,58 @@ func TestMaintenanceNoticeTeamMailDoesNotAwait(t *testing.T) {
 	}
 	if !strings.Contains(funcBody(t, string(src), "func (n *Notifier) SendProblemAlert("), "if maintCollectorOf(ctx) == nil {\n\t\t\tok, n2 = n.allowChannelSend(") {
 		t.Error("kanal döngüsü toplanan gönderimde tekrar damgası vuruyor: yarım kalan tur yeniden denemeyi yutar")
+	}
+}
+
+// Aynı kural + aynı servisteki Problem'ler tek konuyu paylaşır: iptalde konu
+// hiç gönderilmemiş ara hâline değil ilk hâline (konu yok) döner; yoksa yeniden
+// deneme AÇILDI yerine GÜNCELLEME der ve konu kalıcı yazılmazdı.
+func TestMaintenanceNoticeBatchAbortSharedThread(t *testing.T) {
+	r := newMaintRig(t, "slack")
+	n := r.attach(New(nil))
+	r.batch(maintSummaryOver + 1)
+	for _, id := range []string{"p-01", "p-02"} {
+		p := r.rows[id]
+		p.Service = "svc-00"
+		r.rows[id] = p
+	}
+	r.clearErr = errors.New("ch")
+	r.tick(n, 0)
+	if len(n.threads.m) != 0 {
+		t.Fatalf("iptalden sonra %d konu kaldı", len(n.threads.m))
+	}
+	r.clearErr = nil
+	r.tick(n, 0)
+	if want := maintSummaryOver - 1; len(n.threads.m) != want || len(r.bodies) != 1 {
+		t.Fatalf("konu %d, beklenen %d; mesaj %d", len(n.threads.m), want, len(r.bodies))
+	}
+}
+
+// Tur eski kaydı okuduktan sonra aynı kimlik pencerede yeniden açılırsa eski
+// kaydın kapanışı yenisini ezmez; birden çok kayıttan yalnız sonuncusu gider.
+func TestMaintenanceNoticeReopenedWhileSettling(t *testing.T) {
+	r := newMaintRig(t, "slack")
+	n := r.attach(New(nil))
+	r.wins = []chstore.MaintenanceWindow{r.window(-time.Hour, time.Hour)}
+	p := holdProblem("fatal-exc:UnknownHost:svc-a", time.Second)
+	r.open(n, context.Background(), p)
+	read := n.maint.problems
+	n.maint.problems = func(context.Context, []string) ([]chstore.Problem, error) {
+		closed, at := p, time.Now().UnixNano()
+		closed.Status, closed.ResolvedAt = "resolved", &at
+		r.open(n, context.Background(), p)
+		return []chstore.Problem{closed}, nil
+	}
+	r.tick(n, 0)
+	n.maint.problems = read
+	if len(r.notices) != 1 {
+		t.Fatalf("yeniden açılış kaydı: %v", r.notices)
+	}
+	r.open(n, context.Background(), p)
+	r.wins = nil
+	r.tick(n, time.Second)
+	r.tick(n, time.Minute)
+	if len(r.bodies) != 1 || len(r.notices) != 0 {
+		t.Fatalf("gövde %d, kalan %d", len(r.bodies), len(r.notices))
 	}
 }

@@ -63,6 +63,7 @@ func TestMaintenanceNoticeRowAndSQL(t *testing.T) {
 	}
 	for name, bad := range map[string][3]string{
 		"kullanıcı satırı": {v.ID, "u1", "pending"}, "mezar taşı": {v.ID, "", ""}, "başka kimlik": {"nmw:x", "", "pending"},
+		"başka açılış": {"nmw:r:svc-a:3", "", "pending"},
 	} {
 		if _, ok := maintenanceNoticeFromRow(bad[0], bad[1], bad[2], v.Page, v.QueryString); ok {
 			t.Errorf("%s kabul edildi", name)
@@ -79,5 +80,21 @@ func TestMaintenanceNoticeRowAndSQL(t *testing.T) {
 		if !strings.Contains(q, want) {
 			t.Errorf("sorgu %q içermiyor", want)
 		}
+	}
+}
+
+// Süpürme yalnız sonuçlanmış eski kayıtları siler: bekleyen ya da birleşmemiş
+// "pending" sürümü duran kimlik listelenmez.
+func TestMaintenanceNoticeSweepSQL(t *testing.T) {
+	for _, want := range []string{"page = ?", "HAVING max(name) = '' AND max(version) < ?", "LIMIT ?", "max_execution_time"} {
+		if !strings.Contains(maintenanceSweepListSQL, want) {
+			t.Errorf("liste %q içermiyor", want)
+		}
+	}
+	if strings.Contains(maintenanceSweepListSQL, "FINAL") {
+		t.Error("FINAL birleşmemiş bekleyen sürümü gizler")
+	}
+	if want := "DELETE WHERE page = ? AND name = '' AND version < ? AND id IN (?)"; !strings.HasSuffix(maintenanceSweepDeleteSQL, want) {
+		t.Errorf("silme yüklemi: %s", maintenanceSweepDeleteSQL)
 	}
 }
