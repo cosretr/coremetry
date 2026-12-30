@@ -249,22 +249,98 @@ func rtParts(ctx context.Context, vm anomaly.REDVM, observe func(time.Duration),
 	return out, nil
 }
 
-// rtFullSince — yanıt süresi tabanının ilk güvenilir kovası. Okunamazsa bu kova
-// döner (taban boş, dedektör sessiz) ve sonraki tik yeniden dener.
-func (d *TraceRED) rtFullSince(ctx context.Context, store *chstore.Store, bucket time.Time) time.Time {
+// ── tabanın geçerli başlangıcı ───────────────────────────────────────────
+
+// errBaseTrusted — SAF: eski sürümün bu aileden yazdığı hata oranı yanlış alarm
+// açamaz mı. Err cevabı 1.000 seride kesildiyse hatası kesilen route'ta olan
+// servisin tabanı 0 yazılmıştır; bugünkü tam ölçüm %1 eşiğiyle toplu alarm açar.
+// Okunamayan cevap kesik sayılır. Count'un kesilmiş olması oranı yalnız
+// yükseltir (duyarsızlık, yanlış alarm değil): sıfırlama nedeni değildir.
+func (s svcBaseReads) errBaseTrusted() bool {
+	r, ok := s["err"]
+	return ok && r.err == nil && len(r.rows) <= promapi.MaxSeriesParsed
+}
+
+// fullSince — servis tabanının geçerli ilk kovası: saklı işaret, yoksa first.
+// Okunamazsa bu kova döner (taban boş, dedektör sessiz) ve sonraki tik yeniden dener.
+func (d *TraceRED) fullSince(ctx context.Context, store traceStore, key string, first, bucket time.Time) time.Time {
 	d.mu.Lock()
-	since := d.rtSince
+	since, ok := d.since[key]
 	d.mu.Unlock()
-	if !since.IsZero() {
+	if ok {
 		return since
 	}
-	since, err := store.MLSvcRTFullSince(ctx, bucket)
+	since, err := store.MLFullSince(ctx, key, first)
 	if err != nil {
-		log.Printf("[ml] svc_response_time taban işareti okunamadı (dedektör bu tik sessiz): %v", err)
+		log.Printf("[ml] servis tabanı işareti (%s) okunamadı (dedektör bu tik sessiz): %v", key, err)
 		return bucket
 	}
 	d.mu.Lock()
-	d.rtSince = since
+	if d.since == nil {
+		d.since = map[string]time.Time{}
+	}
+	d.since[key] = since
 	d.mu.Unlock()
 	return since
+}
+
+// freshParts — tabanı yalnız tam okumadan beri geçerli olan servis ölçüleri.
+func (d *TraceRED) freshParts(ctx context.Context, store traceStore, cfg chstore.MLConfig, errTrusted bool, bucket time.Time) []chstore.MLFreshParts {
+	parts := func(ms ...string) (out []string) {
+		for _, m := range ms {
+			out = append(out, tracePart(svcRoute, m))
+		}
+		return out
+	}
+	var out []chstore.MLFreshParts
+	if cfg.DetectorOn(detSvcErrorRate) {
+		first := bucket
+		if errTrusted {
+			first = time.Unix(1, 0)
+		}
+		out = append(out, chstore.MLFreshParts{Parts: parts(svcMeasureCount, svcMeasureRatio, svcMeasureSMCount, svcMeasureSMRatio),
+			Since: d.fullSince(ctx, store, chstore.MLSvcErrFullSinceKey, first, bucket)})
+	}
+	if cfg.DetectorOn(detSvcResponseTime) {
+		out = append(out, chstore.MLFreshParts{Parts: parts(svcMeasureP50, svcMeasureP90),
+			Since: d.fullSince(ctx, store, chstore.MLSvcRTFullSinceKey, bucket, bucket)})
+	}
+	return out
+}
+
+// errBaseReady — son tikin tabanıyla yargılanabilen servis var mı.
+func (d *TraceRED) errBaseReady(minSamples int) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, bs := range []map[string]svcBase{d.impBase, d.impBaseSM} {
+		for _, b := range bs {
+			if b.N >= minSamples {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ── yalnız servis düzeyi tik ─────────────────────────────────────────────
+
+// holdRoutes — servis × route cevabı hiçbir ailede sığmadı: servis düzeyi
+// alarmlar sürer, route sorgusu isteyen dedektörler bu tik koşmaz. Eskiden tik
+// hatası dönüyordu; aynı sonuç korunur: not düşer, açık koşu tutulur. İşlem
+// düzeyi dedektörlerin notu ve tutması famMiss'tedir.
+func (d *TraceRED) holdRoutes(cfg chstore.MLConfig, fams []impFam, err error) {
+	note := "ölçülemedi: " + truncRunes(err.Error(), 160)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.dsBlind, d.tailBlind = true, true
+	d.epBlind = map[string]bool{}
+	for _, f := range fams {
+		d.epBlind[f.pin.ID] = true
+	}
+	if cfg.DetectorOn(detEndpointImpact) {
+		d.epNote = note
+	}
+	if cfg.DetectorOn(detEndpointTail) {
+		d.tailNote = note
+	}
 }

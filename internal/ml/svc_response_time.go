@@ -59,7 +59,7 @@ package ml
 // KAPSAM: cevap kesilmeden okunur, sığmazsa servislere bölünür (svc_whole.go).
 // Bundan önce ilk 1.000 satır okunuyordu; VM satırları önce `le`'ye göre dizdiği
 // için kesilen cevapta servisin büyük bucket'ları eksik kalıyor, yüzdelik olduğundan
-// küçük kaydediliyordu. O kovalar tabana girmez (chstore.MLSvcRTFullSince).
+// küçük kaydediliyordu. O kovalar tabana girmez (chstore.MLSvcRTFullSinceKey).
 //
 // SINIR: yüzdelik bucket sınırlarıyla ölçülür; en büyük sonlu bucket'ın üstü
 // görülmez (taban oraya yakınsa eşik ölçülemez → o serviste kör).
@@ -657,7 +657,8 @@ func (d *TraceRED) rtTick(ctx context.Context, deps Deps, fams []impFam, base ma
 		log.Printf("[ml] svc_response_time taban sorgusu düştü (bu kovanın taban örneği yok): %v", baseErr)
 	}
 	if len(rtEligible(bases, cfg.MinBaselineSamples)) == 0 {
-		d.setRTState(fmt.Sprintf("ölçülemedi: taban oluşuyor (hiçbir servisin yeterli taban örneği yok; en az %d gerekir)", cfg.MinBaselineSamples), -1)
+		// 0 = bütün aileler ölçülemedi: açık koşu "düzeldi" diye kapanmasın
+		d.setRTState(fmt.Sprintf("ölçülemedi: taban oluşuyor (hiçbir servisin yeterli taban örneği yok; en az %d gerekir)", cfg.MinBaselineSamples), 0)
 		return nil
 	}
 	w, err := d.rtMinutes(ctx, deps, fams, end, now)

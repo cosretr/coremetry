@@ -9,6 +9,7 @@ package chstore
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -46,10 +47,14 @@ type MLBaselineRequest struct {
 	HourTo    int
 	TargetSec int // normalize hedefi (ör. 300)
 	TZ        string
-	// FreshParts — yalnız FreshSince'ten beri yazılmış örnekleri geçerli olan
-	// parçalar (bkz. MLSvcRTFullSince); öteki parçalar etkilenmez.
-	FreshParts []string
-	FreshSince time.Time
+	// Fresh — yalnız Since'ten beri yazılmış örnekleri geçerli olan parçalar
+	// (bkz. MLFullSince); öteki parçalar etkilenmez.
+	Fresh []MLFreshParts
+}
+
+type MLFreshParts struct {
+	Parts []string
+	Since time.Time
 }
 
 // MLBaselineSeries — anahtar → normalize edilmiş oran örnekleri.
@@ -61,12 +66,9 @@ func MLSeriesKey(service, part string) string { return service + "\x00" + part }
 // her biri kendi 20.000 servisini, kalan bütün parçalar birlikte 20.000 seriyi
 // alır. Tek ortak tavanda artan servis satırları uç nokta ve bağımlılık
 // serilerini tabandan düşürürdü (seçim sırasızdır).
-func mlBaselineSQL(fresh bool) string {
-	cond := ""
-	if fresh {
-		cond = `
-		  AND (part NOT IN (?) OR bucket >= ?)`
-	}
+func mlBaselineSQL(fresh int) string {
+	cond := strings.Repeat(`
+		  AND (part NOT IN (?) OR bucket >= ?)`, fresh)
 	return `
 		SELECT service, part, groupArray(count * ? / bucket_sec) AS xs
 		FROM ml_series
@@ -79,21 +81,24 @@ func mlBaselineSQL(fresh bool) string {
 		SETTINGS max_execution_time = 10`
 }
 
-// mlSvcRTFullSinceKey — servis yanıt süresi tabanının bütün servislerden, tam
-// okunmaya başladığı ilk kova (unix sn).
-const mlSvcRTFullSinceKey = "ml_svc_rt_full_since"
+// system_settings anahtarları: servis tabanının (yanıt süresi | hata oranı)
+// geçerli ilk kovası, unix sn. 1 = eski örnekler de geçerli.
+const (
+	MLSvcRTFullSinceKey  = "ml_svc_rt_full_since"
+	MLSvcErrFullSinceKey = "ml_svc_err_full_since"
+)
 
-// MLSvcRTFullSince — işareti okur; yoksa bucket'ı işaret olarak yazar. Yazan
-// yalnız ML lideridir.
-func (s *Store) MLSvcRTFullSince(ctx context.Context, bucket time.Time) (time.Time, error) {
-	raw, err := s.GetSetting(ctx, mlSvcRTFullSinceKey)
+// MLFullSince — işareti okur; yoksa first'ü işaret olarak yazar. Yazan yalnız
+// ML lideridir.
+func (s *Store) MLFullSince(ctx context.Context, key string, first time.Time) (time.Time, error) {
+	raw, err := s.GetSetting(ctx, key)
 	if err != nil {
 		return time.Time{}, err
 	}
 	if n, perr := strconv.ParseInt(string(raw), 10, 64); perr == nil && n > 0 {
 		return time.Unix(n, 0), nil
 	}
-	return bucket, s.PutSetting(ctx, mlSvcRTFullSinceKey, strconv.AppendInt(nil, bucket.Unix(), 10))
+	return first, s.PutSetting(ctx, key, strconv.AppendInt(nil, first.Unix(), 10))
 }
 
 // MLBaseline — tek CH okuması; örnekler Go'da medyan/MAD'a gider (ml paketi).
@@ -108,10 +113,10 @@ func (s *Store) MLBaseline(ctx context.Context, req MLBaselineRequest) (MLBaseli
 	}
 	args := []any{float64(req.TargetSec), req.Signal, tz, req.Dates, tz, req.HourFrom, req.HourTo,
 		time.Now().Add(-35 * 24 * time.Hour).UTC()} // bucket DateTime: DateTime64 bind YOK (AST pini)
-	if len(req.FreshParts) > 0 {
-		args = append(args, req.FreshParts, req.FreshSince.UTC())
+	for _, f := range req.Fresh {
+		args = append(args, f.Parts, f.Since.UTC())
 	}
-	rows, err := s.conn.Query(ctx, mlBaselineSQL(len(req.FreshParts) > 0), args...)
+	rows, err := s.conn.Query(ctx, mlBaselineSQL(len(req.Fresh)), args...)
 	if err != nil {
 		return nil, err
 	}

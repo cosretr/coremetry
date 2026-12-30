@@ -10,27 +10,27 @@ import (
 // Servis düzeyi ölçülerin satır artışı uç nokta serilerini tabandan düşürmez:
 // tavan ölçü başınadır. Tazelik koşulu yalnız istenince ve argümanlarıyla gelir.
 func TestMLBaselineSQL(t *testing.T) {
-	plain, fresh := mlBaselineSQL(false), mlBaselineSQL(true)
+	plain, fresh := mlBaselineSQL(0), mlBaselineSQL(2)
 	for _, q := range []string{plain, fresh} {
 		if !strings.Contains(q, "LIMIT 20000 BY if(startsWith(part, '*|'), part, '')") || !strings.Contains(q, "max_execution_time") {
 			t.Errorf("tavan: %s", q)
 		}
 	}
 	const cond = "AND (part NOT IN (?) OR bucket >= ?)"
-	if strings.Contains(plain, cond) || !strings.Contains(fresh, cond) || strings.Count(plain, "?") != 8 || strings.Count(fresh, "?") != 10 {
+	if strings.Contains(plain, cond) || strings.Count(fresh, cond) != 2 || strings.Count(plain, "?") != 8 || strings.Count(fresh, "?") != 12 {
 		t.Errorf("tazelik koşulu:\n%s\n%s", plain, fresh)
 	}
 }
 
 // İşaret bir kez yazılır, sonra hep aynı kova okunur.
-func TestMLSvcRTFullSince(t *testing.T) {
+func TestMLFullSince(t *testing.T) {
 	var qs []string
 	var app [][]any
 	s := &Store{conn: episodeFakeConn{queries: &qs, appended: &app}}
 	first := time.Unix(1_800_000_000, 0)
 	read := func(v map[string][]byte, at time.Time) time.Time {
 		t.Helper()
-		got, err := s.MLSvcRTFullSince(WithSettingsSnapshot(context.Background(), NewSettingsSnapshot(v)), at)
+		got, err := s.MLFullSince(WithSettingsSnapshot(context.Background(), NewSettingsSnapshot(v)), MLSvcRTFullSinceKey, at)
 		if err != nil {
 			t.Fatal(err)
 		}

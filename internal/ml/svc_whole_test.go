@@ -24,11 +24,16 @@ import (
 // gelir (etiket adı, sonra değer; vmselect metricNameLess): `le` ve http_route,
 // service_name'den önce dizilir. Son servis (bad) olaydadır.
 type fleetVM struct {
-	svcs    []string
-	bad     string
-	les     int // bucket sayısı (+Inf dahil)
-	routes  int
-	queries []string
+	svcs   []string
+	bad    string
+	les    int // bucket sayısı (+Inf dahil)
+	routes int
+	pad    string // route adını uzatır (gövde sınırı)
+	// ownErr — sürekli hatalı servisler: isteklerin %2'si, hep son route'ta.
+	// errOnlyBad: 5xx serisi yalnız hatası olan servis × route'ta var.
+	ownErr     map[string]bool
+	errOnlyBad bool
+	queries    []string
 }
 
 var svcMatcher = regexp.MustCompile(`service_name=~"((?:[^"\\]|\\.)*)"`)
@@ -87,6 +92,9 @@ func (f *fleetVM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if svc == f.bad {
 			return 120
 		}
+		if f.ownErr[svc] {
+			return 12
+		}
 		return 0.6
 	}
 	svcs := f.asked(q)
@@ -111,8 +119,11 @@ func (f *fleetVM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					if rt == f.routes-1 {
 						v = count(s)
 					}
+					if f.errOnlyBad && (v == 0 || (s != f.bad && !f.ownErr[s])) {
+						continue
+					}
 				}
-				add(map[string]string{"http_route": fmt.Sprintf("/r%02d", rt), "service_name": s}, v)
+				add(map[string]string{"http_route": fmt.Sprintf("/r%02d%s", rt, f.pad), "service_name": s}, v)
 			}
 		}
 	default:
@@ -308,5 +319,176 @@ func TestErrorBaseCountsEveryRoute(t *testing.T) {
 				t.Errorf("%d route, %s: istek %v oran %v, beklenen 600 ve %v", c.routes, svc, n, r, want)
 			}
 		}
+	}
+}
+
+// fakeTraceStore — tikin ClickHouse yüzü: ayar işareti ve taban süzgeci gerçek
+// kuralla (parça, Since) çalışır; eski örnekler oldAt'ta yazılmıştır.
+type fakeTraceStore struct {
+	marks map[string]time.Time
+	old   chstore.MLBaselineSeries
+	oldAt time.Time
+	rows  []chstore.MLSeriesRow
+}
+
+func (s *fakeTraceStore) InsertMLSeries(_ context.Context, rows []chstore.MLSeriesRow) error {
+	s.rows = append(s.rows, rows...)
+	return nil
+}
+
+func (s *fakeTraceStore) MLSeriesRecent(context.Context, string, []string, string, string, time.Time, int) (map[string][]chstore.MLPoint, error) {
+	return nil, nil
+}
+
+func (s *fakeTraceStore) MLBaseline(_ context.Context, req chstore.MLBaselineRequest) (chstore.MLBaselineSeries, error) {
+	out := chstore.MLBaselineSeries{}
+	for k, xs := range s.old {
+		_, part, _ := strings.Cut(k, "\x00")
+		if !slices.ContainsFunc(req.Fresh, func(f chstore.MLFreshParts) bool {
+			return slices.Contains(f.Parts, part) && s.oldAt.Before(f.Since)
+		}) {
+			out[k] = xs
+		}
+	}
+	return out, nil
+}
+
+func (s *fakeTraceStore) MLEpisodeCounts(context.Context, string, time.Time) (map[string]int, error) {
+	return nil, nil
+}
+
+func (s *fakeTraceStore) MLFullSince(_ context.Context, key string, first time.Time) (time.Time, error) {
+	if at, ok := s.marks[key]; ok {
+		return at, nil
+	}
+	s.marks[key] = first
+	return first, nil
+}
+
+func (s *fakeTraceStore) AnomalySensitivityForDetectors() chstore.AnomalySensitivityConfig {
+	return chstore.DefaultAnomalySensitivity()
+}
+
+// tickFixture — yalnız HTTP ailesi keşfedilmiş kurulum; eski taban ratio(svc).
+func tickFixture(t *testing.T, n, routes int, ratio func(string) float64) (*fleetVM, *TraceRED, Deps, *fakeTraceStore) {
+	t.Helper()
+	f, d, deps, fam := fleetFixture(t, n, 15, routes)
+	for _, pin := range anomaly.REDFamilyPins() {
+		if pin.ID != fam.pin.ID {
+			d.labels[pin.ID] = traceFamilyLabels{at: time.Now()}
+		}
+	}
+	st := &fakeTraceStore{marks: map[string]time.Time{}, old: chstore.MLBaselineSeries{}, oldAt: time.Unix(1_799_900_000, 0)}
+	for _, s := range f.svcs {
+		st.old[chstore.MLSeriesKey(s, tracePart(svcRoute, svcMeasureCount))] = repeat(2, 30)
+		st.old[chstore.MLSeriesKey(s, tracePart(svcRoute, svcMeasureRatio))] = repeat(ratio(s), 30)
+	}
+	return f, d, deps, st
+}
+
+func svcErrEvents(evs []chstore.MLEvent) (out []chstore.MLEvent) {
+	for _, e := range evs {
+		if e.Detector == detSvcErrorRate {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Sürüm geçişi: eski err cevabı kesildiyse sürekli %2 hatalı servisin tabanı 0
+// yazılmıştır. İlk tam ölçüm bunlardan olay açmaz: taban yeniden başlar, not
+// düşer, açık koşu tutulur. Err cevabı kesilmediyse taban korunur ve gerçek
+// sıçrama ilk tikte yakalanır (count kesik olsa da).
+func TestErrorRateTransition(t *testing.T) {
+	cfg, now, _ := fleetCfg()
+	cfg.Detectors[detSvcResponseTime] = true
+	setup := func(errOnlyBad bool, old float64) (*fleetVM, *TraceRED, Deps, *fakeTraceStore) {
+		f, d, deps, st := tickFixture(t, 1374, 3, func(string) float64 { return old })
+		f.errOnlyBad, f.ownErr = errOnlyBad, map[string]bool{}
+		for i := 0; i < len(f.svcs)-1; i += 10 {
+			f.ownErr[f.svcs[i]] = true
+		}
+		return f, d, deps, st
+	}
+	open := chstore.MLEvent{Detector: detSvcErrorRate, Evidence: `{"redFamily":"http"}`}
+
+	_, d, deps, st := setup(false, 0)
+	evs, err := d.tick(context.Background(), deps, st, cfg, now)
+	if n := len(svcErrEvents(evs)); err != nil || n != 0 {
+		t.Fatalf("geçiş: %d olay, %v", n, err)
+	}
+	if note := d.Unmeasured()[detSvcErrorRate]; !strings.HasPrefix(note, "ölçülemedi: taban oluşuyor") || !d.runBlind(open) {
+		t.Fatalf("geçiş sessizliği görünmeli, açık koşu tutulmalı: %q", note)
+	}
+	if !d.runBlind(chstore.MLEvent{Detector: detSvcResponseTime, Evidence: `{"redFamily":"http"}`}) {
+		t.Fatal("yanıt süresinin açık koşusu da taban oluşurken tutulmalı")
+	}
+	if since := st.marks[chstore.MLSvcErrFullSinceKey]; !since.After(st.oldAt) {
+		t.Fatalf("işaret: %v", since)
+	}
+
+	// Karşı örnek: sıfırlama olmasaydı aynı ölçüm toplu yanlış alarm açardı.
+	_, d, deps, st = setup(false, 0)
+	st.marks[chstore.MLSvcErrFullSinceKey] = time.Unix(1, 0)
+	if evs, _ = d.tick(context.Background(), deps, st, cfg, now); len(svcErrEvents(evs)) < 50 {
+		t.Fatalf("düzenek dalgayı üretmiyor: %d olay", len(svcErrEvents(evs)))
+	}
+
+	f, d, deps, st := setup(true, 0.02)
+	evs, err = d.tick(context.Background(), deps, st, cfg, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	only(t, svcErrEvents(evs), f.bad)
+	if since := st.marks[chstore.MLSvcErrFullSinceKey]; since.Unix() != 1 {
+		t.Fatalf("güvenilir taban sıfırlanmamalı: %v", since)
+	}
+}
+
+// Tek ailenin servis × route cevabı 8 MiB'ı aşınca servis düzeyi alarmlar sürer,
+// taban servis toplamından yazılır; uç nokta dedektörleri bugünkü gibi ölçülemez.
+func TestTickSurvivesRouteBodyLimit(t *testing.T) {
+	cfg, now, _ := fleetCfg()
+	for _, det := range []string{detSvcResponseTime, detEndpointImpact, detEndpointTail, detOpErrorRate} {
+		cfg.Detectors[det] = true
+	}
+	f, d, deps, st := tickFixture(t, 1374, 40, func(string) float64 { return 0.001 })
+	f.pad = strings.Repeat("/uzun-yol", 12)
+	st.marks[chstore.MLSvcErrFullSinceKey], st.marks[chstore.MLSvcRTFullSinceKey] = time.Unix(1, 0), time.Unix(1, 0)
+	for _, s := range f.svcs {
+		for _, m := range rtMeasures {
+			st.old[chstore.MLSeriesKey(s, tracePart(svcRoute, m.part))] = repeat(180, 30)
+		}
+	}
+	deps.meter = newTickMeter()
+	evs, err := d.tick(context.Background(), deps, st, cfg, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, e := range evs {
+		got[e.Detector+" "+e.Service]++
+	}
+	if len(got) != 2 || got[detSvcErrorRate+" "+f.bad] != 1 || got[detSvcResponseTime+" "+f.bad] != 1 {
+		t.Fatalf("olaylar: %v", got)
+	}
+	if len(st.rows) != 4*1374 {
+		t.Fatalf("%d taban satırı", len(st.rows))
+	}
+	// route count + 2 servis toplamı + 5 dk bucket + 2 aralık + 5 dakika bucket
+	if len(f.queries) != 1+2+1+2+impactWindow {
+		t.Fatalf("%d sorgu: %v", len(f.queries), f.queries)
+	}
+	notes := d.Unmeasured()
+	if notes[detSvcErrorRate] != "" || notes[detSvcResponseTime] != "" {
+		t.Fatalf("servis alarmları ölçüldü: %v", notes)
+	}
+	for _, det := range []string{detOpErrorRate, detEndpointImpact, detEndpointTail} {
+		if !strings.Contains(notes[det], "narrow the query") || !d.runBlind(chstore.MLEvent{Detector: det, Evidence: `{"redFamily":"http"}`}) {
+			t.Fatalf("%s ölçülemedi görünmeli, koşusu tutulmalı: %q", det, notes[det])
+		}
+	}
+	if deps.meter.judgedSeries() == 0 {
+		t.Fatal("ölçülen tik kör aile sayılmamalı")
 	}
 }
