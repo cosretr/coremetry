@@ -141,6 +141,7 @@ type term struct {
 	ownKnown bool                // own geçerli (ilk tik koştu)
 	adopted  bool                // devralınan olaylar dedektöre verildi
 	hung     detect.Hung         // kendi tespitinden türeyen asılı servisler
+	failing  map[string]failing  // bağımlılık hatası: varlık + ham hedef → bittiği görülmemiş hata
 	owned    map[string]pc.Event // değişebilir kaynağın (ownedDetector ya da det) açık olayları
 	coverage *chstore.ProblemEngineCoverage
 	carry    problemdetect.Carry // dedektörün son başarılı tikinden
@@ -408,7 +409,7 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 	if own {
 		in.batch.Events = append(in.batch.Events, t.hungServices(in.batch.Events[from:to], now)...)
 		if c, ok := e.det.(carrier); ok {
-			c.HoldLoad(append(t.hung.Open(), slices.Sorted(maps.Keys(detect.Failing(in.batch.Events[from:to])))...))
+			c.HoldLoad(append(t.hung.Open(), t.failingTargets(in.batch.Events[from:to], now)...))
 		}
 	}
 	t.markChronic(in.batch.Events, now)

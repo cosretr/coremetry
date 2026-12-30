@@ -101,6 +101,17 @@ func TestStableLevelBecomesUsual(t *testing.T) {
 func TestUnstableLevelStaysOpen(t *testing.T) {
 	const from, end = 100, 100 + 5*dayMin
 	since := func(m time.Time) int { return minuteOf(m) - from }
+	office := func(k func(day float64) float64) func(time.Time) vmtest.Minute {
+		return func(m time.Time) vmtest.Minute {
+			x := steady(600, 0.002, 1)(m)
+			if i := since(m); i >= 0 {
+				if x.Ms *= 4; m.Hour() >= 8 && m.Hour() < 18 {
+					x.Ms *= k(float64(i) / dayMin)
+				}
+			}
+			return x
+		}
+	}
 	for name, f := range map[string]func(time.Time) vmtest.Minute{
 		"kötüleşen": func(m time.Time) vmtest.Minute {
 			x := steady(600, 0.002, 1)(m)
@@ -123,6 +134,8 @@ func TestUnstableLevelStaysOpen(t *testing.T) {
 			}
 			return x
 		},
+		"yalnız mesaide kötüleşen":               office(func(day float64) float64 { return 1.5 * math.Pow(1.2, day) }),
+		"düz seviyede, yalnız mesaide kötüleşen": office(func(day float64) float64 { return math.Pow(1.2, day) }),
 		"hata oranı": fault(steady(600, 0.002, 1), from, 1<<30, broke(0.1)),
 		"hatalı ve yavaş": fault(steady(600, 0.002, 1), from, 1<<30, func(m *vmtest.Minute) {
 			m.Failed, m.Ms = m.Load*0.1, m.Ms*5
@@ -232,6 +245,10 @@ func TestCeilingIsNotALevel(t *testing.T) {
 		"tavanın üstünde kötüleşen": {func(day float64) float64 { return 25_000 * (1 + day) }, []string{svc, route, pair}},
 		"p90 tavanda":               {func(float64) float64 { return 5_000 }, []string{svc, route, pair}},
 		"yalnız p95 tavana yakın":   {func(float64) float64 { return 3_000 }, []string{pair}},
+		"p95 yalnız mesaide yakın": {func(day float64) float64 { // saat başlarına oturan 10 saat (t0 10:05)
+			i := int(day*dayMin+0.5)%dayMin + from
+			return map[bool]float64{true: 2_700, false: 300}[i >= 115 && i < 715]
+		}, []string{pair}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := func(m time.Time) vmtest.Minute {

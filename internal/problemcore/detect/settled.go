@@ -3,6 +3,7 @@ package detect
 // settled.go — kalıcı seviye değişiminin kararlılığı (§8b, "Yeni olağan").
 
 import (
+	"cmp"
 	"math"
 	"slices"
 )
@@ -16,7 +17,9 @@ const (
 	settledDrift = 1.10 // ilk ve son 24 ölçülmüş saatin medyan oranı; bucket çözünürlüğü artışı küçük gösterir
 	settledNow   = 1.25 // en yeni 3 saatin medyana oranı
 	settledLast  = 3
-	waveSteps    = 4 // günlük dalgada komşu saatler arasındaki sıçrama: iki yoğun dönem
+	groupDrift   = 1.15 // öbeğin sınırı: 8 saatin medyanı 24 saatinkinden gürültülüdür
+	hourGroups   = 3    // SteadyHours: günün saatleri seviyelerine göre kaç öbeğe ayrılır
+	waveSteps    = 4    // günlük dalgada komşu saatler arasındaki sıçrama: iki yoğun dönem
 )
 
 // Settled — seviye 3 gündür kararlı mı. v eskiden yeniye SettledHours saatlik
@@ -30,7 +33,6 @@ func Settled(v []float64) bool {
 	if !(m > 0) || math.IsInf(m, 0) {
 		return false
 	}
-	near := func(x, ref, band float64) bool { return x <= ref*band && x*band >= ref }
 	out := 0
 	for i, x := range v {
 		if !near(x, m, settledBand) {
@@ -41,6 +43,34 @@ func Settled(v []float64) bool {
 		}
 	}
 	return out <= settledOut && near(Median(v[len(v)-24:]), Median(v[:24]), settledDrift)
+}
+
+func near(x, ref, band float64) bool { return x <= ref*band && x*band >= ref }
+
+// SteadyHours — günün bir bölümünde kötüleşen (ya da düzelen) seviyeyi ayırır:
+// saatlerin yarıdan azı kayıyorsa günlük medyan yerinde durur. byHour: günün
+// saati → değerleri, eskiden yeniye. Saatler seviyelerine göre öbeklenir (kayan
+// saatler en üstte ya da en altta toplanır) ve her öbeğin en yeni/en eski gün
+// oranının medyanı sınanır; tek saatin gürültüsü kararı bozmaz.
+func SteadyHours(byHour map[int64][]float64) bool {
+	type hour struct{ level, drift float64 }
+	var l []hour
+	for _, v := range byHour {
+		if r := v[len(v)-1] / v[0]; !math.IsNaN(r) { // iki uç da ölçülemez: Settled sayar
+			l = append(l, hour{Median(v), r})
+		}
+	}
+	slices.SortFunc(l, func(a, b hour) int { return cmp.Or(cmp.Compare(a.level, b.level), cmp.Compare(a.drift, b.drift)) })
+	for i := range hourGroups {
+		var drift []float64
+		for _, h := range l[i*len(l)/hourGroups : (i+1)*len(l)/hourGroups] {
+			drift = append(drift, h.drift)
+		}
+		if len(drift) > 0 && !near(Median(drift), 1, groupDrift) {
+			return false
+		}
+	}
+	return true
 }
 
 // DailyWave — günün saatlerinin olağanları (0–23) günlük bir dalga mı. Saat başı

@@ -2,6 +2,7 @@ package detect
 
 import (
 	"math"
+	"math/rand/v2"
 	"testing"
 )
 
@@ -41,6 +42,47 @@ func TestSettled(t *testing.T) {
 		{"sıfır", mk(func(int) float64 { return 0 }), false},
 	} {
 		if got := Settled(c.v); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}
+
+// Yalnız mesaide kötüleşen seviye: düz medyan ve bandın görmediği sapma.
+func TestSteadyHours(t *testing.T) {
+	mk := func(f func(day, h int) float64) map[int64][]float64 {
+		m := map[int64][]float64{}
+		for day := range 3 {
+			for h := range 24 {
+				m[int64(h)] = append(m[int64(h)], 400*f(day, h))
+			}
+		}
+		return m
+	}
+	rnd := rand.New(rand.NewPCG(1, 2))
+	grow := func(k float64, from, to int) func(day, h int) float64 {
+		return func(day, h int) float64 {
+			if h >= from && h < to {
+				return math.Pow(k, float64(day))
+			}
+			return 1
+		}
+	}
+	for _, c := range []struct {
+		name string
+		m    map[int64][]float64
+		want bool
+	}{
+		{"düz", mk(grow(1, 0, 24)), true},
+		{"mesaide günde yüzde 20", mk(grow(1.2, 8, 18)), false},
+		{"mesaide günde yüzde 8", mk(grow(1.08, 8, 18)), false},
+		{"mesaide günde yüzde 4", mk(grow(1.04, 8, 18)), true},
+		{"mesaide düzelme", mk(grow(0.85, 8, 18)), false},
+		{"altı saatte kötüleşme", mk(grow(1.2, 9, 15)), false},
+		{"iki saatte sapma", mk(grow(1.3, 3, 5)), true},
+		{"saatlik gürültü", mk(func(int, int) float64 { return 1 + 0.1*rnd.NormFloat64() }), true},
+		{"iki uç tavanda", map[int64][]float64{0: {math.Inf(1), math.Inf(1)}, 1: {400, 400}}, true},
+	} {
+		if got := SteadyHours(c.m); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}

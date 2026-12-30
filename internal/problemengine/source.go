@@ -4,6 +4,7 @@ package problemengine
 // docs/anomaly/problem-motoru-v2.md §8b).
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -38,7 +39,7 @@ func (e *Engine) detect(ctx context.Context, t *term, own bool, in *input, now t
 	}
 	if t.ownKnown && t.own != own {
 		e.det.Reset()
-		t.adopted, t.coverage, t.carry = true, nil, problemdetect.Carry{} // yeni kaynak eskisinin olayını devralmaz
+		t.adopted, t.coverage, t.carry, t.failing = true, nil, problemdetect.Carry{}, nil // yeni kaynak eskisinin olayını devralmaz
 	}
 	if !own {
 		return nil
@@ -167,4 +168,41 @@ func (t *term) hungServices(evs []pc.Event, now time.Time) []pc.Event {
 	}
 	t.keepOwned(out)
 	return out
+}
+
+// failing — çağıranı hata alan hedef ve bunun son görüldüğü an.
+type failing struct {
+	target string
+	at     int64 // unix ns
+}
+
+// failingTargets — yükü yeni olağan sayılmayacak hedefler: bağımlılık hatasının
+// bittiği görülmemiş olanlar. Ölçülemeyen ya da ölçülemediği için kapanan hata
+// (yeni lider eski arızayı saatlerce yargılayamaz) bitmiş sayılmaz; bir daha
+// görülmezse kararlılık süresi kadar tutulur.
+func (t *term) failingTargets(evs []pc.Event, now time.Time) []string {
+	if t.failing == nil {
+		t.failing = map[string]failing{}
+	}
+	for _, e := range evs {
+		if e.Measure != pc.MDepErr {
+			continue
+		}
+		k := e.Entity + "|" + e.TargetRaw
+		if e.State == pc.StClean || e.State == pc.StClosed && e.EndReason != pc.ReasonBlind {
+			delete(t.failing, k)
+			continue
+		}
+		t.failing[k] = failing{cmp.Or(e.Target, t.failing[k].target), now.UnixNano()}
+	}
+	var out []string
+	for k, f := range t.failing {
+		if now.UnixNano()-f.at > int64(detect.SettledHours*time.Hour) {
+			delete(t.failing, k)
+		} else if f.target != "" {
+			out = append(out, f.target)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

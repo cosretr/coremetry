@@ -505,6 +505,9 @@ func (d *Detector) settled(s *settling, r *run) *Level {
 					v[j] = math.Inf(1) // tavan bilinmiyorsa da
 				}
 			}
+			if !detect.SteadyHours(byHour(hours, v)) {
+				return nil
+			}
 			var day []float64
 			if !detect.Settled(v) {
 				x, usual := hourly(hours, v)
@@ -520,12 +523,13 @@ func (d *Detector) settled(s *settling, r *run) *Level {
 			}
 			lv.Now, lv.Day = append(lv.Now, tenth(detect.Median(v))), append(lv.Day, day)
 		}
+		// Eşiği tavanı aşan seviye, günün tek saatinde bile, kabul edilseydi
+		// sonraki yavaşlama ölçülemezdi.
+		if !(detect.Threshold(s.first, slices.Max(append([]float64{lv.Now[0]}, lv.Day[0]...))) < top*levelNear) {
+			return nil
+		}
 		if !slices.ContainsFunc(lv.Day, func(l []float64) bool { return l != nil }) {
 			lv.Day = nil
-		}
-		// Eşiği tavanı aşan seviye kabul edilseydi sonraki yavaşlama ölçülemezdi.
-		if !(detect.Threshold(s.first, lv.Now[0]) < top*levelNear) {
-			return nil
 		}
 		return lv
 	}
@@ -567,12 +571,8 @@ func (d *Detector) settled(s *settling, r *run) *Level {
 // medyanlar: günlük dalga dalgalanma sayılmaz. Tek günü olan saat
 // kıyaslanamaz; o zaman nil.
 func hourly(hours []int64, v []float64) (ratio []float64, usual map[int64]float64) {
-	by := map[int64][]float64{}
-	for j, h := range hours {
-		by[h/hourSec%24] = append(by[h/hourSec%24], v[j])
-	}
 	usual = map[int64]float64{}
-	for k, l := range by {
+	for k, l := range byHour(hours, v) {
 		if len(l) < 2 {
 			return nil, nil
 		}
@@ -582,6 +582,15 @@ func hourly(hours []int64, v []float64) (ratio []float64, usual map[int64]float6
 		ratio = append(ratio, v[j]/usual[h/hourSec%24])
 	}
 	return ratio, usual
+}
+
+// byHour — günün saatine (UTC) göre değerler, v'nin sırasında.
+func byHour(hours []int64, v []float64) map[int64][]float64 {
+	by := map[int64][]float64{}
+	for j, h := range hours {
+		by[h/hourSec%24] = append(by[h/hourSec%24], v[j])
+	}
+	return by
 }
 
 func tenth(v float64) float64 { return math.Round(v*10) / 10 }

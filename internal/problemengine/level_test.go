@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/entity"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
 	"github.com/cilcenk/coremetry/internal/problemdetect"
 	"github.com/cilcenk/coremetry/internal/problemdetect/vmtest"
@@ -98,6 +99,75 @@ func TestCarryRow(t *testing.T) {
 		}
 		if got := decodeCarry(raw); len(got.Levels) == 0 || len(got.Levels) > 60 || got.Levels[0].Series != "a\x00b" {
 			t.Errorf("%+v", got)
+		}
+	}
+}
+
+// Yeni lider 3 günden eski bağımlılık hatasını saatlerce ölçemez, sonra
+// "ölçülemedi" ile kapatır: çağıranı hata alan servisin yük düşüşü bu sürede de
+// yeni olağan sayılmaz ve hata yeniden ölçülünce asılı servis kanıtı doğar.
+func TestHungServiceLoadIsHeldAfterHandover(t *testing.T) {
+	const from, start = 100, 100 + 3*1440 + 400
+	services := []vmtest.Service{
+		{Name: "web", Family: "http", At: model(900, 0.002, 60, 0, 0, nil)},
+		{Name: "orders", Family: "http", At: model(600, 0.002, 80, from, 1<<30, func(m *vmtest.Minute) { m.Load, m.Failed = m.Load*0.05, 0 })},
+	}
+	extra := vmtest.Extra{Deps: []vmtest.Dep{{Caller: "web", Target: "orders", Family: "http",
+		At: model(500, 0.002, 80, from, 1<<30, func(m *vmtest.Minute) { m.Failed = m.Load * 0.9 })}}}
+	e, f, vm, _ := ownEngine(t, services)
+	vm.Add(extra)
+	f.rels = []entity.Relation{calls("svc:web", "svc:orders")}
+	run(t, e, f, 0, from+130)
+
+	vm2, client, stop := vmtest.New(services...)
+	t.Cleanup(stop)
+	vm2.Add(extra)
+	e2 := New(f, nil, f, lead())
+	e2.SetDetector(problemdetect.New(problemdetect.Options{VM: client}))
+	blind, hung := false, false
+	for m := start; m < start+1440; m++ {
+		run(t, e2, f, m, m)
+		load := false
+		for _, x := range e2.term.st.Evs {
+			load = load || x.Measure == pc.MLoad && x.State != pc.StClosed
+			blind = blind || x.Measure == pc.MDepErr && x.EndReason == pc.ReasonBlind
+			hung = hung || x.Measure == pc.MHung
+		}
+		if !load {
+			t.Fatalf("devirden %d dk sonra yük olayı kapandı", m-start)
+		}
+	}
+	if !blind || !hung {
+		t.Errorf("hata ölçülemedi ile kapandı %v, asılı kanıtı %v", blind, hung)
+	}
+}
+
+// Hatanın bittiği görülünce ya da kararlılık süresi boyunca hiç görülmeyince
+// hedef bırakılır.
+func TestFailingTargets(t *testing.T) {
+	ev := func(state pc.EvState, target, reason string) []pc.Event {
+		return []pc.Event{{Entity: "svc:web", Measure: pc.MDepErr, TargetRaw: "orders", Target: target, State: state, EndReason: reason}}
+	}
+	const days3 = 3 * 1440
+	for name, c := range map[string]struct {
+		evs  []pc.Event // ikinci tikte
+		at   int        // ikinci tikin dakikası
+		want int
+	}{
+		"sürüyor":                      {ev(pc.StOpen, "svc:orders", ""), 1, 1},
+		"ölçülemiyor":                  {ev(pc.StBlind, "", ""), 1, 1},
+		"ölçülemediği için kapandı":    {ev(pc.StClosed, "svc:orders", pc.ReasonBlind), 1, 1},
+		"kapandıktan sonra görülmüyor": {nil, days3, 1},
+		"3 gündür görülmüyor":          {nil, days3 + 1, 0},
+		"temiz":                        {ev(pc.StClean, "svc:orders", ""), 1, 0},
+		"kaynağı kapattı":              {ev(pc.StClosed, "svc:orders", reasonSwitched), 1, 0},
+	} {
+		tm := &term{}
+		if got := tm.failingTargets(ev(pc.StBlind, "svc:orders", ""), at(0)); len(got) != 1 {
+			t.Fatalf("%s: %v", name, got)
+		}
+		if got := tm.failingTargets(c.evs, at(c.at)); len(got) != c.want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }
