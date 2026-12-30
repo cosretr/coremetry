@@ -807,11 +807,11 @@ export default function AlertsPage() {
                 const vmStatusText = metricRuleStatusText(vmStatus?.code, lang);
                 return (
                 <tr key={r.id} className="cv-row">
-                  <td>
+                  <td className="cell-wrap" title={r.name}>
                     <b>{r.name}</b>
                     {/* v0.10.519 — kuralın ekip hedefi (boş = sahip + SRE). */}
                     {r.notify?.teams?.length ? (
-                      <div className="mono" style={{ fontSize: 10, color: 'var(--text3)' }} title={tn('alertsP.notifyTitle')}>{notifySummary(r.notify)}</div>
+                      <div className="mono cell-ellipsis" style={{ display: 'block', maxWidth: '100%', fontSize: 10, color: 'var(--text3)' }} title={`${tn('alertsP.notifyTitle')}\n${notifySummary(r.notify)}`}>{notifySummary(r.notify)}</div>
                     ) : null}
                   </td>
                   <td className="mono">{isRoute ? r.target!.service : isVm ? (metricRuleService(r) || '—') : isTarget ? tn('alertsP.cell.allCallers') : (r.service || (isWatcher || isEsWatcher ? tn('alertsP.cell.logs') : tn('alertsP.cell.all')))}</td>
