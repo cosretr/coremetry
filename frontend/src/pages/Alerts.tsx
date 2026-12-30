@@ -36,6 +36,7 @@ import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { t, tf, useLang, useT, type Lang, stateText } from '@/lib/i18n';
 import { useIsNarrow } from '@/lib/useNarrow';
+import { useMediaQuery, WIDE_QUERY } from '@/lib/useMediaQuery';
 
 // alertTypeLabel — Type hücresinin bastığı rozet metni. Sıralama accessor'ı
 // buradan okuyor ki kolon GÖRÜNENE göre sıralansın (ham `metric` alanı
@@ -298,7 +299,11 @@ export default function AlertsPage() {
   // Metrik kurallarının son değerlendirme durumu; böyle kural yoksa istek yok.
   const hasMetricRules = !!rulesAll?.some(isMetricRule);
   const metricStatus = useMetricRuleStatus(hasMetricRules).data?.rules ?? {};
-  const actionCol = [hasMetricRules ? 330 : 250]; // Kopyala yalnız metrik kuralında
+  // Tablette ve telefonda eylemler alt alta dizilir (dar sütun); 1280 altında sütun
+  // sağda sabit: tablo yatay kaysa da düğmeler görünür.
+  const stackActions = useMediaQuery('(max-width: 1024px)');
+  const actionCls = useMediaQuery(WIDE_QUERY) ? undefined : 'sticky-right';
+  const actionCol = [stackActions ? 130 : hasMetricRules ? 330 : 250]; // Kopyala yalnız metrik kuralında
   const createRule = useCreateAlertRule();
   const updateRule = useUpdateAlertRule();
   const deleteRule  = useDeleteAlertRule();
@@ -784,7 +789,7 @@ export default function AlertsPage() {
         <div className="table-wrap">
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} trailing={actionCol} />
-            <DataTableHead dt={dt} trailing={<th />} />
+            <DataTableHead dt={dt} trailing={<th className={actionCls} />} />
             <tbody>
               {dt.sortedRows.length === 0 ? <DataTableState dt={dt} trailing={actionCol} {...tableState} /> : dt.sortedRows.map(r => {
                 // v0.5.305 — Watchers (Logs → Create watcher;
@@ -884,7 +889,7 @@ export default function AlertsPage() {
                         ? <span className="badge b-info">{tn('alertsP.type.builtIn')}</span>
                         : <span className="badge b-gray">{tn('alertsP.type.metric')}</span>}
                   </td>
-                  <td><div className="cell-actions end">
+                  <td className={actionCls}><div className={stackActions ? 'cell-actions end flex-wrap' : 'cell-actions end'}>
                     {isWatcher && (
                       <Link className="sec"
                         to={logsHref({ window: null, q: r.logQuery || '' })}

@@ -4,6 +4,7 @@ import { Spinner } from '@/components/Spinner';
 import { IconSparkles } from '@/components/icons';
 import { DataTableState } from '@/components/ui/DataTable';
 import { isMetricRule } from '@/components/coremetry/alerts/metricRule';
+import { useMediaQuery, WIDE_QUERY } from '@/lib/useMediaQuery';
 import { useUpdateAlertRule, useDisableAlertRule } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { tsLong, tsCompact, fmtFixed, fmtMs } from '@/lib/utils';
@@ -33,6 +34,10 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
 }) {
   const lang = useLang();
   const confirm = useConfirm();
+  // Dar ekranda ad ve öneri sarar; yine de sığmayan tabloda Uygula sağda sabit kalır.
+  const wide = useMediaQuery(WIDE_QUERY);
+  const wrapCls = wide ? '' : ' cell-wrap';
+  const actionCls = wide ? undefined : 'sticky-right';
   // Noisy-rules report (v0.5.131). 24h window by default; server
   // caches the heavy GROUP BY for 5 min so a fleet of operators
   // hitting /alerts at the same time shares one round-trip.
@@ -274,7 +279,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
             <th className="num">{uiT('ui.m.medianDur')}</th>
             <th>{uiT('ui.m.lastFired')}</th>
             <th>{uiT('ui.m.suggestion')}</th>
-            <th></th>
+            <th className={actionCls}></th>
           </tr></thead>
           <tbody>
             {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 7 <th>. */}
@@ -296,7 +301,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
                       ? uiT('ui.m.includeInBulkApplyOrBulk')
                       : uiT('ui.m.thresholdOnlyHintApplyHasNothing')} />
                 </td>
-                <td><b>{n.ruleName}</b></td>
+                <td className={wrapCls}><div className="wrap-words"><b>{n.ruleName}</b></div></td>
                 <td className="num">{n.openCount}</td>
                 <td className="num">
                   {fmtMs(n.medianDurSec * 1000)}
@@ -304,8 +309,8 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
                 <td className="mono cell-faint" title={tsLong(n.lastFiredNs)}>
                   {tsCompact(n.lastFiredNs)}
                 </td>
-                <td className="cell-muted">{n.suggestion}</td>
-                <td>
+                <td className={'cell-muted' + wrapCls}><div className="wrap-words">{n.suggestion}</div></td>
+                <td className={actionCls}>
                   <Button variant="secondary" size="sm"
                     onClick={() => applySuggestion(n)}
                     title={uiT('ui.m.openEditFormWithTheSuggested')}>

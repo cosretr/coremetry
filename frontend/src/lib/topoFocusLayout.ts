@@ -48,6 +48,7 @@
 
 import { ROW_PITCH } from './topoLayout';
 import type { TopoPt } from './topoArrow';
+import { READABLE_MIN_K, ZOOMCTL_W, COLUMNS_PAD } from './topoViewport';
 import { t, tf, type Lang } from './i18n';
 
 export const PILL_W = 216;            // .topo-node max-width (globals.css) — odak kipinde sabit genişlik
@@ -59,12 +60,19 @@ export const PAD_X = 150;             // en dış sütunda peer yayı + ns ayrac
 // 2026-12-30 — tuval darsa sütunlar yazı küçülerek değil, oluk ve pil daralarak
 // sığar: sırayla oluk 110 → 60, pil 216 → 170, oluk 60 → 48. Geniş tuvalde (ya da
 // availW verilmezse) bugünkü ölçüler aynen.
-export interface FocusMetrics { pill: number; colW: number; padX: number }
+export interface FocusMetrics {
+  pill: number; colW: number; padX: number;
+  /** dolu ise sütunlar okunur ölçekte sığmıyor: aynı anda bu kadar BÜTÜN sütun görünür */
+  win?: number;
+}
 export const FULL_METRICS: FocusMetrics = { pill: PILL_W, colW: COL_W, padX: PAD_X };
 export const PILL_MIN = 170;
 const GUTTER_MID = 60;
 const GUTTER_MIN = 48;
 const SIDE_MIN = 32;         // en dış pilin dışında peer yayı + ns ayracı
+const WIN_PILL = 140;        // pencere kipinde aranan pil; iki sütun sığmıyorsa WIN_PILL_MIN'e iner
+const WIN_PILL_MIN = 112;
+const WIN_GUTTER = 36;
 const PAD_NO_CALLERS = 128;  // çağıran yoksa odağın solunda "Çağıran yok" notunun yeri
 
 /** hl / hr = çağıran ve bağımlılık sütunu sayısı; availW = sütunlara kalan genişlik (px). */
@@ -79,7 +87,32 @@ export function focusMetrics(hl: number, hr: number, availW?: number): FocusMetr
   if (g >= GUTTER_MID) return fit(PILL_W, Math.min(GUTTER, g));
   const p = Math.floor((rest - gaps * GUTTER_MID) / n);
   if (p >= PILL_MIN) return fit(p, GUTTER_MID);
-  return fit(PILL_MIN, Math.max(GUTTER_MIN, Math.floor((rest - n * PILL_MIN) / gaps)));
+  const min = fit(PILL_MIN, Math.max(GUTTER_MIN, Math.floor((rest - n * PILL_MIN) / gaps)));
+  if ((gaps * min.colW + 2 * min.padX) * READABLE_MIN_K <= availW) return min;
+  return windowMetrics(n, availW + ZOOMCTL_W);
+}
+
+/**
+ * Pencere kipi (telefon, tablette 2 adım): bütün sütunlar READABLE_MIN_K'da bile
+ * sığmıyor. Yazı küçülmez; pil ve oluk, yarım pil kalmadan `win` bütün sütun tuvali
+ * dolduracak biçimde seçilir. Yakınlaştırma düğmeleri tuvalin üstüne çıktığı için
+ * onların şeridi de sütunlara kalır.
+ */
+function windowMetrics(n: number, w: number): FocusMetrics {
+  const cols = (p: number) => Math.min(n, Math.floor((w + WIN_GUTTER) / (p + WIN_GUTTER)));
+  const win = Math.max(1, cols(WIN_PILL), Math.min(2, cols(WIN_PILL_MIN)));
+  const pill = Math.min(PILL_W, Math.floor((w - (win - 1) * WIN_GUTTER) / win));
+  // pil tavana değdiyse artan yer oluğa gider: komşu sütun yine tuvalin dışında başlar
+  const gutter = Math.max(WIN_GUTTER, win > 1 ? Math.floor((w - win * pill) / (win - 1)) : Math.ceil((w - pill) / 2) + COLUMNS_PAD);
+  return { pill, colW: pill + gutter, padX: pill / 2 + SIDE_MIN, win };
+}
+
+/** Pencere kipinde `col` sütununu (sağ komşusuyla) bütün gösteren yatay öteleme (ölçek 1). */
+export function windowX(r: Pick<FocusLayoutResult, 'hops' | 'metrics'>, col: number, viewW: number): number {
+  const { pill, colW, win = 1 } = r.metrics;
+  const { left, right } = r.hops;
+  const first = Math.max(-left, Math.min(col - Math.floor((win - 1) / 2), right - win + 1));
+  return (viewW - (win - 1) * colW - pill) / 2 - (xOfCol(first, left, r.metrics) - pill / 2);
 }
 
 export const HEADER_H = 28;           // sütun başlığı satırı

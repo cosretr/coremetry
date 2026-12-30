@@ -37,7 +37,7 @@ export const COLUMNS_PAD = 8;
 // columnsFit — odak kipinin açılışı: BÜTÜN sütunlar yatayda görünür (yerleşim zaten
 // tuvale göre daralır, lib/topoFocusLayout focusMetrics); dikeyde taşan satırlar
 // kaydırılır, odak ortada. Sütunlar READABLE_MIN_K'da bile sığmıyorsa (telefon)
-// 1:1 ve odak ortada. Sağdaki ZOOMCTL_W boş bırakılır.
+// 1:1 ve odak ortada; yatay yeri pencere kipi seçer (lib/topoFocusLayout windowX). Sağdaki ZOOMCTL_W boş bırakılır.
 export function columnsFit(
   contentW: number, contentH: number, viewW: number, viewH: number, centerOn: { x: number; y: number },
 ): Viewport {

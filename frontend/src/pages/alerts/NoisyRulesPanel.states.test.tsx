@@ -188,3 +188,29 @@ describe('NoisyRulesPanel — kapalı kurallar (v0.10.1069)', () => {
     expect(el.textContent).toContain('1 rule could be tightened');
   });
 });
+
+describe('NoisyRulesPanel — dar ekran', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const at = async (px: number) => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: px >= Number(/min-width: (\d+)px/.exec(q)?.[1] ?? Infinity),
+      addEventListener: () => {}, removeEventListener: () => {},
+    }));
+    h.noisy.mockResolvedValue({ rules: [NOISY] });
+    return mount();
+  };
+  it('1280 altında Uygula sütunu sağda sabit, ad ve öneri sarar', async () => {
+    const el = await at(1130);
+    const tds = [...el.querySelectorAll('tbody td')];
+    expect(tds[6].className).toBe('sticky-right');
+    expect(tds[6].querySelector('button')).not.toBeNull();
+    expect(el.querySelectorAll('thead th')[6].className).toBe('sticky-right');
+    expect(tds[1].className).toContain('cell-wrap');
+    expect(tds[5].className).toContain('cell-wrap');
+  });
+  it('geniş ekranda hücreler eskisi gibi', async () => {
+    const el = await at(1440);
+    expect(el.querySelector('.sticky-right, .cell-wrap')).toBeNull();
+    expect(el.querySelectorAll('tbody td')).toHaveLength(7);
+  });
+});
