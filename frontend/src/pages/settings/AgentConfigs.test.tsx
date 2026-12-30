@@ -49,8 +49,13 @@ afterEach(() => {
 const tick = async (n = 3) => { for (let i = 0; i < n; i++) await act(async () => { await new Promise(r => setTimeout(r, 20)); }); };
 const button = (label: string) => Array.from(document.querySelectorAll('button')).find(b => b.textContent?.trim() === label) as HTMLButtonElement | undefined;
 const text = () => document.body.textContent ?? '';
+/** Yavaş makinede pencere sabit beklemeden geç açılabilir: görünene kadar bekler. */
+async function until<T>(find: () => T | undefined): Promise<T | undefined> {
+  for (let i = 0; i < 100 && find() === undefined; i++) await tick(1);
+  return find();
+}
 async function click(label: string) {
-  const b = button(label);
+  const b = await until(() => button(label));
   expect(b, label).toBeDefined();
   act(() => { b!.click(); });
   await tick();
@@ -141,8 +146,9 @@ describe('AgentConfigPanel', () => {
     expect(text()).toContain('Ortam: prod r2');
     await click('Ajanı kapat');
     expect(api.switchOpampAgent).not.toHaveBeenCalled();
-    const ok = Array.from(document.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button')).find(b => b.textContent === 'Ajanı kapat') as HTMLButtonElement;
-    act(() => { ok.click(); });
+    const ok = await until(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button, [role="dialog"] button')).find(b => b.textContent === 'Ajanı kapat'));
+    expect(ok, 'onay penceresi').toBeDefined();
+    act(() => { ok!.click(); });
     await tick();
     expect(api.switchOpampAgent).toHaveBeenCalledWith('u1', 'off');
   });
