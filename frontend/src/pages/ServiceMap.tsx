@@ -316,8 +316,8 @@ export default function ServiceMapPage() {
               input manually. */}
           {focus && (
             <EntityLink to={{ kind: 'service', name: focus, opts: { range } }}
-                  className="sec topo-golink">
-              {tf('smap.detailLink', lang, { svc: focus })}
+                  className="sec topo-golink" title={focus}>
+              {tn('smap.detailLink')}
             </EntityLink>
           )}
           {/* v0.9.309 (brief N6d) — the map answers "which service",
@@ -331,7 +331,7 @@ export default function ServiceMapPage() {
             <Link to={`/endpoints?service=${encodeURIComponent(focus)}&range=${encodeURIComponent(encodeRange(range))}`}
                   className="sec topo-golink"
                   title={tn('smap.endpointsTitle')}>
-              {tf('smap.endpointsLink', lang, { svc: focus })}
+              {tn('smap.endpointsLink')}
             </Link>
           )}
 
@@ -477,6 +477,7 @@ export default function ServiceMapPage() {
             onErrorsOnly={setEonly}
             onRecenter={v => commitFocus(v)}
             onDrillFocus={v => commitFocus(v, true)}
+            hideFocusChip
             onClear={() => commitFocus('')}
           />
         ) : (<>

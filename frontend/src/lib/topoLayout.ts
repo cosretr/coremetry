@@ -13,16 +13,17 @@
 // the mistake the previous `~46px per row (pill ~34px + breathing)` comment
 // made by reading the flex row as single-line.
 //
-//   body { font: 13px/1.5 } (globals.css) → line-height 1.5 inherited
-//   .topo-name  12px   × 1.5 = 18.0
-//   .topo-sub    9.5px × 1.5 = 14.25
-//   .topo-node  padding 8px ×2 = 16, border 1px ×2 = 2  → 50.25
-//   .topo-node.focus  padding 9px ×2 = 18, border 2px ×2 = 4 → 54.25
-export const NODE_H = 50.25;
-export const NODE_H_FOCUS = 54.25;
+//   .topo-name / .topo-sub / .topo-sum  12px × 1.25 = 15 (2026-12-30: 9.5–10 px
+//   satırlar okunmuyordu; hepsi 12 px, satır aralığı kendi kuralında)
+//   .topo-node  padding 8px ×2 = 16, border 1px ×2 = 2  → 48
+//   .topo-node.focus  padding 9px ×2 = 18, border 2px ×2 = 4 → 52
+//   bağımlılık pili (odak kipi) üç satır: ad + sistem + özet → 63
+export const NODE_H = 48;
+export const NODE_H_FOCUS = 52;
+export const NODE_H_DEP = 63;
 
 // Vertical distance between row centres. Must clear the TALLEST pill (the
-// focused one — every graph has one) plus a visible gap, or dozens of peers
+// three-line dependency one) plus a visible gap, or dozens of peers
 // at one depth render on top of each other at every zoom level. At 46 the
 // focused pill overflowed its own row by 8px.
 //
@@ -31,4 +32,4 @@ export const NODE_H_FOCUS = 54.25;
 // now becomes honest overflow the operator pans through, not a smaller `k`
 // that lands the on-screen density right back where it started.
 export const ROW_GAP = 10;
-export const ROW_PITCH = NODE_H_FOCUS + ROW_GAP; // 64.25
+export const ROW_PITCH = NODE_H_DEP + ROW_GAP; // 73

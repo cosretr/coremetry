@@ -23,9 +23,16 @@ import { pushEscLayer } from '../lib/escLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const VIEW_W = 1400;
 const CHAR_W = 8; // sahte tuval ölçümü: harf başına 8 px
 beforeAll(() => {
-  class RO { observe() {} unobserve() {} disconnect() {} }
+  // tuval 1400 px: grafik 1:1 açılır, bu yerleşimin tamamı o ende görünür
+  class RO {
+    cb: (e: { contentRect: { width: number } }[]) => void;
+    constructor(cb: (e: { contentRect: { width: number } }[]) => void) { this.cb = cb; }
+    observe(el: Element) { if (el.classList.contains('topo')) this.cb([{ contentRect: { width: VIEW_W } }]); }
+    unobserve() {} disconnect() {}
+  }
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = RO;
   Element.prototype.setPointerCapture = () => {};
   const ctx = { font: '', measureText: (t: string) => ({ width: t.length * CHAR_W }) };
@@ -340,7 +347,7 @@ describe('görünüm kuralı', () => {
     expect(cy - NODE_H_FOCUS / 2 * k).toBeGreaterThanOrEqual(0);
     expect(cy + NODE_H_FOCUS / 2 * k).toBeLessThanOrEqual(H);
     expect(cx).toBeGreaterThan(0);
-    expect(cx).toBeLessThan(900);
+    expect(cx).toBeLessThan(VIEW_W);
   });
 });
 
@@ -428,9 +435,9 @@ describe('detay kartı aydınlık pilleri örtmez', () => {
   });
   const recordRO = () => {
     (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
-      cb: () => void;
+      cb: (e?: { contentRect: { width: number } }[]) => void;
       constructor(cb: () => void) { this.cb = cb; }
-      observe(el: Element) { roCbs.set(el, this.cb); }
+      observe(el: Element) { roCbs.set(el, this.cb); if (el.classList.contains('topo')) this.cb([{ contentRect: { width: VIEW_W } }]); }
       unobserve() {}
       disconnect() {}
     };

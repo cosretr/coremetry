@@ -309,7 +309,7 @@ export function useScopedPin(
   return [pin, set];
 }
 
-export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, onErrorsOnly, onRecenter, onClear, onDrillFocus }: {
+export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, onErrorsOnly, onRecenter, onClear, onDrillFocus, hideFocusChip }: {
   range: TimeRange;
   focus: string;
   hops: number;
@@ -321,6 +321,8 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
   /** v0.10.2491 — servis düğümüne çift tık: o servisin topology'si, geçmişe
    *  YENİ giriş (tarayıcı geri döndürür). Verilmezse onRecenter. */
   onDrillFocus?: (svc: string) => void;
+  /** Topoloji sayfası: odak zaten seçicide (temizle düğmesiyle) ve düğümde yazıyor; etiket çizilmez. */
+  hideFocusChip?: boolean;
 }) {
   const tn = useT();
   const lang = useLang();
@@ -481,12 +483,12 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
     <div style={{ position: 'relative' }}>
       {/* ── toolbar ─────────────────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px', borderRadius: 6, background: 'var(--bg2)', border: '1px solid var(--border)', fontSize: 12, fontWeight: 600 }}>
+        {!hideFocusChip && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px', borderRadius: 6, background: 'var(--bg2)', border: '1px solid var(--border)', fontSize: 12, fontWeight: 600 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: healthToken(focusErr(nb.nodes, focus)) }} />
           {focus}
           <Button variant="ghost" size="sm" onClick={onClear}
             title={tn('topo.backToPicker')} style={{ marginLeft: 2 }}>✕</Button>
-        </span>
+        </span>}
         <>
             {/* v0.9.868 (tutarlılık denetimi BB1) — `.seg` ve `.on` HİÇBİR
                 CSS'te tanımlı değildi. Sonuç: iki buton element-seviyesi

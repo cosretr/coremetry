@@ -7,7 +7,7 @@ import type { ServiceMap, ServiceMapNode, ServiceMapEdge } from '@/lib/types';
 import { isMessagingDep, fmtNum, fmtPct } from '@/lib/utils';
 import { edgeWeights } from '@/lib/edgeWeight';
 import { edgePathD, lanePathD, pathArrow, cubicD, cubicArrow, type TopoPt, type EdgeArrow } from '@/lib/topoArrow';
-import { fitViewport, readableFit, zoomAt, zoomRange, READABLE_MIN_K, type Viewport } from '@/lib/topoViewport';
+import { fitViewport, readableFit, zoomAt, zoomRange, OPEN_MIN_K, type Viewport } from '@/lib/topoViewport';
 import { depPillLinesMap } from '@/lib/topoLabels';
 import { Button } from '@/components/ui/Button';
 import { useServicesMetadata } from '@/lib/queries';
@@ -467,7 +467,7 @@ export function TopologyFlowGraph({
   // görünümün ortasına koyar (kenara kıstırılı).
   const centerOn = focusLayout?.focusPt;
   const noCallers = focusLayout ? noCallersHeader(focusLayout) : null;
-  const openFit = () => readableFit(layoutW, layoutH, width, height, 24, READABLE_MIN_K, centerOn);
+  const openFit = () => readableFit(layoutW, layoutH, width, height, 24, OPEN_MIN_K, centerOn);
   const [vp, setVp] = useState<Viewport>(openFit);
   const fitK = useMemo(() => fitViewport(layoutW, layoutH, width, height).k, [layoutW, layoutH, width, height]);
   const { kMin, kMax } = zoomRange(fitK);
@@ -1261,7 +1261,7 @@ const COMPACT_VIEW: Viewport = { x: 0, y: 0, k: 1 }; // v0.10.1392
 // chip'i 8.5px/700, büyük harf + iç boşluk 8 + kenarlık 2 + sol boşluk 5 +
 // harf aralığı payı). Tuval ölçümü; tuval yoksa (SSR, test) harf başına kestirim.
 const NAME_FONT = { weight: 600, px: 12 };
-const ENV_FONT = { weight: 700, px: 8.5 };
+const ENV_FONT = { weight: 700, px: 12 };
 const ENV_CHIP_PAD = 19;
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string, font: { weight: number; px: number }): number {

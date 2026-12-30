@@ -26,6 +26,10 @@ export const ZOOM_MAX = 2.5;
 // fitting.
 export const READABLE_MIN_K = 0.7;
 
+// 2026-12-30 — topoloji 1:1 açılır: 0,7'de 12 px yazı 8 px'e iniyor, grafik geniş
+// tuvalin ortasında küçük bir öbek kalıyordu. Taşan kısım kaydırılır; ⛶ hepsini gösterir.
+export const OPEN_MIN_K = 1;
+
 // fitViewport — the "show everything" transform: scale the content box into
 // the view (never above 1:1) with `pad` breathing room, centered on both
 // axes. Degenerate content (0×0) resolves to k=1 so a transient empty graph

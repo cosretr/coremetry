@@ -19,7 +19,7 @@
 // "+N more", namespace renkle (şerit yok). Global harita katmanlı kalır.
 //
 //  • SÜTUN = assignFocusColumns (değişmedi). x = PAD_X + (col + HL)·COL_W,
-//    COL_W = pil genişliği (170) + oluk (110) = 280; ASLA gerilmez.
+//    COL_W = pil genişliği (216) + oluk (110) = 326; ASLA gerilmez.
 //  • GENİŞLİK (v0.10.1307): her taraf KENDİ hop sayısı kadar sütun —
 //    HL = en dış çağıran sütunu, HR = en dış bağımlılık sütunu ("+N more"
 //    dahil); lw = (HL+HR)·COL_W + 2·PAD_X. Simetrik grafta eskisiyle bayt
@@ -50,10 +50,10 @@ import { ROW_PITCH } from './topoLayout';
 import type { TopoPt } from './topoArrow';
 import { t, tf, type Lang } from './i18n';
 
-export const PILL_W = 170;            // .topo-node max-width (globals.css) — odak kipinde sabit genişlik
+export const PILL_W = 216;            // .topo-node max-width (globals.css) — odak kipinde sabit genişlik
 export const HALF_PILL = PILL_W / 2;  // port = pil kenarı
 export const GUTTER = 110;
-export const COL_W = PILL_W + GUTTER; // 280
+export const COL_W = PILL_W + GUTTER; // 326
 export const PAD_X = 150;             // en dış sütunda peer yayı + ns ayracı payı
 export const HEADER_H = 28;           // sütun başlığı satırı
 export const PAD_Y = HEADER_H + ROW_PITCH / 2 + 10; // başlık + şerit (top − pitch/2) payı

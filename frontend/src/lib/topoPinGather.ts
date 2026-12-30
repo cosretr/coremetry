@@ -23,7 +23,7 @@
 //    aynı kalır, sabitlenen pil ekranda yerinden oynamaz.
 //  • GENİŞLİK: aydınlık pil tam ada kadar büyür (en dış sütun 260, iç 240 px),
 //    odaktan UZAĞA — odağa bakan kenar ve o taraftaki oluk yerinde. Odak, sönük
-//    ve "+N more" 170 kalır. Ölçüm çağıranındır (`naturalWidth`); çekirdek DOM bilmez.
+//    ve "+N more" PILL_W kalır. Ölçüm çağıranındır (`naturalWidth`); çekirdek DOM bilmez.
 //  • ROTA: sınıf tabandaki sınıf (flow / peer / skip / back). Uçlar pil kenarında.
 //    Sütunda dışa genişleyen pil varsa uç, sütunun en geniş kenarına düz saplamayla
 //    çıkar (çapraz kısım olukta). Peer yayı aradaki geniş pilleri de aşar.
@@ -546,10 +546,10 @@ export function revealPanBeside(
 
 /** chip yatay payı (her iki yanda) */
 export const CHIP_MARGIN = 4;
-/** chip kutusu yüksekliği (globals.css .topo-chip.v2: 11px, dolgu 2, kenarlık 1 → 19 px) */
+/** chip kutusu yüksekliği (globals.css .topo-chip.v2: 12px, dolgu 2, kenarlık 1 → 20 px) */
 export const CHIP_H = 20;
 /** .topo-chip.v2 yazı tipi ve yatay payı: dolgu 9 ×2 + kenarlık 1 ×2 */
-export const CHIP_FONT = { weight: 500, px: 11 };
+export const CHIP_FONT = { weight: 500, px: 12 };
 const CHIP_CHROME = 20;
 /**
  * chip genişliği (px) = ölçülen yazı + pay. Ölçüm çağıranın (bileşende ad
