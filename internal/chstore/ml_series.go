@@ -50,6 +50,9 @@ type MLBaselineRequest struct {
 	// Fresh — yalnız Since'ten beri yazılmış örnekleri geçerli olan parçalar
 	// (bkz. MLFullSince); öteki parçalar etkilenmez.
 	Fresh []MLFreshParts
+	// SkipPrefix — bu önekli parçalar okunmaz ("" = hepsi okunur). Ortak
+	// 20.000'lik tavanda başka dedektörün serileri çağıranınkileri düşürmesin.
+	SkipPrefix string
 }
 
 type MLFreshParts struct {
@@ -67,9 +70,13 @@ func MLSeriesKey(service, part string) string { return service + "\x00" + part }
 // kendi 20.000 serisini, kalan bütün parçalar birlikte 20.000 seriyi
 // alır. Tek ortak tavanda artan servis satırları uç nokta ve bağımlılık
 // serilerini tabandan düşürürdü (seçim sırasızdır).
-func mlBaselineSQL(fresh int) string {
+func mlBaselineSQL(fresh int, skip bool) string {
 	cond := strings.Repeat(`
 		  AND (part NOT IN (?) OR bucket >= ?)`, fresh)
+	if skip {
+		cond += `
+		  AND NOT startsWith(part, ?)`
+	}
 	return `
 		SELECT service, part, groupArray(count * ? / bucket_sec) AS xs
 		FROM ml_series
@@ -87,6 +94,8 @@ func mlBaselineSQL(fresh int) string {
 const (
 	MLSvcRTFullSinceKey  = "ml_svc_rt_full_since"
 	MLSvcErrFullSinceKey = "ml_svc_err_full_since"
+	// MLDepErrFullSincePrefix + aile (db | messaging): bağımlılık hata oranı tabanı.
+	MLDepErrFullSincePrefix = "ml_dep_err_full_since_"
 )
 
 // MLFullSince — işareti okur; yoksa first'ü işaret olarak yazar. Yazan yalnız
@@ -117,7 +126,10 @@ func (s *Store) MLBaseline(ctx context.Context, req MLBaselineRequest) (MLBaseli
 	for _, f := range req.Fresh {
 		args = append(args, f.Parts, f.Since.UTC())
 	}
-	rows, err := s.conn.Query(ctx, mlBaselineSQL(len(req.Fresh)), args...)
+	if req.SkipPrefix != "" {
+		args = append(args, req.SkipPrefix)
+	}
+	rows, err := s.conn.Query(ctx, mlBaselineSQL(len(req.Fresh), req.SkipPrefix != ""), args...)
 	if err != nil {
 		return nil, err
 	}

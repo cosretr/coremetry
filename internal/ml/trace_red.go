@@ -734,7 +734,7 @@ func (d *TraceRED) tick(ctx context.Context, deps Deps, store traceStore, cfg ch
 	hf, ht := max(h-1, 0), min(h+1, 23)
 	t0 := time.Now()
 	breq := chstore.MLBaselineRequest{Signal: chstore.MLSignalTrace, Dates: dates, HourFrom: hf, HourTo: ht, TargetSec: cfg.BucketSec, TZ: loc.String(),
-		Fresh: d.freshParts(ctx, store, cfg, errTrusted, last)}
+		Fresh: d.freshParts(ctx, store, cfg, errTrusted, last), SkipPrefix: depPartPrefix}
 	base, err := store.MLBaseline(ctx, breq)
 	global.lastCHMs.Store(time.Since(t0).Milliseconds())
 	if err != nil {

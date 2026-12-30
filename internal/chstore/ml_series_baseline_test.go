@@ -10,7 +10,7 @@ import (
 // Servis düzeyi ölçülerin satır artışı uç nokta serilerini tabandan düşürmez:
 // tavan ölçü başınadır. Tazelik koşulu yalnız istenince ve argümanlarıyla gelir.
 func TestMLBaselineSQL(t *testing.T) {
-	plain, fresh := mlBaselineSQL(0), mlBaselineSQL(2)
+	plain, fresh := mlBaselineSQL(0, false), mlBaselineSQL(2, false)
 	for _, q := range []string{plain, fresh} {
 		if !strings.Contains(q, "LIMIT 20000 BY multiIf(startsWith(part, '*|'), part, startsWith(part, 'metric_'), splitByChar('#', part)[1], '')") || !strings.Contains(q, "max_execution_time") {
 			t.Errorf("tavan: %s", q)
@@ -19,6 +19,23 @@ func TestMLBaselineSQL(t *testing.T) {
 	const cond = "AND (part NOT IN (?) OR bucket >= ?)"
 	if strings.Contains(plain, cond) || strings.Count(fresh, cond) != 2 || strings.Count(plain, "?") != 8 || strings.Count(fresh, "?") != 12 {
 		t.Errorf("tazelik koşulu:\n%s\n%s", plain, fresh)
+	}
+	if q := mlBaselineSQL(2, true); !strings.Contains(q, "AND NOT startsWith(part, ?)\n\t\tGROUP BY") || strings.Count(q, "?") != 13 {
+		t.Errorf("atlanan önek son argümandır:\n%s", q)
+	}
+}
+
+// Özet okuması: örnek tabanı ve tazelik kalıbı argüman sırasıyla gelir.
+func TestMLStatsSQL(t *testing.T) {
+	plain, fresh := mlStatsSQL(0), mlStatsSQL(2)
+	const cond = "AND (NOT (startsWith(part, ?) AND endsWith(part, ?)) OR bucket >= ?)"
+	if strings.Contains(plain, cond) || strings.Count(fresh, cond) != 2 || strings.Count(plain, "?") != 10 || strings.Count(fresh, "?") != 16 {
+		t.Errorf("argümanlar:\n%s\n%s", plain, fresh)
+	}
+	for _, want := range []string{"HAVING length(xs) >= ?", "ORDER BY n DESC", "LIMIT 100000", "max_execution_time"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("%q yok:\n%s", want, plain)
+		}
 	}
 }
 

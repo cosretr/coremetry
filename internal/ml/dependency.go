@@ -37,7 +37,6 @@ const (
 	detDependencyLatency   = "dependency_latency"
 	detDependencyErrorRate = "dependency_error_rate"
 	depPartPrefix          = "dep|"
-	depSeriesCap           = 5000
 	// depErrorLabel — OTel semconv error.type (Prometheus adı).
 	depErrorLabel = "error_type"
 	// depErrMinObserved / depErrMinCount — hata oranı olayının mutlak kapıları:
@@ -66,6 +65,8 @@ var depFamilies = []depFamily{
 func depPart(fam, target, measure string) string {
 	return depPartPrefix + fam + "|" + target + "|" + measure
 }
+
+func depFamPrefix(fam string) string { return depPartPrefix + fam + "|" }
 
 // depQueries — SAF: (count, p95) PromQL.
 func depQueries(f depFamily, svc, target string, winSec int) (count, p95 string) {
@@ -127,11 +128,14 @@ type Dependency struct {
 	labels map[string]depLabels
 	// unmeasured — v0.10.2063: son tikte ölçülemeyen dedektör → gerekçe.
 	unmeasured map[string]string
+	miss       depMisses            // son tikte ölçülemeyen bölümler (runBlind)
+	topk, trim map[string]int       // aile → küçültülmüş K | uygulanan kırpma
+	since      map[string]time.Time // aile → hata oranı tabanının başlangıcı
 	capper
 }
 
 func NewDependency() *Dependency {
-	return &Dependency{labels: map[string]depLabels{}, capper: capper{daily: map[string]int{}}}
+	return &Dependency{labels: map[string]depLabels{}, topk: map[string]int{}, trim: map[string]int{}, since: map[string]time.Time{}, capper: capper{daily: map[string]int{}}}
 }
 
 func (d *Dependency) Name() string { return "dependency" }
@@ -194,6 +198,10 @@ func depUnmeasuredNote(missing []string, measured bool) string {
 }
 
 func (d *Dependency) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, now time.Time) ([]chstore.MLEvent, error) {
+	return d.tick(ctx, deps, deps.Store, cfg, now)
+}
+
+func (d *Dependency) tick(ctx context.Context, deps Deps, store depStore, cfg chstore.MLConfig, now time.Time) ([]chstore.MLEvent, error) {
 	wantLat, wantErr := cfg.DetectorOn(detDependencyLatency), cfg.DetectorOn(detDependencyErrorRate)
 	if deps.VM == nil || !deps.VM.Configured() {
 		d.setUnmeasured(wantErr, "ölçülemedi: VictoriaMetrics yapılandırılmamış")
@@ -203,21 +211,26 @@ func (d *Dependency) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, 
 	last := lastCompleteBucket(now, cfg.BucketSec, cfg.IngestLagSec)
 	from, to := last.Add(-time.Duration(cfg.DwellBuckets+1)*bucket), last.Add(bucket)
 	series := map[string]map[int64]float64{}
-	put := func(svc, part string, t int64, v float64) {
-		k := chstore.MLSeriesKey(svc, part)
-		if series[k] == nil {
-			if len(series) >= depSeriesCap*3 {
-				return
-			}
-			series[k] = map[int64]float64{}
-		}
-		series[k][t] = v
+	put := func(svc, part string, v float64) {
+		series[chstore.MLSeriesKey(svc, part)] = map[int64]float64{last.Unix(): v}
 	}
 	fams := 0
-	var waiting, errMissing []string
-	errMeasured := false
-	errNow := map[string]float64{}  // err_ratio anahtarı → hatalı istek/sn (son kova)
-	labOf := map[string]depLabels{} // v0.10.2234 (H9): kayıt için aile etiketleri
+	miss := depMisses{}
+	var firstErr error
+	fail := func(det, fam string, svcs map[string]bool, err error) {
+		if firstErr == nil {
+			firstErr = fmt.Errorf("vm dep %s: %w", fam, err)
+		}
+		miss.add(det, fam, svcs, err)
+	}
+	var errMissing []string
+	latMeasured, errMeasured := false, false
+	errNow := map[string]float64{}     // err_ratio anahtarı → hatalı istek/sn (son kova)
+	labOf := map[string]depLabels{}    // v0.10.2234 (H9): kayıt için aile etiketleri
+	errSince := map[string]time.Time{} // aile → hata oranı tabanının geçerli başlangıcı
+	reads := deps                      // backoff atlaması aile başına nottur (depMisses), tiki kör saymaz
+	reads.meter = nil
+	deadline := time.Now().Add(depP95Budget)
 	for _, f := range depFamilies {
 		famErr := wantErr && f.ErrorRate
 		if !wantLat && !famErr {
@@ -233,83 +246,65 @@ func (d *Dependency) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, 
 		fams++
 		labOf[f.ID] = l
 		// A: servis başına en çok K hedef — count serisi ucuz (le yok)
-		cq := depTopkQuery(f, l.svc, l.target, cfg.VMTargetCardinality, cfg.BucketSec)
-		rows, skip, err := vmInstant(ctx, deps, "dep:"+f.ID, cq, to, now)
-		if skip {
-			waiting = append(waiting, f.ID)
+		pairs, err := d.countPairs(ctx, reads, f, l, cfg, to, now)
+		if err != nil {
+			if wantLat {
+				fail(detDependencyLatency, f.ID, nil, err)
+			}
+			if famErr {
+				fail(detDependencyErrorRate, f.ID, nil, err)
+			}
 			continue
 		}
-		if err != nil {
-			return nil, fmt.Errorf("vm dep %s/count: %w", f.ID, err)
-		}
 		bySvc := map[string][]string{}
-		count := map[string]float64{} // svc\x00tgt → istek/sn
-		for _, r := range rows {
-			lb := groupKeyLabels(r.GroupKey)
-			svc, tgt := lb[l.svc], lb[l.target]
-			if v, ok := instantValue(r); ok && svc != "" && tgt != "" {
-				put(svc, depPart(f.ID, tgt, "count"), last.Unix(), v)
-				bySvc[svc] = append(bySvc[svc], tgt)
-				count[svc+"\x00"+tgt] = v
+		count := make(map[string]float64, len(pairs)) // svc\x00tgt → istek/sn
+		for _, p := range pairs {
+			put(p.svc, depPart(f.ID, p.tgt, "count"), p.v)
+			bySvc[p.svc] = append(bySvc[p.svc], p.tgt)
+			count[p.svc+"\x00"+p.tgt] = p.v
+		}
+		// C (v0.10.2063): hata oranı — aile başına TEK sorgu, sonuç count'un
+		// seçtiği çiftlere süzülür. Ucuzdur, p95'ten önce sorulur.
+		switch {
+		case famErr && !l.hasErr:
+			errMissing = append(errMissing, f.ID)
+		case famErr:
+			errs, trusted, err := d.errPairs(ctx, reads, f, l, cfg, to, now)
+			if err != nil {
+				fail(detDependencyErrorRate, f.ID, nil, err)
+				break
+			}
+			errMeasured = true
+			errSince[f.ID] = d.errSince(ctx, store, f.ID, trusted, last)
+			for k, ratio := range depErrRatios(count, errs) {
+				svc, tgt, _ := strings.Cut(k, "\x00")
+				part := depPart(f.ID, tgt, "err_ratio")
+				put(svc, part, ratio)
+				errNow[chstore.MLSeriesKey(svc, part)] = errs[k]
 			}
 		}
 		// B: p95 servis grupları halinde, yalnız seçili hedefler (ham bucket taraması sınırlı)
-		if wantLat {
-			for _, bt := range svcBatches(bySvc, cfg.VMServiceBatch) {
-				pq := depBatchP95Query(f, l.svc, l.target, bt, cfg.BucketSec)
-				rows, skip, err := vmInstant(ctx, deps, "dep:"+f.ID, pq, to, now)
-				if skip {
-					waiting = append(waiting, f.ID)
-					break
-				}
-				if err != nil {
-					return nil, fmt.Errorf("vm dep %s/p95: %w", f.ID, err)
-				}
-				for _, r := range rows {
-					lb := groupKeyLabels(r.GroupKey)
-					svc, tgt := lb[l.svc], lb[l.target]
-					if v, ok := instantValue(r); ok && bt.allowed[svc][tgt] {
-						put(svc, depPart(f.ID, tgt, "p95"), last.Unix(), v*f.Scale)
-					}
-				}
+		if wantLat && len(bySvc) > 0 {
+			p95, missed, why := d.p95Pairs(ctx, reads, f, l, bySvc, cfg, to, now, deadline)
+			for _, p := range p95 {
+				put(p.svc, depPart(f.ID, p.tgt, "p95"), p.v*f.Scale)
 			}
-		}
-		// C (v0.10.2063): hata oranı — aile başına TEK sorgu, sonuç count'un
-		// seçtiği çiftlere süzülür (kardinalite = topk K × servis).
-		if famErr {
-			if !l.hasErr {
-				errMissing = append(errMissing, f.ID)
-				continue
-			}
-			rows, skip, err := vmInstant(ctx, deps, "dep:"+f.ID, depErrQuery(f, l.svc, l.target, cfg.BucketSec), to, now)
-			if skip {
-				waiting = append(waiting, f.ID)
-				continue
-			}
-			if err != nil {
-				return nil, fmt.Errorf("vm dep %s/err: %w", f.ID, err)
-			}
-			errMeasured = true
-			errs := map[string]float64{}
-			for _, r := range rows {
-				lb := groupKeyLabels(r.GroupKey)
-				if v, ok := instantValue(r); ok {
-					errs[lb[l.svc]+"\x00"+lb[l.target]] = v
-				}
-			}
-			for k, ratio := range depErrRatios(count, errs) {
-				svc, tgt, _ := strings.Cut(k, "\x00")
-				put(svc, depPart(f.ID, tgt, "err_ratio"), last.Unix(), ratio)
-				errNow[chstore.MLSeriesKey(svc, depPart(f.ID, tgt, "err_ratio"))] = errs[k]
+			switch {
+			case len(missed) == 0:
+				latMeasured = true
+			case len(missed) >= len(bySvc):
+				fail(detDependencyLatency, f.ID, nil, why)
+			default:
+				fail(detDependencyLatency, f.ID, missed, why)
 			}
 		}
 	}
-	d.setUnmeasured(wantErr, depUnmeasuredNote(errMissing, errMeasured))
+	defer func() { d.setMiss(miss, errMissing, latMeasured, errMeasured, wantErr) }()
 	if fams == 0 {
 		return nil, fmt.Errorf("VM'de client histogram ailesi/etiketi yok (http/db/messaging client duration)")
 	}
-	if len(waiting) > 0 && len(series) == 0 {
-		return nil, fmt.Errorf("VM aileleri beklemede (backoff): %v", waiting)
+	if firstErr != nil && len(series) == 0 {
+		return nil, firstErr
 	}
 	var srows []chstore.MLSeriesRow
 	for k, byB := range series {
@@ -318,23 +313,37 @@ func (d *Dependency) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, 
 			srows = append(srows, chstore.MLSeriesRow{Signal: chstore.MLSignalTrace, Service: svc, Part: part, Bucket: time.Unix(b, 0), BucketSec: uint32(cfg.BucketSec), Count: v})
 		}
 	}
-	if err := deps.insertSeries(ctx, srows); err != nil {
+	if err := store.InsertMLSeries(ctx, srows); err != nil {
 		return nil, err
 	}
-	cal, loc := calendarFor(deps.Store.AnomalySensitivityForDetectors())
+	deps.meter.observeRows(srows)
+	cal, loc := calendarFor(store.AnomalySensitivityForDetectors())
 	dates, class := baselineDates(last, cfg.BaselineDays, cal, loc)
 	h := last.In(loc).Hour()
 	t0 := time.Now()
-	base, err := deps.Store.MLBaseline(ctx, chstore.MLBaselineRequest{Signal: chstore.MLSignalTrace, Dates: dates, HourFrom: max(h-1, 0), HourTo: min(h+1, 23),
-		TargetSec: cfg.BucketSec, TZ: loc.String()})
+	breq := chstore.MLStatsRequest{MLBaselineRequest: chstore.MLBaselineRequest{Signal: chstore.MLSignalTrace, Dates: dates, HourFrom: max(h-1, 0), HourTo: min(h+1, 23),
+		TargetSec: cfg.BucketSec, TZ: loc.String()}, PartPrefix: depPartPrefix, MinSamples: cfg.MinBaselineSamples}
+	for fam, since := range errSince {
+		breq.Match = append(breq.Match, chstore.MLFreshMatch{Prefix: depFamPrefix(fam), Suffix: "|err_ratio", Since: since})
+	}
+	base, err := store.MLStats(ctx, breq)
 	global.lastCHMs.Store(time.Since(t0).Milliseconds())
 	if err != nil {
 		return nil, err
 	}
 	dwellStart := last.Add(-time.Duration(cfg.DwellBuckets-1) * bucket).Unix()
 	// dwell geçmişi CH'den (instant sorgu yalnız son kovayı verir)
-	if hist, herr := deps.Store.MLSeriesRecent(ctx, chstore.MLSignalTrace, nil, depPartPrefix, "", time.Unix(dwellStart, 0), cfg.BucketSec); herr == nil {
+	if hist, herr := store.MLSeriesRecent(ctx, chstore.MLSignalTrace, nil, depPartPrefix, "", time.Unix(dwellStart, 0), cfg.BucketSec); herr == nil {
 		mergeHistory(series, hist, dwellStart, last.Unix())
+	}
+	errMeasured = false
+	for fam := range errSince {
+		if depErrBaseReady(errNow, base, fam) {
+			errMeasured = true
+		} else {
+			// Taban yok = yargı yok: açık koşu "düzeldi" diye kapanmasın.
+			miss.add(detDependencyErrorRate, fam, nil, fmt.Errorf("taban oluşuyor (hiçbir çiftin yeterli taban örneği yok; en az %d gerekir)", cfg.MinBaselineSamples))
+		}
 	}
 	c2 := cfg
 	c2.MinBaselineRate = 0 // oran serisi: hacim tabanı count'tan
@@ -345,7 +354,7 @@ func (d *Dependency) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, 
 			continue
 		}
 		cb := base[k]
-		if med, _ := medianMAD(cb); len(cb) < cfg.MinBaselineSamples || med < cfg.MinBaselineRate/float64(cfg.BucketSec) {
+		if cb.N < cfg.MinBaselineSamples || cb.Med < cfg.MinBaselineRate/float64(cfg.BucketSec) {
 			continue // trafik tabanı (count = istek/sn)
 		}
 		stem := strings.TrimSuffix(part, "|count")
@@ -367,7 +376,7 @@ func (d *Dependency) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, 
 		if wantLat {
 			pk := chstore.MLSeriesKey(svc, stem+"|p95")
 			if cur, ok := dwellWindow(series[pk], dwellStart, last.Unix(), int64(cfg.BucketSec), false); ok {
-				if j := judge(cur, base[pk], cfg, true); j.Fire && (deps.extends(detDependencyLatency, svc, target) || d.take(detDependencyLatency, cfg, now)) {
+				if j := judgeStat(cur, base[pk], cfg); j.Fire && (deps.extends(detDependencyLatency, svc, target) || d.take(detDependencyLatency, cfg, now)) {
 					evs = append(evs, ev(detDependencyLatency, j, "ms", nil))
 				}
 			}
@@ -375,7 +384,7 @@ func (d *Dependency) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, 
 		ek := chstore.MLSeriesKey(svc, stem+"|err_ratio")
 		if en, measured := errNow[ek]; wantErr && measured {
 			if cur, ok := dwellWindow(series[ek], dwellStart, last.Unix(), int64(cfg.BucketSec), false); ok {
-				if j := judge(cur, base[ek], c2, true); depErrFire(j, en, cfg.BucketSec) && (deps.extends(detDependencyErrorRate, svc, target) || d.take(detDependencyErrorRate, cfg, now)) {
+				if j := judgeStat(cur, base[ek], c2); depErrFire(j, en, cfg.BucketSec) && (deps.extends(detDependencyErrorRate, svc, target) || d.take(detDependencyErrorRate, cfg, now)) {
 					evs = append(evs, ev(detDependencyErrorRate, j, "ratio", map[string]any{"errors": math.Round(en * float64(cfg.BucketSec)),
 						"calls": math.Round(series[k][last.Unix()] * float64(cfg.BucketSec))}))
 				}
@@ -394,4 +403,48 @@ func (d *Dependency) setUnmeasured(on bool, note string) {
 		return
 	}
 	d.unmeasured = map[string]string{detDependencyErrorRate: note}
+}
+
+// setMiss — tikin ölçülemeyen bölümleri: not (Settings › ML) ve runBlind.
+func (d *Dependency) setMiss(miss depMisses, errMissing []string, latMeasured, errMeasured, wantErr bool) {
+	notes := map[string]string{}
+	if n := miss.note(detDependencyLatency, latMeasured); n != "" {
+		notes[detDependencyLatency] = n
+	}
+	if wantErr {
+		n := miss.note(detDependencyErrorRate, errMeasured)
+		if u := depUnmeasuredNote(errMissing, errMeasured); n == "" {
+			n = u
+		} else if u != "" {
+			n += "; " + u
+		}
+		if n != "" {
+			notes[detDependencyErrorRate] = n
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.miss, d.unmeasured = miss, notes
+}
+
+// depErrBaseReady — SAF: ailenin ölçülen çiftlerinden en az birinin hata oranı
+// tabanı var mı (tabanlar MinBaselineSamples ile süzülmüş gelir). Bu tik
+// ölçülen çifti olmayan ailede söylenecek bir şey yoktur.
+func depErrBaseReady(errNow map[string]float64, base map[string]chstore.MLSeriesStat, fam string) bool {
+	seen := false
+	for k := range errNow {
+		if _, part := splitKey(k); !strings.HasPrefix(part, depFamPrefix(fam)) {
+			continue
+		}
+		if base[k].N > 0 {
+			return true
+		}
+		seen = true
+	}
+	return !seen
+}
+
+// judgeStat — SAF: özet tabanla yukarı yönlü karar.
+func judgeStat(cur []float64, b chstore.MLSeriesStat, cfg chstore.MLConfig) Judgement {
+	return judgeMM(cur, b.Med, b.MAD, b.N, cfg, true)
 }
