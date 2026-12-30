@@ -511,15 +511,39 @@ Kabul, her dilimde: sahte VM ile uçtan uca tik testi (dakikada ≤ 8 sorgu say�
 - **Saatlik bucket sorgusu** dakikalıktan ayrı bölünür (en çok 8 grup); 422 ve zaman aşımında da bölünür.
 - **Çift tavanı:** izlenen çift havuz tavanına takılmaz, izlenmeyenlerin havuzu bırakılır. Tavanda düşen çift tam sayılır.
 - Sahte VM'de ölçülen: 3 servis, 2 rota, 3 istemci ailesi, lag ve havuzla tek 422'den sonra öğrenme 171. dakikada bitti; birleşik sorguların **hepsi sürekli** 422 dönerken servisler 159., rotalar 1.373. dakikada. 1.300 servis × 9 HTTP hedefinde süre 8 gruba bölündü ve izlenen 5.000 çiftin hepsi 25 dakikada en az bir kez okundu.
-- Kalan sınırlar: bütün aileleri sürekli ağır gelen büyük filoda rota öğrenmesi saatler sürer. 12 saatte öğrenilemeyen devralınmış olay "ölçülemedi" ile kapanır. Yeni lider, 3 sağlam günü kalmayan eski bir arızayı yeniden ölçemez; çift ve rota hatasında sınır daha kısadır, yaklaşık bir gün (2 günlük havuzun 250 dilimi sağlam olmalı; 25 saatlik arızada çift ölçüldü, rota ölçülemedi). Böyle bir olay "ölçülemedi" ile kapanır ve arıza sürerken yeniden açılmayabilir. **Seviye kalıcı değişirse** (deploy sonrası yeni olağan) olay kendiliğinden kapanmaz: değer eski olağana dönene ya da lider değişene dek açık kalır; yeni seviyeyi kabul eden bir kural yoktur (soru 3). Rota taraması ve rota tabanı servis gruplarına bölünmez, ağır gelirse yalnız bekler. Prod VM yükü ölçülmedi.
+- Kalan sınırlar: bütün aileleri sürekli ağır gelen büyük filoda rota öğrenmesi saatler sürer. 12 saatte öğrenilemeyen devralınmış olay "ölçülemedi" ile kapanır. Yeni lider, 3 sağlam günü kalmayan eski bir arızayı yeniden ölçemez; çift ve rota hatasında sınır daha kısadır, yaklaşık bir gün (2 günlük havuzun 250 dilimi sağlam olmalı; 25 saatlik arızada çift ölçüldü, rota ölçülemedi). Böyle bir olay "ölçülemedi" ile kapanır ve arıza sürerken yeniden açılmayabilir. **Seviye kalıcı değişirse** (deploy sonrası) gecikme ve yük olayı 3 gün kararlı seviyeden sonra "yeni olağan" nedeniyle kapanır (aşağıda); hata oranı olayı değer eski olağana dönene dek açık kalır. Rota taraması ve rota tabanı servis gruplarına bölünmez, ağır gelirse yalnız bekler. Prod VM yükü ölçülmedi.
+
+### Yeni olağan (operatör kararı, 2026-12-30)
+Gecikme (servis, rota, bağımlılık) ya da yük olayı **3 gün kararlı** bir seviyede durursa olay `yeni olağan` nedeniyle kapanır ve taban o seviyeye geçer (`problemdetect/level.go`, `problemcore/detect/settled.go`).
+
+**Hata oranı bu kuralın dışındadır.** Üç gün süren yüksek hata oranı hâlâ kullanıcıya dönen hatadır; "olağan" sayılırsa taban yükselir, göreli eşik onunla birlikte çıkar ve arıza bir daha görünmez. Mutlak eşik (%20 ve 30 başarısız istek) bunu karşılamaz: yalnız tabansız serviste çalışır ve %20'nin altını hiç görmez. Aynı serinin ya da servisinin hata olayı açıkken gecikme ve yük de kabul edilmez. Mutlak kural, doluluk, lag, iş yükü ve asılı servis kapsam dışıdır; asılı sayılan servisin yük düşüşü kabul edilmez.
+
+"Kararlı", olayın içindeki en yeni **72 ölçülmüş saat** için şu üç şarttır:
+
+| Şart | Neyi dışarıda bırakır |
+|---|---|
+| En çok 3 saat, medyanın 1,5 katının dışında (iki yönde) | Dalgalanan arıza. Her saatten 15 dakika okunur ve pencere saatten saate kayar; saat içindeki dalga ortalamaya saklanmaz |
+| İlk ve son 24 ölçülmüş saatin medyanı en çok %10 farklı | Kötüleşen (ya da düzelen) seviye. Bucket çözünürlüğü artışı küçük gösterdiği için sınır dardır |
+| En yeni 3 saatin her biri medyana %25'ten yakın | Tam kapanacakken gelen yeni sıçrama |
+
+- p50 ve p90'ın ikisi de kararlı olmalıdır (DB çiftinde yalnız p95). Yükte her saat aynı saatin öteki günleriyle kıyaslanır; hafta sonu düşen yük bu yüzden 3 benzer günü bekler. Gecikme düz medyana göre kararlı değilse aynı kıyas onda da denenir (saat başına en az iki gün) ve taban saat saat tutulur: gün içinde dalgalanan serviste kalıcı yavaşlama da kapanır. Komşu saatler arasında günde 4'ten çok 1,5 kat sıçrama varsa dalga değil arızadır, kapanmaz. Her gün aynı saatlerde 1–2 kez gelen yavaşlama ise dalga sayılır.
+- **Ölçüm tavanı:** yüzdelik en büyük sonlu bucket sınırını (çoğu ailede 10 sn) aşamaz; ondan yavaş ve kötüleşen servis düz çizgi görünür. Tavana %2'den yakın saat bandın dışında sayılır. Kabul edilince eşiği tavanı aşacak seviye de (ilk yüzdeliğe göre) kabul edilmez, çünkü sonraki yavaşlama ölçülemezdi. Bu olaylar açık kalır. Tavanı okunamayan seri kabul edilmez.
+- **Boşluk sayılmaz:** satırı olmayan, yükü dakikada 10'un (yük olayında 15 dakikada 10 isteğin) altında kalan ya da sorgusu düşen saat 72'ye girmez; daha eskisi aranır, en çok 14 gün geriye. Son iki saat ölçülmediyse karar verilmez. Yalnız mesaide trafik alan serviste "3 gün" bu yüzden daha uzundur: günde 10 ölçülmüş saatle kapanış 7,1. günde geldi (test); 14 günde 72 saati dolmayan (günde ~5 saatten az trafikli) servisin olayı kendiliğinden kapanmaz.
+- **Lider devri:** 72 saat bellekten değil VM geçmişinden okunur, olayın başlangıcı kimliğindedir; süre baştan sayılmaz. Kabul edilen seviyeler ve bir saatten eski açık yük olayları `problem_engine_index` blob'unun sonunda, kimliği boş bir satırda taşınır (en çok 300 + 300); önceki sürüm bu satırı atlar. Tavan (256 KB) dolarsa önce Problem kimlikleri yazılır, devir kalan yere sığdığı kadar girer. Devralınan yük olayı yargılanmadan ve geçmiş okunurken kabul edilmez. Şema değişmez. Kaynak `legacy`'ye alınınca seviyeler atılır.
+- **Yeni taban:** kararlı dönemin ilk saatinden öncesi tabana girmez. O saatin 3 günü henüz yoksa sürede kabul edilen medyan kullanılır, yükte karar verilmez. Yeni seviyenin üstüne gelen yavaşlama yine olaydır.
+- **Eski seviyeye dönüş:** süre kuralı yalnız artışı gördüğü için sessizdir. Yükte son iki eski olağan saat saat 30 gün tutulur; birine ±%25 yakın yük sapma sayılmaz. Daha büyük düşüş olaydır. Çağıranı hata alan ya da asılı serviste eskiye dönüş de susturulmaz: asılı servis tespiti yük olayına bağlıdır. Üç ve daha çok kez kabul edilen yükte daha eski seviyeye dönüş yeni olaydır (tek başına Problem açmaz).
+- **Sorgu:** yalnız 3 günü doldurmuş olay varsa, dakikada en çok 1 ve 8'lik tavanın içinde: artan yerden; her 10 dakikanın birinde geçmiş doldurmadan önce, dolu bütçede de sıra gelsin diye. Sorgu başına 5 seri; ilk okuma birkaç sorgudur, sonra saatte bir. En uzun süredir sorulmayan grup öndedir. Ağır gelen sorguda (422, zaman aşımı) önce saat, sonra seri sayısı yarıya iner; tek serisi de ağırsa yalnız o seri bekler. `legacy`'de hiç sorgu yoktur.
+- Sahte VM'de kapanış 3 günden 43–53 dakika sonra geldi (test; servis, çift, rota). Prod'da ölçülmedi.
+- **Bedeli:** düzeltilmemiş ama sabit bir yavaşlama 3 günde kapanır. İki günde %10'dan yavaş kötüleşme de kararlı sayılır; kabulden sonra ancak yeni seviyenin eşiğini aşarsa yeniden olay olur. İsteği 0'a inip öyle kalan servis kabul edilmez, yük olayı açık kalır.
+- Karşılaştırma ekranı kapanan Problemleri ve kapanış nedenini göstermez; ekrana ve bildirime metin eklenmedi.
 
 ### Bu gece dışarıda
 Node, host ve disk tespiti (olayları eski yoldan gelir) · JVM bellek, GC, CPU kısma · OTel havuz yüzdesi (üst sınır metriği yok) · kuyruk tüketen servisin giriş metriği · cluster boyutu (karar 9) · VM kayıt kuralı (karar 7) · exception · bakım verisini tabandan ayrıca çıkarma · tabanı diske yazma · `on` kipi ve yeni liste arayüzü · eski dedektörlerdeki 1.000 seri kesilmesinin düzeltilmesi · prod yük ölçümü.
 
-### Operatöre üç soru
+### Operatöre üç soru (3. karara bağlandı)
 1. Eski yanıt süresi dedektöründeki 1.000 seri tavanı düzeltilsin mi? Kapsama artar; bugün görünmeyen servislerden yeni Problem ve bildirim gelir. *Öneri: önce prod'da kesilme sayılsın.*
 2. `detect: own` prod'da ne zaman açılsın? *Öneri: önce prep'te bir gün, VM sorgu süresi ve taranan örnek ölçülerek.*
-3. Kalıcı seviye değişimi ne zaman yeni olağan sayılsın? Bugün hiç: olay açık kalır. Seçenekler: seviye N gün kararlıysa ya da olay bir deploy ile başladıysa "yeni olağan" nedeniyle kapansın. *Öneri: 3 gün kararlı seviye; bedeli, düzeltilmemiş gerçek bir yavaşlamanın da 3 günde kapanmasıdır.*
+3. ~~Kalıcı seviye değişimi ne zaman yeni olağan sayılsın?~~ **Karar (2026-12-30): 3 gün kararlı seviye**, yalnız gecikme ve yük; hata oranı hariç. Tanımı ve bedeli yukarıda, "Yeni olağan".
 
 ## 9. Operatöre kalan kararlar
 1. **Exception'ın yeri.** Problems varsayılanında yalnız Problem görünsün; exception ve anomali çipleri kalsın. `on` kipinde exception'ın kendi P1/P2 bildirimi ve P1 anons maili kapansın, yalnız §2.4'teki üç durum bildirsin. *Öneri: evet.* Mevcut işlev ve bildirim değişir.

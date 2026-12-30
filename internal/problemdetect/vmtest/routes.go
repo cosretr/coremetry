@@ -98,9 +98,19 @@ func (v *VM) routeArm(arm string, at int64, services []Service) (rows []string, 
 		}
 		for _, h := range hits {
 			if h.m.Load > 0 {
-				row(h.svc, name(h.route)+`,"ep_phi":"0.5"`, p[9], h.m.Ms*scale)
-				row(h.svc, name(h.route)+`,"ep_phi":"0.9"`, p[9], 2*h.m.Ms*scale)
+				row(h.svc, name(h.route)+`,"ep_phi":"0.5"`, p[9], min(h.m.Ms, clientTop)*scale)
+				row(h.svc, name(h.route)+`,"ep_phi":"0.9"`, p[9], min(2*h.m.Ms, clientTop)*scale)
 			}
+		}
+		return rows, true
+	}
+	if p := topRe.FindStringSubmatch(arm); p != nil {
+		scale := 1.0
+		if uses(p[1], "http") {
+			scale = 1.0 / 1000
+		}
+		for _, h := range v.routeHits(p[1], p[2], p[3], at, services) {
+			row(h.svc, name(h.route), p[4], clientTop*scale)
 		}
 		return rows, true
 	}

@@ -23,17 +23,35 @@ type hungEpisode struct {
 	last          pc.Event
 }
 
+// Open — asılı sayılan varlıklar.
+func (h *Hung) Open() []string {
+	var out []string
+	for id, ep := range h.eps {
+		if ep.open {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Failing — çağıranı şu an hata alan (çözülmüş) hedefler.
+func Failing(evs []pc.Event) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range evs {
+		if e.Measure == pc.MDepErr && e.State == pc.StOpen && e.Target != "" {
+			out[e.Target] = true
+		}
+	}
+	return out
+}
+
 // Step — dakikanın olaylarından erişilemezlik olayları. Çağıranın hatası yalnız
 // çözülmüş Target ile sayılır. Olay yük düşüşü sürdükçe sürer, onunla kapanır ve
 // onunla birlikte ölçülemez olur. Yük olayı gelmezse ya da yük artışına dönerse
 // de kapanır. Problem açıp açmayacağına çağıran karar verir.
 func (h *Hung) Step(evs []pc.Event, end int64) []pc.Event {
-	failing := map[string]bool{}
-	for _, e := range evs {
-		if e.Measure == pc.MDepErr && e.State == pc.StOpen && e.Target != "" {
-			failing[e.Target] = true
-		}
-	}
+	failing := Failing(evs)
 	var out []pc.Event
 	got := map[string]bool{}
 	for _, e := range evs {

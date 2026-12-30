@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemdetect"
 )
 
 // indexRow — dizin satırının kısa anahtarlı hâli: 500 Problem × 5 olay kimliği
@@ -63,7 +64,65 @@ func decodeIndex(raw []byte) ([]pc.IndexEntry, error) {
 	}
 	out := make([]pc.IndexEntry, 0, len(rows))
 	for _, r := range rows {
+		if r.ID == "" { // carryRow
+			continue
+		}
 		out = append(out, pc.IndexEntry{ProblemID: r.ID, SeedEvent: r.Seed, StartNs: r.T0, OpenNs: r.Open, Notified: r.Sent, Events: r.Evs})
 	}
 	return out, nil
+}
+
+// carryRow — dizinin son satırı: dedektörün devri. Kimliği boştur; önceki
+// sürüm onu Problem saymadan atlar.
+type carryRow struct {
+	ID    string               `json:"p"`
+	Carry *problemdetect.Carry `json:"c,omitempty"`
+}
+
+// encodeWithCarry — SAF: dizin ve dedektörün devri. Önce dizin yazılır, devir
+// kalan yere sığdığı kadar girer: kaybolan Problem kimliği aynı arızayı yeniden
+// açar, kaybolan devir en çok yeniden öğretir. Devir boşsa çıktı yalnız dizindir.
+func encodeWithCarry(idx []pc.IndexEntry, c problemdetect.Carry, max int) (raw []byte, dropped int, err error) {
+	raw, dropped, err = encodeIndex(idx, max)
+	if err != nil {
+		return nil, dropped, err
+	}
+	row, err := encodeCarry(c, max-len(raw)-1)
+	if err != nil || row == nil {
+		return raw, dropped, err
+	}
+	raw = raw[:len(raw)-1]
+	if len(raw) > 1 {
+		raw = append(raw, ',')
+	}
+	return append(append(raw, row...), ']'), dropped, nil
+}
+
+// encodeCarry — devrin max bayta sığan kısmı; nil: yer yok ya da boş. Önce en
+// genç yük olayları (kaybedecekleri süre en az), sonra en eski seviyeler düşer.
+func encodeCarry(c problemdetect.Carry, max int) ([]byte, error) {
+	for len(c.Levels)+len(c.Loads) > 0 {
+		row, err := json.Marshal(carryRow{Carry: &c})
+		if err != nil || len(row) <= max {
+			return row, err
+		}
+		if n := len(c.Loads); n > 0 {
+			c.Loads = c.Loads[:n*3/4]
+		} else {
+			c.Levels = c.Levels[:len(c.Levels)*3/4]
+		}
+	}
+	return nil, nil
+}
+
+func decodeCarry(raw []byte) problemdetect.Carry {
+	var rows []carryRow
+	if json.Unmarshal(raw, &rows) == nil {
+		for _, r := range rows {
+			if r.ID == "" && r.Carry != nil {
+				return *r.Carry
+			}
+		}
+	}
+	return problemdetect.Carry{}
 }
