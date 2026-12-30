@@ -1,5 +1,5 @@
 import { ErrRate } from '@/components/coremetry/ErrRate';
-import { lazy, Suspense, useMemo, type ComponentProps, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useMemo, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { useT, useLang, tf, t as tKey, type Lang } from '@/lib/i18n';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); 2026-12-18 satır linki
@@ -12,6 +12,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { navHref } from '@/lib/navHref';
 import { Turtle } from 'lucide-react';
 import { Card, PanelTitle, StatTile } from '@/components/ui';
+import { Button } from '@/components/shadcn/button';
 import { HelpTip } from '@/components/coremetry/HelpTip'; // 2026-12-19 (D4)
 import { Spinner } from '@/components/Spinner';
 import { QueryError } from '@/components/QueryError';
@@ -481,6 +482,7 @@ export function DatabaseCallersSection({ callers, range, env, refObj }: {
     () => callers.reduce((s, c) => s + c.spanCount * c.avgDurationMs, 0),
     [callers]);
   const callerCols = useMemo(() => callerColsFor(lang), [lang]);
+  const [all, setAll] = useState(false);
   const dt = useDataTable<DBCallerBreakdown>({
     storageKey: 'database-detail-callers',
     columns: callerCols,
@@ -498,7 +500,7 @@ export function DatabaseCallersSection({ callers, range, env, refObj }: {
             {dt.sortedRows.length === 0 ? (
               <DataTableState dt={dt} kind="empty"
                 message={tKey('dbDetail.callers.empty', lang)} />
-            ) : dt.sortedRows.map((c, i) => {
+            ) : (all ? dt.sortedRows : dt.sortedRows.slice(0, CALLERS_SHOW)).map((c, i) => {
               const impact = c.spanCount * c.avgDurationMs;
               return (
                 <tr key={`${c.service}|${c.pod}|${i}`} className="cv-row">
@@ -553,6 +555,11 @@ export function DatabaseCallersSection({ callers, range, env, refObj }: {
           </tbody>
         </table>
       </div>
+      {dt.sortedRows.length > CALLERS_SHOW && (
+        <Button variant="link" size="xs" onClick={() => setAll(v => !v)}>
+          {all ? tKey('pods.less', lang) : tf('pods.all', lang, { n: dt.sortedRows.length })}
+        </Button>
+      )}
     </Card>
   );
 }
@@ -767,10 +774,13 @@ function dbDetailStmtCols(lang: Lang, lens: DbStmtLens): ColumnDef<SlowQueryRow>
 // 2026-12-19 (tasarım turu D4) — ~555 px'lik kartta 718 px'lik tanım orantılı eziliyor, "Err %" ve "Time %"
 // başlıkları "Err…" / "Ti…" okunuyordu; kısa servis / pod değerlerinin yanında boşluk kalıyordu. Sayı
 // kolonlarına başlık tabanı (metin + sıralama oku yeri + dolgu), Service ve Pod daha dar tercih.
+/** Açılışta çizilen çağıran satırı; kalanı "tümü" bağlantısı açar. */
+const CALLERS_SHOW = 10;
+
 export const callerColsFor = (lang: Lang): ColumnDef<DBCallerBreakdown>[] => [
-  { id: 'service', label: tKey('dbList.stmt.col.service', lang), sortValue: r => r.service, naturalDir: 'asc', width: 190, minWidth: 152 },
-  { id: 'pod',     label: tKey('dbDetail.callers.col.pod', lang), sortValue: r => r.pod,    naturalDir: 'asc', width: 130, minWidth: 96, mono: true, tone: () => 'muted' },
-  { id: 'calls',   label: tKey('dbList.stmt.col.calls', lang),   sortValue: r => r.spanCount, numeric: true, width: 76, minWidth: 68 },
+  { id: 'service', label: tKey('dbList.stmt.col.service', lang), sortValue: r => r.service, naturalDir: 'asc', width: 190, minWidth: 148 },
+  { id: 'pod',     label: tKey('dbDetail.callers.col.pod', lang), sortValue: r => r.pod,    naturalDir: 'asc', width: 130, minWidth: 89, mono: true, tone: () => 'muted' },
+  { id: 'calls',   label: tKey('dbList.stmt.col.calls', lang),   sortValue: r => r.spanCount, numeric: true, width: 92, minWidth: 80 },
   { id: 'errRate', label: tKey('deps.col.errorRate', lang),      sortValue: r => r.errorRate, numeric: true, width: 80, minWidth: 76 },
   { id: 'p95',     label: 'P95',        sortValue: r => r.p95DurationMs ?? 0, numeric: true, width: 72, minWidth: 64 },
   // v0.9.1376 — 'Impact' → 'Time %'. Eski başlık hangi büyüklüğü

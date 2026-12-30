@@ -98,7 +98,7 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 // "Kayıt yok" YALNIZ sunucu 404 dediğinde (data === null) — önbellekte satır
 // olsa bile sunucunun cevabı kazanır; ağ / sunucu hatası, önbellekte satır
 // yoksa, ayrı ekran ve yeniden dene düğmesi taşır.
-export function AnomalyEventHost({ id, isAdmin, onBack, backLabel = '← Problems' }: {
+export function AnomalyEventHost({ id, isAdmin, onBack, backLabel = 'Problems' }: {
   id: string;
   isAdmin: boolean;
   onBack: () => void;
@@ -121,7 +121,7 @@ export function AnomalyEventHost({ id, isAdmin, onBack, backLabel = '← Problem
     return (
       <>
         <Topbar title={t('page.signal', lang)} />
-        <AnomalyEventDetail event={ev} isAdmin={isAdmin} onBack={onBack} />
+        <AnomalyEventDetail event={ev} isAdmin={isAdmin} onBack={onBack} backLabel={backLabel} />
       </>
     );
   }
@@ -132,7 +132,7 @@ export function AnomalyEventHost({ id, isAdmin, onBack, backLabel = '← Problem
         <PageShell>
           <Empty icon="❓" title={t('aed.host.missing', lang)}>
             {t('aed.host.missingBody', lang)}{' '}
-            <Button variant="secondary" size="sm" onClick={onBack}>{backLabel}</Button>
+            <Button variant="secondary" size="sm" onClick={onBack} leftIcon={<ArrowLeft size={14} strokeWidth={1.75} />}>{backLabel}</Button>
           </Empty>
         </PageShell>
       </>
@@ -145,7 +145,7 @@ export function AnomalyEventHost({ id, isAdmin, onBack, backLabel = '← Problem
         <PageShell>
           <Empty icon="⚠" title={t('aed.host.failed', lang)}>
             <Button variant="secondary" size="sm" onClick={() => { void byID.refetch(); }}>{t('pd.host.retry', lang)}</Button>{' '}
-            <Button variant="secondary" size="sm" onClick={onBack}>{backLabel}</Button>
+            <Button variant="secondary" size="sm" onClick={onBack} leftIcon={<ArrowLeft size={14} strokeWidth={1.75} />}>{backLabel}</Button>
           </Empty>
         </PageShell>
       </>
@@ -161,10 +161,11 @@ export function AnomalyEventHost({ id, isAdmin, onBack, backLabel = '← Problem
 
 // ── Detay ─────────────────────────────────────────────────────────────────
 
-export function AnomalyEventDetail({ event, isAdmin, onBack }: {
+export function AnomalyEventDetail({ event, isAdmin, onBack, backLabel = 'Problems' }: {
   event: AnomalyEvent;
   isAdmin: boolean;
   onBack: () => void;
+  backLabel?: string;
 }) {
   const tr = useT(); // v0.10.1338
   const lang = useLang(); // v0.10.2290
@@ -241,7 +242,7 @@ export function AnomalyEventDetail({ event, isAdmin, onBack }: {
     <PageShell>
       <div className="rb-bar">
         <Button variant="secondary" onClick={onBack} leftIcon={<ArrowLeft size={14} strokeWidth={1.75} />}>
-          Problems
+          {backLabel}
         </Button>
         <span className="spacer" />
         <ShareButton copiedLabel="Copied" />

@@ -98,7 +98,7 @@ export function ProblemLine({ problems, pods, services, known, noneText, unknown
         {found.items.slice(0, PROBLEMS_SHOWN).map((p, i) => (
           <span key={p.id}>
             {i > 0 ? ' · ' : ' '}
-            <Link to={problemHref(p.id)} className="sec" title={problemDescription(p, lang) || undefined}>{`${p.pod || p.service}, ${hostProblemRule(p, lang)} →`}</Link>
+            <Link to={problemHref(p.id)} title={problemDescription(p, lang) || undefined}>{`${p.pod || p.service}, ${hostProblemRule(p, lang)} →`}</Link>
           </span>
         ))}
         {more > 0 && ` · ${tf('hostsrv.prob.more', lang, { n: more })}`}

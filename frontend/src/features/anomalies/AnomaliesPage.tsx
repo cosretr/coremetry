@@ -946,7 +946,7 @@ export default function ProblemsPage() {
             key={problemParam}
             id={problemParam}
             isAdmin={isAdmin}
-            backLabel={`← ${tn('nav.problems')}`}
+            backLabel={tn('nav.problems')}
             onBack={() => setSearchParams(prev => withProblemParam(prev, null), { replace: true })}
           />
         </>

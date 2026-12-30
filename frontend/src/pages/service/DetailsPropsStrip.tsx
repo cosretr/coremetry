@@ -106,7 +106,7 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
           {last && (
             <>
               {' · '}
-              <a href="#deploys" className="accent" title="Recent rollouts panel" onClick={reopenDeploys}>
+              <a href="#deploys" title="Recent rollouts panel" onClick={reopenDeploys}>
                 deployed {tsRel(last.timeUnixNs)}
               </a>
             </>
@@ -118,7 +118,7 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
       )}
       {lastRollout && (
         <KeyValueRow k="Son deploy" v={
-          <Link to={serviceHref(service, { tab: 'gitops' })} className="accent"
+          <Link to={serviceHref(service, { tab: 'gitops' })}
             title={`${fmtDateTime(new Date(lastRollout.startedAt))} — GitOps sekmesinde rollout'lar`}>
             {tsRel(lastRollout.startedAt * 1e6)}
           </Link>

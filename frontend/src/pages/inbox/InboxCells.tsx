@@ -138,7 +138,7 @@ export function RowChips({ it, real, oraLabel, frequentEnforce }: { it: InboxIte
         // v0.10.922 (sade palet adım 1) — üst veri: nötr.
         <SafeHref href={it.runbookUrl}
           onClick={e => e.stopPropagation()}
-          className="badge b-gray" title={t('inbox.cell.runbook', lang)}>📕 {t('inbox.cell.runbookChip', lang)}</SafeHref>
+          className="badge b-gray" title={t('inbox.cell.runbook', lang)}>{t('inbox.cell.runbookChip', lang)}</SafeHref>
       )}
       {/* v0.10.1055 (operatör: "Okdir") — ipucu "undefined v…" başlıyordu:
           deploy nesnesinde `service` yok (chstore.RecentDeploy), servis
