@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -190,6 +191,7 @@ func TestThrottleGroupSkip(t *testing.T) {
 
 // fakeThrottleThanos — cluster başına ihlalci yanıtı ve aralık satırları; hata cluster'ı.
 type fakeThrottleThanos struct {
+	mu       sync.Mutex
 	clusters []ThanosCluster
 	offend   map[string][]ThanosSample
 	rows     map[string]func(from time.Time) []ThanosRangeSeries
@@ -200,14 +202,18 @@ type fakeThrottleThanos struct {
 
 func (f *fakeThrottleThanos) Clusters() []ThanosCluster { return f.clusters }
 func (f *fakeThrottleThanos) Instant(_ context.Context, cid, expr string, _ time.Time) ([]ThanosSample, error) {
+	f.mu.Lock()
 	f.instant = append(f.instant, cid+" "+expr)
+	f.mu.Unlock()
 	if cid == f.failing {
 		return nil, errors.New("422")
 	}
 	return f.offend[cid], nil
 }
 func (f *fakeThrottleThanos) Range(_ context.Context, cid, expr string, from, _ time.Time, step time.Duration) ([]ThanosRangeSeries, error) {
+	f.mu.Lock()
 	f.ranges = append(f.ranges, cid+" "+expr)
+	f.mu.Unlock()
 	if step != time.Minute {
 		return nil, fmt.Errorf("adım %s", step)
 	}

@@ -19610,10 +19610,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Uç nokta dedektörleri bilerek ilk 1.000 satırda kaldı; kalıcı çözüm yeni motor. `QueryPromQLInstant` / `Range` davranışı değişmedi.
 - Yanıt süresi tabanı ilk tam okumadan başlar (`system_settings.ml_svc_rt_full_since`): eski örneklerin yüzdeliği eksik bucket'tan küçük kaydedilmiş
   olabilir, tam okunan ölçüm onlarla kıyaslansa toplu yanlış alarm açardı. Bedeli: geçişte dedektör yeni taban oluşana dek sessizdir.
-- Hata oranı tabanı koşullu sıfırlanır (`ml_svc_err_full_since`), karar yeni sürümün ilk tikinde bir kez verilir. Eski 5xx cevabı 1.000 seriyi
-  aşıyorduysa (ya da ilk tikte okunamadıysa) hatası kesilen route'ta olan servisin tabanı 0 yazılmıştır; tam ölçüm %1 eşiğiyle toplu yanlış alarm
-  açardı, taban yeniden başlar. Aşmıyorduysa taban korunur: yalnız istek sayısı kesik okunmuş oran olduğundan yüksektir (duyarsızlık, yanlış
-  alarm değil) ve 21 günde pencereden çıkar.
+- Hata oranı tabanı koşullu sıfırlanır (`ml_svc_err_full_since`), karar yeni sürümün ilk tikinde bir kez verilir. İstek sayısı ya da 5xx cevabı
+  1.000 seriyi aşıyorduysa (ya da ilk tikte okunamadıysa) taban yeniden başlar: hatası kesilen route'ta olan servisin tabanı 0, listeden düşen
+  servisinki başka RED ailesinden yazılmış olabilir; tam ölçüm %1 eşiğiyle toplu yanlış alarm açardı. Aşmıyorduysa taban korunur.
 - Sıfırlanan taban ertesi aynı takvim sınıfı günde (hafta içi, cumartesi, pazar) aynı saatlerde yeniden oluşur: hafta içi yaklaşık 1 gün, ilk
   cumartesi ve pazar bütün gün sessiz. Not "taban oluşuyor" olur, açık olay "düzeldi" diye kapanmaz, tutulur (en çok `noDataHoldMax`).
 - Hiçbir ailenin servis × route cevabı sığmasa da tik düşmez: servis düzeyi alarmlar kendi sorgularıyla sürer, uç nokta dedektörleri o tik

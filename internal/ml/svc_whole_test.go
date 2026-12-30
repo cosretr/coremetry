@@ -402,8 +402,8 @@ func svcErrEvents(evs []chstore.MLEvent) (out []chstore.MLEvent) {
 func TestErrorRateTransition(t *testing.T) {
 	cfg, now, _ := fleetCfg()
 	cfg.Detectors[detSvcResponseTime] = true
-	setup := func(errOnlyBad bool, old float64) (*fleetVM, *TraceRED, Deps, *fakeTraceStore) {
-		f, d, deps, st := tickFixture(t, 1374, 3, func(string) float64 { return old })
+	setup := func(n int, errOnlyBad bool, old float64) (*fleetVM, *TraceRED, Deps, *fakeTraceStore) {
+		f, d, deps, st := tickFixture(t, n, 3, func(string) float64 { return old })
 		f.errOnlyBad, f.ownErr = errOnlyBad, map[string]bool{}
 		for i := 0; i < len(f.svcs)-1; i += 10 {
 			f.ownErr[f.svcs[i]] = true
@@ -412,7 +412,7 @@ func TestErrorRateTransition(t *testing.T) {
 	}
 	open := chstore.MLEvent{Detector: detSvcErrorRate, Evidence: `{"redFamily":"http"}`}
 
-	_, d, deps, st := setup(false, 0)
+	_, d, deps, st := setup(1374, false, 0)
 	evs, err := d.tick(context.Background(), deps, st, cfg, now)
 	if n := len(svcErrEvents(evs)); err != nil || n != 0 {
 		t.Fatalf("geçiş: %d olay, %v", n, err)
@@ -428,13 +428,20 @@ func TestErrorRateTransition(t *testing.T) {
 	}
 
 	// Karşı örnek: sıfırlama olmasaydı aynı ölçüm toplu yanlış alarm açardı.
-	_, d, deps, st = setup(false, 0)
+	_, d, deps, st = setup(1374, false, 0)
 	st.marks[chstore.MLSvcErrFullSinceKey] = time.Unix(1, 0)
 	if evs, _ = d.tick(context.Background(), deps, st, cfg, now); len(svcErrEvents(evs)) < 50 {
 		t.Fatalf("düzenek dalgayı üretmiyor: %d olay", len(svcErrEvents(evs)))
 	}
 
-	f, d, deps, st := setup(true, 0.02)
+	// Yalnız count kesik: servisin tabanı başka aileden (0) yazılmış olabilir.
+	_, d, deps, st = setup(1374, true, 0)
+	if evs, err = d.tick(context.Background(), deps, st, cfg, now); err != nil || len(svcErrEvents(evs)) != 0 {
+		t.Fatalf("count kesikken geçiş: %d olay, %v", len(svcErrEvents(evs)), err)
+	}
+
+	// İki cevap da 1.000'in altında: taban korunur, gerçek sıçrama ilk tikte görülür.
+	f, d, deps, st := setup(300, true, 0.02)
 	evs, err = d.tick(context.Background(), deps, st, cfg, now)
 	if err != nil {
 		t.Fatal(err)

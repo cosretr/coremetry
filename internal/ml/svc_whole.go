@@ -251,14 +251,18 @@ func rtParts(ctx context.Context, vm anomaly.REDVM, observe func(time.Duration),
 
 // ── tabanın geçerli başlangıcı ───────────────────────────────────────────
 
-// errBaseTrusted — SAF: eski sürümün bu aileden yazdığı hata oranı yanlış alarm
-// açamaz mı. Err cevabı 1.000 seride kesildiyse hatası kesilen route'ta olan
-// servisin tabanı 0 yazılmıştır; bugünkü tam ölçüm %1 eşiğiyle toplu alarm açar.
-// Okunamayan cevap kesik sayılır. Count'un kesilmiş olması oranı yalnız
-// yükseltir (duyarsızlık, yanlış alarm değil): sıfırlama nedeni değildir.
+// errBaseTrusted — SAF: eski sürümün bu aileden yazdığı hata oranı bugünkü tam
+// ölçümle kıyaslanabilir mi. Err cevabı 1.000 seride kesildiyse hatası kesilen
+// route'ta olan servisin tabanı 0 yazılmıştır. Count kesildiyse servis bu aileden
+// düşmüş, tabanı sıradaki (belki hatasız) aileden yazılmış olabilir. İki durumda da
+// %1 eşiği toplu yanlış alarm açar. Okunamayan cevap kesik sayılır.
 func (s svcBaseReads) errBaseTrusted() bool {
-	r, ok := s["err"]
-	return ok && r.err == nil && len(r.rows) <= promapi.MaxSeriesParsed
+	for _, m := range []string{"count", "err"} {
+		if r, ok := s[m]; !ok || r.err != nil || len(r.rows) > promapi.MaxSeriesParsed {
+			return false
+		}
+	}
+	return true
 }
 
 // fullSince — servis tabanının geçerli ilk kovası: saklı işaret, yoksa first.
