@@ -89,6 +89,8 @@ export function DataTableHeadMenu<T>({ dt }: { dt: DataTable<T> }) {
 
   // FAZ 3 — "+N sütun" ve "Göster" yalnız SIĞMAYANI sayar (kullanıcı gizlemesi "Kolonlar ▾"da).
   const hiddenCols = dt.visibleColumns.filter(c => dt.fitHidden.has(c.id));
+  // Son kolon düğmeye pay ayırmıyorsa (`hiddenAffordPx: 0`) tetik yalnız "+N" yazar; tam ad aria-label'da.
+  const short = dt.shownColumns[dt.shownColumns.length - 1]?.hiddenAffordPx === 0;
   const forcedCols = dt.visibleColumns.filter(c => dt.forcedShown.has(c.id));
   const colName = (c: { id: string; label: string }) => c.label || c.id;
   const items: HeadMenuItem[] = [
@@ -170,7 +172,7 @@ export function DataTableHeadMenu<T>({ dt }: { dt: DataTable<T> }) {
           aria-controls={open ? menuId : undefined}
           onClick={() => setOpen(o => !o)}
           onKeyDown={e => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true); } }}>
-          {tf('dataTable.menu.hidden', lang, { n: hiddenCols.length })}
+          {short ? `+${hiddenCols.length}` : tf('dataTable.menu.hidden', lang, { n: hiddenCols.length })}
         </Button>
       ) : (
         <IconButton ref={btnRef} size="xs"

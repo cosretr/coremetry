@@ -23,7 +23,8 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 
 import HostsPage from './Hosts';
 import { AGENT_COL, hostCols, hostColumnModel, versionSort } from './host/hostColumns';
-import { columnLayoutSig } from '@/lib/dataTable';
+import { buildTypedFitInputs, columnLayoutSig, fitTypedColumnWidths } from '@/lib/dataTable';
+import { FALLBACK_METRICS } from '@/lib/columnType';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -71,5 +72,26 @@ describe('/hosts ajan sürümü', () => {
     expect(hostColumnModel(false).hidden).toEqual([AGENT_COL]);
     expect(hostColumnModel(true).hidden).toEqual([]);
     expect(versionSort('')).toBeNull();
+  });
+
+  for (const lang of ['tr', 'en'] as const) it(`${lang}: ajan sütunu hiçbir genişlikte başka sütunu düşürmez`, () => {
+    const hiddenAt = (px: number, agent: boolean) => {
+      const cols = hostCols(lang, new Map()).filter(c => !c.headerHidden && !c.defaultHidden && (agent || c.id !== AGENT_COL));
+      return fitTypedColumnWidths(buildTypedFitInputs(cols, {}, new Set(), FALLBACK_METRICS, 120), 0, px, 76)!.hidden.filter(id => id !== AGENT_COL);
+    };
+    for (let px = 700; px <= 1500; px++) expect([px, hiddenAt(px, true)]).toEqual([px, hiddenAt(px, false)]);
+    expect(hiddenAt(1086, true)).toEqual([]); // 1366 px ekran, açık kenar menüsü
+  });
+
+  it('dar kapta düğme "+1" yazar, adı tam okunur; "Servisler" başlıkta kalır', async () => {
+    const w = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1086);
+    try {
+      await mount([{ host: 'win-01', osType: 'windows', agentVersion: '1.0.26' }]);
+      const btn = el!.querySelector('th.dt-menu-host--short .dt-hidden-cols');
+      expect(btn?.textContent).toBe('+1');
+      expect(btn?.getAttribute('aria-label')).toMatch(/1/);
+      expect(heads().some(h => h.includes('Services'))).toBe(true);
+      expect(heads().some(h => h.includes('Agent version'))).toBe(false);
+    } finally { w.mockRestore(); }
   });
 });

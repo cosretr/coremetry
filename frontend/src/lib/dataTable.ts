@@ -129,7 +129,8 @@ export interface DataTableColumn<T> {
   maxAutoPx?: number;
   /** "+N sütun" düğmesi bu kolonun başlığına binince gereken ek pay (px).
    *  Hücresi başlığından geniş kolonda düğme büyük ölçüde boş yere sığar.
-   *  Beyan yoksa tablonun sabit payı (76). */
+   *  Beyan yoksa tablonun sabit payı (76). 0: pay ayrılmaz, düğme kısa ("+N")
+   *  çizilir; yalnız sola yaslı kolonda (hücreler düğme için dolgu almaz). */
   hiddenAffordPx?: number;
 }
 

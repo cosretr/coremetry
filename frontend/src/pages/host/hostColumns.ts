@@ -33,7 +33,8 @@ export const hostCols = (lang: Lang, att: AttMap): ColumnDef<Row>[] => [
   { id: 'services', label: t('hosts.col.services', lang), sortValue: r => r.services.join(','), naturalDir: 'asc', width: 160, minWidth: 110, priority: 3 },
   { id: 'cpuPct', label: 'CPU', sortValue: cpuSort, numeric: true, width: 150, minWidth: 130, priority: 1 },
   { id: 'memPct', label: t('hosts.col.mem', lang), sortValue: r => r.usage.memPct, numeric: true, width: 170, minWidth: 150, priority: 1 },
-  { id: 'up', label: t('hosts.col.status', lang), sortValue: r => hostStatus(r, 0, lang).rank, naturalDir: 'asc', width: 130, minWidth: 110, priority: 1 },
+  // Pay 0: ajan sütunu sığmayıp gizlenince düğmenin yeri için "Servisler" de düşmesin (1366 px ekran).
+  { id: 'up', label: t('hosts.col.status', lang), sortValue: r => hostStatus(r, 0, lang).rank, naturalDir: 'asc', width: 130, minWidth: 110, priority: 1, hiddenAffordPx: 0 },
   { id: 'namespace', label: 'Namespace', sortValue: r => r.pod?.namespace ?? null, naturalDir: 'asc', width: 130, minWidth: 90, priority: 4, defaultHidden: true },
   { id: 'memBytes', label: t('hosts.now.memUsed', lang), sortValue: r => (isSilent(r) && !r.node ? null : r.usage.memUsed), numeric: true, width: 130, minWidth: 100, priority: 4, defaultHidden: true },
   { id: 'zone', label: t('hosts.col.zone', lang), sortValue: r => r.zone || null, naturalDir: 'asc', width: 100, minWidth: 70, priority: 4, defaultHidden: true, tone: () => 'muted' },

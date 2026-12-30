@@ -1195,7 +1195,8 @@ export function DataTableHead<T>({ dt, leading, trailing, renderLabel, stickyLef
             // taşan tabloda son başlık kaydırılmış olabilir (eski görünür düğmenin işi).
             menuHost && (Object.keys(dt.colWidths).length > 0 || dt.forcedShown.size > 0 || hiddenChanged(dt.userHidden, dt.defaultHidden)) ? 'dt-menu-host--dirty' : '',
             // v0.10.1068 — gizlenen kolon varken "+N sütun" tetiği hep görünür (yalnız sığmayan).
-            menuHost && dt.fitHidden.size > 0 ? 'dt-menu-host--hidden' : '']
+            menuHost && dt.fitHidden.size > 0 ? 'dt-menu-host--hidden' : '',
+            menuHost && dt.fitHidden.size > 0 && c.hiddenAffordPx === 0 ? 'dt-menu-host--short' : '']
             .filter(Boolean).join(' ');
           // v0.10.939 (tablo standardı S8) — ⋯ taşıyan başlığın adı etiketi:
           // yoksa columnheader adı içerikten hesaplanır ve tetiğin

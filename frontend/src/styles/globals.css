@@ -2522,6 +2522,8 @@ tbody td.cell-wrap > .row-link { white-space: normal; overflow: visible; text-ov
    dolgu. Yoğunluk kuralını (`[data-density] thead th`, dosyada SONRA) ikinci
    seçici yener. */
 thead th.dt-menu-host--hidden, [data-density] thead th.dt-menu-host--hidden { padding-right: 82px; }
+/* Pay ayrılmayan kolon (`hiddenAffordPx: 0`): düğme "+N", dolgu da o kadar. */
+thead th.dt-menu-host--hidden.dt-menu-host--short, [data-density] thead th.dt-menu-host--hidden.dt-menu-host--short { padding-right: 34px; }
 thead th.dt-menu-host--hidden.col-actions, [data-density] thead th.dt-menu-host--hidden.col-actions { padding-right: 12px; }
 /* v0.10.939 (tablo standardı T8) — `kind: 'actions'` kolonu (`col-actions`,
    td + th): başlıksız, sağa yaslı (satır içi eylem + ⋯). Hücre table-cell
