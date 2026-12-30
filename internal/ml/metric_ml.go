@@ -164,7 +164,7 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 				continue
 			}
 		}
-		rows, skip, err := vmInstant(ctx, deps, metricBackoffKey(pe.family, pe.id), pe.expr, to, now)
+		rows, skip, err := vmInstantWhole(ctx, deps, metricBackoffKey(pe.family, pe.id), pe.expr, to, now)
 		if skip {
 			fail(pe.family, pe.id, errFamWaiting)
 			continue

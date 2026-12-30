@@ -296,7 +296,7 @@ func (d *MetricML) lagMinutes(ctx context.Context, deps Deps, q lagQuery, end, n
 	}
 	d.mu.Unlock()
 	from := end.Add(-time.Duration(impactWindow-1) * impactStepSec * time.Second)
-	rows, skip, err := vmRange(ctx, deps, lagImpactBackoff, q.expr, from, end, impactStepSec, now)
+	rows, skip, err := vmRangeWhole(ctx, deps, lagImpactBackoff, q.expr, from, end, impactStepSec, now)
 	if skip {
 		return nil, errLagImpactWaiting
 	}

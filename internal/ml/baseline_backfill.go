@@ -365,6 +365,7 @@ type vmRanger struct {
 	step     int
 	sleep    func(time.Duration)
 	interval time.Duration
+	cut      *bool // nil değilse: bir cevap 1.000 seri tavanına değdi (satırlar eksik olabilir)
 }
 
 func (v vmRanger) query(ctx context.Context, family, expr string, from, to time.Time) ([]chstore.SpanMetricSeries, error) {
@@ -376,6 +377,9 @@ func (v vmRanger) query(ctx context.Context, family, expr string, from, to time.
 		t0 := time.Now()
 		rs, err := v.vm.QueryPromQLRange(ctx, expr, f, t, v.step, 0)
 		global.sample(time.Since(t0).Milliseconds())
+		if v.cut != nil && err == nil && plainCut(rs) {
+			*v.cut = true
+		}
 		return rs, err
 	}
 	rs, err := run(from, to)
@@ -452,11 +456,19 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 		cq, eq, pq := traceQueries(pin, fl.svc, fl.route, fl.status, s.cfg.BucketSec)
 		sq := slowShareQuery(pin, fl.svc, fl.route, s.cfg.BucketSec, s.cfg.SlowRequestSec)
 		scale := pinMsScale(pin)
+		// Servis hata oranı tabanı yalnız TAM count + err cevabından: kesilen
+		// route'ların hatası eksik kalıp taban 0'a yakın yazılırdı (v1.0.29).
+		var svcCut bool
+		var svcAdds []func()
 		for _, x := range []struct{ expr, measure string }{{cq, "count"}, {eq, "err"}, {pq, "p95"}, {sq, "slow"}} {
 			if s.r.sleep != nil {
 				s.r.sleep(s.r.interval)
 			}
-			rows, err := s.r.query(ctx, traceBackoffKey(pin.ID, x.measure), x.expr, from, to)
+			rd := s.r
+			if x.measure == "count" || x.measure == "err" {
+				rd.cut = &svcCut
+			}
+			rows, err := rd.query(ctx, traceBackoffKey(pin.ID, x.measure), x.expr, from, to)
 			if err != nil {
 				return nil, fmt.Errorf("vm %s/%s: %w", pin.ID, x.measure, err)
 			}
@@ -468,7 +480,7 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 				svc, route := lb[fl.svc], lb[fl.route]
 				if svc != "" && s.cfg.DetectorOn(detSvcErrorRate) {
 					for _, p := range pointsOf(r) {
-						agg.add(fi, svc, x.measure, p.Time/int64(time.Second), p.Value)
+						svcAdds = append(svcAdds, func() { agg.add(fi, svc, x.measure, p.Time/int64(time.Second), p.Value) })
 					}
 				}
 				if svc == "" || route == "" {
@@ -484,6 +496,11 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 					}
 					put(svc, tracePart(route, x.measure), p.Time/int64(time.Second), v)
 				}
+			}
+		}
+		if !svcCut {
+			for _, add := range svcAdds {
+				add()
 			}
 		}
 	}

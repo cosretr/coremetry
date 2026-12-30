@@ -71,6 +71,16 @@ func vmInstantUpTo(ctx context.Context, deps Deps, family, expr string, at, now 
 	return rows, cut, skipped, err
 }
 
+// vmInstantWhole — vmInstant; cevap ya tamdır ya promapi.ErrTooLarge. Servis
+// başına satır okuyan metrik ailelerinin okuması (v1.0.29).
+func vmInstantWhole(ctx context.Context, deps Deps, family, expr string, at, now time.Time) (rows []chstore.SpanMetricSeries, skipped bool, err error) {
+	rows, cut, skipped, err := vmInstantUpTo(ctx, deps, family, expr, at, now, svcSeriesCap)
+	if err == nil && cut {
+		return nil, skipped, errCut()
+	}
+	return rows, skipped, err
+}
+
 // vmRangeWhole — vmRange; cevap ya tamdır ya promapi.ErrTooLarge.
 func vmRangeWhole(ctx context.Context, deps Deps, family, expr string, from, to time.Time, stepSec int, now time.Time) (rows []chstore.SpanMetricSeries, skipped bool, err error) {
 	return vmGuarded(deps, family, now, func() ([]chstore.SpanMetricSeries, error) {

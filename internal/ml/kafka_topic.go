@@ -146,7 +146,7 @@ func (d *MetricML) kafkaTopicSeries(ctx context.Context, deps Deps, cfg chstore.
 	sel := d.kafkaSel
 	d.mu.Unlock()
 	if sel.at.IsZero() || now.Sub(sel.at) >= kafkaTopicSelectEvery {
-		rows, skip, err := vmInstant(ctx, deps, metricBackoffKey(detMetricKafka, kafkaLagExprID+":topicsel"), kafkaTopicSelectExpr(svcLabel, cfg.VMTargetCardinality), to, now)
+		rows, skip, err := vmInstantWhole(ctx, deps, metricBackoffKey(detMetricKafka, kafkaLagExprID+":topicsel"), kafkaTopicSelectExpr(svcLabel, cfg.VMTargetCardinality), to, now)
 		if err == nil && !skip {
 			pairs := map[string]map[string]bool{}
 			for _, r := range rows {
@@ -164,7 +164,7 @@ func (d *MetricML) kafkaTopicSeries(ctx context.Context, deps Deps, cfg chstore.
 			d.mu.Unlock()
 		} // hata / bekleme: önceki seçim (yoksa yalnız taban üstü topic'ler) — tik sürer
 	}
-	rows, skip, err := vmInstant(ctx, deps, metricBackoffKey(detMetricKafka, kafkaLagExprID+":topic"), kafkaTopicExpr(svcLabel), to, now)
+	rows, skip, err := vmInstantWhole(ctx, deps, metricBackoffKey(detMetricKafka, kafkaLagExprID+":topic"), kafkaTopicExpr(svcLabel), to, now)
 	if skip || err != nil {
 		return nil, false, skip, err
 	}
