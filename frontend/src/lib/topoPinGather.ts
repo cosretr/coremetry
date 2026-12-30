@@ -98,9 +98,10 @@ export function gatherPinned(input: PinGatherInput): GatheredLayout {
   const pitch = input.pitch ?? ROW_PITCH;
   const pillW = base.metrics.pill, half = pillW / 2;
   // iç sütunda genişleyen pil olukta en az 40 px bırakır
-  const capInner = Math.min(GATHER_CAP_INNER, Math.max(pillW, base.metrics.colW - 40));
+  const capInner = base.metrics.win ? pillW : Math.min(GATHER_CAP_INNER, Math.max(pillW, base.metrics.colW - 40));
   // daralmış yerleşimde dış pil yan payı aşmaz (yakınlaştırma düğmelerinin altına girmez)
-  const capOuter = base.metrics === FULL_METRICS ? GATHER_CAP_OUTER : Math.min(GATHER_CAP_OUTER, half + base.metrics.padX);
+  // pencere kipinde (telefon) hiç genişlemez: genişleyen pil odağı tuvalin dışına iterdi
+  const capOuter = base.metrics === FULL_METRICS ? GATHER_CAP_OUTER : base.metrics.win ? pillW : Math.min(GATHER_CAP_OUTER, half + base.metrics.padX);
   const HL = base.hops.left, HR = base.hops.right;
   const col = (s: string) => (s === focus ? 0 : colOf.get(s) ?? 0);
   const isLit = (s: string) => lit.has(s) && !isMoreNode(s);

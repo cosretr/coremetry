@@ -623,6 +623,11 @@ export function TopologyFlowGraph({
     setGlide(true);
     setVp(v => ({ k: 1, x: windowX(windowed, col, width), y: v.k === 1 ? v.y : openFit().y }));
   };
+  // düğmede seçili = sütunun pilleri şu an tuvalde bütün görünüyor
+  const columnShown = (x: number) => {
+    const half = (windowed?.metrics.pill ?? 0) / 2;
+    return vp.x + (x - half) * vp.k >= -1 && vp.x + (x + half) * vp.k <= width + 1;
+  };
   const zoomStep = (factor: number) => {
     const el = wrapRef.current;
     const w = el?.clientWidth ?? width;
@@ -779,7 +784,7 @@ export function TopologyFlowGraph({
       <div className="topo-colnav">
         {windowed.hops.left === 0 && <span className="topo-tb-count">{noCallersLabel(lang)}</span>}
         {windowed.columns.map(c => (
-          <Button key={c.col} variant="secondary" size="sm" onClick={() => goToColumn(c.col)}>
+          <Button key={c.col} variant="secondary" size="sm" active={columnShown(c.x)} onClick={() => goToColumn(c.col)}>
             {focusColumnLabel(c.col, lang)}{c.col !== 0 ? ` · ${c.count}` : ''}
           </Button>
         ))}

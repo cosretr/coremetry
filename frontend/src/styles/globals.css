@@ -2471,8 +2471,9 @@ a.cell-link--block.svc-deploy { display: flex; align-items: center; min-width: 0
    `break-all` gibi HER harfte değil (td-full'ün kusuru). Özgüllük
    `tbody td` (0,0,2) nowrap/320px kuralını yener. */
 tbody td.cell-wrap { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-/* otomatik genişlikli tabloda sarılan metin: sütun en uzun sözcüğün, telefonda (640 katmanı) 140 px'in altına inmez */
+/* otomatik genişlikli tabloda sarılan metin: sütun en uzun sözcüğün, kalın ad 103 px'in, telefonda (640 katmanı) ikisi de 140 px'in altına inmez */
 tbody td.cell-wrap > .wrap-words { overflow-wrap: break-word; }
+tbody td.cell-wrap > .wrap-words:where(:has(> b)) { min-width: 103px; }
 /* v0.10.939 (tablo standardı T11) — linkli satırda sarılan hücrenin içeriği
    `.row-link`in İÇİNDE: link kendi nowrap + "…" kuralını taşır (blok) ve
    td.cell-wrap'in sarmasını geri alırdı. Link de sarar (aynı dört bildirim). */
@@ -4476,7 +4477,7 @@ a.svc-flow__box:hover { border-color: var(--border-strong); background: var(--bg
 .topo { position: relative; width: 100%; background: var(--bg2); border-radius: var(--radius); overflow: hidden; }
 /* v0.8.296 — zoom/pan: svg + chip + pill katmanlarını tek transform sarmalar */
 .topo-viewport { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.topo.pannable { cursor: grab; touch-action: pan-y; } /* dokunmada yatay sürükleme tuvalin, dikey sayfanın */
+.topo.pannable { cursor: grab; touch-action: pan-y pinch-zoom; } /* dokunmada yatay sürükleme tuvalin; dikey kaydırma ve iki parmakla büyütme sayfanın */
 .topo.panning { cursor: grabbing; user-select: none; }
 .topo-zoomctl { position: absolute; top: 10px; right: 10px; z-index: var(--z-sticky-foot); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 /* v0.10.928 (Y4) — zoom düğmeleri grafiğin üstünde yüzüyor; dolgusuz

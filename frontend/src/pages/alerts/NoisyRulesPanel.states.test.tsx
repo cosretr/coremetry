@@ -206,6 +206,7 @@ describe('NoisyRulesPanel — dar ekran', () => {
     expect(tds[6].querySelector('button')).not.toBeNull();
     expect(el.querySelectorAll('thead th')[6].className).toBe('sticky-right');
     expect(tds[1].className).toContain('cell-wrap');
+    expect(tds[4].className).toContain('cell-wrap');
     expect(tds[5].className).toContain('cell-wrap');
   });
   it('geniş ekranda hücreler eskisi gibi', async () => {

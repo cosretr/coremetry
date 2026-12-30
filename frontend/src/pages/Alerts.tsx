@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Topbar } from '@/components/Topbar';
 import { ServicePicker } from '@/components/ServicePicker';
 import { Button, Chip, SegmentedControl, useConfirm } from '@/components/ui';
@@ -299,11 +299,23 @@ export default function AlertsPage() {
   // Metrik kurallarının son değerlendirme durumu; böyle kural yoksa istek yok.
   const hasMetricRules = !!rulesAll?.some(isMetricRule);
   const metricStatus = useMetricRuleStatus(hasMetricRules).data?.rules ?? {};
-  // Tablette ve telefonda eylemler alt alta dizilir (dar sütun); 1280 altında sütun
-  // sağda sabit: tablo yatay kaysa da düğmeler görünür.
-  const stackActions = useMediaQuery('(max-width: 1024px)');
+  // Eylemler yalnız tek satırda sığmayınca iki satıra dizilir. Ölçü tablonun kendi kabı
+  // (menü açılıp kapandığı için pencere genişliği yetmez): Ad, Koşul, Önem ve sütun
+  // düğmesinin tabanı ~480 px. 1280 altında sütun sağda sabit: tablo kaysa da düğmeler görünür.
+  const wideActions = hasMetricRules ? 330 : 250; // Kopyala yalnız metrik kuralında
+  const listRef = useRef<HTMLDivElement>(null);
+  const [listW, setListW] = useState(Infinity);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setListW(el.clientWidth));
+    setListW(el.clientWidth || Infinity);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const stackActions = listW < 480 + wideActions;
   const actionCls = useMediaQuery(WIDE_QUERY) ? undefined : 'sticky-right';
-  const actionCol = [stackActions ? 130 : hasMetricRules ? 330 : 250]; // Kopyala yalnız metrik kuralında
+  const actionCol = [stackActions ? 130 : wideActions];
   const createRule = useCreateAlertRule();
   const updateRule = useUpdateAlertRule();
   const deleteRule  = useDeleteAlertRule();
@@ -786,7 +798,7 @@ export default function AlertsPage() {
             {tn('alertsP.builtInOff')}
           </div>
         )}
-        <div className="table-wrap">
+        <div className="table-wrap" ref={listRef}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} trailing={actionCol} />
             <DataTableHead dt={dt} trailing={<th className={actionCls} />} />
@@ -810,10 +822,18 @@ export default function AlertsPage() {
                 const isVm = isMetricRule(r);
                 const vmStatus = isVm && r.enabled ? metricStatus[r.id] : undefined;
                 const vmStatusText = metricRuleStatusText(vmStatus?.code, lang);
+                const toggle = r.enabled
+                  ? <Button variant="secondary" size="sm" onClick={() => disable(r.id)}
+                      title={tn('alertsP.disableTitle')}>
+                      {tn('alertsP.disable')}
+                    </Button>
+                  : <Button variant="secondary" size="sm" onClick={() => enable(r.id)}>{tn('alertsP.enable')}</Button>;
                 return (
                 <tr key={r.id} className="cv-row">
                   <td className="cell-wrap" title={r.name}>
                     <b>{r.name}</b>
+                    {/* telefonda Önem sütunu sabit eylemlerin altında başlar: rozet adın yanında da durur */}
+                    {narrow && <div><SeverityBadge s={r.severity} /></div>}
                     {/* v0.10.519 — kuralın ekip hedefi (boş = sahip + SRE). */}
                     {r.notify?.teams?.length ? (
                       <div className="mono cell-ellipsis" style={{ display: 'block', maxWidth: '100%', fontSize: 10, color: 'var(--text3)' }} title={`${tn('alertsP.notifyTitle')}\n${notifySummary(r.notify)}`}>{notifySummary(r.notify)}</div>
@@ -902,17 +922,14 @@ export default function AlertsPage() {
                       <>
                         <Button variant="secondary" size="sm" onClick={() => startEdit(r)}>{tn('alertsP.edit')}</Button>
                         {isVm && <Button variant="secondary" size="sm" onClick={() => startCopy(r)}>{tn('alertsP.m.copy')}</Button>}
-                        {r.enabled
-                          ? <Button variant="secondary" size="sm" onClick={() => disable(r.id)}
-                              title={tn('alertsP.disableTitle')}>
-                              {tn('alertsP.disable')}
-                            </Button>
-                          : <Button variant="secondary" size="sm" onClick={() => enable(r.id)}>{tn('alertsP.enable')}</Button>}
+                        {!stackActions && toggle}
                         <Button variant="ghost-danger" size="sm" loading={deleteRule.isPending}
                           onClick={() => void remove(r.id, r.name)}
                           title={tn('alertsP.deleteTitle')}>
                           {tn('alertsP.delete')}
                         </Button>
+                        {/* iki satır: kısa düğmeler üstte, uzun olan altta */}
+                        {stackActions && toggle}
                       </>
                     )}
                   </div>

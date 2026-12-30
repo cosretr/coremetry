@@ -8,19 +8,20 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TopologyFlowGraph } from './TopologyFlowGraph';
 import type { ServiceMap } from '../lib/types';
+import { readLegacyCss } from '../styles/legacyCss';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const data = {
   sampledFrom: 0, totalSpans: 0,
-  nodes: ['f', 'c', 'a'].map(service => ({ service, spanCount: 10, errorRate: 0 })),
+  nodes: ['f', 'c', 'a'].map(service => ({ service, spanCount: 10, errorRate: 0, env: service === 'a' ? 'uzun-ortam-adi-uzun-ortam-adi' : undefined })),
   edges: [['c', 'f'], ['f', 'a']].map(([caller, callee]) => ({ caller, callee, traceCount: 0, spanCount: 10, errorCount: 0, p99Ms: 5, rate: 1 })),
 } as ServiceMap;
 const columns = new Map([['f', 0], ['c', -1], ['a', 1]]);
 
 let root: Root | null = null;
 let host: HTMLDivElement;
-function mount(width: number) {
+function mount(width: number, pinned: string | null = null) {
   vi.stubGlobal('ResizeObserver', class {
     constructor(private cb: (e: { contentRect: { width: number } }[]) => void) {}
     observe() { this.cb([{ contentRect: { width } }]); }
@@ -33,7 +34,7 @@ function mount(width: number) {
   act(() => root!.render(
     <MemoryRouter><QueryClientProvider client={qc}>
       <TopologyFlowGraph data={data} focus="f" hoverNode={null} onHoverNode={() => {}} onSelectNode={() => {}}
-        dropMessaging={false} columns={columns} height={600} />
+        pinnedNode={pinned} dropMessaging={false} columns={columns} height={600} />
     </QueryClientProvider></MemoryRouter>));
 }
 /** pillerin tuvaldeki [sol, sağ] kenarı (soldan sağa) */
@@ -55,9 +56,20 @@ describe('TopologyFlowGraph — dar tuval', () => {
     expect(whole(356)).toEqual(['dışarıda', 'tam', 'tam']);
     const nav = [...host.querySelectorAll<HTMLButtonElement>('.topo-colnav > button')];
     expect(nav).toHaveLength(3);
+    const pressed = () => nav.map(b => b.getAttribute('aria-pressed'));
+    expect(pressed()).toEqual(['false', 'true', 'true']); // seçili = görünen sütun
     act(() => nav[0].click());
+    expect(pressed()).toEqual(['true', 'true', 'false']);
     expect(whole(356)).toEqual(['tam', 'tam', 'dışarıda']);
     expect(host.querySelectorAll('.topo-zoomctl button')).toHaveLength(3);
+  });
+  it('sabitlenen uzun adlı pil genişleyip odağı tuvalin dışına itmez', () => {
+    mount(356, 'a');
+    expect(host.querySelector<HTMLElement>('.topo-node.pinned')!.style.width).toBe('');
+    expect(whole(356)).toEqual(['dışarıda', 'tam', 'tam']);
+  });
+  it('dokunma: yatay sürükleme tuvalin, iki parmakla büyütme sayfanın', () => {
+    expect(readLegacyCss()).toMatch(/\.topo\.pannable \{[^}]*touch-action: pan-y pinch-zoom;/);
   });
   it('geniş tuvalde sütun düğmesi yok, yakınlaştırma köşede', () => {
     mount(1160);

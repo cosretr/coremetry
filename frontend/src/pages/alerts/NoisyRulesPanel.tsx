@@ -34,7 +34,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
 }) {
   const lang = useLang();
   const confirm = useConfirm();
-  // Dar ekranda ad ve öneri sarar; yine de sığmayan tabloda Uygula sağda sabit kalır.
+  // Dar ekranda ad, öneri ve saat sarar; yine de sığmayan tabloda Uygula sağda sabit kalır.
   const wide = useMediaQuery(WIDE_QUERY);
   const wrapCls = wide ? '' : ' cell-wrap';
   const actionCls = wide ? undefined : 'sticky-right';
@@ -306,8 +306,8 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
                 <td className="num">
                   {fmtMs(n.medianDurSec * 1000)}
                 </td>
-                <td className="mono cell-faint" title={tsLong(n.lastFiredNs)}>
-                  {tsCompact(n.lastFiredNs)}
+                <td className={'mono cell-faint' + wrapCls} title={tsLong(n.lastFiredNs)}>
+                  <div style={{ overflowWrap: 'break-word' }}>{tsCompact(n.lastFiredNs)}</div>
                 </td>
                 <td className={'cell-muted' + wrapCls}><div className="wrap-words">{n.suggestion}</div></td>
                 <td className={actionCls}>
