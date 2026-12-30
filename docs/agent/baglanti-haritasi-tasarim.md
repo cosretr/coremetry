@@ -106,11 +106,14 @@ host.address              gauge 1               address=10.0.0.7
 **Sunucu sayfası, "Bağlantılar"** (servis listesinden sonra, `HostServerView.tsx:266`). İki tablo, `DataTable`:
 - Kime bağlanıyor: süreç, hedef, port, bağlantı sayısı, son görülme. Kim bağlanıyor: port, süreç, istemci, sayı, son görülme.
 - Üstte tek cümle: "8 süreç 23 hedefe bağlanıyor, 4'ü tanınmıyor."
+- Liste tavanı dolduysa tablonun altında tek satır: "Liste dolu: en çok 150 giden satır tutulur, 37 satır sığmadı."
+- Dar ekranda sığmayan sütunlar ürünün "+N sütun" menüsünden açılır (`HeadMenu.tsx`); yeni kalıp yok.
 - Toplama kapalıysa bölüm boş değil "kapalı" der; veri okunamadıysa "okunamadı" der.
 - Uç: `GET /api/hosts/connections?host=`, kendi dosyasında, `serveCached` 60 sn.
 
 **Topoloji.** "Sunucu bağlantıları" adlı ayrı katman, varsayılan kapalı. Kesikli çizgi; çağrı, hata ve süre sayısı taşımaz, çünkü bilinmez. `topology_edges_5m`'e **yazılmaz**: o tablo çağrı grafiğidir ve kök neden hesabını besler (aynı uyarı
 `internal/chstore/identity.go:80-85`). Trace'te zaten olan kenar ikinci kez çizilmez. Yalnız seçili düğümün bir adım çevresi okunur.
+Sunucu kutusuna tıklayınca ürünün düğüm çekmecesi (`ui/Drawer`) açılır: bağlanan süreç, port, "Çağrı, hata ve süre bilinmiyor", sayfa bağlantısı. Servis düğümünde bugün ilk tık odaklar, ikinci tık çekmeceyi açar (`serviceMapNodeClick.ts`); taslak sunucu kutusunda tek tık gösterir.
 
 ## 8. Açma, kapama, sürüm
 
