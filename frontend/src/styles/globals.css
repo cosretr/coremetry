@@ -2611,7 +2611,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
   font-size: var(--fs-xs); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--radius-sm);
   background: var(--bg2); color: var(--text2); }
 .dep-strip--info { border-left-color: var(--accent); }
-.dep-tile-link { display: block; margin-top: 2px; font-size: var(--fs-2xs); font-weight: 500; color: var(--accent2); }
+.dep-tile-link { display: block; white-space: nowrap; letter-spacing: -.2px; margin-top: 2px; font-size: var(--fs-2xs); font-weight: 500; color: var(--accent2); }
 .dep-row-pivot { margin-left: var(--sp-3); font-size: var(--fs-2xs); white-space: nowrap; color: var(--accent2); font-weight: 500; }
 
 /* Severity */
@@ -4213,6 +4213,7 @@ button.cosre-cap__row > .row { align-items: flex-start; min-width: 0; }
    slotlar çizginin SONRASINDA dursun. */
 .sec-head::after { content: none; }
 .sec-head .sec-head__title { white-space: nowrap; }
+.sec-head > .badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sec-head .sec-head__rule { flex: 1; border-top: 1px solid var(--border); }
 /* v0.10.718 — başlık içindeki rozetler (kapsam, eşleşme, cluster adı) büyük
    harfe dönüşmez; mono değerler olduğu gibi okunur. */
@@ -4275,6 +4276,11 @@ tbody td.infra-where-note { color: var(--text2); }
    ve `.kc-line { margin-bottom }` tek sınıflı kuralı eziyordu (S11 bulgusu). */
 .ov-card-b.heap-near-b { padding-top: var(--sp-5); padding-bottom: var(--sp-5); }
 .kc-line.heap-near-foot { margin: var(--sp-3) 0 0; }
+/* Runtime sinyali satırı: rozet · ad · açıklama; tek yazı boyu, sütunlar satırlar arasında hizalı. */
+.rt-sig { display: grid; grid-template-columns: 76px minmax(120px, 200px) minmax(0, 1fr); align-items: baseline; gap: 2px 12px; padding: 4px 0; font-size: var(--fs-sm); color: var(--text2); overflow-wrap: anywhere; }
+.rt-sig > .badge { justify-self: start; }
+.rt-sig > strong { color: var(--text); font-weight: 600; }
+.rt-pods { margin-bottom: var(--sp-6); font-size: var(--fs-sm); line-height: 1.7; color: var(--text2); overflow-wrap: anywhere; }
 /* v0.10.2149 (servis sekmeleri S10) — düz non-heap kartının tek cümlesi. */
 .ov-card-b.rt-flat { display: flex; gap: var(--sp-4); align-items: baseline; flex-wrap: wrap; padding-top: var(--sp-5); padding-bottom: var(--sp-5); font-size: var(--fs-sm); color: var(--text2); }
 .infra-src { margin: 0 0 var(--sp-6); padding-left: var(--sp-7); font-size: var(--fs-sm); color: var(--text2); }
@@ -4398,6 +4404,72 @@ tbody td.infra-where-note { color: var(--text2); }
 .ov-dot.amber { background: var(--warn-solid); }
 .ov-dot.red { background: var(--err); }
 
+/* Servis > İlişkiler: çağıranlar → servis → bağımlılıklar. Çizgiler kutulara bağlı. */
+.svc-flow { --line: var(--border-strong); --arm: 22px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 260px) minmax(0, 1fr); grid-template-rows: auto auto; column-gap: calc(var(--arm) * 2); align-items: center; font-size: 12px; }
+.svc-flow__h { grid-row: 1; display: flex; gap: 10px; margin-bottom: 8px; color: var(--text3); font-weight: 600; }
+.svc-flow__h--up { grid-column: 1; justify-content: flex-end; }
+.svc-flow__h--down { grid-column: 3; }
+.svc-flow__list, .svc-flow__empty { position: relative; grid-row: 2; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.svc-flow__list--up, .svc-flow__empty--up { grid-column: 1; }
+.svc-flow__list--down, .svc-flow__empty--down { grid-column: 3; }
+.svc-flow__empty { color: var(--text3); }
+.svc-flow__empty--up { text-align: right; }
+.svc-flow__list li { position: relative; display: flex; padding: 3px 0; }
+.svc-flow__box, .svc-flow__self { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg1); color: var(--text); }
+.svc-flow__box { flex: 1; }
+a.svc-flow__box:hover { border-color: var(--border-strong); background: var(--bg2); text-decoration: none; }
+.svc-flow__self { position: relative; grid-column: 2; grid-row: 2; padding: 10px 12px; border: 2px solid var(--accent); font-weight: 600; }
+.svc-flow__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.svc-flow__tag, .svc-flow__stat { flex: none; color: var(--text3); font-variant-numeric: tabular-nums; }
+.svc-flow__body { display: flex; flex: 1; align-items: center; gap: 0 8px; min-width: 0; }
+.svc-flow__name { min-width: 0; overflow-wrap: anywhere; }
+.svc-flow__stat { margin-left: auto; }
+/* dar kap: sayı ve süre adın altına iner, orta kutu daralır */
+.svc-flow-wrap { container-type: inline-size; }
+@container (max-width: 900px) {
+  .svc-flow { --arm: 16px; grid-template-columns: minmax(0, 1fr) minmax(120px, 170px) minmax(0, 1fr); }
+  .svc-flow__body { flex-direction: column; align-items: stretch; }
+  .svc-flow__stat { margin-left: 0; }
+}
+/* satır kolu + ortak dikey çizgi (ilk ve son satırda yarım) */
+.svc-flow__list li::before { content: ''; position: absolute; top: 50%; width: var(--arm); border-top: 1px solid var(--line); }
+.svc-flow__list li::after { content: ''; position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.svc-flow__list li:first-child::after { top: 50%; }
+.svc-flow__list li:last-child::after { bottom: 50%; }
+.svc-flow__list--up li::before { left: 100%; }
+.svc-flow__list--up li::after { left: calc(100% + var(--arm)); }
+.svc-flow__list--down li::before { right: 100%; }
+.svc-flow__list--down li::after { right: calc(100% + var(--arm)); }
+/* servisin iki yanı: dikey çizgi ile kutu arası */
+.svc-flow:has(.svc-flow__list--up) .svc-flow__self::before, .svc-flow:has(.svc-flow__list--down) .svc-flow__self::after { content: ''; position: absolute; top: 50%; width: var(--arm); border-top: 1px solid var(--line); }
+.svc-flow__self::before { right: calc(100% + 2px); }
+.svc-flow__self::after { left: calc(100% + 2px); }
+/* ok uçları: çağıranlardan servise, servisten her bağımlılığa */
+.svc-flow__list--down li > .svc-flow__box::before, .svc-flow:has(.svc-flow__list--up) .svc-flow__self > .svc-flow__dot::before { content: ''; position: absolute; top: calc(50% - 4px); border: 4px solid transparent; border-right-width: 0; border-left: 7px solid var(--text3); }
+.svc-flow__list--down li > .svc-flow__box::before { left: -7px; }
+.svc-flow__self > .svc-flow__dot::before { left: -9px; }
+@media (max-width: 640px) {
+  .svc-flow { display: flex; flex-direction: column; align-items: stretch; }
+  .svc-flow__h { justify-content: flex-start; }
+  .svc-flow__empty--up { text-align: left; }
+  .svc-flow__self { margin: 26px 0; }
+  .svc-flow__list li::before, .svc-flow__list li::after, .svc-flow__list li > .svc-flow__box::before { content: none; }
+  /* seçiciler yukarıdaki :has(...) kuralıyla aynı ağırlıkta: yoksa top / width ezilmez */
+  .svc-flow:has(.svc-flow__list--up) .svc-flow__self::before, .svc-flow:has(.svc-flow__list--down) .svc-flow__self::after { left: 50%; right: auto; width: 0; height: 18px; border-top: 0; border-left: 1px solid var(--line); }
+  .svc-flow:has(.svc-flow__list--up) .svc-flow__self::before { top: -22px; }
+  .svc-flow:has(.svc-flow__list--down) .svc-flow__self::after { top: calc(100% + 4px); }
+  .svc-flow:has(.svc-flow__list--up) .svc-flow__self > .svc-flow__dot::before { top: -9px; left: calc(50% - 4px); border: 4px solid transparent; border-bottom-width: 0; border-top: 7px solid var(--text3); }
+}
+
+/* Servis kataloğu etiketleri: ekipler çip, dış sayfalar düz bağlantı. */
+.svc-cat { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: 12px; color: var(--text2); }
+.svc-cat__pill { padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg3); color: var(--text); white-space: nowrap; }
+.svc-cat__link { color: var(--accent2); white-space: nowrap; }
+.svc-cat__team { display: inline-block; max-width: 176px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.svc-cat__member { display: flex; align-items: baseline; gap: 12px; padding: 3px 6px; border-radius: 3px; background: var(--bg2); color: var(--text); font-size: 12px; }
+.svc-cat__mail { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.svc-cat__role { flex: none; color: var(--text3); }
+
 /* Aggregate topology — tiered pill-card node-link graph (prototype .topo-*) */
 .topo { position: relative; width: 100%; background: var(--bg2); border-radius: var(--radius); overflow: hidden; }
 /* v0.8.296 — zoom/pan: svg + chip + pill katmanlarını tek transform sarmalar */
@@ -4408,10 +4480,10 @@ tbody td.infra-where-note { color: var(--text2); }
 /* v0.10.928 (Y4) — zoom düğmeleri grafiğin üstünde yüzüyor; dolgusuz
    ikincil kenarlar/düğümler glifin içinden görünmesin. */
 .topo-zoomctl button.sec { background: var(--bg1); }
-.topo-zoomctl .pct { font: 600 10px var(--font-mono); color: var(--text3); font-variant-numeric: tabular-nums; }
+.topo-zoomctl .pct { padding: 0 4px; border-radius: var(--radius-sm); background: var(--bg1); font: 600 12px var(--font-mono); color: var(--text3); font-variant-numeric: tabular-nums; }
 .topo-edges { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
-.topo-node { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-cell); display: flex; align-items: center; gap: 8px; max-width: 170px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg1); box-shadow: var(--shadow-sm); cursor: default; transition: opacity .12s ease, border-color .12s ease; }
-.topo-node.focus { border: 2px solid var(--accent); background: color-mix(in oklab, var(--accent) 12%, var(--bg1)); padding: 9px 12px; }
+.topo-node { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-cell); display: flex; align-items: center; gap: 6px; max-width: 216px; padding: 8px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg1); box-shadow: var(--shadow-sm); cursor: default; transition: opacity .12s ease, border-color .12s ease; }
+.topo-node.focus { border: 2px solid var(--accent); background: color-mix(in oklab, var(--accent) 12%, var(--bg1)); padding: 9px; }
 .topo-node.dim { opacity: .32; }
 /* Topology flow graph — dış bağımlılık (db/queue/ext) pill'i kesikli çerçeve */
 /* v0.9.978 (D1.7) — BİLEREK `--bg0`da BIRAKILDI, denetimin "8 yanlış
@@ -4424,22 +4496,22 @@ tbody td.infra-where-note { color: var(--text2); }
    OPERATÖR KARARI 2026-08-14: olduğu gibi kalır; `bgZeroIsPageOnly`
    kapısında KALICI gerekçeli muafiyet. */
 .topo-node.ext { border-style: dashed; background: var(--bg0); }
-.topo-name { font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topo-sub { font-size: 9.5px; color: var(--text3); font-family: var(--font-mono); white-space: nowrap; }
+.topo-name { font-size: 12px; line-height: 1.25; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo-sub { font-size: 12px; line-height: 1.25; color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* v0.8.383 — node env chip ("int"/"uat"/"prep" next to the service
    name). Token-level only; renders solely when the MV path carries
    ServiceMapNode.env (v0.8.380 derive). */
 /* v0.8.437 — namespace hull etiketi (flow-graph d, Varyant A). Dekoratif;
    viewport transform'uyla birlikte ölçeklenir. */
-.topo-hull-label { position: absolute; font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; opacity: .75; pointer-events: none; }
+.topo-hull-label { position: absolute; font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; opacity: .75; pointer-events: none; }
 /* v0.8.447 — Varyant C: tıklanabilir namespace kutu başlığı (katlar) +
    katlı grubun süper-düğüm pill'i. Başlık pan istisnasında (.topo-nshdr). */
-.topo-nshdr { position: absolute; z-index: var(--z-sticky-head); font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 1px 8px; background: var(--bg1); border: 1px solid var(--border); border-radius: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
+.topo-nshdr { position: absolute; z-index: var(--z-sticky-head); font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 1px 8px; background: var(--bg1); border: 1px solid var(--border); border-radius: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
 .topo-nshdr:hover { border-color: var(--accent); }
 .topo-nshdr .caret { opacity: .6; font-size: 9px; }
 .topo-nsnode { border-width: 1.5px; background: var(--bg2); }
 .topo-nsnode .topo-name { text-transform: uppercase; letter-spacing: .3px; font-weight: 700; }
-.topo-envchip { display: inline-block; margin-left: 5px; padding: 0 4px; font-size: 8.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--accent2); background: var(--accent-bg); border: 1px solid var(--border); border-radius: 3px; vertical-align: 1px; }
+.topo-envchip { display: inline-block; margin-left: 5px; padding: 0 4px; font-size: 12px; line-height: 13px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--accent2); background: var(--accent-bg); border: 1px solid var(--border); border-radius: 3px; vertical-align: 1px; }
 .topo-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 .topo-dot.green { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); } /* v0.10.929 (K5) — sağlıklı düğüm = soluk halka; 'green' tarihsel ad */
 .topo-dot.amber { background: var(--warn-solid); }
@@ -4447,13 +4519,13 @@ tbody td.infra-where-note { color: var(--text2); }
 /* v0.8.281 — kenar RED chip'i (hacim/dk · p99 · err%). Pill'lerin altında
    kalsın diye z-index aynı (DOM sırası: chip'ler node'lardan önce);
    pointer-events yok — hover/hit-test kenarın kendisinde kalır. */
-.topo-chip { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-cell); pointer-events: none; font: 600 10px var(--font-mono); padding: 2px 7px; border-radius: var(--radius-sm); background: var(--bg1); border: 1px solid var(--border); color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.topo-chip { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-cell); pointer-events: none; font: 600 12px var(--font-mono); padding: 2px 7px; border-radius: var(--radius-sm); background: var(--bg1); border: 1px solid var(--border); color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .topo-chip.hot { border-color: var(--accent); color: var(--text); }
 .topo-chip .chip-err { color: var(--err); }
 /* v0.10.1294 — odak sütun yerleşimi (Focus Column Layout, operatör 2026-10-17:
    "oklar uzak ve sarmal"). Pil genişliği SABİT (lib/topoFocusLayout PILL_W):
-   kenar uçları pil kenarında (x ± 85) buluşsun, ok/chip olukta kalsın. */
-.topo.focus-cols .topo-node { width: 170px; }
+   kenar uçları pil kenarında (x ± 108) buluşsun, ok/chip olukta kalsın. */
+.topo.focus-cols .topo-node { width: var(--pill, 216px); max-width: var(--pill, 216px); }
 .topo-node.ns-stripe { box-shadow: inset 3px 0 0 var(--ns, transparent), var(--shadow-sm); }
 /* animate="hover": akış kenarları durağan düz çizgi; kesik akış yalnız vurguda
    (.live). Yeni kenarın satır içi 12 4 deseni ve .back noktası anlamını korur. */
@@ -4478,31 +4550,32 @@ tbody td.infra-where-note { color: var(--text2); }
 .topo.pin-move .topo-node { transition: left .18s ease, top .18s ease, width .18s ease, max-width .18s ease, opacity .12s ease, border-color .12s ease; }
 .topo.pin-move .topo-node:not(.dim) { z-index: var(--z-sticky-head); } /* kayan sönük pil aydınlığın (ve imlecin altındaki sabit pilin) ARKASINDAN geçer */
 .topo.pin-move .topo-more, .topo.pin-move .topo-chip { transition: left .18s ease, top .18s ease; }
-.topo.vp-glide .topo-viewport { transition: transform .18s ease; } /* pin A→B: görünüm pillerle aynı eğride kayar, sabitlenen pil ekranda yerinde */
+.topo.vp-glide .topo-viewport { transition: transform .18s ease; }
+.topo.vp-glide .topo-colhdr { transition: top .18s ease; } /* pin A→B: görünüm pillerle aynı eğride kayar, sabitlenen pil ekranda yerinde */
 .topo.pin-move .topo-edges.settle-a { animation: topo-settle-a .18s ease; }
 .topo.pin-move .topo-edges.settle-b { animation: topo-settle-b .18s ease; }
 @keyframes topo-settle-a { from { opacity: 0; } }
 @keyframes topo-settle-b { from { opacity: 0; } }
 .topo-kind { flex: none; fill: none; stroke: var(--text2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.topo-sum { font-size: 10px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.topo-sum { font-size: 12px; line-height: 1.25; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .topo-sum .sum-err, .topo-chip .chip-err { color: var(--err); font-weight: 600; }
 .topo-sum .sum-slow, .topo-chip .chip-slow { color: var(--warn); font-weight: 600; }
-.topo-chip.v2 { font: 500 11px var(--font-sans); padding: 2px 9px; border-radius: 11px; }
-.topo-colhdr { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-cell); pointer-events: none; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text3); white-space: nowrap; }
+.topo-chip.v2 { font: 500 12px var(--font-sans); padding: 2px 9px; border-radius: 11px; }
+.topo-colhdr { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-head); padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg2); pointer-events: none; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text3); white-space: nowrap; }
 .topo-more { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-cell); white-space: nowrap; }
 .topo-nsbracket { stroke-width: 1.5; opacity: .7; }
-.topo-nsbracket-label { position: absolute; transform: translate(0, -50%); z-index: var(--z-sticky-cell); pointer-events: none; writing-mode: vertical-rl; font-size: var(--fs-3xs); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; white-space: nowrap; opacity: .85; }
+.topo-nsbracket-label { position: absolute; transform: translate(0, -50%); z-index: var(--z-sticky-cell); pointer-events: none; writing-mode: vertical-rl; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; white-space: nowrap; opacity: .85; }
 .topo-nsbracket-label.left { transform: translate(-100%, -50%) rotate(180deg); }
 /* v0.10.1307 — odak kipi: çağıran tarafı boş (yer ayrılmaz) → odağın solunda, başlık satırında tek soluk not; sola yaslı kutu, sağa hizalı metin, en çok iki satır. */
 .topo-colhdr.topo-colhdr-empty { transform: translate(0, -50%); white-space: normal; text-align: right; text-transform: none; letter-spacing: 0; font-weight: 400; font-style: italic; line-height: 1.2; }
 .topo-golink { padding: 3px 10px; border: 1px solid var(--border); color: var(--text); font-size: var(--fs-sm); text-decoration: none; }
-.topo-legend { position: absolute; left: 10px; bottom: 10px; z-index: var(--z-sticky-foot); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); max-width: 38%; padding: 4px 8px; font-size: var(--fs-2xs); color: var(--text3); background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.topo-legend { position: absolute; left: 10px; bottom: 10px; z-index: var(--z-sticky-foot); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); max-width: 38%; padding: 4px 8px; font-size: var(--fs-sm); color: var(--text3); background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .topo-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .topo-legend-ns { width: 3px; height: 10px; border-radius: 1px; display: inline-block; }
 .topo-tb-check { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-sm); color: var(--text2); cursor: pointer; }
-.topo-tb-count { font-size: var(--fs-xs); color: var(--text3); }
+.topo-tb-count { font-size: var(--fs-sm); color: var(--text3); }
 /* v0.10.1305 — genel harita: katlı namespace sayısı + "Tümünü aç" (sol alt — genel kipte lejant yok; sol üst ilk şerit başlığıyla çakışırdı). */
-.topo-foldbar { position: absolute; left: 10px; bottom: 10px; z-index: var(--z-sticky-foot); display: flex; align-items: center; gap: var(--sp-3); padding: 2px 4px 2px 8px; font-size: var(--fs-2xs); color: var(--text3); background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.topo-foldbar { position: absolute; left: 10px; bottom: 10px; z-index: var(--z-sticky-foot); display: flex; align-items: center; gap: var(--sp-3); padding: 2px 4px 2px 8px; font-size: var(--fs-sm); color: var(--text3); background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .topo-lg-edge { display: inline-flex; align-items: center; gap: 4px; }
 .topo-lg-line { stroke: var(--border-strong); stroke-width: 1.6; }
 .topo-lg-line.back { stroke-dasharray: 2 6; }
@@ -4861,7 +4934,7 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .std-head { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 14px; }
 .std-head__title { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
 /* Kartlar paylaşılan .grid-4 ızgarasında (1024 → 2, 640 → 1 kolon). */
-.std-head__cards { gap: 10px; }
+.std-head__cards { gap: 10px; align-items: start; }
 .std-card { border: 1px solid var(--border); border-radius: var(--card-r); padding: 14px 16px; background: var(--bg1); min-width: 0; }
 .std-card__label { font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--text2); text-transform: none; }
 .std-card__value { font-size: 18px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
@@ -5471,6 +5544,13 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
     border-radius: var(--radius-sm); box-shadow: var(--shadow-pop);
   }
   .pc-panel.is-open > * { max-width: 100%; }
+  .dep-cols-row { flex-wrap: wrap; }
+  .dep-tile-link { white-space: normal; }
+  .dep-cols-row > .dep-sec-head { flex: 1 0 100%; }
+  .cl-detail-head { flex-wrap: wrap; }
+  .cl-detail-name { order: -1; flex: 1 0 100%; }
+  .rt-sig { grid-template-columns: 76px minmax(0, 1fr); }
+  .rt-sig > :last-child { grid-column: 1 / -1; }
   table { font-size: 11px; }
   thead th, tbody td { padding: 6px 8px; }
 
@@ -5904,11 +5984,11 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .exc-pods-sub { color: var(--text3); font-size: var(--fs-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* yüzdeler toplam 100 → hiçbir kart genişliğinde taşma yok; dar kartta metin sütunları ellipsis'e düşer (title'da tam değer) */
 /* v0.10.734 — beş sütun (sağ kolon, stack trace adası): pod · node · oluşum çubuğu · son · Traces */
-.exc-pods-c-pod { width: 36%; }
+.exc-pods-c-pod { width: auto; }
 .exc-pods-c-node { width: 22%; }
 .exc-pods-c-n { width: 21%; }
-.exc-pods-c-t { width: 9%; }
-.exc-pods-c-a { width: 12%; }
+.exc-pods-c-t { width: 100px; }
+.exc-pods-c-a { width: 80px; }
 /* v0.10.737 (operatör: "biraz kayma var") — dar sağ kolonda pil (a.sec: 5px 14px
    dolgu, 13 px) hücreyi sert kesiyor ve değeri başlığa göre sağa itiyordu.
    Pod/node linkleri DÜZ metin: hücrenin ellipsis'i çalışır, başlıkla hizalı.
@@ -6151,6 +6231,7 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
 .svc-att-thin { border: 1px solid var(--border); background: var(--bg1); border-radius: var(--radius-sm); padding: 0 var(--sp-5); height: 24px; display: flex; align-items: center; margin-bottom: 14px; }
 @media (max-width: 640px) {
   .svc-att-row { grid-template-columns: auto auto minmax(0, 1fr) auto; height: auto; min-height: 22px; padding: var(--sp-1) var(--sp-3); }
+  .svc-att-go { grid-area: 1 / 4; }
   .svc-att-meta { grid-column: 1 / -1; white-space: normal; line-height: 16px; padding-bottom: var(--sp-1); }
 }
 
@@ -6482,6 +6563,7 @@ code.cm-hl-kv .cm-hl-k { color: var(--text2); font-weight: 400; }
 .tour-card__body { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--text2); }
 .tour-card__note { margin: 0; font-size: var(--fs-sm); color: var(--text3); }
 .tour-card__tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.tour-card__tiles .dt-trunc { display: block; }
 .tour-card__foot { display: flex; align-items: center; gap: var(--sp-4); }
 .tour-card__foot .tour-card__primary { margin-left: auto; }
 .tour-progress { display: flex; gap: var(--sp-2); }

@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 // HÜCRESİ. Satır-içi yerleşim yok (hücre CSS'i `.idchip__copy` ölçer) ve
 // erişilebilir ad `title`ın kendisi ("Operasyon adını kopyala"): üç çip yan
 // yana dururken üç tane "Copy" okumak hangisinin ne kopyaladığını söylemez.
+// 2026-12-30 — aynı kural artık her düğmede: `title` verildiyse erişilebilir ad odur.
 export function CopyButton({ value, title, copiedTitle, cell }: { value: string; title?: string; copiedTitle?: string; cell?: boolean }) {
   const [copied, setCopied] = useState(false);
 
@@ -50,7 +51,7 @@ export function CopyButton({ value, title, copiedTitle, cell }: { value: string;
       onClick={onClick}
       title={copied && copiedTitle ? copiedTitle : (title ?? (copied ? 'Copied!' : 'Copy to clipboard'))}
       className={copied ? 'copy-btn is-ok' : 'copy-btn'}
-      aria-label={copied && copiedTitle ? copiedTitle : 'Copy'}
+      aria-label={copied && copiedTitle ? copiedTitle : (title ?? 'Copy')}
       style={{ marginLeft: 4, verticalAlign: 'middle', fontSize: 12, lineHeight: 1 }}
     >
       {copied ? '✓' : '⧉'}

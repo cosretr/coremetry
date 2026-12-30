@@ -548,7 +548,7 @@ export function DependenciesTable({
   // v0.9.1256 — kimlik kolonu (System) sola sabit: /databases ve
   // /messaging geniş tabloda kaydırınca satır kimliği kayboluyordu
   // (operatör raporu). 24 = leading genişlet-oku hücresi; o da sabit.
-  const leftOffs = stickyLeftOffsets(dt.visibleColumns, dt.colWidths, 120, 24);
+  const leftOffs = stickyLeftOffsets(dt.visibleColumns, { ...dt.colWidths, ...dt.fit?.widths }, 120, 24);
 
 
   // Click-through DSL — pre-filters /explore by the chosen

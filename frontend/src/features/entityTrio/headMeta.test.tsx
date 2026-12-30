@@ -79,7 +79,7 @@ describe('katalog etiketleri düğme grubunda değil', () => {
     root = createRoot(host);
     const head: HeadInfo = { ...base, catalog: <i data-cat /> , actions: <i data-act /> };
     act(() => { root!.render(<MemoryRouter><Header nav={nav} head={head} env="" /></MemoryRouter>); });
-    expect(host.querySelector('.trio-eh__r2 [data-cat]')).toBeTruthy();
+    expect(host.querySelector('.trio-eh__r3 [data-cat]')).toBeTruthy();
     expect(host.querySelector('.trio-eh__act [data-cat]')).toBeNull();
     expect(host.querySelector('.trio-eh__act [data-act]')).toBeTruthy();
   });

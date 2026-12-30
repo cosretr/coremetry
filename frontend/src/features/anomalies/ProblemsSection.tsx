@@ -20,6 +20,7 @@
 // AnomaliesPage), next to this host: env-picker honesty (envApplies.test)
 // is judged per file and those pages read env; the host itself does not.
 import { useMemo } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui/Button';
 import { useProblems, useProblemByID, keys } from '@/lib/queries';
@@ -50,7 +51,7 @@ import { t, useLang } from '@/lib/i18n'; // v0.10.2284 — boş / hata metinleri
 // Both /problems and /inbox render it now, and an "← Exceptions"
 // button on the Problems queue would send the operator somewhere they
 // were never standing.
-export function AlertProblemHost({ id, isAdmin, onBack, backLabel = '← Exceptions' }: {
+export function AlertProblemHost({ id, isAdmin, onBack, backLabel = 'Exceptions' }: {
   id: string;
   isAdmin: boolean;
   onBack: () => void;
@@ -98,7 +99,7 @@ export function AlertProblemHost({ id, isAdmin, onBack, backLabel = '← Excepti
       <PageShell>
         <Empty icon="⚠" title={t('pd.host.failed', lang)}>
           <Button variant="secondary" size="sm" onClick={() => { void q.refetch(); void byID.refetch(); }}>{t('pd.host.retry', lang)}</Button>{' '}
-          <Button variant="secondary" size="sm" onClick={onBack}>{backLabel}</Button>
+          <Button variant="secondary" size="sm" onClick={onBack} leftIcon={<ArrowLeft size={14} strokeWidth={1.75} />}>{backLabel}</Button>
         </Empty>
       </PageShell>
     );
@@ -107,7 +108,7 @@ export function AlertProblemHost({ id, isAdmin, onBack, backLabel = '← Excepti
     <PageShell>
       <Empty icon="❓" title={t('pd.host.missing', lang)}>
         {t('pd.host.missingBody', lang)}{' '}
-        <Button variant="secondary" size="sm" onClick={onBack}>{backLabel}</Button>
+        <Button variant="secondary" size="sm" onClick={onBack} leftIcon={<ArrowLeft size={14} strokeWidth={1.75} />}>{backLabel}</Button>
       </Empty>
     </PageShell>
   );

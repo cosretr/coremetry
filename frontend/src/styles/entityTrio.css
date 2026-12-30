@@ -19,25 +19,32 @@
 
 /* başlık */
 .trio-eh { background: transparent; border: 0; border-radius: var(--radius); padding: 0; box-shadow: none; display: flex; flex-direction: column; gap: 6px; }
-.trio-eh__r1 { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 24px; }
-.trio-eh__id { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 360px; }
+.trio-eh__r1 { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
 .trio-eh__ico { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: var(--radius-sm); color: var(--text2); flex: none; }
 .trio-eh__ico .trio-ic { width: 18px; height: 18px; margin: 0; }
-.trio-eh__idtext { min-width: 0; }
-.trio-eh__kind { color: var(--text2); font-size: var(--fs-sm); display: flex; gap: 8px; align-items: center; }
-/* Tür adı kırıntı yolunda zaten yazıyor; içinde rozet taşıyan kalır. */
-.trio-crumbs ~ .trio-eh .trio-eh__kind:not(:has(*)) { display: none; }
-.trio-eh__nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.trio-eh__nm h1 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; letter-spacing: -.01em; }
-.trio-eh__kpis { display: flex; gap: 24px; }
-.trio-kpi { display: flex; flex-direction: column; min-width: 72px; }
+.trio-eh__kind { flex: none; color: var(--text2); font-size: var(--fs-sm); }
+.trio-eh__r1 h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trio-eh__kpis { display: flex; flex: none; gap: 18px; margin-left: auto; padding-left: 12px; }
+.trio-kpi { display: flex; align-items: baseline; gap: 6px; }
 .trio-kpi__l { color: var(--text2); font-size: var(--fs-sm); }
-.trio-kpi__v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* v0.10.2501 — satır kırılsa da düğmeler sağa dayalı. */
-.trio-eh__act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
-.trio-eh__r2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--text2); font-size: 12px; }
-.trio-eh__r2--cat { min-height: 30px; } /* etiketler sonradan gelir; sayfa zıplamasın */
+.trio-kpi__v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Düğmeler sabit yerde: solda bilgi (daralır, kırılır), sağda düğme grubu. */
+.trio-eh__bar { display: flex; align-items: flex-start; gap: 6px 20px; }
+.trio-eh__act { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.trio-eh__r2 { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-width: 0; min-height: 30px; color: var(--text2); font-size: 12px; }
 .trio-eh__r2 b { color: var(--text3); font-weight: 400; margin-right: 6px; }
+.trio-eh__r3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12px; }
+.trio-eh__r3--cat { min-height: 28px; } /* etiketler sonradan gelir; sayfa zıplamasın */
+@media (max-width: 760px) {
+  .trio-eh__r1 { flex-wrap: wrap; }
+  .trio-eh__r1 h1 { max-width: calc(100% - 70px); }
+  .trio-eh--pod .trio-eh__r1 h1 { max-width: 100%; white-space: normal; overflow-wrap: anywhere; } /* pod adı yol satırında yok */
+  .trio-eh__kpis { flex-basis: 100%; margin-left: 0; padding-left: 0; }
+  .trio-eh__bar { flex-direction: column; }
+  .trio-eh__r2 { flex: none; max-width: 100%; }
+  .trio-eh__r3 > [role="radiogroup"] { max-width: 100%; overflow-x: auto; }
+  .trio-eh__act { order: -1; flex-wrap: wrap; justify-content: flex-start; max-width: 100%; margin-left: 0; }
+}
 .trio-hd { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; font-size: var(--fs-sm); }
 .trio-hd i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text3); }
 .trio-hd--bad { color: var(--err); font-weight: 600; }
@@ -45,11 +52,11 @@
 .trio-menu-wide { min-width: 320px; padding: 8px 10px; }
 
 /* kapsam çipleri */
-.trio-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.trio-chips { display: flex; flex-wrap: wrap; max-width: 100%; gap: 6px; margin-left: auto; }
 .trio-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: var(--accent-bg); color: var(--text); border: 1px solid var(--accent-border); border-radius: 999px; padding: 1px 3px 1px 10px; }
-.trio-chip--fixed { padding-right: 10px; }
+.trio-chip--fixed { padding-right: 10px; white-space: nowrap; }
 .trio-chip--time { background: var(--bg2); border-color: var(--border); }
-.trio-chip__v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+.trio-chip__v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
 .trio-chip__x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; color: var(--text2); }
 .trio-chip__x:hover { background: var(--bg3); text-decoration: none; color: var(--text); }
 

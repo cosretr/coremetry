@@ -178,7 +178,6 @@ const CEIL_RAW: Record<string, number> = {
   'components/RolloutDrawer.tsx': 1,
   'components/RootCausePanel.tsx': 6,
   'components/ServiceAttentionStrip.tsx': 2,
-  'components/ServiceNeighbors.tsx': 2,
   'components/Sparkline.tsx': 2,
   'components/TopologyFlowGraph.tsx': 7,
   'components/traces/ShapesView.tsx': 1,

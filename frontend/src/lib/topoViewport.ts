@@ -26,6 +26,31 @@ export const ZOOM_MAX = 2.5;
 // fitting.
 export const READABLE_MIN_K = 0.7;
 
+// 2026-12-30 — topoloji 1:1 açılır: 0,7'de 12 px yazı 8 px'e iniyor, grafik geniş
+// tuvalin ortasında küçük bir öbek kalıyordu. Taşan kısım kaydırılır; ⛶ hepsini gösterir.
+export const OPEN_MIN_K = 1;
+
+// Odak kipinde yakınlaştırma düğmelerine (sağ üst) ayrılan şerit ve yan pay.
+export const ZOOMCTL_W = 48;
+export const COLUMNS_PAD = 8;
+
+// columnsFit — odak kipinin açılışı: BÜTÜN sütunlar yatayda görünür (yerleşim zaten
+// tuvale göre daralır, lib/topoFocusLayout focusMetrics); dikeyde taşan satırlar
+// kaydırılır, odak ortada. Sütunlar READABLE_MIN_K'da bile sığmıyorsa (telefon)
+// 1:1 ve odak ortada. Sağdaki ZOOMCTL_W boş bırakılır.
+export function columnsFit(
+  contentW: number, contentH: number, viewW: number, viewH: number, centerOn: { x: number; y: number },
+): Viewport {
+  const w = viewW - ZOOMCTL_W;
+  const fit = Math.min(1, (w - 2 * COLUMNS_PAD) / Math.max(1, contentW));
+  const k = fit >= READABLE_MIN_K ? fit : 1;
+  return {
+    k,
+    x: anchorAxis(contentW, w, COLUMNS_PAD, k, centerOn.x),
+    y: anchorAxis(contentH, viewH, 24, k, centerOn.y),
+  };
+}
+
 // fitViewport — the "show everything" transform: scale the content box into
 // the view (never above 1:1) with `pad` breathing room, centered on both
 // axes. Degenerate content (0×0) resolves to k=1 so a transient empty graph

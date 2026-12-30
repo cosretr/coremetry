@@ -1311,7 +1311,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   });
   // v0.10.723 — sola sabit kolonların kümülatif ofsetleri (görünür kolonlar +
   // resize'lı genişlikler; saf çekirdek, Endpoints ile aynı).
-  const leftOffs = stickyLeftOffsets(dt.visibleColumns, dt.colWidths, ATTR_W);
+  const leftOffs = stickyLeftOffsets(dt.visibleColumns, { ...dt.colWidths, ...dt.fit?.widths }, ATTR_W);
 
   // ── v0.10.1511 — header column filters (Excel-style ▾; prod user request,
   // operator approval 2026-10-24). The popover writes into the EXISTING

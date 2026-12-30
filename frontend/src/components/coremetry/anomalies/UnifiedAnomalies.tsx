@@ -63,7 +63,7 @@ function unifiedCols(t: (k: string) => string, held: boolean, why: boolean): Col
     // v0.10.2473 — yalnız Elenenler: neden sunucu sıralamasında yok (sortValue yok).
     ...(held ? [{ id: 'heldReason', label: t('anomalies.col.heldReason'), width: 300, minWidth: 200, priority: 1 }] : []),
     ...(why ? [{ id: 'whyNot', label: t('signals.col.why'), width: 200, minWidth: 160, priority: 1 }] : []),
-    { id: 'signals', label: t('anomalies.col.signals'), width: 190, minWidth: 120, priority: 2, sortValue: r => r.signals.join(','), naturalDir: 'asc' },
+    { id: 'signals', label: t('anomalies.col.signals'), width: 190, minWidth: 170, priority: 2, sortValue: r => r.signals.join(','), naturalDir: 'asc' },
     { id: 'status', label: t('anomalies.col.status'), width: 170, minWidth: 130, priority: 1, sortValue: r => r.status, naturalDir: 'desc' },
   ];
 }

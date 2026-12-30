@@ -428,7 +428,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
         tracesHref: podTracesHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
         logsHref: entityLogsHref({ window: w.range, service: svcParam || undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
         extraLinks: [
-          ...(svcParam ? [{ label: `← ${svcParam} · ${backTab === 'pods' ? 'Pods' : 'Infrastructure'}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) }] : []),
+          ...(svcParam ? [{ label: `← ${backTab === 'pods' ? 'Pods' : 'Infrastructure'}`, title: `${svcParam} · ${backTab === 'pods' ? 'Pods' : 'Infrastructure'}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) }] : []),
         ],
       }}
       path={<PodPath items={[

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fitViewport, readableFit, anchorAxis, zoomAt, zoomRange, READABLE_MIN_K, type Viewport } from './topoViewport';
+import { fitViewport, readableFit, columnsFit, anchorAxis, zoomAt, zoomRange, READABLE_MIN_K, ZOOMCTL_W, COLUMNS_PAD, type Viewport } from './topoViewport';
 
 // v0.8.296 (operator-reported: "çok fazla servis olduğunda ekrana sığmıyor") —
 // TopologyFlowGraph gains zoom/pan. The transform math lives in this pure
@@ -206,5 +206,25 @@ describe('zoomRange', () => {
   it('kMin never exceeds 1 even when content fits at 1:1', () => {
     const { kMin } = zoomRange(1);
     expect(kMin).toBe(1);
+  });
+});
+
+describe('columnsFit — odak kipinin açılışı', () => {
+  it('sığan sütunlar 1:1, zoom düğmelerinin şeridine girmez', () => {
+    const vp = columnsFit(784, 1060, 850, 666, { x: 392, y: 530 });
+    expect(vp.k).toBe(1);
+    expect(vp.x).toBeGreaterThanOrEqual(COLUMNS_PAD);
+    expect(vp.x + 784).toBeLessThanOrEqual(850 - ZOOMCTL_W);
+    expect(vp.y + 530).toBe(333); // odak dikey ortada
+  });
+  it('az taşan genişlik ölçeği düşürür, bütün sütunlar görünür', () => {
+    const vp = columnsFit(1000, 400, 850, 666, { x: 500, y: 200 });
+    expect(vp.k).toBeCloseTo(786 / 1000);
+    expect(vp.x + 1000 * vp.k).toBeLessThanOrEqual(850 - ZOOMCTL_W + 1e-9);
+  });
+  it('telefon: okunur tabanda bile sığmıyorsa 1:1 ve odak ortada', () => {
+    const vp = columnsFit(670, 1060, 358, 666, { x: 335, y: 530 });
+    expect(vp.k).toBe(1);
+    expect(vp.x + 335).toBe((358 - ZOOMCTL_W) / 2);
   });
 });

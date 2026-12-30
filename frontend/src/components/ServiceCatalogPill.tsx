@@ -65,10 +65,7 @@ export function ServiceCatalogPill({ service }: { service: string }) {
   }
 
   return (
-    <span style={{
-      display: 'inline-flex', flexWrap: 'wrap', gap: 8, alignItems: 'center',
-      fontSize: 13, color: 'var(--text2)',
-    }}>
+    <span className="svc-cat">
       {meta.ownerTeam && (
         <TeamPill label="owner" team={meta.ownerTeam} title="Owner team — click to see members" />
       )}
@@ -122,12 +119,7 @@ function Label({ children }: { children: React.ReactNode }) {
 
 function Pill({ children, title }: { children: React.ReactNode; title?: string }) {
   return (
-    <span title={title} style={{
-      padding: '4px 12px', borderRadius: 14,
-      background: 'var(--bg3)', border: '1px solid var(--border)',
-      color: 'var(--text)', whiteSpace: 'nowrap',
-      fontWeight: 500,
-    }}>
+    <span title={title} className="svc-cat__pill">
       {children}
     </span>
   );
@@ -139,14 +131,7 @@ function Link({ href, title, children }: {
   href: string; title?: string; children: React.ReactNode;
 }) {
   return (
-    <SafeHref href={href} title={title} style={{
-      padding: '4px 12px', borderRadius: 14,
-      background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
-      border: '1px solid color-mix(in srgb, var(--accent) 35%, transparent)',
-      color: 'var(--accent2)', textDecoration: 'none',
-      whiteSpace: 'nowrap',
-      fontWeight: 500,
-    }} fallback={<Pill title="unsafe link omitted">{children}</Pill>}>
+    <SafeHref href={href} title={title} className="svc-cat__link" fallback={<Pill title="unsafe link omitted">{children}</Pill>}>
       {children} ↗
     </SafeHref>
   );
@@ -335,18 +320,18 @@ function TeamPill({ label, team, title }: {
   return (
     <span data-team-pill={team} style={{ position: 'relative', display: 'inline-block' }}>
       <Chip pill onClick={() => setOpen(o => !o)}
-        title={title} aria-expanded={open}>
+        title={`${team} · ${title}`} aria-expanded={open}>
         <span style={{
           fontSize: 10, textTransform: 'uppercase', color: 'var(--text3)',
           letterSpacing: 0.5, marginRight: 4,
         }}>{label}</span>
-        {team}
+        <span className="svc-cat__team">{team}</span>
         <span style={{ color: 'var(--text3)', marginLeft: 4 }}>▾</span>
       </Chip>
       {open && (
         <div style={{
           position: 'absolute', top: '110%', left: 0, zIndex: 'var(--z-dropdown)',
-          minWidth: 220, maxWidth: 320,
+          width: 'max-content', minWidth: 260, maxWidth: 'min(420px, calc(100vw - 32px))',
           background: 'var(--bg1)', border: '1px solid var(--border)',
           borderRadius: 6, padding: 8, boxShadow: '0 6px 18px rgba(0,0,0,0.35)',
         }}>
@@ -369,19 +354,9 @@ function TeamPill({ label, team, title }: {
           {members && members.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {members.map(m => (
-                <a key={m.id} href={`mailto:${m.email}`}
-                  style={{
-                    fontSize: 12, color: 'var(--text)', textDecoration: 'none',
-                    display: 'flex', justifyContent: 'space-between',
-                    padding: '3px 6px', borderRadius: 3,
-                    background: 'var(--bg2)',
-                  }}
-                  title={`Email ${m.email}`}>
-                  <span className="mono">{m.email}</span>
-                  <span style={{
-                    fontSize: 9, color: 'var(--text3)',
-                    textTransform: 'uppercase', letterSpacing: 0.4,
-                  }}>{m.role}</span>
+                <a key={m.id} href={`mailto:${m.email}`} className="svc-cat__member" title={`Email ${m.email}`}>
+                  <span className="svc-cat__mail">{m.email}</span>
+                  <span className="svc-cat__role">{m.role}</span>
                 </a>
               ))}
             </div>

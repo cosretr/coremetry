@@ -59,7 +59,7 @@ export const inboxCols = (lang: Lang, closed = false): ColumnDef<InboxItem>[] =>
   // gizlenen (eşitlikte sağdaki önce). Telefonda gizlenir, yoksa "Ne bozuk" okunmaz.
   { id: 'service',  label: t('inbox.col.service', lang), sortValue: it => it.service, naturalDir: 'asc', width: 170, minWidth: 114, priority: 2 },
   // v0.10.2482 — Etki: etki özetinin büyüklüğü (sunucu sıralar; özetsiz −1 en altta).
-  { id: 'impact',   label: t('inbox.col.impact', lang), sortValue: it => impactSortValue(it.std), naturalDir: 'desc', numeric: true, width: 190, minWidth: 130, priority: 2 },
+  { id: 'impact',   label: t('inbox.col.impact', lang), sortValue: it => impactSortValue(it.std), naturalDir: 'desc', width: 190, minWidth: 130, priority: 2 },
   { id: 'confidence', label: t('inbox.col.confidence', lang), sortValue: it => stdConfidenceRank(it.std), naturalDir: 'desc', width: 92, minWidth: 80, priority: 3 },
   { id: 'evidence', label: t('inbox.col.evidence', lang), sortValue: it => it.eventCount ?? 0, naturalDir: 'desc', numeric: true, width: 84, minWidth: 72, priority: 4 },
   { id: 'team',     label: t('inbox.col.team', lang), width: 150, minWidth: 110, priority: 3 },

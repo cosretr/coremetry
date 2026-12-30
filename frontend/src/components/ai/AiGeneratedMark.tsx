@@ -20,7 +20,7 @@ export function AiGeneratedMark({ style, lang }: { style?: CSSProperties; lang?:
   const tr = (key: string) => (lang ? t(key, lang) : ui(key));
   return (
     <span data-ai-generated="" title={tr('ai.generated.title')} style={style ? { ...BASE, ...style } : BASE}>
-      <span aria-hidden="true">✨</span>{tr('ai.generated')}
+      {tr('ai.generated')}
     </span>
   );
 }

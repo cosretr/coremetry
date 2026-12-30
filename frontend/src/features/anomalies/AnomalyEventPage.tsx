@@ -14,5 +14,5 @@ export default function AnomalyEventPage() {
   const isAdmin = useAuthRole() === 'admin';
   const lang = useLang();
   const back = () => { if (window.history.length > 1) navigate(-1); else navigate(SIGNALS_HREF, { replace: true }); };
-  return <AnomalyEventHost key={id} id={id} isAdmin={isAdmin} onBack={back} backLabel={`← ${t('inbox.tab.signals', lang)}`} />;
+  return <AnomalyEventHost key={id} id={id} isAdmin={isAdmin} onBack={back} backLabel={t('inbox.tab.signals', lang)} />;
 }

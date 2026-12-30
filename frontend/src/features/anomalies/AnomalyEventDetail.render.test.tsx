@@ -173,7 +173,7 @@ describe('AnomalyEventHost — durumlar', () => {
     m.mode = 'missing';
     const el = await mount();
     expect(el.textContent).toContain('Anomali kaydı yok');
-    act(() => { byText(el, 'button', '← Problems')!.click(); });
+    act(() => { byText(el, 'button', 'Problems')!.click(); });
     expect(onBack).toHaveBeenCalled();
   });
   it('sunucu hatası 404 DEĞİL: "yüklenemedi" + Tekrar dene', async () => {

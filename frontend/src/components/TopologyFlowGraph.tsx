@@ -7,7 +7,7 @@ import type { ServiceMap, ServiceMapNode, ServiceMapEdge } from '@/lib/types';
 import { isMessagingDep, fmtNum, fmtPct } from '@/lib/utils';
 import { edgeWeights } from '@/lib/edgeWeight';
 import { edgePathD, lanePathD, pathArrow, cubicD, cubicArrow, type TopoPt, type EdgeArrow } from '@/lib/topoArrow';
-import { fitViewport, readableFit, zoomAt, zoomRange, READABLE_MIN_K, type Viewport } from '@/lib/topoViewport';
+import { fitViewport, readableFit, zoomAt, zoomRange, columnsFit, OPEN_MIN_K, ZOOMCTL_W, COLUMNS_PAD, type Viewport } from '@/lib/topoViewport';
 import { depPillLinesMap } from '@/lib/topoLabels';
 import { Button } from '@/components/ui/Button';
 import { useServicesMetadata } from '@/lib/queries';
@@ -25,7 +25,7 @@ import {
 import { serviceBands, dependencyBands, bandServiceCounts } from '@/lib/topoBands';
 import {
   focusColumnLayout, focusPath, edgeVisibility, focusColumnLabel,
-  isMoreNode, moreNodeCol, HEADER_H, noCallersHeader, noCallersLabel, PILL_W, type EdgeClass,
+  isMoreNode, moreNodeCol, HEADER_H, noCallersHeader, noCallersLabel, type EdgeClass,
 } from '@/lib/topoFocusLayout';
 import {
   gatherPinned, pillBounds, pinSwitchShift, revealPanBeside, fitGatheredChips, chipWidth, chipCompactText, CHIP_ERR_FRAC, CHIP_FONT, PILL_CHROME, type GatheredLayout, type TopoRect,
@@ -336,11 +336,13 @@ export function TopologyFlowGraph({
   // v0.10.1294 — odak kipi: Focus Column Layout (saf çekirdek + değişmez
   // testleri lib/topoFocusLayout(.test).ts). Genişlik/yükseklik İÇERİKTEN
   // (sütunlar gerilmez); viewport sığdırır.
+  // Dar tuvalde oluk ve pil daralır, yazı boyu kalır (focusMetrics).
+  const focusAvailW = compact ? undefined : width - ZOOMCTL_W - 2 * COLUMNS_PAD;
   const focusLayout = useMemo(
     () => (focusMode
-      ? focusColumnLayout({ nodes: data.nodes, edges: data.edges, colOf: columns!, focus: focus!, nsOf, pitch: ROW_PITCH })
+      ? focusColumnLayout({ nodes: data.nodes, edges: data.edges, colOf: columns!, focus: focus!, nsOf, pitch: ROW_PITCH, availW: focusAvailW })
       : null),
-    [focusMode, data, columns, focus, nsOf],
+    [focusMode, data, columns, focus, nsOf, focusAvailW],
   );
 
   // Pin toplanması — yalnız odak dışı düğüm pin'i (hover ve kenar pin'i
@@ -467,7 +469,9 @@ export function TopologyFlowGraph({
   // görünümün ortasına koyar (kenara kıstırılı).
   const centerOn = focusLayout?.focusPt;
   const noCallers = focusLayout ? noCallersHeader(focusLayout) : null;
-  const openFit = () => readableFit(layoutW, layoutH, width, height, 24, READABLE_MIN_K, centerOn);
+  const openFit = () => (centerOn
+    ? columnsFit(layoutW, layoutH, width, height, centerOn)
+    : readableFit(layoutW, layoutH, width, height, 24, OPEN_MIN_K));
   const [vp, setVp] = useState<Viewport>(openFit);
   const fitK = useMemo(() => fitViewport(layoutW, layoutH, width, height).k, [layoutW, layoutH, width, height]);
   const { kMin, kMax } = zoomRange(fitK);
@@ -688,6 +692,8 @@ export function TopologyFlowGraph({
   // Namespace renk şeridi + lejant (odak kipi): yalnız renkli (≥2 üyeli) ns.
   // v0.10.1392 — kompakt kip: sabit görünüm (ölçek 1, öteleme yok).
   const view = compact ? COMPACT_VIEW : vp;
+  // Sütun başlığı görünümün üstünde kalır: yukarı kaydırılınca içerikle birlikte çıkmaz.
+  const hdrTop = Math.max(HEADER_H / 2, (HEADER_H / 2 - view.y) / view.k);
   const nsLegend = useMemo(() => {
     if (!focusMode) return [];
     const seen = new Set<string>();
@@ -747,7 +753,7 @@ export function TopologyFlowGraph({
     <div
       ref={wrapRef}
       className={'topo ' + (compact ? 'compact' : panning ? 'panning' : 'pannable') + (focusMode ? ' focus-cols' : '') + (animate === 'hover' ? ' anim-hover' : '') + (gatherKey ? ' gathered' : '') + (motion.on ? ' pin-move' : '') + (glide ? ' vp-glide' : '')}
-      style={compact ? { height: layoutH, width: layoutW } : { height }}
+      style={{ ...(compact ? { height: layoutH, width: layoutW } : { height }), ...(focusLayout ? { ['--pill' as string]: `${focusLayout.metrics.pill}px` } : null) }}
       onPointerDown={compact ? undefined : onPointerDown}
       onPointerMove={compact ? undefined : onPointerMove}
       onPointerUp={compact ? undefined : onPointerUp}
@@ -999,14 +1005,14 @@ export function TopologyFlowGraph({
       {/* v0.10.1294 — sütun başlıkları ("Çağıranlar · 2 adım" … "Bağımlılıklar")
           + ns ayraç etiketleri; dekor, pointer-events yok. */}
       {shownLayout?.columns.map(c => (
-        <div key={`colhdr-${c.col}`} className="topo-colhdr" style={{ left: c.x, top: HEADER_H / 2 }}>
+        <div key={`colhdr-${c.col}`} className="topo-colhdr" style={{ left: c.x, top: hdrTop }}>
           {focusColumnLabel(c.col, lang)}{c.col !== 0 ? ` · ${c.count}` : ''}
         </div>
       ))}
       {/* v0.10.1307 — çağıran tarafı hiç yer almıyor; boşluk "eksik" diye
           okunmasın diye odağın solunda tek soluk not. */}
       {noCallers && (
-        <div className="topo-colhdr topo-colhdr-empty" style={{ left: noCallers.x, top: HEADER_H / 2, width: noCallers.w }}>
+        <div className="topo-colhdr topo-colhdr-empty" style={{ left: noCallers.x, top: hdrTop, width: noCallers.w }}>
           {noCallersLabel(lang)}
         </div>
       )}
@@ -1097,7 +1103,7 @@ export function TopologyFlowGraph({
         const canOpen = !!onOpenNode && !isDep && n.service !== focus;
         // pin toplanması: aydınlık pil tam ada kadar genişler (odaktan uzağa; p.x kutu merkezi)
         const gw = shownLayout?.widths?.get(n.service);
-        const grown = gw !== undefined && gw !== PILL_W ? { width: gw, maxWidth: gw } : null;
+        const grown = gw !== undefined && gw !== shownLayout?.metrics.pill ? { width: gw, maxWidth: gw } : null;
         return (
           <div key={n.service}
             className={
@@ -1261,7 +1267,7 @@ const COMPACT_VIEW: Viewport = { x: 0, y: 0, k: 1 }; // v0.10.1392
 // chip'i 8.5px/700, büyük harf + iç boşluk 8 + kenarlık 2 + sol boşluk 5 +
 // harf aralığı payı). Tuval ölçümü; tuval yoksa (SSR, test) harf başına kestirim.
 const NAME_FONT = { weight: 600, px: 12 };
-const ENV_FONT = { weight: 700, px: 8.5 };
+const ENV_FONT = { weight: 700, px: 12 };
 const ENV_CHIP_PAD = 19;
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string, font: { weight: number; px: number }): number {
