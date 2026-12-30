@@ -11,6 +11,7 @@ describe('problemDescription', () => {
     expect(problemDescription(p(TR), 'tr')).toBe(TR);
     expect(problemDescription(p(TR), 'en')).toBe(EN);
     expect(problemDescription(p(`${TR} · şu an veri gelmiyor`), 'en')).toBe(`${EN} · no data right now`);
+    expect(problemDescription(p(`${TR} · cluster'dan metrik gelmiyor`), 'en')).toBe(`${EN} · no metrics from the cluster`);
     expect(problemDescription(p(`${TR} · 1 saattir ölçüm gelmiyor (pod kaldırılmış olabilir)`), 'en'))
       .toBe(`${EN} · no measurement for 1 hour (the pod may have been removed)`);
     expect(problemDescription(p(`${TR} · şu an veri gelmiyor · kural tanımı değişti, bu grup artık ölçülmüyor`), 'en'))

@@ -183,6 +183,19 @@ func AlertService(t chstore.RuleTarget, group []string, mapped string) string {
 	return ""
 }
 
+// AlertCluster — SAF: grubun cluster'ı; "" = gruplamada cluster etiketi yok ya da
+// seri onu taşımıyor. Etiket: Ayarlar'daki eşleme (mapped), sonra RoleCandidates.
+func AlertCluster(t chstore.RuleTarget, group []string, mapped string) string {
+	for _, l := range append([]string{mapped}, RoleCandidates(RoleCluster)...) {
+		for i, g := range t.GroupBy {
+			if i < len(group) && group[i] != "" && promLabel(g) == l {
+				return group[i]
+			}
+		}
+	}
+	return ""
+}
+
 // Uyarı kodları; metni ekran yazar.
 const (
 	AlertWarnCounterNeedsRate = "counter_needs_rate" // birikimli metrikte avg / sum / max / min

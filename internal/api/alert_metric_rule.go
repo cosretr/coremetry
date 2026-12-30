@@ -100,10 +100,10 @@ func metricRuleDraft(in chstore.AlertRule) chstore.AlertRule {
 }
 
 // metricRulePreviewKey — SAF: cevabı değiştiren her girdi (taslağın tamamı, VM
-// adresi, servis etiketi, pencere).
-func metricRulePreviewKey(r chstore.AlertRule, vmURL, serviceLabel string, to time.Time) string {
-	b, _ := json.Marshal([]any{r, vmURL, serviceLabel, to.Unix()})
-	return fmt.Sprintf("alert-metric-preview:v1:%x", sha256.Sum256(b))
+// adresi, servis ve cluster etiketi, pencere).
+func metricRulePreviewKey(r chstore.AlertRule, vmURL, serviceLabel, clusterLabel string, to time.Time) string {
+	b, _ := json.Marshal([]any{r, vmURL, serviceLabel, clusterLabel, to.Unix()})
+	return fmt.Sprintf("alert-metric-preview:v2:%x", sha256.Sum256(b))
 }
 
 func (s *Server) previewMetricRule(w http.ResponseWriter, r *http.Request) {
@@ -127,12 +127,13 @@ func (s *Server) previewMetricRule(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, newMetricRulePreview(evaluator.VMRuleNoBackend, q, to))
 		return
 	}
-	label := s.vmetrics.MetricLabelMap().Get(vmetrics.RoleService)
-	key := metricRulePreviewKey(rule, s.vmetrics.CurrentSettings().BaseURL, label, to)
+	labels := s.vmetrics.MetricLabelMap()
+	label, cluster := labels.Get(vmetrics.RoleService), labels.Get(vmetrics.RoleCluster)
+	key := metricRulePreviewKey(rule, s.vmetrics.CurrentSettings().BaseURL, label, cluster, to)
 	s.serveCached(w, r, key, metricRulePreviewTTL, func(ctx context.Context) (any, error) {
 		md, _ := s.vmMetadata(ctx)
 		typ := vmLadder(chstore.MetricInfo{Name: rule.Target.MetricName}, md).Type
-		return buildMetricRulePreview(ctx, s.vmetrics, rule, typ, label, to)
+		return buildMetricRulePreview(ctx, s.vmetrics, rule, typ, label, cluster, to)
 	})
 }
 
@@ -146,7 +147,7 @@ func newMetricRulePreview(code, query string, to time.Time) metricRulePreviewRes
 
 // buildMetricRulePreview — oku + simüle et. Seri tavanı bir CEVAPTIR (200 +
 // code): operatör süzgeç eklemeli. VM'in kendi hatası 502.
-func buildMetricRulePreview(ctx context.Context, vm *vmetrics.Service, rule chstore.AlertRule, catalogType, serviceLabel string, to time.Time) (metricRulePreviewResponse, error) {
+func buildMetricRulePreview(ctx context.Context, vm *vmetrics.Service, rule chstore.AlertRule, catalogType, serviceLabel, clusterLabel string, to time.Time) (metricRulePreviewResponse, error) {
 	q, err := vmetrics.BuildAlertExpr(*rule.Target, rule.WindowSec)
 	if err != nil {
 		return metricRulePreviewResponse{}, fmt.Errorf("%w: %v", errBadRequest, err)
@@ -170,7 +171,7 @@ func buildMetricRulePreview(ctx context.Context, vm *vmetrics.Service, rule chst
 		out.Code, out.Message = evaluator.VMRuleTooMany, fmt.Sprintf("%d groups at once, limit %d", n, evaluator.VMRuleMaxSeries)
 		return out, nil
 	}
-	sim := evaluator.SimulateVMRule(series, rule, from, to, metricRulePreviewStep)
+	sim := evaluator.SimulateVMRule(series, rule, clusterLabel, from, to, metricRulePreviewStep)
 	out.Opened, out.OpenNow, out.MaxOpen = sim.Opened, sim.OpenNow, sim.MaxOpen
 	order := make([]int, 0, len(series))
 	for i, sr := range series {

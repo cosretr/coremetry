@@ -70,7 +70,7 @@ func TestSimulateVMRule(t *testing.T) {
 		}
 		return out
 	}
-	sim := SimulateVMRule([]vmetrics.AlertSeries{{Points: pts(11, 5, 11, 11)}, {Points: pts(0, 0, 11, 5)}, {Points: pts(11, -1, -1, -1)}}, r, time.Unix(600, 0), time.Unix(780, 0), 60)
+	sim := SimulateVMRule([]vmetrics.AlertSeries{{Points: pts(11, 5, 11, 11)}, {Points: pts(0, 0, 11, 5)}, {Points: pts(11, -1, -1, -1)}}, r, "", time.Unix(600, 0), time.Unix(780, 0), 60)
 	if sim.Opened != 4 || sim.OpenNow != 2 || sim.MaxOpen != 3 {
 		t.Fatalf("toplam: %+v", sim)
 	}
@@ -97,21 +97,20 @@ func newVMRuleBench() *vmRuleBench {
 }
 
 func (b *vmRuleBench) tick(rd vmRuleRead, now time.Time) VMRuleStatus {
-	sink := vmRuleSink{
-		upsert: func(_ context.Context, p chstore.Problem) error {
-			if b.fail {
-				return errors.New("ch down")
-			}
-			b.all[p.ID] = p
-			delete(b.open, p.ID)
-			if p.Status != "resolved" {
-				b.open[p.ID] = p
-			}
-			return nil
-		},
-		notify:   func(chstore.Problem) { b.notified++ },
-		assignee: func(context.Context, string) string { return "" },
+	sink := b.e.newVMRuleSink() // etiketler üretimdeki yoldan, yazım bellekte
+	sink.upsert = func(_ context.Context, p chstore.Problem) error {
+		if b.fail {
+			return errors.New("ch down")
+		}
+		b.all[p.ID] = p
+		delete(b.open, p.ID)
+		if p.Status != "resolved" {
+			b.open[p.ID] = p
+		}
+		return nil
 	}
+	sink.notify = func(chstore.Problem) { b.notified++ }
+	sink.assignee = func(context.Context, string) string { return "" }
 	ptrs := make([]*chstore.Problem, 0, len(b.open))
 	for _, p := range b.open {
 		ptrs = append(ptrs, &p)
@@ -212,7 +211,7 @@ func TestEvaluatorMatchesPreview(t *testing.T) {
 		s.Points = append(s.Points, vmetrics.AlertPoint{T: now.Unix(), V: v})
 		b.tick(vmRead(r, sample("a", "p", v)), now)
 	}
-	sim := SimulateVMRule([]vmetrics.AlertSeries{s}, r, from, from.Add(time.Duration(len(vals)-1)*time.Minute), 60)
+	sim := SimulateVMRule([]vmetrics.AlertSeries{s}, r, "", from, from.Add(time.Duration(len(vals)-1)*time.Minute), 60)
 	if sim.Opened != len(b.all) || sim.Opened != 3 || sim.OpenNow != len(b.open) {
 		t.Fatalf("önizleme %d açılış, değerlendirici %d", sim.Opened, len(b.all))
 	}
@@ -377,7 +376,7 @@ func TestVMRuleTickJitterMatchesPreview(t *testing.T) {
 		s.Points = append(s.Points, vmetrics.AlertPoint{T: now.Unix(), V: 11})
 		b.tick(vmRead(r, sample("a", "p", 11)), now.Add(late))
 	}
-	sim := SimulateVMRule([]vmetrics.AlertSeries{s}, r, from, from.Add(5*time.Minute), 60)
+	sim := SimulateVMRule([]vmetrics.AlertSeries{s}, r, "", from, from.Add(5*time.Minute), 60)
 	if sim.Opened != 1 || len(b.all) != 1 {
 		t.Fatalf("önizleme %d, değerlendirici %d", sim.Opened, len(b.all))
 	}
@@ -473,7 +472,7 @@ func TestDescribeVMRule(t *testing.T) {
 	if got := describeVMRule(r, []string{"orders", "p1"}, 11); got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
-	if vmRuleNoDataSuffix != " · şu an veri gelmiyor" || vmRuleGoneSuffix != " · 1 saattir ölçüm gelmiyor (pod kaldırılmış olabilir)" || vmRuleChangedSuffix != " · kural tanımı değişti, bu grup artık ölçülmüyor" {
+	if vmRuleNoDataSuffix != " · şu an veri gelmiyor" || vmRuleClusterSuffix != " · cluster'dan metrik gelmiyor" || vmRuleGoneSuffix != " · 1 saattir ölçüm gelmiyor (pod kaldırılmış olabilir)" || vmRuleChangedSuffix != " · kural tanımı değişti, bu grup artık ölçülmüyor" {
 		t.Error("ek metni değişti")
 	}
 }
@@ -537,7 +536,7 @@ func TestVMRuleGoneGroupExpires(t *testing.T) {
 		if c.liveOnly {
 			continue
 		}
-		g := SimulateVMRule([]vmetrics.AlertSeries{lost, other}, r, from, from.Add(time.Duration(len(c.minutes)-1)*time.Minute), 60).Groups[0]
+		g := SimulateVMRule([]vmetrics.AlertSeries{lost, other}, r, "", from, from.Add(time.Duration(len(c.minutes)-1)*time.Minute), 60).Groups[0]
 		if g.Opened != 1 || g.OpenNow != (c.closedAt < 0) || c.closedAt >= 0 && g.OpenSec != int64(c.closedAt)*60 {
 			t.Errorf("%s: önizleme %+v", c.name, g)
 		}
@@ -681,7 +680,7 @@ func TestVMRuleNonFiniteGroupIsNotGone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		g := SimulateVMRule(series, r, from, to, 60).Groups[0]
+		g := SimulateVMRule(series, r, "", from, to, 60).Groups[0]
 		if g.Opened != 1 || g.OpenNow != (c.closedAt < 0) || c.closedAt >= 0 && g.OpenSec != int64(c.closedAt)*60 {
 			t.Errorf("%s: önizleme %+v", c.name, g)
 		}
@@ -689,8 +688,8 @@ func TestVMRuleNonFiniteGroupIsNotGone(t *testing.T) {
 	}
 }
 
-// Bilinen sınır (docs/DECISIONS.md): süre kayıp grup sayısına bakmaz. Bir cluster'ın
-// akışı kesilir, öteki ölçülürse kesilenin bütün Problem'leri 1 saat sonra kapanır.
+// Bilinen sınır (docs/DECISIONS.md): gruplamada cluster etiketi yoksa kesilen kaynak
+// ayırt edilemez, kaybolan bütün grupların Problem'leri 1 saat sonra kapanır.
 func TestVMRuleGoneClosesEveryLostGroup(t *testing.T) {
 	b, r, t0 := newVMRuleBench(), vmTestRule(), time.Unix(1_700_000_000, 0)
 	b.tick(vmRead(r, sample("a", "p1", 11), sample("a", "p2", 11), sample("b", "p3", 11)), t0)
@@ -702,5 +701,154 @@ func TestVMRuleGoneClosesEveryLostGroup(t *testing.T) {
 	}
 	if len(b.open) != 1 {
 		t.Errorf("açık %d, beklenen yalnız ölçülen grup", len(b.open))
+	}
+}
+
+func clusterRule() chstore.AlertRule {
+	r := vmTestRule()
+	r.Target.GroupBy = []string{"k8s.cluster.name", "pod"}
+	return r
+}
+
+// Cluster'ın metriği kesilince Problem açık kalır, yenilenen pod'unki 1 saatte
+// kapanır. Her dakika bir harf: "+" ihlal, "x" pod kayıp ve cluster ölçülüyor,
+// "i" pod kayıp ve cluster'ın öteki grubu sonlu değil, "c" cluster kesik, "0"
+// kuralın tamamı verisiz, "T" cevap seri tavanını aştı, "n" değer normale döndü.
+// Önizleme aynı kararı verir. Etiket bilinen addan ya da Ayarlar'daki eşlemeden.
+func TestVMRuleClusterLostKeepsProblem(t *testing.T) {
+	for _, l := range []struct{ groupBy, mapped string }{{"k8s.cluster.name", ""}, {"site", "site"}} {
+		t.Run(l.groupBy, func(t *testing.T) { testVMRuleClusterLost(t, l.groupBy, l.mapped) })
+	}
+}
+
+func testVMRuleClusterLost(t *testing.T, groupBy, mapped string) {
+	vm := vmetrics.New()
+	vm.Configure(vmetrics.Settings{LabelMap: vmetrics.LabelMap{Cluster: mapped}})
+	rep := strings.Repeat
+	from := time.Unix(1_700_000_040, 0)
+	for _, c := range []struct {
+		name, cluster, noData, minutes string
+		closedAt                       int
+		suffix                         string
+	}{
+		{"cluster kesik: açık kalır", "c1", "", "+" + rep("c", 300), -1, vmRuleClusterSuffix},
+		{"pod yenilendi: 1 saatte kapanır", "c1", "", "+" + rep("x", 61), 61, vmRuleGoneSuffix},
+		{"sonlu olmayan grup cluster'ı yaşatır", "c1", "", "+" + rep("i", 61), 61, vmRuleGoneSuffix},
+		{"cluster dönünce süre baştan", "c1", "", "+" + rep("x", 50) + rep("c", 5) + rep("x", 60), -1, vmRuleNoDataSuffix},
+		{"cluster döndükten 1 saat sonra kapanır", "c1", "", "+" + rep("x", 50) + rep("c", 5) + rep("x", 61), 116, vmRuleGoneSuffix},
+		{"tam kesinti genel metne döner", "c1", "", "+" + rep("c", 5) + "0", -1, vmRuleNoDataSuffix},
+		{"kesilmiş cevap metni ve kararı değiştirmez", "c1", "", "+" + rep("c", 70) + rep("T", 200), -1, vmRuleClusterSuffix},
+		{"pod geri gelirse ek kalkar", "c1", "", "+" + rep("c", 5) + "+", -1, "pencere"},
+		{"normale dönerek kapanınca ek kalkar", "c1", "", "+" + rep("c", 5) + "n", 6, "pencere"},
+		{"tam kesintiden normale dönünce ek kalkar", "c1", "", "+0n", 2, "pencere"},
+		{"kapat seçiliyse hemen", "c1", chstore.VMNoDataResolve, "+c", 1, "pencere"},
+		{"cluster etiketi boş: bugünkü davranış", "", "", "+" + rep("c", 61), 61, vmRuleGoneSuffix},
+	} {
+		r := clusterRule()
+		r.Target.GroupBy[0], r.Target.NoData = groupBy, c.noData
+		b, closedAt := newVMRuleBench(), -1
+		b.e.vmetrics = vm
+		lost := vmetrics.AlertSeries{Group: []string{c.cluster, "old"}}
+		mate := vmetrics.AlertSeries{Group: []string{c.cluster, "new"}}
+		other := vmetrics.AlertSeries{Group: []string{"c2", "p"}}
+		for i, m := range c.minutes {
+			now := from.Add(time.Duration(i) * time.Minute)
+			var got []vmetrics.AlertSample
+			add := func(s *vmetrics.AlertSeries, v float64) {
+				s.Points = append(s.Points, vmetrics.AlertPoint{T: now.Unix(), V: v})
+				got = append(got, vmetrics.AlertSample{Group: s.Group, Value: v})
+			}
+			if m != '0' && m != 'T' {
+				add(&other, 1)
+			}
+			if m == '+' {
+				add(&lost, 11)
+			}
+			if m == 'n' {
+				add(&lost, 1)
+			}
+			if m == '+' || m == 'x' {
+				add(&mate, 1)
+			}
+			rd := vmRead(r, got...)
+			switch m {
+			case 'i':
+				mate.NonFinite = append(mate.NonFinite, now.Unix())
+				rd.nonFinite = [][]string{mate.Group}
+			case 'T':
+				rd.code = VMRuleTooMany
+			}
+			b.tick(rd, now)
+			if closedAt < 0 && len(b.open) == 0 {
+				closedAt = i
+			}
+		}
+		if closedAt != c.closedAt || len(b.all) != 1 || b.notified != 1 {
+			t.Errorf("%s: kapanış %d, beklenen %d (Problem %d)", c.name, closedAt, c.closedAt, len(b.all))
+		}
+		for _, p := range b.all {
+			if want := describeVMRule(r, lost.Group, 11) + strings.TrimPrefix(c.suffix, "pencere"); p.Description != want {
+				t.Errorf("%s:\n got %s\nwant %s", c.name, p.Description, want)
+			}
+		}
+		g := SimulateVMRule([]vmetrics.AlertSeries{lost, mate, other}, r, mapped, from, from.Add(time.Duration(len([]rune(c.minutes))-1)*time.Minute), 60).Groups[0]
+		if g.Opened != 1 || g.OpenNow != (c.closedAt < 0) || c.closedAt >= 0 && g.OpenSec != int64(c.closedAt)*60 {
+			t.Errorf("%s: önizleme %+v", c.name, g)
+		}
+	}
+}
+
+// Cluster kesikken lider değişir: yeni lider de açık tutar. Eski liderin kesintiden
+// önceki kayıp damgası cluster dönünce kullanılmaz.
+func TestVMRuleClusterLostSurvivesFailover(t *testing.T) {
+	ctx, r, t0 := context.Background(), clusterRule(), time.Unix(1_700_000_000, 0)
+	row := func(cluster, pod string, v float64) vmetrics.AlertSample {
+		return vmetrics.AlertSample{Group: []string{cluster, pod}, Value: v}
+	}
+	cut := vmRead(r, row("c2", "p", 1))
+	back := vmRead(r, row("c2", "p", 1), row("c1", "new", 1))
+	b := newVMRuleBench()
+	tick := func(rd vmRuleRead, m int) VMRuleStatus {
+		b.e.loadVMRuleRuns(ctx)
+		st := b.tick(rd, t0.Add(time.Duration(m)*time.Minute))
+		b.e.vmRuleRuns[r.ID].stamp(&st)
+		b.e.publishVMRuleStatus(ctx, VMRuleStatuses{Rules: map[string]VMRuleStatus{r.ID: st}})
+		return st
+	}
+	tick(vmRead(r, row("c1", "old", 11), row("c2", "p", 1)), 0)
+	for m := 1; m <= 40; m++ {
+		tick(back, m)
+	}
+	old := b.e
+	b.e = &Evaluator{breachSince: map[breachKey]time.Time{}, lastResolved: map[breachKey]time.Time{}, stamps: old.stamps}
+	for m := 41; m <= 140; m++ {
+		if st := tick(cut, m); len(st.Gone) != 0 || st.Open != 1 {
+			t.Fatalf("%d. dakika: kesik cluster'ın grubu kayıp yayımlandı: %+v", m, st)
+		}
+	}
+	b.e = old
+	for m := 141; m <= 200; m++ {
+		if st := tick(back, m); len(st.Gone) != 1 || len(b.open) != 1 {
+			t.Fatalf("%d. dakika: süre cluster dönünce baştan sayılmalı: %+v", m, st)
+		}
+	}
+	if tick(back, 201); len(b.open) != 0 {
+		t.Error("cluster döndükten 1 saat sonra kapanmalı")
+	}
+}
+
+// Grup, açıklamadan anahtarıyla doğrulanarak okunur; ad ve değer ayraç içerebilir.
+func TestVMRuleGroupOf(t *testing.T) {
+	r := clusterRule()
+	r.Name = "A · k8s.cluster.name=x — queue_depth ("
+	sig := chstore.VMRuleSignature(*r.Target)
+	for _, g := range [][]string{{"c1", "p1"}, {"", "p1"}, {"c · pod=1", "p — queue_depth (1"}} {
+		desc := describeVMRule(r, g, 11) + vmRuleNoDataSuffix
+		if got := vmRuleGroupOf(desc, *r.Target, sig, chstore.VMRuleGroupKey(sig, g)); fmt.Sprint(got) != fmt.Sprint(g) {
+			t.Errorf("got %q want %q", got, g)
+		}
+	}
+	if got := vmRuleGroupOf("başka metin", *r.Target, sig, "x"); got != nil {
+		t.Errorf("tanınmayan metin: %q", got)
 	}
 }

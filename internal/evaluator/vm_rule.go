@@ -205,6 +205,24 @@ type vmRuleSink struct {
 	assignee func(ctx context.Context, service string) string
 	// serviceLabel — Ayarlar'daki servis etiketi ("" = yalnız service_name).
 	serviceLabel string
+	// clusterLabel — Ayarlar'daki cluster etiketi ("" = yalnız bilinen adlar).
+	clusterLabel string
+}
+
+// newVMRuleSink — üretimdeki yazım yolu; etiketler Ayarlar'daki eşlemeden.
+func (e *Evaluator) newVMRuleSink() vmRuleSink {
+	labels := e.vmetrics.MetricLabelMap()
+	return vmRuleSink{
+		upsert:       e.store.UpsertProblem,
+		assignee:     e.defaultAssignee,
+		serviceLabel: labels.Get(vmetrics.RoleService),
+		clusterLabel: labels.Get(vmetrics.RoleCluster),
+		notify: func(p chstore.Problem) {
+			if e.notifier != nil {
+				go e.notifier.SendProblemAlert(context.Background(), p)
+			}
+		},
+	}
 }
 
 // finishVMRules — okumaları bekler, Problem'leri yazar, durumu yayımlar.
@@ -226,16 +244,7 @@ func (e *Evaluator) finishVMRules(ctx context.Context, ch <-chan []vmRuleRead) {
 		log.Printf("[evaluator] metric rules: open problems: %v (no change this tick)", err)
 		return
 	}
-	sink := vmRuleSink{
-		upsert:       e.store.UpsertProblem,
-		assignee:     e.defaultAssignee,
-		serviceLabel: e.vmetrics.MetricLabelMap().Get(vmetrics.RoleService),
-		notify: func(p chstore.Problem) {
-			if e.notifier != nil {
-				go e.notifier.SendProblemAlert(context.Background(), p)
-			}
-		},
-	}
+	sink := e.newVMRuleSink()
 	st := VMRuleStatuses{At: time.Now().UnixNano(), Rules: make(map[string]VMRuleStatus, len(reads))}
 	open := openVMRuleProblems(snap.All())
 	for _, rd := range reads {
@@ -279,9 +288,15 @@ func openVMRuleProblems(all []*chstore.Problem) map[string]map[string]chstore.Pr
 
 const (
 	vmRuleNoDataSuffix  = " · şu an veri gelmiyor"
+	vmRuleClusterSuffix = " · cluster'dan metrik gelmiyor"
 	vmRuleGoneSuffix    = " · 1 saattir ölçüm gelmiyor (pod kaldırılmış olabilir)" // vmRuleGoneAfter
 	vmRuleChangedSuffix = " · kural tanımı değişti, bu grup artık ölçülmüyor"
 )
+
+// trimVMRuleHold — SAF: açık kalan satırın geçici ekini atar.
+func trimVMRuleHold(desc string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(desc, vmRuleNoDataSuffix), vmRuleClusterSuffix)
+}
 
 // settleVMRule — bir kuralın bütün grupları. Açık satır HER durumda yeniden
 // yazılır: tazelenmeyen satırı bayat süpürme (sweepStaleProblems) "kaynak
@@ -308,8 +323,13 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 	sig := chstore.VMRuleSignature(*r.Target)
 	gone := map[string]time.Time{}
 	nonFinite := make(map[string]bool, len(rd.nonFinite))
+	alive := map[string]bool{} // cevapta grubu olan cluster'lar
 	for _, g := range rd.nonFinite {
 		nonFinite[chstore.VMRuleGroupKey(sig, g)] = true
+		alive[vmetrics.AlertCluster(*r.Target, g, sink.clusterLabel)] = true
+	}
+	for _, s := range rd.samples {
+		alive[vmetrics.AlertCluster(*r.Target, s.Group, sink.clusterLabel)] = true
 	}
 	step := func(groupKey string, group []string, present bool, value float64) {
 		key := breachKey{RuleID: r.ID, Service: groupKey}
@@ -327,7 +347,9 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 		if isOpen && !present {
 			st.AbsentSince = e.vmRuleAbsentSince(r.ID, groupKey, cur)
 		}
-		st, act := StepVMRule(st, VMRuleSample{Present: present, Value: value, NonFinite: nonFinite[groupKey], RuleData: len(rd.samples) > 0}, r, now)
+		smp := VMRuleSample{Present: present, Value: value, NonFinite: nonFinite[groupKey], RuleData: len(rd.samples) > 0,
+			ClusterLost: vmRuleClusterLost(vmetrics.AlertCluster(*r.Target, group, sink.clusterLabel), alive)}
+		st, act := StepVMRule(st, smp, r, now)
 		if !st.AbsentSince.IsZero() {
 			gone[groupKey] = st.AbsentSince
 		}
@@ -365,13 +387,20 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 			cur.Description = describeVMRule(r, group, value)
 			write("refresh", cur)
 		case VMRuleHold:
-			if !strings.HasSuffix(cur.Description, vmRuleNoDataSuffix) {
-				cur.Description += vmRuleNoDataSuffix
+			suffix := vmRuleNoDataSuffix
+			if smp.ClusterLost && smp.RuleData { // kuralın tamamı verisizse genel metin
+				suffix = vmRuleClusterSuffix
+			}
+			if !strings.HasSuffix(cur.Description, suffix) {
+				cur.Description = trimVMRuleHold(cur.Description) + suffix
 			}
 			write("hold", cur)
 		case VMRuleResolve, VMRuleExpire:
-			if act == VMRuleExpire {
-				cur.Description = strings.TrimSuffix(cur.Description, vmRuleNoDataSuffix) + vmRuleGoneSuffix
+			switch {
+			case act == VMRuleExpire:
+				cur.Description = trimVMRuleHold(cur.Description) + vmRuleGoneSuffix
+			case present: // ölçüm gelerek kapandı: "gelmiyor" eki artık yanlış
+				cur.Description = trimVMRuleHold(cur.Description)
 			}
 			chstore.MarkResolved(&cur, now.UnixNano())
 			if !write("resolve", cur) {
@@ -400,7 +429,7 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 				e.countResolved()
 			}
 		default:
-			step(key, nil, false, 0)
+			step(key, vmRuleGroupOf(p.Description, *r.Target, sig, key), false, 0)
 		}
 		seen[key] = true
 	}
@@ -457,6 +486,49 @@ func fmtRuleValue(v float64) string {
 
 var vmRuleAggText = map[string]string{
 	"avg": "ortalama", "sum": "toplam", "max": "en yüksek", "min": "en düşük", "rate": "saniyelik artış",
+}
+
+// vmRuleGroupOf — SAF: açık Problem'in grup değerleri, açıklamasından
+// (describeVMRule). Ad ya da değer ayraç içerebilir: her bölünme grup anahtarıyla
+// doğrulanır. Bulunamazsa nil (cluster'ı bilinmiyor sayılır).
+func vmRuleGroupOf(desc string, t chstore.RuleTarget, sig, groupKey string) []string {
+	var split func(rest string, group []string) []string
+	split = func(rest string, group []string) []string {
+		n := len(group)
+		sep := " — " + t.MetricName + " ("
+		if n+1 < len(t.GroupBy) {
+			sep = " · " + t.GroupBy[n+1] + "="
+		}
+		for from := 0; ; {
+			i := strings.Index(rest[from:], sep)
+			if i < 0 {
+				return nil
+			}
+			i += from
+			g := append(group[:n:n], rest[:i])
+			if n+1 < len(t.GroupBy) {
+				if found := split(rest[i+len(sep):], g); found != nil {
+					return found
+				}
+			} else if chstore.VMRuleGroupKey(sig, g) == groupKey {
+				return g
+			}
+			from = i + 1
+		}
+	}
+	if len(t.GroupBy) == 0 {
+		return nil
+	}
+	for first := " · " + t.GroupBy[0] + "="; ; {
+		_, rest, ok := strings.Cut(desc, first)
+		if !ok {
+			return nil
+		}
+		if g := split(rest, nil); g != nil {
+			return g
+		}
+		desc = rest
+	}
 }
 
 // describeVMRule — SAF: kural adı, grup, ölçü, eşik, pencere, süzgeç.
