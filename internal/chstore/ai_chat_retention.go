@@ -164,11 +164,6 @@ func (s *Store) StartAIChatSweeper(ctx context.Context, interval time.Duration, 
 		} else if n > 0 {
 			log.Printf("[sre-sweep] %d değerlendirme koşusu silindi (son yazım < %s)", n, evalCut.UTC().Format(time.RFC3339))
 		}
-		if n, err := s.SweepMaintenanceNotices(ctx, time.Now().Add(-maintenanceTombstoneKeep)); err != nil {
-			log.Printf("[notify] bakım bildirimi süpürmesi: %v", err)
-		} else if n > 0 {
-			log.Printf("[notify] bakım bildirimi: sonuçlanmış %d kayıt silindi", n)
-		}
 	}
 	runOnce()
 	runSRE()
