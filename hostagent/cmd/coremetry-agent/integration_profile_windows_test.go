@@ -193,6 +193,8 @@ type profIT struct {
 	w     *iisIT
 	hc    *http.Client
 	n     int
+	// logman — its last failure, for the log of a check that fails.
+	logman string
 }
 
 func newProfIT(t *testing.T, agent string) *profIT {
@@ -372,8 +374,20 @@ func (p *profIT) profile(what, pool string, d time.Duration, env ...string) (*cp
 	return r, out
 }
 
+// session — logman also fails now and then while the session is there, so only
+// three failures in a row mean that there is none.
 func (p *profIT) session() bool {
-	return exec.Command("logman.exe", "query", etwprof.SessionName, "-ets").Run() == nil
+	for try := range 3 {
+		if try > 0 {
+			time.Sleep(200 * time.Millisecond)
+		}
+		out, err := exec.Command("logman.exe", "query", etwprof.SessionName, "-ets").CombinedOutput()
+		if err == nil {
+			return true
+		}
+		p.logman = fmt.Sprintf("%v: %s", err, bytes.TrimSpace(out))
+	}
+	return false
 }
 
 func profBackup() bool {
@@ -409,7 +423,7 @@ func profHelpers() int {
 func (p *profIT) nothingLeft(what string) {
 	p.t.Helper()
 	if p.session() || profBackup() || profMarkers() != 0 {
-		p.t.Errorf("%s left something: session %v, backup file %v, markers %d", what, p.session(), profBackup(), profMarkers())
+		p.t.Errorf("%s left something: session %v, backup file %v, markers %d; logman failed last with %s", what, p.session(), profBackup(), profMarkers(), p.logman)
 	}
 	if n := profHelpers(); n != 0 {
 		p.t.Errorf("%s left %d helper process(es)", what, n)
