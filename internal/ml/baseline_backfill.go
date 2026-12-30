@@ -42,6 +42,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logstore"
+	"github.com/cilcenk/coremetry/internal/promapi"
 )
 
 const (
@@ -365,6 +366,7 @@ type vmRanger struct {
 	step     int
 	sleep    func(time.Duration)
 	interval time.Duration
+	whole    bool  // cevap ya tam ya promapi.ErrTooLarge (servis başına satır)
 	cut      *bool // nil değilse: bir cevap 1.000 seri tavanına değdi (satırlar eksik olabilir)
 }
 
@@ -375,7 +377,16 @@ func (v vmRanger) query(ctx context.Context, family, expr string, from, to time.
 	}
 	run := func(f, t time.Time) ([]chstore.SpanMetricSeries, error) {
 		t0 := time.Now()
-		rs, err := v.vm.QueryPromQLRange(ctx, expr, f, t, v.step, 0)
+		var rs []chstore.SpanMetricSeries
+		var err error
+		if w, ok := v.vm.(wholeVM); ok && v.whole {
+			var cut bool
+			if rs, cut, err = w.QueryPromQLRangeUpTo(ctx, expr, f, t, v.step, 0, svcSeriesCap); err == nil && cut {
+				err = errCut()
+			}
+		} else {
+			rs, err = v.vm.QueryPromQLRange(ctx, expr, f, t, v.step, 0)
+		}
 		global.sample(time.Since(t0).Milliseconds())
 		if v.cut != nil && err == nil && plainCut(rs) {
 			*v.cut = true
@@ -387,7 +398,8 @@ func (v vmRanger) query(ctx context.Context, family, expr string, from, to time.
 		v.own.ok(family)
 		return rs, nil
 	}
-	if !heavyVMError(err) || ctx.Err() != nil {
+	// Gövde sınırına sığmayan gün de yarılanır (288 nokta × ~1.150 seri = 8 MiB).
+	if (!heavyVMError(err) && !errors.Is(err, promapi.ErrTooLarge)) || ctx.Err() != nil {
 		return nil, err
 	}
 	mid := from.Add(to.Sub(from) / 2)
@@ -444,6 +456,10 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 		series[k][t] = v
 	}
 	agg := newSvcAgg() // v0.10.2077: servis hata oranı tabanı (canlı tikle aynı dönüşüm)
+	// svcCut — bir ailenin count / err cevabı kesildi: o gün servis tabanı hiç
+	// yazılmaz. Eksik hata tabanı 0'a yakın yapar; yalnız o aile atlansa servis
+	// sıradaki (belki hatasız) ailesinden yazılırdı (v1.0.29).
+	var svcCut bool
 	for fi, pin := range anomaly.REDFamilyPins() {
 		names, _, err := s.r.vm.MetricLabelNamesIn(ctx, REDDiscoveryMetric(pin), from, to)
 		if err != nil {
@@ -456,10 +472,6 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 		cq, eq, pq := traceQueries(pin, fl.svc, fl.route, fl.status, s.cfg.BucketSec)
 		sq := slowShareQuery(pin, fl.svc, fl.route, s.cfg.BucketSec, s.cfg.SlowRequestSec)
 		scale := pinMsScale(pin)
-		// Servis hata oranı tabanı yalnız TAM count + err cevabından: kesilen
-		// route'ların hatası eksik kalıp taban 0'a yakın yazılırdı (v1.0.29).
-		var svcCut bool
-		var svcAdds []func()
 		for _, x := range []struct{ expr, measure string }{{cq, "count"}, {eq, "err"}, {pq, "p95"}, {sq, "slow"}} {
 			if s.r.sleep != nil {
 				s.r.sleep(s.r.interval)
@@ -480,7 +492,7 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 				svc, route := lb[fl.svc], lb[fl.route]
 				if svc != "" && s.cfg.DetectorOn(detSvcErrorRate) {
 					for _, p := range pointsOf(r) {
-						svcAdds = append(svcAdds, func() { agg.add(fi, svc, x.measure, p.Time/int64(time.Second), p.Value) })
+						agg.add(fi, svc, x.measure, p.Time/int64(time.Second), p.Value)
 					}
 				}
 				if svc == "" || route == "" {
@@ -496,11 +508,6 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 					}
 					put(svc, tracePart(route, x.measure), p.Time/int64(time.Second), v)
 				}
-			}
-		}
-		if !svcCut {
-			for _, add := range svcAdds {
-				add()
 			}
 		}
 	}
@@ -522,7 +529,9 @@ func (s traceBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]c
 			delete(series, k)
 		}
 	}
-	agg.emit(series)
+	if !svcCut {
+		agg.emit(series)
+	}
 	return rowsFromSeries(chstore.MLSignalTrace, series, s.cfg.BucketSec), nil
 }
 
@@ -539,6 +548,7 @@ func (s metricBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]
 	if svcLabel == "" {
 		svcLabel = "service_name"
 	}
+	s.r.whole = true
 	series := map[string]map[int64]float64{}
 	for _, pe := range metricExprs(s.cfg, svcLabel, s.cfg.BucketSec) {
 		if s.r.sleep != nil {
@@ -565,9 +575,6 @@ func (s metricBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]
 				}
 				k := chstore.MLSeriesKey(svc, kafkaTopicPart(t))
 				if series[k] == nil {
-					if len(series) >= metricSeriesCap {
-						break
-					}
 					series[k] = map[int64]float64{}
 				}
 				for _, p := range pointsOf(r) {
@@ -582,9 +589,6 @@ func (s metricBackfillSource) fetch(ctx context.Context, from, to time.Time) ([]
 			}
 			k := chstore.MLSeriesKey(svc, part)
 			if series[k] == nil {
-				if len(series) >= metricSeriesCap {
-					break
-				}
 				series[k] = map[int64]float64{}
 			}
 			for _, p := range pointsOf(r) {

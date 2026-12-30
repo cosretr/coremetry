@@ -24,7 +24,11 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
+// metricSeriesCap — bir ifadenin seri tavanı (MLBaseline tavanıyla aynı).
+// Aşan seri yazılmaz ve ifade "kısmen ölçülüyor" görünür.
 const metricSeriesCap = 20000
+
+func errMetricCap() error { return fmt.Errorf("%d seriden fazlası izlenmiyor", metricSeriesCap) }
 
 type MetricML struct {
 	mu    sync.Mutex
@@ -146,19 +150,25 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 			}
 			if ok {
 				got[pe.family] = true
+				n, over := 0, false
 				for svc, ts := range tv {
 					for t, v := range ts {
 						part := kafkaTopicPart(t)
 						dirOf[part] = pe.direction
 						k := chstore.MLSeriesKey(svc, part)
 						if series[k] == nil {
-							if len(series) >= metricSeriesCap {
+							if n >= metricSeriesCap {
+								over = true
 								continue
 							}
+							n++
 							series[k] = map[int64]float64{}
 						}
 						series[k][last.Unix()] = v
 					}
+				}
+				if over {
+					fail(pe.family, pe.id, errMetricCap())
 				}
 				lagQ = &lagQuery{expr: kafkaTopicExpr(svcLabel), svcLabel: svcLabel, topic: true}
 				continue
@@ -183,6 +193,7 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 		if len(rows) > 0 {
 			vol = metricVolume(ctx, deps, pe, svcLabel, to, now)
 		}
+		n := 0
 		for _, r := range rows {
 			svc := groupKeyLabels(r.GroupKey)[svcLabel]
 			v, ok := instantValue(r)
@@ -195,9 +206,11 @@ func (d *MetricML) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 			}
 			k := chstore.MLSeriesKey(svc, part)
 			if series[k] == nil {
-				if len(series) >= metricSeriesCap {
+				if n >= metricSeriesCap {
+					fail(pe.family, pe.id, errMetricCap())
 					break
 				}
+				n++
 				series[k] = map[int64]float64{}
 			}
 			series[k][last.Unix()] = v

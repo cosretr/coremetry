@@ -389,6 +389,15 @@ func (s *vmREDSource) resolveEnv(ctx context.Context, vm REDVM, f vmREDFamily, l
 
 // refreshStatus — durum-etiketli servis kümesi (vmStatusTTL). Döner: sorgu sayısı.
 func (s *vmREDSource) refreshStatus(ctx context.Context, vm REDVM, fi int, vnow time.Time) int {
+	return s.refreshStatusWith(ctx, vm, fi, vnow, vm.QueryPromQLInstant)
+}
+
+// refreshStatusWith — read: kümenin okuması. Alarm okuyucusu tam okur
+// (instantWhole); anomali dedektörünün DEĞER okumaları hâlâ 1.000 seride
+// kesildiği için onun kümesi de aynı tavanda kalır: ölçülmeyen servis VM'e
+// geçip 0 okunmasın (v1.0.29).
+func (s *vmREDSource) refreshStatusWith(ctx context.Context, vm REDVM, fi int, vnow time.Time,
+	read func(context.Context, string, time.Time) ([]chstore.SpanMetricSeries, error)) int {
 	m := &s.meta[fi]
 	if !m.ok || len(m.scope.StatusLabels) == 0 {
 		return 0
@@ -402,7 +411,7 @@ func (s *vmREDSource) refreshStatus(ctx context.Context, vm REDVM, fi int, vnow 
 	}
 	qctx, cancel := context.WithTimeout(ctx, vmQueryTimeout)
 	defer cancel()
-	ser, err := instantWhole(qctx, vm, q, vnow)
+	ser, err := read(qctx, q, vnow)
 	if err != nil {
 		if m.statusSvc != nil && vnow.Sub(m.statusAt) < vmMetaStale {
 			return 1

@@ -12,7 +12,7 @@ import (
 func TestMLBaselineSQL(t *testing.T) {
 	plain, fresh := mlBaselineSQL(0), mlBaselineSQL(2)
 	for _, q := range []string{plain, fresh} {
-		if !strings.Contains(q, "LIMIT 20000 BY if(startsWith(part, '*|'), part, '')") || !strings.Contains(q, "max_execution_time") {
+		if !strings.Contains(q, "LIMIT 20000 BY multiIf(startsWith(part, '*|'), part, startsWith(part, 'metric_'), splitByChar('#', part)[1], '')") || !strings.Contains(q, "max_execution_time") {
 			t.Errorf("tavan: %s", q)
 		}
 	}

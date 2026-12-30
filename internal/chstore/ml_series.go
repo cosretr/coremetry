@@ -63,7 +63,8 @@ type MLBaselineSeries map[string][]float64 // key = service + "\x00" + part
 func MLSeriesKey(service, part string) string { return service + "\x00" + part }
 
 // mlBaselineSQL — SAF. Tavan ölçü başınadır: servis düzeyi parçaların (`*|…`)
-// her biri kendi 20.000 servisini, kalan bütün parçalar birlikte 20.000 seriyi
+// ve metrik ifadelerinin (`metric_…`; topic'leri ifadesiyle birlikte) her biri
+// kendi 20.000 serisini, kalan bütün parçalar birlikte 20.000 seriyi
 // alır. Tek ortak tavanda artan servis satırları uç nokta ve bağımlılık
 // serilerini tabandan düşürürdü (seçim sırasızdır).
 func mlBaselineSQL(fresh int) string {
@@ -77,7 +78,7 @@ func mlBaselineSQL(fresh int) string {
 		  AND toHour(bucket, ?) BETWEEN ? AND ?
 		  AND bucket >= ?` + cond + `
 		GROUP BY service, part
-		LIMIT 20000 BY if(startsWith(part, '*|'), part, '')
+		LIMIT 20000 BY multiIf(startsWith(part, '*|'), part, startsWith(part, 'metric_'), splitByChar('#', part)[1], '')
 		SETTINGS max_execution_time = 10`
 }
 
