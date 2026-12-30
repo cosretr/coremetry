@@ -98,18 +98,16 @@ func encodeWithCarry(idx []pc.IndexEntry, c problemdetect.Carry, max int) (raw [
 	return append(append(raw, row...), ']'), dropped, nil
 }
 
-// encodeCarry — devrin max bayta sığan kısmı; nil: yer yok ya da boş. Önce en
-// genç yük olayları (kaybedecekleri süre en az), sonra en eski seviyeler düşer.
+// encodeCarry — devrin max bayta sığan kısmı; nil: yer yok ya da boş. Neyin önce
+// düştüğü problemdetect.Carry.Shorten'dadır.
 func encodeCarry(c problemdetect.Carry, max int) ([]byte, error) {
-	for len(c.Levels)+len(c.Loads) > 0 {
+	for len(c.Levels)+len(c.Loads)+len(c.Opens) > 0 {
 		row, err := json.Marshal(carryRow{Carry: &c})
 		if err != nil || len(row) <= max {
 			return row, err
 		}
-		if n := len(c.Loads); n > 0 {
-			c.Loads = c.Loads[:n*3/4]
-		} else {
-			c.Levels = c.Levels[:len(c.Levels)*3/4]
+		if !c.Shorten() {
+			break
 		}
 	}
 	return nil, nil

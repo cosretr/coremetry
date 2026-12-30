@@ -591,6 +591,9 @@ func (d *Detector) seriesName(key epKey, ep *episode) string {
 		if x, ok := d.ep.routes[key.ent]; ok {
 			return x.key()
 		}
+		if svc, name, ok := splitEndpoint(key.ent); ok { // devralındı, henüz ölçülmedi
+			return pairKey(svc, name)
+		}
 	case key.measure == pc.MLag:
 		return topicKey(ep.last.Service, strings.TrimPrefix(key.ent, queueID(ep.last.Service, "")))
 	}
