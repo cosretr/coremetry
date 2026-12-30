@@ -22,7 +22,7 @@
 //   (9) perf: 165 düğüm / 600 kenar < 30 ms (makineye göre ölçekli)
 import { describe, it, expect } from 'vitest';
 import {
-  focusColumnLayout, focusMetrics, FULL_METRICS, PILL_MIN, noCallersHeader as noCallersHdr, classifyEdge, pairClass, xOfCol, placeOuter, pav,
+  focusColumnLayout, focusMetrics, windowX, FULL_METRICS, PILL_MIN, noCallersHeader as noCallersHdr, classifyEdge, pairClass, xOfCol, placeOuter, pav,
   focusPath, countSecondary, edgeVisibility, focusColumnLabel,
   moreNodeId, isMoreNode, moreNodeCol, noCallersHeader, noCallersLabel,
   COL_W, PAD_X, PAD_Y, BLOCK_GAP, HALF_PILL, PORT_SPREAD_MAX,
@@ -557,6 +557,28 @@ describe('focusMetrics — dar tuvalde oluk ve pil daralır', () => {
   it('çağıran yokken daralma "Çağıran yok" notunu düşürmez', () => {
     const m = focusMetrics(0, 1, 500);
     expect(noCallersHdr({ hops: { left: 0, right: 1 }, focusPt: { x: m.padX, y: 0 } })).not.toBeNull();
+  });
+  it('pencere kipi: sığmayan sütunlarda tuval yalnız bütün pillerle açılır', () => {
+    for (const [left, right] of [[1, 1], [2, 2], [0, 1], [0, 2], [1, 0], [2, 1]] as const) {
+      for (let view = 280; view < 700; view += 13) {
+        const m = focusMetrics(left, right, view - 64);
+        if (!m.win) continue;
+        const seen = new Set<number>();
+        for (let col = -left; col <= right; col++) {
+          const x = windowX({ hops: { left, right }, metrics: m }, col, view);
+          let whole = 0;
+          for (let c = -left; c <= right; c++) {
+            const x0 = x + xOfCol(c, left, m) - m.pill / 2, x1 = x0 + m.pill;
+            if (x0 >= 0 && x1 <= view) { whole++; if (c === col) seen.add(c); }
+            else expect(x1 <= 0 || x0 >= view, `${left}|${right} ${view}px: sütun ${c} yarım`).toBe(true);
+          }
+          expect(whole).toBe(m.win);
+        }
+        expect(seen.size).toBe(left + right + 1); // her sütuna düğmesiyle gidilir
+      }
+    }
+    expect(focusMetrics(1, 1, 356 - 64)).toMatchObject({ win: 2, pill: 152 });
+    expect(focusMetrics(1, 1, 620 - 64).win).toBeUndefined(); // tablet: bütün sütunlar
   });
   it('yerleşim aynı ölçüyü kullanır: portlar pil kenarında', () => {
     const r = focusColumnLayout({

@@ -8,7 +8,7 @@ import type { ServiceMap, ServiceMapNode, ServiceMapEdge } from '@/lib/types';
 import { isMessagingDep, fmtNum, fmtPct, fmtFixed } from '@/lib/utils';
 import { edgeWeights } from '@/lib/edgeWeight';
 import { edgePathD, lanePathD, pathArrow, cubicD, cubicArrow, type TopoPt, type EdgeArrow } from '@/lib/topoArrow';
-import { fitViewport, readableFit, zoomAt, zoomRange, columnsFit, OPEN_MIN_K, ZOOMCTL_W, COLUMNS_PAD, type Viewport } from '@/lib/topoViewport';
+import { fitViewport, readableFit, zoomAt, zoomRange, columnsFit, anchorAxis, OPEN_MIN_K, ZOOMCTL_W, COLUMNS_PAD, type Viewport } from '@/lib/topoViewport';
 import { depPillLinesMap } from '@/lib/topoLabels';
 import { Button } from '@/components/ui/Button';
 import { useServicesMetadata } from '@/lib/queries';
@@ -25,7 +25,7 @@ import {
 } from '@/lib/topoFold';
 import { serviceBands, dependencyBands, bandServiceCounts } from '@/lib/topoBands';
 import {
-  focusColumnLayout, focusPath, edgeVisibility, focusColumnLabel,
+  focusColumnLayout, focusPath, edgeVisibility, focusColumnLabel, windowX,
   isMoreNode, moreNodeCol, HEADER_H, noCallersHeader, noCallersLabel, type EdgeClass,
 } from '@/lib/topoFocusLayout';
 import {
@@ -165,7 +165,7 @@ export function TopologyFlowGraph({
     const el = wrapRef.current;
     if (!el) return;
     const ro = new ResizeObserver(entries => {
-      for (const e of entries) setWidth(Math.max(400, e.contentRect.width));
+      for (const e of entries) setWidth(Math.max(1, e.contentRect.width));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -470,10 +470,15 @@ export function TopologyFlowGraph({
   // sütun): odak içerik ortasında değil, readableFit sığan içerikte de onu
   // görünümün ortasına koyar (kenara kıstırılı).
   const centerOn = focusLayout?.focusPt;
-  const noCallers = focusLayout ? noCallersHeader(focusLayout) : null;
-  const openFit = () => (centerOn
-    ? columnsFit(layoutW, layoutH, width, height, centerOn)
-    : readableFit(layoutW, layoutH, width, height, 24, OPEN_MIN_K));
+  // Pencere kipi: sütunlar okunur ölçekte sığmıyor (telefon). Tuval yalnız bütün
+  // sütunlarla açılır; ötekilere üstteki sütun düğmeleriyle gidilir.
+  const windowed = !compact && focusLayout?.metrics.win ? focusLayout : null;
+  const noCallers = focusLayout && !windowed ? noCallersHeader(focusLayout) : null;
+  const openFit = (): Viewport => {
+    if (!centerOn) return readableFit(layoutW, layoutH, width, height, 24, OPEN_MIN_K);
+    if (windowed) return { k: 1, x: windowX(windowed, 0, width), y: anchorAxis(layoutH, height, 24, 1, centerOn.y) };
+    return columnsFit(layoutW, layoutH, width, height, centerOn);
+  };
   const [vp, setVp] = useState<Viewport>(openFit);
   const fitK = useMemo(() => fitViewport(layoutW, layoutH, width, height).k, [layoutW, layoutH, width, height]);
   const { kMin, kMax } = zoomRange(fitK);
@@ -613,6 +618,16 @@ export function TopologyFlowGraph({
     if (p && p.moved < 4 && focusMode) { setPinnedEdge(null); onClearPin?.(); }
     endPan();
   };
+  const goToColumn = (col: number) => {
+    if (!windowed) return;
+    setGlide(true);
+    setVp(v => ({ k: 1, x: windowX(windowed, col, width), y: v.k === 1 ? v.y : openFit().y }));
+  };
+  // düğmede seçili = sütunun pilleri şu an tuvalde bütün görünüyor
+  const columnShown = (x: number) => {
+    const half = (windowed?.metrics.pill ?? 0) / 2;
+    return vp.x + (x - half) * vp.k >= -1 && vp.x + (x + half) * vp.k <= width + 1;
+  };
   const zoomStep = (factor: number) => {
     const el = wrapRef.current;
     const w = el?.clientWidth ?? width;
@@ -751,7 +766,31 @@ export function TopologyFlowGraph({
     }))
     : null;
 
+  // v0.8.296 — zoom kontrolleri (transform DIŞINDA, sabit köşe); kompakt kipte yok,
+  // pencere kipinde tuvalin üstündeki satırda (pilleri örtmesin)
+  const zoomCtl = (
+    <div className="topo-zoomctl">
+      <Button variant="secondary" size="sm" aria-label={tn('topo.zoomIn')} title={tn('topo.zoomIn')} onClick={() => zoomStep(1.3)}>+</Button>
+      <span className="pct">{fmtPct(vp.k * 100, 0)}</span>
+      <Button variant="secondary" size="sm" aria-label={tn('topo.zoomOut')} title={tn('topo.zoomOut')} onClick={() => zoomStep(1 / 1.3)}>−</Button>
+      <Button variant="secondary" size="sm" aria-label={tn('topo.fit')} title={tn('topo.fit')}
+        onClick={() => setVp(fitViewport(layoutW, layoutH, wrapRef.current?.clientWidth ?? width, height))}>⛶</Button>
+    </div>
+  );
+
   return (
+    <>
+    {windowed && (
+      <div className="topo-colnav">
+        {windowed.hops.left === 0 && <span className="topo-tb-count">{noCallersLabel(lang)}</span>}
+        {windowed.columns.map(c => (
+          <Button key={c.col} variant="secondary" size="sm" active={columnShown(c.x)} onClick={() => goToColumn(c.col)}>
+            {focusColumnLabel(c.col, lang)}{c.col !== 0 ? ` · ${c.count}` : ''}
+          </Button>
+        ))}
+        {zoomCtl}
+      </div>
+    )}
     <div
       ref={wrapRef}
       className={'topo ' + (compact ? 'compact' : panning ? 'panning' : 'pannable') + (focusMode ? ' focus-cols' : '') + (animate === 'hover' ? ' anim-hover' : '') + (gatherKey ? ' gathered' : '') + (motion.on ? ' pin-move' : '') + (glide ? ' vp-glide' : '')}
@@ -1200,15 +1239,9 @@ export function TopologyFlowGraph({
         </div>
       )}
 
-      {/* v0.8.296 — zoom kontrolleri (transform DIŞINDA, sabit köşe); kompakt kipte yok */}
-      {!compact && <div className="topo-zoomctl">
-        <Button variant="secondary" size="sm" aria-label={tn('topo.zoomIn')} title={tn('topo.zoomIn')} onClick={() => zoomStep(1.3)}>+</Button>
-        <span className="pct">{fmtPct(vp.k * 100, 0)}</span>
-        <Button variant="secondary" size="sm" aria-label={tn('topo.zoomOut')} title={tn('topo.zoomOut')} onClick={() => zoomStep(1 / 1.3)}>−</Button>
-        <Button variant="secondary" size="sm" aria-label={tn('topo.fit')} title={tn('topo.fit')}
-          onClick={() => setVp(fitViewport(layoutW, layoutH, wrapRef.current?.clientWidth ?? width, height))}>⛶</Button>
-      </div>}
+      {!compact && !windowed && zoomCtl}
     </div>
+    </>
   );
 }
 

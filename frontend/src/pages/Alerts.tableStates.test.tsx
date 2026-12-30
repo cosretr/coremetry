@@ -240,3 +240,32 @@ describe('Kurallar — Koşul sütunu okunur kalır', () => {
     expect([floor('condition', true), floor('name', true)]).toEqual([110, 110]);
   });
 });
+
+describe('Kurallar — dar tabloda eylemler', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const at = async (listW: number, phone = false) => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: phone && q.includes('max-width'), addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(listW);
+    m.rules = [rule('a')];
+    const el = await mount();
+    return el.querySelector<HTMLElement>('tbody tr:not([data-dt-state])')!;
+  };
+  const names = (tr: HTMLElement) => [...tr.querySelectorAll('.cell-actions button')].map(b => b.textContent);
+
+  it('sığdığında tek satır, sığmayınca iki satır; hiçbir düğme düşmez', async () => {
+    const wide = await at(742); // 1024 px pencere
+    expect(wide.querySelector('.cell-actions')!.className).not.toContain('flex-wrap');
+    expect(names(wide)).toEqual(['Düzenle', 'Devre dışı bırak', 'Sil']);
+    act(() => root!.unmount()); host!.remove();
+    const narrow = await at(634); // 768 px pencere
+    expect(narrow.querySelector('.cell-actions')!.className).toContain('flex-wrap');
+    expect(names(narrow)).toEqual(['Düzenle', 'Sil', 'Devre dışı bırak']);
+  });
+  it('telefonda önem rozeti ad hücresinde de görünür', async () => {
+    const badge = (tr: HTMLElement) => (tr as HTMLTableRowElement).cells[0].querySelector('.badge');
+    expect(badge(await at(356, true))?.className).toContain('b-warn');
+    act(() => root!.unmount()); host!.remove();
+    expect(badge(await at(1158))).toBeNull();
+  });
+});
