@@ -91,7 +91,7 @@ func IsSystemSavedViewPage(page string) bool {
 }
 
 // savedViewsInsertCols is the explicit INSERT column list for saved_views. It
-// MUST stay 1:1 with the Append() arguments in UpsertSavedView and OMIT
+// MUST stay 1:1 with the Append() arguments in upsertSavedViews and OMIT
 // `version` (which defaults so it auto-increments per upsert). See the v0.7.36
 // fix note in UpsertSavedView.
 const savedViewsInsertCols = "id, owner_id, name, page, query_string, pinned, created_at"
@@ -102,12 +102,11 @@ const savedViewsInsertCols = "id, owner_id, name, page, query_string, pinned, cr
 const savedViewsInsertColCount = 7
 
 func (s *Store) UpsertSavedView(ctx context.Context, v SavedView) error {
-	if v.ID == "" {
-		v.ID = newSavedViewID()
-	}
-	if v.CreatedAt == 0 {
-		v.CreatedAt = time.Now().UnixNano()
-	}
+	return s.upsertSavedViews(ctx, []SavedView{v})
+}
+
+// upsertSavedViews — satırları TEK blokta yazar (hepsi ya da hiçbiri).
+func (s *Store) upsertSavedViews(ctx context.Context, vs []SavedView) error {
 	// v0.7.36 — Operator-reported: "Save view → expected 8 arguments got 7"
 	// (repro: trace-detail → Logs → Save view). PrepareBatch WITHOUT a column
 	// list binds ALL 8 table columns (id, owner_id, name, page, query_string,
@@ -120,16 +119,24 @@ func (s *Store) UpsertSavedView(ctx context.Context, v SavedView) error {
 	if err != nil {
 		return err
 	}
-	pinned := uint8(0)
-	if v.Pinned {
-		pinned = 1
-	}
-	if err := batch.Append(
-		v.ID, v.OwnerID, v.Name, v.Page, v.QueryString,
-		pinned,
-		time.Unix(0, v.CreatedAt),
-	); err != nil {
-		return err
+	for _, v := range vs {
+		if v.ID == "" {
+			v.ID = newSavedViewID()
+		}
+		if v.CreatedAt == 0 {
+			v.CreatedAt = time.Now().UnixNano()
+		}
+		pinned := uint8(0)
+		if v.Pinned {
+			pinned = 1
+		}
+		if err := batch.Append(
+			v.ID, v.OwnerID, v.Name, v.Page, v.QueryString,
+			pinned,
+			time.Unix(0, v.CreatedAt),
+		); err != nil {
+			return err
+		}
 	}
 	if err := batch.Send(); err != nil {
 		return err

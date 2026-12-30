@@ -263,6 +263,20 @@ func TestDBHealthSeverityRoseNotifies(t *testing.T) {
 	}
 }
 
+// Yaşla yükseltme de yeniden ateşlemedir: işaretsiz giderse bakım penceresine
+// denk gelen yükselme sonradan "bakım sırasında açıldı" diye bildirilir.
+func TestEscalationSweepMarksRefire(t *testing.T) {
+	src, err := os.ReadFile("evaluator.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, ok := strings.Cut(string(src), "func (e *Evaluator) escalateStaleProblems(")
+	body, _, _ = strings.Cut(body, "\n}\n")
+	if !ok || !strings.Contains(body, "SendProblemAlert(notify.WithRefire(context.Background()), p)") {
+		t.Error("escalateStaleProblems yeniden ateşleme işareti taşımıyor")
+	}
+}
+
 func TestDBHealthReasonSentence(t *testing.T) {
 	cfg := chstore.DefaultDBHealth()
 	k := dbHealthKey{System: "oracle", Instance: "db-host-01", DBName: "crm-db"}

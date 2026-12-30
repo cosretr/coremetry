@@ -10,8 +10,9 @@ package notify
 // tekrarlayan ve elle kapatılan pencere ayrıca ele alınmaz.
 //
 // EN ÇOK BİR KEZ: kayıt gönderimden ÖNCE kapatılır; kapatılamazsa gönderim yok,
-// sonraki tik yeniden dener. Kapatma ile gönderim arasında çökme bildirimi
-// kaybettirir (yinelenen mesaj yerine bu seçildi).
+// sonraki tik yeniden dener. Kapatma ile gönderim arasında çökme o bildirimi
+// kaybettirir (yinelenen mesaj yerine bu seçildi). Toplu bırakmada kayıtlar
+// huniden geçerken değil, içinde bulundukları mesajdan hemen önce kapatılır.
 //
 // Kayıt YAZILMAYANLAR: açılış olmayan yeniden ateşleme (WithRefire), çözülme,
 // problems tablosunda satırı olmayan bildirimler (incident, exception grubu).
@@ -20,9 +21,13 @@ package notify
 // YAĞMUR: aynı tikte maintSummaryOver'dan çok Problem bırakılıyorsa her biri
 // yine huniden geçer ama gönderim toplanır (maintCollector); kanal başına
 // eşikten çok kalem varsa tek özet gider (P3 özetinin gönderim yolu, digest.go).
+// Toplama sırasında süreç durur ya da liderlik yiterse hiçbir şey gönderilmez,
+// kayıtlar kalır; huninin yan etkileri yeniden denemeyi yutmasın diye gönderim
+// anına ertelenir (tekrar tabanı, konu) ya da geri alınır (enforce defteri).
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -40,6 +45,7 @@ const (
 	maintNoticeLockKey = "coremetry:lock:notify-maintenance"
 	maintNoticeTick    = 30 * time.Second
 	maintNoticeTimeout = 5 * time.Minute
+	maintSettleTimeout = 10 * time.Second
 	// maintSummaryOver — bir kanala aynı anda bundan ÇOK bildirim düşecekse tek
 	// özet gider.
 	maintSummaryOver = 5
@@ -66,13 +72,23 @@ func WithRefire(ctx context.Context) context.Context {
 	return context.WithValue(ctx, refireKey{}, true)
 }
 
+// IsRefire — bağlam WithRefire işaretini taşıyor mu.
+func IsRefire(ctx context.Context) bool { return ctx.Value(refireKey{}) != nil }
+
 type maintReleaseKey struct{}
 
 // maintRelease — pencere sonrası gönderimin bağlamı; col doluysa sendOne
-// göndermez, toplar.
+// göndermez, toplar. Kalan alanlar yalnız toplu bırakmada dolar.
 type maintRelease struct {
 	heldAt int64
 	col    *maintCollector
+
+	m       chstore.MaintenanceNotice
+	settled bool     // kaydı kapatıldı
+	kept    bool     // kayıt bilerek açık kaldı (yeni pencere, kapatma hatası)
+	queued  bool     // en az bir gönderimi toplandı
+	commit  []func() // gönderimden sonra
+	undo    []func() // gönderilmeden bırakılırsa
 }
 
 func maintReleaseOf(ctx context.Context) *maintRelease {
@@ -109,7 +125,7 @@ type maintBook struct {
 	done map[string]maintDone // problem kimliği → bu süreçte kapatılan kayıt
 
 	put      func(ctx context.Context, m chstore.MaintenanceNotice) error
-	clear    func(ctx context.Context, m chstore.MaintenanceNotice) error
+	clear    func(ctx context.Context, ms []chstore.MaintenanceNotice) error
 	list     func(ctx context.Context) ([]chstore.MaintenanceNotice, error)
 	windows  func(ctx context.Context) ([]chstore.MaintenanceWindow, error)
 	problems func(ctx context.Context, ids []string) ([]chstore.Problem, error)
@@ -123,10 +139,14 @@ type maintDone struct{ heldAt, at int64 }
 
 // holdForMaintenance — SendProblemAlert, pencere yüzünden göndermediğinde.
 func (n *Notifier) holdForMaintenance(ctx context.Context, p chstore.Problem) {
-	if p.Status != "open" || p.ID == "" || ctx.Value(refireKey{}) != nil || chstore.OpenHoldNotifyOnly(p.RuleID, p.Kind) {
+	if p.Status != "open" || p.ID == "" || IsRefire(ctx) || chstore.OpenHoldNotifyOnly(p.RuleID, p.Kind) {
 		return
 	}
-	m := chstore.MaintenanceNotice{ProblemID: p.ID, StartedAt: p.StartedAt, HeldAt: time.Now().UnixNano()}
+	if r := maintReleaseOf(ctx); r != nil && r.col != nil && !r.settled {
+		r.kept = true // bırakılırken yeni pencere başladı: kayıt duruyor
+		return
+	}
+	m := chstore.MaintenanceNotice{ProblemID: p.ID, HeldAt: time.Now().UnixNano()}
 	put := n.maint.put
 	if put == nil {
 		put = n.store.PutMaintenanceNotice
@@ -237,13 +257,11 @@ func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading 
 			if !d.m.Notified(last[d.m.ProblemID]) {
 				return false
 			}
-			dropped = append(dropped, d.m) // pencereden önce ya da yükselmeyle zaten bildirildi
+			dropped = append(dropped, d.m) // atlandıktan sonra başka yoldan (yükselme) bildirildi
 			return true
 		})
 	}
-	for _, m := range dropped {
-		n.settleMaintenance(ctx, m, now)
-	}
+	n.settleMaintenance(ctx, dropped, now)
 	n.releaseMaintenance(ctx, due, now, leading)
 }
 
@@ -309,22 +327,124 @@ func (n *Notifier) maintProblems(ctx context.Context, pending []chstore.Maintena
 	return out, nil
 }
 
-// settleMaintenance — kaydı kapatır; false = kapatılamadı, gönderme.
-func (n *Notifier) settleMaintenance(ctx context.Context, m chstore.MaintenanceNotice, now time.Time) bool {
+// settleMaintenance — kayıtları kapatır; false = kapatılamadı, gönderme.
+func (n *Notifier) settleMaintenance(ctx context.Context, ms []chstore.MaintenanceNotice, now time.Time) bool {
+	if len(ms) == 0 {
+		return true
+	}
 	clr := n.maint.clear
 	if clr == nil {
-		clr = n.store.ClearMaintenanceNotice
+		clr = n.store.ClearMaintenanceNotices
 	}
-	if err := clr(ctx, m); err != nil {
-		log.Printf("[notify] bakım bildirimi: kayıt kapatılamadı %s: %v — sonraki tur yeniden denenecek", m.ProblemID, err)
+	if err := clr(ctx, ms); err != nil {
+		log.Printf("[notify] bakım bildirimi: %d kayıt kapatılamadı (%s …): %v — sonraki tur yeniden denenecek", len(ms), ms[0].ProblemID, err)
 		return false
 	}
 	n.maint.mu.Lock()
+	defer n.maint.mu.Unlock()
 	if n.maint.done == nil {
 		n.maint.done = map[string]maintDone{}
 	}
-	n.maint.done[m.ProblemID] = maintDone{heldAt: m.HeldAt, at: now.UnixNano()}
-	n.maint.mu.Unlock()
+	for _, m := range ms {
+		n.maint.done[m.ProblemID] = maintDone{heldAt: m.HeldAt, at: now.UnixNano()}
+	}
+	return true
+}
+
+// settleReleases — toplu bırakmadaki Problem'lerin henüz kapatılmamış
+// kayıtlarını tek yazımda kapatır. Turun süresi dolsa da yazılır.
+func (n *Notifier) settleReleases(ctx context.Context, rs ...*maintRelease) bool {
+	var open []*maintRelease
+	var ms []chstore.MaintenanceNotice
+	for _, r := range rs {
+		if !r.settled && !slices.Contains(open, r) {
+			open, ms = append(open, r), append(ms, r.m)
+		}
+	}
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), maintSettleTimeout)
+	defer cancel()
+	if !n.settleMaintenance(wctx, ms, time.Now()) {
+		return false
+	}
+	for _, r := range open {
+		r.settled = true
+	}
+	return true
+}
+
+// settleBeforeDigest — P3 özet kuyruğuna yazmadan önce; false = kapatılamadı,
+// kuyruğa yazma (kayıt kalır, sonraki tur yeniden dener).
+func (n *Notifier) settleBeforeDigest(ctx context.Context) bool {
+	r := maintReleaseOf(ctx)
+	if r == nil || r.col == nil {
+		return true
+	}
+	if !n.settleReleases(ctx, r) {
+		r.kept = true
+		return false
+	}
+	return true
+}
+
+// teamMailAwaits — ekip maili AI özetini beklesin mi. Toplanan gönderim beklemez:
+// bekleyen goroutine toplayıcıya, o boşaltıldıktan sonra eklerdi.
+func teamMailAwaits(ctx context.Context, p chstore.Problem) bool {
+	return shouldAwaitAISummary(p) && maintCollectorOf(ctx) == nil
+}
+
+// undoEnforceOnAbort — enforce defterinin eski hâlini gönderilmeme durumu için
+// saklar (n.enf.mu tutulurken, defter yazılmadan önce).
+func (n *Notifier) undoEnforceOnAbort(ctx context.Context, sig string, at int64) {
+	r := maintReleaseOf(ctx)
+	if r == nil || r.col == nil {
+		return
+	}
+	last, had := n.enf.last[sig]
+	sent := n.enf.sent[sig]
+	r.undo = append(r.undo, func() {
+		n.enf.mu.Lock()
+		defer n.enf.mu.Unlock()
+		if n.enf.last[sig].At != at {
+			return // arada başka bildirim gitti
+		}
+		if had {
+			n.enf.last[sig] = last
+		} else {
+			delete(n.enf.last, sig)
+		}
+		if !sent {
+			delete(n.enf.sent, sig)
+		}
+	})
+}
+
+// deferThread — true = konu yazımı bu toplu bırakmanın gönderimine bağlandı
+// (n.threads.mu tutulurken çağrılır).
+func (n *Notifier) deferThread(ctx context.Context, key string, prev, cur *chstore.NotifyThread, persist bool) bool {
+	r := maintReleaseOf(ctx)
+	if r == nil || r.col == nil {
+		return false
+	}
+	r.undo = append(r.undo, func() {
+		n.threads.mu.Lock()
+		defer n.threads.mu.Unlock()
+		switch {
+		case n.threads.m[key] != cur: // arada başka bildirim ilerletti
+		case prev == nil:
+			delete(n.threads.m, key)
+		default:
+			n.threads.m[key] = prev
+		}
+	})
+	if persist {
+		r.commit = append(r.commit, func() {
+			n.threads.mu.Lock()
+			defer n.threads.mu.Unlock()
+			if t := n.threads.m[key]; t != nil {
+				n.persistThread(ctx, *t)
+			}
+		})
+	}
 	return true
 }
 
@@ -332,30 +452,47 @@ func (n *Notifier) releaseMaintenance(ctx context.Context, due []maintDue, now t
 	if len(due) == 0 {
 		return
 	}
-	var col *maintCollector
-	if len(due) > maintSummaryOver {
-		col = &maintCollector{}
-	}
 	send := n.maint.send
 	if send == nil {
 		send = n.SendProblemAlert
 	}
-	sent := 0
+	// Süreç kapanıyor ya da liderlik yitti. Turun süresinin dolması bu değildir:
+	// o durumda toplananlar gönderilir, yoksa büyük bir küme hiç bitmezdi.
+	stopped := func() bool { return errors.Is(ctx.Err(), context.Canceled) || !leading() }
+	var col *maintCollector
+	if len(due) > maintSummaryOver {
+		col = &maintCollector{}
+	}
+	var rels []*maintRelease
 	for _, d := range due {
-		if ctx.Err() != nil || !leading() {
+		if ctx.Err() != nil || stopped() {
 			break // kalanların kaydı duruyor
 		}
-		if !n.settleMaintenance(ctx, d.m, now) {
+		if col == nil && !n.settleMaintenance(ctx, []chstore.MaintenanceNotice{d.m}, now) {
 			continue
 		}
-		// Kaydı kapatılan bildirim turun süresi dolsa da yarıda kesilmez.
-		send(context.WithValue(context.WithoutCancel(ctx), maintReleaseKey{}, &maintRelease{heldAt: d.m.HeldAt, col: col}), d.p)
-		sent++
+		r := &maintRelease{heldAt: d.m.HeldAt, col: col, m: d.m, settled: col == nil}
+		rels = append(rels, r)
+		// Başlayan bildirim turun süresi dolsa da yarıda kesilmez.
+		send(context.WithValue(context.WithoutCancel(ctx), maintReleaseKey{}, r), d.p)
+		if !r.queued && !r.kept {
+			n.settleReleases(ctx, r) // hunide tutuldu / kimseye gitmiyor: gönderilecek bir şey yok
+		}
 	}
 	if col != nil {
-		n.flushMaintenance(col, now)
+		n.flushMaintenance(ctx, col, now, stopped)
 	}
-	log.Printf("[notify] bakım bildirimi: pencere bitti, hâlâ açık %d Problem huniye verildi", sent)
+	released := 0
+	for _, r := range rels {
+		if r.settled {
+			released++
+			continue
+		}
+		for _, f := range slices.Backward(r.undo) {
+			f()
+		}
+	}
+	log.Printf("[notify] bakım bildirimi: pencere bitti, hâlâ açık %d Problem'den %d tanesi sonuçlandı", len(due), released)
 }
 
 // maintItem — hunideki bütün kapılardan geçmiş tek gönderim.
@@ -379,6 +516,7 @@ type maintCollector struct {
 func (c *maintCollector) add(ctx context.Context, ch chstore.NotificationChannel, p chstore.Problem, relKind, relID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	maintReleaseOf(ctx).queued = true
 	it := maintItem{ctx: ctx, p: p, relKind: relKind, relID: relID}
 	for _, g := range c.groups {
 		if g.ch.ID == ch.ID && g.ch.Type == ch.Type && g.ch.Name == ch.Name && string(g.ch.Config) == string(ch.Config) {
@@ -390,27 +528,75 @@ func (c *maintCollector) add(ctx context.Context, ch chstore.NotificationChannel
 }
 
 // flushMaintenance — toplananları gönderir: eşiğe kadar tek tek, üstünde özet.
-func (n *Notifier) flushMaintenance(col *maintCollector, now time.Time) {
+// Her mesajdan hemen önce o mesajdaki kayıtlar kapatılır; çökmede en çok
+// gönderilmekte olan mesaj ile aynı Problem'lerin sıradaki kanalları kaybolur.
+func (n *Notifier) flushMaintenance(ctx context.Context, col *maintCollector, now time.Time, stopped func() bool) {
 	for _, g := range col.groups {
-		if len(g.items) <= maintSummaryOver {
-			for _, it := range g.items {
-				ctx := context.WithValue(it.ctx, maintReleaseKey{}, &maintRelease{heldAt: maintReleaseOf(it.ctx).heldAt})
-				if err := n.sendOne(ctx, g.ch, it.p, it.relKind, it.relID); err != nil {
-					log.Printf("[notify] %s (%s): %v", g.ch.Name, g.ch.Type, err)
-				}
-				n.queueInvestigationFollowUp(ctx, it.p)
-			}
+		size := 1
+		if len(g.items) > maintSummaryOver {
+			size = len(g.items)
+		}
+		for part := range slices.Chunk(g.items, size) {
+			n.flushMaintItems(g.ch, n.claimMaintItems(ctx, g.ch, part, stopped), now)
+		}
+	}
+}
+
+// claimMaintItems — gönderilecek kalemler: kaydı kapatılabilenlerden kanalın
+// tekrar tabanını geçenler. Durduruluyorsa yeni kayıt kapatılmaz, yalnız kaydı
+// önceki kanalda kapatılmış Problem'ler tamamlanır.
+func (n *Notifier) claimMaintItems(ctx context.Context, ch chstore.NotificationChannel, items []maintItem, stopped func() bool) []maintItem {
+	rs := make([]*maintRelease, len(items))
+	for i, it := range items {
+		rs[i] = maintReleaseOf(it.ctx)
+	}
+	if !stopped() {
+		n.settleReleases(ctx, rs...)
+	}
+	var out []maintItem
+	for i, it := range items {
+		if !rs[i].settled {
 			continue
 		}
-		err := n.sendMaintSummary(g, now)
+		if ch.ID != "" { // ekip mailinin kendi kapısı var (HasNotification)
+			if ok, _ := n.allowChannelSend(it.p.ID, ch.ID, it.p.Status, it.p.Severity, it.p.StartedAt); !ok {
+				continue
+			}
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+func (n *Notifier) flushMaintItems(ch chstore.NotificationChannel, items []maintItem, now time.Time) {
+	if len(items) == 0 {
+		return
+	}
+	if len(items) <= maintSummaryOver {
+		for _, it := range items {
+			sctx := context.WithValue(it.ctx, maintReleaseKey{}, &maintRelease{heldAt: maintReleaseOf(it.ctx).heldAt})
+			if err := n.sendOne(sctx, ch, it.p, it.relKind, it.relID); err != nil {
+				log.Printf("[notify] %s (%s): %v", ch.Name, ch.Type, err)
+			}
+			n.queueInvestigationFollowUp(sctx, it.p)
+		}
+	} else {
+		err := n.sendMaintSummary(&maintGroup{ch: ch, items: items}, now)
 		if err != nil {
-			log.Printf("[notify] bakım özeti %s (%s): %v", g.ch.Name, g.ch.Type, err)
+			log.Printf("[notify] bakım özeti %s (%s): %v", ch.Name, ch.Type, err)
 		}
 		// Her Problem için ayrı kayıt: ekip maili tekilleştirmesi, ÇÖZÜLDÜ
 		// kararı ve Problem'in bildirim geçmişi bu satırları okur.
-		for _, it := range g.items {
-			n.recordNotification(it.ctx, g.ch, it.p, it.relKind, it.relID, err)
+		for _, it := range items {
+			n.recordNotification(it.ctx, ch, it.p, it.relKind, it.relID, err)
 		}
+	}
+	for _, it := range items {
+		r := maintReleaseOf(it.ctx)
+		for _, f := range r.commit {
+			f()
+		}
+		r.commit = nil
 	}
 }
 

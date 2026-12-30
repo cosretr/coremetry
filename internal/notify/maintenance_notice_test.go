@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -27,6 +28,7 @@ type maintRig struct {
 	wins     []chstore.MaintenanceWindow
 	winErr   error
 	clearErr error
+	clears   [][2]int // her kapatma yazımı: kayıt sayısı, o ana dek giden mesaj
 	last     map[string]int64
 	funnel   []string // huniye giren Problem'ler
 	log      []chstore.NotificationLog
@@ -55,11 +57,16 @@ func newMaintRig(t *testing.T, types ...string) *maintRig {
 
 func (r *maintRig) attach(n *Notifier) *Notifier {
 	n.maint.put = func(_ context.Context, m chstore.MaintenanceNotice) error { r.notices[m.ProblemID] = m; return nil }
-	n.maint.clear = func(_ context.Context, m chstore.MaintenanceNotice) error {
+	n.maint.clear = func(_ context.Context, ms []chstore.MaintenanceNotice) error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
 		if r.clearErr != nil {
 			return r.clearErr
 		}
-		delete(r.notices, m.ProblemID)
+		r.clears = append(r.clears, [2]int{len(ms), len(r.bodies)})
+		for _, m := range ms {
+			delete(r.notices, m.ProblemID)
+		}
 		return nil
 	}
 	n.maint.list = func(context.Context) ([]chstore.MaintenanceNotice, error) {
@@ -81,6 +88,9 @@ func (r *maintRig) attach(n *Notifier) *Notifier {
 	}
 	n.maint.sends = func(context.Context, []chstore.MaintenanceNotice) (map[string]int64, error) { return r.last, nil }
 	n.logSink = func(_ context.Context, e chstore.NotificationLog) error { r.log = append(r.log, e); return nil }
+	n.shadow.traffic = func(context.Context, chstore.Problem, time.Time) *chstore.StdTraffic { return nil }
+	n.shadow.verdict = func(context.Context) ([]chstore.ProblemVerdict, error) { return nil, nil }
+	n.shadow.sens = func() chstore.AnomalySensitivityConfig { return chstore.AnomalySensitivityConfig{} }
 	n.hold.sink = func(context.Context, chstore.NotificationLog) error { return nil }
 	n.hold.thread = func(context.Context, string) (*chstore.NotifyThread, error) { return nil, nil }
 	n.maint.send = func(ctx context.Context, p chstore.Problem) { // huninin store istemeyen adımları, aynı sırayla
@@ -93,13 +103,16 @@ func (r *maintRig) attach(n *Notifier) *Notifier {
 		if !n.openHoldGate(ctx, p) {
 			return
 		}
-		ctx = withAlertView(ctx, &alertView{Life: LifeOpened, Std: chstore.StandardizeProblem(p, chstore.StdFacts{Now: time.Now()}),
-			Now: time.Now(), Maint: maintReleaseOf(ctx) != nil})
-		if chstore.CurrentNotifyPolicy().Template == chstore.NotifyTemplateLegacy {
-			ctx = withAlertView(ctx, nil)
+		if ok, _ := n.enforceGate(ctx, p); !ok {
+			return
 		}
+		ctx = n.prepareAlertView(ctx, p)
 		for _, c := range r.channels {
-			if ok, _ := n.allowChannelSend(p.ID, c.ID, p.Status, p.Severity, p.StartedAt); ok {
+			ok := maintCollectorOf(ctx) != nil
+			if !ok {
+				ok, _ = n.allowChannelSend(p.ID, c.ID, p.Status, p.Severity, p.StartedAt)
+			}
+			if ok {
 				_ = n.sendOne(ctx, c, p, problemRelatedKind(p), p.ID)
 			}
 		}
@@ -351,7 +364,7 @@ func TestMaintenanceNoticeThresholdPerChannel(t *testing.T) {
 	if len(r.bodies) != 0 || len(r.log) != 0 {
 		t.Fatal("toplanırken gönderildi")
 	}
-	n.flushMaintenance(col, time.Now())
+	n.flushMaintenance(context.Background(), col, time.Now(), func() bool { return false })
 	if len(r.bodies) != 1+2 {
 		t.Fatalf("mesaj sayısı: %d", len(r.bodies))
 	}
@@ -386,5 +399,183 @@ func TestMaintenanceNoteByTemplate(t *testing.T) {
 		if got := maintDescription(c.ctx, c.ch, "d"); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// Kimliği sabit Problem (ölümcül exception, küme): StartedAt günler önce,
+// önceki açılışın gönderimi var. Pencerede yeniden açılış yine bildirilir.
+func TestMaintenanceNoticeFixedIDReopened(t *testing.T) {
+	r := newMaintRig(t, "slack")
+	n := r.attach(New(nil))
+	r.wins = []chstore.MaintenanceWindow{r.window(-time.Hour, time.Hour)}
+	r.open(n, context.Background(), holdProblem("fatal-exc:UnknownHost:svc-a", 7*24*time.Hour))
+	r.last["fatal-exc:UnknownHost:svc-a"] = time.Now().Add(-3 * 24 * time.Hour).UnixNano()
+	r.wins = nil
+	r.tick(n, time.Second)
+	if len(r.bodies) != 1 {
+		t.Fatalf("yeniden açılış bildirilmedi: gövde %d, kalan kayıt %d", len(r.bodies), len(r.notices))
+	}
+}
+
+// batch — eşiğin üstünde, ayrı servislerde bekleyen Problem'ler.
+func (r *maintRig) batch(count int) {
+	for i := range count {
+		p := holdProblem(fmt.Sprintf("p-%02d", i), time.Second)
+		p.Service, p.Severity, p.Value = fmt.Sprintf("svc-%02d", i), "critical", 100
+		r.rows[p.ID] = p
+		r.notices[p.ID] = chstore.MaintenanceNotice{ProblemID: p.ID, HeldAt: 1}
+	}
+}
+
+// Toplu bırakma: huni sırasında kayıt kapatılmaz; kapatma ilk mesajdan hemen
+// önce tek yazımdır. Tur sonuçsuz kalırsa (kapanış, liderlik, yazım hatası)
+// sonraki tur HEPSİNİ gönderir: tekrar tabanı, enforce defteri ve konu yutmaz.
+func TestMaintenanceNoticeBatchAbortKeepsAll(t *testing.T) {
+	const count = 2 * maintSummaryOver
+	for name, abort := range map[string]func(r *maintRig, n *Notifier){
+		"kapanış": func(_ *maintRig, n *Notifier) {
+			ctx, cancel := context.WithCancel(context.Background())
+			send, left := n.maint.send, count
+			n.maint.send = func(sctx context.Context, p chstore.Problem) {
+				send(sctx, p)
+				if left--; left == 0 {
+					cancel()
+				}
+			}
+			n.maintNoticeRound(ctx, time.Now(), leads)
+			n.maint.send = send
+		},
+		"liderlik": func(r *maintRig, n *Notifier) {
+			n.maintNoticeRound(context.Background(), time.Now(), func() bool { return len(r.funnel) < count })
+		},
+		"yazım hatası": func(r *maintRig, n *Notifier) {
+			r.clearErr = errors.New("ch")
+			r.tick(n, 0)
+			r.clearErr = nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newMaintRig(t, "slack")
+			n := r.attach(New(nil))
+			pol := chstore.DefaultNotifyPolicy()
+			pol.Mode, pol.P3 = chstore.NotifyModeEnforce, chstore.NotifyP3Immediate // özet kuyruğu değil, gönderim + enforce defteri
+			chstore.SetNotifyPolicy(pol)
+			r.batch(count)
+			abort(r, n)
+			if len(r.funnel) != count || len(r.bodies) != 0 || len(r.notices) != count || len(n.threads.m) != 0 {
+				t.Fatalf("huni %d, mesaj %d, kalan kayıt %d, konu %d", len(r.funnel), len(r.bodies), len(r.notices), len(n.threads.m))
+			}
+			if len(n.enf.last)+len(n.enf.sent) != 0 {
+				t.Fatalf("enforce defteri geri alınmadı: %v %v", n.enf.last, n.enf.sent)
+			}
+			r.tick(n, 0)
+			if len(r.bodies) != 1 || !strings.Contains(r.bodies[0], maintSummaryTitle(count)) || len(r.notices) != 0 {
+				t.Fatalf("yeniden deneme: %d mesaj, kalan kayıt %d: %v", len(r.bodies), len(r.notices), r.bodies)
+			}
+			if len(n.enf.last) != count {
+				t.Fatalf("enforce defteri: %d", len(n.enf.last))
+			}
+			if len(r.clears) != 1 || r.clears[0] != [2]int{count, 0} {
+				t.Fatalf("kapatma gönderimden önce ve tek yazım olmalı: %v", r.clears)
+			}
+		})
+	}
+}
+
+// İlk kanaldan sonra kapanış: kaydı kapatılmış Problem'lerin kalan kanalları
+// tamamlanır (kayıtları artık yok, yeni lider gönderemez).
+func TestMaintenanceNoticeStopFinishesSettled(t *testing.T) {
+	r := newMaintRig(t, "slack", "mattermost")
+	n := r.attach(New(nil))
+	r.batch(maintSummaryOver + 1)
+	n.maintNoticeRound(context.Background(), time.Now(), func() bool { return len(r.clears) == 0 })
+	if len(r.bodies) != 2 || len(r.notices) != 0 {
+		t.Fatalf("mesaj %d, kalan kayıt %d", len(r.bodies), len(r.notices))
+	}
+}
+
+// Turun süresi dolarsa toplananlar gider, kalanlar sonraki tura kalır.
+func TestMaintenanceNoticeTimeoutSendsCollected(t *testing.T) {
+	r := newMaintRig(t, "slack")
+	n := r.attach(New(nil))
+	r.batch(2 * maintSummaryOver)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	send := n.maint.send
+	n.maint.send = func(sctx context.Context, p chstore.Problem) {
+		send(sctx, p)
+		if len(r.funnel) == maintSummaryOver+1 {
+			<-ctx.Done()
+		}
+	}
+	n.maintNoticeRound(ctx, time.Now(), leads)
+	if len(r.funnel) != maintSummaryOver+1 || len(r.bodies) != 1 || len(r.notices) != maintSummaryOver-1 {
+		t.Fatalf("huni %d, mesaj %d, kalan %d", len(r.funnel), len(r.bodies), len(r.notices))
+	}
+}
+
+// Toplu bırakılırken başlayan yeni pencere: kayıt kapatılmaz.
+func TestMaintenanceNoticeBatchReheld(t *testing.T) {
+	r := newMaintRig(t, "slack")
+	n := r.attach(New(nil))
+	r.batch(maintSummaryOver + 1)
+	r.wins = []chstore.MaintenanceWindow{r.window(-time.Second, time.Hour)}
+	n.maintNoticeRound(context.Background(), time.Now().Add(-time.Minute), leads)
+	if len(r.bodies) != 0 || len(r.notices) != maintSummaryOver+1 {
+		t.Fatalf("mesaj %d, kalan %d", len(r.bodies), len(r.notices))
+	}
+}
+
+// P3 özet kuyruğu da gönderimdir: kayıt kuyruktan önce kapanır, kapatılamazsa
+// kuyruğa yazılmaz.
+func TestMaintenanceNoticeBatchDigest(t *testing.T) {
+	r := newMaintRig(t, "slack")
+	n := r.attach(New(nil))
+	withPolicyMode(t, chstore.NotifyModeEnforce)
+	r.batch(maintSummaryOver + 1)
+	for id, p := range r.rows {
+		p.Severity, p.Value = "info", 1.01
+		r.rows[id] = p
+	}
+	queued := 0
+	n.enf.enqueue = func(_ context.Context, it chstore.DigestItem) error {
+		if _, open := r.notices[it.ProblemID]; open {
+			t.Error("kayıt kapanmadan kuyruğa yazıldı")
+		}
+		queued++
+		return nil
+	}
+	r.clearErr = errors.New("ch")
+	r.tick(n, 0)
+	if queued != 0 || len(r.notices) != maintSummaryOver+1 {
+		t.Fatalf("kapatılamadı: kuyruk %d, kalan %d", queued, len(r.notices))
+	}
+	r.clearErr = nil
+	r.tick(n, 0)
+	if queued != maintSummaryOver+1 || len(r.notices) != 0 || len(r.bodies) != 0 {
+		t.Fatalf("kuyruk %d, kalan %d, mesaj %d", queued, len(r.notices), len(r.bodies))
+	}
+}
+
+// Ekip maili toplanırken AI özetini beklemez: bekleyen goroutine toplayıcıya o
+// boşaltıldıktan sonra eklerdi.
+func TestMaintenanceNoticeTeamMailDoesNotAwait(t *testing.T) {
+	p := holdProblem("p-1", time.Second)
+	p.Severity = "critical"
+	with := func(col *maintCollector) context.Context {
+		return context.WithValue(context.Background(), maintReleaseKey{}, &maintRelease{col: col})
+	}
+	if !teamMailAwaits(context.Background(), p) || !teamMailAwaits(with(nil), p) || teamMailAwaits(with(&maintCollector{}), p) {
+		t.Error("yalnız toplanan gönderim beklememeli")
+	}
+	src, err := os.ReadFile("notify.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(funcBody(t, string(src), "func (n *Notifier) sendTeamMail("), "if !teamMailAwaits(ctx, p) {") {
+		t.Error("sendTeamMail beklemeyi teamMailAwaits ile sormuyor")
+	}
+	if !strings.Contains(funcBody(t, string(src), "func (n *Notifier) SendProblemAlert("), "if maintCollectorOf(ctx) == nil {\n\t\t\tok, n2 = n.allowChannelSend(") {
+		t.Error("kanal döngüsü toplanan gönderimde tekrar damgası vuruyor: yarım kalan tur yeniden denemeyi yutar")
 	}
 }

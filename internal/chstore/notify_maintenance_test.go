@@ -41,21 +41,19 @@ func TestMaintenanceNoticeVerdict(t *testing.T) {
 	}
 }
 
+// Atlanmadan ÖNCEKİ gönderim sayılmaz: aynı kimliğin önceki açılışına ait
+// olabilir (ölümcül exception, küme Problem'i).
 func TestMaintenanceNoticeNotified(t *testing.T) {
-	m := MaintenanceNotice{ProblemID: "p", StartedAt: 100, HeldAt: 200}
-	for last, want := range map[int64]bool{0: false, 99: false, 100: true, 150: true, 250: true} {
+	m := MaintenanceNotice{ProblemID: "p", HeldAt: 200}
+	for last, want := range map[int64]bool{0: false, 100: false, 199: false, 200: true, 250: true} {
 		if m.Notified(last) != want {
 			t.Errorf("son gönderim %d: want %v", last, want)
 		}
 	}
-	// Başlangıcı bilinmeyen ya da ileride olan: atlanma anı ölçüdür.
-	if (MaintenanceNotice{HeldAt: 200}).Notified(150) || (MaintenanceNotice{StartedAt: 300, HeldAt: 200}).Notified(150) {
-		t.Error("atlanmadan önceki gönderim sayıldı")
-	}
 }
 
 func TestMaintenanceNoticeRowAndSQL(t *testing.T) {
-	m := MaintenanceNotice{ProblemID: "r:svc-a", StartedAt: 1, HeldAt: 2}
+	m := MaintenanceNotice{ProblemID: "r:svc-a", HeldAt: 2}
 	v, err := maintenanceNoticeRow(m, "pending")
 	if err != nil {
 		t.Fatal(err)

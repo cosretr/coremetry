@@ -682,7 +682,14 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 		// kapanıp geçen gönderim önceki turda yutulmuş tekrarları
 		// taşıyorsa bir kez. Her bastırmayı loglamak, tam da
 		// söndürdüğümüz seli log tarafında yeniden kurardı.
-		ok, n2 := n.allowChannelSend(p.ID, c.ID, p.Status, p.Severity, p.StartedAt)
+		//
+		// Bakım sonrası toplu bırakmada damga burada vurulmaz: gönderilemeyen
+		// turun damgası paylaşımlı önbellekte kalır, yeniden denemeyi 1 sa
+		// yutardı. Kapı gönderimden hemen önce (claimMaintItems).
+		ok, n2 := true, 0
+		if maintCollectorOf(ctx) == nil {
+			ok, n2 = n.allowChannelSend(p.ID, c.ID, p.Status, p.Severity, p.StartedAt)
+		}
 		if !ok {
 			facts.Suppressed++
 			if n2 == 1 {
@@ -1049,7 +1056,7 @@ func (n *Notifier) sendTeamMail(ctx context.Context, p chstore.Problem, md *chst
 			log.Printf("[notify] team-routing (%s → %d rcpt): %v", p.Service, len(to), err)
 		}
 	}
-	if !shouldAwaitAISummary(p) || maintCollectorOf(ctx) != nil { // toplanan gönderim beklemez
+	if !teamMailAwaits(ctx, p) {
 		// Talep gönderim BİTENE kadar tutulur (defer bırakır): sendOne
 		// dönerken notification_log satırı yazılmış olur, yani bundan
 		// sonra gelen çağrı kalıcı kapıya takılır.

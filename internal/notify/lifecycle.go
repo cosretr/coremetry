@@ -176,12 +176,22 @@ func (n *Notifier) advanceThread(ctx context.Context, p chstore.Problem, topic s
 	life, next, persist := nextLifecycle(prev, key, topic, p, now)
 	cp := next
 	n.threads.m[key] = &cp
-	if persist && n.store != nil {
-		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		if err := n.store.PutNotifyThread(wctx, next); err != nil {
-			log.Printf("[notify] konu yazılamadı %s: %v", key, err)
-		}
-		cancel()
+	if n.deferThread(ctx, key, prev, &cp, persist) { // bakım sonrası toplu bırakma: gönderimden sonra yazılır
+		return life, next
+	}
+	if persist {
+		n.persistThread(ctx, next)
 	}
 	return life, next
+}
+
+func (n *Notifier) persistThread(ctx context.Context, t chstore.NotifyThread) {
+	if n.store == nil {
+		return
+	}
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := n.store.PutNotifyThread(wctx, t); err != nil {
+		log.Printf("[notify] konu yazılamadı %s: %v", t.Signature, err)
+	}
 }

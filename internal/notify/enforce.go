@@ -38,6 +38,8 @@ type enforceBook struct {
 	last map[string]chstore.NotifyRecord // imza → son GERÇEK gönderim (D3 tekrar penceresi)
 	sent map[string]bool                 // imza → açılışı gönderildi (çözülme kapısı; legacy şablonda konu yok)
 	held map[string]string               // v0.10.2341 (S4): Problem → tutulduğu görünüm önceliği (merge_hold.go)
+
+	enqueue func(ctx context.Context, it chstore.DigestItem) error // test kancası (nil = store)
 }
 
 // enforceGate — true = fan-out devam. hold = tutma kodu (log / test).
@@ -88,17 +90,26 @@ func (n *Notifier) enforceGate(ctx context.Context, p chstore.Problem) (bool, st
 		if n.enf.last == nil {
 			n.enf.last, n.enf.sent = map[string]chstore.NotifyRecord{}, map[string]bool{}
 		}
+		n.undoEnforceOnAbort(ctx, sig, now.UnixNano())
 		n.enf.last[sig] = chstore.NotifyRecord{At: now.UnixNano(), Priority: prio, Magnitude: dec.Magnitude}
 		n.enf.sent[sig] = true
 		n.enf.mu.Unlock()
 		return true, ""
 	}
 	if dec.Digest {
-		if n.store == nil {
-			return true, ""
+		enqueue := n.enf.enqueue
+		if enqueue == nil {
+			if n.store == nil {
+				return true, ""
+			}
+			enqueue = n.store.EnqueueDigest
+		}
+		// Bakım sonrası toplu bırakma: kuyruk yazımı da bir gönderimdir, kayıt önce kapanır.
+		if !n.settleBeforeDigest(ctx) {
+			return false, chstore.NotifyHoldP3Digest
 		}
 		item := digestItemOf(p, std, prio, sig, now)
-		if err := n.store.EnqueueDigest(context.WithoutCancel(rctx), item); err != nil {
+		if err := enqueue(context.WithoutCancel(rctx), item); err != nil {
 			log.Printf("[notify] P3 özet kuyruğu yazılamadı %s: %v — anında gönderiliyor", sig, err)
 			return true, ""
 		}

@@ -257,6 +257,24 @@ func runCHSubcommand(args []string) {
 	}
 }
 
+// maintNoticeDrainBudget — kapanışta bakım sonrası bildirim döngüsü için süre;
+// SIGTERM'den sayılır, öteki kapanış adımlarıyla aynı anda işler.
+const maintNoticeDrainBudget = 20 * time.Second
+
+// waitMaintNotices — döngü bitene ya da süre dolana kadar bekler; done nil =
+// bu rolde döngü yok. false = süre doldu.
+func waitMaintNotices(done <-chan struct{}, budget <-chan time.Time) bool {
+	if done == nil {
+		return true
+	}
+	select {
+	case <-done:
+		return true
+	case <-budget:
+		return false
+	}
+}
+
 func main() {
 	jfrconv.RunChildIfRequested() // çocuk süreçse JFR çevirir ve çıkar
 
@@ -1700,6 +1718,7 @@ func main() {
 	// other worker so multi-pod runs don't duplicate-call the LLM.
 	// Configured()=false (no API key) silently noops the worker.
 	// v0.5.488 — worker-only.
+	var maintDone chan struct{} // bakım bildirimi döngüsü bitti (yalnız worker)
 	if mode.worker {
 		go anomaly.NewProblemExplainer(store, copilotSvc, lockImpl).Start(chstore.WithQueryTag(ctx, "worker:problem-explainer"))
 		// v0.9.415 (operatör istegi) — P1 exception gruplarına proaktif
@@ -1739,7 +1758,11 @@ func main() {
 		go notifier.RunOpenHoldLoop(chstore.WithQueryTag(ctx, "worker:notify-open-hold"), lockImpl)
 		// Bakım penceresinde açılıp pencere bitince hâlâ açık olan Problem'in
 		// geciken bildirimi (notify/maintenance_notice.go). Lider kilitli.
-		go notifier.RunMaintenanceNoticeLoop(chstore.WithQueryTag(ctx, "worker:notify-maintenance"), lockImpl)
+		maintDone = make(chan struct{})
+		go func() {
+			defer close(maintDone)
+			notifier.RunMaintenanceNoticeLoop(chstore.WithQueryTag(ctx, "worker:notify-maintenance"), lockImpl)
+		}()
 		// v0.10.2578 — ÇÖZÜLDÜ (notify/resolved_notify.go): açılışı gitmiş,
 		// P3 olmayan Problem'in kapanışı. Lider kilitli; resolvedNotify=shadow
 		// (varsayılan) hiçbir şey göndermez, yalnız karar işareti yazar.
@@ -2096,6 +2119,7 @@ func main() {
 		cancel()
 	}
 	log.Println("Shutting down gracefully...")
+	maintBudget := time.After(maintNoticeDrainBudget) // süre SIGTERM'den sayılır
 	// v0.8.336 (HA audit H1) — ordered teardown. Sequence matters:
 	//   1. Stop ACCEPTING: gRPC GracefulStop (GOAWAY to collectors,
 	//      in-flight Exports finish, bounded 10s) + HTTP Shutdown. Before
@@ -2126,6 +2150,11 @@ func main() {
 		spanLinkConsumer.Stop()
 		vmForward.Stop() // v0.10.293
 		serverLogConsumer.Stop()
+	}
+	// Bakım sonrası bildirim: kaydı kapatılmış, gönderilmekte olan mesaj
+	// tamamlansın; gerisinin kaydı durur, yeni lider gönderir.
+	if !waitMaintNotices(maintDone, maintBudget) {
+		log.Println("[notify] bakım bildirimi kapanış süresinde bitmedi")
 	}
 	// v0.10.1282 — drain'in düzenli kapanışı (uçuştaki işe ≤20 s, bitmeyen iş
 	// queued'a döner) store.Close'tan (defer) ÖNCE bitmeli.

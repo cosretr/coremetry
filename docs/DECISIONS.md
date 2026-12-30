@@ -19577,6 +19577,8 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Pencere yüzünden atlanan AÇILIŞ kaydedilir (`saved_views` page `notify-maintenance`); lider döngüsü 30 sn'de bir bakar, Problem'i susturan
   pencere kalmadıysa ve Problem açıksa bildirimi olağan huniden bir kez gönderir (`notify/maintenance_notice.go`). Şema değişmedi.
 - En çok bir kez: kayıt gönderimden önce kapatılır. Arada çökme bildirimi kaybettirir; yinelenen mesaj yerine bu seçildi.
+  Toplu bırakmada kayıtlar mesajdan hemen önce tek yazımda kapatılır; düzenli kapanış süren mesajı 20 sn'ye kadar bekler.
+- "Zaten bildirildi" ölçüsü atlanma anından sonraki gönderimdir; StartedAt'e bakılmaz (kimliği sabit Problem'de önceki açılışa aittir).
 - Pencere listesi, Problem ya da gönderim geçmişi okunamazsa gönderilmez, kayıt kalır. Bu sürümden önce atlananlar bildirilmez.
 - Bir kanala aynı anda 5'ten çok bildirim düşecekse tek özet gider (`maintSummaryOver`); süzgeçler ve tekilleştirme yine Problem başınadır.
 - Kapsam dışı, davranışı aynı: pencerede açılan incident ve exception grubu bildirimleri, pencereye denk gelen şiddet yükselmesi ve çözülme.

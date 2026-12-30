@@ -39,21 +39,16 @@ const (
 // MaintenanceNotice — açılış bildirimi pencere yüzünden atlanan bir Problem.
 type MaintenanceNotice struct {
 	ProblemID string `json:"problemId"`
-	StartedAt int64  `json:"startedAt"`
 	HeldAt    int64  `json:"heldAt"` // atlanma anı (unix ns)
 }
 
-// since — bu andan sonraki başarılı gönderim "zaten bildirildi" demektir.
-func (m MaintenanceNotice) since() int64 {
-	if m.StartedAt > 0 && m.StartedAt < m.HeldAt {
-		return m.StartedAt
-	}
-	return m.HeldAt
-}
-
-// Notified — SAF: lastSend (0 = yok) bu açılışı zaten bildirmiş mi.
+// Notified — SAF: lastSend (0 = yok) bu açılışı zaten bildirmiş mi. Ölçü yalnız
+// atlanma anıdır, StartedAt DEĞİL: kimliği sabit Problem'lerde (ölümcül
+// exception, küme) StartedAt önceki açılışlardan eski olabilir ve onların
+// gönderimi bu açılışı bildirilmiş gösterirdi. Pencereden önce bildirilmiş
+// Problem'in penceredeki yükselmesi zaten kayıt yazmaz (notify.WithRefire).
 func (m MaintenanceNotice) Notified(lastSend int64) bool {
-	return lastSend > 0 && lastSend >= m.since()
+	return lastSend > 0 && lastSend >= m.HeldAt
 }
 
 func maintenanceNoticeFromRow(id, owner, name, page, query string) (MaintenanceNotice, bool) {
@@ -83,14 +78,22 @@ func (s *Store) PutMaintenanceNotice(ctx context.Context, m MaintenanceNotice) e
 	return s.UpsertSavedView(ctx, v)
 }
 
-// ClearMaintenanceNotice — kaydı kapatır. DeleteSavedView kullanılmaz: o,
-// satırı göremezse sessizce "silindi" der; gönderim bu yazıma bağlıdır.
-func (s *Store) ClearMaintenanceNotice(ctx context.Context, m MaintenanceNotice) error {
-	v, err := maintenanceNoticeRow(m, "")
-	if err != nil {
-		return err
+// ClearMaintenanceNotices — kayıtları tek yazımda kapatır (hepsi ya da hiçbiri).
+// DeleteSavedView kullanılmaz: o, satırı göremezse sessizce "silindi" der;
+// gönderim bu yazıma bağlıdır.
+func (s *Store) ClearMaintenanceNotices(ctx context.Context, ms []MaintenanceNotice) error {
+	if len(ms) == 0 {
+		return nil
 	}
-	return s.UpsertSavedView(ctx, v)
+	vs := make([]SavedView, len(ms))
+	for i, m := range ms {
+		v, err := maintenanceNoticeRow(m, "")
+		if err != nil {
+			return err
+		}
+		vs[i] = v
+	}
+	return s.upsertSavedViews(ctx, vs)
 }
 
 const maintenanceNoticeListSQL = `
@@ -146,10 +149,10 @@ func (s *Store) LastProblemSends(ctx context.Context, ms []MaintenanceNotice) (m
 		return out, nil
 	}
 	ids := make([]string, len(ms))
-	since := ms[0].since()
+	since := ms[0].HeldAt
 	for i, m := range ms {
 		ids[i] = m.ProblemID
-		since = min(since, m.since())
+		since = min(since, m.HeldAt)
 	}
 	since = max(since, time.Now().Add(-maintenanceNoticeLogMax).UnixNano())
 	q, args := lastProblemSendsSQL(ids, time.Unix(0, since))
