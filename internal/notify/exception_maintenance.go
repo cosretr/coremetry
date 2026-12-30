@@ -9,12 +9,14 @@ package notify
 // açılışı tanır, kayıt açılışın zaten tanındığını söyler. Kaynak özeti üye üye
 // kaydedilir (withMaintMembers); çoksa bakım özeti tek mesaj yapar.
 //
-// Oracle P1'i susunca soğuma defteri (e.sent) olağan yolu exOracleP1Cooldown
-// boyunca kapatır. Grup P2'ye indiyse güncel önceliğiyle gider; durduysa kayıt
-// soğuma dolana dek bekler, yoksa yeniden P1 olan grup kimseye bildirilmezdi.
+// P1 susunca defter (e.sent) olağan yolu bir süre kapatır (heldP1Wait). Grup o
+// arada P2'ye indiyse P2 kendi kimliğiyle gider (lowerHeldP1); P1 kaydı, grup
+// P2 olsun durmuş olsun, süre dolana dek bekler. Yoksa yeniden P1 olan grup
+// kimseye bildirilmezdi.
 
 import (
 	"context"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -28,6 +30,9 @@ type maintException struct {
 	notify  bool // bildirim koşullarını sağlıyor
 	unknown bool // koşul okunamadı: bekle
 	muted   bool // Sustur'lanmış
+	// lower — P1 kaydının grubu P2'ye indi: P2 bildiriminin kimliği.
+	lower string
+	again bool // P1 kaydı aynı olaya ait: grup yeniden P1 olursa bu kayıt gider
 }
 
 // maintStates — kimlik → şu anki hâl; grubu kalmayan kimlik yok. Döngü ayrı
@@ -65,10 +70,18 @@ func (e *ExceptionNotifier) maintState(ctx context.Context, id string, g chstore
 	prio, reason := e.prio(g)
 	st := maintException{p: exceptionGroupProblem(g, g.State, prio, reason)}
 	st.p.ID = id
-	st.notify = admitted && heldExceptionCurrent(id, g, prio, gnow)
+	st.again = heldP1Event(id, g)
+	live := admitted && heldExceptionCurrent(id, g, prio, gnow)
+	if st.again && prio == "P2" {
+		if live {
+			st.lower = exceptionGroupID(g.Fingerprint, g.State)
+		}
+		return st
+	}
+	st.notify = live
 	// Grubun Sustur'u P1 kimliğini de susturur (kanal yoluyla aynı). Kendi
 	// kimliğinin Sustur'una huni bakar.
-	if base := heldExceptionBase(id, g, prio); st.notify && base != id && e.ignored != nil && !silenced(st.p) {
+	if base := heldExceptionBase(id, g); st.notify && base != id && e.ignored != nil && !silenced(st.p) {
 		muted, err := e.ignored(ctx, base)
 		if err != nil {
 			return maintException{unknown: true}
@@ -79,12 +92,9 @@ func (e *ExceptionNotifier) maintState(ctx context.Context, id string, g chstore
 }
 
 // heldExceptionBase — SAF: kimliğin Sustur'una uyduğu taban kimlik.
-func heldExceptionBase(id string, g chstore.ExceptionGroup, prio string) string {
+func heldExceptionBase(id string, g chstore.ExceptionGroup) string {
 	switch id {
 	case exceptionOracleP1ID(g.Fingerprint):
-		if prio != "P1" { // P2 olarak gidiyor: o durumun kendi kimliği
-			return exceptionGroupID(g.Fingerprint, g.State)
-		}
 		return exceptionGroupID(g.Fingerprint, chstore.ExStateNew)
 	case exceptionRegressionP1ID(g.Fingerprint, g.ResolvedAt):
 		return exceptionGroupID(g.Fingerprint, chstore.ExStateRegressed)
@@ -99,33 +109,64 @@ func heldExceptionCurrent(id string, g chstore.ExceptionGroup, prio string, gnow
 		(prio != "P1" && prio != "P2") || (g.State != chstore.ExStateNew && g.State != chstore.ExStateRegressed) {
 		return false
 	}
-	ora := chstore.IsOracleGroup(g.Fingerprint)
-	switch id {
-	case exceptionOracleP1ID(g.Fingerprint):
-		return ora // P2'ye inmişse de: olağan yol tabanı da gönderilmiş sayıyor
-	case exceptionGroupID(g.Fingerprint, g.State):
+	if id == exceptionGroupID(g.Fingerprint, g.State) {
 		// P2 iken atlanıp sonra P1 olan: P1'in kendi kimliği var, olağan yoldan gider.
-		return prio == "P2" || (!ora && g.State == chstore.ExStateNew)
-	case exceptionRegressionP1ID(g.Fingerprint, g.ResolvedAt):
-		return !ora && g.State == chstore.ExStateRegressed
+		return prio == "P2" || (!chstore.IsOracleGroup(g.Fingerprint) && g.State == chstore.ExStateNew)
 	}
-	return false // grup o günden beri çözüldü ya da yeniden döndü: o olayın kendi bildirimi var
+	return heldP1Event(id, g) // değilse grup çözüldü ya da yeniden döndü: o olayın kendi bildirimi var
 }
 
-// oracleP1Cooling — SAF: kayıt bir Oracle P1'inin ve olağan yolun soğuması sürüyor.
-func oracleP1Cooling(m chstore.MaintenanceNotice, now time.Time) bool {
-	fp := exceptionGroupFingerprint(m.ProblemID)
-	return chstore.IsOracleGroup(fp) && m.ProblemID == exceptionOracleP1ID(fp) && now.UnixNano()-m.HeldAt < int64(exOracleP1Cooldown)
+// heldP1Event — SAF: kimlik, grubun şu anki olayının P1 kimliği mi.
+func heldP1Event(id string, g chstore.ExceptionGroup) bool {
+	if chstore.IsOracleGroup(g.Fingerprint) {
+		return id == exceptionOracleP1ID(g.Fingerprint)
+	}
+	return g.State == chstore.ExStateRegressed && id == exceptionRegressionP1ID(g.Fingerprint, g.ResolvedAt)
 }
 
-// maintAlsoSent — SAF: gönderimi bu kaydı da bildirilmiş sayan ikinci kimlik.
-// P1 kaydı P2 olarak bırakılırken grubun taban kimliği: yeniden başlayan süreç
-// onu olağan yoldan göndermiş olabilir. "" = yok.
-func maintAlsoSent(d maintDue) string {
-	if d.m.Kind != chstore.NotifyKindException || d.p.Priority != "P2" {
-		return ""
+// heldP1Wait — SAF: olağan yolun P1 kimliğini kapalı tuttuğu süre (0 = P1 kaydı
+// değil): Oracle'da soğuma, geri dönen grupta defterin ömrü.
+func heldP1Wait(id string) time.Duration {
+	fp := exceptionGroupFingerprint(id)
+	switch {
+	case id == exceptionOracleP1ID(fp):
+		return exOracleP1Cooldown
+	case strings.HasPrefix(id, exceptionRegressionP1ID(fp, nil)):
+		return exSentKeep
 	}
-	return exceptionGroupID(exceptionGroupFingerprint(d.m.ProblemID), strings.TrimPrefix(d.p.RuleID, chstore.ExceptionGroupRulePrefix))
+	return 0
+}
+
+// maintNoticeLower — kaydın kararı: P2 ayrı kayıtla gider, P1 kaydı bekler.
+const maintNoticeLower = "lower"
+
+// lowerHeldP1 — grubu P2'ye inmiş P1 kayıtları için P2 kaydını ekler ve P1
+// kaydını Lowered yapar (tek yazım; yazılamazsa sonraki tur). true = pending değişti.
+func (n *Notifier) lowerHeldP1(ctx context.Context, pending *[]chstore.MaintenanceNotice, subj maintSubjects, wins []chstore.MaintenanceWindow, now time.Time) bool {
+	var was, put, rest []chstore.MaintenanceNotice
+	for _, m := range *pending {
+		if m.Kind == chstore.NotifyKindException && !m.Lowered {
+			if _, v := subj.verdict(m, wins, now); v == maintNoticeLower {
+				was = append(was, m)
+				low := m
+				low.ProblemID = subj.exceptions[m.ProblemID].lower
+				m.Lowered = true
+				put = append(put, m, low)
+				continue
+			}
+		}
+		rest = append(rest, m)
+	}
+	if len(put) == 0 {
+		return false
+	}
+	if err := n.putMaintenance(ctx, put); err != nil {
+		log.Printf("[notify] bakım bildirimi: %d P1 kaydı P2'ye ayrılamadı: %v — sonraki tur", len(was), err)
+		return false
+	}
+	n.markMaintDone(was, now)
+	*pending = append(rest, put...)
+	return true
 }
 
 // maintExceptionVerdict — SAF: bekleyen exception kaydının kararı. Koşul pencere
@@ -144,31 +185,105 @@ func maintExceptionVerdict(m chstore.MaintenanceNotice, st maintException, found
 			return chstore.MaintenanceNoticeWait
 		}
 		return chstore.MaintenanceNoticeSend
+	case st.lower != "" && !m.Lowered:
+		if silenced(st.p.Severity) {
+			return chstore.MaintenanceNoticeWait
+		}
+		return maintNoticeLower
 	case m.Fresh(now), found && (silenced("critical") || silenced("warning")):
 		return chstore.MaintenanceNoticeWait
-	case found && !st.muted && oracleP1Cooling(m, now):
+	case st.again && !st.muted && now.UnixNano()-m.HeldAt < int64(heldP1Wait(m.ProblemID)):
 		return chstore.MaintenanceNoticeWait
 	}
 	return chstore.MaintenanceNoticeDrop
 }
 
 // newestPerException — SAF: bir grubun P2 ve P1 kimlikleri birlikte bekliyorsa
-// yalnız sonuncusu gider; ikinci dönüş kapatılacak eskiler.
-func newestPerException(due []maintDue) ([]maintDue, []chstore.MaintenanceNotice) {
-	newest := map[string]int64{}
+// yalnız sonuncusu gider; P1 giderken P2 kaydı da kapanır. İkinci dönüş
+// kapatılacak eskiler.
+func newestPerException(due []maintDue, pending []chstore.MaintenanceNotice) ([]maintDue, []chstore.MaintenanceNotice) {
+	newest, p1 := map[string]int64{}, map[string]int64{}
 	for _, d := range due {
 		if d.m.Kind == chstore.NotifyKindException {
 			fp := exceptionGroupFingerprint(d.m.ProblemID)
 			newest[fp] = max(newest[fp], d.m.HeldAt)
+			if heldP1Wait(d.m.ProblemID) > 0 {
+				p1[fp] = max(p1[fp], d.m.HeldAt)
+			}
 		}
 	}
-	var older []chstore.MaintenanceNotice
 	due = slices.DeleteFunc(due, func(d maintDue) bool {
-		if d.m.Kind != chstore.NotifyKindException || d.m.HeldAt == newest[exceptionGroupFingerprint(d.m.ProblemID)] {
-			return false
-		}
-		older = append(older, d.m)
-		return true
+		return d.m.Kind == chstore.NotifyKindException && d.m.HeldAt < newest[exceptionGroupFingerprint(d.m.ProblemID)]
 	})
+	var older []chstore.MaintenanceNotice
+	for _, m := range pending {
+		if m.Kind != chstore.NotifyKindException || slices.ContainsFunc(due, func(d maintDue) bool { return d.m == m }) {
+			continue
+		}
+		fp := exceptionGroupFingerprint(m.ProblemID)
+		// Bekleyen (gitmeyen) P1 kaydı P2 yüzünden kapanmaz.
+		if heldP1Wait(m.ProblemID) == 0 && (m.HeldAt < newest[fp] || m.HeldAt <= p1[fp]) {
+			older = append(older, m)
+		}
+	}
 	return due, older
+}
+
+// rollupStillHeld — soğumadaki kaynak özeti aslında pencerede susmuş ve üyeleri
+// hâlâ bekliyor mu: öyleyse kimseye bir şey gitmedi, yeni dalga özeti yeniden
+// dener (pencere sürüyorsa üyeleri kaydedilir). wait: karar bu tikte verilemez;
+// ya okuma hatası ya da susan üyeler hâlâ P1 ve bakım turu onları birazdan gönderecek.
+func (e *ExceptionNotifier) rollupStillHeld(ctx context.Context, p chstore.Problem, cands []oracleP1Cand) (held, wait bool) {
+	ids := e.heldRollups[p.ID]
+	if len(ids) == 0 || e.maintPending == nil {
+		return false, false
+	}
+	pending, err := e.maintPending(ctx)
+	if err != nil {
+		log.Printf("[exception-notifier] bekleyen bakım kayıtları okunamadı: %v — özet sonraki tikte", err)
+		return false, true
+	}
+	for _, id := range ids {
+		if !slices.ContainsFunc(pending, func(m chstore.MaintenanceNotice) bool { return m.ProblemID == id }) {
+			delete(e.heldRollups, p.ID) // bırakıldı: soğuma geçerli
+			return false, false
+		}
+	}
+	if e.n.maintenanceSilenced(ctx, p.Service, p.Severity) {
+		return true, false
+	}
+	for _, c := range cands {
+		if slices.Contains(ids, exceptionOracleP1ID(c.g.Fingerprint)) {
+			return false, true
+		}
+	}
+	return true, false
+}
+
+// deliverRollup — kaynak özetini gönderir. Üyelerin bekleyen bakım kayıtları
+// (süreç yeniden başlamışsa) önce kapatılır, yoksa aynı gruplar bakım turunda
+// ikinci kez giderdi. Kayıtlar okunamazsa olağan bildirim durmaz.
+func (e *ExceptionNotifier) deliverRollup(ctx context.Context, p chstore.Problem, ids []string, now time.Time) {
+	if e.maintPending != nil {
+		pending, err := e.maintPending(ctx)
+		if err != nil {
+			log.Printf("[exception-notifier] bekleyen bakım kayıtları okunamadı: %v", err)
+		}
+		pending = slices.DeleteFunc(pending, func(m chstore.MaintenanceNotice) bool {
+			return m.Kind != chstore.NotifyKindException || !slices.Contains(ids, exceptionOracleP1ID(exceptionGroupFingerprint(m.ProblemID)))
+		})
+		if len(pending) > 0 && !e.n.maintenanceSilenced(ctx, p.Service, p.Severity) {
+			e.n.settleMaintenance(ctx, pending, now)
+		}
+	}
+	mm := &maintMembers{ids: ids}
+	e.deliver(withMaintMembers(ctx, mm), p)
+	if !mm.held {
+		delete(e.heldRollups, p.ID)
+		return
+	}
+	if e.heldRollups == nil {
+		e.heldRollups = map[string][]string{}
+	}
+	e.heldRollups[p.ID] = append(e.heldRollups[p.ID], ids...)
 }

@@ -86,6 +86,13 @@ func TestMaintenanceNoticeRowAndSQL(t *testing.T) {
 			t.Errorf("%s gidiş dönüş: %+v %v", kind, got, ok)
 		}
 	}
+	p1 := MaintenanceNotice{ProblemID: "exception-group:ora:aa:p1", HeldAt: 2, Kind: NotifyKindException}
+	low := p1
+	low.Lowered = true
+	lv, _ := maintenanceNoticeRow(low, "pending")
+	if got, ok := maintenanceNoticeFromRow(lv.ID, "", lv.Name, lv.Page, lv.QueryString); !ok || got != low || lv.ID != maintenanceNoticeID(p1) {
+		t.Fatalf("Lowered aynı satırın üstüne yazılır: %+v", lv)
+	}
 	unknown, _ := maintenanceNoticeRow(MaintenanceNotice{ProblemID: "x", HeldAt: 2, Kind: "ileride"}, "pending")
 	if _, ok := maintenanceNoticeFromRow(unknown.ID, "", unknown.Name, unknown.Page, unknown.QueryString); ok {
 		t.Error("bilinmeyen tür kabul edildi")

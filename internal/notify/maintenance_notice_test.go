@@ -57,7 +57,10 @@ func newMaintRig(t *testing.T, types ...string) *maintRig {
 
 func (r *maintRig) attach(n *Notifier) *Notifier {
 	n.maint.put = func(_ context.Context, ms []chstore.MaintenanceNotice) error {
-		for _, m := range ms {
+		for _, m := range ms { // satır kimliği aynıysa üstüne yazılır
+			other := m
+			other.Lowered = !m.Lowered
+			delete(r.notices, other)
 			r.notices[m] = true
 		}
 		return nil
@@ -92,7 +95,13 @@ func (r *maintRig) attach(n *Notifier) *Notifier {
 		return out, nil
 	}
 	n.maint.sends = func(context.Context, []chstore.MaintenanceNotice) (map[string]int64, error) { return r.last, nil }
-	n.logSink = func(_ context.Context, e chstore.NotificationLog) error { r.log = append(r.log, e); return nil }
+	n.logSink = func(_ context.Context, e chstore.NotificationLog) error {
+		if e.SentAt == 0 { // store gibi
+			e.SentAt = time.Now().UnixNano()
+		}
+		r.log = append(r.log, e)
+		return nil
+	}
 	n.shadow.traffic = func(context.Context, chstore.Problem, time.Time) *chstore.StdTraffic { return nil }
 	n.shadow.verdict = func(context.Context) ([]chstore.ProblemVerdict, error) { return nil, nil }
 	n.shadow.sens = func() chstore.AnomalySensitivityConfig { return chstore.AnomalySensitivityConfig{} }

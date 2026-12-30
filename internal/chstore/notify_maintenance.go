@@ -59,6 +59,9 @@ type MaintenanceNotice struct {
 	// Service — yalnız kaynak özetinin üyelerinde: özetin sustuğu servis. Üyenin
 	// kendi servisi pencerenin dışında olabilir; özeti susturan pencere beklenir.
 	Service string `json:"service,omitempty"`
+	// Lowered — P1 kaydı, grup P2 iken bırakıldı: P2 kendi kimliğiyle ayrı kayıt,
+	// bu kayıt yalnız grubun yeniden P1 olmasını bekler. Satır kimliğine girmez.
+	Lowered bool `json:"lowered,omitempty"`
 }
 
 // Fresh — SAF: atlanma, gecikmiş replika okumasını kesin saymayacak kadar yeni mi.
