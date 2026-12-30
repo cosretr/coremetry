@@ -1,0 +1,21 @@
+/* podLines.css — Service › Metrics pod kartı (PodLinesCard) ve pod listesi penceresi.
+   Tembel parçayla iner; ilk yük CSS bütçesine girmez. */
+.rtp-card { min-width: 0; }
+.rtp-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rtp-value { margin-left: auto; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rtp-sub { margin-top: -4px; font-size: var(--fs-sm); color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtp-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-6); font-size: var(--fs-sm); }
+.rtp-key { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-3); min-width: 0; height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 400; color: var(--text); }
+.rtp-key[data-active], .rtp-key[aria-pressed="true"] { background: var(--bg3); color: var(--text); }
+.rtp-key b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rtp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtp-swatch { display: inline-block; flex: none; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; }
+.rtp-swatch--median { height: 4px; background: var(--text); }
+.rtp-swatch--rest { background: var(--border-control); }
+.rtp-swatch--dash { height: 0; border-top: 2px dashed currentColor; border-radius: 0; }
+.rtp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-6); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text2); }
+.rtp-foot .rtp-swatch { margin-right: var(--sp-3); }
+.rtp-list { margin-left: auto; padding: 0; }
+.rtp-dialog { display: flex; flex-direction: column; width: min(820px, calc(100vw - 32px)); max-width: none; max-height: min(720px, calc(100dvh - 48px)); }
+.rtp-dialog-body { min-height: 0; overflow: auto; }
+.rtp-pinned { display: inline-flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }

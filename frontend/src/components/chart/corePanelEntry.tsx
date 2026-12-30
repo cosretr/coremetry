@@ -59,6 +59,8 @@ export interface CorePanelMultiItem {
   // ilk frame'leri arası doldurulur (CorePanel.fillBetween). İkisi de
   // yoksa bant yok.
   band?: 'lo' | 'hi';
+  /** Çizgi kalınlığı (px); verilmezse 1.5. */
+  width?: number;
   // v0.10.2490 — hayalet adı ZATEN "önceki pencere · 24h" diyorsa "(önceki)"
   // eki basılmaz (Overview toplam hayaleti; lejantta çift "önceki" olmasın).
   ghostNameAsIs?: boolean;
@@ -68,7 +70,7 @@ export interface CorePanelMultiItem {
   // tarafıyla birlikte silindi — yarım kablo bırakmıyoruz.
 }
 
-export interface CorePanelMultiProps extends Omit<CorePanelProps, 'data' | 'roles' | 'dashed' | 'colors' | 'rightAxis' | 'fillBetween'> {
+export interface CorePanelMultiProps extends Omit<CorePanelProps, 'data' | 'roles' | 'dashed' | 'colors' | 'widths' | 'rightAxis' | 'fillBetween'> {
   items: CorePanelMultiItem[];
   unit?: string;
   // v0.9.764 — önceki-dönem hayaleti: zamanları ÇAĞIRAN kaydırmış
@@ -133,6 +135,7 @@ export function CorePanelMulti({
   const dashed: boolean[] = [];
   // v0.10.968 — açık renkler frame'lerle AYNI geçişte (hizalama tek sayaçta).
   const colors: (string | undefined)[] = [];
+  const widths: (number | undefined)[] = [];
   // v0.10.2443 — sağ eksen işaretleri + bant kenarları AYNI geçişte.
   const right: boolean[] = [];
   let anyRight = false;
@@ -159,6 +162,7 @@ export function CorePanelMulti({
       if (it.dashed) anyDash = true;
       colors.push(it.color);
       if (it.color) anyColor = true;
+      widths.push(it.width);
     }
   }
   for (const g of ghostItems ?? []) {
@@ -176,6 +180,7 @@ export function CorePanelMulti({
   return <CorePanel {...rest} viz={viz} roles={roles} exemplars={anyEx ? exemplars : undefined}
     dashed={anyDash ? dashed : undefined}
     colors={anyColor ? colors : undefined}
+    widths={widths.some(w => w != null) ? widths : undefined}
     rightAxis={anyRight ? right : undefined}
     fillBetween={bandLo >= 0 && bandHi >= 0 ? [bandLo, bandHi] : undefined}
     data={{ state: 'ready', frames }} />;

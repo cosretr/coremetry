@@ -227,7 +227,7 @@ describe('CorePanel bars markı (v0.9.785)', () => {
     // v0.9.799 — v0.9.798'in vurgu dalı KALKTI (Overview "Toplam" çizgisi
     // operatör isteğiyle geri alındı); taban ifade v0.9.785'teki hâline
     // döndü: bars 1, çizgi 1.5.
-    expect(src).toMatch(/lineWidth: bars \? 1 : 1\.5/);
+    expect(src).toMatch(/lineWidth: bars \? 1 : \(widths\?\.\[i\] \?\? 1\.5\)/);
     // v0.9.788 — area/stacked dalları eklendi; line ve bars uçları
     // (12 / 35 + dashed ghost'un 0'ı) BAYT BAYT yerinde kalmalı.
     // v0.9.808 — stackedBars dalı EN ÖNE eklendi (100, opak). Sırası
@@ -340,7 +340,7 @@ describe('CorePanel yığılmış çubuk (v0.9.808)', () => {
   it('🔴 sıra tabloları SAF çekirdekten — panel kendi ters çevirmesini yazmaz', () => {
     expect(src).toMatch(
       /seriesDrawOrder, drawPosOf, reorderSeries,\s*\n?\s*\} from '@\/lib\/chart\/stacking'/);
-    expect(src).toMatch(/seriesDrawOrder\(aligned\.names\.length, stackedBars\)/);
+    expect(src).toMatch(/seriesDrawOrder\(aligned\.names\.length, stackedBars \|\| !!frontFirst\)/);
     expect(src).toMatch(/drawPosOf\(drawOrder\)/);
     expect(src).toMatch(/reorderSeries\(stackedData, drawOrder\)/);
     // Yerel kopya izi: elle ters çevirme burada OLMAMALI.
@@ -592,7 +592,7 @@ describe('CorePanel tooltip pin (v0.9.792)', () => {
     expect(src).toContain("t('mx.x.pinTip', lang)");
     expect(readFileSync(resolve(__dirname, '../../lib/i18n.tr.ts'), 'utf8')).toContain('Shift+tık: sabitle');
     expect(src).toMatch(/color:var\(--text3\);font-size:10px/);
-    expect(src).toMatch(/\.join\(''\) \+ \(embedded \? '' : PIN_TIP_HTML\);/ /* v0.10.1921: gömülü panelde ipucu yok */);
+    expect(src).toMatch(/\.join\(''\) \+ \(embedded \|\| quiet \? '' : PIN_TIP_HTML\);/ /* v0.10.1921: gömülü panelde ipucu yok */);
   });
 });
 
@@ -638,7 +638,7 @@ describe('CorePanel focusedLabel (v0.9.793)', () => {
   it('taban genişlik CONFIG\'den okunur — ikinci "1.5" kopyası yok', () => {
     expect(src).toMatch(/config\.getSeries\(\)\.map\(s => s\.props\.lineWidth\)/);
     // Config'deki tek taban ifadesi yerinde kalmalı (v0.9.785 kapısı).
-    expect(src).toMatch(/lineWidth: bars \? 1 : 1\.5/);
+    expect(src).toMatch(/lineWidth: bars \? 1 : \(widths\?\.\[i\] \?\? 1\.5\)/);
   });
 
   it('iki sürücü tek kanal: kontrollü prop kazanır, yoksa iç lejant hover', () => {
@@ -935,7 +935,7 @@ describe('CorePanel eksen + imleç (v0.9.799)', () => {
   });
 
   it('🔴 imleç noktası SAYISAL boyut alır — "show: true" YASAK', () => {
-    expect(src).toMatch(/points: \{ size: CURSOR_POINT_PX, width: CURSOR_POINT_BORDER_PX \}/);
+    expect(src).toMatch(/points: quietTip \? \{ show: false \} : \{ size: CURSOR_POINT_PX, width: CURSOR_POINT_BORDER_PX \}/);
     // uPlot points.show'dan HTMLElement bekler; `show: true` fnOrSelf'ten
     // geçip `true` döner ve noktalar HİÇ oluşturulmaz — açmak isterken
     // kapatan tuzak (v0.9.799 gerekçesi).

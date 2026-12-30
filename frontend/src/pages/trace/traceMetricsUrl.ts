@@ -13,7 +13,7 @@
 // (applyTraceMetricsPatch'e çağıran onu verir).
 import {
   TRACE_METRICS_DEFAULT_WINDOW, TRACE_METRICS_URL_PARAMS, TRACE_METRICS_WINDOWS,
-  type TraceMetricsFilter, type TraceMetricsGrouping, type TraceMetricsWindow,
+  type TraceMetricsFilter, type TraceMetricsGrouping, type TraceMetricsMode, type TraceMetricsWindow,
 } from './traceMetricsModel';
 import { readUrlParams, urlSpec, writeUrlParams, z, zParam, type UrlSchema } from '@/lib/urlSchema';
 import type { TraceMetricsView } from './traceRuntime';
@@ -27,6 +27,18 @@ const VIEWS: readonly TraceMetricsView[] = ['runtime', 'res'];
 const zView: UrlSchema<TraceMetricsView> = z.pipe(z.string(), z.transform(s => s as TraceMetricsView))
   .check(z.refine(v => VIEWS.includes(v)));
 export const TRACE_METRICS_VIEW_SPEC = urlSpec({ mset: zParam<TraceMetricsView>(zView, 'runtime') });
+
+// 2026-12-30 — sekmenin görünümü. URL'de yoksa: tabloya ait bir parametre (süzgeç, arama,
+// gruplama, Kaynak) taşıyan link ayrıntılı açılır; yoksa tarayıcıda hatırlanan, o da yoksa sade.
+const zMode: UrlSchema<TraceMetricsMode | ''> = z.pipe(z.string(), z.transform(s => s as TraceMetricsMode | ''))
+  .check(z.refine(v => v === '' || v === 'simple' || v === 'table'));
+export const TRACE_METRICS_MODE_SPEC = urlSpec({ mview: zParam<TraceMetricsMode | ''>(zMode, '') });
+export function traceMetricsMode(sp: URLSearchParams, remembered: string | null): TraceMetricsMode {
+  const m = readUrlParams(sp, TRACE_METRICS_MODE_SPEC).mview;
+  if (m) return m;
+  if (['mf', 'mq', 'mgrp', 'mset'].some(k => sp.get(k))) return 'table';
+  return remembered === 'table' ? 'table' : 'simple';
+}
 
 const FILTERS: readonly TraceMetricsFilter[] = ['err', 'crit', 'slow'];
 
@@ -88,6 +100,7 @@ export interface TraceMetricsUrlPatch {
   query?: string;
   grouping?: TraceMetricsGrouping;
   view?: TraceMetricsView;
+  mode?: TraceMetricsMode;
 }
 
 /** v0.10.968 — yazıcı: ÜST KÜME aramadan (window.location.search) yama
@@ -101,6 +114,7 @@ export function applyTraceMetricsPatch(search: string, patch: TraceMetricsUrlPat
   if (patch.filter !== undefined) put('mf', patch.filter === 'all' ? null : patch.filter);
   if (patch.query !== undefined) put('mq', patch.query.trim() ? patch.query : null);
   if (patch.grouping !== undefined) put('mgrp', patch.grouping === 'flat' ? 'flat' : null);
+  if (patch.mode !== undefined) put('mview', patch.mode);
   if (patch.view !== undefined) return writeUrlParams(next, TRACE_METRICS_VIEW_SPEC, { mset: patch.view });
   return next;
 }

@@ -19,16 +19,16 @@ describe('Trace.tsx — satır içi monospace yığını yok (v0.10.977, T5)', (
     expect(src.match(MONO_STACK) ?? []).toHaveLength(0);
     expect(src).not.toContain('ui-monospace');
   });
-  it('tablo dışı dört öğe `var(--font-mono)` ile, yazı boyları olduğu gibi', () => {
-    // bağlı trace bağlantısı (11px)
-    expect(src).toContain("style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>");
+  it('tablo dışı üç öğe `var(--font-mono)` ile, yazı boyları olduğu gibi', () => {
+    // bağlı trace bağlantısı artık kimlik çipi (.idchip__val, 2026-12-30)
+    expect(src).toContain('<Link className="idchip__val"');
     // herkese açık bağlantı kutusu (11px)
     expect(src).toContain("style={{ flex: 1, fontSize: 11, fontFamily: 'var(--font-mono)' }} />");
     // paylaşım belirteci satırı (üst kabın 11px'i miras)
     expect(src).toContain("fontFamily: 'var(--font-mono)',\n                      flex: 1, overflow: 'hidden'");
     // KPI değeri (13px, 600)
     expect(src).toContain("fontSize: 13, fontWeight: 600,\n        color: tone === 'err' ? 'var(--err)' : 'var(--text)',\n        fontFamily: 'var(--font-mono)',");
-    expect(src.match(/fontFamily: 'var\(--font-mono\)'/g)).toHaveLength(4);
+    expect(src.match(/fontFamily: 'var\(--font-mono\)'/g)).toHaveLength(3);
   });
   it('12px kimlik satırı `.mono` sınıfı (rengi olduğu gibi)', () => {
     expect(src).toContain('<span className="mono" style={{ color: \'var(--text)\' }}>{shortIdentity(cand.value)}</span>');

@@ -14,7 +14,8 @@ import { median } from '@/lib/normalFold';
 // yapılmaz: iki pod'un medyanı yeni bir şey söylemez, pod'lar aynen çizilir.
 
 export interface PodPoint { time: number; value: number | null }
-export interface PodSeries { label: string; points: PodPoint[] }
+/** `pod` / `cluster` = etiketin parçaları (grafikler arası kimlik); yoksa etiket kullanılır. */
+export interface PodSeries { label: string; points: PodPoint[]; pod?: string; cluster?: string }
 export type PodLineRole = 'median' | 'worst' | 'over' | 'pod';
 export interface ReducedLine extends PodSeries { role: PodLineRole }
 

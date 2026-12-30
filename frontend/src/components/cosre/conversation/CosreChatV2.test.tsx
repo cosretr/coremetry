@@ -29,7 +29,6 @@ import { cosreFixture, sseFetch } from '@/test/cosreSse';
 import { axeViolations } from '@/test/axe';
 import '@/test/radixJsdom';
 
-vi.mock('@/components/ai/TraceExplainNudge', () => ({ TraceExplainNudge: () => null }));
 
 import { CosreChatV2 } from './CosreChatV2';
 import { setUserLang } from '@/lib/i18n';

@@ -38,8 +38,9 @@ export function ratioMs(sum: SpanMetricSeries | undefined, cnt: SpanMetricSeries
 
 interface Q { key: string; res: RuntimeResolvedSignal; byPod: boolean }
 
-export default function RuntimePoolCards({ service, from, to, extraFilters }: {
+export default function RuntimePoolCards({ service, from, to, extraFilters, onZoom, onZoomReset }: {
   service: string; from: number; to: number; extraFilters?: FilterExpr[];
+  onZoom?: (fromSec: number, toSec: number) => void; onZoomReset?: () => void;
 }) {
   const tr = useT();
   const profQ = useRuntimeProfile(service);
@@ -81,9 +82,9 @@ export default function RuntimePoolCards({ service, from, to, extraFilters }: {
   const poolPods: PodSeries[] = (active ?? []).map(s => ({ label: label(s, tr('rt.line.dbActive')), points: pts(s) }));
   const poolExtra: RuntimeExtraLine[] = [];
   const mx = data('db_pool_max')?.[0];
-  if (mx) poolExtra.push({ label: tr('rt.line.dbMax'), color: 'var(--err)', dashed: true, points: pts(mx) });
+  if (mx) poolExtra.push({ label: tr('rt.line.dbMax'), color: 'var(--err)', dashed: true, ceiling: true, points: pts(mx) });
   const pe = data('db_pool_pending')?.[0];
-  if (pe) poolExtra.push({ label: tr('rt.line.dbPending'), color: 'var(--warn)', points: pts(pe) });
+  if (pe) poolExtra.push({ label: tr('rt.line.dbPending'), color: 'var(--warn)', dashed: true, points: pts(pe) });
   const sums = data('db_acquire_sum') ?? [];
   const cnts = new Map((data('db_acquire_count') ?? []).map(c => [c.groupKey.join('\u0000'), c]));
   const acqPods: PodSeries[] = sums
@@ -93,15 +94,15 @@ export default function RuntimePoolCards({ service, from, to, extraFilters }: {
 
   if (!pf || specs.length === 0) return null;
   return (
-    <div className="rt-cards" data-testid="runtime-pool-cards">
+    <div className="rt-grid__cells" data-testid="runtime-pool-cards">
       <RuntimePodChart testId="rt-card-dbpool" title={tr('rt.card.dbPool')} storageKey="rt-pool-dbpool" unit=""
         service={service} from={from} to={to} pods={poolPods} podless={anon(active)} extra={poolExtra}
-        status={status} mode="line"
+        status={status} onZoom={onZoom} onZoomReset={onZoomReset}
         source={{ label: 'Micrometer', tip: srcTip(specs.filter(s => s.key.startsWith('db_pool')).map(s => s.res.metric)) }} />
       {(acqPods.length > 0 || (status === 'loading' && sums.length === 0 && specs.some(s => s.key === 'db_acquire_sum'))) && (
         <RuntimePodChart testId="rt-card-dbacquire" title={tr('rt.card.dbAcquire')} storageKey="rt-pool-dbacquire" unit="ms"
           service={service} from={from} to={to} pods={acqPods} podless={anon(sums)}
-          status={status} mode="line"
+          status={status} onZoom={onZoom} onZoomReset={onZoomReset}
           source={{ label: 'Micrometer', tip: srcTip(['hikaricp_connections_acquire_seconds_{sum,count}']) }} />
       )}
     </div>

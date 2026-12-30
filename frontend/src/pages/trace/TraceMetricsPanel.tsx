@@ -60,7 +60,15 @@ import type { CriticalPath } from '@/lib/criticalPath';
 import { useEscLayer } from '@/lib/escLayer';
 import { useTracePodMetricsChunks } from '@/lib/queries/tracePodMetrics';
 import { Empty } from '@/components/Spinner';
-import { Button, SearchField, SegmentedControl, Tooltip } from '@/components/ui';
+import { Button, SearchField, SegmentedControl } from '@/components/ui';
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/coremetry/overlay';
+import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
+import { TracePodSimple } from './TracePodSimple';
+import { podSignals, simpleSentence, type SimplePodRow } from './tracePodSignals';
 import { TracePodTable } from './TracePodTable';
 import { TracePodPanel } from './TracePodPanel';
 import { TraceMetricsCoverage } from './TraceMetricsCoverage';
@@ -71,10 +79,10 @@ import {
   buildRows, buildTraceMetricsModel, coverageSummary, defaultOpenGroups, defaultTracePod, podMetricState,
   traceWindowNs, tracePodChunks,
 } from './traceMetrics';
-import { applyTraceMetricsPatch, parseTraceMetricsUrl, type TraceMetricsUrlPatch } from './traceMetricsUrl';
+import { applyTraceMetricsPatch, parseTraceMetricsUrl, traceMetricsMode, type TraceMetricsUrlPatch } from './traceMetricsUrl';
 import {
   TRACE_METRICS_MDP, TRACE_METRICS_WINDOWS,
-  type PodMetricState, type TraceMetricsFilter, type TraceMetricsWindow, type TraceMetricsWindowInfo, type TracePodPanelProps,
+  type PodMetricState, type TraceMetricsFilter, type TraceMetricsMode, type TraceMetricsWindow, type TraceMetricsWindowInfo, type TracePodPanelProps,
 } from './traceMetricsModel';
 
 export interface TraceMetricsPanelProps {
@@ -111,6 +119,14 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
     const next = applyTraceMetricsPatch(window.location.search, patch);
     setSp(() => next, { replace: true });
   }, [setSp]);
+
+  // 2026-12-30 (onaylı mockup legacy-grafik-trace) — sade görünüm varsayılan; seçim hatırlanır.
+  const mode = useMemo(() => {
+    void url; // adres değişince yeniden okunur (üst küme)
+    return traceMetricsMode(new URLSearchParams(window.location.search), getRaw(STORAGE_KEYS.traceMetricsMode));
+  }, [url]);
+  const simple = mode === 'simple';
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // ── canlı bölge (v0.10.962'den: HER ZAMAN bağlı) ─────────────────────
   // Önce boşaltılır sonra yazılır: aynı cümle art arda da duyurulur.
@@ -298,6 +314,13 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
     setExpanded(EMPTY_SET);
   }, [write]);
 
+  const setMode = (next: TraceMetricsMode) => {
+    setRaw(STORAGE_KEYS.traceMetricsMode, next);
+    // Sadeye dönerken tablo süzgeci ve araması temizlenir: görünmeyen süzgeç kalmasın.
+    if (next === 'simple') { setDraft(''); lastQ.current = ''; write({ mode: next, query: '', filter: 'all' }); }
+    else write({ mode: next });
+  };
+
   // ── Esc: arama → seçim (tek katman, kabuğun) ─────────────────────────
   useEscLayer(model.pods.length > 0 && (draft !== '' || selectedPod !== ''), () => {
     if (draft !== '') { clearQuery(); return; }
@@ -311,8 +334,12 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
   // yalnız en az bir pod'un sinyali çözülünce; yoksa Kaynak ve denetim gizli.
   const rtQ = useTraceRuntime(model, metrics, {
     fromNs: baseWin.fromNs, toNs: baseWin.toNs, openWindow: baseWin.openWindow,
-    view: url.view, selectedPod, active: model.pods.length > 0,
+    view: simple ? 'runtime' : url.view, selectedPod, active: model.pods.length > 0,
   });
+  const rtCell = rtQ.cell;
+  const simpleRows = useMemo<SimplePodRow[]>(
+    () => (simple ? model.pods.map(p => ({ pod: p, sig: podSignals(metrics(p.pod), w => rtCell(p.pod, w), lang) })) : []),
+    [simple, model, metrics, rtCell, lang]);
   const view = effectiveView(url.view, rtQ.resolvedAny);
 
   if (model.pods.length === 0) {
@@ -342,15 +369,21 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
     onRetry,
     announce,
     runtime: rtQ.panel(selectedInfo),
+    ...(simple ? { focusCharts: simpleRows.find(r => r.pod === selectedInfo)?.sig.over.slice(0, 3).map(s => s.id) ?? [] } : {}),
   } : null;
   // v0.10.2207 — kapsam yalnız eksikken (n < m; sonuç beklenirken yazılmaz).
+  const sentence = simple ? simpleSentence(simpleRows, lang) : null;
+  const readPods = model.pods.filter(p => metrics(p.pod).kind === 'ok').length;
+  const winLabel = (w: number) => (w === 60 ? t('ui.g.1H', lang) : tf('ui.g.min2', lang, { a: w }));
   const coverageGap = coverage.mapped < coverage.total && !coverage.pending;
 
   return (
     <div className="tpm">
       <div className="tpm-strip">
         <div className="tpm-strip-left">
-          <span>{tf('ui.g.podsServicesClusters', lang, { p: model.pods.length, s: model.groups.length, c: clusterCount })}</span>
+          {sentence
+            ? <span><b>{sentence.head}</b>{sentence.pod && <> <span className="mono">{sentence.pod}</span> · {sentence.tail}</>}</span>
+            : <span>{tf('ui.g.podsServicesClusters', lang, { p: model.pods.length, s: model.groups.length, c: clusterCount })}</span>}
           {coverageGap && (<><span aria-hidden="true">·</span><TraceMetricsCoverage summary={coverage} /></>)}
           {baseWin.openWindow && (
             <><span aria-hidden="true">·</span><span className="tpm-muted">{tf('ui.f.traceAgo', lang, { m: baseWin.agoMin })}</span></>
@@ -366,10 +399,9 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
           )}
         </div>
         <div className="tpm-strip-right">
-          <span className="tpm-muted">{t('ui.g.windowTrace', lang)}</span>
-          <SegmentedControl<string> size="sm" aria-label={t('ui.g.metricWindow', lang)} value={String(url.win)}
-            onChange={v => write({ win: Number(v) as TraceMetricsWindow })}
-            options={TRACE_METRICS_WINDOWS.map(w => ({ value: String(w), label: w === 60 ? t('ui.g.1H', lang) : tf('ui.g.min2', lang, { a: w }) }))} />
+          <Button variant="secondary" size="sm" onClick={() => setMode(simple ? 'table' : 'simple')}>
+            {t(simple ? 'trm.mode.toTable' : 'trm.mode.toSimple', lang)}
+          </Button>
         </div>
       </div>
 
@@ -385,7 +417,7 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
         </div>
       )}
 
-      <div className="tpm-toolbar">
+      {!simple && <div className="tpm-toolbar">
         <SegmentedControl<TraceMetricsFilter> size="sm" aria-label={t('ui.t.podFilter', lang)} value={url.filter}
           onChange={setFilter} options={filterOpts} />
         <SearchField value={draft} onChange={setDraft} hint="/" width={240}
@@ -402,38 +434,58 @@ export function TraceMetricsPanel({ traceId, spans, analysis, criticalPath, span
               onChange={v => write({ view: v })}
               options={[{ value: 'runtime', label: tl('trm.view.runtime', lang) }, { value: 'res', label: tl('trm.view.res', lang) }]} />
           )}
-          <Tooltip content={t('ui.t.firstServiceWhereError', lang)}>
-            <span className="tpm-order" tabIndex={0}>{t('ui.t.orderTraceRelevance', lang)}</span>
-          </Tooltip>
-          <SegmentedControl<string> size="sm" aria-label={t('ui.g.grouping', lang)} value={url.grouping}
-            onChange={v => write({ grouping: v === 'flat' ? 'flat' : 'service' })}
-            options={[{ value: 'service', label: t('search.facet.service', lang) }, { value: 'flat', label: t('ui.g.flat', lang) }]} />
-          <Button variant="ghost" size="sm" onClick={toggleAll}>{allOpen && url.grouping === 'service' ? t('ui.g.collapseAll', lang) : t('topo.expandAll', lang)}</Button>
-          {idleChunks.length > 0 && !loadRest && (
-            <Button variant="secondary" size="sm" onClick={() => {
-              setLoadRest(true);
-              announce(tf('ui.g.loadingTheMetricsOfPods', lang, { a: idlePods }));
-            }}>
-              {tf('ui.f.loadRest', lang, { p: idlePods, r: idleChunks.length })}
-            </Button>
-          )}
+          {/* Pencere, gruplama ve aç/kapa tek düğmede (2026-12-30). */}
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="secondary" size="sm" data-testid="tpm-options">
+                ±{winLabel(url.win)}, {t(url.grouping === 'flat' ? 'trm.opt.flat' : 'trm.opt.byService', lang)} ▾
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>{t('ui.g.metricWindow', lang)}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={String(url.win)} onValueChange={v => write({ win: Number(v) as TraceMetricsWindow })}>
+                {TRACE_METRICS_WINDOWS.map(w => <DropdownMenuRadioItem key={w} value={String(w)}>{winLabel(w)}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>{t('ui.g.grouping', lang)}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={url.grouping} onValueChange={v => write({ grouping: v === 'flat' ? 'flat' : 'service' })}>
+                <DropdownMenuRadioItem value="service">{t('search.facet.service', lang)}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="flat">{t('ui.g.flat', lang)}</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={toggleAll}>{allOpen && url.grouping === 'service' ? t('ui.g.collapseAll', lang) : t('topo.expandAll', lang)}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </span>
-      </div>
+      </div>}
 
     {/* v0.10.976 — tek sütun: ayrıntı tablonun içinde, seçili satırın altında. */}
       <section aria-label="Pod tablosu" className="tpm-main">
-        <TracePodTable key={view} model={model} rows={rows} selected={selectedPod} metrics={metrics}
+        {simple ? (
+          <TracePodSimple rows={simpleRows} selected={selectedPod} selfKnown={model.selfKnown} onSelectPod={onSelectRow}
+            detail={panelProps ? <TracePodPanel {...panelProps} /> : null} onDetailed={() => setMode('table')} />
+        ) : <TracePodTable key={view} model={model} rows={rows} selected={selectedPod} metrics={metrics}
           hideMetrics={thanosOff} window={windowInfo}
           {...(view === 'runtime' ? { view, runtimeCell: rtQ.cell, runtimeDb: rtQ.dbAny } : {})}
           onSelectPod={onSelectRow} onToggleGroup={onToggleGroup} onExpandMore={onExpandMore}
           onToggleNoPod={setNoPodOpen} onShowPodSpans={onShowPodSpans} onRetryService={onRetryService}
           onClearFilters={clearFilters} announce={announce} focusRow={focusReq}
           detail={panelProps ? <TracePodPanel {...panelProps} /> : null}
-          detailFromUrl={!url.isDefault} />
+          detailFromUrl={!url.isDefault} />}
       </section>
 
       <div className="tpm-foot">
-        {tf('ui.f.tpmFoot', lang, { s: stepSec ? tf('ui.f.step', lang, { x: stepSec }) : '' })}
+        {simple && <span>{tf('ui.g.podsServicesClusters', lang, { p: model.pods.length, s: model.groups.length, c: clusterCount })} ·</span>}
+        <span>{tf('trm.foot.read', lang, { a: readPods, b: model.pods.length })}</span>
+        {idleChunks.length > 0 && !loadRest && (
+          <Button variant="secondary" size="sm" title={tf('ui.f.loadRest', lang, { p: idlePods, r: idleChunks.length })} onClick={() => {
+            setLoadRest(true);
+            announce(tf('ui.g.loadingTheMetricsOfPods', lang, { a: idlePods }));
+          }}>
+            {tf('trm.foot.readRest', lang, { n: idlePods })}
+          </Button>
+        )}
+        <HelpTip testId="tpm-info" text={`${tf('ui.f.tpmFoot', lang, { s: stepSec ? tf('ui.f.step', lang, { x: stepSec }) : '' })} ${t('ui.t.firstServiceWhereError', lang)}`} />
       </div>
       {/* v0.10.962 — HER ZAMAN bağlı tek canlı bölge (içerik değişmeden önce ağaçta olmalı). */}
       <span ref={liveRef} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />

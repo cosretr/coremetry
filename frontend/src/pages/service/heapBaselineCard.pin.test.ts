@@ -19,10 +19,12 @@ describe('HeapBaselineCard — dürüstlük pinleri', () => {
     expect(src).toContain("band: 'lo'");
     expect(src).toContain("band: 'hi'");
     expect(src).not.toContain("from '@/components/viz/TimeSeriesPanel'");
-    expect(src).toContain('[focused, ...pods.filter(p => p !== focused)].slice(0, max)');
-    expect(src).toContain('rowActivation(() => setFocus(p.pod))');
+    // 2026-12-30 — bütün pod'lar çizilir (tavan yok); bant sabitlenen, yoksa en kötü pod'un.
+    expect(src).not.toContain('LINES_MAX');
+    expect(src).toContain('pods.find(p => p.pod === pinnedPod) ?? pods.find(p => p.pod === data?.worst)');
+    expect(src).toContain('rowActivation(() => onPick(p.pod))');
     // v0.10.933 (tablo standardı T2) — odaklı satır tek seçili görünümle, satır içi bg3 yok.
-    expect(src).toContain("className={focused?.pod === p.pod ? 'row-selected' : undefined}");
+    expect(src).toContain("className={focused?.pod === p.pod ? 'cv-row row-selected' : 'cv-row'}");
     expect(src).not.toContain("? 'var(--bg3)'");
     expect(src).toContain("tf('ui.f.silentAgo'");
     expect(src).toContain("tf('ui.f.heapFoot'");
@@ -34,7 +36,8 @@ describe('HeapBaselineCard — dürüstlük pinleri', () => {
     expect(src).toContain("queryKey: ['svc-heap-baseline', service, from, to]");
   });
   it('Pods sekmesinde yalnız JVM ailesi', () => {
-    expect(tab).toContain("surf.heapBand && (");
+    expect(tab).toContain("surf.heapBand && !runtimeGrid");
+    expect(tab).toContain("afterHeap={surf.heapBand ? heapBand : undefined}");
     expect(tab).toContain("heapBand: family === 'jvm'");
   });
   it('bant cümlesi: baseline yokken dakika, varken 24s · n', () => {

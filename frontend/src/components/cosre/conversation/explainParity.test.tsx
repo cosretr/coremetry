@@ -23,7 +23,6 @@ import { CopilotChat } from '@/components/CopilotChat';
 import { __resetCopilotEnabledCache } from '@/components/ai/useCopilotEnabled';
 import { sseFetch } from '@/test/cosreSse';
 
-vi.mock('@/components/ai/TraceExplainNudge', () => ({ TraceExplainNudge: () => null }));
 
 import { CosreChatV2 } from './CosreChatV2';
 import { setUserLang } from '@/lib/i18n';

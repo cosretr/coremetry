@@ -7,7 +7,6 @@ import { useCopilotConfig } from './ai/useCopilotEnabled';
 import { AI_PREFILL_EVENT, COSRE_PANEL_EVENT, emitCosrePanel } from './ai/aiEvents';
 import { useShortcuts } from '@/lib/keyboard';
 import { useT, useCatalogs } from '@/lib/i18n';
-import { TraceExplainNudge } from './ai/TraceExplainNudge';
 import { CopilotFab } from './ai/CopilotFab';
 import { Spinner } from './Spinner';
 
@@ -99,10 +98,7 @@ export function CopilotChatGate() {
 
   if (!enabled) return null;
   const launcher = (impl: ChatImpl) => (
-    <>
-      <TraceExplainNudge />
-      <CopilotFab criticalOpen={criticalOpen} onClick={() => { setOpenFirst(true); mount(impl); }} />
-    </>
+    <CopilotFab criticalOpen={criticalOpen} onClick={() => { setOpenFirst(true); mount(impl); }} />
   );
   if (!v2) {
     if (!mounted.v1) return launcher('v1');

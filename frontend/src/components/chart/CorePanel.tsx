@@ -27,7 +27,7 @@
 // DÖRT DURUM discriminated union: yükleniyor/boş/hata/kısmi. Spec: boş
 // durum NEDENİNİ ve sonraki adımı söyler; kısmi veri görsel işaretlenir.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useEscLayer } from '@/lib/escLayer';
 import type uPlot from 'uplot';
 import {
@@ -380,6 +380,24 @@ export interface CorePanelProps {
   // Tüketiciler: pages/databases DatabaseTrendCards ve (v0.10.2673)
   // pages/external HostTrendCharts (Hata % · gecikme).
   bridgeNullRuns?: number;
+  // 2026-12-30 (Service › Metrics pod kartları). Hepsi eklemeli; verilmezse çıktı ve config aynıdır.
+  /** Seri başına çizgi kalınlığı (indeksle hizalı, eksikse 1.5; çubukta yok sayılır). */
+  widths?: (number | undefined)[];
+  /** İlk seri EN ÜSTE boyanır (çizim sırası ters): öne çıkan pod'lar soluk pod'ların altında kalmaz. */
+  frontFirst?: boolean;
+  /** İmleç kutusu yalnız Shift / Alt basılıyken ve bant üzerinde çıkar; seri başına imleç noktası
+   *  çizilmez. Değerleri kart kendi başlığında yazar. Shift+tık sabitleme aynen çalışır. */
+  quietTip?: boolean;
+  /** Başlığın hemen sağı (bilgi simgesi). */
+  titleExtra?: ReactNode;
+  /** ⋯ menüsünün solundaki büyük değer. */
+  headValue?: ReactNode;
+  /** Başlığın altındaki satır. */
+  subline?: ReactNode;
+  /** Kartın kendi lejantı. Verilince seri tablosu yalnız tam ekranda çizilir. */
+  footer?: ReactNode;
+  /** uPlot örneği kurulunca (ve her yeniden kurulumda) çağrılır. */
+  onPlot?: (u: uPlot) => void;
 }
 
 /** fullNameOf — frame'in kısaltılmamış seri adı (v0.9.1369).
@@ -398,6 +416,7 @@ export function CorePanel({
   defaultHidden, xRange, note, onExpandClick, exemplars, onExemplarClick, onRegionClick, regionClickHint,
   onBucketClick, bucketClickHint, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
   focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain, bridgeNullRuns,
+  widths, frontFirst, quietTip, titleExtra, headValue, subline, footer, onPlot,
 }: CorePanelProps) {
   const lang = useLang();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -566,8 +585,8 @@ export function CorePanel({
   // sırada (en uzun önce) doğru yığın görünür. Kimlik sırası dışındaki her
   // markta bu tablo [0..n-1]'dir, yani ek bir kod yolu doğmaz.
   const drawOrder = useMemo(
-    () => seriesDrawOrder(aligned.names.length, stackedBars),
-    [aligned.names.length, stackedBars]);
+    () => seriesDrawOrder(aligned.names.length, stackedBars || !!frontFirst),
+    [aligned.names.length, stackedBars, frontFirst]);
   // Ters tablo: MANTIKSAL indeks → çizim pozisyonu. uPlot'un 1-tabanlı
   // series[] dizisine dokunan üç yol bundan geçer (görünürlük, tooltip'in
   // cursor.idxs okuması, odak stilleri); lejant/istatistik/CSV mantıksal
@@ -635,6 +654,10 @@ export function CorePanel({
   // dizisine sızsaydı uPlot'u destroy/recreate ederdi. corePanelContracts'ın
   // 'pinRef' + 'pinnedIdx' dep yasağı pinleri bunu çiviler.
   const [pinned, setPinned] = useState(false);
+  // Sessiz kartta Shift+tık: kutu gizliyse aynı imleçte bir kez çizdirilir.
+  const forceTipRef = useRef(false);
+  const onPlotRef = useRef(onPlot);
+  onPlotRef.current = onPlot;
   const pinRef = useRef<number | null>(null);
   const unpinTooltip = () => {
     pinRef.current = null;
@@ -867,7 +890,7 @@ export function CorePanel({
         scaleKey: rightAxis?.[i] ? 'y2' : 'y', theme,
         lineColor: lineColors[i],
         // Çubuk kenarı ince (1) — 1.5px stroke dar çubuğu şişman gösterir.
-        lineWidth: bars ? 1 : 1.5,
+        lineWidth: bars ? 1 : (widths?.[i] ?? 1.5),
         // v0.9.93 (uPlot Aşama 3) dersinin bu motordaki karşılığı: yığın
         // dolguları arasında saç-teli beyaz dikişler kalır çünkü komşu
         // katmanların kenarları ayrı ayrı piksele yuvarlanır. pxAlign
@@ -951,7 +974,7 @@ export function CorePanel({
     //
     // STATİK ayar: bir bağımlılık gerektirmez (v0.9.704 kimlik disiplini).
     b.setCursor({
-      points: { size: CURSOR_POINT_PX, width: CURSOR_POINT_BORDER_PX },
+      points: quietTip ? { show: false } : { size: CURSOR_POINT_PX, width: CURSOR_POINT_BORDER_PX },
       ...(syncKey ? { sync: { key: syncKey } } : {}),
       // v0.10.1908 — gömülü kartta sürükle-seçim kapalı (zoom sahibi yok).
       ...(embedded ? { drag: { x: false, y: false, setScale: false } } : {}),
@@ -1063,7 +1086,8 @@ export function CorePanel({
       // ve cursorTime kanalı yukarıda yaşamaya devam eder (senkron bozulmaz),
       // yalnız kutu çizilmez. Pin guard'ı bunun ÜSTÜNDE: sabitlenmiş kutu
       // uzak imleçte de donuk kalır, kaybolmaz.
-      const realHover = (u.cursor as { event?: unknown }).event != null;
+      const ev = (u.cursor as { event?: MouseEvent | null }).event;
+      const realHover = forceTipRef.current || ev != null;
       if (!realHover) {
         tt.style.display = 'none';
         return;
@@ -1093,11 +1117,14 @@ export function CorePanel({
             `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(t('mx.x.dur', lang))}</span><b>${escapeHTML(fmtRegionSpan(span, lang))}</b></div>` : '') +
           (clickable ? `<div class="ov-tt-hint">${escapeHTML(regionClickHintRef.current || t('mx.x.drawer', lang))}</div>` : '');
       }
+      // Sessiz kartta kutu yalnız istenince (Shift / Alt); bant başlığı her zaman.
+      const quiet = !!quietTip && !forceTipRef.current && !ev?.shiftKey && !ev?.altKey;
+      if (quiet && !regionHTML) { tt.style.display = 'none'; return; }
       const xs = u.data[0] as number[];
       const tMs = xs[idx];
       if (tMs == null) { tt.style.display = 'none'; return; }
       const stepSec = xs.length > 1 ? Math.abs(xs[1] - xs[0]) / 1000 : null;
-      const rows = capTooltipRows(sortedTooltipRows(aligned.names.map((label, i) => {
+      const rows = quiet ? [] : capTooltipRows(sortedTooltipRows(aligned.names.map((label, i) => {
         // v0.9.808 — satırlar MANTIKSAL sırada kurulur (lejantla aynı),
         // ama uPlot'un imleç indeksi ÇİZİM pozisyonundan okunur: yığılmış
         // çubukta ikisi ters. Ham değer yine rawRef[i+1]'den, yani mantıksal
@@ -1134,7 +1161,7 @@ export function CorePanel({
       if (rows.length === 0 && !regionHTML) { tt.style.display = 'none'; return; }
       tt.innerHTML = regionHTML + (rows.length ? `<div class="ov-tt-t">${fmtTooltipTime(tMs / 1000, stepSec)}</div>` : '') + rows.map(r =>
         `<div class="ov-tt-r"><span class="ov-lbl"><i class="ov-sw" style="background:${escapeHTML(r.color)}"></i><span class="ov-lbl-t" title="${escapeHTML(r.label)}">${escapeHTML(r.label)}</span></span><b>${escapeHTML(r.text)}</b></div>`,
-      ).join('') + (embedded ? '' : PIN_TIP_HTML); // v0.10.1921 — gömülü panelde sabitleme ipucu yok (yer kaplar)
+      ).join('') + (embedded || quiet ? '' : PIN_TIP_HTML); // v0.10.1921 — gömülü panelde sabitleme ipucu yok (yer kaplar)
       tt.style.display = 'block';
       const host = wrapRef.current;
       if (host) {
@@ -1182,7 +1209,7 @@ export function CorePanel({
     // çıktı: oluk uPlot'un size geri çağrısında ölçülür, config kimliğine
     // girmez (measuredAxisSize).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aligned.names.join(' '), roles?.join(), lineCols.join(), syncKey, effLog, zeroBase, themeTick, overlaySig, xRange?.from, xRange?.to, viz, dashed?.join(','), embedded, rightSig, rightAxisLabel, plain, bridgeNullRuns, lang]);
+  }, [aligned.names.join(' '), roles?.join(), lineCols.join(), syncKey, effLog, zeroBase, themeTick, overlaySig, xRange?.from, xRange?.to, viz, dashed?.join(','), embedded, rightSig, rightAxisLabel, plain, bridgeNullRuns, widths?.join(), frontFirst, quietTip, lang]);
 
   // ── v0.9.793 — focusedLabel (lejant hover vurgusu) ───────────────────────
   //
@@ -1325,6 +1352,7 @@ export function CorePanel({
             (rozet + ⋯) olduğu gibi kalır. Boş h3 zaten 0 yükseklikti,
             yalnız gap'e bir öğe katıyordu — yerleşim kaymaz. */}
         {title.trim() !== '' && <h3 style={{ margin: 0, fontSize: 12 }}>{title}</h3>}
+        {titleExtra}
         {data.state === 'ready' && data.partial && (
           <span className="badge b-warn" title={data.partial}>{t('mx.x.partial', lang)}</span>
         )}
@@ -1340,7 +1368,8 @@ export function CorePanel({
             menü ekran okuyucuya menü OLARAK tanıtılmıyordu (BB10'un kendi
             gerekçesi). minWidth 150 → 188: Dashboard PanelMenu ve MetricPanel
             dropdown'larıyla aynı ölçü, ve devredilen etiketler daha uzun. */}
-        <span ref={menuRef} style={{ marginLeft: 'auto', position: 'relative' }}>
+        {headValue}
+        <span ref={menuRef} style={{ marginLeft: headValue ? undefined : 'auto', position: 'relative' }}>
           <IconButton variant="secondary" size="xs"
             aria-label={t('mx.x.panelMenu', lang)} aria-haspopup="menu" aria-expanded={menuOpen}
             onClick={() => setMenuOpen(o => !o)} icon="⋯" />
@@ -1381,6 +1410,7 @@ export function CorePanel({
           )}
         </span>
       </div>}
+      {subline}
       {showQuery && queryText && (
         <pre style={{
           margin: 0, padding: 8, fontSize: 11, background: 'var(--bg2)',
@@ -1412,6 +1442,11 @@ export function CorePanel({
           if (g.action === 'unpin') { unpinTooltip(); return; }
           if (g.action === 'pin') {
             const tt = ttRef.current;
+            if (u && tt && quietTip) {
+              forceTipRef.current = true;
+              u.setCursor({ left: u.cursor.left ?? 0, top: u.cursor.top ?? 0 });
+              forceTipRef.current = false;
+            }
             if (tt && tt.style.display !== 'none') { pinRef.current = g.idx; setPinned(true); applyPinStyle(tt); }
             return;
           }
@@ -1504,7 +1539,7 @@ export function CorePanel({
           // v0.9.788 — ÇİZİME giden matris (stacked'te kümülatif); ham
           // matris aligned'da durur ve tooltip/lejant/CSV oradan okur.
           <UPlotChart data={drawData} width={width} height={height} config={config}
-            plotRef={(u) => { plotRef.current = u; }} />
+            plotRef={(u) => { plotRef.current = u; if (u) onPlotRef.current?.(u); }} />
         )}
         {data.state === 'ready' && aligned.data[0].length < 2 && (
           <Empty icon="◫" title={t('mx.x.noPoints', lang)}>
@@ -1513,11 +1548,12 @@ export function CorePanel({
         )}
       </div>
 
+      {footer}
       {note && (
         <div style={{ fontSize: 10, color: 'var(--text3)' }}>{note}</div>
       )}
 
-      {data.state === 'ready' && aligned.names.length > 0 && !hideLegend && (
+      {data.state === 'ready' && aligned.names.length > 0 && !hideLegend && (!footer || fullscreen) && (
         <PanelLegend
           count={aligned.names.length} open={legendOpen} onToggle={toggleLegend}
           stats={stats} vis={vis} onVisChange={setVis}

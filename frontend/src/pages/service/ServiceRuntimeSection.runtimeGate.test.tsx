@@ -8,7 +8,7 @@
 // runtime-signals profili hiç istenmez; dil raporlamayan servis sunucunun
 // katalog tespitine göre çizilir; Node → yalnız genel pod kaynakları.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -65,7 +65,7 @@ vi.mock('@/components/viz/TimeSeriesPanel', () => ({ TimeSeriesPanel: () => <div
 vi.mock('@/components/chart/corePanelEntry', () => ({ CorePanelMulti: () => <div data-testid="cpm" /> }));
 // Genel kaynak yedeği Thanos envanterini yalnız çizilirken okur.
 vi.mock('./useServicePods', () => ({ useServicePods: () => ({ clustersWithPods: [], effNs: '', effDeploy: '', cFrom: 0, cTo: 3600, clamped: false }) }));
-vi.mock('./RuntimeCharts', () => ({ RuntimeCharts: (p: { family: string }) => <div data-testid={`runtime-charts-${p.family}`}>JVM heap</div> }));
+vi.mock('./RuntimeCharts', () => ({ RuntimeCharts: (p: { family: string; afterHeap?: ReactNode }) => <div data-testid={`runtime-charts-${p.family}`}>JVM heap{p.afterHeap}</div> }));
 vi.mock('./HeapBaselineCard', () => ({ HeapBaselineCard: () => <div data-testid="heap-band">JVM heap band</div> }));
 vi.mock('./PodResourceCharts', () => ({ PodResourceCharts: () => <div data-testid="pod-resources" /> }));
 

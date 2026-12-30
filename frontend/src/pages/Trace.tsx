@@ -52,6 +52,9 @@ import { SpanDetail } from '@/components/SpanDetail';
 import { useThinnedNote } from '@/components/traces/thinnedNote';
 import { TraceHonesty } from '@/components/traces/TraceHonesty';
 import { OracleOperationChip, TraceEntryCodes } from '@/components/traces/OracleOperationChip';
+import { IdentityRow } from '@/components/traces/IdentityRow';
+import { TraceExplainNudge } from '@/components/ai/TraceExplainNudge';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
 import { TraceMeasures } from '@/components/traces/TraceMeasures'; // v0.10.1514
 // v0.8.550 — this file used to OWN the strongest of the three hand-rolled
 // clipboard copies (it alone fell back when writeText rejected). That
@@ -82,6 +85,7 @@ function TraceDetailInner() {
   // v0.10.219 — breadcrumb'ın "Traces" halkası: /traces satırının Link
   // state'i ile taşıdığı liste URL'si (filtre + sayfa + range); yeni
   // sekmede / paylaşılan linkte state yok → çıplak /traces (traceBackHref).
+  const [cardMenu, setCardMenu] = useState(false); // operasyon kartının servis menüsü
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const id = searchParams.get('id') ?? '';
@@ -587,11 +591,7 @@ function TraceDetailInner() {
   const errSpans = hdrTotals.errSpans;
 
 
-  // v0.10.360 (operatör: "en yukarı koy demedim") — Compare / Logs / Share /
-  // Export JSON + kritik yol özeti breadcrumb satırının SAĞINDA, gri alanda;
-  // v0.10.354'ün topbar yuvası geri alındı.
-  // v0.10.676 — kiosk href tek yerde (Trace.identityMenu.pin testi ham
-  // window.open çağrılarını dar pencerede tarar; uzun argüman sığmıyordu).
+  // Karşılaştır + Paylaş: başlığın eylem satırının sonunda (2026-12-30).
   const kioskHref = traceHref(id, { kiosk: true, span: selectedId, pageRange: range });
   const traceActions = spans && spans.length > 0 ? (
 
@@ -622,73 +622,19 @@ function TraceDetailInner() {
     <>
       <Topbar title={tn('page.trace')} range={range} onRangeChange={setRange} />
       <PageShell>
-        {/* v0.10.219 (mockup onayı 2026-09-01, D4) — "← Back" (navigate(-1))
-            yerine breadcrumb: Traces › <kök işlem>. Liste halkası, satırın
-            Link state'iyle gelen liste URL'sini korur; tarayıcı geçmişi
-            olmayan yeni sekmede de çalışır. Altında özet şeridi: servis
-            rozeti, durum (+hatalı span sayısı), span · servis sayısı, süre,
-            başlangıç, id — Dynatrace trace başlığı düzeni. */}
-        {/* v0.10.1514 (trace başlığı A, operatör onayı "A iyi" 2026-10-24) — Compare /
-            Logs / Metrics / Share / Export / Kiosk gri alanda AYNEN kalır (yalnız
-            breadcrumb başlık kartına girdi). */}
-        {/* v0.10.1528 (operatör, prod 2026-10-24: "Trace id beyaz alanda değil. Sol üstte
-            Compare trace ile aynı hizada gri alanda olabilir") — trace id grubu gri eylem
-            satırının SOL ucunda; düğmeler sağa dayalı kalır (.crumbs-actions margin-left:auto).
-            Satır id URL'den bilindiği an çizilir (yükleniyor / bulunamadı / yaşlandı dahil);
-            ERROR rozeti ve hatalı span sayısı yalnız span yüklendiğinde. "Trace ID: <ilk 12
-            hex>…", tam id title'da, kopyala TAM id'yi kopyalar. ≤640px satır sarar, id önce
-            kendi satırında. */}
-        <div className="crumbs-row trace-hdr__actions">
-          <div className="trace-hdr__trace" role="group" data-testid="trace-hdr-traceid" aria-label={tr('trace.hdr.traceStatus')}>
-            <span className="trace-hdr__idlabel">{tr('trace.hdr.traceId')}:</span>
-            {/* v0.10.1965 (operatör: "trace id tam gözükmüyor, kırpmışsın") — TAM id; 1527'deki 12 karakter kırpması kalktı. */}
-            <code className="trace-hdr__id" title={id}>{id}</code>
-            <CopyButton value={id} title={tr('traceD.copyId')} />
-            {spans && spans.length > 0 && (
-              <>
-                {/* v0.10.922 (sade palet adım 1) — K5: sağlıklı trace NÖTR; yeşil
-                    "OK" rozeti kalktı, görsel sinyal yalnız sapmada (ERROR). Kelime
-                    ekran okuyucuya kalır (sr-only) — bilgi renge/yokluğa bırakılmaz. */}
-                {hasErr
-                  ? <span className="badge b-err">ERROR</span> // i18n-exempt: OTel status code (ERROR/OK)
-                  : <span className="sr-only">OK</span>}
-                {errSpans > 0 && <span className="cell-hint">{tr(errSpans === 1 ? 'traceD.errSpan' : 'traceD.errSpans').replace('{n}', String(errSpans))}</span>}
-              </>
-            )}
-          </div>
-          {traceActions && <span className="crumbs-actions">{traceActions}</span>}
-        </div>
-        {/* Başlık kartı. Satır 1: solda breadcrumb · servis rozeti + operasyon/rota
-            başlığı (mono, ellipsis + title, tek satır); sağda ölçü kümesi
-            (TraceMeasures; ≤1280px'te başlığın altına iner). Satır 2 (ince çizgi):
-            kimlik çipleri (OPERASYON / FUNCTION / CHANNEL — ui/IdentityChip), altında
-            eylem satırı. Trace id + kopyala + durum kartta DEĞİL: v0.10.1528'den beri
-            gri eylem satırının solunda (1527'deki sekme satırı yerleşimi geri alındı).
-            v0.10.1522 (operatör, prod: "üstteki bar çok büyük… Ask CoSRE solda, Log
-            İzleme sağda") — kart sıkıştı (başlık + meta tek satır, küçük ölçüler) ve
-            kartın altındaki ayrı dış link satırı kalktı: TEK eylem satırı, solda
-            birincil "CoSRE'ye sor" + operasyon kartı çipleri, sağda dış link düğmeleri. */}
+        {/* Trace başlığı — 2026-12-30 (onaylı mockup legacy-grafik-trace). Satır 1: geri bağlantısı ve
+            sarabilen tam başlık, sağda ölçüler. Satır 2: servis, TAM Trace ID + kopyala, durum; id
+            URL'den bilindiği an çizilir. Kimlik satırı (operasyon, fonksiyon, kanal, bağlı trace'ler)
+            tek satır, fazlası "+N". Eylem satırının sırası sabit: CoSRE, operasyon kartı, dış
+            linkler, Karşılaştır, Paylaş. */}
         <section className="trace-summary trace-hdr" aria-label={tr('trace.hdr.summary')}>
           <div className="trace-hdr__row1">
-            <div className="trace-hdr__ident">
-              {/* v0.10.219 (D4) — "← Back" yerine breadcrumb; liste halkası satırın
-                  Link state'iyle gelen liste URL'sini korur. */}
-              <nav className="crumbs trace-hdr__crumbs" aria-label={tr('traceD.crumbs')}>
-                <Link to={traceBackHref(location.state)}>{tr('nav.traces')}</Link>
-                <span className="crumbs__sep" aria-hidden="true">›</span>
-                {/* i18n-exempt: technical term (trace) */}
-                <span className="crumbs__cur">trace</span>
+            <div className="trace-hdr__headline">
+              <nav className="trace-hdr__back" aria-label={tr('traceD.crumbs')}>
+                <Link to={traceBackHref(location.state)}>‹ {tr('nav.traces')}</Link>
               </nav>
-              {/* v0.10.1526 (operatör, prod 2026-10-24: "Service ismi POST yan yana olsun")
-                  — servis rozeti başlığın SOLUNDA, aynı satırda (sarmaz; başlık ellipsis).
-                  Trace id + kopyala + durum kimlik satırının sağına taşındı. */}
-              <div className="trace-hdr__headline">
-                {root && <span className="trace-hdr__svc"><SvcBadge name={root.serviceName} color={svcColorIn(svcColors, root.serviceName)} /></span>}
-                <h2 className="trace-hdr__title" title={root ? displaySpanName(root) : id}>{root ? displaySpanName(root) : 'Trace'}</h2>
-              </div>
+              <h2 className="trace-hdr__title">{root ? displaySpanName(root) : 'Trace'}</h2>
             </div>
-            {/* v0.10.678 / v0.10.1347 — süre şeridin okunan sayısı, ölçüler sağa dayalı;
-                v0.10.1514 — büyük mono sayılar, kritik yol (kök duvar süresi) dahil. */}
             {spans && spans.length > 0 && (
               <TraceMeasures totalNs={totalNs}
                 criticalNs={!serverGrouped && criticalPath && criticalPath.spanCount > 0 ? criticalPath.rootWallNs : null}
@@ -696,63 +642,77 @@ function TraceDetailInner() {
                 spanCount={hdrTotals.spanCount} svcCount={hdrSvc.n} svcCapped={hdrSvc.capped} startNs={root?.startTime} />
             )}
           </div>
-          {spans && spans.length > 0 && (
-          <div className="trace-hdr__row2">
-            {/* v0.10.1527 (operatör, prod 2026-10-24: "Traceid … Trace / Logs / Metrics
-                başlıkları ile aynı hizada solda olabilir … Log İzleme üstünde boşu boşuna
-                bir satır kaplıyor") — trace id grubu kimlik satırından sekme satırına
-                taşındı; kartta yalnız çipler ve eylem satırı kalır (boş sarma satırı yok). */}
-            {/* v0.10.1003 / v0.10.1329 — Oracle operasyon adı: önce bu trace'in kendi
-                Oracle satırları / span attribute'u (kesin), yoksa FUNCTION_CODE
-                sözlüğü etiketli yedek; hiçbiri yoksa hiçbir şey çizilmez (:empty
-                gizler). v0.10.1497 — fonksiyon/kanal kodu çipleri yanında. */}
-            <div className="trace-summary__ops" role="list" aria-label={tr('trace.hdr.identity')}>
-              <OracleOperationChip spans={spans} headerCodes={headerCodes} pageRange={range} oracleRows={chipOracleRows} />
-              <TraceEntryCodes headerCodes={headerCodes} pageRange={range} />{/* v0.10.1497 */}
-            </div>
-              <div className="trace-hdr__actrow" data-testid="trace-hdr-actions">
-                <div className="trace-hdr__ask">
-                  {/* v0.9.477 — tek sağ-kenar AI çekmecesi (?ai=trace:<id>). v0.9.1166 —
-                      sayfanın TEK ana eylemi (dolu aksan). v0.10.944 — görünen ad
-                      "CoSRE'ye sor" / "Ask CoSRE" (i18n); ipucu title'da. v0.10.1522 —
-                      eylem satırının EN SOLUNDA. */}
-                  <AIExplainButton subject={{ kind: 'trace', id }} emphasis="strong"
-                    title={tr('ai.askCosreTraceHint')}
-                    label={<><IconSparkles /> <span className="trace-hdr__ask-label">{tr('ai.askCosre')}</span></>} />
-                  {/* v0.10.1491 — operasyon kartı çipi: kök span'in rotası (yoksa
-                      span adı, entry=rpc) → /endpoint#opcard, trace başlangıcı ±30 dk
-                      penceresiyle. Sohbet değil, sayfa; istemci/üretici kökte yok. */}
-                  {/* v0.10.1503 — çip seçilen servisi yazar; gateway atlandıysa ipucu
-                      bunu söyler ve ikincil "gateway: <op>" bağlantısı gateway'in kartına gider. */}
-                  {opCardRef && opCardPick && root && (
-                    <Link className="chip" data-testid="trace-opcard-chip"
-                      to={operationCardHref(opCardRef, { range: windowRangeParam({ fromNs: root.startTime - 18e11, toNs: root.startTime + 18e11 }) })}
-                      title={opCardPick.gateway
-                        ? tr('endpoint.opcard.chipInnerHint').replace('{svc}', opCardPick.service).replace('{gw}', opCardPick.gateway.service)
-                        : tr('endpoint.opcard.chipHint')}>
-                      <span className="k">⇄</span><b>{tr('endpoint.opcard.chip')}</b>
-                      <span data-testid="trace-opcard-svc"> · {opCardPick.service}</span>
-                    </Link>
-                  )}
-                  {opCardPick?.gateway && root && (
-                    <Link className="chip" data-testid="trace-opcard-gateway"
-                      to={operationCardHref(opCardPick.gateway, { range: windowRangeParam({ fromNs: root.startTime - 18e11, toNs: root.startTime + 18e11 }) })}
-                      title={tr('endpoint.opcard.gatewayHint').replace('{gw}', opCardPick.gateway.service)}>
-                      {tr('endpoint.opcard.gatewayChip').replace('{op}', opCardPick.gateway.path)}
-                    </Link>
-                  )}
-                </div>
-                {/* v0.10.345 — dış link düğmeleri (Settings → Dış linkler): şablon
-                    trace'in span attribute'larından çözülürse etkin, değilse eksikleri
-                    söyleyen pasif düğme. Yeni sekmede açılır. v0.10.346 — satırın EN
-                    SAĞINDA; renk ayardan (aracın marka rengi), yazı --on-accent.
-                    v0.10.1522 — kartın altındaki ayrı satırdan eylem satırının sağına
-                    taşındı (boşsa :empty gizler). */}
-                <div className="trace-extlinks">
-                  <ExternalLinkButtons spans={spans ?? []} traceId={id} selectedSpanId={selectedId} />
-                </div>
-              </div>
+          <div className="trace-hdr__trace" role="group" data-testid="trace-hdr-traceid" aria-label={tr('trace.hdr.traceStatus')}>
+            {root && <span className="trace-hdr__svc"><SvcBadge name={root.serviceName} color={svcColorIn(svcColors, root.serviceName)} /></span>}
+            <span className="trace-split">
+              <span className="trace-hdr__idlabel">{tr('trace.hdr.traceId')}</span>
+              <code className="trace-hdr__id" title={id}>{id}</code>
+              <CopyButton value={id} title={tr('traceD.copyId')} />
+            </span>
+            {spans && spans.length > 0 && (
+              <>
+                {/* Sağlıklı trace nötr; "OK" yalnız ekran okuyucuya (v0.10.922). */}
+                {hasErr
+                  ? <span className="badge b-err">ERROR</span> // i18n-exempt: OTel status code (ERROR/OK)
+                  : <span className="sr-only">OK</span>}
+                {errSpans > 0 && <span className="cell-hint">{tr(errSpans === 1 ? 'traceD.errSpan' : 'traceD.errSpans').replace('{n}', String(errSpans))}</span>}
+              </>
+            )}
           </div>
+          {spans && spans.length > 0 && (
+          <>
+            <IdentityRow>
+              {full => <>
+                <OracleOperationChip spans={spans} headerCodes={headerCodes} pageRange={range} oracleRows={chipOracleRows} />
+                <TraceEntryCodes headerCodes={headerCodes} pageRange={range} />
+                <LinkedTraceChips id={id} pageRange={range} full={full} />
+              </>}
+            </IdentityRow>
+            <div className="trace-hdr__actrow" data-testid="trace-hdr-actions">
+              <AIExplainButton subject={{ kind: 'trace', id }} emphasis="strong"
+                title={tr('ai.askCosreTraceHint')}
+                label={<><IconSparkles /> <span className="trace-hdr__ask-label">{tr('ai.askCosre')}</span></>} />
+              {/* Operasyon kartı: kök span'in rotası → /endpoint#opcard, trace başlangıcı ±30 dk.
+                  Kök gateway ise ana düğme arkasındaki ilk iç servise, ok gateway'e de gider. */}
+              {opCardRef && opCardPick && root && (
+                <span className="trace-split" role="group" aria-label={tr('endpoint.opcard.chip')}>
+                  <Link className="chip" data-testid="trace-opcard-chip"
+                    to={operationCardHref(opCardRef, { range: opCardRange(root) })}
+                    title={`${opCardPick.service} · ${opCardPick.gateway
+                      ? tr('endpoint.opcard.chipInnerHint').replace('{svc}', opCardPick.service).replace('{gw}', opCardPick.gateway.service)
+                      : tr('endpoint.opcard.chipHint')}`}>
+                    {tr('endpoint.opcard.chip')}
+                  </Link>
+                  {opCardPick.gateway && (
+                    <DropdownMenu open={cardMenu} onOpenChange={setCardMenu}>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton icon="▾" variant="secondary" size="md" aria-label={tr('endpoint.opcard.pickService')} tooltip={tr('endpoint.opcard.pickService')} />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuItem asChild>
+                          <Link to={operationCardHref(opCardRef, { range: opCardRange(root) })}>
+                            <span data-testid="trace-opcard-svc">{opCardPick.service}</span>
+                          </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link data-testid="trace-opcard-gateway"
+                            to={operationCardHref(opCardPick.gateway, { range: opCardRange(root) })}
+                            title={tr('endpoint.opcard.gatewayHint').replace('{gw}', opCardPick.gateway.service)}>
+                            {opCardPick.gateway.service} · {tr('endpoint.opcard.gatewayChip').replace('{op}', opCardPick.gateway.path)}
+                          </Link>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </span>
+              )}
+              {/* Dış link düğmeleri (Settings → Dış linkler): şablon çözülürse etkin, değilse
+                  eksikleri söyleyen pasif düğme. */}
+              <ExternalLinkButtons spans={spans} traceId={id} selectedSpanId={selectedId} />
+              {traceActions}
+              <TraceExplainNudge />
+            </div>
+          </>
           )}
         </section>
 
@@ -825,19 +785,12 @@ function TraceDetailInner() {
             {/* v0.10.351 (operatör) — "Source: Tempo fallback" şeridi KALDIRILDI:
                 aynı bilgi PROVENANCE satırındaki "source: Tempo fallback" çipinde
                 zaten var; iki yerde yazması yalnız yer yiyordu. */}
-            {/* v0.8.332 (pivot Phase 3) — OTel span links, both directions.
-                Renders NOTHING for the (vast) majority of traces that carry
-                no links; see LinkedTracesSection. */}
-            <LinkedTracesSection id={id} pageRange={range} />
             {/* v0.10.163 — pod şeridi (v0.10.137 TracePodsStrip) KALDIRILDI.
                 Operatör (prod, 16 pod'lu trace): "üstte pod çok yer kaplıyor,
                 gereksiz; kullanıcı isterse span'lerden pod'lara gider". Pod
                 pivotu span detayındaki k8s attribute linklerinde (v0.10.150,
                 SpanDetail k8sAttrHref + SpanK8sSection) — kapı:
                 pages/traceNoPodsStrip.test.ts. */}
-            {/* v0.10.1522 — dış link düğmeleri başlık kartının eylem satırına
-                (sağda, "CoSRE'ye sor" ile aynı hizada) taşındı; burada ayrı satır yok. */}
-
             {/* Trace vs Logs (Uptrace-style) — uses the shared
                 .tab-strip pattern so it visually matches Settings,
                 Exceptions inbox, and Status Page admin tabs. */}
@@ -1122,18 +1075,12 @@ function SpanFilterBar({ spans, value, onChange, matchCount, flags, onFlags, err
   );
 }
 
-// LinkedTracesSection — v0.8.332 (pivot Phase 3). OTel span links for this
-// trace, BOTH directions, from /api/traces/{id}/links (span_links +
-// span_links_reverse PK scans, pivot Phase 2). Lazy fetch-on-render with
-// staleTime = the endpoint's 30s serveCached TTL. Space discipline: renders
-// NOTHING until data arrives AND at least one link exists — most traces
-// carry no links and the header must not grow a permanent empty section
-// (no spinner either, for the same reason).
-// `pageRange` v0.9.1350 — bu şerit trace→trace atlıyor ve hedef yine bir
-// /trace sayfası; operatörün İÇİNDE DURDUĞU pencere (sayfanın range'i)
-// taşınır, bağlantılı trace'in kendi süresi DEĞİL. traceHref'in imzası
-// zaten olay-penceresi şeklini reddediyor (lib/traceHref.ts).
-function LinkedTracesSection({ id, pageRange }: { id: string; pageRange: TimeRange }) {
+// Operasyon kartının penceresi: trace başlangıcı ±30 dk.
+const opCardRange = (root: SpanRow) => windowRangeParam({ fromNs: root.startTime - 18e11, toNs: root.startTime + 18e11 });
+
+// LinkedTraceChips — v0.8.332 / 2026-12-30: OTel span link'leri, iki yön; başlığın kimlik
+// satırında birer çip (eskiden başlığın altında ayrı şeritti). Link yoksa hiçbir şey çizilmez.
+function LinkedTraceChips({ id, pageRange, full }: { id: string; pageRange: TimeRange; full: boolean }) {
   const t = useT();
   const q = useQuery({
     queryKey: ['trace-links', id],
@@ -1169,49 +1116,23 @@ function LinkedTracesSection({ id, pageRange }: { id: string; pageRange: TimeRan
   const linksCapped = (q.data?.outgoing?.length ?? 0) >= 100 || (q.data?.incoming?.length ?? 0) >= 100;
   if (rows.length === 0) return null;
   return (
-    <div style={{
-      marginBottom: 10, padding: '6px 10px',
-      background: 'var(--bg2)',
-      border: '1px solid var(--border)',
-      borderLeft: '3px solid var(--accent2)',
-      borderRadius: 4,
-      fontSize: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-    }}>
-      <span style={{
-        fontSize: 11, fontWeight: 600, color: 'var(--text2)',
-        textTransform: 'uppercase', letterSpacing: '0.3px',
-      }} title={t('traceD.links.tip')}>
-        {t('traceD.links.title')}
-      </span>
-      {linksCapped && (
-        <span style={{ fontSize: 11, color: 'var(--warn)' }}
-          title={t('traceD.links.capTip')}>
-          {t('traceD.links.cap')}
-        </span>
-      )}
+    <>
       {rows.map(r => (
-        <span key={`${r.dir}:${r.other}`}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ color: 'var(--text3)', fontSize: 11 }}
-            title={r.dir === 'out' ? t('traceD.links.outTip') : t('traceD.links.inTip')}>
-            {r.dir === 'out' ? t('traceD.links.out') : t('traceD.links.in')}
+        <span key={`${r.dir}:${r.other}`} role="listitem" className="idchip" title={r.other}>
+          <span className="idchip__label" title={`${t('traceD.links.tip')} ${t(r.dir === 'out' ? 'traceD.links.outTip' : 'traceD.links.inTip')}`}>
+            {t('traceD.links.title')} {t(r.dir === 'out' ? 'traceD.links.out' : 'traceD.links.in')}
           </span>
-          {/* v0.10.977 — T5 tek monospace yığını: `var(--font-mono)` (tablo dışı
-              öğelerde yazı boyu olduğu gibi kalır, yalnız yüz birleşti). */}
-          <Link to={traceHref(r.other, { pageRange })}
-            style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
-            {r.other.slice(0, 8)}…
-          </Link>
-          <CopyButton value={r.other} title={t('traceD.links.copy')} />
+          <Link className="idchip__val" to={traceHref(r.other, { pageRange })}>{full ? r.other : `${r.other.slice(0, 8)}…`}</Link>
           {r.attrs > 0 && (
-            <span style={{ fontSize: 10, color: 'var(--text3)' }}
-              title={t('traceD.links.attrsTip')}>
-              · {t(r.attrs === 1 ? 'traceD.links.attr' : 'traceD.links.attrs').replace('{n}', String(r.attrs))}
+            <span className="idchip__hint" title={t('traceD.links.attrsTip')}>
+              {t(r.attrs === 1 ? 'traceD.links.attr' : 'traceD.links.attrs').replace('{n}', String(r.attrs))}
             </span>
           )}
+          <CopyButton cell value={r.other} title={t('traceD.links.copy')} />
         </span>
       ))}
-    </div>
+      {linksCapped && <span role="listitem" className="cell-warn" title={t('traceD.links.capTip')}>{t('traceD.links.cap')}</span>}
+    </>
   );
 }
 

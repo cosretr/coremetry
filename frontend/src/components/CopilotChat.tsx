@@ -19,7 +19,6 @@ import type { ChatContextStarter } from '@/lib/chatContext';
 import { syncChatParam } from '@/lib/chatUrl';
 import { Empty, Spinner } from './Spinner';
 import { ChatBubble } from './ai/ChatBubble';
-import { TraceExplainNudge } from './ai/TraceExplainNudge';
 import { useChatThread, type ChatSendOpts, type ChatThreadOpts } from './ai/useChatThread';
 import { useExplainContext } from './ai/useExplainContext'; // v0.10.1672 — v1 + v2 ortak takip bağlamı
 import { codeAskReply } from './ai/codeQuestion';
@@ -577,7 +576,6 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
           v0.10.924 — buton bütünlüğü Faz 2: kabuk glif-only IconButton (bare;
           aria-label sözleşmesi + odak halkası). 48px yuvarlak gradyan anatomisi
           atomda bir rung değil, satır-içi kalır; `bare` zemin boyamaz. */}
-      {launcher && !drawerOpen && <TraceExplainNudge />}{/* v0.10.432 (D8) — FAB'ın üstündeki baloncuk */}
       {launcher && !drawerOpen && (
         <CopilotFab criticalOpen={criticalOpen} onClick={() => setOpen(true)} />
       )}

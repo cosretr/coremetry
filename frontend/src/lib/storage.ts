@@ -98,6 +98,8 @@ export const STORAGE_KEYS = {
   // bırakılsa da tekrar çıkmaz.
   aiTraceNudgeDeclined: 'cm.ai.traceNudge.declined',
   aiTraceNudgeAsked:    'cm.ai.traceNudge.asked',
+  // 2026-12-30 — Trace › Metrikler görünümü ('simple' | 'table'); URL'deki mview kazanır.
+  traceMetricsMode:     'cm.trace.metricsMode',
   // v0.10.1334 — rehberli tur. tourSeen = localStorage ÖNEK (tam anahtar
   // tourSeenKey(uid)): bitirilen/atlanan tur, sunucu PUT'u gecikse ya da
   // düşse de bu tarayıcıda yeniden oto-açılmaz (flaş bekçisi). tourAutoStarted
