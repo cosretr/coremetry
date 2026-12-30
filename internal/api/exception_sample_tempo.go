@@ -18,7 +18,8 @@ package api
 //   - Tempo'da var   → TraceInCoremetry=true + TraceSource="tempo" (link + rozet);
 //   - Tempo'da yok   → false kalır ("Coremetry'de yok");
 //   - hata / bütçe   → nil (bilinmiyor → link; bugünkü sözleşme, trace sayfası
-//                       zaten önce Tempo'ya bakar).
+//                       zaten önce Tempo'ya bakar);
+//   - tavan dışı     → nil: Tempo'ya sorulmadan "yok" denmez.
 // Kesin sonuçlar (var/yok) hash-all-inputs anahtarıyla excSampleTempoTTL
 // önbelleklenir (cachedJSON: L1 + Redis, singleflight); bilinmeyen içeren
 // kısmi sonuç uncacheable — bir Tempo hıçkırığı 10 dk "bilinmiyor" diye
@@ -133,17 +134,13 @@ func probeTempoTraces(ctx context.Context, ids []string, exists tempoTraceExists
 }
 
 // mergeTempoSampleTraces — SAF: Tempo sonuçlarını örneklere uygular. Yalnız
-// SORULAN id'ler ve yalnız CH'nin "yok" dediği örnekler değişir; CH'de bulunan
-// (true) ya da bakılmamış (nil) örneğe dokunulmaz.
-func mergeTempoSampleTraces(samples []chstore.ExceptionSample, asked []string, found map[string]bool) {
-	askedSet := make(map[string]bool, len(asked))
-	for _, id := range asked {
-		askedSet[id] = true
-	}
+// CH'nin "yok" dediği örnekler değişir; CH'de bulunan (true) ya da bakılmamış
+// (nil) örneğe dokunulmaz. found'da olmayan id (tavan dışı dahil) bilinmiyor.
+func mergeTempoSampleTraces(samples []chstore.ExceptionSample, found map[string]bool) {
 	for i := range samples {
 		sm := &samples[i]
 		id := strings.TrimSpace(sm.TraceID)
-		if id == "" || !askedSet[id] || sm.TraceInCoremetry == nil || *sm.TraceInCoremetry {
+		if id == "" || sm.TraceInCoremetry == nil || *sm.TraceInCoremetry {
 			continue
 		}
 		ok, known := found[id]
@@ -197,7 +194,7 @@ func (s *Server) withTempoSampleTraces(ctx context.Context, res chstore.Exceptio
 	}
 	cfg := s.tempo.CurrentSettings()
 	found := s.cachedTempoProbe(ctx, excSampleTempoKey(cfg.BaseURL, cfg.OrgID, ids), ids, exists)
-	mergeTempoSampleTraces(res.Samples, ids, found)
+	mergeTempoSampleTraces(res.Samples, found)
 	return res
 }
 

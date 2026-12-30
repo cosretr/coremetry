@@ -14,7 +14,7 @@ import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 import { QueryErrorInline } from '@/components/QueryError';
 import type { ExceptionGroup, ExceptionSample } from '@/lib/types';
 import { oracleChannelsText, isSyntheticOracleService, oracleSourceName } from './oracleGroup';
-import { sampleTraceLinkable } from './sampleTrace'; // v0.10.1104
+import { openableFirst } from './sampleTrace'; // v0.10.1104
 import { useBranding } from '@/lib/branding'; // v0.10.1108
 import { SampleTraceId } from './ExceptionSampleRow'; // v0.10.1369
 import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2287 — metinler arayüz dilinde (TR aynı)
@@ -35,9 +35,8 @@ export function OracleGroupPanel({ group, samples }: { group: ExceptionGroup; sa
   // v0.10.1104 — ayrık id (aynı trace birden çok Oracle satırı taşır; React
   // anahtarı çakışıyordu) ve Coremetry'de BULUNANLAR önce (kararlı sıralama):
   // ilk üç çip mümkünse açılabilen trace'ler.
-  const traces = samples
-    .filter((s, i, all) => s.traceId && all.findIndex(o => o.traceId === s.traceId) === i)
-    .sort((a, b) => Number(!sampleTraceLinkable(a)) - Number(!sampleTraceLinkable(b)))
+  const traces = openableFirst(samples
+    .filter((s, i, all) => s.traceId && all.findIndex(o => o.traceId === s.traceId) === i))
     .slice(0, 3);
   const services = info?.services ?? [];
   const channels = oracleChannelsText(info, 6, lang);

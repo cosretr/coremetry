@@ -59,20 +59,19 @@ func TestMergeTempoSampleTraces(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		sample chstore.ExceptionSample
-		asked  []string
 		found  map[string]bool
 		want   want
 	}{
-		{"CH'de var → dokunulmaz", chstore.ExceptionSample{TraceID: "a", TraceInCoremetry: bp(true)}, []string{"a"}, map[string]bool{"a": false}, want{bp(true), ""}},
-		{"bakılmadı (nil) → dokunulmaz", chstore.ExceptionSample{TraceID: "a"}, []string{"a"}, map[string]bool{"a": true}, want{nil, ""}},
-		{"CH yok + Tempo var → açılır+tempo", chstore.ExceptionSample{TraceID: "a", TraceInCoremetry: bp(false)}, []string{"a"}, map[string]bool{"a": true}, want{bp(true), "tempo"}},
-		{"CH yok + Tempo yok → yok", chstore.ExceptionSample{TraceID: "a", TraceInCoremetry: bp(false)}, []string{"a"}, map[string]bool{"a": false}, want{bp(false), ""}},
-		{"Tempo hata/bütçe → bilinmiyor", chstore.ExceptionSample{TraceID: "a", TraceInCoremetry: bp(false)}, []string{"a"}, map[string]bool{}, want{nil, ""}},
-		{"sorulmayan (tavan dışı) → yok kalır", chstore.ExceptionSample{TraceID: "z", TraceInCoremetry: bp(false)}, []string{"a"}, map[string]bool{}, want{bp(false), ""}},
+		{"CH'de var → dokunulmaz", chstore.ExceptionSample{TraceID: "a", TraceInCoremetry: bp(true)}, map[string]bool{"a": false}, want{bp(true), ""}},
+		{"bakılmadı (nil) → dokunulmaz", chstore.ExceptionSample{TraceID: "a"}, map[string]bool{"a": true}, want{nil, ""}},
+		{"CH yok + Tempo var → açılır+tempo", chstore.ExceptionSample{TraceID: "a", TraceInCoremetry: bp(false)}, map[string]bool{"a": true}, want{bp(true), "tempo"}},
+		{"CH yok + Tempo yok → yok", chstore.ExceptionSample{TraceID: "a", TraceInCoremetry: bp(false)}, map[string]bool{"a": false}, want{bp(false), ""}},
+		{"Tempo hata/bütçe → bilinmiyor", chstore.ExceptionSample{TraceID: "a", TraceInCoremetry: bp(false)}, map[string]bool{}, want{nil, ""}},
+		{"sorulmayan (tavan dışı) → bilinmiyor", chstore.ExceptionSample{TraceID: "z", TraceInCoremetry: bp(false)}, map[string]bool{"a": false}, want{nil, ""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := []chstore.ExceptionSample{tc.sample}
-			mergeTempoSampleTraces(s, tc.asked, tc.found)
+			mergeTempoSampleTraces(s, tc.found)
 			got := s[0]
 			switch {
 			case tc.want.in == nil && got.TraceInCoremetry != nil:
@@ -249,8 +248,7 @@ func TestTempoMarkedSamples_CoSREUsesTempoFoundIDs(t *testing.T) {
 		{TraceID: "intempo", TraceInCoremetry: bp(false)},
 	}}}
 	mark := func(_ context.Context, res chstore.ExceptionSamples) chstore.ExceptionSamples {
-		ids := tempoProbeCandidates(res.Samples, excSampleTempoMax)
-		mergeTempoSampleTraces(res.Samples, ids, map[string]bool{"missing": false, "intempo": true})
+		mergeTempoSampleTraces(res.Samples, map[string]bool{"missing": false, "intempo": true})
 		return res
 	}
 	rd := tempoMarkedSamples{exGroupsReader: fake, mark: mark}

@@ -151,7 +151,7 @@ describe('ExceptionSamplesSheet', () => {
 describe('ProblemDetail "Sample traces" kartı — işlev eşliği', () => {
   const src = readFileSync(resolve(__dirname, 'ProblemDetail.tsx'), 'utf8');
   it('14 satır, sayaç ve ExceptionSampleRow aynen', () => {
-    expect(src).toContain('{samples.slice(0, 14).map((s, i) => (');
+    expect(src).toContain('{(ora ? openableFirst(samples) : samples).slice(0, 14).map((s, i) => (');
     expect(src).toContain('<ExceptionSampleRow key={i} s={s} isEv={!!s.traceId && evTraces.includes(s.traceId)} />');
     expect(src).toContain("{Math.min(samples.length, 14)}{samples.length > 14 ? ` / ${samples.length}` : ''}");
     expect(src).toContain('api.exceptionGroupSamples(group.fingerprint, 100)');

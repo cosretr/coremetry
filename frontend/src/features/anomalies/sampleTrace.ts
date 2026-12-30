@@ -24,6 +24,13 @@ export function sampleTraceLinkable(s: Pick<ExceptionSample, 'traceId' | 'traceI
   return !!s.traceId && s.traceInCoremetry !== false;
 }
 
+/** Açılabilen örnek önce: bulunan → bilinmeyen → "Coremetry'de yok" → trace id'siz.
+ *  Kararlı sıralama; aynı basamakta sunucunun (zaman) sırası korunur. */
+export function openableFirst<T extends Pick<ExceptionSample, 'traceId' | 'traceInCoremetry'>>(samples: readonly T[]): T[] {
+  const rank = (s: T) => !s.traceId ? 3 : s.traceInCoremetry === true ? 0 : s.traceInCoremetry === false ? 2 : 1;
+  return [...samples].sort((a, b) => rank(a) - rank(b));
+}
+
 /** v0.10.1369 — trace sayfası bu id'yi Grafana Tempo'dan açacak (CH örneklemedi). */
 export function sampleTraceFromTempo(s: Pick<ExceptionSample, 'traceSource'>): boolean {
   return s.traceSource === 'tempo';

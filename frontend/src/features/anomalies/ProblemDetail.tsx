@@ -64,6 +64,7 @@ import { problemWindowNs, topOffenders } from '@/features/anomalies/problemOffen
 import { ProblemLogEvidence } from '@/features/anomalies/ProblemLogEvidence'; // v0.10.452 (C1)
 import { operationTracesHref } from '@/lib/pivotHref';
 import { ExceptionSampleRow } from './ExceptionSampleRow'; // v0.10.1104
+import { openableFirst } from './sampleTrace';
 import { subjectKind, derivedTeamTitle, isAnomalyProblem, isAnomalyDetectorRule } from '../../lib/problemSubject';
 import { Sect, SignalLink, DeployBox, DetailTitle, DetailMeta, type DetailMetaItem } from './detailSections'; // v0.10.1032; başlık/üst veri v0.10.2126
 import { exceptionOpenForLine, problemWhenLine } from './detailSummary';
@@ -876,7 +877,7 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
                     açmıyor") — satır ExceptionSampleRow'a taşındı: trace id gerçek
                     <a href> (orta/Ctrl/⌘-tık), Coremetry'de olmayan Oracle trace'i
                     linksiz + "Coremetry'de yok". */}
-                {samples.slice(0, 14).map((s, i) => (
+                {(ora ? openableFirst(samples) : samples).slice(0, 14).map((s, i) => (
                   <ExceptionSampleRow key={i} s={s} isEv={!!s.traceId && evTraces.includes(s.traceId)} />
                 ))}
               </tbody>
