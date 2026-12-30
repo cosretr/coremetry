@@ -32,8 +32,9 @@ func (s *seat) see(n int64, now time.Time) {
 // book has the targets that are sent, at most maxOut + maxIn of them.
 type book map[Target]*seat
 
-// left — how many targets are neither sent nor part of an "other".
-type left struct{ out, in int }
+// left — how many targets are neither sent nor part of an "other". idle are
+// ports without a client: they say nothing about a client that is missing.
+type left struct{ out, in, idle int }
 
 // note takes one reading. A target without a place gets a free one, the
 // largest first; else it goes into the "other" of its port, once its port has
@@ -94,7 +95,7 @@ func (b book) note(cur map[Target]int64, now time.Time) (l left) {
 				return nil
 			}
 			if b[idle[0]].seen.Equal(now) {
-				l.in++
+				l.idle++
 			}
 			delete(b, idle[0])
 			idle = idle[1:]
@@ -124,6 +125,10 @@ func (b book) note(cur map[Target]int64, now time.Time) (l left) {
 		o := f.other()
 		if !f.empty() && (b[o] != nil || full && take(o) != nil) {
 			rest[o] += f.n
+			continue
+		}
+		if f.empty() {
+			l.idle++
 			continue
 		}
 		*l.of(f.Target)++

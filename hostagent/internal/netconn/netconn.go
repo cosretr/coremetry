@@ -267,9 +267,38 @@ type hosted struct {
 	failed int                 // readings before the first list
 }
 
-// waitForServices — so many readings are left out while there was no list yet;
-// then the programs have to do.
-const waitForServices = 5
+// waitForLists — so many readings are left out while there was no list yet;
+// then it has to do without: the programs name the processes, and one table
+// of addresses is all there is.
+const waitForLists = 5
+
+// heard remembers who listened in the last good table of one address family. A
+// socket on all IPv6 addresses takes IPv4 clients too: without its row each of
+// them would look like a peer this server connected to.
+type heard struct {
+	last   []Conn
+	ok     bool // there was a good table
+	failed int  // readings before it
+}
+
+// take returns the rows of the family: those just read or, when that failed,
+// the last listeners. False: there never was a table, and the next reading may
+// have one.
+func (h *heard) take(read []Conn, err error) ([]Conn, bool) {
+	if err != nil {
+		if !h.ok {
+			h.failed++
+		}
+		return h.last, h.ok || h.failed > waitForLists
+	}
+	h.last, h.ok = h.last[:0], true
+	for _, c := range read {
+		if c.State == stateListen {
+			h.last = append(h.last, c)
+		}
+	}
+	return read, true
+}
 
 // take returns the services to name processes with: those just read or, when
 // that failed, the last ones whose process still runs the same program. False:
@@ -284,7 +313,7 @@ func (h *hosted) take(by map[uint32][]string, err error, procs map[uint32]Proc) 
 	}
 	if h.by == nil {
 		h.failed++
-		return nil, h.failed > waitForServices
+		return nil, h.failed > waitForLists
 	}
 	for pid := range h.by { // for good: the number may come back
 		if p, ok := procs[pid]; !ok || p.Exe != h.exe[pid] {

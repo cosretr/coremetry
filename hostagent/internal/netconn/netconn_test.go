@@ -200,7 +200,7 @@ func TestServicesOfFailedReading(t *testing.T) {
 	procs := map[uint32]Proc{1: {Exe: "a.exe"}, 2: {Exe: "b.exe"}, 3: {Exe: "c.exe"}}
 	failed := errors.New("access denied")
 	var h hosted
-	for i := range waitForServices {
+	for i := range waitForLists {
 		if _, ok := h.take(nil, failed, procs); ok {
 			t.Fatalf("failure %d: a reading without names was used", i+1)
 		}
@@ -222,6 +222,42 @@ func TestServicesOfFailedReading(t *testing.T) {
 	}
 	if by, ok := h.take(map[uint32][]string{}, nil, procs); !ok || len(by) != 0 {
 		t.Errorf("read again: %v %v", by, ok)
+	}
+}
+
+// A failed IPv6 table must not turn the clients of a port into peers.
+func TestTableOfFailedReading(t *testing.T) {
+	names, failed := map[uint32]string{10: "svc:web"}, errors.New("no memory")
+	v4 := []Conn{conn("10.0.0.7:443", "10.0.0.40:50001", 10)}
+	v6 := []Conn{{Local: addr("[::]:443"), Remote: addr("[::]:0"), State: stateListen, PID: 10}, conn("[fd00::7]:443", "[fd00::9]:50001", 10)}
+	var h heard
+	for i := range waitForLists {
+		if _, ok := h.take(nil, failed); ok {
+			t.Fatalf("failure %d: half a reading was used", i+1)
+		}
+	}
+	if got, ok := h.take(nil, failed); !ok || len(got) != 0 {
+		t.Errorf("no table ever: %v %v", got, ok)
+	}
+	if got, ok := h.take(v6, nil); !ok || !reflect.DeepEqual(got, v6) {
+		t.Errorf("read: %v %v", got, ok)
+	}
+	for range 2 * waitForLists {
+		got, ok := h.take(nil, failed)
+		if !ok || !reflect.DeepEqual(got, v6[:1]) {
+			t.Fatalf("failed: %v %v", got, ok)
+		}
+		cur, _ := fold(Reading{Conns: append(slices.Clone(v4), got...), Names: names}, nil)
+		want := map[Target]int64{{In: true, Process: "svc:web", Peer: netip.MustParseAddr("10.0.0.40"), Port: 443}: 1}
+		if !reflect.DeepEqual(cur, want) {
+			t.Fatalf("targets %v", show(cur))
+		}
+	}
+	if got, ok := h.take(nil, nil); !ok || len(got) != 0 {
+		t.Errorf("nobody listens any more: %v %v", got, ok)
+	}
+	if got, _ := h.take(nil, failed); len(got) != 0 {
+		t.Errorf("an older table came back: %v", got)
 	}
 }
 
@@ -419,7 +455,7 @@ func TestIdlePortsMakeRoom(t *testing.T) {
 	// 20 clients and their "other" need 21 places; 20 of those ports are still open.
 	for m := 1; m < 5; m++ {
 		l := b.note(cur, t0.Add(time.Duration(m)*time.Minute))
-		if l != (left{in: 20}) || len(b) != maxIn || b[client("proc:web", 0, 443).other()] == nil || b[client("proc:web", 19, 443)] == nil ||
+		if l != (left{idle: 20}) || len(b) != maxIn || b[client("proc:web", 0, 443).other()] == nil || b[client("proc:web", 19, 443)] == nil ||
 			b[client("proc:idle", 0, 1000).group()] != nil || b[client("proc:idle", 0, 1001).group()] == nil {
 			t.Fatalf("minute %d: %d series, left out %+v", m, len(b), l)
 		}

@@ -73,11 +73,14 @@ Dilim 1'de kesinleşenler:
 - Dinlenen yerel port 49152 ve üstüyse birleştirilmez (4. madde yalnız karşı port içindir). Yeniden başlayınca değişen RPC portları bir saat
   yer tutabilir; bir günlük ölçümde `left_out_in` sıfırdan büyükse yeniden bakılır.
 - İstemcisi olmayan port satırı (`peer` boş) yerini yalnız başka isteyen yokken tutar: gelen tavanı dolunca yeni istemciye bırakır, kendi portuna
-  istemci gelince hemen silinir. Yer bulamayan boş port da `left_out` sayısına girer.
+  istemci gelince hemen silinir. Yer bulamayan boş port da `left_out` metriğine girer; logda ayrı
+  yazılır (`left_out_idle`), tavan kararı ona göre verilmez.
 - Kabul edilmiş bağlantı, dinleyen soket kapansa da gelen sayılır. Dinleyeni hiç görülmemişse (iki okuma arasında açılıp kapanmış) yön bilinemez ve
   giden görünür; yerel port 49152'nin altında, karşı port 32768 ve üstündeyse karşı port `dynamic` yazılır (Linux istemcileri 32768'den başlar).
   Yerel port da 49152 ve üstüyse ayırt edilemez, port olduğu gibi kalır.
 - Servis listesi okunamazsa son okunan liste kullanılır (program adı değişmemiş süreçler için). Hiç okunamadıysa ilk 5 okuma atlanır, sonra program adı yazılır.
+- IPv4 ya da IPv6 tablosundan biri okunamazsa o tablonun son bilinen dinleyenleri kullanılır: `[::]` dinleyen soket IPv4 istemci de alır, satırı
+  eksik olsa istemciler giden hedef görünürdü. Hiç okunamadıysa ilk 5 okuma atlanır, sonra yalnız okunan tabloyla sürer.
 - 200, aynı andaki tavandır. Yer bir saatte boşaldığı için **bir günde** en çok yaklaşık 200 × 24 = 4.800 farklı istemcili ya da giden seri açılabilir; boş
   port satırları buna eklenir. Aşağıdaki tablo aynı andaki seriyi sayar; günlük sayı logdaki `new_series` ile ölçülür.
 - Link-local IPv6 adresinin bölge numarası yazılmaz: numara ağ kartlarıyla değişir.

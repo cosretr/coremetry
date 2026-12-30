@@ -32,6 +32,8 @@ type Reader struct {
 	buf   []byte
 	svc   *winsvc.Reader // nil = to be opened
 	last  hosted
+	v4    heard
+	v6    heard
 	pools pools
 }
 
@@ -63,9 +65,8 @@ func (r *Reader) Close() error {
 func (r *Reader) Read() (Reading, error) {
 	at := time.Now()
 	var out Reading
-	var err4, err6 error
-	out.Conns, err4 = r.table(nil, windows.AF_INET, row4)
-	out.Conns, err6 = r.table(out.Conns, windows.AF_INET6, row6)
+	conns4, err4 := r.table(windows.AF_INET, row4)
+	conns6, err6 := r.table(windows.AF_INET6, row6)
 	if err4 != nil {
 		err4 = fmt.Errorf("the IPv4 table: %w", err4)
 	}
@@ -75,6 +76,12 @@ func (r *Reader) Read() (Reading, error) {
 	if out.Missing = errors.Join(err4, err6); err4 != nil && err6 != nil {
 		return Reading{}, out.Missing
 	}
+	conns4, ok4 := r.v4.take(conns4, err4)
+	conns6, ok6 := r.v6.take(conns6, err6)
+	if !ok4 || !ok6 {
+		return Reading{}, out.Missing
+	}
+	out.Conns = append(conns4[:len(conns4):len(conns4)], conns6...)
 	procs, err := processes()
 	if err != nil {
 		return Reading{}, fmt.Errorf("list processes: %w", err)
@@ -95,16 +102,16 @@ func (r *Reader) Read() (Reading, error) {
 }
 
 // table asks for one address family, growing the buffer as needed.
-func (r *Reader) table(conns []Conn, family uintptr, f row) ([]Conn, error) {
+func (r *Reader) table(family uintptr, f row) ([]Conn, error) {
 	for try := 0; ; try++ {
 		size := uint32(len(r.buf))
 		code, _, _ := getExtendedTCPTable.Call(uintptr(unsafe.Pointer(&r.buf[0])), uintptr(unsafe.Pointer(&size)),
 			0, family, tcpTableOwnerPIDAll, 0)
 		if code == 0 {
-			return parse(conns, r.buf, f)
+			return parse(nil, r.buf, f)
 		}
 		if err := windows.Errno(code); err != windows.ERROR_INSUFFICIENT_BUFFER || try == 4 || size > maxTable {
-			return conns, err
+			return nil, err
 		}
 		// New connections come while this one asks again.
 		r.buf = make([]byte, max(int(size), len(r.buf))*5/4+4<<10)

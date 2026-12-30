@@ -85,7 +85,7 @@ type recv struct {
 type tally struct {
 	slowest time.Duration
 	targets int             // the most in one reading
-	left    left            // the most in one reading, each direction by itself
+	left    left            // the most in one reading, each number by itself
 	fresh   map[Target]bool // sent for the first time, or again after their place was given away
 }
 
@@ -163,7 +163,7 @@ func (r *recv) tick(ctx context.Context) {
 func (r *recv) report(rows, targets int, l left, due []Target, now time.Time, took time.Duration) {
 	s := &r.since
 	s.slowest, s.targets = max(s.slowest, took), max(s.targets, targets)
-	s.left = left{out: max(s.left.out, l.out), in: max(s.left.in, l.in)}
+	s.left = left{out: max(s.left.out, l.out), in: max(s.left.in, l.in), idle: max(s.left.idle, l.idle)}
 	for _, t := range due {
 		if r.book[t].sent.IsZero() {
 			if s.fresh == nil {
@@ -176,7 +176,7 @@ func (r *recv) report(rows, targets int, l left, due []Target, now time.Time, to
 		return
 	}
 	r.log.Info("connections read", zap.Int("rows", rows), zap.Int("targets", s.targets), zap.Int("series", len(r.book)),
-		zap.Int("new_series", len(s.fresh)), zap.Int("left_out_out", s.left.out), zap.Int("left_out_in", s.left.in),
+		zap.Int("new_series", len(s.fresh)), zap.Int("left_out_out", s.left.out), zap.Int("left_out_in", s.left.in), zap.Int("left_out_idle", s.left.idle),
 		zap.Int64("read_ms", took.Milliseconds()), zap.Int64("slowest_read_ms", s.slowest.Milliseconds()))
 	r.logged, r.since = now, tally{}
 }
@@ -214,7 +214,7 @@ func (r *recv) build(due []Target, l left, now time.Time) pmetric.Metrics {
 	for _, d := range []struct {
 		in        bool
 		now, told int
-	}{{false, l.out, r.told.out}, {true, l.in, r.told.in}} {
+	}{{false, l.out, r.told.out}, {true, l.in + l.idle, r.told.in + r.told.idle}} {
 		if d.now == 0 && d.told == 0 {
 			continue
 		}
