@@ -145,6 +145,44 @@ func TestReceiver(t *testing.T) {
 	}
 }
 
+// The hourly line is about the whole hour, not about the reading that writes it.
+func TestHourlyLine(t *testing.T) {
+	now := t0
+	src := &fakeReader{got: Reading{Names: map[uint32]string{10: "proc:a"}}}
+	next, _ := consumer.NewMetrics(func(context.Context, pmetric.Metrics) error { return nil })
+	core, logs := observer.New(zap.InfoLevel)
+	r := &recv{cfg: ReceiverConfig{CollectionInterval: time.Minute}, log: zap.New(core), next: next, now: func() time.Time { return now }, src: src, book: book{}}
+	few := []Conn{conn("10.0.0.7:50001", "10.0.0.12:1521", 10)}
+	many := few
+	for i := range 160 {
+		many = append(many, conn("10.0.0.7:50001", netip.AddrPortFrom(netip.MustParseAddr("10.0.0.13"), uint16(i+1)).String(), 10))
+	}
+	for m := range 181 {
+		if src.got.Conns = few; m == 30 {
+			src.got.Conns = many
+		}
+		r.tick(context.Background())
+		now = now.Add(time.Minute)
+	}
+	lines := logs.FilterMessage("connections read").All()
+	if len(lines) != 4 {
+		t.Fatalf("%d lines in 3 hours", len(lines))
+	}
+	for i, want := range []map[string]int64{
+		{"targets": 1, "new_series": 1, "left_out_out": 0, "left_out_in": 0},
+		{"targets": 161, "new_series": 149, "left_out_out": 11, "left_out_in": 0},
+		{"targets": 1, "new_series": 0, "left_out_out": 0, "left_out_in": 0},
+		{"targets": 1, "new_series": 0, "left_out_out": 0, "left_out_in": 0},
+	} {
+		m := lines[i].ContextMap()
+		for k, v := range want {
+			if m[k] != v {
+				t.Errorf("line %d: %s = %v, want %d", i, k, m[k], v)
+			}
+		}
+	}
+}
+
 func TestReceiverLifecycle(t *testing.T) {
 	src := &fakeReader{got: Reading{Conns: []Conn{listening("0.0.0.0:80", 4)}}}
 	src.got.Names = map[uint32]string{4: procSystem}

@@ -17,6 +17,9 @@ import (
 // number that is another one after every restart would be a new series each time.
 const dynamicPort = 49152
 
+// linuxDynamicPort — from here on Linux does.
+const linuxDynamicPort = 32768
+
 // systemPID is the Windows kernel. It listens for HTTP.sys, which serves IIS
 // but also WinRM and others, and for the services below.
 const systemPID = 4
@@ -123,12 +126,20 @@ func (l listeners) owner(local netip.AddrPort, pid uint32, names map[uint32]stri
 	return 0, false
 }
 
-// fold makes the targets of a reading and counts the connections of each.
+// accepted has the connections somebody made to this server and the name of
+// the process that listened: they stay incoming when it stops listening, while
+// they drain or because it listens for one connection only.
+type accepted map[ends]string
+
+type ends struct{ local, remote netip.AddrPort }
+
+// fold makes the targets of a reading and counts the connections of each. was
+// is what the reading before returned.
 //
 // Counted are ESTABLISHED and CLOSE_WAIT: in both the process still holds the
 // connection, and one that piles up in CLOSE_WAIT is worth seeing. The states
 // before are no connection yet, those after belong to nobody (PID 0).
-func fold(r Reading) map[Target]int64 {
+func fold(r Reading, was accepted) (map[Target]int64, accepted) {
 	listen, own := listeners{}, map[netip.Addr]bool{}
 	for _, c := range r.Conns {
 		// An address this server talks from is its own.
@@ -139,7 +150,7 @@ func fold(r Reading) map[Target]int64 {
 			listen[c.Local] = append(listen[c.Local], c.PID)
 		}
 	}
-	out := map[Target]int64{}
+	out, is := map[Target]int64{}, accepted{}
 	served := map[Target]bool{} // ports with a client
 	in := func(pid uint32, port uint16) (Target, bool) {
 		name := r.Names[pid]
@@ -147,6 +158,12 @@ func fold(r Reading) map[Target]int64 {
 			name = procHTTP
 		}
 		return Target{In: true, Process: name, Port: port}, name != "" && !r.Own[pid]
+	}
+	client := func(t Target, c Conn) {
+		is[ends{c.Local, c.Remote}] = t.Process
+		served[t] = true
+		t.Peer = c.Remote.Addr()
+		out[t]++
 	}
 	for _, c := range r.Conns {
 		peer := c.Remote.Addr()
@@ -156,14 +173,19 @@ func fold(r Reading) map[Target]int64 {
 		}
 		if pid, ok := listen.owner(c.Local, c.PID, r.Names); ok {
 			if t, ok := in(pid, c.Local.Port()); ok {
-				served[t] = true
-				t.Peer = peer
-				out[t]++
+				client(t, c)
 			}
 			continue
 		}
+		if name := was[ends{c.Local, c.Remote}]; name != "" {
+			client(Target{In: true, Process: name, Port: c.Local.Port()}, c)
+			continue
+		}
 		t := Target{Process: r.Names[c.PID], Peer: peer, Port: c.Remote.Port()}
-		if t.Port >= dynamicPort {
+		// A local port that Windows did not give out is most likely one that was
+		// listened on between two readings, so the port of the peer is the one of
+		// a client: another one with every connection.
+		if t.Port >= dynamicPort || t.Port >= linuxDynamicPort && c.Local.Port() < dynamicPort {
 			t.Port = 0
 		}
 		if t.Process != "" {
@@ -180,7 +202,7 @@ func fold(r Reading) map[Target]int64 {
 			}
 		}
 	}
-	return out
+	return out, is
 }
 
 // Proc is one entry of the list of processes.
@@ -236,10 +258,51 @@ func ownPIDs(procs map[uint32]Proc, self uint32) map[uint32]bool {
 	return own
 }
 
+// hosted remembers the last list of services. Without it one failed call would
+// give every service the name of its program: new series that hold the places
+// of the real ones for an hour.
+type hosted struct {
+	by     map[uint32][]string // nil = never read
+	exe    map[uint32]string   // of the processes in by
+	failed int                 // readings before the first list
+}
+
+// waitForServices — so many readings are left out while there was no list yet;
+// then the programs have to do.
+const waitForServices = 5
+
+// take returns the services to name processes with: those just read or, when
+// that failed, the last ones whose process still runs the same program. False:
+// there never was a list, and the next reading may have one.
+func (h *hosted) take(by map[uint32][]string, err error, procs map[uint32]Proc) (map[uint32][]string, bool) {
+	if err == nil {
+		h.by, h.exe = by, map[uint32]string{}
+		for pid := range by {
+			h.exe[pid] = procs[pid].Exe
+		}
+		return by, true
+	}
+	if h.by == nil {
+		h.failed++
+		return nil, h.failed > waitForServices
+	}
+	for pid := range h.by { // for good: the number may come back
+		if p, ok := procs[pid]; !ok || p.Exe != h.exe[pid] {
+			delete(h.by, pid)
+		}
+	}
+	return h.by, true
+}
+
+// reused — a process that started between the table and now got the number of
+// one that is in the table. A start later than now says that the clock was set
+// back since, and nothing about the process.
+func reused(started, table, now int64) bool { return started > table && started <= now }
+
 // pools remembers the pool of a w3wp.exe, the only name that needs a look into
 // the process. Windows gives numbers of ended processes out again, so the time
 // the process started is part of the key. The list of processes does not have
-// it, and the other names need no memory: they are in the lists of each reading.
+// it.
 type pools map[uint32]pooled
 
 type pooled struct {

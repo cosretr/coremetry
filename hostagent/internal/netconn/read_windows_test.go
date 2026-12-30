@@ -129,7 +129,7 @@ func TestReadThisMachine(t *testing.T) {
 	// ports every Windows listens on are: 135 for RPC, 445 (the kernel) for SMB.
 	ports := map[uint16]string{}
 	got.Own = nil
-	for x := range fold(got) {
+	for x := range targetsOf(got) {
 		if x.In {
 			ports[x.Port] = x.Process
 		}
@@ -192,6 +192,6 @@ func TestTenThousandRowsOfWindows(t *testing.T) {
 		if len(got.Conns) < 10_000 {
 			t.Fatalf("%d rows", len(got.Conns))
 		}
-		b.note(fold(got), t0)
+		b.note(targetsOf(got), t0)
 	})
 }

@@ -381,9 +381,10 @@ Select-String -Path E:\Logs\Coremetry\Agent\otelcol*.log -Pattern 'connections r
 | Alan | Anlamı | Beklenen |
 |---|---|---|
 | `rows` | TCP tablosundaki satır | sunucuya göre |
-| `targets` | birleştirmeden sonra kalan hedef | sunucuya göre; tavan kararı buna bakar |
+| `targets` | birleştirmeden sonra kalan hedef, son satırdan beri en yüksek | sunucuya göre; tavan kararı buna bakar |
 | `series` | gönderilen ya da yeri bir saat tutulan hedef | en çok 200 |
-| `left_out_out`, `left_out_in` | tavana sığmayan giden, gelen hedef | 0 |
+| `new_series` | son satırdan beri ilk kez ya da yerini kaybettikten sonra yeniden gönderilen seri | ilk saatten sonra küçük; bir günün toplamı o gün açılan farklı serinin üst sınırıdır |
+| `left_out_out`, `left_out_in` | tavana sığmayan giden, gelen hedef, son satırdan beri en yüksek | 0 |
 | `read_ms`, `slowest_read_ms` | bu okumanın ve son saatin en yavaş okumasının süresi | 200'ün altında |
 
 Metrikler: `host.process.connections` ve yalnız tavan dolunca `host.process.connections.left_out`. Sunucunun kendisiyle ve ajanın kendi

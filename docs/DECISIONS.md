@@ -19625,6 +19625,8 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Kendi alıcımız (`hostagent/internal/netconn`), gömülü Collector'da: TCP tablosu dakikada bir okunur, `host.process.connections` metriği olur. Yeni
   hedef hemen, değişmeyen 5 dakikada bir en yüksek sayısıyla gider. Sunucu başına en çok 150 giden, 50 gelen seri; yer bir saat görülmeyince boşalır.
 - Tavana sığmayan sayısı `host.process.connections.left_out` ile gider: sayfa "liste dolu" diyebilsin, eksik liste tam sanılmasın.
+- İstemcisi olmayan port satırı yerini istemciye bırakır. Saatlik log satırı `targets` ve `left_out` için son saatin en yükseğini, `new_series` ile de
+  yeni açılan seriyi yazar: 200 aynı andaki tavandır, bir günde yaklaşık 4.800 farklı seri olabilir.
 - Süreç 4 hem HTTP.sys'in hem SMB'nin sahibidir: gelen satır `sys:http.sys`, bilinen çekirdek portları (445, 139 ...) `proc:system` olur. HTTP.sys yalnız
   IIS olmadığı için satıra "IIS" yazılmaz.
 - Süreçlere yalnız `PROCESS_QUERY_LIMITED_INFORMATION` ile bakılır, hata ayıklama yetkisi açılmaz. Bedeli: sanal hesapta bazı havuzlar `proc:w3wp.exe` görünür.

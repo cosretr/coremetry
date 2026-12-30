@@ -70,13 +70,23 @@ type recv struct {
 	now  func() time.Time
 
 	src     reader
+	in      accepted // of the last reading
 	stop    context.CancelFunc
 	done    sync.WaitGroup
 	book    book
 	told    left   // the left_out sent last
 	missing string // the last Reading.Missing
 	logged  time.Time
-	slowest time.Duration // since logged
+	since   tally // since logged
+}
+
+// tally is what the hourly line says about all readings since the last one: a
+// limit that was reached between two lines must not go unseen.
+type tally struct {
+	slowest time.Duration
+	targets int             // the most in one reading
+	left    left            // the most in one reading, each direction by itself
+	fresh   map[Target]bool // sent for the first time, or again after their place was given away
 }
 
 // Start fails when the table cannot be asked for; embedcol.patient tries again.
@@ -130,12 +140,13 @@ func (r *recv) tick(ctx context.Context) {
 			r.log.Warn("a part of the connections could not be read, the rest is sent", zap.Error(got.Missing))
 		}
 	}
-	targets := fold(got)
+	var targets map[Target]int64
+	targets, r.in = fold(got, r.in)
 	now := r.now()
 	l := r.book.note(targets, now)
-	r.report(len(got.Conns), len(targets), l, now, now.Sub(start))
-
 	due := r.book.due(now, r.cfg.CollectionInterval/2)
+	r.report(len(got.Conns), len(targets), l, due, now, now.Sub(start))
+
 	md := r.build(due, l, now)
 	if md.MetricCount() == 0 {
 		return
@@ -149,15 +160,25 @@ func (r *recv) tick(ctx context.Context) {
 }
 
 // report writes numbers only: no address and no name goes into the log.
-func (r *recv) report(rows, targets int, l left, now time.Time, took time.Duration) {
-	r.slowest = max(r.slowest, took)
+func (r *recv) report(rows, targets int, l left, due []Target, now time.Time, took time.Duration) {
+	s := &r.since
+	s.slowest, s.targets = max(s.slowest, took), max(s.targets, targets)
+	s.left = left{out: max(s.left.out, l.out), in: max(s.left.in, l.in)}
+	for _, t := range due {
+		if r.book[t].sent.IsZero() {
+			if s.fresh == nil {
+				s.fresh = map[Target]bool{}
+			}
+			s.fresh[t] = true
+		}
+	}
 	if !r.logged.IsZero() && now.Sub(r.logged) < logEvery {
 		return
 	}
-	r.log.Info("connections read", zap.Int("rows", rows), zap.Int("targets", targets), zap.Int("series", len(r.book)),
-		zap.Int("left_out_out", l.out), zap.Int("left_out_in", l.in),
-		zap.Int64("read_ms", took.Milliseconds()), zap.Int64("slowest_read_ms", r.slowest.Milliseconds()))
-	r.logged, r.slowest = now, 0
+	r.log.Info("connections read", zap.Int("rows", rows), zap.Int("targets", s.targets), zap.Int("series", len(r.book)),
+		zap.Int("new_series", len(s.fresh)), zap.Int("left_out_out", s.left.out), zap.Int("left_out_in", s.left.in),
+		zap.Int64("read_ms", took.Milliseconds()), zap.Int64("slowest_read_ms", s.slowest.Milliseconds()))
+	r.logged, r.since = now, tally{}
 }
 
 func (r *recv) build(due []Target, l left, now time.Time) pmetric.Metrics {

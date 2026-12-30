@@ -93,7 +93,7 @@ func TestParseBrokenTable(t *testing.T) {
 		if got, err := parse(nil, garbage, f); err != nil || len(got) != 50 {
 			t.Errorf("%d rows, %v", len(got), err)
 		} else {
-			fold(Reading{Conns: got, Names: map[uint32]string{got[0].PID: "proc:x"}})
+			targetsOf(Reading{Conns: got, Names: map[uint32]string{got[0].PID: "proc:x"}})
 		}
 	}
 }
@@ -105,6 +105,12 @@ func show(m map[Target]int64) map[string]int64 {
 		out[fmt.Sprintf("%s %s %s %s", t.direction(), t.Process, t.peer(), t.port())] = n
 	}
 	return out
+}
+
+// targetsOf folds a reading that has none before it.
+func targetsOf(r Reading) map[Target]int64 {
+	m, _ := fold(r, nil)
+	return m
 }
 
 func TestFold(t *testing.T) {
@@ -150,6 +156,9 @@ func TestFold(t *testing.T) {
 		"IPv6 not on one for IPv4": {
 			[]Conn{listening("0.0.0.0:8080", 30), conn("[fd00::7]:8080", "[fd00::40]:389", 31)},
 			map[string]int64{"in proc:app.exe  8080": 0, "out proc:other.exe fd00::40 389": 1}},
+		"accepted by a listener nobody saw: the port of a client is no port": {
+			[]Conn{conn("10.0.0.7:5001", "10.0.0.40:33000", 30), conn("10.0.0.7:5002", "10.0.0.40:33001", 30), conn("10.0.0.7:50001", "10.0.0.12:33060", 30), conn("10.0.0.7:5003", "10.0.0.12:32767", 30)},
+			map[string]int64{"out proc:app.exe 10.0.0.40 dynamic": 2, "out proc:app.exe 10.0.0.12 33060": 1, "out proc:app.exe 10.0.0.12 32767": 1}},
 		"only this server can connect to a loopback listener": {
 			[]Conn{listening("127.0.0.1:9000", 30), listening("[::1]:9000", 30)}, map[string]int64{}},
 		"a process that is gone": {
@@ -157,12 +166,80 @@ func TestFold(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			for range 3 { // the order of the rows and of the maps says nothing
-				if got := show(fold(Reading{Conns: c.conns, Names: names, Own: map[uint32]bool{90: true, 91: true}})); !maps.Equal(got, c.want) {
+				if got := show(targetsOf(Reading{Conns: c.conns, Names: names, Own: map[uint32]bool{90: true, 91: true}})); !maps.Equal(got, c.want) {
 					t.Errorf("%v\nwant %v", got, c.want)
 				}
 				slices.Reverse(c.conns)
 			}
 		})
+	}
+}
+
+// A connection that was accepted stays incoming when nobody listens any more.
+func TestFoldAfterTheListener(t *testing.T) {
+	names := map[uint32]string{10: "svc:Queue", 11: "proc:worker.exe"}
+	c := conn("10.0.0.7:50010", "10.0.0.40:33000", 11)
+	_, was := fold(Reading{Conns: []Conn{listening("0.0.0.0:50010", 10), c}, Names: names}, nil)
+	want := map[string]int64{"in svc:Queue 10.0.0.40 50010": 1}
+	for range 3 { // the process that listened is gone, the worker has the connection
+		var got map[Target]int64
+		got, was = fold(Reading{Conns: []Conn{c}, Names: map[uint32]string{11: "proc:worker.exe"}}, was)
+		if !maps.Equal(show(got), want) || len(was) != 1 {
+			t.Fatalf("%v, remembered %v", show(got), was)
+		}
+	}
+	// Closed. The port is given out again, for a connection of this server.
+	_, was = fold(Reading{Names: names}, was)
+	got, _ := fold(Reading{Conns: []Conn{conn("10.0.0.7:50010", "10.0.0.12:1521", 11)}, Names: names}, was)
+	if want := map[string]int64{"out proc:worker.exe 10.0.0.12 1521": 1}; len(was) != 0 || !maps.Equal(show(got), want) {
+		t.Errorf("%v, remembered %v", show(got), was)
+	}
+}
+
+func TestServicesOfFailedReading(t *testing.T) {
+	procs := map[uint32]Proc{1: {Exe: "a.exe"}, 2: {Exe: "b.exe"}, 3: {Exe: "c.exe"}}
+	failed := errors.New("access denied")
+	var h hosted
+	for i := range waitForServices {
+		if _, ok := h.take(nil, failed, procs); ok {
+			t.Fatalf("failure %d: a reading without names was used", i+1)
+		}
+	}
+	if by, ok := h.take(nil, failed, procs); !ok || len(by) != 0 {
+		t.Errorf("no list ever: %v %v", by, ok)
+	}
+	h = hosted{}
+	all := map[uint32][]string{1: {"A"}, 2: {"B"}, 3: {"C"}}
+	if by, ok := h.take(maps.Clone(all), nil, procs); !ok || !reflect.DeepEqual(by, all) {
+		t.Errorf("read: %v %v", by, ok)
+	}
+	later := map[uint32]Proc{1: {Exe: "a.exe"}, 2: {Exe: "other.exe"}} // 3 ended
+	want := map[uint32][]string{1: {"A"}}
+	for _, now := range []map[uint32]Proc{later, procs} { // the numbers come back: not those processes
+		if by, ok := h.take(nil, failed, now); !ok || !reflect.DeepEqual(by, want) {
+			t.Errorf("failed: %v %v", by, ok)
+		}
+	}
+	if by, ok := h.take(map[uint32][]string{}, nil, procs); !ok || len(by) != 0 {
+		t.Errorf("read again: %v %v", by, ok)
+	}
+}
+
+func TestReused(t *testing.T) {
+	const table, now = 1000, 1010
+	for name, c := range map[string]struct {
+		started, now int64
+		want         bool
+	}{
+		"before the table":                       {900, now, false},
+		"after the table":                        {1005, now, true},
+		"just now":                               {now, now, true},
+		"clock set back since the start":         {5000, now, false},
+		"clock set back while the table is read": {1005, 500, false},
+	} {
+		if got := reused(c.started, table, c.now); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }
 
@@ -326,6 +403,54 @@ func TestFullServerUsesOther(t *testing.T) {
 	}
 }
 
+// Ports nobody is connected to give their places to clients.
+func TestIdlePortsMakeRoom(t *testing.T) {
+	b, cur := book{}, map[Target]int64{}
+	for i := range maxIn {
+		cur[client("proc:idle", 0, uint16(1000+i)).group()] = 0
+	}
+	if l := b.note(cur, t0); l != (left{}) || len(b) != maxIn {
+		t.Fatalf("%d series, left out %+v", len(b), l)
+	}
+	delete(cur, client("proc:idle", 0, 1000).group()) // closed: the first to go
+	for i := range 25 {
+		cur[client("proc:web", i, 443)] = 100
+	}
+	// 20 clients and their "other" need 21 places; 20 of those ports are still open.
+	for m := 1; m < 5; m++ {
+		l := b.note(cur, t0.Add(time.Duration(m)*time.Minute))
+		if l != (left{in: 20}) || len(b) != maxIn || b[client("proc:web", 0, 443).other()] == nil || b[client("proc:web", 19, 443)] == nil ||
+			b[client("proc:idle", 0, 1000).group()] != nil || b[client("proc:idle", 0, 1001).group()] == nil {
+			t.Fatalf("minute %d: %d series, left out %+v", m, len(b), l)
+		}
+	}
+	// A client is no reason for another client to go.
+	for i := range 60 {
+		cur[client(fmt.Sprintf("proc:%02d", i), 1, 80)] = 1000
+	}
+	if b.note(cur, t0.Add(5*time.Minute)); b[client("proc:web", 0, 443)] == nil || len(b) != maxIn {
+		t.Errorf("%d series, the first client is gone", len(b))
+	}
+}
+
+// "Nobody" is not said about a port that has a client.
+func TestIdlePortGetsClient(t *testing.T) {
+	b, z := book{}, client("proc:a", 1, 80)
+	for m := range 30 {
+		cur := map[Target]int64{z.group(): 0}
+		if m >= 4 {
+			cur = map[Target]int64{z: 3}
+		}
+		now := t0.Add(time.Duration(m) * time.Minute)
+		b.note(cur, now)
+		due := b.due(now, 30*time.Second)
+		if m > 0 && slices.Contains(due, z.group()) || m >= 4 && len(b) != 1 {
+			t.Errorf("minute %d: sent %+v, %d series", m, due, len(b))
+		}
+		b.done(due, now)
+	}
+}
+
 func TestSendingTimes(t *testing.T) {
 	b, now := book{}, t0
 	a, z := out("proc:a", 1, 443), client("proc:a", 1, 80)
@@ -379,17 +504,23 @@ func TestTenThousandRows(t *testing.T) {
 		rows = append(rows, Conn{Local: addr("[fd00::7]:50000"), Remote: netip.AddrPortFrom(netip.AddrFrom16([16]byte{0xfd, 1, 14: byte(i >> 8), 15: byte(i)}), 443), State: stateEstablished, PID: pid})
 	}
 	table := raw(row6, rows...)
-	b := book{}
-	measure(t, func() {
-		conns, err := parse(nil, table, row6)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cur := fold(Reading{Conns: conns, Names: names})
-		if b.note(cur, t0); len(cur) != 10_000 || len(b) != maxOut {
-			t.Fatalf("%d targets, %d series", len(cur), len(b))
-		}
-	})
+	for _, c := range []struct {
+		in     []Conn
+		series int
+	}{{nil, maxOut}, {[]Conn{listening("[::]:50000", 100)}, maxClients + 1}} { // outgoing; clients of one port
+		b, was := book{}, accepted(nil)
+		measure(t, func() {
+			conns, err := parse(slices.Clone(c.in), table, row6)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cur map[Target]int64
+			cur, was = fold(Reading{Conns: conns, Names: names}, was)
+			if b.note(cur, t0); len(cur) != 10_000 || len(b) != c.series {
+				t.Fatalf("%d targets, %d series", len(cur), len(b))
+			}
+		})
+	}
 }
 
 // measure holds a reading to the limits of the design: 200 ms and 20 MB. All

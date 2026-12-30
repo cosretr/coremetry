@@ -31,6 +31,7 @@ type Reader struct {
 	sys32 string
 	buf   []byte
 	svc   *winsvc.Reader // nil = to be opened
+	last  hosted
 	pools pools
 }
 
@@ -78,9 +79,14 @@ func (r *Reader) Read() (Reading, error) {
 	if err != nil {
 		return Reading{}, fmt.Errorf("list processes: %w", err)
 	}
-	services, err := r.services()
+	by, err := r.services()
 	if err != nil {
-		out.Missing = errors.Join(out.Missing, fmt.Errorf("the names of the services: %w", err))
+		err = fmt.Errorf("the names of the services: %w", err)
+		out.Missing = errors.Join(out.Missing, err)
+	}
+	services, ok := r.last.take(by, err, procs)
+	if !ok {
+		return Reading{}, err
 	}
 	r.pools.forget(procs)
 	out.Names = nameAll(out.Conns, procs, services, func(pid uint32) (string, bool) { return r.pool(pid, at) })
@@ -146,7 +152,7 @@ func (r *Reader) pool(pid uint32, table time.Time) (string, bool) {
 		return "", true
 	}
 	started := created.Nanoseconds()
-	if started > table.UnixNano() {
+	if reused(started, table.UnixNano(), time.Now().UnixNano()) {
 		return "", false
 	}
 	return r.pools.of(pid, started, func() (string, error) {

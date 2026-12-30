@@ -37,9 +37,16 @@ type left struct{ out, in int }
 
 // note takes one reading. A target without a place gets a free one, the
 // largest first; else it goes into the "other" of its port, once its port has
-// all the peers it may have or there is such a row already.
+// all the peers it may have or there is such a row already. The row of a port
+// without a client is there only while nobody else needs the place, and goes
+// at once when its port gets a client.
 func (b book) note(cur map[Target]int64, now time.Time) (l left) {
-	busy := map[Target]bool{} // ports with a client in what is sent next
+	busy := map[Target]bool{} // ports with a client now or in what is sent next
+	for t := range cur {
+		if t.In && !t.empty() {
+			busy[t.group()] = true
+		}
+	}
 	for t, s := range b {
 		if t.In && !t.empty() && now.Sub(s.seen) < repeatEvery {
 			busy[t.group()] = true
@@ -61,23 +68,37 @@ func (b book) note(cur map[Target]int64, now time.Time) (l left) {
 		}
 	}
 	used, peers := left{}, map[Target]int{}
+	var idle []Target // ports without a client
 	for t, s := range b {
-		if now.Sub(s.seen) >= seatFor {
+		if now.Sub(s.seen) >= seatFor || t.In && t.empty() && busy[t] {
 			delete(b, t)
 			continue
 		}
 		*used.of(t)++
-		if !t.Other && !t.empty() {
+		switch {
+		case t.empty():
+			idle = append(idle, t)
+		case !t.Other:
 			peers[t.group()]++
 		}
 	}
+	// The first to give its place away: not seen for the longest time.
+	slices.SortFunc(idle, func(x, y Target) int { return cmp.Or(b[x].seen.Compare(b[y].seen), y.compare(x)) })
 	take := func(t Target) *seat {
 		most := maxOut
 		if t.In {
 			most = maxIn
 		}
 		if *used.of(t) >= most {
-			return nil
+			if !t.In || t.empty() || len(idle) == 0 {
+				return nil
+			}
+			if b[idle[0]].seen.Equal(now) {
+				l.in++
+			}
+			delete(b, idle[0])
+			idle = idle[1:]
+			*used.of(t)--
 		}
 		*used.of(t)++
 		b[t] = &seat{}
