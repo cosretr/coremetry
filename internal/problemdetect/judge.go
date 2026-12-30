@@ -26,7 +26,48 @@ const (
 	chronicFor = 1440 * minuteNs
 )
 
-type epKey struct{ svc, measure string }
+// epKey — olayın öznesi ve ölçüsü. Servis olaylarında ent ve sub boştur;
+// bağımlılıkta sub "aile@hedef", kuyruk ve iş yükünde ent varlık kimliğidir.
+type epKey struct{ svc, measure, ent, sub string }
+
+func svcKey(svc, measure string) epKey { return epKey{svc: svc, measure: measure} }
+
+func (k epKey) entity() string {
+	if k.ent != "" {
+		return k.ent
+	}
+	return entity.ServiceID(k.svc)
+}
+
+// name — olay kimliğinin dakikasız hâli.
+func (k epKey) name() string {
+	s := k.entity() + "|" + k.measure
+	if k.sub != "" {
+		s += "@" + k.sub
+	}
+	return s
+}
+
+// red — servis düzeyi giriş ölçüsü.
+func (k epKey) red() bool { return k.ent == "" && k.sub == "" && isRED(k.measure) }
+
+func isRED(m string) bool { return m == pc.MErr || m == pc.MMedian || m == pc.MP90 || m == pc.MLoad }
+
+// event — olayın değişmeyen alanları.
+func (k epKey) event() pc.Event {
+	e := pc.Event{Entity: k.entity(), Kind: "service", Service: k.svc, Measure: k.measure, Source: srcVM,
+		Class: classOf(k.measure), Opens: opensAlone(k.measure)}
+	_, e.TargetRaw, _ = strings.Cut(k.sub, "@")
+	switch {
+	case strings.HasPrefix(k.ent, queuePrefix):
+		e.Kind = "queue" // devralınan olayda servis kimlikten; ölçülünce reading.svc
+		e.Service, _, _ = strings.Cut(strings.TrimPrefix(k.ent, queuePrefix), "/")
+	case k.ent != "":
+		ref, _ := entity.ParseID(k.ent)
+		e.Kind, e.Source, e.Cluster, e.Namespace = "workload", srcThanos, ref.ClusterID, ref.Namespace
+	}
+	return e
+}
 
 // episode — bir serviste bir ölçünün açık tutulan olayı.
 type episode struct {
@@ -61,12 +102,12 @@ type point struct {
 	fam int
 }
 
-// winner — servisin o dakikadaki ailesi: pin sırasında isteği olan ilk aile.
-// Üstteki aile okunamadıysa altına geçilmez: servisin orada verisi olup
+// winner — servisin o dakikadaki RED ailesi (ilk n): pin sırasında isteği olan
+// ilk aile. Üstteki aile okunamadıysa altına geçilmez: servisin orada verisi olup
 // olmadığı bilinmez, HTTP tabanıyla gRPC süresi kıyaslanmaz.
-func (fr *frame) winner(svc string) point {
+func (fr *frame) winner(svc string, n int) point {
 	zero := -1
-	for i := range fr.rt {
+	for i := range n {
 		if !fr.rt[i].full() {
 			return point{}
 		}
@@ -85,7 +126,7 @@ func (fr *frame) winner(svc string) point {
 func (d *Detector) views(end int64) []view {
 	set := map[string]bool{}
 	for k, ep := range d.eps {
-		if ep.open {
+		if ep.open && k.red() {
 			set[k.svc] = true
 		}
 	}
@@ -95,7 +136,7 @@ func (d *Detector) views(end int64) []view {
 		if frs[i] == nil {
 			continue
 		}
-		for f := range frs[i].rt {
+		for f := range d.fams {
 			for s := range frs[i].rt[f].m {
 				set[s] = true
 			}
@@ -111,7 +152,7 @@ func (d *Detector) views(end int64) []view {
 		v := view{svc: s, fam: -1, pts: make([]point, ringSize), load: make([]detect.Sample, ringSize)}
 		for i, fr := range frs {
 			if fr != nil {
-				v.pts[i] = fr.winner(s)
+				v.pts[i] = fr.winner(s, len(d.fams))
 			}
 		}
 		for i := ringSize - 1; i >= 0 && v.fam < 0; i-- {
@@ -183,9 +224,16 @@ type reading struct {
 	pool     detect.Pool
 	base     float64
 	absolute bool
+
+	// Örnek halkası olmayan kararlar (iş yükü, havuz, kesilen lag).
+	seen    bool   // bu dakika ölçüldü
+	start   int64  // olay açılırsa başlangıcı (unix ns); 0 = halkadan
+	closeAt int    // kapanış için temiz dakika; 0 = closeClean
+	svc     string // kuyruk ve iş yükü olayının servisi
+	class   pc.Class
 }
 
-func (x *reading) lastOK() bool { return x.ring[ringSize-1].OK }
+func (x *reading) lastOK() bool { return x.seen || (len(x.ring) == ringSize && x.ring[ringSize-1].OK) }
 
 func (d *Detector) judge(views []view, r *run) ([]pc.Event, chstore.ProblemEngineCoverage) {
 	c := chstore.ProblemEngineCoverage{Services: len(views)}
@@ -208,11 +256,6 @@ func (d *Detector) judge(views []view, r *run) ([]pc.Event, chstore.ProblemEngin
 			c.Learning++
 		case weak || !base.respOK:
 			c.NoBaseline++
-		}
-	}
-	for i := range out {
-		if out[i].State == pc.StOpen && d.eps[epKey{out[i].Service, out[i].Measure}].pending {
-			c.Pending++
 		}
 	}
 	return out, c
@@ -254,7 +297,7 @@ func errPool(ring []detect.Sample) detect.Pool {
 // judgeErr — iki koldan ihlal eden ve oranı yüksek olan olayı sürer. learning:
 // göreli karar için geçmiş henüz okunuyor; weak: okundu ama yetmiyor.
 func (d *Detector) judgeErr(v *view, r *run, hours []int64, out *[]pc.Event) (learning, weak bool) {
-	ep := d.eps[epKey{v.svc, pc.MErr}]
+	ep := d.eps[svcKey(v.svc, pc.MErr)]
 	open := ep != nil && ep.open
 	arms := d.arms(v)
 	var reads []*reading
@@ -285,7 +328,7 @@ func (d *Detector) judgeErr(v *view, r *run, hours []int64, out *[]pc.Event) (le
 		x.v, x.absolute = detect.Absolute(x.ring, x.pool), true
 		reads = append(reads, x)
 	}
-	d.track(v.svc, pc.MErr, pick(reads, ep, blind), r, out)
+	d.track(svcKey(v.svc, pc.MErr), pick(reads, ep, blind), r, out)
 	return learning, weak
 }
 
@@ -327,7 +370,7 @@ func pick(reads []*reading, ep *episode, blind bool) *reading {
 func (d *Detector) judgeTime(v *view, r *run, b baseline, out *[]pc.Event) {
 	for i, measure := range []string{pc.MMedian, pc.MP90} {
 		if !b.respOK {
-			d.track(v.svc, measure, nil, r, out)
+			d.track(svcKey(v.svc, measure), nil, r, out)
 			continue
 		}
 		x := &reading{fam: v.fam, base: b.p50, ring: make([]detect.Sample, ringSize)}
@@ -340,7 +383,7 @@ func (d *Detector) judgeTime(v *view, r *run, b baseline, out *[]pc.Event) {
 				x.ring[m] = detect.Sample{Value: p.Q[i], Load: p.Load, OK: true}
 			}
 		}
-		ep := d.eps[epKey{v.svc, measure}]
+		ep := d.eps[svcKey(v.svc, measure)]
 		x.v = detect.Decide(measure, x.ring, x.base, detect.Pool{})
 		if (ep != nil && ep.open) || x.v.Violations >= 2 {
 			var vs [][]ml.HistBucket
@@ -358,42 +401,50 @@ func (d *Detector) judgeTime(v *view, r *run, b baseline, out *[]pc.Event) {
 		if !x.v.Fire && (ep == nil || !ep.open) {
 			x = nil
 		}
-		d.track(v.svc, measure, x, r, out)
+		d.track(svcKey(v.svc, measure), x, r, out)
 	}
 }
 
 // judgeLoad — yalnız kanıt (karar 4). Toplu iş servisinde yük hiç yargılanmaz.
 func (d *Detector) judgeLoad(v *view, r *run, b baseline, out *[]pc.Event) {
 	if d.o.IsBatch != nil && d.o.IsBatch(v.svc) {
-		delete(d.eps, epKey{v.svc, pc.MLoad})
+		delete(d.eps, svcKey(v.svc, pc.MLoad))
 		return
 	}
-	ep := d.eps[epKey{v.svc, pc.MLoad}]
+	ep := d.eps[svcKey(v.svc, pc.MLoad)]
 	if !b.loadOK {
-		d.track(v.svc, pc.MLoad, nil, r, out)
+		d.track(svcKey(v.svc, pc.MLoad), nil, r, out)
 		return
 	}
 	x := &reading{fam: v.fam, base: b.load, ring: v.load, v: detect.LoadShift(v.load, b.load, "")}
 	if !x.v.Fire && (ep == nil || !ep.open) {
 		x = nil
 	}
-	d.track(v.svc, pc.MLoad, x, r, out)
+	d.track(svcKey(v.svc, pc.MLoad), x, r, out)
 }
 
 func classOf(measure string) pc.Class {
 	switch measure {
-	case pc.MErr:
+	case pc.MErr, pc.MDepErr, pc.MOOM, pc.MCrash:
 		return pc.ClsError
+	case pc.MWorkloadDown:
+		return pc.ClsUnavail
+	case pc.MPool:
+		return pc.ClsResource
 	case pc.MLoad:
 		return pc.ClsInfo
 	}
 	return pc.ClsSlow
 }
 
+// opensAlone — ölçü tek başına Problem açar mı. Lag kesilmesi karar 10'u bekler.
+func opensAlone(measure string) bool {
+	return measure != pc.MLoad && measure != pc.MPool && measure != pc.MLagCut
+}
+
 // track — kararı olay bölümüne işler. x nil: karar verilemedi; açık olay
 // ölçülemedi olarak taşınır, temiz sayılmaz.
-func (d *Detector) track(svc, measure string, x *reading, r *run, out *[]pc.Event) {
-	key := epKey{svc, measure}
+func (d *Detector) track(key epKey, x *reading, r *run, out *[]pc.Event) {
 	ep := d.eps[key]
 	end := r.end * int64(time.Second)
 	if ep == nil || !ep.open {
@@ -404,7 +455,11 @@ func (d *Detector) track(svc, measure string, x *reading, r *run, out *[]pc.Even
 			ep = &episode{}
 			d.eps[key] = ep
 		}
-		ep.begin(entity.ServiceID(svc)+"|"+measure, detect.RunStart(time.Unix(r.end, 0), ringSize, x.v.Onset, 0))
+		start := x.start
+		if start == 0 {
+			start = detect.RunStart(time.Unix(r.end, 0), ringSize, x.v.Onset, 0)
+		}
+		ep.begin(key.name(), start)
 		ep.pending = x.absolute
 	}
 	if x == nil || !x.lastOK() {
@@ -421,37 +476,75 @@ func (d *Detector) track(svc, measure string, x *reading, r *run, out *[]pc.Even
 	if ep.pending && !x.absolute && x.v.Fire {
 		ep.pending = false
 	}
-	class := classOf(measure)
-	last := x.ring[ringSize-1]
-	e := pc.Event{ID: ep.id, Entity: entity.ServiceID(svc), Kind: "service", Service: svc, Measure: measure, Source: srcVM,
-		Class: class, Opens: class != pc.ClsInfo && !ep.pending, Chronic: ep.chronic, StartNs: ep.start, LastNs: end,
-		Base: x.base, Threshold: x.v.Threshold, Observed: x.v.Observed, Load: last.Load, CleanRun: x.v.CleanRun}
+	e := key.event()
+	if x.svc != "" {
+		e.Service = x.svc
+	}
+	if x.class != 0 {
+		e.Class = x.class
+	}
+	e.ID, e.Opens, e.Chronic, e.StartNs, e.LastNs = ep.id, e.Opens && !ep.pending, ep.chronic, ep.start, end
+	e.Base, e.Threshold, e.Observed, e.CleanRun = x.base, x.v.Threshold, x.v.Observed, x.v.CleanRun
+	if len(x.ring) == ringSize {
+		e.Load = x.ring[ringSize-1].Load
+	}
 	if x.pool.OK {
 		e.Observed, e.Failed, e.Affected = x.pool.Value, x.pool.Failed, x.pool.Calls
-		if class == pc.ClsError {
+		if e.Class == pc.ClsError {
 			e.Affected = x.pool.Failed
 		}
 	}
 	ep.peak = max(ep.peak, x.v.Peak, e.Observed)
 	e.Peak = ep.peak
-	if measure == pc.MLoad {
+	if key.measure == pc.MLoad {
 		e.Peak = x.v.Peak // düşüşte en küçük değer
 	}
 	ep.last = e
-	if x.v.CleanRun >= closeClean {
+	if x.v.CleanRun >= cmp.Or(x.closeAt, closeClean) {
 		e.State = pc.StClean
 		d.finish(key, ep, end)
 	}
 	*out = append(*out, e)
 }
 
-// finish — bölümü kapatır. Problem açabilen bölüm tabana girmez.
+// finish — bölümü kapatır. Problem açabilen bölüm kendi serisinin tabanına
+// girmez.
 func (d *Detector) finish(key epKey, ep *episode, at int64) {
 	ep.open, ep.ended = false, at
-	if key.measure != pc.MLoad && !ep.pending {
-		d.own[key.svc] = append(d.own[key.svc], span{ep.start / int64(time.Second), at / int64(time.Second)})
-		for _, f := range d.fams {
-			delete(d.spread, seriesKey{f.idx, key.svc})
+	if ep.pending {
+		return
+	}
+	name := key.svc
+	switch {
+	case key.red():
+		if key.measure == pc.MLoad {
+			return
+		}
+	case key.measure == pc.MDepErr || key.measure == pc.MDepLat:
+		_, target, _ := strings.Cut(key.sub, "@")
+		name = pairKey(key.svc, target)
+	case key.measure == pc.MLag:
+		name = topicKey(ep.last.Service, strings.TrimPrefix(key.ent, queueID(ep.last.Service, "")))
+	default:
+		return
+	}
+	d.own[name] = append(d.own[name], span{ep.start / int64(time.Second), at / int64(time.Second)})
+	for i := range d.slots {
+		delete(d.spread, seriesKey{i, name})
+	}
+}
+
+// countPending — onay bekleyen kuralların (karar 4 ve 10) açık olayları.
+func (d *Detector) countPending(res *Result) {
+	ids := map[string]bool{}
+	for k, ep := range d.eps {
+		if ep.open && (ep.pending || k.measure == pc.MLagCut) {
+			ids[ep.id] = true
+		}
+	}
+	for _, e := range res.Events {
+		if e.State == pc.StOpen && ids[e.ID] {
+			res.Coverage.Pending++
 		}
 	}
 }
@@ -464,43 +557,76 @@ func (d *Detector) Adopt(ids []string, now time.Time) {
 	defer d.mu.Unlock()
 	end := now.Add(-dataLag).Truncate(time.Minute).UnixNano()
 	for _, id := range ids {
-		svc, measure, start, ok := parseID(id)
+		key, start, ok := parseID(id)
 		if !ok {
 			continue
 		}
-		key := epKey{svc, measure}
 		if ep := d.eps[key]; ep != nil && ep.open {
 			continue
 		}
-		class := classOf(measure)
-		d.eps[key] = &episode{open: true, id: id, start: start, seen: end, fam: -1,
-			last: pc.Event{ID: id, Entity: entity.ServiceID(svc), Kind: "service", Service: svc, Measure: measure, Source: srcVM,
-				Class: class, Opens: class != pc.ClsInfo, StartNs: start, LastNs: max(end, start), Label: carriedLabel(measure)}}
+		e := key.event()
+		e.ID, e.StartNs, e.LastNs, e.Label = id, start, max(end, start), carriedLabel(key.measure)
+		d.eps[key] = &episode{open: true, id: id, start: start, seen: end, fam: -1, last: e}
+		if e.Kind == "workload" {
+			d.adoptWorkload(key, end)
+		}
 	}
 }
 
 // carriedLabel — ölçümü henüz olmayan devralınmış olayın başlığı; değer
 // uydurulmaz.
 func carriedLabel(measure string) string {
-	if measure == pc.MErr {
-		return "hata oranı artışı sürüyor olabilir, yeniden ölçülüyor"
+	what := "yavaşlama"
+	switch measure {
+	case pc.MErr:
+		what = "hata oranı artışı"
+	case pc.MDepErr:
+		what = "bağımlılık hatası"
+	case pc.MDepLat:
+		what = "bağımlılık yavaşlaması"
+	case pc.MLag:
+		what = "kayıt birikmesi"
+	case pc.MLagCut:
+		what = "tüketici ölçümünün kesilmesi"
+	case pc.MPool:
+		what = "havuz doluluğu"
+	case pc.MWorkloadDown:
+		what = "hazır pod olmaması"
+	case pc.MOOM:
+		what = "bellek yetersizliği"
+	case pc.MCrash:
+		what = "çökme"
 	}
-	return "yavaşlama sürüyor olabilir, yeniden ölçülüyor"
+	return what + " sürüyor olabilir, yeniden ölçülüyor"
 }
 
-// parseID — svc:<ad>|<ölçü>|<başlangıç dakikası>.
-func parseID(id string) (svc, measure string, start int64, ok bool) {
+// parseID — epKey.name() + "|" + başlangıç dakikası. Bize ait olmayan biçimde
+// ok = false.
+func parseID(id string) (key epKey, start int64, ok bool) {
 	i := strings.LastIndexByte(id, '|')
 	if i < 0 {
-		return "", "", 0, false
+		return epKey{}, 0, false
 	}
 	min, err := strconv.ParseInt(id[i+1:], 10, 64)
-	j := strings.LastIndexByte(id[:i], '|')
-	if err != nil || min <= 0 || min > math.MaxInt64/minuteNs || j < 0 {
-		return "", "", 0, false
+	ent, tail, found := strings.Cut(id[:i], "|")
+	if err != nil || min <= 0 || min > math.MaxInt64/minuteNs || !found {
+		return epKey{}, 0, false
 	}
-	measure = id[j+1 : i]
-	svc, ok = strings.CutPrefix(id[:j], entity.ServiceID(""))
-	ok = ok && svc != "" && slices.Contains([]string{pc.MErr, pc.MMedian, pc.MP90, pc.MLoad}, measure)
-	return svc, measure, min * minuteNs, ok
+	key.measure, key.sub, _ = strings.Cut(tail, "@")
+	if svc, is := strings.CutPrefix(ent, entity.ServiceID("")); is {
+		key.svc = svc
+		fam, target, _ := strings.Cut(key.sub, "@")
+		dep := key.measure == pc.MDepErr || key.measure == pc.MDepLat
+		ok = svc != "" && (dep && target != "" && depFamilyKnown(fam) || key.sub == "" && (isRED(key.measure) || key.measure == pc.MPool))
+		return key, min * minuteNs, ok
+	}
+	key.ent = ent
+	if rest, is := strings.CutPrefix(ent, queuePrefix); is {
+		svc, topic, _ := strings.Cut(rest, "/")
+		return key, min * minuteNs, svc != "" && topic != "" && key.sub == "" && (key.measure == pc.MLag || key.measure == pc.MLagCut)
+	}
+	ref, is := entity.ParseID(ent)
+	ok = is && ref.Type == entity.TypeWorkload && key.sub == "" &&
+		(key.measure == pc.MWorkloadDown || key.measure == pc.MOOM || key.measure == pc.MCrash)
+	return key, min * minuteNs, ok
 }

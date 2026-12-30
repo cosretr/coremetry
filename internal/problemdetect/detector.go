@@ -1,7 +1,8 @@
 // Package problemdetect — Problem motoru v2'nin kendi tespiti
 // (docs/anomaly/problem-motoru-v2.md §2.2, §4.2, §8b): servis hata oranını,
-// yanıt süresini ve yükü VictoriaMetrics'ten okur, problemcore/detect
-// kurallarıyla olay üretir. Hiçbir şey yazmaz; bellek liderlik süresincedir.
+// yanıt süresini, yükü, bağımlılıkları ve doygunluğu VictoriaMetrics'ten, iş
+// yükü çökmelerini Thanos'tan okur, problemcore/detect kurallarıyla olay
+// üretir. Hiçbir şey yazmaz; bellek liderlik süresincedir.
 //
 // Ölçülemeyen hiçbir şey sağlıklı sayılmaz: sorgu hatası, kesik ya da kısmi
 // cevap, bekleme, eksik etiket ve satırı gelmeyen servis örneği OK = false
@@ -16,6 +17,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/entity"
 	"github.com/cilcenk/coremetry/internal/ml"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
@@ -33,6 +35,7 @@ const (
 	keepDays   = 8                 // saat ve arıza belleği
 	maxErrors  = 5
 	srcVM      = "vm"
+	srcThanos  = "thanos"
 	seriesCap  = 40_000
 	labelsOK   = time.Hour        // bulunan etiket
 	labelsGone = 15 * time.Minute // VM'de olmayan aile
@@ -55,9 +58,16 @@ type Incident struct {
 	From, To time.Time
 }
 
+// Live — canlı dizinin cluster görüntüleri (problemengine.Live'ın bir yüzü).
+type Live interface {
+	ClusterViews(ctx context.Context) ([]*entity.LiveView, bool)
+}
+
 // Options — VM dışındakiler nil olabilir.
 type Options struct {
 	VM       VM
+	Thanos   ml.ThanosQuerier // nil: iş yükü tespiti yok
+	Live     Live             // pod → iş yükü → servis bağı
 	IsBatch  func(service string) bool
 	Calendar func() (chstore.AnomalyCalendarConfig, *time.Location)
 	// Incidents — hata dönerse liste kullanılmaz, taban yalnız medyana dayanır.
@@ -67,7 +77,10 @@ type Options struct {
 // Result — bir tikin olayları ve kapsaması.
 type Result struct {
 	Events   []pc.Event
+	Blind    []pc.Scope // sorgusu düşen cluster'lar
 	Coverage chstore.ProblemEngineCoverage
+	// Measured — izlenen her çağıran × hedef; false: bilinmiyor.
+	Measured map[MeasuredKey]bool
 }
 
 // Detector — tek liderin dedektörü. Tick, Adopt ve Reset sırayla koşar.
@@ -102,7 +115,9 @@ type memory struct {
 	incAt   time.Time
 	incFail bool
 
-	eps  map[epKey]*episode
+	eps map[epKey]*episode
+	*aux
+
 	need []int // servislerin kullandığı aileler, kalabalıktan aza
 	thin bool  // geçmiş havuzu yetmeyen seri var
 }
@@ -126,6 +141,10 @@ func (d *Detector) Reset() {
 		m.fams = append(m.fams, &family{idx: i, pin: pin, scale: ml.PinMsScale(pin), offs: maxOffsets})
 		m.slots = append(m.slots, map[int64]bool{})
 	}
+	m.aux = newAux(len(m.fams))
+	for range m.deps {
+		m.slots = append(m.slots, map[int64]bool{})
+	}
 	d.memory = m
 }
 
@@ -142,11 +161,14 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 	if d.first == 0 {
 		d.first, d.anchor = r.end, r.end/slotSec-1
 	}
+	pods := r.readClusters(ctx) // Thanos; VM sorgularıyla yan yana
 	if d.o.VM == nil || !d.o.VM.Configured() {
 		r.fail("VictoriaMetrics yapılandırılmamış")
 	} else {
 		r.exec(ctx, append(r.discover(true), r.listNames()...))
 		r.exec(ctx, r.minutes())
+		r.exec(ctx, r.discoverAux(true))
+		r.exec(ctx, r.auxMinutes())
 		r.refreshIncidents(ctx)
 		d.poolFromFrames(r.end)
 	}
@@ -154,12 +176,18 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 	d.needFrom(views, r)
 	if d.o.VM != nil && d.o.VM.Configured() {
 		r.exec(ctx, r.discover(false))
-		r.fill(ctx)
+		r.exec(ctx, r.discoverAux(false))
+		lat := r.latencyJobs()
+		r.fill(ctx, min(len(lat), 1))
+		r.exec(ctx, lat)
 	}
+	pods()
 	d.prune(r.end)
 
 	res := Result{}
 	res.Events, res.Coverage = d.judge(views, r)
+	d.judgeAux(r, &res)
+	d.countPending(&res)
 	c := &res.Coverage
 	c.Queries, c.DurationMs = d.bud.usedAt(now), time.Since(began).Milliseconds()
 	c.Skipped, c.Errors, c.Backoff, c.IncidentsUnknown = r.skipped, r.errs, d.wait.names(now), d.incFail
@@ -185,19 +213,25 @@ func (d *Detector) prune(end int64) {
 			d.own[s] = l
 		}
 	}
-	oldest := end/slotSec - keepSlots
+	oldest := func(fam int) int64 {
+		if fam >= len(d.fams) {
+			return end/slotSec - depKeepSlots
+		}
+		return end/slotSec - keepSlots
+	}
 	for i := range d.slots {
 		for k := range d.slots[i] {
-			if k < oldest {
+			if k < oldest(i) {
 				delete(d.slots[i], k)
 			}
 		}
 	}
 	for k, l := range d.pools {
-		if l = slices.DeleteFunc(l, func(p slotPool) bool { return p.slot < oldest }); len(l) == 0 {
+		if l = slices.DeleteFunc(l, func(p slotPool) bool { return p.slot < oldest(k.fam) }); len(l) == 0 {
 			delete(d.pools, k)
 		} else {
 			d.pools[k] = l
 		}
 	}
+	d.pruneAux(end)
 }

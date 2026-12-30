@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,10 +35,33 @@ type Service struct {
 	At     func(minute time.Time) Minute
 }
 
+// Dep — çağıranın bir hedefe istemci serisi. Family: "http", "db", "messaging".
+type Dep struct {
+	Caller, Target, Family string
+	At                     func(minute time.Time) Minute
+}
+
+// Gauge — anlık ölçü serisi; ok false: seri yok.
+type Gauge struct {
+	Service, Name string // Name: topic ya da havuz
+	At            func(minute time.Time) (v float64, ok bool)
+}
+
+// Extra — servis düzeyi dışındaki seriler.
+type Extra struct {
+	Deps []Dep
+	// NoErrorType — istemci ailelerinde error_type etiketi yok.
+	NoErrorType bool
+	Lag         []Gauge
+	// Pool — doluluk oranı; bekleyen bağlantı oran 0,9 ve üstündeyken 3'tür.
+	Pool []Gauge
+}
+
 // VM — sahte sunucu. Alanlar istekler arasında değiştirilebilir (Set ile).
 type VM struct {
 	mu       sync.Mutex
 	services []Service
+	extra    Extra
 	// fail — istek gövdesine göre cevap: "" normal, "422", "partial", "hang".
 	fail  func(q string) string
 	total int
@@ -53,6 +77,9 @@ func New(services ...Service) (vm *VM, client *vmetrics.Service, stop func()) {
 	client.Configure(vmetrics.Settings{Enabled: true, BaseURL: vm.srv.URL})
 	return vm, client, vm.srv.Close
 }
+
+// Add — servis dışı serileri ekler; ilk istekten önce çağrılır.
+func (v *VM) Add(x Extra) { v.extra = x }
 
 // Fail — arıza benzetimi; nil = sağlıklı.
 func (v *VM) Fail(f func(q string) string) {
@@ -141,10 +168,145 @@ func (v *VM) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// client — istemci aileleri: metrik ve hedef etiketi.
+var client = map[string]struct{ metric, label string }{
+	"http":      {"http_client_request_duration_seconds", "server_address"},
+	"db":        {"db_client_operation_duration_seconds", "db_namespace"},
+	"messaging": {"messaging_client_operation_duration_seconds", "messaging_destination_name"},
+}
+
+const (
+	incPat = `\(increase\(((?:[^()"\[]|"(?:[^"\\]|\\.)*")*)\[(\d+)s\](?: offset (\d+)s)?\)\)`
+	tagPat = `, "cm_q", "([a-z0-9]+)"\)`
+)
+
+var (
+	depRe = regexp.MustCompile(`label_set\((topk by \(service_name\) \(20, )?sum by \(service_name, [a-z]+_[a-z_]+\) ` + incPat + `\)?` + tagPat)
+	latRe = regexp.MustCompile(`label_set\(histogram_quantile\(([\d.]+), sum by \(service_name, [a-z_]+, le\) ` + incPat + `\)` + tagPat)
+	lagRe = regexp.MustCompile(`label_set\(topk by \(service_name\) \(20, max by \(service_name, topic\) \((?:median_over_time\()?kafka_consumer_records_lag_max\{topic!=""\}(?:\[(\d+)s\])?(?: offset (\d+)s)?\)?\)\)` + tagPat)
+	hikRe = regexp.MustCompile(`label_set\(max by \(service_name, pool\) \(hikaricp_connections_(active|pending)(?: offset (\d+)s)?(?: / hikaricp_connections_max(?: offset \d+s)?)?\)` + tagPat)
+)
+
+// clientRows — bağımlılık, lag ve havuz parçaları; dönen: tanınan parça sayısı.
+func (v *VM) clientRows(q string, at int64) (n int, rows []string) {
+	num := func(s string) int64 { x, _ := strconv.ParseInt(s, 10, 64); return x }
+	row := func(svc, label, name, tag string, val float64) {
+		rows = append(rows, fmt.Sprintf(`{"metric":{"service_name":%q,%q:%q,"cm_q":%q},"value":[%d,"%g"]}`, svc, label, name, tag, at, val))
+	}
+	sum := func(d Dep, end, win int64) (m Minute, any bool) {
+		step := max(60, win/12)
+		for t := end - win; t < end; t += step {
+			if x := d.At(time.Unix(t, 0).UTC()); !x.Absent {
+				k := float64(step) / 60
+				m.Load, m.Failed, m.Ms, any = m.Load+x.Load*k, m.Failed+x.Failed*k, max(m.Ms, x.Ms), true
+			}
+		}
+		return m, any
+	}
+	for _, p := range depRe.FindAllStringSubmatch(q, -1) {
+		n++
+		failed := strings.Contains(p[2], "error_type")
+		type hit struct {
+			d Dep
+			v float64
+		}
+		by := map[string][]hit{}
+		for _, d := range v.extra.Deps {
+			if !strings.Contains(p[2], client[d.Family].metric) {
+				continue
+			}
+			if m, ok := sum(d, at-num(p[4]), num(p[3])); ok && !failed {
+				by[d.Caller] = append(by[d.Caller], hit{d, m.Load})
+			} else if ok && m.Failed > 0 {
+				by[d.Caller] = append(by[d.Caller], hit{d, m.Failed})
+			}
+		}
+		for _, l := range by {
+			sort.SliceStable(l, func(i, j int) bool { return l[i].v > l[j].v })
+			if p[1] != "" {
+				l = l[:min(20, len(l))]
+			}
+			for _, h := range l {
+				row(h.d.Caller, client[h.d.Family].label, h.d.Target, p[5], h.v)
+			}
+		}
+	}
+	for _, p := range latRe.FindAllStringSubmatch(q, -1) {
+		n++
+		scale := map[string]float64{"0.5": 1, "0.9": 2, "0.95": 3}[p[1]] / 1000
+		for _, d := range v.extra.Deps {
+			if strings.Contains(p[2], client[d.Family].metric) {
+				if m, ok := sum(d, at-num(p[4]), num(p[3])); ok && m.Load > 0 {
+					row(d.Caller, client[d.Family].label, d.Target, p[5], m.Ms*scale)
+				}
+			}
+		}
+	}
+	for _, p := range lagRe.FindAllStringSubmatch(q, -1) {
+		n++
+		for _, g := range v.extra.Lag {
+			if x, ok := g.At(time.Unix(at-num(p[2])-60, 0).UTC()); ok {
+				row(g.Service, "topic", g.Name, p[3], x)
+			}
+		}
+	}
+	for _, p := range hikRe.FindAllStringSubmatch(q, -1) {
+		n++
+		for _, g := range v.extra.Pool {
+			x, ok := g.At(time.Unix(at-num(p[2])-60, 0).UTC())
+			if p[1] == "pending" {
+				if x >= 0.9 {
+					x = 3
+				} else {
+					x = 0
+				}
+			}
+			if ok {
+				row(g.Service, "pool", g.Name, p[3], x)
+			}
+		}
+	}
+	return n, rows
+}
+
+// clientLabels — istemci metriğinin etiket adları; ok false: bu metrik değil.
+func (v *VM) clientLabels(match string) (names []string, ok bool) {
+	for fam, c := range client {
+		if !strings.Contains(match, c.metric) {
+			continue
+		}
+		for _, d := range v.extra.Deps {
+			if d.Family == fam {
+				names = []string{"__name__", "le", "service_name", c.label}
+				if !v.extra.NoErrorType {
+					names = append(names, "error_type")
+				}
+				break
+			}
+		}
+		return names, true
+	}
+	for metric, g := range map[string]struct {
+		l     []Gauge
+		label string
+	}{"kafka_consumer_records_lag_max": {v.extra.Lag, "topic"}, "hikaricp_connections_active": {v.extra.Pool, "pool"}} {
+		if strings.Contains(match, metric) {
+			if len(g.l) > 0 {
+				names = []string{"__name__", "service_name", g.label}
+			}
+			return names, true
+		}
+	}
+	return nil, false
+}
+
 func uses(sel, family string) bool { return strings.Contains(sel, fams[family].base) }
 
 func (v *VM) labels(w http.ResponseWriter, match string, services []Service) {
 	names := []string{}
+	if l, ok := v.clientLabels(match); ok {
+		names, services = append(names, l...), nil
+	}
 	for _, s := range services {
 		if uses(match, s.Family) {
 			names = []string{"__name__", "le", "service_name", fams[s.Family].status}
@@ -156,11 +318,11 @@ func (v *VM) labels(w http.ResponseWriter, match string, services []Service) {
 
 func (v *VM) query(w http.ResponseWriter, q string, at int64, services []Service, partial bool) {
 	parts := partRe.FindAllStringSubmatch(q, -1)
-	if len(parts) == 0 || len(parts) != strings.Count(q, "label_set(") {
+	known, out := v.clientRows(q, at)
+	if known += len(parts); known == 0 || known != strings.Count(q, "label_set(") {
 		http.Error(w, "sahte VM sorguyu tanımadı: "+q, http.StatusUnprocessableEntity)
 		return
 	}
-	var out []string
 	row := func(svc, le, tag string, val float64) {
 		if le != "" {
 			le = fmt.Sprintf(`,"le":%q`, le)

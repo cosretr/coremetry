@@ -57,6 +57,15 @@ var hikariMappings = map[SignalKey][]Source{
 	SigDBAcquireCount: {src(KindCounter, 1, "", "hikaricp_connections_acquire_seconds_count").withGen("pool")},
 }
 
+// HikariPoolMetrics — havuzun etkin, üst sınır ve bekleyen bağlantı adları.
+func HikariPoolMetrics() (active, limit, pending string) {
+	name := func(k SignalKey) string { return hikariMappings[k][0].Names[0] }
+	return name(SigDBPoolActive), name(SigDBPoolMax), name(SigDBPoolPending)
+}
+
+// HikariPoolFull — havuz bu yüzdede dolu sayılır.
+const HikariPoolFull = dbPoolWarnPct
+
 // ResolveHikari — SAF: Hikari kataloğu → pod kapsamlı çözülmüş sinyaller.
 func ResolveHikari(catalog []string) []Resolved {
 	have := make(map[string]bool, len(catalog))

@@ -76,13 +76,22 @@ func (c *cell[T]) put(parts, i int, m map[string]T) {
 }
 
 // frame — bir pencerenin (dakika ya da saat) okuması, aile başına.
+// rt ve er'de önce RED aileleri, sonra bağımlılık aileleri (depFam.id) durur;
+// ikincilerin anahtarı pairKey, RTPoint'inde yalnız Load doludur.
 type frame struct {
 	rt []cell[ml.RTPoint]
 	er []cell[float64] // başarısız istek; satırı yoksa 0
+
+	lat  []cell[quantiles] // bağımlılık ailesi → süre yüzdelikleri
+	lat5 []cell[quantiles] // aynısı, son 5 dakikanın havuzu
+	lag  cell[float64]     // topicKey → bekleyen kayıt
+	pool cell[poolPoint]   // servis → en dolu havuz
 }
 
 func (d *Detector) newFrame() *frame {
-	return &frame{rt: make([]cell[ml.RTPoint], len(d.fams)), er: make([]cell[float64], len(d.fams))}
+	n := len(d.fams) + len(d.deps)
+	return &frame{rt: make([]cell[ml.RTPoint], n), er: make([]cell[float64], n),
+		lat: make([]cell[quantiles], len(d.deps)), lat5: make([]cell[quantiles], len(d.deps))}
 }
 
 // settle — keşfin "yok" dediği aile okunmuş sayılır.
@@ -92,6 +101,13 @@ func (d *Detector) settle(fr *frame) {
 			fr.rt[i].gone, fr.er[i].gone = true, true
 		}
 	}
+	for i, f := range d.deps {
+		if f.state == famAbsent && !fr.rt[f.id].full() {
+			fr.rt[f.id].gone, fr.er[f.id].gone, fr.lat[i].gone, fr.lat5[i].gone = true, true, true, true
+		}
+	}
+	fr.lag.gone = fr.lag.gone || d.lagSrc.state == famAbsent && !fr.lag.full()
+	fr.pool.gone = fr.pool.gone || d.poolSrc.state == famAbsent && !fr.pool.full()
 }
 
 // labelVM — ml'in etiket keşfi REDVM ister; sayı sorguları bu yoldan gidemez

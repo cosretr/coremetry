@@ -62,7 +62,8 @@ func TestDetectorIdleUnlessOwn(t *testing.T) {
 		f := &fake{}
 		l := leader(c.lead)
 		e := New(f, nil, f, &l)
-		e.SetDetector(problemdetect.New(problemdetect.Options{VM: client}))
+		th := &countThanos{}
+		e.SetDetector(problemdetect.New(problemdetect.Options{VM: client, Thanos: th}))
 		for m := range 10 {
 			if err := e.Tick(context.Background(), at(m)); err != nil {
 				t.Fatal(err)
@@ -70,6 +71,9 @@ func TestDetectorIdleUnlessOwn(t *testing.T) {
 		}
 		if n := vm.Requests(); n != 0 {
 			t.Errorf("%+v: %d VM isteği", c, n)
+		}
+		if n := th.n.Load(); n != 0 {
+			t.Errorf("%+v: %d Thanos isteği", c, n)
 		}
 		if len(f.reports) > 0 && (f.reports[0].Detect != "legacy" || f.reports[0].Coverage != nil) {
 			t.Errorf("%+v: rapor %q %+v", c, f.reports[0].Detect, f.reports[0].Coverage)
@@ -201,7 +205,9 @@ func TestDetectorFailureKeepsTick(t *testing.T) {
 }
 
 func TestOwnedDetector(t *testing.T) {
-	for name, want := range map[string]bool{"svc_error_rate": true, "svc_response_time": true, "op_error_rate": false, "metric_kafka_lag": false, "svc_breadth": false} {
+	for name, want := range map[string]bool{"svc_error_rate": true, "svc_response_time": true, "op_error_rate": false, "metric_kafka_lag": false, "svc_breadth": false,
+		"dependency_error_rate": true, "dependency_latency": true, "svc_downstream_error": true, "metric_kafka": true, "pod_oom": true,
+		"pod_cpu_throttle": false, "pod_mem_leak": false, "metric_pool": false} {
 		if ownedDetector(name) != want {
 			t.Error(name)
 		}

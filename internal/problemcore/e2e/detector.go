@@ -58,8 +58,8 @@ type factKey struct{ kind, entity, detail string }
 
 type factState struct {
 	factKey
-	spans [][2]int // [from, to) dakikaları
-	pods  []string // OOM: her aralığın pod'u
+	spans [][2]int     // [from, to) dakikaları
+	hits  []detect.Hit // sayılan olgular
 	ep    episode
 	loop  bool // OOM döngüsü; olay kapanana dek geri alınmaz
 }
@@ -138,7 +138,7 @@ func (d *detector) tick(minute int) []problemcore.Event {
 	for _, p := range parts {
 		evs = append(evs, p...)
 	}
-	evs = append(evs, d.factEvents(minute, blind, d.brokenOn(evs))...)
+	evs = append(evs, d.factEvents(minute, blind, detect.BrokenOn(evs, d.w.Topology(0), func(id string) string { return d.ents[id].Kind }))...)
 	evs = append(evs, d.hungServices(minute, evs)...)
 	for i := range evs {
 		evs[i].Maint = d.active(sim.FactMaintenance, evs[i].Entity, minute)
@@ -311,34 +311,36 @@ func (d *detector) hungServices(minute int, evs []problemcore.Event) []problemco
 
 // ---- olgular
 
-// factRule — olgunun kanıt süresi: son window dakikanın need dakikasında var.
+// factRule — olgunun ölçüsü ve kanıt süresi.
 type factRule struct {
-	measure      string
-	class        problemcore.Class
-	opens        bool
-	window, need int
-	clean        int // kapanış için olgusuz dakika
+	measure string
+	class   problemcore.Class
+	opens   bool
+	detect.FactRule
 }
 
 func ruleOfFact(k factKey) (factRule, bool) {
+	rule := func(window, need, clean int) detect.FactRule {
+		return detect.FactRule{Window: window, Need: need, Clean: clean}
+	}
 	switch k.kind {
 	case sim.FactNodeNotReady:
-		return factRule{problemcore.MNodeNotReady, problemcore.ClsUnavail, true, 20, 10, 10}, true
+		return factRule{problemcore.MNodeNotReady, problemcore.ClsUnavail, true, rule(20, 10, 10)}, true
 	case sim.FactWorkloadDown:
-		return factRule{problemcore.MWorkloadDown, problemcore.ClsUnavail, true, 15, 10, 10}, true
+		return factRule{problemcore.MWorkloadDown, problemcore.ClsUnavail, true, detect.WorkloadDownRule}, true
 	case sim.FactHostService:
-		return factRule{problemcore.MHostService, problemcore.ClsUnavail, true, 10, 10, 10}, true
+		return factRule{problemcore.MHostService, problemcore.ClsUnavail, true, rule(10, 10, 10)}, true
 	case sim.FactSourceCut:
-		return factRule{problemcore.MSourceCut, problemcore.ClsMonitor, true, 1, 1, closeClean}, true
+		return factRule{problemcore.MSourceCut, problemcore.ClsMonitor, true, rule(1, 1, closeClean)}, true
 	case sim.FactResource:
-		r := factRule{k.detail, problemcore.ClsResource, false, 5, 5, closeClean}
+		r := factRule{k.detail, problemcore.ClsResource, false, rule(5, 5, closeClean)}
 		switch k.detail {
 		case sim.ResPool:
-			r.window, r.need = 1, 1
+			r.Window, r.Need = 1, 1
 		case sim.ResThrottle:
-			r.window, r.need = 30, 25
+			r.Window, r.Need = 30, 25
 		case sim.ResDisk: // dolmak üzere: tek başına açar
-			r.opens, r.window, r.need = true, 1, 1
+			r.opens, r.Window, r.Need = true, 1, 1
 		}
 		return r, true
 	}
@@ -352,42 +354,6 @@ func (f *factState) activeAt(minute int) bool {
 func (d *detector) active(kind, entity string, minute int) bool {
 	f := d.byFact[factKey{kind, entity, ""}]
 	return f != nil && f.activeAt(minute)
-}
-
-// brokenOn — node ve host başına, üstünde şu an bozuk olan ayrı varlık sayısı:
-// belirti veren servisler ve çağıranlarında hata görünen bağımlılık hedefleri.
-func (d *detector) brokenOn(evs []problemcore.Event) map[string]int {
-	topo := d.w.Topology(0)
-	seen, out := map[string]bool{}, map[string]int{}
-	for _, e := range evs {
-		id := e.Entity
-		if e.Target != "" {
-			id = e.Target
-		}
-		if e.State != problemcore.StOpen || e.CleanRun > 0 || !e.Opens || seen[id] {
-			continue
-		}
-		seen[id] = true
-		up := map[string]bool{}
-		for level := []string{id}; len(level) > 0; {
-			var next []string
-			for _, x := range level {
-				for _, p := range topo.Parents(x) {
-					if !up[p] {
-						up[p] = true
-						next = append(next, p)
-					}
-				}
-			}
-			level = next
-		}
-		for p := range up {
-			if k := d.ents[p].Kind; k == "node" || k == "host" {
-				out[p]++
-			}
-		}
-	}
-	return out
 }
 
 func (d *detector) factEvents(minute int, blind []problemcore.Scope, broken map[string]int) []problemcore.Event {
@@ -404,7 +370,7 @@ func (d *detector) factEvents(minute int, blind []problemcore.Scope, broken map[
 			d.facts = append(d.facts, st)
 		}
 		st.spans = append(st.spans, [2]int{f.Minute, f.Minute + f.DurMin})
-		st.pods = append(st.pods, f.Detail)
+		st.hits = append(st.hits, detect.Hit{Minute: f.Minute, Pod: f.Detail})
 		if f.Kind == sim.FactDeploy || f.Kind == sim.FactException {
 			out = append(out, d.info(f))
 		}
@@ -420,7 +386,7 @@ func (d *detector) factEvents(minute int, blind []problemcore.Scope, broken map[
 		default:
 			if r, ok := ruleOfFact(f.factKey); ok {
 				if ent.Kind == "node" || ent.Kind == "host" {
-					r.window, r.need = detect.DownEvidence(r.window, r.need, broken[f.entity])
+					r.Window, r.Need = detect.DownEvidence(r.Window, r.Need, broken[f.entity])
 				}
 				d.lasting(f, r, minute, &out)
 			}
@@ -455,30 +421,23 @@ func (d *detector) info(f sim.Fact) problemcore.Event {
 
 // lasting — süren olgu (hazır pod yok, node hazır değil, kaynak baskısı).
 func (d *detector) lasting(f *factState, r factRule, minute int, out *[]problemcore.Event) {
-	hits, first := 0, minute
-	for m := minute; m > minute-r.window; m-- {
-		if f.activeAt(m) {
-			hits++
-			first = m
+	v := detect.Lasting(func(back int) detect.FactState {
+		if f.activeAt(minute - back) {
+			return detect.FactOn
 		}
-	}
-	now := f.activeAt(minute)
+		return detect.FactOff
+	}, r.FactRule)
 	if !f.ep.open {
-		if hits < r.need || !now {
+		if !v.Fire {
 			return
 		}
-		for f.activeAt(first - 1) {
-			first--
-		}
-		f.ep.begin(f.entity+"|"+r.measure+"|"+f.detail, d.at(first))
+		f.ep.begin(f.entity+"|"+r.measure+"|"+f.detail, d.at(minute-v.Since))
 	}
 	e := d.factEvent(f, &f.ep, r.measure, r.class, r.opens)
 	e.LastNs = d.at(minute + 1)
 	e.Chronic = e.Chronic || e.LastNs-e.StartNs >= 1440*minuteNs
-	for m := minute; m > minute-r.clean && !f.activeAt(m); m-- {
-		e.CleanRun++
-	}
-	if e.CleanRun >= r.clean {
+	e.CleanRun = v.CleanRun
+	if v.Clear {
 		e.State = problemcore.StClean
 		f.ep.finish(e.LastNs)
 	}
@@ -489,41 +448,27 @@ func (d *detector) lasting(f *factState, r factRule, minute int, out *[]problemc
 // kill'den 30 dk sonra kapanır) ve çökme (15 dk'da ≥ 3; 10 dk çökmesiz
 // kapanır). Kapanışa dek CleanRun 0'dır: teyit bu olayları elemez.
 func (d *detector) counted(f *factState, minute int, out *[]problemcore.Event) {
-	window, quiet := 15, 10
+	rule, measure, class := detect.CrashRule, problemcore.MCrash, problemcore.ClsError
 	if f.kind == sim.FactOOM {
-		window, quiet = 30, 30
+		rule, measure = detect.OOMRule, problemcore.MOOM
 	}
-	n, first, last := 0, 0, -1<<30
-	pods := map[string]bool{}
-	for i, s := range f.spans {
-		last = max(last, s[0])
-		if s[0] > minute-window {
-			if n == 0 {
-				first = s[0]
-			}
-			n++
-			pods[f.pods[i]] = true
-		}
-	}
-	measure, class, fire := problemcore.MCrash, problemcore.ClsError, n >= 3
+	c := rule.Count(f.hits, minute)
 	if f.kind == sim.FactOOM {
-		measure, fire = problemcore.MOOM, n >= 1
-		total := d.podsOf(f.entity)
-		f.loop = n >= 3 || (total > 0 && 2*len(pods) >= total) || (f.loop && f.ep.open)
+		f.loop = detect.OOMLoop(c.N, c.Pods, d.podsOf(f.entity)) || (f.loop && f.ep.open)
 		if !f.loop {
 			class = problemcore.ClsResource
 		}
 	}
 	if !f.ep.open {
-		if !fire {
+		if !rule.Fire(c.N) {
 			return
 		}
-		f.ep.begin(f.entity+"|"+measure+"|"+f.detail, d.at(first))
+		f.ep.begin(f.entity+"|"+measure+"|"+f.detail, d.at(c.First))
 	}
 	e := d.factEvent(f, &f.ep, measure, class, true)
 	e.LastNs = d.at(minute + 1)
-	if minute-last >= quiet {
-		e.State, e.CleanRun = problemcore.StClean, minute-last
+	if rule.Clear(c.Quiet) {
+		e.State, e.CleanRun = problemcore.StClean, c.Quiet
 		f.ep.finish(e.LastNs)
 	}
 	*out = append(*out, e)

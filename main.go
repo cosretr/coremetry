@@ -1529,22 +1529,25 @@ func main() {
 		// ayarlarına yazar; problems ve bildirim değişmez. Kip problem_engine
 		// ayarındadır: varsayılan shadow; off'ta hiç okumaz
 		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine).
-		// detect=own iken servis hata oranını ve yanıt süresini VM'den kendisi
-		// ölçer (varsayılan legacy: VM'e hiç sormaz); bu yüzden vmSvc'nin kayıtlı
-		// ayarı yüklendikten sonra başlar.
+		// detect=own iken servis, bağımlılık, kuyruk ve havuzu VM'den, iş yükünü
+		// Thanos'tan kendisi ölçer (varsayılan legacy: ikisine de hiç sormaz); bu
+		// yüzden vmSvc'nin kayıtlı ayarı yüklendikten sonra başlar.
 		store.LoadProblemEngine(ctx)
 		cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
 		engineLeader := cache.NewLeaderHolder(lockImpl, problemengine.LockKey, cache.LeaderTTL(time.Minute))
 		engineLeader.Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
-		engine := problemengine.New(store, evaluator.NewGraphLive(entity.LiveIndexFor(cacheImpl), func() []string {
+		engineLive := evaluator.NewGraphLive(entity.LiveIndexFor(cacheImpl), func() []string {
 			var ids []string
 			for _, c := range (rolloutClusterSource{thanosSvc}).Clusters() {
 				ids = append(ids, c.ID)
 			}
 			return ids
-		}), store, engineLeader)
+		})
+		engine := problemengine.New(store, engineLive, store, engineLeader)
 		engine.SetDetector(problemdetect.New(problemdetect.Options{
 			VM:      vmSvc,
+			Thanos:  ml.NewThanosQuerier(thanosSvc),
+			Live:    engineLive,
 			IsBatch: func(service string) bool { return store.AnomalySensitivityForDetectors().IsBatchService(service) },
 			Calendar: func() (chstore.AnomalyCalendarConfig, *time.Location) {
 				return ml.CalendarFor(store.AnomalySensitivityForDetectors())

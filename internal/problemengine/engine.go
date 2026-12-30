@@ -284,6 +284,8 @@ type input struct {
 	none     int        // hedefi hiçbir varlığa uymayan
 	many     int        // birden çok varlığa uyan
 	owned    []pc.Event // etkin kaynağın olayları
+	blind    []pc.Scope // kendi tespitinin okuyamadığı cluster'lar
+	measured map[problemdetect.MeasuredKey]bool
 }
 
 func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (input, error) {
@@ -354,9 +356,15 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 	if err := e.detect(ctx, t, own, &in, now); err != nil {
 		return in, err
 	}
+	in.dropOwnPools()
 	in.batch.Events = append(in.batch.Events, t.switched(own, in.owned, now)...)
 	in.batch.Events = append(in.batch.Events, legacy...)
+	in.batch.Blind = append(in.batch.Blind, in.blind...)
 	e.refreshTopology(ctx, t, in.batch.Events, now)
+	t.topo.setMeasured(in.measured)
+	if own && t.coverage != nil {
+		t.coverage.TargetsUnknown, t.coverage.TargetsMany = t.topo.unresolved()
+	}
 	e.refreshCaps(ctx, t, now)
 
 	for i := range in.batch.Events {

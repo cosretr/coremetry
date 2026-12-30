@@ -227,11 +227,31 @@ type ProblemEngineCoverage struct {
 
 	Queries    int   `json:"queries"` // bu dakikada harcanan VM isteği (üst sınırıyla sayılır)
 	DurationMs int64 `json:"durationMs"`
-	Pending    int   `json:"pending"` // onay bekleyen kuralın (karar 4) açık olayı; Problem açmaz
+	Pending    int   `json:"pending"` // onay bekleyen kuralın (karar 4, 10) açık olayı; Problem açmaz
 
 	Skipped []string `json:"skipped,omitempty"` // bütçeye ya da süreye sığmayan işler
 	Backoff []string `json:"backoff,omitempty"` // beklemedeki aileler
 	Errors  []string `json:"errors,omitempty"`  // bu tikte düşen işler, en çok 5
+	// Bağımlılık (çağıran × hedef), kuyruk ve havuz. PairsLearning: ölçülüyor ama
+	// tabanı ya da oynaklığı yok. TargetsUnknown / TargetsMany: ham hedef hiçbir
+	// varlığa ya da birden çoğuna uyuyor (yalnız olayı olan çağıranlarda bakılır).
+	Pairs          int `json:"pairs"`
+	PairsMeasured  int `json:"pairsMeasured"`
+	PairsLearning  int `json:"pairsLearning"`
+	PairsDropped   int `json:"pairsDropped"` // tavana takılan
+	TargetsUnknown int `json:"targetsUnknown"`
+	TargetsMany    int `json:"targetsMany"`
+	Topics         int `json:"topics"`
+	TopicsLearning int `json:"topicsLearning"`
+	Pools          int `json:"pools"` // havuzu ölçülen servis
+
+	Clusters         int      `json:"clusters"`
+	ClustersMeasured int      `json:"clustersMeasured"`
+	BlindClusters    []string `json:"blindClusters,omitempty"`
+	PodsUnresolved   int      `json:"podsUnresolved"` // canlı dizinde iş yükü bulunamayan
+	// Unmeasured — bu kurulumda ölçülemeyen ölçüler ve nedeni.
+	Unmeasured []string `json:"unmeasured,omitempty"`
+
 	// IncidentsUnknown — geçmiş arızalar okunamadı ya da kesildi: taban yalnız
 	// medyana dayanır.
 	IncidentsUnknown bool `json:"incidentsUnknown,omitempty"`

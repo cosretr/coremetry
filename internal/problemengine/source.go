@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
@@ -17,8 +18,14 @@ const reasonSwitched = "kaynak değişti"
 
 // ownedDetector — detect=own iken motorun kendisinin ölçtüğü, bu yüzden eski
 // olayı okunmayan dedektör. spanmetrics kolu da svc_error_rate adıyla yazar.
+// Pod'un CPU kısması ve bellek artışı eski yoldan gelir.
 func ownedDetector(name string) bool {
-	return name == "svc_error_rate" || name == "svc_response_time"
+	switch name {
+	case "svc_error_rate", "svc_response_time", "dependency_error_rate", "dependency_latency",
+		"svc_downstream_error", "metric_kafka", "pod_oom":
+		return true
+	}
+	return false
 }
 
 // detect — own iken kendi dedektörünün olayları. Kaynak değiştiyse dedektörün
@@ -49,8 +56,22 @@ func (e *Engine) detect(ctx context.Context, t *term, own bool, in *input, now t
 		}
 		res.Coverage.Errors = append(res.Coverage.Errors, err.Error())
 	}
-	in.owned, t.coverage = res.Events, &res.Coverage
+	in.owned, in.blind, in.measured, t.coverage = res.Events, res.Blind, res.Measured, &res.Coverage
 	return nil
+}
+
+// dropOwnPools — kendi ölçtüğümüz havuz varken eski motorun aynı servisteki
+// kanıtı alınmaz: çekirdek ikisini aynı olay sayardı.
+func (in *input) dropOwnPools() {
+	own := map[string]bool{}
+	for _, e := range in.owned {
+		if e.Measure == pc.MPool {
+			own[e.Entity] = true
+		}
+	}
+	if len(own) > 0 {
+		in.batch.Events = slices.DeleteFunc(in.batch.Events, func(e pc.Event) bool { return e.Measure == pc.MPool && own[e.Entity] })
+	}
 }
 
 // tickDetector — paniği hataya çevirir; bellek güvenilmez olduğundan atılır,
@@ -110,7 +131,7 @@ func (t *term) switched(own bool, evs []pc.Event, now time.Time) []pc.Event {
 	}
 	t.own, t.ownKnown = own, true
 	for _, e := range evs {
-		k := e.Entity + "|" + e.Measure
+		k := e.Entity + "|" + e.Measure + "|" + e.TargetRaw
 		if e.State == pc.StOpen || e.State == pc.StBlind {
 			t.owned[k] = e
 		} else {
