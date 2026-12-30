@@ -5,7 +5,8 @@ import { SETTINGS_TAB_INDEX, tabSearchAliases } from '@/pages/settings/tabIndex'
 import type { Action } from '@/lib/actions';
 import type { LocalActionId } from './localActions';
 import type { PaletteGroupId } from './groups';
-import { incidentsNavVisible } from '@/lib/incidentsRetired'; // v0.10.1828
+import { incidentsNavVisible } from '@/lib/incidentsRetired';
+import { uiT } from '@/lib/i18n'; // v0.10.1828
 
 export type PaletteResult = {
   kind: 'page' | 'service' | 'trace' | 'action' | 'endpoint' | 'operation';
@@ -48,66 +49,66 @@ export type PaletteResult = {
 // Profiling, External, Hosts, Events) ⌘K'da BİLEREK kalır — keşif
 // yüzeyi burasıdır.
 export const PAGES: PaletteResult[] = [
-  { kind: 'page', label: 'Right now',   navKey: 'nav.now', aliases: ['now', 'şu an', 'su an', 'home', 'broken'], hint: 'What is broken, since when, and what was released', to: '/now' },
+  { kind: 'page', label: 'Right now',   navKey: 'nav.now', aliases: ['now', 'şu an', 'su an', 'home', 'broken'], get hint() { return uiT('ui.m.whatIsBrokenSinceWhenAnd'); }, to: '/now' },
   // Triage
   // v0.10.2486 dilim 2 — etiket nav.* (menüyle tek ad); eski adlar alias olarak aranabilir.
-  { kind: 'page', label: 'Problems',    navKey: 'nav.inbox', aliases: ['inbox', 'problems', 'problemler', 'sorunlar'], hint: 'Unified triage queue', to: '/inbox' },
-  { kind: 'page', label: 'Incidents',   navKey: 'nav.incidents', hint: 'Manual incident log', to: '/incidents' },
-  { kind: 'page', label: 'Errors',      navKey: 'nav.problems', aliases: ['exceptions', 'errors', 'hatalar'], hint: 'Exception groups', to: '/problems' },
+  { kind: 'page', label: 'Problems',    navKey: 'nav.inbox', aliases: ['inbox', 'problems', 'problemler', 'sorunlar'], get hint() { return uiT('ui.m.unifiedTriageQueue'); }, to: '/inbox' },
+  { kind: 'page', label: 'Incidents',   navKey: 'nav.incidents', get hint() { return uiT('ui.m.manualIncidentLog'); }, to: '/incidents' },
+  { kind: 'page', label: 'Errors',      navKey: 'nav.problems', aliases: ['exceptions', 'errors', 'hatalar'], get hint() { return uiT('ui.m.exceptionGroups'); }, to: '/problems' },
   // v0.10.2481 — Anomalies listesi Problems › Sinyaller sekmesi; "anomal…" araması da bulur.
-  { kind: 'page', label: 'Signals',     navKey: 'inbox.tab.signals', aliases: ['anomalies', 'anomaliler', 'signals'], hint: 'Problems › Signals: anomalies not attached to a Problem', to: '/inbox?tab=signals' },
+  { kind: 'page', label: 'Signals',     navKey: 'inbox.tab.signals', aliases: ['anomalies', 'anomaliler', 'signals'], get hint() { return uiT('ui.m.problemsSignalsAnomaliesNotAttachedTo'); }, to: '/inbox?tab=signals' },
   // v0.10.201 — Inbox/Incidents/Problems/Anomalies'in navKey'siz KOPYA bloğu silindi
   // (⌘K aynı dört sayfayı iki kez listeliyordu, dedup yok); Deployment Report → Rollouts.
   // v0.10.984 (Rollouts v2 P2.3) — sayfa adı «Deployment/Rollouts»; "deployments" araması da bulur.
-  { kind: 'page', label: 'Deploys', navKey: 'nav.rollouts', aliases: ['deploy', 'deploys', 'deployments', 'deployment report', 'rollout', 'rollouts', 'changes', 'değişiklikler'], hint: 'Live workload rollouts + deploy stats', to: '/rollouts' },
+  { kind: 'page', label: 'Deploys', navKey: 'nav.rollouts', aliases: ['deploy', 'deploys', 'deployments', 'deployment report', 'rollout', 'rollouts', 'changes', 'değişiklikler'], get hint() { return uiT('ui.m.liveWorkloadRolloutsDeployStats'); }, to: '/rollouts' },
   // Services
-  { kind: 'page', label: 'Services',    navKey: 'nav.services', hint: 'Per-service RED + latency', to: '/services' },
-  { kind: 'page', label: 'Endpoints',   navKey: 'nav.endpoints', hint: 'Per-route RED', to: '/endpoints' },
-  { kind: 'page', label: 'Topology',    navKey: 'nav.topology', aliases: ['service map', 'topology'], hint: 'Topology / flows', to: '/service-map' },
-  { kind: 'page', label: 'Databases',   navKey: 'nav.databases', hint: 'DBM-style query catalog', to: '/databases' },
+  { kind: 'page', label: 'Services',    navKey: 'nav.services', get hint() { return uiT('ui.m.perServiceRedLatency'); }, to: '/services' },
+  { kind: 'page', label: 'Endpoints',   navKey: 'nav.endpoints', get hint() { return uiT('ui.m.perRouteRed'); }, to: '/endpoints' },
+  { kind: 'page', label: 'Topology',    navKey: 'nav.topology', aliases: ['service map', 'topology'], get hint() { return uiT('ui.m.topologyFlows'); }, to: '/service-map' },
+  { kind: 'page', label: 'Databases',   navKey: 'nav.databases', get hint() { return uiT('ui.m.dbmStyleQueryCatalog'); }, to: '/databases' },
   { kind: 'page', label: 'Messaging',   navKey: 'nav.messaging', hint: 'Kafka / RabbitMQ / SQS', to: '/messaging' },
-  { kind: 'page', label: 'External',    navKey: 'nav.external', hint: 'Third-party dependencies', to: '/external' },
-  { kind: 'page', label: 'Hosts',       navKey: 'nav.hosts', hint: 'Infrastructure inventory', to: '/hosts' },
+  { kind: 'page', label: 'External',    navKey: 'nav.external', get hint() { return uiT('ui.m.thirdPartyDependencies'); }, to: '/external' },
+  { kind: 'page', label: 'Hosts',       navKey: 'nav.hosts', get hint() { return uiT('ui.m.infrastructureInventory'); }, to: '/hosts' },
   // Signals
-  { kind: 'page', label: 'Traces',      navKey: 'nav.traces', hint: 'Search raw traces', to: '/traces' },
-  { kind: 'page', label: 'Metrics',     navKey: 'nav.metrics', hint: 'Time-series explorer', to: '/metrics' },
-  { kind: 'page', label: 'Logs',        navKey: 'nav.logs', hint: 'Elasticsearch logs', to: '/logs' },
-  { kind: 'page', label: 'Profiling',   navKey: 'nav.profiling', hint: 'Continuous profiling', to: '/profiling' },
-  { kind: 'page', label: 'Trace compare', navKey: 'page.traceCompare', hint: 'Diff two traces', to: '/trace/compare' },
+  { kind: 'page', label: 'Traces',      navKey: 'nav.traces', get hint() { return uiT('ui.m.searchRawTraces'); }, to: '/traces' },
+  { kind: 'page', label: 'Metrics',     navKey: 'nav.metrics', get hint() { return uiT('ui.m.timeSeriesExplorer'); }, to: '/metrics' },
+  { kind: 'page', label: 'Logs',        navKey: 'nav.logs', get hint() { return uiT('ui.m.elasticsearchLogs'); }, to: '/logs' },
+  { kind: 'page', label: 'Profiling',   navKey: 'nav.profiling', get hint() { return uiT('ui.m.continuousProfiling'); }, to: '/profiling' },
+  { kind: 'page', label: 'Trace compare', navKey: 'page.traceCompare', get hint() { return uiT('ui.m.diffTwoTraces'); }, to: '/trace/compare' },
   // Workspaces
-  { kind: 'page', label: 'Explore',     navKey: 'nav.explore', hint: 'Cross-signal ad-hoc query', to: '/explore' },
+  { kind: 'page', label: 'Explore',     navKey: 'nav.explore', get hint() { return uiT('ui.m.crossSignalAdHocQuery'); }, to: '/explore' },
   // v0.10.1335 — birleşik arama sayfası (GET /api/search).
-  { kind: 'page', label: 'Search',      navKey: 'nav.search', aliases: ['search', 'arama', 'find'], hint: 'Services, endpoints, problems, exceptions, traces, logs', to: '/search' },
-  { kind: 'page', label: 'Runbooks',    navKey: 'nav.runbooks', hint: 'Operational procedures', to: '/runbooks' },
-  { kind: 'page', label: 'Dashboards',  navKey: 'nav.dashboards', hint: 'Operator-curated', to: '/dashboards' },
+  { kind: 'page', label: 'Search',      navKey: 'nav.search', aliases: ['search', 'arama', 'find'], get hint() { return uiT('ui.m.servicesEndpointsProblemsExceptionsTrace'); }, to: '/search' },
+  { kind: 'page', label: 'Runbooks',    navKey: 'nav.runbooks', get hint() { return uiT('ui.m.operationalProcedures'); }, to: '/runbooks' },
+  { kind: 'page', label: 'Dashboards',  navKey: 'nav.dashboards', get hint() { return uiT('ui.m.operatorCurated'); }, to: '/dashboards' },
   // Alerting
-  { kind: 'page', label: 'Rules',       navKey: 'nav.alerts', aliases: ['alerts', 'alarmlar', 'alert rules'], hint: 'Alert rules + noisy report', to: '/alerts' },
-  { kind: 'page', label: 'SLOs',        navKey: 'nav.slos', hint: 'Service level objectives', to: '/slos' },
-  { kind: 'page', label: 'Monitors',    navKey: 'nav.monitors', hint: 'Synthetic probes', to: '/monitors' },
-  { kind: 'page', label: 'Events',      navKey: 'nav.events', aliases: ['events', 'olaylar'], hint: 'Deploy / config markers', to: '/events' },
+  { kind: 'page', label: 'Rules',       navKey: 'nav.alerts', aliases: ['alerts', 'alarmlar', 'alert rules'], get hint() { return uiT('ui.m.alertRulesNoisyReport'); }, to: '/alerts' },
+  { kind: 'page', label: 'SLOs',        navKey: 'nav.slos', get hint() { return uiT('ui.m.serviceLevelObjectives'); }, to: '/slos' },
+  { kind: 'page', label: 'Monitors',    navKey: 'nav.monitors', get hint() { return uiT('ui.m.syntheticProbes'); }, to: '/monitors' },
+  { kind: 'page', label: 'Events',      navKey: 'nav.events', aliases: ['events', 'olaylar'], get hint() { return uiT('ui.m.deployConfigMarkers'); }, to: '/events' },
   // v0.9.952 (UX denetimi F1 / Ö17) — üç CANLI rota katalogda YOKTU:
   // /deploys, /clusters, /watchers. Son ikisi sidebar'da GÖRÜNÜR ama
   // palette'te aranamıyordu; klavyeyle gezinen operatör için "yok"
   // demekle aynı şey. (Üçüncüsü /deploys idi — v0.10.209'da sayfa
   // emekli edildi, rota /rollouts'a yönlendirir; ⌘K girdisi de gitti.)
-  { kind: 'page', label: 'Clusters',    navKey: 'nav.clusters', hint: 'Kubernetes / OpenShift inventory', to: '/clusters' },
-  { kind: 'page', label: 'Watchers',    navKey: 'nav.watchers', hint: 'Log pattern watchers', to: '/watchers' },
+  { kind: 'page', label: 'Clusters',    navKey: 'nav.clusters', get hint() { return uiT('ui.m.kubernetesOpenshiftInventory'); }, to: '/clusters' },
+  { kind: 'page', label: 'Watchers',    navKey: 'nav.watchers', get hint() { return uiT('ui.m.logPatternWatchers'); }, to: '/watchers' },
   // System (v0.8.9 — /admin/* → /system/:tab)
-  { kind: 'page', label: 'System · Overview', adminOnly: true,      hint: 'Internal CH + cache stats', to: '/system/stats' },
-  { kind: 'page', label: 'System · ClickHouse', adminOnly: true,    hint: 'CH health + mutations', to: '/system/clickhouse' },
-  { kind: 'page', label: 'System · Elasticsearch', adminOnly: true, hint: 'ES backend health', to: '/system/elastic' },
-  { kind: 'page', label: 'System · Cluster', adminOnly: true,       hint: 'Cluster topology', to: '/system/cluster' },
-  { kind: 'page', label: 'System · Cardinality', adminOnly: true,   hint: 'Attribute cardinality watch', to: '/system/cardinality' },
-  { kind: 'page', label: 'System · Catalog', adminOnly: true,       hint: 'Owner / runbook / oncall metadata', to: '/system/catalog' },
-  { kind: 'page', label: 'System · Audit log', adminOnly: true,     hint: 'Operator action history', to: '/system/audit' },
-  { kind: 'page', label: 'System · SQL', adminOnly: true,           hint: 'Raw CH query console', to: '/system/sql' },
-  { kind: 'page', label: 'System · Query', adminOnly: true,         hint: 'Query console', to: '/system/query' },
-  { kind: 'page', label: 'System · Status page', adminOnly: true,   hint: 'Components + subscribers', to: '/system/status-page' },
-  { kind: 'page', label: 'AI observability', navKey: 'nav.ai', aliases: ['cosre', 'ai observability'], hint: 'CoSRE usage + cost', to: '/ai' },
+  { kind: 'page', label: 'System · Overview', adminOnly: true,      get hint() { return uiT('ui.m.internalChCacheStats'); }, to: '/system/stats' },
+  { kind: 'page', label: 'System · ClickHouse', adminOnly: true,    get hint() { return uiT('ui.m.chHealthMutations'); }, to: '/system/clickhouse' },
+  { kind: 'page', label: 'System · Elasticsearch', adminOnly: true, get hint() { return uiT('ui.m.esBackendHealth'); }, to: '/system/elastic' },
+  { kind: 'page', label: 'System · Cluster', adminOnly: true,       get hint() { return uiT('ui.m.clusterTopology'); }, to: '/system/cluster' },
+  { kind: 'page', label: 'System · Cardinality', adminOnly: true,   get hint() { return uiT('ui.m.attributeCardinalityWatch'); }, to: '/system/cardinality' },
+  { kind: 'page', label: 'System · Catalog', adminOnly: true,       get hint() { return uiT('ui.m.ownerRunbookOncallMetadata'); }, to: '/system/catalog' },
+  { kind: 'page', label: 'System · Audit log', adminOnly: true,     get hint() { return uiT('ui.m.operatorActionHistory'); }, to: '/system/audit' },
+  { kind: 'page', label: 'System · SQL', adminOnly: true,           get hint() { return uiT('ui.m.rawChQueryConsole'); }, to: '/system/sql' },
+  { kind: 'page', label: 'System · Query', adminOnly: true,         get hint() { return uiT('ui.m.queryConsole'); }, to: '/system/query' },
+  { kind: 'page', label: 'System · Status page', adminOnly: true,   get hint() { return uiT('ui.m.componentsSubscribers'); }, to: '/system/status-page' },
+  { kind: 'page', label: 'AI observability', navKey: 'nav.ai', aliases: ['cosre', 'ai observability'], get hint() { return uiT('ui.m.cosreUsageCost'); }, to: '/ai' },
   // Meta
-  { kind: 'page', label: 'Settings',    adminOnly: true, hint: 'AI / SMTP / retention / theme', to: '/settings' },
-  { kind: 'page', label: 'Users',       adminOnly: true, hint: 'Role + team management', to: '/users' },
-  { kind: 'page', label: 'Public status',  hint: 'Public incident page', to: '/public-status' },
+  { kind: 'page', label: 'Settings',    adminOnly: true, get hint() { return uiT('ui.m.aiSmtpRetentionTheme'); }, to: '/settings' },
+  { kind: 'page', label: 'Users',       adminOnly: true, get hint() { return uiT('ui.m.roleTeamManagement'); }, to: '/users' },
+  { kind: 'page', label: 'Public status',  get hint() { return uiT('ui.m.publicIncidentPage'); }, to: '/public-status' },
 ];
 
 /** Rol süzgeçli + yerelleştirilmiş katalog (admin → + Settings sekmeleri). */

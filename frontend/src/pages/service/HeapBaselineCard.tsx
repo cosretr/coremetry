@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { fmtClock, fmtPct } from '@/lib/utils'; // v0.10.891 — tek saat biçimleyici (24 sa kilidi)
+import { fmtClock, fmtPct, fmtFixed } from '@/lib/utils'; // v0.10.891 — tek saat biçimleyici (24 sa kilidi)
 import { useServiceDeploys } from '@/lib/queries';
 import { Empty } from '@/components/Spinner';
 import { decimal } from '@/lib/format/number';
@@ -104,7 +104,7 @@ function VerdictBadge({ data }: { data: HeapBaselineResponse }) {
   if (!(data.mode !== 'off' && data.verdict?.wouldOpen)) return null;
   return (
     <span className="badge b-warn" title={tf('ui.g.detectorModePodZVs', lang, {
-      s: data.verdict.source, m: data.verdict.mode, pod: data.verdict.pod ?? '', z: data.verdict.z.toFixed(1),
+      s: data.verdict.source, m: data.verdict.mode, pod: data.verdict.pod ?? '', z: fmtFixed(data.verdict.z, 1),
       cur: heapPct(data.verdict.current), med: heapPct(data.verdict.median), at: fmtClock(data.verdict.at * 1000), p: data.verdict.wouldP1 ? 'P1' : 'P2',
     })}>
       ◐ {t('ui.f.shadowWould', lang)} · {data.verdict.pod}{data.verdict.wouldP1 ? ' · P1' : ''}

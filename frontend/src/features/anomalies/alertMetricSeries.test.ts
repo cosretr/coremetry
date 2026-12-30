@@ -91,7 +91,7 @@ describe('birim / eşik / pencere etiketi', () => {
 
   // v0.10.1077 — side: "<" / "<=" kuralında ihlal bandı çizginin ALTINDA.
   it.each([
-    [{ threshold: 3000, comparator: '>', severity: 'warning', metric: 'http_p99_ms' }, '> 3000 ms', 'var(--warn)', 'above'],
+    [{ threshold: 3000, comparator: '>', severity: 'warning', metric: 'http_p99_ms' }, '> 3,000 ms', 'var(--warn)', 'above'],
     [{ threshold: 0.01, comparator: '<', severity: 'critical', metric: 'request_rate' }, '< 0.01/s', 'var(--err)', 'below'],
     [{ threshold: 5, comparator: undefined, severity: 'warning', metric: 'error_rate' }, '> 5%', 'var(--warn)', 'above'],
     [{ threshold: 100, comparator: '>=', severity: 'info', metric: 'error_count' }, '>= 100', 'var(--warn)', 'above'],
@@ -174,7 +174,7 @@ describe('alertChartThresholds', () => {
   it('diğer kurallar: bugünkü çizgi', () => {
     const t = alertChartThresholds({ ruleId: 'builtin-http-p99-5s', ruleName: 'HTTP p99', threshold: 3000, comparator: '>', severity: 'warning', metric: 'http_p99_ms' }, undefined);
     expect(t[0].value).toBe(3000);
-    expect(t[0].label).toBe('> 3000 ms');
+    expect(t[0].label).toBe('> 3,000 ms');
   });
   it('çöküş kural adı Go ikiziyle aynı', () => {
     const go = readFileSync(resolve(__dirname, '../../../../internal/evaluator/service_slowdown.go'), 'utf8');

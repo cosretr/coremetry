@@ -25,6 +25,8 @@ vi.mock('@/lib/api', () => ({
 
 import { CosreLoopFirstControl, LOOP_FIRST_HINT, LOOP_FIRST_TEAMS_HINT, parseLoopFirstTeams } from './CosreLoopFirstControl';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 beforeAll(() => {
   (globalThis as unknown as Record<string, unknown>).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };

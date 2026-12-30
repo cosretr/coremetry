@@ -21,6 +21,7 @@
 // hatası DEĞİL, operatörün sorusuna verilmiş başarılı bir cevaptır — kırmızı
 // rozet + gerekçe metni olarak çizilir, "istek başarısız" olarak değil.
 import { useEffect, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query'; // v0.10.897 — öğrenilmiş harita
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
@@ -723,7 +724,7 @@ export function OracleTab() {
           </Button>
           {statusErr && <span className={ERR}>{statusErr}</span>}
           <Button type="submit" size="sm" loading={busy} disabled={blocked}>
-            Kaydet
+            {uiT('ui.m.save')}
           </Button>
           {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
         </div>

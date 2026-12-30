@@ -4,9 +4,10 @@
 // /deployments satırları, /namespaces satırı ve /namespaces/detail özeti
 // (S8). Model yok, ek sorgu yok; alan yoksa parça düşer.
 import type { ClusterDeploymentRow, ClusterNamespaceSummary, ClusterPodRow } from '@/lib/types';
+import { localize } from '@/lib/format/number';
 import { fmtBytes, fmtNum } from '@/lib/utils';
 import { fmtCores, safePct } from './thresholds';
-import { t, tf, fmtPctLang, type Lang } from '@/lib/i18n';
+import { t, tf, fmtPctLang, type Lang, uiT } from '@/lib/i18n';
 
 export type Tone = 'err' | 'warn' | null;
 
@@ -84,12 +85,12 @@ export function workloadLimits(dep: Pick<ClusterDeploymentRow, 'podNames'>, pods
   return { cpuReq, memLim };
 }
 
-const coreCount = (v: number) => (v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
+const coreCount = (v: number, lang: Lang) => localize(v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10), lang);
 
 /** "4.2 / 9.5 çekirdek"; istek yoksa "4.2 çekirdek". */
 export function workloadCpuText(used: number, req: number, lang: Lang = 'tr'): string {
   const unit = t('clusters.cores', lang);
-  return req > 0 ? `${coreCount(used)} / ${coreCount(req)} ${unit}` : `${coreCount(used)} ${unit}`;
+  return req > 0 ? `${coreCount(used, lang)} / ${coreCount(req, lang)} ${unit}` : `${coreCount(used, lang)} ${unit}`;
 }
 
 /** "31 / 38 GiB · %82"; limit yoksa yalnız kullanılan. */
@@ -127,7 +128,7 @@ export function namespaceBoxes(pods: readonly ClusterPodRow[], summary: ClusterN
     const pending = pods.filter(p => p.phase === 'Pending').length;
     const failed = pods.filter(p => p.phase === 'Failed').length;
     out.push({
-      label: 'Pods', value: tf('clusters.ns.podsRunning', lang, { atLeast, running: fmtNum(running), total: fmtNum(pods.length) }),
+      label: t('clusters.ns.podsH', lang), value: tf('clusters.ns.podsRunning', lang, { atLeast, running: fmtNum(running), total: fmtNum(pods.length) }),
       sub: [pending ? tf('clusters.pods.pending', lang, { n: fmtNum(pending) }) : '', failed ? tf('clusters.pods.failed', lang, { n: fmtNum(failed) }) : ''].filter(Boolean).join(' · '),
       tone: failed > 0 ? 'err' : pending > 0 ? 'warn' : null, pct: null,
     });
@@ -145,7 +146,7 @@ export function namespaceBoxes(pods: readonly ClusterPodRow[], summary: ClusterN
     const pct = safePct(used.mem, s.memLimitBytes);
     const over = !!s.memRequestBytes && used.mem > s.memRequestBytes;
     out.push({
-      label: 'Memory', value: fmtBytes(used.mem),
+      label: uiT('ui.m.memory'), value: fmtBytes(used.mem),
       sub: [s.memRequestBytes ? tf('clusters.ns.request', lang, { v: fmtBytes(s.memRequestBytes) }) + (over ? t('clusters.ns.over', lang) : '') : '', s.memLimitBytes ? `limit ${fmtBytes(s.memLimitBytes)}` : ''].filter(Boolean).join(' · '),
       tone: pct != null && pct > 85 ? 'err' : over ? 'warn' : null, pct,
     });

@@ -15,7 +15,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // v0.10.2283 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).trLang(await orig()));
 import { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -142,7 +142,7 @@ describe('Problems satırı — Exceptions biçimi (v0.10.1084)', () => {
     expect(head.classList.contains('triage-title--code')).toBe(false);
     expect(head.querySelector('.dt-trunc')?.textContent).toBe(SENT);
     expect(head.textContent).toBe(SENT); // S5 — rozetler başlığı daraltmaz
-    expect(titleCell.querySelector('.std-ctx')?.textContent).toContain('open'); // durum çipi alt satırda
+    expect(titleCell.querySelector('.std-ctx')?.textContent).toContain('Açık'); // durum çipi alt satırda
     expect(titleCell.querySelector('.triage-sub')?.textContent).toBe('Incident · db:couchbase@orders — DB health · couchbase');
     // v0.10.2121 — özne Servis kolonunda; katlanmış problem sayısı başlığın alt satırında.
     expect(cells[3].textContent).toContain('orders');

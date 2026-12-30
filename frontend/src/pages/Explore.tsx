@@ -14,7 +14,7 @@ import { CorrelationContextDrawer } from '@/components/CorrelationContextDrawer'
 import type { PivotAnchor } from '@/lib/types';
 import { api } from '@/lib/api';
 import { heatmapBucketCount } from '@/lib/chartStep';
-import { timeRangeToNs, fmtNum, fmtClock } from '@/lib/utils';
+import { timeRangeToNs, fmtNum, fmtClock, fmtFixed, fmtMs } from '@/lib/utils';
 import { raceGuard } from '@/lib/raceGuard';
 import { encodeRange, encodeFilters, decodeFilters, buildQuery, rebuildPreserving } from '@/lib/urlState';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
@@ -86,6 +86,7 @@ import { tf, useLang, useT } from '@/lib/i18n';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtSmart } from '@/lib/chartFmt';
 import { serverText } from '@/lib/serverText';
+import { fmtInt } from '@/lib/format/number';
 
 // Explore (explore-v2 Phase 2) — the metric result mode is now the
 // multi-query builder: up to four queries A–D (span signals or catalogue
@@ -1438,7 +1439,7 @@ name ~ checkout`}
                 <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 8 }}>
                   {tn(isMetricHeat ? 'exploreP.heat.histDensity' : 'exploreP.heat.latDensity')}{tn('exploreP.heat.timeBuckets').replace('{n}', String(heatmap.times.length))}
                   {' '}{heatmap.durationBins.length} {tn(isMetricHeat ? 'exploreP.heat.bucketBins' : 'exploreP.heat.latBins')}
-                  {tn('exploreP.heat.peak')} {heatmap.maxCount.toLocaleString()} {noun}
+                  {tn('exploreP.heat.peak')} {fmtInt(heatmap.maxCount)} {noun}
                 </div>
                 <LatencyHeatmap data={heatmap}
                   onCellClick={isMetricHeat ? undefined : (cell) => setCellExemplar({
@@ -1516,7 +1517,7 @@ name ~ checkout`}
                       }}>
                         <span>
                           {tn('exploreP.sel.head').replace('{n}', fmtNum(boxSel.count))} {tFmt(boxSel.timeFromNs)}–{tFmt(boxSel.timeToNs)}
-                          {' '}· {boxSel.lowDurMs >= 1 ? Math.round(boxSel.lowDurMs) : boxSel.lowDurMs.toFixed(1)}–{Math.round(boxSel.highDurMs)} ms
+                          {' '}· {fmtMs(boxSel.lowDurMs)}–{fmtMs(boxSel.highDurMs)}
                         </span>
                         <Button variant="ghost" size="sm" onClick={() => setBoxSel(null)}
                           title={tn('exploreP.sel.close')}>✕</Button>

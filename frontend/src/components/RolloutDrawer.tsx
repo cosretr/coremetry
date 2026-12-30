@@ -18,7 +18,7 @@ import { RecurringMarker } from '@/features/anomalies/RecurringMarker'; // v0.10
 import { Spinner, Empty } from '@/components/Spinner';
 import { serviceHref } from '@/lib/serviceHref';
 import { SvcBadge } from '@/components/traces/shared'; // v0.10.1328 — Traces Service kolonuyla aynı hap
-import { fmtDateTime, fmtNum, fmtDurShort, fmtMs } from '@/lib/utils';
+import { fmtDateTime, fmtNum, fmtDurShort, fmtMs, fmtFixed } from '@/lib/utils';
 import { percent } from '@/lib/format/percent';
 import { useRolloutDetail, useEntityClusters } from '@/lib/queries';
 import { CopyButton } from '@/components/CopyButton';
@@ -27,12 +27,12 @@ import { statusTone, statusLabel, statusTitle, shortRevision, imageDiff, rollout
 import type { RolloutIdParam } from '@/lib/rolloutRow';
 import type { ServiceReportSection } from '@/lib/types';
 import { useMemo } from 'react';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2304 — çekmece metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2304 — çekmece metinleri arayüz dilinde (TR aynı)
 import { MsgText, OrigLang } from '@/features/anomalies/OrigLang';
 import { serverText } from '@/lib/serverText';
 
 function pct(n: number, lang: Lang = 'tr') { return percent(n, lang, { from: 'pct', digits: 1 }); }
-function rps(n: number) { return `${n.toFixed(2)}/s`; }
+function rps(n: number) { return `${fmtFixed(n, 2)}/s`; }
 const CAP = 20;
 
 // v0.10.943 — initialSort yok: satırlar sunucunun sırasında. Önce/sonra
@@ -92,7 +92,7 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
               {/* v0.10.1445 — git kaynağı (Argo CD senkron webhook'u): forward / unknown dahil hepsi burada; tabloda yalnız sapma. */}
               {r.origin && <KeyValueRow k={t('rod.kv.source', lang)} v={<><Badge tone={r.origin.kind === 'rollback' ? 'danger' : r.origin.kind === 'redeploy_older' ? 'warning' : 'neutral'}>{originLabel(r.origin.kind)}</Badge> <span className="field-hint">{originTitle(r.origin, lang)}{originAppLine(r.origin, lang) ? ` · ${originAppLine(r.origin, lang)}` : ''}</span></>} />}
               <KeyValueRow k={t('rod.kv.status', lang)} v={<><Badge tone={statusTone(r.status)}>{statusLabel(r.status)}</Badge> <span className="field-hint">{statusTitle(r.status, v2, lang)}{r.stuckReason ? tf('rod.stuck', lang, { r: r.stuckReason }) : ''}</span></>} />
-              <KeyValueRow k={t('rod.kv.cluster', lang)} mono title={`cluster id ${r.clusterId}`} v={rolloutPlaceLabel(r, clusterName)} />
+              <KeyValueRow k={t('rod.kv.cluster', lang)} mono title={uiT('ui.m.clusterId', { a: r.clusterId })} v={rolloutPlaceLabel(r, clusterName)} />
               <KeyValueRow k={t('rod.kv.revision', lang)} mono v={<>{r.prevRevision || '—'} → <b>{r.revision || '—'}</b> {r.revision && <CopyButton value={r.revision} title={t('rod.copyRev', lang)} />}</>} />
               {v2 && <KeyValueRow k={t('rod.kv.gen', lang)} mono v={<>{r.generation}{r.observedGeneration ? <span className="field-hint">{tf('rod.observed', lang, { n: r.observedGeneration })}</span> : null}</>} />}
               {replicas && <KeyValueRow k={t('rod.kv.replicas', lang)} mono title={t('rod.replicasTitle', lang)} v={replicas} />}

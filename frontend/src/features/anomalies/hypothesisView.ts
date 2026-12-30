@@ -3,6 +3,7 @@ import { t, type Lang } from '@/lib/i18n'; // v0.10.2288 — etiketler lang alı
 import type {
   ChatQueryEvidence, SREHypothesis, SREHypothesisBand, SREHypothesisCheck, SREInvestigation, SRETimelineKind,
 } from '@/lib/types';
+import { fmtFixed } from '@/lib/utils';
 
 // hypothesisView — v0.10.1288 (AI SRE Faz 2). ProblemInvestigationCards'ın
 // saf yardımcıları (bileşen dosyası yalnız bileşen dışa aktarsın —
@@ -41,7 +42,7 @@ export function outcomeView(o: SREHypothesisCheck['outcome'], lang: Lang = 'tr')
 
 /** Skor iki ondalık (Go aynı yuvarlamayı yapar). */
 export function fmtScore(s: number): string {
-  return Number.isFinite(s) ? s.toFixed(2) : '—';
+  return Number.isFinite(s) ? fmtFixed(s, 2) : '—';
 }
 
 /** Gösterilecek kartlar: skor sırası korunur (sunucu sıralı), ilk 3. */

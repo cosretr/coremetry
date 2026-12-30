@@ -13,6 +13,7 @@
 // an action, append to ACTIONS.
 
 import { api } from './api';
+import { uiT } from '@/lib/i18n';
 
 // SuggestItem — one row returned by a suggest() lookup. The
 // palette renders `label` (with optional `hint`); the action's
@@ -116,8 +117,8 @@ export function savedViewPage(pathname: string): string | null {
 export const ACTIONS: Action[] = [
   {
     id: 'ack-problem',
-    label: 'Acknowledge problem',
-    hint: 'Mark an open problem as acknowledged',
+    get label() { return uiT('ui.m.acknowledgeProblem'); },
+    get hint() { return uiT('ui.m.markAnOpenProblemAsAcknowledged'); },
     keywords: ['ack', 'acknowledge'],
     allowedRoles: ['admin', 'editor'],
     params: [{
@@ -129,7 +130,7 @@ export const ACTIONS: Action[] = [
     }],
     run: async (params) => {
       const id = txt(params.problemId).trim();
-      if (!id) throw new Error('Problem ID required');
+      if (!id) throw new Error(uiT('ui.m.problemIdRequired'));
       const res = await api.acknowledgeProblems([id]);
       const n = res.acknowledged;
       return `Acknowledged ${id} (${n} problem${n === 1 ? '' : 's'})`;
@@ -137,60 +138,60 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'disable-rule',
-    label: 'Disable alert rule',
-    hint: 'Stop an alert rule from firing without deleting it',
+    get label() { return uiT('ui.m.disableAlertRule'); },
+    get hint() { return uiT('ui.m.stopAnAlertRuleFromFiring'); },
     keywords: ['disable', 'mute rule', 'pause rule'],
     allowedRoles: ['admin', 'editor'],
     params: [{
       name: 'ruleId',
-      label: 'Rule ID',
+      get label() { return uiT('ui.m.ruleId'); },
       kind: 'text',
       required: true,
       placeholder: 'rule-uuid',
     }],
     run: async (params) => {
       const id = txt(params.ruleId).trim();
-      if (!id) throw new Error('Rule ID required');
+      if (!id) throw new Error(uiT('ui.m.ruleIdRequired'));
       await api.disableAlertRule(id);
       return `Disabled rule ${id}`;
     },
   },
   {
     id: 'enable-rule',
-    label: 'Enable alert rule',
-    hint: 'Re-enable a previously disabled rule',
+    get label() { return uiT('ui.m.enableAlertRule'); },
+    get hint() { return uiT('ui.m.reEnableAPreviouslyDisabledRule'); },
     keywords: ['enable', 'unmute rule', 'resume rule'],
     allowedRoles: ['admin', 'editor'],
     params: [{
       name: 'ruleId',
-      label: 'Rule ID',
+      get label() { return uiT('ui.m.ruleId'); },
       kind: 'text',
       required: true,
       placeholder: 'rule-uuid',
     }],
     run: async (params) => {
       const id = txt(params.ruleId).trim();
-      if (!id) throw new Error('Rule ID required');
+      if (!id) throw new Error(uiT('ui.m.ruleIdRequired'));
       await api.enableAlertRule(id);
       return `Enabled rule ${id}`;
     },
   },
   {
     id: 'save-view',
-    label: 'Save current view',
-    hint: 'Stash the current filter combo as a named saved view',
+    get label() { return uiT('ui.m.saveCurrentView'); },
+    get hint() { return uiT('ui.m.stashTheCurrentFilterComboAs'); },
     keywords: ['save', 'pin', 'bookmark'],
     allowedRoles: ['admin', 'editor', 'viewer'],
     params: [{
       name: 'name',
-      label: 'View name',
+      get label() { return uiT('ui.m.viewName'); },
       kind: 'text',
       required: true,
-      placeholder: 'e.g. Payments errors',
+      get placeholder() { return uiT('ui.m.eGPaymentsErrors'); },
     }],
     run: async (params) => {
       const trimmed = txt(params.name).trim();
-      if (!trimmed) throw new Error('Name required');
+      if (!trimmed) throw new Error(uiT('ui.m.nameRequired'));
       // Derive page + queryString from the current URL so the
       // operator gets "save THIS slice" without needing extra
       // params. saved_views table is per-(page,owner).
@@ -202,7 +203,7 @@ export const ACTIONS: Action[] = [
       // — "kaydedildi" diyor, kayıt hiçbir yerde görünmüyordu.
       const page = savedViewPage(window.location.pathname);
       if (!page) {
-        throw new Error('This page has no saved-views bar — the view would be invisible. Open one of: Services, Traces, Logs, Explore, Inbox, Endpoints, Databases, Slow queries, Messaging, Problems, Anomalies.');
+        throw new Error(uiT('ui.m.thisPageHasNoSavedViews'));
       }
       const queryString = window.location.search.replace(/^\?/, '');
       await api.createSavedView({ name: trimmed, page, queryString });
@@ -211,20 +212,20 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'mark-event',
-    label: 'Mark event',
-    hint: 'Drop a vertical marker on every time-series chart (deploy, config change, incident, …)',
+    get label() { return uiT('ui.m.markEvent'); },
+    get hint() { return uiT('ui.m.dropAVerticalMarkerOnEvery'); },
     keywords: ['mark', 'event', 'deploy', 'annotate'],
     allowedRoles: ['admin', 'editor'],
     params: [{
       name: 'label',
-      label: 'Label',
+      get label() { return uiT('ui.m.label'); },
       kind: 'text',
       required: true,
-      placeholder: 'e.g. payments v1.2.3 deployed',
+      get placeholder() { return uiT('ui.m.eGPaymentsV123'); },
     }],
     run: async (params) => {
       const label = txt(params.label).trim();
-      if (!label) throw new Error('Label required');
+      if (!label) throw new Error(uiT('ui.m.labelRequired'));
       // v0.5.476 — single-param flow for now; service / kind /
       // link can be expressed by typing them into label as
       // human-readable text. A richer multi-param flow can come
@@ -235,17 +236,17 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'silence-anomaly',
-    label: 'Silence anomaly',
-    hint: 'Mute a (kind, pattern, service) anomaly tuple for a duration',
+    get label() { return uiT('ui.m.silenceAnomaly'); },
+    get hint() { return uiT('ui.m.muteAKindPatternServiceAnomaly'); },
     keywords: ['silence', 'mute anomaly', 'snooze anomaly'],
     allowedRoles: ['admin', 'editor'],
     params: [
       {
         name: 'anomaly',
-        label: 'Anomaly',
+        get label() { return uiT('ui.m.anomaly'); },
         kind: 'id-suggest',
         required: true,
-        placeholder: 'Type a service or pattern…',
+        get placeholder() { return uiT('ui.m.typeAServiceOrPattern'); },
         suggest: async (q: string) => {
           const rows = await api.activeAnomalies(q);
           // Each row carries the silence-create body's required
@@ -254,7 +255,7 @@ export const ACTIONS: Action[] = [
           return (rows ?? []).map(r => ({
             id: r.id,
             label: r.label,
-            hint: r.status === 'active' ? '● active' : '○ cleared',
+            hint: r.status === 'active' ? uiT('ui.m.active3') : uiT('ui.m.cleared3'),
             payload: {
               kind: r.kind,
               pattern: r.pattern,
@@ -265,7 +266,7 @@ export const ACTIONS: Action[] = [
       },
       {
         name: 'duration',
-        label: 'Duration',
+        get label() { return uiT('ui.m.duration'); },
         kind: 'duration',
         required: true,
       },
@@ -273,8 +274,8 @@ export const ACTIONS: Action[] = [
     run: async (params) => {
       const picked = params.anomaly as SuggestItem | undefined;
       const seconds = typeof params.duration === 'number' ? params.duration : 0;
-      if (!picked) throw new Error('Anomaly required');
-      if (seconds <= 0) throw new Error('Duration required');
+      if (!picked) throw new Error(uiT('ui.m.anomalyRequired'));
+      if (seconds <= 0) throw new Error(uiT('ui.m.durationRequired'));
       const p = picked.payload ?? {};
       await api.createAnomalySilence({
         fingerprint: picked.id,

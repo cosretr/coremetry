@@ -8,10 +8,7 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { DBQueryStat, EndpointRow } from '@/lib/types';
 
-vi.mock('@/lib/i18n', async orig => {
-  const o = await orig<typeof import('@/lib/i18n')>();
-  return { ...o, useLang: () => 'tr' as const, useT: () => (k: string) => o.t(k, 'tr') };
-});
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig()));
 const m = vi.hoisted(() => ({ db: vi.fn(), rows: [] as unknown[] }));
 vi.mock('@/lib/api', async orig => {
   const o = await orig<typeof import('@/lib/api')>();
@@ -89,7 +86,7 @@ describe('sorgu kartı sırası (H10)', () => {
     expect(first(el)).toBe('SELECT busy');
     expect([...el.querySelectorAll('tbody tr:first-child td')].slice(1).map(td => td.textContent)).toEqual(['209,0 bin', '148 ms', '2 ms', '8,59 sa']);
     expect(el.querySelector('tbody tr:first-child td:last-child')!.getAttribute('title')).toBe('Listelenen sorguların toplam süresinin %100 kadarı');
-    expect([...el.querySelectorAll('thead th')].map(th => th.textContent?.replace(/[^\p{L}\d. ]/gu, '').trim())).toEqual(['Statement', 'Calls', 'Ort. süre', 'P99', 'Toplam süre']);
+    expect([...el.querySelectorAll('thead th')].map(th => th.textContent?.replace(/[^\p{L}\d. ]/gu, '').trim())).toEqual(['SQL ifadesi', 'Çağrı', 'Ort. süre', 'P99', 'Toplam süre']);
   });
   it('tarayıcıda kayıtlı eski "time" sırası yeni varsayılanı ezmez', async () => {
     localStorage.setItem(dtSortKey('svc-ov-db'), JSON.stringify({ id: 'time', dir: 'desc' }));

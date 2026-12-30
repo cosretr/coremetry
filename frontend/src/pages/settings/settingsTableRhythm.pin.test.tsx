@@ -39,6 +39,8 @@ vi.mock('@/lib/api', () => ({
 import { LDAPUserPicker } from './LdapUserPicker';
 import { ZoomChannelPicker } from './ZoomChannelPicker';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // ── Kaynak çivileri ────────────────────────────────────────────────────────
@@ -62,7 +64,7 @@ describe('ayar tabloları taban ritminde (v0.10.977)', () => {
     // (eylem sütunu col-actions, genişlik utility, satır içi stil yok).
     expect(withStyle(src, 'TableCell').map(t => t.line)).toEqual([]);
     expect(withStyle(src, 'TableHead').map(t => t.line)).toEqual([]);
-    expect(src).toContain('<TableHead className="col-actions w-8" aria-label="Eylemler" />');
+    expect(src).toContain('<TableHead className="col-actions w-8" aria-label={uiT(\'ui.m.actions\')} />');
     expect(src).toContain('<TableCell className="col-actions">');
   });
 

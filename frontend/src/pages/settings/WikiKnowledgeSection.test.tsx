@@ -39,6 +39,8 @@ vi.mock('@/lib/api', () => ({
 import { WikiKnowledgeSection } from './WikiKnowledgeSection';
 import { parseList, wikiBody, wikiStatusSummary, syncPending, searchLabel, effectiveMode, pagesEmptyText, liveOutcomeText, skippedSummary, contextCharsError, wikiReadingFields } from './wikiKnowledge';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement | null = null;

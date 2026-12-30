@@ -4,6 +4,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Field } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
 import { Stack } from '@/components/ui/Stack';
+import { uiT } from '@/lib/i18n';
 
 // Refactored to lean on the new ui/ primitives — Modal handles
 // focus-trap + ESC + backdrop, Field carries label/hint/error
@@ -19,7 +20,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (next !== confirmPw) { setError('Passwords do not match'); return; }
+    if (next !== confirmPw) { setError(uiT('ui.m.passwordsDoNotMatch')); return; }
     setBusy(true); setError(null);
     try {
       await api.changeOwnPassword(current, next);
@@ -39,9 +40,9 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
 
   if (done) {
     return (
-      <Modal open={true} onClose={onClose} title="Change password" size="sm">
+      <Modal open={true} onClose={onClose} title={uiT('ui.m.changePassword')} size="sm">
         <div style={{ color: 'var(--ok)', fontSize: 13 }}>
-          ✓ Password updated.
+          {uiT('ui.m.passwordUpdated')}
         </div>
       </Modal>
     );
@@ -51,28 +52,28 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     <Modal
       open={true}
       onClose={onClose}
-      title="Change password"
+      title={uiT('ui.m.changePassword')}
       size="sm"
       initialFocus="input[type=password]"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="change-pw-form" loading={busy}>Update</Button>
+          <Button variant="secondary" onClick={onClose}>{uiT('ui.m.cancel')}</Button>
+          <Button variant="primary" type="submit" form="change-pw-form" loading={busy}>{uiT('ui.m.update')}</Button>
         </>
       }>
       <form id="change-pw-form" onSubmit={submit}>
         <Stack gap={3}>
           <Field
-            label="Current password"
+            label={uiT('ui.m.currentPassword')}
             type="password" required value={current}
             onChange={e => setCurrent(e.target.value)} />
           <Field
-            label="New password"
-            hint="At least 6 characters."
+            label={uiT('ui.m.newPassword')}
+            hint={uiT('ui.m.atLeast6Characters')}
             type="password" required minLength={6} value={next}
             onChange={e => setNext(e.target.value)} />
           <Field
-            label="Confirm new password"
+            label={uiT('ui.m.confirmNewPassword')}
             type="password" required minLength={6} value={confirmPw}
             onChange={e => setConfirmPw(e.target.value)} />
           {error && (

@@ -21,7 +21,7 @@ import { rcaPctText, rcaEngineTone, rcaSatisfactionText, rcaBucketLabel, rcaBuck
 import type { RCAVerdictQuality, AIBudgetStatus, NegativeFeedbackCall, RouterGap, RouterGapsView } from '@/lib/types';
 import { budgetVerdict, budgetCls } from './ai/aiBudgetView';
 import { gapWho, gapChainTitle, gapKindLabel, gapKindOptions, filterGapsByKind, type GapKindFilter } from './ai/routerGapsView'; // v0.10.2448 — kim sordu, tur başına satır; v0.10.2465 netleştirme türü + süzgeç
-import { timeRangeToNs, tsLong, fmtNum } from '@/lib/utils';
+import { timeRangeToNs, tsLong, fmtNum, fmtPct } from '@/lib/utils';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import {
   type AIRateTable, mergeRates, costForCall, fmtCost,
@@ -330,7 +330,7 @@ function AdminAIObservabilityPage() {
                     // exchanges. thumbsUpRate is omitempty server-side,
                     // so an absent rate with feedback present means 0%.
                     e: r.feedbackCount
-                      ? `${Math.round((r.thumbsUpRate ?? 0) * 100)}% (${r.feedbackCount})`
+                      ? `${fmtPct((r.thumbsUpRate ?? 0) * 100, 0)} (${r.feedbackCount})`
                       : '—',
                   }))}
                   cols={[tn('aiObs.bd.surface'), tn('aiObs.bd.calls'), tn('aiObs.bd.errRate'), tn('aiObs.bd.avgMs'), tn('aiObs.bd.satisfaction')]}

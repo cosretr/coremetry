@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, TextareaField, CheckboxField } from '@/components/coremetry/Field';
@@ -227,7 +228,7 @@ export function WikiKnowledgeSection({ canEdit = true }: { canEdit?: boolean }) 
             </Button>}
           confirm={
             <Button size="sm" loading={busy} onClick={() => { void save(); }}>
-              Kaydet
+              {uiT('ui.m.save')}
             </Button>} />
       )}
       {savedMode === 'live' && !!status?.indexedPages && (

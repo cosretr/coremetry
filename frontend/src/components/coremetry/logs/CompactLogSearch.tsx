@@ -46,7 +46,7 @@ import { LogsExplainControl } from './LogsExplainControl'; // 2026-12-19 (S16) â
 import { LogExceptionSection } from './StackBlock';
 import { TraceChip } from './TraceChip';
 import { traceHref } from '@/lib/traceHref';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 
 const PAGE = 200;
 const NO_LOGS: LogRow[] = [];
@@ -257,7 +257,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
   return (
     <div className="cls" data-testid="compact-log-search">
       <div className="cls-bar">
-        <span className="cls-svc" title={t('logs.x.svcFixed', uiLang)}>service: <b>{service}</b></span>
+        <span className="cls-svc" title={t('logs.x.svcFixed', uiLang)}>{uiT('ui.m.service4')} <b>{service}</b></span>
         <LogQueryInput className="cls-q" value={draft} onChange={setDraft} onSubmit={() => applySearch(draft)}
           since={rangeToSince(range).since} fields={fieldsQ.data?.fields} fieldsTotal={fieldsQ.data?.total}
           history={historyTexts} lang={lucene ? 'lucene' : (q.data?.queryLang ?? 'kql')} forcedLucene={lucene}
@@ -288,7 +288,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
           onExists={addExists} />
         <div className="card cls-main">
           <div className="cls-main-h">
-            <h3>Logs</h3>
+            <h3>{uiT('ui.m.logs')}</h3>
             <span className="cls-sub">
               {tf('logs.x.rowsN', uiLang, { n: rows.length.toLocaleString('tr-TR') })}{lvl !== 'all' ? ` Â· ${lvl}` : ''}
               {total > logs.length && tf('logs.x.inWindow', uiLang, { total: `${total.toLocaleString('tr-TR')}${q.data?.totalIsLowerBound ? '+' : ''}`, shown: logs.length })}

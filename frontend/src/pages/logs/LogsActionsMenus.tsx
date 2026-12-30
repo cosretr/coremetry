@@ -27,7 +27,8 @@ import { copyToClipboard } from '@/lib/clipboard';
 import { absoluteShareHref } from '@/lib/shareUrl';
 import { logsShareHref, type LogsShareView } from '@/lib/logsShareView'; // v0.10.1899 (5.2)
 import { toast } from '@/lib/toast';
-import { t as tl, tf, useLang, useT } from '@/lib/i18n';
+import { t as tl, tf, useLang, useT, uiT } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number';
 
 // Share affordance — copies a link to the CURRENT filtered logs view
 // (filters live in the URL; recipients sign in to Coremetry). v0.8.102:
@@ -216,7 +217,7 @@ export function LogsExportMenu(p: LogsExportMenuProps) {
   const tr = useT();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const n = p.exportCount.toLocaleString();
+  const n = fmtInt(p.exportCount);
   // v0.9.302 — export what is ALREADY loaded: zero backend calls, the file
   // matches the screen (local narrow filter included). A synchronous
   // unbounded export is deliberately not offered.
@@ -234,12 +235,12 @@ export function LogsExportMenu(p: LogsExportMenuProps) {
       <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} kind="menu"
         ariaLabel={tr('logs.dv.export')} width={260}>
         <MenuItem disabled={p.exportCount === 0} title={exportTitle} onClick={pick('csv')}>
-          Export CSV ({n})
+          {uiT('ui.m.exportCsv')}{n})
         </MenuItem>
         <MenuItem disabled={p.exportCount === 0}
-          title={p.exportCount > 0 ? 'One JSON object per line — unambiguous for bodies containing commas, quotes or newlines, and what log pipelines ingest.' : exportTitle}
+          title={p.exportCount > 0 ? uiT('ui.m.oneJsonObjectPerLineUnambiguous') : exportTitle}
           onClick={pick('ndjson')}>
-          Export NDJSON ({n})
+          {uiT('ui.m.exportNdjson')}{n})
         </MenuItem>
       </Popover>
     </>

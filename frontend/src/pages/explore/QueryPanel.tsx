@@ -6,7 +6,7 @@ import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/Button';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { publishCursor } from '@/lib/chart/cursorBus';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import type { PanelData } from './PanelStack';
 import type { ChartTimeRegion, ChartThreshold } from '@/lib/chart/overlays';
 import { metricPanelMenuAction } from '@/components/ai/metricPanelAsk'; // v0.10.1435
@@ -123,7 +123,7 @@ export const QueryPanel = memo(function QueryPanel({
         {onPin && (
           <Button variant="ghost" size="sm" onClick={onPin}
             title={t('ui.t.pinDashboardQueryAdded', lang)}
-            aria-label={`Pin query ${panel.letter} to a dashboard`}>
+            aria-label={uiT('ui.m.pinQueryToADashboard', { a: panel.letter })}>
             📌
           </Button>
         )}

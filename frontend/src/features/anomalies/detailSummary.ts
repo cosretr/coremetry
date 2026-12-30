@@ -197,7 +197,7 @@ export function detailWhenLine(
   const hasStart = finite(w.startedAt) && w.startedAt > 0;
   if (hasStart) {
     parts.push(tf('pd.when.started', lang, { ts: fmtTs(w.startedAt) }));
-    if (finite(w.durationNs) && w.durationNs >= 1e9) parts.push(fmtDurationNs(w.durationNs));
+    if (finite(w.durationNs) && w.durationNs >= 1e9) parts.push(fmtDurationNs(w.durationNs, lang));
   }
   if (w.ongoing) {
     parts.push(t('pd.when.ongoing', lang));

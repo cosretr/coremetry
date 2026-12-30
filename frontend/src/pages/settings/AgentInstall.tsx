@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Button } from '@/components/shadcn/button';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { Field, TextareaField } from '@/components/coremetry/Field';
@@ -168,7 +169,7 @@ function AddressForm({ saved }: { saved: OpampInstallSettings }) {
         placeholder="Yok" hint="İsteğe bağlı, virgülle ayırın." />
       {save.isError && <FlashBox kind="err">Kaydedilmedi: {humanize(save.error)}</FlashBox>}
       {save.isSuccess && !dirty && <FlashBox kind="ok">Kaydedildi. Yeni paketler bu adreslerle hazırlanır.</FlashBox>}
-      <div><Button type="submit" size="sm" disabled={!dirty || save.isPending}>Kaydet</Button></div>
+      <div><Button type="submit" size="sm" disabled={!dirty || save.isPending}>{uiT('ui.m.save')}</Button></div>
     </form>
   );
 }

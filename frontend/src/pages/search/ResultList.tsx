@@ -11,6 +11,7 @@ import type { SearchFacets, SearchResult, SearchResultType, SearchResponse } fro
 import { SEARCH_TYPES, type SearchGroup } from '@/lib/searchUrl';
 import { ResultRow } from './ResultRow';
 import { focusRow, rowTypeKey, sourceNote, typeCountLabel, type SourceNote } from './searchText';
+import { uiT } from '@/lib/i18n';
 
 export function ResultList({ rows, group, facets, terms, selected, t, openTarget, onOpen, onSelect, listRef }: {
   rows: SearchResult[];
@@ -77,7 +78,7 @@ export function SourceStrip({ sources, t }: { sources: SearchResponse['sources']
   }
   if (notes.length === 0) return null;
   return (
-    <ul className="srch-sources" aria-label="Source status">
+    <ul className="srch-sources" aria-label={uiT('ui.m.sourceStatus')}>
       {notes.map(n => (
         <li key={n.type} className={n.tone === 'warn' ? 'srch-src is-warn' : 'srch-src'} data-src={n.type}>{n.text}</li>
       ))}

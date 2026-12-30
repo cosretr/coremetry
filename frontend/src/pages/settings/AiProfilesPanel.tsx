@@ -4,6 +4,7 @@
 // profili VARSAYILAN yapar, aşağıdaki eski form o profili düzenler.
 // Anahtar hiç geri gelmez (hasKey); boş anahtar = mevcut korunur.
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
 import { Field, SelectField, TextareaField, CheckboxField } from '@/components/coremetry/Field';
@@ -320,7 +321,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
           <DialogFooter className="border-t border-(--divider) bg-(--bg2) px-[18px] py-3">
             <ActionRow
               secondary={<Button variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button>}
-              confirm={<Button type="submit" form="ai-profile-form" loading={busy}>Kaydet</Button>} />
+              confirm={<Button type="submit" form="ai-profile-form" loading={busy}>{uiT('ui.m.save')}</Button>} />
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -8,6 +8,7 @@
 // it (Qwen3 family or a profile flagged "accepts enable_thinking"); gemma and
 // other models never get it. English copy (new admin section, operator brief).
 import { useEffect, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
 import { NativeSelect } from '@/components/shadcn/native-select';
@@ -97,7 +98,7 @@ export function AiThinkingPanel() {
         </TableBody>
       </Table>
       <div className="mt-3">
-        <ActionRow confirm={<Button onClick={save} loading={busy} disabled={!dirty}>Save</Button>} />
+        <ActionRow confirm={<Button onClick={save} loading={busy} disabled={!dirty}>{uiT('ui.m.save')}</Button>} />
       </div>
       {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
     </div>

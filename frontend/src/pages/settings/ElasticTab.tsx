@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, SelectField, CheckboxField } from '@/components/coremetry/Field';
@@ -296,7 +297,7 @@ export function ElasticTab() {
         {/* D4: eylem satırı sağa yaslı, birincil en sağda. */}
         <ActionRow
           secondary={<Button variant="secondary" loading={busy} onClick={test}>Test connection</Button>}
-          confirm={<Button type="submit" loading={busy}>Save &amp; apply</Button>} />
+          confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
       </form>
       {/* v0.10.1831 — /logs örnek boyu üst sınırı; iki arka uç için de geçerli. */}
       <LogsSearchSettingsCard />

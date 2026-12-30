@@ -11,6 +11,7 @@
 // biriken kalıcı liste; totalCount pencere sayımı DEĞİL. Sekme yerel
 // tercih (panelin açık/kapalı durumu gibi); fetch yalnız aktif sekme için.
 import { useMemo, useState, type ReactNode } from 'react';
+import { windowText } from '@/lib/format/duration';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { rowActivation } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
 import { useLogsPatterns, useLogsTemplates } from '@/lib/queries';
@@ -29,10 +30,11 @@ import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { PATTERN_COMPARE_LABEL, PATTERN_COMPARE_MODES, type PatternCompareMode } from '@/lib/logsPatternCompare';
 import { getItem, setItem } from '@/lib/storage';
 import { IconButton } from '@/components/ui/IconButton'; // v0.10.502 (B6)
-import { sevClass, sevName, tsLong, tsShort } from '@/lib/utils';
+import { sevClass, sevName, tsLong, tsShort, fmtFixed } from '@/lib/utils';
 import type { LogPatternsResult } from '@/lib/types';
 import { getRaw, setRaw } from '@/lib/storage';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2286 — coveredLabel lang alır (varsayılan 'tr')
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number'; // v0.10.2286 — coveredLabel lang alır (varsayılan 'tr')
 
 export function agoLabel(ns: number, nowMs = Date.now(), lang: Lang = 'tr'): string {
   const s = Math.max(0, Math.round((nowMs - ns / 1e6) / 1000));
@@ -52,7 +54,7 @@ export function agoLabel(ns: number, nowMs = Date.now(), lang: Lang = 'tr'): str
 export function coveredLabel(d: Pick<LogPatternsResult, 'sampled' | 'cap' | 'coveredFromNs' | 'coveredToNs'> | null | undefined, lang: Lang = 'tr'): string | null {
   if (!d || !d.coveredFromNs || !d.coveredToNs || d.cap <= 0 || d.sampled < d.cap) return null;
   const spanS = Math.max(0, Math.round((d.coveredToNs - d.coveredFromNs) / 1e9));
-  const span = spanS < 60 ? tf('plog.cov.s', lang, { n: spanS }) : spanS < 3600 ? tf('plog.cov.m', lang, { n: Math.round(spanS / 60) }) : tf('plog.cov.h', lang, { n: (spanS / 3600).toFixed(1) });
+  const span = spanS < 60 ? tf('plog.cov.s', lang, { n: spanS }) : spanS < 3600 ? tf('plog.cov.m', lang, { n: Math.round(spanS / 60) }) : tf('plog.cov.h', lang, { n: fmtFixed(spanS / 3600, 1) });
   return tf('plog.cov', lang, { from: tsShort(d.coveredFromNs).slice(0, 8), to: tsShort(d.coveredToNs).slice(0, 8), span });
 }
 
@@ -228,12 +230,12 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
           {/* v0.10.954 — hata anında bayat örnek/toplam sayıları güncel gibi sunulmaz. */}
           {tab === 'patterns' && compare ? null : tab === 'patterns' ? (d && !q.isError ? (
             <>
-              {tf('logs.x.sampleRows', lang, { n: d.sampled.toLocaleString() })}{d.truncated ? tf('logs.x.cap', lang, { n: d.cap.toLocaleString() }) : ''}
-              {' · '}{tf('logs.x.windowTotal', lang, { total: d.total.toLocaleString() })}{' · '}{tf('logs.x.distinct', lang, { distinct: d.distinct })}
+              {tf('logs.x.sampleRows', lang, { n: fmtInt(d.sampled) })}{d.truncated ? tf('logs.x.cap', lang, { n: fmtInt(d.cap) }) : ''}
+              {' · '}{tf('logs.x.windowTotal', lang, { total: fmtInt(d.total) })}{' · '}{tf('logs.x.distinct', lang, { distinct: d.distinct })}
               {coveredLabel(d, lang) && <span title={t('logs.x.cappedTitle', lang)}>{' · '}{coveredLabel(d, lang)}</span>}
               {d.baseline && (d.baseline.degraded
                 ? <span className="badge b-warn" style={{ marginLeft: 6 }} title={d.baseline.reason}>{t('logs.x.baselineFailed', lang)}</span>
-                : <span title={t('logs.x.baseTitle', lang)}>{' · '}{tf('logs.x.baseline', lang, { rows: d.baseline.sampled.toLocaleString(), distinct: d.baseline.distinct })}{d.baseline.truncated ? t('logs.x.capShort', lang) : ''}</span>)}
+                : <span title={t('logs.x.baseTitle', lang)}>{' · '}{tf('logs.x.baseline', lang, { rows: fmtInt(d.baseline.sampled), distinct: d.baseline.distinct })}{d.baseline.truncated ? t('logs.x.capShort', lang) : ''}</span>)}
               {d.degraded && <span className="badge b-warn" style={{ marginLeft: 6 }}>{d.reason ?? 'degraded'}</span>}
               {/* v0.10.1896 — eğilim / ilk görülme durumu (kısmi ve hata ayrı söylenir) */}
               {insightsNotes(d.insights, lang).map(n => (
@@ -248,7 +250,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
               {!tq.isError && (
                 <>
                   {tf('logs.x.persisted', lang, { n: trows.length })}{trows.length >= TEMPLATES_LIMIT ? tf('logs.x.cap', lang, { n: TEMPLATES_LIMIT }) : ''}
-                  {' · '}{tf('logs.x.seenIn', lang, { since })}{params.service ? ` · ${params.service}` : ''}
+                  {' · '}{tf('logs.x.seenIn', lang, { since: windowText(since) })}{params.service ? ` · ${params.service}` : ''}
                   {' · '}
                 </>
               )}
@@ -276,7 +278,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                       <DataTableCell dt={dt} col="template" row={r} value={r.template} title={r.sample} />
                       <td className="num">
                         <span className="lp-bar" style={{ width: `${share}%` }} aria-hidden="true" />
-                        <span style={{ position: 'relative' }}>{r.count.toLocaleString()}</span>
+                        <span style={{ position: 'relative' }}>{fmtInt(r.count)}</span>
                       </td>
                       {insights && (
                         <td data-testid="pattern-spark">
@@ -359,7 +361,7 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
                       </DataTableCell>
                       <td className="num">
                         <span className="lp-bar" style={{ width: `${share}%` }} aria-hidden="true" />
-                        <span style={{ position: 'relative' }}>{r.totalCount.toLocaleString()}</span>
+                        <span style={{ position: 'relative' }}>{fmtInt(r.totalCount)}</span>
                       </td>
                       <DataTableCell dt={tdt} col="services" row={r} value={r.services.join(', ')} />
                       <DataTableCell dt={tdt} col="firstSeen" row={r} value={agoLabel(r.firstSeen, Date.now(), lang)} title={tsLong(r.firstSeen)} />

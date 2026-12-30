@@ -3,6 +3,8 @@
 // kademe etiketi, LLM yok işareti, model/token/geri bildirim metinleri.
 
 import type { AIExchange, AIExchangeCall, AIExchangeFeedbackFilter } from '@/lib/types';
+import { fixed, compact } from '@/lib/format/number';
+import { activeLang } from '@/lib/format/lang';
 import { feedbackReasonLabel } from '@/lib/aiFeedbackReasons';
 import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
@@ -262,12 +264,12 @@ export function exchangeLoopRounds(ex: Pick<AIExchange, 'calls'> & Partial<Pick<
 
 /** Token sayısı kısa biçim: 34100 → "34.1K", 950 → "950". */
 export function fmtTokenK(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n);
+  return n >= 1000 ? compact(n, activeLang()) : String(n);
 }
 
 /** v0.10.2318 — ms → TR "2.1 sn" / EN "2.1 s". */
 function fmtSec(ms: number, lang: Lang): string {
-  return tf('ui.ai.u.sec', lang, { x: (ms / 1000).toFixed(1) });
+  return tf('ui.ai.u.sec', lang, { x: fixed(ms / 1000, 1, lang) });
 }
 
 /** v0.10.2318 — döngü satırının süre/araç kırılımı tek satır:

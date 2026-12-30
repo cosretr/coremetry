@@ -22,7 +22,7 @@ import { api } from '@/lib/api';
 import { useEntityEnabled } from '@/lib/queries';
 import { entityHref } from '@/lib/entityHref';
 import { windowRangeParam } from '@/lib/urlState';
-import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2287 — metinler arayüz dilinde (TR aynı)
+import { t, tf, useLang, uiT } from '@/lib/i18n'; // v0.10.2287 — metinler arayüz dilinde (TR aynı)
 import { count, fixed } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { Time } from '@/lib/format/TimeLabel';
@@ -107,7 +107,7 @@ export function ExceptionPodsPanel({ fingerprint, service, groupOccurrences }: {
                           {podHref
                             ? <Link to={podHref} className="sec">{r.pod}</Link>
                             : <span title={t(r.hostOnly ? 'pods.hostOnly.title' : 'pods.unmapped.title', lang)}>{r.pod}</span>}
-                          {r.hostOnly && <Badge tone="neutral" style={{ marginLeft: 6 }} title={t('pods.host.title', lang)}>host</Badge>}
+                          {r.hostOnly && <Badge tone="neutral" style={{ marginLeft: 6 }} title={t('pods.host.title', lang)}>{uiT('ui.m.host')}</Badge>}
                         </div>
                         <div className="exc-pods-sub">{r.clusterName ?? r.cluster} › {r.namespace}</div>
                       </td>
@@ -117,7 +117,7 @@ export function ExceptionPodsPanel({ fingerprint, service, groupOccurrences }: {
                       </td>
                       <td className="mono exc-pods-cell"><Time ns={Date.parse(r.lastSeen) * 1e6} /></td>
                       {/* Operatör (2026-09-16): Traces düğmesi KALIR — pod'un hatalı trace'lerine tek tık. */}
-                      <td className="exc-pods-act"><Link to={tracesHref} className="sec" title={t('pods.traces.title', lang)}>Traces</Link></td>
+                      <td className="exc-pods-act"><Link to={tracesHref} className="sec" title={t('pods.traces.title', lang)}>{uiT('ui.m.traces2')}</Link></td>
                     </tr>
                   );
                 })}
@@ -132,7 +132,7 @@ export function ExceptionPodsPanel({ fingerprint, service, groupOccurrences }: {
               {d && d.noContext > 0 && <span className="field-hint">{tf('pods.noCtx.hint', lang, { n: count(d.noContext, lang) })}</span>}
               {d?.truncated && <Badge tone="warning" title={t('pods.trunc.title', lang)}>{t('pods.trunc', lang)}</Badge>}
               {d?.unmappedClusters && d.unmappedClusters.length > 0 && (
-                <Badge tone="warning" title={tf('pods.unmappedClusters.title', lang, { v: d.unmappedClusters.join(', ') })}>unmapped: {d.unmappedClusters.join(', ')}</Badge>
+                <Badge tone="warning" title={tf('pods.unmappedClusters.title', lang, { v: d.unmappedClusters.join(', ') })}>{uiT('ui.m.unmapped')} {d.unmappedClusters.join(', ')}</Badge>
               )}
             </Row>
           </>

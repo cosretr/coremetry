@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, SelectField } from '@/components/coremetry/Field';
@@ -59,7 +60,7 @@ export function SLODefaultSection() {
           onChange={e => setForm({ ...form, latencyBaselineFactor: Number(e.target.value) })} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2.5">
-        <Button onClick={() => { void save(); }} loading={busy}>Kaydet</Button>
+        <Button onClick={() => { void save(); }} loading={busy}>{uiT('ui.m.save')}</Button>
         {cfg.updatedBy && <span className="field-hint">Son değişiklik: {cfg.updatedBy}{cfg.updatedAt ? ` · ${tsCompact(cfg.updatedAt)}` : ''}</span>}
       </div>
       {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}

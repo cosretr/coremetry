@@ -23,7 +23,7 @@ import { KafkaConsumersTable } from './messaging/KafkaConsumersTable';
 import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { fmtSmart } from '@/lib/chartFmt';
 import { fmtNum } from '@/lib/utils';
-import { t, tf, useLang, useT, type Lang } from '@/lib/i18n'; // v0.10.2306 — sayfa metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, useT, type Lang, uiT } from '@/lib/i18n'; // v0.10.2306 — sayfa metinleri arayüz dilinde (TR aynı)
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { LIVE_META } from '@/lib/autoRefresh';
 import { HttpEnvScopeBand, HttpStat } from '@/pages/service/httpMetricsViz';
@@ -370,9 +370,9 @@ function KafkaStrip({ s }: { s: KafkaListSummary }) {
           (pencere), bu karo metrik etiketi (tüm cluster'lar, anlık): ad kaynağı söyler. */}
       <HttpStat label={t('msg.k.topicsLabel', lang)} title={`${hint}${t('msg.k.topicsTitle', lang)}`} value={fmtNum(s.topics)} />
       <HttpStat label={t('msg.k.lagLabel', lang)} title={`${hint}${t('msg.k.lagTitle', lang)}`} value={fmtNum(s.lagged)} tone={s.lagged > 0 ? 'warn' : undefined} />
-      <HttpStat label={t('ktopic.p.send_rate', lang)} title={`${hint}. kafka_producer_record_send_rate`} value={fmtSmart(s.produce, 'reqps')} />
-      <HttpStat label={t('ktopic.p.consume_rate', lang)} title={`${hint}. kafka_consumer_records_consumed_rate`} value={fmtSmart(s.consume, 'reqps')} />
-      <HttpStat label={t('ktopic.p.send_errors', lang)} title={`${hint}. kafka_producer_record_error_rate`} value={fmtSmart(s.sendErr, 'reqps')} tone={s.sendErr > 0 ? 'err' : undefined} />
+      <HttpStat label={uiT('ui.m.produceS')} title={`${hint}. kafka_producer_record_send_rate`} value={fmtSmart(s.produce)} />
+      <HttpStat label={uiT('ui.m.consumeS')} title={`${hint}. kafka_consumer_records_consumed_rate`} value={fmtSmart(s.consume)} />
+      <HttpStat label={uiT('ui.m.sendErrorsS')} title={`${hint}. kafka_producer_record_error_rate`} value={fmtSmart(s.sendErr)} tone={s.sendErr > 0 ? 'err' : undefined} />
       <HttpStat label={t('kmsg.stat.consumers', lang)} title={`${hint}${t('msg.k.consTitle', lang)}`} value={fmtNum(s.consumerServices)} />
     </div>
   );

@@ -6,16 +6,16 @@ import { Link } from 'react-router';
 import { serviceHref } from '@/lib/serviceHref';
 import { useProblemInsight } from '@/lib/queries/problems';
 import { insightCells } from './problemInsight';
-import { useLang } from '@/lib/i18n'; // v0.10.2290
+import { useLang, uiT } from '@/lib/i18n'; // v0.10.2290
 
 export function ProblemInsightStrip({ problemId }: { problemId: string }) {
   const q = useProblemInsight(problemId);
   const lang = useLang();
-  if (q.isPending) return <div className="ins-strip ins-strip--pending" aria-busy="true">insight…</div>;
+  if (q.isPending) return <div className="ins-strip ins-strip--pending" aria-busy="true">{uiT('ui.m.insight')}</div>;
   if (q.isError || !q.data) return null; // şerit ek bilgi: hata sayfayı bozmaz
   const cells = insightCells(q.data, s => serviceHref(s), lang);
   return (
-    <div className="ins-strip" role="group" aria-label="Problem insight" title={q.data.note || undefined}>
+    <div className="ins-strip" role="group" aria-label={uiT('ui.m.problemInsight')} title={q.data.note || undefined}>
       {cells.map(c => (
         <span key={c.key} className={`ins-cell${c.tone ? ` ins-cell--${c.tone}` : ''}`}>
           <span className="ins-label">{c.label}</span>

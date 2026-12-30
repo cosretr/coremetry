@@ -7,6 +7,7 @@
 // groups. Saved to system_settings 'span_metric_topn' (audited PUT). English
 // on purpose: admin screens are not translated (DECISIONS 2026-11-17).
 import { useEffect, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -52,7 +53,7 @@ export function SpanMetricTopNPanel() {
         <Input id="span-metric-topn-min" type="number" min={0} max={max} value={draft}
           onChange={e => setDraft(e.target.value)} className="h-8 w-24 bg-field dark:bg-field" />
         <Button variant="accent" size="sm" disabled={parsed === null || !dirty}
-          loading={save.isPending} onClick={() => { if (parsed !== null) save.mutate({ exact, minCalls: parsed }); }}>Save</Button>
+          loading={save.isPending} onClick={() => { if (parsed !== null) save.mutate({ exact, minCalls: parsed }); }}>{uiT('ui.m.save')}</Button>
         {q.data && <span className="badge b-gray">default {q.data.defaultMinCalls}</span>}
         {parsed === null && draft !== '' && <span className="badge b-err">must be 0–{max}</span>}
         {q.isError && <span className="badge b-err" title={String(q.error)}>could not load</span>}

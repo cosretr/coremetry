@@ -21,18 +21,22 @@
 // birden çok ':' SON iki noktadan bölünür) aynen taklit edilir; şüpheli
 // köşelerde (IPv6 bölge kimliği) kopya gevşek kalır, son söz sunucunun.
 import type { ArgoCDSettingsResponse } from '@/lib/types';
+import { uiT, currentLang } from '@/lib/i18n';
 
 // ── Metin (ClusterFields.dc.html, birebir) ─────────────────────────────────
 export const IN_CLUSTER_API_SERVER_URL = 'https://kubernetes.default.svc';
-export const API_URLS_NOTE = "https://kubernetes.default.svc yazılmaz — Argo'nun küme-içi hedefi instance'ın hub'ına çözülür; hub için dış API adresini girin.";
-export const API_URLS_PREVIEW_TITLE = 'Kaydedilecek biçim · tüm kayıtlarda tekil';
-export const SUFFIX_HINT = 'Argo uygulama adının son jetonu (…-env-ek). Tekil, büyük/küçük harf duyarsız.';
-export const PAIR_HINT = 'Serbest metin · aynı değeri taşıyan kümeler aktif-aktif çifttir.';
+export const apiUrlsNote = (): string => uiT('ui.m.caUrlsNote');
+export const apiUrlsPreviewTitle = (): string => uiT('ui.m.caPreviewTitle');
+export const suffixHint = (): string => uiT('ui.m.caSuffixHint');
+export const pairHint = (): string => uiT('ui.m.caPairHint');
 /** Özet maddesinin alan adı (mockup Türkçe; formdaki İngilizce etiketler değişmez, §4.9). */
-export const FIELD_LABEL = { api: "API server URL'leri", suffix: 'Argo app eki' } as const;
+export const FIELD_LABEL = {
+  get api() { return uiT('ui.m.caFieldApi'); },
+  get suffix() { return uiT('ui.m.caFieldSuffix'); },
+};
 
 export function clientCheckSummary(n: number): string {
-  return `Kaydedilmedi — istemci denetimi ${n} sorun buldu; istek gönderilmedi, hiçbir kayıt değişmedi.`;
+  return uiT('ui.m.caSummary', { n });
 }
 
 // Sunucu sınırları — internal/thanos/cluster_identity.go (v0.10.956).
@@ -43,15 +47,15 @@ const DEFAULT_API_SERVER_PORT = '6443';
 const IN_CLUSTER_HOSTS = new Set(['kubernetes.default.svc', 'kubernetes.default.svc.cluster.local']);
 
 const E = {
-  empty: 'boş API server URL',
-  parse: 'ayrıştırılamadı (biçim: https://<host>[:port])',
-  scheme: 'şema http ya da https olmalı',
-  host: 'host yok (biçim: https://<host>[:port])',
-  user: 'kullanıcı bilgisi (user@) taşıyamaz',
-  queryFrag: 'sorgu ya da fragment taşıyamaz',
-  path: 'yol taşıyamaz (yalnız şema + host + port)',
-  port: 'port 1-65535 aralığında olmalı',
-  inCluster: 'yazılamaz: küme-içi hedef',
+  get empty() { return uiT('ui.m.caEEmpty'); },
+  get parse() { return uiT('ui.m.caEParse'); },
+  get scheme() { return uiT('ui.m.caEScheme'); },
+  get host() { return uiT('ui.m.caEHost'); },
+  get user() { return uiT('ui.m.caEUser'); },
+  get queryFrag() { return uiT('ui.m.caEQueryFrag'); },
+  get path() { return uiT('ui.m.caEPath'); },
+  get port() { return uiT('ui.m.caEPort'); },
+  get inCluster() { return uiT('ui.m.caEInCluster'); },
 } as const;
 
 // ── Go net/url kopyası ─────────────────────────────────────────────────────
@@ -278,11 +282,11 @@ export function normalizeAPIServerURL(raw: string): ApiUrlNorm {
   }
   const value = `${scheme}://${host.includes(':') ? `[${host}]` : host}:${port}`;
   const notes: string[] = [];
-  if (u.rawScheme !== scheme || hostname !== host) notes.push('küçük harf');
-  if (u.path === '/') notes.push('sondaki / atıldı');
-  if (rawPort === '') notes.push(':6443 eklendi');
-  else if (rawPort !== port) notes.push('port sadeleşti');
-  if (notes.length === 0 && value !== s) notes.push('biçim düzeltildi');
+  if (u.rawScheme !== scheme || hostname !== host) notes.push(uiT('ui.m.caLower'));
+  if (u.path === '/') notes.push(uiT('ui.m.caSlash'));
+  if (rawPort === '') notes.push(uiT('ui.m.caPortAdd'));
+  else if (rawPort !== port) notes.push(uiT('ui.m.caPortNorm'));
+  if (notes.length === 0 && value !== s) notes.push(uiT('ui.m.caFmt'));
   return { ok: true, value, notes };
 }
 
@@ -303,6 +307,8 @@ export interface UrlPreviewLine {
   note: string;
   bad: boolean;
   inCluster?: true;
+  /** Aynı kayıtta ikinci kez yazılmış adres. */
+  dup?: true;
 }
 
 // userinfo'lu bir satır ekranda ve role=alert özetinde parolasız görünür
@@ -316,9 +322,9 @@ export function previewAPIServerUrls(text: string): UrlPreviewLine[] {
     const n = normalizeAPIServerURL(line);
     if (!n.ok) return { text: maskUserinfo(line), note: n.error, bad: true };
     if (isInClusterAPIServerURL(n.value)) return { text: maskUserinfo(line), note: E.inCluster, bad: true, inCluster: true };
-    if (seen.has(n.value)) return { text: n.value, note: 'tekrar · bir kez kaydedilir', bad: false };
+    if (seen.has(n.value)) return { text: n.value, note: uiT('ui.m.caDup'), bad: false, dup: true };
     seen.add(n.value);
-    return { text: n.value, note: n.notes.length ? n.notes.join(' · ') : 'değişmedi', bad: false };
+    return { text: n.value, note: n.notes.length ? n.notes.join(' · ') : uiT('ui.m.caSame'), bad: false };
   });
 }
 
@@ -336,7 +342,7 @@ export interface ArgoIssue { field: 'api' | 'suffix'; text: string }
 export interface ArgoFieldCheck {
   preview: UrlPreviewLine[];
   apiInvalid: boolean;
-  /** Ek alanının satır içi hatası (yoksa ipucu SUFFIX_HINT). */
+  /** Ek alanının satır içi hatası (yoksa ipucu suffixHint). */
   suffixError?: string;
   pairHint: string;
   /** Özet maddeleri, alan sırasıyla ("<ad> · <alan>: <metin>"). */
@@ -367,14 +373,14 @@ function conflictTargets(members: number[], names: string[], edited: boolean[]):
 export function checkArgoFields(rows: ArgoFieldRow[]): ArgoFieldCheck[] {
   const names = rows.map(r => r.name.trim());
   const out: ArgoFieldCheck[] = rows.map(r => ({
-    preview: previewAPIServerUrls(r.apiServerUrls), apiInvalid: false, pairHint: PAIR_HINT, issues: [],
+    preview: previewAPIServerUrls(r.apiServerUrls), apiInvalid: false, pairHint: pairHint(), issues: [],
   }));
 
   // API server URL — kayıtlar arası tekillik (kanonik anahtar).
   const owners = new Map<string, number[]>();
   out.forEach((c, i) => {
     for (const l of c.preview) {
-      if (l.bad || l.note.startsWith('tekrar')) continue;
+      if (l.bad || l.dup) continue;
       const m = owners.get(l.text) ?? [];
       if (!m.includes(i)) m.push(i);
       owners.set(l.text, m);
@@ -412,41 +418,43 @@ export function checkArgoFields(rows: ArgoFieldRow[]): ArgoFieldCheck[] {
     const lines = splitUrlList(rows[i].apiServerUrls);
     c.preview = c.preview.map((l, k) => {
       if (l.inCluster) {
-        c.issues.push({ field: 'api', text: `${IN_CLUSTER_API_SERVER_URL} yazılamaz — Argo'nun küme-içi hedefi instance'ın hub'ına çözülür. Satırı silin; ${hasExternal ? "hub'ın dış API adresi zaten listede." : 'hub için dış API adresini girin.'}` });
+        c.issues.push({ field: 'api', text: hasExternal
+          ? uiT('ui.m.caInListed', { a: IN_CLUSTER_API_SERVER_URL })
+          : uiT('ui.m.caInEnter', { a: IN_CLUSTER_API_SERVER_URL }) });
         return l;
       }
       if (l.bad) {
-        c.issues.push({ field: 'api', text: `${k + 1}. adres: ${l.note}` });
+        c.issues.push({ field: 'api', text: uiT('ui.m.caNth', { n: k + 1, a: l.note }) });
         return l;
       }
       const o = dups?.get(l.text);
-      if (o === undefined || l.note.startsWith('tekrar')) return l;
-      c.issues.push({ field: 'api', text: `${l.text} ${displayName(rows, o)} kaydında da var; bir API server adresi aynı anda tek kayda bağlanabilir.` });
-      return { text: l.text, note: `${displayName(rows, o)} kaydında da var`, bad: true };
+      if (o === undefined || l.dup) return l;
+      c.issues.push({ field: 'api', text: uiT('ui.m.caAlso', { a: l.text, b: displayName(rows, o) }) });
+      return { text: l.text, note: uiT('ui.m.caAlsoShort', { a: displayName(rows, o) }), bad: true };
     });
     const unique = new Set(lines.map(normalizeAPIServerURL).flatMap(n => (n.ok ? [n.value] : []))).size;
     if (unique > API_SERVER_URLS_MAX) {
-      c.issues.push({ field: 'api', text: `en çok ${API_SERVER_URLS_MAX} adres taşıyabilir (${unique} verildi)` });
+      c.issues.push({ field: 'api', text: uiT('ui.m.caMax', { a: API_SERVER_URLS_MAX, n: unique }) });
     }
     c.apiInvalid = c.issues.length > 0;
 
     const v = sfx[i];
     if (v !== '' && !sfxValid[i]) {
-      c.suffixError = `“${v}” geçersiz: harf/rakamla başlayıp biten, en çok ${ARGO_SUFFIX_MAX} karakter (arada . _ - olabilir).`;
+      c.suffixError = uiT('ui.m.caSufBad', { a: v, b: ARGO_SUFFIX_MAX });
       c.issues.push({ field: 'suffix', text: c.suffixError });
     } else if (sfxDup.has(i)) {
       const other = displayName(rows, sfxDup.get(i)!);
       const me = displayName(rows, i);
       const ex = suggestSuffix(names[i], takenSuffixes);
-      const eg = ex ? `, ör. ${ex}` : '';
-      c.suffixError = `“${v}” eki ${other} kaydında da var (büyük/küçük harf duyarsız). Ek, uygulama adının son jetonundan kümeyi seçer; her kümede tekil olmalı. ${me} uygulamalarındaki son jetonu girin${eg}.`;
-      c.issues.push({ field: 'suffix', text: `“${v}” ${other} kaydında da var (büyük/küçük harf duyarsız). ${trDative(me)} kendi ekini verin${eg}.` });
+      const eg = ex ? uiT('ui.m.caEg', { a: ex }) : '';
+      c.suffixError = uiT('ui.m.caSufDup', { a: v, b: other, c: me, d: eg });
+      c.issues.push({ field: 'suffix', text: uiT('ui.m.caSufDupShort', { a: v, b: other, c: currentLang() === 'tr' ? trDative(me) : me, d: eg }) });
     }
 
     const pg = rows[i].pairGroup.trim();
     if (pg) {
       const group = [...new Set(rows.flatMap((r, j) => (j !== i && r.pairGroup.trim() === pg && names[j] && names[j] !== names[i] ? [names[j]] : [])))];
-      if (group.length) c.pairHint = `${PAIR_HINT} Bu grupta: ${group.join(', ')}.`;
+      if (group.length) c.pairHint = `${pairHint()} ${uiT('ui.m.caGroup', { a: group.join(', ') })}`;
     }
   });
   return out;

@@ -2,12 +2,13 @@ import { fmtPct } from '@/lib/utils';
 import { useMemo, useRef, useState } from 'react';
 import { SegmentedControl } from '@/components/ui';
 import { profileValue } from '@/lib/profileMethods';
-import { useLang } from '@/lib/i18n';
+import { useLang, uiT } from '@/lib/i18n';
 import type { FlameNode, ProfileFrameKind, ProfileUnit } from '@/lib/types';
 import { flameToHotspots, flameCategoryBreakdown, type MethodHotspot } from '@/lib/flameHotspots';
 import { KindBadge, BreakdownBar, kindLabel } from './KindBadge';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/lib/dataTable';
+import { fmtInt } from '@/lib/format/number';
 
 // Method Hotspots — Dynatrace-style "which functions are
 // heaviest, ignoring call site" table. Sits below the flame
@@ -82,9 +83,9 @@ export function MethodHotspots({ root, unit = 'count' }: { root: FlameNode; unit
     }}>
       <BreakdownBar b={breakdown} />
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 6, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>Method hotspots</span>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>{uiT('ui.m.methodHotspots')}</span>
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-          {visible.length} of {allHotspots.length} shown
+          {uiT('ui.m.shownOf', { a: visible.length, b: allHotspots.length })}
         </span>
       </div>
       {/* 2026-12-27 — süzgeçler kendi satırında, solda. */}
@@ -94,7 +95,7 @@ export function MethodHotspots({ root, unit = 'count' }: { root: FlameNode; unit
           type="text"
           value={filter}
           onChange={e => setFilter(e.target.value)}
-          placeholder="Filter by name…"
+          placeholder={uiT('ui.m.filterByName')}
           style={{
             padding: '4px 10px', fontSize: 12,
             background: 'var(--field-bg)', color: 'var(--text)',
@@ -118,9 +119,9 @@ export function MethodHotspots({ root, unit = 'count' }: { root: FlameNode; unit
         </table>
       </div>
       <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text3)' }}>
-        <b>Self</b> = samples where the method was the leaf ·{' '}
-        <b>Total</b> = samples where the method appeared anywhere on the stack ·{' '}
-        <b>Paths</b> = distinct callers that reached this method
+        <b>{uiT('ui.m.self2')}</b> {uiT('ui.m.samplesWhereTheMethodWasThe')}{' '}
+        <b>{uiT('ui.m.total3')}</b> {uiT('ui.m.samplesWhereTheMethodAppearedAnywhere')}{' '}
+        <b>{uiT('ui.m.paths')}</b> {uiT('ui.m.distinctCallersThatReachedThisMethod')}
       </div>
     </div>
   );
@@ -135,10 +136,10 @@ function KindFilterChips({ cur, onChange }: {
   // (eskiden seçili tür dolu birincildi: durum ≠ birincil). Seçili türe
   // yeniden tıklamak "All"a döner — eski davranış korunur.
   return (
-    <SegmentedControl size="sm" aria-label="Frame kind"
+    <SegmentedControl size="sm" aria-label={uiT('ui.m.frameKind')}
       value={cur}
       onChange={k => onChange(k === cur && k !== 'all' ? 'all' : k)}
-      options={kinds.map(k => ({ value: k, label: k === 'all' ? 'All' : kindLabel(k as ProfileFrameKind) }))} />
+      options={kinds.map(k => ({ value: k, label: k === 'all' ? uiT('ui.m.all') : kindLabel(k as ProfileFrameKind) }))} />
   );
 }
 
@@ -155,7 +156,7 @@ function HotspotRow({ h, totalValue, unit }: { h: MethodHotspot; totalValue: num
       </td>
       <td className="num"><Bar pct={selfPct} value={h.self} unit={unit} /></td>
       <td className="num"><Bar pct={totalPct} value={h.total} unit={unit} /></td>
-      <td className="num">{h.paths.toLocaleString()}</td>
+      <td className="num">{fmtInt(h.paths)}</td>
     </tr>
   );
 }

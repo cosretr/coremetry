@@ -24,7 +24,7 @@ import { Chip } from '../ui/Chip';
 import { DisclosureButton } from '../ui/DisclosureButton';
 import { useClusters } from '@/lib/queries/services';
 import { useIsNarrow } from '@/lib/useNarrow';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 import type { ContextParamsResult, ContextPatch } from '@/hooks/useContextParams';
 import type { ContextDim } from '@/lib/contextParams';
 
@@ -65,17 +65,17 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
         onChange={v => patch({ cluster: v })} />}
       {!hide.has('service') && (
         <div className="ctx-field" title={applies.has('service') ? undefined : t(NOT_APPLIED, lang)}>
-          <span className="field-label">Service</span>
+          <span className="field-label">{uiT('ui.m.service')}</span>
           {applies.has('service')
-            ? <ServicePicker value={params.service} onChange={v => patch({ service: v })} placeholder="All services" width={180} />
-            : <input className="ctx-disabled" disabled aria-label="Service" placeholder="—" title={t(NOT_APPLIED, lang)} />}
+            ? <ServicePicker value={params.service} onChange={v => patch({ service: v })} placeholder={uiT('ui.m.allServices')} width={180} />
+            : <input className="ctx-disabled" disabled aria-label={uiT('ui.m.service')} placeholder="—" title={t(NOT_APPLIED, lang)} />}
         </div>
       )}
     </>
   );
 
   return (
-    <div className="context-bar" role="group" aria-label="Query context">
+    <div className="context-bar" role="group" aria-label={uiT('ui.m.queryContext')}>
       {/* v0.10.255 (operatör): zaman seçici EN SAĞDA kalır — eski Topbar
           düzeni (EnvPicker → TimeRangePicker); kapsam kontrolleri araya girer. */}
       <EnvPicker applies={envApplies && applies.has('env')} />
@@ -90,8 +90,8 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
       ) : scopeControls}
       {applies.has('compare') && !hide.has('compare') && (
         params.compare
-          ? <Chip active pill onRemove={() => patch({ compare: '' })} removeLabel={t('ui.t.turnOffComparison', lang)}>Compare: prior</Chip>
-          : <Chip pill onClick={() => patch({ compare: 'prior' })} title={t('ui.t.compareWithPreviousWindow', lang)}>Compare</Chip>
+          ? <Chip active pill onRemove={() => patch({ compare: '' })} removeLabel={t('ui.t.turnOffComparison', lang)}>{uiT('ui.m.comparePrior')}</Chip>
+          : <Chip pill onClick={() => patch({ compare: 'prior' })} title={t('ui.t.compareWithPreviousWindow', lang)}>{uiT('ui.m.compare')}</Chip>
       )}
       {applies.has('range') && <TimeRangePicker value={params.range} onChange={r => patch({ range: r })} />}
       {/* v0.10.1430 — global yenileme, Topbar'daki yuvanın aynısı (zaman seçicinin sağı). */}

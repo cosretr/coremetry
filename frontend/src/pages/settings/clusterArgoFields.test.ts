@@ -13,13 +13,15 @@
 //   - argoSuffix tekilliği büyük/küçük harf duyarsız; hata DÜZENLENEN satırda;
 //   - pairGroup ipucu "Bu grupta: …" diğer kayıtları sayar;
 //   - Argo hub sayımı settings.hubs[].clusterId + instances[].hubClusterId.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   normalizeAPIServerURL, isInClusterAPIServerURL, splitUrlList, previewAPIServerUrls,
   checkArgoFields, clientCheckSummary, argoHubInstances, trDative, suggestSuffix,
-  SUFFIX_HINT, PAIR_HINT, IN_CLUSTER_API_SERVER_URL, type ArgoFieldRow,
+  suffixHint, pairHint, IN_CLUSTER_API_SERVER_URL, type ArgoFieldRow,
 } from './clusterArgoFields';
 import type { ArgoCDSettingsResponse } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 describe('normalizeAPIServerURL — thanos.NormalizeAPIServerURL kopyası (apiserver_url_test.go)', () => {
   const ok: [string, string][] = [
@@ -142,7 +144,7 @@ describe('previewAPIServerUrls — "Kaydedilecek biçim" satırları', () => {
     expect(u.text).not.toContain('secret');
     expect(u.note).toBe('kullanıcı bilgisi (user@) taşıyamaz');
     const dup = previewAPIServerUrls('https://api.cluster-a.example.invalid, HTTPS://api.cluster-a.example.invalid:6443/');
-    expect(dup[1]).toEqual({ text: 'https://api.cluster-a.example.invalid:6443', note: 'tekrar · bir kez kaydedilir', bad: false });
+    expect(dup[1]).toEqual({ text: 'https://api.cluster-a.example.invalid:6443', note: 'tekrar · bir kez kaydedilir', bad: false, dup: true });
   });
 });
 
@@ -247,10 +249,10 @@ describe('checkArgoFields — pairGroup "Bu grupta" ipucu; özet cümlesi', () =
       row({ name: 'cluster-c', pairGroup: 'prod-pair-1' }),
       row({ name: 'hub-1' }),
     ]);
-    expect(c[0].pairHint).toBe(`${PAIR_HINT} Bu grupta: cluster-b, cluster-c.`);
-    expect(c[1].pairHint).toBe(`${PAIR_HINT} Bu grupta: cluster-a, cluster-c.`);
-    expect(c[3].pairHint).toBe(PAIR_HINT);
-    expect(SUFFIX_HINT).toBe('Argo uygulama adının son jetonu (…-env-ek). Tekil, büyük/küçük harf duyarsız.');
+    expect(c[0].pairHint).toBe(`${pairHint()} Bu grupta: cluster-b, cluster-c.`);
+    expect(c[1].pairHint).toBe(`${pairHint()} Bu grupta: cluster-a, cluster-c.`);
+    expect(c[3].pairHint).toBe(pairHint());
+    expect(suffixHint()).toBe('Argo uygulama adının son jetonu (…-env-ek). Tekil, büyük/küçük harf duyarsız.');
   });
   it('özet', () => {
     expect(clientCheckSummary(2)).toBe('Kaydedilmedi — istemci denetimi 2 sorun buldu; istek gönderilmedi, hiçbir kayıt değişmedi.');

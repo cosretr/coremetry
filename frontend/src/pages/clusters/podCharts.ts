@@ -2,6 +2,7 @@
 // pod toplam istek / limiti, kısıtlama kartının hâli, kopyalanır PromQL metinleri. Klasik pod sayfası
 // ile yeni görünüm aynı fonksiyonlardan okur. React ve ağ yok.
 import type { ClusterNamedSeries, ClusterPodDetail, ClusterPodResources, ClusterPodRow, SpanMetricSeries } from '@/lib/types';
+import { uiT, headText, currentLang } from '@/lib/i18n';
 import { namedSeriesToSeries } from './trendSeries';
 import { promQuote } from './promQuote';
 
@@ -76,8 +77,8 @@ export function cpuRateWindow(detail: ClusterPodDetail | undefined, fromNs: numb
 export function podPromQL(namespace: string, pod: string, rateWindowSec: number | undefined, throttle?: { label: string; query?: string }): [string, string][] {
   const sel = `namespace="${promQuote(namespace)}",pod="${promQuote(pod)}"`;
   return [
-    ...(rateWindowSec ? [['CPU (cores)', `sum(rate(container_cpu_usage_seconds_total{container!="",${sel}}[${rateWindowSec}s]))`] as [string, string]] : []),
-    ['Working-set memory', `sum(container_memory_working_set_bytes{container!="",${sel}})`],
+    ...(rateWindowSec ? [[headText('CPU (cores)', currentLang()), `sum(rate(container_cpu_usage_seconds_total{container!="",${sel}}[${rateWindowSec}s]))`] as [string, string]] : []),
+    [uiT('ui.m.workingSetMemory'), `sum(container_memory_working_set_bytes{container!="",${sel}})`],
     ...(throttle?.query ? [[throttle.label, throttle.query] as [string, string]] : []),
   ];
 }

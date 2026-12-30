@@ -18,7 +18,7 @@ describe('çeviri anahtarları', () => {
     const prefixes = new Set(Object.keys(en).map(k => k.split('.')[0]));
     const missing = new Set<string>();
     for (const f of files(src)) {
-      for (const [, k] of readFileSync(f, 'utf8').matchAll(/\b(?:tn|tt|t|tf|T)\(\s*'([\w-]+(?:\.[\w-]+)+)'/g)) {
+      for (const [, k] of readFileSync(f, 'utf8').matchAll(/\b(?:tn|tt|t|tf|T|uiT|uiRich|rich|richParts)\(\s*'([\w-]+(?:\.[\w-]+)+)'/g)) {
         if (prefixes.has(k.split('.')[0]) && !has(en, k)) missing.add(`${f.slice(src.length + 1)}: ${k}`);
       }
     }

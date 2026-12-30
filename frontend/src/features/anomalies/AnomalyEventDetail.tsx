@@ -10,7 +10,7 @@ import { ShareButton } from '@/components/ShareButton';
 import { RootCauseRibbon } from '@/components/RootCauseRibbon';
 import { AIExplainButton } from '@/components/ai/AIExplainButton';
 import { IconSparkles } from '@/components/icons';
-import { t, useLang, useT } from '@/lib/i18n'; // v0.10.1338 — "Ask CoSRE" etiketi; v0.10.2290 — sayfa metni arayüz dilinde
+import { t, useLang, useT, uiT } from '@/lib/i18n'; // v0.10.1338 — "Ask CoSRE" etiketi; v0.10.2290 — sayfa metni arayüz dilinde
 import { CosreChart } from '@/components/CosreChart';
 import { ProblemVerdictActions } from '@/components/ProblemVerdictActions';
 import { ProblemStandardHeader } from './ProblemStandardHeader'; // v0.10.1529
@@ -241,7 +241,7 @@ export function AnomalyEventDetail({ event, isAdmin, onBack }: {
     <PageShell>
       <div className="rb-bar">
         <Button variant="secondary" onClick={onBack} leftIcon={<ArrowLeft size={14} strokeWidth={1.75} />}>
-          Problems
+          {uiT('ui.m.problems')}
         </Button>
         <span className="spacer" />
         <ShareButton copiedLabel="Copied" />
@@ -476,7 +476,7 @@ function AnomalyTechnical({ event, win, hasDetails, sampleIsTrace }: {
       </div>
       {event.recentDeploy && (
         <DeployBox version={event.recentDeploy.version} ageSeconds={event.recentDeploy.ageSeconds}
-          before="the spike started" />
+          before={uiT('ui.m.beforeSpike')} />
       )}
     </>
   );
@@ -503,7 +503,7 @@ function AnomalyTriage({ event, isAdmin, onBack }: {
     mutationFn: () => {
       const body = anomalyEventSilenceBody(
         { id: event.id, kind: event.kind, pattern: event.pattern, service: event.service }, durationSec);
-      if (!body) throw new Error('anomaly id missing');
+      if (!body) throw new Error(uiT('ui.m.anomalyIdMissing'));
       return api.createAnomalySilence(body);
     },
     onSuccess: () => {
@@ -526,7 +526,7 @@ function AnomalyTriage({ event, isAdmin, onBack }: {
             ))}
           </select>
           <Button variant="secondary" size="sm" loading={muteMut.isPending} onClick={() => muteMut.mutate()}>
-            Mute…
+            {uiT('ui.m.mute')}
           </Button>
           {muteMut.isError && <span role="alert" className="field-error">{t('aed.mute.err', lang)}</span>}
           <span className="pd-triage__sep" aria-hidden="true">·</span>

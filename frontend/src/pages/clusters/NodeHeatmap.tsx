@@ -2,7 +2,7 @@ import { HostName } from '@/components/coremetry/HostName';
 import type { CSSProperties } from 'react';
 import { MiniBar } from './MiniBar';
 import type { ClusterNodeRow } from '@/lib/types';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 
 // NodeHeatmap — node kullanım ısı-ızgarası (v0.9.32, design handoff
 // "Node utilization heatmap"). Full-width, auto-fill minmax(150px).
@@ -45,7 +45,7 @@ export function NodeHeatmap({ nodes }: { nodes: ClusterNodeRow[] }) {
                 <MiniBar pct={n.cpuPct ?? null} />
               </div>
               <div className="cl-heat__bar">
-                <span>Mem</span>
+                <span>{uiT('ui.m.mem')}</span>
                 <MiniBar pct={n.memPct ?? null} />
               </div>
             </div>

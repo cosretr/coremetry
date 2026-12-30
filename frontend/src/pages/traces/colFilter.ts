@@ -1,4 +1,5 @@
 import type { FilterExpr } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 // colFilter — v0.10.1511 (trace list column filters; prod user request, operator
 // approval 2026-10-24: "Excel'deki gibi filtrelenebilsin, aynı fonksiyon
@@ -161,7 +162,7 @@ export function colFilterStatus(s: ColFilterState, colId: string): ColFilterStat
   const none: ColFilterStatus = { active: false, summary: '', selected: [], excluded: [] };
   const kind = colFilterKind(colId);
   if (!kind) return none;
-  if (kind === 'status') return s.hasError ? { ...none, active: true, summary: 'errors' } : none;
+  if (kind === 'status') return s.hasError ? { ...none, active: true, summary: uiT('ui.m.errors2') } : none;
   if (kind === 'duration') {
     if (!s.minMs && !s.maxMs) return none;
     const summary = [s.minMs ? `≥ ${s.minMs} ms` : '', s.maxMs ? `≤ ${s.maxMs} ms` : ''].filter(Boolean).join(' ');

@@ -62,7 +62,7 @@ describe('RootCauseRibbon — canlı adaylar yalnız causeEligible (v0.10.1090)'
       row('svc-c', 213, { direction: 'better', relation: 'downstream' }),
       row('svc-x', 62, { direction: 'worse', relation: 'downstream', causeEligible: true }),
     ], true));
-    expect(txt).toContain('Ranked candidates');
+    expect(txt).toContain('Adaylar');
     expect(txt).toContain('svc-x');
     for (const bad of ['svc-b', 'svc-u', 'svc-c']) expect(txt).not.toContain(bad);
     expect(txt).not.toContain('none is a connected, worsening dependency');
@@ -73,11 +73,11 @@ describe('RootCauseRibbon — canlı adaylar yalnız causeEligible (v0.10.1090)'
       row('svc-b', 404, { direction: 'lost' }),
       row('svc-u', 220, { direction: 'worse' }),
     ], true));
-    expect(txt).toContain('Ranked candidates');
+    expect(txt).toContain('Adaylar');
     expect(txt).toContain('Other services moved in the same window but none is a connected, worsening dependency of svc-a.');
     expect(txt).not.toContain('svc-b');
     expect(txt).not.toContain('svc-u');
-    expect(txt).not.toContain('No correlating signals');
+    expect(txt).not.toContain('İlişkili sinyal yok');
   });
 
   it('topoloji okunamadı → "bağlantı doğrulanamadı"', async () => {
@@ -88,7 +88,7 @@ describe('RootCauseRibbon — canlı adaylar yalnız causeEligible (v0.10.1090)'
 
   it('kıpırdayan servis yok → eski "No correlating signals" boş hâli', async () => {
     const txt = await mount(rcOf([], true));
-    expect(txt).toContain('No correlating signals');
-    expect(txt).not.toContain('Ranked candidates');
+    expect(txt).toContain('İlişkili sinyal yok');
+    expect(txt).not.toContain('Adaylar');
   });
 });

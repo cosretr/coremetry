@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useShortcuts, type Shortcut } from './keyboard';
+import { uiT } from '@/lib/i18n';
 
 // useTableNav adds Vim/Datadog-style row navigation to any
 // table-like list page:
@@ -166,13 +167,13 @@ export function useTableNav<T>(
     !enabled ? [] : scoped([
       {
         keys: 'j',
-        label: 'Move selection down',
+        label: uiT('ui.m.moveSelectionDown'),
         group: 'Lists',
         handler: () => step('down'),
       },
       {
         keys: 'k',
-        label: 'Move selection up',
+        label: uiT('ui.m.moveSelectionUp'),
         group: 'Lists',
         handler: () => step('up'),
       },
@@ -187,19 +188,19 @@ export function useTableNav<T>(
         // kaydı ulaşılamaz olurdu, o yüzden kaldırıldı — çalışmayan bir
         // kısayolu yardım ekranında listelemek operatöre yalan söylemek.
         keys: 'shift+g',
-        label: 'Jump to last row (Shift+G)',
+        label: uiT('ui.m.jumpToLastRowShiftG'),
         group: 'Lists',
         handler: () => setSelected(items.length > 0 ? items.length - 1 : -1),
       },
       {
         keys: 'g g',
-        label: 'Jump to first row (gg)',
+        label: uiT('ui.m.jumpToFirstRowGg'),
         group: 'Lists',
         handler: () => setSelected(items.length > 0 ? 0 : -1),
       },
       {
         keys: 'Enter',
-        label: 'Open selected row',
+        label: uiT('ui.m.openSelectedRow'),
         group: 'Lists',
         handler: () => {
           if (selected >= 0 && selected < items.length && open) {
@@ -209,7 +210,7 @@ export function useTableNav<T>(
       },
       {
         keys: 'o',
-        label: 'Open selected row (o)',
+        label: uiT('ui.m.openSelectedRowO'),
         group: 'Lists',
         handler: () => {
           if (selected >= 0 && selected < items.length && open) {
@@ -219,7 +220,7 @@ export function useTableNav<T>(
       },
       {
         keys: 'Escape',
-        label: 'Clear row selection',
+        label: uiT('ui.m.clearRowSelection'),
         group: 'Lists',
         evenInInputs: true,
         handler: () => setSelected(-1),

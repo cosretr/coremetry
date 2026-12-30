@@ -8,7 +8,8 @@ import { sevClass, sevName } from '@/lib/utils';
 import type { LogPatternGroup, LogPatternsResult } from '@/lib/types';
 import { problemWindowNs } from './problemOffenders';
 import { coveredLabel } from '@/components/LogPatternsPanel';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2286 — metinler arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number'; // v0.10.2286 — metinler arayüz dilinde (TR aynı)
 
 // ProblemLogEvidence — v0.10.452 (log arama denetimi C1): Problem
 // detayında "Log kanıtı" — problem penceresinde servisin ERROR+ log
@@ -32,9 +33,9 @@ export const PROBLEM_LOG_SAMPLE = 500;
 export const PROBLEM_LOG_SEVERITY = 17;
 
 export function patternsTotalLabel(d: Pick<LogPatternsResult, 'total' | 'totalIsLowerBound' | 'sampled' | 'cap' | 'distinct'>, lang: Lang = 'tr'): string {
-  const tot = `${d.totalIsLowerBound ? '≥ ' : ''}${d.total.toLocaleString()} ERROR+ log`;
-  const cap = d.sampled >= d.cap ? tf('plog.total.cap', lang, { n: d.cap.toLocaleString() }) : '';
-  return `${tot} · ${tf('plog.total.sampled', lang, { n: d.sampled.toLocaleString(), cap })} · ${tf('plog.total.distinct', lang, { n: d.distinct })}`;
+  const tot = `${d.totalIsLowerBound ? '≥ ' : ''}${fmtInt(d.total)} ERROR+ log`;
+  const cap = d.sampled >= d.cap ? tf('plog.total.cap', lang, { n: fmtInt(d.cap) }) : '';
+  return `${tot} · ${tf('plog.total.sampled', lang, { n: fmtInt(d.sampled), cap })} · ${tf('plog.total.distinct', lang, { n: d.distinct })}`;
 }
 
 // v0.10.2286 — kolon etiketleri arayüz dilinde (plog.col.*); id / genişlik / sıralama aynı.
@@ -97,7 +98,7 @@ export function ProblemLogEvidence({ service, startedAt, resolvedAt, linkWindow 
                             title={`${r.sample}\n${t('plog.row.title', lang)}`}>{r.template}</Link>
                         : r.template}
                     </td>
-                    <td className="num">{r.count.toLocaleString()}</td>
+                    <td className="num">{fmtInt(r.count)}</td>
                     <td className="num">{r.serviceCount}</td>
                   </tr>
                 ))}

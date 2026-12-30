@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import { uiRich } from '@/lib/i18nRich';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
@@ -11,11 +12,11 @@ import { Button } from '@/components/ui/Button';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import { api } from '@/lib/api';
 import { raceGuard } from '@/lib/raceGuard';
-import { tsLong, fmtNum } from '@/lib/utils';
+import { tsLong, fmtNum, fmtFixed, fmtMs } from '@/lib/utils';
 import { diffFlame } from '@/lib/flameDiff';
 import type { ProfileDetail, ProfileRow } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
 
 // /profile renders one profile's flamegraph by default. When
 // the URL carries `?baseline=<id>` we fetch a second profile,
@@ -148,17 +149,17 @@ function ProfileDetailInner() {
       <Topbar title={tn('page.profile')} />
       <PageShell>
         <div style={{ marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Button variant="secondary" onClick={() => navigate(-1)}>← Back</Button>
+          <Button variant="secondary" onClick={() => navigate(-1)}>{uiT('ui.m.back2')}</Button>
           {data && (
             <>
               <code style={{ fontSize: 11, color: 'var(--text2)', background: 'var(--bg2)', padding: '2px 6px', borderRadius: 4 }}>
                 {data.meta.profileId}
-                <CopyButton value={data.meta.profileId} title="Copy profile ID" />
+                <CopyButton value={data.meta.profileId} title={uiT('ui.m.copyProfileId')} />
               </code>
               <span className="badge b-info">{data.meta.profileType.toUpperCase()}</span>
               <span style={{ fontSize: 12, color: 'var(--text2)' }}>{data.meta.serviceName}</span>
               <span style={{ fontSize: 12, color: 'var(--text2)' }}>
-                {tsLong(data.meta.startTime)} · {data.meta.durationMs > 0 ? `${(data.meta.durationMs/1000).toFixed(1)}s window` : '—'}
+                {tsLong(data.meta.startTime)} · {data.meta.durationMs > 0 ? uiT('ui.m.sWindow', { a: fmtMs(data.meta.durationMs) }) : '—'}
               </span>
               {/* Compare picker — when no baseline is set we
                   show "Compare with…" which opens the picker;
@@ -174,7 +175,7 @@ function ProfileDetailInner() {
                     if (recentProfiles === null) setRecentProfiles(undefined);
                     setPickerOpen(o => !o);
                   }}>
-                  {pickerOpen ? 'Cancel' : 'Compare with…'}
+                  {pickerOpen ? uiT('ui.m.cancel') : uiT('ui.m.compareWith')}
                 </Button>
               )}
               {baselineId && (
@@ -185,13 +186,13 @@ function ProfileDetailInner() {
                   border: '1px solid var(--border)',
                   borderRadius: 4, padding: '2px 8px',
                 }}>
-                  vs baseline <code>{baselineId.slice(0, 12)}…</code>
+                  {uiT('ui.m.vsBaseline2')} <code>{baselineId.slice(0, 12)}…</code>
                   <Button variant="ghost" size="sm" onClick={() => setBaseline('')}
-                    title="Clear baseline">✕</Button>
+                    title={uiT('ui.m.clearBaseline')}>✕</Button>
                 </span>
               )}
               <span style={{ fontSize: 12, color: 'var(--text3)', marginLeft: 'auto' }}>
-                {fmtNum(data.meta.sampleCount)} samples
+                {fmtNum(data.meta.sampleCount)} {uiT('ui.m.samples')}
               </span>
             </>
           )}
@@ -209,9 +210,7 @@ function ProfileDetailInner() {
             borderRadius: 8,
           }}>
             <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>
-              Pick a baseline profile to diff against —
-              {' '}<b style={{ color: 'var(--text)' }}>{data.meta.serviceName}</b>'s
-              {' '}last 24h.
+              {uiRich('ui.m.pickBaselineOf', { a: <b key="s" style={{ color: 'var(--text)' }}>{data.meta.serviceName}</b> })}
             </div>
             <div className="table-wrap">
               <table {...dt.tableProps}>
@@ -224,12 +223,12 @@ function ProfileDetailInner() {
                       <DataTableCell dt={dt} col="id" row={p} value={`${p.profileId.slice(0, 16)}…`} title={p.profileId} />
                       <DataTableCell dt={dt} col="type" row={p}><span className="badge b-info">{p.profileType.toUpperCase()}</span></DataTableCell>
                       <DataTableCell dt={dt} col="host" row={p} value={p.hostName} />
-                      <DataTableCell dt={dt} col="duration" row={p} value={`${(p.durationMs / 1000).toFixed(1)}s`} />
+                      <DataTableCell dt={dt} col="duration" row={p} value={fmtMs(p.durationMs)} />
                       <DataTableCell dt={dt} col="samples" row={p} value={fmtNum(p.sampleCount)} />
                       <DataTableCell dt={dt} col="actions" row={p}>
                         <Button variant="secondary" size="sm"
                           onClick={() => setBaseline(p.profileId)}>
-                          Use as baseline →
+                          {uiT('ui.m.useAsBaseline')}
                         </Button>
                       </DataTableCell>
                     </tr>
@@ -240,9 +239,9 @@ function ProfileDetailInner() {
           </div>
         )}
 
-        {!id && <Empty icon="⚠" title="Missing profile id" />}
+        {!id && <Empty icon="⚠" title={uiT('ui.m.missingProfileId')} />}
         {id && data === undefined && <Spinner />}
-        {id && data === null && <Empty icon="⚠" title="Profile not found or failed to parse" />}
+        {id && data === null && <Empty icon="⚠" title={uiT('ui.m.profileNotFoundOrFailedTo')} />}
 
         {/* Render path:
               • baseline set + both fetched + diff built → FlameDiff
@@ -261,7 +260,7 @@ function ProfileDetailInner() {
               background: 'var(--bg1)', border: '1px solid var(--border)',
               borderRadius: 6,
             }}>
-              Baseline profile failed to load — showing the current profile only.
+              {uiT('ui.m.baselineProfileFailedToLoadShowing')}
             </div>
             <FlameGraph root={data.flame} unit={data.unit} />
           </>

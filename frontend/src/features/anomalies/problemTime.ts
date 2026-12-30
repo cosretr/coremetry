@@ -1,3 +1,7 @@
+import { fmtFixed } from '@/lib/utils';
+import { activeLang } from '@/lib/format/lang';
+import type { Lang } from '@/lib/i18n';
+import { durationCoarse } from '@/lib/format/duration';
 // problemTime — Problems redesign (Variant B) time formatting rules.
 // Spec (coremetry-problems-redesign-prompt): the occurrences histogram
 // axis shows dated ticks ("Jul 7 · 08:17") once the window exceeds 20
@@ -37,12 +41,8 @@ export function fmtStartedTs(tsNs: number, nowMs: number = Date.now()): string {
   return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} · ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
-// fmtDurationNs — compact triage duration: seconds under 90s, minutes
-// under 90m, one-decimal hours under 36h, then days.
-export function fmtDurationNs(ns: number): string {
+// fmtDurationNs — kısa olay süresi, etkin dilde (lib/format durationCoarse).
+export function fmtDurationNs(ns: number, lang: Lang = activeLang()): string {
   const s = Math.max(0, Math.round(ns / 1e9));
-  if (s < 90) return `${s}s`;
-  if (s < 90 * 60) return `${Math.round(s / 60)}m`;
-  if (s < 36 * 3600) return `${(s / 3600).toFixed(1)}h`;
-  return `${(s / 86400).toFixed(1)}d`;
+  return durationCoarse(s, lang);
 }

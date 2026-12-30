@@ -30,10 +30,7 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/components/AuthProvider', () => ({
   useAuth: () => ({ user: { username: 'op', email: 'op@example.test', role: 'admin' }, loading: false }),
 }));
-vi.mock('@/lib/i18n', async (orig) => {
-  const m = await orig<typeof import('@/lib/i18n')>();
-  return { ...m, useT: () => (k: string) => m.t(k, 'tr') };
-});
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).trLang(await orig()));
 
 import { SSOTab } from './SsoTab';
 import { t } from '@/lib/i18n';

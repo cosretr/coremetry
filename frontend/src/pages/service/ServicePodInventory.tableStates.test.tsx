@@ -28,7 +28,7 @@ const m = vi.hoisted(() => ({
 
 // 2026-12-14 — sekme arayüz dilini izler; bu test Türkçe metni çiviler (EN: ServiceInfraTab.lang.test).
 const L = vi.hoisted(() => ({ lang: 'tr' as 'tr' | 'en' }));
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => L.lang }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).langMock(await orig(), () => L.lang));
 vi.mock('./useServicePods', () => ({ useServicePods: () => m.th }));
 vi.mock('@/lib/queries', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -243,8 +243,8 @@ describe('ServicePodInventory — durumlar pod tablosunun içinde (v0.10.973)', 
     m.th = thStub({ rows: [thanosPod('orders-1')] });
     const el = await mount();
     const h = heads(el).join('|');
-    for (const want of ['Pod', 'Durum', 'Cluster', 'CPU', 'Bellek', 'Spans']) expect(h).toContain(want);
-    for (const gone of ['Kaynak', 'Node', 'Workload', 'Net in / out']) expect(h).not.toContain(gone);
+    for (const want of ['Pod', 'Durum', 'Cluster', 'CPU', 'Bellek', 'Span']) expect(h).toContain(want);
+    for (const gone of ['Kaynak', 'Node', 'İş yükü', 'Ağ gelen / giden']) expect(h).not.toContain(gone);
     // Hücre sayısı başlıkla aynı (gizli kolonun hücresi de çizilmez).
     expect(el.querySelectorAll('[id="pod-row-orders-1"] > td').length).toBe(el.querySelectorAll('thead th').length);
   });
@@ -253,7 +253,7 @@ describe('ServicePodInventory — durumlar pod tablosunun içinde (v0.10.973)', 
     m.th = thStub({ rows: [thanosPod('orders-1')] });
     const el = await mount(undefined, true);
     const h = heads(el).join('|');
-    for (const want of ['Kaynak', 'Cluster', 'Node', 'Workload', 'Net in / out']) expect(h).toContain(want);
+    for (const want of ['Kaynak', 'Cluster', 'Node', 'İş yükü', 'Ağ gelen / giden']) expect(h).toContain(want);
     expect(el.querySelector('[id="pod-row-orders-1"] .badge.b-gray')?.textContent).toBe('T');
   });
 

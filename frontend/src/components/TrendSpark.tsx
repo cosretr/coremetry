@@ -3,7 +3,7 @@ import { downsampleBuckets, maxBarsForWidth, barIndexAt, sparkRenderMode, sparkB
 import { fmtNum } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
 import { SparkReadout } from './SparkReadout';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 
 // TrendSpark — v0.10.697 (operatör: Operations tablosundaki üç mikro sparkline
 // "kullanışsız"; mockup B onaylı). Tek geniş trend grafiği: çubuklar çağrı
@@ -92,8 +92,8 @@ export function TrendSpark({ calls, errors, p99, width = 160, height = 30, class
         <SparkReadout anchorRef={svgRef} at={(hi + 0.5) / N}
           title={win ? fmtBucketWindow(win.startMs, win.endMs, win.stepSec) : tf('ui.g.bucket', lang, { a: hi + 1, b: N })}
           rows={[
-            { label: 'Calls', color: SERIES_C.calls, value: fmtNum(Math.round(c[hi] ?? 0)) },
-            { label: 'Errors', color: SERIES_C.errors, value: fmtNum(Math.round(e[hi] ?? 0)) },
+            { label: uiT('ui.m.calls'), color: SERIES_C.calls, value: fmtNum(Math.round(c[hi] ?? 0)) },
+            { label: uiT('ui.m.errors'), color: SERIES_C.errors, value: fmtNum(Math.round(e[hi] ?? 0)) },
             { label: 'P99', color: SERIES_C.p99, value: fmtSmart(p[hi], 'ms') },
           ]}
           hint={hint}

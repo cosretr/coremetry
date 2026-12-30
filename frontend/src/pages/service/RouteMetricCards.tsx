@@ -19,7 +19,7 @@ import { RATE_WINDOW_FLOOR_S } from '@/lib/httpMetrics';
 import { isInfraRoute } from '@/lib/infraRoutes';
 import { stepForWidth } from '@/lib/chartStep';
 import { encodeFilters } from '@/lib/urlState';
-import { t as tl, tf, type Lang } from '@/lib/i18n';
+import { t as tl, tf, type Lang, uiT } from '@/lib/i18n';
 import { RED_CHART_HEIGHT } from '@/lib/chart/redChart';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { MetricQuery } from '@/lib/metricQuery';
@@ -201,14 +201,14 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
     <>
       {/* v0.9.1163 (operatör-raporlu: "çift ⋯") — suppressMenu + fonksiyon
           çocuk: kapı eylemleri panelin KENDİ ⋯ menüsüne menuExtra ile iner. */}
-      <MetricPanel compact menuOnly suppressMenu title="Response time" metricQuery={p.rtQuery} executedQuery={rtAvgQ.data?.meta?.executed}>
+      <MetricPanel compact menuOnly suppressMenu title={uiT('ui.m.responseTime2')} metricQuery={p.rtQuery} executedQuery={rtAvgQ.data?.meta?.executed}>
         {(doorway) => (
           /* v0.9.736 (operatör düzeni): yalnız METRİK response time. */
           <Suspense key="rt-metric-v2-main" fallback={<Spinner />}>
             <CorePanelMultiLazy
               // v0.9.774 — başlıkta AGG YAZILI; v0.9.1274 metrik adı başlıkta yazmaz
               // (⋯ → "Sorguyu göster" ve boş-durum ipucunda).
-              title={`Response time · avg (by ${famGrpc ? 'method' : 'route'})`}
+              title={uiT('ui.m.responseTimeAvgBy', { a: famGrpc ? 'method' : 'route' })}
               menuExtra={doorway}
               storageKey={`ov-response-time-metric-v2${sfx}`} height={RED_CHART_HEIGHT} onExpandClick={p.onRtExpand}
               ghostItems={p.ghosts?.rt}
@@ -235,7 +235,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
           </Suspense>
         )}
       </MetricPanel>
-      <MetricPanel compact menuOnly suppressMenu title="Throughput" metricQuery={p.tputQuery}>
+      <MetricPanel compact menuOnly suppressMenu title={uiT('ui.m.throughput')} metricQuery={p.tputQuery}>
         {(doorway) => (<>
           {/* v0.9.736 (operatör düzeni): METRİK throughput (route kırılımı). */}
           <Suspense key="tput-metric-v2-main" fallback={<Spinner />}>

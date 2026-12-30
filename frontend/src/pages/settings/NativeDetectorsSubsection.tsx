@@ -6,6 +6,7 @@
 // v0.10.2270 — log_pattern, trace_op ve behavior satırları dedektörleriyle
 // birlikte silindi; kayıtlı blobdaki eski adları sunucu sessizce düşürür.
 import { useEffect, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField } from '@/components/coremetry/Field';
@@ -76,7 +77,7 @@ export function NativeDetectorsSubsection() {
             ))}
           </div>
           <div className="mt-[18px]">
-            <ActionRow confirm={<Button onClick={save} loading={busy}>Save</Button>}
+            <ActionRow confirm={<Button onClick={save} loading={busy}>{uiT('ui.m.save')}</Button>}
               secondary={<Button variant="outline" onClick={() => { void offAll(); }} disabled={busy} data-testid="native-off-all">Eski dedektörlerin hepsini kapat</Button>} />
             {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
           </div>

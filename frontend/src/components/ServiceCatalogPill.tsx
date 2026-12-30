@@ -6,6 +6,7 @@ import { ActionRow } from '@/components/coremetry/ActionRow';
 import { Chip } from '@/components/ui/Chip';
 import { SafeHref } from '@/components/ui/SafeHref';
 import type { ServiceMetadata } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 // ServiceCatalogPill — Datadog "service catalog" lite. Shows
 // "team / oncall / runbook / repo" metadata as a single
@@ -46,7 +47,7 @@ export function ServiceCatalogPill({ service }: { service: string }) {
     return (
       <Button variant="secondary" size="sm"
         onClick={() => setEditing(true)}>
-        + Add catalog metadata
+        {uiT('ui.m.addCatalogMetadata')}
       </Button>
     );
   }
@@ -70,24 +71,24 @@ export function ServiceCatalogPill({ service }: { service: string }) {
       fontSize: 13, color: 'var(--text2)',
     }}>
       {meta.ownerTeam && (
-        <TeamPill label="owner" team={meta.ownerTeam} title="Owner team — click to see members" />
+        <TeamPill label={uiT('ui.m.owner')} team={meta.ownerTeam} title={uiT('ui.m.ownerTeamClickToSeeMembers')} />
       )}
       {meta.sreTeam && (
-        <TeamPill label="sre" team={meta.sreTeam} title="SRE team — click to see members" />
+        <TeamPill label="sre" team={meta.sreTeam} title={uiT('ui.m.sreTeamClickToSeeMembers')} />
       )}
       {meta.oncallUrl && (
-        <Link href={meta.oncallUrl} title="Open oncall page">oncall</Link>
+        <Link href={meta.oncallUrl} title={uiT('ui.m.openOncallPage')}>{uiT('ui.m.oncall')}</Link>
       )}
       {meta.runbookUrl && (
-        <Link href={meta.runbookUrl} title="Open runbook">runbook</Link>
+        <Link href={meta.runbookUrl} title={uiT('ui.m.openRunbook')}>runbook</Link>
       )}
       {meta.chatChannel && (
-        <Pill title="Zoom Chat channel">
-          <Label>chat</Label> {meta.chatChannel.replace(/^#/, '')}
+        <Pill title={uiT('ui.m.zoomChatChannel')}>
+          <Label>{uiT('ui.m.chat')}</Label> {meta.chatChannel.replace(/^#/, '')}
         </Pill>
       )}
       {meta.repository && (
-        <Link href={meta.repository} title="Open repository">repo</Link>
+        <Link href={meta.repository} title={uiT('ui.m.openRepository')}>{uiT('ui.m.repo')}</Link>
       )}
       {/* Operator-curated extras — Grafana, Kibana, Sensei,
           internal apps. Rendered after the built-in surfaces
@@ -98,7 +99,7 @@ export function ServiceCatalogPill({ service }: { service: string }) {
       ))}
       {isEditor && (
         <Button variant="ghost" size="sm" onClick={() => setEditing(true)}
-          title="Edit catalog metadata">✎</Button>
+          title={uiT('ui.m.editCatalogMetadata')}>✎</Button>
       )}
     </span>
   );
@@ -146,7 +147,7 @@ function Link({ href, title, children }: {
       color: 'var(--accent2)', textDecoration: 'none',
       whiteSpace: 'nowrap',
       fontWeight: 500,
-    }} fallback={<Pill title="unsafe link omitted">{children}</Pill>}>
+    }} fallback={<Pill title={uiT('ui.m.unsafeLinkOmitted')}>{children}</Pill>}>
       {children} ↗
     </SafeHref>
   );
@@ -180,32 +181,32 @@ function CatalogEditor({ initial, onSave, onCancel }: {
       background: 'var(--bg1)', border: '1px solid var(--border)',
       borderRadius: 8, marginTop: 6,
     }}>
-      <Field label="Owner team">
+      <Field label={uiT('ui.m.ownerTeam')}>
         <input value={m.ownerTeam ?? ''} placeholder="payments / search / ml"
           onChange={e => update({ ownerTeam: e.target.value })} />
       </Field>
-      <Field label="SRE team">
+      <Field label={uiT('ui.m.sreTeam')}>
         <input value={m.sreTeam ?? ''} placeholder="platform / sre-storefront"
           onChange={e => update({ sreTeam: e.target.value })} />
       </Field>
-      <Field label="Zoom Chat channel">
+      <Field label={uiT('ui.m.zoomChatChannel')}>
         <input value={m.chatChannel ?? ''} placeholder="payments-oncall"
           onChange={e => update({ chatChannel: e.target.value })} />
       </Field>
-      <Field label="Runbook URL">
+      <Field label={uiT('ui.m.runbookUrl')}>
         <input value={m.runbookUrl ?? ''} placeholder="https://wiki.internal/runbook/payments"
           onChange={e => update({ runbookUrl: e.target.value })} />
       </Field>
-      <Field label="Oncall URL">
+      <Field label={uiT('ui.m.oncallUrl')}>
         <input value={m.oncallUrl ?? ''} placeholder="https://pagerduty.com/schedules/abc"
           onChange={e => update({ oncallUrl: e.target.value })} />
       </Field>
-      <Field label="Repository">
+      <Field label={uiT('ui.m.repository')}>
         <input value={m.repository ?? ''} placeholder="https://github.com/org/payments"
           onChange={e => update({ repository: e.target.value })} />
       </Field>
-      <Field label="Description">
-        <input value={m.description ?? ''} placeholder="What this service does — one line"
+      <Field label={uiT('ui.m.description')}>
+        <input value={m.description ?? ''} placeholder={uiT('ui.m.whatThisServiceDoesOneLine')}
           onChange={e => update({ description: e.target.value })} />
       </Field>
       {/* Custom links editor — dynamic list with add/remove.
@@ -224,12 +225,12 @@ function CatalogEditor({ initial, onSave, onCancel }: {
         <ActionRow
           secondary={(
             <Button variant="secondary" size="sm" onClick={onCancel} disabled={busy}>
-              Cancel
+              {uiT('ui.m.cancel')}
             </Button>
           )}
           confirm={(
             <Button variant="primary" size="sm" onClick={submit} loading={busy}>
-              Save
+              {uiT('ui.m.save')}
             </Button>
           )} />
       </div>
@@ -272,7 +273,7 @@ function CustomLinksEditor({ links, onChange }: {
         fontSize: 10, color: 'var(--text3)',
         fontWeight: 600, letterSpacing: '0.4px', textTransform: 'uppercase',
       }}>
-        Custom links
+        {uiT('ui.m.customLinks')}
       </span>
       {links.map((l, i) => (
         <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -285,12 +286,12 @@ function CustomLinksEditor({ links, onChange }: {
             onChange={e => set(i, { url: e.target.value })}
             style={{ flex: 1 }} />
           <Button variant="ghost" size="sm" onClick={() => remove(i)}
-            title="Remove link">×</Button>
+            title={uiT('ui.m.removeLink')}>×</Button>
         </div>
       ))}
       <Button variant="accent" size="sm" onClick={add}
         style={{ alignSelf: 'flex-start' }}>
-        + Add link
+        {uiT('ui.m.addLink')}
       </Button>
     </div>
   );
@@ -355,15 +356,14 @@ function TeamPill({ label, team, title }: {
             textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6,
           }}>{label} · {team}</div>
           {members === undefined && (
-            <div style={{ fontSize: 12, color: 'var(--text3)' }}>Loading…</div>
+            <div style={{ fontSize: 12, color: 'var(--text3)' }}>{uiT('ui.m.loading')}</div>
           )}
           {members === null && (
-            <div style={{ fontSize: 12, color: 'var(--err)' }}>Lookup failed.</div>
+            <div style={{ fontSize: 12, color: 'var(--err)' }}>{uiT('ui.m.lookupFailed')}</div>
           )}
           {members && members.length === 0 && (
             <div style={{ fontSize: 12, color: 'var(--text3)', fontStyle: 'italic' }}>
-              No Coremetry users tagged with team "{team}". Admin → Users to
-              assign team labels.
+              {uiT('ui.m.noCoremetryUsersTaggedWithTeam')}{team}{uiT('ui.m.adminUsersToAssignTeamLabels')}
             </div>
           )}
           {members && members.length > 0 && (
@@ -376,7 +376,7 @@ function TeamPill({ label, team, title }: {
                     padding: '3px 6px', borderRadius: 3,
                     background: 'var(--bg2)',
                   }}
-                  title={`Email ${m.email}`}>
+                  title={uiT('ui.m.email', { a: m.email })}>
                   <span className="mono">{m.email}</span>
                   <span style={{
                     fontSize: 9, color: 'var(--text3)',

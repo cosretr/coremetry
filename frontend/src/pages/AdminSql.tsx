@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { useSqlSchema } from '@/lib/queries';
 import type { SQLResult, SchemaTable } from '@/lib/types';
 import { getRaw, setRaw, getItem, setItem, STORAGE_KEYS } from '@/lib/storage';
+import { uiT } from '@/lib/i18n';
 
 // Embedded SQL playground — admin-only ad-hoc CH query interface.
 // Three layers of defence (server allow-list, server readonly=2,
@@ -24,20 +25,20 @@ type Backend = 'clickhouse' | 'elasticsearch' | 'oracle';
 // Genel katalog sorguları; şema/tablo adı operatörün kaynağından gelir.
 // Sunucu tek SELECT/WITH kabul eder ve 10k satıra tavanlar (FETCH FIRST).
 const ORACLE_SAMPLES: { label: string; sql: string }[] = [
-  { label: 'Bağlantı testi — sunucu zamanı', sql: 'SELECT SYSDATE AS now_ts, SYSTIMESTAMP AS now_tz FROM dual' },
-  { label: 'Erişilebilir tablolar (ilk 200)', sql:
+  { get label() { return uiT('ui.m.connectionTestServerTime'); }, sql: 'SELECT SYSDATE AS now_ts, SYSTIMESTAMP AS now_tz FROM dual' },
+  { get label() { return uiT('ui.m.accessibleTablesFirst200'); }, sql:
     `SELECT owner, table_name, num_rows, last_analyzed
 FROM all_tables
 ORDER BY owner, table_name
 FETCH FIRST 200 ROWS ONLY` },
-  { label: 'Bir tablonun kolonları', sql:
+  { get label() { return uiT('ui.m.columnsOfATable'); }, sql:
     `-- <OWNER> ve <TABLE> yerine kaynağın şema/tablo adını yaz
 SELECT column_name, data_type, data_length, nullable
 FROM all_tab_columns
 WHERE owner = '<OWNER>' AND table_name = '<TABLE>'
 ORDER BY column_id` },
-  { label: 'Sürüm', sql: 'SELECT banner FROM v$version' },
-  { label: 'Şu an koşan oturumlar', sql:
+  { get label() { return uiT('ui.m.version'); }, sql: 'SELECT banner FROM v$version' },
+  { get label() { return uiT('ui.m.sessionsRunningNow'); }, sql:
     `SELECT sid, serial#, username, status, program, sql_id
 FROM v$session
 WHERE username IS NOT NULL
@@ -105,13 +106,13 @@ ORDER BY query_duration_ms DESC LIMIT 30` },
   // v0.9.506 — küme sağlığı / yük dağılımı üçlüsü. Operatör bunları
   // elle yazıyordu; /admin/clickhouse paneli aynı veriyi gösteriyor ama
   // konsolda ham okuma da lazım oluyor.
-  { label: 'Cluster nodes — küme adı + kayıtlı node listesi', sql:
+  { get label() { return uiT('ui.m.clusterNodesClusterNameRegisteredNode'); }, sql:
     `-- Küme adını buradan öğren; aşağıdaki iki örnek onu istiyor.
 -- is_local = 1 olan satır, bu sorguyu koşturan node.
 SELECT cluster, shard_num, replica_num, host_name, port, is_local
 FROM system.clusters
 ORDER BY cluster, shard_num, replica_num` },
-  { label: 'Koordinatör dağılımı — yük node\'lara eşit mi (query_log GEREKMEZ)', sql:
+  { get label() { return uiT('ui.m.coordinatorDistributionIsLoadEvenAcross'); }, sql:
     `-- <CLUSTER> yerine system.clusters'tan aldığın küme adını yaz.
 --
 -- InitialQuery = o node'un GİRİŞ NOKTASI olduğu sorgu sayısı; Distributed
@@ -135,7 +136,7 @@ FROM clusterAllReplicas('<CLUSTER>', system.events)
 WHERE event IN ('InitialQuery', 'SelectQuery', 'InsertQuery')
 GROUP BY node
 ORDER BY initial DESC` },
-  { label: 'Anlık bağlantı dağılımı — hangi node kaç sorgu çalıştırıyor', sql:
+  { get label() { return uiT('ui.m.currentConnectionsHowManyQueriesEach'); }, sql:
     `-- <CLUSTER> yerine küme adını yaz. Kümülatif değil ANLIK görüntü:
 -- şu an her node'da çalışan sorgu sayısı.
 SELECT hostName() AS node, count() AS running
@@ -220,7 +221,7 @@ export default function SQLPlaygroundPage() {
     setResult(undefined);
     try {
       if (backend === 'oracle' && !oracleSource) {
-        setResult({ columns: [], rows: [], rowCount: 0, tookMs: 0, error: 'Önce bir Oracle kaynağı seç (Settings → Oracle).' });
+        setResult({ columns: [], rows: [], rowCount: 0, tookMs: 0, error: uiT('ui.m.selectAnOracleSourceFirstSettings') });
         return;
       }
       const res = backend === 'elasticsearch'
@@ -364,20 +365,20 @@ export default function SQLPlaygroundPage() {
                 reload. Swaps sample queries + run path; the
                 starter query is replaced to avoid a parse error
                 on first run. */}
-            <SegmentedControl size="sm" aria-label="Sorgu arka ucu" value={backend} onChange={switchBackend} options={[
+            <SegmentedControl size="sm" aria-label={uiT('ui.m.queryBackend')} value={backend} onChange={switchBackend} options={[
               { value: 'clickhouse', label: 'ClickHouse' },
               { value: 'elasticsearch', label: 'Elasticsearch', title: "Forwards the SQL to Elasticsearch's _sql endpoint. Requires the logs backend to be Elasticsearch." },
-              { value: 'oracle', label: 'Oracle', title: "Settings → Oracle'daki bir kaynağa salt-okunur sorgu: tek SELECT/WITH, 10k satır tavanı, kaynağın zaman aşımı." },
+              { value: 'oracle', label: 'Oracle', title: uiT('ui.m.readOnlyQueryAgainstASource') },
             ]} />
             {backend === 'oracle' && (
               /* v0.10.742 — kaynak seçici (Settings → Oracle listesi). */
               <select value={oracleSource} onChange={e => pickOracleSource(e.target.value)}
-                aria-label="Oracle kaynağı" title="Sorgunun gideceği Oracle kaynağı" style={{ fontSize: 11 }}>
-                {oracleQ.isPending && <option value="">kaynaklar yükleniyor…</option>}
-                {!oracleQ.isPending && oracleSources.length === 0 && <option value="">Oracle kaynağı yok — Settings → Oracle</option>}
+                aria-label={uiT('ui.m.oracleSource')} title={uiT('ui.m.oracleSourceTheQueryGoesTo')} style={{ fontSize: 11 }}>
+                {oracleQ.isPending && <option value="">{uiT('ui.m.loadingSources')}</option>}
+                {!oracleQ.isPending && oracleSources.length === 0 && <option value="">{uiT('ui.m.noOracleSourceSettingsOracle')}</option>}
                 {oracleSources.map(sc => (
                   <option key={sc.id} value={sc.id}>
-                    {sc.name}{sc.enabled ? '' : ' (poller kapalı)'}{sc.passwordResolved ? '' : ' · şifre çözülemedi'}
+                    {sc.name}{sc.enabled ? '' : ' ' + uiT('ui.m.pollerOff')}{sc.passwordResolved ? '' : ' ' + uiT('ui.m.couldNotDecryptPassword')}
                   </option>
                 ))}
               </select>
@@ -411,7 +412,7 @@ export default function SQLPlaygroundPage() {
             <span style={{ flex: 1 }} />
             <span style={{ fontSize: 11, color: 'var(--text3)' }}>
               {backend === 'oracle'
-                ? 'read-only (SELECT/WITH, alt sorguya sarılı) · kaynağın zaman aşımı · 10k row cap'
+                ? uiT('ui.m.readOnlySelectWithWrappedIn')
                 : 'read-only · 60s timeout · 10k row cap'}
             </span>
           </div>

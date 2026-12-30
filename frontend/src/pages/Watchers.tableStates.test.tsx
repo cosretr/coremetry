@@ -113,7 +113,7 @@ describe('/watchers — durumlar tablonun içinde (v0.10.967)', () => {
     expect(row.querySelectorAll('td').length).toBe(1);
     expect(row.textContent).toContain('Henüz watcher yok');
     const cta = row.querySelector('[data-dt-state-detail] button') as HTMLButtonElement;
-    expect(cta?.textContent).toContain('Import ES watcher');
+    expect(cta?.textContent).toContain('ES watcher içe aktar');
     expect(el.querySelector('[data-testid="watcher-import-modal"]')).toBeNull();
     await act(async () => { cta.click(); });
     expect(el.querySelector('[data-testid="watcher-import-modal"]')).not.toBeNull();

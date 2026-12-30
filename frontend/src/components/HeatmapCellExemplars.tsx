@@ -12,7 +12,8 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number';
 
 // HeatmapCellExemplars — v0.5.260. Honeycomb-classic "click the
 // slow band → see what traces ran there" workflow. Modal opens
@@ -159,15 +160,15 @@ export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exempl
       }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 4 }}>
           <span style={{ fontSize: 15, fontWeight: 700 }}>
-            Trace exemplars
+            {uiT('ui.m.traceExemplars')}
           </span>
           <span style={{ fontSize: 12, color: 'var(--text3)', flex: 1 }}>
             {fmtSmart(cell.lowDurMs, 'ms')} – {fmtSmart(cell.highDurMs, 'ms')} ·{' '}
             {fmtClock(cell.timeNs / 1e6)} ·{' '}
-            {cell.count.toLocaleString()} spans in cell
+            {fmtInt(cell.count)} {uiT('ui.m.spansInCell')}
           </span>
-          <IconButton variant="secondary" size="sm" aria-label="Close exemplars"
-            tooltip="Close" onClick={onClose} icon="✕" />
+          <IconButton variant="secondary" size="sm" aria-label={uiT('ui.m.closeExemplars')}
+            tooltip={uiT('ui.m.close')} onClick={onClose} icon="✕" />
         </div>
         <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 14 }}>
           {/* v0.9.869 (tutarlılık denetimi MT3 sınıfı, YENİ bulgu) — eski
@@ -176,8 +177,7 @@ export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exempl
               tıklayan operatör hiçbir şey görmüyor ve modal'ın bozuk
               olduğunu sanıyor. MT3'le aynı karar: vaat düzeltilir, tık
               bağlanmaz. */}
-          Top 20 traces ordered by duration desc, applying the heatmap's
-          current filter set. Click a trace id to open its waterfall.
+          {uiT('ui.m.top20TracesOrderedByDuration')}
         </div>
 
         {traces && traces.length > 0 && exemplarTraceId && (
@@ -216,11 +216,11 @@ export function HeatmapCellExemplars({ cell, bucketWidthNs, filters, dsl, exempl
                   )}
                 </DataTableCell>
                 <DataTableCell dt={dt} col="duration" row={t} value={fmtSmart(t.durationMs ?? 0, 'ms')} />
-                <DataTableCell dt={dt} col="spans" row={t} value={(t.spanCount ?? 0).toLocaleString()} />
+                <DataTableCell dt={dt} col="spans" row={t} value={fmtInt(t.spanCount ?? 0)} />
                 <DataTableCell dt={dt} col="started" row={t} value={tsLong(t.startTime)} className="mono" />
                 <td>
                   {t.hasError && (
-                    <span title="root span errored"
+                    <span title={uiT('ui.m.rootSpanErrored')}
                       style={{ color: 'var(--err)', fontWeight: 700 }}>!</span>
                   )}
                 </td>

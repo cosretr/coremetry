@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { Chip } from '@/components/ui/Chip';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs, fmtPct } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtPct, fmtFixed } from '@/lib/utils';
 import { useLang } from '@/lib/i18n';
 import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, RedisMetrics } from '@/lib/types';
@@ -59,7 +59,7 @@ export function RedisPanel({ instance, range, onZoom, onZoomReset }: {
               sub={data.memory.maxBytes > 0 ? `${fmtPct(data.memory.usagePct, 1)} of max` : undefined}
               tone={data.memory.usagePct >= 90 ? 'err' : data.memory.usagePct >= 75 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'redis.memory.used', label: 'Memory used', unit: 'bytes' })} />
-            <Stat label="Fragmentation" value={data.memory.fragmentationRatio.toFixed(2)}
+            <Stat label="Fragmentation" value={fmtFixed(data.memory.fragmentationRatio, 2)}
               tone={data.memory.fragmentationRatio > 1.5 ? 'warn'
                   : data.memory.fragmentationRatio > 5 ? 'err' : 'ok'}
               onClick={() => setDrill({ metric: 'redis.memory.fragmentation_ratio', label: 'Memory fragmentation ratio' })} />
@@ -68,7 +68,7 @@ export function RedisPanel({ instance, range, onZoom, onZoomReset }: {
             <Stat label="Hit rate" value={fmtPct(data.hitRatePct, 1)}
               tone={data.hitRatePct < 90 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'redis.keyspace.hits', label: 'Keyspace hits' })} />
-            <Stat label="Keys evicted/s" value={data.keysEvictedPerSec.toFixed(2)}
+            <Stat label="Keys evicted/s" value={fmtFixed(data.keysEvictedPerSec, 2)}
               tone={data.keysEvictedPerSec > 0.5 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'redis.keys.evicted', label: 'Keys evicted', unit: '/s' })} />
             <Stat label="Keys expired/s" value={fmtNum(data.keysExpiredPerSec)}
@@ -83,7 +83,7 @@ export function RedisPanel({ instance, range, onZoom, onZoomReset }: {
             <Stat label="Slowlog" value={fmtNum(data.slowlogEntries)}
               tone={data.slowlogEntries > 100 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'redis.slowlog.length', label: 'Slowlog entries' })} />
-            <Stat label="Conn rejected/s" value={data.connectionsRejectedPerSec.toFixed(2)}
+            <Stat label="Conn rejected/s" value={fmtFixed(data.connectionsRejectedPerSec, 2)}
               tone={data.connectionsRejectedPerSec > 0 ? 'err' : 'ok'}
               onClick={() => setDrill({ metric: 'redis.connections.rejected', label: 'Connections rejected', unit: '/s' })} />
             <Stat label="Memory RSS" value={bytes(data.memory.rssBytes, lang)}

@@ -3,6 +3,7 @@
 // Rozet /ai sayfasında (son 24 saat). Kutular STRING state (aiTuning
 // deseni): çeviri saf modülde (aiBudget.ts), burada yalnız form.
 import { useEffect, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Button } from '@/components/shadcn/button';
 import { Field } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
@@ -62,7 +63,7 @@ export function AiBudgetPanel() {
           inputMode="numeric" value={form.p95Ms} onChange={set('p95Ms')} disabled={!loaded || busy} />
       </div>
       <div className="mt-3">
-        <ActionRow confirm={<Button type="submit" loading={busy} disabled={!loaded}>Kaydet</Button>} />
+        <ActionRow confirm={<Button type="submit" loading={busy} disabled={!loaded}>{uiT('ui.m.save')}</Button>} />
       </div>
       {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
     </form>

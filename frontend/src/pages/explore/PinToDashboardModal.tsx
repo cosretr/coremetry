@@ -8,7 +8,7 @@ import { Field, SelectField } from '@/components/ui/Field';
 import { Spinner } from '@/components/Spinner';
 import { serverText } from '@/lib/serverText';
 import { dashboardHref } from '@/lib/dashboardHref';
-import { useT, t, useLang } from '@/lib/i18n';
+import { useT, t, useLang, uiT } from '@/lib/i18n';
 import type { DashboardPanelSkip, Panel } from '@/lib/types';
 
 // PinToDashboardModal (v0.8.419, DE4) — target picker for an Explore
@@ -61,7 +61,7 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
       if (target === 'new' && !origin) {
         const name = newName.trim() || 'Explore pins';
         const created = await api.createDashboard({
-          name, description: 'Pinned from Explore', panels: ps,
+          name, description: uiT('ui.m.pinnedFromExplore'), panels: ps,
         });
         setDone({ id: created.id, name, added: ps.length, skipped: [] });
       } else {
@@ -72,14 +72,14 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
       }
       void qc.invalidateQueries({ queryKey: ['dashboards'] });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Pin failed');
+      setErr(e instanceof Error ? e.message : uiT('ui.m.pinFailed'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title={origin ? tr('dash.addFromChat.title') : 'Pin to dashboard'} size="md"
+    <Modal open onClose={onClose} title={origin ? tr('dash.addFromChat.title') : uiT('ui.m.pinToDashboard')} size="md"
       footer={done ? (
         // v0.9.1006 (M4/O6) — bir KAPATMA sayfanın en davetkâr öğesi
         // olmamalı; iş zaten bitti, burada birincil bir eylem yok.
@@ -135,7 +135,7 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
           {target === 'new' && (
             <Field label={t('ui.t.newDashboardName', lang)} value={newName}
               onChange={e => setNewName(e.target.value)}
-              placeholder={origin ? undefined : 'Explore pins'} />
+              placeholder={origin ? undefined : uiT('ui.m.explorePins')} />
           )}
           {origin && <div className="cell-hint">{tr('dash.addFromChat.hint')}</div>}
           {err && <div style={{ fontSize: 12, color: 'var(--err)' }}>{err}</div>}

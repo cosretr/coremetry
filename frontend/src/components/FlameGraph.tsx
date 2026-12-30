@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { seriesColor, inkOn } from '@/lib/chartFmt';
 import type { FlameNode, ProfileUnit } from '@/lib/types';
 import { profileValue } from '@/lib/profileMethods';
-import { useLang } from '@/lib/i18n';
+import { useLang, uiT } from '@/lib/i18n';
 import { LinkButton } from './ui/LinkButton';
 
 interface Box {
@@ -60,7 +60,7 @@ export function FlameGraph({ root, totalWidth: fixedWidth, unit = 'count' }: { r
           </span>
         ))}
         <span style={{ marginLeft: 'auto', color: 'var(--text3)' }}>
-          total: {profileValue(focus.value, unit, lang)}{unit === 'count' ? ' samples' : ''}
+          {uiT('ui.m.total2')} {profileValue(focus.value, unit, lang)}{unit === 'count' ? ' ' + uiT('ui.m.samples') : ''}
         </span>
       </div>
 
@@ -112,9 +112,9 @@ export function FlameGraph({ root, totalWidth: fixedWidth, unit = 'count' }: { r
               </div>
             )}
             <div style={{ marginTop: 4, color: 'var(--text2)' }}>
-              value: {profileValue(hover.node.value, unit, lang)}
-              {hover.node.self ? ` · self: ${profileValue(hover.node.self, unit, lang)}` : ''}
-              {' · '}{fmtPct((hover.node.value / focus.value) * 100, 2)} of focus
+              {uiT('ui.m.value3')} {profileValue(hover.node.value, unit, lang)}
+              {hover.node.self ? ' ' + uiT('ui.m.self', { a: profileValue(hover.node.self, unit, lang) }) : ''}
+              {' · '}{fmtPct((hover.node.value / focus.value) * 100, 2)} {uiT('ui.m.ofFocus')}
             </div>
           </div>
         )}

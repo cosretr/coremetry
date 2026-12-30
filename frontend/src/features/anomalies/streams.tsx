@@ -17,7 +17,7 @@ import { Badge, Button, Card, DisclosureButton, Row, useConfirm } from '@/compon
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import { ClusterChips } from '@/components/ClusterChips';
 import { AIExplainButton } from '@/components/ai/AIExplainButton';
-import { t as tl, tf, useLang, useT } from '@/lib/i18n'; // v0.10.1338; v0.10.2282 useLang
+import { t as tl, tf, useLang, useT, uiT, stateText } from '@/lib/i18n'; // v0.10.1338; v0.10.2282 useLang
 // v0.9.1137 (AI Faz 2.4) — log deseni kartının yuvası (ızgara varyantı).
 import { useInsightRow, InsightRowChip, InsightGridSlot } from '@/components/ai/insightRow';
 import { RootCauseRibbon } from '@/components/RootCauseRibbon';
@@ -29,7 +29,7 @@ import {
   useCreateAnomalySilence, useDeleteAnomalySilence,
   useBulkDeleteAnomalySilences,
 } from '@/lib/queries';
-import { fmtNum, tsCompact, tsLong } from '@/lib/utils';
+import { fmtNum, tsCompact, tsLong, fmtFixed, fmtMs } from '@/lib/utils';
 import { logsLinkForPattern } from './patternLogsLink'; // v0.10.1071 — saf modüle taşındı
 import { anomalyEventHref } from '@/lib/anomalyHref';
 import { anomalyPlainHeadline } from '@/lib/anomalyNarrative';
@@ -136,15 +136,15 @@ function MetricSection({ items }: { items: Problem[] | undefined }) {
   if (items === undefined) return null;
   return (
     <AnomalyShell
-      title="Metric anomalies"
-      hint={`${items.length} service-level z-score deviation${items.length === 1 ? '' : 's'} open`}
+      title={uiT('ui.m.metricAnomalies')}
+      hint={uiT('ui.m.serviceLevelZScoreDeviationOpen', { a: items.length, b: items.length === 1 ? '' : 's' })}
       count={items.length}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 10 }}>
         {items.map(p => (
           <Card key={p.id}>
             <Row gap={2} style={{ marginBottom: 4 }}>
               <Badge tone={p.severity === 'critical' ? 'danger' : 'warning'} style={{ fontSize: 10 }}>
-                {p.severity.toUpperCase()}
+                {stateText(p.severity, true)}
               </Badge>
               <span style={{ fontWeight: 600, fontSize: 12 }}>{p.metric}</span>
               <span style={{ flex: 1 }} />
@@ -152,7 +152,7 @@ function MetricSection({ items }: { items: Problem[] | undefined }) {
                 style={{ fontSize: 11, color: 'var(--accent2)' }} />
             </Row>
             <div style={{ fontSize: 11, color: 'var(--text2)' }}>
-              {p.description || <>value <span className="mono">{p.value.toFixed(2)}</span> vs threshold <span className="mono">{p.threshold.toFixed(2)}</span></>}
+              {p.description || <>{uiT('ui.m.value2')} <span className="mono">{fmtFixed(p.value, 2)}</span> {uiT('ui.m.vsThreshold')} <span className="mono">{fmtFixed(p.threshold, 2)}</span></>}
             </div>
           </Card>
         ))}
@@ -177,7 +177,7 @@ function SilencesSection({ items, onUnmute, onUnmuteAll, canEdit }: {
     }}>
       <span style={{ fontSize: 11, color: 'var(--text2)', fontWeight: 700,
                      textTransform: 'uppercase', letterSpacing: '.06em' }}>
-        Muted
+        {uiT('ui.m.muted')}
         <span className="mono" style={{ marginLeft: 6, color: 'var(--text3)', fontWeight: 600 }}>
           {items.length}
         </span>
@@ -185,31 +185,28 @@ function SilencesSection({ items, onUnmute, onUnmuteAll, canEdit }: {
       {canEdit && items.length > 1 && (
         <Button variant="ghost-danger" size="sm"
           onClick={() => void onUnmuteAll(items.map(s => s.id))}
-          title="Unmute every active silence">
-          Unmute all
+          title={uiT('ui.m.unmuteEveryActiveSilence')}>
+          {uiT('ui.m.unmuteAll')}
         </Button>
       )}
       {items.map(s => {
         const remaining = Math.max(0, s.untilAt / 1e6 - Date.now());
-        const remainStr = remaining > 24 * 3600 * 1000
-          ? `${Math.floor(remaining / (24 * 3600 * 1000))}d`
-          : remaining > 3600 * 1000
-            ? `${Math.floor(remaining / (3600 * 1000))}h`
-            : `${Math.floor(remaining / 60000)}m`;
+        const birim = remaining > 86_400_000 ? 86_400_000 : remaining > 3_600_000 ? 3_600_000 : 60_000;
+        const remainStr = fmtMs(Math.floor(remaining / birim) * birim);
         return (
           <span key={s.id} className="badge b-gray mono" style={{ fontWeight: 600 }}>
             <span title={`${s.kind} · ${s.pattern}`}>
               {s.pattern}
               {s.service && <span style={{ color: 'var(--text3)' }}> @ {s.service}</span>}
             </span>
-            <span style={{ color: 'var(--text3)' }}>{remainStr} left</span>
+            <span style={{ color: 'var(--text3)' }}>{remainStr} {uiT('ui.m.left')}</span>
             {/* v0.9.1010 (C4 + O10) — burası atom BAYPASIYDI: çıplak
                 `<button className="btn-chip-x">`, onaysız, ve
                 `api.deleteAnomalySilence` çağırıyor (susturma kaydı
                 silinir, uyarı akışı geri açılır). */}
             {canEdit && (
               <Button variant="ghost-danger" size="xs"
-                title="Unmute now" aria-label={`Unmute ${s.pattern}`}
+                title={uiT('ui.m.unmuteNow')} aria-label={uiT('ui.m.unmute', { a: s.pattern })}
                 onClick={() => void onUnmute(s.id, s.pattern, s.service)}>
                 <span aria-hidden="true">×</span>
               </Button>
@@ -258,8 +255,8 @@ function HistorySection({ items, meta, error = false }: {
     : { kind: 'empty', message: tl('anomalyStreams.history.empty', lang) };
   return (
     <AnomalyShell
-      title="Anomaly history (last 24h)"
-      hint={error ? '' : `${meta?.activeTotal ?? activeN} active · ${meta?.clearedTotal ?? live.length - activeN} cleared${meta?.truncated ? ` · ${tf('anomalyStreams.history.loaded', lang, { c: live.length })}` : ''}`}
+      title={uiT('ui.m.anomalyHistoryLast24h')}
+      hint={error ? '' : uiT('ui.m.activeCleared', { a: meta?.activeTotal ?? activeN, b: meta?.clearedTotal ?? live.length - activeN, c: meta?.truncated ? ` · ${tf('anomalyStreams.history.loaded', lang, { c: live.length })}` : '' })}
       count={live.length} error={error}>
       <AnomalyTable rows={live}
         storageKey="anomaly-history"
@@ -465,10 +462,10 @@ function LogPatternsSection({ items, onMute, canEdit }: {
     <Card style={{ marginBottom: 16 }}>
       <Row gap={3} style={{ alignItems: 'baseline', marginBottom: 10 }}>
         <span style={{ fontSize: 13, fontWeight: 700 }}>
-          Log-pattern anomalies
+          {uiT('ui.m.logPatternAnomalies')}
         </span>
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-          {items.length} pattern{items.length === 1 ? '' : 's'} changed in the last 5 min
+          {uiT('ui.m.patternsChanged', { n: items.length })}
         </span>
       </Row>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', gap: 10 }}>
@@ -483,8 +480,8 @@ function LogPatternsSection({ items, onMute, canEdit }: {
                 style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
             <Row gap={2} style={{ minWidth: 0 }}>
               {a.kind === 'new'
-                ? <Badge tone="warning" style={{ fontSize: 10, flexShrink: 0 }}>NEW</Badge>
-                : <Badge tone="danger"  style={{ fontSize: 10, flexShrink: 0 }}>SPIKE ×{a.ratio.toFixed(1)}</Badge>}
+                ? <Badge tone="warning" style={{ fontSize: 10, flexShrink: 0 }}>{uiT('ui.m.new')}</Badge>
+                : <Badge tone="danger"  style={{ fontSize: 10, flexShrink: 0 }}>{uiT('ui.m.spike')}{fmtFixed(a.ratio, 1)}</Badge>}
               <span style={{
                 fontWeight: 600, fontSize: 12,
                 flex: 1, minWidth: 0,
@@ -498,8 +495,8 @@ function LogPatternsSection({ items, onMute, canEdit }: {
                   translation), so /logs lists what the detector counted. */}
               <Link to={logsLinkForPattern(a)}
                     style={{ fontSize: 11, color: 'var(--accent2)', flexShrink: 0 }}
-                    title="Open /logs filtered to this pattern + service">
-                logs ↗
+                    title={uiT('ui.m.openLogsFilteredToThisPattern')}>
+                {uiT('ui.m.logs4')}
               </Link>
               {/* v0.9.1137 (Faz 2.4) — insight çipi kartın BAŞLIK satırında,
                   mevcut affordance'ların yanında: kendi şeridinde durması
@@ -512,10 +509,10 @@ function LogPatternsSection({ items, onMute, canEdit }: {
               {canEdit && <SnoozeButton onMute={d => onMute('log_pattern', a.pattern, a.service, d)} />}
             </Row>
             <div style={{ fontSize: 11, color: 'var(--text2)' }}>
-              <span className="mono">{a.service || 'unknown'}</span>
+              <span className="mono">{a.service || uiT('ui.m.unknown')}</span>
               {' · '}
-              <span className="mono">{fmtNum(a.currentCount)}</span> now
-              {a.baselineCount > 0 && <> · <span className="mono">{fmtNum(a.baselineCount)}</span> prev</>}
+              <span className="mono">{fmtNum(a.currentCount)}</span> {uiT('ui.m.now')}
+              {a.baselineCount > 0 && <> · <span className="mono">{fmtNum(a.baselineCount)}</span> {uiT('ui.m.prev2')}</>}
             </div>
             {a.sample && (
               <div style={{
@@ -552,8 +549,8 @@ function DeployChip({ d, service }: {
 }) {
   const ageMin = Math.max(1, Math.round(d.ageSeconds / 60));
   const ageLabel = ageMin >= 60
-    ? `${Math.round(ageMin / 60)}h before`
-    : `${ageMin}m before`;
+    ? uiT('ui.m.ageBefore', { a: fmtMs(Math.round(ageMin / 60) * 3_600_000) })
+    : uiT('ui.m.ageBefore', { a: fmtMs(ageMin * 60_000) });
   const hot = d.ageSeconds <= 5 * 60;
   const palette = hot
     ? {
@@ -568,7 +565,7 @@ function DeployChip({ d, service }: {
       };
   return (
     <EntityLink to={{ kind: 'service', name: service, opts: { range: pointEventWindow(d.timeUnixNs), hash: 'deploys' } }}
-      title={`Service ${service} deployed v${d.version} at ${tsLong(d.timeUnixNs)} — ${ageLabel}. Likely-cause window: ≤ 5 min.`}
+      title={uiT('ui.m.serviceDeployedVAtLikelyCause', { a: service, b: d.version, c: tsLong(d.timeUnixNs), d: ageLabel })}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 4,
         marginLeft: 8, marginTop: 2,

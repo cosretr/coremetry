@@ -21,7 +21,7 @@ import { decidePinClick, decidePinGesture, applyPinStyle, clearPinStyle } from '
 import { toggleSeriesVisibility, isolateSeriesVisibility } from '@/lib/chart/legendVisibility';
 import { drawThresholds, drawTimeRegions, type ChartTimeRegion } from '@/lib/chart/overlays';
 import type { ChartAnnotation } from '@/lib/types';
-import { currentLang, t, tf, useLang } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, uiT } from '@/lib/i18n';
 import { thinExemplars, peakThreshold } from './exemplarThin';
 
 // TimeSeriesPanel (v0.8 Phase 1A — Grafana-grade) — the single chart primitive
@@ -1134,8 +1134,8 @@ function TimeSeriesLegend({ rows, isVisible, onToggle }: {
   return (
     <div style={{ marginTop: 8 }}>
       <DisclosureButton expanded={!collapsed} onClick={() => setCollapsed(c => !c)}
-        title={collapsed ? 'Show series legend' : 'Hide series legend'}>
-        Series ({rows.length})
+        title={collapsed ? uiT('ui.m.showSeriesLegend') : uiT('ui.m.hideSeriesLegend')}>
+        {uiT('ui.m.series')}{rows.length})
       </DisclosureButton>
       {/* v0.9.541 (operatör, mockup C + otomatik seçim) — kalabalık
           lejant YATAY akar: 40 seri 40 satır yerine birkaç satırda
@@ -1177,11 +1177,11 @@ function TimeSeriesLegend({ rows, isVisible, onToggle }: {
             başlıkları `th.num` ile değerlerin üstünde sağa hizalı. */}
         <thead>
           <tr>
-            <th style={{ textAlign: 'left', padding: '2px 6px' }}>Series</th>
-            <th className="num" style={{ padding: '2px 6px' }}>Last</th>
-            <th className="num" style={{ padding: '2px 6px' }}>Min</th>
-            <th className="num" style={{ padding: '2px 6px' }}>Max</th>
-            <th className="num" style={{ padding: '2px 6px' }}>Avg</th>
+            <th style={{ textAlign: 'left', padding: '2px 6px' }}>{uiT('ui.m.series2')}</th>
+            <th className="num" style={{ padding: '2px 6px' }}>{uiT('ui.m.last3')}</th>
+            <th className="num" style={{ padding: '2px 6px' }}>{uiT('ui.m.min')}</th>
+            <th className="num" style={{ padding: '2px 6px' }}>{uiT('ui.m.max3')}</th>
+            <th className="num" style={{ padding: '2px 6px' }}>{uiT('ui.m.avg3')}</th>
           </tr>
         </thead>
         <tbody>
@@ -1192,7 +1192,7 @@ function TimeSeriesLegend({ rows, isVisible, onToggle }: {
                 {...rowKeyboard(() => onToggle(i, false))}
                 onClick={e => onToggle(i, e.ctrlKey || e.metaKey)}
                 style={{ opacity: on ? 1 : 0.4, borderTop: '1px solid var(--divider)' }}
-                title="Click to isolate this series · Ctrl/Cmd-click to toggle">
+                title={uiT('ui.m.clickToIsolateThisSeriesCtrl')}>
                 <td style={{ padding: '3px 6px', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: r.color, marginRight: 6, verticalAlign: 'middle' }} />
                   <span style={{ verticalAlign: 'middle' }}>{r.label}</span>

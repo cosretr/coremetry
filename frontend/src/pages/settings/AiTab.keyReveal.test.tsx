@@ -40,6 +40,8 @@ vi.mock('@/components/AuthProvider', async orig => ({ ...(await orig<typeof impo
 
 import { AITab } from './AiTab';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 let host: HTMLDivElement | null = null; let root: Root | null = null; let qc: QueryClient;
 function render(): HTMLElement {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -61,7 +63,7 @@ afterEach(() => {
 });
 const SHOW = 'button[aria-label="Kayıtlı anahtarı göster"]';
 const providerForm = (el: HTMLElement) =>
-  Array.from(el.querySelectorAll('form')).find(f => Array.from(f.querySelectorAll('button')).some(b => b.textContent?.trim() === 'Save'));
+  Array.from(el.querySelectorAll('form')).find(f => /API key/i.test(f.textContent ?? '') && Array.from(f.querySelectorAll('button')).some(b => b.textContent?.trim() === 'Kaydet'));
 // Anahtar alanı = göz düğmesini (aria-pressed; etiketi göster / gizle arasında değişir) taşıyan alan kabının girdisi.
 const keyInput = (scope: ParentNode) => scope.querySelector('button[aria-pressed]')!.closest('[data-cm-field]')!.querySelector<HTMLInputElement>('input')!;
 const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');

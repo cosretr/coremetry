@@ -8,7 +8,7 @@ import { formatAttrValue } from './kioskModel';
 import { spanHasError } from '@/lib/otel';
 import { fmtNs, tsLong, displaySpanName } from '@/lib/utils';
 import type { LogRow, SpanRow } from '@/lib/types';
-import { t, useLang, tf } from '@/lib/i18n';
+import { t, useLang, tf, uiT } from '@/lib/i18n';
 
 // KioskSpanPanel — v0.10.681 (operatör: "kiosk'ta attribute'lar çıkmıyor;
 // Tempo'da span'e tıklayınca alttan çıkıyordu, o hâle getirebilir miyiz").
@@ -54,7 +54,7 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose, s
             görsel boş, ekran okuyucu durumu duyar. Durum metni facts satırında da var. */}
         {err
           ? <span className="badge b-err">ERROR</span>
-          : <span className="sr-only">{span.statusCode || 'unset'}</span>}
+          : <span className="sr-only">{span.statusCode || uiT('ui.m.unset')}</span>}
         <span className="trace-kiosk__brand-spacer" />
         {/* v0.10.926 — title kalır: panel TraceWaterfall renderDetail ile
             `.wf-row` içinde çizilir (tablo-dışı `content-visibility: auto`,
@@ -67,23 +67,23 @@ export function KioskSpanPanel({ span, traceStartNs, logs, eventRows, onClose, s
           başına göre +offset ve mutlak) · Kind · Status · Library. Trace state
           saklanmıyor (otel-conventions dönüştürücü §1 (eski otlp-converter): kayıp), çizilmez. */}
       <div className="kiosk-span__facts">
-        <span><b>Service:</b> {span.serviceName}</span>
-        <span><b>Duration:</b> {fmtNs(durNs)}</span>
-        <span><b>Start Time:</b> +{fmtNs(offsetNs)} ({tsLong(span.startTime)})</span>
-        <span><b>Kind:</b> {span.kind || 'internal'}</span>
-        <span><b>Status:</b> {span.statusCode || 'unset'}{span.statusMessage ? ` — ${span.statusMessage}` : ''}</span>
-        {span.scopeName && <span><b>Library:</b> {span.scopeName}</span>}
-        <span><b>Span ID:</b> <code className="trace-kiosk__id">{span.spanId}<CopyButton value={span.spanId} title="Copy span ID" /></code></span>
-        {span.parentSpanId && <span><b>Parent:</b> <code className="trace-kiosk__id">{span.parentSpanId}</code></span>}
+        <span><b>{uiT('ui.m.service3')}</b> {span.serviceName}</span>
+        <span><b>{uiT('ui.m.duration2')}</b> {fmtNs(durNs)}</span>
+        <span><b>{uiT('ui.m.startTime')}</b> +{fmtNs(offsetNs)} ({tsLong(span.startTime)})</span>
+        <span><b>{uiT('ui.m.kind')}</b> {span.kind || 'internal'}</span>
+        <span><b>{uiT('ui.m.status')}</b> {span.statusCode || uiT('ui.m.unset')}{span.statusMessage ? ` — ${span.statusMessage}` : ''}</span>
+        {span.scopeName && <span><b>{uiT('ui.m.library')}</b> {span.scopeName}</span>}
+        <span><b>Span ID:</b> <code className="trace-kiosk__id">{span.spanId}<CopyButton value={span.spanId} title={uiT('ui.m.copySpanId')} /></code></span>
+        {span.parentSpanId && <span><b>{uiT('ui.m.parent')}</b> <code className="trace-kiosk__id">{span.parentSpanId}</code></span>}
       </div>
       <div className="kiosk-span__cols">
         <div>
-          <div className="kiosk-span__col-title">Span attributes <span className="kiosk-span__cnt">{attrCount}</span></div>
+          <div className="kiosk-span__col-title">{uiT('ui.m.spanAttributes')} <span className="kiosk-span__cnt">{attrCount}</span></div>
           {attrGroups.length === 0 && <div className="kiosk-span__empty">{t('ui.t.noAttributes', lang)}</div>}
           {attrGroups.map(g => <AttrGroup key={g.key} label={g.label} entries={g.entries} />)}
         </div>
         <div>
-          <div className="kiosk-span__col-title">Resource attributes <span className="kiosk-span__cnt">{resCount}</span></div>
+          <div className="kiosk-span__col-title">{uiT('ui.m.resourceAttributes')} <span className="kiosk-span__cnt">{resCount}</span></div>
           {resGroups.length === 0 && <div className="kiosk-span__empty">{t('ui.t.noResourceAttributes', lang)}</div>}
           {resGroups.map(g => <AttrGroup key={g.key} label={g.label} entries={g.entries} open={resourceGroupOpen(g.key)} />)}
         </div>

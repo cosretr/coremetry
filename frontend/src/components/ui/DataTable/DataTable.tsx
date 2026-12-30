@@ -24,7 +24,7 @@ import {
 } from '@/lib/dataTable';
 import { getItem, setItem, dtSortKey, dtWidthKey } from '@/lib/storage';
 import { rowClickHandlers } from '@/lib/utils';
-import { useT } from '@/lib/i18n';
+import { currentLang, headText, useT, uiT, type Lang } from '@/lib/i18n';
 import type { CellTone, ColumnDef } from './types';
 import { DataTableHeadMenu } from './HeadMenu';
 import { DEFAULT_W } from './rowHeight';
@@ -289,7 +289,18 @@ export interface DataTableServer {
   onSort?: (s: SortState) => void;
 }
 
-export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, initialSort, persistSort = true, sortIds, sortUrlKey, sortUrlOmitInitial = false, serverSort, onSortChange, urlSortFallback, onOpen, searchRef, columnModel, reorderable = false, selection: selectionOpt, server, getRowHref, rowLinkReplace = false }: {
+function localizeHeads<T>(cols: ColumnDef<T>[], lang: Lang): ColumnDef<T>[] {
+  let changed = false;
+  const out = cols.map(c => {
+    const label = typeof c.label === 'string' ? headText(c.label, lang) : c.label;
+    if (label === c.label) return c;
+    changed = true;
+    return { ...c, label };
+  });
+  return changed ? out : cols;
+}
+
+export function useDataTable<T>({ storageKey, columns: givenColumns, rows, initialSort, persistSort = true, sortIds, sortUrlKey, sortUrlOmitInitial = false, serverSort, onSortChange, urlSortFallback, onOpen, searchRef, columnModel, reorderable = false, selection: selectionOpt, server, getRowHref, rowLinkReplace = false }: {
   storageKey: string;
   columns: ColumnDef<T>[];
   rows: T[];
@@ -373,6 +384,10 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
   onOpen?: (row: T, index: number) => void;
   searchRef?: RefObject<HTMLInputElement | null>;
 }): DataTable<T> {
+  // Sütun başlığı etkin dilde (sözlük `th.<etiket>`); tanımlar tek dilli sabit
+  // kalır, sıralama / genişlik kimliği `id`dir. Çevrilen yoksa aynı dizi.
+  const headLang = currentLang();
+  const declaredColumns = useMemo(() => localizeHeads(givenColumns, headLang), [givenColumns, headLang]);
   const sortLSKey = dtSortKey(storageKey);
   const widthLSKey = dtWidthKey(storageKey);
   // columnModel: görünür sıra buradan; genişlik imzası (layoutSig) ve LS
@@ -659,7 +674,7 @@ export function useDataTable<T>({ storageKey, columns: declaredColumns, rows, in
   }, [selectionOpt, selIds, selInner.anchor, orderedIds, applySel]);
   useShortcuts(
     onOpen && searchRef
-      ? [{ keys: '/', label: 'Focus filter', group: 'Lists', handler: () => searchRef.current?.focus() }]
+      ? [{ keys: '/', label: uiT('ui.m.focusFilter'), group: 'Lists', handler: () => searchRef.current?.focus() }]
       : [],
     [onOpen, searchRef, storageKey],
   );
@@ -947,7 +962,7 @@ export function ColResizeHandle<T>({ dt, colId }: { dt: DataTable<T>; colId: str
     onPointerDown={e => dt.startResize(colId, e)}
     onDoubleClick={e => { e.stopPropagation(); dt.resetLayout(); }}
     onClick={e => e.stopPropagation()}
-    title="Drag to resize · double-click to reset all column widths" />;
+    title={uiT('ui.m.dragToResizeDoubleClickTo3')} />;
 }
 
 // DataTableColgroup — emits the <colgroup> that makes table-layout:fixed

@@ -9,13 +9,13 @@ import { DisclosureButton } from './ui/DisclosureButton';
 import type { LogRow, SpanRow, TraceAnalysis, TraceNode, TraceServiceSummary } from '@/lib/types';
 import { collectSubtreeIds, groupParentOf, clusterBadge, isServiceEntry, ancestorChain, expandForReveal, findRevealRow } from './traceWaterfall.tree';
 import { resolveResource } from '@/lib/otel/semconv';
-import { fmtNs, displaySpanName, sevClass, sevName, fmtMs } from '@/lib/utils';
+import { fmtNs, displaySpanName, sevClass, sevName, fmtMs, fmtFixed, fmtPct } from '@/lib/utils';
 import { inkOn } from '@/lib/chartFmt';
 import { wfBarAreaPx, wfLabelPlacement, wfOutsideRightLeft } from './traceWaterfall.label';
 import { nameColWidth, NAME_MIN, NAME_MAX, INDENT_PX } from '@/lib/traceNameCol';
 import type { CriticalSegments } from '@/lib/criticalSegments';
 import { clampTraceZoom, clipBar, type TraceZoom } from '@/lib/traceZoom';
-import { t, tf, useT, useLang } from '@/lib/i18n';
+import { t, tf, useT, useLang, uiT } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 
 // v0.10.278 — sanal satır eşiği ve harita eşiği (ölçüm: 1000-1500 satır arası
@@ -167,7 +167,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick, svcColo
         {breakdown.map(b => (
           <i key={b.svc}
              style={{ width: `${b.pct}%`, background: svcColorIn(colors, b.svc) }}
-             title={`${b.svc} — ${fmtNs(b.ns)} self time (${b.pct.toFixed(b.pct < 1 ? 1 : 0)}%)`} />
+             title={uiT('ui.m.selfTime', { a: b.svc, b: fmtNs(b.ns), c: fmtPct(b.pct, b.pct < 1 ? 1 : 0) })} />
         ))}
       </div>
       {/* v0.10.2467 (operatör: "ince servis şeridi yeter") — şerit 4px; tek
@@ -179,7 +179,7 @@ export function TraceServiceBreakdown({ spans, services, active, onPick, svcColo
               title={active === b.svc ? tf('wf.unfocusSvc', lang, { s: b.svc }) : tf('wf.focusSvc', lang, { s: b.svc })}
               onClick={() => onPick(active === b.svc ? null : b.svc)}>
               <span className="sw" style={{ background: svcColorIn(colors, b.svc) }} />
-              {b.svc} <span className="ms">{fmtNs(b.ns)} · {b.pct.toFixed(b.pct < 1 ? 1 : 0)}%</span>
+              {b.svc} <span className="ms">{fmtNs(b.ns)} · {fmtPct(b.pct, b.pct < 1 ? 1 : 0)}</span>
             </Chip>
           ))}
           {breakdown.length > 5 && (
@@ -196,12 +196,12 @@ export function TraceServiceBreakdown({ spans, services, active, onPick, svcColo
         {breakdown.slice(0, 5).map(b => (
           <span className="it" key={b.svc}>
             <span className="sw" style={{ background: svcColorIn(colors, b.svc) }} />
-            {b.svc} <span className="ms">{fmtNs(b.ns)} · {b.pct.toFixed(b.pct < 1 ? 1 : 0)}%</span>
+            {b.svc} <span className="ms">{fmtNs(b.ns)} · {fmtPct(b.pct, b.pct < 1 ? 1 : 0)}</span>
           </span>
         ))}
         {breakdown.length > 5 && (
           <span className="it" style={{ color: 'var(--text3)' }}>
-            +{breakdown.length - 5} more
+            +{breakdown.length - 5} {uiT('ui.m.more')}
           </span>
         )}
       </div>
@@ -756,7 +756,7 @@ export function TraceWaterfall({
           )}
         </div>
         <div className="wf-resizer"
-          title="Drag to resize · double-click to auto-fit"
+          title={uiT('ui.m.dragToResizeDoubleClickTo2')}
           onPointerDown={onResizeStart}
           onDoubleClick={onResizeDoubleClick} />
         <div className="wf-col-bar">
@@ -783,7 +783,7 @@ export function TraceWaterfall({
                                          : t === 1 ? 'flex-end'
                                          : 'center',
                                lineHeight: 1.1 }}
-                      title={`Absolute: ${fmtClock(minT + offsetNs)}  ·  Offset: +${fmtNs(offsetNs)}`}>
+                      title={uiT('ui.m.absoluteOffset', { a: fmtClock(minT + offsetNs), b: fmtNs(offsetNs) })}>
                   {/* Absolute wall-clock — small, top line.
                       Operators correlate with logs / dashboards
                       that all show real time, not "+150ms". */}
@@ -889,7 +889,7 @@ export function TraceWaterfall({
         // Share of the trace's wall-clock total. Sub-1% spans keep one
         // decimal so a 0.4% hot path doesn't round to invisibility.
         const durPct = (dur / totalNs) * 100;
-        const durPctLabel = durPct < 1 ? durPct.toFixed(1) : String(Math.round(durPct));
+        const durPctLabel = fmtPct(durPct, durPct < 1 ? 1 : 0);
 
         // Exception marker — first `exception` event on the span. With
         // a usable timestamp the diamond sits at the exception moment;
@@ -952,10 +952,10 @@ export function TraceWaterfall({
                 {hasChildren
                   ? <DisclosureButton className="wf-toggle" expanded={!isCol}
                             onClick={e => toggle(s.spanId, e, repSpanId)}
-                            aria-label={isCol ? 'Expand · ⌥/Alt+click for whole subtree'
-                                              : 'Collapse · ⌥/Alt+click for whole subtree'}
-                            title={isCol ? 'Expand · ⌥/Alt+click for whole subtree'
-                                         : 'Collapse · ⌥/Alt+click for whole subtree'} />
+                            aria-label={isCol ? uiT('ui.m.expandAltClickForWholeSubtree')
+                                              : uiT('ui.m.collapseAltClickForWholeSubtree')}
+                            title={isCol ? uiT('ui.m.expandAltClickForWholeSubtree')
+                                         : uiT('ui.m.collapseAltClickForWholeSubtree')} />
                   : <div className="wf-leaf" />}
                 {/* Servis adı düz, sönük metin; renk alt çizgide (wf-svc-line).
                     Yalnız servis girişinde yazılır; iç span'de ad ipucunda. */}
@@ -982,7 +982,7 @@ export function TraceWaterfall({
                   /* v0.10.276 — katlanmış alt ağaç özeti (sunucu analizi). */
                   <span className="wf-sub"
                         title={tf('ui.g.collapsedSubtreeSpansWallClock', lang, { n: node.subtreeCount - 1, d: fmtNs(node.subtreeNs) }) + (node.subtreeErrors ? tf('ui.g.errors2', lang, { c: node.subtreeErrors }) : '')}>
-                    ▸ {node.subtreeCount - 1} · {fmtNs(node.subtreeNs)}{node.subtreeErrors ? ` · ${node.subtreeErrors} err` : ''}
+                    ▸ {node.subtreeCount - 1} · {fmtNs(node.subtreeNs)}{node.subtreeErrors ? ' ' + uiT('ui.m.err2', { a: node.subtreeErrors }) : ''}
                   </span>
                 )}
                 <span className="wf-name"
@@ -1003,10 +1003,10 @@ export function TraceWaterfall({
                   <span className="wf-group"
                         title={
                           `${groupCount}× ${displayName}\n` +
-                          `total: ${fmtNs(groupTotalDur ?? 0)}\n` +
-                          `avg:   ${fmtNs(groupAvgDur ?? 0)}\n` +
-                          `max:   ${fmtNs(groupMaxDur ?? 0)}` +
-                          (serverMode ? '' : `\nrepresentative subtree shown — click to drill into the actual trace`)
+                          uiT('ui.m.total4', { a: fmtNs(groupTotalDur ?? 0) }) + '\n' +
+                          uiT('ui.m.avg2', { a: fmtNs(groupAvgDur ?? 0) }) + '\n' +
+                          uiT('ui.m.max2', { a: fmtNs(groupMaxDur ?? 0) }) +
+                          (serverMode ? '' : '\n' + uiT('ui.m.representativeSubtreeShownClickToDrill'))
                         }>
                     ×{count(groupCount, lang)}
                   </span>
@@ -1017,7 +1017,7 @@ export function TraceWaterfall({
                 {/* v0.10.922 (sade palet adım 1) — kategori başına renk yok;
                     v0.10.2557 — kutusuz sönük yazı, ton globals.css .wf-cat'te. */}
                 {cat && (
-                  <span className="wf-cat" title={`Category: ${cat.tag}`}>
+                  <span className="wf-cat" title={uiT('ui.m.category', { a: cat.tag })}>
                     {cat.tag}
                   </span>
                 )}
@@ -1033,7 +1033,7 @@ export function TraceWaterfall({
                   return (
                     <span
                       onClick={e => { e.stopPropagation(); onLogsClick?.(pickId); }}
-                      title={`${lc.n} correlated log line${lc.n === 1 ? '' : 's'} / span event${lc.n === 1 ? '' : 's'} — open Logs tab`}
+                      title={uiT('ui.m.correlatedLogLineSpanEventOpen', { a: lc.n, b: lc.n === 1 ? '' : 's', c: lc.n === 1 ? '' : 's' })}
                       style={{
                         flexShrink: 0, cursor: onLogsClick ? 'pointer' : 'default',
                         fontSize: 10, lineHeight: 1, padding: '1px 4px',
@@ -1063,12 +1063,12 @@ export function TraceWaterfall({
                 className="wf-bar"
                 title={
                   `${displayName}\n${s.serviceName}\n` +
-                  `start: ${fmtClock(s.startTime)}  (+${fmtNs(s.startTime - minT)})\n` +
-                  `end:   ${fmtClock(s.endTime)}\n` +
+                  uiT('ui.m.start', { a: fmtClock(s.startTime), b: fmtNs(s.startTime - minT) }) + '\n' +
+                  uiT('ui.m.end', { a: fmtClock(s.endTime) }) + '\n' +
                   // v0.9.217 — the share moved here from the row's inline
                   // % label. Removing that label must not lose the number.
-                  `dur:   ${fmtNs(dur)} (${fmtMs(durMs)}, ${durPctLabel}% of trace)` +
-                  (node ? `\nself:  ${fmtNs(node.selfNs)} (${dur > 0 ? Math.round((node.selfNs / dur) * 100) : 0}% of span)` : '')
+                  uiT('ui.m.durOfTrace', { a: fmtNs(dur), b: fmtMs(durMs), c: durPctLabel }) +
+                  (node ? '\n' + uiT('ui.m.selfOfSpan', { a: fmtNs(node.selfNs), b: dur > 0 ? Math.round((node.selfNs / dur) * 100) : 0 }) : '')
                 }
                 style={{
                   left: `${startPct}%`, width: `${widthPct}%`, background: color,

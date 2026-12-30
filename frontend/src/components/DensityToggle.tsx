@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { getRaw, setRaw } from '@/lib/storage';
 import { IconButton } from '@/components/ui/IconButton';
 import { applyDensity, currentDensity, nextDensity, normalizeDensity, DENSITY_EVENT, DENSITY_STORAGE_KEY, type Density } from '@/lib/density';
@@ -24,10 +25,8 @@ const STORAGE_KEY = DENSITY_STORAGE_KEY;
 // up (denser → smaller) since the typical reason an operator touches
 // the toggle is "I want more on screen"; cycles back to comfortable
 // after dense.
-const LABEL: Record<Density, string> = {
-  comfortable: 'Comfortable',
-  compact:     'Compact',
-  dense:       'Dense',
+const LABEL_KEY: Record<Density, string> = {
+  comfortable: 'ui.m.density_comfortable', compact: 'ui.m.density_compact', dense: 'ui.m.density_dense',
 };
 // Each step's glyph approximates the line density — sparser
 // bars on the left, packed bars on the right.
@@ -56,7 +55,7 @@ export function DensityToggle() {
 
   const cycle = () => { applyDensity(nextDensity(currentDensity())); };
 
-  const tip = `Density: ${LABEL[density]} — click to cycle`;
+  const tip = uiT('ui.m.densityTip', { a: uiT(LABEL_KEY[density]) });
   // v0.10.924 — buton bütünlüğü Faz 2: ThemeToggle ile aynı IconButton kalıbı.
   // Satır-içi `fontSize: 14, lineHeight: 1` kalktı: glif boyu artık kardeşleri
   // gibi atomun md rung'undan (üçü aynı boyda).

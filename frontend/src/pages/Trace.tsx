@@ -42,7 +42,7 @@ import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { raceGuard } from '@/lib/raceGuard';
 import { useOutsideClose } from '@/lib/useOutsideClose';
 import { useCorrelatedLogs, useOracleTraceLogs, spanHasError, traceLogWindow } from '@/lib/otel';
-import { fmtNs, tsLong, tsRel, displaySpanName } from '@/lib/utils';
+import { fmtNs, tsLong, tsRel, displaySpanName, fmtFixed, fmtMs } from '@/lib/utils';
 import { traceBackHref } from '@/lib/traceBackHref';
 import { SvcBadge, svcColorIn, useTraceSvcColors } from '@/components/traces/shared';
 import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceDetailPartial, TraceHeaderCodes, TraceLinkCandidate } from '@/lib/types';
@@ -64,8 +64,8 @@ import { indexSpanLinks, linkedSpanIds } from '@/lib/spanLinks';
 import { traceHref } from '@/lib/traceHref';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { useT, useLang } from '@/lib/i18n';
-import { count } from '@/lib/format/number';
+import { useT, useLang, uiT } from '@/lib/i18n';
+import { count, fmtInt } from '@/lib/format/number';
 import { traceHeaderServices, traceTabCounter, partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY, canNavigatePartial, type TraceLoadFailure } from './trace/tracePartial'; // v0.10.2544
 import { traceCursorCodec } from '@/lib/traceCursor'; // v0.10.2548 — ?tp= dilim imleci
 import {
@@ -443,7 +443,7 @@ function TraceDetailInner() {
     [orderedSpanIds, critOnlyIds]);
   useShortcuts([
     {
-      keys: 'j', label: 'Next span', group: 'Trace',
+      keys: 'j', label: uiT('ui.m.nextSpan'), group: 'Trace',
       handler: () => {
         if (navIds.length === 0) return;
         const i = selectedId ? navIds.indexOf(selectedId) : -1;
@@ -452,7 +452,7 @@ function TraceDetailInner() {
       },
     },
     {
-      keys: 'k', label: 'Previous span', group: 'Trace',
+      keys: 'k', label: uiT('ui.m.previousSpan'), group: 'Trace',
       handler: () => {
         if (navIds.length === 0) return;
         const i = selectedId ? navIds.indexOf(selectedId) : 0;
@@ -461,13 +461,13 @@ function TraceDetailInner() {
       },
     },
     {
-      keys: 'g g', label: 'Jump to first span', group: 'Trace',
+      keys: 'g g', label: uiT('ui.m.jumpToFirstSpan'), group: 'Trace',
       handler: () => {
         if (navIds.length > 0) setSelectedId(navIds[0]);
       },
     },
     {
-      keys: 'shift+g', label: 'Jump to last span', group: 'Trace',
+      keys: 'shift+g', label: uiT('ui.m.jumpToLastSpan'), group: 'Trace',
       handler: () => {
         if (navIds.length > 0) {
           setSelectedId(navIds[navIds.length - 1]);
@@ -475,7 +475,7 @@ function TraceDetailInner() {
       },
     },
     {
-      keys: 'Escape', label: 'Close span detail', group: 'Trace',
+      keys: 'Escape', label: uiT('ui.m.closeSpanDetail'), group: 'Trace',
       evenInInputs: true,
       handler: () => setSelectedId(null),
     },
@@ -767,11 +767,11 @@ function TraceDetailInner() {
             }}>
               <KPI label={tr('traceD.kpi.rootService')} value={stub.rootService || '—'} />
               <KPI label={tr('traceD.kpi.rootOp')} value={stub.rootName || '—'} />
-              <KPI label={tr('traceD.kpi.spanCount')} value={stub.spanCount.toLocaleString()} />
-              <KPI label={tr('traceD.kpi.errors')} value={stub.errorCount.toLocaleString()}
+              <KPI label={tr('traceD.kpi.spanCount')} value={fmtInt(stub.spanCount)} />
+              <KPI label={tr('traceD.kpi.errors')} value={fmtInt(stub.errorCount)}
                    tone={stub.errorCount > 0 ? 'err' : undefined} />
               <KPI label={tr('traceD.kpi.duration')}
-                   value={stub.durationMs.toFixed(stub.durationMs < 10 ? 2 : 0) + ' ms'} />
+                   value={fmtMs(stub.durationMs)} />
               <KPI label={tr('traceD.kpi.started')}
                    value={tsLong(stub.startTimeNs)} />
             </div>

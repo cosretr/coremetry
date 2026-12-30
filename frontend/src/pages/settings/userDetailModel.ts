@@ -1,6 +1,7 @@
 // userDetailModel — v0.10.1731: kullanıcı detay sayfasının saf yardımcıları
 // (bileşen dosyası yalnız bileşen dışa aktarsın — react-refresh).
 import type { UserDetail, UserDetailUser, UserDirectory, UserDirectoryCheck, UserManager } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 /** v0.10.1741 — "AD ile denetle" cevabı detay önbelleğine: `after` sunucunun
  *  YAZDIĞI satır (yeniden okuma), kartlar refetch beklemeden onu gösterir. */
@@ -50,14 +51,14 @@ export function userSourceLabel(provider: string | undefined): string {
   switch (provider) {
     case 'ldap': return 'AD (LDAP)';
     case 'oidc': return 'SSO (OIDC)';
-    case 'trusted': return 'Güvenilen başlık';
-    default: return 'Yerel';
+    case 'trusted': return uiT('ui.m.udTrusted');
+    default: return uiT('ui.m.udLocal');
   }
 }
 
 /** Durum rozeti: engelli > pasif (silinmiş) > aktif. */
 export function userStatus(u: Pick<UserDetailUser, 'disabled' | 'blocked'>): { label: string; status: 'ok' | 'warn' | 'critical' } {
-  if (u.blocked) return { label: 'Engelli', status: 'critical' };
-  if (u.disabled) return { label: 'Pasif', status: 'warn' };
-  return { label: 'Aktif', status: 'ok' };
+  if (u.blocked) return { label: uiT('ui.m.udBlocked'), status: 'critical' };
+  if (u.disabled) return { label: uiT('ui.m.udInactive'), status: 'warn' };
+  return { label: uiT('ui.m.udActive'), status: 'ok' };
 }

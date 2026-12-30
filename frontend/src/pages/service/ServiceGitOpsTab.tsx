@@ -42,7 +42,7 @@ import {
   repoShort, autoSyncLabel, argoSourceBadge, argoSourceMeta,
 } from '@/lib/serviceGitOps';
 import type { ArgoServiceApp, ServiceGitOpsResponse, WorkloadRollout } from '@/lib/types';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2304 — sekme metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2304 — sekme metinleri arayüz dilinde (TR aynı)
 import { MsgText } from '@/features/anomalies/OrigLang';
 import { serverText } from '@/lib/serverText';
 
@@ -204,7 +204,7 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
                     {own.length === 0 ? <span className="field-hint">—</span> : (
                       <>
                         {own[0].name}
-                        <span className="field-hint"> · {own[0].autoSync === undefined ? '' : own[0].autoSync ? 'autosync' : t('ro.or.manualSync', lang)}{own.length > 1 ? ` · +${own.length - 1}` : ''}</span>
+                        <span className="field-hint"> · {own[0].autoSync === undefined ? '' : own[0].autoSync ? uiT('ui.m.autosync') : t('ro.or.manualSync', lang)}{own.length > 1 ? ` · +${own.length - 1}` : ''}</span>
                       </>
                     )}
                   </DataTableCell>

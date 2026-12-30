@@ -20,7 +20,7 @@ import type { SlowQueryRow, TimeRange } from '@/lib/types';
 import type { DatabaseRef } from './databaseParam';
 
 const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr' }));
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).langMock(await orig(), () => m.lang));
 vi.mock('@/lib/api', () => ({
   api: new Proxy({}, {
     get: (_t, k: string) => (k === 'databaseErrors'

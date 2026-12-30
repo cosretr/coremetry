@@ -27,7 +27,7 @@ import { isMLAnomaly, mlEventHref } from '@/lib/anomalyHref';
 import { anomalyEventSilenceBody } from '@/lib/inboxDrawer';
 import { readBandsParam, writeBandsParam } from '@/lib/bandsParam';
 import { toast } from '@/lib/toast';
-import { t, t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2315 — genel bakış metni arayüz dilinde (ov.*; TR aynı)
+import { t, t as tl, tf, useLang, uiT } from '@/lib/i18n'; // v0.10.2315 — genel bakış metni arayüz dilinde (ov.*; TR aynı)
 import { RED_CHART_HEIGHT } from '@/lib/chart/redChart';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { redHasServiceSeries } from '@/lib/metricRedSeries';
@@ -682,7 +682,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     }
     const { ok, err } = sec ? { ok: sec.ok, err: sec.errors } : okErrorPoints(ratePts, erPts);
     const okLine: ChartLine = { series: [{ groupKey: [], points: ok }], color: 'var(--ok)', label: 'OK' };
-    const errLine: ChartLine = { series: [{ groupKey: [], points: err }], color: 'var(--err)', label: 'Errors' };
+    const errLine: ChartLine = { series: [{ groupKey: [], points: err }], color: 'var(--err)', label: uiT('ui.m.errors') };
     return [okLine, errLine];
   }, [lat, sec]);
   // v0.10.316 — Failure rate hayaleti: aynı band matematiği, kaydırılmış pencere.
@@ -863,8 +863,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     requests: metricMode ? totalReq : latTotals?.requests ?? spanNone,
   });
   const rtLabel = rtFromMetric || rtState !== 'ok'
-    ? (rtLastStep && rtState === 'ok' ? tl('ov.rt.labelLast', lang) : metricMode || rtFromMetric ? 'Response time · avg' : 'Response time · P99 (span)')
-    : metricMode ? tl('ov.rt.labelP99Last', lang) : rtLastStep ? tl('ov.rt.labelP99SpanLast', lang) : 'Response time · P99 (span)';
+    ? (rtLastStep && rtState === 'ok' ? tl('ov.rt.labelLast', lang) : metricMode || rtFromMetric ? tl('ov.rt.labelAvg', lang) : tl('ov.rt.labelP99Span', lang))
+    : metricMode ? tl('ov.rt.labelP99Last', lang) : rtLastStep ? tl('ov.rt.labelP99SpanLast', lang) : tl('ov.rt.labelP99Span', lang);
   const msText = (v: number | null) => duration(v, lang);
   // "P99 (metrik)" alt satırı: pencere p99; yoksa /metric-red son noktası, "son adım" etiketiyle.
   const rtSub = rtState !== 'ok' || !rtFromMetric ? undefined
@@ -882,7 +882,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     : tputFromMetric ? totalsFromSteps(metricTputTotal?.points, null, stepOf(metricTputTotal?.points)) : latTotals;
   const rps = tputPending ? null : tputTotals ? tputTotals.requests / (metricMode ? ovWinSec : windowSec) : infoFallback ? infoFallback.spanCount / windowSec : null;
   const tputState = kpiState({ value: rps, pending: tputPending, failed: metricMode ? totalReqQ.isError || metricRedQ.isError : spanFailed, requests: metricMode ? null : spanNone });
-  const tputLabel = tputFromMetric || tputPending ? 'Throughput' : 'Throughput (span)';
+  const tputLabel = tputFromMetric || tputPending ? tl('ui.m.throughput', lang) : tl('ui.m.throughputSpan', lang);
   const tputSpark = tputFromMetric && metricRpsSeries.length ? metricRpsSeries : vals(kpiLat?.rate);
 
   // Hata: ad metrik derken değer span'den gelmez; durum etiketi yoksa oran yok.
@@ -1035,7 +1035,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
             karosunun --accent'i, Response time'ın --orange'ı gibi; altındaki
             Failure rate grafiğinin Errors çizgisiyle aynı renk. Oran 0 da
             olsa şerit aynıdır; sağlık/sapma dili delta sınıfında (.ov-delta). */}
-        <MetricPanel compact menuOnly title="Failure rate" metricQuery={mkFailureRate('stat')}>
+        <MetricPanel compact menuOnly title={uiT('ui.m.failureRate')} metricQuery={mkFailureRate('stat')}>
           {metricErrorsUnknown && totalReq !== null
             // v0.10.1264 (operatör 2026-10-17: "Toplam istek yeşil olsun, mavi
             // olunca throughput ile karışıyor") — seri kimliği --ok.
@@ -1120,7 +1120,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           regions={chartRegions} onRegionClick={onRegionClick} onZoom={onZoom} onZoomReset={onZoomReset} syncKey={chartSync}
           ghosts={metricGhosts} rtQuery={mkMetricResponseTime()} tputQuery={mkThroughput('line')}
           onRtExpand={() => navigate(rtExploreHref())} onTputExpand={() => navigate(tputExploreHref())} />
-        <MetricPanel compact menuOnly suppressMenu title="Failure rate" metricQuery={mkFailureRate('line')}>
+        <MetricPanel compact menuOnly suppressMenu title={uiT('ui.m.failureRate')} metricQuery={mkFailureRate('line')}>
           {(doorway) => (
             /* v0.9.739 (operatör netleştirmesi): GRAFİK 736'daki birleşik
                OK+Errors (req/s) — v0.9.738 grafiği değiştirerek yanlış

@@ -19,11 +19,12 @@ import { spanHasError } from '@/lib/otel';
 import { fmtNs, tsLong, displaySpanName } from '@/lib/utils';
 import { logsHref } from '@/lib/logsUrl';
 import { useBranding } from '@/lib/branding';
-import { t, tf, useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
 import { partialBannerText, traceHeaderTotals, traceLoadFailureKind, TRACE_LOAD_FAILURE_KEY } from './trace/tracePartial'; // v0.10.2544
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
 import { TelescopeIcon } from '@/components/TelescopeIcon';
 import { Wordmark } from '@/components/Wordmark';
+import { fmtInt } from '@/lib/format/number';
 
 // TraceKiosk — v0.10.675 (trace kiosk modu Dilim 4; audit §2.4 yol B, §9).
 //
@@ -107,8 +108,8 @@ export function TraceKiosk() {
   if (bundleQ.isError || !bundle) return <Empty icon="⚠" title={tr(TRACE_LOAD_FAILURE_KEY[traceLoadFailureKind(bundleQ.error)])} />;
   if (spans.length === 0) {
     return bundle.source === 'mv_only'
-      ? <Empty icon="≡" title="Trace aged out of raw spans">{t('ui.t.rawSpansPastRetention', lang)}</Empty>
-      : <Empty icon="≡" title="Trace not found" />;
+      ? <Empty icon="≡" title={uiT('ui.m.traceAgedOutOfRawSpans')}>{t('ui.t.rawSpansPastRetention', lang)}</Empty>
+      : <Empty icon="≡" title={uiT('ui.m.traceNotFound')} />;
   }
 
   // Trace.tsx:397-408 ile aynı türetimler; spread yerine döngü (50k span).
@@ -157,7 +158,7 @@ export function TraceKiosk() {
           title={tr('ai.askCosreTraceHint')}
           label={<><IconSparkles /> <span style={{ marginLeft: 6 }}>{tr('ai.askCosre')}</span></>} />
         <a className="trace-kiosk__brand-link" href={allLogsHref} target="_blank" rel="noopener noreferrer"
-          title={t('ui.t.openTraceSLogs', lang)}>≡ Logs ↗</a>
+          title={t('ui.t.openTraceSLogs', lang)}>{uiT('ui.m.logs5')}</a>
       </div>
       <div className="trace-kiosk__head">
         {root && <SvcBadge name={root.serviceName} color={svcColorIn(svcColors, root.serviceName)} />}
@@ -168,18 +169,18 @@ export function TraceKiosk() {
         {hasErr
           ? <span className="badge b-err">ERROR</span>
           : <span className="sr-only">OK</span>}
-        {errSpans > 0 && <span className="cell-hint">{errSpans} error span{errSpans === 1 ? '' : 's'}</span>}
-        <code className="trace-kiosk__id">{id}<CopyButton value={id} title="Copy trace ID" /></code>
-        {bundle.source === 'tempo' && <span className="badge b-info" title="source: Tempo fallback">Tempo</span>}
+        {errSpans > 0 && <span className="cell-hint">{uiT('ui.m.errorSpansN', { n: errSpans })}</span>}
+        <code className="trace-kiosk__id">{id}<CopyButton value={id} title={uiT('ui.m.copyTraceId')} /></code>
+        {bundle.source === 'tempo' && <span className="badge b-info" title={uiT('ui.m.sourceTempoFallback')}>Tempo</span>}
         {bundle.spanCapped && (
           <span className="badge b-warn" title={t('ui.t.50kSpanCapWas', lang)}>
-            {t('ui.f.spanCap', lang)}{bundle.spanTotal ? ` · ${bundle.spanTotal.toLocaleString()}` : ''}
+            {t('ui.f.spanCap', lang)}{bundle.spanTotal ? ` · ${fmtInt(bundle.spanTotal)}` : ''}
           </span>
         )}
         {/* v0.10.1347 — /trace özet şeridiyle aynı: ölçüler sağa dayalı küme. */}
         <span className="trace-summary__measures">
           <span className="trace-summary__dur" title={t('ui.t.totalTraceDurationFirst', lang)}>⏱ {fmtNs(totalNs)}</span>
-          <span>{spanCount} spans · {svcCount} service{svcCount === 1 ? '' : 's'}</span>
+          <span>{uiT('ui.m.spansN', { n: spanCount })} · {uiT('ui.m.servicesN', { n: svcCount })}</span>
           {root && <span title={t('ui.t.traceStartRootSpan', lang)}>{tsLong(root.startTime)}</span>}
         </span>
       </div>
@@ -211,7 +212,7 @@ export function TraceKiosk() {
       />
       <div className="trace-kiosk__logs">
         <div className="trace-kiosk__logs-head">
-          <span>Logs</span>
+          <span>{uiT('ui.m.logs')}</span>
           {bundle.truncated.logs && (canMore
             ? (
               <Button variant="secondary" size="xs" loading={bundleQ.isFetching}

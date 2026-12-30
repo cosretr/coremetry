@@ -1,4 +1,4 @@
-import { fmtMs, fmtPct } from '@/lib/utils';
+import { fmtMs, fmtPct, fmtFixed } from '@/lib/utils';
 import { useEffect, useMemo, useState, FormEvent } from 'react';
 import { burnWinLabel } from './slos/burnWindow'; // v0.10.794
 import { Hourglass } from 'lucide-react';
@@ -17,7 +17,7 @@ import type { SLIType, SLORow } from '@/lib/types';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { readState } from '@/lib/readState';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, useLang, tf, t } from '@/lib/i18n';
+import { useT, useLang, tf, t, uiT } from '@/lib/i18n';
 import { multiplier, fixed } from '@/lib/format/number'; // v0.10.2487
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 import { serverText } from '@/lib/serverText';
@@ -58,7 +58,7 @@ export default function SLOsPage() {
     { id: 'target',   label: 'Target',      sortValue: o => o.target,                       naturalDir: 'desc', numeric: true, width: 96, minWidth: 84 },
     // v0.10.954 — başlık artık yükleniyor/boşken de görünür: pencere satırdan
     // okunuyor, satır yokken "SLI (0d)" yalan olurdu → yalnız "SLI".
-    { id: 'sli',      label: windowDays ? `SLI (${windowDays}d)` : 'SLI', sortValue: o => o.status?.sli ?? null,  naturalDir: 'desc', numeric: true, width: 110, minWidth: 92 },
+    { id: 'sli',      label: windowDays ? uiT('ui.m.sliD', { a: windowDays }) : 'SLI', sortValue: o => o.status?.sli ?? null,  naturalDir: 'desc', numeric: true, width: 110, minWidth: 104 },
     { id: 'budget',   label: 'Budget left', sortValue: o => o.status?.budgetRemaining ?? null, naturalDir: 'desc', width: 130, minWidth: 110 },
     // v0.10.2487 — "Burn rate" jargonu (§1.4) katalogdan
     { id: 'burn',     label: tn('slo.col.burn'),   sortValue: o => o.status?.burnRate ?? null,      naturalDir: 'desc', width: 110, keepWidth: true, priority: 3 },
@@ -104,14 +104,14 @@ export default function SLOsPage() {
           actions={isAdmin && (
             <>
               <Button variant="secondary" onClick={() => setShowAuto(true)}
-                title="Scan recent telemetry and propose baseline-grounded availability + latency SLOs">
-                <IconSparkles size={13} /> Auto-create
+                title={uiT('ui.m.scanRecentTelemetryAndProposeBaseline')}>
+                <IconSparkles size={13} /> {uiT('ui.m.autoCreate')}
               </Button>
-              <Button variant="primary" onClick={() => setShowNew(true)}>+ New SLO</Button>
+              <Button variant="primary" onClick={() => setShowNew(true)}>{uiT('ui.m.newSlo')}</Button>
             </>
           )}>
           <span style={{ color: 'var(--text2)', fontSize: 12 }}>
-            Service Level Objectives — track availability and latency targets with error-budget burn down.
+            {uiT('ui.m.serviceLevelObjectivesTrackAvailabilityA')}
           </span>
         </PageControls>
 
@@ -130,8 +130,8 @@ export default function SLOsPage() {
                     <div style={{ fontWeight: 600 }}>{o.name}</div>
                     <div style={{ fontSize: 11, color: 'var(--text3)' }}>
                       {o.sliType === 'latency'
-                        ? `latency ≤ ${o.thresholdMs}ms`
-                        : 'availability'}
+                        ? uiT('ui.m.latencyMs', { a: o.thresholdMs })
+                        : uiT('ui.m.availability')}
                       {o.operation && <> · op=<code>{o.operation}</code></>}
                     </div>
                   </DataTableCell>
@@ -139,7 +139,7 @@ export default function SLOsPage() {
                   <DataTableCell dt={dt} col="target" row={o} value={fmtPct(o.target * 100, 2)} />
                   <DataTableCell dt={dt} col="sli" row={o} title={serverText(o.status?.hint, o.status?.hintMsg, lang)}>
                     {/* v0.10.801 — olaysız pencere %100 değil "—"; ipucu varsa ⚠ (title). */}
-                    {o.status && !o.status.noData ? (o.status.sli * 100).toFixed(3) + '%' : '—'}
+                    {o.status && !o.status.noData ? fmtPct(o.status.sli * 100, 3) : '—'}
                     {o.status?.hint && !o.status.noData && <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 10 }}>{t('ui.t.definition', lang)}</span>}
                   </DataTableCell>
                   <DataTableCell dt={dt} col="budget" row={o} className="mono">
@@ -162,14 +162,14 @@ export default function SLOsPage() {
                       ? <span className="badge b-gray" title={serverText(o.status.hint, o.status.hintMsg, lang)}>{t('ui.t.noEvents', lang)}</span>
                       : o.status?.healthy
                         // v0.10.929 (K5) — sağlıklı SLO nötr; renk yalnız Breached'te.
-                        ? <span className="badge b-gray">Healthy</span>
-                        : <span className="badge b-err">Breached</span>}
+                        ? <span className="badge b-gray">{uiT('ui.m.healthy')}</span>
+                        : <span className="badge b-err">{uiT('ui.m.breached')}</span>}
                   </DataTableCell>
                   {isAdmin && (
                     <DataTableCell dt={dt} col="actions" row={o}><div className="cell-actions">
                       <BurnExplainButton sloId={o.id} />
                       <Button variant="ghost-danger" size="sm" loading={deleteSLO.isPending}
-                        onClick={() => void onDelete(o.id, o.name)}>Delete</Button>
+                        onClick={() => void onDelete(o.id, o.name)}>{uiT('ui.m.delete')}</Button>
                     </div>
                     </DataTableCell>
                   )}
@@ -263,18 +263,14 @@ function AutoSLOModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
       }}>
         <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: 8 }}>
           <span style={{ fontSize: 14, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <IconSparkles size={14} /> Auto-create SLOs
+            <IconSparkles size={14} /> {uiT('ui.m.autoCreateSlos')}
           </span>
           <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text3)' }}>
-            Baseline window: last 7 days
+            {uiT('ui.m.baselineWindowLast7Days')}
           </span>
         </div>
         <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 10, lineHeight: 1.5 }}>
-          Scans the top services by recent traffic and stamps an availability +
-          latency SLO for each one that doesn't already have one. Targets are
-          measured-minus-buffer (availability) or p99 × 1.5 rounded up
-          (latency) so a fresh SLO isn't already in the red on day one.
-          Existing SLOs are never overwritten.
+          {uiT('ui.m.scansTheTopServicesByRecent')}
         </div>
         {running && preview !== null && <Spinner />}
         {error && preview !== null && (
@@ -305,17 +301,17 @@ function AutoSLOModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
         </div>
         {preview && skipped.length > 0 && (
           <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text3)' }}>
-            {skipped.length} service{skipped.length === 1 ? '' : 's'} skipped — existing SLOs not overwritten.
+            {uiT('ui.m.slosSkipped', { n: skipped.length })}
           </div>
         )}
         <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
-          <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" size="sm" onClick={onClose}>{uiT('ui.m.cancel')}</Button>
           <Button variant="primary" size="sm"
             disabled={running || !preview || proposed.length === 0}
             onClick={commit}
             style={{ marginLeft: 'auto' }}
-            title="Create the SLOs listed above (existing SLOs untouched)">
-            Create {proposed.length} SLO{proposed.length === 1 ? '' : 's'}
+            title={uiT('ui.m.createTheSlosListedAboveExisting')}>
+            {uiT('ui.m.createSlos', { n: proposed.length })}
           </Button>
         </div>
       </div>
@@ -328,7 +324,7 @@ function BudgetBar({ value }: { value: number }) {
   // v0.10.929 (K5) — rahat bütçe nötr (--text3); eşikler aynı.
   const color = pct > 50 ? 'var(--text3)' : pct > 20 ? 'var(--warn)' : 'var(--err)';
   return (
-    <div title={`${fmtPct(pct, 1)} of error budget remaining`} style={{
+    <div title={uiT('ui.m.ofErrorBudgetRemaining', { a: fmtPct(pct, 1) })} style={{
       display: 'inline-block', width: 100, height: 10, position: 'relative',
       background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 3,
       verticalAlign: 'middle',
@@ -393,12 +389,11 @@ function ForecastChip({ sloId }: { sloId: string }) {
 }
 
 function fmtHoursToExhaust(h: number): string {
-  if (h <= 0) return 'breached';
-  if (h < 1) return '<1h';
-  if (h < 24) return `${Math.round(h)}h`;
+  if (h <= 0) return uiT('ui.m.breached');
+  if (h < 1) return `<${fmtMs(3_600_000)}`;
+  if (h < 24) return fmtMs(Math.round(h) * 3_600_000);
   const days = h / 24;
-  if (days < 7) return `${days.toFixed(1)}d`;
-  return `${Math.round(days)}d`;
+  return fmtMs((days < 7 ? Math.round(days * 10) / 10 : Math.round(days)) * 86_400_000);
 }
 
 function NewSLOModal({ onClose, onCreated }: {
@@ -442,57 +437,57 @@ function NewSLOModal({ onClose, onCreated }: {
     <Modal
       open={true}
       onClose={onClose}
-      title="New SLO"
+      title={uiT('ui.m.newSlo2')}
       size="md"
       initialFocus="input[name=name]"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="new-slo-form" loading={busy}>Create</Button>
+          <Button variant="secondary" onClick={onClose}>{uiT('ui.m.cancel')}</Button>
+          <Button variant="primary" type="submit" form="new-slo-form" loading={busy}>{uiT('ui.m.create')}</Button>
         </>
       }>
       <form id="new-slo-form" onSubmit={submit}>
         <Stack gap={3}>
           <Field
-            label="Name"
+            label={uiT('ui.m.name')}
             name="name"
             required
             value={name}
             onChange={e => setName(e.target.value)} />
           <div className="grid-2" style={{ display: 'grid', gap: 12 }}>
             <div className="field">
-              <label className="field-label">Service</label>
-              <ServicePicker value={service} onChange={setService} placeholder="Pick a service…" />
+              <label className="field-label">{uiT('ui.m.service')}</label>
+              <ServicePicker value={service} onChange={setService} placeholder={uiT('ui.m.pickAService')} />
             </div>
             <Field
-              label="Operation (optional)"
+              label={uiT('ui.m.operationOptional')}
               value={operation}
               onChange={e => setOperation(e.target.value)} />
           </div>
           <div className="grid-2" style={{ display: 'grid', gap: 12 }}>
             <SelectField
-              label="SLI type"
+              label={uiT('ui.m.sliType')}
               value={sliType}
               onChange={e => setSliType(e.target.value as SLIType)}>
-              <option value="availability">Availability</option>
-              <option value="latency">Latency</option>
+              <option value="availability">{uiT('ui.m.availability2')}</option>
+              <option value="latency">{uiT('ui.m.latency')}</option>
             </SelectField>
             <Field
-              label="Window (days)"
+              label={uiT('ui.m.windowDays')}
               type="number" min={1} max={365}
               value={windowDays}
               onChange={e => setWindowDays(e.target.value)} />
           </div>
           <div className="grid-2" style={{ display: 'grid', gap: 12 }}>
             <Field
-              label="Target %"
+              label={uiT('ui.m.target')}
               hint="e.g. 99.9"
               required type="number" min={0} max={100} step="0.001"
               value={target}
               onChange={e => setTarget(e.target.value)} />
             {sliType === 'latency' && (
               <Field
-                label="Threshold (ms)"
+                label={uiT('ui.m.thresholdMs')}
                 required type="number" min={0} step="0.1"
                 value={thresholdMs}
                 onChange={e => setThresholdMs(e.target.value)} />
@@ -532,7 +527,7 @@ function BurnExplainButton({ sloId }: { sloId: string }) {
       const r = await api.copilotExplainSLO(sloId);
       setResp(r);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Explain failed');
+      setError(e instanceof Error ? e.message : uiT('ui.m.explainFailed'));
     } finally {
       setBusy(false);
     }
@@ -541,12 +536,12 @@ function BurnExplainButton({ sloId }: { sloId: string }) {
   return (
     <>
       <Button variant="accent" size="sm" onClick={run} disabled={busy}
-        title="Ask copilot whether this SLO's budget is on track or burning fast"
+        title={uiT('ui.m.askCopilotWhetherThisSlosBudget')}
         leftIcon={<IconSparkles size={12} />}>
-        Explain burn
+        {uiT('ui.m.explainBurn')}
       </Button>
       {open && (
-        <Modal open={open} onClose={() => setOpen(false)} title="SLO burn analysis">
+        <Modal open={open} onClose={() => setOpen(false)} title={uiT('ui.m.sloBurnAnalysis')}>
           {busy && <Spinner />}
           {error && <div style={{ color: 'var(--err)', fontSize: 12 }}>{error}</div>}
           {resp && (
@@ -563,7 +558,7 @@ function BurnExplainButton({ sloId }: { sloId: string }) {
                 {resp.status && (
                   <>
                     <span>SLI: {fmtPct(resp.status.sli * 100, 3)}</span>
-                    <span>budget: {fmtPct(resp.status.budgetRemaining * 100, 2)}</span>
+                    <span>{uiT('ui.m.budget')} {fmtPct(resp.status.budgetRemaining * 100, 2)}</span>
                   </>
                 )}
               </div>
@@ -610,7 +605,7 @@ function BurnSparkline({ sloId }: { sloId: string }) {
   }).join(' ');
   // v0.10.929 (K5) — sakin çizgi nötr (Services errSparkColor emsali).
   const color = maxRate > 1 ? 'var(--err)' : maxRate > 0.5 ? 'var(--warn)' : 'var(--text3)';
-  const tooltip = `7d burn rate — max ${maxRate.toFixed(2)}×`;
+  const tooltip = uiT('ui.m.burn7d', { a: fmtFixed(maxRate, 2) });
   return (
     <svg width={W} height={H} style={{ display: 'block' }}
       role="img" aria-label={tooltip}>

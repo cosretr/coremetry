@@ -10,7 +10,7 @@
 // serviceRolloutLabel.test.ts pinler.
 import type { Rollout } from './types';
 import { statusLabel } from './rolloutRow';
-import { currentLang, tf, type Lang } from '@/lib/i18n';
+import { currentLang, tf, type Lang, uiT } from '@/lib/i18n';
 
 export function isKsmRollout(r: Pick<Rollout, 'source'>): boolean {
   return r.source === 'ksm';
@@ -23,7 +23,7 @@ function ksmWorkload(r: Pick<Rollout, 'workloadKind' | 'workload'>): string {
 /** DeployHistoryPanel satır başlığı. */
 export function rolloutHeadline(r: Rollout): string {
   if (isKsmRollout(r)) return `↻ ${ksmWorkload(r)} · ${statusLabel(r.status ?? '')}`;
-  return `↻ ${r.podsRemoved} pod${r.podsRemoved === 1 ? '' : 's'} replaced`;
+  return `↻ ${uiT(r.podsRemoved === 1 ? 'ui.m.podReplacedOne' : 'ui.m.podsReplacedN', { n: r.podsRemoved })}`;
 }
 
 /** DeployHistoryPanel sayaç çipi + ipucu. */
@@ -34,7 +34,7 @@ export function rolloutCounts(r: Rollout, lang: Lang = currentLang()): { text: s
       title: tf('ui.g.onTheCurrentTemplateReady', lang, { a: r.updatedReplicas ?? 0, b: r.activePods, c: r.specReplicas ?? 0 }),
     };
   }
-  return { text: `+${r.podsAdded}/−${r.podsRemoved}`, title: `${r.podsAdded} new · ${r.podsRemoved} retired · ${r.activePods} now active` };
+  return { text: `+${r.podsAdded}/−${r.podsRemoved}`, title: uiT('ui.m.newRetiredNowActive', { a: r.podsAdded, b: r.podsRemoved, c: r.activePods }) };
 }
 
 /** CoSRE deploy-impact isteğinin "version" alanı (sürüm yoksa açıklayıcı ad). */

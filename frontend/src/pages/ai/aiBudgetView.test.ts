@@ -36,7 +36,7 @@ describe('budgetVerdict', () => {
     const v = budgetVerdict(st({ dailyTokens: 1000, dailyCostUsd: 10, p95Ms: 2000 },
       { inputTokens: 100, p95Ms: 2500 }), 1);
     expect(v.tone).toBe('over');
-    expect(v.text).toBe('token %10 · maliyet %10 · p95 2500/2000 ms');
+    expect(v.text).toBe('token %10 · maliyet %10 · p95 2.500/2.000 ms');
     expect(budgetCls(v)).toBe('err');
   });
 });

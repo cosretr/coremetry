@@ -124,7 +124,7 @@ describe('D2 — karolar aralığın tamamı, değer yoksa nedeni (H2/H3)', () =
     m.red = { series: { rate: ser([20, 10, 2]), error_rate: ser([0, 50, 0]) } };
     prom({ total: 36000, err5: 1800, avg: 0.087 });
     const el = await mount();
-    expect(tile(el, 0)).toMatchObject({ lab: 'Response time · avg', val: '87 ms', why: null });
+    expect(tile(el, 0)).toMatchObject({ lab: 'Yanıt süresi · ort.', val: '87 ms', why: null });
     expect(tile(el, 1)).toMatchObject({ val: '10 req/s' }); // 36000 / 3600, son adım 2 değil
     expect(tile(el, 1).tip).toContain('Son adım: 2 req/s.');
     expect(tile(el, 2)).toMatchObject({ lab: 'Hata oranı (5xx, metrik)', val: '%5,00' });
@@ -173,9 +173,9 @@ describe('D2 — karolar aralığın tamamı, değer yoksa nedeni (H2/H3)', () =
   it('span kaynağı: istek ve hata adımlardan toplanır, P99 "son adım" yazar', async () => {
     m.span = { p50: ser([1, 1]), p99: ser([600, 777]), rate: ser([30, 30]), error_rate: ser([20, 0]) };
     const el = await mount('&src=span');
-    expect(tile(el, 0)).toMatchObject({ lab: 'Son adım · Response time · P99 (span)', val: '777 ms' });
+    expect(tile(el, 0)).toMatchObject({ lab: 'Son adım · Yanıt süresi · P99 (span)', val: '777 ms' });
     expect(tile(el, 0).tip).toContain('Serinin son adımı; seçili aralığın tamamı değil.');
-    expect(tile(el, 1)).toMatchObject({ lab: 'Throughput (span)', val: '1 req/s' });
+    expect(tile(el, 1)).toMatchObject({ lab: 'Trafik (span)', val: '1 req/s' });
     expect(tile(el, 2)).toMatchObject({ lab: 'Hatalı span payı (4xx dahil)', val: '%10,00' });
   });
   it('span kaynağı boş: önce servis özeti, o da yoksa "istek yok"', async () => {

@@ -16,7 +16,7 @@
 //
 // SAF: sorgu kurucu + eşik tonları + istemci satırları; tablo testli.
 import { promStr } from './httpMetrics';
-import { t, type Lang } from './i18n'; // v0.10.2306 — panel metinleri isteğe bağlı lang (varsayılan 'tr')
+import { t, type Lang, uiT } from './i18n'; // v0.10.2306 — panel metinleri isteğe bağlı lang (varsayılan 'tr')
 
 export type KafkaTopicTone = 'err' | 'warn' | undefined;
 export interface KafkaTopicQuery { expr: string; legend: string }
@@ -67,30 +67,30 @@ function kafkaTopicPanelsTR(topic: string, service?: string): KafkaTopicPanel[] 
     ({ expr: `${agg} by (service_name, client_id) (${m}${s})`, legend });
   return [
     // ── Özet (stat) ──
-    { id: 'send_rate', kind: 'stat', side: 'producer', title: 'Produce/s', unit: 'reqps',
+    { id: 'send_rate', kind: 'stat', side: 'producer', title: uiT('ui.m.produceS'), unit: 'reqps',
       hint: 'Bu topic\'e saniyede gönderilen kayıt (kafka_producer_record_send_rate, tüm üreticiler).',
-      queries: [{ expr: `sum(kafka_producer_record_send_rate${s})`, legend: 'produce' }] },
-    { id: 'send_errors', kind: 'stat', side: 'producer', title: 'Send errors/s', unit: 'reqps',
+      queries: [{ expr: `sum(kafka_producer_record_send_rate${s})`, legend: uiT('ui.m.produce') }] },
+    { id: 'send_errors', kind: 'stat', side: 'producer', title: uiT('ui.m.sendErrorsS'), unit: 'reqps',
       hint: 'Bu topic için saniyede başarısız gönderim (kafka_producer_record_error_rate). 0 dışı her değer hata.',
       queries: [{ expr: `sum(kafka_producer_record_error_rate${s})`, legend: 'hata' }], tone: anyIsBad },
-    { id: 'consume_rate', kind: 'stat', side: 'consumer', title: 'Consume/s', unit: 'reqps',
+    { id: 'consume_rate', kind: 'stat', side: 'consumer', title: uiT('ui.m.consumeS'), unit: 'reqps',
       hint: 'Bu topic\'ten saniyede tüketilen kayıt (kafka_consumer_records_consumed_rate, tüm tüketiciler).',
-      queries: [{ expr: `sum(kafka_consumer_records_consumed_rate${s})`, legend: 'consume' }] },
-    { id: 'max_lag', kind: 'stat', side: 'consumer', title: 'Max lag', unit: '',
+      queries: [{ expr: `sum(kafka_consumer_records_consumed_rate${s})`, legend: uiT('ui.m.consume') }] },
+    { id: 'max_lag', kind: 'stat', side: 'consumer', title: uiT('ui.m.maxLag2'), unit: '',
       hint: 'Bu topic\'in partition\'larında tüketicilerin gördüğü en yüksek lag (kafka_consumer_records_lag_max, kayıt).',
       queries: [{ expr: `max(kafka_consumer_records_lag_max${s})`, legend: 'lag' }], tone: ge(1000, 10000) },
-    { id: 'min_lead', kind: 'stat', side: 'consumer', title: 'Min lead', unit: '',
+    { id: 'min_lead', kind: 'stat', side: 'consumer', title: uiT('ui.m.minLead'), unit: '',
       hint: 'Retention sınırına uzaklık (kafka_consumer_records_lead_min, kayıt). Sıfıra yaklaşırsa okunmamış kayıt silinmek üzere.',
       queries: [{ expr: `min(kafka_consumer_records_lead_min${s})`, legend: 'lead' }], tone: lowIsBad(1000, 100) },
     // ── Grafikler — v0.10.1539 operatör: "panoyu baz al, sade ve anlamlı;
     // sayı aynı olmak zorunda değil". Üç soru: akış dengede mi, kim geride,
     // gönderim bozuk mu. Bayt/istemci sayısı grafiği yok (istemci tablosu ve
     // kartlar taşıyor).
-    { id: 'flow', kind: 'chart', side: 'producer', title: 'Produce ↔ Consume', unit: 'reqps',
+    { id: 'flow', kind: 'chart', side: 'producer', title: uiT('ui.m.produceConsume'), unit: 'reqps',
       hint: 'Topic toplamı: produce ve consume kayıt/sn. Consume sürekli produce altındaysa lag büyür.',
       queries: [
-        { expr: `sum(kafka_producer_record_send_rate${s})`, legend: 'produce' },
-        { expr: `sum(kafka_consumer_records_consumed_rate${s})`, legend: 'consume' },
+        { expr: `sum(kafka_producer_record_send_rate${s})`, legend: uiT('ui.m.produce') },
+        { expr: `sum(kafka_consumer_records_consumed_rate${s})`, legend: uiT('ui.m.consume') },
       ] },
     { id: 'lag_by_client', kind: 'chart', side: 'consumer', title: 'Lag — servis / client', unit: '',
       hint: 'kafka_consumer_records_lag_max: her tüketici istemcinin bu topic\'te gördüğü en kötü partition lag\'i (kayıt). Partition ayrıntısı altta.',

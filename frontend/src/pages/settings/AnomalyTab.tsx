@@ -5,7 +5,7 @@ import { Button } from '@/components/shadcn/button';
 import { Field, SelectField, CheckboxField, type FieldProps } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { cn } from '@/lib/cn';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import type { AnomalyPromotionConfig, AnomalyTrackedConfig, AnomalySensitivityConfig, ExceptionTriageConfig, ProblemPriorityConfig, DBSlowQueryConfig, DBHealthConfig } from '@/lib/types';
 import { FlashBox, humanize } from './shared';
@@ -295,7 +295,7 @@ function TrackedMetricsSection() {
             kuralları bu vidadan etkilenmez.
           </div>
 
-          <SaveRow label="Kaydet" onClick={save} disabled={noneOn} busy={busy} flash={flash} />
+          <SaveRow label={uiT('ui.m.save')} onClick={save} disabled={noneOn} busy={busy} flash={flash} />
         </>
       )}
     </div>
@@ -576,7 +576,7 @@ function SensitivitySection() {
             bir sonraki taramada kapanır.
           </div>
 
-          <SaveRow label="Kaydet" onClick={save} busy={busy} flash={flash} />
+          <SaveRow label={uiT('ui.m.save')} onClick={save} busy={busy} flash={flash} />
         </>
       )}
     </div>
@@ -840,7 +840,7 @@ function ExceptionTriageSection() {
               </>} />
           </div>
 
-          <SaveRow label="Kaydet" onClick={save} disabled={inverted} busy={busy} flash={flash} />
+          <SaveRow label={uiT('ui.m.save')} onClick={save} disabled={inverted} busy={busy} flash={flash} />
         </>
       )}
     </div>
@@ -973,7 +973,7 @@ function ProblemPrioritySection() {
               hint="Kapalı (varsayılan): SLO bütçe yanması Problem, incident ve bildirim açmaz; SLO sayfası ve grafikler aynen çalışır." />
           </div>
 
-          <SaveRow label="Kaydet" onClick={save} disabled={ratioBad || staleBad} busy={busy} flash={flash} />
+          <SaveRow label={uiT('ui.m.save')} onClick={save} disabled={ratioBad || staleBad} busy={busy} flash={flash} />
         </>
       )}
     </div>

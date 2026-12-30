@@ -50,7 +50,7 @@ import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import { ASKABLE_PANEL_TYPES, dashboardPanelAsk } from '@/components/dashboard/panelAsk';
 import { dashboardPanelLoc, formatAiParam } from '@/lib/aiSubject';
 import { stageMetricPanelAsk, usePublishPageOverlay } from '@/lib/pageContextOverlay';
-import { t, useLang, tf } from '@/lib/i18n';
+import { t, useLang, tf, uiT } from '@/lib/i18n';
 import { seedDescription, seedPanels } from '@/lib/dashboardSeedText';
 
 // Wrapper handles the Suspense requirement of useSearchParams() in App
@@ -266,9 +266,9 @@ function Inner() {
     return () => { cancelled = true; };
   }, [bundleablePanels, range, varValues, contentW]);
 
-  if (!id) return <Empty icon="◫" title="No dashboard selected" />;
+  if (!id) return <Empty icon="◫" title={uiT('ui.m.noDashboardSelected')} />;
   if (doc === undefined) return <Spinner />;
-  if (doc === null) return <Empty icon="⚠" title="Dashboard not found" />;
+  if (doc === null) return <Empty icon="⚠" title={uiT('ui.m.dashboardNotFound')} />;
   if (!draft) return <Spinner />;
 
   const isAdmin = user?.role === 'admin' || user?.role === 'editor';
@@ -294,7 +294,7 @@ function Inner() {
   const addPanel = (type: PanelType) => {
     const p: Panel = {
       id: rid(), type,
-      title: type === 'row' ? 'New row' : `New ${type}`,
+      title: type === 'row' ? uiT('ui.m.newRow') : uiT('ui.m.new2', { a: type }),
       // Row markers always span the full grid; everything else defaults
       // to half-width and the user can resize via the editor.
       width: type === 'row' ? 4 : 2,
@@ -326,7 +326,7 @@ function Inner() {
     const copy: Panel = {
       ...structuredClone(panels[idx]),
       id: rid(),
-      title: `${panels[idx].title} (kopya)`,
+      title: uiT('ui.m.titleCopy', { a: panels[idx].title }),
     };
     const next = [...panels];
     next.splice(idx + 1, 0, copy);
@@ -457,10 +457,10 @@ function Inner() {
         <div className="controls" style={{ marginBottom: 14 }}>
           {editing ? (
             <>
-              <input value={draft.name} placeholder="Dashboard name" aria-label="Dashboard name"
+              <input value={draft.name} placeholder={uiT('ui.m.dashboardName')} aria-label={uiT('ui.m.dashboardName')}
                 onChange={e => editDraft({ ...draft, name: e.target.value }, 'name')}
                 style={{ width: 220 }} />
-              <input value={draft.description} placeholder="Description" aria-label="Dashboard description"
+              <input value={draft.description} placeholder={uiT('ui.m.description')} aria-label={uiT('ui.m.dashboardDescription')}
                 onChange={e => editDraft({ ...draft, description: e.target.value }, 'description')}
                 style={{ width: 320 }} />
               {/* v0.9.780 — etiketler. Virgülle ayrılmış düz metin:
@@ -469,7 +469,7 @@ function Inner() {
                   zaten kendi sözlüğünü kuruyor. Ayrıştırma kaydederken
                   değil YAZARKEN yapılıyor ki draft tek doğru olsun. */}
               <input value={tagsInput ?? (draft.tags ?? []).join(', ')}
-                placeholder={t('ui.t.tagsCommaSeparated', lang)} aria-label="Dashboard tags"
+                placeholder={t('ui.t.tagsCommaSeparated', lang)} aria-label={uiT('ui.m.dashboardTags')}
                 title={t('ui.t.commaSeparatedTagsShown', lang)}
                 onChange={e => {
                   // HAM metin ayrı tutuluyor: gösterilen değeri
@@ -489,8 +489,8 @@ function Inner() {
                 title={undo.past.length ? tf('ui.g.undoTheLastChangeSteps', lang, { a: undo.past.length }) : t('ui.g.nothingToUndo', lang)}>
                 {t('acd.undo', lang)}
               </Button>
-              <Button variant="secondary" onClick={cancel}>Cancel</Button>
-              <Button variant="primary" onClick={save} loading={busy}>Save</Button>
+              <Button variant="secondary" onClick={cancel}>{uiT('ui.m.cancel')}</Button>
+              <Button variant="primary" onClick={save} loading={busy}>{uiT('ui.m.save')}</Button>
               </span>
             </>
           ) : (
@@ -512,7 +512,7 @@ function Inner() {
               {/* Export is read-only → available to every role so a
                   viewer can grab a board to share / version. */}
               <Button variant="secondary" onClick={exportDashboard}
-                title="Download this dashboard as a portable JSON file">↓ Export JSON</Button>
+                title={uiT('ui.m.downloadThisDashboardAsAPortable')}>{uiT('ui.m.exportJson')}</Button>
               {isAdmin && (
                 <>
                   {/* v0.9.1006 (M4/O6 + K5) — iki değişiklik: dolu
@@ -520,8 +520,8 @@ function Inner() {
                       ağırlıktı (`ghost-danger`a indi) ve YIKICI OLAN
                       SOLDAYDI, yani kas hafızasının birincil eylemi
                       beklediği yerde. Sıra da düzeltildi. */}
-                  <Button variant="primary" onClick={() => setEditing(true)}>Edit</Button>
-                  <Button variant="ghost-danger" onClick={removeDashboard}>Delete</Button>
+                  <Button variant="primary" onClick={() => setEditing(true)}>{uiT('ui.m.edit2')}</Button>
+                  <Button variant="ghost-danger" onClick={removeDashboard}>{uiT('ui.m.delete')}</Button>
                 </>
               )}
             </>
@@ -577,9 +577,9 @@ function Inner() {
               bundlePanelData={{}} />
           </SoloPanel>
         ) : panels.length === 0 ? (
-          <Empty icon="◫" title="No panels yet">
-            {editing ? 'Use "+ Add panel" above to start building.'
-                     : 'Click Edit to add panels.'}
+          <Empty icon="◫" title={uiT('ui.m.noPanelsYet')}>
+            {editing ? uiT('ui.m.useAddPanelAboveToStart')
+                     : uiT('ui.m.clickEditToAddPanels')}
           </Empty>
         ) : (
           <DashboardGrid
@@ -692,7 +692,7 @@ function AddPanelMenu({ onAdd }: { onAdd: (t: PanelType) => void }) {
   };
   return (
     <div style={{ position: 'relative' }}>
-      <Button variant="secondary" onClick={() => setOpen(o => !o)}>+ Add panel</Button>
+      <Button variant="secondary" onClick={() => setOpen(o => !o)}>{uiT('ui.m.addPanel')}</Button>
       {open && (
         <div style={{
           position: 'absolute', top: '100%', left: 0, marginTop: 4,
@@ -846,16 +846,16 @@ function DashboardGrid({
                    tabIndex={0}
                    aria-expanded={!isCollapsed}>
                 <span className="dash-row-toggle">{isCollapsed ? '▶' : '▼'}</span>
-                <span className="dash-row-title">{g.rowPanel.title || 'Row'}</span>
+                <span className="dash-row-title">{g.rowPanel.title || uiT('ui.m.row')}</span>
                 <span className="dash-row-count">
-                  {g.panels.length} panel{g.panels.length === 1 ? '' : 's'}
+                  {uiT('ui.m.panelsN', { n: g.panels.length })}
                 </span>
                 {editing && (
                   <span className="row gap-1" style={{ marginLeft: 8 }} onClick={e => e.stopPropagation()}>
                     <Button variant="secondary" size="sm"
-                      onClick={() => g.rowPanel && onEditPanel(g.rowPanel.id)}>Edit</Button>
-                    <IconButton variant="danger" size="sm" tooltip="Delete row"
-                      aria-label="Delete row"
+                      onClick={() => g.rowPanel && onEditPanel(g.rowPanel.id)}>{uiT('ui.m.edit2')}</Button>
+                    <IconButton variant="danger" size="sm" tooltip={uiT('ui.m.deleteRow')}
+                      aria-label={uiT('ui.m.deleteRow')}
                       onClick={() => g.rowPanel && onDeletePanel(g.rowPanel.id)} icon="×" />
                   </span>
                 )}
@@ -970,13 +970,13 @@ function PanelCard({
       }}>
         <span className="row gap-2" style={{ minWidth: 0 }}>
           {editing && (
-            <span title="Drag to reorder"
+            <span title={uiT('ui.m.dragToReorder')}
               style={{
                 color: 'var(--text3)', fontSize: 14,
                 cursor: 'grab', userSelect: 'none',
               }}>⋮⋮</span>
           )}
-          <span style={{
+          <span title={p.title} style={{
             fontWeight: 600, color: 'var(--text)',
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>{p.title}</span>
@@ -985,12 +985,12 @@ function PanelCard({
               body where it would push the chart down. */}
           {p.description && (
             <i className="dash-panel-info" title={p.description}
-              aria-label={`Panel description: ${p.description}`}>i</i>
+              aria-label={uiT('ui.m.panelDescription', { a: p.description })}>i</i>
           )}
           {/* v0.6.20 — range-override indicator. */}
           {p.rangeOverride?.preset && (
             <span className="badge b-info mono"
-              title="This panel uses a fixed time range — overrides the dashboard Topbar">
+              title={uiT('ui.m.thisPanelUsesAFixedTime')}>
               ↻ {p.rangeOverride.preset}
             </span>
           )}
@@ -999,9 +999,9 @@ function PanelCard({
           {editing && (
             <>
               <Button variant="secondary" size="sm"
-                onClick={() => onEditPanel(p.id)}>Edit</Button>
-              <IconButton variant="danger" size="sm" tooltip="Delete panel"
-                aria-label="Delete panel"
+                onClick={() => onEditPanel(p.id)}>{uiT('ui.m.edit2')}</Button>
+              <IconButton variant="danger" size="sm" tooltip={uiT('ui.m.deletePanel')}
+                aria-label={uiT('ui.m.deletePanel')}
                 onClick={() => onDeletePanel(p.id)} icon="×" />
             </>
           )}

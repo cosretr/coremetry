@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { SelectField } from '@/components/coremetry/Field';
@@ -54,7 +55,7 @@ export function ProblemGraphMergeSection() {
         </SelectField>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2.5">
-        <Button onClick={() => { void save(); }} loading={busy} disabled={mode === cfg.mode}>Kaydet</Button>
+        <Button onClick={() => { void save(); }} loading={busy} disabled={mode === cfg.mode}>{uiT('ui.m.save')}</Button>
         {cfg.updatedBy && <span className="field-hint">Son değişiklik: {cfg.updatedBy}{cfg.updatedAt ? ` · ${tsCompact(cfg.updatedAt)}` : ''}</span>}
       </div>
       {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}

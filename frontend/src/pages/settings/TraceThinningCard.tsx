@@ -6,6 +6,7 @@
 // kaydedilmez (sunucu da confirmDelete ister). Saklama süresi Data retention
 // sekmesindeki Spans ayarının AYNISIDIR (retention.spans), ikinci bir ayar değil.
 import { useEffect, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
@@ -129,7 +130,7 @@ export function TraceThinningCard() {
             { value: 'shadow', label: 'Yalnız ölç', title: 'Kazanılacak yeri ölçer, hiçbir şey silmez' },
             { value: 'on', label: 'Açık', title: 'Eski trace\'leri siler' },
           ]} />
-        <Button type="button" size="sm" loading={busy} disabled={!dirty || Object.keys(errs).length > 0} onClick={() => void save()}>Kaydet</Button>
+        <Button type="button" size="sm" loading={busy} disabled={!dirty || Object.keys(errs).length > 0} onClick={() => void save()}>{uiT('ui.m.save')}</Button>
       </div>
       {msg && <div className="mt-3"><FlashBox kind={msg.kind}>{msg.text}</FlashBox></div>}
       <p className="mt-3.5 text-[length:var(--fs-sm)] text-(--text2)" data-testid="thinning-status"><StatusLine d={d} /></p>

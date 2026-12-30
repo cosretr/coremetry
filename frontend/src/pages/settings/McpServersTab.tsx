@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { parseEnvText } from './mcpEnv';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
@@ -216,7 +217,7 @@ export function McpServersTab() {
               + Sunucu ekle
             </Button>
           }
-          confirm={<Button loading={busy} onClick={() => { void save(); }}>Kaydet</Button>} />
+          confirm={<Button loading={busy} onClick={() => { void save(); }}>{uiT('ui.m.save')}</Button>} />
         {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
       </div>
     </div>

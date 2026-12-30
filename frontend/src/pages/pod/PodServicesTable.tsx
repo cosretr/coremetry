@@ -10,8 +10,8 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { fmtNum, fmtDateTime, fmtPct } from '@/lib/utils';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { fmtNum, fmtDateTime, fmtPct, fmtFixed } from '@/lib/utils';
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import type { EntityServicesResponse, TimeRange } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -33,7 +33,7 @@ const cols = (lang: Lang): ColumnDef<Row>[] => [
 
 function ms(v: number): string {
   if (v <= 0) return '—';
-  return v < 10 ? v.toFixed(1) : v.toFixed(0);
+  return v < 10 ? fmtFixed(v, 1) : fmtFixed(v, 0);
 }
 
 export function PodServicesTable({ data, pending, error, pod, spanCluster, pageRange }: {
@@ -86,7 +86,7 @@ export function PodServicesTable({ data, pending, error, pod, spanCluster, pageR
                   <td className="num">{fmtPct(errPct, 2)}</td>
                   <td className="num">{ms(r.avgMs)}</td>
                   <td className="mono">{r.lastSeen ? fmtDateTime(new Date(r.lastSeen)) : '—'}</td>
-                  <DataTableCell dt={dt} col="links" row={r}><Link to={tracesHref} className="sec" title={t('podpage.svc.tracesTitle', lang)}>Traces →</Link></DataTableCell>
+                  <DataTableCell dt={dt} col="links" row={r}><Link to={tracesHref} className="sec" title={t('podpage.svc.tracesTitle', lang)}>{uiT('ui.m.traces')}</Link></DataTableCell>
                 </tr>
               );
             })}

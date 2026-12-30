@@ -49,6 +49,8 @@ vi.mock('@/lib/api', () => {
 
 import { AnomalyPromotionTab } from './AnomalyTab';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 // Bilerek sloBurnProblems TAŞIMAYAN blob (v0.10.1081 öncesi kayıt).
 const basePrio = (extra: Record<string, unknown> = {}) => ({
   bigBreachRatio: 2, staleCriticalHours: 4,

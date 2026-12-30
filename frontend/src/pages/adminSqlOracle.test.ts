@@ -2,9 +2,11 @@
 // console olsa güzel olur"). Üçüncü backend: seçici düğmesi, kaynak seçici
 // (Settings → Oracle listesi, tarayıcıda hatırlanır), Oracle örnekleri, run
 // yolu, dürüst alt yazı; istemci ucu /api/admin/sql/oracle.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const page = readFileSync(resolve(__dirname, 'AdminSql.tsx'), 'utf8');
 const api = readFileSync(resolve(__dirname, '../lib/api.ts'), 'utf8');
@@ -15,14 +17,14 @@ describe('Admin SQL — Oracle backend (v0.10.742)', () => {
     expect(page).toContain("type Backend = 'clickhouse' | 'elasticsearch' | 'oracle';");
     expect(page).toContain('value={backend} onChange={switchBackend}'); // v0.10.915 SegmentedControl
     expect(page).toContain("{ value: 'oracle', label: 'Oracle'");
-    expect(page).toContain('aria-label="Oracle kaynağı"');
+    expect(page).toContain("aria-label={uiT('ui.m.oracleSource')}");
     expect(page).toContain("enabled: isAdmin && backend === 'oracle'"); // yalnız sekme açıkken çekilir
   });
   it('run yolu kaynak ister ve Oracle ucuna gider; örnekler ve alt yazı backend\'e göre', () => {
     expect(page).toContain("if (backend === 'oracle' && !oracleSource) {");
     expect(page).toContain('await api.oracleSqlQuery(oracleSource, q)');
     expect(page).toContain("backend === 'oracle' ? ORACLE_SAMPLES : SAMPLES");
-    expect(page).toContain("read-only (SELECT/WITH, alt sorguya sarılı) · kaynağın zaman aşımı · 10k row cap");
+    expect(page).toContain("uiT('ui.m.readOnlySelectWithWrap");
   });
   it('istemci ucu + kalıcı seçim anahtarı; örnekler kurum adı taşımaz', () => {
     expect(api).toContain("`/api/admin/sql/oracle`");

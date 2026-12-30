@@ -80,9 +80,9 @@ describe('calibration', () => {
     ({ bucket, lo, hi, total: up + down, thumbsUp: up, thumbsDown: down });
 
   it('etiket sınırları sunucudan, yazım kuralı burada', () => {
-    expect(rcaBucketLabel(bk('low', 0, 0.4))).toBe('düşük (<0.40)');
-    expect(rcaBucketLabel(bk('mid', 0.4, 0.6))).toBe('orta (0.40–0.60)');
-    expect(rcaBucketLabel(bk('high', 0.6, 1))).toBe('yüksek (>0.60)');
+    expect(rcaBucketLabel(bk('low', 0, 0.4))).toBe('düşük (<0,40)');
+    expect(rcaBucketLabel(bk('mid', 0.4, 0.6))).toBe('orta (0,40–0,60)');
+    expect(rcaBucketLabel(bk('high', 0.6, 1))).toBe('yüksek (>0,60)');
   });
 
   it('oy yoksa "oy yok", varsa oran + sayı', () => {

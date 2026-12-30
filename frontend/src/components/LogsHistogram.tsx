@@ -10,7 +10,7 @@ import { useThemeTick } from '@/lib/useThemeTick';
 import type { LoadPhase } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { parseServerTiming } from '@/lib/serverTiming';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 
 // LogsHistogram — log volume over time for /logs, the service Logs tab and
 // the anomaly drawer.
@@ -547,15 +547,15 @@ export function collapse(input: Series[], severityFiltered = false) {
   // çizgisi ayrışsın diye amber'den turuncuya kaydı.
   const series: TimeChartSeries[] = [
     {
-      key: 'total', label: 'logs', data: all, type: 'bar', axis: 'left',
+      key: 'total', label: uiT('ui.m.logs2'), data: all, type: 'bar', axis: 'left',
       // Deliberately NOT the accent: the loudest colour should mark the
       // rarest, most actionable data, not the background traffic.
       color: 'color-mix(in srgb, var(--text3) 45%, transparent)',
     },
-    { key: 'warn', label: 'warn+', data: warnErr, type: 'bar', axis: 'left', color: 'var(--warn-solid)' },
-    { key: 'error', label: 'errors', data: err, type: 'bar', axis: 'left', color: 'var(--err)' },
+    { key: 'warn', label: uiT('ui.m.warn2'), data: warnErr, type: 'bar', axis: 'left', color: 'var(--warn-solid)' },
+    { key: 'error', label: uiT('ui.m.errors2'), data: err, type: 'bar', axis: 'left', color: 'var(--err)' },
     {
-      key: 'rate', label: 'error rate', data: rate, type: 'line', axis: 'right',
+      key: 'rate', label: uiT('ui.m.errorRate2'), data: rate, type: 'line', axis: 'right',
       color: 'var(--orange)', width: 1.8, pointsShow: true,
     },
   ];

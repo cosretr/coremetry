@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { Button } from '@/components/shadcn/button';
 import type { Problem } from '@/lib/types';
 import { askAssignee } from './askAssignee';
+import { uiT } from '@/lib/i18n';
 
 // AssigneeCell — v0.5.209 triage column. Renders the current
 // assignee (team name auto-set on open from service_metadata.
@@ -49,7 +50,7 @@ export function AssigneeCell({ problem, currentUserEmail, onChanged }: {
           // "Bana atanmış" bilgisi yeşilde değil metnin kendisinde (kendi
           // e-postan) ve "Take it" düğmesinin yokluğunda.
           <span onClick={editPrompt}
-            title="Click to reassign or clear"
+            title={uiT('ui.m.clickToReassignOrClear')}
             className="badge b-gray"
             style={{ cursor: 'pointer' }}>
             {isTeam && <Users size={11} strokeWidth={1.75} />}{assignee}
@@ -59,8 +60,8 @@ export function AssigneeCell({ problem, currentUserEmail, onChanged }: {
       {currentUserEmail !== '' && !isSelf && (
         <Button variant="secondary" size="xs" disabled={busy}
           onClick={() => void set(currentUserEmail)}
-          title="Claim this problem for yourself">
-          Take it
+          title={uiT('ui.m.claimThisProblemForYourself')}>
+          {uiT('ui.m.takeIt')}
         </Button>
       )}
     </span>

@@ -18,7 +18,7 @@ import { MiniBar } from './MiniBar';
 import { AlertsPanel } from './AlertsPanel';
 import { ThanosTrendPanel } from './TrendPanel';
 import { parseOpenSections, serializeOpenSections } from './openSections';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import {
   namespaceBoxes, namespaceSentence, podStatusWord, podRestartText, podProblemRank, podProblemSortValue,
   workloadLimits, workloadCpuText, workloadMemText, workloadStatusWord, type Tone,
@@ -151,11 +151,11 @@ export function NamespaceDetail({
   return (
     <div className="cl-ns-detail">
       <nav className="cl-ns-crumbs" aria-label={t('clusters.ns.crumbs', lang)}>
-        <Button variant="link" size="xs" onClick={onClusters}>Clusters</Button>
+        <Button variant="link" size="xs" onClick={onClusters}>{uiT('ui.m.clusters')}</Button>
         <span aria-hidden="true">/</span>
         <Button variant="link" size="xs" onClick={onCluster}><span lang="en" className="cluster-name">{cluster}</span></Button>
         <span aria-hidden="true">/</span>
-        <Button variant="link" size="xs" onClick={onNamespaces}>Namespaces</Button>
+        <Button variant="link" size="xs" onClick={onNamespaces}>{uiT('ui.m.namespaces')}</Button>
       </nav>
       <div className="cl-ns-head">
         <h2 className="cl-ns-name">{namespace}</h2>

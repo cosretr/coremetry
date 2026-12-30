@@ -4,7 +4,7 @@ import { Chip } from '@/components/ui/Chip';
 import { DrawerSection } from '@/components/ui/Drawer';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 import { operationTracesHref, tracesPivotHref } from '@/lib/pivotHref';
-import { fmtClock } from '@/lib/utils';
+import { fmtClock, fmtFixed } from '@/lib/utils';
 import { logsHref } from '@/lib/logsUrl';
 import type { ChartsSignalsBlockPayload, OpDelta } from '@/lib/types';
 import { chatLinkTargetProps, useChatLinkNewTab } from './chatLinkTarget';
@@ -75,7 +75,7 @@ export function ChartsSignalsCard({ p, children }: { p: ChartsSignalsBlockPayloa
                   {pr.priority || pr.severity.toUpperCase()} · {pr.title}
                 </Link>
                 <span style={{ color: 'var(--text3)' }}>
-                  {' '}— {pr.metric} {pr.value.toFixed(2)} / eşik {pr.threshold.toFixed(2)}
+                  {' '}— {pr.metric} {fmtFixed(pr.value, 2)} / eşik {fmtFixed(pr.threshold, 2)}
                 </span>
               </>} />
             ))}
@@ -83,7 +83,7 @@ export function ChartsSignalsCard({ p, children }: { p: ChartsSignalsBlockPayloa
               <KeyValueRow key={a.id} k="anomali" v={<>
                 {a.pattern}{' '}
                 <span className="mono" style={{ color: 'var(--err)' }}>
-                  {a.peakRatio.toFixed(1)}×
+                  {fmtFixed(a.peakRatio, 1)}×
                 </span>
                 <span style={{ color: 'var(--text3)' }}> · {a.kind} · {a.status}</span>
               </>} />
@@ -154,8 +154,8 @@ function OpDeltaRow({ d }: { d: OpDelta }) {
         <span className="badge b-info">yeni</span>
       ) : (
         <span className="mono" style={{ fontSize: 11, color: 'var(--err)' }}>
-          {d.p95Ratio > 0 ? `p95 ${d.p95Ratio.toFixed(2)}×` : 'p95 ölçülemedi'}
-          {d.errDeltaPp > 0 ? ` err +${d.errDeltaPp.toFixed(2)}pp` : ''}
+          {d.p95Ratio > 0 ? `p95 ${fmtFixed(d.p95Ratio, 2)}×` : 'p95 ölçülemedi'}
+          {d.errDeltaPp > 0 ? ` err +${fmtFixed(d.errDeltaPp, 2)}pp` : ''}
         </span>
       )}
       <span style={{ fontSize: 11, color: 'var(--text3)' }}>{d.calls} çağrı</span>

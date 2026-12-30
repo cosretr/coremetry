@@ -6,15 +6,15 @@
 // Clusters S2 — statik stil `.cl-donut*` / `.cl-dial*` sınıflarında
 // (globals.css); `size` kutusu ve dilim rengi hesaplanan değer.
 import type { CSSProperties } from 'react';
-import { t, type Lang } from '@/lib/i18n';
+import { t, type Lang, uiT } from '@/lib/i18n';
 
 const squareBox = (size: number): CSSProperties => ({ width: size, height: size });
 const swatch = (color: string): CSSProperties => ({ background: color });
 
 const SEGMENTS = [
-  { key: 'running', label: 'Running', color: 'var(--text3)' }, // v0.10.922 (K5) — normal faz nötr
-  { key: 'pending', label: 'Pending', color: 'var(--warn)' },
-  { key: 'failed', label: 'Failed', color: 'var(--err)' },
+  { key: 'running', get label() { return uiT('ui.m.running'); }, color: 'var(--text3)' }, // v0.10.922 (K5) — normal faz nötr
+  { key: 'pending', get label() { return uiT('ui.m.pending2'); }, color: 'var(--warn)' },
+  { key: 'failed', get label() { return uiT('ui.m.failed5'); }, color: 'var(--err)' },
 ] as const;
 
 // v0.10.2190 — `lang` verilirse lejant + birim i18n'den (Clusters Overview kutusu).

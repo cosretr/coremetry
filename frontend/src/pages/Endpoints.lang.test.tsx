@@ -163,7 +163,7 @@ describe('Endpoints / endpoint detayı / HTTP metrikleri — Türkçe arayüzde 
     const r = await all();
     for (const tr of ["Metrik kipinde servis seçin — liste, seçili servisin HTTP/GRPC sekmesiyle aynı PromQL'i okur", 'Kaynak: span', 'Kaynak: metrik',
       'Listelenen 2 satırın toplamı: ', ' çağrı · ', 'En çok çağrılan ilk 100 satır.', 'Bu pencerede endpoint yok',
-      'Genel Bakış', 'Toplam İstek', 'Trafik', 'Request Rate (Route bazında)', 'İstek Dağılımı (Route, Top 10)', 'Status Code Dağılımı',
+      'Genel Bakış', 'Toplam İstek', 'Trafik', 'İstek hızı (Route bazında)', 'İstek Dağılımı (Route, Top 10)', 'Status Code Dağılımı',
       'Latency Yüzdelikleri (p50 / p90 / p95 / p99)', 'P95 gecikme (route)', '5xx Hataları (Route bazında)', 'Endpoint Detayları',
       'seçili zaman aralığı', 'Downstream Bağımlılıkları (svc-a →)', 'Bağlantı Hataları', 'Hata Tipleri (error_type)',
       'Kaynak: VictoriaMetrics · OpenTelemetry HTTP semconv metrikleri', 'Yüzdelikler histogram kovalarından hesaplanır',

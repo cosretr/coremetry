@@ -9,6 +9,7 @@ import { currentTheme } from '@/lib/theme';
 import { expandHex } from '@/lib/chart/resolveVar';
 import { SERIES_PALETTE_SETS, byTheme, type Theme } from '@/lib/themeRegistry';
 import { bytes } from '@/lib/format/bytes';
+import { fixed, localize } from '@/lib/format/number';
 import { duration, durationSec } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { activeLang } from '@/lib/format/lang';
@@ -49,7 +50,7 @@ export function fmtSmart(v: number | null | undefined, unit?: string): string {
     return fmtCount(v) + ' ' + u;
   }
 
-  // v0.10.759 — SAYIM: tam sayı ("39", "1.23k"); fmtCount'un "39.0"su bir
+  // v0.10.759 — SAYIM: tam sayı ("39", "1.23K"); fmtCount'un "39.0"su bir
   // trace/span sayısı için yanlış hassasiyet (operatör: şerit ipucu).
   if (u === 'count') {
     const abs = Math.abs(v);
@@ -79,30 +80,30 @@ export function fmtAxisTick(v: number, unit?: string): string {
     return isByteUnit(u) ? fmtSmart(v, u) : fmtSmart(v, u).replace(' ', '');
   }
   const abs = Math.abs(v);
-  if (abs >= 1e12) return trim(v / 1e12) + 'T';
-  if (abs >= 1e9)  return trim(v / 1e9)  + 'G';
-  if (abs >= 1e6)  return trim(v / 1e6)  + 'M';
-  if (abs >= 1e3)  return trim(v / 1e3)  + 'k';
-  return Number.isInteger(v) ? String(v) : String(+v.toFixed(2));
+  if (abs >= 1e3) return shortCount(v);
+  return localize(Number.isInteger(v) ? String(v) : String(+v.toFixed(2)), activeLang());
 }
 
-// fmtCount — k / M / G / T suffix. Two-decimal precision under
-// the next decade so the eye reads "1.23k" not "1230".
+// fmtCount — K / M / B / T suffix. Two-decimal precision under
+// the next decade so the eye reads "1.23K" not "1230".
 function fmtCount(v: number): string {
   const abs = Math.abs(v);
-  if (abs >= 1e12) return trim(v / 1e12) + 'T';
-  if (abs >= 1e9)  return trim(v / 1e9)  + 'G';
-  if (abs >= 1e6)  return trim(v / 1e6)  + 'M';
-  if (abs >= 1e3)  return trim(v / 1e3)  + 'k';
-  if (abs >= 100)  return v.toFixed(0);
-  if (abs >= 10)   return v.toFixed(1);
-  if (abs >= 1)    return v.toFixed(2);
-  if (abs > 0)     return v.toFixed(3);
-  return '0';
+  if (abs >= 1e3) return shortCount(v);
+  const d = abs >= 100 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : abs > 0 ? 3 : 0;
+  return fixed(v, d, activeLang());
+}
+
+// shortCount — 1000 ve üstü: sayfa metniyle aynı ekler (lib/format `compact`):
+// TR "2,85 bin" / "1,2 mn", EN "2.85K" / "1.2M".
+function shortCount(v: number): string {
+  const abs = Math.abs(v);
+  const i = abs >= 1e12 ? 3 : abs >= 1e9 ? 2 : abs >= 1e6 ? 1 : 0;
+  const lang = activeLang();
+  return localize(trim(v / 1000 ** (i + 1)), lang) + (lang === 'tr' ? [' bin', ' mn', ' mr', ' tn'] : ['K', 'M', 'B', 'T'])[i];
 }
 
 // trim — drop trailing ".00" / ".50" → "0.5" so "1.00k"
-// reads as "1k" but "1.23k" stays as is.
+// reads as "1k" but "1.23K" stays as is.
 function trim(v: number): string {
   // Use 2 decimals if the value is < 10 in its own decade,
   // 1 decimal if 10-99, 0 if ≥100. Rounded toFixed first to

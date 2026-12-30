@@ -3,7 +3,7 @@ import { thanosMaxDataPoints } from '@/lib/chartStep';
 import { clampSuffix } from '@/lib/thanosWindow';
 import { api } from '@/lib/api';
 import { MetricArea } from '@/pages/clusters/MetricArea';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 
 // PodResourceCharts — v0.9.546. Pods sekmesinin OTel-runtime YEDEĞİ.
 //
@@ -86,16 +86,16 @@ export function PodResourceCharts({ service, cluster, ns, deploy, cFrom, cTo, cl
         {t('ui.t.serviceHasNoOtel', lang)}
       </div>
       <div className="grid-2" style={{ display: 'grid', gap: 14 }}>
-        <MetricArea lang={lang} title={`CPU (cores) · ${suffix}`} labelTrimPrefix={deploy}
+        <MetricArea lang={lang} title={uiT('ui.m.cpuCores2', { a: suffix })} labelTrimPrefix={deploy}
           series={cpuQ.data?.series} seriesName="CPU" totalSeries={cpuQ.data?.totalSeries}
           onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
-        <MetricArea lang={lang} title={`Memory · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
+        <MetricArea lang={lang} title={uiT('ui.m.memory2', { a: suffix })} unit="bytes" labelTrimPrefix={deploy}
           series={memQ.data?.series} seriesName="Memory" totalSeries={memQ.data?.totalSeries}
           onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
-        <MetricArea lang={lang} title={`Network in (B/s) · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
+        <MetricArea lang={lang} title={uiT('ui.m.networkInBS2', { a: suffix })} unit="bytes" labelTrimPrefix={deploy}
           series={inQ.data?.series} seriesName="In" totalSeries={inQ.data?.totalSeries}
           onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
-        <MetricArea lang={lang} title={`Network out (B/s) · ${suffix}`} unit="bytes" labelTrimPrefix={deploy}
+        <MetricArea lang={lang} title={uiT('ui.m.networkOutBS2', { a: suffix })} unit="bytes" labelTrimPrefix={deploy}
           series={outQ.data?.series} seriesName="Out" totalSeries={outQ.data?.totalSeries}
           onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
       </div>

@@ -30,7 +30,7 @@ import {
 import { useHttpPromql, useRedFamily, sectionEnvScope, useRouteExclusions } from '@/lib/queries/httpMetrics';
 import { httpEnvScopeReady, type HttpEnvScopeView } from '@/lib/httpEnvScopeNote';
 import { familySections, familyUnknownNote, familyPartialNote, statusCodeLabel, type RedFamilySpec } from '@/lib/redFamily';
-import { timeRangeToNs } from '@/lib/utils';
+import { timeRangeToNs, fmtMs } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
 import { useUrlParams, strParam } from '@/lib/urlParams';
 import {
@@ -42,7 +42,7 @@ import type { TimeRange, SpanMetricSeries } from '@/lib/types';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — tek açılış deseni
 import { httpPanelLinks } from '@/lib/httpMetricsLinks';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2305 — sekme metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2305 — sekme metinleri arayüz dilinde (TR aynı)
 
 // v0.10.1247 — sabit seri renkleri tema token'ından (tema değişince yeniden).
 // v0.10.1247 — Grafana tablo hücreleri: gradient arka plan (eşik rengi) ve
@@ -97,7 +97,7 @@ function cols(keyCols: Array<{ id: string; label: string }>, prefix: string, err
     { id: `${prefix}Err4`, label: errLabels[1], numeric: true, width: 90, minWidth: 70, priority: 3, sortValue: r => n(r, `${prefix}Err4`) },
   ];
 }
-const OUT_COLS = (lang: Lang) => cols([{ id: 'http_request_method', label: 'Method' }, { id: 'server_address', label: 'Downstream' }], 'dt', ['5xx %', '4xx %'], lang);
+const OUT_COLS = (lang: Lang) => cols([{ id: 'http_request_method', label: uiT('ui.m.method') }, { id: 'server_address', label: uiT('ui.m.downstream3') }], 'dt', ['5xx %', '4xx %'], lang);
 
 /** v0.10.1429 — aile başına metin/sütun sözlüğü (HTTP metinleri bayt bayt eski). */
 function famText(F: RedFamilySpec, lang: Lang = 'tr') {
@@ -317,16 +317,16 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       <SectionHead title={t('hm.sec.overview', lang)} />
       <div style={grid(150)}>
         <HttpStat label={t('hm.total', lang)} value={compact(scalarOf(data.total))} title={num(scalarOf(data.total))} accent="var(--info)" />
-        <HttpStat label="Throughput" value={`${num(scalarOf(data.rps), 2)} req/s`} accent="var(--purple)" spark={sparkValues(data.rps)} />
+        <HttpStat label={uiT('ui.m.throughput')} value={`${num(scalarOf(data.rps), 2)} req/s`} accent="var(--purple)" spark={sparkValues(data.rps)} />
         <HttpStat label={T.err5} value={pct(scalarOf(data.err5))} tone={errorRatioTone(scalarOf(data.err5)) ?? 'ok'} spark={sparkValues(data.err5)} />
         <HttpStat label={T.err4} value={pct(scalarOf(data.err4))} tone={clientErrorTone(scalarOf(data.err4)) ?? 'ok'} spark={sparkValues(data.err4)} />
-        <HttpStat label="P95 Latency" value={sec(scalarOf(data.p95))} tone={latencyTone(scalarOf(data.p95)) ?? 'ok'} spark={sparkValues(data.p95)} />
-        <HttpGauge label="SLI: < 500ms" ratio={scalarOf(data.sli)} text={pct(scalarOf(data.sli))} tone={sliTone(scalarOf(data.sli)) ?? 'ok'} />
+        <HttpStat label={uiT('ui.m.p95Latency')} value={sec(scalarOf(data.p95))} tone={latencyTone(scalarOf(data.p95)) ?? 'ok'} spark={sparkValues(data.p95)} />
+        <HttpGauge label={`SLI: < ${fmtMs(500)}`} ratio={scalarOf(data.sli)} text={pct(scalarOf(data.sli))} tone={sliTone(scalarOf(data.sli)) ?? 'ok'} />
       </div>
 
       <SectionHead title={t('hm.sec.traffic', lang)} />
       <div style={pairs}>
-        {chart(tf('hm.chartBy', lang, { c: 'Request Rate', rt: T.RT }), 'rateByRoute', MR, 'req/s')}
+        {chart(tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: T.RT }), 'rateByRoute', MR, 'req/s')}
         {donut(tf('hm.reqDist', lang, { rt: T.RT }), barsOf(data.topRoutes, FL.route, 10, lang), 'topRoutes', undefined,
           r => setRoute(fRoute === r ? '' : r))}
         {chart(T.cls, 'statusClass', '{{cls}}', 'req/s')}
@@ -352,15 +352,15 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       {!grpc && (<>
         <SectionHead title={tf('hm.downDeps', lang, { s: service })} />
         <div style={grid(150)}>
-          <HttpStat label="Downstream RPS" value={`${num(scalarOf(data.dRps), 2)} req/s`} accent="var(--purple)" spark={sparkValues(data.dRps)} />
+          <HttpStat label={uiT('ui.m.downstreamRps')} value={`${num(scalarOf(data.dRps), 2)} req/s`} accent="var(--purple)" spark={sparkValues(data.dRps)} />
           <HttpStat label={t('hm.downErr', lang)} value={pct(scalarOf(data.dErr))} tone={errorRatioTone(scalarOf(data.dErr)) ?? 'ok'} spark={sparkValues(data.dErr)} />
-          <HttpStat label="Downstream P95" value={sec(scalarOf(data.dP95))} tone={latencyTone(scalarOf(data.dP95)) ?? 'ok'} spark={sparkValues(data.dP95)} />
+          <HttpStat label={uiT('ui.m.downstreamP95')} value={sec(scalarOf(data.dP95))} tone={latencyTone(scalarOf(data.dP95)) ?? 'ok'} spark={sparkValues(data.dP95)} />
           <HttpStat label={t('hm.connErr', lang)} value={num(scalarOf(data.dConnErr))} tone={(scalarOf(data.dConnErr) ?? 0) > 0 ? 'err' : 'ok'} />
         </div>
         <div style={grid(420)}>
           {bars(t('hm.downSvcs', lang), barsOf(data.dBars, 'server_address', 30, lang).map(r => ({ ...r, label: `→ ${r.label}` })), v => `${num(v, 2)} req/s`, pending('dBars'), true)}
-          {chart(tf('hm.chartBy', lang, { c: 'Request Rate', rt: 'Downstream' }), 'dRateByAddr', '→ {{server_address}}', 'req/s')}
-          {chart(tf('hm.chartBy', lang, { c: 'P95 Latency', rt: 'Downstream' }), 'dP95ByAddr', '→ {{server_address}}', 's')}
+          {chart(tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: 'Downstream' }), 'dRateByAddr', '→ {{server_address}}', 'req/s')}
+          {chart(tf('hm.chartBy', lang, { c: uiT('ui.m.p95Latency'), rt: 'Downstream' }), 'dP95ByAddr', '→ {{server_address}}', 's')}
           {chart('Inbound P95 vs Downstream P95', 'p95', `Inbound (${service})`, 's', 1, [{ id: 'dP95ByAddr', tpl: '→ {{server_address}}' }])}
           {chart(tf('hm.chartBy', lang, { c: t('hm.errRate', lang), rt: 'Downstream' }), 'dErrByAddr', '→ {{server_address}}', '%', 100)}
           {chart(t('hm.errTypes', lang), 'dErrTypes', '{{server_address}} · {{error_type}}', 'req/s')}

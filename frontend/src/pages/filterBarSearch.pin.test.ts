@@ -33,7 +33,7 @@ function bar(src: string): string {
 // `<Button …>Search</Button>` açılış etiketi (tek primary).
 function searchTag(seg: string): string {
   // v0.10.1951 — Traces shadcn dilimi: ui `primary` ≡ shadcn `default` (dolu birincil).
-  const m = /<Button\b(?:=>|[^>])*?variant="(?:primary|default)"(?:=>|[^>])*?>(?:Search|\{tl\('tracesP\.f\.search', lang\)\})<\/Button>/.exec(seg);
+  const m = /<Button\b(?:=>|[^>])*?variant="(?:primary|default)"(?:=>|[^>])*?>(?:Search|\{uiT\('ui\.m\.search\w*'\)\}|\{tl\('tracesP\.f\.search', lang\)\})<\/Button>/.exec(seg);
   expect(m, 'Search primary bulunamadı').not.toBeNull();
   return m![0];
 }
@@ -63,20 +63,20 @@ describe('liste şablonu FAZ 2 — Services yuvaları (coremetry/ListPage)', () 
   });
 
   it('arama: ServicePicker, Enter → apply', () => {
-    expect(slot('search:')).toMatch(/<ServicePicker[\s\S]*placeholder="Filter services…"/);
+    expect(slot('search:')).toMatch(/<ServicePicker[\s\S]*placeholder=\{uiT\('ui\.m\.filterServices'\)\}/);
     expect(slot('search:')).toMatch(/onEnter=\{apply\}/);
   });
 
   it('ön süzgeçler (audit §5.1): sahip ekip → teknoloji → Errors only', () => {
     const f = slot('filters:');
-    const order = ['All owner teams', "tn('services.f.tech')", 'Errors only'].map(n => at(f, n));
+    const order = ["uiT('ui.m.allOwnerTeams')", "tn('services.f.tech')", "uiT('ui.m.errorsOnly')"].map(n => at(f, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
-    expect(f).not.toMatch(/All SRE teams|Min spans|services\.f\.compare/);
+    expect(f).not.toMatch(/allSreTeams|minSpans|services\.f\.compare/);
   });
 
   it('Diğer filtreler: Min spans → Min P99 → SRE → cluster → namespace; iki sayı kutusunda Enter → apply', () => {
     const m = slot('moreFilters:');
-    const order = ['placeholder="Min spans"', 'placeholder="Min P99 (ms)"', 'All SRE teams', 'All clusters', 'All namespaces'].map(n => at(m, n));
+    const order = ["placeholder={uiT('ui.m.minSpans')}", "placeholder={uiT('ui.m.minP99Ms')}", "uiT('ui.m.allSreTeams')", "uiT('ui.m.allClusters')", "uiT('ui.m.allNamespaces')"].map(n => at(m, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
     expect((m.match(/onKeyDown=\{e => \{ if \(e\.key === 'Enter'\) apply\(\); \}\}/g) ?? []).length).toBe(2);
     expect(m).toMatch(/activeCount: \[uf\.minSpans, uf\.minP99, uf\.sreTeam, uf\.cluster, uf\.namespace\]/);
@@ -91,7 +91,7 @@ describe('liste şablonu FAZ 2 — Services yuvaları (coremetry/ListPage)', () 
 
   it('kayıtlı görünüm compact (K9), Reset ikincil, Search tek ana düğme md ve ipucusuz (K1)', () => {
     expect(slot('saved:')).toMatch(/<SavedViewsBar page="services" variant="compact" \/>/);
-    expect(slot('actions:')).toMatch(/<Button variant="secondary" onClick=\{reset\}>Reset<\/Button>/);
+    expect(slot('actions:')).toMatch(/<Button variant="secondary" onClick=\{reset\}>\{uiT\('ui\.m\.reset'\)\}<\/Button>/);
     const pri = slot('primaryAction:');
     expect(searchTag(pri)).not.toMatch(/size="sm"/);
     expect(src).not.toContain('<EnterHint');

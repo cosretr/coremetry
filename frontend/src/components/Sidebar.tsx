@@ -5,7 +5,7 @@ import { useHealth } from '@/lib/queries/health';
 import { useInboxCount } from '@/lib/queries/inbox';
 import { usePresenceOnline } from '@/lib/queries/users';
 import { useUrlEnv } from '@/lib/useUrlEnv';
-import { useT, t as tt, useLang } from '@/lib/i18n';
+import { useT, t as tt, useLang, uiT } from '@/lib/i18n';
 import { getRaw, setRaw, getItem, setItem, STORAGE_KEYS } from '@/lib/storage';
 import {
   Activity, Inbox, Boxes, Webhook, Workflow, Database, ClipboardList,
@@ -377,7 +377,7 @@ export function Sidebar() {
   return (
     <>
       {isMobile && (
-        <IconButton aria-label="Open menu" icon="☰"
+        <IconButton aria-label={uiT('ui.m.openMenu')} icon="☰"
           variant="secondary" size="md" className="sb-hamburger"
           onClick={() => setDrawerOpen(true)} />
       )}
@@ -414,13 +414,13 @@ export function Sidebar() {
             // EnvPicker'ın `applies=false` deseninin aynısı.
             <IconButton onClick={toggleCollapsed}
               disabled={isTablet}
-              aria-label={effCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={effCollapsed ? uiT('ui.m.expandSidebar') : uiT('ui.m.collapseSidebar')}
               icon="☰"
               variant="secondary" size="md" className="sb-collapse"
               // v0.10.926 — Tooltip pilotu: tablet bandında düğme devre dışı ve
               // metin eylem değil SEBEP → yerel `title`da kalır; etkin hâlin
               // ipucu Tooltip'e geçer.
-              tooltip={isTablet ? undefined : (collapsed ? 'Expand sidebar' : 'Collapse sidebar')}
+              tooltip={isTablet ? undefined : (collapsed ? uiT('ui.m.expandSidebar') : uiT('ui.m.collapseSidebar'))}
               title={isTablet
                 ? tt('ui.g.inANarrowWindowThe', lang)
                 : undefined} />
@@ -619,7 +619,7 @@ export function Sidebar() {
 
         {!effCollapsed && !isMobile && (
           <div className="sidebar-resizer"
-            title="Drag to resize"
+            title={uiT('ui.m.dragToResize')}
             onMouseDown={onResizeStart} />
         )}
 
@@ -683,7 +683,7 @@ function NavGroupBlock({
             style={{ justifyContent: 'center', padding: '10px 0' }}>
             <span className="icon"><n.icon size={16} strokeWidth={1.75} /></span>
             {n.href === '/inbox' && navBadge(n.href) > 0 && (
-              <span className="nav-dot" title={`${navBadge(n.href)} triage items`} />
+              <span className="nav-dot" title={uiT('ui.m.triageItems', { a: navBadge(n.href) })} />
             )}
             <NavNewTag newUntil={n.newUntil} collapsed />
           </Link>

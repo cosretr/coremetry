@@ -1,7 +1,10 @@
 import { useState } from 'react';
+import { fmtMs } from '@/lib/format/duration';
 import { Link } from 'react-router';
 import { ArrowDownToLine } from 'lucide-react';
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
+import { uiT } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
 
 // detailSections — tam sayfa problem detaylarının ortak yapı taşları
 // (v0.10.1032). Sect / SignalLink / DeployBox ProblemDetail.tsx'te yerel
@@ -89,7 +92,7 @@ export function SignalLink({ to, label, sub }: { to: string; label: string; sub?
 // no placeholder, no "no deploy detected", no extra fetch).
 // v0.10.1032 — `before`: neyin ÖNCESİNE indiği. Varsayılan alarm problemi
 // cümlesi ("this problem opened"); anomali sayfası "the spike started" verir.
-export function DeployBox({ version, ageSeconds, before = 'this problem opened' }: {
+export function DeployBox({ version, ageSeconds, before = uiT('ui.m.beforeProblem') }: {
   version: string; ageSeconds: number; before?: string;
 }) {
   return (
@@ -100,11 +103,14 @@ export function DeployBox({ version, ageSeconds, before = 'this problem opened' 
       border: '1px solid color-mix(in srgb, var(--warn) 35%, transparent)',
     }}>
       <span style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-        <ArrowDownToLine size={13} strokeWidth={1.75} /> Deploy correlation
+        <ArrowDownToLine size={13} strokeWidth={1.75} /> {uiT('ui.m.deployCorrelation')}
       </span>{' — '}
       {/* v0.10.2564 — sürüm = imaj tag'i; tag bilinmiyorsa yalnız "deploy". */}
-      {version ? <code className="mono">{version}</code> : 'deploy'} landed{' '}
-      <b>{Math.max(1, Math.round(ageSeconds / 60))}m before</b> {before}.
+      {uiRich('ui.m.deployLanded', {
+        a: version ? <code className="mono">{version}</code> : 'deploy',
+        b: <b>{fmtMs(Math.max(1, Math.round(ageSeconds / 60)) * 60_000)}</b>,
+        c: before,
+      })}
     </div>
   );
 }

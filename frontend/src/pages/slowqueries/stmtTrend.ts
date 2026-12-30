@@ -1,4 +1,5 @@
 import type { DBStmtTrendPoint, SpanMetricSeries } from '@/lib/types';
+import { windowText } from '@/lib/format/duration';
 
 // stmtTrend — statement detail trend → standart zaman grafiği serileri
 // (v0.10.1058).
@@ -152,9 +153,9 @@ export function stmtTrendSeries(g: StmtTrendGrid, toNs: number, settledSec: numb
 /** Kova genişliği etiketi: 300 → "5m", 2100 → "35m", 7200 → "2h". */
 export function stmtBucketLabel(bucketSec: number): string {
   if (!(bucketSec > 0)) return '';
-  if (bucketSec % 3600 === 0) return `${bucketSec / 3600}h`;
-  if (bucketSec % 60 === 0) return `${bucketSec / 60}m`;
-  return `${bucketSec}s`;
+  if (bucketSec % 3600 === 0) return windowText(`${bucketSec / 3600}h`);
+  if (bucketSec % 60 === 0) return windowText(`${bucketSec / 60}m`);
+  return windowText(`${bucketSec}s`);
 }
 
 /**

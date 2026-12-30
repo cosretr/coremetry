@@ -63,7 +63,7 @@ import { tsCompact, tsDateTime, tsLong, timeRangeToNs, fmtNum, fmtFixed, fmtMs, 
 import { alignTraceWindow } from '@/lib/traceWindow';
 import { suggestAttrKey, type AttrKeySuggestion } from '@/lib/attrKeySuggest';
 import { TraceCountLine } from './traces/TraceCountLine';
-import { t as tl, tf, currentLang, useLang, type Lang, useT } from '@/lib/i18n'; // v0.10.2314 — sayfa metni arayüz dilinde (trc.*; TR aynı)
+import { t as tl, tf, currentLang, useLang, type Lang, useT, uiT } from '@/lib/i18n'; // v0.10.2314 — sayfa metni arayüz dilinde (trc.*; TR aynı)
 import { effectiveTraceSearch } from '@/lib/traceSearchTerm';
 import { lastReachablePage, reverseEndSort } from '@/lib/traceReach';
 import type { TraceCountResponse } from '@/lib/types';
@@ -110,7 +110,8 @@ import { SvcBadge, DurationBar, fmtDur } from '@/components/traces/shared';
 import { useEntityEnabled, useTraceRootDef } from '@/lib/queries';
 import { isTraceK8sCol, withK8sColumns, canAddK8sColumns } from '@/lib/traceK8sLinks';
 import { businessCodeKindOfKey, pageBusinessCodes } from '@/lib/oracleFunctionOps'; // v0.10.2525
-import { useBusinessCodeLabels } from '@/components/coremetry/BusinessCode'; // v0.10.2525
+import { useBusinessCodeLabels } from '@/components/coremetry/BusinessCode';
+import { fmtInt } from '@/lib/format/number'; // v0.10.2525
 
 // Pahalı ham sorgu: yalnız sekmesi seçilince yüklenir ve sorar.
 const TracesHeatmap = lazy(() => import('./traces/TracesHeatmap'));
@@ -1655,8 +1656,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       {/* v0.10.342 — kimlik-önce arama tuttu: liste o trace'ler. */}
       {data?.identity?.hits ? (
         <span className="badge b-info trl-ident"
-          title={tf('trc.ident.tip', lang, { key: data.identity.matchedKey ?? '?', search: filter.search, hits: data.identity.hits.toLocaleString(), cap: data.identity.bounded ? tl('trc.ident.cap', lang) : '', keys: data.identity.keys.join(', ') })}>
-          {tl('trc.ident.label', lang)}{data.identity.matchedKey ?? '?'}{data.identity.traceId ? '' : ` (${data.identity.hits.toLocaleString()})`}
+          title={tf('trc.ident.tip', lang, { key: data.identity.matchedKey ?? '?', search: filter.search, hits: fmtInt(data.identity.hits), cap: data.identity.bounded ? tl('trc.ident.cap', lang) : '', keys: data.identity.keys.join(', ') })}>
+          {tl('trc.ident.label', lang)}{data.identity.matchedKey ?? '?'}{data.identity.traceId ? '' : ` (${fmtInt(data.identity.hits)})`}
           {data.identity.anchorMs ? tf('trc.ident.anchor', lang, { t: tsLong(data.identity.anchorMs * 1e6) }) : ''}
           {/* v0.10.753 — trace id: pencere trace zamanına çıpalandı (1 saat varsayılanı değil). */}
           {data.identity.traceId && data.identity.windowFromNs ? tf('trc.ident.win', lang, { from: tsLong(data.identity.windowFromNs), to: tsLong(data.identity.windowToNs ?? data.identity.windowFromNs) }) : ''}
@@ -1666,10 +1667,10 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         <span title={sort === 'time'
           /* v0.10.265 — servisli + filtreli liste en yeni N trace içinde süzülür.
              v0.10.812 — Errors'ta N artık EŞLEŞEN hatalı trace'ler üzerinde (aday = hatalı + çip). */
-          ? tf(filter.service ? 'trc.rankedTimeSvc' : 'trc.rankedTimeWin', lang, { n: data.rankedWithinRecent.toLocaleString() })
-          : tf('trc.rankedOther', lang, { sort: sortWord(sort, lang), n: data.rankedWithinRecent.toLocaleString() })}
+          ? tf(filter.service ? 'trc.rankedTimeSvc' : 'trc.rankedTimeWin', lang, { n: fmtInt(data.rankedWithinRecent) })
+          : tf('trc.rankedOther', lang, { sort: sortWord(sort, lang), n: fmtInt(data.rankedWithinRecent) })}
           className="trl-ranked">
-          {tf('trc.ranked', lang, { n: data.rankedWithinRecent.toLocaleString() })}
+          {tf('trc.ranked', lang, { n: fmtInt(data.rankedWithinRecent) })}
         </span>
       ) : null}
     </>
@@ -1841,7 +1842,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
             {data && traces.length > 0 && data.emptyDiag?.promotedFallback && (
               <div className="trl-promoted">
                 <b>{tl('trc.promoted.head', lang)}</b> {(data.emptyDiag.promotedKeys ?? []).join(', ')}{tl('trc.promoted.a', lang)}{' '}
-                {(data.emptyDiag.promotedHosts ?? []).map(h => `${h.host}: ${h.arr.toLocaleString()}`).join(' · ')}{tl('trc.promoted.b', lang)}
+                {(data.emptyDiag.promotedHosts ?? []).map(h => `${h.host}: ${fmtInt(h.arr)}`).join(' · ')}{tl('trc.promoted.b', lang)}
               </div>
             )}
               {/* v0.9.645 — operatör-bildirimli: "traceleri iframe içinde gibi
@@ -2178,10 +2179,9 @@ function groupLabel(g: GroupBy, attr: string, lang: Lang): string {
 }
 
 function fmtPerMin(n: number): string {
-  if (!n || n < 0) return '0/m';
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}k/m`;
-  if (n >= 10)   return `${n.toFixed(0)}/m`;
-  return `${n.toFixed(2)}/m`;
+  const u = uiT('ui.m.perMin');
+  if (!n || n < 0) return `0${u}`;
+  return `${n >= 1000 ? fmtNum(n) : fmtFixed(n, n >= 10 ? 0 : 2)}${u}`;
 }
 
 // v0.10.1218 — Traces URL'i mount başına bir kez okuyor; sayfa açıkken gelen
@@ -2297,16 +2297,16 @@ function TracesEmptyDetail({ service, search, range, onSwitchView, narrowedFromN
           </>
         ) : reason === 'predicate' ? ( // i18n-exempt: JSX ternary, not text
           <>
-            <b>{mvSpans!.toLocaleString()}</b>{tl('tracesP.empty.recordedFor', lang)}<code>{service}</code>{tl('tracesP.empty.predB', lang)}<b>{serviceSpans!.toLocaleString()}</b>{tl('tracesP.empty.predC', lang)}<span className="mono">{search}</span>{tl('tracesP.empty.predD', lang)}
+            <b>{fmtInt(mvSpans!)}</b>{tl('tracesP.empty.recordedFor', lang)}<code>{service}</code>{tl('tracesP.empty.predB', lang)}<b>{fmtInt(serviceSpans!)}</b>{tl('tracesP.empty.predC', lang)}<span className="mono">{search}</span>{tl('tracesP.empty.predD', lang)}
           </>
         ) : reason === 'aged' ? ( // i18n-exempt: JSX ternary, not text
           <>
-            <b className="trl-cwarn">{mvSpans!.toLocaleString()}</b>{tl('tracesP.empty.recordedFor', lang)}<code>{service}</code>{tl('tracesP.empty.agedB', lang)}<b>{tl('tracesP.empty.none', lang)}</b>{tl('tracesP.empty.agedC', lang)}{' '}
+            <b className="trl-cwarn">{fmtInt(mvSpans!)}</b>{tl('tracesP.empty.recordedFor', lang)}<code>{service}</code>{tl('tracesP.empty.agedB', lang)}<b>{tl('tracesP.empty.none', lang)}</b>{tl('tracesP.empty.agedC', lang)}{' '}
             <Button variant="outline" size="xs" onClick={onSwitchView} className="trl-ml4">{tl('tracesP.empty.toAgg', lang)}</Button>
           </>
         ) : reason === 'unmeasured' ? ( // i18n-exempt: JSX ternary, not text
           <>
-            <b className="trl-cwarn">{mvSpans!.toLocaleString()}</b>{tl('tracesP.empty.recordedFor', lang)}<code>{service}</code>{tl('tracesP.empty.unmeasuredB', lang)}{' '}
+            <b className="trl-cwarn">{fmtInt(mvSpans!)}</b>{tl('tracesP.empty.recordedFor', lang)}<code>{service}</code>{tl('tracesP.empty.unmeasuredB', lang)}{' '}
             <Button variant="outline" size="xs" onClick={onSwitchView} className="trl-ml4">{tl('tracesP.empty.toAgg', lang)}</Button>
           </>
         ) : (
@@ -2338,7 +2338,7 @@ function TracesEmptyDetail({ service, search, range, onSwitchView, narrowedFromN
             ? <span className="trl-cerr">{promotedDiag.promotedProbeError}</span>
             : (promotedDiag.promotedHosts ?? []).length === 0
               ? tl('trc.probe.none', lang)
-              : (promotedDiag.promotedHosts ?? []).map(h => tf('trc.probe.host', lang, { host: h.host, col: h.col.toLocaleString(), arr: h.arr.toLocaleString() })).join(' · ')}
+              : (promotedDiag.promotedHosts ?? []).map(h => tf('trc.probe.host', lang, { host: h.host, col: fmtInt(h.col), arr: fmtInt(h.arr) })).join(' · ')}
           {promotedDiag.promotedFallbackError && <>{tl('trc.probe.fbErr', lang)}<span className="trl-cerr">{promotedDiag.promotedFallbackError}</span></>}
         </div>
       )}
@@ -2346,7 +2346,7 @@ function TracesEmptyDetail({ service, search, range, onSwitchView, narrowedFromN
         <div className={matchingSpans > 0 ? 'trl-diag is-warn' : 'trl-diag'}>
           {matchingSpans > 0
             // i18n-exempt: backend log marker ([traces] EMPTY list)
-            ? <>{tl('tracesP.diag.label', lang)} <b>{matchingCapped ? '≥ ' : ''}{matchingSpans.toLocaleString()}</b>{tl('tracesP.diag.matchB', lang)}<span className="mono">[traces] EMPTY list</span>).</>
+            ? <>{tl('tracesP.diag.label', lang)} <b>{matchingCapped ? '≥ ' : ''}{fmtInt(matchingSpans)}</b>{tl('tracesP.diag.matchB', lang)}<span className="mono">[traces] EMPTY list</span>).</>
             : <>{tl('tracesP.diag.nothing', lang)}</>}
         </div>
       )}

@@ -7,7 +7,7 @@ import { panelsToCSV } from './exploreCsv';
 import type { ColumnDef } from '@/components/ui/DataTable';
 import { fmtSmart, seriesColor } from '@/lib/chartFmt';
 import { seriesStats, isAdditiveUnit } from '@/lib/chart/legendStats';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtFixed, fmtPct } from '@/lib/utils';
 import { currentLang, t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
 import { useCursorTime, valueAtCursor } from '@/lib/chart/cursorBus';
@@ -500,7 +500,7 @@ export function GroupTable({ panels, hiddenKeys, onToggleHidden, onIsolate, onFo
                   <td className={`num delta-${deltaTone(r.deltaPct, r.unit)}`}
                     title={t(r.deltaPct == null ? 'exploreP.delta.none' : r.additive ? 'exploreP.delta.sum' : 'exploreP.delta.avg', lang)}>
                     {r.deltaPct == null ? '—'
-                      : `${r.deltaPct >= 0 ? '↑' : '↓'} ${Math.abs(r.deltaPct).toFixed(1)}%`}
+                      : `${r.deltaPct >= 0 ? '↑' : '↓'} ${fmtPct(Math.abs(r.deltaPct), 1)}`}
                   </td>
                 )}
                 <td className="num" style={{ color: cursorSec == null ? 'var(--text3)' : 'var(--accent2)' }}>

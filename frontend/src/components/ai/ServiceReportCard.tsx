@@ -13,7 +13,7 @@
 import { Link } from 'react-router';
 import { CopyButton } from '@/components/CopyButton';
 import type { ChatServiceReportOp, ChatServiceReportPayload } from '@/lib/types';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtFixed, fmtPct } from '@/lib/utils';
 import { traceHref } from '@/lib/traceHref';
 import { fmtEvidenceTime, fmtRangeTR } from '@/lib/chatEvidence';
 import { chatLinkTargetProps, useChatLinkNewTab } from './chatLinkTarget';
@@ -25,7 +25,7 @@ import { useChatDashOrigin } from './chatDash'; // v0.10.1443
 import { serviceReportChartToPanel } from '@/lib/chatPanelSpec';
 
 function priorLabel(o: ChatServiceReportOp): string {
-  return o.ratio && o.ratio > 0 && o.priorP99Ms ? `${fmtMs(o.priorP99Ms)} · ×${o.ratio.toFixed(1)}` : 'kıyas yok';
+  return o.ratio && o.ratio > 0 && o.priorP99Ms ? `${fmtMs(o.priorP99Ms)} · ×${fmtFixed(o.ratio, 1)}` : 'kıyas yok';
 }
 
 export function ServiceReportCard({ rep }: { rep: ChatServiceReportPayload }) {
@@ -51,7 +51,7 @@ export function ServiceReportCard({ rep }: { rep: ChatServiceReportPayload }) {
         ? <div className="ev-empty">Servis RED okunamadı ({rep.red.unavailable})</div>
         : <div className="ev-foot">
             <span>span {fmtNum(rep.red.spans)}</span>
-            <span>hata %{rep.red.errorRate.toFixed(2)} (önce %{rep.red.baseErrorRate.toFixed(2)})</span>
+            <span>hata {fmtPct(rep.red.errorRate, 2)} (önce {fmtPct(rep.red.baseErrorRate, 2)})</span>
             <span>p99 {fmtMs(rep.red.p99Ms)} (önce {fmtMs(rep.red.baseP99Ms)})</span>
           </div>)}
 
@@ -101,7 +101,7 @@ export function ServiceReportCard({ rep }: { rep: ChatServiceReportPayload }) {
                 <tr key={`e-${o.name}`}>
                   <td className="mono">{o.name}</td>
                   <td className="num">{fmtNum(o.errors)}</td>
-                  <td className={o.errorRate >= 5 ? 'num cell-err' : 'num'}>%{o.errorRate.toFixed(2)}</td>
+                  <td className={o.errorRate >= 5 ? 'num cell-err' : 'num'}>{fmtPct(o.errorRate, 2)}</td>
                 </tr>
               ))}
             </tbody>

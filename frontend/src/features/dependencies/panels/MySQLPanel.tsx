@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs, fmtPct } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtPct, fmtFixed, fmtMs } from '@/lib/utils';
 import type { TimeRange, MySQLMetrics } from '@/lib/types';
 import {
   Stat, GaugeStat, OracleMetricDrillModal, TopSQLSection,
@@ -55,23 +55,23 @@ export function MySQLPanel({ instance, range, onZoom, onZoomReset }: {
               onClick={() => setDrill({ metric: 'mysql.threads', label: 'Threads' })} />
             <Stat label="Questions/s" value={fmtNum(data.questionsPerSec)}
               onClick={() => setDrill({ metric: 'mysql.questions', label: 'Questions', unit: '/s' })} />
-            <Stat label="Slow queries/s" value={data.slowQueriesPerSec.toFixed(2)}
+            <Stat label="Slow queries/s" value={fmtFixed(data.slowQueriesPerSec, 2)}
               tone={data.slowQueriesPerSec > 1 ? 'err' : data.slowQueriesPerSec > 0.1 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'mysql.slow_queries', label: 'Slow queries', unit: '/s' })} />
-            <Stat label="Row-lock waits/s" value={data.rowLockWaitsPerSec.toFixed(2)}
+            <Stat label="Row-lock waits/s" value={fmtFixed(data.rowLockWaitsPerSec, 2)}
               tone={data.rowLockWaitsPerSec > 1 ? 'err' : data.rowLockWaitsPerSec > 0.2 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'mysql.row_locks', label: 'Row-lock waits', unit: '/s' })} />
-            <Stat label="Row-lock time" value={`${data.rowLockTimeSec.toFixed(1)}s`}
+            <Stat label="Row-lock time" value={fmtMs(data.rowLockTimeSec * 1000)}
               tone={data.rowLockTimeSec > 1 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'mysql.locks.time', label: 'Row-lock time', unit: 's' })} />
-            <Stat label="Opened tables/s" value={data.openedTablesPerSec.toFixed(2)}
+            <Stat label="Opened tables/s" value={fmtFixed(data.openedTablesPerSec, 2)}
               tone={data.openedTablesPerSec > 1 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'mysql.opened_resources.table', label: 'Opened tables', unit: '/s' })} />
             <Stat label="Buffer pool usage" value={fmtPct(data.bufferPool.usagePct, 1)}
               sub={`${fmtPct(data.bufferPool.dirtyPct, 1)} dirty`}
               tone={data.bufferPool.usagePct >= 95 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'mysql.buffer_pool.pages.data', label: 'Buffer pool pages' })} />
-            <Stat label="Tmp disk tables/s" value={data.tmpDiskTablesPerSec.toFixed(2)}
+            <Stat label="Tmp disk tables/s" value={fmtFixed(data.tmpDiskTablesPerSec, 2)}
               tone={data.tmpDiskTablesPerSec > 1 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'mysql.tmp_resources.disk', label: 'Tmp disk tables', unit: '/s' })} />
             <Stat label="Inserts/s" value={fmtNum(data.rowOps.insertPerSec)}
@@ -82,7 +82,7 @@ export function MySQLPanel({ instance, range, onZoom, onZoomReset }: {
               onClick={() => setDrill({ metric: 'mysql.row_operations.delete', label: 'Deletes', unit: '/s' })} />
             <Stat label="Selects/s" value={fmtNum(data.rowOps.selectPerSec)}
               onClick={() => setDrill({ metric: 'mysql.row_operations.select', label: 'Selects', unit: '/s' })} />
-            <Stat label="Replica delay" value={`${data.replicaDelaySec.toFixed(1)}s`}
+            <Stat label="Replica delay" value={fmtMs(data.replicaDelaySec * 1000)}
               tone={data.replicaDelaySec > 10 ? 'err'
                   : data.replicaDelaySec > 2 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'mysql.replica.time_behind_source', label: 'Replica delay', unit: 's' })} />

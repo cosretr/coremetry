@@ -45,7 +45,7 @@ describe('v0.10.929 — sağlıklı durum yeşil almaz (A–M sayfaları)', () =
 
   it('Endpoints: 2xx nötr rozet, iyileşme deltası --text2 (kötüleşme kırmızı kalır)', () => {
     const src = read('./Endpoints.tsx');
-    expect(src).toContain('<span className="badge b-gray" title={tf(\'ep.st.2xx\', lang, { v: s2.toLocaleString() })}>');
+    expect(src).toContain(`<span className="badge b-gray" title={tf('ep.st.2xx', lang, { v: fmtInt(s2) })}>`);
     expect(src).toContain("const cls = d.pct > 5 ? 'var(--err)' : d.pct < -5 ? 'var(--text2)' : 'var(--text3)';");
   });
 
@@ -63,7 +63,7 @@ describe('v0.10.929 — sağlıklı durum yeşil almaz (A–M sayfaları)', () =
   it('Monitors: sonuçsuz (PENDING) nötr sınıf, gerçek degraded amber kalır', () => {
     const src = read('./Monitors.tsx');
     expect(src).toContain("const cls = status === 'down' ? 'outage' : status === 'degraded' ? 'degraded' : 'operational';");
-    expect(src).toContain("{status === 'unknown' ? 'PENDING' : status.toUpperCase()}");
+    expect(src).toContain(`{status === 'unknown' ? uiT('ui.m.pending') : stateText(status, true)}`);
     expect(src).toContain("const c = r.status === 'up' ? 'var(--text3)' : r.status === 'down' ? 'var(--err)' : 'var(--warn)';");
   });
 

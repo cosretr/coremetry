@@ -12,8 +12,9 @@ import { useT } from '@/lib/i18n';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { DownstreamTarget } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { fmtFixed, fmtPct } from '@/lib/utils';
 
-const fmtNum = (v: number, d = 2) => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(d));
+const fmtNum = (v: number, d = 2) => (Math.abs(v) >= 100 ? fmtFixed(v, 0) : fmtFixed(v, d));
 
 /** SAF — havuz satırı (yoksa null). */
 export function poolLine(pool: { leased: number; max: number; pending: number } | undefined, tpl: string): string | null {
@@ -66,7 +67,7 @@ export default function DownstreamTargetsTable({ service, from, to, env, cluster
               case 'p95': return r.p95Ms < 0 ? '—' : fmtNum(r.p95Ms, 1);
               case 'err': return r.errorPct > 0 ? <span className={r.errorPct >= 5 ? 'cell-err' : undefined}>{fmtNum(r.errorPct, 1)}</span> : '0';
               case 'dom': return r.dominantError
-                ? <span className="mono" title={r.dominantError}>{r.dominantError} ({fmtNum(r.dominantErrorPct ?? 0, 0)}%)</span>
+                ? <span className="mono" title={r.dominantError}>{r.dominantError} ({fmtPct(r.dominantErrorPct ?? 0, 0)})</span>
                 : '—';
             }
             return null;

@@ -34,7 +34,7 @@ describe('Drawer overlay kipi', () => {
     // kök nedeniydi (bir ⌘K'yı kapatan Esc çekmeceyi de götürüyordu).
     // Sözleşme AYNI: Esc çekmeceyi kapatır — yalnız çekmece EN ÜSTTEYKEN.
     expect(drawer).toContain('useEscLayer(true, onClose)');
-    expect(drawer).toContain('aria-label="Close"');
+    expect(drawer).toContain(`aria-label={uiT('ui.m.close')}`);
   });
 });
 

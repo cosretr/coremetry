@@ -13,7 +13,8 @@
 //                   olay sayısı ("3 olay", v0.10.2163); diğerleri "—".
 import type { InboxItem } from './types';
 import { isInboxExcFamily } from './inboxHref';
-import { t, tf, type Lang } from './i18n'; // v0.10.2283 — lang isteğe bağlı (varsayılan 'tr')
+import { t, tf, type Lang } from './i18n';
+import { fmtInt } from '@/lib/format/number'; // v0.10.2283 — lang isteğe bağlı (varsayılan 'tr')
 
 // Açıklamaya eklenen yaşam döngüsü ekleri (olayın cümlesi değil).
 // v0.10.2163 — ' · merged into ': başka bir Problem'e katılıp kapanan satır
@@ -51,7 +52,7 @@ export const EVENT_COUNT_MIN = 2;
 
 /** Occurrences hücresi: sayı metni ya da null ("—"). */
 export function inboxOccurrencesLabel(it: InboxItem, lang: Lang = 'tr'): string | null {
-  if (it.exception) return it.exception.occurrences.toLocaleString();
+  if (it.exception) return fmtInt(it.exception.occurrences);
   const n = it.incident?.problemCount ?? 0;
   if (it.kind === 'incident' && n > 0) return tf('inbox.occ.problems', lang, { n });
   // v0.10.2163 (Davis tarzı tek Problem D4) — bu Problem'e birleşen olaylar

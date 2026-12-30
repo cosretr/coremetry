@@ -71,6 +71,7 @@ import { sortedTooltipRows, capTooltipRows } from '@/lib/chart/tooltipModel';
 import { decidePinGesture, applyPinStyle, clearPinStyle } from '@/lib/chart/tooltipPin';
 import { resolveFocusIdx, focusSeriesStyle } from '@/lib/chart/seriesFocus';
 import { placeTooltip, tooltipClampBox } from '@/lib/chartTooltip';
+import { axisLabel, numericText } from '@/lib/chart/localizeDisplay';
 import { fmtTooltipTime } from '@/lib/chartFmt';
 import { getItem, setItem, legendCollapseKey } from '@/lib/storage';
 import { useThemeTick } from '@/lib/useThemeTick';
@@ -724,7 +725,7 @@ export function CorePanel({
     // göre seçiyor ("0" tick'i 6.85 TiB'lik eksende ölçeği ele vermez).
     const ref = scaleRefTick(plan.ticks);
     return disp
-      ? decimalsForScaledIncr(plan.incr, displayScaleOf(ref, disp(ref).text))
+      ? decimalsForScaledIncr(plan.incr, displayScaleOf(ref, numericText(disp(ref).text)))
       : decimalsForIncr(plan.incr);
   }, [data.state, frames, drawData, effLog, height, thresholds, rightAxis, drawOrder]);
 
@@ -826,8 +827,7 @@ export function CorePanel({
         // `undefined` geçiyor), bizimki gösterilen birimden. Hassasiyet
         // hiçbir panelde DÜŞMEZ, yalnız gerektiğinde artar.
         const dec = Math.max(decimals ?? 0, yDecRef.current);
-        const d = disp(n, dec > 0 ? dec : undefined);
-        return `${d.text}${d.suffix ?? ''}`;
+        return axisLabel(n, disp(n, dec > 0 ? dec : undefined));
       },
       // v0.9.799 — OLUK GENİŞLİĞİ BİZDEN (operatör-bildirimi: "eksende
       // 00 req/s yazıyor"). Grafana'nın otomatiği en uzun etiketi SABİT
@@ -848,8 +848,7 @@ export function CorePanel({
           const n = typeof v === 'number' ? v : Number(v);
           const disp = framesRef.current[rightIdxRef.current]?.fields[1].display;
           if (!disp || n == null || !isFinite(n)) return fmtSmart(n);
-          const d = disp(n, decimals ?? undefined);
-          return `${d.text}${d.suffix ?? ''}`;
+          return axisLabel(n, disp(n, decimals ?? undefined));
         },
       });
     }

@@ -11,7 +11,7 @@ import { useCreateAlertRule } from '@/lib/queries/alerts';
 import type { RuleTarget } from '@/lib/types';
 import { HTTP_ROUTE_METRICS, COMPARATORS, SEVERITIES, WINDOWS, httpRouteUnit } from './constants';
 import { defaultRouteRuleName, defaultRouteThreshold } from './routeAlert';
-import { t as tt, useLang, tf } from '@/lib/i18n';
+import { t as tt, useLang, tf, uiT } from '@/lib/i18n';
 
 // Izgara hücresini doldur: kendi genişliğinde kutu komşunun üstüne taşıyordu.
 const FULL = { width: '100%', minWidth: 0 };
@@ -41,7 +41,7 @@ export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'h
       await create.mutateAsync({ name, service: '', metric, comparator, threshold, windowSec, severity, enabled: true, minSamples, forSec, cooldownSec: 900, target: t });
       onClose();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'save failed');
+      setErr(e instanceof Error ? e.message : uiT('ui.m.saveFailed2'));
     }
   };
   const unit = httpRouteUnit(metric);

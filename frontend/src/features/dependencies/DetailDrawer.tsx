@@ -25,7 +25,7 @@ import { KafkaTopicMetrics } from './KafkaTopicMetrics'; // v0.10.1557 (v0.10.55
 import { CallerSection } from './CallerSection';
 import { kindSeries } from './msgSeries'; // v0.10.575 — saniye→ns tek yerde
 import { opLabelTR, isOpMissing, msgOperationRows, opMissingTitle } from './msgOperations'; // v0.10.563
-import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2311 — çekmece metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, uiT } from '@/lib/i18n'; // v0.10.2311 — çekmece metinleri arayüz dilinde (TR aynı)
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -123,7 +123,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
   // v0.10.943 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında
   // (numeric / mono / tone); 11px hücreler tablo boyunda, ikincil olan renkle (S3).
   const topOpsCols = useMemo<ColumnDef<DBOpStat>[]>(() => [
-    { id: 'statement', label: kind === 'db' ? 'Statement' : 'Operation',
+    { id: 'statement', label: kind === 'db' ? uiT('ui.m.statement') : uiT('ui.m.operation'),
       sortValue: o => o.statement, naturalDir: 'asc', flex: true },
     // v0.10.553 — messaging: operasyon türü (messaging.operation.type → .name
     // → .operation, okuma-anında coalesce). DB kipinde kolon yok.
@@ -235,7 +235,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
           color: 'var(--text2)', background: 'var(--bg2)',
           border: '1px solid var(--border)', borderRadius: 4,
         }}>
-          {t('dd.cluster.a', lang)}<span className="mono">(default)</span>{t('dd.cluster.b', lang)}
+          {t('dd.cluster.a', lang)}<span className="mono">{uiT('ui.m.default')}</span>{t('dd.cluster.b', lang)}
         </div>
       )}
       {/* v0.9.257 (operator-reported, second round: "messaging
@@ -525,7 +525,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
         </>
       ) : (
         <CallerSection
-          title={`By client (service + pod) · ${callers.length} ${callers.length === 1 ? 'row' : 'rows'}`}
+          title={uiT('ui.m.byClientServicePod', { a: callers.length, b: callers.length === 1 ? 'row' : 'rows' })}
           rows={callers}
           emptyMessage={t('dd.noCallers', lang)}
           tone="db" range={range} />
@@ -542,7 +542,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
           <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6,
                          color: 'var(--text2)' }}>
             {kind === 'db'
-              ? `Top ${allTopOps.length} statements (first 80 chars)`
+              ? uiT('ui.m.topStatementsFirst80Chars', { a: allTopOps.length })
               : tf('dd.topOps', lang, { n: allTopOps.length })}
           </div>
           {/* v0.9.821 — KİMLİK FARKI TEK SATIRDA. Bu tablo ham
@@ -600,7 +600,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                                 operation: o.statement,
                               })}
                               title={kind === 'db'
-                                ? 'Find traces running this statement (LIKE-prefix, best-effort)'
+                                ? uiT('ui.m.findTracesRunningThisStatementLike')
                                 : t('dd.opTraces', lang)}
                               style={{
                                 marginLeft: 8, fontSize: 10, whiteSpace: 'nowrap',

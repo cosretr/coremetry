@@ -16,6 +16,7 @@ import type {
   CorrelationContext,
   SpanMetricSeries,
 } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 // CorrelationContextDrawer (task #6) — ONE pivot surface. Opened from any single
 // signal (trace ◆ on Explore, log 👁 on Logs, "Correlate" on Trace), it shows
@@ -107,26 +108,26 @@ export function CorrelationContextDrawer({
       title={
         <span style={{ fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <IconLink size={14} />
-          Correlated signals
+          {uiT('ui.m.correlatedSignals')}
           {/* v0.10.924 — buton bütünlüğü Faz 2: elle çerçeveli küçük düğme → Button secondary xs. */}
           {prev && (
             <Button variant="secondary" size="xs" onClick={goBack}
-              title="Back to the previous anchor">
-              ← back
+              title={uiT('ui.m.backToThePreviousAnchor')}>
+              {uiT('ui.m.back')}
             </Button>
           )}
         </span>
       }>
       {ctx === undefined && <Spinner />}
       {ctx === null && (
-        <div style={{ fontSize: 12, color: 'var(--err)' }}>Failed to load correlated signals.</div>
+        <div style={{ fontSize: 12, color: 'var(--err)' }}>{uiT('ui.m.failedToLoadCorrelatedSignals')}</div>
       )}
       {ctx && a && (
         <>
           <AnchorHeader ctx={ctx} />
           {allEmpty ? (
-            <Empty icon={<IconLink size={28} />} title="No correlated signals">
-              Nothing else landed in this window for the anchor's {a.joinKey === 'trace_id' ? 'trace_id' : 'service'}.
+            <Empty icon={<IconLink size={28} />} title={uiT('ui.m.noCorrelatedSignals')}>
+              {uiT('ui.m.nothingElseLandedInThisWindow')} {a.joinKey === 'trace_id' ? 'trace_id' : uiT('ui.m.service2')}.
             </Empty>
           ) : (
             <>
@@ -189,7 +190,7 @@ function AnchorHeader({ ctx }: { ctx: CorrelationContext }) {
           background: `color-mix(in srgb, ${join.color} 16%, transparent)`,
           color: join.color,
         }}>
-        join: {a.joinKey}
+        {uiT('ui.m.join')} {a.joinKey}
       </span>
     </div>
   );
@@ -205,19 +206,19 @@ function joinKeyStyle(joinKey: string): { color: string; title: string } {
     case 'trace_id':
       return {
         color: 'var(--text2)',
-        title: 'Exact cross-signal join on trace_id — no time fuzz.',
+        title: uiT('ui.m.exactCrossSignalJoinOnTrace'),
       };
     case 'exemplar':
       return {
         color: 'var(--accent2)',
         title:
-          'Pivot into a real representative trace — the actual slow/error trace from the spanmetrics rollup that produced this metric. Exact-enough to drill into.',
+          uiT('ui.m.pivotIntoARealRepresentativeTrace'),
       };
     default:
       return {
         color: 'var(--warn)',
         title:
-          'Fuzzy join: no trace_id and no representative span (count/throughput), so the other lenses are matched by service + time-window.',
+          uiT('ui.m.fuzzyJoinNoTraceIdAnd'),
       };
   }
 }
@@ -263,23 +264,23 @@ function TraceLens({ ctx }: { ctx: CorrelationContext; onReAnchor: (a: PivotAnch
       right={
         t ? (
           <Link to={traceHref(t.traceId)} style={{ fontSize: 11, color: 'var(--accent2)' }}>
-            Open full trace →
+            {uiT('ui.m.openFullTrace')}
           </Link>
         ) : undefined
       }>
       {!t ? (
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
           {ctx.anchor.joinKey === 'trace_id'
-            ? 'Trace not resident (may have been sampled or aged out).'
-            : 'No trace_id on this anchor — pivot a log/exemplar with a trace_id to see the trace lens.'}
+            ? uiT('ui.m.traceNotResidentMayHaveBeen')
+            : uiT('ui.m.noTraceIdOnThisAnchor')}
         </div>
       ) : (
         <>
           <div className="grid-4" style={{ display: 'grid', gap: 10, marginBottom: 10 }}>
-            <KPI label="Root op" value={t.rootName} sub={t.service} small />
-            <KPI label="Duration" value={fmtMs(t.durationMs)} />
-            <KPI label="Spans" value={fmtNum(t.spanCount)} sub={`${t.services.length} services`} />
-            <KPI label="Errors" value={fmtNum(t.errSpans)} cls={t.errSpans > 0 ? 'err' : ''} />
+            <KPI label={uiT('ui.m.rootOp')} value={t.rootName} sub={t.service} small />
+            <KPI label={uiT('ui.m.duration')} value={fmtMs(t.durationMs)} />
+            <KPI label={uiT('ui.m.spans')} value={fmtNum(t.spanCount)} sub={uiT('ui.m.services', { a: t.services.length })} />
+            <KPI label={uiT('ui.m.errors')} value={fmtNum(t.errSpans)} cls={t.errSpans > 0 ? 'err' : ''} />
           </div>
           {t.spans && t.spans.length > 0 && (
             <div style={{ border: '1px solid var(--border)', borderRadius: 6, padding: 8, background: 'var(--bg2)' }}>
@@ -291,7 +292,7 @@ function TraceLens({ ctx }: { ctx: CorrelationContext; onReAnchor: (a: PivotAnch
                   letterSpacing: 0.4,
                   marginBottom: 6,
                 }}>
-                Service timeline
+                {uiT('ui.m.serviceTimeline')}
               </div>
               <ServiceTimeline spans={t.spans} />
             </div>
@@ -320,11 +321,11 @@ function LogsLens({ ctx, onReAnchor }: { ctx: CorrelationContext; onReAnchor: (a
 
   return (
     <Lens
-      title="Logs"
+      title={uiT('ui.m.logs')}
       right={
         <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-          {buckets.err > 0 && <span style={{ color: 'var(--err)' }}>{buckets.err} err</span>}
-          {buckets.warn > 0 && <span style={{ color: 'var(--warn)' }}>{buckets.warn} warn</span>}
+          {buckets.err > 0 && <span style={{ color: 'var(--err)' }}>{buckets.err} {uiT('ui.m.err')}</span>}
+          {buckets.warn > 0 && <span style={{ color: 'var(--warn)' }}>{buckets.warn} {uiT('ui.m.warn')}</span>}
           <span style={{ color: 'var(--text3)' }}>
             {fmtNum(logs.length)}
             {logs.length >= 500 ? '+' : ''}
@@ -332,24 +333,24 @@ function LogsLens({ ctx, onReAnchor }: { ctx: CorrelationContext; onReAnchor: (a
           {traceId ? (
             <Link to={logsHref({ window: { fromNs: ctx.anchor.fromNs, toNs: ctx.anchor.toNs }, traceId })}
               style={{ color: 'var(--accent2)' }}>
-              Widen to /logs →
+              {uiT('ui.m.widenToLogs')}
             </Link>
           ) : ctx.anchor.service ? (
             <Link to={logsHref({ window: { fromNs: ctx.anchor.fromNs, toNs: ctx.anchor.toNs }, service: ctx.anchor.service })}
               style={{ color: 'var(--accent2)' }}>
-              Widen to /logs →
+              {uiT('ui.m.widenToLogs')}
             </Link>
           ) : null}
         </span>
       }>
       {logs.length === 0 ? (
-        <div style={{ fontSize: 11, color: 'var(--text3)' }}>No correlated logs in window.</div>
+        <div style={{ fontSize: 11, color: 'var(--text3)' }}>{uiT('ui.m.noCorrelatedLogsInWindow')}</div>
       ) : (
         <TraceLogList logs={logs} offsetFromNs={offsetFromNs} maxHeight={260} />
       )}
       {pivotTraceIds.length > 0 && (
         <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 10, color: 'var(--text3)' }}>Pivot to trace:</span>
+          <span style={{ fontSize: 10, color: 'var(--text3)' }}>{uiT('ui.m.pivotToTrace')}</span>
           {/* v0.10.924 — buton bütünlüğü Faz 2: accent metinli elle çip → Button accent xs. */}
           {pivotTraceIds.map((tid) => (
             <Button
@@ -358,7 +359,7 @@ function LogsLens({ ctx, onReAnchor }: { ctx: CorrelationContext; onReAnchor: (a
               size="xs"
               onClick={() => onReAnchor({ kind: 'trace', traceId: tid })}
               className="mono"
-              title={`Re-anchor the drawer on trace ${tid}`}>
+              title={uiT('ui.m.reAnchorTheDrawerOnTrace', { a: tid })}>
               {tid.slice(0, 10)}…
             </Button>
           ))}
@@ -392,24 +393,24 @@ function MetricsLens({ ctx, onReAnchor }: { ctx: CorrelationContext; onReAnchor:
       : undefined;
 
   const charts: { label: string; unit: string }[] = [
-    { label: 'rate', unit: 'rps' },
+    { label: uiT('ui.m.rate'), unit: 'rps' },
     { label: 'error_rate', unit: '%' },
     { label: 'p99', unit: 'ms' },
   ];
 
   return (
     <Lens
-      title={`Metrics${service ? ` · ${service}` : ''}`}
+      title={uiT('ui.m.metrics', { a: service ? ` · ${service}` : '' })}
       right={
         exploreHref ? (
           <Link to={exploreHref} style={{ fontSize: 11, color: 'var(--accent2)' }}>
-            Open in Explore →
+            {uiT('ui.m.openInExplore')}
           </Link>
         ) : undefined
       }>
       {series.length === 0 ? (
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          {service ? 'No RED series in window.' : 'No service resolved for the metrics lens.'}
+          {service ? uiT('ui.m.noRedSeriesInWindow') : uiT('ui.m.noServiceResolvedForTheMetrics')}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -460,8 +461,8 @@ function MetricsLens({ ctx, onReAnchor }: { ctx: CorrelationContext; onReAnchor:
             className="badge"
             title={
               exemplarReal
-                ? 'Representative trace — the actual slow/error trace from the spanmetrics rollup that produced this metric. Exact-enough to pivot into.'
-                : 'No representative span for a count/throughput metric — this trace is matched by service + window (fuzzy).'
+                ? uiT('ui.m.representativeTraceTheActualSlowError')
+                : uiT('ui.m.noRepresentativeSpanForACount')
             }
             style={{
               fontSize: 10,
@@ -473,7 +474,7 @@ function MetricsLens({ ctx, onReAnchor }: { ctx: CorrelationContext; onReAnchor:
                 : 'color-mix(in srgb, var(--warn) 16%, transparent)',
               color: exemplarReal ? 'var(--accent2)' : 'var(--warn)',
             }}>
-            {exemplarReal ? 'exemplar · representative trace' : 'fuzzy exemplar'}
+            {exemplarReal ? uiT('ui.m.exemplarRepresentativeTrace') : uiT('ui.m.fuzzyExemplar')}
           </span>
           {ctx.exemplar.name ? (
             <span className="mono" style={{ color: 'var(--text2)' }} title={ctx.exemplar.name}>
@@ -494,7 +495,7 @@ function MetricsLens({ ctx, onReAnchor }: { ctx: CorrelationContext; onReAnchor:
             size="sm"
             onClick={() => onReAnchor({ kind: 'trace', traceId: ctx.exemplar!.traceId })}
             style={{ marginLeft: 'auto' }}>
-            Pivot into this trace ◆
+            {uiT('ui.m.pivotIntoThisTrace')}
           </Button>
         </div>
       )}

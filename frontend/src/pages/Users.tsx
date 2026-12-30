@@ -18,6 +18,7 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { Combobox } from '@/components/Combobox';
 import { MenuItem } from '@/components/ui/Menu';
 import { Popover } from '@/components/ui/Popover';
+import { uiT } from '@/lib/i18n';
 
 
 export default function UsersPage() {
@@ -90,20 +91,20 @@ export default function UsersPage() {
     rs === 'loading' ? { kind: 'loading' }
     : rs === 'error' ? {
       kind: 'error', onRetry: () => void usersQ.refetch(),
-      message: 'Kullanıcılar okunamadı — bu bir hata, boş bir dizin değil; mevcut hesaplar etkilenmedi.',
+      message: uiT('ui.m.couldNotReadUsersThisIs'),
     }
     : teamFilter ? { kind: 'no-match', onClearFilters: () => setTeamFilter(''), returnFocusRef: teamRef }
-    : { kind: 'empty', message: 'Henüz kullanıcı yok — başlamak için ilk kullanıcıyı oluştur.' };
+    : { kind: 'empty', message: uiT('ui.m.noUsersYetCreateTheFirst') };
 
   // Admin gate: if a viewer somehow lands here, surface a clear message
   // rather than a stack of 401s from listUsers.
   if (me && me.role !== 'admin') {
     return (
       <>
-        <Topbar title="Users" />
+        <Topbar title={uiT('ui.m.users')} />
         <PageShell>
-          <Empty icon="🔒" title="Admin access required">
-            User management is only available to administrators.
+          <Empty icon="🔒" title={uiT('ui.m.adminAccessRequired')}>
+            {uiT('ui.m.userManagementIsOnlyAvailableTo')}
           </Empty>
         </PageShell>
       </>
@@ -113,10 +114,9 @@ export default function UsersPage() {
   const onDelete = async (u: UserRow) => {
     setActionError(null);
     if (!await confirm({
-      title: 'Kullanıcı devre dışı bırakılsın mı?',
-      body: <><b>{u.email}</b> artık oturum açamayacak. Mevcut oturumları
-        bir sonraki token yenilemesinde düşer.</>,
-      confirmLabel: 'Kullanıcıyı kapat',
+      title: uiT('ui.m.disableUser2'),
+      body: <><b>{u.email}</b> {uiT('ui.m.willNoLongerBeAbleTo')}</>,
+      confirmLabel: uiT('ui.m.disableUser3'),
       danger: true,
     })) return;
     try {
@@ -132,11 +132,9 @@ export default function UsersPage() {
   const onToggleBlock = async (u: UserRow) => {
     setActionError(null);
     if (!u.blocked && !await confirm({
-      title: 'Kullanıcı engellensin mi?',
-      body: <><b>{u.email}</b> şifre, LDAP ya da SSO ile giriş yapamayacak; açık
-        oturumları en geç 10 saniyede düşer. Hesap listede kalır, engeli
-        istediğin zaman kaldırabilirsin.</>,
-      confirmLabel: 'Engelle',
+      title: uiT('ui.m.blockUser'),
+      body: <><b>{u.email}</b> {uiT('ui.m.willNotBeAbleToSign')}</>,
+      confirmLabel: uiT('ui.m.block'),
       danger: true,
     })) return;
     try {
@@ -149,18 +147,18 @@ export default function UsersPage() {
 
   return (
     <>
-      <Topbar title="Users" />
+      <Topbar title={uiT('ui.m.users')} />
       <PageShell>
         {/* v0.10.1319 K1 — "+ New user" eylem yuvasında (sağ küme, md). */}
         <PageControls sticky
-          actions={<Button variant="primary" onClick={() => setShowNew(true)}>+ New user</Button>}>
+          actions={<Button variant="primary" onClick={() => setShowNew(true)}>{uiT('ui.m.newUser')}</Button>}>
           {teamOptions.length > 0 && (
             <select ref={teamRef} value={teamFilter}
               onChange={e => setTeamFilter(e.target.value)}
-              title="Filter by team — pulled from the active users' team labels"
+              title={uiT('ui.m.filterByTeamPulledFromThe')}
               style={{ minWidth: 160 }}>
-              <option value="">All teams ({teamOptions.length})</option>
-              <option value="__unassigned__">Unassigned</option>
+              <option value="">{uiT('ui.m.allTeams')}{teamOptions.length})</option>
+              <option value="__unassigned__">{uiT('ui.m.unassigned2')}</option>
               {teamOptions.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           )}
@@ -171,14 +169,14 @@ export default function UsersPage() {
                 v0.10.929 (K5) — varlık/etkinlik göstergesi, sağlık değil: nötr. */}
             {onlineCount > 0 && (
               <span className="badge b-gray"
-                title="Users with authenticated API activity in the last 5 minutes">
-                ● {onlineCount} online
+                title={uiT('ui.m.usersWithAuthenticatedApiActivityIn')}>
+                ● {onlineCount} {uiT('ui.m.online')}
               </span>
             )}
             <span style={{ color: 'var(--text3)', fontSize: 12 }}>
               {filteredUsers?.length ?? 0}
               {teamFilter && users && filteredUsers && filteredUsers.length !== users.length
-                ? ` of ${users.length}` : ''} users
+                ? ' ' + uiT('ui.m.of2', { a: users.length }) : ''} {uiT('ui.m.users2')}
             </span>
           </span>
         </PageControls>
@@ -230,17 +228,17 @@ export default function UsersPage() {
                       {/* v0.10.1731 — kimlik hücresi detay sayfasına link (satırın
                           kendisi değil: satır içi rol/takım editörleri tıklanır). */}
                       <Link to={`/users/${encodeURIComponent(u.id)}`} style={{ fontWeight: 600 }}
-                        title="Kullanıcı detayını aç">{u.email}</Link>
+                        title={uiT('ui.m.openUserDetail')}>{u.email}</Link>
                       {u.blocked && (
                         <span className="badge b-err" style={{ marginLeft: 8 }}
-                          title="Giriş yapamaz — engeli Actions sütunundan kaldırılır">Engelli</span>
+                          title={uiT('ui.m.cannotSignInUnblockFromThe')}>{uiT('ui.m.blocked')}</span>
                       )}
                       {isMe && (
                         <span style={{
                           marginLeft: 8, fontSize: 10, color: 'var(--text3)',
                           border: '1px solid var(--border)', borderRadius: 3,
                           padding: '1px 5px', textTransform: 'uppercase',
-                        }}>you</span>
+                        }}>{uiT('ui.m.you')}</span>
                       )}
                       {/* v0.8.266 — directory identity line: full
                           name + organization from LDAP, refreshed
@@ -264,7 +262,7 @@ export default function UsersPage() {
                       <TeamEditor user={u} suggestions={teamOptions} onChanged={refresh} />
                     </td>
                     <td>
-                      <span className="badge b-gray" style={{ textTransform: 'uppercase' }}>{u.authProvider || 'local'}</span>
+                      <span className="badge b-gray" style={{ textTransform: 'uppercase' }}>{u.authProvider || uiT('ui.m.local')}</span>
                     </td>
                     <td>
                       {/* v0.8.403 — presence. Online = authenticated API
@@ -278,8 +276,8 @@ export default function UsersPage() {
                               beğenmedim") — K5 nötr kuralına bilinçli istisna: varlık
                               (presence) yeşil (.b-online, k5HealthNeutral izin listesi). */}
                           <span className="badge b-online"
-                            title="Authenticated API activity in the last 5 minutes">
-                            ● online
+                            title={uiT('ui.m.authenticatedApiActivityInTheLast')}>
+                            {uiT('ui.m.online2')}
                           </span>
                           {/* v0.10.764 — operatör: "son görülme sütunu ekle".
                               Kolon vardı ama online satır damgayı gizliyordu;
@@ -306,7 +304,7 @@ export default function UsersPage() {
                         </span>
                       ) : (
                         <span style={{ color: 'var(--text3)' }}
-                          title="No authenticated activity seen (or presence unavailable — requires Redis)">—</span>
+                          title={uiT('ui.m.noAuthenticatedActivitySeenOrPresence')}>—</span>
                       )}
                     </td>
                     <td>
@@ -317,7 +315,7 @@ export default function UsersPage() {
                         </span>
                       ) : (
                         <span style={{ color: 'var(--text3)' }}
-                          title="Bu sürümden beri hiç giriş yapmadı">—</span>
+                          title={uiT('ui.m.hasNotSignedInSinceThis')}>—</span>
                       )}
                     </td>
                     <td className="mono cell-faint" title={tsLong(u.createdAt)}>
@@ -330,10 +328,10 @@ export default function UsersPage() {
                     <td className="col-actions">
                       <Button variant="secondary" onClick={() => setResetFor(u)}
                         disabled={isOIDC || u.blocked}
-                        title={isOIDC ? 'OIDC users authenticate via SSO — no local password'
-                          : u.blocked ? 'Önce engeli kaldır' : 'Set a new password'}
+                        title={isOIDC ? uiT('ui.m.oidcUsersAuthenticateViaSsoNo')
+                          : u.blocked ? uiT('ui.m.unblockFirst') : uiT('ui.m.setANewPassword')}
                         style={{ marginRight: 6 }}>
-                        Reset password
+                        {uiT('ui.m.resetPassword')}
                       </Button>
                       <UserRowMenu user={u} isMe={isMe}
                         onToggleBlock={() => void onToggleBlock(u)}
@@ -389,25 +387,25 @@ function NewUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
     <Modal
       open={true}
       onClose={onClose}
-      title="New user"
+      title={uiT('ui.m.newUser2')}
       size="sm"
       initialFocus="input[type=email]"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="new-user-form" loading={busy}>Create</Button>
+          <Button variant="secondary" onClick={onClose}>{uiT('ui.m.cancel')}</Button>
+          <Button variant="primary" type="submit" form="new-user-form" loading={busy}>{uiT('ui.m.create')}</Button>
         </>
       }>
       <form id="new-user-form" onSubmit={submit}>
         <Stack gap={3}>
           <Field
-            label="Email"
+            label={uiT('ui.m.email2')}
             type="email"
             required
             value={email}
             onChange={e => setEmail(e.target.value)} />
           <Field
-            label="Password"
+            label={uiT('ui.m.password')}
             hint="At least 6 characters."
             type="password"
             required
@@ -415,16 +413,16 @@ function NewUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
             value={password}
             onChange={e => setPassword(e.target.value)} />
           <SelectField
-            label="Role"
+            label={uiT('ui.m.role')}
             value={role}
             onChange={e => setRole(e.target.value as 'admin' | 'editor' | 'viewer')}>
-            <option value="viewer">Viewer (read only)</option>
-            <option value="editor">Editor (dashboards / monitors / alerts)</option>
-            <option value="admin">Admin (full access)</option>
+            <option value="viewer">{uiT('ui.m.viewerReadOnly')}</option>
+            <option value="editor">{uiT('ui.m.editorDashboardsMonitorsAlerts')}</option>
+            <option value="admin">{uiT('ui.m.adminFullAccess')}</option>
           </SelectField>
           <Field
-            label="Team (optional)"
-            hint="Free-text grouping for the user list — e.g. platform-sre, fraud, payments."
+            label={uiT('ui.m.teamOptional')}
+            hint={uiT('ui.m.freeTextGroupingForTheUser')}
             value={team}
             onChange={e => setTeam(e.target.value)} />
           {error && <ErrorBox>{error}</ErrorBox>}
@@ -458,13 +456,13 @@ function ResetPasswordModal({ user, onClose, onDone }: {
     <Modal
       open={true}
       onClose={onClose}
-      title={`Reset password — ${user.email}`}
+      title={uiT('ui.m.resetPassword2', { a: user.email })}
       size="sm"
       initialFocus="input[type=password]"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="reset-pw-form" loading={busy}>Set password</Button>
+          <Button variant="secondary" onClick={onClose}>{uiT('ui.m.cancel')}</Button>
+          <Button variant="primary" type="submit" form="reset-pw-form" loading={busy}>{uiT('ui.m.setPassword')}</Button>
         </>
       }>
       <form id="reset-pw-form" onSubmit={submit}>
@@ -504,20 +502,20 @@ function UserRowMenu({ user, isMe, onToggleBlock, onDelete }: {
   return (
     <>
       <Button ref={anchorRef} variant="ghost" aria-haspopup="menu" aria-expanded={open}
-        aria-label={`More actions for ${user.email}`}
+        aria-label={uiT('ui.m.moreActionsFor', { a: user.email })}
         disabled={isMe}
-        title={isMe ? "You can't block or delete your own account" : 'Engelle / Delete'}
+        title={isMe ? uiT('ui.m.youCantBlockOrDeleteYour') : uiT('ui.m.blockOrDelete')}
         onClick={() => setOpen(o => !o)}>
         ⋯
       </Button>
       <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} kind="menu"
-        ariaLabel={`Actions for ${user.email}`} width={180}>
+        ariaLabel={uiT('ui.m.actionsFor', { a: user.email })} width={180}>
         <MenuItem onClick={pick(onToggleBlock)}
-          title={user.blocked ? 'Girişe yeniden izin ver' : 'Giriş yapmasını engelle — hesap listede kalır'}>
-          {user.blocked ? 'Engeli kaldır' : 'Engelle'}
+          title={user.blocked ? uiT('ui.m.allowSignInAgain') : uiT('ui.m.preventSignInTheAccountStays')}>
+          {user.blocked ? uiT('ui.m.unblock') : uiT('ui.m.block')}
         </MenuItem>
-        <MenuItem danger onClick={pick(onDelete)} title="Disable user">
-          Delete
+        <MenuItem danger onClick={pick(onDelete)} title={uiT('ui.m.disableUser')}>
+          {uiT('ui.m.delete')}
         </MenuItem>
       </Popover>
     </>
@@ -568,16 +566,16 @@ export function RoleEditor({ user, isMe, onChanged }: {
   const apply = async (next: Role) => {
     if (next === user.role) return;
     const ok = await confirm({
-      title: 'Rol değiştirilsin mi?',
+      title: uiT('ui.m.changeRole'),
       body: <>
         <b>{user.email}</b> — <code>{user.role}</code> → <code>{next}</code>.
         {next === 'admin'
-          ? ' Admin kullanıcıları, ayarları ve tüm CRUD yüzeylerini yönetebilir.'
+          ? ' ' + uiT('ui.m.anAdminCanManageUsersSettings')
           : next === 'editor'
-            ? ' Editor pano / monitör / alert yönetebilir; kullanıcılara ve sistem ayarlarına dokunamaz.'
-            : ' Viewer salt-okunurdur.'}
+            ? ' ' + uiT('ui.m.anEditorCanManageDashboardsMonitors')
+            : ' ' + uiT('ui.m.aViewerIsReadOnly')}
       </>,
-      confirmLabel: `${next} yap`,
+      confirmLabel: uiT('ui.m.make', { a: next }),
       danger: next === 'admin',
     });
     if (!ok) return;
@@ -607,8 +605,8 @@ export function RoleEditor({ user, isMe, onChanged }: {
         <span style={{ fontSize: 10, color: 'var(--text3)',
                        padding: '1px 5px', borderRadius: 3,
                        border: '1px solid var(--border)' }}
-              title="You'll lock yourself out of this page if you demote yourself away from admin">
-          self
+              title={uiT('ui.m.youllLockYourselfOutOfThis')}>
+          {uiT('ui.m.self4')}
         </span>
       )}
     </span>
@@ -634,8 +632,8 @@ export function CustomRoleEditor({ user, catalog, onChanged }: {
   if (catalog.length === 0) {
     return (
       <span style={{ fontSize: 11, color: 'var(--text3)' }}
-            title="No custom roles defined yet — create one in Settings → Custom roles">
-        (none defined)
+            title={uiT('ui.m.noCustomRolesDefinedYetCreate')}>
+        {uiT('ui.m.noneDefined')}
       </span>
     );
   }
@@ -658,11 +656,11 @@ export function CustomRoleEditor({ user, catalog, onChanged }: {
       onChange={e => apply(e.target.value)}
       style={{ fontSize: 11, padding: '2px 6px', minWidth: 130,
                fontFamily: 'var(--font-mono)' }}
-      title="Pick a custom role to restrict this viewer to a subset of pages">
-      <option value="">— unrestricted —</option>
+      title={uiT('ui.m.pickACustomRoleToRestrict')}>
+      <option value="">{uiT('ui.m.unrestricted')}</option>
       {catalog.map(r => (
         <option key={r.name} value={r.name}>
-          {r.name} ({r.pages.length} page{r.pages.length === 1 ? '' : 's'})
+          {r.name} ({uiT('ui.m.pagesN', { n: r.pages.length })})
         </option>
       ))}
     </select>
@@ -711,14 +709,14 @@ export function TeamEditor({ user, suggestions, onChanged }: {
     if (!user.team) {
       return (
         <Chip size="xs" className="ch-dashed" onClick={() => setEditing(true)}
-          title="Assign a team">
-          + assign team
+          title={uiT('ui.m.assignATeam')}>
+          {uiT('ui.m.assignTeam')}
         </Chip>
       );
     }
     return (
       <Chip size="xs" tone="accent" className="mono" onClick={() => setEditing(true)}
-        title="Click to edit team">
+        title={uiT('ui.m.clickToEditTeam')}>
         {user.team}
       </Chip>
     );
@@ -738,7 +736,7 @@ export function TeamEditor({ user, suggestions, onChanged }: {
         value={value}
         onChange={setValue}
         options={suggestions}
-        placeholder="team name"
+        placeholder={uiT('ui.m.teamName')}
         autoFocus
         disabled={busy}
         onEnter={commit}

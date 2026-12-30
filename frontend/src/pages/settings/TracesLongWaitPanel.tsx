@@ -4,6 +4,7 @@
 // Saved to system_settings 'traces_long_wait' (audited PUT). English on
 // purpose: admin screens are not translated (DECISIONS 2026-11-17).
 import { useEffect, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -43,7 +44,7 @@ export function TracesLongWaitPanel() {
         <Input id="traces-long-wait-cap" type="number" min={min} max={max} value={draft}
           onChange={e => setDraft(e.target.value)} className="h-8 w-24 bg-field dark:bg-field" />
         <Button variant="accent" size="sm" disabled={parsed === null || parsed === q.data?.maxSec}
-          loading={save.isPending} onClick={() => { if (parsed !== null) save.mutate(parsed); }}>Save</Button>
+          loading={save.isPending} onClick={() => { if (parsed !== null) save.mutate(parsed); }}>{uiT('ui.m.save')}</Button>
         {q.data && <span className="badge b-gray">effective {q.data.effectiveSec} s</span>}
         {parsed === null && draft !== '' && <span className="badge b-err">must be {min}–{max}</span>}
         {q.isError && <span className="badge b-err" title={String(q.error)}>could not load</span>}

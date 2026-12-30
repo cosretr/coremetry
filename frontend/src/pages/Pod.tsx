@@ -6,7 +6,7 @@ import { useQuery, useQueries } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { timeRangeToNs } from '@/lib/utils';
-import { t, tf, useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
 import { clampThanosWindow, THANOS_MAX_WINDOW_LABEL } from '@/lib/thanosWindow';
 import { Topbar } from '@/components/Topbar';
 import { Badge } from '@/components/ui';
@@ -283,7 +283,7 @@ function PodDetail() {
   const pivots: PodPivot[] = [
     // v0.9.965 — GERİ linki penceresini taşır: pod'a özel bir pencereden
     // gelen operatör "← servis" dediğinde aynı zaman aralığına döner.
-    { href: service ? serviceHref(service, { range, tab: backTab }) : '/clusters', label: `← ${service ? `${service} · ${backLabel}` : 'Clusters'}` },
+    { href: service ? serviceHref(service, { range, tab: backTab }) : '/clusters', label: `← ${service ? `${service} · ${backLabel}` : uiT('ui.m.clusters')}` },
     ...(service ? [{ href: serviceHref(service, { range }), label: t('podpage.svcPage', lang) }] : []),
     { href: tracesHref, label: t('podpage.traces', lang), title: traceScope.podExact ? 'k8s.pod.name = pod' : tf('podpage.svcWide', lang, { svc: traceScope.service }) },
     { href: logsHref({ window: range, service: service || undefined, cluster: traceCluster || undefined, filters: logsPodPill }), label: t('podpage.logs', lang), title: t('podpage.logsTitle', lang) },

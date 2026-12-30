@@ -46,7 +46,7 @@ import {
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
 import { useUrlRange } from '@/lib/useUrlRange';
-import { timeRangeToNs } from '@/lib/utils';
+import { timeRangeToNs, fmtFixed } from '@/lib/utils';
 import { fmtNum, fmtDateTime, fmtDurShort, tsCompact } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
@@ -64,7 +64,7 @@ import { entityHref } from '@/lib/entityHref';
 import { rolloutKey, statusTone, statusLabel, statusTitle, rolloutDurationSec, shortRevision, imageDiff, encodeRolloutParam, decodeRolloutParam, rolloutTracesFilters, rolloutChangeKind, changeKindLabel, changeKindTitle, changeKindTone, originBadge, replicaSummary, parseNamespacePatterns, invalidNamespacePatterns, namespaceExcluded } from '@/lib/rolloutRow';
 import { ROLLOUT_SORT_DEFAULT, ROLLOUT_SORT_IDS, ROLLOUT_SORT_URL_KEY, parseRolloutSort, rolloutSortApiParams } from '@/lib/rolloutSort';
 import type { RolloutStats, WorkloadRollout } from '@/lib/types';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2304 — sayfa metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2304 — sayfa metinleri arayüz dilinde (TR aynı)
 import { serverText } from '@/lib/serverText';
 
 const STATUSES = ['', 'in_progress', 'completed', 'rolled_back', 'superseded', 'stalled'] as const;
@@ -235,7 +235,7 @@ export default function RolloutsPage() {
           </label>
           {/* v0.10.1420 — sunucu aramalı seçici; seçim ?workload= (replace) → liste/Toplu SUNUCUDA daralır. */}
           <div style={{ display: 'grid', gap: 4, fontSize: 11, color: 'var(--text3)' }}>
-            Workload
+            {uiT('ui.m.workload')}
             <RolloutWorkloadPicker value={wl} onCommit={v => setParam('workload', v)} from={from} to={to}
               cluster={cluster || undefined} namespace={ns || undefined} />
           </div>
@@ -329,7 +329,7 @@ export default function RolloutsPage() {
                           : <span className="field-hint">—</span>}</DataTableCell>
                         {!v2 && <DataTableCell dt={dt} col="by" row={r} className="field-hint">{r.detectedBy}</DataTableCell>}
                         <DataTableCell dt={dt} col="note" row={r} className="field-hint" title={r.note || undefined}>{r.note ? <OrigLang>{r.note}</OrigLang> : ''}</DataTableCell>
-                        <DataTableCell dt={dt} col="links" row={r}><Link to={tracesHref} className="sec">Traces →</Link></DataTableCell>
+                        <DataTableCell dt={dt} col="links" row={r}><Link to={tracesHref} className="sec">{uiT('ui.m.traces')}</Link></DataTableCell>
                       </tr>
                     );
                   })}
@@ -371,9 +371,9 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
   return (
     <>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-        <StatTile label="Rollout"><span className="mono">{fmtNum(st.total)}</span> <span className="field-hint">{tf('ro.perDay', lang, { n: st.perDay.toFixed(1) })}</span></StatTile>
+        <StatTile label="Rollout"><span className="mono">{fmtNum(st.total)}</span> <span className="field-hint">{tf('ro.perDay', lang, { n: fmtFixed(st.perDay, 1) })}</span></StatTile>
         <StatTile label={statusLabel('completed')}><span className="mono">{fmtNum(st.completed)}</span></StatTile>
-        <StatTile label={statusLabel('rolled_back')} tone={st.rolledBack > 0 ? 'err' : undefined}><span className="mono">{fmtNum(st.rolledBack)}</span> <span className="field-hint">{tf('ro.rate', lang, { v: (st.rollbackRate * 100).toFixed(1) })}</span></StatTile>
+        <StatTile label={statusLabel('rolled_back')} tone={st.rolledBack > 0 ? 'err' : undefined}><span className="mono">{fmtNum(st.rolledBack)}</span> <span className="field-hint">{tf('ro.rate', lang, { v: fmtFixed(st.rollbackRate * 100, 1) })}</span></StatTile>
         <StatTile label={statusLabel('superseded')}><span className="mono">{fmtNum(st.superseded)}</span></StatTile>
         <StatTile label={statusLabel('in_progress')}><span className="mono">{fmtNum(st.inProgress)}</span></StatTile>
         <StatTile label={statusLabel('stalled')} tone={st.stalled > 0 ? 'warn' : undefined}><span className="mono">{fmtNum(st.stalled)}</span></StatTile>
@@ -386,7 +386,7 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
           <div className="dt-box">
           <table className="dt">
             <colgroup><col /><col style={{ width: 96 }} /></colgroup>
-            <thead><tr><th>Workload</th><th className="num">Rollback</th></tr></thead>
+            <thead><tr><th>{uiT('ui.m.workload')}</th><th className="num">Rollback</th></tr></thead>
             <tbody>
               {/* v0.10.967 (tablo standardı dilim 5, P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>.
                   Yükleniyor / hata bölümün (istatistik yanıtı KPI'ları da belirliyor) — dışarıda kalır. */}
@@ -403,7 +403,7 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
           <div className="dt-box">
           <table className="dt">
             <colgroup><col /><col style={{ width: 96 }} /></colgroup>
-            <thead><tr><th>Workload</th><th className="num">Rollout</th></tr></thead>
+            <thead><tr><th>{uiT('ui.m.workload')}</th><th className="num">Rollout</th></tr></thead>
             <tbody>
               {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>. */}
               {st.topDeploy.length === 0

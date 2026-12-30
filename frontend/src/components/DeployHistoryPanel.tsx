@@ -7,7 +7,7 @@ import type { Rollout, DeployImpact, TimeRange } from '@/lib/types';
 import { AiThinking } from '@/components/ai/AiThinking'; // v0.10.1384 — tek tip "düşünüyor"
 import { rolloutHeadline, rolloutCounts, rolloutExplainVersion, rolloutRowKey } from '@/lib/serviceRolloutLabel';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
-import { useLang, t } from '@/lib/i18n';
+import { useLang, t, uiT } from '@/lib/i18n';
 import { count, fixed } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -108,13 +108,13 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
         fontSize: 12, color: 'var(--text3)',
       }}>
         <div style={{ fontWeight: 700, color: 'var(--text2)', marginBottom: 4 }}>
-          ↻ Recent rollouts
+          {uiT('ui.m.recentRollouts')}
         </div>
         {ksm
-          ? 'No rollouts in the last 7 days — KSM saw no generation change on this service’s workloads.'
+          ? uiT('ui.m.noRolloutsInTheLast7')
           : tracked
-          ? 'No rollouts (pod-set turnover) in the last 7 days — the service’s instances have been stable.'
-          : 'This service emits no pod identity (k8s.pod.name / service.instance.id / host.name), so rollouts can’t be detected.'}
+          ? uiT('ui.m.noRolloutsPodSetTurnoverIn')
+          : uiT('ui.m.thisServiceEmitsNoPodIdentity')}
       </div>
     );
   }
@@ -130,9 +130,9 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
         textTransform: 'uppercase', marginBottom: 8,
         display: 'flex', alignItems: 'baseline', gap: 8,
       }}>
-        <span>↻ Recent rollouts</span>
+        <span>{uiT('ui.m.recentRollouts')}</span>
         <span style={{ fontSize: 10, color: 'var(--text3)', fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>
-          {ksm ? 'KSM rollouts' : 'pod-set turnover'} · ±10 min impact
+          {ksm ? uiT('ui.m.ksmRollouts') : uiT('ui.m.podSetTurnover')} {uiT('ui.m.x10MinImpact')}
         </span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -161,7 +161,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
                 </span>
                 {r.versionAfter && (
                   <span style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--font-mono)' }}
-                    title="container image tag changed at this rollout">
+                    title={uiT('ui.m.containerImageTagChangedAtThis')}>
                     {(r.versionBefore || '?')}→{r.versionAfter}
                   </span>
                 )}
@@ -186,7 +186,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
                 )}
                 {r.impact ? <DeltaChips imp={r.impact} /> : (
                   <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-                    impact pending
+                    {uiT('ui.m.impactPending')}
                   </span>
                 )}
               </div>
@@ -208,8 +208,8 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
                         {(st.kind === 'idle' || st.kind === 'err') && (
                           <Button variant="accent" size="sm"
                             onClick={() => askCopilot(r)}
-                            title="Ask CoSRE whether this rollout looks clean, regressed, or rollback-worthy">
-                            ✨ {st.kind === 'err' ? 'Re-ask' : 'Explain'} rollout
+                            title={uiT('ui.m.askCosreWhetherThisRolloutLooks')}>
+                            ✨ {st.kind === 'err' ? uiT('ui.m.reAsk') : uiT('ui.m.explain')} rollout
                           </Button>
                         )}
                         {st.kind === 'err' && (
@@ -259,8 +259,8 @@ function DeltaChips({ imp }: { imp: DeployImpact | null }) {
     <span style={{ display: 'inline-flex', gap: 6, fontSize: 11,
       fontFamily: 'var(--font-mono)' }}>
       <DeltaChip label="p99" pct={p99Stable ? null : imp.p99DeltaPct} suffix="%" />
-      <DeltaChip label="err" pct={errStable ? null : imp.errorRateDeltaPct} suffix="pp" />
-      <DeltaChip label="avg" pct={imp.before.avgMs === 0 ? null : imp.avgDeltaPct} suffix="%" />
+      <DeltaChip label={uiT('ui.m.err')} pct={errStable ? null : imp.errorRateDeltaPct} suffix="pp" />
+      <DeltaChip label={uiT('ui.m.avg')} pct={imp.before.avgMs === 0 ? null : imp.avgDeltaPct} suffix="%" />
     </span>
   );
 }
@@ -290,7 +290,7 @@ function DeltaChip({ label, pct, suffix }: { label: string; pct: number | null; 
       padding: '2px 6px', borderRadius: 3,
       background: 'var(--bg3)', color,
     }}
-      title={`${label} delta: ${sign}${num(2)}`}>
+      title={uiT('ui.m.delta', { a: label, b: sign, c: num(2) })}>
       {label} {sign}{num(1)}
     </span>
   );
@@ -310,10 +310,10 @@ function ExpandedDiff({ imp }: { imp: DeployImpact }) {
         <span style={{ color: 'var(--text3)' }}></span>
         {/* v0.10.928 (Y3) — kolon başlığı, `thead th` ile aynı düz dil:
             text2 · fs-xs · 600, büyük harf/izleme yok. */}
-        <span style={DIFF_TH}>Before</span>
-        <span style={DIFF_TH}>After</span>
+        <span style={DIFF_TH}>{uiT('ui.m.before')}</span>
+        <span style={DIFF_TH}>{uiT('ui.m.after')}</span>
 
-        <span>Spans</span>
+        <span>{uiT('ui.m.spans')}</span>
         <span className="mono">{fmtNum(imp.before.count)}</span>
         <span className="mono">{fmtNum(imp.after.count)}</span>
 
@@ -321,7 +321,7 @@ function ExpandedDiff({ imp }: { imp: DeployImpact }) {
         <span className="mono">{fixed(imp.before.rps, 2, lang)}</span>
         <span className="mono">{fixed(imp.after.rps, 2, lang)}</span>
 
-        <span>Error rate</span>
+        <span>{uiT('ui.m.errorRate')}</span>
         <span className="mono">{percent(imp.before.errorRate, lang, { from: 'ratio', digits: 2 })}</span>
         <span className="mono">{percent(imp.after.errorRate, lang, { from: 'ratio', digits: 2 })}</span>
 
@@ -329,7 +329,7 @@ function ExpandedDiff({ imp }: { imp: DeployImpact }) {
         <span className="mono">{count(imp.before.p99Ms, lang)}</span>
         <span className="mono">{count(imp.after.p99Ms, lang)}</span>
 
-        <span>avg ms</span>
+        <span>{uiT('ui.m.avgMs')}</span>
         <span className="mono">{fixed(imp.before.avgMs, 1, lang)}</span>
         <span className="mono">{fixed(imp.after.avgMs, 1, lang)}</span>
       </div>

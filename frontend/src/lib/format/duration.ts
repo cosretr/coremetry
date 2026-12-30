@@ -62,3 +62,10 @@ export function durationCoarse(sec: number | null | undefined, lang: Lang): stri
 export function fmtMs(ms: number | null | undefined): string {
   return duration(ms, activeLang());
 }
+
+/** Aralık kısaltması ("5m", "24h", "7d") etkin dille: TR "5 dk" / "24 sa" / "7 gün"; EN aynen. */
+export function windowText(token: string): string {
+  const m = /^(\d+)(s|m|h|d)$/.exec(token);
+  if (!m || activeLang() !== 'tr') return token;
+  return `${m[1]} ${{ s: 's', m: 'dk', h: 'sa', d: 'gün' }[m[2]]}`;
+}

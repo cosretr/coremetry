@@ -9,6 +9,7 @@
 // çalışmamışken operatör "hiç kök neden bulamıyor" okur. Aynı hata
 // sınıfı v0.9.560'ta etki rakamlarında düzeltildi ("ölçülemedi" ≠ 0).
 import { percent } from '@/lib/format/percent';
+import { fixed } from '@/lib/format/number';
 import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 import type { RCAVerdictQuality, RCAConfidenceBucket } from '@/lib/types';
 
@@ -72,7 +73,7 @@ export function rcaSatisfactionText(q: RCAVerdictQuality, lang: Lang = currentLa
  * burada yalnız yazım kuralı: low üstü hariç, mid iki ucu dahil, high altı hariç.
  */
 export function rcaBucketLabel(b: RCAConfidenceBucket, lang: Lang = currentLang()): string {
-  const f = (x: number) => x.toFixed(2);
+  const f = (x: number) => fixed(x, 2, lang);
   switch (b.bucket) {
     case 'low': return tf('ui.ai.rca.low', lang, { b: f(b.hi) });
     case 'mid': return tf('ui.ai.rca.mid', lang, { a: f(b.lo), b: f(b.hi) });

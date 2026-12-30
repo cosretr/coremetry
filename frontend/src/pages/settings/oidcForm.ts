@@ -5,6 +5,7 @@
 // sözleşmesi: form secret'ı sunucudan HİÇ almaz (snapshot'ta yok) ve boş
 // bırakılırsa gövdeye koymaz — sunucu kayıtlıyı korur.
 import type { AuthConfigResponse } from '@/lib/api';
+import { uiT } from '@/lib/i18n';
 import type { OidcSettingsInput, OidcSettingsSnapshot } from '@/lib/types';
 
 export interface OidcForm {
@@ -67,13 +68,13 @@ export function permissionNetWarnings(f: OidcForm): string[] {
   const proxies = parseCidrList(f.permissionServiceTrustedProxies);
   const out: string[] = [];
   if (f.permissionServiceAllowNoKey && cidrs.length === 0) {
-    out.push('Anahtarsız kabul açık ve IP izin listesi boş: uç, ona ağdan erişebilen herkese açık.');
+    out.push(uiT('ui.m.oidcNoKeyOpen'));
   }
   if (cidrs.length > 0 && proxies.length === 0) {
-    out.push('Güvenilen vekil listesi boş: X-Forwarded-For okunmaz — Coremetry bir ingress arkasındaysa çağıran, ingress\'in IP\'si olarak görünür.');
+    out.push(uiT('ui.m.oidcNoProxy'));
   }
   if (cidrs.length > PERMISSION_MAX_CIDRS || proxies.length > PERMISSION_MAX_CIDRS) {
-    out.push(`Liste başına en çok ${PERMISSION_MAX_CIDRS} giriş — kayıt reddedilir.`);
+    out.push(uiT('ui.m.oidcMaxCidrs', { a: PERMISSION_MAX_CIDRS }));
   }
   return out;
 }
@@ -82,7 +83,7 @@ export function permissionNetWarnings(f: OidcForm): string[] {
 export const OIDC_CA_PEM_MAX = 64 * 1024;
 
 /** "TLS doğrulamasını kapat" açıkken görünen uyarı satırı (v0.10.1112). */
-export const TLS_SKIP_VERIFY_WARNING = 'Ortadaki-adam saldırısına açık; mümkünse CA sertifikası ekleyin.';
+export const tlsSkipVerifyWarning = (): string => uiT('ui.m.oidcTlsSkip');
 
 /**
  * v0.10.1120 — "Doğrulanmamış e-postaya güven" yalnız izinli alan adı listesi
@@ -102,13 +103,13 @@ export function caPemInfo(v: string): { certs: number; error?: string } {
   const t = v.replace(/\r\n/g, '\n').trim();
   if (!t) return { certs: 0 };
   if (t.includes('PRIVATE KEY-----')) {
-    return { certs: 0, error: 'Özel anahtar yapıştırmayın — yalnız CA sertifikası (BEGIN CERTIFICATE).' };
+    return { certs: 0, error: uiT('ui.m.oidcCaKey') };
   }
   if (new TextEncoder().encode(t).length > OIDC_CA_PEM_MAX) {
-    return { certs: 0, error: 'En çok 64 KB — kayıt reddedilir.' };
+    return { certs: 0, error: uiT('ui.m.oidcCaBig') };
   }
   const certs = (t.match(/-----BEGIN CERTIFICATE-----/g) ?? []).length;
-  if (certs === 0) return { certs: 0, error: 'PEM sertifikası bulunamadı (-----BEGIN CERTIFICATE----- …).' };
+  if (certs === 0) return { certs: 0, error: uiT('ui.m.oidcCaNone') };
   return { certs };
 }
 
@@ -251,10 +252,10 @@ export function publicOidcSnapshot(c: AuthConfigResponse): OidcSettingsSnapshot 
 /** Üst durum bandının etiketi + cümlesi. */
 export function oidcStatus(s: OidcSettingsSnapshot): { label: string; text: string } {
   if (s.active) {
-    return { label: 'AÇIK', text: `Giriş sayfasında “${s.displayName || 'SSO'}” düğmesi görünüyor.` };
+    return { label: uiT('ui.m.oidcOn'), text: uiT('ui.m.oidcOnText', { a: s.displayName || 'SSO' }) };
   }
   if (s.enabled) {
-    return { label: 'BAĞLANAMADI', text: 'Açık ama kimlik sağlayıcıya bağlanılamadı — giriş düğmesi gizli.' };
+    return { label: uiT('ui.m.oidcFail'), text: uiT('ui.m.oidcFailText') };
   }
-  return { label: 'KAPALI', text: 'Yalnız yerel kullanıcı/parola girişi açık.' };
+  return { label: uiT('ui.m.oidcOff'), text: uiT('ui.m.oidcOffText') };
 }

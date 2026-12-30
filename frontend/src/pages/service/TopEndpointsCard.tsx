@@ -1,7 +1,7 @@
 import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
-import { rowClickHandlers, fmtNum, fmtMs, fmtPct } from '@/lib/utils';
+import { rowClickHandlers, fmtNum, fmtMs, fmtPct, fmtFixed } from '@/lib/utils';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useEffect } from 'react';
 import { endpointDetailHref } from '@/pages/endpoints/endpointParam';
@@ -11,7 +11,7 @@ import type { DataTableColumn } from '@/lib/dataTable';
 import type { EndpointRow, TimeRange } from '@/lib/types';
 import { ScopeNote } from './ScopeNote';
 import { useCardScope } from './useCardScope';
-import { t as tl, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2315 — kart metni arayüz dilinde (TR aynı)
+import { t as tl, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2315 — kart metni arayüz dilinde (TR aynı)
 
 // TopEndpointsCard — v0.9.377, redesign D1 (operatör şartı; mockup
 // af7419e5). Overview'un sol geniş hücresinde OpsCard'ın yerini alır:
@@ -91,7 +91,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
   return (
     <div className="card">
       <div className="ov-card-h">
-        <h3>Top endpoints</h3>
+        <h3>{uiT('ui.m.topEndpoints')}</h3>
         <span className="badge b-gray" style={{ marginLeft: 8 }}
           title={tl('ov.ep.badgeTip', lang)}>
           {tl('ov.ep.badge', lang)}
@@ -120,7 +120,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
                   <td className="num">{r.p50Ms != null ? fmtMs(r.p50Ms) : '—'}</td>
                   <td className="num">{fmtMs(r.p99Ms)}</td>
                   <td>
-                    <div title={tf('ov.ep.shareTip', lang, { m: (totalTimeOf(r) / 60000).toFixed(1) })}
+                    <div title={tf('ov.ep.shareTip', lang, { m: fmtFixed(totalTimeOf(r) / 60000, 1) })}
                       style={{
                         height: 7, borderRadius: 2,
                         width: `${Math.max(4, share * 100)}%`,

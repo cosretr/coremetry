@@ -7,7 +7,7 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import type { LogRow } from '@/lib/types';
 import { highlightSegments } from '@/lib/logFilters';
 import { podOfLog } from '@/lib/logPod';
-import { t, useLang, tf } from '@/lib/i18n';
+import { t, useLang, tf, uiT } from '@/lib/i18n';
 
 // LogContextModal — v0.5.402. Datadog "Context" tab for /logs.
 // Operator clicks "≡ ±50" on an expanded log row → this modal
@@ -120,9 +120,9 @@ export function LogContextModal({
       size="lg"
       title={
         <span style={{ fontSize: 13 }}>
-          Context · ±{n}
+          {uiT('ui.m.context')}{n}
           <span style={{ color: 'var(--text3)', marginLeft: 8, fontSize: 11 }}>
-            {scopeService ? (pivot.serviceName || '(no service)') : t('exploreP.cfg.serviceAll', lang)}
+            {scopeService ? (pivot.serviceName || uiT('ui.m.noService')) : t('exploreP.cfg.serviceAll', lang)}
             {scopePod && pivotPod ? ` · ${pivotPod}` : ''} · {tsLong(pivot.timestamp)}
           </span>
         </span>
@@ -131,7 +131,7 @@ export function LogContextModal({
       {(before === undefined || after === undefined) && <Spinner />}
       {(before === null || after === null) && (
         <div style={{ fontSize: 12, color: 'var(--err)' }}>
-          Failed to load surrounding context.
+          {uiT('ui.m.failedToLoadSurroundingContext')}
         </div>
       )}
       {degraded && (
@@ -144,9 +144,9 @@ export function LogContextModal({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
             fontSize: 11, color: 'var(--text3)', marginBottom: 8 }}>
             <span>
-              {fmtNum(before?.length ?? 0)} log{(before?.length ?? 0) === 1 ? '' : 's'} before
+              {uiT('ui.m.logsBefore', { n: fmtNum(before?.length ?? 0) })}
               {' · '}
-              {fmtNum(after?.length ?? 0)} after
+              {uiT('ui.m.logsAfter', { n: fmtNum(after?.length ?? 0) })}
               {' · '}{t('ui.g.30MinSymmetricWindow', lang)}
             </span>
             {/* v0.9.1218 — artımlı pencere + kapsam anahtarı. */}
@@ -233,8 +233,8 @@ export function LogContextModal({
                       <IconButton
                         variant="bare" size="xs" className="ib-accent"
                         onClick={() => onTracePeek(l.traceId)}
-                        aria-label={`Peek trace ${l.traceId.slice(0, 12)}`}
-                        tooltip={`Peek trace ${l.traceId.slice(0, 12)}…`}
+                        aria-label={uiT('ui.m.peekTrace', { a: l.traceId.slice(0, 12) })}
+                        tooltip={uiT('ui.m.peekTrace2', { a: l.traceId.slice(0, 12) })}
                         icon="👁" />
                     )}
                   </span>

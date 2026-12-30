@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
+import { windowText } from '@/lib/format/duration';
 import { useKept } from '@/lib/useKept';
 import { seriesColor } from '@/lib/chartFmt';
 import { Link } from 'react-router';
 import { Spinner } from './Spinner';
 import { Button, DisclosureButton } from '@/components/ui';
 import { api } from '@/lib/api';
-import { fmtNum, type GoDuration, fmtMs, fmtPct } from '@/lib/utils';
+import { fmtNum, type GoDuration, fmtMs, fmtPct, fmtFixed } from '@/lib/utils';
 import type { NeighborStat, ServiceNeighborsResponse, TimeRange } from '@/lib/types';
 import { serviceHref } from '@/lib/serviceHref';
 import { encodeRange } from '@/lib/urlState';
 import { nodeDetailHref } from '@/components/topology/nodeDetailHref';
+import { uiT } from '@/lib/i18n';
 
 // Service-level upstream / downstream summary. Renders as a compact
 // arrow flow:
@@ -85,19 +87,19 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
           // düğmesinin altında kalmasını da önler.
           style={{ flex: 1, minWidth: 0, ...(open && data !== undefined ? { paddingRight: 8 } : null) }}>
           <span style={{ fontSize: 12, color: 'var(--text2)', fontWeight: 600 }}>
-            Upstream / downstream for <span style={{ color: 'var(--text)' }}>{service}</span>
+            {uiT('ui.m.upstreamDownstreamFor')} <span style={{ color: 'var(--text)' }}>{service}</span>
           </span>
           {open && data && (
             <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-              {upTotal} upstream · {downTotal} downstream
-              {' · '}last {since}{capped && ' (capped)'}
-              {' · '}topology rollup (5-min)
+              {uiT('ui.m.upDownN', { a: upTotal, b: downTotal })}
+              {' · '}{uiT('ui.m.last2')} {windowText(since)}{capped && ' ' + uiT('ui.m.capped')}
+              {' · '}{uiT('ui.m.topologyRollup5Min')}
             </span>
           )}
           <span style={{ flex: 1 }} />
           {!open && (
             <span style={{ fontSize: 11, color: 'var(--text3)', fontStyle: 'italic' }}>
-              click to expand
+              {uiT('ui.m.clickToExpand')}
             </span>
           )}
         </DisclosureButton>
@@ -109,9 +111,9 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
             paddingLeft: 4, paddingRight: 14, borderBottom: '1px solid var(--divider)',
           }}>
             <Button variant="secondary" size="xs"
-              title="Bypass the cached result and recompute now"
+              title={uiT('ui.m.bypassTheCachedResultAndRecompute')}
               onClick={() => setRefreshTick(t => t + 1)}>
-              ↻ Refresh
+              {uiT('ui.m.refresh')}
             </Button>
           </span>
         )}
@@ -126,13 +128,13 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
           )}
           {data === null && (
             <div style={{ fontSize: 12, color: 'var(--text3)', fontStyle: 'italic', padding: '12px 4px' }}>
-              Failed to load upstream / downstream.
+              {uiT('ui.m.failedToLoadUpstreamDownstream')}
             </div>
           )}
           {data && upstream.length === 0 && downstream.length === 0 && (
             <div style={{ fontSize: 12, color: 'var(--text3)', fontStyle: 'italic', padding: '12px 4px' }}>
-              No upstream callers or downstream dependencies for
-              <code style={{ margin: '0 6px' }}>{service}</code>in this window.
+              {uiT('ui.m.noUpstreamCallersOrDownstreamDependencie')}
+              <code style={{ margin: '0 6px' }}>{service}</code>{' '}{uiT('ui.m.inThisWindow2')}
             </div>
           )}
           {data && (upstream.length > 0 || downstream.length > 0) && (
@@ -142,11 +144,11 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
             }}>
               <Column
                 range={range}
-                label={`Upstream (${upTotal})`}
+                label={uiT('ui.m.upstream2', { a: upTotal })}
                 items={upstream}
                 total={upTotal}
                 moreHref={moreHref}
-                emptyText="No upstream callers"
+                emptyText={uiT('ui.m.noUpstreamCallers')}
                 align="right"
               />
               <Arrow />
@@ -154,11 +156,11 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
               <Arrow />
               <Column
                 range={range}
-                label={`Downstream (${downTotal})`}
+                label={uiT('ui.m.downstream2', { a: downTotal })}
                 items={downstream}
                 total={downTotal}
                 moreHref={moreHref}
-                emptyText="No downstream dependencies"
+                emptyText={uiT('ui.m.noDownstreamDependencies')}
                 align="left"
               />
             </div>
@@ -197,7 +199,7 @@ function Column({ label, items, total, moreHref, emptyText, align, range }: {
       ))}
       {total > items.length && (
         <Link to={moreHref} style={{ fontSize: 11, color: 'var(--accent2)', textDecoration: 'none' }}>
-          +{total - items.length} more → topology
+          +{total - items.length} {uiT('ui.m.moreTopology')}
         </Link>
       )}
     </div>
@@ -223,8 +225,7 @@ function Chip({ stat, range }: { stat: NeighborStat; range?: TimeRange }) {
   const tag = KIND_TAG[stat.kind];
   const href = neighborHref(stat, range);
   const title = `${stat.name}${stat.system ? ` (${stat.system})` : ''}\n`
-    + `${fmtNum(stat.calls)} call${stat.calls === 1 ? '' : 's'} · avg ${fmtMs(stat.avgMs)} · p99 ${fmtMs(stat.p99Ms)}`
-    + ` · ${fmtPct(stat.errorRate, 2)} errors`
+    + uiT('ui.m.neighborStat', { n: fmtNum(stat.calls), a: fmtMs(stat.avgMs), b: fmtMs(stat.p99Ms), c: fmtPct(stat.errorRate, 2) })
     + (stat.protocols?.length ? `\n${stat.protocols.join(', ')}` : '');
   const style: React.CSSProperties = {
     display: 'inline-flex', alignItems: 'center', gap: 8,
@@ -242,7 +243,7 @@ function Chip({ stat, range }: { stat: NeighborStat; range?: TimeRange }) {
       {tag && <span style={{ color: 'var(--text3)', fontSize: 10, fontFamily: 'var(--font-mono)' }}>{tag}</span>}
       <span>{stat.name}</span>
       <span style={{ color: 'var(--text3)', fontSize: 10, fontFamily: 'var(--font-mono)' }}>
-        {fmtNum(stat.calls)} · {stat.avgMs < 10 ? stat.avgMs.toFixed(1) : stat.avgMs.toFixed(0)} ms
+        {fmtNum(stat.calls)} · {fmtMs(stat.avgMs)}
       </span>
     </>
   );

@@ -36,8 +36,8 @@ describe('Trace sayfası satır-içi span detayı (v0.10.691)', () => {
   it('SpanDetail gövdesi kiosk düzeni: künye satırı + iki sütun gruplu attribute', () => {
     expect(detail).toContain('className="kiosk-span__facts"');
     expect(detail).toContain('className="kiosk-span__cols"');
-    expect(detail).toContain('Span attributes <span className="kiosk-span__cnt">{attrCount}</span>');
-    expect(detail).toContain('Resource attributes <span className="kiosk-span__cnt">{resCount}</span>');
+    expect(detail).toContain(`{uiT('ui.m.spanAttributes')} <span className="kiosk-span__cnt">{attrCount}</span>`);
+    expect(detail).toContain(`{uiT('ui.m.resourceAttributes')} <span className="kiosk-span__cnt">{resCount}</span>`);
     expect(detail).toContain('groupResourceAttrs(span.resourceAttributes)');
     expect(detail).not.toContain('<Section title="Info">');
     expect(detail).not.toContain('title={`Resource (${res.length})`}');

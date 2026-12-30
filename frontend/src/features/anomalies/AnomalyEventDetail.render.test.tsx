@@ -199,7 +199,7 @@ describe('AnomalyEventDetail — yalın varsayılan görünüm', () => {
     const el = await mount('a1');
     expect(el.querySelector('.pd-summary__what')?.textContent)
       .toBe('checkout servisinde POST /pay için hata normalin 4.2 katına çıktı.');
-    expect(el.querySelector('.pd-summary__when')?.textContent).toMatch(/başladı · 10m · sürüyor$/);
+    expect(el.querySelector('.pd-summary__when')?.textContent).toMatch(/başladı · 10 dk · sürüyor$/);
     const charts = el.querySelectorAll('[data-chart]');
     expect(charts.length).toBe(1);
     // v0.10.1032 (inceleme) — dedektör hata SAYISINI kıyaslar; oran (%) değil.

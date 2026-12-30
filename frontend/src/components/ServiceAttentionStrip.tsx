@@ -19,14 +19,14 @@
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { fmtAgoNs } from '@/lib/utils';
+import { fmtAgoNs, fmtNum, fmtFixed } from '@/lib/utils';
 import { attentionRows, inboxItemHref, serviceInboxHref, serviceSignalsHref, serviceStripKinds } from '@/lib/inboxHref';
 import { useProblemVerdicts } from '@/lib/queries';
 import { verdictIndex, filterByVerdictView } from '@/lib/problemVerdict';
 import { PriorityBadge } from '@/components/ui/PriorityBadge';
 import { useIncidentsEnabled } from '@/components/AuthProvider'; // v0.10.1827
 import type { InboxItem, Problem } from '@/lib/types';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang, stateText } from '@/lib/i18n';
 import { prioReasonTitle } from '@/lib/problemStandardView'; // v0.10.2303 — öncelik ipucu EN anahtardan
 
 // v0.10.2312 — tür etiketi arayüz dilinde, çizimde çözülür (EN katalog modül
@@ -37,7 +37,7 @@ const kindLabel = (k: InboxItem['kind'], lang: Lang): string => (
   : k === 'anomaly' ? t('inbox.kind.anomaly', lang)
   : k === 'exception' ? 'Exception' : 'Incident');
 
-const fmtVal = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+const fmtVal = (v: number) => (Number.isInteger(v) ? String(v) : fmtFixed(v, 2));
 
 // Bundle problemlerinden Inbox satırı — yalnız yedek yol (Inbox ucu hata
 // verdiğinde). Öncelik sunucuda hesaplanmadı: severity'den kaba eşleme.
@@ -66,13 +66,13 @@ function RowMeta({ it }: { it: InboxItem }) {
   if (it.exception) {
     return (
       <span className="svc-att-meta">
-        {`×${it.exception.occurrences.toLocaleString()}`}
+        {`×${fmtNum(it.exception.occurrences)}`}
         {it.lastSeen > 0 && ` · ${tf('podpage.id.lastSeen', lang, { t: fmtAgoNs(it.lastSeen) })}`}
       </span>
     );
   }
   if (it.incident) {
-    return <span className="svc-att-meta">{`${it.incident.severity} · ${it.incident.status}`}</span>;
+    return <span className="svc-att-meta">{`${stateText(it.incident.severity)} · ${stateText(it.incident.status)}`}</span>;
   }
   return <span className="svc-att-meta">{it.lastSeen > 0 ? fmtAgoNs(it.lastSeen) : ''}</span>;
 }

@@ -5,7 +5,9 @@ import { TraceLogTable } from './TraceLogTable';
 import { Chip } from '@/components/ui/Chip';
 import { traceServicesWithoutTraceField } from '@/lib/traceEventLogs';
 import type { LogRow } from '@/lib/types';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
+import { fmtInt } from '@/lib/format/number';
 
 // pages/trace/TraceLogsPanel.tsx — v0.10.675 (trace kiosk modu Dilim 4):
 // Trace.tsx'ten AYNEN taşındı (davranış değişmedi) — TraceKiosk sayfası
@@ -66,12 +68,12 @@ export function TraceLogsPanel({ logs, degraded, logsTotal, eventRows, oracleRow
       return (
         <TraceLogTable rows={[...eventRows, ...oracleRows].sort((a, b) => a.timestamp - b.timestamp)}
           head={<>
-            <span className="badge b-err">⚠ Failed to load logs — showing the trace's span events only</span>
+            <span className="badge b-err">{uiT('ui.m.failedToLoadLogsShowingThe')}</span>
             {grpcChip}
           </>} />
       );
     }
-    return <Empty icon="⚠" title="Failed to load logs" />;
+    return <Empty icon="⚠" title={uiT('ui.m.failedToLoadLogs')} />;
   }
   if (logs.length === 0 && eventRows.length === 0 && oracleRows.length === 0 && !degraded) {
     // v0.10.577 — gizlenmiş gRPC event'i varken "hiç log yok" teşhisi YALAN
@@ -97,7 +99,7 @@ export function TraceLogsPanel({ logs, degraded, logsTotal, eventRows, oracleRow
       {degraded && (
         <div style={{ padding: '0 10px 6px' }}>
           <span className="badge b-warn" title={degraded}>
-            ⚠ Log backend slow/unreachable — partial results
+            {uiT('ui.m.logBackendSlowUnreachablePartialResults')}
           </span>
         </div>
       )}
@@ -111,7 +113,7 @@ export function TraceLogsPanel({ logs, degraded, logsTotal, eventRows, oracleRow
               v0.10.577 — metnin tamamı Türkçe: iki dal iki DİLDEYDİ, yani
               ekran verinin durumuna göre dil değiştiriyordu. */}
           {logsTotal && logsTotal > logs.length
-            ? tf('ui.g.firstLogLines', lang, { a: logs.length, b: logsTotal.toLocaleString() })
+            ? tf('ui.g.firstLogLines', lang, { a: logs.length, b: fmtInt(logsTotal) })
             : tf('ui.g.logLines2', lang, { a: logs.length })}
           {eventRows.length > 0 && tf('ui.g.spanEvents', lang, { a: eventRows.length })}
           {oracleRows.length > 0 && tf('ui.g.oracleRows', lang, { a: oracleRows.length })}
@@ -147,25 +149,20 @@ function TraceLogsEmptyDiagnostics({ traceServices }: { traceServices: string[] 
     ? traceServicesWithoutTraceField(traceServices, rep.services ?? [])
     : [];
   return (
-    <Empty icon="≡" title="No logs for this trace">
+    <Empty icon="≡" title={uiT('ui.m.noLogsForThisTrace')}>
       {broken.length > 0 ? (
         <>
-          The log backend HAS log lines for{' '}
-          <b>{broken.join(', ')}</b> — but none of them carry a trace
-          field, so trace→log correlation can never match. Ship logs
-          with the W3C trace context (trace.id / trace_id) populated,
-          e.g. via the OTel Collector's log pipeline or your logging
-          library's OTel appender.
+          {uiRich('ui.m.logsNoTraceField', { a: <b>{broken.join(', ')}</b> })}
         </>
       ) : rep?.available && !rep.pivotReady ? (
         <>
-          The log backend's trace field looks unusable
-          (field: <code>{rep.effectiveField || 'none'}</code>, type:{' '}
-          <code>{rep.effectiveType || 'absent'}</code>). Check
-          Settings → Elasticsearch → field mapping.
+          {uiRich('ui.m.traceFieldUnusable', {
+            a: <code>{rep.effectiveField || uiT('ui.m.none')}</code>,
+            b: <code>{rep.effectiveType || uiT('ui.m.absent')}</code>,
+          })}
         </>
       ) : (
-        <>Make sure your collector ships logs with the W3C trace context (trace_id + span_id) populated.</>
+        <>{uiT('ui.m.makeSureYourCollectorShipsLogs')}</>
       )}
     </Empty>
   );

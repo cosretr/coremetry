@@ -6,7 +6,8 @@ import { clusterRuleParam } from '@/lib/clusterRule';
 import { Spinner } from './Spinner';
 import { Chip } from './ui/Chip';
 import { fmtNum, fmtPct } from '@/lib/utils';
-import { t, useLang, tf } from '@/lib/i18n';
+import { t, useLang, tf, uiT } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
 
 // Örnekleme oranı (0..1) → "%"; küçük oranlar iki ondalıkla (24 sa ≈ %0.21).
 function sampledPct(r: number): string {
@@ -95,7 +96,7 @@ export function BubbleUpPanel({
       <div style={panelBox}>
         <PanelHeader />
         <div style={{ fontSize: 12, color: 'var(--err)' }}>
-          BubbleUp query failed.
+          {uiT('ui.m.bubbleupQueryFailed')}
         </div>
       </div>
     );
@@ -105,7 +106,7 @@ export function BubbleUpPanel({
       <div style={panelBox}>
         <PanelHeader />
         <div style={{ fontSize: 12, color: 'var(--text3)', fontStyle: 'italic' }}>
-          No spans matched the selection — try a wider window or relax filters.
+          {uiT('ui.m.noSpansMatchedTheSelectionTry')}
         </div>
       </div>
     );
@@ -117,16 +118,17 @@ export function BubbleUpPanel({
       <div style={{
         fontSize: 11, color: 'var(--text3)', marginBottom: 8,
       }}>
-        Comparing <b style={{ color: 'var(--text)' }}>{fmtNum(data.selectionTotal)}</b> selected
-        {' '}spans against <b style={{ color: 'var(--text)' }}>{fmtNum(data.baselineTotal)}</b> baseline.
+        {uiRich('ui.m.bubbleCompare', {
+          a: <b style={{ color: 'var(--text)' }}>{fmtNum(data.selectionTotal)}</b>,
+          b: <b style={{ color: 'var(--text)' }}>{fmtNum(data.baselineTotal)}</b>,
+        })}
         {/* 2026-11-21 — compare yolu zaman-dilimi örneklemeli: sayılar ≈ (1/oran ile ölçekli). */}
         {(data.baselineSampleRate ?? 1) < 1 && (
           <span data-testid="bubbleup-sampled">
-            {' '}Counts ≈ (sampled {sampledPct(data.selectionSampleRate ?? 1)} of selection, {sampledPct(data.baselineSampleRate ?? 1)} of baseline time).
+            {' '}{uiT('ui.m.bubbleSampled', { a: sampledPct(data.selectionSampleRate ?? 1), b: sampledPct(data.baselineSampleRate ?? 1) })}
           </span>
         )}
-        Score = selection % − baseline %; values over-represented in the selection
-        sort to the top.
+        {uiT('ui.m.scoreSelectionBaselineValuesOverRepresen')}
       </div>
       {/* v0.9.472 (dürüstlük A7) — örneklemeli okuma bunu SÖYLER: anahtar
           seti occurrence'a göre ilk 30, anahtar başına 6 değer, toplamı
@@ -165,7 +167,7 @@ function PanelHeader() {
       letterSpacing: '0.5px', textTransform: 'uppercase',
       color: 'var(--text2)', marginBottom: 8,
     }}>
-      BubbleUp · what's special about these spans
+      {uiT('ui.m.bubbleupWhatsSpecialAboutTheseSpans')}
     </div>
   );
 }
@@ -202,7 +204,7 @@ function AttributeBlock({ attr, onApply }: {
             <Chip key={v.value} className="mono"
               onClick={onClick}
               disabled={!onClick}
-              title={onClick ? `Filter ${attr.key} = ${v.value}` : undefined}
+              title={onClick ? uiT('ui.m.filter', { a: attr.key, b: v.value }) : undefined}
               style={{
                 display: 'grid',
                 gridTemplateColumns: '1fr 90px 60px',
@@ -215,14 +217,14 @@ function AttributeBlock({ attr, onApply }: {
                 overflow: 'hidden', textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap', minWidth: 0,
               }}>
-                {v.value || <em style={{ color: 'var(--text3)' }}>(empty)</em>}
+                {v.value || <em style={{ color: 'var(--text3)' }}>{uiT('ui.m.empty')}</em>}
               </span>
               {/* Bar pair: selection on top, baseline below */}
               <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
-                <span title={`selection: ${fmtPct(v.selectionPct * 100, 1)} (${v.selectionCount})`}
+                <span title={uiT('ui.m.selection', { a: fmtPct(v.selectionPct * 100, 1), b: v.selectionCount })}
                       style={{ height: 5, background: 'var(--accent2)',
                                width: `${sel}%`, borderRadius: 2 }} />
-                <span title={`baseline: ${fmtPct(v.baselinePct * 100, 1)} (${v.baselineCount})`}
+                <span title={uiT('ui.m.baseline2', { a: fmtPct(v.baselinePct * 100, 1), b: v.baselineCount })}
                       style={{ height: 5, background: 'var(--text3)',
                                width: `${base}%`, borderRadius: 2, opacity: 0.5 }} />
               </span>

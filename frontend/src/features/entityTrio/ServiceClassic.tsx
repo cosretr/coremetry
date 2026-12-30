@@ -27,7 +27,7 @@ import { PriorityBadge } from '@/components/ui/PriorityBadge';
 import { Time } from '@/lib/format/TimeLabel';
 import { RowLink } from './tables';
 import { api } from '@/lib/api';
-import { useLang, useT } from '@/lib/i18n';
+import { useLang, useT, stateText } from '@/lib/i18n';
 import { useAuth } from '@/components/AuthProvider';
 import { Spinner } from '@/components/Spinner';
 import { LazyMount } from '@/components/LazyMount';
@@ -221,7 +221,7 @@ export function ServiceExceptions({ service, env }: { service: string; env: stri
         state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: String(q.error) } : { kind: 'empty', message: s('exc.empty') }}
         // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
         renderCell={(g, c) => c.id === 'priority' ? (g.priority ? <PriorityBadge p={g.priority} /> : '—')
-          : c.id === 'state' ? <span className="badge b-gray">{g.state}</span>
+          : c.id === 'state' ? <span className="badge b-gray">{stateText(g.state)}</span>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
           : c.id === 'type' ? <RowLink to={href(g)} className="trio-el" title={g.message}>{g.type}{g.message ? <span className="trio-faint"> · {g.message}</span> : null}</RowLink>
           : c.id === 'occurrences' ? count(g.occurrences, lang)

@@ -95,7 +95,7 @@ describe('LogPatternsPanel', () => {
     expect(logsTemplates.mock.calls[0][0]).toMatchObject({ since: '6h', limit: 200, sort: 'last_seen', service: 'svc' });
     expect(el.querySelectorAll('tr.lp-row').length).toBe(1);
     expect(el.textContent).toContain('1 kalıcı şablon');
-    expect(el.textContent).toContain('son 6h içinde');
+    expect(el.textContent).toContain('son 6 sa içinde');
     expect(el.querySelector('tr.lp-row td')!.textContent).toContain('JWT signature expired');
     act(() => { (el.querySelector('tr.lp-row .lp-search') as HTMLButtonElement).click(); });
     expect(onSearch).toHaveBeenCalledWith('"svc: JWT signature expired: token for session" AND "rejected"');

@@ -110,7 +110,7 @@ describe('TraceKiosk kısmi trace (render)', () => {
     await mount();
     const banner = host.querySelector('[data-testid="trace-partial-banner"]');
     expect(banner?.textContent).toBe("Bu trace 813.929 span içeriyor; zamana göre ilk 5.000 span ve hata span'leri gösteriliyor.");
-    expect(host.textContent).toContain('813929 spans');
+    expect(host.textContent).toContain('813.929 span');
     // Üç span'in üçü de (yetim dahil) şelalede.
     for (const name of ['op-r', 'op-c', 'op-e']) expect(host.textContent).toContain(name);
   });
@@ -130,6 +130,6 @@ describe('TraceKiosk kısmi trace (render)', () => {
     } as unknown as TraceBundleResponse;
     await mount();
     expect(host.querySelector('[data-testid="trace-partial-banner"]')).toBeNull();
-    expect(host.textContent).toContain('1 spans');
+    expect(host.textContent).toContain('1 span');
   });
 });

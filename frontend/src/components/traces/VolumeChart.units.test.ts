@@ -15,7 +15,7 @@ describe('VolumeChart birimleri', () => {
     expect(src).toContain('rightUnit="ms"');
     expect(src).toContain('fmtRight={fmtVolumeDuration}');
   });
-  it('ipucu satırı: 1300 ms → 1.3 s, 830 ms aynı; sayım 39 → 39, 1234 → 1.23k', () => {
+  it('ipucu satırı: 1300 ms → 1.3 s, 830 ms aynı; sayım 39 → 39, 1234 → 1.23K', () => {
     const rows = sortedTooltipRows([
       { label: 'response time (median)', color: '#000', value: 1300, unit: 'ms' },
       { label: 'traces', color: '#000', value: 39, unit: 'count' },
@@ -26,7 +26,7 @@ describe('VolumeChart birimleri', () => {
     expect(text['traces']).toBe('39');
     expect(text['error traces']).toBe('0');
     expect(fmtSmart(830, 'ms')).toBe('830 ms');
-    expect(fmtSmart(1234, 'count')).toBe('1.23k');
+    expect(fmtSmart(1234, 'count')).toBe('1.23K');
     expect(fmtSmart(39.4, 'count')).toBe('39');
   });
 });

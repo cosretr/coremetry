@@ -2,8 +2,8 @@ import { useCallback, useId, useRef, useState } from 'react';
 import { SparkReadout, type SparkReadoutRow } from './SparkReadout';
 import { SPARK_DEFAULT_WIDTH, barGeometry, barIndexAt, classifyThreshold, downsampleBuckets, maxBarsForWidth, maxLinePointsForWidth, sparkMarkerX, sparkRenderMode } from '@/lib/sparkline';
 import { downsampleXY } from '@/lib/perf/lttb';
-import { fmtNum, fmtPct } from '@/lib/utils';
-import { t, currentLang } from '@/lib/i18n';
+import { fmtNum, fmtPct, fmtFixed, fmtMs } from '@/lib/utils';
+import { t, currentLang, uiT } from '@/lib/i18n';
 
 // Tiny inline SVG sparkline — no chart library. Auto-scales to its own
 // y-range so a service with 5 spans/min looks just as readable as one
@@ -117,7 +117,7 @@ export function Sparkline({
   if (renderMode === 'nodata') {
     return (
       <span
-        title={title || 'no data'}
+        title={title || uiT('ui.m.noData')}
         style={{ display: 'inline-block', width, height,
                  lineHeight: `${height}px`, textAlign: 'center',
                  color: 'var(--text3)', fontSize: 11 }}
@@ -134,7 +134,7 @@ export function Sparkline({
     const y = height - 1.5;
     return (
       <svg width={width} height={height} className={className}
-           role="img" aria-label={title || 'all zero'} style={{ display: 'inline-block' }}>
+           role="img" aria-label={title || uiT('ui.m.allZero')} style={{ display: 'inline-block' }}>
         <title>{title || t('ui.g.zeroMeasuredNoValue', currentLang())}</title>
         <line x1={1} y1={y} x2={width - 1} y2={y}
               stroke={ZERO_STROKE} strokeWidth={1.5} strokeLinecap="round" opacity={0.55} />
@@ -305,7 +305,7 @@ export function Sparkline({
       className={className}
       style={{ display: 'block', cursor: onClick ? 'pointer' : 'default' }}
       role="img"
-      aria-label={readout ? (title || 'sparkline') : liveTitle}
+      aria-label={readout ? (title || uiT('ui.m.sparkline')) : liveTitle}
       onMouseMove={onMouseMove}
       onMouseLeave={onMouseLeave}
       // v0.6.14 — stop propagation so a wrapping row's onClick
@@ -387,7 +387,7 @@ export function Sparkline({
       <span style={{
         fontSize: 10, color: deltaColour,
         fontFamily: 'var(--font-mono)',
-      }} title={`first → last in window`}>
+      }} title={uiT('ui.m.firstLastInWindow')}>
         {arrow} {fmtPct(Math.abs(deltaPct), 0)}
       </span>
     </span>
@@ -406,9 +406,9 @@ function SparkMarker({ x, height }: { x: number | null; height: number }) {
 // (sparklines can plot deltas). Exported for the unit test only.
 export function fmtVal(v: number, unit?: string): string {
   if (!isFinite(v)) return '—';
-  if (unit === 'ms' || unit === 's' || unit === '%') {
-    return v.toFixed(v >= 100 ? 0 : 1) + (unit ? ' ' + unit : '');
-  }
+  if (unit === 'ms') return fmtMs(v);
+  if (unit === 's') return fmtMs(v * 1000);
+  if (unit === '%') return fmtPct(v, v >= 100 ? 0 : 1);
   if (Math.abs(v) >= 1_000) return (v < 0 ? '-' : '') + fmtNum(Math.abs(v));
-  return Number.isInteger(v) ? String(v) : v.toFixed(2);
+  return Number.isInteger(v) ? String(v) : fmtFixed(v, 2);
 }

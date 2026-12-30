@@ -33,6 +33,7 @@
 import type { DBProblemCount, DBProblemForms, DBProblemSeverity, Problem } from '@/lib/types';
 import { parseDbHealthRuleId } from '@/lib/problemSubject';
 import { currentLang, tf, type Lang } from '@/lib/i18n';
+import { fmtFixed } from '@/lib/utils';
 
 /** chstore.DBSubjectID'nin ikizi: system küçük harf + kırpılmış; biri boşsa ''. */
 export function dbSubjectId(system: string, instance: string): string {
@@ -176,6 +177,6 @@ export function problemDurationText(p: Pick<Problem, 'status' | 'startedAt' | 'r
   const sec = Math.max(0, Math.round((end - p.startedAt) / 1e9));
   if (sec < 60) return tf('ui.g.s', lang, { a: sec });
   if (sec < 3600) return tf('ui.g.min2', lang, { a: Math.round(sec / 60) });
-  if (sec < 86400) return tf('ui.g.h2', lang, { a: (sec / 3600).toFixed(1) });
-  return tf('ui.g.days', lang, { a: (sec / 86400).toFixed(1) });
+  if (sec < 86400) return tf('ui.g.h2', lang, { a: fmtFixed(sec / 3600, 1) });
+  return tf('ui.g.days', lang, { a: fmtFixed(sec / 86400, 1) });
 }

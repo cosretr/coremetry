@@ -171,7 +171,7 @@ describe('/logs ilk yükleme süzgeçsiz istek atmaz (v0.10.1076)', () => {
     expect(m.tsCalls.length).toBeGreaterThan(0);
     expect(m.tsCalls.every(c => c.search === 'boom')).toBe(true);
     const seg = host!.querySelector('[role="radiogroup"][aria-label="Logs görünümü"]')!;
-    const logsBtn = [...seg.querySelectorAll('button')].find(b => b.textContent === 'Logs') as HTMLButtonElement;
+    const logsBtn = [...seg.querySelectorAll('button')].find(b => b.textContent === 'Loglar') as HTMLButtonElement;
     await act(async () => { logsBtn.click(); });
     await settle();
     expect(new URLSearchParams(window.location.search).has('panel')).toBe(false);

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { TextareaField } from '@/components/coremetry/Field';
@@ -30,7 +31,6 @@ export const LOOP_FIRST_TEAMS_LABEL = 'Döngü-önce takımları';
 export const LOOP_FIRST_TEAMS_HINT = 'Satır başına bir takım kimliği (kullanıcının takım alanı). Boş liste: bu kitlede kimse kapsamda değil.';
 
 const SAVE_ERR = 'Kaydedilemedi';
-const SAVE_LABEL = 'Kaydet';
 const TEAMS_PLACEHOLDER = 'platform'; // örnek takım kimliği (nötr ad)
 
 // parseLoopFirstTeams — SAF: satır ya da virgülle ayrılmış kimlikler; kırpılır,
@@ -71,7 +71,7 @@ function TeamsEditor({ saved, canEdit }: { saved: string[]; canEdit: boolean }) 
       {canEdit && (
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" disabled={draft === null || m.isPending} onClick={() => m.mutate(list)}>
-            {SAVE_LABEL}
+            {uiT('ui.m.save')}
           </Button>
           <span className="field-hint" data-testid="cosre-loop-first-teams-count">{list.length} takım</span>
         </div>

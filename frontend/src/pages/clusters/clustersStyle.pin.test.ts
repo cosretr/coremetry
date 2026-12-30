@@ -44,7 +44,7 @@ describe('Clusters S2 — palet aynı (K5)', () => {
     const th = read('thresholds.ts');
     expect(th).toContain("if (pct > 85) return 'var(--err)';");
     expect(th).toContain("if (pct > 65) return 'var(--warn)';");
-    expect(read('PhaseDonut.tsx')).toContain("{ key: 'running', label: 'Running', color: 'var(--text3)' }");
+    expect(read('PhaseDonut.tsx')).toContain(`{ key: 'running', get label() { return uiT('ui.m.running'); }, color: 'var(--text3)' }`);
     for (const name of DRAWINGS) expect(read(`${name}.tsx`), name).not.toContain('var(--ok)');
   });
 

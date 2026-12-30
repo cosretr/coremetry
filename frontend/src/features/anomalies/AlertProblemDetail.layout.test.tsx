@@ -147,7 +147,7 @@ describe('AlertProblemDetail — özet önce, ikincil bölümler kapalı (v0.10.
     expect(title.querySelector('.pd-title__text')?.textContent)
       .toBe('High error rate — checkout: error_rate değeri 12.40, eşik 5.00.');
     const meta = el.querySelector('.pd-meta')!;
-    expect(meta.querySelector('.pd-meta__when')?.textContent).toMatch(/başladı · 15m · sürüyor$/);
+    expect(meta.querySelector('.pd-meta__when')?.textContent).toMatch(/başladı · 15 dk · sürüyor$/);
     const bar = el.querySelector('.rb-bar')!;
     expect(bar.nextElementSibling).toBe(title);
     expect(title.nextElementSibling).toBe(meta);
@@ -165,7 +165,7 @@ describe('AlertProblemDetail — özet önce, ikincil bölümler kapalı (v0.10.
   it('çözülmüş problemde ne zaman satırı BİTİŞİ söyler', async () => {
     const started = Date.UTC(2026, 9, 2, 6, 0) * 1e6;
     const el = await mount(prob({ status: 'resolved', startedAt: started, resolvedAt: started + 90 * 60e9 }));
-    expect(el.querySelector('.pd-meta__when')?.textContent).toMatch(/başladı · 1\.5h · \d{2}:\d{2} bitti$/);
+    expect(el.querySelector('.pd-meta__when')?.textContent).toMatch(/başladı · 1,5 sa · \d{2}:\d{2} bitti$/);
   });
 
   it('kural adı ekranın üstünde İKİ KEZ basılmaz (özet zaten onunla başlıyor)', async () => {
@@ -240,7 +240,7 @@ describe('AlertProblemDetail — terfi Problem\'i yinelenen (v0.10.1054)', () =>
       episodeCount: 3, firstStartedAt: started - 2 * 86_400e9,
     }));
     const when = el.querySelector('.pd-meta__when')?.textContent ?? '';
-    expect(when).toMatch(/başladı · 20m · \d{2}:\d{2} bitti · yinelenen · bu 3\. kez · ilk kez \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
+    expect(when).toMatch(/başladı · 20 dk · \d{2}:\d{2} bitti · yinelenen · bu 3\. kez · ilk kez \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
     expect(sect(el, 'Kök neden analizi')!.textContent).not.toContain('Deploy correlation');
     // Yeni bölüm yok: başlıklar bugünkülerle aynı küme.
     expect(sects(el).some(s => /yinelen/i.test(s.querySelector(':scope > .h')?.textContent ?? ''))).toBe(false);
@@ -292,7 +292,7 @@ describe('AlertProblemDetail — terfi Problem\'i yinelenen (v0.10.1054)', () =>
       recentDeploy: { version: 'v2.0.0', timeUnixNs: Date.now() * 1e6 - 25 * 60e9, ageSeconds: 600 },
     }));
     const when = el.querySelector('.pd-meta__when')?.textContent ?? '';
-    expect(when).toMatch(/başladı · 15m · sürüyor$/);
+    expect(when).toMatch(/başladı · 15 dk · sürüyor$/);
     expect(when).not.toContain('yinelenen');
     expect(sect(el, 'Kök neden analizi')!.textContent).toContain('Deploy correlation');
   });

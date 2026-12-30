@@ -4,6 +4,7 @@
 // anahtarı kalktı — Problem'i yalnız anomali grubu açar. Hepsi varsayılan KAPALI. Blob bir sonraki tikte okunur (restart yok);
 // PUT audit'e eski/yeni değerle düşer (sunucu).
 import { useContext, useEffect, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, CheckboxField, SelectField } from '@/components/coremetry/Field';
@@ -276,7 +277,7 @@ export function MLSubsection() {
           </details>
 
           <div className="mt-[18px]">
-            <ActionRow confirm={<Button onClick={save} loading={busy}>Save</Button>} />
+            <ActionRow confirm={<Button onClick={save} loading={busy}>{uiT('ui.m.save')}</Button>} />
             {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
           </div>
         </>

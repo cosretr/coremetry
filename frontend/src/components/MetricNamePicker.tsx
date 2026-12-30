@@ -6,6 +6,7 @@ import { usePickerSearch } from '@/components/usePickerSearch';
 import { getPickerRecents } from '@/lib/pickerRecents';
 import type { MetricInfo } from '@/lib/types';
 import type { MetricSourceParam } from '@/lib/metricSource';
+import { uiT } from '@/lib/i18n';
 
 /**
  * MetricNamePicker — metric-names counterpart of ServicePicker /
@@ -122,8 +123,8 @@ export function MetricNamePicker({
         : undefined}
       title={
         truncated
-          ? `Showing ${opts.length} of ${total} metrics — type to refine. Wildcards: http.*, *latency*, p?y`
-          : 'Type to filter. Wildcards: http.*, *latency*, p?y'
+          ? uiT('ui.m.showingOfMetricsTypeToRefine', { a: opts.length, b: total })
+          : uiT('ui.m.typeToFilterWildcardsHttpLatency')
       }
     />
   );

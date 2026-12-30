@@ -62,6 +62,7 @@ import { HelpTip } from '@/components/coremetry/HelpTip'; // 2026-12-19 (E4)
 import { stopRowClick } from '@/lib/a11y';
 import { t, tf, useLang, useT, type Lang } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { fmtInt } from '@/lib/format/number';
 
 // /endpoints — operator-asked v0.5.365. Cross-service inbound
 // RED rollup keyed on http.route (templated) with url.path /
@@ -1331,16 +1332,16 @@ function StatusBreakdown({ r, lang }: { r: EndpointRow; lang: Lang }) {
     <span style={{ display: 'inline-flex', gap: 4 }}>
       {s2 > 0 && (
         // v0.10.929 (K5) — 2xx normal trafik: 3xx gibi nötr; renk yalnız 4xx/5xx sapmada.
-        <span className="badge b-gray" title={tf('ep.st.2xx', lang, { v: s2.toLocaleString() })}>2xx {fmtNum(s2)}</span>
+        <span className="badge b-gray" title={tf('ep.st.2xx', lang, { v: fmtInt(s2) })}>2xx {fmtNum(s2)}</span>
       )}
       {s3 > 0 && (
-        <span className="badge b-gray" title={tf('ep.st.3xx', lang, { v: s3.toLocaleString() })}>3xx {fmtNum(s3)}</span>
+        <span className="badge b-gray" title={tf('ep.st.3xx', lang, { v: fmtInt(s3) })}>3xx {fmtNum(s3)}</span>
       )}
       {s4 > 0 && (
-        <span className="badge b-warn" title={tf('ep.st.4xx', lang, { v: s4.toLocaleString() })}>4xx {fmtNum(s4)}</span>
+        <span className="badge b-warn" title={tf('ep.st.4xx', lang, { v: fmtInt(s4) })}>4xx {fmtNum(s4)}</span>
       )}
       {s5 > 0 && (
-        <span className="badge b-err" title={tf('ep.st.5xx', lang, { v: s5.toLocaleString() })}>5xx {fmtNum(s5)}</span>
+        <span className="badge b-err" title={tf('ep.st.5xx', lang, { v: fmtInt(s5) })}>5xx {fmtNum(s5)}</span>
       )}
     </span>
   );

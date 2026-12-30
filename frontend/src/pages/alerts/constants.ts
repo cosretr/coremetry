@@ -1,5 +1,5 @@
 import type { AlertRule } from '@/lib/types';
-import { currentLang, t } from '@/lib/i18n';
+import { currentLang, t, uiT } from '@/lib/i18n';
 
 // Shared constants + types for the Alerts page. Split out of the
 // Alerts.tsx monolith (v0.8.252 refactor) verbatim.
@@ -17,21 +17,21 @@ export type UserPreset = {
 };
 
 export const METRICS = [
-  { v: 'error_rate',   label: 'Error rate (%)' },
-  { v: 'p99_ms',       label: 'P99 latency (ms)' },
-  { v: 'p95_ms',       label: 'P95 latency (ms)' },
-  { v: 'p50_ms',       label: 'P50 latency (ms)' },
-  { v: 'avg_ms',       label: 'Avg latency (ms)' },
-  { v: 'request_rate', label: 'Request rate (/s)' },
-  { v: 'error_count',  label: 'Error count' },
+  { v: 'error_rate',   get label() { return uiT('ui.m.errorRate3'); } },
+  { v: 'p99_ms',       get label() { return uiT('ui.m.p99LatencyMs'); } },
+  { v: 'p95_ms',       get label() { return uiT('ui.m.p95LatencyMs'); } },
+  { v: 'p50_ms',       get label() { return uiT('ui.m.p50LatencyMs'); } },
+  { v: 'avg_ms',       get label() { return uiT('ui.m.avgLatencyMs'); } },
+  { v: 'request_rate', get label() { return uiT('ui.m.requestRateS'); } },
+  { v: 'error_count',  get label() { return uiT('ui.m.errorCount'); } },
 ];
 
 // v0.10.331 — hedefli (DB ifadesi) kural metrikleri; p95 varsayılan (spec).
 export const DB_STMT_METRICS = [
-  { v: 'db_stmt_p95_ms', label: 'Statement p95 (ms)' },
-  { v: 'db_stmt_p99_ms', label: 'Statement p99 (ms)' },
-  { v: 'db_stmt_max_ms', label: 'Statement max (single execution, ms)' },
-  { v: 'db_stmt_avg_ms', label: 'Statement avg (ms)' },
+  { v: 'db_stmt_p95_ms', get label() { return uiT('ui.m.statementP95Ms'); } },
+  { v: 'db_stmt_p99_ms', get label() { return uiT('ui.m.statementP99Ms'); } },
+  { v: 'db_stmt_max_ms', get label() { return uiT('ui.m.statementMaxSingleExecutionMs'); } },
+  { v: 'db_stmt_avg_ms', get label() { return uiT('ui.m.statementAvgMs'); } },
 ];
 export const isDbStmtMetric = (m: string | undefined) => !!m && m.startsWith('db_stmt_');
 
@@ -45,10 +45,10 @@ export const isKafkaMetric = (m: string | undefined) => !!m && m.startsWith('kaf
 // v0.10.705 — http_route hedefli kural metrikleri (Dynatrace paritesi #3);
 // ölçü spanmetrics_1m (service, http.route), env-agnostik.
 export const HTTP_ROUTE_METRICS = [
-  { v: 'http_route_p95_ms', label: 'Route p95 (ms)' },
-  { v: 'http_route_p99_ms', label: 'Route p99 (ms)' },
-  { v: 'http_route_error_rate', label: 'Route error rate (%)' },
-  { v: 'http_route_rate', label: 'Route request rate (/s)' },
+  { v: 'http_route_p95_ms', get label() { return uiT('ui.m.routeP95Ms'); } },
+  { v: 'http_route_p99_ms', get label() { return uiT('ui.m.routeP99Ms'); } },
+  { v: 'http_route_error_rate', get label() { return uiT('ui.m.routeErrorRate'); } },
+  { v: 'http_route_rate', get label() { return uiT('ui.m.routeRequestRateS'); } },
 ];
 export const isHttpRouteMetric = (m: string | undefined) => !!m && m.startsWith('http_route_');
 export const httpRouteUnit = (m: string | undefined) =>
@@ -60,10 +60,10 @@ export const COMPARATORS = ['>', '>=', '<', '<='];
 export const SEVERITIES = ['info', 'warning', 'critical'];
 
 export const WINDOWS = [
-  { v: 60,    label: '1 min' },
-  { v: 300,   label: '5 min' },
-  { v: 600,   label: '10 min' },
-  { v: 1800,  label: '30 min' },
+  { v: 60,    get label() { return uiT('ui.m.x1Min'); } },
+  { v: 300,   get label() { return uiT('ui.m.x5Min'); } },
+  { v: 600,   get label() { return uiT('ui.m.x10Min'); } },
+  { v: 1800,  get label() { return uiT('ui.m.x30Min'); } },
   { v: 3600,  label: '1 hour' },
 ];
 
@@ -85,38 +85,38 @@ export const emptyDraft: Partial<AlertRule> = {
 export const TEMPLATES: { id: string; label: string; description: string; draft: Partial<AlertRule> }[] = [
   {
     id: 'tpl-high-error-rate',
-    label: 'High error rate (>5%)',
-    description: 'Fires when a service\'s span error rate stays above 5% for 5 minutes — the canonical "something is broken" alarm.',
+    get label() { return uiT('ui.m.highErrorRate5'); },
+    get description() { return uiT('ui.m.firesWhenAServicesSpanError'); },
     draft: { ...emptyDraft, name: 'High error rate', metric: 'error_rate', comparator: '>', threshold: 5,  windowSec: 300, severity: 'critical' },
   },
   {
     id: 'tpl-warn-error-rate',
-    label: 'Warning error rate (>1%)',
-    description: 'Lower-severity counterpart — early warning before the critical alarm trips.',
+    get label() { return uiT('ui.m.warningErrorRate1'); },
+    get description() { return uiT('ui.m.lowerSeverityCounterpartEarlyWarningBefo'); },
     draft: { ...emptyDraft, name: 'Elevated error rate', metric: 'error_rate', comparator: '>', threshold: 1, windowSec: 600, severity: 'warning' },
   },
   {
     id: 'tpl-slow-p99',
-    label: 'Slow P99 (>1s)',
-    description: 'Tail-latency regression catcher. Most user-visible slowness lives in P99, not the median.',
+    get label() { return uiT('ui.m.slowP991s'); },
+    get description() { return uiT('ui.m.tailLatencyRegressionCatcherMostUser'); },
     draft: { ...emptyDraft, name: 'Slow P99 latency', metric: 'p99_ms', comparator: '>', threshold: 1000, windowSec: 600, severity: 'warning' },
   },
   {
     id: 'tpl-very-slow-p99',
-    label: 'Very slow P99 (>5s)',
-    description: 'Critical latency band — typical "user is staring at a spinner" threshold.',
+    get label() { return uiT('ui.m.verySlowP995s'); },
+    get description() { return uiT('ui.m.criticalLatencyBandTypicalUserIs'); },
     draft: { ...emptyDraft, name: 'Critical P99 latency', metric: 'p99_ms', comparator: '>', threshold: 5000, windowSec: 300, severity: 'critical' },
   },
   {
     id: 'tpl-traffic-drop',
-    label: 'Service disappeared (RPS = 0)',
-    description: 'Triggers when request rate drops to zero — useful for detecting a crashed service even when no errors are emitted.',
+    get label() { return uiT('ui.m.serviceDisappearedRps0'); },
+    get description() { return uiT('ui.m.triggersWhenRequestRateDropsTo'); },
     draft: { ...emptyDraft, name: 'Service disappeared', metric: 'request_rate', comparator: '<', threshold: 0.01, windowSec: 300, severity: 'critical' },
   },
   {
     id: 'tpl-error-burst',
-    label: 'Error burst (>100 errors in 5m)',
-    description: 'Absolute count threshold — catches a sudden spike independent of traffic ratio.',
+    get label() { return uiT('ui.m.errorBurst100ErrorsIn5m'); },
+    get description() { return uiT('ui.m.absoluteCountThresholdCatchesASudden'); },
     draft: { ...emptyDraft, name: 'Error count burst', metric: 'error_count', comparator: '>', threshold: 100, windowSec: 300, severity: 'warning' },
   },
 ];

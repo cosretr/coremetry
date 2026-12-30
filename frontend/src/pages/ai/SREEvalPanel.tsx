@@ -24,7 +24,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { Badge, Button, Field, Row, StatTile } from '@/components/ui';
 import { SREEvalCompare } from './SREEvalCompare';
 import { rowActivation, stopRowClick } from '@/lib/a11y';
-import { tsLong, fmtNum } from '@/lib/utils';
+import { tsLong, fmtNum, fmtFixed } from '@/lib/utils';
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { keys } from '@/lib/queries/keys';
 import { useSREEvalRuns, useSREEvalRun, useSREEvalReview } from '@/lib/queries/sreEval';
@@ -254,7 +254,7 @@ function CaseRow({ c, dt }: { c: SREEvalCase; dt: DataTable<SREEvalCase> }) {
         {(c.top?.length ?? 0) === 0
           ? <span className="cell-empty">{caseStateLabel(c.state, lang)}</span>
           : <span className="dt-trunc">{(c.top ?? []).map((h, i) => (
-            <Badge key={h.kind} className="sre-eval-hyp" tone={h.category === c.category ? 'success' : 'neutral'} title={tf('ui.ai.e.scoreBand', lang, { x: categoryLabel(h.category, lang), s: h.score.toFixed(2), b: bandLabel(h.band, lang) })}>
+            <Badge key={h.kind} className="sre-eval-hyp" tone={h.category === c.category ? 'success' : 'neutral'} title={tf('ui.ai.e.scoreBand', lang, { x: categoryLabel(h.category, lang), s: fmtFixed(h.score, 2), b: bandLabel(h.band, lang) })}>
               {i + 1}. {hypKindLabel(h.kind, lang)}
             </Badge>
           ))}</span>}

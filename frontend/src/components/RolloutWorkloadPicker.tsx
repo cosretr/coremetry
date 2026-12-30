@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { Combobox } from '@/components/Combobox';
 import { usePickerSearch } from '@/components/usePickerSearch';
-import { t, useLang } from '@/lib/i18n'; // v0.10.2304 — seçici metinleri arayüz dilinde (TR aynı)
+import { t, useLang, uiT } from '@/lib/i18n'; // v0.10.2304 — seçici metinleri arayüz dilinde (TR aynı)
 
 // RolloutWorkloadPicker — v0.10.1420 (operatör, /rollouts Canlı sekmesi:
 // "Workload seçilerek filtrelenebilsin").
@@ -56,7 +56,7 @@ export function RolloutWorkloadPicker({ value, onCommit, from, to, cluster, name
       status={search.status}
       recentKey={ROLLOUT_WORKLOAD_RECENT_KEY}
       placeholder={t('facet.all', lang)}
-      ariaLabel="Workload"
+      ariaLabel={uiT('ui.m.workload')}
       width={width}
       footer={cappedRef.current ? t('ro.pick.more', lang) : undefined}
       title={t('ro.pick.title', lang)}

@@ -5,7 +5,8 @@ import { Button } from './ui/Button';
 // bağımsız.
 import { pagePositionLabel } from '@/lib/pagerPosition';
 import { shouldAutoLoad } from '@/lib/pagerAutoLoad'; // v0.10.2529 — saf kural bileşen dışında (uyarı tabanı büyümesin)
-import { t as tl, tf, useLang } from '@/lib/i18n'; // v0.10.2317 — şerit metni arayüz dilinde (pg.*; TR aynı)
+import { t as tl, tf, useLang, uiT, currentLang } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number'; // v0.10.2317 — şerit metni arayüz dilinde (pg.*; TR aynı)
 
 // Pager — depodaki TEK "daha fazla satır nasıl gelir" yüzeyi.
 //
@@ -140,7 +141,7 @@ export type PagerProps = PagerCommon & CountDecl & (OffsetOnly | CursorOnly);
 // arasındaki farkı bilmeden kapasite kararı veremez.
 export function countLabel(count: PagerCount, total: number | undefined): string | null {
   if (count === 'skip' || total === undefined) return null;
-  const n = total.toLocaleString();
+  const n = fmtInt(total);
   if (count === 'capped') return `${n}+`;
   if (count === 'approx') return `~${n}`;
   return n;
@@ -170,9 +171,9 @@ export function cursorProgress(
   loaded: number | undefined, count: PagerCount, total: number | undefined,
 ): string | null {
   const label = countLabel(count, total);
-  if (loaded !== undefined && label) return `showing ${loaded.toLocaleString()} of ${label}`;
+  if (loaded !== undefined && label) return uiT('ui.m.showingOf', { a: loaded.toLocaleString(currentLang()), b: label });
   if (label) return label;
-  if (loaded !== undefined) return `showing ${loaded.toLocaleString()}`;
+  if (loaded !== undefined) return uiT('ui.m.showingN', { a: loaded.toLocaleString(currentLang()) });
   return null;
 }
 
@@ -213,7 +214,7 @@ function CursorPager(props: PagerCommon & CountDecl & CursorOnly & { cls: string
       {hasMore ? (
         <>
           <Button variant="secondary" size="sm" onClick={onMore} loading={loading}>
-            {moreLabel ?? '↓ Load more'}
+            {moreLabel ?? uiT('ui.m.loadMore')}
           </Button>
           {progress && <span style={{ color: 'var(--text2)' }}>{progress}</span>}
         </>
@@ -222,7 +223,7 @@ function CursorPager(props: PagerCommon & CountDecl & CursorOnly & { cls: string
         // sayıyı zaten taşıyor.
         <span style={{ color: 'var(--text3)' }}>
           {doneLabel ?? (loaded !== undefined
-            ? tf('pg.allLoadedN', lang, { n: loaded.toLocaleString() })
+            ? tf('pg.allLoadedN', lang, { n: fmtInt(loaded) })
             : tl('pg.allLoaded', lang))}
         </span>
       )}
@@ -281,7 +282,7 @@ function OffsetPager({
       <Button variant="secondary" size="sm"
         onClick={() => onPage(Math.max(0, page - 1))} disabled={page === 0}
         title={reverse ? tl('pg.prevRevTip', lang) : undefined}>
-        ← Prev
+        {uiT('ui.m.prev')}
       </Button>
 
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -299,7 +300,7 @@ function OffsetPager({
           </>
         ) : (
         <>
-        <span>Page</span>
+        <span>{uiT('ui.m.page')}</span>
         <form onSubmit={commit} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <input value={draft}
             onChange={e => setDraft(e.target.value)}
@@ -311,7 +312,7 @@ function OffsetPager({
             // "yazdım ama onaylamadım" hâli kaybolmuş sayılır, uydurulmaz.
             onBlur={() => setDraft(String(page + 1))}
             inputMode="numeric"
-            aria-label="Go to page"
+            aria-label={uiT('ui.m.goToPage')}
             title={tl('pg.enterTip', lang)}
             style={{
               width: 56, textAlign: 'center', fontFamily: 'var(--font-mono)',
@@ -334,20 +335,20 @@ function OffsetPager({
           düğmesi sayfanın ana eylemi). */}
       <Button variant="secondary" size="sm" onClick={() => onPage(page + 1)} disabled={atEnd}
         title={reverse ? tl('pg.nextRevTip', lang) : undefined}>
-        Next →
+        {uiT('ui.m.next')}
       </Button>
       {/* v0.10.711 — kesin son sayfa yoksa "sona git" (sıra tersi) düğmesi;
           kesin sayfa varsa o kazanır (aynı yerde tek düğme). */}
       {endAction && (
         <Button variant="secondary" size="sm" onClick={onEnd}
           title={endTitle ?? tl('pg.endTip', lang)}>
-          {endLabel ?? 'Last ⇥'}
+          {endLabel ?? uiT('ui.m.last')}
         </Button>
       )}
       {showJump && (
         <Button variant="secondary" size="sm" onClick={() => onPage(lastReachablePage)}
           title={tf('pg.lastTip', lang, { n: lastReachablePage + 1 })}>
-          Last ⇥
+          {uiT('ui.m.last')}
         </Button>
       )}
     </div>

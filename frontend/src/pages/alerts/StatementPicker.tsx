@@ -6,7 +6,8 @@ import { api } from '@/lib/api';
 import type { RuleTarget, StatementSearchRow } from '@/lib/types';
 import { Button, OptionRow } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number';
 
 export function statementTargetOf(row: StatementSearchRow): RuleTarget {
   return { kind: 'db_statement', dbSystem: row.dbSystem, dbName: row.dbName, stmtHash: row.stmtHash, sample: row.sample.slice(0, 300) };
@@ -29,7 +30,7 @@ export function StatementPicker({ value, onChange, service = '' }: { value?: Rul
       setBusy(true); setErr(null);
       api.searchStatements(term, 20, ctl.signal, service)
         .then(r => setRows(r.rows))
-        .catch(e => { if (!ctl.signal.aborted) setErr(e instanceof Error ? e.message : 'search failed'); })
+        .catch(e => { if (!ctl.signal.aborted) setErr(e instanceof Error ? e.message : uiT('ui.m.searchFailed')); })
         .finally(() => setBusy(false));
     }, 300);
     return () => { clearTimeout(t); ctl.abort(); };
@@ -54,10 +55,10 @@ export function StatementPicker({ value, onChange, service = '' }: { value?: Rul
           {/* v0.10.927 — sonuç satırı OptionRow; .stmt-pick-row yalnız ayırıcı çizgi. */}
           {rows.map(r => (
             <OptionRow key={`${r.dbSystem}|${r.dbName}|${r.stmtHash}`} className="stmt-pick-row" onClick={() => onChange(statementTargetOf(r))}
-              title={`${r.sample}\n${tf('ui.g.executions24hP95Ms', lang, { n: r.execs.toLocaleString(), p: Math.round(r.p95Ms), s: r.services.join(', ') })}`}>
+              title={`${r.sample}\n${tf('ui.g.executions24hP95Ms', lang, { n: fmtInt(r.execs), p: Math.round(r.p95Ms), s: r.services.join(', ') })}`}>
               <span className="badge b-gray mono" style={{ fontSize: 10 }}>{r.dbSystem}{r.dbName && r.dbName !== 'default' ? ` · ${r.dbName}` : ''}</span>
               <code className="mono cell-ellipsis" style={{ flex: 1, minWidth: 0, fontSize: 11 }}>{r.sample}</code>
-              <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', whiteSpace: 'nowrap' }}>{r.execs.toLocaleString()}× · p95 {Math.round(r.p95Ms)} ms</span>
+              <span className="mono" style={{ fontSize: 10, color: 'var(--text3)', whiteSpace: 'nowrap' }}>{fmtInt(r.execs)}× · p95 {Math.round(r.p95Ms)} ms</span>
             </OptionRow>
           ))}
         </div>

@@ -48,19 +48,19 @@ describe('fmtStartedTs', () => {
 
 describe('fmtDurationNs — every unit branch', () => {
   it.each([
-    [45e9, '45s'],
-    [89e9, '89s'],
-    [90e9, '2m'],            // 90s rounds into minutes
-    [45 * 60e9, '45m'],
-    [2 * 3600e9, '2.0h'],
-    [35 * 3600e9, '35.0h'],
-    [40 * 3600e9, '1.7d'],
-    [3 * 86400e9, '3.0d'],
+    [45e9, '45 s'],
+    [89e9, '1 min'],
+    [90e9, '2 min'],         // 90s rounds into minutes
+    [45 * 60e9, '45 min'],
+    [2 * 3600e9, '2 h'],
+    [35 * 3600e9, '1.46 d'],
+    [40 * 3600e9, '1.67 d'],
+    [3 * 86400e9, '3 d'],
   ])('%d ns → %s', (ns, want) => {
     expect(fmtDurationNs(ns as number)).toBe(want);
   });
 
   it('never negative', () => {
-    expect(fmtDurationNs(-5e9)).toBe('0s');
+    expect(fmtDurationNs(-5e9)).toBe('0 s');
   });
 });

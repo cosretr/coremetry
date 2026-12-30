@@ -199,8 +199,8 @@ describe('Service Overview — Toplam çizgisi ve karo kaynak birliği (v0.9.799
     expect(src).toMatch(/const rtFromMetric = rtFromWindow \|\| \(rtAvgMsNow != null/);
     expect(src).toMatch(/const tputFromMetric = metricMode \|\| \(metricTputTotal/);
     // Ve başlık kaynağı SÖYLÜYOR (dürüstlük deseni).
-    expect(src).toMatch(/'Response time · P99 \(span\)'/);
-    expect(src).toMatch(/'Throughput \(span\)'/);
+    expect(src).toMatch(/ov\.rt\.labelP99Span/);
+    expect(src).toMatch(/ui\.m\.throughputSpan/);
   });
 });
 

@@ -18,7 +18,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     serviceBlastRadius: async (s: string) => { m.blast.push(s); return { service: s, totalCallers: 1, callers: [{ service: 'cart-web' }] }; },
   } };
 });
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).trLang(await orig()));
 vi.mock('@/components/Topbar', () => ({ Topbar: ({ title }: { title: string }) => <h1>{title}</h1> }));
 vi.mock('@/components/ai/useCopilotEnabled', () => ({ useCopilotEnabled: () => true, useCopilotConfig: () => null }));
 

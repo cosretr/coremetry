@@ -9,7 +9,7 @@ describe('v0.10.801 — SLO no-data state', () => {
   it('/slos: status badge, SLI/budget/burn cells and sort honour noData', () => {
     const src = read('./Slos.tsx');
     expect(src).toContain(`<span className="badge b-gray" title={serverText(o.status.hint, o.status.hintMsg, lang)}>{t('ui.t.noEvents', lang)}</span>`);
-    expect(src).toContain("o.status && !o.status.noData ? (o.status.sli * 100).toFixed(3) + '%' : '—'");
+    expect(src).toContain(`o.status && !o.status.noData ? fmtPct(o.status.sli * 100, 3) : '—'`);
     expect(src).toContain('o.status && !o.status.noData ? <BudgetBar');
     expect(src).toContain('o.status && !o.status.noData ? <BurnBadge');
     expect(src).toContain('o.status.noData ? 0.5 : o.status.healthy ? 1 : 0');

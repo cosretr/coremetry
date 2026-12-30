@@ -32,7 +32,7 @@ import {
 } from '@/lib/queries';
 import { tsLong } from '@/lib/utils';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, t, useLang } from '@/lib/i18n';
+import { useT, t, useLang, uiT } from '@/lib/i18n';
 
 // Runbooks list (v0.7.0) — operator-authored executable procedures
 // (OneUptime model). This page is the catalogue: title, step count,
@@ -104,11 +104,11 @@ export default function RunbooksPage() {
   const newRunbook = async () => {
     try {
       const created = await createRb.mutateAsync({
-        title: 'Untitled runbook', steps: [], enabled: true,
+        title: uiT('ui.m.untitledRunbook'), steps: [], enabled: true,
       });
       if (created?.id) navigate(`/runbook?id=${encodeURIComponent(created.id)}`);
     } catch (e) {
-      alert(`Could not create runbook: ${e instanceof Error ? e.message : String(e)}`);
+      alert(uiT('ui.m.couldNotCreateRunbook', { a: e instanceof Error ? e.message : String(e) }));
     }
   };
 
@@ -128,13 +128,12 @@ export default function RunbooksPage() {
       <PageShell>
         <div className="controls" style={{ marginBottom: 14 }}>
           <span style={{ color: 'var(--text2)', fontSize: 12 }}>
-            Documented, step-by-step operational procedures. Each runbook is an
-            ordered list of manual, query, HTTP, JavaScript, or Bash steps.
+            {uiT('ui.m.documentedStepByStepOperationalProcedure')}
           </span>
           {canEdit && (
             <Button variant="primary" size="sm" onClick={newRunbook}
                     style={{ marginLeft: 'auto' }} loading={createRb.isPending}>
-              + New runbook
+              {uiT('ui.m.newRunbook')}
             </Button>
           )}
         </div>
@@ -153,14 +152,14 @@ export default function RunbooksPage() {
                     <a href={`/runbook?id=${encodeURIComponent(rb.id)}`}
                       onClick={e => { e.preventDefault(); navigate(`/runbook?id=${encodeURIComponent(rb.id)}`); }}
                       style={{ color: 'var(--accent2)', textDecoration: 'none', fontWeight: 600 }}>
-                      {rb.title || '(untitled)'}
+                      {rb.title || uiT('ui.m.untitled')}
                     </a>
                   </td>
                   <td className="num">{rb.steps?.length ?? 0}</td>
                   {/* v0.10.929 (K5) — açık/kapalı ayar durumu nötr. */}
                   <td>{rb.enabled
-                    ? <span className="badge b-gray">ON</span>
-                    : <span className="badge b-gray">OFF</span>}</td>
+                    ? <span className="badge b-gray">{uiT('ui.m.on')}</span>
+                    : <span className="badge b-gray">{uiT('ui.m.off2')}</span>}</td>
                   <td>
                     {(rb.labels ?? []).length === 0
                       ? <span style={{ color: 'var(--text3)' }}>—</span>
@@ -178,21 +177,21 @@ export default function RunbooksPage() {
                   <DataTableCell dt={dt} col="actions" row={rb}><div className="cell-actions end">
                     <Button variant="secondary" size="sm"
                       onClick={() => navigate(`/runbook?id=${encodeURIComponent(rb.id)}`)}>
-                      Open
+                      {uiT('ui.m.open')}
                     </Button>
                     {canEdit && (rb.enabled
                       ? <Button variant="secondary" size="sm" onClick={() => disableRb.mutateAsync(rb.id)}
-                          title="Stop this runbook from being executable without deleting it">
-                          Disable
+                          title={uiT('ui.m.stopThisRunbookFromBeingExecutable')}>
+                          {uiT('ui.m.disable')}
                         </Button>
                       : <Button variant="secondary" size="sm" onClick={() => enableRb.mutateAsync(rb.id)}>
-                          Enable
+                          {uiT('ui.m.enable')}
                         </Button>)}
                     {canEdit && (
                       <Button variant="ghost-danger" size="sm" loading={deleteRb.isPending}
                         onClick={() => void remove(rb.id, rb.title)}
-                        title="Remove the runbook entirely">
-                        Delete
+                        title={uiT('ui.m.removeTheRunbookEntirely')}>
+                        {uiT('ui.m.delete')}
                       </Button>
                     )}
                   </div>

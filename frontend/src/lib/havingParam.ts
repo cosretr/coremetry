@@ -4,15 +4,17 @@
 // URL parametresi sessizce elenmiş geçerli alt-kümeye iner (paylaşılan
 // link asla sayfayı kırmaz). Pure — havingParam.test.ts'te tablo-testli.
 
+import { uiT } from '@/lib/i18n';
+
 export const HAVING_METRICS = [
-  { value: 'count',     label: 'Calls' },
-  { value: 'perMin',    label: 'Req/min' },
-  { value: 'errorRate', label: 'Error %' },
-  { value: 'avg',       label: 'Avg ms' },
+  { value: 'count',     get label() { return uiT('ui.m.calls'); } },
+  { value: 'perMin',    get label() { return uiT('ui.m.reqMin'); } },
+  { value: 'errorRate', get label() { return uiT('ui.m.error2'); } },
+  { value: 'avg',       get label() { return uiT('ui.m.avgMs2'); } },
   { value: 'p50',       label: 'P50 ms' },
   { value: 'p95',       label: 'P95 ms' },
   { value: 'p99',       label: 'P99 ms' },
-  { value: 'max',       label: 'Max ms' },
+  { value: 'max',       get label() { return uiT('ui.m.maxMs'); } },
 ] as const;
 
 export const HAVING_OPS = ['>', '>=', '<', '<='] as const;

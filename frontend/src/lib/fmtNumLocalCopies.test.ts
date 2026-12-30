@@ -87,8 +87,8 @@ describe('Sparkline fmtVal → fmtNum (v0.10.1424)', () => {
   });
 
   it('birimli dallar ve sonsuz değer değişmedi', () => {
-    expect(fmtVal(1234.5, 'ms')).toBe('1235 ms');
-    expect(fmtVal(12.34, '%')).toBe('12.3 %');
+    expect(fmtVal(1234.5, 'ms')).toBe('1.23 s');
+    expect(fmtVal(12.34, '%')).toBe('12.3%');
     expect(fmtVal(NaN)).toBe('—');
   });
 });

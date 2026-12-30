@@ -8,6 +8,7 @@
 // bugün admin kapılı; kapı gevşerse bölüm yazma açmaz. Okuma 403/hata →
 // SettingsLoadError (boş formu kaydetmek saklı ayarın üstüne yazardı).
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, CheckboxField } from '@/components/coremetry/Field';
@@ -106,7 +107,7 @@ export function ContextPackPanel({ canEdit }: { canEdit: boolean }) {
               )}
               {!canEdit && <span className={HINT}>Salt okunur — yalnız admin değiştirebilir.</span>}
             </>}
-            confirm={canEdit ? <Button type="submit" loading={busy}>Kaydet</Button> : undefined} />
+            confirm={canEdit ? <Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button> : undefined} />
           {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
         </SettingsSection>
       </form>

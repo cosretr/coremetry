@@ -41,7 +41,7 @@ export function safePct(used?: number, capacity?: number): number | null {
 // sekmesi paylaşır).
 export function fmtCores(v: number): string {
   if (v < 0.01) return `${Math.round(v * 1000)}m`;
-  if (v < 1) return `${(v * 1000).toFixed(0)}m`;
+  if (v < 1) return `${Math.round(v * 1000)}m`;
   return fmtFixed(v, 2);
 }
 

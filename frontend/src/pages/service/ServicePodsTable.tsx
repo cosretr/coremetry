@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/Badge';
 import { PodJmxInline } from './PodJmxInline';
 import { rowActivation } from '@/lib/a11y';
 import { fmtCores, fmtBps, podPhaseBadge, restartToneClass } from '@/pages/clusters/thresholds';
-import { fmtBytes, fmtNum, fmtDateTime } from '@/lib/utils';
+import { fmtBytes, fmtNum, fmtDateTime, fmtFixed } from '@/lib/utils';
 import { termReasonTone } from '@/lib/podTerm';
 import { entityLiveness } from '@/lib/entityHref';
 import { logsHref } from '@/lib/logsUrl';
@@ -14,7 +14,7 @@ import { podDetailPath } from './podDetailPath';
 import type { MergedPodRow } from './podsMerge';
 import type { TimeRange } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import { podReadyTimeText } from '@/pages/clusters/podUsage';
 
 // ServicePodsTable — v0.10.720 (servis sekmeleri etüdü, Pods dilimi; mockup
@@ -43,7 +43,7 @@ import { podReadyTimeText } from '@/pages/clusters/podUsage';
 
 function ms(v?: number): string {
   if (v === undefined || v <= 0) return '—';
-  return v < 10 ? v.toFixed(1) : v.toFixed(0);
+  return v < 10 ? fmtFixed(v, 1) : fmtFixed(v, 0);
 }
 
 /** `title` katalog anahtarı. */
@@ -177,7 +177,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
         <td key={id} className="mono" onClick={e => e.stopPropagation()}>
           {r.workload
             ? <EntityLink to={{ kind: 'record', rec: { type: 'workload', id: r.workload.id, name: r.workload.name, namespace: r.workload.namespace, clusterId: r.workload.clusterId }, opts: { range } }} className="sec" title={`${r.workload.kind}/${r.workload.name}`}>{r.workload.name}</EntityLink>
-            : <span className="field-hint">{r.entity?.entity?.parentId?.startsWith('ns:') ? '(no workload)' : '—'}</span>}
+            : <span className="field-hint">{r.entity?.entity?.parentId?.startsWith('ns:') ? uiT('ui.m.noWorkload') : '—'}</span>}
         </td>
       );
       case 'cpu': return <td key={id} className="num">{r.cpuCores != null ? fmtCores(r.cpuCores) : '—'}</td>;
@@ -194,8 +194,8 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
       case 'p95': return <td key={id} className="num">{ms(r.p95Ms)}</td>;
       case 'act': return (
         <td key={id} className="pods-act" onClick={e => e.stopPropagation()}>
-          {r.spans != null && <Link to={tracesHref(r)} className="accent">Traces</Link>}
-          <Link to={logsHref({ window: rangeParam ?? range, service, filters: podFilters(r) })} className="accent">Logs</Link>
+          {r.spans != null && <Link to={tracesHref(r)} className="accent">{uiT('ui.m.traces2')}</Link>}
+          <Link to={logsHref({ window: rangeParam ?? range, service, filters: podFilters(r) })} className="accent">{uiT('ui.m.logs')}</Link>
           <Link to={podHref(r)} className="accent" title={t('ui.t.podDetailsPage', lang)}>/pod →</Link>
         </td>
       );

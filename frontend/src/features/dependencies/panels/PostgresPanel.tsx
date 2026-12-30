@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { rowActivation } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
 import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs, fmtPct } from '@/lib/utils';
+import { fmtNum, timeRangeToNs, fmtPct, fmtFixed, fmtMs } from '@/lib/utils';
 import { useLang } from '@/lib/i18n';
 import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, PostgresMetrics } from '@/lib/types';
@@ -88,7 +88,7 @@ export function PostgresPanel({ instance, range, onZoom, onZoomReset }: {
             <Stat label="Rollbacks/s" value={fmtNum(data.rollbacksPerSec)}
               tone={data.rollbacksPerSec > data.commitsPerSec * 0.05 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'postgresql.rollbacks', label: 'Rollbacks', unit: '/s' })} />
-            <Stat label="Deadlocks/s" value={data.deadlocksPerSec.toFixed(3)}
+            <Stat label="Deadlocks/s" value={fmtFixed(data.deadlocksPerSec, 3)}
               tone={data.deadlocksPerSec > 0.1 ? 'err' : data.deadlocksPerSec > 0 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'postgresql.deadlocks', label: 'Deadlocks', unit: '/s' })} />
             <Stat label="Cache hit" value={fmtPct(data.cacheHitPct, 1)}
@@ -96,13 +96,13 @@ export function PostgresPanel({ instance, range, onZoom, onZoomReset }: {
               onClick={() => setDrill({ metric: 'postgresql.blocks_hit', label: 'Cache hits vs reads' })} />
             <Stat label="Blocks read/s" value={fmtNum(data.blocksReadPerSec)}
               onClick={() => setDrill({ metric: 'postgresql.blocks_read', label: 'Blocks read', unit: '/s' })} />
-            <Stat label="Temp files/s" value={data.tempFilesPerSec.toFixed(2)}
+            <Stat label="Temp files/s" value={fmtFixed(data.tempFilesPerSec, 2)}
               tone={data.tempFilesPerSec > 1 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'postgresql.temp_files', label: 'Temp files', unit: '/s' })} />
             <Stat label="WAL lag" value={bytes(data.walLagBytes, lang)}
               tone={data.walLagBytes > 64 * 1024 * 1024 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'postgresql.wal.lag', label: 'WAL lag', unit: 'bytes' })} />
-            <Stat label="Replication delay" value={`${data.replicationDelaySec.toFixed(1)}s`}
+            <Stat label="Replication delay" value={fmtMs(data.replicationDelaySec * 1000)}
               tone={data.replicationDelaySec > 10 ? 'err'
                   : data.replicationDelaySec > 2 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'postgresql.replication.data_delay', label: 'Replication delay', unit: 's' })} />
@@ -114,7 +114,7 @@ export function PostgresPanel({ instance, range, onZoom, onZoomReset }: {
             <Stat label="Temp bytes/s" value={fmtBytes(data.tempBytesPerSec)}
               tone={data.tempBytesPerSec > 0 ? 'warn' : undefined}
               onClick={() => setDrill({ metric: 'postgresql.temp.io', label: 'Temp bytes', unit: 'B' })} />
-            <Stat label="WAL age" value={`${data.walAgeSec.toFixed(0)}s`}
+            <Stat label="WAL age" value={fmtMs(data.walAgeSec * 1000)}
               tone={data.walAgeSec > 300 ? 'warn' : 'ok'}
               onClick={() => setDrill({ metric: 'postgresql.wal.age', label: 'WAL age', unit: 's' })} />
           </div>

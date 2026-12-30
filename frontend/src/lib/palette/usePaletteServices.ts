@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { serviceHref } from '@/lib/serviceHref';
 import type { PaletteResult } from './pages';
 import { TRACE_ID_RE } from './results';
+import { uiT } from '@/lib/i18n';
 
 export const PALETTE_DEBOUNCE_MS = 200;
 export const PALETTE_SERVICE_LIMIT = 20;
@@ -33,7 +34,7 @@ export function usePaletteServices(query: string, open: boolean): PaletteResult[
           setServices((r?.names ?? []).map(name => ({
             kind: 'service' as const,
             label: name,
-            hint: 'Service',
+            hint: uiT('ui.m.service'),
             // Penceresiz — pencere katmanı navHref'te (v0.9.967/968).
             to: serviceHref(name),
           })));

@@ -60,7 +60,7 @@ import { withMetricSource } from './metricSource';
 // içinden (copilotChat'in gövdesinden) çıkarıldı: ikinci tüketici (akan
 // ✨ Explain) gelince gömülü ayrıştırıcı ikinci kopya demekti.
 import { readSSE } from './sse';
-import { currentLang, t as tl } from './i18n'; // v0.10.2292 — akış hata metni arayüz dilinde
+import { currentLang, t as tl, uiT } from './i18n'; // v0.10.2292 — akış hata metni arayüz dilinde
 // GoDuration — every `since` below is forwarded to Go's time.ParseDuration,
 // which has no day unit; see the type's comment in utils.ts.
 import type { GoDuration } from './utils';
@@ -371,7 +371,7 @@ async function request<T>(path: string, init?: RequestInit & { timeoutMs?: numbe
       // değiştirdiğinde eski istek iptal edilse bile ekrana zaman aşımı
       // hatası düşerdi. Kullanıcının kendi eylemi hata gibi görünmemeli.
       if (!timedOut) throw new CanceledError();
-      throw new Error(`Request timed out after ${timeoutMs / 1000}s — try a narrower time range or fewer filters`, { cause: err });
+      throw new Error(uiT('ui.m.requestTimedOutAfterSTry', { a: timeoutMs / 1000 }), { cause: err });
     }
     throw err;
   } finally {

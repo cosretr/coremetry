@@ -7,11 +7,11 @@ import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 import { useAuth } from '@/components/AuthProvider';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
 import type { OidcSettingsSnapshot, OidcTestResult } from '@/lib/types';
 import { useSettingsLoad, SettingsLoadError, ConfigStatusBanner, FlashBox, humanize } from './shared';
 import {
-  OIDC_ROLES, PERMISSION_ENDPOINT, PERMISSION_HEADER, PERMISSION_MAX_CIDRS, TLS_SKIP_VERIFY_WARNING, caPemInfo,
+  OIDC_ROLES, PERMISSION_ENDPOINT, PERMISSION_HEADER, PERMISSION_MAX_CIDRS, tlsSkipVerifyWarning, caPemInfo,
   formToInput, ldapLinkInput, oidcStatus, permissionNetWarnings, publicOidcSnapshot, snapshotToForm, trustUnverifiedEmailAllowed,
   USERNAME_CLAIM_DEFAULT, type OidcForm,
 } from './oidcForm';
@@ -68,7 +68,7 @@ const MONO_XS = 'font-mono text-[length:var(--fs-xs)] md:text-[length:var(--fs-x
 
 /** "· kayıtlı" — etiket satırında, --text3 (K5: saklı hâl nötr). */
 function StoredMark({ on }: { on: boolean }): ReactNode {
-  return on ? <span className="text-[length:var(--fs-sm)] text-(--text3)">{' · kayıtlı'}</span> : null;
+  return on ? <span className="text-[length:var(--fs-sm)] text-(--text3)">{' ' + uiT('ui.m.stored')}</span> : null;
 }
 
 export function SSOTab() {
@@ -101,8 +101,8 @@ function SSOTabBody({ isAdmin }: { isAdmin: boolean }) {
       setSnap(next);
       setForm(snapshotToForm(next));
       setMsg({ kind: 'ok', text: next.enabled
-        ? 'Kaydedildi — SSO düğmesi giriş sayfasında, restart gerekmez.'
-        : 'Kaydedildi — SSO kapalı, yalnız yerel giriş açık.' });
+        ? uiT('ui.m.savedTheSsoButtonIsOn')
+        : uiT('ui.m.savedSsoIsOffOnlyLocal') });
     } catch (err) {
       setMsg({ kind: 'err', text: humanize(err) });
     } finally {
@@ -126,39 +126,38 @@ function SSOTabBody({ isAdmin }: { isAdmin: boolean }) {
   if (!loaded || !form || !snap) return <Spinner />;
 
   const status = oidcStatus(snap);
-  const adminOnly = isAdmin ? undefined : 'Yalnız yönetici görür';
+  const adminOnly = isAdmin ? undefined : uiT('ui.m.oidcAdminOnly');
 
   return (
     <div className="settings-pane">
       <h2 className="sso-title">SSO (OIDC)</h2>
       <p className="sso-note">
-        Burada kaydedilen ayar config.yaml / Helm'deki <code>auth.oidc</code>'nin önüne geçer ve
-        restart'sız uygulanır; yerel kullanıcı/parola girişi her zaman açık kalır.
+        {uiT('ui.m.theSettingSavedHereOverridesThe')} <code>auth.oidc</code>{uiT('ui.m.andAppliesWithoutARestartLocal')}
       </p>
 
       <ConfigStatusBanner label={status.label}>{status.text}</ConfigStatusBanner>
       {isAdmin && (
         <div className="mt-2 text-[length:var(--fs-xs)] text-(--text3)">
           {snap.source === 'settings'
-            ? 'Kaynak: Settings.'
-            : 'Kaynak: config.yaml (Helm) — Kaydet’e basınca Settings’e geçer.'}
-          {snap.lastError && <> · <span className="text-(--err)">Son hata: {snap.lastError}</span></>}
+            ? uiT('ui.m.sourceSettings')
+            : uiT('ui.m.sourceConfigYamlHelmSaveMoves')}
+          {snap.lastError && <> · <span className="text-(--err)">{uiT('ui.m.lastError')} {snap.lastError}</span></>}
         </div>
       )}
       {!isAdmin && (
-        <div className="mt-2 text-[length:var(--fs-xs)] text-(--text3)">Ayarları yalnız yöneticiler görür ve değiştirir.</div>
+        <div className="mt-2 text-[length:var(--fs-xs)] text-(--text3)">{uiT('ui.m.onlyAdminsCanSeeAndChange')}</div>
       )}
 
       <form onSubmit={save} className="mt-3 rounded-lg border border-(--border) bg-(--bg2) p-4">
         <fieldset disabled={!isAdmin} className="sso-fieldset">
           <CheckboxField className={CHECK} checked={form.enabled}
-            onCheckedChange={v => patch({ enabled: v })} label="SSO ile girişi aç" />
+            onCheckedChange={v => patch({ enabled: v })} label={uiT('ui.m.enableSsoSignIn')} />
 
           <div className={ROW}>
             <Field className={GROW} label="Issuer URL" value={form.issuerUrl} autoComplete="off"
               onChange={e => patch({ issuerUrl: e.target.value })}
               placeholder={adminOnly ?? 'https://idp.example.test/realms/coremetry'}
-              hint="Kimlik sağlayıcının adresi; https olmalı." />
+              hint={uiT('ui.m.addressOfTheIdentityProviderMust')} />
             <Field className={GROW} label="Client ID" value={form.clientId} autoComplete="off"
               onChange={e => patch({ clientId: e.target.value })}
               placeholder={adminOnly ?? 'coremetry'} />
@@ -173,36 +172,36 @@ function SSOTabBody({ isAdmin }: { isAdmin: boolean }) {
               label="Client secret" labelAside={<StoredMark on={snap.clientSecretStored} />}
               onChange={e => patch({ clientSecret: e.target.value })}
               placeholder={adminOnly ?? (snap.clientSecretStored
-                ? '(kayıtlı değeri korumak için boş bırakın)'
-                : 'kimlik sağlayıcıdaki istemci parolası')}
-              hint="Saklanır, geri gösterilmez; issuer ya da client id değişirse yeniden girin." />
-            <Field className={GROW} label="Yönlendirme adresi (redirect URL)" value={form.redirectUrl} autoComplete="off"
+                ? uiT('ui.m.leaveEmptyToKeepTheStored')
+                : uiT('ui.m.clientSecretFromTheIdentityProvider'))}
+              hint={uiT('ui.m.storedNeverShownAgainEnterIt')} />
+            <Field className={GROW} label={uiT('ui.m.redirectUrl')} value={form.redirectUrl} autoComplete="off"
               onChange={e => patch({ redirectUrl: e.target.value })}
               placeholder={adminOnly ?? (snap.defaultRedirectUrl || 'https://coremetry.example.test/api/auth/oidc/callback')}
-              hint="Kimlik sağlayıcıda geri dönüş adresi olarak tanımlayın." />
+              hint={uiT('ui.m.registerThisAsTheCallbackAddress')} />
           </div>
 
           <div className={ROW}>
-            <Field className={GROW} label="Kapsamlar (scopes)" value={form.scopes} autoComplete="off"
+            <Field className={GROW} label={uiT('ui.m.scopes')} value={form.scopes} autoComplete="off"
               onChange={e => patch({ scopes: e.target.value })}
               placeholder={adminOnly ?? 'openid email profile'}
-              hint="Boşlukla ayırın; openid zorunlu." />
-            <Field className={GROW} label="Düğme etiketi" value={form.displayName} maxLength={40}
+              hint={uiT('ui.m.separateWithSpacesOpenidIsRequired')} />
+            <Field className={GROW} label={uiT('ui.m.buttonLabel')} value={form.displayName} maxLength={40}
               onChange={e => patch({ displayName: e.target.value })}
               placeholder="SSO"
-              hint="Giriş sayfasındaki düğmede görünür." />
+              hint={uiT('ui.m.shownOnTheSignInPage')} />
           </div>
 
           <div className={ROW}>
-            <SelectField className={GROW} label="Varsayılan rol" value={form.defaultRole}
+            <SelectField className={GROW} label={uiT('ui.m.defaultRole')} value={form.defaultRole}
               onChange={e => patch({ defaultRole: e.target.value })}
-              hint="İlk kez SSO ile girene verilir; viewer dışı rol izinli alan adı ister.">
+              hint={uiT('ui.m.givenOnTheFirstSsoSign')}>
               {OIDC_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
             </SelectField>
-            <Field className={GROW} label="İzinli alan adları" value={form.allowedDomains} autoComplete="off"
+            <Field className={GROW} label={uiT('ui.m.allowedDomains')} value={form.allowedDomains} autoComplete="off"
               onChange={e => patch({ allowedDomains: e.target.value })}
               placeholder={adminOnly ?? 'example.test, corp.example.test'}
-              hint="Virgülle ayırın; boş bırakılırsa herkes girebilir." />
+              hint={uiT('ui.m.separateWithCommasEmptyLetsEveryone')} />
           </div>
 
           <PermissionServiceSection form={form} snap={snap} patch={patch} adminOnly={adminOnly} />
@@ -216,10 +215,10 @@ function SSOTabBody({ isAdmin }: { isAdmin: boolean }) {
             <ActionRow
               secondary={<Button type="button" variant="secondary" size="sm" loading={busy === 'test'}
                 disabled={busy !== null || !form.issuerUrl.trim()} onClick={() => void runTest()}>
-                Bağlantıyı test et
+                {uiT('ui.m.testConnection')}
               </Button>}
               confirm={<Button type="submit" size="sm" loading={busy === 'save'} disabled={busy !== null}>
-                Kaydet
+                {uiT('ui.m.save')}
               </Button>} />
           </div>
         )}
@@ -245,18 +244,18 @@ function OidcTlsFields({ form, patch, adminOnly }: {
   return (
     <div className="mb-2.5">
       <div className={ROW}>
-        <TextareaField className={GROW} label="Özel CA sertifikası (PEM)" rows={4} value={form.tlsCACertPEM}
+        <TextareaField className={GROW} label={uiT('ui.m.customCaCertificatePem')} rows={4} value={form.tlsCACertPEM}
           controlClassName={MONO_XS} autoComplete="off" spellCheck={false}
           onChange={e => patch({ tlsCACertPEM: e.target.value })}
           placeholder={adminOnly ?? '-----BEGIN CERTIFICATE-----\n…\n-----END CERTIFICATE-----'}
           error={ca.error}
-          hint={`Kurum içi CA ile imzalı IdP için; birden çok sertifika eklenebilir.${ca.certs > 0 ? ` (${ca.certs} sertifika)` : ''}`} />
+          hint={uiT('ui.m.forAnIdpSignedByAn', { a: ca.certs > 0 ? ` (${ca.certs} sertifika)` : '' })} />
       </div>
       <CheckboxField className={CHECK_TIGHT} checked={form.tlsInsecureSkipVerify}
         onCheckedChange={v => patch({ tlsInsecureSkipVerify: v })}
-        label="TLS sertifika doğrulamasını kapat (önerilmez)" />
+        label={uiT('ui.m.turnOffTlsCertificateVerificationNot')} />
       {form.tlsInsecureSkipVerify && (
-        <p className={WARN_ERR} role="alert">⚠ {TLS_SKIP_VERIFY_WARNING}</p>
+        <p className={WARN_ERR} role="alert">⚠ {tlsSkipVerifyWarning()}</p>
       )}
     </div>
   );
@@ -362,74 +361,67 @@ function PermissionServiceSection({ form, snap, patch, adminOnly }: {
   const role = form.defaultRole || 'viewer';
   const warnings = permissionNetWarnings(form);
   return (
-    <section className="mt-4 border-t border-(--border) pt-3" aria-label="Yetki servisi (merkezi login)">
-      <h3 className="mb-1.5 text-[length:var(--fs-sm)] font-semibold">Yetki servisi (merkezi login)</h3>
+    <section className="mt-4 border-t border-(--border) pt-3" aria-label={uiT('ui.m.permissionServiceCentralLogin')}>
+      <h3 className="mb-1.5 text-[length:var(--fs-sm)] font-semibold">{uiT('ui.m.permissionServiceCentralLogin')}</h3>
       <p className="sso-note">
-        Merkezi login, kullanıcı oturumu başına bir kez bu uca sorar ve dönen yetkileri access
-        token'a <code>{form.permissionsClaim || 'permissions'}</code> claim'i olarak koyar. Roller
-        Coremetry'de yönetilir; servis yalnız kullanıcının rolünü bildirir. Coremetry'de tanımsız
-        kullanıcıya varsayılan rol (<b>{role}</b>) bildirilir — herkes girebilir; yalnız devre dışı
-        bırakılmış hesaba yetki verilmez (204).
+        {uiT('ui.m.centralLoginCallsThisEndpointOnce')} <code>{form.permissionsClaim || 'permissions'}</code> {uiT('ui.m.claimRolesAreManagedInCoremetry')}<b>{role}</b>{uiT('ui.m.everyoneCanSignInOnlyA')}
       </p>
       <CheckboxField className={CHECK} checked={form.permissionServiceEnabled}
-        onCheckedChange={v => patch({ permissionServiceEnabled: v })} label="Yetki servisini aç" />
+        onCheckedChange={v => patch({ permissionServiceEnabled: v })} label={uiT('ui.m.enablePermissionService')} />
       <CheckboxField className={CHECK_TIGHT} checked={form.permissionServiceAllowNoKey}
-        onCheckedChange={v => patch({ permissionServiceAllowNoKey: v })} label="Anahtarsız kabul et" />
+        onCheckedChange={v => patch({ permissionServiceAllowNoKey: v })} label={uiT('ui.m.acceptWithoutAKey')} />
       <p className="sso-note mb-2.5">
-        Başlık hiç denetlenmez — uç ağdan erişen herkese açık olur; IP izin listesi kullanın.
+        {uiT('ui.m.theHeaderIsNotCheckedThe')}
       </p>
       <div className={ROW}>
         <Field className={GROW} type="password" autoComplete="new-password" value={form.permissionServiceKey}
-          label="Paylaşılan anahtar" labelAside={<StoredMark on={snap.permissionServiceKeySet} />}
+          label={uiT('ui.m.sharedKey')} labelAside={<StoredMark on={snap.permissionServiceKeySet} />}
           onChange={e => patch({ permissionServiceKey: e.target.value })}
           placeholder={adminOnly ?? (snap.permissionServiceKeySet
-            ? '(kayıtlı değeri korumak için boş bırakın)'
+            ? uiT('ui.m.leaveEmptyToKeepTheStored')
             : form.permissionServiceAllowNoKey
-              ? '(isteğe bağlı — anahtarsız kabul açık)'
-              : 'en az 16 karakter, ör. openssl rand -hex 32')}
+              ? uiT('ui.m.optionalAcceptingWithoutAKey')
+              : uiT('ui.m.atLeast16CharactersEG'))}
           hint={form.permissionServiceAllowNoKey
-            ? 'Anahtarsız kabul açıkken kullanılmaz (isteğe bağlı). Saklanır, geri gösterilmez.'
-            : 'Merkezi login bu değeri başlıkta gönderir. Saklanır, geri gösterilmez.'} />
+            ? uiT('ui.m.notUsedWhileAcceptingWithoutA')
+            : uiT('ui.m.centralLoginSendsThisValueIn')} />
         <Field className={GROW} type="number" min={60} max={3600} step={1} value={form.permissionTTLSeconds}
-          label="Önbellek süresi (ttlSeconds)"
+          label={uiT('ui.m.cacheTimeTtlseconds')}
           onChange={e => patch({ permissionTTLSeconds: e.target.value })}
-          hint="Merkezi login'in cevabı önbellekte tutma süresi; 60–3600 sn, varsayılan 300." />
+          hint={uiT('ui.m.howLongCentralLoginCachesThe')} />
       </div>
       <div className={ROW}>
-        <Field className={GROW} label="Claim adı" value={form.permissionsClaim} autoComplete="off" maxLength={64}
+        <Field className={GROW} label={uiT('ui.m.claimName')} value={form.permissionsClaim} autoComplete="off" maxLength={64}
           onChange={e => patch({ permissionsClaim: e.target.value })}
           placeholder="permissions"
-          hint="Token'da yetkilerin bulunduğu claim; varsayılan permissions." />
+          hint={uiT('ui.m.theTokenClaimThatHoldsThe')} />
       </div>
       <div className={ROW}>
-        <TextareaField className={GROW} label="IP izin listesi (CIDR)" rows={3} value={form.permissionServiceAllowedCIDRs}
+        <TextareaField className={GROW} label={uiT('ui.m.ipAllowListCidr')} rows={3} value={form.permissionServiceAllowedCIDRs}
           autoComplete="off" spellCheck={false}
           onChange={e => patch({ permissionServiceAllowedCIDRs: e.target.value })}
           placeholder={adminOnly ?? '203.0.113.0/24\n2001:db8::/32'}
-          hint={`Satır başına bir IP ya da CIDR (en çok ${PERMISSION_MAX_CIDRS}); boş = IP kısıtı yok. Listede olmayan çağırana 403.`} />
-        <TextareaField className={GROW} label="Güvenilen vekiller (ingress)" rows={3} value={form.permissionServiceTrustedProxies}
+          hint={uiT('ui.m.oneIpOrCidrPerLine', { a: PERMISSION_MAX_CIDRS })} />
+        <TextareaField className={GROW} label={uiT('ui.m.trustedProxiesIngress')} rows={3} value={form.permissionServiceTrustedProxies}
           autoComplete="off" spellCheck={false}
           onChange={e => patch({ permissionServiceTrustedProxies: e.target.value })}
           placeholder={adminOnly ?? '10.0.0.0/8'}
-          hint="X-Forwarded-For yalnız bu adreslerden gelen istekte okunur; boşsa doğrudan bağlanan adres kullanılır." />
+          hint={uiT('ui.m.xForwardedForIsReadOnly')} />
       </div>
       {warnings.map(w => (
         <p key={w} className={WARN_AMBER} role="status" data-testid="sso-perm-warn">⚠ {w}</p>
       ))}
       <CheckboxField className={CHECK_TIGHT} checked={form.roleFromClaim}
-        onCheckedChange={v => patch({ roleFromClaim: v })} label="Rolü token'daki claim'den al" />
+        onCheckedChange={v => patch({ roleFromClaim: v })} label={uiT('ui.m.takeTheRoleFromTheToken')} />
       <p className="sso-note mb-2.5">
         {form.roleFromClaim
-          ? <>Açık: claim (dizi) <code>COREMETRY_ADMIN</code> / <code>COREMETRY_EDITOR</code> / <code>COREMETRY_VIEWER</code>
-            taşıyor ve kayıtlı rolden DÜŞÜKSE kullanıcının rolü SSO girişinde ona düşürülür; claim'den rol yalnız
-            düşürür, yükseltme Kullanıcılar sayfasından. Claim yoksa rol değişmez; ilk kez giren kullanıcı yine
-            varsayılan rolle (<b>{role}</b>) açılır.</>
-          : <>Kapalı (varsayılan): SSO ile ilk kez giren kullanıcı varsayılan rolle (<b>{role}</b>) açılır; rol
-            yalnız Coremetry'nin Kullanıcılar sayfasından değişir, token'daki claim yok sayılır.</>}
+          ? <>{uiT('ui.m.onIfTheClaimArrayCarries')} <code>COREMETRY_ADMIN</code> / <code>COREMETRY_EDITOR</code> / <code>COREMETRY_VIEWER</code>
+            {uiT('ui.m.andItIsLowerThanThe')}<b>{role}</b>{uiT('ui.m.x')}</>
+          : <>{uiT('ui.m.offDefaultAUserSigningIn')}<b>{role}</b>{uiT('ui.m.theRoleChangesOnlyOnThe')}</>}
       </p>
       <KeyValue>
-        <KeyValueRow k="Uç" v={`POST ${PERMISSION_ENDPOINT}`} mono />
-        <KeyValueRow k="Başlık" v={form.permissionServiceAllowNoKey ? `${PERMISSION_HEADER} (denetlenmiyor)` : PERMISSION_HEADER} mono />
+        <KeyValueRow k={uiT('ui.m.oidcEndpoint')} v={`POST ${PERMISSION_ENDPOINT}`} mono />
+        <KeyValueRow k={uiT('ui.m.oidcHeader')} v={form.permissionServiceAllowNoKey ? uiT('ui.m.oidcNotChecked', { a: PERMISSION_HEADER }) : PERMISSION_HEADER} mono />
       </KeyValue>
     </section>
   );
@@ -442,18 +434,18 @@ function OidcTestResultView({ tr }: { tr: OidcTestResult }) {
     <div className="mt-2.5 rounded-sm border border-(--border) bg-(--bg1) px-3 py-2.5 text-[length:var(--fs-sm)]"
       role="status" aria-live="polite" data-testid="sso-result">
       <div className={cn('mb-1.5 font-semibold', tr.ok ? 'text-(--ok)' : 'text-(--err)')}>
-        {tr.ok ? '✓ Kimlik sağlayıcı bulundu' : `✗ Bağlantı başarısız: ${tr.error ?? 'bilinmeyen hata'}`}
+        {tr.ok ? uiT('ui.m.identityProviderFound') : uiT('ui.m.connectionFailed', { a: tr.error ?? uiT('ui.m.unknownError2') })}
       </div>
       {tr.ok && d && (
         <KeyValue>
           <KeyValueRow k="Issuer" v={d.issuer} mono />
-          <KeyValueRow k="Yetkilendirme" v={d.authorizationEndpoint} mono />
+          <KeyValueRow k={uiT('ui.m.oidcAuthz')} v={d.authorizationEndpoint} mono />
           <KeyValueRow k="Token" v={d.tokenEndpoint} mono />
           {d.userinfoEndpoint && <KeyValueRow k="Userinfo" v={d.userinfoEndpoint} mono />}
           <KeyValueRow k="JWKS" v={d.jwksUri} mono />
           {d.unsupportedScopes && d.unsupportedScopes.length > 0 && (
-            <KeyValueRow k="Uyarı"
-              v={<span className="text-(--err)">IdP bu kapsamları listelemiyor: {d.unsupportedScopes.join(', ')}</span>} />
+            <KeyValueRow k={uiT('ui.m.oidcWarn')}
+              v={<span className="text-(--err)">{uiT('ui.m.theIdpDoesNotListThese')} {d.unsupportedScopes.join(', ')}</span>} />
           )}
         </KeyValue>
       )}

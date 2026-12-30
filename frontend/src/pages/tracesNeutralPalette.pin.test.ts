@@ -53,7 +53,7 @@ describe('Aynı kural komşu yüzeylerde (v0.10.922)', () => {
     expect(spanDetail).toContain('<span className="badge b-err" style={{ marginLeft: 4 }}>ERROR</span>');
     expect(spanDetail).toContain('<span className="sr-only">OK</span>');
     expect(spanDetail).not.toContain("'b-err' : 'b-ok'");
-    expect(spanDetail).toContain('<span className="badge b-gray">normal</span>');
+    expect(spanDetail).toContain(`<span className="badge b-gray">{uiT('ui.m.normal')}</span>`);
   });
   it('Shapes görünümü: %0 hata nötr, agg ile aynı', () => {
     expect(shapes).toContain('<ErrRate pct={r.errorRate}>');

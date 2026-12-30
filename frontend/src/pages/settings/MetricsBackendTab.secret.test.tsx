@@ -31,6 +31,8 @@ vi.mock('@/lib/api', () => ({ api: { getVMSettings, putVMSettings, testVMSetting
 
 import { MetricsBackendTab } from './MetricsBackendTab';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 let host: HTMLDivElement | null = null; let root: Root | null = null;
 function render(): HTMLElement {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

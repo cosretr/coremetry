@@ -11,7 +11,7 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import { AllColumnsToggle } from '@/components/coremetry/TableViewBar';
 import { HelpTip } from '@/components/coremetry/HelpTip';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import type { ColumnModel } from '@/lib/columnModel';
 import { MetricArea } from '@/pages/clusters/MetricArea';
@@ -511,7 +511,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                     case 'act': return (
                       <td key={id} className="pods-act" onClick={e => e.stopPropagation()}>
                         {spanClusters.includes(r.cluster) && (
-                          <Link to={tracesFor(r.cluster)} className="accent" title={t('svcinfra.spansTitle', lang)}>Traces →</Link>
+                          <Link to={tracesFor(r.cluster)} className="accent" title={t('svcinfra.spansTitle', lang)}>{uiT('ui.m.traces')}</Link>
                         )}
                       </td>
                     );
@@ -568,8 +568,8 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
             <div className="grid-2 infra-charts">
               <div ref={cpuChartRef} style={flashStyle('cpu')}>
                 <ChartSlot lang={lang} q={aggCpu}>
-                  <MetricArea title={`CPU (cores) · ${scopeLabel}${clampSuffix(clamped)}`}
-                    subtitle={`sum(rate(container_cpu_usage_seconds_total)) · ${single ? t('svcinfra.limitSum', lang) : 'by cluster'}`}
+                  <MetricArea title={uiT('ui.m.cpuCores3', { a: scopeLabel, b: clampSuffix(clamped) })}
+                    subtitle={`sum(rate(container_cpu_usage_seconds_total)) · ${single ? t('svcinfra.limitSum', lang) : uiT('ui.m.byCluster')}`}
                     onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang}
                     series={cpuTrend} seriesName="CPU"
                     thresholds={single ? limitThreshold(kpi.cpuLimitCores, fmtCores) : undefined} />
@@ -578,7 +578,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
               <div ref={memChartRef} style={flashStyle('mem')}>
                 <ChartSlot lang={lang} q={aggMem}>
                   <MetricArea title={`${t('svcinfra.mem', lang)} · ${scopeLabel}${clampSuffix(clamped)}`}
-                    subtitle={`sum(container_memory_working_set_bytes) · ${single ? t('svcinfra.limitSum', lang) : 'by cluster'}`}
+                    subtitle={`sum(container_memory_working_set_bytes) · ${single ? t('svcinfra.limitSum', lang) : uiT('ui.m.byCluster')}`}
                     onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang}
                     series={memTrend} seriesName={t('svcinfra.mem', lang)} unit="bytes"
                     thresholds={single ? limitThreshold(kpi.memLimitBytes, fmtBytes) : undefined} />
@@ -607,20 +607,20 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                 gerisi "+N seri katlandı", Series tablosu, y tabanı 0. */}
             <div className="grid-3 infra-charts">
               <ChartSlot lang={lang} q={agg2xx}>
-                <MetricArea title={`HTTP 2xx (req/s)${clampSuffix(clamped)}`}
-                  subtitle="haproxy_backend_http_responses_total{code=2xx} · by route"
+                <MetricArea title={uiT('ui.m.http2xxReqS', { a: clampSuffix(clamped) })}
+                  subtitle={`haproxy_backend_http_responses_total{code=2xx} · ${uiT('ui.m.byRoute')}`}
                   series={hap2xx} seriesName="2xx" zeroBase
                   onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
               </ChartSlot>
               <ChartSlot lang={lang} q={agg5xx}>
-                <MetricArea title={`HTTP 5xx (req/s)${clampSuffix(clamped)}`}
-                  subtitle="haproxy_backend_http_responses_total{code=5xx} · by route"
+                <MetricArea title={uiT('ui.m.http5xxReqS', { a: clampSuffix(clamped) })}
+                  subtitle={`haproxy_backend_http_responses_total{code=5xx} · ${uiT('ui.m.byRoute')}`}
                   series={hap5xx} seriesName="5xx" zeroBase
                   onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
               </ChartSlot>
               <ChartSlot lang={lang} q={aggLat}>
                 <MetricArea title={`${t('svcinfra.hap.lat', lang)}${clampSuffix(clamped)}`}
-                  subtitle="haproxy_backend_http_average_response_latency_milliseconds · by route"
+                  subtitle={`haproxy_backend_http_average_response_latency_milliseconds · ${uiT('ui.m.byRoute')}`}
                   series={hapLat} seriesName="latency" unit="ms" zeroBase
                   onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
               </ChartSlot>
@@ -652,7 +652,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
           "Kaynak kullanımı" başlığında aynı bağlantı varken çizilmez. */}
       {!resourcesShown && (
         <div className="kc-line" data-testid="infra-runtime-link">
-          <Link to={{ search: runtimeSearch, hash: '#runtime-sec' }}>Runtime → Metrics</Link>
+          <Link to={{ search: runtimeSearch, hash: '#runtime-sec' }}>{uiT('ui.m.runtimeMetrics')}</Link>
         </div>
       )}
       <ServiceKafkaClientsPanel service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} hostOnly={mode === 'host'} />

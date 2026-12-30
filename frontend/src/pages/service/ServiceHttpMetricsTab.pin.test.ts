@@ -30,8 +30,8 @@ describe('HTTP Metrics sekmesi', () => {
 describe('HTTP Metrics Grafana paritesi', () => {
   const tab = read('ServiceHttpMetricsTab.tsx');
   it('stat / gauge / donut / tablo hücreleri; heatmap yok (v0.10.1258)', () => {
-    expect(tab).toContain('<HttpStat label="P95 Latency"');
-    expect(tab).toContain('<HttpGauge label="SLI: < 500ms"');
+    expect(tab).toContain(`<HttpStat label={uiT('ui.m.p95Latency')}`);
+    expect(tab).toContain('<HttpGauge label={`SLI: < ${fmtMs(500)}`}');
     // v0.10.2305 — başlıklar katalogda (TR değerleri aynı).
     expect(tab).toContain("donut(tf('hm.reqDist', lang, { rt: T.RT })"); // v0.10.1429 — RT: Route | Method (gRPC)
     expect(tab).toContain("donut(t('hm.statusDist', lang)");
@@ -62,9 +62,9 @@ describe('HTTP Metrics etiketleri (v0.10.1352)', () => {
   });
   it('route lejantları methodRouteLegend', () => {
     expect(tab).toContain('const MR: LegendTpl = l => methodRouteLegend(l, false, family, lang);'); // v0.10.1429 — gRPC "pkg.Service/Method"; v0.10.2305 lang
-    expect(tab).toContain("chart(tf('hm.chartBy', lang, { c: 'Request Rate', rt: T.RT }), 'rateByRoute', MR, 'req/s')");
+    expect(tab).toContain("chart(tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: T.RT }), 'rateByRoute', MR, 'req/s')");
     expect(tab).toContain("chart(tf('hm.chartBy', lang, { c: T.err5Chart, rt: T.RT }), 'err5ByRoute', SMR, 'req/s')");
-    expect(tf('hm.chartBy', 'tr', { c: 'Request Rate', rt: 'Route' })).toBe('Request Rate (Route bazında)');
+    expect(tf('hm.chartBy', 'tr', { c: 'İstek hızı', rt: 'Route' })).toBe('İstek hızı (Route bazında)');
     expect(tab).not.toContain("'{{http_request_method}} {{http_route}}'");
   });
 });

@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtSmart } from '@/lib/chartFmt';
-import { useLang, tf, t } from '@/lib/i18n';
+import { useLang, tf, t, uiT } from '@/lib/i18n';
 import { buildGroupRows, rowName } from './GroupTable';
 import type { PanelData } from './PanelStack';
+import { fmtFixed, fmtPct } from '@/lib/utils';
 
 // SummaryViz (explore-v2 Phase 4) — non-timeseries renderings of the SAME
 // per-series data the charts use (buildGroupRows, so labels/values match the
@@ -78,7 +79,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
               borderRadius: 8, padding: '12px 14px', minWidth: 0,
             }}>
               <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img"
-                aria-label={`Query ${letter} share of current value`}>
+                aria-label={uiT('ui.m.queryShareOfCurrentValue', { a: letter })}>
                 {total > 0 && slices.map(r => {
                   const frac = r.v / total;
                   const dash = frac * circ;
@@ -90,7 +91,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
                       strokeDasharray={`${dash} ${circ - dash}`}
                       strokeDashoffset={off}
                       transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-                      <title>{`${rowName(r, lang)} — ${fmtSmart(r.last, r.unit)} (${(frac * 100).toFixed(1)}%)`}</title>
+                      <title>{`${rowName(r, lang)} — ${fmtSmart(r.last, r.unit)} (${fmtPct(frac * 100, 1)})`}</title>
                     </circle>
                   );
                 })}
@@ -117,7 +118,7 @@ export function SummaryViz({ panels, mode }: { panels: PanelData[]; mode: 'stat'
                     <i style={{ width: 8, height: 8, borderRadius: 2, background: r.color, flex: 'none' }} />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.label}>{rowName(r, lang)}</span>
                     <span className="mono" style={{ marginLeft: 'auto', color: 'var(--text2)' }}>
-                      {total > 0 ? `${((r.v / total) * 100).toFixed(1)}%` : '—'}
+                      {total > 0 ? fmtPct((r.v / total) * 100, 1) : '—'}
                     </span>
                   </div>
                 ))}

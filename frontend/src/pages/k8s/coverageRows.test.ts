@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { TR } from '@/lib/i18n.tr';
 import { readFileSync } from 'node:fs';
 import {
   fieldState, fieldPct, fleetSummary, fieldSeen, COVERAGE_FIELDS, coverageHeaderTitle,
@@ -273,7 +274,7 @@ describe('pod envanteri kablolaması', () => {
   // sessiz kalması demek — kimliğin tek zayıf noktası görünmez olur.
   it('ömür uyarısı satır içinde çiziliyor', () => {
     expect(page).toContain('podStabilityWarning(r)');
-    expect(page).toContain('ömür belirsiz');
+    expect(page).toContain(`{uiT('ui.m.ageUnknown')}`);
   });
 
   it('görülme aralığı saf yardımcıdan geliyor', () => {
@@ -329,7 +330,8 @@ describe('örneklem tavanı doldu uyarısı', () => {
   it('sayfa capped bayrağını çiziyor', () => {
     const page = readFileSync(new URL('../AdminK8sCoverage.tsx', import.meta.url), 'utf8');
     expect(page).toContain('data?.capped');
-    expect(page).toContain('HİÇ girmemiş');
+    expect(page).toContain("uiT('ui.m.theSampleLimitWasReachedSome')");
+    expect(TR['ui.m.theSampleLimitWasReachedSome']).toContain('HİÇ girmemiş');
   });
 });
 
@@ -345,7 +347,8 @@ describe('pod envanteri tablosu ve hata durumu', () => {
   it('hata durumu boş durumdan AYRI', () => {
     const src = page();
     expect(src).toContain('pq.isError');
-    expect(src).toContain('ÖLÇÜM YAPILMADI');
+    expect(src).toContain("uiT('ui.m.couldNotReadThePodInventory')");
+    expect(TR['ui.m.couldNotReadThePodInventory']).toContain('ÖLÇÜM YAPILMADI');
     // Hata dalı, boş daldan ÖNCE gelmeli; sonra gelirse boş dal onu yutar.
     expect(src.indexOf('pq.isError')).toBeLessThan(src.indexOf('pods.length === 0'));
   });

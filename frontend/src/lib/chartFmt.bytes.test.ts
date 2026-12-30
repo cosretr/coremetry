@@ -67,15 +67,15 @@ describe('bayt dışı birimler: ipucu boşluklu, eksen bitişik', () => {
     expect(fmtSmart(1500, 'ms')).toBe('1.5 s');
     expect(fmtSmart(234, 'ms')).toBe('234 ms');
     expect(fmtSmart(12.5, '%')).toBe('12.5%');
-    expect(fmtSmart(1500, 'req/s')).toBe('1.5k req/s');
-    expect(fmtSmart(1500, 'rps')).toBe('1.5k rps');
-    expect(fmtSmart(1500, 'B/s')).toBe('1.5k B/s');
+    expect(fmtSmart(1500, 'req/s')).toBe('1.5K req/s');
+    expect(fmtSmart(1500, 'rps')).toBe('1.5K rps');
+    expect(fmtSmart(1500, 'B/s')).toBe('1.5K B/s');
     expect(fmtSmart(50, 'MB')).toBe('50.0 MB');
   });
   it('fmtAxisTick', () => {
     expect(fmtAxisTick(1500, 'ms')).toBe('1.5s');
     expect(fmtAxisTick(12.5, '%')).toBe('12.5%');
-    expect(fmtAxisTick(1200, 'req/s')).toBe('1.2k');
-    expect(fmtAxisTick(1200, 'B/s')).toBe('1.2k');
+    expect(fmtAxisTick(1200, 'req/s')).toBe('1.2K');
+    expect(fmtAxisTick(1200, 'B/s')).toBe('1.2K');
   });
 });

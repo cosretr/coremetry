@@ -292,6 +292,33 @@ export function tf(key: string, lang: Lang, vars: Record<string, string | number
   return t(k, lang).replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m));
 }
 
+// uiT — etkin dilde kısa çeviri ({ad} yer tutuculu); hook gerekmez. Modül
+// düzeyinde DOĞRUDAN çağrılmaz (katalog henüz yok): `get label() { … }` kullan.
+export function uiT(key: string, vars?: UiVars): string { return uiTIn(currentLang(), key, vars); }
+export type UiVars = Record<string, string | number | null | undefined>;
+export function uiTIn(lang: Lang, key: string, vars?: UiVars): string {
+  const v: Record<string, string | number> = {};
+  for (const k in vars) v[k] = vars[k] ?? '';
+  return tf(key, lang, v);
+}
+
+// stateText — sunucudan gelen durum / önem sözcüğü (open, resolved, critical…);
+// sözlükte yoksa sözcüğün kendisi. `upper`: rozetlerde büyük harf.
+export function stateText(word: string, upper = false): string { return stateTextIn(currentLang(), word, upper); }
+export function stateTextIn(lang: Lang, word: string, upper = false): string {
+  const k = `ui.st.${word.toLowerCase()}`;
+  const v = (lang === 'tr' ? catalogs.tr?.[k] : undefined) ?? word;
+  return upper ? v.toLocaleUpperCase(lang) : v;
+}
+
+// headText — tablo başlığı: sütun tanımları tek dilli sabit etiket taşır,
+// `th.<etiket>` anahtarı varsa o dildeki karşılığı çizilir, yoksa etiketin kendisi.
+export function headText(label: string, lang: Lang): string {
+  const k = `th.${label}`;
+  const v = (lang === 'tr' ? catalogs.tr : catalogs.en)?.[k];
+  return v ?? label;
+}
+
 // fmtPctLang — v0.10.2186/2189: yüzde biçimi dile göre, TR "%46", EN "46%".
 // v0.10.2484 — gövde lib/format/percent (3 anlamlı hane, TR ondalık virgül).
 export function fmtPctLang(n: number, lang: Lang): string {

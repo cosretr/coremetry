@@ -1,11 +1,13 @@
 // oidcForm.test — v0.10.1067 (OIDC Settings'ten yönetilir) saf yardımcılar.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
-  OIDC_CA_PEM_MAX, PERMISSION_MAX_CIDRS, TLS_SKIP_VERIFY_WARNING, caPemInfo, formToInput, oidcStatus, parseCidrList,
+  OIDC_CA_PEM_MAX, PERMISSION_MAX_CIDRS, tlsSkipVerifyWarning, caPemInfo, formToInput, oidcStatus, parseCidrList,
   ldapLinkInput, parsePermissionTTL, permissionNetWarnings, publicOidcSnapshot, snapshotToForm, splitList,
   trustUnverifiedEmailAllowed,
 } from './oidcForm';
 import type { OidcSettingsSnapshot } from '@/lib/types';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 const snap: OidcSettingsSnapshot = {
   enabled: true, issuerUrl: 'https://idp.example.test', clientId: 'coremetry',
@@ -171,7 +173,7 @@ describe('oidcForm — IdP TLS alanları', () => {
   });
 
   it('uyarı metni sabit; viewer görünümü TLS alanlarını boş/kapalı çizer', () => {
-    expect(TLS_SKIP_VERIFY_WARNING).toBe('Ortadaki-adam saldırısına açık; mümkünse CA sertifikası ekleyin.');
+    expect(tlsSkipVerifyWarning()).toBe('Ortadaki-adam saldırısına açık; mümkünse CA sertifikası ekleyin.');
     const p = publicOidcSnapshot({ local: { enabled: true }, oidc: { enabled: true, displayName: 'SSO' } });
     expect(p.tlsCACertPEM).toBe('');
     expect(p.tlsInsecureSkipVerify).toBe(false);

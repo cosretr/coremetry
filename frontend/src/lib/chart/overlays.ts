@@ -1,6 +1,7 @@
 import type uPlot from 'uplot';
 import { resolveVar, chartMonoFont } from './resolveVar';
 import { currentLang, t, tf, type Lang } from '@/lib/i18n';
+import { fmtFixed } from '@/lib/utils';
 
 // overlays.ts (Grafana-parite M3) — paylaşımlı ÇİZİM çekirdeği: y-threshold
 // çizgileri + x-ekseni zaman-bölgesi (problem/anomali penceresi) gölgeleme.
@@ -300,8 +301,8 @@ export function fmtRegionSpan(sec: number, lang: Lang = currentLang()): string {
   if (!(sec > 0)) return '—';
   if (sec < 90) return `${Math.round(sec)} s`;
   if (sec < 5400) return tf('ui.g.min2', lang, { a: Math.round(sec / 60) });
-  if (sec < 172800) return tf('ui.g.h2', lang, { a: (sec / 3600).toFixed(1) });
-  return tf('ui.g.d2', lang, { a: (sec / 86400).toFixed(1) });
+  if (sec < 172800) return tf('ui.g.h2', lang, { a: fmtFixed(sec / 3600, 1) });
+  return tf('ui.g.d2', lang, { a: fmtFixed(sec / 86400, 1) });
 }
 
 // regionLabelPlacement — v0.10.1077: etiket bandın İÇİNE mi, SOLUNA mı?

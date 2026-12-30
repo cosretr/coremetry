@@ -119,10 +119,10 @@ describe('/ai görünüm yardımcıları', () => {
   });
 
   it('TR: metin eskisiyle aynı', () => {
-    expect(budgetVerdict(budget, 5, 'tr').text).toBe('token %50 · maliyet %50 · p95 500/1000 ms');
+    expect(budgetVerdict(budget, 5, 'tr').text).toBe('token %50 · maliyet %50 · p95 500/1.000 ms');
     expect(failedSummary(3, 10, 7, true, 'tr')).toBe('Son 7 günde 10 turun 3 tanesi (%30) işaretlendi — en yeni 300 tanesi listelenir.');
     expect(routingSummary({ turns: 1240, suspicious: 37, truncated: false }, 'tr')).toBe('1.240 turdan 37 tanesi şüpheli (%3)');
-    expect(exchangeLoopTiming({ tier: 'loop', calls: [loopCall] }, 'tr')).toBe('ilk token 2.1 sn · model 9.4 sn · araç 1.8 sn · 4 araç çağrısı (bir turda en çok 2)');
+    expect(exchangeLoopTiming({ tier: 'loop', calls: [loopCall] }, 'tr')).toBe('ilk token 2,1 sn · model 9,4 sn · araç 1,8 sn · 4 araç çağrısı (bir turda en çok 2)');
     expect(runTitle(replayRun, 'tr')).toBe('koşu 1 · erişim: suçluya vardı (hakem) · sonuç: c');
     expect(pathCell([replayRun], 'tr')).toBe('4 okuma · 2 dalga · 1 boşa · adım tavanı');
     expect(compareNote(compare, 'tr')).toBe('sunucu notu');

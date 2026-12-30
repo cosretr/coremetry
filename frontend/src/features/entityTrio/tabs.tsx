@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { SearchField } from '@/components/ui';
-import { useLang, type Lang } from '@/lib/i18n';
+import { useLang, type Lang, stateText } from '@/lib/i18n';
 import { Time } from '@/lib/format/TimeLabel';
 import { absTime, clock, tsCompact } from '@/lib/format/time';
 import { count } from '@/lib/format/number';
@@ -42,7 +42,7 @@ export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
         // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
         renderCell={(r, c) => c.id === 'name' ? <RowLink to={`/problems?problem=${encodeURIComponent(r.id)}`} className="trio-el">{r.ruleName}</RowLink>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-          : c.id === 'sev' ? <span className={r.severity === 'critical' ? 'badge b-err' : 'badge b-warn'}>{r.severity}</span>
+          : c.id === 'sev' ? <span className={r.severity === 'critical' ? 'badge b-err' : 'badge b-warn'}>{stateText(r.severity)}</span>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
           : c.id === 'svc' ? r.service : <Time ns={r.startedAt} />} />
     </>

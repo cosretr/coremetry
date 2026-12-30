@@ -33,10 +33,11 @@ import { useEndpointDetail } from '@/lib/queries/endpoints';
 import { traceHref } from '@/lib/traceHref';
 import type { SearchSel } from '@/lib/searchUrl';
 import type { SearchResult, TimeRange } from '@/lib/types';
-import { fmtNum, tsLong, fmtMs, fmtPct } from '@/lib/utils';
+import { fmtNum, tsLong, fmtMs, fmtPct, fmtFixed } from '@/lib/utils';
 import { resultOpenTarget, resultSubject } from './resultSubject';
 import { endpointPathOf, rowForSel, rowTypeKey } from './searchText';
 import { ResultSeverity } from './ResultRow';
+import { uiT } from '@/lib/i18n';
 
 const DETAIL_STALE_MS = 30_000;
 
@@ -81,7 +82,7 @@ export function SearchDetailDrawer({ sel, row, range, env, q, win, t, onClose }:
               <AIExplainButton subject={subject}
                 label={<><IconSparkles /> <span>{t('search.askCosre')}</span></>} />
             )}
-            {pageUrl && <CopyButton value={pageUrl} title="Copy link to this result" />}
+            {pageUrl && <CopyButton value={pageUrl} title={uiT('ui.m.copyLinkToThisResult')} />}
           </>}
           confirm={target && (
             <Button variant="primary" size="sm" onClick={() => navigate(target.href)}>{t(target.labelKey)}</Button>
@@ -125,11 +126,11 @@ function TraceBody({ id }: { id: string }) {
       errSpans: spans.filter(s => s.statusCode === 'error').length,
     };
   }, [q.data]);
-  if (q.isPending) return <Spinner label="Loading trace…" />;
+  if (q.isPending) return <Spinner label={uiT('ui.m.loadingTrace')} />;
   if (!sum || !q.data) return <SectionUnavailable what="Trace" />;
   return (
     <>
-      <DrawerSection title="Summary">
+      <DrawerSection title={uiT('ui.m.summary')}>
         <KeyValue items={[
           { k: 'Duration', v: fmtMs(sum.totalMs) },
           { k: 'Spans', v: `${fmtNum(sum.spanCount)} · ${sum.services} services` },
@@ -149,10 +150,10 @@ function LogBody({ r, range }: { r: Extract<SearchResult, { type: 'log' }>; rang
   if (!p) return <SectionUnavailable what="Log line" />;
   return (
     <>
-      <DrawerSection title="Message">
+      <DrawerSection title={uiT('ui.m.message')}>
         <pre className="srch-log-body">{p.body}</pre>
       </DrawerSection>
-      <DrawerSection title="Attributes">
+      <DrawerSection title={uiT('ui.m.attributes')}>
         <KeyValue items={[
           { k: 'Time', v: p.timestamp ? tsLong(p.timestamp) : '' },
           { k: 'Severity', v: p.severityText || (p.severity ? String(p.severity) : '') },
@@ -170,7 +171,7 @@ function LogBody({ r, range }: { r: Extract<SearchResult, { type: 'log' }>; rang
 function ProblemBody({ id }: { id: string }) {
   const pr = useProblemByID(id);
   const aff = useProblemAffected(id);
-  if (pr.isPending) return <Spinner label="Loading problem…" />;
+  if (pr.isPending) return <Spinner label={uiT('ui.m.loadingProblem')} />;
   const p = pr.data;
   return (
     <>
@@ -187,7 +188,7 @@ function ProblemBody({ id }: { id: string }) {
           ]} />
         ) : <SectionUnavailable what="Problem" />}
       </DrawerSection>
-      <DrawerSection title="Affected">
+      <DrawerSection title={uiT('ui.m.affected')}>
         {aff.isPending ? <Spinner />
           : aff.data && aff.data.entities.length > 0 ? (
             <ul className="srch-affected">
@@ -210,11 +211,11 @@ function ExceptionBody({ fp }: { fp: string }) {
     placeholderData: undefined,
     retry: 0,
   });
-  if (q.isPending) return <Spinner label="Loading exception group…" />;
+  if (q.isPending) return <Spinner label={uiT('ui.m.loadingExceptionGroup')} />;
   const g = q.data;
   if (!g) return <SectionUnavailable what="Exception group" />;
   return (
-    <DrawerSection title="Exception group">
+    <DrawerSection title={uiT('ui.m.exceptionGroup')}>
       <KeyValue items={[
         { k: 'Type', v: g.type, mono: true },
         { k: 'Message', v: g.message },
@@ -236,7 +237,7 @@ function ServiceBody({ svc, win, env }: { svc: string; win: { from: number; to: 
     placeholderData: undefined,
     retry: 0,
   });
-  if (q.isPending) return <Spinner label="Loading service…" />;
+  if (q.isPending) return <Spinner label={uiT('ui.m.loadingService')} />;
   const s = q.data?.service;
   if (!s) return <SectionUnavailable what="Service RED" />;
   const sec = Math.max(1, (win.to - win.from) / 1e9);
@@ -244,10 +245,10 @@ function ServiceBody({ svc, win, env }: { svc: string; win: { from: number; to: 
   return (
     <DrawerSection title="RED">
       <div className="grid-4 srch-tiles">
-        <StatTile label="Rate">{`${(s.spanCount / sec).toFixed(s.spanCount / sec < 10 ? 2 : 0)}/s`}</StatTile>
-        <StatTile label="Errors" tone={errPct >= 5 ? 'err' : errPct >= 1 ? 'warn' : undefined}>{fmtPct(errPct, 2)}</StatTile>
+        <StatTile label={uiT('ui.m.rate2')}>{`${fmtFixed(s.spanCount / sec, s.spanCount / sec < 10 ? 2 : 0)}/s`}</StatTile>
+        <StatTile label={uiT('ui.m.errors')} tone={errPct >= 5 ? 'err' : errPct >= 1 ? 'warn' : undefined}>{fmtPct(errPct, 2)}</StatTile>
         <StatTile label="P99">{fmtMs(s.p99DurationMs)}</StatTile>
-        <StatTile label="Open problems" tone={(s.openProblems ?? 0) > 0 ? 'warn' : undefined}>{String(s.openProblems ?? 0)}</StatTile>
+        <StatTile label={uiT('ui.m.openProblems')} tone={(s.openProblems ?? 0) > 0 ? 'warn' : undefined}>{String(s.openProblems ?? 0)}</StatTile>
       </div>
     </DrawerSection>
   );
@@ -258,12 +259,12 @@ function EndpointBody({ svc, name, win, env }: { svc: string; name: string; win:
     ? { service: svc, path: endpointPathOf(name), from: win.from, to: win.to, ...(env ? { env } : {}) }
     : null);
   if (!svc) return <SectionUnavailable what="Endpoint detail" />;
-  if (q.isPending) return <Spinner label="Loading endpoint…" />;
+  if (q.isPending) return <Spinner label={uiT('ui.m.loadingEndpoint')} />;
   const d = q.data;
   const sb = d?.statusBreakdown;
   return (
     <>
-      <DrawerSection title="Status">
+      <DrawerSection title={uiT('ui.m.status3')}>
         {sb ? (
           <KeyValue items={[
             { k: '2xx', v: fmtNum(sb.http2xx) },
@@ -273,7 +274,7 @@ function EndpointBody({ svc, name, win, env }: { svc: string; name: string; win:
           ]} />
         ) : <SectionUnavailable what="Status breakdown" />}
       </DrawerSection>
-      <DrawerSection title="Exemplars">
+      <DrawerSection title={uiT('ui.m.exemplars')}>
         {d?.exemplars && (d.exemplars.slowTraceId || d.exemplars.errorTraceId) ? (
           <KeyValue items={[
             { k: 'Slowest', mono: true, v: d.exemplars.slowTraceId

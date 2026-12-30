@@ -5,6 +5,7 @@
 // öneriler · duration: süre seçenekleri (eski çipler artık klavyeyle de
 // seçilir). Esc listeye döner (Q3) — başlık bunu söyler.
 import { DEFAULT_DURATIONS, type Action, type ParamValues, type SuggestItem } from '@/lib/actions';
+import { uiT } from '@/lib/i18n';
 
 export type PromptPick =
   | { type: 'text' }
@@ -49,7 +50,7 @@ export function promptModel(s: PromptState): PromptModel {
     return {
       heading, inputValue: s.suggestQuery, placeholder: `${cur.label}…`, loading: false,
       empty: 'No matching duration.',
-      rows: opts.map(o => ({ id: `dur:${o.label}`, label: o.label, hint: isLast ? '↵ run' : '↵ next', pick: { type: 'duration', seconds: o.seconds } })),
+      rows: opts.map(o => ({ id: `dur:${o.label}`, label: o.label, hint: isLast ? uiT('ui.m.run') : uiT('ui.m.next2'), pick: { type: 'duration', seconds: o.seconds } })),
     };
   }
   if (cur.kind === 'id-suggest') {
@@ -67,6 +68,6 @@ export function promptModel(s: PromptState): PromptModel {
   const blocked = cur.required && !text.trim();
   return {
     heading, inputValue: text, placeholder: cur.placeholder || cur.label, loading: false, empty: '',
-    rows: [{ id: 'text:submit', label: isLast ? `Run: ${s.action.label}` : 'Next', hint: blocked ? `${cur.label} required` : '↵', pick: { type: 'text' } }],
+    rows: [{ id: 'text:submit', label: isLast ? uiT('ui.m.run2', { a: s.action.label }) : uiT('ui.m.next3'), hint: blocked ? uiT('ui.m.required', { a: cur.label }) : '↵', pick: { type: 'text' } }],
   };
 }

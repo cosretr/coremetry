@@ -13,7 +13,7 @@ import { Field } from '@/components/coremetry/Field';
 import { api, type AuthConfigResponse } from '@/lib/api';
 import { useBranding } from '@/lib/branding';
 import { oidcStartHref } from '@/lib/postLoginRedirect';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
 import { LOGIN_WIDE_QUERY, panelEnabled, shouldFetchSummary, summaryUsable } from '@/lib/loginSummary';
 import { useLoginSummary } from '@/lib/queries/loginSummary';
 import { backdropMode, type GraphSource } from '@/lib/loginTopology/frame';
@@ -352,13 +352,13 @@ export default function LoginPage() {
             <div className="mt-[18px] text-center font-mono text-[length:var(--fs-3xs)] tracking-[0.3px] text-(--text3)">
               {brand.appName} {version}
               <span className="ml-1.5">
-                · an{' '}
+                {uiT('ui.m.an')}{' '}
                 <a href="https://opentelemetry.io/ecosystem/adopters/"
                    target="_blank" rel="noopener"
                    className="text-(--accent2) no-underline">
                   OpenTelemetry
                 </a>
-                -native platform
+                {uiT('ui.m.nativePlatform')}
               </span>
             </div>
           )}

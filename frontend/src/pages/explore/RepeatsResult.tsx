@@ -5,11 +5,11 @@ import { readState } from '@/lib/readState';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { fmtNum, tsLong, rowClickHandlers } from '@/lib/utils';
+import { fmtNum, tsLong, rowClickHandlers, fmtFixed, fmtMs } from '@/lib/utils';
 import type { RepeatedSpanRow } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
 import { repeatCols } from './presets';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 
 // RepeatsResult — the Explore "Repeats" result-mode table (N+1 /
 // fan-out finder; the block that renders BELOW the query console).
@@ -84,7 +84,7 @@ export function RepeatsResult({
               "200 trace" tam sayım gibi okunmasın. */}
           {repeats.length >= 200
             ? tf('ui.g.firstTracesLimitReachedThere', lang, { a: repeats.length, b: repeatMin })
-            : `${repeats.length} trace${repeats.length === 1 ? '' : 's'} with ≥ ${repeatMin} repeats of the same span shape — heaviest at the top.`}
+            : uiT('ui.m.traceWithRepeatsOfTheSame', { a: repeats.length, b: repeats.length === 1 ? '' : 's', c: repeatMin })}
         </div>
       )}
       <div className="table-wrap">
@@ -121,7 +121,7 @@ export function RepeatsResult({
                     style={{ fontWeight: 700 }}>
                     {fmtNum(r.count)}
                   </td>
-                  <td className="num">{r.totalDurationMs.toFixed(1)}ms</td>
+                  <td className="num">{fmtMs(r.totalDurationMs)}</td>
                   <td className="mono cell-faint" title={tsLong(r.startedAt)}>
                     {tsLong(r.startedAt)}
                   </td>

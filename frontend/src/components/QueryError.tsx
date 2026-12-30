@@ -1,5 +1,6 @@
 import { Empty } from './Spinner';
 import { Button } from './ui/Button';
+import { uiT } from '@/lib/i18n';
 
 // QueryError — v0.9.858 (UX denetimi K6). The one error state for a failed
 // read, so "the query failed" can never again be rendered as "there is no
@@ -37,10 +38,10 @@ export function QueryError({ title, message, onRetry, children }: {
   children?: React.ReactNode;
 }) {
   return (
-    <Empty icon="⚠" title={title ?? 'Query failed'}
-      action={onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}>↻ Retry</Button> : undefined}>
+    <Empty icon="⚠" title={title ?? uiT('ui.m.queryFailed')}
+      action={onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}>{uiT('ui.m.retry')}</Button> : undefined}>
       <span>
-        {children ?? 'The query errored or timed out. Try a narrower time range, then retry.'}
+        {children ?? uiT('ui.m.theQueryErroredOrTimedOut')}
       </span>
       {message && (
         <span className="mono" style={{
@@ -59,8 +60,8 @@ export function QueryError({ title, message, onRetry, children }: {
 export function QueryErrorInline({ text, onRetry }: { text?: string; onRetry?: () => void }) {
   return (
     <div style={{ color: 'var(--warn)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-      <span>⚠ {text ?? 'Query failed — this is an error, not an empty result.'}</span>
-      {onRetry && <Button variant="ghost" size="sm" onClick={onRetry}>↻ Retry</Button>}
+      <span>⚠ {text ?? uiT('ui.m.queryFailedThisIsAnError')}</span>
+      {onRetry && <Button variant="ghost" size="sm" onClick={onRetry}>{uiT('ui.m.retry')}</Button>}
     </div>
   );
 }

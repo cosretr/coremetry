@@ -4,6 +4,7 @@ import { Button } from '@/components/shadcn/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/shadcn/collapsible';
 import { copyToClipboard } from '@/lib/clipboard';
+import { uiT } from '@/lib/i18n';
 
 // SsoPresets — sağlayıcı başına örnek ayar (OIDC + trusted-header proxy
 // kipi). v0.10.1067'e dek SSO sekmesinin TEK içeriğiydi (yapılandırma
@@ -22,7 +23,7 @@ export function SsoPresets() {
     <Collapsible open={open} onOpenChange={setOpen} className="mt-6 rounded-lg border border-(--border)">
       <CollapsibleTrigger className="group/dsc flex w-full cursor-pointer items-center gap-3 border-b border-transparent bg-transparent p-3.5 text-left text-[length:var(--fs-sm)] font-semibold text-(--text2) transition-colors hover:text-(--text) data-[state=open]:border-(--divider)">
         <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 transition-transform group-data-[state=open]/dsc:rotate-90" />
-        Örnek IdP ayarları
+        {uiT('ui.m.exampleIdpSettings')}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <SsoPresetsBody />
@@ -170,12 +171,10 @@ function SsoPresetsBody() {
   return (
     <div className="px-4 py-3">
       <p className="sso-note">
-        Sağlayıcıya göre örnek değerler. OIDC alanlarını yukarıdaki forma girmeniz yeterli;
-        YAML yalnız <code>config.yaml</code> / Helm ile kurmak isteyenler ve Settings'ten
-        yönetilmeyen trusted-header kipi için.
+        {uiT('ui.m.exampleValuesPerProviderFillingIn')} <code>config.yaml</code> {uiT('ui.m.helmInstallsAndForTrustedHeader')}
       </p>
       <Tabs value={activeKey} onValueChange={setActiveKey}>
-        <TabsList variant="line" aria-label="SSO sağlayıcı ön ayarları" className="mb-2.5 max-w-full justify-start overflow-x-auto">
+        <TabsList variant="line" aria-label={uiT('ui.m.ssoProviderPresets')} className="mb-2.5 max-w-full justify-start overflow-x-auto">
           {presets.map(p => <TabsTrigger key={p.key} value={p.key} className="flex-none">{p.label}</TabsTrigger>)}
         </TabsList>
         {presets.map(p => (
@@ -197,9 +196,9 @@ function SsoPresetsBody() {
         ))}
       </Tabs>
       <div className="mt-3.5 rounded-md border border-(--border) bg-(--bg2) px-3 py-2.5 text-[length:var(--fs-sm)] leading-relaxed text-(--text2)">
-        <b>Notlar:</b>
+        <b>{uiT('ui.m.notes')}</b>
         <ul className="mt-1.5 mb-0 pl-[18px]">
-          <li>Settings'te kaydedilen OIDC ayarı <code>config.yaml</code>'daki <code>auth.oidc</code>'nin önüne geçer; config.yaml'daki değişiklik yalnız Settings'te kayıt yokken ve restart'la uygulanır.</li>
+          <li>{uiT('ui.m.theOidcSettingSavedInSettings')} <code>config.yaml</code>{uiT('ui.m.s')} <code>auth.oidc</code>{uiT('ui.m.aChangeInConfigYamlApplies')}</li>
           <li>Local username/password login stays available alongside OIDC so admins always have a fallback.</li>
           <li>Trusted-header mode <b>requires</b> <code>trusted_proxies</code> — empty list = boot refused. Source-IP gate prevents header spoofing from any caller outside the proxy mesh.</li>
           <li>First-sight OIDC / trusted-header users land with <code>default_role</code> (viewer). Admins promote via <code>/users</code>.</li>

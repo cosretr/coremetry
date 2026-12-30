@@ -17,14 +17,14 @@ import {
 import { api } from '@/lib/api';
 import { useQueries } from '@tanstack/react-query';
 import { useClusters } from '@/lib/queries';
-import { fmtNum, fmtPct, fmtMs } from '@/lib/utils';
+import { fmtNum, fmtPct, fmtMs, fmtFixed } from '@/lib/utils';
 import { encodeFilters, windowRangeParam } from '@/lib/urlState';
 import type { DBQueryStat, FilterExpr, TimeRange } from '@/lib/types';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { stmtDetailHref } from '@/pages/slowqueries/stmtParam';
 import { databasesFilterHref } from '@/pages/databases/databaseParam';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, useLang, tf, type Lang } from '@/lib/i18n';
+import { t, useLang, tf, type Lang, uiT } from '@/lib/i18n';
 
 // Database query analyzer — Datadog DBM-style "where is my
 // query time going" view for a single service in a time
@@ -201,18 +201,18 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
       // callers, 5m trend, vs-prior compare, exemplar traces.
       detail: detailHref ? (
         <Link to={detailHref} className="dbq-act"
-              title="Open this statement class in the fleet statement-detail drawer — per-service callers, 5m trend, vs-prior compare, exemplar traces.">
-          Detail →
+              title={uiT('ui.m.openThisStatementClassInThe')}>
+          {uiT('ui.m.detail')}
         </Link>
       ) : (
-        <span className="cell-faint" title="No statement identity on this row — the response predates the statement-hash column.">—</span>
+        <span className="cell-faint" title={uiT('ui.m.noStatementIdentityOnThisRow')}>—</span>
       ),
       // Traces drill — /traces filtered by service + db.statement LIKE the
       // normalised form ("?" → "%": every literal variant of the query class).
       traces: (
         <Link to={tracesURL(service, r, { fromNs: from, toNs: to, cluster: cluster || undefined, env: env || undefined })} className="dbq-act"
-              title={`Open /traces filtered to ${service} + this query class`}>
-          Traces →
+              title={uiT('ui.m.openTracesFilteredToThisQuery', { a: service })}>
+          {uiT('ui.m.traces')}
         </Link>
       ),
     };
@@ -237,7 +237,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
         <td key={id} onClick={e => e.stopPropagation()}>
           {r.dbSystem ? (
             <Link to={databasesFilterHref(r, { range: dbRange })} className="dbq-chip"
-                  title={`Open the database catalogue filtered to ${r.dbSystem}${r.dbName && r.dbName !== 'default' && r.dbNameCount <= 1 ? ` · ${r.dbName}` : ''}`}>
+                  title={uiT('ui.m.openTheDatabaseCatalogueFilteredTo', { a: r.dbSystem, b: r.dbName && r.dbName !== 'default' && r.dbNameCount <= 1 ? ` · ${r.dbName}` : '' })}>
               {r.dbSystem}
             </Link>
           ) : <span className="dbq-chip">—</span>}
@@ -249,7 +249,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
         return (
           <td key={id} className="num">
             {fmtMs(r.totalMs)}
-            {pct != null && <span className="dbq-share" title={t('ui.t.shareTotalTimeListed', lang)}>%{pct.toFixed(pct >= 10 ? 0 : 1)}</span>}
+            {pct != null && <span className="dbq-share" title={t('ui.t.shareTotalTimeListed', lang)}>{fmtPct(pct, pct >= 10 ? 0 : 1)}</span>}
           </td>
         );
       }
@@ -308,17 +308,17 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
                           v0.10.2142 — zemin bg2 (--bg0 yalnız sayfa zemini,
                           bgZeroIsPageOnly); üst çizgi yok. */}
                       <td colSpan={dt.visibleColumns.length} className="dbq-detail">
-                        <div className="dbq-detail__label">Sample statement (with real literals)</div>
+                        <div className="dbq-detail__label">{uiT('ui.m.sampleStatementWithRealLiterals')}</div>
                         {/* v0.10.1859 — renkli SQL + kopyala (coremetry/SqlCode) */}
                         <SqlCode sql={r.sampleStatement} dense />
                         <div className="dbq-detail__stats">
-                          <Stat label="executions" value={fmtNum(r.count)} />
-                          <Stat label="total"     value={fmtMs(r.totalMs)} />
-                          <Stat label="avg"       value={fmtMs(r.avgMs)} />
+                          <Stat label={uiT('ui.m.executions')} value={fmtNum(r.count)} />
+                          <Stat label={uiT('ui.m.total')}     value={fmtMs(r.totalMs)} />
+                          <Stat label={uiT('ui.m.avg')}       value={fmtMs(r.avgMs)} />
                           <Stat label="p95"       value={fmtMs(r.p95Ms)} />
                           <Stat label="p99"       value={fmtMs(r.p99Ms)} />
-                          <Stat label="max"       value={fmtMs(r.maxMs)} />
-                          <Stat label="errors"    value={`${r.errorCount} (${fmtPct(errPctOf(r), 2)})`} />
+                          <Stat label={uiT('ui.m.max')}       value={fmtMs(r.maxMs)} />
+                          <Stat label={uiT('ui.m.errors2')}    value={`${r.errorCount} (${fmtPct(errPctOf(r), 2)})`} />
                           <span className="dbq-detail__links">{links(r).detail}{links(r).traces}</span>
                         </div>
                       </td>

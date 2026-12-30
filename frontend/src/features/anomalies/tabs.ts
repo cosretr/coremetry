@@ -8,7 +8,7 @@
  * ayrıştırıcı onu inbox'a çevirir ki kayıtlı görünüm / paylaşılan link
  * bir sekmeye düşmeye devam etsin.
  */
-import { t, type Lang } from '@/lib/i18n';
+import { t, type Lang, uiT } from '@/lib/i18n';
 
 export interface ExceptionTab {
   key: string;
@@ -17,12 +17,12 @@ export interface ExceptionTab {
 }
 
 export const EXCEPTION_TABS: ExceptionTab[] = [
-  { key: 'inbox',        label: 'Inbox',        hint: 'Ignored hariç her durum: new + acknowledged + regressed + resolved' },
-  { key: 'new',          label: 'Open',         hint: 'Untouched since first occurrence' }, // v0.8.382: NEW is the first-seen badge
-  { key: 'acknowledged', label: 'Acknowledged', hint: 'Someone is on it' },
-  { key: 'regressed',    label: 'Regressed',    hint: 'Resolved but happening again' },
-  { key: 'resolved',     label: 'Resolved',     hint: 'Closed out' },
-  { key: 'ignored',      label: 'Ignored',      hint: 'Permanently silenced' },
+  { key: 'inbox',        get label() { return uiT('ui.m.inbox'); },        hint: 'Ignored hariç her durum: new + acknowledged + regressed + resolved' },
+  { key: 'new',          get label() { return uiT('ui.m.open3'); },         get hint() { return uiT('ui.m.untouchedSinceFirstOccurrence'); } }, // v0.8.382: NEW is the first-seen badge
+  { key: 'acknowledged', get label() { return uiT('ui.m.acknowledged'); }, get hint() { return uiT('ui.m.someoneIsOnIt'); } },
+  { key: 'regressed',    get label() { return uiT('ui.m.regressed'); },    get hint() { return uiT('ui.m.resolvedButHappeningAgain'); } },
+  { key: 'resolved',     get label() { return uiT('ui.m.resolved'); },     get hint() { return uiT('ui.m.closedOut'); } },
+  { key: 'ignored',      get label() { return uiT('ui.m.ignored'); },      get hint() { return uiT('ui.m.permanentlySilenced'); } },
 ];
 
 export const EXCEPTION_TAB_DEFAULT = 'inbox';

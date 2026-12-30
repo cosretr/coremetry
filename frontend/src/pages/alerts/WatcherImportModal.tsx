@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import { Modal, Field, TextareaField, Button } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
 import type { WatcherImportReport, WatcherSupport } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 // WatcherImportModal — ES Watcher Faz-1 import flow. The operator
 // pastes the exact PUT _watcher/watch body, Validate runs the
@@ -94,7 +95,7 @@ export function WatcherImportModal({ onClose, onImported }: {
     catch (e) {
       try { JSON.parse(tripleQuotesToJson(raw)); return true; }
       catch {
-        setError('Watch is not valid JSON: ' + (e instanceof Error ? e.message : String(e)));
+        setError(uiT('ui.m.watchIsNotValidJson') + ' ' + (e instanceof Error ? e.message : String(e)));
         return false;
       }
     }
@@ -123,29 +124,29 @@ export function WatcherImportModal({ onClose, onImported }: {
   const empty = raw.trim() === '';
 
   return (
-    <Modal open onClose={onClose} title="Import ES watcher" size="lg"
+    <Modal open onClose={onClose} title={uiT('ui.m.importEsWatcher2')} size="lg"
       initialFocus="input"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>{imported ? 'Close' : 'Cancel'}</Button>
+          <Button variant="secondary" onClick={onClose}>{imported ? uiT('ui.m.close') : uiT('ui.m.cancel')}</Button>
           <Button variant="secondary" onClick={() => run(true)}
             loading={busy === 'validate'} disabled={empty || busy !== null || imported}
-            title="Dry-run: parse the watch and show the field-by-field mapping report without saving anything">
-            Validate
+            title={uiT('ui.m.dryRunParseTheWatchAnd')}>
+            {uiT('ui.m.validate')}
           </Button>
           <Button variant="primary" onClick={() => run(false)}
             loading={busy === 'import'} disabled={empty || busy !== null || imported}
-            title="Create the alert rule from this watch (the raw definition is stored verbatim)">
-            Import
+            title={uiT('ui.m.createTheAlertRuleFromThis')}>
+            {uiT('ui.m.import')}
           </Button>
         </>
       }>
-      <Field label="Rule name" value={name} disabled={imported}
+      <Field label={uiT('ui.m.ruleName')} value={name} disabled={imported}
         onChange={e => { setName(e.target.value); setReport(null); }}
-        placeholder="e.g. prod error spike"
-        hint="Leave empty to use the watch's metadata.name. An existing rule with the same name blocks the import." />
+        placeholder={uiT('ui.m.eGProdErrorSpike')}
+        hint={uiT('ui.m.leaveEmptyToUseTheWatchs')} />
       <div style={{ marginTop: 10 }}>
-        <TextareaField label="Watch JSON (PUT _watcher/watch body)" rows={12}
+        <TextareaField label={uiT('ui.m.watchJsonPutWatcherWatchBody')} rows={12}
           value={raw} disabled={imported}
           onChange={e => { setRaw(e.target.value); setReport(null); }}
           spellCheck={false}
@@ -168,9 +169,9 @@ export function WatcherImportModal({ onClose, onImported }: {
               border: '1px solid var(--ok)', background: 'var(--bg2)',
               fontSize: 12,
             }}>
-              <b>Imported ✓</b> — alert rule created{report.enabled
-                ? '; it evaluates on the next tick.'
-                : ' (disabled — see below).'}
+              <b>{uiT('ui.m.imported')}</b> {uiT('ui.m.alertRuleCreated')}{report.enabled
+                ? uiT('ui.m.itEvaluatesOnTheNextTick')
+                : ' ' + uiT('ui.m.disabledSeeBelow')}
             </div>
           )}
           {!report.enabled && (
@@ -179,9 +180,8 @@ export function WatcherImportModal({ onClose, onImported }: {
               border: '1px solid var(--err)', background: 'var(--bg2)',
               fontSize: 12,
             }}>
-              <b>{imported ? 'Rule imported DISABLED' : 'Rule will import DISABLED'}</b>
-              {report.disabledReason && <> — {report.disabledReason}</>}.
-              The definition is kept; nothing fires until you fix and re-enable it.
+              <b>{imported ? uiT('ui.m.ruleImportedDisabled') : uiT('ui.m.ruleWillImportDisabled')}</b>
+              {report.disabledReason && <> — {report.disabledReason}</>}{uiT('ui.m.theDefinitionIsKeptNothingFires')}
             </div>
           )}
           <div style={{
@@ -189,13 +189,13 @@ export function WatcherImportModal({ onClose, onImported }: {
             borderRadius: 6, background: 'var(--bg2)',
             border: '1px solid var(--border)',
           }}>
-            Rule preview: <b>{report.rule.name}</b>
+            {uiT('ui.m.rulePreview')} <b>{report.rule.name}</b>
             <span className="mono" style={{ marginLeft: 8 }}>
               hits.total {report.rule.comparator} {report.rule.threshold}
             </span>
             <span style={{ color: 'var(--text2)', marginLeft: 8 }}>
-              window {Math.round(report.rule.windowSec / 60)}m
-              {report.rule.cooldownSec > 0 && <> · cooldown {report.rule.cooldownSec}s</>}
+              {uiT('ui.m.window')} {Math.round(report.rule.windowSec / 60)}m
+              {report.rule.cooldownSec > 0 && <> {uiT('ui.m.cooldown2')} {report.rule.cooldownSec}s</>}
             </span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

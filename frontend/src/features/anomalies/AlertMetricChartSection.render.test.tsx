@@ -133,7 +133,7 @@ describe('AlertMetricChartSection', () => {
     // x ekseni: sunucunun hizalı başı → son nokta.
     expect(p.dataset.xrange).toBe(`${(T0 - 60 * MIN) / 1e9}-${(T0 - 35 * MIN) / 1e9}`);
     const thr = JSON.parse(p.dataset.thresholds!) as { value: number; label: string; color: string }[];
-    expect(thr).toEqual([{ value: 3000, label: '> 3000 ms', color: 'var(--warn)', side: 'above' }]);
+    expect(thr).toEqual([{ value: 3000, label: '> 3,000 ms', color: 'var(--warn)', side: 'above' }]);
     const regions = JSON.parse(p.dataset.regions!) as { fromSec: number; label: string; endSec?: number }[];
     expect(regions).toHaveLength(1);
     expect(regions[0].fromSec).toBe(T0 / 1e9);

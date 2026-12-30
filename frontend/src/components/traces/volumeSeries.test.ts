@@ -92,25 +92,25 @@ describe('buildVolumeSeries — veri dönüşümü', () => {
 // ve <10ms ondalık dalı burada sabit.
 describe('fmtVolumeDuration — her birim dalı', () => {
   it.each([
-    [0, '0.0ms'],
-    [0.9, '0.9ms'],
-    [9.94, '9.9ms'],
-    [10, '10ms'],
-    [125.4, '125ms'],
-    [999, '999ms'],
-    [1000, '1.0s'],
-    [3100, '3.1s'],
-    [9999, '10.0s'],
-    [10000, '10s'],
-    [65000, '65s'],
+    [0, '0 ms'],
+    [0.9, '900 µs'],
+    [9.94, '9.94 ms'],
+    [10, '10 ms'],
+    [125.4, '125 ms'],
+    [999, '999 ms'],
+    [1000, '1 s'],
+    [3100, '3.1 s'],
+    [9999, '10 s'],
+    [10000, '10 s'],
+    [65000, '1.08 min'],
   ])('%dms → %s', (v, want) => {
     expect(fmtVolumeDuration(v)).toBe(want);
   });
 
   it('ms dalı hiç "s" ile, s dalı hiç "ms" ile bitmez (birim karışımı)', () => {
-    for (const v of [0, 1, 42, 999.4]) expect(fmtVolumeDuration(v).endsWith('ms')).toBe(true);
-    for (const v of [1000, 5000, 120000]) expect(fmtVolumeDuration(v).endsWith('s')).toBe(true);
-    for (const v of [1000, 5000, 120000]) expect(fmtVolumeDuration(v).endsWith('ms')).toBe(false);
+    for (const v of [1, 42, 999.4]) expect(fmtVolumeDuration(v).endsWith('ms')).toBe(true);
+    for (const v of [1000, 5000, 42000]) expect(fmtVolumeDuration(v).endsWith('s')).toBe(true);
+    for (const v of [1000, 5000, 42000]) expect(fmtVolumeDuration(v).endsWith('ms')).toBe(false);
   });
 });
 

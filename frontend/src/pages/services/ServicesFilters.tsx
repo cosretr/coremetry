@@ -18,7 +18,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-sel
 import { Input } from '@/components/shadcn/input';
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { teamOptionsCI } from '@/lib/teamOptions';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
 import type { useServicesPage } from './useServicesPage';
 
 type FilterState = Pick<ReturnType<typeof useServicesPage>,
@@ -62,7 +62,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
     search: (
       <ServicePicker value={p.serviceFilter} onChange={p.setServiceFilter}
         onEnter={apply}
-        placeholder="Filter services…" width={220} optionMeta={p.pickerMeta} />
+        placeholder={uiT('ui.m.filterServices')} width={220} optionMeta={p.pickerMeta} />
     ),
     // Ön süzgeçler (list-page-audit §5.1): sahip ekip, teknoloji, yalnız hatalı.
     filtersActive: [uf.ownerTeam, !techAll, uf.err].filter(Boolean).length,
@@ -72,7 +72,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
         <ClearableField label={tn('services.f.ownerTeam')} value={uf.ownerTeam} onClear={() => setUf({ ownerTeam: '' })}>
           <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} aria-label={tn('services.col.team')} value={uf.ownerTeam}
             onChange={e => setUf({ ownerTeam: e.target.value })}>
-            <NativeSelectOption value="">All owner teams</NativeSelectOption>
+            <NativeSelectOption value="">{uiT('ui.m.allOwnerTeams')}</NativeSelectOption>
             {ownerTeamOptions.map(t => (
               <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
             ))}
@@ -105,7 +105,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
         </ClearableField>
         <label className="svc-check">
           <Checkbox checked={uf.err} onCheckedChange={v => setUf({ err: v === true })} />
-          Errors only
+          {uiT('ui.m.errorsOnly')}
         </label>
       </>
     ),
@@ -116,14 +116,14 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
         <>
           <ClearableField label={tn('services.f.minSpans')} value={uf.minSpans} onClear={() => setUf({ minSpans: '' })}>
             <span className="svc-num-field">
-              <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder="Min spans" aria-label="Minimum spans" value={uf.minSpans} type="number"
+              <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder={uiT('ui.m.minSpans')} aria-label={uiT('ui.m.minimumSpans')} value={uf.minSpans} type="number"
                 onChange={e => setUf({ minSpans: e.target.value })}
                 onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
             </span>
           </ClearableField>
           <ClearableField label={tn('services.f.minP99')} value={uf.minP99} onClear={() => setUf({ minP99: '' })}>
             <span className="svc-num-field">
-              <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder="Min P99 (ms)" aria-label="Minimum P99 latency in milliseconds" value={uf.minP99} type="number"
+              <Input className={cn(FIELD_SM, FIELD_SURFACE)} placeholder={uiT('ui.m.minP99Ms')} aria-label={uiT('ui.m.minimumP99LatencyInMilliseconds')} value={uf.minP99} type="number"
                 onChange={e => setUf({ minP99: e.target.value })}
                 onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
             </span>
@@ -131,7 +131,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
           <ClearableField label={tn('services.f.sreTeam')} value={uf.sreTeam} onClear={() => setUf({ sreTeam: '' })}>
             <NativeSelect size="sm" className={cn('svc-team-select', FIELD_SURFACE)} value={uf.sreTeam}
               onChange={e => setUf({ sreTeam: e.target.value })}>
-              <NativeSelectOption value="">All SRE teams</NativeSelectOption>
+              <NativeSelectOption value="">{uiT('ui.m.allSreTeams')}</NativeSelectOption>
               {sreTeamOptions.map(t => (
                 <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
               ))}
@@ -142,9 +142,9 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
             <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.cluster}
               onChange={e => setUf({ cluster: e.target.value })}
               title={uf.cluster ? undefined : p.clusterOptions.length === 0
-                ? 'No clusters detected — set k8s.cluster.name / openshift.cluster.name on your OTel SDK resource attrs'
-                : `${p.clusterOptions.length} cluster${p.clusterOptions.length === 1 ? '' : 's'} detected`}>
-              <NativeSelectOption value="">All clusters{p.clusterOptions.length > 0 ? ` (${p.clusterOptions.length})` : ''}</NativeSelectOption>
+                ? uiT('ui.m.noClustersDetectedSetK8sCluster')
+                : uiT('ui.m.clusterDetected', { a: p.clusterOptions.length, b: p.clusterOptions.length === 1 ? '' : 's' })}>
+              <NativeSelectOption value="">{uiT('ui.m.allClusters')}{p.clusterOptions.length > 0 ? ` (${p.clusterOptions.length})` : ''}</NativeSelectOption>
               {p.clusterOptions.map(c => (
                 <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
               ))}
@@ -154,9 +154,9 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
             <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.namespace}
               onChange={e => setUf({ namespace: e.target.value })}
               title={uf.namespace ? undefined : p.namespaceOptions.length === 0
-                ? 'No namespaces detected — set service.namespace / k8s.namespace.name on your OTel SDK resource attrs'
-                : `${p.namespaceOptions.length} namespace${p.namespaceOptions.length === 1 ? '' : 's'} detected`}>
-              <NativeSelectOption value="">All namespaces{p.namespaceOptions.length > 0 ? ` (${p.namespaceOptions.length})` : ''}</NativeSelectOption>
+                ? uiT('ui.m.noNamespacesDetectedSetServiceNamespace')
+                : uiT('ui.m.namespaceDetected', { a: p.namespaceOptions.length, b: p.namespaceOptions.length === 1 ? '' : 's' })}>
+              <NativeSelectOption value="">{uiT('ui.m.allNamespaces')}{p.namespaceOptions.length > 0 ? ` (${p.namespaceOptions.length})` : ''}</NativeSelectOption>
               {p.namespaceOptions.map(ns => (
                 <NativeSelectOption key={ns} value={ns}>{ns}</NativeSelectOption>
               ))}
@@ -168,10 +168,10 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
     // Kayıtlı görünüm = URL sorgusu (saved_views page='services'; şema ve URL anahtarları aynı).
     saved: <SavedViewsBar page="services" variant="compact" />,
     // Reset cluster / namespace'i korur (useServicesPage.reset, değişmedi).
-    actions: <Button variant="secondary" onClick={reset}>Reset</Button>,
+    actions: <Button variant="secondary" onClick={reset}>{uiT('ui.m.reset')}</Button>,
     primaryAction: (
       <Button variant="primary" onClick={apply}
-        title="Search server-side for matching services">Search</Button>
+        title={uiT('ui.m.searchServerSideForMatchingServices')}>{uiT('ui.m.search')}</Button>
     ),
     // Tablo üstü sağ (liste şablonu FAZ 3, mockup K4/K10): "Δ Önceki dönem" kıyas anahtarı ve
     // "Kolonlar ▾". p99Delta sıralaması kıyası gerektirir: anahtar o sırada kilitli-açık

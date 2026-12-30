@@ -44,6 +44,8 @@ vi.mock('@/components/AuthProvider', () => ({ useAuthRole: () => m.role }));
 
 import { CosreConversationLine, LOOP_SWITCHES, ON_OFF_SWITCHES, CONVERSATION_TOOL_DESC_HINT, CONVERSATION_STYLE_HINT, CONVERSATION_STATUS_LINE_HINT, parseBannedPhrases, bannedPhrasesError, parseExternalReadOnlyTools, externalReadOnlyToolsError } from './CosreConversationLine';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 beforeAll(() => {
   (globalThis as unknown as Record<string, unknown>).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };

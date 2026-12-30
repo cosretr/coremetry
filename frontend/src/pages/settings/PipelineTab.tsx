@@ -1,4 +1,5 @@
 import { fmtPct } from '@/lib/utils';
+import { uiT } from '@/lib/i18n';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
@@ -371,7 +372,7 @@ function MetricExclusionsSection({ onChanged, onSpanRule }: {
 
       <div className="mt-4 flex items-center gap-2">
         <Button onClick={() => { void save(); }} loading={busy}>
-          Kaydet
+          {uiT('ui.m.save')}
         </Button>
         {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
       </div>
@@ -622,7 +623,7 @@ function PipelineRuleModal({ existing, prefill, onClose, onSaved }: {
         <DialogFooter className="border-t border-(--divider) bg-(--bg2) px-[18px] py-3">
           <ActionRow
             secondary={<Button variant="outline" onClick={onClose}>Cancel</Button>}
-            confirm={<Button type="submit" form="pipeline-form" loading={busy}>Save</Button>} />
+            confirm={<Button type="submit" form="pipeline-form" loading={busy}>{uiT('ui.m.save')}</Button>} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

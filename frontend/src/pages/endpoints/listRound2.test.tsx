@@ -24,7 +24,7 @@ const m = vi.hoisted(() => ({
   prefs: {} as Record<string, unknown>,
 }));
 
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).trLang(await orig()));
 vi.mock('@/components/AuthProvider', () => ({
   useAuth: () => ({ user: { username: 'op', role: 'viewer' }, loading: false }),
 }));

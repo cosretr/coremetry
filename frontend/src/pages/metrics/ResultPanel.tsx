@@ -26,17 +26,17 @@ import type { LatencyHeatmap as Heatmap } from '@/lib/types';
 import { ghostItemsFrom } from '@/lib/chart/compareParam';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { compareRows, type MxCompare } from '@/lib/metricsExplorer/compare';
-import { fmtPctLang, t, tf, useLang, type Lang } from '@/lib/i18n';
+import { fmtPctLang, t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 import type { RunResult } from './useMetricsRun';
 
 // CorePanel @grafana/data'ya bağlı: statik bağlamak vendor'ı şişirir (corePanelEntry notu).
 const CorePanelMulti = lazy(() => import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
 const VIZ_OPTS: { value: MxViz; label: string }[] = [
-  { value: 'line', label: 'Line' }, { value: 'area', label: 'Area' }, { value: 'stacked', label: 'Stack' },
-  { value: 'heatmap', label: 'Heatmap' }, { value: 'table', label: 'Table' }, { value: 'stat', label: 'Single value' },
+  { value: 'line', get label() { return uiT('ui.m.line'); } }, { value: 'area', get label() { return uiT('ui.m.area'); } }, { value: 'stacked', get label() { return uiT('ui.m.stack'); } },
+  { value: 'heatmap', get label() { return uiT('ui.m.heatmap'); } }, { value: 'table', get label() { return uiT('ui.m.table'); } }, { value: 'stat', get label() { return uiT('ui.m.singleValue'); } },
 ];
-const STEP_LABEL: Record<number, string> = { 0: 'Auto', 15: '15s', 60: '1m', 300: '5m', 3600: '1h' };
+const STEP_LABEL: Record<number, string> = { get 0() { return uiT('ui.m.stepAuto'); }, 15: '15s', 60: '1m', 300: '5m', 3600: '1h' };
 
 export interface HeatmapState {
   data?: Heatmap | null;
@@ -108,11 +108,11 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
   const nextLimit = (MX_LIMITS.find(l => tr?.total != null && l >= tr.total) ?? MX_LIMITS[MX_LIMITS.length - 1]) as MxLimit;
 
   return (
-    <section aria-label="Result" className="rounded-lg border bg-card">
+    <section aria-label={uiT('ui.m.result')} className="rounded-lg border bg-card">
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <SegmentedControl<MxViz> size="sm" aria-label={t('mx.x.viz', lang)} value={model.viz} onChange={viz => onModel({ viz })} options={VIZ_OPTS} />
-        <span className="text-xs text-muted-foreground">Step</span>
-        <SegmentedControl<string> size="sm" aria-label="Step" value={String(model.step)} onChange={v => onModel({ step: Number(v) })}
+        <span className="text-xs text-muted-foreground">{uiT('ui.m.step2')}</span>
+        <SegmentedControl<string> size="sm" aria-label={uiT('ui.m.step2')} value={String(model.step)} onChange={v => onModel({ step: Number(v) })}
           options={MX_STEPS.map(s => ({ value: String(s), label: STEP_LABEL[s] }))} />
         {tools}
         <span className="flex-1" />
@@ -176,7 +176,7 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
         ) : (
           <Suspense fallback={<Spinner />}>
             <div className={fetching && !loading ? 'opacity-60 transition-opacity' : undefined}>
-              <CorePanelMulti title="Result" height={240} storageKey="metrics-explorer:main" legendDefaultOpen
+              <CorePanelMulti title={uiT('ui.m.result')} height={240} storageKey="metrics-explorer:main" legendDefaultOpen
                 onZoom={onZoom} onZoomReset={onZoomReset}
                 viz={model.viz === 'stacked' ? 'stacked' : model.viz === 'area' ? 'area' : 'line'}
                 loading={loading && rows.length === 0}

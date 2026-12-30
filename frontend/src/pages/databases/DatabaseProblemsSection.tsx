@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import { useLang, t, tf, type Lang } from '@/lib/i18n';
+import { useLang, t, tf, type Lang, stateText } from '@/lib/i18n';
 import { Card, PanelTitle } from '@/components/ui';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
@@ -89,7 +89,7 @@ export function DatabaseProblemsSection({ refObj, range }: { refObj: DatabaseRef
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...state} /> : dt.sortedRows.map(p => (
               <tr key={p.id} className="cv-row">
                 <DataTableCell dt={dt} col="severity" row={p}>
-                  <span className={dbSeverityBadgeClass(p.severity)}>{p.severity ? p.severity.toUpperCase() : '—'}</span>
+                  <span className={dbSeverityBadgeClass(p.severity)}>{p.severity ? stateText(p.severity, true) : '—'}</span>
                 </DataTableCell>
                 <DataTableCell dt={dt} col="status" row={p}>
                   {/* Renk yalnız sapan değerde: açık = uyarı, çözülmüş = nötr. */}

@@ -143,7 +143,7 @@ describe('v0.10.929 — normal durum için kırmızı/amber yok', () => {
   it('RootCausePanel açık problem rozeti STATUS_TONE open ile aynı (sözlükten)', () => {
     // v0.10.929 (K5) — elle 'b-gray' değil: tek sözlük (statusTone yaprağı).
     const s = code('components/RootCausePanel.tsx');
-    expect(s).toContain('<TriageStatusBadge s="open" label="OPEN" />');
+    expect(s).toContain(`<TriageStatusBadge s="open" label={uiT('ui.m.open2')} />`);
     expect(s).not.toMatch(/className="badge b-\w+">OPEN</);
   });
 
@@ -167,7 +167,7 @@ describe('v0.10.929 — normal durum için kırmızı/amber yok', () => {
     // v0.10.1032 — anomalinin tam sayfa detayı çekmeceyle AYNI tonu basar.
     expect(code('features/anomalies/AnomalyEventDetail.tsx')).toContain("event.status === 'active' ? 'neutral' : 'success'");
     const w = code('features/anomalies/AnomalyWindowTable.tsx');
-    expect(w).toContain('<Badge tone="neutral">active</Badge> : <Badge tone="success">cleared</Badge>');
+    expect(w).toContain(`<Badge tone="neutral">{uiT('ui.m.active2')}</Badge> : <Badge tone="success">{uiT('ui.m.cleared2')}</Badge>`);
     expect(w).toContain(`{e.verdict === 'anomaly' && <Badge tone="neutral"`);
   });
 });

@@ -22,7 +22,7 @@
 
 import { useMemo } from 'react';
 import type { SpanRow } from '@/lib/types';
-import { t, useLang, useT } from '@/lib/i18n';
+import { t, useLang, useT, uiT } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 
 export function TraceHonesty({
@@ -92,32 +92,32 @@ export function TraceHonesty({
   // orphan yok sağlıklı hâldir ve SESSİZDİR: çip yok. Başka çip de yoksa
   // Provenance satırı hiç çizilmez; şerit yalnız sapmayı ve kaydı söyler.
   if (facts.roots === 0) {
-    chips.push({ label: 'No root span', tone: 'warn', title: 'No span without a parent — the trace root never landed in storage (sampled out or dropped). The waterfall shows fragments.' });
+    chips.push({ label: uiT('ui.m.noRootSpan'), tone: 'warn', title: uiT('ui.m.noSpanWithoutAParentThe') });
   } else if (facts.roots > 1) {
-    chips.push({ label: `${facts.roots} roots`, tone: 'warn', title: 'More than one root — context wasn\'t propagated as a single chain, or multiple entry points merged under one trace id.' });
+    chips.push({ label: uiT('ui.m.roots', { a: facts.roots }), tone: 'warn', title: uiT('ui.m.moreThanOneRootContextWasnt') });
   }
   if (facts.orphans > 0) {
-    chips.push({ label: `${facts.orphans} orphan span${facts.orphans === 1 ? '' : 's'}`, tone: 'warn', title: 'Spans whose parent_span_id points at a span NOT present in this trace — a broken context chain (parent sampled out, dropped, or not yet ingested).' });
+    chips.push({ label: uiT('ui.m.orphanSpan', { a: facts.orphans, b: facts.orphans === 1 ? '' : 's' }), tone: 'warn', title: uiT('ui.m.spansWhoseParentSpanIdPoints') });
   }
 
   // sampling
   // v0.10.922 (sade palet adım 1) — örnekleme kaydı sapma değil, bilgi:
   // mavi 'info' yerine nötr çip (metin --text2, --border çizgi, noktasız).
   if (facts.samplingPriority != null) {
-    chips.push({ label: `sampling.priority ${facts.samplingPriority}`, tone: 'neutral', title: 'Head-sampling priority recorded on the root span.' });
+    chips.push({ label: `sampling.priority ${facts.samplingPriority}`, tone: 'neutral', title: uiT('ui.m.headSamplingPriorityRecordedOnThe') });
   }
   if (facts.samplerName) {
-    chips.push({ label: `sampler ${facts.samplerName}${facts.samplerRatio ? ` @ ${facts.samplerRatio}` : ''}`, tone: 'neutral', title: 'OTel head sampler recorded on the root span.' });
+    chips.push({ label: `sampler ${facts.samplerName}${facts.samplerRatio ? ` @ ${facts.samplerRatio}` : ''}`, tone: 'neutral', title: uiT('ui.m.otelHeadSamplerRecordedOnThe') });
   }
 
   // dropped counts
-  if (facts.droppedAttrs > 0) chips.push({ label: `${facts.droppedAttrs} dropped attrs`, tone: 'err', title: 'OTel dropped_attributes_count — span attribute limit exceeded; some attributes were never recorded.' });
-  if (facts.droppedEvents > 0) chips.push({ label: `${facts.droppedEvents} dropped events`, tone: 'err', title: 'OTel dropped_events_count — span event limit exceeded; some events (possibly exceptions) were dropped.' });
-  if (facts.droppedLinks > 0) chips.push({ label: `${facts.droppedLinks} dropped links`, tone: 'err', title: 'OTel dropped_links_count — span link limit exceeded.' });
+  if (facts.droppedAttrs > 0) chips.push({ label: uiT('ui.m.droppedAttrs', { a: facts.droppedAttrs }), tone: 'err', title: uiT('ui.m.otelDroppedAttributesCountSpanAttribute') });
+  if (facts.droppedEvents > 0) chips.push({ label: uiT('ui.m.droppedEvents', { a: facts.droppedEvents }), tone: 'err', title: uiT('ui.m.otelDroppedEventsCountSpanEvent') });
+  if (facts.droppedLinks > 0) chips.push({ label: uiT('ui.m.droppedLinks', { a: facts.droppedLinks }), tone: 'err', title: uiT('ui.m.otelDroppedLinksCountSpanLink') });
 
   // source provenance
-  if (source === 'tempo') chips.push({ label: 'source: Tempo fallback', tone: 'info', title: 'Coremetry sampled this trace out; the spans were read from the external Tempo backend.' });
-  else if (source === 'mv_only') chips.push({ label: 'source: aggregates only', tone: 'warn', title: 'Raw spans aged out of retention; only the 5-min aggregate remains.' });
+  if (source === 'tempo') chips.push({ label: uiT('ui.m.sourceTempoFallback'), tone: 'info', title: uiT('ui.m.coremetrySampledThisTraceOutThe') });
+  else if (source === 'mv_only') chips.push({ label: uiT('ui.m.sourceAggregatesOnly'), tone: 'warn', title: uiT('ui.m.rawSpansAgedOutOfRetention') });
   // v0.10.810 — Distributed okuma 0 span döndü, tüm replikalardan toplandı: replikalar aynı veriyi taşımıyor.
   else if (source === 'clickhouse_all_replicas') chips.push({ label: tr('ui.g.sourceAllReplicas'), tone: 'warn', title: t('ui.g.theDistributedReadReturned0', lang) });
 
@@ -126,7 +126,7 @@ export function TraceHonesty({
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 10 }}>
       <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.4px', color: 'var(--text3)', textTransform: 'uppercase', marginRight: 2 }}>
-        Provenance
+        {uiT('ui.m.provenance')}
       </span>
       {chips.map((c, i) => <Chip key={i} {...c} />)}
     </div>

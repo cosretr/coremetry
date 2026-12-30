@@ -16,16 +16,16 @@
 import type { SpanMetricSeries } from '@/lib/types';
 import type { TimeChartSeries } from '@/components/charts/TimeChart';
 import { statusColor } from '@/lib/statusColor';
-import { t, type Lang } from '@/lib/i18n';
+import { t, type Lang, uiT } from '@/lib/i18n';
 import { STRIP_STAT_DEFAULT, stripStatLabel, type StripStat } from './stripStat';
+import { fmtFixed, fmtMs } from '@/lib/utils';
 
 /** Süre ekseni formatı (v0.9.73; v0.9.843'e dek SAĞ eksendeydi, artık SOL):
  *  <1000ms ms, aksi s. "3100 ms" gibi okunmaz büyük değerleri "3.1s" yapar;
  *  küçük gecikmelerde tam sayı ms okunur. Değer+birim şablonu → her birim
  *  dalı testli (v0.6.36 birim-karışımı disiplini). */
 export function fmtVolumeDuration(v: number): string {
-  if (v >= 1000) return `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}s`;
-  return `${v.toFixed(v < 10 ? 1 : 0)}ms`;
+  return fmtMs(v);
 }
 
 export interface VolumeChartConfig {
@@ -105,10 +105,10 @@ export function buildVolumeSeries(
   const series: TimeChartSeries[] = [
     // v0.9.843 — bar'lar SAĞ eksende (span sayısı).
     { key: 'total', label: unit, data: total, color: 'var(--accent)', type: 'bar', axis: 'left' },
-    { key: 'error', label: 'error ' + unit, data: err, color: statusColor('error'), type: 'bar', axis: 'left' },
+    { key: 'error', label: uiT('ui.m.error') + ' ' + unit, data: err, color: statusColor('error'), type: 'bar', axis: 'left' },
     // v0.9.73 — kalın çizgi + nokta: seyrek p50 örnekleri artık okunur.
     // v0.9.843 — süre SOL eksende (Grafana düzeni). v0.10.1180 (operatör): SAYIM sol, SÜRE SAĞ.
-    { key: 'rt', label: `response time (${stripStatLabel(stat)})` /* v0.10.663 (operatör): "5-kova ort." ibaresi kalktı; yumuşatma penceresi ipucuda değil, davranışta */, data: rtLine, color: 'var(--orange)', type: 'line', axis: 'right', width: 2, pointsShow: t.length < 20,
+    { key: 'rt', label: uiT('ui.m.responseTime', { a: stripStatLabel(stat) }) /* v0.10.663 (operatör): "5-kova ort." ibaresi kalktı; yumuşatma penceresi ipucuda değil, davranışta */, data: rtLine, color: 'var(--orange)', type: 'line', axis: 'right', width: 2, pointsShow: t.length < 20,
       // v0.10.2480 (operator-reported) — boş kova çizgiyi KIRAR (tek-kova
       // köprüsü yok); yalıtık örnek nokta olarak görünür. Çizgi yalnız gerçek
       // kova değerlerinden geçer.

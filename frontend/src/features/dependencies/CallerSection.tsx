@@ -21,7 +21,7 @@ import {
 import type { DBCallerBreakdown, TimeRange } from '@/lib/types';
 import { encodeRange } from '@/lib/urlState';
 import { fmtNum, fmtMs, fmtPct } from '@/lib/utils';
-import { t, useLang } from '@/lib/i18n'; // v0.10.2311
+import { t, useLang, uiT } from '@/lib/i18n'; // v0.10.2311
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // CallerSection renders one labelled table of (service, pod) rows
@@ -154,7 +154,7 @@ export function CallerSection({ title, rows, emptyMessage, tone, range, storageK
         )}
         {search && (
           <span style={{ fontSize: 10, color: 'var(--text3)', fontWeight: 400 }}>
-            {dt.sortedRows.length} of {rows.length}
+            {dt.sortedRows.length} {uiT('ui.m.of')} {rows.length}
           </span>
         )}
       </div>

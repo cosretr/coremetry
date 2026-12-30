@@ -9,7 +9,8 @@
 // "En yeni 500 aday tarandı" forever — technically true, practically a
 // dead end, and the stack-trace box went blank with it.
 
-import { tf, type Lang } from '@/lib/i18n'; // v0.10.2287 — isteğe bağlı lang (varsayılan 'tr')
+import { tf, type Lang } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number'; // v0.10.2287 — isteğe bağlı lang (varsayılan 'tr')
 
 export type SampleScanEnvelope = {
   scanned?: number;
@@ -23,7 +24,7 @@ export type EmptySamplesNote = { text: string; warn: boolean };
 // the calling surface, used when the envelope says the scan ended for no
 // interesting reason (or an old server sent no envelope at all).
 export function emptySamplesNote(env: SampleScanEnvelope, fallback: string, lang: Lang = 'tr'): EmptySamplesNote {
-  const n = (env?.scanned ?? 0).toLocaleString();
+  const n = fmtInt(env?.scanned ?? 0);
   if (env?.scanCapped) {
     // Warn: this one IS a scan limit, and the operator can act on it
     // (narrow the group, look at the occurrences chart instead).

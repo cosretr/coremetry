@@ -1,4 +1,5 @@
 import { appLinkKind } from '@/lib/safeAppPath';
+import { uiT } from '@/lib/i18n';
 
 // RuleSaveError — v0.10.1341: /alerts kural formunun kaydetme hatası.
 //
@@ -27,7 +28,7 @@ export function RunbookUrlHint({ url }: { url?: string }) {
   if (!v || appLinkKind(v)) return null;
   return (
     <div className="field-error" data-runbook-hint>
-      Must be an absolute http(s) URL or an app path such as /runbook?id=…
+      {uiT('ui.m.mustBeAnAbsoluteHttpS')}
     </div>
   );
 }

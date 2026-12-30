@@ -8,13 +8,14 @@ import {
   useMonitors, useMonitorTimeline,
   useCreateMonitor, useUpdateMonitor, useDeleteMonitor,
 } from '@/lib/queries';
-import { tsLong, fmtPct } from '@/lib/utils';
+import { tsLong, fmtMs, fmtPct } from '@/lib/utils';
 import type { Monitor, MonitorRow, MonitorStats, MonitorType } from '@/lib/types';
 import { QueryError } from '@/components/QueryError';
 import { readState } from '@/lib/readState';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, t, useLang } from '@/lib/i18n';
+import { useT, t, useLang, uiT, stateText } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
 
 // /monitors — synthetic uptime + heartbeat dashboard.
 //
@@ -48,9 +49,9 @@ export default function MonitorsPage() {
         {/* v0.10.1319 K1 — bar artık herkese basılıyor (sayaç salt-okur
             bilgi, invariant #7); yalnız eylem yuvası rol kapılı. */}
         <PageControls style={{ marginBottom: 12 }}
-          actions={isAdmin && <Button variant="primary" onClick={() => setShowNew(true)}>+ New monitor</Button>}>
+          actions={isAdmin && <Button variant="primary" onClick={() => setShowNew(true)}>{uiT('ui.m.newMonitor')}</Button>}>
           <span style={{ color: 'var(--text3)', fontSize: 12 }}>
-            {items?.length ?? 0} monitors
+            {items?.length ?? 0} {uiT('ui.m.monitors')}
           </span>
         </PageControls>
         {readState(items) === 'loading' && <Spinner />}
@@ -58,16 +59,14 @@ export default function MonitorsPage() {
             sunuluyordu; operatör monitörlerinin gittiğini sanabilir. */}
         {readState(items) === 'error' && (
           <QueryError onRetry={() => monitorsQ.refetch()}>
-            Monitors could not be loaded — this is a failed read, not an empty list.
+            {uiT('ui.m.monitorsCouldNotBeLoadedThis')}
           </QueryError>
         )}
         {readState(items) === 'empty' && (
-          <Empty icon="◉" title="No monitors yet">
+          <Empty icon="◉" title={uiT('ui.m.noMonitorsYet')}>
             {isAdmin ? (
-              <>Create an HTTP, TCP-port, SSL-certificate, or keyword monitor (actively probed on a
-                schedule), or a Heartbeat monitor (your cron job posts a beat to a token URL —
-                Coremetry alerts when it stops).</>
-            ) : 'Ask an admin to create monitors.'}
+              <>{uiT('ui.m.createAnHttpTcpPortSsl')}</>
+            ) : uiT('ui.m.askAnAdminToCreateMonitors')}
           </Empty>
         )}
         {items && items.length > 0 && (
@@ -125,7 +124,7 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
         <span className={`status-dot status-dot-${cls}`} />
         <span style={{ fontWeight: 600 }}>{m.name}</span>
         <span className="badge b-gray" style={{ textTransform: 'uppercase', letterSpacing: '.4px' }}>{m.type}</span>
-        {!m.enabled && <span style={{ fontSize: 11, color: 'var(--text3)' }}>(disabled)</span>}
+        {!m.enabled && <span style={{ fontSize: 11, color: 'var(--text3)' }}>{uiT('ui.m.disabled')}</span>}
         {(m.type === 'http' || m.type === 'keyword') && m.url && (
           <span style={{
             fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text3)',
@@ -140,7 +139,7 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
         )}
         {m.type === 'keyword' && m.keyword && (
           <span className="badge b-gray" style={{ fontSize: 10 }}
-            title={m.keywordInvert ? 'Down when this string IS present' : 'Down when this string is missing'}>
+            title={m.keywordInvert ? uiT('ui.m.downWhenThisStringIsPresent') : uiT('ui.m.downWhenThisStringIsMissing')}>
             {m.keywordInvert ? '≠' : '∋'} "{m.keyword}"
           </span>
         )}
@@ -154,7 +153,7 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
             </code>
             <CopyButton
               value={`${window.location.origin}/api/heartbeats/${m.heartbeatToken}`}
-              title="Copy cron-friendly heartbeat URL" />
+              title={uiT('ui.m.copyCronFriendlyHeartbeatUrl')} />
           </span>
         )}
         {m.lastResult?.message && (
@@ -176,21 +175,21 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
           <CertDaysChip days={m.lastResult.detail} warnDays={m.certWarnDays ?? 14} />
         )}
         {m.lastResult?.latencyMs !== undefined && m.lastResult.latencyMs > 0 && (
-          <span style={{ color: 'var(--text3)', fontSize: 11, fontFamily: 'var(--font-mono)' }} title="Last probe latency">
-            {m.lastResult.latencyMs}ms
+          <span style={{ color: 'var(--text3)', fontSize: 11, fontFamily: 'var(--font-mono)' }} title={uiT('ui.m.lastProbeLatency')}>
+            {fmtMs(m.lastResult.latencyMs)}
           </span>
         )}
-        <span style={{ color: 'var(--text3)', fontSize: 11 }} title={`Last checked ${lastChecked}`}>
-          every {m.intervalSec}s
+        <span style={{ color: 'var(--text3)', fontSize: 11 }} title={uiT('ui.m.lastChecked', { a: lastChecked })}>
+          {uiT('ui.m.everyT', { a: fmtMs(m.intervalSec * 1000) })}
         </span>
-        <span className={`status-pill status-pill-${cls}`}>{status === 'unknown' ? 'PENDING' : status.toUpperCase()}</span>
+        <span className={`status-pill status-pill-${cls}`}>{status === 'unknown' ? uiT('ui.m.pending') : stateText(status, true)}</span>
         <Button variant="secondary" size="sm" onClick={onTimeline}>
-          {showTimeline ? '▲' : 'History ▼'}
+          {showTimeline ? '▲' : uiT('ui.m.history')}
         </Button>
         {isAdmin && (
           <>
-            <Button variant="secondary" size="sm" onClick={onEdit}>Edit</Button>
-            <Button variant="ghost-danger" size="sm" loading={deleting} onClick={onDelete}>Delete</Button>
+            <Button variant="secondary" size="sm" onClick={onEdit}>{uiT('ui.m.edit2')}</Button>
+            <Button variant="ghost-danger" size="sm" loading={deleting} onClick={onDelete}>{uiT('ui.m.delete')}</Button>
           </>
         )}
       </div>
@@ -205,7 +204,7 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
 // BetterStack / UptimeRobot all use the same 99 / 99.9 split).
 function UptimeChip({ stats }: { stats: MonitorStats }) {
   const fmt = (v: number) => {
-    if (v >= 99.99) return '100%';
+    if (v >= 99.99) return fmtPct(100);
     if (v >= 99)    return fmtPct(v, 2);
     return fmtPct(v, 1);
   };
@@ -214,9 +213,9 @@ function UptimeChip({ stats }: { stats: MonitorStats }) {
     v >= 99   ? 'var(--warn)' :
                 'var(--err)';
   return (
-    <span title={`Uptime · 1h ${fmt(stats.uptime1h)} · 24h ${fmt(stats.uptime24h)}\n` +
-                 `Avg latency · 1h ${stats.avgLatencyMs1h}ms · 24h ${stats.avgLatencyMs24h}ms\n` +
-                 `Sample (24h): ${stats.probes24h} probes`}
+    <span title={uiT('ui.m.uptime1h24h', { a: fmt(stats.uptime1h), b: fmt(stats.uptime24h) }) + '\n' +
+                 uiT('ui.m.avgLatency1hMs24hMs', { a: fmtMs(stats.avgLatencyMs1h), b: fmtMs(stats.avgLatencyMs24h) }) + '\n' +
+                 uiT('ui.m.sample24hProbes', { a: stats.probes24h })}
           style={{
             display: 'inline-flex', alignItems: 'baseline', gap: 8,
             padding: '2px 8px', borderRadius: 4,
@@ -224,10 +223,10 @@ function UptimeChip({ stats }: { stats: MonitorStats }) {
             fontFamily: 'var(--font-mono)',
             fontVariantNumeric: 'tabular-nums', fontSize: 11,
           }}>
-      <span style={{ color: 'var(--text3)', fontSize: 9, fontWeight: 700, letterSpacing: '0.4px', textTransform: 'uppercase' }}>1h</span>
+      <span style={{ color: 'var(--text3)', fontSize: 9, fontWeight: 700, letterSpacing: '0.4px', textTransform: 'uppercase' }}>{uiT('ui.m.h1')}</span>
       <span style={{ color: tone(stats.uptime1h), fontWeight: 600 }}>{fmt(stats.uptime1h)}</span>
       <span style={{ color: 'var(--border)' }}>·</span>
-      <span style={{ color: 'var(--text3)', fontSize: 9, fontWeight: 700, letterSpacing: '0.4px', textTransform: 'uppercase' }}>24h</span>
+      <span style={{ color: 'var(--text3)', fontSize: 9, fontWeight: 700, letterSpacing: '0.4px', textTransform: 'uppercase' }}>{uiT('ui.m.h24')}</span>
       <span style={{ color: tone(stats.uptime24h), fontWeight: 600 }}>{fmt(stats.uptime24h)}</span>
     </span>
   );
@@ -237,9 +236,9 @@ function UptimeChip({ stats }: { stats: MonitorStats }) {
 // against the monitor's warn threshold. Negative = already expired.
 function CertDaysChip({ days, warnDays }: { days: number; warnDays: number }) {
   const tone = days < 0 ? 'var(--err)' : days < warnDays ? 'var(--warn)' : 'var(--text2)'; // v0.10.929 (K5) — pencere dışı nötr
-  const label = days < 0 ? `expired ${-days}d ago` : `${days}d left`;
+  const label = uiT(days < 0 ? 'ui.m.certExpiredN' : 'ui.m.certLeftN', { n: Math.abs(days) });
   return (
-    <span title={`Certificate ${days < 0 ? 'expired' : 'expires in ' + days + ' day(s)'} · warn < ${warnDays}d`}
+    <span title={uiT('ui.m.certificateWarnD', { a: uiT(days < 0 ? 'ui.m.certExpiredN' : 'ui.m.certLeftN', { n: Math.abs(days) }), b: warnDays })}
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 4,
         padding: '2px 8px', borderRadius: 4,
@@ -254,7 +253,7 @@ function CertDaysChip({ days, warnDays }: { days: number; warnDays: number }) {
 
 function Timeline({ monitorId }: { monitorId: string }) {
   const rows = useMonitorTimeline(monitorId, 60).data ?? [];
-  if (rows.length === 0) return <span style={{ fontSize: 11, color: 'var(--text3)' }}>· no history yet</span>;
+  if (rows.length === 0) return <span style={{ fontSize: 11, color: 'var(--text3)' }}>{uiT('ui.m.noHistoryYet')}</span>;
   // Status-bar style — 60 little blocks, leftmost = oldest, rightmost = newest.
   const ordered = [...rows].reverse();
   return (
@@ -262,7 +261,7 @@ function Timeline({ monitorId }: { monitorId: string }) {
       {ordered.map(r => {
         // v0.10.929 (K5) — 'up' tiki nötr; renk yalnız down/degraded sapmasında.
         const c = r.status === 'up' ? 'var(--text3)' : r.status === 'down' ? 'var(--err)' : 'var(--warn)';
-        const t = `${r.status.toUpperCase()} · ${tsLong(r.time)}${r.latencyMs ? ` · ${r.latencyMs}ms` : ''}${r.message ? ` · ${r.message}` : ''}`;
+        const t = `${stateText(r.status, true)} · ${tsLong(r.time)}${r.latencyMs ? ` · ${fmtMs(r.latencyMs)}` : ''}${r.message ? ` · ${r.message}` : ''}`;
         return (
           <span key={r.time} title={t}
             style={{ width: 4, height: 14, background: c, borderRadius: 1, opacity: .85 }} />
@@ -305,7 +304,7 @@ function MonitorModal({ initial, onClose, onSaved }: {
       else         await createMonitor.mutateAsync(m);
       onSaved();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Save failed');
+      setError(err instanceof Error ? err.message : uiT('ui.m.saveFailed'));
     }
   };
 
@@ -313,21 +312,21 @@ function MonitorModal({ initial, onClose, onSaved }: {
     <Modal
       open={true}
       onClose={onClose}
-      title={initial ? `Edit monitor — ${initial.name}` : 'New monitor'}
+      title={initial ? uiT('ui.m.editMonitor', { a: initial.name }) : uiT('ui.m.newMonitor2')}
       size="md"
       initialFocus="input[name=name]"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" onClick={onClose}>{uiT('ui.m.cancel')}</Button>
           <Button variant="primary" type="submit" form="monitor-form" loading={busy}>
-            {initial ? 'Save' : 'Create'}
+            {initial ? uiT('ui.m.save') : uiT('ui.m.create')}
           </Button>
         </>
       }>
       <form id="monitor-form" onSubmit={submit}>
         <Stack gap={3}>
           <Field
-            label="Name"
+            label={uiT('ui.m.name')}
             name="name"
             required
             value={m.name ?? ''}
@@ -336,7 +335,7 @@ function MonitorModal({ initial, onClose, onSaved }: {
           <UiRow gap={3}>
             <div style={{ flex: 1 }}>
               <SelectField
-                label="Type"
+                label={uiT('ui.m.type')}
                 value={m.type ?? 'http'}
                 onChange={e => {
                   const t = e.target.value as MonitorType;
@@ -347,16 +346,16 @@ function MonitorModal({ initial, onClose, onSaved }: {
                     ...(t === 'ssl-cert' && !m.certWarnDays ? { certWarnDays: 14 } : {}),
                   });
                 }}>
-                <option value="http">HTTP probe</option>
-                <option value="tcp">TCP port</option>
-                <option value="ssl-cert">SSL certificate</option>
-                <option value="keyword">Keyword (HTTP body)</option>
-                <option value="heartbeat">Heartbeat (passive)</option>
+                <option value="http">{uiT('ui.m.httpProbe')}</option>
+                <option value="tcp">{uiT('ui.m.tcpPort')}</option>
+                <option value="ssl-cert">{uiT('ui.m.sslCertificate')}</option>
+                <option value="keyword">{uiT('ui.m.keywordHttpBody')}</option>
+                <option value="heartbeat">{uiT('ui.m.heartbeatPassive')}</option>
               </SelectField>
             </div>
             <div style={{ flex: 1 }}>
               <Field
-                label={m.type === 'heartbeat' ? 'Grace window (sec)' : 'Probe interval (sec)'}
+                label={m.type === 'heartbeat' ? uiT('ui.m.graceWindowSec') : uiT('ui.m.probeIntervalSec')}
                 required type="number" min={5}
                 value={m.intervalSec ?? 60}
                 onChange={e => setM({ ...m, intervalSec: Number(e.target.value) })} />
@@ -366,7 +365,7 @@ function MonitorModal({ initial, onClose, onSaved }: {
             <UiRow gap={3}>
               <div style={{ flex: 2 }}>
                 <Field
-                  label="Target (host:port)"
+                  label={uiT('ui.m.targetHostPort')}
                   required
                   value={m.target ?? ''}
                   onChange={e => setM({ ...m, target: e.target.value })}
@@ -374,7 +373,7 @@ function MonitorModal({ initial, onClose, onSaved }: {
               </div>
               <div style={{ flex: 1 }}>
                 <Field
-                  label="Timeout (sec)"
+                  label={uiT('ui.m.timeoutSec')}
                   type="number" min={1} max={30}
                   value={m.timeoutSec ?? 5}
                   onChange={e => setM({ ...m, timeoutSec: Number(e.target.value) })} />
@@ -386,7 +385,7 @@ function MonitorModal({ initial, onClose, onSaved }: {
               <UiRow gap={3}>
                 <div style={{ flex: 2 }}>
                   <Field
-                    label="Target (host[:443])"
+                    label={uiT('ui.m.targetHost443')}
                     required
                     value={m.target ?? ''}
                     onChange={e => setM({ ...m, target: e.target.value })}
@@ -394,23 +393,21 @@ function MonitorModal({ initial, onClose, onSaved }: {
                 </div>
                 <div style={{ flex: 1 }}>
                   <Field
-                    label="Warn days"
+                    label={uiT('ui.m.warnDays')}
                     type="number" min={1} max={3650}
                     value={m.certWarnDays ?? 14}
                     onChange={e => setM({ ...m, certWarnDays: Number(e.target.value) })} />
                 </div>
                 <div style={{ flex: 1 }}>
                   <Field
-                    label="Timeout (sec)"
+                    label={uiT('ui.m.timeoutSec')}
                     type="number" min={1} max={30}
                     value={m.timeoutSec ?? 5}
                     onChange={e => setM({ ...m, timeoutSec: Number(e.target.value) })} />
                 </div>
               </UiRow>
               <p style={{ fontSize: 11, color: 'var(--text3)' }}>
-                Flips to <b style={{ color: 'var(--err)' }}>down</b> when the leaf certificate is expired
-                or has fewer than <b>{m.certWarnDays ?? 14}</b> days remaining. Trust chain is not
-                validated — this checks expiry only.
+                {uiRich('ui.m.certHelp', { a: <b style={{ color: 'var(--err)' }}>{uiT('ui.m.down')}</b>, b: <b>{m.certWarnDays ?? 14}</b> })}
               </p>
             </>
           )}
@@ -425,15 +422,15 @@ function MonitorModal({ initial, onClose, onSaved }: {
               <UiRow gap={3}>
                 <div style={{ flex: 2 }}>
                   <Field
-                    label="Keyword"
+                    label={uiT('ui.m.keyword')}
                     required
                     value={m.keyword ?? ''}
                     onChange={e => setM({ ...m, keyword: e.target.value })}
-                    placeholder='e.g. "operational"' />
+                    placeholder={uiT('ui.m.eGOperational')} />
                 </div>
                 <div style={{ flex: 1 }}>
                   <Field
-                    label="Timeout (sec)"
+                    label={uiT('ui.m.timeoutSec')}
                     type="number" min={1} max={30}
                     value={m.timeoutSec ?? 5}
                     onChange={e => setM({ ...m, timeoutSec: Number(e.target.value) })} />
@@ -442,7 +439,7 @@ function MonitorModal({ initial, onClose, onSaved }: {
               <label style={{ display: 'flex', gap: 6, alignItems: 'center', color: 'var(--text2)', fontSize: 12 }}>
                 <input type="checkbox" checked={m.keywordInvert ?? false}
                   onChange={e => setM({ ...m, keywordInvert: e.target.checked })} />
-                Invert — alert when the keyword IS present (must-not-contain)
+                {uiT('ui.m.invertAlertWhenTheKeywordIs')}
               </label>
             </>
           )}
@@ -465,13 +462,13 @@ function MonitorModal({ initial, onClose, onSaved }: {
                 style={{ alignSelf: 'flex-start', textTransform: 'uppercase', letterSpacing: '0.3px' }}
                 aria-expanded={showAdvanced}
                 leftIcon={<span style={{ fontSize: 9 }}>{showAdvanced ? '▼' : '▶'}</span>}>
-                Advanced settings
+                {uiT('ui.m.advancedSettings')}
               </Button>
               {showAdvanced && (
                 <UiRow gap={3}>
                   <div style={{ flex: 1 }}>
                     <SelectField
-                      label="Method"
+                      label={uiT('ui.m.method')}
                       value={m.method ?? 'GET'}
                       onChange={e => setM({ ...m, method: e.target.value })}>
                       {['GET', 'HEAD', 'POST'].map(x => <option key={x} value={x}>{x}</option>)}
@@ -479,14 +476,14 @@ function MonitorModal({ initial, onClose, onSaved }: {
                   </div>
                   <div style={{ flex: 1 }}>
                     <Field
-                      label="Expected status"
+                      label={uiT('ui.m.expectedStatus')}
                       type="number" min={100} max={599}
                       value={m.expectedStatus ?? 200}
                       onChange={e => setM({ ...m, expectedStatus: Number(e.target.value) })} />
                   </div>
                   <div style={{ flex: 1 }}>
                     <Field
-                      label="Timeout (sec)"
+                      label={uiT('ui.m.timeoutSec')}
                       type="number" min={1} max={60}
                       value={m.timeoutSec ?? 5}
                       onChange={e => setM({ ...m, timeoutSec: Number(e.target.value) })} />
@@ -497,14 +494,13 @@ function MonitorModal({ initial, onClose, onSaved }: {
           )}
           {m.type === 'heartbeat' && (
             <p style={{ fontSize: 11, color: 'var(--text3)' }}>
-              On save you'll get a unique URL. POST or GET to it from your cron job at least every <b>{m.intervalSec}s</b>.
-              If Coremetry sees no beat for longer than that, the monitor flips to <b style={{ color: 'var(--err)' }}>down</b> and the alert fires.
+              {uiRich('ui.m.heartbeatHelp', { a: <b>{fmtMs((m.intervalSec ?? 0) * 1000)}</b>, b: <b style={{ color: 'var(--err)' }}>{uiT('ui.m.down')}</b> })}
             </p>
           )}
           <label style={{ display: 'flex', gap: 6, alignItems: 'center', color: 'var(--text2)', fontSize: 12 }}>
             <input type="checkbox" checked={m.enabled ?? true}
               onChange={e => setM({ ...m, enabled: e.target.checked })} />
-            Enabled
+            {uiT('ui.m.enabled')}
           </label>
           {error && <div className="trp-error">{error}</div>}
         </Stack>

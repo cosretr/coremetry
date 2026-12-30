@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { canAddCustomColumn } from '@/lib/customColumn';
 import { MAX_TRACE_EXTRA_COLS } from '@/lib/traceColumns';
 import { Button } from '@/components/ui/Button';
+import { uiT } from '@/lib/i18n';
 
 // ColumnManager — "+ Column" affordance shared by trace tables on
 // /traces and /explore. Click opens a Combobox-style picker fed by
@@ -103,9 +104,9 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
           `disabled` boyar. */}
       <Button variant="accent" size="sm" disabled={atLimit} aria-expanded={open}
         onClick={() => setOpen(o => !o)}
-        title={atLimit ? `Column limit reached (${MAX_TRACE_EXTRA_COLS})` : 'Add an attribute column'}
+        title={atLimit ? uiT('ui.m.columnLimitReached', { a: MAX_TRACE_EXTRA_COLS }) : uiT('ui.m.addAnAttributeColumn')}
         style={{ whiteSpace: 'nowrap' }}>
-        + Add column
+        {uiT('ui.m.addColumn')}
       </Button>
       {open && (
         <div className={inline ? 'colmgr-inline-panel' : undefined} style={inline ? undefined : {
@@ -130,12 +131,12 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
               if (e.key === 'Enter') { e.preventDefault(); addCustom(); }
               else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
             }}
-            placeholder="Filter attribute keys…"
+            placeholder={uiT('ui.m.filterAttributeKeys')}
             style={{ width: '100%', marginBottom: 6, fontSize: 12 }} />
           <div className={inline ? 'colmgr-inline-list' : undefined}
             style={inline ? undefined : { maxHeight: 280, overflowY: 'auto' }}>
             {keys === null && (
-              <div style={{ padding: 8, fontSize: 11, color: 'var(--text3)' }}>Loading…</div>
+              <div style={{ padding: 8, fontSize: 11, color: 'var(--text3)' }}>{uiT('ui.m.loading')}</div>
             )}
             {keys && filtered.length === 0 && (
               <div style={{ padding: 8, fontSize: 11, color: 'var(--text3)', fontStyle: 'italic' }}>
@@ -143,10 +144,10 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
                     çalışmayacağı bir durumda "Press Enter" yazmıyoruz
                     (geçersiz karakterli anahtar, ör. boşluk içeren). */}
                 {!query.trim()
-                  ? 'No more attribute keys to add.'
+                  ? uiT('ui.m.noMoreAttributeKeysToAdd')
                   : canAddCustom
-                    ? `No keys match "${query}". Press Enter to add it as a custom column.`
-                    : `No keys match "${query}". A custom column key may only contain letters, digits, dot, dash or underscore.`}
+                    ? uiT('ui.m.noKeysMatchPressEnterTo', { a: query })
+                    : uiT('ui.m.noKeysMatchACustomColumn', { a: query })}
               </div>
             )}
             {filtered.map(k => (
@@ -169,11 +170,11 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
               onClick={addCustom}
               style={{ width: '100%', marginTop: 4 }}>
               {/* Tam genişlik: Button'ın iç .row'u içeriği başa yaslar; etiket ortada kalsın. */}
-              <span style={{ flex: 1, textAlign: 'center' }}>Add custom column &quot;{query.trim()}&quot;</span>
+              <span style={{ flex: 1, textAlign: 'center' }}>{uiT('ui.m.addCustomColumn')}{query.trim()}&quot;</span>
             </Button>
           )}
           <div style={{ fontSize: 10, color: 'var(--text3)', padding: '6px 8px 0', borderTop: '1px solid var(--divider)', marginTop: 6 }}>
-            keys from spans seen in the last 1h
+            {uiT('ui.m.keysFromSpansSeenInThe')}
           </div>
         </div>
       )}

@@ -20,7 +20,7 @@ const m = vi.hoisted(() => {
   })) as unknown as typeof window.matchMedia;
   return { lang: 'en' as 'en' | 'tr', rc: null as unknown, inv: null as unknown, kase: null as unknown };
 });
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).langMock(await orig(), () => m.lang));
 vi.mock('@/components/charts/TimeChart', () => ({ TimeChart: () => null }));
 vi.mock('./ProblemInvestigationCards', () => ({ ProblemInvestigationCards: () => null }));
 vi.mock('./ProblemInvestigationRecommendations', () => ({ ProblemInvestigationRecommendations: () => null }));
@@ -189,7 +189,7 @@ describe('Problem detayı alt panelleri — İngilizce arayüz (v0.10.2285)', ()
     expect(caseSignalLines(c, 'en')).toEqual(['Error codes: E1', 'Failing function code: F1', 'Channel: C1', 'Error rate 1.0% → 20%', 'Deploy in window: yes']);
     expect(caseSignalLines(c)).toEqual(['Hata kodları: E1', 'Hata veren function code: F1', 'Kanal: C1', 'Hata oranı %1.0 → %20', 'Pencerede deploy: evet']);
     expect(independenceNote('', 'x').text).toBe('CoSRE öneri vermemişti — onay bağımsız vaka sayılır');
-    expect(fmtStepDuration(1200)).toBe('1,2 sn');
+    expect(fmtStepDuration(1200)).toBe('1,2 s');
     expect(fmtStepDuration(1200, 'en')).toBe('1.2 s');
     expect(externalSummaryNote('down').title).toBe('Kaynak erişilemiyor — seri kanıtı yok');
     expect(externalSummaryNote('down', 'en').title).toBe('Source unreachable — no series evidence');
@@ -208,7 +208,7 @@ describe('Problem detayı alt panelleri — Türkçe arayüzde metin aynen (v0.1
       '50 dk önce', 'Log şablonları (bu servis)', 'Şablon', 'Toplam', 'Son görülme', 'Neye bakıldı',
       'bakıldı — kayıt bulunamadı', 'iyileşti', 'trafik kesildi', 'trafik azaldı', 'bağlantı doğrulanamadı',
       'AI SRE araştırması', 'tamam', 'Adım', 'Durum', 'Süre', 'Özet', 'Servis taraması', 'Bağımlılık', 'kısmi',
-      'okunamadı', '1,2 sn', 'AI özeti · m1', '1 dk önce', 'bağımlılık · warn',
+      'okunamadı', '1,2 s', 'AI özeti · m1', '1 dk önce', 'bağımlılık · warn',
       'Öneri niteliğinde — hiçbir değişiklik uygulanmadı. İsteyen: op.', 'Sohbette sor', 'Yeniden araştır',
       'Vaka kaydı', 'CoSRE taslağı — onaylanana dek olgu sayılmaz', 'Hata kodları: E1', 'Hata veren function code: F1',
       'Kanal: C1', 'Hata oranı %1.0 → %20', 'Pencerede deploy: evet', 'Kök neden', 'CoSRE önerisiyle dolu',

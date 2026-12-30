@@ -58,7 +58,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   };
 });
 // 2026-12-14 — sekme arayüz dilini izler; bu test Türkçe metni çiviler (EN: ServiceInfraTab.lang.test).
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).trLang(await orig()));
 vi.mock('./ServiceKafkaClientsPanel', () => ({ ServiceKafkaClientsPanel: () => null }));
 // v0.10.1206 — runtime bölümü (uPlot, modül yüklemede matchMedia) bu testin konusu değil.
 vi.mock('./ServiceRuntimeSection', () => ({ ServiceRuntimeSection: () => null }));
@@ -166,7 +166,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
   it('varsayılan 5 kolon; başlık rozetleri ve kaynak rozeti yok', async () => {
     m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
     const el = await mount();
-    expect(heads(el)).toEqual(['Cluster', 'Pod', 'CPU (cores)', 'Bellek', 'Durum']);
+    expect(heads(el)).toEqual(['Cluster', 'Pod', 'CPU (çekirdek)', 'Bellek', 'Durum']);
     const head = el.querySelector('#infra-clusters')!;
     expect(head.querySelector('.badge')).toBeNull();
     expect(head.textContent).not.toContain('Thanos · kube-state');
@@ -182,7 +182,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(btn.getAttribute('aria-pressed')).toBe('false');
     await act(async () => { btn.click(); });
     // Eylemler kolonunun başlığı yalnız ⋯ (kind: 'actions').
-    expect(heads(el)).toEqual(['Cluster', 'Pod', 'CPU (cores)', 'Bellek', 'Durum', 'Namespace', 'Restart', 'Kaynak']);
+    expect(heads(el)).toEqual(['Cluster', 'Pod', 'CPU (çekirdek)', 'Bellek', 'Durum', 'Namespace', 'Restart', 'Kaynak']);
     expect(el.querySelectorAll('thead th').length).toBe(9);
     expect(rowOf(el, 'c1')?.querySelector('.badge.b-gray')?.textContent).toBe('T');
   });
@@ -416,7 +416,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
     const el = await mount();
     expect(el.querySelector('#infra-resources')).toBeNull();
-    expect(el.querySelector('[data-testid="infra-runtime-link"]')?.textContent).toBe('Runtime → Metrics');
+    expect(el.querySelector('[data-testid="infra-runtime-link"]')?.textContent).toBe('Runtime → Metrikler');
   });
   it('"Kaynak kullanımı" çizildiğinde alttaki "Runtime → Metrics" satırı yok, başlıkta bağlantı var', async () => {
     m.trend = true;

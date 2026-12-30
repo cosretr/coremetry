@@ -31,7 +31,9 @@ vi.mock('@/components/AuthProvider', () => ({
 }));
 
 import { SSOTab } from './SsoTab';
-import { TLS_SKIP_VERIFY_WARNING } from './oidcForm';
+import { tlsSkipVerifyWarning } from './oidcForm';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -78,7 +80,7 @@ const byLabel = <T extends HTMLElement>(el: HTMLElement, text: string): T => {
 const caBox = (el: HTMLElement) => byLabel<HTMLTextAreaElement>(el, 'Özel CA sertifikası (PEM)');
 const skipBox = (el: HTMLElement) => byLabel<HTMLInputElement>(el, 'TLS sertifika doğrulamasını kapat (önerilmez)');
 const warning = (el: HTMLElement) =>
-  Array.from(el.querySelectorAll('[role="alert"]')).find(n => n.textContent?.includes(TLS_SKIP_VERIFY_WARNING));
+  Array.from(el.querySelectorAll('[role="alert"]')).find(n => n.textContent?.includes(tlsSkipVerifyWarning()));
 
 function typeInto(t: HTMLTextAreaElement, v: string) {
   const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;

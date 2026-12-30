@@ -75,7 +75,8 @@ import {
   KIND_LABEL, KIND_LABEL_KEY, SUBJECT_LANES, SUBJECT_LABEL, SUBJECT_TITLE, STATUS_PIVOTS, STATUS_LABEL, INBOX_STATUS_CODEC, DEFAULT_MIN_OCC, type InboxStatus,
 } from './inbox/inboxFilters';
 import { inboxCols, capSortLabel, occLine } from './inbox/inboxColumns';
-import { t as tl, tf, useLang, useT } from '@/lib/i18n'; // v0.10.2283 — Türkçe metinler lib/i18n inbox.* (TR aynı)
+import { t as tl, tf, useLang, useT, uiT } from '@/lib/i18n'; // v0.10.2283 — Türkçe metinler lib/i18n inbox.* (TR aynı)
+import { uiRich } from '@/lib/i18nRich';
 import { StdOriginLine } from '@/features/anomalies/StdOriginLine';
 import { TeamCell, AssigneePill, RowChips, DetailLine, GraphRowSub, GraphFrequentChip, GraphClusterMembers, ImpactCell, ConfidenceCell, EvidenceCell, ClosedWhen } from './inbox/InboxCells';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -236,12 +237,12 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // burada var olup orada olmayan bir değer sessizce "hepsi" gibi
   // davranırdı.
   const SINCE_OPTS = [
-    { v: '',    label: 'First seen: any' },
-    { v: '30m', label: 'Last 30m' },
-    { v: '1h',  label: 'Last 1h' },
-    { v: '2h',  label: 'Last 2h' },
-    { v: '24h', label: 'Last 24h' },
-    { v: '7d',  label: 'Last 7d' },
+    { v: '',    label: uiT('ui.m.firstSeenAny') },
+    { v: '30m', label: uiT('ui.m.last30m') },
+    { v: '1h',  label: uiT('ui.m.last1h') },
+    { v: '2h',  label: uiT('ui.m.last2h') },
+    { v: '24h', label: uiT('ui.m.last24h') },
+    { v: '7d',  label: uiT('ui.m.last7d') },
   ] as const;
   const sinceFilter = (() => {
     const raw = searchParams.get('since') ?? '';
@@ -836,10 +837,10 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 so a term present only on row 900 would never arrive. */}
             <SearchField ref={searchInputRef} value={searchFilter}
               onChange={setSearchFilter}
-              placeholder="Search service, title, source…"
-              aria-label="Search service, title, source"
+              placeholder={uiT('ui.m.searchServiceTitleSource')}
+              aria-label={uiT('ui.m.searchServiceTitleSource2')}
               hint="/"
-              title="Case-insensitive substring match across the service, the title and the source label."
+              title={uiT('ui.m.caseInsensitiveSubstringMatchAcrossThe')}
               width={220} />
           </>
         )}
@@ -918,16 +919,16 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 "Ekip: hepsi" temizler. */}
             {env && (
               <span className="badge b-gray" style={{ cursor: 'help' }}
-                title={`Showing items on services seen in "${env}" during the last hour (global environment picker). Triage rows carry no environment of their own — a row on a multi-env service still shows, and service-less (global) alerts always show. External-source problems (Oracle / Influx) follow the service they were mapped to; those with no mapped service have no environment and show only when no environment is selected — the lane and sidebar counts use the same rule.`}>
-                env: {env} — service-scoped
+                title={uiT('ui.m.showingItemsOnServicesSeenIn', { a: env })}>
+                {uiT('ui.m.env')} {env} {uiT('ui.m.serviceScoped')}
               </span>
             )}
 
             {serviceFilter && (
               <Chip onRemove={() => setServiceFilter('')}
-                removeLabel={`Remove the ${serviceFilter} service filter`}
-                title="Service filter carried in the URL (?service=). Narrows on top of the search box.">
-                service: {serviceFilter}
+                removeLabel={uiT('ui.m.removeTheServiceFilter', { a: serviceFilter })}
+                title={uiT('ui.m.serviceFilterCarriedInTheUrl')}>
+                {uiT('ui.m.service4')} {serviceFilter}
               </Chip>
             )}
           </>
@@ -1016,16 +1017,16 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                     accurately as the operator narrows. */}
                 <select value={ownerFilter}
                   onChange={e => setOwnerFilter(e.target.value)}
-                  title="Filter by service.ownerTeam"
+                  title={uiT('ui.m.filterByServiceOwnerteam')}
                   style={{ fontSize: 12, padding: '4px 8px', minWidth: 130 }}>
-                  <option value="">Owner: all</option>
+                  <option value="">{uiT('ui.m.ownerAll')}</option>
                   {ownerOptions.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
                 <select value={sreFilter}
                   onChange={e => setSreFilter(e.target.value)}
-                  title="Filter by service.sreTeam"
+                  title={uiT('ui.m.filterByServiceSreteam')}
                   style={{ fontSize: 12, padding: '4px 8px', minWidth: 130 }}>
-                  <option value="">SRE: all</option>
+                  <option value="">{uiT('ui.m.sreAll')}</option>
                   {sreOptions.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
               </div>
@@ -1042,28 +1043,31 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                     // v0.10.949 — regressed istisnası her iki dilde de (yayılımdan bağımsız).
                     <>
                       <span title={spreadOff ? spreadOffFloorTitle(effFloor, lang) : defaultFloorTitle(effFloor, spreadWin, lang)}>
-                        Showing <b style={{ color: 'var(--text2)' }}>{effFloor}+</b> groups{spreadOff ? ' and regressed groups' : <>, regressed groups and groups (2+ occurrences) seen in ≥2 services at the same time{spreadWin ? ` (±${spreadWin} min)` : ''}</>}
-                        {floorLive && hiddenByMinOcc > 0 && <> · <b style={{ color: 'var(--text2)' }}>{hiddenByMinOcc}</b> {spreadOff ? 'hidden' : <>groups below {effFloor}, single service, hidden</>}</>}
-                        {!spreadOff && keptBySpread > 0 && <> · <b style={{ color: 'var(--text2)' }}>{keptBySpread}</b> multi-service groups shown although below {effFloor}</>}
-                        {keptRegressed > 0 && <> · <b style={{ color: 'var(--text2)' }}>{keptRegressed}</b> regressed groups shown although below {effFloor}</>}
+                        {uiRich(spreadOff ? 'ui.m.floorPlain' : 'ui.m.floorSpread', {
+                    a: <b style={{ color: 'var(--text2)' }}>{effFloor}+</b>,
+                    b: spreadWin ? ` (±${spreadWin} ${uiT('ui.m.minUnit')})` : '',
+                  })}
+                  {floorLive && hiddenByMinOcc > 0 && <> · {uiRich(spreadOff ? 'ui.m.floorHidden' : 'ui.m.floorHiddenBelow', { a: <b style={{ color: 'var(--text2)' }}>{hiddenByMinOcc}</b>, b: effFloor })}</>}
+                        {!spreadOff && keptBySpread > 0 && <> · {uiRich('ui.m.floorKeptSpread', { a: <b style={{ color: 'var(--text2)' }}>{keptBySpread}</b>, b: effFloor })}</>}
+                        {keptRegressed > 0 && <> · {uiRich('ui.m.floorKeptRegressed', { a: <b style={{ color: 'var(--text2)' }}>{keptRegressed}</b>, b: effFloor })}</>}
                       </span>
-                      <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>show all</Button>
+                      <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>{uiT('ui.m.showAll')}</Button>
                       <Button variant="ghost" size="sm" onClick={() => setMinOcc(10)}>10+</Button>
                     </>
                   ) : minOcc > 0 ? (
                     <>
                       <span title={tl('inbox.minOcc.title', lang)}>
-                        Showing groups with <b style={{ color: 'var(--text2)' }}>{minOcc}+</b> occurrences
-                        {hiddenByMinOcc > 0 && <> — <b style={{ color: 'var(--text2)' }}>{hiddenByMinOcc}</b> hidden</>}
+                        {uiRich('ui.m.floorOcc', { a: <b style={{ color: 'var(--text2)' }}>{minOcc}+</b> })}
+                        {hiddenByMinOcc > 0 && <> — {uiRich('ui.m.floorHidden', { a: <b style={{ color: 'var(--text2)' }}>{hiddenByMinOcc}</b> })}</>}
                       </span>
-                      <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>show all</Button>
+                      <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>{uiT('ui.m.showAll')}</Button>
                       {minOcc !== 10 && (
                         <Button variant="ghost" size="sm" onClick={() => setMinOcc(10)}>10+</Button>
                       )}
                     </>
                   ) : (
                     <>
-                      <span>Showing <b style={{ color: 'var(--text2)' }}>every</b> row, including one-off exceptions</span>
+                      <span>{uiT('ui.m.floorAll')}</span>
                       <Button variant="ghost" size="sm" onClick={() => setMinOcc(DEFAULT_MIN_OCC)}>{tf('inbox.minOcc.default', lang, { n: DEFAULT_MIN_OCC })}</Button>
                     </>
                   )}
@@ -1107,7 +1111,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 görülme); öncelik süzgeci tavandan önce uygulanır. */}
             {capped && (
               <span className="badge b-warn"
-                title="The server filters by the chosen priorities, sorts the whole matching queue by the chosen column and returns the top slice. Narrow by service, team or environment to reach the rest.">
+                title={uiT('ui.m.theServerFiltersByTheChosen')}>
                 {tf('inbox.capped', lang, { total: capped.total, shown: capped.shown, sort: capSortLabel(srvSort.id, srvSort.dir, lang) })}
               </span>
             )}

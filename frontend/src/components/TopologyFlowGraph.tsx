@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { activeLang } from '@/lib/format/lang';
 import { useSearchParams } from 'react-router';
 import { ROW_PITCH } from '@/lib/topoLayout';
 import { bfsBarycenterLayout, routeKind } from '@/lib/topoBfsLayout';
 import { reachPath } from '@/lib/topoReach';
 import type { ServiceMap, ServiceMapNode, ServiceMapEdge } from '@/lib/types';
-import { isMessagingDep, fmtNum, fmtPct } from '@/lib/utils';
+import { isMessagingDep, fmtNum, fmtPct, fmtFixed } from '@/lib/utils';
 import { edgeWeights } from '@/lib/edgeWeight';
 import { edgePathD, lanePathD, pathArrow, cubicD, cubicArrow, type TopoPt, type EdgeArrow } from '@/lib/topoArrow';
 import { fitViewport, readableFit, zoomAt, zoomRange, READABLE_MIN_K, type Viewport } from '@/lib/topoViewport';
@@ -31,6 +32,7 @@ import {
   gatherPinned, pillBounds, pinSwitchShift, revealPanBeside, fitGatheredChips, chipWidth, chipCompactText, CHIP_ERR_FRAC, CHIP_FONT, PILL_CHROME, type GatheredLayout, type TopoRect,
 } from '@/lib/topoPinGather';
 import { useEscLayer } from '@/lib/escLayer';
+import { fmtInt } from '@/lib/format/number';
 
 // TopologyFlowGraph — prototipteki "pill düğüm + akış animasyonlu
 // bezier kenar" topoloji görünümü. (Öncülü ServiceMapGraph'ın props
@@ -1080,7 +1082,7 @@ export function TopologyFlowGraph({
               <div style={{ minWidth: 0 }}>
                 <div className="topo-name" style={{ color: nsHue }}>{ns} ▸</div>
                 <div className="topo-sub">
-                  {tf('topo.svcCount', lang, { c: g?.members.length ?? 0 })} · {n.spanCount.toLocaleString()} span
+                  {tf('topo.svcCount', lang, { c: g?.members.length ?? 0 })} · {fmtInt(n.spanCount)} span
                   {n.errorRate > 0.01 ? ` · ${fmtPct(n.errorRate * 100, 1)} ${tn('topo.err')}` : ''}
                 </div>
               </div>
@@ -1120,7 +1122,7 @@ export function TopologyFlowGraph({
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { setHoverEdge(null); onSelectNode(n.service); } }}
             title={
               `${n.service}${n.kind ? ` · ${n.kind}` : ''}\n` +
-              tf('topo.node.counts', lang, { sp: n.spanCount.toLocaleString(), p: fmtPct(n.errorRate * 100, 2) }) +
+              tf('topo.node.counts', lang, { sp: fmtInt(n.spanCount), p: fmtPct(n.errorRate * 100, 2) }) +
               (n.dbName ? `\ndb.name: ${n.dbName}` : '') +
               (n.cluster ? `\ncluster: ${n.cluster}` : '') +
               (n.env ? `\nenv: ${n.env}` : '') +
@@ -1143,7 +1145,7 @@ export function TopologyFlowGraph({
               </div>
               {(!focusMode || pill) && (
                 <div className="topo-sub">
-                  {pill ? pill.sub : `${n.spanCount.toLocaleString()} span`}
+                  {pill ? pill.sub : `${fmtInt(n.spanCount)} span`}
                 </div>
               )}
               {/* v0.10.2491 — tek satır özet: çağrı/dk · hata · p99 ("N span"
@@ -1195,7 +1197,7 @@ export function TopologyFlowGraph({
       {/* v0.8.296 — zoom kontrolleri (transform DIŞINDA, sabit köşe); kompakt kipte yok */}
       {!compact && <div className="topo-zoomctl">
         <Button variant="secondary" size="sm" aria-label={tn('topo.zoomIn')} title={tn('topo.zoomIn')} onClick={() => zoomStep(1.3)}>+</Button>
-        <span className="pct">{Math.round(vp.k * 100)}%</span>
+        <span className="pct">{fmtPct(vp.k * 100, 0)}</span>
         <Button variant="secondary" size="sm" aria-label={tn('topo.zoomOut')} title={tn('topo.zoomOut')} onClick={() => zoomStep(1 / 1.3)}>−</Button>
         <Button variant="secondary" size="sm" aria-label={tn('topo.fit')} title={tn('topo.fit')}
           onClick={() => setVp(fitViewport(layoutW, layoutH, wrapRef.current?.clientWidth ?? width, height))}>⛶</Button>
@@ -1292,8 +1294,7 @@ function displayLabel(n: ServiceMapNode): string {
 // ile canvas inspector aynı okunur).
 function fmtMs(ms: number): string {
   if (!ms) return '—';
-  if (ms >= 1000) return (ms / 1000).toFixed(ms >= 10_000 ? 0 : 1) + 's';
-  return Math.round(ms) + 'ms';
+  return duration(ms, activeLang());
 }
 function depLabel(kind: string, lang: Lang): string {
   switch (kind) {

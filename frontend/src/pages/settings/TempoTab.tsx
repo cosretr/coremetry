@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, SelectField, CheckboxField } from '@/components/coremetry/Field';
@@ -198,7 +199,7 @@ export function TempoTab() {
               Disable auth
             </Button>
           )}
-          confirm={<Button type="submit" loading={busy}>Save</Button>} />
+          confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
       </form>
     </div>
   );

@@ -4,6 +4,7 @@ import { Combobox } from '@/components/Combobox';
 import { shouldAutoCommit } from '@/components/ServicePicker';
 import { usePickerSearch } from '@/components/usePickerSearch';
 import { getPickerRecents } from '@/lib/pickerRecents';
+import { uiT } from '@/lib/i18n';
 
 /** v0.10.1390 — CoSRE katalog aramasının en kısa sorgusu (sunucu opSearchMinQuery). */
 export const COSRE_OP_SEARCH_MIN = 2;
@@ -98,8 +99,8 @@ export function OperationPicker({
           // v0.10.1390 — katalog araması joker karakter desteklemez (alt-dizge).
           ? 'Span operasyonu ya da Oracle operasyon kodu — en az 2 karakter yaz'
           : truncated
-            ? `Showing ${opts.length} of ${total} operations — type to refine. Wildcards: pay*, *pay*, p?y`
-            : 'Type to filter. Wildcards: pay*, *pay*, p?y'
+            ? uiT('ui.m.showingOfOperationsTypeToRefine', { a: opts.length, b: total })
+            : uiT('ui.m.typeToFilterWildcardsPayPay')
       }
     />
   );

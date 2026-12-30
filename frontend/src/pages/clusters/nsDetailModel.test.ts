@@ -37,8 +37,8 @@ describe('pod durum sözcüğü', () => {
 
 describe('iş yükü hücreleri', () => {
   it('kullanılan / istek, kullanılan / limit · %', () => {
-    expect(workloadCpuText(4.2, 9.5)).toBe('4.2 / 9.5 çekirdek');
-    expect(workloadCpuText(4.2, 0)).toBe('4.2 çekirdek');
+    expect(workloadCpuText(4.2, 9.5)).toBe('4,2 / 9,5 çekirdek');
+    expect(workloadCpuText(4.2, 0)).toBe('4,2 çekirdek');
     expect(workloadMemText(31 * GiB, 38 * GiB)).toEqual({ text: '31.0 / 38.0 GiB · %82', pct: expect.closeTo(81.6, 1) });
     expect(workloadMemText(GiB, 0)).toEqual({ text: '1.00 GiB', pct: null });
     expect(workloadStatusWord('Progressing')).toEqual({ word: 'Eksik replika', tone: 'warn' });
@@ -51,7 +51,7 @@ describe('dört kutu ve düz cümle', () => {
   it('kutular', () => {
     const boxes = namespaceBoxes(pods, summary, { cpu: 9.4, mem: 52 * GiB }, false);
     expect(boxes.map(b => [b.label, b.value, b.sub])).toEqual([
-      ['Pods', '2 / 3 çalışıyor', '1 bekliyor'],
+      ["Pod'lar", '2 / 3 çalışıyor', '1 bekliyor'],
       ['CPU', '9.40 çekirdek', 'istek 16.00 · limit 32.00'],
       ['Memory', '52.0 GiB', 'istek 48.0 GiB (üstünde) · limit 64.0 GiB'],
       ['Yeniden başlama (24 sa)', '7', ''],

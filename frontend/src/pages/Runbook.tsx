@@ -17,10 +17,10 @@ import { api } from '@/lib/api';
 import { useRunbook, useUpdateRunbook, useDeleteRunbook, useRunbookExecutions, useExecuteRunbook } from '@/lib/queries';
 import { IconSparkles } from '@/components/icons';
 import { aiErrorHint } from '@/lib/aiErrors';
-import { tsLong } from '@/lib/utils';
+import { tsLong, fmtMs } from '@/lib/utils';
 import type { AuditEntry, Runbook, RunbookStep, RunbookStepKind, RunbookExecution } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, useLang, tf, t as tl, type Lang } from '@/lib/i18n';
+import { useT, useLang, tf, t as tl, type Lang, uiT } from '@/lib/i18n';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 
 // Runbook detail (v0.7.0) — Overview + the Steps editor (the OneUptime
@@ -45,9 +45,7 @@ const EXEC_BADGE: Record<string, string> = {
 const STEP_TERMINAL = ['completed', 'skipped', 'failed'];
 function fmtDur(ns: number): string {
   const s = Math.max(0, Math.round(ns / 1e9));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
-  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  return fmtMs(s * 1000);
 }
 
 type Tab = 'overview' | 'steps' | 'executions' | 'audit';
@@ -414,7 +412,7 @@ function TabStrip({ tab, onChange, stepCount }: {
 // the backend sendOne() switch (mattermost rides the slack type). The operator
 // picks which of their configured channels of each type fire on completion.
 const RUNBOOK_NOTIFY_TYPES: { type: string; label: string }[] = [
-  { type: 'email', label: 'Email' },
+  { type: 'email', get label() { return uiT('ui.m.email2'); } },
   { type: 'slack', label: 'Slack' },
   { type: 'mattermost', label: 'Mattermost' }, // distinct .Type from slack — must be selectable or its channels get filtered out
   { type: 'teams', label: 'Teams' },

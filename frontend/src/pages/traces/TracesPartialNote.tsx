@@ -6,11 +6,11 @@
 import { Button } from '@/components/shadcn/button';
 import { t as tl, tf, type Lang } from '@/lib/i18n';
 import type { TracesPartial } from '@/lib/types';
-import { tsLong } from '@/lib/utils';
+import { tsLong, fmtFixed } from '@/lib/utils';
 
 /** SAF: "25.1 sn / 25 sn" — geçen süre ve sınır (ondalık tek hane). */
 export function partialElapsedText(p: Pick<TracesPartial, 'elapsedMs' | 'limitSec'>): string {
-  return `${(p.elapsedMs / 1000).toFixed(1)} / ${p.limitSec}`;
+  return `${fmtFixed(p.elapsedMs / 1000, 1)} / ${p.limitSec}`;
 }
 
 export function TracesPartialNote({ partial, lang, busy, onLongWait }: {

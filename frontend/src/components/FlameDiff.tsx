@@ -3,6 +3,8 @@ import type { DiffNode } from '@/lib/flameDiff';
 import { diffColor } from '@/lib/flameDiff';
 import { LinkButton } from './ui/LinkButton';
 import { fmtPct } from '@/lib/utils';
+import { uiT } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number';
 
 // FlameDiff — overlay of two profiles' flame trees with each
 // frame coloured by its percentage change between baseline
@@ -58,8 +60,7 @@ export function FlameDiff({ root, totalWidth = 1100 }: {
         ))}
         <span style={{ flex: 1 }} />
         <span style={{ color: 'var(--text3)' }}>
-          baseline {focus.baseline.toLocaleString()} →
-          current {focus.current.toLocaleString()} ({ratioPct(focus.pct)})
+          {uiT('ui.m.baseline3')} {fmtInt(focus.baseline)} {uiT('ui.m.current')} {fmtInt(focus.current)} ({ratioPct(focus.pct)})
         </span>
       </div>
 
@@ -108,15 +109,14 @@ export function FlameDiff({ root, totalWidth = 1100 }: {
               </div>
             )}
             <div style={{ color: 'var(--text2)' }}>
-              baseline <b style={{ color: 'var(--text)' }}>{hover.node.baseline.toLocaleString()}</b> →
-              current <b style={{ color: 'var(--text)' }}>{hover.node.current.toLocaleString()}</b>
+              {uiT('ui.m.baseline3')} <b style={{ color: 'var(--text)' }}>{fmtInt(hover.node.baseline)}</b> {uiT('ui.m.current')} <b style={{ color: 'var(--text)' }}>{fmtInt(hover.node.current)}</b>
             </div>
             <div style={{
               fontSize: 12, marginTop: 4,
               color: hover.node.pct > 0.05 ? 'var(--err)' : hover.node.pct < -0.05 ? 'var(--ok)' : 'var(--text3)',
               fontWeight: 600,
             }}>
-              {hover.node.delta > 0 ? '+' : ''}{hover.node.delta.toLocaleString()} samples
+              {hover.node.delta > 0 ? '+' : ''}{fmtInt(hover.node.delta)} {uiT('ui.m.samples')}
               {' '}({ratioPct(hover.node.pct)})
             </div>
           </div>
@@ -146,7 +146,7 @@ function Legend() {
       marginTop: 8, fontSize: 11, color: 'var(--text3)',
       display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap',
     }}>
-      <span style={{ marginRight: 4 }}>Δ vs baseline:</span>
+      <span style={{ marginRight: 4 }}>{uiT('ui.m.vsBaseline')}</span>
       {stops.map(s => (
         <span key={s.lbl} style={{
           display: 'inline-flex', alignItems: 'center', gap: 4,

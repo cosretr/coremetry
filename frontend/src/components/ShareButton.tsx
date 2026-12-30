@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { IconLink, IconCheck } from './icons';
 import { Button } from './ui/Button';
 import { copyToClipboard } from '@/lib/clipboard';
@@ -46,7 +47,7 @@ export interface ShareButtonProps {
 export function ShareButton({
   label = 'Share',
   copiedLabel = 'Link copied',
-  title = 'Copy a shareable link — the time window is pinned to absolute times',
+  title = uiT('ui.m.shareTip'),
   size = 'md',
 }: ShareButtonProps = {}) {
   const [copied, setCopied] = useState(false);

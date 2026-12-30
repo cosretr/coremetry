@@ -7,7 +7,7 @@ import { fmtBytes, fmtNum } from '@/lib/utils';
 import { fmtEtaDays } from '@/lib/fmtEta';
 import { cpuUsageText, memUsageText } from './fleetSummary';
 import { safePct } from './thresholds';
-import { t, tf, fmtPctLang, type Lang } from '@/lib/i18n';
+import { t, tf, fmtPctLang, type Lang, uiT } from '@/lib/i18n';
 
 // "14 gün" → "14 günde", "9 saat" → "9 saatte", "30 dakika" → "30 dakikada".
 // v0.10.2189 — EN: "14 days", "9 hours", "30 minutes" (fmtEtaDays'in sayısı aynen).
@@ -85,7 +85,7 @@ export function overviewBoxes(d: ClusterSummary | undefined, alertsKnown: boolea
     // Kutu değeri iki tarafı da birimle yazar ("922 GiB / 1.28 TiB").
     const value = d.memCapacityBytes ? `${fmtBytes(d.memUsedBytes!)} / ${fmtBytes(d.memCapacityBytes)}` : memText;
     out.push({
-      label: 'Memory', value, tone: usageTone(memP), pct: memP,
+      label: uiT('ui.m.memory'), value, tone: usageTone(memP), pct: memP,
       sub: etaPhrase(d.memForecast, lang),
     });
   }
@@ -101,7 +101,7 @@ export function overviewBoxes(d: ClusterSummary | undefined, alertsKnown: boolea
   const crit = d.alertsCritical ?? 0, warn = d.alertsWarning ?? 0;
   if (alertsKnown || crit + warn > 0) {
     out.push({
-      label: 'Alerts', value: tf('clusters.alerts.crit', lang, { n: fmtNum(crit) }), sub: tf('clusters.alerts.warn', lang, { n: fmtNum(warn) }),
+      label: uiT('ui.m.alerts'), value: tf('clusters.alerts.crit', lang, { n: fmtNum(crit) }), sub: tf('clusters.alerts.warn', lang, { n: fmtNum(warn) }),
       tone: crit > 0 ? 'err' : null,
       title: t('clusters.alerts.title', lang),
     });

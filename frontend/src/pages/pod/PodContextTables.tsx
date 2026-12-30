@@ -12,7 +12,7 @@ import { Badge, Button } from '@/components/ui';
 import { KeyValue } from '@/components/coremetry/KeyValue';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef, type DataTableStateStaticProps } from '@/components/ui/DataTable';
 import { fmtDateTime, fmtBytes } from '@/lib/utils';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 import { fmtCores, podPhaseBadge } from '@/pages/clusters/thresholds';
 import { entityLiveness } from '@/lib/entityHref';
 import type { EntityContainersResponse, EntityRecord, TimeRange } from '@/lib/types';
@@ -155,7 +155,7 @@ export function PodSiblingsTable({ rows, pageRange, at, clusterName, truncated }
                     <EntityLink to={{ kind: 'record', rec: r.rec, opts: { range: pageRange, at: at || undefined, clusterName } }} className="sec">{r.name}</EntityLink>
                   </td>
                   <DataTableCell dt={dt} col="node" row={r} value={r.node ?? '—'} />
-                  <td>{live === 'live' ? <Badge>live</Badge> : live === 'stale' ? <Badge tone="warning">stale</Badge> : <Badge tone="danger">gone</Badge>}</td>
+                  <td>{live === 'live' ? <Badge>{uiT('ui.m.live')}</Badge> : live === 'stale' ? <Badge tone="warning">{uiT('ui.m.stale')}</Badge> : <Badge tone="danger">{uiT('ui.m.gone')}</Badge>}</td>
                   <td>{r.known && r.phase ? <span className={`badge ${podPhaseBadge(r.phase)}`}>{r.phase}</span> : <span className="field-hint" title={t('podpage.sib.phaseUnknown', lang)}>—</span>}</td>
                   <DataTableCell dt={dt} col="restarts" row={r} title={r.lastTermReason ? tf('podpage.sib.last', lang, { r: r.lastTermReason }) : undefined} value={r.restarts === null ? '—' : r.restarts} />
                   <DataTableCell dt={dt} col="cpu" row={r} value={r.cpuCores === null ? '—' : fmtCores(r.cpuCores)} />
@@ -199,7 +199,7 @@ export function PodLifetimesTable({ lifetimes, atMatch, at }: { lifetimes: Entit
       <div className="table-wrap">
         {/* v0.10.943 — statik tablo (T1): aynı ada ait ömürler, sunucu ≤ 50 (pratikte 1–3), sunucu sırası anlamlı; otomatik düzen zaman damgası + uid'yi tam gösterir, dar yarım kolonda kaydırır. */}
         <table>
-          <thead><tr><th>Valid from</th><th>Valid to</th><th>{t('podpage.lt.source', lang)}</th><th>uid</th></tr></thead>
+          <thead><tr><th>{uiT('ui.m.validFrom')}</th><th>{uiT('ui.m.validTo')}</th><th>{t('podpage.lt.source', lang)}</th><th>uid</th></tr></thead>
           <tbody>
             {lifetimes.map(l => (
               <tr key={`${l.validFrom}|${l.uid ?? ''}`}>

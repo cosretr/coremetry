@@ -4,6 +4,7 @@
 // Boş kutu = varsayılan (60 / saat, 300 / 24 sa). Redis yokken sınır
 // uygulanmaz (R0).
 import { useEffect, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField, Field } from '@/components/coremetry/Field';
@@ -77,7 +78,7 @@ export function AiTurnLimitsPanel() {
       <CheckboxField className="mt-2.5" label="Sınırı kapat" hint="hiçbir tur sayılmaz"
         checked={disabled} disabled={off} onCheckedChange={v => setDisabled(v)} />
       <div className="mt-3">
-        <ActionRow confirm={<Button type="submit" loading={busy} disabled={!loaded}>Kaydet</Button>} />
+        <ActionRow confirm={<Button type="submit" loading={busy} disabled={!loaded}>{uiT('ui.m.save')}</Button>} />
       </div>
       {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
     </form>

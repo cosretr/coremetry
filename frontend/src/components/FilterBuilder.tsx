@@ -9,9 +9,10 @@ import { metricLabelQ } from '@/lib/metricLabelQuery'; // v0.10.875
 import type { FilterExpr, FilterOp } from '@/lib/types';
 import { useAttributeKeys } from '@/lib/useAttributeKeys';
 import { CLUSTER_RULE_KEY } from '@/lib/clusterRule';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { timeRangeToNs, fmtNum } from '@/lib/utils';
+import { fmtInt } from '@/lib/format/number';
 
 const OPS: FilterOp[] = ['=', '!=', 'LIKE', 'NOT LIKE', 'IN', 'NOT IN', '>', '>=', '<', '<=', 'EXISTS', 'NOT EXISTS'];
 
@@ -113,13 +114,13 @@ export function FilterBuilder({ value, onChange, suggestedValues, metricName, me
                 (`ch-dashed`, `.fb-add`in atomdaki halefi). */}
             <IconButton variant="ghost" size="xs"
               onClick={e => { e.stopPropagation(); removeAt(i); }}
-              aria-label="Remove filter" icon="✕" />
+              aria-label={uiT('ui.m.removeFilter')} icon="✕" />
           </span>
         ))}
         {!draft && (
           <Chip pill className="ch-dashed"
             onClick={() => setDraft({ k: '', op: '=', v: [''] })}>
-            + Add filter
+            {uiT('ui.m.addFilter')}
           </Chip>
         )}
       </div>
@@ -247,9 +248,9 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
     <div className="fb-form">
       <div className="fb-form-grid">
         <label>
-          <span>Attribute</span>
+          <span>{uiT('ui.m.attribute')}</span>
           <Combobox value={local.k} onChange={k => setLocal({ ...local, k })}
-            options={keyOptions} placeholder="e.g. http.status_code or function_code" width={260}
+            options={keyOptions} placeholder={uiT('ui.m.eGHttpStatusCodeOr')} width={260}
             onEnter={submit} />
         </label>
         {/* v0.5.261 — context-aware top-5 hint row. Click → instant
@@ -261,11 +262,11 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
             gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap',
             gap: 6, alignItems: 'center', marginTop: -2, marginBottom: 2,
           }}>
-            <span style={{ fontSize: 10, color: 'var(--text3)' }}>top in this slice:</span>
+            <span style={{ fontSize: 10, color: 'var(--text3)' }}>{uiT('ui.m.topInThisSlice')}</span>
             {topHints.map(h => (
               <Chip key={h.key} size="xs" className="mono"
                 onClick={() => setLocal({ ...local, k: h.key })}
-                title={`${h.count.toLocaleString()} spans carry this attribute under the active filter set`}>
+                title={uiT('ui.m.spansCarryThisAttributeUnderThe', { a: fmtInt(h.count) })}>
                 {h.key}
                 <span style={{ color: 'var(--text3)' }}>{fmtNum(h.count)}</span>
               </Chip>
@@ -273,7 +274,7 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
           </div>
         )}
         <label>
-          <span>Op</span>
+          <span>{uiT('ui.m.op')}</span>
           <select value={local.op}
             onChange={e => setLocal({ ...local, op: e.target.value as FilterOp })}>
             {OPS.map(o => <option key={o} value={o}>{o}</option>)}
@@ -282,22 +283,22 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
         {needsValue && (
           <label style={{ flex: 1 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              {isList ? 'Values (comma-sep)' : 'Value'}
+              {isList ? uiT('ui.m.valuesCommaSep') : uiT('ui.m.value')}
               {liveLoading && (
                 <span style={{ fontSize: 10, color: 'var(--text3)', fontStyle: 'italic' }}>
-                  loading values…
+                  {uiT('ui.m.loadingValues')}
                 </span>
               )}
               {!liveLoading && local.k.trim() && valueOptions.length > 0 && (
                 <span style={{ fontSize: 10, color: 'var(--text3)' }}>
-                  {valueOptions.length} observed
+                  {valueOptions.length} {uiT('ui.m.observed')}
                 </span>
               )}
             </span>
             <Combobox value={local.v[0] ?? ''}
               onChange={v => setLocal({ ...local, v: [v] })}
               options={valueOptions}
-              placeholder={isList ? 'a, b, c' : 'value'}
+              placeholder={isList ? 'a, b, c' : uiT('ui.m.value2')}
               width={'100%'} onEnter={submit} />
           </label>
         )}
@@ -306,8 +307,8 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
           kapsayıcı `justify-content` bile tanımlamadığı için satır
           ayrıca sola yaslıydı. ActionRow ikisini de yapıyor. */}
       <ActionRow
-        secondary={<Button variant="secondary" onClick={onCancel}>Cancel</Button>}
-        confirm={<Button variant="primary" onClick={submit}>Add</Button>} />
+        secondary={<Button variant="secondary" onClick={onCancel}>{uiT('ui.m.cancel')}</Button>}
+        confirm={<Button variant="primary" onClick={submit}>{uiT('ui.m.add')}</Button>} />
     </div>
   );
 }

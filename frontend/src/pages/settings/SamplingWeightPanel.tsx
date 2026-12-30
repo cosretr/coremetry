@@ -7,6 +7,7 @@
 // handful of (source, weight) cells, not sortable, rows not clickable).
 // No polling: one read on mount + explicit "Refresh" / "Count stored".
 import { fmtPct } from '@/lib/utils';
+import { uiT } from '@/lib/i18n';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
@@ -109,7 +110,7 @@ export function SamplingWeightPanel() {
           onClick={() => setRules(JSON.stringify(FALLBACK_RULES, null, 2))}>Preset: status fallback (biased)</Button>
       </div>
       <div className="mt-3">
-        <ActionRow confirm={<Button type="submit" loading={busy} disabled={!loaded}>Save</Button>} />
+        <ActionRow confirm={<Button type="submit" loading={busy} disabled={!loaded}>{uiT('ui.m.save')}</Button>} />
       </div>
       {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
 

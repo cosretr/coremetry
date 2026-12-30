@@ -15,7 +15,7 @@ import type { CallerRow, TimeRange } from '@/lib/types';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { tf, useLang, useT } from '@/lib/i18n';
+import { tf, useLang, useT, uiT } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -55,7 +55,7 @@ function BacktraceInner() {
     return (
       <>
         <Topbar title={tn('page.backtrace')} range={range} onRangeChange={setRange} />
-        <PageShell><Empty icon="⚠" title="Missing service name" /></PageShell>
+        <PageShell><Empty icon="⚠" title={uiT('ui.m.missingServiceName')} /></PageShell>
       </>
     );
   }
@@ -140,20 +140,20 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
           {!embedded && <EntityLink to={{ kind: 'service', name: svc, opts: { range } }} card={false} className="sec" style={{
             padding: '5px 12px', border: '1px solid var(--border)',
             borderRadius: 6, fontSize: 12, color: 'var(--text)', textDecoration: 'none',
-          }}>← Service overview</EntityLink>}
-          <KPI label="Inbound calls"      value={fmtNum(totals.calls)} />
-          <KPI label="Errors"             value={fmtNum(totals.errors)}
+          }}>{uiT('ui.m.serviceOverview')}</EntityLink>}
+          <KPI label={uiT('ui.m.inboundCalls')}      value={fmtNum(totals.calls)} />
+          <KPI label={uiT('ui.m.errors')}             value={fmtNum(totals.errors)}
                cls={totals.calls > 0 && totals.errors / totals.calls > 0.05 ? 'err' : 'ok'} />
-          <KPI label="Caller services"    value={String(totals.services.size)} />
-          <KPI label="Caller instances"   value={String(totals.instances.size)} />
+          <KPI label={uiT('ui.m.callerServices')}    value={String(totals.services.size)} />
+          <KPI label={uiT('ui.m.callerInstances')}   value={String(totals.instances.size)} />
         </div>
 
         <div className="controls" style={{ marginBottom: 8 }}>
-          <input ref={filterRef} placeholder="Filter by service / host / cluster / IP / user-agent…"
-            aria-label="Filter backtrace by service, host, IP, or user-agent"
+          <input ref={filterRef} placeholder={uiT('ui.m.filterByServiceHostClusterIp')}
+            aria-label={uiT('ui.m.filterBacktraceByServiceHostIp')}
             value={filter} onChange={e => setFilter(e.target.value)}
             style={{ flex: 1, minWidth: 280 }} />
-          {filter && <Button variant="secondary" onClick={() => setFilter('')}>Clear</Button>}
+          {filter && <Button variant="secondary" onClick={() => setFilter('')}>{uiT('ui.m.clear')}</Button>}
         </div>
 
         <div className="table-wrap">
@@ -225,13 +225,13 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                           services: [r.callerService, svc],
                           view: 'list',
                         })}
-                        title={`Traces where ${r.callerService} called ${svc}`}
+                        title={uiT('ui.m.tracesWhereCalled', { a: r.callerService, b: svc })}
                         style={{
                           fontSize: 11, padding: '3px 10px',
                           background: 'var(--bg3)', border: '1px solid var(--border)',
                           borderRadius: 4, color: 'var(--accent2)', textDecoration: 'none',
                         }}>
-                        ⋮ Traces
+                        {uiT('ui.m.traces3')}
                       </Link>
                     </td>
                   </tr>

@@ -7,6 +7,7 @@
 // modülde (sreSettingsForm.ts): aralık dışı değer alanın altında hata olarak
 // görünür ve PUT gitmez — sunucu sessizce tavana kırpardı.
 import { useId, useMemo, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { useQueryClient } from '@tanstack/react-query';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
@@ -173,7 +174,7 @@ export function AiSreTab() {
             ) : (
               <span className={HINT}>Henüz kaydedilmedi — varsayılanlar geçerli.</span>
             )}
-            confirm={<Button type="submit" loading={busy}>Kaydet</Button>} />
+            confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
           {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
         </SettingsSection>
       </form>

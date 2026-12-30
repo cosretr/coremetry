@@ -4,7 +4,7 @@ import { fmtSmart } from '@/lib/chartFmt';
 import { seriesStats, isAdditiveUnit, resolveLegendCollapsed } from '@/lib/chart/legendStats';
 import { getItem, setItem, legendCollapseKey } from '@/lib/storage';
 import { DisclosureButton, IconButton } from '@/components/ui';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 
 // StatsLegend (v0.9.103, Grafana-parity #1) — kompakt OVC/TC grafiklerinin
 // ALTINA seri-başı istatistik tablosu (Seçenek A, operatör onaylı). MLC/TSP'de
@@ -138,7 +138,7 @@ export function StatsLegend({ series, onToggle, isVisible, defaultCollapsed, sto
                           // (lib/keyboard.ts); durdurulursa ipucu Esc'le kapanmaz.
                           onKeyDown={e => { if (e.key !== 'Escape') e.stopPropagation(); }}
                           // v0.10.926 — Tooltip; ata <tr> title'ı sızmaz (boş title).
-                          tooltip={`Filter for ${s.label}`} aria-label={`Filter for ${s.label}`}
+                          tooltip={uiT('ui.m.filterFor2', { a: s.label })} aria-label={uiT('ui.m.filterFor2', { a: s.label })}
                           icon="⊕" />
                       )}
                     </td>

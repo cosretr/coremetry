@@ -98,10 +98,10 @@ describe('exchangeView', () => {
       ...base, tier: 'loop', llmCalls: 1, models: ['gemma4'],
       calls: [{ ...call, ttftMs: 2100, loopModelMs: 9400, loopToolMs: 1800, loopToolCalls: 4, loopMaxRoundToolCalls: 2 }],
     };
-    expect(exchangeLoopTiming(ex)).toBe('ilk token 2.1 sn · model 9.4 sn · araç 1.8 sn · 4 araç çağrısı (bir turda en çok 2)');
+    expect(exchangeLoopTiming(ex)).toBe('ilk token 2,1 sn · model 9,4 sn · araç 1,8 sn · 4 araç çağrısı (bir turda en çok 2)');
     // Bilinmeyen parça yazılmaz (buffered uç: TTFT 0; araçsız tur).
     const partial: AIExchange = { ...ex, calls: [{ ...call, loopModelMs: 3200 }] };
-    expect(exchangeLoopTiming(partial)).toBe('model 3.2 sn');
+    expect(exchangeLoopTiming(partial)).toBe('model 3,2 sn');
   });
 
   it('v0.10.2318 — döngü süreleri bilinmiyorsa satır yok (eski satır, 0, döngü dışı kademe)', () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useFocusTrap } from './useFocusTrap';
 import { useEscLayer } from '@/lib/escLayer';
 import { createPortal } from 'react-dom';
+import { uiT } from '@/lib/i18n';
 
 // Modal — focus-trap dialog with backdrop click + ESC close.
 // Replaces the hand-rolled inline-styled modals (NewIncident,
@@ -109,7 +110,7 @@ export function Modal({
             <button type="button"
                     className="modal-close"
                     onClick={onClose}
-                    aria-label="Close dialog">×</button>
+                    aria-label={uiT('ui.m.closeDialog')}>×</button>
           </div>
         )}
         <div className="modal-body">{children}</div>

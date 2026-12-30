@@ -20,7 +20,7 @@ import { opDisplayName } from '@/lib/opDisplayName';
 import type { TimeRange, OperationRow, SpanMetricSeries, SpanAgg } from '@/lib/types';
 import { opRowKey, opTraceFilters } from './operationRoutes';
 import { operationCardHref, operationRowOpCardRef } from '../endpoints/links'; // v0.10.1491
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 import { ScopeNote } from './ScopeNote';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
@@ -444,7 +444,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
               sparkline renkleriyle birebir. */}
           <DataTableHead dt={dt} renderLabel={c => c.id === 'trend' ? (
             <span ref={trendHeadRef} style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <span>Trend</span>
+              <span>{uiT('ui.m.trend')}</span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
                 {([[t('opsT.calls', lang), TREND_C.calls], [t('opsT.errors', lang), TREND_C.errors], ['P99', TREND_C.p99]] as const).map(([lbl, col]) => (
                   <span key={lbl} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: 'var(--text3)' }}>
@@ -850,7 +850,7 @@ export function OperationMetricPanel({
             lands on the exact chart with the full builder toolbar.
             Mirrors the /services sparkline→/explore drill (v0.6.55),
             operation-scoped. */}
-        <span style={{ fontSize: 11, color: 'var(--text3)' }}>Explore:</span>
+        <span style={{ fontSize: 11, color: 'var(--text3)' }}>{uiT('ui.m.explore2')}</span>
         <Link to={exploreHref('rate')} style={{ fontSize: 12, color: 'var(--accent2)' }}
           title={tf('opsT.expCalls', lang, { name: opLabel })}>
           {t('opsT.calls', lang)} →

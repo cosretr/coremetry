@@ -4,6 +4,7 @@
 // (globals.css, `.drawer-section` ile aynı kural — kutu içinde kutu yok).
 import type { ReactNode } from 'react';
 import { Sparkline } from '@/components/Sparkline';
+import { uiT } from '@/lib/i18n';
 
 export function SheetSection({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -25,7 +26,7 @@ export function SheetTrendRow({ label, values, color, onClick }: {
     <div className="flex items-center gap-[var(--sp-5)]">
       <span className="w-[60px] text-[length:var(--fs-xs)] text-[var(--text2)]">{label}</span>
       <Sparkline values={values} width={420} height={34} color={color}
-        title={onClick ? `${label} — click to expand` : label} onClick={onClick} />
+        title={onClick ? uiT('ui.m.clickToExpand2', { a: label }) : label} onClick={onClick} />
     </div>
   );
 }

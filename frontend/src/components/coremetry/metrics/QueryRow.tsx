@@ -12,7 +12,7 @@
 // `aggOptions` bir tüketicinin arka ucu desteklemediği seçenekleri kapatır
 // (Explore'un /api/metrics/query yolu: irate, count, none yok).
 import { useState } from 'react';
-import { t, tf, useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
 import { Eye, EyeOff, MoreHorizontal, Plus, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -121,7 +121,7 @@ export function QueryRow({
           </Button>
         </span>
       ))}
-      <FilterPopover metric={q.metric} cluster={cluster} triggerLabel="Add filter" trigger="+ filter"
+      <FilterPopover metric={q.metric} cluster={cluster} triggerLabel={uiT('ui.m.addFilter2')} trigger={uiT('ui.m.plusFilter')}
         onSave={f => set({ filters: [...q.filters, f] })} />
       </Cap>
 

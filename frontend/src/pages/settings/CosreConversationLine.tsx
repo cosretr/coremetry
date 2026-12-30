@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCatalogs } from '@/lib/i18n';
+import { useCatalogs, uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { CheckboxField, TextareaField } from '@/components/coremetry/Field';
 import { Button } from '@/components/shadcn/button';
@@ -248,7 +248,7 @@ function BannedPhrasesEditor({ saved, canEdit }: { saved: string[]; canEdit: boo
       {canEdit && (
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" disabled={draft === null || !!invalid || m.isPending} onClick={() => m.mutate(list)}>
-            Kaydet
+            {uiT('ui.m.save')}
           </Button>
           <span className="field-hint">{list.length} / {BANNED_PHRASES_MAX}</span>
         </div>
@@ -308,7 +308,7 @@ function ExternalReadOnlyEditor({ saved, canEdit }: { saved: string[]; canEdit: 
       {canEdit && (
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" disabled={draft === null || !!invalid || m.isPending} onClick={() => m.mutate(list)}>
-            Kaydet
+            {uiT('ui.m.save')}
           </Button>
           <span className="field-hint">{list.length} / {EXTERNAL_RO_MAX}</span>
         </div>

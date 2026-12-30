@@ -184,10 +184,10 @@ function pageControlsBars(rawSrc: string): Bar[] {
 const primaries = (s: string) => (s.match(/variant="primary"/g) ?? []).length;
 
 const CONVERTED: Record<string, string> = {
-  'pages/Users.tsx': '+ New user',
-  'pages/Monitors.tsx': '+ New monitor',
+  'pages/Users.tsx': "uiT('ui.m.newUser')",
+  'pages/Monitors.tsx': "uiT('ui.m.newMonitor')",
   'pages/Dashboards.tsx': "t('dashL.new', lang)", // '+ New dashboard' katalogda
-  'pages/Slos.tsx': '+ New SLO',
+  'pages/Slos.tsx': "uiT('ui.m.newSlo')",
   'pages/Alerts.tsx': "tn('alertsP.newAlertRule')", // v0.10.2486 — '+ New alert rule' katalogda
 };
 
@@ -251,7 +251,7 @@ describe('v0.10.1319 K1 — sayfa özel çiviler', () => {
   it('Slos: + New SLO md boy (size="sm" yok)', () => {
     const src = read('pages/Slos.tsx');
     const bar = pageControlsBars(src)[0];
-    expect(bar.actions).toContain('+ New SLO');
+    expect(bar.actions).toContain(`{uiT('ui.m.newSlo')}`);
     expect(bar.actions).not.toMatch(/size="sm"/);
   });
 

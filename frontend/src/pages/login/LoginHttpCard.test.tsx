@@ -106,7 +106,7 @@ describe('LoginHttpCard', () => {
     act(() => root?.unmount()); host?.remove(); seen.panels = [];
     const el = render(<LoginHttpCard http={{ ...HTTP, avg: undefined }} orgName="acme" />);
     expect(panels()).toHaveLength(1);
-    expect(el.textContent).not.toContain('Response time');
+    expect(el.textContent).not.toContain('Yanıt süresi');
   });
 
   it('başlık + satır başlıkları + tek statik lejant (TR)', () => {
@@ -114,9 +114,9 @@ describe('LoginHttpCard', () => {
     const txt = el.textContent ?? '';
     expect(txt).toContain('acme OpenTelemetry metrikleri · son 24 saat');
     expect(txt).toContain('tüm servisler');
-    expect(txt).toContain('Throughput · metrik');
-    expect(txt).toContain('şimdi · saniyede: HTTP 1.5K · gRPC 12 · Kafka 40.0K');
-    expect(txt).toContain('Response time · metrik');
+    expect(txt).toContain('Trafik · metrik');
+    expect(txt).toContain('şimdi · saniyede: HTTP 1,5 bin · gRPC 12 · Kafka 40,0 bin');
+    expect(txt).toContain('Yanıt süresi · metrik');
     expect(txt).toContain('ort 186 ms');
     expect(txt).not.toContain('p95');
     const legend = [...el.querySelectorAll('li')].map(l => l.textContent);
@@ -146,6 +146,6 @@ describe('LoginSummary → grafik kartı (lazy)', () => {
     await wait(); await wait();
     expect(el.textContent).not.toContain('OpenTelemetry metrikleri');
     expect(panels()).toHaveLength(0);
-    expect(el.textContent).toContain('5.0M');
+    expect(el.textContent).toContain('5,0 mn');
   });
 });

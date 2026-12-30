@@ -66,10 +66,10 @@ describe('v0.10.922 — tek durum → ton sözlüğü', () => {
   });
 
   it('yüzeyler sözlükten okur, kendi tonunu seçmez', () => {
-    expect(inbox).toContain("<TriageStatusBadge s={k} label={k} title={tf('inbox.cell.status', lang, { s })} />"); // v0.10.2283
+    expect(inbox).toContain(`<TriageStatusBadge s={k} label={stateText(k)} title={tf('inbox.cell.status', lang, { s: stateText(s) })} />`); // v0.10.2283
     expect(anomalies).toContain('<TriageStatusBadge s={s} label={label}');
     expect(detail).toContain('<ProblemStatusBadge status={problem.status} />');
-    expect(detail).toContain('<TriageStatusBadge s={state} label={STATE_LABEL[state]} />');
+    expect(detail).toContain('<TriageStatusBadge s={state} label={stateText(STATE_LABEL[state], true)} />');
     // Eski el-yapımı durum rozetleri geri gelmesin.
     for (const src of [inbox, anomalies, detail].map(code)) {
       expect(src).not.toMatch(/className="badge b-(err|warn|ok)">(OPEN|ACK|RESOLVED)</);
@@ -87,13 +87,13 @@ describe('v0.10.922 — tek durum → ton sözlüğü', () => {
 // Incident, Incidents, Watchers onu ProblemDetail'in ağır zinciri (TimeChart,
 // AI panelleri, RootCausePanel → döngü) olmadan kullanır.
 describe('v0.10.929 — durum sözlüğü hafif yaprak modülde', () => {
-  it('yaprak yalnız React TİPİ içe aktarır (ProblemDetail/ağır zincir yok)', () => {
+  it('yaprak yalnız React TİPİ ve durum sözcüğünü içe aktarır (ProblemDetail/ağır zincir yok)', () => {
     const imports = leaf.match(/^import .*$/gm) ?? [];
-    expect(imports).toEqual(["import type { CSSProperties } from 'react';"]);
+    expect(imports).toEqual(["import type { CSSProperties } from 'react';", "import { stateText } from '@/lib/i18n';"]);
     expect(code(leaf)).not.toContain('ProblemDetail');
     // Yeniden dışa aktarma (`export … from`) ya da dinamik import da ağır
-    // modülü yaprağın parçasına çekerdi: tek `from` 'react', `import(` yok.
-    expect(code(leaf).match(/\bfrom\s+'[^']+'/g) ?? []).toEqual(["from 'react'"]);
+    // modülü yaprağın parçasına çekerdi: yalnız 'react' ve lib/i18n, `import(` yok.
+    expect(code(leaf).match(/\bfrom\s+'[^']+'/g) ?? []).toEqual(["from 'react'", "from '@/lib/i18n'"]);
     expect(code(leaf)).not.toMatch(/\bimport\s*\(/);
   });
 
@@ -126,7 +126,7 @@ describe('v0.10.929 — durum sözlüğü hafif yaprak modülde', () => {
 describe('v0.10.922 — bir olgu = bir sinyal (renk yalnız öncelikte)', () => {
   it('Problem detay şeridi: şiddet nötr, öncelik paylaşılan atomdan', () => {
     const d = code(detail);
-    expect(d).toContain('<span className="badge b-gray">{problem.severity.toUpperCase()}</span>');
+    expect(d).toContain('<span className="badge b-gray">{stateText(problem.severity, true)}</span>');
     // v0.10.2126 (Problems S6) — öncelik şeritten başlığa ("P1 · düz cümle")
     // taşındı; hâlâ paylaşılan atomdan.
     // v0.10.2300 (S3) — gerekçe arayüz dilinde (TR aynen): prioReasonView üzerinden.

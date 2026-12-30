@@ -26,6 +26,8 @@ vi.mock('@/lib/api', () => ({ api: { getSMTP, putSMTP, testSMTP: vi.fn() } }));
 
 import { SMTPTab } from './SmtpTab';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement | null = null; let root: Root | null = null;
 function render(): HTMLElement {
@@ -44,7 +46,7 @@ function setValue(ctl: HTMLInputElement, text: string) {
   ctl.dispatchEvent(new Event('input', { bubbles: true }));
 }
 async function save(el: HTMLElement) {
-  const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save settings')!;
+  const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Kaydet')!;
   await act(async () => { btn.closest('form')!.requestSubmit(btn); });
   await tick();
   expect(putSMTP).toHaveBeenCalledTimes(1);

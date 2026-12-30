@@ -13,7 +13,7 @@ import {
   type KafkaConsumerRow, type KafkaProducerRow,
 } from '@/pages/messaging/kafkaOverview';
 import type { TimeRange } from '@/lib/types';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2306 — tablo metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2306 — tablo metinleri arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 type Win = { from: number; to: number };
@@ -27,7 +27,7 @@ const podsText = (pods: PodCounts, service: string, clientId: string) => {
   return n == null ? '—' : fmtNum(n);
 };
 const none = (v: number | null, f: (v: number) => string) => (v == null ? '—' : f(v));
-const rate = (v: number) => fmtSmart(v, 'reqps');
+const rate = (v: number) => fmtSmart(v);
 
 const svcLink = (service: string, clientId: string, side: 'kcons' | 'kprod', range: TimeRange, lang: Lang = 'tr') => (service
   ? <EntityLink to={{ kind: 'service', name: service, opts: { tab: 'messaging', range, params: { [side]: clientId } } }}
@@ -64,7 +64,7 @@ export function TopicConsumersTable({ topic, range, win, pods }: { topic: string
   // grisi üstünde çıplak kalmasın; beyaz yüzey (table-wrap).
   return (
     <div className="table-wrap">
-    <DataTable<KafkaConsumerRow> storageKey="msg-topic-kafka-consumers" columns={cols} rows={rows} ariaLabel="Consumers"
+    <DataTable<KafkaConsumerRow> storageKey="msg-topic-kafka-consumers" columns={cols} rows={rows} ariaLabel={uiT('ui.m.consumers')}
       getRowKey={r => r.key} sort={{ initial: { id: 'lag', dir: 'desc' } }}
       state={vmState(q.pending('lag') || q.pending('rate'), err, t('kmsg.noConsMetric', lang), lang)}
       renderCell={(r, c) => {
@@ -106,7 +106,7 @@ export function TopicProducersTable({ topic, range, win, pods }: { topic: string
   // grisi üstünde çıplak kalmasın; beyaz yüzey (table-wrap).
   return (
     <div className="table-wrap">
-    <DataTable<KafkaProducerRow> storageKey="msg-topic-kafka-producers" columns={cols} rows={rows} ariaLabel="Producers"
+    <DataTable<KafkaProducerRow> storageKey="msg-topic-kafka-producers" columns={cols} rows={rows} ariaLabel={uiT('ui.m.producers')}
       getRowKey={r => r.key} sort={{ initial: { id: 'send', dir: 'desc' } }}
       state={vmState(q.pending('send'), q.error('send'), t('kmsg.noProdMetric', lang), lang)}
       renderCell={(r, c) => {

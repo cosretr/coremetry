@@ -5,7 +5,8 @@ import type { Problem, ProblemLogTemplateEvidence } from '@/lib/types';
 import { Sect } from './detailSections';
 import { isProblemLive } from './alertMetricSeries';
 import { newTemplateLogsHref, startOffsetLabel, startOffsetTitle } from './problemLogTemplates';
-import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2286 — metinler arayüz dilinde (TR aynı)
+import { t, tf, useLang } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number'; // v0.10.2286 — metinler arayüz dilinde (TR aynı)
 
 // ProblemNewLogTemplates — v0.10.1113 (operatör onaylı kuyruk maddesi "Log
 // şablonu kök neden bağlantısı"). "Başlangıçta doğan log şablonları": problem
@@ -58,7 +59,7 @@ function NewTemplateRow({ row: r, win }: { row: ProblemLogTemplateEvidence; win:
           {startOffsetLabel(r.offsetSec, lang)}
         </span>
         <span title={t('pnt.count.title', lang)}>
-          {tf('pnt.count', lang, { n: r.totalCount.toLocaleString() })}
+          {tf('pnt.count', lang, { n: fmtInt(r.totalCount) })}
         </span>
         <Link to={newTemplateLogsHref(r, win)}
           title={r.query ? tf('pnt.open.q', lang, { q: r.query }) : t('pnt.open.title', lang)}>

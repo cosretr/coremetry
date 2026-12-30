@@ -35,6 +35,8 @@ vi.mock('@/lib/api', () => ({ api: { getLogstoreSettings, putLogstoreSettings, t
 
 import { ElasticTab } from './ElasticTab';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 let host: HTMLDivElement | null = null; let root: Root | null = null;
 function render(): HTMLElement {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,7 +60,7 @@ function setValue(ctl: HTMLInputElement, text: string) {
   ctl.dispatchEvent(new Event('input', { bubbles: true }));
 }
 async function save(el: HTMLElement) {
-  const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save & apply')!;
+  const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Kaydet')!;
   act(() => { btn.click(); });
   await tick();
   expect(putLogstoreSettings).toHaveBeenCalledTimes(1);

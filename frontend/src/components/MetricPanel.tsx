@@ -13,6 +13,7 @@ import {
   type MetricQuery,
 } from '@/lib/metricQuery';
 import type { PanelMenuAction } from '@/lib/chart/panelMenu';
+import { uiT } from '@/lib/i18n';
 
 // MetricPanel — "every metric is a doorway." The ONE reusable affordance every
 // metric panel/KPI opts into so there are zero per-page click handlers: a panel
@@ -196,12 +197,12 @@ export function MetricPanel(props: MetricPanelProps) {
   // taşınması) devredilen satıra da BEDAVA geliyor; ikinci bir adres kurma
   // yolu doğmadığı için bozulması da imkânsız.
   const actions: PanelMenuAction[] = [
-    { key: 'explore', label: '⤢ Explore', onClick: () => runAction('explore') },
-    { key: 'edit', label: '✎ Edit', onClick: () => runAction('edit') },
-    { key: 'view', label: '⟨⟩ View query', onClick: () => runAction('view') },
+    { key: 'explore', label: uiT('ui.m.explore'), onClick: () => runAction('explore') },
+    { key: 'edit', label: uiT('ui.m.edit'), onClick: () => runAction('edit') },
+    { key: 'view', label: uiT('ui.m.viewQuery'), onClick: () => runAction('view') },
     {
       key: 'copy',
-      label: linkCopied ? '⧉ Copied' : '⧉ Copy link',
+      label: linkCopied ? uiT('ui.m.copied2') : uiT('ui.m.copyLink'),
       onClick: () => runAction('copy'),
       // Geri bildirim satırın kendisinde okunuyor → menü açık kalmalı.
       keepOpen: true,
@@ -214,7 +215,7 @@ export function MetricPanel(props: MetricPanelProps) {
   const overflow = (
     <div ref={menuRef} style={{ position: 'relative' }}>
       <IconButton
-        aria-label="Panel menu"
+        aria-label={uiT('ui.m.panelMenu')}
         // v0.10.926 — ⋯ z-index 4'lük kaplamada: ipucu o yığın bağlamına
         // hapsolur; üste açılırsa /service'in yapışkan sekme şeridi (z 5)
         // örter. Aşağı, panelin kendi gövdesine açılır.
@@ -231,7 +232,7 @@ export function MetricPanel(props: MetricPanelProps) {
           opacity: hovered || menuOpen ? 1 : 0,
           transition: 'opacity .12s ease',
         }}
-        tooltip="Panel actions"
+        tooltip={uiT('ui.m.panelActions')}
         // v0.9.890 — glif ⋮ değil ⋯. Bu tetik ile Dashboard'ınki AYNI
         // işti, aynı 26×24 kutuydu ve GLİFLERİ farklıydı; denetim bunu
         // ayrıca kusur olarak işaretledi. İkisi de yatay üç nokta.
@@ -287,7 +288,7 @@ export function MetricPanel(props: MetricPanelProps) {
           <LinkButton
             tone="muted"
             onClick={explore}
-            title={`Explore — ${describeMetricQuery(mq)} (press e)`}
+            title={uiT('ui.m.explorePressE', { a: describeMetricQuery(mq) })}
             style={{ fontWeight: 600, fontSize: 13 }}
             className="metric-panel-title"
           >
@@ -319,7 +320,7 @@ export function MetricPanel(props: MetricPanelProps) {
       <div
         onClick={menuOnly ? undefined : onBodyClick}
         style={{ cursor: menuOnly ? 'default' : 'pointer' }}
-        title={menuOnly ? undefined : 'Open in Explore (press e)'}
+        title={menuOnly ? undefined : uiT('ui.m.openInExplorePressE')}
       >
         {props.suppressMenu ? props.children(actions) : props.children}
       </div>
@@ -328,7 +329,7 @@ export function MetricPanel(props: MetricPanelProps) {
       {viewOpen && (
         <div
           role="dialog"
-          aria-label="Metric query"
+          aria-label={uiT('ui.m.metricQuery')}
           onClick={e => e.stopPropagation()}
           style={{
             position: 'absolute', top: 30, right: 0, zIndex: 'var(--z-popover)',
@@ -343,14 +344,14 @@ export function MetricPanel(props: MetricPanelProps) {
               fontSize: 10.5, fontWeight: 700, letterSpacing: '.5px',
               color: 'var(--text3)', textTransform: 'uppercase',
             }}>
-              Query
+              {uiT('ui.m.query')}
             </span>
             <span style={{ flex: 1 }} />
-            <CopyButton value={shownQuery} title="Copy query" />
+            <CopyButton value={shownQuery} title={uiT('ui.m.copyQuery')} />
             <Button
               variant="secondary"
               size="sm"
-              aria-label="Close"
+              aria-label={uiT('ui.m.close')}
               onClick={() => setViewOpen(false)}
             >
               ✕

@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { directoryAttributeRows, orgRows, userDetailTabFromParam, userSourceLabel, userStatus } from './userDetailModel';
+
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
 
 // v0.10.1731 — kullanıcı detay sayfası saf yardımcıları.
 describe('userDetailModel', () => {

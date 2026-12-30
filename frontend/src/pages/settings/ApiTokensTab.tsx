@@ -10,6 +10,7 @@ import { copyToClipboard } from '@/lib/clipboard';
 import type { APIToken } from '@/lib/types';
 import { FlashBox } from './shared';
 import { tsLong } from '@/lib/utils';
+import { uiT } from '@/lib/i18n';
 
 // v0.9.872 (tutarlılık denetimi BT5) — `is-fit` sınıfı vardı, primitif
 // yoktu. Kolon genişliği BEYAN EDİLMEDİĞİ için isFitTables.test.ts bu
@@ -59,10 +60,10 @@ function CopyLine({ text }: { text: string }) {
             setOk(done);
             if (done) setTimeout(() => setOk(null), 2500);
           }}>
-          {ok === true ? '✓ Kopyalandı' : 'Kopyala'}
+          {ok === true ? uiT('ui.m.copied4') : uiT('ui.m.copy')}
         </Button>
       </div>
-      {ok === false && <div className="mt-1.5 text-(--err)">Kopyalanamadı — metni elle seçip kopyala.</div>}
+      {ok === false && <div className="mt-1.5 text-(--err)">{uiT('ui.m.copyFailedSelectTheTextAnd')}</div>}
     </>
   );
 }
@@ -86,7 +87,7 @@ export function ApiTokensTab() {
   const tableState: DataTableStateInput<APIToken> =
     tokens === undefined ? { kind: 'loading' }
     : tokens === null ? { kind: 'error' }
-    : { kind: 'empty', message: 'Henüz token yok — yukarıdan bir ad verip üret, GenAI Studio agent\'ının MCP bağlantısına yapıştır.' };
+    : { kind: 'empty', message: uiT('ui.m.noTokensYetNameOneAbove') };
 
   const create = async () => {
     setBusy(true); setMsg(null); setFresh(null);
@@ -102,10 +103,9 @@ export function ApiTokensTab() {
 
   const revoke = async (t: APIToken) => {
     if (!await confirm({
-      title: 'Token iptal edilsin mi?',
-      body: <><b>{t.name}</b> iptal edilecek. Bu token’ı kullanan
-        sistemler <b>ANINDA</b> erişimi kaybeder; iptal geri alınamaz.</>,
-      confirmLabel: 'Token’ı iptal et',
+      title: uiT('ui.m.revokeToken'),
+      body: <><b>{t.name}</b> {uiT('ui.m.willBeRevokedSystemsUsingThis')} <b>{uiT('ui.m.immediately')}</b> {uiT('ui.m.thisCannotBeUndone')}</>,
+      confirmLabel: uiT('ui.m.revokeToken2'),
       danger: true,
     })) return;
     try { await api.revokeAPIToken(t.id); load(); }
@@ -125,7 +125,7 @@ export function ApiTokensTab() {
       case 'createdAt': return <span className="font-mono">{tsLong(t.createdAt)}</span>;
       case 'revoked': return <StatusBadge status="unknown">{t.revoked ? 'REVOKED' : 'ACTIVE'}</StatusBadge>;
       case 'actions': return !t.revoked && (
-        <Button variant="ghost-danger" size="sm" onClick={() => { void revoke(t); }}>İptal et</Button>
+        <Button variant="ghost-danger" size="sm" onClick={() => { void revoke(t); }}>{uiT('ui.m.revoke')}</Button>
       );
       default: return null;
     }
@@ -135,36 +135,32 @@ export function ApiTokensTab() {
     <div className="max-w-[720px]">
       <h2 className="mb-1.5 text-[length:var(--fs-lg)] font-semibold">API Tokens</h2>
       <p className="mb-4 text-[length:var(--fs-md)] text-(--text2)">
-        Harici sistemlerin (GenAI Studio agent'ları, otomasyonlar) Coremetry
-        API'sine ve MCP'ye kimlikle bağlanması için
-        uzun ömürlü token'lar. <code>Authorization: Bearer cmk_…</code> ile
-        kullanılır; agent'lar için <b>viewer</b> rolü önerilir (tüm MCP
-        tool'ları salt okuma).
+        {uiT('ui.m.longLivedTokensThatLetExternal')} <code>Authorization: Bearer cmk_…</code> {uiT('ui.m.isHowTheyAreSentFor')} <b>viewer</b> {uiT('ui.m.roleIsRecommendedAllMcpTools')}
       </p>
       <div className="mb-4 text-[length:var(--fs-sm)]">
-        <div className="font-semibold">MCP adresi</div>
+        <div className="font-semibold">{uiT('ui.m.mcpAddress')}</div>
         <CopyLine text={mcpURL()} />
       </div>
 
       <div className="flex flex-wrap items-start gap-3">
-        <Field label="Ad" small hint="ör. genai-studio-sre-agent" value={name} onChange={e => setName(e.target.value)} />
-        <SelectField label="Rol" small value={role} onChange={e => setRole(e.target.value)}>
-          <option value="viewer">viewer (önerilen)</option>
+        <Field label={uiT('ui.m.name')} small hint={uiT('ui.m.eGGenaiStudioSreAgent')} value={name} onChange={e => setName(e.target.value)} />
+        <SelectField label={uiT('ui.m.role')} small value={role} onChange={e => setRole(e.target.value)}>
+          <option value="viewer">{uiT('ui.m.viewerRecommended')}</option>
           <option value="editor">editor</option>
           <option value="admin">admin</option>
         </SelectField>
         <Button className="mt-5" size="sm" onClick={() => { void create(); }} disabled={!name.trim()} loading={busy}>
-          + Token üret
+          {uiT('ui.m.generateToken')}
         </Button>
       </div>
 
       {fresh && (
         <div className="my-3 rounded-md border border-(--warn)/35 bg-(--warn)/8 px-3 py-2.5 text-[length:var(--fs-sm)]">
-          <b>Token'ı ŞİMDİ kopyala — bir daha gösterilmeyecek:</b>
+          <b>{uiT('ui.m.copyTheTokenNowItWill')}</b>
           <CopyLine text={fresh} />
-          <div className="mt-3 font-semibold">Claude Code'da çalıştırılacak komut</div>
+          <div className="mt-3 font-semibold">{uiT('ui.m.commandToRunInClaudeCode')}</div>
           <CopyLine text={mcpCommand(fresh)} />
-          <div className="mt-3 font-semibold">Cursor ve benzeri araçların MCP ayarı (mcp.json)</div>
+          <div className="mt-3 font-semibold">{uiT('ui.m.mcpConfigForCursorAndSimilar')}</div>
           <CopyLine text={mcpJSON(fresh)} />
         </div>
       )}

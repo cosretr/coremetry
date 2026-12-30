@@ -15,6 +15,7 @@
 // anahtarı (`logs_search.patternInsights`, varsayılan KAPALI): Desenler
 // sekmesine Elasticsearch'e iki ek sorgu ekler (1877 olayı: ölçülmeden açılmaz).
 import { useId, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { Label } from '@/components/shadcn/label';
 import { Spinner } from '@/components/Spinner';
@@ -116,7 +117,7 @@ export function LogsSearchSettingsCard() {
           sekmesi açılınca, ilk 20 desen için iki toplu sorgu (her biri en çok 2 sn). Yalnız Elasticsearch log arka ucunda.
         </p>
       </div>
-      <ActionRow confirm={<Button type="submit" loading={busy}>Kaydet</Button>} />
+      <ActionRow confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? NOTE : 'text-[length:var(--fs-sm)] text-status-critical'}>{msg.text}</p>}
     </form>
   );

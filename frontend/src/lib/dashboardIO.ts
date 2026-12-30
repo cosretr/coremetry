@@ -1,4 +1,5 @@
 import type { Dashboard, Panel, DashboardVariable } from './types';
+import { uiT } from '@/lib/i18n';
 
 // Dashboard JSON export/import (v0.6.50). Pure functions so the
 // validation is unit-testable and shared between the list page's
@@ -81,25 +82,25 @@ export function parseDashboardImport(text: string): {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error('not valid JSON');
+    throw new Error(uiT('ui.m.notValidJson'));
   }
   if (raw === null || typeof raw !== 'object') {
-    throw new Error('expected a JSON object');
+    throw new Error(uiT('ui.m.expectedAJsonObject'));
   }
   const obj = raw as Record<string, unknown>;
 
   // Schema gate: present → must be a version we know. Absent → treat
   // as a bare/legacy dashboard object (best-effort).
   if (typeof obj.schema === 'string' && obj.schema !== SCHEMA) {
-    throw new Error(`unsupported schema "${obj.schema}" (this build reads ${SCHEMA})`);
+    throw new Error(uiT('ui.m.unsupportedSchemaThisBuildReads', { a: obj.schema, b: SCHEMA }));
   }
 
   const name = typeof obj.name === 'string' ? obj.name.trim() : '';
   if (!name) {
-    throw new Error('missing "name"');
+    throw new Error(uiT('ui.m.missingName'));
   }
   if (!Array.isArray(obj.panels)) {
-    throw new Error('"panels" must be an array');
+    throw new Error(uiT('ui.m.panelsMustBeAnArray'));
   }
   const description = typeof obj.description === 'string' ? obj.description : '';
   const variables = Array.isArray(obj.variables) ? (obj.variables as DashboardVariable[]) : [];

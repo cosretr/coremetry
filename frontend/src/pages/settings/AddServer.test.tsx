@@ -18,6 +18,8 @@ import { AgentsTab } from './AgentsTab';
 import { ConfirmGate } from '@/components/coremetry/Confirm';
 import { deliveryReason, joinState } from './agentDelivery';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 const SECRET = 'cma_verysecrettokenvalue';
 const INSTALL: OpampInstall = {
   settings: {

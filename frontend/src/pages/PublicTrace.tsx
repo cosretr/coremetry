@@ -11,7 +11,8 @@ import { LogTable } from '@/components/LogTable';
 import { fmtNs, tsLong } from '@/lib/utils';
 import { useOutsideClose } from '@/lib/useOutsideClose';
 import type { SpanRow, LogRow } from '@/lib/types';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number';
 
 // Public read-only trace viewer. Hit by /public/trace?token=xxx;
 // the URL encoding lets the snapshot link be plain HTTP-shareable
@@ -71,12 +72,12 @@ function PublicTraceInner() {
     q.isPending ? undefined : q.isError ? null : q.data;
 
   if (!token) {
-    return <Empty icon="⚠" title="Missing share token" />;
+    return <Empty icon="⚠" title={uiT('ui.m.missingShareToken')} />;
   }
   if (data === undefined) return <Spinner />;
   if (data === null) {
-    return <Empty icon="⚠" title="Snapshot not found or expired">
-      The link you opened is no longer valid. Ask whoever shared it to mint a fresh one.
+    return <Empty icon="⚠" title={uiT('ui.m.snapshotNotFoundOrExpired')}>
+      {uiT('ui.m.theLinkYouOpenedIsNo')}
     </Empty>;
   }
 
@@ -86,9 +87,8 @@ function PublicTraceInner() {
   // below crashes the whole public viewer with a white screen
   // instead of showing the "no spans" empty state.
   if (!data.spans || data.spans.length === 0) {
-    return <Empty icon="⚠" title="Snapshot has no spans">
-      The trace was captured but no spans are attached — the link is valid
-      but there's nothing to render.
+    return <Empty icon="⚠" title={uiT('ui.m.snapshotHasNoSpans')}>
+      {uiT('ui.m.theTraceWasCapturedButNo')}
     </Empty>;
   }
   const sel = data.spans.find(s => s.spanId === selectedId) ?? null;
@@ -117,13 +117,13 @@ function PublicTraceInner() {
         <div>
           <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.3px' }}><Wordmark /></div>
           <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-            Shared trace · public read-only snapshot
+            {uiT('ui.m.sharedTracePublicReadOnlySnapshot')}
           </div>
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ fontSize: 11, color: 'var(--text3)', textAlign: 'right', lineHeight: 1.5 }}>
-          {data.createdBy && <>Shared by <code style={{ background: 'var(--bg2)', padding: '1px 5px', borderRadius: 3 }}>{data.createdBy}</code><br /></>}
-          Expires {tsLong(data.expiresAt)}
+          {data.createdBy && <>{uiT('ui.m.sharedBy')} <code style={{ background: 'var(--bg2)', padding: '1px 5px', borderRadius: 3 }}>{data.createdBy}</code><br /></>}
+          {uiT('ui.m.expires')} {tsLong(data.expiresAt)}
         </div>
       </div>
 
@@ -141,7 +141,7 @@ function PublicTraceInner() {
                 başlangıç) sağa dayalı küme; süre şeridin belirgin sayısı. */}
             <span className="trace-summary__measures">
               <span className="trace-summary__dur" title={t('ui.t.totalTraceDurationFirst', lang)}>⏱ {fmtNs(totalNs)}</span>
-              <span className="trace-summary__counts">{data.spans.length} spans</span>
+              <span className="trace-summary__counts">{uiT('ui.m.spansN', { n: data.spans.length })}</span>
               {root && <span className="trace-summary__start" title={t('ui.t.traceStartRootSpan', lang)}>{tsLong(root.startTime)}</span>}
             </span>
           </>
@@ -153,8 +153,8 @@ function PublicTraceInner() {
           The Logs tab renders the SNAPSHOT frozen at share time; it
           never queries the live logstore from this anonymous route. */}
       <TabStrip ariaLabel={t('ui.t.traceView', lang)} value={tab} onChange={setTab} style={{ marginBottom: 10 }} tabs={[
-        { key: 'waterfall', label: <>Waterfall <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{data.spans.length}</span></> },
-        { key: 'logs', label: <>Logs <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{logs.length}</span></> },
+        { key: 'waterfall', label: <>{uiT('ui.m.waterfall')} <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{data.spans.length}</span></> },
+        { key: 'logs', label: <>{uiT('ui.m.logs')} <span style={{ color: 'var(--text3)', marginLeft: 4 }}>{logs.length}</span></> },
       ]} />
 
       {tab === 'waterfall' && (
@@ -179,8 +179,8 @@ function PublicTraceInner() {
             }}>
               <span>
                 {logsTrunc > 0
-                  ? tf('ui.g.firstLogLinesThereWere', lang, { a: logs.length, b: logsTrunc.toLocaleString() })
-                  : `${logs.length} log line${logs.length === 1 ? '' : 's'} · captured at share time`}
+                  ? tf('ui.g.firstLogLinesThereWere', lang, { a: logs.length, b: fmtInt(logsTrunc) })
+                  : uiT('ui.m.logLineCapturedAtShareTime', { a: logs.length, b: logs.length === 1 ? '' : 's' })}
               </span>
             </div>
           )}

@@ -11,6 +11,9 @@
 // süzgeci ve kayan penceresi — çizgi eşiği problemin açıldığı yerde keser.
 
 import type { AlertRuleSeries, Problem, SpanMetricSeries } from '@/lib/types';
+import { activeLang } from '@/lib/format/lang';
+import { fmtInt, localize } from '@/lib/format/number';
+import { fmtMs } from '@/lib/utils';
 import type { ChartThreshold, ChartTimeRegion } from '@/lib/chart/overlays';
 import { comparatorSide } from '@/lib/chart/thresholdLines';
 import { isSvcSlowdownRule } from './svcSlowdownPivots'; // v0.10.1091
@@ -98,7 +101,7 @@ export function alertThreshold(
   p: Pick<Problem, 'threshold' | 'comparator' | 'severity' | 'metric'>,
 ): ChartThreshold {
   const unit = alertMetricUnit(p.metric);
-  const v = Number.isInteger(p.threshold) ? String(p.threshold) : String(Number(p.threshold.toFixed(2)));
+  const v = Number.isInteger(p.threshold) ? fmtInt(p.threshold) : localize(String(Number(p.threshold.toFixed(2))), activeLang());
   return {
     value: p.threshold,
     label: `${p.comparator || '>'} ${v}${UNIT_SUFFIX[unit] ?? ''}`,
@@ -120,7 +123,7 @@ export function alertLineThreshold(problemThreshold: number, s: Pick<AlertRuleSe
 export const SVC_SLOWDOWN_COLLAPSE_RULE_NAME = 'Yaygın yavaşlama · trafik çöküşü';
 
 function fmtOpFloor(ms: number): string {
-  return ms >= 1000 ? `${Number((ms / 1000).toFixed(1))} s` : `${Math.round(ms)} ms`;
+  return fmtMs(ms);
 }
 
 // alertChartThresholds — v0.10.1091 (inceleme E): grafiğin eşik çizgileri.

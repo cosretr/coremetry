@@ -23,9 +23,9 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { ServicePicker } from '@/components/ServicePicker';
 import { useServiceHealthcheck } from '@/lib/queries';
 import { cn } from '@/lib/cn';
-import { fmtClock } from '@/lib/utils';
+import { fmtClock, fmtFixed } from '@/lib/utils';
 import type { HealthcheckResult, HealthcheckRow, HealthcheckState } from '@/lib/types';
-import { t, useLang, tf } from '@/lib/i18n';
+import { t, useLang, tf, uiT } from '@/lib/i18n';
 import { langStrings } from '@/lib/langStrings';
 
 /** Durum etiketi (arayüz dilinde; renk değil metin taşır). 2026-12-19 (audit S6, D2 a):
@@ -59,7 +59,7 @@ export function HealthcheckResultView({ data }: { data: HealthcheckResult }) {
     <div className="flex flex-col gap-3">
       <p className={cn('m-0 text-[length:var(--fs-md)]', data.verdict === 'crit' && 'text-(--err)')}>{data.sentence}</p>
       <div className="field-hint m-0">
-        {tf('ui.f.hcMeta', lang, { w: data.window, a: at, s: (data.durationMs / 1000).toFixed(1) })}
+        {tf('ui.f.hcMeta', lang, { w: data.window, a: at, s: fmtFixed(data.durationMs / 1000, 1) })}
         {data.env ? ` · ${tf('ui.f.hcEnv', lang, { v: data.env })}` : ''}
         {data.partial ? ` · ${t('ui.f.hcPartial', lang)}` : ''}
       </div>
@@ -144,7 +144,7 @@ export function HealthcheckRunbookRow({ value, onChange, onRun }: {
         <div className="field-hint">{t('ui.t.readOnlyCheckPod', lang)}</div>
       </td>
       <td className="num">13</td>
-      <td><span className="badge b-gray">ON</span></td>
+      <td><span className="badge b-gray">{uiT('ui.m.on')}</span></td>
       <td><span className="badge b-gray">{t('ui.t.built2', lang)}</span></td>
       <td className="cell-faint">—</td>
       <td>

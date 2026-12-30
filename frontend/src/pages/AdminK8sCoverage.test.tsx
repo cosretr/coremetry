@@ -33,6 +33,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
 
 import AdminK8sCoveragePage from './AdminK8sCoverage';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 const base = (service: string, sampled: number): K8sCoverageRow => ({
   service, sampled,
   namespace: sampled, deployment: sampled, pod: sampled, podUid: 0, node: sampled, container: sampled, cluster: sampled,
@@ -128,10 +130,10 @@ describe('AdminK8sCoverage — sürüm/ortam sayaçları (v0.10.964)', () => {
     expect(ver.classList.contains('num')).toBe(true);
     expect(ver.classList.contains('cell-err')).toBe(false);
     expect(ver.classList.contains('cell-warn')).toBe(false);
-    expect(ver.getAttribute('title')).toBe('100/100 (%100)');
+    expect(ver.getAttribute('title')).toBe('100/100 (100%)');
 
     const tag = cell(t, 'svc-a', TAG);
-    expect(tag.textContent).toBe('%40');
+    expect(tag.textContent).toBe('40%');
     expect(tag.classList.contains('num')).toBe(true);
     expect(tag.classList.contains('cell-warn')).toBe(true);
 

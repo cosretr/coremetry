@@ -1,4 +1,4 @@
-import { NO_DATA, isNum, type Lang } from './lang';
+import { NO_DATA, activeLang, isNum, type Lang } from './lang';
 
 // lib/format/number — sayı biçimi (v0.10.2484, denetim BÖLÜM 2).
 //
@@ -71,4 +71,15 @@ export function compact(v: number | null | undefined, lang: Lang): string {
     if (abs >= steps[i]) return sign + localize((abs / steps[i]).toFixed(1), lang) + suffixes[i];
   }
   return Number.isInteger(v) ? String(v) : decimal(v, lang);
+}
+
+/** Tam sayı, etkin dille: TR "1.234.567" / EN "1,234,567" (hook'suz hücreler). */
+export function fmtInt(v: number | null | undefined): string {
+  return count(v, activeLang());
+}
+
+/** Para, dile göre: money(2090, 2, 'tr') → "$2.090,00"; EN "$2,090.00". */
+export function money(v: number | null | undefined, digits: number, lang: Lang): string {
+  if (!isNum(v)) return NO_DATA;
+  return (v < 0 ? '-$' : '$') + fixed(Math.abs(v), digits, lang);
 }

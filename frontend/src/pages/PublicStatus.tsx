@@ -4,7 +4,8 @@ import { TelescopeIcon } from '@/components/TelescopeIcon';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui';
-import { fmtDateTime, tsLong } from '@/lib/utils';
+import { fmtDateTime, fmtPct, tsLong, fmtFixed } from '@/lib/utils';
+import { uiT, stateText } from '@/lib/i18n';
 
 // /public-status — customer-facing status page. Standalone
 // layout (no sidebar, no auth, no Coremetry chrome). Polls
@@ -73,15 +74,15 @@ export default function PublicStatusPage() {
   if (data === undefined) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg0)' }}>
-        <Spinner label="Loading status…" />
+        <Spinner label={uiT('ui.m.loadingStatus')} />
       </div>
     );
   }
   if (data === null) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg0)' }}>
-        <Empty icon="⚠" title="Could not load status">
-          The status feed didn't respond. It refreshes automatically — this page will recover on its own once the service is reachable.
+        <Empty icon="⚠" title={uiT('ui.m.couldNotLoadStatus')}>
+          {uiT('ui.m.theStatusFeedDidntRespondIt')}
         </Empty>
       </div>
     );
@@ -104,7 +105,7 @@ export default function PublicStatusPage() {
         <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
           {data.title && data.title !== 'Service Status' && data.title !== 'Acme Status'
             ? data.title
-            : 'Status'}
+            : uiT('ui.m.status3')}
         </div>
         <span style={{ marginLeft: 'auto' }} />
         <ThemeToggle />
@@ -126,7 +127,7 @@ export default function PublicStatusPage() {
             underneath. */}
         {data.components.length > 0 && (
           <section style={{ marginTop: 56 }}>
-            <SectionHeading>Components</SectionHeading>
+            <SectionHeading>{uiT('ui.m.components')}</SectionHeading>
             <div style={{
               border: '1px solid var(--border)', borderRadius: 8,
               overflow: 'hidden',
@@ -143,19 +144,19 @@ export default function PublicStatusPage() {
             "what happened today" question lands first. */}
         {data.incidents.length > 0 ? (
           <section style={{ marginTop: 56 }}>
-            <SectionHeading>Past incidents</SectionHeading>
+            <SectionHeading>{uiT('ui.m.pastIncidents')}</SectionHeading>
             <IncidentList incidents={data.incidents} />
           </section>
         ) : (
           <section style={{ marginTop: 56 }}>
-            <SectionHeading>Past incidents</SectionHeading>
+            <SectionHeading>{uiT('ui.m.pastIncidents')}</SectionHeading>
             <div style={{
               padding: 24, textAlign: 'center',
               color: 'var(--text3)', fontSize: 13,
               border: '1px solid var(--border)', borderRadius: 8,
               background: 'var(--bg1)',
             }}>
-              No incidents reported.
+              {uiT('ui.m.noIncidentsReported')}
             </div>
           </section>
         )}
@@ -173,7 +174,7 @@ export default function PublicStatusPage() {
           color: 'var(--text3)', fontSize: 11,
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
         }}>
-          <TelescopeIcon size={12} /> <span>Powered by Coremetry</span>
+          <TelescopeIcon size={12} /> <span>{uiT('ui.m.poweredByCoremetry')}</span>
         </div>
       </div>
     </div>
@@ -199,9 +200,9 @@ function Hero({ status, description, checkedAt }: {
   description?: string;
   checkedAt: string;
 }) {
-  const headline = status === 'operational' ? 'All systems operational'
-    : status === 'degraded'    ? 'Some systems are experiencing issues'
-    :                            'Major outage in progress';
+  const headline = status === 'operational' ? uiT('ui.m.pubAllOk')
+    : status === 'degraded'    ? uiT('ui.m.pubDegraded')
+    :                            uiT('ui.m.pubOutage');
   const accent = status === 'operational' ? 'var(--ok)'
     : status === 'degraded'    ? 'var(--warn)'
     :                            'var(--err)';
@@ -249,7 +250,7 @@ function Hero({ status, description, checkedAt }: {
       <div style={{
         fontSize: 11, color: 'var(--text3)',
       }}>
-        Last updated {fmtDateTime(new Date(checkedAt))} · refreshes every 30s
+        {uiT('ui.m.lastUpdated')} {fmtDateTime(new Date(checkedAt))} {uiT('ui.m.refreshesEvery30s')}
       </div>
     </div>
   );
@@ -314,9 +315,9 @@ function ComponentLine({ c, first }: { c: ComponentRow; first: boolean }) {
             display: 'flex', justifyContent: 'space-between',
             fontSize: 10, color: 'var(--text3)', marginTop: 6,
           }}>
-            <span>{c.uptimeDays.length} days ago</span>
-            <span>{uptimePct(c.uptimeDays)}% uptime</span>
-            <span>Today</span>
+            <span>{uiT('ui.m.daysAgoN', { n: c.uptimeDays.length })}</span>
+            <span>{uiT('ui.m.uptimeP', { a: uptimePct(c.uptimeDays) })}</span>
+            <span>{uiT('ui.m.today')}</span>
           </div>
         </div>
       )}
@@ -331,9 +332,9 @@ function UptimeBar({ days }: { days: number[] }) {
         let bg = 'var(--ok)';
         let title: string;
         if (r < 0)         { bg = 'var(--bg3)'; title = 'No data'; }
-        else if (r < 0.95) { bg = 'var(--err)'; title = `${(r * 100).toFixed(1)}% — major issues`; }
-        else if (r < 0.99) { bg = 'var(--warn)'; title = `${(r * 100).toFixed(1)}% — minor issues`; }
-        else               { title = `${(r * 100).toFixed(1)}% uptime`; }
+        else if (r < 0.95) { bg = 'var(--err)'; title = uiT('ui.m.barMajor', { a: fmtPct(r * 100, 1) }); }
+        else if (r < 0.99) { bg = 'var(--warn)'; title = uiT('ui.m.barMinor', { a: fmtPct(r * 100, 1) }); }
+        else               { title = uiT('ui.m.uptimeP', { a: fmtPct(r * 100, 1) }); }
         return <span key={i} title={title} style={{
           flex: 1, height: 28, background: bg,
           borderRadius: 2, opacity: 0.9,
@@ -347,7 +348,7 @@ function uptimePct(days: number[]): string {
   const valid = days.filter(d => d >= 0);
   if (valid.length === 0) return '—';
   const avg = valid.reduce((a, b) => a + b, 0) / valid.length;
-  return (avg * 100).toFixed(2);
+  return fmtPct(avg * 100, 2);
 }
 
 // IncidentList — groups by recency bucket so the visitor sees
@@ -367,17 +368,17 @@ function IncidentList({ incidents }: { incidents: IncidentRow[] }) {
   const labelFor = (ts: number): string => {
     const day = startOfDay(ts);
     const today0 = today.getTime();
-    if (day === today0) return 'Today';
-    if (day === today0 - dayMs) return 'Yesterday';
-    if (now - day < 7 * dayMs) return 'This week';
-    if (now - day < 30 * dayMs) return 'This month';
-    return 'Earlier';
+    if (day === today0) return uiT('ui.m.dayToday');
+    if (day === today0 - dayMs) return uiT('ui.m.dayYesterday');
+    if (now - day < 7 * dayMs) return uiT('ui.m.dayWeek');
+    if (now - day < 30 * dayMs) return uiT('ui.m.dayMonth');
+    return uiT('ui.m.dayEarlier');
   };
   for (const i of incidents) {
     const k = labelFor(i.startedAt);
     (buckets[k] ??= []).push(i);
   }
-  const order = ['Today', 'Yesterday', 'This week', 'This month', 'Earlier'];
+  const order = [uiT('ui.m.dayToday'), uiT('ui.m.dayYesterday'), uiT('ui.m.dayWeek'), uiT('ui.m.dayMonth'), uiT('ui.m.dayEarlier')];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
       {order.flatMap(k => buckets[k] ? [(
@@ -403,9 +404,9 @@ function IncidentList({ incidents }: { incidents: IncidentRow[] }) {
 function IncidentItem({ i, first }: { i: IncidentRow; first: boolean }) {
   const sevColor = i.severity === 'critical' ? 'var(--err)'
     : i.severity === 'warning' ? 'var(--warn)' : 'var(--text3)';
-  const statusLine = i.status === 'resolved' ? 'Resolved'
-    : i.status === 'acknowledged' ? 'Investigating'
-    : 'Ongoing';
+  const statusLine = i.status === 'resolved' ? stateText('Resolved')
+    : i.status === 'acknowledged' ? uiT('ui.m.pubInvestigating')
+    : uiT('ui.m.pubOngoing');
   const started = new Date(i.startedAt / 1e6);
   return (
     <div style={{
@@ -418,7 +419,7 @@ function IncidentItem({ i, first }: { i: IncidentRow; first: boolean }) {
           color: sevColor,
           textTransform: 'uppercase', letterSpacing: 0.6,
         }}>
-          {i.severity}
+          {stateText(i.severity)}
         </span>
         <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
           {i.title}
@@ -461,11 +462,11 @@ function SubscribeForm() {
       setMsg({
         kind: 'ok',
         text: body.message
-          || 'Check your inbox — the subscription is inactive until you confirm.',
+          || uiT('ui.m.checkYourInboxTheSubscriptionIs'),
       });
       setEmail('');
     } catch (err: unknown) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Subscribe failed' });
+      setMsg({ kind: 'err', text: err instanceof Error ? err.message : uiT('ui.m.subscribeFailed') });
     } finally {
       setBusy(false);
     }
@@ -478,20 +479,19 @@ function SubscribeForm() {
       border: '1px solid var(--border)',
     }}>
       <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
-        Subscribe to updates
+        {uiT('ui.m.subscribeToUpdates')}
       </div>
       <p style={{ color: 'var(--text3)', fontSize: 12, margin: '6px 0 14px', lineHeight: 1.55 }}>
-        Get an email whenever an incident opens or resolves. You'll receive a
-        confirmation link first.
+        {uiT('ui.m.getAnEmailWheneverAnIncident')}
       </p>
       <form onSubmit={submit} style={{ display: 'flex', gap: 8 }}>
         <input required type="email" value={email}
           onChange={e => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          aria-label="Email address to subscribe"
+          placeholder={uiT('ui.m.youExampleCom')}
+          aria-label={uiT('ui.m.emailAddressToSubscribe')}
           style={{ flex: 1 }} />
         <Button variant="primary" type="submit" loading={busy}>
-          Subscribe
+          {uiT('ui.m.subscribe')}
         </Button>
       </form>
       {msg && (

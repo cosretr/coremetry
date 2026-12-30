@@ -13,9 +13,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lttb, type Point } from '@/lib/perf/lttb';
-import { tsShort } from '@/lib/utils';
+import { tsShort, fmtMs } from '@/lib/utils';
 import type { TraceRow } from '@/lib/types';
 import { fmtDur } from './shared';
+import { uiT } from '@/lib/i18n';
 
 const PAD = { l: 12, r: 12, t: 12, b: 16 };
 const MAX_POINTS = 2000;
@@ -216,7 +217,7 @@ export function LatencyScatter({
   if (rows.length === 0) {
     return (
       <div ref={wrapRef} style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text3)', fontSize: 12 }}>
-        No traces in view to plot.
+        {uiT('ui.m.noTracesInViewToPlot')}
       </div>
     );
   }
@@ -260,7 +261,7 @@ export function LatencyScatter({
           position: 'absolute', right: 4, top: tickTop(v),
           transform: 'translateY(-50%)', fontSize: 9, color: 'var(--text3)',
           background: 'var(--bg2)', padding: '0 3px', pointerEvents: 'none',
-        }}>{v >= 1000 ? '1s' : `${v}ms`}</div>
+        }}>{fmtMs(v)}</div>
       ))}
       {/* hover tooltip */}
       {hover && (

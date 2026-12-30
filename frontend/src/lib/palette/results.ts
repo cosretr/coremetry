@@ -9,7 +9,7 @@ import { paletteIdentityQuery, identityTracesHref, paletteProblemId, problemDisp
 import { searchSeeAllHref } from '@/lib/searchUrl'; // v0.10.1335
 import type { PaletteResult } from './pages';
 import type { LocalActionSpec } from './localActions';
-import { currentLang, t } from '@/lib/i18n';
+import { currentLang, t, uiT } from '@/lib/i18n';
 
 export const TRACE_ID_RE = /^[a-f0-9]{16,32}$/i;
 // v0.10.350 — kimlik adayı (function_id gibi): kalıp + değer artık
@@ -79,7 +79,7 @@ export function buildPaletteResults(inp: PaletteResultInput): PaletteResult[] {
     scored = [
       // PENCERESİZ: palet sonuçları navHref üzerinden gidiyor ve pencere
       // katmanı ORADA (v0.9.967/968).
-      { kind: 'trace', label: q, hint: 'Open trace', to: traceHref(q), score: 999 },
+      { kind: 'trace', label: q, hint: uiT('ui.m.openTrace'), to: traceHref(q), score: 999 },
       ...scored,
     ];
   } else if (q) {
@@ -109,7 +109,7 @@ export function buildPaletteResults(inp: PaletteResultInput): PaletteResult[] {
   // sıralamaya girmez; Enter/tık diğer sayfa satırları gibi navHref'ten geçer.
   const seeAll = searchSeeAllHref(query);
   if (seeAll) {
-    scored = [...scored, { kind: 'page', group: 'search', label: inp.seeAllLabel.replace('{q}', query.trim()), hint: 'Search', to: seeAll }];
+    scored = [...scored, { kind: 'page', group: 'search', label: inp.seeAllLabel.replace('{q}', query.trim()), hint: uiT('ui.m.search'), to: seeAll }];
   }
   return scored;
 }
@@ -118,7 +118,7 @@ export function buildPaletteResults(inp: PaletteResultInput): PaletteResult[] {
 export function pivotServiceRows(pinned: string[], recent: string[], href: (name: string) => string): PaletteResult[] {
   const recents = recent.filter(n => !pinned.includes(n));
   return [
-    ...pinned.map(n => ({ kind: 'service' as const, group: 'pinned' as const, label: n, hint: '★ Pinned', to: href(n) })),
-    ...recents.map(n => ({ kind: 'service' as const, group: 'recent' as const, label: n, hint: 'Recent', to: href(n) })),
+    ...pinned.map(n => ({ kind: 'service' as const, group: 'pinned' as const, label: n, hint: uiT('ui.m.pinned'), to: href(n) })),
+    ...recents.map(n => ({ kind: 'service' as const, group: 'recent' as const, label: n, hint: uiT('ui.m.recent'), to: href(n) })),
   ];
 }

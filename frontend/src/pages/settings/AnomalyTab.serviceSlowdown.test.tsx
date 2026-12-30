@@ -48,6 +48,8 @@ vi.mock('@/lib/api', () => {
 
 import { AnomalyPromotionTab } from './AnomalyTab';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 const baseSens = (extra: Partial<AnomalySensitivityConfig> = {}): Record<string, unknown> => ({
   metrics: {
     error_rate: { floorPct: 0.1, absFloor: 1, minAbsDelta: 0, minMAD: 0, minBaselineRate: 0 },

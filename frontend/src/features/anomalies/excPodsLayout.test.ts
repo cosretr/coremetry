@@ -53,7 +53,7 @@ describe('exception detayı Pods · nodes (v0.10.173 → v0.10.734)', () => {
     // yüzdeler toplam 100 → taşma yok (v0.10.174); 734: beş sütun (Traces düğmesi kalır — operatör)
     const pct = [...css.matchAll(/\.exc-pods-c-[a-z]+ \{ width: (\d+)%; \}/g)].map(m => Number(m[1]));
     expect(pct.length).toBe(5);
-    expect(src).toContain('<td className="exc-pods-act"><Link to={tracesHref} className="sec" title={t(\'pods.traces.title\', lang)}>Traces</Link></td>');
+    expect(src).toContain(`<td className="exc-pods-act"><Link to={tracesHref} className="sec" title={t('pods.traces.title', lang)}>{uiT('ui.m.traces2')}</Link></td>`);
     expect(t('pods.traces.title', 'tr')).toBe("Bu pod'un hatalı trace'leri");
     expect(pct.reduce((a, b) => a + b, 0)).toBe(100);
   });

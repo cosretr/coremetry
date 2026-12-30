@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
 import { navHref } from '@/lib/navHref';
 import { serviceHref } from '@/lib/serviceHref';
 import { getRecentServices, getPinnedServices, isServicePinned, toggleServicePin } from '@/lib/recentServices';
@@ -231,7 +231,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
       resetState();
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
-      toast.error(`${activeAction.label} failed: ${m}`);
+      toast.error(uiT('ui.m.failed', { a: activeAction.label, b: m }));
       setRunning(false);
     }
   };

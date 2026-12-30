@@ -54,7 +54,7 @@ import type { LogFilter } from '@/lib/logFilters';
 import { logsUrlSig, writeLogsParams, readLogsUrlState, buildDocPermalink, parseDocParam, logsUrlHasFilterState, parseLogsLang, logsHref } from '@/lib/logsUrl';
 import { decideLogsScope, parseLogsScope, logsScopeRequestParam, logsScopeGate, scopeHealthLabel } from '@/lib/logsScope'; // v0.10.1855 (dilim 2.4)
 import { useAuth } from '@/components/AuthProvider';
-import { t, tf, useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
 import type { LogsResponse, LogsNoticeFlags, LogRow, TimeRange, LogsQueryHistoryEntry, LogsDisplay, LoadPhase } from '@/lib/types';
 import { LogsQueryBar } from './logs/LogsQueryBar';
 import { parseLogQueryError, logQueryErrorMessage } from '@/lib/logQueryError';
@@ -86,6 +86,7 @@ import type { LogsExplainContext, LogsPatternPick } from '@/lib/logsExplainScope
 import { LogsNLToggle, LogsNLQueryRow } from './logs/LogsNLQuery'; // Log Search 6.6
 import { applyNLToDraft } from '@/lib/logsNLQuery';
 import { parseLogsView, effectiveLogsView, writeLogsView, writeTraceView, readTraceViewTarget, logsListEnabled, type LogsView } from './logs/logsView';
+import { fmtInt } from '@/lib/format/number';
 
 // v0.10.1498 — Share affordance (Copy link) moved into pages/logs/LogsActionsMenus.tsx (Share ▾).
 
@@ -1410,13 +1411,11 @@ function LogsInner() {
                 {tf('logs.x.removeSort', uiLang, { field: queryErr.field })}
               </Button>
             ) : (<>
-            Most often the search text isn’t valid KQL — check quotes and
-            field names (<code>level:error AND service.name:"checkout"</code>),
-            or clear the search box to confirm the backend answers at all.
+            {uiT('ui.m.mostOftenTheSearchTextIsnt')}<code>level:error AND service.name:"checkout"</code>{uiT('ui.m.orClearTheSearchBoxTo')}
             </>)}
           </div>
           <div style={{ marginTop: 8 }}>
-            <Button variant="ghost" size="sm" onClick={reset}>Clear filters</Button>
+            <Button variant="ghost" size="sm" onClick={reset}>{uiT('ui.m.clearFilters')}</Button>
           </div>
         </div>
       ),
@@ -1451,13 +1450,12 @@ function LogsInner() {
         detailKey: filter.spanId ? 'span' : 'trace',
         detail: (
           <div style={{ color: 'var(--text2)' }}>
-            The trace exists in Coremetry, but the logs backend has no
-            record of it. Two common reasons:
+            {uiT('ui.m.theTraceExistsInCoremetryBut')}
             <ul style={{ marginTop: 8, paddingLeft: 18, lineHeight: 1.6, textAlign: 'left', display: 'inline-block' }}>
-              <li>The application emitted no log lines while this trace was active.</li>
-              <li>The log shipper (Filebeat / OTel Collector ES exporter / etc.) hadn't started yet when the trace ran, so the log was never indexed.</li>
+              <li>{uiT('ui.m.theApplicationEmittedNoLogLines')}</li>
+              <li>{uiT('ui.m.theLogShipperFilebeatOtelCollector')}</li>
             </ul>
-            {filter.spanId && <div>You also filtered by span — try <a href="#" onClick={e => { e.preventDefault(); const next = { ...filter, spanId: '' }; setFilter(next); setDraft(d => ({ ...d, spanId: '' })); }}>removing the span filter</a> to see all logs for the trace.</div>}
+            {filter.spanId && <div>{uiT('ui.m.youAlsoFilteredBySpanTry')} <a href="#" onClick={e => { e.preventDefault(); const next = { ...filter, spanId: '' }; setFilter(next); setDraft(d => ({ ...d, spanId: '' })); }}>{uiT('ui.m.removingTheSpanFilter')}</a> {uiT('ui.m.toSeeAllLogsForThe')}</div>}
           </div>
         ),
       }
@@ -1466,10 +1464,7 @@ function LogsInner() {
         message: t('logs.x.noLogs', uiLang),
         detail: (
           <div style={{ color: 'var(--text2)' }}>
-            Widen the time range, drop the service/cluster filter, or
-            relax the severity floor. If unfiltered queries are also
-            empty, the logs backend (<code>COREMETRY_LOGS_BACKEND</code>)
-            may be misconfigured — check <Link to="/system/stats" style={{ color: 'var(--accent2)' }}>system stats</Link>.
+            {uiT('ui.m.widenTheTimeRangeDropThe')}<code>COREMETRY_LOGS_BACKEND</code>{uiT('ui.m.mayBeMisconfiguredCheck')} <Link to="/system/stats" style={{ color: 'var(--accent2)' }}>{uiT('ui.m.systemStats')}</Link>.
           </div>
         ),
       }
@@ -1479,7 +1474,7 @@ function LogsInner() {
     // no-match yalnız YÜKLENEN satırlar varken (kaynak dolu, süzgeç eledi).
     : {
       kind: 'no-match',
-      message: tf('logs.x.narrowNone', uiLang, { n: loadedRows.length.toLocaleString(), term: narrow.trim() }),
+      message: tf('logs.x.narrowNone', uiLang, { n: fmtInt(loadedRows.length), term: narrow.trim() }),
       onClearFilters: () => setNarrow(''),
       returnFocusRef: narrowRef,
     };
@@ -1530,17 +1525,17 @@ function LogsInner() {
             fontFamily: 'var(--font-mono)',
             fontSize: 10.5, color: on ? 'var(--accent2)' : 'var(--text3)',
           }}>
-            {facetLoading ? '·' : count.toLocaleString()}
+            {facetLoading ? '·' : fmtInt(count)}
           </span>
         </Chip>
       );
     };
     return (
-      <div role="group" aria-label="Filter by log level" className="ld-levels">
-        {levelChip('all', facetCounts.all, 'Show all severities',
-          <span style={{ color: activeKey === 'all' ? 'var(--accent2)' : 'var(--text2)' }}>All</span>)}
+      <div role="group" aria-label={uiT('ui.m.filterByLogLevel')} className="ld-levels">
+        {levelChip('all', facetCounts.all, uiT('ui.m.showAllSeverities'),
+          <span style={{ color: activeKey === 'all' ? 'var(--accent2)' : 'var(--text2)' }}>{uiT('ui.m.all')}</span>)}
         {LVL_FACETS.map(f => levelChip(f.key, facetCounts[f.key] ?? 0,
-          `Show ${f.label} and above (min severity ${f.min})`,
+          uiT('ui.m.showLevelAbove', { a: f.label, b: f.min }),
           <span className={`badge ${
             f.key === 'error' ? 'b-err'
             : f.key === 'warn' ? 'b-warn'
@@ -1548,12 +1543,12 @@ function LogsInner() {
             : 'b-gray'}`}>{f.label}</span>))}
         {!volumeEnabled && (
           <span className="ld-levels-note">
-            counts need a bounded time range
+            {uiT('ui.m.countsNeedABoundedTimeRange')}
           </span>
         )}
         {(chipsFromHistogram ? histTotals === null : volumeQ.isError) && (
           <span className="ld-levels-note is-err">
-            level counts unavailable
+            {uiT('ui.m.levelCountsUnavailable')}
           </span>
         )}
       </div>
@@ -1566,8 +1561,8 @@ function LogsInner() {
   // sayı yok (uydurulmaz).
   const hitsLabel = !live && staticQ.data && view === 'logs'
     ? (windowTotal !== undefined
-      ? `${windowTotal.toLocaleString()} hits`
-      : `≥ ${loadedRows.length.toLocaleString()} hits`)
+      ? uiT('ui.m.hitsN', { n: fmtInt(windowTotal) })
+      : `≥ ${uiT('ui.m.hitsN', { n: fmtInt(loadedRows.length) })}`)
     : '';
 
   return (
@@ -1709,7 +1704,7 @@ function LogsInner() {
           <SegmentedControl<LogsView> aria-label={t('logs.x.view', uiLang)} size="sm"
             value={view} onChange={setView}
             options={[
-              { value: 'logs', label: 'Logs', title: t('logs.x.rowsTable', uiLang) },
+              { value: 'logs', label: uiT('ui.m.logs'), title: t('logs.x.rowsTable', uiLang) },
               { value: 'patterns', label: t('logs.x.patterns', uiLang), disabled: live, title: live ? t('logs.x.livePat', uiLang) : t('logs.x.patternsTitle', uiLang) },
               { value: 'templates', label: t('logs.x.templates', uiLang), disabled: live, title: live ? t('logs.x.liveTpl', uiLang) : t('logs.x.templatesTitle', uiLang) },
               // v0.10.1889 (3.6) — yalnız bir trace açıkken (URL `trace=`).
@@ -1868,8 +1863,8 @@ function LogsInner() {
                  remedy. */
               accDropped > 0 ? (
                 <span style={{ color: 'var(--warn)' }}
-                  title={`"Load more" keeps at most ${ACC_CAP.toLocaleString()} rows in the page so it stays responsive. ${accDropped.toLocaleString()} earlier (newer) rows have scrolled out of the buffer — narrow the time range or the filter to see a slice that fits.`}>
-                  {accDropped.toLocaleString()} earlier rows dropped from the buffer
+                  title={uiT('ui.m.loadMoreKeepsAtMostRows', { a: fmtInt(ACC_CAP), b: fmtInt(accDropped) })}>
+                  {fmtInt(accDropped)} {uiT('ui.m.earlierRowsDroppedFromTheBuffer')}
                 </span>
               ) : undefined
             } />

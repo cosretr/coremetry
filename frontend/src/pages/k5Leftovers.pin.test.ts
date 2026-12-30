@@ -48,7 +48,7 @@ describe('v0.10.929 — trace yüzeyleri /trace başlığıyla aynı (sr-only OK
   it('Kiosk span paneli: SpanDetail/TraceKiosk kuralı — ERROR rozeti ya da sr-only durum', () => {
     const src = code(read('./trace/KioskSpanPanel.tsx'));
     expect(src).toContain('<span className="badge b-err">ERROR</span>');
-    expect(src).toContain("<span className=\"sr-only\">{span.statusCode || 'unset'}</span>");
+    expect(src).toContain(`<span className="sr-only">{span.statusCode || uiT('ui.m.unset')}</span>`);
     // Sağlıklı span için görünür (gri) rozet kalmadı.
     expect(src).not.toContain("`badge ${err ? 'b-err' : 'b-gray'}`");
   });
@@ -88,7 +88,7 @@ describe('v0.10.929 — eşikler aynı, yalnız sağlıklı dal nötr', () => {
   });
   it('SLO: Healthy / güvenli yanma / normal yanma nötr, ihlal kırmızı', () => {
     const slos = code(read('./Slos.tsx'));
-    expect(slos).toContain('<span className="badge b-gray">Healthy</span>');
+    expect(slos).toContain(`<span className="badge b-gray">{uiT('ui.m.healthy')}</span>`);
     expect(slos).toContain("rate > 2 ? 'b-err' : rate > 1 ? 'b-warn' : 'b-gray'");
     expect(slos).toContain("pct > 50 ? 'var(--text3)' : pct > 20 ? 'var(--warn)' : 'var(--err)'");
     const svc = code(read('./Service.tsx'));
@@ -103,14 +103,14 @@ describe('v0.10.929 — açık/kapalı, varlık, OPEN: nötr', () => {
     expect(src).not.toContain('badge b-ok');
     expect(src).not.toMatch(/badge b-err"[^>]*>OPEN/);
     // v0.10.929 (K5) — OPEN tonu tek durum sözlüğünden (features/anomalies/statusTone).
-    expect(src.match(/<TriageStatusBadge s="open" label="OPEN"/g)?.length).toBe(2);
-    expect(src).not.toMatch(/className="badge b-\w+"[^>]*>OPEN</);
-    expect(src).toContain("<span style={{ color: 'var(--text)' }}>● enabled</span>");
-    expect(src).toContain("<span style={{ color: 'var(--text3)' }}>✓ sent</span>");
+    expect(src.match(/<TriageStatusBadge s="open" label=\{uiT\('ui\.m\.open2'\)\}/g)?.length).toBe(2);
+    expect(src).not.toMatch(/className="badge b-\w+"[^>]*>(OPEN|\{uiT\('ui\.m\.open2'\)\})</);
+    expect(src).toContain(`<span style={{ color: 'var(--text)' }}>{uiT('ui.m.enabled2')}</span>`);
+    expect(src).toContain(`<span style={{ color: 'var(--text3)' }}>{uiT('ui.m.sent2')}</span>`);
   });
   it('Runbook ENABLED ve adımın agent rozeti nötr', () => {
     expect(code(read('./Runbook.tsx'))).toContain('<span className="badge b-gray">\n            {draft.enabled ?');
-    expect(code(read('./RunbookExecution.tsx'))).toContain('<span className="badge b-gray">agent</span>');
+    expect(code(read('./RunbookExecution.tsx'))).toContain(`<span className="badge b-gray">{uiT('ui.m.agent')}</span>`);
   });
   it('adminstats batch gönderim "etkin" nötr; KAPALI kırmızı', () => {
     expect(code(read('./adminstats/panels.tsx'))).toContain("state.batching.effective ? 'b-gray' : 'b-err'");

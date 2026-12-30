@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { copyToClipboard } from '@/lib/clipboard';
 import { Button } from '@/components/ui/Button';
+import { uiT } from '@/lib/i18n';
 
 /**
  * Tiny clipboard button. Renders a small icon next to copyable text;
@@ -48,9 +49,9 @@ export function CopyButton({ value, title, copiedTitle, cell }: { value: string;
   return (
     <Button variant="ghost" size="xs"
       onClick={onClick}
-      title={copied && copiedTitle ? copiedTitle : (title ?? (copied ? 'Copied!' : 'Copy to clipboard'))}
+      title={copied && copiedTitle ? copiedTitle : (title ?? (copied ? uiT('ui.m.copied') : uiT('ui.m.copyToClipboard')))}
       className={copied ? 'copy-btn is-ok' : 'copy-btn'}
-      aria-label={copied && copiedTitle ? copiedTitle : 'Copy'}
+      aria-label={copied && copiedTitle ? copiedTitle : uiT('ui.m.copy')}
       style={{ marginLeft: 4, verticalAlign: 'middle', fontSize: 12, lineHeight: 1 }}
     >
       {copied ? '✓' : '⧉'}

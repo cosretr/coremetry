@@ -30,6 +30,7 @@
 // Renk hiçbir yerde tek taşıyıcı değil — rozetin kelimesi aynen kalıyor.
 // Bilinmeyen durum GİZLENMEZ, nötr tonda ham kelimesiyle basılır.
 import type { CSSProperties } from 'react';
+import { stateText } from '@/lib/i18n';
 
 // Dışa aktarılmaz (react-refresh: bileşen dosyası yalnız bileşen dışa
 // aktarır); içerik statusPalette.pin.test.ts'te kaynaktan çivilenir.
@@ -61,5 +62,5 @@ const PROBLEM_STATUS_LABEL: Record<string, string> = {
 
 export function ProblemStatusBadge({ status }: { status: string }) {
   const label = PROBLEM_STATUS_LABEL[status];
-  return label ? <TriageStatusBadge s={status} label={label} /> : null;
+  return label ? <TriageStatusBadge s={status} label={stateText(label, true)} /> : null;
 }

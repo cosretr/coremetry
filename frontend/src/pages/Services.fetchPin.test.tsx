@@ -771,7 +771,7 @@ describe('/services yeni sütunlar (2026-12-18)', () => {
   it('Türkçe başlıklar', async () => {
     localStorage.setItem('coremetry.lang', 'tr');
     const el = await mount();
-    expect(headLabels(el)).toEqual(['Service', 'Problem', 'Spans', 'Hatalı span %', 'Avg', 'P50', 'P99', 'Apdex', 'Son deploy', 'Takım', 'Last seen']);
+    expect(headLabels(el)).toEqual(['Servis', 'Problem', 'Span', 'Hatalı span %', 'Ort.', 'P50', 'P99', 'Apdex', 'Son deploy', 'Takım', 'Son görülme']);
   });
 });
 

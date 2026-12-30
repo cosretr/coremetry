@@ -23,7 +23,7 @@ import { AiGeneralQuestionsPanel } from './AiGeneralQuestionsPanel'; // v0.10.14
 import { CosreV2StatusLine } from './CosreV2StatusLine'; // v0.10.1604
 import { CosreBriefingLine } from './CosreBriefingLine'; // v0.10.2105
 import { CosreConversationLine } from './CosreConversationLine'; // v0.10.2324
-import { useT } from '@/lib/i18n'; // v0.10.1434
+import { useT, uiT } from '@/lib/i18n'; // v0.10.1434
 import { tuningToForm, tuningToWire } from './aiTuning';
 import { IconSparkles } from '@/components/icons';
 import { Link, useSearchParams } from 'react-router';
@@ -475,7 +475,7 @@ function AiProviderSettings() {
           confirm={
             <Button type="submit"
               disabled={!apiKey && !hasKey && !(provider === 'openai' && !!baseUrl)} loading={busy}>
-              Save
+              {uiT('ui.m.save')}
             </Button>
           } />
       </form>

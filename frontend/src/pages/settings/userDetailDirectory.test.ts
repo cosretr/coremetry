@@ -53,7 +53,7 @@ describe('UserDetail bağlantısı', () => {
     expect(src).toMatch(/const refresh = \(\) => \{ void qc\.invalidateQueries\(\{ queryKey: keys\.users\.all \}\); \};/);
   });
   it('Kuruluş kartı yöneticiyi DN ile göstermez', () => {
-    expect(src).toContain("{ k: 'Bağlı olduğu yönetici', v: managerLabel(q.data.manager, dir) }");
+    expect(src).toContain("{ k: uiT(\'ui.m.udManager\'), v: managerLabel(q.data.manager, dir) }");
     expect(src).not.toMatch(/dir\.managerName \|\| dir\.managerDn/);
   });
 });

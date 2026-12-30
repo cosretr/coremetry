@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClusterPodRow, ServicePodRow } from '@/lib/types';
 
 const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr', pods: [] as unknown[], entityPods: [] as unknown[] }));
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).langMock(await orig(), () => m.lang));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
   return {

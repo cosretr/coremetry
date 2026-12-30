@@ -71,7 +71,7 @@ describe('sortedTooltipRows — fmtSmart units', () => {
     ]);
     const byLabel = Object.fromEntries(rows.map(r => [r.label, r.text]));
     expect(byLabel.lat).toBe('234 ms');
-    expect(byLabel.rate).toBe('12.5k');
+    expect(byLabel.rate).toBe('12.5K');
     expect(byLabel.err).toBe('3.40%'); // fmtSmart: 2 decimals below 10%
   });
 

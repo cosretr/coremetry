@@ -22,7 +22,7 @@ function onlineBranch(): string {
 describe('Users — Last seen hücresi', () => {
   it('online satır rozetin yanında damgayı da yazar (bağıl + tam damga title)', () => {
     const br = onlineBranch();
-    expect(br).toContain('● online');
+    expect(br).toContain(`{uiT('ui.m.online2')}`);
     expect(br).toContain('tsRel(u.lastSeenAt)');
     expect(br).toContain('title={tsLong(u.lastSeenAt)}');
   });

@@ -7,7 +7,7 @@ import { metricEnvelope } from '@/pages/clusters/metricEnvelope';
 import type { XPin } from '@/lib/chart/xRange';
 import type { Threshold } from '@/lib/chart/thresholdLines';
 import type { ClusterNamedSeries } from '@/lib/types';
-import { t, tf, type Lang } from '@/lib/i18n';
+import { t, tf, type Lang, uiT } from '@/lib/i18n';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 
 // v0.10.2147 (S8) — zarf kipinin çizimi (viz/TimeSeriesPanel, uPlot'u doğrudan
@@ -25,7 +25,7 @@ const waitBox = (height: number): CSSProperties => ({ height });
 // CPU/Mem kartlarından çıkarıldı (v0.9.35 ResToggleHeader'ın genel
 // hali): Servis → Infrastructure sekmesi aynı kartı "By pod"
 // etiketiyle kullanır. Seri yoksa null döner — görünmez-düşer.
-export function MetricArea({ title, subtitle, byLabel, totalLabel = 'Total', by, onToggle, series, seriesName, unit, height = 180, maxSeries, totalSeries, onZoom, onZoomReset, syncKey, labelTrimPrefix, xRange, thresholds, zeroBase, envelope, lang = 'tr' }: {
+export function MetricArea({ title, subtitle, byLabel, totalLabel = uiT('ui.m.totalCap'), by, onToggle, series, seriesName, unit, height = 180, maxSeries, totalSeries, onZoom, onZoomReset, syncKey, labelTrimPrefix, xRange, thresholds, zeroBase, envelope, lang = 'tr' }: {
   title: string;
   // v0.9.383 (redesign D7) — insanileştirilmiş başlığın ham metrik adı /
   // PromQL'i — bilgi kaybı yasak. 2026-12-14 (operatör: grafik kartında kısa

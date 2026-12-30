@@ -16,12 +16,13 @@ import { TimeChart, type TimeChartSeries } from '@/components/charts/TimeChart';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { esChangeIsSpike, esChangeText, esSurfaceKey, esSurfaceText, fmtCount, fmtMs, fmtPerMin } from '@/lib/esRequests';
+import { uiT } from '@/lib/i18n';
 
 const WINDOWS = [
-  { value: '60', label: '1 sa' },
-  { value: '180', label: '3 sa' },
-  { value: '360', label: '6 sa' },
-  { value: '1440', label: '24 sa' },
+  { value: '60', get label() { return uiT('ui.m.x1H'); } },
+  { value: '180', get label() { return uiT('ui.m.x3H'); } },
+  { value: '360', get label() { return uiT('ui.m.x6H'); } },
+  { value: '1440', get label() { return uiT('ui.m.x24H'); } },
 ] as const;
 type WindowValue = (typeof WINDOWS)[number]['value'];
 
@@ -53,10 +54,10 @@ export function EsRequestsPanel() {
     const pts = data?.points ?? [];
     const times = pts.map(p => p.t);
     const series: TimeChartSeries[] = [
-      { key: 'count', label: 'İstek', data: pts.map(p => p.count), color: 'var(--accent)', type: 'bar' },
+      { key: 'count', label: uiT('ui.m.requests'), data: pts.map(p => p.count), color: 'var(--accent)', type: 'bar' },
     ];
     if (pts.some(p => p.errors > 0)) {
-      series.push({ key: 'errors', label: 'Hata', data: pts.map(p => p.errors), color: 'var(--err)', type: 'line', width: 1.5 });
+      series.push({ key: 'errors', label: uiT('ui.m.errors'), data: pts.map(p => p.errors), color: 'var(--err)', type: 'line', width: 1.5 });
     }
     return { times, series };
   }, [data]);
@@ -65,7 +66,7 @@ export function EsRequestsPanel() {
   const state: DataTableStateInput<ESRequestSurface> =
     q.isLoading ? { kind: 'loading' }
       : q.isError ? { kind: 'error', message: humanize(q.error), onRetry: () => { void q.refetch(); } }
-        : { kind: 'empty', message: 'Bu pencerede kayıtlı istek yok. Sayaç v0.10.1878 ile başladı; ilk ölçümler deploy\'dan birkaç dakika sonra görünür.' };
+        : { kind: 'empty', message: uiT('ui.m.noRequestsRecordedInThisWindow') };
 
   const cell = (r: ESRequestSurface, col: ColumnDef<ESRequestSurface>) => {
     switch (col.id) {
@@ -86,18 +87,17 @@ export function EsRequestsPanel() {
   return (
     <section data-testid="es-requests-panel" className="mb-4 rounded-md border border-border bg-[color:var(--bg2)] p-3">
       <div className="mb-2 flex flex-wrap items-center gap-3">
-        <h3 className="m-0 text-[length:var(--fs-md)] font-semibold text-foreground">Elasticsearch&apos;e giden istekler</h3>
-        <SegmentedControl size="sm" aria-label="Pencere" value={win} onChange={setWin} options={WINDOWS} />
-        <span className="ml-auto text-[length:var(--fs-xs)] text-(--text3)">tüm pod&apos;lar · 30 sn&apos;de bir yenilenir · son 1–2 dk henüz yazılmamış olabilir</span>
+        <h3 className="m-0 text-[length:var(--fs-md)] font-semibold text-foreground">{uiT('ui.m.requestsToElasticsearch')}</h3>
+        <SegmentedControl size="sm" aria-label={uiT('ui.m.window2')} value={win} onChange={setWin} options={WINDOWS} />
+        <span className="ml-auto text-[length:var(--fs-xs)] text-(--text3)">{uiT('ui.m.allPodsRefreshesEvery30S')}</span>
       </div>
 
       {data && data.total > 0 && (
         <p data-testid="es-requests-summary" className="mt-0 mb-2 text-[length:var(--fs-sm)] text-(--text2)">
-          Son {data.recentMin} dakikada dakikada <strong className={spike ? 'cell-warn' : 'text-foreground'}>{fmtPerMin(data.recentPerMin)}</strong> istek;
-          pencerenin öncesinde dakikada <strong className="text-foreground">{fmtPerMin(data.basePerMin)}</strong>
+          {uiT('ui.m.last3')} {data.recentMin} {uiT('ui.m.minutesPerMinute')} <strong className={spike ? 'cell-warn' : 'text-foreground'}>{fmtPerMin(data.recentPerMin)}</strong> {uiT('ui.m.requestsBeforeTheWindowPerMinute')} <strong className="text-foreground">{fmtPerMin(data.basePerMin)}</strong>
           {' '}(<span className={spike ? 'cell-warn' : undefined}>{esChangeText(data.recentPerMin, data.basePerMin)}</span>).
-          {' '}Pencere toplamı {fmtCount(data.total)} istek{data.errors > 0 ? <>, <span className="cell-err">{fmtCount(data.errors)} hata</span></> : null}.
-          {data.byOp.length > 0 && <> İşlem türleri: {data.byOp.slice(0, 5).map(o => `${o.op} ${fmtCount(o.count)}`).join(' · ')}.</>}
+          {' '}{uiT('ui.m.windowTotal')} {fmtCount(data.total)} {uiT('ui.m.requests2')}{data.errors > 0 ? <>, <span className="cell-err">{fmtCount(data.errors)} {uiT('ui.m.errors2')}</span></> : null}.
+          {data.byOp.length > 0 && <> {uiT('ui.m.operationTypes')} {data.byOp.slice(0, 5).map(o => `${o.op} ${fmtCount(o.count)}`).join(' · ')}.</>}
         </p>
       )}
 
@@ -109,7 +109,7 @@ export function EsRequestsPanel() {
 
       <div className="table-wrap mt-2">
         <DataTable<ESRequestSurface> storageKey="admin-es-requests-surfaces" columns={COLS} rows={rows}
-          getRowKey={esSurfaceKey} state={state} renderCell={cell} ariaLabel="Elasticsearch isteklerini atan yüzeyler" />
+          getRowKey={esSurfaceKey} state={state} renderCell={cell} ariaLabel={uiT('ui.m.surfacesSendingElasticsearchRequests')} />
       </div>
     </section>
   );

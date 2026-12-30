@@ -4,7 +4,8 @@ import { useTablePrefs } from '@/lib/queries/prefs';
 import { isDefaultExcOrder, parseStoredExcOrder, resolveExcOrder } from './exceptionColumns';
 import { ColumnFilterShell } from '@/pages/traces/ColumnFilter';
 import { usePickerSearch } from '@/components/usePickerSearch';
-import { useT, useLang, t as tl, tf, type Lang } from '@/lib/i18n'; // v0.10.2287 — exception bulunamadı metni arayüz dilinde; v0.10.2289 — liste de
+import { useT, useLang, t as tl, tf, type Lang, uiT, stateText } from '@/lib/i18n'; // v0.10.2287 — exception bulunamadı metni arayüz dilinde; v0.10.2289 — liste de
+import { uiRich } from '@/lib/i18nRich';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { rowActivation } from '@/lib/a11y'; // v0.10.451 (dış denetim D3 kalan)
 import { Link, useLocation, useSearchParams } from 'react-router';
@@ -527,7 +528,7 @@ export default function ProblemsPage() {
           onClear={() => setSearch('')}>
           {close => (
             <SearchField value={search} onChange={setSearch} width="100%" autoFocus
-              aria-label="Search anomaly type or message" placeholder="Search type/message…"
+              aria-label={uiT('ui.m.searchAnomalyTypeOrMessage')} placeholder={uiT('ui.m.searchTypeMessage')}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); close(); } }} />
           )}
         </ColumnFilterShell>
@@ -618,7 +619,7 @@ export default function ProblemsPage() {
       <>
         <Topbar title={tn('nav.problems')} showEnv envApplies />
         <PageShell>
-          <Empty icon="❓" title="Exception not found">
+          <Empty icon="❓" title={uiT('ui.m.exceptionNotFound')}>
             {tl('exc.notFound', lang)}{' '}
             <Button variant="secondary" size="sm" onClick={closeExcDetail}>← {tn('nav.problems')}</Button>
           </Empty>
@@ -657,7 +658,7 @@ export default function ProblemsPage() {
           ve grafik adımı sessizce yanlış hesaplanır. Sınıfa geçmek
           gerekçeyi çağrı listesine bağımlı olmaktan çıkarıyor. */}
       <div className="page-body" style={problemParam ? { display: 'none' } : undefined}>
-        <TriageCrumb label="Problems" />
+        <TriageCrumb label={uiT('ui.m.crumbErrors')} />
         <SavedViewsBar page="problems" />
 
         {/* ── 1. Exception inbox (top of page) ─────────────────
@@ -670,28 +671,28 @@ export default function ProblemsPage() {
 
         <PageControls sticky actions={<ExportButton full={user?.role === 'admin'} onExport={() => api.exportExceptionGroupsCSV(listParams())} />}>
           <ServicePicker value={service} onChange={setService}
-            placeholder="Service…" width={170} />
+            placeholder={uiT('ui.m.service5')} width={170} />
           {/* v0.9.1003 (etkileşim denetimi O4) — `/` sayfanın ASIL
               aramasına iner. İşaretsizken GlobalShortcuts fallback'i
               bardaki ilk metin kutusunu (ServicePicker) seçiyordu. */}
           {/* v0.9.1004 (M2/O5) — dar ekranda yüzeyde kalan kontrol. */}
           <SearchField value={search} onChange={setSearch}
             data-shortcut-search data-pc-lead
-            aria-label="Search anomaly type or message"
+            aria-label={uiT('ui.m.searchAnomalyTypeOrMessage')}
             hint="/"
-            placeholder="Search type/message…" width={260} />
+            placeholder={uiT('ui.m.searchTypeMessage')} width={260} />
           {/* Owner (ug-team) / SRE (sy-team) team filter — plain <select>
               for these small catalog-derived sets (frontend-design-system
               §3, eski frontend-conventions), resolved server-side so the narrowing is correct across
               the whole paginated inbox, not just the loaded page. */}
           <select value={ownerTeam} onChange={e => setTeam('owner', e.target.value)}
-            aria-label="Filter by owner team" style={{ minWidth: 130 }}>
-            <option value="">All owner teams</option>
+            aria-label={uiT('ui.m.filterByOwnerTeam')} style={{ minWidth: 130 }}>
+            <option value="">{uiT('ui.m.allOwnerTeams')}</option>
             {ownerTeamOptions.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           <select value={sreTeam} onChange={e => setTeam('sre', e.target.value)}
-            aria-label="Filter by SRE team" style={{ minWidth: 130 }}>
-            <option value="">All SRE teams</option>
+            aria-label={uiT('ui.m.filterBySreTeam')} style={{ minWidth: 130 }}>
+            <option value="">{uiT('ui.m.allSreTeams')}</option>
             {sreTeamOptions.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           {/* v0.10.1092 — Oracle hata tablosu grupları: varsayılan DAHİL; tek tıkla
@@ -709,8 +710,8 @@ export default function ProblemsPage() {
           <span style={{ color: 'var(--text3)', fontSize: 12, marginLeft: 'auto' }}>
             {total > 0 && (
               <>
-                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {fmtNum(total)} groups
-                {search.trim() && <> · {filtered.length} on this page match</>}
+                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} {uiT('ui.m.ofGroups', { n: fmtNum(total) })}
+                {search.trim() && <> · {uiT('ui.m.pageMatch', { n: filtered.length })}</>}
               </>
             )}
           </span>
@@ -741,27 +742,30 @@ export default function ProblemsPage() {
               <>
                 <span title={spreadOff ? spreadOffFloorTitle(defFloor, lang) : defaultFloorTitle(defFloor, floorMeta.spreadWindowMin, lang)}>
                   {/* v0.10.949 — regressed istisnası her iki dilde (yayılımdan bağımsız, operatör kararı 2026-09-26). */}
-                  Showing <b style={{ color: 'var(--text2)' }}>{defFloor}+</b> groups{spreadOff ? ' and regressed groups' : <>, regressed groups and groups (2+ occurrences) seen in ≥2 services at the same time{floorMeta.spreadWindowMin ? ` (±${floorMeta.spreadWindowMin} min)` : ''}</>}
-                  {floorMeta.floorDefault === true && (floorMeta.hiddenByMinOcc ?? 0) > 0 && <> · <b style={{ color: 'var(--text2)' }}>{floorMeta.hiddenByMinOcc}</b> {spreadOff ? 'hidden' : <>groups below {defFloor}, single service, hidden</>}</>}
+                  {uiRich(spreadOff ? 'ui.m.floorPlain' : 'ui.m.floorSpread', {
+                    a: <b style={{ color: 'var(--text2)' }}>{defFloor}+</b>,
+                    b: floorMeta.spreadWindowMin ? ` (±${floorMeta.spreadWindowMin} ${uiT('ui.m.minUnit')})` : '',
+                  })}
+                  {floorMeta.floorDefault === true && (floorMeta.hiddenByMinOcc ?? 0) > 0 && <> · {uiRich(spreadOff ? 'ui.m.floorHidden' : 'ui.m.floorHiddenBelow', { a: <b style={{ color: 'var(--text2)' }}>{floorMeta.hiddenByMinOcc}</b>, b: defFloor })}</>}
                 </span>
-                <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>show all</Button>
+                <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>{uiT('ui.m.showAll')}</Button>
                 <Button variant="ghost" size="sm" onClick={() => setMinOcc(10)}>10+</Button>
               </>
             ) : minOcc > 0 ? (
               <>
                 <span title={tl('inbox.minOcc.title', lang)}>
-                  Showing groups with <b style={{ color: 'var(--text2)' }}>{minOcc}+</b> occurrences
+                  {uiRich('ui.m.floorOcc', { a: <b style={{ color: 'var(--text2)' }}>{minOcc}+</b> })}
                   {/* v0.10.949 — /problems da gizlenen sayıyı alıyor (yeni, ek alan). */}
-                  {(floorMeta.hiddenByMinOcc ?? 0) > 0 && <> — <b style={{ color: 'var(--text2)' }}>{floorMeta.hiddenByMinOcc}</b> hidden</>}
+                  {(floorMeta.hiddenByMinOcc ?? 0) > 0 && <> — {uiRich('ui.m.floorHidden', { a: <b style={{ color: 'var(--text2)' }}>{floorMeta.hiddenByMinOcc}</b> })}</>}
                 </span>
-                <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>show all</Button>
+                <Button variant="ghost" size="sm" onClick={() => setMinOcc(0)}>{uiT('ui.m.showAll')}</Button>
                 {minOcc !== 10 && (
                   <Button variant="ghost" size="sm" onClick={() => setMinOcc(10)}>10+</Button>
                 )}
               </>
             ) : (
               <>
-                <span>Showing <b style={{ color: 'var(--text2)' }}>every</b> group, including one-off exceptions</span>
+                <span>{uiT('ui.m.floorAll')}</span>
                 <Button variant="ghost" size="sm" onClick={() => setMinOcc(DEFAULT_MIN_OCC)}>{tf('inbox.minOcc.default', lang, { n: DEFAULT_MIN_OCC })}</Button>
               </>
             )}
@@ -850,8 +854,8 @@ export default function ProblemsPage() {
                            "NEW" (NEW is the STATE column's word). */}
                         {Date.now() - g.firstSeen / 1e6 < 60 * 60 * 1000 && (
                           <span className="badge b-warn" style={{ fontSize: 9, padding: '0 5px' }}
-                            title="First seen within the last hour — this exception did not exist before that.">
-                            &lt;1h
+                            title={uiT('ui.m.firstSeenWithinTheLastHour')}>
+                            {uiT('ui.m.x1h')}
                           </span>
                         )}
                       </>}
@@ -873,7 +877,7 @@ export default function ProblemsPage() {
                       // v0.10.1068 — seçici hücreye sığar (eskiden 160 px sabit, 120 px hücrede kesiliyordu).
                       <select value={g.assignee} onChange={e => setAssignee(g, e.target.value)}
                         style={{ fontSize: 11, maxWidth: '100%' }}>
-                        <option value="">— unassigned —</option>
+                        <option value="">{uiT('ui.m.unassigned')}</option>
                         {users.map(u => (
                           <option key={u.id} value={u.id}>{u.email}</option>
                         ))}
@@ -895,7 +899,7 @@ export default function ProblemsPage() {
                       // (tıklanabilir <tr> sözleşmesi, D3); tekrar eden literal kalktı.
                       aria-expanded={open}>
                       <td className="cell-faint" style={{ textAlign: 'center' }}
-                        title={open ? 'Hide occurrences' : 'Peek occurrences'}
+                        title={open ? uiT('ui.m.hideOccurrences') : uiT('ui.m.peekOccurrences')}
                         onClick={e => { e.stopPropagation(); toggleExpand(g.fingerprint); }}>
                         {open
                           ? <ChevronDown size={13} strokeWidth={1.75} style={{ verticalAlign: 'middle' }} />
@@ -971,7 +975,7 @@ function ExcServiceFilterBody({ value, onPick }: { value: string; onPick: (v: st
       <SearchField value={q} onChange={setQ} width="100%" autoFocus
         aria-label={tr('traces.colFilter.search')} placeholder={tr('traces.colFilter.search')}
         onKeyDown={e => { if (e.key === 'Enter' && rows[0]) { e.preventDefault(); onPick(rows[0]); } }} />
-      <div className="tcf-list" role="radiogroup" aria-label="Service" aria-busy={res.status === 'loading'}>
+      <div className="tcf-list" role="radiogroup" aria-label={uiT('ui.m.service')} aria-busy={res.status === 'loading'}>
         {res.status === 'loading' && res.items.length === 0 && <div className="tcf-state"><Spinner /></div>}
         {res.status === 'error' && <div className="tcf-state tcf-err">{tr('traces.colFilter.error')}</div>}
         {res.status === undefined && rows.length === 0 && <div className="tcf-state">{tl('excl.svc.none', lang)}</div>}
@@ -1016,7 +1020,7 @@ function SamplesPanel({ fingerprint, occurrences }: { fingerprint: string; occur
   // v0.9.858 (UX denetimi K6) — hata "No sample occurrences found." olarak
   // sunuluyordu: taranmış-ama-boş ile sorgu-düştü ayırt edilemiyordu.
   if (samples === null) {
-    return <QueryErrorInline text={err ? `Samples could not be loaded — ${err}` : 'Samples could not be loaded.'}
+    return <QueryErrorInline text={err ? uiT('ui.m.samplesCouldNotBeLoaded', { a: err }) : uiT('ui.m.samplesCouldNotBeLoaded2')}
       onRetry={() => setRetry(n => n + 1)} />;
   }
   // v0.9.867 — `!samples ||` buradan SİLİNDİ: null dalı yukarıda kendi
@@ -1040,19 +1044,19 @@ function SamplesPanel({ fingerprint, occurrences }: { fingerprint: string; occur
         <span style={{ fontSize: 12, color: 'var(--text2)', fontWeight: 600 }}>
           {occurrences != null && occurrences > 0 && (
             <span style={{ color: 'var(--err)', marginRight: 6 }}
-              title="Total times this exception group has fired in the window. Shown here rather than as a table column: as a column it read like a priority signal, and it isn't — a single OOM outranks a noisy retry loop.">
+              title={uiT('ui.m.totalTimesThisExceptionGroupHas')}>
               {fmtNum(occurrences)}×
             </span>
           )}
-          Recent occurrences
+          {uiT('ui.m.recentOccurrences')}
         </span>
         {distinct > 1 && (
           <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text3)' }}>
-            · {distinct} distinct messages observed in this group
+            · {distinct} {uiT('ui.m.distinctMessagesObservedInThisGroup')}
           </span>
         )}
         <span style={{ flex: 1 }} />
-        <label style={{ fontSize: 11, color: 'var(--text3)', marginRight: 6 }}>Show</label>
+        <label style={{ fontSize: 11, color: 'var(--text3)', marginRight: 6 }}>{uiT('ui.m.show')}</label>
         <select value={limit} onChange={e => setLimit(parseInt(e.target.value))}
           style={{ fontSize: 11 }}>
           <option value={5}>5</option>
@@ -1096,7 +1100,7 @@ function SampleCard({ sample, index }: { sample: ExceptionSample; index: number 
       )}
       {sample.statusMsg && sample.statusMsg !== sample.message && (
         <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 4, fontFamily: 'var(--font-mono)' }}>
-          status: {sample.statusMsg}
+          {uiT('ui.m.status2')} {sample.statusMsg}
         </div>
       )}
       {hasTrace && (
@@ -1104,8 +1108,8 @@ function SampleCard({ sample, index }: { sample: ExceptionSample; index: number 
           <Button variant="secondary" size="sm" style={{ marginTop: 8 }}
             onClick={() => setShowTrace(t => !t)}>
             {showTrace
-              ? <><ChevronDown size={12} strokeWidth={1.75} /> Hide stacktrace</>
-              : <><ChevronRight size={12} strokeWidth={1.75} /> Show stacktrace</>}
+              ? <><ChevronDown size={12} strokeWidth={1.75} /> {uiT('ui.m.hideStacktrace')}</>
+              : <><ChevronRight size={12} strokeWidth={1.75} /> {uiT('ui.m.showStacktrace')}</>}
           </Button>
           {showTrace && (
             <pre style={{
@@ -1144,8 +1148,8 @@ function StateBadge({ s }: { s: ExceptionGroupState }) {
   // would restore exactly that confusion — so the CHIP was renamed to
   // "<1h" in the same change. One word, one meaning: NEW = nobody has
   // triaged this; <1h = this did not exist an hour ago.
-  const label = s.toUpperCase();
-  return <TriageStatusBadge s={s} label={label} title={s === 'new' ? 'Untriaged — nobody has acknowledged, resolved or ignored this yet' : undefined} />;
+  const label = stateText(s, true);
+  return <TriageStatusBadge s={s} label={label} title={s === 'new' ? uiT('ui.m.untriagedNobodyHasAcknowledgedResolvedOr') : undefined} />;
 }
 
 function humanize(err: unknown): string {

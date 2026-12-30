@@ -392,7 +392,7 @@ describe('Login — özet sütunu', () => {
     expect(aside.textContent).toContain('Coremetry bugün');
     expect(aside.textContent).toContain('Toplam span (bugün)');
     expect(aside.textContent).toContain('Anonim özet · hatalar ve ayrıntılar giriş sonrasında');
-    expect(aside.textContent).toContain('12.4K endpoint');
+    expect(aside.textContent).toContain('12,4 bin endpoint');
     expect(aside.textContent).toContain('47 giriş yapıldı');
   });
 });

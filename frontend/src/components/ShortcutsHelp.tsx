@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { LinkButton } from '@/components/ui/LinkButton';
 import { listShortcuts, useShortcuts, type Shortcut } from '@/lib/keyboard';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
 import { requestTourRestart } from '@/features/tour/restart'; // v0.10.1334
 import { SHORTCUTS_HELP_EVENT } from '@/lib/shortcutsHelp'; // v0.10.1665 — ⌘K eylemi
 
@@ -31,13 +32,13 @@ export function ShortcutsHelp() {
     [
       {
         keys: '?',
-        label: 'Show keyboard shortcuts',
+        label: uiT('ui.m.showKeyboardShortcuts'),
         group: 'Help',
         handler: () => setOpen(true),
       },
       {
         keys: 'shift+?',
-        label: 'Show keyboard shortcuts (Shift+?)',
+        label: uiT('ui.m.showKeyboardShortcutsShift'),
         group: 'Help',
         handler: () => setOpen(true),
       },
@@ -58,7 +59,7 @@ export function ShortcutsHelp() {
 
   return (
     <Modal open={open} onClose={() => setOpen(false)}
-           title="Keyboard shortcuts" size="lg"
+           title={uiT('ui.m.keyboardShortcuts')} size="lg"
            // v0.10.1334 — rehberli turun ikinci yeniden-başlatma girişi.
            footer={
              <LinkButton onClick={() => { setOpen(false); requestTourRestart(); }}>
@@ -89,8 +90,7 @@ export function ShortcutsHelp() {
         ))}
       </div>
       <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 18 }}>
-        Tip: shortcuts pause while typing in inputs/textareas.
-        Press <code>Esc</code> to close any open dialog.
+        {uiRich('ui.m.shortcutTip', { a: <code>Esc</code> })}
       </div>
     </Modal>
   );

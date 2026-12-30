@@ -103,7 +103,7 @@ describe('DBQueriesPanel — sade görünüm (S4)', () => {
   it('toplam süre payı istemcide: listelenen ifadelerin toplamına oran', async () => {
     const el = await mount();
     const first = el.querySelector('tbody tr')!.children[3];
-    expect(first.textContent).toBe('6 s%60'); // 6000 / 10000
+    expect(first.textContent).toBe('6 s60%'); // 6000 / 10000
   });
 
   it('"Tüm kolonlar" on bir kolonu getirir ve tercihi saklar', async () => {
@@ -112,8 +112,8 @@ describe('DBQueriesPanel — sade görünüm (S4)', () => {
     expect(heads(el)).toEqual(['Sorgu', 'Veritabanı', 'Çağrı', 'Toplam süre', 'Ort.', 'p95', 'p99', 'En uzun', 'Hata', '', '']);
     expect(store.get('svc.db.allcols')).toBe('1');
     const cells = el.querySelector('tbody tr')!.children;
-    expect(cells[9].textContent).toContain('Detail');
-    expect(cells[10].textContent).toContain('Traces');
+    expect(cells[9].textContent).toContain('Ayrıntı');
+    expect(cells[10].textContent).toContain('Trace');
   });
 
   it('ilk 5 + sapan ifade (p99) görünür; normal olanlar katlanır', async () => {

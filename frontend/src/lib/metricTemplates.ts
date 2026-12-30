@@ -16,6 +16,7 @@
 // the array from most-specific to least-specific.
 
 import type { MetricInfo } from './types';
+import { uiT } from '@/lib/i18n';
 
 export interface MetricTemplate {
   // Stable id — also the chip label.
@@ -226,16 +227,16 @@ const TEMPLATES: MetricTemplate[] = [
 // covers it — that is the known, bounded cost of not changing the MV.
 function fallbackForType(type: string): { agg: MetricTemplate['agg']; description: string } {
   switch ((type || '').toLowerCase()) {
-    case 'histogram':     return { agg: 'p99',  description: 'Histogram → p99 (override if you want avg/p50).' };
-    case 'exp_histogram': return { agg: 'p99',  description: 'Exponential histogram → p99.' };
-    case 'summary':       return { agg: 'p99',  description: 'Summary → p99.' };
+    case 'histogram':     return { agg: 'p99',  description: uiT('ui.m.histogramP99OverrideIfYouWant') };
+    case 'exp_histogram': return { agg: 'p99',  description: uiT('ui.m.exponentialHistogramP99') };
+    case 'summary':       return { agg: 'p99',  description: uiT('ui.m.summaryP99') };
     // v0.9.1201 — sum→rate. v0.9.271 sum'ı seçmişti çünkü FE agg seti
     // rate sunmuyordu (en iyi mevcut); artık sunuyor ve kümülatif
     // counter'ın doğru varsayılanı hızdır (VM'de bare sum(sel) tırmanan
     // kümülatifi çizer — prod'un yaşadığı grafik tam buydu). Monotonik
     // olmayan sum azınlığı yine önce şablonlara yakalanır (Runtime level).
-    case 'sum':           return { agg: 'rate', description: 'Counter → per-second rate.' };
-    case 'gauge':         return { agg: 'last', description: 'Gauge → last value.' };
+    case 'sum':           return { agg: 'rate', description: uiT('ui.m.counterPerSecondRate') };
+    case 'gauge':         return { agg: 'last', description: uiT('ui.m.gaugeLastValue') };
     default:              return { agg: 'avg',  description: '' };
   }
 }

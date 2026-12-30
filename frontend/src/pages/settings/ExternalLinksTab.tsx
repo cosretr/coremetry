@@ -25,6 +25,7 @@ import { api } from '@/lib/api';
 import type { ExternalLink } from '@/lib/types';
 import { renderExternalLink } from '@/lib/externalLinks';
 import { FlashBox, humanize } from './shared';
+import { uiT } from '@/lib/i18n';
 
 // v0.10.372 — operatör: "şablona ihtiyacım yok, date'i trace'in olduğu dakika
 // ilet" → örnek trace başlangıç dakikasını ({{time}}) taşır; kimlik içindeki
@@ -81,7 +82,7 @@ export function ExternalLinksTab() {
       setLinks(d.links ?? []);
       // Kayıt yanıtı sunucudaki listenin kendisi: tablo artık doğru.
       setReadErr(null);
-      setMsg({ kind: 'ok', text: 'Kaydedildi.' });
+      setMsg({ kind: 'ok', text: uiT('ui.m.saved') });
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : 'Kaydedilemedi' });
     } finally { setBusy(false); }
@@ -92,22 +93,20 @@ export function ExternalLinksTab() {
   const showRows = readErr === null && links.length > 0;
   const linksState: Omit<DataTableStateStaticProps, 'colSpan'> =
     readErr === undefined ? { kind: 'loading' }
-    : readErr !== null ? { kind: 'error', ...(readErr ? { message: `Linkler okunamadı: ${readErr}` } : {}) }
-    : { kind: 'empty', message: 'Henüz link yok' };
+    : readErr !== null ? { kind: 'error', ...(readErr ? { message: uiT('ui.m.couldNotReadLinks', { a: readErr }) } : {}) }
+    : { kind: 'empty', message: uiT('ui.m.noLinksYet') };
   return (
     <div className="flex flex-col gap-4">
       <div className="field-hint">
-        Trace sayfasında "CoSRE’ye sor" yanında düğme olarak görünür; şablondaki attribute'lar trace'in
-        span'lerinde çözülürse etkin, çözülmezse eksikleri söyleyerek pasif. Değişkenler:{' '}
-        <code>{'{{attr.KEY}}'}</code> · <code>{'{{attrTime.KEY:FMT}}'}</code> (değerin içindeki yyyyMMddHHmmss, yeniden biçimlenir) ·{' '}
-        <code>{'{{time:FMT}}'}</code> (trace başlangıcı, tarayıcı saati — dakika pencereli log platformları için bunu kullanın; kimlik içindeki zaman isteğin üretim anıdır, trace'ten önce kalabilir) · <code>{'{{endTime:FMT}}'}</code> (trace bitişi) · <code>{'{{traceId}}'}</code> · <code>{'{{service}}'}</code> ·{' '}
-        <code>{'{{requestId}}'}</code> (trace'in loglarının gövdesindeki istek kimliği; yoksa şablon çözülmez). FMT: dd MM yyyy yy HH mm ss.
+        {uiT('ui.m.shownAsAButtonNextTo')}{' '}
+        <code>{'{{attr.KEY}}'}</code> · <code>{'{{attrTime.KEY:FMT}}'}</code> {uiT('ui.m.theYyyymmddhhmmssInsideTheValueReformatt')}{' '}
+        <code>{'{{time:FMT}}'}</code> {uiT('ui.m.traceStartBrowserTimeUseThis')} <code>{'{{endTime:FMT}}'}</code> {uiT('ui.m.traceEnd')} <code>{'{{traceId}}'}</code> · <code>{'{{service}}'}</code> ·{' '}
+        <code>{'{{requestId}}'}</code> {uiT('ui.m.theRequestIdInTheBody')}
       </div>
       {/* v0.10.566 — grup: aynı log platformuna giden iki şablonu (birincil
           requestId + yedek function_id) tek düğmede topla. */}
       <div className="field-hint">
-        <b>Grup:</b> aynı gruptaki linklerden, buradaki sırayla, yalnız <b>çözülen ilk</b> link çizilir; boş = link tek başına.
-        Hiçbiri çözülmezse grubun ilk linki pasif olarak eksiklerini söyler.
+        <b>{uiT('ui.m.group')}</b> {uiT('ui.m.ofTheLinksInTheSame')} <b>{uiT('ui.m.firstThatResolves')}</b> {uiT('ui.m.isDrawnEmptyTheLinkStands')}
       </div>
       {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
       {/* v0.10.942 — statik tablo: düzenlenebilir liste; sıra anlamlı (grupta ilk çözülen çizilir), sıralanmaz (T1).
@@ -116,54 +115,54 @@ export function ExternalLinksTab() {
       <Table className="[&_td]:px-1 [&_th]:px-1">
         <TableHeader>
           <TableRow>
-            <TableHead>Etiket</TableHead><TableHead>Şablon</TableHead><TableHead>Grup</TableHead>
-            <TableHead>Gerekli</TableHead><TableHead>Renk</TableHead><TableHead />
+            <TableHead>{uiT('ui.m.label')}</TableHead><TableHead>{uiT('ui.m.template')}</TableHead><TableHead>{uiT('ui.m.group2')}</TableHead>
+            <TableHead>{uiT('ui.m.required2')}</TableHead><TableHead>{uiT('ui.m.color')}</TableHead><TableHead />
           </TableRow>
         </TableHeader>
         <TableBody>
           {!showRows ? <DataTableStateRow colSpan={6} {...linksState} /> : links.map((l, i) => (
             <TableRow key={l.label}>
               <TableCell>{l.label}</TableCell>
-              <TableCell className="whitespace-normal font-mono [overflow-wrap:anywhere]"><div className="min-w-[280px]">{l.urlTemplate} <CopyButton value={l.urlTemplate} title="Şablonu kopyala" /></div></TableCell>
+              <TableCell className="whitespace-normal font-mono [overflow-wrap:anywhere]"><div className="min-w-[260px]">{l.urlTemplate} <CopyButton value={l.urlTemplate} title={uiT('ui.m.copyTemplate')} /></div></TableCell>
               <TableCell className="whitespace-normal">{l.group?.trim()
                 ? <span className={MONO_12}>{l.group.trim()}</span>
-                : <span className="field-hint">tek başına</span>}</TableCell>
+                : <span className="field-hint">{uiT('ui.m.alone')}</span>}</TableCell>
               <TableCell className="field-hint whitespace-normal">{(l.requires ?? []).join(', ') || '—'}</TableCell>
               <TableCell className="whitespace-normal">{l.color
                 ? <span className={MONO_12}><Swatch color={l.color} className="mr-1 size-3 align-middle" />{l.color}</span>
-                : <span className="field-hint">ikincil</span>}</TableCell>
-              <TableCell className="sticky right-0 bg-card"><Button variant="ghost-danger" size="sm" disabled={busy} onClick={() => save(links.filter((_, j) => j !== i))}>Sil</Button></TableCell>
+                : <span className="field-hint">{uiT('ui.m.elSecondary')}</span>}</TableCell>
+              <TableCell className="sticky right-0 bg-card"><Button variant="ghost-danger" size="sm" disabled={busy} onClick={() => save(links.filter((_, j) => j !== i))}>{uiT('ui.m.delete')}</Button></TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
       <div className="flex flex-wrap items-end gap-3">
-        <Field className="w-[180px]" label="Etiket" value={draft.label} onChange={e => setDraft({ ...draft, label: e.target.value })} placeholder="Log İzleme" />
-        <Field className="w-[620px] max-w-full" controlClassName="font-mono" label="URL şablonu" value={draft.urlTemplate} onChange={e => setDraft({ ...draft, urlTemplate: e.target.value })} placeholder={EXAMPLE} />
+        <Field className="w-[180px]" label={uiT('ui.m.label')} value={draft.label} onChange={e => setDraft({ ...draft, label: e.target.value })} placeholder={uiT('ui.m.logViewer')} />
+        <Field className="w-[620px] max-w-full" controlClassName="font-mono" label={uiT('ui.m.urlTemplate')} value={draft.urlTemplate} onChange={e => setDraft({ ...draft, urlTemplate: e.target.value })} placeholder={EXAMPLE} />
         {/* v0.10.346 — düğme dolgu rengi (aracın marka rengi); boş = ikincil düğme. */}
-        <Field className="w-[110px]" controlClassName="font-mono" label="Renk (#rrggbb)" value={draft.color} onChange={e => setDraft({ ...draft, color: e.target.value })} placeholder="#d32f2f"
-          hint={draft.color ? <Swatch color={draft.color} className="h-2.5 w-10" /> : 'boş = gri'} />
+        <Field className="w-[110px]" controlClassName="font-mono" label={uiT('ui.m.colorRrggbb')} value={draft.color} onChange={e => setDraft({ ...draft, color: e.target.value })} placeholder="#d32f2f"
+          hint={draft.color ? <Swatch color={draft.color} className="h-2.5 w-10" /> : uiT('ui.m.emptyGray')} />
         {/* v0.10.566 — grup: aynı gruptan yalnız çözülen ilk link çizilir; boş = tek başına. */}
-        <Field className="w-[150px]" controlClassName="font-mono" label="Grup" value={draft.group} onChange={e => setDraft({ ...draft, group: e.target.value })} placeholder={EXAMPLE_GROUP}
-          hint="aynı gruptan yalnız çözülen ilk link çizilir; boş = tek başına" />
+        <Field className="w-[150px]" controlClassName="font-mono" label={uiT('ui.m.group2')} value={draft.group} onChange={e => setDraft({ ...draft, group: e.target.value })} placeholder={EXAMPLE_GROUP}
+          hint={uiT('ui.m.onlyTheFirstLinkThatResolves')} />
         <Button size="sm" disabled={busy || !draft.label.trim() || !draft.urlTemplate.trim() || (preview?.missing.length ?? 0) > 0}
           onClick={() => save([...links, { label: draft.label.trim(), urlTemplate: draft.urlTemplate.trim(), color: draft.color.trim() || undefined, group: draft.group.trim() || undefined }]).then(() => setDraft({ label: '', urlTemplate: '', color: '', group: '' }))}>
-          Ekle
+          {uiT('ui.m.add')}
         </Button>
         {/* İki örnek AYNI grupta: birincil request_id, yedek function_id+channel_code. */}
-        <Button variant="secondary" size="sm" onClick={() => setDraft({ ...draft, label: draft.label || 'Log İzleme', urlTemplate: EXAMPLE_REQUEST_ID, group: EXAMPLE_GROUP })}>
-          Örnek: requestId (birincil)
+        <Button variant="secondary" size="sm" onClick={() => setDraft({ ...draft, label: draft.label || uiT('ui.m.logViewer'), urlTemplate: EXAMPLE_REQUEST_ID, group: EXAMPLE_GROUP })}>
+          {uiT('ui.m.exampleRequestidPrimary')}
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => setDraft({ ...draft, label: draft.label || 'Log İzleme (functionId)', urlTemplate: EXAMPLE, group: EXAMPLE_GROUP })}>
-          Örnek: functionId (yedek)
+        <Button variant="secondary" size="sm" onClick={() => setDraft({ ...draft, label: draft.label || uiT('ui.m.logViewerFunctionid'), urlTemplate: EXAMPLE, group: EXAMPLE_GROUP })}>
+          {uiT('ui.m.exampleFunctionidFallback')}
         </Button>
       </div>
       {preview && (
         <div className="field-hint">
-          Önizleme (örnek değerlerle):{' '}
+          {uiT('ui.m.previewWithSampleValues')}{' '}
           {preview.url
             ? <span className="font-mono break-all">{preview.url}</span>
-            : <span className="text-(--err)">çözülemedi — eksik: {preview.missing.join(', ')}</span>}
+            : <span className="text-(--err)">{uiT('ui.m.notResolvedMissing')} {preview.missing.join(', ')}</span>}
         </div>
       )}
     </div>

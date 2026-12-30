@@ -6,6 +6,7 @@ import { NativeSelect } from '@/components/shadcn/native-select';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
 import { humanize } from './shared';
+import { uiT } from '@/lib/i18n';
 
 // RetentionTab — per-signal TTL controls. Each signal (spans / logs /
 // metrics / profiles / server logs) takes a number + unit (hours / days). Save calls
@@ -76,11 +77,7 @@ export function RetentionTab() {
     <form onSubmit={submit}>
       <h2 className="mb-1.5 text-[length:var(--fs-lg)] font-semibold">Data retention</h2>
       <p className="mb-4 text-[length:var(--fs-md)] text-(--text2)">
-        Per-signal TTL on the underlying ClickHouse tables. Older data is dropped
-        on the next merge cycle. Leave a field blank to keep the current value
-        (initial defaults come from the config file: spans 30d, logs 30d,
-        metrics 7d, profiles 7d; server logs 3d, used only when
-        Settings → Agents → Sunucu logları is on).
+        {uiT('ui.m.perSignalTtlOnTheUnderlying')}
       </p>
 
       <RetentionRow label="Spans"    row={spans}    setRow={setSpans} />

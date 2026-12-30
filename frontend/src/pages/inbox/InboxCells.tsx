@@ -15,7 +15,7 @@ import { promotedRecurrence } from '@/features/anomalies/detailSummary'; // v0.1
 import { Badge } from '@/components/ui/Badge';
 import type { InboxItem, InboxCluster, ProblemStandard } from '@/lib/types';
 import { Link } from 'react-router';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2283 — hücre metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, stateText } from '@/lib/i18n'; // v0.10.2283 — hücre metinleri arayüz dilinde (TR aynı)
 import {
   prioReasonView, stdRequestImpact, stdImpactView, stdImpactSecondary, stdConfidenceTone, stdConfidenceLabel, stdGateTitle,
 } from '@/lib/problemStandardView'; // v0.10.2300 (S3) — gerekçe EN anahtardan; v0.10.2395 Etki / Güven
@@ -55,7 +55,7 @@ function StatusBadge({ s }: { s?: string }) {
   const lang = useLang();
   if (!s) return null;
   const k = s.toLowerCase();
-  return <TriageStatusBadge s={k} label={k} title={tf('inbox.cell.status', lang, { s })} />;
+  return <TriageStatusBadge s={k} label={stateText(k)} title={tf('inbox.cell.status', lang, { s: stateText(s) })} />;
 }
 
 // v0.10.922 (sade palet adım 1) — atanan kişi/takım üst veri: mavi değil nötr.
@@ -171,7 +171,7 @@ export function DetailLine({ it }: { it: InboxItem }) {
     return <>{it.exception!.message || '—'}</>;
   }
   const label = inboxRowLabel(it);
-  const lead = <>{it.source}{label && <> · {label}</>}</>;
+  const lead = <>{stateText(it.source)}{label && <> · {label}</>}</>;
   const pr = prioReasonView(it.priorityReason, it.priorityReasonMsg, lang);
   const prNode = pr.orig ? <OrigLang>{pr.text}</OrigLang> : pr.text;
   if (it.kind === 'problem' && it.problem) {

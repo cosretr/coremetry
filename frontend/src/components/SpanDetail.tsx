@@ -23,7 +23,7 @@ import { IconButton } from './ui/IconButton';
 import { DisclosureButton } from './ui/DisclosureButton';
 import { SqlCode } from '@/components/coremetry/SqlCode'; // v0.10.1955
 import { useDBStmtDetail } from '@/lib/queries/databases'; // v0.10.1956
-import { useT, useLang, t, tf } from '@/lib/i18n';
+import { useT, useLang, t, tf, uiT } from '@/lib/i18n';
 import { BreakdownBar, KindBadge } from './KindBadge';
 import { useEntityEnabled, useEntityPaths, useStackFrameLinks } from '@/lib/queries';
 import { useSpanProfiles, useSpanHotspots, spanHosts, spanHotspotsTitleKey, useSpanBaselineP50 } from '@/lib/queries/spans';
@@ -302,11 +302,11 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
     <div id="span-panel" className={inline ? 'span-panel-inline' : undefined} style={inline ? undefined : { width: panelW }}>
       {/* v0.10.691 — satır-içi kipte yüzen panel de tutamaç da yok. */}
       {!inline && <div className="span-panel-resizer"
-           title="Drag to resize · double-click to reset"
+           title={uiT('ui.m.dragToResizeDoubleClickTo')}
            onPointerDown={onResizeStart}
            onDoubleClick={onResetWidth} />}
       <div id="span-panel-head">
-        <div className="ps-title" title={displaySpanName(span) === span.name ? span.name : `raw: ${span.name}`}>
+        <div className="ps-title" title={displaySpanName(span) === span.name ? span.name : uiT('ui.m.raw', { a: span.name })}>
           {displaySpanName(span)}{' '}
           {/* v0.10.922 (sade palet adım 1, K5) — Trace başlığıyla aynı kural:
               renk yalnız sapmada; sağlıklı span'de kelime sr-only. */}
@@ -316,7 +316,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
         </div>
         {/* v0.10.924 — buton bütünlüğü Faz 2: ham `.ps-close` yerine
             IconButton (glif-only; erişilebilir ad artık aria-label'da). */}
-        <IconButton variant="ghost" size="sm" aria-label="Close span details"
+        <IconButton variant="ghost" size="sm" aria-label={uiT('ui.m.closeSpanDetails')}
           icon="✕" onClick={onClose} />
       </div>
       <div id="span-panel-body">
@@ -328,11 +328,11 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
             linkli + kopyalı), altta geniş bölümler. Eski "Info" ve düz "Resource"
             bölümleri buraya eridi. */}
         <div className="kiosk-span__facts">
-          <span><b>Service:</b> {serviceLinks ? <EntityLink to={{ kind: 'service', name: span.serviceName, opts: { range: spanLinkCtx.window } }}>{span.serviceName}</EntityLink> : span.serviceName}</span>
+          <span><b>{uiT('ui.m.service3')}</b> {serviceLinks ? <EntityLink to={{ kind: 'service', name: span.serviceName, opts: { range: spanLinkCtx.window } }}>{span.serviceName}</EntityLink> : span.serviceName}</span>
           {endpointLink && <span><b>Endpoint:</b> <Link to={endpointLink.href} title={t('ui.t.openEndpointSPage', lang)}>{endpointLink.label}</Link></span>}
           {dbLinks && (
             <span>
-              <b>DB:</b>{' '}
+              <b>{uiT('ui.m.db')}</b>{' '}
               <Link to={dbLinks.database} title={tr('dbspan.openDatabaseHint')}>{tr('dbspan.openDatabase')}</Link>
               {dbLinks.statement && <>
                 {' · '}
@@ -340,24 +340,24 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
               </>}
             </span>
           )}
-          <span><b>Duration:</b> {duration(span.durationMs, lang)}{traceSpans && traceSpans.length > 0 && (() => {
+          <span><b>{uiT('ui.m.duration2')}</b> {duration(span.durationMs, lang)}{traceSpans && traceSpans.length > 0 && (() => {
             const self = selfTimeMs(span, traceSpans);
             const pct = span.durationMs > 0 ? (self / span.durationMs) * 100 : 100;
-            return <span title={t('ui.t.selfTimePartNot', lang)}> · self {duration(self, lang)} ({percent(pct, lang, { from: 'pct', digits: 0 })})</span>;
+            return <span title={t('ui.t.selfTimePartNot', lang)}> {uiT('ui.m.self3')} {duration(self, lang)} ({percent(pct, lang, { from: 'pct', digits: 0 })})</span>;
           })()}</span>
-          <span><b>Start Time:</b> {Number.isFinite(traceStartNs) ? `+${fmtNs(Math.max(0, span.startTime - traceStartNs))} ` : ''}({tsLong(span.startTime)})</span>
-          <span><b>Kind:</b> {span.kind || 'internal'}</span>
-          <span><b>Status:</b> {span.statusCode || 'unset'}{span.statusMessage ? ` — ${span.statusMessage}` : ''}</span>
-          {span.scopeName && <span><b>Library:</b> {span.scopeName}</span>}
-          {span.peerService && <span><b>Peer:</b> {span.peerService}</span>}
-          <span><b>Span ID:</b> <code className="trace-kiosk__id">{span.spanId}<CopyButton value={span.spanId} title="Copy span ID" /></code></span>
-          {span.parentSpanId && <span><b>Parent:</b> <code className="trace-kiosk__id">{span.parentSpanId}</code></span>}
+          <span><b>{uiT('ui.m.startTime')}</b> {Number.isFinite(traceStartNs) ? `+${fmtNs(Math.max(0, span.startTime - traceStartNs))} ` : ''}({tsLong(span.startTime)})</span>
+          <span><b>{uiT('ui.m.kind')}</b> {span.kind || 'internal'}</span>
+          <span><b>{uiT('ui.m.status')}</b> {span.statusCode || uiT('ui.m.unset')}{span.statusMessage ? ` — ${span.statusMessage}` : ''}</span>
+          {span.scopeName && <span><b>{uiT('ui.m.library')}</b> {span.scopeName}</span>}
+          {span.peerService && <span><b>{uiT('ui.m.peer')}</b> {span.peerService}</span>}
+          <span><b>Span ID:</b> <code className="trace-kiosk__id">{span.spanId}<CopyButton value={span.spanId} title={uiT('ui.m.copySpanId')} /></code></span>
+          {span.parentSpanId && <span><b>{uiT('ui.m.parent')}</b> <code className="trace-kiosk__id">{span.parentSpanId}</code></span>}
           {baseP50 !== null && (
-            <span title={`Median duration of ${span.serviceName} · ${displaySpanName(span)} over the 24h before this span`}>
-              <b>Baseline p50 (24h):</b> {duration(baseP50, lang)}{' '}
+            <span title={uiT('ui.m.medianDurationOfOverThe24h', { a: span.serviceName, b: displaySpanName(span) })}>
+              <b>{uiT('ui.m.baselineP5024h')}</b> {duration(baseP50, lang)}{' '}
               {span.durationMs / baseP50 >= 1.5
-                ? <span className="badge b-err">×{fixed(span.durationMs / baseP50, 1, lang)} slower</span>
-                : <span className="badge b-gray">normal</span>}
+                ? <span className="badge b-err">×{fixed(span.durationMs / baseP50, 1, lang)} {uiT('ui.m.slower')}</span>
+                : <span className="badge b-gray">{uiT('ui.m.normal')}</span>}
             </span>
           )}
         </div>
@@ -382,7 +382,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
         )}
         <div className="kiosk-span__cols">
           <div>
-            <div className="kiosk-span__col-title">Span attributes <span className="kiosk-span__cnt">{attrCount}</span></div>
+            <div className="kiosk-span__col-title">{uiT('ui.m.spanAttributes')} <span className="kiosk-span__cnt">{attrCount}</span></div>
             {attrGroups.length === 0 && <div className="kiosk-span__empty">{t('ui.t.noAttributes', lang)}</div>}
             {attrGroups.map(g => (
               <details key={g.key} open className="kiosk-span__group">
@@ -392,7 +392,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
             ))}
           </div>
           <div>
-            <div className="kiosk-span__col-title">Resource attributes <span className="kiosk-span__cnt">{resCount}</span></div>
+            <div className="kiosk-span__col-title">{uiT('ui.m.resourceAttributes')} <span className="kiosk-span__cnt">{resCount}</span></div>
             {resGroups.length === 0 && <div className="kiosk-span__empty">{t('ui.t.noResourceAttributes', lang)}</div>}
             {resGroups.map(g => (
               <details key={g.key} open={resourceGroupOpen(g.key)} className="kiosk-span__group">
@@ -410,7 +410,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
         )}
 
         {(exceptions.length > 0 || hasInlineException) && (
-          <Section wide title={`Exceptions (${exceptions.length || 1})`}>
+          <Section wide title={uiT('ui.m.exceptions', { a: exceptions.length || 1 })}>
             {exceptions.map((e, i) => (
               <ExceptionView key={i}
                 service={span.serviceName}
@@ -434,7 +434,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
         )}
 
         {otherEvents.length > 0 && (
-          <Section wide title={`Events (${otherEvents.length})`}>
+          <Section wide title={uiT('ui.m.events', { a: otherEvents.length })}>
             {otherEvents.map((e, i) => (
               <div key={i} className="ps-event">
                 <b>{e.name}</b>{' '}
@@ -456,7 +456,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
         {links && (links.outgoing.length + links.incoming.length) > 0 && (
           /* v0.10.274 — Links: trace-düzeyi şerit spanId'yi atıyordu; burada
              span başına giden (→) ve gelen (←) link'ler, attribute'larıyla. */
-          <Section wide title={`Links (${links.outgoing.length + links.incoming.length})`}>
+          <Section wide title={uiT('ui.m.links', { a: links.outgoing.length + links.incoming.length })}>
             {[...links.outgoing.map(l => ({ dir: 'out' as const, l })), ...links.incoming.map(l => ({ dir: 'in' as const, l }))].map(({ dir, l }, i) => {
               const otherTrace = dir === 'out' ? l.linkedTraceId : l.traceId;
               const otherSpan = dir === 'out' ? l.linkedSpanId : l.spanId;
@@ -481,7 +481,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
                         title={`${otherTrace} · span ${otherSpan}`}>{otherTrace.slice(0, 8)}…</Link>
                       <span style={{ color: 'var(--text2)' }}> · span </span>
                       <span className="mono">{otherSpan ? otherSpan.slice(0, 8) + '…' : '—'}</span>
-                      <CopyButton value={otherTrace} title="Copy linked trace ID" />
+                      <CopyButton value={otherTrace} title={uiT('ui.m.copyLinkedTraceId')} />
                     </>
                   )}
                   {l.serviceName && <span style={{ color: 'var(--text3)', marginLeft: 6 }}>{l.serviceName}</span>}
@@ -502,7 +502,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
 
         <Section wide title={
           <>
-            Logs ({spanLogs.length})
+            {uiT('ui.m.logs3')}{spanLogs.length})
             {/* v0.8.484 — operatör-reported: link &from/&to geçiyordu ama
                 Logs sayfası pencereyi YALNIZ ?range='ten okur; parametreler
                 yutulup varsayılan 30 dk açılıyor, eski span'ın logları
@@ -545,7 +545,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
                 ? t('ui.g.logBackendIsUnreachableIt', lang)
                 : spanLogsMeta.degraded
                   ? tf('ui.g.partialResultItIsUnknown', lang, { a: spanLogsMeta.degraded })
-                  : 'No logs attached to this trace'}
+                  : uiT('ui.m.noLogsAttachedToThisTrace')}
             </div>
           ) : (
             spanLogs.map(l => (
@@ -600,7 +600,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
         )}
 
         {profiles.length > 0 && (
-          <Section wide title={`Profiles in window (${profiles.length})`}>
+          <Section wide title={uiT('ui.m.profilesInWindow', { a: profiles.length })}>
             {profiles.map(p => (
               <Link key={p.profileId} to={`/profile?id=${p.profileId}`}
                 className="ps-event"
@@ -701,13 +701,13 @@ function ExceptionView({ service, resourceAttributes, type, message, stacktrace,
         {escFlag && <span className="badge b-err" style={{ marginLeft: 6 }}>ESCAPED</span>}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
           {time && <span style={{ color: 'var(--text3)', fontSize: 11 }}>{tsLong(time)}</span>}
-          {stack && <CopyButton value={stack} title="Copy stacktrace" />}
+          {stack && <CopyButton value={stack} title={uiT('ui.m.copyStacktrace')} />}
           {/* v0.10.924 — buton bütünlüğü Faz 2: DisclosureButton (aria-expanded;
               glif ▸/▾ atomdan). Glif aria-hidden olduğu için ad aria-label'da. */}
           {stack && (
             <DisclosureButton expanded={!collapsed} aria-label="Stack trace"
               onClick={() => setCollapsed(c => !c)}
-              title={collapsed ? 'Expand' : 'Collapse'} />
+              title={collapsed ? uiT('ui.m.expand') : uiT('ui.m.collapse')} />
           )}
         </div>
       </div>
@@ -831,7 +831,7 @@ function Row({ k, v, copyable, scope }: {
         {href
           ? <Link to={href} title={title}>{v}</Link>
           : v}
-        {copyable && v && <CopyButton value={v} title={`Copy ${k.toLowerCase()}`} />}
+        {copyable && v && <CopyButton value={v} title={uiT('ui.m.copy2', { a: k.toLowerCase() })} />}
         {eqHref && (
           <Link className="ps-attr-act" to={eqHref} title={tf('ui.g.tracesWhereLast24Hours', lang, { a: k, b: v })}
             aria-label={tf('ui.g.searchTracesWith', lang, { a: k, b: v })}>=</Link>

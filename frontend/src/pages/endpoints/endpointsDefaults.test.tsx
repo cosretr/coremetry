@@ -38,7 +38,7 @@ const m = vi.hoisted(() => ({
 }));
 
 // v0.10.2305 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).trLang(await orig()));
 vi.mock('@/lib/api', () => {
   const row: EndpointRow = {
     service: 'acm-order-quote-allocation-prod', path: '/ACMWeb/api/allocate', method: 'POST',
@@ -156,7 +156,7 @@ describe('/endpoints varsayılan kolonlar + sıra (v0.10.1348)', () => {
     expect(labels).not.toContain('P95');
     expect(labels).not.toContain('P90');
     expect(labels).not.toContain('P99 Δ');
-    for (const l of ['Servis', 'Path', 'Metot', 'Çağrı', 'Hata %', 'Durum', 'Ort.', 'P50', 'P99', "Trace'ler"]) {
+    for (const l of ['Servis', 'Yol', 'Metot', 'Çağrı', 'Hata %', 'Durum', 'Ort.', 'P50', 'P99', "Trace'ler"]) {
       expect(labels).toContain(l);
     }
     expect(lastFetch()).toMatchObject({ sort: 'calls', dir: 'desc' });
@@ -234,7 +234,7 @@ describe('/endpoints başlık ↔ gövde hizası + Method rozeti (v0.10.1348)', 
       const tds = [...tr.querySelectorAll('td')];
       expect(tds.length).toBe(ths.length);
       const at = (label: string) => ths.findIndex(th => thLabel(th) === label);
-      expect(tds[at('Path')].textContent).toBe('/ACMWeb/api/allocate');
+      expect(tds[at('Yol')].textContent).toBe('/ACMWeb/api/allocate');
       expect(tds[at('Metot')].textContent).toBe('POST');
       expect(tds[at('Çağrı')].textContent).toContain('1.4K');
       expect(tds[at('Hata %')].textContent).toContain('0.00%');

@@ -2,6 +2,7 @@
 import type { IncidentCase } from '@/lib/types';
 import { t, tf, type Lang } from '@/lib/i18n'; // v0.10.2285 — metinler lang alır (varsayılan 'tr')
 import { codesWithNames } from '@/lib/traceChain';
+import { fmtFixed, fmtMs } from '@/lib/utils';
 
 // v0.10.2285 — etiketler katalogda (case.cat.<k>); bilinmeyen kategori olduğu gibi.
 const CATEGORIES = new Set(['deploy', 'config', 'capacity', 'dependency', 'code_bug', 'infra', 'data', 'external', 'noise', 'other']);
@@ -17,10 +18,10 @@ export function correctnessLabel(v: number, lang: Lang = 'tr'): string {
 }
 
 const pct = (v: number, lang: Lang) => {
-  const n = (v * 100).toFixed(v * 100 < 10 ? 1 : 0);
+  const n = fmtFixed(v * 100, v * 100 < 10 ? 1 : 0);
   return lang === 'tr' ? `%${n}` : `${n}%`;
 };
-const ms = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
+const ms = (v: number) => fmtMs(v);
 
 /** Ölçülen sinyaller düz cümle; ölçülmeyen (0/boş) satır yazılmaz. */
 // v0.10.2525 — names: iş kodları sözlüğü adları (kodlarla aynı sırada; '' = ad yok) → "FN1 · Ad".

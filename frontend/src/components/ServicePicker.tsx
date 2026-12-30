@@ -4,6 +4,7 @@ import { Combobox } from '@/components/Combobox';
 import { mergePreferred } from '@/lib/pickerPreferred'; // v0.10.1515
 import { usePickerSearch } from '@/components/usePickerSearch';
 import { getPickerRecents } from '@/lib/pickerRecents';
+import { uiT } from '@/lib/i18n';
 
 // "Son kullanılan" kapsamı (lib/pickerRecents) — servis adları sayfadan
 // bağımsız: /services'te seçilen servis /traces'te de son kullanılandır.
@@ -172,8 +173,8 @@ export function ServicePicker({
         : undefined}
       title={
         truncated
-          ? `Showing ${opts.length} of ${total} services — type to refine. Wildcards: pay*, *pay*, p?y`
-          : 'Type to filter. Wildcards: pay*, *pay*, p?y'
+          ? uiT('ui.m.showingOfServicesTypeToRefine', { a: opts.length, b: total })
+          : uiT('ui.m.typeToFilterWildcardsPayPay')
       }
     />
   );

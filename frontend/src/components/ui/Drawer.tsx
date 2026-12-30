@@ -7,7 +7,7 @@ import { isEmptyAreaClick } from '@/lib/emptyAreaClose';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Sparkline } from '@/components/Sparkline';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 
 // Drawer — sağ-kenar çekmece kabuğunun TEK evi (v0.8.465,
 // sadeleştirme #11). Overlay + slide-in panel + Esc/✕/overlay kapatma
@@ -219,7 +219,7 @@ export function Drawer({ onClose, header, width = 560, backdrop = true, closeOnE
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', marginBottom: 'var(--sp-2)' }}>
           {header}
           <span style={{ flex: 1 }} />
-          <button className="sec drawer-close" onClick={onClose} aria-label="Close"
+          <button className="sec drawer-close" onClick={onClose} aria-label={uiT('ui.m.close')}
             style={{ padding: 'var(--sp-2) var(--sp-3)', display: 'inline-flex' }}>
             <X size={14} />
           </button>

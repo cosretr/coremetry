@@ -1,7 +1,7 @@
 import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useMemo } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1356 R4
-import { rowClickHandlers, fmtMs, fmtPct } from '@/lib/utils';
+import { rowClickHandlers, fmtMs, fmtPct, fmtFixed, fmtNum } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { api } from '@/lib/api';
@@ -14,7 +14,7 @@ import type { OperationSummary, DBQueryStat, TimeRange } from '@/lib/types';
 import { operationTracesHref } from '@/lib/pivotHref';
 import { tracesURL } from '@/components/DBQueriesPanel';
 import { databasesFilterHref } from '@/pages/databases/databaseParam';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2315 — DbCard boş satırı arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2315 — DbCard boş satırı arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { LazyMount } from '@/components/LazyMount';
 import { useCardScope } from './useCardScope';
@@ -81,13 +81,13 @@ export function OpsCard({ service, range, operations, state }: {
   return (
     <div className="card">
       <div className="ov-card-h">
-        <h3>Operations</h3>
+        <h3>{uiT('ui.m.operations')}</h3>
         <span className="ov-right">
           {/* v0.9.211 — carry &tab=operations. Without it the link resolves
               to the default tab, i.e. straight back to the Overview the
               operator clicked "View all" from. */}
           <EntityLink className="ov-sub" to={{ kind: 'service', name: service, opts: { range, tab: 'operations' } }}>
-            View all {operations.length} →
+            {uiT('ui.m.viewAll')} {operations.length} →
           </EntityLink>
         </span>
       </div>
@@ -106,7 +106,7 @@ export function OpsCard({ service, range, operations, state }: {
                   // v0.10.1356 (R4) — değiştirici duyarlı satır; ad gerçek <Link>.
                   {...rowClickHandlers(opHref(r.name), () => navigate(opHref(r.name)))}>
                 <td><Link to={opHref(r.name)} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.name}>{r.name}</Link></td>
-                <td className="num">{r.spanCount >= 1000 ? `${(r.spanCount / 1000).toFixed(1)}K` : r.spanCount}</td>
+                <td className="num">{fmtNum(r.spanCount)}</td>
                 <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 2)}</ErrRate></td>
                 <td className="num">{fmtMs(r.p99DurationMs)}</td>
                 <td><div style={{ width: 84, marginLeft: 'auto' }}><Sparkline values={settledSlots(r, r.sparkline ?? [])} width={84} height={22} /></div></td>
@@ -188,7 +188,7 @@ function DbCardBody({ service, range, from, to }: DbCardProps) {
   return (
     <div className="card">
       <div className="ov-card-h">
-        <h3>Top DB statements</h3>
+        <h3>{uiT('ui.m.topDbStatements')}</h3>
         {/* Kartın kendi sayfa-içi devamı: Details sekmesindeki tam
             Database bölümü ('dtl-db' çapası). tab=details
             ŞART — çapa tek başına varsayılan sekmede çözülür ve operatör
@@ -221,7 +221,7 @@ function DbCardBody({ service, range, from, to }: DbCardProps) {
                     {r.dbSystem ? (
                       <Link to={databasesFilterHref(r, { range: encodeRange(range) })}
                         onClick={e => e.stopPropagation()}
-                        title={`Open the database catalogue filtered to ${r.dbSystem}`}
+                        title={uiT('ui.m.openTheDatabaseCatalogueFilteredTo2', { a: r.dbSystem })}
                         style={{ color: 'inherit', textDecoration: 'none', borderBottom: '1px dotted var(--text3)' }}>
                         {r.dbSystem}
                       </Link>

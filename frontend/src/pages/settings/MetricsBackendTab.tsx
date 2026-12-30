@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, SelectField, CheckboxField } from '@/components/coremetry/Field';
@@ -377,7 +378,7 @@ export function MetricsBackendTab() {
               onClick={() => void runTest()}>
               Bağlantıyı test et
             </Button>}
-            confirm={<Button type="submit" loading={busy}>Kaydet</Button>} />
+            confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
           <div className="mt-2 text-[length:var(--fs-xs)] leading-normal text-(--text3)">
             Test kaydetmez — formdaki değerlerle <code>up</code> sorgusunu dener
             (5 sn). Token alanı boşsa saklı token kullanılır. Boş sonuç da

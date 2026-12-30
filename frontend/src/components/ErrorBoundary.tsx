@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { isChunkLoadError, reloadPastStaleChunk } from '@/lib/chunkReload';
+import { uiT } from '@/lib/i18n';
 
 // ErrorBoundary — last-resort guard around the route tree.
 // React doesn't have a hooks-based equivalent, so this remains
@@ -95,12 +96,9 @@ export class ErrorBoundary extends Component<Props, State> {
           display: 'grid', placeItems: 'center',
           color: 'var(--err)', fontSize: 28, fontWeight: 700,
         }}>!</div>
-        <h2 style={{ margin: 0, fontSize: 18 }}>Something went wrong</h2>
+        <h2 style={{ margin: 0, fontSize: 18 }}>{uiT('ui.m.somethingWentWrong')}</h2>
         <div style={{ fontSize: 13, color: 'var(--text2)', maxWidth: 540, lineHeight: 1.55 }}>
-          A page-render error was caught by the error boundary.
-          The rest of Coremetry is fine — try one of the
-          recovery options below. If this reproduces reliably
-          please open an issue with the steps.
+          {uiT('ui.m.aPageRenderErrorWasCaught')}
         </div>
         <pre style={{
           margin: 0, padding: '8px 12px',
@@ -115,11 +113,11 @@ export class ErrorBoundary extends Component<Props, State> {
         </pre>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button variant="primary" onClick={() => { const msg = error.message || ''; this.reset(); reloadPastStaleChunk(msg); }}>
-            Reload page
+            {uiT('ui.m.reloadPage')}
           </Button>
           <Button variant="secondary"
                   onClick={() => { this.reset(); window.location.assign('/'); }}>
-            Go to home
+            {uiT('ui.m.goToHome')}
           </Button>
           <a className="sec"
              href="https://github.com/cosretr/coremetry/issues"
@@ -130,7 +128,7 @@ export class ErrorBoundary extends Component<Props, State> {
                border: '1px solid var(--border)',
                borderRadius: 6, color: 'var(--text)',
              }}>
-            Report issue ↗
+            {uiT('ui.m.reportIssue')}
           </a>
         </div>
       </div>

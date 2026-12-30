@@ -2,13 +2,14 @@
 // "kaç saat kaldı" okunuşu + ton + title. Saf; tablo testli (fmtEtaHours.test.ts).
 import type { DBForecast } from './types';
 import { currentLang, t, tf, type Lang } from '@/lib/i18n';
+import { fixed } from './format/number';
 import { serverText } from './serverText';
 
 /** Saat → okunuş: <1 sa dakika, <10 sa bir ondalık, üstü tam saat. */
 export function fmtEtaHours(h: number, lang: Lang = currentLang()): string {
   if (!Number.isFinite(h) || h < 0) return '—';
   if (h < 1) return tf('ui.g.min2', lang, { a: Math.max(1, Math.round(h * 60)) });
-  if (h < 10) return tf('ui.g.h', lang, { a: h.toFixed(1) });
+  if (h < 10) return tf('ui.g.h', lang, { a: fixed(h, 1, lang) });
   return tf('ui.g.h', lang, { a: Math.round(h) });
 }
 
@@ -35,7 +36,7 @@ export function dbEtaChip(f: DBForecast | undefined, lang: Lang = currentLang())
     return { text: tf('ui.g.none2', lang, { r: serverText(f.reason, f.reasonMsg, lang) || t('ui.g.noForecastCouldBeBuilt', lang) }), tone: 'b-gray', badge: false,
       title: tf('ui.g.theForecastIsShownOnly2', lang, { a: base }) };
   }
-  const r2 = f.r2 !== undefined ? ` · R² ${f.r2.toFixed(2)}` : '';
+  const r2 = f.r2 !== undefined ? ` · R² ${fixed(f.r2, 2, lang)}` : '';
   const range = f.loHours !== undefined && f.loHours > 0
     ? tf('ui.g.range', lang, { a: fmtEtaHours(f.loHours, lang), b: f.hiOpen ? t('ui.g.noUpperBound', lang) : fmtEtaHours(f.hiHours ?? f.hours, lang) })
     : '';

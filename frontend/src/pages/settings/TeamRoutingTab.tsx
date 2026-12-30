@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -249,7 +250,7 @@ export function TeamRoutingTab() {
 
       {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
       {/* R9 (D4): kaydetme satırı sağa yaslı, birincil en sağda. */}
-      <ActionRow confirm={<Button type="submit" loading={busy}>Save</Button>} />
+      <ActionRow confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
     </form>
     {/* v0.9.427 — takım alias tablosu, routing'in doğal komşusu. */}
     <TeamAliasesCard />

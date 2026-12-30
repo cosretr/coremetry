@@ -11,6 +11,7 @@ import { useTraceColumnValues } from '@/lib/queries';
 import { useT } from '@/lib/i18n';
 import type { TraceColumnValuesParams } from '@/lib/types';
 import { colFilterKind, type ColFilterAction, type ColFilterStatus } from './colFilter';
+import { fmtInt } from '@/lib/format/number';
 
 // ColumnFilter — v0.10.1511 (trace list column filters; prod user request,
 // operator approval 2026-10-24): the Excel-style ▾ on a /traces list header.
@@ -220,7 +221,7 @@ function ValuesBody({ colId, kind, scope, status, onAction }: {
                 <input type="checkbox" checked={picked.includes(r.value)} onChange={() => toggle(r.value)} />
                 <span className="mono tcf-v">{r.value}</span>
               </label>
-              <span className="tcf-n">{r.count >= 0 ? r.count.toLocaleString() : ''}</span>
+              <span className="tcf-n">{r.count >= 0 ? fmtInt(r.count) : ''}</span>
               <IconButton size="xs" variant="ghost" aria-label={`${tr('traces.colFilter.include')} ${r.value}`}
                 tooltip={tr('traces.colFilter.includeTip')}
                 icon={<span>+</span>} onClick={() => onAction({ kind: 'include', value: r.value })} />

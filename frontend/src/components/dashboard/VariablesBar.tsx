@@ -5,6 +5,7 @@ import { ServicePicker } from '../ServicePicker';
 import { DatabaseVarPicker, LabelVarPicker } from '@/components/coremetry/dashboard/VariablePickers';
 import { Button } from '@/components/ui';
 import type { DashboardVariable } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 // VariablesBar renders one picker per dashboard variable above the
 // dashboard's panel grid. Selected values are URL-persisted by the
@@ -39,7 +40,7 @@ export function VariablesBar({ variables, values, selected, onChange }: {
             <ServicePicker
               value={values[v.name] ?? ''}
               onChange={x => onChange(v.name, x ? [x] : [])}
-              placeholder="(all)"
+              placeholder={uiT('ui.m.all2')}
               width={220}
             />
           ) : v.type === 'database' ? (
@@ -52,7 +53,7 @@ export function VariablesBar({ variables, values, selected, onChange }: {
               onChange={e => onChange(v.name, e.target.value ? [e.target.value] : [])}
               style={{ minWidth: 160 }}
             >
-              <option value="">(all)</option>
+              <option value="">{uiT('ui.m.all2')}</option>
               {(v.options ?? []).map(o => (
                 <option key={o} value={o}>{o}</option>
               ))}
@@ -63,7 +64,7 @@ export function VariablesBar({ variables, values, selected, onChange }: {
               variant="secondary"
               size="sm"
               onClick={() => onChange(v.name, [])}
-              title="Clear"
+              title={uiT('ui.m.clear')}
             >✕</Button>
           )}
         </div>

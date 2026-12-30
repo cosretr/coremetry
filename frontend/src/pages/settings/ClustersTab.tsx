@@ -16,9 +16,10 @@ import { useSettingsLoad, SettingsLoadError, FlashBox, humanize } from './shared
 import { useClusters } from '@/lib/queries';
 import type { ArgoCDSettingsResponse, ThanosAuthType, ThanosClusterSnapshot } from '@/lib/types';
 import {
-  API_URLS_NOTE, API_URLS_PREVIEW_TITLE, FIELD_LABEL, SUFFIX_HINT,
+  apiUrlsNote, apiUrlsPreviewTitle, FIELD_LABEL, suffixHint,
   argoHubInstances, checkArgoFields, clientCheckSummary, splitUrlList,
 } from './clusterArgoFields';
+import { uiT } from '@/lib/i18n';
 
 // ClustersTab — remote OpenShift clusters whose Thanos Querier
 // feeds the /clusters page (v0.8.577, audit: docs/audit/
@@ -184,10 +185,10 @@ export function ClustersTab() {
       const d = res.detection;
       if (res.error) setDetect(p => ({ ...p, [ref]: { text: `✗ ${res.error}`, candidates: d?.candidates } }));
       else if (res.applied) {
-        setDetect(p => ({ ...p, [ref]: { text: d?.label ? `✓ ${d.label}="${d.value}" (auto, saved)` : '✓ aday etiket yok — matcher gerekmiyor (saved)' } }));
+        setDetect(p => ({ ...p, [ref]: { text: d?.label ? `✓ ${d.label}="${d.value}" (auto, saved)` : uiT('ui.m.noCandidateLabelNoMatcherNeeded') } }));
         const next = await api.getThanosSettings();
         setRows((next.clusters ?? []).map(fromSnapshot));
-      } else setDetect(p => ({ ...p, [ref]: { text: d?.ambiguous ? `? ${d.label}: birden çok değer — birini seçin` : 'algılanamadı', candidates: d?.candidates } }));
+      } else setDetect(p => ({ ...p, [ref]: { text: d?.ambiguous ? uiT('ui.m.severalValuesPickOne', { a: d.label }) : uiT('ui.m.notDetected'), candidates: d?.candidates } }));
     } catch (err) {
       setDetect(p => ({ ...p, [ref]: { text: `✗ ${err instanceof Error ? err.message : 'detect failed'}` } }));
     }
@@ -334,7 +335,7 @@ export function ClustersTab() {
           const apiDesc = chk.preview.length > 0 ? `${apiId}-n ${apiId}-p` : `${apiId}-n`;
           const ref = r.id || r.name.trim();
           return (
-            <div key={i} role="group" aria-label={`${r.name.trim() || `#${i + 1}`} kaydı`}
+            <div key={i} role="group" aria-label={uiT('ui.m.entry', { a: r.name.trim() || `#${i + 1}` })}
               className={cn('mb-3 flex flex-col gap-2.5 rounded-lg border border-(--border) bg-(--bg2) p-3.5', !r.enabled && 'opacity-65')}>
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-end gap-2.5">
@@ -369,7 +370,7 @@ export function ClustersTab() {
                 </div>
                 {hubNoteId && (
                   <div id={hubNoteId} className={HINT}>
-                    Argo CD hub'ı ({hubCount} instance): kaldırır ya da kapatırsanız Argo CD ayarı bir sonraki kayıtta reddedilir. Hub seçimi ve küme etiketi kararı <Link to="/settings/argocd">Ayarlar › Argo CD</Link> sekmesinde; burada değiştirilemez.
+                    {uiT('ui.m.argoCdHub')}{hubCount} {uiT('ui.m.instanceIfYouRemoveOrDisable')} <Link to="/settings/argocd">{uiT('ui.m.settingsArgoCd')}</Link> {uiT('ui.m.itCannotBeChangedHere')}
                   </div>
                 )}
               </div>
@@ -390,12 +391,12 @@ export function ClustersTab() {
                 )}
                 {r.authType === 'bearer' && (
                   /* v0.10.272 — Influx/Tempo deseni: referans doluysa saklı token yerine kullanılır. */
-                  <Field className="flex-1" label="…ya da token referansı" value={r.tokenRef}
+                  <Field className="flex-1" label={uiT('ui.m.orATokenReference')} value={r.tokenRef}
                     onChange={e => patch(i, { tokenRef: e.target.value })}
                     placeholder="env:COREMETRY_THANOS_TOKEN_PROD  ·  file:/var/run/secrets/thanos/token"
                     autoComplete="off"
                     error={r.tokenError || undefined}
-                    hint={r.tokenResolved ? 'Çözüldü ✓' : 'env: Helm extraEnv + existingSecret; file: mount edilmiş Secret (≤30 s)'} />
+                    hint={r.tokenResolved ? uiT('ui.m.resolved2') : uiT('ui.m.envHelmExtraenvExistingsecretFileMounted')} />
                 )}
               </div>
               {/* v0.10.128 — identity mapping (entity layer). Label name empty = no
@@ -413,7 +414,7 @@ export function ClustersTab() {
                 <Field className="flex-1" label="Span cluster values" value={r.spanClusterValues}
                   labelAside={r.thanosLabelSource && (
                     <StatusBadge status={r.thanosLabelSource === 'auto' ? 'info' : 'unknown'}
-                      title={r.thanosLabelSource === 'auto' && r.thanosLabelDetectedAt ? `Thanos etiketi otomatik algılandı · ${fmtDateTime(new Date(r.thanosLabelDetectedAt))}` : 'Thanos etiketi elle girildi'}>
+                      title={r.thanosLabelSource === 'auto' && r.thanosLabelDetectedAt ? uiT('ui.m.thanosLabelDetectedAutomatically', { a: fmtDateTime(new Date(r.thanosLabelDetectedAt)) }) : uiT('ui.m.thanosLabelEnteredByHand')}>
                       label: {r.thanosLabelSource}
                     </StatusBadge>
                   )}
@@ -426,13 +427,13 @@ export function ClustersTab() {
                     Test label
                   </Button>
                   <Button variant="outline" size="sm" disabled={!r.id}
-                    title={r.id ? 'Thanos external label\'ını enjeksiyonsuz sorguyla algıla ve kaydet (auto)' : 'Save first'}
+                    title={r.id ? uiT('ui.m.detectTheThanosExternalLabelWith') : 'Save first'}
                     onClick={() => runDetect(r)}>
                     Detect label
                   </Button>
                   {r.labelCheck && !r.labelCheck.ok && (
                     <div className="mt-1 text-[length:var(--fs-sm)] text-status-critical" title={r.labelCheck.checkedAt}>
-                      ⚠ periyodik doğrulama: {r.labelCheck.error || 'etiket eşleşmiyor'} · {fmtDateTime(new Date(r.labelCheck.checkedAt))}
+                      {uiT('ui.m.periodicCheck')} {r.labelCheck.error || uiT('ui.m.labelDoesNotMatch')} · {fmtDateTime(new Date(r.labelCheck.checkedAt))}
                     </div>
                   )}
                   {detect[ref] && (
@@ -441,7 +442,7 @@ export function ClustersTab() {
                       {detect[ref].candidates && Object.entries(detect[ref].candidates!).map(([label, vals]) => (
                         <span key={label} className="ml-2">
                           {label}: {vals.slice(0, 8).map(v => (
-                            <Button key={v} variant="ghost" size="xs" title={`Bu değeri seç: ${label}="${v}" (kaydetmeyi unutma)`}
+                            <Button key={v} variant="ghost" size="xs" title={uiT('ui.m.useThisValueRememberToSave', { a: label, b: v })}
                               onClick={() => patch(i, { thanosLabelName: label, thanosLabelValue: v })}>{v}</Button>
                           ))}
                         </span>
@@ -464,8 +465,8 @@ export function ClustersTab() {
                   v0.10.974 — alt başlık (h3) + önizleme + istemci denetimi (mockup
                   ClusterFields.dc.html). Faz 2 dilim 1 R7: üst kenar çizgisi grubu ayırır. */}
               <div lang="tr" className="mt-1 flex flex-wrap items-baseline gap-2 border-t border-(--divider) pt-3">
-                <h3 className="m-0 text-[length:var(--fs-sm)] font-semibold text-(--text)">Argo CD eşlemesi</h3>
-                <span className="text-[length:var(--fs-xs)] text-(--text3)">Argo'nun <code>dest_server</code> ve uygulama adı eki bu kümeye nasıl çözülür</span>
+                <h3 className="m-0 text-[length:var(--fs-sm)] font-semibold text-(--text)">{uiT('ui.m.argoCdMapping')}</h3>
+                <span className="text-[length:var(--fs-xs)] text-(--text3)">{uiT('ui.m.howArgos')} <code>dest_server</code> {uiT('ui.m.andTheAppNameSuffixResolve')}</span>
               </div>
               <div>
                 <TextareaField id={apiId} label="API server URLs (Argo CD dest_server)" rows={2}
@@ -475,10 +476,10 @@ export function ClustersTab() {
                   autoComplete="off" spellCheck={false}
                   aria-invalid={chk.apiInvalid ? 'true' : undefined}
                   aria-describedby={apiDesc} />
-                <div id={`${apiId}-n`} className={HINT}>{API_URLS_NOTE}</div>
+                <div id={`${apiId}-n`} className={HINT}>{apiUrlsNote()}</div>
                 {chk.preview.length > 0 && (
                   <div id={`${apiId}-p`} className={HINT}>
-                    <div>{API_URLS_PREVIEW_TITLE}</div>
+                    <div>{apiUrlsPreviewTitle()}</div>
                     {chk.preview.map((l, k) => (
                       <div key={k} className="flex gap-2">
                         <span className={cn('font-mono', l.bad && 'text-status-critical')}>{l.text}</span>
@@ -492,7 +493,7 @@ export function ClustersTab() {
                 <Field className="min-w-[200px] flex-1" id={fieldId('suffix', i)} label="Argo app suffix" value={r.argoSuffix}
                   onChange={e => patch(i, { argoSuffix: e.target.value })}
                   placeholder="e.g. ca" autoComplete="off" spellCheck={false}
-                  error={chk.suffixError} hint={SUFFIX_HINT} />
+                  error={chk.suffixError} hint={suffixHint()} />
                 <Field className="min-w-[200px] flex-1" label="Pair group" value={r.pairGroup}
                   onChange={e => patch(i, { pairGroup: e.target.value })}
                   placeholder="e.g. prod-pair-1" autoComplete="off"
@@ -518,7 +519,7 @@ export function ClustersTab() {
         <div className="mt-3">
           <ActionRow
             secondary={<Button variant="outline" onClick={() => setRows(rs => [...rs, { ...EMPTY_ROW }])}>+ Add cluster</Button>}
-            confirm={<Button type="submit" loading={busy}>Save all</Button>} />
+            confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
         </div>
       </form>
       {/* v0.10.141 — span cluster değerleri: eşleşmemişleri bir kayda ata (teklik sunucuda). */}

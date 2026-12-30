@@ -2,7 +2,9 @@
 // SAF yardımcılar: sayı biçimleri, satır metinleri, düşüş kararı. React/DOM yok;
 // çevirmen `t` dışarıdan gelir. Sözleşme: login-summary uç cevabı (lib/types.ts
 // `LoginSummary*`).
-import { fmtBytes } from '@/lib/utils';
+import { fmtBytes, fmtFixed } from '@/lib/utils';
+import { activeLang } from '@/lib/format/lang';
+import { fmtInt } from '@/lib/format/number';
 import type {
   LoginSummary, LoginSummaryActivity, LoginSummaryComponents, LoginSummaryHttp, LoginSummaryHttpSummary,
 } from '@/lib/types';
@@ -15,7 +17,11 @@ export const LOGIN_WIDE_QUERY = `(min-width: ${LOGIN_WIDE_MIN_PX}px)`;
 export const LIVE_WINDOW_MS = 3 * 60_000;
 
 // Biçim dile bağlı DEĞİL (mockup: 1,214M / 48.2M / 2,148) — sabit en-US gruplama.
-const group = (n: number): string => Math.round(n).toLocaleString('en-US');
+const group = (n: number): string => fmtInt(n);
+
+// Giriş sayfası da etkin dilin ekini ve ayırıcısını kullanır: TR "48,2 mn" / "12,4 bin".
+const M = () => (activeLang() === 'tr' ? ' mn' : 'M');
+const K = () => (activeLang() === 'tr' ? ' bin' : 'K');
 
 /**
  * Büyük sayı: ≥ 1M → `48.2M` (< 100M, tek ondalık) ya da `1,214M` (≥ 100M, tam
@@ -26,8 +32,8 @@ export function fmtMillions(n: number): string {
   if (Math.round(n) < 1e6) return group(n);
   const m = n / 1e6;
   const tenth = Math.round(m * 10) / 10;
-  if (tenth >= 100) return `${group(m)}M`;
-  return `${tenth.toFixed(1)}M`;
+  if (tenth >= 100) return `${group(m)}${M()}`;
+  return `${fmtFixed(tenth, 1)}${M()}`;
 }
 
 /** Aktivite sayıları: < 1K düz, < 1M `12.4K`, ≥ 1M `fmtMillions`. */
@@ -36,8 +42,8 @@ export function fmtCount(n: number): string {
   if (Math.round(n) < 1000) return group(n);
   if (n < 1e6) {
     const k = Math.round(n / 100) / 10; // 0.1K adım
-    if (k >= 1000) return '1.0M'; // 999 950+ → yuvarlama 1M'ye taşar
-    return k >= 100 ? `${Math.round(k)}K` : `${k.toFixed(1)}K`;
+    if (k >= 1000) return `${fmtFixed(1, 1)}${M()}`; // 999 950+ → yuvarlama 1M'ye taşar
+    return `${fmtFixed(k, k >= 100 ? 0 : 1)}${K()}`;
   }
   return fmtMillions(n);
 }
@@ -172,7 +178,7 @@ export function httpCardUsable(h: LoginSummaryHttp | undefined): h is LoginSumma
 /** req/s: < 10 → 1 ondalık, < 1000 → tam sayı, ≥ 1000 → `12.4K`. */
 export function fmtRps(v: number): string {
   if (!Number.isFinite(v) || v <= 0) return '0';
-  if (v < 10) return (Math.round(v * 10) / 10).toFixed(1);
+  if (v < 10) return fmtFixed(Math.round(v * 10) / 10, 1);
   return fmtCount(v);
 }
 
@@ -180,7 +186,7 @@ export function fmtRps(v: number): string {
 export function fmtSeconds(s: number): string {
   if (!Number.isFinite(s) || s < 0) return '—';
   if (s < 1) return `${Math.round(s * 1000)} ms`;
-  return `${s.toFixed(s < 10 ? 2 : 1)} s`;
+  return `${fmtFixed(s, s < 10 ? 2 : 1)} s`;
 }
 
 const RATE_LABEL = { http: 'HTTP', grpc: 'gRPC', kafka: 'Kafka' } as const;

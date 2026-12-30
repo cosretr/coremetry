@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
+import { EN } from '@/lib/i18n.en';
 
 // brokenAffordances.test.ts — v0.9.869.
 //
@@ -87,11 +88,12 @@ describe('brokenAffordances — ekranda yalan söyleyen yüzeyler', () => {
   it('MT3: iki düzeltilen yüzey vaadi geri getirmedi', () => {
     const tc = blank(readFileSync(resolve(SRC, 'pages/TraceCompare.tsx'), 'utf8'));
     expect(tc).not.toMatch(/click a row/i);
-    expect(tc).toContain('Sorted by absolute Δ desc');
+    expect(tc).toContain(`{uiT('ui.m.sortedByAbsoluteDesc')}`);
 
     // Satır gövdesi değil, trace-id hücresindeki <Link> tıklanabilir.
     const hx = blank(readFileSync(resolve(SRC, 'components/HeatmapCellExemplars.tsx'), 'utf8'));
     expect(hx).not.toMatch(/click a row/i);
-    expect(hx).toContain('Click a trace id to open its waterfall.');
+    expect(hx).toContain("uiT('ui.m.top20TracesOrderedByDuration')");
+    expect(EN['ui.m.top20TracesOrderedByDuration']).toContain('Click a trace id to open its waterfall.');
   });
 });

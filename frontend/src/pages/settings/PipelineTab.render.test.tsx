@@ -52,6 +52,8 @@ vi.mock('@/lib/api', () => ({
 
 import { PipelineTab } from './PipelineTab';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement | null = null; let root: Root | null = null;

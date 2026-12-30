@@ -11,7 +11,7 @@ import { LazyMount } from '@/components/LazyMount';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { TimeRange } from '@/lib/types';
 import { stopRowClick } from '@/lib/a11y';
-import { rowClickHandlers, fmtNum, fmtMs, fmtPct } from '@/lib/utils';
+import { rowClickHandlers, fmtNum, fmtMs, fmtPct, fmtFixed } from '@/lib/utils';
 import { encodeRange } from '@/lib/urlState';
 import { endpointDetailHref } from '@/pages/endpoints/endpointParam';
 import { tracesLink } from '@/pages/endpoints/links';
@@ -19,7 +19,7 @@ import { RouteAlertModal } from '@/pages/alerts/RouteAlertModal';
 import { ClusterModeToggle } from '@/components/ClusterModeToggle'; // v0.10.717
 import { topByTimeShare, mergePerCluster, shareBar, parseEndpointsMode, type ClusterEndpointRow } from './detailsEndpoints';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 
 // DetailsEndpointsSection — v0.10.715 (servis sekmeleri etüdü dilim 1,
 // mockup 3b03fe22 şerh 4; operatör onayı 2026-09-13). Bugüne dek "Top
@@ -169,11 +169,11 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
                     <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 1)}</ErrRate></td>
                     <td className="num">{r.p50Ms != null ? fmtMs(r.p50Ms) : '—'}</td>
                     <td className="num">{fmtMs(r.p99Ms)}</td>
-                    <td><div title={tf('ui.g.totalTimeWithinTheWindow', lang, { a: (r.calls * r.avgMs / 60000).toFixed(1) })}
+                    <td><div title={tf('ui.g.totalTimeWithinTheWindow', lang, { a: fmtFixed(r.calls * r.avgMs / 60000, 1) })}
                       style={{ height: 7, borderRadius: 2, width: `${Math.max(4, shareBar(r, rows) * 100)}%`,
                         background: r.errorRate > 1 ? 'var(--warn)' : 'var(--teal)' }} /></td>
                     <td onClick={e => e.stopPropagation()}>
-                      <Link to={tracesLink(r, range, env || undefined, (r.cluster || scopeCluster) || undefined)} className="accent" style={{ fontSize: 11, padding: '2px 8px' }}>Traces →</Link>
+                      <Link to={tracesLink(r, range, env || undefined, (r.cluster || scopeCluster) || undefined)} className="accent" style={{ fontSize: 11, padding: '2px 8px' }}>{uiT('ui.m.traces')}</Link>
                       {canEditRules && (
                         <IconButton size="sm" icon={<span aria-hidden="true">⚠</span>} aria-label={t('ui.t.alertRuleRoute', lang)}
                           tooltip={t('ui.t.thresholdAlertRouteP95', lang)} onClick={() => setAlertRow(r)} />

@@ -62,7 +62,7 @@ async function mountDiff() {
     );
   });
   await settle();
-  const tab = [...host.querySelectorAll('button[role="tab"]')].find(b => b.textContent === 'Aligned diff') as HTMLButtonElement;
+  const tab = [...host.querySelectorAll('button[role="tab"]')].find(b => b.textContent === 'Hizalı fark') as HTMLButtonElement;
   await act(async () => { tab.click(); });
   await settle();
 }
@@ -111,6 +111,6 @@ describe('TraceCompare aligned diff durumları tablonun içinde (v0.10.967)', ()
     await mountDiff();
     expect(stateRow()).toBeNull();
     expect(table()!.textContent).toContain('GET /cart');
-    expect(host!.textContent).toContain('1 matched');
+    expect(host!.textContent).toContain('1 eşleşen');
   });
 });

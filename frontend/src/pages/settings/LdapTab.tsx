@@ -14,6 +14,7 @@ import type { LDAPConfig, LDAPDirectoryAttrs, LDAPGroupRoleMapping, LDAPGroupSyn
 import { tsLong } from '@/lib/utils';
 import { FlashBox, useSettingsLoad, SettingsLoadError } from './shared';
 import { LDAPUserPicker } from './LdapUserPicker';
+import { uiT } from '@/lib/i18n';
 
 // LDAPTab — enterprise auth configuration. Three sections:
 //   1. Connection — host/port/TLS/bind credentials (Test button verifies
@@ -194,11 +195,11 @@ export function LDAPTab() {
             field at its 180px basis instead of squeezing to ~150px. */}
         <div className={ROW}>
           <Field label="Team attribute" small
-            hint="boş = department→ou · dn-ou = DN'deki en derin OU (alt ekip) · veya attribute adı"
+            hint={uiT('ui.m.emptyDepartmentOuDnOuDeepest')}
             value={cfg.teamAttribute ?? ''} onChange={e => update({ teamAttribute: e.target.value })}
-            placeholder="örn. displayName / division / dn-ou" />
+            placeholder={uiT('ui.m.eGDisplaynameDivisionDnOu')} />
           <Field label="Team regex" small controlClassName="font-mono"
-            hint={'opsiyonel — ilk yakalama grubu ekip olur; ör. "…ÜNVAN-Ekip" için -([^-]+)$ (son tireden sonrası). Eşleşme yoksa ekip boş kalır.'}
+            hint={uiT('ui.m.optionalTheFirstCaptureGroupBecomes')}
             value={cfg.teamRegex ?? ''} onChange={e => update({ teamRegex: e.target.value })} placeholder="-([^-]+)$" />
         </div>
         {/* v0.8.430 — attribute discovery. Operator-reported: users.team
@@ -257,7 +258,7 @@ export function LDAPTab() {
             <TableRow className="bg-(--bg) text-(--text2)">
               <TableHead>Group (DN or CN substring)</TableHead>
               <TableHead className="w-[160px]">Role</TableHead>
-              <TableHead className="col-actions w-8" aria-label="Eylemler" />
+              <TableHead className="col-actions w-8" aria-label={uiT('ui.m.actions')} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -316,7 +317,7 @@ export function LDAPTab() {
             secondary={<Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => { void test(); }}>
               Test connection
             </Button>}
-            confirm={<Button type="submit" size="sm" loading={busy}>Save</Button>} />
+            confirm={<Button type="submit" size="sm" loading={busy}>{uiT('ui.m.save')}</Button>} />
         </div>
       </form>
 
@@ -344,46 +345,44 @@ function GroupSyncSection({ cfg, update }: {
   return (
     <>
       <SectionHead titleLang="en" title="Group sync (directory → members)" description={<>
-        Periyodik olarak kapsamdaki AD gruplarını ve (nested dahil) efektif
-        üyelerini keşfeder; yetkilendirme için kullanılır. Login-anı grup
-        aramasından bağımsızdır. Kaydettikten sonra aşağıdaki karttan
-        <b> Şimdi senkronla</b> / <b>Önizle</b> ile test et.
+        {uiT('ui.m.periodicallyDiscoversTheAdGroupsIn')}
+        <b> {uiT('ui.m.syncNow')}</b> / <b>{uiT('ui.m.preview')}</b> {uiT('ui.m.toTest')}
       </>} />
       <CheckboxField className="mb-3" checked={gs.enabled} onCheckedChange={v => patch({ enabled: v })}
         label={<span className="text-[length:var(--fs-md)] font-semibold">Enable group sync</span>} />
       <div className={ROW}>
-        <Field label="Sync interval" hint="ör. 30m" small
+        <Field label="Sync interval" hint={uiT('ui.m.eG30m')} small
           value={gs.syncInterval} onChange={e => patch({ syncInterval: e.target.value })} placeholder="30m" />
-        <Field label="Timeout" hint="tam senkron başına, ör. 60s" small
+        <Field label="Timeout" hint={uiT('ui.m.perFullSyncEG60s')} small
           value={gs.timeout} onChange={e => patch({ timeout: e.target.value })} placeholder="60s" />
-        <Field label="Page size" hint="AD MaxPageSize 1000 altı" small
+        <Field label="Page size" hint={uiT('ui.m.belowAdMaxpagesize1000')} small
           type="number" value={gs.pageSize || ''}
           onChange={e => patch({ pageSize: parseInt(e.target.value, 10) || 0 })} placeholder="500" />
-        <Field label="Max members / group" hint="aşan grup kırpılır" small
+        <Field label="Max members / group" hint={uiT('ui.m.largerGroupsAreTruncated')} small
           type="number" value={gs.maxGroupMembers || ''}
           onChange={e => patch({ maxGroupMembers: parseInt(e.target.value, 10) || 0 })} placeholder="50000" />
       </div>
       <div className={ROW}>
-        <Field label="Users base DN" hint="kullanıcı aramasının kökü" className={GROW} controlClassName="font-mono"
+        <Field label="Users base DN" hint={uiT('ui.m.rootOfTheUserSearch')} className={GROW} controlClassName="font-mono"
           value={gs.usersBaseDN} onChange={e => patch({ usersBaseDN: e.target.value })} placeholder="OU=Users,DC=corp,DC=example" />
         <Field label="User filter" small controlClassName="font-mono"
           value={gs.userFilter} onChange={e => patch({ userFilter: e.target.value })} placeholder="(objectClass=user)" />
-        <Field label="Username attr" hint="üye kimliği" small
+        <Field label="Username attr" hint={uiT('ui.m.memberIdentity')} small
           value={gs.userNameAttribute} onChange={e => patch({ userNameAttribute: e.target.value })} placeholder="sAMAccountName" />
       </div>
       <div className={ROW}>
-        <Field label="Groups base DN" hint="grup keşfinin kökü" className={GROW} controlClassName="font-mono"
+        <Field label="Groups base DN" hint={uiT('ui.m.rootOfTheGroupDiscovery')} className={GROW} controlClassName="font-mono"
           value={gs.groupsBaseDN} onChange={e => patch({ groupsBaseDN: e.target.value })} placeholder="OU=Groups,DC=corp,DC=example" />
         <Field label="Group filter" small controlClassName="font-mono"
           value={gs.groupFilter} onChange={e => patch({ groupFilter: e.target.value })} placeholder="(objectClass=group)" />
       </div>
       <div className={ROW}>
-        <TextareaField label="Include prefixes" hint="her satır bir DN/OU soneki — boşsa tüm gruplar" className={GROW}
+        <TextareaField label="Include prefixes" hint={uiT('ui.m.oneDnOuSuffixPerLine')} className={GROW}
           value={(gs.includePrefixes || []).join('\n')}
           onChange={e => patch({ includePrefixes: linesToList(e.target.value) })}
           rows={2} spellCheck={false} controlClassName={MONO_XS}
           placeholder="OU=DistributionGroups,OU=Groups,DC=corp,DC=example" />
-        <TextareaField label="Exclude prefixes" hint="kapsam dışı bırakılacaklar" className={GROW}
+        <TextareaField label="Exclude prefixes" hint={uiT('ui.m.toLeaveOutOfScope')} className={GROW}
           value={(gs.excludePrefixes || []).join('\n')}
           onChange={e => patch({ excludePrefixes: linesToList(e.target.value) })}
           rows={2} spellCheck={false} controlClassName={MONO_XS} />
@@ -392,12 +391,12 @@ function GroupSyncSection({ cfg, update }: {
           CA/bind şifresini EZER (audit kararı). Değer sırrın kendisi değil,
           yol/anahtar olduğundan düz gösterilir. */}
       <div className={ROW}>
-        <Field label="CA file path" hint="doluysa inline CA cert'i ezer" small controlClassName="font-mono"
+        <Field label="CA file path" hint={uiT('ui.m.overridesTheInlineCaCertWhen')} small controlClassName="font-mono"
           value={cfg.caFile ?? ''} onChange={e => update({ caFile: e.target.value })} placeholder="/etc/coremetry/ldap-ca.pem" />
-        <Field label="Bind password file" hint="doluysa inline şifreyi ezer" small controlClassName="font-mono"
+        <Field label="Bind password file" hint={uiT('ui.m.overridesTheInlinePasswordWhenSet')} small controlClassName="font-mono"
           value={cfg.bindPasswordFile ?? ''} onChange={e => update({ bindPasswordFile: e.target.value })}
           placeholder="/etc/coremetry/ldap-bind.pass" />
-        <Field label="Bind password env" hint="ortam değişkeni adı" small controlClassName="font-mono"
+        <Field label="Bind password env" hint={uiT('ui.m.environmentVariableName')} small controlClassName="font-mono"
           value={cfg.bindPasswordEnv ?? ''} onChange={e => update({ bindPasswordEnv: e.target.value })}
           placeholder="COREMETRY_LDAP_BIND_PASSWORD" />
       </div>
@@ -422,7 +421,7 @@ function GroupSyncStatus() {
     try {
       const s = await api.syncLdapGroupsNow();
       setSum(s);
-      setMsg({ kind: 'ok', text: `Senkron tamam — ${s.stats.groups} grup, ${s.stats.users} üye, eşleşme %${(s.stats.matchRatio * 100).toFixed(0)}.` });
+      setMsg({ kind: 'ok', text: uiT('ui.m.syncFinishedGroupsMembersMatched', { a: s.stats.groups, b: s.stats.users, c: (s.stats.matchRatio * 100).toFixed(0) }) });
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
     } finally { setBusy(false); }
@@ -443,55 +442,52 @@ function GroupSyncStatus() {
   return (
     <div className={cn('mt-[18px]', CARD)}>
       <h3 className="mb-2 flex items-center gap-2 text-[length:var(--fs-md)] font-semibold">
-        Group sync durumu
+        {uiT('ui.m.groupSyncStatus')}
         {/* K5 — ayarın hâli nötr (ne sağlık ne sapma). */}
-        {sum && <StatusBadge status="unknown">{sum.enabled ? 'aktif' : 'kapalı'}</StatusBadge>}
+        {sum && <StatusBadge status="unknown">{sum.enabled ? uiT('ui.m.active4') : uiT('ui.m.off')}</StatusBadge>}
       </h3>
       {!sum || !sum.configured ? (
         <p className="text-[length:var(--fs-sm)] text-(--text3)">
-          LDAP yapılandırılmamış. Bağlantıyı kurup kaydettikten sonra senkron çalışır.
+          {uiT('ui.m.ldapIsNotConfiguredSyncRuns')}
         </p>
       ) : (
         <>
           <div className="mb-2.5 flex flex-wrap gap-4 text-[length:var(--fs-sm)] tabular-nums">
-            <span>Snapshot: <b>{sum.synced ? 'var' : 'yok'}</b></span>
-            {sum.syncedAt && <span>Son senkron: <b className="mono">{tsLong(new Date(sum.syncedAt).getTime() * 1e6)}</b></span>}
-            <span>Gruplar: <b className="mono">{sum.stats.groups}</b></span>
-            <span>Üyeler: <b className="mono">{sum.stats.users}</b></span>
-            {sum.stats.truncated > 0 && <span className="text-(--warn)">kırpılan: <b>{sum.stats.truncated}</b></span>}
-            <span title="Alias'ların Coremetry kullanıcılarıyla kesişim oranı">
-              Kimlik eşleşmesi: <b className={zeroMatch ? 'text-(--err)' : 'mono'}>
+            <span>Snapshot: <b>{sum.synced ? uiT('ui.m.present') : uiT('ui.m.none')}</b></span>
+            {sum.syncedAt && <span>{uiT('ui.m.lastSync')} <b className="mono">{tsLong(new Date(sum.syncedAt).getTime() * 1e6)}</b></span>}
+            <span>{uiT('ui.m.groups')} <b className="mono">{sum.stats.groups}</b></span>
+            <span>{uiT('ui.m.members')} <b className="mono">{sum.stats.users}</b></span>
+            {sum.stats.truncated > 0 && <span className="text-(--warn)">{uiT('ui.m.truncated')} <b>{sum.stats.truncated}</b></span>}
+            <span title={uiT('ui.m.shareOfAliasesThatMatchA')}>
+              {uiT('ui.m.identityMatch')} <b className={zeroMatch ? 'text-(--err)' : 'mono'}>
                 %{(sum.stats.matchRatio * 100).toFixed(0)}</b>
             </span>
           </div>
           {zeroMatch && (
             <FlashBox kind="err">
-              Senkron çalıştı ama HİÇBİR üye bir Coremetry kullanıcısıyla eşleşmedi —
-              userNameAttribute / alias eşlemesini users.email veya users.ldap_username
-              ile kontrol edin (Inspect ile alanı doğrulayın).
+              {uiT('ui.m.syncRanButNoMemberMatched')}
             </FlashBox>
           )}
           <div className="mb-2 flex gap-2">
             <Button size="sm" type="button" onClick={() => { void syncNow(); }} loading={busy}>
-              ⟳ Şimdi senkronla
+              {uiT('ui.m.syncNow2')}
             </Button>
             <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => { void preview(); }}>
-              Önizle (dry-run)
+              {uiT('ui.m.previewDryRun')}
             </Button>
           </div>
           {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
           {prev && (
             <div className="mt-2 text-[length:var(--fs-sm)]">
               <div className="mb-1.5 tabular-nums">
-                Kapsamda <b>{prev.totalGroupsInScope}</b> grup · örneklenen <b>{prev.sampledGroups}</b> ·
-                kimlik eşleşmesi <b>%{(prev.matchRatio * 100).toFixed(0)}</b> ({prev.matched}/{prev.totalAliases})
+                {uiT('ui.m.inScope')} <b>{prev.totalGroupsInScope}</b> {uiT('ui.m.groupsSampled')} <b>{prev.sampledGroups}</b> {uiT('ui.m.identityMatch2')} <b>%{(prev.matchRatio * 100).toFixed(0)}</b> ({prev.matched}/{prev.totalAliases})
               </div>
               {prev.warning && <FlashBox kind="err">{prev.warning}</FlashBox>}
               <div className="table-wrap is-scroll max-h-[260px]">
                 {/* v0.10.942 — statik tablo: önizleme en çok 10 grup örnekler, sıralanmaz (T1). */}
                 <Table className="tabular-nums">
                   <TableHeader>
-                    <TableRow><TableHead>Grup (CN)</TableHead><TableHead className="num">Üye</TableHead><TableHead>Örnek üyeler</TableHead></TableRow>
+                    <TableRow><TableHead>{uiT('ui.m.groupCn')}</TableHead><TableHead className="num">{uiT('ui.m.members2')}</TableHead><TableHead>{uiT('ui.m.sampleMembers')}</TableHead></TableRow>
                   </TableHeader>
                   <TableBody>
                     {prev.groups.map(g => (
@@ -567,13 +563,13 @@ function InspectPanel({ onPick }: { onPick: (attr: string, pattern: string) => v
     <div className="mt-2.5 mb-3 rounded-md border border-(--border) bg-(--bg1) px-3 py-2.5">
       <div className="mb-2 flex items-center gap-2">
         <span className="text-[length:var(--fs-xs)] font-bold tracking-[0.4px] text-(--text2) uppercase">
-          Kullanıcı incele
+          {uiT('ui.m.inspectUser')}
         </span>
-        <Input value={u} onChange={e => setU(e.target.value)} aria-label="Kullanıcı incele"
+        <Input value={u} onChange={e => setU(e.target.value)} aria-label={uiT('ui.m.inspectUser')}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void run(); } }}
-          placeholder="kullanıcı adı" className={cn('h-8 w-[200px]', CELL_CTL)} />
+          placeholder={uiT('ui.m.username')} className={cn('h-8 w-[200px]', CELL_CTL)} />
         <Button variant="secondary" size="sm" type="button" onClick={() => { void run(); }} disabled={busy || !u.trim()}>
-          {busy ? 'Sorgulanıyor…' : 'Attribute\'ları getir'}
+          {busy ? uiT('ui.m.querying') : uiT('ui.m.fetchAttributes')}
         </Button>
         {err && <span className="text-[length:var(--fs-sm)] text-(--err)">{err}</span>}
       </div>
@@ -583,23 +579,22 @@ function InspectPanel({ onPick }: { onPick: (attr: string, pattern: string) => v
             {res.dn}
           </div>
           <div className="mb-2 flex flex-wrap gap-3 text-[length:var(--fs-xs)]">
-            <span>Şu anki team değeri: <b className="mono">{res.team || '—'}</b></span>
-            <span title="Team attribute = dn-ou seçilirse bu değer yazılır">
-              dn-ou verirdi: <b className="mono">{res.deepestOu || '—'}</b>
+            <span>{uiT('ui.m.currentTeamValue')} <b className="mono">{res.team || '—'}</b></span>
+            <span title={uiT('ui.m.writtenWhenTeamAttributeDnOu')}>
+              {uiT('ui.m.dnOuWouldGive')} <b className="mono">{res.deepestOu || '—'}</b>
             </span>
           </div>
           {picked && (
             // "✓ Seçildi" — kullanıcının az önce bastığı adayın geri bildirimi (K5: yeşil serbest).
             <div className="mb-1.5 text-[length:var(--fs-sm)] text-(--ok)">
-              ✓ Seçildi: <b className="mono">{picked}</b> — yukarıdaki Team attribute/regex
-              alanları dolduruldu; <b>Kaydet</b>'e basıp çıkış/giriş yapınca uygulanır.
+              {uiT('ui.m.selected')} <b className="mono">{picked}</b> {uiT('ui.m.theTeamAttributeRegexFieldsAbove')} <b>{uiT('ui.m.save')}</b>{uiT('ui.m.andSignInAgainToApply')}
             </div>
           )}
           <div className="table-wrap is-scroll max-h-[360px]">
             {/* v0.10.942 — statik tablo: seçici liste, aday düğmesi Team alanlarını doldurur (T1). */}
             <Table className="tabular-nums">
               <TableHeader>
-                <TableRow><TableHead>Attribute</TableHead><TableHead>Değer(ler)</TableHead><TableHead>Ekip adayları — tıkla, seç</TableHead></TableRow>
+                <TableRow><TableHead>Attribute</TableHead><TableHead>{uiT('ui.m.valueS')}</TableHead><TableHead>{uiT('ui.m.teamCandidatesClickToSelect')}</TableHead></TableRow>
               </TableHeader>
               <TableBody>
                 {Object.entries(res.attributes).sort(([a], [b]) => a.localeCompare(b)).map(([k, vs]) => (
@@ -635,14 +630,14 @@ function InspectPanel({ onPick }: { onPick: (attr: string, pattern: string) => v
 // adları. Virgül = geri-düşme listesi; boş alan o bilgiyi okumaz. Sunucu boş
 // blob'a AD varsayılanlarını koyar (internal/ldap/directory.go).
 const DIRECTORY_FIELDS: { key: keyof LDAPDirectoryAttrs; label: string; placeholder: string }[] = [
-  { key: 'title', label: 'Ünvan', placeholder: 'title' },
-  { key: 'department', label: 'Departman', placeholder: 'department' },
-  { key: 'division', label: 'Müdürlük', placeholder: 'division' },
-  { key: 'level', label: 'Seviye', placeholder: 'boş = gösterme' },
-  { key: 'employeeId', label: 'Sicil no', placeholder: 'employeeID,employeeNumber' },
-  { key: 'mobile', label: 'Telefon', placeholder: 'mobile,telephoneNumber' },
-  { key: 'office', label: 'Ofis', placeholder: 'physicalDeliveryOfficeName' },
-  { key: 'manager', label: 'Yönetici (DN)', placeholder: 'manager' },
+  { key: 'title', get label() { return uiT('ui.m.title'); }, placeholder: 'title' },
+  { key: 'department', get label() { return uiT('ui.m.department'); }, placeholder: 'department' },
+  { key: 'division', get label() { return uiT('ui.m.division'); }, placeholder: 'division' },
+  { key: 'level', get label() { return uiT('ui.m.level'); }, get placeholder() { return uiT('ui.m.emptyHide'); } },
+  { key: 'employeeId', get label() { return uiT('ui.m.employeeNo'); }, placeholder: 'employeeID,employeeNumber' },
+  { key: 'mobile', get label() { return uiT('ui.m.phone'); }, placeholder: 'mobile,telephoneNumber' },
+  { key: 'office', get label() { return uiT('ui.m.office'); }, placeholder: 'physicalDeliveryOfficeName' },
+  { key: 'manager', get label() { return uiT('ui.m.managerDn'); }, placeholder: 'manager' },
 ];
 const EMPTY_DIRECTORY_ATTRS: LDAPDirectoryAttrs = {
   title: '', department: '', division: '', employeeId: '', mobile: '', office: '', manager: '', level: '',
@@ -655,10 +650,8 @@ function DirectoryAttrsSection({ value, onChange }: {
   const v = value ?? EMPTY_DIRECTORY_ATTRS;
   return (
     <>
-      <SectionHead title="Dizin öznitelikleri (kullanıcı detayı)" description={<>
-        Users › kullanıcı detayındaki ünvan, departman, sicil, telefon, ofis ve yönetici alanları
-        her LDAP girişinde bu özniteliklerden okunur. Virgül geri-düşme listesidir
-        (<code>employeeID,employeeNumber</code>); boş alan okunmaz.
+      <SectionHead title={uiT('ui.m.directoryAttributesUserDetail')} description={<>
+        {uiT('ui.m.theTitleDepartmentEmployeeNoPhone')}<code>employeeID,employeeNumber</code>{uiT('ui.m.anEmptyFieldIsNotRead')}
       </>} />
       <div className={ROW}>
         {DIRECTORY_FIELDS.map(f => (

@@ -5,6 +5,8 @@
 // 24 saatlik geriye dönük span geçişi). Bir değer tek kayda: çakışmayı
 // sunucu reddeder, bağlı kayıt gösterilir.
 import { useState } from 'react';
+import { fmtInt } from '@/lib/format/number';
+import { uiT } from '@/lib/i18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
@@ -19,7 +21,7 @@ import { humanize } from './shared';
 
 export function SpanClusterValuesPanel({ clusters, onAssigned }: {
   clusters: { id?: string; name: string }[];
-  /** Atama sonrası ebeveyn formun satırı güncellenir — "Save all" eski listeyi gönderip atamayı sessizce geri almasın (inceleme). */
+  /** Atama sonrası ebeveyn formun satırı güncellenir — "Kaydet" eski listeyi gönderip atamayı sessizce geri almasın (inceleme). */
   onAssigned?: (clusterId: string, values: string[]) => void;
 }) {
   const qc = useQueryClient();
@@ -34,7 +36,7 @@ export function SpanClusterValuesPanel({ clusters, onAssigned }: {
     try {
       const res = await api.thanosAssignSpanCluster({ value, clusterId, backfill });
       if (!res.ok) {
-        setMsg(m => ({ ...m, [value]: `✗ ${res.error ?? 'reddedildi'}` }));
+        setMsg(m => ({ ...m, [value]: `✗ ${res.error ?? uiT('ui.m.scRejected')}` }));
         return;
       }
       setMsg(m => ({ ...m, [value]: `✓ ${res.clusterName} · backfill ${res.backfill}` }));
@@ -53,8 +55,8 @@ export function SpanClusterValuesPanel({ clusters, onAssigned }: {
   const showRows = !q.isPending && !q.error && rows.length > 0;
   const state: Omit<DataTableStateStaticProps, 'colSpan'> =
     q.isPending ? { kind: 'loading' }
-    : q.error ? { kind: 'error', message: `Span cluster değerleri yüklenemedi: ${humanize(q.error)}` }
-    : { kind: 'empty', message: "Span verisinde cluster değeri yok — span'ler k8s.cluster.name / openshift.cluster.name / cluster taşımıyor." };
+    : q.error ? { kind: 'error', message: uiT('ui.m.scLoadFail', { a: humanize(q.error) }) }
+    : { kind: 'empty', message: uiT('ui.m.scEmpty') };
   // Faz 2 dilim 1 R7 (shadcn pilotu): inline stil yok; statik tablo shadcn
   // Table (T1 gerekçesi aynı: satır başına seçici + Assign, düzenlenebilir
   // eşleme listesi); durum satırı coremetry DataTableStateRow; kolonlar ve
@@ -64,14 +66,14 @@ export function SpanClusterValuesPanel({ clusters, onAssigned }: {
       <div className="ov-card-h">
         <h3>Span cluster values</h3>
         <span className="ov-sub">
-          {q.data ? `${rows.length} value${rows.length === 1 ? '' : 's'} · ${q.data.unmapped} unmapped · ${q.data.source}${q.data.source === 'spans-1h' ? ' (entity şeması yok — son 1 saat)' : ' (7d)'}` : ''}
+          {q.data ? `${rows.length} value${rows.length === 1 ? '' : 's'} · ${q.data.unmapped} unmapped · ${q.data.source}${q.data.source === 'spans-1h' ? ` (${uiT('ui.m.scNoSchema')})` : ' (7d)'}` : ''}
         </span>
       </div>
       <div className="ov-card-b">
         {/* v0.10.954 — geriye dönük tarama anahtarı yalnız atanacak satır varken anlamlı (eskisi gibi). */}
         {showRows && (
           <CheckboxField className="mb-2" checked={backfill} onCheckedChange={setBackfill}
-            label="atamada son 24 saati geriye dönük tara (pod/servis entity'leri)" />
+            label={uiT('ui.m.scBackfill')} />
         )}
         {/* v0.10.942 — statik tablo: satır başına kayıt seçici + Assign, düzenlenebilir eşleme listesi (T1). */}
         <Table>
@@ -86,18 +88,18 @@ export function SpanClusterValuesPanel({ clusters, onAssigned }: {
             {!showRows ? <DataTableStateRow colSpan={6} {...state} /> : rows.map(r => (
               <TableRow key={r.value}>
                 <TableCell className="font-mono">{r.value}</TableCell>
-                <TableCell className="num">{r.spans.toLocaleString()}</TableCell>
+                <TableCell className="num">{fmtInt(r.spans)}</TableCell>
                 <TableCell className="font-mono">{fmtDateTime(new Date(r.firstSeen))}</TableCell>
                 <TableCell className="font-mono">{fmtDateTime(new Date(r.lastSeen))}</TableCell>
                 <TableCell>
                   {r.ownerName
                     ? <Badge variant="outline" title={r.ownerId}>{r.ownerName}</Badge>
-                    : <StatusBadge status="warn" title="Hiçbir Remote Cluster kaydı bu değeri taşımıyor">unmapped</StatusBadge>}
+                    : <StatusBadge status="warn" title={uiT('ui.m.scUnmapped')}>unmapped</StatusBadge>}
                 </TableCell>
                 <TableCell>
                   {!r.ownerName && (
                     <div className="flex items-center gap-2">
-                      <NativeSelect className="bg-field dark:bg-field" size="sm" aria-label={`${r.value} için kayıt`} value={pick[r.value] ?? ''}
+                      <NativeSelect className="bg-field dark:bg-field" size="sm" aria-label={uiT('ui.m.scPick', { a: r.value })} value={pick[r.value] ?? ''}
                         onChange={e => setPick(p => ({ ...p, [r.value]: e.target.value }))}>
                         <NativeSelectOption value="">— cluster —</NativeSelectOption>
                         {clusters.filter(c => c.id).map(c => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}

@@ -6,7 +6,7 @@ import { alertSeriesToSpan } from '@/features/anomalies/alertMetricSeries';
 import type { AlertRule } from '@/lib/types';
 import { AlertSourceBadge } from '@/components/AlertSourceBadge';
 import { previewUnit, wouldFireCount } from '@/lib/alertSource';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 
 // ConditionPreview — the prototype's live Alert-rule preview: the rule's metric
 // over the last hour with a dashed threshold line + a "would have fired N×"
@@ -48,23 +48,23 @@ export function ConditionPreview({ draft }: { draft: Partial<AlertRule> }) {
   return (
     <div style={{ marginTop: 12, border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg2)', padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', color: 'var(--text2)' }}>Condition preview</span>
+        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.5px', textTransform: 'uppercase', color: 'var(--text2)' }}>{uiT('ui.m.conditionPreview')}</span>
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>{tf('ui.g.last1hMinWindow', lang, { s: svc || t('ui.g.selectAService', lang), m: windowSec / 60 })}</span>
         {data?.source && <AlertSourceBadge source={data.source} />}
         <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: wouldFire > 0 ? `var(--${sevTone})` : 'var(--text3)' }}>
-          would have fired {wouldFire}×<span style={{ fontWeight: 500, color: 'var(--text3)' }}> ({pts.length} buckets)</span>
+          {uiT('ui.m.wouldHaveFired')} {wouldFire}×<span style={{ fontWeight: 500, color: 'var(--text3)' }}> ({pts.length} {uiT('ui.m.buckets')}</span>
         </span>
       </div>
       {!svc ? (
         <div style={box}>{t('ui.t.chooseServicePreviewRule', lang)}</div>
       ) : q.isLoading ? (
-        <div style={box}>Loading…</div>
+        <div style={box}>{uiT('ui.m.loading')}</div>
       ) : q.isError ? (
         <div style={box}>{t('ui.t.previewCouldNotBe', lang)}</div>
       ) : data === null ? (
         <div style={box}>{t('ui.t.thereNoPreviewSeries', lang)}</div>
       ) : pts.filter(p => p.v != null).length < 2 ? (
-        <div style={box}>No data for {svc} in the last hour</div>
+        <div style={box}>{uiT('ui.m.noDataLastHour', { a: svc })}</div>
       ) : (
         <MultiLineChart series={series} unit={unit} height={130}
           thresholds={[{ value: threshold, label: `${comparator} ${threshold}`, severity: sevTone, side: comparatorSide(comparator) }]} />

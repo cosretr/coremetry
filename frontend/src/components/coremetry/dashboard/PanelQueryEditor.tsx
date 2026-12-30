@@ -28,7 +28,7 @@ import {
 } from '@/lib/metricsExplorer/panelQuery';
 import type { MxQuery } from '@/lib/metricsExplorer/model';
 import type { MetricPanelConfig, Panel } from '@/lib/types';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 
 export interface PanelQueryEditorProps {
   panel: Panel;
@@ -95,7 +95,7 @@ export function PanelQueryEditor({ panel, onQuery, explorerHref }: PanelQueryEdi
     <section aria-label={t('runbookP.kind.query', lang)} className="flex flex-col gap-2 rounded-md border p-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl aria-label={t('mx.x.queryMode', lang)} size="sm" value={st.mode} onChange={switchMode}
-          options={[{ value: 'builder', label: 'Builder' }, { value: 'code', label: 'MetricsQL' }]} />
+          options={[{ value: 'builder', label: uiT('ui.m.builder') }, { value: 'code', label: 'MetricsQL' }]} />
         <span className="flex-1" />
         {explorerHref && (
           <Button asChild variant="ghost" size="xs"><Link to={explorerHref}>{t('ui.t.openExplorer', lang)}</Link></Button>

@@ -10,6 +10,7 @@ import {
 } from '@/lib/queries/runbooks';
 import { Button } from '@/components/ui/Button';
 import type { Runbook } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 // ProblemRunbookPanel (v0.7.10) — the Problem→Runbook bridge in the triage
 // drawer. An oncall looking at a fired Problem can run an operational runbook
@@ -45,12 +46,12 @@ export function ProblemRunbookPanel({ problemId }: { problemId: string }) {
         textTransform: 'uppercase', letterSpacing: 0.4,
         marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8,
       }}>
-        <span>Runbooks</span>
+        <span>{uiT('ui.m.runbooks')}</span>
         <span style={{ flex: 1 }} />
         {canRun && (
           <Button variant="secondary" size="sm"
             onClick={() => setPicking(v => !v)}>
-            {picking ? 'Cancel' : '▶ Run a runbook'}
+            {picking ? uiT('ui.m.cancel') : uiT('ui.m.runARunbook')}
           </Button>
         )}
       </div>
@@ -64,7 +65,7 @@ export function ProblemRunbookPanel({ problemId }: { problemId: string }) {
         <Spinner />
       ) : execs.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--text3)' }}>
-          No runbook has been run for this problem yet.
+          {uiT('ui.m.noRunbookHasBeenRunFor')}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -85,7 +86,7 @@ export function ProblemRunbookPanel({ problemId }: { problemId: string }) {
                   {e.status.replace(/_/g, ' ')}
                 </span>
                 <span style={{ fontWeight: 600, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {e.titleSnapshot || 'Runbook run'}
+                  {e.titleSnapshot || uiT('ui.m.runbookRun')}
                 </span>
                 <span style={{ color: 'var(--text3)', whiteSpace: 'nowrap' }}>
                   {done}/{e.stepStates.length} · {tsLong(e.startedAt)}
@@ -127,7 +128,7 @@ function RunbookPicker({ problemId, onDone }: { problemId: string; onDone: () =>
       onDone();
       navigate(`/runbook-exec?id=${encodeURIComponent(exec.id)}`);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Failed to start the runbook');
+      setErr(e instanceof Error ? e.message : uiT('ui.m.failedToStartTheRunbook'));
     }
   };
 
@@ -137,7 +138,7 @@ function RunbookPicker({ problemId, onDone }: { problemId: string; onDone: () =>
       border: '1px solid var(--border)', background: 'var(--bg2)',
     }}>
       <input autoFocus value={filter} onChange={e => setFilter(e.target.value)}
-        placeholder="Filter runbooks…"
+        placeholder={uiT('ui.m.filterRunbooks')}
         style={{
           width: '100%', boxSizing: 'border-box', marginBottom: 8,
           fontSize: 12, padding: '5px 8px', borderRadius: 4,
@@ -149,8 +150,8 @@ function RunbookPicker({ problemId, onDone }: { problemId: string; onDone: () =>
       ) : matches.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--text3)' }}>
           {(rbQ.data ?? []).some(r => r.enabled)
-            ? 'No runbook matches that filter.'
-            : <>No enabled runbooks. <a href="/runbooks" onClick={ev => { ev.preventDefault(); navigate('/runbooks'); }}>Create one ↗</a></>}
+            ? uiT('ui.m.noRunbookMatchesThatFilter')
+            : <>{uiT('ui.m.noEnabledRunbooks')} <a href="/runbooks" onClick={ev => { ev.preventDefault(); navigate('/runbooks'); }}>{uiT('ui.m.createOne')}</a></>}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 220, overflowY: 'auto' }}>
@@ -165,7 +166,7 @@ function RunbookPicker({ problemId, onDone }: { problemId: string; onDone: () =>
                 {rb.title}
               </span>
               <span style={{ color: 'var(--text3)', whiteSpace: 'nowrap' }}>
-                {rb.steps.length} step{rb.steps.length === 1 ? '' : 's'} ▶
+                {uiT('ui.m.stepsN', { n: rb.steps.length })} ▶
               </span>
             </Button>
           ))}

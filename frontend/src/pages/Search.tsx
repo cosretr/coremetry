@@ -23,7 +23,7 @@ import { IconSearch } from '@/components/icons';
 import { Chip, LinkButton, SearchField, SegmentedControl } from '@/components/ui';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
 import { keys } from '@/lib/queries/keys';
 import { useSearch, SEARCH_MIN_Q } from '@/lib/queries/search';
 import {
@@ -218,7 +218,7 @@ export default function SearchPage() {
             {chips.length > 0 && (
               <div className="srch-chips">
                 {chips.map(c => (
-                  <Chip key={c.key} onRemove={c.remove} removeLabel={`Remove ${c.label}`}>{c.label}</Chip>
+                  <Chip key={c.key} onRemove={c.remove} removeLabel={uiT('ui.m.remove', { a: c.label })}>{c.label}</Chip>
                 ))}
                 <LinkButton onClick={clearAll}>{t('search.clearAll')}</LinkButton>
               </div>

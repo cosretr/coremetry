@@ -13,6 +13,7 @@ import {
 import type { TraceContextServiceCoverage, ESQueryError } from '@/lib/types';
 import { esErrorKey } from './admin/esErrorKey';
 import { EsRequestsPanel } from '@/components/coremetry/admin/EsRequestsPanel';
+import { uiT } from '@/lib/i18n';
 
 // v0.9.876 (tutarlılık denetimi BT14) — genişlikler eski <colgroup>'tan
 // AYNEN alındı; Error kolonu esner (eski `<col />` genişliksizdi).
@@ -116,7 +117,7 @@ function QueryErrorsPanel() {
         <DataTableHead dt={errDt} />
         <tbody>
           {errDt.sortedRows.length === 0 ? (
-            <DataTableState dt={errDt} kind="empty" message="Açılıştan beri başarısız sorgu yok" />
+            <DataTableState dt={errDt} kind="empty" message={uiT('ui.m.noFailedQueriesSinceBoot')} />
           ) : errDt.sortedRows.map(e => {
             const k = esErrorKey(e);
             return (
@@ -277,7 +278,7 @@ function TraceContextCard() {
                 <tbody>
                   {dt.sortedRows.length === 0 ? (
                     <DataTableState dt={dt} kind="empty"
-                      message={`Son ${report.windowHours || 24} sa penceresinde log bulunamadı`} />
+                      message={uiT('ui.m.noLogsFoundInTheLast', { a: report.windowHours || 24 })} />
                   ) : dt.sortedRows.map(r => (
                     <tr key={r.service} className={dt.sortedRows.length > 100 ? 'cv-row' : undefined}>
                       <DataTableCell dt={dt} col="service" row={r} value={r.service} />
@@ -319,9 +320,9 @@ export default function AdminElasticPage() {
   const gated = !err && !!data && data.backend !== 'elasticsearch';
   const showRows = !err && !!data && data.backend === 'elasticsearch' && rows.length > 0;
   const indexState: Omit<DataTableStateProps<Row>, 'dt'> =
-    err ? { kind: 'error', message: `Index envanteri okunamadı: ${err}` }
-    : data === undefined ? { kind: 'loading', message: 'Index envanteri + ILM yaşam döngüsü okunuyor' }
-    : { kind: 'empty', message: 'Yapılandırılmış kalıpla eşleşen index yok' };
+    err ? { kind: 'error', message: uiT('ui.m.couldNotReadTheIndexInventory', { a: err }) }
+    : data === undefined ? { kind: 'loading', message: uiT('ui.m.readingTheIndexInventoryIlmLifecycle') }
+    : { kind: 'empty', message: uiT('ui.m.noIndexMatchesTheConfiguredPattern') };
 
   const fileRef = useRef<HTMLInputElement>(null);
   const onImport = async (file: File) => {

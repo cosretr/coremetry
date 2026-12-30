@@ -205,7 +205,7 @@ describe('Anomali olay detayı — İngilizce arayüz (v0.10.2290)', () => {
     expect(recurrenceTitle(rec, undefined, { version: 'v1', ageSeconds: 120 } as never, 'en'))
       .toBe("Recurring anomaly: occurrence 2. The counter is bounded by the record's lifetime (the record drops 30 days after the last trigger).\ndeploy v1 2 min ago — it was already seen before");
     const when = anomalyWhenLine({ ...e, status: 'active' }, () => 'TS', () => 'HH');
-    expect(when).toBe('TS başladı · 10m · sürüyor · yinelenen · bu 3. kez · ilk kez TS');
+    expect(when).toBe('TS başladı · 10 dk · sürüyor · yinelenen · bu 3. kez · ilk kez TS');
     expect(bucketLabel(86400)).toBe('1 gün');
     expect(bucketLabel(86400, 'en')).toBe('1 day');
     expect(verifiedRatioNote(0.4)).toBe('token eşleşmesi · örneklemde %40 doğrulandı');

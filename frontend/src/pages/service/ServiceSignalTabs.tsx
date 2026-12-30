@@ -11,6 +11,7 @@ import { TopologyPillGraph, type PillNode, type PillEdge, type PillLevel } from 
 import { FocusedNeighborhood } from '@/components/topology/FocusedNeighborhood';
 import { parseTopologyHops, topologyHopsUrlValue } from './topologyHops';
 import { serviceHref } from '@/lib/serviceHref';
+import { uiT } from '@/lib/i18n';
 
 // Service-scoped Logs / Topology tabs — the design's tab strip beyond
 // Overview/Operations/Details. All read-only, all reuse the app-wide
@@ -64,7 +65,7 @@ function buildPillTiers(map: ServiceMap, focus: string): {
     name: n.subkind || n.service.replace(/^(db|queue|ext):/, ''),
     level: lvl(n.errorRate),
     sub: `${fmtPct(n.errorRate * 100, 2)} · ${fmtNum(n.spanCount)}`,
-    title: `${n.service} · ${fmtNum(n.spanCount)} spans · ${fmtPct(n.errorRate * 100, 2)} err`,
+    title: uiT('ui.m.spansErr', { a: n.service, b: fmtNum(n.spanCount), c: fmtPct(n.errorRate * 100, 2) }),
   }));
   const pillEdges: PillEdge[] = edges.map(e => {
     const er = Math.max(byId.get(e.caller)?.errorRate ?? 0, byId.get(e.callee)?.errorRate ?? 0);
@@ -139,11 +140,11 @@ export function ServiceTopologyTab({ service, range }: { service: string; range:
   return (
     <div className="card" style={{ marginTop: 4 }}>
       <div className="ov-card-h">
-        <h3>Topology</h3>
-        <span className="ov-sub">{service} neighborhood</span>
+        <h3>{uiT('ui.m.topology')}</h3>
+        <span className="ov-sub">{service} {uiT('ui.m.neighborhood')}</span>
         <span className="ov-right">
           <Link className="ov-sub" to={`/topology?focus=${encodeURIComponent(service)}&range=${rangeParam}`}>
-            Open full Topology →
+            {uiT('ui.m.openFullTopology')}
           </Link>
         </span>
       </div>

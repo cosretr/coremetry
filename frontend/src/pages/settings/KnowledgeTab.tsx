@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
@@ -267,7 +268,7 @@ export function KnowledgeTab() {
           label={<>Skip TLS verify <span className="text-[length:var(--fs-xs)] italic text-(--text3)">(self-signed embedding/wiki endpoints)</span></>}
           onCheckedChange={v => setCfg({ ...cfg, insecureSkipVerify: v })} />
         <Button className="mt-3" onClick={() => { void save(); }} loading={busy}>
-          Kaydet
+          {uiT('ui.m.save')}
         </Button>
       </div>
 

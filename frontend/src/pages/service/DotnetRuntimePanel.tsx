@@ -36,6 +36,7 @@ import { podLineLabel, podScopeLabel, podIdentity, isAnonPodSeries, divideByCoun
 import { useRuntimeProfile } from './runtimeFamily';
 import { runtimeSourceBadge } from './runtimeSource';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { fmtFixed, fmtMs, fmtPct } from '@/lib/utils';
 
 const MB = 1 / (1024 * 1024);
 // Follow-up 2026-11-21 (operatör, prod gerçeği): VM serileri host_name (= pod
@@ -129,7 +130,8 @@ export function scopedFilters(res: Pick<RuntimeResolvedSignal, 'filterKey' | 'fi
 }
 
 const LEVEL_BADGE: Record<RuntimeSignal['level'], string> = { critical: 'b-err', warning: 'b-warn', info: 'b-gray' };
-const fmt = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1));
+const fmt = (v: number) => (Math.abs(v) >= 100 ? fmtFixed(v, 0) : fmtFixed(v, 1));
+const birimli = (v: number, unit: string) => (unit === 'ms' ? fmtMs(v) : unit === '%' ? fmtPct(v) : `${fmt(v)}${unit === 'items' ? '' : unit}`);
 
 /** Akıllı sinyal satırları (sunucu hükmü; metin i18n şablonundan). */
 export function RuntimeSignalList({ signals, mode }: { signals: RuntimeSignal[]; mode: string }) {
@@ -149,9 +151,9 @@ export function RuntimeSignalList({ signals, mode }: { signals: RuntimeSignal[];
             <strong>{tr(`rt.sig.${s.check}`)}</strong>{' — '}
             <span className="mono">
               {tr('rt.sig.detail')
-                .replace('{v}', `${fmt(s.value)}${s.unit === 'items' ? '' : s.unit}`)
-                .replace('{b}', `${fmt(s.baseline)}${s.unit === 'items' ? '' : s.unit}`)
-                .replace('{t}', `${fmt(s.threshold)}${s.unit === 'items' ? '' : s.unit}`)}
+                .replace('{v}', birimli(s.value, s.unit))
+                .replace('{b}', birimli(s.baseline, s.unit))
+                .replace('{t}', birimli(s.threshold, s.unit))}
             </span>
             {s.check === 'threadpool-starvation' && s.extra?.completedRatio != null && (
               <> · {tr('rt.sig.completed').replace('{r}', `×${s.extra.completedRatio.toFixed(2)}`)}</>

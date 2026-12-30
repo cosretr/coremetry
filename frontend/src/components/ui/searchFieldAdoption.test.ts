@@ -96,7 +96,7 @@ describe('M8 — dönüştürülen yüzeyler', () => {
 
   it('bilinçli kapsam dışı ikisi hâlâ kendi gerekçesine uyuyor', () => {
     // Gerekçe bayatlarsa muafiyet de bayatlar.
-    expect(read('pages/services/ServicesFilters.tsx')).toMatch(/<ServicePicker[\s\S]{0,300}?Filter services/);
+    expect(read('pages/services/ServicesFilters.tsx')).toMatch(/<ServicePicker[\s\S]{0,300}?ui\.m\.filterServices/);
     const traces = read('pages/Traces.tsx');
     expect(traces).not.toMatch(/trace-lookup/);
     // Filtre çubuğu FAZ 3 — arama, Traces'in Operasyon yuvasına taşındı

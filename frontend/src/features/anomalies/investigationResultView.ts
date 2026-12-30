@@ -1,4 +1,5 @@
 import type { Tone } from '@/components/ui';
+import { duration } from '@/lib/format/duration';
 import { t, type Lang } from '@/lib/i18n'; // v0.10.2285 — etiketler lang alır (varsayılan 'tr')
 import type { ChatQueryEvidence, SREInvestigation, SREInvestigationFinding, SREInvestigationStep } from '@/lib/types';
 
@@ -40,7 +41,7 @@ export function stepStateView(state: string, lang: Lang = 'tr'): { label: string
 export function fmtStepDuration(ms: number, lang: Lang = 'tr'): string {
   if (!Number.isFinite(ms) || ms <= 0) return '—';
   if (ms < 1000) return `${Math.round(ms)} ms`;
-  return lang === 'tr' ? `${(ms / 1000).toFixed(1).replace('.', ',')} sn` : `${(ms / 1000).toFixed(1)} s`;
+  return duration(ms, lang);
 }
 
 /** findingEvidence — bulgunun kanıt künyeleri: `evidences[i]` → bulguyu üreten

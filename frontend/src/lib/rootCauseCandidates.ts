@@ -1,4 +1,5 @@
 import type { ChangedService, RootCause, RootCauseHypothesis } from '@/lib/types';
+import { fmtPct } from '@/lib/utils';
 import { currentLang, t, type Lang } from '@/lib/i18n'; // v0.10.2285 — localizedNote lang alır (varsayılan 'tr')
 
 // rootCauseCandidates.ts — v0.10.700 (Dynatrace paritesi #2, dilim 1).
@@ -20,7 +21,7 @@ export interface RibbonCandidate {
 }
 
 export function pctLabel(f: number): string {
-  return `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`;
+  return fmtPct(Math.max(0, Math.min(1, f)) * 100, 0);
 }
 
 export function ribbonCandidates(rc: {

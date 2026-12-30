@@ -9,6 +9,7 @@
 //   - Vaka çifti tablosu (useDataTable, ≤50 satır); satır problemi açar.
 // Hesap Go'da (sre.CompareEvalRuns); burada yalnız biçim. Kendi yoklaması yok.
 import { useMemo } from 'react';
+import { fmtNum } from '@/lib/utils';
 import { Link } from 'react-router';
 import { Badge, StatTile } from '@/components/ui';
 import { stopRowClick } from '@/lib/a11y';
@@ -22,7 +23,7 @@ import { categoryLabel, compareNote, coveragePct, detOutcomeText, evalDelta, eva
 function packSideText(s: SREEvalPackSide, lang: Lang): string {
   if (s.cases === 0) return t('ui.ai.c.packNone', lang);
   return tf('ui.ai.c.pack', lang, {
-    c: s.cases, a: s.avgTokens ?? '—', m: s.maxTokens, t: s.trimmedCases, d: s.readerData, e: s.readerNoData, f: s.readerFailed,
+    c: s.cases, a: s.avgTokens == null ? '—' : fmtNum(s.avgTokens), m: s.maxTokens == null ? '—' : fmtNum(s.maxTokens), t: s.trimmedCases, d: s.readerData, e: s.readerNoData, f: s.readerFailed,
   });
 }
 

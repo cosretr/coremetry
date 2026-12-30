@@ -6,7 +6,7 @@ import { SERVICE_COLS, serviceColLabel } from '@/lib/servicesTable';
 import type { ServicesRankInfo, ServicesSortNote } from '@/lib/servicesMetricRed';
 import { sparkIsMetric } from '@/lib/servicesMetricRed';
 import { useTableNav } from '@/lib/useTableNav';
-import { t, tf, useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
 import { fmtNum } from '@/lib/utils';
 import { count } from '@/lib/format/number';
 import { encodeRange, encodeFilters, buildQuery } from '@/lib/urlState';
@@ -189,18 +189,18 @@ function ServicesPagerExtras({ sortBy, sortDir, env, spanSource, sortNote, rank 
       {/* Span kaynağı: sıra ve değerler tek kaynaktan (CH span), tüm sayfalarda. */}
       {spanSource && <>{' '}{t('services.pager.noteSpanSource', lang)}</>}
       {sortNote === 'metric' && (
-        <span title="All matching services fit on this page, so rows are ordered by the values shown (unsampled metric where present, sampled spans otherwise).">
+        <span title={uiT('ui.m.allMatchingServicesFitOnThis')}>
           {' '}{t('services.pager.noteMetric', lang)}
         </span>
       )}
       {sortNote === 'fleet' && rank && (
-        <span title={`Ranked across all pages by the value shown in the column: the unsampled VictoriaMetrics value for the ${fmtNum(rank.metricRanked)} services that have one, the sampled span value (marked sampled) for the rest.`}>
+        <span title={uiT('ui.m.rankedAcrossAllPagesByThe', { a: fmtNum(rank.metricRanked) })}>
           {' '}{t('services.pager.noteFleet', lang)}
         </span>
       )}
       {sortNote === 'spans' && (
-        <span title={'Which services are on each page follows the sampled span rank (metric values are read only for the visible page, so they cannot reorder across pages). Inside the page rows are ordered by the values shown.'
-          + (rank?.notes?.length ? ' Fleet metric rank unavailable: ' + serverTexts(rank.notes, rank.notesMsgs, lang).join('; ') : '')}>
+        <span title={uiT('ui.m.whichServicesAreOnEachPage')
+          + (rank?.notes?.length ? ' ' + uiT('ui.m.fleetMetricRankUnavailable') + ' ' + serverTexts(rank.notes, rank.notesMsgs, lang).join('; ') : '')}>
           {' '}{t('services.pager.noteSpans', lang)}
         </span>
       )}

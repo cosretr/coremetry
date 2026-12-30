@@ -9,7 +9,7 @@ import { Field } from '@/pages/settings/shared';
 import { useCreateAlertRule } from '@/lib/queries/alerts';
 import type { RuleTarget } from '@/lib/types';
 import { DB_STMT_METRICS, SEVERITIES, WINDOWS } from './constants';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 
 export function defaultStatementRuleName(sample: string): string {
   const one = sample.replace(/\s+/g, ' ').trim();
@@ -33,7 +33,7 @@ export function StatementAlertModal({ open, onClose, target }: { open: boolean; 
       await create.mutateAsync({ name, service: '', metric, comparator: '>', threshold, windowSec, severity, enabled: true, minSamples, forSec, cooldownSec: 900, target });
       onClose();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'save failed');
+      setErr(e instanceof Error ? e.message : uiT('ui.m.saveFailed2'));
     }
   };
   return (

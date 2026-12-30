@@ -40,7 +40,7 @@ import { useMetricsExpand } from '@/components/chart/useMetricsExpand';
 import { MetricREDStrip, MetricCharts } from '@/pages/endpoints/MetricModeSections'; // v0.10.1352
 import { AIExplainButton } from '@/components/ai/AIExplainButton'; // v0.10.1367 — tek tık "CoSRE'ye sor"
 import { IconSparkles } from '@/components/icons';
-import { useT, useLang, t, tf } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
+import { useT, useLang, t, tf, uiT } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { endpointAiMethod, type AISubject } from '@/lib/aiSubject';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -231,7 +231,7 @@ export default function EndpointDetailPage() {
         <Topbar title={tn('page.endpoint')} />
         <PageShell>
           <Empty icon="⚠" title={t('ep.noRef', lang)}>
-            {t('ep.noRef.a', lang)}<code>service</code>{t('ep.noRef.b', lang)}<code>path</code>{t('ep.noRef.c', lang)}
+            {t('ep.noRef.a', lang)}<code>service</code>{t('ep.noRef.b', lang)}<code>{uiT('ui.m.path')}</code>{t('ep.noRef.c', lang)}
             {' '}<Link to={navHref('/endpoints', search)}>{t('ep.back', lang)}</Link>
           </Empty>
         </PageShell>

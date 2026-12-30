@@ -14,12 +14,14 @@ import { tsLong } from '@/lib/utils';
 import { traceHref } from '@/lib/traceHref';
 import { coMovingCause, localizedNote } from '@/lib/rootCauseCandidates';
 import { withBubbleUp, headlineNeedsBubble } from '@/lib/rootCauseProgressive';
-import { useT, useLang, t as tk, tf, type Lang } from '@/lib/i18n'; // v0.10.2285 — Türkçe kalan metinler arayüz dilinde (TR aynı)
+import { uiRich } from '@/lib/i18nRich';
+import { useT, useLang, t as tk, tf, type Lang, uiT } from '@/lib/i18n'; // v0.10.2285 — Türkçe kalan metinler arayüz dilinde (TR aynı)
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
 // v0.10.1495 — kıyas bölümü problem türünden; bağlantısız co-mover'lar ayrı grup.
 import { bubbleModeOf, bubbleCopyKeys, splitCorrelations } from '@/lib/rootCauseBubbleMode';
 import type { RootCauseBubbleMode } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { fmtInt } from '@/lib/format/number';
 
 // RootCausePanel — the single "what changed / likely cause" surface for a
 // Problem (v0.7.52, backend bundle shipped v0.7.51). Fetches
@@ -74,10 +76,10 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [problemId]);
 
-  if (rc === undefined) return <Spinner label="Loading root-cause signals…" />;
+  if (rc === undefined) return <Spinner label={uiT('ui.m.loadingRootCauseSignals')} />;
   if (rc === null) {
     return <div style={{ fontSize: 12, color: 'var(--err)' }}>
-      Root-cause analysis failed to load. Check the server log.
+      {uiT('ui.m.rootCauseAnalysisFailedToLoad')}
     </div>;
   }
 
@@ -107,9 +109,8 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
 
   if (nothing) {
     return (
-      <Empty icon={<IconFlame size={28} />} title="No correlating signals">
-        The fire looks localized to <b>{service}</b> — no recent deploy,
-        downstream cascade, or co-moving service in the analysis window.
+      <Empty icon={<IconFlame size={28} />} title={uiT('ui.m.noCorrelatingSignals')}>
+        {uiRich('ui.m.fireLocalized', { a: <b>{service}</b> })}
       </Empty>
     );
   }
@@ -125,9 +126,9 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
           <div style={{
             fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4,
             textTransform: 'uppercase', color: 'var(--text3)', marginBottom: 3,
-          }}>Likely cause</div>
-          <Spinner label="Comparing span attributes in the window…"
-                   hint="the other signals below are already loaded" />
+          }}>{uiT('ui.m.likelyCause')}</div>
+          <Spinner label={uiT('ui.m.comparingSpanAttributesInTheWindow')}
+                   hint={uiT('ui.m.theOtherSignalsBelowAreAlready')} />
         </div>
       ) : (
       <div style={{
@@ -138,7 +139,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
         <div style={{
           fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4,
           textTransform: 'uppercase', color: headline.accent, marginBottom: 3,
-        }}>Likely cause</div>
+        }}>{uiT('ui.m.likelyCause')}</div>
         {headline.text}
       </div>
       )}
@@ -146,8 +147,8 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
       {/* 2. Smoking-gun dimension (bubble-up). v0.10.1119 — ayrı istekle
           gelir; beklerken bölüm yerinde bir yükleniyor satırı durur. */}
       {bubblePending && copy && (
-        <Section title={t(copy.title)} subtitle="scanning spans in the analysis window">
-          <Spinner label="Comparing attribute values…" />
+        <Section title={t(copy.title)} subtitle={uiT('ui.m.scanningSpansInTheAnalysisWindow')}>
+          <Spinner label={uiT('ui.m.comparingAttributeValues')} />
         </Section>
       )}
       {bubbleOn && buFailed && copy && (
@@ -186,8 +187,8 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
 
       {/* 3. Blast radius. */}
       {blast && (
-        <Section title="Blast radius"
-                 subtitle={`${blast.totalCallers} caller${blast.totalCallers === 1 ? '' : 's'}, ${blast.cascadingCallers} already cascading`}>
+        <Section title={uiT('ui.m.blastRadius')}
+                 subtitle={uiT('ui.m.callerAlreadyCascading', { a: blast.totalCallers, b: blast.totalCallers === 1 ? '' : 's', c: blast.cascadingCallers })}>
           {/* v0.10.1495 (operatör: "0.0% hatalı 25 çağıran — ilişki söylenmeli") —
               bağın türü ve hata sütununun anlamı tablonun üstünde. */}
           <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }} data-blast-relation>
@@ -197,10 +198,10 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
             {/* v0.10.945 — statik tablo (T1): en çok 6 çağıran, sabit öncelik sırası (hata → RPS); sıralanmaz. */}
             <table>
               <thead><tr>
-                <th>Caller</th>
+                <th>{uiT('ui.m.caller')}</th>
                 <th className="num" style={{ width: 70 }}>RPS</th>
-                <th className="num" style={{ width: 80 }}>Errors</th>
-                <th style={{ width: 90 }}>State</th>
+                <th className="num" style={{ width: 80 }}>{uiT('ui.m.errors')}</th>
+                <th style={{ width: 90 }}>{uiT('ui.m.state')}</th>
               </tr></thead>
               <tbody>
                 {/* v0.10.967 (tablo standardı dilim 5, P-2) — statik tablonun durum satırı; colSpan = thead'deki 4 <th>.
@@ -217,7 +218,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
                           {c.service}
                         </EntityLink>
                       </td>
-                      <td className="num">{c.rps.toFixed(1)}</td>
+                      <td className="num">{fmtFixed(c.rps, 1)}</td>
                       <td className={`num ${c.errorRate > 0 ? 'cell-err' : 'cell-muted'}`}>
                         {/* v0.8.317 — BlastRadiusCaller.errorRate is a PERCENT
                             (chstore/blast_radius.go: errors*100/calls); pct()
@@ -229,7 +230,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
                         {/* v0.10.929 (K5) — açık problem normal durum: STATUS_TONE open → nötr.
                             Sözlük hafif yaprak modülden (features/anomalies/statusTone) — elle kopya kural yok. */}
                         {c.hasOpenProblem
-                          ? <TriageStatusBadge s="open" label="OPEN" />
+                          ? <TriageStatusBadge s="open" label={uiT('ui.m.open2')} />
                           : <span style={{ fontSize: 11, color: 'var(--text3)' }}>—</span>}
                       </td>
                     </tr>
@@ -242,17 +243,17 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
 
       {/* 4. What changed — correlated services (folded-in CorrelationsPanel). */}
       {corrLinked.length > 0 && (
-        <Section title="What else changed"
-                 subtitle="services that moved around the fire (current vs prior window; connected + worsening first, improved / quieter last, then by composite score)">
+        <Section title={uiT('ui.m.whatElseChanged')}
+                 subtitle={uiT('ui.m.servicesThatMovedAroundTheFire')}>
           <div className="table-wrap">
             {/* v0.10.945 — statik tablo (T1): en çok 8 servis, sıralanmaz. v0.10.1063 — sıra
                 sunucudan: olası neden (kenarlı + kötüleşen) önce, iyileşenler sonda; grup içi bileşik puan. */}
             <table>
               <thead><tr>
                 <th className="num" style={{ width: 36 }}>#</th>
-                <th>Service</th>
-                <th>What changed</th>
-                <th className="num" style={{ width: 64 }}>Score</th>
+                <th>{uiT('ui.m.service')}</th>
+                <th>{uiT('ui.m.whatChanged')}</th>
+                <th className="num" style={{ width: 64 }}>{uiT('ui.m.score')}</th>
               </tr></thead>
               <tbody>
                 {corrLinked.slice(0, 8).map((c, i) => (
@@ -268,7 +269,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
                     <td style={{ lineHeight: 1.5 }}>
                       {c.reasons.map((r, k) => <div key={k}>{r}</div>)}
                     </td>
-                    <td className={`num cell-strong ${c.score > 50 ? 'cell-err' : c.score > 20 ? 'cell-warn' : 'cell-muted'}`}>{c.score.toFixed(0)}</td>
+                    <td className={`num cell-strong ${c.score > 50 ? 'cell-err' : c.score > 20 ? 'cell-warn' : 'cell-muted'}`}>{fmtFixed(c.score, 0)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -308,7 +309,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
 
       {/* 5. Exemplar trace. */}
       {rc.exemplar && (
-        <Section title="Exemplar trace" subtitle="one representative bad trace from the window">
+        <Section title={uiT('ui.m.exemplarTrace')} subtitle={uiT('ui.m.oneRepresentativeBadTraceFromThe')}>
           <Link to={traceHref(rc.exemplar.traceId)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
@@ -376,7 +377,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
                       </Badge>
                     </td>
                     <td className={`num cell-strong ${ev.band === 'high' ? 'cell-err' : 'cell-warn'}`}>
-                      {ev.score.toFixed(2)}
+                      {fmtFixed(ev.score, 2)}
                     </td>
                   </tr>
                 ))}
@@ -404,7 +405,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
                 {rc.hypothesis!.deep!.templates!.map(tp => (
                   <tr key={tp.id}>
                     <td className="mono" title={tp.sample}>{tp.template}</td>
-                    <td className="num">{tp.totalCount.toLocaleString()}</td>
+                    <td className="num">{fmtInt(tp.totalCount)}</td>
                     <td className="mono cell-muted" title={tsLong(tp.lastSeen)}>{tsLong(tp.lastSeen)}</td>
                   </tr>
                 ))}
@@ -473,8 +474,10 @@ function likelyCause(
     return {
       ...deploy,
       // v0.10.2564 — sürüm = imaj tag'i; tag bilinmiyorsa sürüm yazılmaz.
-      text: <>Coincides with a <b>deploy</b>{rc.recentDeploy.version ? <> — <code>{rc.recentDeploy.version}</code></> : null} first
-        seen <b>{fmtDurShort(rc.recentDeploy.ageSeconds)}</b> before this problem opened.</>,
+      text: uiRich('ui.m.causeDeploy', {
+        a: <><b>deploy</b>{rc.recentDeploy.version ? <> — <code>{rc.recentDeploy.version}</code></> : null}</>,
+        b: <b>{fmtDurShort(rc.recentDeploy.ageSeconds)}</b>,
+      }),
     };
   }
   // v0.10.243 — deploy OLAYI yoksa ama yüksek bantlı rollout kaydı varsa
@@ -483,10 +486,11 @@ function likelyCause(
   if (hot) {
     return {
       ...deploy,
-      text: <>Coincides with a <b>rollout</b> — <code>{hot.namespace}/{hot.workload}</code>
-        {hot.imageTag ? <> → <code>{hot.imageTag}</code></> : null} started{' '}
-        <b>{hot.ageMin <= 0 ? 'the same minute' : `${hot.ageMin}m before`}</b> this problem opened
-        {hot.status === 'stalled' ? ' and is stalled' : hot.status === 'rolled_back' ? ' and was rolled back' : ''}.</>,
+      text: <>{uiRich(hot.ageMin <= 0 ? 'ui.m.causeRolloutSame' : 'ui.m.causeRollout', {
+        a: <><b>rollout</b> — <code>{hot.namespace}/{hot.workload}</code>{hot.imageTag ? <> → <code>{hot.imageTag}</code></> : null}</>,
+        b: <b>{hot.ageMin}</b>,
+      })}
+        {hot.status === 'stalled' ? ' ' + uiT('ui.m.andIsStalled') : hot.status === 'rolled_back' ? ' ' + uiT('ui.m.andWasRolledBack') : ''}</>,
     };
   }
   const top = bubble?.values[0];
@@ -495,11 +499,11 @@ function likelyCause(
     // önceki eş-boy pencereye karşı.
     return {
       ...dim,
-      text: mode === 'errors'
-        ? <>Errors concentrate in <code>{bubble.key}={top.value || '(empty)'}</code> — <b>{pct(top.selectionPct)}</b> of
-          error spans vs {pct(top.baselinePct)} of all spans.</>
-        : <>In this window <code>{bubble.key}={top.value || '(empty)'}</code> stands out — <b>{pct(top.selectionPct)}</b> of
-          spans vs {pct(top.baselinePct)} in the previous window.</>,
+      text: uiRich(mode === 'errors' ? 'ui.m.causeErrorsIn' : 'ui.m.causeStandsOut', {
+        a: <code>{bubble.key}={top.value || uiT('ui.m.empty')}</code>,
+        b: <b>{pct(top.selectionPct)}</b>,
+        c: pct(top.baselinePct),
+      }),
     };
   }
   const co = coMovingCause(rc, service);
@@ -508,18 +512,18 @@ function likelyCause(
     // v0.10.1063 — trafiği kesilen bağımlılık "co-moving" değil, SÖNEN komşu.
     return {
       ...corr,
-      text: co.direction === 'lost'
-        ? <>Connected {rel} service <b>{co.service}</b> lost its traffic in the same window (score {co.score.toFixed(0)}) — possible
-          {' '}{rel} propagation.</>
-        : <>Co-moving with <b>{co.service}</b> in the same window (score {co.score.toFixed(0)}) — possible
-          {' '}{rel} propagation.</>,
+      text: uiRich(co.direction === 'lost' ? 'ui.m.causeLost' : 'ui.m.causeMoving', {
+        a: <b>{co.service}</b>,
+        b: fmtFixed(co.score, 0),
+        c: rel,
+      }),
     };
   }
   // v0.10.1063 — başka servisler kıpırdadıysa ama hiçbiri neden değilse
   // bunu SÖYLE (topoloji okunamadıysa "doğrulanamadı" — localizedNote).
   return {
     ...local,
-    text: <>No strong external signal — the fire appears <b>localized to {service}</b>{localizedNote(rc, service, undefined, lang)}.</>,
+    text: <>{uiRich('ui.m.causeLocal', { a: <b>{service}</b> })}{localizedNote(rc, service, undefined, lang)}.</>,
   };
 }
 

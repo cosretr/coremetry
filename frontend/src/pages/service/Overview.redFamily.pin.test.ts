@@ -30,7 +30,7 @@ describe('Overview RED ailesi (v0.10.1429)', () => {
     expect(src).toContain("const routeDim = famGrpc ? 'rpc.method' : 'http.route';");
     expect(src).toContain('const rtGroupBy = split ? `${routeDim},${clusterLabel}` : routeDim;');
     expect(src).toContain('groupBy: rtGroupBy,');
-    expect(src).toContain("title={`Response time · avg (by ${famGrpc ? 'method' : 'route'})`}");
+    expect(src).toContain(`title={uiT('ui.m.responseTimeAvgBy', { a: famGrpc ? 'method' : 'route' })}`);
     expect(src).toContain("statusCodeSeries(httpStatusQ.data, family)");
     expect(src).toContain("totalRequestsQuery(service, Math.max(60, (to - from) / 1e9), envSel, family, infraEx)"); // v0.10.2434 tesisat süzgeci
   });

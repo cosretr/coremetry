@@ -2,6 +2,7 @@ import { FilterBuilder } from './FilterBuilder';
 import { Button } from './ui/Button';
 import { SegmentedControl } from './ui/SegmentedControl';
 import type { FilterExpr, FilterGroup, FilterJoin } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 // FilterGroupBuilder — grouped AND/OR query builder (v0.8.x trace-query gap-2).
 //
@@ -33,7 +34,7 @@ function JoinToggle({ value, onChange, label }: {
       {label && <span className="field-label" style={{ fontSize: 11, color: 'var(--text3)' }}>{label}</span>}
       {/* v0.10.1342 (K3 dilim B) — AND | OR tek seçim → SegmentedControl
           (eskiden seçili birleştirici dolu birincildi). */}
-      <SegmentedControl size="sm" aria-label="Join operator"
+      <SegmentedControl size="sm" aria-label={uiT('ui.m.joinOperator')}
         value={value} onChange={onChange}
         options={JOINS.map(j => ({ value: j, label: j }))} />
     </div>
@@ -70,9 +71,9 @@ export function FilterGroupBuilder({ value, onChange, suggestedValues }: {
   return (
     <div className="fgb" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="row gap-3" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-        <JoinToggle value={join} onChange={setJoin} label="Match" />
+        <JoinToggle value={join} onChange={setJoin} label={uiT('ui.m.match')} />
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-          {join === 'AND' ? 'all of the following' : 'any of the following'}
+          {join === 'AND' ? uiT('ui.m.allOfTheFollowing') : uiT('ui.m.anyOfTheFollowing')}
         </span>
       </div>
 
@@ -91,9 +92,9 @@ export function FilterGroupBuilder({ value, onChange, suggestedValues }: {
             <JoinToggle
               value={g.join ?? 'OR'}
               onChange={j => setGroupAt(i, { ...g, join: j })}
-              label="Group — match" />
-            <Button variant="ghost" size="sm" onClick={() => removeGroupAt(i)} aria-label="Remove group">
-              ✕ Remove group
+              label={uiT('ui.m.groupMatch')} />
+            <Button variant="ghost" size="sm" onClick={() => removeGroupAt(i)} aria-label={uiT('ui.m.removeGroup')}>
+              {uiT('ui.m.removeGroup2')}
             </Button>
           </div>
           <FilterBuilder
@@ -104,7 +105,7 @@ export function FilterGroupBuilder({ value, onChange, suggestedValues }: {
       ))}
 
       <div>
-        <Button variant="secondary" size="sm" onClick={addGroup}>+ Add group</Button>
+        <Button variant="secondary" size="sm" onClick={addGroup}>{uiT('ui.m.addGroup')}</Button>
       </div>
     </div>
   );

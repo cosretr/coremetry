@@ -202,7 +202,7 @@ describe('Overview çağrı yerleri (v0.9.1163)', () => {
     const delegated = heads.filter(h => h.includes('suppressMenu'));
     expect(delegated.length).toBe(3);
     for (const h of delegated) {
-      expect(h).toMatch(/title="(Response time|Throughput|Failure rate)"/);
+      expect(h).toMatch(/title=\{(?:uiT|tl|t)\('[\w.]+'/); // Yanıt süresi / Trafik / Hata oranı katalogdan
       // Grafikler kendi tık jestlerinin sahibi (drag-zoom / pin / isolate) →
       // gövde-tıklaması kapalı kalmalı (v0.9.362 gerekçesi).
       expect(h).toContain('menuOnly');

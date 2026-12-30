@@ -86,7 +86,7 @@ import { Badge } from '@/components/ui/Badge';
 import { OracleGroupPanel } from './OracleGroupPanel';
 import { isOracleGroup, isSyntheticOracleService } from './oracleGroup';
 import { useBranding } from '@/lib/branding'; // v0.10.1108 — Oracle grubu görünen adı
-import { t as tl, tf, useLang, useT } from '@/lib/i18n'; // v0.10.1326 — "Ask CoSRE" etiketi; v0.10.2284 Problem detayı (pd.*)
+import { t as tl, tf, useLang, useT, stateText } from '@/lib/i18n'; // v0.10.1326 — "Ask CoSRE" etiketi; v0.10.2284 Problem detayı (pd.*)
 // v0.10.1032 — triyaj eylemleri tam sayfaya taşındı (çekmece atlanınca
 // "Gerçek problem / Problem değil" ve Assign… kaybolmasın).
 import { ProblemVerdictActions } from '@/components/ProblemVerdictActions';
@@ -94,6 +94,7 @@ import { ProblemStandardHeader } from './ProblemStandardHeader'; // v0.10.1529
 import { problemVerdictSubject, exceptionVerdictSubject } from '@/lib/problemVerdict';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { fmtInt } from '@/lib/format/number';
 
 // ProblemDetail — Variant B (Dynatrace problem feed) full-page details.
 // Two surfaces share one skeleton: a top triage bar (badges + ID +
@@ -544,7 +545,7 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
     const r = occRegion({
       firstSeenNs: group.firstSeen, lastSeenNs: group.lastSeen,
       resolvedAtNs: group.resolvedAt || undefined,
-      stateLabel: STATE_LABEL[state] ?? 'OPEN',
+      stateLabel: stateText(STATE_LABEL[state] ?? 'OPEN', true),
       occTimes, nowSec: Date.now() / 1000, lang,
     });
     return r ? [r] : undefined;
@@ -624,9 +625,9 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
         <Button variant="secondary" onClick={onBack} leftIcon={<ArrowLeft size={14} strokeWidth={1.75} />}>
           {tl('nav.problems', lang)}
         </Button>
-        <TriageStatusBadge s={state} label={STATE_LABEL[state]} />
+        <TriageStatusBadge s={state} label={stateText(STATE_LABEL[state], true)} />
         {ora && <Badge tone="info" title={tl('exc.ora.title', lang)}>{oraLabel}</Badge>}
-        <span className="badge b-gray">{tf('probD.occurrences', lang, { n: group.occurrences.toLocaleString() })}</span>
+        <span className="badge b-gray">{tf('probD.occurrences', lang, { n: fmtInt(group.occurrences) })}</span>
         <span className="spacer" />
         <ShareButton copiedLabel={tl('exc.trace.copied', lang)} />
         {isAdmin && (state === 'new' || state === 'regressed' || state === 'acknowledged') && (
@@ -752,7 +753,7 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="ov-card-h">
           <h3>{tl('probD.occ.title', lang)}</h3>
-          <span className="ov-sub">{tf('probD.occ.total', lang, { n: group.occurrences.toLocaleString() })}</span>
+          <span className="ov-sub">{tf('probD.occ.total', lang, { n: fmtInt(group.occurrences) })}</span>
         </div>
         <div className="ov-card-b">
           {occ.length === 0 ? (
@@ -1243,7 +1244,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
         {/* v0.10.922 (sade palet adım 1) — şiddet nötr kelime, durum tek ton
             sözlüğünden (TriageStatusBadge). v0.10.2126 (S6) — öncelik
             şeritten BAŞLIĞA taşındı ("P1 · düz cümle"); iki kez basılmaz. */}
-        <span className="badge b-gray">{problem.severity.toUpperCase()}</span>
+        <span className="badge b-gray">{stateText(problem.severity, true)}</span>
         <ProblemStatusBadge status={problem.status} />
         {/* v0.10.1032 (inceleme) — görüntü kimliği (P-xxxxx) çekmecede vardı;
             satır tıkı çekmeceyi atlayınca kayboluyordu. Tıkla-kopyala, palete
@@ -1364,7 +1365,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
           <dl className="pd-rule">
             <dt>{tl('pd.rule.name', lang)}</dt><dd>{titleV.text ? (titleV.orig ? <OrigLang>{titleV.text}</OrigLang> : titleV.text) : '—'}</dd>
             <dt>{tl('pd.rule.id', lang)}</dt><dd className="mono">{problem.ruleId || '—'}</dd>
-            <dt>{tl('pd.rule.severity', lang)}</dt><dd>{problem.severity}</dd>
+            <dt>{tl('pd.rule.severity', lang)}</dt><dd>{stateText(problem.severity)}</dd>
           </dl>
         </Sect>
         <div className="pd-cols pd-cols-15">
@@ -1436,7 +1437,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                   eşiği zaten söylüyor; açınca öncelik gerekçesiyle aynı blok. */}
               <Sect title={tl('probD.metric', lang)} collapsible sub={<span className="mono">{problem.metric}</span>}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                  <span className="pb-headline" style={{ fontSize: 24 }}>{problem.value.toFixed(2)}</span>
+                  <span className="pb-headline" style={{ fontSize: 24 }}>{fmtFixed(problem.value, 2)}</span>
                   <span className="mono" style={{ color: 'var(--text3)', fontSize: 13 }}>
                     {tf('probD.threshold', lang, { v: fmtFixed(problem.threshold, 2) })}
                   </span>

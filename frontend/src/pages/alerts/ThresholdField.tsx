@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { activeLang } from '@/lib/format/lang';
+import { fmtMs, fmtPct } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { AlertSourceBadge } from '@/components/AlertSourceBadge';
-import { tf, useLang } from '@/lib/i18n';
+import { tf, useLang, uiT } from '@/lib/i18n';
+import { fmtInt, localize } from '@/lib/format/number';
 
 // ThresholdField — the numeric threshold input plus a ✨
 // "suggest" button that reads the metric's last 7d
@@ -36,7 +39,7 @@ export function ThresholdField({ value, service, metric, comparator, windowSec, 
       const r = await api.alertBaseline({ service: service || undefined, metric, comparator, windowSec });
       setData(r);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Suggestion failed');
+      setError(e instanceof Error ? e.message : uiT('ui.m.suggestionFailed'));
     } finally {
       setBusy(false);
     }
@@ -49,9 +52,9 @@ export function ThresholdField({ value, service, metric, comparator, windowSec, 
   useEffect(() => { setData(null); }, [service, metric, comparator, windowSec]);
 
   const fmt = (v: number) => {
-    if (metric.endsWith('_ms')) return `${v} ms`;
-    if (metric === 'error_rate') return `${v}%`;
-    if (metric === 'request_rate') return `${v}/s`;
+    if (metric.endsWith('_ms')) return fmtMs(v);
+    if (metric === 'error_rate') return fmtPct(v);
+    if (metric === 'request_rate') return `${localize(String(v), activeLang())}/s`;
     return String(v);
   };
 
@@ -67,9 +70,9 @@ export function ThresholdField({ value, service, metric, comparator, windowSec, 
           onChange={e => onChange(Number(e.target.value))}
           style={{ flex: 1, minWidth: 80 }} />
         <Button variant="accent" size="sm" onClick={suggest}
-          title="Suggest threshold from the last 7 days of this metric"
+          title={uiT('ui.m.suggestThresholdFromTheLast7')}
           style={{ whiteSpace: 'nowrap' }} loading={busy}>
-          ✨ Suggest
+          {uiT('ui.m.suggest')}
         </Button>
       </div>
       {error && (
@@ -84,40 +87,40 @@ export function ThresholdField({ value, service, metric, comparator, windowSec, 
           display: 'flex', flexDirection: 'column', gap: 4,
         }}>
           <div style={{ color: 'var(--text3)' }}>
-            Last 7d{service ? ` · ${service}` : ' · all services'}
-            {data.sampleCount > 0 && ` · n=${data.sampleCount.toLocaleString()}`}
+            Last 7d{service ? ` · ${service}` : ' ' + uiT('ui.m.allServices2')}
+            {data.sampleCount > 0 && ` · n=${fmtInt(data.sampleCount)}`}
             {/* v0.10.877 — p95/p99 5-dk kova ORTALAMALARI üstünde: dakika tepesi daha yüksek olabilir; operatör bunu görerek uygular. */}
             {(data.bucketSec ?? 0) > 0 && tf('ui.g.onMinBucketAverages', lang, { a: (data.bucketSec ?? 0) / 60 })}
             {data.sampleCount < 100 && data.sampleCount > 0 && (
-              <span style={{ marginLeft: 6, color: 'var(--warn)' }}>· thin data</span>
+              <span style={{ marginLeft: 6, color: 'var(--warn)' }}>{uiT('ui.m.thinData')}</span>
             )}
           </div>
           {/* v0.10.1489 — dağılımın kaynağı = değerlendiricinin kaynağı. */}
           {data.source && <AlertSourceBadge source={data.source} />}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             <Button variant="secondary" size="sm"
-              onClick={() => apply(data.p50)} title="Apply p50 to threshold">
+              onClick={() => apply(data.p50)} title={uiT('ui.m.applyP50ToThreshold')}>
               p50: {fmt(data.p50)}
             </Button>
             <Button variant="secondary" size="sm"
-              onClick={() => apply(data.p95)} title="Apply p95">
+              onClick={() => apply(data.p95)} title={uiT('ui.m.applyP95')}>
               p95: {fmt(data.p95)}
             </Button>
             <Button variant="secondary" size="sm"
-              onClick={() => apply(data.p99)} title="Apply p99">
+              onClick={() => apply(data.p99)} title={uiT('ui.m.applyP99')}>
               p99: {fmt(data.p99)}
             </Button>
             <Button variant="secondary" size="sm"
               style={{ color: 'var(--warn)' }}
               onClick={() => apply(data.suggestedWarning, 'warning')}
-              title="Apply suggested warning threshold + severity">
-              warn: {fmt(data.suggestedWarning)}
+              title={uiT('ui.m.applySuggestedWarningThresholdSeverity')}>
+              {uiT('ui.m.warn3')} {fmt(data.suggestedWarning)}
             </Button>
             <Button variant="secondary" size="sm"
               style={{ color: 'var(--err)' }}
               onClick={() => apply(data.suggestedCritical, 'critical')}
-              title="Apply suggested critical threshold + severity">
-              crit: {fmt(data.suggestedCritical)}
+              title={uiT('ui.m.applySuggestedCriticalThresholdSeverity')}>
+              {uiT('ui.m.crit')} {fmt(data.suggestedCritical)}
             </Button>
           </div>
         </div>

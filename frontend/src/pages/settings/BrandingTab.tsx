@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { DEFAULT_BRANDING, ORACLE_GROUP_LABEL_MAX, invalidateBranding, type BrandingSettings } from '@/lib/branding';
 import { SettingsLoadError, useSettingsLoad, FlashBox } from './shared';
 import { EntityViewPanel } from './EntityViewPanel';
+import { uiT } from '@/lib/i18n';
 
 // Faz 2 dilim 1 R14 — inline stil → Tailwind utility; shared Field/Row +
 // ui/ atomları → coremetry Field ailesi + shadcn. Alan sırası, metinler,
@@ -83,11 +84,9 @@ export function BrandingTab() {
 
   const resetAll = async () => {
     if (!await confirm({
-      title: 'Marka ayarları sıfırlansın mı?',
-      body: <>Yüklenmiş logo ve tüm özel metinler (giriş başlığı, buton
-        etiketi, alt bilgi) SİLİNECEK ve Coremetry varsayılanlarına
-        dönülecek. Geri alınamaz.</>,
-      confirmLabel: 'Varsayılanlara dön',
+      title: uiT('ui.m.resetBranding'),
+      body: <>{uiT('ui.m.theUploadedLogoAndAllCustom')}</>,
+      confirmLabel: uiT('ui.m.resetToDefaults'),
       danger: true,
     })) return;
     setBusy(true); setMsg(null);
@@ -155,54 +154,54 @@ export function BrandingTab() {
         {/* v0.10.1334 — rehberli tur: yeni kullanıcıya (hesap ≤ 7 gün) ilk
             girişte kendiliğinden açılsın mı. Kapalıyken menüdeki "Turu yeniden
             başlat" çalışmaya devam eder; anahtar yalnız oto-başlatmayı keser. */}
-        <SelectField label="Rehberli tur (yeni kullanıcı)"
+        <SelectField label={uiT('ui.m.guidedTourNewUser')}
           value={b.onboardingTour === 'off' ? 'off' : 'on'}
           onChange={e => set('onboardingTour', e.target.value)}
-          hint="Açık: ilk 7 gün içindeki kullanıcıya tur ilk girişte bir kez açılır. Kullanıcı menüsündeki “Turu yeniden başlat” her durumda çalışır.">
-          <option value="on">Açık (varsayılan)</option>
-          <option value="off">Kapalı</option>
+          hint={uiT('ui.m.onTheTourOpensOnceAt')}>
+          <option value="on">{uiT('ui.m.onDefault')}</option>
+          <option value="off">{uiT('ui.m.off3')}</option>
         </SelectField>
 
         {/* v0.10.1108 (operatör: "exceptionsta Oracle yazıyor onun yerine … Teknik
             Hata gibi") — `ora:` gruplarının görünen adı; boş = "Teknik hata".
             Sunucu kırpar + 40 rune'a keser; maxLength aynı tavan. */}
-        <Field label="Oracle hata grubu etiketi"
+        <Field label={uiT('ui.m.oracleErrorGroupLabel')}
           value={b.oracleGroupLabel ?? ''} onChange={e => set('oracleGroupLabel', e.target.value)}
           placeholder={DEFAULT_BRANDING.oracleGroupLabel} maxLength={ORACLE_GROUP_LABEL_MAX}
-          hint='Exceptions/Problems satırlarında, rozetinde, çipinde ve AI satırında "Oracle" kelimesinin yerine görünür.' />
+          hint={uiT('ui.m.shownInsteadOfTheWordOracle')} />
 
         {/* v0.10.1910 — Login sayfası (yeniden tasarım dilim 4, audit §5.7). Boş değer
             varsayılandır: özet açık, söz KAPALI, topoloji isimsiz. Üç ayar `SelectField`
             (repoda Switch yok; emsal: Rehberli tur). Mevcut kaydetme akışı aynı. */}
         <div className="mt-1 flex flex-col gap-3 border-t border-(--border) pt-3">
-          <h3 className="m-0 text-[length:var(--fs-md)] font-semibold">Login sayfası</h3>
-          <Field label="Kurum adı" value={b.orgName ?? ''} maxLength={60}
+          <h3 className="m-0 text-[length:var(--fs-md)] font-semibold">{uiT('ui.m.signInPage')}</h3>
+          <Field label={uiT('ui.m.organizationName')} value={b.orgName ?? ''} maxLength={60}
             onChange={e => set('orgName', e.target.value)}
-            placeholder="boşsa kartta ad gösterilmez"
-            hint="Login özet kartının başlığında görünür: “{kurum adı} OpenTelemetry metrikleri · son 24 saat”. En çok 60 karakter." />
+            placeholder={uiT('ui.m.emptyNoNameOnTheCard')}
+            hint={uiT('ui.m.shownInTheTitleOfThe')} />
           <div className={ROW}>
-            <SelectField label="Özet paneli" className={WIDE}
+            <SelectField label={uiT('ui.m.summaryPanel')} className={WIDE}
               value={b.loginSummary === 'off' ? 'off' : 'on'}
               onChange={e => set('loginSummary', e.target.value)}
-              hint="Geniş ekranda giriş kartının yanında anonim günlük özet (span/trace/servis sayısı, HTTP grafiği, aktivite).">
-              <option value="on">Açık (varsayılan)</option>
-              <option value="off">Kapalı</option>
+              hint={uiT('ui.m.onWideScreensAnAnonymousDaily')}>
+              <option value="on">{uiT('ui.m.onDefault')}</option>
+              <option value="off">{uiT('ui.m.off3')}</option>
             </SelectField>
-            <SelectField label="Günün sözü" className={WIDE}
+            <SelectField label={uiT('ui.m.quoteOfTheDay')} className={WIDE}
               value={b.loginQuote === 'on' ? 'on' : 'off'}
               onChange={e => set('loginQuote', e.target.value)}
-              hint="Giriş kartının altında her gün değişen kısa söz. Varsayılan kapalı.">
-              <option value="off">Kapalı (varsayılan)</option>
-              <option value="on">Açık</option>
+              hint={uiT('ui.m.aShortQuoteUnderTheSign')}>
+              <option value="off">{uiT('ui.m.offDefault')}</option>
+              <option value="on">{uiT('ui.m.on2')}</option>
             </SelectField>
           </div>
-          <SelectField label="Topoloji arka planı" className="max-w-[320px]"
+          <SelectField label={uiT('ui.m.topologyBackground')} className="max-w-[320px]"
             value={b.loginTopology === 'off' || b.loginTopology === 'named' ? b.loginTopology : 'anonymous'}
             onChange={e => set('loginTopology', e.target.value)}
-            hint="İsimli kipte servis adları giriş yapmamış kişilere de görünür; isimsiz kipte yalnız şekil çizilir. Veri yoksa sentetik şekil çizilir.">
-            <option value="anonymous">İsimsiz (varsayılan)</option>
-            <option value="named">İsimli</option>
-            <option value="off">Kapalı</option>
+            hint={uiT('ui.m.inNamedModeServiceNamesAre')}>
+            <option value="anonymous">{uiT('ui.m.anonymousDefault')}</option>
+            <option value="named">{uiT('ui.m.named')}</option>
+            <option value="off">{uiT('ui.m.off3')}</option>
           </SelectField>
         </div>
 
@@ -253,7 +252,7 @@ export function BrandingTab() {
               Reset to defaults
             </Button>
           }
-          confirm={<Button type="submit" loading={busy}>Save</Button>} />
+          confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
       </form>
 
       <AnnouncementSection />
@@ -282,46 +281,44 @@ function AnnouncementSection() {
     try {
       const saved = await api.putAnnouncement(a);
       setA(saved);
-      setMsg('Kaydedildi — kapatmış kullanıcılara da yeniden görünür.');
+      setMsg(uiT('ui.m.savedShownAgainToUsersWho'));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Kaydedilemedi');
+      setMsg(e instanceof Error ? e.message : uiT('ui.m.couldNotSave'));
     } finally { setBusy(false); }
   };
 
   return (
     <div className="mt-7 border-t border-(--border) pt-[18px]">
       <h2 className={cn(H2, 'flex items-center gap-2')}>
-        Duyuru şeridi
-        <StatusBadge status="unknown">{a.enabled && a.text ? 'aktif' : 'kapalı'}</StatusBadge>
+        {uiT('ui.m.announcementBanner')}
+        <StatusBadge status="unknown">{a.enabled && a.text ? 'aktif' : uiT('ui.m.off')}</StatusBadge>
       </h2>
       <p className="mb-3 text-[length:var(--fs-md)] text-(--text2)">
-        Tüm kullanıcılara sayfa üstünde gösterilen genel duyuru — ör. destek
-        e-postası, wiki adresi, planlı bakım notu. Kullanıcı kapatabilir;
-        metni güncellediğinde herkese yeniden görünür.
+        {uiT('ui.m.aNoticeShownToAllUsers')}
       </p>
       <div className="flex flex-col gap-3">
-        <Field label="Duyuru metni" value={a.text ?? ''} maxLength={500}
-          placeholder="Coremetry ile ilgili sorularınız için: apm-destek@…"
+        <Field label={uiT('ui.m.announcementText')} value={a.text ?? ''} maxLength={500}
+          placeholder={uiT('ui.m.forQuestionsAboutCoremetryApmSupport')}
           onChange={e => setA({ ...a, text: e.target.value })} />
         <div className={ROW}>
-          <Field className={WIDE} label="Link (opsiyonel)" value={a.linkUrl ?? ''}
+          <Field className={WIDE} label={uiT('ui.m.linkOptional')} value={a.linkUrl ?? ''}
             placeholder="http://wiki.local/coremetry"
             onChange={e => setA({ ...a, linkUrl: e.target.value })} />
-          <Field className={WIDE} label="Link etiketi" value={a.linkLabel ?? ''} maxLength={80}
+          <Field className={WIDE} label={uiT('ui.m.linkLabel')} value={a.linkLabel ?? ''} maxLength={80}
             placeholder="Wiki"
             onChange={e => setA({ ...a, linkLabel: e.target.value })} />
-          <SelectField small label="Ton" value={a.tone ?? 'info'}
+          <SelectField small label={uiT('ui.m.tone')} value={a.tone ?? 'info'}
             onChange={e => setA({ ...a, tone: e.target.value as 'info' | 'warn' })}>
-            <option value="info">Bilgi</option>
-            <option value="warn">Önemli (amber)</option>
+            <option value="info">{uiT('ui.m.info')}</option>
+            <option value="warn">{uiT('ui.m.importantAmber')}</option>
           </SelectField>
         </div>
       </div>
       <div className="mt-2.5 flex items-center gap-2.5">
-        <CheckboxField label="Şerit aktif" checked={a.enabled}
+        <CheckboxField label={uiT('ui.m.bannerOn')} checked={a.enabled}
           onCheckedChange={v => setA({ ...a, enabled: v })} />
         <Button onClick={() => { void save(); }} loading={busy}>
-          Kaydet
+          {uiT('ui.m.save')}
         </Button>
         {msg && <span role="status" className="text-[length:var(--fs-sm)] text-(--text2)">{msg}</span>}
       </div>

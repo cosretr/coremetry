@@ -25,6 +25,8 @@ vi.mock('@/components/charts/TimeChart', () => ({
 
 import { EsRequestsPanel } from './EsRequestsPanel';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 const SPIKE: ESRequestStats = {
   windowMin: 180, stepSec: 60, recentMin: 15, total: 1350, errors: 6, recentPerMin: 60, basePerMin: 10,
   points: [{ t: 1_762_430_000, count: 10, errors: 0, avgMs: 100 }, { t: 1_762_430_060, count: 60, errors: 6, avgMs: 200 }],

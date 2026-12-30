@@ -73,6 +73,8 @@ vi.mock('./SpanClusterValuesPanel', () => ({ SpanClusterValuesPanel: () => null 
 
 import { ClustersTab } from './ClustersTab';
 
+vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
+
 let host: HTMLDivElement | null = null; let root: Root | null = null;
 function render(): HTMLElement {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
@@ -104,7 +106,7 @@ function setValue(ctl: HTMLInputElement | HTMLTextAreaElement, text: string) {
   ctl.dispatchEvent(new Event('input', { bubbles: true }));
 }
 async function saveAll(el: HTMLElement): Promise<ThanosClusterInput[]> {
-  const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save all');
+  const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Kaydet');
   if (!btn) throw new Error('Save all yok');
   act(() => { (btn as HTMLButtonElement).click(); });
   await tick();
@@ -206,7 +208,7 @@ const card = (el: HTMLElement, name: string): HTMLElement => {
 };
 const alertBox = (el: HTMLElement) => el.querySelector<HTMLElement>('[role="alert"]');
 async function clickSave(el: HTMLElement) {
-  const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Save all');
+  const btn = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Kaydet');
   if (!btn) throw new Error('Save all yok');
   act(() => { (btn as HTMLButtonElement).click(); });
   await tick();

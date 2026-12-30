@@ -14,7 +14,7 @@ import { ANOMALY_KIND_COLOR, anomalyKindLabel, silenceKey } from '@/lib/anomalyR
 import { isMLAnomaly } from '@/lib/anomalyHref';
 import { anomalyRatioLabel } from '@/lib/anomalyBaseline'; // v0.10.1792
 import { SnoozeButton } from './SnoozeButton';
-import { t as tr, tf, useLang, type Lang } from '@/lib/i18n';
+import { t as tr, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 import type { AnomalyEvent, AnomalySilence } from '@/lib/types';
 
 interface Row { e: AnomalyEvent; silence?: AnomalySilence }
@@ -76,7 +76,7 @@ export function AnomalyWindowTable({ events, silences, canEdit, onOpen, onMute, 
                 <td className="mono">{fmtDateTime(new Date(e.lastSeen / 1e6))}</td>
                 <td className="num">{anomalyRatioLabel(e, e.peakRatio, lang)}</td>
                 {/* v0.10.929 (K5) — active normal durum → nötr; cleared geçiş → yeşil (streams/çekmece ile tek kural). */}
-                <td>{e.status === 'active' ? <Badge tone="neutral">active</Badge> : <Badge tone="success">cleared</Badge>}</td>
+                <td>{e.status === 'active' ? <Badge tone="neutral">{uiT('ui.m.active2')}</Badge> : <Badge tone="success">{uiT('ui.m.cleared2')}</Badge>}</td>
                 <td>
                   {/* v0.10.929 (K5) — anomaliyi teyit etmek iyi haber değil: karar rozeti nötr. */}
                   {e.verdict === 'anomaly' && <Badge tone="neutral" title={`${e.verdictBy ?? ''}${e.verdictAt ? ` · ${fmtDateTime(new Date(e.verdictAt / 1e6))}` : ''}`}>{t('verdictAnomaly')}</Badge>}

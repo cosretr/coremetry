@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { limitThresholds, thanosPodSeriesToSeries, thanosTrendToSeries } from './trendSeries';
 import type { ClusterPodRow, SpanMetricSeries } from '@/lib/types';
 import { seriesColorsFor } from '@/lib/chartFmt';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import { durationSec } from '@/lib/format/duration';
 import { CPU_RATE_WINDOW_SEC, podContainerNames, podLines, withContainerCpu, type PodLine } from './podCharts';
 import { useContainerColors, usePodDetail, usePodResources } from './usePodCharts';
@@ -17,7 +17,7 @@ import { useContainerColors, usePodDetail, usePodResources } from './usePodChart
 // range'i). URL'de yaşar: link'le paylaşılınca pencere korunur. (v0.9.151'de
 // silinen PodDrawer.tsx'ten buraya taşındı — trend penceresi bu modülün işi.)
 export const TREND_WINDOWS = [
-  { key: '', label: 'Page range' },
+  { key: '', get label() { return uiT('ui.m.pageRange'); } },
   { key: '15m', label: '15m', ns: 15 * 60 * 1e9 },
   { key: '1h', label: '1h', ns: 3600 * 1e9 },
   { key: '6h', label: '6h', ns: 6 * 3600 * 1e9 },
@@ -99,11 +99,11 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, l
     const out: DeployMarker[] = (deploysQ.data ?? []).map(d => ({
       timeUnixNs: d.timeUnixNs,
       label: d.version,
-      description: `${d.service} deploy · ${d.version}`,
+      description: uiT('ui.m.deploy4', { a: d.service, b: d.version }),
     }));
     // Restart işaretleri aynı dikey çizgi dilinde (veri yoksa çizilmez).
     for (const ts of podQ.data?.restarts ?? []) {
-      out.push({ timeUnixNs: ts * 1e9, label: 'restart', description: t('clusters.trend.restart', lang) });
+      out.push({ timeUnixNs: ts * 1e9, label: uiT('ui.m.restart'), description: t('clusters.trend.restart', lang) });
     }
     return out.length > 0 ? out : undefined;
   }, [deploysQ.data, podQ.data, lang]);
@@ -155,7 +155,7 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, l
     ? new Map([[memLabel, seriesColorsFor([memLabel]).get(memLabel)!], ...siblings.map(x => [x.groupKey[0], 'var(--text3)'] as [string, string])]) : undefined;
   const cpuChart = (
     <div key="cpu">
-      <div className="cl-trend__title">{podLayout ? t('podpage.chart.cpu', lang) : 'CPU (cores)'}{cpuAvg}{coverage(lines.cpuLimit)}</div>
+      <div className="cl-trend__title">{podLayout ? t('podpage.chart.cpu', lang) : uiT('ui.m.cpuCores')}{cpuAvg}{coverage(lines.cpuLimit)}</div>
       <MultiLineChart series={cpuSeries} height={180} syncKey={syncKey} unit="cores" zeroBase
         deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange}
         thresholds={single ? named(limitThresholds(lines.cpuLimit.value, lines.cpuRequest.value, 'cores')) : undefined}
@@ -165,7 +165,7 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, l
   );
   const memChart = (
     <div key="mem">
-      <div className="cl-trend__title">{podLayout ? t('podpage.chart.mem', lang) : 'Memory (bytes)'}{coverage(lines.memLimit)}
+      <div className="cl-trend__title">{podLayout ? t('podpage.chart.mem', lang) : uiT('ui.m.memoryBytes')}{coverage(lines.memLimit)}
         {podLayout && <span className="cl-trend__note"> · {t('podpage.chart.memNote', lang)}</span>}</div>
       <MultiLineChart series={memSeries} height={180} syncKey={syncKey} unit="bytes" zeroBase
         deploys={deployMarkers} onZoom={onZoom} onZoomReset={onZoomReset} xRange={xRange} seriesColors={memColors}

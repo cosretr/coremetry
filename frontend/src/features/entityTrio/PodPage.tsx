@@ -12,7 +12,7 @@ import { urlSpec, zParam, zInt, useUrlParams } from '@/lib/urlSchema';
 import { serviceHref } from '@/lib/serviceHref';
 import { entityLogsHref, podTracesHref } from './headLinks';
 import { api } from '@/lib/api';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { Button } from '@/components/shadcn/button';
@@ -385,7 +385,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
           {detail && (
             <section className="trio-card">
               {/* Klasik "Etiketler ve geçmiş": workload kardeşleri (entity), etiketler, aynı adın ömürleri. */}
-              <CollapsedSection id="trio-pod-wl-siblings" title={s('card.wlSiblings')} summary={`${detail.siblings?.length ?? 0} pod`} open={wlOpen} onOpenChange={setWlOpen}>
+              <CollapsedSection id="trio-pod-wl-siblings" title={s('card.wlSiblings')} summary={uiT('ui.m.pod', { a: detail.siblings?.length ?? 0 })} open={wlOpen} onOpenChange={setWlOpen}>
                 {siblingTable()}
               </CollapsedSection>
               <div className="trio-grid2">
@@ -428,7 +428,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
         tracesHref: podTracesHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
         logsHref: entityLogsHref({ window: w.range, service: svcParam || undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
         extraLinks: [
-          ...(svcParam ? [{ label: `← ${svcParam} · ${backTab === 'pods' ? 'Pods' : 'Infrastructure'}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) }] : []),
+          ...(svcParam ? [{ label: `← ${svcParam} · ${backTab === 'pods' ? 'Pods' : uiT('ui.m.infrastructure')}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) }] : []),
         ],
       }}
       path={<PodPath items={[

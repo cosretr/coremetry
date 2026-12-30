@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useShortcuts } from '@/lib/keyboard';
 import { useEscLayer } from '@/lib/escLayer';
+import { uiT } from '@/lib/i18n';
 
 // CommandPalette KAPISI — v0.10.1653 (etkileşim dilimi P1, plan §1.3).
 //
@@ -74,7 +75,7 @@ export function CommandPalette() {
 
   useShortcuts([{
     keys: 'mod+k',
-    label: 'Open command palette',
+    label: uiT('ui.m.openCommandPalette'),
     group: 'Navigation',
     evenInInputs: true,
     handler: doOpen,

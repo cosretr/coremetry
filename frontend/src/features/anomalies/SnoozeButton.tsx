@@ -4,14 +4,15 @@
 // Etiket değiştirilebilir; süre menüsü ve davranış birebir aynı.
 import { useState } from 'react';
 import { Button, MenuItem } from '@/components/ui';
+import { uiT } from '@/lib/i18n';
 
-export function SnoozeButton({ onMute, label = 'Mute', title = 'Mute this anomaly' }: { onMute: (durationSec: number) => void; label?: string; title?: string }) {
+export function SnoozeButton({ onMute, label = uiT('ui.m.mute'), title = uiT('ui.m.muteThisAnomaly') }: { onMute: (durationSec: number) => void; label?: string; title?: string }) {
   const [open, setOpen] = useState(false);
   const opts: { label: string; sec: number }[] = [
-    { label: '1 hour',  sec: 3600 },
-    { label: '8 hours', sec: 8 * 3600 },
-    { label: '24 hours', sec: 24 * 3600 },
-    { label: '7 days', sec: 7 * 24 * 3600 },
+    { label: uiT('ui.m.x1Hour'),  sec: 3600 },
+    { label: uiT('ui.m.x8Hours'), sec: 8 * 3600 },
+    { label: uiT('ui.m.x24Hours'), sec: 24 * 3600 },
+    { label: uiT('ui.m.x7Days'), sec: 7 * 24 * 3600 },
   ];
   return (
     <span style={{ position: 'relative', flexShrink: 0 }}>

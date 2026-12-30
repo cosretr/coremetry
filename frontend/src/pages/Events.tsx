@@ -17,7 +17,8 @@ import {
 import { pointEventWindow } from '@/lib/serviceHref';
 import type { NotificationLogEntry } from '@/lib/types';
 import { UNMATCHED_KIND } from '@/lib/notifyRouting';
-import { t, useLang, useT } from '@/lib/i18n'; // v0.10.2298 — "kimseye gitmedi" işareti arayüz dilinde (TR aynı)
+import { t, useLang, useT, uiT, currentLang } from '@/lib/i18n';
+import { agoTime } from '@/lib/format/time'; // v0.10.2298 — "kimseye gitmedi" işareti arayüz dilinde (TR aynı)
 import { PageShell } from '@/components/coremetry/PageShell';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -106,8 +107,8 @@ export default function EventsPage() {
     <>
       <Topbar title={tn('nav.events')} range={range} onRangeChange={setRange} />
       <PageShell>
-        <TabStrip ariaLabel="Event kinds" value={tab} onChange={setTab} style={{ marginBottom: 12 }}
-          tabs={[{ key: 'notifications', label: 'Notifications' }, { key: 'annotations', label: 'Annotations' }]} />
+        <TabStrip ariaLabel={uiT('ui.m.eventKinds')} value={tab} onChange={setTab} style={{ marginBottom: 12 }}
+          tabs={[{ key: 'notifications', label: uiT('ui.m.notifications') }, { key: 'annotations', label: uiT('ui.m.annotations') }]} />
         {tab === 'notifications'
           ? <NotificationsTab from={from} to={to} />
           : <AnnotationsTab from={from} to={to} />}
@@ -172,9 +173,9 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
   return (
     <>
       <div style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, color: 'var(--text2)' }}>Channel:</span>
+        <span style={{ fontSize: 12, color: 'var(--text2)' }}>{uiT('ui.m.channel')}</span>
         <select value={kind} onChange={e => setKind(e.target.value)}>
-          <option value="">(all)</option>
+          <option value="">{uiT('ui.m.all2')}</option>
           {['email', 'slack', 'mattermost', 'teams', 'zoomchat', 'webhook', 'whatsapp'].map(k =>
             <option key={k} value={k}>{k}</option>)}
           {/* v0.9.1344 — bir KANAL değil, "hiçbir kanal eşleşmedi"
@@ -184,16 +185,16 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
               süzdüğü için ek uç gerekmiyor. */}
           <option value={UNMATCHED_KIND}>{`— ${t('pnotify.unmatched.row', lang)}`}</option>
         </select>
-        <span style={{ fontSize: 12, color: 'var(--text2)' }}>Related:</span>
+        <span style={{ fontSize: 12, color: 'var(--text2)' }}>{uiT('ui.m.related')}</span>
         <select value={related} onChange={e => setRelated(e.target.value)}
-          title="What triggered the notification — watcher = imported ES Watcher fires (see /watchers)">
-          <option value="">(all)</option>
+          title={uiT('ui.m.whatTriggeredTheNotificationWatcherImpor')}>
+          <option value="">{uiT('ui.m.all2')}</option>
           {['problem', 'watcher', 'runbook', 'test'].map(k =>
             <option key={k} value={k}>{k}</option>)}
         </select>
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-          {rows?.length ?? 0} notifications · everything the alert pipeline sent
+          {rows?.length ?? 0} {uiT('ui.m.notificationsEverythingTheAlertPipelineS')}
         </span>
       </div>
 
@@ -217,8 +218,8 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
                   {n.relatedKind === 'problem' && n.relatedId ? (
                     <Link to={`/problems?problem=${encodeURIComponent(n.relatedId)}`}
                       style={{ color: 'var(--accent2)', fontSize: 11 }}
-                      title="Open the problem this notification was sent for">
-                      problem ↗
+                      title={uiT('ui.m.openTheProblemThisNotificationWas')}>
+                      {uiT('ui.m.problem')}
                     </Link>
                   ) : n.relatedKind === 'watcher' && n.relatedId ? (
                     // v0.9.196 — watcher-fired sends: badge marks the
@@ -226,7 +227,7 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
                     // link lands on the problem the fire opened.
                     <Link to={`/problems?problem=${encodeURIComponent(n.relatedId)}`}
                       style={{ fontSize: 11, textDecoration: 'none' }}
-                      title="Sent by an imported ES watcher — open the problem the fire opened (the watcher's history lives on /watchers)">
+                      title={uiT('ui.m.sentByAnImportedEsWatcher')}>
                       <span className="badge b-watcher">WATCHER</span>
                       <span style={{ color: 'var(--accent2)', marginLeft: 5 }}>↗</span>
                     </Link>
@@ -244,8 +245,8 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
                   {n.channelKind === UNMATCHED_KIND
                     ? <span className="badge b-err" title={n.error}>{t('pnotify.unmatched.row', lang)}</span>
                     : n.ok
-                      ? <span className="badge b-gray">sent</span>
-                      : <span className="badge b-err" title={n.error}>failed</span>}
+                      ? <span className="badge b-gray">{uiT('ui.m.sent')}</span>
+                      : <span className="badge b-err" title={n.error}>{uiT('ui.m.failed2')}</span>}
                 </DataTableCell>
               </tr>
             ))}
@@ -294,7 +295,7 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
     } catch (e) {
       // v0.9.1010 (O12) — `alert()` üçüncü bir hata diliydi (komşuları
       // toast.error ve FlashBox) ve tema dışı, escLayer'a görünmez.
-      toast.error('Delete failed: ' + (e as Error).message);
+      toast.error(uiT('ui.m.deleteFailed') + ' ' + (e as Error).message);
     } finally {
       setBusyDelete(null);
     }
@@ -329,21 +330,21 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
   return (
     <>
         <div style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 12, color: 'var(--text2)' }}>Service:</span>
+          <span style={{ fontSize: 12, color: 'var(--text2)' }}>{uiT('ui.m.service3')}</span>
           <ServicePicker value={serviceFilter} onChange={setServiceFilter}
-            placeholder="(all)" width={170} />
+            placeholder={uiT('ui.m.all2')} width={170} />
           <span style={{ color: 'var(--text2)', fontSize: 12 }}>Kind:</span>
           <select value={kindFilter} onChange={e => setKindFilter(e.target.value)}>
-            <option value="">(all)</option>
+            <option value="">{uiT('ui.m.all2')}</option>
             <option value="deploy">deploy</option>
-            <option value="config">config</option>
-            <option value="incident">incident</option>
-            <option value="maintenance">maintenance</option>
-            <option value="custom">custom</option>
+            <option value="config">{uiT('ui.m.config')}</option>
+            <option value="incident">{uiT('ui.m.incident')}</option>
+            <option value="maintenance">{uiT('ui.m.maintenance')}</option>
+            <option value="custom">{uiT('ui.m.custom')}</option>
           </select>
           <span style={{ flex: 1 }} />
           <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-            {data?.length ?? 0} events · operator-marked annotations
+            {data?.length ?? 0} {uiT('ui.m.eventsOperatorMarkedAnnotations')}
           </span>
         </div>
 
@@ -362,7 +363,7 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
                       fontSize: 10, fontWeight: 600, borderRadius: 4,
                       color: KIND_COLOURS[ev.kind] ?? KIND_COLOURS.custom,
                       border: `1px solid ${KIND_COLOURS[ev.kind] ?? KIND_COLOURS.custom}`,
-                    }}>{ev.kind || 'custom'}</span>
+                    }}>{ev.kind || uiT('ui.m.custom')}</span>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="label" row={ev} value={ev.label} />
                   <DataTableCell dt={dt} col="service" row={ev}>
@@ -379,7 +380,7 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
                   <DataTableCell dt={dt} col="link" row={ev}>
                     {/* v0.10.1315 — link SafeHref'ten geçer (javascript: vb. → "—"). */}
                     <SafeHref href={ev.link} style={{ color: 'var(--accent2)', fontSize: 11 }} title={ev.link}
-                      fallback={<span style={{ color: 'var(--text3)' }}>—</span>}>open ↗</SafeHref>
+                      fallback={<span style={{ color: 'var(--text3)' }}>—</span>}>{uiT('ui.m.open4')}</SafeHref>
                   </DataTableCell>
                   {canDelete && (
                     <DataTableCell dt={dt} col="actions" row={ev}>
@@ -388,8 +389,8 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
                         size="sm"
                         onClick={() => onDelete(ev.id)}
                         disabled={busyDelete === ev.id}
-                        title="Delete this event"
-                        aria-label="Delete this event"
+                        title={uiT('ui.m.deleteThisEvent')}
+                        aria-label={uiT('ui.m.deleteThisEvent')}
                       >
                         {/* MB3 (spinner'lı `loading` prop'u) BİLEREK burada
                             değil — o ailenin 12 çağrı sitesi Dalga 6, tek
@@ -412,10 +413,5 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
 // Falls back to local-tz short timestamp past 1 day to keep
 // older events readable without mental arithmetic.
 function fmtRel(ns: number): string {
-  const ms = ns / 1_000_000;
-  const diff = Date.now() - ms;
-  if (diff < 60_000)     return `${Math.round(diff / 1000)}s ago`;
-  if (diff < 3_600_000)  return `${Math.round(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.round(diff / 3_600_000)}h ago`;
-  return tsMinute(ns);
+  return Date.now() - ns / 1_000_000 < 86_400_000 ? agoTime(ns, currentLang()) : tsMinute(ns);
 }

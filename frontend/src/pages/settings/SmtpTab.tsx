@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -120,7 +121,7 @@ export function SMTPTab() {
               Send test email
             </Button>
           </>}
-          confirm={<Button type="submit" loading={busy}>Save settings</Button>} />
+          confirm={<Button type="submit" loading={busy}>{uiT('ui.m.save')}</Button>} />
       </div>
       {!s.configured && (
         <div className="mt-1.5 text-[length:var(--fs-xs)] text-(--text3)">

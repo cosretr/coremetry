@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
+import { durationSec } from '@/lib/format/duration';
+import { bytes } from '@/lib/format/bytes';
+import { activeLang } from '@/lib/format/lang';
 import { Link } from 'react-router';
 import { Empty, Spinner } from '@/components/Spinner';
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs, fmtMs, fmtPct } from '@/lib/utils';
-import { t, tf, useLang } from '@/lib/i18n';
+import { fmtNum, timeRangeToNs, fmtMs, fmtPct, fmtFixed } from '@/lib/utils';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import { encodeFilters } from '@/lib/urlState';
 import type { DBForecast, FilterExpr } from '@/lib/types';
 import { dbEtaChip } from '@/lib/fmtEtaHours';
@@ -98,7 +101,7 @@ export function Stat({ label, value, tone, onClick, sub }: {
     // kenarlık, --radius-xs, 8/10); hover (--accent2 + bg3) `.tile-btn`
     // CSS'inde — eski JS onMouseEnter/Leave boyaması kalktı.
     return (
-      <TileButton onClick={onClick} title="Open metric chart">
+      <TileButton onClick={onClick} title={uiT('ui.m.openMetricChart')}>
         {inner}
       </TileButton>
     );
@@ -179,7 +182,7 @@ export function GaugeStat({ label, usage, limit, sub, onClick, forecast }: {
   if (onClick) {
     // v0.10.927 — TileButton atomu (Stat ile aynı); JS hover kalktı.
     return (
-      <TileButton onClick={onClick} title="Open metric chart">
+      <TileButton onClick={onClick} title={uiT('ui.m.openMetricChart')}>
         {inner}
       </TileButton>
     );
@@ -268,17 +271,17 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
                   style={{ fontSize: 11, marginRight: 12 }}>
               Open in Explore →
             </Link>
-            <Button variant="secondary" size="sm" onClick={onClose}>Close</Button>
+            <Button variant="secondary" size="sm" onClick={onClose}>{uiT('ui.m.close')}</Button>
           </span>
         </div>
         {series === undefined && <Spinner />}
         {series === null && (
           <div style={{ fontSize: 12, color: 'var(--err)' }}>
-            Failed to load metric series.
+            {uiT('ui.m.failedToLoadMetricSeries')}
           </div>
         )}
         {series && series.length === 0 && (
-          <Empty icon="◯" title="No data points">
+          <Empty icon="◯" title={uiT('ui.m.noDataPoints')}>
             No metric_points found for <code>{drill.metric}</code> in this window.
             Wire the OracleDB receiver against this instance to populate.
           </Empty>
@@ -318,7 +321,7 @@ export function TopSQLTable({ rows, instance, range, state }: {
         fontSize: 11, fontWeight: 700, marginBottom: 6, color: 'var(--text2)',
         textTransform: 'uppercase', letterSpacing: 0.4,
       }}>
-        Top SQL by elapsed time
+        {uiT('ui.m.topSqlByElapsedTime')}
       </div>
       {/* is-scroll: iç kaydırmalı kapta yapışkan başlık. `is-fit` DEĞİL
           (top: var(--controls-h) burada yanlış referans — R7/v0.9.697). */}
@@ -353,9 +356,9 @@ export function TopSQLTable({ rows, instance, range, state }: {
                         </Link>
                       </>
                     )
-                    : <span style={{ color: 'var(--text3)' }}>(unknown)</span>}
+                    : <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.unknown2')}</span>}
                 </td>
-                <DataTableCell dt={dt} col="elapsed" row={r} value={`${r.elapsedSec.toFixed(1)}s`} />
+                <DataTableCell dt={dt} col="elapsed" row={r} value={fmtMs(r.elapsedSec * 1000)} />
                 <DataTableCell dt={dt} col="execs" row={r} value={fmtNum(r.executions)} />
                 <DataTableCell dt={dt} col="avg" row={r} value={fmtMs(r.avgElapsedMs)} />
               </tr>
@@ -393,26 +396,14 @@ export function TopSQLSection({ rows, instance, hint, range }: {
 }
 
 export function fmtBytes(v: number): string {
-  if (!isFinite(v) || v <= 0) return '0 B';
-  if (v >= 1e12) return (v / 1e12).toFixed(2) + ' TB';
-  if (v >= 1e9)  return (v / 1e9).toFixed(2)  + ' GB';
-  if (v >= 1e6)  return (v / 1e6).toFixed(1)  + ' MB';
-  if (v >= 1e3)  return (v / 1e3).toFixed(1)  + ' kB';
-  return v.toFixed(0) + ' B';
+  return bytes(!isFinite(v) || v <= 0 ? 0 : v, activeLang());
 }
 
 // fmtDuration — compact seconds → "Nd Nh" / "Nh Nm" / "Nm" /
 // "Ns" for the Redis uptime tile. Sub-day TTLs and uptimes read
 // better than a raw second count.
 export function fmtDuration(sec: number): string {
-  if (!isFinite(sec) || sec <= 0) return '0s';
-  const d = Math.floor(sec / 86400);
-  const h = Math.floor((sec % 86400) / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m`;
-  return `${Math.floor(sec)}s`;
+  return durationSec(!isFinite(sec) || sec <= 0 ? 0 : sec, activeLang());
 }
 
 // PanelHeader is the engine-tile chrome shared by Postgres /
@@ -437,8 +428,8 @@ export function PanelHeader({ engineLabel, instance, status, color, extraBadge, 
       {engineLabel}
       {status && (
         <span title={status === 'up'
-          ? 'receiver metric_points present in window'
-          : 'No receiver metric_points seen — receiver may be down or not yet wired'}
+          ? uiT('ui.m.receiverMetricPointsPresentInWindow')
+          : uiT('ui.m.noReceiverMetricPointsSeenReceiver')}
           style={{
             fontSize: 9, padding: '1px 6px', borderRadius: 3,
             // v0.10.929 (K5) — UP sağlıklı durum: nötr hap; DOWN kırmızı kalır.
@@ -462,7 +453,7 @@ export function PanelHeader({ engineLabel, instance, status, color, extraBadge, 
         marginLeft: 'auto', fontSize: 10, color: 'var(--text3)',
         fontWeight: 400, fontFamily: 'var(--font-mono)',
       }}>
-        instance: {instance || '(unknown)'}
+        instance: {instance || uiT('ui.m.unknown2')}
       </span>
       {instance && <HostLink instance={instance} range={range} />}
     </div>
@@ -480,7 +471,7 @@ export function HostLink({ instance, range }: { instance: string; range?: TimeRa
     // shows a different machine-hour than the gauges beside it.
     <EntityLink to={{ kind: 'service', name: instance, opts: { range } }}
       onClick={e => e.stopPropagation()}
-      title="Open this host / service in the infra view"
+      title={uiT('ui.m.openThisHostServiceInThe')}
       style={{
         fontSize: 10, fontWeight: 500, color: 'var(--accent2)',
         fontFamily: 'var(--font-mono)',
@@ -499,7 +490,7 @@ export function rangeSig(r: TimeRange): string {
 
 export function PanelErr() {
   return (
-    <div style={{ fontSize: 12, color: 'var(--err)' }}>Receiver metrics query failed.</div>
+    <div style={{ fontSize: 12, color: 'var(--err)' }}>{uiT('ui.m.receiverMetricsQueryFailed')}</div>
   );
 }
 
@@ -551,13 +542,13 @@ export function WaitClassesBar({ waits, onClickClass }: {
         fontSize: 11, fontWeight: 700, marginBottom: 6, color: 'var(--text2)',
         textTransform: 'uppercase', letterSpacing: 0.4,
       }}>
-        System wait classes
+        {uiT('ui.m.systemWaitClasses')}
         <span style={{
           fontWeight: 400, color: 'var(--text3)',
           fontFamily: 'var(--font-mono)',
           textTransform: 'none', letterSpacing: 0,
         }}>
-          total {total.toFixed(2)} s/s
+          {uiT('ui.m.total')} {fmtFixed(total, 2)} s/s
         </span>
       </div>
       <div style={{
@@ -571,7 +562,7 @@ export function WaitClassesBar({ waits, onClickClass }: {
           return (
             <div key={w.name}
               onClick={handleClick}
-              title={`${w.name}: ${w.perSec.toFixed(3)} s/s (${fmtPct(pct, 1)})${handleClick ? ' · click to chart' : ''}`}
+              title={`${w.name}: ${fmtFixed(w.perSec, 3)} s/s (${fmtPct(pct, 1)})${handleClick ? ' ' + uiT('ui.m.clickToChart') : ''}`}
               style={{
                 width: `${pct}%`, background: colorOf(w.name),
                 cursor: handleClick ? 'pointer' : 'help',
@@ -597,7 +588,7 @@ export function WaitClassesBar({ waits, onClickClass }: {
                   {w.name}
                 </span>
                 <span style={{ color: 'var(--text3)' }}>
-                  {w.perSec.toFixed(2)}
+                  {fmtFixed(w.perSec, 2)}
                 </span>
               </>
             );
@@ -606,7 +597,7 @@ export function WaitClassesBar({ waits, onClickClass }: {
               // LinkButton muted/none (inline-flex · gap 4 · text2 atomdan).
               return (
                 <LinkButton key={w.name} tone="muted" underline="none" onClick={handleClick}
-                  title={`Chart wait time · ${w.name}`}>
+                  title={uiT('ui.m.chartWaitTime', { a: w.name })}>
                   {labelInner}
                 </LinkButton>
               );

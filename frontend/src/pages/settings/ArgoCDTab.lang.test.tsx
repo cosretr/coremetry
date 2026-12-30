@@ -17,7 +17,7 @@ import { EN } from '@/lib/i18n.en';
 const H1 = 'c-4f7a21d9';
 const H2 = 'c-9b03e6c2';
 const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr', settings: null as unknown, thanos: null as unknown }));
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).langMock(await orig(), () => m.lang));
 vi.mock('@/lib/api', () => ({
   api: {
     getArgoCDSettings: async () => m.settings,

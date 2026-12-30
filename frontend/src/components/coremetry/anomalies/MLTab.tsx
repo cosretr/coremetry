@@ -20,7 +20,7 @@ import { SIGNAL_KINDS } from '@/lib/signalKind';
 import { SignalKindBadge } from '@/components/coremetry/SignalKindBadge';
 import { ML_DETECTOR_TR, mlDetectorLabel } from '@/lib/mlDetectorLabels';
 import { t as tr, tf, useLang, fmtPctLang, type Lang } from '@/lib/i18n';
-import { fmtDurShort } from '@/lib/utils';
+import { fmtDurShort, fmtFixed } from '@/lib/utils';
 import { count as fmtCount } from '@/lib/format/number';
 
 // v0.10.2392 — etki kuralı geri oynatma: yalnız admin, tembel parça (bundle bütçesi).
@@ -70,7 +70,7 @@ export function backfillLabel(b: MLBackfillProgress): string {
 
 /** SAF (test): v0.10.2019 — tikin Thanos ölçümü (VM sayacından ayrı). */
 export function thanosTickText(t: MLThanosTick, lang: Lang = 'tr'): string {
-  const bits = [M('thanos', lang, { q: t.queries, s: (t.ms / 1000).toFixed(1), m: (t.maxMs / 1000).toFixed(1) })];
+  const bits = [M('thanos', lang, { q: t.queries, s: fmtFixed(t.ms / 1000, 1), m: fmtFixed(t.maxMs / 1000, 1) })];
   if (t.errors) bits.push(M('thanos.errors', lang, { c: t.errors }));
   if (t.budgetCut) bits.push(M('thanos.budget', lang, { c: t.budgetCut }));
   if (t.unmatched) bits.push(M('thanos.unmatched', lang, { c: t.unmatched }));
@@ -114,7 +114,7 @@ export function tickLabel(t: MLTickStatus | undefined, nowSec: number): string {
 /** Dedektör başına son tik satırı — SAF (test): "0 olay" ile "çalışmadı" ayrımı. */
 export function signalTickLabel(name: string, s: MLSignalTick): string {
   if (!s.ran) return `${name}: çalışmadı`;
-  const bits = [`${s.services} servis`, `${s.candidates} aday`, `${s.written} yazıldı`, `${(s.sourceMs / 1000).toFixed(1)} sn`];
+  const bits = [`${s.services} servis`, `${s.candidates} aday`, `${s.written} yazıldı`, `${fmtFixed(s.sourceMs / 1000, 1)} sn`];
   if (s.batchCut) bits.push(`${s.batchCut} batch kesildi`);
   if (s.partial) bits.push('kısmi ES');
   if (s.error) bits.push(`hata: ${s.error}`);
@@ -201,7 +201,7 @@ export function kindTickLines(t: MLTickStatus | undefined, signal: MLSignal, lan
     .map(kind => {
       const k: MLKindTick = kinds[kind];
       const n = (v: number) => v.toLocaleString(loc(lang));
-      const bits = [M('kind.services', lang, { c: n(k.services) }), M('kind.series', lang, { c: n(k.series), r: n(k.seriesRows) }), M('kind.queries', lang, { es: k.es, vm: k.vm, ch: k.ch }), M('sec', lang, { s: (k.durationMs / 1000).toFixed(1) })];
+      const bits = [M('kind.services', lang, { c: n(k.services) }), M('kind.series', lang, { c: n(k.series), r: n(k.seriesRows) }), M('kind.queries', lang, { es: k.es, vm: k.vm, ch: k.ch }), M('sec', lang, { s: fmtFixed(k.durationMs / 1000, 1) })];
       if (k.dropped) bits.push(M('kind.dropped', lang, { sig: signalName(kind, lang)?.toLowerCase() ?? kind, c: n(k.dropped) }));
       return { kind, text: `${signalName(kind, lang) ?? kind} · ${bits.join(' · ')}`, warn: k.dropped > 0 };
     });
@@ -214,7 +214,7 @@ export function baselineStatusLine(st: MLBaselineStatus | undefined, lang: Lang 
   const run = st.last;
   const bits: string[] = [];
   if (st.lastDay) bits.push(M('base.lastDay', lang, { d: st.lastDay }));
-  if (run) bits.push(M('base.rows', lang, { c: n(run.rows) }), M('sec', lang, { s: (run.durationMs / 1000).toFixed(1) }));
+  if (run) bits.push(M('base.rows', lang, { c: n(run.rows) }), M('sec', lang, { s: fmtFixed(run.durationMs / 1000, 1) }));
   if (st.running) bits.push(M('base.processing', lang, { x: st.running }));
   if (run?.error) bits.push(M('base.failed', lang, { d: run.day, err: run.error }));
   if (st.manual) bits.push(M('base.manual', lang, { d: st.manual.day, x: st.manual.error ? M('base.error', lang, { err: st.manual.error }) : M('base.rows', lang, { c: n(st.manual.rows) }) }));
@@ -458,7 +458,7 @@ export function MLTab({ signal = '', onSignal }: { signal?: MLSignal; onSignal?:
                 renderCell={(r, c) => {
                   switch (c.id) {
                     case 'detector': return mlDetectorLabel(r.detector, lang);
-                    case 'tick': return r.tick ? M('sec', lang, { s: (r.tick.sourceMs / 1000).toFixed(1) }) : '—';
+                    case 'tick': return r.tick ? M('sec', lang, { s: fmtFixed(r.tick.sourceMs / 1000, 1) }) : '—';
                     case 'services': return r.tick ? r.tick.services : '—';
                     case 'candidates': return r.tick ? r.tick.candidates : '—';
                     case 'written': return r.tick ? r.tick.written : '—';

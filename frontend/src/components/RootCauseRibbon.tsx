@@ -14,7 +14,8 @@ import { fmtDurShort, fmtDateTime, fmtMs, fmtPct } from '@/lib/utils';
 import { ribbonCandidates, ribbonNoCandidateNote } from '@/lib/rootCauseCandidates';
 import { traceHref } from '@/lib/traceHref';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, useLang, tf } from '@/lib/i18n';
+import { t, useLang, tf, uiT } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
 
 // RootCauseRibbon (rc #3) — the in-page "Root cause: <suspect> (NN%) ▸" chip on
 // each /anomalies + /problems row. The COLLAPSED chip renders straight from the
@@ -96,14 +97,14 @@ export function RootCauseRibbon({
         onClick={(e) => { e.stopPropagation(); onToggle(); }}
         aria-expanded={showBody}
         title={hasCause
-          ? `Likely cause: ${summary!.topSuspect} · confidence ${pct(conf)} — click to expand the ranked candidates`
-          : 'No clear cause synthesized yet — click for the full root-cause analysis'}
+          ? uiT('ui.m.likelyCauseConfidenceClickToExpand', { a: summary!.topSuspect, b: pct(conf) })
+          : uiT('ui.m.noClearCauseSynthesizedYetClick')}
         style={{ gap: 6 }}>
         <span style={{
           fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em',
           fontSize: 9.5, color: hasCause ? 'var(--accent)' : 'var(--text3)',
         }}>
-          Root cause
+          {uiT('ui.m.rootCause')}
         </span>
         {hasCause ? (
           <>
@@ -118,7 +119,7 @@ export function RootCauseRibbon({
           </>
         ) : (
           <span style={{ color: 'var(--text3)' }}>
-            no clear cause yet
+            {uiT('ui.m.noClearCauseYet')}
           </span>
         )}
         <span style={{ color: 'var(--text3)', transition: 'transform .12s', transform: showBody ? 'rotate(90deg)' : 'none' }}>▸</span>
@@ -135,7 +136,7 @@ export function RootCauseRibbon({
             border: '1px solid var(--border)', borderRadius: 6,
             background: 'var(--bg1)',
           }}>
-          {rc === undefined && <Spinner label="Assembling root-cause evidence…" />}
+          {rc === undefined && <Spinner label={uiT('ui.m.assemblingRootCauseEvidence')} />}
           {rc === null && (
             <div style={{ fontSize: 12, color: 'var(--err)' }}>
               Root-cause analysis failed to load. Check the server log.
@@ -192,9 +193,8 @@ function ExpandedBody({ rc, window: win }: {
 
   if (nothing) {
     return (
-      <Empty icon={<IconFlame size={24} />} title="No correlating signals">
-        No recent deploy, ranked downstream suspect, or exemplar trace in the
-        analysis window — the signal looks localized to <b>{rc.service}</b>.
+      <Empty icon={<IconFlame size={24} />} title={uiT('ui.m.noCorrelatingSignals')}>
+        {uiT('ui.m.noRecentDeployRankedDownstreamSuspect')} <b>{rc.service}</b>.
       </Empty>
     );
   }
@@ -204,14 +204,16 @@ function ExpandedBody({ rc, window: win }: {
       {/* Recent deploy — the strongest "what changed" signal when present. */}
       {rc.recentDeploy && (
         <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-          <Label>Recent deploy</Label>
+          <Label>{uiT('ui.m.recentDeploy')}</Label>
           <div>
             {/* v0.10.2564 — sürüm = imaj tag'i; tag yoksa sürüm yazılmaz. */}
-            {rc.recentDeploy.version ? <code>{rc.recentDeploy.version}</code> : null} first seen{' '}
-            <b>{fmtDurShort(rc.recentDeploy.ageSeconds)}</b> before onset on{' '}
-            <EntityLink to={{ kind: 'service', name: rc.service, opts: { range: win, hash: 'deploys' } }} style={{ fontWeight: 600 }}>
-              {rc.service}
-            </EntityLink>.
+            {uiRich('ui.m.deployBeforeOnset', {
+              a: rc.recentDeploy.version ? <code>{rc.recentDeploy.version}</code> : 'deploy',
+              b: <b>{fmtDurShort(rc.recentDeploy.ageSeconds)}</b>,
+              c: <EntityLink to={{ kind: 'service', name: rc.service, opts: { range: win, hash: 'deploys' } }} style={{ fontWeight: 600 }}>
+                {rc.service}
+              </EntityLink>,
+            })}
           </div>
         </div>
       )}
@@ -219,7 +221,7 @@ function ExpandedBody({ rc, window: win }: {
       {/* Ranked candidate causes. */}
       {candidates.length > 0 && (
         <div>
-          <Label>Ranked candidates</Label>
+          <Label>{uiT('ui.m.rankedCandidates')}</Label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {candidates.slice(0, 5).map((c, i) => (
               <div key={c.service} style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 12 }}>
@@ -230,7 +232,7 @@ function ExpandedBody({ rc, window: win }: {
                 <span className="badge b-info" style={{ fontSize: 10 }}>{c.scoreLabel}</span>
                 {c.hops > 0 && (
                   <span className="badge b-gray" style={{ fontSize: 10 }}>
-                    {c.hops} hop{c.hops === 1 ? '' : 's'}
+                    {uiT('ui.m.hopsN', { n: c.hops })}
                   </span>
                 )}
                 {c.kind && <span className="badge b-gray" style={{ fontSize: 10 }}>{c.kind}</span>}
@@ -255,7 +257,7 @@ function ExpandedBody({ rc, window: win }: {
       )}
       {noCandNote && (
         <div>
-          <Label>Ranked candidates</Label>
+          <Label>{uiT('ui.m.rankedCandidates')}</Label>
           <div data-testid="ribbon-no-candidate" style={{ fontSize: 12, color: 'var(--text3)' }}>
             {noCandNote}
           </div>
@@ -357,10 +359,10 @@ function ExplainBlock({ anchor, id }: { anchor: 'problem' | 'anomaly'; id: strin
     <div style={{ marginTop: 4, paddingTop: 10, borderTop: '1px solid var(--divider)' }}>
       {prose === undefined && !loading && (
         <Button variant="secondary" size="sm" onClick={onExplain}>
-          ✨ Explain
+          {uiT('ui.m.explain2')}
         </Button>
       )}
-      {loading && <Spinner label="Narrating the ranked evidence…" />}
+      {loading && <Spinner label={uiT('ui.m.narratingTheRankedEvidence')} />}
       {/* Dürüst-boş dalı KORUNDU ama daraltıldı: yalnız NE prose NE de
           verdict geldiğinde basılır. Verdict varken bu mesajı basmak,
           asıl kararı gizlerdi — verdict'in kendi kalkan şeridi zaten
@@ -371,8 +373,7 @@ function ExplainBlock({ anchor, id }: { anchor: 'problem' | 'anomaly'; id: strin
           söylemek elindeki kanıtı gizlemek olur. */}
       {prose === null && verdict === null && !showPersisted && (
         <div style={{ fontSize: 12, color: 'var(--text3)', fontStyle: 'italic' }}>
-          No narration available — the hypothesis isn't synthesized yet, or the
-          AI copilot isn't configured.
+          {uiT('ui.m.noNarrationAvailableTheHypothesisIsnt')}
         </div>
       )}
       {prose && (

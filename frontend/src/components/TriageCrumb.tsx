@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router';
 import { navHref } from '@/lib/navHref';
+import { uiT } from '@/lib/i18n';
 
 // TriageCrumb (v0.8.293, Option B slice 4) — a small breadcrumb on the
 // per-source triage workspaces (/problems, /anomalies) showing they are a
@@ -19,7 +20,7 @@ export function TriageCrumb({ label }: { label: string }) {
   return (
     <div style={{ fontSize: 12, color: 'var(--text3)', margin: '2px 0 10px' }}>
       <Link to={navHref('/inbox', search)} style={{ color: 'var(--accent2)', textDecoration: 'none' }}>
-        Triage inbox
+        {uiT('ui.m.triageInbox')}
       </Link>
       <span style={{ margin: '0 6px' }}>›</span>
       <span style={{ color: 'var(--text2)' }}>{label}</span>

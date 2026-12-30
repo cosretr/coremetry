@@ -18,7 +18,7 @@ import { keys, useCustomRoles, useUserAudit, useUserDetail, useUserDirectory, us
 import { api, type UserRow } from '@/lib/api';
 import type { AuditEntry, UserDetail as UserDetailT, UserDetailUser, UserDirectory, UserDirectoryCheck, UserLdapGroup, UserOrgPerson } from '@/lib/types';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
 import { tsLong, tsRel } from '@/lib/utils';
 import { CustomRoleEditor, RoleEditor, TeamEditor } from '../Users';
 import { directoryAttributeRows, managerLabel, orgRows, userSourceLabel, userStatus, userDetailTabFromParam, withDirectoryCheck, type UserDetailTab } from './userDetailModel';
@@ -76,20 +76,20 @@ function errText(e: unknown): string {
 // sekmede bağlar) servis hesabıyla okunan ham öznitelikler.
 function DirectoryTab({ id }: { id: string }) {
   const q = useUserDirectory(id, true);
-  if (q.isPending) return <Spinner label="Dizin okunuyor" />;
+  if (q.isPending) return <Spinner label={uiT('ui.m.readingDirectory')} />;
   if (q.isError) {
     return (
-      <Empty icon="⚠" title="Dizin okunamadı"
-        action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>Yeniden dene</Button>}>
+      <Empty icon="⚠" title={uiT('ui.m.couldNotReadDirectory')}
+        action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
         {errText(q.error)}
       </Empty>
     );
   }
   const rows = directoryAttributeRows(q.data.attributes ?? {});
   return (
-    <Card title="Dizin öznitelikleri" count={rows.length}>
+    <Card title={uiT('ui.m.directoryAttributes')} count={rows.length}>
       <p className="mt-0 mb-2 text-xs text-(--text3)">
-        Servis hesabıyla okunan ham değerler (ikili değerler boyut özeti). DN: <span className="font-mono">{q.data.dn}</span>
+        {uiT('ui.m.rawValuesReadWithTheService')} <span className="font-mono">{q.data.dn}</span>
       </p>
       <KeyValue labelWidth="wide" items={rows.map(r => ({ id: r.k, k: r.k, v: r.v, mono: true }))} />
     </Card>
@@ -97,8 +97,8 @@ function DirectoryTab({ id }: { id: string }) {
 }
 
 const SCOPE_TEXT: Record<'all' | 'viewer', string> = {
-  all: 'Tüm izinler — rol kısıtı yok (admin: ayarlar ve yıkıcı işlemler dahil; editor: kural, preset ve durum düzenleme).',
-  viewer: 'Tüm sayfalar, salt-okunur — özel rol atanmamış.',
+  get all() { return uiT('ui.m.udScopeAll'); },
+  get viewer() { return uiT('ui.m.udScopeViewer'); },
 };
 
 // v0.10.1734 — Yetkiler sekmesi: rolün çözülmüş hâli. Özel rollü viewer'da
@@ -108,11 +108,11 @@ function PermissionsTab({ id }: { id: string }) {
   const perms = q.data?.permissions;
   const pagesQ = useAvailablePages(perms?.scope === 'pages');
   const t = useT();
-  if (q.isPending) return <Spinner label="Yetkiler okunuyor" />;
+  if (q.isPending) return <Spinner label={uiT('ui.m.readingPermissions')} />;
   if (q.isError) {
     return (
-      <Empty icon="⚠" title="Yetkiler okunamadı"
-        action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>Yeniden dene</Button>}>
+      <Empty icon="⚠" title={uiT('ui.m.couldNotReadPermissions')}
+        action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
         {errText(q.error)}
       </Empty>
     );
@@ -120,7 +120,7 @@ function PermissionsTab({ id }: { id: string }) {
   const p = q.data.permissions;
   const labelOf = new Map((pagesQ.data ?? []).map(x => [x.id, t(x.label)]));
   return (
-    <Card title="Yetkiler" count={p.scope === 'pages' ? p.pages.length : undefined}>
+    <Card title={uiT('ui.m.permissions')} count={p.scope === 'pages' ? p.pages.length : undefined}>
       <div className="flex flex-col gap-2 py-1.5 text-[13px]">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary" className="font-mono">{p.role}</Badge>
@@ -129,14 +129,14 @@ function PermissionsTab({ id }: { id: string }) {
         {(p.scope === 'all' || p.scope === 'viewer') && <p className="m-0 text-(--text2)">{SCOPE_TEXT[p.scope]}</p>}
         {p.scope === 'missing' && (
           <p className="m-0 text-(--warn)">
-            Özel rol <b>{p.customRole}</b> katalogda yok (silinmiş olabilir) — kullanıcı kısıtsız viewer gibi davranır.
+            {uiT('ui.m.customRole')} <b>{p.customRole}</b> {uiT('ui.m.isNotInTheCatalogIt')}
           </p>
         )}
         {p.scope === 'pages' && (p.pages.length === 0
-          ? <p className="m-0 text-(--text2)">Bu özel rol hiçbir sayfaya izin vermiyor.</p>
+          ? <p className="m-0 text-(--text2)">{uiT('ui.m.thisCustomRoleAllowsNoPages')}</p>
           : (
             <>
-              <p className="m-0 text-(--text2)">Yalnız bu sayfalar, salt-okunur:</p>
+              <p className="m-0 text-(--text2)">{uiT('ui.m.onlyThesePagesReadOnly')}</p>
               <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                 {p.pages.map(pg => (
                   <li key={pg}><Badge variant="outline" title={pg}>{labelOf.get(pg) ?? pg}</Badge></li>
@@ -153,11 +153,11 @@ function PermissionsTab({ id }: { id: string }) {
 // ulaşan e-posta kanalları + ekip yönlendirme yolları gösterilir.
 function NotificationsTab({ id }: { id: string }) {
   const q = useUserAccess(id, true);
-  if (q.isPending) return <Spinner label="Bildirim yolları okunuyor" />;
+  if (q.isPending) return <Spinner label={uiT('ui.m.readingNotificationRoutes')} />;
   if (q.isError) {
     return (
-      <Empty icon="⚠" title="Bildirim yolları okunamadı"
-        action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>Yeniden dene</Button>}>
+      <Empty icon="⚠" title={uiT('ui.m.couldNotReadNotificationRoutes')}
+        action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
         {errText(q.error)}
       </Empty>
     );
@@ -166,26 +166,25 @@ function NotificationsTab({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-3.5">
       <p className="m-0 text-[13px] text-(--text2)">
-        Coremetry'de kişi başına bildirim aboneliği yok. Bu kullanıcıya ulaşan yollar: alıcı listesinde
-        e-postası olan kanallar ve ekip yönlendirmesi (Settings › Team routing).
+        {uiT('ui.m.coremetryHasNoPerPersonNotification')}
       </p>
-      <Card title="E-posta kanalları" count={n.channels.length}>
+      <Card title={uiT('ui.m.eMailChannels')} count={n.channels.length}>
         {n.channels.length === 0
-          ? <p className="my-1.5 text-[13px] text-(--text2)">Hiçbir e-posta kanalının alıcı listesinde değil.</p>
+          ? <p className="my-1.5 text-[13px] text-(--text2)">{uiT('ui.m.notInTheRecipientListOf')}</p>
           : <KeyValue items={n.channels.map(c => ({
             id: c.id, k: c.name,
             v: `${c.enabled ? 'etkin' : 'kapalı'}${c.minSeverity ? ` · en az ${c.minSeverity}` : ''}`,
           }))} />}
       </Card>
-      <Card title="Ekip yönlendirme" count={n.teamRoutes.length}>
+      <Card title={uiT('ui.m.teamRouting')} count={n.teamRoutes.length}>
         {!n.teamRoutingEnabled && (
-          <p className="mt-1.5 mb-1 text-[13px] text-(--warn)">Ekip yönlendirme maili kapalı — aşağıdaki yollar şu an mail göndermez.</p>
+          <p className="mt-1.5 mb-1 text-[13px] text-(--warn)">{uiT('ui.m.teamRoutingMailIsOffThe')}</p>
         )}
         {n.teamRoutes.length === 0
-          ? <p className="my-1.5 text-[13px] text-(--text2)">Birincil takımın ekip adresi yok ve hiçbir ekip adresinde bu e-posta geçmiyor.</p>
+          ? <p className="my-1.5 text-[13px] text-(--text2)">{uiT('ui.m.thePrimaryTeamHasNoAddress')}</p>
           : <KeyValue items={n.teamRoutes.map(r => ({
             id: r.team, k: r.team,
-            v: <>{r.addresses.join(', ') || '—'} <Badge variant="outline">{r.direct ? 'adres listesinde' : 'birincil takım'}</Badge></>,
+            v: <>{r.addresses.join(', ') || '—'} <Badge variant="outline">{r.direct ? uiT('ui.m.inTheAddressList') : uiT('ui.m.primaryTeam')}</Badge></>,
           }))} />}
       </Card>
     </div>
@@ -196,7 +195,7 @@ const ORG_INDENT = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20'];
 
 function OrgName({ p }: { p: UserOrgPerson }) {
   return p.accountId
-    ? <Link to={`/users/${encodeURIComponent(p.accountId)}`} title="Coremetry hesabını aç">{p.name}</Link>
+    ? <Link to={`/users/${encodeURIComponent(p.accountId)}`} title={uiT('ui.m.openCoremetryAccount')}>{p.name}</Link>
     : <span>{p.name}</span>;
 }
 
@@ -210,16 +209,16 @@ function OrgCard({ id }: { id: string }) {
   if (!open) {
     body = (
       <div className="flex flex-wrap items-center gap-2 py-1.5 text-[13px] text-(--text2)">
-        Yönetici zinciri ve doğrudan bağlılar dizinden okunur.
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Organizasyonu göster</Button>
+        {uiT('ui.m.theManagerChainAndDirectReports')}
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>{uiT('ui.m.showOrganization')}</Button>
       </div>
     );
   } else if (q.isPending) {
-    body = <Spinner label="Organizasyon okunuyor" />;
+    body = <Spinner label={uiT('ui.m.readingOrganization')} />;
   } else if (q.isError) {
     body = (
-      <Empty compact icon="⚠" title="Organizasyon okunamadı"
-        action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>Yeniden dene</Button>}>
+      <Empty compact icon="⚠" title={uiT('ui.m.couldNotReadOrganization')}
+        action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
         {errText(q.error)}
       </Empty>
     );
@@ -239,34 +238,33 @@ function OrgCard({ id }: { id: string }) {
             </li>
           ))}
         </ol>
-        {q.data.reports.length === 0 && <p className="m-0 pb-1 text-xs text-(--text3)">Doğrudan bağlı yok.</p>}
-        {q.data.reportsTruncated && <p className="m-0 pb-1 text-xs text-(--text3)">İlk 50 doğrudan bağlı gösteriliyor.</p>}
-        {q.data.chainError && <p className="m-0 pb-1 text-xs text-(--warn)">Zincir kesildi: {q.data.chainError}</p>}
+        {q.data.reports.length === 0 && <p className="m-0 pb-1 text-xs text-(--text3)">{uiT('ui.m.noDirectReports')}</p>}
+        {q.data.reportsTruncated && <p className="m-0 pb-1 text-xs text-(--text3)">{uiT('ui.m.showingTheFirst50DirectReports')}</p>}
+        {q.data.chainError && <p className="m-0 pb-1 text-xs text-(--warn)">{uiT('ui.m.chainStopped')} {q.data.chainError}</p>}
       </>
     );
   }
-  return <Card title="Organizasyon" wide>{body}</Card>;
+  return <Card title={uiT('ui.m.organization')} wide>{body}</Card>;
 }
 
 // v0.10.1733 — "AD ile denetle" sonucu: alan alan önce → sonra.
 function CheckResult({ r, onClose }: { r: UserDirectoryCheck; onClose: () => void }) {
   return (
-    <Card title="AD ile denetim sonucu" count={r.diff.length}>
+    <Card title={uiT('ui.m.adCheckResult')} count={r.diff.length}>
       {r.diff.length === 0 ? (
-        <p className="my-1.5 text-[13px] text-(--text2)">Fark yok — kayıt dizinle aynı.</p>
+        <p className="my-1.5 text-[13px] text-(--text2)">{uiT('ui.m.noDifferenceTheRecordMatchesThe')}</p>
       ) : (
         <>
-          <p className="mt-1 mb-2 text-xs text-(--text3)">Kayıt dizinden yenilendi (rol değişmez). Önce → sonra:</p>
+          <p className="mt-1 mb-2 text-xs text-(--text3)">{uiT('ui.m.recordRefreshedFromTheDirectoryRole')}</p>
           <KeyValue items={r.diff.map(d => ({ id: d.field, k: d.label, v: `${d.before || '—'} → ${d.after || '—'}` }))} />
         </>
       )}
       {!r.directoryStored && (
         <p role="alert" className="my-1.5 text-[13px] text-(--warn)">
-          Dizin öznitelikleri okundu ama bu sunucuda saklanamadı (users.directory kolonu henüz görünmüyor); birkaç dakika
-          sonra yeniden dene.
+          {uiT('ui.m.directoryAttributesWereReadButCould')}
         </p>
       )}
-      <div className="py-1.5"><Button variant="ghost" size="sm" onClick={onClose}>Kapat</Button></div>
+      <div className="py-1.5"><Button variant="ghost" size="sm" onClick={onClose}>{uiT('ui.m.close')}</Button></div>
     </Card>
   );
 }
@@ -311,9 +309,9 @@ export default function UserDetailPage() {
   if (me && me.role !== 'admin') {
     return (
       <>
-        <Topbar title="Kullanıcı detayı" />
+        <Topbar title={uiT('ui.m.userDetail')} />
         <PageShell>
-          <Empty icon="🔒" title="Admin erişimi gerekir">Kullanıcı kayıtları yalnız yöneticilere açıktır.</Empty>
+          <Empty icon="🔒" title={uiT('ui.m.adminAccessRequired2')}>{uiT('ui.m.userRecordsAreVisibleToAdmins')}</Empty>
         </PageShell>
       </>
     );
@@ -321,18 +319,18 @@ export default function UserDetailPage() {
 
   const back = <Link to={navHref('/users', location.search)} className="text-xs text-(--text3) hover:underline">← Users</Link>;
   if (q.isPending) {
-    return <><Topbar title="Kullanıcı detayı" /><PageShell>{back}<Spinner label="Kullanıcı yükleniyor" /></PageShell></>;
+    return <><Topbar title={uiT('ui.m.userDetail')} /><PageShell>{back}<Spinner label={uiT('ui.m.loadingUser')} /></PageShell></>;
   }
   if (q.isError || !q.data) {
     const notFound = q.error instanceof Error && /\b404\b/.test(q.error.message);
     return (
       <>
-        <Topbar title="Kullanıcı detayı" />
+        <Topbar title={uiT('ui.m.userDetail')} />
         <PageShell>
           {back}
-          <Empty icon={notFound ? '∅' : '⚠'} title={notFound ? 'Kullanıcı bulunamadı' : 'Kullanıcı okunamadı'}
-            action={notFound ? undefined : <Button variant="outline" size="sm" onClick={() => void q.refetch()}>Yeniden dene</Button>}>
-            {notFound ? 'Hesap silinmiş ya da kimlik yanlış.' : 'Bu bir okuma hatası; hesap etkilenmedi.'}
+          <Empty icon={notFound ? '∅' : '⚠'} title={notFound ? uiT('ui.m.userNotFound') : uiT('ui.m.couldNotReadUser')}
+            action={notFound ? undefined : <Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
+            {notFound ? uiT('ui.m.theAccountWasDeletedOrThe') : uiT('ui.m.thisIsAReadErrorThe')}
           </Empty>
         </PageShell>
       </>
@@ -352,10 +350,9 @@ export default function UserDetailPage() {
   const unlock = async () => {
     setLockErr(null);
     if (!await confirm({
-      title: 'Rol AD\'ye geri verilsin mi?',
-      body: <>Kilit kalkar; <b>{u.email}</b> bir sonraki LDAP girişinde rolünü AD grup eşlemesinden alır
-        (eşleşme yoksa mevcut <code>{u.role}</code> rolü kalır).</>,
-      confirmLabel: 'Kilidi kaldır',
+      title: uiT('ui.m.returnTheRoleToAd'),
+      body: <>{uiT('ui.m.theLockIsRemoved')} <b>{u.email}</b> {uiT('ui.m.getsTheRoleFromTheAd')} <code>{u.role}</code> {uiT('ui.m.stays')}</>,
+      confirmLabel: uiT('ui.m.removeLock'),
     })) return;
     setLockBusy(true);
     try {
@@ -385,15 +382,15 @@ export default function UserDetailPage() {
   };
 
   const groupsState: DataTableStateInput<UserLdapGroup> = groupSyncEnabled
-    ? { kind: 'empty', message: 'Bu kullanıcı eşitlenen hiçbir LDAP grubunda üye değil.' }
-    : { kind: 'empty', message: 'LDAP grup eşitlemesi kapalı (Settings › LDAP) — grup üyelikleri bilinmiyor.' };
+    ? { kind: 'empty', message: uiT('ui.m.thisUserIsNotAMember') }
+    : { kind: 'empty', message: uiT('ui.m.ldapGroupSyncIsOffSettings') };
   const auditState: DataTableStateInput<AuditEntry> = audit.isPending ? { kind: 'loading' }
-    : audit.isError ? { kind: 'error', message: 'Değişiklik kaydı okunamadı.', onRetry: () => void audit.refetch() }
-    : { kind: 'empty', message: 'Son 1 yılda bu kullanıcıyı hedef alan değişiklik yok.' };
+    : audit.isError ? { kind: 'error', message: uiT('ui.m.couldNotReadTheChangeLog'), onRetry: () => void audit.refetch() }
+    : { kind: 'empty', message: uiT('ui.m.noChangesToThisUserIn') };
 
   return (
     <>
-      <Topbar title="Kullanıcı detayı" />
+      <Topbar title={uiT('ui.m.userDetail')} />
       <PageShell>
         <div className="flex flex-col gap-3.5">
           {back}
@@ -405,116 +402,114 @@ export default function UserDetailPage() {
               </h1>
               <div className="flex flex-wrap items-center gap-2 text-[13px] text-(--text2)">
                 {u.directory?.employeeId && <>
-                  <span className="font-mono font-medium text-(--text)" title="Sicil no">{u.directory.employeeId}</span>
-                  <CopyButton value={u.directory.employeeId} title="Sicil no kopyala" copiedTitle="Kopyalandı" />·
+                  <span className="font-mono font-medium text-(--text)" title={uiT('ui.m.employeeNo')}>{u.directory.employeeId}</span>
+                  <CopyButton value={u.directory.employeeId} title={uiT('ui.m.copyEmployeeNo')} copiedTitle={uiT('ui.m.udCopied')} />·
                 </>}
-                <span>{u.email}</span><CopyButton value={u.email} title="E-postayı kopyala" copiedTitle="Kopyalandı" />
-                {u.ldapUsername && <span className="font-mono text-(--text)" title="Dizin kullanıcı adı">{u.ldapUsername}</span>}
+                <span>{u.email}</span><CopyButton value={u.email} title={uiT('ui.m.copyEMail')} copiedTitle={uiT('ui.m.udCopied')} />
+                {u.ldapUsername && <span className="font-mono text-(--text)" title={uiT('ui.m.directoryUsername')}>{u.ldapUsername}</span>}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Badge variant="secondary" className="font-mono">{u.role}</Badge>
-                {u.customRole && <Badge variant="outline" title="Özel rol">{u.customRole}</Badge>}
-                {u.directory?.title && <Badge variant="outline" title="Ünvan (dizin)">{u.directory.title}</Badge>}
+                {u.customRole && <Badge variant="outline" title={uiT('ui.m.customRole')}>{u.customRole}</Badge>}
+                {u.directory?.title && <Badge variant="outline" title={uiT('ui.m.titleDirectory')}>{u.directory.title}</Badge>}
                 <StatusBadge status={st.status}>{st.label}</StatusBadge>
                 <Badge variant="outline">{userSourceLabel(u.authProvider)}</Badge>
-                {u.roleLocked && <StatusBadge status="warn" title="Rol elle verildi; LDAP girişi AD eşlemesiyle ezmez">Rol kilitli</StatusBadge>}
-                {isMe && <Badge variant="outline">sen</Badge>}
+                {u.roleLocked && <StatusBadge status="warn" title={uiT('ui.m.roleSetByHandLdapSign')}>{uiT('ui.m.roleLocked')}</StatusBadge>}
+                {isMe && <Badge variant="outline">{uiT('ui.m.you')}</Badge>}
                 {/* v0.10.1735 — varlık; yeşil = Users "online" rozetinin operatör istisnası (v0.10.1535). */}
                 {online && lastSeenAt ? (
-                  <span className="badge b-online" title={`Son kimlikli istek: ${tsLong(lastSeenAt)}`}>
-                    ● Çevrimiçi · son istek {tsRel(lastSeenAt)}
+                  <span className="badge b-online" title={uiT('ui.m.lastAuthenticatedRequest', { a: tsLong(lastSeenAt) })}>
+                    {uiT('ui.m.onlineLastRequest')} {tsRel(lastSeenAt)}
                   </span>
                 ) : null}
               </div>
               <div className="text-[13px] text-(--text2)">
-                Son giriş: {u.lastLoginAt ? <>{tsRel(u.lastLoginAt)} · {tsLong(u.lastLoginAt)}</> : 'hiç'}
-                {!online && lastSeenAt ? <> · son görülme <span title={tsLong(lastSeenAt)}>{tsRel(lastSeenAt)}</span></> : null}
+                {uiT('ui.m.lastSignIn')} {u.lastLoginAt ? <>{tsRel(u.lastLoginAt)} · {tsLong(u.lastLoginAt)}</> : uiT('ui.m.never')}
+                {!online && lastSeenAt ? <> {uiT('ui.m.lastSeen')} <span title={tsLong(lastSeenAt)}>{tsRel(lastSeenAt)}</span></> : null}
               </div>
             </div>
             <div className="flex gap-2 self-start">
               {isLdap && (
                 <Button variant="outline" loading={checkBusy} onClick={() => void runCheck()}
-                  title="Kullanıcıyı servis hesabıyla dizinden yeniden oku, farkı göster ve kaydı yenile">
-                  AD ile denetle
+                  title={uiT('ui.m.readTheUserFromTheDirectory')}>
+                  {uiT('ui.m.checkAgainstAd')}
                 </Button>
               )}
               <Button variant={editing ? 'default' : 'outline'} onClick={() => setEditing(e => !e)}
-                aria-pressed={editing}>{editing ? 'Bitti' : 'Düzenle'}</Button>
+                aria-pressed={editing}>{editing ? uiT('ui.m.done2') : uiT('ui.m.edit2')}</Button>
             </div>
           </header>
 
-          {checkErr && <p role="alert" className="m-0 text-[13px] text-(--err)">AD denetimi başarısız: {checkErr}</p>}
+          {checkErr && <p role="alert" className="m-0 text-[13px] text-(--err)">{uiT('ui.m.adCheckFailed')} {checkErr}</p>}
           {check && <CheckResult r={check} onClose={() => setCheck(null)} />}
 
           <Tabs value={tab} onValueChange={v => setTab(userDetailTabFromParam(v))}>
-            <TabsList variant="line" aria-label="Kullanıcı sekmeleri" className="mb-3">
-              <TabsTrigger value="overview">Genel Bakış</TabsTrigger>
-              <TabsTrigger value="teams">Takımlar <Badge variant="secondary">{teamCount}</Badge></TabsTrigger>
-              <TabsTrigger value="notifications">Bildirimler</TabsTrigger>
-              <TabsTrigger value="permissions">Yetkiler</TabsTrigger>
+            <TabsList variant="line" aria-label={uiT('ui.m.userTabs')} className="mb-3">
+              <TabsTrigger value="overview">{uiT('ui.m.overview')}</TabsTrigger>
+              <TabsTrigger value="teams">{uiT('ui.m.teams')} <Badge variant="secondary">{teamCount}</Badge></TabsTrigger>
+              <TabsTrigger value="notifications">{uiT('ui.m.notifications')}</TabsTrigger>
+              <TabsTrigger value="permissions">{uiT('ui.m.permissions')}</TabsTrigger>
               <TabsTrigger value="changes">
-                Değişiklikler{audit.data ? <Badge variant="secondary">{audit.data.length}</Badge> : null}
+                {uiT('ui.m.changes')}{audit.data ? <Badge variant="secondary">{audit.data.length}</Badge> : null}
               </TabsTrigger>
-              {isLdap && <TabsTrigger value="directory">Dizin (AD)</TabsTrigger>}
+              {isLdap && <TabsTrigger value="directory">{uiT('ui.m.directoryAd')}</TabsTrigger>}
             </TabsList>
 
             <TabsContent value="overview">
               <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                <Card title="Hesap ve oturum">
+                <Card title={uiT('ui.m.accountAndSession')}>
                   <KeyValue items={[
-                    { k: 'Durum', v: st.label },
-                    { k: 'Hesap kaynağı', v: userSourceLabel(u.authProvider) },
-                    { k: 'Rol', v: editing ? <RoleEditor user={row} isMe={isMe} onChanged={refresh} /> : u.role, mono: !editing },
-                    { k: 'Özel rol', v: editing ? <CustomRoleEditor user={row} catalog={rolesQ.data ?? []} onChanged={refresh} /> : u.customRole },
-                    { k: 'Son giriş', v: when(u.lastLoginAt) },
-                    { k: 'Son istek', v: when(lastSeenAt), title: 'Son kimlikli API isteği (varlık damgası, 24 sa saklanır)' },
-                    { k: 'Oluşturulma', v: u.createdAt ? tsLong(u.createdAt) : null },
-                    { k: 'Dizin kullanıcı adı', v: u.ldapUsername, mono: true },
+                    { k: uiT('ui.m.udStatus'), v: st.label },
+                    { k: uiT('ui.m.udSource'), v: userSourceLabel(u.authProvider) },
+                    { k: uiT('ui.m.udRole'), v: editing ? <RoleEditor user={row} isMe={isMe} onChanged={refresh} /> : u.role, mono: !editing },
+                    { k: uiT('ui.m.udCustomRole'), v: editing ? <CustomRoleEditor user={row} catalog={rolesQ.data ?? []} onChanged={refresh} /> : u.customRole },
+                    { k: uiT('ui.m.udLastLogin'), v: when(u.lastLoginAt) },
+                    { k: uiT('ui.m.udLastReq'), v: when(lastSeenAt), title: uiT('ui.m.lastAuthenticatedApiRequestPresenceStamp') },
+                    { k: uiT('ui.m.udCreated'), v: u.createdAt ? tsLong(u.createdAt) : null },
+                    { k: uiT('ui.m.udDirUser'), v: u.ldapUsername, mono: true },
                   ]} />
                 </Card>
-                <Card title="İletişim">
+                <Card title={uiT('ui.m.contact')}>
                   <KeyValue items={[
-                    { k: 'E-posta', v: u.email, actions: <CopyButton value={u.email} title="E-postayı kopyala" copiedTitle="Kopyalandı" /> },
+                    { k: uiT('ui.m.udEmail'), v: u.email, actions: <CopyButton value={u.email} title={uiT('ui.m.copyEMail')} copiedTitle={uiT('ui.m.udCopied')} /> },
                     ...(isLdap ? [
-                      { k: 'Sicil no', v: dir.employeeId, mono: true,
-                        actions: dir.employeeId ? <CopyButton value={dir.employeeId} title="Sicil no kopyala" copiedTitle="Kopyalandı" /> : undefined },
-                      { k: 'Telefon', v: dir.mobile, mono: true },
-                      { k: 'Ofis', v: dir.office },
+                      { k: uiT('ui.m.udEmpNo'), v: dir.employeeId, mono: true,
+                        actions: dir.employeeId ? <CopyButton value={dir.employeeId} title={uiT('ui.m.copyEmployeeNo')} copiedTitle={uiT('ui.m.udCopied')} /> : undefined },
+                      { k: uiT('ui.m.udPhone'), v: dir.mobile, mono: true },
+                      { k: uiT('ui.m.udOffice'), v: dir.office },
                     ] : []),
                   ]} />
                 </Card>
                 {isLdap && (
-                  <Card title="Kilitler ve AD istisnaları" count={u.roleLocked ? 1 : 0}>
+                  <Card title={uiT('ui.m.locksAndAdExceptions')} count={u.roleLocked ? 1 : 0}>
                     {u.roleLocked ? (
                       <div className="flex flex-col items-start gap-2 py-1.5 text-[13px]">
-                        <StatusBadge status="warn">Rol kilitli</StatusBadge>
+                        <StatusBadge status="warn">{uiT('ui.m.roleLocked')}</StatusBadge>
                         <p className="m-0 text-(--text2)">
-                          Sistem rolü elle <b className="font-mono">{u.role}</b> yapıldı; LDAP girişinde AD grup
-                          eşlemesi bunun üzerine yazmaz.
+                          {uiT('ui.m.systemRoleSetByHandTo')} <b className="font-mono">{u.role}</b> {uiT('ui.m.theAdGroupMappingDoesNot')}
                         </p>
                         <Button variant="outline" size="sm" loading={lockBusy} onClick={() => void unlock()}>
-                          Rolü AD'ye geri ver
+                          {uiT('ui.m.returnRoleToAd')}
                         </Button>
                         {lockErr && <p role="alert" className="m-0 text-(--err)">{lockErr}</p>}
                       </div>
                     ) : (
                       <p className="my-1.5 text-[13px] text-(--text2)">
-                        Kilit yok — rol her LDAP girişinde AD grup eşlemesinden yenilenir. Rolü burada elle
-                        değiştirmek kilitler.
+                        {uiT('ui.m.noLockTheRoleIsRefreshed')}
                       </p>
                     )}
                   </Card>
                 )}
-                <Card title="Kuruluş">
+                <Card title={uiT('ui.m.organization2')}>
                   <KeyValue items={[
-                    { k: 'Birincil takım', v: editing ? <TeamEditor user={row} suggestions={teamSuggestions} onChanged={refresh} /> : u.team, mono: !editing },
-                    { k: 'Şirket', v: u.org },
+                    { k: uiT('ui.m.udPrimaryTeam'), v: editing ? <TeamEditor user={row} suggestions={teamSuggestions} onChanged={refresh} /> : u.team, mono: !editing },
+                    { k: uiT('ui.m.udOrg'), v: u.org },
                     ...(isLdap ? [
-                      { k: 'Ünvan', v: dir.title },
-                      { k: 'Departman', v: dir.department },
-                      { k: 'Müdürlük', v: dir.division },
-                      ...(dir.level ? [{ k: 'Seviye', v: dir.level }] : []),
-                      { k: 'Bağlı olduğu yönetici', v: managerLabel(q.data.manager, dir) },
+                      { k: uiT('ui.m.udTitle'), v: dir.title },
+                      { k: uiT('ui.m.udDept'), v: dir.department },
+                      { k: uiT('ui.m.udDivision'), v: dir.division },
+                      ...(dir.level ? [{ k: uiT('ui.m.udLevel'), v: dir.level }] : []),
+                      { k: uiT('ui.m.udManager'), v: managerLabel(q.data.manager, dir) },
                     ] : []),
                   ]} />
                 </Card>
@@ -524,12 +519,12 @@ export default function UserDetailPage() {
 
             <TabsContent value="teams">
               <div className="flex flex-col gap-3.5">
-                <Card title="Birincil takım">
-                  <KeyValue items={[{ k: 'Takım', v: u.team, mono: true, title: isLdap ? 'LDAP girişinde dizindeki bölüm alanından yenilenir' : undefined }]} />
+                <Card title={uiT('ui.m.primaryTeam2')}>
+                  <KeyValue items={[{ k: uiT('ui.m.udTeam'), v: u.team, mono: true, title: isLdap ? uiT('ui.m.refreshedFromTheDirectorysDepartmentFiel') : undefined }]} />
                 </Card>
-                <Card title="LDAP grupları" count={groups.length}>
+                <Card title={uiT('ui.m.ldapGroups')} count={groups.length}>
                   {groupsSyncedAt ? (
-                    <p className="mt-0 mb-2 text-xs text-(--text3)">Son grup eşitlemesi: {tsRel(groupsSyncedAt)} · {tsLong(groupsSyncedAt)}</p>
+                    <p className="mt-0 mb-2 text-xs text-(--text3)">{uiT('ui.m.lastGroupSync')} {tsRel(groupsSyncedAt)} · {tsLong(groupsSyncedAt)}</p>
                   ) : null}
                   <DataTable<UserLdapGroup> storageKey="user-detail-groups" columns={GROUP_COLS} rows={groups}
                     sort={{ initial: { id: 'cn', dir: 'asc' } }} getRowKey={g => g.dn} state={groupsState} />
@@ -551,8 +546,8 @@ export default function UserDetailPage() {
             </TabsContent>
 
             <TabsContent value="changes">
-              <Card title="Bu kullanıcıyı hedef alan değişiklikler">
-                <p className="mt-0 mb-2 text-xs text-(--text3)">Audit kaydı, son 1 yıl, en yeni önce, en çok 100.</p>
+              <Card title={uiT('ui.m.changesToThisUser')}>
+                <p className="mt-0 mb-2 text-xs text-(--text3)">{uiT('ui.m.auditLogLastYearNewestFirst')}</p>
                 <DataTable<AuditEntry> storageKey="user-detail-audit" columns={AUDIT_COLS} rows={audit.data ?? []}
                   sort={{ initial: { id: 'time', dir: 'desc' } }} getRowKey={e => e.id} state={auditState}
                   renderCell={(e, col) => col.id === 'time' ? <span title={tsLong(e.time)}>{tsLong(e.time)}</span>

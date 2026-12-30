@@ -3,7 +3,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { PickerPopover, type PickerItem, type PickerStatus } from '@/components/ui/PickerPopover';
 import { pickerOptionId } from '@/lib/pickerPopover';
 import { getPickerRecents, recordPickerRecent } from '@/lib/pickerRecents';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 
 /**
  * Free-text input with a custom dropdown panel that filters as you
@@ -302,8 +302,8 @@ export function Combobox({
           preventDefault odağı girdide tutar — kaldırılmamalı. */}
       {value ? (
         <IconButton variant="ghost" size="xs" className="cb-clear"
-          aria-label="Clear"
-          tooltip="Clear"
+          aria-label={uiT('ui.m.clear')}
+          tooltip={uiT('ui.m.clear')}
           onClick={() => {
             onChange('');
             // Kilitliyken odak/açılış YOK — ama temizleme çalışır.
@@ -315,7 +315,7 @@ export function Combobox({
           icon="✕" />
       ) : disabled ? null : (
         <IconButton variant="ghost" size="xs" className="cb-caret" tabIndex={-1}
-          aria-label={open ? 'Close' : 'Open'}
+          aria-label={open ? uiT('ui.m.close') : uiT('ui.m.open')}
           onClick={() => { setOpen(o => !o); inputRef.current?.focus(); }}
           onMouseDown={e => e.preventDefault()}
           icon="▾" />

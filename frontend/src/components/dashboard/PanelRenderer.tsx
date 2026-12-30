@@ -8,12 +8,12 @@ import type {
   HeatmapPanelConfig, HistogramResult, LatencyHeatmap as HeatmapData, PromqlPanelConfig,
   SpanMetricSeries, TimeRange, PanelHeight, TopNPanelConfig, PanelVizType,
  TailPoint } from '@/lib/types';
-import { timeRangeToNs, substituteVars } from '@/lib/utils';
+import { timeRangeToNs, substituteVars, fmtFixed, fmtPct } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
 import { wideSplitParam } from '@/lib/splitKeys';
 import { normalizeUnit } from '@/lib/units'; // v0.10.506 (D9)
 import type { MetricResultMeta, SpanMetricExactFields } from '@/lib/types';
-import { useLang, t, tf } from '@/lib/i18n';
+import { useLang, t, tf, uiT } from '@/lib/i18n';
 import { MetricResultNotice } from '@/components/coremetry/metrics/MetricResultNotice'; // v0.10.1836
 import { lazy, Suspense } from 'react';
 
@@ -159,6 +159,7 @@ import { usePanelMenuHost } from './panelMenuHost';
 import { MULTI, plainVars } from '@/lib/dashboardVars';
 import { resolvePanelQuery } from '@/lib/metricsExplorer/panelQuery';
 import { PROMQL_TABLE_MAX, TOPLIST_DEFAULT, PromqlTableView, PromqlToplistView } from '@/components/coremetry/dashboard/PromqlTableViews';
+import { fmtInt } from '@/lib/format/number';
 
 // PanelRenderer dispatches on panel.type. Self-contained — fetches its
 // own data, re-fetches when `range` changes. Errors are surfaced inline
@@ -437,7 +438,7 @@ function MetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverride, h
   const hasOverride = dataOverride && (dataOverride.series !== undefined || dataOverride.error);
   useEffect(() => {
     if (promqlMode && !hasOverride) {
-      if (!cfg.promql!.trim()) { setSeries(undefined); setError('Configure a PromQL query'); return; }
+      if (!cfg.promql!.trim()) { setSeries(undefined); setError(uiT('ui.m.configureAPromqlQuery')); return; }
       const { from, to } = timeRangeToNs(range);
       const step = effectivePanelStep(cfg.step, (to - from) / 1e9, widthPx);
       if (step === null) return;
@@ -459,7 +460,7 @@ function MetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverride, h
       }
       return;
     }
-    if (!cfg.metricName) { setError('Configure a metric name'); return; }
+    if (!cfg.metricName) { setError(uiT('ui.m.configureAMetricName')); return; }
     // GRAN-C — cfg.step > 0 (operator-pinned) passes through; auto resolves
     // against the measured panel width. null = not measured yet → defer this
     // fetch one beat rather than firing at a guessed width. widthPx sits in
@@ -535,7 +536,7 @@ function HeatmapPanel({ cfg, range, height }: {
   } | null>(null);
 
   useEffect(() => {
-    if (!cfg.metricName) { setError('Configure a metric name'); return; }
+    if (!cfg.metricName) { setError(uiT('ui.m.configureAMetricName')); return; }
     const { from, to } = timeRangeToNs(range);
     const step = effectivePanelStep(cfg.step, (to - from) / 1e9, widthPx);
     if (step === null) return; // panel width not measured yet — defer
@@ -599,9 +600,9 @@ function HeatmapPanel({ cfg, range, height }: {
                 padding: '4px 10px', fontSize: 12, width: 'fit-content',
                 background: 'var(--bg1)',
               }}>
-                <b>{tf('ui.f.samples', lang, { c: boxSel.count.toLocaleString() })}</b>
+                <b>{tf('ui.f.samples', lang, { c: fmtInt(boxSel.count) })}</b>
                 <Link to={heatmapTracesHref(boxSel, cfg.service)}
-                  style={{ textDecoration: 'none' }}>Traces →</Link>
+                  style={{ textDecoration: 'none' }}>{uiT('ui.m.traces')}</Link>
                 <span onClick={() => setBoxSel(null)}
                   style={{ cursor: 'pointer', color: 'var(--text3)' }}>✕</span>
               </div>
@@ -667,7 +668,7 @@ function PromqlPanel({ cfg, range, syncKey, onZoom, onZoomReset, height, onFocus
     }
     if (!debouncedQuery || !debouncedQuery.trim()) {
       setSeries(undefined);
-      setError('Configure a PromQL query');
+      setError(uiT('ui.m.configureAPromqlQuery'));
       return;
     }
     const { from, to } = timeRangeToNs(range);
@@ -726,8 +727,8 @@ function TopNPanel({ cfg, range, height, panelId }: {
   const limit = clampTopNLimit(cfg.limit);
 
   useEffect(() => {
-    if (!cfg.agg) { setError('Configure an aggregation'); return; }
-    if (!cfg.groupBy || !cfg.groupBy.trim()) { setError('Configure a group-by key'); return; }
+    if (!cfg.agg) { setError(uiT('ui.m.configureAnAggregation')); return; }
+    if (!cfg.groupBy || !cfg.groupBy.trim()) { setError(uiT('ui.m.configureAGroupByKey')); return; }
     // timeRangeToNs ONLY inside the effect (v0.5.184) — bare in JSX it ticks
     // now() on every render and refetches forever.
     const { from, to } = timeRangeToNs(range);
@@ -803,7 +804,7 @@ function TopNRow({ row, max, cfg, range }: {
             fontSize: 11, color: 'var(--text)', flex: 1, minWidth: 0,
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>{label}</span>
-        <span className="mono" title={row.value != null ? String(row.value) : 'no single-bucket value'}
+        <span className="mono" title={row.value != null ? String(row.value) : uiT('ui.m.noSingleBucketValue')}
           style={{ fontSize: 11, color: 'var(--text2)', flexShrink: 0 }}>
           {row.value != null ? fmtSmart(row.value, cfg.unit) : '—'}
         </span>
@@ -895,7 +896,7 @@ function SpanMetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverrid
       }
       return;
     }
-    if (!cfg.agg) { setError('Configure an aggregation'); return; }
+    if (!cfg.agg) { setError(uiT('ui.m.configureAnAggregation')); return; }
     const { from, to } = timeRangeToNs(range);
     const step = effectivePanelStep(cfg.step, (to - from) / 1e9, widthPx);
     if (step === null) return; // panel width not measured yet — defer
@@ -1065,11 +1066,11 @@ function StatPanel({ cfg, range, height, dataOverride }: {
                : 'var(--text2)',
           display: 'inline-flex', alignItems: 'center', gap: 4,
         }}
-             title="Δ vs same-length prior window">
+             title={uiT('ui.m.vsSameLengthPriorWindow')}>
           {delta > 0.05 ? '▲' : delta < -0.05 ? '▼' : '·'}
           {' '}
-          {delta > 0 ? '+' : ''}{Math.abs(delta) >= 100 ? delta.toFixed(0) : delta.toFixed(1)}%
-          <span style={{ color: 'var(--text3)' }}>vs prior</span>
+          {delta > 0 ? '+' : ''}{fmtPct(delta, Math.abs(delta) >= 100 ? 0 : 1)}
+          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.vsPrior')}</span>
         </div>
       )}
       {points.length > 1 && (
@@ -1245,8 +1246,7 @@ function computeGaugeSegments(
 }
 
 function fmtBound(v: number): string {
-  if (Math.abs(v) >= 1000) return (v / 1000).toFixed(1) + 'k';
-  return String(v);
+  return fmtSmart(v);
 }
 
 // formatStatValue — uses fmtSmart when we have a unit and the
@@ -1261,7 +1261,7 @@ function formatStatValue(value: number | null, unit: string | undefined, decimal
     return fmtSmart(value, normalizeUnit(unit)); // v0.10.506 (D9) — karo ve eksen tek sözlük
   }
   const d = decimals ?? 2;
-  return value.toFixed(d);
+  return fmtFixed(value, d);
 }
 
 // deltaTone — direction-vs-better classifier. For aggs where
@@ -1377,7 +1377,7 @@ function PanelEmpty({ height, note }: { height?: number; note?: string | null })
       </div>
     );
   }
-  return <div style={{ height: height ?? panelBoxHeight(), display: 'grid', placeItems: 'center', color: 'var(--text3)', fontSize: 13 }}>No data</div>;
+  return <div style={{ height: height ?? panelBoxHeight(), display: 'grid', placeItems: 'center', color: 'var(--text3)', fontSize: 13 }}>{uiT('ui.m.noData2')}</div>;
 }
 function PanelError({ msg, height }: { msg: string; height?: number }) {
   return (

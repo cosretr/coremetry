@@ -1,3 +1,4 @@
+import { fmtFixed } from '@/lib/utils';
 // errRateDelta — /database "Err rate" karosunun önceki-pencere farkı
 // (v0.10.1025, Databases dilim 3).
 //
@@ -43,7 +44,7 @@ export function errRatePpDelta(cur: number, prior: number): ErrRatePpDelta | nul
   if (hundredths === 0) return null;
   const sign = micro > 0 ? '+' : '-';
   return {
-    text: `${sign}${(hundredths / 100).toFixed(2)} pp`,
+    text: `${sign}${fmtFixed(hundredths / 100, 2)} pp`,
     worse: micro > 0 && hundredths >= Math.round(ERR_PP_WORSE_AT * 100),
     delta: micro / 1e6,
   };

@@ -13,7 +13,7 @@ import { getRaw, setRaw, STORAGE_KEYS } from '@/lib/storage';
 import type { ColumnModel } from '@/lib/columnModel';
 import type { ServiceClusterStat } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 
 // ServiceClusterBreakdown — sortable RED stats per cluster the
 // service emitted spans from. Renders silently when there's
@@ -123,7 +123,7 @@ export function ServiceClusterBreakdown({ service, range }: {
       case 'cluster': return (
         <td key={id}>
           <Link to={`/services?cluster=${encodeURIComponent(c.cluster)}`} lang="en" className="mono cluster-name"
-                title={`Filter /services to cluster ${c.cluster}`}>
+                title={uiT('ui.m.filterServicesToCluster', { a: c.cluster })}>
             {c.cluster}
           </Link>
         </td>
@@ -148,11 +148,11 @@ export function ServiceClusterBreakdown({ service, range }: {
             // ?icluster= çipi hazır gelir). v0.9.965 — pencere de taşınır:
             // fırçalanmış pencerede "pods →" incelenen olayı kadrajda tutar.
             <EntityLink to={{ kind: 'service', name: service, opts: { range, tab: 'infra', params: { icluster: c.cluster } } }}
-              title={`Pod CPU/memory — ${c.cluster} (Infrastructure tab)`}>
-              pods →
+              title={uiT('ui.m.podCpuMemoryInfrastructureTab', { a: c.cluster })}>
+              {uiT('ui.m.pods')}
             </EntityLink>
           ) : (
-            <span className="cell-faint" title="This cluster is not defined under Settings → Remote clusters">—</span>
+            <span className="cell-faint" title={uiT('ui.m.thisClusterIsNotDefinedUnder')}>—</span>
           )}
         </td>
       );

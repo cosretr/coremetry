@@ -20,7 +20,7 @@ import { AIExplainButton } from './ai/AIExplainButton';
 import { ExceptionBadge, StackBlock } from '@/components/coremetry/logs/StackBlock'; // v0.10.1882
 import { exceptionStackText } from '@/lib/logException';
 import { IconSparkles } from './icons';
-import { useT, useLang, t, tf } from '@/lib/i18n'; // v0.10.1338
+import { useT, useLang, t, tf, uiT } from '@/lib/i18n'; // v0.10.1338
 import { getRaw, setRaw } from '@/lib/storage'; // v0.10.1502 — doc viewer sekme hafızası
 import { Button, IconButton } from '@/components/ui';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
@@ -130,22 +130,22 @@ function KvRow({ k, v, onAdd, onExclude, onToggleCol, isCol }: {
         {onAdd && (
           <IconButton variant="bare" size="xs" className="ib-add"
             onClick={(e) => { e.stopPropagation(); onAdd(k, v); }}
-            tooltip={`Filter for ${k}: ${v}`}
-            aria-label={`Filter for ${k}: ${v}`}
+            tooltip={uiT('ui.m.filterFor', { a: k, b: v })}
+            aria-label={uiT('ui.m.filterFor', { a: k, b: v })}
             icon="⊕" />
         )}
         {onExclude && (
           <IconButton variant="bare" size="xs" className="ib-not"
             onClick={(e) => { e.stopPropagation(); onExclude(k, v); }}
-            tooltip={`Filter out ${k}: ${v}`}
-            aria-label={`Filter out ${k}: ${v}`}
+            tooltip={uiT('ui.m.filterOut', { a: k, b: v })}
+            aria-label={uiT('ui.m.filterOut', { a: k, b: v })}
             icon="⊖" />
         )}
         {onToggleCol && (
           <IconButton variant="bare" size="xs" className="ib-add"
             onClick={(e) => { e.stopPropagation(); onToggleCol(k); }}
-            tooltip={isCol ? `Remove ${k} column` : `Add ${k} as column`}
-            aria-label={isCol ? `Remove ${k} column` : `Add ${k} as column`}
+            tooltip={isCol ? uiT('ui.m.removeColumn', { a: k }) : uiT('ui.m.addAsColumn', { a: k })}
+            aria-label={isCol ? uiT('ui.m.removeColumn', { a: k }) : uiT('ui.m.addAsColumn', { a: k })}
             icon={isCol ? '▣' : '▤'} />
         )}
       </>
@@ -421,8 +421,8 @@ export function LogTable({
                     yalnız başlık-hover'da belirme (opacity) + boşluk için. */}
                 <IconButton variant="bare" size="xs" className="th-remove"
                   onClick={e => { e.stopPropagation(); onRemoveColumn(c.id); }}
-                  tooltip={`Remove the ${c.label} column`}
-                  aria-label={`Remove the ${c.label} column`}
+                  tooltip={uiT('ui.m.removeTheColumn', { a: c.label })}
+                  aria-label={uiT('ui.m.removeTheColumn', { a: c.label })}
                   icon="×" />
               </>
         ) : undefined} />
@@ -587,15 +587,15 @@ function LogRow({
               // v0.10.926 — Tooltip. Satır hover'ı artık filter değil zemin
               // tonu (filter `position: fixed`i yakalıyordu); hücrenin kendi
               // title'ı sızmaz (Tooltip boş title basar).
-              tooltip={`Filter for ${key}: ${value}`}
-              aria-label={`Filter for ${key}: ${value}`}
+              tooltip={uiT('ui.m.filterFor', { a: key, b: value })}
+              aria-label={uiT('ui.m.filterFor', { a: key, b: value })}
               icon="⊕" />
           )}
           {onFilterExclude && (
             <IconButton variant="bare" size="xs" className="ib-not"
               onClick={(e) => { e.stopPropagation(); onFilterExclude(key, value); }}
-              tooltip={`Filter out ${key}: ${value}`}
-              aria-label={`Filter out ${key}: ${value}`}
+              tooltip={uiT('ui.m.filterOut', { a: key, b: value })}
+              aria-label={uiT('ui.m.filterOut', { a: key, b: value })}
               icon="⊖" />
           )}
         </span>
@@ -624,8 +624,8 @@ function LogRow({
                     backend log rows so the merged trace Logs tab stays honest. */}
                 {l.origin === 'span-event' && (
                   <span className="badge b-gray" style={{ marginRight: 6, fontSize: 9 }}
-                        title="Synthesized from an OTel span event on this trace — not a shipped log line">
-                    event
+                        title={uiT('ui.m.synthesizedFromAnOtelSpanEvent')}>
+                    {uiT('ui.m.event')}
                   </span>
                 )}
                 {/* v0.10.602 — Oracle hata tablosu satırı (audit §4): kaynağı
@@ -684,7 +684,7 @@ function LogRow({
           if (id === 'cluster') {
             return (
               <td key={id} className={'mono cell-muted' + (canPivot && ce ? ' lt-pivot' : '')}
-                  title={cluster || 'no openshift.labels.cluster / openshift.cluster.name / k8s.cluster.name resource attr'}>
+                  title={cluster || uiT('ui.m.noOpenshiftLabelsClusterOpenshiftCluster')}>
                 {ce ? pivotCell(ce.key, ce.value, cluster) : '—'}
               </td>
             );
@@ -696,7 +696,7 @@ function LogRow({
             const pe = pod ? podEntryOfLog(l) : null;
             return (
               <td key={id} className={'mono cell-muted' + (canPivot && pe ? ' lt-pivot' : '')}
-                  title={pod || 'no k8s.pod.name / kubernetes.pod_name resource attr'}>
+                  title={pod || uiT('ui.m.noK8sPodNameKubernetesPod')}>
                 {pe ? pivotCell(pe.key, pe.value, truncMid(pod, 22)) : '—'}
               </td>
             );
@@ -707,7 +707,7 @@ function LogRow({
           const v = (l.attributes ?? {})[id] ?? (l.resourceAttributes ?? {})[id] ?? '';
           return (
             <td key={id} className={'mono cell-muted' + (canPivot && v ? ' lt-pivot' : '')}
-                title={v || `no ${id} attribute on this log`}>
+                title={v || uiT('ui.m.noAttributeOnThisLog', { a: id })}>
               {v ? pivotCell(id, v, v) : '—'}
             </td>
           );
@@ -724,7 +724,7 @@ function LogRow({
                   onClick={e => e.stopPropagation()}>
                   {l.traceId.slice(0, 8)}…
                 </Link>
-                <CopyButton value={l.traceId} title="Copy trace ID" />
+                <CopyButton value={l.traceId} title={uiT('ui.m.copyTraceId')} />
                 {/* v0.5.399 — peek button. Opens an inline drawer
                     with the trace summary + sibling logs without
                     leaving /logs. The "open full trace" link
@@ -734,8 +734,8 @@ function LogRow({
                   <IconButton variant="bare" size="xs" className="ib-accent"
                     onClick={e => { e.stopPropagation(); onTracePeek(l.traceId); }}
                     // v0.10.926 — Tooltip (pivot ⊕/⊖ ile aynı; satır hover'ı zemin tonu).
-                    tooltip="Peek trace inline (summary + sibling logs)"
-                    aria-label="Peek trace inline"
+                    tooltip={uiT('ui.m.peekTraceInlineSummarySiblingLogs')}
+                    aria-label={uiT('ui.m.peekTraceInline')}
                     style={{ marginLeft: 4 }}
                     icon="👁" />
                 )}
@@ -762,7 +762,7 @@ function LogRow({
                 so they're reachable from either tab. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
               <TabStrip ariaLabel={t('logs.x.recordView', lang)} value={docTab} onChange={setDocTab} stopPropagation
-                tabs={[{ key: 'table', label: 'Table' }, { key: 'json', label: 'JSON' }]} />
+                tabs={[{ key: 'table', label: uiT('ui.m.table') }, { key: 'json', label: 'JSON' }]} />
               <div style={{ flex: 1 }} />
               {/* span-event / Oracle satırı logstore'da yok → çevresi okunamaz, düğme yok. */}
               {onContextOpen && !l.origin && <ContextOpenButton l={l} onOpen={onContextOpen} />}
@@ -834,7 +834,7 @@ function LogRow({
               return (
                 <div style={{ position: 'relative' }}>
                   <div style={{ position: 'absolute', top: 2, right: 2 }}>
-                    <CopyButton value={json} title="Copy JSON document" />
+                    <CopyButton value={json} title={uiT('ui.m.copyJsonDocument')} />
                   </div>
                   <pre style={{
                     fontSize: 12, whiteSpace: 'pre-wrap',

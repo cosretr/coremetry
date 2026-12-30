@@ -88,8 +88,8 @@ describe('fmtSmart — bytes (IEC, 1024)', () => {
 });
 
 describe('fmtSmart — throughput + default count', () => {
-  it('rps carries the unit suffix', () => expect(fmtSmart(1500, 'rps')).toBe('1.5k rps'));
-  it('bare count promotes with k', () => expect(fmtSmart(1234)).toBe('1.23k'));
+  it('rps carries the unit suffix', () => expect(fmtSmart(1500, 'rps')).toBe('1.5K rps'));
+  it('bare count promotes with k', () => expect(fmtSmart(1234)).toBe('1.23K'));
   it('unknown unit appends after the count', () => expect(fmtSmart(50, 'widgets')).toBe('50.0 widgets'));
 });
 
@@ -114,14 +114,14 @@ describe('fmtAxisTick — compact y-axis ticks', () => {
   it('counts stay clean integers with SI (no "5.00"; matches old kfmt)', () => {
     expect(fmtAxisTick(5, '')).toBe('5');
     expect(fmtAxisTick(50, '')).toBe('50');
-    expect(fmtAxisTick(1200, '')).toBe('1.2k');
+    expect(fmtAxisTick(1200, '')).toBe('1.2K');
     expect(fmtAxisTick(1_500_000, '')).toBe('1.5M');
     expect(fmtAxisTick(5.3, '')).toBe('5.3');
   });
 
   it('wide throughput units → SI number only (compact gutter, no unit suffix)', () => {
-    expect(fmtAxisTick(1200, 'req/s')).toBe('1.2k');
-    expect(fmtAxisTick(1200, 'ops/s')).toBe('1.2k');
+    expect(fmtAxisTick(1200, 'req/s')).toBe('1.2K');
+    expect(fmtAxisTick(1200, 'ops/s')).toBe('1.2K');
     expect(fmtAxisTick(600, ' req/s')).toBe('600');
   });
 });

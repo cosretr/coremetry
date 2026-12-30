@@ -20,7 +20,7 @@
 import { promStr } from './httpMetrics';
 import type { MxFilter } from './metricsExplorer/model';
 import type { MetricsLinkQuery, MetricsLinkSpec } from './metricsLink';
-import { t, type Lang } from './i18n'; // v0.10.2306 — panel metinleri isteğe bağlı lang (varsayılan 'tr')
+import { t, type Lang, uiT } from './i18n'; // v0.10.2306 — panel metinleri isteğe bağlı lang (varsayılan 'tr')
 import { httpEnvScopeView, type HttpEnvScopeView } from './httpEnvScopeNote';
 import type { KafkaFamilyResolution } from './kafkaTopics';
 
@@ -265,22 +265,22 @@ function kafkaPanelsTR(s: KafkaScope): KafkaPanel[] {
     // ── Genel bakış (stat) ──
     { id: 'consumer_conns', section: 'overview', kind: 'stat', title: 'Consumer bağlantıları', unit: '',
       hint: 'Seçili pod / consumer client’lardaki toplam consumer connection sayısı (0 = bağlı değil).',
-      queries: [{ expr: `sum(${vec('kafka_consumer_connection_count', 'consumer')})`, legend: 'consumer conns' }], tone: zeroIsBad },
+      queries: [{ expr: `sum(${vec('kafka_consumer_connection_count', 'consumer')})`, legend: uiT('ui.m.consumerConns') }], tone: zeroIsBad },
     { id: 'producer_conns', section: 'overview', kind: 'stat', title: 'Producer bağlantıları', unit: '',
       hint: 'Seçili pod / producer client’lardaki toplam producer connection sayısı (0 = bağlı değil).',
-      queries: [{ expr: `sum(${vec('kafka_producer_connection_count', 'producer')})`, legend: 'producer conns' }], tone: zeroIsBad },
+      queries: [{ expr: `sum(${vec('kafka_producer_connection_count', 'producer')})`, legend: uiT('ui.m.producerConns') }], tone: zeroIsBad },
     { id: 'active_pods', section: 'overview', kind: 'stat', title: 'Aktif pod', unit: '',
       hint: 'Metrik gönderen (consumer ya da producer client’ı olan) pod sayısı.',
       queries: [{ expr: `count(count by (host_name) (${vec('kafka_consumer_connection_count', 'consumer')}) or count by (host_name) (${vec('kafka_producer_connection_count', 'producer')}))`, legend: 'pods' }] },
     { id: 'producer_errors', section: 'overview', kind: 'stat', title: 'Producer kayıt hatası/sn', unit: '',
       hint: 'Producer record error rate toplamı. > 0 ise mesaj kaybı riski var.',
-      queries: [{ expr: pref('sum', 'kafka_producer_record_error_rate', 'producer', 'topic=""'), legend: 'errors/s' }], tone: ge(0.001, 1) },
+      queries: [{ expr: pref('sum', 'kafka_producer_record_error_rate', 'producer', 'topic=""'), legend: uiT('ui.m.errorsS') }], tone: ge(0.001, 1) },
     { id: 'max_lag', section: 'overview', kind: 'stat', title: 'En yüksek consumer lag', unit: '',
       hint: 'kafka_consumer_records_lag_max — en yüksek partition lag değeri.',
-      queries: [{ expr: `max(${vec('kafka_consumer_records_lag_max', 'consumer')})`, legend: 'max lag' }], tone: ge(1000, 10000) },
+      queries: [{ expr: `max(${vec('kafka_consumer_records_lag_max', 'consumer')})`, legend: uiT('ui.m.maxLag') }], tone: ge(1000, 10000) },
     { id: 'producer_latency', section: 'overview', kind: 'stat', title: 'Producer istek gecikmesi (ort.)', unit: 'ms',
-      hint: 'Producer ortalama request latency (ms).',
-      queries: [{ expr: pref('avg', 'kafka_producer_request_latency_avg', 'producer', 'node_id=""'), legend: 'avg latency' }], tone: ge(100, 500) },
+      hint: 'Producer isteklerinin ortalama gecikmesi (ms).',
+      queries: [{ expr: pref('avg', 'kafka_producer_request_latency_avg', 'producer', 'node_id=""'), legend: uiT('ui.m.avgLatency') }], tone: ge(100, 500) },
 
     // ── Sağlık (açık): dört soru — akıyor mu, geride mi, yavaş mı, hata var mı ──
     { id: 'flow', section: 'health', kind: 'chart', title: 'Produce / Consume — kayıt /sn', unit: 'reqps',

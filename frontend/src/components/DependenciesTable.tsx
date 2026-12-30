@@ -26,7 +26,7 @@ import type { DataTableColumn } from '@/lib/dataTable';
 import { fmtSmart } from '@/lib/chartFmt';
 import { svcListLabel, type KafkaTopicStat } from '@/pages/messaging/kafkaOverview'; // v0.10.1961
 import type { TimeRange, DBTrend } from '@/lib/types';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2311 — tablo + çekmece metinleri arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2311 — tablo + çekmece metinleri arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Databases tur 1, D5)
@@ -51,7 +51,7 @@ export function lagTone(lag: number | undefined): string {
 function kafkaCell(id: string, k: KafkaTopicStat | undefined, lang: Lang = 'tr', shared = false): ReactNode {
   const none = <span className="cell-muted">—</span>;
   const mark = (v: ReactNode) => (shared ? <SharedMark>{v}</SharedMark> : v);
-  const rate = (v: number | undefined) => (v == null ? none : mark(fmtSmart(v, 'reqps')));
+  const rate = (v: number | undefined) => (v == null ? none : mark(fmtSmart(v)));
   const tip = (base: string) => sharedTip(base, shared, 'total', lang);
   // v0.10.1974 — adlar yalnız görünen sayfa için okunur; gelmeden ya da adsız topic'te servis SAYISI.
   const svcs = (list: string[] | undefined, n: number | undefined, what: string) => (list?.length
@@ -1014,7 +1014,7 @@ function KindRateCell({ perMin, count, errors, priorPerMin, compare, what }: {
       {fmtPerMin(perMin)}
       {errTone && (
         <span className={`badge b-${errTone}`} style={{ marginLeft: 4, fontSize: 9 }}
-          title={`${fmtNum(errors ?? 0)} of ${fmtNum(count ?? 0)} ${what} spans errored`}>
+          title={uiT('ui.m.ofSpansErrored', { a: fmtNum(errors ?? 0), b: fmtNum(count ?? 0), c: what })}>
           {fmtPct(errPct, 1)}
         </span>
       )}

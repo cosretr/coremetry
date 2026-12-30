@@ -98,7 +98,7 @@ describe('/logs görünüm + istemci sayfalaması (v0.10.1830)', () => {
     expect(host!.querySelector('.table-wrap[data-density="compact"]')).not.toBeNull();
     const moreBefore = button('Daha fazla yükle');
     expect(moreBefore, 'ilk sayfada Load more yok').toBeFalsy();
-    await act(async () => { button('Next')!.click(); });
+    await act(async () => { button('Sonraki')!.click(); });
     await settle();
     expect(host!.textContent).toContain('order 50 accepted');
     const more = button('Daha fazla yükle');

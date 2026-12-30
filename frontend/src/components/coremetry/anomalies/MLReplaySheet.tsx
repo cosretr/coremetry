@@ -32,7 +32,7 @@ import { traceHref } from '@/lib/traceHref';
 import { mlEventHref } from '@/lib/anomalyHref';
 import { serviceHref } from '@/lib/serviceHref';
 import { signalKindOf } from '@/lib/signalKind';
-import { fmtDateTime } from '@/lib/utils';
+import { fmtDateTime, fmtFixed } from '@/lib/utils';
 import {
   dayClassLabel, exceptionGroupHref, parseObj,
   replayChart, replayContext, replayDeploys, replayMarkers, replaySamples, whatIfWindow,
@@ -63,7 +63,7 @@ import { stripServicePrefix } from './unifiedRows';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 const fmtTs = (ns: number) => fmtDateTime(new Date(ns / 1e6));
-const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3));
+const fmtNum = (n: number) => (Number.isInteger(n) ? String(n) : fmtFixed(n, 3));
 
 /** SAF (test): backtest sonucundan tek dedektör özeti. */
 export function backtestLine(r: MLBacktestResult | undefined, detector: string, lang: Lang = 'tr'): string {

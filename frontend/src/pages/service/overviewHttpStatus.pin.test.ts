@@ -15,8 +15,8 @@ describe('Overview HTTP Status paneli', () => {
     expect(src).toContain('statusCodeRateQuery(service, Math.max(60, (to - from) / 1e9), envSel, family, infraEx)'); // v0.10.1429 aile; v0.10.2434 tesisat süzgeci
     // v0.10.2315 — başlıklar katalogda (ov.httpStatusTitle / ov.failTitleMetric); TR değerleri aynen.
     expect(src).toContain("title={showHttpStatus ? tl('ov.httpStatusTitle', lang) : metricMode ? tl('ov.failTitleMetric', lang)");
-    expect(cat).toContain("'ov.httpStatusTitle': 'HTTP Status · metrik',");
-    expect(cat).toContain("'ov.failTitleMetric': 'Failure rate · metrik',");
+    expect(cat).toContain("'ov.httpStatusTitle': \"HTTP durumu · metrik\",");
+    expect(cat).toContain("'ov.failTitleMetric': \"Hata oranı · metrik\",");
     expect(src).toMatch(/const showHttpStatus = metricMode && httpStatus\.series\.length > 0;/);
   });
   // v0.10.1259 — hata oranı hesaplanamıyorsa karo toplam isteği gösterir.

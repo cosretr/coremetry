@@ -5,6 +5,7 @@
 // maliyet bilinmiyorsa o eksen YARGILANMAZ ve rozet bunu söyler —
 // yalnız yerel model koşan kurulum "$0, bütçe içinde" okumasın.
 import { currentLang, t, tf, type Lang } from '@/lib/i18n';
+import { fixed } from '@/lib/format/number';
 import type { AIBudgetStatus } from '@/lib/types';
 
 export type BudgetTone = 'ok' | 'warn' | 'over';
@@ -53,7 +54,7 @@ export function budgetVerdict(st: AIBudgetStatus | null | undefined, cost: numbe
   }
   if (b.p95Ms > 0) {
     const r = u.p95Ms / b.p95Ms;
-    parts.push(`p95 ${u.p95Ms.toFixed(0)}/${b.p95Ms} ms`);
+    parts.push(`p95 ${fixed(u.p95Ms, 0, lang)}/${fixed(b.p95Ms, 0, lang)} ms`);
     bump(toneOf(r));
   }
   return { tone, text: parts.join(' · ') };

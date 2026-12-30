@@ -5,7 +5,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 
 // v0.10.2285 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).trLang(await orig()));
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
@@ -61,7 +61,7 @@ describe('InvestigationResult', () => {
     expect(el.textContent).toContain('kısmi');
     expect(el.querySelectorAll('tbody .badge, tbody [class*="badge"]').length).toBeGreaterThanOrEqual(2);
     expect(el.textContent).toContain('950 ms');
-    expect(el.textContent).toContain('1,5 sn');
+    expect(el.textContent).toContain('1,5 s');
   });
 
   it('AI özeti, sentezleyici kopyası, bulgular + kanıt çipi, öneri notu', () => {

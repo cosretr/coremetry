@@ -14,6 +14,8 @@
 // in Settings; overrides win key-by-key (no need to re-quote
 // untouched models).
 import type { AIRate } from './types';
+import { activeLang } from './format/lang';
+import { compact, money } from './format/number';
 
 export type AIRateTable = Record<string, AIRate>;
 
@@ -91,9 +93,9 @@ export function costForCall(rates: AIRateTable, model: string,
 export function fmtCost(cost: number | null): string {
   if (cost === null) return '—';
   if (cost === 0) return '$0';
-  if (cost < 0.01) return '$' + cost.toFixed(4);
-  if (cost < 1)    return '$' + cost.toFixed(3);
-  if (cost < 100)  return '$' + cost.toFixed(2);
-  if (cost < 1000) return '$' + cost.toFixed(0);
-  return '$' + (cost / 1000).toFixed(1) + 'k';
+  const lang = activeLang();
+  if (cost < 0.01) return money(cost, 4, lang);
+  if (cost < 1)    return money(cost, 3, lang);
+  if (cost < 1000) return money(cost, 2, lang);
+  return '$' + compact(cost, lang);
 }

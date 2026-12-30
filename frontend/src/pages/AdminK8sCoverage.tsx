@@ -12,6 +12,10 @@ import {
   useDataTable, DataTableColgroup, DataTableHead, DataTableCell, DataTableState,
   type CellTone, type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
+import { uiT } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
+import { fmtInt } from '@/lib/format/number';
+import { fmtPct } from '@/lib/utils';
 
 // AdminK8sCoverage — K8s bağlam kapsama kartı (v0.10.36, entity Faz 0).
 //
@@ -119,8 +123,8 @@ export default function AdminK8sCoveragePage() {
   if (q.isPending) return <Spinner />;
   if (q.isError) {
     return (
-      <Empty icon="⚠" title="Kapsama okunamadı">
-        /api/k8s/coverage isteği hata verdi.
+      <Empty icon="⚠" title={uiT('ui.m.couldNotReadCoverage')}>
+        {uiT('ui.m.theApiK8sCoverageRequestFailed')}
       </Empty>
     );
   }
@@ -132,18 +136,15 @@ export default function AdminK8sCoveragePage() {
   // ("ölçülmedi ≠ pod yok") korunur.
   const podState: Omit<DataTableStateProps<PodRow>, 'dt'> =
     pq.isPending ? { kind: 'loading' }
-    : pq.isError ? { kind: 'error', message: 'Pod envanteri okunamadı — /api/k8s/pods isteği hata verdi; bu ÖLÇÜM YAPILMADI demek, "pod yok" demek DEĞİL.' }
-    : { kind: 'empty', message: 'Örneklemde pod görülmedi — span\'ler k8s.pod.name taşımıyor olabilir; üstteki kapsama tablosu hangi servisin yaydığını söylüyor.' };
+    : pq.isError ? { kind: 'error', message: uiT('ui.m.couldNotReadThePodInventory') }
+    : { kind: 'empty', message: uiT('ui.m.noPodsInTheSampleThe') };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Örneklem uyarısı ÜSTTE ve her zaman: bu sayfanın tüm yargısı
           onun üstünde duruyor. Dipnota atmak, okunmaması demek. */}
       <div style={{ fontSize: 11.5, color: 'var(--text3)' }}>
-        Son {Math.round((data?.windowSec ?? 3600) / 60)} dakika ·{' '}
-        <b>{data?.sampleRows?.toLocaleString()}</b> satırlık ÖRNEKLEM üzerinden.
-        Seyrek yayan bir servis örnekleme düşebilir; “—” ölçülmedi demek,
-        “yok” demek DEĞİL.
+        {uiRich('ui.m.coverageSample', { a: Math.round((data?.windowSec ?? 3600) / 60), b: <b>{fmtInt(data?.sampleRows)}</b> })}
       </div>
 
       {/* v0.10.62 — DIŞ TAVAN ISIRDIYSA FİLO EKSİK.
@@ -153,23 +154,22 @@ export default function AdminK8sCoveragePage() {
           görünmüyor. Ölçülebilir olan tek işaret bu: tavan doldu mu. */}
       {data?.capped && (
         <div className="badge b-warn" style={{ fontSize: 11, alignSelf: 'flex-start' }}>
-          ⚠ Örneklem tavanı doldu — bazı servisler bu tabloya HİÇ girmemiş
-          olabilir. Aşağıdaki filo sayıları eksik bir küme üzerinden.
+          {uiT('ui.m.theSampleLimitWasReachedSome')}
         </div>
       )}
 
       {/* Filo resmi ÖNCE: operatörün sorusu "filonun ne kadarı bu alanı
           yayıyor". Servis tablosu ikincil, 200 satırda kaybolur. */}
-      <Card header="Filo kapsaması">
+      <Card header={uiT('ui.m.fleetCoverage')}>
         {/* v0.10.942 — statik tablo: sabit alan listesi (COVERAGE_FIELDS), sırası anlamlı, sıralanmaz (T1). */}
         <div className="table-wrap">
           <table className="dt">
             <thead>
               <tr>
-                <th>Alan</th>
-                <th className="num">Tam</th>
-                <th className="num">Kısmi</th>
-                <th className="num">Yok</th>
+                <th>{uiT('ui.m.field')}</th>
+                <th className="num">{uiT('ui.m.full')}</th>
+                <th className="num">{uiT('ui.m.partial')}</th>
+                <th className="num">{uiT('ui.m.none2')}</th>
               </tr>
             </thead>
             <tbody>
@@ -186,7 +186,7 @@ export default function AdminK8sCoveragePage() {
         </div>
       </Card>
 
-      <Card header={`Servis bazında (${rows.length})`}>
+      <Card header={uiT('ui.m.byService', { a: rows.length })}>
         <div className="table-wrap">
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} />
@@ -194,7 +194,7 @@ export default function AdminK8sCoveragePage() {
             <tbody>
               {rows.length === 0 ? (
                 <DataTableState dt={dt} kind="empty"
-                  message="Pencerede span yok — örneklemde hiç span görülmedi, pencereyi genişletin." />
+                  message={uiT('ui.m.noSpansInTheWindowNone')} />
               ) : dt.sortedRows.map(r => (
                 <tr key={r.service} className="cv-row">
                   <DataTableCell dt={dt} col="service" row={r} value={r.service} />
@@ -207,8 +207,8 @@ export default function AdminK8sCoveragePage() {
                     const pct = fieldPct(seen, r.sampled);
                     return (
                       <DataTableCell key={f.key} dt={dt} col={f.key} row={r}
-                          title={pct === null ? 'ölçülmedi' : `${seen}/${r.sampled} (%${pct})`}>
-                        {st === 'full' ? '✓' : st === 'none' ? '✗' : st === 'unknown' ? '—' : `%${pct}`}
+                          title={pct === null ? uiT('ui.m.notMeasured') : `${seen}/${r.sampled} (${fmtPct(pct, 0)})`}>
+                        {st === 'full' ? '✓' : st === 'none' ? '✗' : st === 'unknown' ? '—' : fmtPct(pct, 0)}
                       </DataTableCell>
                     );
                   })}
@@ -221,7 +221,7 @@ export default function AdminK8sCoveragePage() {
 
       {/* v0.10.41 — POD ENVANTERİ. Kimlik (namespace, pod adı); uid
           prod'da gelmiyor ve beklenmiyor (operatör kararı). */}
-      <Card header={`Pod envanteri (${pods.length})`}>
+      <Card header={uiT('ui.m.podInventory', { a: pods.length })}>
         {/* ⚠ v0.10.67 — HATA DURUMU EKLENDİ. Eskiden yalnız
             isPending / boş ayrımı vardı: istek HATA verdiğinde `pods`
             boş kalıyor ve panel "Span'ler k8s.pod.name taşımıyor
@@ -248,7 +248,7 @@ export default function AdminK8sCoveragePage() {
                       {warn && (
                         <span className="badge b-warn" title={warn}
                               style={{ fontSize: 9, marginLeft: 6 }}>
-                          ömür belirsiz
+                          {uiT('ui.m.ageUnknown')}
                         </span>
                       )}
                     </DataTableCell>

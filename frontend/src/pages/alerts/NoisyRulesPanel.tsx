@@ -6,11 +6,11 @@ import { DataTableState } from '@/components/ui/DataTable';
 import { isMetricRule } from '@/components/coremetry/alerts/metricRule';
 import { useUpdateAlertRule, useDisableAlertRule } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { tsLong } from '@/lib/utils';
+import { tsLong, tsCompact, fmtFixed, fmtMs } from '@/lib/utils';
 import type { AlertRule, NoisyRule } from '@/lib/types';
 import { RenderedMarkdown } from '@/components/Markdown';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark';
-import { t, useLang, tf } from '@/lib/i18n'; // wave 3 — AI içeriği etiketi
+import { t, useLang, tf, uiT } from '@/lib/i18n'; // wave 3 — AI içeriği etiketi
 
 // NoisyRulesPanel — surfaces rules that have opened problems most
 // often in the last 24h with a one-click "Apply" affordance that
@@ -206,11 +206,11 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
       borderRadius: 8, padding: 14, marginBottom: 14,
     }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>⚡ Noisy rules (last 24h)</span>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>{uiT('ui.m.noisyRulesLast24h')}</span>
         {!failed && (
           <>
             <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-              {list.length} rule{list.length === 1 ? '' : 's'} could be tightened
+              {uiT('ui.m.rulesTighten', { n: list.length })}
             </span>
             <Button variant="secondary" size="sm" onClick={explainNoise} disabled={ai.busy}
               title={t('ui.t.aiNarratesLast24', lang)}>
@@ -223,18 +223,18 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
             <Button variant="primary" size="sm" onClick={applySelected}
               disabled={bulkBusy || actionableSelectedCount === 0}
               title={actionableSelectedCount === 0
-                ? 'None of the selected rows ship a concrete value to apply'
-                : `Apply the suggested dampening values to ${actionableSelectedCount} rule${actionableSelectedCount === 1 ? '' : 's'} in one shot`}>
+                ? uiT('ui.m.noneOfTheSelectedRowsShip')
+                : uiT('ui.m.applyTheSuggestedDampeningValuesTo', { a: actionableSelectedCount, b: actionableSelectedCount === 1 ? '' : 's' })}>
               {bulkBusy
-                ? 'Working…'
-                : `Apply ${actionableSelectedCount} suggestion${actionableSelectedCount === 1 ? '' : 's'}`}
+                ? uiT('ui.m.working')
+                : uiT('ui.m.applySuggestion', { a: actionableSelectedCount, b: actionableSelectedCount === 1 ? '' : 's' })}
             </Button>
             {/* v0.9.1006 (M4/O6) — toplu-eylem şeridinde dolu accent
                 "Apply N"in yanında ikinci dolgu vardı. */}
             <Button variant="ghost-danger" size="sm" onClick={disableSelected}
               disabled={bulkBusy}
-              title="Disable (soft-delete) every selected rule. Re-enable from the list below.">
-              Disable {selected.size} rule{selected.size === 1 ? '' : 's'}
+              title={uiT('ui.m.disableSoftDeleteEverySelectedRule')}>
+              {uiT('ui.m.disableRulesN', { n: selected.size })}
             </Button>
           </span>
         )}
@@ -266,14 +266,14 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
                 <input type="checkbox"
                   checked={allSelected}
                   onChange={toggleAll}
-                  title={allSelected ? 'Clear selection' : 'Select all'} />
+                  title={allSelected ? uiT('ui.m.clearSelection') : uiT('ui.m.selectAll')} />
               )}
             </th>
-            <th>Rule</th>
-            <th className="num">Fires/24h</th>
-            <th className="num">Median dur.</th>
-            <th>Last fired</th>
-            <th>Suggestion</th>
+            <th>{uiT('ui.m.rule2')}</th>
+            <th className="num">{uiT('ui.m.fires24h')}</th>
+            <th className="num">{uiT('ui.m.medianDur')}</th>
+            <th>{uiT('ui.m.lastFired')}</th>
+            <th>{uiT('ui.m.suggestion')}</th>
             <th></th>
           </tr></thead>
           <tbody>
@@ -293,25 +293,23 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
                     checked={selected.has(n.ruleId)}
                     onChange={() => toggleSelected(n.ruleId)}
                     title={hasKnob
-                      ? 'Include in bulk-apply OR bulk-disable'
-                      : 'Threshold-only hint — Apply has nothing to set, but Disable still works'} />
+                      ? uiT('ui.m.includeInBulkApplyOrBulk')
+                      : uiT('ui.m.thresholdOnlyHintApplyHasNothing')} />
                 </td>
                 <td><b>{n.ruleName}</b></td>
                 <td className="num">{n.openCount}</td>
                 <td className="num">
-                  {n.medianDurSec >= 60
-                    ? `${(n.medianDurSec / 60).toFixed(1)} min`
-                    : `${n.medianDurSec.toFixed(0)} s`}
+                  {fmtMs(n.medianDurSec * 1000)}
                 </td>
-                <td className="mono cell-faint">
-                  {tsLong(n.lastFiredNs)}
+                <td className="mono cell-faint" title={tsLong(n.lastFiredNs)}>
+                  {tsCompact(n.lastFiredNs)}
                 </td>
                 <td className="cell-muted">{n.suggestion}</td>
                 <td>
                   <Button variant="secondary" size="sm"
                     onClick={() => applySuggestion(n)}
-                    title="Open edit form with the suggested dampening values pre-filled">
-                    Apply →
+                    title={uiT('ui.m.openEditFormWithTheSuggested')}>
+                    {uiT('ui.m.apply')}
                   </Button>
                 </td>
               </tr>

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { LatencyHeatmap as Heatmap } from '@/lib/types';
 import { fmtSmart } from '@/lib/chartFmt';
 import { chartMonoFont } from '@/lib/chart/resolveVar';
-import { fmtClock, fmtPct } from '@/lib/utils';
-import { t, tf, useLang } from '@/lib/i18n';
+import { fmtClock, fmtPct, fmtFixed } from '@/lib/utils';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import { useThemeTick } from '@/lib/useThemeTick'; // v0.10.505 (D8)
 import { DEFAULT_RAMP_TOKENS, densityRamp, heatmapTimeLabel, type RampTokens } from '@/lib/chart/heatmapRamp';
 // v0.9.948 (UX denetimi D5 / Ö26) — paylaşılan crosshair kanalı.
@@ -13,6 +13,7 @@ import { useCursorTime } from '@/lib/chart/cursorBus';
 import { heatmapCursorCol, heatmapCursorX } from '@/lib/chart/heatmapCursor';
 import type { HeatmapOverlay } from '@/lib/chart/heatmapOverlay';
 import { HeatmapOverlayLayer } from '@/components/coremetry/HeatmapOverlayLayer';
+import { fmtInt } from '@/lib/format/number';
 
 // LatencyHeatmap — Honeycomb-style 2D density visualisation.
 // X = time (left → right), Y = log-scale latency
@@ -577,14 +578,14 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
           <div style={{ color: 'var(--text2)' }}>
             {data.overflowTop && hover.row === data.durationBins.length - 1 && data.durationBins.length >= 2
               ? '> ' + fmtSmart(data.durationBins[data.durationBins.length - 2], 'ms')
-              : '≤ ' + fmtSmart(hover.durMs, 'ms')} · {hover.count.toLocaleString()} {data.countNoun ?? 'spans'}
+              : '≤ ' + fmtSmart(hover.durMs, 'ms')} · {fmtInt(hover.count)} {data.countNoun ?? uiT('ui.m.spans2')}
           </div>
           {hover.count > 0 && (
             <div style={{
               color: hover.isOutlier ? 'var(--warn)' : 'var(--text3)',
               fontSize: 10, marginTop: 2,
             }}>
-              z = {hover.z.toFixed(2)}{hover.isOutlier && ' · outlier'}
+              z = {fmtFixed(hover.z, 2)}{hover.isOutlier && ' ' + uiT('ui.m.outlier')}
             </div>
           )}
         </div>

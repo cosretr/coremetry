@@ -8,7 +8,7 @@
 import { Link } from 'react-router';
 import { Stack, Row, Badge } from '@/components/ui';
 import { fmtDateTime } from '@/lib/utils';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import { entityLiveness } from '@/lib/entityHref';
 import { podPhaseBadge } from '@/pages/clusters/thresholds';
 import type { EntityDetailResponse, ClusterPodRow, TimeRange } from '@/lib/types';
@@ -67,11 +67,11 @@ export function PodIdentityLine({ detail, clusterName, namespace, pod, row, at, 
           <span className="field-hint">›</span>
           <Badge tone="info" title={detail?.entity.id ?? pod}>{pod}</Badge>
           {/* v0.10.929 (K5) — canlı pod normal hâl: nötr (EntityDetail emsali). */}
-          {live === 'live' && <Badge>live</Badge>}
-          {live === 'stale' && <Badge tone="warning" title={t('podpage.id.stale', lang)}>stale</Badge>}
+          {live === 'live' && <Badge>{uiT('ui.m.live')}</Badge>}
+          {live === 'stale' && <Badge tone="warning" title={t('podpage.id.stale', lang)}>{uiT('ui.m.stale')}</Badge>}
           {live === 'gone' && <Badge tone="danger">{t('podpage.id.gone', lang)}</Badge>}
           {row?.phase && <span className={`badge ${podPhaseBadge(row.phase)}`} title={t('podpage.id.phase', lang)}>{row.phase}</span>}
-          {detail?.entity.nameStable && <Badge tone="neutral" title={t('podpage.id.nameStable', lang)}>name-stable</Badge>}
+          {detail?.entity.nameStable && <Badge tone="neutral" title={t('podpage.id.nameStable', lang)}>{uiT('ui.m.nameStable')}</Badge>}
         </Row>
         {detail && (
           <Row gap={2} wrap>

@@ -3,6 +3,7 @@
 // GET/PUT'u, kutu boş = varsayılan 90, 0 = süpürme kapalı. Worker saatte bir
 // süpürür (leader kilidi), silinen sayı sunucu logunda.
 import { useEffect, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Button } from '@/components/shadcn/button';
 import { Field } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
@@ -54,7 +55,7 @@ export function AiChatRetentionPanel() {
       <Field label="Saklama (gün)" small hint="0 = kapalı · en fazla 3650"
         inputMode="numeric" value={form} onChange={e => setForm(e.target.value)} disabled={!loaded || busy} placeholder="90" />
       <div className="mt-3">
-        <ActionRow confirm={<Button type="submit" loading={busy} disabled={!loaded}>Kaydet</Button>} />
+        <ActionRow confirm={<Button type="submit" loading={busy} disabled={!loaded}>{uiT('ui.m.save')}</Button>} />
       </div>
       {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
     </form>

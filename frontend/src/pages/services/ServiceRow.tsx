@@ -17,7 +17,7 @@ import { encodeRolloutParam, shortRevision } from '@/lib/rolloutRow';
 import { relTime } from '@/lib/format/time';
 import { errorTone } from '@/lib/format/tone';
 import { healthDotTitle } from '@/lib/healthDotTitle';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 import { rowSpark } from '@/lib/servicesMetricRed';
 import { fmtNum, fmtFixed, rowClickHandlers, tsLong, fmtAgoNs, fmtMs, fmtPct } from '@/lib/utils';
 import type { TableNav } from '@/lib/useTableNav';
@@ -87,8 +87,8 @@ export function ServiceRow({
           variant="bare" size="xs" className="ib-star svc-pin"
           onClick={e => { e.stopPropagation(); togglePin(s.name); }}
           tooltip={pinned
-            ? 'Unpin — service falls back into the sorted list'
-            : 'Pin — float to top of the list'}
+            ? uiT('ui.m.unpinServiceFallsBackIntoThe')
+            : uiT('ui.m.pinFloatToTopOfThe')}
           icon={<Star size={14} strokeWidth={1.75}
             fill={pinned ? 'currentColor' : 'none'} />} />
         {/* Sağlık noktası yalnız açık Problem'den; title sunucunun nedenini taşır. */}
@@ -120,7 +120,7 @@ export function ServiceRow({
       </td>
       <td {...cellProps(s, 'spanCount')}>
         {noRed ? NO_VALUE : <SparkCell value={<UnitValue text={rm ? fmtNum(Math.round(rm.requests)) : fmtNum(s.spanCount)} pad={lang === 'tr'} />}
-                   title={sp.metric ? `Requests per step for ${s.name} (unsampled metric)` : `Spans/5m for ${s.name} (sampled spans)`}
+                   title={sp.metric ? uiT('ui.m.requestsPerStepForUnsampledMetric', { a: s.name }) : uiT('ui.m.spans5mForSampledSpans', { a: s.name })}
                    onClick={() => sparkClick(s.name, 'rate')} />}
       </td>
       <td {...cellProps(s, 'errorRate')}>
@@ -132,18 +132,18 @@ export function ServiceRow({
       </td>
       <td {...cellProps(s, 'avg')}>
         {noRed ? NO_VALUE : <SparkCell value={<UnitValue text={fmtMs(rm?.avgMs ?? s.avgDurationMs)} pad />}
-                   title={`Avg latency (ms) for ${s.name}`}
+                   title={uiT('ui.m.avgLatencyMsFor', { a: s.name })}
                    onClick={() => sparkClick(s.name, 'avg')} />}
       </td>
       {/* P50 yalnız span'den (metrik sorgusu yok); metrik-yalnız ya da alanı olmayan satır "—". */}
       <td {...cellProps(s, 'p50')}>
         {!s.metricOnly && s.p50DurationMs != null
-          ? <span title={`P50 latency (ms) for ${s.name} (sampled spans)`}><UnitValue text={fmtMs(s.p50DurationMs)} pad /></span>
+          ? <span title={uiT('ui.m.p50LatencyMsForSampledSpans', { a: s.name })}><UnitValue text={fmtMs(s.p50DurationMs)} pad /></span>
           : <span className="cell-faint">—</span>}
       </td>
       <td {...cellProps(s, 'p99')}>
         {noRed ? NO_VALUE : <SparkCell value={<UnitValue text={fmtMs(rm?.p99Ms ?? s.p99DurationMs)} pad />}
-                   title={`P99 latency (ms) for ${s.name}`}
+                   title={uiT('ui.m.p99LatencyMsFor', { a: s.name })}
                    onClick={() => sparkClick(s.name, 'p99')} />}
       </td>
       {showDelta && (
@@ -163,12 +163,11 @@ export function ServiceRow({
       {/* firstSeen yoksa "unknown": MV yalnız ileri dolduğundan doğumu görülmemiş servis var, tarih uydurulmaz. */}
       <td {...cellProps(s, 'lastSeen')}>
         {s.lastSeen
-          ? <span title={`Last seen: ${tsLong(s.lastSeen)}\nFirst seen: ${
-              s.firstSeen ? tsLong(s.firstSeen) : 'unknown (this service was already running before we started recording)'}`}>
+          ? <span title={uiT('ui.m.lastSeenFirstSeen', { a: tsLong(s.lastSeen), b: s.firstSeen ? tsLong(s.firstSeen) : 'unknown (this service was already running before we started recording)' })}>
               {fmtAgoNs(s.lastSeen)}
             </span>
           : <span className="cell-faint"
-              title="No lifecycle record yet — the service_seen MV fills in from a service's first span onward">—</span>}
+              title={uiT('ui.m.noLifecycleRecordYetTheService')}>—</span>}
       </td>
     </tr>
   );
@@ -217,12 +216,12 @@ function SparkCell({
   return (
     <span className="svc-spark-cell"
       onClick={(e) => { e.stopPropagation(); onClick(); }}>
-      <span title={spark ? undefined : `${title} — click to chart in Explore`}>{value}</span>
+      <span title={spark ? undefined : uiT('ui.m.clickToChartInExplore', { a: title })}>{value}</span>
       {spark && (
         <Sparkline
           values={spark}
           color={color ?? SPARK_NEUTRAL}
-          title={`${title} — click to chart in Explore`}
+          title={uiT('ui.m.clickToChartInExplore', { a: title })}
           onClick={onClick}
           mode={mode}
           threshold={threshold}

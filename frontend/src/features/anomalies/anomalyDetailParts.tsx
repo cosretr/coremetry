@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { LogsHistogram } from '@/components/LogsHistogram';
-import { fmtNum, tsLong } from '@/lib/utils';
+import { fmtNum, tsLong, fmtFixed } from '@/lib/utils';
 import type { AnomalyEvent, BehaviorChangeDetails } from '@/lib/types';
 import { fmtDurationNs } from './problemTime';
 import { anomalyRatioLabel } from '@/lib/anomalyBaseline';
 import { anomalyChartEmpty, anomalyDurationNs, hourOfWeekLabel, spikeDurationLabel } from './anomalyDetail';
-import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2290 — etiketler arayüz dilinde
+import { t, tf, useLang, uiT } from '@/lib/i18n'; // v0.10.2290 — etiketler arayüz dilinde
 
 // anomalyDetailParts — anomali olayı detayının görsel parçaları (v0.10.1032).
 //
@@ -47,7 +47,7 @@ export function SpikeFacts({ event }: { event: AnomalyEvent }) {
       <Fact k={t('aed.fact.started', lang)} v={tsLong(event.startedAt)} />
       <Fact k={t('aed.fact.lastSeen', lang)} v={tsLong(event.lastSeen)} />
       {/* v0.10.2027 (operatör: "0s · sürüyor" anlamsız) — tek gözlemli olay "tek ölçüm". */}
-      <Fact k={t('aed.fact.duration', lang)} v={spikeDurationLabel(event.status, durationNs, fmtDurationNs(durationNs), lang)} />
+      <Fact k={t('aed.fact.duration', lang)} v={spikeDurationLabel(event.status, durationNs, fmtDurationNs(durationNs, lang), lang)} />
       {/* v0.10.1792 — tabansız olayda "×0.0" değil "taban yok" (Davis F1.4).
           v0.10.2027 — tabansız olayda alan hiç çizilmez ("taban yok" bilgi değil). */}
       {event.baselineKind !== 'none' && event.peakRatio > 0 && (
@@ -55,7 +55,7 @@ export function SpikeFacts({ event }: { event: AnomalyEvent }) {
           title={t('aed.fact.peak.title', lang)} />
       )}
       {event.currentRatio > 0 && (
-        <Fact k={t('aed.fact.current', lang)} v={`×${event.currentRatio.toFixed(1)}`} />
+        <Fact k={t('aed.fact.current', lang)} v={`×${fmtFixed(event.currentRatio, 1)}`} />
       )}
       {event.currentCount > 0 && (
         <Fact k={t('aed.fact.count', lang)} v={fmtNum(event.currentCount)} />
@@ -109,7 +109,7 @@ export function BehaviorDetailsBox({ d }: { d: BehaviorChangeDetails }) {
       </div>
       {d.deploy && (
         <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 8 }}>
-          ⬇ Deploy <b className="mono">{d.deploy.version}</b>{t('aed.beh.dep.pre', lang)}{' '}
+          {uiT('ui.m.deploy2')} <b className="mono">{d.deploy.version}</b>{t('aed.beh.dep.pre', lang)}{' '}
           <b>{tf('aed.beh.dep.ago', lang, { n: Math.max(1, Math.round(d.deploy.ageSeconds / 60)) })}</b>{t('aed.beh.dep.post', lang)}
         </div>
       )}
@@ -127,7 +127,7 @@ export function AnomalySample({ sample }: { sample: string }) {
       background: 'var(--bg1)', border: '1px solid var(--border)',
       borderRadius: 6, padding: '8px 10px', marginBottom: 12,
       color: 'var(--text2)', maxHeight: 120, overflowY: 'auto',
-    }} title="Sample line captured at detection">{sample}</pre>
+    }} title={uiT('ui.m.sampleLineCapturedAtDetection')}>{sample}</pre>
   );
 }
 
@@ -162,8 +162,7 @@ export function AnomalyLogVolume({ service, win, bare = false }: {
     <div style={{ marginBottom: 4 }}>
       {!bare && (
         <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }}>
-          {service} log volume around the spike
-          (window {tsLong(win.fromNs)} → {tsLong(win.toNs)})
+          {service} {uiT('ui.m.logVolumeAroundTheSpikeWindow')} {tsLong(win.fromNs)} → {tsLong(win.toNs)})
         </div>
       )}
       <LogsHistogram range={range} filter={filter} onSeries={bare ? onSeries : undefined} />

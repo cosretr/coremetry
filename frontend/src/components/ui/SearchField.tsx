@@ -1,5 +1,6 @@
 import { forwardRef, type InputHTMLAttributes } from 'react';
 import { IconSearch } from '@/components/icons';
+import { uiT } from '@/lib/i18n';
 
 // SearchField (v0.9.1012, etkileşim denetimi M8 / KN-5) — ARAMA bir tür,
 // "bir input" değil.
@@ -58,7 +59,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(
         />
         {hint && <kbd className="sf-hint">{hint}</kbd>}
         {value !== '' && (
-          <button type="button" className="sf-clear" aria-label="Clear search"
+          <button type="button" className="sf-clear" aria-label={uiT('ui.m.clearSearch')}
             onClick={() => onChange('')}>
             <span aria-hidden="true">✕</span>
           </button>

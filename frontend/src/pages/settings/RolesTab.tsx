@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { uiT } from '@/lib/i18n';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { ButtonGroup } from '@/components/shadcn/button-group';
@@ -225,7 +226,7 @@ function RoleEditorModal({ existing, pages, onClose, onSaved }: {
         </form>
         <DialogFooter>
           <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" type="submit" form="role-form" loading={busy}>Save</Button>
+          <Button size="sm" type="submit" form="role-form" loading={busy}>{uiT('ui.m.save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

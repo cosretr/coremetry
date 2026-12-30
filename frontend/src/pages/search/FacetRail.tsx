@@ -14,6 +14,7 @@ import { FacetMultiSelect, SegmentedControl } from '@/components/ui';
 import type { SearchFacets, SearchResultType, SearchSev, SearchStatus } from '@/lib/types';
 import { SEARCH_SEVS, SEARCH_TYPES, type SearchUrlState } from '@/lib/searchUrl';
 import { typeCountLabel } from './searchText';
+import { uiT } from '@/lib/i18n';
 
 const SEV_RANK: Record<SearchSev, number> = { critical: 3, warning: 2, info: 1 };
 
@@ -50,7 +51,7 @@ export function FacetRail({ facets, state, env, t, onPatch, onEnv }: {
   const pickSev = (v: string) => onPatch({ sev: state.sev === v ? '' : (v as SearchSev), sel: null });
 
   return (
-    <aside className="srch-rail" aria-label="Facets">
+    <aside className="srch-rail" aria-label={uiT('ui.m.facets')}>
       <FacetMultiSelect label={t('search.facet.type')} options={typeOptions} selected={typeSet}
         onToggle={toggleType}
         onSolo={v => onPatch({ types: [v as SearchResultType], sel: null })}

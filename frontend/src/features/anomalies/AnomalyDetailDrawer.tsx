@@ -4,9 +4,10 @@ import { Badge, Drawer } from '@/components/ui';
 import { ClusterChips } from '@/components/ClusterChips';
 import { AIExplainButton } from '@/components/ai/AIExplainButton';
 import { IconSparkles } from '@/components/icons';
-import { useT } from '@/lib/i18n'; // v0.10.1338 — "Ask CoSRE" etiketi
+import { useT, uiT } from '@/lib/i18n'; // v0.10.1338 — "Ask CoSRE" etiketi
+import { uiRich } from '@/lib/i18nRich';
 import { RootCauseRibbon } from '@/components/RootCauseRibbon';
-import { tsLong } from '@/lib/utils';
+import { fmtMs, tsLong } from '@/lib/utils';
 import type { AnomalyEvent } from '@/lib/types';
 import { anomalyDetailHref } from '@/lib/inboxHref';
 import {
@@ -82,7 +83,7 @@ export function AnomalyDetailDrawer({ event, onClose }: {
       <>
         {/* v0.10.929 (K5) — ACTIVE normal durum → nötr; CLEARED geçiş, yeşil kalır. */}
         <Badge tone={event.status === 'active' ? 'neutral' : 'success'} style={{ fontSize: 10 }}>
-          {event.status === 'active' ? 'ACTIVE' : 'CLEARED'}
+          {event.status === 'active' ? uiT('ui.m.active') : uiT('ui.m.cleared')}
         </Badge>
         <span className="badge b-gray" style={{ fontSize: 10 }}>{ANOMALY_KIND_LABEL[event.kind]}</span>
         {event.service && (
@@ -113,9 +114,11 @@ export function AnomalyDetailDrawer({ event, onClose }: {
               background: 'color-mix(in srgb, var(--warn) 10%, transparent)',
               border: '1px solid color-mix(in srgb, var(--warn) 35%, transparent)',
             }}>
-              ⬇ Deploy{event.recentDeploy.version && <> <b className="mono">{event.recentDeploy.version}</b></>} landed{' '}
-              <b>{Math.max(1, Math.round(event.recentDeploy.ageSeconds / 60))}m before</b> the spike
-              ({tsLong(event.recentDeploy.timeUnixNs)}) — likely-cause window ≤ 5m.
+              {uiRich('ui.m.deployBeforeSpike', {
+                a: event.recentDeploy.version && <b className="mono">{event.recentDeploy.version}</b>,
+                b: <b>{fmtMs(Math.max(1, Math.round(event.recentDeploy.ageSeconds / 60)) * 60_000)}</b>,
+                c: tsLong(event.recentDeploy.timeUnixNs),
+              })}
             </div>
           )}
 
@@ -159,8 +162,8 @@ export function AnomalyDetailDrawer({ event, onClose }: {
             {isLogKind && hrefs && (
               <Link to={hrefs.logs} className="accent"
                 style={{ fontSize: 12, padding: '4px 10px', textDecoration: 'none' }}
-                title="Open /logs scoped to the service + spike window">
-                ≡ Logs in spike window ↗
+                title={uiT('ui.m.openLogsScopedToTheService')}>
+                {uiT('ui.m.logsInSpikeWindow')}
               </Link>
             )}
             {/* v0.8.585 — Operator-reported: rootOnly default'u TRUE
@@ -170,8 +173,8 @@ export function AnomalyDetailDrawer({ event, onClose }: {
               <Link to={hrefs.errorTraces}
                 className="sec"
                 style={{ fontSize: 12, padding: '4px 10px', textDecoration: 'none' }}
-                title="Open error traces for this service, scoped to the spike window">
-                ⋮ Error traces ↗
+                title={uiT('ui.m.openErrorTracesForThisService')}>
+                {uiT('ui.m.errorTraces')}
               </Link>
             )}
           </div>

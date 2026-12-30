@@ -27,7 +27,7 @@ import { decodeMx, defaultMxModel, encodeMx, MX_PARAM, type MxModel } from '@/li
 import { applyMxImport, importLegacyMetricsUrl } from '@/lib/metricsExplorer/legacy';
 import { QueryTab } from './QueryTab';
 import { DiscoverTab } from './DiscoverTab';
-import { useT } from '@/lib/i18n';
+import { useT, uiT } from '@/lib/i18n';
 
 const CTX_DIMS: ContextDim[] = ['range', 'cluster'];
 const CTX_HIDDEN: ContextDim[] = ['service', 'namespace', 'compare'];
@@ -80,8 +80,8 @@ export function MetricsShell() {
         <Tabs value={tab} onValueChange={setTab} className="gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <TabsList variant="line" aria-label={tn('mx.x.sections')}>
-              <TabsTrigger value="query">Query</TabsTrigger>
-              <TabsTrigger value="discover">Discover</TabsTrigger>
+              <TabsTrigger value="query">{uiT('ui.m.query')}</TabsTrigger>
+              <TabsTrigger value="discover">{uiT('ui.m.discover')}</TabsTrigger>
             </TabsList>
             <span className="flex-1" />
             <SavedViewsBar page="metrics" variant="compact" size="sm" />

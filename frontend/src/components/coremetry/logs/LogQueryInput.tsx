@@ -33,6 +33,7 @@ import { useEscLayer } from '@/lib/escLayer';
 import { cn } from '@/lib/cn';
 import type { LogsQueryLang } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number';
 
 export interface LogQueryInputProps {
   value: string;
@@ -111,7 +112,7 @@ export function LogQueryInput({
   }
   if (nameTok && (names.length > 0 || hint.kind === 'clipped-no-match')) {
     const note = hint.kind === 'clipped' || hint.kind === 'clipped-no-match'
-      ? tf('ui.g.catalogFirstFields', uiLang, { a: hint.shown.toLocaleString(), b: hint.total.toLocaleString() }) : undefined;
+      ? tf('ui.g.catalogFirstFields', uiLang, { a: fmtInt(hint.shown), b: fmtInt(hint.total) }) : undefined;
     rows.push({
       heading: t('fb.field.list', uiLang), note,
       items: names.map(n => ({ kind: (KQL_OPERATORS as readonly string[]).includes(n) ? 'op' : 'field', text: n, key: `f:${n}` })),

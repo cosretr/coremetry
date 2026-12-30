@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { DataTableState, type DataTableStateStaticProps } from '@/components/ui/DataTable';
-import { fmtNum, fmtDurShort } from '@/lib/utils';
+import { fmtNum, fmtDurShort, fmtFixed } from '@/lib/utils';
 import { tf, useLang } from '@/lib/i18n';
 import type { ExternalPathRow } from '@/lib/types';
 
@@ -90,17 +90,17 @@ export function ExternalPaths({ paths, error, windowS, limit, dense }: {
             <tr key={r.path}>
               <td>
                 <span className="mono"
-                  title={L('rowTitle', { path: r.path, calls: fmtNum(r.calls), err: r.errorRate.toFixed(2), p99: r.p99Ms.toFixed(0) })}>
+                  title={L('rowTitle', { path: r.path, calls: fmtNum(r.calls), err: fmtFixed(r.errorRate, 2), p99: fmtFixed(r.p99Ms, 0) })}>
                   {ellipsizePathMiddle(r.path, maxChars)}
                 </span>
               </td>
               <td className="num">{fmtNum(r.calls)}</td>
               {!dense && (
                 <td className={`num ${r.errorRate > 5 ? 'cell-err' : r.errorRate > 1 ? 'cell-warn' : 'cell-faint'}`}>
-                  {r.errorRate.toFixed(2)}
+                  {fmtFixed(r.errorRate, 2)}
                 </td>
               )}
-              <td className={`num ${dense && r.errorRate > 5 ? 'cell-err' : ''}`}>{r.p99Ms.toFixed(0)}</td>
+              <td className={`num ${dense && r.errorRate > 5 ? 'cell-err' : ''}`}>{fmtFixed(r.p99Ms, 0)}</td>
             </tr>
           ))}
         </tbody>

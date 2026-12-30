@@ -22,7 +22,7 @@ import type { KafkaScope } from '@/lib/kafkaMetrics';
 import type { MetricsLinkContext, MetricsLinkSpec } from '@/lib/metricsLink';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — tek açılış deseni
 import { fmtSmart } from '@/lib/chartFmt';
-import { t, useLang } from '@/lib/i18n';
+import { t, useLang, uiT } from '@/lib/i18n';
 import type { SpanMetricSeries } from '@/lib/types';
 
 export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending, linkCtx, onZoom, onZoomReset }: {
@@ -58,7 +58,7 @@ export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending,
   );
   const bucket = spans?.bucketSec ?? 300;
   const tot = spansMode ? kafkaSpanTotals(spans, topic) : null;
-  const stat = (label: string, v: number | null | undefined, unit: string) => (
+  const stat = (label: string, v: number | null | undefined, unit?: string) => (
     <HttpStat key={label} label={label} value={spansPending ? '…' : v == null ? '—' : fmtSmart(v, unit)} />
   );
 
@@ -67,8 +67,8 @@ export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending,
       <h3 className="svc-kafka-h">{t('ktop.title', lang)}</h3>
       {tot && (
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-          {stat('Produce/s', tot.produceRate, 'reqps')}
-          {stat('Consume/s', tot.consumeRate, 'reqps')}
+          {stat(uiT('ui.m.produceS'), tot.produceRate)}
+          {stat(uiT('ui.m.consumeS'), tot.consumeRate)}
           {stat(t('ktop.col.err', lang), tot.errPct, '%')}
           {stat('p95', tot.p95Ms, 'ms')}
         </div>

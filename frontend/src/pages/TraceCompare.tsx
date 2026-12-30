@@ -18,7 +18,8 @@ import { fmtNs, fmtPct } from '@/lib/utils';
 import type { SpanRow, TraceDetailResponse } from '@/lib/types';
 import { useTraceSvcColors } from '@/components/traces/shared';
 import { traceHref } from '@/lib/traceHref';
-import { t, tf, useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
 
 type CompareTab = 'split' | 'diff';
 
@@ -87,8 +88,8 @@ function Inner() {
       <>
         <Topbar title={tn('page.traceCompare')} />
         <PageShell>
-          <Empty icon="↔" title="No trace selected">
-            Open a trace and click <b>Compare ↔</b> to start a side-by-side comparison.
+          <Empty icon="↔" title={uiT('ui.m.noTraceSelected')}>
+            {uiRich('ui.m.compareStart', { a: <b>{uiT('ui.m.compare2')}</b> })}
           </Empty>
         </PageShell>
       </>
@@ -133,7 +134,7 @@ function Inner() {
           </span>
           <input value={bDraft}
                  onChange={e => setBDraft(e.target.value.trim())}
-                 placeholder="paste trace ID…"
+                 placeholder={uiT('ui.m.pasteTraceId')}
                  style={{ width: 260, fontFamily: 'var(--font-mono)', fontSize: 12 }} />
           <Link to={`/trace/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(bDraft)}`}
                 aria-disabled={!bDraft}
@@ -145,23 +146,21 @@ function Inner() {
                   opacity: bDraft ? 1 : 0.5,
                   pointerEvents: bDraft ? 'auto' : 'none',
                 }}>
-            Load
+            {uiT('ui.m.load')}
           </Link>
           <span style={{ marginLeft: 'auto' }} />
         </div>
 
         {!b && (
-          <Empty icon="↔" title="Pick a second trace">
-            Paste a trace ID to compare against <code>{a.slice(0, 12)}…</code>.
-            The two will render side-by-side with their own critical paths
-            highlighted, so a regression jumps off the page.
+          <Empty icon="↔" title={uiT('ui.m.pickASecondTrace')}>
+            {uiRich('ui.m.comparePick', { a: <code>{a.slice(0, 12)}…</code> })}
           </Empty>
         )}
 
         {b && (
           <>
-            <TabStrip ariaLabel="Compare view" value={tab} onChange={setTab} style={{ marginBottom: 10 }}
-              tabs={[{ key: 'split', label: 'Split waterfall' }, { key: 'diff', label: 'Aligned diff' }]} />
+            <TabStrip ariaLabel={uiT('ui.m.compareView')} value={tab} onChange={setTab} style={{ marginBottom: 10 }}
+              tabs={[{ key: 'split', label: uiT('ui.m.splitWaterfall') }, { key: 'diff', label: uiT('ui.m.alignedDiff') }]} />
 
             {/* Split ızgarası: `.grid-2` (D8'in paylaşılan sınıfı) ≤640px'te
                 tek kolona düşüyor — iki 50% kolon 390px'lik bir telefonda
@@ -238,26 +237,26 @@ function TraceSide({ label, id, q, otherQ, svcColors }: {
               style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
           {id.slice(0, 12)}…
         </Link>
-        {q.isLoading && <span style={{ color: 'var(--text3)', fontSize: 12 }}>loading…</span>}
-        {q.isError && <span style={{ color: 'var(--err)', fontSize: 12 }}>load failed</span>}
+        {q.isLoading && <span style={{ color: 'var(--text3)', fontSize: 12 }}>{uiT('ui.m.loading2')}</span>}
+        {q.isError && <span style={{ color: 'var(--err)', fontSize: 12 }}>{uiT('ui.m.loadFailed')}</span>}
         {q.data && (
           <>
             <span style={{ color: 'var(--text2)', fontSize: 12 }}>
-              {spans.length} spans · {fmtNs(totalNs)}
+              {spans.length} {uiT('ui.m.spans3')} {fmtNs(totalNs)}
             </span>
             {/* v0.10.944 — iç içe sürelerin TOPLAMI yerine zincir uzunluğu +
                 kök duvar süresi (lib/criticalPath.ts gerekçesi). */}
             {critical && critical.spanCount > 0 && (
               <span style={{ color: 'var(--text3)', fontSize: 11 }}
                 title={t('ui.t.criticalPathNumberSpans', lang)}>
-                critical path · {critical.spanCount} span{critical.spanCount === 1 ? '' : 's'} · root {fmtNs(critical.rootWallNs)}
+                {uiT('ui.m.criticalPathN', { n: critical.spanCount, a: fmtNs(critical.rootWallNs) })}
               </span>
             )}
             {label === 'B' && otherQ.data && (
               <span style={{ marginLeft: 'auto', color: deltaColor, fontSize: 12, fontWeight: 600 }}>
                 {deltaNs >= 0 ? '+' : '−'}{fmtNs(Math.abs(deltaNs))}
                 <span style={{ color: 'var(--text3)', fontWeight: 400, marginLeft: 4 }}>
-                  vs A
+                  {uiT('ui.m.vsA')}
                 </span>
               </span>
             )}
@@ -381,9 +380,9 @@ function AlignedDiff({ aQ, bQ }: {
           display: 'flex', gap: 16, fontSize: 12, color: 'var(--text2)',
           marginBottom: 10, flexWrap: 'wrap',
         }}>
-          <span>{aligned.matched} matched</span>
-          <span style={{ color: 'var(--warn)' }}>{aligned.onlyInA} only in A</span>
-          <span style={{ color: 'var(--warn)' }}>{aligned.onlyInB} only in B</span>
+          <span>{aligned.matched} {uiT('ui.m.matched')}</span>
+          <span style={{ color: 'var(--warn)' }}>{aligned.onlyInA} {uiT('ui.m.onlyInA')}</span>
+          <span style={{ color: 'var(--warn)' }}>{aligned.onlyInB} {uiT('ui.m.onlyInB')}</span>
           {/* v0.9.869 (tutarlılık denetimi MT3) — "click a row to focus the
               path in either waterfall" cümlesi SİLİNDİ. Satırlarda onClick
               yoktu, cursor:pointer bile yoktu: var olmayan bir etkileşim vaat
@@ -396,7 +395,7 @@ function AlignedDiff({ aQ, bQ }: {
               absolute Δ desc" cümlesi yalan söylerdi. */}
           {dt.sort.id === null && (
             <span style={{ marginLeft: 'auto', color: 'var(--text3)' }}>
-              Sorted by absolute Δ desc
+              {uiT('ui.m.sortedByAbsoluteDesc')}
             </span>
           )}
         </div>
@@ -429,12 +428,12 @@ function AlignedDiff({ aQ, bQ }: {
                     <MiddleEllipsis className="svc-name__text" text={p.pathLabel} tail={24} />
                     {isOnlyA && (
                       <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 9 }}>
-                        only in A
+                        {uiT('ui.m.onlyInA')}
                       </span>
                     )}
                     {isOnlyB && (
                       <span className="badge b-warn" style={{ marginLeft: 6, fontSize: 9 }}>
-                        only in B
+                        {uiT('ui.m.onlyInB')}
                       </span>
                     )}
                     </span>

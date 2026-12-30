@@ -13,6 +13,7 @@ import { tsCompact } from '@/lib/utils';
 import { FlashBox, SettingsSection, humanize, useSettingsLoad, SettingsLoadError } from './shared';
 import { ProblemGraphMergeSection } from './ProblemGraphMergeSection';
 import { SLODefaultSection } from './SLODefaultSection';
+import { uiT } from '@/lib/i18n';
 
 // ── Bildirim politikası (v0.10.1533, Problem standardı R5) ──────────────────
 // Operatör kararları D2–D10 (docs/DECISIONS.md "Problem standardı + triage +
@@ -29,27 +30,27 @@ import { SLODefaultSection } from './SLODefaultSection';
 // koşar (ES-maliyet disiplini: aç-üzerine-getir).
 
 const MODE_HINT: Record<NotifyPolicy['mode'], string> = {
-  off: 'Yeni bar ölçülmez; bildirimler bugünkü gibi gider.',
-  shadow: 'Varsayılan. Bildirimler bugünkü gibi gider; yeni barın kararı yalnız ölçülür (replay + gölge satırları).',
-  enforce: 'Yeni bar gönderimi yönetir: P3 özete düşer, düşük güven ve taban altı tutulur, tekrar 12 sa susar.',
+  get off() { return uiT('ui.m.npModeOff'); },
+  get shadow() { return uiT('ui.m.npModeShadow'); },
+  get enforce() { return uiT('ui.m.npModeEnforce'); },
 };
 
 const OPEN_HOLD_HINT: Record<NotifyPolicy['mode'], string> = {
-  off: 'Açılış bekletmesi ölçülmez; bildirimler bugünkü gibi gider.',
-  shadow: 'Varsayılan. Bildirimler bugünkü gibi gider; bekletmenin düşüreceği açılışlar replay’de sayılır.',
-  enforce: 'İlk açılış bildirimi süre boyunca bekletilir; bu sürede kapanan Problem bildirilmez. P1, yükselme ve yeniden başlama bekletilmez.',
+  get off() { return uiT('ui.m.npHoldOff'); },
+  get shadow() { return uiT('ui.m.npHoldShadow'); },
+  get enforce() { return uiT('ui.m.npHoldEnforce'); },
 };
 
 const OPEN_HOLD_OPTIONS: Array<{ value: NotifyPolicy['mode']; label: string }> = [
-  { value: 'off', label: 'off — ölçme' },
-  { value: 'shadow', label: 'shadow — yalnız ölç (varsayılan)' },
-  { value: 'enforce', label: 'enforce — açılışı beklet' },
+  { value: 'off', get label() { return uiT('ui.m.offDoNotMeasure'); } },
+  { value: 'shadow', get label() { return uiT('ui.m.shadowMeasureOnlyDefault'); } },
+  { value: 'enforce', get label() { return uiT('ui.m.enforceHoldTheOpening'); } },
 ];
 
 const FAMILY_TR: Record<string, string> = {
-  error: 'Hata', latency: 'Gecikme', traffic: 'Trafik', availability: 'Erişilebilirlik', exception: 'Exception',
-  db: 'Veritabanı', external: 'Dış kaynak', runtime: 'Runtime', self: 'Coremetry', incident: 'Olay',
-  cluster: 'Küme', rule: 'Kural',
+  get error() { return uiT('ui.m.errors'); }, get latency() { return uiT('ui.m.npFamLatency'); }, get traffic() { return uiT('ui.m.npFamTraffic'); }, get availability() { return uiT('ui.m.npFamAvail'); }, exception: 'Exception',
+  get db() { return uiT('ui.m.npFamDb'); }, get external() { return uiT('ui.m.npFamExt'); }, runtime: 'Runtime', self: 'Coremetry', get incident() { return uiT('ui.m.npFamIncident'); },
+  get cluster() { return uiT('ui.m.npFamCluster'); }, get rule() { return uiT('ui.m.npFamRule'); },
 };
 
 // Faz 2 dilim 1 R9 (shadcn): inline stil yok; `.np-*` sayfa sınıfları Tailwind
@@ -123,18 +124,17 @@ export function NotifyPolicyTab() {
   const questionErr = questionUrlError(pol.questionChannelUrl ?? '');
 
   const save = async () => {
-    if (parsedDigest.error) { setMsg({ kind: 'err', text: `Özet saatleri: ${parsedDigest.error}` }); return; }
-    if (questionErr) { setMsg({ kind: 'err', text: `Soru kanalı linki: ${questionErr}` }); return; }
+    if (parsedDigest.error) { setMsg({ kind: 'err', text: uiT('ui.m.digestHours', { a: parsedDigest.error }) }); return; }
+    if (questionErr) { setMsg({ kind: 'err', text: uiT('ui.m.questionChannelLink', { a: questionErr }) }); return; }
     if (pol.mode === 'enforce') {
       const ok = await confirm({
-        title: 'Enforce kipine geçilsin mi?',
+        title: uiT('ui.m.switchToEnforceMode'),
         body: (
           <>
-            Yeni bar bildirimlerin <b>gönderimini</b> yönetecek: P3 özete düşer, düşük güvenli ve etki tabanının altındaki
-            sinyaller bildirilmez, aynı imza 12 sa tekrar etmez. {ready.ok ? ready.text : <b>{ready.text}</b>}
+            {uiT('ui.m.theNewBarWillManageNotification')} <b>{uiT('ui.m.sending')}</b> {uiT('ui.m.p3GoesToTheDigestLow')} {ready.ok ? ready.text : <b>{ready.text}</b>}
           </>
         ),
-        confirmLabel: 'Enforce’a geç',
+        confirmLabel: uiT('ui.m.switchToEnforce'),
         danger: !ready.ok,
       });
       if (!ok) return;
@@ -144,7 +144,7 @@ export function NotifyPolicyTab() {
       const saved = await api.putNotifyPolicy({ ...pol, digestTimes: parsedDigest.times, questionChannelUrl: (pol.questionChannelUrl ?? '').trim() });
       setPol(saved);
       setDigestRaw(saved.digestTimes.join(', '));
-      setMsg({ kind: 'ok', text: `Kaydedildi — kip: ${saved.mode}. Tüm pod'lara ≤ 30 sn içinde yayılır.` });
+      setMsg({ kind: 'ok', text: uiT('ui.m.savedModeReachesAllPodsWithin', { a: saved.mode }) });
     } catch (e) {
       setMsg({ kind: 'err', text: humanize(e) });
     } finally {
@@ -164,62 +164,62 @@ export function NotifyPolicyTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      <SettingsSection title="Bildirim politikası"
-        description="Problem standardı (D2–D10): bildirim önceliği = görünüm önceliği; düşük güven bildirilmez; etki tabanları; tekrar ve “problem değil” pencereleri. Enforce’a geçiş yöneticinin kararı — önce replay ile recall’u doğrulayın (D8).">
+      <SettingsSection title={uiT('ui.m.notificationPolicy')}
+        description={uiT('ui.m.problemStandardD2D10NotificationPriority')}>
         <div className={GRID}>
-          <SelectField label="Kip" value={pol.mode} hint={MODE_HINT[pol.mode]}
+          <SelectField label={uiT('ui.m.mode')} value={pol.mode} hint={MODE_HINT[pol.mode]}
             onChange={e => set('mode', e.target.value as NotifyPolicy['mode'])}>
-            <option value="off">off — ölçme</option>
-            <option value="shadow">shadow — yalnız ölç (varsayılan)</option>
-            <option value="enforce">enforce — gönderimi yönet</option>
+            <option value="off">{uiT('ui.m.offDoNotMeasure')}</option>
+            <option value="shadow">{uiT('ui.m.shadowMeasureOnlyDefault')}</option>
+            <option value="enforce">{uiT('ui.m.enforceManageSending')}</option>
           </SelectField>
-          <SelectField label="Şablon" value={pol.template ?? 'tr'}
-            hint="tr: Türkçe standart + yaşam döngüsü + imza başına tek e-posta konusu. legacy: eski biçim (geri dönüş)."
+          <SelectField label={uiT('ui.m.npTemplate')} value={pol.template ?? 'tr'}
+            hint={uiT('ui.m.trTurkishStandardLifecycleOneE')}
             onChange={e => set('template', e.target.value as 'tr' | 'legacy')}>
-            <option value="tr">tr — Türkçe standart</option>
-            <option value="legacy">legacy — eski biçim</option>
+            <option value="tr">{uiT('ui.m.trTurkishStandard')}</option>
+            <option value="legacy">{uiT('ui.m.legacyOldFormat')}</option>
           </SelectField>
-          <SelectField label="P3 bildirimleri" value={pol.p3}
-            hint="Yalnız enforce kipinde etkili. digest: günün özet saatlerinde tek mesaj."
+          <SelectField label={uiT('ui.m.p3Notifications')} value={pol.p3}
+            hint={uiT('ui.m.onlyInEnforceModeDigestOne')}
             onChange={e => set('p3', e.target.value as NotifyPolicy['p3'])}>
-            <option value="digest">özet (varsayılan)</option>
-            <option value="immediate">anında</option>
-            <option value="off">gönderme</option>
+            <option value="digest">{uiT('ui.m.digestDefault')}</option>
+            <option value="immediate">{uiT('ui.m.immediately2')}</option>
+            <option value="off">{uiT('ui.m.doNotSend')}</option>
           </SelectField>
-          <Field label="Özet saatleri (yerel)" value={digestRaw} placeholder="09:00, 16:00"
-            error={parsedDigest.error} hint="Takvim saat diliminde; en çok 6."
+          <Field label={uiT('ui.m.digestHoursLocal')} value={digestRaw} placeholder="09:00, 16:00"
+            error={parsedDigest.error} hint={uiT('ui.m.inTheCalendarTimeZoneAt')}
             onChange={e => setDigestRaw(e.target.value)} />
-          <Field label="Sessiz saat başlangıcı (yalnız P2)" value={pol.quietHours?.from ?? ''} placeholder="ör. 22:00"
+          <Field label={uiT('ui.m.quietHoursStartP2Only')} value={pol.quietHours?.from ?? ''} placeholder={uiT('ui.m.eG2200')}
             onChange={e => set('quietHours', e.target.value || pol.quietHours?.to ? { from: e.target.value, to: pol.quietHours?.to ?? '' } : null)} />
-          <Field label="Sessiz saat bitişi" value={pol.quietHours?.to ?? ''} placeholder="ör. 07:00"
+          <Field label={uiT('ui.m.quietHoursEnd')} value={pol.quietHours?.to ?? ''} placeholder={uiT('ui.m.eG0700')}
             onChange={e => set('quietHours', e.target.value || pol.quietHours?.from ? { from: pol.quietHours?.from ?? '', to: e.target.value } : null)} />
-          {num('Tekrar penceresi (sa)', pol.noiseDedupeHours, v => set('noiseDedupeHours', Number(v)),
-            'D3: aynı imza bu süre tekrar gitmez; öncelik yükselir, etki ≥ 2× ya da yüksek güvenli P1 ise gider.')}
-          {num('“Problem değil” susturması (sa)', pol.noiseMuteHours, v => set('noiseMuteHours', Number(v)),
-            'D5: işaret bildirimi bu süre susturur (varsayılan 168 = 7 gün); kalıcı gizleme yönetici işaretinde.')}
-          <SelectField label="Açılış bekletmesi" value={pol.openHold ?? 'shadow'} hint={OPEN_HOLD_HINT[pol.openHold ?? 'shadow']}
+          {num(uiT('ui.m.npDedupe'), pol.noiseDedupeHours, v => set('noiseDedupeHours', Number(v)),
+            uiT('ui.m.npDedupeHint'))}
+          {num(uiT('ui.m.npMute'), pol.noiseMuteHours, v => set('noiseMuteHours', Number(v)),
+            uiT('ui.m.npMuteHint'))}
+          <SelectField label={uiT('ui.m.openingHold')} value={pol.openHold ?? 'shadow'} hint={OPEN_HOLD_HINT[pol.openHold ?? 'shadow']}
             onChange={e => set('openHold', e.target.value as NotifyPolicy['mode'])}>
             {OPEN_HOLD_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </SelectField>
-          {num('Açılış bekletmesi (sn)', pol.openHoldSec ?? 90, v => set('openHoldSec', Number(v)),
-            '0–600; 0 = bekletme yok. Problem bu süre içinde kapanırsa açılış bildirimi gitmez.')}
+          {num(uiT('ui.m.npHoldSec'), pol.openHoldSec ?? 90, v => set('openHoldSec', Number(v)),
+            uiT('ui.m.npHoldSecHint'))}
           {/* v0.10.2540 — Problem bildirimlerinin sonunda "Sorularınız için Zoom kanalı" linki. */}
-          <Field label="Soru kanalı linki" type="url" value={pol.questionChannelUrl ?? ''} placeholder="https://…"
-            error={questionErr} hint="Problem bildirimlerinin sonuna “Sorularınız için Zoom kanalı” olarak eklenir; boşsa eklenmez."
+          <Field label={uiT('ui.m.questionChannelLink2')} type="url" value={pol.questionChannelUrl ?? ''} placeholder="https://…"
+            error={questionErr} hint={uiT('ui.m.addedToTheEndOfProblem')}
             onChange={e => set('questionChannelUrl', e.target.value)} />
         </div>
-        <h3 className="mt-4 mb-2 text-[length:var(--fs-md)] font-semibold">Etki tabanları (D6 — “asla yalnız yüzde”)</h3>
+        <h3 className="mt-4 mb-2 text-[length:var(--fs-md)] font-semibold">{uiT('ui.m.impactFloorsD6NeverPercentageAlone')}</h3>
         <div className={GRID}>
-          {num('Hata: başarısız / 5 dk', pol.impactFloors.errorFailed5m, v => setFloor('errorFailed5m', v))}
-          {num('Hata: oran (%)', pol.impactFloors.errorPct, v => setFloor('errorPct', v), 'Yüzde kolu yalnız çağrı tabanı geçilmişken.')}
-          {num('Çağrı tabanı / 5 dk', pol.impactFloors.minCalls5m, v => setFloor('minCalls5m', v))}
-          {num('Gecikme: p99 artışı (ms)', pol.impactFloors.latencyP99DeltaMs, v => setFloor('latencyP99DeltaMs', v))}
-          {num('Trafik düşüşü (%)', pol.impactFloors.trafficDropPct, v => setFloor('trafficDropPct', v))}
-          {num('Trafik: taban çağrı / 5 dk', pol.impactFloors.trafficMinBaselineCalls5m, v => setFloor('trafficMinBaselineCalls5m', v))}
+          {num(uiT('ui.m.npFlErr'), pol.impactFloors.errorFailed5m, v => setFloor('errorFailed5m', v))}
+          {num(uiT('ui.m.npFlErrPct'), pol.impactFloors.errorPct, v => setFloor('errorPct', v), uiT('ui.m.npFlErrPctHint'))}
+          {num(uiT('ui.m.npFlCalls'), pol.impactFloors.minCalls5m, v => setFloor('minCalls5m', v))}
+          {num(uiT('ui.m.npFlLat'), pol.impactFloors.latencyP99DeltaMs, v => setFloor('latencyP99DeltaMs', v))}
+          {num(uiT('ui.m.npFlDrop'), pol.impactFloors.trafficDropPct, v => setFloor('trafficDropPct', v))}
+          {num(uiT('ui.m.npFlDropCalls'), pol.impactFloors.trafficMinBaselineCalls5m, v => setFloor('trafficMinBaselineCalls5m', v))}
         </div>
         <div className={`mt-3 ${ACTIONS}`}>
-          <Button onClick={() => { void save(); }} loading={busy}>Kaydet</Button>
-          {pol.updatedBy && <span className="field-hint">Son değişiklik: {pol.updatedBy}{pol.updatedAt ? ` · ${tsCompact(pol.updatedAt)}` : ''}</span>}
+          <Button onClick={() => { void save(); }} loading={busy}>{uiT('ui.m.save')}</Button>
+          {pol.updatedBy && <span className="field-hint">{uiT('ui.m.lastChange')} {pol.updatedBy}{pol.updatedAt ? ` · ${tsCompact(pol.updatedAt)}` : ''}</span>}
         </div>
         {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
       </SettingsSection>
@@ -230,11 +230,11 @@ export function NotifyPolicyTab() {
       {/* v0.10.2579 — SLO'suz servisler için varsayılan SLO; yalnız replay gölgesi. */}
       <SLODefaultSection />
 
-      <SettingsSection title="Replay — son 14 gün"
-        description="Geçmiş bildirimler yeni barla yeniden oynatılır: aile başına bugün giden ve yeni barla gidecek açılışlar, tutma nedenleri ve recall (D8).">
+      <SettingsSection title={uiT('ui.m.replayLast14Days')}
+        description={uiT('ui.m.pastNotificationsAreReplayedAgainstThe')}>
         <div className={`mb-2.5 ${ACTIONS}`}>
           <Button variant="outline" onClick={() => { void runReplay(); }} loading={replayBusy}>
-            {replay ? 'Yeniden çalıştır' : 'Replay’i çalıştır'}
+            {replay ? uiT('ui.m.runAgain') : uiT('ui.m.runReplay')}
           </Button>
           {replay && (ready.ok
             ? <Badge variant="secondary" title={recallTitle(replay)}>{ready.text}</Badge>
@@ -248,15 +248,15 @@ export function NotifyPolicyTab() {
                 storageKey="notify-replay-families" columns={FAMILY_COLS} rows={replay.families ?? []}
                 sort={{ initial: { id: 'sentBefore', dir: 'desc' } }}
                 getRowKey={f => f.family}
-                state={{ kind: 'empty', message: 'Bu pencerede bildirim yok' }}
+                state={{ kind: 'empty', message: uiT('ui.m.noNotificationsInThisWindow') }}
                 renderCell={familyCell} />
             </div>
             {replay.recall.held > 0 && (
               <div className="mt-2.5 text-[length:var(--fs-sm)] text-(--text)" role="alert">
-                <b>Yeni barın tutacağı gerçek olaylar:</b>
+                <b>{uiT('ui.m.realEventsTheNewBarWould')}</b>
                 <ul className={LIST}>
                   {replay.recall.cases.slice(0, 20).map(c => (
-                    <li key={c.id}>{c.headline} — {c.priority} · {holdLabel(c.hold)}{c.reason === 'confirmed_case' ? ' · onaylı vaka' : ' · “Gerçek problem” işareti'}</li>
+                    <li key={c.id}>{c.headline} — {c.priority} · {holdLabel(c.hold)}{c.reason === 'confirmed_case' ? ' ' + uiT('ui.m.confirmedCase') : ' ' + uiT('ui.m.markedRealProblem')}</li>
                   ))}
                 </ul>
               </div>
@@ -269,8 +269,8 @@ export function NotifyPolicyTab() {
                     {replay.openHold.drops.slice(0, 20).map(d => (
                       <li key={d.id}>
                         {d.headline} — {d.priority} · {Math.round(d.livedSec)} sn
-                        {d.reopened ? ` · ${Math.round((d.reopenAfterSec ?? 0) / 60)} dk sonra yeniden açıldı` : ''}
-                        {d.escalated ? ' · yükseldi' : ''}{d.real ? ' · gerçek' : ''}
+                        {d.reopened ? ' ' + uiT('ui.m.reopenedAfterMin', { a: Math.round((d.reopenAfterSec ?? 0) / 60) }) : ''}
+                        {d.escalated ? ' ' + uiT('ui.m.escalated') : ''}{d.real ? ' ' + uiT('ui.m.real') : ''}
                       </li>
                     ))}
                   </ul>
@@ -287,13 +287,13 @@ export function NotifyPolicyTab() {
         )}
       </SettingsSection>
 
-      <SettingsSection title="P3 özet kuyruğu"
-        description="Enforce kipinde özete düşen P3 bildirimleri; günün özet saatlerinde kanal ve ekip başına tek mesajda gider.">
-        {digest === null ? <div className="field-hint">Kuyruk okunamadı.</div>
-          : digest.items.length === 0 ? <div className="field-hint">Bekleyen kalem yok{digest.lastSlot ? ` · son özet ${digest.lastSlot}` : ''}.</div>
+      <SettingsSection title={uiT('ui.m.p3DigestQueue')}
+        description={uiT('ui.m.p3NotificationsThatWentToThe')}>
+        {digest === null ? <div className="field-hint">{uiT('ui.m.couldNotReadTheQueue')}</div>
+          : digest.items.length === 0 ? <div className="field-hint">{uiT('ui.m.nothingWaiting')}{digest.lastSlot ? ' ' + uiT('ui.m.lastDigest', { a: digest.lastSlot }) : ''}.</div>
             : (
               <>
-                <div className="field-hint">{digest.items.length} bekleyen kalem{digest.lastSlot ? ` · son özet ${digest.lastSlot}` : ''}</div>
+                <div className="field-hint">{digest.items.length} {uiT('ui.m.waiting')}{digest.lastSlot ? ' ' + uiT('ui.m.lastDigest', { a: digest.lastSlot }) : ''}</div>
                 <ul className={LIST}>
                   {digest.items.slice(0, 20).map(it => (
                     <li key={it.signature}>{it.headline} — {it.impact}{it.count > 1 ? ` (×${it.count})` : ''}</li>

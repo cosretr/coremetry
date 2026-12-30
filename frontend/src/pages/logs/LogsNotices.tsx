@@ -9,7 +9,7 @@
 // uygulanamadı rozetleri orada da görünür, partial / degraded yalnız statikte.
 import type { LogsNoticeFlags } from '@/lib/types';
 import { scopeReasonText } from '@/lib/logsScope';
-import { t, tf, useLang, useT } from '@/lib/i18n';
+import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
 
 export interface LogsNoticesProps {
   live: boolean;
@@ -44,8 +44,8 @@ export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFa
        environment field resolved in the index mapping. Never set by CH. */
     !!env && !!data?.envUnapplied && (
       <span key="env" className="badge b-warn"
-        title={'The env filter could not be applied on this log source: no deployment-environment field was found in the index mapping (self-discovery probed resource.deployment.environment[.name], deployment.environment[.name], labels.deployment_environment, env, environment).\nThe rows below are UNFILTERED — all environments.\nFix: set the Environment field in Settings → Elasticsearch → Document field map.'}>
-        ⚠ env “{env}” not applied — this log source has no recognisable environment field
+        title={uiT('ui.m.theEnvFilterCouldNotBe')}>
+        {uiT('ui.m.env2')}{env}{uiT('ui.m.notAppliedThisLogSourceHas')}
       </span>
     ),
     /* v0.10.1477 — HONEST team-filter chip (env çipinin eşi): takım alanı
@@ -68,16 +68,16 @@ export function LogsNotices({ live, env, team, severity, hasTrace, data, scopeFa
        alanı yoksa exists filtresi hiçbir doc'la eşleşemez. */
     hasTrace && !!data?.hasTraceUnapplied && (
       <span key="trace" className="badge b-warn"
-        title={'The with-trace filter could not be applied on this log source: none of the structural trace-id fields (trace.id, trace_id, traceId, TraceId or a configured override) exist in the index mapping — the trace ids likely live only inside the log message body.\nTrace→log pivots keep working via body match; this filter cannot.\nFix: map a trace-id field in Settings → Elasticsearch → Document field map (if your pipeline emits one).'}>
-        ⚠ “with trace” not applied — this log source has no structural trace-id field
+        title={uiT('ui.m.theWithTraceFilterCouldNot')}>
+        {uiT('ui.m.withTraceNotAppliedThisLog')}
       </span>
     ),
     /* v0.9.288 — honesty envelope: ES soft timeout (10s) → partial answer. */
     !live && !!data?.partial && (
       <span key="partial" className="badge b-warn"
-        title={'Elasticsearch did not finish this query: it hit the soft timeout (10s) and/or lost shards, and returned the part it had computed.\nEVERY number on this page is a subset — the row count, the severity chips and the histogram above them.\nA dip in the chart may be this timeout rather than a drop in traffic.\nNarrow the window, add a service filter, or make the search more selective.'}>
-        ⚠ partial result — ES returned what it had computed
-        {shardsFailed > 0 && ` · ${shardsFailed} shard${shardsFailed === 1 ? '' : 's'} did not answer`}
+        title={uiT('ui.m.elasticsearchDidNotFinishThisQuery')}>
+        {uiT('ui.m.partialResultEsReturnedWhatIt')}
+        {shardsFailed > 0 && ' ' + uiT('ui.m.shardDidNotAnswer', { a: shardsFailed, b: shardsFailed === 1 ? '' : 's' })}
       </span>
     ),
     /* v0.10.415 (B1) — yavaş/erişilemeyen backend 200 {degraded} döner;

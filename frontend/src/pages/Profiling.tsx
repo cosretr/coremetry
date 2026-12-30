@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.451 (dış denetim D3 kalan); v0.10.1356 R4
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
-import { useT, t, useLang } from '@/lib/i18n';
+import { useT, t, useLang, uiT } from '@/lib/i18n';
 import { IconFlame } from '@/components/icons';
 import { ServicePicker } from '@/components/ServicePicker';
 import { MethodHotspotsView } from '@/components/coremetry/profiling/MethodHotspotsView';
 import { useProfiles, useProfileHotspots } from '@/lib/queries';
 import { copyToClipboard } from '@/lib/clipboard';
-import { tsShort, timeRangeToNs, fmtNum, rowClickHandlers } from '@/lib/utils';
+import { tsShort, timeRangeToNs, fmtNum, rowClickHandlers, fmtFixed, fmtMs } from '@/lib/utils';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState,
@@ -28,13 +28,13 @@ const PROFILE_COLS: ColumnDef<ProfileRow>[] = [
   { id: 'host',    label: 'Host',    sortValue: p => p.hostName ?? '',   naturalDir: 'asc',  width: 180 },
 ];
 const TYPES = [
-  { v: '', label: 'All types' },
+  { v: '', get label() { return uiT('ui.m.allTypes'); } },
   { v: 'cpu', label: 'CPU' },
-  { v: 'wall', label: 'Wall' },
-  { v: 'lock', label: 'Lock' },
+  { v: 'wall', get label() { return uiT('ui.m.wall'); } },
+  { v: 'lock', get label() { return uiT('ui.m.lock'); } },
   { v: 'heap', label: 'Heap' },
   { v: 'goroutine', label: 'Goroutine' },
-  { v: 'alloc', label: 'Alloc' },
+  { v: 'alloc', get label() { return uiT('ui.m.alloc'); } },
 ];
 
 /** v0.10.1356 (R4) — profil satırının TEK hedefi (Link, satır tıkı, j/k Enter). */
@@ -138,9 +138,9 @@ export default function ProfilingPage() {
               state nudges the operator if they switch without
               picking one. */}
           <SegmentedControl aria-label={t('ui.t.profileView', lang)} value={view} onChange={setView}
-            options={[{ value: 'list', label: 'Profiles' }, { value: 'hotspots', label: 'Hotspots' }]} />
+            options={[{ value: 'list', label: uiT('ui.m.profiles') }, { value: 'hotspots', label: uiT('ui.m.hotspots') }]} />
           <ServicePicker value={service} onChange={setService}
-            placeholder="Service…" width={170} />
+            placeholder={uiT('ui.m.service5')} width={170} />
           <select value={view === 'hotspots' ? ptype || 'cpu' : ptype} onChange={e => setPtype(e.target.value)}>
             {TYPES.filter(t => t.v || view === 'list').map(t => <option key={t.v} value={t.v}>{t.label}</option>)}
           </select>
@@ -154,13 +154,13 @@ export default function ProfilingPage() {
                       borderRadius: 6,
                       color: 'var(--accent2)',
                       display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <IconFlame size={14} /> Open Pyroscope ↗
+            <IconFlame size={14} /> {uiT('ui.m.openPyroscope')}
           </a>
           {/* v0.10.924 — buton bütünlüğü Faz 2: elle boyanmış `.sec` yerine
               Button (md = araç çubuğundaki select/segmented yüksekliği). */}
           <Button variant="secondary" aria-expanded={setupOpen}
             onClick={() => setSetupOpen(o => !o)}>
-            {setupOpen ? '× Close setup' : '⌘ Setup recipes'}
+            {setupOpen ? uiT('ui.m.closeSetup') : uiT('ui.m.setupRecipes')}
           </Button>
         </div>
 
@@ -191,7 +191,7 @@ export default function ProfilingPage() {
                       </td>
                       <td><span className="badge b-info">{p.profileType.toUpperCase()}</span></td>
                       {/* v0.10.943 — sayı kolonu (S2/T4): arayüz fontu, başlıkla aynı sağa hiza. */}
-                      <td className="num">{p.durationMs > 0 ? `${(p.durationMs/1000).toFixed(1)}s` : '—'}</td>
+                      <td className="num">{p.durationMs > 0 ? fmtMs(p.durationMs) : '—'}</td>
                       <td className="num">{fmtNum(p.sampleCount)}</td>
                       <td className="mono cell-muted">{p.hostName || '—'}</td>
                     </tr>
@@ -252,9 +252,9 @@ function SetupRecipes() {
       background: 'var(--bg1)', border: '1px solid var(--border)',
     }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>Wire your service</span>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>{uiT('ui.m.wireYourService')}</span>
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-          POST pprof bytes to <code>/v1/profiles</code> · headers carry the metadata · no agent / collector required
+          {uiT('ui.m.postPprofBytesTo')} <code>/v1/profiles</code> {uiT('ui.m.headersCarryTheMetadataNoAgent')}
         </span>
       </div>
       {/* v0.10.924 — buton bütünlüğü Faz 2: elle çizilmiş alt-çizgili sekmeler
@@ -264,10 +264,9 @@ function SetupRecipes() {
         value={active} onChange={setActive} />
       {cur.body}
       <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text3)' }}>
-        Required headers on every push: <code>X-Coremetry-Service</code>,
+        {uiT('ui.m.requiredHeadersOnEveryPush')} <code>X-Coremetry-Service</code>,
         {' '}<code>X-Coremetry-Host</code>, <code>X-Coremetry-Profile-Type</code>
-        {' '}(cpu / wall / lock / heap / goroutine / alloc), <code>X-Coremetry-Start-Time-Ns</code>.
-        Optional: <code>X-Coremetry-Duration-Ns</code> for sampled profiles.
+        {' '}(cpu / wall / lock / heap / goroutine / alloc), <code>X-Coremetry-Start-Time-Ns</code>{uiT('ui.m.optional')} <code>X-Coremetry-Duration-Ns</code> {uiT('ui.m.forSampledProfiles')}
       </div>
     </div>
   );
@@ -292,7 +291,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
           için is-overlay opak zemin verir (uzun satır etiketin altından akmaz). */}
       <Button variant="secondary" size="xs" onClick={onCopy} className="is-overlay"
         style={{ position: 'absolute', top: 6, right: 6 }}>
-        {copied ? '✓ copied' : 'Copy'}
+        {copied ? uiT('ui.m.copied3') : uiT('ui.m.copy')}
       </Button>
       <pre style={{
         margin: 0, padding: 12, background: 'var(--bg)',

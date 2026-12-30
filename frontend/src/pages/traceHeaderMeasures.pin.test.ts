@@ -125,10 +125,10 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
   it('kiosk — aynı küme; id ve kaynak rozetleri solda', () => {
     const r = clusterRange(kiosk);
     for (const n of ['<SvcBadge name={root.serviceName}', '<span className="badge b-err">ERROR</span>',
-      'error span{errSpans', '<code className="trace-kiosk__id">', "bundle.source === 'tempo'", 'bundle.spanCapped']) {
+      "uiT('ui.m.errorSpansN', { n: errSpans })", '<code className="trace-kiosk__id">', "bundle.source === 'tempo'", 'bundle.spanCapped']) {
       expectBefore(kiosk, n, r);
     }
-    for (const n of ['className="trace-summary__dur"', 'spans · {svcCount}', '{tsLong(root.startTime)}']) {
+    for (const n of ['className="trace-summary__dur"', "uiT('ui.m.servicesN', { n: svcCount })", '{tsLong(root.startTime)}']) {
       expectInside(kiosk, n, r);
     }
   });
@@ -136,7 +136,7 @@ describe('trace başlığı: ölçüler sağa dayalı kümede (v0.10.1347)', () 
   it('public trace — aynı küme; id ve durum solda', () => {
     const r = clusterRange(pub);
     for (const n of ['{data.traceId}', '<span className="badge b-err">ERROR</span>']) expectBefore(pub, n, r);
-    for (const n of ['className="trace-summary__dur"', '{data.spans.length} spans', '{tsLong(root.startTime)}']) {
+    for (const n of ['className="trace-summary__dur"', "uiT('ui.m.spansN', { n: data.spans.length })", '{tsLong(root.startTime)}']) {
       expectInside(pub, n, r);
     }
   });

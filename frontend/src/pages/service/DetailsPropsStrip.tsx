@@ -12,7 +12,7 @@ import { serviceHref } from '@/lib/serviceHref';
 import type { TimeRange } from '@/lib/types';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { useT, useLang, t } from '@/lib/i18n';
+import { useT, useLang, t, uiT } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import { bytes } from '@/lib/format/bytes';
 import { useServiceHosts } from './ServiceHostInfra';
@@ -99,15 +99,15 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
   // içerik ve kaynaklar aynı (K5, v0.10.1257), satır içi stil yok.
   return (
     <KeyValue className="ov-mb" aria-label={t('ui.t.serviceProperties', lang)}>
-      {tech && <KeyValueRow k="Technology" v={tech} />}
+      {tech && <KeyValueRow k={uiT('ui.m.technology2')} v={tech} />}
       {version && (
-        <KeyValueRow k="Version" v={<>
+        <KeyValueRow k={uiT('ui.m.version')} v={<>
           <span className="mono">{version}</span>
           {last && (
             <>
               {' · '}
-              <a href="#deploys" className="accent" title="Recent rollouts panel" onClick={reopenDeploys}>
-                deployed {tsRel(last.timeUnixNs)}
+              <a href="#deploys" className="accent" title={uiT('ui.m.recentRolloutsPanel')} onClick={reopenDeploys}>
+                {uiT('ui.m.deployed')} {tsRel(last.timeUnixNs)}
               </a>
             </>
           )}

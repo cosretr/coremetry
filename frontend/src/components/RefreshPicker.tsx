@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { windowText } from '@/lib/format/duration';
 import { useIsFetching } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { IconButton } from './ui/IconButton';
@@ -64,7 +65,7 @@ export function RefreshPicker() {
   const choices = REFRESH_CHOICES.filter(c => c === 'off' || REFRESH_CHOICE_SECONDS[c] >= minSec);
   const title = manual ? t('rp.manualReason')
     : sec === 0 ? t('rp.offReason')
-    : t('rp.every').replace('{t}', value);
+    : t('rp.every').replace('{t}', windowText(value));
   const caption = manual || sec === 0 ? ''
     : paused === 'absolute' ? t('rp.pausedAbsolute')
     : paused ? t('rp.pausedEdit')
@@ -80,7 +81,7 @@ export function RefreshPicker() {
         onChange={e => setSec(REFRESH_CHOICE_SECONDS[e.target.value as RefreshChoice] ?? 0)}>
         {manual
           ? <option value="off">{t('rp.manualOnly')}</option>
-          : choices.map(c => <option key={c} value={c}>{c === 'off' ? t('rp.off') : c}</option>)}
+          : choices.map(c => <option key={c} value={c}>{c === 'off' ? t('rp.off') : windowText(c)}</option>)}
       </select>
       {!narrow && caption && <span className="rp-caption" title={title}>{caption}</span>}
       <span className="sr-only" aria-live="polite">{announce}</span>

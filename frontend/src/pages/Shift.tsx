@@ -1,4 +1,5 @@
 import { enTerms } from '@/lib/enTerms';
+import { windowText } from '@/lib/format/duration';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -9,13 +10,13 @@ import { SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton 
 import { IconSparkles } from '@/components/icons';
 import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
 import { api } from '@/lib/api';
-import { tsLong, fmtFixed, fmtPct } from '@/lib/utils';
+import { tsLong, fmtFixed, fmtPct, fmtMs } from '@/lib/utils';
 import { serviceHref, eventLifespanWindow, exceptionGroupWindow } from '@/lib/serviceHref';
 import { SHIFT_WINDOWS, normalizeShiftWindow, shiftWindowNs } from './shift/shiftWindow';
 import type { Problem, ChangedService, ExceptionGroup } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { RenderedMarkdown } from '@/components/Markdown';
-import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, useT, type Lang, uiT, stateText } from '@/lib/i18n';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
@@ -116,7 +117,7 @@ export default function ShiftPage() {
     <PageShell>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 16px' }}>
         <SegmentedControl size="sm" aria-label={t('ui.g.shiftWindow', lang)} value={w} onChange={setW}
-          options={SHIFT_WINDOWS.map(win => ({ value: win, label: tf('ui.g.last', lang, { a: win }) }))} />
+          options={SHIFT_WINDOWS.map(win => ({ value: win, label: tf('ui.g.last', lang, { a: windowText(win) }) }))} />
         <Button variant="secondary" size="sm" onClick={explain} disabled={ai.busy}
           title={t('ui.t.aiNarratesPreparedEvidence', lang)}>
           <IconSparkles /> {t('ui.t.narrateShift', lang)}
@@ -168,11 +169,11 @@ export default function ShiftPage() {
                     <td><EntityLink to={{ kind: 'subject', service: p.service, subjectKind: p.kind, opts: { range: eventLifespanWindow(p) } }} /></td>
                     <td><Link to={`/problems?problem=${encodeURIComponent(p.id)}`}>{p.ruleName}</Link></td>
                     <td className="mono">{tsLong(p.startedAt)}</td>
-                    <td>{p.resolvedAt ? tf('ui.g.closed', lang, { a: tsLong(p.resolvedAt) }) : p.status}</td>
+                    <td>{p.resolvedAt ? tf('ui.g.closed', lang, { a: tsLong(p.resolvedAt) }) : stateText(p.status)}</td>
                     <td title={p.rootCause?.topSuspect ?? ''}>
                       {p.rootCause?.topSuspect
                         ? `${p.rootCause.topSuspect} (%${Math.round((p.rootCause.confidence ?? 0) * 100)})`
-                        : p.recentDeploy ? `deploy${p.recentDeploy.version ? ` ${p.recentDeploy.version}` : ''}` : '—'}
+                        : p.recentDeploy ? uiT('ui.m.deploy3', { a: p.recentDeploy.version ? ` ${p.recentDeploy.version}` : '' }) : '—'}
                     </td>
                   </tr>
                 ))}
@@ -281,10 +282,11 @@ function deltaCell(base: number, cur: number, unit: string, deltaPct: number) {
   // v0.10.929 (K5) — iyileşme nötr (--text2), kötüleşme kırmızı kalır;
   // eşit değer (cur === base) nötr ve ok işaretsiz (eskiden yeşil '↓').
   const worse = cur > base;
+  const val = (v: number) => (unit === 'ms' ? fmtMs(v) : unit === '%' ? fmtPct(v, 1) : `${fmtFixed(v, 1)}${unit}`);
   const arrow = cur > base ? ' ↑' : cur < base ? ' ↓' : '';
   return (
     <span style={{ color: worse ? 'var(--err)' : 'var(--text2)' }}>
-      {fmtFixed(base, 1)}{unit} → {fmtFixed(cur, 1)}{unit} ({deltaPct > 0 ? '+' : ''}{fmtPct(deltaPct, 0)}){arrow}
+      {val(base)} → {val(cur)} ({deltaPct > 0 ? '+' : ''}{fmtPct(deltaPct, 0)}){arrow}
     </span>
   );
 }

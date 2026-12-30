@@ -58,7 +58,7 @@ export function KafkaConsumersTable({ range, win, clusterOf }: {
       }
       case 'lag': return r.lag == null ? '—' : fmtNum(r.lag);
       case 'lead': return r.lead == null ? '—' : fmtNum(r.lead);
-      case 'rate': return r.rate == null ? '—' : fmtSmart(r.rate, 'reqps');
+      case 'rate': return r.rate == null ? '—' : fmtSmart(r.rate);
       case 'poll': return r.pollSec == null ? '—' : fmtSmart(r.pollSec, 's');
       case 'state': {
         const st = consumerState(r.lag);

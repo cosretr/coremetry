@@ -14,9 +14,9 @@ const ksm: Rollout = {
 describe('serviceRolloutLabel', () => {
   it('pod-churn satırı bugünkü metinler (v1 değişmez)', () => {
     expect(isKsmRollout(churn)).toBe(false);
-    expect(rolloutHeadline(churn)).toBe('↻ 3 pods replaced');
-    expect(rolloutHeadline({ ...churn, podsRemoved: 1 })).toBe('↻ 1 pod replaced');
-    expect(rolloutCounts(churn)).toEqual({ text: '+3/−3', title: '3 new · 3 retired · 3 now active' });
+    expect(rolloutHeadline(churn)).toBe('↻ 3 pod değişti');
+    expect(rolloutHeadline({ ...churn, podsRemoved: 1 })).toBe('↻ 1 pod değişti');
+    expect(rolloutCounts(churn)).toEqual({ text: '+3/−3', title: '3 yeni · 3 kapandı · 3 şu an etkin' });
     expect(rolloutExplainVersion({ ...churn, versionAfter: '' })).toBe('rollout (3 pods)');
     expect(rolloutExplainVersion({ ...churn, versionAfter: '', kind: 'restart' })).toBe('restart (3 pods)');
   });
@@ -26,7 +26,7 @@ describe('serviceRolloutLabel', () => {
     expect(rolloutHeadline(ksm)).toBe('↻ StatefulSet pg · In progress');
     expect(rolloutCounts(ksm).text).toBe('2/3');
     expect(rolloutCounts(ksm).title).toContain('1 hazır');
-    for (const s of [rolloutHeadline(ksm), rolloutCounts(ksm).text]) expect(s).not.toMatch(/replaced|−0/);
+    for (const s of [rolloutHeadline(ksm), rolloutCounts(ksm).text]) expect(s).not.toMatch(/değişti|−0/);
     expect(rolloutExplainVersion({ ...ksm, versionAfter: '' })).toBe('rollout (StatefulSet pg)');
     expect(rolloutHeadline({ ...ksm, workloadKind: undefined, workload: undefined })).toBe('↻ Deployment ? · In progress');
   });

@@ -16,7 +16,7 @@ import { buildWatcherTimeline, summarizeWatcherHistory, type WatcherTimelineEntr
 import { WatcherImportModal } from './alerts/WatcherImportModal';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, t, useLang } from '@/lib/i18n';
+import { useT, t, useLang, uiT } from '@/lib/i18n';
 import { TriageStatusBadge } from '@/features/anomalies/statusTone'; // v0.10.929 (K5) — tek durum sözlüğü (hafif yaprak)
 
 // /watchers (v0.9.196) — dedicated surface for the imported ES
@@ -125,7 +125,7 @@ export default function WatchersPage() {
     : {
         kind: 'empty',
         message: tn('ui.g.noWatchersYetImportElasticsearch'),
-        detail: canEdit && <Button variant="primary" onClick={() => setShowImport(true)}>⤓ Import ES watcher</Button>,
+        detail: canEdit && <Button variant="primary" onClick={() => setShowImport(true)}>{uiT('ui.m.importEsWatcher')}</Button>,
       };
 
   return (
@@ -134,14 +134,13 @@ export default function WatchersPage() {
       <PageShell>
         <PageControls sticky style={{ marginBottom: 14 }}>
           <span style={{ color: 'var(--text2)', fontSize: 12 }}>
-            Imported ES Watcher definitions, evaluated on their own schedule against the
-            log backend. Click a row for its fire / notification / resolve history.
+            {uiT('ui.m.importedEsWatcherDefinitionsEvaluatedOn')}
           </span>
           {canEdit && (
             <Button variant="secondary" onClick={() => setShowImport(true)}
               style={{ marginLeft: 'auto' }}
-              title="Paste an Elasticsearch Watcher definition (PUT _watcher/watch body) and import it as an alert rule">
-              ⤓ Import ES watcher
+              title={uiT('ui.m.pasteAnElasticsearchWatcherDefinitionPut')}>
+              {uiT('ui.m.importEsWatcher')}
             </Button>
           )}
         </PageControls>
@@ -162,7 +161,7 @@ export default function WatchersPage() {
               color: 'var(--warn)', border: '1px solid var(--warn)',
               borderRadius: 6, background: 'color-mix(in srgb, var(--warn) 8%, transparent)',
             }}>
-              ⚠ Summary rollup unavailable — "Last fire" / "Fires (24h)" columns may be stale or empty.
+              {uiT('ui.m.summaryRollupUnavailableLastFireFires')}
             </div>
           )}
           <table {...dt.tableProps}>
@@ -177,16 +176,16 @@ export default function WatchersPage() {
                   <tr key={r.id} {...rp} className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}
                     {...rowActivation(() => openWatcher(r.id))}>
                     <td><b>{r.name}</b></td>
-                    <td className="mono" title={r.watcherJson ? 'Imported ES watch — condition projected from the stored definition' : undefined}>
+                    <td className="mono" title={r.watcherJson ? uiT('ui.m.importedEsWatchConditionProjectedFrom') : undefined}>
                       hits.total {r.comparator} {r.threshold}
                     </td>
                     <td>{fmtDurShort(r.windowSec)}</td>
                     <td>
                       {/* v0.10.929 (K5) — açık/kapalı bir ayar durumu, sağlık değil: ON nötr. */}
                       {r.enabled
-                        ? <span className="badge b-gray">ON</span>
+                        ? <span className="badge b-gray">{uiT('ui.m.on')}</span>
                         : <span className="badge b-gray"
-                            title={r.disabledReason || 'Disabled by operator'}>OFF</span>}
+                            title={r.disabledReason || uiT('ui.m.disabledByOperator')}>{uiT('ui.m.off2')}</span>}
                       {canEdit && (
                         <Button variant="secondary" size="sm"
                           style={{ marginLeft: 6 }}
@@ -194,14 +193,14 @@ export default function WatchersPage() {
                             e.stopPropagation(); // satır tıklaması drawer açmasın
                             (r.enabled ? disableRule : enableRule).mutate(r.id);
                           }}>
-                          {r.enabled ? 'Disable' : 'Enable'}
+                          {r.enabled ? uiT('ui.m.disable') : uiT('ui.m.enable')}
                         </Button>
                       )}
                     </td>
                     <td title={r.lastFire ? tsLong(r.lastFire) : undefined}>
                       {r.lastFire ? fmtAgoNs(r.lastFire) : <span style={{ color: 'var(--text3)' }}>—</span>}
                       {/* v0.10.929 (K5) — ton tek durum sözlüğünden: open → nötr (kırmızı değil). */}
-                      {r.openNow && <TriageStatusBadge s="open" label="OPEN" style={{ marginLeft: 6 }} />}
+                      {r.openNow && <TriageStatusBadge s="open" label={uiT('ui.m.open2')} style={{ marginLeft: 6 }} />}
                     </td>
                     <td className="num">
                       {/* M4 — sayı yerine saat-bazlı dağılım: 24 slotluk
@@ -212,7 +211,7 @@ export default function WatchersPage() {
                         {r.firesHourly?.some(v => v > 0) && (
                           <Sparkline mode="count" values={r.firesHourly}
                             width={64} height={16} color="var(--purple)"
-                            title={`Fires per hour — last 24h (oldest → newest), total ${r.fires24h}`} />
+                            title={uiT('ui.m.firesPerHourLast24hOldest', { a: r.fires24h })} />
                         )}
                         {r.fires24h > 0 ? r.fires24h : <span style={{ color: 'var(--text3)' }}>0</span>}
                       </span>
@@ -267,9 +266,9 @@ function WatcherHistoryDrawer({ watcher, onClose }: {
           <span className="badge b-watcher">ES WATCHER</span>
           {/* v0.10.929 (K5) — satırla aynı: ON nötr (ayar durumu), OPEN tek durum sözlüğünden. */}
           {watcher.enabled
-            ? <span className="badge b-gray">ON</span>
-            : <span className="badge b-gray" title={watcher.disabledReason || 'Disabled by operator'}>OFF</span>}
-          {watcher.openNow && <TriageStatusBadge s="open" label="OPEN" />}
+            ? <span className="badge b-gray">{uiT('ui.m.on')}</span>
+            : <span className="badge b-gray" title={watcher.disabledReason || uiT('ui.m.disabledByOperator')}>{uiT('ui.m.off2')}</span>}
+          {watcher.openNow && <TriageStatusBadge s="open" label={uiT('ui.m.open2')} />}
         </>
       }>
       {/* Summary strip — mockup's .sum row. v0.9.196 review-fix: 24h
@@ -283,9 +282,9 @@ function WatcherHistoryDrawer({ watcher, onClose }: {
         color: 'var(--text2)', padding: '8px 0 12px',
         borderBottom: '1px solid var(--divider)', marginBottom: 14,
       }}>
-        <span>Last 24h: <b style={{ color: 'var(--text)' }}>{watcher.fires24h} fires</b></span>
-        <span>Recent: <b style={{ color: 'var(--text)' }}>{sum ? sum.notifs24h : '…'} notifications</b>
-          {sum && sum.notifFails24h > 0 && <span style={{ color: 'var(--err)' }}> ({sum.notifFails24h} failed)</span>}
+        <span>{uiT('ui.m.last24h3')} <b style={{ color: 'var(--text)' }}>{watcher.fires24h} {uiT('ui.m.fires')}</b></span>
+        <span>{uiT('ui.m.recent2')} <b style={{ color: 'var(--text)' }}>{sum ? sum.notifs24h : '…'} {uiT('ui.m.notifications2')}</b>
+          {sum && sum.notifFails24h > 0 && <span style={{ color: 'var(--err)' }}> ({sum.notifFails24h} {uiT('ui.m.failed3')}</span>}
         </span>
         {/* v0.9.1344 — "gönderildi" ve "başarısız"tan AYRI üçüncü sayı:
             hiçbir kanalla eşleşmeyen fire'lar. Diğer ikisine karıştırmak
@@ -296,23 +295,23 @@ function WatcherHistoryDrawer({ watcher, onClose }: {
             <b>{sum.unmatched24h} fire kimseye gitmedi</b>
           </span>
         )}
-        <span>Last fire: <b style={{ color: 'var(--text)' }}>
-          {watcher.lastFire ? fmtAgoNs(watcher.lastFire) : 'never'}
+        <span>{uiT('ui.m.lastFire')} <b style={{ color: 'var(--text)' }}>
+          {watcher.lastFire ? fmtAgoNs(watcher.lastFire) : uiT('ui.m.never')}
         </b></span>
       </div>
 
-      <SheetSection title={`Definition — ${watcher.name}`}>
+      <SheetSection title={uiT('ui.m.definition', { a: watcher.name })}>
         <div style={{
           display: 'grid', gridTemplateColumns: '110px 1fr',
           gap: '4px 10px', fontSize: 12.5,
         }}>
-          <span style={{ color: 'var(--text3)' }}>Condition</span>
+          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.condition')}</span>
           <span className="mono">hits.total {watcher.comparator} {watcher.threshold}</span>
-          <span style={{ color: 'var(--text3)' }}>Schedule</span>
-          <span>{fmtDurShort(watcher.windowSec)}<span style={{ color: 'var(--text3)' }}> (watch interval)</span></span>
-          <span style={{ color: 'var(--text3)' }}>Index</span>
+          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.schedule')}</span>
+          <span>{fmtDurShort(watcher.windowSec)}<span style={{ color: 'var(--text3)' }}> {uiT('ui.m.watchInterval')}</span></span>
+          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.index')}</span>
           <span className="mono">{indices || '—'}</span>
-          <span style={{ color: 'var(--text3)' }}>Severity</span>
+          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.severity')}</span>
           <span>
             {canEdit ? (
               // v0.9.197 — kanal minSeverity eşleşmesi için kritik ayar:
@@ -322,27 +321,27 @@ function WatcherHistoryDrawer({ watcher, onClose }: {
               <select value={watcher.severity}
                 disabled={updateRule.isPending}
                 onChange={e => updateRule.mutate({ id: watcher.id, patch: { ...watcher, severity: e.target.value } })}>
-                <option value="warning">warning</option>
-                <option value="critical">critical</option>
+                <option value="warning">{uiT('ui.m.warning')}</option>
+                <option value="critical">{uiT('ui.m.critical')}</option>
               </select>
             ) : watcher.severity}
           </span>
-          <span style={{ color: 'var(--text3)' }}>Cooldown</span>
+          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.cooldown')}</span>
           <span>{watcher.cooldownSec ? fmtDurShort(watcher.cooldownSec) : '—'}</span>
-          <span style={{ color: 'var(--text3)' }}>Status</span>
+          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.status3')}</span>
           <span>
             {watcher.enabled
-              ? <span style={{ color: 'var(--text)' }}>● enabled</span>
-              : <span style={{ color: 'var(--text2)' }}>○ disabled{watcher.disabledReason ? ` — ${watcher.disabledReason}` : ''}</span>}
+              ? <span style={{ color: 'var(--text)' }}>{uiT('ui.m.enabled2')}</span>
+              : <span style={{ color: 'var(--text2)' }}>{uiT('ui.m.disabled2')}{watcher.disabledReason ? ` — ${watcher.disabledReason}` : ''}</span>}
           </span>
-          <span style={{ color: 'var(--text3)' }}>Notifies</span>
+          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.notifies')}</span>
           <span>
             {/* v0.9.197 — bu watcher'ın fire'ı ŞU AN hangi kanallara gider.
                 Boşsa görünür uyarı: severity/minSeverity uyumsuzluğu ya da
                 servis-kısıtlı kanallar service'siz problem'i dışlıyor. */}
             {history === undefined ? '…'
               : !history || !history.channels?.length
-                ? <span style={{ color: 'var(--warn)' }}>⚠ no matching channels — check channel minSeverity / match rules</span>
+                ? <span style={{ color: 'var(--warn)' }}>{uiT('ui.m.noMatchingChannelsCheckChannelMinseverit')}</span>
                 : history.channels.map(c => (
                     <span key={c.name} className="badge b-info" style={{ marginRight: 4 }}
                       title={c.kind}>{c.name}</span>
@@ -351,14 +350,12 @@ function WatcherHistoryDrawer({ watcher, onClose }: {
         </div>
       </SheetSection>
 
-      <SheetSection title="History — fire · notification · resolve">
+      <SheetSection title={uiT('ui.m.historyFireNotificationResolve')}>
         {history === undefined && <Spinner />}
-        {history === null && <Empty icon="⚠" title="Failed to load history" />}
+        {history === null && <Empty icon="⚠" title={uiT('ui.m.failedToLoadHistory')} />}
         {history && timeline.length === 0 && (
-          <Empty icon="◇" title="No fires recorded">
-            When this watch breaches its condition a Problem opens (fire), the
-            notification channels dispatch, and the resolve lands here when the
-            condition clears.
+          <Empty icon="◇" title={uiT('ui.m.noFiresRecorded')}>
+            {uiT('ui.m.whenThisWatchBreachesItsCondition')}
           </Empty>
         )}
         {timeline.length > 0 && <Timeline entries={timeline} />}
@@ -391,9 +388,9 @@ function Timeline({ entries }: { entries: WatcherTimelineEntry[] }) {
         ))}
       </ul>
       <div style={{ display: 'flex', gap: 14, marginTop: 4, color: 'var(--text3)', fontSize: 11 }}>
-        <span><Dot c="var(--err)" /> fire</span>
-        <span><Dot c="var(--info)" /> notification</span>
-        <span><Dot c="var(--ok)" /> resolve</span>
+        <span><Dot c="var(--err)" /> {uiT('ui.m.fire')}</span>
+        <span><Dot c="var(--info)" /> {uiT('ui.m.notification')}</span>
+        <span><Dot c="var(--ok)" /> {uiT('ui.m.resolve')}</span>
       </div>
     </>
   );
@@ -413,15 +410,15 @@ function TimelineBody({ e }: { e: WatcherTimelineEntry }) {
     return (
       <div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-          <b style={{ fontSize: 12.5 }}>Fire</b>{ts}
+          <b style={{ fontSize: 12.5 }}>{uiT('ui.m.fire2')}</b>{ts}
         </div>
         <div style={{ color: 'var(--text2)', fontSize: 12 }}>
-          hits.total <span className="mono">{e.problem.value} (threshold {e.problem.threshold})</span>
+          hits.total <span className="mono">{e.problem.value} {uiT('ui.m.threshold')} {e.problem.threshold})</span>
           {' · '}
           <Link to={`/problems?problem=${encodeURIComponent(e.problem.id)}`}
             style={{ color: 'var(--accent2)' }}
-            title="Open the problem this fire opened">
-            problem ↗
+            title={uiT('ui.m.openTheProblemThisFireOpened')}>
+            {uiT('ui.m.problem')}
           </Link>
         </div>
       </div>
@@ -431,10 +428,10 @@ function TimelineBody({ e }: { e: WatcherTimelineEntry }) {
     return (
       <div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-          <b style={{ fontSize: 12.5 }}>Resolve</b>{ts}
+          <b style={{ fontSize: 12.5 }}>{uiT('ui.m.resolve2')}</b>{ts}
         </div>
         <div style={{ color: 'var(--text2)', fontSize: 12 }}>
-          open for {fmtDurShort(e.openForSec)} · last value <span className="mono">{e.problem.value}</span>
+          {uiT('ui.m.openFor')} {fmtDurShort(e.openForSec)} {uiT('ui.m.lastValue')} <span className="mono">{e.problem.value}</span>
         </div>
       </div>
     );
@@ -443,7 +440,7 @@ function TimelineBody({ e }: { e: WatcherTimelineEntry }) {
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-        <b style={{ fontSize: 12.5 }}>Notification</b>
+        <b style={{ fontSize: 12.5 }}>{uiT('ui.m.notification2')}</b>
         <span className="badge b-info">{n.channelKind}</span>
         {ts}
       </div>
@@ -451,8 +448,8 @@ function TimelineBody({ e }: { e: WatcherTimelineEntry }) {
         <span className="mono" title={n.target}>{n.target || n.channelName || '—'}</span>
         {' — '}
         {n.ok
-          ? <span style={{ color: 'var(--text3)' }}>✓ sent</span>
-          : <span style={{ color: 'var(--err)' }} title={n.error}>✗ failed</span>}
+          ? <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.sent2')}</span>
+          : <span style={{ color: 'var(--err)' }} title={n.error}>{uiT('ui.m.failed4')}</span>}
       </div>
     </div>
   );

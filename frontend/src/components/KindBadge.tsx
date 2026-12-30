@@ -1,6 +1,7 @@
 import { fmtPct } from '@/lib/utils';
 import type { ProfileFrameKind, ProfileCategoryBreakdown } from '@/lib/types';
 import { seriesPalette } from '@/lib/chartFmt';
+import { uiT } from '@/lib/i18n';
 
 // Shared vocabulary for frame kinds (CPU / Lock / IO / Sleep / GC).
 //
@@ -64,7 +65,7 @@ export function BreakdownBar({ b }: { b: ProfileCategoryBreakdown | undefined })
       background: 'var(--bg1)', border: '1px solid var(--border)',
     }}>
       <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 6 }}>
-        Leaf-time breakdown — where each sample landed
+        {uiT('ui.m.leafTimeBreakdownWhereEachSample')}
       </div>
       <div style={{ display: 'flex', height: 16, borderRadius: 4, overflow: 'hidden',
                     border: '1px solid var(--border)' }}>

@@ -11,6 +11,7 @@ import { absoluteShareHref } from '@/lib/shareUrl';
 import { themeEntry } from '@/lib/themeRegistry';
 import { THEMES, THEME_LABEL, type Theme } from '@/lib/theme';
 import { DENSITY_STEPS, type Density } from '@/lib/density';
+import { uiT } from '@/lib/i18n';
 
 export type LocalActionId =
   | 'copy-link' | 'ask-cosre' | 'shortcuts-help' | 'pin-service' | 'unpin-service'
@@ -40,24 +41,24 @@ const DENSITY_LABEL: Record<Density, string> = { comfortable: 'Comfortable', com
 /** Bağlama göre görünen yerel eylemler (sıra = kayıt sırası). */
 export function localActionCatalog(ctx: LocalActionCtx): LocalActionSpec[] {
   const out: LocalActionSpec[] = [
-    { id: 'copy-link', label: 'Copy link to this view', hint: 'Absolute time window — opens the same data', keywords: ['copy', 'link', 'share', 'url', 'paylaş', 'kopyala'] },
+    { id: 'copy-link', label: uiT('ui.m.copyLinkToThisView'), hint: uiT('ui.m.absoluteTimeWindowOpensTheSame'), keywords: ['copy', 'link', 'share', 'url', 'paylaş', 'kopyala'] },
   ];
   if (ctx.copilotEnabled) {
-    out.push({ id: 'ask-cosre', label: 'Ask CoSRE', hint: ctx.service ? `About ${ctx.service}` : 'Open CoSRE', keywords: ['ask', 'cosre', 'ai', 'copilot', 'sor'] });
+    out.push({ id: 'ask-cosre', label: uiT('ui.m.askCosre'), hint: ctx.service ? uiT('ui.m.about', { a: ctx.service }) : uiT('ui.m.openCosre'), keywords: ['ask', 'cosre', 'ai', 'copilot', 'sor'] });
   }
   for (const th of THEMES) {
     if (th === ctx.theme) continue;
-    out.push({ id: `theme-${th}`, label: `Theme: ${THEME_LABEL[th]}`, hint: 'Switch theme', keywords: ['theme', 'tema', th, THEME_LABEL[th].toLowerCase(), themeEntry(th).label.toLowerCase()] });
+    out.push({ id: `theme-${th}`, label: `Theme: ${THEME_LABEL[th]}`, hint: uiT('ui.m.switchTheme'), keywords: ['theme', 'tema', th, THEME_LABEL[th].toLowerCase(), themeEntry(th).label.toLowerCase()] });
   }
   for (const d of DENSITY_STEPS) {
     if (d === ctx.density) continue;
-    out.push({ id: `density-${d}`, label: `Density: ${DENSITY_LABEL[d]}`, hint: 'Switch table density', keywords: ['density', 'yoğunluk', d] });
+    out.push({ id: `density-${d}`, label: uiT('ui.m.density', { a: DENSITY_LABEL[d] }), hint: uiT('ui.m.switchTableDensity'), keywords: ['density', 'yoğunluk', d] });
   }
-  out.push({ id: 'shortcuts-help', label: 'Keyboard shortcuts', hint: 'Show the ? help', keywords: ['shortcuts', 'keyboard', 'help', 'kısayol', 'yardım'] });
+  out.push({ id: 'shortcuts-help', label: 'Keyboard shortcuts', hint: uiT('ui.m.showTheHelp'), keywords: ['shortcuts', 'keyboard', 'help', 'kısayol', 'yardım'] });
   if (ctx.service) {
     out.push(ctx.servicePinned
-      ? { id: 'unpin-service', label: `Unpin ${ctx.service}`, hint: 'Remove from ★ pinned services', keywords: ['unpin', 'pin', 'star'] }
-      : { id: 'pin-service', label: `Pin ${ctx.service}`, hint: 'Add to ★ pinned services', keywords: ['pin', 'star', 'favorite', 'sabitle'] });
+      ? { id: 'unpin-service', label: uiT('ui.m.unpin', { a: ctx.service }), hint: uiT('ui.m.removeFromPinnedServices'), keywords: ['unpin', 'pin', 'star'] }
+      : { id: 'pin-service', label: uiT('ui.m.pin', { a: ctx.service }), hint: uiT('ui.m.addToPinnedServices'), keywords: ['pin', 'star', 'favorite', 'sabitle'] });
   }
   return out;
 }

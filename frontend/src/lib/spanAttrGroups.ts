@@ -7,6 +7,8 @@
 // (anahtar alfabetik değil — operatörün alışık olduğu düzen). Boş grup çıkmaz.
 // Saf; React yok.
 
+import { uiT } from '@/lib/i18n';
+
 export type SpanAttrGroupKey = 'http' | 'db' | 'messaging' | 'rpc' | 'network' | 'infra' | 'exception' | 'custom';
 
 export interface SpanAttrGroup {
@@ -17,8 +19,8 @@ export interface SpanAttrGroup {
 
 const RULES: { key: SpanAttrGroupKey; label: string; prefixes: string[] }[] = [
   { key: 'http', label: 'HTTP', prefixes: ['http.', 'url.', 'server.', 'client.', 'user_agent.'] },
-  { key: 'db', label: 'Database', prefixes: ['db.'] },
-  { key: 'messaging', label: 'Messaging', prefixes: ['messaging.'] },
+  { key: 'db', get label() { return uiT('ui.m.database'); }, prefixes: ['db.'] },
+  { key: 'messaging', get label() { return uiT('ui.m.messaging'); }, prefixes: ['messaging.'] },
   { key: 'rpc', label: 'RPC', prefixes: ['rpc.', 'grpc.'] },
   { key: 'network', label: 'Network', prefixes: ['net.', 'network.', 'peer.'] },
   { key: 'infra', label: 'Infra', prefixes: ['k8s.', 'container.', 'host.', 'cloud.', 'process.', 'os.'] },
@@ -63,7 +65,7 @@ export interface ResourceAttrGroup {
 }
 
 const RESOURCE_RULES: { key: ResourceAttrGroupKey; label: string; prefixes: string[] }[] = [
-  { key: 'service',    label: 'Service',    prefixes: ['service.'] },
+  { key: 'service',    get label() { return uiT('ui.m.service'); },    prefixes: ['service.'] },
   { key: 'deployment', label: 'Deployment', prefixes: ['deployment.'] },
   { key: 'container',  label: 'Container',  prefixes: ['container.'] },
   { key: 'k8s',        label: 'Kubernetes', prefixes: ['k8s.', 'openshift.'] },

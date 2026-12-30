@@ -4,7 +4,7 @@
 // chart bloğuyla aynı yerde; sabit ≤10 satırlı ham tablolar (sıralanmaz).
 // Hipotez yoksa üst satır soluk, kart yine çizilir. Tek commit, kolay geri alınır.
 import { Link } from 'react-router';
-import { fmtNum } from '@/lib/utils';
+import { fmtNum, fmtFixed } from '@/lib/utils';
 import { evidenceDeltaClass, evidenceHasHypothesis, fmtEvidenceTime, fmtRangeTR, redRows } from '@/lib/chatEvidence';
 import type { ChatEvidence } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2292 — kart metni arayüz dilinde (sunucu metni aynen)
@@ -61,7 +61,7 @@ export function EvidenceCard({ ev }: { ev: ChatEvidence }) {
             <li key={i}>
               <span className="mono">{p.pattern}</span> ×{fmtNum(p.currentCount)}{' '}
               <span className={p.kind === 'new' ? 'badge b-warn' : 'badge b-err'}>{p.kind}</span>
-              {p.baselineCount > 0 ? tf('chatEv.patBase', lang, { n: fmtNum(p.baselineCount), r: p.ratio.toFixed(1) }) : ''}
+              {p.baselineCount > 0 ? tf('chatEv.patBase', lang, { n: fmtNum(p.baselineCount), r: fmtFixed(p.ratio, 1) }) : ''}
             </li>
           ))}
         </ul>

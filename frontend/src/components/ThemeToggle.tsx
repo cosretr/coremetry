@@ -8,6 +8,7 @@ import { IconButton } from '@/components/ui/IconButton';
 // döngü yerine tema LİSTESİNİ açar (Açık / Koyu grupları, kayıttan).
 // Liste tembel yüklenir: bu düğme kabukta (Topbar), Radix ilk yüke binmez.
 import { applyTheme, currentTheme, DEFAULT_THEME, resolveTheme, THEME_LABEL as LABEL, THEME_GLYPH as GLYPH, themePref, type Theme, type ThemePref } from '@/lib/theme';
+import { uiT } from '@/lib/i18n';
 
 const ThemeMenu = lazy(() => import('@/components/coremetry/ThemeMenu'));
 
@@ -42,10 +43,10 @@ export function ThemeToggle() {
     <>
       <IconButton ref={btn} variant="ghost" size="md" className="theme-toggle" onClick={toggle}
         aria-haspopup="menu" aria-expanded={open}
-        aria-label={`Theme: ${LABEL[theme]} — choose a theme`}
+        aria-label={uiT('ui.m.themeChooseATheme', { a: LABEL[theme] })}
         // v0.10.926 — Tooltip; grup köşe kuralı `:last-of-type` (globals.css),
         // kardeş ipucu kutusu ve menü çapası (span) son düğmenin köşesini bozmaz.
-        tooltip={`Theme: ${LABEL[theme]}`}
+        tooltip={uiT('ui.m.theme', { a: LABEL[theme] })}
         icon={GLYPH[theme]} />
       {loaded && (
         <Suspense fallback={null}>

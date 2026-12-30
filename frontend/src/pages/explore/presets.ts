@@ -8,6 +8,7 @@
 
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { FilterExpr, SpanAgg, RepeatedSpanRow } from '@/lib/types';
+import { uiT } from '@/lib/i18n';
 
 export type ResultMode = 'metric' | 'traces' | 'repeats';
 export type Source = 'spans' | 'metrics' | 'logs';
@@ -26,24 +27,24 @@ export type Viz = 'line' | 'bar' | 'topN' | 'kpi' | 'heatmap' | 'red';
 export type BubbleUpMode = 'off' | 'errors' | 'slow1s' | 'slow5s' | 'custom';
 
 export const AGG_OPTIONS: { v: SpanAgg; label: string; unit?: string }[] = [
-  { v: 'count',      label: 'Count',           unit: '' },
-  { v: 'rate',       label: 'Rate (per sec)',  unit: '/s' },
-  { v: 'per_min',    label: 'Rate (per min)',  unit: '/min' },
+  { v: 'count',      get label() { return uiT('ui.m.count'); },           unit: '' },
+  { v: 'rate',       get label() { return uiT('ui.m.ratePerSec'); },  unit: '/s' },
+  { v: 'per_min',    get label() { return uiT('ui.m.ratePerMin'); },  unit: '/min' },
   { v: 'errors',     label: 'Error count',     unit: '' },
   { v: 'error_rate', label: 'Error rate (%)',  unit: '%' },
   { v: 'apdex',      label: 'Apdex',           unit: '' },
-  { v: 'avg',        label: 'Avg',             unit: 'ms' },
-  { v: 'p50',        label: 'P50 (median)',    unit: 'ms' },
+  { v: 'avg',        get label() { return uiT('ui.m.avg3'); },             unit: 'ms' },
+  { v: 'p50',        get label() { return uiT('ui.m.p50Median'); },    unit: 'ms' },
   { v: 'p90',        label: 'P90',             unit: 'ms' },
   { v: 'p95',        label: 'P95',             unit: 'ms' },
   { v: 'p99',        label: 'P99',             unit: 'ms' },
   { v: 'p999',       label: 'P99.9',           unit: 'ms' },
   // v0.8.411 — Tempo/Grafana-style duration band: p50/p90/p95/p99 in
   // ONE resolver call, exemplars riding the p99 line.
-  { v: 'band',       label: 'Percentile band (p50-p99)', unit: 'ms' },
-  { v: 'min',        label: 'Min',             unit: 'ms' },
-  { v: 'max',        label: 'Max',             unit: 'ms' },
-  { v: 'sum',        label: 'Sum',             unit: 'ms' },
+  { v: 'band',       get label() { return uiT('ui.m.percentileBandP50P99'); }, unit: 'ms' },
+  { v: 'min',        get label() { return uiT('ui.m.min'); },             unit: 'ms' },
+  { v: 'max',        get label() { return uiT('ui.m.max3'); },             unit: 'ms' },
+  { v: 'sum',        get label() { return uiT('ui.m.sum'); },             unit: 'ms' },
 ];
 
 // v0.9.567 — `peer` ve `messaging.destination` BİRLEŞİK anahtarlar:
@@ -111,17 +112,17 @@ export type RepeatPreset = {
 };
 export const REPEAT_PRESETS: RepeatPreset[] = [
   { key: 'rpc',     label: 'Chatty RPC',
-    hint: '≥ 3 client-side calls with the same (name, peer.service) — repeated outbound chatter (e.g. api-gateway calling order-service.getOrder 3× in one trace)',
+    get hint() { return uiT('ui.m.x3ClientSideCallsWithThe'); },
     groupBy: ['name', 'peer.service'], minRepeats: 3,
     filters: [{ k: 'kind', op: '=', v: ['client'] }] },
   { key: 'sql',     label: 'SQL N+1',
-    hint: '≥ 5 spans with the same db.statement inside one trace — classic ORM N+1',
+    get hint() { return uiT('ui.m.x5SpansWithTheSameDb'); },
     groupBy: ['db.statement'], minRepeats: 5 },
   { key: 'route',   label: 'Endpoint fan-out',
-    hint: '≥ 5 spans on the same http.route inside one trace — endpoint hammering itself',
+    get hint() { return uiT('ui.m.x5SpansOnTheSameHttp'); },
     groupBy: ['http.route'], minRepeats: 5 },
-  { key: 'op',      label: 'Same operation',
-    hint: '≥ 3 spans with the same name (operation) inside one trace — repeated work regardless of target',
+  { key: 'op',      get label() { return uiT('ui.m.sameOperation'); },
+    get hint() { return uiT('ui.m.x3SpansWithTheSameName'); },
     groupBy: ['name'], minRepeats: 3 },
 ];
 
@@ -133,7 +134,7 @@ export const TOPN_OPTIONS = [5, 10, 20, 50];
 
 // v0.5.259 — sub-10s steps. See Metrics.tsx for the rationale.
 export const STEP_OPTIONS = [
-  { v: 0,    label: 'Auto' },
+  { v: 0,    get label() { return uiT('ui.m.auto'); } },
   { v: 1,    label: '1 s' },
   { v: 5,    label: '5 s' },
   { v: 10,   label: '10 s' },

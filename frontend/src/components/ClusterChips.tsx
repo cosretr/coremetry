@@ -16,6 +16,7 @@
 // resource attrs).
 
 import { Link } from 'react-router';
+import { uiT } from '@/lib/i18n';
 
 export function ClusterChips({ clusters }: { clusters?: string[] }) {
   if (!clusters || clusters.length === 0) return null;
@@ -26,7 +27,7 @@ export function ClusterChips({ clusters }: { clusters?: string[] }) {
     }}>
       {clusters.map(c => (
         <Link key={c} to={`/services?cluster=${encodeURIComponent(c)}`}
-          title={`Show /services scoped to ${c}`}
+          title={uiT('ui.m.showServicesScopedTo', { a: c })}
           lang="en" className="cluster-name"
           style={{
             fontSize: 10, padding: '1px 6px', borderRadius: 3, fontWeight: 600,

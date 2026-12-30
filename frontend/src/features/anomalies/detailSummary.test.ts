@@ -181,17 +181,17 @@ describe('detailWhenLine — "<başlangıç> başladı · <süre> · sürüyor /
   const D0b = Date.UTC(2026, 9, 2, 8, 30) * 1e6;
   const D1 = Date.UTC(2026, 9, 3, 6, 0) * 1e6;
   it.each<[string, { startedAt: number; durationNs: number; ongoing: boolean; endedAt?: number }, string]>([
-    ['sürüyor', { startedAt: 100e9, durationNs: 12 * 60e9, ongoing: true }, 'T100 başladı · 12m · sürüyor'],
-    ['bitti, bitiş bilinmiyor', { startedAt: 100e9, durationNs: 2.5 * 3600e9, ongoing: false }, 'T100 başladı · 2.5h · bitti'],
+    ['sürüyor', { startedAt: 100e9, durationNs: 12 * 60e9, ongoing: true }, 'T100 başladı · 12 dk · sürüyor'],
+    ['bitti, bitiş bilinmiyor', { startedAt: 100e9, durationNs: 2.5 * 3600e9, ongoing: false }, 'T100 başladı · 2,5 sa · bitti'],
     ['süre 0 → basılmaz', { startedAt: 100e9, durationNs: 0, ongoing: true }, 'T100 başladı · sürüyor'],
     ['süre NaN → basılmaz', { startedAt: 100e9, durationNs: Number.NaN, ongoing: false }, 'T100 başladı · bitti'],
     ['başlangıç yok → yalnız durum', { startedAt: 0, durationNs: 60e9, ongoing: true }, 'sürüyor'],
     ['bitti, aynı gün → yalnız saat', { startedAt: D0, durationNs: D0b - D0, ongoing: false, endedAt: D0b },
-      `T${D0 / 1e9} başladı · 2.5h · C${D0b / 1e9} bitti`],
+      `T${D0 / 1e9} başladı · 2,5 sa · C${D0b / 1e9} bitti`],
     ['bitti, başka gün → tam tarih', { startedAt: D0, durationNs: D1 - D0, ongoing: false, endedAt: D1 },
-      `T${D0 / 1e9} başladı · 24.0h · T${D1 / 1e9} bitti`],
+      `T${D0 / 1e9} başladı · 1 gün · T${D1 / 1e9} bitti`],
     ['sürüyorsa bitiş yok sayılır', { startedAt: D0, durationNs: 60e9, ongoing: true, endedAt: D0b },
-      `T${D0 / 1e9} başladı · 60s · sürüyor`],
+      `T${D0 / 1e9} başladı · 1 dk · sürüyor`],
     ['başlangıçtan önce biten (bozuk) → yalnız "bitti"', { startedAt: D0b, durationNs: 0, ongoing: false, endedAt: D0 },
       `T${D0b / 1e9} başladı · bitti`],
   ])('%s', (_n, w, want) => {
@@ -199,9 +199,9 @@ describe('detailWhenLine — "<başlangıç> başladı · <süre> · sürüyor /
   });
   it('varsayılan biçimciler gerçek tarih ve saat basar (tsMinute)', () => {
     const s = detailWhenLine({ startedAt: 1_700_000_000e9, durationNs: 60e9, ongoing: true });
-    expect(s).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} başladı · 60s · sürüyor$/);
+    expect(s).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} başladı · 1 dk · sürüyor$/);
     const t = detailWhenLine({ startedAt: D0, durationNs: D0b - D0, ongoing: false, endedAt: D0b });
-    expect(t).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} başladı · 2\.5h · \d{2}:\d{2} bitti$/);
+    expect(t).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} başladı · 2,5 sa · \d{2}:\d{2} bitti$/);
   });
 });
 
@@ -234,15 +234,15 @@ describe('anomalyWhenLine — yinelenen olayda tek ek', () => {
 
   it('sayaç 3, ilk görülme biliniyor → "yinelenen · bu 3. kez · ilk kez <tarih>"', () => {
     expect(anomalyWhenLine({ ...base, episodeCount: 3, firstStartedAt: 40e9 }, fmt, clock))
-      .toBe('T100 başladı · 12m · sürüyor · yinelenen · bu 3. kez · ilk kez T40');
+      .toBe('T100 başladı · 12 dk · sürüyor · yinelenen · bu 3. kez · ilk kez T40');
   });
   it('sayaç 2, bitmiş olay → ek bitişten sonra', () => {
     expect(anomalyWhenLine({ ...base, status: 'cleared', episodeCount: 2, firstStartedAt: 40e9 }, fmt, clock))
-      .toBe('T100 başladı · 12m · C820 bitti · yinelenen · bu 2. kez · ilk kez T40');
+      .toBe('T100 başladı · 12 dk · C820 bitti · yinelenen · bu 2. kez · ilk kez T40');
   });
   it('ilk görülme bilinmiyor (0) → tarih parçası düşer', () => {
     expect(anomalyWhenLine({ ...base, episodeCount: 2, firstStartedAt: 0 }, fmt, clock))
-      .toBe('T100 başladı · 12m · sürüyor · yinelenen · bu 2. kez');
+      .toBe('T100 başladı · 12 dk · sürüyor · yinelenen · bu 2. kez');
   });
   it('hiçbir dalda NaN / undefined basılmaz', () => {
     for (const e of [{ ...base, episodeCount: 5, firstStartedAt: Number.NaN }, { ...base, episodeCount: 2.7 }]) {
@@ -303,11 +303,11 @@ describe('problemWhenLine — terfi Problem\'inde tek ek, diğerlerinde bayt bay
 
   it('terfi, sayaç 3 → "yinelenen · bu 3. kez · ilk kez <tarih>" (anomali satırıyla aynı ek)', () => {
     expect(problemWhenLine({ ...base, ruleId: PROMOTED, episodeCount: 3, firstStartedAt: 40e9 }, end, fmt, clock))
-      .toBe('T100 başladı · 12m · sürüyor · yinelenen · bu 3. kez · ilk kez T40');
+      .toBe('T100 başladı · 12 dk · sürüyor · yinelenen · bu 3. kez · ilk kez T40');
   });
   it('terfi, çözülmüş, sayaç 2 → ek bitişten sonra; ilk görülme bilinmiyorsa tarih düşer', () => {
     expect(problemWhenLine({ ...base, ruleId: PROMOTED, status: 'resolved', resolvedAt: end, episodeCount: 2 }, end, fmt, clock))
-      .toBe('T100 başladı · 12m · C820 bitti · yinelenen · bu 2. kez');
+      .toBe('T100 başladı · 12 dk · C820 bitti · yinelenen · bu 2. kez');
   });
   it('promotedRecurrence yalnız terfi önekinde', () => {
     expect(promotedRecurrence({ ruleId: PROMOTED, episodeCount: 4, firstStartedAt: 7e9 })).toEqual({ count: 4, firstNs: 7e9 });
@@ -343,11 +343,11 @@ describe('priorDeploy — bastırılan deploy nötr metinde kalır', () => {
   });
   it('(b) alarm detayı: "… · yinelenen · bu 8. kez · ilk kez <tarih> · deploy v2.0.0 10 dk önce (öncesinde de görülüyordu)"', () => {
     expect(problemWhenLine({ ruleId: PROMOTED, startedAt: 100e9, status: 'open', episodeCount: 8, firstStartedAt: 40e9, priorDeploy: prior }, end, fmt, clock))
-      .toBe('T100 başladı · 12m · sürüyor · yinelenen · bu 8. kez · ilk kez T40 · deploy v2.0.0 10 dk önce (öncesinde de görülüyordu)');
+      .toBe('T100 başladı · 12 dk · sürüyor · yinelenen · bu 8. kez · ilk kez T40 · deploy v2.0.0 10 dk önce (öncesinde de görülüyordu)');
   });
   it('(b) anomali detayı: aynı ek', () => {
     expect(anomalyWhenLine({ startedAt: 100e9, lastSeen: end, status: 'active', episodeCount: 8, firstStartedAt: 40e9, priorDeploy: prior }, fmt, clock))
-      .toBe('T100 başladı · 12m · sürüyor · yinelenen · bu 8. kez · ilk kez T40 · deploy v2.0.0 10 dk önce (öncesinde de görülüyordu)');
+      .toBe('T100 başladı · 12 dk · sürüyor · yinelenen · bu 8. kez · ilk kez T40 · deploy v2.0.0 10 dk önce (öncesinde de görülüyordu)');
   });
   it('(b) satır ipucu: yeni satırda "deploy … — öncesinde de görülüyordu"', () => {
     expect(recurrenceTitle({ count: 8, firstNs: 40e9 }, fmt, prior)).toBe(

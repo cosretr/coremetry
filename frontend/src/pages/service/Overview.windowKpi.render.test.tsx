@@ -115,7 +115,7 @@ async function mount(search: string): Promise<HTMLElement> {
 }
 
 function rtTile(el: HTMLElement) {
-  const tile = [...el.querySelectorAll<HTMLElement>('.ov-kpi')].find(t => t.querySelector('.ov-lab')?.textContent?.includes('Response time'));
+  const tile = [...el.querySelectorAll<HTMLElement>('.ov-kpi')].find(t => t.querySelector('.ov-lab')?.textContent?.includes('Yanıt süresi'));
   if (!tile) throw new Error('Response time karosu yok');
   const sub = [...tile.children].find(c => !c.className && c.tagName === 'DIV')?.textContent ?? '';
   return { lab: tile.querySelector('.ov-lab')!.textContent, val: tile.querySelector('.ov-val')!.textContent, sub, note: tile.title };
@@ -140,7 +140,7 @@ it('lead cümlesi grafik ızgarasının hemen üstünde', async () => {
 describe('Service Overview metrik karoları — pencere değeri (v0.10.1360)', () => {
   it('metrik kipi: karo pencere avg\'ı, alt satır pencere p99\'u — son nokta değil', async () => {
     const t = rtTile(await mount('&src=metric'));
-    expect(t.lab).toBe('Response time · avg');
+    expect(t.lab).toBe('Yanıt süresi · ort.');
     expect(t.val).toBe('123 ms');
     expect(t.sub).toBe('P99 (metrik) · 456 ms');
     expect(t.val).not.toContain('50');
@@ -154,7 +154,7 @@ describe('Service Overview metrik karoları — pencere değeri (v0.10.1360)', (
   it('promql hatası: son-nokta değeri, "son adım" etiketiyle (sessiz değil)', async () => {
     m.promqlFails = true;
     const t = rtTile(await mount('&src=metric'));
-    expect(t.lab).toBe('Son adım · Response time · avg');
+    expect(t.lab).toBe('Son adım · Yanıt süresi · ort.');
     expect(t.val).toBe('50 ms');
     expect(t.sub).toBe('P99 (metrik · son adım) · 900 ms');
     expect(t.note).toContain('son adım');
@@ -164,7 +164,7 @@ describe('Service Overview metrik karoları — pencere değeri (v0.10.1360)', (
   it('span kipi: pencere sorgusu atılmaz, karo "son adım" yazar', async () => {
     const t = rtTile(await mount('&src=span'));
     for (const e of windowExprs) expect(m.promql).not.toContain(e);
-    expect(t.lab).toBe('Son adım · Response time · avg'); // v0.10.2721 — toplanamayan değer adını söyler
+    expect(t.lab).toBe('Son adım · Yanıt süresi · ort.'); // v0.10.2721 — toplanamayan değer adını söyler
     expect(t.val).toBe('50 ms');
     expect(t.sub).toBe('P99 (span) · 777 ms');
     expect(t.note).toContain('pencere değeri yok');

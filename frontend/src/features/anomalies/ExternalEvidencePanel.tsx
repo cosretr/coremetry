@@ -20,11 +20,11 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { externalSummaryKind, externalSummaryNote } from '@/lib/problemSubject'; // v0.10.598
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
 import { TimeChart } from '@/components/charts/TimeChart';
-import { fmtDateTime } from '@/lib/utils';
+import { fmtDateTime, fmtFixed } from '@/lib/utils';
 import { fmtDur } from '@/components/traces/shared';
 import { traceHref } from '@/lib/traceHref';
 import type { Problem, PodHit, LogSignature } from '@/lib/types';
-import { t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2285 — metinler arayüz dilinde (TR aynı)
+import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2285 — metinler arayüz dilinde (TR aynı)
 import { traceRows, endpointRows, evidenceCounts, pickSeries, labelKeys, labelValues, toChart, sevTone, type ExternalTraceRow, type ExternalEndpointRow } from './externalEvidence';
 
 const BASELINE_LOOKBACK_NS = 3 * 3600e9;
@@ -139,7 +139,7 @@ export function ExternalEvidencePanel({ problem, window: win }: {
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
           <span className="pb-headline" style={{ fontSize: 24 }}>{Math.round(ext.current)}</span>
           <span className="mono" style={{ color: 'var(--text3)', fontSize: 13 }}>
-            / baseline {ext.median.toFixed(1)} · MAD {ext.mad.toFixed(2)} · {ext.z.toFixed(1)}σ
+            {uiT('ui.m.baseline4')} {fmtFixed(ext.median, 1)} · MAD {fmtFixed(ext.mad, 2)} · {fmtFixed(ext.z, 1)}σ
           </span>
           <span className="mono" style={{ color: 'var(--text3)', fontSize: 11, marginLeft: 'auto' }}>
             {ext.source} · {ext.query} · {tf('ext.updated', lang, { ts: fmtDateTime(new Date(ext.updatedNs / 1e6)) })}
@@ -183,7 +183,7 @@ export function ExternalEvidencePanel({ problem, window: win }: {
 
       {/* 2. Dürüstlük şeridi */}
       <div style={{ fontSize: 12, color: 'var(--text2)' }}>
-        {t('ext.q2', lang)} {c.errors > c.rows ? tf('ext.q2.errRows', lang, { e: c.errors, r: c.rows }) : tf('ext.q2.rows', lang, { r: c.rows })} · {c.traces} trace id{c.invalid > 0 ? tf('ext.q2.invalid', lang, { n: c.invalid }) : ''} · {tf('ext.q2.found', lang, { n: c.withSpans })} · {c.pods} pod · {tf('ext.q2.sigs', lang, { n: c.signatures })}
+        {t('ext.q2', lang)} {c.errors > c.rows ? tf('ext.q2.errRows', lang, { e: c.errors, r: c.rows }) : tf('ext.q2.rows', lang, { r: c.rows })} · {c.traces} {uiT('ui.m.traceId')}{c.invalid > 0 ? tf('ext.q2.invalid', lang, { n: c.invalid }) : ''} · {tf('ext.q2.found', lang, { n: c.withSpans })} · {c.pods} pod · {tf('ext.q2.sigs', lang, { n: c.signatures })}
         {(ext.notes ?? []).length > 0 && (
           <ul style={{ margin: '4px 0 0 16px', padding: 0, color: 'var(--text3)' }}>
             {ext.notes!.map((n, i) => <li key={i}>{n}</li>)}

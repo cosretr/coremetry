@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import type { DashboardSummary, Panel } from '@/lib/types';
-import { t, tf, useLang } from '@/lib/i18n';
+import { t, tf, useLang, uiT } from '@/lib/i18n';
 
 export interface AddToDashboardDialogProps {
   open: boolean;
@@ -63,7 +63,7 @@ export function AddToDashboardDialog({ open, onOpenChange, buildPanels }: AddToD
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add to dashboard</DialogTitle>
+          <DialogTitle>{uiT('ui.m.addToDashboard')}</DialogTitle>
           <DialogDescription>{t('mx.x.addDesc', lang)}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">

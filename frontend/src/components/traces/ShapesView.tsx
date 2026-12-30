@@ -26,7 +26,8 @@ import { rowClickHandlers, timeRangeToNs, fmtPct } from '@/lib/utils';
 import type { TimeRange, TraceRow } from '@/lib/types';
 import { traceHref } from '@/lib/traceHref';
 import { SvcBadge, fmtDur } from './shared';
-import { t as tl, useLang } from '@/lib/i18n'; // v0.10.2314 — durum satırı arayüz dilinde (TR aynı)
+import { t as tl, useLang, uiT } from '@/lib/i18n';
+import { fmtInt } from '@/lib/format/number'; // v0.10.2314 — durum satırı arayüz dilinde (TR aynı)
 
 interface ShapeRow {
   signature: string;
@@ -162,7 +163,7 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
                         : <span title={r.operation} className="trl-ellip">{r.operation || '—'}</span>}
                     </div>
                   </td>
-                  <td className="num">{r.count.toLocaleString()}</td>
+                  <td className="num">{fmtInt(r.count)}</td>
                   <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 1)}</ErrRate></td>
                   <td className="num">{fmtDur(r.p50)}</td>
                   <td className="num">{fmtDur(r.p95)}</td>
@@ -185,7 +186,7 @@ export function ShapesView({ range, service }: { range: TimeRange; service?: str
       </div>
       {rows && shapes.length > 0 && (
         <div className="trl-aggfoot">
-          {shapes.length} shapes · sampled {rows.length} trace{rows.length === 1 ? '' : 's'} · click a row to open an exemplar
+          {uiT('ui.m.shapesFoot', { a: shapes.length, n: rows.length })}
         </div>
       )}
     </>

@@ -34,7 +34,7 @@ import { WatcherImportModal } from './alerts/WatcherImportModal';
 import { Link } from 'react-router';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, useT, type Lang, stateText } from '@/lib/i18n';
 
 // alertTypeLabel — Type hücresinin bastığı rozet metni. Sıralama accessor'ı
 // buradan okuyor ki kolon GÖRÜNENE göre sıralansın (ham `metric` alanı
@@ -926,5 +926,5 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function SeverityBadge({ s }: { s: string }) {
   const cls = s === 'critical' ? 'b-err' : s === 'warning' ? 'b-warn' : 'b-info';
-  return <span className={`badge ${cls}`}>{s.toUpperCase()}</span>;
+  return <span className={`badge ${cls}`}>{stateText(s, true)}</span>;
 }

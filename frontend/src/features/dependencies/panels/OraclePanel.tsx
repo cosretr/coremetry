@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
-import { fmtNum, timeRangeToNs, fmtPct } from '@/lib/utils';
-import { useLang } from '@/lib/i18n';
+import { fmtNum, timeRangeToNs, fmtPct, fmtFixed, fmtMs } from '@/lib/utils';
+import { useLang, uiT } from '@/lib/i18n';
 import { bytes } from '@/lib/format/bytes';
 import type { TimeRange, OracleMetrics, FilterExpr } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
@@ -76,7 +76,7 @@ export function OraclePanel({ instance, range, onZoom, onZoomReset }: {
           marginLeft: 'auto', fontSize: 10, color: 'var(--text3)',
           fontWeight: 400, fontFamily: 'var(--font-mono)',
         }}>
-          instance: {instance || '(unknown)'}
+          instance: {instance || uiT('ui.m.unknown2')}
         </span>
         {instance && <HostLink instance={instance} range={range} />}
       </div>
@@ -109,7 +109,7 @@ export function OraclePanel({ instance, range, onZoom, onZoomReset }: {
             <Stat label="Cache hit"        value={fmtPct(data.cacheHitPct, 1)}
                   tone={data.cacheHitPct < 95 ? 'warn' : 'ok'}
                   onClick={() => setDrill({ metric: 'oracledb.physical_reads', label: 'Physical vs logical reads (cache hit)', unit: '/s' })} />
-            <Stat label="Row-lock waits/s" value={data.rowLockWaitsPerSec.toFixed(2)}
+            <Stat label="Row-lock waits/s" value={fmtFixed(data.rowLockWaitsPerSec, 2)}
                   tone={data.rowLockWaitsPerSec > 1 ? 'err'
                        : data.rowLockWaitsPerSec > 0.2 ? 'warn' : 'ok'}
                   onClick={() => setDrill({ metric: 'oracledb.row_lock_waits', label: 'Row-lock waits', unit: '/s' })} />
@@ -124,7 +124,7 @@ export function OraclePanel({ instance, range, onZoom, onZoomReset }: {
                   onClick={() => setDrill({ metric: 'oracledb.hard_parses', label: 'Hard parses', unit: '/s' })} />
             <Stat label="Parse calls/s"    value={fmtNum(data.parseCallsPerSec)}
                   onClick={() => setDrill({ metric: 'oracledb.parse_calls', label: 'Parse calls', unit: '/s' })} />
-            <Stat label="CPU time"         value={`${data.cpuTimeSec.toFixed(0)}s`}
+            <Stat label="CPU time"         value={fmtMs(data.cpuTimeSec * 1000)}
                   onClick={() => setDrill({ metric: 'oracledb.cpu_time', label: 'CPU time', unit: 's' })} />
             <Stat label="SGA"              value={bytes(data.sgaMemoryBytes, lang)}
                   onClick={() => setDrill({ metric: 'oracledb.sga_max_size', label: 'SGA size', unit: 'bytes' })} />
