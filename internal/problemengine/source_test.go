@@ -398,3 +398,24 @@ func TestSpoilsBaseline(t *testing.T) {
 		}
 	}
 }
+
+// Kaynak anahtarı dönünce rapor 5 dakikalık kapıyı beklemez.
+func TestSourceSwitchIsReportedAtOnce(t *testing.T) {
+	f := &fake{}
+	e := New(f, nil, f, lead())
+	e.SetDetector(quietDetector{})
+	run(t, e, f, 0, 1)
+	back := chstore.SetProblemEngineForTest(chstore.ProblemEngineSetting{Mode: "shadow", Detect: "own"})
+	defer back()
+	run(t, e, f, 2, 2)
+	if r := f.reports[len(f.reports)-1]; len(f.reports) != 2 || r.Detect != chstore.ProblemEngineDetectOwn {
+		t.Fatalf("%d rapor, son kaynak %q", len(f.reports), r.Detect)
+	}
+}
+
+type quietDetector struct{}
+
+func (quietDetector) Tick(context.Context, time.Time) (problemdetect.Result, error) {
+	return problemdetect.Result{}, nil
+}
+func (quietDetector) Reset() {}

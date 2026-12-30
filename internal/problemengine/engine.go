@@ -37,7 +37,8 @@ const (
 
 	tickEvery     = time.Minute
 	tickTimeout   = 2 * tickEvery
-	slowEvery     = 5 * time.Minute // topoloji ve sayım okuması, blob yazımı
+	slowEvery     = 5 * time.Minute  // topoloji ve sayım okuması, blob yazımı
+	reportEvery   = 15 * time.Minute // değişmeyen rapor da bu aralıkla yazılır: ekrandaki an motorun çalıştığını gösterir
 	resolvedSince = 30 * time.Minute
 	historyFor    = 7 * 24 * time.Hour
 	day           = 24 * time.Hour
@@ -136,9 +137,11 @@ type term struct {
 	coverage *chstore.ProblemEngineCoverage
 	detErr   string // günlüğe yazılmış son dedektör hatası
 
-	index    blobGate
-	shadow   blobGate
-	lastRead chstore.ProblemEngineRead
+	index  blobGate
+	shadow blobGate
+	// shadowDetect — son yazılan raporun olay kaynağı; değişince rapor beklemez.
+	shadowDetect string
+	lastRead     chstore.ProblemEngineRead
 }
 
 type send struct {
@@ -789,12 +792,13 @@ func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineSh
 	if err != nil {
 		return errors.Join(failed, err)
 	}
-	if t.shadow.due(sum, now) {
+	stale := !t.shadow.at.IsZero() && now.Sub(t.shadow.at) >= reportEvery
+	if t.shadow.due(sum, now) || stale || rep.Detect != t.shadowDetect {
 		if err := e.w.SaveProblemEngineShadow(ctx, rep); err != nil {
 			t.writeFailed++
 			return errors.Join(failed, fmt.Errorf("gölge raporu yazılamadı: %w", err))
 		}
-		t.shadow = blobGate{sum, now}
+		t.shadow, t.shadowDetect = blobGate{sum, now}, rep.Detect
 	}
 	return failed
 }

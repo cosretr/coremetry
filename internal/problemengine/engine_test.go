@@ -360,12 +360,17 @@ func TestTopologyReadBudget(t *testing.T) {
 	}
 }
 
-// Blob yalnız içerik değişince ve en çok 5 dakikada bir yazılır.
+// Blob yalnız içerik değişince ve en çok 5 dakikada bir yazılır; rapor,
+// değişmese de 15 dakikada bir (yoksa sakin saatlerde ekran durmuş görünür).
 func TestBlobWriteGate(t *testing.T) {
 	f := &fake{}
 	e := New(f, nil, f, lead())
-	run(t, e, f, 0, 30)
-	if len(f.reports) != 1 || len(f.indexes) != 1 {
+	run(t, e, f, 0, 14)
+	if len(f.reports) != 1 {
+		t.Fatalf("ilk 15 dakikada değişmeyen içerik: %d rapor", len(f.reports))
+	}
+	run(t, e, f, 15, 30)
+	if len(f.reports) != 3 || len(f.indexes) != 1 {
 		t.Fatalf("değişmeyen içerik: %d rapor, %d dizin", len(f.reports), len(f.indexes))
 	}
 	f = &fake{}
