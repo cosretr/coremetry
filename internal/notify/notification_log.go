@@ -46,7 +46,11 @@ func (n *Notifier) recordNotification(ctx context.Context, c chstore.Notificatio
 	}
 	logCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := n.store.InsertNotificationLog(logCtx, entry); err != nil {
+	put := n.logSink
+	if put == nil {
+		put = n.store.InsertNotificationLog
+	}
+	if err := put(logCtx, entry); err != nil {
 		log.Printf("[notify] record notification log (%s/%s): %v", c.Type, c.Name, err)
 	}
 }

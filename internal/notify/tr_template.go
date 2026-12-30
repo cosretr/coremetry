@@ -32,6 +32,7 @@ type alertView struct {
 	Thread chstore.NotifyThread
 	Std    chstore.ProblemStandard
 	Now    time.Time
+	Maint  bool // bakım penceresinde açıldı, bildirimi gecikti (maintenance_notice.go)
 }
 
 type alertViewKey struct{}
@@ -66,7 +67,7 @@ func (n *Notifier) prepareAlertView(ctx context.Context, p chstore.Problem) cont
 		facts.Traffic = n.shadowTraffic(ctx, p, time.Unix(0, p.StartedAt))
 		std = chstore.StandardizeProblem(p, facts)
 	}
-	return withAlertView(ctx, &alertView{Life: life, Thread: th, Std: std, Now: now})
+	return withAlertView(ctx, &alertView{Life: life, Thread: th, Std: std, Now: now, Maint: maintReleaseOf(ctx) != nil})
 }
 
 // ── Saf metin yardımcıları (FE lib/problemStandardView.ts ikizi) ──────────
@@ -273,6 +274,9 @@ func (n *Notifier) trFields(v *alertView, p chstore.Problem) []trField {
 		{Label: "Güven", Value: trConfidenceLine(s.Confidence)},
 		{Label: "Kaynak", Value: trSourceLine(s.Evidence)},
 		{Label: "Neden", Value: s.Evidence.Sentence},
+	}
+	if v.Maint {
+		fs = append([]trField{{Label: "Bakım", Value: maintNoteTR}}, fs...)
 	}
 	if len(s.Context) > 0 {
 		fs = append(fs, trField{Label: "Bağlam", Value: strings.Join(s.Context, " · ") + " (önceliği etkilemez)"})

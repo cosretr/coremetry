@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import type { MaintenanceWindow } from '@/lib/api';
+import { uiT } from '@/lib/i18n';
 import { tsCompact } from '@/lib/utils';
 import { ConfirmGate } from '@/components/coremetry/Confirm';
 import { MaintenanceTab } from './MaintenanceTab';
@@ -67,6 +68,11 @@ afterEach(async () => {
 });
 
 describe('tablo', () => {
+  it('pencere bitince ne olacağını söyler', async () => {
+    await render();
+    expect(host.textContent).toContain(uiT('maint.afterWindow'));
+  });
+
   it('tekrarlayan satır sonraki açılışı, tek seferlik satır kendi saatini gösterir', async () => {
     await render();
     const rec = rowOf('svc-rec').textContent!, one = rowOf('svc-one').textContent!;

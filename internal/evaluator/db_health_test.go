@@ -258,8 +258,22 @@ func TestDBHealthSeverityRoseNotifies(t *testing.T) {
 	i := strings.Index(s, "func (e *Evaluator) reconcileDBHealth(")
 	j := strings.Index(s, "func (e *Evaluator) keepDBHealth(")
 	if i < 0 || j < i || !strings.Contains(s[i:j], "if rose && e.notifier != nil {") ||
-		!strings.Contains(s[i:j], "go e.notifier.SendProblemAlert(context.Background(), q)") {
+		!strings.Contains(s[i:j], "go e.notifier.SendProblemAlert(notify.WithRefire(context.Background()), q)") {
 		t.Error("tazeleme yolunda şiddet yükselince SendProblemAlert çağrılmalı")
+	}
+}
+
+// Yaşla yükseltme de yeniden ateşlemedir: işaretsiz giderse bakım penceresine
+// denk gelen yükselme sonradan "bakım sırasında açıldı" diye bildirilir.
+func TestEscalationSweepMarksRefire(t *testing.T) {
+	src, err := os.ReadFile("evaluator.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, ok := strings.Cut(string(src), "func (e *Evaluator) escalateStaleProblems(")
+	body, _, _ = strings.Cut(body, "\n}\n")
+	if !ok || !strings.Contains(body, "SendProblemAlert(notify.WithRefire(context.Background()), p)") {
+		t.Error("escalateStaleProblems yeniden ateşleme işareti taşımıyor")
 	}
 }
 

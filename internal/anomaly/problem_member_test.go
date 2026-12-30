@@ -21,6 +21,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/notify"
 )
 
 type fakeMemberStore struct {
@@ -175,7 +176,12 @@ func TestEscalationAlertSendsRaisedOwner(t *testing.T) {
 	got := make(chan chstore.Problem, 1)
 	before, after := memErrRateOwner(), memErrRateOwner()
 	after.Severity = "critical"
-	EscalationAlert("test", nil, func(_ context.Context, p chstore.Problem) { got <- p })(before, after)
+	EscalationAlert("test", nil, func(ctx context.Context, p chstore.Problem) {
+		if !notify.IsRefire(ctx) {
+			t.Error("yükseliş yeniden ateşleme işareti taşımıyor: bakımda açılış sanılır")
+		}
+		got <- p
+	})(before, after)
 	select {
 	case p := <-got:
 		if p.ID != "a1" || p.Severity != "critical" {

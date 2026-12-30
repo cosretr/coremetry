@@ -13168,5 +13168,7 @@ export const EN: Record<string, string> = {
   "th.İsteği atan": "Requested by",
   "th.İşlem": "Action",
   "th.“Problem değil”": "“Not a problem”",
+  'maint.afterWindow': 'When the window ends, Problems that opened during it and are still open are notified once.',
+  'maint.deleteBody': 'The window will be removed. Problems that opened during it and are still open will be notified, and new Problems will be notified right away.',
   // ── uiT sonu ──
 };
