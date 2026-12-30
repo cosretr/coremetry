@@ -72,6 +72,6 @@ describe('Traces Duration hücresi kalın (v0.10.1351)', () => {
 
   it("liste hücresi DurationBar'dan; toplu yüzdelikler kalın değil", () => {
     expect(TRACES).toContain("case 'duration':  return <DurationBar ms={t.durationMs}");
-    expect(TRACES).toContain('<td className="num">{fmtMs(a.p95Ms)}</td>');
+    expect(TRACES).toContain('<td className="num">{durationText(a.p95Ms, lang)}</td>');
   });
 });
