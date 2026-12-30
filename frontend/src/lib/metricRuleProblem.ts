@@ -20,6 +20,7 @@ export function problemDescription(p: { id: string; description?: string }, lang
   const put = (key: string) => { tail = tail.replace(` · ${t(key, 'tr')}`, () => ` · ${t(key, lang)}`); };
   if (tail.startsWith(` · ${t('alertsP.m.desc.filter', 'tr')}`)) put('alertsP.m.desc.filter');
   put('alertsP.m.desc.noData');
+  put('alertsP.m.desc.cluster');
   put('alertsP.m.desc.gone');
   put('alertsP.m.desc.changed');
   return tf('alertsP.m.desc', lang, { name, metric, agg: t(`alertsP.m.agg.${AGG[agg]}`, lang).toLowerCase(), v, cmp, th, w }) + tail;

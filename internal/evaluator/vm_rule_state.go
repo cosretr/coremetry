@@ -17,7 +17,7 @@ type VMRuleState struct {
 	BreachSince time.Time // kesintisiz ihlalin başı; sıfır = ihlal yok
 	ResolvedAt  time.Time // son kapanış (bekleme süresi için)
 	// AbsentSince — açık Problem'in grubu, kuralın öteki grupları ölçülürken ne
-	// zamandır kayıp; sıfır = kayıp değil ya da kuralın tamamı verisiz.
+	// zamandır kayıp; sıfır = kayıp değil, kuralın tamamı ya da cluster'ı verisiz.
 	AbsentSince time.Time
 }
 
@@ -27,6 +27,14 @@ type VMRuleSample struct {
 	Value     float64
 	NonFinite bool // grup cevapta var, değeri sonlu değil: ölçüm yok ama kayıp da değil
 	RuleData  bool // kuralın en az bir grubu ölçüldü
+	// ClusterLost — grubun cluster'ından cevapta hiçbir grup yok (vmRuleClusterLost).
+	ClusterLost bool
+}
+
+// vmRuleClusterLost — SAF: alive, bu andaki cevapta (değeri sonlu olmayanlar
+// dahil) grubu olan cluster'lar. Cluster'ı bilinmeyen grup kesilmiş sayılmaz.
+func vmRuleClusterLost(cluster string, alive map[string]bool) bool {
+	return cluster != "" && !alive[cluster]
 }
 
 type VMRuleAction int
@@ -60,11 +68,14 @@ func vmRuleElapsed(since, now time.Time, sec uint32) bool {
 // Problem açılmaz; açık Problem kuralın noData seçimine göre kalır ya da kapanır.
 // Açık kalan, öteki gruplar ölçülürken vmRuleGoneAfter boyunca kayıpsa yine
 // kapanır. Kuralın tamamı verisizse bu süre sıfırlanır: kesinti "pod gitti" değildir.
+// Grubun cluster'ından hiç ölçüm gelmiyorsa da öyle; cluster dönünce süre baştan
+// sayılır. Cluster'ın tek grubu kaybolduysa pod mu gitti, metrik mi kesildi ayırt
+// edilemez: Problem açık kalır.
 // Değeri sonlu olmayan (±Inf, NaN) grup da yaşıyordur, süre onda da sıfırlanır.
 // Süre paysız sayılır, erken kapanmaz. Düzelme: eşiği aşmayan ilk değer.
 func StepVMRule(st VMRuleState, s VMRuleSample, r chstore.AlertRule, now time.Time) (VMRuleState, VMRuleAction) {
 	switch {
-	case s.Present || s.NonFinite || !st.Open || !s.RuleData:
+	case s.Present || s.NonFinite || !st.Open || !s.RuleData || s.ClusterLost:
 		st.AbsentSince = time.Time{}
 	case st.AbsentSince.IsZero():
 		st.AbsentSince = now
@@ -117,7 +128,8 @@ type VMRuleSim struct {
 
 // SimulateVMRule — SAF: kural [from, to] boyunca stepSec'te bir değerlendirilseydi.
 // Başlangıçta açık Problem yok sayılır. Noktaların damgası ızgaradadır (from + k·step).
-func SimulateVMRule(series []vmetrics.AlertSeries, r chstore.AlertRule, from, to time.Time, stepSec int) VMRuleSim {
+// clusterLabel: Ayarlar'daki cluster etiketi ("" = yalnız bilinen adlar).
+func SimulateVMRule(series []vmetrics.AlertSeries, r chstore.AlertRule, clusterLabel string, from, to time.Time, stepSec int) VMRuleSim {
 	out := VMRuleSim{Groups: make([]VMRuleGroupSim, len(series))}
 	if stepSec <= 0 {
 		return out
@@ -125,9 +137,26 @@ func SimulateVMRule(series []vmetrics.AlertSeries, r chstore.AlertRule, from, to
 	first, last, step := from.Unix(), to.Unix(), int64(stepSec)
 	open := make([]int, max((last-first)/step+1, 0))
 	ruleData := make(map[int64]bool, len(open))
-	for _, s := range series {
+	clusters, alive := make([]string, len(series)), map[int64]map[string]bool{}
+	for i, s := range series {
+		if r.Target != nil {
+			clusters[i] = vmetrics.AlertCluster(*r.Target, s.Group, clusterLabel)
+		}
+		mark := func(t int64) {
+			if clusters[i] == "" {
+				return
+			}
+			if alive[t] == nil {
+				alive[t] = map[string]bool{}
+			}
+			alive[t][clusters[i]] = true
+		}
 		for _, p := range s.Points {
 			ruleData[p.T] = true
+			mark(p.T)
+		}
+		for _, t := range s.NonFinite {
+			mark(t)
 		}
 	}
 	for i, s := range series {
@@ -144,7 +173,8 @@ func SimulateVMRule(series []vmetrics.AlertSeries, r chstore.AlertRule, from, to
 			t := first + int64(k)*step
 			v, present := at[t]
 			var act VMRuleAction
-			st, act = StepVMRule(st, VMRuleSample{Present: present, Value: v, NonFinite: nonFinite[t], RuleData: ruleData[t]}, r, time.Unix(t, 0))
+			st, act = StepVMRule(st, VMRuleSample{Present: present, Value: v, NonFinite: nonFinite[t], RuleData: ruleData[t],
+				ClusterLost: vmRuleClusterLost(clusters[i], alive[t])}, r, time.Unix(t, 0))
 			if act == VMRuleOpen {
 				g.Opened++
 			}

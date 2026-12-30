@@ -157,7 +157,9 @@ func TestMetricRulePreviewKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	to := time.Unix(1_700_000_100, 0)
-	key := func(r chstore.AlertRule) string { return metricRulePreviewKey(metricRuleDraft(r), "http://vm", "", to) }
+	key := func(r chstore.AlertRule) string {
+		return metricRulePreviewKey(metricRuleDraft(r), "http://vm", "", "", to)
+	}
 	base := key(in)
 	named := in
 	named.Name, named.ID, named.Severity = "ad", "x", "critical"
@@ -176,7 +178,8 @@ func TestMetricRulePreviewKey(t *testing.T) {
 			t.Errorf("%s anahtarda yok", name)
 		}
 	}
-	if metricRulePreviewKey(metricRuleDraft(in), "http://vm2", "", to) == base || metricRulePreviewKey(metricRuleDraft(in), "http://vm", "app", to) == base {
+	if metricRulePreviewKey(metricRuleDraft(in), "http://vm2", "", "", to) == base || metricRulePreviewKey(metricRuleDraft(in), "http://vm", "app", "", to) == base ||
+		metricRulePreviewKey(metricRuleDraft(in), "http://vm", "", "app", to) == base {
 		t.Error("VM adresi / servis etiketi anahtarda yok")
 	}
 }

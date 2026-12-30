@@ -145,3 +145,22 @@ func TestAlertWarnings(t *testing.T) {
 		}
 	}
 }
+
+func TestAlertCluster(t *testing.T) {
+	for _, c := range []struct {
+		groupBy, group []string
+		mapped, want   string
+	}{
+		{[]string{"pod", "resource.k8s.cluster.name"}, []string{"p", "c1"}, "", "c1"},
+		{[]string{"cluster"}, []string{"c1"}, "", "c1"},
+		{[]string{"site"}, []string{"c1"}, "site", "c1"},
+		{[]string{"cluster", "site"}, []string{"db", "c1"}, "site", "c1"},
+		{[]string{"site"}, []string{"c1"}, "", ""},
+		{[]string{"cluster"}, []string{""}, "", ""},
+		{[]string{"cluster"}, nil, "", ""},
+	} {
+		if got := AlertCluster(chstore.RuleTarget{GroupBy: c.groupBy}, c.group, c.mapped); got != c.want {
+			t.Errorf("%v %v (%q): %q, beklenen %q", c.groupBy, c.group, c.mapped, got, c.want)
+		}
+	}
+}

@@ -82,7 +82,7 @@ func (e *Evaluator) loadVMRuleRuns(ctx context.Context) {
 
 // vmRuleAbsentSince — açık Problem'in grubu ne zamandır kayıp. Son yazılan satır
 // "veri gelmiyor" demiyorsa grup o arada ölçülmüştür (başka lider, yayımlanamayan
-// durum): eldeki damga bayattır, süre yeniden başlar.
+// durum) ya da cluster'ı kesikti: eldeki damga bayattır, süre yeniden başlar.
 func (e *Evaluator) vmRuleAbsentSince(ruleID, groupKey string, p chstore.Problem) time.Time {
 	if !strings.HasSuffix(p.Description, vmRuleNoDataSuffix) {
 		return time.Time{}
