@@ -25,7 +25,7 @@ func TestParseDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Gateway.Protocol != ProtocolGRPC || !*c.Gateway.Compress || c.Collector.MemoryLimitMiB != 256 ||
-		c.Receivers.IIS != IISAuto || c.Receivers.CollectionInterval != "60s" {
+		c.Receivers.IIS != IISAuto || c.Receivers.CollectionInterval != "60s" || c.Receivers.Connections != ConnectionsOff {
 		t.Fatalf("defaults: %+v", c)
 	}
 	pinned := strings.Replace(validYAML, "otelcol-contrib.exe\n", "otelcol-contrib.exe\n  sha256: "+strings.Repeat("aB", 32)+"\n", 1)
@@ -44,6 +44,7 @@ func TestParseRejects(t *testing.T) {
 		name, yaml, want string
 	}{
 		{"unknown key", validYAML + "extra: 1\n", "field extra not found"},
+		{"connections", validYAML + "receivers:\n  connections: maybe\n", "receivers.connections"},
 		{"no env", strings.Replace(base, "%s", `""`, 1), "environment"},
 		{"bad env", strings.Replace(base, "%s", `"a b"`, 1), "environment"},
 		{"team the Collector would expand", validYAML + "ug_team: \"${env:X}\"\n", "ug_team"},

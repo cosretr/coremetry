@@ -69,8 +69,19 @@ const (
 	ServicesFile     = "services.json"
 )
 
-// servicesEvery — more often only costs data points: a state seldom changes.
-const servicesEvery = time.Minute
+// ConnectionsReceiver reads which process talks to which address (internal/netconn).
+const ConnectionsReceiver = "coremetry_connections"
+
+// atMostEvery — for the two above more often only costs: a state seldom
+// changes, and the whole TCP table is read each time.
+const atMostEvery = time.Minute
+
+func slowed(interval string) string {
+	if d, err := time.ParseDuration(interval); err == nil && d < atMostEvery {
+		return atMostEvery.String()
+	}
+	return interval
+}
 
 // serverLogID marks what leaves through the logs pipeline as sent by this
 // agent, so Coremetry can keep it in its own table. Logs only: on metrics
@@ -128,12 +139,12 @@ func Render(in Input) ([]byte, string, error) {
 	// own, and an agent from before this one refuses a setting it does not know.
 	// An installed otelcol-contrib does not have this receiver.
 	if !in.PerfCountersOff && c.Collector.Embedded() && c.Receivers.Services == config.ServicesOn {
-		every := interval
-		if d, err := time.ParseDuration(interval); err == nil && d < servicesEvery {
-			every = servicesEvery.String()
-		}
-		receivers[ServicesReceiver] = m{"collection_interval": every, "file": filepath.Join(c.StateDir, ServicesFile)}
+		receivers[ServicesReceiver] = m{"collection_interval": slowed(interval), "file": filepath.Join(c.StateDir, ServicesFile)}
 		metricRecv = append(metricRecv, ServicesReceiver)
+	}
+	if !in.PerfCountersOff && c.Collector.Embedded() && c.Receivers.Connections == config.ConnectionsOn { // same rule
+		receivers[ConnectionsReceiver] = m{"collection_interval": slowed(interval)}
+		metricRecv = append(metricRecv, ConnectionsReceiver)
 	}
 	if in.IIS {
 		receivers["iis"] = m{"collection_interval": interval}

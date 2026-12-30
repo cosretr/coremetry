@@ -27,7 +27,7 @@ func TestPublishedFilesLoad(t *testing.T) {
 	for _, v := range []string{"0.10.2707", "0.10.2716"} {
 		c, b := load(v)
 		if c.Gateway.Endpoint != "otel-gateway.example.internal:4317" || c.Environment != "prep" || c.LogDir != `E:\Logs\Coremetry\Agent` ||
-			!c.Collector.Embedded() || c.Receivers.Logs != LogsOff || len(c.Gateway.AllowedDomains) != 0 {
+			!c.Collector.Embedded() || c.Receivers.Logs != LogsOff || c.Receivers.Connections != ConnectionsOff || len(c.Gateway.AllowedDomains) != 0 {
 			t.Errorf("%s: %+v", v, c)
 		}
 		// Pools can be chosen in it, and the names given before stay.

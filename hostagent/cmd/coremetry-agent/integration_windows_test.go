@@ -144,7 +144,11 @@ environment: %s
 			y += fmt.Sprintf("log_dir: '%s'\n", logDir)
 		}
 		y += fmt.Sprintf("opamp:\n  endpoint: http://%s\n  insecure: true\n  token_file: '%s'\n  fleet: it-fleet\n", itOpAMPAddr, tokenFile)
-		return y + "receivers:\n  collection_interval: 10s\n  logs: on\n"
+		y += "receivers:\n  collection_interval: 10s\n  logs: on\n"
+		if builtIn {
+			y += "  connections: on\n"
+		}
+		return y
 	}
 	writeFile(t, cfgPath, agentCfg("", ""))
 	if out, err := exec.Command(agent, "check", "-config", cfgPath).CombinedOutput(); err != nil {
@@ -365,7 +369,7 @@ environment: %s
 	if wantIIS {
 		want = append(want, `"iis.`)
 	}
-	want = append(want, `"windows.service.status"`, `"windows.service.down.time"`, `"`+itBrokenService+` display"`)
+	want = append(want, `"host.process.connections"`, `"windows.service.status"`, `"windows.service.down.time"`, `"`+itBrokenService+` display"`)
 	waitSink(t, sinkOut, size.Size(), want, 3*time.Minute)
 	checkServices(t, sinkOut, wantIIS)
 	for _, id := range []string{guid, machine, `"os.type"`, `"deployment.environment.name"`} {

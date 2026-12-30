@@ -319,6 +319,10 @@ jobs:
         run: go test -race -count=1 ./...
       - name: go test (with the .NET package)
         run: go test -tags dotnetauto -count=1 ./internal/dotnetauto ./internal/app
+      # Bağlantı okuyucusunun kabul sınırı (10.000 satır < 200 ms, < 20 MB): -race
+      # süreyi katladığı için ayrı koşar; -v ölçülen süreyi loga yazar.
+      - name: go test (connections, 10 000 rows)
+        run: go test -count=1 -v -run 'TenThousand|ReadThisMachine' ./internal/netconn
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:

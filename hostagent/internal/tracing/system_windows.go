@@ -435,21 +435,11 @@ func (s *server) worker(pid uint32) (Worker, bool, error) {
 		const stillActive = 259
 		return windows.GetExitCodeProcess(h, &code) == nil && code != stillActive
 	}
-	// Only the real one, 64 or 32 bit; anybody can call a program w3wp.exe.
-	exe, err := imagePath(h)
-	if err != nil {
-		return w, false, unless(gone(), err)
-	}
-	windir := filepath.Dir(s.sys32)
-	if !strings.EqualFold(exe, filepath.Join(s.sys32, `inetsrv\w3wp.exe`)) && !strings.EqualFold(exe, filepath.Join(windir, `SysWOW64\inetsrv\w3wp.exe`)) {
-		return w, false, nil
-	}
-	line, err := commandLine(h)
-	if err != nil {
-		return w, false, unless(gone(), err)
-	}
 	var ok bool
-	if w.Pool, ok = poolOf(line); !ok {
+	if w.Pool, ok, err = PoolOf(h, s.sys32); err != nil {
+		return w, false, unless(gone(), err)
+	}
+	if !ok {
 		return w, false, nil
 	}
 	var created, exited, kernel, user windows.Filetime
@@ -464,6 +454,26 @@ func (s *server) worker(pid uint32) (Worker, bool, error) {
 		w.Err = err.Error()
 	}
 	return w, true, nil
+}
+
+// PoolOf — the IIS pool a w3wp.exe works for; false = not one of IIS. h needs
+// PROCESS_QUERY_LIMITED_INFORMATION, sys32 is the system folder.
+func PoolOf(h windows.Handle, sys32 string) (string, bool, error) {
+	// Only the real one, 64 or 32 bit; anybody can call a program w3wp.exe.
+	exe, err := imagePath(h)
+	if err != nil {
+		return "", false, err
+	}
+	if !strings.EqualFold(exe, filepath.Join(sys32, `inetsrv\w3wp.exe`)) &&
+		!strings.EqualFold(exe, filepath.Join(filepath.Dir(sys32), `SysWOW64\inetsrv\w3wp.exe`)) {
+		return "", false, nil
+	}
+	line, err := commandLine(h)
+	if err != nil {
+		return "", false, err
+	}
+	pool, ok := poolOf(line)
+	return pool, ok, nil
 }
 
 func unless(gone bool, err error) error {

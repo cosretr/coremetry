@@ -353,6 +353,47 @@ gönderilmez. Duruşta 10 dakika, açılışta yaklaşık 20 dakika beklenir. El
 Kapatmak için ayar dosyasındaki `receivers:` bölümüne `services: "off"` yazıp servisi yeniden başlatın. Coremetry'den "Performans
 sayaçları" kapatılınca bu da kapanır. `collector.path` ile ayrı Collector kullanan sunucuda bu bölüm yoktur.
 
+## Bağlantılar (varsayılan kapalı)
+
+Açılırsa ajan hangi sürecin hangi adres ve porta bağlandığını dakikada bir Windows'un TCP tablosundan okur. Yalnız okur; komut satırı ve
+bağlantının içeriği gönderilmez. İstemci bilgisayarların IP'leri de gönderilir. Coremetry'de henüz sayfası yoktur; şimdilik tek bir test
+sunucusunda ölçüm içindir. Tasarım: [baglanti-haritasi-tasarim.md](baglanti-haritasi-tasarim.md).
+
+**Açmak:** önce bu özelliği içeren ajan sürümünü kurun. `agent.yaml` içindeki `receivers:` bölümüne satırı ekleyin, sonra servisi yeniden başlatın:
+
+```yaml
+receivers:
+  connections: "on"
+```
+
+```powershell
+.\coremetry-agent.exe check
+Restart-Service coremetry-agent
+```
+
+**Bir gün sonra bakılacaklar:** log klasöründeki `otelcol.log`. İlk okumada ve sonra saatte bir `connections read` satırı yazılır; içinde adres
+ya da ad yoktur.
+
+```powershell
+Select-String -Path E:\Logs\Coremetry\Agent\otelcol*.log -Pattern 'connections read' | Select-Object -Last 24
+```
+
+| Alan | Anlamı | Beklenen |
+|---|---|---|
+| `rows` | TCP tablosundaki satır | sunucuya göre |
+| `targets` | birleştirmeden sonra kalan hedef | sunucuya göre; tavan kararı buna bakar |
+| `series` | gönderilen ya da yeri bir saat tutulan hedef | en çok 200 |
+| `left_out_out`, `left_out_in` | tavana sığmayan giden, gelen hedef | 0 |
+| `read_ms`, `slowest_read_ms` | bu okumanın ve son saatin en yavaş okumasının süresi | 200'ün altında |
+
+Metrikler: `host.process.connections` ve yalnız tavan dolunca `host.process.connections.left_out`. Sunucunun kendisiyle ve ajanın kendi
+bağlantıları gönderilmez. İki okuma arasında açılıp kapanan bağlantı görülmez.
+
+**Kapatmak:** satırı `"off"` yapıp ya da silip servisi yeniden başlatın. Coremetry'den "Performans sayaçları" kapatılınca bu da kapanır.
+`collector.path` ile ayrı Collector kullanan sunucuda çalışmaz.
+
+**Eski sürüme dönmeden önce satırı silin:** bu ayarı tanımayan ajan dosyanın tamamını reddeder ve başlamaz (`"off"` yazsa bile).
+
 ## Bir alıcı açılamazsa
 
 Ajanın kendi toplamasında bir alıcının açılamaması ötekileri durdurmaz. Örnekler: uygulamaların veri gönderdiği 4317 ya da 4318

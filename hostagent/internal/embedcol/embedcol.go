@@ -32,6 +32,7 @@ import (
 	"go.opentelemetry.io/collector/service/telemetry/otelconftelemetry"
 
 	"github.com/cilcenk/coremetry/hostagent/internal/delivery"
+	"github.com/cilcenk/coremetry/hostagent/internal/netconn"
 	"github.com/cilcenk/coremetry/hostagent/internal/winsvc"
 )
 
@@ -77,7 +78,8 @@ func factories() (otelcol.Factories, error) {
 	var err error
 	if f.Receivers, err = otelcol.MakeFactoryMap[receiver.Factory](
 		patient(otlpreceiver.NewFactory()), patient(hostmetricsreceiver.NewFactory()), patient(iisreceiver.NewFactory()),
-		patient(windowsperfcountersreceiver.NewFactory()), patient(winsvc.NewFactory()), patientEvents(windowseventlogreceiver.NewFactory()), // see receivers.go
+		patient(windowsperfcountersreceiver.NewFactory()), patient(winsvc.NewFactory()), patient(netconn.NewFactory()),
+		patientEvents(windowseventlogreceiver.NewFactory()), // see receivers.go
 	); err != nil {
 		return f, err
 	}

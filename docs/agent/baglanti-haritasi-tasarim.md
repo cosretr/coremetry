@@ -1,6 +1,7 @@
 # Windows ajanı: bağlantı haritası tasarımı
 
-Tarih 2026-12-29 · Taban `845b0c76b` (v1.0.13 dalı) · Durum: **ONAY BEKLİYOR**. Yalnız belge, kod değişmedi.
+Tarih 2026-12-29 · Taban `845b0c76b` (v1.0.13 dalı) · Durum: **ONAYLANDI** (operatör 2026-12-30, bütün öneriler). Dilimler tek tek yapılır; dilim 1 kodlandı
+(`hostagent/internal/netconn`), test sunucusu henüz seçilmedi.
 Atıflar 2026-12-30'da v1.0.25 koduyla karşılaştırıldı. Ekran taslağı: `docs/frontend/mockups/baglanti-haritasi.html`.
 İstek: ajan, sunucudaki hangi sürecin hangi adrese bağlandığını toplasın (plan: `docs/plans/dynatrace-eksikleri.md` §3.6; bu dosya henüz depoya işlenmedi). Kod okundu, hiçbir şey Windows'ta çalıştırılmadı. "Hesap" yazan sayı varsayımdan türetildi, ölçüm değildir.
 
@@ -38,13 +39,17 @@ Atıflar 2026-12-30'da v1.0.25 koduyla karşılaştırıldı. Ekran taslağı: `
 
 K6 üçüncü sırada exe yolunun özetini yazar; burada okunur ad seçildi. Birden çok servis taşıyan `svchost.exe` üçüncü sırada kalır.
 
+Program adı küçük harfe çevrilir. Gelen bağlantıda HTTP.sys `sys:http.sys`, çekirdeğin öbür portları (111, 139, 445, 1723, 2049) ve giden
+bağlantıları `proc:system` olur (ikisi de süreç 4). HTTP.sys yalnız IIS değildir: WinRM (5985) gibi başka programlara da hizmet eder.
+
 **Yetki.** Ajan varsayılan LocalSystem koşar (`docs/agent/windows-agent-kurulum.md:201`). Havuz adı için
 `PROCESS_QUERY_LIMITED_INFORMATION` yeter (`system_windows.go:425`). Sanal hesapla kurulmuş ajanda bazı havuz adları okunamayabilir;
 o satır `proc:w3wp.exe` olur. Ajan yalnız okur, süreçlere dokunmaz. Komut satırı gönderilmez.
 
 **Sıklık.** 60 saniyede bir okunur. Yeni hedef bir sonraki okumada, değişmeyen 5 dakikada bir gönderilir. Değer son 5 dakikadaki en yüksek eşzamanlı bağlantı sayısıdır.
 
-**Sunucuya yük: ölçülmedi.** IPv4 satırı 24, IPv6 satırı 56 bayttır; 10.000 bağlantı 240 KB ile 560 KB arası tampon demektir (hesap). Aynı çağrı bugün de dakikada bir yapıldığı için ek yük ikinci bir okuma ve süreç adı aramasıdır. Süreç kimliği → ad eşlemesi, sürecin başlama zamanıyla birlikte saklanır; Windows kimlikleri yeniden kullanır.
+**Sunucuya yük: ölçülmedi.** IPv4 satırı 24, IPv6 satırı 56 bayttır; 10.000 bağlantı 240 KB ile 560 KB arası tampon demektir (hesap). Aynı çağrı bugün de dakikada bir yapıldığı için ek yük ikinci bir okuma ve süreç adı aramasıdır. Yalnız havuz adı saklanır,
+sürecin başlama zamanıyla birlikte: Windows kimlikleri yeniden kullanır. Program ve servis adı her okumada listeden yeniden gelir.
 
 **Görülmeyen.** İki okuma arasında açılıp kapanan bağlantı kaçar. Kapanmakta olan (`TIME_WAIT`) satırın sahibi genelde 0'dır, sürece bağlanamaz ve sayılmaz (denenmedi). Sayfa bu yüzden "bağlantı yok" demez, "görülmedi" der.
 
@@ -57,6 +62,17 @@ o satır `proc:w3wp.exe` olur. Ajan yalnız okur, süreçlere dokunmaz. Komut sa
 5. Sunucunun kendisiyle konuşması (loopback, kendi IP'si) ve ajanın kendi süreci sayılmaz.
 6. Bir süreç aynı porta 50'den çok adrese bağlanıyorsa fazlası `other` olur. Dinleyen port başına en çok 20 istemci, fazlası `other`.
 7. Sunucu başına en çok **200 seri** (giden 150, gelen 50). Seçilen seri bir saat görülmedikçe yerini kaybetmez: sıralama oynadıkça seri açılıp kapanmasın. Tavan dolarsa sayısı ajan loguna ve sayfaya yazılır.
+
+Dilim 1'de kesinleşenler:
+
+- Sayılan durumlar `ESTABLISHED` ve `CLOSE_WAIT`: ikisinde de süreç bağlantıyı hâlâ tutar, biriken `CLOSE_WAIT` görülmeye değer. Yanıt
+  almamış bağlantı denemesi (`SYN_SENT`) sayılmaz.
+- 50 ve 20 sınırı kendi adıyla görünen adreslerdir; `other` satırı bunlara eklenir ama 150 / 50 tavanının içindedir.
+- Yalnız loopback'te dinleyen port gönderilmez: dışarıdan kimse bağlanamaz.
+- Yer boşken en çok bağlantılı hedef önce girer; eşitlikte ada göre. Yeri olan hedef sayısı düşse de yerini korur.
+- Dinlenen yerel port 49152 ve üstüyse birleştirilmez (4. madde yalnız karşı port içindir). Yeniden başlayınca değişen RPC portları bir saat
+  yer tutabilir; bir günlük ölçümde `left_out_in` sıfırdan büyükse yeniden bakılır.
+- Link-local IPv6 adresinin bölge numarası yazılmaz: numara ağ kartlarıyla değişir.
 
 **IIS'te gelen bağlantı.** IIS'in portunu Windows çekirdeği (HTTP.sys, süreç 4) dinler. Gelen bağlantı bu yüzden havuza değil "IIS (HTTP.sys)" satırına yazılır (bilinen Windows davranışı, bu iş için denenmedi). Giden bağlantı havuzun kendisindedir.
 
@@ -81,10 +97,15 @@ Biçim (adlar öneridir, sunucunun `host.name` bilgisi kaynaktan gelir):
 ```
 host.process.connections  gauge {connections}   direction=out  process=iis:odeme  peer=10.0.0.12  port=1521
 host.process.connections  gauge {connections}   direction=in   process=svc:kuyruk peer=10.0.0.40  port=5672
-host.address              gauge 1               address=10.0.0.7
+host.process.connections.left_out  gauge {targets}  direction=out
+host.address              gauge 1               address=10.0.0.7      (dilim 3)
 ```
 
-- Dinleyen ama istemcisi görülmeyen port `peer` boş, değer 0 olarak gider.
+- `host.process.connections.left_out` tavana sığmayan hedef sayısıdır (sayfadaki "37 satır sığmadı"). Yalnız sıfırdan büyükken her okumada,
+  sıfıra dönünce bir kez gider. `other` içinde sayılan adres sığmış sayılır.
+- Bir hedef son gönderimden sonra hiç görülmediyse gönderilmez; görülüp kapandıysa son en yüksek değeri bir kez daha gider.
+
+- Son 5 dakikada istemcisi görülmeyen dinleyen port `peer` boş, değer 0 olarak gider.
 - Sunucunun kendi IP'si **kaynağa eklenmez**, ayrı küçük seridir: kaynağa eklenen her özellik var olan bütün serilere yeni kimlik verir (`render.go:75-77` aynı nedenle kaçınıyor).
 - ClickHouse metrik yoluna iş eklenmez; prod metrikleri VictoriaMetrics'tedir.
 
@@ -137,6 +158,8 @@ Süre ve bellek sınırları öneridir. Testler: yön ayrımı, port birleştirm
 
 ## 10. Operatör kararları
 
+Hepsi 2026-12-30'da önerildiği gibi onaylandı. 7. maddede sunucu henüz seçilmedi.
+
 1. **Veri metrik olarak mı gelsin?** Öneri: evet (A). Log yolu ek Collector ayarı ister.
 2. **Varsayılan kapalı mı?** Öneri: evet; önce tek test sunucusu. Varsayılanı açmak ölçümden sonra ayrıca sorulur.
 3. **Sunucu başına 200 seri tavanı uygun mu?** Öneri: evet, dilim 1 ölçümüyle yeniden bakılır.
@@ -147,5 +170,5 @@ Süre ve bellek sınırları öneridir. Testler: yön ayrımı, port birleştirm
 
 ## 11. Doğrulanmadı
 
-Okumanın süresi ve belleği; prod'da sunucu başına hedef sayısı; VictoriaMetrics'in bu seri sayısındaki sorgu süresi; HTTP.sys ve
+Okumanın gerçek sunucudaki süresi ve belleği (CI denemesi `TestTenThousandRowsOfWindows`); prod'da sunucu başına hedef sayısı; VictoriaMetrics'in bu seri sayısındaki sorgu süresi; HTTP.sys ve
 `TIME_WAIT` satırlarının sahibi; sanal hesapta okunamayan süreçler; merkezi Collector'ın yeni metrik adlarını süzüp süzmediği.

@@ -49,6 +49,12 @@ const (
 	EventsOff = "off"
 )
 
+// Connections switch.
+const (
+	ConnectionsOn  = "on"
+	ConnectionsOff = "off"
+)
+
 // Exporter protocols toward the organisation's gateway Collector.
 const (
 	ProtocolGRPC = "grpc"
@@ -109,6 +115,10 @@ type Receivers struct {
 	// out by Windows itself. Not the logs: those stay with Logs. Read by the
 	// built-in Collector. On by default (operator 2026-12-29).
 	Events string `yaml:"events"` // on (default) | off
+	// Connections: which process talks to which address and port, from the TCP
+	// table of Windows. Read only, by the built-in Collector. Off by default:
+	// the load on a real server is not measured yet (operator 2026-12-30).
+	Connections string `yaml:"connections"` // off (default) | on
 }
 
 // Config is the whole agent configuration file.
@@ -215,6 +225,9 @@ func (c *Config) applyDefaults(baseDir string) {
 	}
 	if c.Receivers.Events == "" {
 		c.Receivers.Events = EventsOn
+	}
+	if c.Receivers.Connections == "" {
+		c.Receivers.Connections = ConnectionsOff
 	}
 	if c.Receivers.OTLPGRPCPort == 0 {
 		c.Receivers.OTLPGRPCPort = 4317
@@ -339,6 +352,11 @@ func (c *Config) Validate() error {
 	case EventsOn, EventsOff:
 	default:
 		add("receivers.events: %q (want on or off)", c.Receivers.Events)
+	}
+	switch c.Receivers.Connections {
+	case ConnectionsOn, ConnectionsOff:
+	default:
+		add("receivers.connections: %q (want on or off)", c.Receivers.Connections)
 	}
 	for _, p := range []struct {
 		name string

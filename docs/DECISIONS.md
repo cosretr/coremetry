@@ -19618,3 +19618,15 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Hiçbir ailenin servis × route cevabı sığmasa da tik düşmez: servis düzeyi alarmlar kendi sorgularıyla sürer, uç nokta dedektörleri o tik
   koşmaz ve "ölçülemedi" görünür (`holdRoutes`).
 - `MLBaseline` tavanı ölçü başına (`LIMIT 20000 BY`): artan servis satırları uç nokta ve bağımlılık tabanlarını düşürmesin.
+
+## 2026-12-30 — Windows ajanı süreç bağlantılarını toplar (dilim 1, varsayılan kapalı)
+- Operatör `docs/agent/baglanti-haritasi-tasarim.md` önerilerinin hepsini onayladı; dilimler tek tek yapılır, test sunucusu henüz seçilmedi. Bu dilimde
+  uç, sayfa, `host.address`, topoloji ve şema değişikliği yok.
+- Kendi alıcımız (`hostagent/internal/netconn`), gömülü Collector'da: TCP tablosu dakikada bir okunur, `host.process.connections` metriği olur. Yeni
+  hedef hemen, değişmeyen 5 dakikada bir en yüksek sayısıyla gider. Sunucu başına en çok 150 giden, 50 gelen seri; yer bir saat görülmeyince boşalır.
+- Tavana sığmayan sayısı `host.process.connections.left_out` ile gider: sayfa "liste dolu" diyebilsin, eksik liste tam sanılmasın.
+- Süreç 4 hem HTTP.sys'in hem SMB'nin sahibidir: gelen satır `sys:http.sys`, bilinen çekirdek portları (445, 139 ...) `proc:system` olur. HTTP.sys yalnız
+  IIS olmadığı için satıra "IIS" yazılmaz.
+- Süreçlere yalnız `PROCESS_QUERY_LIMITED_INFORMATION` ile bakılır, hata ayıklama yetkisi açılmaz. Bedeli: sanal hesapta bazı havuzlar `proc:w3wp.exe` görünür.
+- Anahtar yalnız yerelde: `receivers.connections: on`. Kapalıyken üretilen Collector ayarı bayt bayt eskisidir (`TestRenderConnections`). Eski ajan
+  bu satırı tanımaz ve başlamaz; sürüm geri alınacaksa satır önce silinir.

@@ -34,6 +34,9 @@ receivers:
   # services: "on"         # on (default) | off: which Windows services run, stopped or failed. Read only
   # events: "on"           # on (default) | off: a few Windows events only (IIS pool stopped or crashed, program crashed,
   #                        # unexpected restart), also with logs: off. docs/agent/windows-agent-kurulum.md lists them
+  # connections: "on"      # off (default) | on: which process talks to which address and port, once a minute from the TCP
+  #                        # table of Windows. Read only; no command line, no content. An agent from before this setting
+  #                        # does not start with it: delete the line before going back to an older version
   # otlp: "on"             # local OTLP receiver for app traces and metrics (and logs, with logs: on), 127.0.0.1 only (default on)
   # otlp_grpc_port: 4317
   # otlp_http_port: 4318

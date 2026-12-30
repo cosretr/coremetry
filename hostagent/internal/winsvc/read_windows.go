@@ -155,3 +155,28 @@ func ask(f func(b *byte, size uint32, needed *uint32) error) ([]byte, error) {
 		b = make([]byte, max(needed, uint32(2*len(b))))
 	}
 }
+
+// ByPID returns the names of the services in each process. A service of one
+// signed-in user has none ("" in the list): its name is another one at every
+// sign-in.
+func (r *Reader) ByPID() (map[uint32][]string, error) {
+	n, err := r.enumerate()
+	if err != nil {
+		return nil, fmt.Errorf("list services: %w", err)
+	}
+	out := map[uint32][]string{}
+	if n == 0 {
+		return out, nil
+	}
+	for _, e := range unsafe.Slice((*windows.ENUM_SERVICE_STATUS_PROCESS)(unsafe.Pointer(&r.buf[0])), n) {
+		st, name := e.ServiceStatusProcess, ""
+		if st.ProcessId == 0 {
+			continue
+		}
+		if st.ServiceType&perUser == 0 {
+			name = windows.UTF16PtrToString(e.ServiceName)
+		}
+		out[st.ProcessId] = append(out[st.ProcessId], name)
+	}
+	return out, nil
+}

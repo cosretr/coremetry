@@ -69,7 +69,7 @@ func TestEveryRenderedComponentIsKnown(t *testing.T) {
 		"grpc": "  endpoint: 127.0.0.1:4317\n  insecure: true\n",
 		"http": "  endpoint: http://127.0.0.1:4318\n  protocol: http\n  insecure: true\n",
 	} {
-		out, err := child(context.Background(), "validate", "--config="+render(t, gw, collectorcfg.Input{IIS: true})).CombinedOutput()
+		out, err := child(context.Background(), "validate", "--config="+render(t, gw, collectorcfg.Input{IIS: true}, `connections: "on"`)).CombinedOutput()
 		if strings.Contains(string(out), "unknown type") || strings.Contains(string(out), "decoding failed") {
 			t.Errorf("%s: %v\n%s", name, err, out)
 		}

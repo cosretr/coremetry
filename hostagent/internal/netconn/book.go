@@ -1,0 +1,142 @@
+package netconn
+
+import (
+	"cmp"
+	"slices"
+	"time"
+)
+
+// The limits of one server.
+const (
+	maxOut = 150
+	maxIn  = 50
+	// Peers with a series of their own, per process and port; the rest is "other".
+	maxPeers   = 50
+	maxClients = 20
+)
+
+// seatFor — a series keeps its place until its target was not seen for this
+// long: else the series would come and go as the counts move.
+const seatFor = time.Hour
+
+type seat struct {
+	seen, sent time.Time
+	max        int64 // since it was sent
+	pending    bool  // seen since it was sent
+}
+
+func (s *seat) see(n int64, now time.Time) {
+	s.seen, s.max, s.pending = now, max(s.max, n), true
+}
+
+// book has the targets that are sent, at most maxOut + maxIn of them.
+type book map[Target]*seat
+
+// left — how many targets are neither sent nor part of an "other".
+type left struct{ out, in int }
+
+// note takes one reading. A target without a place gets a free one, the
+// largest first; else it goes into the "other" of its port, once its port has
+// all the peers it may have or there is such a row already.
+func (b book) note(cur map[Target]int64, now time.Time) (l left) {
+	busy := map[Target]bool{} // ports with a client in what is sent next
+	for t, s := range b {
+		if t.In && !t.empty() && now.Sub(s.seen) < repeatEvery {
+			busy[t.group()] = true
+		}
+	}
+	type found struct {
+		Target
+		n int64
+	}
+	fresh := make([]found, 0, len(cur))
+	for t, n := range cur {
+		if t.In && t.empty() && busy[t] {
+			continue
+		}
+		if s := b[t]; s != nil {
+			s.see(n, now)
+		} else {
+			fresh = append(fresh, found{t, n})
+		}
+	}
+	used, peers := left{}, map[Target]int{}
+	for t, s := range b {
+		if now.Sub(s.seen) >= seatFor {
+			delete(b, t)
+			continue
+		}
+		*used.of(t)++
+		if !t.Other && !t.empty() {
+			peers[t.group()]++
+		}
+	}
+	take := func(t Target) *seat {
+		most := maxOut
+		if t.In {
+			most = maxIn
+		}
+		if *used.of(t) >= most {
+			return nil
+		}
+		*used.of(t)++
+		b[t] = &seat{}
+		return b[t]
+	}
+	slices.SortFunc(fresh, func(x, y found) int { return cmp.Or(cmp.Compare(y.n, x.n), x.compare(y.Target)) })
+	rest := map[Target]int64{}
+	for _, f := range fresh {
+		g, most := f.group(), maxPeers
+		if f.In {
+			most = maxClients
+		}
+		full := !f.empty() && peers[g] >= most
+		if !full {
+			if s := take(f.Target); s != nil {
+				s.see(f.n, now)
+				if !f.empty() {
+					peers[g]++
+				}
+				continue
+			}
+		}
+		o := f.other()
+		if !f.empty() && (b[o] != nil || full && take(o) != nil) {
+			rest[o] += f.n
+			continue
+		}
+		*l.of(f.Target)++
+	}
+	for o, n := range rest {
+		b[o].see(n, now)
+	}
+	return l
+}
+
+func (l *left) of(t Target) *int {
+	if t.In {
+		return &l.in
+	}
+	return &l.out
+}
+
+// due — what goes out now: a target that was never sent at once, any other
+// when it was sent long enough ago. One that was not seen since is not sent.
+// early = half an interval: rather that early than one interval late.
+func (b book) due(now time.Time, early time.Duration) (out []Target) {
+	for t, s := range b {
+		if s.pending && (s.sent.IsZero() || now.Sub(s.sent)+early >= repeatEvery) {
+			out = append(out, t)
+		}
+	}
+	slices.SortFunc(out, Target.compare)
+	return out
+}
+
+// done — these went out; until then the largest count is kept.
+func (b book) done(sent []Target, now time.Time) {
+	for _, t := range sent {
+		s := b[t]
+		s.sent, s.max, s.pending = now, 0, false
+	}
+}

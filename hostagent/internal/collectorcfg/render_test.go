@@ -161,6 +161,68 @@ func TestRenderGolden(t *testing.T) {
 	}
 }
 
+// The connections (receivers.connections) are off by default, and the config is
+// then byte for byte the one from before they existed: the golden file was
+// written by that version. On, they are read at most once a minute, and only
+// where the Windows services are.
+func TestRenderConnections(t *testing.T) {
+	embedded := strings.Replace(sample, "collector:\n  path: C:\\Program Files\\OpenTelemetry Collector\\otelcol-contrib.exe\n", "", 1)
+	out := func(y string, in Input) string {
+		t.Helper()
+		cfg, err := config.Parse([]byte(y), "/base")
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Cfg, in.IIS, in.Host = cfg, true, Host{Name: "APP-01", ID: "guid-1", OSType: "windows"}
+		b, _, err := Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(b), `\state/`, `\state\`) // filepath.Join differs between systems
+	}
+	golden := filepath.Join("testdata", "collector-builtin.golden.yaml")
+	if *update {
+		if err := os.WriteFile(golden, []byte(out(embedded, Input{})), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := out(embedded, Input{}); got != string(want) {
+		t.Errorf("not what it was before:\n%s", got)
+	}
+	const on = "receivers:\n  connections: on\n"
+	for name, c := range map[string]struct {
+		off, yaml string
+		in        Input
+	}{
+		"off here":              {embedded, embedded + "receivers:\n  connections: off\n", Input{}},
+		"counters off remotely": {embedded, embedded + on, Input{PerfCountersOff: true}},
+		"otelcol-contrib":       {sample, sample + on, Input{}},
+	} {
+		if out(c.off, c.in) != out(c.yaml, c.in) {
+			t.Errorf("%s: the config is another one", name)
+		}
+	}
+	for interval, want := range map[string]string{"60s": "60s", "10s": "1m0s", "5m": "5m"} {
+		var doc map[string]any
+		if err := yaml.Unmarshal([]byte(out(embedded+on+"  collection_interval: "+interval+"\n", Input{})), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := dig(doc, "receivers", ConnectionsReceiver, "collection_interval"); got != want {
+			t.Errorf("every %s: %v, want %s", interval, got, want)
+		}
+		if pipe, _ := dig(doc, "service", "pipelines", "metrics", "receivers"); !strings.Contains(fmt.Sprint(pipe), ConnectionsReceiver) {
+			t.Errorf("not in the metrics pipeline: %v", pipe)
+		}
+	}
+	if _, err := config.Parse([]byte(embedded+"receivers:\n  connections: maybe\n"), "/base"); err == nil {
+		t.Error("connections: maybe was accepted")
+	}
+}
+
 // Without collector.path the built-in Collector runs: host attributes are
 // written by the agent, nothing refers to a component it does not have.
 func TestRenderEmbedded(t *testing.T) {
