@@ -166,6 +166,11 @@
 [data-sade-shell] [role="radiogroup"]:is([data-slot="toggle-group"], .segmented) > button[aria-checked="true"] {
   background: var(--bg1); color: var(--text); font-weight: 600;
 }
+/* Dar ekranda sığmayan ray kendi içinde kayar; sayfayı genişletmez. */
+@media (max-width: 640px) {
+  [data-sade-shell] [role="radiogroup"]:is([data-slot="toggle-group"], .segmented) { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  [data-sade-shell] [role="radiogroup"]:is([data-slot="toggle-group"], .segmented) > button { flex: none; }
+}
 
 /* ── sekme ── --tab alt çizgisi, etiket yazı rengi */
 [data-sade-shell] [data-slot="tabs-list"][data-variant="default"] { --muted: var(--bg3); --radius-lg: 19px; }

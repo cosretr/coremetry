@@ -602,7 +602,7 @@ export default function EndpointsPage() {
   });
   // v0.9.1256 — sola sabit kimlik kolonlarının kümülatif ofsetleri
   // (görünür kolonlar + resize'lı genişliklerle; saf çekirdek).
-  const leftOffs = stickyLeftOffsets(dt.visibleColumns, dt.colWidths, 120);
+  const leftOffs = stickyLeftOffsets(dt.visibleColumns, { ...dt.colWidths, ...dt.fit?.widths }, 120);
   // v0.10.2209 — başlık hunisi (Service / Path / Method / Status). Service ve
   // Path üstteki süzgeç çubuğuyla TEK durum; Method / Status yalnız span
   // kaynağı HTTP sekmesinde (metrik kipi ve RPC'de bu boyut yok).

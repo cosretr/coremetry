@@ -60,11 +60,11 @@ function alertTypeLabel(r: AlertRule): string {
 type AlertRuleRow = AlertRule & { openProblems: number };
 
 const alertRuleCols = (lang: Lang): DataTableColumn<AlertRuleRow>[] => [
-  { id: 'name',      label: t('alertsP.col.name', lang),      sortValue: r => r.name,                     naturalDir: 'asc', width: 220 },
+  { id: 'name',      label: t('alertsP.col.name', lang),      sortValue: r => r.name,                     naturalDir: 'asc', width: 220, minWidth: 110 },
   { id: 'service',   label: t('alertsP.col.service', lang),   sortValue: r => r.service || metricRuleService(r),            naturalDir: 'asc', width: 160 },
   // Condition hücresi üç ayrı şekil basıyor (ES watcher / log watcher /
   // metrik); ortak eksen kuralın metriği, gruplamayı o veriyor.
-  { id: 'condition', label: t('alertsP.col.condition', lang), sortValue: r => r.metric,                   naturalDir: 'asc', flex: true },
+  { id: 'condition', label: t('alertsP.col.condition', lang), sortValue: r => r.metric,                   naturalDir: 'asc', flex: true, minWidth: 110 },
   { id: 'window',    label: t('alertsP.col.window', lang),    sortValue: r => r.windowSec,                numeric: true, width: 95, priority: 3 },
   { id: 'severity',  label: t('alertsP.col.severity', lang),  sortValue: r => SEVERITIES.indexOf(r.severity), width: 105, keepWidth: true, priority: 1 },
   { id: 'problems',  label: t('alertsP.col.problems', lang), sortValue: r => r.openProblems,         numeric: true, width: 125, priority: 3 },

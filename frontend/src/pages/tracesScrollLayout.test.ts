@@ -38,7 +38,7 @@ describe('/traces sayfa kaydırır, kutu değil (v0.10.726; 722 geri alındı)',
 describe('/traces Start time sticky-left (v0.10.723)', () => {
   it('yalnız time kolonu sabit; ofsetler saf çekirdekten; hücre sınıf + left', () => {
     expect(traces).toContain("stickyLeft: id === 'time',");
-    expect(traces).toContain('const leftOffs = stickyLeftOffsets(dt.visibleColumns, dt.colWidths, ATTR_W);');
+    expect(traces).toContain('const leftOffs = stickyLeftOffsets(dt.visibleColumns, { ...dt.colWidths, ...dt.fit?.widths }, ATTR_W);');
     expect(traces).toContain("stickyL !== undefined ? 'row-cell sticky-left' : 'row-cell'");
     expect(traces).toContain('style={{ left: stickyL }}>');
     expect(css).toMatch(/th\.sticky-left, td\.sticky-left \{[^}]*position: sticky/);
