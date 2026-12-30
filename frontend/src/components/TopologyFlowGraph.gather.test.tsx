@@ -23,10 +23,10 @@ import { pushEscLayer } from '../lib/escLayer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const VIEW_W = 1400;
+const VIEW_W = 1700;
 const CHAR_W = 8; // sahte tuval ölçümü: harf başına 8 px
 beforeAll(() => {
-  // tuval 1400 px: grafik 1:1 açılır, bu yerleşimin tamamı o ende görünür
+  // tuval 1700 px: beş sütun tam ölçüsünde, grafik 1:1 açılır, bu yerleşimin tamamı o ende görünür
   class RO {
     cb: (e: { contentRect: { width: number } }[]) => void;
     constructor(cb: (e: { contentRect: { width: number } }[]) => void) { this.cb = cb; }

@@ -55,6 +55,33 @@ export const HALF_PILL = PILL_W / 2;  // port = pil kenarı
 export const GUTTER = 110;
 export const COL_W = PILL_W + GUTTER; // 326
 export const PAD_X = 150;             // en dış sütunda peer yayı + ns ayracı payı
+
+// 2026-12-30 — tuval darsa sütunlar yazı küçülerek değil, oluk ve pil daralarak
+// sığar: sırayla oluk 110 → 60, pil 216 → 170, oluk 60 → 48. Geniş tuvalde (ya da
+// availW verilmezse) bugünkü ölçüler aynen.
+export interface FocusMetrics { pill: number; colW: number; padX: number }
+export const FULL_METRICS: FocusMetrics = { pill: PILL_W, colW: COL_W, padX: PAD_X };
+export const PILL_MIN = 170;
+const GUTTER_MID = 60;
+const GUTTER_MIN = 48;
+const SIDE_MIN = 32;         // en dış pilin dışında peer yayı + ns ayracı
+const PAD_NO_CALLERS = 128;  // çağıran yoksa odağın solunda "Çağıran yok" notunun yeri
+
+/** hl / hr = çağıran ve bağımlılık sütunu sayısı; availW = sütunlara kalan genişlik (px). */
+export function focusMetrics(hl: number, hr: number, availW?: number): FocusMetrics {
+  const gaps = hl + hr, n = gaps + 1;
+  if (availW === undefined || gaps === 0 || gaps * COL_W + 2 * PAD_X <= availW) return FULL_METRICS;
+  const rest = availW - 2 * (hl === 0 ? PAD_NO_CALLERS - PILL_MIN / 2 : SIDE_MIN);
+  const fit = (pill: number, gutter: number): FocusMetrics => ({
+    pill, colW: pill + gutter, padX: Math.max(pill / 2 + SIDE_MIN, hl === 0 ? PAD_NO_CALLERS : 0),
+  });
+  const g = Math.floor((rest - n * PILL_W) / gaps);
+  if (g >= GUTTER_MID) return fit(PILL_W, Math.min(GUTTER, g));
+  const p = Math.floor((rest - gaps * GUTTER_MID) / n);
+  if (p >= PILL_MIN) return fit(p, GUTTER_MID);
+  return fit(PILL_MIN, Math.max(GUTTER_MIN, Math.floor((rest - n * PILL_MIN) / gaps)));
+}
+
 export const HEADER_H = 28;           // sütun başlığı satırı
 export const PAD_Y = HEADER_H + ROW_PITCH / 2 + 10; // başlık + şerit (top − pitch/2) payı
 export const BLOCK_GAP = 12;
@@ -84,6 +111,8 @@ export interface FocusLayoutInput {
   focus: string;
   nsOf?: (service: string) => string | undefined;
   pitch?: number;
+  /** sütunlara kalan genişlik; verilmezse tam ölçüler (focusMetrics) */
+  availW?: number;
 }
 export interface FocusEdgeGeom {
   cls: EdgeClass;
@@ -99,6 +128,7 @@ export interface FocusLayoutResult {
   lw: number;
   lh: number;
   focusPt: { x: number; y: number };
+  metrics: FocusMetrics;
   /** v0.10.1307 — her tarafın gerçek sütun sayısı: left = çağıran, right = bağımlılık */
   hops: { left: number; right: number };
   /** "caller|callee" → geometri (her iki ucu yerleşen her girdi kenarı) */
@@ -121,9 +151,9 @@ export function pairClass(cu: number, cv: number, hasReverse: boolean): EdgeClas
   return hasReverse && cv < cu ? classifyEdge(cv, cu) : classifyEdge(cu, cv);
 }
 
-/** hl = sol (çağıran) tarafın sütun sayısı — odak x'i PAD_X + hl·COL_W. */
-export function xOfCol(col: number, hl: number): number {
-  return PAD_X + (col + hl) * COL_W;
+/** hl = sol (çağıran) tarafın sütun sayısı — odak x'i padX + hl·colW. */
+export function xOfCol(col: number, hl: number, m: FocusMetrics = FULL_METRICS): number {
+  return m.padX + (col + hl) * m.colW;
 }
 
 // v0.10.1307 — operatör 2026-10-17: servis Topology sekmesinde hop'u az olan
@@ -284,6 +314,8 @@ export function focusColumnLayout(input: FocusLayoutInput): FocusLayoutResult {
     (byCol.get(c) ?? byCol.set(c, []).get(c)!).push(s);
   }
   const H = Math.max(HL, HR);
+  const metrics = focusMetrics(HL, HR, input.availW);
+  const half = metrics.pill / 2;
   const hopsOf = (side: number) => (side < 0 ? HL : HR);
 
   // yönlü kenar kümesi + iç (flow) komşuluk: inner.get(v) = odağa doğru
@@ -449,9 +481,9 @@ export function focusColumnLayout(input: FocusLayoutInput): FocusLayoutResult {
   const yShift = Y + PAD_Y;
   const lh = 2 * yShift;
   // v0.10.1307 — eskiden 2·H·COL_W: az hop'lu tarafa boş sütun ayrılıyordu.
-  const lw = (HL + HR) * COL_W + 2 * PAD_X;
+  const lw = (HL + HR) * metrics.colW + 2 * metrics.padX;
   const pos = new Map<string, { x: number; y: number }>();
-  for (const s of names) pos.set(s, { x: xOfCol(col(s), HL), y: yRel.get(s)! + yShift });
+  for (const s of names) pos.set(s, { x: xOfCol(col(s), HL, metrics), y: yRel.get(s)! + yShift });
   const focusPt = pos.get(focus)!;
 
   // ── sütun özetleri ────────────────────────────────────────────────────
@@ -463,7 +495,7 @@ export function focusColumnLayout(input: FocusLayoutInput): FocusLayoutResult {
     let top = Infinity, bottom = -Infinity;
     for (const s of list) { const y = pos.get(s)!.y; if (y < top) top = y; if (y > bottom) bottom = y; }
     extent.set(c, { top, bottom });
-    columns.push({ col: c, x: xOfCol(c, HL), count: list.filter(s => !isMore(s)).length, top, bottom });
+    columns.push({ col: c, x: xOfCol(c, HL, metrics), count: list.filter(s => !isMore(s)).length, top, bottom });
   }
 
   // ── ns ayraçları: ±1'de ≥2 üyeli bitişik servis koşuları ──────────────
@@ -476,7 +508,7 @@ export function focusColumnLayout(input: FocusLayoutInput): FocusLayoutResult {
       const ys = b.map(s => pos.get(s)!.y);
       brackets.push({
         ns, col: side, side,
-        x: xOfCol(side, HL) + side * (HALF_PILL + 8),
+        x: xOfCol(side, HL, metrics) + side * (half + 8),
         y0: Math.min(...ys) - pitch / 2 + 6,
         y1: Math.max(...ys) + pitch / 2 - 6,
       });
@@ -486,7 +518,7 @@ export function focusColumnLayout(input: FocusLayoutInput): FocusLayoutResult {
   // ── rotalar ───────────────────────────────────────────────────────────
   const port = (s: string, side: number): TopoPt => {
     const p = pos.get(s)!;
-    return { x: p.x + side * HALF_PILL, y: p.y };
+    return { x: p.x + side * half, y: p.y };
   };
   const edges = new Map<string, FocusEdgeGeom>();
   // odakta port yayma: [kenar anahtarı, hangi uç] → y kayması
@@ -499,7 +531,7 @@ export function focusColumnLayout(input: FocusLayoutInput): FocusLayoutResult {
     let g: FocusEdgeGeom;
     if (cls === 'peer') {
       const side = cu < 0 ? -1 : 1;
-      const cx = a.x + side * (HALF_PILL + PEER_BULGE) / 0.75;
+      const cx = a.x + side * (half + PEER_BULGE) / 0.75;
       const pa = port(e.caller, side), pb = port(e.callee, side);
       g = { cls, pts: [pa, pb], ctrl: [{ x: cx, y: pa.y }, { x: cx, y: pb.y }] };
     } else if (Math.abs(cv - cu) <= 1) {
@@ -515,7 +547,7 @@ export function focusColumnLayout(input: FocusLayoutInput): FocusLayoutResult {
         const score = h * 1e6 + Math.abs(c - mid) * 1e3 + Math.abs(c);
         if (score < best) { best = score; m = c; }
       }
-      const lx = xOfCol(m, HL);
+      const lx = xOfCol(m, HL, metrics);
       const mean = (a.y + b.y) / 2;
       const ex = extent.get(m);
       let ly = mean;
@@ -542,5 +574,5 @@ export function focusColumnLayout(input: FocusLayoutInput): FocusLayoutResult {
     });
   }
 
-  return { pos, lw, lh, focusPt, hops: { left: HL, right: HR }, edges, columns, brackets };
+  return { pos, lw, lh, focusPt, metrics, hops: { left: HL, right: HR }, edges, columns, brackets };
 }

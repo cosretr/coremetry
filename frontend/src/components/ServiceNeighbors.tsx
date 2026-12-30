@@ -136,7 +136,7 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
             </div>
           )}
           {data && (upstream.length > 0 || downstream.length > 0) && (
-            <div className="svc-flow">
+            <div className="svc-flow-wrap"><div className="svc-flow">
               <Side side="up" range={range} label={`Upstream (${upTotal})`} items={upstream} total={upTotal}
                 moreHref={moreHref} emptyText="No upstream callers" />
               <div className="svc-flow__self" title={service}>
@@ -145,7 +145,7 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
               </div>
               <Side side="down" range={range} label={`Downstream (${downTotal})`} items={downstream} total={downTotal}
                 moreHref={moreHref} emptyText="No downstream dependencies" />
-            </div>
+            </div></div>
           )}
         </div>
       )}
@@ -208,9 +208,9 @@ function Chip({ stat, range }: { stat: NeighborStat; range?: TimeRange }) {
     <>
       <span className="svc-flow__dot" style={{ background: color }} />
       {tag && <span className="svc-flow__tag">{tag}</span>}
-      <span className="svc-flow__name">{stat.name}</span>
-      <span className="svc-flow__stat">
-        {fmtNum(stat.calls)} · {fmtMs(stat.avgMs)}
+      <span className="svc-flow__body">
+        <span className="svc-flow__name">{stat.name}</span>
+        <span className="svc-flow__stat">{fmtNum(stat.calls)} · {fmtMs(stat.avgMs)}</span>
       </span>
     </>
   );

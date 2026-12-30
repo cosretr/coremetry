@@ -45,13 +45,13 @@ import { ROW_PITCH, NODE_H_FOCUS } from './topoLayout';
 import type { TopoPt } from './topoArrow';
 import type { Viewport } from './topoViewport';
 import {
-  PILL_W, HALF_PILL, PAD_Y, HEADER_H, PEER_BULGE, PORT_STEP, PORT_SPREAD_MAX,
+  FULL_METRICS, PAD_Y, HEADER_H, PEER_BULGE, PORT_STEP, PORT_SPREAD_MAX,
   isMoreNode, xOfCol,
   type FocusBracket, type FocusColumn, type FocusEdgeGeom, type FocusLayoutEdge, type FocusLayoutResult,
 } from './topoFocusLayout';
 
 export const GATHER_CAP_OUTER = 260; // en dış sütunda tam ad için pil genişliği tavanı
-export const GATHER_CAP_INNER = 240; // iç sütunlarda (olukta 40 px kalır)
+export const GATHER_CAP_INNER = 240; // iç sütunlarda (olukta en az 40 px kalır)
 export const GATHER_LANE = 30;       // aydınlık atlayan kenarın şerit yüksekliği
 export const GATHER_LANE_PAD = 12;   // düz şerit geçtiği pillerden bu kadar taşar
 export const GATHER_ARC_PAD = 6;     // peer yayı aradaki pilin dış kenarından en az bu kadar öte
@@ -96,6 +96,11 @@ export function gatherPinned(input: PinGatherInput): GatheredLayout {
   const { base, colOf, focus, pinned, lit } = input;
   if (!pinned || !lit || pinned === focus || isMoreNode(pinned) || !base.pos.has(pinned)) return base;
   const pitch = input.pitch ?? ROW_PITCH;
+  const pillW = base.metrics.pill, half = pillW / 2;
+  // iç sütunda genişleyen pil olukta en az 40 px bırakır
+  const capInner = Math.min(GATHER_CAP_INNER, Math.max(pillW, base.metrics.colW - 40));
+  // daralmış yerleşimde dış pil yan payı aşmaz (yakınlaştırma düğmelerinin altına girmez)
+  const capOuter = base.metrics === FULL_METRICS ? GATHER_CAP_OUTER : Math.min(GATHER_CAP_OUTER, half + base.metrics.padX);
   const HL = base.hops.left, HR = base.hops.right;
   const col = (s: string) => (s === focus ? 0 : colOf.get(s) ?? 0);
   const isLit = (s: string) => lit.has(s) && !isMoreNode(s);
@@ -131,19 +136,19 @@ export function gatherPinned(input: PinGatherInput): GatheredLayout {
   const widths = new Map<string, number>();
   for (const s of base.pos.keys()) {
     const c = col(s);
-    let w = PILL_W;
+    let w = pillW;
     if (c !== 0 && isLit(s)) {
-      const cap = c === -HL || c === HR ? GATHER_CAP_OUTER : GATHER_CAP_INNER;
-      w = Math.min(cap, Math.max(PILL_W, Math.ceil(input.naturalWidth?.get(s) ?? 0)));
+      const cap = c === -HL || c === HR ? capOuter : capInner;
+      w = Math.min(cap, Math.max(pillW, Math.ceil(input.naturalWidth?.get(s) ?? 0)));
     }
     widths.set(s, w);
   }
-  const grow = (s: string) => widths.get(s)! - PILL_W;
+  const grow = (s: string) => widths.get(s)! - pillW;
   const colX = (s: string) => base.pos.get(s)!.x;
   /** pilin `side` yönündeki kenarı (odağa bakan kenar taban x ± 85'te kalır) */
   const edgeX = (s: string, side: number) => {
     const outward = col(s) < 0 ? -1 : 1;
-    return colX(s) + side * HALF_PILL + (side === outward ? side * grow(s) : 0);
+    return colX(s) + side * half + (side === outward ? side * grow(s) : 0);
   };
   // sütunun yatay kapladığı aralık (genişleyen piller dahil)
   const spanX = new Map<number, { l: number; r: number }>();
@@ -188,8 +193,8 @@ export function gatherPinned(input: PinGatherInput): GatheredLayout {
     let l = Infinity, r = -Infinity;
     for (let c = lo + 1; c < hi; c++) {
       const sx = spanX.get(c);
-      l = Math.min(l, sx ? sx.l : xOfCol(c, HL) - HALF_PILL);
-      r = Math.max(r, sx ? sx.r : xOfCol(c, HL) + HALF_PILL);
+      l = Math.min(l, sx ? sx.l : xOfCol(c, HL, base.metrics) - half);
+      r = Math.max(r, sx ? sx.r : xOfCol(c, HL, base.metrics) + half);
     }
     laneOf.set(key, { y: ly, l: l - GATHER_LANE_PAD, r: r + GATHER_LANE_PAD });
     const mk = Math.round(ly * 100);
@@ -308,7 +313,7 @@ export function gatherPinned(input: PinGatherInput): GatheredLayout {
   // x(t) kontrol x'ine doğrusal → gereken en az değer örneklemeyle, kapalı biçimde.
   const peerReach = (ids: readonly string[], a: string, b: string, side: number, pa: TopoPt, pb: TopoPt): number => {
     const ax0 = colX(a);
-    let reach = (HALF_PILL + PEER_BULGE) / 0.75 + Math.max(grow(a), grow(b));
+    let reach = (half + PEER_BULGE) / 0.75 + Math.max(grow(a), grow(b));
     const ylo = Math.min(pa.y, pb.y), yhi = Math.max(pa.y, pb.y);
     const oa = side * (pa.x - ax0), ob = side * (pb.x - ax0);
     for (const sv of ids) {
@@ -377,7 +382,7 @@ export function gatherPinned(input: PinGatherInput): GatheredLayout {
           const score = h * 1e6 + Math.abs(c - midc) * 1e3 + Math.abs(c);
           if (score < bestScore) { bestScore = score; mcol = c; }
         }
-        const lx = xOfCol(mcol, HL);
+        const lx = xOfCol(mcol, HL, base.metrics);
         const mean = (y.get(e.caller)! + y.get(e.callee)!) / 2;
         const ex = extent.get(mcol);
         let laneY = mean;
@@ -406,7 +411,7 @@ export function gatherPinned(input: PinGatherInput): GatheredLayout {
     });
   }
 
-  return { pos, lw: base.lw, lh: base.lh, focusPt, hops: base.hops, edges, columns, brackets, widths };
+  return { pos, lw: base.lw, lh: base.lh, focusPt, metrics: base.metrics, hops: base.hops, edges, columns, brackets, widths };
 }
 
 /**
@@ -424,7 +429,7 @@ export function pillBounds(layout: GatheredLayout, ids: Iterable<string>): TopoR
   for (const s of ids) {
     const p = layout.pos.get(s);
     if (!p) continue;
-    const hw = (layout.widths?.get(s) ?? PILL_W) / 2;
+    const hw = (layout.widths?.get(s) ?? layout.metrics.pill) / 2;
     x0 = Math.min(x0, p.x - hw); x1 = Math.max(x1, p.x + hw);
     y0 = Math.min(y0, p.y - NODE_H_FOCUS / 2); y1 = Math.max(y1, p.y + NODE_H_FOCUS / 2);
   }
@@ -589,7 +594,7 @@ export function fitGatheredChips(
 ): Map<string, ChipOut> | null {
   if (!layout.widths) return null;
   const col = (s: string) => (s === focus ? 0 : colOf.get(s) ?? 0);
-  const wOf = (s: string) => layout.widths?.get(s) ?? PILL_W;
+  const wOf = (s: string) => layout.widths?.get(s) ?? layout.metrics.pill;
   const hh = NODE_H_FOCUS / 2, ch = CHIP_H / 2;
   const out = new Map<string, ChipOut>();
   type R = { x0: number; x1: number; y0: number; y1: number };

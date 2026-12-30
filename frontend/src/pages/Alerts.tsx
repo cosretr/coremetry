@@ -35,6 +35,7 @@ import { Link } from 'react-router';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
+import { useIsNarrow } from '@/lib/useNarrow';
 
 // alertTypeLabel — Type hücresinin bastığı rozet metni. Sıralama accessor'ı
 // buradan okuyor ki kolon GÖRÜNENE göre sıralansın (ham `metric` alanı
@@ -59,12 +60,16 @@ function alertTypeLabel(r: AlertRule): string {
 // taşır; alarm→veri yolu (satırdan Inbox'a) buradan açılır.
 type AlertRuleRow = AlertRule & { openProblems: number };
 
-const alertRuleCols = (lang: Lang): DataTableColumn<AlertRuleRow>[] => [
-  { id: 'name',      label: t('alertsP.col.name', lang),      sortValue: r => r.name,                     naturalDir: 'asc', width: 220, minWidth: 110 },
+// 2026-12-30 — dar taban (110) yalnız telefonda: masaüstünde Koşul 160'ın altına
+// inerse eşik değeri ("p99_ms > 2000") kesiliyor.
+const PHONE_FLOOR = { minWidth: 110 };
+// eslint-disable-next-line react-refresh/only-export-components -- sütun tabanı testi (Alerts.tableStates.test) okur
+export const alertRuleCols = (lang: Lang, narrow = false): DataTableColumn<AlertRuleRow>[] => [
+  { id: 'name',      label: t('alertsP.col.name', lang),      sortValue: r => r.name,                     naturalDir: 'asc', width: 220, ...(narrow ? PHONE_FLOOR : {}) },
   { id: 'service',   label: t('alertsP.col.service', lang),   sortValue: r => r.service || metricRuleService(r),            naturalDir: 'asc', width: 160 },
   // Condition hücresi üç ayrı şekil basıyor (ES watcher / log watcher /
   // metrik); ortak eksen kuralın metriği, gruplamayı o veriyor.
-  { id: 'condition', label: t('alertsP.col.condition', lang), sortValue: r => r.metric,                   naturalDir: 'asc', flex: true, minWidth: 110 },
+  { id: 'condition', label: t('alertsP.col.condition', lang), sortValue: r => r.metric,                   naturalDir: 'asc', flex: true, ...(narrow ? PHONE_FLOOR : {}) },
   { id: 'window',    label: t('alertsP.col.window', lang),    sortValue: r => r.windowSec,                numeric: true, width: 95, priority: 3 },
   { id: 'severity',  label: t('alertsP.col.severity', lang),  sortValue: r => SEVERITIES.indexOf(r.severity), width: 105, keepWidth: true, priority: 1 },
   { id: 'problems',  label: t('alertsP.col.problems', lang), sortValue: r => r.openProblems,         numeric: true, width: 125, priority: 3 },
@@ -72,10 +77,21 @@ const alertRuleCols = (lang: Lang): DataTableColumn<AlertRuleRow>[] => [
   { id: 'type',      label: t('alertsP.col.type', lang),      sortValue: r => alertTypeLabel(r),          naturalDir: 'asc', width: 120, keepWidth: true, priority: 3 },
 ];
 
+// Koşul hücresinin ipucu: sütun daraldığında kesilen eşik burada tam okunur.
+function conditionTitle(r: AlertRule): string {
+  const cmp = `${r.comparator} ${r.threshold}`;
+  if (r.target?.kind === 'http_route') return `${r.target.service} ${r.target.route}\n${r.metric} ${cmp} ${httpRouteUnit(r.metric)}`;
+  if (r.target) return `${r.target.sample || r.target.stmtHash}\n${r.metric} ${cmp} ms`;
+  if (r.metric === 'watcher') return `hits.total ${cmp}`;
+  if (r.metric === 'log_query') return `${r.logQuery ? `${r.logQuery}\n` : ''}count ${cmp}`;
+  return `${r.metric} ${cmp}`;
+}
+
 export default function AlertsPage() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const lang = useLang();
-  const ruleCols = useMemo(() => alertRuleCols(lang), [lang]);
+  const narrow = useIsNarrow();
+  const ruleCols = useMemo(() => alertRuleCols(lang, narrow), [lang, narrow]);
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   // v0.8.424 — operator-reported: viewers saw + New rule / Edit /
@@ -805,7 +821,7 @@ export default function AlertsPage() {
                     {vmStatusText && <div className="cell-warn" title={vmStatus?.message}>{vmStatusText}</div>}
                   </td>
                   ) : (
-                  <td className="mono" style={{ maxWidth: 380 }}>
+                  <td className="mono" style={{ maxWidth: 380 }} title={conditionTitle(r)}>
                     {isRoute ? (
                       <>
                         {/* i18n-exempt: hedef türü (http_route) */}

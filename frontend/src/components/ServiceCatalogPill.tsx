@@ -331,7 +331,7 @@ function TeamPill({ label, team, title }: {
       {open && (
         <div style={{
           position: 'absolute', top: '110%', left: 0, zIndex: 'var(--z-dropdown)',
-          minWidth: 260, maxWidth: 'min(420px, calc(100vw - 32px))',
+          width: 'max-content', minWidth: 260, maxWidth: 'min(420px, calc(100vw - 32px))',
           background: 'var(--bg1)', border: '1px solid var(--border)',
           borderRadius: 6, padding: 8, boxShadow: '0 6px 18px rgba(0,0,0,0.35)',
         }}>

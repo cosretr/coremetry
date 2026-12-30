@@ -58,7 +58,8 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 // Kendi sorgusu olan gürültü paneli bu testin konusu değil.
 vi.mock('./alerts/NoisyRulesPanel', () => ({ NoisyRulesPanel: () => null }));
 
-import AlertsPage from './Alerts';
+import AlertsPage, { alertRuleCols } from './Alerts';
+import { fitFloor } from '@/lib/dataTable';
 // v0.10.2258 — tablo durum metinleri / rozet arayüz dilinde; bu dosya Türkçe metni pinler.
 vi.mock('@/lib/i18n', async (orig) => { const m = await orig<typeof import('@/lib/i18n')>(); return { ...m, useLang: () => 'tr' as const, useT: () => (k: string) => m.t(k, 'tr') }; }); // v0.10.2486 — sayfa useT kullanıyor
 
@@ -228,3 +229,14 @@ describe('/alerts — yerleşikler varsayılan kapalı (v0.10.1069)', () => {
   });
 });
 
+
+describe('Kurallar — Koşul sütunu okunur kalır', () => {
+  const floor = (id: string, narrow: boolean) => {
+    const c = alertRuleCols('tr', narrow).find(x => x.id === id)!;
+    return fitFloor(c, 140);
+  };
+  it('dar taban yalnız telefonda', () => {
+    expect([floor('condition', false), floor('name', false)]).toEqual([160, 132]);
+    expect([floor('condition', true), floor('name', true)]).toEqual([110, 110]);
+  });
+});

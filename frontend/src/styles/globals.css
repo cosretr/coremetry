@@ -4419,11 +4419,18 @@ tbody td.infra-where-note { color: var(--text2); }
 .svc-flow__box { flex: 1; }
 a.svc-flow__box:hover { border-color: var(--border-strong); background: var(--bg2); text-decoration: none; }
 .svc-flow__self { position: relative; grid-column: 2; grid-row: 2; padding: 10px 12px; border: 2px solid var(--accent); font-weight: 600; }
-.svc-flow__self .svc-flow__name { overflow-wrap: anywhere; white-space: normal; }
 .svc-flow__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .svc-flow__tag, .svc-flow__stat { flex: none; color: var(--text3); font-variant-numeric: tabular-nums; }
-.svc-flow__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-flow__body { display: flex; flex: 1; align-items: center; gap: 0 8px; min-width: 0; }
+.svc-flow__name { min-width: 0; overflow-wrap: anywhere; }
 .svc-flow__stat { margin-left: auto; }
+/* dar kap: sayı ve süre adın altına iner, orta kutu daralır */
+.svc-flow-wrap { container-type: inline-size; }
+@container (max-width: 900px) {
+  .svc-flow { --arm: 16px; grid-template-columns: minmax(0, 1fr) minmax(120px, 170px) minmax(0, 1fr); }
+  .svc-flow__body { flex-direction: column; align-items: stretch; }
+  .svc-flow__stat { margin-left: 0; }
+}
 /* satır kolu + ortak dikey çizgi (ilk ve son satırda yarım) */
 .svc-flow__list li::before { content: ''; position: absolute; top: 50%; width: var(--arm); border-top: 1px solid var(--line); }
 .svc-flow__list li::after { content: ''; position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
@@ -4447,9 +4454,10 @@ a.svc-flow__box:hover { border-color: var(--border-strong); background: var(--bg
   .svc-flow__empty--up { text-align: left; }
   .svc-flow__self { margin: 26px 0; }
   .svc-flow__list li::before, .svc-flow__list li::after, .svc-flow__list li > .svc-flow__box::before { content: none; }
-  .svc-flow .svc-flow__self::before, .svc-flow .svc-flow__self::after { left: 50%; right: auto; width: 0; height: 18px; border-top: 0; border-left: 1px solid var(--line); }
-  .svc-flow .svc-flow__self::before { top: -22px; }
-  .svc-flow .svc-flow__self::after { top: calc(100% + 4px); }
+  /* seçiciler yukarıdaki :has(...) kuralıyla aynı ağırlıkta: yoksa top / width ezilmez */
+  .svc-flow:has(.svc-flow__list--up) .svc-flow__self::before, .svc-flow:has(.svc-flow__list--down) .svc-flow__self::after { left: 50%; right: auto; width: 0; height: 18px; border-top: 0; border-left: 1px solid var(--line); }
+  .svc-flow:has(.svc-flow__list--up) .svc-flow__self::before { top: -22px; }
+  .svc-flow:has(.svc-flow__list--down) .svc-flow__self::after { top: calc(100% + 4px); }
   .svc-flow:has(.svc-flow__list--up) .svc-flow__self > .svc-flow__dot::before { top: -9px; left: calc(50% - 4px); border: 4px solid transparent; border-bottom-width: 0; border-top: 7px solid var(--text3); }
 }
 
@@ -4517,7 +4525,7 @@ a.svc-flow__box:hover { border-color: var(--border-strong); background: var(--bg
 /* v0.10.1294 — odak sütun yerleşimi (Focus Column Layout, operatör 2026-10-17:
    "oklar uzak ve sarmal"). Pil genişliği SABİT (lib/topoFocusLayout PILL_W):
    kenar uçları pil kenarında (x ± 108) buluşsun, ok/chip olukta kalsın. */
-.topo.focus-cols .topo-node { width: 216px; }
+.topo.focus-cols .topo-node { width: var(--pill, 216px); max-width: var(--pill, 216px); }
 .topo-node.ns-stripe { box-shadow: inset 3px 0 0 var(--ns, transparent), var(--shadow-sm); }
 /* animate="hover": akış kenarları durağan düz çizgi; kesik akış yalnız vurguda
    (.live). Yeni kenarın satır içi 12 4 deseni ve .back noktası anlamını korur. */
@@ -4542,7 +4550,8 @@ a.svc-flow__box:hover { border-color: var(--border-strong); background: var(--bg
 .topo.pin-move .topo-node { transition: left .18s ease, top .18s ease, width .18s ease, max-width .18s ease, opacity .12s ease, border-color .12s ease; }
 .topo.pin-move .topo-node:not(.dim) { z-index: var(--z-sticky-head); } /* kayan sönük pil aydınlığın (ve imlecin altındaki sabit pilin) ARKASINDAN geçer */
 .topo.pin-move .topo-more, .topo.pin-move .topo-chip { transition: left .18s ease, top .18s ease; }
-.topo.vp-glide .topo-viewport { transition: transform .18s ease; } /* pin A→B: görünüm pillerle aynı eğride kayar, sabitlenen pil ekranda yerinde */
+.topo.vp-glide .topo-viewport { transition: transform .18s ease; }
+.topo.vp-glide .topo-colhdr { transition: top .18s ease; } /* pin A→B: görünüm pillerle aynı eğride kayar, sabitlenen pil ekranda yerinde */
 .topo.pin-move .topo-edges.settle-a { animation: topo-settle-a .18s ease; }
 .topo.pin-move .topo-edges.settle-b { animation: topo-settle-b .18s ease; }
 @keyframes topo-settle-a { from { opacity: 0; } }
@@ -4552,7 +4561,7 @@ a.svc-flow__box:hover { border-color: var(--border-strong); background: var(--bg
 .topo-sum .sum-err, .topo-chip .chip-err { color: var(--err); font-weight: 600; }
 .topo-sum .sum-slow, .topo-chip .chip-slow { color: var(--warn); font-weight: 600; }
 .topo-chip.v2 { font: 500 12px var(--font-sans); padding: 2px 9px; border-radius: 11px; }
-.topo-colhdr { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-cell); pointer-events: none; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text3); white-space: nowrap; }
+.topo-colhdr { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-head); padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg2); pointer-events: none; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text3); white-space: nowrap; }
 .topo-more { position: absolute; transform: translate(-50%, -50%); z-index: var(--z-sticky-cell); white-space: nowrap; }
 .topo-nsbracket { stroke-width: 1.5; opacity: .7; }
 .topo-nsbracket-label { position: absolute; transform: translate(0, -50%); z-index: var(--z-sticky-cell); pointer-events: none; writing-mode: vertical-rl; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .4px; text-transform: uppercase; white-space: nowrap; opacity: .85; }
