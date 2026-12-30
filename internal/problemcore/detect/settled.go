@@ -16,6 +16,7 @@ const (
 	settledDrift = 1.10 // ilk ve son 24 ölçülmüş saatin medyan oranı; bucket çözünürlüğü artışı küçük gösterir
 	settledNow   = 1.25 // en yeni 3 saatin medyana oranı
 	settledLast  = 3
+	waveSteps    = 4 // günlük dalgada komşu saatler arasındaki sıçrama: iki yoğun dönem
 )
 
 // Settled — seviye 3 gündür kararlı mı. v eskiden yeniye SettledHours saatlik
@@ -40,6 +41,19 @@ func Settled(v []float64) bool {
 		}
 	}
 	return out <= settledOut && near(Median(v[len(v)-24:]), Median(v[:24]), settledDrift)
+}
+
+// DailyWave — günün saatlerinin olağanları (0–23) günlük bir dalga mı. Saat başı
+// inip çıkan arıza da her gün aynı saate denk gelebilir; onu sıçrama sayısı
+// ayırır.
+func DailyWave(usual map[int64]float64) bool {
+	n := 0
+	for h, a := range usual {
+		if b, ok := usual[(h+1)%24]; ok && !(a <= b*settledBand && b <= a*settledBand) {
+			n++
+		}
+	}
+	return n <= waveSteps
 }
 
 // Median — sıralanmamış değerlerin medyanı; girdi değişmez. Boşta 0.

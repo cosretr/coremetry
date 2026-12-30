@@ -59,6 +59,15 @@ func RuleOf(measure string) (Rule, bool) {
 	return r, ok
 }
 
+// Threshold — ölçünün o tabandaki ihlal eşiği; bilinmeyen ölçüde +Inf.
+func Threshold(measure string, base float64) float64 {
+	r, ok := rules[measure]
+	if !ok {
+		return math.Inf(1)
+	}
+	return r.threshold(base)
+}
+
 // threshold — ihlal eşiği. Negatif ya da NaN taban 0 sayılır.
 func (r Rule) threshold(base float64) float64 {
 	if math.IsNaN(base) || base < 0 {

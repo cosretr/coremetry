@@ -5,6 +5,10 @@ package problemdetect
 
 import (
 	"encoding/json"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,5 +216,290 @@ func TestHeldLoadIsNotUsual(t *testing.T) {
 			}
 			none(t, watchLevels(t, vm, d, 0, end), name)
 		})
+	}
+}
+
+// Yüzdelik en büyük sonlu bucket sınırında düz görünür: 25 saniyeden günde 25
+// saniye kötüleşen seviye kararlı değildir. Eşiği tavanı aşan sabit seviye de
+// kabul edilmez: sonraki yavaşlama ölçülemezdi.
+func TestCeilingIsNotALevel(t *testing.T) {
+	const from, end = 100, 100 + 4*dayMin
+	const svc, route, pair = "service|" + pc.MMedian, "endpoint|" + pc.MMedian, "service|" + pc.MDepLat
+	for name, c := range map[string]struct {
+		ms   func(day float64) float64 // p90 iki, çiftin p95'i üç katıdır; tavan 10 sn
+		open []string
+	}{
+		"tavanın üstünde kötüleşen": {func(day float64) float64 { return 25_000 * (1 + day) }, []string{svc, route, pair}},
+		"p90 tavanda":               {func(float64) float64 { return 5_000 }, []string{svc, route, pair}},
+		"yalnız p95 tavana yakın":   {func(float64) float64 { return 3_000 }, []string{pair}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := func(m time.Time) vmtest.Minute {
+				x := steady(600, 0.002, 1)(m)
+				if i := minuteOf(m) - from; i >= 0 {
+					x.Ms = c.ms(float64(i) / dayMin)
+				}
+				return x
+			}
+			vm, d := auxSetup(t, Options{}, vmtest.Extra{Deps: []vmtest.Dep{db("orders", "ordersdb", f)}}, routed(http("orders", f), rota("/a", f)))
+			l := watchLevels(t, vm, d, 0, end)
+			for _, k := range []string{svc, route, pair} {
+				if open := l.normal[k] == 0; open != slices.Contains(c.open, k) || len(l.ids[k]) != 1 {
+					t.Errorf("%s: açık kaldı %v, kimlik %v", k, open, l.ids[k])
+				}
+			}
+		})
+	}
+}
+
+// Ağır gelen kararlılık sorgusu küçülür; hiç cevap alamayan aile ötekileri
+// bekletmez.
+func TestHeavyLevelQuery(t *testing.T) {
+	const from, end = 100, 100 + 3*dayMin + 600
+	slow := fault(steady(600, 0.002, 1), from, 1<<30, slower(5))
+	ledger := vmtest.Service{Name: "ledger", Family: "grpc", At: slow}
+	hours := func(q string) int { return strings.Count(q, "[900s]") }
+	for name, c := range map[string]struct {
+		services []vmtest.Service
+		mode     string
+		heavy    func(q string) bool
+		normal   map[string]bool
+	}{
+		"bir aile hep ağır": {[]vmtest.Service{http("orders", slow), ledger}, "422",
+			func(q string) bool { return hours(q) > 0 && strings.Contains(q, "http_server") }, map[string]bool{"ledger": true}},
+		"bir aile hep eksik cevaplı": {[]vmtest.Service{ledger, http("orders", slow)}, "partial",
+			func(q string) bool { return hours(q) > 0 && strings.Contains(q, "http_server") }, map[string]bool{"ledger": true}},
+		"12 saatten çoğu ağır": {[]vmtest.Service{http("orders", slow)}, "422",
+			func(q string) bool { return hours(q) > 12 }, map[string]bool{"orders": true}},
+		"tek seri tek saat sığar": {[]vmtest.Service{http("orders", slow), http("cart", slow), http("pay", slow)}, "422",
+			func(q string) bool {
+				return hours(q) > 1 || hours(q) == 1 && (strings.Contains(q, "cart|") || strings.Contains(q, "orders|"))
+			}, map[string]bool{"orders": true, "cart": true, "pay": true}},
+		"bir seri hep ağır": {[]vmtest.Service{http("orders", slow), http("cart", slow), http("pay", slow)}, "422",
+			func(q string) bool { return hours(q) > 0 && strings.Contains(q, "cart") }, map[string]bool{"orders": true, "pay": true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			vm, d := setup(t, Options{}, c.services...)
+			vm.Fail(func(q string) string {
+				if c.heavy(q) {
+					return c.mode
+				}
+				return ""
+			})
+			got := map[string]bool{}
+			for m := range end {
+				before := vm.Requests()
+				for _, e := range tick(t, d, m).Events {
+					if e.EndReason == pc.ReasonNewNormal && e.Measure == pc.MMedian {
+						got[e.Service] = true
+					}
+				}
+				if n := vm.Requests() - before; n > maxPerMinute {
+					t.Fatalf("dk %d: %d istek", m, n)
+				}
+			}
+			if len(got) != len(c.normal) {
+				t.Errorf("kabul edilen %v, beklenen %v", got, c.normal)
+			}
+			for s := range c.normal {
+				if !got[s] {
+					t.Errorf("%s kabul edilmedi", s)
+				}
+			}
+		})
+	}
+}
+
+// Kabul edilen artıştan sonra: büyük düşüş yine olaydır, eskiye dönüş değildir;
+// çağıranı hata alan serviste ise eskiye dönüş de görünür.
+func TestDropAfterAcceptedRise(t *testing.T) {
+	const from = 100
+	drop := from + 4*dayMin
+	load := "service|" + pc.MLoad
+	for name, c := range map[string]struct {
+		k    float64 // ilk olağana oranı
+		held bool
+		open bool
+	}{
+		"büyük düşüş":                     {0.6, false, true},
+		"eskiye dönüş":                    {1, false, false},
+		"eskiye dönüş, çağıranlar hatalı": {1, true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := fault(fault(steady(600, 0.002, 1), from, drop, busier(3)), drop, 1<<30, busier(c.k))
+			vm, d := setup(t, Options{}, http("orders", f))
+			if l := watchLevels(t, vm, d, 0, drop); l.normal[load] == 0 {
+				t.Fatalf("artış kabul edilmedi: %v", l.opened)
+			}
+			if c.held {
+				d.HoldLoad([]string{"svc:orders"})
+			}
+			l := watchLevels(t, vm, d, drop, drop+300)
+			if at, ok := l.opened[load]; ok != c.open || ok && at > drop+20 {
+				t.Errorf("açıldı %v (dk %d), beklenen %v", ok, at-drop, c.open)
+			}
+		})
+	}
+}
+
+// İki kez kabul edilen yükte ilk olağana dönüş de sapma değildir.
+func TestReturnToFirstLoadLevel(t *testing.T) {
+	const from = 100
+	second, back := from+4*dayMin, from+9*dayMin
+	f := fault(steady(600, 0.002, 1), from, second, busier(3))
+	vm, d := setup(t, Options{}, http("orders", fault(f, second, back, busier(9))))
+	load := "service|" + pc.MLoad
+	for _, to := range []struct{ from, to int }{{0, second}, {second, back}} {
+		if l := watchLevels(t, vm, d, to.from, to.to); l.normal[load] == 0 {
+			t.Fatalf("dk %d–%d: kabul edilmedi %v", to.from, to.to, l.opened)
+		}
+	}
+	if l := watchLevels(t, vm, d, back, back+dayMin); len(l.opened) > 0 {
+		t.Errorf("ilk olağana dönüş olay üretti: %v", l.opened)
+	}
+}
+
+// Gün içinde dalgalanan ve yalnız mesaide trafik alan serviste kalıcı yavaşlama
+// da kabul edilir, dalganın tepesi sonra olay açmaz.
+func TestDailyShapeBecomesUsual(t *testing.T) {
+	const from = 100
+	median := "service|" + pc.MMedian
+	wave := func(m time.Time) vmtest.Minute {
+		x := steady(600, 0.002, 1)(m)
+		x.Ms *= 1 + 0.4*math.Sin(float64(minuteOf(m))*2*math.Pi/dayMin)
+		return x
+	}
+	office := func(m time.Time) vmtest.Minute {
+		if h := m.Hour(); h >= 8 && h < 18 {
+			return steady(600, 0.002, 1)(m)
+		}
+		return steady(5, 0, 1)(m)
+	}
+	for name, c := range map[string]struct {
+		f    func(time.Time) vmtest.Minute
+		days int // en geç
+	}{"günlük dalga": {wave, 4}, "mesai saatleri": {office, 9}} {
+		t.Run(name, func(t *testing.T) {
+			vm, d := setup(t, Options{}, http("orders", fault(c.f, from, 1<<30, slower(5))))
+			l := watchLevels(t, vm, d, 0, from+(c.days+2)*dayMin)
+			at := l.normal[median]
+			t.Logf("kapanış %.2f. gün", float64(at-from)/dayMin)
+			if at < from+3*dayMin || at > from+c.days*dayMin || len(l.ids[median]) != 1 {
+				t.Errorf("kapanış %d, kimlik %v", at, l.ids[median])
+			}
+		})
+	}
+}
+
+// Devralınan yük olayının tabanı olaydan önceki günlerdir: yeni lider süren
+// değişimi olağan sanmaz.
+func TestAdoptedLoadKeepsItsBaseline(t *testing.T) {
+	const from, day = 100, 5
+	f := func(m time.Time) vmtest.Minute {
+		x := steady(600, 0.002, 1)(m)
+		if i := minuteOf(m) - from; i >= 0 { // büyümeye devam eder, kabul edilmez
+			x.Load *= 3 * (1 + 0.3*float64(i)/dayMin)
+		}
+		return x
+	}
+	_, d := setup(t, Options{}, http("orders", f))
+	start := from + day*dayMin
+	id := svcKey("orders", pc.MLoad).name() + "|" + strconv.FormatInt(at(from).Unix()/60, 10)
+	d.Resume(Carry{Loads: []string{id}}, at(start))
+	var last *pc.Event
+	for m := start; m < start+120; m++ {
+		if e := find(tick(t, d, m), "orders", pc.MLoad); e != nil {
+			last = e
+		}
+	}
+	if last == nil || last.ID != id || last.State != pc.StOpen || math.Abs(last.Base-600) > 60 {
+		t.Errorf("%+v", last)
+	}
+}
+
+// Yeni lider yükü yargılamadan ve geçmişi okurken düşük yükü kabul etmez:
+// servisin asılı olduğu ancak ondan sonra anlaşılır.
+func TestLearningLeaderDoesNotAcceptLoad(t *testing.T) {
+	const from = 100
+	start := from + 3*dayMin + 300
+	low := fault(steady(900, 0.002, 1), from, 1<<30, busier(0.2))
+	id := svcKey("orders", pc.MLoad).name() + "|" + strconv.FormatInt(at(from).Unix()/60, 10)
+	for name, fail := range map[string]bool{"geçmiş okunuyor": false, "taban okunamıyor": true} {
+		t.Run(name, func(t *testing.T) {
+			vm, d := auxSetup(t, Options{}, vmtest.Extra{Deps: []vmtest.Dep{db("orders", "ordersdb", steady(500, 0.002, 7))}}, http("orders", low))
+			vm.Fail(func(q string) string {
+				if fail && strings.Contains(q, "[3600s]") {
+					return "422"
+				}
+				return ""
+			})
+			d.Resume(Carry{Loads: []string{id}}, at(start))
+			accepted := false
+			for m := start; m < start+400; m++ {
+				d.bud.take(at(m), maxPerMinute-3) // geçmiş yavaş okunsun
+				for _, e := range tick(t, d, m).Events {
+					if e.EndReason != pc.ReasonNewNormal {
+						continue
+					}
+					accepted = true
+					r := &run{d: d, now: at(m), end: at(m).Add(-dataLag).Truncate(time.Minute).Unix()}
+					if fail || len(r.fillJobs(1)) > 0 {
+						t.Fatalf("dk %d: erken kabul", m-start)
+					}
+				}
+			}
+			if accepted == fail {
+				t.Errorf("kabul %v", accepted)
+			}
+		})
+	}
+}
+
+// Dolu bütçede de kararlılık sorgusuna sıra gelir.
+func TestLevelQueryGetsATurnWhenBusy(t *testing.T) {
+	const from, end = 100, 100 + 4*dayMin
+	slow := fault(steady(600, 0.002, 1), from, 1<<30, slower(5))
+	_, d := auxSetup(t, Options{}, vmtest.Extra{Deps: []vmtest.Dep{db("orders", "ordersdb", steady(500, 0.002, 7))}},
+		routed(http("orders", slow), rota("/a", steady(400, 0.002, 11))))
+	full, normal := 0, 0
+	for m := range end {
+		if m > from+dayMin { // başka tüketici: dakikada 4 istek kalır
+			d.bud.take(at(m), maxPerMinute-3)
+		}
+		r := tick(t, d, m)
+		if m > from+3*dayMin && r.Coverage.Queries == maxPerMinute {
+			full++
+		}
+		for _, e := range r.Events {
+			if normal == 0 && e.EndReason == pc.ReasonNewNormal {
+				normal = m
+			}
+		}
+	}
+	t.Logf("dolu dakika %d, kapanış %d", full, normal-from-3*dayMin)
+	if normal == 0 {
+		t.Error("kabul edilmedi")
+	}
+}
+
+// Son iki saatte ölçülmeyen seviyenin sürdüğü bilinmiyor: geçmiş 72 saat dolu
+// olsa da karar ölçüm dönünce verilir.
+func TestStaleLevelIsNotAccepted(t *testing.T) {
+	const from = 100
+	read, gap := from+4*dayMin, 170
+	f := fault(fault(steady(600, 0.002, 1), from, 1<<30, slower(5)), read-160, read-160+gap, func(m *vmtest.Minute) { m.Absent = true })
+	vm, d := setup(t, Options{}, http("orders", f))
+	vm.Fail(func(q string) string {
+		if strings.Contains(q, "[900s]") {
+			return "422"
+		}
+		return ""
+	})
+	watchLevels(t, vm, d, 0, read)
+	vm.Fail(nil)
+	d.wait, d.splits = backoff{}, halvings{}
+	k := "service|" + pc.MMedian
+	if l := watchLevels(t, vm, d, read, read+dayMin); l.normal[k] < read-160+gap || len(l.ids[k]) != 1 {
+		t.Errorf("kapanış %d, ölçüm dönüşü %d, %v", l.normal[k], read-160+gap, l.ids[k])
 	}
 }

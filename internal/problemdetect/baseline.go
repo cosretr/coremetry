@@ -266,7 +266,7 @@ func (d *Detector) baselineOf(k seriesKey, hours []int64) baseline {
 			errs.add(failed, [2]float64{min(fr.er[k.fam].m[k.svc]/p.Load, 1)})
 		}
 	}
-	b.resp, b.err = timeLv.apply(resp.usual()), errs.usual()
+	b.resp, b.err = timeLv.apply(resp.usual(), hours), errs.usual()
 	usualLoad := load.usual()
 	b.load = usualLoad.v[0]
 	// Yük kararı haftalık geçmiş ister: servis bütün taban günlerinde vardı.

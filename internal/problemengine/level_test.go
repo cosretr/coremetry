@@ -65,8 +65,8 @@ func TestNewNormalClosesProblemAndIsHandedOver(t *testing.T) {
 	}
 }
 
-// Devir satırı önceki sürümün okuduğu biçimi bozmaz, tavana sayılır; devir yoksa
-// dizin bayt bayt aynıdır.
+// Devir satırı önceki sürümün okuduğu biçimi bozmaz ve hiçbir Problemi düşürmez:
+// kalan yere sığdığı kadar girer. Devir yoksa dizin bayt bayt aynıdır.
 func TestCarryRow(t *testing.T) {
 	var idx []pc.IndexEntry
 	for i := range 40 {
@@ -77,16 +77,26 @@ func TestCarryRow(t *testing.T) {
 		t.Fatalf("%v %s", err, raw)
 	}
 	c := problemdetect.Carry{Levels: []problemdetect.Level{{Series: "a\x00b", From: 3600, At: 7200, Now: []float64{400}}}, Loads: []string{"svc:a|load|1"}}
-	for _, n := range []int{0, 40} {
+	for i := range 60 { // yeniden eskiye
+		c.Levels = append(c.Levels, problemdetect.Level{Series: fmt.Sprintf("s%d", i), From: 3600, At: int64(7000 - i), Now: []float64{400}})
+	}
+	for _, n := range []int{0, 5, 40} {
+		plain, alone, _ := encodeIndex(idx[:n], 1500)
 		raw, dropped, err := encodeWithCarry(idx[:n], c, 1500)
-		if err != nil || len(raw) > 1500 || n > 0 && dropped == 0 {
-			t.Fatalf("%d bayt, düşen %d, %v", len(raw), dropped, err)
+		if err != nil || len(raw) > 1500 || dropped != alone {
+			t.Fatalf("%d bayt, düşen %d, devirsiz %d, %v", len(raw), dropped, alone, err)
 		}
 		back, err := decodeIndex(raw)
 		if err != nil || len(back) != n-dropped {
 			t.Fatalf("%d satır, %v", len(back), err)
 		}
-		if got := decodeCarry(raw); len(got.Levels) != 1 || got.Levels[0].Series != "a\x00b" || len(got.Loads) != 1 {
+		if n == 40 { // yer kalmadı
+			if string(raw) != string(plain) {
+				t.Errorf("devir dizini değiştirdi: %s", raw)
+			}
+			continue
+		}
+		if got := decodeCarry(raw); len(got.Levels) == 0 || len(got.Levels) > 60 || got.Levels[0].Series != "a\x00b" {
 			t.Errorf("%+v", got)
 		}
 	}

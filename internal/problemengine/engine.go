@@ -408,7 +408,7 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 	if own {
 		in.batch.Events = append(in.batch.Events, t.hungServices(in.batch.Events[from:to], now)...)
 		if c, ok := e.det.(carrier); ok {
-			c.HoldLoad(t.hung.Open())
+			c.HoldLoad(append(t.hung.Open(), slices.Sorted(maps.Keys(detect.Failing(in.batch.Events[from:to])))...))
 		}
 	}
 	t.markChronic(in.batch.Events, now)

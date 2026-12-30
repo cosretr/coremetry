@@ -208,7 +208,8 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 		// Rota sorgusu son sıradadır. Tarama yine de 5 dakikada bir yer alır; dar
 		// okuma ancak taban doldurmaya da yer kalıyorsa.
 		first := min(len(lat), 1)
-		if r.end/minuteSec%10 == 7 { // dolu bütçede de 10 dakikada bir sıra gelir
+		early := r.end/minuteSec%10 == 7 // dolu bütçede de 10 dakikada bir sıra gelir
+		if early {
 			r.exec(ctx, r.levelJobs(min(1, d.bud.left(now))))
 		}
 		reserve, tail := first, append(slices.Clone(lat[:first]), ep...)
@@ -236,7 +237,9 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 		r.exec(ctx, tail)
 		rest := lat[first:]
 		r.exec(ctx, rest[:min(len(rest), d.bud.left(now))])
-		r.exec(ctx, r.levelJobs(min(1, d.bud.left(now))))
+		if !early { // dakikada en çok bir
+			r.exec(ctx, r.levelJobs(min(1, d.bud.left(now))))
+		}
 	}
 	pods()
 	d.prune(r.end)

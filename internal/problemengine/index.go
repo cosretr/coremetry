@@ -79,24 +79,40 @@ type carryRow struct {
 	Carry *problemdetect.Carry `json:"c,omitempty"`
 }
 
-// encodeWithCarry — SAF: dizin ve dedektörün devri. Devir boşsa çıktı yalnız
-// dizindir.
+// encodeWithCarry — SAF: dizin ve dedektörün devri. Önce dizin yazılır, devir
+// kalan yere sığdığı kadar girer: kaybolan Problem kimliği aynı arızayı yeniden
+// açar, kaybolan devir en çok yeniden öğretir. Devir boşsa çıktı yalnız dizindir.
 func encodeWithCarry(idx []pc.IndexEntry, c problemdetect.Carry, max int) (raw []byte, dropped int, err error) {
-	if len(c.Levels) == 0 && len(c.Loads) == 0 {
-		return encodeIndex(idx, max)
-	}
-	row, err := json.Marshal(carryRow{Carry: &c})
+	raw, dropped, err = encodeIndex(idx, max)
 	if err != nil {
-		return nil, 0, err
-	}
-	if raw, dropped, err = encodeIndex(idx, max-len(row)-1); err != nil {
 		return nil, dropped, err
+	}
+	row, err := encodeCarry(c, max-len(raw)-1)
+	if err != nil || row == nil {
+		return raw, dropped, err
 	}
 	raw = raw[:len(raw)-1]
 	if len(raw) > 1 {
 		raw = append(raw, ',')
 	}
 	return append(append(raw, row...), ']'), dropped, nil
+}
+
+// encodeCarry — devrin max bayta sığan kısmı; nil: yer yok ya da boş. Önce en
+// genç yük olayları (kaybedecekleri süre en az), sonra en eski seviyeler düşer.
+func encodeCarry(c problemdetect.Carry, max int) ([]byte, error) {
+	for len(c.Levels)+len(c.Loads) > 0 {
+		row, err := json.Marshal(carryRow{Carry: &c})
+		if err != nil || len(row) <= max {
+			return row, err
+		}
+		if n := len(c.Loads); n > 0 {
+			c.Loads = c.Loads[:n*3/4]
+		} else {
+			c.Levels = c.Levels[:len(c.Levels)*3/4]
+		}
+	}
+	return nil, nil
 }
 
 func decodeCarry(raw []byte) problemdetect.Carry {

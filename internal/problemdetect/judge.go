@@ -459,7 +459,9 @@ func (d *Detector) judgeLoad(v *view, r *run, b baseline, out *[]pc.Event) {
 		return
 	}
 	x := &reading{fam: v.fam, base: base, ring: v.load, v: detect.LoadShift(v.load, base, "")}
-	if n := d.lv.levels[levelKey{v.svc, true}].known(v.load, r.hour()); n > 0 { // eski olağana dönüş
+	// Eski olağana dönüş. Çağıranları hata alan serviste ham düşüş görünür kalır:
+	// asılı servis tespiti yük olayına bağlıdır.
+	if n := d.lv.levels[levelKey{v.svc, true}].known(v.load, r.hour()); n > 0 && !d.lv.hung[entity.ServiceID(v.svc)] {
 		x.v.Fire, x.v.CleanRun = false, max(x.v.CleanRun, n)
 	}
 	if !x.v.Fire && (ep == nil || !ep.open) {

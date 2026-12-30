@@ -191,8 +191,12 @@ var (
 	depRe = regexp.MustCompile(`label_set\((topk by \(service_name\) \(20, )?sum by \(service_name, [a-z]+_[a-z_]+\) ` + incPat + `\)?` + tagPat)
 	latRe = regexp.MustCompile(`label_set\(histogram_quantile\(([\d.]+), sum by \(service_name, [a-z_]+, le\) ` + incPat + `\)` + tagPat)
 	lagRe = regexp.MustCompile(`label_set\(topk by \(service_name\) \(20, max by \(service_name, topic\) \((?:median_over_time\()?kafka_consumer_records_lag_max\{topic!=""\}(?:\[(\d+)s\])?(?: offset (\d+)s)?\)?\)\)` + tagPat)
+	topRe = regexp.MustCompile(`label_set\(max by \(service_name, [a-z_]+\) \(label_value\(increase\(((?:[^()"\[]|"(?:[^"\\]|\\.)*")*)\[(\d+)s\](?: offset (\d+)s)?\), "le"\)\)` + tagPat)
 	hikRe = regexp.MustCompile(`label_set\(max by \(service_name, pool\) \(hikaricp_connections_(active|pending)(?: offset (\d+)s)?(?: / hikaricp_connections_max(?: offset \d+s)?)?\)` + tagPat)
 )
+
+// clientTop — istemci ve rota histogramlarının en büyük sonlu sınırı (ms).
+const clientTop = 10_000.0
 
 // clientRows — bağımlılık, lag ve havuz parçaları; dönen: tanınan parça sayısı.
 func (v *VM) clientRows(q string, at int64) (n int, rows []string) {
@@ -238,13 +242,23 @@ func (v *VM) clientRows(q string, at int64) (n int, rows []string) {
 			}
 		}
 	}
+	for _, p := range topRe.FindAllStringSubmatch(q, -1) {
+		n++
+		for _, d := range v.extra.Deps {
+			if strings.Contains(p[1], client[d.Family].metric) && inGroup(p[1], d.Caller) {
+				if _, ok := sum(d, at-num(p[3]), num(p[2])); ok {
+					row(d.Caller, client[d.Family].label, d.Target, p[4], clientTop/1000)
+				}
+			}
+		}
+	}
 	for _, p := range latRe.FindAllStringSubmatch(q, -1) {
 		n++
 		scale := map[string]float64{"0.5": 1, "0.9": 2, "0.95": 3}[p[1]] / 1000
 		for _, d := range v.extra.Deps {
 			if strings.Contains(p[2], client[d.Family].metric) && inGroup(p[2], d.Caller) {
 				if m, ok := sum(d, at-num(p[4]), num(p[3])); ok && m.Load > 0 {
-					row(d.Caller, client[d.Family].label, d.Target, p[5], m.Ms*scale)
+					row(d.Caller, client[d.Family].label, d.Target, p[5], min(m.Ms*scale, clientTop/1000))
 				}
 			}
 		}

@@ -7,6 +7,7 @@ package ml
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -60,6 +61,16 @@ func InstantValue(r chstore.SpanMetricSeries) (float64, bool) { return instantVa
 // RTFromBuckets — servis × le satırları → servis başına özet.
 func RTFromBuckets(rows []chstore.SpanMetricSeries, svcLabel string, scale float64) map[string]RTPoint {
 	return rtFromBuckets(rows, svcLabel, scale)
+}
+
+// HistTop — en büyük sonlu bucket sınırı: ölçülebilen en yüksek yüzdelik. Yoksa 0.
+func HistTop(bs []HistBucket) float64 {
+	for i := len(bs) - 1; i >= 0; i-- {
+		if !math.IsInf(bs[i].le, 1) {
+			return bs[i].le
+		}
+	}
+	return 0
 }
 
 func HistSum(vs [][]HistBucket) []HistBucket                  { return histSum(vs) }

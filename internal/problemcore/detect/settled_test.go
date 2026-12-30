@@ -1,6 +1,9 @@
 package detect
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestSettled(t *testing.T) {
 	mk := func(f func(i int) float64) []float64 {
@@ -38,6 +41,33 @@ func TestSettled(t *testing.T) {
 		{"sıfır", mk(func(int) float64 { return 0 }), false},
 	} {
 		if got := Settled(c.v); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}
+
+func TestDailyWave(t *testing.T) {
+	mk := func(f func(h int64) float64) map[int64]float64 {
+		m := map[int64]float64{}
+		for h := range int64(24) {
+			m[h] = f(h)
+		}
+		return m
+	}
+	square := func(half int64) func(int64) float64 {
+		return func(h int64) float64 { return []float64{300, 900}[h/half%2] }
+	}
+	for _, c := range []struct {
+		name string
+		m    map[int64]float64
+		want bool
+	}{
+		{"yumuşak dalga", mk(func(h int64) float64 { return 400 * (1 + 0.4*math.Sin(float64(h)*math.Pi/12)) }), true},
+		{"mesai saatleri", mk(func(h int64) float64 { return map[bool]float64{true: 900, false: 300}[h >= 8 && h < 18] }), true},
+		{"saat başı inip çıkan", mk(square(1)), false},
+		{"üç saatte bir inip çıkan", mk(square(3)), false},
+	} {
+		if got := DailyWave(c.m); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}

@@ -666,7 +666,7 @@ func (d *Detector) latBase(f *depFam, name string, hours []int64) usual {
 			l.add(s, q)
 		}
 	}
-	return lv.apply(l.usual())
+	return lv.apply(l.usual(), hours)
 }
 
 func (d *Detector) judgePairTime(r *run, f *depFam, svc, target string, hours []int64, res *Result) (clean bool) {
