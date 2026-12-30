@@ -4,6 +4,7 @@ package problemengine
 // kabul edilen seviye dizinle sonraki lidere geçer.
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -78,6 +79,10 @@ func TestCarryRow(t *testing.T) {
 		t.Fatalf("%v %s", err, raw)
 	}
 	c := problemdetect.Carry{Levels: []problemdetect.Level{{Series: "a\x00b", From: 3600, At: 7200, Now: []float64{400}}}, Loads: []string{"svc:a|load|1"}}
+	spread := 0.01
+	for i := range 20 { // eskiden yeniye
+		c.Opens = append(c.Opens, problemdetect.Open{ID: fmt.Sprintf("svc:a|dep_error_rate@db@d%d|%d", i, i+1), Base: []float64{0.002}, Spread: &spread})
+	}
 	for i := range 60 { // yeniden eskiye
 		c.Levels = append(c.Levels, problemdetect.Level{Series: fmt.Sprintf("s%d", i), From: 3600, At: int64(7000 - i), Now: []float64{400}})
 	}
@@ -97,15 +102,47 @@ func TestCarryRow(t *testing.T) {
 			}
 			continue
 		}
-		if got := decodeCarry(raw); len(got.Levels) == 0 || len(got.Levels) > 60 || got.Levels[0].Series != "a\x00b" {
+		if got := decodeCarry(raw); len(got.Levels) == 0 || len(got.Levels) > 60 || got.Levels[0].Series != "a\x00b" || len(got.Opens) > 0 {
 			t.Errorf("%+v", got)
 		}
 	}
+	// Yer varsa hepsi gider; açık olay listesini bilmeyen sürüm ötekileri okur.
+	raw, _, err := encodeWithCarry(idx, c, chstore.ProblemEngineBlobMax)
+	if got := decodeCarry(raw); err != nil || len(got.Opens) != 20 || *got.Opens[19].Spread != spread || len(got.Levels) != 61 || len(got.Loads) != 1 {
+		t.Errorf("%v %+v", err, got)
+	}
+	var old []struct {
+		ID    string `json:"p"`
+		Carry *struct {
+			Levels []problemdetect.Level `json:"l"`
+			Loads  []string              `json:"o"`
+		} `json:"c"`
+	}
+	if err := json.Unmarshal(raw, &old); err != nil || len(old) != 41 || old[40].ID != "" || len(old[40].Carry.Levels) != 61 || len(old[40].Carry.Loads) != 1 {
+		t.Errorf("önceki sürüm: %v, %d satır", err, len(old))
+	}
 }
 
-// Yeni lider 3 günden eski bağımlılık hatasını saatlerce ölçemez, sonra
-// "ölçülemedi" ile kapatır: çağıranı hata alan servisin yük düşüşü bu sürede de
-// yeni olağan sayılmaz ve hata yeniden ölçülünce asılı servis kanıtı doğar.
+// withoutOpens — v1.0.25'in yazdığı dizin: açık olayların tabanı yok.
+func withoutOpens(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	c := decodeCarry(raw)
+	idx, err := decodeIndex(raw)
+	if err != nil || len(c.Opens) == 0 {
+		t.Fatalf("%v, devredilen olay %d", err, len(c.Opens))
+	}
+	c.Opens = nil
+	raw, _, err = encodeWithCarry(idx, c, chstore.ProblemEngineBlobMax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// Önceki sürümün dizininden devralan lider 3 günden eski bağımlılık hatasını
+// saatlerce ölçemez, sonra "ölçülemedi" ile kapatır: çağıranı hata alan servisin
+// yük düşüşü bu sürede de yeni olağan sayılmaz ve hata yeniden ölçülünce asılı
+// servis kanıtı doğar.
 func TestHungServiceLoadIsHeldAfterHandover(t *testing.T) {
 	const from, start = 100, 100 + 3*1440 + 400
 	services := []vmtest.Service{
@@ -118,6 +155,7 @@ func TestHungServiceLoadIsHeldAfterHandover(t *testing.T) {
 	vm.Add(extra)
 	f.rels = []entity.Relation{calls("svc:web", "svc:orders")}
 	run(t, e, f, 0, from+130)
+	f.index = withoutOpens(t, f.index)
 
 	vm2, client, stop := vmtest.New(services...)
 	t.Cleanup(stop)
@@ -139,6 +177,83 @@ func TestHungServiceLoadIsHeldAfterHandover(t *testing.T) {
 	}
 	if !blind || !hung {
 		t.Errorf("hata ölçülemedi ile kapandı %v, asılı kanıtı %v", blind, hung)
+	}
+}
+
+// Uzun süren bağımlılık hatası devirde tek Problem kalır: dizinde adı geçmeyen
+// (5. ve sonraki) çağıranların olayı da kimliğiyle sürer, yanında ikinci Problem
+// doğmaz; asılı servis kanıtı aynı kimlikle hemen geri gelir. Arıza bitince
+// kapanır.
+func TestLongDependencyFaultAcrossLeaders(t *testing.T) {
+	for _, age := range []int{300, 6 * 1440} {
+		t.Run(fmt.Sprint(age), func(t *testing.T) {
+			const from, callers = 100, 7
+			second := from + age
+			to := second + 1500
+			services := []vmtest.Service{{Name: "orders", Family: "http", At: model(600, 0.002, 80, from, to, func(m *vmtest.Minute) { m.Load, m.Failed = m.Load*0.05, 0 })}}
+			var x vmtest.Extra
+			var rels []entity.Relation
+			for i := range callers {
+				name := fmt.Sprintf("caller-%d", i)
+				services = append(services, vmtest.Service{Name: name, Family: "http", At: model(900, 0.002, 60, 0, 0, nil)})
+				x.Deps = append(x.Deps, vmtest.Dep{Caller: name, Target: "orders", Family: "http",
+					At: model(300+20*float64(i), 0.002, 80, from, to, func(m *vmtest.Minute) { m.Failed = m.Load * 0.9 })})
+				rels = append(rels, calls("svc:"+name, "svc:orders"))
+			}
+			e, f, vm, _ := ownEngine(t, services)
+			vm.Add(x)
+			f.rels = rels
+			run(t, e, f, 0, second-6) // dizin 5 dakikada bir yazılır
+			if ps := actives(e); len(ps) != 1 {
+				t.Fatalf("%d Problem", len(ps))
+			}
+			id := actives(e)[0].ID
+			hung := func(e *Engine) string {
+				for _, r := range e.term.st.Evs {
+					if r.Measure == pc.MHung && r.State == pc.StOpen {
+						return r.Src
+					}
+				}
+				return ""
+			}
+			hungID := hung(e)
+
+			vm2, client, stop := vmtest.New(services...)
+			t.Cleanup(stop)
+			vm2.Add(x)
+			e2 := New(f, nil, f, lead())
+			e2.SetDetector(problemdetect.New(problemdetect.Options{VM: client}))
+			prev, closed := 0, 0
+			for m := second; m < to+60; m++ {
+				run(t, e2, f, m, m)
+				if n := vm2.Requests() - prev; n > 8 {
+					t.Fatalf("dk %d: %d VM isteği", m-second, n)
+				}
+				prev = vm2.Requests()
+				ps := actives(e2)
+				if len(ps) > 1 || len(ps) == 1 && ps[0].ID != id || len(ps) == 0 && m < to {
+					t.Fatalf("dk %d: %+v", m-second, ps)
+				}
+				if len(ps) == 0 && closed == 0 {
+					closed = m
+				}
+				errs := 0
+				for _, r := range e2.term.st.Evs {
+					if r.EndReason == pc.ReasonBlind {
+						t.Fatalf("dk %d: ölçülemedi ile kapandı: %+v", m-second, r.Event)
+					}
+					if r.Measure == pc.MDepErr && r.State == pc.StOpen && !r.Syn {
+						errs++
+					}
+				}
+				if m >= second+30 && m < to && (errs != callers || hung(e2) != hungID || hungID == "") {
+					t.Fatalf("dk %d: %d çağıran, asılı %q, önceki %q", m-second, errs, hung(e2), hungID)
+				}
+			}
+			if closed == 0 || closed > to+30 {
+				t.Errorf("arıza %d, kapanış %d", to, closed)
+			}
+		})
 	}
 }
 

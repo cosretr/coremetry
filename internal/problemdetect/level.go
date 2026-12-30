@@ -66,6 +66,7 @@ type levelKey struct {
 type Carry struct {
 	Levels []Level  `json:"l,omitempty"`
 	Loads  []string `json:"o,omitempty"` // açık yük olayları: çoğu hiçbir Problemin üyesi değildir
+	Opens  []Open   `json:"e,omitempty"` // öteki açık olaylar, eskiden yeniye
 }
 
 // levelMemory — tick boyunca kullanılan seviye belleği.
@@ -641,7 +642,7 @@ func (d *Detector) HoldLoad(entities []string) {
 	}
 }
 
-// Carry — sonraki lidere kalacak seviyeler ve açık yük olayları.
+// Carry — sonraki lidere kalacak seviyeler ve açık olaylar.
 func (d *Detector) Carry() Carry {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -667,6 +668,7 @@ func (d *Detector) Carry() Carry {
 	for _, x := range l[:min(len(l), levelMost)] {
 		c.Loads = append(c.Loads, x.id)
 	}
+	c.Opens = d.carryOpens()
 	return c
 }
 
@@ -683,4 +685,5 @@ func (d *Detector) Resume(c Carry, now time.Time) {
 		k, _, ok := parseID(id)
 		return !ok || k.measure != pc.MLoad || !strings.HasPrefix(id, entity.ServiceID(""))
 	}), now)
+	d.resumeOpens(c.Opens, now)
 }

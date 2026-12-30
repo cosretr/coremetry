@@ -117,11 +117,11 @@ func (e *Engine) adopt(ctx context.Context, now time.Time) error {
 		}
 		ids = append(ids, x.Events...)
 	}
-	a.Adopt(ids, now)
-	if c, ok := e.det.(carrier); ok {
+	if c, ok := e.det.(carrier); ok { // önce: dizinde aynı serinin kapanmış olayı da olabilir
 		e.term.carry = decodeCarry(raw)
 		c.Resume(e.term.carry, now)
 	}
+	a.Adopt(ids, now)
 	return nil
 }
 
