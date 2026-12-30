@@ -43,6 +43,10 @@ const (
 // ReasonBlind — uzun süre ölçülemediği için kapanan olayın EndReason'ı.
 const ReasonBlind = "ölçülemedi"
 
+// ReasonNewNormal — seviyesi 3 gün kararlı kaldığı için kapanan olayın
+// EndReason'ı.
+const ReasonNewNormal = "yeni olağan"
+
 // Event — bir varlıkta bir ölçünün sapması.
 type Event struct {
 	ID        string

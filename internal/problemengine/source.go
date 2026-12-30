@@ -38,7 +38,7 @@ func (e *Engine) detect(ctx context.Context, t *term, own bool, in *input, now t
 	}
 	if t.ownKnown && t.own != own {
 		e.det.Reset()
-		t.adopted, t.coverage = true, nil // yeni kaynak eskisinin olayını devralmaz
+		t.adopted, t.coverage, t.carry = true, nil, problemdetect.Carry{} // yeni kaynak eskisinin olayını devralmaz
 	}
 	if !own {
 		return nil
@@ -56,6 +56,8 @@ func (e *Engine) detect(ctx context.Context, t *term, own bool, in *input, now t
 			t.detErr = msg
 		}
 		res.Coverage.Errors = append(res.Coverage.Errors, err.Error())
+	} else if c, ok := e.det.(carrier); ok {
+		t.carry = c.Carry()
 	}
 	in.owned, in.blind, in.measured, t.coverage = res.Events, res.Blind, res.Measured, &res.Coverage
 	return nil
@@ -115,6 +117,10 @@ func (e *Engine) adopt(ctx context.Context, now time.Time) error {
 		ids = append(ids, x.Events...)
 	}
 	a.Adopt(ids, now)
+	if c, ok := e.det.(carrier); ok {
+		e.term.carry = decodeCarry(raw)
+		c.Resume(e.term.carry, now)
+	}
 	return nil
 }
 

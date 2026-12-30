@@ -86,6 +86,7 @@ type episode struct {
 	pending bool // mutlak kural açtı: karar 4 onaylanana dek Problem açmaz
 	last    pc.Event
 	adopted int64              // devralındığı dakika; ilk ölçümde 0 olur
+	heir    bool               // devralındı: yükün ilk tabanı görülmedi
 	loads   map[refKey]float64 // yük olayı: aile ve saat → bölümde ilk görülen taban
 }
 
@@ -443,7 +444,10 @@ func (d *Detector) judgeLoad(v *view, r *run, b baseline, out *[]pc.Event) {
 		k := refKey{fam: v.fam, hour: int(r.hour() / hourSec % 24)}
 		if old, has := ep.loads[k]; has {
 			base, ok = old, true
-		} else if ok {
+		} else if ep.heir {
+			base, ok = d.loadBefore(seriesKey{v.fam, v.svc}, d.baseHours(r.hour()), ep.start)
+		}
+		if ok {
 			if ep.loads == nil {
 				ep.loads = map[refKey]float64{}
 			}
@@ -455,6 +459,9 @@ func (d *Detector) judgeLoad(v *view, r *run, b baseline, out *[]pc.Event) {
 		return
 	}
 	x := &reading{fam: v.fam, base: base, ring: v.load, v: detect.LoadShift(v.load, base, "")}
+	if n := d.lv.levels[levelKey{v.svc, true}].known(v.load, r.hour()); n > 0 { // eski olağana dönüş
+		x.v.Fire, x.v.CleanRun = false, max(x.v.CleanRun, n)
+	}
 	if !x.v.Fire && (ep == nil || !ep.open) {
 		x = nil
 	}
@@ -695,7 +702,7 @@ func (d *Detector) Adopt(ids []string, now time.Time) {
 		}
 		e := key.event()
 		e.ID, e.StartNs, e.LastNs, e.Label = id, start, max(end, start), carriedLabel(key.measure)
-		d.eps[key] = &episode{open: true, id: id, start: start, seen: end, fam: -1, last: e, adopted: end}
+		d.eps[key] = &episode{open: true, id: id, start: start, seen: end, fam: -1, last: e, adopted: end, heir: true}
 		if e.Kind == "workload" {
 			d.adoptWorkload(key, end)
 		}
@@ -725,6 +732,8 @@ func carriedLabel(measure string) string {
 		what = "bellek yetersizliği"
 	case pc.MCrash:
 		what = "çökme"
+	case pc.MLoad:
+		what = "yük değişimi"
 	}
 	return what + " sürüyor olabilir, yeniden ölçülüyor"
 }

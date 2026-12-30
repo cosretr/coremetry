@@ -669,8 +669,8 @@ func (s *stepper) settle(p *probRec, recs []*evRec) {
 			return
 		}
 		last = max(last, r.ClosedNs)
-		if r.EndReason == ReasonBlind {
-			note = ReasonBlind
+		if r.EndReason == ReasonBlind || r.EndReason == ReasonNewNormal && note != ReasonBlind {
+			note = r.EndReason
 		}
 	}
 	idle := s.now - last

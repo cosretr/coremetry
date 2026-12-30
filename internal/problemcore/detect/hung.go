@@ -23,6 +23,18 @@ type hungEpisode struct {
 	last          pc.Event
 }
 
+// Open — asılı sayılan varlıklar.
+func (h *Hung) Open() []string {
+	var out []string
+	for id, ep := range h.eps {
+		if ep.open {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // Step — dakikanın olaylarından erişilemezlik olayları. Çağıranın hatası yalnız
 // çözülmüş Target ile sayılır. Olay yük düşüşü sürdükçe sürer, onunla kapanır ve
 // onunla birlikte ölçülemez olur. Yük olayı gelmezse ya da yük artışına dönerse

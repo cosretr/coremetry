@@ -652,16 +652,21 @@ func (d *Detector) judgePairErr(r *run, f *depFam, svc, target string, hours []i
 // latBase — çiftin olağan yüzdelikleri.
 func (d *Detector) latBase(f *depFam, name string, hours []int64) usual {
 	var l days
+	lv := d.lv.levels[levelKey{name, false}]
 	for _, h := range hours {
 		fr := d.hours[h]
 		if fr == nil || !fr.lat[f.id-len(d.fams)].full() || fr.rt[f.id].m[name].Load < minHourLoad {
 			continue
 		}
-		if q, ok := fr.lat[f.id-len(d.fams)].m[name]; ok {
-			l.add(d.sound(series{name, false}, h, h+hourSec), q)
+		if q, ok := fr.lat[f.id-len(d.fams)].m[name]; ok && !lv.before(h) {
+			s := sound
+			if !lv.covers(h) {
+				s = d.sound(series{name, false}, h, h+hourSec)
+			}
+			l.add(s, q)
 		}
 	}
-	return l.usual()
+	return lv.apply(l.usual())
 }
 
 func (d *Detector) judgePairTime(r *run, f *depFam, svc, target string, hours []int64, res *Result) (clean bool) {

@@ -235,6 +235,7 @@ func (d *Detector) baselineOf(k seriesKey, hours []int64) baseline {
 	var resp, load, errs days
 	all := 0
 	svc, _, _ := strings.Cut(k.svc, keySep)
+	timeLv, loadLv := d.lv.levels[levelKey{k.svc, false}], d.lv.levels[levelKey{k.svc, true}]
 	for _, h := range hours {
 		fr := d.hours[h]
 		if fr == nil || !fr.rt[k.fam].full() {
@@ -249,23 +250,27 @@ func (d *Detector) baselineOf(k seriesKey, hours []int64) baseline {
 		}
 		all++
 		slow, failed := d.sound(series{k.svc, false}, h, h+hourSec), d.sound(series{k.svc, true}, h, h+hourSec)
-		if overlaps(d.known[svc], h, h+hourSec) {
-			continue
+		known := overlaps(d.known[svc], h, h+hourSec)
+		if !loadLv.before(h) && (!known || loadLv.covers(h)) {
+			load.add(max(usable, min(slow, failed)), [2]float64{p.Load / 60})
 		}
-		load.add(max(usable, min(slow, failed)), [2]float64{p.Load / 60})
 		if p.Load < minHourLoad {
 			continue
 		}
-		resp.add(slow, p.Q)
-		if erFull {
+		if timeLv.covers(h) {
+			resp.add(sound, p.Q)
+		} else if !known && !timeLv.before(h) {
+			resp.add(slow, p.Q)
+		}
+		if erFull && !known {
 			errs.add(failed, [2]float64{min(fr.er[k.fam].m[k.svc]/p.Load, 1)})
 		}
 	}
-	b.resp, b.err = resp.usual(), errs.usual()
+	b.resp, b.err = timeLv.apply(resp.usual()), errs.usual()
 	usualLoad := load.usual()
 	b.load = usualLoad.v[0]
 	// Yük kararı haftalık geçmiş ister: servis bütün taban günlerinde vardı.
-	b.loadOK = b.respRead && all == len(hours) && usualLoad.ok
+	b.loadOK = b.respRead && (all == len(hours) || loadLv != nil) && usualLoad.ok
 	return b
 }
 

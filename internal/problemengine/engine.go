@@ -86,6 +86,14 @@ type adopter interface {
 	Adopt(ids []string, now time.Time)
 }
 
+// carrier — kabul ettiği yeni olağanları ve açık yük olaylarını dizinde
+// devreden dedektör.
+type carrier interface {
+	Carry() problemdetect.Carry
+	Resume(c problemdetect.Carry, now time.Time)
+	HoldLoad(entities []string)
+}
+
 // Engine — gölge motor. Tick aynı anda tek kez koşar.
 type Engine struct {
 	r      Reader
@@ -135,7 +143,8 @@ type term struct {
 	hung     detect.Hung         // kendi tespitinden türeyen asılı servisler
 	owned    map[string]pc.Event // değişebilir kaynağın (ownedDetector ya da det) açık olayları
 	coverage *chstore.ProblemEngineCoverage
-	detErr   string // günlüğe yazılmış son dedektör hatası
+	carry    problemdetect.Carry // dedektörün son başarılı tikinden
+	detErr   string              // günlüğe yazılmış son dedektör hatası
 
 	index  blobGate
 	shadow blobGate
@@ -398,6 +407,9 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 	}
 	if own {
 		in.batch.Events = append(in.batch.Events, t.hungServices(in.batch.Events[from:to], now)...)
+		if c, ok := e.det.(carrier); ok {
+			c.HoldLoad(t.hung.Open())
+		}
 	}
 	t.markChronic(in.batch.Events, now)
 	in.partial = truncated || len(resolved) >= resolvedLimit
@@ -773,7 +785,7 @@ func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, no
 // write — iki blob; her biri kendi kapısından geçer ve biri yazılamasa da öteki
 // denenir. Yazılamayan sayılır, sonraki tikte yeniden denenir.
 func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineShadow, now time.Time) error {
-	raw, dropped, err := encodeIndex(t.st.Index(), chstore.ProblemEngineBlobMax)
+	raw, dropped, err := encodeWithCarry(t.st.Index(), t.carry, chstore.ProblemEngineBlobMax)
 	if err != nil {
 		return err
 	}

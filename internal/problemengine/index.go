@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemdetect"
 )
 
 // indexRow — dizin satırının kısa anahtarlı hâli: 500 Problem × 5 olay kimliği
@@ -63,7 +64,49 @@ func decodeIndex(raw []byte) ([]pc.IndexEntry, error) {
 	}
 	out := make([]pc.IndexEntry, 0, len(rows))
 	for _, r := range rows {
+		if r.ID == "" { // carryRow
+			continue
+		}
 		out = append(out, pc.IndexEntry{ProblemID: r.ID, SeedEvent: r.Seed, StartNs: r.T0, OpenNs: r.Open, Notified: r.Sent, Events: r.Evs})
 	}
 	return out, nil
+}
+
+// carryRow — dizinin son satırı: dedektörün devri. Kimliği boştur; önceki
+// sürüm onu Problem saymadan atlar.
+type carryRow struct {
+	ID    string               `json:"p"`
+	Carry *problemdetect.Carry `json:"c,omitempty"`
+}
+
+// encodeWithCarry — SAF: dizin ve dedektörün devri. Devir boşsa çıktı yalnız
+// dizindir.
+func encodeWithCarry(idx []pc.IndexEntry, c problemdetect.Carry, max int) (raw []byte, dropped int, err error) {
+	if len(c.Levels) == 0 && len(c.Loads) == 0 {
+		return encodeIndex(idx, max)
+	}
+	row, err := json.Marshal(carryRow{Carry: &c})
+	if err != nil {
+		return nil, 0, err
+	}
+	if raw, dropped, err = encodeIndex(idx, max-len(row)-1); err != nil {
+		return nil, dropped, err
+	}
+	raw = raw[:len(raw)-1]
+	if len(raw) > 1 {
+		raw = append(raw, ',')
+	}
+	return append(append(raw, row...), ']'), dropped, nil
+}
+
+func decodeCarry(raw []byte) problemdetect.Carry {
+	var rows []carryRow
+	if json.Unmarshal(raw, &rows) == nil {
+		for _, r := range rows {
+			if r.ID == "" && r.Carry != nil {
+				return *r.Carry
+			}
+		}
+	}
+	return problemdetect.Carry{}
 }

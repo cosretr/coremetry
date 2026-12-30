@@ -123,6 +123,7 @@ type memory struct {
 	eps map[epKey]*episode
 	*aux
 	ep *epMemory
+	lv *levelMemory
 
 	need []int // servislerin kullandığı aileler, kalabalıktan aza
 	thin bool  // geçmiş havuzu yetmeyen seri var
@@ -153,7 +154,7 @@ func (d *Detector) Reset() {
 	for range len(m.deps) + len(m.fams) { // bağımlılık ve rota aileleri
 		m.slots = append(m.slots, map[int64]bool{})
 	}
-	m.ep = newEpMemory(len(m.fams))
+	m.ep, m.lv = newEpMemory(len(m.fams)), newLevelMemory()
 	d.memory = m
 }
 
@@ -207,6 +208,9 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 		// Rota sorgusu son sıradadır. Tarama yine de 5 dakikada bir yer alır; dar
 		// okuma ancak taban doldurmaya da yer kalıyorsa.
 		first := min(len(lat), 1)
+		if r.end/minuteSec%10 == 7 { // dolu bütçede de 10 dakikada bir sıra gelir
+			r.exec(ctx, r.levelJobs(min(1, d.bud.left(now))))
+		}
 		reserve, tail := first, append(slices.Clone(lat[:first]), ep...)
 		left := d.bud.left(now)
 		d.slow = left <= 2 && len(r.fillJobs(1)) > 0
@@ -232,12 +236,15 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 		r.exec(ctx, tail)
 		rest := lat[first:]
 		r.exec(ctx, rest[:min(len(rest), d.bud.left(now))])
+		r.exec(ctx, r.levelJobs(min(1, d.bud.left(now))))
 	}
 	pods()
 	d.prune(r.end)
 
 	res := Result{}
+	settled := d.acceptLevels(r)
 	res.Events, res.Coverage = d.judge(views, r)
+	res.Events = append(settled, res.Events...)
 	d.judgeAux(r, &res)
 	d.countPending(&res)
 	c := &res.Coverage
@@ -286,4 +293,5 @@ func (d *Detector) prune(end int64) {
 		}
 	}
 	d.pruneAux(end)
+	d.pruneLevels(end)
 }
