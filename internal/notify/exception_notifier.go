@@ -68,6 +68,8 @@ type ExceptionNotifier struct {
 	ignored   func(ctx context.Context, id string) (bool, error)
 	oracleRef func(g chstore.ExceptionGroup) (OracleGroupRef, bool)
 	send      func(ctx context.Context, p chstore.Problem)
+	// groups — parmak izinden grup okuması (exception_maintenance.go; testte sahte).
+	groups func(ctx context.Context, fps []string) (map[string]chstore.ExceptionGroup, error)
 	// gate — v0.10.1092: grubun bildirim hattına girip girmeyeceği + tazelik
 	// ölçüsünün kayması (nil = hepsi, kayma 0). main.go Oracle kaynak kipini
 	// bağlar: `ora:` grubu yalnız kaynağı problemMode=live iken bildirilir
@@ -96,7 +98,7 @@ func (e *ExceptionNotifier) admit(g chstore.ExceptionGroup, now time.Time) (bool
 
 func NewExceptionNotifier(store *chstore.Store, n *Notifier, lock cache.Lock, prio ExceptionPriorityFn) *ExceptionNotifier {
 	interval := 60 * time.Second
-	return &ExceptionNotifier{
+	e := &ExceptionNotifier{
 		n: n, store: store,
 		leader:   cache.NewFailOpenLeaderHolder(lock, exceptionNotifierLockKey, cache.LeaderTTL(interval)), // K1: alarm yolu
 		interval: interval,
@@ -109,7 +111,12 @@ func NewExceptionNotifier(store *chstore.Store, n *Notifier, lock cache.Lock, pr
 			return store.LastNotificationAt(ctx, "exception", id, within)
 		},
 		ignored: store.NotificationIgnored,
+		groups:  store.GetExceptionGroupsByFingerprints,
 	}
+	if n != nil {
+		n.maint.exceptions = e.maintStates // bakım sonrası bildirim (exception_maintenance.go)
+	}
+	return e
 }
 
 func (e *ExceptionNotifier) Start(ctx context.Context) {

@@ -19575,7 +19575,7 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - İki ölçüm arası 3 tiki aşarsa for sayacı yeniden başlar (okuma hatası, tavan, kapalı kural). Tek tiklik zaman aşımı sayacı bozmaz.
 - Süre kıyasında 15 sn pay var (kısa sürede yarısı): tik anı oynadığı için süreye tam eşit ihlal bir tik gecikmesin.
 
-## 2026-12-30 — Bakım penceresi bitince hâlâ açık Problem bildirilir
+## 2026-12-30 — Bakım penceresi bitince hâlâ açık Problem, incident ve hata bildirilir
 - Pencere yüzünden atlanan AÇILIŞ kaydedilir (`saved_views` page `notify-maintenance`); lider döngüsü 30 sn'de bir bakar, Problem'i susturan
   pencere kalmadıysa ve Problem açıksa bildirimi olağan huniden bir kez gönderir (`notify/maintenance_notice.go`). Şema değişmedi.
 - En çok bir kez: kayıt gönderimden önce kapatılır. Arada çökme bildirimi kaybettirir; yinelenen mesaj yerine bu seçildi.
@@ -19585,4 +19585,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - "Zaten bildirildi" ölçüsü atlanma anından sonraki gönderimdir; StartedAt'e bakılmaz (kimliği sabit Problem'de önceki açılışa aittir).
 - Pencere listesi, Problem ya da gönderim geçmişi okunamazsa gönderilmez, kayıt kalır. Bu sürümden önce atlananlar bildirilmez.
 - Bir kanala aynı anda 5'ten çok bildirim düşecekse tek özet gider (`maintSummaryOver`); süzgeçler ve tekilleştirme yine Problem başınadır.
-- Kapsam dışı, davranışı aynı: pencerede açılan incident ve exception grubu bildirimleri, pencereye denk gelen şiddet yükselmesi ve çözülme.
+- Kapsam (aynı gün genişletildi): incident açılışı ve exception / HTTP hatası / Oracle grubu bildirimi de aynı yoldan (`SendProblemAlert`) susar,
+  aynı kayıtla bir kez bırakılır. Satır öneki `nmx:<tür>:`; `nmw:` biçimi değişmedi, eski pod yeni türleri görmez, eski kayıtlar okunur.
+  - Exception: pencere bitince kanal koşulları sürüyorsa (new / regressed, P1 / P2, son 10 dk içinde görülmüş, susturulmamış) gider; "ilk görülme
+    ≤ 15 dk" aranmaz. Sürmüyorsa kayıt kapatılır (`notify/exception_maintenance.go`). Grubun P2 ve P1 kaydı birlikte bekliyorsa yalnız sonuncusu gider.
+  - Oracle kaynak özeti pencerede susarsa kayıt üye gruplara yazılır; koşulu süren üyeler gider, çoksa bakım özeti tek mesaj yapar.
+  - Incidents emekli (`IncidentsEnabled` üretimde hep false): bugün incident açılış bildirimi yoktur, yol ancak anahtar açılırsa çalışır.
+  - 5 mesaj eşiği türlerin toplamıdır; özet başlığı tür sayılarını yazar.
+- Kapsam dışı, davranışı aynı: pencereye denk gelen şiddet yükselmesi, çözülme, CoSRE takibi ve P1 exception ekip maili (pencereye bakmaz).

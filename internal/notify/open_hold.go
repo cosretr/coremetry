@@ -101,7 +101,7 @@ func (n *Notifier) openHoldGate(ctx context.Context, p chstore.Problem) bool {
 	_, passed := n.hold.sent[p.ID]
 	n.hold.mu.Unlock()
 	if r := maintReleaseOf(ctx); r != nil && !isHeld {
-		heldAt = r.heldAt // bakımda atlanan açılış: ilk görülme atlanma anıdır
+		heldAt = r.m.HeldAt // bakımda atlanan açılış: ilk görülme atlanma anıdır
 	}
 	if passed && !isHeld {
 		return true // ilk açılış gitti: yükselme / güncelleme bekletilmez

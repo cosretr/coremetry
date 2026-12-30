@@ -58,6 +58,7 @@ const (
 type OracleGroupRef struct {
 	SourceID, SourceName string
 	LastHour             uint64
+	Unread               bool // saatlik sayılar okunamadı: öncelik bilinmiyor
 }
 
 // SetOracleGroupRef — Start'tan ÖNCE çağrılır.
@@ -243,7 +244,9 @@ func (e *ExceptionNotifier) routeOracleP1(ctx context.Context, now time.Time, ca
 			return sent
 		}
 		// Gruplar özete dahil: tek tek ÇALMAZLAR (özet soğumadaysa da).
+		var ids []string
 		for _, c := range r.items {
+			ids = append(ids, exceptionOracleP1ID(c.g.Fingerprint))
 			e.markOracleP1(c, now)
 		}
 		id := exceptionOracleSourceP1ID(r.ref.SourceID)
@@ -251,7 +254,7 @@ func (e *ExceptionNotifier) routeOracleP1(ctx context.Context, now time.Time, ca
 			continue
 		}
 		e.sent[id] = now.UnixNano()
-		e.deliver(ctx, oracleSourceRollupProblem(r, label))
+		e.deliver(withMaintMembers(ctx, ids), oracleSourceRollupProblem(r, label))
 		sent++
 	}
 	for _, c := range singles {

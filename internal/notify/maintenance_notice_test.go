@@ -56,7 +56,12 @@ func newMaintRig(t *testing.T, types ...string) *maintRig {
 }
 
 func (r *maintRig) attach(n *Notifier) *Notifier {
-	n.maint.put = func(_ context.Context, m chstore.MaintenanceNotice) error { r.notices[m] = true; return nil }
+	n.maint.put = func(_ context.Context, ms []chstore.MaintenanceNotice) error {
+		for _, m := range ms {
+			r.notices[m] = true
+		}
+		return nil
+	}
 	n.maint.clear = func(_ context.Context, ms []chstore.MaintenanceNotice) error {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -268,7 +273,7 @@ func TestMaintenanceNoticeNotSent(t *testing.T) {
 	}
 }
 
-// Kayıt yalnız AÇILIŞ için: yükselme, çözülme, incident ve exception grubu yazmaz.
+// Kayıt yalnız AÇILIŞ için: yükselme ve çözülme yazmaz.
 func TestMaintenanceNoticeOnlyOpenings(t *testing.T) {
 	r := newMaintRig(t)
 	n := r.attach(New(nil))
@@ -277,12 +282,6 @@ func TestMaintenanceNoticeOnlyOpenings(t *testing.T) {
 	res := holdProblem("cozulen", time.Hour)
 	res.Status = "resolved"
 	r.open(n, context.Background(), res)
-	inc := holdProblem("inc", time.Second)
-	inc.Kind = chstore.NotifyKindIncident
-	r.open(n, context.Background(), inc)
-	exc := holdProblem("exc", time.Second)
-	exc.RuleID = chstore.ExceptionGroupRulePrefix + "x"
-	r.open(n, context.Background(), exc)
 	if len(r.notices) != 0 {
 		t.Fatalf("kayıt yazıldı: %v", r.notices)
 	}
@@ -347,7 +346,7 @@ func TestMaintenanceNoticeSummaryAboveThreshold(t *testing.T) {
 			continue
 		}
 		for _, b := range r.bodies {
-			if !strings.Contains(b, maintSummaryTitle(c.count)) {
+			if !strings.Contains(b, maintCounts{problems: c.count}.title()) {
 				t.Fatalf("özet başlığı yok: %s", b)
 			}
 			if more := fmt.Sprintf("… ve %d Problem daha", c.count-maintSummaryLines); (c.count > maintSummaryLines) != strings.Contains(b, more) {
@@ -363,7 +362,7 @@ func TestMaintenanceNoticeThresholdPerChannel(t *testing.T) {
 	r := newMaintRig(t, "slack", "mattermost")
 	r.attach(n)
 	col := &maintCollector{}
-	ctx := context.WithValue(context.Background(), maintReleaseKey{}, &maintRelease{heldAt: 1, col: col})
+	ctx := context.WithValue(context.Background(), maintReleaseKey{}, &maintRelease{col: col})
 	for i := range maintSummaryOver + 1 {
 		p := withPriority(holdProblem(fmt.Sprintf("p-%d", i), time.Second))
 		_ = n.sendOne(ctx, r.channels[0], p, "problem", p.ID)
@@ -395,12 +394,20 @@ func TestMaintenanceNoteByTemplate(t *testing.T) {
 	rel := context.WithValue(context.Background(), maintReleaseKey{}, &maintRelease{})
 	tr := withAlertView(rel, &alertView{})
 	mail, hook := chstore.NotificationChannel{Type: "email"}, chstore.NotificationChannel{Type: "webhook"}
+	kind := func(k string) context.Context {
+		return context.WithValue(context.Background(), maintReleaseKey{}, &maintRelease{m: chstore.MaintenanceNotice{Kind: k}})
+	}
+	inc, exc := kind(chstore.NotifyKindIncident), kind(chstore.NotifyKindException)
 	for _, c := range []struct {
 		name string
 		ctx  context.Context
 		ch   chstore.NotificationChannel
 		want string
 	}{
+		{"incident, legacy", inc, mail, "d " + maintNoteIncidentEN},
+		{"incident, webhook", withAlertView(inc, &alertView{}), hook, "d " + maintNoteIncidentTR},
+		{"hata, legacy", exc, mail, "d " + maintNoteExceptionEN},
+		{"hata, webhook", withAlertView(exc, &alertView{}), hook, "d " + maintNoteExceptionTR},
 		{"olağan bildirim", context.Background(), mail, "d"},
 		{"legacy", rel, mail, "d " + maintNoteEN},
 		{"Türkçe: ayrı alan", tr, mail, "d"},
@@ -479,7 +486,7 @@ func TestMaintenanceNoticeBatchAbortKeepsAll(t *testing.T) {
 				t.Fatalf("enforce defteri geri alınmadı: %v %v", n.enf.last, n.enf.sent)
 			}
 			r.tick(n, 0)
-			if len(r.bodies) != 1 || !strings.Contains(r.bodies[0], maintSummaryTitle(count)) || len(r.notices) != 0 {
+			if len(r.bodies) != 1 || !strings.Contains(r.bodies[0], maintCounts{problems: count}.title()) || len(r.notices) != 0 {
 				t.Fatalf("yeniden deneme: %d mesaj, kalan kayıt %d: %v", len(r.bodies), len(r.notices), r.bodies)
 			}
 			if len(n.enf.last) != count {
