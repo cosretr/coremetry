@@ -134,7 +134,9 @@ type HostStack struct {
 	DiskIO   []chstore.SpanMetricSeries `json:"diskIO"`   // read | write, bayt/sn
 	Network  []chstore.SpanMetricSeries `json:"network"`  // receive | transmit, bayt/sn
 	OSText   string                     `json:"osText,omitempty"`
-	Pod      *HostStackPod              `json:"pod,omitempty"`
+	// AgentVersion — sunucuya kurulu Coremetry ajanının sürümü; kayıt yoksa boş.
+	AgentVersion string        `json:"agentVersion,omitempty"`
+	Pod          *HostStackPod `json:"pod,omitempty"`
 	// Failed — okunamayan aileler (iis | disks | diskIO | network | windows |
 	// diskLatency). Boş bölüm "yok" demektir, buradaki "bilinmiyor".
 	Failed []string `json:"failed,omitempty"`
@@ -171,7 +173,7 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 	}
 	ids := s.entityClusterIDs() // pod kanıtı kayıtlı cluster'larda aranır
 	slices.Sort(ids)
-	key := fmt.Sprintf("hosts-stack5:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
+	key := fmt.Sprintf("hosts-stack6:%s:%s:%s:%s", src.Name(), host, fnvStr(ids...), cacheBucket(from, to))
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		st, err := buildHostStack(ctx, src, host, from, to)
 		if err != nil {

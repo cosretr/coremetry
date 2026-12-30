@@ -41,6 +41,8 @@ export interface HostListRow extends HostRow {
   kinds: string[];
   /** Bildirilen işletim sistemi metni, birebir; bilinmiyorsa ''. */
   osText: string;
+  /** Coremetry ajanının sürümü; kayıtlı ajan yoksa ''. */
+  agentVersion: string;
   /** "Tür" hücresinin ipucu: işletim sistemi ya da neden belli olmadığı. */
   kindTitle: string;
   attention: HostAttentionItem[];
@@ -117,6 +119,7 @@ export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead,
       usage: usageOf(h, pod, node?.row),
       kinds: labels,
       osText,
+      agentVersion: pod ? '' : kind?.agentVersion ?? '',
       kindTitle: osText || (cls !== 'unk' ? '' : t(!kindsRead ? 'hosts.kind.unread' : kind?.podState === 'unknown' ? 'hoststack.podUnknown' : 'hosts.kind.unk.title', lang)),
       attention: att?.items ?? [],
       att,
@@ -138,6 +141,7 @@ export function buildHostRows({ hosts, attention, kinds, clusters, clustersRead,
         usage: nodeUsage(n),
         kinds: rowKinds({ node: { osImage: n.osImage } }, lang),
         osText: n.osImage ?? '',
+        agentVersion: '',
         kindTitle: n.osImage ?? '',
         attention: [], podMatches: 0,
         server: { clusterId: c.id, cluster: c.name },

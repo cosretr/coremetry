@@ -19,7 +19,7 @@ import type { PanelMenuAction } from '@/lib/chart/panelMenu';
 import type { CorePanelMultiItem } from '@/components/chart/corePanelEntry';
 import type { SpanMetricSeries } from '@/lib/types';
 import { attachPodPlot, type PodPlot, type PodPlotView } from './podPlotLayer';
-import { TOP_PODS, runtimeValue, keyOfSeries, lastPoint, resolvePod, shortPod } from './podLines';
+import { MEDIAN_COLOR, REST_COLOR, TOP_PODS, runtimeValue, keyOfSeries, lastPoint, resolvePod, shortPod } from './podLines';
 import { PodListDialog, type PodListRow } from './PodListDialog';
 import { POD_REDUCE_MIN, medianLine, podPeak, reducePods, type PodPoint, type PodSeries } from './runtimePodReduce';
 import { HIGHLIGHT_SLOT, useFocusTick, useRuntimeFocus, type PodFocus } from './runtimePodFocus';
@@ -29,8 +29,6 @@ import { smoothPoints } from './runtimeSmooth';
 const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
-const REST_COLOR = 'var(--border)';
-const MEDIAN_COLOR = 'var(--text)';
 const CEILING_NEAR = 0.98;
 
 interface Line { key: string; name: string; pod: string; cluster: string; points: PodPoint[]; peak: number; last: { time: number; value: number } | null }
@@ -309,7 +307,12 @@ function Legend({ read, pal, pinned, onPin, onList }: { read: CardRead; pal: rea
         )}
       </div>
       <div className="rtp-foot">
-        {model.rest.length > 0 && <span><i className="rtp-swatch rtp-swatch--rest" aria-hidden="true" />{tf('rt.pl.rest', lang, { n: model.rest.length })}</span>}
+        {model.rest.length > 0 && (
+          <Button variant="link" size="xs" className="rtp-rest" data-testid="rtp-rest" aria-haspopup="dialog"
+            aria-label={tf('rt.pl.restOpen', lang, { n: model.rest.length })} onClick={onList}>
+            <i className="rtp-swatch" style={{ background: REST_COLOR }} aria-hidden="true" />{tf('rt.pl.rest', lang, { n: model.rest.length })}
+          </Button>
+        )}
         {model.extras.map((x, i) => (
           <span key={x.label}><i className={x.dashed ? 'rtp-swatch rtp-swatch--dash' : 'rtp-swatch'} style={{ color: x.color, background: x.dashed ? undefined : x.color }} aria-hidden="true" />
             {x.label} {at(cols.extra[i], lastPoint(x.points)?.value ?? null)}</span>

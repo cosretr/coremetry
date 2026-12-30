@@ -56,6 +56,14 @@ describe('buildHostRows', () => {
     expect(r).toMatchObject({ cls: 'unk', osText: '' });
   });
 
+  it('ajan sürümü satıra gelir ama türü değiştirmez; pod satırında yazılmaz', () => {
+    const rows = build([host('win-01'), host('app-x'), host('pod-x'), host('vm-01')], [], [
+      { host: 'win-01', osType: 'windows', agentVersion: '1.0.26' }, { host: 'app-x', agentVersion: 'dev' },
+      { host: 'pod-x', podMatches: 2, agentVersion: '1.0.26' },
+    ]);
+    expect(rows.map(r => [r.agentVersion, r.cls])).toEqual([['1.0.26', 'server'], ['dev', 'unk'], ['', 'pod'], ['', 'unk']]);
+  });
+
   it('adı çözülememiş ip:port node birleşmez; iki exporter tek satır', () => {
     const cs = [{ id: 'c1', name: 'a', nodes: [node('a', '10.0.0.1:9100'), node('a', 'worker-1'), node('a', 'worker-1')] }];
     expect(build([host('10.0.0.1:9100')], cs).map(r => r.key)).toEqual(['host:10.0.0.1:9100', 'node:c1/10.0.0.1:9100', 'node:c1/worker-1']);

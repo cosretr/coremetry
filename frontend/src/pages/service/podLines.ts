@@ -9,6 +9,10 @@ import type { PodPoint, PodSeries } from './runtimePodReduce';
 
 /** Renkli çizilen en yüksek pod sayısı. */
 export const TOP_PODS = 3;
+/** Öteki pod'ların çizgisi; lejanttaki örnek de bunu kullanır. Canvas yalnız düz var(--x)
+ *  çözer. Zemine karşıtlığı bütün temalarda en az 2 (contrastTokens). */
+export const REST_COLOR = 'var(--border-control)';
+export const MEDIAN_COLOR = 'var(--text)';
 
 const finite = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
 

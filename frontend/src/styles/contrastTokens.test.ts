@@ -3,6 +3,7 @@ import { readLegacyCss } from './legacyCss';
 import { SERIES_PALETTES } from '../lib/chartFmt';
 import { DEFAULT_RAMP_TOKENS } from '../lib/chart/heatmapRamp';
 import { THEME_IDS, themeEntry, type Theme, type ThemeContrast } from '../lib/themeRegistry';
+import { MEDIAN_COLOR, REST_COLOR } from '../pages/service/podLines';
 import { contrastRatio, hexDecls, themeBlockBody } from './themeBlocks';
 
 // contrastTokens — v0.10.920 (sade palet, operatör onayı 2026-09-25).
@@ -147,6 +148,17 @@ describe('token karşıtlığı (v0.10.920)', () => {
     if (ctl < 2) out.push(`#sidebar --border-control / --bg1 = ${ctl.toFixed(2)} (< 2)`);
     if (ctl >= ratio(sidebarTok('--border-strong'), b1)) out.push('#sidebar --border-control --border-strong\'dan hafif değil');
     expect(out).toEqual([]);
+  });
+
+  // Service › Metrics pod kartı (operatör 2026-12-30: "Other pods diyor ama göremiyorum").
+  // Kart çizgileri 1 px; --border bg1 üstünde 1.2-1.7'de kalıyordu.
+  it.each(THEMES)('%s: soluk pod çizgisi seçilir (≥2), renkli pod ve ortanca ondan belirgin', theme => {
+    const name = (v: string) => /^var\((--[\w-]+)\)$/.exec(v)![1]; // canvas yalnız düz var(--x) çözer
+    const bg = tok(theme, '--bg1');
+    const rest = ratio(tok(theme, name(REST_COLOR)), bg);
+    expect(rest).toBeGreaterThanOrEqual(2);
+    expect(ratio(tok(theme, name(MEDIAN_COLOR)), bg)).toBeGreaterThan(rest * 2);
+    for (const c of SERIES_PALETTES[theme]) expect(ratio(c, bg), c).toBeGreaterThan(rest);
   });
 
   it('kapı boşa dönmüyor: tokenlar gerçekten çözüldü', () => {

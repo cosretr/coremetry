@@ -21,7 +21,7 @@ import { cpuCell, memCell, type UsageCell } from './host/hostUsage';
 import { indexProblems } from './host/hostAttention';
 import { hostSentence, rowAttention, type RowAttention } from './host/hostListAttention';
 import { activeFilters, filterHosts, holdOrder, hostFacets, HOSTS_URL_SPEC, NO_FILTER, sortHosts } from './host/hostList';
-import { DEFAULT_SORT, hostCols, memTotalOf, netBps, SORT_IDS, type AttMap } from './host/hostColumns';
+import { AGENT_COL, DEFAULT_SORT, hostColumnModel, hostCols, memTotalOf, netBps, SORT_IDS, type AttMap } from './host/hostColumns';
 import { createLimiter, NODE_READS_MAX } from './host/nodeReads';
 import { ListPage } from '@/components/coremetry/ListPage';
 import { WindowedRows, WINDOW_FROM } from '@/components/coremetry/WindowedRows';
@@ -237,9 +237,12 @@ export default function HostsPage() {
   if (settled && held?.sig !== orderSig) hold();
   const order = useMemo(() => (held?.sig === orderSig ? holdOrder(live, held.keys) : { rows: live, changed: false }), [held, orderSig, live]);
   const rows = useMemo(() => filterHosts(order.rows, active, att), [order, active, att]);
+  const hasAgent = useMemo(() => allRows.some(r => r.agentVersion), [allRows]);
+  const columnModel = useMemo(() => ({ value: hostColumnModel(hasAgent) }), [hasAgent]);
   const dt = useDataTable<Row>({
     storageKey: 'hosts',
     columns,
+    columnModel,
     rows,
     initialSort: DEFAULT_SORT,
     sortIds: SORT_IDS,
@@ -339,6 +342,7 @@ export default function HostsPage() {
                     <DataTableCell dt={dt} col="net" row={r} value={net == null ? '' : tf('hosts.net', lang, { v: bytes(net, lang) })}
                       title={net == null ? t('hosts.net.none', lang) : tf('hosts.net.title', lang, { in: bytes(r.node?.netInBps, lang), out: bytes(r.node?.netOutBps, lang) })} />
                     <DataTableCell dt={dt} col="memTotal" row={r} value={bytesOrBlank(memTotalOf(r), lang)} />
+                    {hasAgent && <DataTableCell dt={dt} col={AGENT_COL} row={r} value={r.agentVersion} />}
                   </tr>
                 );
               }}</WindowedRows>
