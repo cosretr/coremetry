@@ -165,17 +165,22 @@ type errDigestUnsupported string
 func (e errDigestUnsupported) Error() string { return "özet desteklenmiyor: " + string(e) }
 
 func (n *Notifier) sendDigestTo(ctx context.Context, slot string, c chstore.NotificationChannel, items []chstore.DigestItem) error {
-	title := digestTitle(slot, len(items))
+	title, rows := digestTitle(slot, len(items)), n.digestRows(items)
+	return n.sendListTo(ctx, c, title, listText(digestIntro, rows), listHTML(title, digestIntro, rows))
+}
+
+// sendListTo — bir listeyi kanala TEK mesajda gönderir (P3 özeti, bakım sonrası özet).
+func (n *Notifier) sendListTo(ctx context.Context, c chstore.NotificationChannel, title, text, htm string) error {
 	switch c.Type {
 	case "email":
-		return n.sendDigestEmail(ctx, c, title, n.digestText(items), n.digestHTML(title, items))
+		return n.sendDigestEmail(ctx, c, title, text, htm)
 	case "slack", "mattermost":
 		var sc SlackChannelConfig
 		if err := json.Unmarshal(c.Config, &sc); err != nil || sc.WebhookURL == "" {
 			return fmt.Errorf("slack config: %v", err)
 		}
 		return postJSON(ctx, sc.WebhookURL, map[string]any{"text": title,
-			"attachments": []map[string]any{{"color": "#6b7280", "text": n.digestText(items), "footer": "Coremetry"}}})
+			"attachments": []map[string]any{{"color": "#6b7280", "text": text, "footer": "Coremetry"}}})
 	case "teams":
 		var tcfg TeamsChannelConfig
 		if err := json.Unmarshal(c.Config, &tcfg); err != nil || tcfg.WebhookURL == "" {
@@ -183,7 +188,7 @@ func (n *Notifier) sendDigestTo(ctx context.Context, slot string, c chstore.Noti
 		}
 		return postJSON(ctx, tcfg.WebhookURL, map[string]any{"@type": "MessageCard", "@context": "https://schema.org/extensions",
 			"summary": title, "title": title, "themeColor": "6b7280",
-			"text": strings.ReplaceAll(html.EscapeString(n.digestText(items)), "\n", "<br>")})
+			"text": strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")})
 	case "zoomchat":
 		var zc ZoomChatChannelConfig
 		if err := json.Unmarshal(c.Config, &zc); err != nil {
@@ -193,7 +198,7 @@ func (n *Notifier) sendDigestTo(ctx context.Context, slot string, c chstore.Noti
 		if err != nil {
 			return fmt.Errorf("zoom oauth: %w", err)
 		}
-		payload := map[string]any{"message": title + "\n" + n.digestText(items)}
+		payload := map[string]any{"message": title + "\n" + text}
 		if zc.ChannelID != "" {
 			payload["to_channel"] = zc.ChannelID
 		} else {
@@ -231,34 +236,46 @@ func digestLine(it chstore.DigestItem, now time.Time, loc *time.Location) string
 	return line
 }
 
-func (n *Notifier) digestText(items []chstore.DigestItem) string {
+const digestIntro = "Anında bildirilmeyen P3 problemleri (görünüm önceliği P3; politika: özet)."
+
+// listRow — özet mesajının bir satırı.
+type listRow struct{ Text, Href string }
+
+func (n *Notifier) digestRows(items []chstore.DigestItem) []listRow {
 	now, loc := time.Now(), tzdefault.Location()
+	rows := make([]listRow, len(items))
+	for i, it := range items {
+		rows[i] = listRow{Text: strings.TrimPrefix(digestLine(it, now, loc), "• "), Href: n.problemURL(it.ProblemID)}
+	}
+	return rows
+}
+
+func listText(intro string, rows []listRow) string {
 	var b strings.Builder
-	b.WriteString("Anında bildirilmeyen P3 problemleri (görünüm önceliği P3; politika: özet).\n\n")
-	for _, it := range items {
-		b.WriteString(digestLine(it, now, loc))
-		if u := n.problemURL(it.ProblemID); u != "" {
-			b.WriteString("\n  " + u)
+	b.WriteString(intro + "\n\n")
+	for _, r := range rows {
+		b.WriteString("• " + r.Text)
+		if r.Href != "" {
+			b.WriteString("\n  " + r.Href)
 		}
 		b.WriteString("\n")
 	}
 	return b.String()
 }
 
-func (n *Notifier) digestHTML(title string, items []chstore.DigestItem) string {
+func listHTML(title, intro string, rows []listRow) string {
 	esc := html.EscapeString
-	now, loc := time.Now(), tzdefault.Location()
 	const font = `font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif`
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html><html lang="tr"><body style="margin:0;padding:0" bgcolor="#f3f4f6">`)
 	b.WriteString(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f4f6"><tr><td align="center" style="padding:24px 16px">`)
 	b.WriteString(`<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="border:1px solid #e5e7eb"><tr><td style="padding:20px">`)
 	b.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="` + font + `;font-size:16px;font-weight:600;color:#111827">` + esc(title) + `</td></tr>`)
-	b.WriteString(`<tr><td style="` + font + `;padding:6px 0 10px;font-size:12px;color:#6b7280">Anında bildirilmeyen P3 problemleri (görünüm önceliği P3; politika: özet).</td></tr>`)
-	for _, it := range items {
-		line := esc(strings.TrimPrefix(digestLine(it, now, loc), "• "))
-		if u := n.problemURL(it.ProblemID); u != "" {
-			line = `<a href="` + esc(u) + `" style="color:#2563eb">` + line + `</a>`
+	b.WriteString(`<tr><td style="` + font + `;padding:6px 0 10px;font-size:12px;color:#6b7280">` + esc(intro) + `</td></tr>`)
+	for _, r := range rows {
+		line := esc(r.Text)
+		if r.Href != "" {
+			line = `<a href="` + esc(r.Href) + `" style="color:#2563eb">` + line + `</a>`
 		}
 		b.WriteString(`<tr><td style="` + font + `;padding:5px 0;font-size:13px;color:#111827;border-top:1px solid #f3f4f6">` + line + `</td></tr>`)
 	}

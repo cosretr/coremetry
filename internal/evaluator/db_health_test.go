@@ -258,7 +258,7 @@ func TestDBHealthSeverityRoseNotifies(t *testing.T) {
 	i := strings.Index(s, "func (e *Evaluator) reconcileDBHealth(")
 	j := strings.Index(s, "func (e *Evaluator) keepDBHealth(")
 	if i < 0 || j < i || !strings.Contains(s[i:j], "if rose && e.notifier != nil {") ||
-		!strings.Contains(s[i:j], "go e.notifier.SendProblemAlert(context.Background(), q)") {
+		!strings.Contains(s[i:j], "go e.notifier.SendProblemAlert(notify.WithRefire(context.Background()), q)") {
 		t.Error("tazeleme yolunda şiddet yükselince SendProblemAlert çağrılmalı")
 	}
 }

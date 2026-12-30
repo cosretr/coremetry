@@ -6,6 +6,7 @@ import { useConfirm } from '@/components/coremetry/Confirm';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/coremetry/overlay/Dialog';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/i18n';
 import { api, apiErrorText, type MaintenanceWindow } from '@/lib/api';
 import { tsCompact, tsLong } from '@/lib/utils';
 import { formatDateTime, parseDateTime } from '@/lib/rangePicker';
@@ -76,11 +77,13 @@ const NOTE_ERR = 'text-(--err) bg-(--err)/8 border-(--err)/30';
 // notifications for matching (service, severity) tuples.
 // Problems still open + auto-resolve as usual — only the
 // live channel fan-out (Slack / email / Zoom / etc.) is
-// skipped. After the window expires the /anomalies +
+// skipped. A problem that opened inside the window and is still open
+// when it ends is notified once then. After the window expires the /anomalies +
 // /incidents pages still show the full timeline.
 
 export function MaintenanceTab() {
   const confirm = useConfirm();
+  const t = useT();
   const [items, setItems] = useState<MaintenanceWindow[] | null | undefined>(undefined);
   const [showAll, setShowAll] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -97,8 +100,7 @@ export function MaintenanceTab() {
   const del = async (w: MaintenanceWindow) => {
     if (!await confirm({
       title: 'Bakım penceresi silinsin mi?',
-      body: <>Pencere kaldırılacak ve bastırılan uyarılar <b>ANINDA</b>
-        yeniden ateşlemeye başlayacak.{isRecurring(w) && <> Bu pencere tekrarlıyor: <b>bütün
+      body: <>{t('maint.deleteBody')}{isRecurring(w) && <> Bu pencere tekrarlıyor: <b>bütün
         gelecek açılışlar kalkar</b>.</>}</>,
       confirmLabel: 'Pencereyi sil',
       danger: true,
@@ -160,7 +162,7 @@ export function MaintenanceTab() {
         the live channel fan-out is suppressed. Problems still open + auto-resolve
         so the post-window review on <code>/anomalies</code> + <code>/incidents</code>{' '}
         is intact. Service supports <code>*</code> (all), an exact name, or a{' '}
-        <code>name*</code> prefix.
+        <code>name*</code> prefix. {t('maint.afterWindow')}
       </div>
       <div className="controls mb-3">
         <CheckboxField className="text-(--text2)" checked={showAll} onCheckedChange={setShowAll}

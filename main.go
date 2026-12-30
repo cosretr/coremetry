@@ -1737,6 +1737,9 @@ func main() {
 		// bekletilen açılışları bırakır / düşürür. Lider kilitli; bekleyen küme
 		// notification_log işaretlerinden (kalıcı). shadow/off: işaret yok, no-op.
 		go notifier.RunOpenHoldLoop(chstore.WithQueryTag(ctx, "worker:notify-open-hold"), lockImpl)
+		// Bakım penceresinde açılıp pencere bitince hâlâ açık olan Problem'in
+		// geciken bildirimi (notify/maintenance_notice.go). Lider kilitli.
+		go notifier.RunMaintenanceNoticeLoop(chstore.WithQueryTag(ctx, "worker:notify-maintenance"), lockImpl)
 		// v0.10.2578 — ÇÖZÜLDÜ (notify/resolved_notify.go): açılışı gitmiş,
 		// P3 olmayan Problem'in kapanışı. Lider kilitli; resolvedNotify=shadow
 		// (varsayılan) hiçbir şey göndermez, yalnız karar işareti yazar.

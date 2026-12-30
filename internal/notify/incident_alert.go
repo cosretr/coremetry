@@ -18,6 +18,7 @@ package notify
 
 import (
 	"context"
+	"strings"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -81,6 +82,13 @@ func (n *Notifier) subjectURL(p chstore.Problem) string {
 			return ""
 		}
 		return withNotifySrc(base + "/incident?id=" + p.ID)
+	}
+	if strings.HasPrefix(p.ID, maintSummaryIDPrefix) { // bakım sonrası özet: Problem listesi
+		base := n.PublicURL()
+		if base == "" {
+			return ""
+		}
+		return withNotifySrc(base + "/problems")
 	}
 	if isOracleSourceRollupID(p.ID) { // v0.10.1109 — kaynak özeti: Exceptions'ın Oracle çipi
 		base := n.PublicURL()

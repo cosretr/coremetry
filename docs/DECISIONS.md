@@ -19572,3 +19572,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   cluster'ın metrik akışı 1 saatten uzun kesilir, öteki ölçülürse kesilen cluster'ın bütün Problem'leri aynı nedenle kapanır.
 - İki ölçüm arası 3 tiki aşarsa for sayacı yeniden başlar (okuma hatası, tavan, kapalı kural). Tek tiklik zaman aşımı sayacı bozmaz.
 - Süre kıyasında 15 sn pay var (kısa sürede yarısı): tik anı oynadığı için süreye tam eşit ihlal bir tik gecikmesin.
+
+## 2026-12-30 — Bakım penceresi bitince hâlâ açık Problem bildirilir
+- Pencere yüzünden atlanan AÇILIŞ kaydedilir (`saved_views` page `notify-maintenance`); lider döngüsü 30 sn'de bir bakar, Problem'i susturan
+  pencere kalmadıysa ve Problem açıksa bildirimi olağan huniden bir kez gönderir (`notify/maintenance_notice.go`). Şema değişmedi.
+- En çok bir kez: kayıt gönderimden önce kapatılır. Arada çökme bildirimi kaybettirir; yinelenen mesaj yerine bu seçildi.
+- Pencere listesi, Problem ya da gönderim geçmişi okunamazsa gönderilmez, kayıt kalır. Bu sürümden önce atlananlar bildirilmez.
+- Bir kanala aynı anda 5'ten çok bildirim düşecekse tek özet gider (`maintSummaryOver`); süzgeçler ve tekilleştirme yine Problem başınadır.
+- Kapsam dışı, davranışı aynı: pencerede açılan incident ve exception grubu bildirimleri, pencereye denk gelen şiddet yükselmesi ve çözülme.

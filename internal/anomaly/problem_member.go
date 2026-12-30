@@ -36,6 +36,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/notify"
 )
 
 // Üye dedektör adları (ml_events.detector).
@@ -126,7 +127,7 @@ func EscalationAlert(tag string, dedup cache.Cache, send func(context.Context, c
 				log.Printf("[%s] PROBLEM ESCALATION %s · %s — başka süreç zaten bildirdi, bu kopya susturuldu", tag, after.Service, after.ID)
 				return
 			}
-			send(ctx, after)
+			send(notify.WithRefire(ctx), after)
 		}()
 	}
 }

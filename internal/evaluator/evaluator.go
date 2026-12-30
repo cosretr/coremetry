@@ -1333,7 +1333,7 @@ func (e *Evaluator) escalateStaleProblems(ctx context.Context) {
 		// event too, so live operator UIs pick up the
 		// severity bump immediately.
 		if e.notifier != nil {
-			go e.notifier.SendProblemAlert(context.Background(), p)
+			go e.notifier.SendProblemAlert(notify.WithRefire(context.Background()), p)
 		}
 	}
 }

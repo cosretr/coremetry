@@ -61,6 +61,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/notify"
 )
 
 const (
@@ -619,7 +620,7 @@ func (e *Evaluator) reconcileDBHealth(ctx context.Context, q chstore.Problem, v 
 	}
 	if rose && e.notifier != nil {
 		log.Printf("[evaluator] db-health severity rose → %s: %s", q.Severity, v.ID)
-		go e.notifier.SendProblemAlert(context.Background(), q)
+		go e.notifier.SendProblemAlert(notify.WithRefire(context.Background()), q)
 	}
 }
 

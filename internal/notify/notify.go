@@ -281,6 +281,12 @@ type Notifier struct {
 	// hold — açılış bekletmesi (open_hold.go); yalnız openHold=enforce iken dolar.
 	hold openHoldBook
 
+	// maint — bakım penceresinde açılanların geciken bildirimi (maintenance_notice.go).
+	maint maintBook
+
+	// logSink — test kancası: notification_log yazımı (nil = store).
+	logSink func(ctx context.Context, e chstore.NotificationLog) error
+
 	// res — v0.10.2578 ÇÖZÜLDÜ döngüsü (resolved_notify.go); kip off iken boş.
 	res resolvedBook
 
@@ -520,6 +526,7 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// 1h window don't hammer CH.
 	if n.maintenanceSilenced(ctx, p.Service, p.Severity) {
 		log.Printf("[notify] maintenance window active — skipping channel fan-out: %s · %s", p.Service, p.RuleName)
+		n.holdForMaintenance(ctx, p) // açılışsa pencere bitince bildirilir (maintenance_notice.go)
 		return
 	}
 	// Acknowledged — operator already saw this problem and
@@ -1042,7 +1049,7 @@ func (n *Notifier) sendTeamMail(ctx context.Context, p chstore.Problem, md *chst
 			log.Printf("[notify] team-routing (%s → %d rcpt): %v", p.Service, len(to), err)
 		}
 	}
-	if !shouldAwaitAISummary(p) {
+	if !shouldAwaitAISummary(p) || maintCollectorOf(ctx) != nil { // toplanan gönderim beklemez
 		// Talep gönderim BİTENE kadar tutulur (defer bırakır): sendOne
 		// dönerken notification_log satırı yazılmış olur, yani bundan
 		// sonra gelen çağrı kalıcı kapıya takılır.
@@ -1191,6 +1198,10 @@ func (n *Notifier) SendTest(ctx context.Context, c chstore.NotificationChannel) 
 // captures every send from ONE place instead of per-channel sprinkling.
 // relKind/relID describe the originating entity (problem|runbook|test).
 func (n *Notifier) sendOne(ctx context.Context, c chstore.NotificationChannel, p chstore.Problem, relKind, relID string) error {
+	if col := maintCollectorOf(ctx); col != nil { // bakım sonrası toplu bırakma: gönderim turun sonunda
+		col.add(ctx, c, p, relKind, relID)
+		return nil
+	}
 	err := n.dispatch(ctx, c, p)
 	noteSent(ctx, c, err) // CoSRE Faz C1 — künye (yalnız özet bekleniyorsa)
 	n.recordNotification(ctx, c, p, relKind, relID, err)
@@ -1204,7 +1215,7 @@ func (n *Notifier) dispatch(ctx context.Context, c chstore.NotificationChannel, 
 	// 2026-12-19 (D5 = a, audit health-logs-cosre B3): açık ML hata oranı
 	// Problem'inin açıklaması son dakikayı söyler ("şimdi %0"); kanal metni
 	// tepe + şimdi biçimini taşır. Kayıtlı açıklama değişmez.
-	p.Description = chstore.MLOpenPeakDescription(p)
+	p.Description = maintDescription(ctx, c, chstore.MLOpenPeakDescription(p))
 	switch c.Type {
 	case "email":
 		return n.sendEmail(ctx, c, p)
