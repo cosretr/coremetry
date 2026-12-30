@@ -392,6 +392,20 @@ describe('HostEntityPage', () => {
     expect(el.querySelector('[data-testid="host-pod"]')?.textContent).toContain('its cluster is not known');
   });
 
+  it('the version of the installed agent is next to the operating system; without a record nothing is written', async () => {
+    m.entity = ENT(new Date().toISOString());
+    m.detail = SYS;
+    m.stack = { ...NO_STACK, kind: 'windows', osText: 'Windows Server 2022', agentVersion: '1.0.26' } satisfies HostStack;
+    let el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.querySelector('[data-testid="host-agent"]')?.textContent).toBe('Agent 1.0.26');
+    expect(el.querySelector('[data-testid="host-agent"]')?.parentElement?.textContent).toContain('Windows Server 2022 · Agent 1.0.26 · ');
+    unmount();
+    m.stack = { ...NO_STACK, kind: 'windows', osText: 'Windows Server 2022' } satisfies HostStack;
+    el = await mount('/entity?id=host%3Awin-host-01&range=1h');
+    expect(el.textContent).toContain('Windows Server 2022');
+    expect(el.querySelector('[data-testid="host-agent"]')).toBeNull();
+  });
+
   it('unknown host: proper empty state with a way back to the list', async () => {
     m.entity = null;
     m.detail = { host: 'ghost-host', services: [], trend: [] } satisfies HostDetail;

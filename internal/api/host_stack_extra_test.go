@@ -109,3 +109,19 @@ func TestReportsPodName(t *testing.T) {
 		}
 	}
 }
+
+func TestAddAgentRecord(t *testing.T) {
+	rows := []chstore.HostOS{
+		{Host: "win-01", Type: "windows", Text: "Windows Server 2022", AgentVersion: "1.0.26"},
+		{Host: "vm-01", Type: "linux", Text: "Red Hat Enterprise Linux 8.9"}, // yalnız Collector
+	}
+	for host, want := range map[string][2]string{
+		"win-01": {"Windows Server 2022", "1.0.26"}, "vm-01": {"Red Hat Enterprise Linux 8.9", ""}, "kayitsiz": {"", ""},
+	} {
+		st := &HostStack{Host: host}
+		st.addAgentRecord(rows)
+		if got := [2]string{st.OSText, st.AgentVersion}; got != want {
+			t.Errorf("%s: %v, want %v", host, got, want)
+		}
+	}
+}

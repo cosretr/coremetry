@@ -85,6 +85,8 @@ type HostKind struct {
 	Host   string `json:"host"`
 	OSType string `json:"osType,omitempty"`
 	OSText string `json:"osText,omitempty"`
+	// AgentVersion — sunucuya kurulu Coremetry ajanının sürümü; tür kararına girmez.
+	AgentVersion string `json:"agentVersion,omitempty"`
 	// PodMatches — bu adı taşıyan pod sayısı; Pod yalnız tek ve kesin eşleşmede dolar.
 	// PodState yalnız eşleşme yokken: "reported" = metriğin kendi k8s.pod.name'i bu
 	// ad (cluster kayıtsız ya da okunamadı); "unknown" = pod mu sunucu mu belirsiz.
@@ -211,13 +213,14 @@ func (s *Server) hostKindsCached(key string, build func(ctx context.Context) (*H
 }
 
 // hostKindsKey — SAF: kaynak, pencere ve cluster kümesi (sıradan bağımsız).
+// "v2": satır agentVersion taşır.
 func hostKindsKey(source string, clusters []hostCluster, from, to time.Time) string {
 	parts := make([]string, len(clusters))
 	for i, c := range clusters {
 		parts[i] = c.ID + "\x01" + c.Name + "\x01" + c.digest
 	}
 	sort.Strings(parts)
-	return fmt.Sprintf("hosts-kinds:%s:%s:%s", source, cacheBucket(from, to), fnvStr(parts...))
+	return fmt.Sprintf("hosts-kinds:v2:%s:%s:%s", source, cacheBucket(from, to), fnvStr(parts...))
 }
 
 // buildHostKinds — bölümler paralel; düşen bölüm yalnız kendi alanını boş
@@ -287,7 +290,9 @@ func buildHostKinds(ctx context.Context, d hostKindsDeps, hosts []string, to tim
 	for _, h := range hosts {
 		k := HostKind{Host: h, OSType: attrs.os[h].Type, OSText: attrs.os[h].Text}
 		// Ajanın kaydı sürüm metnini taşır; metrikteki metin çoğu zaman çekirdek dizgisidir.
-		a, hasAgent := agent[h]
+		a := agent[h]
+		k.AgentVersion = a.AgentVersion
+		hasAgent := a.HasOS()
 		if hasAgent && (k.OSType == "" || a.Type == "" || strings.EqualFold(a.Type, k.OSType)) {
 			if a.Type != "" {
 				k.OSType = a.Type
@@ -313,7 +318,7 @@ func buildHostKinds(ctx context.Context, d hostKindsDeps, hosts []string, to tim
 		if attrs.jboss[h] {
 			k.Middleware = []string{middlewareJBoss}
 		}
-		if k.OSType != "" || k.OSText != "" || k.PodMatches > 0 || k.PodState != "" || len(k.Middleware) > 0 {
+		if k.OSType != "" || k.OSText != "" || k.PodMatches > 0 || k.PodState != "" || len(k.Middleware) > 0 || k.AgentVersion != "" {
 			out.Hosts = append(out.Hosts, k)
 		}
 	}

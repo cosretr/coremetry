@@ -152,6 +152,8 @@ function HostBody({ name, detail, stack, stackFailed, winServices, winServicesSt
   const osType = rtQ.data?.os;
   // Pod'da işletim sistemi yazılmaz: node'un ya da imajın adıdır, pod'un değil.
   const os = stack?.pod ? undefined : stack?.osText || osType;
+  // Ajanın kendi kaydından; ajan Coremetry'ye kayıtlı değilse hiç yazılmaz.
+  const agent = stack?.pod ? undefined : stack?.agentVersion;
   const role = stack?.pod ? 'pod' : stack?.kind || (osType === 'linux' ? 'linux' : 'host');
   const hostLbl = t('hostpage.series.host', lang);
   const procLbl = t('hostpage.series.proc', lang);
@@ -219,6 +221,7 @@ function HostBody({ name, detail, stack, stackFailed, winServices, winServicesSt
       <div className="pod-cap">
         {/* i18n-exempt: OTel öznitelik adı (os.type) */}
         {os && <><span title="os.type">{os}</span>{' · '}</>}
+        {agent && <><span data-testid="host-agent">{tf('hostsrv.agent', lang, { v: agent })}</span>{' · '}</>}
         {/* i18n-exempt: OTel öznitelik adı (cloud.availability_zone) */}
         {detail?.zone && <><span title="cloud.availability_zone">{tf('hostsrv.zone', lang, { zone: detail.zone })}</span>{' · '}</>}
         <span title={lastSeenAt}>{lastSeen != null ? tf('hostsrv.lastData', lang, { ago: agoTime(lastSeen * 1e6, lang) }) : t('hostpage.neverSeen', lang)}</span>
@@ -309,6 +312,7 @@ function HostBody({ name, detail, stack, stackFailed, winServices, winServicesSt
         <KeyValue items={[
           { k: t('hostsrv.tech.id', lang), v: ent?.entity.id ?? `host:${name}`, mono: true },
           { k: t('hostsrv.tech.os', lang), v: os },
+          { k: t('hostsrv.tech.agent', lang), v: agent },
           { k: t('hostsrv.tech.zone', lang), v: detail?.zone },
           { k: t('hostsrv.tech.service', lang), v: stack?.service },
           { k: t('hostsrv.tech.lastSeen', lang), v: lastSeenAt },

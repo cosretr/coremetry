@@ -393,3 +393,35 @@ func TestHostKindsKey(t *testing.T) {
 		}
 	}
 }
+
+// Ajan sürümü satıra yazılır ama kanıt sayılmaz: işletim sistemi bildirmeyen
+// kayıt, pod mu sunucu mu belirsiz satırı sunucu yapmaz.
+func TestBuildHostKindsAgentVersion(t *testing.T) {
+	resetHostSysPlans()
+	defer resetHostSysPlans()
+	src := kindSource(func(_ context.Context, q chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+		if q.Name != chstore.HostSysMemUse && len(q.Filters) == 0 {
+			return []chstore.SpanMetricSeries{sysSer(stackT0, 1, "app-x", "linux", "")}, nil
+		}
+		return nil, nil
+	})
+	out := buildHostKinds(context.Background(), hostKindsDeps{
+		src: src, clusters: kindClusters[:1],
+		pods: func(context.Context, string) ([]entity.ResolvedPod, error) { return nil, errors.New("down") },
+		agents: func(context.Context) ([]chstore.HostOS, error) {
+			return []chstore.HostOS{
+				{Host: "win-01", Type: "windows", Text: "Windows Server 2022", AgentVersion: "1.0.26"},
+				{Host: "app-x", AgentVersion: "1.0.25"},
+				{Host: "win-02", AgentVersion: "dev"},
+			}, nil
+		},
+	}, []string{"win-01", "app-x", "win-02", "kayitsiz"}, stackT0)
+	want := []HostKind{
+		{Host: "win-01", OSType: "windows", OSText: "Windows Server 2022", AgentVersion: "1.0.26"},
+		{Host: "app-x", PodState: podStateUnknown, AgentVersion: "1.0.25"},
+		{Host: "win-02", AgentVersion: "dev"},
+	}
+	if !reflect.DeepEqual(out.Hosts, want) {
+		t.Fatalf("\n got %+v\nwant %+v", out.Hosts, want)
+	}
+}

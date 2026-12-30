@@ -12238,6 +12238,8 @@ export interface HostStack {
   network: SpanMetricSeries[];
   /** Ajanın bildirdiği işletim sistemi metni. */
   osText?: string;
+  /** Sunucuya kurulu Coremetry ajanının sürümü; kayıtlı ajan yoksa yok. */
+  agentVersion?: string;
   /** Doluysa bu ad bir pod; ref yalnız tek kesin eşleşmede. */
   pod?: { matches: number; ref?: HostPodRef };
   /** Okunamayan aileler; boş gelen bölüm bunlardaysa "yok" değil "denetlenemedi". */
@@ -12305,6 +12307,8 @@ export interface HostKind {
   host: string;
   osType?: string;
   osText?: string;
+  /** Sunucuya kurulu Coremetry ajanının sürümü; kayıtlı ajan yoksa yok. */
+  agentVersion?: string;
   podMatches?: number;
   pod?: HostPodRef;
   /** Eşleşme yokken: metrik pod olduğunu bildirdi / pod mu sunucu mu belirsiz (osType, osText boş). */

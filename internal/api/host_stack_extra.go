@@ -87,17 +87,22 @@ func foldDiskLatency(disks []HostDisk, spent, ops []chstore.SpanMetricSeries, si
 	}
 }
 
-// addHostIdentity — sürüm metni ve pod kanıtı. Hata yanıtı kırmaz.
+// addAgentRecord — SAF: bu sunucunun OpAMP kaydı; kaydı yoksa alanlar boş kalır.
+func (st *HostStack) addAgentRecord(rows []chstore.HostOS) {
+	for _, h := range rows {
+		if h.Host == st.Host {
+			st.OSText, st.AgentVersion = h.Text, h.AgentVersion
+		}
+	}
+}
+
+// addHostIdentity — sürüm metni, ajan sürümü ve pod kanıtı. Hata yanıtı kırmaz.
 func (s *Server) addHostIdentity(ctx context.Context, src metricSource, st *HostStack, to time.Time) {
 	ctx, cancel := context.WithTimeout(ctx, hostPlaceBudget)
 	defer cancel()
 	if s.store != nil {
 		if rows, err := s.store.OpampHostOS(ctx); err == nil {
-			for _, h := range rows {
-				if h.Host == st.Host {
-					st.OSText = h.Text
-				}
-			}
+			st.addAgentRecord(rows)
 		}
 	}
 	// IIS / Windows sayacı ya da ajan kaydı sunucunun kendisidir.

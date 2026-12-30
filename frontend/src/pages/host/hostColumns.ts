@@ -3,6 +3,7 @@
 // ve node ağı "Kolonlar" menüsünde. Eski kolon kimlikleri durur: paylaşılan
 // `?s_hosts=` linkleri aynı sıralamayı açar.
 import type { ColumnDef } from '@/components/coremetry/DataTable';
+import type { ColumnModel } from '@/lib/columnModel';
 import { t, type Lang } from '@/lib/i18n';
 import type { RowAttention } from './hostListAttention';
 import { cpuSort } from './hostList';
@@ -20,6 +21,10 @@ export const memTotalOf = (r: Row): number | null => (r.cls === 'pod' ? null : r
 
 export const DEFAULT_SORT = { id: 'attention', dir: 'desc' } as const;
 
+export const AGENT_COL = 'agentVersion';
+/** "1.0.9" < "1.0.26": sayılar eşit uzunlukta karşılaştırılır. Sürümü olmayan satır hep sonda. */
+export const versionSort = (v: string): string | null => (v ? v.replace(/\d+/g, d => d.padStart(8, '0')) : null);
+
 export const hostCols = (lang: Lang, att: AttMap): ColumnDef<Row>[] => [
   { id: 'host', label: 'Host', type: 'entity', sortValue: r => r.host, naturalDir: 'asc', width: 250, minWidth: 180, flex: true, priority: 1 },
   { id: 'kind', label: t('hoststack.col.kind', lang), sortValue: r => r.kinds.join(' · '), naturalDir: 'asc', width: 120, minWidth: 90, priority: 2 },
@@ -35,7 +40,12 @@ export const hostCols = (lang: Lang, att: AttMap): ColumnDef<Row>[] => [
   { id: 'net', label: t('hosts.col.net', lang), sortValue: netBps, numeric: true, width: 110, minWidth: 90, priority: 4, defaultHidden: true },
   // Host'un fiziksel belleği (system.memory.usage) ya da node kapasitesi.
   { id: 'memTotal', label: t('hosts.now.memTotal', lang), sortValue: memTotalOf, numeric: true, width: 120, minWidth: 90, priority: 4, defaultHidden: true },
+  // Yalnız ajanı olan sunucu varken çizilir (hostColumnModel). Son sırada ve öncelik 4: dar ekranda ilk gizlenen.
+  { id: AGENT_COL, label: t('hosts.col.agent', lang), sortValue: r => versionSort(r.agentVersion), width: 110, minWidth: 90, priority: 4 },
   // Eski "Last seen" sıralaması paylaşılan linklerde yaşar; yaş "Durum"da yazar.
   { id: 'lastSeen', label: t('hosts.col.lastSeen', lang), sortValue: r => r.lastSeen || null, headerHidden: true },
 ];
 export const SORT_IDS = hostCols('en', new Map()).map(c => c.id);
+/** Ajanı olan sunucu yoksa sütun düşer. Tanım her durumda aynı kalır: sütun okuma bitince belirince
+ *  operatörün kayıtlı genişlikleri silinmesin (columnLayoutSig bildirilen kolonlardan). */
+export const hostColumnModel = (hasAgent: boolean): ColumnModel => ({ v: 1, order: SORT_IDS, hidden: hasAgent ? [] : [AGENT_COL], sig: 'hosts' });
