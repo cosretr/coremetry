@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -126,6 +127,8 @@ func TestCompareBaselineGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := json.MarshalIndent(res, "", "  ")
+	// Gerçek süre: yavaş makinede 0 ms değildir.
+	got = regexp.MustCompile(`"durationMs": \d+`).ReplaceAll(got, []byte(`"durationMs": 0`))
 	path := filepath.Join("testdata", "compare_baseline_golden.json")
 	if *updateBaselineGolden {
 		if err := os.WriteFile(path, append(got, '\n'), 0o644); err != nil {
