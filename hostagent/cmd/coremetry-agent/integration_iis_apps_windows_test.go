@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -134,6 +135,53 @@ func (w *iisIT) oldCache(installed string, round func()) {
 		w.t.Errorf("%s answers %d after the old cache is gone", own, s)
 	}
 	w.recycle(orders)
+	w.waitState(installed, orders, "aktif")
+	w.second()
+}
+
+// foreignCache — another product has put its OpenTelemetry into the global
+// assembly cache. A traced application gets it in the place of ours and fails
+// when it starts anew; "pools" names the file, a pool that is not traced yet
+// cannot be, and nobody but the other product takes the copy away.
+func (w *iisIT) foreignCache(installed string) {
+	w.t.Helper()
+	cached := filepath.Join(os.Getenv("windir"), `Microsoft.NET\assembly\GAC_MSIL\OpenTelemetry\v4.0_1.0.0.0__7bd6737fe5b67e3c\OpenTelemetry.dll`)
+	gac := func(do string) {
+		w.t.Helper()
+		powershell(w.t, `$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.EnterpriseServices; `+
+			`(New-Object System.EnterpriseServices.Internal.Publish).`+do+`('`+filepath.Join(w.dir(own), "bin", "OpenTelemetry.dll")+`')`)
+	}
+	restart := func() {
+		w.t.Helper()
+		if out, err := exec.Command(appcmdPath(), "recycle", "apppool", "/apppool.name:"+orders).CombinedOutput(); err != nil {
+			w.t.Fatalf("recycle %s: %v: %s", orders, err, out)
+		}
+		time.Sleep(5 * time.Second)
+	}
+	gac("GacInstall")
+	if _, err := os.Stat(cached); err != nil {
+		w.t.Fatalf("not in the global assembly cache: %v", err)
+	}
+	restart()
+	if s := w.status(w.url(orders)); s != http.StatusInternalServerError {
+		w.t.Errorf("%s answers %d with another OpenTelemetry in the cache: this test proves nothing", orders, s)
+	}
+	out, err := exec.Command(installed, "pools").CombinedOutput()
+	if err != nil {
+		w.t.Fatalf("pools: %v: %s", err, out)
+	}
+	for _, pool := range []string{orders, other} {
+		if !slices.ContainsFunc(strings.Split(string(out), "\n"), func(l string) bool {
+			return strings.Contains(l, pool) && strings.Contains(l, "(GAC)") && strings.Contains(l, cached)
+		}) {
+			w.t.Errorf("pools does not name the file for %s:\n%s", pool, out)
+		}
+	}
+	if _, err := os.Stat(cached); err != nil {
+		w.t.Errorf("the copy of the other product is gone: %v", err)
+	}
+	gac("GacRemove")
+	restart()
 	w.waitState(installed, orders, "aktif")
 	w.second()
 }

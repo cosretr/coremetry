@@ -300,3 +300,32 @@ func TestUnshadow(t *testing.T) {
 		t.Fatal(f.log.String())
 	}
 }
+
+// Another product's OpenTelemetry in the global assembly cache comes before
+// ours: a new pool is not traced, a traced one stays and says so.
+func TestOccupiedCache(t *testing.T) {
+	f := newIIS(t, "OrdersPool")
+	f.occupied = `C:\gac\OpenTelemetry.dll`
+	e, before := f.engine(), string(f.file)
+	if p := want(t, round(t, e), "OrdersPool", Blocked, codeOccupied); !has(p.Reason.Text, "GAC", f.occupied) || string(f.file) != before {
+		t.Fatal(p.Reason.Text)
+	}
+	f.occupied, f.gacErr = "", errBoom
+	if p := want(t, round(t, e), "OrdersPool", Blocked, "uygulama-okunamadı"); !has(p.Reason.Text, "GAC", "boom") || string(f.file) != before {
+		t.Fatal(p.Reason.Text)
+	}
+	f.gacErr = nil
+	want(t, round(t, e), "OrdersPool", Waiting, "çalışmıyor")
+	written := string(f.file)
+	f.occupied = `C:\gac\OpenTelemetry.dll`
+	if round(t, e); string(f.file) != written {
+		t.Fatal("a traced pool was changed")
+	}
+	r, err := e.Look(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := want(t, r, "OrdersPool", Waiting, "çalışmıyor"); len(p.Notes) != 1 || !has(p.Notes[0], "GAC") {
+		t.Fatal(p.Notes)
+	}
+}

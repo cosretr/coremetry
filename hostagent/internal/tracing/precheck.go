@@ -31,6 +31,9 @@ type AppFiles struct {
 	// SQLClient — the version of the Microsoft.Data.SqlClient in bin, zero
 	// without one, or when its file cannot be read.
 	SQLClient netasm.Version
+	// Occupied — a file in the global assembly cache of the server that stands
+	// in for an OpenTelemetry library of our package (Package.Occupied).
+	Occupied string
 	// config and folder name what was read, for the reasons.
 	config, folder string
 }
@@ -249,6 +252,9 @@ func (r Redirect) covers(n netasm.Name) bool {
 // codeOwn — the application does its own tracing.
 const codeOwn = "kendi-izlemesi"
 
+// codeOccupied — see AppFiles.Occupied.
+const codeOccupied = "ortak-kitaplık"
+
 // ownOpenTelemetry — the instrumentation would get the application's copy in
 // the place of its own. Measured on a real IIS with 1.3 to 1.15: every call
 // is answered with 500.
@@ -276,6 +282,10 @@ func (a AppFiles) verdict(ours Libs) (why Reason, note string) {
 	}
 	if a.ownOpenTelemetry() {
 		return Reason{codeOwn, cmp.Or(a.folder, "bin klasöründe") + " kendi OpenTelemetry kitaplığını taşıyor; izleme açılırsa ikisi karışır ve uygulama hata verirdi"}, ""
+	}
+	if a.Occupied != "" {
+		return Reason{codeOccupied, "sunucunun ortak kitaplık klasöründe (GAC) OpenTelemetry'nin başka bir sürümü var (" + a.Occupied +
+			"); izleme açılırsa o yüklenir ve uygulama hata verirdi"}, ""
 	}
 	for _, r := range a.Redirects {
 		// Ours would be sent to an older one, and miss what is new in it.

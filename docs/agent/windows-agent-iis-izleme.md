@@ -53,12 +53,14 @@ Seçimden önce sonucu görmek için `pools` yeter.
 | Ne bulursa | Ne olur |
 |---|---|
 | Uygulama kendi OpenTelemetry'sini taşıyor | `izlenemez`: izleme açılsa uygulama hata verirdi |
+| Sunucunun ortak kitaplık klasöründe (GAC) başka bir ürünün koyduğu, farklı sürüm OpenTelemetry | `izlenemez`: .NET izlemenin kitaplığı yerine onu yükler, uygulama `TypeLoadException` ile hata verirdi. Dosyanın yolu listede yazar. Ajan onu silmez: başka bir uygulama kullanıyor olabilir |
 | `web.config` izlemenin kitaplığını eski bir sürüme yönlendiriyor (`bindingRedirect`) | `izlenemez`: aynı neden. `oldVersion` aralığını uygulamanın kullandığı sürüme kadar daraltırsanız izlenebilir |
 | `web.config` ya da `bin` okunamıyor | `izlenemez`: uyumu görülemiyor |
 | Uygulamanın kitaplıkları izlemenin taşıdığından eski | İzlenir. Listenin altına not düşülür: uygulama izlenirken bu kitaplıkların yeni sürümüyle çalışır. Önce test ortamında deneyin |
 | Uygulama `Microsoft.Data.SqlClient` 3.x kullanıyor | İzlenir. Not düşülür: bu sürümün SQL çağrıları trace'te görünmez (aşağıda "SQL adımları") |
 
-Zaten izlenen havuz bu yüzden geri alınmaz; bulunan not olarak yazılır.
+Zaten izlenen havuz bu yüzden geri alınmaz; bulunan not olarak yazılır. Uygulama hata veriyorsa havuzu `pools select` ile seçimden çıkarın (ya da
+Coremetry'de `exclude: iis:<havuz>` yazın) ve havuzu yeniden başlatın.
 
 ## SQL adımları
 

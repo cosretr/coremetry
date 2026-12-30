@@ -48,6 +48,7 @@ type Package struct {
 	sum     string // of zip, hex
 	mu      sync.Mutex
 	libs    map[string]map[string]netasm.Name // by framework folder, see Libs
+	cores   map[string][]core                 // of libs, by framework folder
 	// system is what only Windows can do.
 	system system
 }
@@ -248,6 +249,49 @@ func (p *Package) StopShadowing(ctx context.Context) error {
 	return p.system.unregister(ctx, p.Root(), dlls)
 }
 
+// core — an OpenTelemetry core library of the package and its content.
+type core struct {
+	name netasm.Name
+	sum  [sha256.Size]byte
+}
+
+// Occupied names a file in the global assembly cache that .NET would load in
+// the place of one of our OpenTelemetry core libraries: put there by another
+// product or by hand, and not the same build as ours. "" = none. All releases
+// say Version=1.0.0.0 and the cache comes first, so the instrumentation would
+// miss what its own build has (TypeLoadException) and the application would
+// answer every call with an error. Nothing is changed: another application may
+// need the copy.
+func (p *Package) Occupied(netRelease uint32) (string, error) {
+	if _, err := p.Libs(netRelease); err != nil {
+		return "", err
+	}
+	fx, err := framework(netRelease)
+	if err != nil {
+		return "", err
+	}
+	p.mu.Lock()
+	cores := p.cores[fx]
+	p.mu.Unlock()
+	for _, c := range cores {
+		there, err := p.system.cached(c.name)
+		if err != nil {
+			return "", err
+		}
+		b, err := os.ReadFile(there)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if sha256.Sum256(b) != c.sum {
+			return there, nil
+		}
+	}
+	return "", nil
+}
+
 // Libs — what an application that is traced finds in this package: the
 // assemblies by lower-case name. Read from the archive, so it works before
 // anything is unpacked.
@@ -280,6 +324,7 @@ func (p *Package) Libs(netRelease uint32) (map[string]netasm.Name, error) {
 		at[f.Name] = f
 	}
 	out := map[string]netasm.Name{}
+	var cores []core
 	for _, f := range files {
 		if dir := path.Dir(f.Name); dir != "netfx" && dir != "netfx/"+fx {
 			continue
@@ -309,11 +354,14 @@ func (p *Package) Libs(netRelease uint32) (map[string]netasm.Name, error) {
 			return nil, fmt.Errorf("%s: %w", f.Name, err)
 		}
 		out[strings.ToLower(n.Name)] = n
+		if netasm.OpenTelemetryCore(n) {
+			cores = append(cores, core{n, sha256.Sum256(b)})
+		}
 	}
 	if p.libs == nil {
-		p.libs = map[string]map[string]netasm.Name{}
+		p.libs, p.cores = map[string]map[string]netasm.Name{}, map[string][]core{}
 	}
-	p.libs[fx] = out
+	p.libs[fx], p.cores[fx] = out, cores
 	return out, nil
 }
 

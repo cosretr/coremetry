@@ -82,6 +82,9 @@ type Package interface {
 	Home() string // folder of this version; "" = not part of this build
 	// Libs — the assemblies in it, by lower-case name.
 	Libs(netRelease uint32) (map[string]netasm.Name, error)
+	// Occupied — a file in the global assembly cache that is not ours and
+	// would be loaded in the place of one of ours; "" = none.
+	Occupied(netRelease uint32) (string, error)
 	// Ensure unpacks and registers it unless that is done.
 	Ensure(ctx context.Context, netRelease uint32) error
 	// Shadowing — assemblies that an earlier agent registered for the whole
@@ -519,6 +522,12 @@ func (e *Engine) look(a iispool.App, netRelease uint32) (AppFiles, Libs, error) 
 		return AppFiles{}, nil, fmt.Errorf("izleme paketi okunamadı: %w", err)
 	}
 	f, err := e.o.System.Application(a.Dir, Libs(libs).has)
+	if err != nil {
+		return f, libs, err
+	}
+	if f.Occupied, err = e.o.Package.Occupied(netRelease); err != nil {
+		err = fmt.Errorf("ortak kitaplık klasörü (GAC) okunamadı: %w", err)
+	}
 	return f, libs, err
 }
 

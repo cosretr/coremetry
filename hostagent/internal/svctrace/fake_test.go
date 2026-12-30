@@ -155,7 +155,10 @@ type fakeNet struct {
 	err     error
 	there   bool
 	unpacks int
+	gac     string // Occupied
 }
+
+func (n *fakeNet) Occupied(uint32) (string, error) { return n.gac, nil }
 
 func (*fakeNet) Root() string   { return testNetRoot }
 func (n *fakeNet) Home() string { return n.home }

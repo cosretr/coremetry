@@ -340,3 +340,33 @@ func TestScriptFitsACommandLine(t *testing.T) {
 		}
 	}
 }
+
+// Only another build of a core library is in the way, and it is not touched.
+func TestOccupied(t *testing.T) {
+	lib := func(name string, v uint16) string {
+		return string(asmtest.File(name, [4]uint16{v}, asmtest.Key))
+	}
+	p, c := fake(t, map[string]string{"netfx/OpenTelemetry.dll": lib("OpenTelemetry", 1), "netfx/System.Memory.dll": lib("System.Memory", 4),
+		"netfx/net472/OpenTelemetry.Api.dll.link": "net462", "netfx/net462/OpenTelemetry.Api.dll": lib("OpenTelemetry.Api", 1)})
+	want := func(file string) {
+		t.Helper()
+		if file != "" {
+			file = filepath.Join(c.cache, file)
+		}
+		if got, err := p.Occupied(533320); err != nil || got != file {
+			t.Fatalf("%q %v, want %q", got, err, file)
+		}
+	}
+	want("")
+	write(t, filepath.Join(c.cache, "OpenTelemetry.dll"), lib("OpenTelemetry", 1)) // the same build
+	write(t, filepath.Join(c.cache, "System.Memory.dll"), "another")               // has a version of its own
+	want("")
+	write(t, filepath.Join(c.cache, "OpenTelemetry.Api.dll"), lib("OpenTelemetry.Api", 1)+"another build")
+	want("OpenTelemetry.Api.dll")
+	if _, err := os.Stat(filepath.Join(c.cache, "OpenTelemetry.Api.dll")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Occupied(1); err == nil {
+		t.Fatal("an old .NET Framework was accepted")
+	}
+}

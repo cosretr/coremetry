@@ -54,6 +54,7 @@ Ajan servise yazmadan önce programın klasörüne ve `<program>.exe.config` dos
 | Ne bulursa | Ne olur |
 |---|---|
 | Programın klasöründe kendi OpenTelemetry'si | `izlenemez`: izleme açılsa uygulama hata verirdi |
+| Sunucunun ortak kitaplık klasöründe (GAC) başka bir ürünün koyduğu, farklı sürüm OpenTelemetry | `izlenemez`: .NET izlemenin kitaplığı yerine onu yükler, uygulama `TypeLoadException` ile hata verirdi. Dosyanın yolu listede yazar. Ajan onu silmez: başka bir uygulama kullanıyor olabilir |
 | `.exe.config` izlemenin kitaplığını eski bir sürüme yönlendiriyor (`bindingRedirect`) | `izlenemez`: aynı neden. `oldVersion` aralığını uygulamanın kullandığı sürüme kadar daraltırsanız izlenebilir |
 | Dosyalar okunamıyor | `izlenemez`: uyumu görülemiyor |
 | Uygulamanın kitaplıkları izlemenin taşıdığından eski | İzlenir, not düşülür: izlenirken yeni sürümle çalışır. Önce test ortamında deneyin |

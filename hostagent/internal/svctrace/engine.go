@@ -76,6 +76,8 @@ type NetPackage interface {
 	Home() string // this version; "" = not part of this build
 	// Libs — the assemblies in it, by lower-case name.
 	Libs(netRelease uint32) (map[string]netasm.Name, error)
+	// Occupied — tracing.Package.
+	Occupied(netRelease uint32) (string, error)
 	There() bool // it has been unpacked, and not been taken away
 	// Unpack puts it in place, whole, where only administrators can change it.
 	// It does not touch the global assembly cache.
@@ -466,7 +468,9 @@ func (e *Engine) programs(netRelease uint32) func(string) (tracing.AppFiles, tra
 		k := strings.ToLower(exe)
 		a, ok := seen[k]
 		if !ok {
-			a.files, a.err = e.o.System.Program(exe, tracing.Libs(libs).Has)
+			if a.files, a.err = e.o.System.Program(exe, tracing.Libs(libs).Has); a.err == nil {
+				a.files.Occupied, a.err = e.o.Net.Occupied(netRelease)
+			}
 			seen[k] = a
 		}
 		return a.files, libs, a.err

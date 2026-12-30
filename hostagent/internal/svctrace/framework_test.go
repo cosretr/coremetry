@@ -201,6 +201,7 @@ func TestFrameworkBlocked(t *testing.T) {
 		"own OpenTelemetry": {"kendi-izlemesi", "Billing.exe", func(b *bench) {
 			b.scm.files[testExe] = tracing.AppFiles{Libs: []netasm.Name{{Name: "OpenTelemetry", Version: netasm.Version{1}, Token: "7bd6737fe5b67e3c"}}}
 		}},
+		"server-wide OpenTelemetry": {"ortak-kitaplık", "GAC", func(b *bench) { b.net.gac = `C:\gac\OpenTelemetry.dll` }},
 		"redirect": {"sürüm-yönlendirme", "DiagnosticSource", func(b *bench) {
 			b.scm.files[testExe] = tracing.AppFiles{Redirects: []tracing.Redirect{{Name: "System.Diagnostics.DiagnosticSource", To: netasm.Version{65535}, New: netasm.Version{8}}}}
 		}},

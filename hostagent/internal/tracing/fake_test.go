@@ -78,7 +78,9 @@ type fakeIIS struct {
 	unread   map[string]error    // folders that cannot be read
 	shadow   []string            // Shadowing
 	stopErr  error               // StopShadowing
-	extra    []string            // modules of every process
+	occupied string              // Occupied
+	gacErr   error
+	extra    []string // modules of every process
 	states   map[string]PoolState
 
 	checks   int
@@ -340,6 +342,7 @@ func (f *fakeIIS) RecyclePool(_ context.Context, pool string) error {
 func (f *fakeIIS) Root() string                                { return testRoot }
 func (f *fakeIIS) Home() string                                { return f.home }
 func (f *fakeIIS) Libs(uint32) (map[string]netasm.Name, error) { return testLibs, nil }
+func (f *fakeIIS) Occupied(uint32) (string, error)             { return f.occupied, f.gacErr }
 func (f *fakeIIS) Shadowing() ([]string, error)                { return f.shadow, nil }
 func (f *fakeIIS) StopShadowing(context.Context) error {
 	if f.stopErr == nil {

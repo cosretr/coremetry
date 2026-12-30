@@ -147,6 +147,7 @@ func TestWindowsServiceIISTracing(t *testing.T) {
 	w.joins(sink)
 	w.sqlSteps(sink, installed)
 	w.second()
+	w.foreignCache(installed)
 	w.oldCache(installed, func() { run(installed, "pools", "select", "-iis-pools", orders+","+pay+","+foreign) })
 
 	// 3. One out, one in, restart now: only the new one is restarted.
