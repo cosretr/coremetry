@@ -16,7 +16,7 @@ import { TimeChart, type TimeChartSeries } from '@/components/charts/TimeChart';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { esChangeIsSpike, esChangeText, esSurfaceKey, esSurfaceText, fmtCount, fmtMs, fmtPerMin } from '@/lib/esRequests';
-import { uiT } from '@/lib/i18n';
+import { tf, uiT, uiTIn, useLang } from '@/lib/i18n';
 
 const WINDOWS = [
   { value: '60', get label() { return uiT('ui.m.x1H'); } },
@@ -41,6 +41,7 @@ function humanize(e: unknown): string {
 }
 
 export function EsRequestsPanel() {
+  const lang = useLang();
   const [win, setWin] = useState<WindowValue>('180');
   const q = useQuery<ESRequestStats>({
     queryKey: ['admin', 'es-requests', win],
@@ -54,13 +55,13 @@ export function EsRequestsPanel() {
     const pts = data?.points ?? [];
     const times = pts.map(p => p.t);
     const series: TimeChartSeries[] = [
-      { key: 'count', label: uiT('ui.m.requests'), data: pts.map(p => p.count), color: 'var(--accent)', type: 'bar' },
+      { key: 'count', label: uiTIn(lang, 'ui.m.requests'), data: pts.map(p => p.count), color: 'var(--accent)', type: 'bar' },
     ];
     if (pts.some(p => p.errors > 0)) {
-      series.push({ key: 'errors', label: uiT('ui.m.errors'), data: pts.map(p => p.errors), color: 'var(--err)', type: 'line', width: 1.5 });
+      series.push({ key: 'errors', label: uiTIn(lang, 'ui.m.errors'), data: pts.map(p => p.errors), color: 'var(--err)', type: 'line', width: 1.5 });
     }
     return { times, series };
-  }, [data]);
+  }, [data, lang]);
 
   const rows = data?.bySurface ?? [];
   const state: DataTableStateInput<ESRequestSurface> =
@@ -70,13 +71,13 @@ export function EsRequestsPanel() {
 
   const cell = (r: ESRequestSurface, col: ColumnDef<ESRequestSurface>) => {
     switch (col.id) {
-      case 'surface': return <span className="dt-trunc" title={r.surface}>{esSurfaceText(r.surface)}</span>;
-      case 'recent': return fmtPerMin(r.recentPerMin);
-      case 'base': return fmtPerMin(r.basePerMin);
-      case 'change': return <span className={esChangeIsSpike(r.recentPerMin, r.basePerMin) ? 'cell-warn' : undefined}>{esChangeText(r.recentPerMin, r.basePerMin)}</span>;
-      case 'count': return fmtCount(r.count);
-      case 'avgMs': return fmtMs(r.avgMs);
-      case 'errors': return r.errors > 0 ? <span className="cell-err">{fmtCount(r.errors)}</span> : '—';
+      case 'surface': return <span className="dt-trunc" title={r.surface}>{esSurfaceText(r.surface, lang)}</span>;
+      case 'recent': return fmtPerMin(r.recentPerMin, lang);
+      case 'base': return fmtPerMin(r.basePerMin, lang);
+      case 'change': return <span className={esChangeIsSpike(r.recentPerMin, r.basePerMin) ? 'cell-warn' : undefined}>{esChangeText(r.recentPerMin, r.basePerMin, lang)}</span>;
+      case 'count': return fmtCount(r.count, lang);
+      case 'avgMs': return fmtMs(r.avgMs, lang);
+      case 'errors': return r.errors > 0 ? <span className="cell-err">{fmtCount(r.errors, lang)}</span> : '—';
       default: return null;
     }
   };
@@ -94,16 +95,16 @@ export function EsRequestsPanel() {
 
       {data && data.total > 0 && (
         <p data-testid="es-requests-summary" className="mt-0 mb-2 text-[length:var(--fs-sm)] text-(--text2)">
-          {uiT('ui.m.last3')} {data.recentMin} {uiT('ui.m.minutesPerMinute')} <strong className={spike ? 'cell-warn' : 'text-foreground'}>{fmtPerMin(data.recentPerMin)}</strong> {uiT('ui.m.requestsBeforeTheWindowPerMinute')} <strong className="text-foreground">{fmtPerMin(data.basePerMin)}</strong>
-          {' '}(<span className={spike ? 'cell-warn' : undefined}>{esChangeText(data.recentPerMin, data.basePerMin)}</span>).
-          {' '}{uiT('ui.m.windowTotal')} {fmtCount(data.total)} {uiT('ui.m.requests2')}{data.errors > 0 ? <>, <span className="cell-err">{fmtCount(data.errors)} {uiT('ui.m.errors2')}</span></> : null}.
-          {data.byOp.length > 0 && <> {uiT('ui.m.operationTypes')} {data.byOp.slice(0, 5).map(o => `${o.op} ${fmtCount(o.count)}`).join(' · ')}.</>}
+          {uiT('ui.m.last3')} {data.recentMin} {uiT('ui.m.minutesPerMinute')} <strong className={spike ? 'cell-warn' : 'text-foreground'}>{fmtPerMin(data.recentPerMin, lang)}</strong> {uiT('ui.m.requestsBeforeTheWindowPerMinute')} <strong className="text-foreground">{fmtPerMin(data.basePerMin, lang)}</strong>
+          {' '}(<span className={spike ? 'cell-warn' : undefined}>{esChangeText(data.recentPerMin, data.basePerMin, lang)}</span>).
+          {' '}{uiT('ui.m.windowTotal')} {fmtCount(data.total, lang)} {uiT('ui.m.requests2')}{data.errors > 0 ? <>, <span className="cell-err">{fmtCount(data.errors, lang)} {uiT('ui.m.errors2')}</span></> : null}.
+          {data.byOp.length > 0 && <> {uiT('ui.m.operationTypes')} {data.byOp.slice(0, 5).map(o => `${o.op} ${fmtCount(o.count, lang)}`).join(' · ')}.</>}
         </p>
       )}
 
       {chart.times.length > 0 && (
         <div data-testid="es-requests-chart">
-          <TimeChart times={chart.times} series={chart.series} height={150} leftInteger leftUnit={` / ${stepMin} dk`} />
+          <TimeChart times={chart.times} series={chart.series} height={150} leftInteger leftUnit={` / ${tf('ui.g.min2', lang, { a: stepMin })}`} />
         </div>
       )}
 

@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { canAddCustomColumn } from '@/lib/customColumn';
 import { MAX_TRACE_EXTRA_COLS } from '@/lib/traceColumns';
 import { Button } from '@/components/ui/Button';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 // ColumnManager — "+ Column" affordance shared by trace tables on
 // /traces and /explore. Click opens a Combobox-style picker fed by
@@ -26,6 +26,7 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
    *  ve yatay kaydırma doğuruyordu (/traces Sütunlar ▾). */
   inline?: boolean;
 }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const [open, setOpen] = useState(false);
   const [keys, setKeys] = useState<string[] | null>(null);
   const [query, setQuery] = useState('');

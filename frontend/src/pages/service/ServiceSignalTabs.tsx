@@ -11,7 +11,7 @@ import { TopologyPillGraph, type PillNode, type PillEdge, type PillLevel } from 
 import { FocusedNeighborhood } from '@/components/topology/FocusedNeighborhood';
 import { parseTopologyHops, topologyHopsUrlValue } from './topologyHops';
 import { serviceHref } from '@/lib/serviceHref';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 // Service-scoped Logs / Topology tabs — the design's tab strip beyond
 // Overview/Operations/Details. All read-only, all reuse the app-wide
@@ -37,6 +37,7 @@ export function ServiceLogsTab({ service, range, windowNs, onZoom, onZoomReset }
   // nanosaniye basılıp liste + histogram önbellekleri ıskalanmasın.
   windowNs?: { from: number; to: number };
 }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const local = useMemo(() => timeRangeToNs(range), [range]);
   const { from, to } = windowNs ?? local;
   // v0.9.453 — global ortam süzgeci bu sekmede de (liste + histogram).
@@ -98,6 +99,7 @@ const DEFAULT_TOPOLOGY_HOPS = 2;
 
 // ── Topology: tiered pill-card neighbourhood (shared TopologyPillGraph) ──
 export function ServiceTopologyTab({ service, range }: { service: string; range: TimeRange }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const pctx = usePivotCtx(); // v0.10.1237
   const navigate = useNavigate();
   const rangeParam = encodeRange(range);

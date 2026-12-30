@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { copyToClipboard } from '@/lib/clipboard';
 import { Button } from '@/components/ui/Button';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 /**
  * Tiny clipboard button. Renders a small icon next to copyable text;
@@ -20,6 +20,7 @@ import { uiT } from '@/lib/i18n';
 // erişilebilir ad `title`ın kendisi ("Operasyon adını kopyala"): üç çip yan
 // yana dururken üç tane "Copy" okumak hangisinin ne kopyaladığını söylemez.
 export function CopyButton({ value, title, copiedTitle, cell }: { value: string; title?: string; copiedTitle?: string; cell?: boolean }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const [copied, setCopied] = useState(false);
 
   const onClick = async (e: React.MouseEvent) => {

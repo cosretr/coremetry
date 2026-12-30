@@ -126,7 +126,7 @@ describe('/logs durumları tablonun içinde (v0.10.967)', () => {
     expect(r?.textContent).toContain('Log sorgusu çalışmadı');
     expect(r?.textContent).toContain('parse_exception: unbalanced quote at 1:5');
     expect(r?.textContent).toContain('level:error AND service.name:"checkout"');
-    expect(buttonIn(r, 'Clear filters')).toBeDefined();
+    expect(buttonIn(r, 'Filtreleri temizle')).toBeDefined();
     const retry = buttonIn(r, 'Retry');
     expect(retry).toBeDefined();
     const before = m.calls;
@@ -154,7 +154,7 @@ describe('/logs durumları tablonun içinde (v0.10.967)', () => {
     expect(r?.textContent).toContain('Log bulunamadı');
     expect(r?.textContent).toContain('COREMETRY_LOGS_BACKEND');
     const link = r?.querySelector('a[href="/system/stats"]');
-    expect(link?.textContent).toBe('system stats');
+    expect(link?.textContent).toBe('sistem istatistikleri');
     // Pager yalnız satır varken.
     expect(host!.querySelector('.pager')).toBeNull();
   });
@@ -165,8 +165,8 @@ describe('/logs durumları tablonun içinde (v0.10.967)', () => {
     const r = stateRow();
     expect(r?.dataset.dtState).toBe('empty');
     expect(r?.textContent).toContain('Bu trace için log kaydı yok');
-    expect(r?.textContent).toContain('The log shipper');
-    const a = [...(r?.querySelectorAll('a') ?? [])].find(x => x.textContent === 'removing the span filter');
+    expect(r?.textContent).toContain('log gönderici');
+    const a = [...(r?.querySelectorAll('a') ?? [])].find(x => x.textContent === 'span filtresini kaldırıp');
     expect(a).toBeDefined();
     a!.focus();
     expect(document.activeElement).toBe(a);
@@ -175,7 +175,7 @@ describe('/logs durumları tablonun içinde (v0.10.967)', () => {
     const after = stateRow();
     expect(after?.dataset.dtState).toBe('empty');
     expect(after?.textContent).toContain('Bu trace için log kaydı yok');
-    expect([...(after?.querySelectorAll('a') ?? [])].some(x => x.textContent === 'removing the span filter')).toBe(false);
+    expect([...(after?.querySelectorAll('a') ?? [])].some(x => x.textContent === 'span filtresini kaldırıp')).toBe(false);
     // detailKey 'span' → 'trace': yuva yeniden bağlandı, odak <body>'ye
     // düşmedi — tablonun kabına indi.
     expect(document.activeElement).not.toBe(document.body);

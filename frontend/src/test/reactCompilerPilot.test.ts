@@ -26,6 +26,18 @@ const EXPECTED: Record<string, string[]> = {
   'pages/logs/LogsFilterRow.tsx': ['LogsFilterRow'],
 };
 
+// Dili kendisi bulan biçimler (uiT, fmtInt…): derleyici çağrıyı dilden habersiz
+// önbelleğe alır, dil değişince eski metin kalır. Derlenen gövdede dil
+// argüman olarak geçer: uiTIn(lang, …), count(n, lang), percent(n, lang, …).
+const IMPLICIT_LANG = /\b(?:uiT|stateText|headText|windowText|currentLang|activeLang|fmt(?:Int|Num|Fixed|Pct|Ms|Ns|Dur|DurShort|Bytes|AgoNs))\(/g;
+function implicitLangCalls(file: string, fn: string): string[] {
+  const src = readFileSync(root + file, 'utf8');
+  const start = src.search(new RegExp(`^(?:export )?(?:default )?function ${fn}\\b`, 'm'));
+  expect(start, fn).toBeGreaterThanOrEqual(0);
+  const body = src.slice(start, src.indexOf('\n}\n', start)).replace(/^\s*\/\/.*$/gm, '');
+  return [...body.matchAll(IMPLICIT_LANG)].map(m => m[0]);
+}
+
 function compiled(file: string): { ok: string[]; failed: number } {
   const ok: string[] = [];
   let failed = 0;
@@ -69,6 +81,14 @@ describe('React Compiler pilotu', () => {
     it(`${file}: 'use memo' bileşenleri derleniyor, bail-out yok`, () => {
       expect(compiled(file)).toEqual({ ok: names, failed: 0 });
     }, 30_000); // Logs.tsx tek başına ~1.5 sn derleniyor; tam koşu yükünde 5 sn varsayılanı aşıyordu
+  }
+
+  // İstek hatası metni olay anında üretilir (çizim değil): currentLang doğru.
+  const EVENT_TIME: Record<string, string[]> = { TracesPageInner: ['currentLang('] };
+  for (const [file, names] of Object.entries(EXPECTED)) {
+    it(`${file}: derlenen gövdede dil gizli bağımlılık değil`, () => {
+      for (const n of names) expect(implicitLangCalls(file, n), n).toEqual(EVENT_TIME[n] ?? []);
+    });
   }
 
   it('vitest derlenmiş modülü çalıştırıyor (memo cache)', () => {

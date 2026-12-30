@@ -5,7 +5,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui';
 import { fmtDateTime, fmtPct, tsLong, fmtFixed } from '@/lib/utils';
-import { uiT, stateText } from '@/lib/i18n';
+import { uiT, stateText, useLang } from '@/lib/i18n';
 
 // /public-status — customer-facing status page. Standalone
 // layout (no sidebar, no auth, no Coremetry chrome). Polls
@@ -48,6 +48,7 @@ interface StatusResp {
 }
 
 export default function PublicStatusPage() {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   // v0.8.275 — React Query replaces the hand-rolled poll. The old
   // 20-line lifecycle (setInterval + document.hidden guard + on-vis
   // refresh) is exactly what RQ gives for free: interval refetches

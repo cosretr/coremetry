@@ -18,10 +18,11 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { Combobox } from '@/components/Combobox';
 import { MenuItem } from '@/components/ui/Menu';
 import { Popover } from '@/components/ui/Popover';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 
 export default function UsersPage() {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const confirm = useConfirm();
   const { user: me } = useAuth();
   const [showNew, setShowNew] = useState(false);

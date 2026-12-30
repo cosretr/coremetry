@@ -18,7 +18,7 @@ import { keys, useCustomRoles, useUserAudit, useUserDetail, useUserDirectory, us
 import { api, type UserRow } from '@/lib/api';
 import type { AuditEntry, UserDetail as UserDetailT, UserDetailUser, UserDirectory, UserDirectoryCheck, UserLdapGroup, UserOrgPerson } from '@/lib/types';
 import { cn } from '@/lib/cn';
-import { useT, uiT } from '@/lib/i18n';
+import { useT, uiT, useLang } from '@/lib/i18n';
 import { tsLong, tsRel } from '@/lib/utils';
 import { CustomRoleEditor, RoleEditor, TeamEditor } from '../Users';
 import { directoryAttributeRows, managerLabel, orgRows, userSourceLabel, userStatus, userDetailTabFromParam, withDirectoryCheck, type UserDetailTab } from './userDetailModel';
@@ -282,6 +282,7 @@ const AUDIT_COLS: ColumnDef<AuditEntry>[] = [
 ];
 
 export default function UserDetailPage() {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const { id = '' } = useParams();
   const { user: me } = useAuth();
   const location = useLocation();

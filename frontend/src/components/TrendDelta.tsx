@@ -1,4 +1,5 @@
 import { fmtPct } from '@/lib/utils';
+import { upTo } from '@/lib/format/number';
 import { ArrowUp, ArrowDown } from 'lucide-react';
 import { t, useLang, uiT } from '@/lib/i18n'; // v0.10.2312 — rozet metni arayüz dilinde (TR aynı)
 
@@ -92,7 +93,7 @@ export function TrendDelta({ cur, prior, kind, zeroPrior = 'new-in-list' }: {
       fontFamily: 'var(--font-mono)',
       display: 'inline-flex', alignItems: 'center', gap: 1,
     }}
-      title={uiT('ui.m.priorWindow', { a: prior.toLocaleString(undefined, { maximumFractionDigits: 1 }) })}>
+      title={uiT('ui.m.priorWindow', { a: upTo(prior, 1, lang) })}>
       {up ? <ArrowUp size={9} strokeWidth={2.5} /> : <ArrowDown size={9} strokeWidth={2.5} />}
       {fmtPct(abs, 0)}
     </span>

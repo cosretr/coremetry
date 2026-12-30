@@ -123,7 +123,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
   // v0.10.943 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında
   // (numeric / mono / tone); 11px hücreler tablo boyunda, ikincil olan renkle (S3).
   const topOpsCols = useMemo<ColumnDef<DBOpStat>[]>(() => [
-    { id: 'statement', label: kind === 'db' ? uiT('ui.m.statement') : uiT('ui.m.operation'),
+    { id: 'statement', label: t(kind === 'db' ? 'ui.m.statement' : 'ui.m.operation', lang),
       sortValue: o => o.statement, naturalDir: 'asc', flex: true },
     // v0.10.553 — messaging: operasyon türü (messaging.operation.type → .name
     // → .operation, okuma-anında coalesce). DB kipinde kolon yok.
@@ -132,7 +132,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
       : []),
     { id: 'count', label: 'Count', sortValue: o => o.count,          numeric: true, width: 110 },
     { id: 'avg',   label: 'Avg',   sortValue: o => o.avgDurationMs,  numeric: true, width: 110 },
-  ], [kind]);
+  ], [kind, lang]);
   const topOpsDt = useDataTable<DBOpStat>({
     storageKey: `deps-topops-${kind}`, columns: topOpsCols, rows: allTopOps,
     initialSort: { id: 'count', dir: 'desc' },

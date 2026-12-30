@@ -17,7 +17,8 @@ import type {
 } from '@/lib/types';
 import { servicesSortScope, servicesSortNote, resortByDisplayed, METRIC_SORT_COLS, FLEET_SORT_COLS } from '@/lib/servicesMetricRed';
 import type { ServicesRankInfo } from '@/lib/servicesMetricRed';
-import { fmtNum, timeRangeToNs } from '@/lib/utils';
+import { timeRangeToNs } from '@/lib/utils';
+import { compact } from '@/lib/format/number';
 import { encodeRange } from '@/lib/urlState';
 import { useUrlParams } from '@/lib/urlParams';
 import { SERVICES_URL_SPEC, SERVICES_FILTERS_EMPTY } from '@/lib/servicesUrlSpec';
@@ -88,9 +89,9 @@ export function useServicesPage(
     return (name: string) => {
       const rt = runtimes?.[name] ? formatRuntime(runtimes[name]) : '';
       const n = spans.get(name);
-      return [rt, n != null ? `${fmtNum(n)} span` : ''].filter(Boolean).join(' · ') || undefined;
+      return [rt, n != null ? `${compact(n, lang)} span` : ''].filter(Boolean).join(' · ') || undefined;
     };
-  }, [data, runtimes]);
+  }, [data, runtimes, lang]);
   // Takım süzgeçlerinin seçenekleri katalogdan; {} yedeği kimliğini korusun diye memo.
   const catalogQ = useServicesMetadata();
   const catalog = useMemo<Record<string, ServiceMetadata>>(

@@ -4,7 +4,7 @@ import { Combobox } from '@/components/Combobox';
 import { mergePreferred } from '@/lib/pickerPreferred'; // v0.10.1515
 import { usePickerSearch } from '@/components/usePickerSearch';
 import { getPickerRecents } from '@/lib/pickerRecents';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 // "Son kullanılan" kapsamı (lib/pickerRecents) — servis adları sayfadan
 // bağımsız: /services'te seçilen servis /traces'te de son kullanılandır.
@@ -87,6 +87,7 @@ export function ServicePicker({
   // ardından sunucu araması; YENİ İSTEK YOK (mergePreferred).
   preferred?: readonly string[];
 }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   // v0.10.1089 — debounce + sunucu araması ortak kancada (davranış aynı:
   // 180 ms, /api/service-names, 200 satır); kanca durum ve sıra bekçisi ekler.
   const search = usePickerSearch(value, '', q =>

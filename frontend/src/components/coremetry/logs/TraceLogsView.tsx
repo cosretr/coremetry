@@ -36,6 +36,7 @@ import { fmtClock } from '@/lib/utils';
 import { fmtTraceDuration } from './TraceChip';
 import type { LogRow, SpanRow } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n';
+import { count } from '@/lib/format/number';
 
 export interface TraceLogsViewProps {
   traceId: string;
@@ -143,7 +144,7 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
           <StatusBadge size="sm" status={summary && summary.errs > 0 ? 'critical' : 'ok'}>
             {summary && summary.errs > 0 ? t('logs.x.hasError', lang) : t('logs.x.okNoError', lang)}
           </StatusBadge>
-          <b>{spans.length.toLocaleString('tr-TR')} span · {fmtTraceDuration(summary?.durMs ?? 0)}</b>
+          <b>{count(spans.length, lang)} span · {fmtTraceDuration(summary?.durMs ?? 0)}</b>
           {root && (
             <span className="text-(--text2)">{t('logs.x.root', lang)} <span className="font-mono">{root.name}</span> · {fmtClock((summary?.startNs ?? 0) / 1e6)}</span>
           )}
@@ -151,7 +152,7 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
         <p className="ld-trace-note" data-testid="logs-trace-note">
           {logsSlot?.degraded
             ? tf('logs.x.traceDegraded', lang, { reason: logsSlot.reason || t('logs.x.slowShort', lang) })
-            : tf('logs.x.linked', lang, { total: total.toLocaleString('tr-TR'), linked: groups.linked.toLocaleString('tr-TR') })
+            : tf('logs.x.linked', lang, { total: count(total, lang), linked: count(groups.linked, lang) })
               + (data.truncated?.logs ? tf('logs.x.truncLogs', lang, { n: total }) : '')
               + (errorsOnly ? t('logs.x.onlyErr', lang) : '')}
         </p>
@@ -159,7 +160,7 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
           analysis={data.analysis} focusIds={focusIds} logRows={groups.bySpan} />
         {groups.orphans.length > 0 && (
           <section className="ld-trace-orphans" aria-label={t('logs.x.orphans', lang)}>
-            <h4>{t('logs.x.orphans', lang)} ({groups.orphans.length.toLocaleString('tr-TR')}) <span className="text-(--text3)">{t('logs.x.noSpanId', lang)}</span></h4>
+            <h4>{t('logs.x.orphans', lang)} ({count(groups.orphans.length, lang)}) <span className="text-(--text3)">{t('logs.x.noSpanId', lang)}</span></h4>
             <LogTable logs={groups.orphans} hideTraceColumn />
           </section>
         )}

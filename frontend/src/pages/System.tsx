@@ -1,3 +1,4 @@
+import { useLang } from '@/lib/i18n';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { useParams, Navigate, NavLink } from 'react-router';
 import { useAuth } from '@/components/AuthProvider';
@@ -59,6 +60,7 @@ const TABS: SysTab[] = [
 ];
 
 export default function System() {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const { tab } = useParams<{ tab: string }>();
   const { user } = useAuth();
   // Koşulsuz çağrı (hook kuralı); yalnız KULLANIMI koşullu. Varsayılan

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 import { getRaw, setRaw } from '@/lib/storage';
 import { IconButton } from '@/components/ui/IconButton';
 import { applyDensity, currentDensity, nextDensity, normalizeDensity, DENSITY_EVENT, DENSITY_STORAGE_KEY, type Density } from '@/lib/density';
@@ -37,6 +37,7 @@ const GLYPH: Record<Density, string> = {
 };
 
 export function DensityToggle() {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const [density, setDensity] = useState<Density>('comfortable');
 
   useEffect(() => {

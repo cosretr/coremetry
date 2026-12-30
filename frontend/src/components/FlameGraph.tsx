@@ -114,7 +114,7 @@ export function FlameGraph({ root, totalWidth: fixedWidth, unit = 'count' }: { r
             <div style={{ marginTop: 4, color: 'var(--text2)' }}>
               {uiT('ui.m.value3')} {profileValue(hover.node.value, unit, lang)}
               {hover.node.self ? ' ' + uiT('ui.m.self', { a: profileValue(hover.node.self, unit, lang) }) : ''}
-              {' · '}{fmtPct((hover.node.value / focus.value) * 100, 2)} {uiT('ui.m.ofFocus')}
+              {' · '}{uiT('ui.m.ofFocus', { a: fmtPct((hover.node.value / focus.value) * 100, 2) })}
             </div>
           </div>
         )}

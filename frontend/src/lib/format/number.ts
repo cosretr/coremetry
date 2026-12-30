@@ -42,6 +42,11 @@ export function fixed(v: number | null | undefined, digits: number, lang: Lang):
   return isNum(v) ? localize(v.toFixed(digits), lang) : NO_DATA;
 }
 
+/** En çok `digits` ondalık (sondaki sıfırlar atılır), dile göre: upTo(1421.84, 1, 'tr') → "1.421,8". */
+export function upTo(v: number | null | undefined, digits: number, lang: Lang): string {
+  return isNum(v) ? localize(String(+v.toFixed(digits)), lang) : NO_DATA;
+}
+
 /** Kat (oran) çarpanı, dile göre: multiplier(1.234, 'tr') → "1,2×" (v0.10.2487, dilim 3). */
 export function multiplier(v: number | null | undefined, lang: Lang, digits = 1): string {
   return isNum(v) ? `${fixed(v, digits, lang)}×` : NO_DATA;

@@ -16,7 +16,7 @@ import { lttb, type Point } from '@/lib/perf/lttb';
 import { tsShort, fmtMs } from '@/lib/utils';
 import type { TraceRow } from '@/lib/types';
 import { fmtDur } from './shared';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 const PAD = { l: 12, r: 12, t: 12, b: 16 };
 const MAX_POINTS = 2000;
@@ -38,6 +38,7 @@ export function LatencyScatter({
   // kendi tuvalinde çizdiği için TimeChart'ın dblclick altyapısı yok).
   onZoomReset?: () => void;
 }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(900);

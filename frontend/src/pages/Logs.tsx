@@ -54,7 +54,7 @@ import type { LogFilter } from '@/lib/logFilters';
 import { logsUrlSig, writeLogsParams, readLogsUrlState, buildDocPermalink, parseDocParam, logsUrlHasFilterState, parseLogsLang, logsHref } from '@/lib/logsUrl';
 import { decideLogsScope, parseLogsScope, logsScopeRequestParam, logsScopeGate, scopeHealthLabel } from '@/lib/logsScope'; // v0.10.1855 (dilim 2.4)
 import { useAuth } from '@/components/AuthProvider';
-import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
+import { t, tf, useLang, useT, uiTIn } from '@/lib/i18n';
 import type { LogsResponse, LogsNoticeFlags, LogRow, TimeRange, LogsQueryHistoryEntry, LogsDisplay, LoadPhase } from '@/lib/types';
 import { LogsQueryBar } from './logs/LogsQueryBar';
 import { parseLogQueryError, logQueryErrorMessage } from '@/lib/logQueryError';
@@ -86,7 +86,7 @@ import type { LogsExplainContext, LogsPatternPick } from '@/lib/logsExplainScope
 import { LogsNLToggle, LogsNLQueryRow } from './logs/LogsNLQuery'; // Log Search 6.6
 import { applyNLToDraft } from '@/lib/logsNLQuery';
 import { parseLogsView, effectiveLogsView, writeLogsView, writeTraceView, readTraceViewTarget, logsListEnabled, type LogsView } from './logs/logsView';
-import { fmtInt } from '@/lib/format/number';
+import { count as countText } from '@/lib/format/number';
 
 // v0.10.1498 — Share affordance (Copy link) moved into pages/logs/LogsActionsMenus.tsx (Share ▾).
 
@@ -1411,11 +1411,11 @@ function LogsInner() {
                 {tf('logs.x.removeSort', uiLang, { field: queryErr.field })}
               </Button>
             ) : (<>
-            {uiT('ui.m.mostOftenTheSearchTextIsnt')}<code>level:error AND service.name:"checkout"</code>{uiT('ui.m.orClearTheSearchBoxTo')}
+            {uiTIn(uiLang, 'ui.m.mostOftenTheSearchTextIsnt')}<code>level:error AND service.name:"checkout"</code>{uiTIn(uiLang, 'ui.m.orClearTheSearchBoxTo')}
             </>)}
           </div>
           <div style={{ marginTop: 8 }}>
-            <Button variant="ghost" size="sm" onClick={reset}>{uiT('ui.m.clearFilters')}</Button>
+            <Button variant="ghost" size="sm" onClick={reset}>{uiTIn(uiLang, 'ui.m.clearFilters')}</Button>
           </div>
         </div>
       ),
@@ -1450,12 +1450,12 @@ function LogsInner() {
         detailKey: filter.spanId ? 'span' : 'trace',
         detail: (
           <div style={{ color: 'var(--text2)' }}>
-            {uiT('ui.m.theTraceExistsInCoremetryBut')}
+            {uiTIn(uiLang, 'ui.m.theTraceExistsInCoremetryBut')}
             <ul style={{ marginTop: 8, paddingLeft: 18, lineHeight: 1.6, textAlign: 'left', display: 'inline-block' }}>
-              <li>{uiT('ui.m.theApplicationEmittedNoLogLines')}</li>
-              <li>{uiT('ui.m.theLogShipperFilebeatOtelCollector')}</li>
+              <li>{uiTIn(uiLang, 'ui.m.theApplicationEmittedNoLogLines')}</li>
+              <li>{uiTIn(uiLang, 'ui.m.theLogShipperFilebeatOtelCollector')}</li>
             </ul>
-            {filter.spanId && <div>{uiT('ui.m.youAlsoFilteredBySpanTry')} <a href="#" onClick={e => { e.preventDefault(); const next = { ...filter, spanId: '' }; setFilter(next); setDraft(d => ({ ...d, spanId: '' })); }}>{uiT('ui.m.removingTheSpanFilter')}</a> {uiT('ui.m.toSeeAllLogsForThe')}</div>}
+            {filter.spanId && <div>{uiTIn(uiLang, 'ui.m.youAlsoFilteredBySpanTry')} <a href="#" onClick={e => { e.preventDefault(); const next = { ...filter, spanId: '' }; setFilter(next); setDraft(d => ({ ...d, spanId: '' })); }}>{uiTIn(uiLang, 'ui.m.removingTheSpanFilter')}</a> {uiTIn(uiLang, 'ui.m.toSeeAllLogsForThe')}</div>}
           </div>
         ),
       }
@@ -1464,7 +1464,7 @@ function LogsInner() {
         message: t('logs.x.noLogs', uiLang),
         detail: (
           <div style={{ color: 'var(--text2)' }}>
-            {uiT('ui.m.widenTheTimeRangeDropThe')}<code>COREMETRY_LOGS_BACKEND</code>{uiT('ui.m.mayBeMisconfiguredCheck')} <Link to="/system/stats" style={{ color: 'var(--accent2)' }}>{uiT('ui.m.systemStats')}</Link>.
+            {uiTIn(uiLang, 'ui.m.widenTheTimeRangeDropThe')}<code>COREMETRY_LOGS_BACKEND</code>{uiTIn(uiLang, 'ui.m.mayBeMisconfiguredCheck')} <Link to="/system/stats" style={{ color: 'var(--accent2)' }}>{uiTIn(uiLang, 'ui.m.systemStats')}</Link>.
           </div>
         ),
       }
@@ -1474,7 +1474,7 @@ function LogsInner() {
     // no-match yalnız YÜKLENEN satırlar varken (kaynak dolu, süzgeç eledi).
     : {
       kind: 'no-match',
-      message: tf('logs.x.narrowNone', uiLang, { n: fmtInt(loadedRows.length), term: narrow.trim() }),
+      message: tf('logs.x.narrowNone', uiLang, { n: countText(loadedRows.length, uiLang), term: narrow.trim() }),
       onClearFilters: () => setNarrow(''),
       returnFocusRef: narrowRef,
     };
@@ -1525,17 +1525,17 @@ function LogsInner() {
             fontFamily: 'var(--font-mono)',
             fontSize: 10.5, color: on ? 'var(--accent2)' : 'var(--text3)',
           }}>
-            {facetLoading ? '·' : fmtInt(count)}
+            {facetLoading ? '·' : countText(count, uiLang)}
           </span>
         </Chip>
       );
     };
     return (
-      <div role="group" aria-label={uiT('ui.m.filterByLogLevel')} className="ld-levels">
-        {levelChip('all', facetCounts.all, uiT('ui.m.showAllSeverities'),
-          <span style={{ color: activeKey === 'all' ? 'var(--accent2)' : 'var(--text2)' }}>{uiT('ui.m.all')}</span>)}
+      <div role="group" aria-label={uiTIn(uiLang, 'ui.m.filterByLogLevel')} className="ld-levels">
+        {levelChip('all', facetCounts.all, uiTIn(uiLang, 'ui.m.showAllSeverities'),
+          <span style={{ color: activeKey === 'all' ? 'var(--accent2)' : 'var(--text2)' }}>{uiTIn(uiLang, 'ui.m.all')}</span>)}
         {LVL_FACETS.map(f => levelChip(f.key, facetCounts[f.key] ?? 0,
-          uiT('ui.m.showLevelAbove', { a: f.label, b: f.min }),
+          uiTIn(uiLang, 'ui.m.showLevelAbove', { a: f.label, b: f.min }),
           <span className={`badge ${
             f.key === 'error' ? 'b-err'
             : f.key === 'warn' ? 'b-warn'
@@ -1543,12 +1543,12 @@ function LogsInner() {
             : 'b-gray'}`}>{f.label}</span>))}
         {!volumeEnabled && (
           <span className="ld-levels-note">
-            {uiT('ui.m.countsNeedABoundedTimeRange')}
+            {uiTIn(uiLang, 'ui.m.countsNeedABoundedTimeRange')}
           </span>
         )}
         {(chipsFromHistogram ? histTotals === null : volumeQ.isError) && (
           <span className="ld-levels-note is-err">
-            {uiT('ui.m.levelCountsUnavailable')}
+            {uiTIn(uiLang, 'ui.m.levelCountsUnavailable')}
           </span>
         )}
       </div>
@@ -1561,8 +1561,8 @@ function LogsInner() {
   // sayı yok (uydurulmaz).
   const hitsLabel = !live && staticQ.data && view === 'logs'
     ? (windowTotal !== undefined
-      ? uiT('ui.m.hitsN', { n: fmtInt(windowTotal) })
-      : `≥ ${uiT('ui.m.hitsN', { n: fmtInt(loadedRows.length) })}`)
+      ? uiTIn(uiLang, 'ui.m.hitsN', { n: countText(windowTotal, uiLang) })
+      : `≥ ${uiTIn(uiLang, 'ui.m.hitsN', { n: countText(loadedRows.length, uiLang) })}`)
     : '';
 
   return (
@@ -1704,7 +1704,7 @@ function LogsInner() {
           <SegmentedControl<LogsView> aria-label={t('logs.x.view', uiLang)} size="sm"
             value={view} onChange={setView}
             options={[
-              { value: 'logs', label: uiT('ui.m.logs'), title: t('logs.x.rowsTable', uiLang) },
+              { value: 'logs', label: uiTIn(uiLang, 'ui.m.logs'), title: t('logs.x.rowsTable', uiLang) },
               { value: 'patterns', label: t('logs.x.patterns', uiLang), disabled: live, title: live ? t('logs.x.livePat', uiLang) : t('logs.x.patternsTitle', uiLang) },
               { value: 'templates', label: t('logs.x.templates', uiLang), disabled: live, title: live ? t('logs.x.liveTpl', uiLang) : t('logs.x.templatesTitle', uiLang) },
               // v0.10.1889 (3.6) — yalnız bir trace açıkken (URL `trace=`).
@@ -1782,7 +1782,7 @@ function LogsInner() {
             if (prev && (prev.traceId || NO_TRACE_GROUP) === k) return null;
             const count = grouped.counts?.get(k) ?? 0;
             return k === NO_TRACE_GROUP ? (
-              <span className="lt-group-text">{tf('logs.x.noTraceGroup', uiLang, { n: count.toLocaleString('tr-TR') })}</span>
+              <span className="lt-group-text">{tf('logs.x.noTraceGroup', uiLang, { n: countText(count, uiLang) })}</span>
             ) : (
               <span className="lt-group-text">
                 <TraceChip traceId={k} preview={tracePreviews?.[k]} href={traceHref(k)} onFilter={tid => filterToTrace(tid)} onOpen={tid => openTraceView(tid, l.timestamp)} />
@@ -1851,7 +1851,7 @@ function LogsInner() {
             {...(windowTotal !== undefined ? { count: 'exact' as const, total: windowTotal } : { count: 'skip' as const })}
             loaded={logs.length}
             hasMore={!!data.nextCursor}
-            moreLabel={tf('logs.x.loadMore', uiLang, { n: sample.toLocaleString('tr-TR') })}
+            moreLabel={tf('logs.x.loadMore', uiLang, { n: countText(sample, uiLang) })}
             onMore={loadNext}
             loading={staticQ.isFetching}
             extras={accDropped === 0 && autoLoadCapped ? (
@@ -1863,8 +1863,8 @@ function LogsInner() {
                  remedy. */
               accDropped > 0 ? (
                 <span style={{ color: 'var(--warn)' }}
-                  title={uiT('ui.m.loadMoreKeepsAtMostRows', { a: fmtInt(ACC_CAP), b: fmtInt(accDropped) })}>
-                  {fmtInt(accDropped)} {uiT('ui.m.earlierRowsDroppedFromTheBuffer')}
+                  title={uiTIn(uiLang, 'ui.m.loadMoreKeepsAtMostRows', { a: countText(ACC_CAP, uiLang), b: countText(accDropped, uiLang) })}>
+                  {countText(accDropped, uiLang)} {uiTIn(uiLang, 'ui.m.earlierRowsDroppedFromTheBuffer')}
                 </span>
               ) : undefined
             } />

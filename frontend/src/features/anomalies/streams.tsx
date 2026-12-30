@@ -34,6 +34,7 @@ import { logsLinkForPattern } from './patternLogsLink'; // v0.10.1071 — saf mo
 import { anomalyEventHref } from '@/lib/anomalyHref';
 import { anomalyPlainHeadline } from '@/lib/anomalyNarrative';
 import { durationLabel } from '@/components/coremetry/anomalies/MLTab';
+import { silenceLeftText } from './silenceLeft';
 import { RecurringMarker } from './RecurringMarker'; // v0.10.1049
 import { SnoozeButton } from './SnoozeButton';
 import { serviceHref, inboxItemWindow, pointEventWindow, eventLifespanWindow } from '@/lib/serviceHref';
@@ -168,6 +169,7 @@ function SilencesSection({ items, onUnmute, onUnmuteAll, canEdit }: {
   canEdit: boolean;
 }) {
   const confirm = useConfirm();
+  const lang = useLang();
   if (!items || items.length === 0) return null;
   return (
     <div style={{
@@ -191,8 +193,7 @@ function SilencesSection({ items, onUnmute, onUnmuteAll, canEdit }: {
       )}
       {items.map(s => {
         const remaining = Math.max(0, s.untilAt / 1e6 - Date.now());
-        const birim = remaining > 86_400_000 ? 86_400_000 : remaining > 3_600_000 ? 3_600_000 : 60_000;
-        const remainStr = fmtMs(Math.floor(remaining / birim) * birim);
+        const remainStr = silenceLeftText(remaining, lang);
         return (
           <span key={s.id} className="badge b-gray mono" style={{ fontWeight: 600 }}>
             <span title={`${s.kind} · ${s.pattern}`}>

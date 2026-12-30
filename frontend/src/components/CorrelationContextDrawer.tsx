@@ -16,7 +16,7 @@ import type {
   CorrelationContext,
   SpanMetricSeries,
 } from '@/lib/types';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 // CorrelationContextDrawer (task #6) — ONE pivot surface. Opened from any single
 // signal (trace ◆ on Explore, log 👁 on Logs, "Correlate" on Trace), it shows
@@ -43,6 +43,7 @@ export function CorrelationContextDrawer({
   anchor: PivotAnchor | null;
   onClose: () => void;
 }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   // Internal anchor state so re-anchor (click an exemplar / trace_id) swaps the
   // bundle without unmounting the drawer. `prev` holds the single previous
   // anchor for the 1-level "← back" affordance (spec open-question #4: cap depth

@@ -27,7 +27,7 @@ import { TeamPicker } from '@/components/TeamPicker';
 import { compileSearch, keepPinned, type LogFilter } from '@/lib/logFilters';
 import type { LogsUrlFilter } from '@/lib/logsUrl';
 import { isSameTeam } from '@/lib/logsTeam';
-import { t as tl, tf, useLang, useT, uiT } from '@/lib/i18n';
+import { t as tl, tf, useLang, useT, uiTIn } from '@/lib/i18n';
 import { logFilterToPart, logsChipSource, partToLogFilter } from './logsChips';
 
 export interface LogsFilterRowProps {
@@ -134,13 +134,13 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
           )}
           {filter.traceId && (
             <span className={CHIP}>
-              <span>{uiT('ui.m.filteredToTrace')}</span>
+              <span>{uiTIn(lang, 'ui.m.filteredToTrace')}</span>
               <code>{filter.traceId}</code>
               {filter.spanId && (<>
                 <span>· span</span>
                 <code>{filter.spanId}</code>
               </>)}
-              <Button variant="outline" size="xs" onClick={p.onClearTrace}>{uiT('ui.m.clear2')}</Button>
+              <Button variant="outline" size="xs" onClick={p.onClearTrace}>{uiTIn(lang, 'ui.m.clear2')}</Button>
             </span>
           )}
           {/* v0.10.1071 — desen süzgeci ÇİP: sunucu dedektörün yüklemini uygular. */}

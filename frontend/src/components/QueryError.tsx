@@ -1,6 +1,6 @@
 import { Empty } from './Spinner';
 import { Button } from './ui/Button';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 // QueryError — v0.9.858 (UX denetimi K6). The one error state for a failed
 // read, so "the query failed" can never again be rendered as "there is no
@@ -37,6 +37,7 @@ export function QueryError({ title, message, onRetry, children }: {
   onRetry?: () => void;
   children?: React.ReactNode;
 }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   return (
     <Empty icon="⚠" title={title ?? uiT('ui.m.queryFailed')}
       action={onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}>{uiT('ui.m.retry')}</Button> : undefined}>
@@ -58,6 +59,7 @@ export function QueryError({ title, message, onRetry, children }: {
 // backs one panel rather than the page (Service RED charts, problem-detail
 // occurrence chart, sample panels).
 export function QueryErrorInline({ text, onRetry }: { text?: string; onRetry?: () => void }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   return (
     <div style={{ color: 'var(--warn)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
       <span>⚠ {text ?? uiT('ui.m.queryFailedThisIsAnError')}</span>

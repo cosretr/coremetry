@@ -40,6 +40,13 @@ describe('kısa metin kataloğu (ui.m / ui.st / th)', () => {
     expect(headText('Last seen', 'en')).toBe('Last seen');
   });
 
+  it('alev grafiği payı ve toplu susturma kaldırma', () => {
+    expect(uiTIn('tr', 'ui.m.ofFocus', { a: '%12,50' })).toBe('odağa oranı %12,50');
+    expect(uiTIn('en', 'ui.m.ofFocus', { a: '12.50%' })).toBe('12.50% of focus');
+    expect(tr['ui.m.unmuteAll']).toBe('Tüm susturmaları kaldır');
+    expect(Object.keys(tr).filter(k => /sesini aç/i.test(tr[k]))).toEqual([]);
+  });
+
   it('uiRich düğümü yerine koyar, cümlenin kalanı metin kalır', () => {
     const html = renderToStaticMarkup(createElement('p', null, uiRich('ui.m.floorOcc', { a: createElement('b', null, '5+') })));
     expect(html).toContain('<b>5+</b>');

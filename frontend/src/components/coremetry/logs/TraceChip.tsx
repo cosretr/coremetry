@@ -19,6 +19,7 @@ import { CopyButton } from '@/components/CopyButton';
 import { fmtClock } from '@/lib/utils';
 import type { TracePreview } from '@/lib/types';
 import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
+import { count } from '@/lib/format/number';
 
 const short = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…` : id);
 export const fmtTraceDuration = (ms: number, lang: Lang = currentLang()) => {
@@ -117,7 +118,7 @@ export function TraceChip({ traceId, preview, onFilter, onOpen, href }: TraceChi
             { id: 'svc', k: t('logs.x.rootSvc', lang), v: preview.rootService },
             { id: 'root', k: t('logs.x.rootSpan', lang), v: preview.rootName, mono: true },
             { id: 'dur', k: t('logs.x.duration', lang), v: fmtTraceDuration(preview.durationMs ?? 0, lang) },
-            { id: 'spans', k: 'Span', v: (preview.spanCount ?? 0).toLocaleString('tr-TR') },
+            { id: 'spans', k: 'Span', v: count(preview.spanCount ?? 0, lang) },
             { id: 'start', k: t('logs.x.start', lang), v: preview.startNs ? fmtClock(preview.startNs / 1e6) : undefined },
           ]} />
         ) : (

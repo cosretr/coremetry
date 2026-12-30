@@ -14,6 +14,7 @@ import { PATTERN_COMPARE_LABEL, compareVerifiedText, patternCompareWindow, type 
 import { ratioPhrase } from '@/lib/ratioPhrase';
 import { tsDateTime } from '@/lib/utils';
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
+import { count } from '@/lib/format/number';
 
 export interface PatternCompareProps {
   params: LogsParams;
@@ -45,7 +46,7 @@ const fmtWin = (fromNs: number, toNs: number) => `${tsDateTime(fromNs).slice(0, 
 export function compareSummary(d: LogPatternsCompareResult, lang: Lang = 'tr'): string {
   const base = tf('logs.x.cmpSummary', lang, {
     new: d.new.length, rising: d.rising.length, gone: d.gone.length,
-    a: d.a.sampled.toLocaleString('tr-TR'), b: d.b.sampled.toLocaleString('tr-TR'),
+    a: count(d.a.sampled, lang), b: count(d.b.sampled, lang),
   });
   switch (d.verify) {
     case 'unsupported': return `${base} ${t('logs.x.cmpUnsupported', lang)}`;
@@ -71,8 +72,8 @@ function Section({ kind, title, rows, state, onSearch }: {
         renderCell={(r, c) => {
           switch (c.id) {
             case 'template': return <span title={r.sample}>{r.template}</span>;
-            case 'a': return r.countA ? r.countA.toLocaleString('tr-TR') : '—';
-            case 'b': return r.countB ? r.countB.toLocaleString('tr-TR') : '—';
+            case 'a': return r.countA ? count(r.countA, lang) : '—';
+            case 'b': return r.countB ? count(r.countB, lang) : '—';
             case 'state': {
               if (kind === 'rising') return <span className="text-status-critical">{ratioPhrase(r.shareA, r.shareB, lang)}</span>;
               const v = compareVerifiedText(kind === 'new' ? 'new' : 'gone', r.verified, lang);

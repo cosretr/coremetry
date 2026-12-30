@@ -2,7 +2,7 @@ import { FilterBuilder } from './FilterBuilder';
 import { Button } from './ui/Button';
 import { SegmentedControl } from './ui/SegmentedControl';
 import type { FilterExpr, FilterGroup, FilterJoin } from '@/lib/types';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 // FilterGroupBuilder — grouped AND/OR query builder (v0.8.x trace-query gap-2).
 //
@@ -47,6 +47,7 @@ export function FilterGroupBuilder({ value, onChange, suggestedValues }: {
   /** Optional value-suggestions per key (e.g. service names). */
   suggestedValues?: Record<string, string[]>;
 }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const join: FilterJoin = value.join ?? 'AND';
   const filters: FilterExpr[] = value.filters ?? [];
   const groups: FilterGroup[] = value.groups ?? [];

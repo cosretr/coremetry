@@ -6,7 +6,7 @@ import { ActionRow } from '@/components/coremetry/ActionRow';
 import { Chip } from '@/components/ui/Chip';
 import { SafeHref } from '@/components/ui/SafeHref';
 import type { ServiceMetadata } from '@/lib/types';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 // ServiceCatalogPill — Datadog "service catalog" lite. Shows
 // "team / oncall / runbook / repo" metadata as a single
@@ -19,6 +19,7 @@ import { uiT } from '@/lib/i18n';
 // renders as a single edit CTA.
 
 export function ServiceCatalogPill({ service }: { service: string }) {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const { user } = useAuth();
   const isEditor = user?.role === 'admin' || user?.role === 'editor';
   const [meta, setMeta] = useState<ServiceMetadata | null | undefined>(undefined);

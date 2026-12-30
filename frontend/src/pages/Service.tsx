@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useT, useLang, tf, t, uiT } from '@/lib/i18n';
+import { useT, useLang, tf, t, uiTIn } from '@/lib/i18n';
 import { multiplier } from '@/lib/format/number'; // v0.10.2487
 import { percent } from '@/lib/format/percent';
 import { healthDotTitle } from '@/lib/healthDotTitle';
@@ -648,7 +648,7 @@ function ServiceDetailInner() {
         {loading && <Spinner />}
         {!loading && bundleErr && (
           <QueryError message={bundleErr} onRetry={() => setRetryNonce(n => n + 1)}>
-            {uiT('ui.m.thisServicesDataCouldNotBe')}
+            {uiTIn(lang, 'ui.m.thisServicesDataCouldNotBe')}
           </QueryError>
         )}
         {tab !== 'server' && <ServiceNoTracesNote loading={loading} bundleErr={bundleErr} info={info} operations={operations} endpoints={endpoints} />}
@@ -745,7 +745,7 @@ function ServiceDetailInner() {
                 )}
                 {/* v0.10.151 (operatör): Clusters ve Database — çok-cluster'lı
                     prod'da "hangi cluster'da ne oluyor?" ve "hangi sorgu?". */}
-                <SectionHead id="dtl-clusters" title={uiT('ui.m.clusters')} />
+                <SectionHead id="dtl-clusters" title={uiTIn(lang, 'ui.m.clusters')} />
                 <div className="ov-mb">
                   <LazyMount minHeight={140}>
                     <ServiceClusterBreakdown service={svc} range={range} />
@@ -753,7 +753,7 @@ function ServiceDetailInner() {
                 </div>
                 {/* v0.10.717 — kaynak rozeti: panel ham spans okur
                     (db_statement_summary_5m yalnız /slow-queries + alarm). */}
-                <SectionHead id="dtl-db" title={uiT('ui.m.database')}
+                <SectionHead id="dtl-db" title={uiTIn(lang, 'ui.m.database')}
                   badges={<>
                     {scopeCluster && <span className="badge b-info mono">cluster: {scopeCluster}</span>}
                     {!scopeCluster && <ClusterModeToggle value={dbByCluster} onChange={setDbByCluster} label={t('ui.t.breakdownDbStatement', lang)} />}
@@ -780,7 +780,7 @@ function ServiceDetailInner() {
                 </CollapsedSection>
                 {/* v0.10.2436 — başlık "Rollouts" (yeni Runtime bölümüyle ad
                     çakışmasın); kimlik dtl-runtime derin link için aynı. */}
-                <CollapsedSection id="dtl-runtime" title={uiT('ui.m.rollouts')} summary={<DetailsDeploysSummary service={svc} />}
+                <CollapsedSection id="dtl-runtime" title={uiTIn(lang, 'ui.m.rollouts')} summary={<DetailsDeploysSummary service={svc} />}
                   source="spans · service.version × cluster"
                   badges={scopeCluster && <span className="badge b-info mono">cluster: {scopeCluster}</span>}
                   open={sectionOpen('dtl-runtime')} onOpenChange={setSectionOpen('dtl-runtime')}>
@@ -821,10 +821,10 @@ function ServiceDetailInner() {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                   <span style={{ fontWeight: 600, fontSize: 13 }}>
-                    {uiT('ui.m.slos')}{slos.length})
+                    {uiTIn(lang, 'ui.m.slos')}{slos.length})
                   </span>
                   <span style={{ flex: 1 }} />
-                  <Link to="/slos" style={{ fontSize: 11 }}>{uiT('ui.m.manageInSlos')}</Link>
+                  <Link to="/slos" style={{ fontSize: 11 }}>{uiTIn(lang, 'ui.m.manageInSlos')}</Link>
                 </div>
                 <div style={{
                   display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 8,

@@ -682,9 +682,9 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
     }
     const { ok, err } = sec ? { ok: sec.ok, err: sec.errors } : okErrorPoints(ratePts, erPts);
     const okLine: ChartLine = { series: [{ groupKey: [], points: ok }], color: 'var(--ok)', label: 'OK' };
-    const errLine: ChartLine = { series: [{ groupKey: [], points: err }], color: 'var(--err)', label: uiT('ui.m.errors') };
+    const errLine: ChartLine = { series: [{ groupKey: [], points: err }], color: 'var(--err)', label: t('ui.m.errors', lang) };
     return [okLine, errLine];
-  }, [lat, sec]);
+  }, [lat, sec, lang]);
   // v0.10.316 — Failure rate hayaleti: aynı band matematiği, kaydırılmış pencere.
   const latGhost: Record<string, SpanMetricSeries[] | null | undefined> | undefined = ghostEnabled
     ? (metricMode ? metricRedGhostQ.data?.series : (usingAllSpans ? seriesGhostQ.data : latencyGhostQ.data)?.series)

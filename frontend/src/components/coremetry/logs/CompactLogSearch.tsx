@@ -47,6 +47,7 @@ import { LogExceptionSection } from './StackBlock';
 import { TraceChip } from './TraceChip';
 import { traceHref } from '@/lib/traceHref';
 import { t, tf, useLang, uiT } from '@/lib/i18n';
+import { count } from '@/lib/format/number';
 
 const PAGE = 200;
 const NO_LOGS: LogRow[] = [];
@@ -242,8 +243,8 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
     : { kind: 'empty', message: tf('logs.x.noLogSvc', uiLang, { service }) };
 
   const lvlOptions = [
-    { value: 'all' as const, label: `${t('logs.x.all', uiLang)} · ${counts.all.toLocaleString('tr-TR')}` },
-    ...LOG_LEVEL_BANDS.map(l => ({ value: l, label: `${l.toUpperCase()} · ${(counts[l] ?? 0).toLocaleString('tr-TR')}` })),
+    { value: 'all' as const, label: `${t('logs.x.all', uiLang)} · ${count(counts.all, uiLang)}` },
+    ...LOG_LEVEL_BANDS.map(l => ({ value: l, label: `${l.toUpperCase()} · ${count(counts[l] ?? 0, uiLang)}` })),
   ];
   const href = compactLogsHref({ service, search, lvl, rangeParam, env, lucene, cols });
   // 2026-12-19 (S16) — eski "Log özeti" → "Logları açıkla" (Bu sorgunun sonucu /
@@ -290,8 +291,8 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
           <div className="cls-main-h">
             <h3>{uiT('ui.m.logs')}</h3>
             <span className="cls-sub">
-              {tf('logs.x.rowsN', uiLang, { n: rows.length.toLocaleString('tr-TR') })}{lvl !== 'all' ? ` · ${lvl}` : ''}
-              {total > logs.length && tf('logs.x.inWindow', uiLang, { total: `${total.toLocaleString('tr-TR')}${q.data?.totalIsLowerBound ? '+' : ''}`, shown: logs.length })}
+              {tf('logs.x.rowsN', uiLang, { n: count(rows.length, uiLang) })}{lvl !== 'all' ? ` · ${lvl}` : ''}
+              {total > logs.length && tf('logs.x.inWindow', uiLang, { total: `${count(total, uiLang)}${q.data?.totalIsLowerBound ? '+' : ''}`, shown: logs.length })}
             </span>
           </div>
           <LogTable logs={showRows ? rows : NO_LOGS} state={showRows ? undefined : state} columns={cols}

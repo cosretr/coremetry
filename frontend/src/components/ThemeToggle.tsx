@@ -8,7 +8,7 @@ import { IconButton } from '@/components/ui/IconButton';
 // döngü yerine tema LİSTESİNİ açar (Açık / Koyu grupları, kayıttan).
 // Liste tembel yüklenir: bu düğme kabukta (Topbar), Radix ilk yüke binmez.
 import { applyTheme, currentTheme, DEFAULT_THEME, resolveTheme, THEME_LABEL as LABEL, THEME_GLYPH as GLYPH, themePref, type Theme, type ThemePref } from '@/lib/theme';
-import { uiT } from '@/lib/i18n';
+import { uiT, useLang } from '@/lib/i18n';
 
 const ThemeMenu = lazy(() => import('@/components/coremetry/ThemeMenu'));
 
@@ -18,6 +18,7 @@ const ThemeMenu = lazy(() => import('@/components/coremetry/ThemeMenu'));
  * script in index.html applies it pre-paint to avoid FOUC.
  */
 export function ThemeToggle() {
+  useLang(); // uiT kanca değil: dil değişince yeniden çiz
   // v0.8.285 — default matches the index.html boot default; the useEffect
   // below still reads the real applied attribute (a saved pref wins).
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
