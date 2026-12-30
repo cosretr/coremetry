@@ -394,8 +394,8 @@ func (r *run) watch() []route {
 		case ok && detect.EndpointEligible(p.calls, d.ep.svcs[x.svc].load):
 			k := seriesKey{d.epID(x.fam), x.key()}
 			b := d.baselineOf(k, hours)
-			if b.errOK && near(pc.MErr, p.failed/p.calls, p.calls, b.err) && d.poolCount(k) >= minPools ||
-				b.respOK && p.hasQ && (near(pc.MMedian, p.q[0], p.calls, b.p50) || near(pc.MP90, p.q[1], p.calls, b.p90)) {
+			if b.err.ok && near(pc.MErr, p.failed/p.calls, p.calls, b.err.v[0]) && d.pooled(k) ||
+				b.resp.ok && p.hasQ && (near(pc.MMedian, p.q[0], p.calls, b.resp.v[0]) || near(pc.MP90, p.q[1], p.calls, b.resp.v[1])) {
 				c.rank = 2
 			}
 		}
@@ -565,14 +565,15 @@ func (r *run) epHourJobs(h int64) []job {
 	return out
 }
 
-func (r *run) epSpreadJobs(want, limit int) []job {
+// epSpreadJobs — only boş: bütün aileler.
+func (r *run) epSpreadJobs(want, limit int, only ...int) []job {
 	d := r.d
 	if len(d.ep.routes) == 0 {
 		return nil
 	}
 	var l []slotSeries
 	for _, f := range d.epFamilies() {
-		if f.status != "" {
+		if f.status != "" && (len(only) == 0 || slices.Contains(only, d.epID(f.idx))) {
 			l = append(l, slotSeries{idx: d.epID(f.idx), name: "endpoint:" + f.pin.ID, offs: &d.ep.offs[f.idx], most: epOffsets, keep: depKeepSlots,
 				expr: func(off int64, failed bool) string {
 					if failed {
@@ -625,10 +626,6 @@ func (d *Detector) judgeRoute(r *run, ent string, x route, hours []int64, res *R
 	id, key := d.epID(x.fam), x.key()
 	k := seriesKey{id, key}
 	b := d.baselineOf(k, hours)
-	// Açık olay, geçmişi yetmez olunca bölümün kendi tabanıyla sürer.
-	ref := func(measure string, v [2]float64, ok bool) ([2]float64, bool) {
-		return d.eps[epKeyOf(measure, ent)].ref(id, r.hour(), v, ok)
-	}
 	var pool routePoint
 	poolOK, asked := false, false
 	last := 0.0
@@ -667,9 +664,8 @@ func (d *Detector) judgeRoute(r *run, ent string, x route, hours []int64, res *R
 		d.track(ek, y, r, &res.Events)
 	}
 
-	pools := d.poolCount(k)
-	errBase, errOK := ref(pc.MErr, [2]float64{b.err}, b.errOK)
-	spread, pooled := d.spreadIn(d.eps[epKeyOf(pc.MErr, ent)], k)
+	errBase, errOK := d.ref(series{key, true}, id, r.hour(), b.err)
+	spread, pooled := d.spreadIn(k)
 	e := &reading{base: errBase[0], ring: ring(func(p ml.RTPoint, failed float64) (float64, bool) { return failed / p.Load, true }, true)}
 	judge(pc.MErr, errOK && pooled, e, func() {
 		if e.pool = errPool(e.ring); asked {
@@ -678,10 +674,10 @@ func (d *Detector) judgeRoute(r *run, ent string, x route, hours []int64, res *R
 		e.pool.Expected = max(e.base, floorRate) * e.pool.Calls
 		e.pool.Spread = spread()
 	})
+	base, timed := d.ref(series{key, false}, id, r.hour(), b.resp)
 	for i, measure := range epMeasures[1:] {
-		base, ok := ref(measure, [2]float64{b.p50, b.p90}, b.respOK)
 		y := &reading{base: base[i], ring: ring(func(p ml.RTPoint, _ float64) (float64, bool) { return p.Q[i], p.Q != [2]float64{} }, false)}
-		judge(measure, ok, y, func() {
+		judge(measure, timed, y, func() {
 			y.pool = detect.Pool{Value: pool.q[i], Calls: pool.calls, OK: poolOK && pool.hasQ}
 			if !asked {
 				for _, s := range y.ring[ringSize-poolMinutes:] {
@@ -690,7 +686,7 @@ func (d *Detector) judgeRoute(r *run, ent string, x route, hours []int64, res *R
 			}
 		})
 	}
-	return !b.respOK || d.fams[x.fam].status != "" && (!b.errOK || pools < minPools)
+	return !timed || d.fams[x.fam].status != "" && !(errOK && pooled)
 }
 
 // coverEndpoints — ölçülen: son 5 dakikada en az bir kez okunan izlenen rota.

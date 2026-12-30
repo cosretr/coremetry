@@ -114,8 +114,9 @@ type memory struct {
 	hour   int64 // spread'in hesaplandığı saat
 
 	known   map[string][]span // Options.Incidents'tan
-	own     map[string][]span // kendi kapanan olaylarımız
-	open    map[string]int64  // açık olayı olan seri → en erken başlangıç (unix sn)
+	own     map[series][]span // kendi kapanan olaylarımız
+	open    map[series]int64  // açık olayı olan seri → en erken başlangıç (unix sn)
+	held    map[string]*held  // seri adı → olay sürerken ve sonrasında tutulan tabanlar
 	incAt   time.Time
 	incFail bool
 
@@ -141,9 +142,9 @@ func (d *Detector) Reset() {
 	defer d.mu.Unlock()
 	d.wait = backoff{}
 	m := &memory{frames: map[int64]*frame{}, hours: map[int64]*frame{}, cuts: map[string][]cut{}, heavy: map[string]bool{},
-		ask: map[string]*family{}, asked: map[string]bool{}, splits: halvings{}, lastFam: map[string]int{}, open: map[string]int64{},
+		ask: map[string]*family{}, asked: map[string]bool{}, splits: halvings{}, lastFam: map[string]int{}, open: map[series]int64{}, held: map[string]*held{},
 		pools: map[seriesKey][]slotPool{}, spread: map[seriesKey]float64{}, known: map[string][]span{},
-		own: map[string][]span{}, eps: map[epKey]*episode{}}
+		own: map[series][]span{}, eps: map[epKey]*episode{}}
 	for i, pin := range anomaly.REDFamilyPins() {
 		m.fams = append(m.fams, &family{idx: i, pin: pin, scale: ml.PinMsScale(pin), offs: maxOffsets})
 		m.slots = append(m.slots, map[int64]bool{})
@@ -264,12 +265,12 @@ func (d *Detector) prune(end int64) {
 			d.own[s] = l
 		}
 	}
-	oldest := func(fam int) int64 {
-		if fam >= len(d.fams) {
-			return end/slotSec - depKeepSlots
+	for name := range d.held {
+		if d.healthy(name) {
+			delete(d.held, name)
 		}
-		return end/slotSec - keepSlots
 	}
+	oldest := func(fam int) int64 { return end/slotSec - int64(d.keepOf(fam)) }
 	for i := range d.slots {
 		for k := range d.slots[i] {
 			if k < oldest(i) {

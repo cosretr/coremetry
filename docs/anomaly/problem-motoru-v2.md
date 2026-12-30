@@ -402,7 +402,7 @@ Plan 2026-12-30, taban v1.0.20. Motor metrikleri kendisi okur ve §2 kurallarıy
 2. **Bu yüzden taban `ml_series`'ten okunmaz.** Tablodaki `svc_count` ve `svc_p50/p90` aynı kesik cevaplardan yazılıyor (`ml/trace_red.go` `agg.add`). Faz 2 tabanını kendisi, VM'den kurar.
 
 ### Anahtar
-`problem_engine` ayarına `detect` alanı eklenir: `legacy` ya da `own`. Boş ya da yok = `legacy`; başka değer reddedilir. `{"mode":"shadow"}` geçerli kalır, `on` yine reddedilir. PUT'ta `detect` yoksa kayıtlı değer korunur; denetim kaydına eski ve yeni değer yazılır. `own` değilken okuyucu hiç çağrılmaz: VM ve Thanos sorgusu 0 (test kilitler).
+`problem_engine` ayarına `detect` alanı eklenir: `legacy` ya da `own`. Boş ya da yok = `legacy`; başka değer reddedilir. `{"mode":"shadow"}` geçerli kalır, `on` yine reddedilir. PUT'ta `detect` yoksa kayıtlı değer korunur; kayıt okunamıyorsa yalnız `off` yazılır (`detect` legacy olur), `shadow` reddedilir. Denetim kaydına eski ve yeni değer yazılır. `own` değilken okuyucu hiç çağrılmaz: VM ve Thanos sorgusu 0 (test kilitler).
 `own` iken v2'nin devraldığı ailelerin eski olayı motora verilmez; kalan aileler (monitör, sonda, ES log, exception, `db-*`, `runtime:*`, kullanıcı kuralı, SLO, `self-*`) eskisi gibi gelir. Anahtar dönünce bellek sıfırlanır; devreden kaynağın açık olayları "kaynak değişti" nedeniyle kapanır.
 
 ### Metrik aileleri ve kurallar
@@ -499,6 +499,8 @@ Kabul, her dilimde: sahte VM ile uçtan uca tik testi (dakikada ≤ 8 sorgu say�
 
 **İnceleme düzeltmeleri uygulandı** (yukarıdaki maddelerle çelişen yerde bu liste geçerlidir):
 - **Süren arıza kendi tabanına girmez.** Açık olayın başlangıcından sonrası, kapanmış arıza gibi tabandan ve oynaklıktan çıkarılır. Geçmiş böylece yetmez olursa olay, bölüm sırasında görülen son sağlam tabanla (önce aynı saat, yoksa en son görülen) ve oynaklıkla yargılanır. Yük olayında aynı saatin bölümdeki ilk tabanı kalır.
+- **Olay yalnız kendi ölçüsünü ayıklar.** Hata olayı hata tabanını ve oynaklığını, yavaşlama olayı süre tabanını siler; servisin olayı çiftin ve rotanın tabanını silmez. Öteki sınıfın ya da servisin olayı süren günler "kuşkulu"dur: sağlam gün 3'ün (havuz 250'nin) altına inince kullanılır. Son sağlam taban ve oynaklık bölümde değil seride tutulur; olay kapandıktan sonra da, günleri bellekten çıkana dek geçerlidir. Test: 1, 2, 3, 5 ve 8 gündür süren yavaşlamada gelen %15 hata servis, çift ve rotada açılır; 6. günde devralan liderde de.
+- **Havuzu yetmeyen çift ve rota** için de saklama süresinin (2 gün) tamamı okunur, en son sırada; devralınan olay bu okuma bitene dek bekler. Test: devirden 20, 60, 180 ve 720 dakika önce başlayan arıza aynı kimlikle, 105 dakika içinde yeniden ölçüldü.
 - **Eski kayıtlar.** Tabandan yalnız hata ve yavaşlama sınıfı ile çok sinyalli ML grubu çıkarılır; 24 saatten uzun kayıt hiç çıkarılmaz (medyan iki kötü günü eler). Bedeli: günlerce süren gerçek bir arızanın saatleri, motor onu kendi olayı olarak tanımıyorsa tabanda kalır.
 - **Yük 0** ölçülmüş sayılır: servis son bilinen ailesinde yargılanır, olay kapanana dek açık kalır.
 - **180 dakika ölçülemeyen olay** "ölçülemedi" nedeniyle kapanır, sessizce düşmez. Asılı servis de yük olayı kaybolunca ya da artışa dönünce kapanır.
@@ -509,14 +511,15 @@ Kabul, her dilimde: sahte VM ile uçtan uca tik testi (dakikada ≤ 8 sorgu say�
 - **Saatlik bucket sorgusu** dakikalıktan ayrı bölünür (en çok 8 grup); 422 ve zaman aşımında da bölünür.
 - **Çift tavanı:** izlenen çift havuz tavanına takılmaz, izlenmeyenlerin havuzu bırakılır. Tavanda düşen çift tam sayılır.
 - Sahte VM'de ölçülen: 3 servis, 2 rota, 3 istemci ailesi, lag ve havuzla tek 422'den sonra öğrenme 171. dakikada bitti; birleşik sorguların **hepsi sürekli** 422 dönerken servisler 159., rotalar 1.373. dakikada. 1.300 servis × 9 HTTP hedefinde süre 8 gruba bölündü ve izlenen 5.000 çiftin hepsi 25 dakikada en az bir kez okundu.
-- Kalan sınırlar: bütün aileleri sürekli ağır gelen büyük filoda rota öğrenmesi saatler sürer. 12 saatte öğrenilemeyen devralınmış olay "ölçülemedi" ile kapanır. Yeni lider, 3 sağlam günü kalmayan eski bir arızayı yeniden ölçemez. Rota taraması ve rota tabanı servis gruplarına bölünmez, ağır gelirse yalnız bekler. Prod VM yükü ölçülmedi.
+- Kalan sınırlar: bütün aileleri sürekli ağır gelen büyük filoda rota öğrenmesi saatler sürer. 12 saatte öğrenilemeyen devralınmış olay "ölçülemedi" ile kapanır. Yeni lider, 3 sağlam günü kalmayan eski bir arızayı yeniden ölçemez; çift ve rota hatasında sınır daha kısadır, yaklaşık bir gün (2 günlük havuzun 250 dilimi sağlam olmalı; 25 saatlik arızada çift ölçüldü, rota ölçülemedi). Böyle bir olay "ölçülemedi" ile kapanır ve arıza sürerken yeniden açılmayabilir. **Seviye kalıcı değişirse** (deploy sonrası yeni olağan) olay kendiliğinden kapanmaz: değer eski olağana dönene ya da lider değişene dek açık kalır; yeni seviyeyi kabul eden bir kural yoktur (soru 3). Rota taraması ve rota tabanı servis gruplarına bölünmez, ağır gelirse yalnız bekler. Prod VM yükü ölçülmedi.
 
 ### Bu gece dışarıda
 Node, host ve disk tespiti (olayları eski yoldan gelir) · JVM bellek, GC, CPU kısma · OTel havuz yüzdesi (üst sınır metriği yok) · kuyruk tüketen servisin giriş metriği · cluster boyutu (karar 9) · VM kayıt kuralı (karar 7) · exception · bakım verisini tabandan ayrıca çıkarma · tabanı diske yazma · `on` kipi ve yeni liste arayüzü · eski dedektörlerdeki 1.000 seri kesilmesinin düzeltilmesi · prod yük ölçümü.
 
-### Operatöre iki soru
+### Operatöre üç soru
 1. Eski yanıt süresi dedektöründeki 1.000 seri tavanı düzeltilsin mi? Kapsama artar; bugün görünmeyen servislerden yeni Problem ve bildirim gelir. *Öneri: önce prod'da kesilme sayılsın.*
 2. `detect: own` prod'da ne zaman açılsın? *Öneri: önce prep'te bir gün, VM sorgu süresi ve taranan örnek ölçülerek.*
+3. Kalıcı seviye değişimi ne zaman yeni olağan sayılsın? Bugün hiç: olay açık kalır. Seçenekler: seviye N gün kararlıysa ya da olay bir deploy ile başladıysa "yeni olağan" nedeniyle kapansın. *Öneri: 3 gün kararlı seviye; bedeli, düzeltilmemiş gerçek bir yavaşlamanın da 3 günde kapanmasıdır.*
 
 ## 9. Operatöre kalan kararlar
 1. **Exception'ın yeri.** Problems varsayılanında yalnız Problem görünsün; exception ve anomali çipleri kalsın. `on` kipinde exception'ın kendi P1/P2 bildirimi ve P1 anons maili kapansın, yalnız §2.4'teki üç durum bildirsin. *Öneri: evet.* Mevcut işlev ve bildirim değişir.

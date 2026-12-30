@@ -53,22 +53,119 @@ func overlaps(l []span, from, to int64) bool {
 	return slices.ContainsFunc(l, func(s span) bool { return s.from < to && from < s.to })
 }
 
-// broken — serinin adı servis, pairKey ya da topicKey'dir; ikili serinin
-// tabanı servisin arızalı saatlerini de almaz. Süren arıza da arızadır: kendi
-// dakikaları tabana ve oynaklığa girseydi olay sürerken kapanırdı.
-func (d *Detector) broken(name string, from, to int64) bool {
-	svc, _, pair := strings.Cut(name, keySep)
-	return overlaps(d.known[svc], from, to) || d.ownBroken(svc, from, to) || pair && d.ownBroken(name, from, to)
+// series — arızası tabandan çıkarılan seri: servis, pairKey ya da topicKey ve
+// ölçü sınıfı. Hata olayı hata tabanını, yavaşlama olayı süre tabanını siler.
+type series struct {
+	name string
+	err  bool
 }
 
-func (d *Detector) ownBroken(name string, from, to int64) bool {
-	start, open := d.open[name]
-	return open && start < to || overlaps(d.own[name], from, to)
+// soundness — bir aralığın tabana uygunluğu.
+type soundness int
+
+const (
+	broken soundness = iota // bilinen arıza ya da serinin aynı sınıftan olayı
+	usable                  // yalnız öteki sınıfın ya da çiftin/rotanın servisinin olayı var
+	sound
+)
+
+// sound — süren arıza da arızadır: kendi dakikaları tabana ve oynaklığa girseydi
+// olay sürerken kapanırdı. usable aralık ancak sağlamı yetmeyince kullanılır:
+// günlerce süren tek olay servisin öteki ölçülerini kör etmesin.
+func (d *Detector) sound(s series, from, to int64) soundness {
+	svc, _, sub := strings.Cut(s.name, keySep)
+	switch {
+	case overlaps(d.known[svc], from, to) || d.ownBroken(s, from, to):
+		return broken
+	case d.ownBroken(series{s.name, !s.err}, from, to) || sub && (d.ownBroken(series{svc, true}, from, to) || d.ownBroken(series{svc, false}, from, to)):
+		return usable
+	}
+	return sound
 }
 
+func (d *Detector) ownBroken(s series, from, to int64) bool {
+	start, open := d.open[s]
+	return open && start < to || overlaps(d.own[s], from, to)
+}
+
+// healthy — adın iki sınıfta da olayı yok.
 func (d *Detector) healthy(name string) bool {
-	_, open := d.open[name]
-	return !open && len(d.own[name]) == 0
+	for _, err := range []bool{true, false} {
+		if _, open := d.open[series{name, err}]; open || len(d.own[series{name, err}]) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// usual — bir ölçünün tabanı; sure: yalnız sağlam günlerden.
+type usual struct {
+	v        [2]float64
+	ok, sure bool
+}
+
+// days — ölçünün taban günleri.
+type days struct{ sound, all [2][]float64 }
+
+func (l *days) add(s soundness, v [2]float64) {
+	for i := range v {
+		if s == sound {
+			l.sound[i] = append(l.sound[i], v[i])
+		}
+		if s != broken {
+			l.all[i] = append(l.all[i], v[i])
+		}
+	}
+}
+
+func (l *days) usual() usual {
+	v, sure := l.sound, true
+	if len(v[0]) < minDays {
+		v, sure = l.all, false
+	}
+	return usual{[2]float64{median(v[0]), median(v[1])}, len(v[0]) >= minDays, sure}
+}
+
+// held — olayı olan (ya da son günlerde olmuş) serinin son tabanları ve
+// oynaklığı. Süren arızanın günleri ayıklandıkça geçmiş biter; seri o zaman
+// bunlarla yargılanır.
+type held struct {
+	refs    map[refKey][2]float64
+	spreads map[int]float64 // aile → oynaklık
+}
+
+// refKey — sınıf, taban ailesi ve günün saati (0–23); saat −1: son görülen.
+type refKey struct {
+	err       bool
+	fam, hour int
+}
+
+func (d *Detector) hold(name string) {
+	if d.held[name] == nil {
+		d.held[name] = &held{map[refKey][2]float64{}, map[int]float64{}}
+	}
+}
+
+// ref — serinin o saatteki tabanı. Sıra: sağlam günler, aynı saat için tutulan,
+// kuşkulu günler, son tutulan.
+func (d *Detector) ref(s series, fam int, hour int64, u usual) ([2]float64, bool) {
+	h := d.held[s.name]
+	if h == nil {
+		return u.v, u.ok
+	}
+	k, last := refKey{s.err, fam, int(hour / hourSec % 24)}, refKey{s.err, fam, -1}
+	old, has := h.refs[k]
+	if u.ok && (u.sure || !has) {
+		h.refs[k] = u.v
+		if _, seen := h.refs[last]; u.sure || !seen {
+			h.refs[last] = u.v
+		}
+		return u.v, true
+	}
+	if !has {
+		old, has = h.refs[last]
+	}
+	return old, has
 }
 
 // refreshIncidents — saat değişince; okunamadıysa 10 dakikada bir. Okunana dek
@@ -120,10 +217,10 @@ func (d *Detector) baseHours(hour int64) []int64 {
 
 // baseline — bir servis × ailenin o saatteki olağanı.
 type baseline struct {
-	p50, p90, load, err float64
-	respOK, loadOK      bool // medyanlar / yük kullanılabilir
-	errOK               bool
-	respRead, errRead   bool // taban saatlerinin tümü okundu; OK değilse geçmiş yetersizdir
+	resp, err         usual // p50, p90; hata oranı
+	load              float64
+	loadOK            bool
+	respRead, errRead bool // taban saatlerinin tümü okundu; ok değilse geçmiş yetersizdir
 }
 
 func (d *Detector) baseline(k seriesKey, hour int64) baseline {
@@ -135,8 +232,9 @@ func (d *Detector) baselineOf(k seriesKey, hours []int64) baseline {
 	if k.fam < 0 {
 		return b
 	}
-	var p50, p90, load, errs []float64
+	var resp, load, errs days
 	all := 0
+	svc, _, _ := strings.Cut(k.svc, keySep)
 	for _, h := range hours {
 		fr := d.hours[h]
 		if fr == nil || !fr.rt[k.fam].full() {
@@ -150,22 +248,24 @@ func (d *Detector) baselineOf(k seriesKey, hours []int64) baseline {
 			continue
 		}
 		all++
-		if d.broken(k.svc, h, h+hourSec) {
+		slow, failed := d.sound(series{k.svc, false}, h, h+hourSec), d.sound(series{k.svc, true}, h, h+hourSec)
+		if overlaps(d.known[svc], h, h+hourSec) {
 			continue
 		}
-		load = append(load, p.Load/60)
+		load.add(max(usable, min(slow, failed)), [2]float64{p.Load / 60})
 		if p.Load < minHourLoad {
 			continue
 		}
-		p50, p90 = append(p50, p.Q[0]), append(p90, p.Q[1])
+		resp.add(slow, p.Q)
 		if erFull {
-			errs = append(errs, min(fr.er[k.fam].m[k.svc]/p.Load, 1))
+			errs.add(failed, [2]float64{min(fr.er[k.fam].m[k.svc]/p.Load, 1)})
 		}
 	}
-	b.p50, b.p90, b.load, b.err = median(p50), median(p90), median(load), median(errs)
-	b.respOK, b.errOK = len(p50) >= minDays, len(errs) >= minDays
+	b.resp, b.err = resp.usual(), errs.usual()
+	usualLoad := load.usual()
+	b.load = usualLoad.v[0]
 	// Yük kararı haftalık geçmiş ister: servis bütün taban günlerinde vardı.
-	b.loadOK = b.respRead && all == len(hours) && len(load) >= minDays
+	b.loadOK = b.respRead && all == len(hours) && usualLoad.ok
 	return b
 }
 
@@ -181,17 +281,59 @@ func median(v []float64) float64 {
 	return (v[n-1] + v[n]) / 2
 }
 
-// poolCount — arıza dışı, isteği olan havuz sayısı.
-func (d *Detector) poolCount(k seriesKey) int {
-	n := 0
+// poolCount — isteği olan havuz sayısı; sure: sağlam olanlar tek başına yetiyor.
+func (d *Detector) poolCount(k seriesKey) (n int, sure bool) {
+	best := 0
 	svc, _, _ := strings.Cut(k.svc, keySep)
 	clean := len(d.known[svc]) == 0 && d.healthy(svc) && d.healthy(k.svc)
 	for _, p := range d.pools[k] {
-		if p.calls > 0 && (clean || !d.broken(k.svc, p.slot*slotSec, (p.slot+1)*slotSec)) {
+		if p.calls <= 0 {
+			continue
+		}
+		s := sound
+		if !clean {
+			s = d.sound(series{k.svc, true}, p.slot*slotSec, (p.slot+1)*slotSec)
+		}
+		if s == sound {
+			best++
+		}
+		if s != broken {
 			n++
 		}
 	}
-	return n
+	return n, best >= minPools
+}
+
+// pooled — oynaklığı hesaplanabilen ya da tutulan seri.
+func (d *Detector) pooled(k seriesKey) bool {
+	if n, _ := d.poolCount(k); n >= minPools {
+		return true
+	}
+	h := d.held[k.svc]
+	if h == nil {
+		return false
+	}
+	_, ok := h.spreads[k.fam]
+	return ok
+}
+
+// spreadIn — serinin oynaklığı; geçmiş yetmiyorsa ya da kuşkuluysa tutulan.
+// ok false: göreli karar verilemez.
+func (d *Detector) spreadIn(k seriesKey) (get func() float64, ok bool) {
+	n, sure := d.poolCount(k)
+	h := d.held[k.svc]
+	if h != nil {
+		if v, has := h.spreads[k.fam]; has && !(sure && n >= minPools) {
+			return func() float64 { return v }, true
+		}
+	}
+	return func() float64 {
+		v := d.spreadOf(k)
+		if h != nil {
+			h.spreads[k.fam] = v
+		}
+		return v
+	}, n >= minPools
 }
 
 // spreadOf — serinin oynaklığı; saatte bir hesaplanır. Çağıran önce poolCount'a
@@ -200,10 +342,14 @@ func (d *Detector) spreadOf(k seriesKey) float64 {
 	if v, ok := d.spread[k]; ok {
 		return v
 	}
+	least := usable
+	if _, sure := d.poolCount(k); sure {
+		least = sound
+	}
 	var use []slotPool
 	var rates []float64
 	for _, p := range d.pools[k] {
-		if p.calls > 0 && !d.broken(k.svc, p.slot*slotSec, (p.slot+1)*slotSec) {
+		if p.calls > 0 && d.sound(series{k.svc, true}, p.slot*slotSec, (p.slot+1)*slotSec) >= least {
 			use = append(use, p)
 			rates = append(rates, float64(p.failed/p.calls))
 		}
@@ -216,8 +362,8 @@ func (d *Detector) spreadOf(k seriesKey) float64 {
 		rate, ok := byHour[h]
 		if !ok {
 			rate = own
-			if b := d.baseline(k, h); b.errOK {
-				rate = b.err
+			if b := d.baseline(k, h); b.err.ok {
+				rate = b.err.v[0]
 			}
 			byHour[h] = rate
 		}
@@ -334,10 +480,67 @@ func (r *run) fillJobs(left int) []job {
 	add(r.epSpreadJobs(wantSlots, left))
 	hours(now, askedEp, r.epHourJobs)
 	hours(next, askedEp, r.epHourJobs)
-	if d.thin && left > 0 && len(jobs) == 0 {
-		add(r.spreadJobs(keepSlots, left))
+	if left > 0 && len(jobs) == 0 {
+		if d.thin {
+			add(r.spreadJobs(keepSlots, left))
+		}
+		if thin := d.thinFams(r.end); left > 0 && len(thin) > 0 {
+			add(r.depSpreadJobs(depKeepSlots, left, thin...))
+			add(r.epSpreadJobs(depKeepSlots, left, thin...))
+		}
 	}
 	return jobs
+}
+
+// unread — ailenin en yeni want diliminden okunmamışı var. Saklama süresinden
+// eskisi okunmaz.
+func (d *Detector) unread(fam, want int, end int64) bool {
+	for s := d.anchor; s > max(d.anchor-int64(want), end/slotSec-int64(d.keepOf(fam))); s-- {
+		if !d.slots[fam][s] {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Detector) keepOf(fam int) int {
+	if fam >= len(d.fams) {
+		return depKeepSlots
+	}
+	return keepSlots
+}
+
+// poolsDone — serinin oynaklığı için okunacak dilim kalmadı: havuzu yetmeyen
+// seride saklama süresinin tamamı okunur.
+func (d *Detector) poolsDone(k seriesKey, end int64) bool {
+	return d.poolsRead(k.fam) && (k.svc == "" || d.pooled(k) || !d.unread(k.fam, d.keepOf(k.fam), end))
+}
+
+// thinFams — izlenen bir çiftin ya da rotanın havuzu yetmeyen ve daha eski
+// dilimi okunabilecek aileler.
+func (d *Detector) thinFams(end int64) []int {
+	var out []int
+	var deep []bool
+	for i := range d.slots {
+		deep = append(deep, i >= len(d.fams) && d.unread(i, depKeepSlots, end))
+	}
+	add := func(fam int, key string, load float64, open bool) {
+		if deep[fam] && (open || load >= lowLoad) && !d.pooled(seriesKey{fam, key}) {
+			deep[fam], out = false, append(out, fam)
+		}
+	}
+	for key, f := range d.pairs {
+		if fr := d.frames[end]; deep[f.id] && fr != nil {
+			add(f.id, key, fr.rt[f.id].m[key].Load, d.pairOpen(f, key))
+		}
+	}
+	for ent, x := range d.ep.routes {
+		if fam := d.epID(x.fam); deep[fam] {
+			p, _ := d.lastRoute(x, end)
+			add(fam, x.key(), p.calls, d.routeOpen(ent))
+		}
+	}
+	return out
 }
 
 func (r *run) hourJobs(h int64) []job {

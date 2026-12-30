@@ -439,9 +439,13 @@ func (d *Detector) latWaiting(f *depFam, svc string, now time.Time, end, seen in
 	return false
 }
 
-func (r *run) depSpreadJobs(want, limit int) []job {
+// depSpreadJobs — only boş: bütün aileler.
+func (r *run) depSpreadJobs(want, limit int, only ...int) []job {
 	var l []slotSeries
 	for _, f := range r.d.presentDeps() {
+		if len(only) > 0 && !slices.Contains(only, f.id) {
+			continue
+		}
 		l = append(l, slotSeries{idx: f.id, name: "bağımlılık:" + f.f.ID, offs: &f.offs, most: depOffsets, keep: depKeepSlots,
 			expr: func(off int64, failed bool) string {
 				if failed {
@@ -613,10 +617,9 @@ func (d *Detector) judgePairErr(r *run, f *depFam, svc, target string, hours []i
 	b := d.baselineOf(k, hours)
 	if !f.hasErr { // hata 0 mı, etiket mi yok bilinmiyor
 		d.track(key, nil, r, &res.Events)
-		return false, !b.errOK || d.poolCount(k) < minPools
+		return false, !b.err.ok || !d.pooled(k)
 	}
-	ep := d.eps[key]
-	base, has := ep.ref(f.id, r.hour(), [2]float64{b.err}, b.errOK)
+	base, has := d.ref(series{name, true}, f.id, r.hour(), b.err)
 	x := &reading{fam: f.id, base: base[0], ring: d.ring(r.end, func(fr *frame) detect.Sample {
 		p, ok := fr.rt[f.id].m[name]
 		if !ok || !(p.Load > 0) || !fr.er[f.id].full() || fr.er[f.id].gone {
@@ -631,7 +634,7 @@ func (d *Detector) judgePairErr(r *run, f *depFam, svc, target string, hours []i
 	}
 	x.v = detect.Decide(pc.MDepErr, x.ring, x.base, detect.Pool{})
 	clean = quiet(x.ring, x.v) && !d.isOpen(key)
-	spread, pooled := d.spreadIn(ep, k)
+	spread, pooled := d.spreadIn(k)
 	if !pooled {
 		d.track(key, nil, r, &res.Events)
 		return clean, true
@@ -646,28 +649,24 @@ func (d *Detector) judgePairErr(r *run, f *depFam, svc, target string, hours []i
 	return clean, false
 }
 
-// latBase — çiftin olağan yüzdelikleri; 3 sağlam gün yoksa ok = false.
-func (d *Detector) latBase(f *depFam, name string, hours []int64) (b quantiles, ok bool) {
-	var v [2][]float64
+// latBase — çiftin olağan yüzdelikleri.
+func (d *Detector) latBase(f *depFam, name string, hours []int64) usual {
+	var l days
 	for _, h := range hours {
 		fr := d.hours[h]
-		if fr == nil || !fr.lat[f.id-len(d.fams)].full() || fr.rt[f.id].m[name].Load < minHourLoad || d.broken(name, h, h+hourSec) {
+		if fr == nil || !fr.lat[f.id-len(d.fams)].full() || fr.rt[f.id].m[name].Load < minHourLoad {
 			continue
 		}
 		if q, ok := fr.lat[f.id-len(d.fams)].m[name]; ok {
-			v[0], v[1] = append(v[0], q[0]), append(v[1], q[1])
+			l.add(d.sound(series{name, false}, h, h+hourSec), q)
 		}
 	}
-	if len(v[0]) < minDays {
-		return b, false
-	}
-	return quantiles{median(v[0]), median(v[1])}, true
+	return l.usual()
 }
 
 func (d *Detector) judgePairTime(r *run, f *depFam, svc, target string, hours []int64, res *Result) (clean bool) {
 	key, name, li := depEpKey(pc.MDepLat, f, svc, target), pairKey(svc, target), f.id-len(d.fams)
-	usual, enough := d.latBase(f, name, hours)
-	base, ok := d.eps[key].ref(f.id, r.hour(), usual, enough)
+	base, ok := d.ref(series{name, false}, f.id, r.hour(), d.latBase(f, name, hours))
 	if !ok {
 		d.track(key, nil, r, &res.Events)
 		return false

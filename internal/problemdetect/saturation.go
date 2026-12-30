@@ -123,16 +123,16 @@ func (r *run) lagHourJobs(fr *frame, end int64) []job {
 	})}
 }
 
-func (d *Detector) lagBase(name string, hours []int64) (float64, bool) {
-	var l []float64
+func (d *Detector) lagBase(name string, hours []int64) usual {
+	var l days
 	for _, h := range hours {
-		if fr := d.hours[h]; fr != nil && !d.broken(name, h, h+hourSec) {
+		if fr := d.hours[h]; fr != nil {
 			if v, ok := fr.lag.m[name]; ok {
-				l = append(l, v)
+				l.add(d.sound(series{name, false}, h, h+hourSec), [2]float64{v})
 			}
 		}
 	}
-	return median(l), len(l) >= minDays
+	return l.usual()
 }
 
 // stepTopics — dakikada bir. Yokluk ancak sorgu tam geldiyse ve servisin
@@ -181,8 +181,7 @@ func (d *Detector) judgeTopics(r *run, hours []int64, res *Result) {
 	for _, name := range slices.Sorted(maps.Keys(names)) {
 		svc, topic, _ := strings.Cut(name, keySep)
 		var x *reading
-		usual, enough := d.lagBase(name, hours)
-		if b, has := d.eps[lagKey(pc.MLag, svc, topic)].ref(0, r.hour(), [2]float64{usual}, enough); has {
+		if b, has := d.ref(series{name, false}, 0, r.hour(), d.lagBase(name, hours)); has {
 			base := b[0]
 			x = &reading{fam: d.deps[0].id, base: base, svc: svc, ring: d.ring(r.end, func(fr *frame) detect.Sample {
 				v, ok := fr.lag.m[name]

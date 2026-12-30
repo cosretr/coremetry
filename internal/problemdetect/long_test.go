@@ -409,10 +409,10 @@ func TestHeavyHourIsSplit(t *testing.T) {
 			t.Fatalf("dk %d: dakikalık ölçüm de düştü: %+v", m, r.Coverage)
 		}
 	}
-	if b := d.baseline(seriesKey{0, "svc-aa"}, d.hour*hourSec); !b.respOK || r.Coverage.Learning != 0 {
+	if b := d.baseline(seriesKey{0, "svc-aa"}, d.hour*hourSec); !b.resp.ok || r.Coverage.Learning != 0 {
 		t.Errorf("%+v %+v", b, r.Coverage)
 	}
-	if len(d.cuts["süre:http"]) != 0 {
+	if len(d.cuts["http"]) != 0 {
 		t.Error("saatlik ağırlık dakikalık sorguyu da böldü")
 	}
 }

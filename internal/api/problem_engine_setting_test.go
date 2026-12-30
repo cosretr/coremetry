@@ -47,7 +47,8 @@ func TestProblemEngineRoutes(t *testing.T) {
 	}
 }
 
-// Gövdede detect yoksa kayıtlı değer korunur; kayıtlı değer bilinmiyorsa yazılmaz.
+// Gövdede detect yoksa kayıtlı değer korunur; kayıtlı değer bilinmiyorsa yalnız
+// kapatma yazılır.
 func TestProblemEnginePutKeepsDetect(t *testing.T) {
 	own := chstore.ProblemEngineSetting{Mode: "shadow", Detect: "own"}
 	old := chstore.ProblemEngineSetting{Mode: "shadow"}
@@ -62,6 +63,7 @@ func TestProblemEnginePutKeepsDetect(t *testing.T) {
 		{old, old, nil, "", false},
 		{chstore.ProblemEngineSetting{Mode: "shadow", Detect: "legacy"}, own, nil, "legacy", false},
 		{old, chstore.ProblemEngineSetting{}, gone, "", true},
+		{chstore.ProblemEngineSetting{Mode: "off"}, chstore.ProblemEngineSetting{}, gone, "", false},
 		{own, chstore.ProblemEngineSetting{}, gone, "own", false},
 	} {
 		got, err := mergeProblemEnginePut(c.in, c.stored, c.readErr)
