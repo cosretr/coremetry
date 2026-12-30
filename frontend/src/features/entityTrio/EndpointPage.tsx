@@ -259,14 +259,14 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
             red.win.p95Ms == null && red.win.avgMs != null ? { label: s('m.avg'), value: durText(red.win.avgMs, lang) } : { label: s('m.p95'), value: durText(red.win.p95Ms, lang) },
           ],
           stack, fixedChip: { kind: 'service', id: service },
+          // Klasik v0.10.1200: cluster kapsamı (?cluster=) — servisin pencerede görülen cluster'ları.
+          scope: (clusterOptions.length > 1 || scopeCluster) && (
+              <SegmentedControl<string> aria-label={s('h.cluster')} size="sm" value={scopeCluster}
+                options={[{ value: '', label: tr('ep.allClusters') }, ...clusterOptions.map(c => ({ value: c, label: c }))]}
+                onChange={v => setEp({ cluster: v })} />
+          ),
           actions: (
             <>
-              {/* Klasik v0.10.1200: cluster kapsamı (?cluster=) — servisin pencerede görülen cluster'ları. */}
-              {(clusterOptions.length > 1 || scopeCluster) && (
-                <SegmentedControl<string> aria-label={s('h.cluster')} size="sm" value={scopeCluster}
-                  options={[{ value: '', label: tr('ep.allClusters') }, ...clusterOptions.map(c => ({ value: c, label: c }))]}
-                  onChange={v => setEp({ cluster: v })} />
-              )}
               {canEditRules && !key.entry && (
                 <Button type="button" variant="outline" size="sm" onClick={() => setAlertOpen(true)}>{tr('ep.alertBtn')}</Button>
               )}

@@ -15,6 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Button } from '@/components/shadcn/button';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
+import { CopyButton } from '@/components/CopyButton';
 import { Spinner } from '@/components/Spinner';
 import { HealthDot, healthFromProblems } from '@/components/coremetry/HealthDot';
 import { fmtPctLang, tf, useLang, useT } from '@/lib/i18n';
@@ -120,6 +121,8 @@ export interface HeadInfo {
   icon?: ReactNode;
   /** Servis kataloğu etiketleri (sahip, SRE, nöbet, runbook …): eni değişken olduğu için düğmelerle değil bilgi satırında. */
   catalog?: ReactNode;
+  /** Sayfa kapsamı seçici (endpoint: cluster) — eni cluster sayısıyla değişir, düğmelerin arasında durmaz. */
+  scope?: ReactNode;
   /** Klasik sayfanın başlık eylemleri (CoSRE'ye sor, alarm, sağlık kontrolü …) — aynı bileşenler. */
   actions?: ReactNode;
   /** v0.10.2501 — grubun EN SAĞINDA duran eylem (servis: "⋮ Traces", Open in'in yanında). */
@@ -128,7 +131,7 @@ export interface HeadInfo {
   logsHref?: string;
   tracesHref?: string;
   /** Diğer sayfa bağlantıları: ≤ 2 ise düz bağlantı düğmesi, fazlası tek "Şurada aç ▾" menüsünde. */
-  extraLinks?: { label: string; href: string }[];
+  extraLinks?: { label: string; href: string; title?: string }[];
 }
 
 /** Sağlık: TEK nokta tanımı (components/coremetry/HealthDot — yalnız açık Problem'den, klasik
@@ -178,20 +181,23 @@ export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: 
   // bağlantıları ≤ 2 ise düz bağlantı, fazlası tek menü.
   const extra = head.extraLinks ?? [];
   return (
-    <header className="trio-eh">
+    // 2026-12-30 — düğmelerin yeri addan bağımsız: ad tek başına ilk satırda, düğmeler hep
+    // ikinci satırın sağında, durum hep ikinci satırın başında (operatör: "bazı servislerde
+    // butonlar aynı hizada, bazılarında değil"). Eni değişken her şey üçüncü satırda.
+    <header className={k === 'pod' ? 'trio-eh trio-eh--pod' : 'trio-eh'}>
       <div className="trio-eh__r1">
-        <div className="trio-eh__id">
-          <span className="trio-eh__ico">{head.icon ?? <KindIcon kind={k} />}</span>
-          <div className="trio-eh__idtext">
-            <div className="trio-eh__kind">{s(`kind.${k}` as TrioKey)}</div>
-            <div className="trio-eh__nm"><h1 className={k === 'service' ? '' : 'mono'}>{head.name}</h1><HealthLabel h={head.health} /></div>
-          </div>
-        </div>
+        <span className="trio-eh__ico">{head.icon ?? <KindIcon kind={k} />}</span>
+        {k === 'pod' && <span className="trio-eh__kind">{s('kind.pod')}</span>}
+        <h1 className={k === 'service' ? '' : 'mono'} title={head.name}>{head.name}</h1>
+        <CopyButton value={head.name} title={s('h.copyName')} copiedTitle={s('h.copied')} />
         {head.kpis.length > 0 && <div className="trio-eh__kpis">
           {head.kpis.map(x => (
             <div key={x.label} className="trio-kpi"><span className="trio-kpi__l">{x.label}</span><span className={x.tone ? `trio-kpi__v cell-${x.tone}` : 'trio-kpi__v'}>{x.value}</span></div>
           ))}
         </div>}
+      </div>
+      <div className="trio-eh__bar">
+        <HeadMeta nav={nav} head={head} env={env} />
         <div className="trio-eh__act">
           {head.actions}
           <Button type="button" variant="outline" size="icon-sm" aria-label={s('h.info')} title={s('h.info')} aria-pressed={nav.state.panel === 'info'}
@@ -204,28 +210,40 @@ export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: 
             <Menu label={`${s('h.openIn')} ▾`}>
               {extra.map(l => <DropdownMenuItem key={l.href} asChild><Link to={l.href}>{l.label}</Link></DropdownMenuItem>)}
             </Menu>
-          ) : extra.map(l => <Button key={l.href} asChild variant="ghost" size="sm"><Link to={l.href}>{l.label}</Link></Button>)}
+          ) : extra.map(l => <Button key={l.href} asChild variant="ghost" size="sm"><Link to={l.href} title={l.title}>{l.label}</Link></Button>)}
           {head.actionsEnd}
         </div>
       </div>
-      <HeadMeta nav={nav} head={head} env={env} />
+      <HeadExtras nav={nav} head={head} />
     </header>
   );
 }
 
-/** Başlığın ikinci satırı: sahip · ortam · cluster · namespace · durum + kapsam çipleri.
+/** İkinci satırın solu: sağlık · sahip · ortam · cluster · namespace · durum.
  *  v0.10.2529 (operatör: "Owner iki defa gözüküyor") — her olgu bir kez, her değer etiketli. */
 export function HeadMeta({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: string }) {
   const s = useS();
   return (
-    <div className={head.catalog ? 'trio-eh__r2 trio-eh__r2--cat' : 'trio-eh__r2'}>
+    <div className="trio-eh__r2">
+      <HealthLabel h={head.health} />
       {!head.ownerInChip && <span><b>{s('h.owner')}</b>{head.owner || '—'}</span>}
       <span><b>{s('h.env')}</b>{env || s('h.allEnv')}</span>
       {!!head.clusters?.length && <span><b>{s('h.cluster')}</b><CappedList items={head.clusters} href={c => clusterHref(c, nav.keep.range)} /></span>}
       {!!head.namespaces?.length && <span><b>{s('f.ns')}</b><CappedList items={head.namespaces}
         href={head.clusters?.length === 1 ? ns => namespaceHref(head.clusters![0], ns, nav.keep.range) : undefined} /></span>}
       {head.status && <span><b>{s('h.status')}</b>{head.status}</span>}
+    </div>
+  );
+}
+
+/** Üçüncü satır: eni varlığa göre değişen her şey (katalog etiketleri, cluster kapsamı, kapsam çipleri). */
+function HeadExtras({ nav, head }: { nav: TrioNav; head: HeadInfo }) {
+  const { scope, t } = nav.state;
+  if (!head.catalog && !head.scope && !head.fixedChip && !scope.length && t == null) return null;
+  return (
+    <div className={head.catalog ? 'trio-eh__r3 trio-eh__r3--cat' : 'trio-eh__r3'}>
       {head.catalog}
+      {head.scope}
       <Chips nav={nav} fixed={head.fixedChip} />
     </div>
   );
