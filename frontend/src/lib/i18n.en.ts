@@ -12179,7 +12179,7 @@ export const EN: Record<string, string> = {
   'ui.m.noUpstreamCallersOrDownstreamDependencie': "No upstream callers or downstream dependencies for",
   'ui.m.noUsersYetCreateTheFirst': "No users yet — create the first user to start.",
   'ui.m.noWorkload': "(no workload)",
-  'ui.m.noisyRulesLast24h': "⚡ Noisy rules (last 24h)",
+  'ui.m.noisyRulesLast24h': "Noisy rules (last 24h)",
   'ui.m.none': "none",
   'ui.m.none2': "None",
   'ui.m.noneDefined': "(none defined)",

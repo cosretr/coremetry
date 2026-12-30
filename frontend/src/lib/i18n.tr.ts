@@ -12077,7 +12077,7 @@ export const TR: Record<string, string> = {
   'ui.m.noUpstreamCallersOrDownstreamDependencie': "Çağıran ya da çağrılan servis yok:",
   'ui.m.noUsersYetCreateTheFirst': "Henüz kullanıcı yok — başlamak için ilk kullanıcıyı oluştur.",
   'ui.m.noWorkload': "(iş yükü yok)",
-  'ui.m.noisyRulesLast24h': "⚡ Gürültülü kurallar (son 24 sa)",
+  'ui.m.noisyRulesLast24h': "Gürültülü kurallar (son 24 sa)",
   'ui.m.none': "yok",
   'ui.m.none2': "Yok",
   'ui.m.noneDefined': "(tanımlı yok)",
