@@ -62,6 +62,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/promapi"
 	"github.com/cilcenk/coremetry/internal/sourcestate"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
@@ -334,7 +335,7 @@ func (s *Server) buildServicesMetricRanking(ctx context.Context, rd servicesREDM
 			defer wg.Done()
 			qctx, qcancel := context.WithTimeout(ctx, servicesMetricRankQueryCap)
 			defer qcancel()
-			j.res, j.err = rd.QueryPromQLInstant(qctx, j.q, to)
+			j.res, j.err = servicesMetricRankRead(qctx, rd, j.q, to)
 		}(j)
 	}
 	wg.Wait()
@@ -352,6 +353,26 @@ func (s *Server) buildServicesMetricRanking(ctx context.Context, rd servicesREDM
 		servicesMetricRankAssign(out.Services, servicesMetricRankFold(j.f, svcLabel, col, j.res))
 	}
 	return out, nil, nil
+}
+
+// servicesMetricRankSeriesCap — filo sorgusunun seri tavanı: servis başına en
+// çok 3 satır (iki durum sınıfı + gecikme).
+const servicesMetricRankSeriesCap = 40_000
+
+// servicesMetricRankRead — filo cevabı ya tamdır ya hata: 1.000 seride sessizce
+// kesilen cevapta kalan servisler span değeriyle sıralanıyordu (v1.0.29).
+func servicesMetricRankRead(ctx context.Context, rd servicesREDMetricReader, q string, at time.Time) ([]chstore.SpanMetricSeries, error) {
+	w, ok := rd.(interface {
+		QueryPromQLInstantUpTo(ctx context.Context, query string, at time.Time, maxSeries int) ([]chstore.SpanMetricSeries, bool, error)
+	})
+	if !ok {
+		return rd.QueryPromQLInstant(ctx, q, at)
+	}
+	rows, cut, err := w.QueryPromQLInstantUpTo(ctx, q, at, servicesMetricRankSeriesCap)
+	if err == nil && cut {
+		return nil, promapi.TooManySeries("victoriametrics", servicesMetricRankSeriesCap)
+	}
+	return rows, err
 }
 
 // servicesMetricRankWinS — /services-red-metric ile aynı pencere kıskacı.

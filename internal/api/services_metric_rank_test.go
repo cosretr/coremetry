@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -207,6 +208,46 @@ func TestServicesMetricRankBuild(t *testing.T) {
 	rd.failID = redFamilyGRPCStable
 	if _, notes, err = s.buildServicesMetricRanking(context.Background(), rd, "spanCount", "", "", from, to, false); err == nil || len(notes) != 1 {
 		t.Errorf("kısmi okuma hata olmalı: %v %v", err, notes)
+	}
+}
+
+// fleetRankReader — 1.400 servis; düz okuma 1.000 seride sessizce keser.
+type fleetRankReader struct {
+	rankReader
+	limit int // 0 = çağıranın tavanı
+}
+
+func (r *fleetRankReader) QueryPromQLInstant(ctx context.Context, q string, at time.Time) ([]chstore.SpanMetricSeries, error) {
+	rows, err := r.rankReader.QueryPromQLInstant(ctx, q, at)
+	return rows[:min(len(rows), 1000)], err
+}
+
+func (r *fleetRankReader) QueryPromQLInstantUpTo(ctx context.Context, q string, at time.Time, maxSeries int) ([]chstore.SpanMetricSeries, bool, error) {
+	if r.limit > 0 {
+		maxSeries = r.limit
+	}
+	rows, err := r.rankReader.QueryPromQLInstant(ctx, q, at)
+	n := min(len(rows), maxSeries)
+	return rows[:n], n < len(rows), err
+}
+
+// TestServicesMetricRankWholeFleet — v1.0.29: 1.000. seriden sonraki servisler
+// metrik değeriyle sıralanır; sığmayan cevapta kısmi sıra yapılmaz.
+func TestServicesMetricRankWholeFleet(t *testing.T) {
+	to := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	rows := make([]chstore.SpanMetricSeries, 1400)
+	for i := range rows {
+		rows[i] = rankSeries(float64(i+1), "service_name", fmt.Sprintf("svc-%04d", i), "cm_s", "ok")
+	}
+	rd := &fleetRankReader{rankReader: rankReader{byFam: map[string][]chstore.SpanMetricSeries{redFamilyHTTP: rows}}}
+	s := &Server{}
+	res, _, err := s.buildServicesMetricRanking(context.Background(), rd, "spanCount", "", "", to.Add(-time.Hour), to, false)
+	if err != nil || len(res.Services) != 1400 {
+		t.Fatalf("servis=%d err=%v", len(res.Services), err)
+	}
+	rd.limit = 1200
+	if _, notes, err := s.buildServicesMetricRanking(context.Background(), rd, "spanCount", "", "", to.Add(-time.Hour), to, false); err == nil || len(notes) == 0 {
+		t.Errorf("kesik cevap kısmi sıra olmamalı: %v %v", err, notes)
 	}
 }
 

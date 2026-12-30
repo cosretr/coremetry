@@ -577,6 +577,12 @@ func (v vmMetricSource) QueryPromQLInstant(ctx context.Context, query string, at
 	return out, upstream(err)
 }
 
+// QueryPromQLInstantUpTo — çağıranın seri tavanı; truncated = cevap kesildi.
+func (v vmMetricSource) QueryPromQLInstantUpTo(ctx context.Context, query string, at time.Time, maxSeries int) ([]chstore.SpanMetricSeries, bool, error) {
+	out, cut, err := v.svc.QueryPromQLInstantUpTo(ctx, query, at, maxSeries)
+	return out, cut, upstream(err)
+}
+
 func (v vmMetricSource) QueryPromQLRange(ctx context.Context, query string, from, to time.Time, stepSeconds, maxDataPoints int) ([]chstore.SpanMetricSeries, error) {
 	out, err := v.svc.QueryPromQLRange(ctx, query, from, to, stepSeconds, maxDataPoints)
 	return out, upstream(err)

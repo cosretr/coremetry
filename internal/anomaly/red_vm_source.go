@@ -402,7 +402,7 @@ func (s *vmREDSource) refreshStatus(ctx context.Context, vm REDVM, fi int, vnow 
 	}
 	qctx, cancel := context.WithTimeout(ctx, vmQueryTimeout)
 	defer cancel()
-	ser, err := vm.QueryPromQLInstant(qctx, q, vnow)
+	ser, err := instantWhole(qctx, vm, q, vnow)
 	if err != nil {
 		if m.statusSvc != nil && vnow.Sub(m.statusAt) < vmMetaStale {
 			return 1

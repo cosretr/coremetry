@@ -14,6 +14,9 @@ import (
 // vmAdapter — *vmetrics.Service Configured + QueryPromQLRange'ı zaten sağlar.
 type vmAdapter struct{ svc *vmetrics.Service }
 
+// vmSeriesCap — giriş özeti sorgularının seri tavanı (servis başına bir satır).
+const vmSeriesCap = 40_000
+
 // VMServiceLabel — v0.10.1948: VM'de service.name'in etiketi (Deps.ServiceLabel).
 func VMServiceLabel() string { return vmetrics.ServiceLabel() }
 
@@ -26,5 +29,8 @@ func (a vmAdapter) QueryPromQLRange(ctx context.Context, q string, from, to time
 	if a.svc == nil {
 		return nil, errors.New("loginsummary: VM yapılandırılmamış")
 	}
-	return a.svc.QueryPromQLRange(ctx, q, from, to, step, maxPts)
+	// Servis başına bir satır: 1.000 serilik varsayılan tavan kalan servisleri
+	// "sakin" gösteriyordu (v1.0.29).
+	rows, _, err := a.svc.QueryPromQLRangeUpTo(ctx, q, from, to, step, maxPts, vmSeriesCap)
+	return rows, err
 }

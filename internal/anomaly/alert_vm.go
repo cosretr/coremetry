@@ -214,7 +214,7 @@ func (r *AlertVMReader) refreshPresence(ctx context.Context, vm REDVM, fi int, v
 	}
 	qctx, cancel := context.WithTimeout(ctx, vmQueryTimeout)
 	defer cancel()
-	ser, err := vm.QueryPromQLInstant(qctx, q, vnow)
+	ser, err := instantWhole(qctx, vm, q, vnow)
 	if err != nil {
 		if p.scopeKey == m.scopeKey && p.svc != nil && vnow.Sub(p.at) < vmMetaStale {
 			return 1 // eski küme geçerli (okunamadı ≠ yok)
@@ -440,7 +440,7 @@ func (r *AlertVMReader) Prepare(ctx context.Context, needs []AlertVMNeed, now ti
 			defer func() { <-sem }()
 			qctx, qc := context.WithTimeout(bctx, vmQueryTimeout)
 			defer qc()
-			ser, err := st.vm.QueryPromQLInstant(qctx, p.query, vnow)
+			ser, err := instantWhole(qctx, st.vm, p.query, vnow)
 			out[i] = res{p: p, ser: ser, err: err}
 		}(i, p)
 	}
