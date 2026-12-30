@@ -183,7 +183,7 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 			return
 		}
 		pool = d.w.Pool(s.ent.ID, s.key, minute)
-		v = absolute(s.ring, pool)
+		v = detect.Absolute(s.ring, pool)
 	default:
 		if s.ent.Kind == "endpoint" && !s.ep.open && !detect.EndpointEligible(last.Load, d.serviceLoad(s.ent.Service)) {
 			return
@@ -246,23 +246,6 @@ func (d *detector) serviceLoad(service string) float64 {
 		return s.ring[ringSize-1].Load
 	}
 	return 0
-}
-
-// absolute — tabansız servis. Kural yalnız havuzu görür; başlangıç ve temiz
-// dakika sayısı aynı eşikle dakika örneklerinden çıkar.
-func absolute(ring []detect.Sample, pool detect.Pool) detect.Verdict {
-	v := detect.DecideAbsolute(pool)
-	v.CleanRun, v.Onset = 0, -1
-	for i := len(ring) - 1; i >= 0 && ring[i].OK && ring[i].Value < v.Threshold; i-- {
-		v.CleanRun++
-	}
-	for i := len(ring) - closeClean; i < len(ring); i++ {
-		if ring[i].OK && ring[i].Value >= v.Threshold {
-			v.Onset = i
-			break
-		}
-	}
-	return v
 }
 
 // judgeCut — tüketicinin lag serisi kesildi mi (karar 10).

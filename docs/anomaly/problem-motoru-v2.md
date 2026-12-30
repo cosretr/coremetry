@@ -466,6 +466,14 @@ Karar 4 (mutlak kural, yük düşüşü, asılı servis) ve 10 (lag kesilmesi) o
 
 Kabul, her dilimde: sahte VM ile uçtan uca tik testi (dakikada ≤ 8 sorgu sayılır), kesik cevapta `StBlind`, `legacy`'de sıfır sorgu, eski motor testleri değişmeden geçer. `e2e` kataloğu dilim öncesiyle aynı sonucu verir.
 
+**F2-1 uygulandı** (`internal/problemdetect`, `internal/problemengine/source.go`). Plandan sapanlar:
+- Birleşik hata sorgusu ağır gelip düşerse aile aile bölünür; yalnız düşen aile bekler.
+- Etiket keşfi aile başına en çok 2 istek sayılır ve dakikalık tavana dahildir; süresi dolan etiket yer yoksa sonraki dakika tazelenir.
+- 8 MiB ya da 40.000 seri aşılınca bölme hash ile değil, servis adının bir karakterine göre `regex` ile yapılır; adlar VM'den listelenir. Listede olmayan ad da tam bir gruba düşer.
+- Lider devrinde açık olaylar kimlik dizininden alınır (`varlık|ölçü|başlangıç dakikası`) ve başlıkta "yeniden ölçülüyor" denir. Dizinde öncelik yoktur; devralınan Problemin önceliği yeniden ölçülünce hesaplanır.
+- Arıza ayıklama eski motorun P1/P2 kayıtlarını gün gün okur. Bir gün 2.000 satır tavanına takılırsa liste hiç kullanılmaz, yalnız medyan kalır ve kapsama `incidentsUnknown` der.
+- Sahte VM'de 4 servisle öğrenme 17 dakikada bitti (test). Prod'daki süre ve yük ölçülmedi.
+
 ### Bu gece dışarıda
 Node, host ve disk tespiti (olayları eski yoldan gelir) · JVM bellek, GC, CPU kısma · OTel havuz yüzdesi (üst sınır metriği yok) · kuyruk tüketen servisin giriş metriği · cluster boyutu (karar 9) · VM kayıt kuralı (karar 7) · exception · bakım verisini tabandan ayrıca çıkarma · tabanı diske yazma · `on` kipi ve yeni liste arayüzü · eski dedektörlerdeki 1.000 seri kesilmesinin düzeltilmesi · prod yük ölçümü.
 

@@ -48,11 +48,13 @@ import (
 	"github.com/cilcenk/coremetry/internal/mcpclient"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/metricsrc"
+	"github.com/cilcenk/coremetry/internal/ml"
 	"github.com/cilcenk/coremetry/internal/monitor"
 	"github.com/cilcenk/coremetry/internal/notify"
 	"github.com/cilcenk/coremetry/internal/oracle"
 	"github.com/cilcenk/coremetry/internal/otlp"
 	"github.com/cilcenk/coremetry/internal/pipeline"
+	"github.com/cilcenk/coremetry/internal/problemdetect"
 	"github.com/cilcenk/coremetry/internal/problemengine"
 	"github.com/cilcenk/coremetry/internal/prochard"
 	"github.com/cilcenk/coremetry/internal/rag"
@@ -1460,22 +1462,6 @@ func main() {
 		rolloutLeader.SetOnAcquire(func() { rolloutRec.Tick(ctx) })
 		rolloutLeader.Start(chstore.WithQueryTag(ctx, "worker:rollout-reconciler"))
 		go rolloutRec.Run(ctx)
-		// Problem motoru v2, gölge (docs/anomaly/problem-motoru-v2.md): eski motorun
-		// olaylarını okur, yalnız problem_engine_shadow ve problem_engine_index
-		// ayarlarına yazar; problems ve bildirim değişmez. Kip problem_engine
-		// ayarındadır: varsayılan shadow; off'ta hiç okumaz
-		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine).
-		store.LoadProblemEngine(ctx)
-		cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
-		engineLeader := cache.NewLeaderHolder(lockImpl, problemengine.LockKey, cache.LeaderTTL(time.Minute))
-		engineLeader.Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
-		go problemengine.New(store, evaluator.NewGraphLive(entity.LiveIndexFor(cacheImpl), func() []string {
-			var ids []string
-			for _, c := range (rolloutClusterSource{thanosSvc}).Clusters() {
-				ids = append(ids, c.ID)
-			}
-			return ids
-		}), store, engineLeader).Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
 		// v0.10.982 — ROLLOUTS v2 P2.2: canlı KSM dedektörü (rollout_events +
 		// rollout_workload_state tek yazıcısı), kendi kilidi "rollout-detector".
 		// Bayrak: rollouts.enabled VE rollouts.source="v2". Hedefler: etkin
@@ -1536,6 +1522,36 @@ func main() {
 	// tick'inde 15 dk'da bir ≤ 3 istek; etiket eşlemesi (pod) yoksa atlanır.
 	if entitySyncer != nil {
 		entitySyncer.SetMetricSource(vmSvc)
+	}
+	if mode.worker {
+		// Problem motoru v2, gölge (docs/anomaly/problem-motoru-v2.md): eski motorun
+		// olaylarını okur, yalnız problem_engine_shadow ve problem_engine_index
+		// ayarlarına yazar; problems ve bildirim değişmez. Kip problem_engine
+		// ayarındadır: varsayılan shadow; off'ta hiç okumaz
+		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine).
+		// detect=own iken servis hata oranını ve yanıt süresini VM'den kendisi
+		// ölçer (varsayılan legacy: VM'e hiç sormaz); bu yüzden vmSvc'nin kayıtlı
+		// ayarı yüklendikten sonra başlar.
+		store.LoadProblemEngine(ctx)
+		cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
+		engineLeader := cache.NewLeaderHolder(lockImpl, problemengine.LockKey, cache.LeaderTTL(time.Minute))
+		engineLeader.Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
+		engine := problemengine.New(store, evaluator.NewGraphLive(entity.LiveIndexFor(cacheImpl), func() []string {
+			var ids []string
+			for _, c := range (rolloutClusterSource{thanosSvc}).Clusters() {
+				ids = append(ids, c.ID)
+			}
+			return ids
+		}), store, engineLeader)
+		engine.SetDetector(problemdetect.New(problemdetect.Options{
+			VM:      vmSvc,
+			IsBatch: func(service string) bool { return store.AnomalySensitivityForDetectors().IsBatchService(service) },
+			Calendar: func() (chstore.AnomalyCalendarConfig, *time.Location) {
+				return ml.CalendarFor(store.AnomalySensitivityForDetectors())
+			},
+			Incidents: problemengine.PastIncidents(store),
+		}))
+		go engine.Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
 	}
 	// v0.10.1905 — anonim login özeti (docs/frontend/login-redesign.md). Branding
 	// anahtarları (loginSummary/loginTopology) her rolde bellekte tutulur: uç

@@ -303,6 +303,23 @@ func DecideAbsolute(pool Pool) Verdict {
 	return v
 }
 
+// Absolute — DecideAbsolute ve dakika örnekleri. Kural yalnız havuzu görür;
+// başlangıç ve temiz dakika sayısı aynı eşikle örneklerden çıkar.
+func Absolute(ring []Sample, pool Pool) Verdict {
+	v := DecideAbsolute(pool)
+	v.CleanRun, v.Onset = 0, -1
+	for i := len(ring) - 1; i >= 0 && ring[i].OK && ring[i].Value < v.Threshold; i-- {
+		v.CleanRun++
+	}
+	for i := max(0, len(ring)-window); i < len(ring); i++ {
+		if ring[i].OK && ring[i].Value >= v.Threshold {
+			v.Onset = i
+			break
+		}
+	}
+	return v
+}
+
 // Emit — karar bu tik olay yazar mı: yeni ateşleme ya da açık olayın uzatması.
 func Emit(v Verdict, open bool) bool { return v.Fire || (open && v.Hold) }
 

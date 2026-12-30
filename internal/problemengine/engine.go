@@ -6,6 +6,9 @@
 // motorun karşılaştırmasını yazar. YAZDIĞI TEK ŞEY system_settings'teki iki
 // problem_engine_* blob'udur: Problem satırı, olay ve bildirim yazan hiçbir
 // yol yoktur (Writer arayüzü; test kilitler).
+//
+// Ayarda detect=own iken servis hata oranı ve yanıt süresini motorun kendi
+// dedektörü (problemdetect) verir; eski motorun aynı iki ailesi okunmaz.
 package problemengine
 
 import (
@@ -24,6 +27,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/entity"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemdetect"
 )
 
 const (
@@ -68,6 +72,18 @@ type Live interface {
 	HostView(ctx context.Context) (*entity.LiveView, bool)
 }
 
+// Detector — motorun kendi tespiti (problemdetect.Detector).
+type Detector interface {
+	Tick(ctx context.Context, now time.Time) (problemdetect.Result, error)
+	Reset()
+}
+
+// adopter — lider devrinde öncekinin açık olaylarını kimliğinden taşıyabilen
+// dedektör.
+type adopter interface {
+	Adopt(ids []string, now time.Time)
+}
+
 // Engine — gölge motor. Tick aynı anda tek kez koşar.
 type Engine struct {
 	r      Reader
@@ -75,6 +91,7 @@ type Engine struct {
 	w      Writer
 	leader interface{ IsLeader() bool }
 	cfg    pc.Config
+	det    Detector // nil: kendi tespiti yok
 
 	mu   sync.Mutex
 	term *term // liderlik süresince; nil = lider değil ya da kapalı
@@ -110,6 +127,13 @@ type term struct {
 
 	skipped, failed, writeFailed int
 
+	own      bool                // son tikin kaynağı
+	ownKnown bool                // own geçerli (ilk tik koştu)
+	adopted  bool                // devralınan olaylar dedektöre verildi
+	owned    map[string]pc.Event // değişebilir kaynağın (ownedDetector ya da det) açık olayları
+	coverage *chstore.ProblemEngineCoverage
+	detErr   string // günlüğe yazılmış son dedektör hatası
+
 	index    blobGate
 	shadow   blobGate
 	lastRead chstore.ProblemEngineRead
@@ -139,6 +163,17 @@ func digest(b []byte) uint64 {
 // New — live nil olabilir (node ve host bağı kurulmaz).
 func New(r Reader, live Live, w Writer, leader interface{ IsLeader() bool }) *Engine {
 	return &Engine{r: r, live: live, w: w, leader: leader, cfg: pc.DefaultConfig()}
+}
+
+// SetDetector — Start'tan önce, bir kez.
+func (e *Engine) SetDetector(d Detector) { e.det = d }
+
+// drop — liderlik belleğini ve dedektörünkini atar. e.mu tutulurken çağrılır.
+func (e *Engine) drop() {
+	e.term = nil
+	if e.det != nil {
+		e.det.Reset()
+	}
 }
 
 // Start — 60 sn'de bir tik; ctx bitince döner.
@@ -191,7 +226,7 @@ func (e *Engine) safeTick(ctx context.Context, now time.Time) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			e.mu.Lock()
-			e.term = nil
+			e.drop()
 			e.mu.Unlock()
 			err = fmt.Errorf("panik: %v", r)
 		}
@@ -205,16 +240,17 @@ func (e *Engine) safeTick(ctx context.Context, now time.Time) (err error) {
 func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if chstore.CurrentProblemEngine().Mode != chstore.ProblemEngineShadowMode || !e.leader.IsLeader() {
-		e.term = nil
+	set := chstore.CurrentProblemEngine()
+	if set.Mode != chstore.ProblemEngineShadowMode || !e.leader.IsLeader() {
+		e.drop()
 		return nil
 	}
 	if e.term == nil {
 		e.term = &term{closed: map[string]int64{}, hist: map[string][]pc.Episode{}, mag: map[string]float64{},
-			prio: map[string]string{}, drops: map[int64]map[string]int{}}
+			prio: map[string]string{}, drops: map[int64]map[string]int{}, owned: map[string]pc.Event{}}
 	}
 	t := e.term
-	in, err := e.read(ctx, t, now)
+	in, err := e.read(ctx, t, set.OwnDetect() && e.det != nil, now)
 	if err != nil {
 		t.failed++ // eksik girdiyle karar verilmez
 		return err
@@ -245,11 +281,12 @@ type input struct {
 	old      []chstore.Problem
 	partial  bool // olay okuması kesildi: bu tikte bağ kurulmaz
 	unmapped map[string]int
-	none     int // hedefi hiçbir varlığa uymayan
-	many     int // birden çok varlığa uyan
+	none     int        // hedefi hiçbir varlığa uymayan
+	many     int        // birden çok varlığa uyan
+	owned    []pc.Event // etkin kaynağın olayları
 }
 
-func (e *Engine) read(ctx context.Context, t *term, now time.Time) (input, error) {
+func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (input, error) {
 	began := time.Now()
 	in := input{unmapped: map[string]int{}}
 	rows, truncated, err := e.r.ProblemEngineMLEvents(ctx, now, mlLimit)
@@ -290,6 +327,9 @@ func (e *Engine) read(ctx context.Context, t *term, now time.Time) (input, error
 	}
 
 	for _, r := range rows {
+		if own && ownedDetector(r.Detector) {
+			continue
+		}
 		ev, ok := FromMLEvent(r, nil) // hedef topolojiden sonra çözülür
 		if !ok {
 			if r.Stage != chstore.MLStageClosed {
@@ -305,8 +345,16 @@ func (e *Engine) read(ctx context.Context, t *term, now time.Time) (input, error
 		if r.Pod != "" && ev.Measure == mPodOutlier {
 			pods[ev.ID] = r.Pod
 		}
+		if ownedDetector(r.Detector) {
+			in.owned = append(in.owned, ev)
+			continue
+		}
 		in.batch.Events = append(in.batch.Events, ev)
 	}
+	if err := e.detect(ctx, t, own, &in, now); err != nil {
+		return in, err
+	}
+	in.batch.Events = append(in.batch.Events, t.switched(own, in.owned, now)...)
 	in.batch.Events = append(in.batch.Events, legacy...)
 	e.refreshTopology(ctx, t, in.batch.Events, now)
 	e.refreshCaps(ctx, t, now)
@@ -364,7 +412,7 @@ func (t *term) markChronic(evs []pc.Event, now time.Time) {
 		}
 	}
 	for i := range evs {
-		if e := &evs[i]; e.State == pc.StClosed && e.EndNs >= from {
+		if e := &evs[i]; e.State == pc.StClosed && e.EndNs >= from && e.EndReason != reasonSwitched {
 			t.closed[key(e)] = max(t.closed[key(e)], e.EndNs)
 		}
 	}
@@ -666,6 +714,10 @@ func (t *term) countDrops(now time.Time) {
 // fill — karşılaştırmaya motorun kendi sayaçlarını ekler.
 func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, now time.Time) {
 	r.Mode = chstore.ProblemEngineShadowMode
+	r.Detect, r.Coverage = chstore.ProblemEngineDetectLegacy, nil
+	if t.own {
+		r.Detect, r.Coverage = chstore.ProblemEngineDetectOwn, t.coverage
+	}
 	r.Read = t.lastRead
 	r.Read.SkippedTicks, r.Read.FailedTicks, r.Read.WriteFailures = t.skipped, t.failed, t.writeFailed
 	r.WeakMembers, r.TotalMembers = t.st.WeakMembers()
@@ -737,6 +789,11 @@ func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineSh
 func reportSum(r chstore.ProblemEngineShadow) (uint64, error) {
 	r.At = 0
 	r.Read.DurationMs, r.Read.MLRows, r.Read.OpenRows, r.Read.ResolvedRows, r.Read.Relations, r.Read.RelationReads = 0, 0, 0, 0, 0, 0
+	if r.Coverage != nil {
+		c := *r.Coverage
+		c.Queries, c.DurationMs = 0, 0
+		r.Coverage = &c
+	}
 	b, err := json.Marshal(r)
 	return digest(b), err
 }

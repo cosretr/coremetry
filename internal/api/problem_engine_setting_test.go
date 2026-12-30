@@ -38,11 +38,47 @@ func TestProblemEngineRoutes(t *testing.T) {
 			t.Errorf("%s oturumsuz: %d", m, w.Code)
 		}
 	}
-	for _, body := range []string{`{"mode":"on"}`, `{`} {
+	for _, body := range []string{`{"mode":"on"}`, `{`, `{"mode":"shadow","detect":"both"}`} {
 		w := httptest.NewRecorder()
 		s.putProblemEngine(w, httptest.NewRequest(http.MethodPut, "/api/admin/problem-engine", strings.NewReader(body)))
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d", body, w.Code)
 		}
+	}
+}
+
+// Gövdede detect yoksa kayıtlı değer korunur; kayıtlı değer bilinmiyorsa yazılmaz.
+func TestProblemEnginePutKeepsDetect(t *testing.T) {
+	own := chstore.ProblemEngineSetting{Mode: "shadow", Detect: "own"}
+	old := chstore.ProblemEngineSetting{Mode: "shadow"}
+	gone := errors.New("depo kapalı")
+	for _, c := range []struct {
+		in, stored chstore.ProblemEngineSetting
+		readErr    error
+		want       string
+		fail       bool
+	}{
+		{chstore.ProblemEngineSetting{Mode: "off"}, own, nil, "own", false},
+		{old, old, nil, "", false},
+		{chstore.ProblemEngineSetting{Mode: "shadow", Detect: "legacy"}, own, nil, "legacy", false},
+		{old, chstore.ProblemEngineSetting{}, gone, "", true},
+		{own, chstore.ProblemEngineSetting{}, gone, "own", false},
+	} {
+		got, err := mergeProblemEnginePut(c.in, c.stored, c.readErr)
+		if (err != nil) != c.fail || (!c.fail && (got.Detect != c.want || got.Mode != c.in.Mode)) {
+			t.Errorf("%+v → %+v, %v", c, got, err)
+		}
+		if c.fail && !errors.Is(err, gone) {
+			t.Errorf("neden kayboldu: %v", err)
+		}
+	}
+	if _, err := decodeProblemEnginePut([]byte(`{"mode":"shadow","detect":"both"}`)); !errors.Is(err, chstore.ErrProblemEngineDetect) {
+		t.Errorf("geçersiz detect: %v", err)
+	}
+	if got := problemEngineAudit(own, old, nil); got != `{"mode":"shadow","previous":"shadow","detect":"own","previousDetect":"legacy"}` {
+		t.Errorf("audit %s", got)
+	}
+	if got := problemEngineAudit(own, old, gone); !strings.Contains(got, `"previousDetect":"okunamadı"`) {
+		t.Errorf("audit %s", got)
 	}
 }

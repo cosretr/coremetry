@@ -1,0 +1,203 @@
+// Package problemdetect — Problem motoru v2'nin kendi tespiti
+// (docs/anomaly/problem-motoru-v2.md §2.2, §4.2, §8b): servis hata oranını,
+// yanıt süresini ve yükü VictoriaMetrics'ten okur, problemcore/detect
+// kurallarıyla olay üretir. Hiçbir şey yazmaz; bellek liderlik süresincedir.
+//
+// Ölçülemeyen hiçbir şey sağlıklı sayılmaz: sorgu hatası, kesik ya da kısmi
+// cevap, bekleme, eksik etiket ve satırı gelmeyen servis örneği OK = false
+// yapar, açık olay StBlind ile taşınır.
+package problemdetect
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/cilcenk/coremetry/internal/anomaly"
+	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/ml"
+	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
+)
+
+const (
+	minuteSec = 60
+	hourSec   = 3600
+	daySec    = 24 * hourSec
+	minuteNs  = int64(time.Minute)
+
+	dataLag    = 120 * time.Second // collector dışa aktarımı + VM gecikmesi
+	ringSize   = 12                // bellekteki dakika
+	backfill   = 2                 // atlanan dakikanın geri tamamlandığı tik
+	keepDays   = 8                 // saat ve arıza belleği
+	maxErrors  = 5
+	srcVM      = "vm"
+	seriesCap  = 40_000
+	labelsOK   = time.Hour        // bulunan etiket
+	labelsGone = 15 * time.Minute // VM'de olmayan aile
+	labelsErr  = time.Minute      // düşen keşif
+	incRetry   = 10 * time.Minute
+)
+
+// VM — tespitin VictoriaMetrics'ten istedikleri (*vmetrics.Service karşılar).
+type VM interface {
+	Configured() bool
+	MetricLabelMap() vmetrics.LabelMap
+	MetricLabelNamesIn(ctx context.Context, metric string, from, to time.Time) ([]string, bool, error)
+	MetricLabelValuesIn(ctx context.Context, metric, label string, from, to time.Time, limit int) ([]string, bool, error)
+	QueryPromQLInstantCapped(ctx context.Context, query string, at time.Time, maxSeries int) ([]chstore.SpanMetricSeries, error)
+}
+
+// Incident — serviste bilinen arıza dönemi; tabana girmez.
+type Incident struct {
+	Service  string
+	From, To time.Time
+}
+
+// Options — VM dışındakiler nil olabilir.
+type Options struct {
+	VM       VM
+	IsBatch  func(service string) bool
+	Calendar func() (chstore.AnomalyCalendarConfig, *time.Location)
+	// Incidents — hata dönerse liste kullanılmaz, taban yalnız medyana dayanır.
+	Incidents func(ctx context.Context, from, to time.Time) ([]Incident, error)
+}
+
+// Result — bir tikin olayları ve kapsaması.
+type Result struct {
+	Events   []pc.Event
+	Coverage chstore.ProblemEngineCoverage
+}
+
+// Detector — tek liderin dedektörü. Tick, Adopt ve Reset sırayla koşar.
+type Detector struct {
+	o  Options
+	mu sync.Mutex
+
+	bud  budget // Reset'te korunur: tavan dakikanındır, liderliğin değil
+	wait backoff
+
+	*memory
+}
+
+// memory — Reset'in attığı her şey.
+type memory struct {
+	fams     []*family
+	first    int64              // okunan ilk dakikanın sonu
+	frames   map[int64]*frame   // dakika sonu → okuma
+	hours    map[int64]*frame   // saat başı → okuma
+	cuts     map[string][]cut   // sorgu birimi → servis bölmesi
+	ask      map[string]*family // bölünmek için servis listesi beklenen birimler
+	errSplit bool               // hata sorgusu aileye bölündü
+
+	pools  map[seriesKey][]slotPool
+	slots  []map[int64]bool // aile → okunmuş 5 dakikalık dilimler
+	anchor int64            // geçmişten okunacak en yeni dilim
+	spread map[seriesKey]float64
+	hour   int64 // spread'in hesaplandığı saat
+
+	known   map[string][]span // Options.Incidents'tan
+	own     map[string][]span // kendi kapanan olaylarımız
+	incAt   time.Time
+	incFail bool
+
+	eps  map[epKey]*episode
+	need []int // servislerin kullandığı aileler, kalabalıktan aza
+	thin bool  // geçmiş havuzu yetmeyen seri var
+}
+
+// New — sorgu atmaz.
+func New(o Options) *Detector {
+	d := &Detector{o: o}
+	d.Reset()
+	return d
+}
+
+// Reset — bütün bellek ve geri çekilme sıfırlanır; sorgu atılmaz.
+func (d *Detector) Reset() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.wait = backoff{}
+	m := &memory{frames: map[int64]*frame{}, hours: map[int64]*frame{}, cuts: map[string][]cut{}, ask: map[string]*family{},
+		pools: map[seriesKey][]slotPool{}, spread: map[seriesKey]float64{}, known: map[string][]span{},
+		own: map[string][]span{}, eps: map[epKey]*episode{}}
+	for i, pin := range anomaly.REDFamilyPins() {
+		m.fams = append(m.fams, &family{idx: i, pin: pin, scale: ml.PinMsScale(pin), offs: maxOffsets})
+		m.slots = append(m.slots, map[int64]bool{})
+	}
+	d.memory = m
+}
+
+// Tick — tamamlanan dakikayı okur, tabanı ilerletir ve olayları verir. Sorgu
+// hatası tikin hatası değildir: Coverage.Errors'a yazılır.
+func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	began := time.Now()
+	ctx, cancel := context.WithTimeout(ctx, tickBudget)
+	defer cancel()
+
+	r := &run{d: d, now: now, end: now.Add(-dataLag).Truncate(time.Minute).Unix()}
+	if d.first == 0 {
+		d.first, d.anchor = r.end, r.end/slotSec-1
+	}
+	if d.o.VM == nil || !d.o.VM.Configured() {
+		r.fail("VictoriaMetrics yapılandırılmamış")
+	} else {
+		r.exec(ctx, append(r.discover(true), r.listNames()...))
+		r.exec(ctx, r.minutes())
+		r.refreshIncidents(ctx)
+		d.poolFromFrames(r.end)
+	}
+	views := d.views(r.end)
+	d.needFrom(views, r)
+	if d.o.VM != nil && d.o.VM.Configured() {
+		r.exec(ctx, r.discover(false))
+		r.fill(ctx)
+	}
+	d.prune(r.end)
+
+	res := Result{}
+	res.Events, res.Coverage = d.judge(views, r)
+	c := &res.Coverage
+	c.Queries, c.DurationMs = d.bud.usedAt(now), time.Since(began).Milliseconds()
+	c.Skipped, c.Errors, c.Backoff, c.IncidentsUnknown = r.skipped, r.errs, d.wait.names(now), d.incFail
+	return res, nil
+}
+
+func (d *Detector) prune(end int64) {
+	for k := range d.frames {
+		if k <= end-ringSize*minuteSec {
+			delete(d.frames, k)
+		}
+	}
+	old := end - keepDays*daySec
+	for k := range d.hours {
+		if k < old {
+			delete(d.hours, k)
+		}
+	}
+	for s, l := range d.own {
+		if l = slices.DeleteFunc(l, func(x span) bool { return x.to < old }); len(l) == 0 {
+			delete(d.own, s)
+		} else {
+			d.own[s] = l
+		}
+	}
+	oldest := end/slotSec - keepSlots
+	for i := range d.slots {
+		for k := range d.slots[i] {
+			if k < oldest {
+				delete(d.slots[i], k)
+			}
+		}
+	}
+	for k, l := range d.pools {
+		if l = slices.DeleteFunc(l, func(p slotPool) bool { return p.slot < oldest }); len(l) == 0 {
+			delete(d.pools, k)
+		} else {
+			d.pools[k] = l
+		}
+	}
+}
