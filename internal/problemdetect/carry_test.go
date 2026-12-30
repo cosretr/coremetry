@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -183,6 +184,104 @@ func TestWavyUsualAcrossLeaders(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Önce günlerce süren arıza ve öteki ölçüde hafif artış, sonra o ölçüde gerçek
+// arıza, sonra devir: hafif artışlı günler devredilen düz tabanı ezmez. Eziyor,
+// olay arıza sürerken "temiz" kapanıp yeni kimliklerle açılıyordu.
+func TestMildDaysDoNotReplaceCarriedBase(t *testing.T) {
+	const from, second, handover = 100, 100 + 4*1440, 100 + 6*1440
+	const to = handover + 1500
+	slow := func(k float64) during { return func(m *vmtest.Minute) { m.Ms *= k } }
+	for _, c := range []struct {
+		name             string
+		first, mild, bad during
+		svcOnly          bool // ilk arıza yalnız serviste, çift ve rotada hafif artış
+		meas             []string
+		want             int // hafif hatalı günler oynaklığı büyütür: serviste hata olayı doğmaz
+	}{
+		{"hata sonra yavaşlık", broke(0.2), slow(1.4), slow(2.5), false, []string{pc.MMedian, pc.MDepLat}, 3},
+		{"yavaşlık sonra hata", slow(6), broke(0.018), broke(0.026), false, []string{pc.MErr, pc.MDepErr}, 2},
+		{"servis hatası, çift ve rota yavaşlığı", broke(0.2), slow(1.4), slow(2.5), true, []string{pc.MMedian, pc.MDepLat}, 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := func(load float64, salt int, svc bool) func(time.Time) vmtest.Minute {
+				g := fault(steady(load, 0.01, salt), from, second, c.mild)
+				if svc || !c.svcOnly {
+					g = fault(g, from, to+9999, c.first)
+				}
+				g = fault(g, second, to, c.bad)
+				return func(at time.Time) vmtest.Minute {
+					m := g(at)
+					if c.meas[0] == pc.MErr && at.Hour()%3 == 0 { // yavaşlık yeni olağan olmaz
+						m.Ms *= 2
+					}
+					return m
+				}
+			}
+			lead := func() *Detector {
+				_, d := auxSetup(t, Options{}, vmtest.Extra{Deps: []vmtest.Dep{db("orders", "ordersdb", f(1500, 7, false))}},
+					routed(http("orders", f(3000, 1, true)), rota("/a", f(1400, 11, false))))
+				return d
+			}
+			d, ids := lead(), map[string]string{}
+			for m := range to {
+				if m == handover || m == handover+30 { // ikinci devirde de kaybolmaz
+					d = next(t, d, lead(), m)
+				}
+				for _, e := range tick(t, d, m).Events {
+					if m < second || !slices.Contains(c.meas, e.Measure) {
+						continue
+					}
+					k := eventKey(e)
+					if old := ids[k]; old != "" && old != e.ID || e.State == pc.StClean || e.State == pc.StClosed {
+						t.Fatalf("devir%+d: önceki %q, %+v", m-handover, old, e)
+					}
+					ids[k] = e.ID
+				}
+			}
+			if len(ids) != c.want {
+				t.Errorf("açılan %v", ids)
+			}
+		})
+	}
+}
+
+// Düz seride yalnız önceki liderin gördüğü saatler tabanlı sayılır; görülmeyen
+// saatte yeni lider kendi okuduğunu kullanır.
+func TestCarryKnownHours(t *testing.T) {
+	lead := func() *Detector {
+		_, d := setup(t, Options{}, http("orders", steady(600, 0.002, 1)))
+		tick(t, d, 0)
+		return d
+	}
+	d, key := lead(), svcKey("orders", pc.MMedian)
+	ep := &episode{}
+	ep.begin(key.name(), at(0).UnixNano())
+	ep.fam = 0
+	d.eps[key] = ep
+	d.hold("orders")
+	for _, h := range []int{-1, 0, 5, 23} {
+		d.held["orders"].refs[refKey{false, 0, h}] = [2]float64{80, 200}
+	}
+	for range 2 {
+		d = next(t, d, lead(), 1)
+		s := series{"orders", false}
+		doubt := usual{v: [2]float64{120, 300}, ok: true}
+		if v, ok := d.ref(s, 0, 5*hourSec, doubt); !ok || v[0] != 80 {
+			t.Errorf("görülen saat: %v %v", v, ok)
+		}
+		if n := len(d.held["orders"].refs); n != 4 {
+			t.Errorf("%d taban", n)
+		}
+	}
+	if v, _ := d.ref(series{"orders", false}, 0, 6*hourSec, usual{v: [2]float64{120, 300}, ok: true}); v[0] != 120 {
+		t.Errorf("görülmeyen saat: %v", v)
+	}
+	if v, _ := d.ref(series{"orders", false}, 0, 5*hourSec, usual{v: [2]float64{90, 210}, ok: true, sure: true}); v[0] != 90 {
+		t.Errorf("sağlam okuma öne geçmedi: %v", v)
 	}
 }
 

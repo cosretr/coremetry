@@ -33,8 +33,11 @@ type Open struct {
 	Spread *float64  `json:"v,omitempty"`
 	// Day — hata ve sürede olağan gün içinde değişiyorsa günün saatine göre (UTC)
 	// aynı tabanlar; −1 = bilinmiyor, Base geçerlidir.
-	Day     [][]float64 `json:"d,omitempty"`
-	Pending bool        `json:"p,omitempty"` // mutlak kural açtı
+	Day [][]float64 `json:"d,omitempty"`
+	// Flat — Day yokken Base'in geçerli olduğu bilinen saatler (bit = UTC saati).
+	// Kalanı bilinmiyor: yeni lider orada kendi okuduğunu kullanır.
+	Flat    uint32 `json:"h,omitempty"`
+	Pending bool   `json:"p,omitempty"` // mutlak kural açtı
 }
 
 // Shorten — yer darsa bir adım kısalır. Sıra: eski yük olayları (tek başına
@@ -118,7 +121,7 @@ func (d *Detector) carryOpens() []Open {
 					if x.Base = []float64{digits(v[0])}; v[1] != 0 {
 						x.Base = append(x.Base, digits(v[1]))
 					}
-					x.Day = h.day(s.err, fam, v, len(x.Base))
+					x.Day, x.Flat = h.day(s.err, fam, v, len(x.Base))
 				}
 				if v, ok := h.spreads[fam]; ok && s.err {
 					v = digits(v)
@@ -147,8 +150,9 @@ func (d *Detector) carryOpens() []Open {
 	return out
 }
 
-// day — serinin saatlik tabanları, ilk n ölçü; hepsi last'a yakınsa nil.
-func (h *held) day(err bool, fam int, last [2]float64, n int) [][]float64 {
+// day — serinin saatlik tabanları, ilk n ölçü; hepsi last'a yakınsa yalnız
+// bilinen saatler (flat).
+func (h *held) day(err bool, fam int, last [2]float64, n int) (out [][]float64, flat uint32) {
 	out, wavy := make([][]float64, n), false
 	for i := range out {
 		out[i] = slices.Repeat([]float64{-1}, 24)
@@ -159,15 +163,16 @@ func (h *held) day(err bool, fam int, last [2]float64, n int) [][]float64 {
 		for hour := range out[i] {
 			if v, ok := h.refs[refKey{err, fam, hour}]; ok {
 				out[i][hour] = digits(v[i])
+				flat |= 1 << hour
 				usual := max(last[i], least)
 				wavy = wavy || math.Abs(max(v[i], least)-usual) > dayBand*usual
 			}
 		}
 	}
 	if !wavy {
-		return nil
+		return nil, flat
 	}
-	return out
+	return out, 0
 }
 
 // digits — 4 anlamlı basamak: saatlik küçük oynama dizini yeniden yazdırmasın.
@@ -221,6 +226,11 @@ func (d *Detector) resumeOpens(l []Open, now time.Time) {
 			var v [2]float64
 			copy(v[:], x.Base)
 			h.refs[refKey{s.err, fam, -1}] = v
+			for hour := range 24 {
+				if x.Flat&(1<<hour) != 0 {
+					h.refs[refKey{s.err, fam, hour}] = v
+				}
+			}
 			if len(x.Day) == n && !slices.ContainsFunc(x.Day, func(l []float64) bool { return len(l) != 24 }) {
 				for hour := range 24 {
 					for i := range x.Day {

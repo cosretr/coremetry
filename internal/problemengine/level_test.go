@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/entity"
@@ -254,6 +255,61 @@ func TestLongDependencyFaultAcrossLeaders(t *testing.T) {
 				t.Errorf("arıza %d, kapanış %d", to, closed)
 			}
 		})
+	}
+}
+
+// Günlerce süren hata ve hafif yavaşlık sırasında başlayan gerçek yavaşlama
+// devirden sonra da aynı Problemdir; hata bitince de sürer, yenisi doğmaz.
+func TestSlowdownAfterMildDaysAcrossLeaders(t *testing.T) {
+	const from, slow, second = 100, 100 + 4*1440, 100 + 6*1440
+	const to = second + 1470
+	services := []vmtest.Service{{Name: "orders", Family: "http"}}
+	base := model(600, 0.002, 80, 0, 0, nil)
+	services[0].At = func(at time.Time) vmtest.Minute {
+		x := base(at)
+		m := int(at.Sub(t0).Minutes())
+		if m >= from && m < second+5 {
+			x.Failed = x.Load * 0.2
+		}
+		switch {
+		case m >= slow && m < to:
+			x.Ms *= 2.5
+		case m >= from && m < slow:
+			x.Ms *= 1.4
+		}
+		return x
+	}
+	e, f, _, _ := ownEngine(t, services)
+	run(t, e, f, 0, second-1)
+	known := map[string]bool{} // hatanın ve yavaşlamanın Problemi
+	for _, p := range actives(e) {
+		known[p.ID] = true
+	}
+	if len(known) != 2 {
+		t.Fatalf("%v", known)
+	}
+	_, client, stop := vmtest.New(services...)
+	t.Cleanup(stop)
+	e2 := New(f, nil, f, lead())
+	e2.SetDetector(problemdetect.New(problemdetect.Options{VM: client}))
+	closed := 0
+	for m := second; m < to+60; m++ {
+		run(t, e2, f, m, m)
+		ps := actives(e2)
+		for _, p := range ps {
+			if !known[p.ID] {
+				t.Fatalf("devir+%d: yeni Problem %s, önceki %v", m-second, p.ID, known)
+			}
+		}
+		if want := m < to; want && len(ps) == 0 || want && m > second+60 && len(ps) != 1 {
+			t.Fatalf("devir+%d: %d Problem", m-second, len(ps))
+		}
+		if len(ps) == 0 && closed == 0 {
+			closed = m
+		}
+	}
+	if closed == 0 || closed > to+30 {
+		t.Errorf("arıza %d, kapanış %d", to, closed)
 	}
 }
 
