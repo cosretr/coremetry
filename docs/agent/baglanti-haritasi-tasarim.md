@@ -1,7 +1,8 @@
 # Windows ajanı: bağlantı haritası tasarımı
 
 Tarih 2026-12-29 · Taban `845b0c76b` (v1.0.13 dalı) · Durum: **ONAY BEKLİYOR**. Yalnız belge, kod değişmedi.
-İstek: ajan, sunucudaki hangi sürecin hangi adrese bağlandığını toplasın (plan: `docs/plans/dynatrace-eksikleri.md` §3.6). Kod okundu, hiçbir şey Windows'ta çalıştırılmadı. "Hesap" yazan sayı varsayımdan türetildi, ölçüm değildir.
+Atıflar 2026-12-30'da v1.0.25 koduyla karşılaştırıldı. Ekran taslağı: `docs/frontend/mockups/baglanti-haritasi.html`.
+İstek: ajan, sunucudaki hangi sürecin hangi adrese bağlandığını toplasın (plan: `docs/plans/dynatrace-eksikleri.md` §3.6; bu dosya henüz depoya işlenmedi). Kod okundu, hiçbir şey Windows'ta çalıştırılmadı. "Hesap" yazan sayı varsayımdan türetildi, ölçüm değildir.
 
 ## 1. Özet
 
@@ -37,7 +38,7 @@ Tarih 2026-12-29 · Taban `845b0c76b` (v1.0.13 dalı) · Durum: **ONAY BEKLİYOR
 
 K6 üçüncü sırada exe yolunun özetini yazar; burada okunur ad seçildi. Birden çok servis taşıyan `svchost.exe` üçüncü sırada kalır.
 
-**Yetki.** Ajan varsayılan LocalSystem koşar (`docs/agent/windows-agent-kurulum.md:200`). Havuz adı için
+**Yetki.** Ajan varsayılan LocalSystem koşar (`docs/agent/windows-agent-kurulum.md:201`). Havuz adı için
 `PROCESS_QUERY_LIMITED_INFORMATION` yeter (`system_windows.go:425`). Sanal hesapla kurulmuş ajanda bazı havuz adları okunamayabilir;
 o satır `proc:w3wp.exe` olur. Ajan yalnız okur, süreçlere dokunmaz. Komut satırı gönderilmez.
 
@@ -114,8 +115,8 @@ host.address              gauge 1               address=10.0.0.7
 ## 8. Açma, kapama, sürüm
 
 - Yerel ayar `receivers.connections: off | on`, varsayılan `off`. Yalnız gömülü Collector'da çalışır (servis alıcısı gibi, `render.go:130`).
-- Uzaktan ayrı anahtar **ilk sürümde yok**: eski ajan tanımadığı anahtarda gelen ayarın tamamını reddeder (`intent.go:193`, `:224`). Uzaktan "Performans sayaçları" kapatılırsa bu da kapanır (`render.go:127-130` ile aynı kural).
-- Yerel dosya da tanınmayan anahtarı reddeder (`config.go:179`): eski sürüme dönülecekse satır önce silinir.
+- Uzaktan ayrı anahtar **ilk sürümde yok**: eski ajan tanımadığı anahtarda gelen ayarın tamamını reddeder (`hostagent/internal/intent/intent.go:193`, `:224`). Uzaktan "Performans sayaçları" kapatılırsa bu da kapanır (`render.go:127-130` ile aynı kural).
+- Yerel dosya da tanınmayan anahtarı reddeder (`hostagent/internal/config/config.go:179`): eski sürüme dönülecekse satır önce silinir.
 - Ajan kendini güncellemez; yeni sürüm paketle, operatörün eliyle kurulur. Sunucuya Collector kurulmaz.
 
 ## 9. Dilimler ve kabul
