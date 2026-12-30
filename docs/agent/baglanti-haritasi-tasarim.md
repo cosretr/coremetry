@@ -1,7 +1,8 @@
 # Windows ajanı: bağlantı haritası tasarımı
 
 Tarih 2026-12-29 · Taban `845b0c76b` (v1.0.13 dalı) · Durum: **ONAY BEKLİYOR**. Yalnız belge, kod değişmedi.
-İstek: ajan, sunucudaki hangi sürecin hangi adrese bağlandığını toplasın (plan: `docs/plans/dynatrace-eksikleri.md` §3.6). Kod okundu, hiçbir şey Windows'ta çalıştırılmadı. "Hesap" yazan sayı varsayımdan türetildi, ölçüm değildir.
+Atıflar 2026-12-30'da v1.0.25 koduyla karşılaştırıldı. Ekran taslağı: `docs/frontend/mockups/baglanti-haritasi.html`.
+İstek: ajan, sunucudaki hangi sürecin hangi adrese bağlandığını toplasın (plan: `docs/plans/dynatrace-eksikleri.md` §3.6; bu dosya henüz depoya işlenmedi). Kod okundu, hiçbir şey Windows'ta çalıştırılmadı. "Hesap" yazan sayı varsayımdan türetildi, ölçüm değildir.
 
 ## 1. Özet
 
@@ -37,7 +38,7 @@ Tarih 2026-12-29 · Taban `845b0c76b` (v1.0.13 dalı) · Durum: **ONAY BEKLİYOR
 
 K6 üçüncü sırada exe yolunun özetini yazar; burada okunur ad seçildi. Birden çok servis taşıyan `svchost.exe` üçüncü sırada kalır.
 
-**Yetki.** Ajan varsayılan LocalSystem koşar (`docs/agent/windows-agent-kurulum.md:200`). Havuz adı için
+**Yetki.** Ajan varsayılan LocalSystem koşar (`docs/agent/windows-agent-kurulum.md:201`). Havuz adı için
 `PROCESS_QUERY_LIMITED_INFORMATION` yeter (`system_windows.go:425`). Sanal hesapla kurulmuş ajanda bazı havuz adları okunamayabilir;
 o satır `proc:w3wp.exe` olur. Ajan yalnız okur, süreçlere dokunmaz. Komut satırı gönderilmez.
 
@@ -105,17 +106,20 @@ host.address              gauge 1               address=10.0.0.7
 **Sunucu sayfası, "Bağlantılar"** (servis listesinden sonra, `HostServerView.tsx:266`). İki tablo, `DataTable`:
 - Kime bağlanıyor: süreç, hedef, port, bağlantı sayısı, son görülme. Kim bağlanıyor: port, süreç, istemci, sayı, son görülme.
 - Üstte tek cümle: "8 süreç 23 hedefe bağlanıyor, 4'ü tanınmıyor."
+- Liste tavanı dolduysa tablonun altında tek satır: "Liste dolu: en çok 150 giden satır tutulur, 37 satır sığmadı."
+- Dar ekranda sığmayan sütunlar ürünün "+N sütun" menüsünden açılır (`HeadMenu.tsx`); yeni kalıp yok.
 - Toplama kapalıysa bölüm boş değil "kapalı" der; veri okunamadıysa "okunamadı" der.
 - Uç: `GET /api/hosts/connections?host=`, kendi dosyasında, `serveCached` 60 sn.
 
 **Topoloji.** "Sunucu bağlantıları" adlı ayrı katman, varsayılan kapalı. Kesikli çizgi; çağrı, hata ve süre sayısı taşımaz, çünkü bilinmez. `topology_edges_5m`'e **yazılmaz**: o tablo çağrı grafiğidir ve kök neden hesabını besler (aynı uyarı
 `internal/chstore/identity.go:80-85`). Trace'te zaten olan kenar ikinci kez çizilmez. Yalnız seçili düğümün bir adım çevresi okunur.
+Sunucu kutusuna tıklayınca ürünün düğüm çekmecesi (`ui/Drawer`) açılır: bağlanan süreç, port, "Çağrı, hata ve süre bilinmiyor", sayfa bağlantısı. Servis düğümünde bugün ilk tık odaklar, ikinci tık çekmeceyi açar (`serviceMapNodeClick.ts`); taslak sunucu kutusunda tek tık gösterir.
 
 ## 8. Açma, kapama, sürüm
 
 - Yerel ayar `receivers.connections: off | on`, varsayılan `off`. Yalnız gömülü Collector'da çalışır (servis alıcısı gibi, `render.go:130`).
-- Uzaktan ayrı anahtar **ilk sürümde yok**: eski ajan tanımadığı anahtarda gelen ayarın tamamını reddeder (`intent.go:193`, `:224`). Uzaktan "Performans sayaçları" kapatılırsa bu da kapanır (`render.go:127-130` ile aynı kural).
-- Yerel dosya da tanınmayan anahtarı reddeder (`config.go:179`): eski sürüme dönülecekse satır önce silinir.
+- Uzaktan ayrı anahtar **ilk sürümde yok**: eski ajan tanımadığı anahtarda gelen ayarın tamamını reddeder (`hostagent/internal/intent/intent.go:193`, `:224`). Uzaktan "Performans sayaçları" kapatılırsa bu da kapanır (`render.go:127-130` ile aynı kural).
+- Yerel dosya da tanınmayan anahtarı reddeder (`hostagent/internal/config/config.go:179`): eski sürüme dönülecekse satır önce silinir.
 - Ajan kendini güncellemez; yeni sürüm paketle, operatörün eliyle kurulur. Sunucuya Collector kurulmaz.
 
 ## 9. Dilimler ve kabul
