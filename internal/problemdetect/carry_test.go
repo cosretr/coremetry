@@ -6,6 +6,7 @@ package problemdetect
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,124 @@ func TestLongFaultIsOneEventAcrossLeaders(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Olağanı gün içinde 10 kat dalgalanan seride uzun arıza: önceki liderin saatlik
+// tabanı da gider. Tek değer günün her saatine uygulanınca olay arıza sürerken
+// "temiz" kapanıp yeni kimlikle açılıyordu. Devir öğlen, akşam ve gece.
+func TestWavyUsualAcrossLeaders(t *testing.T) {
+	const from = 120
+	wave := func(at time.Time) float64 { // gece 1, öğlen 10
+		return math.Pow(10, (1-math.Cos(2*math.Pi*float64(at.Unix()%86400)/86400))/2)
+	}
+	for _, stop := range []int{1620, 2220, 2480} { // önceki liderin son dakikası: 13:05, 23:05, 03:25
+		t.Run(fmt.Sprint(stop), func(t *testing.T) {
+			t.Parallel()
+			second := stop + 4*1440
+			to := second + 1500
+			f := func(load float64, salt int) func(time.Time) vmtest.Minute {
+				base := steady(load, 0.005, salt)
+				return func(at time.Time) vmtest.Minute {
+					m := base(at)
+					m.Failed, m.Ms = m.Failed*wave(at), m.Ms*wave(at)/2
+					return fault(func(time.Time) vmtest.Minute { return m }, from, to, func(m *vmtest.Minute) {
+						m.Failed, m.Ms = m.Failed*12, m.Ms*32
+						if at.Hour()%3 == 0 { // yeni olağan olmaz
+							m.Ms *= 2
+						}
+					})(at)
+				}
+			}
+			lead := func() *Detector {
+				_, d := auxSetup(t, Options{}, vmtest.Extra{Deps: []vmtest.Dep{db("orders", "ordersdb", f(900, 7))}},
+					routed(http("orders", f(900, 1)), rota("/a", f(800, 11))))
+				return d
+			}
+			d, ids := lead(), map[string]string{}
+			follow := func(from, until int) (closed map[string]int) {
+				closed = map[string]int{}
+				for m := from; m < until; m++ {
+					for _, e := range tick(t, d, m).Events {
+						if e.Measure == pc.MLoad {
+							continue
+						}
+						k := eventKey(e)
+						if old, ok := ids[k]; ok && old != e.ID || m < to && (e.State == pc.StClean || e.State == pc.StClosed) {
+							t.Fatalf("dk %d: önceki %q, %+v", m-second, old, e)
+						}
+						if ids[k] = e.ID; e.State == pc.StClean {
+							closed[k] = m
+						}
+					}
+				}
+				return closed
+			}
+			follow(0, stop)
+			if len(ids) < 7 {
+				t.Fatalf("açılan %v", ids)
+			}
+			d = next(t, d, lead(), second)
+			follow(second, second+20)
+			d = next(t, d, lead(), second+20) // ikinci devirde de kaybolmaz
+			closed := follow(second+20, to+60)
+			for k := range ids {
+				if closed[k] < to || closed[k] > to+20 {
+					t.Errorf("%s: arıza %d, kapanış %d", k, to, closed[k])
+				}
+			}
+		})
+	}
+}
+
+// Filo çapında süren yük değişimi Problem açan olayı devirden düşürmez; yer
+// daralınca da önce yük olayları, sonra saatlik taban, en son olaylar gider.
+func TestLoadEventsDoNotCrowdOut(t *testing.T) {
+	d := New(Options{})
+	d.lv.closed = at(3 * 1440).Unix()
+	add := func(key epKey, start time.Time) {
+		ep := &episode{}
+		ep.begin(key.name(), start.UnixNano())
+		ep.fam = 0
+		d.eps[key] = ep
+	}
+	const loads, faults = 1300, 8
+	for i := range loads {
+		add(svcKey(fmt.Sprintf("svc-%04d", i), pc.MLoad), at(0))
+	}
+	for i := range faults {
+		svc := fmt.Sprintf("svc-%04d", i)
+		add(svcKey(svc, pc.MErr), at(2*1440+i))
+		d.hold(svc)
+		for h := range 24 {
+			d.held[svc].refs[refKey{true, 0, h}] = [2]float64{0.01 * float64(1+h)}
+		}
+		d.held[svc].refs[refKey{true, 0, -1}] = [2]float64{0.01}
+	}
+	c := d.Carry()
+	count := func() (alone, day int) {
+		for _, x := range c.Opens {
+			if x.alone() {
+				alone++
+			}
+			if x.Day != nil {
+				day++
+			}
+		}
+		return alone, day
+	}
+	if a, day := count(); len(c.Opens) != opensMost || a != faults || day != faults {
+		t.Fatalf("%d olay, Problem açan %d, saatlik taban %d", len(c.Opens), a, day)
+	}
+	whole := c
+	for c.Shorten() {
+		a, day := count()
+		if len(c.Opens) > a && (a != faults || day != faults) || day > 0 && a != faults || a > 0 && len(c.Loads) != levelMost {
+			t.Fatalf("%d olay, Problem açan %d, saatlik taban %d, yük %d", len(c.Opens), a, day, len(c.Loads))
+		}
+	}
+	if len(c.Opens)+len(c.Loads)+len(c.Levels) != 0 || whole.Opens[faults-1].Day == nil {
+		t.Errorf("kalan %+v", c)
 	}
 }
 

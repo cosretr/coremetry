@@ -66,7 +66,7 @@ type levelKey struct {
 type Carry struct {
 	Levels []Level  `json:"l,omitempty"`
 	Loads  []string `json:"o,omitempty"` // açık yük olayları: çoğu hiçbir Problemin üyesi değildir
-	Opens  []Open   `json:"e,omitempty"` // öteki açık olaylar, eskiden yeniye
+	Opens  []Open   `json:"e,omitempty"` // öteki açık olaylar; sırası carryOpens
 }
 
 // levelMemory — tick boyunca kullanılan seviye belleği.

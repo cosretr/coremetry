@@ -7,6 +7,7 @@ package problemdetect
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +16,10 @@ import (
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
 )
 
-const opensMost = 1000 // devredilen açık olay
+const (
+	opensMost = 1000 // devredilen açık olay
+	dayBand   = 0.1  // saatlik taban sonuncudan bundan çok ayrılıyorsa gün taşınır
+)
 
 // Open — devredilen açık olay. Yük olaylarının hepsi Carry.Loads'tadır; bir
 // günden eskiler, eski yükleri VM'den okunamayabileceği için burada da bulunur.
@@ -25,9 +29,52 @@ type Open struct {
 	Fam string `json:"f,omitempty"`
 	// Base, Spread — serinin son sağlam tabanı ve oynaklığı; boş: bilinmiyor.
 	// Yükte günün saatine göre (UTC) 24 taban, 0 = bilinmiyor.
-	Base    []float64 `json:"b,omitempty"`
-	Spread  *float64  `json:"v,omitempty"`
-	Pending bool      `json:"p,omitempty"` // mutlak kural açtı
+	Base   []float64 `json:"b,omitempty"`
+	Spread *float64  `json:"v,omitempty"`
+	// Day — hata ve sürede olağan gün içinde değişiyorsa günün saatine göre (UTC)
+	// aynı tabanlar; −1 = bilinmiyor, Base geçerlidir.
+	Day     [][]float64 `json:"d,omitempty"`
+	Pending bool        `json:"p,omitempty"` // mutlak kural açtı
+}
+
+// Shorten — yer darsa bir adım kısalır. Sıra: eski yük olayları (tek başına
+// Problem açmaz), en genç olayların saatlik tabanı, en genç olaylar, en genç yük
+// kimlikleri, en eski seviyeler. false: kısalacak bir şey kalmadı.
+func (c *Carry) Shorten() bool {
+	alone := slices.IndexFunc(c.Opens, func(x Open) bool { return !x.alone() })
+	if alone < 0 {
+		alone = len(c.Opens)
+	}
+	var day []int
+	for i, x := range c.Opens {
+		if x.Day != nil {
+			day = append(day, i)
+		}
+	}
+	switch n := len(c.Opens); {
+	case n > alone:
+		c.Opens = c.Opens[:max(alone, n*3/4)]
+	case len(day) > 0:
+		c.Opens = slices.Clone(c.Opens)
+		for _, i := range day[len(day)*3/4:] {
+			c.Opens[i].Day = nil
+		}
+	case n > 0:
+		c.Opens = c.Opens[:n*3/4]
+	case len(c.Loads) > 0:
+		c.Loads = c.Loads[:len(c.Loads)*3/4]
+	case len(c.Levels) > 0:
+		c.Levels = c.Levels[:len(c.Levels)*3/4]
+	default:
+		return false
+	}
+	return true
+}
+
+// alone — olay tek başına Problem açabilir.
+func (x Open) alone() bool {
+	k, _, ok := parseID(x.ID)
+	return ok && opensAlone(k.measure)
 }
 
 // heldFam — olayın serisinin held anahtarındaki aile; ok false: bilinmiyor.
@@ -44,11 +91,12 @@ func (d *Detector) heldFam(key epKey, ep *episode) (fam int, ok bool) {
 }
 
 // carryOpens — Problem açabilen ölçülerin ve bir günden eski yükün açık
-// olayları, en eskiler önce.
+// olayları: önce Problem açabilenler, içinde en eskiler önce.
 func (d *Detector) carryOpens() []Open {
 	type open struct {
 		Open
 		start int64
+		load  int
 	}
 	var l []open
 	for k, ep := range d.eps {
@@ -56,7 +104,7 @@ func (d *Detector) carryOpens() []Open {
 		if !ep.open || !opensAlone(k.measure) && !old {
 			continue
 		}
-		x := open{Open{ID: ep.id, Pending: ep.pending}, ep.start}
+		x := open{Open{ID: ep.id, Pending: ep.pending}, ep.start, 0}
 		if fam, ok := d.heldFam(k, ep); ok {
 			switch {
 			case k.red():
@@ -70,6 +118,7 @@ func (d *Detector) carryOpens() []Open {
 					if x.Base = []float64{digits(v[0])}; v[1] != 0 {
 						x.Base = append(x.Base, digits(v[1]))
 					}
+					x.Day = h.day(s.err, fam, v, len(x.Base))
 				}
 				if v, ok := h.spreads[fam]; ok && s.err {
 					v = digits(v)
@@ -78,6 +127,7 @@ func (d *Detector) carryOpens() []Open {
 			}
 		}
 		if old {
+			x.load = 1
 			x.Base = make([]float64, 24)
 			for rk, v := range ep.loads {
 				if rk.fam == ep.fam {
@@ -87,10 +137,35 @@ func (d *Detector) carryOpens() []Open {
 		}
 		l = append(l, x)
 	}
-	slices.SortFunc(l, func(a, b open) int { return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.ID, b.ID)) })
+	slices.SortFunc(l, func(a, b open) int {
+		return cmp.Or(a.load-b.load, cmp.Compare(a.start, b.start), cmp.Compare(a.ID, b.ID))
+	})
 	var out []Open
 	for _, x := range l[:min(len(l), opensMost)] {
 		out = append(out, x.Open)
+	}
+	return out
+}
+
+// day — serinin saatlik tabanları, ilk n ölçü; hepsi last'a yakınsa nil.
+func (h *held) day(err bool, fam int, last [2]float64, n int) [][]float64 {
+	out, wavy := make([][]float64, n), false
+	for i := range out {
+		out[i] = slices.Repeat([]float64{-1}, 24)
+		least := 0.0
+		if err {
+			least = floorRate
+		}
+		for hour := range out[i] {
+			if v, ok := h.refs[refKey{err, fam, hour}]; ok {
+				out[i][hour] = digits(v[i])
+				usual := max(last[i], least)
+				wavy = wavy || math.Abs(max(v[i], least)-usual) > dayBand*usual
+			}
+		}
+	}
+	if !wavy {
+		return nil
 	}
 	return out
 }
@@ -146,6 +221,16 @@ func (d *Detector) resumeOpens(l []Open, now time.Time) {
 			var v [2]float64
 			copy(v[:], x.Base)
 			h.refs[refKey{s.err, fam, -1}] = v
+			if len(x.Day) == n && !slices.ContainsFunc(x.Day, func(l []float64) bool { return len(l) != 24 }) {
+				for hour := range 24 {
+					for i := range x.Day {
+						v[i] = x.Day[i][hour]
+					}
+					if slices.Min(v[:n]) >= 0 {
+						h.refs[refKey{s.err, fam, hour}] = v
+					}
+				}
+			}
 		}
 		if x.Spread != nil && *x.Spread >= 0 && s.err {
 			h.spreads[fam] = *x.Spread
