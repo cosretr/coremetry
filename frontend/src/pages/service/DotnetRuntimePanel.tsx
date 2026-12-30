@@ -146,15 +146,14 @@ export function RuntimeSignalList({ signals, mode }: { signals: RuntimeSignal[];
         {signals.length === 0 ? (
           <div className="kc-line">{tr(mode === 'off' ? 'rt.sig.disabled' : 'rt.sig.none')}</div>
         ) : signals.map(s => (
-          <div key={s.check} className="kc-line" data-testid={`rt-sig-${s.check}`}>
-            <span className={`badge ${LEVEL_BADGE[s.level] ?? 'b-gray'}`}>{tr(`rt.sig.level.${s.level}`)}</span>{' '}
-            <strong>{tr(`rt.sig.${s.check}`)}</strong>{' — '}
-            <span className="mono">
+          <div key={s.check} className="rt-sig" data-testid={`rt-sig-${s.check}`}>
+            <span className={`badge ${LEVEL_BADGE[s.level] ?? 'b-gray'}`}>{tr(`rt.sig.level.${s.level}`)}</span>
+            <strong>{tr(`rt.sig.${s.check}`)}</strong>
+            <span>
               {tr('rt.sig.detail')
                 .replace('{v}', birimli(s.value, s.unit))
                 .replace('{b}', birimli(s.baseline, s.unit))
                 .replace('{t}', birimli(s.threshold, s.unit))}
-            </span>
             {s.check === 'threadpool-starvation' && s.extra?.completedRatio != null && (
               <> · {tr('rt.sig.completed').replace('{r}', `×${s.extra.completedRatio.toFixed(2)}`)}</>
             )}
@@ -163,6 +162,7 @@ export function RuntimeSignalList({ signals, mode }: { signals: RuntimeSignal[];
               <> · <EntityLink to={{ kind: 'pod', ref: { pod: s.podEntity.pod, cluster: s.podEntity.clusterId, namespace: s.podEntity.namespace, service: s.service, from: 'infra' } }}
                 title={s.podEntity.id}>{tr('rt.sig.podLink')}</EntityLink></>
             )}
+            </span>
           </div>
         ))}
       </div>
@@ -179,7 +179,7 @@ export function RuntimePodLinks({ service, entities }: { service: string; entiti
   const names = useMemo(() => Object.keys(entities ?? {}).sort(), [entities]);
   if (!entities || names.length === 0) return null;
   return (
-    <div className="kc-line" data-testid="rt-pod-links">
+    <div className="rt-pods" data-testid="rt-pod-links">
       <strong>{tr('rt.pods.title')}:</strong>{' '}
       {names.slice(0, POD_LINKS_MAX).map((n, i) => {
         const e = entities[n];

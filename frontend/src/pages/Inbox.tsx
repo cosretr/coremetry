@@ -1358,7 +1358,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
             key={problemParam}
             id={problemParam}
             isAdmin={isAdmin}
-            backLabel={`← ${tn('nav.inbox')}`}
+            backLabel={tn('nav.inbox')}
             onBack={() => openDetail('problem', null)}
           />
         </>

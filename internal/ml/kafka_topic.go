@@ -49,9 +49,12 @@ func kafkaTopicSelectExpr(svc string, k int) string {
 	return fmt.Sprintf(`topk by (%s) (%d, max by (%s, %s) (avg_over_time(%s{%s!=""}[1h])) > 0)`, svc, k, svc, kafkaTopicLabel, kafkaLagMetric, kafkaTopicLabel)
 }
 
+// kafkaLagSel — topic'i belli lag serileri.
+func kafkaLagSel() string { return fmt.Sprintf(`%s{%s!=""}`, kafkaLagMetric, kafkaTopicLabel) }
+
 // kafkaTopicExpr — SAF: tik sorgusu (servis × topic, en kötü partition).
 func kafkaTopicExpr(svc string) string {
-	return fmt.Sprintf(`max by (%s, %s) (%s{%s!=""})`, svc, kafkaTopicLabel, kafkaLagMetric, kafkaTopicLabel)
+	return fmt.Sprintf(`max by (%s, %s) (%s)`, svc, kafkaTopicLabel, kafkaLagSel())
 }
 
 // kafkaTopicBackfillExpr — SAF: geçmiş doldurma aralık sorgusu (adım başına

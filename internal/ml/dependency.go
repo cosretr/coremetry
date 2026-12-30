@@ -155,6 +155,13 @@ func (d *Dependency) Unmeasured() map[string]string {
 	return out
 }
 
+// depLabelsOf — SAF: ailenin etiket adlarından servis ve hedef etiketi, hata
+// etiketinin varlığı.
+func depLabelsOf(names []string, svcLabel string, f depFamily) (svc, target string, hasErr bool) {
+	return pickLabel(names, append([]string{svcLabel}, svcLabelCandidates...)), pickLabel(names, f.Targets),
+		pickLabel(names, []string{depErrorLabel}) != ""
+}
+
 func (d *Dependency) famLabels(ctx context.Context, deps Deps, f depFamily, from, to time.Time) depLabels {
 	d.mu.Lock()
 	l, ok := d.labels[f.ID]
@@ -164,11 +171,8 @@ func (d *Dependency) famLabels(ctx context.Context, deps Deps, f depFamily, from
 	}
 	l = depLabels{at: time.Now()}
 	if names, _, err := deps.VM.MetricLabelNamesIn(ctx, famDiscovery(f.Metric), from, to); err == nil {
-		lm := deps.VM.MetricLabelMap()
-		l.svc = pickLabel(names, append([]string{lm.Service}, svcLabelCandidates...))
-		l.target = pickLabel(names, f.Targets)
+		l.svc, l.target, l.hasErr = depLabelsOf(names, deps.VM.MetricLabelMap().Service, f)
 		l.ok = l.svc != "" && l.target != ""
-		l.hasErr = pickLabel(names, []string{depErrorLabel}) != ""
 	}
 	d.mu.Lock()
 	d.labels[f.ID] = l

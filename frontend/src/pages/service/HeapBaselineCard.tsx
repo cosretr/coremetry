@@ -314,7 +314,7 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
       menu={[{ key: 'pods', label: t('rt.pl.summaryOnly', lang), onClick: summary }]}
       onZoom={onZoom}
       onZoomReset={onZoomReset}
-      list={o => (
+      renderList={o => (
         <PodListShell open={o.open} onOpenChange={o.onOpenChange} title={title} count={pods.length}>
           {find => <HeapPodTable data={data} q={find} focused={focused} onPick={o.onPick} />}
         </PodListShell>

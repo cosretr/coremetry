@@ -182,7 +182,7 @@ describe('Problems listesi — Etki · Güven · Kanıt (v0.10.2395)', () => {
     await settle();
     expect(m.calls.at(-1)).toMatchObject({ sort: 'impact', dir: 'desc' });
     const col = inboxCols('tr').find(c => c.id === 'impact')!;
-    expect(col.numeric).toBe(true);
+    expect(col.numeric).toBeFalsy(); // değer cümle, solda; başlık da solda
     expect(col.sortValue!(FAIL_RATE)).toBe(340);
     expect(col.sortValue!(PLAIN)).toBe(-1);
     expect(col.sortValue!(BARE)).toBe(-1);

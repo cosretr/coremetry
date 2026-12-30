@@ -85,12 +85,12 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
           // Refresh hücresi varken sağ dolgu 8 + hücrenin sol 4'ü = eski 12px
           // aralık; o 4px başlığın odak halkasının (2px + 2px ofset) Refresh
           // düğmesinin altında kalmasını da önler.
-          style={{ flex: 1, minWidth: 0, ...(open && data !== undefined ? { paddingRight: 8 } : null) }}>
+          style={{ flex: 1, minWidth: 0, flexWrap: 'wrap', ...(open && data !== undefined ? { paddingRight: 8 } : null) }}>
           <span style={{ fontSize: 12, color: 'var(--text2)', fontWeight: 600 }}>
-            {uiT('ui.m.upstreamDownstreamFor')} <span style={{ color: 'var(--text)' }}>{service}</span>
+            {uiT('ui.m.upstreamDownstream')}
           </span>
           {open && data && (
-            <span style={{ fontSize: 11, color: 'var(--text3)' }}>
+            <span style={{ fontSize: 12, color: 'var(--text3)' }}>
               {uiT('ui.m.upDownN', { a: upTotal, b: downTotal })}
               {' · '}{uiT('ui.m.last2')} {windowText(since)}{capped && ' ' + uiT('ui.m.capped')}
               {' · '}{uiT('ui.m.topologyRollup5Min')}
@@ -138,32 +138,16 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
             </div>
           )}
           {data && (upstream.length > 0 || downstream.length > 0) && (
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 16,
-              fontSize: 12, flexWrap: 'wrap',
-            }}>
-              <Column
-                range={range}
-                label={uiT('ui.m.upstream2', { a: upTotal })}
-                items={upstream}
-                total={upTotal}
-                moreHref={moreHref}
-                emptyText={uiT('ui.m.noUpstreamCallers')}
-                align="right"
-              />
-              <Arrow />
-              <SelfChip name={service} />
-              <Arrow />
-              <Column
-                range={range}
-                label={uiT('ui.m.downstream2', { a: downTotal })}
-                items={downstream}
-                total={downTotal}
-                moreHref={moreHref}
-                emptyText={uiT('ui.m.noDownstreamDependencies')}
-                align="left"
-              />
-            </div>
+            <div className="svc-flow-wrap"><div className="svc-flow">
+              <Side side="up" range={range} label={uiT('ui.m.upstream2', { a: upTotal })} items={upstream} total={upTotal}
+                moreHref={moreHref} emptyText={uiT('ui.m.noUpstreamCallers')} />
+              <div className="svc-flow__self" title={service}>
+                <span className="svc-flow__dot" style={{ background: seriesColor(service) }} />
+                <span className="svc-flow__name">{service}</span>
+              </div>
+              <Side side="down" range={range} label={uiT('ui.m.downstream2', { a: downTotal })} items={downstream} total={downTotal}
+                moreHref={moreHref} emptyText={uiT('ui.m.noDownstreamDependencies')} />
+            </div></div>
           )}
         </div>
       )}
@@ -171,38 +155,32 @@ export function ServiceNeighbors({ service, since = '10m', capped = false, defau
   );
 }
 
-function Column({ label, items, total, moreHref, emptyText, align, range }: {
+// Side — bir yön: başlık, kutular, "+N daha". Oklar kutulardan çıkar: her satır
+// kendi yatay çizgisini, liste ortak dikey çizgiyi taşır; yukarı akışta ok servisin
+// kenarında, aşağı akışta her komşunun kenarında biter (.svc-flow, globals.css).
+function Side({ side, label, items, total, moreHref, emptyText, range }: {
+  side: 'up' | 'down';
   label: string;
   items: NeighborStat[];
   total: number;
   moreHref: string;
   emptyText: string;
-  align: 'left' | 'right';
   range?: TimeRange;
 }) {
   return (
-    <div style={{
-      display: 'flex', flexDirection: 'column',
-      gap: 4, alignItems: align === 'right' ? 'flex-end' : 'flex-start',
-      minWidth: 180,
-    }}>
-      <div style={{
-        fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase',
-        letterSpacing: 0.4, fontWeight: 600,
-      }}>{label}</div>
-      {items.length === 0 ? (
-        <span style={{ fontSize: 11, color: 'var(--text3)', fontStyle: 'italic' }}>
-          {emptyText}
-        </span>
-      ) : items.map(n => (
-        <Chip key={n.id} stat={n} range={range} />
-      ))}
-      {total > items.length && (
-        <Link to={moreHref} style={{ fontSize: 11, color: 'var(--accent2)', textDecoration: 'none' }}>
-          +{total - items.length} {uiT('ui.m.moreTopology')}
-        </Link>
-      )}
-    </div>
+    <>
+      <div className={`svc-flow__h svc-flow__h--${side}`}>
+        {label}
+        {total > items.length && <Link to={moreHref}>+{total - items.length} {uiT('ui.m.moreTopology')}</Link>}
+      </div>
+      {items.length === 0
+        ? <div className={`svc-flow__empty svc-flow__empty--${side}`}>{emptyText}</div>
+        : (
+          <ul className={`svc-flow__list svc-flow__list--${side}`}>
+            {items.map(n => <li key={n.id}><Chip stat={n} range={range} /></li>)}
+          </ul>
+        )}
+    </>
   );
 }
 
@@ -227,54 +205,17 @@ function Chip({ stat, range }: { stat: NeighborStat; range?: TimeRange }) {
   const title = `${stat.name}${stat.system ? ` (${stat.system})` : ''}\n`
     + uiT('ui.m.neighborStat', { n: fmtNum(stat.calls), a: fmtMs(stat.avgMs), b: fmtMs(stat.p99Ms), c: fmtPct(stat.errorRate, 2) })
     + (stat.protocols?.length ? `\n${stat.protocols.join(', ')}` : '');
-  const style: React.CSSProperties = {
-    display: 'inline-flex', alignItems: 'center', gap: 8,
-    padding: '4px 10px', borderRadius: 6,
-    border: '1px solid var(--border)',
-    background: 'var(--bg2)', color: 'var(--text)',
-    textDecoration: 'none', fontSize: 12,
-  };
   const body = (
     <>
-      <span style={{
-        width: 8, height: 8, borderRadius: '50%',
-        background: color, flexShrink: 0,
-      }} />
-      {tag && <span style={{ color: 'var(--text3)', fontSize: 10, fontFamily: 'var(--font-mono)' }}>{tag}</span>}
-      <span>{stat.name}</span>
-      <span style={{ color: 'var(--text3)', fontSize: 10, fontFamily: 'var(--font-mono)' }}>
-        {fmtNum(stat.calls)} · {fmtMs(stat.avgMs)}
+      <span className="svc-flow__dot" style={{ background: color }} />
+      {tag && <span className="svc-flow__tag">{tag}</span>}
+      <span className="svc-flow__body">
+        <span className="svc-flow__name">{stat.name}</span>
+        <span className="svc-flow__stat">{fmtNum(stat.calls)} · {fmtMs(stat.avgMs)}</span>
       </span>
     </>
   );
   return href
-    ? <Link to={href} style={style} title={title}>{body}</Link>
-    : <span style={style} title={title}>{body}</span>;
-}
-
-function SelfChip({ name }: { name: string }) {
-  const color = seriesColor(name);
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 8,
-      padding: '6px 12px', borderRadius: 6,
-      border: `2px solid ${color}`,
-      background: 'var(--bg3)', color: 'var(--text)',
-      fontSize: 13, fontWeight: 600,
-    }}>
-      <span style={{
-        width: 10, height: 10, borderRadius: '50%',
-        background: color, flexShrink: 0,
-      }} />
-      {name}
-    </span>
-  );
-}
-
-function Arrow() {
-  return (
-    <span style={{ color: 'var(--text3)', fontSize: 18, fontFamily: 'var(--font-mono)' }}>
-      →
-    </span>
-  );
+    ? <Link to={href} className="svc-flow__box" title={title}>{body}</Link>
+    : <span className="svc-flow__box" title={title}>{body}</span>;
 }

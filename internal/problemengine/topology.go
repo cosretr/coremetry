@@ -6,6 +6,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/entity"
 	"github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemdetect"
 )
 
 const (
@@ -27,12 +28,21 @@ type topology struct {
 	pods      map[string]int    // servis → node'u bilinen pod
 	podIDs    map[string]string // pod adı → kimlik; "" = birden çok
 	truncated bool
+	// measured — çağıran varlık → istemci ölçüsü okunan ham hedefler; yalnız
+	// kendi tespitinde dolu.
+	measured map[string][]measuredTarget
+}
+
+type measuredTarget struct {
+	raw   string
+	class problemcore.Class
+	clean bool
 }
 
 // NewTopology — SAF. rels: calls (çağıran → çağrılan) ve serves (iş yükü →
 // servis); views: cluster görüntüleri ve host görüntüsü. truncated: okuma
-// eksik, bu tikte bağ kurulmaz. Measured Faz 1'de hep false: hangi çağıran ×
-// hedef serisinin var olduğu henüz okunmuyor.
+// eksik, bu tikte bağ kurulmaz. Measured kendi tespiti yokken hep false: hangi
+// çağıran × hedef serisinin var olduğu bilinmez.
 func NewTopology(rels []entity.Relation, views []*entity.LiveView, truncated bool) problemcore.Topology {
 	return newTopology(rels, views, truncated, nil)
 }
@@ -138,7 +148,57 @@ func (t *topology) Callees(id string) []string { return t.callees[id] }
 func (t *topology) Parents(id string) []string { return t.parents[id] }
 func (t *topology) Truncated() bool            { return t.truncated }
 
-func (t *topology) Measured(string, string, problemcore.Class) bool { return false }
+// setMeasured — bu tikin istemci ölçüleri; nil: bilinmiyor.
+func (t *topology) setMeasured(m map[problemdetect.MeasuredKey]bool) {
+	t.measured = make(map[string][]measuredTarget, len(m)/2)
+	for k, clean := range m {
+		id := entity.ServiceID(k.Caller)
+		t.measured[id] = append(t.measured[id], measuredTarget{k.TargetRaw, k.Class, clean})
+	}
+}
+
+// Measured — çağıranın bu hedefe çağrıları ölçülüyor ve temiz. Kuşkuda false:
+// yanlış "temiz" gerçek bağı reddederdi. Hedefe çözülen her ham ad temiz olmalı.
+func (t *topology) Measured(caller, callee string, class problemcore.Class) bool {
+	found := false
+	for _, m := range t.measured[caller] {
+		if m.class != class {
+			continue
+		}
+		if id, n := ResolveTarget(m.raw, t.targets[caller]); n != 1 || id != callee {
+			continue
+		}
+		if !m.clean {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// unresolved — çağrılanları okunmuş çağıranlarda tek varlığa çözülemeyen ham
+// hedef sayısı.
+func (t *topology) unresolved() (none, many int) {
+	for caller, l := range t.measured {
+		if len(t.targets[caller]) == 0 {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, m := range l {
+			if seen[m.raw] {
+				continue
+			}
+			seen[m.raw] = true
+			switch _, n := ResolveTarget(m.raw, t.targets[caller]); {
+			case n == 0:
+				none++
+			case n > 1:
+				many++
+			}
+		}
+	}
+	return none, many
+}
 
 func (t *topology) Callers(id string) (int, bool) {
 	if t.callersOf != nil && !t.callersOf[id] {

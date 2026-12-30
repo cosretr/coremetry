@@ -8,6 +8,9 @@ package chstore
 //	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
 //	          ve liste değişmez
 //	  on      bu sürümde YOK: yazılamaz, saklı bulunursa varsayılan sayılır
+//	               + "detect":"legacy"|"own" (yok = legacy)
+//	  legacy  olaylar eski dedektörlerden gelir; motor VictoriaMetrics'e hiç sormaz
+//	  own     servis, rota, bağımlılık ve kuyruk ölçülerini motor kendisi okur (§8b)
 //	problem_engine_shadow  iki motorun karşılaştırma raporu
 //	problem_engine_index   lider devrinde Problem kimliğini taşıyan dizin
 
@@ -33,15 +36,49 @@ const (
 	ProblemEngineShadowMode = "shadow"
 )
 
+// Tespit kaynakları.
+const (
+	ProblemEngineDetectLegacy = "legacy"
+	ProblemEngineDetectOwn    = "own"
+)
+
 // ProblemEngineBlobMax — iki blob'un da tavanı (bayt).
 const ProblemEngineBlobMax = 256 << 10
 
 // ErrProblemEngineMode — tanınmayan ya da henüz desteklenmeyen kip.
 var ErrProblemEngineMode = errors.New("problem_engine: kip off ya da shadow olmalı")
 
+// ErrProblemEngineDetect — tanınmayan tespit kaynağı.
+var ErrProblemEngineDetect = errors.New("problem_engine: detect legacy ya da own olmalı")
+
 // ProblemEngineSetting — ayar blobu.
 type ProblemEngineSetting struct {
-	Mode string `json:"mode"`
+	Mode   string `json:"mode"`
+	Detect string `json:"detect,omitempty"` // boş = legacy
+}
+
+// OwnDetect — SAF: motor metrikleri kendisi mi okuyor.
+func (c ProblemEngineSetting) OwnDetect() bool {
+	return c.Mode == ProblemEngineShadowMode && c.Detect == ProblemEngineDetectOwn
+}
+
+// DetectName — SAF: etkin kaynağın adı (boş = legacy).
+func (c ProblemEngineSetting) DetectName() string {
+	if c.Detect == "" {
+		return ProblemEngineDetectLegacy
+	}
+	return c.Detect
+}
+
+// validate — SAF: yazılabilir ve saklı bulunabilir değer.
+func (c ProblemEngineSetting) validate() error {
+	if !ValidProblemEngineMode(c.Mode) {
+		return fmt.Errorf("%w (gelen %q)", ErrProblemEngineMode, c.Mode)
+	}
+	if !ValidProblemEngineDetect(c.Detect) {
+		return fmt.Errorf("%w (gelen %q)", ErrProblemEngineDetect, c.Detect)
+	}
+	return nil
 }
 
 // DefaultProblemEngine — kayıt yokken gölge: Problem listesini ve bildirimi
@@ -55,7 +92,12 @@ func ValidProblemEngineMode(m string) bool {
 	return m == ProblemEngineOff || m == ProblemEngineShadowMode
 }
 
-// decodeProblemEngine — SAF: boş blob = varsayılan; geçersiz kip = hata.
+// ValidProblemEngineDetect — SAF: boş, alanı olmayan eski kayıttır.
+func ValidProblemEngineDetect(d string) bool {
+	return d == "" || d == ProblemEngineDetectLegacy || d == ProblemEngineDetectOwn
+}
+
+// decodeProblemEngine — SAF: boş blob = varsayılan; geçersiz değer = hata.
 func decodeProblemEngine(raw []byte) (ProblemEngineSetting, error) {
 	if len(raw) == 0 {
 		return DefaultProblemEngine(), nil
@@ -64,8 +106,8 @@ func decodeProblemEngine(raw []byte) (ProblemEngineSetting, error) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return ProblemEngineSetting{}, fmt.Errorf("problem_engine blob'u çözülemedi: %w", err)
 	}
-	if !ValidProblemEngineMode(c.Mode) {
-		return ProblemEngineSetting{}, fmt.Errorf("%w (gelen %q)", ErrProblemEngineMode, c.Mode)
+	if err := c.validate(); err != nil {
+		return ProblemEngineSetting{}, err
 	}
 	return c, nil
 }
@@ -86,8 +128,13 @@ func CurrentProblemEngine() ProblemEngineSetting {
 
 // SetProblemEngineModeForTest — TEST KAPISI; dönen işlev eski hâline getirir.
 func SetProblemEngineModeForTest(mode string) (restore func()) {
+	return SetProblemEngineForTest(ProblemEngineSetting{Mode: mode})
+}
+
+// SetProblemEngineForTest — TEST KAPISI; dönen işlev eski hâline getirir.
+func SetProblemEngineForTest(c ProblemEngineSetting) (restore func()) {
 	prev := problemEngineCfg.Load()
-	problemEngineCfg.Store(&ProblemEngineSetting{Mode: mode})
+	problemEngineCfg.Store(&c)
 	return func() { problemEngineCfg.Store(prev) }
 }
 
@@ -102,10 +149,10 @@ func (s *Store) ReadProblemEngine(ctx context.Context) (ProblemEngineSetting, er
 }
 
 // SaveProblemEngine — ayarı yazar ve bu süreçte yayınlar; öteki pod'lar 30 sn
-// içinde okur. Geçersiz kip yazılmaz.
+// içinde okur. Geçersiz değer yazılmaz.
 func (s *Store) SaveProblemEngine(ctx context.Context, c ProblemEngineSetting) error {
-	if !ValidProblemEngineMode(c.Mode) {
-		return fmt.Errorf("%w (gelen %q)", ErrProblemEngineMode, c.Mode)
+	if err := c.validate(); err != nil {
+		return err
 	}
 	raw, err := json.Marshal(c)
 	if err != nil {
@@ -168,6 +215,60 @@ type ProblemEngineRead struct {
 	WriteFailures int `json:"writeFailures"`
 }
 
+// ProblemEngineCoverage — motorun kendi tespitinin (detect=own) son tiki.
+// Servis sayıları ayrıktır; ölçülemeyen = Services − Measured. Learning,
+// NoBaseline ve LowLoad ölçülenlerin içindedir.
+type ProblemEngineCoverage struct {
+	Services   int `json:"services"`   // son 12 dakikada verisi görülen ya da açık olayı olan
+	Measured   int `json:"measured"`   // son dakikası ölçülen
+	Learning   int `json:"learning"`   // tabanı ya da oynaklığı henüz okunmadı: göreli karar yok
+	NoBaseline int `json:"noBaseline"` // geçmiş okundu, 3 sağlam gün yok
+	LowLoad    int `json:"lowLoad"`    // son dakikada yargı tabanının altında istek
+
+	Queries    int   `json:"queries"` // bu dakikada harcanan VM isteği (üst sınırıyla sayılır)
+	DurationMs int64 `json:"durationMs"`
+	Pending    int   `json:"pending"` // onay bekleyen kuralın (karar 4, 10) açık olayı; Problem açmaz
+
+	Skipped []string `json:"skipped,omitempty"` // bütçeye ya da süreye sığmayan işler
+	Backoff []string `json:"backoff,omitempty"` // beklemedeki aileler
+	Errors  []string `json:"errors,omitempty"`  // bu tikte düşen işler, en çok 5
+	// Bağımlılık (çağıran × hedef), kuyruk ve havuz. PairsLearning: ölçülüyor ama
+	// tabanı ya da oynaklığı yok. TargetsUnknown / TargetsMany: ham hedef hiçbir
+	// varlığa ya da birden çoğuna uyuyor (yalnız olayı olan çağıranlarda bakılır).
+	Pairs          int `json:"pairs"`
+	PairsMeasured  int `json:"pairsMeasured"`
+	PairsLearning  int `json:"pairsLearning"`
+	PairsDropped   int `json:"pairsDropped"` // tavana takılan
+	TargetsUnknown int `json:"targetsUnknown"`
+	TargetsMany    int `json:"targetsMany"`
+	Topics         int `json:"topics"`
+	TopicsLearning int `json:"topicsLearning"`
+	Pools          int `json:"pools"` // havuzu ölçülen servis
+
+	// Rotalar. Routes: son taramada isteği olan; RoutesMeasured: izlenenlerden son
+	// 5 dakikada okunan; RoutesDropped: servis başına 10 ya da toplam 2.000 tavanına
+	// takılan. RoutesNarrow: bu dakikanın dar okumasındaki rota, RoutesUnasked:
+	// sorguya sığmayan. RouteScanAgeSec: en eski ailenin son tam taramasının yaşı.
+	Routes          int   `json:"routes"`
+	RoutesMeasured  int   `json:"routesMeasured"`
+	RoutesLearning  int   `json:"routesLearning"`
+	RoutesDropped   int   `json:"routesDropped"`
+	RoutesNarrow    int   `json:"routesNarrow"`
+	RoutesUnasked   int   `json:"routesUnasked"`
+	RouteScanAgeSec int64 `json:"routeScanAgeSec"`
+
+	Clusters         int      `json:"clusters"`
+	ClustersMeasured int      `json:"clustersMeasured"`
+	BlindClusters    []string `json:"blindClusters,omitempty"`
+	PodsUnresolved   int      `json:"podsUnresolved"` // canlı dizinde iş yükü bulunamayan
+	// Unmeasured — bu kurulumda ölçülemeyen ölçüler ve nedeni.
+	Unmeasured []string `json:"unmeasured,omitempty"`
+
+	// IncidentsUnknown — geçmiş arızalar okunamadı ya da kesildi: taban yalnız
+	// medyana dayanır.
+	IncidentsUnknown bool `json:"incidentsUnknown,omitempty"`
+}
+
 // ProblemEngineRow — v2'nin etkin bir Problemi ve eski motordaki karşılığı.
 type ProblemEngineRow struct {
 	ID         string   `json:"id"`
@@ -216,6 +317,9 @@ const (
 type ProblemEngineShadow struct {
 	At   int64  `json:"at"` // unix ns
 	Mode string `json:"mode"`
+	// Detect — olayların kaynağı; Coverage yalnız own iken dolu.
+	Detect   string                 `json:"detect,omitempty"`
+	Coverage *ProblemEngineCoverage `json:"coverage,omitempty"`
 
 	OldOpen       int `json:"oldOpen"`
 	NewOpen       int `json:"newOpen"`

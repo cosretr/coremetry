@@ -22,7 +22,7 @@
 //   (9) perf: 165 düğüm / 600 kenar < 30 ms (makineye göre ölçekli)
 import { describe, it, expect } from 'vitest';
 import {
-  focusColumnLayout, classifyEdge, pairClass, xOfCol, placeOuter, pav,
+  focusColumnLayout, focusMetrics, FULL_METRICS, PILL_MIN, noCallersHeader as noCallersHdr, classifyEdge, pairClass, xOfCol, placeOuter, pav,
   focusPath, countSecondary, edgeVisibility, focusColumnLabel,
   moreNodeId, isMoreNode, moreNodeCol, noCallersHeader, noCallersLabel,
   COL_W, PAD_X, PAD_Y, BLOCK_GAP, HALF_PILL, PORT_SPREAD_MAX,
@@ -538,5 +538,34 @@ describe('(9) perf — odak yolu 165 düğüm / 600 kenar', () => {
     const calib = calibrate();
     console.log(`\nTOPO_FOCUS_LAYOUT_PERF nodes=165 edges=${es.length} median=${t[2].toFixed(2)}ms min=${t[0].toFixed(2)} calibration=${calib.toFixed(1)}ms`);
     expect(t[2]).toBeLessThan(focusBudgetMs(calib));
+  });
+});
+
+describe('focusMetrics — dar tuvalde oluk ve pil daralır', () => {
+  it('yer varsa ya da ölçü verilmezse bugünkü ölçüler', () => {
+    expect(focusMetrics(1, 1)).toBe(FULL_METRICS);
+    expect(focusMetrics(1, 1, 2 * COL_W + 2 * PAD_X)).toBe(FULL_METRICS);
+  });
+  it('1 | 1 sütun 680–951 px arasında yatayda tam sığar', () => {
+    for (let w = 680; w < 952; w += 7) {
+      const m = focusMetrics(1, 1, w);
+      expect(2 * m.colW + 2 * m.padX, String(w)).toBeLessThanOrEqual(w + 1);
+      expect(m.pill, String(w)).toBeGreaterThanOrEqual(PILL_MIN);
+      expect(m.colW - m.pill, String(w)).toBeGreaterThanOrEqual(48);
+    }
+  });
+  it('çağıran yokken daralma "Çağıran yok" notunu düşürmez', () => {
+    const m = focusMetrics(0, 1, 500);
+    expect(noCallersHdr({ hops: { left: 0, right: 1 }, focusPt: { x: m.padX, y: 0 } })).not.toBeNull();
+  });
+  it('yerleşim aynı ölçüyü kullanır: portlar pil kenarında', () => {
+    const r = focusColumnLayout({
+      nodes: [{ service: 'c', spanCount: 1 }, { service: 'f', spanCount: 1 }, { service: 'd', spanCount: 1 }],
+      edges: [{ caller: 'c', callee: 'f' }, { caller: 'f', callee: 'd' }],
+      colOf: new Map([['c', -1], ['f', 0], ['d', 1]]), focus: 'f', availW: 724,
+    });
+    expect(r.metrics.pill).toBeLessThan(FULL_METRICS.pill);
+    expect(r.lw).toBeLessThanOrEqual(724);
+    expect(r.edges.get('c|f')!.pts[0].x).toBe(r.pos.get('c')!.x + r.metrics.pill / 2);
   });
 });

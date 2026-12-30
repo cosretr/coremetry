@@ -1207,7 +1207,7 @@ export function DataTableHead<T>({ dt, leading, trailing, renderLabel, stickyLef
           // v0.9.1256 — sola sabit başlıkların kümülatif left'i (saf
           // çekirdek; resize edilmiş genişlik anında yansır).
           const leftOff = c.stickyLeft
-            ? stickyLeftOffsets(dt.shownColumns, dt.colWidths, DEFAULT_W)[c.id]
+            ? stickyLeftOffsets(dt.shownColumns, { ...dt.colWidths, ...dt.fit?.widths }, DEFAULT_W)[c.id]
             : undefined;
           const movable = !!ro && !actions && ro.canMove(c.id);
           const dropSide = drag && drag.over === c.id && drag.id !== c.id

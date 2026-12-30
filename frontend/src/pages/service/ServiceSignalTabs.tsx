@@ -143,7 +143,6 @@ export function ServiceTopologyTab({ service, range }: { service: string; range:
     <div className="card" style={{ marginTop: 4 }}>
       <div className="ov-card-h">
         <h3>{uiT('ui.m.topology')}</h3>
-        <span className="ov-sub">{service} {uiT('ui.m.neighborhood')}</span>
         <span className="ov-right">
           <Link className="ov-sub" to={`/topology?focus=${encodeURIComponent(service)}&range=${rangeParam}`}>
             {uiT('ui.m.openFullTopology')}

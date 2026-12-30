@@ -5,7 +5,9 @@ package api
 //
 //	GET /api/admin/problem-engine          admin — kayıtlı kip (satır yoksa varsayılan `shadow`)
 //	GET /api/admin/problem-engine/shadow   admin — son karşılaştırma raporu; yoksa null
-//	PUT /api/admin/problem-engine   admin — {"mode":"off|shadow"}; audit problem_engine.mode
+//	PUT /api/admin/problem-engine   admin — {"mode":"off|shadow","detect":"legacy|own"}; audit
+//	                                problem_engine.mode. detect yoksa kayıtlı değer korunur;
+//	                                kayıt okunamıyorsa yalnız "off" yazılır (detect legacy olur).
 //
 // Gölge kipi Problem listesini ve bildirimi değiştirmez; yalnız worker'da ek
 // okuma ve iki ayar satırı demektir. "on" bu sürümde yoktur, reddedilir. Worker
@@ -61,7 +63,36 @@ func decodeProblemEnginePut(body []byte) (chstore.ProblemEngineSetting, error) {
 	if !chstore.ValidProblemEngineMode(in.Mode) {
 		return in, chstore.ErrProblemEngineMode
 	}
+	if !chstore.ValidProblemEngineDetect(in.Detect) {
+		return in, chstore.ErrProblemEngineDetect
+	}
 	return in, nil
+}
+
+// mergeProblemEnginePut — SAF: gövdede detect yoksa kayıtlı değer korunur.
+// Kayıtlı değer okunamadıysa korunacak şey bilinmez: yazılmaz. Kapatma bunun
+// dışındadır: bozuk satır motoru açık tutmasın; detect boş (legacy) yazılır.
+func mergeProblemEnginePut(in, stored chstore.ProblemEngineSetting, readErr error) (chstore.ProblemEngineSetting, error) {
+	if in.Detect != "" {
+		return in, nil
+	}
+	if readErr != nil {
+		if in.Mode == chstore.ProblemEngineOff {
+			return in, nil
+		}
+		return in, fmt.Errorf("problem_engine: read stored detect, nothing written: %w", readErr)
+	}
+	in.Detect = stored.Detect
+	return in, nil
+}
+
+// problemEngineAudit — SAF: denetim ayrıntısı.
+func problemEngineAudit(cur, prev chstore.ProblemEngineSetting, readErr error) string {
+	prevMode, prevDetect := prev.Mode, prev.DetectName()
+	if readErr != nil {
+		prevMode, prevDetect = "okunamadı", "okunamadı"
+	}
+	return fmt.Sprintf(`{"mode":%q,"previous":%q,"detect":%q,"previousDetect":%q}`, cur.Mode, prevMode, cur.DetectName(), prevDetect)
 }
 
 func (s *Server) putProblemEngine(w http.ResponseWriter, r *http.Request) {
@@ -75,16 +106,17 @@ func (s *Server) putProblemEngine(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	prev := "okunamadı"
-	if old, err := s.store.ReadProblemEngine(r.Context()); err == nil {
-		prev = old.Mode
+	prev, readErr := s.store.ReadProblemEngine(r.Context())
+	if c, err = mergeProblemEnginePut(c, prev, readErr); err != nil {
+		writeErr(w, err)
+		return
 	}
 	if err := s.store.SaveProblemEngine(r.Context(), c); err != nil {
 		writeErr(w, err)
 		return
 	}
-	s.audit(r, "problem_engine.mode", "problem_engine", chstore.ProblemEngineKey,
-		fmt.Sprintf(`{"mode":%q,"previous":%q}`, c.Mode, prev))
-	log.Printf("[settings] problem_engine: mode=%s (önceki %s)", c.Mode, prev)
+	details := problemEngineAudit(c, prev, readErr)
+	s.audit(r, "problem_engine.mode", "problem_engine", chstore.ProblemEngineKey, details)
+	log.Printf("[settings] problem_engine: %s", details)
 	writeJSON(w, c)
 }

@@ -225,3 +225,58 @@ func TestFitProblemEngineShadow(t *testing.T) {
 		t.Errorf("satır %d+%d, eski %d+%d", len(got.Rows), got.RowsDropped, len(got.OldRows), got.OldRowsDropped)
 	}
 }
+
+func TestProblemEngineDetect(t *testing.T) {
+	for raw, own := range map[string]bool{
+		`{"mode":"shadow"}`:                   false, // alanı olmayan eski kayıt
+		`{"mode":"shadow","detect":""}`:       false,
+		`{"mode":"shadow","detect":"legacy"}`: false,
+		`{"mode":"shadow","detect":"own"}`:    true,
+		`{"mode":"off","detect":"own"}`:       false, // kapalı motor okumaz
+		``:                                    false,
+	} {
+		c, err := decodeProblemEngine([]byte(raw))
+		if err != nil || c.OwnDetect() != own {
+			t.Errorf("%q → %+v, own=%v, %v", raw, c, c.OwnDetect(), err)
+		}
+	}
+	if _, err := decodeProblemEngine([]byte(`{"mode":"shadow","detect":"both"}`)); !errors.Is(err, ErrProblemEngineDetect) {
+		t.Errorf("geçersiz detect: %v", err)
+	}
+	if _, err := decodeProblemEngine([]byte(`{"mode":"on","detect":"own"}`)); !errors.Is(err, ErrProblemEngineMode) {
+		t.Errorf("on + own: %v", err)
+	}
+
+	defer SetProblemEngineForTest(ProblemEngineSetting{Mode: ProblemEngineShadowMode, Detect: ProblemEngineDetectOwn})()
+	if !CurrentProblemEngine().OwnDetect() {
+		t.Error("test kapısı own yayınlamadı")
+	}
+	problemEngineCfg.Store(nil)
+	if CurrentProblemEngine().OwnDetect() {
+		t.Error("hidrate edilmemiş ayar own")
+	}
+	conn := &engineConn{}
+	s := &Store{conn: conn}
+	if err := s.SaveProblemEngine(context.Background(), ProblemEngineSetting{Mode: "shadow", Detect: "both"}); !errors.Is(err, ErrProblemEngineDetect) || len(conn.puts) != 0 {
+		t.Errorf("geçersiz detect yazıldı: %v %v", err, conn.puts)
+	}
+	if err := s.SaveProblemEngine(context.Background(), ProblemEngineSetting{Mode: "shadow", Detect: "own"}); err != nil || conn.puts[0] != `{"mode":"shadow","detect":"own"}` {
+		t.Errorf("yazılan %v, %v", conn.puts, err)
+	}
+}
+
+// Kapsama dolu raporda da tavan tutulur ve kapsama düşmez.
+func TestFitProblemEngineShadowKeepsCoverage(t *testing.T) {
+	r := ProblemEngineShadow{Mode: "shadow", Detect: "own", Coverage: &ProblemEngineCoverage{Services: 7, Queries: 8}}
+	for range 2000 {
+		r.Rows = append(r.Rows, ProblemEngineRow{ID: "p", Title: strings.Repeat("x", 200)})
+	}
+	raw, err := FitProblemEngineShadow(r, ProblemEngineBlobMax)
+	if err != nil || len(raw) > ProblemEngineBlobMax {
+		t.Fatalf("%d bayt, %v", len(raw), err)
+	}
+	var got ProblemEngineShadow
+	if err := json.Unmarshal(raw, &got); err != nil || got.Coverage == nil || got.Coverage.Services != 7 || got.Detect != "own" || got.RowsDropped == 0 {
+		t.Errorf("%+v, %v", got.Coverage, err)
+	}
+}

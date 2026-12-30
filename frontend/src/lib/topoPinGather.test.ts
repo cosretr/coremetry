@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   focusColumnLayout, focusPath, moreNodeId, isMoreNode,
-  PILL_W, HALF_PILL, PAD_Y, PORT_SPREAD_MAX, HEADER_H,
+  PILL_W, HALF_PILL, FULL_METRICS, PAD_Y, PORT_SPREAD_MAX, HEADER_H,
   type FocusLayoutEdge, type FocusLayoutNode, type FocusLayoutResult,
 } from './topoFocusLayout';
 import { ROW_PITCH, NODE_H_FOCUS } from './topoLayout';
@@ -651,7 +651,7 @@ function manualBase(rows: [string, number, number][]): { base: FocusLayoutResult
   const pos = new Map(rows.map(([s, c, yy]) => [s, { x: 150 + (c + 1) * 280, y: yy }] as [string, { x: number; y: number }]));
   const colOf = new Map(rows.map(([s, c]) => [s, c] as [string, number]));
   const base: FocusLayoutResult = {
-    pos, lw: 860, lh: 2000, focusPt: pos.get(FOCUS)!, hops: { left: 1, right: 1 },
+    pos, lw: 860, lh: 2000, focusPt: pos.get(FOCUS)!, metrics: FULL_METRICS, hops: { left: 1, right: 1 },
     edges: new Map(), columns: [], brackets: [],
   };
   return { base, colOf };

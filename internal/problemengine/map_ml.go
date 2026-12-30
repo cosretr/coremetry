@@ -8,6 +8,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/entity"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemdetect"
 )
 
 // Kanıt ölçüleri. Çekirdek olayı (varlık, ölçü) ile tekilleştirir: aynı servisi
@@ -117,15 +118,6 @@ const (
 	srcES     = "es"
 )
 
-// endpointID — rota "/" ile başlamıyorsa araya boşluk girer; yoksa servis adı
-// ile rota ayrılamazdı.
-func endpointID(svc, route string) string {
-	if !strings.HasPrefix(route, "/") {
-		route = " " + route
-	}
-	return "endpoint:" + svc + route
-}
-
 // FromMLEvent — SAF: ML satırı → olay. false: aile v2'ye verilmiyor (çağıran
 // sayar). callees: olayın servisinin çağırdıkları; bağımlılık hedefi bunlar
 // arasında aranır, tek eşleşme yoksa yalnız TargetRaw dolar.
@@ -173,7 +165,7 @@ func FromMLEvent(e chstore.MLEvent, callees []string) (pc.Event, bool) {
 	switch e.Detector {
 	case "endpoint_impact", "endpoint_tail", "op_latency", "op_error_rate":
 		if e.Code != "" {
-			out.Entity, out.Kind = endpointID(e.Service, e.Code), "endpoint"
+			out.Entity, out.Kind = problemdetect.EndpointID(e.Service, e.Code), "endpoint"
 		}
 	}
 	out.Measure, out.Class, out.Opens = r.measure, r.class, r.opens

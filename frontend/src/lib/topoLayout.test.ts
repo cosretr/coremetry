@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NODE_H, NODE_H_FOCUS, ROW_GAP, ROW_PITCH } from './topoLayout';
+import { NODE_H, NODE_H_DEP, NODE_H_FOCUS, ROW_GAP, ROW_PITCH } from './topoLayout';
 
 // v0.8.545 — operator-reported: "prod'ta onlarca servis aynı hizada olunca
 // üst üste biniyor gözüküyor ve topology anlaşılmasını zor hale getiriyor".
@@ -14,21 +14,23 @@ import { NODE_H, NODE_H_FOCUS, ROW_GAP, ROW_PITCH } from './topoLayout';
 // time, so this file is the guard: change .topo-node's padding, border or
 // font and the arithmetic below fails instead of prod overlapping again.
 describe('topoLayout', () => {
-  it('derives the pill height from the CSS box (body line-height 1.5)', () => {
-    const nameLine = 12 * 1.5;   // .topo-name  font-size 12px
-    const subLine = 9.5 * 1.5;   // .topo-sub   font-size 9.5px
+  it('derives the pill height from the CSS box (line-height 1.25)', () => {
+    const nameLine = 12 * 1.25;   // .topo-name  font-size 12px
+    const subLine = 12 * 1.25;   // .topo-sub / .topo-sum  font-size 12px
     expect(NODE_H).toBeCloseTo(8 * 2 + 1 * 2 + nameLine + subLine, 2);       // padding 8px, border 1px
     expect(NODE_H_FOCUS).toBeCloseTo(9 * 2 + 2 * 2 + nameLine + subLine, 2); // .focus: padding 9px, border 2px
+    expect(NODE_H_DEP).toBeCloseTo(8 * 2 + 1 * 2 + nameLine + 2 * subLine, 2);  // ad + sistem + özet
   });
 
-  it('the focused pill is the tallest — it is what the pitch must clear', () => {
+  it('the three-line dependency pill is the tallest — it is what the pitch must clear', () => {
     expect(NODE_H_FOCUS).toBeGreaterThan(NODE_H);
+    expect(NODE_H_DEP).toBeGreaterThan(NODE_H_FOCUS);
   });
 
   // The whole bug in one assertion.
   it('row pitch clears the tallest pill with a visible gap', () => {
-    expect(ROW_PITCH).toBeGreaterThan(NODE_H_FOCUS);
-    expect(ROW_PITCH - NODE_H_FOCUS).toBe(ROW_GAP);
+    expect(ROW_PITCH).toBeGreaterThan(NODE_H_DEP);
+    expect(ROW_PITCH - NODE_H_DEP).toBe(ROW_GAP);
     expect(ROW_GAP).toBeGreaterThanOrEqual(8); // below this the rows read as touching
   });
 

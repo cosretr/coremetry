@@ -1,11 +1,14 @@
+import { useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField } from '@/components/coremetry/Field';
+import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
+import { KeyValue } from '@/components/coremetry/KeyValue';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { SectionHead } from '@/components/coremetry/SectionHead';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { apiErrorText } from '@/lib/api';
 import { useProblemEngine } from '@/lib/queries/problemEngine';
-import type { ProblemEngineOldRow, ProblemEngineReport, ProblemEngineRow } from '@/lib/types';
+import type { ProblemEngineCoverage, ProblemEngineOldRow, ProblemEngineReport, ProblemEngineRow } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
 
 // Problem motoru v2 — bugünkü alarmlar ile yeni motorun Problemleri yan yana.
@@ -38,6 +41,33 @@ export function engineSummary(r: ProblemEngineReport): string {
   if (r.both > 0) parts.push(`Yeni motor bunların ${r.both} tanesini ${merged} Problemde topluyor.`);
   if (r.newOnly > 0) parts.push(`Listede olmayan ${r.newOnly} Problem daha görüyor.`);
   return parts.join(' ');
+}
+
+/** Motorun kendi ölçümü: kaç servis ölçülüyor, kaçı öğreniyor, kaçı ölçülemiyor. */
+export function coverageSentence(c: ProblemEngineCoverage): string {
+  if (c.services === 0) return 'Henüz ölçülen servis yok.';
+  const blind = c.services - c.measured;
+  return `${c.services} servisin ${c.measured} tanesi ölçülüyor, ${c.learning} tanesi öğreniyor.`
+    + (blind > 0 ? ` ${blind} servis şu an ölçülemiyor.` : '');
+}
+
+function CoverageDetails({ c, at }: { c: ProblemEngineCoverage; at: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <CollapsedSection title="Ölçüm ayrıntısı" open={open} onOpenChange={setOpen}>
+      <KeyValue labelWidth="wide" items={[
+        { id: 'routes', k: 'Endpoint', v: `${c.routes} endpoint'in ${c.routesMeasured} tanesi ölçülüyor, ${c.routesLearning} tanesi öğreniyor` },
+        { id: 'narrow', k: 'Her dakika izlenen endpoint', v: c.routesNarrow },
+        { id: 'dropped', k: 'Sınırı aştığı için izlenmeyen endpoint', v: c.routesDropped + c.routesUnasked },
+        { id: 'scan', k: 'Son tam tarama', v: c.routeScanAgeSec > 0 ? when(at - c.routeScanAgeSec * 1e9) : null },
+        { id: 'queries', k: 'Son dakikadaki sorgu', v: c.queries },
+        { id: 'pending', k: 'Karar bekleyen bulgu', v: c.pending },
+        { id: 'unmeasured', k: 'Ölçülemeyenler', v: c.unmeasured?.join('\n') },
+        { id: 'skipped', k: 'Bu dakika atlananlar', v: c.skipped?.join('\n') },
+        { id: 'errors', k: 'Hatalar', v: c.errors?.join('\n') },
+      ]} />
+    </CollapsedSection>
+  );
 }
 
 const when = (ns: number) => <span className="font-mono" title={tsLong(ns)}>{tsCompact(ns)}</span>;
@@ -75,7 +105,9 @@ function oldCell(r: ProblemEngineOldRow, col: ColumnDef<ProblemEngineOldRow>) {
 export function ProblemEngineTab() {
   const { mode, report, save } = useProblemEngine();
   const on = mode.data?.mode === 'shadow';
+  const own = mode.data?.detect === 'own';
   const r = report.data;
+  const coverage = on && own && r?.detect === 'own' ? r.coverage : undefined;
   const tableState = <T,>(empty: string): DataTableStateInput<T> =>
     report.isPending ? { kind: 'loading' }
     : report.isError ? { kind: 'error', message: 'Karşılaştırma okunamadı.', onRetry: () => { void report.refetch(); } }
@@ -88,7 +120,11 @@ export function ProblemEngineTab() {
       <div className="controls mb-3">
         <CheckboxField label="Yeni motoru yan yana çalıştır" hint="Problemler listesi ve bildirimler değişmez."
           checked={on} disabled={!mode.data || save.isPending}
-          onCheckedChange={v => save.mutate(v ? 'shadow' : 'off')} />
+          onCheckedChange={v => save.mutate({ mode: v ? 'shadow' : 'off' })} />
+        <CheckboxField label="Sorunları kendisi bulsun"
+          hint="VictoriaMetrics'e dakikada en çok 8 sorgu ekler. Problemler listesi ve bildirimler değişmez."
+          checked={own} disabled={!on || save.isPending}
+          onCheckedChange={v => save.mutate({ mode: 'shadow', detect: v ? 'own' : 'legacy' })} />
         <Button className="ml-auto" variant="outline" size="sm" disabled={report.isFetching}
           onClick={() => { void report.refetch(); }}>Yenile</Button>
       </div>
@@ -105,8 +141,10 @@ export function ProblemEngineTab() {
             {!on && ' Motor kapalı, sonuç eski.'}
             {partial && ' Veri çok olduğu için bir bölümü eksik.'}
           </div>
+          {coverage && <div className="mt-1">{coverageSentence(coverage)}</div>}
         </div>
       )}
+      {r && coverage && <CoverageDetails c={coverage} at={r.at} />}
       <div className="table-wrap">
         <DataTable<ProblemEngineRow> storageKey="settings-problem-engine-new" columns={NEW_COLS} rows={r?.rows ?? []}
           sort={{ initial: { id: 'since', dir: 'desc' } }} contentVisibility
