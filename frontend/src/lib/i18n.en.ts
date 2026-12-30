@@ -7242,6 +7242,7 @@ export const EN: Record<string, string> = {
   'rt.pl.highest': "Highest pod: {p}",
   'rt.pl.now': "now",
   'rt.pl.rest': "{n} other pods",
+  'rt.pl.restOpen': "{n} other pods, open the pod list",
   'rt.pl.list': "List {n} pods",
   'rt.pl.listDesc': "{n} pods. Click a row to pin the pod in every chart.",
   'rt.pl.search': "Search pod or cluster",

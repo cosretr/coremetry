@@ -19,6 +19,7 @@ vi.mock('@/components/chart/corePanelEntry', () => ({
   },
 }));
 import { PodLinesCard } from './PodLinesCard';
+import { REST_COLOR } from './podLines';
 import type { PodSeries } from './runtimePodReduce';
 
 const panel = () => m.last as Panel;
@@ -118,5 +119,27 @@ describe('PodLinesCard', () => {
     }
     expect(seen[0]).not.toBe(seen[2]);
     expect(seen[1]).not.toBe(seen[3]);
+  });
+
+  it('"N other pods" tıklanır ve kartın pod listesini açar; örnek çizgi grafikteki çizgiyle aynı renkte', async () => {
+    await mount('/s', [...PODS, POD('rest-a', 5), POD('rest-b', 4)]);
+    const rest = host.querySelector<HTMLButtonElement>('[data-testid="rtp-rest"]')!;
+    expect(rest.tagName).toBe('BUTTON');
+    expect(rest.textContent).toBe('2 other pods');
+    expect(rest.getAttribute('aria-label')).toBe('2 other pods, open the pod list');
+    expect(panel().items.filter(i => i.name.startsWith('rest-')).map(i => i.color)).toEqual([REST_COLOR, REST_COLOR]);
+    expect(rest.querySelector<HTMLElement>('.rtp-swatch')!.style.background).toBe(REST_COLOR);
+    expect(host.querySelector('[data-testid="rtp-list"]')?.textContent).toBe('List 5 pods');
+    expect(document.querySelector('[data-testid="rtp-pod-list"]')).toBeNull();
+    await act(async () => { rest.click(); });
+    const list = document.querySelector('[data-testid="rtp-pod-list"]')!;
+    expect(list.textContent).toContain('rest-a');
+    expect(list.textContent).toContain('rest-b');
+  });
+
+  it('soluk pod\'un üstüne gelince adı okunur', async () => {
+    await mount('/s', [...PODS, POD('rest-a', 5)]);
+    await plot(panel()).move(10, 4);
+    expect(sub()).toMatch(/^rest-a ·/);
   });
 });

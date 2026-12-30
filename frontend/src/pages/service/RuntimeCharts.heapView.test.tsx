@@ -69,6 +69,7 @@ vi.mock('@/components/chart/corePanelEntry', () => ({
 
 import { RuntimeCharts } from './RuntimeCharts';
 import type { RuntimeAlertConfig } from '@/lib/types';
+import { REST_COLOR } from './podLines';
 
 type Item = { name: string; color?: string; dashed?: boolean; series: { points: { value: number | null }[] }[] };
 type Panel = { title: string; items: Item[]; viz: string; plain?: boolean; thresholds?: { value: number }[] };
@@ -171,7 +172,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     // Ortanca, en yüksek üç pod, sınır, sonra soluk pod'lar (ince, tek renk).
     expect(names(p).slice(0, 5)).toEqual(['Median', 'pod-44', 'pod-43', 'pod-42', 'limit']);
     expect(new Set(p.items.slice(1, 4).map(i => i.color)).size).toBe(3);
-    expect(new Set(p.items.slice(5).map(i => i.color))).toEqual(new Set(['var(--border)']));
+    expect(new Set(p.items.slice(5).map(i => i.color))).toEqual(new Set([REST_COLOR]));
     expect(el.textContent).toContain('42 other pods');
     expect(menuOf(p)?.label).toBe('Show summary only');
     expect(el.querySelector('[data-testid="rtp-value"]')?.className).toContain('cell-err'); // %220, eşik üstü

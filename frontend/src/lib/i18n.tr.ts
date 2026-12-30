@@ -7173,6 +7173,7 @@ export const TR: Record<string, string> = {
   'rt.pl.highest': "En yüksek pod: {p}",
   'rt.pl.now': "şimdi",
   'rt.pl.rest': "Diğer {n} pod",
+  'rt.pl.restOpen': "Diğer {n} pod, pod listesini aç",
   'rt.pl.list': "{n} pod'u listele",
   'rt.pl.listDesc': "{n} pod. Satıra tıklayınca pod bütün grafiklerde sabitlenir.",
   'rt.pl.search': "Pod ya da cluster ara",
