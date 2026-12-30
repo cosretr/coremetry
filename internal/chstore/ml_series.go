@@ -8,6 +8,7 @@ package chstore
 
 import (
 	"context"
+	"strconv"
 	"time"
 )
 
@@ -45,12 +46,55 @@ type MLBaselineRequest struct {
 	HourTo    int
 	TargetSec int // normalize hedefi (ör. 300)
 	TZ        string
+	// FreshParts — yalnız FreshSince'ten beri yazılmış örnekleri geçerli olan
+	// parçalar (bkz. MLSvcRTFullSince); öteki parçalar etkilenmez.
+	FreshParts []string
+	FreshSince time.Time
 }
 
 // MLBaselineSeries — anahtar → normalize edilmiş oran örnekleri.
 type MLBaselineSeries map[string][]float64 // key = service + "\x00" + part
 
 func MLSeriesKey(service, part string) string { return service + "\x00" + part }
+
+// mlBaselineSQL — SAF. Tavan ölçü başınadır: servis düzeyi parçaların (`*|…`)
+// her biri kendi 20.000 servisini, kalan bütün parçalar birlikte 20.000 seriyi
+// alır. Tek ortak tavanda artan servis satırları uç nokta ve bağımlılık
+// serilerini tabandan düşürürdü (seçim sırasızdır).
+func mlBaselineSQL(fresh bool) string {
+	cond := ""
+	if fresh {
+		cond = `
+		  AND (part NOT IN (?) OR bucket >= ?)`
+	}
+	return `
+		SELECT service, part, groupArray(count * ? / bucket_sec) AS xs
+		FROM ml_series
+		WHERE signal = ?
+		  AND toDate(bucket, ?) IN (?)
+		  AND toHour(bucket, ?) BETWEEN ? AND ?
+		  AND bucket >= ?` + cond + `
+		GROUP BY service, part
+		LIMIT 20000 BY if(startsWith(part, '*|'), part, '')
+		SETTINGS max_execution_time = 10`
+}
+
+// mlSvcRTFullSinceKey — servis yanıt süresi tabanının bütün servislerden, tam
+// okunmaya başladığı ilk kova (unix sn).
+const mlSvcRTFullSinceKey = "ml_svc_rt_full_since"
+
+// MLSvcRTFullSince — işareti okur; yoksa bucket'ı işaret olarak yazar. Yazan
+// yalnız ML lideridir.
+func (s *Store) MLSvcRTFullSince(ctx context.Context, bucket time.Time) (time.Time, error) {
+	raw, err := s.GetSetting(ctx, mlSvcRTFullSinceKey)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if n, perr := strconv.ParseInt(string(raw), 10, 64); perr == nil && n > 0 {
+		return time.Unix(n, 0), nil
+	}
+	return bucket, s.PutSetting(ctx, mlSvcRTFullSinceKey, strconv.AppendInt(nil, bucket.Unix(), 10))
+}
 
 // MLBaseline — tek CH okuması; örnekler Go'da medyan/MAD'a gider (ml paketi).
 // FINAL yok: RMT çift satırı groupArray'de iki örnek olur, medyan dayanıklı.
@@ -62,18 +106,12 @@ func (s *Store) MLBaseline(ctx context.Context, req MLBaselineRequest) (MLBaseli
 	if tz == "" {
 		tz = "UTC"
 	}
-	rows, err := s.conn.Query(ctx, `
-		SELECT service, part, groupArray(count * ? / bucket_sec) AS xs
-		FROM ml_series
-		WHERE signal = ?
-		  AND toDate(bucket, ?) IN (?)
-		  AND toHour(bucket, ?) BETWEEN ? AND ?
-		  AND bucket >= ?
-		GROUP BY service, part
-		LIMIT 20000
-		SETTINGS max_execution_time = 10`,
-		float64(req.TargetSec), req.Signal, tz, req.Dates, tz, req.HourFrom, req.HourTo,
-		time.Now().Add(-35*24*time.Hour).UTC()) // bucket DateTime: DateTime64 bind YOK (AST pini)
+	args := []any{float64(req.TargetSec), req.Signal, tz, req.Dates, tz, req.HourFrom, req.HourTo,
+		time.Now().Add(-35 * 24 * time.Hour).UTC()} // bucket DateTime: DateTime64 bind YOK (AST pini)
+	if len(req.FreshParts) > 0 {
+		args = append(args, req.FreshParts, req.FreshSince.UTC())
+	}
+	rows, err := s.conn.Query(ctx, mlBaselineSQL(len(req.FreshParts) > 0), args...)
 	if err != nil {
 		return nil, err
 	}

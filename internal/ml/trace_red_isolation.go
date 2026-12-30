@@ -28,6 +28,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/promapi"
 )
 
 // famMeasureQuery — ailenin bir ölçüsü: count | err | p95 | slow.
@@ -81,11 +82,22 @@ func (d *TraceRED) setShadowBlind(dst *bool, blind bool) {
 
 // runFamilyQueries — bir ailenin sorguları (ilk sıra count). each yalnız
 // ölçülen ölçü için çağrılır. err = ilk VM hatası (atlama hata değildir).
-func runFamilyQueries(ctx context.Context, deps Deps, pin anomaly.REDFamilyPin, qs []famMeasureQuery, at, now time.Time, each func(famMeasureQuery, []chstore.SpanMetricSeries)) (miss famMiss, err error) {
+// svc (nil olabilir) sorulan count / err cevabının KESİLMEMİŞ halini alır:
+// servis tabanı bütün route'ları toplar. each'e giden satırlar bugünkü gibi ilk
+// promapi.MaxSeriesParsed seridir; işlem düzeyi dedektörlerin kapsamı değişmez.
+func runFamilyQueries(ctx context.Context, deps Deps, pin anomaly.REDFamilyPin, qs []famMeasureQuery, at, now time.Time, each func(famMeasureQuery, []chstore.SpanMetricSeries), svc svcBaseReads) (miss famMiss, err error) {
 	deps.meter = nil // yalıtım: atlama trace_red ailesini bütünüyle kör işaretlemez
 	miss = famMiss{}
 	for _, q := range qs {
-		rows, skip, qerr := vmInstant(ctx, deps, traceBackoffKey(pin.ID, q.measure), q.expr, at, now)
+		limit := 0
+		if svc != nil && (q.measure == "count" || q.measure == "err") {
+			limit = svcSeriesCap
+		}
+		rows, cut, skip, qerr := vmInstantUpTo(ctx, deps, traceBackoffKey(pin.ID, q.measure), q.expr, at, now, limit)
+		if limit > 0 {
+			svc.put(q.measure, rows, cut, skip, qerr)
+			rows = rows[:min(len(rows), promapi.MaxSeriesParsed)]
+		}
 		if skip {
 			qerr = errFamWaiting
 		} else if qerr != nil && err == nil {

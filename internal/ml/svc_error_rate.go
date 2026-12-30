@@ -14,7 +14,8 @@ package ml
 //
 // TABAN SERİSİ (5 dk): ek sorgu yok. TraceRED'in zaten attığı `sum by (svc, route)`
 // count ve err satırları servis başına toplanır (route etiketi boş satırlar
-// dahil = `sum by (svc)` ile aynı toplam). Aileler TOPLANMAZ (anomaly
+// dahil = `sum by (svc)` ile aynı toplam). Cevap kesilmeden okunur; sığmazsa
+// servis toplamı ayrıca sorulur (svc_whole.go). Aileler TOPLANMAZ (anomaly
 // red_vm_query.go kuralı): kova başına servisin ilk ailesi (HTTP → gRPC
 // legacy → gRPC stable) kullanılır. Seri ml_series'e servis başına 2 satır
 // (`*|svc_count`, `*|svc_err_ratio`); kardinalite ≤ 2 × servis.
@@ -226,7 +227,7 @@ const svcImpactBackoff = "impact:"
 func svcImpactFetch(ctx context.Context, deps Deps, pin anomaly.REDFamilyPin, fl traceFamilyLabels, famIdx int, agg *svcAgg, end, now time.Time) error {
 	cq, eq := svcImpactQueries(pin, fl.svc, fl.status)
 	from := end.Add(-time.Duration(impactWindow-1) * svcImpactStepSec * time.Second)
-	crows, skip, err := vmRange(ctx, deps, svcImpactBackoff+pin.ID, cq, from, end, svcImpactStepSec, now)
+	crows, skip, err := vmRangeWhole(ctx, deps, svcImpactBackoff+pin.ID, cq, from, end, svcImpactStepSec, now)
 	if skip {
 		return nil
 	}
@@ -234,7 +235,7 @@ func svcImpactFetch(ctx context.Context, deps Deps, pin anomaly.REDFamilyPin, fl
 		return fmt.Errorf("vm %s/svc_count_1m: %w", pin.ID, err)
 	}
 	agg.addMinutes(famIdx, fl.svc, "count", crows, end.Unix())
-	erows, skip, err := vmRange(ctx, deps, svcImpactBackoff+pin.ID, eq, from, end, svcImpactStepSec, now)
+	erows, skip, err := vmRangeWhole(ctx, deps, svcImpactBackoff+pin.ID, eq, from, end, svcImpactStepSec, now)
 	if skip {
 		return nil
 	}

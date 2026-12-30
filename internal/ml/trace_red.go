@@ -119,7 +119,12 @@ type TraceRED struct {
 	// rtBase = son tikin servis başına taban özeti (rtBaseAt = o tikin anı);
 	// rtNote = son tikin "ölçülemedi" notu; rtBlindFrom = son tikte
 	// ölçülemeyen ilk aile sırası (−1 = yok), rtRan = dedektör en az bir tik koştu.
-	rtMin       map[int64]map[int]map[string]rtPoint
+	rtMin map[int64]map[int]map[string]rtPoint
+	// Tam okuma (svc_whole.go): svcNames = aile sırası → 5 dk'lık cevaptaki
+	// servisler; rtCuts = sorgu anahtarı → bölme; rtSince = MLSvcRTFullSince.
+	svcNames    map[int][]string
+	rtCuts      map[string][]SvcCut
+	rtSince     time.Time
 	rtBase      map[string]rtBase
 	rtBaseAt    time.Time
 	rtNote      string
@@ -526,7 +531,7 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	var impErr error
 	var impFams []impFam
 	miss, measured := map[string]famMiss{}, false
-	var famErr error
+	var famErr, svcBaseErr error
 	for fi, pin := range anomaly.REDFamilyPins() {
 		fl := d.familyLabels(ctx, deps.VM, pin, from, to)
 		if !fl.ok {
@@ -540,12 +545,10 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 		cq, eq, pq := traceQueries(pin, fl.svc, fl.route, fl.status, cfg.BucketSec)
 		scale := pinMsScale(pin)
 		sq := slowShareQuery(pin, fl.svc, fl.route, cfg.BucketSec, cfg.SlowRequestSec)
+		svcRead := svcBaseReads{}
 		// Aile yalıtımı (trace_red_isolation.go): bir ailenin düşen ölçüsü ne
 		// öteki aileleri ne de aynı ailenin öteki ölçülerini susturur.
 		fm, ferr := runFamilyQueries(ctx, deps, pin, []famMeasureQuery{{cq, "count"}, {eq, "err"}, {pq, "p95"}, {sq, "slow"}}, to, now, func(x famMeasureQuery, rows []chstore.SpanMetricSeries) {
-			if x.measure == "err" {
-				agg.errRan(fi)
-			}
 			if x.measure == "count" { // v0.10.2390: keşfedildi ama boş mu
 				measured = true
 				d.observeFamily(pin.ID, last.Unix(), len(rows))
@@ -554,9 +557,6 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 				lb := groupKeyLabels(r.GroupKey)
 				svc, route := lb[fl.svc], lb[fl.route]
 				v, ok := instantValue(r)
-				if ok {
-					agg.add(fi, svc, x.measure, last.Unix(), v) // route boş satır dahil (= sum by svc)
-				}
 				if svc == "" || route == "" || !ok {
 					continue
 				}
@@ -577,14 +577,19 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 					errOf[chstore.MLSeriesKey(svc, route)] = map[string]any{"redFamily": pin.ID, "svcLabel": fl.svc, "routeLabel": fl.route, "statusLabel": fl.status}
 				}
 			}
-		})
+		}, svcRead)
 		if len(fm) > 0 {
 			miss[pin.ID] = fm
 		}
 		if famErr == nil {
 			famErr = ferr
 		}
-		impFams = append(impFams, impFam{idx: fi, pin: pin, fl: fl})
+		fam := impFam{idx: fi, pin: pin, fl: fl}
+		impFams = append(impFams, fam)
+		if err := svcRead.addTo(ctx, deps, fam, agg, to, last.Unix(), cfg, now); err != nil && svcBaseErr == nil {
+			svcBaseErr = err
+		}
+		d.setSvcNames(fi, agg.services(fi))
 	}
 	d.setFamMiss(miss)
 	if err := ctx.Err(); err != nil {
@@ -620,7 +625,7 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	rtSeries := map[string]map[int64]float64{}
 	var rtBaseErr error
 	if rtOn {
-		rtBaseErr = rtBaseSeries(ctx, deps, impFams, to, last.Unix(), cfg.BucketSec, rtSeries, now)
+		rtBaseErr = d.rtBaseSeries(ctx, deps, impFams, to, last.Unix(), cfg.BucketSec, rtSeries, now)
 	} else {
 		d.clearRT()
 	}
@@ -648,8 +653,9 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	}
 	minute := map[string]map[int64]float64{} // servis × dakika başı (I3)
 	svcFam := map[string]int{}               // servis → en yeni dakikanın ailesi (olay kaydı)
+	svcSeries := map[string]map[int64]float64{}
 	if cfg.DetectorOn(detSvcErrorRate) {
-		agg.emit(series) // 5 dk taban serisi (ml_series)
+		agg.emit(svcSeries) // 5 dk taban serisi (ml_series); AYRI harita: route tavanını (put) doldurmasın
 		svcFam = impAgg.emit(minute)
 	}
 	// hata ORANI serisi: err/count (count>0)
@@ -676,16 +682,12 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 			srows = append(srows, chstore.MLSeriesRow{Signal: chstore.MLSignalTrace, Service: svc, Part: part, Bucket: time.Unix(b, 0), BucketSec: uint32(cfg.BucketSec), Count: v})
 		}
 	}
-	for k, byB := range rtSeries { // v0.10.2385 (I4): `*|svc_p50` / `*|svc_p90`
-		svc, part, _ := strings.Cut(k, "\x00")
-		for b, v := range byB {
-			srows = append(srows, chstore.MLSeriesRow{Signal: chstore.MLSignalTrace, Service: svc, Part: part, Bucket: time.Unix(b, 0), BucketSec: uint32(cfg.BucketSec), Count: v})
-		}
-	}
+	srows = append(srows, rowsFromSeries(chstore.MLSignalTrace, svcSeries, cfg.BucketSec)...)
+	srows = append(srows, rowsFromSeries(chstore.MLSignalTrace, rtSeries, cfg.BucketSec)...) // v0.10.2385 (I4): `*|svc_p50` / `*|svc_p90`
 	if err := deps.insertSeries(ctx, srows); err != nil {
 		return nil, err
 	}
-	deps.countSeries(len(series))
+	deps.countSeries(len(series) + len(svcSeries))
 	// dwell geçmişi CH'den (instant sorgu yalnız son kovayı verir)
 	if dwellFrom := last.Add(-time.Duration(cfg.DwellBuckets-1) * bucket); true {
 		if hist, herr := deps.Store.MLSeriesRecent(ctx, chstore.MLSignalTrace, nil, "", "", dwellFrom, cfg.BucketSec); herr == nil {
@@ -699,7 +701,12 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	h := last.In(loc).Hour()
 	hf, ht := max(h-1, 0), min(h+1, 23)
 	t0 := time.Now()
-	base, err := deps.Store.MLBaseline(ctx, chstore.MLBaselineRequest{Signal: chstore.MLSignalTrace, Dates: dates, HourFrom: hf, HourTo: ht, TargetSec: cfg.BucketSec, TZ: loc.String()})
+	breq := chstore.MLBaselineRequest{Signal: chstore.MLSignalTrace, Dates: dates, HourFrom: hf, HourTo: ht, TargetSec: cfg.BucketSec, TZ: loc.String()}
+	if rtOn {
+		breq.FreshParts = []string{tracePart(svcRoute, svcMeasureP50), tracePart(svcRoute, svcMeasureP90)}
+		breq.FreshSince = d.rtFullSince(ctx, deps.Store, last)
+	}
+	base, err := deps.Store.MLBaseline(ctx, breq)
 	global.lastCHMs.Store(time.Since(t0).Milliseconds())
 	if err != nil {
 		return nil, err
@@ -823,6 +830,8 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	d.setImpactNote(impErr)
 	if impErr != nil {
 		log.Printf("[ml] svc_error_rate 1 dk sorgusu düştü (dedektör bu tik sessiz): %v", impErr)
+	} else if svcBaseErr != nil && cfg.DetectorOn(detSvcErrorRate) {
+		d.setSvcBaseNote(svcBaseErr)
 	}
 	return evs, nil
 }

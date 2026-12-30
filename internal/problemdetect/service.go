@@ -401,30 +401,11 @@ func points(rows []chstore.SpanMetricSeries, f *family) map[string]ml.RTPoint {
 
 // ── servis bölmesi ──
 
-// cut — adları ikiye ayıran yüklem: pos'uncu karakter kümede mi. İki yarı her
-// adı tam bir kez kapsar; listede olmayan ad da birine düşer.
-type cut struct {
-	pos int
-	set string
-}
-
-func (c cut) has(s string) bool {
-	return len(s) > c.pos && strings.IndexByte(c.set, s[c.pos]) >= 0
-}
-
-func (c cut) regex(in bool) string {
-	if in {
-		return fmt.Sprintf(".{%d}[%s].*", c.pos, c.set)
-	}
-	return fmt.Sprintf(".{0,%d}|.{%d}[^%s].*", c.pos, c.pos, c.set)
-}
+// cut — adları ikiye ayıran yüklem (ml/service_split.go; eski motor da kullanır).
+type cut = ml.SvcCut
 
 func partMatchers(label string, cuts []cut, part int) []string {
-	var out []string
-	for i, c := range cuts {
-		out = append(out, ml.MatchRe(label, c.regex(part&(1<<i) == 0)))
-	}
-	return out
+	return ml.SvcCutMatchers(label, cuts, part)
 }
 
 // split — sığmayan sorguyu servislere göre ikiye böler; bölünemezse false.
@@ -449,7 +430,7 @@ func (d *Detector) split(u unit, key string, have int, now time.Time) bool {
 
 // cutBy — birimin bölmesine bir yüklem ekler; adlar ayrılamıyorsa false.
 func (d *Detector) cutBy(key string, names []string, now time.Time) bool {
-	c, ok := bestCut(names, d.cuts[key])
+	c, ok := ml.BestSvcCut(names, d.cuts[key])
 	if ok {
 		d.cuts[key] = append(slices.Clone(d.cuts[key]), c)
 		d.heavy[key] = true
@@ -510,59 +491,4 @@ func (d *Detector) serviceNames(u unit) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// bestCut — adları en dengeli bölen karakter konumu. Var olan bölmelerin en
-// büyük parçasına bakılır.
-func bestCut(names []string, cuts []cut) (cut, bool) {
-	groups := map[int][]string{}
-	for _, s := range names {
-		k := 0
-		for i, c := range cuts {
-			if !c.has(s) {
-				k |= 1 << i
-			}
-		}
-		groups[k] = append(groups[k], s)
-	}
-	big := groups[0]
-	for k := range 1 << len(cuts) {
-		if len(groups[k]) > len(big) {
-			big = groups[k]
-		}
-	}
-	best, score := cut{}, len(big)
-	for pos := range 32 {
-		n := map[byte]int{}
-		for _, s := range big {
-			if len(s) > pos && alnum(s[pos]) {
-				n[s[pos]]++
-			}
-		}
-		chars := make([]byte, 0, len(n))
-		for c := range n {
-			chars = append(chars, c)
-		}
-		slices.SortFunc(chars, func(a, b byte) int {
-			if n[a] != n[b] {
-				return n[b] - n[a]
-			}
-			return int(a) - int(b)
-		})
-		set, in := []byte{}, 0
-		for _, c := range chars {
-			if 2*(in+n[c]) <= len(big) || in == 0 {
-				set, in = append(set, c), in+n[c]
-			}
-		}
-		if worst := max(in, len(big)-in); len(set) > 0 && worst < score {
-			slices.Sort(set)
-			best, score = cut{pos, string(set)}, worst
-		}
-	}
-	return best, score < len(big)
-}
-
-func alnum(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }

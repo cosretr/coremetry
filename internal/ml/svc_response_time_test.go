@@ -567,7 +567,7 @@ func TestRTMinutesFamilyOrder(t *testing.T) {
 // kovada 10 istekten az varsa örnek yok; hata yalıtılır (kendi backoff ailesi).
 func TestRTBaseSeries(t *testing.T) {
 	t0 := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
-	_, vm, fams := rtFixture(t0)
+	d, vm, fams := rtFixture(t0)
 	vm.svcs["orders"] = rtIncident(0, 0, rtNormal, 600)
 	vm.svcs["tiny"] = rtIncident(0, 0, rtNormal, 1) // 5 dk'da 5 istek
 	series := map[string]map[int64]float64{}
@@ -576,7 +576,7 @@ func TestRTBaseSeries(t *testing.T) {
 	bo := newVMBackoff()
 	deps := Deps{VM: vm, Backoff: bo, meter: meter}
 	now := last.Add(8 * time.Minute)
-	if err := rtBaseSeries(context.Background(), deps, fams, last.Add(5*time.Minute), last.Unix(), 300, series, now); err != nil {
+	if err := d.rtBaseSeries(context.Background(), deps, fams, last.Add(5*time.Minute), last.Unix(), 300, series, now); err != nil {
 		t.Fatal(err)
 	}
 	if vm.instant != 1 || vm.ranges != 0 || !strings.Contains(vm.queries[0], "[300s]") {
@@ -594,7 +594,7 @@ func TestRTBaseSeries(t *testing.T) {
 	// ağır hata: hata döner, seri yazılmaz, kendi ailesi beklemede, tik ölçeri temiz
 	vm.fail = func(string) error { return errors.New("HTTP 422 maxSamplesPerQuery") }
 	s2 := map[string]map[int64]float64{}
-	if err := rtBaseSeries(context.Background(), deps, fams, last.Add(5*time.Minute), last.Unix(), 300, s2, now); err == nil || len(s2) != 0 {
+	if err := d.rtBaseSeries(context.Background(), deps, fams, last.Add(5*time.Minute), last.Unix(), 300, s2, now); err == nil || len(s2) != 0 {
 		t.Fatalf("hata dönmeli, seri yazılmamalı: %v %+v", err, s2)
 	}
 	pin := fams[0].pin
@@ -602,7 +602,7 @@ func TestRTBaseSeries(t *testing.T) {
 		t.Fatal("yalnız impact-rt5 ailesi beklemeye girmeli")
 	}
 	q := vm.instant
-	if err := rtBaseSeries(context.Background(), deps, fams, last.Add(5*time.Minute), last.Unix(), 300, s2, now.Add(time.Second)); err == nil || vm.instant != q || meter.wasSkipped() {
+	if err := d.rtBaseSeries(context.Background(), deps, fams, last.Add(5*time.Minute), last.Unix(), 300, s2, now.Add(time.Second)); err == nil || vm.instant != q || meter.wasSkipped() {
 		t.Fatalf("beklemede: sorgu yok, not için hata döner, tik ölçeri temiz: %v", err)
 	}
 }

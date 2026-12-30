@@ -56,6 +56,11 @@ package ml
 // yargılanmaz; hiçbir servisin tabanı yoksa 1 dk'lık sorgular da atılmaz.
 // Kovada 10 istekten azı varsa taban örneği yazılmaz (yüzdelik gürültü).
 //
+// KAPSAM: cevap kesilmeden okunur, sığmazsa servislere bölünür (svc_whole.go).
+// Bundan önce ilk 1.000 satır okunuyordu; VM satırları önce `le`'ye göre dizdiği
+// için kesilen cevapta servisin büyük bucket'ları eksik kalıyor, yüzdelik olduğundan
+// küçük kaydediliyordu. O kovalar tabana girmez (chstore.MLSvcRTFullSince).
+//
 // SINIR: yüzdelik bucket sınırlarıyla ölçülür; en büyük sonlu bucket'ın üstü
 // görülmez (taban oraya yakınsa eşik ölçülemez → o serviste kör).
 
@@ -197,8 +202,8 @@ func rtFromBuckets(rows []chstore.SpanMetricSeries, svcLabel string, scale float
 
 // rtBucketQuery — SAF: ailenin servis × le'ye toplanmış bucket artışı
 // (route / pod / durum kırılımı yok; anlık sorgu, winSec pencere).
-func rtBucketQuery(pin anomaly.REDFamilyPin, svc string, winSec int) string {
-	return fmt.Sprintf("sum by (%s, le) (increase(%s[%ds]))", svc, redSel(pin, partBucket), winSec)
+func rtBucketQuery(pin anomaly.REDFamilyPin, svc string, winSec int, matchers ...string) string {
+	return fmt.Sprintf("sum by (%s, le) (increase(%s[%ds]))", svc, redSel(pin, partBucket, matchers...), winSec)
 }
 
 // pinMsScale — SAF: aile birimi → ms çarpanı.
@@ -242,7 +247,7 @@ func rtPickFirst(order []int, got map[int]map[string]rtPoint) map[string]rtPick 
 // çağıran AYRI harita verir, route serilerinin tavanına girmez: ≤ 2 × servis). Kovada rtBaseMinLoad'dan az istek
 // varsa örnek yazılmaz. Hata / atlama: o ailede durulur, hata döner (çağıran
 // yalıtır); o kovanın taban örneği eksik kalır (0 yazılmaz).
-func rtBaseSeries(ctx context.Context, deps Deps, fams []impFam, at time.Time, bucket int64, bucketSec int, series map[string]map[int64]float64, now time.Time) error {
+func (d *TraceRED) rtBaseSeries(ctx context.Context, deps Deps, fams []impFam, at time.Time, bucket int64, bucketSec int, series map[string]map[int64]float64, now time.Time) error {
 	deps.meter = nil // yalıtım: atlama trace_red ailesini kör işaretlemez
 	got := map[int]map[string]rtPoint{}
 	order := make([]int, 0, len(fams))
@@ -252,7 +257,7 @@ func rtBaseSeries(ctx context.Context, deps Deps, fams []impFam, at time.Time, b
 		if ferr != nil {
 			continue
 		}
-		rows, skip, err := vmInstant(ctx, deps, rtBaseBackoff+f.pin.ID, rtBucketQuery(f.pin, f.fl.svc, bucketSec), at, now)
+		rows, skip, err := d.rtBucketRows(ctx, deps, rtBaseBackoff+f.pin.ID, f, bucketSec, at, now)
 		switch {
 		case err != nil:
 			ferr = fmt.Errorf("vm %s/svc_rt_5m: %w", f.pin.ID, err)
@@ -327,7 +332,7 @@ func (d *TraceRED) rtMinutes(ctx context.Context, deps Deps, fams []impFam, end,
 				continue
 			}
 			if !failed[f.idx] {
-				rows, skip, err := vmInstant(ctx, deps, rtBackoff+f.pin.ID, rtBucketQuery(f.pin, f.fl.svc, impactStepSec), time.Unix(m+impactStepSec, 0), now)
+				rows, skip, err := d.rtBucketRows(ctx, deps, rtBackoff+f.pin.ID, f, impactStepSec, time.Unix(m+impactStepSec, 0), now)
 				if err == nil && !skip {
 					have[m][f.idx] = rtFromBuckets(rows, f.fl.svc, pinMsScale(f.pin))
 					continue

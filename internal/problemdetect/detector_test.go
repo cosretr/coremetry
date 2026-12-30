@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/ml"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
 	"github.com/cilcenk/coremetry/internal/problemdetect/vmtest"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
@@ -450,11 +451,11 @@ func TestCutsPartitionNames(t *testing.T) {
 	for i := range 1300 {
 		names = append(names, fmt.Sprintf("team-%c%c-svc-%03d-prod", 'a'+i%26, 'a'+i/26%26, i))
 	}
-	c1, ok := bestCut(names, nil)
+	c1, ok := ml.BestSvcCut(names, nil)
 	if !ok {
 		t.Fatal("bölünemedi")
 	}
-	c2, ok := bestCut(names, []cut{c1})
+	c2, ok := ml.BestSvcCut(names, []cut{c1})
 	if !ok {
 		t.Fatal("ikinci bölme yok")
 	}
@@ -464,7 +465,7 @@ func TestCutsPartitionNames(t *testing.T) {
 		for part := range 4 {
 			in := true
 			for i, c := range []cut{c1, c2} {
-				in = in && regexp.MustCompile("^(?:"+c.regex(part&(1<<i) == 0)+")$").MatchString(s)
+				in = in && regexp.MustCompile("^(?:"+c.Regex(part&(1<<i) == 0)+")$").MatchString(s)
 			}
 			if in {
 				hits++
@@ -480,7 +481,7 @@ func TestCutsPartitionNames(t *testing.T) {
 			t.Errorf("dengesiz: %v", n)
 		}
 	}
-	if _, ok := bestCut([]string{"aynı", "aynı"}, nil); ok {
+	if _, ok := ml.BestSvcCut([]string{"aynı", "aynı"}, nil); ok {
 		t.Error("özdeş adlar bölündü")
 	}
 }
