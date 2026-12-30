@@ -1745,7 +1745,7 @@ func main() {
 			if !ok {
 				return notify.OracleGroupRef{}, false
 			}
-			return notify.OracleGroupRef{SourceID: st.Source.ID, SourceName: st.Source.Name, LastHour: st.LastHour}, true
+			return notify.OracleGroupRef{SourceID: st.Source.ID, SourceName: st.Source.Name, LastHour: st.LastHour, Unread: !st.BlobOK}, true
 		})
 		go exNotifier.Start(chstore.WithQueryTag(ctx, "worker:exception-notifier"))
 		// v0.10.1533 (Problem standardı R5, D7) — P3 özeti: enforce kipinde
@@ -1756,8 +1756,8 @@ func main() {
 		// bekletilen açılışları bırakır / düşürür. Lider kilitli; bekleyen küme
 		// notification_log işaretlerinden (kalıcı). shadow/off: işaret yok, no-op.
 		go notifier.RunOpenHoldLoop(chstore.WithQueryTag(ctx, "worker:notify-open-hold"), lockImpl)
-		// Bakım penceresinde açılıp pencere bitince hâlâ açık olan Problem'in
-		// geciken bildirimi (notify/maintenance_notice.go). Lider kilitli.
+		// Bakım penceresinde açılıp pencere bitince hâlâ açık olan Problem, incident
+		// ve exception grubunun geciken bildirimi (notify/maintenance_notice.go). Lider kilitli.
 		maintDone = make(chan struct{})
 		go func() {
 			defer close(maintDone)

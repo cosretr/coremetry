@@ -28,7 +28,57 @@ import (
 // bloklamaz: diğer açılış yollarıyla aynı `go` + Background disiplini
 // (istek bağlamı kapanınca bildirim yarım kalmasın).
 func (n *Notifier) IncidentLifecycle(_ context.Context, inc chstore.Incident, ev chstore.IncidentEvent) {
-	go n.SendProblemAlert(context.Background(), incidentAsProblem(inc, ev))
+	ctx, p := incidentAlert(inc, ev)
+	go n.SendProblemAlert(ctx, p)
+}
+
+// incidentAlert — SAF: olayın bildirimi ve bağlamı. Yükselme açılış değildir:
+// bakıma denk gelirse sonradan "açıldı" diye gitmez (WithRefire).
+func incidentAlert(inc chstore.Incident, ev chstore.IncidentEvent) (context.Context, chstore.Problem) {
+	ctx := context.Background()
+	if ev.Kind != "created" {
+		ctx = WithRefire(ctx)
+	}
+	return ctx, incidentAsProblem(inc, ev)
+}
+
+// readOpenIncidents — bakımda atlanan incident'ların şu anki hâli
+// (maintenance_notice.go). Incidents kapalıyken hiçbiri bildirilmez.
+func (n *Notifier) readOpenIncidents(ctx context.Context, ids []string) ([]chstore.Problem, error) {
+	if !chstore.IncidentsEnabled() {
+		return nil, nil
+	}
+	var out []chstore.Problem
+	for _, id := range ids {
+		inc, err := n.store.GetIncident(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if inc == nil {
+			continue
+		}
+		var events []chstore.IncidentEvent
+		if inc.Status == "open" {
+			if events, err = n.store.IncidentTimeline(ctx, id); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, incidentNow(*inc, events))
+	}
+	return out, nil
+}
+
+// incidentNow — SAF: incident'ın açılış bildirimi, şu anki durumu ve şiddetiyle.
+func incidentNow(inc chstore.Incident, events []chstore.IncidentEvent) chstore.Problem {
+	var opened chstore.IncidentEvent
+	for _, ev := range events {
+		if ev.Kind == "created" {
+			opened = ev
+		}
+	}
+	p := incidentAsProblem(inc, opened)
+	p.Status = inc.Status
+	return p
 }
 
 // incidentAsProblem — SAF. created → open, resolved → resolved; boş

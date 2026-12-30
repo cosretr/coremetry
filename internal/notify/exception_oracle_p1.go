@@ -58,6 +58,7 @@ const (
 type OracleGroupRef struct {
 	SourceID, SourceName string
 	LastHour             uint64
+	Unread               bool // saatlik sayılar okunamadı: öncelik bilinmiyor
 }
 
 // SetOracleGroupRef — Start'tan ÖNCE çağrılır.
@@ -242,16 +243,26 @@ func (e *ExceptionNotifier) routeOracleP1(ctx context.Context, now time.Time, ca
 			log.Printf("[exception-notifier] tik tavanı (%d) — Oracle P1 özetleri sonraki tikte", exChannelMaxPerTick)
 			return sent
 		}
+		p := oracleSourceRollupProblem(r, label)
+		cooling := e.sentWithin(ctx, p.ID, now, exOracleP1Cooldown)
+		if cooling {
+			held, wait := e.rollupStillHeld(ctx, p, cands)
+			if wait {
+				continue
+			}
+			cooling = !held
+		}
 		// Gruplar özete dahil: tek tek ÇALMAZLAR (özet soğumadaysa da).
+		var ids []string
 		for _, c := range r.items {
+			ids = append(ids, exceptionOracleP1ID(c.g.Fingerprint))
 			e.markOracleP1(c, now)
 		}
-		id := exceptionOracleSourceP1ID(r.ref.SourceID)
-		if e.sentWithin(ctx, id, now, exOracleP1Cooldown) {
+		if cooling {
 			continue
 		}
-		e.sent[id] = now.UnixNano()
-		e.deliver(ctx, oracleSourceRollupProblem(r, label))
+		e.sent[p.ID] = now.UnixNano()
+		e.deliverRollup(ctx, p, ids, now)
 		sent++
 	}
 	for _, c := range singles {

@@ -1,6 +1,8 @@
 package notify
 
-// maintenance_notice.go — bakım penceresinde açılan Problem'in geciken bildirimi.
+// maintenance_notice.go — bakım penceresinde açılan Problem, incident ve
+// exception grubunun geciken bildirimi. Üçü de SendProblemAlert'ten geçer ve orada
+// susar; exception'ın bırakma koşulu exception_maintenance.go'da.
 //
 // Pencere yüzünden AÇILIŞ bildirimi atlanınca kalıcı bir kayıt yazılır
 // (chstore/notify_maintenance.go). Lider kilitli döngü kayıtları okur; Problem'i
@@ -14,11 +16,10 @@ package notify
 // kaybettirir (yinelenen mesaj yerine bu seçildi). Toplu bırakmada kayıtlar
 // huniden geçerken değil, içinde bulundukları mesajdan hemen önce kapatılır.
 //
-// Kayıt YAZILMAYANLAR: açılış olmayan yeniden ateşleme (WithRefire), çözülme,
-// problems tablosunda satırı olmayan bildirimler (incident, exception grubu).
+// Kayıt YAZILMAYANLAR: açılış olmayan yeniden ateşleme (WithRefire), çözülme.
 // Bu sürümden önce atlananların kaydı yoktur, geriye dönük gönderim olmaz.
 //
-// YAĞMUR: aynı tikte maintSummaryOver'dan çok Problem bırakılıyorsa her biri
+// YAĞMUR: aynı tikte maintSummaryOver'dan çok Problem bırakılıyorsa (türlerin toplamı) her biri
 // yine huniden geçer ama gönderim toplanır (maintCollector); kanal başına
 // eşikten çok kalem varsa tek özet gider (P3 özetinin gönderim yolu, digest.go).
 // Toplama sırasında süreç durur ya da liderlik yiterse hiçbir şey gönderilmez,
@@ -26,6 +27,7 @@ package notify
 // anına ertelenir (tekrar tabanı, konu) ya da geri alınır (enforce defteri).
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -62,7 +64,24 @@ const (
 const (
 	maintNoteTR = "Bu Problem bakım penceresi sırasında açıldı; bildirimi bu yüzden gecikti."
 	maintNoteEN = "This Problem opened during a maintenance window, so its notification was delayed."
+
+	maintNoteIncidentTR = "Bu incident bakım penceresi sırasında açıldı; bildirimi bu yüzden gecikti."
+	maintNoteIncidentEN = "This incident opened during a maintenance window, so its notification was delayed."
+
+	maintNoteExceptionTR = "Bu hata bakım penceresi sırasında görüldü; bildirimi bu yüzden gecikti."
+	maintNoteExceptionEN = "This error was seen during a maintenance window, so its notification was delayed."
 )
+
+// maintNote — SAF: kaydın türüne göre cümle.
+func maintNote(kind string) (tr, en string) {
+	switch kind {
+	case chstore.NotifyKindIncident:
+		return maintNoteIncidentTR, maintNoteIncidentEN
+	case chstore.NotifyKindException:
+		return maintNoteExceptionTR, maintNoteExceptionEN
+	}
+	return maintNoteTR, maintNoteEN
+}
 
 type refireKey struct{}
 
@@ -80,10 +99,9 @@ type maintReleaseKey struct{}
 // maintRelease — pencere sonrası gönderimin bağlamı; col doluysa sendOne
 // göndermez, toplar. Kalan alanlar yalnız toplu bırakmada dolar.
 type maintRelease struct {
-	heldAt int64
-	col    *maintCollector
+	m   chstore.MaintenanceNotice
+	col *maintCollector
 
-	m       chstore.MaintenanceNotice
 	settled bool     // kaydı kapatıldı
 	kept    bool     // kayıt bilerek açık kaldı (yeni pencere, kapatma hatası)
 	queued  bool     // en az bir gönderimi toplandı
@@ -106,15 +124,16 @@ func maintCollectorOf(ctx context.Context) *maintCollector {
 // maintDescription — görünümün "Bakım" alanını çizmeyen gövdelerde (legacy
 // şablon, webhook) cümle açıklamaya eklenir.
 func maintDescription(ctx context.Context, c chstore.NotificationChannel, desc string) string {
-	if maintReleaseOf(ctx) == nil {
+	r := maintReleaseOf(ctx)
+	if r == nil {
 		return desc
 	}
-	note := maintNoteEN
+	tr, note := maintNote(r.m.Kind)
 	if alertViewOf(ctx) != nil {
 		if c.Type != "webhook" {
 			return desc
 		}
-		note = maintNoteTR
+		note = tr
 	}
 	return strings.TrimSpace(desc + " " + note)
 }
@@ -126,28 +145,74 @@ type maintBook struct {
 	// kaydı yeniden gösterirse ikinci gönderim olmasın.
 	done map[chstore.MaintenanceNotice]int64
 
-	put      func(ctx context.Context, m chstore.MaintenanceNotice) error
+	put      func(ctx context.Context, ms []chstore.MaintenanceNotice) error
 	clear    func(ctx context.Context, ms []chstore.MaintenanceNotice) error
 	list     func(ctx context.Context) ([]chstore.MaintenanceNotice, error)
 	windows  func(ctx context.Context) ([]chstore.MaintenanceWindow, error)
 	problems func(ctx context.Context, ids []string) ([]chstore.Problem, error)
 	sends    func(ctx context.Context, ms []chstore.MaintenanceNotice) (map[string]int64, error)
 	send     func(ctx context.Context, p chstore.Problem)
+
+	incidents func(ctx context.Context, ids []string) ([]chstore.Problem, error)
+	// exceptions — ExceptionNotifier.maintStates (kurucu bağlar); nil = bu
+	// süreçte exception bildirimi yok, kayıtlar bekler.
+	exceptions func(ctx context.Context, ids []string, now time.Time, silenced func(chstore.Problem) bool) (map[string]maintException, error)
+}
+
+type maintMembersKey struct{}
+
+// withMaintMembers — tek mesajda birden çok bildirimi taşıyan Problem (Oracle
+// kaynak özeti): pencereye denk gelirse kayıt üyelere yazılır, pencere bitince
+// koşulu hâlâ sağlayan üyeler gider.
+func withMaintMembers(ctx context.Context, mm *maintMembers) context.Context {
+	return context.WithValue(ctx, maintMembersKey{}, mm)
+}
+
+// maintMembers — özetin üyeleri; held = pencere susturdu, üye kayıtları yazıldı.
+type maintMembers struct {
+	ids  []string
+	held bool
+}
+
+// maintNoticesOf — SAF: atlanan açılışın kayıtları.
+func maintNoticesOf(ctx context.Context, p chstore.Problem, now time.Time) []chstore.MaintenanceNotice {
+	kind, ids, service := maintKindOf(p), []string{p.ID}, ""
+	if kind == chstore.NotifyKindException && exceptionGroupFingerprint(p.ID) == "" {
+		ids, service = nil, p.Service
+		if mm, _ := ctx.Value(maintMembersKey{}).(*maintMembers); mm != nil {
+			ids = mm.ids
+		}
+	}
+	ms := make([]chstore.MaintenanceNotice, len(ids))
+	for i, id := range ids {
+		ms[i] = chstore.MaintenanceNotice{ProblemID: id, HeldAt: now.UnixNano(), Kind: kind, Service: service}
+	}
+	return ms
+}
+
+// maintKindOf — SAF: kaydın türü ("" = problems tablosunda satırı olan Problem).
+func maintKindOf(p chstore.Problem) string {
+	switch {
+	case strings.HasPrefix(p.RuleID, chstore.ExceptionGroupRulePrefix):
+		return chstore.NotifyKindException
+	case chstore.OpenHoldNotifyOnly(p.RuleID, p.Kind):
+		return chstore.NotifyKindIncident
+	}
+	return ""
 }
 
 // holdForMaintenance — SendProblemAlert, pencere yüzünden göndermediğinde.
 func (n *Notifier) holdForMaintenance(ctx context.Context, p chstore.Problem) {
-	if p.Status != "open" || p.ID == "" || IsRefire(ctx) || chstore.OpenHoldNotifyOnly(p.RuleID, p.Kind) {
+	if p.Status != "open" || p.ID == "" || IsRefire(ctx) {
 		return
 	}
 	if r := maintReleaseOf(ctx); r != nil && r.col != nil && !r.settled {
 		r.kept = true // bırakılırken yeni pencere başladı: kayıt duruyor
 		return
 	}
-	m := chstore.MaintenanceNotice{ProblemID: p.ID, HeldAt: time.Now().UnixNano()}
-	put := n.maint.put
-	if put == nil {
-		put = n.store.PutMaintenanceNotice
+	ms := maintNoticesOf(ctx, p, time.Now())
+	if len(ms) == 0 {
+		return
 	}
 	var err error
 	for try := range 3 { // tek fırsat: açılış bir daha çağrılmaz
@@ -155,13 +220,36 @@ func (n *Notifier) holdForMaintenance(ctx context.Context, p chstore.Problem) {
 			time.Sleep(time.Duration(try) * 500 * time.Millisecond)
 		}
 		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		err = put(wctx, m)
+		err = n.putMaintenance(wctx, ms)
 		cancel()
 		if err == nil {
+			if mm, _ := ctx.Value(maintMembersKey{}).(*maintMembers); mm != nil {
+				mm.held = true
+			}
 			return
 		}
 	}
 	log.Printf("[notify] bakım bildirimi: kayıt yazılamadı %s: %v — pencere bitince bildirilmeyecek", p.ID, err)
+}
+
+func (n *Notifier) putMaintenance(ctx context.Context, ms []chstore.MaintenanceNotice) error {
+	if n.maint.put != nil {
+		return n.maint.put(ctx, ms)
+	}
+	return n.store.PutMaintenanceNotices(ctx, ms)
+}
+
+// pendingMaintenance — sonuçlanmamış bütün kayıtlar.
+func (n *Notifier) pendingMaintenance(ctx context.Context) ([]chstore.MaintenanceNotice, error) {
+	list := n.maint.list
+	if list == nil {
+		list = n.store.ListMaintenanceNotices
+	}
+	all, err := list(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return n.maintUndone(all, time.Now()), nil
 }
 
 // RunMaintenanceNoticeLoop — worker lideri.
@@ -190,19 +278,14 @@ type maintDue struct {
 	p chstore.Problem
 }
 
-// maintNoticeRound — bir tur. Herhangi bir okuma hatasında hiçbir şey
-// gönderilmez ve hiçbir kayıt kapatılmaz.
+// maintNoticeRound — bir tur. Okuma hatasında gönderilmez ve kayıt kapatılmaz;
+// bir türün kaynağı okunamazsa yalnız o tür bekler.
 func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading func() bool) {
-	list := n.maint.list
-	if list == nil {
-		list = n.store.ListMaintenanceNotices
-	}
-	all, err := list(ctx)
+	pending, err := n.pendingMaintenance(ctx)
 	if err != nil {
 		log.Printf("[notify] bakım bildirimi: bekleyenler okunamadı: %v", err)
 		return
 	}
-	pending := n.maintUndone(all, now)
 	if len(pending) == 0 {
 		return
 	}
@@ -211,29 +294,26 @@ func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading 
 		log.Printf("[notify] bakım bildirimi: pencere listesi okunamadı: %v — gönderilmiyor, sonraki tur bakılacak", err)
 		return
 	}
-	byID, err := n.maintProblems(ctx, pending)
-	if err != nil {
-		log.Printf("[notify] bakım bildirimi: Problem'ler okunamadı: %v", err)
-		return
+	subj := n.maintSubjects(ctx, pending, wins, now)
+	if n.lowerHeldP1(ctx, &pending, subj, wins, now) {
+		subj = n.maintSubjects(ctx, pending, wins, now) // P2 kayıtları da bu turda gitsin: özet eşiği toplamı görür
 	}
 	pol := chstore.CurrentNotifyPolicy()
-	newest := map[string]int64{}
+	type key struct{ kind, id string }
+	newest := map[key]int64{}
 	for _, m := range pending {
-		newest[m.ProblemID] = max(newest[m.ProblemID], m.HeldAt)
+		k := key{m.Kind, m.ProblemID}
+		newest[k] = max(newest[k], m.HeldAt)
 	}
 	var due []maintDue
 	var dropped []chstore.MaintenanceNotice
 	for _, m := range pending {
-		if m.HeldAt < newest[m.ProblemID] { // aynı Problem pencerede yeniden açıldı: yalnız son kayıt bildirilir
+		if m.HeldAt < newest[key{m.Kind, m.ProblemID}] { // aynı kimlik pencerede yeniden açıldı: yalnız son kayıt bildirilir
 			dropped = append(dropped, m)
 			continue
 		}
-		p, ok := byID[m.ProblemID]
-		var pp *chstore.Problem
-		if ok {
-			pp = &p
-		}
-		switch chstore.MaintenanceNoticeVerdict(m, pp, ok && chstore.IsMaintenanceActive(wins, p.Service, p.Severity, now), now) {
+		p, verdict := subj.verdict(m, wins, now)
+		switch verdict {
 		case chstore.MaintenanceNoticeDrop:
 			dropped = append(dropped, m)
 		case chstore.MaintenanceNoticeSend:
@@ -245,6 +325,8 @@ func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading 
 			due = append(due, maintDue{m: m, p: p})
 		}
 	}
+	due, older := newestPerException(due, pending)
+	dropped = append(dropped, older...)
 	if len(due) > 0 {
 		sends := n.maint.sends
 		if sends == nil {
@@ -311,20 +393,56 @@ func (n *Notifier) freshMaintenanceWindows(ctx context.Context) ([]chstore.Maint
 	return wins, nil
 }
 
-func (n *Notifier) maintProblems(ctx context.Context, pending []chstore.MaintenanceNotice) (map[string]chstore.Problem, error) {
-	read := n.maint.problems
-	if read == nil {
-		read = func(ctx context.Context, ids []string) ([]chstore.Problem, error) {
+// maintSubjects — bekleyen kayıtların şu anki hâli; failed = kaynağı okunamayan tür.
+type maintSubjects struct {
+	problems, incidents map[string]chstore.Problem
+	exceptions          map[string]maintException
+	failed              map[string]bool
+}
+
+func (n *Notifier) maintSubjects(ctx context.Context, pending []chstore.MaintenanceNotice, wins []chstore.MaintenanceWindow, now time.Time) maintSubjects {
+	ids := map[string][]string{}
+	for _, m := range pending {
+		ids[m.Kind] = append(ids[m.Kind], m.ProblemID)
+	}
+	out := maintSubjects{failed: map[string]bool{}}
+	fail := func(kind string, err error) {
+		if err != nil {
+			log.Printf("[notify] bakım bildirimi: %s kayıtları okunamadı: %v — bekliyor", cmp.Or(kind, "Problem"), err)
+			out.failed[kind] = true
+		}
+	}
+	problems, incidents := n.maint.problems, n.maint.incidents
+	if problems == nil {
+		problems = func(ctx context.Context, ids []string) ([]chstore.Problem, error) {
 			return n.store.ListProblems(ctx, chstore.ProblemFilter{IDs: ids, Limit: len(ids)})
 		}
 	}
-	out := make(map[string]chstore.Problem, len(pending))
-	for part := range slices.Chunk(pending, maintReadChunk) {
-		ids := make([]string, len(part))
-		for i, m := range part {
-			ids[i] = m.ProblemID
+	if incidents == nil {
+		incidents = n.readOpenIncidents
+	}
+	var err error
+	out.problems, err = maintRead(ctx, ids[""], problems)
+	fail("", err)
+	out.incidents, err = maintRead(ctx, ids[chstore.NotifyKindIncident], incidents)
+	fail(chstore.NotifyKindIncident, err)
+	if exc := ids[chstore.NotifyKindException]; len(exc) > 0 {
+		if n.maint.exceptions == nil {
+			out.failed[chstore.NotifyKindException] = true
+			return out
 		}
-		ps, err := read(ctx, ids)
+		out.exceptions, err = n.maint.exceptions(ctx, exc, now, func(p chstore.Problem) bool {
+			return chstore.IsMaintenanceActive(wins, p.Service, p.Severity, now)
+		})
+		fail(chstore.NotifyKindException, err)
+	}
+	return out
+}
+
+func maintRead(ctx context.Context, ids []string, read func(context.Context, []string) ([]chstore.Problem, error)) (map[string]chstore.Problem, error) {
+	out := make(map[string]chstore.Problem, len(ids))
+	for part := range slices.Chunk(ids, maintReadChunk) {
+		ps, err := read(ctx, part)
 		if err != nil {
 			return nil, err
 		}
@@ -333,6 +451,27 @@ func (n *Notifier) maintProblems(ctx context.Context, pending []chstore.Maintena
 		}
 	}
 	return out, nil
+}
+
+// verdict — SAF: kaydın kararı ve gönderilecek Problem.
+func (s maintSubjects) verdict(m chstore.MaintenanceNotice, wins []chstore.MaintenanceWindow, now time.Time) (chstore.Problem, string) {
+	if s.failed[m.Kind] {
+		return chstore.Problem{}, chstore.MaintenanceNoticeWait
+	}
+	if m.Kind == chstore.NotifyKindException {
+		st, ok := s.exceptions[m.ProblemID]
+		return st.p, maintExceptionVerdict(m, st, ok, wins, now)
+	}
+	from := s.problems
+	if m.Kind == chstore.NotifyKindIncident {
+		from = s.incidents
+	}
+	p, ok := from[m.ProblemID]
+	var pp *chstore.Problem
+	if ok {
+		pp = &p
+	}
+	return p, chstore.MaintenanceNoticeVerdict(m, pp, ok && chstore.IsMaintenanceActive(wins, p.Service, p.Severity, now), now)
 }
 
 // settleMaintenance — kayıtları kapatır; false = kapatılamadı, gönderme.
@@ -348,6 +487,11 @@ func (n *Notifier) settleMaintenance(ctx context.Context, ms []chstore.Maintenan
 		log.Printf("[notify] bakım bildirimi: %d kayıt kapatılamadı (%s …): %v — sonraki tur yeniden denenecek", len(ms), ms[0].ProblemID, err)
 		return false
 	}
+	n.markMaintDone(ms, now)
+	return true
+}
+
+func (n *Notifier) markMaintDone(ms []chstore.MaintenanceNotice, now time.Time) {
 	n.maint.mu.Lock()
 	defer n.maint.mu.Unlock()
 	if n.maint.done == nil {
@@ -356,7 +500,6 @@ func (n *Notifier) settleMaintenance(ctx context.Context, ms []chstore.Maintenan
 	for _, m := range ms {
 		n.maint.done[m] = now.UnixNano()
 	}
-	return true
 }
 
 // settleReleases — toplu bırakmadaki Problem'lerin henüz kapatılmamış
@@ -479,7 +622,7 @@ func (n *Notifier) releaseMaintenance(ctx context.Context, due []maintDue, now t
 		if col == nil && !n.settleMaintenance(ctx, []chstore.MaintenanceNotice{d.m}, now) {
 			continue
 		}
-		r := &maintRelease{heldAt: d.m.HeldAt, col: col, m: d.m, settled: col == nil}
+		r := &maintRelease{m: d.m, col: col, settled: col == nil}
 		rels = append(rels, r)
 		// Başlayan bildirim turun süresi dolsa da yarıda kesilmez.
 		send(context.WithValue(context.WithoutCancel(ctx), maintReleaseKey{}, r), d.p)
@@ -500,7 +643,7 @@ func (n *Notifier) releaseMaintenance(ctx context.Context, due []maintDue, now t
 			f()
 		}
 	}
-	log.Printf("[notify] bakım bildirimi: pencere bitti, hâlâ açık %d Problem'den %d tanesi sonuçlandı", len(due), released)
+	log.Printf("[notify] bakım bildirimi: pencere bitti, bırakılacak %d kayıttan %d tanesi sonuçlandı", len(due), released)
 }
 
 // maintItem — hunideki bütün kapılardan geçmiş tek gönderim.
@@ -582,7 +725,7 @@ func (n *Notifier) flushMaintItems(ch chstore.NotificationChannel, items []maint
 	}
 	if len(items) <= maintSummaryOver {
 		for _, it := range items {
-			sctx := context.WithValue(it.ctx, maintReleaseKey{}, &maintRelease{heldAt: maintReleaseOf(it.ctx).heldAt})
+			sctx := context.WithValue(it.ctx, maintReleaseKey{}, &maintRelease{m: maintReleaseOf(it.ctx).m})
 			if err := n.sendOne(sctx, ch, it.p, it.relKind, it.relID); err != nil {
 				log.Printf("[notify] %s (%s): %v", ch.Name, ch.Type, err)
 			}
@@ -620,25 +763,72 @@ func (n *Notifier) sendMaintSummary(g *maintGroup, now time.Time) error {
 		}
 		return items[i].p.StartedAt < items[j].p.StartedAt
 	})
-	title := maintSummaryTitle(len(items))
+	c := countMaint(items)
+	title, intro := c.title(), c.intro()
 	rows := n.maintSummaryRows(items, now)
 	if g.ch.Type == "webhook" || g.ch.Type == "whatsapp" {
-		return n.dispatch(ctx, g.ch, maintSummaryProblem(title, rows, items, now))
+		return n.dispatch(ctx, g.ch, maintSummaryProblem(title, intro, rows, items, now))
 	}
-	return n.sendListTo(ctx, g.ch, "Coremetry · "+title, listText(maintSummaryIntro, rows), listHTML("Coremetry · "+title, maintSummaryIntro, rows))
+	return n.sendListTo(ctx, g.ch, "Coremetry · "+title, listText(intro, rows), listHTML("Coremetry · "+title, intro, rows))
 }
 
-const maintSummaryIntro = "Bu Problem'ler bakım penceresi sırasında açıldı; bildirimleri bu yüzden gecikti."
+// maintCounts — özetteki kalemlerin tür sayıları.
+type maintCounts struct{ problems, incidents, exceptions int }
 
-func maintSummaryTitle(count int) string {
-	return fmt.Sprintf("Bakım sırasında açılan %d Problem hâlâ açık", count)
+func countMaint(items []maintItem) maintCounts {
+	var c maintCounts
+	for _, it := range items {
+		switch maintKindOf(it.p) {
+		case chstore.NotifyKindIncident:
+			c.incidents++
+		case chstore.NotifyKindException:
+			c.exceptions++
+		default:
+			c.problems++
+		}
+	}
+	return c
+}
+
+// String — SAF: "4 Problem, 2 incident ve 3 hata" (sıfır olan yazılmaz).
+func (c maintCounts) String() string {
+	var parts []string
+	for _, k := range []struct {
+		n    int
+		name string
+	}{{c.problems, "Problem"}, {c.incidents, "incident"}, {c.exceptions, "hata"}} {
+		if k.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", k.n, k.name))
+		}
+	}
+	if len(parts) < 2 {
+		return strings.Join(parts, "")
+	}
+	last := len(parts) - 1
+	return strings.Join(parts[:last], ", ") + " ve " + parts[last]
+}
+
+func (c maintCounts) title() string {
+	return fmt.Sprintf("Bakım sırasında açılan %s hâlâ açık", c)
+}
+
+func (c maintCounts) intro() string {
+	switch c {
+	case maintCounts{problems: c.problems}:
+		return "Bu Problem'ler bakım penceresi sırasında açıldı; bildirimleri bu yüzden gecikti."
+	case maintCounts{incidents: c.incidents}:
+		return "Bu incident'lar bakım penceresi sırasında açıldı; bildirimleri bu yüzden gecikti."
+	case maintCounts{exceptions: c.exceptions}:
+		return "Bu hatalar bakım penceresi sırasında görüldü; bildirimleri bu yüzden gecikti."
+	}
+	return "Bunlar bakım penceresi sırasında açıldı; bildirimleri bu yüzden gecikti."
 }
 
 func (n *Notifier) maintSummaryRows(items []maintItem, now time.Time) []listRow {
 	var rows []listRow
 	for i, it := range items {
 		if i == maintSummaryLines {
-			r := listRow{Text: fmt.Sprintf("… ve %d Problem daha", len(items)-i)}
+			r := listRow{Text: fmt.Sprintf("… ve %s daha", countMaint(items[i:]))}
 			if base := n.PublicURL(); base != "" {
 				r.Href = withNotifySrc(base + "/problems")
 			}
@@ -651,17 +841,17 @@ func (n *Notifier) maintSummaryRows(items []maintItem, now time.Time) []listRow 
 			std = chstore.StandardizeProblem(it.p, chstore.StdFacts{Now: now})
 		}
 		line := digestLine(digestItemOf(it.p, std, it.p.Priority, "", now), now, tzdefault.Location())
-		rows = append(rows, listRow{Text: strings.TrimSpace(priorityTag(it.p) + " " + strings.TrimPrefix(line, "• ")), Href: n.problemURL(it.p.ID)})
+		rows = append(rows, listRow{Text: strings.TrimSpace(priorityTag(it.p) + " " + strings.TrimPrefix(line, "• ")), Href: n.subjectURL(it.p)})
 	}
 	return rows
 }
 
 // maintSummaryProblem — SAF: özetin tek-Problem gövdesi; şiddet ve öncelik
 // kalemlerin en yükseği (items önceliğe göre sıralı).
-func maintSummaryProblem(title string, rows []listRow, items []maintItem, now time.Time) chstore.Problem {
+func maintSummaryProblem(title, intro string, rows []listRow, items []maintItem, now time.Time) chstore.Problem {
 	p := chstore.Problem{ID: fmt.Sprintf("%s%d", maintSummaryIDPrefix, now.Unix()), RuleID: strings.TrimSuffix(maintSummaryIDPrefix, ":"),
 		RuleName: title, Service: "coremetry", Metric: "maintenance", Status: "open", Severity: items[0].p.Severity,
-		Priority: items[0].p.Priority, StartedAt: items[0].p.StartedAt, Value: float64(len(items)), Description: listText(maintSummaryIntro, rows)}
+		Priority: items[0].p.Priority, StartedAt: items[0].p.StartedAt, Value: float64(len(items)), Description: listText(intro, rows)}
 	for _, it := range items {
 		if severityRank(it.p.Severity) > severityRank(p.Severity) {
 			p.Severity = it.p.Severity

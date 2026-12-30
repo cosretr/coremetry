@@ -68,6 +68,12 @@ type ExceptionNotifier struct {
 	ignored   func(ctx context.Context, id string) (bool, error)
 	oracleRef func(g chstore.ExceptionGroup) (OracleGroupRef, bool)
 	send      func(ctx context.Context, p chstore.Problem)
+	// groups — parmak izinden grup okuması (exception_maintenance.go; testte sahte).
+	groups func(ctx context.Context, fps []string) (map[string]chstore.ExceptionGroup, error)
+	// maintPending — bakım penceresinde susmuş, sonuçlanmamış kayıtlar (nil = yok).
+	maintPending func(ctx context.Context) ([]chstore.MaintenanceNotice, error)
+	// heldRollups — pencerede susan kaynak özeti → üyelerinin `:p1` kimlikleri.
+	heldRollups map[string][]string
 	// gate — v0.10.1092: grubun bildirim hattına girip girmeyeceği + tazelik
 	// ölçüsünün kayması (nil = hepsi, kayma 0). main.go Oracle kaynak kipini
 	// bağlar: `ora:` grubu yalnız kaynağı problemMode=live iken bildirilir
@@ -96,7 +102,7 @@ func (e *ExceptionNotifier) admit(g chstore.ExceptionGroup, now time.Time) (bool
 
 func NewExceptionNotifier(store *chstore.Store, n *Notifier, lock cache.Lock, prio ExceptionPriorityFn) *ExceptionNotifier {
 	interval := 60 * time.Second
-	return &ExceptionNotifier{
+	e := &ExceptionNotifier{
 		n: n, store: store,
 		leader:   cache.NewFailOpenLeaderHolder(lock, exceptionNotifierLockKey, cache.LeaderTTL(interval)), // K1: alarm yolu
 		interval: interval,
@@ -109,7 +115,13 @@ func NewExceptionNotifier(store *chstore.Store, n *Notifier, lock cache.Lock, pr
 			return store.LastNotificationAt(ctx, "exception", id, within)
 		},
 		ignored: store.NotificationIgnored,
+		groups:  store.GetExceptionGroupsByFingerprints,
 	}
+	if n != nil {
+		n.maint.exceptions = e.maintStates // bakım sonrası bildirim (exception_maintenance.go)
+		e.maintPending = n.pendingMaintenance
+	}
+	return e
 }
 
 func (e *ExceptionNotifier) Start(ctx context.Context) {
@@ -168,6 +180,8 @@ const (
 	exChannelActiveWin  = 10 * time.Minute
 	exChannelMaxPerTick = 20
 	exChannelMinOccur   = 2
+	// exSentKeep — lider-yerel defter satırının ömrü.
+	exSentKeep = 24 * time.Hour
 )
 
 // exceptionGroupID — SAF: bildirim kimliği; regressed ayrı kimlik (bir kez
@@ -422,7 +436,7 @@ passes:
 		log.Printf("[exception-notifier] %d exception/HTTP-hata grubu kanallara yönlendirildi", sent)
 	}
 	for id, at := range e.sent { // defter büyümesin; dedup notification_log'da
-		if now.UnixNano()-at > int64(24*time.Hour) {
+		if now.UnixNano()-at > int64(exSentKeep) {
 			delete(e.sent, id)
 		}
 	}

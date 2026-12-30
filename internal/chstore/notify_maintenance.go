@@ -1,20 +1,25 @@
 package chstore
 
 // notify_maintenance.go — bakım penceresinde açıldığı için bildirimi atlanan
-// Problem'lerin bekleyen listesi (gönderim: internal/notify/maintenance_notice.go).
+// Problem, incident ve exception gruplarının bekleyen listesi (gönderim:
+// internal/notify/maintenance_notice.go).
 //
 // Depolama: ortak durum tablosu saved_views (mimari değişmez 5).
 //
 //	id            "nmw:" + problemId + ":" + heldAt (kapanış yalnız kendi kaydını kapatır)
+//	              incident / exception: "nmx:" + tür + ":" + kimlik + ":" + heldAt
 //	owner_id      ""                    (sistem satırı)
 //	page          "notify-maintenance"  (genel /api/views yazamaz)
 //	name          "pending"             ("" = sonuçlandı, mezar taşı)
 //	query_string  JSON MaintenanceNotice
 //	created_at    atlanma anı
 //
+// İki önek: v1.0.25 yalnız "nmw:" okur ve her satırı Problem sanır; bulamadığı
+// Problem'in kaydını kapatırdı. Yeni türler ona görünmez, onun kayıtları aynen okunur.
+//
 // notification_log işareti seçilmedi: pencere haftalarca sürebilir ve bekleyen
-// küme 30 sn'de bir okunur; burada yalnız bekleyenler okunur. Mezar taşları
-// silinmez.
+// küme 30 sn'de bir okunur; burada yalnız bekleyenler okunur. Mezar taşlarını
+// saatlik süpürücü siler (SweepMaintenanceNotices).
 
 import (
 	"context"
@@ -28,7 +33,10 @@ import (
 const NotifyMaintenancePage = "notify-maintenance"
 
 const (
-	notifyMaintenancePrefix = "nmw:"
+	notifyMaintenancePrefix     = "nmw:"
+	notifyMaintenanceKindPrefix = "nmx:" // incident / exception
+	// notifyMaintenanceRows — liste ve süpürmenin ortak satır koşulu.
+	notifyMaintenanceRows = `(startsWith(id, '` + notifyMaintenancePrefix + `') OR startsWith(id, '` + notifyMaintenanceKindPrefix + `'))`
 	// maintenanceNoticeListMax — bir okumada en çok bekleyen (en eskiler önce).
 	maintenanceNoticeListMax = 5000
 	// maintenanceNoticeLag — satır okuması gecikmiş replikadan gelebilir; bu
@@ -36,12 +44,29 @@ const (
 	maintenanceNoticeLag = 5 * time.Minute
 	// maintenanceNoticeLogMax — notification_log'un ömrü (TTL 90 gün).
 	maintenanceNoticeLogMax = 90 * 24 * time.Hour
+	// maintenanceTombstoneKeep — sonuçlanmış kaydın (mezar taşı) ömrü.
+	maintenanceTombstoneKeep = 7 * 24 * time.Hour
+	// maintenanceSweepMax — bir süpürmede silinen en çok kimlik.
+	maintenanceSweepMax = 1000
 )
 
-// MaintenanceNotice — açılış bildirimi pencere yüzünden atlanan bir Problem.
+// MaintenanceNotice — açılış bildirimi pencere yüzünden atlanan bir kayıt.
 type MaintenanceNotice struct {
-	ProblemID string `json:"problemId"`
-	HeldAt    int64  `json:"heldAt"` // atlanma anı (unix ns)
+	ProblemID string `json:"problemId"` // bildirim kimliği (Problem.ID)
+	HeldAt    int64  `json:"heldAt"`    // atlanma anı (unix ns)
+	// Kind — "" = Problem (v1.0.25 biçimi), NotifyKindIncident, NotifyKindException.
+	Kind string `json:"kind,omitempty"`
+	// Service — yalnız kaynak özetinin üyelerinde: özetin sustuğu servis. Üyenin
+	// kendi servisi pencerenin dışında olabilir; özeti susturan pencere beklenir.
+	Service string `json:"service,omitempty"`
+	// Lowered — P1 kaydı, grup P2 iken bırakıldı: P2 kendi kimliğiyle ayrı kayıt,
+	// bu kayıt yalnız grubun yeniden P1 olmasını bekler. Satır kimliğine girmez.
+	Lowered bool `json:"lowered,omitempty"`
+}
+
+// Fresh — SAF: atlanma, gecikmiş replika okumasını kesin saymayacak kadar yeni mi.
+func (m MaintenanceNotice) Fresh(now time.Time) bool {
+	return now.UnixNano()-m.HeldAt < int64(maintenanceNoticeLag)
 }
 
 // Notified — SAF: lastSend (0 = yok) bu açılışı zaten bildirmiş mi. Ölçü yalnız
@@ -62,10 +87,17 @@ func maintenanceNoticeFromRow(id, owner, name, page, query string) (MaintenanceN
 		id != maintenanceNoticeID(m) {
 		return MaintenanceNotice{}, false
 	}
-	return m, true
+	switch m.Kind {
+	case "", NotifyKindIncident, NotifyKindException:
+		return m, true
+	}
+	return MaintenanceNotice{}, false
 }
 
 func maintenanceNoticeID(m MaintenanceNotice) string {
+	if m.Kind != "" {
+		return notifyMaintenanceKindPrefix + m.Kind + ":" + m.ProblemID + ":" + strconv.FormatInt(m.HeldAt, 10)
+	}
 	return notifyMaintenancePrefix + m.ProblemID + ":" + strconv.FormatInt(m.HeldAt, 10)
 }
 
@@ -75,25 +107,25 @@ func maintenanceNoticeRow(m MaintenanceNotice, name string) (SavedView, error) {
 		QueryString: string(raw), CreatedAt: m.HeldAt}, err
 }
 
-// PutMaintenanceNotice — bekleyen kaydı yazar (açılış başına tek satır).
-func (s *Store) PutMaintenanceNotice(ctx context.Context, m MaintenanceNotice) error {
-	v, err := maintenanceNoticeRow(m, "pending")
-	if err != nil {
-		return err
-	}
-	return s.UpsertSavedView(ctx, v)
+// PutMaintenanceNotices — bekleyen kayıtları tek yazımda ekler (açılış başına satır).
+func (s *Store) PutMaintenanceNotices(ctx context.Context, ms []MaintenanceNotice) error {
+	return s.writeMaintenanceNotices(ctx, ms, "pending")
 }
 
 // ClearMaintenanceNotices — kayıtları tek yazımda kapatır (hepsi ya da hiçbiri).
 // DeleteSavedView kullanılmaz: o, satırı göremezse sessizce "silindi" der;
 // gönderim bu yazıma bağlıdır.
 func (s *Store) ClearMaintenanceNotices(ctx context.Context, ms []MaintenanceNotice) error {
+	return s.writeMaintenanceNotices(ctx, ms, "")
+}
+
+func (s *Store) writeMaintenanceNotices(ctx context.Context, ms []MaintenanceNotice, name string) error {
 	if len(ms) == 0 {
 		return nil
 	}
 	vs := make([]SavedView, len(ms))
 	for i, m := range ms {
-		v, err := maintenanceNoticeRow(m, "")
+		v, err := maintenanceNoticeRow(m, name)
 		if err != nil {
 			return err
 		}
@@ -105,7 +137,7 @@ func (s *Store) ClearMaintenanceNotices(ctx context.Context, ms []MaintenanceNot
 const maintenanceNoticeListSQL = `
 		SELECT id, owner_id, name, page, query_string
 		FROM saved_views FINAL
-		WHERE page = ? AND owner_id = '' AND startsWith(id, '` + notifyMaintenancePrefix + `') AND name != ''
+		WHERE page = ? AND owner_id = '' AND ` + notifyMaintenanceRows + ` AND name != ''
 		ORDER BY created_at, id
 		LIMIT ?
 		SETTINGS max_execution_time = 5`
@@ -140,14 +172,14 @@ func lastProblemSendsSQL(ids []string, since time.Time) (string, []any) {
 		FROM notification_log
 		WHERE sent_at >= toDateTime64(?, 9, 'UTC')
 		  AND channel_kind NOT IN ('none', 'ignore', 'policy') AND ok = 1
-		  AND related_kind IN ('problem', 'watcher') AND related_id IN (?)
+		  AND related_kind IN ('problem', 'watcher', 'incident', 'exception') AND related_id IN (?)
 		GROUP BY related_id
 		LIMIT ?
 		SETTINGS max_execution_time = 10`,
 		[]any{chDateTime64Arg(since), ids, len(ids)}
 }
 
-// LastProblemSends — kayıtların Problem'lerine giden son başarılı gönderim
+// LastProblemSends — kayıtların kimliğine giden son başarılı gönderim
 // (kimlik → unix ns; yoksa anahtar yok).
 func (s *Store) LastProblemSends(ctx context.Context, ms []MaintenanceNotice) (map[string]int64, error) {
 	out := map[string]int64{}
@@ -185,11 +217,12 @@ const (
 	MaintenanceNoticeDrop = "drop" // kapandı ya da üstlenildi
 )
 
-// MaintenanceNoticeVerdict — SAF: bekleyen kaydın kararı. p nil = Problem
+// MaintenanceNoticeVerdict — SAF: bekleyen Problem ya da incident kaydının kararı
+// (exception: notify/exception_maintenance.go). p nil = Problem
 // satırı okunamadı (hata değil, sonuçta yok); silenced = Problem şu an herhangi
 // bir aktif pencerenin içinde.
 func MaintenanceNoticeVerdict(m MaintenanceNotice, p *Problem, silenced bool, now time.Time) string {
-	fresh := now.UnixNano()-m.HeldAt < int64(maintenanceNoticeLag)
+	fresh := m.Fresh(now)
 	switch {
 	case p == nil:
 		if fresh {
@@ -209,4 +242,46 @@ func MaintenanceNoticeVerdict(m MaintenanceNotice, p *Problem, silenced bool, no
 		return MaintenanceNoticeDrop
 	}
 	return MaintenanceNoticeSend
+}
+
+// maintenanceSweepListSQL — bütün sürümleri boş adlı ve eski kimlikler. FINAL
+// değil: birleşmemiş "pending" sürümü duran kimlik atlanır, yoksa mezar taşı
+// silinince kayıt yeniden bekliyor görünürdü.
+const maintenanceSweepListSQL = `
+		SELECT id
+		FROM saved_views
+		WHERE page = ? AND owner_id = '' AND ` + notifyMaintenanceRows + `
+		GROUP BY id
+		HAVING max(name) = '' AND max(version) < ?
+		LIMIT ?
+		SETTINGS max_execution_time = 10`
+
+const maintenanceSweepDeleteSQL = `ALTER TABLE saved_views DELETE WHERE page = ? AND name = '' AND version < ? AND id IN (?)`
+
+// SweepMaintenanceNotices — cutoff'tan önce sonuçlanmış kayıtların mezar
+// taşlarını siler (StartAIChatSweeper). Bekleyen kayda dokunmaz; silinecek
+// yoksa mutasyon gönderilmez.
+func (s *Store) SweepMaintenanceNotices(ctx context.Context, cutoff time.Time) (int, error) {
+	cutNs := uint64(cutoff.UnixNano())
+	rows, err := s.conn.Query(ctx, maintenanceSweepListSQL, NotifyMaintenancePage, cutNs, maintenanceSweepMax)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	if err := s.conn.Exec(ctx, maintenanceSweepDeleteSQL, NotifyMaintenancePage, cutNs, ids); err != nil {
+		return 0, err
+	}
+	s.ctlBump(ctx, ctlSavedViews)
+	return len(ids), nil
 }

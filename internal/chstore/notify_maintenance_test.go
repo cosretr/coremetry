@@ -72,13 +72,59 @@ func TestMaintenanceNoticeRowAndSQL(t *testing.T) {
 	if _, ok := systemSavedViewPages[NotifyMaintenancePage]; !ok {
 		t.Error("sistem sayfası kayıtlı değil: /api/views yazabilir")
 	}
+	// Yeni türler: v1.0.25'in "nmw:" listesine girmez, biçimi Problem'inkini değiştirmez.
+	if v.ID != "nmw:r:svc-a:2" || v.QueryString != `{"problemId":"r:svc-a","heldAt":2}` {
+		t.Errorf("Problem kaydının v1.0.25 biçimi değişti: %s %s", v.ID, v.QueryString)
+	}
+	for _, kind := range []string{NotifyKindIncident, NotifyKindException} {
+		km := MaintenanceNotice{ProblemID: "x:y", HeldAt: 2, Kind: kind}
+		kv, _ := maintenanceNoticeRow(km, "pending")
+		if strings.HasPrefix(kv.ID, "nmw:") || !strings.HasPrefix(kv.ID, "nmx:") {
+			t.Errorf("%s: eski pod bu kaydı Problem sanır: %s", kind, kv.ID)
+		}
+		if got, ok := maintenanceNoticeFromRow(kv.ID, "", kv.Name, kv.Page, kv.QueryString); !ok || got != km {
+			t.Errorf("%s gidiş dönüş: %+v %v", kind, got, ok)
+		}
+	}
+	p1 := MaintenanceNotice{ProblemID: "exception-group:ora:aa:p1", HeldAt: 2, Kind: NotifyKindException}
+	low := p1
+	low.Lowered = true
+	lv, _ := maintenanceNoticeRow(low, "pending")
+	if got, ok := maintenanceNoticeFromRow(lv.ID, "", lv.Name, lv.Page, lv.QueryString); !ok || got != low || lv.ID != maintenanceNoticeID(p1) {
+		t.Fatalf("Lowered aynı satırın üstüne yazılır: %+v", lv)
+	}
+	unknown, _ := maintenanceNoticeRow(MaintenanceNotice{ProblemID: "x", HeldAt: 2, Kind: "ileride"}, "pending")
+	if _, ok := maintenanceNoticeFromRow(unknown.ID, "", unknown.Name, unknown.Page, unknown.QueryString); ok {
+		t.Error("bilinmeyen tür kabul edildi")
+	}
+	for _, q := range []string{maintenanceNoticeListSQL, maintenanceSweepListSQL} {
+		if !strings.Contains(q, "(startsWith(id, 'nmw:') OR startsWith(id, 'nmx:'))") {
+			t.Errorf("iki önek de okunmalı: %s", q)
+		}
+	}
 	q, args := lastProblemSendsSQL([]string{"a", "b"}, time.Unix(0, 5))
 	if strings.Count(q, "?") != len(args) || strings.Count(maintenanceNoticeListSQL, "?") != 2 {
 		t.Fatal("yer tutucu sayısı")
 	}
-	for _, want := range []string{"toDateTime64(?, 9, 'UTC')", "ok = 1", "'watcher'", "'policy'", "LIMIT ?", "max_execution_time"} {
+	for _, want := range []string{"toDateTime64(?, 9, 'UTC')", "ok = 1", "'watcher'", "'incident'", "'exception'", "'policy'", "LIMIT ?", "max_execution_time"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("sorgu %q içermiyor", want)
 		}
+	}
+}
+
+// Süpürme yalnız sonuçlanmış eski kayıtları siler: bekleyen ya da birleşmemiş
+// "pending" sürümü duran kimlik listelenmez.
+func TestMaintenanceNoticeSweepSQL(t *testing.T) {
+	for _, want := range []string{"page = ?", "HAVING max(name) = '' AND max(version) < ?", "LIMIT ?", "max_execution_time"} {
+		if !strings.Contains(maintenanceSweepListSQL, want) {
+			t.Errorf("liste %q içermiyor", want)
+		}
+	}
+	if strings.Contains(maintenanceSweepListSQL, "FINAL") {
+		t.Error("FINAL birleşmemiş bekleyen sürümü gizler")
+	}
+	if want := "DELETE WHERE page = ? AND name = '' AND version < ? AND id IN (?)"; !strings.HasSuffix(maintenanceSweepDeleteSQL, want) {
+		t.Errorf("silme yüklemi: %s", maintenanceSweepDeleteSQL)
 	}
 }
