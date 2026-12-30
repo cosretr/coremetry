@@ -78,18 +78,18 @@ func (r *run) satJobs(fr *frame, end int64) []job {
 		s := d.poolSrc
 		fr.pool.put(1, 0, worstPools(pairValues(rows["pool"], s.svc, s.sub), pairValues(rows["wait"], s.svc, s.sub)))
 	}
-	if len(lag) > 0 && len(pool) > 0 && !d.satSplit {
-		return []job{r.auxQuery("lag+havuz", append(lag, pool...), &d.satSplit, func(rows map[string][]chstore.SpanMetricSeries) {
+	if len(lag) > 0 && len(pool) > 0 && !d.splits.on("doygunluk", r.now) {
+		return []job{r.auxQuery("lag+havuz", append(lag, pool...), "doygunluk", func(rows map[string][]chstore.SpanMetricSeries) {
 			putLag(rows)
 			putPool(rows)
 		})}
 	}
 	var out []job
 	if len(lag) > 0 {
-		out = append(out, r.auxQuery("lag", lag, nil, putLag))
+		out = append(out, r.auxQuery("lag", lag, "", putLag))
 	}
 	if len(pool) > 0 {
-		out = append(out, r.auxQuery("havuz", pool, nil, putPool))
+		out = append(out, r.auxQuery("havuz", pool, "", putPool))
 	}
 	return out
 }
@@ -118,7 +118,7 @@ func (r *run) lagHourJobs(fr *frame, end int64) []job {
 		return nil
 	}
 	q := tagged(d.lagExpr("median_over_time("+window(ml.KafkaLagSel(), hourSec, r.end-end)+")"), "lag")
-	return []job{r.auxQuery("taban lag", []string{q}, nil, func(rows map[string][]chstore.SpanMetricSeries) {
+	return []job{r.auxQuery("taban lag", []string{q}, "", func(rows map[string][]chstore.SpanMetricSeries) {
 		fr.lag.put(1, 0, pairValues(rows["lag"], d.lagSrc.svc, d.lagSrc.sub))
 	})}
 }
@@ -181,7 +181,9 @@ func (d *Detector) judgeTopics(r *run, hours []int64, res *Result) {
 	for _, name := range slices.Sorted(maps.Keys(names)) {
 		svc, topic, _ := strings.Cut(name, keySep)
 		var x *reading
-		if base, has := d.lagBase(name, hours); has {
+		usual, enough := d.lagBase(name, hours)
+		if b, has := d.eps[lagKey(pc.MLag, svc, topic)].ref(0, r.hour(), [2]float64{usual}, enough); has {
+			base := b[0]
 			x = &reading{fam: d.deps[0].id, base: base, svc: svc, ring: d.ring(r.end, func(fr *frame) detect.Sample {
 				v, ok := fr.lag.m[name]
 				return detect.Sample{Value: v, OK: ok}

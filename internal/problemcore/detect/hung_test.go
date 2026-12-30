@@ -59,3 +59,29 @@ func TestHung(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 }
+
+// Yük olayı kapanışsız kaybolursa ya da artışa dönerse asılı servis de kapanır;
+// sonraki yük olayı eski kimliği diriltmez.
+func TestHungEndsWithItsLoad(t *testing.T) {
+	const min = int64(time.Minute)
+	drop := pc.Event{Entity: "svc:orders", Measure: pc.MLoad, Base: 600, State: pc.StOpen, StartNs: 5 * min, LastNs: 9 * min}
+	fail := pc.Event{Entity: "svc:web", Measure: pc.MDepErr, Target: "svc:orders", State: pc.StOpen}
+	surge := drop
+	surge.Observed, surge.StartNs = 5000, 300*min
+	for name, next := range map[string][]pc.Event{"yük olayı kayboldu": nil, "yük arttı": {surge}} {
+		var h Hung
+		if got := h.Step([]pc.Event{drop, fail}, 10*min); len(got) != 1 || got[0].State != pc.StOpen {
+			t.Fatalf("%s: %+v", name, got)
+		}
+		if got := h.Step(next, 11*min); len(got) != 1 || got[0].State != pc.StClosed && got[0].State != pc.StClean {
+			t.Errorf("%s: %+v", name, got)
+		}
+		if got := h.Step([]pc.Event{surge}, 301*min); len(got) != 0 {
+			t.Errorf("%s: yük artışı erişilemez sayıldı: %+v", name, got)
+		}
+		again := h.Step([]pc.Event{drop, fail}, 12*min)
+		if len(again) != 1 || again[0].StartNs == 5*min {
+			t.Errorf("%s: %+v", name, again)
+		}
+	}
+}

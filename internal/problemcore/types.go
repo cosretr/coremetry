@@ -40,6 +40,9 @@ const (
 	MLoad   = "load"
 )
 
+// ReasonBlind — uzun süre ölçülemediği için kapanan olayın EndReason'ı.
+const ReasonBlind = "ölçülemedi"
+
 // Event — bir varlıkta bir ölçünün sapması.
 type Event struct {
 	ID        string
@@ -57,6 +60,10 @@ type Event struct {
 
 	Class Class
 	State EvState
+
+	// Learning — yalnız StBlind'de: yeni lider tabanı hâlâ okuyor. Ölçülemedi
+	// süresi (BlindMaxMin) bu sürede işlemez.
+	Learning bool
 
 	Opens   bool // tek başına Problem açar
 	Maint   bool // bakım penceresinde

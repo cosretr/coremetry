@@ -6,12 +6,12 @@ package problemdetect
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/ml"
-	"github.com/cilcenk/coremetry/internal/promapi"
 )
 
 const (
@@ -83,6 +83,39 @@ func (b backoff) names(now time.Time) []string {
 	return out
 }
 
+// halving — ağır gelen sorgunun bölünmüş kaldığı süre. Süre dolunca sorgu
+// yeniden birleşir: tek bir 422 ya da kısa bir VM kesintisi bütçeyi kalıcı
+// olarak doldurmaz. Hep ağır gelen sorguda süre katlanır.
+type halving struct {
+	until time.Time
+	n     int
+}
+
+const (
+	halfFor = 10 * time.Minute
+	halfMax = 6 * time.Hour
+)
+
+type halvings map[string]*halving
+
+func (h halvings) on(key string, now time.Time) bool {
+	x := h[key]
+	return x != nil && now.Before(x.until)
+}
+
+func (h halvings) set(key string, now time.Time) {
+	x := h[key]
+	if x == nil || now.Sub(x.until) > halfMax {
+		x = &halving{}
+		h[key] = x
+	}
+	x.n++
+	x.until = now.Add(min(halfMax, halfFor<<min(x.n-1, 10)))
+}
+
+// errTickOver — sorgu tikin süresi bittiği için kesildi: ağır sayılmaz.
+var errTickOver = errors.New("tikin süresi bitti")
+
 // job — bir VM işi. read eşzamanlı koşar ve yalnız kendi değişkenine yazar;
 // done sırayla çağrılır ve hatayı kendisi çözdüyse (sorgu bölündü) true döner.
 type job struct {
@@ -96,8 +129,10 @@ type job struct {
 type run struct {
 	d       *Detector
 	now     time.Time
-	end     int64 // son tam dakikanın sonu (unix sn)
-	keep    int   // etiket tazelemesinin dokunmadığı istek
+	end     int64          // son tam dakikanın sonu (unix sn)
+	keep    int            // etiket tazelemesinin dokunmadığı istek
+	hold    int            // exec'in dokunmadığı istek
+	latDays map[int64]bool // bölünmüş bağımlılık süresinin okunacak taban saatleri
 	skipped []string
 	errs    []string
 }
@@ -117,6 +152,20 @@ func (r *run) skip(key string) {
 	}
 }
 
+// turns — dakikanın işleri yere sığmıyorsa sıra her dakika kayar: hep aynı
+// iş dışarıda kalmaz.
+func (r *run) turns(jobs []job) []job {
+	cost := 0
+	for _, j := range jobs {
+		cost += j.cost
+	}
+	if len(jobs) == 0 || cost <= r.d.bud.left(r.now)-r.hold {
+		return jobs
+	}
+	k := int(r.end / minuteSec % int64(len(jobs)))
+	return append(slices.Clone(jobs[k:]), jobs[:k]...)
+}
+
 // exec — sırayla başlatır, en çok maxParallel yan yana. Beklemedeki iş
 // atlanmış sayılmaz: Coverage.Backoff'ta görünür.
 func (r *run) exec(ctx context.Context, jobs []job) {
@@ -132,7 +181,7 @@ func (r *run) exec(ctx context.Context, jobs []job) {
 			continue
 		}
 		sem <- struct{}{}
-		if ctx.Err() != nil || !r.d.bud.take(r.now, j.cost) {
+		if ctx.Err() != nil || r.d.bud.left(r.now)-r.hold < j.cost || !r.d.bud.take(r.now, j.cost) {
 			<-sem
 			r.skip(j.key)
 			continue
@@ -149,6 +198,9 @@ func (r *run) exec(ctx context.Context, jobs []job) {
 	wg.Wait()
 	failed := map[string]bool{} // aynı ailenin iki dakikası düşse de bekleme bir kez büyür
 	for _, s := range ran {
+		if s.err != nil && ctx.Err() != nil {
+			s.err = fmt.Errorf("%w: %v", errTickOver, s.err)
+		}
 		handled := s.done(s.err)
 		if s.err == nil {
 			if !failed[s.key] {
@@ -158,9 +210,12 @@ func (r *run) exec(ctx context.Context, jobs []job) {
 		}
 		r.fail(s.key + ": " + s.err.Error())
 		// Tikin süresi bittiği için kesilen sorgu ailenin suçu değildir.
-		if !handled && !failed[s.key] && ctx.Err() == nil && (ml.HeavyVMError(s.err) || errors.Is(s.err, promapi.ErrTooLarge)) {
+		if !handled && !failed[s.key] && tooHeavy(s.err) {
 			failed[s.key] = true
 			r.d.wait.fail(s.key, r.now)
 		}
 	}
 }
+
+// hour — yargılanan dakikanın saat başı (unix sn).
+func (r *run) hour() int64 { return (r.end - 1) / hourSec * hourSec }

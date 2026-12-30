@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -54,7 +55,10 @@ type Extra struct {
 	Deps []Dep
 	// NoErrorType — istemci ailelerinde error_type etiketi yok.
 	NoErrorType bool
-	Lag         []Gauge
+	// RareErrorType — error_type yalnız son 15 dakikada başarısız çağrı varsa
+	// etiket listesindedir (gerçek istemcilerdeki gibi).
+	RareErrorType bool
+	Lag           []Gauge
 	// Pool — doluluk oranı; bekleyen bağlantı oran 0,9 ve üstündeyken 3'tür.
 	Pool []Gauge
 }
@@ -64,7 +68,8 @@ type VM struct {
 	mu       sync.Mutex
 	services []Service
 	extra    Extra
-	// fail — istek gövdesine göre cevap: "" normal, "422", "partial", "hang".
+	// fail — istek gövdesine göre cevap: "" normal, "422", "partial", "hang";
+	// etiket isteğinde "partial" hata, durum ve rota etiketi olmayan eksik kümedir.
 	fail  func(q string) string
 	total int
 	seen  map[string]int // "zaman|sorgu" → kez; yalnız /api/v1/query
@@ -148,7 +153,7 @@ func (v *VM) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.URL.Path == "/api/v1/labels":
-		v.labels(w, r.URL.Query().Get("match[]"), services)
+		v.labels(w, r.URL.Query().Get("match[]"), r.URL.Query().Get("end"), services, mode == "partial")
 	case r.URL.Path == "/api/v1/label/service_name/values":
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		names := []string{}
@@ -219,7 +224,7 @@ func (v *VM) clientRows(q string, at int64) (n int, rows []string) {
 			}
 			if m, ok := sum(d, at-num(p[4]), num(p[3])); ok && !failed {
 				by[d.Caller] = append(by[d.Caller], hit{d, m.Load})
-			} else if ok && m.Failed > 0 {
+			} else if ok && m.Failed > 0 && !v.extra.NoErrorType {
 				by[d.Caller] = append(by[d.Caller], hit{d, m.Failed})
 			}
 		}
@@ -237,7 +242,7 @@ func (v *VM) clientRows(q string, at int64) (n int, rows []string) {
 		n++
 		scale := map[string]float64{"0.5": 1, "0.9": 2, "0.95": 3}[p[1]] / 1000
 		for _, d := range v.extra.Deps {
-			if strings.Contains(p[2], client[d.Family].metric) {
+			if strings.Contains(p[2], client[d.Family].metric) && inGroup(p[2], d.Caller) {
 				if m, ok := sum(d, at-num(p[4]), num(p[3])); ok && m.Load > 0 {
 					row(d.Caller, client[d.Family].label, d.Target, p[5], m.Ms*scale)
 				}
@@ -272,7 +277,7 @@ func (v *VM) clientRows(q string, at int64) (n int, rows []string) {
 }
 
 // clientLabels — istemci metriğinin etiket adları; ok false: bu metrik değil.
-func (v *VM) clientLabels(match string) (names []string, ok bool) {
+func (v *VM) clientLabels(match string, end time.Time) (names []string, ok bool) {
 	for fam, c := range client {
 		if !strings.Contains(match, c.metric) {
 			continue
@@ -280,11 +285,11 @@ func (v *VM) clientLabels(match string) (names []string, ok bool) {
 		for _, d := range v.extra.Deps {
 			if d.Family == fam {
 				names = []string{"__name__", "le", "service_name", c.label}
-				if !v.extra.NoErrorType {
-					names = append(names, "error_type")
-				}
 				break
 			}
+		}
+		if names != nil && !v.extra.NoErrorType && (!v.extra.RareErrorType || v.failedLately(fam, end)) {
+			names = append(names, "error_type")
 		}
 		return names, true
 	}
@@ -302,11 +307,23 @@ func (v *VM) clientLabels(match string) (names []string, ok bool) {
 	return nil, false
 }
 
+func (v *VM) failedLately(fam string, end time.Time) bool {
+	for _, d := range v.extra.Deps {
+		for i := 1; i <= 15 && d.Family == fam; i++ {
+			if d.At(end.Add(-time.Duration(i)*time.Minute).UTC().Truncate(time.Minute)).Failed > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func uses(sel, family string) bool { return strings.Contains(sel, fams[family].base) }
 
-func (v *VM) labels(w http.ResponseWriter, match string, services []Service) {
+func (v *VM) labels(w http.ResponseWriter, match, end string, services []Service, partial bool) {
+	to, _ := strconv.ParseFloat(end, 64)
 	names := []string{}
-	if l, ok := v.clientLabels(match); ok {
+	if l, ok := v.clientLabels(match, time.Unix(int64(to), 0)); ok {
 		names, services = append(names, l...), nil
 	}
 	for _, s := range services {
@@ -320,7 +337,12 @@ func (v *VM) labels(w http.ResponseWriter, match string, services []Service) {
 			}
 		}
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": names})
+	if partial {
+		names = slices.DeleteFunc(names, func(n string) bool {
+			return n == "error_type" || n == routeLabel || strings.HasSuffix(n, "status_code")
+		})
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "isPartial": partial, "data": names})
 }
 
 func (v *VM) query(w http.ResponseWriter, q string, at int64, services []Service, partial bool) {
@@ -408,11 +430,20 @@ func share(x float64) float64 {
 
 func inGroup(sel, name string) bool { return matches(groupRe, sel, name) }
 
+var compiled sync.Map // regex metni → *regexp.Regexp
+
 // matches — seçicideki regex eşleyicilerinin hepsi değeri kapsıyor mu.
 func matches(matcher *regexp.Regexp, sel, name string) bool {
 	for _, m := range matcher.FindAllStringSubmatch(sel, -1) {
-		re, err := strconv.Unquote(`"` + m[1] + `"`)
-		if err != nil || !regexp.MustCompile("^(?:"+re+")$").MatchString(name) {
+		re, ok := compiled.Load(m[1])
+		if !ok {
+			s, err := strconv.Unquote(`"` + m[1] + `"`)
+			if err != nil {
+				return false
+			}
+			re, _ = compiled.LoadOrStore(m[1], regexp.MustCompile("^(?:"+s+")$"))
+		}
+		if !re.(*regexp.Regexp).MatchString(name) {
 			return false
 		}
 	}

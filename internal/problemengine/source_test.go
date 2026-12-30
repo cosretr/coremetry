@@ -361,13 +361,15 @@ func (r *resolvedDays) ResolvedProblemsBetween(_ context.Context, from, to time.
 	}
 	end := to.UnixNano() - 1
 	mk := func(svc, sev string, v float64) chstore.Problem {
-		return chstore.Problem{ID: svc, Service: svc, Severity: sev, RuleID: "r", Status: "resolved", Value: v, Threshold: 1, StartedAt: from.UnixNano(), ResolvedAt: &end}
+		return chstore.Problem{ID: svc, Service: svc, Severity: sev, RuleID: "r", Metric: "error_rate", Status: "resolved", Value: v, Threshold: 1, StartedAt: from.UnixNano(), ResolvedAt: &end}
 	}
-	return []chstore.Problem{mk("orders", "critical", 9), mk("search", "info", 1), mk("", "critical", 9)}, nil
+	other := mk("ledger", "critical", 9)
+	other.Metric = "exception.fatal_infrastructure" // istek ölçüsü değil: tabanı bozmaz
+	return []chstore.Problem{mk("orders", "critical", 9), mk("search", "info", 1), mk("", "critical", 9), other}, nil
 }
 
 func TestPastIncidents(t *testing.T) {
-	f := &fake{open: []chstore.Problem{{ID: "o", Service: "cart", Severity: "critical", RuleID: "r", Status: "open", Value: 9, Threshold: 1, StartedAt: at(-300).UnixNano()}}}
+	f := &fake{open: []chstore.Problem{{ID: "o", Service: "cart", Severity: "critical", RuleID: "r", Metric: "p90_ms", Status: "open", Value: 9, Threshold: 1, StartedAt: at(-300).UnixNano()}}}
 	r := &resolvedDays{fake: f}
 	got, err := PastIncidents(r)(context.Background(), at(0).Add(-3*day), at(0))
 	if err != nil || len(got) != 4 || r.n != 3 {
@@ -378,5 +380,21 @@ func TestPastIncidents(t *testing.T) {
 	}
 	if got, err := PastIncidents(&resolvedDays{fake: f, full: 2})(context.Background(), at(0).Add(-3*day), at(0)); err == nil || got != nil {
 		t.Errorf("kesik liste kullanıldı: %d, %v", len(got), err)
+	}
+}
+
+func TestSpoilsBaseline(t *testing.T) {
+	for _, c := range []struct {
+		rule, metric string
+		want         bool
+	}{
+		{"r", "error_rate", true}, {"r", "http_p99_ms", false}, {"r", "p99_ms", true}, {"r", "p90_ms", true},
+		{chstore.MLGroupRulePrefix + "x", "ml_group_signals", true}, {chstore.MLGroupRulePrefix + "x", chstore.MLGroupLagPatternMetric, false},
+		{"exception-storm", "exception_storm", false}, {"r", "exception.shared_dependency", false}, {"r", "log_query", false}, {"r", "watcher", false},
+		{"db-capacity", "db.capacity", false}, {"self-ingest-stall", "x", false}, {"monitor:1", "uptime", false}, {"r", "kafka_lag_max", false},
+	} {
+		if got := spoilsBaseline(chstore.Problem{RuleID: c.rule, Metric: c.metric}); got != c.want {
+			t.Errorf("%s %s: %v", c.rule, c.metric, got)
+		}
 	}
 }

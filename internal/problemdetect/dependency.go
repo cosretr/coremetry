@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/ml"
@@ -37,9 +39,11 @@ type MeasuredKey struct {
 // depFam — bir istemci ailesi. id: çerçeve ve havuzdaki yeri.
 type depFam struct {
 	source
-	id   int
-	f    ml.DepFamily
-	offs int
+	id    int
+	f     ml.DepFamily
+	offs  int
+	total int      // son dakikada görülen çift
+	over  []string // onlardan tavanda kesilenler
 }
 
 // quantiles — süre yüzdelikleri (ms), depFam.stats sırasında.
@@ -71,7 +75,10 @@ func depEpKey(measure string, f *depFam, svc, target string) epKey {
 	return epKey{svc: svc, measure: measure, sub: f.f.ID + "@" + target}
 }
 
-func tooHeavy(err error) bool { return errors.Is(err, promapi.ErrTooLarge) || ml.HeavyVMError(err) }
+// tooHeavy — sorgu VM'e ya da cevap sınırına sığmadı.
+func tooHeavy(err error) bool {
+	return !errors.Is(err, errTickOver) && (errors.Is(err, promapi.ErrTooLarge) || ml.HeavyVMError(err))
+}
 
 // ── sorgular ──
 
@@ -89,8 +96,8 @@ func (f *depFam) countExpr(win int, off int64) string {
 	return fmt.Sprintf("topk by (%s) (%d, %s)", f.svc, maxTargets, f.sumExpr(win, off, false))
 }
 
-func (f *depFam) quantileExpr(q float64, win int, off int64) string {
-	return fmt.Sprintf("histogram_quantile(%g, sum by (%s, %s, le) (increase(%s)))", q, f.svc, f.sub, window(ml.DepBucketSel(f.f), win, off))
+func (f *depFam) quantileExpr(q float64, win int, off int64, matchers []string) string {
+	return fmt.Sprintf("histogram_quantile(%g, sum by (%s, %s, le) (increase(%s)))", q, f.svc, f.sub, window(ml.DepBucketSel(f.f, matchers...), win, off))
 }
 
 // pairValues — servis × etiket satırları.
@@ -132,39 +139,49 @@ func depNames(l []*depFam) string {
 	return strings.Join(ids, "+")
 }
 
-func splitFlag(l []*depFam, flag *bool) *bool {
-	if len(l) < 2 {
-		return nil
-	}
-	return flag
-}
-
 // depJobs — [end−win, end) penceresinin istek sayısı ve hatası.
 func (r *run) depJobs(fr *frame, prefix string, end int64, win int) []job {
 	d := r.d
 	var out []job
+	split := prefix + "bağımlılık"
 	todo := slices.DeleteFunc(d.presentDeps(), func(f *depFam) bool { return !fr.rt[f.id].missing(1, 0) })
-	for _, g := range depGroups(todo, d.depSplit) {
+	for _, g := range depGroups(todo, d.splits.on(split, r.now)) {
 		var q []string
 		for _, f := range g {
-			q = append(q, tagged(f.countExpr(win, r.end-end), fmt.Sprintf("n%d", f.id)))
-			if f.hasErr {
-				q = append(q, tagged(f.sumExpr(win, r.end-end, true), fmt.Sprintf("e%d", f.id)))
-			}
+			// Hata kolu hep sorulur: error_type yalnız başarısız çağrıda yazılır,
+			// sakin ailenin etiket listesinde görünmez.
+			q = append(q, tagged(f.countExpr(win, r.end-end), fmt.Sprintf("n%d", f.id)),
+				tagged(f.sumExpr(win, r.end-end, true), fmt.Sprintf("e%d", f.id)))
 		}
-		out = append(out, r.auxQuery(prefix+"bağımlılık:"+depNames(g), q, splitFlag(g, &d.depSplit), func(rows map[string][]chstore.SpanMetricSeries) {
+		on := split
+		if len(g) < 2 {
+			on = ""
+		}
+		out = append(out, r.auxQuery(prefix+"bağımlılık:"+depNames(g), q, on, func(rows map[string][]chstore.SpanMetricSeries) {
 			for _, f := range g {
 				n := pairValues(rows[fmt.Sprintf("n%d", f.id)], f.svc, f.sub)
 				pts := make(map[string]ml.RTPoint, len(n))
 				for _, k := range topPairs(n, maxPairs) {
 					pts[k] = ml.RTPoint{Load: n[k]}
 				}
-				fr.rt[f.id].put(1, 0, pts)
-				if f.hasErr {
-					errs := pairValues(rows[fmt.Sprintf("e%d", f.id)], f.svc, f.sub)
-					maps.DeleteFunc(errs, func(k string, _ float64) bool { _, ok := pts[k]; return !ok })
-					fr.er[f.id].put(1, 0, errs)
+				if win == minuteSec {
+					f.total, f.over = len(n), nil
 				}
+				for k, v := range n {
+					if _, in := pts[k]; in {
+						continue
+					}
+					if d.pairOpen(f, k) { // olayı açık çift tavana takılmaz
+						pts[k] = ml.RTPoint{Load: v}
+					} else if win == minuteSec {
+						f.over = append(f.over, k)
+					}
+				}
+				fr.rt[f.id].put(1, 0, pts)
+				errs := pairValues(rows[fmt.Sprintf("e%d", f.id)], f.svc, f.sub)
+				f.hasErr = f.hasErr || len(errs) > 0
+				maps.DeleteFunc(errs, func(k string, _ float64) bool { _, ok := pts[k]; return !ok })
+				fr.er[f.id].put(1, 0, errs)
 			}
 		}))
 	}
@@ -181,78 +198,258 @@ func topPairs(m map[string]float64, n int) []string {
 	return keys[:n]
 }
 
-// latencyJobs — son dakikanın süresi. İzlenen çift yoksa sorulmaz.
-func (r *run) latencyJobs() []job {
-	r.d.selectPairs(r.end)
-	fr := r.d.frames[r.end]
-	if fr == nil || len(r.d.pairs) == 0 {
-		return nil
-	}
-	return r.latJobs(fr, "", r.end, minuteSec)
+// ── süre ──
+//
+// Ham bucket bütün filo için tek sorguda istenmez (ml/vm_budget.go'daki prod
+// olayı): çift sayısı latPairs'i aşan aile servis gruplarına bölünür ve gruplar
+// dakikalara yayılır. Her grup son okunuşundan beri geçen dakikaları (en çok 5)
+// birlikte okur; 5'te 3 kuralı böylece seyrek okumada da çalışır.
+
+const (
+	latPairs = 2_000 // tek süre sorgusundaki çift
+	latCuts  = 4     // aile başına en çok 16 grup
+	latDays  = 4     // bölünmüş ailede okunan taban günü
+	latKey   = "bağımlılık süresi:"
+)
+
+// latUnit — tek süre sorgusu: aileler ya da bir ailenin bir servis grubu.
+type latUnit struct {
+	fams        []*depFam
+	cuts        []cut
+	part, parts int
 }
 
-// latJobs — yüzdelikleri VM hesaplar; dakikada ayrıca 5 dakikalık havuz. Yalnız
-// sayısı okunan çiftler tutulur.
-func (r *run) latJobs(fr *frame, prefix string, end int64, win int) []job {
-	d := r.d
-	red := len(d.fams)
-	wins := []int{win}
-	if win == minuteSec {
-		wins = append(wins, poolMinutes*minuteSec)
+// id — grubun adı; bölme değişince değişir.
+func (u latUnit) id() string { return fmt.Sprintf("%s/%d/%d", depNames(u.fams), u.parts, u.part) }
+
+func latCutKey(prefix string, f *depFam) string { return prefix + latKey + f.f.ID }
+
+// latUnits — ailelerin sorguları; küçük filoda hepsi tek sorgudur.
+func (d *Detector) latUnits(prefix string, now time.Time) []latUnit {
+	fams := slices.DeleteFunc(d.presentDeps(), func(f *depFam) bool { return f.total == 0 })
+	total, whole := 0, !d.splits.on(prefix+latKey, now)
+	for _, f := range fams {
+		key := latCutKey(prefix, f)
+		for f.total>>len(d.cuts[key]) > latPairs && len(d.cuts[key]) < latCuts {
+			c, ok := bestCut(d.pairServices(f), d.cuts[key])
+			if !ok {
+				break
+			}
+			d.cuts[key] = append(slices.Clone(d.cuts[key]), c)
+		}
+		total, whole = total+f.total, whole && len(d.cuts[key]) == 0
 	}
+	if len(fams) > 1 && whole && total <= latPairs {
+		return []latUnit{{fams: fams, parts: 1}}
+	}
+	var out []latUnit
+	for _, f := range fams {
+		cuts := d.cuts[latCutKey(prefix, f)]
+		for i := range 1 << len(cuts) {
+			out = append(out, latUnit{[]*depFam{f}, cuts, i, 1 << len(cuts)})
+		}
+	}
+	return out
+}
+
+// pairServices — ailenin çiftlerinin servisleri, çift başına bir kez: bölme çift
+// sayısını dengeler.
+func (d *Detector) pairServices(f *depFam) []string {
+	var keys []string
+	at := int64(0)
+	for m, fr := range d.frames {
+		if len(fr.rt[f.id].m) > 0 && m > at {
+			at, keys = m, slices.Sorted(maps.Keys(fr.rt[f.id].m))
+		}
+	}
+	for i, k := range keys {
+		keys[i], _, _ = strings.Cut(k, keySep)
+	}
+	return keys
+}
+
+// latencyJobs — bu dakika okunabilecek gruplar, en uzun süredir sorulmayan
+// önce: 5'ten çok grupta hepsinin 5 dakikası eksiktir, eksiğe göre sıra hep
+// aynı grupları seçerdi. İzlenen çift yoksa sorulmaz.
+func (r *run) latencyJobs() []job {
+	d := r.d
+	d.selectPairs(r.end)
+	if len(d.pairs) == 0 {
+		return nil
+	}
+	type due struct {
+		latUnit
+		ends []int64
+	}
+	var l []due
+	units := d.latUnits("", r.now)
+	d.latCycle = len(units)
+	for _, u := range units {
+		x := due{latUnit: u}
+		for i := range int64(poolMinutes) {
+			end := r.end - i*minuteSec
+			if fr := d.frames[end]; fr != nil && len(d.latMissing(fr, u)) > 0 {
+				x.ends = append(x.ends, end)
+			}
+		}
+		if len(x.ends) > 0 && !d.wait.active(latKey+depNames(u.fams), r.now) {
+			l = append(l, x)
+		}
+	}
+	slices.SortStableFunc(l, func(a, b due) int { return cmp.Compare(d.latAsked[a.id()], d.latAsked[b.id()]) })
+	out := make([]job, len(l))
+	for i, x := range l {
+		out[i] = r.latJob(x.latUnit, "", x.ends, minuteSec)
+	}
+	return out
+}
+
+// latMissing — grubun bu pencerede sayısı okunmuş ama süresi okunmamış aileleri.
+func (d *Detector) latMissing(fr *frame, u latUnit) []*depFam {
+	return slices.DeleteFunc(slices.Clone(u.fams), func(f *depFam) bool {
+		return !fr.rt[f.id].full() || fr.rt[f.id].gone || !fr.lat[f.id-len(d.fams)].missing(u.parts, u.part)
+	})
+}
+
+// latHourJobs — h saatinin olağan süresi. Bölünmüş ailede her saat birçok
+// sorgudur; yalnız en yakın latDays gün okunur.
+func (r *run) latHourJobs(fr *frame, h int64) []job {
+	d := r.d
 	var out []job
-	todo := slices.DeleteFunc(d.presentDeps(), func(f *depFam) bool { return !fr.lat[f.id-red].missing(1, 0) })
-	for _, g := range depGroups(todo, d.latSplit) {
-		tag := func(f *depFam, stat, w int) string { return fmt.Sprintf("q%ds%dw%d", f.id, stat, w) }
+	for _, u := range d.latUnits(basePrefix, r.now) {
+		if (u.parts == 1 || r.latDays[h]) && len(d.latMissing(fr, u)) > 0 {
+			out = append(out, r.latJob(u, basePrefix, []int64{h + hourSec}, hourSec))
+		}
+	}
+	return out
+}
+
+// latJob — grubun ends'te biten pencereleri; dakikada ayrıca son 5 dakikanın
+// havuzu. Yüzdelikleri VM hesaplar. Yalnız sayısı okunan çiftler tutulur.
+func (r *run) latJob(u latUnit, prefix string, ends []int64, win int) job {
+	d := r.d
+	frameAt := func(end int64) *frame {
+		if win == hourSec {
+			return d.hours[end-hourSec]
+		}
+		return d.frames[end]
+	}
+	tag := func(f *depFam, stat int, w string) string { return fmt.Sprintf("q%ds%dw%s", f.id, stat, w) }
+	fams := make([][]*depFam, len(ends))
+	for i, end := range ends {
+		fams[i] = d.latMissing(frameAt(end), u)
+	}
+	pool := win == minuteSec && ends[0] == r.end
+	build := func() string {
 		var q []string
-		for _, f := range g {
-			for w, sec := range wins {
-				for i, s := range f.stats() {
-					q = append(q, tagged(f.quantileExpr(s.q, sec, r.end-end), tag(f, i, w)))
+		arm := func(f *depFam, sec int, off int64, w string) {
+			for i, s := range f.stats() {
+				q = append(q, tagged(f.quantileExpr(s.q, sec, off, partMatchers(f.svc, u.cuts, u.part)), tag(f, i, w)))
+			}
+		}
+		for i, end := range ends {
+			for _, f := range fams[i] {
+				arm(f, win, r.end-end, strconv.Itoa(i))
+			}
+		}
+		if pool {
+			for _, f := range fams[0] {
+				arm(f, poolMinutes*minuteSec, 0, "p")
+			}
+		}
+		return strings.Join(q, " or ")
+	}
+	q := build()
+	for len(q) > maxQueryLen && len(ends) > 1 {
+		ends = ends[:len(ends)-1]
+		q = build()
+	}
+	return r.query(prefix+latKey+depNames(u.fams), q, func(rows map[string][]chstore.SpanMetricSeries, err error) bool {
+		if win == minuteSec {
+			d.latAsked[u.id()] = r.end
+		}
+		if err != nil {
+			switch {
+			case !tooHeavy(err):
+				return false
+			case len(u.fams) > 1:
+				d.splits.set(prefix+latKey, r.now) // hangisinin ağır olduğu bilinsin
+				return true
+			}
+			key := latCutKey(prefix, u.fams[0])
+			if len(d.cuts[key]) != len(u.cuts) {
+				return true
+			}
+			return len(u.cuts) < latCuts && d.cutBy(key, d.pairServices(u.fams[0]), r.now)
+		}
+		put := func(c *cell[quantiles], fr *frame, f *depFam, w string) {
+			m := map[string]quantiles{}
+			for i := range f.stats() {
+				for k, v := range pairValues(rows[tag(f, i, w)], f.svc, f.sub) {
+					if _, ok := fr.rt[f.id].m[k]; !ok {
+						continue
+					}
+					x, ok := m[k]
+					if i > 0 && !ok {
+						continue // eksik yüzdelikle yargılanmaz
+					}
+					x[i] = v * f.f.Scale
+					m[k] = x
+				}
+			}
+			c.put(u.parts, u.part, m)
+		}
+		red := len(d.fams)
+		for i, end := range ends {
+			for _, f := range fams[i] {
+				fr := frameAt(end)
+				put(&fr.lat[f.id-red], fr, f, strconv.Itoa(i))
+				if pool && i == 0 {
+					put(&fr.lat5[f.id-red], fr, f, "p")
 				}
 			}
 		}
-		out = append(out, r.auxQuery(prefix+"bağımlılık süresi:"+depNames(g), q, splitFlag(g, &d.latSplit), func(rows map[string][]chstore.SpanMetricSeries) {
-			for _, f := range g {
-				if !fr.rt[f.id].full() {
-					continue // sayısı okunmadı: süre sonra yeniden sorulur
-				}
-				for w, c := range []*cell[quantiles]{&fr.lat[f.id-red], &fr.lat5[f.id-red]}[:len(wins)] {
-					m := map[string]quantiles{}
-					for i := range f.stats() {
-						for k, v := range pairValues(rows[tag(f, i, w)], f.svc, f.sub) {
-							if _, ok := fr.rt[f.id].m[k]; !ok {
-								continue
-							}
-							x, ok := m[k]
-							if i > 0 && !ok {
-								continue // eksik yüzdelikle yargılanmaz
-							}
-							x[i] = v * f.f.Scale
-							m[k] = x
-						}
-					}
-					c.put(1, 0, m)
-				}
-			}
-		}))
+		return false
+	})
+}
+
+// latWaiting — çiftin grubu bu dakika okunmadı, turda sırasını bekliyor ve
+// olay son okunuşta ölçülmüştü (seen, unix ns).
+func (d *Detector) latWaiting(f *depFam, svc string, now time.Time, end, seen int64) bool {
+	if d.latCycle < 2 || d.wait.active(latKey+f.f.ID, now) {
+		return false
 	}
-	return out
+	for i := range int64(min(d.latCycle+2, ringSize-2)) {
+		fr := d.frames[end-i*minuteSec]
+		if fr == nil {
+			continue
+		}
+		c := &fr.lat[f.id-len(d.fams)]
+		cuts := d.cuts[latCutKey("", f)]
+		part := 0
+		for j, x := range cuts {
+			if !x.has(svc) {
+				part |= 1 << j
+			}
+		}
+		if c.full() || !c.missing(1<<len(cuts), part) {
+			return i > 0 && seen == (end-i*minuteSec)*int64(time.Second)
+		}
+	}
+	return false
 }
 
 func (r *run) depSpreadJobs(want, limit int) []job {
 	var l []slotSeries
 	for _, f := range r.d.presentDeps() {
-		if f.hasErr {
-			l = append(l, slotSeries{idx: f.id, name: "bağımlılık:" + f.f.ID, offs: &f.offs, keep: depKeepSlots,
-				expr: func(off int64, failed bool) string {
-					if failed {
-						return f.sumExpr(slotSec, off, true)
-					}
-					return f.countExpr(slotSec, off)
-				},
-				values: func(rows []chstore.SpanMetricSeries) map[string]float64 { return pairValues(rows, f.svc, f.sub) }})
-		}
+		l = append(l, slotSeries{idx: f.id, name: "bağımlılık:" + f.f.ID, offs: &f.offs, most: depOffsets, keep: depKeepSlots,
+			expr: func(off int64, failed bool) string {
+				if failed {
+					return f.sumExpr(slotSec, off, true)
+				}
+				return f.countExpr(slotSec, off)
+			},
+			values: func(rows []chstore.SpanMetricSeries) map[string]float64 { return pairValues(rows, f.svc, f.sub) }})
 	}
 	return r.slotJobs(l, want, limit)
 }
@@ -322,7 +519,32 @@ func (d *Detector) selectPairs(end int64) {
 		per[c.svc]++
 		d.pairs[c.key] = c.f
 	}
-	d.pairsCut = len(all) - len(d.pairs)
+	for _, f := range d.deps {
+		for _, k := range f.over {
+			if by[k] == nil {
+				by[k] = &cand{}
+			}
+		}
+	}
+	d.pairsCut = len(by) - len(d.pairs)
+	if d.depSeries > maxPairs { // izlenmeyenler yer açar
+		d.depSeries = 0
+		for k := range d.pools {
+			if k.fam < len(d.fams) || k.fam >= d.epBase() {
+				continue
+			}
+			if d.pairs[k.svc] == nil {
+				delete(d.pools, k)
+				continue
+			}
+			d.depSeries++
+		}
+	}
+}
+
+func (d *Detector) pairOpen(f *depFam, key string) bool {
+	svc, target, _ := strings.Cut(key, keySep)
+	return d.isOpen(depEpKey(pc.MDepErr, f, svc, target)) || d.isOpen(depEpKey(pc.MDepLat, f, svc, target))
 }
 
 func (d *Detector) judgePairs(r *run, hours []int64, res *Result) {
@@ -330,10 +552,12 @@ func (d *Detector) judgePairs(r *run, hours []int64, res *Result) {
 	c.Pairs, c.PairsDropped = len(d.pairs), d.pairsCut
 	for _, f := range d.deps {
 		switch {
+		case f.state == famAbsent && f.partial:
+			c.Unmeasured = append(c.Unmeasured, "bağımlılık ("+f.f.ID+"): etiketler eksik okundu")
 		case f.state == famAbsent:
 			c.Unmeasured = append(c.Unmeasured, "bağımlılık ("+f.f.ID+"): metrik yok")
 		case f.state == famPresent && !f.hasErr:
-			c.Unmeasured = append(c.Unmeasured, "bağımlılık hata oranı ("+f.f.ID+"): error_type etiketi yok")
+			c.Unmeasured = append(c.Unmeasured, "bağımlılık hata oranı ("+f.f.ID+"): error_type etiketi görülmedi")
 		}
 	}
 	res.Measured = make(map[MeasuredKey]bool, 2*len(d.pairs))
@@ -385,13 +609,15 @@ func (d *Detector) isOpen(k epKey) bool {
 
 func (d *Detector) judgePairErr(r *run, f *depFam, svc, target string, hours []int64, res *Result) (clean, learning bool) {
 	key, name := depEpKey(pc.MDepErr, f, svc, target), pairKey(svc, target)
-	if !f.hasErr {
-		d.track(key, nil, r, &res.Events)
-		return false, false
-	}
 	k := seriesKey{f.id, name}
 	b := d.baselineOf(k, hours)
-	x := &reading{fam: f.id, base: b.err, ring: d.ring(r.end, func(fr *frame) detect.Sample {
+	if !f.hasErr { // hata 0 mı, etiket mi yok bilinmiyor
+		d.track(key, nil, r, &res.Events)
+		return false, !b.errOK || d.poolCount(k) < minPools
+	}
+	ep := d.eps[key]
+	base, has := ep.ref(f.id, r.hour(), [2]float64{b.err}, b.errOK)
+	x := &reading{fam: f.id, base: base[0], ring: d.ring(r.end, func(fr *frame) detect.Sample {
 		p, ok := fr.rt[f.id].m[name]
 		if !ok || !(p.Load > 0) || !fr.er[f.id].full() || fr.er[f.id].gone {
 			return detect.Sample{}
@@ -399,20 +625,21 @@ func (d *Detector) judgePairErr(r *run, f *depFam, svc, target string, hours []i
 		failed := min(fr.er[f.id].m[name], p.Load)
 		return detect.Sample{Value: failed / p.Load, Load: p.Load, Failed: failed, OK: true}
 	})}
-	if !b.errOK {
+	if !has {
 		d.track(key, nil, r, &res.Events)
 		return false, true
 	}
 	x.v = detect.Decide(pc.MDepErr, x.ring, x.base, detect.Pool{})
 	clean = quiet(x.ring, x.v) && !d.isOpen(key)
-	if d.poolCount(k) < minPools {
+	spread, pooled := d.spreadIn(ep, k)
+	if !pooled {
 		d.track(key, nil, r, &res.Events)
 		return clean, true
 	}
 	if d.isOpen(key) || x.v.Violations >= 2 {
 		x.pool = errPool(x.ring)
-		x.pool.Expected = max(b.err, floorRate) * x.pool.Calls
-		x.pool.Spread = d.spreadOf(k)
+		x.pool.Expected = max(x.base, floorRate) * x.pool.Calls
+		x.pool.Spread = spread()
 		x.v = detect.Decide(pc.MDepErr, x.ring, x.base, x.pool)
 	}
 	d.track(key, x, r, &res.Events)
@@ -439,7 +666,8 @@ func (d *Detector) latBase(f *depFam, name string, hours []int64) (b quantiles, 
 
 func (d *Detector) judgePairTime(r *run, f *depFam, svc, target string, hours []int64, res *Result) (clean bool) {
 	key, name, li := depEpKey(pc.MDepLat, f, svc, target), pairKey(svc, target), f.id-len(d.fams)
-	base, ok := d.latBase(f, name, hours)
+	usual, enough := d.latBase(f, name, hours)
+	base, ok := d.eps[key].ref(f.id, r.hour(), usual, enough)
 	if !ok {
 		d.track(key, nil, r, &res.Events)
 		return false
@@ -464,6 +692,10 @@ func (d *Detector) judgePairTime(r *run, f *depFam, svc, target string, hours []
 		x.v = detect.Decide(s.measure, x.ring, x.base, x.pool)
 		clean = clean && quiet(x.ring, x.v)
 		reads = append(reads, x)
+	}
+	if ep := d.eps[key]; ep != nil && ep.open && d.latWaiting(f, svc, r.now, r.end, ep.seen) {
+		res.Events = append(res.Events, ep.last) // son ölçüm geçerli; LastNs onu söyler
+		return clean
 	}
 	d.track(key, pick(reads, d.eps[key], false), r, &res.Events)
 	return clean

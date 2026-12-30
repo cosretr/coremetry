@@ -20,8 +20,11 @@ import (
 )
 
 const (
-	baseDays    = 7
-	minDays     = 3
+	baseDays = 7
+	minDays  = 3
+	// maxIncident — bundan uzun kayıt tabandan çıkarılmaz: günlerce açık duran tek
+	// kayıt servisi tabansız bırakırdı. Medyan iki kötü günü zaten eler.
+	maxIncident = 24 * time.Hour
 	minHourLoad = 10 // saatte bundan az istekten taban örneği çıkmaz
 
 	slotSec     = 300
@@ -51,10 +54,21 @@ func overlaps(l []span, from, to int64) bool {
 }
 
 // broken — serinin adı servis, pairKey ya da topicKey'dir; ikili serinin
-// tabanı servisin arızalı saatlerini de almaz.
+// tabanı servisin arızalı saatlerini de almaz. Süren arıza da arızadır: kendi
+// dakikaları tabana ve oynaklığa girseydi olay sürerken kapanırdı.
 func (d *Detector) broken(name string, from, to int64) bool {
 	svc, _, pair := strings.Cut(name, keySep)
-	return overlaps(d.known[svc], from, to) || overlaps(d.own[svc], from, to) || pair && overlaps(d.own[name], from, to)
+	return overlaps(d.known[svc], from, to) || d.ownBroken(svc, from, to) || pair && d.ownBroken(name, from, to)
+}
+
+func (d *Detector) ownBroken(name string, from, to int64) bool {
+	start, open := d.open[name]
+	return open && start < to || overlaps(d.own[name], from, to)
+}
+
+func (d *Detector) healthy(name string) bool {
+	_, open := d.open[name]
+	return !open && len(d.own[name]) == 0
 }
 
 // refreshIncidents — saat değişince; okunamadıysa 10 dakikada bir. Okunana dek
@@ -73,6 +87,9 @@ func (r *run) refreshIncidents(ctx context.Context) {
 		return
 	}
 	for _, x := range l {
+		if x.To.Sub(x.From) > maxIncident {
+			continue
+		}
 		d.known[x.Service] = append(d.known[x.Service], span{x.From.Unix(), x.To.Unix()})
 	}
 }
@@ -168,7 +185,7 @@ func median(v []float64) float64 {
 func (d *Detector) poolCount(k seriesKey) int {
 	n := 0
 	svc, _, _ := strings.Cut(k.svc, keySep)
-	clean := len(d.known[svc]) == 0 && len(d.own[svc]) == 0 && len(d.own[k.svc]) == 0
+	clean := len(d.known[svc]) == 0 && d.healthy(svc) && d.healthy(k.svc)
 	for _, p := range d.pools[k] {
 		if p.calls > 0 && (clean || !d.broken(k.svc, p.slot*slotSec, (p.slot+1)*slotSec)) {
 			n++
@@ -252,7 +269,7 @@ func (d *Detector) addSlot(fam int, slot int64, calls, failed map[string]float64
 		if c > 0 {
 			k := seriesKey{fam, s}
 			if dep && d.pools[k] == nil {
-				if d.depSeries >= maxPairs {
+				if d.depSeries >= maxPairs && d.pairs[s] == nil {
 					continue
 				}
 				d.depSeries++
@@ -270,18 +287,23 @@ func (d *Detector) addSlot(fam int, slot int64, calls, failed map[string]float64
 
 // ── geçmişin doldurulması ──
 
-// fill — bütçede kalan yerle, §8b sırasında: şimdiki saatin 3 günü, oynaklık,
-// kalan günler ve sonraki saat, en son havuzu yetmeyen seriler için daha eski
-// dilimler. Bağımlılık ve lag tabanının ilk 3 günü servis oynaklığından önce,
-// kalanı sonra gelir; rotalar hepsinden sonradır. reserve: sonraki işe bırakılan
-// istek. Rapora "atlandı" yazılmaz: bitene dek her dakika sürer.
-func (r *run) fill(ctx context.Context, reserve int) {
+// fillJobs — bütçede kalan yerle (left istek), §8b sırasında: şimdiki saatin
+// 3 günü, oynaklık, kalan günler ve sonraki saat, en son havuzu yetmeyen
+// seriler için daha eski dilimler. Bağımlılık ve lag tabanının ilk 3 günü
+// servis oynaklığından önce, kalanı sonra gelir; rotalar hepsinden sonradır.
+// Rapora "atlandı" yazılmaz: bitene dek her dakika sürer.
+func (r *run) fillJobs(left int) []job {
 	d := r.d
-	hour := (r.end - 1) / hourSec * hourSec
+	hour := r.hour()
 	now, next := d.baseHours(hour), d.baseHours(hour+hourSec)
 	first := now[:min(minDays, len(now))]
+	r.latDays = map[int64]bool{}
+	for _, l := range [][]int64{now, next} {
+		for _, h := range l[:min(latDays, len(l))] {
+			r.latDays[h] = true
+		}
+	}
 	var jobs []job
-	left := d.bud.left(r.now) - reserve
 	add := func(js []job) {
 		for _, j := range js {
 			if j.cost <= left && !d.wait.active(j.key, r.now) {
@@ -315,11 +337,11 @@ func (r *run) fill(ctx context.Context, reserve int) {
 	if d.thin && left > 0 && len(jobs) == 0 {
 		add(r.spreadJobs(keepSlots, left))
 	}
-	r.exec(ctx, jobs)
+	return jobs
 }
 
 func (r *run) hourJobs(h int64) []job {
-	return r.frameJobs(r.d.hourFrame(h), "taban ", h+hourSec, hourSec)
+	return r.frameJobs(r.d.hourFrame(h), basePrefix, h+hourSec, hourSec)
 }
 
 func (d *Detector) hourFrame(h int64) *frame {
@@ -337,6 +359,7 @@ type slotSeries struct {
 	idx    int
 	name   string
 	offs   *int // tek sorgudaki dilim
+	most   int  // offs'un tavanı
 	keep   int
 	expr   func(off int64, failed bool) string
 	values func([]chstore.SpanMetricSeries) map[string]float64
@@ -346,7 +369,7 @@ func (r *run) spreadJobs(want, limit int) []job {
 	var l []slotSeries
 	for _, i := range r.d.need {
 		if f := r.d.fams[i]; f.state == famPresent && f.status != "" {
-			l = append(l, slotSeries{idx: f.idx, name: f.pin.ID, offs: &f.offs, keep: keepSlots,
+			l = append(l, slotSeries{idx: f.idx, name: f.pin.ID, offs: &f.offs, most: maxOffsets, keep: keepSlots,
 				expr:   func(off int64, failed bool) string { return f.countExpr(slotSec, off, failed) },
 				values: func(rows []chstore.SpanMetricSeries) map[string]float64 { return values(rows, f.svc) }})
 		}
@@ -360,6 +383,9 @@ func (r *run) slotJobs(l []slotSeries, want, limit int) []job {
 	d := r.d
 	var out []job
 	for _, f := range l {
+		if !d.splits.on("oynaklık:"+f.name, r.now) {
+			*f.offs = f.most
+		}
 		var todo []int64
 		for s := d.anchor; s > d.anchor-int64(want) && s > r.end/slotSec-int64(f.keep); s-- {
 			if !d.slots[f.idx][s] {
@@ -377,7 +403,8 @@ func (r *run) slotJobs(l []slotSeries, want, limit int) []job {
 			todo = todo[n:]
 			out = append(out, r.query("oynaklık:"+f.name, q, func(rows map[string][]chstore.SpanMetricSeries, err error) bool {
 				if err != nil {
-					if (errors.Is(err, promapi.ErrTooLarge) || ml.HeavyVMError(err)) && *f.offs > 1 {
+					if tooHeavy(err) && *f.offs > 1 {
+						d.splits.set("oynaklık:"+f.name, r.now)
 						*f.offs = min(*f.offs, max(1, n/2)) // aynı turda düşen kardeşi yeniden bölmez
 						return errors.Is(err, promapi.ErrTooLarge)
 					}

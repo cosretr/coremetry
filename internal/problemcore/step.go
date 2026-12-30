@@ -194,6 +194,10 @@ func (s *stepper) ingest(in Batch) {
 				}
 			}
 			fresh = append(fresh, sl)
+		case StBlind:
+			if e.Learning && r != nil {
+				r.SeenNs = s.now
+			}
 		case StClean, StClosed:
 			if r == nil {
 				// Anlık bilgi olayı (deploy) kaynağa kapanmış olarak düşebilir.
@@ -219,7 +223,7 @@ func (s *stepper) ingest(in Batch) {
 			r.SeenNs = s.now
 			r.Gaps++
 		case s.now-r.SeenNs >= int64(s.cfg.BlindMaxMin)*minuteNs:
-			s.end(r, max(r.LastNs, r.StartNs), "ölçülemedi")
+			s.end(r, max(r.LastNs, r.StartNs), ReasonBlind)
 		default:
 			r.Gaps++
 		}
@@ -665,8 +669,8 @@ func (s *stepper) settle(p *probRec, recs []*evRec) {
 			return
 		}
 		last = max(last, r.ClosedNs)
-		if r.EndReason == "ölçülemedi" {
-			note = "ölçülemedi"
+		if r.EndReason == ReasonBlind {
+			note = ReasonBlind
 		}
 	}
 	idle := s.now - last

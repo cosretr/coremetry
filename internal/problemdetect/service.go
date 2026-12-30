@@ -4,6 +4,7 @@ package problemdetect
 // (ve saatin) bucket ve hata sorguları, servis başına aile seçimi.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,15 +19,18 @@ import (
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/ml"
-	"github.com/cilcenk/coremetry/internal/promapi"
 )
+
+// basePrefix — saatlik taban işlerinin ad öneki.
+const basePrefix = "taban "
 
 // tagLabel — birleşik sorguda satırın hangi parçadan geldiği.
 const tagLabel = "cm_q"
 
 const (
 	maxQueryLen = 6000 // GET URL'i; ara katman sınırlarının altında (red_vm_query.go emsali)
-	maxCuts     = 2    // en çok 4 servis grubu
+	maxCuts     = 2    // dakikada en çok 4 servis grubu
+	maxHourCuts = 3    // saatlik pencerede en çok 8
 	namesLimit  = 1000
 )
 
@@ -55,7 +59,7 @@ type family struct {
 // bölünmüşse parça parça dolar.
 type cell[T any] struct {
 	parts int
-	got   uint8
+	got   uint32
 	gone  bool // aile yok: okundu, satırı yok
 	m     map[string]T
 }
@@ -117,7 +121,16 @@ func (d *Detector) settle(fr *frame) {
 
 // labelVM — ml'in etiket keşfi REDVM ister; sayı sorguları bu yoldan gidemez
 // (QueryPromQLInstant 1.000 seride sessizce keser).
-type labelVM struct{ VM }
+type labelVM struct {
+	VM
+	partial *bool // etiket kümesi eksik olabilir
+}
+
+func (v labelVM) MetricLabelNamesIn(ctx context.Context, metric string, from, to time.Time) ([]string, bool, error) {
+	names, partial, err := v.VM.MetricLabelNamesIn(ctx, metric, from, to)
+	*v.partial = *v.partial || partial
+	return names, partial, err
+}
 
 var errNoQuery = errors.New("problemdetect: bu yoldan sorgu atılmaz")
 
@@ -142,13 +155,17 @@ func (r *run) discover(first bool) []job {
 			break // eski etiketle okuma sürer, sonraki dakika tazelenir
 		}
 		var svc, route, status string
+		var partial bool
 		out = append(out, job{key: "etiket:" + f.pin.ID, cost: discoverCost,
 			read: func(ctx context.Context) (err error) {
 				to := time.Unix(r.end, 0)
-				svc, route, status, err = ml.DiscoverREDLabels(ctx, labelVM{r.d.o.VM}, f.pin, to.Add(-15*time.Minute), to)
+				svc, route, status, err = ml.DiscoverREDLabels(ctx, labelVM{r.d.o.VM, &partial}, f.pin, to.Add(-15*time.Minute), to)
 				return err
 			},
 			done: func(err error) bool {
+				if err == nil && partial && f.state == famPresent { // eksik kümede görülmeyen etiket yok sayılmaz
+					svc, route, status = f.svc, cmp.Or(f.route, route), cmp.Or(f.status, status)
+				}
 				switch {
 				case err != nil: // eski etiket kalır
 					f.next = r.now.Add(labelsErr)
@@ -227,7 +244,11 @@ func (r *run) minutes() []job {
 			r.d.frames[end] = fr
 		}
 		r.d.settle(fr)
-		out = append(out, r.frameJobs(fr, "", end, minuteSec)...)
+		jobs := r.frameJobs(fr, "", end, minuteSec)
+		if i == 0 {
+			jobs = r.turns(jobs)
+		}
+		out = append(out, jobs...)
 	}
 	return out
 }
@@ -238,7 +259,7 @@ func (r *run) frameJobs(fr *frame, prefix string, end int64, win int) []job {
 	d := r.d
 	var out []job
 	errs := d.present(true)
-	groups, joint := []unit{errs}, !d.errSplit
+	groups, joint := []unit{errs}, !d.splits.on(prefix+"hata", r.now)
 	if !joint {
 		groups = units(errs)
 	}
@@ -253,8 +274,8 @@ func (r *run) frameJobs(fr *frame, prefix string, end int64, win int) []job {
 		}
 		out = append(out, r.query(prefix+"hata:"+u.name(), strings.Join(q, " or "), func(rows map[string][]chstore.SpanMetricSeries, err error) bool {
 			if err != nil {
-				if joint && len(u) > 1 && (ml.HeavyVMError(err) || errors.Is(err, promapi.ErrTooLarge)) {
-					d.errSplit = true // hangi ailenin ağır olduğu bilinsin
+				if joint && len(u) > 1 && tooHeavy(err) {
+					d.splits.set(prefix+"hata", r.now) // hangi ailenin ağır olduğu bilinsin
 					return true
 				}
 				return false
@@ -267,7 +288,7 @@ func (r *run) frameJobs(fr *frame, prefix string, end int64, win int) []job {
 	}
 	for _, u := range units(d.present(false)) {
 		key := u.name()
-		cuts := d.cuts[key]
+		cuts := d.cuts[prefix+key]
 		parts := 1 << len(cuts)
 		for i := range parts {
 			u := slices.DeleteFunc(slices.Clone(u), func(f *family) bool { return !fr.rt[f.idx].missing(parts, i) })
@@ -280,7 +301,7 @@ func (r *run) frameJobs(fr *frame, prefix string, end int64, win int) []job {
 			}
 			out = append(out, r.query(prefix+"süre:"+key, strings.Join(q, " or "), func(rows map[string][]chstore.SpanMetricSeries, err error) bool {
 				if err != nil {
-					return errors.Is(err, promapi.ErrTooLarge) && d.split(u, key, len(cuts))
+					return tooHeavy(err) && d.split(u, prefix+key, len(cuts), r.now)
 				}
 				for _, f := range u {
 					pts := points(rows[f.tag()], f)
@@ -407,24 +428,44 @@ func partMatchers(label string, cuts []cut, part int) []string {
 }
 
 // split — sığmayan sorguyu servislere göre ikiye böler; bölünemezse false.
-func (d *Detector) split(u unit, key string, have int) bool {
-	cuts := d.cuts[key]
-	if len(cuts) != have { // aynı turda başka parça zaten böldü
+func (d *Detector) split(u unit, key string, have int, now time.Time) bool {
+	most := maxCuts
+	if strings.HasPrefix(key, basePrefix) {
+		most = maxHourCuts
+	}
+	if len(d.cuts[key]) != have { // aynı turda başka parça zaten böldü
 		return true
 	}
-	if have >= maxCuts {
+	if have >= most {
 		return false
 	}
 	names := d.serviceNames(u)
-	if len(names) < 2 {
+	if len(names) == 0 && !d.asked[key] {
 		d.ask[key] = u[0]
 		return true
 	}
-	c, ok := bestCut(names, cuts)
+	return d.cutBy(key, names, now)
+}
+
+// cutBy — birimin bölmesine bir yüklem ekler; adlar ayrılamıyorsa false.
+func (d *Detector) cutBy(key string, names []string, now time.Time) bool {
+	c, ok := bestCut(names, d.cuts[key])
 	if ok {
-		d.cuts[key] = append(slices.Clone(cuts), c)
+		d.cuts[key] = append(slices.Clone(d.cuts[key]), c)
+		d.heavy[key] = true
+		d.splits.set(key, now)
 	}
 	return ok
+}
+
+// rejoin — süresi dolan bölmeler kalkar.
+func (d *Detector) rejoin(now time.Time) {
+	for key := range d.heavy {
+		if !d.splits.on(key, now) {
+			delete(d.cuts, key)
+			delete(d.heavy, key)
+		}
+	}
 }
 
 // listNames — servis listesi hiç bilinmeden bölünecek sorgular için adlar.
@@ -441,11 +482,9 @@ func (r *run) listNames() []job {
 				return err
 			},
 			done: func(err error) bool {
-				if c, ok := bestCut(names, nil); err == nil && ok {
-					d.cuts[key] = []cut{c}
-				}
 				if err == nil {
 					delete(d.ask, key)
+					d.asked[key] = !d.cutBy(key, names, r.now)
 				}
 				return false
 			}})

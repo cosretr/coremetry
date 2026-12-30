@@ -26,7 +26,8 @@ type source struct {
 	name     string
 	state    famState
 	svc, sub string // servis etiketi; hedef, topic ya da havuz etiketi
-	hasErr   bool   // error_type etiketi var
+	hasErr   bool   // error_type görüldü (etiket adında ya da satırda); geri alınmaz
+	partial  bool   // son keşif eksik kümeyle bitti
 	next     time.Time
 	find     func(ctx context.Context, vm VM, from, to time.Time) (svc, sub string, hasErr bool, err error)
 }
@@ -37,11 +38,10 @@ type aux struct {
 	pairs     map[string]*depFam // izlenen çiftler: pairKey → aile
 	pairsCut  int                // tavana takılan çift
 	depSeries int                // havuzu tutulan çift serisi
-	depSplit  bool               // sayı sorgusu aileye bölündü
-	latSplit  bool               // süre sorgusu aileye bölündü
+	latCycle  int                // süre turunun sorgu sayısı
+	latAsked  map[string]int64   // süre grubu → son sorulduğu dakika
 
 	lagSrc, poolSrc *source
-	satSplit        bool
 	topics          map[string]*topicState
 	lagAt           int64 // topics'in işlendiği dakika
 
@@ -50,7 +50,7 @@ type aux struct {
 }
 
 func newAux(redFams int) *aux {
-	a := &aux{pairs: map[string]*depFam{}, topics: map[string]*topicState{},
+	a := &aux{pairs: map[string]*depFam{}, latAsked: map[string]int64{}, topics: map[string]*topicState{},
 		clusters: map[string]*clusterState{}, workloads: map[string]*workloadState{}}
 	for i, f := range ml.DepFamilies() {
 		a.deps = append(a.deps, &depFam{id: redFams + i, f: f, offs: depOffsets, source: source{name: "bağımlılık:" + f.ID,
@@ -94,48 +94,58 @@ func (r *run) discoverAux(first bool) []job {
 			break
 		}
 		var svc, sub string
-		var hasErr bool
+		var hasErr, partial bool
 		out = append(out, job{key: "etiket:" + s.name, cost: discoverCost,
 			read: func(ctx context.Context) (err error) {
 				to := time.Unix(r.end, 0)
-				svc, sub, hasErr, err = s.find(ctx, r.d.o.VM, to.Add(-15*time.Minute), to)
+				svc, sub, hasErr, err = s.find(ctx, labelVM{r.d.o.VM, &partial}, to.Add(-15*time.Minute), to)
 				return err
 			},
 			done: func(err error) bool {
 				state := famPresent
+				if err == nil && partial && s.state == famPresent { // eksik kümede görülmeyen etiket yok sayılmaz
+					svc, sub = s.svc, s.sub
+				}
 				switch {
 				case err != nil: // eski etiket kalır
 					s.next = r.now.Add(labelsErr)
 					return false
 				case svc == "" || sub == "":
-					state, svc, sub, hasErr = famAbsent, "", "", false
+					state, svc, sub = famAbsent, "", ""
 					s.next = r.now.Add(labelsGone)
 				default:
 					s.next = r.now.Add(labelsOK)
 				}
-				if s.state != famUnknown && (s.state != state || s.svc != svc || s.sub != sub || s.hasErr != hasErr) {
-					r.d.forgetAux()
+				if s.state != famUnknown && (s.state != state || s.svc != svc || s.sub != sub) {
+					r.d.forgetAux(s)
 				}
-				s.state, s.svc, s.sub, s.hasErr = state, svc, sub, hasErr
+				s.state, s.svc, s.sub, s.hasErr, s.partial = state, svc, sub, s.hasErr || hasErr, partial
 				return false
 			}})
 	}
 	return out
 }
 
-// clearAux — saatin servis dışı okuması atılır.
-func (d *Detector) clearAux(fr *frame) {
+// clearAux — saatin servis dışı okuması atılır; s nil değilse yalnız onunki.
+func (d *Detector) clearAux(fr *frame, s *source) {
 	for i, f := range d.deps {
-		fr.rt[f.id], fr.er[f.id] = cell[ml.RTPoint]{}, cell[float64]{}
-		fr.lat[i], fr.lat5[i] = cell[quantiles]{}, cell[quantiles]{}
+		if s == nil || s == &f.source {
+			fr.rt[f.id], fr.er[f.id] = cell[ml.RTPoint]{}, cell[float64]{}
+			fr.lat[i], fr.lat5[i] = cell[quantiles]{}, cell[quantiles]{}
+		}
 	}
-	fr.lag, fr.pool = cell[float64]{}, cell[poolPoint]{}
+	if s == nil || s == d.lagSrc {
+		fr.lag = cell[float64]{}
+	}
+	if s == nil || s == d.poolSrc {
+		fr.pool = cell[poolPoint]{}
+	}
 }
 
-// forgetAux — bir etiket değişti: saatler yeniden okunur.
-func (d *Detector) forgetAux() {
+// forgetAux — kaynağın etiketi değişti: saatleri yeniden okunur.
+func (d *Detector) forgetAux(s *source) {
 	for _, fr := range d.hours {
-		d.clearAux(fr)
+		d.clearAux(fr, s)
 	}
 }
 
@@ -146,7 +156,7 @@ func (d *Detector) pruneAux(end int64) {
 	keep := append(d.baseHours(hour), d.baseHours(hour+hourSec)...)
 	for h, fr := range d.hours {
 		if !slices.Contains(keep, h) {
-			d.clearAux(fr)
+			d.clearAux(fr, nil)
 			d.clearEndpoints(fr)
 		}
 	}
@@ -174,7 +184,7 @@ func (d *Detector) pruneAux(end int64) {
 // auxMinutes — son dakikanın işleri; önceki iki dakikanınki yalnız yer varsa.
 func (r *run) auxMinutes() []job {
 	var out []job
-	left := r.d.bud.left(r.now)
+	left := r.d.bud.left(r.now) - r.hold
 	for i := range int64(backfill + 1) {
 		end := r.end - i*minuteSec
 		fr := r.d.frames[end]
@@ -182,7 +192,11 @@ func (r *run) auxMinutes() []job {
 			break
 		}
 		r.d.settle(fr)
-		for _, j := range append(r.depJobs(fr, "", end, minuteSec), r.satJobs(fr, end)...) {
+		jobs := append(r.depJobs(fr, "", end, minuteSec), r.satJobs(fr, end)...)
+		if i == 0 {
+			jobs = r.turns(jobs)
+		}
+		for _, j := range jobs {
 			if i == 0 || left >= j.cost {
 				out, left = append(out, j), left-j.cost
 			}
@@ -194,15 +208,14 @@ func (r *run) auxMinutes() []job {
 // auxHourJobs — h saatinin bağımlılık ve lag tabanı.
 func (r *run) auxHourJobs(h int64) []job {
 	fr, end := r.d.hourFrame(h), h+hourSec
-	out := r.depJobs(fr, "taban ", end, hourSec)
-	out = append(out, r.latJobs(fr, "taban ", end, hourSec)...)
+	out := append(r.depJobs(fr, basePrefix, end, hourSec), r.latHourJobs(fr, h)...)
 	return append(out, r.lagHourJobs(fr, end)...)
 }
 
 // judgeAux — servis dışı olaylar ve kapsamaları.
 func (d *Detector) judgeAux(r *run, res *Result) {
 	d.selectPairs(r.end)
-	hours := d.baseHours((r.end - 1) / hourSec * hourSec)
+	hours := d.baseHours(r.hour())
 	d.judgePairs(r, hours, res)
 	d.judgeTopics(r, hours, res)
 	d.judgePools(r, res)
@@ -210,11 +223,12 @@ func (d *Detector) judgeAux(r *run, res *Result) {
 	d.judgeEndpoints(r, hours, res)
 }
 
-func (r *run) auxQuery(key string, q []string, split *bool, done func(rows map[string][]chstore.SpanMetricSeries)) job {
+// auxQuery — split: ağır gelirse bölünecek işin adı; "" = bölünmez.
+func (r *run) auxQuery(key string, q []string, split string, done func(rows map[string][]chstore.SpanMetricSeries)) job {
 	return r.query(key, strings.Join(q, " or "), func(rows map[string][]chstore.SpanMetricSeries, err error) bool {
 		if err != nil {
-			if split != nil && !*split && tooHeavy(err) {
-				*split = true // hangisinin ağır olduğu bilinsin
+			if split != "" && tooHeavy(err) {
+				r.d.splits.set(split, r.now) // hangisinin ağır olduğu bilinsin
 				return true
 			}
 			return false

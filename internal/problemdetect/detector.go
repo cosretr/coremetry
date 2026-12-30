@@ -96,13 +96,16 @@ type Detector struct {
 
 // memory — Reset'in attığı her şey.
 type memory struct {
-	fams     []*family
-	first    int64              // okunan ilk dakikanın sonu
-	frames   map[int64]*frame   // dakika sonu → okuma
-	hours    map[int64]*frame   // saat başı → okuma
-	cuts     map[string][]cut   // sorgu birimi → servis bölmesi
-	ask      map[string]*family // bölünmek için servis listesi beklenen birimler
-	errSplit bool               // hata sorgusu aileye bölündü
+	fams    []*family
+	first   int64              // okunan ilk dakikanın sonu
+	frames  map[int64]*frame   // dakika sonu → okuma
+	hours   map[int64]*frame   // saat başı → okuma
+	cuts    map[string][]cut   // sorgu birimi → servis bölmesi
+	heavy   map[string]bool    // bölmesi ağır cevaptan doğan birim: süresi dolunca birleşir
+	ask     map[string]*family // bölünmek için servis listesi beklenen birimler
+	asked   map[string]bool    // listesi alınıp bölünemeyen birimler
+	splits  halvings           // aile aile ya da servis servis bölünmüş sorgular
+	lastFam map[string]int     // servis → yükü görülen son aile
 
 	pools  map[seriesKey][]slotPool
 	slots  []map[int64]bool // aile → okunmuş 5 dakikalık dilimler
@@ -112,6 +115,7 @@ type memory struct {
 
 	known   map[string][]span // Options.Incidents'tan
 	own     map[string][]span // kendi kapanan olaylarımız
+	open    map[string]int64  // açık olayı olan seri → en erken başlangıç (unix sn)
 	incAt   time.Time
 	incFail bool
 
@@ -121,6 +125,7 @@ type memory struct {
 
 	need []int // servislerin kullandığı aileler, kalabalıktan aza
 	thin bool  // geçmiş havuzu yetmeyen seri var
+	slow bool  // bütçe dar, geçmiş bitmedi: dakikalık okuma bir yer daha bırakır
 }
 
 // New — sorgu atmaz.
@@ -135,7 +140,8 @@ func (d *Detector) Reset() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.wait = backoff{}
-	m := &memory{frames: map[int64]*frame{}, hours: map[int64]*frame{}, cuts: map[string][]cut{}, ask: map[string]*family{},
+	m := &memory{frames: map[int64]*frame{}, hours: map[int64]*frame{}, cuts: map[string][]cut{}, heavy: map[string]bool{},
+		ask: map[string]*family{}, asked: map[string]bool{}, splits: halvings{}, lastFam: map[string]int{}, open: map[string]int64{},
 		pools: map[seriesKey][]slotPool{}, spread: map[seriesKey]float64{}, known: map[string][]span{},
 		own: map[string][]span{}, eps: map[epKey]*episode{}}
 	for i, pin := range anomaly.REDFamilyPins() {
@@ -163,14 +169,21 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 	if d.first == 0 {
 		d.first, d.anchor = r.end, r.end/slotSec-1
 	}
+	d.markOpen()
+	d.rejoin(now)
 	pods := r.readClusters(ctx) // Thanos; VM sorgularıyla yan yana
 	if d.o.VM == nil || !d.o.VM.Configured() {
 		r.fail("VictoriaMetrics yapılandırılmamış")
 	} else {
 		r.exec(ctx, append(r.discover(true), r.listNames()...))
+		r.hold = 1 // bağımlılık süresine ve rotalara her dakika bir istek
 		r.exec(ctx, r.minutes())
 		r.exec(ctx, r.discoverAux(true))
+		if d.slow {
+			r.hold = 2 // bir de geçmişe: bağımlılık aileleri sırayla okunur
+		}
 		r.exec(ctx, r.auxMinutes())
+		r.hold = 0
 		r.refreshIncidents(ctx)
 		d.poolFromFrames(r.end)
 	}
@@ -183,6 +196,8 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 		keep := 1 + min(len(d.pairs), 1)
 		if len(r.scanDue()) > 0 || len(d.ep.routes) > 0 && d.bud.left(now)-keep >= discoverCost {
 			r.keep = keep
+		} else if d.bud.left(now) >= keep+discoverCost || r.end/minuteSec%10 != 0 {
+			r.keep = keep // dar bütçede etiket 10 dakikada bir tazelenir
 		}
 		r.exec(ctx, r.discover(false))
 		r.exec(ctx, r.discoverAux(false))
@@ -190,16 +205,32 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 		ep, scan := r.endpointJob()
 		// Rota sorgusu son sıradadır. Tarama yine de 5 dakikada bir yer alır; dar
 		// okuma ancak taban doldurmaya da yer kalıyorsa.
-		reserve := min(len(lat), 1)
-		switch {
+		first := min(len(lat), 1)
+		reserve, tail := first, append(slices.Clone(lat[:first]), ep...)
+		left := d.bud.left(now)
+		d.slow = left <= 2 && len(r.fillJobs(1)) > 0
+		switch turn := r.end / minuteSec % 4; {
+		case left == 2 && d.slow:
+			if reserve = min(len(tail), 1); turn%2 == 1 {
+				slices.Reverse(tail)
+			}
+		case left == 1:
+			// Tek yer kaldı: geçmiş, süre ve rota sırayla alır. Yoksa hiç koşamayan
+			// tarama hep sırası gelmiş kalır, geçmişi süresiz bekletirdi.
+			if turn%2 == 0 && d.slow {
+				reserve, tail = 0, nil
+			} else if reserve = min(len(tail), 1); turn == 3 {
+				slices.Reverse(tail)
+			}
 		case scan:
-			reserve = len(lat) + 1
-		case len(ep) > 0 && d.bud.left(now)-reserve >= 2:
+			reserve++
+		case len(ep) > 0 && left-reserve >= 2:
 			reserve++
 		}
-		r.fill(ctx, reserve)
-		r.exec(ctx, lat)
-		r.exec(ctx, ep)
+		r.exec(ctx, r.fillJobs(d.bud.left(now)-reserve))
+		r.exec(ctx, tail)
+		rest := lat[first:]
+		r.exec(ctx, rest[:min(len(rest), d.bud.left(now))])
 	}
 	pods()
 	d.prune(r.end)

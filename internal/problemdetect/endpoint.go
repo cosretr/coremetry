@@ -33,6 +33,7 @@ const (
 	endpointPrefix = "endpoint:"
 	narrowKey      = "endpoint dar"
 	phiLabel       = "ep_phi"
+	epSplit        = "endpoint" // tarama aileye bölündü
 )
 
 var epMeasures = []string{pc.MErr, pc.MMedian, pc.MP90}
@@ -93,7 +94,6 @@ type epMemory struct {
 	scans      map[int]epScan
 	routes     map[string]route // varlık kimliği → rota
 	offs       []int
-	split      bool  // tarama aileye bölündü
 	scanned    int64 // tarama yapılan son dakika
 	narrowed   int64 // dar okuma yapılan son dakika
 	narrow     int   // son dar okumadaki rota
@@ -259,7 +259,7 @@ func (r *run) scanDue() []*family {
 	}
 	slices.SortStableFunc(due, func(a, b *family) int { return cmp.Compare(d.ep.scans[a.idx].at, d.ep.scans[b.idx].at) })
 	n := 1
-	for !d.ep.split && n < len(due) && len(scanQuery(due[:n+1])) <= maxQueryLen {
+	for !d.splits.on(epSplit, r.now) && n < len(due) && len(scanQuery(due[:n+1])) <= maxQueryLen {
 		n++
 	}
 	return due[:n]
@@ -320,7 +320,7 @@ func (r *run) scanJob(fr *frame, l []*family) job {
 	return r.query(epScanKey(l), q, func(rows map[string][]chstore.SpanMetricSeries, err error) bool {
 		if err != nil {
 			if len(l) > 1 && tooHeavy(err) {
-				d.ep.split = true // hangisinin ağır olduğu bilinsin
+				d.splits.set(epSplit, r.now) // hangisinin ağır olduğu bilinsin
 				return true
 			}
 			return false
@@ -381,7 +381,7 @@ func (r *run) watch() []route {
 		rank int
 		load float64
 	}
-	hours := d.baseHours((r.end - 1) / hourSec * hourSec)
+	hours := d.baseHours(r.hour())
 	var l []cand
 	for ent, x := range d.ep.routes {
 		p, ok := d.lastRoute(x, r.end)
@@ -573,7 +573,7 @@ func (r *run) epSpreadJobs(want, limit int) []job {
 	var l []slotSeries
 	for _, f := range d.epFamilies() {
 		if f.status != "" {
-			l = append(l, slotSeries{idx: d.epID(f.idx), name: "endpoint:" + f.pin.ID, offs: &d.ep.offs[f.idx], keep: depKeepSlots,
+			l = append(l, slotSeries{idx: d.epID(f.idx), name: "endpoint:" + f.pin.ID, offs: &d.ep.offs[f.idx], most: epOffsets, keep: depKeepSlots,
 				expr: func(off int64, failed bool) string {
 					if failed {
 						return f.routeCount(slotSec, off, true) + " > 0"
@@ -625,6 +625,10 @@ func (d *Detector) judgeRoute(r *run, ent string, x route, hours []int64, res *R
 	id, key := d.epID(x.fam), x.key()
 	k := seriesKey{id, key}
 	b := d.baselineOf(k, hours)
+	// Açık olay, geçmişi yetmez olunca bölümün kendi tabanıyla sürer.
+	ref := func(measure string, v [2]float64, ok bool) ([2]float64, bool) {
+		return d.eps[epKeyOf(measure, ent)].ref(id, r.hour(), v, ok)
+	}
 	var pool routePoint
 	poolOK, asked := false, false
 	last := 0.0
@@ -664,17 +668,20 @@ func (d *Detector) judgeRoute(r *run, ent string, x route, hours []int64, res *R
 	}
 
 	pools := d.poolCount(k)
-	e := &reading{base: b.err, ring: ring(func(p ml.RTPoint, failed float64) (float64, bool) { return failed / p.Load, true }, true)}
-	judge(pc.MErr, b.errOK && pools >= minPools, e, func() {
+	errBase, errOK := ref(pc.MErr, [2]float64{b.err}, b.errOK)
+	spread, pooled := d.spreadIn(d.eps[epKeyOf(pc.MErr, ent)], k)
+	e := &reading{base: errBase[0], ring: ring(func(p ml.RTPoint, failed float64) (float64, bool) { return failed / p.Load, true }, true)}
+	judge(pc.MErr, errOK && pooled, e, func() {
 		if e.pool = errPool(e.ring); asked {
 			e.pool = detect.Pool{Value: pool.failed / pool.calls, Calls: pool.calls, Failed: pool.failed, OK: true}
 		}
-		e.pool.Expected = max(b.err, floorRate) * e.pool.Calls
-		e.pool.Spread = d.spreadOf(k)
+		e.pool.Expected = max(e.base, floorRate) * e.pool.Calls
+		e.pool.Spread = spread()
 	})
 	for i, measure := range epMeasures[1:] {
-		y := &reading{base: [2]float64{b.p50, b.p90}[i], ring: ring(func(p ml.RTPoint, _ float64) (float64, bool) { return p.Q[i], p.Q != [2]float64{} }, false)}
-		judge(measure, b.respOK, y, func() {
+		base, ok := ref(measure, [2]float64{b.p50, b.p90}, b.respOK)
+		y := &reading{base: base[i], ring: ring(func(p ml.RTPoint, _ float64) (float64, bool) { return p.Q[i], p.Q != [2]float64{} }, false)}
+		judge(measure, ok, y, func() {
 			y.pool = detect.Pool{Value: pool.q[i], Calls: pool.calls, OK: poolOK && pool.hasQ}
 			if !asked {
 				for _, s := range y.ring[ringSize-poolMinutes:] {

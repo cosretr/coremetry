@@ -22,6 +22,7 @@ import (
 const (
 	closeClean = 5   // ölçülmüş temiz dakika (§2.2)
 	blindMax   = 180 // dakika; çekirdek de ölçülemeyen olayı bu süre taşır
+	learnMax   = 720 // dakika; devralınan olayın öğrenmeyi beklediği en uzun süre
 	lowLoad    = 10  // istek/dk; detect'in yargı tabanı
 	chronicFor = 1440 * minuteNs
 )
@@ -84,6 +85,59 @@ type episode struct {
 	fam     int  // olayı süren aile; −1 = devralındı, henüz bilinmiyor
 	pending bool // mutlak kural açtı: karar 4 onaylanana dek Problem açmaz
 	last    pc.Event
+	adopted int64                 // devralındığı dakika; ilk ölçümde 0 olur
+	refs    map[refKey][2]float64 // bölüm sürerken görülen son sağlam tabanlar
+	spreads map[int]float64       // aile → son sağlam oynaklık
+}
+
+// refKey — taban ailesi ve günün saati (0–23); saat −1: son görülen.
+type refKey struct{ fam, hour int }
+
+// ref — açık olayın tabanı. Süren arızanın günleri ayıklandıkça geçmiş biter;
+// olay o zaman bölüm sırasında aynı saat için görülen son tabanla yargılanır.
+// Açık olmayan bölümde v ve ok olduğu gibi döner.
+func (ep *episode) ref(fam int, hour int64, v [2]float64, ok bool) ([2]float64, bool) {
+	if ep == nil || !ep.open || ep.pending {
+		return v, ok
+	}
+	k := refKey{fam, int(hour / hourSec % 24)}
+	if ok {
+		if ep.refs == nil {
+			ep.refs = map[refKey][2]float64{}
+		}
+		ep.refs[k], ep.refs[refKey{fam, -1}] = v, v
+		return v, true
+	}
+	for _, k := range []refKey{k, {fam, -1}} {
+		if v, ok := ep.refs[k]; ok {
+			return v, true
+		}
+	}
+	return v, false
+}
+
+// spreadIn — serinin oynaklığı; açık olayda geçmiş yetmiyorsa bölümün son sağlam
+// değeri. ok false: göreli karar verilemez.
+func (d *Detector) spreadIn(ep *episode, k seriesKey) (get func() float64, ok bool) {
+	held := ep != nil && ep.open && !ep.pending
+	if d.poolCount(k) >= minPools {
+		return func() float64 {
+			v := d.spreadOf(k)
+			if held {
+				if ep.spreads == nil {
+					ep.spreads = map[int]float64{}
+				}
+				ep.spreads[k.fam] = v
+			}
+			return v
+		}, true
+	}
+	if held {
+		if v, has := ep.spreads[k.fam]; has {
+			return func() float64 { return v }, true
+		}
+	}
+	return nil, false
 }
 
 func (ep *episode) begin(key string, start int64) {
@@ -94,7 +148,7 @@ func (ep *episode) begin(key string, start int64) {
 // view — bir servisin 12 dakikalık halkası.
 type view struct {
 	svc  string
-	fam  int // yargılanan aile; −1 = halkada hiç ölçüm yok
+	fam  int // yargılanan aile; −1 = halkada ölçüm yok
 	pts  []point
 	load []detect.Sample
 }
@@ -151,6 +205,7 @@ func (d *Detector) views(end int64) []view {
 	}
 	slices.Sort(names)
 	out := make([]view, 0, len(names))
+	fams := make(map[string]int, len(names))
 	for _, s := range names {
 		v := view{svc: s, fam: -1, pts: make([]point, ringSize), load: make([]detect.Sample, ringSize)}
 		for i, fr := range frs {
@@ -163,6 +218,18 @@ func (d *Detector) views(end int64) []view {
 				v.fam = p.fam
 			}
 		}
+		// Yükü 0'a inen servis ölçülüyor: son bilinen ailesinde yargılanır.
+		if old, known := d.lastFam[s]; v.fam < 0 && known {
+			v.fam = old
+		}
+		for i := ringSize - 1; i >= 0 && v.fam < 0; i-- {
+			if v.pts[i].ok {
+				v.fam = v.pts[i].fam
+			}
+		}
+		if v.fam >= 0 {
+			fams[s] = v.fam
+		}
 		for i := range v.pts {
 			p := &v.pts[i]
 			if p.ok && p.Load > 0 && p.fam != v.fam { // aile değişti: iki ölçü kıyaslanmaz
@@ -172,6 +239,7 @@ func (d *Detector) views(end int64) []view {
 		}
 		out = append(out, v)
 	}
+	d.lastFam = fams
 	return out
 }
 
@@ -241,7 +309,7 @@ func (x *reading) lastOK() bool { return x.seen || (len(x.ring) == ringSize && x
 func (d *Detector) judge(views []view, r *run) ([]pc.Event, chstore.ProblemEngineCoverage) {
 	c := chstore.ProblemEngineCoverage{Services: len(views)}
 	var out []pc.Event
-	hours := d.baseHours((r.end - 1) / hourSec * hourSec)
+	hours := d.baseHours(r.hour())
 	for i := range views {
 		v := &views[i]
 		base := d.baselineOf(seriesKey{v.fam, v.svc}, hours)
@@ -310,11 +378,12 @@ func (d *Detector) judgeErr(v *view, r *run, hours []int64, out *[]pc.Event) (le
 		x := &reading{fam: fam, ring: d.errRing(v, fam, r.end)}
 		x.pool = errPool(x.ring)
 		b := d.baselineOf(k, hours)
-		if b.errOK && d.poolCount(k) >= minPools {
-			x.base = b.err
-			x.pool.Expected = max(b.err, floorRate) * x.pool.Calls
+		base, has := ep.ref(fam, r.hour(), [2]float64{b.err}, b.errOK)
+		if spread, pooled := d.spreadIn(ep, k); has && pooled {
+			x.base = base[0]
+			x.pool.Expected = max(x.base, floorRate) * x.pool.Calls
 			if x.v = detect.Decide(pc.MErr, x.ring, x.base, detect.Pool{}); open || x.v.Violations >= 2 {
-				x.pool.Spread = d.spreadOf(k)
+				x.pool.Spread = spread()
 				x.v = detect.Decide(pc.MErr, x.ring, x.base, x.pool)
 			}
 			reads = append(reads, x)
@@ -372,21 +441,22 @@ func pick(reads []*reading, ep *episode, blind bool) *reading {
 
 func (d *Detector) judgeTime(v *view, r *run, b baseline, out *[]pc.Event) {
 	for i, measure := range []string{pc.MMedian, pc.MP90} {
-		if !b.respOK {
+		ep := d.eps[svcKey(v.svc, measure)]
+		base, has := ep.ref(v.fam, r.hour(), [2]float64{b.p50, b.p90}, b.respOK)
+		if !has {
 			d.track(svcKey(v.svc, measure), nil, r, out)
 			continue
 		}
-		x := &reading{fam: v.fam, base: b.p50, ring: make([]detect.Sample, ringSize)}
+		x := &reading{fam: v.fam, base: base[0], ring: make([]detect.Sample, ringSize)}
 		q := 0.5
 		if measure == pc.MP90 {
-			x.base, q = b.p90, 0.9
+			x.base, q = base[1], 0.9
 		}
 		for m, p := range v.pts {
 			if p.ok && p.Load > 0 {
 				x.ring[m] = detect.Sample{Value: p.Q[i], Load: p.Load, OK: true}
 			}
 		}
-		ep := d.eps[svcKey(v.svc, measure)]
 		x.v = detect.Decide(measure, x.ring, x.base, detect.Pool{})
 		if (ep != nil && ep.open) || x.v.Violations >= 2 {
 			var vs [][]ml.HistBucket
@@ -415,11 +485,22 @@ func (d *Detector) judgeLoad(v *view, r *run, b baseline, out *[]pc.Event) {
 		return
 	}
 	ep := d.eps[svcKey(v.svc, pc.MLoad)]
-	if !b.loadOK {
+	base, ok := b.load, b.loadOK
+	if ep != nil && ep.open {
+		// Süren yük değişimi tabandan ayıklanmaz, günler sonra kendi olağanı
+		// olurdu: bölümün o saat için ilk gördüğü taban kalır.
+		k := refKey{v.fam, int(r.hour() / hourSec % 24)}
+		if old, has := ep.refs[k]; has {
+			base, ok = old[0], true
+		} else if ok {
+			ep.ref(v.fam, r.hour(), [2]float64{base}, true)
+		}
+	}
+	if !ok {
 		d.track(svcKey(v.svc, pc.MLoad), nil, r, out)
 		return
 	}
-	x := &reading{fam: v.fam, base: b.load, ring: v.load, v: detect.LoadShift(v.load, b.load, "")}
+	x := &reading{fam: v.fam, base: base, ring: v.load, v: detect.LoadShift(v.load, base, "")}
 	if !x.v.Fire && (ep == nil || !ep.open) {
 		x = nil
 	}
@@ -464,20 +545,25 @@ func (d *Detector) track(key epKey, x *reading, r *run, out *[]pc.Event) {
 		}
 		ep.begin(key.name(), start)
 		ep.pending = x.absolute
+		d.noteOpen(key, ep)
 	}
 	if x == nil || !x.lastOK() {
-		if end-ep.seen > blindMax*minuteNs {
-			d.finish(key, ep, ep.seen)
-			return
-		}
 		e := ep.last
 		e.State = pc.StBlind
+		if ep.adopted > 0 && end-ep.adopted < learnMax*minuteNs && d.learning(key, r.end) {
+			ep.seen, e.Learning = end, true
+		}
+		if end-ep.seen > blindMax*minuteNs {
+			d.finish(key, ep, ep.seen)
+			e.State, e.EndNs, e.EndReason = pc.StClosed, max(ep.seen, ep.start), pc.ReasonBlind
+		}
 		*out = append(*out, e)
 		return
 	}
-	ep.fam, ep.seen = x.fam, end
+	ep.fam, ep.seen, ep.adopted = x.fam, end, 0
 	if ep.pending && !x.absolute && x.v.Fire {
 		ep.pending = false
+		d.noteOpen(key, ep)
 	}
 	e := key.event()
 	if x.svc != "" {
@@ -514,33 +600,101 @@ func (d *Detector) track(key epKey, x *reading, r *run, out *[]pc.Event) {
 // girmez.
 func (d *Detector) finish(key epKey, ep *episode, at int64) {
 	ep.open, ep.ended = false, at
-	if ep.pending {
-		return
-	}
-	name := key.svc
-	switch {
-	case key.red():
-		if key.measure == pc.MLoad {
-			return
-		}
-	case key.measure == pc.MDepErr || key.measure == pc.MDepLat:
-		_, target, _ := strings.Cut(key.sub, "@")
-		name = pairKey(key.svc, target)
-	case strings.HasPrefix(key.ent, endpointPrefix):
-		x, ok := d.ep.routes[key.ent]
-		if !ok {
-			return
-		}
-		name = x.key()
-	case key.measure == pc.MLag:
-		name = topicKey(ep.last.Service, strings.TrimPrefix(key.ent, queueID(ep.last.Service, "")))
-	default:
+	name := d.series(key, ep)
+	if name == "" {
 		return
 	}
 	d.own[name] = append(d.own[name], span{ep.start / int64(time.Second), at / int64(time.Second)})
+	d.forgetSpread(name)
+}
+
+// series — olayın tabanına girmemesi gereken seri; "" = Problem açamayan ya da
+// tabanı olmayan ölçü.
+func (d *Detector) series(key epKey, ep *episode) string {
+	switch {
+	case ep.pending || key.measure == pc.MLoad:
+	case key.red():
+		return key.svc
+	case key.measure == pc.MDepErr || key.measure == pc.MDepLat:
+		_, target, _ := strings.Cut(key.sub, "@")
+		return pairKey(key.svc, target)
+	case strings.HasPrefix(key.ent, endpointPrefix):
+		if x, ok := d.ep.routes[key.ent]; ok {
+			return x.key()
+		}
+	case key.measure == pc.MLag:
+		return topicKey(ep.last.Service, strings.TrimPrefix(key.ent, queueID(ep.last.Service, "")))
+	}
+	return ""
+}
+
+func (d *Detector) forgetSpread(name string) {
 	for i := range d.slots {
 		delete(d.spread, seriesKey{i, name})
 	}
+}
+
+// markOpen — açık olayların serileri, tik başında.
+func (d *Detector) markOpen() {
+	d.open = map[string]int64{}
+	for key, ep := range d.eps {
+		if ep.open {
+			if name := d.series(key, ep); name != "" {
+				start := ep.start / int64(time.Second)
+				if old, ok := d.open[name]; ok {
+					start = min(start, old)
+				}
+				d.open[name] = start
+			}
+		}
+	}
+}
+
+// noteOpen — bu tikte açılan bölüm: oynaklık arızasız yeniden hesaplanır.
+func (d *Detector) noteOpen(key epKey, ep *episode) {
+	if name := d.series(key, ep); name != "" {
+		if _, ok := d.open[name]; !ok {
+			d.open[name] = ep.start / int64(time.Second)
+		}
+		d.forgetSpread(name)
+	}
+}
+
+// learning — ölçünün geçmişi hâlâ okunuyor.
+func (d *Detector) learning(key epKey, end int64) bool {
+	hours := d.baseHours((end - 1) / hourSec * hourSec)
+	reading := func(l []int64, full func(fr *frame) bool) bool {
+		return slices.ContainsFunc(l, func(h int64) bool { fr := d.hours[h]; return fr == nil || !full(fr) })
+	}
+	fam := func(id int, status, counts bool) bool {
+		return counts && status && !d.poolsRead(id) || reading(hours, func(fr *frame) bool { return fr.rt[id].full() && (!counts || !status || fr.er[id].full()) })
+	}
+	switch {
+	case key.red():
+		return slices.ContainsFunc(d.need, func(i int) bool {
+			f := d.fams[i]
+			return f.state == famPresent && fam(i, f.status != "", key.measure == pc.MErr)
+		})
+	case key.measure == pc.MDepErr || key.measure == pc.MDepLat:
+		id, _, _ := strings.Cut(key.sub, "@")
+		return slices.ContainsFunc(d.presentDeps(), func(f *depFam) bool {
+			if f.f.ID != id {
+				return false
+			}
+			if key.measure == pc.MDepErr {
+				return fam(f.id, true, true)
+			}
+			return reading(hours[:min(latDays, len(hours))], func(fr *frame) bool { return fr.lat[f.id-len(d.fams)].full() })
+		})
+	case strings.HasPrefix(key.ent, endpointPrefix):
+		x, known := d.ep.routes[key.ent]
+		return slices.ContainsFunc(d.epFamilies(), func(f *family) bool {
+			return (!known || x.fam == f.idx) && fam(d.epID(f.idx), f.status != "", key.measure == pc.MErr)
+		})
+	case key.measure == pc.MLag:
+		return d.lagSrc.state == famPresent && reading(hours, func(fr *frame) bool { return fr.lag.full() })
+	}
+	return false
 }
 
 // countPending — onay bekleyen kuralların (karar 4 ve 10) açık olayları.
@@ -575,7 +729,7 @@ func (d *Detector) Adopt(ids []string, now time.Time) {
 		}
 		e := key.event()
 		e.ID, e.StartNs, e.LastNs, e.Label = id, start, max(end, start), carriedLabel(key.measure)
-		d.eps[key] = &episode{open: true, id: id, start: start, seen: end, fam: -1, last: e}
+		d.eps[key] = &episode{open: true, id: id, start: start, seen: end, fam: -1, last: e, adopted: end}
 		if e.Kind == "workload" {
 			d.adoptWorkload(key, end)
 		}

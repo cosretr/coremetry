@@ -3,6 +3,7 @@ package problemengine
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -10,15 +11,16 @@ import (
 )
 
 // PastIncidents — tabandan çıkarılacak arıza dönemleri: eski motorun P1 / P2
-// Problemleri (kapananlar ve açıklar). Okuma gün gün yapılır, çünkü satır
-// tavanı çağrı başınadır; bir gün bile kesildiyse hata döner: yarım listeyle
-// bazı serviste arızalı saat olağan sayılırdı.
+// Problemleri (kapananlar ve açıklar), yalnız spoilsBaseline olanlar: ötekiler
+// servisi boşuna tabansız bırakırdı. Okuma gün gün yapılır, çünkü satır tavanı
+// çağrı başınadır; bir gün bile kesildiyse hata döner: yarım listeyle bazı
+// serviste arızalı saat olağan sayılırdı.
 func PastIncidents(r Reader) func(ctx context.Context, from, to time.Time) ([]problemdetect.Incident, error) {
 	return func(ctx context.Context, from, to time.Time) ([]problemdetect.Incident, error) {
 		cfg := chstore.CurrentProblemPriority()
 		var out []problemdetect.Incident
 		add := func(p chstore.Problem, end time.Time) {
-			if p.Service == "" || p.StartedAt <= 0 {
+			if p.Service == "" || p.StartedAt <= 0 || !spoilsBaseline(p) {
 				return
 			}
 			if prio, _ := chstore.PreviewProblemPriority(p, end.UnixNano(), cfg); prio == "P1" || prio == "P2" {
@@ -52,4 +54,16 @@ func PastIncidents(r Reader) func(ctx context.Context, from, to time.Time) ([]pr
 		}
 		return out, nil
 	}
+}
+
+// spoilsBaseline — kayıt servisin isteklerini bozmuş olabilir: hata ya da
+// yavaşlama sınıfı ya da birden çok sinyalli ML grubu. Kaynak, exception, log ve
+// dış kaynak kayıtları istek ölçüsünü kendiliğinden bozmaz.
+func spoilsBaseline(p chstore.Problem) bool {
+	if p.Metric == "log_query" || p.Metric == "watcher" || p.RuleID == "exception-storm" || strings.HasPrefix(p.Metric, "exception") {
+		return false
+	}
+	c := chstore.ProblemCategory(p)
+	return c == chstore.CategoryError || c == chstore.CategorySlowdown ||
+		strings.HasPrefix(p.RuleID, chstore.MLGroupRulePrefix) && p.Metric == "ml_group_signals"
 }

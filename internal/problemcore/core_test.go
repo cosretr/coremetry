@@ -469,6 +469,33 @@ func TestScenario46(t *testing.T) {
 	r.to(0, 30).want(2, "thanos/c1", other.Entity)
 }
 
+// Yeni liderin tabanı okunurken ölçülemedi süresi işlemez; öğrenme bitince
+// baştan sayılır.
+func TestLearningBlindIsCarried(t *testing.T) {
+	st, e := NewState(DefaultConfig()), errEv("a", 0.002, 0.1, 200)
+	step := func(min int, s EvState, learning bool) *evRec {
+		e.State, e.Learning, e.StartNs = s, learning, ns(0)
+		if s == StOpen {
+			e.LastNs = ns(min)
+		}
+		Step(st, at(min), Batch{Events: []Event{e}}, calls(), DefaultConfig())
+		return st.Evs[e.ID]
+	}
+	step(3, StOpen, false)
+	step(4, StOpen, false)
+	for m := 5; m <= 400; m++ {
+		if r := step(m, StBlind, true); r.EndNs != 0 {
+			t.Fatalf("dk %d: öğrenirken kapandı", m)
+		}
+	}
+	if r := step(579, StBlind, false); r.EndNs != 0 {
+		t.Error("öğrenme biter bitmez kapandı")
+	}
+	if r := step(580, StBlind, false); r.EndReason != ReasonBlind {
+		t.Errorf("%+v", r.Event)
+	}
+}
+
 func TestEventStates(t *testing.T) {
 	e := errEv("a", 0.002, 0.1, 200)
 	st := NewState(DefaultConfig())

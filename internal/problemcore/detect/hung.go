@@ -6,6 +6,8 @@ package detect
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
@@ -18,11 +20,13 @@ type hungEpisode struct {
 	open, chronic bool
 	id            string
 	start, ended  int64
+	last          pc.Event
 }
 
 // Step — dakikanın olaylarından erişilemezlik olayları. Çağıranın hatası yalnız
 // çözülmüş Target ile sayılır. Olay yük düşüşü sürdükçe sürer, onunla kapanır ve
-// onunla birlikte ölçülemez olur. Problem açıp açmayacağına çağıran karar verir.
+// onunla birlikte ölçülemez olur. Yük olayı gelmezse ya da yük artışına dönerse
+// de kapanır. Problem açıp açmayacağına çağıran karar verir.
 func (h *Hung) Step(evs []pc.Event, end int64) []pc.Event {
 	failing := map[string]bool{}
 	for _, e := range evs {
@@ -31,10 +35,12 @@ func (h *Hung) Step(evs []pc.Event, end int64) []pc.Event {
 		}
 	}
 	var out []pc.Event
+	got := map[string]bool{}
 	for _, e := range evs {
 		if e.Measure != pc.MLoad {
 			continue
 		}
+		got[e.Entity] = true
 		ep := h.eps[e.Entity]
 		if ep == nil || !ep.open {
 			if e.State != pc.StOpen || e.Observed >= e.Base || !failing[e.Entity] {
@@ -47,17 +53,29 @@ func (h *Hung) Step(evs []pc.Event, end int64) []pc.Event {
 				}
 				h.eps[e.Entity] = ep
 			}
-			ep.chronic = ep.ended > 0 && e.StartNs-ep.ended < int64(24*time.Hour)
-			ep.open, ep.start = true, e.StartNs
-			ep.id = fmt.Sprintf("%s|%s|%d", e.Entity, pc.MHung, e.StartNs/int64(time.Minute))
+			// Aynı yük olayı içinde ikinci bölüm: başlangıcı öncekinin bitişidir.
+			ep.open, ep.start = true, max(e.StartNs, ep.ended)
+			ep.chronic = ep.ended > 0 && ep.start-ep.ended < int64(24*time.Hour)
+			ep.id = fmt.Sprintf("%s|%s|%d", e.Entity, pc.MHung, ep.start/int64(time.Minute))
 		}
 		x := e
 		x.ID, x.Measure, x.Class = ep.id, pc.MHung, pc.ClsUnavail
 		x.StartNs, x.Chronic, x.Peak = ep.start, ep.chronic, 0
-		if e.State == pc.StClean || e.State == pc.StClosed {
+		if e.State == pc.StOpen && e.Observed >= e.Base { // istek geri geldi
+			x.State = pc.StClean
+		}
+		if ep.last = x; x.State == pc.StClean || x.State == pc.StClosed {
 			ep.open, ep.ended = false, end
 		}
 		out = append(out, x)
+	}
+	for _, id := range slices.Sorted(maps.Keys(h.eps)) {
+		if ep := h.eps[id]; ep.open && !got[id] {
+			x := ep.last
+			x.State, x.EndNs, x.EndReason = pc.StClosed, max(x.LastNs, x.StartNs), pc.ReasonBlind
+			ep.open, ep.ended = false, end
+			out = append(out, x)
+		}
 	}
 	return out
 }

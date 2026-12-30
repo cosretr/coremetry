@@ -497,6 +497,20 @@ Kabul, her dilimde: sahte VM ile uçtan uca tik testi (dakikada ≤ 8 sorgu say�
 - Asılı servis kararı `e2e`'den `detect.Hung`'a taşındı; `e2e` katalog çıktısı taşımadan öncekiyle aynı. Üründe hedefler çözüldükten sonra, yalnız `own` iken üretilir, `Opens = false` gider ve karar bekleyen sayılır (karar 4). Çağıranın hatası yalnız açılışta aranır; olay yük düşüşü bitince kapanır.
 - Sahte VM'de 3 servis, 4 rota, 3 istemci ailesi, lag ve havuzla rotaların öğrenmesi 293 dakikada bitti (test); servisler 84 dakikada. Yalnız rotası bozulan serviste olay 9 dakikada doğdu (test, tek servis). Prod'daki süre, sorgu yükü ve `histogram_quantiles` biçimi gerçek VM'de ölçülmedi.
 
+**İnceleme düzeltmeleri uygulandı** (yukarıdaki maddelerle çelişen yerde bu liste geçerlidir):
+- **Süren arıza kendi tabanına girmez.** Açık olayın başlangıcından sonrası, kapanmış arıza gibi tabandan ve oynaklıktan çıkarılır. Geçmiş böylece yetmez olursa olay, bölüm sırasında görülen son sağlam tabanla (önce aynı saat, yoksa en son görülen) ve oynaklıkla yargılanır. Yük olayında aynı saatin bölümdeki ilk tabanı kalır.
+- **Eski kayıtlar.** Tabandan yalnız hata ve yavaşlama sınıfı ile çok sinyalli ML grubu çıkarılır; 24 saatten uzun kayıt hiç çıkarılmaz (medyan iki kötü günü eler). Bedeli: günlerce süren gerçek bir arızanın saatleri, motor onu kendi olayı olarak tanımıyorsa tabanda kalır.
+- **Yük 0** ölçülmüş sayılır: servis son bilinen ailesinde yargılanır, olay kapanana dek açık kalır.
+- **180 dakika ölçülemeyen olay** "ölçülemedi" nedeniyle kapanır, sessizce düşmez. Asılı servis de yük olayı kaybolunca ya da artışa dönünce kapanır.
+- **Devralınan olay** taban okunurken bekler, 180 dakika sayacı öğrenme bitince başlar (`Event.Learning`); en çok 12 saat.
+- **`error_type`** yalnız başarısız çağrıda görünür. Hata kolu bu yüzden hep sorulur; bir kez görülünce kabul edilir, geri alınmaz. Hiç görülmeyen ailede hata "ölçülemedi"dir. Eksik (kısmi) etiket cevabı bilinen etiketi silmez; etiket değişince yalnız o kaynağın tabanı yeniden okunur.
+- **Bölünen sorgu yeniden birleşir:** 10 dakika, her tekrarda iki katı, en çok 6 saat. Dakikanın işleri sığmıyorsa sıra kayar. Bağımlılık süresi ya da rotaya her dakika bir istek ayrılır; bütçe dar ve geçmiş eksikse geçmişe de bir istek ayrılır, bu sürede bağımlılık aileleri sırayla okunur ve sırası gelmeyen "ölçülemedi"dir.
+- **Bağımlılık süresi** çift sayısına göre servis gruplarına bölünür (sorgu başına 2.000 çift, aile başına en çok 16 grup), gruplar dakikalara yayılır ve her biri son 5 dakikayı birlikte okur. Sırasını bekleyen çiftin açık olayı son ölçümüyle taşınır. Bölünmüş ailede taban 4 günden okunur.
+- **Saatlik bucket sorgusu** dakikalıktan ayrı bölünür (en çok 8 grup); 422 ve zaman aşımında da bölünür.
+- **Çift tavanı:** izlenen çift havuz tavanına takılmaz, izlenmeyenlerin havuzu bırakılır. Tavanda düşen çift tam sayılır.
+- Sahte VM'de ölçülen: 3 servis, 2 rota, 3 istemci ailesi, lag ve havuzla tek 422'den sonra öğrenme 171. dakikada bitti; birleşik sorguların **hepsi sürekli** 422 dönerken servisler 159., rotalar 1.373. dakikada. 1.300 servis × 9 HTTP hedefinde süre 8 gruba bölündü ve izlenen 5.000 çiftin hepsi 25 dakikada en az bir kez okundu.
+- Kalan sınırlar: bütün aileleri sürekli ağır gelen büyük filoda rota öğrenmesi saatler sürer. 12 saatte öğrenilemeyen devralınmış olay "ölçülemedi" ile kapanır. Yeni lider, 3 sağlam günü kalmayan eski bir arızayı yeniden ölçemez. Rota taraması ve rota tabanı servis gruplarına bölünmez, ağır gelirse yalnız bekler. Prod VM yükü ölçülmedi.
+
 ### Bu gece dışarıda
 Node, host ve disk tespiti (olayları eski yoldan gelir) · JVM bellek, GC, CPU kısma · OTel havuz yüzdesi (üst sınır metriği yok) · kuyruk tüketen servisin giriş metriği · cluster boyutu (karar 9) · VM kayıt kuralı (karar 7) · exception · bakım verisini tabandan ayrıca çıkarma · tabanı diske yazma · `on` kipi ve yeni liste arayüzü · eski dedektörlerdeki 1.000 seri kesilmesinin düzeltilmesi · prod yük ölçümü.
 
