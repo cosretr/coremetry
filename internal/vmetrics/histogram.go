@@ -345,13 +345,21 @@ func assembleHistogram(series []promapi.Series, bucketCandidates []string, from,
 // promStep — so the point count per series stays under VM's own ceiling
 // instead of earning a 4xx on a wide window.
 func (s *Service) QueryPromQLRange(ctx context.Context, query string, from, to time.Time, stepSeconds, maxDataPoints int) ([]chstore.SpanMetricSeries, error) {
+	rows, _, err := s.QueryPromQLRangeUpTo(ctx, query, from, to, stepSeconds, maxDataPoints, 0)
+	return rows, err
+}
+
+// QueryPromQLRangeUpTo — QueryPromQLRange with the caller's series cap
+// (0 = promapi.MaxSeriesParsed, also the floor). truncated: VM answered with
+// more series than the cap; rows are the first ones.
+func (s *Service) QueryPromQLRangeUpTo(ctx context.Context, query string, from, to time.Time, stepSeconds, maxDataPoints, maxSeries int) (rows []chstore.SpanMetricSeries, truncated bool, err error) {
 	cfg, err := s.ready()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	q := strings.TrimSpace(query)
 	if q == "" {
-		return nil, fmt.Errorf("query is required")
+		return nil, false, fmt.Errorf("query is required")
 	}
 	now := time.Now()
 	if to.IsZero() {
@@ -370,9 +378,11 @@ func (s *Service) QueryPromQLRange(ctx context.Context, query string, from, to t
 		"step":  {strconv.Itoa(step) + "s"},
 	}
 	recordQuery(ctx, q) // v0.10.1271 — kanıt çipi
-	res, err := promapi.QuerySeriesMeta(ctx, s.requestCtx(ctx, "/api/v1/query_range", params, cfg))
+	req := s.requestCtx(ctx, "/api/v1/query_range", params, cfg)
+	req.MaxSeries = maxSeries
+	res, err := promapi.QuerySeriesMeta(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	recordResult(ctx, ResultRecord{Kind: ResultRange, Query: q, StepSec: step,
 		Total: res.Total, Truncated: res.Truncated, Partial: res.IsPartial}) // v0.10.1835
@@ -400,7 +410,7 @@ func (s *Service) QueryPromQLRange(ctx context.Context, query string, from, to t
 		}
 		out = append(out, row)
 	}
-	return out, nil
+	return out, res.Truncated, nil
 }
 
 // QueryPromQLInstant — v0.10.1248 (HTTP Metrics Grafana paritesi): sorgu tek
@@ -409,20 +419,30 @@ func (s *Service) QueryPromQLRange(ctx context.Context, query string, from, to t
 // bir adım geride kalıyordu. Her seri tek nokta (Time = at). Sorgu VM'e
 // OLDUĞU GİBİ gider (QueryPromQLRange ile aynı gerekçe).
 func (s *Service) QueryPromQLInstant(ctx context.Context, query string, at time.Time) ([]chstore.SpanMetricSeries, error) {
+	rows, _, err := s.QueryPromQLInstantUpTo(ctx, query, at, 0)
+	return rows, err
+}
+
+// QueryPromQLInstantUpTo — QueryPromQLInstant, seri tavanı çağıranın (0 =
+// promapi.MaxSeriesParsed; daha küçüğü geçersiz). truncated: VM tavandan çok
+// seri döndürdü, rows ilk tavan kadarıdır (VM'in sırasıyla).
+func (s *Service) QueryPromQLInstantUpTo(ctx context.Context, query string, at time.Time, maxSeries int) (rows []chstore.SpanMetricSeries, truncated bool, err error) {
 	cfg, err := s.ready()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	q := strings.TrimSpace(query)
 	if q == "" {
-		return nil, fmt.Errorf("query is required")
+		return nil, false, fmt.Errorf("query is required")
 	}
 	if at.IsZero() {
 		at = time.Now()
 	}
-	res, err := promapi.QuerySeriesMeta(ctx, s.requestCtx(ctx, "/api/v1/query", url.Values{"query": {q}, "time": {promTime(at)}}, cfg))
+	req := s.requestCtx(ctx, "/api/v1/query", url.Values{"query": {q}, "time": {promTime(at)}}, cfg)
+	req.MaxSeries = maxSeries
+	res, err := promapi.QuerySeriesMeta(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	recordResult(ctx, ResultRecord{Kind: ResultInstant, Query: q,
 		Total: res.Total, Truncated: res.Truncated, Partial: res.IsPartial}) // v0.10.1835
@@ -434,5 +454,5 @@ func (s *Service) QueryPromQLInstant(ctx context.Context, query string, at time.
 		}
 		out = append(out, row)
 	}
-	return out, nil
+	return out, res.Truncated, nil
 }

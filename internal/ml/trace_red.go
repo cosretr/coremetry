@@ -22,6 +22,7 @@ package ml
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -33,6 +34,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/promapi"
 )
 
 const (
@@ -119,7 +121,12 @@ type TraceRED struct {
 	// rtBase = son tikin servis başına taban özeti (rtBaseAt = o tikin anı);
 	// rtNote = son tikin "ölçülemedi" notu; rtBlindFrom = son tikte
 	// ölçülemeyen ilk aile sırası (−1 = yok), rtRan = dedektör en az bir tik koştu.
-	rtMin       map[int64]map[int]map[string]rtPoint
+	rtMin map[int64]map[int]map[string]rtPoint
+	// Tam okuma (svc_whole.go): svcNames = aile sırası → 5 dk'lık cevaptaki
+	// servisler; rtCuts = sorgu anahtarı → bölme; since = ayar anahtarı → MLFullSince.
+	svcNames    map[int][]string
+	rtCuts      map[string][]SvcCut
+	since       map[string]time.Time
 	rtBase      map[string]rtBase
 	rtBaseAt    time.Time
 	rtNote      string
@@ -486,7 +493,21 @@ func discoveryNote(errs map[string]string, stale map[string]bool) string {
 	return head + strings.Join(parts, "; ")
 }
 
+// traceStore — tikin ClickHouse yüzü (*chstore.Store).
+type traceStore interface {
+	InsertMLSeries(ctx context.Context, rows []chstore.MLSeriesRow) error
+	MLSeriesRecent(ctx context.Context, signal string, parts []string, partPrefix, partSuffix string, since time.Time, targetSec int) (map[string][]chstore.MLPoint, error)
+	MLBaseline(ctx context.Context, req chstore.MLBaselineRequest) (chstore.MLBaselineSeries, error)
+	MLEpisodeCounts(ctx context.Context, detector string, since time.Time) (map[string]int, error)
+	MLFullSince(ctx context.Context, key string, first time.Time) (time.Time, error)
+	AnomalySensitivityForDetectors() chstore.AnomalySensitivityConfig
+}
+
 func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, now time.Time) ([]chstore.MLEvent, error) {
+	return d.tick(ctx, deps, deps.Store, cfg, now)
+}
+
+func (d *TraceRED) tick(ctx context.Context, deps Deps, store traceStore, cfg chstore.MLConfig, now time.Time) ([]chstore.MLEvent, error) {
 	if deps.VM == nil || !deps.VM.Configured() {
 		return nil, fmt.Errorf("VictoriaMetrics yapılandırılmamış: trace ML sessiz (tail sampling nedeniyle rollup kullanılmaz)")
 	}
@@ -526,12 +547,14 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	var impErr error
 	var impFams []impFam
 	miss, measured := map[string]famMiss{}, false
-	var famErr error
+	var famErr, svcBaseErr error
+	errTrusted, tooBig := true, false // svc_whole.go: eski hata tabanı güvenilir mi; bir ailenin route cevabı sığmadı mı
 	for fi, pin := range anomaly.REDFamilyPins() {
 		fl := d.familyLabels(ctx, deps.VM, pin, from, to)
 		if !fl.ok {
 			if why := d.discoveryErr(pin.ID); why != "" {
 				miss[pin.ID] = famMiss{missDiscovery: why} // etiketsiz aile ≠ okunamayan aile
+				errTrusted = false
 			}
 			continue
 		}
@@ -540,12 +563,10 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 		cq, eq, pq := traceQueries(pin, fl.svc, fl.route, fl.status, cfg.BucketSec)
 		scale := pinMsScale(pin)
 		sq := slowShareQuery(pin, fl.svc, fl.route, cfg.BucketSec, cfg.SlowRequestSec)
+		svcRead := svcBaseReads{}
 		// Aile yalıtımı (trace_red_isolation.go): bir ailenin düşen ölçüsü ne
 		// öteki aileleri ne de aynı ailenin öteki ölçülerini susturur.
 		fm, ferr := runFamilyQueries(ctx, deps, pin, []famMeasureQuery{{cq, "count"}, {eq, "err"}, {pq, "p95"}, {sq, "slow"}}, to, now, func(x famMeasureQuery, rows []chstore.SpanMetricSeries) {
-			if x.measure == "err" {
-				agg.errRan(fi)
-			}
 			if x.measure == "count" { // v0.10.2390: keşfedildi ama boş mu
 				measured = true
 				d.observeFamily(pin.ID, last.Unix(), len(rows))
@@ -554,9 +575,6 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 				lb := groupKeyLabels(r.GroupKey)
 				svc, route := lb[fl.svc], lb[fl.route]
 				v, ok := instantValue(r)
-				if ok {
-					agg.add(fi, svc, x.measure, last.Unix(), v) // route boş satır dahil (= sum by svc)
-				}
 				if svc == "" || route == "" || !ok {
 					continue
 				}
@@ -577,20 +595,30 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 					errOf[chstore.MLSeriesKey(svc, route)] = map[string]any{"redFamily": pin.ID, "svcLabel": fl.svc, "routeLabel": fl.route, "statusLabel": fl.status}
 				}
 			}
-		})
+		}, svcRead)
 		if len(fm) > 0 {
 			miss[pin.ID] = fm
 		}
 		if famErr == nil {
 			famErr = ferr
 		}
-		impFams = append(impFams, impFam{idx: fi, pin: pin, fl: fl})
+		fam := impFam{idx: fi, pin: pin, fl: fl}
+		impFams = append(impFams, fam)
+		if err := svcRead.addTo(ctx, deps, fam, agg, to, last.Unix(), cfg, now); err != nil && svcBaseErr == nil {
+			svcBaseErr = err
+		}
+		d.setSvcNames(fi, agg.services(fi))
+		errTrusted = errTrusted && svcRead.errBaseTrusted()
+		tooBig = tooBig || errors.Is(svcRead["count"].err, promapi.ErrTooLarge)
 	}
 	d.setFamMiss(miss)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("vm trace_red: %w", err)
 	}
-	if !measured && families > 0 { // hiçbir aile ölçülemedi: tik hatası (aile kör)
+	// Route cevabı sığmadı ama VM ayakta: servis düzeyi alarmlar kendi
+	// sorgularıyla sürer (svc_whole.go holdRoutes).
+	svcOnly := !measured && tooBig && (cfg.DetectorOn(detSvcErrorRate) || cfg.DetectorOn(detSvcResponseTime))
+	if !measured && families > 0 && !svcOnly { // hiçbir aile ölçülemedi: tik hatası (aile kör)
 		if famErr == nil {
 			famErr = fmt.Errorf("VM RED aileleri: %w", errFamWaiting)
 		}
@@ -620,36 +648,41 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	rtSeries := map[string]map[int64]float64{}
 	var rtBaseErr error
 	if rtOn {
-		rtBaseErr = rtBaseSeries(ctx, deps, impFams, to, last.Unix(), cfg.BucketSec, rtSeries, now)
+		rtBaseErr = d.rtBaseSeries(ctx, deps, impFams, to, last.Unix(), cfg.BucketSec, rtSeries, now)
 	} else {
 		d.clearRT()
 	}
 	// v0.10.2474: uç nokta yanıt süresinin 5 dk taban serisi (seçili uç
 	// noktalar; aile başına 1 anlık yüzdelik sorgusu, kendi backoff ailesi).
 	// Hatası yalıtılır; AYRI haritada (route tavanını etkilemez).
-	epOn := cfg.DetectorOn(detEndpointImpact)
+	if svcOnly {
+		d.holdRoutes(cfg, impFams, famErr)
+	}
+	epOn := cfg.DetectorOn(detEndpointImpact) && !svcOnly
 	var epBaseErr error
 	if epOn {
 		epBaseErr = epBaseSeries(ctx, deps, impFams, epRates(series, last.Unix()), to, last.Unix(), cfg.BucketSec, rtSeries, now)
-	} else {
+	} else if !svcOnly {
 		d.clearEP()
 	}
-	if cfg.DetectorOn(detEndpointTail) { // v0.10.2590 — ratio_4xx tabanı (`<route>|4xx_ratio`)
+	tailOn := cfg.DetectorOn(detEndpointTail) && !svcOnly
+	if tailOn { // v0.10.2590 — ratio_4xx tabanı (`<route>|4xx_ratio`)
 		if err := tail4xxSeries(ctx, quiet, impFams, series, to, last.Unix(), cfg.BucketSec, rtSeries, now); err != nil {
 			log.Printf("[ml] endpoint_tail 4xx taban sorgusu düştü (bu kovanın 4xx taban örneği yok): %v", err)
 		}
 	}
 	// Gölge downstream sinyali: spanmetrics CLIENT çağrıları, tik başına TEK
 	// aralık sorgusu; 5 dk taban serisi rtSeries'e (ml_series), 1 dk örnekleri dsMin'e.
-	dsOn := cfg.DetectorOn(detSvcDownstream)
+	dsOn := cfg.DetectorOn(detSvcDownstream) && !svcOnly
 	var dsMin map[string]map[int64]float64
 	if dsOn {
 		dsMin = d.downstreamFetch(ctx, quiet, impFams, last.Unix(), impEnd, cfg.BucketSec, rtSeries, now)
 	}
 	minute := map[string]map[int64]float64{} // servis × dakika başı (I3)
 	svcFam := map[string]int{}               // servis → en yeni dakikanın ailesi (olay kaydı)
+	svcSeries := map[string]map[int64]float64{}
 	if cfg.DetectorOn(detSvcErrorRate) {
-		agg.emit(series) // 5 dk taban serisi (ml_series)
+		agg.emit(svcSeries) // 5 dk taban serisi (ml_series); AYRI harita: route tavanını (put) doldurmasın
 		svcFam = impAgg.emit(minute)
 	}
 	// hata ORANI serisi: err/count (count>0)
@@ -676,30 +709,33 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 			srows = append(srows, chstore.MLSeriesRow{Signal: chstore.MLSignalTrace, Service: svc, Part: part, Bucket: time.Unix(b, 0), BucketSec: uint32(cfg.BucketSec), Count: v})
 		}
 	}
-	for k, byB := range rtSeries { // v0.10.2385 (I4): `*|svc_p50` / `*|svc_p90`
-		svc, part, _ := strings.Cut(k, "\x00")
-		for b, v := range byB {
-			srows = append(srows, chstore.MLSeriesRow{Signal: chstore.MLSignalTrace, Service: svc, Part: part, Bucket: time.Unix(b, 0), BucketSec: uint32(cfg.BucketSec), Count: v})
-		}
-	}
-	if err := deps.insertSeries(ctx, srows); err != nil {
+	srows = append(srows, rowsFromSeries(chstore.MLSignalTrace, svcSeries, cfg.BucketSec)...)
+	srows = append(srows, rowsFromSeries(chstore.MLSignalTrace, rtSeries, cfg.BucketSec)...) // v0.10.2385 (I4): `*|svc_p50` / `*|svc_p90`
+	if err := store.InsertMLSeries(ctx, srows); err != nil {
 		return nil, err
 	}
-	deps.countSeries(len(series))
+	deps.meter.observeRows(srows)
+	judged := len(series) + len(svcSeries)
+	if svcOnly {
+		judged += len(rtSeries) // ölçülen yalnız bu olabilir; 0 = aile kör sayılırdı
+	}
+	deps.countSeries(judged)
 	// dwell geçmişi CH'den (instant sorgu yalnız son kovayı verir)
 	if dwellFrom := last.Add(-time.Duration(cfg.DwellBuckets-1) * bucket); true {
-		if hist, herr := deps.Store.MLSeriesRecent(ctx, chstore.MLSignalTrace, nil, "", "", dwellFrom, cfg.BucketSec); herr == nil {
+		if hist, herr := store.MLSeriesRecent(ctx, chstore.MLSignalTrace, nil, "", "", dwellFrom, cfg.BucketSec); herr == nil {
 			mergeHistory(series, hist, dwellFrom.Unix(), last.Unix())
 		}
 	}
 
-	sens := deps.Store.AnomalySensitivityForDetectors()
+	sens := store.AnomalySensitivityForDetectors()
 	_, loc := calendarFor(sens) // v0.10.2066: mevsimsel dilim (Davis ile ortak)
 	dates, class := baselineDates(last, cfg.BaselineDays, sens.Calendar, loc)
 	h := last.In(loc).Hour()
 	hf, ht := max(h-1, 0), min(h+1, 23)
 	t0 := time.Now()
-	base, err := deps.Store.MLBaseline(ctx, chstore.MLBaselineRequest{Signal: chstore.MLSignalTrace, Dates: dates, HourFrom: hf, HourTo: ht, TargetSec: cfg.BucketSec, TZ: loc.String()})
+	breq := chstore.MLBaselineRequest{Signal: chstore.MLSignalTrace, Dates: dates, HourFrom: hf, HourTo: ht, TargetSec: cfg.BucketSec, TZ: loc.String(),
+		Fresh: d.freshParts(ctx, store, cfg, errTrusted, last)}
+	base, err := store.MLBaseline(ctx, breq)
 	global.lastCHMs.Store(time.Since(t0).Milliseconds())
 	if err != nil {
 		return nil, err
@@ -716,13 +752,18 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	off := isOffDay(class)
 	episodes := map[string]int{}
 	if cfg.DetectorOn(detOpLatency) {
-		if ec, eerr := deps.Store.MLEpisodeCounts(ctx, detOpLatency, now.Add(-7*24*time.Hour)); eerr == nil {
+		if ec, eerr := store.MLEpisodeCounts(ctx, detOpLatency, now.Add(-7*24*time.Hour)); eerr == nil {
 			episodes = ec
 		}
 	}
 	var evs []chstore.MLEvent
 	if cfg.DetectorOn(detSvcErrorRate) {
 		d.cacheImpactBase(base, now) // v0.10.2377 (I2): yoklamanın tabanı
+		if impErr == nil && !d.errBaseReady(cfg.MinBaselineSamples) {
+			// Taban yok = yargı yok: açık koşu "düzeldi" diye kapanmasın.
+			impErr = fmt.Errorf("taban oluşuyor (hiçbir servisin yeterli taban örneği yok; en az %d gerekir)", cfg.MinBaselineSamples)
+			d.setImpBlind(true)
+		}
 		for _, ev := range d.svcImpactEvents(deps, minute, base, impEnd, cfg, class, now) {
 			fi, ok := svcFam[ev.Service]
 			if svcErrAltDriven(ev) { // spanmetrics kolu sürdü: seri ifadesi connector ailesinden
@@ -746,9 +787,9 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	if epOn {
 		evs = append(evs, d.epTick(ctx, deps, impFams, base, famOf, impEnd, cfg, class, now, epBaseErr)...)
 	}
-	if cfg.DetectorOn(detEndpointTail) { // v0.10.2590 — gölge (endpoint_tail.go); endpoint_impact'ten bağımsız
+	if tailOn { // v0.10.2590 — gölge (endpoint_tail.go); endpoint_impact'ten bağımsız
 		evs = append(evs, d.tailTick(ctx, quiet, impFams, base, impEnd, cfg, class, now)...)
-	} else {
+	} else if !svcOnly {
 		d.mu.Lock()
 		d.tailNote = ""
 		d.mu.Unlock()
@@ -822,7 +863,9 @@ func (d *TraceRED) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig, no
 	evs = dedupeEndpointOps(evs) // v0.10.2474: bir uç nokta = tek üye
 	d.setImpactNote(impErr)
 	if impErr != nil {
-		log.Printf("[ml] svc_error_rate 1 dk sorgusu düştü (dedektör bu tik sessiz): %v", impErr)
+		log.Printf("[ml] svc_error_rate ölçülemedi (dedektör bu tik sessiz): %v", impErr)
+	} else if svcBaseErr != nil && cfg.DetectorOn(detSvcErrorRate) {
+		d.setSvcBaseNote(svcBaseErr)
 	}
 	return evs, nil
 }

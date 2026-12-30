@@ -21,7 +21,7 @@ func TestFamilyFailureIsIsolated(t *testing.T) {
 	run := func(pin anomaly.REDFamilyPin, p95 string, at time.Time) (string, famMiss, error) {
 		var got []string
 		m, err := runFamilyQueries(ctx, deps, pin, []famMeasureQuery{{"c", "count"}, {"e", "err"}, {p95, "p95"}, {"s", "slow"}}, at, at,
-			func(q famMeasureQuery, _ []chstore.SpanMetricSeries) { got = append(got, q.measure) })
+			func(q famMeasureQuery, _ []chstore.SpanMetricSeries) { got = append(got, q.measure) }, nil)
 		return strings.Join(got, ","), m, err
 	}
 

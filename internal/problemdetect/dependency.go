@@ -231,7 +231,7 @@ func (d *Detector) latUnits(prefix string, now time.Time) []latUnit {
 	for _, f := range fams {
 		key := latCutKey(prefix, f)
 		for f.total>>len(d.cuts[key]) > latPairs && len(d.cuts[key]) < latCuts {
-			c, ok := bestCut(d.pairServices(f), d.cuts[key])
+			c, ok := ml.BestSvcCut(d.pairServices(f), d.cuts[key])
 			if !ok {
 				break
 			}
@@ -428,7 +428,7 @@ func (d *Detector) latWaiting(f *depFam, svc string, now time.Time, end, seen in
 		cuts := d.cuts[latCutKey("", f)]
 		part := 0
 		for j, x := range cuts {
-			if !x.has(svc) {
+			if !x.Has(svc) {
 				part |= 1 << j
 			}
 		}
