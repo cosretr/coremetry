@@ -139,8 +139,12 @@ func TestHeldExceptionConditions(t *testing.T) {
 		"başka dönüşün P1'i":           {"aa11", chstore.ExStateRegressed, "P1", up + "9", nil, false, false},
 		"geri döndü P1, taban susturulmuş": {"aa11", chstore.ExStateRegressed, "P1", up,
 			func(x *excRig, _ *chstore.ExceptionGroup) { x.muted["exception-group:aa11:regressed"] = true }, false, false},
-		"Oracle P1":        {ora, chstore.ExStateNew, "P1", exceptionOracleP1ID(ora), nil, true, false},
-		"Oracle P1 bitti":  {ora, chstore.ExStateNew, "P2", exceptionOracleP1ID(ora), nil, false, false},
+		"Oracle P1":         {ora, chstore.ExStateNew, "P1", exceptionOracleP1ID(ora), nil, true, false},
+		"Oracle P2'ye indi": {ora, chstore.ExStateRegressed, "P2", exceptionOracleP1ID(ora), nil, true, false},
+		"Oracle P2'ye indi, bu dönüşü susturulmuş": {ora, chstore.ExStateRegressed, "P2", exceptionOracleP1ID(ora),
+			func(x *excRig, _ *chstore.ExceptionGroup) { x.muted["exception-group:"+ora+":regressed"] = true }, false, false},
+		"Oracle durdu, soğuma sürüyor": {ora, chstore.ExStateNew, "P1", exceptionOracleP1ID(ora),
+			func(_ *excRig, g *chstore.ExceptionGroup) { g.LastSeen -= int64(20 * time.Minute) }, false, true},
 		"Oracle okunamadı": {ora, chstore.ExStateNew, "P3", exceptionOracleP1ID(ora), func(x *excRig, _ *chstore.ExceptionGroup) { x.unread = true }, false, true},
 		"Oracle susturulmuş": {ora, chstore.ExStateNew, "P1", exceptionOracleP1ID(ora),
 			func(x *excRig, _ *chstore.ExceptionGroup) { x.muted["exception-group:"+ora] = true }, false, false},
@@ -323,5 +327,110 @@ func TestMaintSummaryTexts(t *testing.T) {
 	}
 	if got := (maintCounts{exceptions: 6}).intro(); got != "Bu hatalar bakım penceresi sırasında görüldü; bildirimleri bu yüzden gecikti." {
 		t.Errorf("hata özeti: %s", got)
+	}
+}
+
+// Pencerede P1 iken susan Oracle grubu pencere bitince durmuşsa kayıt soğuma
+// boyunca bekler: defter olağan yolu o süre kapatır, yeniden P1 olursa kayıt gider.
+func TestMaintenanceOracleReburstInsideCooldown(t *testing.T) {
+	x := newExcRig(t, "slack")
+	x.maintenance()
+	fp := chstore.OracleGroupFingerprint("s", "ORA-00001", "OP_A")
+	g := x.group(fp, chstore.ExStateNew, "P1")
+	cand := []oracleP1Cand{{g: g, state: chstore.ExStateNew}}
+	x.e.routeOracleP1(context.Background(), time.Now(), cand, 0)
+	x.wins = nil
+	at := func(after time.Duration, seenAgo time.Duration) {
+		g.LastSeen = time.Now().Add(after - seenAgo).UnixNano()
+		x.groups[fp] = g
+		x.tick(x.n, after)
+	}
+	at(time.Hour, 30*time.Minute)
+	if len(x.bodies) != 0 || len(x.notices) != 1 {
+		t.Fatalf("durmuş grup: mesaj %d, kalan %d", len(x.bodies), len(x.notices))
+	}
+	if n := x.e.routeOracleP1(context.Background(), time.Now().Add(2*time.Hour), cand, 0); n != 0 {
+		t.Fatal("olağan yol soğumada da gönderdi: bekleyen kayıt ikinci mesaj olurdu")
+	}
+	at(2*time.Hour, 0)
+	at(2*time.Hour+time.Minute, 0)
+	if len(x.bodies) != 1 || len(x.notices) != 0 {
+		t.Fatalf("yeniden P1: mesaj %d, kalan %d", len(x.bodies), len(x.notices))
+	}
+	// Soğuma dolunca olağan yol açık: durmuş grubun kaydı kapanır.
+	y := newExcRig(t, "slack")
+	g.LastSeen = time.Now().UnixNano()
+	y.groups[fp] = g
+	y.notices[chstore.MaintenanceNotice{ProblemID: exceptionOracleP1ID(fp), HeldAt: time.Now().UnixNano(), Kind: chstore.NotifyKindException}] = true
+	y.tick(y.n, exOracleP1Cooldown+time.Minute)
+	if len(y.bodies) != 0 || len(y.notices) != 0 {
+		t.Fatalf("soğuma doldu: mesaj %d, kalan %d", len(y.bodies), len(y.notices))
+	}
+}
+
+// Atlandıktan sonra olağan yoldan giden grup ikinci kez gitmez; P2'de grubun
+// taban kimliğinin gönderimi de sayılır (P1'de sayılmaz: yükselme ayrı bildirim).
+func TestMaintenanceExceptionAlreadySent(t *testing.T) {
+	ora := chstore.OracleGroupFingerprint("s", "ORA-00001", "OP_A")
+	for name, c := range map[string]struct {
+		fp, prio, id, sentID string
+		messages             int
+	}{
+		"aynı kimlik":     {"aa11", "P2", "exception-group:aa11", "exception-group:aa11", 0},
+		"P2, taban gitti": {ora, "P2", exceptionOracleP1ID(ora), "exception-group:" + ora, 0},
+		"P1, taban gitti": {ora, "P1", exceptionOracleP1ID(ora), "exception-group:" + ora, 1},
+	} {
+		x := newExcRig(t, "slack")
+		x.group(c.fp, chstore.ExStateNew, c.prio)
+		held := time.Now().Add(-time.Hour).UnixNano()
+		x.notices[chstore.MaintenanceNotice{ProblemID: c.id, HeldAt: held, Kind: chstore.NotifyKindException}] = true
+		// Gerçek sorgu gibi: yalnız sorulan kimlikler döner.
+		x.n.maint.sends = func(_ context.Context, ms []chstore.MaintenanceNotice) (map[string]int64, error) {
+			out := map[string]int64{}
+			for _, m := range ms {
+				if m.ProblemID == c.sentID {
+					out[c.sentID] = held + 1
+				}
+			}
+			return out, nil
+		}
+		x.tick(x.n, 0)
+		if len(x.bodies) != c.messages || len(x.notices) != 0 {
+			t.Errorf("%s: mesaj %d, kalan %d", name, len(x.bodies), len(x.notices))
+		}
+	}
+}
+
+// Gecikme payı (5 dk) dolmuş kayıt okuma hatasında "grup yok" sayılıp kapatılmaz.
+func TestMaintenanceExceptionOldNoticeSurvivesReadError(t *testing.T) {
+	x := newExcRig(t, "slack")
+	x.group("aa11", chstore.ExStateNew, "P1")
+	x.notices[chstore.MaintenanceNotice{ProblemID: "exception-group:aa11", HeldAt: time.Now().Add(-time.Hour).UnixNano(), Kind: chstore.NotifyKindException}] = true
+	x.err = errors.New("ch")
+	x.tick(x.n, 0)
+	if len(x.bodies) != 0 || len(x.notices) != 1 {
+		t.Fatalf("mesaj %d, kalan %d", len(x.bodies), len(x.notices))
+	}
+}
+
+func TestNewExceptionNotifierWiresMaintenance(t *testing.T) {
+	n := New(nil)
+	NewExceptionNotifier(nil, n, nil, nil)
+	if n.maint.exceptions == nil {
+		t.Fatal("bağlantı yok: bekleyen hata bildirimleri hiç gitmezdi")
+	}
+}
+
+// Pencerede yalnız incident açılışı kaydedilir; yükselme ve çözülme değil.
+func TestMaintenanceIncidentLifecycleKinds(t *testing.T) {
+	inc := chstore.Incident{ID: "i-1", Title: "checkout", Severity: "critical", Service: "svc-a", Status: "open", StartedAt: 1}
+	for kind, want := range map[string]int{"created": 1, "severity_raised": 0, "resolved": 0} {
+		x := newExcRig(t)
+		x.maintenance()
+		ctx, p := incidentAlert(inc, chstore.IncidentEvent{Kind: kind})
+		x.send(ctx, p)
+		if len(x.notices) != want {
+			t.Errorf("%s: %d kayıt, beklenen %d", kind, len(x.notices), want)
+		}
 	}
 }

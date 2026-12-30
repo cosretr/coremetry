@@ -28,11 +28,18 @@ import (
 // bloklamaz: diğer açılış yollarıyla aynı `go` + Background disiplini
 // (istek bağlamı kapanınca bildirim yarım kalmasın).
 func (n *Notifier) IncidentLifecycle(_ context.Context, inc chstore.Incident, ev chstore.IncidentEvent) {
+	ctx, p := incidentAlert(inc, ev)
+	go n.SendProblemAlert(ctx, p)
+}
+
+// incidentAlert — SAF: olayın bildirimi ve bağlamı. Yükselme açılış değildir:
+// bakıma denk gelirse sonradan "açıldı" diye gitmez (WithRefire).
+func incidentAlert(inc chstore.Incident, ev chstore.IncidentEvent) (context.Context, chstore.Problem) {
 	ctx := context.Background()
 	if ev.Kind != "created" {
-		ctx = WithRefire(ctx) // yükselme açılış değildir: bakıma denk gelirse sonradan "açıldı" diye gitmez
+		ctx = WithRefire(ctx)
 	}
-	go n.SendProblemAlert(ctx, incidentAsProblem(inc, ev))
+	return ctx, incidentAsProblem(inc, ev)
 }
 
 // readOpenIncidents — bakımda atlanan incident'ların şu anki hâli

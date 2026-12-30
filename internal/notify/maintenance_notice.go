@@ -310,6 +310,9 @@ func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading 
 		ms := make([]chstore.MaintenanceNotice, len(due))
 		for i, d := range due {
 			ms[i] = d.m
+			if id := maintAlsoSent(d); id != "" && id != d.m.ProblemID {
+				ms = append(ms, chstore.MaintenanceNotice{ProblemID: id, HeldAt: d.m.HeldAt})
+			}
 		}
 		last, err := sends(ctx, ms)
 		if err != nil {
@@ -317,7 +320,7 @@ func (n *Notifier) maintNoticeRound(ctx context.Context, now time.Time, leading 
 			return
 		}
 		due = slices.DeleteFunc(due, func(d maintDue) bool {
-			if !d.m.Notified(last[d.m.ProblemID]) {
+			if !d.m.Notified(max(last[d.m.ProblemID], last[maintAlsoSent(d)])) {
 				return false
 			}
 			dropped = append(dropped, d.m) // atlandıktan sonra başka yoldan (yükselme) bildirildi

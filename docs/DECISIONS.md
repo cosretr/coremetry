@@ -19589,6 +19589,8 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   aynı kayıtla bir kez bırakılır. Satır öneki `nmx:<tür>:`; `nmw:` biçimi değişmedi, eski pod yeni türleri görmez, eski kayıtlar okunur.
   - Exception: pencere bitince kanal koşulları sürüyorsa (new / regressed, P1 / P2, son 10 dk içinde görülmüş, susturulmamış) gider; "ilk görülme
     ≤ 15 dk" aranmaz. Sürmüyorsa kayıt kapatılır (`notify/exception_maintenance.go`). Grubun P2 ve P1 kaydı birlikte bekliyorsa yalnız sonuncusu gider.
+  - Oracle P1'i susan grup pencere bitince P2'ye inmişse güncel önceliğiyle gider. Durmuşsa kayıt, atlanma anından itibaren 4 saat (olağan yolun
+    soğuması, `exOracleP1Cooldown`) bekler: bu sürede yeniden başlarsa bir kez bildirilir, başlamazsa kapatılır. Sustur'lanan grup beklemez.
   - Oracle kaynak özeti pencerede susarsa kayıt üye gruplara yazılır; koşulu süren üyeler gider, çoksa bakım özeti tek mesaj yapar.
   - Incidents emekli (`IncidentsEnabled` üretimde hep false): bugün incident açılış bildirimi yoktur, yol ancak anahtar açılırsa çalışır.
   - 5 mesaj eşiği türlerin toplamıdır; özet başlığı tür sayılarını yazar.

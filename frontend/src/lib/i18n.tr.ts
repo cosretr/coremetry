@@ -13164,6 +13164,6 @@ export const TR: Record<string, string> = {
   "th.Workload": "İş yükü",
   "th.Δ duration": "Δ süre",
   'maint.afterWindow': 'Pencere bitince, pencere sırasında açılıp hâlâ açık olan Problem\'ler ve hâlâ süren hatalar bir kez bildirilir.',
-  'maint.deleteBody': 'Pencere kaldırılacak. Pencere sırasında açılıp hâlâ açık olan Problem\'lerin bildirimi gönderilecek, yeni Problem\'ler hemen bildirilecek.',
+  'maint.deleteBody': 'Pencere kaldırılacak. Pencere sırasında açılıp hâlâ açık olan Problem\'lerin ve hâlâ süren hataların bildirimi gönderilecek, yeni Problem\'ler ve hatalar hemen bildirilecek.',
   // ── uiT sonu ──
 };
