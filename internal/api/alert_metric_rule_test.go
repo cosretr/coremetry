@@ -86,6 +86,40 @@ func TestMetricRulePreview(t *testing.T) {
 	}
 }
 
+// Ayarlar'daki cluster eşlemesi önizlemenin kararına ulaşır: kesilen cluster'ın
+// Problem'i açık kalır, eşleme yoksa "site" sıradan etikettir ve 1 saatte kapanır.
+func TestMetricRulePreviewClusterLabel(t *testing.T) {
+	for mapped, open := range map[string]int{"site": 1, "": 0} {
+		s := metricRuleServer(t, func(w http.ResponseWriter, r *http.Request) {
+			_ = r.ParseForm()
+			if !strings.HasSuffix(r.URL.Path, "query_range") {
+				fmt.Fprint(w, `{"status":"success","data":{}}`)
+				return
+			}
+			start, _ := strconv.ParseFloat(r.Form.Get("start"), 64)
+			var lost, other []string
+			for i := range 120 {
+				at := int64(start) + int64(i)*60
+				if i < 3 {
+					lost = append(lost, fmt.Sprintf(`[%d,"11"]`, at))
+				}
+				other = append(other, fmt.Sprintf(`[%d,"1"]`, at))
+			}
+			fmt.Fprintf(w, `{"status":"success","data":{"resultType":"matrix","result":[
+				{"metric":{"site":"c1","pod":"a"},"values":[%s]},
+				{"metric":{"site":"c2","pod":"b"},"values":[%s]}]}}`, strings.Join(lost, ","), strings.Join(other, ","))
+		})
+		cfg := s.vmetrics.CurrentSettings()
+		cfg.LabelMap.Cluster = mapped
+		s.vmetrics.Configure(cfg)
+		var got metricRulePreviewResponse
+		w := postMetricPreview(s, strings.Replace(metricDraft, `"service.name"`, `"site","pod"`, 1), auth.RoleEditor)
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Opened != 1 || got.OpenNow != open {
+			t.Errorf("eşleme %q: %d, açılan %d, şu an açık %d, beklenen 1 ve %d", mapped, w.Code, got.Opened, got.OpenNow, open)
+		}
+	}
+}
+
 func TestMetricRulePreviewAnswers(t *testing.T) {
 	reply := func(code int, body string) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code); fmt.Fprint(w, body) }

@@ -209,6 +209,22 @@ type vmRuleSink struct {
 	clusterLabel string
 }
 
+// newVMRuleSink — üretimdeki yazım yolu; etiketler Ayarlar'daki eşlemeden.
+func (e *Evaluator) newVMRuleSink() vmRuleSink {
+	labels := e.vmetrics.MetricLabelMap()
+	return vmRuleSink{
+		upsert:       e.store.UpsertProblem,
+		assignee:     e.defaultAssignee,
+		serviceLabel: labels.Get(vmetrics.RoleService),
+		clusterLabel: labels.Get(vmetrics.RoleCluster),
+		notify: func(p chstore.Problem) {
+			if e.notifier != nil {
+				go e.notifier.SendProblemAlert(context.Background(), p)
+			}
+		},
+	}
+}
+
 // finishVMRules — okumaları bekler, Problem'leri yazar, durumu yayımlar.
 func (e *Evaluator) finishVMRules(ctx context.Context, ch <-chan []vmRuleRead) {
 	e.vmRuleBreaching = nil
@@ -228,17 +244,7 @@ func (e *Evaluator) finishVMRules(ctx context.Context, ch <-chan []vmRuleRead) {
 		log.Printf("[evaluator] metric rules: open problems: %v (no change this tick)", err)
 		return
 	}
-	sink := vmRuleSink{
-		upsert:       e.store.UpsertProblem,
-		assignee:     e.defaultAssignee,
-		serviceLabel: e.vmetrics.MetricLabelMap().Get(vmetrics.RoleService),
-		clusterLabel: e.vmetrics.MetricLabelMap().Get(vmetrics.RoleCluster),
-		notify: func(p chstore.Problem) {
-			if e.notifier != nil {
-				go e.notifier.SendProblemAlert(context.Background(), p)
-			}
-		},
-	}
+	sink := e.newVMRuleSink()
 	st := VMRuleStatuses{At: time.Now().UnixNano(), Rules: make(map[string]VMRuleStatus, len(reads))}
 	open := openVMRuleProblems(snap.All())
 	for _, rd := range reads {
@@ -390,8 +396,11 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 			}
 			write("hold", cur)
 		case VMRuleResolve, VMRuleExpire:
-			if act == VMRuleExpire {
+			switch {
+			case act == VMRuleExpire:
 				cur.Description = trimVMRuleHold(cur.Description) + vmRuleGoneSuffix
+			case present: // ölçüm gelerek kapandı: "gelmiyor" eki artık yanlış
+				cur.Description = trimVMRuleHold(cur.Description)
 			}
 			chstore.MarkResolved(&cur, now.UnixNano())
 			if !write("resolve", cur) {
