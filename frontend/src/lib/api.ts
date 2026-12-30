@@ -46,7 +46,7 @@ OracleLogsResponse, CopilotScopeNames, CosreRouteRED,
   InsightKind, InsightResponse, InsightSignal, InsightLink, InsightChartSpec,
   AnomalyPromotionConfig, AnomalySensitivityConfig, AnomalyREDSourceStats, TailPoint, LogPatternsResult, LogTemplate, TraceFacet, TraceFacetsResponse, DBSlowQueryConfig, StatementSearchRow,
   CopilotStartersResponse, LoginSummary,
-  ProblemEngineReport,
+  ProblemEngineReport, ProblemEngineSetting,
 } from './types';
 import { encodeMetricQuery, type MetricQuery } from './metricQuery';
 // withMetricSource — v0.9.1151 deneme modu. Sayfa URL'sindeki
@@ -4482,11 +4482,12 @@ export const api = {
       `/api/users/by-team?team=${encodeURIComponent(team)}`),
 
   // Problem motoru v2 (docs/anomaly/problem-motoru-v2.md) — admin.
-  problemEngine: () => get<{ mode: 'off' | 'shadow' }>('/api/admin/problem-engine'),
+  problemEngine: () => get<ProblemEngineSetting>('/api/admin/problem-engine'),
   problemEngineReport: () => get<ProblemEngineReport | null>('/api/admin/problem-engine/shadow'),
-  saveProblemEngine: (mode: 'off' | 'shadow') =>
-    request<{ mode: 'off' | 'shadow' }>('/api/admin/problem-engine', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }),
+  // detect verilmezse sunucu kayıtlı değeri korur.
+  saveProblemEngine: (s: ProblemEngineSetting) =>
+    request<ProblemEngineSetting>('/api/admin/problem-engine', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s),
     }),
   // Maintenance windows — admin-only CRUD. While active,
   // notifications matching (service, severity) are silenced;

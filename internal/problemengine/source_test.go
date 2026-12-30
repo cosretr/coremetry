@@ -58,7 +58,7 @@ func TestDetectorIdleUnlessOwn(t *testing.T) {
 		{chstore.ProblemEngineSetting{Mode: "shadow", Detect: "own"}, false},
 	} {
 		restore := chstore.SetProblemEngineForTest(c.set)
-		vm, client, stop := vmtest.New(vmtest.Service{Name: "orders", Family: "http", At: func(time.Time) vmtest.Minute { return vmtest.Minute{Load: 100, Ms: 80} }})
+		vm, client, stop := vmtest.New(vmtest.Service{Name: "orders", Family: "http", At: model(100, 0, 80, 0, 0, nil), Routes: []vmtest.Route{{Name: "/pay", At: model(100, 0, 80, 0, 0, nil)}}})
 		f := &fake{}
 		l := leader(c.lead)
 		e := New(f, nil, f, &l)
@@ -207,7 +207,7 @@ func TestDetectorFailureKeepsTick(t *testing.T) {
 func TestOwnedDetector(t *testing.T) {
 	for name, want := range map[string]bool{"svc_error_rate": true, "svc_response_time": true, "op_error_rate": false, "metric_kafka_lag": false, "svc_breadth": false,
 		"dependency_error_rate": true, "dependency_latency": true, "svc_downstream_error": true, "metric_kafka": true, "pod_oom": true,
-		"pod_cpu_throttle": false, "pod_mem_leak": false, "metric_pool": false} {
+		"endpoint_impact": true, "endpoint_tail": false, "op_latency": false, "pod_cpu_throttle": false, "pod_mem_leak": false, "metric_pool": false} {
 		if ownedDetector(name) != want {
 			t.Error(name)
 		}

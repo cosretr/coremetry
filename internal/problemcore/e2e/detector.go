@@ -73,12 +73,12 @@ type detector struct {
 	loads   map[string]*series
 	facts   []*factState
 	byFact  map[factKey]*factState
-	hung    map[string]*episode // yük düşüşü + çağıranda hata → erişilemez
+	hung    detect.Hung // yük düşüşü + çağıranda hata → erişilemez
 }
 
 func newDetector(w *sim.World, denied string) *detector {
 	d := &detector{w: w, denied: denied, startNs: w.Start().UnixNano(), ents: map[string]sim.Entity{},
-		loads: map[string]*series{}, byFact: map[factKey]*factState{}, hung: map[string]*episode{}}
+		loads: map[string]*series{}, byFact: map[factKey]*factState{}}
 	for _, e := range w.Entities() {
 		d.ents[e.ID] = e
 		for _, m := range w.Measures(e.ID) {
@@ -270,41 +270,14 @@ func (d *detector) judgeCut(s *series, minute int, out *[]problemcore.Event) {
 	*out = append(*out, e)
 }
 
-// hungServices — açık yük düşüşü + çağıranlarda o hedefe hata: erişilemezlik
-// (karar 4b).
+// hungServices — erişilemeyen servisler (karar 4b); burada Problem açarlar.
 func (d *detector) hungServices(minute int, evs []problemcore.Event) []problemcore.Event {
 	if d.denied == "4" {
 		return nil
 	}
-	failing := map[string]bool{}
-	for _, e := range evs {
-		if e.Measure == problemcore.MDepErr && e.State == problemcore.StOpen {
-			failing[e.Target] = true
-		}
-	}
-	var out []problemcore.Event
-	for _, e := range evs {
-		if e.Measure != problemcore.MLoad || e.Observed >= e.Base && d.hung[e.Entity] == nil {
-			continue
-		}
-		ep := d.hung[e.Entity]
-		if ep == nil {
-			ep = &episode{}
-			d.hung[e.Entity] = ep
-		}
-		if !ep.open {
-			if e.State != problemcore.StOpen || e.Observed >= e.Base || !failing[e.Entity] {
-				continue
-			}
-			ep.begin(e.Entity+"|"+problemcore.MHung, e.StartNs)
-		}
-		h := e
-		h.ID, h.Measure, h.Class, h.Opens = ep.id, problemcore.MHung, problemcore.ClsUnavail, true
-		h.StartNs, h.Chronic, h.Peak = ep.start, ep.chronic, 0
-		if e.State == problemcore.StClean {
-			ep.finish(d.at(minute + 1))
-		}
-		out = append(out, h)
+	out := d.hung.Step(evs, d.at(minute+1))
+	for i := range out {
+		out[i].Opens = true
 	}
 	return out
 }

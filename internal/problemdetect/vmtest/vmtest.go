@@ -33,6 +33,8 @@ type Service struct {
 	// "grpc" (rpc_server_duration_milliseconds, rpc_grpc_status_code).
 	Family string
 	At     func(minute time.Time) Minute
+	// Routes — boşsa ve ailede başka rotalı servis yoksa rota etiketi yoktur.
+	Routes []Route
 }
 
 // Dep — çağıranın bir hedefe istemci serisi. Family: "http", "db", "messaging".
@@ -309,17 +311,24 @@ func (v *VM) labels(w http.ResponseWriter, match string, services []Service) {
 	}
 	for _, s := range services {
 		if uses(match, s.Family) {
-			names = []string{"__name__", "le", "service_name", fams[s.Family].status}
-			break
+			if len(names) == 0 {
+				names = []string{"__name__", "le", "service_name", fams[s.Family].status}
+			}
+			if len(s.Routes) > 0 {
+				names = append(names, routeLabel)
+				break
+			}
 		}
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": names})
 }
 
 func (v *VM) query(w http.ResponseWriter, q string, at int64, services []Service, partial bool) {
-	parts := partRe.FindAllStringSubmatch(q, -1)
-	known, out := v.clientRows(q, at)
-	if known += len(parts); known == 0 || known != strings.Count(q, "label_set(") {
+	rest, routes, rows, ok := v.routeRows(q, at, services)
+	parts := partRe.FindAllStringSubmatch(rest, -1)
+	known, out := v.clientRows(rest, at)
+	out = append(out, rows...)
+	if known += len(parts); !ok || known+routes == 0 || known != strings.Count(rest, "label_set(") {
 		http.Error(w, "sahte VM sorguyu tanımadı: "+q, http.StatusUnprocessableEntity)
 		return
 	}
@@ -397,8 +406,11 @@ func share(x float64) float64 {
 	return 1
 }
 
-func inGroup(sel, name string) bool {
-	for _, m := range groupRe.FindAllStringSubmatch(sel, -1) {
+func inGroup(sel, name string) bool { return matches(groupRe, sel, name) }
+
+// matches — seçicideki regex eşleyicilerinin hepsi değeri kapsıyor mu.
+func matches(matcher *regexp.Regexp, sel, name string) bool {
+	for _, m := range matcher.FindAllStringSubmatch(sel, -1) {
 		re, err := strconv.Unquote(`"` + m[1] + `"`)
 		if err != nil || !regexp.MustCompile("^(?:"+re+")$").MatchString(name) {
 			return false

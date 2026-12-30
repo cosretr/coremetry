@@ -27,6 +27,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/entity"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemcore/detect"
 	"github.com/cilcenk/coremetry/internal/problemdetect"
 )
 
@@ -130,6 +131,7 @@ type term struct {
 	own      bool                // son tikin kaynağı
 	ownKnown bool                // own geçerli (ilk tik koştu)
 	adopted  bool                // devralınan olaylar dedektöre verildi
+	hung     detect.Hung         // kendi tespitinden türeyen asılı servisler
 	owned    map[string]pc.Event // değişebilir kaynağın (ownedDetector ya da det) açık olayları
 	coverage *chstore.ProblemEngineCoverage
 	detErr   string // günlüğe yazılmış son dedektör hatası
@@ -357,7 +359,9 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 		return in, err
 	}
 	in.dropOwnPools()
+	from := len(in.batch.Events)
 	in.batch.Events = append(in.batch.Events, t.switched(own, in.owned, now)...)
+	to := len(in.batch.Events)
 	in.batch.Events = append(in.batch.Events, legacy...)
 	in.batch.Blind = append(in.batch.Blind, in.blind...)
 	e.refreshTopology(ctx, t, in.batch.Events, now)
@@ -388,6 +392,9 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 		if ev.Class == pc.ClsMonitor && ev.State == pc.StOpen {
 			in.batch.Blind = append(in.batch.Blind, pc.Scope{Source: ev.Source, Cluster: ev.Cluster})
 		}
+	}
+	if own {
+		in.batch.Events = append(in.batch.Events, t.hungServices(in.batch.Events[from:to], now)...)
 	}
 	t.markChronic(in.batch.Events, now)
 	in.partial = truncated || len(resolved) >= resolvedLimit
@@ -793,13 +800,13 @@ func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineSh
 }
 
 // reportSum — her tikte kendiliğinden değişen alanlar (an, süre, okunan satır
-// sayısı) içerik sayılmaz.
+// sayısı, tarama yaşı) içerik sayılmaz.
 func reportSum(r chstore.ProblemEngineShadow) (uint64, error) {
 	r.At = 0
 	r.Read.DurationMs, r.Read.MLRows, r.Read.OpenRows, r.Read.ResolvedRows, r.Read.Relations, r.Read.RelationReads = 0, 0, 0, 0, 0, 0
 	if r.Coverage != nil {
 		c := *r.Coverage
-		c.Queries, c.DurationMs = 0, 0
+		c.Queries, c.DurationMs, c.RouteScanAgeSec, c.RoutesNarrow = 0, 0, 0, 0
 		r.Coverage = &c
 	}
 	b, err := json.Marshal(r)

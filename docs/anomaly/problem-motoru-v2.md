@@ -418,7 +418,7 @@ Adlar ve seçiciler yalnız var olan yardımcılardan gelir. `S` = servis, `P` =
 | `pool_saturation` | yalnız Hikari: `hikaricp_connections_active / hikaricp_connections_max` (`runtimesig`) | `max by (svc, pool)`; lag ile aynı sorguda | servis × havuz |
 | `workload_down` | KSM: istenen ve hazır kopya (Deployment, StatefulSet; adlar `rollout`'taki) | Thanos, cluster başına 1 | bozuk iş yükü kadar |
 | `oom`, `crash_loop` | KSM: yeniden başlama + son sonlanma nedeni (`ml/pod_oom.go`) | Thanos, cluster başına 1 + yalnız sonuç varsa 1 | ≤ 200 |
-| endpoint `error_rate`, `resp_*` | RED aileleri, servis × rota | sayı, hata, p50, p90 tek sorguda | ≤ 4 × 2.000 |
+| endpoint `error_rate`, `resp_*` | RED aileleri, servis × rota | sayı, hata, p50, p90 tek sorguda; tam taramada ayrıca `[300s]` havuz ve servis başına rota sayısı | aile başına ≤ 6 × 2.000 + S; hata kolu yalnız hatası olan rotalar, ayrı tavanı yok |
 | `load`, `hung` | istek sayısından türetilir | ek sorgu yok | 0 |
 
 - OTel DB havuzunun kodda yalnız "kullanılan" ve "bekleme" adı var, üst sınırı yok (`chstore/ml_settings.go:109`). Doluluk yüzdesi Hikari dışında **ölçülemez**; tahmin edilmez.
@@ -485,6 +485,17 @@ Kabul, her dilimde: sahte VM ile uçtan uca tik testi (dakikada ≤ 8 sorgu say�
 - Thanos: tek sorguda veri varlığı, ayakta değil, yeni OOM ve çökme kolları; yalnız yeni OOM varsa ikinci sorgu. `kube_*_replicas` hiç yoksa cluster "ölçülemedi"dir. Canlı dizinde servisi bulunmayan iş yükü de olay üretir, servisi boş kalır.
 - Tek pod'lu iş yükünde tek OOM döngü sayılmaz (bugünkü `chstore.OOMPriority` ile aynı). OOM, çökme, "ayakta değil" ve node üstündeki bozuk varlık sayımı `e2e`'den `detect`'e taşındı; katalog sonucu değişmedi.
 - Sahte VM'de 3 servis, 3 istemci ailesi, lag ve havuzla öğrenme 144 dakikada bitti (test); bunun çoğu çiftlerin oynaklığıdır. Prod süresi ve yükü ölçülmedi. Birleşik Thanos ifadesi gerçek bir Thanos'ta koşmadı.
+
+**F2-3 uygulandı** (`problemdetect/endpoint.go`, `problemcore/detect/hung.go`, ekranda `ProblemEngineTab`). Plandan sapanlar ve sınırlar:
+- `own` iken `endpoint_impact` da eski yoldan okunmaz. `endpoint_tail`, `op_latency` ve `svc_breadth` kanıt olarak gelmeye devam eder.
+- Dar okumaya "eşiğe yakın" diye giriş ölçüsü, eşiğin düz yarısı değil taban ile eşiğin ortasıdır. Düz yarı, 100 ms'den yavaş her rotayı sürekli dar kümede tutardı.
+- Dar okuma yalnız izlenen rotaları sorar; sorgu 6.000 karakterle sınırlıdır, sığmayan rota sayılır. Olayı açık rota önce gelir ve tavana takılmaz.
+- Rota sorgusu bağımlılık süresinden de sonra, en sondadır. Tarama dakikasında taban doldurma ve etiket tazelemesi ona yer bırakır; dar okuma ancak taban doldurmaya da yer kalıyorsa koşar. Birleşik tarama ağır gelirse aile aile bölünür ve ardışık dakikalara yayılır.
+- Rota, servisinin yargılandığı ailede okunur; spanmetrics'in ayrı hata kolu rotada yoktur. Mutlak kural rotaya uygulanmaz.
+- Rota oynaklık havuzu yalnız tam taramadan ve geçmişten dolar. Okunan ama süresi gelmeyen rota yalnız hata oranında yargılanır.
+- Kök, katalogdaki gibi servistir; rota başlıkta görünür.
+- Asılı servis kararı `e2e`'den `detect.Hung`'a taşındı; `e2e` katalog çıktısı taşımadan öncekiyle aynı. Üründe hedefler çözüldükten sonra, yalnız `own` iken üretilir, `Opens = false` gider ve karar bekleyen sayılır (karar 4). Çağıranın hatası yalnız açılışta aranır; olay yük düşüşü bitince kapanır.
+- Sahte VM'de 3 servis, 4 rota, 3 istemci ailesi, lag ve havuzla rotaların öğrenmesi 293 dakikada bitti (test); servisler 84 dakikada. Yalnız rotası bozulan serviste olay 9 dakikada doğdu (test, tek servis). Prod'daki süre, sorgu yükü ve `histogram_quantiles` biçimi gerçek VM'de ölçülmedi.
 
 ### Bu gece dışarıda
 Node, host ve disk tespiti (olayları eski yoldan gelir) · JVM bellek, GC, CPU kısma · OTel havuz yüzdesi (üst sınır metriği yok) · kuyruk tüketen servisin giriş metriği · cluster boyutu (karar 9) · VM kayıt kuralı (karar 7) · exception · bakım verisini tabandan ayrıca çıkarma · tabanı diske yazma · `on` kipi ve yeni liste arayüzü · eski dedektörlerdeki 1.000 seri kesilmesinin düzeltilmesi · prod yük ölçümü.

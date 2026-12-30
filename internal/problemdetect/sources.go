@@ -85,7 +85,7 @@ func (a *aux) sources() []*source {
 // denenir; atlanan iş sayılmaz.
 func (r *run) discoverAux(first bool) []job {
 	var out []job
-	left := r.d.bud.left(r.now)
+	left := r.d.bud.left(r.now) - r.keep
 	for _, s := range r.d.sources() {
 		if (s.state == famUnknown) != first || r.now.Before(s.next) {
 			continue
@@ -139,7 +139,7 @@ func (d *Detector) forgetAux() {
 	}
 }
 
-// pruneAux — çift ve topic saatlerinden yalnız şimdiki ve sonraki saatin
+// pruneAux — çift, topic ve rota saatlerinden yalnız şimdiki ve sonraki saatin
 // tabanı tutulur: hepsi tutulsa bellek servis tabanının onlarca katı olurdu.
 func (d *Detector) pruneAux(end int64) {
 	hour := (end - 1) / hourSec * hourSec
@@ -147,11 +147,15 @@ func (d *Detector) pruneAux(end int64) {
 	for h, fr := range d.hours {
 		if !slices.Contains(keep, h) {
 			d.clearAux(fr)
+			d.clearEndpoints(fr)
 		}
 	}
-	d.depSeries = 0
+	d.depSeries, d.ep.series = 0, 0
 	for k := range d.pools {
-		if k.fam >= len(d.fams) {
+		switch {
+		case k.fam >= d.epBase():
+			d.ep.series++
+		case k.fam >= len(d.fams):
 			d.depSeries++
 		}
 	}
@@ -203,6 +207,7 @@ func (d *Detector) judgeAux(r *run, res *Result) {
 	d.judgeTopics(r, hours, res)
 	d.judgePools(r, res)
 	d.judgeWorkloads(r, res)
+	d.judgeEndpoints(r, hours, res)
 }
 
 func (r *run) auxQuery(key string, q []string, split *bool, done func(rows map[string][]chstore.SpanMetricSeries)) job {

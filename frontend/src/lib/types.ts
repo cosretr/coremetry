@@ -15731,7 +15731,19 @@ export interface ProblemEngineOldRow {
   id: string; ruleId: string; service?: string; severity?: string; startedAt: number;
   verdict: 'old_only' | 'unmeasured';
 }
+export interface ProblemEngineSetting {
+  mode: 'off' | 'shadow';
+  detect?: 'legacy' | 'own'; // yok = legacy
+}
+/** Motorun kendi ölçümünün kapsaması; yalnız detect own iken gelir. */
+export interface ProblemEngineCoverage {
+  services: number; measured: number; learning: number; queries: number; pending: number;
+  routes: number; routesMeasured: number; routesLearning: number; routesDropped: number;
+  routesNarrow: number; routesUnasked: number; routeScanAgeSec: number;
+  unmeasured?: string[]; skipped?: string[]; errors?: string[];
+}
 export interface ProblemEngineReport {
+  detect?: string; coverage?: ProblemEngineCoverage;
   at: number; mode: string; oldOpen: number; newOpen: number; newAnalysis: number; both: number;
   oldOnly: number; newOnly: number; oldUnmeasured: number; wouldSend: number;
   rows: ProblemEngineRow[]; oldRows: ProblemEngineOldRow[]; rowsDropped: number; oldRowsDropped: number;

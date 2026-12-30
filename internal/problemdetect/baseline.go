@@ -213,13 +213,14 @@ func (d *Detector) spreadOf(k seriesKey) float64 {
 }
 
 // poolFromFrames — tamamlanan 5 dakikalık dilimleri halkadan havuza ekler; ek
-// sorgu yok. Dakikası eksik dilim eklenmez.
+// sorgu yok. Dakikası eksik dilim eklenmez. Rota havuzu taramadan gelir: dar
+// okumanın dakikası bütün rotaları taşımaz.
 func (d *Detector) poolFromFrames(end int64) {
 	if h := end / hourSec; h != d.hour {
 		d.hour, d.spread = h, map[seriesKey]float64{}
 	}
 	for slot := end/slotSec - 1; slot >= end/slotSec-2 && slot > d.anchor; slot-- {
-		for i := range d.slots { // RED ve bağımlılık aileleri
+		for i := range d.epBase() { // RED ve bağımlılık aileleri
 			if d.slots[i][slot] {
 				continue
 			}
@@ -246,7 +247,7 @@ func (d *Detector) poolFromFrames(end int64) {
 
 func (d *Detector) addSlot(fam int, slot int64, calls, failed map[string]float64) {
 	d.slots[fam][slot] = true
-	dep := fam >= len(d.fams)
+	dep, ep := fam >= len(d.fams) && fam < d.epBase(), fam >= d.epBase()
 	for s, c := range calls {
 		if c > 0 {
 			k := seriesKey{fam, s}
@@ -255,6 +256,12 @@ func (d *Detector) addSlot(fam int, slot int64, calls, failed map[string]float64
 					continue
 				}
 				d.depSeries++
+			}
+			if ep && d.pools[k] == nil {
+				if d.ep.series >= maxRoutes && !d.tracked(s) {
+					continue
+				}
+				d.ep.series++
 			}
 			d.pools[k] = append(d.pools[k], slotPool{slot, float32(c), float32(min(failed[s], c))})
 		}
@@ -266,8 +273,8 @@ func (d *Detector) addSlot(fam int, slot int64, calls, failed map[string]float64
 // fill — bütçede kalan yerle, §8b sırasında: şimdiki saatin 3 günü, oynaklık,
 // kalan günler ve sonraki saat, en son havuzu yetmeyen seriler için daha eski
 // dilimler. Bağımlılık ve lag tabanının ilk 3 günü servis oynaklığından önce,
-// kalanı sonra gelir. reserve: sonraki işe bırakılan istek. Rapora "atlandı"
-// yazılmaz: bitene dek her dakika sürer.
+// kalanı sonra gelir; rotalar hepsinden sonradır. reserve: sonraki işe bırakılan
+// istek. Rapora "atlandı" yazılmaz: bitene dek her dakika sürer.
 func (r *run) fill(ctx context.Context, reserve int) {
 	d := r.d
 	hour := (r.end - 1) / hourSec * hourSec
@@ -300,6 +307,11 @@ func (r *run) fill(ctx context.Context, reserve int) {
 	add(r.depSpreadJobs(wantSlots, left))
 	hours(now, askedAux, r.auxHourJobs)
 	hours(next, askedAux, r.auxHourJobs)
+	askedEp := map[int64]bool{}
+	hours(first, askedEp, r.epHourJobs)
+	add(r.epSpreadJobs(wantSlots, left))
+	hours(now, askedEp, r.epHourJobs)
+	hours(next, askedEp, r.epHourJobs)
 	if d.thin && left > 0 && len(jobs) == 0 {
 		add(r.spreadJobs(keepSlots, left))
 	}

@@ -54,8 +54,8 @@ func TestAuxBudgetAndQuietFleet(t *testing.T) {
 			{Caller: "orders", Target: "pay.example", Family: "http", At: steady(200, 0.002, 8)},
 			{Caller: "cart", Target: "order-events", Family: "messaging", At: steady(100, 0, 9)}},
 		Lag: []vmtest.Gauge{{Service: "cart", Name: "order-events", At: flat(400)}}, Pool: []vmtest.Gauge{{Service: "orders", Name: "main", At: flat(0.4)}}},
-		http("orders", steady(600, 0.002, 1)), http("cart", steady(90, 0.01, 2)),
-		vmtest.Service{Name: "ledger", Family: "grpc", At: steady(400, 0.001, 4)})
+		routed(http("orders", steady(600, 0.002, 1)), rota("/a", steady(600, 0.002, 1))), http("cart", steady(90, 0.01, 2)),
+		routed(vmtest.Service{Name: "ledger", Family: "grpc", At: steady(400, 0.001, 4)}, rota("Ledger/Post", steady(400, 0.001, 4))))
 	prev, learned := 0, 0
 	var r Result
 	for m := range 300 {

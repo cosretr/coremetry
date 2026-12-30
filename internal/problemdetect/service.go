@@ -45,6 +45,7 @@ type family struct {
 	scale       float64
 	state       famState
 	svc, status string // status "" = hata ölçülemez
+	route       string // "" = rota ölçülemez
 	next        time.Time
 	rows        int // son dakikanın bucket satırı: doluluk
 	offs        int // oynaklık sorgusundaki dilim sayısı
@@ -77,7 +78,8 @@ func (c *cell[T]) put(parts, i int, m map[string]T) {
 
 // frame — bir pencerenin (dakika ya da saat) okuması, aile başına.
 // rt ve er'de önce RED aileleri, sonra bağımlılık aileleri (depFam.id) durur;
-// ikincilerin anahtarı pairKey, RTPoint'inde yalnız Load doludur.
+// ikincilerin anahtarı pairKey, RTPoint'inde yalnız Load doludur. En sonda rota
+// aileleri (epID) gelir; onların hücresi yalnız sorulan rotaları taşır.
 type frame struct {
 	rt []cell[ml.RTPoint]
 	er []cell[float64] // başarısız istek; satırı yoksa 0
@@ -86,12 +88,15 @@ type frame struct {
 	lat5 []cell[quantiles] // aynısı, son 5 dakikanın havuzu
 	lag  cell[float64]     // topicKey → bekleyen kayıt
 	pool cell[poolPoint]   // servis → en dolu havuz
+
+	ep5 []cell[routePoint] // aile → rotanın son 5 dakikası
 }
 
 func (d *Detector) newFrame() *frame {
-	n := len(d.fams) + len(d.deps)
+	n := d.epBase() + len(d.fams)
 	return &frame{rt: make([]cell[ml.RTPoint], n), er: make([]cell[float64], n),
-		lat: make([]cell[quantiles], len(d.deps)), lat5: make([]cell[quantiles], len(d.deps))}
+		lat: make([]cell[quantiles], len(d.deps)), lat5: make([]cell[quantiles], len(d.deps)),
+		ep5: make([]cell[routePoint], len(d.fams))}
 }
 
 // settle — keşfin "yok" dediği aile okunmuş sayılır.
@@ -128,7 +133,7 @@ func (labelVM) QueryPromQLInstant(context.Context, string, time.Time) ([]chstore
 // önce); değilse süresi dolanların, kalan yere sığdığı kadar tazelenmesi.
 func (r *run) discover(first bool) []job {
 	var out []job
-	left := r.d.bud.left(r.now)
+	left := r.d.bud.left(r.now) - r.keep
 	for _, f := range r.d.fams {
 		if (f.state == famUnknown) != first || r.now.Before(f.next) {
 			continue
@@ -136,11 +141,11 @@ func (r *run) discover(first bool) []job {
 		if left -= discoverCost; left < 0 && !first {
 			break // eski etiketle okuma sürer, sonraki dakika tazelenir
 		}
-		var svc, status string
+		var svc, route, status string
 		out = append(out, job{key: "etiket:" + f.pin.ID, cost: discoverCost,
 			read: func(ctx context.Context) (err error) {
 				to := time.Unix(r.end, 0)
-				svc, status, err = ml.DiscoverREDLabels(ctx, labelVM{r.d.o.VM}, f.pin, to.Add(-15*time.Minute), to)
+				svc, route, status, err = ml.DiscoverREDLabels(ctx, labelVM{r.d.o.VM}, f.pin, to.Add(-15*time.Minute), to)
 				return err
 			},
 			done: func(err error) bool {
@@ -148,12 +153,12 @@ func (r *run) discover(first bool) []job {
 				case err != nil: // eski etiket kalır
 					f.next = r.now.Add(labelsErr)
 				case svc == "":
-					f.state, f.svc, f.status, f.next = famAbsent, "", "", r.now.Add(labelsGone)
+					f.state, f.svc, f.route, f.status, f.next = famAbsent, "", "", "", r.now.Add(labelsGone)
 				default:
-					if f.state == famAbsent || f.svc != svc || f.status != status {
+					if f.state == famAbsent || f.svc != svc || f.route != route || f.status != status {
 						r.d.forget(f.idx)
 					}
-					f.state, f.svc, f.status, f.next = famPresent, svc, status, r.now.Add(labelsOK)
+					f.state, f.svc, f.route, f.status, f.next = famPresent, svc, route, status, r.now.Add(labelsOK)
 				}
 				return false
 			}})
@@ -164,7 +169,9 @@ func (r *run) discover(first bool) []job {
 // forget — ailenin etiketi değişti: saatleri yeniden okunur.
 func (d *Detector) forget(fam int) {
 	for _, h := range d.hours {
-		h.rt[fam], h.er[fam] = cell[ml.RTPoint]{}, cell[float64]{}
+		for _, i := range []int{fam, d.epID(fam)} {
+			h.rt[i], h.er[i] = cell[ml.RTPoint]{}, cell[float64]{}
+		}
 	}
 }
 

@@ -13,7 +13,7 @@ vi.mock('@/lib/api', async orig => {
   const real = await orig<typeof import('@/lib/api')>();
   return { ...real, api: { ...real.api, problemEngine: m.mode, problemEngineReport: m.report, saveProblemEngine: m.save } };
 });
-import { ProblemEngineTab, engineSummary } from './ProblemEngineTab';
+import { ProblemEngineTab, coverageSentence, engineSummary } from './ProblemEngineTab';
 
 const REPORT: ProblemEngineReport = {
   at: 1.79e18, mode: 'shadow', oldOpen: 7, newOpen: 2, newAnalysis: 0, both: 6, oldOnly: 1, newOnly: 1, oldUnmeasured: 0, wouldSend: 1,
@@ -59,8 +59,53 @@ describe('ProblemEngineTab', () => {
     const box = el.querySelector('[role="checkbox"]') as HTMLElement;
     await vi.waitFor(() => { expect(box.getAttribute('aria-checked')).toBe('true'); });
     await act(async () => { box.click(); });
-    await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toBe('off'); });
+    await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'off' }); });
     await vi.waitFor(() => { expect(box.getAttribute('aria-checked')).toBe('false'); });
+  });
+
+  const COVERAGE: NonNullable<ProblemEngineReport['coverage']> = {
+    services: 40, measured: 37, learning: 5, queries: 7, pending: 1, routes: 120, routesMeasured: 96, routesLearning: 12, routesDropped: 24,
+    routesNarrow: 3, routesUnasked: 0, routeScanAgeSec: 200, unmeasured: ['endpoint (grpc_legacy): rota etiketi yok'],
+  };
+  const boxes = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+
+  it('kapsama cümlesi: ölçülemeyen yalnız varsa söylenir', () => {
+    expect(coverageSentence(COVERAGE)).toBe('40 servisin 37 tanesi ölçülüyor, 5 tanesi öğreniyor. 3 servis şu an ölçülemiyor.');
+    expect(coverageSentence({ ...COVERAGE, measured: 40 })).toBe('40 servisin 40 tanesi ölçülüyor, 5 tanesi öğreniyor.');
+    expect(coverageSentence({ ...COVERAGE, services: 0, measured: 0, learning: 0 })).toBe('Henüz ölçülen servis yok.');
+  });
+
+  it('kendisi bulsun anahtarı detect yazar', async () => {
+    m.mode.mockResolvedValue({ mode: 'shadow' });
+    m.report.mockResolvedValue({ ...REPORT, detect: 'legacy' });
+    m.save.mockResolvedValue({ mode: 'shadow', detect: 'own' });
+    const el = await mount();
+    await vi.waitFor(() => { expect(boxes(el)[1]?.hasAttribute('disabled')).toBe(false); });
+    expect(el.textContent).toContain('Sorunları kendisi bulsun');
+    expect(el.textContent).toContain("VictoriaMetrics'e dakikada en çok 8 sorgu ekler.");
+    expect(el.textContent).not.toContain('tanesi ölçülüyor');
+    await act(async () => { boxes(el)[1]!.click(); });
+    await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'shadow', detect: 'own' }); });
+    await vi.waitFor(() => { expect(boxes(el)[1]!.getAttribute('aria-checked')).toBe('true'); });
+  });
+
+  it('motor kapanınca seçim korunur ve devre dışı kalır', async () => {
+    m.mode.mockResolvedValue({ mode: 'shadow', detect: 'own' });
+    m.report.mockResolvedValue({ ...REPORT, detect: 'own', coverage: COVERAGE });
+    m.save.mockResolvedValue({ mode: 'off', detect: 'own' });
+    const el = await mount();
+    await vi.waitFor(() => { expect(el.textContent).toContain(coverageSentence(COVERAGE)); });
+    // Ayrıntı kapalı gelir, istenince açılır.
+    expect(el.textContent).not.toContain('rota etiketi yok');
+    const more = [...el.querySelectorAll('button')].find(b => b.textContent?.includes('Ölçüm ayrıntısı'))!;
+    await act(async () => { more.click(); });
+    expect(el.textContent).toContain('rota etiketi yok');
+    await act(async () => { boxes(el)[0]!.click(); });
+    // detect gönderilmez: sunucu kayıtlı değeri korur ve geri döner.
+    await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'off' }); });
+    await vi.waitFor(() => { expect(boxes(el)[1]!.hasAttribute('disabled')).toBe(true); });
+    expect(boxes(el)[1]!.getAttribute('aria-checked')).toBe('true');
+    expect(el.textContent).not.toContain('tanesi ölçülüyor');
   });
 
   it('rapor yokken boş hâl', async () => {

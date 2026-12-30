@@ -11,6 +11,7 @@ import (
 	"time"
 
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemcore/detect"
 	"github.com/cilcenk/coremetry/internal/problemdetect"
 )
 
@@ -21,7 +22,7 @@ const reasonSwitched = "kaynak değişti"
 // Pod'un CPU kısması ve bellek artışı eski yoldan gelir.
 func ownedDetector(name string) bool {
 	switch name {
-	case "svc_error_rate", "svc_response_time", "dependency_error_rate", "dependency_latency",
+	case "svc_error_rate", "svc_response_time", "endpoint_impact", "dependency_error_rate", "dependency_latency",
 		"svc_downstream_error", "metric_kafka", "pod_oom":
 		return true
 	}
@@ -127,9 +128,15 @@ func (t *term) switched(own bool, evs []pc.Event, now time.Time) []pc.Event {
 			e.State, e.EndNs, e.EndReason = pc.StClosed, now.UnixNano(), reasonSwitched
 			out = append(out, e)
 		}
-		t.owned = map[string]pc.Event{}
+		t.owned, t.hung = map[string]pc.Event{}, detect.Hung{}
 	}
 	t.own, t.ownKnown = own, true
+	t.keepOwned(evs)
+	return out
+}
+
+// keepOwned — kaynak değişirse kapatılacak açık olaylar.
+func (t *term) keepOwned(evs []pc.Event) {
 	for _, e := range evs {
 		k := e.Entity + "|" + e.Measure + "|" + e.TargetRaw
 		if e.State == pc.StOpen || e.State == pc.StBlind {
@@ -138,5 +145,20 @@ func (t *term) switched(own bool, evs []pc.Event, now time.Time) []pc.Event {
 			delete(t.owned, k)
 		}
 	}
+}
+
+// hungServices — asılı servisler (karar 4b): yükü düşen ve çağıranların
+// ulaşamadığı. Hedefler çözüldükten sonra çağrılır. Karar onay bekliyor: olay
+// yalnız kanıttır, Problem açmaz. Toplu iş servisinin yük olayı yoktur, asılı
+// da sayılmaz.
+func (t *term) hungServices(evs []pc.Event, now time.Time) []pc.Event {
+	out := t.hung.Step(evs, now.UnixNano())
+	for i := range out {
+		out[i].Opens = false
+		if out[i].State == pc.StOpen && t.coverage != nil {
+			t.coverage.Pending++
+		}
+	}
+	t.keepOwned(out)
 	return out
 }

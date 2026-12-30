@@ -38,14 +38,17 @@ func REDBucketSel(pin anomaly.REDFamilyPin, matchers ...string) string {
 // MatchRe — etiket=~"regex".
 func MatchRe(label, re string) string { return mRe(label, re) }
 
+// MatchSet — etiket dolu.
+func MatchSet(label string) string { return mSet(label) }
+
 // PinMsScale — aile birimi → ms.
 func PinMsScale(pin anomaly.REDFamilyPin) float64 { return pinMsScale(pin) }
 
-// DiscoverREDLabels — ailenin servis ve durum etiketi, önbelleksiz. Servis
+// DiscoverREDLabels — ailenin servis, rota ve durum etiketi, önbelleksiz. Servis
 // etiketi "" ve hata yoksa aile bu VM'de yoktur.
-func DiscoverREDLabels(ctx context.Context, vm anomaly.REDVM, pin anomaly.REDFamilyPin, from, to time.Time) (service, status string, err error) {
+func DiscoverREDLabels(ctx context.Context, vm anomaly.REDVM, pin anomaly.REDFamilyPin, from, to time.Time) (service, route, status string, err error) {
 	fl, _, err := discoverFamilyLabels(ctx, vm, pin, from, to, traceFamilyLabels{}, false)
-	return fl.svc, fl.status, err
+	return fl.svc, fl.route, fl.status, err
 }
 
 // GroupLabels — vmetrics GroupKey → etiketler.

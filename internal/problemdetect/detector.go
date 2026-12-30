@@ -1,6 +1,6 @@
 // Package problemdetect — Problem motoru v2'nin kendi tespiti
 // (docs/anomaly/problem-motoru-v2.md §2.2, §4.2, §8b): servis hata oranını,
-// yanıt süresini, yükü, bağımlılıkları ve doygunluğu VictoriaMetrics'ten, iş
+// yanıt süresini, yükü, rotaları, bağımlılıkları ve doygunluğu VictoriaMetrics'ten, iş
 // yükü çökmelerini Thanos'tan okur, problemcore/detect kurallarıyla olay
 // üretir. Hiçbir şey yazmaz; bellek liderlik süresincedir.
 //
@@ -117,6 +117,7 @@ type memory struct {
 
 	eps map[epKey]*episode
 	*aux
+	ep *epMemory
 
 	need []int // servislerin kullandığı aileler, kalabalıktan aza
 	thin bool  // geçmiş havuzu yetmeyen seri var
@@ -142,9 +143,10 @@ func (d *Detector) Reset() {
 		m.slots = append(m.slots, map[int64]bool{})
 	}
 	m.aux = newAux(len(m.fams))
-	for range m.deps {
+	for range len(m.deps) + len(m.fams) { // bağımlılık ve rota aileleri
 		m.slots = append(m.slots, map[int64]bool{})
 	}
+	m.ep = newEpMemory(len(m.fams))
 	d.memory = m
 }
 
@@ -174,12 +176,30 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 	}
 	views := d.views(r.end)
 	d.needFrom(views, r)
+	d.setServices(views)
 	if d.o.VM != nil && d.o.VM.Configured() {
+		// Rota sorgusuna ve bağımlılık süresine yer: etiket tazelemesi tarama
+		// dakikasını bekler, dar okumayı ancak kendine de yer kalıyorsa.
+		keep := 1 + min(len(d.pairs), 1)
+		if len(r.scanDue()) > 0 || len(d.ep.routes) > 0 && d.bud.left(now)-keep >= discoverCost {
+			r.keep = keep
+		}
 		r.exec(ctx, r.discover(false))
 		r.exec(ctx, r.discoverAux(false))
 		lat := r.latencyJobs()
-		r.fill(ctx, min(len(lat), 1))
+		ep, scan := r.endpointJob()
+		// Rota sorgusu son sıradadır. Tarama yine de 5 dakikada bir yer alır; dar
+		// okuma ancak taban doldurmaya da yer kalıyorsa.
+		reserve := min(len(lat), 1)
+		switch {
+		case scan:
+			reserve = len(lat) + 1
+		case len(ep) > 0 && d.bud.left(now)-reserve >= 2:
+			reserve++
+		}
+		r.fill(ctx, reserve)
 		r.exec(ctx, lat)
+		r.exec(ctx, ep)
 	}
 	pods()
 	d.prune(r.end)

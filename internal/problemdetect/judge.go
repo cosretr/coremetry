@@ -27,7 +27,7 @@ const (
 )
 
 // epKey — olayın öznesi ve ölçüsü. Servis olaylarında ent ve sub boştur;
-// bağımlılıkta sub "aile@hedef", kuyruk ve iş yükünde ent varlık kimliğidir.
+// bağımlılıkta sub "aile@hedef", rota, kuyruk ve iş yükünde ent varlık kimliğidir.
 type epKey struct{ svc, measure, ent, sub string }
 
 func svcKey(svc, measure string) epKey { return epKey{svc: svc, measure: measure} }
@@ -62,6 +62,9 @@ func (k epKey) event() pc.Event {
 	case strings.HasPrefix(k.ent, queuePrefix):
 		e.Kind = "queue" // devralınan olayda servis kimlikten; ölçülünce reading.svc
 		e.Service, _, _ = strings.Cut(strings.TrimPrefix(k.ent, queuePrefix), "/")
+	case strings.HasPrefix(k.ent, endpointPrefix):
+		e.Kind = "endpoint" // servis, kuyruktaki gibi
+		e.Service, _, _ = splitEndpoint(k.ent)
 	case k.ent != "":
 		ref, _ := entity.ParseID(k.ent)
 		e.Kind, e.Source, e.Cluster, e.Namespace = "workload", srcThanos, ref.ClusterID, ref.Namespace
@@ -229,7 +232,7 @@ type reading struct {
 	seen    bool   // bu dakika ölçüldü
 	start   int64  // olay açılırsa başlangıcı (unix ns); 0 = halkadan
 	closeAt int    // kapanış için temiz dakika; 0 = closeClean
-	svc     string // kuyruk ve iş yükü olayının servisi
+	svc     string // rota, kuyruk ve iş yükü olayının servisi
 	class   pc.Class
 }
 
@@ -523,6 +526,12 @@ func (d *Detector) finish(key epKey, ep *episode, at int64) {
 	case key.measure == pc.MDepErr || key.measure == pc.MDepLat:
 		_, target, _ := strings.Cut(key.sub, "@")
 		name = pairKey(key.svc, target)
+	case strings.HasPrefix(key.ent, endpointPrefix):
+		x, ok := d.ep.routes[key.ent]
+		if !ok {
+			return
+		}
+		name = x.key()
 	case key.measure == pc.MLag:
 		name = topicKey(ep.last.Service, strings.TrimPrefix(key.ent, queueID(ep.last.Service, "")))
 	default:
@@ -606,6 +615,16 @@ func parseID(id string) (key epKey, start int64, ok bool) {
 	i := strings.LastIndexByte(id, '|')
 	if i < 0 {
 		return epKey{}, 0, false
+	}
+	if strings.HasPrefix(id, endpointPrefix) { // rota "|" ve "@" içerebilir
+		min, err := strconv.ParseInt(id[i+1:], 10, 64)
+		j := strings.LastIndexByte(id[:i], '|')
+		if err != nil || min <= 0 || min > math.MaxInt64/minuteNs || j < 0 {
+			return epKey{}, 0, false
+		}
+		key = epKeyOf(id[j+1:i], id[:j])
+		_, _, ok = splitEndpoint(key.ent)
+		return key, min * minuteNs, ok && slices.Contains(epMeasures, key.measure)
 	}
 	min, err := strconv.ParseInt(id[i+1:], 10, 64)
 	ent, tail, found := strings.Cut(id[:i], "|")

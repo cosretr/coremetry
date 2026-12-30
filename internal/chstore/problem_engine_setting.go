@@ -10,7 +10,7 @@ package chstore
 //	  on      bu sürümde YOK: yazılamaz, saklı bulunursa varsayılan sayılır
 //	               + "detect":"legacy"|"own" (yok = legacy)
 //	  legacy  olaylar eski dedektörlerden gelir; motor VictoriaMetrics'e hiç sormaz
-//	  own     servis hata oranı ve yanıt süresini motor kendisi okur (§8b)
+//	  own     servis, rota, bağımlılık ve kuyruk ölçülerini motor kendisi okur (§8b)
 //	problem_engine_shadow  iki motorun karşılaştırma raporu
 //	problem_engine_index   lider devrinde Problem kimliğini taşıyan dizin
 
@@ -244,6 +244,18 @@ type ProblemEngineCoverage struct {
 	Topics         int `json:"topics"`
 	TopicsLearning int `json:"topicsLearning"`
 	Pools          int `json:"pools"` // havuzu ölçülen servis
+
+	// Rotalar. Routes: son taramada isteği olan; RoutesMeasured: izlenenlerden son
+	// 5 dakikada okunan; RoutesDropped: servis başına 10 ya da toplam 2.000 tavanına
+	// takılan. RoutesNarrow: bu dakikanın dar okumasındaki rota, RoutesUnasked:
+	// sorguya sığmayan. RouteScanAgeSec: en eski ailenin son tam taramasının yaşı.
+	Routes          int   `json:"routes"`
+	RoutesMeasured  int   `json:"routesMeasured"`
+	RoutesLearning  int   `json:"routesLearning"`
+	RoutesDropped   int   `json:"routesDropped"`
+	RoutesNarrow    int   `json:"routesNarrow"`
+	RoutesUnasked   int   `json:"routesUnasked"`
+	RouteScanAgeSec int64 `json:"routeScanAgeSec"`
 
 	Clusters         int      `json:"clusters"`
 	ClustersMeasured int      `json:"clustersMeasured"`

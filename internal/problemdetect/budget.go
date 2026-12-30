@@ -97,6 +97,7 @@ type run struct {
 	d       *Detector
 	now     time.Time
 	end     int64 // son tam dakikanın sonu (unix sn)
+	keep    int   // etiket tazelemesinin dokunmadığı istek
 	skipped []string
 	errs    []string
 }
