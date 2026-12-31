@@ -19598,7 +19598,8 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   - Olağan kaynak özeti (ör. süreç yeniden başladıktan sonra) giderken üyelerinin bekleyen kayıtları önce kapatılır: aynı gruplar iki kez gitmez.
   - Incidents emekli (`IncidentsEnabled` üretimde hep false): bugün incident açılış bildirimi yoktur, yol ancak anahtar açılırsa çalışır.
   - 5 mesaj eşiği türlerin toplamıdır; özet başlığı tür sayılarını yazar.
-- Kapsam dışı, davranışı aynı: pencereye denk gelen şiddet yükselmesi, çözülme ve CoSRE takibi. (P1 exception ekip maili 2026-12-31'de kapsama girdi.)
+- Kapsam dışı, davranışı aynı: pencereye denk gelen şiddet yükselmesi, çözülme ve CoSRE takibi. (P1 exception ekip maili ve P1'e
+  yükselen Problem 2026-12-31'de kapsama girdi.)
 
 ## 2026-12-30 — Servis hata oranı ve yanıt süresi alarmları bütün servisleri okur
 - Neden: VM cevabı 1.000 seride sessizce kesiliyordu; 1.374 servisli kurulumda iki alarm servislerin bir bölümünü hiç görmüyordu. VM satırları
@@ -19639,6 +19640,16 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   grup hâlâ mailin koşullarını taşıyorsa (P1, son 5 dk içinde görülmüş) ilk tik bir kez gönderir. Lider değişimi bir şey kaybettirmez. Metin aynıdır.
 - Soru kanal bildirimininkiyle aynı kapıya sorulur (`maintenanceSilenced`, şiddet `critical`): yalnız `warning` susturan pencere P1 mailini susturmaz;
   pencere listesi okunamazsa son bilinen liste geçerlidir. Kanalın geciken bildirimi ile mail birbirini "gönderildi" saymaz, ikisi de birer kez gider.
+
+## 2026-12-31 — Bakımda P1'e yükselen Problem pencere bitince bildirilir
+- Karar (operatör): "Evet, bakım bitince hâlâ açıksa bir kez bildirilsin." Pencerede susan yükselme aynı bekleyen listeye yazılır
+  (`MaintenanceNotice.Escalated`, satır `nmx:escalation:<problemId>:<heldAt>`); son pencere bitince Problem hâlâ açık ve P1 ise bir kez gider.
+  Kapanan, üstlenilen ya da P1'den inen Problem bildirilmez. Yeni tablo yok; eski sürümler bu satırı tanımaz ve dokunmaz.
+- Her susan Problem yükselmesi kaydedilir, P1 koşulu pencere bitince sorulur: pencerede önce kritik olup sonra P1'e çıkan da kapsanır.
+- Pencerede açılan Problem'in açılış kaydı da gidecekse yalnız o gider, güncel öncelikle. Açılışı yükselmeden önce bildirildiyse yükselme gider.
+- Bildirim olağan yükselmenin hunisinden geçer: tür süzgeci, susturma ve kanal tekilleştirmesi aynı; ekip maili Problem başına bir kez kalır.
+- En çok bir kez (kayıt gönderimden önce kapatılır). Yeni cümle: "Bu Problem bakım penceresi sırasında P1'e yükseldi; bildirimi bu yüzden gecikti."
+- Kapsam dışı: incident yükselmesi, çözülme, CoSRE takibi.
 
 ## 2026-12-31 — Hatanın kod satırlarını bütün roller görür
 - Karar (operatör): "viewer rolü de görsün." "Kodu aç" tıklanınca hatanın satırı ve ±1 komşusu span ayrıntısında çizilir; sunucu dosyanın tamamını asla
