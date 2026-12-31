@@ -28,7 +28,7 @@ var unmeasured = []string{"ortak kaçırılan arıza", "tespit gecikmesi", "kapa
 func Compare(old []chstore.Problem, cur []*pc.Problem, now time.Time) chstore.ProblemEngineShadow {
 	r := chstore.ProblemEngineShadow{At: now.UnixNano(), OldOpen: len(old), Unmeasured: slices.Clone(unmeasured),
 		Rows: []chstore.ProblemEngineRow{}, OldRows: []chstore.ProblemEngineOldRow{}, CappedDetectors: []string{}}
-	byMember, byEntity := map[string]int{}, map[string]int{}
+	m := newMatcher(cur)
 	for _, p := range cur {
 		if p.Status != "open" && p.Status != "analysis" {
 			continue
@@ -38,32 +38,10 @@ func Compare(old []chstore.Problem, cur []*pc.Problem, now time.Time) chstore.Pr
 		} else {
 			r.NewAnalysis++
 		}
-		i := len(r.Rows)
 		r.Rows = append(r.Rows, row(p))
-		for _, m := range p.Members {
-			byMember[m] = i
-			if at := strings.LastIndexByte(m, '@'); at > 0 { // aynı kaynağın sonraki bölümü
-				byMember[m[:at]] = i
-			}
-		}
-		for _, e := range append([]string{p.Root.Entity}, p.Affected...) {
-			for _, k := range entityKeys(e) {
-				if _, ok := byEntity[k]; !ok || p.Status == "open" {
-					byEntity[k] = i
-				}
-			}
-		}
 	}
 	for _, p := range old {
-		i, hit := byMember[p.ID]
-		ev, fed := FromLegacyProblem(p, false)
-		if !hit {
-			subj := ev.Entity
-			if !fed {
-				subj, _ = subjectOf(p)
-			}
-			i, hit = byEntity[subj]
-		}
+		i, hit := m.find(p)
 		if hit {
 			r.Both++
 			w := &r.Rows[i]
@@ -76,7 +54,7 @@ func Compare(old []chstore.Problem, cur []*pc.Problem, now time.Time) chstore.Pr
 		o := chstore.ProblemEngineOldRow{ID: p.ID, RuleID: p.RuleID, Service: p.Service, Severity: p.Severity,
 			StartedAt: p.StartedAt, Verdict: chstore.EngineVerdictUnmeasured}
 		// anomaly-auto: satırı ML olayından doğar; olayı v2 de okuyor.
-		if fed || strings.HasPrefix(p.RuleID, chstore.PromotedAnomalyRulePrefix) {
+		if _, fed := FromLegacyProblem(p, false); fed || strings.HasPrefix(p.RuleID, chstore.PromotedAnomalyRulePrefix) {
 			o.Verdict = chstore.EngineVerdictOldOnly
 			r.OldOnly++
 		} else {
@@ -99,6 +77,63 @@ func Compare(old []chstore.Problem, cur []*pc.Problem, now time.Time) chstore.Pr
 		r.OldRows, r.OldRowsDropped = r.OldRows[:maxOldRows], n
 	}
 	return r
+}
+
+// matcher — eski kayıt → v2'nin etkin Problemi (etkinler arasındaki sırası).
+type matcher struct {
+	byMember, byEntity map[string]int
+	open               []bool
+}
+
+func newMatcher(cur []*pc.Problem) *matcher {
+	m := &matcher{byMember: map[string]int{}, byEntity: map[string]int{}}
+	for _, p := range cur {
+		if p.Status != "open" && p.Status != "analysis" {
+			continue
+		}
+		i := len(m.open)
+		m.open = append(m.open, p.Status == "open")
+		for _, id := range p.Members {
+			m.byMember[id] = i
+			if at := strings.LastIndexByte(id, '@'); at > 0 { // aynı kaynağın sonraki bölümü
+				m.byMember[id[:at]] = i
+			}
+		}
+		for _, e := range append([]string{p.Root.Entity}, p.Affected...) {
+			for _, k := range entityKeys(e) {
+				if _, ok := m.byEntity[k]; !ok || p.Status == "open" {
+					m.byEntity[k] = i
+				}
+			}
+		}
+	}
+	return m
+}
+
+func (m *matcher) find(p chstore.Problem) (int, bool) {
+	if i, ok := m.byMember[p.ID]; ok {
+		return i, true
+	}
+	subj, _ := subjectOf(p)
+	if ev, fed := FromLegacyProblem(p, false); fed {
+		subj = ev.Entity
+	}
+	i, ok := m.byEntity[subj]
+	return i, ok
+}
+
+// covered — SAF: açık bir v2 Probleminin karşıladığı eski kayıtlar.
+func covered(cur []*pc.Problem, old ...[]chstore.Problem) map[string]bool {
+	m := newMatcher(cur)
+	out := map[string]bool{}
+	for _, ps := range old {
+		for _, p := range ps {
+			if i, ok := m.find(p); ok && m.open[i] {
+				out[p.ID] = true
+			}
+		}
+	}
+	return out
 }
 
 func row(p *pc.Problem) chstore.ProblemEngineRow {

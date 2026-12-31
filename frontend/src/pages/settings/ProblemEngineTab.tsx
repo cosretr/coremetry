@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField } from '@/components/coremetry/Field';
+import { useT } from '@/lib/i18n';
+import { useConfirm } from '@/components/coremetry/Confirm';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { KeyValue } from '@/components/coremetry/KeyValue';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
@@ -10,9 +12,11 @@ import { apiErrorText } from '@/lib/api';
 import { useProblemEngine } from '@/lib/queries/problemEngine';
 import type { ProblemEngineCoverage, ProblemEngineOldRow, ProblemEngineReport, ProblemEngineRow } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
+import { ProblemEngineTransition, switchBlockers } from './ProblemEngineTransition';
 
 // Problem motoru v2 — bugünkü alarmlar ile yeni motorun Problemleri yan yana.
-// Motor gölgededir: Problemler listesini ve bildirimi değiştirmez.
+// Gölgede Problemler listesi ve bildirim değişmez; "devreye al" ikisini de yeni
+// motora verir. Motor kendiliğinden geçmez.
 
 const CONFIDENCE: Record<string, string> = { strong: 'güçlü', weak: 'zayıf', unclear: 'belirsiz' };
 
@@ -51,6 +55,15 @@ export function coverageSentence(c: ProblemEngineCoverage): string {
     + (blind > 0 ? ` ${blind} servis şu an ölçülemiyor.` : '');
 }
 
+/** Devredeyken: kaç Problem yazıldı, geciken ya da yazılamayan var mı. */
+export function liveSentence(l: NonNullable<ProblemEngineReport['live']>): string {
+  const out = [`Yeni motor ${tsCompact(l.since)} tarihinden beri devrede, ${l.rows} açık Problemi var.`];
+  if (l.rowFailures > 0) out.push(`${l.rowFailures} Problem yazılamadı; yazılana kadar bildirilmez.`);
+  if (l.waiting > 0) out.push(`${l.waiting} bildirim sırada bekliyor.`);
+  if (l.dropped > 0) out.push(`Bugünkü motorun ${l.dropped} açık kaydını yeni motor bildirmedi; geri dönersen bunlar bildirilir.`);
+  return out.join(' ');
+}
+
 function CoverageDetails({ c, at }: { c: ProblemEngineCoverage; at: number }) {
   const [open, setOpen] = useState(false);
   return (
@@ -61,7 +74,7 @@ function CoverageDetails({ c, at }: { c: ProblemEngineCoverage; at: number }) {
         { id: 'dropped', k: 'Sınırı aştığı için izlenmeyen endpoint', v: c.routesDropped + c.routesUnasked },
         { id: 'scan', k: 'Son tam tarama', v: c.routeScanAgeSec > 0 ? when(at - c.routeScanAgeSec * 1e9) : null },
         { id: 'queries', k: 'Son dakikadaki sorgu', v: c.queries },
-        { id: 'pending', k: 'Karar bekleyen bulgu', v: c.pending },
+        { id: 'pending', k: 'Geçmişi okununca karar verilecek bulgu', v: c.pending },
         { id: 'unmeasured', k: 'Ölçülemeyenler', v: c.unmeasured?.join('\n') },
         { id: 'skipped', k: 'Bu dakika atlananlar', v: c.skipped?.join('\n') },
         { id: 'errors', k: 'Hatalar', v: c.errors?.join('\n') },
@@ -104,27 +117,56 @@ function oldCell(r: ProblemEngineOldRow, col: ColumnDef<ProblemEngineOldRow>) {
 
 export function ProblemEngineTab() {
   const { mode, report, save } = useProblemEngine();
-  const on = mode.data?.mode === 'shadow';
-  const own = mode.data?.detect === 'own';
+  const confirm = useConfirm();
+  const tr = useT();
+  const live = mode.data?.mode === 'on';
+  const on = live || mode.data?.mode === 'shadow';
+  const own = !!mode.data && mode.data.detect !== 'legacy';
   const r = report.data;
   const coverage = on && own && r?.detect === 'own' ? r.coverage : undefined;
   const tableState = <T,>(empty: string): DataTableStateInput<T> =>
     report.isPending ? { kind: 'loading' }
     : report.isError ? { kind: 'error', message: 'Karşılaştırma okunamadı.', onRetry: () => { void report.refetch(); } }
     : { kind: 'empty', message: empty };
+  const switchLive = async (v: boolean) => {
+    const missing = switchBlockers(r?.transition);
+    if (!await confirm(v ? {
+      title: 'Yeni motor devreye alınsın mı?', confirmLabel: 'Devreye al', danger: missing.length > 0,
+      body: (
+        <>
+          {missing.length > 0 && (
+            <div role="alert" className="mb-3 text-(--err)">
+              <p className="font-semibold">{tr('problemEngine.switch.notReady')}</p>
+              {missing.map(s => <p key={s}>{s}</p>)}
+            </div>
+          )}
+          <p>{tr('problemEngine.switch.what')}</p>
+          <p>{tr('problemEngine.switch.keeps')}</p>
+        </>
+      ),
+    } : {
+      title: 'Bugünkü motora dönülsün mü?', confirmLabel: 'Geri dön',
+      body: 'Yeni motorun açtığı Problemler "motor kapatıldı" notuyla kapanır. Bugünkü motorda hâlâ açık olup bildirilmemiş kayıtlar bir kez bildirilir. Hiçbir kayıt silinmez.',
+    })) return;
+    save.mutate({ mode: v ? 'on' : 'shadow' });
+  };
   const waiting = on ? 'Henüz sonuç yok. İlk karşılaştırma birkaç dakika içinde gelir.' : 'Karşılaştırma kapalı.';
   const partial = !!r && (r.read.mlTruncated || r.read.resolvedTruncated || r.read.topologyTruncated || r.rowsDropped + r.oldRowsDropped > 0);
 
   return (
     <div>
       <div className="controls mb-3">
-        <CheckboxField label="Yeni motoru yan yana çalıştır" hint="Problemler listesi ve bildirimler değişmez."
-          checked={on} disabled={!mode.data || save.isPending}
+        <CheckboxField label="Yeni motoru yan yana çalıştır" hint={live ? undefined : 'Problemler listesi ve bildirimler değişmez.'}
+          checked={on} disabled={!mode.data || live || save.isPending}
           onCheckedChange={v => save.mutate({ mode: v ? 'shadow' : 'off' })} />
         <CheckboxField label="Sorunları kendisi bulsun"
-          hint="VictoriaMetrics'e dakikada en çok 8 sorgu ekler. Problemler listesi ve bildirimler değişmez."
-          checked={own} disabled={!on || save.isPending}
+          hint={live ? "VictoriaMetrics'e dakikada en çok 8 sorgu ekler." : "VictoriaMetrics'e dakikada en çok 8 sorgu ekler. Problemler listesi ve bildirimler değişmez."}
+          checked={own} disabled={!on || live || save.isPending}
           onCheckedChange={v => save.mutate({ mode: 'shadow', detect: v ? 'own' : 'legacy' })} />
+        <CheckboxField label="Yeni motoru devreye al"
+          hint="Problemleri yeni motor açar ve bildirir. Hatalar sayfası ve hata bildirimleri değişmez."
+          checked={live} disabled={!on || save.isPending}
+          onCheckedChange={v => { void switchLive(v); }} />
         <Button className="ml-auto" variant="outline" size="sm" disabled={report.isFetching}
           onClick={() => { void report.refetch(); }}>Yenile</Button>
       </div>
@@ -139,12 +181,15 @@ export function ProblemEngineTab() {
           <div className="mt-1 text-(--text2)">
             Son karşılaştırma <span title={tsLong(r.at)}>{tsCompact(r.at)}</span>.
             {!on && ' Motor kapalı, sonuç eski.'}
+            {live && !r.live && ' Yeni motor bir dakika içinde devreye girer.'}
             {partial && ' Veri çok olduğu için bir bölümü eksik.'}
           </div>
+          {live && r.live && <div className="mt-1">{liveSentence(r.live)}</div>}
           {coverage && <div className="mt-1">{coverageSentence(coverage)}</div>}
         </div>
       )}
       {r && coverage && <CoverageDetails c={coverage} at={r.at} />}
+      {coverage && r?.transition && <ProblemEngineTransition t={r.transition} />}
       <div className="table-wrap">
         <DataTable<ProblemEngineRow> storageKey="settings-problem-engine-new" columns={NEW_COLS} rows={r?.rows ?? []}
           sort={{ initial: { id: 'since', dir: 'desc' } }} contentVisibility

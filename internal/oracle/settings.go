@@ -34,6 +34,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/secretref"
 )
 
@@ -237,6 +238,24 @@ func normalizeCodes(in []string, label, field string) ([]string, error) {
 
 // ProblemModeOf — normalize edilmiş kip (eski blob → shadow).
 func ProblemModeOf(src SourceConfig) string { return normalizeProblemMode(src.ProblemMode) }
+
+// SilentProblem — dış kaynak satırı bildirimsiz mi üretildi: kaynağın kipi live
+// değil. "Kaynak çalışmıyor" satırı her kipte bildirilir, sayılmaz.
+func (s *Service) SilentProblem(ruleID string) bool {
+	if strings.HasPrefix(ruleID, chstore.RuleExtDownPrefix) {
+		return false
+	}
+	subject, ok := chstore.PollerOwnedSubject(ruleID)
+	if !ok {
+		return false
+	}
+	for _, src := range s.CurrentSettings().Sources {
+		if subject == "ext:"+src.Name {
+			return ProblemModeOf(src) != ProblemModeLive
+		}
+	}
+	return false
+}
 
 // IgnoreSet / GenericSet — kanca ve sayaç için kümeler.
 func IgnoreSet(src SourceConfig) map[string]bool { return codeSet(src.IgnoreCodes) }

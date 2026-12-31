@@ -238,6 +238,9 @@ export function externalSummaryNote(kind: ExternalSummaryKind, lang: Lang = 'tr'
 /** Terfi Problem'i kural öneki (chstore.PromotedAnomalyRulePrefix). */
 export const PROMOTED_ANOMALY_RULE_PREFIX = 'anomaly-auto:';
 
+/** Yeni Problem motorunun satırı mı (Go chstore.IsEngineProblem): `threshold` olağan değerdir. */
+export const isEngineProblem = (ruleId: string | null | undefined): boolean => (ruleId ?? '').startsWith('pm:');
+
 const ANOMALY_RULE_PREFIXES: readonly string[] = ['anomaly:', 'anomaly-cluster:', PROMOTED_ANOMALY_RULE_PREFIX];
 
 /** isAnomalyProblem — Problem'i anomali motoru mu açtı (ANOMALY tür rozeti). */

@@ -17,7 +17,6 @@ const (
 	mExtCap     = "ext_series_cap"
 	mStorm      = "exception_storm"
 	mSharedDep  = "exception_shared"
-	mFatalExc   = "exception_fatal"
 	mCapacity   = "db_capacity"
 
 	fleetKind = "fleet"
@@ -154,7 +153,7 @@ func FromLegacyProblem(p chstore.Problem, resolved bool) (pc.Event, bool) {
 	case has("exception:shared-dependency"):
 		is(mSharedDep, pc.ClsError)
 	case has("exception:"):
-		is(mFatalExc, pc.ClsError)
+		is(pc.MNameErr, pc.ClsError)
 
 	case has("self-"):
 		out.Entity, out.Kind, out.Service = "self:"+strings.TrimPrefix(rule, "self-"), "monitor", ""

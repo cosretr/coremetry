@@ -38,6 +38,7 @@ type Open struct {
 	// Kalanı bilinmiyor: yeni lider orada kendi okuduğunu kullanır.
 	Flat    uint32 `json:"h,omitempty"`
 	Pending bool   `json:"p,omitempty"` // mutlak kural açtı
+	Unread  bool   `json:"u,omitempty"` // mutlak kural ateşledi, olağan okunmamıştı: henüz Problem açmıyor
 }
 
 // Shorten — yer darsa bir adım kısalır. Sıra: eski yük olayları (tek başına
@@ -107,7 +108,7 @@ func (d *Detector) carryOpens() []Open {
 		if !ep.open || !opensAlone(k.measure) && !old {
 			continue
 		}
-		x := open{Open{ID: ep.id, Pending: ep.pending}, ep.start, 0}
+		x := open{Open{ID: ep.id, Pending: ep.abs, Unread: ep.pending}, ep.start, 0}
 		if fam, ok := d.heldFam(k, ep); ok {
 			switch {
 			case k.red():
@@ -200,7 +201,7 @@ func (d *Detector) resumeOpens(l []Open, now time.Time) {
 			continue
 		}
 		if x.Pending && key.red() && key.measure == pc.MErr {
-			ep.pending, ep.last.Opens = true, false
+			ep.abs, ep.pending, ep.last.Opens = true, x.Unread, !x.Unread
 		}
 		if i := slices.IndexFunc(d.fams, func(f *family) bool { return f.pin.ID == x.Fam }); i >= 0 {
 			if ep.fam = i; !key.red() {

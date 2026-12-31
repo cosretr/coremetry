@@ -19683,3 +19683,15 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 ## 2026-12-31 — Exception oluşum grafiği: Öneri A (operatör)
 - En çok 60 çubuk: komşu dakikalar toplanır, uzun pencerede kıl gibi çizgiler kalmaz. Kırmızı bant kalktı; ilk / son / çözüldü anları
   kesikli çizgi. Toplam ve en yoğun an başlıkta; tek serilik Son/Min/Maks/Ort tablosu kaldırıldı.
+## 2026-12-31 — Yeni Problem motoru devreye alınabilir, varsayılan hâlâ gölge
+- Operatör `docs/anomaly/problem-motoru-v2.md` §9'daki önerileri onayladı. Motor kendiliğinden geçmez: `on` kipini yalnız operatör, en az 7 gün gölge ve P1
+  farkı incelendikten sonra açar. Ekran iki şartı da gösterir, dolmadan açılırsa onay ister.
+- Gölgede motor artık kendi tespitiyle koşar (`detect` varsayılanı `own`); açıkça `legacy` kaydedilmişse ona uyulur. Problems sayfası ve bildirim değişmez.
+- `on` kipinde motorun sahiplendiği ailelerin eski bildirimi düşer, düşen açılış kaydedilir; geri dönüşte hâlâ açık olanlar bir kez bildirilir. Kullanıcı
+  kuralı, ES log kuralı, SLO ve `self-*` hiç değişmez.
+- Sıra kimlik dizini → satır → bildirim: tik ortasında ölen liderin yerine geçen aynı Problemi ikinci kez açmaz; yazılamayan satır bildirilmez.
+- **Exception bildirimi değişmez:** grubun kendi bildirimi ve P1 maili `on` kipinde de bugünkü gibi gider (`engineOwnsExceptions = false`); §9 karar 1'in
+  bildirim kısmı uygulanmadı, operatör kararı. `exception-storm` ve `exception:*` dedektörlerinin Problemleri ise sahiplenilir.
+- Problems varsayılanı `on` kipinde yalnız Problem; eski satırlar gizlenir, sayısı yazar, tek tıkla gelir. Ayrı commit, tek başına geri alınır.
+- Eski motorun kodu silinmedi: `docs/anomaly/eski-motor-silme-listesi.md`, 30 sorunsuz gün ve ayrı onay.
+- Reddedilen: `on` kipinde eski motorun tamamını susturmak. Motorun olay almadığı aile bildirimsiz kalırdı.

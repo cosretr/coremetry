@@ -38,7 +38,7 @@ func (h *Hung) Open() []string {
 // Step — dakikanın olaylarından erişilemezlik olayları. Çağıranın hatası yalnız
 // çözülmüş Target ile sayılır. Olay yük düşüşü sürdükçe sürer, onunla kapanır ve
 // onunla birlikte ölçülemez olur. Yük olayı gelmezse ya da yük artışına dönerse
-// de kapanır. Problem açıp açmayacağına çağıran karar verir.
+// de kapanır. Opens alanı yük olayından gelir; çağıran yazar.
 func (h *Hung) Step(evs []pc.Event, end int64) []pc.Event {
 	failing := map[string]bool{}
 	for _, e := range evs {

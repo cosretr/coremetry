@@ -17,13 +17,14 @@ import "github.com/cilcenk/coremetry/internal/chstore"
 // forceNonExceptionP3With — SAF çekirdek (liste dışarıdan). Sıra:
 //
 //	exception / httperror      → dokunulmaz (kendi merdiveni)
+//	Problem motoru v2 (pm:)    → dokunulmaz (önceliği motorun)
 //	zaten P3                   → dokunulmaz (kaynağın gerekçesi daha değerli)
 //	kimlik istisna listesinde  → kaynak önceliği KORUNUR, gerekçe söyler
 //	diğer her şey              → P3 (v0.9.487)
 func forceNonExceptionP3With(items []InboxItem, keep []string) {
 	for i := range items {
 		it := &items[i]
-		if it.Kind == "exception" || it.Kind == "httperror" {
+		if it.Kind == "exception" || it.Kind == "httperror" || (it.Problem != nil && chstore.IsEngineProblem(it.Problem.RuleID)) {
 			continue
 		}
 		if it.Priority == "P3" {

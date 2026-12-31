@@ -5,13 +5,15 @@ package api
 //
 //	GET /api/admin/problem-engine          admin — kayıtlı kip (satır yoksa varsayılan `shadow`)
 //	GET /api/admin/problem-engine/shadow   admin — son karşılaştırma raporu; yoksa null
-//	PUT /api/admin/problem-engine   admin — {"mode":"off|shadow","detect":"legacy|own"}; audit
+//	PUT /api/admin/problem-engine   admin — {"mode":"off|shadow|on","detect":"legacy|own"}; audit
 //	                                problem_engine.mode. detect yoksa kayıtlı değer korunur;
-//	                                kayıt okunamıyorsa yalnız "off" yazılır (detect legacy olur).
+//	                                kayıt okunamıyorsa yalnız "off" yazılır (detect boş kalır = own).
+//	                                on: son raporda kimlik dizini sığmadıysa 409.
 //
 // Gölge kipi Problem listesini ve bildirimi değiştirmez; yalnız worker'da ek
-// okuma ve iki ayar satırı demektir. "on" bu sürümde yoktur, reddedilir. Worker
-// kipi 30 sn'lik ayar yenilemesinde alır.
+// okuma ve iki ayar satırı demektir. "on" motorun Problemlerini yazar ve bildirir;
+// yalnız yönetici açar, motor kendiliğinden geçmez. Süreçler kipi 30 sn'lik ayar
+// yenilemesinde alır.
 
 import (
 	"encoding/json"
@@ -71,9 +73,9 @@ func decodeProblemEnginePut(body []byte) (chstore.ProblemEngineSetting, error) {
 
 // mergeProblemEnginePut — SAF: gövdede detect yoksa kayıtlı değer korunur.
 // Kayıtlı değer okunamadıysa korunacak şey bilinmez: yazılmaz. Kapatma bunun
-// dışındadır: bozuk satır motoru açık tutmasın; detect boş (legacy) yazılır.
+// dışındadır: bozuk satır motoru açık tutmasın; detect boş (own) yazılır.
 func mergeProblemEnginePut(in, stored chstore.ProblemEngineSetting, readErr error) (chstore.ProblemEngineSetting, error) {
-	if in.Detect != "" {
+	if in.Detect != "" && (readErr == nil || in.Mode != chstore.ProblemEngineOn) {
 		return in, nil
 	}
 	if readErr != nil {
@@ -84,6 +86,19 @@ func mergeProblemEnginePut(in, stored chstore.ProblemEngineSetting, readErr erro
 	}
 	in.Detect = stored.Detect
 	return in, nil
+}
+
+// problemEngineBlocked — SAF: son rapora göre `on` açılabilir mi. Kimlik dizini
+// ayara sığmıyorsa liderlik değişince Problemler yeni kimlikle bir daha bildirilir.
+// Gün ve P1 farkı burada engel değildir: ekran uyarır, kararı yönetici verir.
+func problemEngineBlocked(raw json.RawMessage) error {
+	var r struct {
+		IndexDropped int `json:"indexDropped"`
+	}
+	if len(raw) > 0 && json.Unmarshal(raw, &r) == nil && r.IndexDropped > 0 {
+		return fmt.Errorf("yeni motor açılamaz: %d açık Problem kimlik dizinine sığmıyor", r.IndexDropped)
+	}
+	return nil
 }
 
 // problemEngineAudit — SAF: denetim ayrıntısı.
@@ -110,6 +125,17 @@ func (s *Server) putProblemEngine(w http.ResponseWriter, r *http.Request) {
 	if c, err = mergeProblemEnginePut(c, prev, readErr); err != nil {
 		writeErr(w, err)
 		return
+	}
+	if c.Mode == chstore.ProblemEngineOn && prev.Mode != chstore.ProblemEngineOn {
+		rep, _, err := s.store.GetProblemEngineShadow(r.Context())
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		if err := problemEngineBlocked(rep); err != nil {
+			writeJSONError(w, http.StatusConflict, err.Error())
+			return
+		}
 	}
 	if err := s.store.SaveProblemEngine(r.Context(), c); err != nil {
 		writeErr(w, err)

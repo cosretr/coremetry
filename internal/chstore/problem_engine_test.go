@@ -19,7 +19,7 @@ func TestProblemEngineSettingDecode(t *testing.T) {
 		{"", ProblemEngineShadowMode, false},
 		{`{"mode":"shadow"}`, ProblemEngineShadowMode, false},
 		{`{"mode":"off"}`, ProblemEngineOff, false},
-		{`{"mode":"on"}`, "", true},
+		{`{"mode":"live"}`, "", true},
 		{`{"mode":""}`, "", true},
 		{`{`, "", true},
 	} {
@@ -28,7 +28,7 @@ func TestProblemEngineSettingDecode(t *testing.T) {
 			t.Errorf("%q → %+v, %v", c.raw, got, err)
 		}
 	}
-	if _, err := decodeProblemEngine([]byte(`{"mode":"on"}`)); !errors.Is(err, ErrProblemEngineMode) {
+	if _, err := decodeProblemEngine([]byte(`{"mode":"live"}`)); !errors.Is(err, ErrProblemEngineMode) {
 		t.Errorf("on: %v", err)
 	}
 }
@@ -42,7 +42,7 @@ func TestProblemEngineLoadKeepsLastGood(t *testing.T) {
 	set(`{"mode":"off"}`, nil)
 	for _, step := range []func(){
 		func() { set("", errors.New("kapalı")) },
-		func() { set(`{"mode":"on"}`, nil) },
+		func() { set(`{"mode":"live"}`, nil) },
 		func() { set(`{`, nil) },
 	} {
 		step()
@@ -65,7 +65,7 @@ func TestProblemEngineLoadKeepsLastGood(t *testing.T) {
 // Hiç okunamadıysa ya da saklı değer bozuksa motor kapalıdır.
 func TestProblemEngineUnreadIsOff(t *testing.T) {
 	defer SetProblemEngineModeForTest(ProblemEngineOff)()
-	for _, raw := range []string{"", "{", `{"mode":"on"}`} {
+	for _, raw := range []string{"", "{", `{"mode":"live"}`} {
 		problemEngineCfg.Store(nil)
 		loadProblemEngineWith(func() ([]byte, error) {
 			if raw == "" {
@@ -83,8 +83,8 @@ func TestSaveProblemEngine(t *testing.T) {
 	defer SetProblemEngineModeForTest(ProblemEngineOff)()
 	c := &engineConn{}
 	s := &Store{conn: c}
-	if err := s.SaveProblemEngine(context.Background(), ProblemEngineSetting{Mode: "on"}); !errors.Is(err, ErrProblemEngineMode) || len(c.puts) != 0 {
-		t.Errorf("on yazıldı: %v, %v", err, c.puts)
+	if err := s.SaveProblemEngine(context.Background(), ProblemEngineSetting{Mode: "live"}); !errors.Is(err, ErrProblemEngineMode) || len(c.puts) != 0 {
+		t.Errorf("live yazıldı: %v, %v", err, c.puts)
 	}
 	if err := s.SaveProblemEngine(context.Background(), ProblemEngineSetting{Mode: ProblemEngineShadowMode}); err != nil {
 		t.Fatal(err)
@@ -228,12 +228,12 @@ func TestFitProblemEngineShadow(t *testing.T) {
 
 func TestProblemEngineDetect(t *testing.T) {
 	for raw, own := range map[string]bool{
-		`{"mode":"shadow"}`:                   false, // alanı olmayan eski kayıt
-		`{"mode":"shadow","detect":""}`:       false,
+		`{"mode":"shadow"}`:                   true, // alanı olmayan kayıt
+		`{"mode":"shadow","detect":""}`:       true,
 		`{"mode":"shadow","detect":"legacy"}`: false,
 		`{"mode":"shadow","detect":"own"}`:    true,
 		`{"mode":"off","detect":"own"}`:       false, // kapalı motor okumaz
-		``:                                    false,
+		``:                                    true,  // kayıt yok
 	} {
 		c, err := decodeProblemEngine([]byte(raw))
 		if err != nil || c.OwnDetect() != own {
@@ -243,8 +243,8 @@ func TestProblemEngineDetect(t *testing.T) {
 	if _, err := decodeProblemEngine([]byte(`{"mode":"shadow","detect":"both"}`)); !errors.Is(err, ErrProblemEngineDetect) {
 		t.Errorf("geçersiz detect: %v", err)
 	}
-	if _, err := decodeProblemEngine([]byte(`{"mode":"on","detect":"own"}`)); !errors.Is(err, ErrProblemEngineMode) {
-		t.Errorf("on + own: %v", err)
+	if c, err := decodeProblemEngine([]byte(`{"mode":"on","detect":"own"}`)); err != nil || !c.OwnDetect() || !c.Runs() {
+		t.Errorf("on + own: %+v %v", c, err)
 	}
 
 	defer SetProblemEngineForTest(ProblemEngineSetting{Mode: ProblemEngineShadowMode, Detect: ProblemEngineDetectOwn})()

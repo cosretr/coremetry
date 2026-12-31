@@ -1542,14 +1542,14 @@ func main() {
 		entitySyncer.SetMetricSource(vmSvc)
 	}
 	if mode.worker {
-		// Problem motoru v2, gölge (docs/anomaly/problem-motoru-v2.md): eski motorun
-		// olaylarını okur, yalnız problem_engine_shadow ve problem_engine_index
-		// ayarlarına yazar; problems ve bildirim değişmez. Kip problem_engine
-		// ayarındadır: varsayılan shadow; off'ta hiç okumaz
+		// Problem motoru v2 (docs/anomaly/problem-motoru-v2.md). Varsayılan kip
+		// shadow: eski motorun olaylarını okur, yalnız problem_engine_shadow ve
+		// problem_engine_index ayarlarına yazar; problems ve bildirim değişmez.
+		// on: kendi satırını yazar ve bildirir (SetPublisher); yalnız yönetici açar
 		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine).
 		// detect=own iken servis, bağımlılık, kuyruk ve havuzu VM'den, iş yükünü
-		// Thanos'tan kendisi ölçer (varsayılan legacy: ikisine de hiç sormaz); bu
-		// yüzden vmSvc'nin kayıtlı ayarı yüklendikten sonra başlar.
+		// Thanos'tan kendisi ölçer (varsayılan; detect=legacy ikisine de hiç sormaz);
+		// bu yüzden vmSvc'nin kayıtlı ayarı yüklendikten sonra başlar.
 		store.LoadProblemEngine(ctx)
 		cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
 		engineLeader := cache.NewLeaderHolder(lockImpl, problemengine.LockKey, cache.LeaderTTL(time.Minute))
@@ -1572,6 +1572,12 @@ func main() {
 			},
 			Incidents: problemengine.PastIncidents(store),
 		}))
+		engine.SetPublisher(store, func(ctx context.Context, p chstore.Problem, refire bool) {
+			if refire {
+				ctx = notify.WithRefire(ctx)
+			}
+			notifier.SendProblemAlert(ctx, p)
+		}, func(p chstore.Problem) bool { return oracleSvc.SilentProblem(p.RuleID) })
 		go engine.Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
 	}
 	// v0.10.1905 — anonim login özeti (docs/frontend/login-redesign.md). Branding

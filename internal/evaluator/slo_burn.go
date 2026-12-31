@@ -41,10 +41,11 @@ func isSLOBurnRule(ruleID string) bool { return strings.HasPrefix(ruleID, "slo:"
 // escalateStaleProblems süpürmesi ve tazeleme dalı (iki kelepçe).
 // v0.10.2242: v0.9.1294'ün self-volume-spike muafiyeti kural emekli olunca
 // kalktı (hacim artık ML anomalisi, Problem değil).
+// pm: satırının önceliğini yalnız Problem motoru değiştirir.
 // Disk, Windows servisi ve IIS havuzu Problem'leri bildirim göndermez;
 // yükseltme gönderirdi (host_disk.go, host_service.go, iis_pool.go).
 func escalationExempt(ruleID string) bool {
-	return isSLOBurnRule(ruleID) || ruleID == chstore.RuleHostDisk || ruleID == chstore.RuleHostService || ruleID == chstore.RuleIISPool
+	return isSLOBurnRule(ruleID) || chstore.IsEngineProblem(ruleID) || ruleID == chstore.RuleHostDisk || ruleID == chstore.RuleHostService || ruleID == chstore.RuleIISPool
 }
 
 // evaluateSLOs runs the burn-rate alarm pass — fired by the

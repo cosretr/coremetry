@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -11,18 +12,18 @@ import (
 )
 
 func TestDecodeProblemEnginePut(t *testing.T) {
-	for _, m := range []string{"off", "shadow"} {
+	for _, m := range []string{"off", "shadow", "on"} {
 		if c, err := decodeProblemEnginePut([]byte(`{"mode":"` + m + `"}`)); err != nil || c.Mode != m {
 			t.Errorf("%s: %+v, %v", m, c, err)
 		}
 	}
-	for _, body := range []string{`{"mode":"on"}`, `{"mode":""}`, `{}`, `[]`} {
+	for _, body := range []string{`{"mode":"live"}`, `{"mode":""}`, `{}`, `[]`} {
 		if _, err := decodeProblemEnginePut([]byte(body)); err == nil {
 			t.Errorf("%s kabul edildi", body)
 		}
 	}
-	if _, err := decodeProblemEnginePut([]byte(`{"mode":"on"}`)); !errors.Is(err, chstore.ErrProblemEngineMode) {
-		t.Errorf("on: %v", err)
+	if _, err := decodeProblemEnginePut([]byte(`{"mode":"live"}`)); !errors.Is(err, chstore.ErrProblemEngineMode) {
+		t.Errorf("live: %v", err)
 	}
 }
 
@@ -38,7 +39,7 @@ func TestProblemEngineRoutes(t *testing.T) {
 			t.Errorf("%s oturumsuz: %d", m, w.Code)
 		}
 	}
-	for _, body := range []string{`{"mode":"on"}`, `{`, `{"mode":"shadow","detect":"both"}`} {
+	for _, body := range []string{`{"mode":"live"}`, `{`, `{"mode":"shadow","detect":"both"}`} {
 		w := httptest.NewRecorder()
 		s.putProblemEngine(w, httptest.NewRequest(http.MethodPut, "/api/admin/problem-engine", strings.NewReader(body)))
 		if w.Code != http.StatusBadRequest {
@@ -65,6 +66,8 @@ func TestProblemEnginePutKeepsDetect(t *testing.T) {
 		{old, chstore.ProblemEngineSetting{}, gone, "", true},
 		{chstore.ProblemEngineSetting{Mode: "off"}, chstore.ProblemEngineSetting{}, gone, "", false},
 		{own, chstore.ProblemEngineSetting{}, gone, "own", false},
+		{chstore.ProblemEngineSetting{Mode: "on"}, own, nil, "own", false},
+		{chstore.ProblemEngineSetting{Mode: "on", Detect: "own"}, chstore.ProblemEngineSetting{}, gone, "", true}, // önceki kip bilinmeden açılmaz
 	} {
 		got, err := mergeProblemEnginePut(c.in, c.stored, c.readErr)
 		if (err != nil) != c.fail || (!c.fail && (got.Detect != c.want || got.Mode != c.in.Mode)) {
@@ -77,10 +80,29 @@ func TestProblemEnginePutKeepsDetect(t *testing.T) {
 	if _, err := decodeProblemEnginePut([]byte(`{"mode":"shadow","detect":"both"}`)); !errors.Is(err, chstore.ErrProblemEngineDetect) {
 		t.Errorf("geçersiz detect: %v", err)
 	}
-	if got := problemEngineAudit(own, old, nil); got != `{"mode":"shadow","previous":"shadow","detect":"own","previousDetect":"legacy"}` {
+	if got := problemEngineAudit(own, old, nil); got != `{"mode":"shadow","previous":"shadow","detect":"own","previousDetect":"own"}` {
 		t.Errorf("audit %s", got)
 	}
 	if got := problemEngineAudit(own, old, gone); !strings.Contains(got, `"previousDetect":"okunamadı"`) {
 		t.Errorf("audit %s", got)
+	}
+}
+
+func TestProblemEngineBlocked(t *testing.T) {
+	for raw, blocked := range map[string]bool{"": false, "null": false, `{"indexDropped":0}`: false, `{"indexDropped":3}`: true} {
+		if err := problemEngineBlocked([]byte(raw)); (err != nil) != blocked {
+			t.Errorf("%q: %v", raw, err)
+		}
+	}
+}
+
+// Rol: okuma da yazma da yalnız admin; `on` editöre de kapalıdır.
+func TestProblemEngineAdminOnly(t *testing.T) {
+	src, err := os.ReadFile("problem_engine_setting.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(src), "auth.RequireRole(auth.RoleAdmin, "); n != strings.Count(string(src), "mux.HandleFunc(") || n != 3 {
+		t.Errorf("admin kapısı %d rotada", n)
 	}
 }

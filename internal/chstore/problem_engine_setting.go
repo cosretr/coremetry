@@ -3,14 +3,15 @@ package chstore
 // problem_engine_setting.go — Problem motoru v2'nin kip ayarı ve gölge
 // blob'ları (docs/anomaly/problem-motoru-v2.md §4.1, §5, §8 D4).
 //
-//	problem_engine         {"mode":"off"|"shadow"}
+//	problem_engine         {"mode":"off"|"shadow"|"on"}
 //	  off     motor hiç koşmaz, okuma da yapmaz
 //	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
 //	          ve liste değişmez
-//	  on      bu sürümde YOK: yazılamaz, saklı bulunursa varsayılan sayılır
-//	               + "detect":"legacy"|"own" (yok = legacy)
+//	  on      motor `pm:` Problem satırlarını yazar ve bildirir; sahiplendiği eski
+//	          ailelerin bildirimi düşer (EngineOwnsRule). Yalnız yönetici açar
+//	               + "detect":"own"|"legacy" (yok = own)
 //	  legacy  olaylar eski dedektörlerden gelir; motor VictoriaMetrics'e hiç sormaz
-//	  own     servis, rota, bağımlılık ve kuyruk ölçülerini motor kendisi okur (§8b)
+//	  own     VARSAYILAN: servis, rota, bağımlılık ve kuyruk ölçülerini motor kendisi okur (§8b)
 //	problem_engine_shadow  iki motorun karşılaştırma raporu
 //	problem_engine_index   lider devrinde Problem kimliğini taşıyan dizin
 
@@ -34,6 +35,7 @@ const (
 const (
 	ProblemEngineOff        = "off"
 	ProblemEngineShadowMode = "shadow"
+	ProblemEngineOn         = "on"
 )
 
 // Tespit kaynakları.
@@ -45,8 +47,8 @@ const (
 // ProblemEngineBlobMax — iki blob'un da tavanı (bayt).
 const ProblemEngineBlobMax = 256 << 10
 
-// ErrProblemEngineMode — tanınmayan ya da henüz desteklenmeyen kip.
-var ErrProblemEngineMode = errors.New("problem_engine: kip off ya da shadow olmalı")
+// ErrProblemEngineMode — tanınmayan kip.
+var ErrProblemEngineMode = errors.New("problem_engine: kip off, shadow ya da on olmalı")
 
 // ErrProblemEngineDetect — tanınmayan tespit kaynağı.
 var ErrProblemEngineDetect = errors.New("problem_engine: detect legacy ya da own olmalı")
@@ -54,18 +56,23 @@ var ErrProblemEngineDetect = errors.New("problem_engine: detect legacy ya da own
 // ProblemEngineSetting — ayar blobu.
 type ProblemEngineSetting struct {
 	Mode   string `json:"mode"`
-	Detect string `json:"detect,omitempty"` // boş = legacy
+	Detect string `json:"detect,omitempty"` // boş = own
 }
 
 // OwnDetect — SAF: motor metrikleri kendisi mi okuyor.
 func (c ProblemEngineSetting) OwnDetect() bool {
-	return c.Mode == ProblemEngineShadowMode && c.Detect == ProblemEngineDetectOwn
+	return c.Runs() && c.DetectName() == ProblemEngineDetectOwn
 }
 
-// DetectName — SAF: etkin kaynağın adı (boş = legacy).
+// Runs — SAF: motor koşuyor mu.
+func (c ProblemEngineSetting) Runs() bool {
+	return c.Mode == ProblemEngineShadowMode || c.Mode == ProblemEngineOn
+}
+
+// DetectName — SAF: etkin kaynağın adı (boş = own).
 func (c ProblemEngineSetting) DetectName() string {
 	if c.Detect == "" {
-		return ProblemEngineDetectLegacy
+		return ProblemEngineDetectOwn
 	}
 	return c.Detect
 }
@@ -87,9 +94,9 @@ func DefaultProblemEngine() ProblemEngineSetting {
 	return ProblemEngineSetting{Mode: ProblemEngineShadowMode}
 }
 
-// ValidProblemEngineMode — SAF: "on" bu sürümde geçersizdir.
+// ValidProblemEngineMode — SAF.
 func ValidProblemEngineMode(m string) bool {
-	return m == ProblemEngineOff || m == ProblemEngineShadowMode
+	return m == ProblemEngineOff || m == ProblemEngineShadowMode || m == ProblemEngineOn
 }
 
 // ValidProblemEngineDetect — SAF: boş, alanı olmayan eski kayıttır.
@@ -124,6 +131,15 @@ func CurrentProblemEngine() ProblemEngineSetting {
 		return *c
 	}
 	return ProblemEngineSetting{Mode: ProblemEngineOff}
+}
+
+// ProblemEngineKnown — ayar en az bir kez okundu. Okunamadığı için "off" görünen
+// kip, motor kapatılmış sayılmaz: açık pm: satırları o bilgiyle kapatılmaz.
+func ProblemEngineKnown() bool { return problemEngineCfg.Load() != nil }
+
+// EngineDropsAlert — eski kuralın bildirimi şu an düşer mi: kip `on` ve aile v2'nin.
+func EngineDropsAlert(ruleID string) bool {
+	return CurrentProblemEngine().Mode == ProblemEngineOn && EngineOwnsRule(ruleID)
 }
 
 // SetProblemEngineModeForTest — TEST KAPISI; dönen işlev eski hâline getirir.
@@ -227,7 +243,7 @@ type ProblemEngineCoverage struct {
 
 	Queries    int   `json:"queries"` // bu dakikada harcanan VM isteği (üst sınırıyla sayılır)
 	DurationMs int64 `json:"durationMs"`
-	Pending    int   `json:"pending"` // onay bekleyen kuralın (karar 4, 10) açık olayı; Problem açmaz
+	Pending    int   `json:"pending"` // mutlak kuralın, olağanı henüz okunmamış serideki açık bulgusu; okunana dek Problem açmaz
 
 	Skipped []string `json:"skipped,omitempty"` // bütçeye ya da süreye sığmayan işler
 	Backoff []string `json:"backoff,omitempty"` // beklemedeki aileler
@@ -312,6 +328,15 @@ const (
 	EngineVerdictUnmeasured = "unmeasured"
 )
 
+// ProblemEngineLive — `on` kipinin son tiki.
+type ProblemEngineLive struct {
+	Since       int64 `json:"since"`       // unix ns
+	Rows        int   `json:"rows"`        // açık pm: satırı
+	RowFailures int   `json:"rowFailures"` // bu tikte yazılamayan satır; yazılana dek bildirilmez
+	Waiting     int   `json:"waiting"`     // süreye sığmayan bildirim, sonraki tikte
+	Dropped     int   `json:"dropped"`     // bildirimi düşen, v2'nin de bildirmediği açık eski kayıt
+}
+
 // ProblemEngineShadow — gölge raporu. "Aynı" diye bir sonuç yoktur: iki
 // motorun birlikte görmediği arıza bu rapordan anlaşılamaz (Unmeasured).
 type ProblemEngineShadow struct {
@@ -320,6 +345,11 @@ type ProblemEngineShadow struct {
 	// Detect — olayların kaynağı; Coverage yalnız own iken dolu.
 	Detect   string                 `json:"detect,omitempty"`
 	Coverage *ProblemEngineCoverage `json:"coverage,omitempty"`
+	// Transition — `on` kararının birikimi; yalnız own iken dolu.
+	Transition *ProblemEngineTransition `json:"transition,omitempty"`
+
+	// Live — yalnız `on` kipinde: yazılan satırlar ve gönderilenler.
+	Live *ProblemEngineLive `json:"live,omitempty"`
 
 	OldOpen       int `json:"oldOpen"`
 	NewOpen       int `json:"newOpen"`
@@ -360,7 +390,8 @@ type ProblemEngineShadow struct {
 }
 
 // FitProblemEngineShadow — SAF: raporu max bayta sığdırır; önce karşılıksız
-// eski satırların, sonra v2 satırlarının sonundan düşer ve düşeni sayar.
+// eski satırların, sonra v2 satırlarının sonundan düşer ve düşeni sayar. Geçiş
+// kararının birikimi en son düşer: yeniden üretilemez.
 func FitProblemEngineShadow(r ProblemEngineShadow, max int) ([]byte, error) {
 	for {
 		raw, err := json.Marshal(r)
@@ -374,6 +405,11 @@ func FitProblemEngineShadow(r ProblemEngineShadow, max int) ([]byte, error) {
 		case len(r.Rows) > 0:
 			n := len(r.Rows)/8 + 1
 			r.Rows, r.RowsDropped = r.Rows[:len(r.Rows)-n], r.RowsDropped+n
+		case r.Transition != nil && len(r.Transition.Missed) > 0:
+			t := *r.Transition
+			n := len(t.Missed)/4 + 1
+			t.Missed, t.MissedDropped = t.Missed[:len(t.Missed)-n], t.MissedDropped+n
+			r.Transition = &t
 		default:
 			return nil, fmt.Errorf("problem_engine_shadow %d bayt, tavan %d", len(raw), max)
 		}
@@ -413,4 +449,10 @@ func (s *Store) GetProblemEngineShadow(ctx context.Context) (json.RawMessage, bo
 		return nil, false, err
 	}
 	return raw, len(raw) > 0, nil
+}
+
+// UnloadProblemEngineForTest — "ayar henüz okunamadı" hâli; dönen işlev geri alır.
+func UnloadProblemEngineForTest() (restore func()) {
+	old := problemEngineCfg.Swap(nil)
+	return func() { problemEngineCfg.Store(old) }
 }

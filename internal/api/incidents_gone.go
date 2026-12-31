@@ -68,5 +68,5 @@ func incidentsGone(w http.ResponseWriter, _ *http.Request) {
 // (system_settings ui.entityView, süreç-içi atomic; varsayılan true, v0.10.2503). İmza
 // değişmedi: iki çağıranın biri api.go'da ve api.go'ya dokunulmaz.
 func shellFeatures(incidentsOn bool) map[string]any {
-	return map[string]any{"incidents": incidentsOn, "entityTrio": chstore.CurrentEntityView().NewView}
+	return map[string]any{"incidents": incidentsOn, "entityTrio": chstore.CurrentEntityView().NewView, "problemEngine": problemEngineOn()}
 }

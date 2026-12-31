@@ -36,6 +36,11 @@ func (f *fakeDet) Tick(context.Context, time.Time) (problemdetect.Result, error)
 func (f *fakeDet) Reset()                          { f.resets++ }
 func (f *fakeDet) Adopt(ids []string, _ time.Time) { f.adopted = ids }
 
+func detectLegacy(t *testing.T) {
+	t.Helper()
+	t.Cleanup(chstore.SetProblemEngineForTest(chstore.ProblemEngineSetting{Mode: "shadow", Detect: "legacy"}))
+}
+
 func detectOwn(t *testing.T) {
 	t.Helper()
 	t.Cleanup(chstore.SetProblemEngineForTest(chstore.ProblemEngineSetting{Mode: "shadow", Detect: "own"}))
@@ -46,13 +51,12 @@ func ownErr(svc string, state pc.EvState, start, last time.Time) pc.Event {
 		Class: pc.ClsError, Opens: true, State: state, StartNs: start.UnixNano(), LastNs: last.UnixNano(), Base: 0.002, Observed: 0.2, Threshold: 0.012, Affected: 200, Failed: 200, Load: 200}
 }
 
-// legacy, boş, kapalı ve lider değilken dedektör hiç koşmaz.
+// Açıkça legacy seçilmişse, kapalıyken ve lider değilken dedektör hiç koşmaz.
 func TestDetectorIdleUnlessOwn(t *testing.T) {
 	for _, c := range []struct {
 		set  chstore.ProblemEngineSetting
 		lead bool
 	}{
-		{chstore.ProblemEngineSetting{Mode: "shadow"}, true},
 		{chstore.ProblemEngineSetting{Mode: "shadow", Detect: "legacy"}, true},
 		{chstore.ProblemEngineSetting{Mode: "off", Detect: "own"}, true},
 		{chstore.ProblemEngineSetting{Mode: "shadow", Detect: "own"}, false},
@@ -124,6 +128,7 @@ func TestOwnReplacesOnlyOwnedFamilies(t *testing.T) {
 // Anahtar iki yönde de döner: dedektör sıfırlanır, önceki kaynağın Problemi
 // asılı kalmaz.
 func TestSourceSwitchClosesOldEvents(t *testing.T) {
+	detectLegacy(t)
 	f := &fake{ml: []chstore.MLEvent{errRate("old", "orders", at(-5), at(0))}}
 	e := New(f, nil, f, lead())
 	det := &fakeDet{}
@@ -167,6 +172,7 @@ func TestSourceSwitchClosesOldEvents(t *testing.T) {
 
 // İki kaynak da aynı arızayı görüyorsa Problem kapanıp yeniden açılmaz.
 func TestSourceSwitchKeepsSeenFault(t *testing.T) {
+	detectLegacy(t)
 	f := &fake{ml: []chstore.MLEvent{errRate("old", "orders", at(-5), at(0))}}
 	e := New(f, nil, f, lead())
 	det := &fakeDet{res: problemdetect.Result{Events: []pc.Event{ownErr("orders", pc.StOpen, at(-4), at(6))}}}
@@ -401,6 +407,7 @@ func TestSpoilsBaseline(t *testing.T) {
 
 // Kaynak anahtarı dönünce rapor 5 dakikalık kapıyı beklemez.
 func TestSourceSwitchIsReportedAtOnce(t *testing.T) {
+	detectLegacy(t)
 	f := &fake{}
 	e := New(f, nil, f, lead())
 	e.SetDetector(quietDetector{})

@@ -71,6 +71,7 @@ type closedInboxQuery struct {
 	sortID, sortDir, since, subject                string
 	kinds, prios, cats                             []string
 	graphMerge                                     bool
+	engineOn, hideOld                              bool
 }
 
 func (s *Server) closedInboxBuild(q closedInboxQuery) func(ctx context.Context) (any, error) {
@@ -98,6 +99,7 @@ func (s *Server) closedInboxBuild(q closedInboxQuery) func(ctx context.Context) 
 				SubjectKind:             inboxProblemLane(q.subject),
 				ResolvedSinceNs:         now.Add(-inboxClosedWindow(q.since)).UnixNano(),
 				OrderByResolved:         true,
+				HideEngineOwned:         q.hideOld,
 				Limit:                   q.srcLimit,
 			})
 			if err != nil {
@@ -152,13 +154,13 @@ func (s *Server) closedInboxBuild(q closedInboxQuery) func(ctx context.Context) 
 		if q.limit > 0 && len(items) > q.limit {
 			items = items[:q.limit]
 		}
-		return withInboxGraphMode(map[string]any{
+		return withInboxEngine(withInboxGraphMode(map[string]any{
 			"items": items, "total": total, "limit": q.limit, "truncated": total > q.limit,
 			"scanCapped": scanCapped, "minOcc": 0, "hiddenByMinOcc": 0,
 			"counts": counts, "oldestFirstSeen": oldest, "subject": q.subject,
 			// Kapanan penceresi (sn) — sayfa "son 24 saatte kapananlar" der.
 			"closedWindowSec": int64(inboxClosedWindow(q.since) / time.Second),
-		}, q.graphMerge), nil
+		}, q.graphMerge), q.engineOn, q.hideOld, -1), nil // kapananlar sayılmaz
 	}
 }
 

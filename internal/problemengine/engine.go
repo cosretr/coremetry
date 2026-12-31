@@ -1,14 +1,16 @@
-// Package problemengine — Problem motoru v2'nin gölge kabuğu
+// Package problemengine — Problem motoru v2'nin kabuğu
 // (docs/anomaly/problem-motoru-v2.md §4, §5, §8 D4).
 //
 // Dakikada bir, yalnız worker liderinde: eski motorun ürettiği olayları
 // (ml_events ve problems) okur, saf çekirdeğe (problemcore) verir ve iki
-// motorun karşılaştırmasını yazar. YAZDIĞI TEK ŞEY system_settings'teki iki
-// problem_engine_* blob'udur: Problem satırı, olay ve bildirim yazan hiçbir
-// yol yoktur (Writer arayüzü; test kilitler).
+// motorun karşılaştırmasını yazar. Gölgede YAZDIĞI TEK ŞEY system_settings'teki
+// iki problem_engine_* blob'udur (Writer arayüzü; test kilitler). Problem satırı
+// ve bildirim yalnız `on` kipinde, ayrı bir yüzden çıkar (Publisher, live.go);
+// kip `on`dan inince onları kapatan da o yüzdür (standdown.go).
 //
-// Ayarda detect=own iken servis hata oranı ve yanıt süresini motorun kendi
-// dedektörü (problemdetect) verir; eski motorun aynı iki ailesi okunmaz.
+// Ayarda detect=own iken (varsayılan) servis, rota, bağımlılık ve kuyruk
+// ölçülerini motorun kendi dedektörü (problemdetect) verir; eski motorun aynı
+// aileleri okunmaz.
 package problemengine
 
 import (
@@ -103,6 +105,11 @@ type Engine struct {
 	cfg    pc.Config
 	det    Detector // nil: kendi tespiti yok
 
+	pub   Publisher // nil: `on` kipi koşmaz (live.go)
+	send  SendFunc
+	quiet func(chstore.Problem) bool
+	down  int // geri dönüş temizliğinin kalan tiki (standdown.go)
+
 	mu   sync.Mutex
 	term *term // liderlik süresince; nil = lider değil ya da kapalı
 }
@@ -144,14 +151,23 @@ type term struct {
 	failing  map[string]failing  // bağımlılık hatası: varlık + ham hedef → bittiği görülmemiş hata
 	owned    map[string]pc.Event // değişebilir kaynağın (ownedDetector ya da det) açık olayları
 	coverage *chstore.ProblemEngineCoverage
-	carry    problemdetect.Carry // dedektörün son başarılı tikinden
-	detErr   string              // günlüğe yazılmış son dedektör hatası
+	fatal    map[string]*fatalCount // çözülemeyen ad satırları (karar 6)
+	carry    problemdetect.Carry    // dedektörün son başarılı tikinden
+	detErr   string                 // günlüğe yazılmış son dedektör hatası
+
+	ledger  *ledger                          // yalnız kendi tespitinde (karar 3)
+	history *chstore.ProblemEngineTransition // önceki raporun dönemi; ledger bundan sürer
+	multi   map[string]int                   // birden çok cluster'da koşan servis → cluster sayısı
 
 	index  blobGate
 	shadow blobGate
 	// shadowDetect — son yazılan raporun olay kaynağı; değişince rapor beklemez.
 	shadowDetect string
 	lastRead     chstore.ProblemEngineRead
+
+	live      *published      // yalnız `on` kipinde (live.go)
+	liveSince int64           // dizindeki işaret: `on` ne zaman başladı; 0 = dizin gölgenin
+	muted     map[string]bool // bildirimsiz kaynağın (Oracle gölge kipi) açık olayları
 }
 
 type send struct {
@@ -256,10 +272,29 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	set := chstore.CurrentProblemEngine()
-	if set.Mode != chstore.ProblemEngineShadowMode || !e.leader.IsLeader() {
+	if !e.leader.IsLeader() {
 		e.drop()
+		e.down = standDownTicks
 		return nil
 	}
+	on := set.Mode == chstore.ProblemEngineOn
+	if on && e.pub == nil {
+		return errors.New("on kipi: Problem yazıcısı bağlı değil")
+	}
+	var down error
+	if on {
+		e.down = standDownTicks
+	} else {
+		down = e.standDown(ctx, now)
+	}
+	if !set.Runs() {
+		e.drop()
+		return down
+	}
+	return errors.Join(down, e.run(ctx, set, on, now))
+}
+
+func (e *Engine) run(ctx context.Context, set chstore.ProblemEngineSetting, on bool, now time.Time) error {
 	if e.term == nil {
 		e.term = &term{closed: map[string]int64{}, hist: map[string][]pc.Episode{}, mag: map[string]float64{},
 			prio: map[string]string{}, drops: map[int64]map[string]int{}, owned: map[string]pc.Event{}}
@@ -271,8 +306,20 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 		return err
 	}
 	if t.st == nil {
-		if err := e.restore(ctx, t, in.batch, now); err != nil {
+		var rows []chstore.Problem
+		if on {
+			rows = in.pm
+		}
+		if err := e.restore(ctx, t, in.batch, rows, now); err != nil {
 			t.failed++
+			return err
+		}
+	}
+	if !on {
+		t.live, t.liveSince = nil, 0
+	} else if t.live == nil {
+		if err := e.takeOver(ctx, t, in, now); err != nil {
+			t.failed++ // önceki liderin yazdıkları bilinmeden karar ve bildirim yok
 			return err
 		}
 	}
@@ -283,18 +330,37 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 	ops := pc.Step(t.st, now, in.batch, topo, e.cfg)
 	t.countReseeded(now)
 	t.countDrops(now)
-	suppressed := t.wouldSend(ops, now)
-
-	rep := Compare(in.old, t.withMembers(), now)
+	cur := t.withMembers()
+	var suppressed int
+	var failed error
+	if on {
+		if suppressed, failed = e.publish(ctx, t, in, ops, cur, now); errors.Is(failed, errLostLeader) {
+			e.drop()
+			return failed
+		}
+	} else {
+		suppressed = t.wouldSend(ops, now)
+	}
+	state := t.byID()
+	for _, p := range cur { // kopyalar bildirimden önce alındı
+		if q := state[p.ID]; q != nil {
+			p.Notified, p.PreNotified, p.Frequent = q.Notified, q.PreNotified, q.Frequent
+		}
+	}
+	rep := Compare(in.old, cur, now)
+	t.account(in, cur, t.openedNow(ops), now)
 	t.fill(&rep, in, suppressed, now)
-	return e.write(ctx, t, rep, now)
+	return errors.Join(failed, e.write(ctx, t, rep, now))
 }
 
 // input — bir tikin okunan ve eşlenen girdisi.
 type input struct {
 	batch    pc.Batch
 	old      []chstore.Problem
-	partial  bool // olay okuması kesildi: bu tikte bağ kurulmaz
+	resolved []chstore.Problem // son 30 dakikada kapanan eski kayıtlar
+	pm       []chstore.Problem // motorun kendi açık satırları
+	pmClosed []chstore.Problem // son 30 dakikada kapananları
+	partial  bool              // olay okuması kesildi: bu tikte bağ kurulmaz
 	unmapped map[string]int
 	none     int        // hedefi hiçbir varlığa uymayan
 	many     int        // birden çok varlığa uyan
@@ -335,11 +401,24 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 		}
 		legacy = append(legacy, ev)
 	}
+	t.muted = map[string]bool{}
 	for _, p := range snap.All() { // görüntü paylaşımlı: yalnız kopya okunur
+		if chstore.IsEngineProblem(p.RuleID) {
+			in.pm = append(in.pm, *p)
+			continue
+		}
+		if e.quiet != nil && e.quiet(*p) {
+			t.muted[p.ID] = true
+		}
 		in.old = append(in.old, *p)
 		add(*p, false)
 	}
 	for _, p := range resolved {
+		if chstore.IsEngineProblem(p.RuleID) {
+			in.pmClosed = append(in.pmClosed, p)
+			continue
+		}
+		in.resolved = append(in.resolved, p)
 		add(p, true)
 	}
 
@@ -412,6 +491,7 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 			c.HoldLoad(append(t.hung.Open(), t.failingTargets(in.batch.Events[from:to], now)...))
 		}
 	}
+	t.fatalOpens(in.batch.Events, now)
 	t.markChronic(in.batch.Events, now)
 	in.partial = truncated || len(resolved) >= resolvedLimit
 
@@ -527,6 +607,7 @@ func (e *Engine) refreshTopology(ctx context.Context, t *term, evs []pc.Event, n
 	if e.live != nil {
 		if vs, ok := e.live.ClusterViews(ctx); ok {
 			views, t.liveOK = append(views, vs...), true
+			t.multi = multiCluster(vs)
 		}
 		if h, ok := e.live.HostView(ctx); ok && h != nil {
 			views, t.hostOK = append(views, h), true
@@ -561,7 +642,8 @@ func (e *Engine) refreshCaps(ctx context.Context, t *term, now time.Time) {
 
 // restore — liderliğin ilk tiki: kimlikler dizinden gelir. Dizin okunamıyorsa
 // karar verilmez; bozuksa boş başlanır ve yeniden tohumlananlar sayılır.
-func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Time) error {
+// rows: `on` kipinde motorun açık satırları; dizinde olmayanı da devralınır.
+func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, rows []chstore.Problem, now time.Time) error {
 	raw, ok, err := e.r.GetProblemEngineIndex(ctx)
 	if err != nil {
 		return fmt.Errorf("kimlik dizini: %w", err)
@@ -572,7 +654,12 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Tim
 			log.Printf("[problem-engine] %v; kimlikler yeniden tohumlanıyor", err)
 		}
 		t.index.sum = digest(raw)
-		e.titles(ctx, idx)
+		t.liveSince = decodeLive(raw)
+		t.inheritFatal(idx, in.Events)
+	}
+	idx = adoptRows(idx, rows, in.Events)
+	if err := e.lastReport(ctx, t, idx); err != nil {
+		return err
 	}
 	var open []pc.Event // ölçülemeyenler de: çekirdek yalnız dizinde adı geçeni devralır
 	for _, ev := range in.Events {
@@ -590,17 +677,19 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Tim
 	return nil
 }
 
-// titles — devralınan Problemlerin son başlığı önceki rapordan gelir. Yalnız
-// görünüm içindir: rapor okunamazsa ya da bozuksa devir sürer.
-func (e *Engine) titles(ctx context.Context, idx []pc.IndexEntry) {
+// lastReport — önceki rapordan devralınan Problemlerin son başlığı ve geçiş
+// kararının birikimi. Rapor okunamazsa tik yinelenir: okunmadan yazılan yeni rapor
+// 7 günlük birikimi silerdi. Bozuk rapor taşınmaz.
+func (e *Engine) lastReport(ctx context.Context, t *term, idx []pc.IndexEntry) error {
 	raw, ok, err := e.r.GetProblemEngineShadow(ctx)
-	if err != nil || !ok {
-		return
+	if err != nil {
+		return fmt.Errorf("önceki rapor: %w", err)
 	}
 	var rep chstore.ProblemEngineShadow
-	if json.Unmarshal(raw, &rep) != nil {
-		return
+	if !ok || json.Unmarshal(raw, &rep) != nil {
+		return nil
 	}
+	t.history = rep.Transition
 	by := make(map[string]string, len(rep.Rows))
 	for _, x := range rep.Rows {
 		by[x.ID] = x.Title
@@ -608,6 +697,25 @@ func (e *Engine) titles(ctx context.Context, idx []pc.IndexEntry) {
 	for i := range idx {
 		idx[i].Title = by[idx[i].ProblemID]
 	}
+	return nil
+}
+
+// account — geçiş kararının birikimi; yalnız motor kendisi ölçerken.
+func (t *term) account(in input, cur []*pc.Problem, opened int, now time.Time) {
+	if !t.own {
+		t.ledger, t.history = nil, nil // kesintisiz dönem bitti
+		return
+	}
+	if t.ledger == nil {
+		t.ledger, t.history = newLedger(t.history), nil
+	}
+	t.ledger.tick(in.old, in.resolved, covered(t.notifying(cur), in.old, in.resolved), opened, now)
+}
+
+// notifying — v2'nin bildireceği Problemler. Yalnız kullanıcı kuralından doğan
+// Problem eski bir kaydı karşılamış sayılmaz: v2 onu bildirmez.
+func (t *term) notifying(cur []*pc.Problem) []*pc.Problem {
+	return slices.DeleteFunc(slices.Clone(cur), func(p *pc.Problem) bool { return !t.sendable(p.ID) })
 }
 
 // countReseeded — devirden sonraki ilk adımda, dizinde olmayan ama dizinin
@@ -674,13 +782,27 @@ func magnitude(evs []*pc.Event) float64 {
 	return m
 }
 
-// wouldSend — "gönderirdim" sayacı. Bildirim GÖNDERİLMEZ; yalnız kural sorulur.
-// Dönen sayı: açık olup tutulan Problem (sık tekrar, bakım).
+// wouldSend — gölgenin "gönderirdim" sayacı. Bildirim GÖNDERİLMEZ; yalnız kural
+// sorulur. Dönen sayı: açık olup tutulan Problem (sık tekrar, bakım).
 func (t *term) wouldSend(ops []pc.Op, now time.Time) (suppressed int) {
-	nowNs := now.UnixNano()
-	byID := map[string]*pc.Problem{}
+	due, suppressed := t.due(now)
+	for _, p := range due {
+		t.sent(p, now)
+	}
+	t.episodes(ops, now)
+	return suppressed
+}
+
+// sent — Problem bildirildi (gölgede: bildirilirdi).
+func (t *term) sent(p *pc.Problem, now time.Time) {
+	p.Notified = true
+	t.prio[p.ID] = p.Priority
+	t.sends = append(t.sends, send{now.UnixNano(), p.Priority})
+}
+
+// due — şu an bildirilmesi gereken Problemler: açılış ya da P1'e yükseliş.
+func (t *term) due(now time.Time) (out []*pc.Problem, suppressed int) {
 	for _, p := range t.st.Problems() {
-		byID[p.ID] = p
 		if p.Status != "open" {
 			continue
 		}
@@ -688,21 +810,26 @@ func (t *term) wouldSend(ops []pc.Op, now time.Time) (suppressed int) {
 		t.mag[p.ID] = max(t.mag[p.ID], magnitude(evs))
 		past := t.hist[pc.Signature(p)]
 		p.Frequent = pc.IsFrequent(past, p.StartNs)
-		if !slices.ContainsFunc(evs, func(e *pc.Event) bool { return e.Opens && !oldChannel(e) }) {
+		if !t.sendable(p.ID) {
 			continue
 		}
-		if p.Notified && t.prio[p.ID] == "" { // devralınan Problem
+		if (p.Notified || p.PreNotified) && t.prio[p.ID] == "" { // devralınan Problem
 			t.prio[p.ID] = p.Priority
 		}
 		hist := append(slices.Clone(past), pc.Episode{StartNs: p.StartNs, Priority: t.prio[p.ID], Magnitude: t.mag[p.ID]})
 		if ok, _ := pc.ShouldNotify(p, hist, now); ok {
-			p.Notified = true
-			t.prio[p.ID] = p.Priority
-			t.sends = append(t.sends, send{nowNs, p.Priority})
-		} else if !p.Notified {
+			out = append(out, p)
+		} else if !p.Notified && !p.PreNotified {
 			suppressed++
 		}
 	}
+	return out, suppressed
+}
+
+// episodes — biten bölümler geçmişe geçer; eskiyen sayaçlar düşer.
+func (t *term) episodes(ops []pc.Op, now time.Time) {
+	nowNs := now.UnixNano()
+	byID := t.byID()
 	for _, op := range ops {
 		p := byID[op.ProblemID]
 		if p == nil || (op.Kind != "closed" && op.Kind != "merged" && op.Kind != "transient") {
@@ -724,7 +851,14 @@ func (t *term) wouldSend(ops []pc.Op, now time.Time) (suppressed int) {
 		}
 	}
 	t.sends = slices.DeleteFunc(t.sends, func(s send) bool { return s.at < nowNs-int64(day) })
-	return suppressed
+}
+
+func (t *term) byID() map[string]*pc.Problem {
+	out := map[string]*pc.Problem{}
+	for _, p := range t.st.Problems() {
+		out[p.ID] = p
+	}
+	return out
 }
 
 func (t *term) countDrops(now time.Time) {
@@ -745,9 +879,15 @@ func (t *term) countDrops(now time.Time) {
 // fill — karşılaştırmaya motorun kendi sayaçlarını ekler.
 func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, now time.Time) {
 	r.Mode = chstore.ProblemEngineShadowMode
+	if t.live != nil {
+		r.Mode, r.Live = chstore.ProblemEngineOn, t.live.report()
+	}
 	r.Detect, r.Coverage = chstore.ProblemEngineDetectLegacy, nil
 	if t.own {
 		r.Detect, r.Coverage = chstore.ProblemEngineDetectOwn, t.coverage
+	}
+	if t.ledger != nil {
+		r.Transition = t.ledger.report(t.multi, t.liveOK, t.coverage)
 	}
 	r.Read = t.lastRead
 	r.Read.SkippedTicks, r.Read.FailedTicks, r.Read.WriteFailures = t.skipped, t.failed, t.writeFailed
@@ -786,20 +926,8 @@ func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, no
 // write — iki blob; her biri kendi kapısından geçer ve biri yazılamasa da öteki
 // denenir. Yazılamayan sayılır, sonraki tikte yeniden denenir.
 func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineShadow, now time.Time) error {
-	raw, dropped, err := encodeWithCarry(t.st.Index(), t.carry, chstore.ProblemEngineBlobMax)
-	if err != nil {
-		return err
-	}
+	dropped, failed := e.writeIndex(ctx, t, false, now)
 	rep.IndexDropped = dropped
-	var failed error
-	if sum := digest(raw); t.index.due(sum, now) {
-		if err := e.w.SaveProblemEngineIndex(ctx, raw); err != nil {
-			t.writeFailed++
-			failed = fmt.Errorf("kimlik dizini yazılamadı: %w", err)
-		} else {
-			t.index = blobGate{sum, now}
-		}
-	}
 	rep.Read.WriteFailures = t.writeFailed
 	sum, err := reportSum(rep)
 	if err != nil {
@@ -816,6 +944,24 @@ func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineSh
 	return failed
 }
 
+// writeIndex — kimlik dizini. force: aralık beklenmez (`on` kipinde satırdan önce).
+func (e *Engine) writeIndex(ctx context.Context, t *term, force bool, now time.Time) (dropped int, err error) {
+	raw, dropped, err := encodeLive(t.st.Index(), t.carry, t.liveSince, chstore.ProblemEngineBlobMax)
+	if err != nil {
+		return dropped, err
+	}
+	sum := digest(raw)
+	if !t.index.due(sum, now) && (!force || sum == t.index.sum) {
+		return dropped, nil
+	}
+	if err := e.w.SaveProblemEngineIndex(ctx, raw); err != nil {
+		t.writeFailed++
+		return dropped, fmt.Errorf("kimlik dizini yazılamadı: %w", err)
+	}
+	t.index = blobGate{sum, now}
+	return dropped, nil
+}
+
 // reportSum — her tikte kendiliğinden değişen alanlar (an, süre, okunan satır
 // sayısı, tarama yaşı) içerik sayılmaz.
 func reportSum(r chstore.ProblemEngineShadow) (uint64, error) {
@@ -825,6 +971,14 @@ func reportSum(r chstore.ProblemEngineShadow) (uint64, error) {
 		c := *r.Coverage
 		c.Queries, c.DurationMs, c.RouteScanAgeSec, c.RoutesNarrow = 0, 0, 0, 0
 		r.Coverage = &c
+	}
+	if r.Transition != nil {
+		c := *r.Transition
+		c.LastAt, c.Days = 0, slices.Clone(c.Days)
+		for i := range c.Days {
+			c.Days[i].Minutes = 0
+		}
+		r.Transition = &c
 	}
 	b, err := json.Marshal(r)
 	return digest(b), err

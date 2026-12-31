@@ -43,9 +43,9 @@ func TestBrokenRouteIsOneProblem(t *testing.T) {
 	}
 }
 
-// Kabul (f): yük düşüşü tek başına hiçbir şey açmaz; çağıranların hatasıyla
-// asılı servis kanıtı doğar ama Problem açmaz; toplu işte ikisi de yok.
-func TestHungServiceIsPendingEvidence(t *testing.T) {
+// Karar 4a ve 4b: yük düşüşü tek başına hiçbir şey açmaz; çağıranların hatasıyla
+// servis erişilemezdir ve tek P1 açılır; toplu işte ikisi de yok.
+func TestHungServiceOpensUnavailable(t *testing.T) {
 	const from, to = 100, 130
 	drop := func(m *vmtest.Minute) { m.Load, m.Failed = m.Load*0.02, 0 }
 	refuse := func(m *vmtest.Minute) { m.Failed = m.Load * 0.9 }
@@ -64,17 +64,16 @@ func TestHungServiceIsPendingEvidence(t *testing.T) {
 				{Name: c.target, Family: "http", At: model(600, 0.002, 80, from, to, drop)}})
 			vm.Add(vmtest.Extra{Deps: []vmtest.Dep{{Caller: "web", Target: c.target, Family: "http", At: model(500, 0.002, 80, from, to, c.refuse)}}})
 			f.rels = []entity.Relation{calls("svc:web", "svc:"+c.target)}
-			load, hung, pending, clean := false, false, 0, false
-			ids := map[string]bool{}
+			load, hung, clean := false, false, false
+			ids, prios := map[string]bool{}, map[string]bool{}
 			for m := range to + 40 {
 				run(t, e, f, m, m)
-				pending = max(pending, e.term.coverage.Pending)
 				open := false
 				for _, x := range e.term.st.Evs {
 					load = load || x.Measure == pc.MLoad
 					if x.Measure == pc.MHung {
 						hung, open = true, open || x.State == pc.StOpen
-						if x.Opens || x.Class != pc.ClsUnavail || x.Entity != "svc:"+c.target {
+						if !x.Opens || x.Class != pc.ClsUnavail || x.Entity != "svc:"+c.target {
 							t.Fatalf("dk %d: %+v", m, x)
 						}
 					}
@@ -82,10 +81,13 @@ func TestHungServiceIsPendingEvidence(t *testing.T) {
 				clean = !open
 				for _, p := range actives(e) {
 					ids[p.ID] = true
+					if p.Root.Entity == "svc:"+c.target {
+						prios[p.Priority] = true
+					}
 				}
 			}
-			if load != c.load || hung != c.hung || (pending > 0) != c.hung || !clean {
-				t.Errorf("yük %v, asılı %v, bekleyen %d, kapandı %v", load, hung, pending, clean)
+			if load != c.load || hung != c.hung || prios["P1"] != c.hung || !clean {
+				t.Errorf("yük %v, asılı %v, öncelik %v, kapandı %v", load, hung, prios, clean)
 			}
 			if want := c.refuse != nil; (len(ids) > 0) != want || len(ids) > 1 {
 				t.Errorf("Problemler %v", ids)

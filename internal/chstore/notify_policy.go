@@ -392,7 +392,7 @@ func NotifyViewPriority(p Problem, keep []string) string {
 	if prio == "" {
 		prio = "P3"
 	}
-	if strings.HasPrefix(p.RuleID, ExceptionGroupRulePrefix) {
+	if strings.HasPrefix(p.RuleID, ExceptionGroupRulePrefix) || IsEngineProblem(p.RuleID) {
 		return prio
 	}
 	if prio == "P3" {

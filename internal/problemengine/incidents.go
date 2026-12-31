@@ -12,7 +12,8 @@ import (
 
 // PastIncidents — tabandan çıkarılacak arıza dönemleri: eski motorun P1 / P2
 // Problemleri (kapananlar ve açıklar), yalnız spoilsBaseline olanlar: ötekiler
-// servisi boşuna tabansız bırakırdı. Okuma gün gün yapılır, çünkü satır tavanı
+// servisi boşuna tabansız bırakırdı. Motorun kendi pm: satırları sayılmaz: eski
+// dedektörler `on` kipinde de yazar, liste kiple değişmesin. Okuma gün gün yapılır, çünkü satır tavanı
 // çağrı başınadır; bir gün bile kesildiyse hata döner: yarım listeyle bazı
 // serviste arızalı saat olağan sayılırdı.
 func PastIncidents(r Reader) func(ctx context.Context, from, to time.Time) ([]problemdetect.Incident, error) {
@@ -20,7 +21,7 @@ func PastIncidents(r Reader) func(ctx context.Context, from, to time.Time) ([]pr
 		cfg := chstore.CurrentProblemPriority()
 		var out []problemdetect.Incident
 		add := func(p chstore.Problem, end time.Time) {
-			if p.Service == "" || p.StartedAt <= 0 || !spoilsBaseline(p) {
+			if chstore.IsEngineProblem(p.RuleID) || p.Service == "" || p.StartedAt <= 0 || !spoilsBaseline(p) {
 				return
 			}
 			if prio, _ := chstore.PreviewProblemPriority(p, end.UnixNano(), cfg); prio == "P1" || prio == "P2" {

@@ -35,6 +35,7 @@ type fake struct {
 	mlErr        error
 	saveErr      error
 	indexSaveErr error
+	shadowErr    error
 
 	reads    int
 	relReads int
@@ -85,8 +86,8 @@ func (f *fake) GetProblemEngineIndex(context.Context) ([]byte, bool, error) {
 }
 func (f *fake) GetProblemEngineShadow(context.Context) (json.RawMessage, bool, error) {
 	f.reads++
-	if len(f.reports) == 0 {
-		return nil, false, nil
+	if len(f.reports) == 0 || f.shadowErr != nil {
+		return nil, false, f.shadowErr
 	}
 	raw, err := json.Marshal(f.reports[len(f.reports)-1])
 	return raw, true, err

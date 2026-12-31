@@ -68,6 +68,8 @@ func IsNotifyKind(k string) bool {
 func ProblemNotifyKind(p Problem) string {
 	rid := p.RuleID
 	switch {
+	case IsEngineProblem(rid):
+		return NotifyKindProblem
 	case strings.HasPrefix(rid, ExceptionGroupRulePrefix): // v0.10.782 notify.exceptionGroupProblem
 		return NotifyKindException
 	case strings.HasPrefix(rid, "incident:"): // v0.10.748 notify.incidentAsProblem

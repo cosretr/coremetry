@@ -16,6 +16,7 @@ const (
 	MNodeNotReady = "node_notready"
 	MWorkloadDown = "workload_down"
 	MHostService  = "host_service_down"
+	MNameErr      = "exception_fatal" // bağımlılığın adı çözülemiyor (karar 6)
 	MProbe        = "probe_fail"
 	MHung         = "hung" // istek gelmiyor ve çağıranlar bu hedefe hata alıyor (karar 4)
 	MCrash        = "crash"

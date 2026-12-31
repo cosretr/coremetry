@@ -1,0 +1,31 @@
+# VictoriaMetrics kayıt kuralı: servis × rota, dakikada bir istek, hata, p50, p90.
+# Kurulum ve sınama: docs/anomaly/vm-kayit-kurali.md. Coremetry bu dosyayı kendisi
+# yüklemez. Metrik ve etiket adları kurulumdaki yazıma göre düzeltilir.
+groups:
+  - name: coremetry_route_red_http
+    interval: 1m
+    # Kural başına en çok seri; aşan kural yazılmaz, vmalert hata verir.
+    limit: 20000
+    rules:
+      - record: coremetry:route_requests:increase1m
+        expr: |
+          sum by (service_name, http_route) (
+            increase(http_server_request_duration_seconds_count{http_route!=""}[1m])
+          ) > 0
+      # Hatası olmayan rota satır yazmaz.
+      - record: coremetry:route_errors:increase1m
+        expr: |
+          sum by (service_name, http_route) (
+            increase(http_server_request_duration_seconds_count{http_route!="",http_response_status_code=~"5.."}[1m])
+          ) > 0
+      # Süreler milisaniye.
+      - record: coremetry:route_p50_ms:1m
+        expr: |
+          1000 * histogram_quantile(0.5, sum by (service_name, http_route, le) (
+            increase(http_server_request_duration_seconds_bucket{http_route!=""}[1m])
+          ))
+      - record: coremetry:route_p90_ms:1m
+        expr: |
+          1000 * histogram_quantile(0.9, sum by (service_name, http_route, le) (
+            increase(http_server_request_duration_seconds_bucket{http_route!=""}[1m])
+          ))

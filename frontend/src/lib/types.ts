@@ -12652,6 +12652,8 @@ export interface ShellFeatures {
   incidents?: boolean;
   /** v0.10.2498 — servis / endpoint / pod yeni görünümü (system_settings ui.entityView; sunucu varsayılanı açık, v0.10.2503); alan yoksa kapalı. */
   entityTrio?: boolean;
+  /** Yeni Problem motoru devrede mi (problem_engine kipi `on`): Problems varsayılanı yalnız Problem. */
+  problemEngine?: boolean;
 }
 
 // EntityTrioPodResponse — GET /api/entity-trio/pod (v0.10.2498). Go: api.entityTrioPodResp;
@@ -15743,8 +15745,8 @@ export interface ProblemEngineOldRow {
   verdict: 'old_only' | 'unmeasured';
 }
 export interface ProblemEngineSetting {
-  mode: 'off' | 'shadow';
-  detect?: 'legacy' | 'own'; // yok = legacy
+  mode: 'off' | 'shadow' | 'on';
+  detect?: 'legacy' | 'own'; // yok = own
 }
 /** Motorun kendi ölçümünün kapsaması; yalnız detect own iken gelir. */
 export interface ProblemEngineCoverage {
@@ -15753,8 +15755,21 @@ export interface ProblemEngineCoverage {
   routesNarrow: number; routesUnasked: number; routeScanAgeSec: number;
   unmeasured?: string[]; skipped?: string[]; errors?: string[];
 }
+/** Bugünkü motorun P1 dediği, yeni motorun açmadığı kayıt. */
+export interface ProblemEngineMissed {
+  id: string; ruleId: string; service?: string; reason?: string; startedAt: number; p1At: number; closed?: boolean;
+  pending?: boolean; // yeni motora hâlâ süre var, kaçırılmış sayılmaz
+}
+/** Geçiş kararının verisi; yalnız motor kendisi ölçerken gelir. */
+export interface ProblemEngineTransition {
+  ownSince: number; lastAt: number;
+  missed: ProblemEngineMissed[]; missedDropped?: number;
+  days: { day: string; old: number; oldP1: number; new: number; minutes: number }[];
+  clusters?: { services: number; extra: number; series: number };
+}
 export interface ProblemEngineReport {
-  detect?: string; coverage?: ProblemEngineCoverage;
+  live?: { since: number; rows: number; rowFailures: number; waiting: number; dropped: number }; // yalnız kip on
+  detect?: string; coverage?: ProblemEngineCoverage; transition?: ProblemEngineTransition;
   at: number; mode: string; oldOpen: number; newOpen: number; newAnalysis: number; both: number;
   oldOnly: number; newOnly: number; oldUnmeasured: number; wouldSend: number;
   rows: ProblemEngineRow[]; oldRows: ProblemEngineOldRow[]; rowsDropped: number; oldRowsDropped: number;

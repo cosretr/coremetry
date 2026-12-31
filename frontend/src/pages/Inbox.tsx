@@ -15,7 +15,7 @@ import { tsCompact, tsLong, fmtAgoNs, rowClickHandlers } from '@/lib/utils';
 // v0.10.1084 — Exceptions listesiyle ortak başlık hücresi + satır metni (saf).
 import { TriageTitleCell } from '@/features/anomalies/TriageTitleCell';
 import { count as countText } from '@/lib/format/number';
-import { inboxRowHeadline, inboxRowLabel, inboxKindLabel, inboxCountSentence } from '@/lib/inboxRowText';
+import { inboxRowHeadline, inboxRowLabel, inboxKindLabel, inboxCountSentence, oldRowsSentence } from '@/lib/inboxRowText';
 import { teamOptionsCI } from '@/lib/teamOptions';
 import { parseSubjectLane } from '@/lib/problemSubject';
 import { decodeCsvSet, encodeCsvSet, readInboxTeam, INBOX_TEAM_PARAM, INBOX_CAT_PARAM, INBOX_CAT_ALL, INBOX_CAT_LABEL, inboxMoreFiltersActive } from '@/lib/inboxUrl';
@@ -71,7 +71,7 @@ import { InboxBulkBar } from '@/components/coremetry/problems/InboxBulkBar'; // 
 // v0.10.2170 (Problems S10) — süzgeç sözlükleri/varsayılanları ve kolonlar +
 // satır hücreleri kendi dosyalarında (davranış değişmez).
 import {
-  PRIO_ALL, PRIO_DEFAULT, SORT_DEFAULT, INBOX_SORT_IDS, KIND_ALL, KIND_DEFAULT, KIND_ALL_RETIRED, KIND_DEFAULT_RETIRED,
+  PRIO_ALL, PRIO_DEFAULT, SORT_DEFAULT, INBOX_SORT_IDS, KIND_ALL, KIND_DEFAULT, KIND_ALL_RETIRED, KIND_DEFAULT_RETIRED, KIND_DEFAULT_ENGINE,
   KIND_LABEL, KIND_LABEL_KEY, SUBJECT_LANES, SUBJECT_LABEL, SUBJECT_TITLE, STATUS_PIVOTS, STATUS_LABEL, INBOX_STATUS_CODEC, DEFAULT_MIN_OCC, type InboxStatus,
 } from './inbox/inboxFilters';
 import { inboxCols, capSortLabel, occLine } from './inbox/inboxColumns';
@@ -129,7 +129,8 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   const lang = useLang();
   const incidentsOn = user?.features?.incidents === true;
   const kindAll = incidentsOn ? KIND_ALL : KIND_ALL_RETIRED;
-  const kindDefault = incidentsOn ? KIND_DEFAULT : KIND_DEFAULT_RETIRED;
+  const kindDefault = user?.features?.problemEngine === true ? KIND_DEFAULT_ENGINE
+    : incidentsOn ? KIND_DEFAULT : KIND_DEFAULT_RETIRED;
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   // Arama kutusunun ref'i. `/` artık ListPage'in arama yuvasından (data-shortcut-search) gelir;
@@ -258,6 +259,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
     statusFilter !== INBOX_STATUS_CODEC.decode(null), teamFilter, differs(prioSet, PRIO_DEFAULT),
     subjectLane === 'service' && differs(kindSet, kindDefault), serviceFilter,
   ].filter(Boolean).length;
+  const showOldRows = searchParams.get('old') === '1';
   const setSubjectLane = (s: SubjectLane) =>
     setParam('subject', s === 'service' ? null : s);
 
@@ -455,6 +457,8 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
     // satır yalnız problems kaynağında var ve sayfanın tür varsayılanı
     // ['exception'] — zorlanmasaydı şerit boş açılırdı.
     subject: subjectLane,
+    // Yeni motor devredeyken gizlenen eski satırlar (sunucu öteki kiplerde yok sayar).
+    old: showOldRows ? '1' : undefined,
   };
   const inboxQ = useInbox(listFilter);
 
@@ -462,7 +466,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // kümeye döndüğünde (süzgeç, durum, takım, arama, ortam, görünüm) silinir — not artık
   // ekrandaki listeyi anlatmıyor. Sıralama ve yeniden yükleme notu silmez.
   const noteListKey = [statusFilter, serviceFilter, searchFilter, ownerFilter, sreFilter, teamFilter, env,
-    searchParams.get('minOcc') ?? '', sinceFilter, [...kindSet].join(','), [...prioSet].join(','), subjectLane, verdictView]
+    searchParams.get('minOcc') ?? '', sinceFilter, [...kindSet].join(','), [...prioSet].join(','), subjectLane, verdictView, showOldRows]
     .join('\u0001');
   const noteListKeyRef = useRef(noteListKey);
   useEffect(() => {
@@ -520,6 +524,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   const showingStale = inboxQ.isPlaceholderData && inboxQ.isFetching;
   // v0.10.2122 (S2) — üst sayım cümlesi; "şimdi" yanıt geldiğinde sabitlenir
   // (render başına değişmez, yalnız metin — sorgu anahtarına girmez).
+  const oldRowsText = oldRowsSentence(inboxQ.data, showOldRows, lang);
   const countSentence = useMemo(() => (inboxQ.isPending || inboxQ.isError ? null
     : chronicView ? (inboxQ.data?.chronicOn ? tf('inbox.count.chronic', lang, { n: countText(inboxQ.data.chronicCount ?? 0, lang) }) : null)
     : inboxCountSentence(inboxQ.data?.counts, inboxQ.data?.oldestFirstSeen, inboxQ.dataUpdatedAt * 1e6, lang)),
@@ -1098,6 +1103,14 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 chip'lerinde yaşıyor. */}
             {/* v0.10.2122 (S2) — üst sayım cümlesi: tek satır, akışta (yapışkan değil). */}
             {countSentence && <span className="ib-summary" data-testid="inbox-count-sentence">{countSentence}</span>}
+            {oldRowsText && (
+              <span className="ib-summary" data-testid="inbox-old-rows">
+                {oldRowsText}{' '}
+                <Button variant="ghost" size="sm" onClick={() => setParam('old', showOldRows ? null : '1')}>
+                  {tl(showOldRows ? 'inbox.old.hide' : 'inbox.old.show', lang)}
+                </Button>
+              </span>
+            )}
             {/* K24 — toplu eylemin sonucu: işlemden sonra seçim boşalır ve çubuk şeride döner;
                 not burada kalır (eskiden çubukla birlikte kayboluyordu). */}
             {bulkNote && <span className="bulk-bar-meta" role="status">{bulkNote}</span>}

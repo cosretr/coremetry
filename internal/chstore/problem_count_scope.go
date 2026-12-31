@@ -37,6 +37,8 @@ type ProblemCountScope struct {
 	// Env — global ?env= seçicisinin üye servisleri. Listenin
 	// EnvScopeKeepsRow kuralıyla BİREBİR (envScopeConjunct).
 	Env []string
+	// EngineOwned — yeni motorun sahiplendiği eski aileler: "" = süzgeç yok.
+	EngineOwned EngineOwnedScope
 }
 
 // problemCountScopeWhere — ProblemCountScope'un TAM WHERE gövdesi ve bağ
@@ -47,6 +49,13 @@ func (s *Store) problemCountScopeWhere(sc ProblemCountScope) (string, []any) {
 	if sc.Env != nil {
 		sql += " AND " + envScopeConjunct(len(sc.Env), s.hasProblemKindCol)
 		args = append(args, toAnySlice(sc.Env)...)
+	}
+	if sc.EngineOwned != "" {
+		cond, a := engineOwnedConjunct()
+		if sc.EngineOwned == EngineOwnedHide {
+			cond = "NOT " + cond
+		}
+		sql, args = sql+" AND "+cond, append(args, a...)
 	}
 	return sql, args
 }

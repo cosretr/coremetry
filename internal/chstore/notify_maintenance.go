@@ -276,7 +276,7 @@ func MaintenanceEscalationVerdict(m MaintenanceNotice, p *Problem, priority stri
 const maintenanceSweepListSQL = `
 		SELECT id
 		FROM saved_views
-		WHERE page = ? AND owner_id = '' AND ` + notifyMaintenanceRows + `
+		WHERE page = ? AND owner_id = '' AND (` + notifyMaintenanceRows + ` OR startsWith(id, '` + notifyEnginePrefix + `'))
 		GROUP BY id
 		HAVING max(name) = '' AND max(version) < ?
 		LIMIT ?

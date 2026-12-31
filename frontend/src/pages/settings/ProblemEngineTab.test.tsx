@@ -8,12 +8,14 @@ import type { ProblemEngineReport } from '@/lib/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const m = vi.hoisted(() => ({ mode: vi.fn(), report: vi.fn(), save: vi.fn() }));
+const m = vi.hoisted(() => ({ mode: vi.fn(), report: vi.fn(), save: vi.fn(), confirm: vi.fn() }));
+vi.mock('@/components/coremetry/Confirm', () => ({ useConfirm: () => m.confirm }));
 vi.mock('@/lib/api', async orig => {
   const real = await orig<typeof import('@/lib/api')>();
   return { ...real, api: { ...real.api, problemEngine: m.mode, problemEngineReport: m.report, saveProblemEngine: m.save } };
 });
-import { ProblemEngineTab, coverageSentence, engineSummary } from './ProblemEngineTab';
+import { ProblemEngineTab, coverageSentence, engineSummary, liveSentence } from './ProblemEngineTab';
+import { switchBlockers, transitionSentences } from './ProblemEngineTransition';
 
 const REPORT: ProblemEngineReport = {
   at: 1.79e18, mode: 'shadow', oldOpen: 7, newOpen: 2, newAnalysis: 0, both: 6, oldOnly: 1, newOnly: 1, oldUnmeasured: 0, wouldSend: 1,
@@ -75,8 +77,43 @@ describe('ProblemEngineTab', () => {
     expect(coverageSentence({ ...COVERAGE, services: 0, measured: 0, learning: 0 })).toBe('Henüz ölçülen servis yok.');
   });
 
-  it('kendisi bulsun anahtarı detect yazar', async () => {
+  const DAY = 86_400e9;
+  const TRANSITION: NonNullable<ProblemEngineReport['transition']> = {
+    ownSince: 1.79e18 - 3 * DAY, lastAt: 1.79e18,
+    missed: [
+      { id: 'm1', ruleId: 'anomaly-auto:svc:sepet', service: 'sepet', reason: 'critical + 4.0x threshold', startedAt: 1.79e18, p1At: 1.79e18, closed: true },
+      { id: 'm2', ruleId: 'monitor:site', service: 'site', startedAt: 1.79e18, p1At: 1.79e18, pending: true },
+    ],
+    days: [{ day: '2026-01-01', old: 14, oldP1: 3, new: 5, minutes: 1440 }, { day: '2026-01-02', old: 6, oldP1: 0, new: 2, minutes: 900 }],
+    clusters: { services: 3, extra: 3, series: 240 },
+  };
+
+  it('geçiş cümleleri: süre, kaçırılan P1, günlük sayı', () => {
+    expect(transitionSentences(TRANSITION)).toEqual([
+      'Yeni motor sorunları 3 gündür kesintisiz kendisi buluyor. Karar için en az 7 gün gerekir.',
+      'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Aşağıdan tek tek bak.',
+      'Son günlerde bugünkü motor 20, yeni motor 7 Problem açtı.',
+    ]);
+    const ready = { ...TRANSITION, ownSince: 1.79e18 - 8 * DAY, missed: [] };
+    expect(transitionSentences(ready).slice(0, 2)).toEqual([
+      'Yeni motor sorunları 8 gündür kesintisiz kendisi buluyor.',
+      'Bugünkü motorun P1 saydığı 3 kaydın hepsini yeni motor da açtı.',
+    ]);
+    expect(transitionSentences({ ...ready, days: [] })[1]).toBe('Bu sürede bugünkü motor hiç P1 açmadı.');
+  });
+
+  it('geçiş bölümü: kaçırılan P1 listelenir, süresi dolmayan listelenmez', async () => {
     m.mode.mockResolvedValue({ mode: 'shadow' });
+    m.report.mockResolvedValue({ ...REPORT, detect: 'own', coverage: COVERAGE, transition: TRANSITION });
+    const el = await mount();
+    await vi.waitFor(() => { expect(el.textContent).toMatch(/Geçiş kararı|Switch decision/); });
+    expect(el.textContent).toContain('anomaly-auto:svc:sepet');
+    expect(el.textContent).not.toContain('monitor:site');
+    expect(el.textContent).toContain("3 servis birden çok cluster'da çalışıyor");
+  });
+
+  it('kendisi bulsun anahtarı detect yazar', async () => {
+    m.mode.mockResolvedValue({ mode: 'shadow', detect: 'legacy' });
     m.report.mockResolvedValue({ ...REPORT, detect: 'legacy' });
     m.save.mockResolvedValue({ mode: 'shadow', detect: 'own' });
     const el = await mount();
@@ -87,6 +124,13 @@ describe('ProblemEngineTab', () => {
     await act(async () => { boxes(el)[1]!.click(); });
     await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'shadow', detect: 'own' }); });
     await vi.waitFor(() => { expect(boxes(el)[1]!.getAttribute('aria-checked')).toBe('true'); });
+  });
+
+  it('seçim kaydedilmemişse motor kendisi bulur', async () => {
+    m.mode.mockResolvedValue({ mode: 'shadow' });
+    m.report.mockResolvedValue(REPORT);
+    const el = await mount();
+    await vi.waitFor(() => { expect(boxes(el)[1]?.getAttribute('aria-checked')).toBe('true'); });
   });
 
   it('motor kapanınca seçim korunur ve devre dışı kalır', async () => {
@@ -106,6 +150,41 @@ describe('ProblemEngineTab', () => {
     await vi.waitFor(() => { expect(boxes(el)[1]!.hasAttribute('disabled')).toBe(true); });
     expect(boxes(el)[1]!.getAttribute('aria-checked')).toBe('true');
     expect(el.textContent).not.toContain('tanesi ölçülüyor');
+  });
+
+  it('devreye alma: eksik şart uyarısı; onaysız yazılmaz', async () => {
+    expect(switchBlockers(undefined)).toHaveLength(1);
+    expect(switchBlockers(TRANSITION)).toEqual([
+      'Yeni motor kesintisiz 3 gün koştu, en az 7 gün gerekir.',
+      'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.',
+    ]);
+    expect(switchBlockers({ ...TRANSITION, ownSince: 1.79e18 - 8 * DAY, missed: [] })).toEqual([]);
+
+    m.mode.mockResolvedValue({ mode: 'shadow' });
+    m.report.mockResolvedValue({ ...REPORT, detect: 'own', transition: TRANSITION });
+    m.save.mockResolvedValue({ mode: 'on' });
+    m.confirm.mockResolvedValueOnce(false).mockResolvedValue(true);
+    const el = await mount();
+    await vi.waitFor(() => { expect(boxes(el)[2]?.hasAttribute('disabled')).toBe(false); });
+    await act(async () => { boxes(el)[2]!.click(); });
+    expect(m.confirm.mock.calls[0]?.[0]).toMatchObject({ title: 'Yeni motor devreye alınsın mı?', danger: true });
+    expect(m.save).not.toHaveBeenCalled();
+    await act(async () => { boxes(el)[2]!.click(); });
+    await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'on' }); });
+    await vi.waitFor(() => { expect(boxes(el)[2]!.getAttribute('aria-checked')).toBe('true'); });
+    // Devredeyken öteki anahtarlar kilitli; geri dönüş gölgeye ve onayla.
+    expect(boxes(el)[0]!.hasAttribute('disabled')).toBe(true);
+    expect(boxes(el)[1]!.hasAttribute('disabled')).toBe(true);
+    m.save.mockResolvedValue({ mode: 'shadow' });
+    await act(async () => { boxes(el)[2]!.click(); });
+    expect(m.confirm.mock.calls[2]?.[0]).toMatchObject({ confirmLabel: 'Geri dön' });
+    await vi.waitFor(() => { expect(m.save.mock.calls[1]?.[0]).toEqual({ mode: 'shadow' }); });
+  });
+
+  it('devredeyken yalnız sorun varsa söylenir', () => {
+    const live = { since: 1.79e18, rows: 4, rowFailures: 0, waiting: 0, dropped: 0 };
+    expect(liveSentence(live)).toMatch(/^Yeni motor .+ tarihinden beri devrede, 4 açık Problemi var\.$/);
+    expect(liveSentence({ ...live, rowFailures: 2, waiting: 1, dropped: 3 })).toMatch(/2 Problem yazılamadı.+1 bildirim sırada.+3 açık kaydını/);
   });
 
   it('rapor yokken boş hâl', async () => {

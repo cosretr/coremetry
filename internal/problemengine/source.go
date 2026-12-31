@@ -155,16 +155,12 @@ func (t *term) keepOwned(evs []pc.Event) {
 }
 
 // hungServices — asılı servisler (karar 4b): yükü düşen ve çağıranların
-// ulaşamadığı. Hedefler çözüldükten sonra çağrılır. Karar onay bekliyor: olay
-// yalnız kanıttır, Problem açmaz. Toplu iş servisinin yük olayı yoktur, asılı
-// da sayılmaz.
+// ulaşamadığı servis erişilemezdir, Problem açar. Hedefler çözüldükten sonra
+// çağrılır. Toplu iş servisinin yük olayı yoktur, asılı da sayılmaz.
 func (t *term) hungServices(evs []pc.Event, now time.Time) []pc.Event {
 	out := t.hung.Step(evs, now.UnixNano())
 	for i := range out {
-		out[i].Opens = false
-		if out[i].State == pc.StOpen && t.coverage != nil {
-			t.coverage.Pending++
-		}
+		out[i].Opens = true // yük olayının kopyası; yük tek başına açmaz
 	}
 	t.keepOwned(out)
 	return out

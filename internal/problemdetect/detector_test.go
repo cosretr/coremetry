@@ -1,6 +1,7 @@
 package problemdetect
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -327,8 +328,9 @@ func TestIncidentDaysLeaveBaseline(t *testing.T) {
 	}
 }
 
-// Öğrenirken göreli hata olayı yok; mutlak kural olayı üretir ama Problem açmaz.
-func TestLearningOpensNothing(t *testing.T) {
+// Tabanı olmayan (dün doğmuş) serviste göreli olay yok; mutlak kural açar
+// (karar 4c): hata ≥ %20 ve 5 dakikada ≥ 30 başarısız istek.
+func TestNoBaselineUsesAbsoluteRule(t *testing.T) {
 	young := func(rate float64) func(time.Time) vmtest.Minute { // dün doğmuş servis
 		base := steady(600, 0.002, 1)
 		return func(m time.Time) vmtest.Minute {
@@ -341,18 +343,18 @@ func TestLearningOpensNothing(t *testing.T) {
 		}
 	}
 	_, d := setup(t, Options{}, http("orders", young(0.08)), http("cart", young(0.5)))
-	pending := 0
+	first := 0
 	for m := range 90 {
 		r := tick(t, d, m)
 		for _, e := range r.Events {
-			if e.Opens || e.Service != "cart" {
-				t.Fatalf("dk %d: %+v", m, e)
+			if !e.Opens || e.Service != "cart" || r.Coverage.Pending != 0 {
+				t.Fatalf("dk %d: %+v %+v", m, e, r.Coverage)
 			}
+			first = cmp.Or(first, m)
 		}
-		pending = max(pending, r.Coverage.Pending)
 	}
-	if pending != 1 {
-		t.Errorf("karar bekleyen olay %d", pending)
+	if first < 71 || first > 75 {
+		t.Errorf("mutlak kural dk %d'de açtı", first)
 	}
 	// Arıza açılıştan hemen sonra: taban okunmadan olay yok.
 	_, d = setup(t, Options{}, http("orders", fault(steady(600, 0.002, 1), 0, 500, func(m *vmtest.Minute) { m.Failed = m.Load * 0.08 })))
@@ -360,6 +362,30 @@ func TestLearningOpensNothing(t *testing.T) {
 		if r := tick(t, d, m); len(r.Events) != 0 || m > 3 && r.Coverage.Learning != 1 {
 			t.Fatalf("dk %d: %+v %+v", m, r.Events, r.Coverage)
 		}
+	}
+}
+
+// Öğrenirken (her lider değişiminde) mutlak kural Problem açmaz: olağanı %30
+// hata olan servis yalnız kanıt üretir ve olağanı okununca kapanır; arızalı
+// servis okuma bitince açar.
+func TestAbsoluteRuleWaitsForHistory(t *testing.T) {
+	broken := func(m *vmtest.Minute) { m.Failed = m.Load * 0.3 }
+	_, d := setup(t, Options{}, http("usual", steady(600, 0.3, 1)), http("orders", fault(steady(600, 0.002, 2), -30, 500, broken)))
+	pending, opened := 0, map[string]int{}
+	for m := range 90 {
+		r := tick(t, d, m)
+		pending = max(pending, r.Coverage.Pending)
+		if r.Coverage.Pending > 0 && r.Coverage.Learning == 0 {
+			t.Fatalf("dk %d: öğrenme bitti, %d bulgu bekliyor", m, r.Coverage.Pending)
+		}
+		for _, e := range r.Events {
+			if e.Measure == pc.MErr && e.Opens {
+				opened[e.Service]++
+			}
+		}
+	}
+	if pending != 2 || opened["usual"] != 0 || opened["orders"] < 30 {
+		t.Errorf("bekleyen %d, açan %v", pending, opened)
 	}
 }
 

@@ -113,6 +113,45 @@ func encodeCarry(c problemdetect.Carry, max int) ([]byte, error) {
 	return nil, nil
 }
 
+// liveRow — `on` kipinin işareti: dizini yazan motor bildirimi gerçekten
+// gönderiyordu. Kimliği boştur; önceki sürüm atlar.
+type liveRow struct {
+	ID    string `json:"p"`
+	Since int64  `json:"l,omitempty"` // `on` ne zaman başladı (unix ns)
+}
+
+// encodeLive — SAF: encodeWithCarry ve since > 0 ise işaret satırı.
+func encodeLive(idx []pc.IndexEntry, c problemdetect.Carry, since int64, max int) (raw []byte, dropped int, err error) {
+	if since <= 0 {
+		return encodeWithCarry(idx, c, max)
+	}
+	row, err := json.Marshal(liveRow{Since: since})
+	if err != nil {
+		return nil, 0, err
+	}
+	raw, dropped, err = encodeWithCarry(idx, c, max-len(row)-1)
+	if err != nil {
+		return nil, dropped, err
+	}
+	raw = raw[:len(raw)-1]
+	if len(raw) > 1 {
+		raw = append(raw, ',')
+	}
+	return append(append(raw, row...), ']'), dropped, nil
+}
+
+func decodeLive(raw []byte) int64 {
+	var rows []liveRow
+	if json.Unmarshal(raw, &rows) == nil {
+		for _, r := range rows {
+			if r.ID == "" && r.Since > 0 {
+				return r.Since
+			}
+		}
+	}
+	return 0
+}
+
 func decodeCarry(raw []byte) problemdetect.Carry {
 	var rows []carryRow
 	if json.Unmarshal(raw, &rows) == nil {
